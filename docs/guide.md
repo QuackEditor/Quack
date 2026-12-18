@@ -73,9 +73,17 @@ Click the file path to copy its project-relative path, or click the line and col
 
 When Git is installed, QuEdit shows the current branch and the file's Git status, including staged and partly staged changes. The tree marks modified files with **M**, untracked files with **U**, added files with **A**, renames with **R**, copies with **C**, deletions with **D** and conflicts with **!**. A colored dot on a folder summarizes changes inside it, including deleted paths. Ignored files appear dimmed.
 
-Git indicators reflect files on disk. The dot on an editor tab still marks unsaved edits. QuEdit checks Git in the background on open, after saving or renaming, when the window regains focus and periodically while editing. Press **Ctrl+R** to refresh immediately.
+The tree and status bar reflect files on disk. The dot on an editor tab marks unsaved edits. QuEdit checks Git in the background on open, after saving or renaming, when the window regains focus and periodically while editing. Press **Ctrl+R** to refresh immediately.
 
 Click **Tabs** or **Spaces** to select what Tab inserts and choose a width of 1–8 cells. The choice applies immediately to that file and stays with it across sessions. Changing the setting leaves existing text untouched. **Auto-detect** clears the override and checks the first 32 KiB of the current buffer, including any restored edits. Hard tabs default to four cells because their display width isn't stored in the file.
+
+## Git changes in the gutter
+
+The gutter compares the open file with the last commit (`HEAD`), including staged, unstaged and unsaved edits. A green bar marks added lines, a gold bar marks replacements and a red triangle marks a deletion between lines. These markers also work with line numbers hidden.
+
+Click a marker to see that change inline. Red rows show the old text and green rows show the editable text. Click the header or press **Esc** to close the diff. Clicking a line number still selects the line.
+
+QuEdit runs comparisons in the background. For tracked files larger than 32 MiB, save to refresh the gutter. QuEdit skips previews with more than 32 MiB of removed text or 250,000 changes.
 
 ## Settings
 

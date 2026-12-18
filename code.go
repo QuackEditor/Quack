@@ -92,6 +92,9 @@ func (a *app) codeView() {
 		s.bound()
 		columns.bound()
 	}
+	if a.changes.open != nil {
+		d.row = a.changes.sourceRow()
+	}
 	a.shiftY = s.shift(a.scale)
 	origin := s.origin()
 	horizontal := columns.shift(a.scale)
@@ -109,15 +112,21 @@ func (a *app) codeView() {
 	}
 	act := t.prefix(d.main().Head).lines
 	// Allow one pixel either side for fractional scroll at the clip edge.
-	firstLine := s.index(bar - 1)
+	h := a.changes.open
+	firstRow := s.index(bar - 1)
 	kind := syntaxFor(a.activeName())
-	state := d.syntaxAt(kind, firstLine, a.palette)
-	for line := firstLine; line < s.count; line++ {
-		y := origin + line*a.lh
+	state := d.syntaxAt(kind, h.sourceLine(firstRow), a.palette)
+	for row := firstRow; row < s.count; row++ {
+		y := origin + row*a.lh
 		if y > bar+s.height {
 			break
 		}
 		baseline := y + (a.lh+a.Font)/2 - 2
+		line := h.sourceLine(row)
+		if row != h.viewRow(line) {
+			a.hunkRow(row, y, baseline, horizontal)
+			continue
+		}
 		num := a.muted
 		if line == act {
 			num = a.fg
@@ -125,16 +134,13 @@ func (a *app) codeView() {
 				a.fill(a.Width+1, y, a.w-a.Width, a.lh, a.lineBG)
 			}
 		}
+		if h != nil && line >= h.line && line < h.line+h.added {
+			a.fill(a.Width+1, y, a.w-a.Width, a.lh, a.gitNew.opacity(33))
+			a.icon(iconPlus, a.markerX(), y+a.lh/2, a.gitNew)
+			num = a.gitNew
+		}
 		if a.prefs.LineNumbers {
-			str := strconv.Itoa(line + 1)
-			if line == t.lines()-1 && d.src.ready != nil {
-				str = "…"
-			}
-			xx := x0 - 18 - len(str)*a.cw
-			for _, c := range str {
-				a.char(&a.code, c, xx, baseline, num)
-				xx += a.cw
-			}
+			a.lineNumber(line, baseline, num, line == t.lines()-1 && d.src.ready != nil)
 		}
 		left := t.start(line)
 		end := t.end(line)
@@ -201,6 +207,7 @@ func (a *app) codeView() {
 		a.shiftX = scrollShift{}
 		a.clip = box{a.Width + 1, bar, a.w - a.Width - scrollW - 1, s.height}
 	}
+	a.drawMarkers(s)
 	a.shiftY = scrollShift{}
 	a.full()
 	if y, thumb := s.thumb(); thumb > 0 {
@@ -209,6 +216,18 @@ func (a *app) codeView() {
 			col = a.muted
 		}
 		a.fill(a.w-9, y, 7, thumb, col)
+	}
+}
+
+func (a *app) lineNumber(line, baseline int, color ink, indexing bool) {
+	str := strconv.Itoa(line + 1)
+	if indexing {
+		str = "…"
+	}
+	x := a.codeX() - 18 - len(str)*a.cw
+	for _, c := range str {
+		a.char(&a.code, c, x, baseline, color)
+		x += a.cw
 	}
 }
 

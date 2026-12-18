@@ -1,0 +1,267 @@
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"io"
+	"os"
+	"os/exec"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Locations are zero based. A deletion sits between lines, possibly
+// before the very first line or beyond the last (unterminated) line.
+type gitHunk struct {
+	line, added  int
+	old, removed int
+	offset       int // first row in the packed tree of removed text
+}
+
+type gitDiff struct {
+	hunks  []gitHunk
+	before *tree
+}
+
+func (g *gitDiff) at(line int) *gitHunk {
+	i := sort.Search(len(g.hunks), func(i int) bool {
+		h := &g.hunks[i]
+		return h.line+max(1, h.added) > line
+	})
+	if i < len(g.hunks) && g.hunks[i].line <= line {
+		return &g.hunks[i]
+	}
+	return nil
+}
+
+func gitRange(s string) (int, int, bool) {
+	start, count, ok := strings.Cut(s, ",")
+	if !ok {
+		count = "1"
+	}
+	n, err := strconv.Atoi(start)
+	c, err2 := strconv.Atoi(count)
+	if c > 0 {
+		n--
+	}
+	return n, c, err == nil && err2 == nil && n >= 0 && c >= 0
+}
+
+// Only retain the old rows. The live document already supplies the new
+// side, including syntax highlighting, selection and cursor positions.
+func readHunks(r io.Reader) (gitDiff, bool) {
+	var g gitDiff
+	var old []byte
+	rows, remaining := 0, 0
+	scan := bufio.NewScanner(r)
+	scan.Buffer(nil, maxDiffBytes+2)
+	for scan.Scan() {
+		b := scan.Bytes()
+		if remaining > 0 && len(b) > 0 && b[0] == '-' {
+			if len(old)+len(b) > maxDiffBytes {
+				return gitDiff{}, false
+			}
+			old = append(old, b[1:]...)
+			old = append(old, '\n')
+			rows++
+			remaining--
+		} else if bytes.HasPrefix(b, []byte("@@ -")) {
+			left, rest, ok := strings.Cut(string(b[4:]), " +")
+			right, _, end := strings.Cut(rest, " @@")
+			start, removed, oldOK := gitRange(left)
+			line, added, newOK := gitRange(right)
+			if !ok || !end || !oldOK || !newOK || remaining != 0 || len(g.hunks) >= maxDiffHunks {
+				return gitDiff{}, false
+			}
+			g.hunks = append(g.hunks, gitHunk{line, added, start, removed, rows})
+			remaining = removed
+		}
+	}
+	if scan.Err() != nil || remaining != 0 {
+		return gitDiff{}, false
+	}
+	if len(old) > 0 {
+		g.before = leaf(region(inserted(old), 0, len(old)))
+	}
+	return g, true
+}
+
+// Bound draft comparisons and retained patches. Saved files can be much
+// larger because Git reads them directly and we only keep removed rows.
+const (
+	maxDiffBytes = 32 << 20
+	maxDiffHunks = 250000
+)
+
+type diffKey struct {
+	name, base string
+	snapshot   *tree
+	draft      bool
+}
+
+func (a *app) diffKey() diffKey {
+	d := a.doc()
+	if d == nil || a.git.branch == "" || d.src != nil && d.src.ready != nil {
+		return diffKey{}
+	}
+	name := a.activeName()
+	m := a.git.mark(name)
+	if m.kind == gitIgnored || m.kind == gitClean && d.root == d.saved {
+		return diffKey{}
+	}
+	key := diffKey{name: name, snapshot: d.root}
+	if m.kind == gitAdded || m.kind == gitUntracked {
+		return key
+	}
+	key.draft = d.root != d.saved
+	if key.draft && d.root.len() > maxDiffBytes {
+		return diffKey{}
+	}
+	key.base = m.original
+	if key.base == "" {
+		key.base = a.git.head + ":./" + name
+	}
+	return key
+}
+
+func (k diffKey) compare(ctx context.Context, root string) gitDiff {
+	args := []string{"--literal-pathspecs", "diff", "--exit-code", "--no-ext-diff", "--no-textconv", "--no-color", "--ignore-cr-at-eol", "--unified=0", "--inter-hunk-context=0"}
+	if !k.draft {
+		cmd := gitCommand(ctx, root, append(args, k.base, "--", k.name)...)
+		return k.patch(cmd)
+	}
+
+	// Only the committed blob goes to a private temporary file. Send the
+	// immutable buffer over stdin, never touching the worktree or index.
+	base, err := os.CreateTemp("", "qe-head-*")
+	if err != nil {
+		return gitDiff{}
+	}
+	defer os.Remove(base.Name())
+	show := gitCommand(ctx, root, "cat-file", "blob", k.base)
+	out, err := show.StdoutPipe()
+	if err != nil || show.Start() != nil {
+		base.Close()
+		return gitDiff{}
+	}
+	n, err := io.Copy(base, io.LimitReader(out, maxDiffBytes+1))
+	out.Close()
+	closeErr := base.Close()
+	if show.Wait() != nil || err != nil || closeErr != nil || n > maxDiffBytes {
+		return gitDiff{}
+	}
+	cmd := gitCommand(ctx, root, append(args, "--no-index", "--", base.Name(), "-")...)
+	return k.patch(cmd)
+}
+
+func (k diffKey) patch(cmd *exec.Cmd) gitDiff {
+	var in io.WriteCloser
+	var err error
+	if k.draft {
+		in, err = cmd.StdinPipe()
+		if err != nil {
+			return gitDiff{}
+		}
+	}
+	patch, err := cmd.StdoutPipe()
+	if err != nil || cmd.Start() != nil {
+		return gitDiff{}
+	}
+	var done chan error
+	if k.draft {
+		done = make(chan error, 1)
+		go func() {
+			err := k.snapshot.stream(in)
+			in.Close()
+			done <- err
+		}()
+	}
+	g, ok := readHunks(patch)
+	patch.Close()
+	cmd.Wait()
+	// With --exit-code, 1 means a successful comparison with differences.
+	if k.draft && <-done != nil || !ok || cmd.ProcessState.ExitCode() != 1 {
+		return gitDiff{}
+	}
+	return g
+}
+
+type diffTracker struct {
+	diffKey
+	gitDiff
+	open   *gitHunk
+	row    position
+	due    time.Time
+	cancel context.CancelFunc
+	result chan gitDiff
+}
+
+func (g *diffTracker) stop() {
+	if g.cancel != nil {
+		g.cancel()
+		g.cancel = nil
+		g.result = nil
+	}
+}
+
+func (a *app) pollDiff(now time.Time) {
+	g := &a.changes
+	key := a.diffKey()
+	if key != g.diffKey {
+		g.stop()
+		a.closeHunk()
+		a.paint = a.paint || len(g.hunks) > 0
+		// Keep stable markers visible between keystrokes, but never offer
+		// the previous patch for a different file or line layout.
+		var keep gitDiff
+		if key.base != "" && key.base == g.base && key.name == g.name && key.snapshot.lines() == g.snapshot.lines() {
+			keep = g.gitDiff
+		}
+		*g = diffTracker{diffKey: key, gitDiff: keep}
+		if key.name == "" {
+			return
+		}
+		if key.base == "" {
+			t := key.snapshot
+			if t.len() > 0 {
+				count := t.lines()
+				if t.at(t.len()-1) == '\n' {
+					count--
+				}
+				g.hunks = []gitHunk{{added: count}}
+				a.paint = true
+			}
+			return
+		}
+		g.due = now
+		if a.doc().dirty() {
+			g.due = now.Add(150 * time.Millisecond)
+		}
+	}
+	if !g.due.IsZero() && !now.Before(g.due) {
+		g.due = time.Time{}
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		result := make(chan gitDiff, 1)
+		g.cancel, g.result = cancel, result
+		root := a.root
+		go func() { result <- key.compare(ctx, root) }()
+	}
+	select {
+	case changes := <-g.result:
+		g.stop()
+		// A marker may have been clicked during the typing debounce.
+		if h := g.open; h != nil {
+			if next := changes.at(h.line); next != nil && *next == *h {
+				g.open = next
+			} else {
+				a.closeHunk()
+			}
+		}
+		g.gitDiff = changes
+		a.paint = true
+	default:
+	}
+}

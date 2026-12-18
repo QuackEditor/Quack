@@ -27,6 +27,7 @@ const (
 type gitMark struct {
 	kind             gitKind
 	staged, unstaged bool
+	original         string // HEAD blob before a rename or copy
 }
 
 func (m gitMark) label() string {
@@ -63,6 +64,7 @@ func (p *palette) gitColor(k gitKind) ink {
 
 type gitStatus struct {
 	branch  string
+	head    string
 	dirty   bool
 	base    gitMark // Git may collapse the entire opened subfolder.
 	paths   map[string]gitMark
@@ -136,7 +138,6 @@ func trackedMark(xy string) gitMark {
 // consumes a second NUL-delimited path. Names can contain spaces and LF.
 func parseGitStatus(data, prefix string) gitStatus {
 	g := gitStatus{paths: make(map[string]gitMark), folders: make(map[string]gitKind)}
-	var oid string
 	for data != "" {
 		var record string
 		record, data, _ = strings.Cut(data, "\x00")
@@ -150,7 +151,7 @@ func parseGitStatus(data, prefix string) gitStatus {
 			if head, ok := strings.CutPrefix(record, "# branch.head "); ok {
 				g.branch = head
 			} else if id, ok := strings.CutPrefix(record, "# branch.oid "); ok {
-				oid = id
+				g.head = id
 			}
 			continue
 		case '?', '!':
@@ -178,6 +179,7 @@ func parseGitStatus(data, prefix string) gitStatus {
 				m = trackedMark(parts[1])
 			}
 			if record[0] == '2' {
+				m.original = parts[6]
 				var old string
 				old, data, _ = strings.Cut(data, "\x00")
 				if m.kind == gitRenamed && strings.HasPrefix(old, prefix) {
@@ -192,23 +194,24 @@ func parseGitStatus(data, prefix string) gitStatus {
 		}
 	}
 	if g.branch == "(detached)" {
-		g.branch = "HEAD " + oid[:min(7, len(oid))]
+		g.branch = "HEAD " + g.head[:min(7, len(g.head))]
 	}
 	return g
 }
 
+func gitCommand(ctx context.Context, root string, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, "git", append([]string{"--no-optional-locks", "-c", "core.fsmonitor=false"}, args...)...)
+	cmd.Dir = root
+	cmd.WaitDelay = time.Second
+	return cmd
+}
+
 func readGitStatus(ctx context.Context, root string, previous gitStatus) gitStatus {
-	run := func(args ...string) ([]byte, error) {
-		cmd := exec.CommandContext(ctx, "git", append([]string{"--no-optional-locks", "-c", "core.fsmonitor=false"}, args...)...)
-		cmd.Dir = root
-		cmd.WaitDelay = time.Second
-		return cmd.Output()
-	}
-	prefix, err := run("rev-parse", "--show-prefix")
+	prefix, err := gitCommand(ctx, root, "rev-parse", "--show-prefix").Output()
 	if err != nil {
 		return gitStatus{}
 	}
-	data, err := run("status", "--porcelain=v2", "-z", "--branch", "--no-ahead-behind", "--renames", "--untracked-files=normal", "--ignored=matching", "--", ".")
+	data, err := gitCommand(ctx, root, "status", "--porcelain=v2", "-z", "--branch", "--no-ahead-behind", "--renames", "--untracked-files=normal", "--ignored=matching", "--", ".").Output()
 	if err != nil {
 		return gitStatus{}
 	}

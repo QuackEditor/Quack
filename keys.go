@@ -112,6 +112,7 @@ func (a *app) typed(s string) {
 	}
 }
 func (a *app) gotoLine(n int) {
+	a.closeHunk()
 	d := a.doc()
 	if d == nil {
 		return
@@ -169,6 +170,7 @@ func (a *app) showMatch(hit int) {
 	a.uncoverMatch()
 }
 func (a *app) prompt(mode string) {
+	a.closeHunk()
 	d := a.doc()
 	if d == nil {
 		return
@@ -451,6 +453,10 @@ func (a *app) key(e event) {
 		}
 	}
 	if k == "Escape" {
+		if a.changes.open != nil {
+			a.closeHunk()
+			return
+		}
 		if a.searchMode() || a.focus == "search" {
 			a.clearSearch()
 			return

@@ -1,0 +1,180 @@
+package main
+
+import "strconv"
+
+// The expanded view inserts a header and the removed lines before the
+// changed text. None of those rows belong to the editable document.
+func (h *gitHunk) viewRow(line int) int {
+	if h != nil && line >= h.line {
+		return line + 1 + h.removed
+	}
+	return line
+}
+
+func (h *gitHunk) sourceLine(row int) int {
+	if h != nil && row >= h.line {
+		return max(h.line, row-1-h.removed)
+	}
+	return row
+}
+
+// Project the viewport back to file coordinates for session checkpoints.
+func (g *diffTracker) sourceRow() position {
+	if h := g.open; h != nil && g.row > position(h.line) {
+		return max(position(h.line), g.row-position(1+h.removed))
+	}
+	return g.row
+}
+
+func (a *app) closeHunk() {
+	g := &a.changes
+	if g.open == nil {
+		return
+	}
+	a.stopScroll()
+	if d := a.doc(); d != nil && g.name == a.activeName() {
+		d.row = g.sourceRow()
+	}
+	g.open = nil
+	a.paint = true
+}
+
+func (a *app) toggleHunk(h *gitHunk) {
+	g := &a.changes
+	was := g.open
+	a.closeHunk()
+	if was == h {
+		return
+	}
+	g.open, g.row = h, a.doc().row
+	s := a.editorList()
+	// Keep the context still if the whole change already fits. For a
+	// long replacement bring the start into view and scroll normally.
+	height := (1 + h.removed + h.added) * a.lh
+	top := h.line * a.lh
+	if height+2*s.pad > s.height {
+		if h.added > 0 && top < s.offset() {
+			// Keep the clicked line in view deep inside a large addition.
+			s.moveTo(s.offset() + (1+h.removed)*a.lh)
+		} else {
+			s.moveTo(top)
+		}
+	} else if s.offset() > top {
+		s.moveTo(top - a.lh)
+	} else if end := top + height + 2*s.pad; end > s.offset()+s.height {
+		s.moveTo(end - s.height)
+	}
+	a.paint = true
+}
+
+func (a *app) markerX() int { return a.codeX() - 8 }
+
+// A click on a deletion can land on either side of the line boundary.
+// Leave the number itself available for the usual full-line selection.
+func (a *app) gutterHit(x, y int) (*gitHunk, bool) {
+	g := &a.changes
+	if len(g.hunks) == 0 || x < a.Width+4 || x >= a.w-scrollW || y < bar || y >= a.contentBottom() {
+		return nil, false
+	}
+	if d := a.doc(); d == nil || g.name != a.activeName() || g.snapshot != d.root {
+		return nil, false
+	}
+	s := a.editorList()
+	row := s.index(y)
+	h := g.open
+	gutter := abs(x-a.markerX()) <= 6
+	if h != nil && row >= h.line && row < h.viewRow(h.line) && y >= s.origin() {
+		if row == h.line || gutter {
+			return h, true
+		}
+		return nil, true
+	}
+	if !gutter {
+		return nil, false
+	}
+	gap := s.index(y + a.lh/2)
+	if hit := g.at(h.sourceLine(gap)); hit != nil && hit != h && hit.added == 0 && abs(y-s.origin()-gap*a.lh) <= 6 {
+		return hit, true
+	}
+	if hit := g.at(h.sourceLine(row)); hit != nil && hit.added > 0 && y >= s.origin() && row < s.count {
+		return hit, true
+	}
+	return nil, false
+}
+
+func (a *app) drawMarkers(s scrollList) {
+	g := &a.changes
+	if len(g.hunks) == 0 {
+		return
+	}
+	hover, _ := a.gutterHit(a.mx, a.my)
+	x := a.markerX()
+	for row := s.index(bar - 6); row <= min(s.count, s.index(a.contentBottom()+6)); row++ {
+		line := g.open.sourceLine(row)
+		h := g.at(line)
+		if h == nil || g.open == h {
+			continue
+		}
+		y := s.origin() + row*a.lh
+		w := 4
+		if h == hover {
+			w = 8
+		}
+		if h.added == 0 {
+			a.icon(iconDeletion, x, y, a.red)
+			if h == hover {
+				a.fill(x-6, y-1, 12, 2, a.red)
+			}
+			continue
+		}
+		col := a.gitNew
+		if h.removed > 0 {
+			col = a.gitChanged
+		}
+		a.fill(x-w/2, y, w, a.lh, col)
+	}
+}
+
+func (a *app) hunkRow(row, y, baseline int, horizontal scrollShift) {
+	g := &a.changes
+	h := g.open
+	x, w := a.Width+1, a.w-a.Width-1-scrollW
+	if row == h.line {
+		mid := y + a.lh/2
+		a.fill(x, y, w, a.lh, a.top)
+		a.fill(x, y, w, 1, a.thumb)
+		a.icon(iconBranch, x+17, mid, a.dim)
+		at := a.note(x+34, mid+4, "HEAD → Editor", a.fg) + 16
+		if h.removed > 0 {
+			at = a.note(at, mid+4, "−"+strconv.Itoa(h.removed), a.red) + 10
+		}
+		if h.added > 0 {
+			a.note(at, mid+4, "+"+strconv.Itoa(h.added), a.gitNew)
+		}
+		color := a.dim
+		if a.mx >= x && a.mx < x+w && a.my >= y && a.my < y+a.lh {
+			color = a.fg
+		}
+		a.icon(iconClose, x+w-15, mid, color)
+		return
+	}
+	a.fill(x, y, w, a.lh, a.red.opacity(33))
+	a.icon(iconMinus, a.markerX(), y+a.lh/2, a.red)
+	i := row - h.line - 1
+	if a.prefs.LineNumbers {
+		a.lineNumber(h.old+i, baseline, a.red, false)
+	}
+	t := g.before
+	line := h.offset + i
+	size := a.doc().indent.size()
+	from := t.offset(line, max(0, horizontal.logical/a.cw-24), size)
+	end := min(t.end(line), from+4*(a.columns()+34))
+	x0 := a.codeX()
+	start := (t.prefix(from).cells(size) - t.prefix(t.start(line)).cells(size)) * a.cw
+	clip := a.clip
+	a.clip.x, a.clip.w = x0-2, a.w-scrollW-x0+2
+	a.shiftX = horizontal
+	a.codeText(t.read(from, end), x0+start-horizontal.logical, x0, baseline, size, syntax{}, true)
+	a.shiftX = scrollShift{}
+	a.clip = clip
+}

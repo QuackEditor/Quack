@@ -26,11 +26,20 @@ type scrollList struct {
 
 func (a *app) editorList() scrollList {
 	d := a.doc()
-	return scrollList{&d.row, a.lh, codePad, a.contentBottom() - bar, d.root.lines(), &a.wheel}
+	s := scrollList{&d.row, a.lh, codePad, a.contentBottom() - bar, d.root.lines(), &a.wheel}
+	if h := a.changes.open; h != nil {
+		s.pos = &a.changes.row
+		s.count += h.removed + 1
+	}
+	return s
 }
 func (a *app) editorColumns() scrollList {
 	d := a.doc()
-	return scrollList{&d.col, a.cw, 0, a.w - a.codeX() - scrollW, d.root.widestLine(d.indent.size()) + 3, &a.wheel}
+	width := d.root.widestLine(d.indent.size())
+	if h := a.changes.open; h != nil && h.removed > 0 {
+		width = max(width, a.changes.before.widestLine(d.indent.size()))
+	}
+	return scrollList{&d.col, a.cw, 0, a.w - a.codeX() - scrollW, width + 3, &a.wheel}
 }
 func (a *app) sidebarList() scrollList {
 	size := a.prefs.FontSize

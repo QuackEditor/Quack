@@ -7,7 +7,7 @@ import (
 
 func (a *app) at(x, y int) int {
 	d := a.doc()
-	line := min(a.editorList().index(y), d.root.lines()-1)
+	line := min(a.changes.open.sourceLine(a.editorList().index(y)), d.root.lines()-1)
 	col := max(0, x-a.codeX()+a.wheel.pixels(&d.col, a.cw)+a.cw/2) / a.cw
 	return d.root.offset(line, col, d.indent.size())
 }
@@ -78,6 +78,7 @@ func (a *app) mouse(e event) {
 	d := a.doc()
 	if e.kind == evMouse {
 		icon := cursorArrow
+		hit, virtual := a.gutterHit(x, y)
 		switch {
 		case a.drag == "" && e.resizeCursor != 0:
 			icon = e.resizeCursor
@@ -87,6 +88,10 @@ func (a *app) mouse(e event) {
 			icon = cursorArrow
 		case y < bar && x < a.Width && (x < a.Width-32 || !a.searchMode()):
 			icon = cursorText
+		case hit != nil:
+			icon = cursorHand
+		case virtual:
+			icon = cursorArrow
 		case y >= bar && x >= a.Width && x < a.w-scrollW:
 			icon = cursorText
 		case x < a.Width || y < bar:
@@ -114,6 +119,10 @@ func (a *app) mouse(e event) {
 			a.inputPos(&a.search, x-a.searchBox().x-1)
 		case "":
 			if x > a.Width && y >= bar && !wasOnBar {
+				if len(a.changes.hunks) > 0 {
+					prior, _ := a.gutterHit(wasX, wasY)
+					a.paint = a.paint || prior != hit
+				}
 				return
 			}
 		}
@@ -237,6 +246,12 @@ func (a *app) mouse(e event) {
 	a.focus = "code"
 	if x >= a.w-scrollW {
 		a.startDrag(a.editorList(), y, "scroll")
+		return
+	}
+	if h, handled := a.gutterHit(x, y); handled {
+		if e.button == 1 && h != nil {
+			a.toggleHunk(h)
+		}
 		return
 	}
 	if doubleClick {

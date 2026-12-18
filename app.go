@@ -48,6 +48,7 @@ type app struct {
 	tabRow                     tabStrip
 	status                     statusBar
 	git                        gitTracker
+	changes                    diffTracker
 	mx, my                     int
 	drag                       string
 	wheel                      wheelMotion
@@ -145,6 +146,7 @@ func (a *app) keepPreview() {
 	}
 }
 func (a *app) activate(i int) {
+	a.closeHunk()
 	a.endTabDrag(false)
 	a.tabRow.landing = nil
 	a.status = statusBar{}
@@ -227,6 +229,9 @@ func (a *app) checkDisk() {
 			t.problem = ""
 			continue
 		}
+		if t == a.current() {
+			a.closeHunk()
+		}
 		t.capture()
 		t.doc = nil
 		if e := a.loadTab(t); e != nil {
@@ -242,6 +247,7 @@ func (a *app) checkDisk() {
 	}
 }
 func (a *app) editDone() {
+	a.closeHunk()
 	a.keepPreview()
 	a.reveal()
 	if a.checkpoint.IsZero() {
@@ -256,7 +262,11 @@ func (a *app) gutter() int {
 	}
 	digits := 3
 	if d := a.doc(); d != nil {
-		for n := d.root.lines(); n >= 1000; n /= 10 {
+		n := d.root.lines()
+		if h := a.changes.open; h != nil {
+			n = max(n, h.old+h.removed)
+		}
+		for ; n >= 1000; n /= 10 {
 			digits++
 		}
 	}
@@ -271,7 +281,7 @@ func (a *app) reveal() {
 		return
 	}
 	x, y := d.root.xy(d.main().Head, d.indent.size())
-	a.editorList().reveal(y, 2)
+	a.editorList().reveal(a.changes.open.viewRow(y), 2)
 	col := x*a.cw - d.col.pixels(a.cw)
 	if col < 0 {
 		d.col = position(max(0, x-3))
@@ -438,6 +448,7 @@ func (a *app) tick() {
 	}
 	now := time.Now()
 	a.pollGit(now)
+	a.pollDiff(now)
 	a.animateScroll(now)
 	a.animateTabs(now)
 	if !a.startSearch.IsZero() && now.After(a.startSearch) {
@@ -502,7 +513,7 @@ func (a *app) wait() int {
 			return 12
 		}
 	}
-	if a.git.result != nil {
+	if a.git.result != nil || a.changes.result != nil || !a.changes.due.IsZero() {
 		return 32
 	}
 	if !a.checkpoint.IsZero() || a.notice != "" {

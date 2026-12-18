@@ -86,6 +86,7 @@ func run(ready *os.File) error {
 	win := a.win
 	defer win.close()
 	defer a.git.stop()
+	defer a.changes.stop()
 	a.git.requested = true
 	a.trace = *trace
 	a.render()

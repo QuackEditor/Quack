@@ -24,6 +24,7 @@ const (
 	iconCheck
 	iconPlus
 	iconMinus
+	iconDeletion
 	iconBranch
 	iconDuck
 	iconBeak
@@ -143,6 +144,11 @@ func iconMask(id symbol, dpi scale) *image.Alpha {
 		if id == iconPlus {
 			stroke(0, -5, 0, 5)
 		}
+	case iconDeletion:
+		cover(func(x, y float64) float64 {
+			x, y = x-center, y-center
+			return math.Max(-4*s-x, (x+2*math.Abs(y)-6*s)/math.Sqrt(5))
+		})
 	}
 	return mask
 }

@@ -222,7 +222,7 @@ func (a *app) hasDrafts() bool {
 	return false
 }
 func (a *app) dialogBox() box {
-	if a.findOpen() || a.dialog == "close" {
+	if a.findOpen() || a.dialog == "close" || a.dialog == "goto" {
 		return a.dialogLayout().panel
 	}
 	w := min(a.w-a.Width-16, 455)
@@ -240,6 +240,8 @@ func (a *app) overlay() {
 	}
 	if a.findOpen() {
 		a.findPanel(a.dialogLayout())
+	} else if a.dialog == "goto" {
+		a.gotoPanel(a.dialogLayout())
 	} else if a.dialog != "" {
 		r := a.dialogBox()
 		a.fill(r.x-1, r.y-1, r.w+2, r.h+2, a.thumb)
@@ -251,9 +253,8 @@ func (a *app) overlay() {
 				a.text(r.x+14, r.y+27, fmt.Sprintf("Unresolved edit at byte %d   %q", d.conflict[0].At, string(d.conflict[0].Add)), a.gold)
 				a.text(r.x+14, r.y+60, "C   Copy      I   Insert at cursor      D   Discard      Esc   Cancel", a.blue)
 			}
-		default:
-			label := map[string]string{"goto": "Go to line", "rename": "Rename"}[a.dialog]
-			a.text(r.x+12, r.y+27, label, a.blue)
+		case "rename":
+			a.text(r.x+12, r.y+27, "Rename", a.blue)
 			a.inputBox(&a.field, box{r.x + 99, r.y, r.w - 112, 42}, "", a.focus == "dialog")
 		}
 		a.full()
@@ -278,7 +279,7 @@ func (a *app) overlay() {
 	if s != "" {
 		x := max(2, a.w-34-a.width(&a.ui, s))
 		y := a.contentBottom() - 39
-		if a.findOpen() && a.findBottom {
+		if a.dialog == "goto" || a.findOpen() && a.findBottom {
 			y = a.dialogLayout().panel.y - 39
 		}
 		a.fill(x, y, a.w-x-8, 31, a.active)

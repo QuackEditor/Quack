@@ -187,7 +187,7 @@ func (a *app) drawStatus() {
 	a.fill(right-1, mid-6, 1, 12, a.border)
 	right -= width + 3
 	s.cursor = box{right, top, width, statusHeight}
-	label(s.cursor, pos, a.fg, false)
+	label(s.cursor, pos, a.fg, a.dialog == "goto")
 	if detail != "" && right-measure(detail) > 58 {
 		right -= measure(detail) + 10
 		a.note(right, mid+4, detail, a.blue)
@@ -254,10 +254,15 @@ type indentPopup struct {
 	buttons [indentLast + 1]box
 }
 
+func (a *app) statusPopup(anchor box, height int) box {
+	const width = 288
+	x := clamp(anchor.x+anchor.w/2-width/2, 10, a.w-width-10)
+	return box{x, a.contentBottom() - height - 8, width, height}
+}
+
 func (a *app) indentLayout() indentPopup {
-	b := a.status.indent
-	x, y := clamp(b.x+b.w/2-144, 10, a.w-298), a.contentBottom()-182
-	l := indentPopup{panel: box{x, y, 288, 174}}
+	l := indentPopup{panel: a.statusPopup(a.status.indent, 174)}
+	x, y := l.panel.x, l.panel.y
 	l.buttons[indentAuto] = box{x + 156, y + 9, 118, 28}
 	l.buttons[indentSpaces] = box{x + 14, y + 47, 128, 34}
 	l.buttons[indentTabs] = box{x + 146, y + 47, 128, 34}
@@ -371,7 +376,7 @@ func (a *app) statusKey(e event) {
 
 func (a *app) statusMouse(e event, wasY int) bool {
 	s := &a.status
-	if a.drag != "" || a.pressed != noButton || a.dialog == "close" || a.dialog == "conflict" || s.indent.w == 0 && a.git.branch == "" {
+	if a.drag != "" || a.pressed != noButton || a.dialogPressed != noPart || a.dialog == "close" || a.dialog == "conflict" || s.indent.w == 0 && a.git.branch == "" {
 		return false
 	}
 	x, y := e.x, e.y
@@ -416,6 +421,12 @@ func (a *app) statusMouse(e event, wasY int) bool {
 	}
 	if e.button == 1 {
 		a.stopScroll()
+		if a.dialog == "goto" {
+			a.dialogAction(dismissPanel)
+			if cursor {
+				return true
+			}
+		}
 		switch {
 		case indent:
 			a.dialog, a.focus = "", "code"

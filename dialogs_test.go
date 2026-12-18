@@ -18,7 +18,7 @@ func TestDialogGeometry(t *testing.T) {
 	a := scrollApp()
 	for _, w := range []int{540, 680, 1190} {
 		a.w, a.h, a.Width = w, 300, min(260, w-300)
-		for _, mode := range []string{"find", "replace", "close"} {
+		for _, mode := range []string{"find", "replace", "goto", "close"} {
 			a.dialog = mode
 			l := a.dialogLayout()
 			if l.panel.x < 0 || l.panel.y < bar || l.panel.x+l.panel.w > w || l.panel.y+l.panel.h > a.h {
@@ -151,7 +151,7 @@ func TestFindPanelActions(t *testing.T) {
 	if contents(a.doc().root) != "new two new" {
 		t.Fatal("replace all failed")
 	}
-	clickPart(a, dismissFind)
+	clickPart(a, dismissPanel)
 	if a.dialog != "" || a.focus != "code" {
 		t.Fatal("failed to dismiss find")
 	}
@@ -165,5 +165,76 @@ func TestPreviousAcrossWindow(t *testing.T) {
 	}
 	if got := findPrevious(root, []byte("absent"), 0); got != -1 {
 		t.Fatal("unexpected match", got)
+	}
+}
+
+func TestGoToLinePanel(t *testing.T) {
+	a := scrollApp()
+	a.h = 400
+	d := a.doc()
+	d.src = &source{}
+	d.set(point(d.root.start(23) + 2))
+	s := &a.status
+	s.cursor = box{500, a.contentBottom(), 90, statusHeight}
+	s.indent = box{590, a.contentBottom(), 95, statusHeight}
+	click := func(b box) {
+		for _, k := range []int{evDown, evUp} {
+			a.mouse(event{kind: k, button: 1, x: b.x + b.w/2, y: b.y + b.h/2})
+		}
+	}
+	a.key(event{ctrl: true, key: "G"})
+	l := a.dialogLayout()
+	p := l.panel
+	if a.dialog != "goto" || a.focus != "dialog" || a.field.text != "24" || a.field.at != 2 || a.field.anchor != 0 {
+		t.Fatal("expected current line selected on open")
+	}
+	if p.x+p.w/2 != s.cursor.x+s.cursor.w/2 || p.y+p.h != s.cursor.y-8 {
+		t.Fatal("panel not anchored above cursor status", p)
+	}
+	a.typed("42")
+	clickPart(a, jumpLine)
+	if a.dialog != "" || a.focus != "code" || d.main() != point(d.root.start(41)) {
+		t.Fatal("Go button didn't move to the requested line")
+	}
+	click(s.cursor)
+	if a.dialog != "goto" || a.field.text != "42" {
+		t.Fatal("cursor click did not reopen panel")
+	}
+	for _, text := range []string{"", "0", "-3", "invalid"} {
+		a.field.set(text)
+		a.key(event{key: "Return"})
+		clickPart(a, jumpLine)
+		if a.dialog != "goto" || !a.disabledPart(jumpLine) || d.main() != point(d.root.start(41)) {
+			t.Fatalf("invalid input %q should leave the panel open", text)
+		}
+	}
+	a.typed(" 7 ")
+	a.key(event{key: "Keypad Enter"})
+	if d.main() != point(d.root.start(6)) || a.dialog != "" || a.focus != "code" {
+		t.Fatal("keyboard jump failed")
+	}
+	click(s.cursor)
+	click(s.cursor)
+	if a.dialog != "" || a.focus != "code" {
+		t.Fatal("clicking the active cursor label should dismiss the panel")
+	}
+	click(s.cursor)
+	clickPart(a, dismissPanel)
+	if a.dialog != "" || d.main() != point(d.root.start(6)) {
+		t.Fatal("close changed location")
+	}
+	click(s.cursor)
+	click(s.indent)
+	if a.dialog != "" || !s.menu {
+		t.Fatal("overlapping status panels")
+	}
+	click(s.cursor)
+	if a.dialog != "goto" || s.menu {
+		t.Fatal("could not switch back from indentation")
+	}
+	a.typed("58")
+	a.key(event{key: "Escape"})
+	if a.dialog != "" || d.main() != point(d.root.start(6)) || d.dirty() {
+		t.Fatal("Escape should cancel without moving the caret")
 	}
 }

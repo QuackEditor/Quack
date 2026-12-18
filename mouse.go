@@ -57,7 +57,7 @@ func (a *app) mouse(e event) {
 			return
 		}
 	}
-	if a.settings == nil && (a.dialog == "close" || a.findOpen()) && a.dialogMouse(e, wasX, wasY) {
+	if a.settings == nil && (a.dialog == "close" || a.dialog == "goto" || a.findOpen()) && a.dialogMouse(e, wasX, wasY) {
 		return
 	}
 	if e.kind == evWheel {

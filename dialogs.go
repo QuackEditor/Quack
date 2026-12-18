@@ -2,6 +2,7 @@ package main
 
 import (
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -14,7 +15,8 @@ const (
 	toggleReplace
 	prevMatch
 	nextMatch
-	dismissFind
+	dismissPanel
+	jumpLine
 	replaceOne
 	replaceEvery
 	closeDiscard
@@ -31,6 +33,14 @@ type dialogLayout struct {
 // Use the same rectangles for drawing, pointer feedback and clicks.
 func (a *app) dialogLayout() dialogLayout {
 	var l dialogLayout
+	if a.dialog == "goto" {
+		p := a.statusPopup(a.status.cursor, 94)
+		l.panel = p
+		l.parts[dismissPanel] = box{p.x + p.w - 37, p.y + 7, 28, 28}
+		l.parts[queryField] = box{p.x + 14, p.y + 44, p.w - 100, 36}
+		l.parts[jumpLine] = box{p.x + p.w - 76, p.y + 44, 62, 36}
+		return l
+	}
 	if a.dialog == "close" {
 		w, h := min(440, a.w-32), 160
 		x, y := (a.w-w)/2, (a.h-h)/2
@@ -57,7 +67,7 @@ func (a *app) dialogLayout() dialogLayout {
 	l.parts[queryField] = box{x + 38, y + 9, w - 151, 36}
 	l.parts[prevMatch] = box{x + w - 106, y + 12, 30, 30}
 	l.parts[nextMatch] = box{x + w - 75, y + 12, 30, 30}
-	l.parts[dismissFind] = box{x + w - 36, y + 12, 28, 30}
+	l.parts[dismissPanel] = box{x + w - 36, y + 12, 28, 30}
 	if a.dialog == "replace" {
 		buttonY := y + 54
 		fieldW := w - 38 - 10 - 200
@@ -84,7 +94,7 @@ func (l *dialogLayout) hit(x, y int) dialogPart {
 func (l *dialogLayout) textBox(id dialogPart) box {
 	b := l.parts[id]
 	pad := 10
-	if id == queryField && b.w >= 152 {
+	if id == queryField && l.parts[toggleReplace].w > 0 && b.w >= 152 {
 		pad = 32
 	}
 	return box{b.x + pad, b.y + 2, b.w - pad - 9, b.h - 4}
@@ -112,8 +122,13 @@ func (a *app) dialogAction(id dialogPart) {
 	a.dialogPressed = noPart
 	a.paint = true
 	switch id {
-	case dismissFind, closeCancel:
+	case dismissPanel, closeCancel:
 		a.dialog, a.focus = "", "code"
+	case jumpLine:
+		if n := a.lineTarget(); n > 0 {
+			a.gotoLine(n)
+			a.dialog, a.focus = "", "code"
+		}
 	case closeSave:
 		a.dialog, a.focus = "", "code"
 		if a.saveFiles(false) {
@@ -147,7 +162,18 @@ func (a *app) panel(b box, r int) {
 	a.rounded(b.inset(1), r-1, a.bg)
 }
 
+func (a *app) lineTarget() int {
+	n, err := strconv.Atoi(strings.TrimSpace(a.field.text))
+	if err != nil || n < 1 {
+		return 0
+	}
+	return n
+}
+
 func (a *app) disabledPart(id dialogPart) bool {
+	if id == jumpLine {
+		return a.lineTarget() == 0
+	}
 	return a.field.text == "" && (id == prevMatch || id == nextMatch || id == replaceOne || id == replaceEvery)
 }
 
@@ -155,7 +181,7 @@ func (a *app) dialogButton(id dialogPart, b box, label string) {
 	disabled := a.disabledPart(id)
 	bg, fg := a.fg.opacity(22), a.fg
 	switch id {
-	case closeSave:
+	case closeSave, jumpLine:
 		bg, fg = a.blue, a.bg
 	case closeDiscard:
 		bg, fg = a.red.opacity(25), a.red
@@ -165,7 +191,7 @@ func (a *app) dialogButton(id dialogPart, b box, label string) {
 		a.rounded(b.inset(-1), 7, a.bg)
 	}
 	if disabled {
-		fg = a.muted
+		bg, fg = a.fg.opacity(22), a.muted
 	}
 	a.rounded(b, 6, bg)
 	if !disabled && b.has(a.mx, a.my) {
@@ -178,52 +204,78 @@ func (a *app) dialogButton(id dialogPart, b box, label string) {
 	a.text(b.x+(b.w-a.width(&a.ui, label))/2, b.y+b.h/2+5, label, fg)
 }
 
+func (a *app) dialogField(l dialogLayout, id dialogPart, placeholder string) {
+	b := l.parts[id]
+	f, focused := &a.field, a.focus == "dialog"
+	if id == replaceField {
+		f, focused = &a.replacement, a.focus == "replacement"
+	}
+	edge := a.thumb
+	if focused {
+		edge = a.blue
+		if a.dialog == "goto" && f.text != "" && a.disabledPart(jumpLine) {
+			edge = a.red
+		}
+		a.rounded(b.inset(-2), 8, edge.opacity(35))
+	}
+	a.rounded(b, 6, edge)
+	a.rounded(b.inset(1), 5, a.top)
+	text := l.textBox(id)
+	if text.x-b.x > 10 {
+		a.icon(iconSearch, b.x+17, b.y+b.h/2, a.dim)
+	}
+	a.inputBox(f, text, placeholder, focused)
+}
+
+func (a *app) dialogIcon(id dialogPart, b box, icon symbol) {
+	color := a.dim
+	if a.disabledPart(id) {
+		color = a.muted.opacity(155)
+	} else if b.has(a.mx, a.my) {
+		color = a.fg
+		bg := a.fg.opacity(28)
+		if a.dialogPressed == id {
+			bg = a.fg.opacity(50)
+		}
+		a.rounded(b, 6, bg)
+	}
+	a.icon(icon, b.x+b.w/2, b.y+b.h/2, color)
+}
+
+func (a *app) gotoPanel(l dialogLayout) {
+	p, d := l.panel, a.doc()
+	a.panel(p, 10)
+	a.text(p.x+16, p.y+26, "Go to line", a.fg)
+	close := l.parts[dismissPanel]
+	hint, color := strconv.Itoa(d.root.lines())+" lines", a.dim
+	switch {
+	case a.field.text != "" && a.disabledPart(jumpLine):
+		hint, color = "Invalid line number", a.red
+	case d.src.ready != nil:
+		hint = "Indexing…"
+	case d.root.lines() == 1:
+		hint = "1 line"
+	}
+	a.note(close.x-8-a.width(&a.small, hint), p.y+25, hint, color)
+	a.dialogIcon(dismissPanel, close, iconClose)
+	a.dialogField(l, queryField, "Line number")
+	a.dialogButton(jumpLine, l.parts[jumpLine], "Go")
+}
+
 func (a *app) findPanel(l dialogLayout) {
 	a.panel(l.panel, 10)
-	for _, id := range []dialogPart{queryField, replaceField} {
-		b := l.parts[id]
-		if b.w == 0 {
-			continue
-		}
-		f, placeholder, focused := &a.field, "Find in file", a.focus == "dialog"
-		if id == replaceField {
-			f, placeholder, focused = &a.replacement, "Replace with", a.focus == "replacement"
-		}
-		edge := a.thumb
-		if focused {
-			edge = a.blue
-			a.rounded(b.inset(-2), 8, edge.opacity(35))
-		}
-		a.rounded(b, 6, edge)
-		a.rounded(b.inset(1), 5, a.top)
-		text := l.textBox(id)
-		if id == queryField && text.x-b.x > 10 {
-			a.icon(iconSearch, b.x+17, b.y+b.h/2, a.dim)
-		}
-		a.inputBox(f, text, placeholder, focused)
-	}
+	a.dialogField(l, queryField, "Find in file")
 	toggle := iconRight
 	if a.dialog == "replace" {
 		toggle = iconDown
+		a.dialogField(l, replaceField, "Replace with")
 		a.dialogButton(replaceOne, l.parts[replaceOne], "Replace")
 		a.dialogButton(replaceEvery, l.parts[replaceEvery], "Replace all")
 	}
-	a.fill(l.parts[dismissFind].x-5, l.panel.y+18, 1, 18, a.border)
+	a.fill(l.parts[dismissPanel].x-5, l.panel.y+18, 1, 18, a.border)
 	for i, icon := range []symbol{toggle, iconUp, iconDown, iconClose} {
 		id := toggleReplace + dialogPart(i)
-		b := l.parts[id]
-		color := a.dim
-		if a.disabledPart(id) {
-			color = a.muted.opacity(155)
-		} else if b.has(a.mx, a.my) {
-			color = a.fg
-			bg := a.fg.opacity(28)
-			if a.dialogPressed == id {
-				bg = a.fg.opacity(50)
-			}
-			a.rounded(b, 6, bg)
-		}
-		a.icon(icon, b.x+b.w/2, b.y+b.h/2, color)
+		a.dialogIcon(id, l.parts[id], icon)
 	}
 }
 

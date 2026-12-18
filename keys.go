@@ -176,6 +176,9 @@ func (a *app) prompt(mode string) {
 		return
 	}
 	s := ""
+	if mode == "goto" {
+		s = strconv.Itoa(d.root.prefix(d.main().Head).lines + 1)
+	}
 	if mode == "find" || mode == "replace" {
 		c := d.main()
 		if c.hi()-c.lo() < 256 {
@@ -266,14 +269,7 @@ func (a *app) modalKey(e event) bool {
 	if e.key == "Return" || e.key == "Keypad Enter" {
 		switch a.dialog {
 		case "goto":
-			n, err := strconv.Atoi(a.field.text)
-			if err != nil {
-				a.message("Enter a line number")
-				return true
-			}
-			a.gotoLine(n)
-			a.dialog = ""
-			a.focus = "code"
+			a.dialogAction(jumpLine)
 		case "find", "replace":
 			switch {
 			case e.ctrl && a.dialog == "replace":

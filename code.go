@@ -160,18 +160,16 @@ func (a *app) codeView() {
 			}
 			a.fill(x0+l*a.cw-scrollX, y, (r-l)*a.cw, a.lh, a.selection)
 		}
-		from := left
-		to := end
 		// Finish short lines even when partially hidden, so horizontal
 		// scrolling cannot change the syntax of the next row.
 		context := kind != plainCode && end-left <= syntaxLineLimit
-		if !context && leftCol > 24 {
-			from = t.offset(line, leftCol-24, size)
+		from := left
+		var b []byte
+		if context {
+			b = t.read(left, end)
+		} else {
+			from, b = t.visibleText(line, left, end, leftCol, cols, size)
 		}
-		if !context {
-			to = min(end, from+4*(cols+32))
-		}
-		b := t.read(from, to)
 		x := x0 + (t.prefix(from).cells(size)-startCol)*a.cw - scrollX
 		if len(q) > 0 {
 			j := 0
@@ -219,6 +217,22 @@ func (a *app) codeView() {
 	}
 }
 
+// Allow some syntax context to the left of the viewport. Four bytes per
+// cell cover ordinary UTF-8 but joined emoji can exceed that budget.
+func (t *tree) visibleText(line, start, end, leftCol, cols, size int) (int, []byte) {
+	if leftCol > 24 {
+		start = t.offset(line, leftCol-24, size)
+	}
+	to := min(end, start+4*(cols+32))
+	b := t.read(start, to)
+	if to < end && mayHaveEmoji(b) {
+		if stop := t.offset(line, leftCol+cols+8, size); stop > to {
+			b = t.read(start, stop)
+		}
+	}
+	return start, b
+}
+
 func (a *app) lineNumber(line, baseline int, color ink, indexing bool) {
 	str := strconv.Itoa(line + 1)
 	if indexing {
@@ -232,12 +246,32 @@ func (a *app) lineNumber(line, baseline int, color ink, indexing bool) {
 }
 
 func (a *app) codeText(b []byte, x, x0, baseline, size int, state syntax, lineStart bool) syntax {
+	// Shape across token boundaries (for example '-' and '>') without
+	// skipping any lexer transitions. Only drawing consumes the extra bytes.
+	i := 0
 	for len(b) > 0 && (x < a.w || state.kind != plainCode || state.fence != 0) {
 		n, color := state.next(a.palette, b, lineStart)
 		lineStart = false
-		for tok := b[:n]; len(tok) > 0 && x < a.w; {
-			r, l := utf8.DecodeRune(tok)
-			tok = tok[l:]
+		for i < n && x < a.w {
+			rest := b[i:]
+			if l := emojiLen(rest); l > 0 {
+				if x+2*a.cw > x0 && !a.drawEmoji(string(rest[:l]), x, baseline, a.px(2*a.cw), a.fontPx, color) {
+					r, _ := utf8.DecodeRune(rest)
+					a.char(&a.code, r, x, baseline, color)
+				}
+				i += l
+				x += 2 * a.cw
+				continue
+			}
+			if a.prefs.FontLigatures && !ident(rest[0]) {
+				if l := operatorLen(rest); l > 0 && x+l*a.cw > x0 && a.drawOperator(rest[:l], x, baseline, color) {
+					x += l * a.cw
+					i += l
+					continue
+				}
+			}
+			r, l := utf8.DecodeRune(rest)
+			i += l
 			if r == '\t' {
 				x += size * a.cw
 				continue
@@ -247,6 +281,7 @@ func (a *app) codeText(b []byte, x, x0, baseline, size int, state syntax, lineSt
 			}
 			x += a.cw
 		}
+		i = max(0, i-n)
 		b = b[n:]
 	}
 	return state

@@ -330,22 +330,30 @@ layout(location=2) in uint tint;
 uniform vec2 screen;
 out vec2 uv;
 flat out vec4 ink;
-flat out int solid;
+flat out int kind;
 void main(){
  vec2 d=vec2(gl_VertexID & 1,gl_VertexID >> 1)*rect.zw;
  gl_Position=vec4((rect.xy+d)/screen*vec2(2,-2)+vec2(-1,1),0,1);
  uv=(origin+d)/1024.;
- solid=int(origin.x<0.);
+ kind=origin.x<0. ? 1 : (origin.x>=1024. ? 2 : 0);
  ink=vec4((tint>>16u)&255u,(tint>>8u)&255u,tint&255u,255u-(tint>>24u))/255.;
 }`
 const fragmentShader = `#version 330 core
 in vec2 uv;
 flat in vec4 ink;
-flat in int solid;
+flat in int kind;
 uniform sampler2D atlas;
 out vec4 color;
 void main(){
- color=vec4(ink.rgb,ink.a*(solid==1 ? 1. : texture(atlas,uv).r));
+ if(kind==2){
+  ivec2 p=ivec2(uv*1024.);
+  p.x=(p.x-1024)*4;
+  color=vec4(texelFetch(atlas,p,0).r,texelFetch(atlas,p+ivec2(1,0),0).r,
+             texelFetch(atlas,p+ivec2(2,0),0).r,texelFetch(atlas,p+ivec2(3,0),0).r);
+  color.a*=ink.a;
+ }else{
+  color=vec4(ink.rgb,ink.a*(kind==1 ? 1. : texture(atlas,uv).r));
+ }
 }`
 
 func (w *window) initGL() error {

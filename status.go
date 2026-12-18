@@ -64,7 +64,7 @@ func fileSize(n int) string {
 	return ""
 }
 
-// Count code points from the index. Selecting an entire large file must
+// Count characters from the index. Selecting an entire large file must
 // never copy the selection or scan its contents on each frame.
 func (d *document) cursorStatus() (string, string) {
 	t := d.root

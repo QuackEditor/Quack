@@ -16,6 +16,7 @@ type preferences struct {
 	Theme, FontFile                          string
 	FontSize, LineHeight                     int
 	LineNumbers, HighlightLine, SmoothScroll bool
+	FontLigatures                            bool
 	ScrollFactor                             float64
 	OverscrollBounce                         bool
 }
@@ -23,7 +24,7 @@ type preferences struct {
 func defaults() preferences {
 	return preferences{
 		Theme: themes[0].name, FontSize: 16, LineHeight: 150, LineNumbers: true, HighlightLine: true,
-		SmoothScroll: true, ScrollFactor: 0.30, OverscrollBounce: true,
+		FontLigatures: true, SmoothScroll: true, ScrollFactor: 0.30, OverscrollBounce: true,
 	}
 }
 
@@ -132,7 +133,7 @@ func installedFonts(selected string) []fontChoice {
 		}
 	}
 	if len(list) == 2 {
-		for _, f := range []fontChoice{{"JetBrains Mono", jetBrainsPath()}, {"DejaVu Sans Mono", dejavuMonoPath}} {
+		for _, f := range []fontChoice{{"JetBrains Mono", jetBrainsPath()}, {"Fira Code", firaCodePath}, {"DejaVu Sans Mono", dejavuMonoPath}} {
 			if _, err := os.Stat(f.path); err == nil {
 				add(f.name, f.path)
 			}

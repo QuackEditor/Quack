@@ -12,6 +12,7 @@ const (
 	heightUp
 	showNumbers
 	showCurrent
+	fontLigatures
 	smoothWheel
 	bounceEdges
 	factorSlider
@@ -133,6 +134,8 @@ func (a *app) changeSetting(id setting) {
 		p.LineNumbers = !p.LineNumbers
 	case id == showCurrent:
 		p.HighlightLine = !p.HighlightLine
+	case id == fontLigatures:
+		p.FontLigatures = !p.FontLigatures
 	case id == smoothWheel:
 		p.SmoothScroll = !p.SmoothScroll
 	case id == bounceEdges:

@@ -6,12 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math/bits"
 	"math/rand"
 	"os"
 	"sort"
 	"sync"
-	"unicode/utf8"
 )
 
 // Keep tab counts separate from character counts. Switching a document's
@@ -20,11 +20,14 @@ const pageSize = 32768
 const initialPages = 8
 const maxTabSize = 8
 
-type textWidth struct{ chars, tabs int }
+type textWidth struct{ chars, tabs, wide int }
 
-func (w textWidth) cells(size int) int { return w.chars + (size-1)*w.tabs }
+func (w textWidth) cells(size int) int { return w.chars + w.wide + (size-1)*w.tabs }
 func (w textWidth) plus(v textWidth) textWidth {
-	return textWidth{w.chars + v.chars, w.tabs + v.tabs}
+	return textWidth{w.chars + v.chars, w.tabs + v.tabs, w.wide + v.wide}
+}
+func (w textWidth) minus(v textWidth) textWidth {
+	return textWidth{w.chars - v.chars, w.tabs - v.tabs, w.wide - v.wide}
 }
 
 type counts struct {
@@ -36,7 +39,7 @@ func (a counts) plus(b counts) counts {
 	return counts{a.lines + b.lines, a.textWidth.plus(b.textWidth)}
 }
 func (a counts) minus(b counts) counts {
-	return counts{a.lines - b.lines, textWidth{a.chars - b.chars, a.tabs - b.tabs}}
+	return counts{a.lines - b.lines, a.textWidth.minus(b.textWidth)}
 }
 
 // The longest line can differ for every tab width. Only the first and
@@ -74,13 +77,14 @@ func (a lineWidths) join(b lineWidths) lineWidths {
 	return a
 }
 
-func summarize(b []byte) (counts, lineWidths) {
+func summarizeRange(b []byte, cols emojiColumns, startByte int) (counts, lineWidths) {
 	var c counts
 	var w lineWidths
 	if len(b) == 0 {
 		return c, w
 	}
 	w.startsLF, w.endsCR = b[0] == '\n', b[len(b)-1] == '\r'
+	prior := cols.before(startByte)
 	start, extra, tabs, plain := 0, 0, 0, 0
 	for base := 0; base < len(b); base += 8 {
 		// Ordinary ASCII takes one cell per byte. Inspect only candidates
@@ -98,7 +102,13 @@ func summarize(b []byte) (counts, lineWidths) {
 			i := base + bits.TrailingZeros64(mask)/8
 			switch {
 			case b[i] == '\n':
-				width := textWidth{i - start + extra, tabs}
+				width := textWidth{chars: i - start + extra, tabs: tabs}
+				if len(cols) > 0 {
+					current := cols.before(startByte + i)
+					width = width.plus(current.minus(prior))
+					c.wide += width.wide
+					prior = current
+				}
 				c.chars += width.chars + 1
 				c.lines++
 				if i > 0 && b[i-1] == '\r' {
@@ -108,7 +118,7 @@ func summarize(b []byte) (counts, lineWidths) {
 					w.first, w.multiline = width, true
 				}
 				if tabs == 0 {
-					plain = max(plain, width.chars)
+					plain = max(plain, width.chars+width.wide)
 				} else {
 					for j := range w.complete {
 						w.complete[j] = max(w.complete[j], width.cells(j+1))
@@ -126,11 +136,23 @@ func summarize(b []byte) (counts, lineWidths) {
 	for i := range w.complete {
 		w.complete[i] = max(w.complete[i], plain)
 	}
-	w.tail = textWidth{len(b) - start + extra, tabs}
+	w.tail = textWidth{chars: len(b) - start + extra, tabs: tabs}.plus(cols.before(startByte + len(b)).minus(prior))
+	c.wide += w.tail.wide
 	c.chars += w.tail.chars
 	return c, w
 }
-func measure(b []byte) counts { c, _ := summarize(b); return c }
+func measure(b []byte) counts {
+	var total counts
+	carry := 0
+	for len(b) > 0 {
+		n := min(pageSize, len(b))
+		cols, next := indexEmoji(b[:min(len(b), n+maxEmojiBytes)], n, carry)
+		c, _ := summarizeRange(b[:n], cols, 0)
+		total = total.plus(c)
+		b, carry = b[n:], next
+	}
+	return total
+}
 
 type page struct {
 	b                             []byte
@@ -155,10 +177,12 @@ func before(a []uint16, end int) int {
 	return sort.Search(len(a), func(i int) bool { return int(a[i]) >= end })
 }
 func (p *page) prefix(n int) counts {
-	return counts{before(p.newlines, n), textWidth{n - before(p.continuations, n), before(p.tabs, n)}}
+	return counts{before(p.newlines, n), textWidth{n - before(p.continuations, n), before(p.tabs, n), 0}}
 }
 
 type pageIndex struct {
+	emoji  map[int]emojiColumns
+	carry  int
 	sums   []counts
 	widths []lineWidths // range tree with one leaf per page
 }
@@ -180,7 +204,7 @@ type source struct {
 
 func inserted(b []byte) *source {
 	s := &source{memory: b, size: len(b)}
-	if len(b) > pageSize {
+	if len(b) > pageSize || mayHaveEmoji(b) {
 		s.pageIndex, _ = s.index((len(b) + pageSize - 1) / pageSize)
 	}
 	return s
@@ -220,23 +244,39 @@ func openSource(path string) (*source, os.FileInfo, error) {
 	return s, st, nil
 }
 func (s *source) index(n int) (pageIndex, error) {
-	idx := pageIndex{make([]counts, n+1), make([]lineWidths, 2*n)}
+	idx := pageIndex{sums: make([]counts, n+1), widths: make([]lineWidths, 2*n), carry: s.carry, emoji: maps.Clone(s.emoji)}
 	// Continue the initial index in the background without rereading it.
 	done := len(s.widths) / 2
 	copy(idx.sums, s.sums)
 	copy(idx.widths[n:], s.widths[done:])
-	buf := make([]byte, 8*pageSize)
+	const chunk = 8*pageSize + maxEmojiBytes
+	var buf []byte
+	if s.file != nil {
+		buf = make([]byte, min(chunk, s.size))
+	}
 	for i := done; i < n; {
 		start := i * pageSize
-		b := buf[:min(len(buf), s.size-start)]
+		var b []byte
+		length := min(chunk, s.size-start)
 		if s.file == nil {
-			b = s.memory[start : start+len(b)]
-		} else if _, err := s.file.ReadAt(b, int64(start)); err != nil {
-			return pageIndex{}, err
+			b = s.memory[start : start+length]
+		} else {
+			b = buf[:length]
+			if _, err := s.file.ReadAt(b, int64(start)); err != nil {
+				return pageIndex{}, err
+			}
 		}
-		for len(b) > 0 && i < n {
+		for stop := min(n, i+8); i < stop; {
 			l := min(len(b), pageSize)
-			c, w := summarize(b[:l])
+			cols, carry := indexEmoji(b[:min(len(b), l+maxEmojiBytes)], l, idx.carry)
+			idx.carry = carry
+			if len(cols) > 0 {
+				if idx.emoji == nil {
+					idx.emoji = make(map[int]emojiColumns)
+				}
+				idx.emoji[i] = cols
+			}
+			c, w := summarizeRange(b[:l], cols, 0)
 			idx.sums[i+1] = idx.sums[i].plus(c)
 			idx.widths[n+i] = w
 			b = b[l:]
@@ -253,7 +293,7 @@ func (s *source) index(n int) (pageIndex, error) {
 // partial pages, folding precomputed ranges in file order for the middle.
 func (s *source) lineWidths(a, b int) lineWidths {
 	if len(s.sums) == 0 {
-		_, w := summarize(s.memory[a:b])
+		_, w := summarizeRange(s.memory[a:b], nil, 0)
 		return w
 	}
 	n := len(s.widths) / 2
@@ -264,7 +304,7 @@ func (s *source) lineWidths(a, b int) lineWidths {
 	}
 	if a%pageSize != 0 {
 		end := min(b, (a/pageSize+1)*pageSize)
-		_, left = summarize(s.slice(a, end))
+		_, left = summarizeRange(s.slice(a, end), s.emoji[a/pageSize], a%pageSize)
 		a = end
 	}
 	if a == b {
@@ -272,7 +312,7 @@ func (s *source) lineWidths(a, b int) lineWidths {
 	}
 	if b%pageSize != 0 && b != s.size {
 		start := b - b%pageSize
-		_, right = summarize(s.slice(start, b))
+		_, right = summarizeRange(s.slice(start, b), s.emoji[start/pageSize], 0)
 		b = start
 	}
 	for i, j := n+a/pageSize, n+(b+pageSize-1)/pageSize; i < j; i, j = i/2, j/2 {
@@ -330,7 +370,8 @@ func (s *source) slice(a, b int) []byte {
 }
 func (s *source) prefix(n int) counts {
 	if len(s.sums) == 0 {
-		return measure(s.memory[:n])
+		c, _ := summarizeRange(s.memory[:n], nil, 0)
+		return c
 	}
 	k, r := n/pageSize, n%pageSize
 	if k >= len(s.sums)-1 {
@@ -342,7 +383,9 @@ func (s *source) prefix(n int) counts {
 	if r == 0 {
 		return s.sums[k]
 	}
-	return s.sums[k].plus(s.get(k).prefix(r))
+	part := s.get(k).prefix(r)
+	part.textWidth = part.textWidth.plus(s.emoji[k].before(r))
+	return s.sums[k].plus(part)
 }
 func (s *source) lineStart(line int) int {
 	if line <= 0 {
@@ -460,6 +503,7 @@ func (t *tree) split(at int) (*tree, *tree) {
 	return join(t.left, leaf(region(p.src, p.lo, p.lo+j))), join(leaf(region(p.src, p.lo+j, p.hi)), t.right)
 }
 func (t *tree) replace(a, b int, add string) *tree {
+	a, b, add = t.emojiEdit(a, b, add)
 	l, rest := t.split(a)
 	_, r := rest.split(b - a)
 	if len(add) > 0 {
@@ -532,12 +576,12 @@ func (t *tree) offset(line, col, size int) int {
 	if col >= t.prefix(b).cells(size)-left {
 		return b
 	}
-	if a+col < b && t.prefix(a+col).cells(size) == left+col && utf8.RuneStart(t.at(a+col)) {
+	if a+col < b && t.prefix(a+col).cells(size) == left+col && !t.insideCharacter(a+col) {
 		return a + col
 	}
 	// Byte offsets at rune boundaries only. Tab clicks snap to the next cell boundary.
 	i := a + sort.Search(b-a, func(k int) bool { return t.prefix(a+k).cells(size) >= left+col })
-	for i < b && !utf8.RuneStart(t.at(i)) {
+	for i < b && t.insideCharacter(i) {
 		i++
 	}
 	return i
@@ -563,7 +607,7 @@ func (t *tree) prev(i int) int {
 	if t.at(i) == '\n' && t.at(i-1) == '\r' {
 		return i - 1
 	}
-	for i > 0 && !utf8.RuneStart(t.at(i)) {
+	for i > 0 && t.insideCharacter(i) {
 		i--
 	}
 	return i
@@ -573,7 +617,7 @@ func (t *tree) next(i int) int {
 		return i + 2
 	}
 	i = min(t.len(), i+1)
-	for i < t.len() && !utf8.RuneStart(t.at(i)) {
+	for i < t.len() && t.insideCharacter(i) {
 		i++
 	}
 	return i

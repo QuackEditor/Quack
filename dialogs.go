@@ -284,25 +284,27 @@ func (p *painter) fitName(f *face, name string, width int) string {
 	if p.width(f, name) <= width {
 		return name
 	}
-	r := []rune(name)
 	width -= p.width(f, "…")
-	left, right := 0, len(r)
+	left, right := 0, len(name)
+	front := true
 	for left < right {
 		i := left
-		if left > len(r)-right {
-			i = right - 1
+		if !front {
+			i = right - previousUnit(name[left:right])
 		}
-		width -= p.glyph(f, r[i]).advance
+		n, w := p.labelUnit(f, name[i:right])
+		width -= w
 		if width < 0 {
 			break
 		}
-		if i == left {
-			left++
+		if front {
+			left += n
 		} else {
-			right--
+			right = i
 		}
+		front = !front
 	}
-	return string(r[:left]) + "…" + string(r[right:])
+	return name[:left] + "…" + name[right:]
 }
 
 func (a *app) confirmClose(l dialogLayout) {
@@ -310,7 +312,7 @@ func (a *app) confirmClose(l dialogLayout) {
 	a.fill(0, 0, a.w, a.h, ink(0).opacity(102))
 	a.panel(b, 13)
 	if a.dialogTitle.Face == nil {
-		bold := chooseFont("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")
+		bold, _ := chooseFont("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")
 		a.dialogTitle = newFace(bold, a.px(18))
 	}
 	const prefix, suffix = "Save changes to “", "”?"

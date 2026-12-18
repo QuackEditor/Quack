@@ -5,7 +5,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 )
 
 type input struct {
@@ -39,8 +38,7 @@ func (i *input) key(e event) {
 		}
 		return
 	}
-	_, prev := utf8.DecodeLastRuneInString(i.text[:i.at])
-	_, next := utf8.DecodeRuneInString(i.text[i.at:])
+	prev, next := previousUnit(i.text[:i.at]), nextUnit(i.text[i.at:])
 	switch e.key {
 	case "Left":
 		if a != b && !e.shift {

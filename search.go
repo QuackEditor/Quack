@@ -106,6 +106,11 @@ type result struct {
 const maxResults = 3000
 const rgLimit = 8 << 20
 
+// Read past both edges of the preview so clipping preserves whole emoji.
+const excerptBefore = 18
+const excerptSize = 180
+const excerptWindow = excerptSize + 2*maxEmojiBytes
+
 func excerpt(b []byte, off int) string {
 	off = min(off, len(b))
 	start := bytes.LastIndexByte(b[:off], 10) + 1
@@ -113,7 +118,31 @@ func excerpt(b []byte, off int) string {
 	if end < 0 {
 		end = len(b) - off
 	}
-	return strings.TrimSpace(strings.ReplaceAll(string(bytes.ToValidUTF8(b[start:off+end], []byte("?"))), "\t", " "))
+	line := string(b[start : off+end])
+	off -= start
+	lo, hi := max(0, off-excerptBefore), len(line)
+	if lo > 0 || hi > excerptSize {
+		i := 0
+		for i < lo {
+			n := nextUnit(line[i:])
+			if i+n > off {
+				break
+			}
+			i += n
+		}
+		lo = i
+		if hi-lo > excerptSize {
+			for i < hi {
+				n := nextUnit(line[i:])
+				if i+n-lo > excerptSize {
+					break
+				}
+				i += n
+			}
+			hi = i
+		}
+	}
+	return strings.TrimSpace(strings.ReplaceAll(strings.ToValidUTF8(line[lo:hi], "?"), "\t", " "))
 }
 func rgFiles(ctx context.Context, root string, each func(string) bool) error {
 	cmd := exec.CommandContext(ctx, "rg", "--no-config", "--files", "-0", "--", ".")
@@ -166,8 +195,8 @@ func projectSearch(ctx context.Context, root, query string, dirty map[string]*tr
 	match := []byte(query)
 	searchOne := func(name string, t *tree) {
 		err := scan(ctx, t, match, 0, t.len(), func(i int) bool {
-			start := max(0, i-18)
-			return emit(name, i, excerpt(t.read(start, i+160), i-start))
+			start := max(0, i-excerptBefore-maxEmojiBytes)
+			return emit(name, i, excerpt(t.read(start, start+excerptWindow), i-start))
 		})
 		if err != nil && ctx.Err() == nil {
 			send(result{problem: name + ": " + err.Error()})
@@ -227,8 +256,8 @@ func projectSearch(ctx context.Context, root, query string, dirty map[string]*tr
 		if f == nil {
 			continue
 		}
-		var data [180]byte
-		a := max(0, n-18)
+		var data [excerptWindow]byte
+		a := max(0, n-excerptBefore-maxEmojiBytes)
 		l, _ := f.ReadAt(data[:], int64(a))
 		if !emit(name, n, excerpt(data[:l], n-a)) {
 			break

@@ -167,14 +167,14 @@ func (a *app) hunkRow(row, y, baseline int, horizontal scrollShift) {
 	t := g.before
 	line := h.offset + i
 	size := a.doc().indent.size()
-	from := t.offset(line, max(0, horizontal.logical/a.cw-24), size)
-	end := min(t.end(line), from+4*(a.columns()+34))
+	left := t.start(line)
+	from, b := t.visibleText(line, left, t.end(line), max(0, horizontal.logical/a.cw), a.columns()+2, size)
 	x0 := a.codeX()
-	start := (t.prefix(from).cells(size) - t.prefix(t.start(line)).cells(size)) * a.cw
+	start := (t.prefix(from).cells(size) - t.prefix(left).cells(size)) * a.cw
 	clip := a.clip
 	a.clip.x, a.clip.w = x0-2, a.w-scrollW-x0+2
 	a.shiftX = horizontal
-	a.codeText(t.read(from, end), x0+start-horizontal.logical, x0, baseline, size, syntax{}, true)
+	a.codeText(b, x0+start-horizontal.logical, x0, baseline, size, syntax{}, from == left)
 	a.shiftX = scrollShift{}
 	a.clip = clip
 }

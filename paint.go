@@ -10,6 +10,7 @@ import (
 	"image/draw"
 	"os"
 	"path/filepath"
+	"unicode/utf8"
 )
 
 type ink uint32
@@ -35,6 +36,7 @@ type face struct {
 }
 type painter struct {
 	*palette
+	textRuns
 	win *window
 	scale
 	w, h                       int
@@ -52,7 +54,7 @@ type painter struct {
 	list                       []quad
 }
 
-func chooseFont(paths ...string) *opentype.Font {
+func chooseFont(paths ...string) (*opentype.Font, string) {
 	for _, path := range paths {
 		if path == builtInMono {
 			break
@@ -62,12 +64,12 @@ func chooseFont(paths ...string) *opentype.Font {
 		}
 		if data, e := os.ReadFile(path); e == nil {
 			if f, e := opentype.Parse(data); e == nil {
-				return f
+				return f, path
 			}
 		}
 	}
 	f, _ := opentype.Parse(gomono.TTF)
-	return f
+	return f, ""
 }
 func newFace(f *opentype.Font, px int) face {
 	v, _ := opentype.NewFace(f, &opentype.FaceOptions{Size: float64(px), DPI: 72, Hinting: font.HintingFull})
@@ -75,6 +77,7 @@ func newFace(f *opentype.Font, px int) face {
 }
 
 const dejavuMonoPath = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"
+const firaCodePath = "/usr/share/fonts/truetype/firacode/FiraCode-Regular.ttf"
 
 func jetBrainsPath() string {
 	home, _ := os.UserHomeDir()
@@ -98,10 +101,12 @@ func (a *app) fonts() {
 			p.dialogTitle = face{}
 		}
 	}
-	mono := chooseFont(a.prefs.FontFile, os.Getenv("QE_FONT"), os.Getenv("QC_FONT"), jetBrainsPath(), dejavuMonoPath)
+	p.textRuns.close()
+	mono, path := chooseFont(a.prefs.FontFile, os.Getenv("QE_FONT"), os.Getenv("QC_FONT"), jetBrainsPath(), firaCodePath, dejavuMonoPath)
 	p.monoName, _ = mono.Name(nil, sfnt.NameIDFamily)
-	sans := chooseFont("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")
+	sans, _ := chooseFont("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")
 	p.scale = p.win.pixelScale
+	p.textRuns = textRuns{monoPath: path, fontPx: p.px(size), operators: make(map[string]glyph), emojis: make(map[emojiKey]box)}
 	p.code = newFace(mono, p.px(size))
 	p.ui = newFace(sans, p.px(14))
 	p.files = newFace(sans, p.px(a.prefs.FontSize))
@@ -128,6 +133,8 @@ func (p *painter) resetAtlas() {
 	clear(p.small.glyphs)
 	clear(p.heading.glyphs)
 	clear(p.dialogTitle.glyphs)
+	clear(p.operators)
+	clear(p.emojis)
 	clear(p.icons[:])
 	clear(p.disks[:])
 	p.tabMask = box{}
@@ -175,7 +182,10 @@ func slant(src *image.Alpha) *image.Alpha {
 }
 
 func (p *painter) cacheMask(b *image.Alpha) box {
-	w, h := b.Rect.Dx(), b.Rect.Dy()
+	return p.cachePixels(b.Rect.Dx(), b.Rect.Dy(), b.Pix)
+}
+
+func (p *painter) cachePixels(w, h int, pixels []byte) box {
 	if p.penX+w > 1024 {
 		p.penX = 0
 		p.penY = p.nextY
@@ -185,7 +195,7 @@ func (p *painter) cacheMask(b *image.Alpha) box {
 		p.resetAtlas()
 	}
 	at := box{p.penX, p.penY, w, h}
-	upload(at.x, at.y, w, h, b.Pix)
+	upload(at.x, at.y, w, h, pixels)
 	p.penX += w + 1
 	p.nextY = max(p.nextY, p.penY+h+1)
 	return at
@@ -236,11 +246,19 @@ func (p *painter) char(f *face, r rune, x, y int, c ink) int {
 	return g.advance
 }
 func (p *painter) label(f *face, x, baseline int, s string, c ink) int {
-	for _, r := range s {
-		if x >= p.clip.x+p.clip.w {
-			break
+	for len(s) > 0 && x < p.clip.x+p.clip.w {
+		r, l := utf8.DecodeRuneInString(s)
+		if n := emojiText(s); n > 0 {
+			px := f.Metrics().Height.Round()
+			if !p.drawEmoji(s[:n], x, baseline, px, px, c) {
+				p.char(f, r, x, baseline, c)
+			}
+			x += p.logical(px)
+			s = s[n:]
+		} else {
+			x += p.char(f, r, x, baseline, c)
+			s = s[l:]
 		}
-		x += p.char(f, r, x, baseline, c)
 	}
 	return x
 }
@@ -248,8 +266,10 @@ func (p *painter) text(x, y int, s string, c ink) int { return p.label(&p.ui, x,
 func (p *painter) note(x, y int, s string, c ink) int { return p.label(&p.small, x, y, s, c) }
 func (p *painter) width(f *face, s string) int {
 	n := 0
-	for _, r := range s {
-		n += p.glyph(f, r).advance
+	for len(s) > 0 {
+		l, w := p.labelUnit(f, s)
+		n += w
+		s = s[l:]
 	}
 	return n
 }

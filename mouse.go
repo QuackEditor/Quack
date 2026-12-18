@@ -1,9 +1,6 @@
 package main
 
-import (
-	"time"
-	"unicode/utf8"
-)
+import "time"
 
 func (a *app) at(x, y int) int {
 	d := a.doc()
@@ -15,13 +12,13 @@ func (a *app) inputPos(f *input, x int) {
 	pos := 0
 	x += f.scroll
 	face := a.inputFace(f)
-	for _, c := range f.text {
-		w := a.glyph(face, c).advance
+	for pos < len(f.text) {
+		n, w := a.labelUnit(face, f.text[pos:])
 		if x < w/2 {
 			break
 		}
 		x -= w
-		pos += utf8.RuneLen(c)
+		pos += n
 	}
 	f.at = pos
 }

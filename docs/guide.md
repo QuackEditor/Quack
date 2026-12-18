@@ -4,10 +4,11 @@ A small Go code editor for Linux. Click a file in the tree to open it. Type in t
 
 ## Build and run
 
-Use Go 1.21 or newer with cgo, a C compiler, pkg-config, SDL2, X11, Xext and XInput development headers, OpenGL 3.3 and ripgrep. On Ubuntu with Go already installed, the build and run commands are
+Use Go 1.21 or newer with cgo, a C compiler, pkg-config, SDL2, X11, Xext, XInput, HarfBuzz and FreeType development headers, OpenGL 3.3 and ripgrep. On Ubuntu with Go already installed, the build and run commands are
 
 ```sh
-sudo apt install build-essential pkg-config libsdl2-dev libgl-dev libx11-dev libxext-dev libxi-dev ripgrep
+sudo apt install build-essential pkg-config libsdl2-dev libgl-dev libx11-dev libxext-dev libxi-dev ripgrep \
+  libharfbuzz-dev libfreetype-dev fonts-noto-color-emoji fonts-firacode
 make
 ./qe .
 ./qe /path/to/project
@@ -99,7 +100,11 @@ Font size applies to the code, tab titles, file tree, search field and results. 
 
 QuEdit uses the desktop's Xft DPI on X11, including GNOME text scaling. It also accounts for the ratio between SDL window units and OpenGL pixels. Glyphs are rasterized at the target resolution. Restart after changing desktop DPI, or set a scale for one launch with `QE_SCALE=1.5 ./qe .`.
 
-The font picker lists installed monospaced fonts through Fontconfig's `fc-list` when available. Choose **Default** to use `QE_FONT` (a path to a monospace TTF), JetBrains Mono in the user font directory, DejaVu Sans Mono or the built-in Go Mono, in that order. Layout uses one cell per Unicode code point and the file's selected width for tabs. Complex scripts, wide characters and combining marks may not align.
+The font picker lists installed monospaced fonts through Fontconfig's `fc-list` when available. Choose **Default** to use `QE_FONT` (a path to a monospace TTF), JetBrains Mono in the user font directory, system Fira Code, DejaVu Sans Mono or the built-in Go Mono, in that order.
+
+**Code ligatures** lets fonts such as JetBrains Mono and Fira Code draw operators like `->`, `=>` and `!=` as joined symbols. You can still select and edit each character. Turn this off in Settings to see the individual characters.
+
+Install **Noto Color Emoji** for color emoji in code, tabs, search and the file tree. In the editor, an emoji sequence occupies two cells and moves or deletes as one character. Other text uses one cell per code point and the file's selected width for tabs. Complex scripts, wide characters and combining marks may not align.
 
 ## Syntax highlighting
 

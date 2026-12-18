@@ -32,7 +32,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends build-essential pkg-config \
-            libsdl2-dev libgl-dev libx11-dev libxext-dev libxi-dev ripgrep
+            libsdl2-dev libgl-dev libx11-dev libxext-dev libxi-dev ripgrep \
+            libharfbuzz-dev libfreetype-dev fonts-noto-color-emoji fonts-firacode
       - name: Test and vet
         run: make test
       - name: Build and verify qe

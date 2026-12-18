@@ -66,7 +66,7 @@ func (a *app) settingsView() {
 	if w < 540 {
 		columns = 1
 	}
-	toggleRows := 4 / columns
+	toggleRows := (5 + columns - 1) / columns
 	s.height = 344 + previewH + toggleRows*44 + 48 + 28
 	view := a.pageScroll()
 	view.bound()
@@ -127,6 +127,7 @@ func (a *app) settingsView() {
 	}{
 		{showNumbers, "Line numbers", a.prefs.LineNumbers},
 		{showCurrent, "Highlight current line", a.prefs.HighlightLine},
+		{fontLigatures, "Code ligatures", a.prefs.FontLigatures},
 		{smoothWheel, "Smooth scrolling", a.prefs.SmoothScroll},
 		{bounceEdges, "Overscroll bounce", a.prefs.OverscrollBounce},
 	} {
@@ -250,7 +251,7 @@ func (a *app) preview(b box) {
 	a.rounded(b.inset(1), 6, a.bg)
 	old := a.clip
 	a.clip.x, a.clip.w = b.x+12, b.w-24
-	for i, line := range []string{"func greet(name string) {", "    message := \"Hello, \" + name", "    print(message, 42)", "}"} {
+	for i, line := range []string{"const greet = name => {", "    const message = \"Hello 🦆\"", "    if (name != null) print(message, name)", "}"} {
 		y := b.y + 16 + i*a.lh
 		baseline := y + (a.lh+a.prefs.FontSize)/2 - 2
 		if i == 1 && a.prefs.HighlightLine {

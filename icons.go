@@ -27,6 +27,8 @@ const (
 	iconBranch
 	iconDuck
 	iconBeak
+	iconWelcomeDuck
+	iconWelcomeBeak
 	iconCount
 )
 
@@ -42,8 +44,13 @@ func (p *painter) icon(id symbol, x, y int, c ink) {
 // Rasterize once at device resolution. A one-pixel coverage ramp along
 // each stroke keeps diagonals and circular edges smooth at fractional DPI.
 func iconMask(id symbol, dpi scale) *image.Alpha {
-	if id == iconDuck || id == iconBeak {
+	switch id {
+	case iconDuck, iconBeak:
 		return duckMask(id, dpi.px(34), dpi.px(1))
+	case iconWelcomeDuck:
+		return duckMask(iconDuck, dpi.px(72), 0)
+	case iconWelcomeBeak:
+		return duckMask(iconBeak, dpi.px(72), 0)
 	}
 	size := 2 * dpi.px(10)
 	mask := image.NewAlpha(image.Rect(0, 0, size, size))

@@ -68,15 +68,18 @@ func (a *palette) token(b []byte) (int, ink) {
 func (a *app) codeView() {
 	d := a.doc()
 	if d == nil {
-		x, y := a.Width+(a.w-a.Width)/2, a.h/2
 		if t := a.current(); t != nil {
 			a.text(a.Width+20, bar+40, t.problem, a.red)
 			return
 		}
-		a.text(x-a.width(&a.ui, appName)/2, y-54, appName, a.fg)
+		x, y := a.Width+(a.w-a.Width)/2, (bar+a.contentBottom())/2
+		a.icon(iconWelcomeDuck, x+2, y-66, duckYellow)
+		a.icon(iconWelcomeBeak, x+2, y-66, duckOrange)
+		a.label(&a.heading, x-a.width(&a.heading, appName)/2, y, appName, a.fg)
 		for i, s := range []string{"Open file", "Search project", "Find in file"} {
-			a.text(x-106, y+i*30, s, a.dim)
-			a.text(x+24, y+i*30, []string{"Ctrl P", "Ctrl Shift F", "Ctrl F"}[i], a.muted)
+			baseline := y + 42 + i*30
+			a.text(x-106, baseline, s, a.dim)
+			a.text(x+24, baseline, []string{"Ctrl P", "Ctrl Shift F", "Ctrl F"}[i], a.muted)
 		}
 		return
 	}

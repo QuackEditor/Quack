@@ -22,11 +22,15 @@ type scrollList struct {
 	pos                        *position
 	stride, pad, height, count int
 	motion                     *wheelMotion
+	scrollPastEnd              bool
 }
 
 func (a *app) editorList() scrollList {
 	d := a.doc()
-	s := scrollList{&d.row, a.lh, codePad, a.contentBottom() - bar, d.root.lines(), &a.wheel}
+	s := scrollList{
+		pos: &d.row, stride: a.lh, pad: codePad, height: a.contentBottom() - bar,
+		count: d.root.lines(), motion: &a.wheel, scrollPastEnd: a.prefs.ScrollPastEnd,
+	}
 	if h := a.changes.open; h != nil {
 		s.pos = &a.changes.row
 		s.count += h.removed + 1
@@ -39,12 +43,12 @@ func (a *app) editorColumns() scrollList {
 	if h := a.changes.open; h != nil && h.removed > 0 {
 		width = max(width, a.changes.before.widestLine(d.indent.size()))
 	}
-	return scrollList{&d.col, a.cw, 0, a.w - a.codeX() - scrollW, width + 3, &a.wheel}
+	return scrollList{pos: &d.col, stride: a.cw, height: a.w - a.codeX() - scrollW, count: width + 3, motion: &a.wheel}
 }
 func (a *app) sidebarList() scrollList {
 	size := a.prefs.FontSize
 	entryH := max(20, size+size/4+7)
-	s := scrollList{&a.TreeRow, entryH, treePad, a.contentBottom() - bar, len(a.entries), &a.wheel}
+	s := scrollList{pos: &a.TreeRow, stride: entryH, pad: treePad, height: a.contentBottom() - bar, count: len(a.entries), motion: &a.wheel}
 	if a.searchMode() {
 		s.pos = &a.resultRow
 		s.count = len(a.results)
@@ -54,7 +58,13 @@ func (a *app) sidebarList() scrollList {
 	}
 	return s
 }
-func (s scrollList) limit() int        { return max(0, s.count*s.stride+2*s.pad-s.height) }
+func (s scrollList) limit() int {
+	// Scroll the last row to the top without adding virtual lines to the document.
+	if s.scrollPastEnd && s.count > 1 {
+		return s.pad + (s.count-1)*s.stride
+	}
+	return max(0, s.count*s.stride+2*s.pad-s.height)
+}
 func (s scrollList) offset() int       { return s.pos.pixels(s.stride) }
 func (s scrollList) visualOffset() int { return s.motion.pixels(s.pos, s.stride) }
 func (s scrollList) origin() int       { return bar + s.pad - s.visualOffset() }

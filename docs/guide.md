@@ -94,6 +94,8 @@ Click the gear beside Minimize or press `Ctrl+,` to open Settings. Pick QuEdit, 
 
 **Overscroll bounce** lets you pull past an edge with increasing resistance. The content springs back when you stop. This works independently of smoothing and never changes the saved position beyond the edge.
 
+**Scroll past last line** lets you scroll until the last line sits at the top of the editor. It's on by default. Turn it off to stop when the last line reaches the bottom of the window.
+
 Font size applies to the code, tab titles, file tree, search field and results. Changes apply immediately and are saved across projects in `$XDG_CONFIG_HOME/qe/settings.json` (usually `~/.config/qe/settings.json`). **Reset defaults** restores QuEdit's original appearance and scrolling. Code zoom is saved separately per project until the default size changes. `Ctrl+0` returns to the configured size.
 
 ## Scaling and fonts

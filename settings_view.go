@@ -66,7 +66,19 @@ func (a *app) settingsView() {
 	if w < 540 {
 		columns = 1
 	}
-	toggleRows := (5 + columns - 1) / columns
+	toggles := []struct {
+		id    setting
+		label string
+		on    bool
+	}{
+		{showNumbers, "Line numbers", a.prefs.LineNumbers},
+		{showCurrent, "Highlight current line", a.prefs.HighlightLine},
+		{fontLigatures, "Code ligatures", a.prefs.FontLigatures},
+		{smoothWheel, "Smooth scrolling", a.prefs.SmoothScroll},
+		{bounceEdges, "Overscroll bounce", a.prefs.OverscrollBounce},
+		{scrollPastEnd, "Scroll past last line", a.prefs.ScrollPastEnd},
+	}
+	toggleRows := (len(toggles) + columns - 1) / columns
 	s.height = 344 + previewH + toggleRows*44 + 48 + 28
 	view := a.pageScroll()
 	view.bound()
@@ -120,17 +132,7 @@ func (a *app) settingsView() {
 	preview := box{x, y + 324, w, previewH}
 	a.preview(preview)
 	toggle := box{x, preview.y + preview.h + 20, w / columns, 40}
-	for i, item := range []struct {
-		id    setting
-		label string
-		on    bool
-	}{
-		{showNumbers, "Line numbers", a.prefs.LineNumbers},
-		{showCurrent, "Highlight current line", a.prefs.HighlightLine},
-		{fontLigatures, "Code ligatures", a.prefs.FontLigatures},
-		{smoothWheel, "Smooth scrolling", a.prefs.SmoothScroll},
-		{bounceEdges, "Overscroll bounce", a.prefs.OverscrollBounce},
-	} {
+	for i, item := range toggles {
 		b := toggle
 		b.x += i % columns * b.w
 		b.y += i / columns * 44

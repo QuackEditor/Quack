@@ -18,13 +18,13 @@ type preferences struct {
 	LineNumbers, HighlightLine, SmoothScroll bool
 	FontLigatures                            bool
 	ScrollFactor                             float64
-	OverscrollBounce                         bool
+	OverscrollBounce, ScrollPastEnd          bool
 }
 
 func defaults() preferences {
 	return preferences{
 		Theme: themes[0].name, FontSize: 16, LineHeight: 150, LineNumbers: true, HighlightLine: true,
-		FontLigatures: true, SmoothScroll: true, ScrollFactor: 0.30, OverscrollBounce: true,
+		FontLigatures: true, SmoothScroll: true, ScrollFactor: 0.30, OverscrollBounce: true, ScrollPastEnd: true,
 	}
 }
 

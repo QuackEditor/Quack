@@ -62,7 +62,7 @@ type tabStrip struct {
 
 func (a *app) tabList() scrollList {
 	r := &a.tabRow
-	return scrollList{&r.offset, 1, 0, r.view.w, r.extent, &a.wheel}
+	return scrollList{pos: &r.offset, stride: 1, height: r.view.w, count: r.extent, motion: &a.wheel}
 }
 
 // Measure in content coordinates. Only visible tabs need drawing and hit

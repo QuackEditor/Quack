@@ -85,7 +85,7 @@ func TestSettingsDefaultsAndZoom(t *testing.T) {
 	must(t, os.WriteFile(path, []byte("{\"FontSize\":500,\"Theme\":\"missing\",\"LineHeight\":0}"), 0600))
 	p, err = loadPreferences()
 	must(t, err)
-	if p.FontSize != 36 || p.LineHeight != 120 || p.Theme != "QuEdit" || !p.LineNumbers || !p.FontLigatures || p.ScrollFactor != 0.30 || !p.OverscrollBounce {
+	if p.FontSize != 36 || p.LineHeight != 120 || p.Theme != "QuEdit" || !p.LineNumbers || !p.FontLigatures || p.ScrollFactor != 0.30 || !p.OverscrollBounce || !p.ScrollPastEnd {
 		t.Fatal(p)
 	}
 }
@@ -103,9 +103,10 @@ func TestScrollControls(t *testing.T) {
 	}
 	a.key(event{key: "Right"})
 	a.changeSetting(bounceEdges)
+	a.changeSetting(scrollPastEnd)
 	p, err := loadPreferences()
 	must(t, err)
-	if p.ScrollFactor != 0.57 || p.OverscrollBounce || !p.SmoothScroll {
+	if p.ScrollFactor != 0.57 || p.OverscrollBounce || p.ScrollPastEnd || !p.SmoothScroll {
 		t.Fatal("saved scroll settings", p)
 	}
 	a.key(event{key: "Home"})

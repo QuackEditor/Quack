@@ -86,7 +86,8 @@ func (d *document) pollIndex() (bool, error) {
 				stack[i].root = fix(stack[i].root)
 			}
 		}
-		d.row = min(d.row, position(d.root.lines()-1))
+		// The editor bounds the restored scroll position on the next draw,
+		// including any fractional row used to align the last line.
 		return true, nil
 	default:
 		return false, nil

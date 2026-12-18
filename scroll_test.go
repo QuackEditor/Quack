@@ -515,6 +515,7 @@ func TestContinuousScroll(t *testing.T) {
 
 func TestPixelScrollbar(t *testing.T) {
 	a := scrollApp()
+	a.prefs.ScrollPastEnd = false
 	for _, s := range []scrollList{a.sidebarList(), a.editorList()} {
 		s.moveTo(15)
 		start, h := s.thumb()
@@ -531,5 +532,60 @@ func TestPixelScrollbar(t *testing.T) {
 		if s.offset() != 0 {
 			t.Fatal("overscroll")
 		}
+	}
+}
+
+func TestScrollPastEnd(t *testing.T) {
+	for _, text := range []string{"first\nlast", strings.Repeat("row\n", 100), strings.Repeat("row\n", 100) + "last"} {
+		a := scrollApp()
+		d := a.doc()
+		d.src = &source{}
+		d.root = tiny(text)
+		last := d.root.lines() - 1
+		now := time.Unix(100, 0)
+		a.scrollAt(event{x: a.codeX(), y: bar + 10, dy: -100}, now)
+		a.animateScroll(now.Add(time.Second))
+		s := a.editorList()
+		if s.origin()+last*a.lh != bar || s.count != last+1 || a.at(a.codeX(), bar) != d.root.start(last) {
+			t.Fatal("wheel did not align the last document row", last, s.offset())
+		}
+		d.set(point(d.root.len()))
+		a.reveal()
+		if s.index(bar) != last {
+			t.Fatal("revealing an already visible caret shifted the page")
+		}
+		s.moveTo(0)
+		start, h := s.thumb()
+		a.startDrag(s, start+2, "scroll")
+		a.dragList(s, bar+s.height-h+2)
+		if s.origin()+last*a.lh != bar {
+			t.Fatal("scrollbar did not reach the same endpoint", s.offset())
+		}
+		a.prefs.ScrollPastEnd = false
+		s = a.editorList()
+		s.bound()
+		if s.offset() != max(0, d.root.lines()*a.lh+2*codePad-s.height) {
+			t.Fatal("disabling scroll past last line left extra space", s.offset())
+		}
+	}
+}
+
+func TestScrollPastEndScope(t *testing.T) {
+	a := scrollApp()
+	for _, text := range []string{"", "one line"} {
+		a.doc().root = tiny(text)
+		if a.editorList().limit() != 0 {
+			t.Fatal("one row should already be at the top")
+		}
+	}
+	a.doc().root = tiny("first\nlast")
+	a.changes.open = &gitHunk{line: 1, removed: 2, added: 1}
+	s := a.editorList()
+	s.moveTo(s.limit())
+	if s.index(bar) != a.changes.open.viewRow(1) {
+		t.Fatal("last line unreachable with inline diff")
+	}
+	if a.editorColumns().limit() != 0 || a.sidebarList().limit() != len(a.entries)*a.sidebarList().stride+2*treePad-s.height {
+		t.Fatal("scroll past last line affected another pane or axis")
 	}
 }

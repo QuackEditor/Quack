@@ -15,6 +15,7 @@ const (
 	fontLigatures
 	smoothWheel
 	bounceEdges
+	scrollPastEnd
 	factorSlider
 	factorDown
 	factorUp
@@ -57,12 +58,12 @@ func (a *app) toggleSettings() {
 }
 
 func (a *app) pageScroll() scrollList {
-	return scrollList{&a.settings.scroll, 1, 0, a.h - bar, a.settings.height, &a.wheel}
+	return scrollList{pos: &a.settings.scroll, stride: 1, height: a.h - bar, count: a.settings.height, motion: &a.wheel}
 }
 
 func (a *app) fontList() scrollList {
 	s := a.settings
-	return scrollList{&s.fontScroll, fontRow, 0, s.menu.h, len(s.fonts), &a.wheel}
+	return scrollList{pos: &s.fontScroll, stride: fontRow, height: s.menu.h, count: len(s.fonts), motion: &a.wheel}
 }
 
 func (a *app) settingsHit(x, y int) setting {
@@ -140,6 +141,8 @@ func (a *app) changeSetting(id setting) {
 		p.SmoothScroll = !p.SmoothScroll
 	case id == bounceEdges:
 		p.OverscrollBounce = !p.OverscrollBounce
+	case id == scrollPastEnd:
+		p.ScrollPastEnd = !p.ScrollPastEnd
 	case id == factorDown:
 		p.ScrollFactor = scrollFactor(p.ScrollFactor - 0.01)
 	case id == factorUp:

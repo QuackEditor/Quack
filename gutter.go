@@ -168,12 +168,18 @@ func (a *app) hunkRow(row, y, baseline int, horizontal scrollShift) {
 	line := h.offset + i
 	size := a.doc().indent.size()
 	left := t.start(line)
-	from, b := t.visibleText(line, left, t.end(line), max(0, horizontal.logical/a.cw), a.columns()+2, size)
+	leftCol := max(0, horizontal.logical/a.cw)
+	from, b := t.visibleText(line, left, t.end(line), leftCol, a.columns()+2, size)
 	x0 := a.codeX()
 	start := (t.prefix(from).cells(size) - t.prefix(left).cells(size)) * a.cw
 	clip := a.clip
 	a.clip.x, a.clip.w = x0-2, a.w-scrollW-x0+2
 	a.shiftX = horizontal
+	if a.prefs.IndentGuides && leftCol < guideLevels*size {
+		// Removed rows from unrelated hunks can be adjacent in the snapshot.
+		// Only use each row's own indentation here.
+		a.drawGuides(x0-horizontal.logical, y, size, t.lineIndent(left, from, size, b))
+	}
 	a.codeText(b, x0+start-horizontal.logical, x0, baseline, size, syntax{}, from == left)
 	a.shiftX = scrollShift{}
 	a.clip = clip

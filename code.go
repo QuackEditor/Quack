@@ -116,6 +116,8 @@ func (a *app) codeView() {
 	firstRow := s.index(bar - 1)
 	kind := syntaxFor(a.activeName())
 	state := d.syntaxAt(kind, h.sourceLine(firstRow), a.palette)
+	var guides guideRun
+	showGuides := a.prefs.IndentGuides && leftCol < guideLevels*size
 	for row := firstRow; row < s.count; row++ {
 		y := origin + row*a.lh
 		if y > bar+s.height {
@@ -147,6 +149,20 @@ func (a *app) codeView() {
 		startCol := t.prefix(left).cells(size)
 		a.shiftX = horizontal
 		a.clip = box{x0 - 2, bar, a.w - x0 - scrollW + 2, s.height}
+		// Finish short lines even when partially hidden, so horizontal
+		// scrolling cannot change the syntax of the next row.
+		context := kind != plainCode && end-left <= syntaxLineLimit
+		from := left
+		var b []byte
+		if context {
+			b = t.read(left, end)
+		} else {
+			from, b = t.visibleText(line, left, end, leftCol, cols, size)
+		}
+		if showGuides {
+			depth := guides.levels(t, left, from, size, b)
+			a.drawGuides(x0-scrollX, y, size, depth)
+		}
 		for _, c := range d.carets {
 			if c.empty() || c.hi() <= left || c.lo() > end {
 				continue
@@ -159,16 +175,6 @@ func (a *app) codeView() {
 				r = t.prefix(c.hi()).cells(size) - startCol
 			}
 			a.fill(x0+l*a.cw-scrollX, y, (r-l)*a.cw, a.lh, a.selection)
-		}
-		// Finish short lines even when partially hidden, so horizontal
-		// scrolling cannot change the syntax of the next row.
-		context := kind != plainCode && end-left <= syntaxLineLimit
-		from := left
-		var b []byte
-		if context {
-			b = t.read(left, end)
-		} else {
-			from, b = t.visibleText(line, left, end, leftCol, cols, size)
 		}
 		x := x0 + (t.prefix(from).cells(size)-startCol)*a.cw - scrollX
 		if len(q) > 0 {

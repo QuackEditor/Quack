@@ -13,6 +13,7 @@ const (
 	showNumbers
 	showCurrent
 	fontLigatures
+	indentGuides
 	smoothWheel
 	bounceEdges
 	scrollPastEnd
@@ -137,6 +138,8 @@ func (a *app) changeSetting(id setting) {
 		p.HighlightLine = !p.HighlightLine
 	case id == fontLigatures:
 		p.FontLigatures = !p.FontLigatures
+	case id == indentGuides:
+		p.IndentGuides = !p.IndentGuides
 	case id == smoothWheel:
 		p.SmoothScroll = !p.SmoothScroll
 	case id == bounceEdges:

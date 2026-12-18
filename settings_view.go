@@ -74,9 +74,10 @@ func (a *app) settingsView() {
 		{showNumbers, "Line numbers", a.prefs.LineNumbers},
 		{showCurrent, "Highlight current line", a.prefs.HighlightLine},
 		{fontLigatures, "Code ligatures", a.prefs.FontLigatures},
-		{smoothWheel, "Smooth scrolling", a.prefs.SmoothScroll},
+		{indentGuides, "Indent guides", a.prefs.IndentGuides},
 		{bounceEdges, "Overscroll bounce", a.prefs.OverscrollBounce},
 		{scrollPastEnd, "Scroll past last line", a.prefs.ScrollPastEnd},
+		{smoothWheel, "Smooth scrolling", a.prefs.SmoothScroll},
 	}
 	toggleRows := (len(toggles) + columns - 1) / columns
 	s.height = 344 + previewH + toggleRows*44 + 48 + 28
@@ -267,6 +268,9 @@ func (a *app) preview(b box) {
 			}
 			a.char(&a.code, rune('1'+i), x, baseline, c)
 			x += a.cw + 18
+		}
+		if a.prefs.IndentGuides {
+			a.drawGuides(x, y, 4, indentDepth([]byte(line), 4))
 		}
 		a.codeText([]byte(line), x, x, baseline, 4, syntax{}, true)
 	}

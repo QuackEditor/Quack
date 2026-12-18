@@ -16,7 +16,7 @@ type preferences struct {
 	Theme, FontFile                          string
 	FontSize, LineHeight                     int
 	LineNumbers, HighlightLine, SmoothScroll bool
-	FontLigatures                            bool
+	FontLigatures, IndentGuides              bool
 	ScrollFactor                             float64
 	OverscrollBounce, ScrollPastEnd          bool
 }
@@ -24,7 +24,8 @@ type preferences struct {
 func defaults() preferences {
 	return preferences{
 		Theme: themes[0].name, FontSize: 16, LineHeight: 150, LineNumbers: true, HighlightLine: true,
-		FontLigatures: true, SmoothScroll: true, ScrollFactor: 0.30, OverscrollBounce: true, ScrollPastEnd: true,
+		FontLigatures: true, IndentGuides: true,
+		SmoothScroll: true, ScrollFactor: 0.30, OverscrollBounce: true, ScrollPastEnd: true,
 	}
 }
 

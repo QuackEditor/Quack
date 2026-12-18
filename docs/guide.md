@@ -90,6 +90,8 @@ QuEdit runs comparisons in the background. For tracked files larger than 32 MiB,
 
 Click the gear beside Minimize or press `Ctrl+,` to open Settings. Pick QuEdit, Monokai, Nord or Daylight and preview the font, size and line height. You can also toggle line numbers and the current line highlight. Press `Esc` or click **Back to editor** to resume editing.
 
+**Indent guides** draw a vertical line for each indentation level using the file's tab size. They follow spaces and tabs and continue across short gaps. QuEdit estimates nesting from whitespace and looks at most eight lines and 512 bytes in either direction to bridge empty lines.
+
 **Smooth scrolling** eases wheel and trackpad input toward the target. At the default **Smoothing factor** of 0.30, QuEdit moves 30% of the remaining distance every 1/60 second, adjusting for the display refresh rate. Drag the slider or use the minus and plus buttons for 0.01 steps. Higher values respond faster. At 1.00 movement is immediate. At 0.00 QuEdit keeps moving at 15 pixels per second so scrolling never freezes. Turn smoothing off for direct tracking.
 
 **Overscroll bounce** lets you pull past an edge with increasing resistance. The content springs back when you stop. This works independently of smoothing and never changes the saved position beyond the edge.

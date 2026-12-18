@@ -66,6 +66,9 @@ func (a *app) mouse(e event) {
 		return
 	}
 	if e.kind == evUp {
+		if a.drag == "minimap" {
+			a.paint = true
+		}
 		a.drag = ""
 		if e.button == 1 && a.pressed != noButton {
 			a.releaseButton(x, y)
@@ -76,6 +79,7 @@ func (a *app) mouse(e event) {
 	if e.kind == evMouse {
 		icon := cursorArrow
 		hit, virtual := a.gutterHit(x, y)
+		onMap := d != nil && x >= a.codeRight() && x < a.w-scrollW && y >= bar && y < a.contentBottom()
 		switch {
 		case a.drag == "" && e.resizeCursor != 0:
 			icon = e.resizeCursor
@@ -85,7 +89,7 @@ func (a *app) mouse(e event) {
 			icon = cursorArrow
 		case y < bar && x < a.Width && (x < a.Width-32 || !a.searchMode()):
 			icon = cursorText
-		case hit != nil:
+		case hit != nil || onMap || a.drag == "minimap":
 			icon = cursorHand
 		case virtual:
 			icon = cursorArrow
@@ -110,12 +114,17 @@ func (a *app) mouse(e event) {
 			}
 		case "scroll":
 			a.dragList(a.editorList(), y)
+		case "minimap":
+			a.dragMap(y)
 		case "sideScroll":
 			a.dragList(a.sidebarList(), y)
 		case "search":
 			a.inputPos(&a.search, x-a.searchBox().x-1)
 		case "":
 			if x > a.Width && y >= bar && !wasOnBar {
+				if d != nil && a.mapWidth() > 0 && onMap != (wasX >= a.codeRight() && wasX < a.w-scrollW && wasY < a.contentBottom()) {
+					a.paint = true
+				}
 				if len(a.changes.hunks) > 0 {
 					prior, _ := a.gutterHit(wasX, wasY)
 					a.paint = a.paint || prior != hit
@@ -243,6 +252,12 @@ func (a *app) mouse(e event) {
 	a.focus = "code"
 	if x >= a.w-scrollW {
 		a.startDrag(a.editorList(), y, "scroll")
+		return
+	}
+	if x >= a.codeRight() {
+		if e.button == 1 {
+			a.startMapDrag(y)
+		}
 		return
 	}
 	if h, handled := a.gutterHit(x, y); handled {

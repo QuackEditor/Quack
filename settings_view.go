@@ -77,10 +77,11 @@ func (a *app) settingsView() {
 		{indentGuides, "Indent guides", a.prefs.IndentGuides},
 		{bounceEdges, "Overscroll bounce", a.prefs.OverscrollBounce},
 		{scrollPastEnd, "Scroll past last line", a.prefs.ScrollPastEnd},
+		{showMinimap, "Minimap", a.prefs.Minimap},
 		{smoothWheel, "Smooth scrolling", a.prefs.SmoothScroll},
 	}
 	toggleRows := (len(toggles) + columns - 1) / columns
-	s.height = 344 + previewH + toggleRows*44 + 48 + 28
+	s.height = 344 + previewH + toggleRows*44 + 96 + 28
 	view := a.pageScroll()
 	view.bound()
 	a.shiftY = view.shift(a.scale)
@@ -139,7 +140,11 @@ func (a *app) settingsView() {
 		b.y += i / columns * 44
 		a.toggleRow(b, item.id, item.label, item.on)
 	}
-	a.scrollSlider(box{x, toggle.y + toggleRows*44 + 8, w, 38})
+	widthY := toggle.y + toggleRows*44 + 8
+	a.text(x, widthY+24, "Minimap width", a.fg)
+	mw := a.prefs.MinimapWidth
+	a.stepper(box{x + w - 136, widthY, 136, 38}, mapNarrower, "", strconv.Itoa(mw)+" px", mw > minMapWidth, mw < maxMapWidth)
+	a.scrollSlider(box{x, widthY + 48, w, 38})
 	a.shiftY = scrollShift{}
 	if top, h := view.thumb(); h > 0 {
 		a.fill(a.w-9, top, 5, h, a.thumb)

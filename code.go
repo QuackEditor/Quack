@@ -86,6 +86,7 @@ func (a *app) codeView() {
 	t := d.root
 	size := d.indent.size()
 	x0 := a.codeX()
+	right := a.codeRight()
 	s := a.editorList()
 	columns := a.editorColumns()
 	if d.src.ready == nil {
@@ -101,7 +102,8 @@ func (a *app) codeView() {
 	scrollX := horizontal.logical
 	leftCol := max(0, scrollX/a.cw)
 	cols := a.columns() + 2
-	a.clip = box{a.Width + 1, bar, a.w - a.Width - scrollW - 1, s.height}
+	pane := box{a.Width + 1, bar, right - a.Width - 1, s.height}
+	a.clip = pane
 	q := a.search.text
 	if a.quick {
 		q = ""
@@ -148,7 +150,7 @@ func (a *app) codeView() {
 		end := t.end(line)
 		startCol := t.prefix(left).cells(size)
 		a.shiftX = horizontal
-		a.clip = box{x0 - 2, bar, a.w - x0 - scrollW + 2, s.height}
+		a.clip = box{x0 - 2, bar, right - x0 + 2, s.height}
 		// Finish short lines even when partially hidden, so horizontal
 		// scrolling cannot change the syntax of the next row.
 		context := kind != plainCode && end-left <= syntaxLineLimit
@@ -209,11 +211,12 @@ func (a *app) codeView() {
 			}
 		}
 		a.shiftX = scrollShift{}
-		a.clip = box{a.Width + 1, bar, a.w - a.Width - scrollW - 1, s.height}
+		a.clip = pane
 	}
 	a.drawMarkers(s)
 	a.shiftY = scrollShift{}
 	a.full()
+	a.drawMinimap(s)
 	if y, thumb := s.thumb(); thumb > 0 {
 		col := a.border
 		if a.mx >= a.w-scrollW || a.drag == "scroll" {
@@ -255,10 +258,11 @@ func (a *app) codeText(b []byte, x, x0, baseline, size int, state syntax, lineSt
 	// Shape across token boundaries (for example '-' and '>') without
 	// skipping any lexer transitions. Only drawing consumes the extra bytes.
 	i := 0
-	for len(b) > 0 && (x < a.w || state.kind != plainCode || state.fence != 0) {
+	right := a.clip.x + a.clip.w
+	for len(b) > 0 && (x < right || state.kind != plainCode || state.fence != 0) {
 		n, color := state.next(a.palette, b, lineStart)
 		lineStart = false
-		for i < n && x < a.w {
+		for i < n && x < right {
 			rest := b[i:]
 			if l := emojiLen(rest); l > 0 {
 				if x+2*a.cw > x0 && !a.drawEmoji(string(rest[:l]), x, baseline, a.px(2*a.cw), a.fontPx, color) {

@@ -171,7 +171,7 @@ func TestInlineDiff(t *testing.T) {
 	if g.open != &g.hunks[2] {
 		t.Fatal("markers require line numbers")
 	}
-	click(a.w-scrollW-15, top(10)+10)
+	click(a.codeRight()-15, top(10)+10)
 	if g.open != nil {
 		t.Fatal("header did not dismiss diff")
 	}

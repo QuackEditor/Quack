@@ -226,7 +226,7 @@ func TestHorizontalScrollPastOffscreenLine(t *testing.T) {
 			t.Fatalf("smooth=%t: snapped to %d instead of scrolling left 16 pixels", smooth, got)
 		}
 		scroll(100, 0)
-		if got, want := d.col.pixels(a.cw), (160+3)*a.cw-(a.w-a.codeX()-scrollW); got != want {
+		if got, want := d.col.pixels(a.cw), (160+3)*a.cw-(a.codeRight()-a.codeX()); got != want {
 			t.Fatalf("smooth=%t: reached %d instead of document limit %d", smooth, got, want)
 		}
 	}
@@ -285,7 +285,7 @@ func TestFractionalScaleScroll(t *testing.T) {
 			for j, want := range base {
 				// Compare fully visible rows. The gutter and line highlight
 				// follow the text vertically but stay fixed horizontally.
-				if want.y >= float32(dpi.px(a.contentBottom()-20)) || want.x >= float32(dpi.px(a.w-scrollW)) {
+				if want.y >= float32(dpi.px(a.contentBottom()-20)) || want.x >= float32(dpi.px(a.codeRight())) {
 					continue
 				}
 				want.y -= shift

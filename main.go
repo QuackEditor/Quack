@@ -88,6 +88,7 @@ func run(ready *os.File) error {
 	defer a.textRuns.close()
 	defer a.git.stop()
 	defer a.changes.stop()
+	defer a.minimap.stop()
 	a.git.requested = true
 	a.trace = *trace
 	a.render()

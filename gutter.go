@@ -73,7 +73,7 @@ func (a *app) markerX() int { return a.codeX() - 8 }
 // Leave the number itself available for the usual full-line selection.
 func (a *app) gutterHit(x, y int) (*gitHunk, bool) {
 	g := &a.changes
-	if len(g.hunks) == 0 || x < a.Width+4 || x >= a.w-scrollW || y < bar || y >= a.contentBottom() {
+	if len(g.hunks) == 0 || x < a.Width+4 || x >= a.codeRight() || y < bar || y >= a.contentBottom() {
 		return nil, false
 	}
 	if d := a.doc(); d == nil || g.name != a.activeName() || g.snapshot != d.root {
@@ -138,7 +138,7 @@ func (a *app) drawMarkers(s scrollList) {
 func (a *app) hunkRow(row, y, baseline int, horizontal scrollShift) {
 	g := &a.changes
 	h := g.open
-	x, w := a.Width+1, a.w-a.Width-1-scrollW
+	x, w := a.Width+1, a.codeRight()-a.Width-1
 	if row == h.line {
 		mid := y + a.lh/2
 		a.fill(x, y, w, a.lh, a.top)
@@ -173,7 +173,7 @@ func (a *app) hunkRow(row, y, baseline int, horizontal scrollShift) {
 	x0 := a.codeX()
 	start := (t.prefix(from).cells(size) - t.prefix(left).cells(size)) * a.cw
 	clip := a.clip
-	a.clip.x, a.clip.w = x0-2, a.w-scrollW-x0+2
+	a.clip.x, a.clip.w = x0-2, a.codeRight()-x0+2
 	a.shiftX = horizontal
 	if a.prefs.IndentGuides && leftCol < guideLevels*size {
 		// Removed rows from unrelated hunks can be adjacent in the snapshot.

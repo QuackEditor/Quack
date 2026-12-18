@@ -1,0 +1,222 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestMinimapSamples(t *testing.T) {
+	// Cross the initial background-index boundary, with highly uneven rows.
+	text := strings.Repeat("x\n", 150000) + strings.Repeat("a", 1<<20) + "\n" + strings.Repeat("\treturn 123\r\n", 70000)
+	d, err := loadDoc(fixture(t, "huge.go", text))
+	must(t, err)
+	defer d.close()
+	a := scrollApp()
+	a.current().doc = d
+	a.palette = &themes[0]
+	a.pollMinimap(time.Now())
+	if a.minimap.result != nil {
+		t.Fatal("started before index handoff")
+	}
+	waitForIndex(t, d)
+	s := d.src.samples
+	if s == nil || len(s.starts) > 2*mapRows || s.step < 2 {
+		t.Fatal("unbounded line sampling")
+	}
+	for i, off := range s.starts {
+		if off != d.root.start(i*s.step) {
+			t.Fatalf("sample %d has wrong byte position", i)
+		}
+	}
+	before := d.src.pages
+	k := a.mapKey(d)
+	pixels := k.raster(context.Background(), 0, mapRows)
+	if len(pixels) != mapStride*mapRows || pixels[3] == 0 || pixels[(mapRows-2)*mapStride+4*k.size+3] == 0 {
+		t.Fatal("missing sampled lines")
+	}
+	if before != d.src.pages {
+		t.Fatal("minimap evicted a cached editor page")
+	}
+	// The second displayed row lands between two sparse line starts.
+	// Editing its actual source line must invalidate this sample, too.
+	d.mapEdits = &mapEdits{}
+	at := d.root.lineOffset(k.sample(1), true)
+	d.set(point(at + 1))
+	d.typeText("edit", false)
+	next := a.mapKey(d)
+	first, end := next.dirtyRows(k, d.mapEdits)
+	if first != 1 || end != 2 {
+		t.Fatal("missed edited sample", first, end)
+	}
+	row := next.raster(context.Background(), first, end)
+	if row[3] == 0 {
+		t.Fatal("sample started midway through an edited line")
+	}
+	copy(pixels[first*mapStride:], row)
+	if !bytes.Equal(pixels, next.raster(context.Background(), 0, mapRows)) {
+		t.Fatal("stale large-file sample")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if k.raster(ctx, 0, mapRows) != nil {
+		t.Fatal("ignored cancellation")
+	}
+}
+
+func TestMinimapTextAndEdits(t *testing.T) {
+	a := scrollApp()
+	a.palette = &themes[1]
+	d := a.doc()
+	d.root = tiny("func x() {\n\treturn 10\n}\n")
+	d.indent.Size = 4
+	k := a.mapKey(d)
+	pixels := k.raster(context.Background(), 0, k.count)
+	row := pixels[mapStride : 2*mapStride]
+	if !bytes.Equal(row[:16], make([]byte, 16)) || row[4*10+3] != 0 {
+		t.Fatal("lost indentation or space")
+	}
+	for i := 4; i < 10; i++ {
+		if row[i*4+3] == 0 || row[i*4] != byte(a.purple>>16) {
+			t.Fatal("keyword stroke", i)
+		}
+	}
+	d.mapEdits = &mapEdits{}
+	d.set(point(d.root.start(1) + 1))
+	d.typeText("x", false)
+	d.typeText("y", false)
+	next := a.mapKey(d)
+	first, end := next.dirtyRows(k, d.mapEdits)
+	if first != 1 || end != 2 {
+		t.Fatal("rebuilt unrelated rows", first, end)
+	}
+	copy(pixels[first*mapStride:], next.raster(context.Background(), first, end))
+	if !bytes.Equal(pixels, next.raster(context.Background(), 0, next.count)) {
+		t.Fatal("stale edit")
+	}
+	d.eol = "\n"
+	d.typeText("\n", false)
+	if d.mapEdits != nil {
+		t.Fatal("retained stale line numbering")
+	}
+	d.history(false)
+	if d.mapEdits != nil {
+		t.Fatal("undo must invalidate")
+	}
+}
+
+func TestMinimapInteractions(t *testing.T) {
+	for _, past := range []bool{false, true} {
+		a := scrollApp()
+		a.prefs.ScrollPastEnd = past
+		a.h = bar + statusHeight + 540
+		a.palette = &themes[0]
+		a.win = &window{cursor: cursorHand}
+		d := a.doc()
+		before := d.main()
+		s := a.editorList()
+		l := a.mapLayout(s)
+		x := l.panel.x + 18
+		if l.panel.w != a.prefs.MinimapWidth || a.codeRight() != l.panel.x || a.editorColumns().height != l.panel.x-a.codeX() {
+			t.Fatal("inconsistent viewport")
+		}
+		y := l.top + l.travel/2 + l.view.h/2
+		a.mouse(event{kind: evDown, button: 1, x: x, y: y, clicks: 1})
+		if a.drag != "minimap" || abs(s.offset()-s.limit()/2) > a.lh {
+			t.Fatal("jump", s.offset(), s.limit())
+		}
+		a.mouse(event{kind: evMouse, x: x, y: a.h})
+		if s.offset() != s.limit() {
+			t.Fatal("unreachable bottom")
+		}
+		a.mouse(event{kind: evUp, button: 1, x: x, y: a.h})
+		at := s.offset()
+		y = a.mapLayout(s).view.y + 3
+		a.mouse(event{kind: evDown, button: 1, x: x, y: y, clicks: 2})
+		a.mouse(event{kind: evMouse, x: x, y: y})
+		if s.offset() != at {
+			t.Fatal("jumped on grab")
+		}
+		a.mouse(event{kind: evMouse, x: x, y: bar})
+		a.mouse(event{kind: evUp, button: 1, x: x, y: bar})
+		if s.offset() != 0 || d.main() != before || a.drag != "" {
+			t.Fatal("drag changed caret or missed top")
+		}
+		a.prefs.Minimap = false
+		if a.codeRight() != a.w-scrollW {
+			t.Fatal("hidden map reserved space")
+		}
+		a.prefs.Minimap = true
+		a.w = 500
+		if a.mapWidth() != 0 {
+			t.Fatal("map squeezed a narrow window")
+		}
+	}
+}
+
+func TestMinimapWorker(t *testing.T) {
+	a := scrollApp()
+	a.palette = &themes[0]
+	m := &a.minimap
+	defer m.stop()
+	wait := func() {
+		for i := 0; i < 2000; i++ {
+			a.pollMinimap(time.Now().Add(time.Second))
+			if m.have == a.mapKey(a.doc()) && m.result == nil {
+				return
+			}
+			time.Sleep(time.Millisecond)
+		}
+		t.Fatal("no map result")
+	}
+	a.pollMinimap(time.Now())
+	a.current().doc = &document{root: tiny("next\n  tab\n"), carets: []cursor{point(0)}}
+	wait()
+	k := m.have
+	a.w += 200
+	a.doc().row = 1
+	a.pollMinimap(time.Now())
+	if m.result != nil || !m.due.IsZero() || m.have != k {
+		t.Fatal("scroll or resize resampled")
+	}
+	a.doc().typeText("hi", false)
+	a.pollMinimap(time.Now())
+	if m.due.IsZero() {
+		t.Fatal("typing not coalesced")
+	}
+	a.doc().typeText("!", false)
+	a.pollMinimap(time.Now())
+	wait()
+	a.palette = &themes[3]
+	wait()
+	a.prefs.Minimap = false
+	a.pollMinimap(time.Now())
+	if m.doc != nil || m.result != nil || a.doc().mapEdits != nil {
+		t.Fatal("worker retained a hidden map")
+	}
+}
+
+func TestMinimapGitMarkers(t *testing.T) {
+	g := diffTracker{gitDiff: gitDiff{hunks: []gitHunk{{line: 2, added: 3}, {line: 8, added: 1, removed: 2}, {line: 20, removed: 1}}}}
+	var m mapMarks
+	m.update(&g, 20)
+	if len(m.runs) != 3 || m.runs[0] != (mapMark{2, 5, 1}) || m.runs[1] != (mapMark{8, 9, 2}) || m.runs[2] != (mapMark{19, 20, 3}) {
+		t.Fatal(m.runs)
+	}
+	g.open = &g.hunks[1]
+	m.update(&g, 23)
+	if m.runs[1] != (mapMark{8, 12, 2}) {
+		t.Fatal("diff rows", m.runs)
+	}
+	g.open = nil
+	g.hunks = make([]gitHunk, 20000)
+	for i := range g.hunks {
+		g.hunks[i] = gitHunk{line: i * 2, added: 1}
+	}
+	m.update(&g, 40000)
+	if len(m.runs) == 0 || len(m.runs) > mapRows {
+		t.Fatal("unbounded Git markers")
+	}
+}

@@ -14,6 +14,9 @@ const (
 	showCurrent
 	fontLigatures
 	indentGuides
+	showMinimap
+	mapNarrower
+	mapWider
 	smoothWheel
 	bounceEdges
 	scrollPastEnd
@@ -140,6 +143,12 @@ func (a *app) changeSetting(id setting) {
 		p.FontLigatures = !p.FontLigatures
 	case id == indentGuides:
 		p.IndentGuides = !p.IndentGuides
+	case id == showMinimap:
+		p.Minimap = !p.Minimap
+	case id == mapNarrower:
+		p.MinimapWidth = max(minMapWidth, p.MinimapWidth-8)
+	case id == mapWider:
+		p.MinimapWidth = min(maxMapWidth, p.MinimapWidth+8)
 	case id == smoothWheel:
 		p.SmoothScroll = !p.SmoothScroll
 	case id == bounceEdges:

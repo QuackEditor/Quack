@@ -111,6 +111,7 @@ type window struct {
 	x11                     *C.QEX11
 	context                 C.SDL_GLContext
 	screen                  C.GLint
+	mapTexture              bool
 	cursors                 [cursorCount]*C.SDL_Cursor
 	cursor                  int
 	input                   C.Input
@@ -337,15 +338,27 @@ void main(){
  uv=(origin+d)/1024.;
  kind=origin.x<0. ? 1 : (origin.x>=1024. ? 2 : 0);
  ink=vec4((tint>>16u)&255u,(tint>>8u)&255u,tint&255u,255u-(tint>>24u))/255.;
+ if(origin.x==-2.){
+  kind=3;
+  vec2 cells=vec2(tint>>16u,tint&65535u);
+  uv=d/rect.zw*cells;
+  ink=vec4(rect.zw/cells,origin.y/cells.y,0.);
+ }
 }`
 const fragmentShader = `#version 330 core
 in vec2 uv;
 flat in vec4 ink;
 flat in int kind;
 uniform sampler2D atlas;
+uniform sampler2D overview;
 out vec4 color;
 void main(){
- if(kind==2){
+ if(kind==3){
+  int row=int((floor(uv.y)+0.5)*ink.z);
+  color=texelFetch(overview,ivec2(int(uv.x),row),0);
+  // Keep each token solid and leave a one-pixel gap between rows.
+  color.a*=clamp((1.-fract(uv.y))*ink.y-0.5,0.,1.);
+ }else if(kind==2){
   ivec2 p=ivec2(uv*1024.);
   p.x=(p.x-1024)*4;
   color=vec4(texelFetch(atlas,p,0).r,texelFetch(atlas,p+ivec2(1,0),0).r,
@@ -384,6 +397,9 @@ func (w *window) initGL() error {
 	s := C.CString("screen")
 	w.screen = C.glGetUniformLocation(p, s)
 	C.free(unsafe.Pointer(s))
+	s = C.CString("overview")
+	C.glUniform1i(C.glGetUniformLocation(p, s), 1)
+	C.free(unsafe.Pointer(s))
 	var vao, vbo, tex C.GLuint
 	C.glGenVertexArrays(1, &vao)
 	C.glBindVertexArray(vao)
@@ -402,6 +418,23 @@ func (w *window) initGL() error {
 }
 func upload(x, y, w, h int, pix []byte) {
 	C.glTexSubImage2D(C.GL_TEXTURE_2D, 0, C.int(x), C.int(y), C.int(w), C.int(h), C.GL_RED, C.GL_UNSIGNED_BYTE, unsafe.Pointer(&pix[0]))
+}
+
+// Leave the atlas bound to unit zero. The overview is a single instance
+// in the same batch, even when the document contains millions of lines.
+func (w *window) uploadMap(first int, pixels []byte) {
+	C.glActiveTexture(C.GL_TEXTURE1)
+	if !w.mapTexture {
+		var tex C.GLuint
+		C.glGenTextures(1, &tex)
+		C.glBindTexture(C.GL_TEXTURE_2D, tex)
+		C.glTexImage2D(C.GL_TEXTURE_2D, 0, C.GL_RGBA8, mapCols, mapRows, 0, C.GL_RGBA, C.GL_UNSIGNED_BYTE, nil)
+		C.glTexParameteri(C.GL_TEXTURE_2D, C.GL_TEXTURE_MIN_FILTER, C.GL_NEAREST)
+		C.glTexParameteri(C.GL_TEXTURE_2D, C.GL_TEXTURE_MAG_FILTER, C.GL_NEAREST)
+		w.mapTexture = true
+	}
+	C.glTexSubImage2D(C.GL_TEXTURE_2D, 0, 0, C.int(first), mapCols, C.int(len(pixels)/mapStride), C.GL_RGBA, C.GL_UNSIGNED_BYTE, unsafe.Pointer(&pixels[0]))
+	C.glActiveTexture(C.GL_TEXTURE0)
 }
 func (w *window) batch(q []quad) {
 	width, height := w.pixelW, w.pixelH

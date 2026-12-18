@@ -49,6 +49,7 @@ type app struct {
 	status                     statusBar
 	git                        gitTracker
 	changes                    diffTracker
+	minimap                    minimap
 	mx, my                     int
 	drag                       string
 	wheel                      wheelMotion
@@ -272,8 +273,9 @@ func (a *app) gutter() int {
 	}
 	return 26 + digits*a.cw
 }
-func (a *app) codeX() int   { return a.Width + a.gutter() }
-func (a *app) columns() int { return max(1, (a.w-a.codeX()-scrollW)/a.cw) }
+func (a *app) codeX() int     { return a.Width + a.gutter() }
+func (a *app) codeRight() int { return a.w - scrollW - a.mapWidth() }
+func (a *app) columns() int   { return max(1, (a.codeRight()-a.codeX())/a.cw) }
 func (a *app) reveal() {
 	a.stopScroll()
 	d := a.doc()
@@ -285,7 +287,7 @@ func (a *app) reveal() {
 	col := x*a.cw - d.col.pixels(a.cw)
 	if col < 0 {
 		d.col = position(max(0, x-3))
-	} else if col+a.cw > a.w-a.codeX()-scrollW {
+	} else if col+a.cw > a.codeRight()-a.codeX() {
 		d.col = position(max(0, x-a.columns()+3))
 	}
 	a.paint = true
@@ -497,6 +499,7 @@ func (a *app) tick() {
 			}
 		}
 	}
+	a.pollMinimap(now)
 }
 func (a *app) wait() int {
 	if a.paint {
@@ -505,7 +508,7 @@ func (a *app) wait() int {
 	if a.scrolling() || !a.tabRow.last.IsZero() {
 		return 1
 	}
-	if a.saving != nil || a.output != nil || !a.startSearch.IsZero() {
+	if a.saving != nil || a.output != nil || !a.startSearch.IsZero() || a.minimap.result != nil {
 		return 8
 	}
 	for _, t := range a.Tabs {
@@ -513,7 +516,7 @@ func (a *app) wait() int {
 			return 12
 		}
 	}
-	if a.git.result != nil || a.changes.result != nil || !a.changes.due.IsZero() {
+	if a.git.result != nil || a.changes.result != nil || !a.changes.due.IsZero() || !a.minimap.due.IsZero() {
 		return 32
 	}
 	if !a.checkpoint.IsZero() || a.notice != "" {

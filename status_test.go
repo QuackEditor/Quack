@@ -132,7 +132,7 @@ func TestStatusCursorAndViewport(t *testing.T) {
 	if a.at(a.codeX()+7*a.cw, bar+codePad+a.lh) != 8 {
 		t.Fatal("tab width disagrees with hit testing")
 	}
-	if a.editorColumns().limit() != (40*6+3)*a.cw-(a.w-a.codeX()-scrollW) {
+	if a.editorColumns().limit() != (40*6+3)*a.cw-(a.codeRight()-a.codeX()) {
 		t.Fatal("horizontal scrolling ignored the new width")
 	}
 	for _, s := range []scrollList{a.editorList(), a.sidebarList()} {

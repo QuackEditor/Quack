@@ -17,6 +17,8 @@ type preferences struct {
 	FontSize, LineHeight                     int
 	LineNumbers, HighlightLine, SmoothScroll bool
 	FontLigatures, IndentGuides              bool
+	Minimap                                  bool
+	MinimapWidth                             int
 	ScrollFactor                             float64
 	OverscrollBounce, ScrollPastEnd          bool
 }
@@ -24,7 +26,7 @@ type preferences struct {
 func defaults() preferences {
 	return preferences{
 		Theme: themes[0].name, FontSize: 16, LineHeight: 150, LineNumbers: true, HighlightLine: true,
-		FontLigatures: true, IndentGuides: true,
+		FontLigatures: true, IndentGuides: true, Minimap: true, MinimapWidth: 104,
 		SmoothScroll: true, ScrollFactor: 0.30, OverscrollBounce: true, ScrollPastEnd: true,
 	}
 }
@@ -59,6 +61,7 @@ func loadPreferences() (preferences, error) {
 	p.Theme = themeFor(p.Theme).name
 	p.FontSize = clamp(p.FontSize, 10, 36)
 	p.LineHeight = clamp(p.LineHeight, 120, 200)
+	p.MinimapWidth = clamp(p.MinimapWidth, minMapWidth, maxMapWidth)
 	p.ScrollFactor = scrollFactor(p.ScrollFactor)
 	return p, nil
 }

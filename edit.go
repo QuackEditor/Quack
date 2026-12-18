@@ -32,6 +32,7 @@ type document struct {
 	disk        os.FileInfo
 	root, saved *tree
 	syntax      *syntaxCache
+	mapEdits    *mapEdits
 	carets      []cursor
 	undo, redo  []revision
 	eol         string
@@ -108,6 +109,7 @@ func (d *document) history(redo bool) {
 	prev := (*from)[len(*from)-1]
 	*from = (*from)[:len(*from)-1]
 	d.root = prev.root
+	d.mapEdits = nil
 	d.carets = prev.carets
 	d.version++
 	d.lastType = time.Time{}
@@ -151,10 +153,12 @@ func (d *document) apply(ops []change, typing bool) {
 		next[i] = point(o.a + shift + len(o.text))
 		shift += len(o.text) - (o.b - o.a)
 	}
+	old := d.root
 	for i := len(valid) - 1; i >= 0; i-- {
 		o := valid[i]
 		d.root = d.root.replace(o.a, o.b, o.text)
 	}
+	d.trackMapEdit(old, valid)
 	d.carets = next
 	d.version++
 }

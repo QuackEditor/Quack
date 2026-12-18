@@ -91,6 +91,28 @@ func TestSettingsDefaultsAndZoom(t *testing.T) {
 	}
 }
 
+func TestMinimapSettings(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	a := scrollApp()
+	a.Font = a.prefs.FontSize
+	a.settings = &settingsPage{}
+	if !a.prefs.Minimap || a.prefs.MinimapWidth != 104 {
+		t.Fatal("minimap defaults", a.prefs)
+	}
+	a.changeSetting(mapWider)
+	a.changeSetting(showMinimap)
+	p, err := loadPreferences()
+	must(t, err)
+	if p.Minimap || p.MinimapWidth != 112 {
+		t.Fatal("saved minimap settings", p)
+	}
+	a.changeSetting(showMinimap)
+	a.changeSetting(mapNarrower)
+	if a.mapWidth() != 104 {
+		t.Fatal("restored minimap width", a.mapWidth())
+	}
+}
+
 func TestScrollControls(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	a := scrollApp()

@@ -78,6 +78,10 @@ func (a lineWidths) join(b lineWidths) lineWidths {
 }
 
 func summarizeRange(b []byte, cols emojiColumns, startByte int) (counts, lineWidths) {
+	return summarizePage(b, cols, startByte, nil, 0, 0)
+}
+
+func summarizePage(b []byte, cols emojiColumns, startByte int, samples *lineSamples, offset, firstLine int) (counts, lineWidths) {
 	var c counts
 	var w lineWidths
 	if len(b) == 0 {
@@ -111,6 +115,9 @@ func summarizeRange(b []byte, cols emojiColumns, startByte int) (counts, lineWid
 				}
 				c.chars += width.chars + 1
 				c.lines++
+				if samples != nil && firstLine+c.lines == len(samples.starts)*samples.step {
+					samples.add(offset + i + 1)
+				}
 				if i > 0 && b[i-1] == '\r' {
 					width.chars--
 				}
@@ -181,10 +188,11 @@ func (p *page) prefix(n int) counts {
 }
 
 type pageIndex struct {
-	emoji  map[int]emojiColumns
-	carry  int
-	sums   []counts
-	widths []lineWidths // range tree with one leaf per page
+	samples *lineSamples
+	emoji   map[int]emojiColumns
+	carry   int
+	sums    []counts
+	widths  []lineWidths // range tree with one leaf per page
 }
 type indexResult struct {
 	pageIndex
@@ -247,6 +255,14 @@ func (s *source) index(n int) (pageIndex, error) {
 	idx := pageIndex{sums: make([]counts, n+1), widths: make([]lineWidths, 2*n), carry: s.carry, emoji: maps.Clone(s.emoji)}
 	// Continue the initial index in the background without rereading it.
 	done := len(s.widths) / 2
+	if s.file != nil && s.size > initialPages*pageSize {
+		idx.samples = &lineSamples{starts: make([]int, 1, 2*mapRows), step: 1}
+		if s.samples != nil {
+			// The UI still owns the initial index during the background pass.
+			idx.samples.starts = append(idx.samples.starts[:0], s.samples.starts...)
+			idx.samples.step = s.samples.step
+		}
+	}
 	copy(idx.sums, s.sums)
 	copy(idx.widths[n:], s.widths[done:])
 	const chunk = 8*pageSize + maxEmojiBytes
@@ -276,7 +292,7 @@ func (s *source) index(n int) (pageIndex, error) {
 				}
 				idx.emoji[i] = cols
 			}
-			c, w := summarizeRange(b[:l], cols, 0)
+			c, w := summarizePage(b[:l], cols, 0, idx.samples, i*pageSize, idx.sums[i].lines)
 			idx.sums[i+1] = idx.sums[i].plus(c)
 			idx.widths[n+i] = w
 			b = b[l:]
@@ -537,6 +553,9 @@ func (t *tree) prefix(n int) counts {
 	return v.plus(p.span).plus(t.right.prefix(end - p.hi))
 }
 func (t *tree) start(line int) int {
+	return t.lineOffset(line, false)
+}
+func (t *tree) lineOffset(line int, sample bool) int {
 	if line <= 0 {
 		return 0
 	}
@@ -545,13 +564,21 @@ func (t *tree) start(line int) int {
 	}
 	line -= t.left.stats().lines
 	if line <= 0 {
-		return t.left.start(line + t.left.stats().lines)
+		return t.left.lineOffset(line+t.left.stats().lines, sample)
 	}
 	p := t.p
 	if line <= p.span.lines {
-		return t.left.len() + max(0, min(p.hi, p.src.lineStart(p.start.lines+line))-p.lo)
+		n := p.start.lines + line
+		if idx := p.src.samples; sample && idx != nil {
+			// A piece can begin halfway through an edited line. Use the
+			// exact lookup if rounding down would cross that boundary.
+			if at := idx.starts[n/idx.step]; at > p.lo {
+				return t.left.len() + at - p.lo
+			}
+		}
+		return t.left.len() + max(0, min(p.hi, p.src.lineStart(n))-p.lo)
 	}
-	return t.left.len() + p.hi - p.lo + t.right.start(line-p.span.lines)
+	return t.left.len() + p.hi - p.lo + t.right.lineOffset(line-p.span.lines, sample)
 }
 func (t *tree) end(line int) int {
 	if line >= t.lines()-1 {

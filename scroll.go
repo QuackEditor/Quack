@@ -43,7 +43,7 @@ func (a *app) editorColumns() scrollList {
 	if h := a.changes.open; h != nil && h.removed > 0 {
 		width = max(width, a.changes.before.widestLine(d.indent.size()))
 	}
-	return scrollList{pos: &d.col, stride: a.cw, height: a.w - a.codeX() - scrollW, count: width + 3, motion: &a.wheel}
+	return scrollList{pos: &d.col, stride: a.cw, height: a.codeRight() - a.codeX(), count: width + 3, motion: &a.wheel}
 }
 func (a *app) sidebarList() scrollList {
 	size := a.prefs.FontSize

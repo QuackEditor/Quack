@@ -1,111 +1,46 @@
-# QuEdit
+<p align="center">
+  <img src="qe.png" width="104" height="104" alt="QuEdit duck">
+</p>
 
-A small Go code editor for Linux. Click a file in the tree to open it. Type in the top left field to search the project. Press `Esc` to return to the same tree position.
+<h1 align="center">QuEdit</h1>
 
-## Build and run
+<p align="center">
+  A fast, minimal code editor for quick edits on Linux. Written in Go.
+</p>
 
-Use Go 1.21 or newer with cgo, a C compiler, pkg-config, SDL2, X11, Xext and XInput development headers, OpenGL 3.3 and ripgrep. On Ubuntu with Go already installed, the build and run commands are
+<p align="center">
+  <a href="https://github.com/quedit/quedit/releases/latest">Download</a> ·
+  <a href="docs/guide.md#editing">Shortcuts</a> ·
+  <a href="docs/guide.md#build-and-run">Build from source</a>
+</p>
+
+Open a folder with `qe .` and click a file to preview it. Start typing to keep the tab.
+Close the window whenever you like. Your tabs, scroll positions and unsaved edits come back when you reopen the folder.
+
+- 🔎 Search the whole project with `Ctrl+Shift+F`, including unsaved edits.
+- ✍️ Edit several places at once with `Alt+click` or `Ctrl+D`.
+- ⚡ Scroll through large files with GPU-rendered text and background indexing.
+
+## 🐧 Run on Linux
+
+Download **[x86-64](https://github.com/quedit/quedit/releases/latest/download/quedit-linux-amd64.tar.gz)** or **[ARM64](https://github.com/quedit/quedit/releases/latest/download/quedit-linux-arm64.tar.gz)**.
+QuEdit uses SDL2 and OpenGL 3.3. On Ubuntu 24.04, run these commands from your download folder.
+For ARM64, change `amd64` to `arm64`.
 
 ```sh
-sudo apt install build-essential pkg-config libsdl2-dev libgl-dev libx11-dev libxext-dev libxi-dev ripgrep
-make
+sudo apt install libsdl2-2.0-0 libgl1 libx11-6 libxext6 libxi6 ripgrep
+tar -xzf quedit-linux-amd64.tar.gz
 ./qe .
-./qe /path/to/project
-./qe /path/to/file.go
 ```
 
-The window title shows just the project folder name. If you open a file, its parent becomes the project. QuEdit restores the last session for that folder. Only one instance can own a project's session at a time. Use `-maximized` or `-fullscreen` before the path to change the window size. Use `-trace` to see the GPU name, drawable size, scaling and timings through the first buffer swap.
+Run `./qe path/to/file.go` to open a file directly. See the [guide](docs/guide.md) for the desktop launcher, Git indicators, themes and draft recovery.
 
-Run `make install-desktop` to add QuEdit to your Linux applications menu. The launcher uses the binary in this folder and opens this folder when launched without a file. Run the command again if you move the checkout. The toolbar, window and launcher use the yellow and orange duck from `qe.svg` across all themes.
+## 📏 Footprint
 
-## Editing
+| Executable | Private RAM | Resident RAM | Idle CPU |
+| ---: | ---: | ---: | ---: |
+| 4.07 MiB | 31.7 MiB | 92.6 MiB | 0.23% of one core |
 
-Drag the QuEdit logo or the empty space beside the tabs to move the window. Drag an edge or corner to resize it. The buttons at the far right minimize, maximize or restore, and close the window. Closing keeps unsaved edits in the project session.
-
-Opening a file uses a single preview tab with an italic title. Opening another file replaces that preview. Edit the file or double-click its tab, editor text, file tree entry or search result to keep it open. It stays open even if you undo your edit or save the file.
-
-Scroll over the tabs with either wheel axis or a trackpad. Down or right moves toward later tabs, up or left toward earlier ones. Faded edges show where more tabs are hidden. The strip follows the **Smooth scrolling** setting. Selecting a file brings its tab into view.
-
-Drag a tab to reorder it. Hold it near either edge to scroll through hidden tabs. Moving farther past the edge speeds up scrolling, up to 800 logical pixels per second. Release to place the tab or press Esc to cancel.
-
-In Find, use the arrows or press Enter and Shift+Enter to move between matches. Expand the chevron for Replace. Tab switches fields and Ctrl+Enter replaces all matches.
-
-Closing an edited tab prompts you to save, discard or cancel. Enter saves by default, D discards and Esc cancels. Closing the entire window keeps drafts for the next session.
-
-| Action | Shortcut |
-| --- | --- |
-| Open or close Settings | Ctrl+, |
-| Open by file name | Ctrl+P, arrows, Enter |
-| Search project contents | Ctrl+Shift+F, arrows, Enter |
-| Find in file | Ctrl+F, Enter for the next match |
-| Replace in file | Ctrl+H, Tab to replacement, Enter to replace, Ctrl+Enter for all |
-| Go to line | Ctrl+G |
-| Rename a file or folder | Right-click in the tree, or F2 for the current item |
-| Add a cursor | Alt+click |
-| Select the next occurrence | Ctrl+D |
-| Copy, cut, paste, select all | Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+A |
-| Undo and redo | Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y |
-| Indent, unindent, toggle line comments | Tab, Shift+Tab, Ctrl+/ |
-| Next or previous tab | Ctrl+Tab, Ctrl+Shift+Tab |
-| Save one or all | Ctrl+S, Ctrl+Shift+S |
-| Close tab | Ctrl+W or middle-click |
-| Leave a search or collapse selections | Esc |
-| Refresh files and check for disk changes | Ctrl+R |
-| Review unresolved edits | Ctrl+Shift+R |
-| Scroll horizontally | Shift+wheel or horizontal trackpad scroll |
-| Zoom code or reset | Ctrl+=, Ctrl+-, Ctrl+0 |
-| Quit and keep drafts | Ctrl+Q or close the window |
-
-The editor, file tree and search results scroll in pixels. QuEdit follows one axis at a time. Clear turns switch axes immediately. For small or mixed movements, a second sample confirms the turn and both samples count. A 120 ms pause starts a fresh gesture. Shift+wheel switches immediately to horizontal scrolling in the editor. On X11, QuEdit uses XInput2 scroll axes when available for precise trackpad motion. Drag either scrollbar to jump through long files or lists.
-
-Horizontal scrolling uses the widest line in the document, even when that line is offscreen. For large files, QuEdit indexes the first 256 KiB immediately and the rest in the background. The horizontal range updates when indexing finishes and as you edit, undo or redo.
-
-Drag the divider to resize the sidebar. A blue dot marks an unsaved tab. Project search uses case-sensitive literal text. It follows ripgrep's default ignore rules for disk files and searches open drafts directly, including those in ignored files. Refine the query if it reaches 3,000 matches. Quick open uses a subsequence match on file paths.
-
-## Status bar
-
-Click the file path to copy its project-relative path, or click the line and column to jump to a line. The bar shows the buffer size, line count, selected characters, cursor count, indentation, encoding, line endings and file type as space allows.
-
-When Git is installed, QuEdit shows the current branch and the file's Git status, including staged and partly staged changes. The tree marks modified files with **M**, untracked files with **U**, added files with **A**, renames with **R**, copies with **C**, deletions with **D** and conflicts with **!**. A colored dot on a folder summarizes changes inside it, including deleted paths. Ignored files appear dimmed.
-
-Git indicators reflect files on disk. The dot on an editor tab still marks unsaved edits. QuEdit checks Git in the background on open, after saving or renaming, when the window regains focus and periodically while editing. Press **Ctrl+R** to refresh immediately.
-
-Click **Tabs** or **Spaces** to select what Tab inserts and choose a width of 1–8 cells. The choice applies immediately to that file and stays with it across sessions. Changing the setting leaves existing text untouched. **Auto-detect** clears the override and checks the first 32 KiB of the current buffer, including any restored edits. Hard tabs default to four cells because their display width isn't stored in the file.
-
-## Settings
-
-Click the gear beside Minimize or press `Ctrl+,` to open Settings. Pick QuEdit, Monokai, Nord or Daylight and preview the font, size and line height. You can also toggle line numbers and the current line highlight. Press `Esc` or click **Back to editor** to resume editing.
-
-**Smooth scrolling** eases wheel and trackpad input toward the target. At the default **Smoothing factor** of 0.30, QuEdit moves 30% of the remaining distance every 1/60 second, adjusting for the display refresh rate. Drag the slider or use the minus and plus buttons for 0.01 steps. Higher values respond faster. At 1.00 movement is immediate. At 0.00 QuEdit keeps moving at 15 pixels per second so scrolling never freezes. Turn smoothing off for direct tracking.
-
-**Overscroll bounce** lets you pull past an edge with increasing resistance. The content springs back when you stop. This works independently of smoothing and never changes the saved position beyond the edge.
-
-Font size applies to the code, tab titles, file tree, search field and results. Changes apply immediately and are saved across projects in `$XDG_CONFIG_HOME/qe/settings.json` (usually `~/.config/qe/settings.json`). **Reset defaults** restores QuEdit's original appearance and scrolling. Code zoom is saved separately per project until the default size changes. `Ctrl+0` returns to the configured size.
-
-## Scaling and fonts
-
-QuEdit uses the desktop's Xft DPI on X11, including GNOME text scaling. It also accounts for the ratio between SDL window units and OpenGL pixels. Glyphs are rasterized at the target resolution. Restart after changing desktop DPI, or set a scale for one launch with `QE_SCALE=1.5 ./qe .`.
-
-The font picker lists installed monospaced fonts through Fontconfig's `fc-list` when available. Choose **Default** to use `QE_FONT` (a path to a monospace TTF), JetBrains Mono in the user font directory, DejaVu Sans Mono or the built-in Go Mono, in that order. Layout uses one cell per Unicode code point and the file's selected width for tabs. Complex scripts, wide characters and combining marks may not align. Highlighting uses lightweight line-local rules.
-
-## Drafts and recovery
-
-Project state lives under `$XDG_STATE_HOME/qe` (by default `~/.local/state/qe`). It contains tab paths, selections, scroll positions, expanded folders and a compact record of outstanding edits. It can contain private code. QuEdit checkpoints edits periodically and writes the session again on normal exit.
-
-QuEdit reads existing QC settings until you save new preferences. Previously opened projects keep their state and lock under `$XDG_STATE_HOME/qc` so their drafts stay available.
-
-When an original changes, QuEdit tries to relocate each edit using the surrounding text. Ambiguous changes stay in the log and block saving that file. Review them with Ctrl+Shift+R. You can copy the inserted text, insert it at the current selection or discard that pending change. The log cannot restore an entire deleted original. Restore a missing file at its old path and reopen the project to recover it.
-
-Save writes to a temporary file in the same directory, flushes it and replaces the original after checking for external changes. This requires free space for the new contents. Replacement preserves ordinary permission bits but can break hard links and does not preserve extended attributes. File writes run in the background. Edits made during a save stay in the draft until the next save. QuEdit waits for outstanding writes when you quit.
-
-## Verification
-
-Run `make test` for race-checked unit and integration tests plus Go vet. The optional GPU test creates a visible fullscreen window. It needs a hardware-accelerated desktop and approximately 1 GiB of scratch space for a synthetic project with 10,000 files, seven million lines of code and a separate single-line file.
-
-```sh
-scratch=$(mktemp -d)
-QE_GENERATE_FIXTURE="$scratch/project" go test -run '^TestGenerateFixture$' -count=1
-QE_BENCH="$scratch/project" go test -run '^TestGPU$' -count=1 -v
-```
-
-The benchmark reports time through buffer swap, frame intervals during search and resident memory on Linux. Check the renderer name to distinguish hardware from software rendering. The benchmark leaves the generated project in the scratch directory for repeat runs.
+Measured over 60 idle seconds with `main.go` open in this repo on Ubuntu 24.04 x86-64
+with Intel HD 520 graphics. RAM figures are medians. Resident RAM includes private and shared pages.
+CPU includes Git checks. Memory use varies with the graphics driver, window size and files you open.

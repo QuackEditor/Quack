@@ -13,6 +13,9 @@ import (
 
 const appName = "QuEdit"
 
+// Release builds set this with the Go linker's -X flag.
+var appVersion = "dev"
+
 func main() {
 	runtime.LockOSThread()
 	if e := run(); e != nil {
@@ -22,12 +25,17 @@ func main() {
 }
 func run() error {
 	begin := time.Now()
+	version := flag.Bool("version", false, "print the QuEdit version and exit")
 	trace := flag.Bool("trace", false, "report renderer and first-frame timings")
 	fullscreen := flag.Bool("fullscreen", false, "use the full desktop")
 	maximized := flag.Bool("maximized", false, "start maximized")
 	desktop := flag.Bool("install-desktop", false, "install the Linux desktop launcher for this executable")
 	flag.Usage = func() { fmt.Fprintln(os.Stderr, "Usage: qe [options] [folder or file]"); flag.PrintDefaults() }
 	flag.Parse()
+	if *version {
+		fmt.Println(appName, appVersion)
+		return nil
+	}
 	if *desktop {
 		return installLauncher()
 	}

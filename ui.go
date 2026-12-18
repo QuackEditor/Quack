@@ -52,10 +52,10 @@ func (a *app) fileIcon(x, y int, name string) {
 	switch ext {
 	case "go":
 		c = a.teal
-	case "tsx", "ts":
+	case "tsx", "ts", "mts", "cts":
 		ext = "ts"
 		c = a.blue
-	case "js", "jsx", "json":
+	case "js", "jsx", "mjs", "cjs", "json":
 		ext = "js"
 		c = a.gold
 	case "css", "rs", "py", "sh":

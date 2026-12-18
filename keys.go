@@ -396,7 +396,11 @@ func (a *app) key(e event) {
 			a.saveFiles(e.shift)
 			return
 		case "W":
-			a.removeTab(a.Active, false)
+			if a.current() == nil {
+				a.quit = true
+			} else {
+				a.removeTab(a.Active, false)
+			}
 			return
 		case "P", "F":
 			if k == "F" && !e.shift {

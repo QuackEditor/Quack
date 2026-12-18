@@ -14,7 +14,9 @@ make
 ./qe /path/to/file.go
 ```
 
-The window title shows just the project folder name. If you open a file, its parent becomes the project. QuEdit restores the last session for that folder. Only one instance can own a project's session at a time. Use `-maximized` or `-fullscreen` before the path to change the window size. Use `-trace` to see the GPU name, drawable size, scaling and timings through the first buffer swap.
+QuEdit returns your shell prompt after the first frame. You can close the terminal and keep editing. Use `qe -wait .` to keep the command running until you close the editor. The `-trace` option also stays in the foreground and prints the GPU name, drawable size, scaling and timings through the first buffer swap.
+
+The window title shows just the project folder name. If you open a file, its parent becomes the project. QuEdit restores the last session for that folder. Only one instance can own a project's session at a time. Use `-maximized` or `-fullscreen` before the path to change the window size.
 
 Run `./qe -version` to check the release version. Local builds report `dev` by default.
 
@@ -51,6 +53,7 @@ Closing an edited tab prompts you to save, discard or cancel. Enter saves by def
 | Next or previous tab | Ctrl+Tab, Ctrl+Shift+Tab |
 | Save one or all | Ctrl+S, Ctrl+Shift+S |
 | Close tab | Ctrl+W or middle-click |
+| Close the window when no tabs are open | Ctrl+W |
 | Leave a search or collapse selections | Esc |
 | Refresh files and check for disk changes | Ctrl+R |
 | Review unresolved edits | Ctrl+Shift+R |
@@ -88,7 +91,15 @@ Font size applies to the code, tab titles, file tree, search field and results. 
 
 QuEdit uses the desktop's Xft DPI on X11, including GNOME text scaling. It also accounts for the ratio between SDL window units and OpenGL pixels. Glyphs are rasterized at the target resolution. Restart after changing desktop DPI, or set a scale for one launch with `QE_SCALE=1.5 ./qe .`.
 
-The font picker lists installed monospaced fonts through Fontconfig's `fc-list` when available. Choose **Default** to use `QE_FONT` (a path to a monospace TTF), JetBrains Mono in the user font directory, DejaVu Sans Mono or the built-in Go Mono, in that order. Layout uses one cell per Unicode code point and the file's selected width for tabs. Complex scripts, wide characters and combining marks may not align. Highlighting uses lightweight line-local rules.
+The font picker lists installed monospaced fonts through Fontconfig's `fc-list` when available. Choose **Default** to use `QE_FONT` (a path to a monospace TTF), JetBrains Mono in the user font directory, DejaVu Sans Mono or the built-in Go Mono, in that order. Layout uses one cell per Unicode code point and the file's selected width for tabs. Complex scripts, wide characters and combining marks may not align.
+
+## Syntax highlighting
+
+QuEdit highlights JavaScript and TypeScript keywords, calls, regular expressions, template strings and types. In JSX and TSX, it distinguishes components, HTML tags, props and expressions inside braces.
+
+HTML supports embedded CSS and JavaScript. Markdown highlights headings, lists, emphasis, links and code. Add a language after the opening fence, such as `js`, `ts`, `jsx`, `tsx`, `html` or `css`, to highlight the code inside. Other files use general code highlighting.
+
+Highlighting reads a limited amount of nearby text to keep large files fast. A jump into a long comment or code block can miss its opening marker. Lines over 1 KiB are highlighted near the visible columns only.
 
 ## Drafts and recovery
 

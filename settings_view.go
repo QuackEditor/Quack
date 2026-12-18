@@ -265,7 +265,7 @@ func (a *app) preview(b box) {
 			a.char(&a.code, rune('1'+i), x, baseline, c)
 			x += a.cw + 18
 		}
-		a.codeText([]byte(line), x, x, baseline, 4)
+		a.codeText([]byte(line), x, x, baseline, 4, syntax{}, true)
 	}
 	a.clip = old
 }

@@ -23,6 +23,25 @@ func tabApp(t *testing.T, space int) *app {
 	return a
 }
 
+func TestCtrlWClosesEmptyWindow(t *testing.T) {
+	a := previewApp(t)
+	a.open("a.go")
+	a.typed("draft")
+	ctrlW := event{ctrl: true, key: "W"}
+	a.key(ctrlW)
+	if a.quit || a.dialog != "close" {
+		t.Fatal("Ctrl+W should prompt for unsaved edits")
+	}
+	a.key(event{key: "D"})
+	if a.quit || a.current() != nil {
+		t.Fatal("closing the last tab should leave the window open")
+	}
+	a.key(ctrlW)
+	if !a.quit {
+		t.Fatal("Ctrl+W should close an empty window")
+	}
+}
+
 func TestTabWheelAxes(t *testing.T) {
 	a := tabApp(t, 200)
 	a.prefs.SmoothScroll = false

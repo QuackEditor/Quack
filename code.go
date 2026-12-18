@@ -106,7 +106,10 @@ func (a *app) codeView() {
 	}
 	act := t.prefix(d.main().Head).lines
 	// Allow one pixel either side for fractional scroll at the clip edge.
-	for line := s.index(bar - 1); line < s.count; line++ {
+	firstLine := s.index(bar - 1)
+	kind := syntaxFor(a.activeName())
+	state := d.syntaxAt(kind, firstLine, a.palette)
+	for line := firstLine; line < s.count; line++ {
 		y := origin + line*a.lh
 		if y > bar+s.height {
 			break
@@ -149,10 +152,17 @@ func (a *app) codeView() {
 			a.fill(x0+l*a.cw-scrollX, y, (r-l)*a.cw, a.lh, a.selection)
 		}
 		from := left
-		if leftCol > 24 {
+		to := end
+		// Finish short lines even when partially hidden, so horizontal
+		// scrolling cannot change the syntax of the next row.
+		context := kind != plainCode && end-left <= syntaxLineLimit
+		if !context && leftCol > 24 {
 			from = t.offset(line, leftCol-24, size)
 		}
-		b := t.read(from, min(end, from+4*(cols+32)))
+		if !context {
+			to = min(end, from+4*(cols+32))
+		}
+		b := t.read(from, to)
 		x := x0 + (t.prefix(from).cells(size)-startCol)*a.cw - scrollX
 		if len(q) > 0 {
 			j := 0
@@ -171,7 +181,13 @@ func (a *app) codeView() {
 				j = k + len(q)
 			}
 		}
-		a.codeText(b, x, x0, baseline, size)
+		next := a.codeText(b, x, x0, baseline, size, state, from == left)
+		if kind != plainCode {
+			if context {
+				state = next
+			}
+			d.syntax.remember(line+1, state)
+		}
 		if a.focus == "code" && a.focused {
 			for _, c := range d.carets {
 				if c.Head >= left && c.Head <= end {
@@ -193,9 +209,10 @@ func (a *app) codeView() {
 	}
 }
 
-func (a *app) codeText(b []byte, x, x0, baseline, size int) {
-	for len(b) > 0 && x < a.w {
-		n, color := a.token(b)
+func (a *app) codeText(b []byte, x, x0, baseline, size int, state syntax, lineStart bool) syntax {
+	for len(b) > 0 && (x < a.w || state.kind != plainCode || state.fence != 0) {
+		n, color := state.next(a.palette, b, lineStart)
+		lineStart = false
 		for tok := b[:n]; len(tok) > 0 && x < a.w; {
 			r, l := utf8.DecodeRune(tok)
 			tok = tok[l:]
@@ -210,4 +227,5 @@ func (a *app) codeText(b []byte, x, x0, baseline, size int) {
 		}
 		b = b[n:]
 	}
+	return state
 }

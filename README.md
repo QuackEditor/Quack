@@ -16,11 +16,12 @@
 
 ![QuEdit editing its own duck icon in logo.go with the file tree, seven visible tabs and Git status](docs/quedit.png)
 
-Open a folder with `qe .` and click a file to preview it. Start typing to keep the tab.
+Open a folder with `qe .` and get your terminal prompt back. Click a file to preview it and start typing to keep the tab.
 Close the window whenever you like. Your tabs, scroll positions and unsaved edits come back when you reopen the folder.
 
 - 🔎 Search the whole project with `Ctrl+Shift+F`, including unsaved edits.
 - ✍️ Edit several places at once with `Alt+click` or `Ctrl+D`.
+- 🎨 Get [syntax highlighting](docs/guide.md#syntax-highlighting) for HTML, CSS, Markdown, JavaScript, TypeScript, JSX and TSX.
 - ⚡ Scroll through large files with GPU-rendered text and background indexing.
 
 ## 🐧 Run on Linux
@@ -38,6 +39,8 @@ tar -xzf quedit-linux-amd64.tar.gz
 Run `./quedit/qe path/to/file.go` to open a file directly. See the [guide](docs/guide.md) for the desktop launcher, Git indicators, themes and draft recovery.
 
 ## 📏 Footprint
+
+The Linux x86-64 executable is **4.13 MiB** in v0.1.1. The table shows our **v0.1.0** measurements.
 
 | Executable | Private RAM | Resident RAM | Idle CPU |
 | ---: | ---: | ---: | ---: |

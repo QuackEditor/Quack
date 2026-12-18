@@ -26,10 +26,11 @@ func (a *app) contentBottom() int {
 
 var fileTypes = map[string]string{
 	".go": "Go", ".js": "JavaScript", ".jsx": "JSX", ".ts": "TypeScript", ".tsx": "TSX",
+	".mts": "TypeScript", ".cts": "TypeScript",
 	".mjs": "JavaScript", ".cjs": "JavaScript", ".py": "Python", ".rb": "Ruby", ".php": "PHP",
 	".rs": "Rust", ".java": "Java", ".c": "C", ".cpp": "C++", ".h": "C/C++", ".hpp": "C++", ".cs": "C#",
-	".sh": "Shell", ".bash": "Bash", ".zsh": "Zsh", ".html": "HTML", ".css": "CSS", ".scss": "SCSS",
-	".json": "JSON", ".xml": "XML", ".svg": "SVG", ".md": "Markdown", ".toml": "TOML", ".yaml": "YAML",
+	".sh": "Shell", ".bash": "Bash", ".zsh": "Zsh", ".html": "HTML", ".htm": "HTML", ".css": "CSS", ".scss": "SCSS",
+	".json": "JSON", ".xml": "XML", ".svg": "SVG", ".md": "Markdown", ".markdown": "Markdown", ".toml": "TOML", ".yaml": "YAML",
 	".yml": "YAML", ".sql": "SQL", ".lua": "Lua", ".zig": "Zig", ".swift": "Swift", ".kt": "Kotlin",
 	".glsl": "GLSL", ".vue": "Vue", ".svelte": "Svelte", ".txt": "Plain text",
 }

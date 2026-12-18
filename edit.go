@@ -31,6 +31,7 @@ type document struct {
 	src         *source
 	disk        os.FileInfo
 	root, saved *tree
+	syntax      *syntaxCache
 	carets      []cursor
 	undo, redo  []revision
 	eol         string

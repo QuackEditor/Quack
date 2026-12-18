@@ -18,15 +18,22 @@ var appVersion = "dev"
 
 func main() {
 	runtime.LockOSThread()
-	if e := run(); e != nil {
-		fmt.Fprintln(os.Stderr, "qe:", e)
+	ready := startupPipe()
+	if e := run(ready); e != nil {
+		if ready != nil {
+			fmt.Fprint(ready, e)
+		} else {
+			fmt.Fprintln(os.Stderr, "qe:", e)
+		}
 		os.Exit(1)
 	}
 }
-func run() error {
+
+func run(ready *os.File) error {
 	begin := time.Now()
 	version := flag.Bool("version", false, "print the QuEdit version and exit")
-	trace := flag.Bool("trace", false, "report renderer and first-frame timings")
+	wait := flag.Bool("wait", false, "stay in the foreground until the window closes")
+	trace := flag.Bool("trace", false, "stay in the foreground and report renderer and first-frame timings")
 	fullscreen := flag.Bool("fullscreen", false, "use the full desktop")
 	maximized := flag.Bool("maximized", false, "start maximized")
 	desktop := flag.Bool("install-desktop", false, "install the Linux desktop launcher for this executable")
@@ -45,6 +52,9 @@ func run() error {
 	if flag.NArg() > 1 {
 		flag.Usage()
 		return fmt.Errorf("open one project at a time")
+	}
+	if ready == nil && !*wait && !*trace {
+		return launchDetached(os.Args[1:])
 	}
 	path, e := filepath.Abs(flag.Arg(0))
 	if e != nil {
@@ -86,6 +96,10 @@ func run() error {
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, syscall.SIGTERM, os.Interrupt)
 	defer signal.Stop(stop)
+	if ready != nil {
+		ready.WriteString(startupOK)
+		ready.Close()
+	}
 	for {
 		a.tick()
 		if a.paint {

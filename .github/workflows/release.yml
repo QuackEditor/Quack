@@ -45,7 +45,9 @@ jobs:
           fi
           make VERSION="$version"
           test "$(./qe -version)" = "QuEdit $version"
-          tar -czf quedit-linux-${{ matrix.arch }}.tar.gz qe
+          mkdir quedit
+          cp qe LICENSE THIRD_PARTY_NOTICES quedit/
+          tar -czf quedit-linux-${{ matrix.arch }}.tar.gz quedit
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: linux-${{ matrix.arch }}

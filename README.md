@@ -30,10 +30,10 @@ For ARM64, change `amd64` to `arm64`.
 ```sh
 sudo apt install libsdl2-2.0-0 libgl1 libx11-6 libxext6 libxi6 ripgrep
 tar -xzf quedit-linux-amd64.tar.gz
-./qe .
+./quedit/qe .
 ```
 
-Run `./qe path/to/file.go` to open a file directly. See the [guide](docs/guide.md) for the desktop launcher, Git indicators, themes and draft recovery.
+Run `./quedit/qe path/to/file.go` to open a file directly. See the [guide](docs/guide.md) for the desktop launcher, Git indicators, themes and draft recovery.
 
 ## 📏 Footprint
 
@@ -44,3 +44,7 @@ Run `./qe path/to/file.go` to open a file directly. See the [guide](docs/guide.m
 Measured over 60 idle seconds with `main.go` open in this repo on Ubuntu 24.04 x86-64
 with Intel HD 520 graphics. RAM figures are medians. Resident RAM includes private and shared pages.
 CPU includes Git checks. Memory use varies with the graphics driver, window size and files you open.
+
+---
+
+[MIT](LICENSE) © stagas

@@ -1,0 +1,281 @@
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+)
+
+// Scan in fixed-size windows. Carry just enough bytes to catch a match
+// spanning two windows, even if a line is as large as the entire file.
+func scan(ctx context.Context, t *tree, q []byte, from, to int, hit func(int) bool) error {
+	return scanStep(ctx, t, q, from, to, len(q), hit)
+}
+func scanStep(ctx context.Context, t *tree, q []byte, from, to, step int, hit func(int) bool) error {
+	if len(q) == 0 || to-from < len(q) {
+		return nil
+	}
+	const block = 128 * 1024
+	buf := make([]byte, min(to-from, block+len(q)))
+	at := from
+	for at <= to-len(q) {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		n := min(len(buf), to-at)
+		var err error
+		used := 0
+		t.walk(at, at+n, func(s *source, i, j int) bool {
+			if s.file != nil {
+				_, err = s.file.ReadAt(buf[used:used+j-i], int64(i))
+			} else {
+				copy(buf[used:], s.memory[i:j])
+			}
+			used += j - i
+			return err == nil
+		})
+		if err != nil {
+			return err
+		}
+		i := 0
+		for i+len(q) <= n {
+			p := bytes.Index(buf[i:n], q)
+			if p < 0 {
+				break
+			}
+			i += p
+			if !hit(at + i) {
+				return nil
+			}
+			i += step
+		}
+		at += max(i, n-len(q)+1)
+	}
+	return nil
+}
+func findNext(t *tree, q []byte, start int) int {
+	pos := -1
+	cb := func(p int) bool { pos = p; return false }
+	scan(context.Background(), t, q, start, t.len(), cb)
+	if pos < 0 && start > 0 {
+		scan(context.Background(), t, q, 0, t.len(), cb)
+	}
+	return pos
+}
+
+type result struct {
+	path, preview string
+	pos           int
+	group         bool
+	problem       string
+}
+
+const maxResults = 3000
+const rgLimit = 8 << 20
+
+func excerpt(b []byte, off int) string {
+	off = min(off, len(b))
+	start := bytes.LastIndexByte(b[:off], 10) + 1
+	end := bytes.IndexByte(b[off:], 10)
+	if end < 0 {
+		end = len(b) - off
+	}
+	return strings.TrimSpace(strings.ReplaceAll(string(bytes.ToValidUTF8(b[start:off+end], []byte("?"))), "\t", " "))
+}
+func rgFiles(ctx context.Context, root string, each func(string) bool) error {
+	cmd := exec.CommandContext(ctx, "rg", "--no-config", "--files", "-0", "--", ".")
+	cmd.Dir = root
+	rd, err := cmd.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	if err = cmd.Start(); err != nil {
+		return err
+	}
+	r := bufio.NewReader(rd)
+	for {
+		s, e := r.ReadString(0)
+		if e != nil {
+			break
+		}
+		if !each(filepath.Clean(s[:len(s)-1])) {
+			rd.Close()
+			break
+		}
+	}
+	return cmd.Wait()
+}
+func projectSearch(ctx context.Context, root, query string, dirty map[string]*tree, out chan<- result) {
+	defer close(out)
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	send := func(r result) bool {
+		select {
+		case <-ctx.Done():
+			return false
+		case out <- r:
+			return true
+		}
+	}
+	count := 0
+	emit := func(name string, pos int, line string) bool {
+		count++
+		if !send(result{path: name, pos: pos, preview: line}) {
+			return false
+		}
+		if count >= maxResults {
+			send(result{problem: "First 3,000 matches · refine search"})
+			cancel()
+			return false
+		}
+		return true
+	}
+	match := []byte(query)
+	searchOne := func(name string, t *tree) {
+		err := scan(ctx, t, match, 0, t.len(), func(i int) bool {
+			start := max(0, i-18)
+			return emit(name, i, excerpt(t.read(start, i+160), i-start))
+		})
+		if err != nil && ctx.Err() == nil {
+			send(result{problem: name + ": " + err.Error()})
+		}
+	}
+	// Snapshots are immutable. Never show a stale disk result for these paths,
+	// even if the draft has no matches.
+	for name, t := range dirty {
+		searchOne(name, t)
+		if ctx.Err() != nil {
+			return
+		}
+	}
+	cmd := exec.CommandContext(ctx, "rg", "--no-config", "--null", "--line-buffered", "-H", "-b", "-o", "-F", "--max-filesize", "8M", "-e", query, "--", ".")
+	cmd.Dir = root
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	rd, err := cmd.StdoutPipe()
+	if err == nil {
+		err = cmd.Start()
+	}
+	if err != nil {
+		send(result{problem: err.Error()})
+		return
+	}
+	r := bufio.NewReaderSize(rd, 64*1024)
+	var f *os.File
+	var last string
+	for ctx.Err() == nil {
+		s, e := r.ReadString(0)
+		if e != nil {
+			break
+		}
+		name := filepath.Clean(s[:len(s)-1])
+		line, e := r.ReadString('\n')
+		if e != nil {
+			break
+		}
+		if _, ok := dirty[name]; ok {
+			continue
+		}
+		off, _, ok := strings.Cut(line, ":")
+		if !ok {
+			continue
+		}
+		n, e := strconv.Atoi(off)
+		if e != nil {
+			continue
+		}
+		if name != last {
+			if f != nil {
+				f.Close()
+			}
+			last = name
+			f, _ = os.Open(filepath.Join(root, name))
+		}
+		if f == nil {
+			continue
+		}
+		var data [180]byte
+		a := max(0, n-18)
+		l, _ := f.ReadAt(data[:], int64(a))
+		if !emit(name, n, excerpt(data[:l], n-a)) {
+			break
+		}
+	}
+	if f != nil {
+		f.Close()
+	}
+	err = cmd.Wait()
+	var exit *exec.ExitError
+	if ctx.Err() != nil {
+		return
+	}
+	if err != nil && (!errors.As(err, &exit) || exit.ExitCode() != 1) {
+		send(result{problem: fmt.Sprintf("rg: %s", strings.TrimSpace(stderr.String()))})
+	}
+	// rg needs a whole line in memory. Keep oversized files out of that path.
+	rgFiles(ctx, root, func(name string) bool {
+		if ctx.Err() != nil {
+			return false
+		}
+		if _, skip := dirty[name]; skip {
+			return true
+		}
+		path := filepath.Join(root, name)
+		info, e := os.Stat(path)
+		if e != nil || info.Size() <= rgLimit || !info.Mode().IsRegular() {
+			return true
+		}
+		file, e := os.Open(path)
+		if e != nil {
+			return true
+		}
+		defer file.Close()
+		var header [8192]byte
+		n, _ := file.ReadAt(header[:], 0)
+		if bytes.IndexByte(header[:n], 0) < 0 {
+			s := &source{file: file, size: int(info.Size())}
+			searchOne(name, node(nil, piece{src: s, hi: s.size}, nil, 0))
+		}
+		return true
+	})
+}
+func quickSearch(ctx context.Context, root, query string, out chan<- result) {
+	defer close(out)
+	q := strings.ToLower(query)
+	n := 0
+	err := rgFiles(ctx, root, func(name string) bool {
+		at := 0
+		lower := strings.ToLower(name)
+		for _, c := range q {
+			i := strings.IndexRune(lower[at:], c)
+			if i < 0 {
+				return true
+			}
+			at += i + len(string(c))
+			if at > len(lower) {
+				return true
+			}
+		}
+		select {
+		case out <- result{path: name, pos: -1}:
+			n++
+			return n < maxResults
+		case <-ctx.Done():
+			return false
+		}
+	})
+	if err != nil && n == 0 && ctx.Err() == nil && err != io.EOF {
+		select {
+		case out <- result{problem: err.Error()}:
+		case <-ctx.Done():
+		}
+	}
+}

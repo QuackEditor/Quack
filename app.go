@@ -1,0 +1,479 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+)
+
+const (
+	bar     = 42
+	entryH  = 27
+	scrollW = 11
+)
+
+type entry struct {
+	name  string
+	dir   bool
+	depth int
+}
+type tabArea struct {
+	box
+	idx int
+}
+type app struct {
+	*session
+	*painter
+	saving                     *saveBatch
+	entries                    []entry
+	treeSelect                 int
+	search, field, replacement input
+	focus, dialog, oldPath     string
+	quick                      bool
+	results                    []result
+	output                     chan result
+	cancel                     context.CancelFunc
+	startSearch                time.Time
+	searchInfo                 string
+	resultRow, resultSelect    int
+	tabs                       []tabArea
+	tabStart                   int
+	mx, my                     int
+	drag                       string
+	scrollDX, scrollDY         float64
+	notice                     string
+	until, checkpoint          time.Time
+	paint, quit, focused       bool
+	trace                      bool
+	opened                     time.Time
+	windowTitle                string
+	targetLine                 int
+	suppressText               bool
+}
+
+func (a *app) rebuild() {
+	selected := ""
+	if a.treeSelect >= 0 && a.treeSelect < len(a.entries) {
+		selected = a.entries[a.treeSelect].name
+	}
+	a.entries = nil
+	var list func(string, int)
+	list = func(parent string, depth int) {
+		items, e := os.ReadDir(filepath.Join(a.root, parent))
+		if e != nil {
+			a.message(e.Error())
+			return
+		}
+		sort.SliceStable(items, func(i, j int) bool { return items[i].IsDir() && !items[j].IsDir() })
+		for _, item := range items {
+			if item.Name() == ".git" {
+				continue
+			}
+			name := filepath.Join(parent, item.Name())
+			if name == selected {
+				a.treeSelect = len(a.entries)
+			}
+			a.entries = append(a.entries, entry{name, item.IsDir(), depth})
+			if item.IsDir() && a.Expanded[name] {
+				list(name, depth+1)
+			}
+		}
+	}
+	list("", 0)
+	a.treeSelect = min(a.treeSelect, len(a.entries)-1)
+	a.paint = true
+}
+func (a *app) message(s string) {
+	a.notice = s
+	a.until = time.Now().Add(4 * time.Second)
+	a.paint = true
+}
+func (a *app) activeName() string {
+	if t := a.current(); t != nil {
+		return t.Name
+	}
+	return ""
+}
+func (a *app) title() {
+	name := filepath.Base(a.root) + "  —  QC"
+	if t := a.current(); t != nil {
+		name = t.Name + "  —  " + name
+		if t.dirty() {
+			name = "•  " + name
+		}
+	}
+	if name != a.windowTitle {
+		a.win.title(name)
+		a.windowTitle = name
+	}
+}
+func (a *app) open(name string) {
+	if !filepath.IsLocal(name) {
+		a.message("File must be inside the project")
+		return
+	}
+	for i, t := range a.Tabs {
+		if t.Name == name {
+			a.activate(i)
+			return
+		}
+	}
+	t := &tab{Name: name}
+	a.opened = time.Now()
+	if e := t.load(a.root); e != nil {
+		a.message(e.Error())
+		a.opened = time.Time{}
+		return
+	}
+	a.Tabs = append(a.Tabs, t)
+	a.activate(len(a.Tabs) - 1)
+}
+func (a *app) activate(i int) {
+	if i < 0 || i >= len(a.Tabs) {
+		return
+	}
+	a.Active = i
+	a.tabStart = min(a.tabStart, i)
+	a.dialog = ""
+	a.focus = "code"
+	a.targetLine = 0
+	if a.quick {
+		a.clearSearch()
+	}
+	t := a.Tabs[i]
+	if e := t.load(a.root); e != nil {
+		a.message(e.Error())
+	} else if len(t.doc.conflict) > 0 {
+		a.message("Unresolved edits · Ctrl+Shift+R to review")
+	}
+	a.paint = true
+}
+func (a *app) removeTab(i int, discard bool) {
+	if i < 0 || i >= len(a.Tabs) {
+		return
+	}
+	if a.busy(a.Tabs[i]) {
+		a.message("Wait for this file to finish saving")
+		return
+	}
+	if !discard && a.Tabs[i].dirty() {
+		a.activate(i)
+		a.dialog = "close"
+		a.focus = "dialog"
+		return
+	}
+	if d := a.Tabs[i].doc; d != nil {
+		d.close()
+	}
+	a.Tabs = append(a.Tabs[:i], a.Tabs[i+1:]...)
+	if a.Active > i {
+		a.Active--
+	}
+	a.Active = clamp(a.Active, 0, max(0, len(a.Tabs)-1))
+	a.tabStart = min(a.tabStart, a.Active)
+	a.dialog = ""
+	a.focus = "code"
+	a.activate(a.Active)
+	a.scheduleSearch()
+	a.store()
+}
+func (a *app) store() bool {
+	if e := a.persist(); e != nil {
+		a.message("Could not save session · " + e.Error())
+		return false
+	}
+	a.checkpoint = time.Time{}
+	return true
+}
+
+// Check a loaded tab when the window regains focus. Keep the old edit log
+// if the disk file went missing or its replacement cannot be opened.
+func (a *app) checkDisk() {
+	for _, t := range a.Tabs {
+		old := t.doc
+		if old == nil || a.busy(t) {
+			continue
+		}
+		info, e := os.Stat(old.path)
+		if e != nil {
+			t.problem = e.Error()
+			continue
+		}
+		if sameFile(old.disk, info) {
+			t.problem = ""
+			continue
+		}
+		t.capture()
+		t.doc = nil
+		if e := t.load(a.root); e != nil {
+			t.doc = old
+			continue
+		}
+		old.close()
+		a.paint = true
+		a.scheduleSearch()
+		if len(t.doc.conflict) > 0 {
+			a.message("Unresolved edits · Ctrl+Shift+R to review")
+		}
+	}
+}
+func (a *app) editDone() {
+	a.reveal()
+	if a.checkpoint.IsZero() {
+		a.checkpoint = time.Now().Add(450 * time.Millisecond)
+	}
+	a.scheduleSearch()
+}
+func (a *app) visibleRows() int { return max(1, (a.h-bar-6)/a.lh) }
+func (a *app) gutter() int {
+	digits := 3
+	if d := a.doc(); d != nil {
+		for n := d.root.lines(); n >= 1000; n /= 10 {
+			digits++
+		}
+	}
+	return 26 + digits*a.cw
+}
+func (a *app) codeX() int   { return a.Width + a.gutter() }
+func (a *app) columns() int { return max(1, (a.w-a.codeX()-scrollW)/a.cw) }
+func (a *app) reveal() {
+	d := a.doc()
+	if d == nil {
+		return
+	}
+	x, y := d.root.xy(d.main().Head)
+	n := a.visibleRows()
+	cols := a.columns()
+	if y < d.row {
+		d.row = max(0, y-2)
+	} else if y >= d.row+n {
+		d.row = min(y, max(0, y-n+3))
+	}
+	if x < d.col {
+		d.col = max(0, x-3)
+	} else if x >= d.col+cols {
+		d.col = max(0, x-cols+3)
+	}
+	a.paint = true
+}
+func (a *app) searchMode() bool { return a.quick || a.search.text != "" }
+func (a *app) clearSearch() {
+	if a.cancel != nil {
+		a.cancel()
+	}
+	a.output = nil
+	a.startSearch = time.Time{}
+	a.search = input{}
+	a.quick = false
+	a.results = nil
+	a.searchInfo = ""
+	a.focus = "code"
+	a.paint = true
+}
+func (a *app) scheduleSearch() {
+	if a.cancel != nil {
+		a.cancel()
+	}
+	a.output = nil
+	a.results = nil
+	a.searchInfo = ""
+	a.resultSelect = -1
+	a.resultRow = 0
+	a.paint = true
+	a.startSearch = time.Time{}
+	if a.searchMode() {
+		a.startSearch = time.Now().Add(35 * time.Millisecond)
+	}
+}
+func (a *app) runSearch() {
+	ctx, cancel := context.WithCancel(context.Background())
+	a.cancel = cancel
+	a.startSearch = time.Time{}
+	a.output = make(chan result, 128)
+	if a.quick {
+		go quickSearch(ctx, a.root, a.search.text, a.output)
+		return
+	}
+	drafts := map[string]*tree{}
+	for _, t := range a.Tabs {
+		if t.dirty() && t.load(a.root) == nil {
+			drafts[t.Name] = t.doc.root
+		}
+	}
+	go projectSearch(ctx, a.root, a.search.text, drafts, a.output)
+}
+func (a *app) drain() {
+	for i := 0; i < 200; i++ {
+		select {
+		case v, ok := <-a.output:
+			a.paint = true
+			if !ok {
+				a.output = nil
+				return
+			}
+			if v.problem != "" {
+				a.searchInfo = v.problem
+				continue
+			}
+			n := len(a.results)
+			if !a.quick && (n == 0 || a.results[n-1].path != v.path) {
+				a.results = append(a.results, result{group: true, path: v.path})
+			}
+			if a.resultSelect < 0 {
+				a.resultSelect = len(a.results)
+			}
+			a.results = append(a.results, v)
+		default:
+			return
+		}
+	}
+}
+func (a *app) jump(i int) {
+	if i < 0 || i >= len(a.results) {
+		return
+	}
+	if a.results[i].group {
+		i++
+		if i == len(a.results) {
+			return
+		}
+	}
+	v := a.results[i]
+	a.resultSelect = i
+	a.open(v.path)
+	d := a.doc()
+	if d == nil || a.activeName() != v.path || v.pos < 0 {
+		return
+	}
+	end := v.pos + len(a.search.text)
+	if string(d.root.read(v.pos, end)) != a.search.text {
+		a.scheduleSearch()
+		a.message("Match changed · refreshing")
+		return
+	}
+	d.set(cursor{v.pos, end})
+	if d.src.ready != nil && v.pos >= initialPages*pageSize {
+		d.pending = v.pos
+	}
+	d.row = max(0, d.root.prefix(v.pos).lines-a.visibleRows()/3)
+	a.reveal()
+}
+func (a *app) openEntry(i int) {
+	if i < 0 || i >= len(a.entries) {
+		return
+	}
+	a.treeSelect = i
+	e := a.entries[i]
+	if e.dir {
+		a.Expanded[e.name] = !a.Expanded[e.name]
+		a.rebuild()
+		a.focus = "tree"
+	} else {
+		a.open(e.name)
+	}
+}
+func (a *app) rename(name string) {
+	if name == "" {
+		return
+	}
+	a.oldPath = name
+	a.dialog = "rename"
+	a.focus = "dialog"
+	a.field.set(filepath.Base(name))
+}
+func (a *app) finishRename() error {
+	if a.saving != nil {
+		return errors.New("Wait for the save to finish before renaming")
+	}
+	name := a.field.text
+	if strings.TrimSpace(name) == "" {
+		return errors.New("empty name")
+	}
+	if err := a.session.rename(a.oldPath, name); err != nil {
+		return err
+	}
+	path := filepath.Join(filepath.Dir(a.oldPath), name)
+	a.rebuild()
+	for i, e := range a.entries {
+		if e.name == path {
+			a.treeSelect = i
+		}
+	}
+	a.dialog = ""
+	a.focus = "tree"
+	a.scheduleSearch()
+	return nil
+}
+func (a *app) tick() {
+	if a.saving != nil {
+		a.finishSave(false)
+	}
+	now := time.Now()
+	if !a.startSearch.IsZero() && now.After(a.startSearch) {
+		a.runSearch()
+	}
+	if a.output != nil {
+		a.drain()
+	}
+	if a.notice != "" && now.After(a.until) {
+		a.notice = ""
+		a.paint = true
+	}
+	select {
+	case err := <-a.writing:
+		a.writing = nil
+		if err != nil {
+			a.message("Draft checkpoint failed · " + err.Error())
+			a.checkpoint = now.Add(5 * time.Second)
+		}
+	default:
+	}
+	if a.writing == nil && !a.checkpoint.IsZero() && now.After(a.checkpoint) {
+		a.startCheckpoint()
+		a.checkpoint = time.Time{}
+	}
+	for _, t := range a.Tabs {
+		d := t.doc
+		if d == nil || d.src.ready == nil {
+			continue
+		}
+		if done, e := d.pollIndex(); done {
+			a.paint = true
+			if e != nil {
+				a.message(e.Error())
+			}
+			if d.pending >= 0 {
+				if d == a.doc() {
+					d.row = max(0, d.root.prefix(d.pending).lines-a.visibleRows()/3)
+					d.col = 0
+					a.reveal()
+				}
+				d.pending = -1
+			}
+			if d == a.doc() && a.targetLine > 0 {
+				a.gotoLine(a.targetLine)
+			}
+		}
+	}
+}
+func (a *app) wait() int {
+	if a.paint {
+		return 0
+	}
+	if a.saving != nil || a.output != nil || !a.startSearch.IsZero() {
+		return 8
+	}
+	for _, t := range a.Tabs {
+		if t.doc != nil && t.doc.src.ready != nil {
+			return 12
+		}
+	}
+	if !a.checkpoint.IsZero() || a.notice != "" {
+		return 80
+	}
+	return 500
+}

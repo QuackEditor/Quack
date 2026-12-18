@@ -1,0 +1,394 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"golang.org/x/sys/unix"
+)
+
+// Compact the log against the last successful save. Shared pieces retain
+// their original source offsets across insert, delete, undo and redo.
+type delta struct {
+	At, Remove              int
+	Add, Before, Old, After []byte
+	Digest                  []byte `json:",omitempty"`
+}
+
+func diff(base, now *tree) []delta {
+	if base == now {
+		return nil
+	}
+	type ref struct{ i, j, at int }
+	old := map[*source][]ref{}
+	pos := 0
+	base.walk(0, base.len(), func(s *source, i, j int) bool {
+		old[s] = append(old[s], ref{i, j, pos})
+		pos += j - i
+		return true
+	})
+	var edits []delta
+	a, b := 0, 0
+	gap := func(x, y int) {
+		if a == x && b == y {
+			return
+		}
+		d := delta{At: a, Remove: x - a, Add: now.read(b, y), Before: base.read(a-24, a), Old: base.read(a, min(x, a+64)), After: base.read(x, x+24)}
+		if x-a > 64 {
+			d.Digest = digest(base, a, x)
+		}
+		if !bytes.Equal(d.Old, d.Add) || d.Remove > 64 {
+			edits = append(edits, d)
+		}
+	}
+	pos = 0
+	now.walk(0, now.len(), func(s *source, i, j int) bool {
+		spans := old[s]
+		for len(spans) > 0 && spans[0].j <= i {
+			spans = spans[1:]
+		}
+		old[s] = spans
+		for _, o := range spans {
+			if o.i >= j {
+				break
+			}
+			lo, hi := max(i, o.i), min(j, o.j)
+			x, y := o.at+lo-o.i, pos+lo-i
+			gap(x, y)
+			a = x + hi - lo
+			b = y + hi - lo
+		}
+		pos += j - i
+		return true
+	})
+	gap(base.len(), now.len())
+	return edits
+}
+func digest(t *tree, a, b int) []byte {
+	h := sha256.New()
+	for a < b {
+		end := min(a+128*1024, b)
+		h.Write(t.read(a, end))
+		a = end
+	}
+	return h.Sum(nil)
+}
+func (d delta) matches(t *tree, p int) bool {
+	if p < len(d.Before) || p > t.len() || d.Remove < 0 || d.Remove > t.len()-p {
+		return false
+	}
+	end := p + d.Remove
+	return bytes.Equal(t.read(p-len(d.Before), p), d.Before) && bytes.Equal(t.read(p, p+len(d.Old)), d.Old) &&
+		bytes.Equal(t.read(end, end+len(d.After)), d.After) && (len(d.Digest) == 0 || bytes.Equal(digest(t, p, end), d.Digest))
+}
+func (d delta) locate(t *tree, same bool) int {
+	if same && d.matches(t, d.At) {
+		return d.At
+	}
+	needle := bytes.Join([][]byte{d.Before, d.Old}, nil)
+	if d.Remove <= 64 {
+		needle = append(needle, d.After...)
+	}
+	if len(needle) == 0 {
+		return -1
+	}
+	pos := -1
+	// Include overlapping occurrences when checking uniqueness.
+	scanStep(context.Background(), t, needle, 0, t.len(), 1, func(hit int) bool {
+		p := hit + len(d.Before)
+		if !d.matches(t, p) {
+			return true
+		}
+		if pos >= 0 {
+			pos = -1
+			return false
+		}
+		pos = p
+		return true
+	})
+	return pos
+}
+func (d *document) recover(log []delta, same bool) {
+	high := d.root.len()
+	var ops []change
+	for i := len(log) - 1; i >= 0; i-- {
+		entry := log[i]
+		pos := entry.locate(d.root, same)
+		if pos < 0 || pos+entry.Remove > high {
+			d.conflict = append(d.conflict, entry)
+			continue
+		}
+		ops = append(ops, change{pos, pos + entry.Remove, string(entry.Add)})
+		high = pos
+	}
+	d.apply(ops, false)
+}
+func sameFile(a, b os.FileInfo) bool {
+	return a != nil && b != nil && os.SameFile(a, b) && a.Size() == b.Size() && a.ModTime() == b.ModTime()
+}
+func (d *document) save() error {
+	if !d.dirty() {
+		return nil
+	}
+	if len(d.conflict) > 0 {
+		return errors.New("unresolved edits · save skipped")
+	}
+	path, err := filepath.EvalSymlinks(d.path)
+	if err != nil {
+		return err
+	}
+	check := func() error {
+		info, err := os.Stat(d.path)
+		if err != nil {
+			return err
+		}
+		if !sameFile(d.disk, info) {
+			return errors.New("file changed on disk · reload to recover edits")
+		}
+		return d.src.err()
+	}
+	if err = check(); err != nil {
+		return err
+	}
+	if err = atomicWrite(path, d.disk.Mode().Perm(), func(w io.Writer) error {
+		return d.root.stream(w)
+	}, check); err != nil {
+		return err
+	}
+	d.disk, err = os.Stat(path)
+	if err != nil {
+		return err
+	}
+	d.saved = d.root
+	d.lastType = time.Time{}
+	return nil
+}
+func atomicWrite(path string, mode os.FileMode, write func(io.Writer) error, beforeRename func() error) error {
+	f, err := os.CreateTemp(filepath.Dir(path), ".qc-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	if err = write(f); err == nil {
+		err = f.Chmod(mode)
+	}
+	if err == nil {
+		err = f.Sync()
+	}
+	if e := f.Close(); err == nil {
+		err = e
+	}
+	if err != nil {
+		return err
+	}
+	if beforeRename != nil {
+		if err := beforeRename(); err != nil {
+			return err
+		}
+	}
+	return os.Rename(f.Name(), path)
+}
+
+type tab struct {
+	Name             string
+	Row, Col         int
+	Carets           []cursor
+	Edits, Conflicts []delta `json:",omitempty"`
+	Stamp, Size      int64
+	doc              *document
+	problem          string
+	logged           *tree
+}
+
+func (t *tab) dirty() bool {
+	if t.doc != nil {
+		return t.doc.dirty()
+	}
+	return len(t.Edits)+len(t.Conflicts) > 0
+}
+func (t *tab) capture() {
+	d := t.doc
+	if d == nil {
+		return
+	}
+	if d.root == d.saved {
+		t.Edits = nil
+	} else if t.logged != d.root || d.root == nil {
+		t.Edits = diff(d.saved, d.root)
+	}
+	t.logged = d.root
+	t.Conflicts = d.conflict
+	t.Row = d.row
+	t.Col = d.col
+	t.Carets = append([]cursor(nil), d.carets...)
+	t.Stamp = d.disk.ModTime().UnixNano()
+	t.Size = d.disk.Size()
+}
+func (t *tab) load(root string) error {
+	if t.doc != nil {
+		return nil
+	}
+	if !filepath.IsLocal(t.Name) {
+		return errors.New("invalid session path")
+	}
+	d, e := loadDoc(filepath.Join(root, t.Name))
+	if e != nil {
+		t.problem = e.Error()
+		return e
+	}
+	same := t.Size == d.disk.Size() && t.Stamp == d.disk.ModTime().UnixNano()
+	d.recover(t.Edits, same)
+	d.conflict = append(d.conflict, t.Conflicts...)
+	if len(t.Carets) > 0 && (same || len(t.Edits) == 0) {
+		d.carets = append([]cursor(nil), t.Carets...)
+	}
+	for i, c := range d.carets {
+		d.carets[i] = cursor{clamp(c.Anchor, 0, d.root.len()), clamp(c.Head, 0, d.root.len())}
+	}
+	d.row = max(0, t.Row)
+	d.col = max(0, t.Col)
+	t.logged = nil
+	t.doc = d
+	t.problem = ""
+	return nil
+}
+
+type session struct {
+	Tabs        []*tab
+	Active      int
+	Expanded    map[string]bool
+	TreeRow     int
+	Width       int
+	Font        int
+	root, state string
+	lock        *os.File
+	writing     chan error
+}
+
+func openSession(root string) (*session, error) {
+	base := os.Getenv("XDG_STATE_HOME")
+	if base == "" {
+		home, e := os.UserHomeDir()
+		if e != nil {
+			return nil, e
+		}
+		base = filepath.Join(home, ".local", "state")
+	}
+	dir := filepath.Join(base, "qc", fmt.Sprintf("%x", sha256.Sum256([]byte(root)))[:24])
+	if e := os.MkdirAll(dir, 0700); e != nil {
+		return nil, e
+	}
+	lock, e := os.OpenFile(filepath.Join(dir, "lock"), os.O_CREATE|os.O_RDWR, 0600)
+	if e != nil {
+		return nil, e
+	}
+	if unix.Flock(int(lock.Fd()), unix.LOCK_EX|unix.LOCK_NB) != nil {
+		lock.Close()
+		return nil, errors.New("this folder is already open in QC")
+	}
+	s := &session{root: root, state: filepath.Join(dir, "session.json"), lock: lock, Expanded: map[string]bool{}, Width: 260, Font: 16}
+	data, e := os.ReadFile(s.state)
+	if e == nil {
+		e = json.Unmarshal(data, s)
+	}
+	if e != nil && !os.IsNotExist(e) {
+		lock.Close()
+		return nil, fmt.Errorf("read session: %w", e)
+	}
+	if s.Expanded == nil {
+		s.Expanded = map[string]bool{}
+	}
+	s.Active = clamp(s.Active, 0, max(0, len(s.Tabs)-1))
+	s.Font = clamp(s.Font, 10, 36)
+	return s, nil
+}
+
+// Marshal on the owning thread, then flush the immutable bytes in the
+// background. Serialize checkpoints so an older log cannot win a rename.
+func (s *session) startCheckpoint() {
+	for _, t := range s.Tabs {
+		t.capture()
+	}
+	data, e := json.Marshal(s)
+	done := make(chan error, 1)
+	s.writing = done
+	if e != nil {
+		done <- e
+		return
+	}
+	go func() {
+		done <- atomicWrite(s.state, 0600, func(w io.Writer) error { _, err := w.Write(data); return err }, nil)
+	}()
+}
+func (s *session) persist() error {
+	if s.writing != nil {
+		<-s.writing
+	}
+	s.startCheckpoint()
+	err := <-s.writing
+	s.writing = nil
+	return err
+}
+func (s *session) close() {
+	if s.writing != nil {
+		<-s.writing
+	}
+	for _, t := range s.Tabs {
+		if t.doc != nil {
+			t.doc.close()
+		}
+	}
+	s.lock.Close()
+}
+func (s *session) current() *tab {
+	if len(s.Tabs) == 0 {
+		return nil
+	}
+	return s.Tabs[s.Active]
+}
+func (s *session) doc() *document {
+	if t := s.current(); t != nil {
+		return t.doc
+	}
+	return nil
+}
+func (s *session) rename(old, name string) error {
+	if name == "" || name == "." || name == ".." || filepath.Base(name) != name || !filepath.IsLocal(old) {
+		return errors.New("invalid name")
+	}
+	next := filepath.Join(filepath.Dir(old), name)
+	if old == next {
+		return nil
+	}
+	if e := unix.Renameat2(unix.AT_FDCWD, filepath.Join(s.root, old), unix.AT_FDCWD, filepath.Join(s.root, next), unix.RENAME_NOREPLACE); e != nil {
+		return e
+	}
+	changePath := func(p string) string {
+		if p == old || strings.HasPrefix(p, old+string(os.PathSeparator)) {
+			return next + p[len(old):]
+		}
+		return p
+	}
+	for _, t := range s.Tabs {
+		t.Name = changePath(t.Name)
+		if t.doc != nil {
+			t.doc.path = filepath.Join(s.root, t.Name)
+		}
+	}
+	dirs := map[string]bool{}
+	for k, v := range s.Expanded {
+		dirs[changePath(k)] = v
+	}
+	s.Expanded = dirs
+	return s.persist()
+}
+func clamp(v, a, b int) int { return max(a, min(b, v)) }

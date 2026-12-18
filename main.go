@@ -1,0 +1,158 @@
+package main
+
+import (
+	"flag"
+	"fmt"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"runtime"
+	"syscall"
+	"time"
+)
+
+func main() {
+	runtime.LockOSThread()
+	if e := run(); e != nil {
+		fmt.Fprintln(os.Stderr, "qc:", e)
+		os.Exit(1)
+	}
+}
+func run() error {
+	begin := time.Now()
+	trace := flag.Bool("trace", false, "report renderer and first-frame timings")
+	fullscreen := flag.Bool("fullscreen", false, "use the full desktop")
+	maximized := flag.Bool("maximized", false, "start maximized")
+	flag.Usage = func() { fmt.Fprintln(os.Stderr, "Usage: qc [options] [folder or file]"); flag.PrintDefaults() }
+	flag.Parse()
+	if *trace {
+		traceStart = begin
+	}
+	if flag.NArg() > 1 {
+		flag.Usage()
+		return fmt.Errorf("open one project at a time")
+	}
+	path, e := filepath.Abs(flag.Arg(0))
+	if e != nil {
+		return e
+	}
+	path, e = filepath.EvalSymlinks(path)
+	if e != nil {
+		return e
+	}
+	info, e := os.Stat(path)
+	if e != nil {
+		return e
+	}
+	root := path
+	file := ""
+	if !info.IsDir() {
+		root = filepath.Dir(path)
+		file = filepath.Base(path)
+	}
+	s, e := openSession(root)
+	if e != nil {
+		return e
+	}
+	defer s.close()
+	a, e := newApp(s, file, *maximized, *fullscreen)
+	if e != nil {
+		return e
+	}
+	win := a.win
+	defer win.close()
+	a.trace = *trace
+	a.render()
+	traceStart = time.Time{}
+	if *trace {
+		fmt.Fprintf(os.Stderr, "QC · %s · %dx%d · %.2fx scale · first frame %s\n", win.renderer, win.pixelW, win.pixelH, win.pixelScale, time.Since(begin))
+	}
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, syscall.SIGTERM, os.Interrupt)
+	defer signal.Stop(stop)
+	for {
+		a.tick()
+		if a.paint {
+			a.render()
+		}
+		select {
+		case <-stop:
+			a.quit = true
+		default:
+		}
+		if a.quit && a.saving == nil {
+			if a.cancel != nil {
+				a.cancel()
+			}
+			if a.store() {
+				return nil
+			}
+			a.quit = false
+		}
+		timeout := a.wait()
+		for i := 0; i < 64; i++ {
+			ev, ok := win.next(timeout)
+			if !ok {
+				break
+			}
+			timeout = 0
+			switch ev.kind {
+			case evQuit:
+				a.quit = true
+			case evWindow:
+				a.paint = true
+				switch ev.button {
+				case focusGained:
+					if !a.focused {
+						a.checkDisk()
+						a.rebuild()
+					}
+					a.focused = true
+				case focusLost:
+					a.focused = false
+					a.drag = ""
+				case windowClose:
+					a.quit = true
+				}
+			case evKey:
+				a.paint = true
+				a.key(ev)
+			case evText:
+				a.paint = true
+				a.typed(ev.key)
+			case evMouse, evDown, evUp, evWheel:
+				a.mouse(ev)
+			}
+			if a.quit {
+				break
+			}
+		}
+	}
+}
+
+// SDL and GL stay on the locked main thread. The loader owns the session
+// until it hands it off, so the first directory scan overlaps driver startup.
+func newApp(s *session, file string, maximized, fullscreen bool) (*app, error) {
+	loaded := make(chan *app, 1)
+	go func() {
+		a := &app{session: s, focus: "code", focused: true, treeSelect: -1, resultSelect: -1}
+		a.rebuild()
+		if file != "" {
+			a.open(file)
+		} else {
+			a.activate(a.Active)
+		}
+		a.opened = time.Time{}
+		loaded <- a
+	}()
+	win, err := newWindow(1190, 790, maximized, fullscreen)
+	a := <-loaded
+	if err != nil {
+		return nil, err
+	}
+	a.painter = &painter{win: win}
+	a.w, a.h = win.size()
+	a.fonts(a.Font)
+	startup("ready")
+	return a, nil
+}

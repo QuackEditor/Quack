@@ -1,0 +1,177 @@
+package main
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestWorkflow(t *testing.T) {
+	base := t.TempDir()
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	must(t, os.Mkdir(filepath.Join(base, "src"), 0755))
+	const old = "export function drawFrame() {}\ndrawFrame(); drawFrame()"
+	newText := strings.ReplaceAll(old, "drawFrame", "render")
+	must(t, os.WriteFile(filepath.Join(base, "src/scene.ts"), []byte(old), 0640))
+	must(t, os.WriteFile(filepath.Join(base, "other.ts"), []byte("drawFrame"), 0600))
+	s, e := openSession(base)
+	must(t, e)
+	if second, e := openSession(base); e == nil {
+		second.close()
+		t.Fatal("session lock")
+	}
+	s.Tabs = []*tab{{Name: "src/scene.ts"}, {Name: "other.ts"}}
+	s.Expanded["src"] = true
+	for _, tab := range s.Tabs {
+		must(t, tab.load(base))
+	}
+	d := s.doc()
+	d.set(point(19))
+	for i := 0; i < 3; i++ {
+		must(t, d.nextOccurrence())
+	}
+	d.typeText("render", false)
+	if contents(d.root) != newText {
+		t.Fatal(contents(d.root))
+	}
+	d.history(false)
+	if contents(d.root) != old || d.dirty() {
+		t.Fatal("grouped undo")
+	}
+	d.history(true)
+	s.Tabs[1].doc.typeText("// ", false)
+	must(t, s.rename("src", "view"))
+	if !s.Expanded["view"] || s.Tabs[0].Name != "view/scene.ts" {
+		t.Fatal("rename")
+	}
+	if e := s.rename("view", "other.ts"); e == nil {
+		t.Fatal("overwrote a file")
+	}
+	check := func(q string, want int) {
+		out := make(chan result)
+		go projectSearch(context.Background(), base, q, map[string]*tree{s.Tabs[0].Name: s.doc().root}, out)
+		n := 0
+		for hit := range out {
+			if hit.problem != "" {
+				t.Error(hit.problem)
+			}
+			if hit.path == "view/scene.ts" {
+				n++
+			}
+			if strings.HasPrefix(hit.path, "src/") {
+				t.Fatal("stale name")
+			}
+		}
+		if n != want {
+			t.Fatalf("%s: %d want %d", q, n, want)
+		}
+	}
+	check("render", 3)
+	check("drawFrame", 0)
+	must(t, s.persist())
+	s.close()
+	s, e = openSession(base)
+	must(t, e)
+	defer s.close()
+	for _, tab := range s.Tabs {
+		must(t, tab.load(base))
+	}
+	if got := contents(s.doc().root); got != newText || len(s.doc().carets) != 3 {
+		t.Fatal(got)
+	}
+	a := app{session: s}
+	if !a.saveFiles(false) || !a.finishSave(true) {
+		t.Fatal(a.notice)
+	}
+	text := func(path string) string { b, e := os.ReadFile(filepath.Join(base, path)); must(t, e); return string(b) }
+	if text("view/scene.ts") != newText || text("other.ts") != "drawFrame" || !s.Tabs[1].dirty() {
+		t.Fatal("save one")
+	}
+	if !a.saveFiles(true) || !a.finishSave(true) || text("other.ts") != "// drawFrame" || s.Tabs[1].dirty() {
+		t.Fatal("save all")
+	}
+	check("drawFrame", 0)
+}
+func TestAutomaticRecovery(t *testing.T) {
+	orig := strings.Repeat("heading.", 7) + "const oldName = 1" + strings.Repeat(".trailing", 7)
+	target := strings.Index(orig, "oldName")
+	base := tiny(orig)
+	log := diff(base, base.replace(target, target+7, "newName"))
+	for _, tc := range []struct {
+		input   string
+		recover bool
+	}{{"// added\n" + orig, true}, {orig + orig, false}, {"unrelated", false}, {"", false}} {
+		d := document{root: tiny(tc.input)}
+		d.recover(log, false)
+		if tc.recover {
+			if contents(d.root) != strings.Replace(tc.input, "oldName", "newName", 1) || len(d.conflict) != 0 {
+				t.Fatal("failed to relocate")
+			}
+		} else if contents(d.root) != tc.input || len(d.conflict) != 1 {
+			t.Fatal("unsafe recovery")
+		}
+	}
+}
+func TestExternalChangeBlocksSave(t *testing.T) {
+	path := fixture(t, "main.go", "package main\n")
+	d, e := loadDoc(path)
+	must(t, e)
+	defer d.close()
+	d.typeText("// draft\n", false)
+	must(t, os.WriteFile(path, []byte("external\n"), 0640))
+	if d.save() == nil || !d.dirty() {
+		t.Fatal("stale save")
+	}
+	v, e := os.ReadFile(path)
+	must(t, e)
+	if string(v) != "external\n" {
+		t.Fatal("overwritten")
+	}
+}
+func TestDraftAndSearchOnGiantLine(t *testing.T) {
+	path := fixture(t, "long.js", strings.Repeat("a", 9<<20)+"oneHit")
+	root := filepath.Dir(path)
+	out := make(chan result)
+	go projectSearch(context.Background(), root, "oneHit", nil, out)
+	v, ok := <-out
+	if !ok || v.pos != 9<<20 || len(v.preview) > 180 {
+		t.Fatal(v, ok)
+	}
+	if _, ok = <-out; ok {
+		t.Fatal("duplicate result")
+	}
+}
+
+func TestWriteUsesSnapshot(t *testing.T) {
+	path := fixture(t, "demo", "hello")
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	s, err := openSession(filepath.Dir(path))
+	must(t, err)
+	defer s.close()
+	tab := &tab{Name: filepath.Base(path)}
+	s.Tabs = append(s.Tabs, tab)
+	must(t, tab.load(s.root))
+	a := app{session: s}
+	d := a.doc()
+	d.typeText("one ", true)
+	if !a.saveFiles(false) {
+		t.Fatal(a.notice)
+	}
+	d.typeText("two ", true)
+	if !a.finishSave(true) {
+		t.Fatal(a.notice)
+	}
+	b, err := os.ReadFile(path)
+	must(t, err)
+	if !d.dirty() || string(b) != "one hello" || contents(d.root) != "one two hello" {
+		t.Fatal("save lost a newer revision")
+	}
+	d.close()
+	tab.doc = nil
+	must(t, tab.load(s.root))
+	if contents(tab.doc.root) != "one two hello" {
+		t.Fatal("log not rebased on saved revision")
+	}
+}

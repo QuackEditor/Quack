@@ -1,0 +1,146 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"math/rand"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func must(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+func fixture(t *testing.T, name, text string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), name)
+	must(t, os.WriteFile(path, []byte(text), 0640))
+	return path
+}
+func contents(t *tree) string { return string(t.read(0, t.len())) }
+func tiny(s string) *tree     { return (*tree)(nil).replace(0, 0, s) }
+func TestPieceTree(t *testing.T) {
+	r := rand.New(rand.NewSource(42))
+	s := "one\ntwo\nthree\n"
+	root := tiny(s)
+	for i := 0; i < 2000; i++ {
+		a := r.Intn(len(s) + 1)
+		b := min(len(s), a+r.Intn(10))
+		repl := []string{"a", "b\n", "\n\n", "", "\nhello world", "17", strings.Repeat("x\n", 8)}[r.Intn(7)]
+		snap := root
+		prev := s
+		root = root.replace(a, b, repl)
+		s = s[:a] + repl + s[b:]
+		if got := contents(root); got != s || contents(snap) != prev {
+			t.Fatalf("step %d: %q, want %q", i, got, s)
+		}
+		if root.lines() != strings.Count(s, "\n")+1 {
+			t.Fatal("line count")
+		}
+		at := r.Intn(len(s) + 1)
+		x, y := root.xy(at)
+		if y != strings.Count(s[:at], "\n") || x != at-1-strings.LastIndexByte(s[:at], '\n') || root.offset(y, x) != at {
+			t.Fatalf("position %d at step %d", at, i)
+		}
+	}
+}
+func TestCompactLog(t *testing.T) {
+	r := rand.New(rand.NewSource(31))
+	var history []*tree
+	saved := tiny(strings.Repeat("A regular line\n", 64))
+	now := saved
+	for i := 0; i < 500; i++ {
+		history = append(history, now)
+		at := r.Intn(now.len() + 1)
+		now = now.replace(at, min(now.len(), at+r.Intn(80)), strings.Repeat("x", r.Intn(75)))
+		if i%5 == 1 {
+			saved = now
+		}
+		if i%7 == 2 {
+			now = history[r.Intn(len(history))]
+		}
+		log := diff(saved, now)
+		d := document{root: saved}
+		d.recover(log, true)
+		if contents(d.root) != contents(now) || len(d.conflict) > 0 {
+			t.Fatalf("replayed wrong text at step %d", i)
+		}
+	}
+}
+func TestIndexWhileEditing(t *testing.T) {
+	line := "func π(x int) {\treturn x }\r\n"
+	text := strings.Repeat(line, 40000)
+	d, e := loadDoc(fixture(t, "big.go", text))
+	must(t, e)
+	defer d.close()
+	d.typeText("λ\n", false)
+	deadline := time.Now().Add(5 * time.Second)
+	for d.src.ready != nil {
+		_, e = d.pollIndex()
+		must(t, e)
+		if time.Now().After(deadline) {
+			t.Fatal("index timeout")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	if d.root.lines() != 40002 || d.root.start(40000) != 3+39999*len(line) {
+		t.Fatal("index replaced a pending edit")
+	}
+	d.history(false)
+	if d.dirty() || d.root.lines() != 40001 {
+		t.Fatal("undo")
+	}
+	for i := 0; i < 40000; i += 29 {
+		if d.root.start(i) != i*len(line) || d.root.end(i) != (i+1)*len(line)-2 {
+			t.Fatal(i)
+		}
+		for _, c := range []int{0, 3, 6, 9, 20, 24} {
+			off := d.root.offset(i, c)
+			x, y := d.root.xy(off)
+			if x != c || y != i {
+				t.Fatalf("line %d col %d -> %d %d", i, c, x, y)
+			}
+		}
+	}
+}
+func TestWindowsAndGiantLine(t *testing.T) {
+	s := strings.Repeat("a", 1<<17-2) + "needle" + strings.Repeat("a", 2<<20) + "needle"
+	d, e := loadDoc(fixture(t, "large.txt", s))
+	must(t, e)
+	defer d.close()
+	d.set(point(1))
+	d.typeText("b", false)
+	var positions []int
+	must(t, scan(context.Background(), d.root, []byte("needle"), 0, d.root.len(), func(i int) bool { positions = append(positions, i); return true }))
+	if len(positions) != 2 || positions[0] != 1<<17-1 || positions[1] != len(s)-5 {
+		t.Fatal(positions)
+	}
+	encoded, _ := json.Marshal(diff(d.saved, d.root))
+	if len(encoded) > 200 {
+		t.Fatal(len(encoded))
+	}
+	if d.root.offset(0, 1500000) != 1500000 {
+		t.Fatal("horizontal movement")
+	}
+}
+func TestDPI(t *testing.T) {
+	t.Setenv("QC_SCALE", "1.6979166667")
+	if desktopScale("x11") != 1.6979166667 {
+		t.Fatal("override")
+	}
+	s := scale(163.0 / 96)
+	if s.px(16) != 27 {
+		t.Fatal("font size")
+	}
+	for i := 0; i < 2500; i++ {
+		if s.logical(s.px(i)) != i || s.rect(box{i, 0, 1, 1}).w != s.px(i+1)-s.px(i) {
+			t.Fatal(i)
+		}
+	}
+}

@@ -1,0 +1,510 @@
+package main
+
+import (
+	"context"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+)
+
+type input struct {
+	text               string
+	at, anchor, scroll int
+}
+
+func (i *input) set(s string) { i.text = s; i.anchor = 0; i.at = len(s); i.scroll = 0 }
+func (i *input) insert(s string) {
+	a, b := min(i.at, i.anchor), max(i.at, i.anchor)
+	s = strings.NewReplacer("\n", "", "\r", "", "\x00", "").Replace(s)
+	i.text = i.text[:a] + s + i.text[b:]
+	i.at = a + len(s)
+	i.anchor = i.at
+}
+func (i *input) key(e event) {
+	a, b := min(i.at, i.anchor), max(i.at, i.anchor)
+	if e.ctrl {
+		switch e.key {
+		case "A":
+			i.set(i.text)
+		case "V":
+			i.insert(clipboard())
+		case "X", "C":
+			if a != b {
+				copyText(i.text[a:b])
+				if e.key == "X" {
+					i.insert("")
+				}
+			}
+		}
+		return
+	}
+	_, prev := utf8.DecodeLastRuneInString(i.text[:i.at])
+	_, next := utf8.DecodeRuneInString(i.text[i.at:])
+	switch e.key {
+	case "Left":
+		if a != b && !e.shift {
+			i.at = a
+		} else {
+			i.at -= prev
+		}
+	case "Right":
+		if a != b && !e.shift {
+			i.at = b
+		} else {
+			i.at += next
+		}
+	case "Home":
+		i.at = 0
+	case "End":
+		i.at = len(i.text)
+	case "Backspace":
+		if a == b {
+			i.anchor -= prev
+		}
+		i.insert("")
+	case "Delete":
+		if a == b {
+			i.anchor += next
+		}
+		i.insert("")
+	default:
+		return
+	}
+	if !e.shift {
+		i.anchor = i.at
+	}
+}
+func (a *app) form() *input {
+	switch a.focus {
+	case "search":
+		return &a.search
+	case "replacement":
+		return &a.replacement
+	case "dialog":
+		return &a.field
+	}
+	return nil
+}
+func (a *app) typed(s string) {
+	if a.suppressText {
+		a.suppressText = false
+		return
+	}
+	if a.dialog == "close" || a.dialog == "conflict" {
+		return
+	}
+	if f := a.form(); f != nil {
+		f.insert(s)
+		if a.focus == "search" {
+			a.scheduleSearch()
+		}
+		return
+	}
+	if a.focus == "code" {
+		if d := a.doc(); d != nil {
+			d.typeText(s, true)
+			a.editDone()
+		}
+	}
+}
+func (a *app) gotoLine(n int) {
+	d := a.doc()
+	if d == nil {
+		return
+	}
+	if n > d.root.lines() && d.src.ready != nil {
+		a.targetLine = n
+		return
+	}
+	a.targetLine = 0
+	n = clamp(n-1, 0, d.root.lines()-1)
+	d.set(point(d.root.start(n)))
+	d.row = max(0, n-a.visibleRows()/3)
+	a.reveal()
+}
+func (a *app) find(replace, all bool) {
+	d := a.doc()
+	s := a.field.text
+	if d == nil || s == "" {
+		return
+	}
+	q := []byte(s)
+	if replace {
+		c := d.main()
+		if all {
+			var ops []change
+			scan(context.Background(), d.root, q, 0, d.root.len(), func(i int) bool {
+				ops = append(ops, change{i, i + len(q), a.replacement.text})
+				return len(ops) <= 100000
+			})
+			if len(ops) > 100000 {
+				a.message("Too many matches to replace at once")
+				return
+			}
+			if len(ops) > 0 {
+				d.apply(ops, false)
+				a.editDone()
+			}
+			a.message(strconv.Itoa(len(ops)) + " replacements")
+			return
+		}
+		if c.hi()-c.lo() == len(q) && string(d.root.read(c.lo(), c.hi())) == s {
+			d.typeText(a.replacement.text, false)
+			a.editDone()
+		}
+	}
+	hit := findNext(d.root, q, d.main().hi())
+	if hit < 0 {
+		a.message("No match")
+		return
+	}
+	d.set(cursor{hit, hit + len(q)})
+	a.reveal()
+}
+func (a *app) prompt(mode string) {
+	d := a.doc()
+	if d == nil {
+		return
+	}
+	s := ""
+	if mode == "find" || mode == "replace" {
+		c := d.main()
+		if c.hi()-c.lo() < 256 {
+			s = string(d.root.read(c.lo(), c.hi()))
+		}
+		if strings.ContainsAny(s, "\r\n") {
+			s = ""
+		}
+	}
+	a.field.set(s)
+	a.replacement.set("")
+	a.focus = "dialog"
+	a.dialog = mode
+}
+func (a *app) modalKey(e event) bool {
+	if a.dialog == "" {
+		return false
+	}
+	if e.key == "Escape" {
+		a.focus = "code"
+		a.dialog = ""
+		return true
+	}
+	if a.dialog == "close" {
+		switch e.key {
+		case "S", "Return":
+			a.focus = "code"
+			a.dialog = ""
+			if a.saveFiles(false) {
+				a.saving.closeAfter = a.current()
+			}
+		case "D":
+			a.removeTab(a.Active, true)
+		}
+		return true
+	}
+	if a.dialog == "conflict" {
+		d := a.doc()
+		if d == nil || len(d.conflict) == 0 {
+			a.dialog = ""
+			a.focus = "code"
+			return true
+		}
+		item := d.conflict[0]
+		switch e.key {
+		case "C":
+			copyText(string(item.Add))
+			a.message("Edit copied")
+		case "I", "D":
+			if e.key == "I" {
+				d.typeText(string(item.Add), false)
+			}
+			d.conflict = d.conflict[1:]
+			a.dialog = ""
+			a.focus = "code"
+			a.editDone()
+			a.store()
+		}
+		return true
+	}
+	if e.key == "Tab" && a.dialog == "replace" {
+		if a.focus == "replacement" {
+			a.focus = "dialog"
+		} else {
+			a.focus = "replacement"
+		}
+		return true
+	}
+	if e.key == "Return" || e.key == "Keypad Enter" {
+		switch a.dialog {
+		case "goto":
+			n, err := strconv.Atoi(a.field.text)
+			if err != nil {
+				a.message("Enter a line number")
+				return true
+			}
+			a.gotoLine(n)
+			a.dialog = ""
+			a.focus = "code"
+		case "find":
+			a.find(false, false)
+		case "replace":
+			a.find(a.focus == "replacement" || e.ctrl, e.ctrl)
+		case "rename":
+			if err := a.finishRename(); err != nil {
+				a.message(err.Error())
+			}
+		}
+		return true
+	}
+	a.form().key(e)
+	return true
+}
+func (a *app) navigate(e event) {
+	d := a.doc()
+	t := d.root
+	d.lastType = time.Time{}
+	for i, c := range d.carets {
+		at := c.Head
+		x, y := t.xy(at)
+		switch e.key {
+		case "Left":
+			if !c.empty() && !e.shift && !e.ctrl {
+				at = c.lo()
+			} else if e.ctrl {
+				at = t.wordLeft(at)
+			} else {
+				at = t.prev(at)
+			}
+		case "Right":
+			if !c.empty() && !e.shift && !e.ctrl {
+				at = c.hi()
+			} else if e.ctrl {
+				at = t.wordRight(at)
+			} else {
+				at = t.next(at)
+			}
+		case "Home":
+			if e.ctrl {
+				at = 0
+			} else {
+				start := t.start(y)
+				at = start
+				for (t.at(at) == ' ' || t.at(at) == '\t') && at < start+4096 {
+					at++
+				}
+				if at == c.Head {
+					at = start
+				}
+			}
+		case "End":
+			if e.ctrl {
+				at = t.len()
+			} else {
+				at = t.end(y)
+			}
+		case "Up", "Down", "PageUp", "PageDown":
+			n := 1
+			if strings.HasPrefix(e.key, "Page") {
+				n = max(1, a.visibleRows()-2)
+			}
+			if e.key == "Up" || e.key == "PageUp" {
+				n = -n
+			}
+			at = t.offset(clamp(y+n, 0, t.lines()-1), x)
+		}
+		if d.src.ready != nil && at >= initialPages*pageSize {
+			d.pending = at
+		} else {
+			d.pending = -1
+		}
+		d.carets[i].Head = at
+		if !e.shift {
+			d.carets[i].Anchor = at
+		}
+	}
+	a.reveal()
+}
+func (a *app) key(e event) {
+	a.suppressText = a.dialog == "close" || a.dialog == "conflict"
+	k := e.key
+	d := a.doc()
+	if a.modalKey(e) {
+		return
+	}
+	if e.ctrl {
+		switch k {
+		case "Q":
+			a.quit = true
+			return
+		case "S":
+			a.saveFiles(e.shift)
+			return
+		case "W":
+			a.removeTab(a.Active, false)
+			return
+		case "P", "F":
+			if k == "F" && !e.shift {
+				a.prompt("find")
+				return
+			}
+			a.quick = k == "P"
+			a.search.set(a.search.text)
+			a.focus = "search"
+			a.scheduleSearch()
+			return
+		case "H":
+			a.prompt("replace")
+			return
+		case "G":
+			a.prompt("goto")
+			return
+		case "R":
+			if e.shift && d != nil && len(d.conflict) > 0 {
+				a.prompt("conflict")
+			} else {
+				a.checkDisk()
+				a.rebuild()
+				a.scheduleSearch()
+			}
+			return
+		case "Tab":
+			if n := len(a.Tabs); n > 0 {
+				step := 1
+				if e.shift {
+					step = -1
+				}
+				a.activate((a.Active + n + step) % n)
+			}
+			return
+		case "=", "+", "-", "0":
+			z := a.Font + 1
+			if k == "-" {
+				z = a.Font - 1
+			}
+			if k == "0" {
+				z = 16
+			}
+			a.Font = clamp(z, 10, 36)
+			a.fonts(a.Font)
+			a.reveal()
+			return
+		}
+	}
+	if k == "Escape" {
+		if a.searchMode() || a.focus == "search" {
+			a.clearSearch()
+			return
+		}
+		a.focus = "code"
+		if d != nil {
+			d.set(point(d.main().Head))
+		}
+		return
+	}
+	if k == "F2" {
+		name := a.activeName()
+		if a.focus == "tree" && a.treeSelect >= 0 && a.treeSelect < len(a.entries) {
+			name = a.entries[a.treeSelect].name
+		}
+		a.rename(name)
+		return
+	}
+	if a.focus == "search" {
+		switch k {
+		case "Down", "Up":
+			delta := 1
+			if k == "Up" {
+				delta = -1
+			}
+			for i := a.resultSelect + delta; i >= 0 && i < len(a.results); i += delta {
+				if !a.results[i].group {
+					a.resultSelect = i
+					a.resultRow = clamp(a.resultRow, i-a.sideRows()+2, max(0, i-1))
+					a.resultRow = max(0, a.resultRow)
+					break
+				}
+			}
+		case "Return", "Keypad Enter":
+			a.jump(a.resultSelect)
+		default:
+			old := a.search.text
+			a.search.key(e)
+			if old != a.search.text {
+				a.scheduleSearch()
+			}
+		}
+		return
+	}
+	if a.focus == "tree" {
+		if len(a.entries) == 0 {
+			return
+		}
+		i := clamp(a.treeSelect, 0, len(a.entries)-1)
+		switch k {
+		case "Down":
+			i = min(i+1, len(a.entries)-1)
+		case "Up":
+			i = max(0, i-1)
+		case "Return", "Right", "Left":
+			if k == "Return" || a.entries[i].dir && a.Expanded[a.entries[i].name] == (k == "Left") {
+				a.openEntry(i)
+			}
+			return
+		}
+		a.treeSelect = i
+		a.TreeRow = clamp(a.TreeRow, max(0, i-a.sideRows()+1), i)
+		return
+	}
+	if d == nil {
+		return
+	}
+	if k == "Left" || k == "Right" || k == "Up" || k == "Down" || k == "PageUp" || k == "PageDown" || k == "Home" || k == "End" {
+		a.navigate(e)
+		return
+	}
+	version := d.version
+	if e.ctrl {
+		switch k {
+		case "A":
+			d.set(cursor{0, d.root.len()})
+		case "Z", "Y":
+			d.history(e.shift || k == "Y")
+		case "C", "X":
+			text := d.selection()
+			if text != "" {
+				copyText(text)
+				if k == "X" {
+					d.typeText("", false)
+				}
+			}
+		case "V":
+			text := strings.ReplaceAll(clipboard(), "\r\n", "\n")
+			if text != "" {
+				d.typeText(strings.ReplaceAll(text, "\n", d.eol), false)
+			}
+		case "D":
+			if err := d.nextOccurrence(); err != nil {
+				a.message(err.Error())
+			}
+			a.reveal()
+		case "/":
+			d.lineEdit(false, true)
+		case "Backspace", "Delete":
+			d.erase(k == "Backspace", true)
+		}
+	} else {
+		switch k {
+		case "Return", "Keypad Enter":
+			d.typeText("\n", false)
+		case "Tab":
+			d.lineEdit(e.shift, false)
+		case "Backspace", "Delete":
+			d.erase(k == "Backspace", false)
+		}
+	}
+	if d.version != version {
+		a.editDone()
+	}
+}

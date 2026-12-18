@@ -1,0 +1,108 @@
+package main
+
+import (
+	"fmt"
+	"strings"
+	"time"
+)
+
+// The worker reads an immutable tree snapshot. The editor keeps its own
+// cursor, undo stack and live root while the kernel writes and syncs files.
+type saveItem struct {
+	tab      *tab
+	snapshot document
+	err      error
+}
+type saveBatch struct {
+	items      []saveItem
+	closeAfter *tab
+	done       chan struct{}
+}
+
+func (a *app) busy(t *tab) bool {
+	if a.saving != nil {
+		for i := range a.saving.items {
+			if a.saving.items[i].tab == t {
+				return true
+			}
+		}
+	}
+	return false
+}
+func (a *app) saveFiles(all bool) bool {
+	if a.saving != nil {
+		a.message("Save in progress · new edits remain in drafts")
+		return false
+	}
+	batch := &saveBatch{done: make(chan struct{})}
+	for i, t := range a.Tabs {
+		if (!all && i != a.Active) || !t.dirty() {
+			continue
+		}
+		item := saveItem{tab: t, err: t.load(a.root)}
+		if item.err == nil {
+			item.snapshot = *t.doc
+			t.doc.lastType = time.Time{}
+		}
+		batch.items = append(batch.items, item)
+	}
+	if len(batch.items) == 0 {
+		return false
+	}
+	a.saving = batch
+	a.notice = ""
+	go func() {
+		defer close(batch.done)
+		for i := range batch.items {
+			item := &batch.items[i]
+			if item.err == nil {
+				item.err = item.snapshot.save()
+			}
+		}
+	}()
+	return true
+}
+
+func (a *app) finishSave(wait bool) bool {
+	batch := a.saving
+	if wait {
+		<-batch.done
+	} else {
+		select {
+		case <-batch.done:
+		default:
+			return false
+		}
+	}
+	a.saving = nil
+	var failures []string
+	for _, item := range batch.items {
+		t := item.tab
+		if item.err != nil {
+			failures = append(failures, fmt.Sprintf("%s · %v", t.Name, item.err))
+			continue
+		}
+		d := t.doc
+		d.disk = item.snapshot.disk
+		if d.version == item.snapshot.version {
+			d.saved = d.root
+		} else {
+			// Line indexing may have completed while the snapshot was on disk.
+			d.saved = item.snapshot.root.reindex()
+		}
+		t.logged = nil
+	}
+	a.scheduleSearch()
+	if len(failures) != 0 {
+		a.message(strings.Join(failures, " · "))
+	} else if len(batch.items) == 1 {
+		a.message("Saved")
+	} else {
+		a.message(fmt.Sprintf("Saved %d files", len(batch.items)))
+	}
+	if t := batch.closeAfter; t != nil && !t.dirty() && t == a.current() {
+		a.removeTab(a.Active, true)
+		return true
+	}
+	return a.store() && len(failures) == 0
+}

@@ -163,10 +163,9 @@ func (a *app) sidebar() {
 			color := a.fg
 			kind := a.git.mark(e.name).kind
 			if e.dir {
-				color = a.blue
 				kind = max(kind, a.git.folders[e.name])
 			}
-			if kind != gitClean {
+			if kind == gitIgnored || !e.dir && kind != gitClean {
 				color = a.gitColor(kind)
 			}
 			clip := a.clip
@@ -175,7 +174,7 @@ func (a *app) sidebar() {
 				// Reserve the right gutter for the marker, even on long names.
 				cx := a.Width - 21
 				if e.dir {
-					a.icon(iconDot, cx, mid, color)
+					a.icon(iconDot, cx, mid, a.gitColor(kind))
 				} else {
 					badge := kind.badge()
 					a.note(cx-a.width(&a.small, badge)/2, mid+4, badge, color)

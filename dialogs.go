@@ -1,0 +1,273 @@
+package main
+
+import (
+	"path/filepath"
+	"strings"
+)
+
+type dialogPart int
+
+const (
+	noPart dialogPart = iota
+	queryField
+	replaceField
+	toggleReplace
+	prevMatch
+	nextMatch
+	dismissFind
+	replaceOne
+	replaceEvery
+	closeDiscard
+	closeCancel
+	closeSave
+	partCount
+)
+
+type dialogLayout struct {
+	panel box
+	parts [partCount]box
+}
+
+// Use the same rectangles for drawing, pointer feedback and clicks.
+func (a *app) dialogLayout() dialogLayout {
+	var l dialogLayout
+	if a.dialog == "close" {
+		w, h := min(440, a.w-32), 160
+		x, y := (a.w-w)/2, (a.h-h)/2
+		l.panel = box{x, y, w, h}
+		l.parts[closeDiscard] = box{x + 22, y + 102, 94, 36}
+		l.parts[closeCancel] = box{x + w - 202, y + 102, 88, 36}
+		l.parts[closeSave] = box{x + w - 106, y + 102, 84, 36}
+		return l
+	}
+	w := min(458, a.w-a.Width-26)
+	h := 54
+	if a.dialog == "replace" {
+		h += 44
+		if w < 396 {
+			h += 42
+		}
+	}
+	x, y := a.w-w-16, bar+12
+	if a.findBottom {
+		y = a.contentBottom() - h - 12
+	}
+	l.panel = box{x, y, w, h}
+	l.parts[toggleReplace] = box{x + 6, y + 12, 28, 30}
+	l.parts[queryField] = box{x + 38, y + 9, w - 151, 36}
+	l.parts[prevMatch] = box{x + w - 106, y + 12, 30, 30}
+	l.parts[nextMatch] = box{x + w - 75, y + 12, 30, 30}
+	l.parts[dismissFind] = box{x + w - 36, y + 12, 28, 30}
+	if a.dialog == "replace" {
+		buttonY := y + 54
+		fieldW := w - 38 - 10 - 200
+		if w < 396 {
+			fieldW = w - 38 - 10
+			buttonY += 42
+		}
+		l.parts[replaceField] = box{x + 38, y + 53, fieldW, 36}
+		l.parts[replaceOne] = box{x + w - 202, buttonY, 84, 34}
+		l.parts[replaceEvery] = box{x + w - 112, buttonY, 102, 34}
+	}
+	return l
+}
+
+func (l *dialogLayout) hit(x, y int) dialogPart {
+	for id, b := range l.parts {
+		if b.has(x, y) {
+			return dialogPart(id)
+		}
+	}
+	return noPart
+}
+
+func (l *dialogLayout) textBox(id dialogPart) box {
+	b := l.parts[id]
+	pad := 10
+	if id == queryField && b.w >= 152 {
+		pad = 32
+	}
+	return box{b.x + pad, b.y + 2, b.w - pad - 9, b.h - 4}
+}
+
+func (a *app) findOpen() bool { return a.dialog == "find" || a.dialog == "replace" }
+
+// Keep the panel in place while stepping through matches. Only move it
+// to the opposite edge when it would cover the current selection.
+func (a *app) uncoverMatch() {
+	d := a.doc()
+	if d == nil || d.main().empty() {
+		return
+	}
+	x, line := d.root.xy(d.main().hi(), d.indent.size())
+	right := a.codeX() + x*a.cw - d.col.pixels(a.cw)
+	top := a.editorList().origin() + line*a.lh
+	b := a.dialogLayout().panel.inset(-6)
+	if right > b.x && top < b.y+b.h && top+a.lh > b.y {
+		a.findBottom = !a.findBottom
+	}
+}
+
+func (a *app) dialogAction(id dialogPart) {
+	a.dialogPressed = noPart
+	a.paint = true
+	switch id {
+	case dismissFind, closeCancel:
+		a.dialog, a.focus = "", "code"
+	case closeSave:
+		a.dialog, a.focus = "", "code"
+		if a.saveFiles(false) {
+			a.saving.closeAfter = a.current()
+		}
+	case closeDiscard:
+		a.removeTab(a.Active, true)
+	case toggleReplace:
+		if a.dialog == "replace" {
+			a.dialog, a.focus = "find", "dialog"
+		} else {
+			a.dialog, a.focus = "replace", "replacement"
+		}
+		a.uncoverMatch()
+	case prevMatch:
+		if d := a.doc(); d != nil && a.field.text != "" {
+			a.showMatch(findPrevious(d.root, []byte(a.field.text), d.main().lo()))
+		}
+	case nextMatch, replaceOne, replaceEvery:
+		a.find(id != nextMatch, id == replaceEvery)
+	}
+}
+
+func (a *app) panel(b box, r int) {
+	shadow := b
+	shadow.y += 4
+	for i := 9; i >= 1; i-- {
+		a.rounded(shadow.inset(-i), r+i, ink(0).opacity(uint8(3*(10-i)/2)))
+	}
+	a.rounded(b, r, a.border)
+	a.rounded(b.inset(1), r-1, a.bg)
+}
+
+func (a *app) disabledPart(id dialogPart) bool {
+	return a.field.text == "" && (id == prevMatch || id == nextMatch || id == replaceOne || id == replaceEvery)
+}
+
+func (a *app) dialogButton(id dialogPart, b box, label string) {
+	disabled := a.disabledPart(id)
+	bg, fg := a.fg.opacity(22), a.fg
+	switch id {
+	case closeSave:
+		bg, fg = a.blue, a.bg
+	case closeDiscard:
+		bg, fg = a.red.opacity(25), a.red
+	}
+	if a.dialog == "close" && a.closeFocus == id && id != closeSave {
+		a.rounded(b.inset(-3), 9, a.blue)
+		a.rounded(b.inset(-1), 7, a.bg)
+	}
+	if disabled {
+		fg = a.muted
+	}
+	a.rounded(b, 6, bg)
+	if !disabled && b.has(a.mx, a.my) {
+		overlay := a.fg.opacity(24)
+		if a.dialogPressed == id {
+			overlay = a.fg.opacity(46)
+		}
+		a.rounded(b, 6, overlay)
+	}
+	a.text(b.x+(b.w-a.width(&a.ui, label))/2, b.y+b.h/2+5, label, fg)
+}
+
+func (a *app) findPanel(l dialogLayout) {
+	a.panel(l.panel, 10)
+	for _, id := range []dialogPart{queryField, replaceField} {
+		b := l.parts[id]
+		if b.w == 0 {
+			continue
+		}
+		f, placeholder, focused := &a.field, "Find in file", a.focus == "dialog"
+		if id == replaceField {
+			f, placeholder, focused = &a.replacement, "Replace with", a.focus == "replacement"
+		}
+		edge := a.thumb
+		if focused {
+			edge = a.blue
+			a.rounded(b.inset(-2), 8, edge.opacity(35))
+		}
+		a.rounded(b, 6, edge)
+		a.rounded(b.inset(1), 5, a.top)
+		text := l.textBox(id)
+		if id == queryField && text.x-b.x > 10 {
+			a.icon(iconSearch, b.x+17, b.y+b.h/2, a.dim)
+		}
+		a.inputBox(f, text, placeholder, focused)
+	}
+	toggle := iconRight
+	if a.dialog == "replace" {
+		toggle = iconDown
+		a.dialogButton(replaceOne, l.parts[replaceOne], "Replace")
+		a.dialogButton(replaceEvery, l.parts[replaceEvery], "Replace all")
+	}
+	a.fill(l.parts[dismissFind].x-5, l.panel.y+18, 1, 18, a.border)
+	for i, icon := range []symbol{toggle, iconUp, iconDown, iconClose} {
+		id := toggleReplace + dialogPart(i)
+		b := l.parts[id]
+		color := a.dim
+		if a.disabledPart(id) {
+			color = a.muted.opacity(155)
+		} else if b.has(a.mx, a.my) {
+			color = a.fg
+			bg := a.fg.opacity(28)
+			if a.dialogPressed == id {
+				bg = a.fg.opacity(50)
+			}
+			a.rounded(b, 6, bg)
+		}
+		a.icon(icon, b.x+b.w/2, b.y+b.h/2, color)
+	}
+}
+
+// Preserve both ends of a long filename, including its extension.
+func (p *painter) fitName(f *face, name string, width int) string {
+	if p.width(f, name) <= width {
+		return name
+	}
+	r := []rune(name)
+	width -= p.width(f, "…")
+	left, right := 0, len(r)
+	for left < right {
+		i := left
+		if left > len(r)-right {
+			i = right - 1
+		}
+		width -= p.glyph(f, r[i]).advance
+		if width < 0 {
+			break
+		}
+		if i == left {
+			left++
+		} else {
+			right--
+		}
+	}
+	return string(r[:left]) + "…" + string(r[right:])
+}
+
+func (a *app) confirmClose(l dialogLayout) {
+	b := l.panel
+	a.fill(0, 0, a.w, a.h, ink(0).opacity(102))
+	a.panel(b, 13)
+	if a.dialogTitle.Face == nil {
+		bold := chooseFont("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")
+		a.dialogTitle = newFace(bold, a.px(18))
+	}
+	const prefix, suffix = "Save changes to “", "”?"
+	name := filepath.Base(a.activeName())
+	name = strings.ReplaceAll(name, "\n", " ")
+	name = a.fitName(&a.dialogTitle, name, b.w-46-a.width(&a.dialogTitle, prefix+suffix))
+	a.label(&a.dialogTitle, b.x+22, b.y+39, prefix+name+suffix, a.fg)
+	a.text(b.x+22, b.y+68, "Closing without saving will discard your changes.", a.dim)
+	a.dialogButton(closeDiscard, l.parts[closeDiscard], "Discard")
+	a.dialogButton(closeCancel, l.parts[closeCancel], "Cancel")
+	a.dialogButton(closeSave, l.parts[closeSave], "Save")
+}

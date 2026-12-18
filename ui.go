@@ -8,90 +8,112 @@ import (
 	"time"
 )
 
+func (a *app) inputFace(f *input) *face {
+	if f == &a.search {
+		return &a.files
+	}
+	return &a.ui
+}
+
 func (a *app) inputBox(f *input, r box, placeholder string, focused bool) {
 	old := a.clip
 	a.clip = r
-	y := r.y + r.h/2 + 5
+	font := a.inputFace(f)
+	mid := r.y + r.h/2
+	y, h := mid+5, 20
+	if f == &a.search {
+		y = mid + a.fileBaseline
+		h = min(r.h-4, a.prefs.FontSize+6)
+	}
 	x := r.x + 1
 	if len(f.text) == 0 {
-		a.text(x, y, placeholder, muted)
+		left := x
+		if focused {
+			left += 3
+		}
+		a.label(font, left, y, placeholder, a.muted)
 	}
-	at := a.width(&a.ui, f.text[:f.at])
+	at := a.width(font, f.text[:f.at])
 	f.scroll = clamp(f.scroll, max(0, at-r.w+6), max(0, at-2))
 	x -= f.scroll
 	if focused {
-		anchor := a.width(&a.ui, f.text[:f.anchor])
-		a.fill(x+min(at, anchor), y-16, abs(at-anchor), 20, selection)
+		anchor := a.width(font, f.text[:f.anchor])
+		a.fill(x+min(at, anchor), mid-h/2, abs(at-anchor), h, a.selection)
 	}
-	a.text(x, y, f.text, fg)
+	a.label(font, x, y, f.text, a.fg)
 	if focused {
-		a.fill(x+at, y-15, 2, 18, blue)
+		a.fill(x+at, mid-h/2+1, 2, h-2, a.blue)
 	}
 	a.clip = old
 }
 func (a *app) fileIcon(x, y int, name string) {
 	ext := strings.ToLower(strings.TrimPrefix(filepath.Ext(name), "."))
-	c := dim
+	c := a.dim
 	switch ext {
 	case "go":
-		c = teal
+		c = a.teal
 	case "tsx", "ts":
 		ext = "ts"
-		c = blue
+		c = a.blue
 	case "js", "jsx", "json":
 		ext = "js"
-		c = gold
+		c = a.gold
 	case "css", "rs", "py", "sh":
-		c = purple
+		c = a.purple
 	case "html", "cpp", "c", "h":
-		c = red
+		c = a.red
 	case "md":
-		c = green
+		c = a.green
 	}
 	if len(ext) > 2 || len(ext) == 0 {
-		a.fill(x+2, y-6, 10, 13, c)
-		a.fill(x+3, y-5, 8, 11, pane)
-		a.fill(x+4, y-2, 5, 1, c)
-		a.fill(x+4, y+1, 5, 1, c)
+		a.icon(iconFile, x+7, y, c)
 	} else {
 		a.note(x, y+4, strings.ToUpper(ext), c)
 	}
 }
 func (a *app) sidebar() {
-	a.fill(0, 0, a.Width, a.h, pane)
-	a.fill(0, 0, a.Width, bar, top)
-	c := dim
-	ph := "Search project"
+	a.fill(0, 0, a.Width, a.h, a.pane)
+	a.fill(0, 0, a.Width, bar, a.top)
+	a.drawLogo()
+	field := a.searchBox()
+	ph, short, icon, tint := "Search project", "Search", iconSearch, a.dim
 	if a.quick {
-		ph = "Quick open"
-		a.note(10, 25, "›_", blue)
-	} else {
-		a.magnifier(17, 19, c)
+		ph, short, icon, tint = "Quick open", "Open", iconQuickOpen, a.blue
 	}
-	a.inputBox(&a.search, box{35, 0, a.Width - 65, bar}, ph, a.focus == "search")
+	if a.Width >= fullSearchWidth {
+		a.icon(icon, logoWidth+18, bar/2, tint)
+	}
+	if a.search.text == "" && a.width(&a.files, ph)+3 > field.w {
+		ph = short
+		if a.width(&a.files, ph)+3 > field.w {
+			ph = ""
+			if a.Width < fullSearchWidth && a.focus != "search" {
+				a.icon(icon, logoWidth+18, bar/2, tint)
+			}
+		}
+	}
+	a.inputBox(&a.search, field, ph, a.focus == "search")
 	if a.searchMode() {
-		a.cross(a.Width-18, bar/2, dim)
+		a.icon(iconClose, a.Width-18, bar/2, a.dim)
 	}
-	a.fill(0, bar-1, a.Width, 1, border)
+	a.fill(0, bar-1, a.Width, 1, a.border)
 	if a.focus == "search" {
-		a.fill(0, bar-2, a.Width, 2, blue)
+		a.fill(logoWidth, bar-2, a.Width-logoWidth, 2, a.blue)
 	}
-	a.clip = box{0, bar, a.Width - 1, a.h - bar}
-	n, off := len(a.entries), a.TreeRow
+	s := a.sidebarList()
+	s.bound()
+	a.clip = box{0, bar, a.Width - 1, s.height}
 	searching := a.searchMode()
-	if searching {
-		n = len(a.results)
-		off = a.resultRow
-	}
-	off = clamp(off, 0, max(0, n-a.sideRows()))
-	if searching {
-		a.resultRow = off
-	} else {
-		a.TreeRow = off
-	}
-	for i := off; i < n && i <= off+a.sideRows(); i++ {
-		y := bar + 5 + (i-off)*entryH
+	a.shiftY = s.shift(a.scale)
+	origin := s.origin()
+	entryH := s.stride
+	for i := s.index(bar - 1); i < s.count; i++ {
+		y := origin + i*entryH
+		if y > bar+s.height {
+			break
+		}
 		mid := y + entryH/2
+		baseline := mid + a.fileBaseline
 		selected := false
 		if searching {
 			selected = i == a.resultSelect
@@ -101,47 +123,72 @@ func (a *app) sidebar() {
 			selected = a.entries[i].name == a.activeName()
 		}
 		if selected {
-			a.fill(0, y, a.Width, entryH, active)
-			a.fill(0, y, 2, entryH, blue)
-		} else if a.mx < a.Width && a.my >= y && a.my < y+entryH {
-			a.fill(0, y, a.Width, entryH, hover)
+			a.fill(0, y, a.Width, entryH, a.active)
+			a.fill(0, y, 2, entryH, a.blue)
+		} else if a.mx < a.Width && a.my >= max(bar, y) && a.my < min(bar+s.height, y+entryH) {
+			a.fill(0, y, a.Width, entryH, a.hover)
 		}
 		if searching {
 			v := a.results[i]
 			if a.quick || v.group {
 				a.fileIcon(12, mid, v.path)
-				end := a.text(36, mid+5, filepath.Base(v.path), fg)
+				end := a.label(&a.files, 36, baseline, filepath.Base(v.path), a.fg)
 				if dir := filepath.Dir(v.path); dir != "." {
-					a.note(end+8, mid+4, dir, muted)
+					a.label(&a.files, end+8, baseline, dir, a.muted)
 				}
 			} else {
-				a.fill(19, y, 1, entryH, border)
+				a.fill(19, y, 1, entryH, a.border)
 				s := v.preview
 				idx := strings.Index(s, a.search.text)
 				if idx < 0 {
-					a.note(36, mid+4, s, dim)
+					a.label(&a.files, 36, baseline, s, a.dim)
 				} else {
-					x := a.note(36, mid+4, s[:idx], dim)
-					x = a.note(x, mid+4, a.search.text, gold)
-					a.note(x, mid+4, s[idx+len(a.search.text):], dim)
+					x := a.label(&a.files, 36, baseline, s[:idx], a.dim)
+					x = a.label(&a.files, x, baseline, a.search.text, a.gold)
+					a.label(&a.files, x, baseline, s[idx+len(a.search.text):], a.dim)
 				}
 			}
 		} else {
 			e := a.entries[i]
 			x := 12 + e.depth*16
 			if e.dir {
-				a.arrow(x+6, mid, a.Expanded[e.name], dim)
+				icon := iconRight
+				if a.Expanded[e.name] {
+					icon = iconDown
+				}
+				a.icon(icon, x+7, mid, a.dim)
 			} else {
 				a.fileIcon(x, mid, e.name)
 			}
-			color := fg
+			color := a.fg
+			kind := a.git.mark(e.name).kind
 			if e.dir {
-				color = blue
+				color = a.blue
+				kind = max(kind, a.git.folders[e.name])
 			}
-			a.text(x+24, mid+5, filepath.Base(e.name), color)
+			if kind != gitClean {
+				color = a.gitColor(kind)
+			}
+			clip := a.clip
+			name := filepath.Base(e.name)
+			if kind > gitIgnored {
+				// Reserve the right gutter for the marker, even on long names.
+				cx := a.Width - 21
+				if e.dir {
+					a.icon(iconDot, cx, mid, color)
+				} else {
+					badge := kind.badge()
+					a.note(cx-a.width(&a.small, badge)/2, mid+4, badge, color)
+				}
+				a.clip.w = cx - 11
+				name = a.fitName(&a.files, name, a.clip.w-x-24)
+			}
+			a.label(&a.files, x+24, baseline, name, color)
+			a.clip = clip
 		}
 	}
-	if n == 0 {
+	a.shiftY = scrollShift{}
+	if s.count == 0 {
 		label := "Empty folder"
 		if searching {
 			label = "No matches"
@@ -149,21 +196,25 @@ func (a *app) sidebar() {
 				label = "Searching…"
 			}
 		}
-		a.text(15, bar+32, label, dim)
+		a.label(&a.files, 15, bar+treePad+entryH/2+a.fileBaseline, label, a.dim)
+	}
+	if y, thumb := s.thumb(); thumb > 0 {
+		col := a.thumb
+		if a.drag == "sideScroll" || a.mx >= a.Width-scrollW && a.mx < a.Width {
+			col = a.muted
+		}
+		a.fill(a.Width-8, y, 4, thumb, col)
 	}
 	if searching && a.searchInfo != "" {
-		a.fill(0, a.h-32, a.Width, 32, top)
-		a.note(8, a.h-11, a.searchInfo, gold)
-	}
-	if n > a.sideRows() {
-		h := a.h - bar
-		thumb := max(20, h*a.sideRows()/n)
-		a.fill(a.Width-6, bar+(h-thumb)*off/(n-a.sideRows()), 4, thumb, 0x414855)
+		top := bar + s.height
+		a.clip = box{0, top, a.Width, a.contentBottom() - top}
+		a.fill(0, top, a.Width, a.contentBottom()-top, a.top)
+		a.label(&a.files, 8, (a.contentBottom()+top)/2+a.fileBaseline, a.searchInfo, a.gold)
 	}
 	a.full()
-	a.fill(a.Width-1, 0, 1, a.h, border)
+	a.fill(a.Width-1, 0, 1, a.h, a.border)
 }
-func (a *app) buttons() bool {
+func (a *app) hasDrafts() bool {
 	for _, t := range a.Tabs {
 		if t.dirty() {
 			return true
@@ -171,94 +222,40 @@ func (a *app) buttons() bool {
 	}
 	return false
 }
-func (a *app) tabBar() {
-	a.fill(a.Width, 0, a.w-a.Width, bar, top)
-	a.fill(a.Width, bar-1, a.w-a.Width, 1, border)
-	end := a.w
-	if a.buttons() {
-		end -= 146
-		a.text(end+13, 26, "Save", dim)
-		a.text(end+71, 26, "Save all", blue)
-	}
-	space := end - a.Width
-	a.tabs = a.tabs[:0]
-	width := func(i int) int { return min(space, clamp(a.width(&a.ui, filepath.Base(a.Tabs[i].Name))+68, 102, 220)) }
-	a.tabStart = min(a.tabStart, a.Active)
-	if len(a.Tabs) > 0 {
-		total := width(a.Active)
-		for i := a.Active - 1; i >= a.tabStart; i-- {
-			total += width(i)
-			if total > space {
-				a.tabStart = i + 1
-				break
-			}
-		}
-	}
-	x := a.Width
-	for i := a.tabStart; i < len(a.Tabs) && x < end; i++ {
-		t := a.Tabs[i]
-		w := width(i)
-		b := box{x, 0, min(w, end-x), bar}
-		a.tabs = append(a.tabs, tabArea{b, i})
-		a.clip = b
-		on := b.has(a.mx, a.my)
-		col := dim
-		if i == a.Active {
-			a.fill(x, 0, w, bar, bg)
-			a.fill(x, 0, w, 2, blue)
-			col = fg
-		} else if on {
-			a.fill(x, 0, w, bar-1, hover)
-		}
-		a.fill(x+w-1, 0, 1, bar, border)
-		if t.dirty() && !(on && a.mx > x+w-26) {
-			a.dot(x+w-15, bar/2, blue)
-		} else if on || i == a.Active {
-			a.cross(x+w-16, bar/2, dim)
-		}
-		a.fileIcon(x+12, bar/2, t.Name)
-		a.clip.w = min(b.w, w-26)
-		a.text(x+35, 26, filepath.Base(t.Name), col)
-		x += w
-	}
-	a.full()
-}
 func (a *app) dialogBox() box {
+	if a.findOpen() || a.dialog == "close" {
+		return a.dialogLayout().panel
+	}
 	w := min(a.w-a.Width-16, 455)
 	h := 46
-	if a.dialog == "replace" {
-		h = 103
-	}
-	if a.dialog == "conflict" || a.dialog == "close" {
+	if a.dialog == "conflict" {
 		h = 82
 		w = min(a.w-16, 625)
 	}
 	return box{a.w - w - 8, bar + 7, w, h}
 }
 func (a *app) overlay() {
-	if a.dialog != "" {
+	if a.dialog == "close" {
+		a.confirmClose(a.dialogLayout())
+		return
+	}
+	if a.findOpen() {
+		a.findPanel(a.dialogLayout())
+	} else if a.dialog != "" {
 		r := a.dialogBox()
-		a.fill(r.x-1, r.y-1, r.w+2, r.h+2, 0x47546c)
-		a.fill(r.x, r.y, r.w, r.h, pane)
+		a.fill(r.x-1, r.y-1, r.w+2, r.h+2, a.thumb)
+		a.fill(r.x, r.y, r.w, r.h, a.pane)
 		a.clip = r
 		switch a.dialog {
-		case "close":
-			a.text(r.x+14, r.y+27, "Save changes to "+filepath.Base(a.activeName())+"?", fg)
-			a.text(r.x+14, r.y+60, "Enter   Save      D   Discard      Esc   Cancel", blue)
 		case "conflict":
 			if d := a.doc(); d != nil && len(d.conflict) > 0 {
-				a.text(r.x+14, r.y+27, fmt.Sprintf("Unresolved edit at byte %d   %q", d.conflict[0].At, string(d.conflict[0].Add)), gold)
-				a.text(r.x+14, r.y+60, "C   Copy      I   Insert at cursor      D   Discard      Esc   Cancel", blue)
+				a.text(r.x+14, r.y+27, fmt.Sprintf("Unresolved edit at byte %d   %q", d.conflict[0].At, string(d.conflict[0].Add)), a.gold)
+				a.text(r.x+14, r.y+60, "C   Copy      I   Insert at cursor      D   Discard      Esc   Cancel", a.blue)
 			}
 		default:
-			label := map[string]string{"find": "Find", "replace": "Find", "goto": "Go to line", "rename": "Rename"}[a.dialog]
-			a.text(r.x+12, r.y+27, label, blue)
+			label := map[string]string{"goto": "Go to line", "rename": "Rename"}[a.dialog]
+			a.text(r.x+12, r.y+27, label, a.blue)
 			a.inputBox(&a.field, box{r.x + 99, r.y, r.w - 112, 42}, "", a.focus == "dialog")
-			if a.dialog == "replace" {
-				a.text(r.x+12, r.y+64, "Replace", blue)
-				a.inputBox(&a.replacement, box{r.x + 99, r.y + 38, r.w - 112, 42}, "", a.focus == "replacement")
-				a.note(r.x+12, r.y+93, "Tab   Switch fields      Enter   Next      Ctrl Enter   Replace all", dim)
-			}
 		}
 		a.full()
 	}
@@ -266,38 +263,49 @@ func (a *app) overlay() {
 	if s == "" && a.saving != nil {
 		s = "Saving…"
 	}
-	c := fg
+	c := a.fg
 	if t := a.current(); t != nil && s == "" {
 		if t.problem != "" {
 			s = t.problem
-			c = red
+			c = a.red
 		} else if t.doc != nil && len(t.doc.conflict) > 0 {
 			s = "Unresolved edits   Ctrl Shift R"
-			c = gold
+			c = a.gold
 		} else if t.doc != nil && t.doc.src.ready != nil {
 			s = "Indexing…"
-			c = dim
+			c = a.dim
 		}
 	}
 	if s != "" {
 		x := max(2, a.w-34-a.width(&a.ui, s))
-		a.fill(x, a.h-39, a.w-x-8, 31, active)
-		a.text(x+10, a.h-18, s, c)
+		y := a.contentBottom() - 39
+		if a.findOpen() && a.findBottom {
+			y = a.dialogLayout().panel.y - 39
+		}
+		a.fill(x, y, a.w-x-8, 31, a.active)
+		a.text(x+10, y+21, s, c)
 	}
 }
 func (a *app) render() {
 	a.w, a.h = a.win.size()
 	if a.scale != a.win.pixelScale {
-		a.fonts(a.Font)
+		a.fonts()
 	}
 	a.Width = clamp(a.Width, 150, max(150, a.w-300))
-	a.title()
 	a.full()
-	a.fill(0, 0, a.w, a.h, bg)
-	a.sidebar()
-	a.tabBar()
-	a.codeView()
-	a.overlay()
+	a.fill(0, 0, a.w, a.h, a.bg)
+	if a.settings != nil {
+		a.settingsView()
+	} else {
+		a.sidebar()
+		a.tabBar()
+		a.codeView()
+		a.drawStatus()
+		a.overlay()
+		if a.status.menu {
+			a.drawIndentMenu()
+		}
+	}
 	a.flush()
 	a.win.present()
 	if !a.opened.IsZero() && a.trace {

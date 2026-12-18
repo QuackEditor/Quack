@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 func must(t *testing.T, err error) {
@@ -43,9 +44,16 @@ func TestPieceTree(t *testing.T) {
 		if root.lines() != strings.Count(s, "\n")+1 {
 			t.Fatal("line count")
 		}
+		widest := 0
+		for _, line := range strings.Split(s, "\n") {
+			widest = max(widest, len(line))
+		}
+		if got := root.widestLine(4); got != widest {
+			t.Fatalf("step %d: widest line %d, want %d", i, got, widest)
+		}
 		at := r.Intn(len(s) + 1)
-		x, y := root.xy(at)
-		if y != strings.Count(s[:at], "\n") || x != at-1-strings.LastIndexByte(s[:at], '\n') || root.offset(y, x) != at {
+		x, y := root.xy(at, 4)
+		if y != strings.Count(s[:at], "\n") || x != at-1-strings.LastIndexByte(s[:at], '\n') || root.offset(y, x, 4) != at {
 			t.Fatalf("position %d at step %d", at, i)
 		}
 	}
@@ -73,6 +81,19 @@ func TestCompactLog(t *testing.T) {
 		}
 	}
 }
+func waitForIndex(t *testing.T, d *document) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for d.src.ready != nil {
+		_, e := d.pollIndex()
+		must(t, e)
+		if time.Now().After(deadline) {
+			t.Fatal("index timeout")
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
 func TestIndexWhileEditing(t *testing.T) {
 	line := "func π(x int) {\treturn x }\r\n"
 	text := strings.Repeat(line, 40000)
@@ -80,14 +101,9 @@ func TestIndexWhileEditing(t *testing.T) {
 	must(t, e)
 	defer d.close()
 	d.typeText("λ\n", false)
-	deadline := time.Now().Add(5 * time.Second)
-	for d.src.ready != nil {
-		_, e = d.pollIndex()
-		must(t, e)
-		if time.Now().After(deadline) {
-			t.Fatal("index timeout")
-		}
-		time.Sleep(time.Millisecond)
+	waitForIndex(t, d)
+	if got, want := d.root.widestLine(4), utf8.RuneCountInString(line)-2+3; got != want {
+		t.Fatalf("indexed width %d, want %d", got, want)
 	}
 	if d.root.lines() != 40002 || d.root.start(40000) != 3+39999*len(line) {
 		t.Fatal("index replaced a pending edit")
@@ -101,14 +117,45 @@ func TestIndexWhileEditing(t *testing.T) {
 			t.Fatal(i)
 		}
 		for _, c := range []int{0, 3, 6, 9, 20, 24} {
-			off := d.root.offset(i, c)
-			x, y := d.root.xy(off)
+			off := d.root.offset(i, c, 4)
+			x, y := d.root.xy(off, 4)
 			if x != c || y != i {
 				t.Fatalf("line %d col %d -> %d %d", i, c, x, y)
 			}
 		}
 	}
 }
+func TestWidthAcrossPagesAndEdits(t *testing.T) {
+	// Split CRLF at the first page boundary and a UTF-8 rune at the
+	// second. The longest line spans several complete pages.
+	first := strings.Repeat("x", pageSize-1)
+	long := strings.Repeat("y", pageSize-2) + "π\t" + strings.Repeat("z", 3*pageSize+32)
+	text := first + "\r\n" + long + "\nlast"
+	d := &document{root: tiny(text), carets: []cursor{point(0)}}
+	check := func(want int) {
+		t.Helper()
+		if got := d.root.widestLine(4); got != want {
+			t.Fatalf("width %d, want %d", got, want)
+		}
+	}
+	width := utf8.RuneCountInString(long) + 3
+	check(width)
+	start := len(first) + 2
+	d.apply([]change{{start, start + len(long), ""}}, false)
+	check(len(first))
+	d.history(false)
+	check(width)
+	d.history(true)
+	check(len(first))
+	d.history(false)
+	d.apply([]change{{len(first), start, "\t"}}, false)
+	check(len(first) + 4 + width)
+	d.apply([]change{{0, d.root.len(), "a\r"}}, false)
+	check(2)
+	d.apply([]change{{2, 2, "\n"}}, false)
+	check(1)
+}
+
 func TestWindowsAndGiantLine(t *testing.T) {
 	s := strings.Repeat("a", 1<<17-2) + "needle" + strings.Repeat("a", 2<<20) + "needle"
 	d, e := loadDoc(fixture(t, "large.txt", s))
@@ -125,12 +172,12 @@ func TestWindowsAndGiantLine(t *testing.T) {
 	if len(encoded) > 200 {
 		t.Fatal(len(encoded))
 	}
-	if d.root.offset(0, 1500000) != 1500000 {
+	if d.root.offset(0, 1500000, 4) != 1500000 {
 		t.Fatal("horizontal movement")
 	}
 }
 func TestDPI(t *testing.T) {
-	t.Setenv("QC_SCALE", "1.6979166667")
+	t.Setenv("QE_SCALE", "1.6979166667")
 	if desktopScale("x11") != 1.6979166667 {
 		t.Fatal("override")
 	}

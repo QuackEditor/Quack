@@ -14,9 +14,9 @@ import (
 // Opt-in only. Exercise the same OpenGL window, click, search and scrolling
 // paths as the editor. The directory is a disposable benchmark fixture.
 func TestGPU(t *testing.T) {
-	root := os.Getenv("QC_BENCH")
+	root := os.Getenv("QE_BENCH")
 	if root == "" {
-		t.Skip("set QC_BENCH to a benchmark fixture directory")
+		t.Skip("set QE_BENCH to a benchmark fixture directory")
 	}
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
@@ -63,7 +63,8 @@ func TestGPU(t *testing.T) {
 			t.Fatal("missing", name)
 		}
 		start = time.Now()
-		a.mouse(event{kind: evDown, button: 1, x: 44, y: bar + 12 + idx*entryH})
+		s := a.sidebarList()
+		a.mouse(event{kind: evDown, button: 1, x: 44, y: s.origin() + idx*s.stride + s.stride/2})
 		a.render()
 		first := time.Since(start)
 		d := a.doc()
@@ -100,7 +101,7 @@ func TestGPU(t *testing.T) {
 			if a.output != nil {
 				busy++
 			}
-			a.drain()
+			a.tick()
 			a.scroll(event{x: a.Width + 100, dy: -1, shift: name == "one-line.js"})
 			a.render()
 			now := time.Now()
@@ -121,16 +122,16 @@ func TestGPU(t *testing.T) {
 		}
 		elapsed := time.Since(start)
 		sort.Slice(frames, func(i, j int) bool { return frames[i] < frames[j] })
-		t.Logf("%d frames, %.2f fps, %d searching, p50=%v p95=%v over 25ms=%d, %s, row=%d col=%d", n, n/elapsed.Seconds(), busy, frames[n/2], frames[n*95/100], missed, rss(), d.row, d.col)
+		t.Logf("%d frames, %.2f fps, %d searching, p50=%v p95=%v over 25ms=%d, %s, y=%dpx x=%dpx", n, n/elapsed.Seconds(), busy, frames[n/2], frames[n*95/100], missed, rss(), d.row.pixels(a.lh), d.col.pixels(a.cw))
 		a.clearSearch()
 	}
 }
 
 func TestGenerateFixture(t *testing.T) {
-	if os.Getenv("QC_GENERATE_FIXTURE") == "" {
-		t.Skip("set QC_GENERATE_FIXTURE to a new directory")
+	if os.Getenv("QE_GENERATE_FIXTURE") == "" {
+		t.Skip("set QE_GENERATE_FIXTURE to a new directory")
 	}
-	dir := os.Getenv("QC_GENERATE_FIXTURE")
+	dir := os.Getenv("QE_GENERATE_FIXTURE")
 	must := func(e error) {
 		if e != nil {
 			t.Fatal(e)

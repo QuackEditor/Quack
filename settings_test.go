@@ -1,0 +1,206 @@
+package main
+
+import (
+	"os"
+	"testing"
+)
+
+func TestSettingsPage(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	t.Setenv("PATH", t.TempDir()) // exercise the built-in fallback without fontconfig
+	a := scrollApp()
+	a.win = &window{pixelScale: 1}
+	a.palette = &themes[0]
+	a.Font = 16
+	a.focus = "code"
+	a.strip, _ = layoutBar(a.w, a.Width, true, true)
+	gear := a.strip.buttons[settingsButton]
+	if gear.x+gear.w != a.strip.buttons[minimizeButton].x {
+		t.Fatal("gear must be beside minimize")
+	}
+	for _, kind := range []int{evDown, evUp} {
+		a.mouse(event{kind: kind, x: gear.x + 10, y: 15, button: 1})
+	}
+	if a.settings == nil {
+		t.Fatal("settings not opened")
+	}
+	root := a.doc().root
+	a.typed("should not edit")
+	a.key(event{key: "Delete"})
+	a.key(event{key: "W", ctrl: true})
+	a.changeSetting(firstTheme + 1)
+	a.changeSetting(fontFamily)
+	a.changeSetting(firstFont + setting(a.settings.currentFont(builtInMono)))
+	a.changeSetting(sizeUp)
+	a.changeSetting(heightUp)
+	a.changeSetting(showNumbers)
+	a.changeSetting(showCurrent)
+	a.changeSetting(smoothWheel)
+	p, err := loadPreferences()
+	must(t, err)
+	if p != a.prefs || p.Theme != "Monokai" || p.FontFile != builtInMono || p.FontSize != 17 || p.LineHeight != 160 || p.LineNumbers || p.HighlightLine || p.SmoothScroll {
+		t.Fatal("saved preferences", p)
+	}
+	if a.name != "Monokai" || a.Font != 17 || a.lh != 28 || a.gutter() != 16 || a.monoName != "Go Mono" {
+		t.Fatal("live preview", a.monoName, a.lh)
+	}
+	a.key(event{key: "Escape"})
+	if a.settings != nil || a.doc() == nil || a.doc().root != root || a.focus != "code" {
+		t.Fatal("settings modified the editor")
+	}
+	a.scroll(event{x: a.Width + 30, dy: -1})
+	if a.scrolling() || a.editorList().offset() != wheelPixels {
+		t.Fatal("smooth scroll toggle")
+	}
+	a.key(event{ctrl: true, key: ","})
+	a.changeSetting(resetDefaults)
+	p, err = loadPreferences()
+	must(t, err)
+	if p != defaults() || a.Font != 16 || a.name != themes[0].name {
+		t.Fatal("reset", p)
+	}
+}
+
+func TestSettingsDefaultsAndZoom(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	p, err := loadPreferences()
+	must(t, err)
+	if p != defaults() {
+		t.Fatal(p)
+	}
+	s := session{Font: 20}
+	s.setFontBase(16)
+	if s.Font != 20 {
+		t.Fatal("lost zoom from old session")
+	}
+	s.setFontBase(18)
+	if s.Font != 18 {
+		t.Fatal("new default not applied")
+	}
+	must(t, p.save())
+	path, err := settingsPath()
+	must(t, err)
+	must(t, os.WriteFile(path, []byte("{\"FontSize\":500,\"Theme\":\"missing\",\"LineHeight\":0}"), 0600))
+	p, err = loadPreferences()
+	must(t, err)
+	if p.FontSize != 36 || p.LineHeight != 120 || p.Theme != "QuEdit" || !p.LineNumbers || p.ScrollFactor != 0.30 || !p.OverscrollBounce {
+		t.Fatal(p)
+	}
+}
+
+func TestScrollControls(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	a := scrollApp()
+	a.Font = a.prefs.FontSize
+	a.settings = &settingsPage{factorTrack: box{50, 90, 300, 38}}
+	a.settings.controls = []settingControl{{a.settings.factorTrack, factorSlider}}
+	a.mouse(event{kind: evDown, x: 68, y: 105, button: 1})
+	a.mouse(event{kind: evUp, x: 219, y: 105, button: 1})
+	if a.prefs.ScrollFactor != 0.56 {
+		t.Fatal("slider", a.prefs.ScrollFactor)
+	}
+	a.key(event{key: "Right"})
+	a.changeSetting(bounceEdges)
+	p, err := loadPreferences()
+	must(t, err)
+	if p.ScrollFactor != 0.57 || p.OverscrollBounce || !p.SmoothScroll {
+		t.Fatal("saved scroll settings", p)
+	}
+	a.key(event{key: "Home"})
+	a.changeSetting(factorDown)
+	if a.prefs.ScrollFactor != 0 {
+		t.Fatal("minimum")
+	}
+	a.key(event{key: "End"})
+	a.changeSetting(factorUp)
+	if a.prefs.ScrollFactor != 1 {
+		t.Fatal("maximum")
+	}
+	path, err := settingsPath()
+	must(t, err)
+	for _, tt := range []struct {
+		json string
+		want float64
+	}{
+		{`{"ScrollFactor":1.1}`, 1}, {`{"ScrollFactor":-1}`, 0}, {`{"ScrollFactor":0.326}`, 0.33},
+	} {
+		must(t, os.WriteFile(path, []byte(tt.json), 0600))
+		p, err := loadPreferences()
+		must(t, err)
+		if p.ScrollFactor != tt.want {
+			t.Fatal("invalid factor", p.ScrollFactor)
+		}
+	}
+}
+
+func TestFileFontSize(t *testing.T) {
+	a := scrollApp()
+	a.win = &window{pixelScale: 1.7}
+	a.Font = 20 // A project's code zoom is independent of the preference.
+	prevHeight, prevAdvance := 0, 0
+	for _, size := range []int{10, 12, 16, 24, 36} {
+		a.prefs.FontSize = size
+		a.fonts()
+		if a.inputFace(&a.search) != &a.files || a.inputFace(&a.field) != &a.ui {
+			t.Fatal("search and dialogs have different font settings")
+		}
+		advance, _ := a.files.GlyphAdvance('M')
+		if italic, _ := a.italic.GlyphAdvance('M'); italic != advance {
+			t.Fatal("preview and permanent title widths differ")
+		}
+		list := a.sidebarList()
+		if list.stride <= prevHeight || advance.Round() <= prevAdvance {
+			t.Fatal("sidebar sizing", size, list.stride, advance)
+		}
+		prevHeight, prevAdvance = list.stride, advance.Round()
+		y := list.origin() + list.stride
+		if list.index(y-1) != 0 || list.index(y) != 1 {
+			t.Fatal("incorrect hit area at", size)
+		}
+		a.search.set("test")
+		a.results = make([]result, 100)
+		if a.sidebarList().stride != list.stride || a.sidebarList().index(y) != 1 {
+			t.Fatal("results and file tree row sizes differ")
+		}
+		a.clearSearch()
+	}
+}
+
+func TestSettingsFontScroll(t *testing.T) {
+	a := scrollApp()
+	a.prefs.SmoothScroll = false
+	s := &settingsPage{open: true, menu: box{40, 150, 300, 120}, fonts: make([]fontChoice, 40)}
+	a.settings = s
+	a.mouse(event{kind: evWheel, x: 120, y: 165, dy: -0.25})
+	if a.settingsHit(120, 163) != firstFont || a.settingsHit(120, 164) != firstFont+1 || s.scroll != 0 || a.TreeRow != 0 {
+		t.Fatal("font menu offset")
+	}
+	a.key(event{key: "End"})
+	if a.settingsHit(120, 269) != firstFont+39 {
+		t.Fatal("keyboard navigation")
+	}
+	a.key(event{key: "Escape"})
+	if s.open || a.settings == nil {
+		t.Fatal("Escape should close the menu first")
+	}
+}
+
+func TestPreviousSettings(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	must(t, os.MkdirAll(dir+"/qc", 0700))
+	must(t, os.WriteFile(dir+"/qc/settings.json", []byte(`{"Theme":"QuickCode","FontSize":22}`), 0600))
+	p, err := loadPreferences()
+	must(t, err)
+	if p.Theme != "QuEdit" || p.FontSize != 22 {
+		t.Fatal(p)
+	}
+	p.FontSize = 14
+	must(t, p.save())
+	loaded, err := loadPreferences()
+	must(t, err)
+	if loaded != p {
+		t.Fatal("old settings overrode new preferences")
+	}
+}

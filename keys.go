@@ -87,6 +87,9 @@ func (a *app) form() *input {
 	return nil
 }
 func (a *app) typed(s string) {
+	if a.settings != nil || a.status.menu {
+		return
+	}
 	if a.suppressText {
 		a.suppressText = false
 		return
@@ -120,7 +123,7 @@ func (a *app) gotoLine(n int) {
 	a.targetLine = 0
 	n = clamp(n-1, 0, d.root.lines()-1)
 	d.set(point(d.root.start(n)))
-	d.row = max(0, n-a.visibleRows()/3)
+	d.row = position(max(0, n-a.visibleRows()/3))
 	a.reveal()
 }
 func (a *app) find(replace, all bool) {
@@ -154,13 +157,16 @@ func (a *app) find(replace, all bool) {
 			a.editDone()
 		}
 	}
-	hit := findNext(d.root, q, d.main().hi())
+	a.showMatch(findNext(d.root, q, d.main().hi()))
+}
+func (a *app) showMatch(hit int) {
 	if hit < 0 {
 		a.message("No match")
 		return
 	}
-	d.set(cursor{hit, hit + len(q)})
+	a.doc().set(cursor{hit, hit + len(a.field.text)})
 	a.reveal()
+	a.uncoverMatch()
 }
 func (a *app) prompt(mode string) {
 	d := a.doc()
@@ -181,27 +187,46 @@ func (a *app) prompt(mode string) {
 	a.replacement.set("")
 	a.focus = "dialog"
 	a.dialog = mode
+	if a.findOpen() {
+		a.findBottom = false
+		a.uncoverMatch()
+	}
 }
 func (a *app) modalKey(e event) bool {
 	if a.dialog == "" {
 		return false
 	}
 	if e.key == "Escape" {
+		a.dialogPressed = noPart
+		a.drag = ""
 		a.focus = "code"
 		a.dialog = ""
 		return true
 	}
 	if a.dialog == "close" {
 		switch e.key {
-		case "S", "Return":
-			a.focus = "code"
-			a.dialog = ""
-			if a.saveFiles(false) {
-				a.saving.closeAfter = a.current()
+		case "S":
+			a.dialogAction(closeSave)
+		case "Return", "Keypad Enter", "Space":
+			a.dialogAction(a.closeFocus)
+		case "Tab", "Left", "Right":
+			step := dialogPart(1)
+			if e.key == "Left" || e.key == "Tab" && e.shift {
+				step = -1
 			}
+			a.closeFocus = closeDiscard + (a.closeFocus-closeDiscard+step+3)%3
 		case "D":
-			a.removeTab(a.Active, true)
+			a.dialogAction(closeDiscard)
 		}
+		return true
+	}
+	if a.findOpen() && e.ctrl && (e.key == "H" || e.key == "F") {
+		a.focus = "dialog"
+		if e.key == "H" {
+			a.dialog = "replace"
+			a.uncoverMatch()
+		}
+		a.field.set(a.field.text)
 		return true
 	}
 	if a.dialog == "conflict" {
@@ -247,10 +272,17 @@ func (a *app) modalKey(e event) bool {
 			a.gotoLine(n)
 			a.dialog = ""
 			a.focus = "code"
-		case "find":
-			a.find(false, false)
-		case "replace":
-			a.find(a.focus == "replacement" || e.ctrl, e.ctrl)
+		case "find", "replace":
+			switch {
+			case e.ctrl && a.dialog == "replace":
+				a.dialogAction(replaceEvery)
+			case e.shift:
+				a.dialogAction(prevMatch)
+			case a.focus == "replacement":
+				a.dialogAction(replaceOne)
+			default:
+				a.dialogAction(nextMatch)
+			}
 		case "rename":
 			if err := a.finishRename(); err != nil {
 				a.message(err.Error())
@@ -267,7 +299,7 @@ func (a *app) navigate(e event) {
 	d.lastType = time.Time{}
 	for i, c := range d.carets {
 		at := c.Head
-		x, y := t.xy(at)
+		x, y := t.xy(at, d.indent.size())
 		switch e.key {
 		case "Left":
 			if !c.empty() && !e.shift && !e.ctrl {
@@ -312,7 +344,7 @@ func (a *app) navigate(e event) {
 			if e.key == "Up" || e.key == "PageUp" {
 				n = -n
 			}
-			at = t.offset(clamp(y+n, 0, t.lines()-1), x)
+			at = t.offset(clamp(y+n, 0, t.lines()-1), x, d.indent.size())
 		}
 		if d.src.ready != nil && at >= initialPages*pageSize {
 			d.pending = at
@@ -327,8 +359,30 @@ func (a *app) navigate(e event) {
 	a.reveal()
 }
 func (a *app) key(e event) {
+	if a.status.menu {
+		if !e.ctrl && !e.alt {
+			a.statusKey(e)
+			return
+		}
+		a.status.menu = false
+	}
+	if a.tabRow.drag != nil {
+		a.endTabDrag(false)
+		if e.key == "Escape" {
+			return
+		}
+	}
+	a.stopScroll()
 	a.suppressText = a.dialog == "close" || a.dialog == "conflict"
 	k := e.key
+	if e.ctrl && k == "," && a.dialog != "close" {
+		a.toggleSettings()
+		return
+	}
+	if a.settings != nil {
+		a.settingsKey(e)
+		return
+	}
 	d := a.doc()
 	if a.modalKey(e) {
 		return
@@ -384,10 +438,10 @@ func (a *app) key(e event) {
 				z = a.Font - 1
 			}
 			if k == "0" {
-				z = 16
+				z = a.prefs.FontSize
 			}
 			a.Font = clamp(z, 10, 36)
-			a.fonts(a.Font)
+			a.fonts()
 			a.reveal()
 			return
 		}
@@ -421,8 +475,7 @@ func (a *app) key(e event) {
 			for i := a.resultSelect + delta; i >= 0 && i < len(a.results); i += delta {
 				if !a.results[i].group {
 					a.resultSelect = i
-					a.resultRow = clamp(a.resultRow, i-a.sideRows()+2, max(0, i-1))
-					a.resultRow = max(0, a.resultRow)
+					a.sidebarList().reveal(i, 1)
 					break
 				}
 			}
@@ -454,7 +507,7 @@ func (a *app) key(e event) {
 			return
 		}
 		a.treeSelect = i
-		a.TreeRow = clamp(a.TreeRow, max(0, i-a.sideRows()+1), i)
+		a.sidebarList().reveal(i, 0)
 		return
 	}
 	if d == nil {

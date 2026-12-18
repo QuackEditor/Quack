@@ -1,0 +1,305 @@
+package main
+
+type setting int
+
+const (
+	backToEditor setting = iota + 1
+	resetDefaults
+	fontFamily
+	sizeDown
+	sizeUp
+	heightDown
+	heightUp
+	showNumbers
+	showCurrent
+	smoothWheel
+	bounceEdges
+	factorSlider
+	factorDown
+	factorUp
+	firstTheme
+	firstFont setting = 100
+)
+
+type settingControl struct {
+	box
+	id setting
+}
+
+type settingsPage struct {
+	fonts          []fontChoice
+	controls       []settingControl
+	focus, pressed setting
+	scroll         position
+	height         int
+	menu           box
+	factorTrack    box
+	dragFactor     float64
+	open           bool
+	fontIndex      int
+	fontScroll     position
+	problem        string
+}
+
+func (a *app) toggleSettings() {
+	a.stopScroll()
+	a.drag, a.pressed = "", noButton
+	a.paint = true
+	if a.settings != nil {
+		a.settings = nil
+	} else {
+		a.settings = &settingsPage{fonts: installedFonts(a.prefs.FontFile)}
+	}
+	if a.Font != a.prefs.FontSize {
+		a.fonts()
+	}
+}
+
+func (a *app) pageScroll() scrollList {
+	return scrollList{&a.settings.scroll, 1, 0, a.h - bar, a.settings.height, &a.wheel}
+}
+
+func (a *app) fontList() scrollList {
+	s := a.settings
+	return scrollList{&s.fontScroll, fontRow, 0, s.menu.h, len(s.fonts), &a.wheel}
+}
+
+func (a *app) settingsHit(x, y int) setting {
+	s := a.settings
+	if y < bar && x >= logoWidth && x < backEnd {
+		return backToEditor
+	}
+	if s.open {
+		if s.menu.has(x, y) {
+			list := a.fontList()
+			localY := y - s.menu.y + bar
+			i := list.index(localY)
+			if localY >= list.origin() && i < len(s.fonts) {
+				return firstFont + setting(i)
+			}
+		}
+		return 0
+	}
+	if y >= bar {
+		for _, c := range s.controls {
+			if c.has(x, y) {
+				return c.id
+			}
+		}
+	}
+	return 0
+}
+
+func (s *settingsPage) currentFont(path string) int {
+	for i, f := range s.fonts {
+		if f.path == path {
+			return i
+		}
+	}
+	return 0
+}
+
+func (a *app) changeSetting(id setting) {
+	s, p := a.settings, a.prefs
+	s.open = false
+	switch {
+	case id == backToEditor:
+		a.toggleSettings()
+		return
+	case id == resetDefaults:
+		p = defaults()
+	case id == fontFamily:
+		s.open = true
+		s.fontIndex = s.currentFont(p.FontFile)
+		s.fontScroll = position(max(0, s.fontIndex-2))
+		return
+	case id >= firstFont:
+		p.FontFile = s.fonts[id-firstFont].path
+	case id >= firstTheme:
+		p.Theme = themes[id-firstTheme].name
+	case id == sizeDown || id == sizeUp:
+		step := 1
+		if id == sizeDown {
+			step = -1
+		}
+		p.FontSize = clamp(p.FontSize+step, 10, 36)
+	case id == heightDown || id == heightUp:
+		step := 10
+		if id == heightDown {
+			step = -10
+		}
+		p.LineHeight = clamp(p.LineHeight+step, 120, 200)
+	case id == showNumbers:
+		p.LineNumbers = !p.LineNumbers
+	case id == showCurrent:
+		p.HighlightLine = !p.HighlightLine
+	case id == smoothWheel:
+		p.SmoothScroll = !p.SmoothScroll
+	case id == bounceEdges:
+		p.OverscrollBounce = !p.OverscrollBounce
+	case id == factorDown:
+		p.ScrollFactor = scrollFactor(p.ScrollFactor - 0.01)
+	case id == factorUp:
+		p.ScrollFactor = scrollFactor(p.ScrollFactor + 0.01)
+	case id == factorSlider:
+		p.ScrollFactor = s.dragFactor
+	}
+	if p != a.prefs || id == resetDefaults {
+		a.applyPreferences(p, id == resetDefaults)
+	}
+}
+
+func (s *settingsPage) factorAt(x int) float64 {
+	return scrollFactor(float64(x-s.factorTrack.x) / float64(max(1, s.factorTrack.w)))
+}
+
+func (a *app) settingsMouse(e event) {
+	s := a.settings
+	x, y := e.x, e.y
+	button, id := a.strip.hit(x, y), a.settingsHit(x, y)
+	a.paint = true
+	switch e.kind {
+	case evMouse:
+		icon := cursorArrow
+		if e.resizeCursor != 0 {
+			icon = e.resizeCursor
+		} else if button != noButton || id != 0 {
+			icon = cursorHand
+		}
+		a.win.pointer(icon)
+		if s.pressed == factorSlider {
+			s.dragFactor = s.factorAt(x)
+		} else if a.drag == "settings" {
+			a.dragList(a.pageScroll(), y)
+		} else if a.drag == "fonts" {
+			a.dragList(a.fontList(), y-s.menu.y+bar)
+		}
+	case evDown:
+		if e.button != 1 {
+			return
+		}
+		a.stopScroll()
+		s.focus = 0
+		if button != noButton {
+			a.pressed = button
+		} else if id == factorSlider {
+			s.pressed, s.focus = id, id
+			s.dragFactor = s.factorAt(x)
+		} else if s.open && s.menu.has(x, y) && x >= s.menu.x+s.menu.w-scrollW && a.fontList().limit() > 0 {
+			a.startDrag(a.fontList(), y-s.menu.y+bar, "fonts")
+		} else if s.open && id == 0 {
+			s.open = false
+		} else if y >= bar && x >= a.w-scrollW {
+			a.startDrag(a.pageScroll(), y, "settings")
+		} else {
+			s.pressed = id
+		}
+	case evUp:
+		if e.button != 1 {
+			return
+		}
+		a.drag = ""
+		pressed := s.pressed
+		s.pressed = 0
+		if a.pressed != noButton {
+			a.releaseButton(x, y)
+		} else if pressed == factorSlider {
+			// Commit once on release instead of syncing settings on every pixel.
+			s.dragFactor = s.factorAt(x)
+			a.changeSetting(factorSlider)
+		} else if id != 0 && id == pressed {
+			a.changeSetting(id)
+		}
+	}
+}
+
+func (a *app) settingsKey(e event) {
+	s := a.settings
+	if e.ctrl && e.key == "Q" {
+		a.quit = true
+		return
+	}
+	if s.open {
+		switch e.key {
+		case "Escape", "Tab":
+			s.open = false
+		case "Return", "Keypad Enter", "Space":
+			a.changeSetting(firstFont + setting(s.fontIndex))
+		case "Up", "Down", "PageUp", "PageDown", "Home", "End":
+			n := max(1, s.menu.h/fontRow)
+			switch e.key {
+			case "Up":
+				s.fontIndex--
+			case "Down":
+				s.fontIndex++
+			case "PageUp":
+				s.fontIndex -= n
+			case "PageDown":
+				s.fontIndex += n
+			case "Home":
+				s.fontIndex = 0
+			case "End":
+				s.fontIndex = len(s.fonts) - 1
+			}
+			s.fontIndex = clamp(s.fontIndex, 0, len(s.fonts)-1)
+			a.fontList().reveal(s.fontIndex, 0)
+			s.focus = fontFamily
+		}
+		return
+	}
+	view := a.pageScroll()
+	if s.focus == factorSlider {
+		switch e.key {
+		case "Left", "Right", "Home", "End":
+			s.dragFactor = scrollFactor(a.prefs.ScrollFactor + map[string]float64{
+				"Left": -0.01, "Right": 0.01, "Home": -1, "End": 1,
+			}[e.key])
+			a.changeSetting(factorSlider)
+			return
+		case "Return", "Keypad Enter", "Space":
+			return
+		}
+	}
+	switch e.key {
+	case "Escape":
+		a.toggleSettings()
+	case "Up":
+		view.moveTo(view.offset() - 32)
+	case "Down":
+		view.moveTo(view.offset() + 32)
+	case "PageUp":
+		view.moveTo(view.offset() - view.height)
+	case "PageDown":
+		view.moveTo(view.offset() + view.height)
+	case "Home":
+		view.moveTo(0)
+	case "End":
+		view.moveTo(view.limit())
+	case "Tab", "Left", "Right":
+		n := len(s.controls)
+		if n == 0 {
+			return
+		}
+		next := 0
+		for i, c := range s.controls {
+			if s.focus == c.id {
+				next = (i + 1) % n
+				if e.shift || e.key == "Left" {
+					next = (i + n - 1) % n
+				}
+				break
+			}
+		}
+		c := s.controls[next]
+		s.focus = c.id
+		if c.y < bar+8 {
+			view.moveTo(view.offset() + c.y - bar - 8)
+		} else if c.y+c.h > a.h-8 {
+			view.moveTo(view.offset() + c.y + c.h - a.h + 8)
+		}
+	case "Return", "Keypad Enter", "Space":
+		if s.focus != 0 {
+			a.changeSetting(s.focus)
+		}
+	}
+}

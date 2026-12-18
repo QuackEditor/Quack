@@ -2,6 +2,7 @@ package main
 
 /*
 #cgo pkg-config: sdl2 gl
+#cgo linux pkg-config: xi xext
 #define GL_GLEXT_PROTOTYPES 1
 #define SDL_DISABLE_IMMINTRIN_H
 #define SDL_DISABLE_MMINTRIN_H
@@ -10,10 +11,43 @@ package main
 #include <SDL.h>
 #include <SDL_opengl.h>
 #include <stdlib.h>
+#include "window_x11.h"
+
+// SDL keeps this callback and its data for the lifetime of the window.
+// Coordinates here are SDL window units, independent of the GL drawable.
+typedef struct { SDL_Rect drag, logo; int edge; } Frame;
+static SDL_HitTestResult SDLCALL frameHit(SDL_Window *win, const SDL_Point *p, void *data) {
+ const Frame *f = data;
+ Uint32 flags = SDL_GetWindowFlags(win);
+ if (flags & SDL_WINDOW_FULLSCREEN) return SDL_HITTEST_NORMAL;
+ if (!(flags & SDL_WINDOW_MAXIMIZED)) {
+  int w, h;
+  SDL_GetWindowSize(win, &w, &h);
+  int left = p->x < f->edge, right = p->x >= w-f->edge;
+  int top = p->y < f->edge, bottom = p->y >= h-f->edge;
+  if (top) return left ? SDL_HITTEST_RESIZE_TOPLEFT : right ? SDL_HITTEST_RESIZE_TOPRIGHT : SDL_HITTEST_RESIZE_TOP;
+  if (bottom) return left ? SDL_HITTEST_RESIZE_BOTTOMLEFT : right ? SDL_HITTEST_RESIZE_BOTTOMRIGHT : SDL_HITTEST_RESIZE_BOTTOM;
+  if (left) return SDL_HITTEST_RESIZE_LEFT;
+  if (right) return SDL_HITTEST_RESIZE_RIGHT;
+ }
+ return SDL_PointInRect(p, &f->drag) || SDL_PointInRect(p, &f->logo)
+     ? SDL_HITTEST_DRAGGABLE : SDL_HITTEST_NORMAL;
+}
+static Frame *installFrame(SDL_Window *win, int edge) {
+ Frame *f = calloc(1,sizeof(Frame));
+ if (f) {
+  f->edge = edge;
+  if (SDL_SetWindowHitTest(win,frameHit,f) == 0) return f;
+  free(f);
+ }
+ // Keep system controls on drivers without native move/resize support.
+ SDL_SetWindowBordered(win,SDL_TRUE);
+ return NULL;
+}
 
 // SDL_Event is a C union. Convert only events used by the desktop adapter.
-typedef struct {int kind,x,y,button,clicks,mod; float scrollX, scrollY; char text[64];} Input;
-static int pollInput(Input *r, int timeout) {
+typedef struct {int kind,x,y,button,clicks,mod,continuous; SDL_HitTestResult hit; float scrollX, scrollY; char text[64];} Input;
+static int pollInput(Input *r, int timeout, SDL_Window *win, Frame *frame) {
  SDL_Event e;
  if(!SDL_WaitEventTimeout(&e,timeout))return 0;
  r->kind=e.type;
@@ -25,15 +59,33 @@ static int pollInput(Input *r, int timeout) {
  case SDL_TEXTINPUT:SDL_strlcpy(r->text,e.text.text,64);break;
  case SDL_MOUSEBUTTONDOWN:case SDL_MOUSEBUTTONUP:
   r->x=e.button.x;r->y=e.button.y;r->clicks=e.button.clicks;r->button=e.button.button;break;
- case SDL_MOUSEMOTION:r->x=e.motion.x;r->y=e.motion.y;break;
+ case SDL_MOUSEMOTION: {
+  r->x=e.motion.x;r->y=e.motion.y;
+  SDL_Point p = { r->x, r->y };
+  r->hit = frame ? frameHit(win,&p,frame) : SDL_HITTEST_NORMAL;
+  break;
+ }
  case SDL_MOUSEWHEEL:
+  r->continuous=e.wheel.which==QE_XI_SCROLL;
   r->scrollX=e.wheel.preciseX;r->scrollY=e.wheel.preciseY;
   if(e.wheel.direction==SDL_MOUSEWHEEL_FLIPPED){r->scrollX*=-1;r->scrollY*=-1;}
-  SDL_GetMouseState(&r->x,&r->y);break;
+#if SDL_VERSION_ATLEAST(2,26,0)
+  r->x=e.wheel.mouseX;r->y=e.wheel.mouseY;
+#else
+  SDL_GetMouseState(&r->x,&r->y);
+#endif
+  break;
  }
  return 1;
 }
 static void sources(GLuint shader,const char *src){glShaderSource(shader,1,&src,NULL);}
+static void setIcon(SDL_Window *win, int size, const void *pixels) {
+ SDL_Surface *icon = SDL_CreateRGBSurfaceWithFormat(0, size, size, 32, SDL_PIXELFORMAT_RGBA32);
+ if (!icon) return;
+ SDL_memcpy(icon->pixels, pixels, size*size*4);
+ SDL_SetWindowIcon(win, icon);
+ SDL_FreeSurface(icon);
+}
 static void attributes(void){
  glVertexAttribPointer(0,4,GL_FLOAT,GL_FALSE,28,(void*)0);
  glVertexAttribPointer(1,2,GL_FLOAT,GL_FALSE,28,(void*)16);
@@ -55,9 +107,11 @@ import (
 
 type window struct {
 	handle                  *C.SDL_Window
+	frame                   *C.Frame
+	x11                     *C.QEX11
 	context                 C.SDL_GLContext
 	screen                  C.GLint
-	cursors                 [4]*C.SDL_Cursor
+	cursors                 [cursorCount]*C.SDL_Cursor
 	cursor                  int
 	input                   C.Input
 	renderer                string
@@ -76,38 +130,84 @@ const (
 	evWheel     = C.SDL_MOUSEWHEEL
 	focusGained = C.SDL_WINDOWEVENT_FOCUS_GAINED
 	focusLost   = C.SDL_WINDOWEVENT_FOCUS_LOST
+	mouseLeave  = C.SDL_WINDOWEVENT_LEAVE
 	windowClose = C.SDL_WINDOWEVENT_CLOSE
 )
 
 type event struct {
 	kind, x, y, button, clicks int
+	resizeCursor               int
 	ctrl, shift, alt           bool
+	continuous                 bool
 	key                        string
 	dx, dy                     float64
 }
 
 func (w *window) next(ms int) (event, bool) {
 	r := &w.input
-	if C.pollInput(r, C.int(ms)) == 0 {
+	if C.pollInput(r, C.int(ms), w.handle, w.frame) == 0 {
 		return event{}, false
 	}
 	e := event{kind: int(r.kind), x: w.layoutScale.logical(int(r.x)), y: w.layoutScale.logical(int(r.y)), button: int(r.button), clicks: int(r.clicks), ctrl: r.mod&C.KMOD_CTRL != 0, shift: r.mod&C.KMOD_SHIFT != 0, alt: r.mod&C.KMOD_ALT != 0, dx: float64(r.scrollX), dy: float64(r.scrollY)}
-	if e.kind == evKey || e.kind == evText {
+	if e.kind == evWheel {
+		e.continuous = r.continuous != 0
+	} else if e.kind == evKey || e.kind == evText {
 		e.key = C.GoString(&r.text[0])
+	} else if e.kind == evMouse {
+		switch r.hit {
+		case C.SDL_HITTEST_RESIZE_LEFT, C.SDL_HITTEST_RESIZE_RIGHT:
+			e.resizeCursor = cursorWE
+		case C.SDL_HITTEST_RESIZE_TOP, C.SDL_HITTEST_RESIZE_BOTTOM:
+			e.resizeCursor = cursorNS
+		case C.SDL_HITTEST_RESIZE_TOPLEFT, C.SDL_HITTEST_RESIZE_BOTTOMRIGHT:
+			e.resizeCursor = cursorNWSE
+		case C.SDL_HITTEST_RESIZE_TOPRIGHT, C.SDL_HITTEST_RESIZE_BOTTOMLEFT:
+			e.resizeCursor = cursorNESW
+		}
 	}
 	return e, true
 }
+
+const (
+	cursorArrow = iota
+	cursorText
+	cursorHand
+	cursorWE
+	cursorNS
+	cursorNWSE
+	cursorNESW
+	cursorCount
+)
+
 func (w *window) pointer(n int) {
 	if w.cursor != n {
 		C.SDL_SetCursor(w.cursors[n])
 		w.cursor = n
 	}
 }
-func (w *window) title(str string) {
-	s := C.CString(str)
-	defer C.free(unsafe.Pointer(s))
-	C.SDL_SetWindowTitle(w.handle, s)
+func (w *window) setDragArea(area box) {
+	if w.frame != nil {
+		rect := func(b box) C.SDL_Rect {
+			b = w.layoutScale.rect(b)
+			return C.SDL_Rect{x: C.int(b.x), y: C.int(b.y), w: C.int(b.w), h: C.int(b.h)}
+		}
+		w.frame.drag = rect(area)
+		w.frame.logo = rect(logoArea)
+	}
 }
+func (w *window) maximized() bool {
+	return C.SDL_GetWindowFlags(w.handle)&(C.SDL_WINDOW_MAXIMIZED|C.SDL_WINDOW_FULLSCREEN) != 0
+}
+func (w *window) toggleMaximize() {
+	if C.SDL_GetWindowFlags(w.handle)&C.SDL_WINDOW_FULLSCREEN != 0 {
+		C.SDL_SetWindowFullscreen(w.handle, 0)
+	} else if w.maximized() {
+		C.SDL_RestoreWindow(w.handle)
+	} else {
+		C.SDL_MaximizeWindow(w.handle)
+	}
+}
+func (w *window) minimize() { C.SDL_MinimizeWindow(w.handle) }
 func (w *window) size() (int, int) {
 	var x, y C.int
 	C.SDL_GetWindowSize(w.handle, &x, &y)
@@ -115,17 +215,19 @@ func (w *window) size() (int, int) {
 	C.SDL_GL_GetDrawableSize(w.handle, &dw, &dh)
 	w.pixelW, w.pixelH = int(dw), int(dh)
 	if x > 0 && dw > 0 {
-		w.pixelScale = w.layoutScale * scale(dw) / scale(x)
+		w.pixelScale = w.layoutScale * (scale(dw) / scale(x))
 	}
 	return int(math.Ceil(float64(x) / float64(w.layoutScale))), int(math.Ceil(float64(y) / float64(w.layoutScale)))
 }
 func (w *window) close() {
+	C.removeX11(w.x11)
 	C.SDL_StopTextInput()
 	for _, c := range w.cursors {
 		C.SDL_FreeCursor(c)
 	}
 	C.SDL_GL_DeleteContext(w.context)
 	C.SDL_DestroyWindow(w.handle)
+	C.free(unsafe.Pointer(w.frame))
 	C.SDL_Quit()
 }
 func clipboard() string {
@@ -147,7 +249,7 @@ func startup(label string) {
 		fmt.Fprintf(os.Stderr, "%s %s  ", label, time.Since(traceStart))
 	}
 }
-func newWindow(width, height int, maximized, fullscreen bool) (*window, error) {
+func newWindow(title string, width, height int, maximized, fullscreen bool) (*window, error) {
 	if C.SDL_Init(C.SDL_INIT_VIDEO) != 0 {
 		return nil, sdlError()
 	}
@@ -156,26 +258,33 @@ func newWindow(width, height int, maximized, fullscreen bool) (*window, error) {
 	C.SDL_GL_SetAttribute(C.SDL_GL_CONTEXT_MINOR_VERSION, 3)
 	C.SDL_GL_SetAttribute(C.SDL_GL_CONTEXT_PROFILE_MASK, C.SDL_GL_CONTEXT_PROFILE_CORE)
 	C.SDL_GL_SetAttribute(C.SDL_GL_DOUBLEBUFFER, 1)
-	factor := scale(desktopScale(C.GoString(C.SDL_GetCurrentVideoDriver())))
+	driver := C.GoString(C.SDL_GetCurrentVideoDriver())
+	factor := scale(desktopScale(driver))
 	width, height = factor.px(width), factor.px(height)
 	var area C.SDL_Rect
 	if C.SDL_GetDisplayUsableBounds(0, &area) == 0 {
 		width = min(width, int(area.w)*92/100)
 		height = min(height, int(area.h)*90/100)
 	}
-	flags := C.Uint32(C.SDL_WINDOW_OPENGL | C.SDL_WINDOW_RESIZABLE | C.SDL_WINDOW_ALLOW_HIGHDPI)
+	flags := C.Uint32(C.SDL_WINDOW_OPENGL | C.SDL_WINDOW_RESIZABLE | C.SDL_WINDOW_ALLOW_HIGHDPI | C.SDL_WINDOW_BORDERLESS)
+	if driver == "x11" {
+		// Advertise synchronized resizing before the window manager maps us.
+		flags |= C.SDL_WINDOW_HIDDEN
+	}
 	if fullscreen {
 		flags |= C.SDL_WINDOW_FULLSCREEN_DESKTOP
 	} else if maximized {
 		flags |= C.SDL_WINDOW_MAXIMIZED
 	}
-	label := C.CString("QC")
+	label := C.CString(title)
 	defer C.free(unsafe.Pointer(label))
 	startup("DPI")
 	win := C.SDL_CreateWindow(label, C.SDL_WINDOWPOS_CENTERED, C.SDL_WINDOWPOS_CENTERED, C.int(width), C.int(height), flags)
 	if win == nil {
 		return nil, sdlError()
 	}
+	img := appIcon(128)
+	C.setIcon(win, C.int(img.Rect.Dx()), unsafe.Pointer(&img.Pix[0]))
 	C.SDL_SetWindowMinimumSize(win, C.int(min(width, factor.px(540))), C.int(min(height, factor.px(300))))
 	startup("window")
 	ctx := C.SDL_GL_CreateContext(win)
@@ -184,12 +293,25 @@ func newWindow(width, height int, maximized, fullscreen bool) (*window, error) {
 	}
 	startup("context")
 	w := &window{handle: win, context: ctx, layoutScale: factor, pixelScale: factor}
+	w.frame = C.installFrame(win, C.int(factor.px(4)))
+	w.x11 = C.installX11(win)
+	if driver == "x11" {
+		C.SDL_ShowWindow(win)
+	}
+	if !traceStart.IsZero() && w.x11 != nil && w.x11.opcode != 0 {
+		startup("XI2")
+	}
 	w.renderer = C.GoString((*C.char)(unsafe.Pointer(C.glGetString(C.GL_RENDERER))))
 	if strings.Contains(strings.ToLower(w.renderer), "llvmpipe") || strings.Contains(strings.ToLower(w.renderer), "softpipe") {
-		fmt.Fprintln(os.Stderr, "QC: software OpenGL driver:", w.renderer)
+		fmt.Fprintln(os.Stderr, "qe: software OpenGL driver:", w.renderer)
 	}
 	C.SDL_GL_SetSwapInterval(1)
-	for i, k := range []C.SDL_SystemCursor{C.SDL_SYSTEM_CURSOR_ARROW, C.SDL_SYSTEM_CURSOR_IBEAM, C.SDL_SYSTEM_CURSOR_HAND, C.SDL_SYSTEM_CURSOR_SIZEWE} {
+	for i, k := range [cursorCount]C.SDL_SystemCursor{
+		cursorArrow: C.SDL_SYSTEM_CURSOR_ARROW, cursorText: C.SDL_SYSTEM_CURSOR_IBEAM,
+		cursorHand: C.SDL_SYSTEM_CURSOR_HAND, cursorWE: C.SDL_SYSTEM_CURSOR_SIZEWE,
+		cursorNS: C.SDL_SYSTEM_CURSOR_SIZENS, cursorNWSE: C.SDL_SYSTEM_CURSOR_SIZENWSE,
+		cursorNESW: C.SDL_SYSTEM_CURSOR_SIZENESW,
+	} {
 		w.cursors[i] = C.SDL_CreateSystemCursor(k)
 	}
 	C.SDL_StartTextInput()
@@ -207,23 +329,23 @@ layout(location=1) in vec2 origin;
 layout(location=2) in uint tint;
 uniform vec2 screen;
 out vec2 uv;
-flat out vec3 ink;
+flat out vec4 ink;
 flat out int solid;
 void main(){
  vec2 d=vec2(gl_VertexID & 1,gl_VertexID >> 1)*rect.zw;
  gl_Position=vec4((rect.xy+d)/screen*vec2(2,-2)+vec2(-1,1),0,1);
  uv=(origin+d)/1024.;
  solid=int(origin.x<0.);
- ink=vec3(tint>>16u,(tint>>8u)&255u,tint&255u)/255.;
+ ink=vec4((tint>>16u)&255u,(tint>>8u)&255u,tint&255u,255u-(tint>>24u))/255.;
 }`
 const fragmentShader = `#version 330 core
 in vec2 uv;
-flat in vec3 ink;
+flat in vec4 ink;
 flat in int solid;
 uniform sampler2D atlas;
 out vec4 color;
 void main(){
- color=vec4(ink,solid==1 ? 1. : texture(atlas,uv).r);
+ color=vec4(ink.rgb,ink.a*(solid==1 ? 1. : texture(atlas,uv).r));
 }`
 
 func (w *window) initGL() error {
@@ -285,4 +407,5 @@ func (w *window) batch(q []quad) {
 }
 func (w *window) present() {
 	C.SDL_GL_SwapWindow(w.handle)
+	C.presentedX11(w.x11)
 }

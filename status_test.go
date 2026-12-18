@@ -1,0 +1,157 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"unicode/utf8"
+)
+
+func TestDetectIndent(t *testing.T) {
+	for _, test := range []struct {
+		path, text string
+		want       indentation
+	}{
+		{"main.go", "package main\n", indentation{4, true}},
+		{"file.go", "a\n  b\n    c\n    d\n    e\n  f", indentation{2, false}},
+		{"code.py", "if x:\n    if y:\n        f()\n        g()", indentation{4, false}},
+		{"page.js", "x\n  \n   a\n      b\n   c\n", indentation{3, false}},
+		{"data.txt", "x\n  a\n\tb\n\t\tc\n\td\n", indentation{4, true}},
+		{"data.txt", "a\n b\n  c\n d\n", indentation{1, false}},
+		{"data.txt", "a\r\n        b\r\n                c\r\n", indentation{8, false}},
+		{"empty.txt", "", indentation{2, false}},
+	} {
+		d := document{path: test.path, root: tiny(test.text)}
+		if got := d.detectIndent(); got != test.want {
+			t.Errorf("%s %q: got %+v, want %+v", test.path, test.text, got, test.want)
+		}
+	}
+}
+
+func TestStatusIndentationAndSession(t *testing.T) {
+	a := previewApp(t)
+	a.h = 400
+	root := a.root
+	must(t, os.WriteFile(filepath.Join(root, "a.go"), []byte("x\r\n\tf()\r\n"), 0600))
+	a.open("a.go")
+	d := a.doc()
+	if d.eol != "\r\n" || d.indent != (indentation{4, true}) {
+		t.Fatal("document defaults")
+	}
+	a.status.indent = box{600, a.contentBottom(), 95, statusHeight}
+	a.status.cursor = box{490, a.contentBottom(), 110, statusHeight}
+	click := func(b box) {
+		for _, k := range []int{evDown, evUp} {
+			a.mouse(event{kind: k, button: 1, x: b.x + b.w/2, y: b.y + b.h/2})
+		}
+	}
+	click(a.status.indent)
+	l := a.indentLayout()
+	click(l.buttons[indentSpaces])
+	click(l.buttons[indentFirst+2])
+	if !a.status.menu || d.indent != (indentation{3, false}) || d.dirty() || !a.current().Preview {
+		t.Fatal("size/type must change independently without editing the buffer")
+	}
+	a.key(event{key: "Escape"})
+	click(a.status.cursor)
+	if a.dialog != "goto" {
+		t.Fatal("missing jump to line dialog")
+	}
+	a.key(event{key: "Escape"})
+	// Replacing a preview, renaming the file and reopening the project
+	// should preserve a manual override only for its intended file.
+	a.open("b.go")
+	if a.doc().indent != (indentation{4, true}) {
+		t.Fatal("override leaked to another file")
+	}
+	must(t, a.session.rename("a.go", "moved.go"))
+	a.session.close()
+	s, err := openSession(root)
+	must(t, err)
+	a.session = s
+	a.open("moved.go")
+	d = a.doc()
+	if d.indent != (indentation{3, false}) || contents(d.root) != "x\r\n\tf()\r\n" {
+		t.Fatal("lost override or rewrote the original indentation")
+	}
+	d.set(point(d.root.end(1)))
+	a.key(event{key: "Return"})
+	a.key(event{key: "Tab"})
+	if contents(d.root) != "x\r\n\tf()\r\n      \r\n" {
+		t.Fatalf("new indent %q", contents(d.root))
+	}
+	a.key(event{key: "Tab", shift: true})
+	if contents(d.root) != "x\r\n\tf()\r\n   \r\n" {
+		t.Fatal("unindent ignored size")
+	}
+	d.history(false)
+	d.history(false)
+	d.history(false)
+	a.chooseIndent(indentAuto)
+	if d.indent != (indentation{4, true}) || len(a.Indents) != 0 {
+		t.Fatal("reset should detect the original again")
+	}
+}
+
+func TestTabSizeIndex(t *testing.T) {
+	// At small sizes the plain line wins. The tabbed line spans pages
+	// and takes over for larger settings.
+	plain := strings.Repeat("x", 2*pageSize+50)
+	tabbed := strings.Repeat("π", pageSize) + "\t" + strings.Repeat("x", pageSize) + strings.Repeat("\t", 10)
+	root := tiny(plain + "\r\n" + tabbed + "\r\ntail")
+	for _, tree := range []*tree{root, root.replace(11, 14, "\t"), root.replace(0, len(plain)+2, "")} {
+		lines := strings.Split(contents(tree), "\n")
+		for size := 1; size <= maxTabSize; size++ {
+			widest := 0
+			for i, s := range lines {
+				s = strings.TrimSuffix(s, "\r")
+				width := utf8.RuneCountInString(s) + (size-1)*strings.Count(s, "\t")
+				widest = max(widest, width)
+				col, line := tree.xy(tree.end(i), size)
+				if col != width || line != i || tree.offset(i, width, size) != tree.end(i) {
+					t.Fatalf("size %d: line %d ends at %d, want %d", size, i, col, width)
+				}
+			}
+			if got := tree.widestLine(size); got != widest {
+				t.Fatalf("size %d: widest %d, want %d", size, got, widest)
+			}
+		}
+	}
+}
+
+func TestStatusCursorAndViewport(t *testing.T) {
+	a := scrollApp()
+	d := a.doc()
+	d.root = tiny("line\n\tπX\n" + strings.Repeat("\t", 40))
+	d.indent = indentation{6, true}
+	d.carets = []cursor{point(0), {5, 8}}
+	if pos, detail := d.cursorStatus(); pos != "Ln 2, Col 8" || detail != "2 cursors  ·  2 selected" {
+		t.Fatalf("cursor summary %q, %q", pos, detail)
+	}
+	if a.at(a.codeX()+7*a.cw, bar+codePad+a.lh) != 8 {
+		t.Fatal("tab width disagrees with hit testing")
+	}
+	if a.editorColumns().limit() != (40*6+3)*a.cw-(a.w-a.codeX()-scrollW) {
+		t.Fatal("horizontal scrolling ignored the new width")
+	}
+	for _, s := range []scrollList{a.editorList(), a.sidebarList()} {
+		if bar+s.height != a.h-statusHeight {
+			t.Fatal("pane extends beneath the status bar")
+		}
+	}
+}
+
+func TestStatusTracksWorkingBuffer(t *testing.T) {
+	d := &document{root: tiny("\ufeffx\n")}
+	var s statusBar
+	s.fileInfo(d)
+	if s.encoding != "UTF-8 BOM" || !strings.HasPrefix(s.info, "5 B") || !strings.HasSuffix(s.info, "2 lines") {
+		t.Fatal(s)
+	}
+	d.root = d.root.replace(0, d.root.len(), "π")
+	s.fileInfo(d)
+	if s.encoding != "UTF-8" || !strings.HasPrefix(s.info, "2 B") || !strings.HasSuffix(s.info, "1 line") {
+		t.Fatal(s)
+	}
+}

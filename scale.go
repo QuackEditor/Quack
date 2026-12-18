@@ -7,6 +7,9 @@ import (
 )
 
 func desktopScale(driver string) float64 {
+	if scale := envScale("QE_SCALE"); scale > 0 {
+		return scale
+	}
 	if scale := envScale("QC_SCALE"); scale > 0 {
 		return scale
 	}

@@ -1,0 +1,359 @@
+package main
+
+import (
+	"math"
+	"time"
+)
+
+// Keep the fractional row / column in the session so zoom and DPI changes
+// preserve the visible text. Input, clipping and hit testing use logical pixels.
+type position float64
+
+func (p position) pixels(stride int) int { return int(math.Round(float64(p) * float64(stride))) }
+
+const (
+	codePad      = 6
+	treePad      = 5
+	wheelPixels  = 64
+	axisDebounce = 120 * time.Millisecond
+)
+
+type scrollList struct {
+	pos                        *position
+	stride, pad, height, count int
+	motion                     *wheelMotion
+}
+
+func (a *app) editorList() scrollList {
+	d := a.doc()
+	return scrollList{&d.row, a.lh, codePad, a.contentBottom() - bar, d.root.lines(), &a.wheel}
+}
+func (a *app) editorColumns() scrollList {
+	d := a.doc()
+	return scrollList{&d.col, a.cw, 0, a.w - a.codeX() - scrollW, d.root.widestLine(d.indent.size()) + 3, &a.wheel}
+}
+func (a *app) sidebarList() scrollList {
+	size := a.prefs.FontSize
+	entryH := max(20, size+size/4+7)
+	s := scrollList{&a.TreeRow, entryH, treePad, a.contentBottom() - bar, len(a.entries), &a.wheel}
+	if a.searchMode() {
+		s.pos = &a.resultRow
+		s.count = len(a.results)
+		if a.searchInfo != "" {
+			s.height -= max(32, entryH)
+		}
+	}
+	return s
+}
+func (s scrollList) limit() int        { return max(0, s.count*s.stride+2*s.pad-s.height) }
+func (s scrollList) offset() int       { return s.pos.pixels(s.stride) }
+func (s scrollList) visualOffset() int { return s.motion.pixels(s.pos, s.stride) }
+func (s scrollList) origin() int       { return bar + s.pad - s.visualOffset() }
+func (s scrollList) index(y int) int   { return max(0, y-s.origin()) / s.stride }
+func (s scrollList) moveTo(px int)     { *s.pos = position(clamp(px, 0, s.limit())) / position(s.stride) }
+func (s scrollList) bound() {
+	limit := s.limit()
+	*s.pos = max(0, min(*s.pos, position(limit)/position(s.stride)))
+	// A resize or a refreshed result list can move the edge mid-gesture.
+	if m := s.motion; m.pos == s.pos && m.limit != float64(limit) {
+		m.limit = float64(limit)
+		m.target = min(m.target, m.limit)
+		if m.pull > 0 {
+			m.pull = 0
+		}
+	}
+}
+func (s scrollList) reveal(index, margin int) {
+	y := s.origin() + index*s.stride
+	if y < bar {
+		s.moveTo((index - margin) * s.stride)
+	} else if y+s.stride > bar+s.height {
+		s.moveTo((index+1+margin)*s.stride + 2*s.pad - s.height)
+	}
+}
+func (s scrollList) thumb() (int, int) {
+	limit := s.limit()
+	if limit == 0 {
+		return bar, 0
+	}
+	h := min(s.height, max(20, s.height*s.height/(s.height+limit)))
+	return bar + (s.height-h)*min(limit, s.offset())/limit, h
+}
+func (a *app) startDrag(s scrollList, y int, mode string) {
+	start, h := s.thumb()
+	if h == 0 {
+		return
+	}
+	a.drag = mode
+	a.grab = y - start
+	if a.grab < 0 || a.grab >= h {
+		a.grab = h / 2
+		a.dragList(s, y)
+	}
+}
+func (a *app) dragList(s scrollList, y int) {
+	start, h := s.thumb()
+	// A single thumb pixel can represent thousands of lines. Moving
+	// sideways while holding the thumb must preserve the exact offset.
+	if y-a.grab == start {
+		return
+	}
+	track := max(1, s.height-h)
+	s.moveTo(((y-bar-a.grab)*s.limit() + track - 1) / track)
+}
+
+// The session holds a bounded row/column. Only rendering and pointer hit
+// testing see the temporary displacement past the edge. All distances in
+// the animation are logical pixels, independent of the font or display DPI.
+type wheelMotion struct {
+	pos           *position
+	stride        int
+	target, limit float64
+	pull, stretch float64
+	input, last   time.Time
+}
+
+func (m *wheelMotion) distance(pos *position, stride int) float64 {
+	offset := float64(*pos) * float64(stride)
+	if m.pos == pos {
+		offset += m.stretch
+	}
+	return offset
+}
+
+func (m *wheelMotion) pixels(pos *position, stride int) int {
+	return int(math.Round(m.distance(pos, stride)))
+}
+
+// Layout and hit testing work in logical pixels. Snap the exact offset
+// independently to the display grid, once for the whole scrolling surface.
+type scrollShift struct{ logical, physical int }
+
+func (m *wheelMotion) shift(pos *position, stride int, dpi scale) scrollShift {
+	offset := m.distance(pos, stride)
+	return scrollShift{int(math.Round(offset)), int(math.Round(offset * float64(dpi)))}
+}
+
+func (s scrollList) shift(dpi scale) scrollShift {
+	return s.motion.shift(s.pos, s.stride, dpi)
+}
+
+func (m *wheelMotion) push(pos *position, stride, limit, extent int, delta float64, now time.Time, p preferences) {
+	if delta == 0 {
+		return
+	}
+	if m.pos != pos || m.stride != stride {
+		*m = wheelMotion{pos: pos, stride: stride, target: float64(*pos) * float64(stride), last: now.Add(-time.Second / 60)}
+	}
+	m.limit = float64(limit)
+	step := delta * wheelPixels
+	prior := 0.0
+	if p.OverscrollBounce && m.pull != 0 {
+		prior = m.spring(now)
+	}
+	if prior*step < 0 {
+		// Unwind only the visible stretch on reversal. Releasing a long
+		// pull must not jump to the edge on the first tiny trackpad delta.
+		prior = math.Copysign(min(math.Abs(prior), math.Abs(m.stretch)), prior)
+		undo := math.Copysign(min(math.Abs(step), math.Abs(prior)), step)
+		prior += undo
+		step -= undo
+	}
+	want := min(m.target, m.limit) + step
+	m.target = max(0, min(want, m.limit))
+
+	// Compress excess travel with increasing resistance.
+	excess := want - m.target
+	span := min(48.0, float64(extent)*0.12)
+	if p.OverscrollBounce && excess != 0 && span > 0 {
+		remaining := max(0, span-math.Abs(prior))
+		m.pull = math.Copysign(span-remaining*math.Exp(-0.22*math.Abs(excess)/span), excess)
+	} else if step == 0 {
+		m.pull = prior
+	} else {
+		m.pull = 0
+	}
+	m.input = now
+	if !p.SmoothScroll || p.ScrollFactor == 1 {
+		m.advance(now, p)
+	}
+}
+
+// A short pause in wheel events marks the end of the gesture on SDL2.
+// This is the exact displacement of a critically damped spring at rest.
+func (m *wheelMotion) spring(now time.Time) float64 {
+	t := max(0, now.Sub(m.input).Seconds()-0.024) * 48
+	return m.pull * (1 + t) * math.Exp(-t)
+}
+
+func (m *wheelMotion) advance(now time.Time, p preferences) {
+	if m.pos == nil {
+		return
+	}
+	// Integrate once per rendered frame, not once per input sample. The
+	// configured fraction is the response over one 60 Hz frame.
+	frames := max(0, now.Sub(m.last).Seconds()*60)
+	m.last = now
+	goal := m.target
+	if m.pull != 0 {
+		if pull := m.spring(now); math.Abs(pull) >= 0.1 {
+			goal += pull
+		} else {
+			m.pull = 0
+		}
+	}
+	scale := float64(m.stride)
+	current := float64(*m.pos)*scale + m.stretch
+	// Once the spring catches up with the visible stretch, follow it
+	// directly. A second low-pass here makes the edge feel sticky.
+	returning := m.stretch != 0 && math.Abs(goal-m.target) <= math.Abs(m.stretch) &&
+		(m.stretch < 0 && m.target == 0 || m.stretch > 0 && m.target == m.limit)
+	if p.SmoothScroll && p.ScrollFactor < 1 && !returning {
+		diff := goal - current
+		if p.ScrollFactor == 0 {
+			// A zero coefficient would otherwise leave scrolling stuck.
+			current += math.Copysign(min(math.Abs(diff), 0.25*frames), diff)
+		} else {
+			current += diff * (1 - math.Pow(1-p.ScrollFactor, frames))
+		}
+	} else {
+		current = goal
+	}
+	if math.Abs(goal-current) < 0.1 {
+		current = goal
+	}
+	bounded := max(0, min(current, m.limit))
+	*m.pos = position(bounded / scale)
+	m.stretch = current - bounded
+	if m.pull == 0 && current == m.target {
+		*m = wheelMotion{}
+	}
+}
+
+// Keep the lock independent of animation so direct input and a settled
+// filter have the same gesture boundaries. A tie favors vertical scrolling.
+type scrollGesture struct {
+	view       *position
+	last       time.Time
+	horizontal bool
+	pending    float64
+}
+
+func (g *scrollGesture) axis(view *position, e event, now time.Time) (horizontal bool, delta float64) {
+	dx, dy := e.dx, -e.dy
+	if e.shift {
+		*g = scrollGesture{}
+		if math.Abs(dy) > math.Abs(dx) {
+			dx = dy
+		}
+		return true, dx
+	}
+	if g.view != view || now.Sub(g.last) >= axisDebounce {
+		*g = scrollGesture{view: view, horizontal: math.Abs(dx) > math.Abs(dy)}
+	}
+	g.last = now
+	delta, cross := dy, dx
+	if g.horizontal {
+		delta, cross = dx, dy
+	}
+	// Keep near-diagonal jitter on the current axis. A clear single-axis
+	// step turns immediately. For mixed or subpixel input, confirm the
+	// turn on the next sample and include the first sample's distance.
+	switch {
+	case math.Abs(cross) <= 1.5*math.Abs(delta):
+		g.pending = 0
+	case g.pending*cross > 0:
+		g.horizontal = !g.horizontal
+		delta, g.pending = cross+g.pending, 0
+	case math.Abs(delta)*wheelPixels < 1 && math.Abs(cross)*wheelPixels >= 2:
+		g.horizontal = !g.horizontal
+		delta, g.pending = cross, 0
+	default:
+		g.pending = cross
+	}
+	return g.horizontal, delta
+}
+
+func (a *app) stopScroll() {
+	a.wheel = wheelMotion{}
+	a.gesture = scrollGesture{}
+}
+func (a *app) scrolling() bool { return a.wheel.pos != nil }
+func (a *app) animateScroll(now time.Time) {
+	if a.scrolling() {
+		a.wheel.advance(now, a.prefs)
+		a.paint = true
+	}
+}
+
+func (a *app) scroll(e event) {
+	a.scrollAt(e, time.Now())
+}
+
+func (a *app) scrollAt(e event, now time.Time) {
+	if e.dx == 0 && e.dy == 0 {
+		return
+	}
+	var s scrollList
+	var d *document
+	switch {
+	case a.settings != nil:
+		s = a.pageScroll()
+		if a.settings.open {
+			s = a.fontList()
+		}
+	case e.x < a.Width:
+		s = a.sidebarList()
+	case e.y < bar && a.tabRow.view.w > 0:
+		s = a.tabList()
+		if !a.tabRow.view.has(e.x, e.y) || s.limit() == 0 {
+			return
+		}
+		a.tabRow.follow = false
+	default:
+		d = a.doc()
+		if d == nil {
+			return
+		}
+		s = a.editorList()
+	}
+	horizontal, delta := false, -e.dy
+	if d != nil {
+		horizontal, delta = a.gesture.axis(s.pos, e, now)
+	} else if s.pos == &a.tabRow.offset {
+		// Both wheel axes move the same strip. Count a diagonal sample once.
+		a.gesture = scrollGesture{}
+		if math.Abs(e.dx) > math.Abs(delta) {
+			delta = e.dx
+		}
+	} else {
+		// Vertical lists can't use a horizontal lock. Ignore sideways
+		// noise without letting it suppress the next vertical sample.
+		a.gesture = scrollGesture{}
+		if math.Abs(e.dx) > math.Abs(e.dy) {
+			return
+		}
+	}
+	if delta == 0 {
+		return
+	}
+	// Only one motion can run at a time. Changing axis or pane cancels
+	// the previous filter's tail before the new gesture moves.
+	if horizontal {
+		s = a.editorColumns()
+	}
+	limit := s.limit()
+	if horizontal && d.src != nil && d.src.ready != nil {
+		// A restored position may be beyond the widest line indexed so far.
+		limit = max(limit, s.offset())
+	}
+	// An outward nudge at a hard edge shouldn't capture the next swipe.
+	if !a.prefs.OverscrollBounce && (delta < 0 && *s.pos == 0 || delta > 0 && s.offset() >= limit) {
+		a.gesture = scrollGesture{}
+		if a.wheel.pos != s.pos {
+			return
+		}
+	}
+	a.wheel.push(s.pos, s.stride, limit, s.height, delta, now, a.prefs)
+	a.paint = true
+}

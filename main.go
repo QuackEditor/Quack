@@ -11,10 +11,12 @@ import (
 	"time"
 )
 
+const appName = "QuEdit"
+
 func main() {
 	runtime.LockOSThread()
 	if e := run(); e != nil {
-		fmt.Fprintln(os.Stderr, "qc:", e)
+		fmt.Fprintln(os.Stderr, "qe:", e)
 		os.Exit(1)
 	}
 }
@@ -23,8 +25,12 @@ func run() error {
 	trace := flag.Bool("trace", false, "report renderer and first-frame timings")
 	fullscreen := flag.Bool("fullscreen", false, "use the full desktop")
 	maximized := flag.Bool("maximized", false, "start maximized")
-	flag.Usage = func() { fmt.Fprintln(os.Stderr, "Usage: qc [options] [folder or file]"); flag.PrintDefaults() }
+	desktop := flag.Bool("install-desktop", false, "install the Linux desktop launcher for this executable")
+	flag.Usage = func() { fmt.Fprintln(os.Stderr, "Usage: qe [options] [folder or file]"); flag.PrintDefaults() }
 	flag.Parse()
+	if *desktop {
+		return installLauncher()
+	}
 	if *trace {
 		traceStart = begin
 	}
@@ -61,11 +67,13 @@ func run() error {
 	}
 	win := a.win
 	defer win.close()
+	defer a.git.stop()
+	a.git.requested = true
 	a.trace = *trace
 	a.render()
 	traceStart = time.Time{}
 	if *trace {
-		fmt.Fprintf(os.Stderr, "QC · %s · %dx%d · %.2fx scale · first frame %s\n", win.renderer, win.pixelW, win.pixelH, win.pixelScale, time.Since(begin))
+		fmt.Fprintf(os.Stderr, "%s · %s · %dx%d · %.2fx scale · first frame %s\n", appName, win.renderer, win.pixelW, win.pixelH, win.pixelScale, time.Since(begin))
 	}
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, syscall.SIGTERM, os.Interrupt)
@@ -110,7 +118,19 @@ func run() error {
 					a.focused = true
 				case focusLost:
 					a.focused = false
+					a.endTabDrag(false)
+					a.status.menu = false
 					a.drag = ""
+					a.pressed = noButton
+					a.dialogPressed = noPart
+					if a.settings != nil {
+						a.settings.pressed = 0
+					}
+				case mouseLeave:
+					a.status.copied = false
+					if a.tabRow.drag == nil {
+						a.mx, a.my = -1, -1
+					}
 				case windowClose:
 					a.quit = true
 				}
@@ -136,6 +156,12 @@ func newApp(s *session, file string, maximized, fullscreen bool) (*app, error) {
 	loaded := make(chan *app, 1)
 	go func() {
 		a := &app{session: s, focus: "code", focused: true, treeSelect: -1, resultSelect: -1}
+		var err error
+		a.prefs, err = loadPreferences()
+		if err != nil {
+			a.message("Could not read settings · " + err.Error())
+		}
+		a.setFontBase(a.prefs.FontSize)
 		a.rebuild()
 		if file != "" {
 			a.open(file)
@@ -145,14 +171,14 @@ func newApp(s *session, file string, maximized, fullscreen bool) (*app, error) {
 		a.opened = time.Time{}
 		loaded <- a
 	}()
-	win, err := newWindow(1190, 790, maximized, fullscreen)
+	win, err := newWindow(filepath.Base(s.root), 1190, 790, maximized, fullscreen)
 	a := <-loaded
 	if err != nil {
 		return nil, err
 	}
-	a.painter = &painter{win: win}
+	a.painter = &painter{win: win, palette: themeFor(a.prefs.Theme)}
 	a.w, a.h = win.size()
-	a.fonts(a.Font)
+	a.fonts()
 	startup("ready")
 	return a, nil
 }

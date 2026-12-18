@@ -1,0 +1,113 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func previewApp(t *testing.T) *app {
+	t.Helper()
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	root := t.TempDir()
+	for _, name := range []string{"a.go", "b.go", "c.go", "d.go"} {
+		must(t, os.WriteFile(filepath.Join(root, name), []byte("hello world\n"), 0600))
+	}
+	s, err := openSession(root)
+	must(t, err)
+	a := scrollApp()
+	a.session = s
+	a.rebuild()
+	t.Cleanup(func() { a.session.close() })
+	return a
+}
+
+func TestPreviewReplacement(t *testing.T) {
+	a := previewApp(t)
+	a.open("a.go")
+	first := a.doc()
+	a.open("missing.go")
+	if a.doc() != first || !a.current().Preview {
+		t.Fatal("failed open displaced preview")
+	}
+	a.open("b.go")
+	if len(a.Tabs) != 1 || a.activeName() != "b.go" || !a.current().Preview {
+		t.Fatal("preview was not replaced in place")
+	}
+	if _, err := first.src.file.Stat(); err == nil {
+		t.Fatal("replaced preview still has a file open")
+	}
+	a.typed("x")
+	a.key(event{ctrl: true, key: "Z"})
+	if a.current().Preview || a.current().dirty() {
+		t.Fatal("undoing the first edit must keep the tab")
+	}
+	a.open("c.go")
+	a.open("b.go")
+	if a.Active != 0 || a.current().Preview || len(a.Tabs) != 2 {
+		t.Fatal("opening an existing tab changed it to a preview")
+	}
+	a.open("d.go")
+	if len(a.Tabs) != 2 || a.Active != 1 || a.activeName() != "d.go" {
+		t.Fatal("did not reuse the inactive preview")
+	}
+	a.typed("draft")
+	a.open("a.go")
+	if len(a.Tabs) != 3 || a.Tabs[1].Preview || !a.Tabs[1].dirty() {
+		t.Fatal("opening another file lost a draft")
+	}
+	root := a.root
+	must(t, a.persist())
+	a.session.close()
+	s, err := openSession(root)
+	must(t, err)
+	a.session = s
+	a.open("c.go")
+	if len(a.Tabs) != 3 || a.Tabs[0].Preview || !a.Tabs[1].dirty() || a.activeName() != "c.go" {
+		t.Fatal("restoring the session lost preview or permanent state")
+	}
+}
+
+func TestKeepPreviewOnDoubleClick(t *testing.T) {
+	for _, target := range []string{"tree", "tab", "editor", "results", "quick"} {
+		t.Run(target, func(t *testing.T) {
+			a := previewApp(t)
+			e := event{kind: evDown, button: 1, x: 65, y: bar + treePad + 4}
+			switch target {
+			case "tab":
+				a.open("a.go")
+				a.tabs = []tabArea{{box{a.Width, 0, 120, bar}, 0}}
+				e.x, e.y = a.Width+40, bar/2
+			case "editor":
+				a.open("a.go")
+				e.x, e.y = a.codeX()+2, bar+codePad+2
+			case "results", "quick":
+				a.quick = target == "quick"
+				a.search.set("hello")
+				a.results = []result{{path: "c.go"}}
+				if a.quick {
+					a.results[0].pos = -1
+				}
+			}
+			e.clicks = 1
+			a.mouse(e)
+			first := a.current()
+			if first == nil || !first.Preview {
+				t.Fatal("single click should preview")
+			}
+			a.mouse(event{kind: evUp, button: 1})
+			e.clicks = 2
+			a.mouse(e)
+			if first != a.current() || first.Preview {
+				t.Fatal("did not keep the original file")
+			}
+			if target == "editor" && a.doc().selection() != "hello" {
+				t.Fatal("double click stopped selecting the word")
+			}
+			a.open("d.go")
+			if len(a.Tabs) != 2 || a.Tabs[0] != first || !a.current().Preview {
+				t.Fatal("kept tab was replaced")
+			}
+		})
+	}
+}

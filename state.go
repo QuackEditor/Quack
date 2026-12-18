@@ -173,7 +173,7 @@ func (d *document) save() error {
 	return nil
 }
 func atomicWrite(path string, mode os.FileMode, write func(io.Writer) error, beforeRename func() error) error {
-	f, err := os.CreateTemp(filepath.Dir(path), ".qc-*")
+	f, err := os.CreateTemp(filepath.Dir(path), ".qe-*")
 	if err != nil {
 		return err
 	}
@@ -200,7 +200,8 @@ func atomicWrite(path string, mode os.FileMode, write func(io.Writer) error, bef
 
 type tab struct {
 	Name             string
-	Row, Col         int
+	Preview          bool `json:",omitempty"`
+	Row, Col         position
 	Carets           []cursor
 	Edits, Conflicts []delta `json:",omitempty"`
 	Stamp, Size      int64
@@ -247,6 +248,9 @@ func (t *tab) load(root string) error {
 	}
 	same := t.Size == d.disk.Size() && t.Stamp == d.disk.ModTime().UnixNano()
 	d.recover(t.Edits, same)
+	if len(t.Edits) > 0 {
+		d.indent = d.detectIndent()
+	}
 	d.conflict = append(d.conflict, t.Conflicts...)
 	if len(t.Carets) > 0 && (same || len(t.Edits) == 0) {
 		d.carets = append([]cursor(nil), t.Carets...)
@@ -263,12 +267,14 @@ func (t *tab) load(root string) error {
 }
 
 type session struct {
+	Indents     map[string]indentation `json:",omitempty"`
 	Tabs        []*tab
 	Active      int
 	Expanded    map[string]bool
-	TreeRow     int
+	TreeRow     position
 	Width       int
 	Font        int
+	FontBase    int
 	root, state string
 	lock        *os.File
 	writing     chan error
@@ -283,7 +289,16 @@ func openSession(root string) (*session, error) {
 		}
 		base = filepath.Join(home, ".local", "state")
 	}
-	dir := filepath.Join(base, "qc", fmt.Sprintf("%x", sha256.Sum256([]byte(root)))[:24])
+	id := fmt.Sprintf("%x", sha256.Sum256([]byte(root)))[:24]
+	dir := filepath.Join(base, "qe", id)
+	// Reuse existing project directories so both versions share the same
+	// draft log and exclusive lock, even during the upgrade.
+	if _, err := os.Stat(dir); os.IsNotExist(err) {
+		legacy := filepath.Join(base, "qc", id)
+		if info, err := os.Stat(legacy); err == nil && info.IsDir() {
+			dir = legacy
+		}
+	}
 	if e := os.MkdirAll(dir, 0700); e != nil {
 		return nil, e
 	}
@@ -293,7 +308,7 @@ func openSession(root string) (*session, error) {
 	}
 	if unix.Flock(int(lock.Fd()), unix.LOCK_EX|unix.LOCK_NB) != nil {
 		lock.Close()
-		return nil, errors.New("this folder is already open in QC")
+		return nil, errors.New("this folder is already open in QuEdit")
 	}
 	s := &session{root: root, state: filepath.Join(dir, "session.json"), lock: lock, Expanded: map[string]bool{}, Width: 260, Font: 16}
 	data, e := os.ReadFile(s.state)
@@ -361,6 +376,26 @@ func (s *session) doc() *document {
 	}
 	return nil
 }
+
+// Keep manual indentation settings by project-relative path so replacing
+// a preview does not lose the preference or transfer it to another file.
+func (s *session) loadTab(t *tab) error {
+	if t.doc != nil {
+		return nil
+	}
+	if err := t.load(s.root); err != nil {
+		return err
+	}
+	if value, ok := s.Indents[t.Name]; ok {
+		if value.Size >= 1 && value.Size <= maxTabSize {
+			t.doc.indent = value
+		} else {
+			delete(s.Indents, t.Name)
+		}
+	}
+	return nil
+}
+
 func (s *session) rename(old, name string) error {
 	if name == "" || name == "." || name == ".." || filepath.Base(name) != name || !filepath.IsLocal(old) {
 		return errors.New("invalid name")
@@ -389,6 +424,12 @@ func (s *session) rename(old, name string) error {
 		dirs[changePath(k)] = v
 	}
 	s.Expanded = dirs
+	for k, value := range s.Indents {
+		if next := changePath(k); next != k {
+			delete(s.Indents, k)
+			s.Indents[next] = value
+		}
+	}
 	return s.persist()
 }
 func clamp(v, a, b int) int { return max(a, min(b, v)) }

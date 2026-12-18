@@ -39,7 +39,7 @@ func (a *app) saveFiles(all bool) bool {
 		if (!all && i != a.Active) || !t.dirty() {
 			continue
 		}
-		item := saveItem{tab: t, err: t.load(a.root)}
+		item := saveItem{tab: t, err: a.loadTab(t)}
 		if item.err == nil {
 			item.snapshot = *t.doc
 			t.doc.lastType = time.Time{}
@@ -75,6 +75,7 @@ func (a *app) finishSave(wait bool) bool {
 		}
 	}
 	a.saving = nil
+	a.git.requested = true
 	var failures []string
 	for _, item := range batch.items {
 		t := item.tab

@@ -1,0 +1,194 @@
+#define QE_XI_SCROLL 0x51455849u
+#if defined(__linux__) && defined(SDL_VIDEO_DRIVER_X11)
+#include <SDL_syswm.h>
+#include <X11/Xatom.h>
+#include <X11/extensions/XInput2.h>
+#include <X11/extensions/sync.h>
+#include <math.h>
+
+typedef struct {
+    Display *display;
+    Window window;
+    Atom protocols, syncRequest;
+    XSyncCounter counter;
+    XSyncValue requested, ready;
+    int pending, ack;
+    int opcode;
+    XIDeviceInfo *devices;
+    int count;
+    Time motion_time;
+    int axes, skip_wheel;
+} QEX11;
+
+// EWMH synchronized resize. The WM sends a serial before ConfigureNotify.
+// Let it display the new geometry only after the corresponding buffer swap.
+static void installResizeSync(QEX11 *s) {
+    Display *d = s->display;
+    int major, minor;
+    if (!XSyncInitialize(d, &major, &minor)) return;
+    XSyncValue zero;
+    XSyncIntToValue(&zero, 0);
+    s->counter = XSyncCreateCounter(d, zero);
+    s->protocols = XInternAtom(d, "WM_PROTOCOLS", False);
+    s->syncRequest = XInternAtom(d, "_NET_WM_SYNC_REQUEST", False);
+    Atom property = XInternAtom(d, "_NET_WM_SYNC_REQUEST_COUNTER", False);
+    XChangeProperty(d, s->window, property, XA_CARDINAL, 32, PropModeReplace,
+                    (unsigned char *)&s->counter, 1);
+    XChangeProperty(d, s->window, s->protocols, XA_ATOM, 32, PropModeAppend,
+                    (unsigned char *)&s->syncRequest, 1);
+}
+
+static void presentedX11(QEX11 *s) {
+    if (!s || !s->ack) return;
+    XSyncSetCounter(s->display, s->counter, s->ready);
+    XFlush(s->display);
+    s->ack = 0;
+}
+
+// SDL2 on X11 translates the compatibility buttons 4-7 into whole wheel
+// clicks. Read XI2's scroll axes while the native event cookie is still live.
+static void readScrollDevices(QEX11 *s) {
+    // The counters also change while scrolling over other applications.
+    // Rebase from the server on entry, including each axis's signed increment.
+    if (s->devices) XIFreeDeviceInfo(s->devices);
+    s->devices = XIQueryDevice(s->display, XIAllDevices, &s->count);
+    if (!s->devices) s->count = 0;
+    s->axes = 0;
+}
+
+static XIDeviceInfo *scrollDevice(QEX11 *s, int source) {
+    for (int i = 0; i < s->count; i++)
+        if (s->devices[i].deviceid == source) return &s->devices[i];
+    return NULL;
+}
+
+static int scrollMotion(QEX11 *s, const XIDeviceEvent *m, SDL_Event *event) {
+    if (m->event != s->window) return 0;
+    XIDeviceInfo *device = scrollDevice(s, m->sourceid);
+    if (!device) {
+        readScrollDevices(s);
+        return 0;
+    }
+    const XIValuatorState *v = &m->valuators;
+    double dx = 0, dy = 0;
+    for (int i = 0; i < device->num_classes; i++) {
+        if (device->classes[i]->type != XIScrollClass) continue;
+        XIScrollClassInfo *axis = (XIScrollClassInfo *)device->classes[i];
+        int n = axis->number;
+        if (!axis->increment || n < 0 || n >= v->mask_len*8 || !XIMaskIsSet(v->mask,n)) continue;
+        // Values are packed, with one double per set mask bit.
+        int index = 0;
+        for (int j = 0; j < n; j++) if (XIMaskIsSet(v->mask,j)) index++;
+        for (int j = 0; j < device->num_classes; j++) {
+            if (device->classes[j]->type != XIValuatorClass) continue;
+            XIValuatorClassInfo *counter = (XIValuatorClassInfo *)device->classes[j];
+            if (counter->number != n) continue;
+            double value = v->values[index];
+            double delta = (value - counter->value) / axis->increment;
+            counter->value = value;
+            if (!isfinite(delta)) break;
+            if (axis->scroll_type == XIScrollTypeVertical) dy -= delta;
+            else dx += delta;
+            break;
+        }
+    }
+    // A legacy wheel can itself generate emulated XI motion. Let SDL handle it.
+    if ((m->flags & XIPointerEmulated) || (!dx && !dy)) return 0;
+    s->motion_time = m->time;
+    s->axes = (dx ? 1 : 0) | (dy ? 2 : 0);
+    event->wheel = (SDL_MouseWheelEvent){
+        .type = SDL_MOUSEWHEEL, .timestamp = event->common.timestamp,
+        .which = QE_XI_SCROLL, .preciseX = (float)dx, .preciseY = (float)dy,
+#if SDL_VERSION_ATLEAST(2,26,0)
+        .mouseX = (int)m->event_x, .mouseY = (int)m->event_y,
+#endif
+    };
+    return 1;
+}
+
+static int SDLCALL filterX11(void *data, SDL_Event *event) {
+    QEX11 *s = data;
+    if (event->type == SDL_MOUSEWHEEL && s->skip_wheel) {
+        s->skip_wheel = 0;
+        return 0;
+    }
+    if (event->type != SDL_SYSWMEVENT) return 1;
+    SDL_SysWMmsg *msg = event->syswm.msg;
+    if (msg->subsystem != SDL_SYSWM_X11) return 0;
+    XEvent *x = &msg->msg.x11.event;
+    if (s->counter && x->type == ClientMessage && x->xclient.window == s->window &&
+        x->xclient.message_type == s->protocols && x->xclient.format == 32 &&
+        (Atom)x->xclient.data.l[0] == s->syncRequest) {
+        XSyncIntsToValue(&s->requested, x->xclient.data.l[2], x->xclient.data.l[3]);
+        s->pending = 1;
+    } else if (s->pending && x->type == ConfigureNotify && x->xconfigure.window == s->window) {
+        s->ready = s->requested;
+        s->pending = 0;
+        s->ack = 1;
+        // Even a configure that leaves the size unchanged needs a frame.
+        event->window = (SDL_WindowEvent){.type = SDL_WINDOWEVENT, .event = SDL_WINDOWEVENT_EXPOSED};
+        return 1;
+    }
+    if (!s->opcode) return 0;
+    if (x->type == GenericEvent && x->xcookie.extension == s->opcode &&
+        x->xcookie.evtype == XI_Motion && x->xcookie.data) {
+        return scrollMotion(s, x->xcookie.data, event);
+    }
+    if (x->type == EnterNotify && x->xcrossing.window == s->window) {
+        readScrollDevices(s);
+    } else if (x->type == ButtonPress && x->xbutton.window == s->window) {
+        // Xorg sends a matching compatibility click with the same server
+        // timestamp after the motion. Suppress only that axis's duplicate.
+        unsigned int b = x->xbutton.button;
+        s->skip_wheel = b >= 4 && b <= 7 && x->xbutton.time == s->motion_time &&
+                        (s->axes & (b <= 5 ? 2 : 1));
+    }
+    return 0;
+}
+
+static void installScroll(QEX11 *s) {
+    Display *d = s->display;
+    int opcode, first, error;
+    if (!XQueryExtension(d, "XInputExtension", &opcode, &first, &error)) return;
+    // Keep SDL's own event selection intact. Use its normal wheel path on
+    // drivers where it does not subscribe to XI2 pointer motion.
+    int n = 0, motion = 0;
+    XIEventMask *masks = XIGetSelectedEvents(d,s->window,&n);
+    for (int i = 0; i < n; i++)
+        if (masks[i].deviceid == XIAllMasterDevices && masks[i].mask_len*8 > XI_Motion &&
+            XIMaskIsSet(masks[i].mask,XI_Motion)) motion = 1;
+    XFree(masks);
+    if (!motion) return;
+    s->opcode = opcode;
+    readScrollDevices(s);
+}
+
+static QEX11 *installX11(SDL_Window *window) {
+    SDL_SysWMinfo info;
+    SDL_VERSION(&info.version);
+    if (!SDL_GetWindowWMInfo(window,&info) || info.subsystem != SDL_SYSWM_X11) return NULL;
+    QEX11 *s = calloc(1,sizeof(*s));
+    if (!s) return NULL;
+    s->display = info.info.x11.display;
+    s->window = info.info.x11.window;
+    installResizeSync(s);
+    installScroll(s);
+    SDL_SetEventFilter(filterX11,s);
+    SDL_EventState(SDL_SYSWMEVENT,SDL_ENABLE);
+    return s;
+}
+
+static void removeX11(QEX11 *s) {
+    if (!s) return;
+    SDL_EventState(SDL_SYSWMEVENT,SDL_DISABLE);
+    SDL_SetEventFilter(NULL,NULL);
+    if (s->counter) XSyncDestroyCounter(s->display, s->counter);
+    if (s->devices) XIFreeDeviceInfo(s->devices);
+    free(s);
+}
+#else
+typedef struct { int opcode; } QEX11;
+static QEX11 *installX11(SDL_Window *window) {return NULL;}
+static void presentedX11(QEX11 *s) {}
+static void removeX11(QEX11 *s) {}
+#endif

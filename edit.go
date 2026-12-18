@@ -33,8 +33,9 @@ type document struct {
 	root, saved *tree
 	carets      []cursor
 	undo, redo  []revision
-	eol, indent string
-	row, col    int
+	eol         string
+	indent      indentation
+	row, col    position
 	lastType    time.Time
 	conflict    []delta
 	version     uint64
@@ -53,34 +54,11 @@ func loadDoc(path string) (*document, error) {
 		return nil, e
 	}
 	t := leaf(region(s, 0, s.size))
-	d := &document{path: path, src: s, disk: info, root: t, saved: t, carets: []cursor{point(0)}, eol: "\n", indent: "  ", pending: -1}
-	b := t.read(0, 8192)
-	if bytes.Contains(b, []byte("\r\n")) {
+	d := &document{path: path, src: s, disk: info, root: t, saved: t, carets: []cursor{point(0)}, eol: "\n", pending: -1}
+	if t.lines() > 1 && t.at(t.start(1)-2) == '\r' {
 		d.eol = "\r\n"
 	}
-	// Prefer the smallest observed indent to avoid mistaking nested code
-	// for a four-space project.
-	if strings.HasSuffix(path, ".go") {
-		d.indent = "\t"
-	}
-	for _, line := range bytes.Split(b, []byte{10}) {
-		if len(line) == 0 {
-			continue
-		}
-		if line[0] == '\t' {
-			d.indent = "\t"
-			break
-		}
-		if n := len(line) - len(bytes.TrimLeft(line, " ")); n >= 2 && n < len(line) {
-			if n == 2 {
-				d.indent = "  "
-				break
-			}
-			if n == 4 {
-				d.indent = "    "
-			}
-		}
-	}
+	d.indent = d.detectIndent()
 	return d, nil
 }
 func (d *document) pollIndex() (bool, error) {
@@ -90,7 +68,7 @@ func (d *document) pollIndex() (bool, error) {
 		if res.err != nil {
 			return true, res.err
 		}
-		d.src.sums = res.sums
+		d.src.pageIndex = res.pageIndex
 		cache := make(map[*tree]*tree)
 		fix := func(t *tree) *tree {
 			v, ok := cache[t]
@@ -107,7 +85,7 @@ func (d *document) pollIndex() (bool, error) {
 				stack[i].root = fix(stack[i].root)
 			}
 		}
-		d.row = min(d.row, d.root.lines()-1)
+		d.row = min(d.row, position(d.root.lines()-1))
 		return true, nil
 	default:
 		return false, nil
@@ -203,10 +181,10 @@ func (d *document) typeText(s string, pair bool) {
 			start := t.start(t.prefix(c.lo()).lines)
 			line := t.read(start, min(c.lo(), start+4096))
 			n := len(line) - len(bytes.TrimLeft(line, " \t"))
-			indent := string(line[:n])
+			indent := d.indent.leading(string(line[:n]))
 			text = d.eol + indent
 			if strings.ContainsRune("{[(", rune(t.at(c.lo()-1))) {
-				text += d.indent
+				text += d.indent.unit()
 				if len(d.carets) == 1 && strings.ContainsRune("}])", rune(t.at(c.hi()))) {
 					text += d.eol + indent
 					back = len(d.eol) + len(indent)
@@ -306,11 +284,11 @@ func (d *document) lineEdit(unindent, comment bool) {
 			selected = selected || !c.empty()
 		}
 		if !selected {
-			d.typeText(d.indent, false)
+			d.typeText(d.indent.unit(), false)
 			return
 		}
 	}
-	prefix := d.indent
+	prefix := d.indent.unit()
 	if comment {
 		prefix = "// "
 		for _, ext := range []string{".py", ".sh", ".yaml", ".yml", ".rb", ".toml", ".conf"} {
@@ -353,7 +331,7 @@ func (d *document) lineEdit(unindent, comment bool) {
 			if t.at(a) == '\t' {
 				b++
 			} else {
-				for b < a+len(d.indent) && t.at(b) == ' ' {
+				for b < a+d.indent.size() && t.at(b) == ' ' {
 					b++
 				}
 			}

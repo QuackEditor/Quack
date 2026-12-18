@@ -1,4 +1,4 @@
-module qc
+module qe
 
 go 1.21
 

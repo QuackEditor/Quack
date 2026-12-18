@@ -1,0 +1,302 @@
+package main
+
+import (
+	"image"
+	"math"
+	"path/filepath"
+	"time"
+)
+
+const (
+	tabTop     = 5
+	tabMid     = (bar + tabTop) / 2
+	tabOverlap = 19
+	tabFade    = 30
+	tabLabel   = 44 // left inset with a file icon
+	tabEnd     = 40 // close button and right slant
+)
+
+type tabArea struct {
+	box
+	idx int
+}
+
+func (t tabArea) closeBox() box { return box{t.x + t.w - 35, tabMid - 11, 22, 22} }
+
+type tabTitle struct {
+	name, label  string
+	width, inset int
+	x, w         int
+	shift        float64 // animated displacement from the normal slot
+}
+
+func (a *app) measureTab(title *tabTitle, name string, space int) {
+	if title.name != name {
+		*title = tabTitle{name: name, width: a.width(&a.files, name)}
+	}
+	w := min(space, clamp(title.width+tabLabel+tabEnd, 112, max(220, a.prefs.FontSize*14)))
+	if title.w == w {
+		return
+	}
+	title.w, title.inset = w, tabLabel
+	// On narrow windows, give the filename priority over the icon.
+	if w < tabLabel+tabEnd+min(title.width, 3*a.prefs.FontSize) {
+		title.inset = 16
+	}
+	title.label = name
+	if available := w - title.inset - tabEnd; title.width > available {
+		title.label = a.fitName(&a.files, name, available)
+	}
+}
+
+type tabStrip struct {
+	view    box
+	extent  int
+	offset  position
+	follow  bool // Reveal the selection until the user scrolls away.
+	titles  []tabTitle
+	drag    *tabDrag
+	landing *tabLanding
+	last    time.Time
+}
+
+func (a *app) tabList() scrollList {
+	r := &a.tabRow
+	return scrollList{&r.offset, 1, 0, r.view.w, r.extent, &a.wheel}
+}
+
+// Measure in content coordinates. Only visible tabs need drawing and hit
+// testing, but the full extent includes both partially visible ends.
+func (a *app) layoutTabs(space int) {
+	r := &a.tabRow
+	r.view = box{a.Width, 0, space, bar}
+	r.titles = r.titles[:min(len(r.titles), len(a.Tabs))]
+	r.extent = 0
+	for i, t := range a.Tabs {
+		if i == len(r.titles) {
+			r.titles = append(r.titles, tabTitle{})
+		}
+		title := &r.titles[i]
+		a.measureTab(title, filepath.Base(t.Name), space)
+		title.x = max(0, r.extent-tabOverlap)
+		r.extent = title.x + title.w
+	}
+	s := a.tabList()
+	s.bound()
+	if r.follow && r.drag == nil && r.last.IsZero() && len(r.titles) > 0 {
+		s.moveTo(r.revealOffset(a.Active))
+	}
+
+	start := s.visualOffset()
+	a.tabs = a.tabs[:0]
+	for i, t := range r.titles {
+		x := t.x + int(math.Round(t.shift))
+		if x >= start+space && r.last.IsZero() && r.drag == nil {
+			break
+		}
+		if x < start+space && x+t.w > start {
+			b := box{r.view.x + x - start, tabTop, t.w, bar - tabTop}
+			a.tabs = append(a.tabs, tabArea{b, i})
+		}
+	}
+}
+
+// Round the shoulders into the slanted sides and flare out at the base.
+// Drawing and picking use the same inset at each height.
+func tabInset(y float64) float64 {
+	h := float64(bar - tabTop)
+	corner := func(d float64) float64 {
+		if d >= 6 {
+			return 0
+		}
+		return 6 - math.Sqrt(d*(12-d))
+	}
+	return 3 + 10*(1-y/h) + corner(y) - 0.5*corner(h-y)
+}
+
+func (a *app) tabAt(x, y int) (tabArea, bool) {
+	if view := a.tabRow.view; view.w > 0 && !view.has(x, y) {
+		return tabArea{}, false
+	}
+	var hit tabArea
+	found := false
+	for _, t := range a.tabs {
+		if !t.box.has(x, y) || y < tabTop {
+			continue
+		}
+		inset := tabInset(float64(y-tabTop) + 0.5)
+		if float64(min(x-t.x, t.x+t.w-1-x))+0.5 < inset {
+			continue
+		}
+		// The selected tab is in front. Otherwise the left tab overlaps
+		// the right, matching the back-to-front order in tabBar.
+		if t.idx == a.Active {
+			return t, true
+		}
+		if !found {
+			hit, found = t, true
+		}
+	}
+	return hit, found
+}
+
+func (a *app) tabBar() {
+	a.fill(a.Width, 0, a.w-a.Width, bar, a.top)
+	a.fill(a.Width, bar-1, a.w-a.Width, 1, a.border)
+	layout, space := layoutBar(a.w, a.Width, a.hasDrafts(), a.win.frame != nil)
+	a.layoutTabs(space)
+	// Inactive tabs and fades stop above the divider. Only the active
+	// tab's curved base extends through it to meet the document.
+	view := a.tabRow.view
+	view.h--
+	a.clip = view
+	s := a.tabList()
+	a.shiftX = s.shift(a.scale)
+	hover, on := a.tabAt(a.mx, a.my)
+	on = on && a.dialog != "close" && a.tabRow.drag == nil
+	var active *tabArea
+	for i := len(a.tabs) - 1; i >= 0; i-- {
+		b := &a.tabs[i]
+		if b.idx == a.Active {
+			active = b
+		} else {
+			a.drawTab(*b, on && hover.idx == b.idx)
+		}
+	}
+	if active != nil {
+		a.clip = a.tabRow.view
+		a.drawTab(*active, on && hover.idx == active.idx)
+	}
+	a.shiftX = scrollShift{}
+	a.tabFades(view, s.visualOffset(), s.limit())
+	a.full()
+	left := a.Width + max(4, min(space, a.tabRow.extent))
+	layout.drag.w += layout.drag.x - left
+	layout.drag.x = left
+	a.strip = layout
+	a.win.setDragArea(layout.drag)
+	a.drawButtons()
+}
+
+func (a *app) drawTab(b tabArea, hover bool) {
+	t := a.Tabs[b.idx]
+	title := a.tabRow.titles[b.idx]
+	// Snap the combined translation once. During auto-scroll the dragged
+	// tab moves exactly against the strip and stays fixed under the mouse.
+	if title.shift != 0 {
+		scroll := a.shiftX
+		a.shiftX.logical -= int(math.Round(title.shift))
+		origin := a.tabRow.view.x + title.x
+		distance := a.wheel.distance(&a.tabRow.offset, 1) - title.shift
+		a.shiftX.physical = a.px(origin) - int(math.Round((float64(origin)-distance)*float64(a.scale)))
+		defer func() { a.shiftX = scroll }()
+	}
+	selected := b.idx == a.Active
+	base, tint, text := a.pane, a.fg.opacity(19), a.dim
+	if selected {
+		base, tint, text = a.bg, a.blue.opacity(45), a.fg
+	} else if hover {
+		base, tint, text = a.hover, a.fg.opacity(23), a.fg
+	}
+	a.tabShape(b.box, base, tint, selected)
+	close := b.closeBox()
+	cx := close.x + close.w/2
+	if hover && close.has(a.mx, a.my) {
+		a.rounded(close, 5, a.fg.opacity(35))
+		a.icon(iconClose, cx, tabMid, a.fg)
+	} else if t.dirty() {
+		a.icon(iconDot, cx, tabMid, a.blue)
+	} else if hover || selected {
+		a.icon(iconClose, cx, tabMid, a.dim)
+	}
+	if title.inset == tabLabel {
+		a.fileIcon(b.x+19, tabMid, t.Name)
+	}
+	font := &a.files
+	if t.Preview && !t.dirty() {
+		font = &a.italic
+	}
+	clip := a.clip
+	a.clip.w = min(clip.w, close.x-clip.x)
+	a.label(font, b.x+title.inset, tabMid+a.fileBaseline, title.label, text)
+	a.clip = clip
+}
+
+// Cache the silhouette, gradient and edge together in the glyph atlas.
+// All tabs reuse the same end caps and repeat the flat center as needed.
+func tabMasks(dpi scale) *image.Alpha {
+	w, h := dpi.px(112), dpi.px(bar)-dpi.px(tabTop)
+	img := image.NewAlpha(image.Rect(0, 0, w, 3*h))
+	s := float64(dpi)
+	for y := 0; y < h; y++ {
+		t := (float64(y) + 0.5) / float64(h)
+		shade := 1 - t*t*(3-2*t)
+		var edge [4]float64
+		for i := range edge {
+			f := (float64(y) + (float64(i)+0.5)/4) / float64(h)
+			edge[i] = tabInset(f*(bar-tabTop)) * s
+		}
+		for x := 0; x < w; x++ {
+			coverage, rim := 0.0, 0.0
+			for _, inset := range edge {
+				d := float64(min(x+1, w-x)) - inset
+				outer := min(1.0, max(0.0, d))
+				coverage += outer
+				rim += outer - min(1.0, max(0.0, d-s))
+			}
+			if y < dpi.px(1) {
+				rim = coverage
+			}
+			i := y*w + x
+			img.Pix[i] = uint8(255*coverage/4 + 0.5)
+			img.Pix[i+w*h] = uint8(255*coverage*shade/4 + 0.5)
+			img.Pix[i+2*w*h] = uint8(255*rim/4 + 0.5)
+		}
+	}
+	return img
+}
+
+func (p *painter) tabShape(b box, base, tint ink, selected bool) {
+	if p.tabMask.w == 0 {
+		p.tabMask = p.cacheMask(tabMasks(p.scale))
+	}
+	m := p.tabMask
+	d := p.drawRect(b)
+	cap := p.px(20)
+	layer := func(row, h int, c ink) {
+		v := m.y + row*d.h
+		p.emit(d.x, d.y, cap, h, m.x, v, c)
+		for x := cap; x < d.w-cap; {
+			w := min(m.w-2*cap, d.w-cap-x)
+			p.emit(d.x+x, d.y, w, h, m.x+cap, v, c)
+			x += w
+		}
+		p.emit(d.x+d.w-cap, d.y, cap, h, m.x+m.w-cap, v, c)
+	}
+	layer(0, d.h, base)
+	layer(1, d.h, tint)
+	if selected {
+		layer(2, d.h, p.blue.opacity(100))
+		layer(0, p.px(2), p.blue)
+	} else {
+		layer(2, d.h, p.fg.opacity(35))
+	}
+}
+
+func (p *painter) tabFades(view box, offset, limit int) {
+	b := p.rect(view)
+	for side, hidden := range [2]int{offset, limit - offset} {
+		if hidden <= 0 {
+			continue
+		}
+		w := min(p.px(tabFade), b.w/4, p.px(hidden*2))
+		for i := 0; i < w; i++ {
+			x := b.x + i
+			if side == 1 {
+				x = b.x + b.w - 1 - i
+			}
+			t := float64(i) / float64(w)
+			p.emit(x, 0, 1, b.h, -1, 0, p.top.opacity(uint8(255*(1-t*t*(3-2*t))+0.5)))
+		}
+	}
+}

@@ -1,0 +1,81 @@
+package main
+
+import "testing"
+
+func TestTitleBarLayout(t *testing.T) {
+	const sidebar = 240
+	for _, width := range []int{540, 619, 620, 1190} {
+		for _, dirty := range []bool{false, true} {
+			b, space := layoutBar(width, sidebar, dirty, true)
+			if space < 64 || sidebar+space != b.drag.x || b.drag.w < 24 {
+				t.Fatalf("width %d dirty %v: tab space %d, drag area %+v", width, dirty, space, b.drag)
+			}
+			right := width
+			for id := closeButton; id > noButton; id-- {
+				r := b.buttons[id]
+				if !dirty && id <= saveAllButton {
+					if r.w != 0 {
+						t.Fatal("save controls with clean tabs")
+					}
+					continue
+				}
+				if r.x+r.w != right || b.hit(r.x, bar/2) != id || b.hit(right-1, bar/2) != id || b.hit(r.x, bar) != noButton {
+					t.Fatalf("bad hit area for button %d: %+v", id, r)
+				}
+				right = r.x
+			}
+			if b.drag.x+b.drag.w != right {
+				t.Fatal("drag area must end where the first button starts")
+			}
+		}
+	}
+	b, space := layoutBar(900, sidebar, false, false)
+	if space != 900-sidebar-40 || b.hit(890, bar/2) != settingsButton {
+		t.Fatal("duplicate controls on a system-decorated window")
+	}
+}
+
+func TestCloseButton(t *testing.T) {
+	a := &app{session: &session{Width: 260}, painter: &painter{w: 1000}}
+	a.strip, _ = layoutBar(a.w, a.Width, true, true)
+	click := func(button, releaseX int) {
+		a.mouse(event{kind: evDown, x: 980, y: 20, button: button})
+		if a.quit {
+			t.Fatal("quit on press")
+		}
+		a.mouse(event{kind: evUp, x: releaseX, y: 20, button: button})
+	}
+	click(3, 980)
+	click(1, 500)
+	if a.quit || a.pressed != noButton {
+		t.Fatal("right click or release outside activated close")
+	}
+	a.dialog = "close"
+	click(1, 980)
+	if !a.quit {
+		t.Fatal("close must still work with a dialog open")
+	}
+}
+
+func TestIconCoverage(t *testing.T) {
+	for _, dpi := range []scale{1, 163.0 / 96, 2} {
+		for id := iconSearch; id < iconCount; id++ {
+			mask := iconMask(id, dpi)
+			visible, smooth := false, false
+			for i, alpha := range mask.Pix {
+				if alpha == 0 {
+					continue
+				}
+				x, y := i%mask.Stride, i/mask.Stride
+				if x == 0 || y == 0 || x == mask.Rect.Dx()-1 || y == mask.Rect.Dy()-1 {
+					t.Fatalf("clipped icon %d at %.2fx", id, dpi)
+				}
+				visible = true
+				smooth = smooth || alpha < 255
+			}
+			if !visible || (id <= iconClose && !smooth) {
+				t.Fatalf("missing icon or edge coverage for %d at %.2fx", id, dpi)
+			}
+		}
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"golang.org/x/image/font"
 	"golang.org/x/image/font/gofont/gomono"
 	"golang.org/x/image/font/opentype"
+	"golang.org/x/image/font/sfnt"
 	"golang.org/x/image/math/fixed"
 	"image"
 	"image/draw"
@@ -13,25 +14,8 @@ import (
 
 type ink uint32
 
-const (
-	bg        ink = 0x17191f
-	pane      ink = 0x121419
-	top       ink = 0x101217
-	border    ink = 0x282c35
-	hover     ink = 0x202530
-	active    ink = 0x263345
-	current   ink = 0x1e222b
-	selection ink = 0x344c6d
-	fg        ink = 0xdadfe9
-	dim       ink = 0x909aaf
-	muted     ink = 0x737f96
-	blue      ink = 0x85bcfa
-	teal      ink = 0x72d6cf
-	purple    ink = 0xc6a0fa
-	green     ink = 0xaddb9a
-	gold      ink = 0xf5c580
-	red       ink = 0xff8795
-)
+// The high byte stores transparency, so plain RGB colors stay opaque.
+func (c ink) opacity(alpha uint8) ink { return c | ink(255-alpha)<<24 }
 
 type box struct{ x, y, w, h int }
 
@@ -50,18 +34,29 @@ type face struct {
 	glyphs map[rune]glyph
 }
 type painter struct {
+	*palette
 	win *window
 	scale
-	w, h              int
-	clip              box
-	penX, penY, nextY int
-	code, ui, small   face
-	cw, lh            int
-	list              []quad
+	w, h                       int
+	clip                       box
+	shiftX, shiftY             scrollShift
+	penX, penY, nextY          int
+	code, ui, small, heading   face
+	files, italic, dialogTitle face
+	fileBaseline               int
+	monoName                   string
+	icons                      [iconCount]box
+	disks                      [24]box
+	tabMask                    box
+	cw, lh                     int
+	list                       []quad
 }
 
 func chooseFont(paths ...string) *opentype.Font {
 	for _, path := range paths {
+		if path == builtInMono {
+			break
+		}
 		if path == "" {
 			continue
 		}
@@ -78,22 +73,48 @@ func newFace(f *opentype.Font, px int) face {
 	v, _ := opentype.NewFace(f, &opentype.FaceOptions{Size: float64(px), DPI: 72, Hinting: font.HintingFull})
 	return face{v, make(map[rune]glyph)}
 }
-func (p *painter) fonts(size int) {
+
+const dejavuMonoPath = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"
+
+func jetBrainsPath() string {
+	home, _ := os.UserHomeDir()
+	return filepath.Join(home, ".local/share/fonts/JetBrainsMono-Regular.ttf")
+}
+
+func (a *app) fonts() {
+	p := a.painter
+	size := a.Font
+	if a.settings != nil {
+		size = a.prefs.FontSize
+	}
 	if p.code.Face != nil {
 		p.code.Close()
 		p.ui.Close()
+		p.files.Close()
 		p.small.Close()
+		p.heading.Close()
+		if p.dialogTitle.Face != nil {
+			p.dialogTitle.Close()
+			p.dialogTitle = face{}
+		}
 	}
-	home, _ := os.UserHomeDir()
-	mono := chooseFont(os.Getenv("QC_FONT"), filepath.Join(home, ".local/share/fonts/JetBrainsMono-Regular.ttf"), "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf")
+	mono := chooseFont(a.prefs.FontFile, os.Getenv("QE_FONT"), os.Getenv("QC_FONT"), jetBrainsPath(), dejavuMonoPath)
+	p.monoName, _ = mono.Name(nil, sfnt.NameIDFamily)
 	sans := chooseFont("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")
 	p.scale = p.win.pixelScale
 	p.code = newFace(mono, p.px(size))
 	p.ui = newFace(sans, p.px(14))
+	p.files = newFace(sans, p.px(a.prefs.FontSize))
+	a.tabRow.titles = nil
+	m := p.files.Metrics()
+	p.fileBaseline = p.logical((m.Ascent - m.Descent).Round()) / 2
+	// Reuse the file face and advances so pinning never moves adjacent tabs.
+	p.italic = face{p.files.Face, make(map[rune]glyph)}
 	p.small = newFace(sans, p.px(12))
-	a, _ := p.code.GlyphAdvance('M')
-	p.cw = max(1, p.logical(a.Round()))
-	p.lh = size*3/2 + 1
+	p.heading = newFace(sans, p.px(25))
+	advance, _ := p.code.GlyphAdvance('M')
+	p.cw = max(1, p.logical(advance.Round()))
+	p.lh = size*a.prefs.LineHeight/100 + 1
 	p.resetAtlas()
 }
 func (p *painter) resetAtlas() {
@@ -102,7 +123,14 @@ func (p *painter) resetAtlas() {
 	p.nextY = 0
 	clear(p.code.glyphs)
 	clear(p.ui.glyphs)
+	clear(p.files.glyphs)
+	clear(p.italic.glyphs)
 	clear(p.small.glyphs)
+	clear(p.heading.glyphs)
+	clear(p.dialogTitle.glyphs)
+	clear(p.icons[:])
+	clear(p.disks[:])
+	p.tabMask = box{}
 }
 func (p *painter) glyph(f *face, r rune) glyph {
 	if g, ok := f.glyphs[r]; ok {
@@ -112,7 +140,42 @@ func (p *painter) glyph(f *face, r rune) glyph {
 	if !ok {
 		dr, mask, pt, adv, _ = f.Glyph(fixed.Point26_6{}, '�')
 	}
-	w, h := dr.Dx(), dr.Dy()
+	g := glyph{left: dr.Min.X, dy: dr.Min.Y, advance: p.logical(adv.Round())}
+	if !dr.Empty() {
+		b := image.NewAlpha(image.Rect(0, 0, dr.Dx(), dr.Dy()))
+		draw.Draw(b, b.Bounds(), mask, pt, draw.Src)
+		if f == &p.italic {
+			b = slant(b)
+			g.left -= dr.Max.Y / 5
+		}
+		g.at = p.cacheMask(b)
+	}
+	f.glyphs[r] = g
+	return g
+}
+
+// Shear the preview glyph once on its way into the atlas. Split coverage
+// between adjacent pixels for fractional offsets at small sizes.
+func slant(src *image.Alpha) *image.Alpha {
+	w, h := src.Rect.Dx(), src.Rect.Dy()
+	out := image.NewAlpha(image.Rect(0, 0, w+(h+4)/5, h))
+	for y := 0; y < h; y++ {
+		shift := h - 1 - y
+		i := y*out.Stride + shift/5
+		f := shift % 5
+		prev := 0
+		for _, alpha := range src.Pix[y*src.Stride:][:w] {
+			out.Pix[i] = uint8((prev*f + int(alpha)*(5-f) + 2) / 5)
+			i++
+			prev = int(alpha)
+		}
+		out.Pix[i] = uint8((prev*f + 2) / 5)
+	}
+	return out
+}
+
+func (p *painter) cacheMask(b *image.Alpha) box {
+	w, h := b.Rect.Dx(), b.Rect.Dy()
 	if p.penX+w > 1024 {
 		p.penX = 0
 		p.penY = p.nextY
@@ -121,17 +184,13 @@ func (p *painter) glyph(f *face, r rune) glyph {
 		p.flush()
 		p.resetAtlas()
 	}
-	g := glyph{box{p.penX, p.penY, w, h}, dr.Min.X, dr.Min.Y, p.logical(adv.Round())}
-	if w*h > 0 {
-		b := image.NewAlpha(image.Rect(0, 0, w, h))
-		draw.Draw(b, b.Bounds(), mask, pt, draw.Src)
-		upload(p.penX, p.penY, w, h, b.Pix)
-		p.penX += w + 1
-		p.nextY = max(p.nextY, p.penY+h+1)
-	}
-	f.glyphs[r] = g
-	return g
+	at := box{p.penX, p.penY, w, h}
+	upload(at.x, at.y, w, h, b.Pix)
+	p.penX += w + 1
+	p.nextY = max(p.nextY, p.penY+h+1)
+	return at
 }
+
 func (p *painter) emit(x, y, w, h, u, v int, c ink) {
 	b := p.rect(p.clip)
 	if x < b.x {
@@ -153,15 +212,26 @@ func (p *painter) emit(x, y, w, h, u, v int, c ink) {
 	}
 	p.list = append(p.list, quad{float32(x), float32(y), float32(w), float32(h), float32(u), float32(v), c})
 }
+
+// Snap each point in unscrolled content coordinates, then translate by a
+// shared integer displacement. Rounding after scrolling would change the
+// gaps between adjacent glyphs and baselines on fractional-DPI displays.
+// The clip in emit stays in window coordinates.
+func (p *painter) drawX(x int) int { return p.px(x+p.shiftX.logical) - p.shiftX.physical }
+func (p *painter) drawY(y int) int { return p.px(y+p.shiftY.logical) - p.shiftY.physical }
+func (p *painter) drawRect(b box) box {
+	x, y := p.drawX(b.x), p.drawY(b.y)
+	return box{x, y, p.drawX(b.x+b.w) - x, p.drawY(b.y+b.h) - y}
+}
 func (p *painter) fill(x, y, w, h int, c ink) {
-	b := p.rect(box{x, y, w, h})
+	b := p.drawRect(box{x, y, w, h})
 	p.emit(b.x, b.y, b.w, b.h, -1, 0, c)
 }
 func (p *painter) char(f *face, r rune, x, y int, c ink) int {
 	g := p.glyph(f, r)
 	b := g.at
 	if b.w != 0 {
-		p.emit(p.px(x)+g.left, p.px(y)+g.dy, b.w, b.h, b.x, b.y, c)
+		p.emit(p.drawX(x)+g.left, p.drawY(y)+g.dy, b.w, b.h, b.x, b.y, c)
 	}
 	return g.advance
 }
@@ -185,33 +255,3 @@ func (p *painter) width(f *face, s string) int {
 }
 func (p *painter) flush() { p.win.batch(p.list); p.list = p.list[:0] }
 func (p *painter) full()  { p.clip = box{0, 0, p.w, p.h} }
-func (p *painter) cross(x, y int, c ink) {
-	for i := -4; i <= 4; i++ {
-		p.fill(x+i, y+i, 2, 1, c)
-		p.fill(x+i, y-i, 2, 1, c)
-	}
-}
-func (p *painter) dot(x, y int, c ink) { p.fill(x-3, y-2, 7, 5, c); p.fill(x-2, y-3, 5, 7, c) }
-func (p *painter) arrow(x, y int, down bool, c ink) {
-	for i := 0; i <= 4; i++ {
-		if down {
-			p.fill(x-4+i, y-2+i, 2, 1, c)
-			p.fill(x+4-i, y-2+i, 2, 1, c)
-		} else {
-			p.fill(x-2+i, y-4+i, 2, 1, c)
-			p.fill(x-2+i, y+4-i, 2, 1, c)
-		}
-	}
-}
-func (p *painter) magnifier(x, y int, c ink) {
-	for i := -5; i <= 5; i++ {
-		for j := -5; j <= 5; j++ {
-			if n := i*i + j*j; n >= 16 && n <= 27 {
-				p.fill(x+i, y+j, 1, 1, c)
-			}
-		}
-	}
-	for i := 3; i <= 7; i++ {
-		p.fill(x+i, y+i, 2, 1, c)
-	}
-}

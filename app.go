@@ -12,7 +12,6 @@ import (
 
 const (
 	bar     = 42
-	entryH  = 27
 	scrollW = 11
 )
 
@@ -21,36 +20,44 @@ type entry struct {
 	dir   bool
 	depth int
 }
-type tabArea struct {
-	box
-	idx int
-}
+
 type app struct {
 	*session
 	*painter
+	prefs                      preferences
+	settings                   *settingsPage
 	saving                     *saveBatch
 	entries                    []entry
 	treeSelect                 int
 	search, field, replacement input
 	focus, dialog, oldPath     string
 	quick                      bool
+	quickClick                 string
 	results                    []result
 	output                     chan result
 	cancel                     context.CancelFunc
 	startSearch                time.Time
 	searchInfo                 string
-	resultRow, resultSelect    int
+	resultSelect               int
+	resultRow                  position
 	tabs                       []tabArea
-	tabStart                   int
+	strip                      barLayout
+	pressed                    barButton
+	dialogPressed, closeFocus  dialogPart
+	findBottom                 bool
+	tabRow                     tabStrip
+	status                     statusBar
+	git                        gitTracker
 	mx, my                     int
 	drag                       string
-	scrollDX, scrollDY         float64
+	wheel                      wheelMotion
+	gesture                    scrollGesture
+	grab                       int
 	notice                     string
 	until, checkpoint          time.Time
 	paint, quit, focused       bool
 	trace                      bool
 	opened                     time.Time
-	windowTitle                string
 	targetLine                 int
 	suppressText               bool
 }
@@ -98,46 +105,56 @@ func (a *app) activeName() string {
 	}
 	return ""
 }
-func (a *app) title() {
-	name := filepath.Base(a.root) + "  —  QC"
-	if t := a.current(); t != nil {
-		name = t.Name + "  —  " + name
-		if t.dirty() {
-			name = "•  " + name
-		}
-	}
-	if name != a.windowTitle {
-		a.win.title(name)
-		a.windowTitle = name
-	}
-}
 func (a *app) open(name string) {
 	if !filepath.IsLocal(name) {
 		a.message("File must be inside the project")
 		return
 	}
+	slot := len(a.Tabs)
 	for i, t := range a.Tabs {
 		if t.Name == name {
 			a.activate(i)
 			return
 		}
+		if t.Preview && !t.dirty() && !a.busy(t) {
+			slot = i
+		}
 	}
-	t := &tab{Name: name}
+	t := &tab{Name: name, Preview: true}
 	a.opened = time.Now()
-	if e := t.load(a.root); e != nil {
+	if e := a.loadTab(t); e != nil {
 		a.message(e.Error())
 		a.opened = time.Time{}
 		return
 	}
-	a.Tabs = append(a.Tabs, t)
-	a.activate(len(a.Tabs) - 1)
+	// Load first so an unreadable file never displaces a working preview.
+	if slot == len(a.Tabs) {
+		a.Tabs = append(a.Tabs, t)
+	} else {
+		if d := a.Tabs[slot].doc; d != nil {
+			d.close()
+		}
+		a.Tabs[slot] = t
+	}
+	a.activate(slot)
+}
+func (a *app) keepPreview() {
+	if t := a.current(); t != nil && t.Preview {
+		t.Preview = false
+		a.paint = true
+	}
 }
 func (a *app) activate(i int) {
+	a.endTabDrag(false)
+	a.tabRow.landing = nil
+	a.status = statusBar{}
+	a.stopScroll()
+	a.drag = ""
 	if i < 0 || i >= len(a.Tabs) {
 		return
 	}
 	a.Active = i
-	a.tabStart = min(a.tabStart, i)
+	a.tabRow.follow = true
 	a.dialog = ""
 	a.focus = "code"
 	a.targetLine = 0
@@ -145,7 +162,7 @@ func (a *app) activate(i int) {
 		a.clearSearch()
 	}
 	t := a.Tabs[i]
-	if e := t.load(a.root); e != nil {
+	if e := a.loadTab(t); e != nil {
 		a.message(e.Error())
 	} else if len(t.doc.conflict) > 0 {
 		a.message("Unresolved edits · Ctrl+Shift+R to review")
@@ -163,21 +180,23 @@ func (a *app) removeTab(i int, discard bool) {
 	if !discard && a.Tabs[i].dirty() {
 		a.activate(i)
 		a.dialog = "close"
+		a.closeFocus = closeSave
 		a.focus = "dialog"
 		return
 	}
 	if d := a.Tabs[i].doc; d != nil {
 		d.close()
 	}
+	follow := a.tabRow.follow || i == a.Active
 	a.Tabs = append(a.Tabs[:i], a.Tabs[i+1:]...)
 	if a.Active > i {
 		a.Active--
 	}
 	a.Active = clamp(a.Active, 0, max(0, len(a.Tabs)-1))
-	a.tabStart = min(a.tabStart, a.Active)
 	a.dialog = ""
 	a.focus = "code"
 	a.activate(a.Active)
+	a.tabRow.follow = follow
 	a.scheduleSearch()
 	a.store()
 }
@@ -193,6 +212,7 @@ func (a *app) store() bool {
 // Check a loaded tab when the window regains focus. Keep the old edit log
 // if the disk file went missing or its replacement cannot be opened.
 func (a *app) checkDisk() {
+	a.git.requested = true
 	for _, t := range a.Tabs {
 		old := t.doc
 		if old == nil || a.busy(t) {
@@ -209,7 +229,7 @@ func (a *app) checkDisk() {
 		}
 		t.capture()
 		t.doc = nil
-		if e := t.load(a.root); e != nil {
+		if e := a.loadTab(t); e != nil {
 			t.doc = old
 			continue
 		}
@@ -222,14 +242,18 @@ func (a *app) checkDisk() {
 	}
 }
 func (a *app) editDone() {
+	a.keepPreview()
 	a.reveal()
 	if a.checkpoint.IsZero() {
 		a.checkpoint = time.Now().Add(450 * time.Millisecond)
 	}
 	a.scheduleSearch()
 }
-func (a *app) visibleRows() int { return max(1, (a.h-bar-6)/a.lh) }
+func (a *app) visibleRows() int { return max(1, (a.contentBottom()-bar-codePad)/a.lh) }
 func (a *app) gutter() int {
+	if !a.prefs.LineNumbers {
+		return 16
+	}
 	digits := 3
 	if d := a.doc(); d != nil {
 		for n := d.root.lines(); n >= 1000; n /= 10 {
@@ -241,22 +265,18 @@ func (a *app) gutter() int {
 func (a *app) codeX() int   { return a.Width + a.gutter() }
 func (a *app) columns() int { return max(1, (a.w-a.codeX()-scrollW)/a.cw) }
 func (a *app) reveal() {
+	a.stopScroll()
 	d := a.doc()
 	if d == nil {
 		return
 	}
-	x, y := d.root.xy(d.main().Head)
-	n := a.visibleRows()
-	cols := a.columns()
-	if y < d.row {
-		d.row = max(0, y-2)
-	} else if y >= d.row+n {
-		d.row = min(y, max(0, y-n+3))
-	}
-	if x < d.col {
-		d.col = max(0, x-3)
-	} else if x >= d.col+cols {
-		d.col = max(0, x-cols+3)
+	x, y := d.root.xy(d.main().Head, d.indent.size())
+	a.editorList().reveal(y, 2)
+	col := x*a.cw - d.col.pixels(a.cw)
+	if col < 0 {
+		d.col = position(max(0, x-3))
+	} else if col+a.cw > a.w-a.codeX()-scrollW {
+		d.col = position(max(0, x-a.columns()+3))
 	}
 	a.paint = true
 }
@@ -282,6 +302,9 @@ func (a *app) scheduleSearch() {
 	a.results = nil
 	a.searchInfo = ""
 	a.resultSelect = -1
+	if a.wheel.pos == &a.resultRow {
+		a.wheel = wheelMotion{}
+	}
 	a.resultRow = 0
 	a.paint = true
 	a.startSearch = time.Time{}
@@ -300,7 +323,7 @@ func (a *app) runSearch() {
 	}
 	drafts := map[string]*tree{}
 	for _, t := range a.Tabs {
-		if t.dirty() && t.load(a.root) == nil {
+		if t.dirty() && a.loadTab(t) == nil {
 			drafts[t.Name] = t.doc.root
 		}
 	}
@@ -359,7 +382,7 @@ func (a *app) jump(i int) {
 	if d.src.ready != nil && v.pos >= initialPages*pageSize {
 		d.pending = v.pos
 	}
-	d.row = max(0, d.root.prefix(v.pos).lines-a.visibleRows()/3)
+	d.row = position(max(0, d.root.prefix(v.pos).lines-a.visibleRows()/3))
 	a.reveal()
 }
 func (a *app) openEntry(i int) {
@@ -397,6 +420,7 @@ func (a *app) finishRename() error {
 		return err
 	}
 	path := filepath.Join(filepath.Dir(a.oldPath), name)
+	a.git.requested = true
 	a.rebuild()
 	for i, e := range a.entries {
 		if e.name == path {
@@ -413,6 +437,9 @@ func (a *app) tick() {
 		a.finishSave(false)
 	}
 	now := time.Now()
+	a.pollGit(now)
+	a.animateScroll(now)
+	a.animateTabs(now)
 	if !a.startSearch.IsZero() && now.After(a.startSearch) {
 		a.runSearch()
 	}
@@ -448,7 +475,7 @@ func (a *app) tick() {
 			}
 			if d.pending >= 0 {
 				if d == a.doc() {
-					d.row = max(0, d.root.prefix(d.pending).lines-a.visibleRows()/3)
+					d.row = position(max(0, d.root.prefix(d.pending).lines-a.visibleRows()/3))
 					d.col = 0
 					a.reveal()
 				}
@@ -464,6 +491,9 @@ func (a *app) wait() int {
 	if a.paint {
 		return 0
 	}
+	if a.scrolling() || !a.tabRow.last.IsZero() {
+		return 1
+	}
 	if a.saving != nil || a.output != nil || !a.startSearch.IsZero() {
 		return 8
 	}
@@ -471,6 +501,9 @@ func (a *app) wait() int {
 		if t.doc != nil && t.doc.src.ready != nil {
 			return 12
 		}
+	}
+	if a.git.result != nil {
+		return 32
 	}
 	if !a.checkpoint.IsZero() || a.notice != "" {
 		return 80

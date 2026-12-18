@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math/bits"
 	"math/rand"
 	"os"
 	"sort"
@@ -13,29 +14,123 @@ import (
 	"unicode/utf8"
 )
 
-// Offsets are bytes. Columns are fixed-pitch cells (a tab occupies four).
-// Prefix sums need one entry per page, independent of the number of lines.
+// Keep tab counts separate from character counts. Switching a document's
+// tab width then needs no changes to its pieces, history or background index.
 const pageSize = 32768
 const initialPages = 8
+const maxTabSize = 8
 
-type counts struct{ lines, cols int }
+type textWidth struct{ chars, tabs int }
 
-func (a counts) plus(b counts) counts  { return counts{a.lines + b.lines, a.cols + b.cols} }
-func (a counts) minus(b counts) counts { return counts{a.lines - b.lines, a.cols - b.cols} }
-func measure(b []byte) counts {
-	n := len(b)
-	for i := 0; i < len(b); {
-		if len(b)-i >= 8 && binary.LittleEndian.Uint64(b[i:])&0x8080808080808080 == 0 {
-			i += 8
-			continue
-		}
-		if b[i]&192 == 128 {
-			n--
-		}
-		i++
-	}
-	return counts{bytes.Count(b, []byte{10}), n + 3*bytes.Count(b, []byte{9})}
+func (w textWidth) cells(size int) int { return w.chars + (size-1)*w.tabs }
+func (w textWidth) plus(v textWidth) textWidth {
+	return textWidth{w.chars + v.chars, w.tabs + v.tabs}
 }
+
+type counts struct {
+	lines int
+	textWidth
+}
+
+func (a counts) plus(b counts) counts {
+	return counts{a.lines + b.lines, a.textWidth.plus(b.textWidth)}
+}
+func (a counts) minus(b counts) counts {
+	return counts{a.lines - b.lines, textWidth{a.chars - b.chars, a.tabs - b.tabs}}
+}
+
+// The longest line can differ for every tab width. Only the first and
+// last lines can change when two ranges meet, including across a CRLF.
+type lineWidths struct {
+	first, tail                 textWidth
+	complete                    [maxTabSize]int
+	multiline, startsLF, endsCR bool
+}
+
+func (a lineWidths) join(b lineWidths) lineWidths {
+	if !a.multiline && a.tail.chars == 0 {
+		return b
+	}
+	if !b.multiline && b.tail.chars == 0 {
+		return a
+	}
+	if b.multiline {
+		joined := a.tail.plus(b.first)
+		if a.endsCR && b.startsLF {
+			joined.chars--
+		}
+		if !a.multiline {
+			a.first = joined
+		}
+		for i := range a.complete {
+			a.complete[i] = max(a.complete[i], b.complete[i], joined.cells(i+1))
+		}
+		a.multiline = true
+		a.tail = b.tail
+	} else {
+		a.tail = a.tail.plus(b.tail)
+	}
+	a.endsCR = b.endsCR
+	return a
+}
+
+func summarize(b []byte) (counts, lineWidths) {
+	var c counts
+	var w lineWidths
+	if len(b) == 0 {
+		return c, w
+	}
+	w.startsLF, w.endsCR = b[0] == '\n', b[len(b)-1] == '\r'
+	start, extra, tabs, plain := 0, 0, 0, 0
+	for base := 0; base < len(b); base += 8 {
+		// Ordinary ASCII takes one cell per byte. Inspect only candidates
+		// for non-ASCII (high bit set) or bytes below 16 (tab and LF).
+		// A borrow can flag extra candidates, so check the actual byte.
+		const high = uint64(0x8080808080808080)
+		var mask uint64
+		if left := len(b) - base; left >= 8 {
+			v := binary.LittleEndian.Uint64(b[base:])
+			mask = (v | (v - 0x1010101010101010)) & high
+		} else {
+			mask = high >> (8 * (8 - left))
+		}
+		for ; mask != 0; mask &= mask - 1 {
+			i := base + bits.TrailingZeros64(mask)/8
+			switch {
+			case b[i] == '\n':
+				width := textWidth{i - start + extra, tabs}
+				c.chars += width.chars + 1
+				c.lines++
+				if i > 0 && b[i-1] == '\r' {
+					width.chars--
+				}
+				if !w.multiline {
+					w.first, w.multiline = width, true
+				}
+				if tabs == 0 {
+					plain = max(plain, width.chars)
+				} else {
+					for j := range w.complete {
+						w.complete[j] = max(w.complete[j], width.cells(j+1))
+					}
+				}
+				start, extra, tabs = i+1, 0, 0
+			case b[i] == '\t':
+				tabs++
+				c.tabs++
+			case b[i]&192 == 128:
+				extra--
+			}
+		}
+	}
+	for i := range w.complete {
+		w.complete[i] = max(w.complete[i], plain)
+	}
+	w.tail = textWidth{len(b) - start + extra, tabs}
+	c.chars += w.tail.chars
+	return c, w
+}
+func measure(b []byte) counts { c, _ := summarize(b); return c }
 
 type page struct {
 	b                             []byte
@@ -60,29 +155,33 @@ func before(a []uint16, end int) int {
 	return sort.Search(len(a), func(i int) bool { return int(a[i]) >= end })
 }
 func (p *page) prefix(n int) counts {
-	return counts{before(p.newlines, n), n + 3*before(p.tabs, n) - before(p.continuations, n)}
+	return counts{before(p.newlines, n), textWidth{n - before(p.continuations, n), before(p.tabs, n)}}
 }
 
+type pageIndex struct {
+	sums   []counts
+	widths []lineWidths // range tree with one leaf per page
+}
 type indexResult struct {
-	sums []counts
-	err  error
+	pageIndex
+	err error
 }
 type source struct {
-	file    *os.File
-	memory  []byte
-	size    int
-	sums    []counts // installed on the UI thread, never read by search workers
-	ready   chan indexResult
-	mu      sync.Mutex
-	pages   [16]*page
-	nums    [16]int
-	readErr error
+	pageIndex // installed on the UI thread, never read by search workers
+	file      *os.File
+	memory    []byte
+	size      int
+	ready     chan indexResult
+	mu        sync.Mutex
+	pages     [16]*page
+	nums      [16]int
+	readErr   error
 }
 
 func inserted(b []byte) *source {
 	s := &source{memory: b, size: len(b)}
 	if len(b) > pageSize {
-		s.sums, _ = s.index((len(b) + pageSize - 1) / pageSize)
+		s.pageIndex, _ = s.index((len(b) + pageSize - 1) / pageSize)
 	}
 	return s
 }
@@ -105,7 +204,7 @@ func openSource(path string) (*source, os.FileInfo, error) {
 	}
 	s := &source{file: f, size: int(st.Size())}
 	pages := (s.size + pageSize - 1) / pageSize
-	s.sums, err = s.index(min(pages, initialPages))
+	s.pageIndex, err = s.index(min(pages, initialPages))
 	if err == nil && s.size > 0 && bytes.IndexByte(s.slice(0, min(s.size, 8192)), 0) >= 0 {
 		err = errors.New("binary file")
 	}
@@ -120,25 +219,73 @@ func openSource(path string) (*source, os.FileInfo, error) {
 	}
 	return s, st, nil
 }
-func (s *source) index(n int) ([]counts, error) {
-	sums := make([]counts, n+1)
+func (s *source) index(n int) (pageIndex, error) {
+	idx := pageIndex{make([]counts, n+1), make([]lineWidths, 2*n)}
+	// Continue the initial index in the background without rereading it.
+	done := len(s.widths) / 2
+	copy(idx.sums, s.sums)
+	copy(idx.widths[n:], s.widths[done:])
 	buf := make([]byte, 8*pageSize)
-	for i := 0; i < n; {
+	for i := done; i < n; {
 		start := i * pageSize
 		b := buf[:min(len(buf), s.size-start)]
 		if s.file == nil {
 			b = s.memory[start : start+len(b)]
 		} else if _, err := s.file.ReadAt(b, int64(start)); err != nil {
-			return nil, err
+			return pageIndex{}, err
 		}
 		for len(b) > 0 && i < n {
 			l := min(len(b), pageSize)
-			sums[i+1] = sums[i].plus(measure(b[:l]))
+			c, w := summarize(b[:l])
+			idx.sums[i+1] = idx.sums[i].plus(c)
+			idx.widths[n+i] = w
 			b = b[l:]
 			i++
 		}
 	}
-	return sums, nil
+	for i := n - 1; i > 0; i-- {
+		idx.widths[i] = idx.widths[2*i].join(idx.widths[2*i+1])
+	}
+	return idx, nil
+}
+
+// An edit can split a piece spanning gigabytes. Only measure the two
+// partial pages, folding precomputed ranges in file order for the middle.
+func (s *source) lineWidths(a, b int) lineWidths {
+	if len(s.sums) == 0 {
+		_, w := summarize(s.memory[a:b])
+		return w
+	}
+	n := len(s.widths) / 2
+	b = min(b, n*pageSize) // exclude the temporary unindexed row
+	var left, right lineWidths
+	if a >= b {
+		return left
+	}
+	if a%pageSize != 0 {
+		end := min(b, (a/pageSize+1)*pageSize)
+		_, left = summarize(s.slice(a, end))
+		a = end
+	}
+	if a == b {
+		return left
+	}
+	if b%pageSize != 0 && b != s.size {
+		start := b - b%pageSize
+		_, right = summarize(s.slice(start, b))
+		b = start
+	}
+	for i, j := n+a/pageSize, n+(b+pageSize-1)/pageSize; i < j; i, j = i/2, j/2 {
+		if i%2 == 1 {
+			left = left.join(s.widths[i])
+			i++
+		}
+		if j%2 == 1 {
+			j--
+			right = s.widths[j].join(right)
+		}
+	}
+	return left.join(right)
 }
 func (s *source) get(k int) *page {
 	s.mu.Lock()
@@ -189,7 +336,7 @@ func (s *source) prefix(n int) counts {
 	if k >= len(s.sums)-1 {
 		v := s.sums[len(s.sums)-1]
 		// The unindexed tail is a temporary final row.
-		v.cols += max(0, n-(len(s.sums)-1)*pageSize)
+		v.chars += max(0, n-(len(s.sums)-1)*pageSize)
 		return v
 	}
 	if r == 0 {
@@ -223,11 +370,12 @@ type piece struct {
 	src         *source
 	lo, hi      int
 	start, span counts
+	widths      lineWidths
 }
 
 func region(s *source, a, b int) piece {
 	first := s.prefix(a)
-	return piece{s, a, b, first, s.prefix(b).minus(first)}
+	return piece{s, a, b, first, s.prefix(b).minus(first), s.lineWidths(a, b)}
 }
 
 type tree struct {
@@ -236,6 +384,7 @@ type tree struct {
 	priority    uint64
 	size        int
 	sum         counts
+	widths      lineWidths
 }
 
 func (t *tree) len() int {
@@ -251,8 +400,21 @@ func (t *tree) stats() counts {
 	return t.sum
 }
 func (t *tree) lines() int { return t.stats().lines + 1 }
+func (t *tree) widestLine(size int) int {
+	if t == nil {
+		return 0
+	}
+	return max(t.widths.complete[size-1], t.widths.tail.cells(size))
+}
 func node(l *tree, p piece, r *tree, priority uint64) *tree {
-	return &tree{l, r, p, priority, l.len() + p.hi - p.lo + r.len(), l.stats().plus(p.span).plus(r.stats())}
+	w := p.widths
+	if l != nil {
+		w = l.widths.join(w)
+	}
+	if r != nil {
+		w = w.join(r.widths)
+	}
+	return &tree{l, r, p, priority, l.len() + p.hi - p.lo + r.len(), l.stats().plus(p.span).plus(r.stats()), w}
 }
 func leaf(p piece) *tree {
 	if p.lo == p.hi {
@@ -288,6 +450,12 @@ func (t *tree) split(at int) (*tree, *tree) {
 	if j > p.hi-p.lo {
 		l, r := t.right.split(j - (p.hi - p.lo))
 		return node(t.left, p, l, t.priority), r
+	}
+	if j == 0 {
+		return t.left, node(nil, p, t.right, t.priority)
+	}
+	if j == p.hi-p.lo {
+		return node(t.left, p, nil, t.priority), t.right
 	}
 	return join(t.left, leaf(region(p.src, p.lo, p.lo+j))), join(leaf(region(p.src, p.lo+j, p.hi)), t.right)
 }
@@ -351,24 +519,24 @@ func (t *tree) end(line int) int {
 	}
 	return max(0, n)
 }
-func (t *tree) xy(n int) (int, int) {
+func (t *tree) xy(n, size int) (int, int) {
 	v := t.prefix(n)
-	return v.cols - t.prefix(t.start(v.lines)).cols, v.lines
+	return v.cells(size) - t.prefix(t.start(v.lines)).cells(size), v.lines
 }
-func (t *tree) offset(line, col int) int {
+func (t *tree) offset(line, col, size int) int {
 	a, b := t.start(line), t.end(line)
 	if col <= 0 || a >= b {
 		return a
 	}
-	left := t.prefix(a).cols
-	if col >= t.prefix(b).cols-left {
+	left := t.prefix(a).cells(size)
+	if col >= t.prefix(b).cells(size)-left {
 		return b
 	}
-	if a+col < b && t.prefix(a+col).cols == left+col && utf8.RuneStart(t.at(a+col)) {
+	if a+col < b && t.prefix(a+col).cells(size) == left+col && utf8.RuneStart(t.at(a+col)) {
 		return a + col
 	}
 	// Byte offsets at rune boundaries only. Tab clicks snap to the next cell boundary.
-	i := a + sort.Search(b-a, func(k int) bool { return t.prefix(a+k).cols >= left+col })
+	i := a + sort.Search(b-a, func(k int) bool { return t.prefix(a+k).cells(size) >= left+col })
 	for i < b && !utf8.RuneStart(t.at(i)) {
 		i++
 	}

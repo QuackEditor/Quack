@@ -22,20 +22,20 @@ func digit(c byte) bool { return c >= '0' && c <= '9' }
 
 // Line-local tokens intentionally tolerate incomplete code. Work is bounded
 // to the visible columns, even on a minified bundle.
-func token(b []byte) (int, ink) {
+func (a *palette) token(b []byte) (int, ink) {
 	c := b[0]
 	if c == '#' || c == '/' && len(b) > 1 && (b[1] == '/' || b[1] == '*') {
-		return len(b), muted
+		return len(b), a.muted
 	}
 	if c == '\'' || c == '"' || c == 96 {
 		for i := 1; i < len(b); i++ {
 			if b[i] == '\\' {
 				i++
 			} else if b[i] == c {
-				return i + 1, green
+				return i + 1, a.green
 			}
 		}
-		return len(b), green
+		return len(b), a.green
 	}
 	if ident(c) {
 		i := 1
@@ -43,105 +43,117 @@ func token(b []byte) (int, ink) {
 			i++
 		}
 		if keywords[string(b[:i])] {
-			return i, purple
+			return i, a.purple
 		}
 		if i < len(b) && b[i] == '(' {
-			return i, blue
+			return i, a.function
 		}
 		if c >= 'A' && c <= 'Z' {
-			return i, teal
+			return i, a.teal
 		}
-		return i, fg
+		return i, a.fg
 	}
 	if digit(c) {
 		i := 1
 		for i < len(b) && (digit(b[i]) || b[i] == '.' || ident(b[i])) {
 			i++
 		}
-		return i, gold
+		return i, a.gold
 	}
 	if bytes.IndexByte([]byte("+-*/%!=&|:<>?"), c) >= 0 {
-		return 1, teal
+		return 1, a.teal
 	}
-	return 1, dim
+	return 1, a.dim
 }
 func (a *app) codeView() {
 	d := a.doc()
 	if d == nil {
 		x, y := a.Width+(a.w-a.Width)/2, a.h/2
 		if t := a.current(); t != nil {
-			a.text(a.Width+20, bar+40, t.problem, red)
+			a.text(a.Width+20, bar+40, t.problem, a.red)
 			return
 		}
-		a.text(x-44, y-54, "QuickCode", fg)
+		a.text(x-a.width(&a.ui, appName)/2, y-54, appName, a.fg)
 		for i, s := range []string{"Open file", "Search project", "Find in file"} {
-			a.text(x-106, y+i*30, s, dim)
-			a.text(x+24, y+i*30, []string{"Ctrl P", "Ctrl Shift F", "Ctrl F"}[i], muted)
+			a.text(x-106, y+i*30, s, a.dim)
+			a.text(x+24, y+i*30, []string{"Ctrl P", "Ctrl Shift F", "Ctrl F"}[i], a.muted)
 		}
 		return
 	}
 	t := d.root
+	size := d.indent.size()
 	x0 := a.codeX()
-	rows := a.visibleRows()
-	cols := a.columns() + 2
-	topLine := d.row
+	s := a.editorList()
+	columns := a.editorColumns()
 	if d.src.ready == nil {
-		d.row = clamp(d.row, 0, max(0, t.lines()-1))
-		topLine = d.row
+		s.bound()
+		columns.bound()
 	}
-	a.clip = box{a.Width + 1, bar, a.w - a.Width - scrollW - 1, a.h - bar}
+	a.shiftY = s.shift(a.scale)
+	origin := s.origin()
+	horizontal := columns.shift(a.scale)
+	scrollX := horizontal.logical
+	leftCol := max(0, scrollX/a.cw)
+	cols := a.columns() + 2
+	a.clip = box{a.Width + 1, bar, a.w - a.Width - scrollW - 1, s.height}
 	q := a.search.text
 	if a.quick {
 		q = ""
 	}
-	if a.dialog == "find" || a.dialog == "replace" {
+	find := a.findOpen()
+	if find {
 		q = a.field.text
 	}
 	act := t.prefix(d.main().Head).lines
-	for i := 0; i <= rows; i++ {
-		line := i + topLine
-		if line >= t.lines() {
+	// Allow one pixel either side for fractional scroll at the clip edge.
+	for line := s.index(bar - 1); line < s.count; line++ {
+		y := origin + line*a.lh
+		if y > bar+s.height {
 			break
 		}
-		y := bar + 6 + i*a.lh
 		baseline := y + (a.lh+a.Font)/2 - 2
-		num := muted
+		num := a.muted
 		if line == act {
-			num = fg
-			a.fill(a.Width+1, y, a.w-a.Width, a.lh, current)
+			num = a.fg
+			if a.prefs.HighlightLine {
+				a.fill(a.Width+1, y, a.w-a.Width, a.lh, a.lineBG)
+			}
 		}
-		str := strconv.Itoa(line + 1)
-		if line == t.lines()-1 && d.src.ready != nil {
-			str = "…"
-		}
-		xx := x0 - 18 - len(str)*a.cw
-		for _, c := range str {
-			a.char(&a.code, c, xx, baseline, num)
-			xx += a.cw
+		if a.prefs.LineNumbers {
+			str := strconv.Itoa(line + 1)
+			if line == t.lines()-1 && d.src.ready != nil {
+				str = "…"
+			}
+			xx := x0 - 18 - len(str)*a.cw
+			for _, c := range str {
+				a.char(&a.code, c, xx, baseline, num)
+				xx += a.cw
+			}
 		}
 		left := t.start(line)
 		end := t.end(line)
-		startCol := t.prefix(left).cols
-		a.clip = box{x0 - 2, bar, a.w - x0 - scrollW + 2, a.h - bar}
+		startCol := t.prefix(left).cells(size)
+		a.shiftX = horizontal
+		a.clip = box{x0 - 2, bar, a.w - x0 - scrollW + 2, s.height}
 		for _, c := range d.carets {
 			if c.empty() || c.hi() <= left || c.lo() > end {
 				continue
 			}
-			l, r := 0, cols+d.col
+			l, r := 0, cols+leftCol
 			if c.lo() > left {
-				l = t.prefix(c.lo()).cols - startCol
+				l = t.prefix(c.lo()).cells(size) - startCol
 			}
 			if c.hi() <= end {
-				r = t.prefix(c.hi()).cols - startCol
+				r = t.prefix(c.hi()).cells(size) - startCol
 			}
-			a.fill(x0+(l-d.col)*a.cw, y, (r-l)*a.cw, a.lh, selection)
+			a.fill(x0+l*a.cw-scrollX, y, (r-l)*a.cw, a.lh, a.selection)
 		}
 		from := left
-		if d.col > 24 {
-			from = t.offset(line, d.col-24)
+		if leftCol > 24 {
+			from = t.offset(line, leftCol-24, size)
 		}
 		b := t.read(from, min(end, from+4*(cols+32)))
-		x := x0 + (t.prefix(from).cols-startCol-d.col)*a.cw
+		x := x0 + (t.prefix(from).cells(size)-startCol)*a.cw - scrollX
 		if len(q) > 0 {
 			j := 0
 			for j < len(b) {
@@ -150,45 +162,52 @@ func (a *app) codeView() {
 					break
 				}
 				k += j
-				first := x + measure(b[:k]).cols*a.cw
-				a.fill(first, y, measure([]byte(q)).cols*a.cw, a.lh, 0x684d29)
+				first := x + measure(b[:k]).cells(size)*a.cw
+				width := measure([]byte(q)).cells(size) * a.cw
+				a.fill(first, y, width, a.lh, a.match)
+				if find && from+k == d.main().lo() && from+k+len(q) == d.main().hi() {
+					a.fill(first, y+a.lh-2, width, 2, a.blue)
+				}
 				j = k + len(q)
 			}
 		}
-		for len(b) > 0 && x < a.w {
-			n, color := token(b)
-			for tok := b[:n]; len(tok) > 0 && x < a.w; {
-				r, l := utf8.DecodeRune(tok)
-				tok = tok[l:]
-				if r == '\t' {
-					x += 4 * a.cw
-					continue
-				}
-				if r > 32 && x >= x0-a.cw {
-					a.char(&a.code, r, x, baseline, color)
-				}
-				x += a.cw
-			}
-			b = b[n:]
-		}
+		a.codeText(b, x, x0, baseline, size)
 		if a.focus == "code" && a.focused {
 			for _, c := range d.carets {
 				if c.Head >= left && c.Head <= end {
-					a.fill(x0+(t.prefix(c.Head).cols-startCol-d.col)*a.cw, y+2, 2, a.lh-4, blue)
+					a.fill(x0+(t.prefix(c.Head).cells(size)-startCol)*a.cw-scrollX, y+2, 2, a.lh-4, a.blue)
 				}
 			}
 		}
-		a.clip = box{a.Width + 1, bar, a.w - a.Width - scrollW - 1, a.h - bar}
+		a.shiftX = scrollShift{}
+		a.clip = box{a.Width + 1, bar, a.w - a.Width - scrollW - 1, s.height}
 	}
+	a.shiftY = scrollShift{}
 	a.full()
-	if t.lines() > rows {
-		h := a.h - bar
-		thumb := max(20, h*rows/t.lines())
-		y := bar + (h-thumb)*min(d.row, t.lines()-rows)/(t.lines()-rows)
-		col := border
+	if y, thumb := s.thumb(); thumb > 0 {
+		col := a.border
 		if a.mx >= a.w-scrollW || a.drag == "scroll" {
-			col = muted
+			col = a.muted
 		}
 		a.fill(a.w-9, y, 7, thumb, col)
+	}
+}
+
+func (a *app) codeText(b []byte, x, x0, baseline, size int) {
+	for len(b) > 0 && x < a.w {
+		n, color := a.token(b)
+		for tok := b[:n]; len(tok) > 0 && x < a.w; {
+			r, l := utf8.DecodeRune(tok)
+			tok = tok[l:]
+			if r == '\t' {
+				x += size * a.cw
+				continue
+			}
+			if r > 32 && x >= x0-a.cw {
+				a.char(&a.code, r, x, baseline, color)
+			}
+			x += a.cw
+		}
+		b = b[n:]
 	}
 }

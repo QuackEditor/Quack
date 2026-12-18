@@ -1,0 +1,277 @@
+package main
+
+import (
+	"context"
+	"crypto/sha256"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+// Higher priority changes win the single dot on a folder.
+type gitKind uint8
+
+const (
+	gitClean gitKind = iota
+	gitIgnored
+	gitUntracked
+	gitAdded
+	gitCopied
+	gitRenamed
+	gitModified
+	gitDeleted
+	gitConflict
+)
+
+type gitMark struct {
+	kind             gitKind
+	staged, unstaged bool
+}
+
+func (m gitMark) label() string {
+	if m.staged && m.unstaged {
+		return "Partly staged"
+	}
+	name := [...]string{"Clean", "Ignored", "Untracked", "Added", "Copied", "Renamed", "Modified", "Deleted", "Conflict"}[m.kind]
+	if m.staged {
+		return name + " · staged"
+	}
+	return name
+}
+
+func (k gitKind) badge() string {
+	return [...]string{"", "", "U", "A", "C", "R", "M", "D", "!"}[k]
+}
+
+func (p *palette) gitColor(k gitKind) ink {
+	switch k {
+	case gitIgnored:
+		return p.muted
+	case gitUntracked, gitAdded:
+		return p.gitNew
+	case gitRenamed, gitCopied:
+		return p.teal
+	case gitModified:
+		return p.gitChanged
+	case gitDeleted, gitConflict:
+		return p.red
+	default:
+		return p.dim
+	}
+}
+
+type gitStatus struct {
+	branch  string
+	dirty   bool
+	base    gitMark // Git may collapse the entire opened subfolder.
+	paths   map[string]gitMark
+	folders map[string]gitKind
+	digest  [sha256.Size]byte
+}
+
+// Names are already clean paths relative to the project root.
+func gitParent(name string) string {
+	if i := strings.LastIndexByte(name, filepath.Separator); i > 0 {
+		return name[:i]
+	}
+	return ""
+}
+
+func (g *gitStatus) mark(name string) gitMark {
+	if g.branch == "" {
+		return gitMark{}
+	}
+	if m, ok := g.paths[name]; ok {
+		return m
+	}
+	// Git can report a whole untracked or ignored directory as one entry.
+	// Only inherit those entries, never the aggregate for a changed sibling.
+	for dir := gitParent(name); dir != ""; dir = gitParent(dir) {
+		if m := g.paths[dir]; m.kind == gitIgnored || m.kind == gitUntracked {
+			return m
+		}
+	}
+	return g.base
+}
+
+func (g *gitStatus) add(name string, m gitMark) {
+	name = filepath.FromSlash(strings.TrimSuffix(name, "/"))
+	if name == "" || name == "." {
+		g.base = m
+		g.dirty = g.dirty || m.kind == gitUntracked
+		return
+	}
+	g.paths[name] = m
+	if m.kind == gitIgnored {
+		return
+	}
+	g.dirty = true
+	for dir := gitParent(name); dir != ""; dir = gitParent(dir) {
+		if g.folders[dir] >= m.kind {
+			break
+		}
+		g.folders[dir] = m.kind
+	}
+}
+
+func trackedMark(xy string) gitMark {
+	m := gitMark{staged: xy[0] != '.', unstaged: xy[1] != '.'}
+	switch {
+	case strings.Contains(xy, "D"):
+		m.kind = gitDeleted
+	case strings.Contains(xy, "R"):
+		m.kind = gitRenamed
+	case strings.Contains(xy, "C"):
+		m.kind = gitCopied
+	case strings.Contains(xy, "A"):
+		m.kind = gitAdded
+	default:
+		m.kind = gitModified
+	}
+	return m
+}
+
+// Porcelain v2 -z uses raw repository-relative names. A rename or copy
+// consumes a second NUL-delimited path. Names can contain spaces and LF.
+func parseGitStatus(data, prefix string) gitStatus {
+	g := gitStatus{paths: make(map[string]gitMark), folders: make(map[string]gitKind)}
+	var oid string
+	for data != "" {
+		var record string
+		record, data, _ = strings.Cut(data, "\x00")
+		if len(record) < 2 {
+			continue
+		}
+		var name string
+		var m gitMark
+		switch record[0] {
+		case '#':
+			if head, ok := strings.CutPrefix(record, "# branch.head "); ok {
+				g.branch = head
+			} else if id, ok := strings.CutPrefix(record, "# branch.oid "); ok {
+				oid = id
+			}
+			continue
+		case '?', '!':
+			name = record[2:]
+			m.kind = gitUntracked
+			if record[0] == '!' {
+				m.kind = gitIgnored
+			}
+		case '1', '2', 'u':
+			fields := 9
+			if record[0] == '2' {
+				fields = 10
+			}
+			if record[0] == 'u' {
+				fields = 11
+			}
+			parts := strings.SplitN(record, " ", fields)
+			if len(parts) != fields || len(parts[1]) != 2 {
+				continue
+			}
+			name = parts[fields-1]
+			if record[0] == 'u' {
+				m.kind = gitConflict
+			} else {
+				m = trackedMark(parts[1])
+			}
+			if record[0] == '2' {
+				var old string
+				old, data, _ = strings.Cut(data, "\x00")
+				if m.kind == gitRenamed && strings.HasPrefix(old, prefix) {
+					g.add(old[len(prefix):], m)
+				}
+			}
+		default:
+			continue
+		}
+		if strings.HasPrefix(name, prefix) {
+			g.add(name[len(prefix):], m)
+		}
+	}
+	if g.branch == "(detached)" {
+		g.branch = "HEAD " + oid[:min(7, len(oid))]
+	}
+	return g
+}
+
+func readGitStatus(ctx context.Context, root string, previous gitStatus) gitStatus {
+	run := func(args ...string) ([]byte, error) {
+		cmd := exec.CommandContext(ctx, "git", append([]string{"--no-optional-locks", "-c", "core.fsmonitor=false"}, args...)...)
+		cmd.Dir = root
+		cmd.WaitDelay = time.Second
+		return cmd.Output()
+	}
+	prefix, err := run("rev-parse", "--show-prefix")
+	if err != nil {
+		return gitStatus{}
+	}
+	data, err := run("status", "--porcelain=v2", "-z", "--branch", "--no-ahead-behind", "--renames", "--untracked-files=normal", "--ignored=matching", "--", ".")
+	if err != nil {
+		return gitStatus{}
+	}
+	digest := sha256.Sum256(data)
+	if previous.digest == digest {
+		return previous
+	}
+	g := parseGitStatus(string(data), strings.TrimSuffix(string(prefix), "\n"))
+	g.digest = digest
+	return g
+}
+
+// The UI owns the last complete snapshot. Coalesce requests during a scan
+// and discard an outdated result if a save or rename overtook it.
+type gitTracker struct {
+	gitStatus
+	requested bool
+	periodic  bool
+	started   time.Time
+	next      time.Time
+	result    chan gitStatus
+	cancel    context.CancelFunc
+}
+
+func (g *gitTracker) stop() {
+	if g.cancel != nil {
+		g.cancel()
+	}
+}
+
+func (a *app) pollGit(now time.Time) {
+	g := &a.git
+	if g.result != nil {
+		select {
+		case status := <-g.result:
+			g.stop()
+			g.cancel, g.result = nil, nil
+			if !g.requested {
+				if g.digest != status.digest {
+					g.gitStatus = status
+					a.paint = true
+					if g.periodic {
+						// Pick up paths created or removed outside the editor.
+						a.rebuild()
+					}
+				}
+				g.next = time.Time{}
+				if status.branch != "" {
+					// Limit background work on large or slow checkouts.
+					g.next = now.Add(max(5*time.Second, 10*now.Sub(g.started)))
+				}
+			}
+		default:
+			return
+		}
+	}
+	if !g.requested && (!a.focused || a.settings != nil || g.next.IsZero() || now.Before(g.next)) {
+		return
+	}
+	g.started, g.periodic, g.requested = now, !g.requested, false
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	result := make(chan gitStatus, 1)
+	g.cancel, g.result = cancel, result
+	root, previous := a.root, g.gitStatus
+	go func() { result <- readGitStatus(ctx, root, previous) }()
+}

@@ -1,0 +1,535 @@
+package main
+
+import (
+	"math"
+	"strings"
+	"testing"
+	"time"
+)
+
+func scrollApp() *app {
+	root := tiny(strings.Repeat(strings.Repeat("x", 130)+"\n", 100))
+	d := &document{root: root, saved: root, carets: []cursor{point(0)}}
+	return &app{
+		prefs:   defaults(),
+		session: &session{Width: 200, Tabs: []*tab{{Name: "file", doc: d}}},
+		painter: &painter{w: 800, h: bar + 147, cw: 10, lh: 25},
+		entries: make([]entry, 100),
+	}
+}
+
+func TestScrollFactor(t *testing.T) {
+	now := time.Unix(100, 0)
+	for _, rate := range []int{30, 60, 120, 144} {
+		a := scrollApp()
+		s := a.editorList()
+		a.prefs.ScrollFactor = 0.30
+		// Input between frames should accumulate, including a reversal.
+		for _, d := range []float64{0.25, 0.5, 0.5, -0.25} {
+			a.wheel.push(s.pos, s.stride, s.limit(), s.height, d, now, a.prefs)
+		}
+		a.animateScroll(now)
+		if got := float64(*s.pos) * float64(s.stride); math.Abs(got-19.2) > 0.001 {
+			t.Fatalf("first frame moved %g instead of 30%% of 64", got)
+		}
+		for i := 1; i <= rate/6; i++ {
+			a.animateScroll(now.Add(time.Duration(i) * time.Second / time.Duration(rate)))
+		}
+		want := 64 * (1 - math.Pow(0.7, 11))
+		if got := float64(*s.pos) * float64(s.stride); math.Abs(got-want) > 0.001 {
+			t.Fatalf("at %d Hz got %g, want %g", rate, got, want)
+		}
+		a.animateScroll(now.Add(time.Second))
+		if s.offset() != 64 || a.scrolling() {
+			t.Fatal("filter did not settle on the target")
+		}
+	}
+}
+
+func TestSmoothTrackpadAndEndpoints(t *testing.T) {
+	for _, factor := range []float64{0, 0.01, 0.3, 0.76, 1} {
+		a := scrollApp()
+		a.prefs.ScrollFactor = factor
+		a.scroll(event{x: a.codeX(), dx: 0.25, dy: -0.5, continuous: true})
+		now := time.Now()
+		if factor < 1 {
+			now = a.wheel.input
+		}
+		a.animateScroll(now)
+		if factor < 1 && (!a.scrolling() || a.editorList().offset() >= 32 || a.doc().col != 0) {
+			t.Fatal("trackpad bypassed filter", factor)
+		}
+		if factor == 1 && a.scrolling() {
+			t.Fatal("factor 1 must be immediate")
+		}
+		a.animateScroll(now.Add(15 * time.Second))
+		if a.editorList().offset() != 32 || a.doc().col != 0 || a.scrolling() {
+			t.Fatal("lost trackpad motion", factor)
+		}
+	}
+}
+
+func TestAxisDebounce(t *testing.T) {
+	a := scrollApp()
+	a.prefs.SmoothScroll = false
+	now := time.Unix(100, 0)
+	e := event{x: a.codeX(), dx: 0.25, dy: -0.5, continuous: true}
+	a.scrollAt(e, now)
+	// A stronger sideways sample during the gesture can't switch axes.
+	e.dx, e.dy = 0.75, -0.125
+	now = now.Add(axisDebounce - time.Millisecond)
+	a.scrollAt(e, now)
+	if a.editorList().offset() != 40 || a.doc().col != 0 {
+		t.Fatal("lost lock during vertical gesture")
+	}
+	now = now.Add(axisDebounce)
+	a.scrollAt(e, now)
+	e.dx, e.dy = 0.125, -0.75
+	a.scrollAt(e, now.Add(time.Millisecond))
+	if a.editorList().offset() != 40 || a.doc().col.pixels(a.cw) != 56 {
+		t.Fatal("new horizontal gesture did not lock")
+	}
+	e.x = 50
+	a.scrollAt(e, now.Add(2*time.Millisecond))
+	if a.sidebarList().offset() != 48 {
+		t.Fatal("moving to the tree should start a fresh gesture")
+	}
+	a.stopScroll()
+	e.dx, e.dy = 1, -0.1
+	a.scrollAt(e, now.Add(3*time.Millisecond))
+	if a.sidebarList().offset() != 48 {
+		t.Fatal("sideways gesture moved the tree")
+	}
+}
+
+func TestQuickScrollTurn(t *testing.T) {
+	for _, smooth := range []bool{false, true} {
+		for _, horizontal := range []bool{false, true} {
+			a := scrollApp()
+			a.prefs.SmoothScroll = smooth
+			a.prefs.ScrollFactor = 0.5
+			a.prefs.OverscrollBounce = false
+			now := time.Unix(100, 0)
+			start, turn := event{x: a.codeX(), dx: 1}, event{x: a.codeX(), dy: -1}
+			first, second := a.editorColumns(), a.editorList()
+			if !horizontal {
+				start, turn = turn, start
+				first, second = second, first
+			}
+			a.scrollAt(start, now)
+			a.animateScroll(now)
+			at := first.offset()
+			a.scrollAt(turn, now.Add(45*time.Millisecond))
+			a.animateScroll(now.Add(time.Second))
+			if at == 0 || first.offset() != at || second.offset() != wheelPixels {
+				t.Fatalf("horizontal first=%v smooth=%v: got %d,%d want %d,%d", horizontal, smooth, first.offset(), second.offset(), at, wheelPixels)
+			}
+		}
+	}
+}
+
+func TestTrackpadTurnWithNoise(t *testing.T) {
+	for _, sidebar := range []bool{false, true} {
+		a := scrollApp()
+		a.prefs.SmoothScroll = false
+		a.prefs.OverscrollBounce = false
+		x, view := a.codeX(), a.editorList()
+		if sidebar {
+			x, view = 80, a.sidebarList()
+		}
+		now := time.Unix(100, 0)
+		// A stray initial horizontal pixel followed by a vertical swipe
+		// with a small persistent sideways component.
+		e := event{x: x, continuous: true, dx: 1.0 / wheelPixels}
+		a.scrollAt(e, now)
+		e.dx, e.dy = 1.5/wheelPixels, -8.0/wheelPixels
+		for i := 1; i <= 30; i++ {
+			a.scrollAt(e, now.Add(time.Duration(i)*8*time.Millisecond))
+			if i >= 2 && view.offset() != i*8 {
+				t.Fatalf("sidebar=%v: after %d samples moved %d pixels", sidebar, i, view.offset())
+			}
+		}
+	}
+}
+
+func TestBlockedScrollDoesNotCaptureGesture(t *testing.T) {
+	a := scrollApp()
+	a.prefs.OverscrollBounce = false
+	a.prefs.SmoothScroll = false
+	now := time.Unix(100, 0)
+	a.scrollAt(event{x: a.codeX(), dx: -0.5}, now)
+	a.scrollAt(event{x: a.codeX(), dx: -0.04, dy: -0.25}, now.Add(8*time.Millisecond))
+	if a.editorList().offset() != 16 || a.doc().col != 0 {
+		t.Fatal("horizontal input at the left edge blocked the vertical swipe")
+	}
+	a.scrollAt(event{x: a.codeX(), dx: 0.25, dy: -0.005}, now.Add(16*time.Millisecond))
+	if a.editorColumns().offset() != 16 || a.editorList().offset() != 16 {
+		t.Fatal("subpixel noise blocked a horizontal turn")
+	}
+}
+
+func TestTinyCrossAxisSamples(t *testing.T) {
+	a := scrollApp()
+	a.prefs.SmoothScroll = false
+	now := time.Unix(100, 0)
+	e := event{x: a.codeX(), continuous: true, dy: -0.125}
+	a.scrollAt(e, now)
+	sideways := event{x: a.codeX(), continuous: true, dx: 0.5 / wheelPixels}
+	a.scrollAt(sideways, now.Add(8*time.Millisecond))
+	a.scrollAt(e, now.Add(16*time.Millisecond))
+	if a.doc().col != 0 || a.editorList().offset() != 16 {
+		t.Fatal("isolated half pixel broke the axis lock")
+	}
+	a.scrollAt(sideways, now.Add(24*time.Millisecond))
+	a.scrollAt(sideways, now.Add(32*time.Millisecond))
+	if a.doc().col.pixels(a.cw) != 1 || a.editorList().offset() != 16 {
+		t.Fatal("lost the start of a slow horizontal turn")
+	}
+}
+
+func TestAxisSwitchStopsFilter(t *testing.T) {
+	a := scrollApp()
+	now := time.Unix(100, 0)
+	a.scrollAt(event{x: a.codeX(), dy: -1}, now)
+	a.animateScroll(now)
+	row := a.doc().row
+	if !a.scrolling() || row == 0 {
+		t.Fatal("expected an unfinished vertical animation")
+	}
+	now = now.Add(axisDebounce)
+	a.scrollAt(event{x: a.codeX(), dx: 1, dy: -0.1}, now)
+	a.animateScroll(now.Add(time.Second))
+	if a.doc().row != row || a.doc().col.pixels(a.cw) != wheelPixels {
+		t.Fatal("vertical animation continued during horizontal scroll")
+	}
+}
+
+func TestHorizontalScrollPastOffscreenLine(t *testing.T) {
+	for _, smooth := range []bool{false, true} {
+		a := scrollApp()
+		a.prefs.SmoothScroll = smooth
+		d := a.doc()
+		d.root = tiny(strings.Repeat("x", 160) + strings.Repeat("\nshort", 100))
+		now := time.Unix(100, 0)
+		scroll := func(dx, dy float64) {
+			a.scrollAt(event{x: a.codeX(), dx: dx, dy: dy, continuous: true}, now)
+			now = now.Add(time.Second)
+			a.animateScroll(now)
+		}
+		scroll(5, 0)
+		scroll(0, -10)
+		if a.editorList().index(bar) < 1 || d.col.pixels(a.cw) != 320 {
+			t.Fatal("expected long line above viewport")
+		}
+		scroll(-0.25, 0)
+		if got := d.col.pixels(a.cw); got != 304 {
+			t.Fatalf("smooth=%t: snapped to %d instead of scrolling left 16 pixels", smooth, got)
+		}
+		scroll(100, 0)
+		if got, want := d.col.pixels(a.cw), (160+3)*a.cw-(a.w-a.codeX()-scrollW); got != want {
+			t.Fatalf("smooth=%t: reached %d instead of document limit %d", smooth, got, want)
+		}
+	}
+}
+
+func TestHorizontalScrollDuringIndexing(t *testing.T) {
+	a := scrollApp()
+	a.prefs.SmoothScroll = false
+	text := strings.Repeat("a\n", initialPages*pageSize/2) + strings.Repeat("x", 300)
+	d, err := loadDoc(fixture(t, "long.txt", text))
+	must(t, err)
+	defer d.close()
+	a.current().doc = d
+	d.col = 100
+	if d.root.widestLine(4) != 1 {
+		t.Fatal("unindexed bytes treated as a single long line")
+	}
+	a.scroll(event{x: a.codeX(), dx: -1})
+	if got := d.col.pixels(a.cw); got != 100*a.cw-wheelPixels {
+		t.Fatal("lost restored horizontal offset while indexing", got)
+	}
+	waitForIndex(t, d)
+	a.scroll(event{x: a.codeX(), dx: 100})
+	if d.root.widestLine(4) != 300 || d.col.pixels(a.cw) != a.editorColumns().limit() {
+		t.Fatal("offscreen line from the background index was ignored")
+	}
+}
+
+func TestFractionalScaleScroll(t *testing.T) {
+	a := scrollApp()
+	a.Font, a.lh = 12, 15
+	a.palette = &themes[0]
+	a.focus, a.focused = "code", true
+	d := a.doc()
+	d.src = &source{}
+	d.root = tiny(strings.Repeat("  xxxxxxxxxxxxxxxxx\n", 100) + strings.Repeat("x", 120))
+	d.carets = []cursor{{d.root.offset(2, 4, 4), d.root.offset(2, 7, 4)}}
+	// Seed the glyph cache to exercise the actual drawing code without GL.
+	a.code.glyphs = make(map[rune]glyph)
+	for _, c := range "0123456789x" {
+		a.code.glyphs[c] = glyph{at: box{0, 0, 5, 9}, dy: -8}
+	}
+	for _, dpi := range []scale{1.25, 1.5, 163.0 / 96, 2} {
+		a.scale = dpi
+		d.row, d.col = 0, 0
+		a.list = nil
+		a.codeView()
+		base := a.list
+		a.list = nil
+		for i := 1; i <= 40; i++ {
+			px := float64(i) / 8
+			d.row, d.col = position(px/float64(a.lh)), position(px/float64(a.cw))
+			a.list = a.list[:0]
+			a.codeView()
+			shift := float32(math.Round(px * float64(dpi)))
+			for j, want := range base {
+				// Compare fully visible rows. The gutter and line highlight
+				// follow the text vertically but stay fixed horizontally.
+				if want.y >= float32(dpi.px(a.contentBottom()-20)) || want.x >= float32(dpi.px(a.w-scrollW)) {
+					continue
+				}
+				want.y -= shift
+				if want.x >= float32(dpi.px(a.codeX())) {
+					want.x -= shift
+				}
+				if got := a.list[j]; got != want {
+					t.Fatalf("scale %g at %g px, quad %d: got %+v want %+v", dpi, px, j, got, want)
+				}
+			}
+		}
+	}
+}
+
+func TestOverscrollBounce(t *testing.T) {
+	for _, smooth := range []bool{false, true} {
+		a := scrollApp()
+		a.prefs.SmoothScroll = smooth
+		a.prefs.OverscrollBounce = true
+		a.settings = &settingsPage{height: 800, menu: box{w: 170, h: 120}, fonts: make([]fontChoice, 20)}
+		views := []scrollList{a.editorList(), a.sidebarList(), a.pageScroll(), a.fontList()}
+		a.search.text = "test"
+		a.results = make([]result, 50)
+		views = append(views, a.sidebarList())
+		for _, s := range views {
+			for _, sign := range []int{-1, 1} {
+				at := 0
+				if sign > 0 {
+					at = s.limit()
+				}
+				s.moveTo(at)
+				start, _ := s.thumb()
+				now := time.Unix(20, 0)
+				a.wheel.push(s.pos, s.stride, s.limit(), s.height, float64(sign*100), now, a.prefs)
+				a.animateScroll(now.Add(45 * time.Millisecond))
+				pull := sign * (s.visualOffset() - at)
+				if pull < 1 || pull > min(48, int(math.Round(float64(s.height)*0.12))) || s.offset() != at {
+					t.Fatal("overscroll must be bounded and visual only", sign, pull, s.offset())
+				}
+				if y, _ := s.thumb(); y != start {
+					t.Fatal("thumb moved past the track")
+				}
+				a.animateScroll(now.Add(100 * time.Millisecond))
+				if got := sign * (s.visualOffset() - at); got < 0 || got >= pull {
+					t.Fatal("not springing back", got, pull)
+				}
+				a.animateScroll(now.Add(210 * time.Millisecond))
+				if s.visualOffset() != at || a.scrolling() {
+					t.Fatal("did not return to edge")
+				}
+			}
+		}
+	}
+}
+
+func TestBounceReturnIgnoresSmoothingLag(t *testing.T) {
+	for _, factor := range []float64{0, 0.01, 0.3, 1} {
+		a := scrollApp()
+		a.h = bar + 720
+		a.prefs.ScrollFactor = factor
+		now := time.Unix(100, 0)
+		a.scrollAt(event{x: a.codeX(), dy: 1}, now)
+		peak := 0.0
+		for i := 0; i <= 12; i++ {
+			a.animateScroll(now.Add(time.Duration(i) * time.Second / 60))
+			peak = max(peak, -a.wheel.stretch)
+		}
+		if peak <= 0 || peak > 13 || a.scrolling() || a.doc().row != 0 {
+			t.Fatalf("factor %g, peak %g, still moving %t", factor, peak, a.scrolling())
+		}
+	}
+}
+
+func TestBounceReversalAndCancellation(t *testing.T) {
+	a := scrollApp()
+	a.prefs.SmoothScroll = false
+	s := a.editorList()
+	a.scroll(event{x: a.codeX(), dx: -2, dy: 2})
+	y := s.visualOffset()
+	if y >= 0 || a.wheel.pixels(&a.doc().col, a.cw) != 0 || a.doc().col != 0 || a.doc().row != 0 {
+		t.Fatal("a tie should bounce only vertically")
+	}
+	a.scroll(event{x: a.codeX(), dy: -1.0 / wheelPixels})
+	if s.visualOffset() != y+1 {
+		t.Fatal("reversal jumped across stretch")
+	}
+	if a.at(a.codeX(), s.origin()+a.lh+1) != a.doc().root.start(1) {
+		t.Fatal("hit test missed stretched row")
+	}
+	a.stopScroll()
+	if s.visualOffset() != 0 || a.scrolling() {
+		t.Fatal("leftover stretch")
+	}
+	a.scroll(event{x: a.codeX(), dx: -2, dy: 1})
+	if s.visualOffset() != 0 || a.wheel.pixels(&a.doc().col, a.cw) >= 0 || a.doc().col != 0 {
+		t.Fatal("horizontal overscroll must be visual only and stay on axis")
+	}
+	a.stopScroll()
+	a.prefs.OverscrollBounce = false
+	a.scroll(event{x: a.codeX(), dx: -2, dy: 2})
+	if a.scrolling() || s.visualOffset() != 0 {
+		t.Fatal("bounce switch ignored")
+	}
+}
+
+func TestPixelScroll(t *testing.T) {
+	a := scrollApp()
+	a.prefs.SmoothScroll = false
+	d := a.doc()
+	for i := 0; i < 4; i++ {
+		a.mouse(event{kind: evWheel, x: a.codeX(), dy: -0.25 / wheelPixels})
+	}
+	if a.editorList().offset() != 1 || a.scrolling() {
+		t.Fatal("fractional deltas should accumulate immediately")
+	}
+	a.scroll(event{x: a.codeX(), dy: -0.5, dx: 0.5})
+	if a.editorList().offset() != 33 || d.col != 0 {
+		t.Fatal("diagonal scroll", d.row, d.col)
+	}
+	a.stopScroll()
+	a.scroll(event{x: a.codeX(), dx: 0.5})
+	// The second line starts two pixels behind the header. Column 4
+	// starts eight pixels to the right of the code area's left edge.
+	x := a.codeX() + 8
+	if a.at(x, bar+22) != d.root.offset(1, 4, 4) || a.at(x, bar+23) != d.root.offset(2, 4, 4) {
+		t.Fatal("hit testing must follow the partial row and column")
+	}
+	a.mouse(event{kind: evDown, x: x, y: bar + 23, clicks: 1})
+	a.mouse(event{kind: evDown, x: x + 10, y: bar, clicks: 1, shift: true})
+	if d.main() != (cursor{d.root.offset(2, 4, 4), d.root.offset(1, 5, 4)}) {
+		t.Fatal("selection", d.main())
+	}
+	a.reveal()
+	if a.editorList().origin()+a.lh < bar {
+		t.Fatal("caret still clipped")
+	}
+}
+
+func TestSidebarPixelScroll(t *testing.T) {
+	a := scrollApp()
+	a.prefs.SmoothScroll = false
+	a.scroll(event{x: 80, dy: -0.25})
+	s := a.sidebarList()
+	if s.offset() != 16 || s.index(bar+15) != 0 || s.index(bar+16) != 1 {
+		t.Fatal("partial tree row")
+	}
+	a.entries[1].name = "second.go"
+	a.mouse(event{kind: evDown, x: 80, y: bar + 16, button: 3})
+	if a.oldPath != "second.go" {
+		t.Fatal("wrong file", a.oldPath)
+	}
+	a.dialog = ""
+	a.search.text = "x"
+	a.results = make([]result, 100)
+	a.scroll(event{x: 80, dy: -0.5})
+	if a.sidebarList().offset() != 32 || a.sidebarList().index(bar) != 1 {
+		t.Fatal("search results")
+	}
+	a.clearSearch()
+	if a.sidebarList().offset() != 16 || a.editorList().offset() != 0 {
+		t.Fatal("scroll leaked between panes")
+	}
+}
+
+func TestWheelMotion(t *testing.T) {
+	a := scrollApp()
+	s := a.editorList()
+	e := event{x: a.codeX(), dy: -1}
+	a.scroll(e)
+	a.animateScroll(a.wheel.input)
+	first := s.offset()
+	if first <= 0 || first >= wheelPixels || !a.scrolling() {
+		t.Fatal("expected an intermediate frame", first)
+	}
+	a.scroll(e)
+	a.animateScroll(a.wheel.input.Add(time.Second))
+	if s.offset() != 2*wheelPixels || a.scrolling() {
+		t.Fatal("dropped wheel movement", s.offset())
+	}
+	e.shift = true
+	a.scroll(e)
+	a.animateScroll(a.wheel.input.Add(time.Second))
+	if a.doc().col.pixels(a.cw) != wheelPixels || s.offset() != 2*wheelPixels {
+		t.Fatal("shift+wheel")
+	}
+}
+
+func TestContinuousScroll(t *testing.T) {
+	a := scrollApp()
+	a.prefs.SmoothScroll = false
+	// Six sub-notch samples from an XI2 trace should move the view even
+	// though the desktop hasn't emitted a compatibility click yet.
+	e := event{kind: evWheel, x: a.codeX(), continuous: true, dy: -0.1015625}
+	for i := 1; i <= 6; i++ {
+		a.mouse(e)
+		if got := a.editorList().offset(); got != (13*i+1)/2 || a.scrolling() {
+			t.Fatalf("sample %d: offset %d", i, got)
+		}
+	}
+	// Even an exact whole unit from the trackpad stays direct. A reversal
+	// must take effect immediately without leaving an animation behind.
+	e.dx, e.dy = 1, -1
+	a.mouse(e)
+	e.dx, e.dy = -0.5, 0.25
+	a.mouse(e)
+	a.animateScroll(time.Now().Add(time.Second))
+	if a.editorList().offset() != 87 || a.doc().col != 0 {
+		t.Fatal("direction change")
+	}
+	e.x, e.dx, e.dy = 50, 0, -1
+	a.mouse(e)
+	if a.sidebarList().offset() != wheelPixels || a.scrolling() {
+		t.Fatal("tree scroll")
+	}
+	a.search.text = "x"
+	a.results = make([]result, 100)
+	a.mouse(e)
+	if a.sidebarList().offset() != wheelPixels || a.scrolling() {
+		t.Fatal("results scroll")
+	}
+	a.settings = &settingsPage{height: 1000}
+	a.mouse(e)
+	if a.pageScroll().offset() != wheelPixels || a.scrolling() {
+		t.Fatal("settings scroll")
+	}
+}
+
+func TestPixelScrollbar(t *testing.T) {
+	a := scrollApp()
+	for _, s := range []scrollList{a.sidebarList(), a.editorList()} {
+		s.moveTo(15)
+		start, h := s.thumb()
+		a.startDrag(s, start+3, "scroll")
+		a.dragList(s, start+3)
+		if s.offset() != 15 {
+			t.Fatal("jump on grab")
+		}
+		a.dragList(s, bar+s.height-h+3)
+		if s.offset() != s.limit() || s.origin()+s.count*s.stride+s.pad != bar+s.height {
+			t.Fatal("bottom row misaligned")
+		}
+		a.dragList(s, bar)
+		if s.offset() != 0 {
+			t.Fatal("overscroll")
+		}
+	}
+}

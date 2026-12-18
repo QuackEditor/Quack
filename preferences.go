@@ -1,0 +1,155 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"io"
+	"math"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sort"
+	"strings"
+)
+
+type preferences struct {
+	Theme, FontFile                          string
+	FontSize, LineHeight                     int
+	LineNumbers, HighlightLine, SmoothScroll bool
+	ScrollFactor                             float64
+	OverscrollBounce                         bool
+}
+
+func defaults() preferences {
+	return preferences{
+		Theme: themes[0].name, FontSize: 16, LineHeight: 150, LineNumbers: true, HighlightLine: true,
+		SmoothScroll: true, ScrollFactor: 0.30, OverscrollBounce: true,
+	}
+}
+
+func scrollFactor(f float64) float64 { return math.Round(max(0, min(1, f))*100) / 100 }
+
+func settingsPath() (string, error) {
+	dir, err := os.UserConfigDir()
+	return filepath.Join(dir, "qe", "settings.json"), err
+}
+
+func loadPreferences() (preferences, error) {
+	p := defaults()
+	path, err := settingsPath()
+	if err != nil {
+		return p, err
+	}
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		// Read previous preferences until the first save under the new name.
+		data, err = os.ReadFile(filepath.Join(filepath.Dir(path), "..", "qc", "settings.json"))
+	}
+	if errors.Is(err, os.ErrNotExist) {
+		return p, nil
+	}
+	if err != nil {
+		return p, err
+	}
+	if err = json.Unmarshal(data, &p); err != nil {
+		return defaults(), err
+	}
+	p.Theme = themeFor(p.Theme).name
+	p.FontSize = clamp(p.FontSize, 10, 36)
+	p.LineHeight = clamp(p.LineHeight, 120, 200)
+	p.ScrollFactor = scrollFactor(p.ScrollFactor)
+	return p, nil
+}
+
+func (p preferences) save() error {
+	path, err := settingsPath()
+	if err != nil {
+		return err
+	}
+	if err = os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		return err
+	}
+	return atomicWrite(path, 0600, func(w io.Writer) error {
+		enc := json.NewEncoder(w)
+		enc.SetIndent("", "  ")
+		return enc.Encode(p)
+	}, nil)
+}
+
+// The project keeps its zoom until the shared default changes. Older
+// sessions used a fixed default of 16.
+func (s *session) setFontBase(size int) {
+	if s.FontBase == 0 {
+		s.FontBase = 16
+	}
+	if s.FontBase != size || s.Font == 0 {
+		s.Font = size
+	}
+	s.FontBase = size
+}
+
+func (a *app) applyPreferences(p preferences, reset bool) {
+	old := a.prefs
+	a.prefs = p
+	a.palette = themeFor(p.Theme)
+	a.setFontBase(p.FontSize)
+	if reset {
+		a.Font = p.FontSize
+	}
+	if reset || p.FontFile != old.FontFile || p.FontSize != old.FontSize || p.LineHeight != old.LineHeight {
+		a.fonts()
+	}
+	a.settings.problem = ""
+	if err := p.save(); err != nil {
+		a.settings.problem = "Could not save settings · " + err.Error()
+	}
+	a.paint = true
+}
+
+type fontChoice struct{ name, path string }
+
+const builtInMono = "builtin:go-mono"
+
+// Defer font discovery to the settings page. The bundled font and the
+// default path work even without fontconfig.
+func installedFonts(selected string) []fontChoice {
+	list := []fontChoice{{"Default", ""}, {"Go Mono", builtInMono}}
+	seen := map[string]bool{"Go Mono": true}
+	add := func(name, path string) {
+		if name != "" && path != "" && !seen[name] {
+			list = append(list, fontChoice{name, path})
+			seen[name] = true
+		}
+	}
+	cmd := exec.Command("fc-list", ":spacing=100:slant=0:weight=80:charset=41", "--format", "%{family[0]}\t%{file}\n")
+	if out, err := cmd.Output(); err == nil {
+		for _, line := range strings.Split(string(out), "\n") {
+			name, path, ok := strings.Cut(line, "\t")
+			ext := strings.ToLower(filepath.Ext(path))
+			if ok && (ext == ".ttf" || ext == ".otf") {
+				add(name, path)
+			}
+		}
+	}
+	if len(list) == 2 {
+		for _, f := range []fontChoice{{"JetBrains Mono", jetBrainsPath()}, {"DejaVu Sans Mono", dejavuMonoPath}} {
+			if _, err := os.Stat(f.path); err == nil {
+				add(f.name, f.path)
+			}
+		}
+	}
+	if selected != "" && selected != builtInMono {
+		found := false
+		for _, f := range list {
+			if f.path == selected {
+				found = true
+				break
+			}
+		}
+		if !found {
+			add(filepath.Base(selected), selected)
+		}
+	}
+	sort.Slice(list[1:], func(i, j int) bool { return list[i+1].name < list[j+1].name })
+	return list
+}

@@ -175,3 +175,31 @@ func TestWriteUsesSnapshot(t *testing.T) {
 		t.Fatal("log not rebased on saved revision")
 	}
 }
+
+func TestPreviousSession(t *testing.T) {
+	base := t.TempDir()
+	t.Setenv("XDG_STATE_HOME", base)
+	root := filepath.Dir(fixture(t, "example.go", "source"))
+	s, err := openSession(root)
+	must(t, err)
+	s.Tabs = []*tab{{Name: "example.go"}}
+	must(t, s.current().load(root))
+	s.doc().typeText("draft ", false)
+	must(t, s.persist())
+	s.close()
+	must(t, os.Rename(filepath.Join(base, "qe"), filepath.Join(base, "qc")))
+	old, err := openSession(root)
+	must(t, err)
+	defer old.close()
+	if old.current() == nil {
+		t.Fatal("missing old tabs")
+	}
+	must(t, old.current().load(root))
+	if contents(old.doc().root) != "draft source" {
+		t.Fatal("missing draft")
+	}
+	if second, err := openSession(root); err == nil {
+		second.close()
+		t.Fatal("lost lock")
+	}
+}

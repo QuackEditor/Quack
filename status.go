@@ -1,0 +1,430 @@
+package main
+
+import (
+	"fmt"
+	"path/filepath"
+	"strconv"
+	"strings"
+)
+
+const statusHeight = 28
+
+type statusBar struct {
+	path, cursor, indent box
+	copied, menu         bool
+	focus                int
+	root                 *tree
+	info, encoding       string
+}
+
+func (a *app) contentBottom() int {
+	if a.settings == nil && (a.doc() != nil || a.git.branch != "") {
+		return a.h - statusHeight
+	}
+	return a.h
+}
+
+var fileTypes = map[string]string{
+	".go": "Go", ".js": "JavaScript", ".jsx": "JSX", ".ts": "TypeScript", ".tsx": "TSX",
+	".mjs": "JavaScript", ".cjs": "JavaScript", ".py": "Python", ".rb": "Ruby", ".php": "PHP",
+	".rs": "Rust", ".java": "Java", ".c": "C", ".cpp": "C++", ".h": "C/C++", ".hpp": "C++", ".cs": "C#",
+	".sh": "Shell", ".bash": "Bash", ".zsh": "Zsh", ".html": "HTML", ".css": "CSS", ".scss": "SCSS",
+	".json": "JSON", ".xml": "XML", ".svg": "SVG", ".md": "Markdown", ".toml": "TOML", ".yaml": "YAML",
+	".yml": "YAML", ".sql": "SQL", ".lua": "Lua", ".zig": "Zig", ".swift": "Swift", ".kt": "Kotlin",
+	".glsl": "GLSL", ".vue": "Vue", ".svelte": "Svelte", ".txt": "Plain text",
+}
+
+func fileType(name string) string {
+	switch filepath.Base(name) {
+	case "go.mod", "go.sum", "go.work":
+		return "Go"
+	case "Makefile", "GNUmakefile":
+		return "Makefile"
+	case "Dockerfile":
+		return "Dockerfile"
+	}
+	if lang := fileTypes[strings.ToLower(filepath.Ext(name))]; lang != "" {
+		return lang
+	}
+	return "Plain text"
+}
+
+func fileSize(n int) string {
+	if n < 1024 {
+		return strconv.Itoa(n) + " B"
+	}
+	value := float64(n) / 1024
+	for _, unit := range []string{"KiB", "MiB", "GiB", "TiB"} {
+		if value < 1024 || unit == "TiB" {
+			return fmt.Sprintf("%.1f %s", value, unit)
+		}
+		value /= 1024
+	}
+	return ""
+}
+
+// Count code points from the index. Selecting an entire large file must
+// never copy the selection or scan its contents on each frame.
+func (d *document) cursorStatus() (string, string) {
+	t := d.root
+	x, y := t.xy(d.main().Head, d.indent.size())
+	pos := fmt.Sprintf("Ln %d, Col %d", y+1, x+1)
+	var detail string
+	if n := len(d.carets); n > 1 {
+		detail = strconv.Itoa(n) + " cursors"
+	}
+	selected := 0
+	for _, c := range d.carets {
+		if !c.empty() {
+			selected += t.prefix(c.hi()).chars - t.prefix(c.lo()).chars
+		}
+	}
+	if selected > 0 {
+		if detail != "" {
+			detail += "  ·  "
+		}
+		detail += strconv.Itoa(selected) + " selected"
+	}
+	return pos, detail
+}
+
+// Scrolling through distant pages must not pull the start of the file
+// back into the page cache on every frame. Edits replace the root.
+func (s *statusBar) fileInfo(d *document) {
+	if s.root == d.root && s.encoding != "" {
+		return
+	}
+	s.root = d.root
+	s.encoding = "UTF-8"
+	if d.root.at(0) == 0xef && d.root.at(1) == 0xbb && d.root.at(2) == 0xbf {
+		s.encoding = "UTF-8 BOM"
+	}
+	lines := strconv.Itoa(d.root.lines()) + " lines"
+	if d.root.lines() == 1 {
+		lines = "1 line"
+	}
+	if d.src != nil && d.src.ready != nil {
+		lines = "Indexing…"
+	}
+	s.info = fileSize(d.root.len()) + "   ·   " + lines
+}
+
+func (a *app) drawBranch(mid, space int) int {
+	if a.git.branch == "" || space < 74 {
+		return 6
+	}
+	name := a.fitName(&a.small, a.git.branch, min(150, space-52))
+	a.icon(iconBranch, 20, mid, a.dim)
+	x := a.note(34, mid+4, name, a.fg) + 14
+	a.fill(x, mid-6, 1, 12, a.border)
+	return x + 5
+}
+
+func (a *app) drawStatus() {
+	s, d := &a.status, a.doc()
+	if d == nil && a.git.branch == "" {
+		*s = statusBar{}
+		return
+	}
+	top := a.contentBottom()
+	mid := top + statusHeight/2
+	a.fill(0, top, a.w, statusHeight, a.top)
+	a.fill(0, top, a.w, 1, a.border)
+	if d == nil {
+		*s = statusBar{}
+		x := a.drawBranch(mid, a.w-190)
+		if a.git.dirty {
+			a.note(x+10, mid+4, "Changes in project", a.gitChanged)
+		} else {
+			a.note(x+10, mid+4, "No changes in project", a.dim)
+		}
+		return
+	}
+	t := a.current()
+	s.fileInfo(d)
+	label := func(b box, text string, color ink, active bool) {
+		if active || !s.menu && b.has(a.mx, a.my) && a.dialog != "close" {
+			a.rounded(b.inset(2), 5, a.hover)
+			color = a.fg
+			if active {
+				color = a.blue
+			}
+		}
+		a.note(b.x+10, mid+4, text, color)
+	}
+	measure := func(text string) int { return a.width(&a.small, text) }
+	pos, detail := d.cursorStatus()
+	width := measure(pos) + 20
+	indentW := measure("Spaces 8") + 39
+	right := a.w - 7
+	reserve := min(150, a.w/4) + width + indentW
+	if a.git.branch != "" {
+		reserve += 100
+	}
+	if detail != "" {
+		reserve += measure(detail) + 16
+	}
+	// Keep the cursor and indentation controls visible as the window shrinks.
+	field := func(text string) {
+		w := measure(text) + 20
+		if right-w >= reserve {
+			right -= w
+			a.note(right+10, mid+4, text, a.dim)
+		}
+	}
+	field(fileType(t.Name))
+	if d.eol == "\r\n" {
+		field("CRLF")
+	} else {
+		field("LF")
+	}
+	field(s.encoding)
+	right -= indentW
+	s.indent = box{right, top, indentW, statusHeight}
+	label(s.indent, d.indent.kind()+" "+strconv.Itoa(d.indent.size()), a.fg, s.menu)
+	a.icon(iconDown, right+indentW-15, mid, a.dim)
+	a.fill(right-1, mid-6, 1, 12, a.border)
+	right -= width + 3
+	s.cursor = box{right, top, width, statusHeight}
+	label(s.cursor, pos, a.fg, false)
+	if detail != "" && right-measure(detail) > 58 {
+		right -= measure(detail) + 10
+		a.note(right, mid+4, detail, a.blue)
+	}
+	right -= 10
+	mark := a.git.mark(t.Name)
+	gitLabel := ""
+	if a.git.branch != "" {
+		gitLabel = mark.label()
+		if right-measure(gitLabel) < 120 {
+			gitLabel = mark.kind.badge()
+		}
+	}
+	markWidth := 0
+	if gitLabel != "" {
+		markWidth = measure(gitLabel) + 12
+	}
+	left := a.drawBranch(mid, right-markWidth-145)
+	space := right - left - markWidth
+	info := s.info
+	if space-measure(info) < 162 {
+		info = ""
+	}
+	name := a.fitName(&a.small, t.Name, max(0, space-measure(info)-64))
+	s.path = box{left, top, max(measure(name), measure("Copied")) + 40, statusHeight}
+	a.clip = box{0, top, right, statusHeight}
+	if !s.menu && s.path.has(a.mx, a.my) {
+		a.rounded(s.path.inset(2), 5, a.hover)
+	}
+	if s.copied {
+		a.icon(iconCheck, left+17, mid, a.blue)
+		a.note(left+32, mid+4, "Copied", a.blue)
+	} else {
+		if t.dirty() {
+			a.icon(iconDot, left+17, mid, a.blue)
+		} else {
+			a.icon(iconFile, left+17, mid, a.dim)
+		}
+		a.note(left+32, mid+4, name, a.fg)
+	}
+	x := s.path.x + s.path.w
+	if gitLabel != "" {
+		a.note(x+5, mid+4, gitLabel, a.gitColor(mark.kind))
+		x += markWidth
+	}
+	if info != "" {
+		x += 9
+		a.fill(x, mid-6, 1, 12, a.border)
+		a.note(x+15, mid+4, info, a.dim)
+	}
+	a.full()
+}
+
+const (
+	indentAuto   = 1
+	indentSpaces = 2
+	indentTabs   = 3
+	indentFirst  = 4
+	indentLast   = indentFirst + maxTabSize - 1
+)
+
+type indentPopup struct {
+	panel   box
+	buttons [indentLast + 1]box
+}
+
+func (a *app) indentLayout() indentPopup {
+	b := a.status.indent
+	x, y := clamp(b.x+b.w/2-144, 10, a.w-298), a.contentBottom()-182
+	l := indentPopup{panel: box{x, y, 288, 174}}
+	l.buttons[indentAuto] = box{x + 156, y + 9, 118, 28}
+	l.buttons[indentSpaces] = box{x + 14, y + 47, 128, 34}
+	l.buttons[indentTabs] = box{x + 146, y + 47, 128, 34}
+	for i := 0; i < maxTabSize; i++ {
+		l.buttons[indentFirst+i] = box{x + 14 + i*33, y + 126, 29, 32}
+	}
+	return l
+}
+
+func (l indentPopup) hit(x, y int) int {
+	for id, b := range l.buttons {
+		if b.has(x, y) {
+			return id
+		}
+	}
+	return 0
+}
+
+func (a *app) drawIndentMenu() {
+	l := a.indentLayout()
+	p := l.panel
+	a.panel(p, 10)
+	a.text(p.x+16, p.y+28, "Indentation", a.fg)
+	a.note(p.x+16, p.y+113, "Tab size", a.dim)
+	d := a.doc()
+	hover := l.hit(a.mx, a.my)
+	for i := indentAuto; i <= indentLast; i++ {
+		b := l.buttons[i]
+		var name string
+		var active bool
+		switch i {
+		case indentAuto:
+			_, custom := a.Indents[a.activeName()]
+			name, active = "Auto-detect", !custom
+		case indentSpaces:
+			name, active = "Spaces", !d.indent.Tabs
+		case indentTabs:
+			name, active = "Tabs", d.indent.Tabs
+		default:
+			name, active = strconv.Itoa(i-indentFirst+1), d.indent.size() == i-indentFirst+1
+		}
+		bg, fg := a.pane, a.dim
+		if active {
+			bg, fg = a.active, a.blue
+		}
+		if hover == i || a.status.focus == i {
+			if active {
+				bg = a.selection
+			} else {
+				bg, fg = a.hover, a.fg
+			}
+		}
+		a.rounded(b, 6, bg)
+		cx, cy := b.x+b.w/2, b.y+b.h/2
+		if i == indentAuto {
+			if active {
+				a.icon(iconCheck, b.x+18, cy, fg)
+				cx += 9
+			}
+			a.note(cx-a.width(&a.small, name)/2, cy+4, name, fg)
+		} else {
+			a.text(cx-a.width(&a.ui, name)/2, cy+5, name, fg)
+		}
+	}
+}
+
+func (a *app) chooseIndent(id int) {
+	if id == indentAuto {
+		a.setIndent(nil)
+		return
+	}
+	value := a.doc().indent
+	switch id {
+	case indentSpaces, indentTabs:
+		value.Tabs = id == indentTabs
+	default:
+		value.Size = id - indentFirst + 1
+	}
+	a.setIndent(&value)
+}
+
+func (a *app) statusKey(e event) {
+	s := &a.status
+	switch e.key {
+	case "Escape":
+		s.menu = false
+	case "Left", "Up", "Right", "Down", "Tab":
+		step := 1
+		if e.key == "Left" || e.key == "Up" || e.key == "Tab" && e.shift {
+			step = -1
+		}
+		if s.focus == 0 {
+			s.focus = indentFirst + a.doc().indent.size() - 1
+		}
+		s.focus = (s.focus-1+step+indentLast)%indentLast + 1
+	case "Return", "Keypad Enter", "Space":
+		if s.focus != 0 {
+			a.chooseIndent(s.focus)
+		}
+		if e.key != "Space" {
+			s.menu = false
+		}
+	default:
+		if len(e.key) == 1 && e.key[0] >= '1' && e.key[0] <= '8' {
+			s.focus = indentFirst + int(e.key[0]-'1')
+			a.chooseIndent(s.focus)
+		}
+	}
+	a.paint = true
+}
+
+func (a *app) statusMouse(e event, wasY int) bool {
+	s := &a.status
+	if a.drag != "" || a.pressed != noButton || a.dialog == "close" || a.dialog == "conflict" || s.indent.w == 0 && a.git.branch == "" {
+		return false
+	}
+	x, y := e.x, e.y
+	if e.kind == evMouse && !s.path.has(x, y) {
+		s.copied = false
+	}
+	if s.menu && e.kind == evDown && !a.indentLayout().panel.has(x, y) {
+		s.menu, a.paint = false, true
+		if s.indent.has(x, y) {
+			return true
+		}
+	}
+	if !s.menu && y < a.contentBottom() {
+		if wasY >= a.contentBottom() {
+			a.paint = true
+		}
+		return false
+	}
+	a.paint = true
+	path, cursor, indent := s.path.has(x, y), s.cursor.has(x, y), s.indent.has(x, y)
+	if e.kind == evMouse {
+		s.focus = 0
+		icon := cursorArrow
+		if s.menu && a.indentLayout().hit(x, y) != 0 || !s.menu && (path || cursor) || indent {
+			icon = cursorHand
+		}
+		if e.resizeCursor != 0 {
+			icon = e.resizeCursor
+		}
+		if a.win != nil {
+			a.win.pointer(icon)
+		}
+	}
+	if e.kind != evDown {
+		return true
+	}
+	if s.menu {
+		if id := a.indentLayout().hit(x, y); id != 0 && e.button == 1 {
+			a.chooseIndent(id)
+		}
+		return true
+	}
+	if e.button == 1 {
+		a.stopScroll()
+		switch {
+		case indent:
+			a.dialog, a.focus = "", "code"
+			s.menu, s.focus = true, 0
+		case cursor:
+			a.prompt("goto")
+		case path:
+			copyText(a.activeName())
+			s.copied = true
+		}
+	}
+	return true
+}

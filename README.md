@@ -14,6 +14,8 @@
   <a href="docs/guide.md#build-and-run">Build from source</a>
 </p>
 
+![QuEdit editing its own duck icon in logo.go with the file tree, seven visible tabs and Git status](docs/quedit.png)
+
 Open a folder with `qe .` and click a file to preview it. Start typing to keep the tab.
 Close the window whenever you like. Your tabs, scroll positions and unsaved edits come back when you reopen the folder.
 
@@ -39,11 +41,11 @@ Run `./quedit/qe path/to/file.go` to open a file directly. See the [guide](docs/
 
 | Executable | Private RAM | Resident RAM | Idle CPU |
 | ---: | ---: | ---: | ---: |
-| 4.07 MiB | 31.7 MiB | 92.6 MiB | 0.23% of one core |
+| 4.07 MiB | 30.9–31.7 MiB | 91.7–92.6 MiB | 0.23–0.27% of one core |
 
-Measured over 60 idle seconds with `main.go` open in this repo on Ubuntu 24.04 x86-64
-with Intel HD 520 graphics. RAM figures are medians. Resident RAM includes private and shared pages.
-CPU includes Git checks. Memory use varies with the graphics driver, window size and files you open.
+Two 60-second idle runs with `main.go` open on Ubuntu 24.04 x86-64 and Intel HD 520 graphics.
+One used a local build and one used the 0.1.0 download. Each run measured median RAM and
+average CPU including Git checks. Resident RAM includes private and shared pages.
 
 ---
 

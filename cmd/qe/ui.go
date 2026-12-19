@@ -416,7 +416,7 @@ func (a *app) render() {
 			a.drawTreeMenu()
 		}
 	}
-	a.flush()
+	a.flush(true)
 	if !a.hasCaret {
 		a.blink = caretBlink{}
 	}

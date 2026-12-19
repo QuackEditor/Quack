@@ -217,7 +217,7 @@ func (p *painter) cachePixels(w, h int, pixels []byte) box {
 	}
 	if p.penY+h > 1024 {
 		p.splitFrame = true
-		p.flush()
+		p.flush(false)
 		p.resetAtlas()
 	}
 	at := box{p.penX, p.penY, w, h}
@@ -319,5 +319,12 @@ func (p *painter) width(f *face, s string) int {
 	}
 	return n
 }
-func (p *painter) flush() { p.win.batch(p.list, p.blink.fade); p.list = p.list[:0] }
-func (p *painter) full()  { p.clip = box{0, 0, p.w, p.h} }
+func (p *painter) flush(final bool) {
+	mask := final && p.win.alpha && p.win.frame != nil && p.win.frame.corners.mask != 0
+	if mask {
+		p.windowCorners()
+	}
+	p.win.batch(p.list, p.blink.fade, mask)
+	p.list = p.list[:0]
+}
+func (p *painter) full() { p.clip = box{0, 0, p.w, p.h} }

@@ -2,6 +2,28 @@ package main
 
 import "testing"
 
+func TestWindowCorners(t *testing.T) {
+	// A fractional-scale drawable can be a pixel smaller than the logical
+	// layout. Each quadrant must still reach its exact physical corner.
+	const w, h = 1193, 791
+	for _, dpi := range []scale{0.75, 1, 1.25, 1.5, 2, 4} {
+		p := painter{scale: dpi, win: &window{pixelW: w, pixelH: h}}
+		r := dpi.px(windowRadius)
+		p.disks[windowRadius] = box{33, 71, 2 * r, 2 * r}
+		p.windowCorners()
+		if len(p.list) != 4 {
+			t.Fatalf("got %d corner masks", len(p.list))
+		}
+		for i, q := range p.list {
+			x, y := i%2, i/2
+			if int(q.x) != x*(w-r) || int(q.y) != y*(h-r) || int(q.w) != r || int(q.h) != r ||
+				int(q.u) != 33+x*r || int(q.v) != 71+y*r {
+				t.Fatalf("corner %d at %gx: %+v", i, dpi, q)
+			}
+		}
+	}
+}
+
 func TestSurfaceMasks(t *testing.T) {
 	for _, dpi := range []scale{0.75, 1, 1.25, 163.0 / 96, 2, 4} {
 		k := lightProfile{dpi.px(7), dpi.px(32)}

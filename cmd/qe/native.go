@@ -2,11 +2,12 @@ package main
 
 /*
 #cgo pkg-config: sdl2
-#cgo linux freebsd netbsd openbsd pkg-config: gl
-#cgo darwin LDFLAGS: -framework OpenGL
-#cgo windows LDFLAGS: -lopengl32 -lcomctl32
+#cgo linux freebsd netbsd openbsd pkg-config: gl xext
+#cgo freebsd netbsd openbsd pkg-config: x11
+#cgo linux pkg-config: xi
+#cgo darwin LDFLAGS: -framework OpenGL -framework AppKit -framework QuartzCore
+#cgo windows LDFLAGS: -lopengl32 -lcomctl32 -ldwmapi
 #define SDL_MAIN_HANDLED
-#cgo linux pkg-config: xi xext
 #define GL_GLEXT_PROTOTYPES 1
 #define SDL_DISABLE_IMMINTRIN_H
 #define SDL_DISABLE_MMINTRIN_H
@@ -34,6 +35,7 @@ static void removeTouchpad(QETouchpad *p) {}
 #endif
 #include <stdlib.h>
 #include "window_x11.h"
+#include "window_corners.h"
 
 static int initVideo(void) {
  SDL_SetMainReady();
@@ -48,7 +50,7 @@ static int initVideo(void) {
 
 // SDL keeps this callback and its data for the lifetime of the window.
 // Coordinates here are SDL window units, independent of the GL drawable.
-typedef struct { SDL_Rect drag, logo; int edge; } Frame;
+typedef struct { SDL_Rect drag, logo; int edge; Corners corners; } Frame;
 static SDL_HitTestResult SDLCALL frameHit(SDL_Window *win, const SDL_Point *p, void *data) {
  const Frame *f = data;
  Uint32 flags = SDL_GetWindowFlags(win);
@@ -56,12 +58,16 @@ static SDL_HitTestResult SDLCALL frameHit(SDL_Window *win, const SDL_Point *p, v
  if (!(flags & SDL_WINDOW_MAXIMIZED)) {
   int w, h;
   SDL_GetWindowSize(win, &w, &h);
-  int left = p->x < f->edge, right = p->x >= w-f->edge;
-  int top = p->y < f->edge, bottom = p->y >= h-f->edge;
-  if (top) return left ? SDL_HITTEST_RESIZE_TOPLEFT : right ? SDL_HITTEST_RESIZE_TOPRIGHT : SDL_HITTEST_RESIZE_TOP;
-  if (bottom) return left ? SDL_HITTEST_RESIZE_BOTTOMLEFT : right ? SDL_HITTEST_RESIZE_BOTTOMRIGHT : SDL_HITTEST_RESIZE_BOTTOM;
-  if (left) return SDL_HITTEST_RESIZE_LEFT;
-  if (right) return SDL_HITTEST_RESIZE_RIGHT;
+  // Keep the diagonal grips reachable after clipping the outermost pixels.
+  int grip = 2*f->edge;
+  if (p->y < grip || p->y >= h-grip) {
+   if (p->x < grip) return p->y < grip ? SDL_HITTEST_RESIZE_TOPLEFT : SDL_HITTEST_RESIZE_BOTTOMLEFT;
+   if (p->x >= w-grip) return p->y < grip ? SDL_HITTEST_RESIZE_TOPRIGHT : SDL_HITTEST_RESIZE_BOTTOMRIGHT;
+  }
+  if (p->y < f->edge) return SDL_HITTEST_RESIZE_TOP;
+  if (p->y >= h-f->edge) return SDL_HITTEST_RESIZE_BOTTOM;
+  if (p->x < f->edge) return SDL_HITTEST_RESIZE_LEFT;
+  if (p->x >= w-f->edge) return SDL_HITTEST_RESIZE_RIGHT;
  }
  return SDL_PointInRect(p, &f->drag) || SDL_PointInRect(p, &f->logo)
      ? SDL_HITTEST_DRAGGABLE : SDL_HITTEST_NORMAL;
@@ -125,11 +131,27 @@ static void setIcon(SDL_Window *win, int size, const void *pixels) {
  SDL_SetWindowIcon(win, icon);
  SDL_FreeSurface(icon);
 }
-static void attributes(void){
- glVertexAttribPointer(0,4,GL_UNSIGNED_SHORT,GL_FALSE,16,(void*)0);
- glVertexAttribPointer(1,2,GL_SHORT,GL_FALSE,16,(void*)8);
- glVertexAttribIPointer(2,1,GL_UNSIGNED_INT,16,(void*)12);
+static void attributes(uintptr_t offset){
+ glVertexAttribPointer(0,4,GL_UNSIGNED_SHORT,GL_FALSE,16,(void*)offset);
+ glVertexAttribPointer(1,2,GL_SHORT,GL_FALSE,16,(void*)(offset+8));
+ glVertexAttribIPointer(2,1,GL_UNSIGNED_INT,16,(void*)(offset+12));
+}
+static void initAttributes(void){
+ attributes(0);
  for(int i=0;i<3;i++){glEnableVertexAttribArray(i);glVertexAttribDivisor(i,1);}
+}
+static void surfaceBlend(void) {
+#ifdef SDL_VIDEO_DRIVER_WAYLAND
+ // Translucent glyphs and overlays must not punch holes in the window.
+ glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+#endif
+}
+static void maskCorners(GLsizei count) {
+ attributes((uintptr_t)count*16);
+ glBlendFunc(GL_ZERO, GL_SRC_ALPHA);
+ glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, 4);
+ surfaceBlend();
+ attributes(0);
 }
 */
 import "C"
@@ -153,6 +175,7 @@ type window struct {
 	screen, caretFade       C.GLint
 	lastFade                float32
 	batchCount              C.GLsizei
+	alpha, batchMask        bool
 	mapTexture              bool
 	cursors                 [cursorCount]*C.SDL_Cursor
 	cursor                  int
@@ -195,8 +218,11 @@ func (w *window) next(ms int) (event, bool) {
 		return event{}, false
 	}
 	e := event{kind: int(r.kind), x: w.layoutScale.logical(int(r.x)), y: w.layoutScale.logical(int(r.y)), button: int(r.button), clicks: int(r.clicks), ctrl: r.mod&C.QE_CONTROL != 0, shift: r.mod&C.KMOD_SHIFT != 0, alt: r.mod&C.KMOD_ALT != 0, dx: float64(r.scrollX), dy: float64(r.scrollY)}
-	if e.kind == evWindow && w.followMonitor {
-		w.updateDPI()
+	if e.kind == evWindow {
+		if w.followMonitor {
+			w.updateDPI()
+		}
+		w.updateCorners()
 	} else if e.kind == evWheel {
 		e.continuous = r.continuous != 0
 		if r.continuous == C.QE_PAN_PIXELS {
@@ -249,6 +275,20 @@ func (w *window) setDragArea(area box) {
 func (w *window) maximized() bool {
 	return C.SDL_GetWindowFlags(w.handle)&(C.SDL_WINDOW_MAXIMIZED|C.SDL_WINDOW_FULLSCREEN) != 0
 }
+
+const windowRadius = 9
+
+func (w *window) updateCorners() {
+	if w.frame == nil {
+		return
+	}
+	r := w.layoutScale.px(windowRadius)
+	if w.maximized() {
+		r = 0
+	}
+	C.updateCorners(w.handle, &w.frame.corners, C.int(r))
+}
+
 func (w *window) toggleMaximize() {
 	if C.SDL_GetWindowFlags(w.handle)&C.SDL_WINDOW_FULLSCREEN != 0 {
 		C.SDL_SetWindowFullscreen(w.handle, 0)
@@ -380,30 +420,42 @@ func newWindow(title string, saved windowGeometry, maximized, fullscreen bool) (
 	label := C.CString(title)
 	defer C.free(unsafe.Pointer(label))
 	startup("DPI")
-	win := C.SDL_CreateWindow(label, C.int(frame.x), C.int(frame.y), C.int(width), C.int(height), flags)
+	var win *C.SDL_Window
+	var ctx C.SDL_GLContext
+	if driver == "wayland" {
+		bounds := C.SDL_Rect{x: C.int(frame.x), y: C.int(frame.y), w: C.int(width), h: C.int(height)}
+		win = C.alphaWindow(label, bounds, flags, &ctx)
+	}
+	alpha := win != nil
 	if win == nil {
-		return nil, sdlError()
+		win = C.SDL_CreateWindow(label, C.int(frame.x), C.int(frame.y), C.int(width), C.int(height), flags)
+		if win == nil {
+			return nil, sdlError()
+		}
 	}
 	img := appIcon(128)
 	C.setIcon(win, C.int(img.Rect.Dx()), unsafe.Pointer(&img.Pix[0]))
 	C.SDL_SetWindowMinimumSize(win, C.int(min(width, factor.px(540))), C.int(min(height, factor.px(300))))
 	startup("window")
-	ctx := C.SDL_GL_CreateContext(win)
 	if ctx == nil {
-		return nil, sdlError()
+		ctx = C.SDL_GL_CreateContext(win)
+		if ctx == nil {
+			return nil, sdlError()
+		}
 	}
 	if missing := C.qeLoadOpenGL(); missing != nil {
 		return nil, fmt.Errorf("OpenGL 3.3 required: missing %s", C.GoString(missing))
 	}
 	startup("context")
-	w := &window{handle: win, context: ctx, layoutScale: factor, pixelScale: factor, followMonitor: followMonitor}
+	w := &window{handle: win, context: ctx, layoutScale: factor, pixelScale: factor, followMonitor: followMonitor, alpha: alpha}
 	w.frame = C.installFrame(win, C.int(factor.px(4)))
 	w.touchpad = C.installTouchpad(win)
 	if w.touchpad != nil {
 		startup("DirectManipulation")
 	}
 	w.x11 = C.installX11(win)
-	if driver == "x11" {
+	w.updateCorners()
+	if driver == "x11" || alpha {
 		C.SDL_ShowWindow(win)
 	}
 	if !traceStart.IsZero() && w.x11 != nil && w.x11.opcode != 0 {
@@ -523,7 +575,7 @@ func (w *window) initGL() error {
 	C.glBindVertexArray(vao)
 	C.glGenBuffers(1, &vbo)
 	C.glBindBuffer(C.GL_ARRAY_BUFFER, vbo)
-	C.attributes()
+	C.initAttributes()
 	C.glGenTextures(1, &tex)
 	C.glBindTexture(C.GL_TEXTURE_2D, tex)
 	C.glTexImage2D(C.GL_TEXTURE_2D, 0, C.GL_R8, 1024, 1024, 0, C.GL_RED, C.GL_UNSIGNED_BYTE, nil)
@@ -531,7 +583,11 @@ func (w *window) initGL() error {
 	C.glTexParameteri(C.GL_TEXTURE_2D, C.GL_TEXTURE_MAG_FILTER, C.GL_NEAREST)
 	C.glPixelStorei(C.GL_UNPACK_ALIGNMENT, 1)
 	C.glEnable(C.GL_BLEND)
-	C.glBlendFunc(C.GL_SRC_ALPHA, C.GL_ONE_MINUS_SRC_ALPHA)
+	if w.alpha {
+		C.surfaceBlend()
+	} else {
+		C.glBlendFunc(C.GL_SRC_ALPHA, C.GL_ONE_MINUS_SRC_ALPHA)
+	}
 	return nil
 }
 func upload(x, y, w, h int, pix []byte) {
@@ -554,7 +610,7 @@ func (w *window) uploadMap(first int, pixels []byte) {
 	C.glTexSubImage2D(C.GL_TEXTURE_2D, 0, 0, C.int(first), mapCols, C.int(len(pixels)/mapStride), C.GL_RGBA, C.GL_UNSIGNED_BYTE, unsafe.Pointer(&pixels[0]))
 	C.glActiveTexture(C.GL_TEXTURE0)
 }
-func (w *window) batch(q []quad, fade float32) {
+func (w *window) batch(q []quad, fade float32, mask bool) {
 	width, height := w.pixelW, w.pixelH
 	if len(q) == 0 {
 		return
@@ -563,6 +619,10 @@ func (w *window) batch(q []quad, fade float32) {
 	C.glUniform2f(w.screen, C.float(width), C.float(height))
 	C.glBufferData(C.GL_ARRAY_BUFFER, C.GLsizeiptr(uintptr(len(q))*unsafe.Sizeof(q[0])), unsafe.Pointer(&q[0]), C.GL_STREAM_DRAW)
 	w.batchCount = C.GLsizei(len(q))
+	w.batchMask = mask
+	if mask {
+		w.batchCount -= 4
+	}
 	w.drawBatch(fade)
 }
 func (w *window) drawBatch(fade float32) {
@@ -571,6 +631,9 @@ func (w *window) drawBatch(fade float32) {
 		w.lastFade = fade
 	}
 	C.glDrawArraysInstanced(C.GL_TRIANGLE_STRIP, 0, 4, w.batchCount)
+	if w.batchMask {
+		C.maskCorners(w.batchCount)
+	}
 }
 func (w *window) present() {
 	C.SDL_GL_SwapWindow(w.handle)

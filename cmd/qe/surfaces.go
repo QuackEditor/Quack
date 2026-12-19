@@ -22,11 +22,7 @@ func (p *painter) rounded(b box, r int, c ink) {
 		p.fill(b.x, b.y, b.w, b.h, c)
 		return
 	}
-	disk := p.disks[r]
-	if disk.w == 0 {
-		disk = p.cacheMask(diskMask(p.px(r), false))
-		p.disks[r] = disk
-	}
+	disk := p.disk(r)
 	d := p.drawRect(b)
 	// At fractional scales the two halves can round up to one pixel
 	// more than the box. Trim the middle so translucent caps never stack.
@@ -38,6 +34,28 @@ func (p *painter) rounded(b box, r int, c ink) {
 		p.emit(x, d.y+n, n, d.h-2*n, -1, 0, c)
 		p.emit(x, d.y, n, n, u, disk.y, c)
 		p.emit(x, d.y+d.h-n, n, n, u, disk.y+disk.h-n, c)
+	}
+}
+
+func (p *painter) disk(r int) box {
+	if p.disks[r].w == 0 {
+		p.disks[r] = p.cacheMask(diskMask(p.px(r), false))
+	}
+	return p.disks[r]
+}
+
+// These four quads multiply the final framebuffer by the disk's coverage.
+// Use physical bounds so fractional scaling can't leave a one-pixel seam.
+func (p *painter) windowCorners() {
+	d := p.disk(windowRadius)
+	r := d.w / 2
+	for y := 0; y <= 1; y++ {
+		for x := 0; x <= 1; x++ {
+			p.list = append(p.list, quad{
+				uint16(x * (p.win.pixelW - r)), uint16(y * (p.win.pixelH - r)),
+				uint16(r), uint16(r), int16(d.x + x*r), int16(d.y + y*r), 0,
+			})
+		}
 	}
 }
 

@@ -8,6 +8,7 @@ import (
 	"golang.org/x/image/math/fixed"
 	"image"
 	"image/draw"
+	"math"
 	"os"
 	"path/filepath"
 	"unicode/utf8"
@@ -49,7 +50,7 @@ type painter struct {
 	monoName                   string
 	icons                      [iconCount]box
 	disks                      [24]box
-	tabMask                    box
+	tabMask, selectionMask     box
 	cw, lh                     int
 	list                       []quad
 }
@@ -138,6 +139,7 @@ func (p *painter) resetAtlas() {
 	clear(p.icons[:])
 	clear(p.disks[:])
 	p.tabMask = box{}
+	p.selectionMask = box{}
 }
 func (p *painter) glyph(f *face, r rune) glyph {
 	if g, ok := f.glyphs[r]; ok {
@@ -179,6 +181,27 @@ func slant(src *image.Alpha) *image.Alpha {
 		out.Pix[i] = uint8((prev*f + 2) / 5)
 	}
 	return out
+}
+
+// The optional inverse disk supplies antialiased inside corners without
+// painting over the active line or other backgrounds.
+func diskMask(r int, withInverse bool) *image.Alpha {
+	w := 2 * r
+	if withInverse {
+		w *= 2
+	}
+	img := image.NewAlpha(image.Rect(0, 0, w, 2*r))
+	for y := 0; y < 2*r; y++ {
+		for x := 0; x < 2*r; x++ {
+			d := math.Hypot(float64(x-r)+0.5, float64(y-r)+0.5)
+			alpha := uint8(255 * min(1.0, max(0.0, float64(r)+0.5-d)))
+			img.Pix[y*w+x] = alpha
+			if withInverse {
+				img.Pix[y*w+x+2*r] = 255 - alpha
+			}
+		}
+	}
+	return img
 }
 
 func (p *painter) cacheMask(b *image.Alpha) box {

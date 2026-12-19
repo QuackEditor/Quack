@@ -264,13 +264,14 @@ func TestFractionalScaleScroll(t *testing.T) {
 	d.src = &source{}
 	d.root = tiny(strings.Repeat("  xxxxxxxxxxxxxxxxx\n", 100) + strings.Repeat("x", 120))
 	d.carets = []cursor{{d.root.offset(2, 4, 4), d.root.offset(2, 7, 4)}}
-	// Seed the glyph cache to exercise the actual drawing code without GL.
+	// Seed the glyph and selection masks to exercise drawing without GL.
 	a.code.glyphs = make(map[rune]glyph)
 	for _, c := range "0123456789x" {
 		a.code.glyphs[c] = glyph{at: box{0, 0, 5, 9}, dy: -8}
 	}
 	for _, dpi := range []scale{1.25, 1.5, 163.0 / 96, 2} {
 		a.scale = dpi
+		a.selectionMask = box{w: 4 * a.selectionRadius()}
 		d.row, d.col = 0, 0
 		a.list = nil
 		a.codeView()

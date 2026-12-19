@@ -1,7 +1,6 @@
 package main
 
 import (
-	"image"
 	"math"
 	"strconv"
 )
@@ -12,13 +11,7 @@ const fontRow = 30
 func (p *painter) rounded(b box, r int, c ink) {
 	disk := p.disks[r]
 	if disk.w == 0 {
-		n := 2 * p.px(r)
-		img := image.NewAlpha(image.Rect(0, 0, n, n))
-		for i := range img.Pix {
-			x, y := float64(i%n-n/2)+0.5, float64(i/n-n/2)+0.5
-			img.Pix[i] = uint8(255 * min(1.0, max(0.0, float64(n)/2+0.5-math.Hypot(x, y))))
-		}
-		disk = p.cacheMask(img)
+		disk = p.cacheMask(diskMask(p.px(r), false))
 		p.disks[r] = disk
 	}
 	d := p.drawRect(b)

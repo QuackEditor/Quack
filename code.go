@@ -123,6 +123,7 @@ func (a *app) codeView() {
 	kind := syntaxFor(a.activeName())
 	state := d.syntaxAt(kind, h.sourceLine(firstRow), a.palette)
 	var guides guideRun
+	var selection selectionRun
 	showGuides := a.prefs.IndentGuides && leftCol < guideLevels*size
 	for row := firstRow; row < s.count; row++ {
 		y := origin + row*a.lh
@@ -165,22 +166,16 @@ func (a *app) codeView() {
 		} else {
 			from, b = t.visibleText(line, left, end, leftCol, cols, size)
 		}
-		if showGuides {
-			depth := guides.levels(t, left, from, size, b)
-			a.drawGuides(x0-scrollX, y, size, depth)
-		}
 		for _, c := range d.carets {
 			if c.empty() || c.hi() <= left || c.lo() > end {
 				continue
 			}
-			l, r := 0, cols+leftCol
-			if c.lo() > left {
-				l = t.prefix(c.lo()).cells(size) - startCol
-			}
-			if c.hi() <= end {
-				r = t.prefix(c.hi()).cells(size) - startCol
-			}
-			a.fill(x0+l*a.cw-scrollX, y, (r-l)*a.cw, a.lh, a.selection)
+			above, span, below := selection.spans(t, h, c, line, left, end, size)
+			a.drawSelection(x0-scrollX, y, above, span, below)
+		}
+		if showGuides {
+			depth := guides.levels(t, left, from, size, b)
+			a.drawGuides(x0-scrollX, y, size, depth)
 		}
 		x := x0 + (t.prefix(from).cells(size)-startCol)*a.cw - scrollX
 		if len(q) > 0 {

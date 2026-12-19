@@ -1,6 +1,6 @@
 # QuEdit guide
 
-QuEdit is a small Go code editor for [Linux, macOS, Windows and FreeBSD](../README.md#downloads), with source builds for [NetBSD and OpenBSD](#netbsd-and-openbsd). Click a file in the tree to open it. Type in the top left field to search the project. Press `Esc` to return to the same tree position.
+QuEdit is a small Go code editor for [Linux, macOS, Windows, FreeBSD, NetBSD and OpenBSD](../README.md#downloads). Click a file in the tree to open it. Type in the top left field to search the project. Press `Esc` to return to the same tree position.
 
 ## Build and run
 
@@ -264,4 +264,4 @@ The benchmark reports startup and click-to-view times through buffer swap. It sc
 
 ## Releases
 
-The [build workflow](../.github/workflows/release.yml) runs the Linux test suite on x86-64 and ARM64 for pull requests and pushes to `main`. A version tag such as `v0.5.0` builds native archives for Linux, macOS, Windows and FreeBSD. The [desktop tests](gui-testing.md) check the unpacked applications and report any limits on native input or capture. The workflow collects all seven archives and their SHA-256 checksums in a draft release. Review the results, check the downloads and edit the notes before publishing.
+The [build workflow](../.github/workflows/release.yml) runs the Linux test suite on x86-64 and ARM64 for pull requests and pushes to `main`. A version tag such as `v0.6.0` builds native archives for Linux, macOS, Windows, FreeBSD, NetBSD and OpenBSD. The [desktop tests](gui-testing.md) check the unpacked applications and report any limits on native input or capture. The workflow collects all eleven archives and their SHA-256 checksums in a draft release. Review the results, check the downloads and edit the notes before publishing.

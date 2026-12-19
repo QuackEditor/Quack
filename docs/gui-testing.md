@@ -32,9 +32,9 @@ The hosted machines can use software OpenGL. The summary names the renderer. The
 
 ## NetBSD and OpenBSD
 
-Run [BSD desktop tests](../.github/workflows/bsd.yml) to build from source in NetBSD 11.1 and OpenBSD 8.0 guests on amd64 and arm64. The Ubuntu hosts use QEMU with emulated ARM CPUs. Each guest runs the rename and session tests, packages the native executable and exercises the unpacked application on Xvfb with software OpenGL.
+Run [BSD desktop tests](https://github.com/quedit/quedit/actions/workflows/bsd.yml) to build from source in NetBSD 11.1 and OpenBSD 8.0 guests on amd64 and arm64. The Ubuntu hosts use QEMU with emulated ARM CPUs. Each guest runs the rename and session tests, packages the native executable and exercises the unpacked application on Xvfb with software OpenGL.
 
-The suite uses XTEST mouse and keyboard events and reads the X display. It checks clipboard text in both directions with `xclip`, compares saved bytes, opens a project search result and uses **Open** on a PNG to check the path received by a temporary registered desktop handler. Inspect the screenshots, recording, `qe.log` and `result.json` in the evidence artifact. A blocked desktop fails this workflow.
+The suite uses XTEST mouse and keyboard events and reads the X display. It checks clipboard text in both directions with `xclip`, compares saved bytes, opens a project search result and uses **Open** on a PNG to check the path received by a temporary registered desktop handler. Inspect the screenshots, recording, `qe.log` and `result.json` in the evidence artifact. A blocked desktop fails this workflow. Each passing guest uploads its tested archive as a `package-<os>-<cpu>` artifact. The release workflow calls these four jobs on version tags.
 
 Linux developers can exercise the fallback with `go test -race -tags bsdrename ./...`. This checks the move algorithm locally. BSD file flags and the native graphics stack require the guests.
 
@@ -46,5 +46,6 @@ Extract the Actions download, then extract the archive inside it. Use a graphica
 - **Windows** includes the matching DLLs and ripgrep. Keep them alongside the unsigned executable and run `.\quedit\qe.exe .` from PowerShell.
 - **Ubuntu** uses system libraries. Follow the [Linux installation instructions](../README.md#linux) with the archive from Actions.
 - **FreeBSD** uses system libraries. Install them with `pkg install sdl2 harfbuzz freetype2 mesa-libs mesa-dri libglvnd ripgrep dejavu fontconfig glib xdg-utils`, then run `./quedit/qe .` in an X session.
+- **NetBSD and OpenBSD** use system libraries in an X11 session. Follow the [NetBSD](../README.md#netbsd) or [OpenBSD](../README.md#openbsd) setup instructions.
 
-Manual runs produce temporary CI builds. [Build and release](https://github.com/quedit/quedit/actions/workflows/release.yml) runs the same suite on the seven versioned packages before creating a release draft. [GitHub’s Actions terms](https://docs.github.com/en/site-policy/github-terms/github-terms-for-additional-products-and-features#actions) prohibit remote desktops. This workflow provides automated tests with read-only repository access. It exposes no network service and needs no user-provided secrets.
+Manual runs produce temporary CI builds. [Build and release](https://github.com/quedit/quedit/actions/workflows/release.yml) runs the same suite on all eleven versioned packages before creating a release draft. [GitHub’s Actions terms](https://docs.github.com/en/site-policy/github-terms/github-terms-for-additional-products-and-features#actions) prohibit remote desktops. This workflow provides automated tests with read-only repository access. It exposes no network service and needs no user-provided secrets.

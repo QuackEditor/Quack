@@ -35,61 +35,97 @@ Close the window whenever you like. Your tabs, scroll positions and unsaved edit
 
 <a name="downloads"></a>
 
-## 📥 Download QuEdit
+## 📥 Download QuEdit 0.6.0
 
 | Platform | x64 | ARM64 | Setup |
 | --- | --- | --- | --- |
-| 🐧 Linux | [Intel / AMD](https://github.com/quedit/quedit/releases/latest/download/quedit-linux-amd64.tar.gz) | [ARM64](https://github.com/quedit/quedit/releases/latest/download/quedit-linux-arm64.tar.gz) | [Install](#linux) |
-| 🍎 macOS | [Intel](https://github.com/quedit/quedit/releases/latest/download/quedit-darwin-amd64.zip) | [Apple Silicon](https://github.com/quedit/quedit/releases/latest/download/quedit-darwin-arm64.zip) | [Install](#macos) |
-| 🪟 Windows | [Intel / AMD](https://github.com/quedit/quedit/releases/latest/download/quedit-windows-amd64.zip) | [ARM64](https://github.com/quedit/quedit/releases/latest/download/quedit-windows-arm64.zip) | [Install](#windows) |
-| 😈 FreeBSD | [Intel / AMD](https://github.com/quedit/quedit/releases/latest/download/quedit-freebsd-amd64.tar.gz) | — | [Install](#freebsd) |
+| 🐧 Linux | [Intel / AMD](https://github.com/quedit/quedit/releases/download/v0.6.0/quedit-linux-amd64.tar.gz) | [ARM64](https://github.com/quedit/quedit/releases/download/v0.6.0/quedit-linux-arm64.tar.gz) | [Install](#linux) |
+| 🍎 macOS | [Intel](https://github.com/quedit/quedit/releases/download/v0.6.0/quedit-darwin-amd64.zip) | [Apple Silicon](https://github.com/quedit/quedit/releases/download/v0.6.0/quedit-darwin-arm64.zip) | [Install](#macos) |
+| 🪟 Windows | [Intel / AMD](https://github.com/quedit/quedit/releases/download/v0.6.0/quedit-windows-amd64.zip) | [ARM64 · experimental](https://github.com/quedit/quedit/releases/download/v0.6.0/quedit-windows-arm64.zip) | [Install](#windows) |
+| 😈 FreeBSD | [Intel / AMD](https://github.com/quedit/quedit/releases/download/v0.6.0/quedit-freebsd-amd64.tar.gz) | — | [Install](#freebsd) |
+| 🚩 NetBSD | [Intel / AMD](https://github.com/quedit/quedit/releases/download/v0.6.0/quedit-netbsd-amd64.tar.gz) | [ARM64](https://github.com/quedit/quedit/releases/download/v0.6.0/quedit-netbsd-arm64.tar.gz) | [Install](#netbsd) |
+| 🐡 OpenBSD | [Intel / AMD](https://github.com/quedit/quedit/releases/download/v0.6.0/quedit-openbsd-amd64.tar.gz) | [ARM64](https://github.com/quedit/quedit/releases/download/v0.6.0/quedit-openbsd-arm64.tar.gz) | [Install](#openbsd) |
 
-For NetBSD and OpenBSD on amd64 and arm64, [build from source](docs/guide.md#netbsd-and-openbsd).
-
-[What’s new in v0.5.0](https://github.com/quedit/quedit/releases/tag/v0.5.0) · [SHA-256 checksums](https://github.com/quedit/quedit/releases/latest/download/SHA256SUMS)
+[What’s new in v0.6.0](https://github.com/quedit/quedit/releases/tag/v0.6.0) · [SHA-256 checksums](https://github.com/quedit/quedit/releases/download/v0.6.0/SHA256SUMS)
 
 QuEdit needs OpenGL 3.3 and a [system monospace font](docs/guide.md#scaling-and-fonts). Install Git for change markers and inline diffs.
 
+### macOS
+
+Unzip the download, drag **QuEdit.app** to **Applications** and open it once. The app includes its libraries and ripgrep. It’s ad hoc signed and hasn’t been notarized. If macOS can’t verify the developer, review [Apple’s guidance for opening downloaded apps](https://support.apple.com/en-us/102445).
+
+To use `qe` from any folder in Terminal, add this line to `~/.zshrc` (or `~/.bash_profile` for Bash).
+
+```sh
+alias qe='/Applications/QuEdit.app/Contents/MacOS/qe'
+```
+
+Open a new terminal tab and run `qe -version`, then `qe .` in your project.
+
+### Windows
+
+1. Choose **Extract All**. Move the extracted `quedit` folder somewhere permanent, such as `%LOCALAPPDATA%\QuEdit`. Keep `qe.exe`, `rg.exe` and the DLLs together.
+2. Search Start for **Edit environment variables for your account**. Under **User variables**, select **Path → Edit → New** and paste the full path of the folder containing `qe.exe`. Confirm with **OK**.
+3. Open a new PowerShell or Command Prompt window. Run `qe -version`, then `qe .` from any project.
+
+Windows may warn about the unsigned executable. The ARM64 build is experimental because the [hosted runner can block native input](docs/gui-testing.md#test-environments).
+
 ### Linux
 
-On Ubuntu 24.04 or newer, run these commands from your downloads folder. For ARM64, replace `amd64` with `arm64`.
+On Ubuntu 24.04 or newer, install the dependencies, then [install the downloaded archive](#unix-install).
 
 ```sh
 sudo apt install libsdl2-2.0-0 libgl1 libx11-6 libxext6 libxi6 ripgrep xdg-utils \
   libharfbuzz0b libfreetype6 fonts-noto-color-emoji fonts-firacode fonts-dejavu-core fontconfig libglib2.0-bin
-tar -xzf quedit-linux-amd64.tar.gz
-install -Dm755 quedit/qe ~/.local/bin/qe
-~/.local/bin/qe -install-desktop
 ```
-
-Open QuEdit from your applications menu. With `~/.local/bin` on your `PATH`, run `qe .` in any project.
-
-### macOS
-
-Unzip the download, drag **QuEdit.app** to **Applications** and open it. The app includes its libraries and ripgrep. It’s ad hoc signed and hasn’t been notarized. If macOS can’t verify the developer, review [Apple’s guidance for opening downloaded apps](https://support.apple.com/en-us/102445).
-
-To open the current project from Terminal, run `/Applications/QuEdit.app/Contents/MacOS/qe .`.
-
-### Windows
-
-Choose **Extract All** and keep `qe.exe`, `rg.exe` and the DLLs together in the `quedit` folder. Double-click **qe.exe**, or run `.\quedit\qe.exe .` from PowerShell in the folder where you extracted the ZIP. Windows may show a publisher warning because the executable is unsigned.
-
-The ARM64 build is experimental. It passed internal checks, but the [Windows ARM64 runner blocked native input](docs/gui-testing.md#test-environments).
 
 ### FreeBSD
 
-On FreeBSD 15.2 amd64, install the dependencies as root.
+On FreeBSD 15.2 amd64, run this as root, then [install the archive](#unix-install) as your regular user in an X session.
 
 ```sh
 pkg install sdl2 harfbuzz freetype2 mesa-libs mesa-dri libglvnd ripgrep dejavu fontconfig glib xdg-utils
 ```
 
-From your desktop session, extract and run QuEdit as your regular user.
+### NetBSD
+
+On NetBSD 11.1, install the [X11 sets](docs/guide.md#netbsd-and-openbsd) and configure the pkgsrc binary repository for your CPU. Run this as root, then [install the archive](#unix-install) as your regular user.
 
 ```sh
-tar -xzf quedit-freebsd-amd64.tar.gz
-./quedit/qe .
+pkg_add SDL2 harfbuzz ripgrep dejavu-ttf xdg-utils glib2
 ```
+
+Make sure `/usr/pkg/bin` and `/usr/X11R7/bin` are on your `PATH` for ripgrep, desktop helpers and fonts.
+
+### OpenBSD
+
+On OpenBSD 8.0, include the X11 sets during installation. Run this as root, then [install the archive](#unix-install) as your regular user.
+
+```sh
+pkg_add sdl2 harfbuzz ripgrep xdg-utils glib2
+```
+
+On NetBSD and OpenBSD, folder renames are non-atomic. If a move stops partway through, follow the [recovery instructions](docs/guide.md#renames-and-recovery).
+
+<a name="unix-install"></a>
+
+### Install `qe` on Linux and BSD
+
+In your downloads folder, replace the example filename with the archive you chose above.
+
+```sh
+tar -xzf quedit-linux-amd64.tar.gz
+mkdir -p "$HOME/.local/bin"
+install -m 755 quedit/qe "$HOME/.local/bin/qe"
+```
+
+To run `qe` from any folder, add this line to `~/.profile` for sh or ksh, `~/.bashrc` for Bash, or `~/.zshrc` for Zsh.
+
+```sh
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+Run the same `export` command in your current shell. Check `qe -version`, then open a project with `qe .` or a file with `qe path/to/file`. On Linux, run `qe -install-desktop` to add QuEdit to the applications menu.
 
 <a name="footprint"></a>
 

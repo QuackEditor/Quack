@@ -45,7 +45,17 @@ class SelectionTest(unittest.TestCase):
             with self.subTest(items=items), self.assertRaises(ValueError):
                 resolve(*args)
 
-    @patch.dict(os.environ, GITHUB_SHA="current")
+    @patch.dict(os.environ, GITHUB_SHA="current", GITHUB_REF_TYPE="tag", GITHUB_REF_NAME="v0.5.0")
+    def test_release(self):
+        for target in ("linux-amd64", "linux-arm64", "windows-arm64", "darwin-amd64", "freebsd-amd64"):
+            selected = resolve(target, "source", "", "30")
+            self.assertEqual(selected["version"], "0.5.0")
+            if target.startswith("linux-"):
+                self.assertIn("24.04", selected["runner"])
+        with patch.dict(os.environ, GITHUB_REF_NAME="v0.5.0-dev"), self.assertRaises(ValueError):
+            resolve("linux-amd64", "source", "", "30")
+
+    @patch.dict(os.environ, GITHUB_SHA="current", GITHUB_REF_TYPE="branch")
     def test_inputs(self):
         args = ["linux-amd64", "source", "", "30"]
         self.assertEqual(resolve(*args)["runner"], "ubuntu-26.04")

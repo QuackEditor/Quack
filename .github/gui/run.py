@@ -49,7 +49,16 @@ if system == "windows":
     # Check package dependencies before adding the CI-only software GL driver.
     prefix = Path(env["TOOLCHAIN"])
     env["PATH"] = os.pathsep.join([str(Path(env["SYSTEMROOT"])/"System32"), env["SYSTEMROOT"]])
-    sp.check_call([exe, "-version"], env=env, timeout=30)
+elif system == "darwin":
+    env["PATH"] = "/usr/bin:/bin:/usr/sbin:/sbin"
+
+version = sp.check_output([exe, "-version"], env=env, timeout=30, text=True).strip()
+print("Package version:", version, flush=True)
+if os.getenv("QE_VERSION") and version != "QuEdit " + os.environ["QE_VERSION"]:
+    raise ValueError(f"Incorrect package version: {version!r}")
+(OUT / "version.txt").write_text(version + "\n")
+
+if system == "windows":
     mesa = next(prefix.rglob("opengl32.dll"))
     print("Test driver:", mesa)
     shutil.copy(mesa, exe.parent)
@@ -60,11 +69,6 @@ if system == "windows":
         shutil.copy(dependency, exe.parent)
         windows_dlls(dependency, prefix, exe.parent)
     env["GALLIUM_DRIVER"] = "llvmpipe"
-elif system == "darwin":
-    env["PATH"] = "/usr/bin:/bin:/usr/sbin:/sbin"
-    sp.check_call([exe, "-version"], env=env)
-else:
-    sp.check_call([exe, "-version"], env=env)
 
 code = sp.call([sys.executable, HERE/"suite.py", exe, OUT/"native"], env=env, timeout=220)
 native = OUT / "native/result.json"

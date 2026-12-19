@@ -1,4 +1,4 @@
-"""Package a native test build in the same layout used for artifact tests."""
+"""Build the native archives used by desktop tests and GitHub releases."""
 import hashlib
 import io
 import os
@@ -69,7 +69,7 @@ def windows_dlls(exe, prefix, dest):
             shutil.copytree(directory, dest/"licenses"/directory.name, dirs_exist_ok=True)
 
 
-def mac_app(root):
+def mac_app(root, version):
     lib = Path(".mac-deps")
     contents = root / "Contents"
     resources = contents / "Resources"
@@ -79,6 +79,8 @@ def mac_app(root):
     plist = dict(CFBundleExecutable="qe", CFBundleName="QuEdit", CFBundlePackageType="APPL",
                  CFBundleIdentifier="org.quedit.qe", CFBundleVersion="1", CFBundleIconFile="qe",
                  NSHighResolutionCapable=True)
+    if version:
+        plist.update(CFBundleVersion=version, CFBundleShortVersionString=version)
     (contents/"Info.plist").write_bytes(plistlib.dumps(plist))
     icons = Path("qe.iconset")
     icons.mkdir(exist_ok=True)
@@ -123,13 +125,18 @@ def build(target, dest):
     base = root/"Contents/MacOS" if system == "darwin" else root
     base.mkdir(parents=True)
     exe = base / ("qe.exe" if system == "windows" else "qe")
+    version = os.getenv("QE_VERSION")
     flags = "-s -w" + (" -H windowsgui" if system == "windows" else "")
+    if version:
+        if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
+            raise ValueError("Invalid release version")
+        flags += " -X main.appVersion=" + version
     sp.check_call(["go", "build", "-trimpath", "-ldflags", flags, "-o", exe, "./cmd/qe"])
     docs = root
     if system == "windows":
         windows_dlls(exe, Path(os.environ["TOOLCHAIN"]), base)
     if system == "darwin":
-        docs = mac_app(root)
+        docs = mac_app(root, version)
     if system in ("darwin", "windows"):
         ripgrep(base, arch)
     for doc in ("LICENSE", "THIRD_PARTY_NOTICES"):

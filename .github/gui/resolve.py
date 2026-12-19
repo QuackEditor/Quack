@@ -1,6 +1,7 @@
 """Resolve a manual request. Only reuse packages produced on trusted main."""
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -35,6 +36,14 @@ def resolve(target, mode, run_id, timeout):
     if mode == "source":
         if run_id:
             raise ValueError("Clear the prior run ID to build from source")
+        if os.getenv("GITHUB_REF_TYPE") == "tag":
+            tag = os.environ["GITHUB_REF_NAME"]
+            if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tag):
+                raise ValueError("Expected a release tag like v0.5.0")
+            selection["version"] = tag[1:]
+            # Keep the release glibc baseline independent of the GUI test images.
+            if target.startswith("linux-"):
+                selection["runner"] = "ubuntu-24.04-arm" if target == "linux-arm64" else "ubuntu-24.04"
         return selection
     if mode != "artifact" or not run_id.isascii() or not run_id.isdecimal():
         raise ValueError("Enter the numeric GitHub Actions run ID that built the package")

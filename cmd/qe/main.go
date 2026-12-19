@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"os"
@@ -30,6 +31,7 @@ func run(ready *os.File) error {
 	desktop := flag.Bool("install-desktop", false, "install the Linux desktop launcher for this executable")
 	flag.Usage = func() {
 		fmt.Fprintln(os.Stderr, "Usage: qe [options] [folder | file | ssh://[user@]host[:port]/folder]")
+		fmt.Fprintln(os.Stderr, "Run qe to choose a project or qe . to open the current folder.")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -59,11 +61,22 @@ func run(ready *os.File) error {
 	if runtime.GOOS != "windows" && ready == nil && !*wait && !*trace {
 		return launchDetached(os.Args[1:])
 	}
-	s, file, e := openProject(flag.Arg(0))
-	if e != nil {
-		return e
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	s := &session{}
+	var file string
+	if flag.NArg() != 0 {
+		var err error
+		s, file, err = openProjectContext(ctx, flag.Arg(0))
+		if err != nil {
+			return err
+		}
 	}
-	defer s.close()
+	defer func() {
+		if s.root != "" {
+			s.close()
+		}
+	}()
 	a, e := newApp(s, file, *maximized, *fullscreen)
 	if e != nil {
 		return e
@@ -88,12 +101,26 @@ func run(ready *os.File) error {
 		ready.WriteString(startupOK)
 		ready.Close()
 	}
+	if a.welcome != nil {
+		if !a.waitForProject(ctx, cancel, stop) {
+			return nil
+		}
+		s = a.session
+		a.render()
+	}
+	recentSaved := make(chan error, 1)
+	go func() { recentSaved <- rememberProject(s.root) }()
 	for {
 		a.tick()
 		a.paintFrame(time.Now())
 		select {
 		case <-stop:
 			a.quit = true
+		case err := <-recentSaved:
+			recentSaved = nil
+			if err != nil {
+				a.notify(iconWarning, "Could not update recent projects · "+err.Error())
+			}
 		default:
 		}
 		if a.quit && a.saving == nil && a.copying == nil && a.moving == nil && !a.trashing() {
@@ -102,6 +129,9 @@ func run(ready *os.File) error {
 			}
 			win.rememberWindow(s)
 			if a.store() {
+				if recentSaved != nil {
+					<-recentSaved
+				}
 				return nil
 			}
 			a.quit = false
@@ -176,6 +206,10 @@ func run(ready *os.File) error {
 }
 
 func openProject(arg string) (*session, string, error) {
+	return openProjectContext(context.Background(), arg)
+}
+
+func openProjectContext(ctx context.Context, arg string) (*session, string, error) {
 	if strings.HasPrefix(arg, "ssh:") {
 		r, err := parseSSH(arg)
 		if err != nil {
@@ -187,7 +221,10 @@ func openProject(arg string) (*session, string, error) {
 		}
 		s.remote = r
 		r.multiplex()
-		r.initial, err = r.list(s.Expanded)
+		r.conn, err = r.connect(ctx)
+		if err == nil {
+			r.initial, err = r.list(s.Expanded)
+		}
 		if err != nil {
 			s.close()
 			return nil, "", fmt.Errorf("open %s: %w", r.url, err)
@@ -216,6 +253,27 @@ func openProject(arg string) (*session, string, error) {
 	return s, file, e
 }
 
+func (s *session) title() string {
+	if s.remote != nil {
+		return s.remote.title
+	}
+	if s.root == "" {
+		return appName
+	}
+	return filepath.Base(s.root)
+}
+
+func (a *app) loadProject(file string) {
+	a.setFontBase(a.prefs.FontSize)
+	a.rebuild()
+	if file != "" {
+		a.open(file)
+	} else {
+		a.activate(a.Active)
+	}
+	a.opened = time.Time{}
+}
+
 // SDL and GL stay on the locked main thread. The loader owns the session
 // until it hands it off, so the first directory scan overlaps driver startup.
 func newApp(s *session, file string, maximized, fullscreen bool) (*app, error) {
@@ -233,21 +291,15 @@ func newApp(s *session, file string, maximized, fullscreen bool) (*app, error) {
 		if a.prefs.FontFile != fonts.path {
 			a.prefs.FontFile = ""
 		}
-		a.setFontBase(a.prefs.FontSize)
-		a.rebuild()
-		if file != "" {
-			a.open(file)
+		if s.root == "" {
+			a.setFontBase(a.prefs.FontSize)
+			a.welcome = newWelcome()
 		} else {
-			a.activate(a.Active)
+			a.loadProject(file)
 		}
-		a.opened = time.Time{}
 		loaded <- a
 	}()
-	title := filepath.Base(s.root)
-	if s.remote != nil {
-		title = s.remote.title
-	}
-	win, err := newWindow(title, s.Window, maximized, fullscreen)
+	win, err := newWindow(s.title(), s.Window, maximized, fullscreen, s.root == "")
 	a := <-loaded
 	if err != nil {
 		return nil, err

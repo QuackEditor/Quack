@@ -437,7 +437,42 @@ func startup(label string) {
 		fmt.Fprintf(traceOut, "%s %s  ", label, time.Since(traceStart))
 	}
 }
-func newWindow(title string, saved windowGeometry, maximized, fullscreen bool) (*window, error) {
+func projectDisplay(saved windowGeometry, fallback C.int) C.int {
+	if saved.valid() {
+		point := C.SDL_Point{x: C.int(saved.X), y: C.int(saved.Y)}
+		return max(0, C.SDL_GetPointDisplayIndex(&point))
+	}
+	return max(0, fallback)
+}
+
+func displayBounds(display C.int) box {
+	var area C.SDL_Rect
+	if C.SDL_GetDisplayUsableBounds(display, &area) != 0 {
+		C.SDL_GetDisplayBounds(display, &area)
+	}
+	return box{int(area.x), int(area.y), int(area.w), int(area.h)}
+}
+
+func (w *window) showProject(s *session) {
+	label := C.CString(s.title())
+	C.SDL_SetWindowTitle(w.handle, label)
+	C.free(unsafe.Pointer(label))
+	if w.maximized() {
+		return
+	}
+	display := projectDisplay(s.Window, C.SDL_GetWindowDisplayIndex(w.handle))
+	factor := w.layoutScale
+	if w.followMonitor {
+		if dpi := displayDPI(display); dpi > 0 {
+			factor = scale(dpi / 96)
+		}
+	}
+	frame := s.Window.bounds(factor, displayBounds(display))
+	C.SDL_SetWindowPosition(w.handle, C.int(frame.x), C.int(frame.y))
+	C.SDL_SetWindowSize(w.handle, C.int(frame.w), C.int(frame.h))
+}
+
+func newWindow(title string, saved windowGeometry, maximized, fullscreen, welcome bool) (*window, error) {
 	if C.initVideo() != 0 {
 		return nil, sdlError()
 	}
@@ -447,21 +482,17 @@ func newWindow(title string, saved windowGeometry, maximized, fullscreen bool) (
 	C.SDL_GL_SetAttribute(C.SDL_GL_CONTEXT_PROFILE_MASK, C.SDL_GL_CONTEXT_PROFILE_CORE)
 	C.SDL_GL_SetAttribute(C.SDL_GL_DOUBLEBUFFER, 1)
 	driver := C.GoString(C.SDL_GetCurrentVideoDriver())
-	display := C.int(0)
-	if saved.valid() {
-		point := C.SDL_Point{x: C.int(saved.X), y: C.int(saved.Y)}
-		display = max(0, C.SDL_GetPointDisplayIndex(&point))
-	}
+	display := projectDisplay(saved, 0)
 	var dpi float64
 	if driver == "windows" {
 		dpi = displayDPI(display)
 	}
 	factor, followMonitor := desktopScale(driver, dpi)
-	var area C.SDL_Rect
-	if C.SDL_GetDisplayUsableBounds(display, &area) != 0 {
-		C.SDL_GetDisplayBounds(display, &area)
+	frame := saved.bounds(factor, displayBounds(display))
+	if welcome {
+		width, height := min(frame.w, factor.px(860)), min(frame.h, factor.px(620))
+		frame = box{frame.x + (frame.w-width)/2, frame.y + (frame.h-height)/2, width, height}
 	}
-	frame := saved.bounds(factor, box{int(area.x), int(area.y), int(area.w), int(area.h)})
 	width, height := frame.w, frame.h
 	flags := C.Uint32(C.SDL_WINDOW_OPENGL | C.SDL_WINDOW_RESIZABLE | C.SDL_WINDOW_ALLOW_HIGHDPI | C.SDL_WINDOW_BORDERLESS)
 	if driver == "x11" {

@@ -10,12 +10,17 @@ For a Linux build, use Go 1.21 or newer with cgo, a C compiler, pkg-config, SDL2
 
 ```sh
 sudo apt install build-essential pkg-config libsdl2-dev libgl-dev libx11-dev libxext-dev libxi-dev ripgrep xdg-utils \
-  libharfbuzz-dev libfreetype-dev fonts-noto-color-emoji fonts-firacode fonts-dejavu-core fontconfig libglib2.0-bin
+  libharfbuzz-dev libfreetype-dev fonts-noto-color-emoji fonts-firacode fonts-dejavu-core fontconfig libglib2.0-bin zenity
 make
+./qe
 ./qe .
 ./qe /path/to/project
 ./qe /path/to/file.go
 ```
+
+Run `qe` to see the welcome screen. Click **Open folder** or press `Ctrl+O` (`⌘O` on macOS) to choose a folder. On Linux and the BSDs, install Zenity or KDialog for the system picker. Windows and macOS use their built-in dialogs. Use `qe .` to open the current folder directly.
+
+**Recent** lists the last ten projects you opened, including [SSH folders](#remote-folders-over-ssh). Click a project or use the arrow keys and Enter to reopen it. QuEdit connects to a remote host only when you open that project. History starts with this build and stores local paths and SSH URLs in `$XDG_STATE_HOME/qe/recent.json` (by default `~/.local/state/qe/recent.json`). You can remove this file to clear the list without affecting drafts.
 
 On Linux, macOS and the BSDs, QuEdit returns your shell prompt after the first frame. You can close the terminal and keep editing. Use `qe -wait .` to keep the command running until you close the editor. The `-trace` option also stays in the foreground and prints the GPU name, drawable size, scaling and timings through the first buffer swap.
 
@@ -23,7 +28,7 @@ The window title shows just the project folder name. If you open a file, its par
 
 Run `./qe -version` to check the release version. Local builds report `dev` by default.
 
-Run `./qe -install-desktop` to add QuEdit to your Linux applications menu. The launcher uses the binary in this folder and opens this folder when launched without a file. Run the command again if you move the binary. The toolbar, window and launcher use the yellow and orange duck from [qe.svg](../cmd/qe/qe.svg) across all themes.
+Run `./qe -install-desktop` to add QuEdit to your Linux applications menu. The launcher uses the binary in this folder and shows the welcome screen when launched without a file. Run the command again if you move the binary. The toolbar, window and launcher use the yellow and orange duck from [qe.svg](../cmd/qe/qe.svg) across all themes.
 
 ### NetBSD and OpenBSD
 

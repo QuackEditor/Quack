@@ -42,6 +42,9 @@ const (
 	iconMacBeak
 	iconWelcomeDuck
 	iconWelcomeBeak
+	iconStartDuck
+	iconStartBeak
+	iconFolder
 	iconCount
 )
 
@@ -68,6 +71,10 @@ func iconMask(id symbol, dpi scale) *image.Alpha {
 		return duckMask(iconDuck, dpi.px(72), 0)
 	case iconWelcomeBeak:
 		return duckMask(iconBeak, dpi.px(72), 0)
+	case iconStartDuck:
+		return duckMask(iconDuck, dpi.px(116), 0)
+	case iconStartBeak:
+		return duckMask(iconBeak, dpi.px(116), 0)
 	}
 	size := 2 * dpi.px(10)
 	mask := image.NewAlpha(image.Rect(0, 0, size, size))
@@ -75,7 +82,7 @@ func iconMask(id symbol, dpi scale) *image.Alpha {
 	pen := 1.45 * s
 	center := float64(size / 2)
 	switch id {
-	case iconFile, iconMaximize, iconMinimize, iconRestore, iconNewFile, iconNewFolder, iconDuplicate, iconTrash, iconSave, iconSaveAll:
+	case iconFile, iconMaximize, iconMinimize, iconRestore, iconNewFile, iconNewFolder, iconFolder, iconDuplicate, iconTrash, iconSave, iconSaveAll:
 		// Align the edges of straight strokes to whole device pixels.
 		pen = math.Max(1, math.Round(1.15*s))
 		center += math.Mod(pen, 2) / 2
@@ -151,6 +158,8 @@ func iconMask(id symbol, dpi scale) *image.Alpha {
 		stroke(1, -7, 1, -3, 5, -3)
 		stroke(5, 1, 5, 7)
 		stroke(2, 4, 8, 4)
+	case iconFolder:
+		stroke(-7, 5, -7, -5, -2, -5, 0, -3, 7, -3, 7, 5, -7, 5)
 	case iconNewFolder:
 		stroke(0, 5, -7, 5, -7, -5, -2, -5, 0, -3, 7, -3, 7, 0)
 		stroke(5, 1, 5, 7)

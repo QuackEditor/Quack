@@ -3,11 +3,13 @@ package main
 /*
 #cgo LDFLAGS: -framework Foundation
 #include <stdlib.h>
+char *pickFolder(void);
 int trashPath(const char *path);
 */
 import "C"
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -32,4 +34,14 @@ func rgPath() string {
 		}
 	}
 	return "rg"
+}
+
+// AppKit runs its modal event loop on QuEdit's locked main thread.
+func (w *window) pickFolder(context.Context) (string, error) {
+	p := C.pickFolder()
+	if p == nil {
+		return "", nil
+	}
+	defer C.free(unsafe.Pointer(p))
+	return C.GoString(p), nil
 }

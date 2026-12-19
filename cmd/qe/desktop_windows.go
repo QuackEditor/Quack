@@ -3,11 +3,15 @@ package main
 /*
 #cgo LDFLAGS: -lshell32 -lole32 -luuid
 #include <stdint.h>
+int pickFolder(void *window, uint16_t **result);
+void freeFolder(uint16_t *path);
 int recycleFile(uint16_t *path);
 */
 import "C"
 
 import (
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"unsafe"
@@ -46,4 +50,16 @@ func systemTrash(path string) error {
 		return os.ErrPermission
 	}
 	return nil
+}
+
+func (w *window) pickFolder(context.Context) (string, error) {
+	var p *C.uint16_t
+	if C.pickFolder(unsafe.Pointer(w.handle), &p) == 0 {
+		return "", errors.New("Could not open the Windows folder picker")
+	}
+	if p == nil {
+		return "", nil
+	}
+	defer C.freeFolder(p)
+	return windows.UTF16PtrToString((*uint16)(unsafe.Pointer(p))), nil
 }

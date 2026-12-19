@@ -349,14 +349,22 @@ type session struct {
 	writing     chan error
 }
 
-func openSession(root string) (*session, error) {
+func stateHome() (string, error) {
 	base := os.Getenv("XDG_STATE_HOME")
 	if base == "" {
 		home, e := os.UserHomeDir()
 		if e != nil {
-			return nil, e
+			return "", e
 		}
 		base = filepath.Join(home, ".local", "state")
+	}
+	return base, nil
+}
+
+func openSession(root string) (*session, error) {
+	base, err := stateHome()
+	if err != nil {
+		return nil, err
 	}
 	id := fmt.Sprintf("%x", sha256.Sum256([]byte(root)))[:24]
 	dir := filepath.Join(base, "qe", id)

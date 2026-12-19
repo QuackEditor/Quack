@@ -1,0 +1,177 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
+	"testing"
+)
+
+func TestRecentProjects(t *testing.T) {
+	state := t.TempDir()
+	t.Setenv("XDG_STATE_HOME", state)
+	if w := newWelcome(); len(w.projects) != 0 || w.message != "" {
+		t.Fatal(w)
+	}
+	if _, err := os.Stat(filepath.Join(state, "qe")); !os.IsNotExist(err) {
+		t.Fatal("welcome should not create a project session")
+	}
+	project := func(i int) string { return filepath.Join(state, fmt.Sprintf("Project %d", i)) }
+	for i := 0; i < 12; i++ {
+		must(t, rememberProject(project(i)))
+	}
+	must(t, rememberProject("ssh:dev@host:/work/app/"))
+	must(t, rememberProject(project(5)))
+	must(t, rememberProject("ssh://dev@host/work/app"))
+	for _, bad := range []string{"", "relative", "ssh://dev:secret@host/app", "ssh://-option/app"} {
+		if rememberProject(bad) == nil {
+			t.Fatal("accepted invalid project", bad)
+		}
+	}
+	list, err := loadRecent()
+	must(t, err)
+	if len(list) != 10 || list[0] != (recentProject{"ssh://dev@host/work/app", "app", true}) {
+		t.Fatal(list)
+	}
+	for i, n := range []int{5, 11, 10, 9, 8, 7, 6, 4, 3} {
+		if list[i+1].root != project(n) || list[i+1].remote {
+			t.Fatal(i, list)
+		}
+	}
+	index := filepath.Join(state, "qe", "recent.json")
+	info, err := os.Stat(index)
+	must(t, err)
+	if runtime.GOOS != "windows" && info.Mode().Perm()&0077 != 0 {
+		t.Fatal(info.Mode())
+	}
+	must(t, os.WriteFile(index, []byte("["), 0600))
+	if w := newWelcome(); w.message == "" {
+		t.Error("corrupt index went unnoticed")
+	}
+	must(t, rememberProject(project(1)))
+	if w := newWelcome(); len(w.projects) != 1 || w.projects[0].root != project(1) {
+		t.Fatal(w)
+	}
+}
+
+func TestWelcomeOpenFolder(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	ctx := context.Background()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	must(t, err)
+	file := filepath.Join(root, "example.go")
+	must(t, os.WriteFile(file, []byte("package main"), 0600))
+	s, name, err := openProject(file)
+	must(t, err)
+	if s.root != root || name != "example.go" {
+		t.Fatal(s.root, name)
+	}
+	if result := openWelcomeFolder(ctx, root); result.err == nil || result.session != nil {
+		t.Fatal("reopened locked folder")
+	}
+	s.close()
+	if result := openWelcomeFolder(ctx, ""); result != (projectResult{}) {
+		t.Fatal("picker cancellation should do nothing", result)
+	}
+	for _, path := range []string{".", file, filepath.Join(root, "missing")} {
+		if result := openWelcomeFolder(ctx, path); result.err == nil || result.session != nil {
+			t.Fatal("expected to stay on welcome", path)
+		}
+	}
+	result := openWelcomeFolder(ctx, root)
+	must(t, result.err)
+	defer result.session.close()
+	if result.session.title() != filepath.Base(root) {
+		t.Fatal(result.session.title())
+	}
+}
+
+func TestWelcomeSSH(t *testing.T) {
+	root, raw := sshFixture(t)
+	must(t, rememberProject(raw))
+	a := &app{welcome: newWelcome()}
+	a.chooseProject(context.Background(), 2)
+	result := <-a.welcome.pending
+	must(t, result.err)
+	defer result.session.close()
+	if result.session.remote == nil || result.session.remote.root != root || result.session.root != raw {
+		t.Fatal("lost SSH destination")
+	}
+}
+
+func TestWelcomeControls(t *testing.T) {
+	a := scrollApp()
+	a.w, a.h = 860, 620
+	a.welcome = &welcomeScreen{projects: make([]recentProject, 10)}
+	for _, style := range []frameStyle{systemFrame, macFrame, customFrame} {
+		a.win = &window{style: style, layoutScale: 1}
+		a.strip = a.welcomeBar()
+		for id, area := range a.strip.buttons {
+			if (area.w > 0) != (style == customFrame && barButton(id) >= minimizeButton) {
+				t.Fatal(style, id, area)
+			}
+		}
+		if (a.strip.drag.x > 0) != (style == macFrame) || !a.strip.drag.has(400, 18) {
+			t.Fatal(style, a.strip.drag)
+		}
+	}
+	l := a.welcomeLayout()
+	if l.limit != 0 || l.button.x+l.button.w >= l.divider.x || l.list.x <= l.divider.x {
+		t.Fatal(l)
+	}
+	click := func(b box, dy int) int {
+		e := event{kind: evDown, button: 1, x: b.x + 8, y: b.y + 8}
+		a.welcomeEvent(e)
+		e.kind, e.y = evUp, e.y+dy
+		return a.welcomeEvent(e)
+	}
+	if click(l.button, 0) != 1 || click(l.list, 0) != 2 || click(l.list, recentHeight) != 0 {
+		t.Fatal("unexpected project on mouse release")
+	}
+	a.w, a.h = 540, 300
+	a.welcomeEvent(event{kind: evKey, key: "Up"})
+	l = a.welcomeLayout()
+	if l.limit <= 0 || l.offset != l.limit || a.welcomeEvent(event{kind: evKey, key: "Return"}) != 11 {
+		t.Fatal("keyboard did not reveal final project", l)
+	}
+	a.welcomeEvent(event{kind: evWheel, dy: 20})
+	if a.welcomeLayout().offset != 0 || click(l.list, 0) != 2 {
+		t.Fatal("first project unreachable")
+	}
+	if a.welcomeEvent(event{kind: evKey, ctrl: true, key: "O"}) != 1 {
+		t.Error("Open folder shortcut")
+	}
+	a.welcome.pending = make(chan projectResult, 1)
+	if click(l.list, 0) != 0 {
+		t.Fatal("opened twice")
+	}
+	click(a.strip.buttons[closeButton], 0)
+	if !a.quit {
+		t.Fatal("close button ignored")
+	}
+}
+
+func TestDesktopFolderPicker(t *testing.T) {
+	if runtime.GOOS == "darwin" || runtime.GOOS == "windows" {
+		t.Skip("uses a native modal dialog")
+	}
+	bin := t.TempDir()
+	t.Setenv("PATH", bin)
+	t.Setenv("XDG_CURRENT_DESKTOP", "GNOME")
+	w := &window{}
+	ctx := context.Background()
+	if _, err := w.pickFolder(ctx); err == nil {
+		t.Fatal("missing helpers")
+	}
+	must(t, os.WriteFile(filepath.Join(bin, "zenity"), []byte("#!/bin/sh\necho warning >&2\nexit 1\n"), 0700))
+	must(t, os.WriteFile(filepath.Join(bin, "kdialog"), []byte("#!/bin/sh\necho '/tmp/My Folder'\n"), 0700))
+	if name, err := w.pickFolder(ctx); name != "" || err != nil {
+		t.Fatal("cancel", name, err)
+	}
+	t.Setenv("XDG_CURRENT_DESKTOP", "KDE")
+	if name, err := w.pickFolder(ctx); name != "/tmp/My Folder" || err != nil {
+		t.Fatal(name, err)
+	}
+}

@@ -407,7 +407,9 @@ func (a *app) render() {
 	a.Width = clamp(a.Width, 150, max(150, a.w-300))
 	a.full()
 	a.fill(0, 0, a.w, a.h, a.bg)
-	if a.settings != nil {
+	if a.welcome != nil {
+		a.drawWelcome()
+	} else if a.settings != nil {
 		a.settingsView()
 	} else {
 		a.sidebar()

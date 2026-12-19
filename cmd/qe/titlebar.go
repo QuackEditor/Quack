@@ -167,7 +167,9 @@ func (b barLayout) hit(x, y int) barButton {
 
 func (a *app) drawButtons() {
 	topBar := a.barHeight()
-	a.drawLogo()
+	if a.welcome == nil {
+		a.drawLogo()
+	}
 	hover := noButton
 	for id, b := range a.strip.buttons {
 		if b.w == 0 {

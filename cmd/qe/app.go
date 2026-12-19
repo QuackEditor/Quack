@@ -26,6 +26,7 @@ type app struct {
 	*session
 	*painter
 	prefs                      preferences
+	welcome                    *welcomeScreen
 	settings                   *settingsPage
 	saving                     *saveBatch
 	copying                    *copyJob

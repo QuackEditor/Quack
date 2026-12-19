@@ -1,4 +1,5 @@
 #import <AppKit/AppKit.h>
+#include <string.h>
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
 #include <SDL_syswm.h>
@@ -55,5 +56,17 @@ void layoutMacTitleBar(SDL_Window *win, int height) {
             origin.y = round(anchor.y - NSHeight(button.frame) / 2);
             [button setFrameOrigin:origin];
         }
+    }
+}
+
+char *pickFolder(void) {
+    @autoreleasepool {
+        NSOpenPanel *panel = [NSOpenPanel openPanel];
+        panel.canChooseDirectories = YES;
+        panel.canChooseFiles = NO;
+        panel.allowsMultipleSelection = NO;
+        panel.prompt = @"Open";
+        if ([panel runModal] != NSModalResponseOK) return NULL;
+        return strdup(panel.URL.fileSystemRepresentation);
     }
 }

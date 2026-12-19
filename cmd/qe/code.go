@@ -75,7 +75,9 @@ func (a *app) codeView() {
 			}
 			return
 		}
-		x, y := a.Width+(a.w-a.Width)/2, (topBar+a.contentBottom())/2
+		// Git status arrives asynchronously. Keep the empty editor centered
+		// in the same space before and after the branch bar appears.
+		x, y := a.Width+(a.w-a.Width)/2, (topBar+a.h-statusHeight)/2
 		a.icon(iconWelcomeDuck, x+2, y-66, duckYellow)
 		a.icon(iconWelcomeBeak, x+2, y-66, duckOrange)
 		a.label(&a.heading, x-a.width(&a.heading, appName)/2, y, appName, a.fg)

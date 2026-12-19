@@ -468,8 +468,11 @@ func (w *window) showProject(s *session) {
 		}
 	}
 	frame := s.Window.bounds(factor, displayBounds(display))
-	C.SDL_SetWindowPosition(w.handle, C.int(frame.x), C.int(frame.y))
-	C.SDL_SetWindowSize(w.handle, C.int(frame.w), C.int(frame.h))
+	C.restoreProjectFrame(w.handle, C.SDL_Rect{x: C.int(frame.x), y: C.int(frame.y), w: C.int(frame.w), h: C.int(frame.h)})
+	if w.followMonitor {
+		w.updateDPI()
+	}
+	w.updateCorners()
 }
 
 func newWindow(title string, saved windowGeometry, maximized, fullscreen, welcome bool) (*window, error) {

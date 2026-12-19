@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 )
 
 // 0 is empty space, 1 is Open folder, and the recent rows start at 2.
@@ -16,6 +17,7 @@ type welcomeScreen struct {
 	offset            float64
 	message           string
 	pending           chan projectResult
+	progressAt        time.Time
 }
 
 type projectResult struct {
@@ -148,7 +150,7 @@ func (a *app) drawWelcome() {
 		h := max(20, list.h*list.h/(list.h+l.limit))
 		a.rounded(box{list.x + list.w - 3, list.y + l.offset*(list.h-h)/l.limit, 3, h}, 1, a.thumb)
 	}
-	if w.pending != nil {
+	if w.pending != nil && w.progressAt.IsZero() {
 		a.note(b.x+(b.w-a.width(&a.small, "Opening…"))/2, b.y+b.h+21, "Opening…", a.dim)
 	}
 	if w.message != "" {
@@ -260,6 +262,7 @@ func (a *app) chooseProject(ctx context.Context, id int) {
 	w.message = ""
 	done := make(chan projectResult, 1)
 	w.pending = done
+	w.progressAt = time.Now().Add(150 * time.Millisecond)
 	var root string
 	var err error
 	// AppKit and the Windows shell run modal dialogs on the window thread.
@@ -295,16 +298,24 @@ func (a *app) waitForProject(ctx context.Context, cancel context.CancelFunc, sto
 			if result.err != nil {
 				w.message = result.err.Error()
 			} else if result.session != nil {
+				font := a.Font
 				a.session = result.session
 				a.welcome = nil
 				a.win.pointer(cursorArrow)
-				a.win.showProject(a.session)
 				a.mx, a.my = -1, -1
+				// Keep the welcome frame in place during file and font loading.
 				a.loadProject("")
-				a.fonts()
+				if a.Font != font {
+					a.fonts()
+				}
+				a.win.showProject(a.session)
 				return true
 			}
 		default:
+		}
+		if w.pending != nil && !w.progressAt.IsZero() && time.Now().After(w.progressAt) {
+			w.progressAt = time.Time{}
+			a.paint = true
 		}
 		if a.paint {
 			a.render()

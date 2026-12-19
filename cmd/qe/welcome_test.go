@@ -6,8 +6,34 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"testing"
 )
+
+func TestEmptyEditorStableWhenGitStatusArrives(t *testing.T) {
+	a := scrollApp()
+	a.Tabs = nil
+	a.w, a.h, a.scale = 1190, 790, 1
+	a.palette = &themes[0]
+	a.full()
+	// Seed the cached masks so the real empty-editor layout can run without GL.
+	a.icons[iconWelcomeDuck] = box{w: 72, h: 72}
+	a.icons[iconWelcomeBeak] = a.icons[iconWelcomeDuck]
+	a.disks[4] = box{w: 8, h: 8}
+	glyphs := make(map[rune]glyph)
+	for r := ' '; r <= '~'; r++ {
+		glyphs[r] = glyph{at: box{w: 7, h: 12}, advance: 7}
+	}
+	a.heading.glyphs, a.ui.glyphs, a.small.glyphs = glyphs, glyphs, glyphs
+	a.codeView()
+	first := a.list
+	a.list = nil
+	a.git.branch = "main"
+	a.codeView()
+	if len(first) == 0 || !slices.Equal(first, a.list) {
+		t.Fatal("empty editor shifted when the Git status bar appeared")
+	}
+}
 
 func TestRecentProjects(t *testing.T) {
 	state := t.TempDir()

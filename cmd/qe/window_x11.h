@@ -1,6 +1,44 @@
+#if defined(SDL_VIDEO_DRIVER_X11)
+#include <SDL_syswm.h>
+#include <poll.h>
+#endif
+
+// Restore the project in one configure request. Separate move and resize
+// requests can leave the WM waiting for a frame at the welcome window size.
+static void restoreProjectFrame(SDL_Window *win, SDL_Rect b) {
+#if defined(SDL_VIDEO_DRIVER_X11)
+    SDL_SysWMinfo info;
+    SDL_VERSION(&info.version);
+    if (SDL_GetWindowWMInfo(win, &info) && info.subsystem == SDL_SYSWM_X11) {
+        Display *d = info.info.x11.display;
+        int oldW, oldH;
+        SDL_GetWindowSize(win, &oldW, &oldH);
+        XMoveResizeWindow(d, info.info.x11.window, b.x, b.y, b.w, b.h);
+        XFlush(d);
+        if (oldW == b.w && oldH == b.h) return;
+
+        // Let SDL observe ConfigureNotify without discarding queued input.
+        // A tiling WM may choose another size or ignore the request entirely.
+        struct pollfd fd = { .fd = ConnectionNumber(d), .events = POLLIN };
+        Uint32 start = SDL_GetTicks();
+        for (;;) {
+            SDL_PumpEvents();
+            int w, h;
+            SDL_GetWindowSize(win, &w, &h);
+            if (w != oldW || h != oldH) break;
+            Uint32 elapsed = SDL_GetTicks() - start;
+            if (elapsed >= 150 || poll(&fd, 1, 150 - elapsed) <= 0) break;
+        }
+        return;
+    }
+#endif
+    SDL_SetWindowPosition(win, b.x, b.y);
+    SDL_SetWindowSize(win, b.w, b.h);
+    SDL_PumpEvents();
+}
+
 #define QE_XI_SCROLL 0x51455849u
 #if defined(__linux__) && defined(SDL_VIDEO_DRIVER_X11)
-#include <SDL_syswm.h>
 #include <X11/Xatom.h>
 #include <X11/extensions/XInput2.h>
 #include <X11/extensions/sync.h>

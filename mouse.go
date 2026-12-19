@@ -144,10 +144,10 @@ func (a *app) mouse(e event) {
 				}
 				d.carets[len(d.carets)-1].Head = a.at(x, y)
 			}
-		case "scroll":
-			a.dragList(a.editorList(), y)
-		case "minimap":
-			a.dragMap(y)
+		case "scroll", "minimap":
+			if d != nil {
+				a.dragList(a.editorList(), y)
+			}
 		case "sideScroll":
 			a.dragList(a.sidebarList(), y)
 		case "search":
@@ -287,7 +287,7 @@ func (a *app) mouse(e event) {
 		return
 	case editorMinimap:
 		if e.button == 1 {
-			a.startMapDrag(y)
+			a.startDrag(a.editorList(), y, "minimap")
 		}
 		return
 	case outsideEditor:

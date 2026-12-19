@@ -14,57 +14,23 @@ func (a *app) mapWidth() int {
 	return w
 }
 
-type mapLayout struct {
-	panel, view         box
-	top, height, travel int
-}
-
-// Use at most two logical pixels per line and fit the whole file, including
-// the optional extra scroll range. A minimum handle stays usable on huge files.
-func (a *app) mapLayout(s scrollList) mapLayout {
+func (a *app) mapPanel(s scrollList) box {
 	w := a.mapWidth()
-	panel := box{a.w - scrollW - w, bar, w, s.height}
-	top := bar + 4
-	limit := s.limit()
-	track := max(1, min(s.height-8, 2*(s.height+limit)/s.stride))
-	handle := min(track, max(14, track*s.height/(s.height+limit)))
-	travel := track - handle
-	y := top
-	if limit > 0 {
-		y += travel * clamp(s.offset(), 0, limit) / limit
-	}
-	height := min(track, 2*s.count)
-	if limit > 0 && s.scrollPastEnd {
-		height = min(height, travel+2)
-	}
-	return mapLayout{panel, box{panel.x + 1, y, w - 1, handle}, top, height, travel}
+	return box{a.w - scrollW - w, bar, w, s.height}
 }
 
-func (a *app) startMapDrag(y int) {
-	s := a.editorList()
-	l := a.mapLayout(s)
-	if l.travel == 0 {
-		return
+// Fade into the code pane in physical pixels so the shadow stays smooth
+// at fractional scales. Light backgrounds need less darkening.
+func (p *painter) mapShadow(panel box) {
+	b := p.rect(panel)
+	w, strength := p.px(12), 108
+	if p.bg > 0x808080 {
+		strength = 40
 	}
-	a.drag = "minimap"
-	a.grab = y - l.view.y
-	if a.grab < 0 || a.grab >= l.view.h {
-		a.grab = l.view.h / 2
-		a.dragMap(y)
+	for i := 1; i <= w; i++ {
+		alpha := uint8((strength*i*i + w*w/2) / (w * w))
+		p.emit(b.x-w+i-1, b.y, 1, b.h, -1, 0, ink(0).opacity(alpha))
 	}
-}
-
-func (a *app) dragMap(y int) {
-	if a.doc() == nil {
-		return
-	}
-	s := a.editorList()
-	l := a.mapLayout(s)
-	if l.travel == 0 || y-a.grab == l.view.y {
-		return
-	}
-	at := clamp(y-a.grab-l.top, 0, l.travel)
-	s.moveTo((at*s.limit() + l.travel - 1) / l.travel)
 }
 
 type mapMark struct {
@@ -127,33 +93,35 @@ func (m *mapMarks) update(g *diffTracker, count int) {
 	}
 }
 
-func (a *app) drawMinimap(s scrollList) {
-	if a.mapWidth() == 0 || s.height < 10 {
+func (a *app) drawMinimap(s scrollList, top, thumb int) {
+	p := a.mapPanel(s)
+	if p.w == 0 || p.h < 10 {
 		return
 	}
 	m := &a.minimap
-	l := a.mapLayout(s)
-	p := l.panel
+	a.mapShadow(p)
 	a.fill(p.x, p.y, p.w, p.h, a.pane)
-	a.fill(p.x, p.y, 1, p.h, a.border)
 	if m.doc == a.doc() && m.have.palette != nil {
-		b := a.rect(box{p.x + 6, l.top, p.w - 12, l.height})
-		// The map instance uses the tint field for its physical cell grid.
-		// Shrink the number of samples rather than merging rows into a slab.
+		b := a.rect(box{p.x + 6, p.y, p.w - 12, p.h})
+		// Pack the maximum stroke height and cell grid into the tint.
+		// Short files keep thin strokes even with widely spaced rows.
 		samples := min(m.have.count, mapRows)
 		cols := clamp(b.w, 1, mapCols)
-		rows := clamp(b.h/max(2, a.px(2)), 1, samples)
-		a.list = append(a.list, quad{float32(b.x), float32(b.y), float32(b.w), float32(b.h), -2, float32(samples), ink(cols<<16 | rows)})
+		stroke := max(2, a.px(2))
+		rows := clamp(b.h/stroke, 1, samples)
+		grid := ink(stroke<<24 | cols<<16 | rows)
+		a.list = append(a.list, quad{float32(b.x), float32(b.y), float32(b.w), float32(b.h), -2, float32(samples), grid})
 	}
-	v := l.view
-	alpha := uint8(26)
-	if a.drag == "minimap" {
-		alpha = 52
-	} else if p.has(a.mx, a.my) {
-		alpha = 38
+	if thumb > 0 {
+		active := p.has(a.mx, a.my) || a.drag == "minimap"
+		alpha := uint8(128)
+		if a.drag == "minimap" {
+			alpha = 88
+		} else if active {
+			alpha = 58
+		}
+		a.fill(p.x, top, p.w, thumb, a.editorThumbColor(active).opacity(alpha))
 	}
-	a.fill(v.x, v.y, v.w, v.h, a.blue.opacity(alpha))
-	a.fill(v.x, v.y, 2, v.h, a.blue.opacity(165))
 	m.marks.update(&a.changes, s.count)
 	n := min(s.count, mapRows)
 	for _, mark := range m.marks.runs {
@@ -163,7 +131,7 @@ func (a *app) drawMinimap(s scrollList) {
 		} else if mark.kind == 2 {
 			color = a.gitChanged
 		}
-		y := l.top + mark.start*l.height/n
-		a.fill(p.x+p.w-4, y, 3, max(2, l.top+mark.end*l.height/n-y), color)
+		y := min(p.h-2, mark.start*p.h/n)
+		a.fill(p.x+p.w-4, p.y+y, 3, max(2, mark.end*p.h/n-y), color)
 	}
 }

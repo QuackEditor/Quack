@@ -340,9 +340,9 @@ void main(){
  ink=vec4((tint>>16u)&255u,(tint>>8u)&255u,tint&255u,255u-(tint>>24u))/255.;
  if(origin.x==-2.){
   kind=3;
-  vec2 cells=vec2(tint>>16u,tint&65535u);
+  vec2 cells=vec2((tint>>16u)&255u,tint&65535u);
   uv=d/rect.zw*cells;
-  ink=vec4(rect.zw/cells,origin.y/cells.y,0.);
+  ink=vec4(float(tint>>24u),rect.w/cells.y,origin.y/cells.y,0.);
  }
 }`
 const fragmentShader = `#version 330 core
@@ -357,7 +357,8 @@ void main(){
   int row=int((floor(uv.y)+0.5)*ink.z);
   color=texelFetch(overview,ivec2(int(uv.x),row),0);
   // Keep each token solid and leave a one-pixel gap between rows.
-  color.a*=clamp((1.-fract(uv.y))*ink.y-0.5,0.,1.);
+  float stroke=min(ink.x,ink.y-1.);
+  color.a*=clamp(stroke+0.5-fract(uv.y)*ink.y,0.,1.);
  }else if(kind==2){
   ivec2 p=ivec2(uv*1024.);
   p.x=(p.x-1024)*4;

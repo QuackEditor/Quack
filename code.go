@@ -216,14 +216,19 @@ func (a *app) codeView() {
 	a.drawMarkers(s)
 	a.shiftY = scrollShift{}
 	a.full()
-	a.drawMinimap(s)
-	if y, thumb := s.thumb(); thumb > 0 {
-		col := a.border
-		if a.editorRegion(a.mx, a.my) == editorScrollbar || a.drag == "scroll" {
-			col = a.muted
-		}
-		a.fill(a.w-9, y, 7, thumb, col)
+	y, thumb := s.thumb()
+	a.drawMinimap(s, y, thumb)
+	if thumb > 0 {
+		active := a.editorRegion(a.mx, a.my) == editorScrollbar || a.drag == "scroll"
+		a.fill(a.w-9, y, 7, thumb, a.editorThumbColor(active))
 	}
+}
+
+func (a *app) editorThumbColor(active bool) ink {
+	if active {
+		return a.muted
+	}
+	return a.border
 }
 
 // Allow some syntax context to the left of the viewport. Four bytes per

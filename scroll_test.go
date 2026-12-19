@@ -288,6 +288,13 @@ func TestFractionalScaleScroll(t *testing.T) {
 				if want.y >= float32(dpi.px(a.contentBottom()-20)) || want.x >= float32(dpi.px(a.codeRight())) {
 					continue
 				}
+				// The full-height minimap shadow stays fixed over the code.
+				if want.h == float32(dpi.px(a.contentBottom())-dpi.px(bar)) {
+					if a.list[j] != want {
+						t.Fatal("minimap shadow moved with text")
+					}
+					continue
+				}
 				want.y -= shift
 				if want.x >= float32(dpi.px(a.codeX())) {
 					want.x -= shift

@@ -117,12 +117,12 @@ func TestMinimapInteractions(t *testing.T) {
 		d := a.doc()
 		before := d.main()
 		s := a.editorList()
-		l := a.mapLayout(s)
-		x := l.panel.x + 18
-		if l.panel.w != a.prefs.MinimapWidth || a.codeRight() != l.panel.x || a.editorColumns().height != l.panel.x-a.codeX() {
+		p := a.mapPanel(s)
+		x := p.x + 18
+		if p.w != a.prefs.MinimapWidth || a.codeRight() != p.x || a.editorColumns().height != p.x-a.codeX() {
 			t.Fatal("inconsistent viewport")
 		}
-		y := l.top + l.travel/2 + l.view.h/2
+		y := p.y + p.h/2
 		a.mouse(event{kind: evDown, button: 1, x: x, y: y, clicks: 1})
 		if a.drag != "minimap" || abs(s.offset()-s.limit()/2) > a.lh {
 			t.Fatal("jump", s.offset(), s.limit())
@@ -133,7 +133,8 @@ func TestMinimapInteractions(t *testing.T) {
 		}
 		a.mouse(event{kind: evUp, button: 1, x: x, y: a.h})
 		at := s.offset()
-		y = a.mapLayout(s).view.y + 3
+		top, _ := s.thumb()
+		y = top + 3
 		a.mouse(event{kind: evDown, button: 1, x: x, y: y, clicks: 2})
 		a.mouse(event{kind: evMouse, x: x, y: y})
 		if s.offset() != at {
@@ -152,6 +153,39 @@ func TestMinimapInteractions(t *testing.T) {
 		a.w = 500
 		if a.mapWidth() != 0 {
 			t.Fatal("map squeezed a narrow window")
+		}
+	}
+}
+
+func TestMinimapTrack(t *testing.T) {
+	a := scrollApp()
+	a.scale = 163.0 / 96
+	a.h = bar + statusHeight + 650
+	a.full()
+	a.minimap.doc = a.doc()
+	for _, theme := range []string{"Monokai", "Daylight"} {
+		a.palette = themeFor(theme)
+		for _, lines := range []int{100, 100000} {
+			s := a.editorList()
+			s.count = lines
+			a.minimap.have = mapKey{palette: a.palette, count: lines}
+			panel := a.rect(a.mapPanel(s))
+			for _, offset := range []int{0, s.limit() / 2, s.limit()} {
+				s.moveTo(offset)
+				top, thumb := s.thumb()
+				a.list = a.list[:0]
+				a.drawMinimap(s, top, thumb)
+				texture, handle := a.list[len(a.list)-2], a.list[len(a.list)-1]
+				if texture.u != -2 || texture.y != float32(a.px(bar)) || texture.y+texture.h != float32(a.px(a.contentBottom())) {
+					t.Fatal("minimap does not fill the track", texture)
+				}
+				if handle.x != float32(panel.x) || handle.w != float32(panel.w) || handle.y != float32(a.px(top)) || handle.y+handle.h != float32(a.px(top+thumb)) {
+					t.Fatal("misaligned minimap handle", handle)
+				}
+				if handle.color&0xffffff != a.editorThumbColor(false) || handle.color>>24 == 0 {
+					t.Fatal("expected translucent scrollbar color", theme, handle.color)
+				}
+			}
 		}
 	}
 }

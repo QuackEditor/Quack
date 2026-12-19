@@ -35,18 +35,18 @@ Close the window whenever you like. Your tabs, scroll positions and unsaved edit
 
 <a name="downloads"></a>
 
-## 📥 Download QuEdit 0.6.1
+## 📥 Download QuEdit 0.6.2
 
 | Platform | x64 | ARM64 | Setup |
 | --- | --- | --- | --- |
-| 🐧 Linux | [Intel / AMD](https://github.com/quedit/quedit/releases/download/v0.6.1/quedit-linux-amd64.tar.gz) | [ARM64](https://github.com/quedit/quedit/releases/download/v0.6.1/quedit-linux-arm64.tar.gz) | [Install](#linux) |
-| 🍎 macOS | [Intel](https://github.com/quedit/quedit/releases/download/v0.6.1/quedit-darwin-amd64.zip) | [Apple Silicon](https://github.com/quedit/quedit/releases/download/v0.6.1/quedit-darwin-arm64.zip) | [Install](#macos) |
-| 🪟 Windows | [Intel / AMD](https://github.com/quedit/quedit/releases/download/v0.6.1/quedit-windows-amd64.zip) | [ARM64 · experimental](https://github.com/quedit/quedit/releases/download/v0.6.1/quedit-windows-arm64.zip) | [Install](#windows) |
-| 😈 FreeBSD | [Intel / AMD](https://github.com/quedit/quedit/releases/download/v0.6.1/quedit-freebsd-amd64.tar.gz) | — | [Install](#freebsd) |
-| 🚩 NetBSD | [Intel / AMD](https://github.com/quedit/quedit/releases/download/v0.6.1/quedit-netbsd-amd64.tar.gz) | [ARM64](https://github.com/quedit/quedit/releases/download/v0.6.1/quedit-netbsd-arm64.tar.gz) | [Install](#netbsd) |
-| 🐡 OpenBSD | [Intel / AMD](https://github.com/quedit/quedit/releases/download/v0.6.1/quedit-openbsd-amd64.tar.gz) | [ARM64](https://github.com/quedit/quedit/releases/download/v0.6.1/quedit-openbsd-arm64.tar.gz) | [Install](#openbsd) |
+| 🐧 Linux | [Intel / AMD](https://github.com/quedit/quedit/releases/download/v0.6.2/quedit-linux-amd64.tar.gz) | [ARM64](https://github.com/quedit/quedit/releases/download/v0.6.2/quedit-linux-arm64.tar.gz) | [Install](#linux) |
+| 🍎 macOS | [Intel](https://github.com/quedit/quedit/releases/download/v0.6.2/quedit-darwin-amd64.zip) | [Apple Silicon](https://github.com/quedit/quedit/releases/download/v0.6.2/quedit-darwin-arm64.zip) | [Install](#macos) |
+| 🪟 Windows | [Intel / AMD](https://github.com/quedit/quedit/releases/download/v0.6.2/quedit-windows-amd64.zip) | [ARM64 · experimental](https://github.com/quedit/quedit/releases/download/v0.6.2/quedit-windows-arm64.zip) | [Install](#windows) |
+| 😈 FreeBSD | [Intel / AMD](https://github.com/quedit/quedit/releases/download/v0.6.2/quedit-freebsd-amd64.tar.gz) | — | [Install](#freebsd) |
+| 🚩 NetBSD | [Intel / AMD](https://github.com/quedit/quedit/releases/download/v0.6.2/quedit-netbsd-amd64.tar.gz) | [ARM64](https://github.com/quedit/quedit/releases/download/v0.6.2/quedit-netbsd-arm64.tar.gz) | [Install](#netbsd) |
+| 🐡 OpenBSD | [Intel / AMD](https://github.com/quedit/quedit/releases/download/v0.6.2/quedit-openbsd-amd64.tar.gz) | [ARM64](https://github.com/quedit/quedit/releases/download/v0.6.2/quedit-openbsd-arm64.tar.gz) | [Install](#openbsd) |
 
-[What’s new in v0.6.1](https://github.com/quedit/quedit/releases/tag/v0.6.1) · [SHA-256 checksums](https://github.com/quedit/quedit/releases/download/v0.6.1/SHA256SUMS)
+[What’s new in v0.6.2](https://github.com/quedit/quedit/releases/tag/v0.6.2) · [SHA-256 checksums](https://github.com/quedit/quedit/releases/download/v0.6.2/SHA256SUMS)
 
 QuEdit needs OpenGL 3.3 and a [system monospace font](docs/guide.md#scaling-and-fonts). Install Git for change markers and inline diffs.
 

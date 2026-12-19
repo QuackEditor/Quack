@@ -62,14 +62,36 @@ static XIDeviceInfo *scrollDevice(QEX11 *s, int source) {
     return NULL;
 }
 
-static int scrollMotion(QEX11 *s, const XIDeviceEvent *m, SDL_Event *event) {
-    if (m->event != s->window) return 0;
-    XIDeviceInfo *device = scrollDevice(s, m->sourceid);
+static int scrollMotion(QEX11 *s, const XGenericEventCookie *cookie, SDL_Event *event) {
+    const XIValuatorState *v;
+    int source, flags, x, y;
+    Time time;
+    int raw = cookie->evtype == XI_RawMotion;
+    if (raw) {
+        // A core pointer grab replaces XI_Motion with integer wheel clicks.
+        // SDL still receives raw motion on the root, even over other apps.
+        if (!(SDL_GetMouseState(&x, &y) & SDL_BUTTON_LMASK) || !SDL_GetMouseFocus()) return 0;
+        const XIRawEvent *m = cookie->data;
+        if (!m->sourceid) return 0;
+        source = m->sourceid;
+        flags = m->flags;
+        time = m->time;
+        v = &m->valuators;
+    } else {
+        const XIDeviceEvent *m = cookie->data;
+        if (m->event != s->window) return 0;
+        x = (int)m->event_x;
+        y = (int)m->event_y;
+        source = m->sourceid;
+        flags = m->flags;
+        time = m->time;
+        v = &m->valuators;
+    }
+    XIDeviceInfo *device = scrollDevice(s, source);
     if (!device) {
         readScrollDevices(s);
         return 0;
     }
-    const XIValuatorState *v = &m->valuators;
     double dx = 0, dy = 0;
     for (int i = 0; i < device->num_classes; i++) {
         if (device->classes[i]->type != XIScrollClass) continue;
@@ -84,6 +106,9 @@ static int scrollMotion(QEX11 *s, const XIDeviceEvent *m, SDL_Event *event) {
             XIValuatorClassInfo *counter = (XIValuatorClassInfo *)device->classes[j];
             if (counter->number != n) continue;
             double value = v->values[index];
+            // Raw relative axes report increments. Keep the cumulative
+            // counter in sync so release doesn't replay the whole drag.
+            if (raw && counter->mode == XIModeRelative) value += counter->value;
             double delta = (value - counter->value) / axis->increment;
             counter->value = value;
             if (!isfinite(delta)) break;
@@ -93,14 +118,14 @@ static int scrollMotion(QEX11 *s, const XIDeviceEvent *m, SDL_Event *event) {
         }
     }
     // A legacy wheel can itself generate emulated XI motion. Let SDL handle it.
-    if ((m->flags & XIPointerEmulated) || (!dx && !dy)) return 0;
-    s->motion_time = m->time;
+    if ((flags & XIPointerEmulated) || (!dx && !dy)) return 0;
+    s->motion_time = time;
     s->axes = (dx ? 1 : 0) | (dy ? 2 : 0);
     event->wheel = (SDL_MouseWheelEvent){
         .type = SDL_MOUSEWHEEL, .timestamp = event->common.timestamp,
         .which = QE_XI_SCROLL, .preciseX = (float)dx, .preciseY = (float)dy,
 #if SDL_VERSION_ATLEAST(2,26,0)
-        .mouseX = (int)m->event_x, .mouseY = (int)m->event_y,
+        .mouseX = x, .mouseY = y,
 #endif
     };
     return 1;
@@ -130,9 +155,9 @@ static int SDLCALL filterX11(void *data, SDL_Event *event) {
         return 1;
     }
     if (!s->opcode) return 0;
-    if (x->type == GenericEvent && x->xcookie.extension == s->opcode &&
-        x->xcookie.evtype == XI_Motion && x->xcookie.data) {
-        return scrollMotion(s, x->xcookie.data, event);
+    if (x->type == GenericEvent && x->xcookie.extension == s->opcode && x->xcookie.data &&
+        (x->xcookie.evtype == XI_Motion || x->xcookie.evtype == XI_RawMotion)) {
+        return scrollMotion(s, &x->xcookie, event);
     }
     if (x->type == EnterNotify && x->xcrossing.window == s->window) {
         readScrollDevices(s);

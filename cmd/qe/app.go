@@ -62,7 +62,7 @@ type app struct {
 	paint, quit, focused       bool
 	trace                      bool
 	opened                     time.Time
-	targetLine, targetColumn   int
+	target                     *pendingJump
 	lastFind                   string
 	nav                        navigation
 	picker                     *commandPalette
@@ -157,6 +157,7 @@ func (a *app) keepPreview() {
 	}
 }
 func (a *app) activate(i int) {
+	a.target = nil
 	a.hexHigh = 0
 	a.closeHunk()
 	a.endTabDrag(false)
@@ -171,7 +172,6 @@ func (a *app) activate(i int) {
 	a.tabRow.follow = true
 	a.dialog = ""
 	a.focus = "code"
-	a.targetLine = 0
 	if a.quick {
 		a.clearSearch()
 	}
@@ -253,6 +253,7 @@ func (a *app) checkDisk() {
 		}
 		old.close()
 		if t == a.current() {
+			a.target = nil
 			a.hexHigh = 0
 			if old.binary() != t.doc.binary() {
 				a.activate(a.Active)
@@ -295,6 +296,7 @@ func (a *app) codeX() int     { return a.Width + a.gutter() }
 func (a *app) codeRight() int { return a.w - max(scrollW, a.mapWidth()) }
 func (a *app) columns() int   { return max(1, (a.codeRight()-a.codeX())/a.cw) }
 func (a *app) reveal() {
+	a.target = nil
 	a.stopScroll()
 	d := a.doc()
 	if d == nil {
@@ -535,9 +537,7 @@ func (a *app) tick() {
 				}
 				d.pending = -1
 			}
-			if d == a.doc() && a.targetLine > 0 {
-				a.gotoPosition(a.targetLine, a.targetColumn)
-			}
+			a.finishJump(d, e)
 		}
 	}
 	a.pollMinimap(now)

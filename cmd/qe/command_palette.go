@@ -20,14 +20,16 @@ func (a *app) openCommands() {
 	for _, c := range commands {
 		if c.available(d) {
 			if d.binary() && c.key == "G" {
-				c.name = "Go to Hex Offset"
+				c.name = "Go to Hex Offset or Percentage"
+			} else if d.binary() && c.id == copyLocation {
+				c.name = "Copy Binary Location"
 			}
 			p.all = append(p.all, c)
 		}
 	}
-	for i := 1; i <= min(9, len(a.Tabs)); i++ {
-		n := strconv.Itoa(i)
-		p.all = append(p.all, command{"Switch to Tab " + n, n, ctrl, tabNumber})
+	for i, t := range a.Tabs {
+		n := strconv.Itoa(i + 1)
+		p.all = append(p.all, command{"Switch to Tab " + n + " · " + t.Name, n, ctrl, tabNumber})
 	}
 	p.filter()
 	a.picker = p
@@ -62,8 +64,11 @@ func (a *app) finishCommands(run bool) {
 	a.focus = p.focus
 	a.paint = true
 	if run && len(p.matches) > 0 {
-		a.focus = "code"
-		a.runCommand(p.matches[p.selected])
+		c := p.matches[p.selected]
+		if c.id != newFile && c.id != newFolder {
+			a.focus = "code"
+		}
+		a.runCommand(c)
 	}
 }
 
@@ -174,6 +179,9 @@ func (a *app) paletteMouse(e event) {
 }
 
 func (c command) shortcut() string {
+	if c.id == tabNumber && !isTabNumber(c.key) {
+		return ""
+	}
 	s := ""
 	if c.mod&ctrl != 0 {
 		s += "Ctrl+"
@@ -218,12 +226,14 @@ func (a *app) drawCommands() {
 			a.rounded(r, 6, a.active)
 			keyColor = a.blue
 		}
-		a.text(r.x+12, r.y+21, c.name, a.fg)
+		width := r.w - 24
 		if key := c.shortcut(); key != "" {
 			w := a.width(&a.small, key) + 12
 			x := r.x + r.w - 10 - w
 			a.rounded(box{x, r.y + 6, w, 20}, 4, a.fg.opacity(14))
 			a.note(x+6, r.y+20, key, keyColor)
+			width -= w + 10
 		}
+		a.text(r.x+12, r.y+21, a.fitName(&a.ui, c.name, width), a.fg)
 	}
 }

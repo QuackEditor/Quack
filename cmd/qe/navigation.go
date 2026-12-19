@@ -90,14 +90,7 @@ func (a *app) restoreLocation(p location, permanent bool) bool {
 		a.keepPreview()
 	}
 	// The disk version may have changed since this position was saved.
-	boundary := func(at int) int {
-		at = clamp(at, 0, d.root.len())
-		if !d.binary() && (d.root.insideCharacter(at) || d.root.at(at) == '\n' && d.root.at(at-1) == '\r') {
-			at = d.root.prev(at)
-		}
-		return at
-	}
-	d.set(cursor{boundary(p.caret.Anchor), boundary(p.caret.Head)})
+	d.set(cursor{d.boundary(p.caret.Anchor), d.boundary(p.caret.Head)})
 	d.row, d.col = p.row, p.col
 	a.reveal()
 	return true
@@ -133,7 +126,10 @@ func (a *app) reopenTab() {
 }
 
 func (a *app) revealFile() {
-	name := a.activeName()
+	a.revealEntry(a.activeName())
+}
+
+func (a *app) revealEntry(name string) {
 	a.clearSearch()
 	for dir := filepath.Dir(name); dir != "."; dir = filepath.Dir(dir) {
 		a.Expanded[dir] = true

@@ -116,30 +116,6 @@ func (a *app) typed(s string) {
 		}
 	}
 }
-func (a *app) gotoPosition(n, col int) {
-	defer a.remember(a.location())
-	a.closeHunk()
-	d := a.doc()
-	if d == nil {
-		return
-	}
-	if d.binary() {
-		s := a.editorList()
-		d.set(point(clamp(n-1, 0, d.root.len()-1)))
-		d.row = position(max(0, d.hexOffset()/d.hexCols-s.height/a.lh/3))
-		a.reveal()
-		return
-	}
-	if n >= d.root.lines() && d.src != nil && d.src.ready != nil {
-		a.targetLine, a.targetColumn = n, col
-		return
-	}
-	a.targetLine = 0
-	n = clamp(n-1, 0, d.root.lines()-1)
-	d.set(point(d.root.offset(n, col-1, d.indent.size())))
-	d.row = position(max(0, n-a.visibleRows()/3))
-	a.reveal()
-}
 func (a *app) find(replace, all bool) {
 	d := a.doc()
 	s := a.field.text
@@ -313,6 +289,10 @@ func (a *app) modalKey(e event) bool {
 				a.dialogAction(replaceOne)
 			default:
 				a.dialogAction(nextMatch)
+			}
+		case "newFile", "newFolder":
+			if err := a.finishCreate(); err != nil {
+				a.message(err.Error())
 			}
 		case "rename":
 			if err := a.finishRename(); err != nil {
@@ -495,6 +475,7 @@ func (a *app) key(e event) {
 		}
 	}
 	if k == "Escape" {
+		a.target = nil
 		if a.changes.open != nil {
 			a.closeHunk()
 			return
@@ -612,6 +593,7 @@ func (a *app) key(e event) {
 	if e.ctrl {
 		switch k {
 		case "A":
+			a.target = nil
 			d.set(cursor{0, d.root.len()})
 		case "Z", "Y":
 			d.history(e.shift || k == "Y")

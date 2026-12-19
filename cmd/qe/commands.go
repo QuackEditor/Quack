@@ -2,6 +2,8 @@ package main
 
 import (
 	"fmt"
+	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -35,6 +37,24 @@ const (
 	goBack
 	goForward
 	tabNumber
+	openCopied
+	swapEnds
+	insertAbove
+	insertBelow
+	addAbove
+	addBelow
+	pasteLines
+	nextMatchingFile
+	prevMatchingFile
+	copyMatches
+	toggleChange
+	nextChangedFile
+	prevChangedFile
+	newFile
+	newFolder
+	openFolder
+	copyPath
+	closeSaved
 )
 
 type modifiers uint8
@@ -54,16 +74,27 @@ type command struct {
 // Entries without a key are palette-only. Existing shortcuts are routed
 // through key so they retain the same dialog, focus and binary-file rules.
 var commands = []command{
+	{"New File", "", 0, newFile},
+	{"New Folder", "", 0, newFolder},
 	{"Quick Open", "P", ctrl, existingKey},
 	{"Find in File", "F", ctrl, existingKey},
 	{"Find in Project", "F", ctrl | shift, existingKey},
 	{"Replace in File", "H", ctrl, existingKey},
-	{"Go to Line or Column", "G", ctrl, existingKey},
+	{"Go to Line, Column or Percentage", "G", ctrl, existingKey},
 	{"Go Back", "Left", alt, goBack},
 	{"Go Forward", "Right", alt, goForward},
 	{"Reopen Closed Tab", "T", ctrl | shift, reopenTab},
 	{"Reveal Active File in Tree", "E", ctrl | shift, revealFile},
 	{"Keep Preview Open", "Return", ctrl, keepTab},
+	{"Open Containing Folder", "", 0, openFolder},
+	{"Copy Absolute Path", "", 0, copyPath},
+	{"Open Copied Location", "", 0, openCopied},
+	{"Insert Line Above", "", 0, insertAbove},
+	{"Insert Line Below", "", 0, insertBelow},
+	{"Add Cursor Above", "Up", ctrl | alt, addAbove},
+	{"Add Cursor Below", "Down", ctrl | alt, addBelow},
+	{"Paste One Line per Cursor", "", 0, pasteLines},
+	{"Swap Selection Ends", "", 0, swapEnds},
 	{"Copy File Location", "C", ctrl | shift, copyLocation},
 	{"Jump to Matching Bracket", "\\", ctrl | shift, matchBracket},
 	{"Select Line", "L", ctrl, selectLines},
@@ -82,10 +113,17 @@ var commands = []command{
 	{"Find Previous", "F3", shift, prevFind},
 	{"Next Project Result", "F4", 0, nextResult},
 	{"Previous Project Result", "F4", shift, prevResult},
+	{"Next Matching File", "", 0, nextMatchingFile},
+	{"Previous Matching File", "", 0, prevMatchingFile},
+	{"Copy Matching Paths", "", 0, copyMatches},
+	{"Toggle Current Git Change", "", 0, toggleChange},
+	{"Next Changed File in Git", "", 0, nextChangedFile},
+	{"Previous Changed File in Git", "", 0, prevChangedFile},
 	{"Next Git Change", "F7", 0, nextChange},
 	{"Previous Git Change", "F7", shift, prevChange},
 	{"Save File", "S", ctrl, existingKey},
 	{"Save All", "S", ctrl | shift, existingKey},
+	{"Close Other Saved Tabs", "", 0, closeSaved},
 	{"Close Tab", "W", ctrl, existingKey},
 	{"Open Settings", ",", ctrl, existingKey},
 }
@@ -106,9 +144,10 @@ func (c command) available(d *document) bool {
 			return d != nil && !d.binary()
 		}
 		return d != nil
-	case reopenTab, goBack, goForward, nextResult, prevResult, tabNumber:
+	case reopenTab, goBack, goForward, nextResult, prevResult, tabNumber, openCopied,
+		newFile, newFolder, nextMatchingFile, prevMatchingFile, copyMatches, nextChangedFile, prevChangedFile:
 		return true
-	case nextFind, prevFind, keepTab, revealFile:
+	case nextFind, prevFind, keepTab, revealFile, copyLocation, swapEnds, openFolder, copyPath, closeSaved:
 		return d != nil
 	default:
 		return d != nil && !d.binary()
@@ -160,7 +199,8 @@ func (a *app) runCommand(c command) {
 	case existingKey:
 		a.key(c.event())
 	case tabNumber:
-		a.switchTab(int(c.key[0] - '1'))
+		n, _ := strconv.Atoi(c.key)
+		a.switchTab(n - 1)
 	case keepTab:
 		a.keepPreview()
 	case revealFile:
@@ -179,9 +219,39 @@ func (a *app) runCommand(c command) {
 		a.stepResult(c.id == prevResult)
 	case nextChange, prevChange:
 		a.stepChange(c.id == prevChange)
+	case nextMatchingFile, prevMatchingFile:
+		a.stepResultFile(c.id == prevMatchingFile)
+	case copyMatches:
+		text, msg := a.matchingPaths()
+		if text != "" {
+			copyText(text)
+		}
+		a.message(msg)
+	case toggleChange:
+		a.toggleChange()
+	case nextChangedFile, prevChangedFile:
+		a.stepChangedFile(c.id == prevChangedFile)
+	case newFile, newFolder:
+		a.newEntry(c.id == newFolder)
+	case openFolder:
+		a.openExternal(filepath.Dir(d.path))
+	case copyPath:
+		copyText(d.path)
+		a.message("Absolute path copied")
+	case closeSaved:
+		a.closeSavedTabs()
+	case openCopied:
+		a.openLocation(clipboard())
+	case swapEnds:
+		for i, cur := range d.carets {
+			d.carets[i] = cursor{cur.Head, cur.Anchor}
+		}
+		a.reveal()
 	case copyLocation:
-		if d.src != nil && d.src.ready != nil && d.main().Head >= initialPages*pageSize {
-			if err := d.installIndex(<-d.src.ready); err != nil {
+		if d.src != nil && d.src.ready != nil && !d.indexedThrough(d.main().Head) {
+			err := d.installIndex(<-d.src.ready)
+			a.finishJump(d, err)
+			if err != nil {
 				a.message(err.Error())
 				return
 			}
@@ -197,8 +267,19 @@ func (a *app) runCommand(c command) {
 		}
 	default:
 		version := d.version
-		a.targetLine, d.pending = 0, -1
-		if err := d.lineCommand(c.id); err != nil {
+		a.target, d.pending = nil, -1
+		var err error
+		switch c.id {
+		case insertAbove, insertBelow:
+			err = d.insertLine(c.id == insertAbove)
+		case addAbove, addBelow:
+			err = d.addCursor(c.id == addAbove)
+		case pasteLines:
+			err = d.pasteLines(clipboard())
+		default:
+			err = d.lineCommand(c.id)
+		}
+		if err != nil {
 			a.message(err.Error())
 		} else if version != d.version {
 			a.editDone()
@@ -210,6 +291,9 @@ func (a *app) runCommand(c command) {
 
 func (a *app) fileLocation() string {
 	d := a.doc()
+	if d.binary() {
+		return fmt.Sprintf("%s:0x%X", a.activeName(), d.hexOffset())
+	}
 	x, y := d.root.xy(d.main().Head, d.indent.size())
 	return fmt.Sprintf("%s:%d:%d", a.activeName(), y+1, x+1)
 }

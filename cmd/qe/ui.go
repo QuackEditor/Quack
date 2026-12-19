@@ -259,9 +259,16 @@ func (a *app) overlay() {
 				}
 				a.text(r.x+14, r.y+60, "C   Copy      I   "+action+" at cursor      D   Discard      Esc   Cancel", a.blue)
 			}
-		case "rename":
-			a.text(r.x+12, r.y+27, "Rename", a.blue)
-			a.inputBox(&a.field, box{r.x + 99, r.y, r.w - 112, 42}, "", a.focus == "dialog")
+		case "rename", "newFile", "newFolder":
+			label, hint := "Rename", ""
+			if a.dialog != "rename" {
+				label, hint = "New file", a.oldPath+"/"
+				if a.dialog == "newFolder" {
+					label = "New folder"
+				}
+			}
+			a.text(r.x+12, r.y+27, label, a.blue)
+			a.inputBox(&a.field, box{r.x + 99, r.y, r.w - 112, 42}, hint, a.focus == "dialog")
 		}
 		a.full()
 	}

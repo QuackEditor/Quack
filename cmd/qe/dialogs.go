@@ -138,8 +138,8 @@ func (a *app) dialogAction(id dialogPart) {
 		}
 		a.dialog, a.focus = "", "code"
 	case jumpLine:
-		if n, col := a.lineTarget(); n > 0 {
-			a.gotoPosition(n, col)
+		if target, ok := a.lineTarget(); ok {
+			a.goTo(target, a.location())
 			a.dialog, a.focus = "", "code"
 		}
 	case closeSave:
@@ -178,36 +178,10 @@ func (a *app) panel(b box, r int) {
 	a.rounded(b.inset(1), r-1, a.bg)
 }
 
-func (a *app) lineTarget() (int, int) {
-	text := strings.TrimSpace(a.field.text)
-	if d := a.doc(); d.binary() {
-		text = strings.TrimPrefix(strings.ToLower(text), "0x")
-		offset, err := strconv.ParseUint(text, 16, 63)
-		if err != nil || offset >= uint64(d.root.len()) {
-			return 0, 0
-		}
-		return int(offset) + 1, 1
-	}
-	line, column, hasColumn := strings.Cut(text, ":")
-	col := 1
-	if hasColumn {
-		var err error
-		col, err = strconv.Atoi(column)
-		if err != nil || col < 1 {
-			return 0, 0
-		}
-	}
-	n, err := strconv.Atoi(line)
-	if err != nil || n < 1 {
-		return 0, 0
-	}
-	return n, col
-}
-
 func (a *app) disabledPart(id dialogPart) bool {
 	if id == jumpLine {
-		line, _ := a.lineTarget()
-		return line == 0
+		_, ok := a.lineTarget()
+		return !ok
 	}
 	return a.field.text == "" && (id == prevMatch || id == nextMatch || id == replaceOne || id == replaceEvery)
 }
@@ -280,12 +254,12 @@ func (a *app) dialogIcon(id dialogPart, b box, icon symbol) {
 func (a *app) gotoPanel(l dialogLayout) {
 	p, d := l.panel, a.doc()
 	a.panel(p, 10)
-	title, placeholder := "Go to line", "Line or line:column"
+	title, placeholder := "Go to line", "Line, line:column or %"
 	close := l.parts[dismissPanel]
 	hint, color := strconv.Itoa(d.root.lines())+" lines", a.dim
 	switch {
 	case d.binary():
-		title, placeholder, hint = "Go to offset", "Hex offset", "Hexadecimal"
+		title, placeholder, hint = "Go to offset", "Hex offset or %", "Hexadecimal"
 		if a.field.text != "" && a.disabledPart(jumpLine) {
 			hint, color = "Invalid offset", a.red
 		}

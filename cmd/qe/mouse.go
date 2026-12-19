@@ -356,6 +356,7 @@ func (a *app) mouse(e event) {
 		}
 		return
 	}
+	a.target, d.pending = nil, -1
 	if doubleClick {
 		a.keepPreview()
 	}

@@ -52,13 +52,14 @@ Closing an edited tab prompts you to save, discard or cancel. Enter saves by def
 | Next or previous project result | F4 or Shift+F4 |
 | Next or previous Git change in this file | F7 or Shift+F7 |
 | Replace in file | Ctrl+H, Tab to replacement, Enter to replace, Ctrl+Enter for all |
-| Go to a line or a line and column, such as `123:45` | Ctrl+G |
-| Copy the project-relative path, line and column | Ctrl+Shift+C |
+| Go to a line, line and column, or percentage, such as `123:45` or `75%` | Ctrl+G |
+| Copy the project-relative path and text position or hex offset | Ctrl+Shift+C |
 | Jump to the matching bracket | `Ctrl+Shift+\` |
 | Go back or forward through recent jumps | Alt+Left or Alt+Right |
 | Rename a file or folder | Right-click in the tree, or F2 for the current item |
 | Reveal the active file in the tree | Ctrl+Shift+E |
 | Add a cursor | Alt+click |
+| Add a cursor above or below | Ctrl+Alt+Up or Ctrl+Alt+Down |
 | Remove the last extra cursor | Ctrl+U |
 | Select the next occurrence | Ctrl+D |
 | Select, delete or join lines | Ctrl+L, Ctrl+Shift+K, Ctrl+J |
@@ -85,6 +86,28 @@ Use **Sort Lines Ascending** or **Sort Lines Descending** in the palette to orde
 
 Line and column numbers start at one. Columns follow the displayed tab width. Bracket jumps count nested pairs of `()`, `[]` or `{}`, including those in strings and comments. Back, Forward and Reopen keep up to 64 positions each while the window is open. Reopening a discarded tab loads the file from disk.
 
+Enter `75%` in Go to Line to move three quarters of the way through the current buffer, measured in bytes. QuEdit snaps to a character boundary. If the destination is still being indexed, you can keep working. Editing, moving the cursor, pressing Esc or switching tabs cancels the jump.
+
+### Palette commands
+
+Press `Ctrl+Shift+P` and type part of a file path to switch to any open tab, including drafts and tabs past the ninth. You can also search for these commands by name.
+
+| Command | What it does |
+| --- | --- |
+| Open Copied Location | Opens a project location from the clipboard, such as `cmd/qe/hex.go:127:5` or `image.png:0x40`. Alt+Left takes you back. |
+| Swap Selection Ends | Moves each cursor to the other end of its selection. |
+| Insert Line Above / Below | Adds an indented blank line without splitting the current line. |
+| Add Cursor Above / Below | Adds one cursor at the same display column where possible. |
+| Paste One Line per Cursor | Distributes clipboard lines in cursor creation order, like Copy. Counts must match and selections must be separate. Ctrl+V still pastes the full clipboard at each cursor. |
+| Next / Previous Matching File | Skips to the first match in another file in the project results. |
+| Copy Matching Paths | Copies each path once, in result order. A notice indicates an ongoing or limited search. |
+| Toggle Current Git Change | Opens or closes the inline diff at the cursor. |
+| Next / Previous Changed File in Git | Visits available files in path order using the latest Git status. |
+| New File / New Folder | Creates a single entry in the selected folder, the active file’s folder or the project root. Existing entries are protected. |
+| Open Containing Folder | Opens the active file’s folder in the desktop file manager. |
+| Copy Absolute Path | Copies the full path of a text or binary file. |
+| Close Other Saved Tabs | Keeps the active tab, drafts, conflicts and files still saving. |
+
 You can run these text commands on a selection of any size. A large edit can pause the editor while it copies the text and again while it prepares the recovery log. Save normally to write the file to disk.
 
 The editor, file tree and search results scroll in pixels. QuEdit follows one axis at a time. Clear turns switch axes immediately. For small or mixed movements, a second sample confirms the turn and both samples count. A 120 ms pause starts a fresh gesture. Shift+wheel switches immediately to horizontal scrolling in the editor. On X11, QuEdit uses XInput2 scroll axes when available for precise trackpad motion. Drag the minimap or a scrollbar to jump through long files or lists.
@@ -103,7 +126,7 @@ Click a byte and type two hex digits, or click on the right and type printable c
 
 Drag to select bytes in both columns. Ctrl+C copies up to 8 MiB as hex or displayed ASCII, depending on the active column. Ctrl+V accepts pairs such as `41 42` on the left and printable ASCII on the right.
 
-Ctrl+F finds literal text across rows, including unsaved edits. Searching for `.` finds only actual periods. Project search skips binary drafts. Ctrl+G jumps to a hexadecimal byte offset such as `0x40`.
+Ctrl+F finds literal text across rows, including unsaved edits. Searching for `.` finds only actual periods. Project search skips binary drafts. Ctrl+G accepts a hexadecimal byte offset such as `0x40` or a percentage. **Copy Binary Location** (Ctrl+Shift+C) includes the byte offset, which stays the same when you resize the window.
 
 ## Status bar
 

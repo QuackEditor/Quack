@@ -1,0 +1,202 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+)
+
+// A positive line denotes a one-based text position. Otherwise at is a
+// zero-based byte position, including in the hex editor.
+type jumpTarget struct {
+	line, column, at int
+}
+
+type pendingJump struct {
+	doc    *document
+	target jumpTarget
+	from   location
+}
+
+func parsePosition(text string) (jumpTarget, bool) {
+	line, column, hasColumn := strings.Cut(text, ":")
+	n, err := strconv.Atoi(line)
+	if err != nil || n < 1 {
+		return jumpTarget{}, false
+	}
+	col := 1
+	if hasColumn {
+		col, err = strconv.Atoi(column)
+		if err != nil || col < 1 {
+			return jumpTarget{}, false
+		}
+	}
+	return jumpTarget{line: n, column: col}, true
+}
+
+func (a *app) lineTarget() (jumpTarget, bool) {
+	text := strings.TrimSpace(a.field.text)
+	d := a.doc()
+	if p, ok := strings.CutSuffix(text, "%"); ok {
+		v, err := strconv.ParseUint(p, 10, 8)
+		if err != nil || v > 100 {
+			return jumpTarget{}, false
+		}
+		size := d.root.len()
+		return jumpTarget{at: size/100*int(v) + size%100*int(v)/100}, true
+	}
+	if d.binary() {
+		n, err := strconv.ParseUint(strings.TrimPrefix(strings.ToLower(text), "0x"), 16, 63)
+		return jumpTarget{at: int(n)}, err == nil && n < uint64(d.root.len())
+	}
+	return parsePosition(text)
+}
+
+func (d *document) boundary(at int) int {
+	at = clamp(at, 0, d.root.len())
+	if !d.binary() && (d.root.insideCharacter(at) || d.root.at(at) == '\n' && d.root.at(at-1) == '\r') {
+		return d.root.prev(at)
+	}
+	return at
+}
+
+func (a *app) gotoPosition(line, col int) {
+	a.goTo(jumpTarget{line: line, column: col}, a.location())
+}
+
+// Edits can shift the original index boundary. Check piece metadata only,
+// without reading any of the unindexed bytes.
+func (d *document) indexedThrough(at int) bool {
+	return d.root.walk(0, min(d.root.len(), at+1), func(src *source, _, end int) bool {
+		return src != d.src || end <= initialPages*pageSize
+	})
+}
+
+func (a *app) goTo(target jumpTarget, from location) {
+	d := a.doc()
+	if d == nil {
+		return
+	}
+	a.closeHunk()
+	a.target, d.pending = nil, -1
+	if d.src != nil && d.src.ready != nil {
+		at := target.at
+		if target.line > 0 && target.line <= d.root.lines() {
+			at = d.root.offset(target.line-1, target.column-1, d.indent.size())
+		}
+		if target.line > d.root.lines() || !d.indexedThrough(at) {
+			if from.name != a.activeName() {
+				a.remember(from)
+				from = location{}
+			}
+			a.target = &pendingJump{d, target, from}
+			a.notice = "" // Show the existing indexing indicator.
+			return
+		}
+	}
+	a.land(target)
+	a.remember(from)
+}
+
+func (a *app) finishJump(d *document, err error) {
+	if p := a.target; p != nil && p.doc == d {
+		a.target = nil
+		if err == nil && a.doc() == d {
+			a.land(p.target)
+			a.remember(p.from)
+		}
+	}
+}
+
+func (a *app) land(target jumpTarget) {
+	d := a.doc()
+	if d.binary() {
+		s := a.editorList()
+		d.set(point(clamp(target.at, 0, max(0, d.root.len()-1))))
+		d.row = position(max(0, d.hexOffset()/d.hexCols-s.height/a.lh/3))
+	} else {
+		at := target.at
+		if target.line > 0 {
+			row := clamp(target.line-1, 0, d.root.lines()-1)
+			at = d.root.offset(row, target.column-1, d.indent.size())
+		}
+		d.set(point(d.boundary(at)))
+		d.row = position(max(0, d.root.prefix(d.main().Head).lines-a.visibleRows()/3))
+	}
+	a.reveal()
+}
+
+func parseLocation(text string) (string, jumpTarget, bool) {
+	text = strings.TrimSpace(text)
+	i := strings.LastIndexByte(text, ':')
+	if i <= 0 {
+		return "", jumpTarget{}, false
+	}
+	name, pos := text[:i], text[i+1:]
+	if hex, ok := strings.CutPrefix(pos, "0x"); ok {
+		n, err := strconv.ParseUint(hex, 16, 63)
+		return name, jumpTarget{at: int(n)}, err == nil
+	}
+	if j := strings.LastIndexByte(name, ':'); j > 0 {
+		if _, err := strconv.Atoi(name[j+1:]); err == nil {
+			name, pos = name[:j], text[j+1:]
+		}
+	}
+	target, ok := parsePosition(pos)
+	return name, target, ok
+}
+
+// A project-relative name can still point outside the tree via a symlink.
+func (a *app) resolveProjectPath(name string) (string, bool) {
+	if !filepath.IsLocal(name) {
+		return "", false
+	}
+	root, err := filepath.EvalSymlinks(a.root)
+	if err != nil {
+		return "", false
+	}
+	path, err := filepath.EvalSymlinks(filepath.Join(root, name))
+	if err != nil {
+		return "", false
+	}
+	rel, err := filepath.Rel(root, path)
+	return path, err == nil && filepath.IsLocal(rel)
+}
+
+func (a *app) projectFile(name string) bool {
+	if !filepath.IsLocal(name) {
+		return false
+	}
+	// A stale Git listing can contain many missing names. Only resolve
+	// symlink components for the file we are about to open.
+	info, err := os.Stat(filepath.Join(a.root, name))
+	if err != nil || !info.Mode().IsRegular() {
+		return false
+	}
+	_, ok := a.resolveProjectPath(name)
+	return ok
+}
+
+func (a *app) openLocation(text string) {
+	name, target, ok := parseLocation(text)
+	if !ok || !a.projectFile(name) {
+		a.message("Expected a project file with line:column or 0x offset")
+		return
+	}
+	name = filepath.Clean(name)
+	from := a.location()
+	if name != a.activeName() || a.doc() == nil {
+		a.openMode(name, true)
+	}
+	d := a.doc()
+	if d == nil || name != a.activeName() {
+		return
+	}
+	if (target.line == 0) != d.binary() || d.binary() && target.at >= d.root.len() {
+		a.remember(from)
+		a.message("Invalid location for this file")
+		return
+	}
+	a.goTo(target, from)
+}

@@ -9,34 +9,34 @@ import (
 )
 
 func (a *app) newEntry(folder bool) {
-	parent := filepath.Dir(a.activeName())
+	target := entry{name: filepath.Dir(a.activeName()), dir: true}
 	if a.focus == "tree" && a.treeSelect >= 0 && a.treeSelect < len(a.entries) {
-		e := a.entries[a.treeSelect]
-		parent = e.name
-		if !e.dir {
-			parent = filepath.Dir(e.name)
-		}
+		target = a.entries[a.treeSelect]
 	}
-	a.oldPath = parent
-	a.dialog = "newFile"
+	mode := "newFile"
 	if folder {
-		a.dialog = "newFolder"
+		mode = "newFolder"
 	}
-	a.focus = "dialog"
-	a.field.set("")
+	a.beginNaming(mode, target)
+}
+
+func (a *app) checkName(parent, base string) error {
+	if strings.TrimSpace(base) == "" || !filepath.IsLocal(base) || filepath.Base(base) != base || base == "." || base == ".git" {
+		return errors.New("Enter a single file or folder name")
+	}
+	if _, ok := a.resolveProjectPath(parent); !ok {
+		return errors.New("Choose a folder inside the project")
+	}
+	return nil
 }
 
 func (a *app) finishCreate() error {
-	base := a.field.text
-	if strings.TrimSpace(base) == "" || filepath.Base(base) != base || base == "." || base == ".." || base == ".git" {
-		return errors.New("Enter a single file or folder name")
+	parent, base := a.naming.parent, a.field.text
+	if err := a.checkName(parent, base); err != nil {
+		return err
 	}
-	name := filepath.Join(a.oldPath, base)
-	parent, ok := a.resolveProjectPath(a.oldPath)
-	if !ok {
-		return errors.New("Choose a folder inside the project")
-	}
-	path := filepath.Join(parent, base)
+	name := filepath.Join(parent, base)
+	path := filepath.Join(a.root, name)
 	var err error
 	folder := a.dialog == "newFolder"
 	if folder {
@@ -52,7 +52,7 @@ func (a *app) finishCreate() error {
 		return err
 	}
 	a.git.requested = true
-	a.dialog = ""
+	a.endNaming(false)
 	a.revealEntry(name)
 	if !folder {
 		a.openMode(name, false)

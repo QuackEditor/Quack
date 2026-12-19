@@ -85,6 +85,14 @@ func (a *app) form() *input {
 	return nil
 }
 func (a *app) typed(s string) {
+	if a.treeMenu != nil {
+		return
+	}
+	if a.naming != nil {
+		a.naming.problem = ""
+		a.field.insert(s)
+		return
+	}
 	if p := a.picker; p != nil {
 		p.field.insert(s)
 		p.filter()
@@ -290,14 +298,6 @@ func (a *app) modalKey(e event) bool {
 			default:
 				a.dialogAction(nextMatch)
 			}
-		case "newFile", "newFolder":
-			if err := a.finishCreate(); err != nil {
-				a.message(err.Error())
-			}
-		case "rename":
-			if err := a.finishRename(); err != nil {
-				a.message(err.Error())
-			}
 		}
 		return true
 	}
@@ -370,6 +370,14 @@ func (a *app) navigate(e event) {
 	a.reveal()
 }
 func (a *app) key(e event) {
+	if a.treeMenu != nil {
+		a.treeMenuKey(e)
+		return
+	}
+	if a.naming != nil {
+		a.namingKey(e)
+		return
+	}
 	if a.picker != nil {
 		a.paletteKey(e)
 		return

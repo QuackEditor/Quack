@@ -135,6 +135,10 @@ func (a *app) revealEntry(name string) {
 		a.Expanded[dir] = true
 	}
 	a.rebuild()
+	a.selectEntry(name)
+}
+
+func (a *app) selectEntry(name string) {
 	for i, e := range a.entries {
 		if e.name == name {
 			a.treeSelect = i

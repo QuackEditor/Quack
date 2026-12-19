@@ -9,7 +9,7 @@ import (
 )
 
 func (a *app) inputFace(f *input) *face {
-	if f == &a.search {
+	if f == &a.search || a.naming != nil && f == &a.field {
 		return &a.files
 	}
 	return &a.ui
@@ -21,7 +21,7 @@ func (a *app) inputBox(f *input, r box, placeholder string, focused bool) {
 	font := a.inputFace(f)
 	mid := r.y + r.h/2
 	y, h := mid+5, 20
-	if f == &a.search {
+	if font == &a.files {
 		y = mid + a.fileBaseline
 		h = min(r.h-4, a.prefs.FontSize+6)
 	}
@@ -102,8 +102,11 @@ func (a *app) sidebar() {
 	}
 	s := a.sidebarList()
 	s.bound()
+	if a.naming != nil {
+		s.reveal(a.naming.row, 0)
+	}
 	onTrack := a.sidebarTrack(s).has(a.mx, a.my)
-	onRows := a.mx >= 0 && a.mx < a.Width-splitGrab && !onTrack
+	onRows := a.treeMenu == nil && a.naming == nil && a.mx >= 0 && a.mx < a.Width-splitGrab && !onTrack
 	a.clip = box{0, bar, a.Width - 1, s.height}
 	searching := a.searchMode()
 	a.shiftY = s.shift(a.scale)
@@ -116,13 +119,26 @@ func (a *app) sidebar() {
 		}
 		mid := y + entryH/2
 		baseline := mid + a.fileBaseline
+		idx := i
+		if n := a.naming; n != nil {
+			if i == n.row {
+				a.drawNaming()
+				continue
+			}
+			if i > n.row && a.dialog != "rename" {
+				idx--
+			}
+		}
 		selected := false
-		if searching {
+		switch {
+		case searching:
 			selected = i == a.resultSelect
-		} else if a.focus == "tree" {
+		case a.treeMenu != nil:
+			selected = a.entries[idx].name == a.treeMenu.item.name
+		case a.focus == "tree":
 			selected = i == a.treeSelect
-		} else {
-			selected = a.entries[i].name == a.activeName()
+		case a.naming == nil:
+			selected = a.entries[idx].name == a.activeName()
 		}
 		if selected {
 			a.fill(0, y, a.Width, entryH, a.active)
@@ -151,7 +167,7 @@ func (a *app) sidebar() {
 				}
 			}
 		} else {
-			e := a.entries[i]
+			e := a.entries[idx]
 			x := 12 + e.depth*16
 			if e.dir {
 				icon := iconRight
@@ -223,18 +239,6 @@ func (a *app) hasDrafts() bool {
 	}
 	return false
 }
-func (a *app) dialogBox() box {
-	if a.findOpen() || a.dialog == "close" || a.dialog == "goto" {
-		return a.dialogLayout().panel
-	}
-	w := min(a.w-a.Width-16, 455)
-	h := 46
-	if a.dialog == "conflict" {
-		h = 82
-		w = min(a.w-16, 625)
-	}
-	return box{a.w - w - 8, bar + 7, w, h}
-}
 
 // Keep the document usable. A loaded tab gets a brief notice. A session
 // tab without a buffer shows the original path until it can be opened.
@@ -266,37 +270,31 @@ func (a *app) overlay() {
 		a.findPanel(a.dialogLayout())
 	} else if a.dialog == "goto" {
 		a.gotoPanel(a.dialogLayout())
-	} else if a.dialog != "" {
-		r := a.dialogBox()
+	} else if a.dialog == "conflict" {
+		w := min(a.w-16, 625)
+		r := box{a.w - w - 8, bar + 7, w, 82}
 		a.fill(r.x-1, r.y-1, r.w+2, r.h+2, a.thumb)
 		a.fill(r.x, r.y, r.w, r.h, a.pane)
 		a.clip = r
-		switch a.dialog {
-		case "conflict":
-			if d := a.doc(); d != nil && len(d.conflict) > 0 {
-				a.text(r.x+14, r.y+27, fmt.Sprintf("Unresolved edit at byte %d   %q", d.conflict[0].At, string(d.conflict[0].Add)), a.gold)
-				action := "Insert"
-				if d.binary() {
-					action = "Overwrite"
-				}
-				a.text(r.x+14, r.y+60, "C   Copy      I   "+action+" at cursor      D   Discard      Esc   Cancel", a.blue)
+		if d := a.doc(); d != nil && len(d.conflict) > 0 {
+			a.text(r.x+14, r.y+27, fmt.Sprintf("Unresolved edit at byte %d   %q", d.conflict[0].At, string(d.conflict[0].Add)), a.gold)
+			action := "Insert"
+			if d.binary() {
+				action = "Overwrite"
 			}
-		case "rename", "newFile", "newFolder":
-			label, hint := "Rename", ""
-			if a.dialog != "rename" {
-				label, hint = "New file", a.oldPath+"/"
-				if a.dialog == "newFolder" {
-					label = "New folder"
-				}
-			}
-			a.text(r.x+12, r.y+27, label, a.blue)
-			a.inputBox(&a.field, box{r.x + 99, r.y, r.w - 112, 42}, hint, a.focus == "dialog")
+			a.text(r.x+14, r.y+60, "C   Copy      I   "+action+" at cursor      D   Discard      Esc   Cancel", a.blue)
 		}
 		a.full()
 	}
 	s := a.notice
+	if a.naming != nil && a.naming.problem != "" {
+		s = a.naming.problem
+	}
 	if s == "" && a.saving != nil {
 		s = "Saving…"
+	}
+	if s == "" && a.copying != nil {
+		s = "Copying…"
 	}
 	c := a.fg
 	if t := a.current(); t != nil && s == "" {
@@ -350,6 +348,9 @@ func (a *app) render() {
 		}
 		if a.picker != nil {
 			a.drawCommands()
+		}
+		if a.treeMenu != nil {
+			a.drawTreeMenu()
 		}
 	}
 	a.flush()

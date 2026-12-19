@@ -442,10 +442,10 @@ func TestSidebarPixelScroll(t *testing.T) {
 	}
 	a.entries[1].name = "second.go"
 	a.mouse(event{kind: evDown, x: 80, y: bar + 16, button: 3})
-	if a.oldPath != "second.go" {
-		t.Fatal("wrong file", a.oldPath)
+	if a.treeMenu == nil || a.treeMenu.item.name != "second.go" {
+		t.Fatal("wrong file", a.treeMenu)
 	}
-	a.dialog = ""
+	a.key(event{key: "Escape"})
 	a.search.text = "x"
 	a.results = make([]result, 100)
 	a.scroll(event{x: 80, dy: -0.5})

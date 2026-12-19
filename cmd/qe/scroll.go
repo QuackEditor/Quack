@@ -69,6 +69,8 @@ func (a *app) sidebarList() scrollList {
 		if a.searchInfo != "" {
 			s.height -= max(32, entryH)
 		}
+	} else if a.naming != nil && a.dialog != "rename" {
+		s.count++ // temporary row for the new name
 	}
 	return s
 }

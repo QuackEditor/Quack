@@ -27,11 +27,14 @@ type app struct {
 	prefs                      preferences
 	settings                   *settingsPage
 	saving                     *saveBatch
+	copying                    *copyJob
 	openResult                 chan error
 	entries                    []entry
 	treeSelect                 int
+	treeMenu                   *treeMenu
+	naming                     *treeNaming
 	search, field, replacement input
-	focus, dialog, oldPath     string
+	focus, dialog              string
 	quick                      bool
 	quickClick                 string
 	results                    []result
@@ -89,6 +92,9 @@ func (a *app) rebuild() {
 				continue
 			}
 			name := filepath.Join(parent, item.Name())
+			if a.copying != nil && name == a.copying.stage {
+				continue
+			}
 			if name == selected {
 				a.treeSelect = len(a.entries)
 			}
@@ -100,6 +106,9 @@ func (a *app) rebuild() {
 	}
 	list("", 0)
 	a.treeSelect = min(a.treeSelect, len(a.entries)-1)
+	if a.naming != nil {
+		a.locateNaming()
+	}
 	a.paint = true
 }
 func (a *app) message(s string) {
@@ -170,6 +179,9 @@ func (a *app) activate(i int) {
 }
 
 func (a *app) showTab(i int) {
+	if a.naming != nil {
+		a.endNaming(true)
+	}
 	if a.notice == missingFileTitle {
 		a.notice = ""
 	}
@@ -486,42 +498,37 @@ func (a *app) openEntry(i int) {
 	}
 }
 func (a *app) rename(name string) {
-	if name == "" {
-		return
+	if name != "" {
+		a.beginNaming("rename", entry{name: name})
 	}
-	a.oldPath = name
-	a.dialog = "rename"
-	a.focus = "dialog"
-	a.field.set(filepath.Base(name))
 }
 func (a *app) finishRename() error {
 	if a.saving != nil {
 		return errors.New("Wait for the save to finish before renaming")
 	}
-	name := a.field.text
-	if strings.TrimSpace(name) == "" {
-		return errors.New("empty name")
+	old, name := a.naming.path, a.field.text
+	if a.copying != nil && (a.copying.source == old || strings.HasPrefix(a.copying.source, old+string(filepath.Separator))) {
+		return errors.New("Wait for the copy to finish before renaming this item")
 	}
-	if err := a.session.rename(a.oldPath, name); err != nil {
+	if err := a.checkName(filepath.Dir(old), name); err != nil {
 		return err
 	}
-	path := filepath.Join(filepath.Dir(a.oldPath), name)
-	a.nav.rename(a.oldPath, path)
-	a.git.requested = true
-	a.rebuild()
-	for i, e := range a.entries {
-		if e.name == path {
-			a.treeSelect = i
-		}
+	if err := a.session.rename(old, name); err != nil {
+		return err
 	}
-	a.dialog = ""
-	a.focus = "tree"
-	a.scheduleSearch()
+	path := filepath.Join(filepath.Dir(old), name)
+	a.nav.rename(old, path)
+	a.git.requested = true
+	a.endNaming(false)
+	a.revealEntry(path)
 	return nil
 }
 func (a *app) tick() {
 	if a.saving != nil {
 		a.finishSave(false)
+	}
+	if a.copying != nil {
+		a.finishCopy()
 	}
 	now := time.Now()
 	a.pollGit(now)
@@ -586,7 +593,7 @@ func (a *app) wait() int {
 	if a.scrolling() || !a.tabRow.last.IsZero() {
 		return 1
 	}
-	if a.saving != nil || a.output != nil || !a.startSearch.IsZero() || a.minimap.result != nil {
+	if a.saving != nil || a.copying != nil || a.output != nil || !a.startSearch.IsZero() || a.minimap.result != nil {
 		return 8
 	}
 	for _, t := range a.Tabs {

@@ -80,6 +80,14 @@ func (a *app) inputPos(f *input, x int) {
 	f.at = pos
 }
 func (a *app) mouse(e event) {
+	if a.treeMenu != nil {
+		a.treeMenuMouse(e)
+		return
+	}
+	if a.naming != nil {
+		a.namingMouse(e)
+		return
+	}
 	if a.picker != nil {
 		a.paletteMouse(e)
 		return
@@ -192,7 +200,7 @@ func (a *app) mouse(e event) {
 			icon = cursorArrow
 		case region == editorText:
 			icon = cursorText
-		case x < a.Width || y < bar:
+		case x < a.Width && a.searchMode() || y < bar:
 			icon = cursorHand
 		}
 		a.win.pointer(icon)
@@ -234,17 +242,6 @@ func (a *app) mouse(e event) {
 	}
 	if a.dialog != "" {
 		if a.dialog == "close" || a.dialog == "conflict" {
-			return
-		}
-		r := a.dialogBox()
-		if r.has(x, y) {
-			a.focus = "dialog"
-			f := a.form()
-			a.inputPos(f, x-r.x-100)
-			f.anchor = f.at
-			if e.clicks >= 2 {
-				f.set(f.text)
-			}
 			return
 		}
 		a.dialogAction(dismissPanel)
@@ -294,12 +291,15 @@ func (a *app) mouse(e event) {
 			}
 			return
 		}
-		if i >= len(a.entries) {
+		if e.button == 3 {
+			m := &treeMenu{x: x, y: y, selected: -1}
+			if y >= s.origin() && i < len(a.entries) {
+				m.item = a.entries[i]
+			}
+			a.treeMenu = m
 			return
 		}
-		if e.button == 3 {
-			a.treeSelect = i
-			a.rename(a.entries[i].name)
+		if i >= len(a.entries) {
 			return
 		}
 		item := a.entries[i]

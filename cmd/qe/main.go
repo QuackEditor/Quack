@@ -111,7 +111,7 @@ func run(ready *os.File) error {
 			a.quit = true
 		default:
 		}
-		if a.quit && a.saving == nil {
+		if a.quit && a.saving == nil && a.copying == nil {
 			if a.cancel != nil {
 				a.cancel()
 			}
@@ -145,6 +145,7 @@ func run(ready *os.File) error {
 					a.focused = true
 				case focusLost:
 					a.focused = false
+					a.treeMenu = nil
 					a.endTabDrag(false)
 					a.status.menu = false
 					a.drag = ""

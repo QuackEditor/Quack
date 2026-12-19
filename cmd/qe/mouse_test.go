@@ -18,7 +18,7 @@ func TestFastHoverTransitions(t *testing.T) {
 	y := bar + 18
 	for _, show := range []bool{true, false} {
 		a.prefs.Minimap = show
-		move(50, y, cursorHand, true)
+		move(50, y, cursorArrow, true)
 		move(code, y, cursorText, true)
 		move(code+20, y+5, cursorText, false)
 		move(treeTrack, y, cursorArrow, true)
@@ -32,7 +32,7 @@ func TestFastHoverTransitions(t *testing.T) {
 	}
 	move(a.Width-1, y, cursorWE, true)
 	a.entries = a.entries[:1]
-	move(treeTrack, y, cursorHand, true)
+	move(treeTrack, y, cursorArrow, true)
 	a.search.text = "test"
 	a.results = make([]result, 100)
 	move(treeTrack, y, cursorArrow, true)

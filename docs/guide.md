@@ -33,6 +33,10 @@ Drag the QuEdit logo or the empty space beside the tabs to move the window. Drag
 
 Opening a file uses a single preview tab with an italic title. Opening another file replaces that preview. Edit the file or double-click its tab, editor text, file tree entry or search result to keep it open. It stays open even if you undo your edit or save the file.
 
+Right-click a file or folder to choose **New file**, **New folder**, **Rename** or **Duplicate**. New items go inside the folder you clicked or beside the file you clicked. Right-click empty space to create an item at the project root. Type the name in the tree and press Enter to confirm or Esc to cancel.
+
+**Duplicate** suggests an unused name and copies the saved contents in the background. Unsaved edits stay with the original. Folder copies include hidden files, skip `.git` and preserve symbolic links without following them.
+
 Scroll over the tabs with either wheel axis or a trackpad. Down or right moves toward later tabs, up or left toward earlier ones. Faded edges show where more tabs are hidden. The strip follows the **Smooth scrolling** setting. Selecting a file brings its tab into view.
 
 Drag a tab to reorder it. Hold it near either edge to scroll through hidden tabs. Moving farther past the edge speeds up scrolling, up to 800 logical pixels per second. Release to place the tab or press Esc to cancel.
@@ -56,7 +60,7 @@ Closing an edited tab prompts you to save, discard or cancel. Enter saves by def
 | Copy the project-relative path and text position or hex offset | Ctrl+Shift+C |
 | Jump to the matching bracket | `Ctrl+Shift+\` |
 | Go back or forward through recent jumps | Alt+Left or Alt+Right |
-| Rename a file or folder | Right-click in the tree, or F2 for the current item |
+| Rename a file or folder | F2 or right-click → Rename |
 | Reveal the active file in the tree | Ctrl+Shift+E |
 | Add a cursor | Alt+click |
 | Add a cursor above or below | Ctrl+Alt+Up or Ctrl+Alt+Down |

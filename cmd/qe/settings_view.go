@@ -26,11 +26,12 @@ func (a *app) settingsView() {
 	a.fill(0, 0, a.w, a.h, a.pane)
 	a.fill(0, 0, a.w, topBar, a.top)
 	a.fill(0, topBar-1, a.w, 1, a.border)
-	a.strip, _ = layoutBar(a.w, a.Width, topBar, false, a.win.frame != nil)
+	a.strip, _ = layoutBar(a.w, a.Width, topBar, false, a.frameStyle())
+	back := a.backBox()
+	backEnd := back.x + back.w
 	right := a.strip.buttons[settingsButton].x
 	a.strip.drag = box{backEnd, 0, right - backEnd, topBar}
 	a.setDragArea(a.strip.drag)
-	a.drawLogo()
 	col := a.dim
 	if a.settingsHit(a.mx, a.my) == backToEditor {
 		col = a.blue
@@ -38,8 +39,8 @@ func (a *app) settingsView() {
 			col = a.fg
 		}
 	}
-	a.icon(iconBack, logoWidth+23, topBar/2, col)
-	a.text(logoWidth+42, topBar/2+5, "Back to editor", col)
+	a.icon(iconBack, back.x+23, topBar/2, col)
+	a.text(back.x+42, topBar/2+5, "Back to editor", col)
 	a.drawButtons()
 
 	w := min(810, a.w-48)

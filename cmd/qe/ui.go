@@ -78,25 +78,24 @@ func (a *app) fileIcon(x, y int, name string) {
 		a.note(x, y+4, strings.ToUpper(ext), c)
 	}
 }
-func (a *app) sidebar() {
-	topBar := a.barHeight()
-	a.fill(0, 0, a.Width, a.h, a.pane)
-	a.fill(0, 0, a.Width, topBar, a.top)
-	a.drawLogo()
+func (a *app) drawSearch() {
+	row := a.searchRow()
+	mid := row.y + row.h/2
 	field := a.searchBox()
 	ph, short, icon, tint := "Search project", "Search", iconSearch, a.dim
 	if a.quick {
 		ph, short, icon, tint = "Quick open", "Open", iconQuickOpen, a.blue
 	}
-	if a.Width >= fullSearchWidth {
-		a.icon(icon, logoWidth+18, topBar/2, tint)
+	showIcon := a.showSearchIcon()
+	if showIcon {
+		a.icon(icon, row.x+18, mid, tint)
 	}
 	if a.search.text == "" && a.width(&a.files, ph)+3 > field.w {
 		ph = short
 		if a.width(&a.files, ph)+3 > field.w {
 			ph = ""
-			if a.Width < fullSearchWidth && a.focus != "search" {
-				a.icon(icon, logoWidth+18, topBar/2, tint)
+			if !showIcon && a.focus != "search" {
+				a.icon(icon, row.x+18, mid, tint)
 			}
 		}
 	}
@@ -105,15 +104,25 @@ func (a *app) sidebar() {
 		color := a.dim
 		if a.clearBox().has(a.mx, a.my) && a.drag == "" && !a.popupOpen() {
 			color = a.fg
-			a.rounded(box{a.Width - 30, topBar/2 - 12, 24, 24}, 5, a.hover)
+			a.rounded(box{a.Width - 30, mid - 12, 24, 24}, 5, a.hover)
 		}
-		a.icon(iconClose, a.Width-18, topBar/2, color)
+		a.icon(iconClose, a.Width-18, mid, color)
 	}
-	a.fill(0, topBar-1, a.Width, 1, a.border)
+	a.fill(0, row.y+row.h-1, a.Width, 1, a.border)
 	if a.focus == "search" {
-		a.fill(logoWidth, topBar-2, a.Width-logoWidth, 2, a.blue)
+		a.fill(row.x, row.y+row.h-2, row.w, 2, a.blue)
 	}
+}
+
+func (a *app) sidebar() {
 	s := a.sidebarList()
+	topBar := s.top()
+	a.fill(0, 0, a.Width, a.h, a.pane)
+	a.fill(0, 0, a.Width, topBar, a.top)
+	if a.frameStyle() == macFrame {
+		a.fill(0, a.barHeight()-1, a.Width, 1, a.border)
+	}
+	a.drawSearch()
 	s.bound()
 	if a.naming != nil {
 		s.reveal(a.naming.row, 0)
@@ -246,7 +255,8 @@ func (a *app) sidebar() {
 		a.label(&a.files, 12, mid+a.fileBaseline, a.fitName(&a.files, a.searchInfo, a.Width-24), a.gold)
 	}
 	a.full()
-	a.fill(a.Width-1, 0, 1, a.h, a.border)
+	start := a.searchRow().y
+	a.fill(a.Width-1, start, 1, a.h-start, a.border)
 }
 func (a *app) hasDrafts() bool {
 	for _, t := range a.Tabs {
@@ -390,6 +400,7 @@ func (a *app) drawNotice() {
 
 func (a *app) render() {
 	a.hasCaret, a.splitFrame = false, false
+	a.win.layoutTitleBar(a.barHeight())
 	a.w, a.h = a.win.size()
 	if a.scale != a.win.pixelScale {
 		a.fonts()

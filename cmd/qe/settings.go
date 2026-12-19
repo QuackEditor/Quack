@@ -75,7 +75,7 @@ func (a *app) fontList() scrollList {
 func (a *app) settingsHit(x, y int) setting {
 	topBar := a.barHeight()
 	s := a.settings
-	if !s.open && y < topBar && x >= logoWidth && x < backEnd {
+	if !s.open && a.backBox().has(x, y) {
 		return backToEditor
 	}
 	if s.open {

@@ -2,7 +2,7 @@
 // compositors on macOS and Windows track the window bounds themselves.
 typedef struct { int width, height, radius, mask; } Corners;
 
-#if defined(__APPLE__) || defined(_WIN32)
+#ifdef _WIN32
 void setNativeCorners(SDL_Window *win, int radius);
 static void updateCorners(SDL_Window *win, Corners *c, int radius) {
     if (radius == c->radius) return;

@@ -4,38 +4,87 @@ import "time"
 
 const (
 	logoWidth       = 50
-	backEnd         = logoWidth + 155
 	fullSearchWidth = 210
 )
 
-func logoArea(height int) box { return box{0, 0, logoWidth, height} }
+type frameStyle uint8
+
+const (
+	systemFrame frameStyle = iota // SDL fallback with separate system decorations
+	customFrame
+	macFrame // AppKit controls over the left side of the tab row
+)
+
+func (a *app) frameStyle() frameStyle {
+	if a.painter == nil || a.win == nil {
+		return systemFrame
+	}
+	return a.win.style
+}
+
+func (a *app) logoArea() box {
+	x := 0
+	if a.frameStyle() == macFrame {
+		x = a.w - logoWidth
+	}
+	return box{x, 0, logoWidth, a.barHeight()}
+}
 
 func (a *app) drawLogo() {
-	topBar := a.barHeight()
-	a.icon(iconDuck, logoWidth/2+1, topBar/2, duckYellow)
-	a.icon(iconBeak, logoWidth/2+1, topBar/2, duckOrange)
-	a.fill(logoWidth-1, 11, 1, topBar-22, a.border)
+	b := a.logoArea()
+	duck, beak, divider := iconDuck, iconBeak, b.w-1
+	if a.frameStyle() == macFrame {
+		duck, beak, divider = iconMacDuck, iconMacBeak, b.x
+	}
+	a.icon(duck, b.x+b.w/2+1, b.h/2, duckYellow)
+	a.icon(beak, b.x+b.w/2+1, b.h/2, duckOrange)
+	a.fill(divider, 11, 1, b.h-22, a.border)
+}
+
+func (a *app) titleInset() int {
+	if a.frameStyle() == macFrame {
+		// Native controls use points even when QE_SCALE changes.
+		return a.win.layoutScale.logical(90)
+	}
+	return logoWidth
+}
+
+func (a *app) backBox() box {
+	return box{a.titleInset(), 0, 155, a.barHeight()}
+}
+
+func (a *app) searchRow() box {
+	if a.frameStyle() == macFrame {
+		return box{0, a.barHeight(), a.Width, max(36, a.fieldLine()+6)}
+	}
+	return box{logoWidth, 0, a.Width - logoWidth, a.barHeight()}
+}
+
+func (a *app) showSearchIcon() bool {
+	return a.frameStyle() == macFrame || a.Width >= fullSearchWidth
 }
 
 // Keep room for the query on narrow sidebars. Mouse selection and
 // drawing must use the same text origin, including inputBox's inset.
 func (a *app) searchBox() box {
-	left := logoWidth + 34
-	if a.Width < fullSearchWidth {
-		left = logoWidth + 11
+	row := a.searchRow()
+	left := row.x + 34
+	if !a.showSearchIcon() {
+		left = row.x + 11
 	}
 	right := a.Width - 10
 	if a.searchMode() {
 		right = a.Width - 32
 	}
-	return box{left, 0, right - left, a.barHeight()}
+	return box{left, row.y, right - left, row.h}
 }
 
 func (a *app) clearBox() box {
 	if !a.searchMode() {
 		return box{}
 	}
-	return box{a.Width - 32, 0, 32 - splitGrab, a.barHeight()}
+	row := a.searchRow()
+	return box{a.Width - 32, row.y, 32 - splitGrab, row.h}
 }
 
 // While a popup owns clicks, the controls behind it should not highlight.
@@ -48,10 +97,16 @@ func (a *app) popupOpen() bool {
 
 // SDL handles the draggable title regions before it delivers a mouse event.
 func (a *app) setDragArea(area box) {
-	if a.popupOpen() {
-		area = box{}
+	var side box
+	logo := a.logoArea()
+	if a.frameStyle() == macFrame && a.settings == nil {
+		left := a.titleInset()
+		side = box{left, 0, max(0, a.Width-left-splitGrab), area.h}
 	}
-	a.win.setDragArea(area)
+	if a.popupOpen() {
+		area, logo, side = box{}, box{}, box{}
+	}
+	a.win.setDragArea(area, logo, side)
 }
 
 type barButton int
@@ -73,7 +128,7 @@ type barLayout struct {
 }
 
 // Lay out actions from the right. Keep a grip even when the tabs overflow.
-func layoutBar(width, sidebar, bar int, dirty, custom bool) (barLayout, int) {
+func layoutBar(width, sidebar, bar int, dirty bool, style frameStyle) (barLayout, int) {
 	var b barLayout
 	end := width
 	add := func(id barButton, w int) {
@@ -81,7 +136,9 @@ func layoutBar(width, sidebar, bar int, dirty, custom bool) (barLayout, int) {
 		b.buttons[id] = box{end, 0, w, bar}
 	}
 	size := clamp((width-sidebar-188)/4, 28, 40)
-	if custom {
+	if style == macFrame {
+		end -= logoWidth
+	} else if style == customFrame {
 		add(closeButton, size)
 		add(maximizeButton, size)
 		add(minimizeButton, size)
@@ -92,7 +149,7 @@ func layoutBar(width, sidebar, bar int, dirty, custom bool) (barLayout, int) {
 		add(saveButton, size)
 	}
 	grip := 0
-	if custom {
+	if style != systemFrame {
 		grip = min(44, max(24, end-sidebar-96))
 	}
 	b.drag = box{end - grip, 0, grip, bar}
@@ -110,6 +167,7 @@ func (b barLayout) hit(x, y int) barButton {
 
 func (a *app) drawButtons() {
 	topBar := a.barHeight()
+	a.drawLogo()
 	hover := noButton
 	for id, b := range a.strip.buttons {
 		if b.w == 0 {

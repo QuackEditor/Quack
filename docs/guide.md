@@ -75,7 +75,9 @@ If a move stops partway through, look beside the destination for **`.qe-move-…
 
 Press `Ctrl+Shift+P` to open the command palette. Type part of a name, such as `dup` for Duplicate Line, then use the arrow keys and Enter or click a result. Press Esc to return to your selection and sidebar search.
 
-Drag the QuEdit logo or the empty space beside the tabs to move the window. Drag an edge or corner to resize it. The buttons at the far right minimize, maximize or restore, and close the window. Closing keeps unsaved edits in the project session.
+Drag the QuEdit logo or the empty space beside the tabs to move the window. Drag an edge or corner to resize it. Closing the window keeps unsaved edits in the project session.
+
+On macOS, the standard window controls sit above the sidebar search field. You can drag the empty space beside them. The duck sits to the right of the settings gear. On other platforms, look for the duck beside search and the window controls at the far right.
 
 Opening a file uses a single preview tab with an italic title. Opening another file replaces that preview. Edit the file or double-click its tab, editor text, file tree entry or search result to keep it open. It stays open even if you undo your edit or save the file.
 

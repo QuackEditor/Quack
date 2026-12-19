@@ -14,7 +14,7 @@ func TestSettingsPage(t *testing.T) {
 	a.palette = &themes[0]
 	a.Font = 16
 	a.focus = "code"
-	a.strip, _ = layoutBar(a.w, a.Width, bar, true, true)
+	a.strip, _ = layoutBar(a.w, a.Width, bar, true, customFrame)
 	gear := a.strip.buttons[settingsButton]
 	if gear.x+gear.w != a.strip.buttons[minimizeButton].x {
 		t.Fatal("gear must be beside minimize")

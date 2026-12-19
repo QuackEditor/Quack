@@ -25,7 +25,7 @@ func (a *app) sidebarTrack(s scrollList) box {
 	if s.limit() == 0 {
 		return box{}
 	}
-	return box{a.Width - scrollW, a.barHeight(), scrollW - splitGrab, s.height}
+	return box{a.Width - scrollW, s.top(), scrollW - splitGrab, s.height}
 }
 
 // Retain the actual tab or hunk so a layout or document change between
@@ -131,6 +131,8 @@ func (a *app) inputPos(f *input, x int) {
 }
 func (a *app) mouse(e event) {
 	topBar := a.barHeight()
+	searchRow := a.searchRow()
+	treeTop := searchRow.y + searchRow.h
 	// Keep selecting in the field that owns the press, even over menu rows.
 	if a.drag == "input" {
 		switch e.kind {
@@ -244,12 +246,12 @@ func (a *app) mouse(e event) {
 		a.dragButton = e.button
 		quick := a.quickClick
 		a.quickClick = ""
-		if a.settings == nil && logoArea(topBar).has(x, y) {
+		if a.settings == nil && (a.logoArea().has(x, y) || x < a.Width-splitGrab && y < searchRow.y) {
 			return
 		}
 		// Quick Open hides its results on the first click. Don't send
 		// the second click to the tree row that just appeared under it.
-		if doubleClick && quick != "" && quick == a.activeName() && x < a.Width && y >= topBar {
+		if doubleClick && quick != "" && quick == a.activeName() && x < a.Width && y >= treeTop {
 			a.keepPreview()
 			return
 		}
@@ -284,9 +286,11 @@ func (a *app) mouse(e event) {
 			icon = e.resizeCursor
 		case a.drag == "split" || abs(x-a.Width) <= splitGrab:
 			icon = cursorWE
-		case logoArea(topBar).has(x, y) || a.strip.drag.has(x, y):
+		case a.logoArea().has(x, y) || a.strip.drag.has(x, y):
 			icon = cursorArrow
-		case y < topBar && x < a.Width && (x < a.Width-32 || !a.searchMode()):
+		case a.clearBox().has(x, y):
+			icon = cursorHand
+		case searchRow.has(x, y):
 			icon = cursorText
 		case region == editorMinimap || region == editorScrollbar || x < a.Width && a.sidebarTrack(a.sidebarList()).has(x, y):
 			icon = cursorArrow
@@ -296,7 +300,7 @@ func (a *app) mouse(e event) {
 			icon = cursorArrow
 		case region == editorText:
 			icon = cursorText
-		case y < topBar && (x < a.Width || a.strip.hit(x, y) != noButton):
+		case y < topBar && a.strip.hit(x, y) != noButton:
 			icon = cursorHand
 		case y < topBar:
 			if _, ok := a.tabAt(x, y); ok {
@@ -351,7 +355,7 @@ func (a *app) mouse(e event) {
 		return
 	}
 	if x < a.Width {
-		if y < topBar {
+		if searchRow.has(x, y) {
 			if e.button != 1 {
 				return
 			}
@@ -368,7 +372,7 @@ func (a *app) mouse(e event) {
 			a.startDrag(s, y, "sideScroll")
 			return
 		}
-		if y >= topBar+s.height || y < topBar-s.visualOffset() {
+		if y >= treeTop+s.height || y < treeTop-s.visualOffset() {
 			return
 		}
 		i := s.index(y)

@@ -5,7 +5,7 @@ package main
 #cgo linux freebsd netbsd openbsd pkg-config: gl xext
 #cgo freebsd netbsd openbsd pkg-config: x11
 #cgo linux pkg-config: xi
-#cgo darwin LDFLAGS: -framework OpenGL -framework AppKit -framework QuartzCore
+#cgo darwin LDFLAGS: -framework OpenGL -framework AppKit
 #cgo windows LDFLAGS: -lopengl32 -lcomctl32 -ldwmapi
 #define SDL_MAIN_HANDLED
 #define GL_GLEXT_PROTOTYPES 1
@@ -17,9 +17,11 @@ package main
 #ifdef __APPLE__
 #define GL_SILENCE_DEPRECATION
 #include <OpenGL/gl3.h>
+void layoutMacTitleBar(SDL_Window *win, int height);
 #define QE_CONTROL (KMOD_CTRL | KMOD_GUI)
 #else
 #include <SDL_opengl.h>
+static void layoutMacTitleBar(SDL_Window *win, int height) {}
 #define QE_CONTROL KMOD_CTRL
 #endif
 typedef struct QETouchpad QETouchpad;
@@ -50,7 +52,7 @@ static int initVideo(void) {
 
 // SDL keeps this callback and its data for the lifetime of the window.
 // Coordinates here are SDL window units, independent of the GL drawable.
-typedef struct { SDL_Rect drag, logo; int edge; Corners corners; } Frame;
+typedef struct { SDL_Rect drag, logo, side; int edge; Corners corners; } Frame;
 static SDL_HitTestResult SDLCALL frameHit(SDL_Window *win, const SDL_Point *p, void *data) {
  const Frame *f = data;
  Uint32 flags = SDL_GetWindowFlags(win);
@@ -69,7 +71,7 @@ static SDL_HitTestResult SDLCALL frameHit(SDL_Window *win, const SDL_Point *p, v
   if (p->x < f->edge) return SDL_HITTEST_RESIZE_LEFT;
   if (p->x >= w-f->edge) return SDL_HITTEST_RESIZE_RIGHT;
  }
- return SDL_PointInRect(p, &f->drag) || SDL_PointInRect(p, &f->logo)
+ return SDL_PointInRect(p, &f->drag) || SDL_PointInRect(p, &f->logo) || SDL_PointInRect(p, &f->side)
      ? SDL_HITTEST_DRAGGABLE : SDL_HITTEST_NORMAL;
 }
 static Frame *installFrame(SDL_Window *win, int edge) {
@@ -169,6 +171,8 @@ import (
 type window struct {
 	handle                  *C.SDL_Window
 	frame                   *C.Frame
+	style                   frameStyle
+	titleHeight             int
 	touchpad                *C.QETouchpad
 	x11                     *C.QEX11
 	context                 C.SDL_GLContext
@@ -222,6 +226,12 @@ func (w *window) next(ms int) (event, bool) {
 		if w.followMonitor {
 			w.updateDPI()
 		}
+		if w.style == macFrame && (e.button == windowResized || e.button == C.SDL_WINDOWEVENT_RESTORED ||
+			e.button == C.SDL_WINDOWEVENT_MAXIMIZED || e.button == C.SDL_WINDOWEVENT_SHOWN) {
+			// AppKit repositions the buttons on resize and SDL replaces
+			// the window style when leaving a fullscreen Space.
+			w.titleHeight = 0
+		}
 		w.updateCorners()
 	} else if e.kind == evWheel {
 		e.continuous = r.continuous != 0
@@ -262,14 +272,22 @@ func (w *window) pointer(n int) {
 		w.cursor = n
 	}
 }
-func (w *window) setDragArea(area box) {
+func (w *window) layoutTitleBar(height int) {
+	if w.style == macFrame && w.titleHeight != height {
+		C.layoutMacTitleBar(w.handle, C.int(w.layoutScale.px(height)))
+		w.titleHeight = height
+	}
+}
+
+func (w *window) setDragArea(area, logo, side box) {
 	if w.frame != nil {
 		rect := func(b box) C.SDL_Rect {
 			b = w.layoutScale.rect(b)
 			return C.SDL_Rect{x: C.int(b.x), y: C.int(b.y), w: C.int(b.w), h: C.int(b.h)}
 		}
 		w.frame.drag = rect(area)
-		w.frame.logo = rect(logoArea(area.h))
+		w.frame.logo = rect(logo)
+		w.frame.side = rect(side)
 	}
 }
 func (w *window) maximized() bool {
@@ -279,7 +297,7 @@ func (w *window) maximized() bool {
 const windowRadius = 9
 
 func (w *window) updateCorners() {
-	if w.frame == nil {
+	if w.frame == nil || w.style == macFrame {
 		return
 	}
 	r := w.layoutScale.px(windowRadius)
@@ -411,6 +429,10 @@ func newWindow(title string, saved windowGeometry, maximized, fullscreen bool) (
 	if driver == "x11" {
 		// Advertise synchronized resizing before the window manager maps us.
 		flags |= C.SDL_WINDOW_HIDDEN
+	} else if driver == "cocoa" {
+		// AppKit owns the traffic lights, rounded frame and fullscreen behavior.
+		flags &^= C.SDL_WINDOW_BORDERLESS
+		flags |= C.SDL_WINDOW_HIDDEN
 	}
 	if fullscreen {
 		flags |= C.SDL_WINDOW_FULLSCREEN_DESKTOP
@@ -433,6 +455,9 @@ func newWindow(title string, saved windowGeometry, maximized, fullscreen bool) (
 			return nil, sdlError()
 		}
 	}
+	if driver == "cocoa" {
+		C.layoutMacTitleBar(win, C.int(factor.px(bar)))
+	}
 	img := appIcon(128)
 	C.setIcon(win, C.int(img.Rect.Dx()), unsafe.Pointer(&img.Pix[0]))
 	C.SDL_SetWindowMinimumSize(win, C.int(min(width, factor.px(540))), C.int(min(height, factor.px(300))))
@@ -449,13 +474,18 @@ func newWindow(title string, saved windowGeometry, maximized, fullscreen bool) (
 	startup("context")
 	w := &window{handle: win, context: ctx, layoutScale: factor, pixelScale: factor, followMonitor: followMonitor, alpha: alpha}
 	w.frame = C.installFrame(win, C.int(factor.px(4)))
+	if driver == "cocoa" {
+		w.style = macFrame
+	} else if w.frame != nil {
+		w.style = customFrame
+	}
 	w.touchpad = C.installTouchpad(win)
 	if w.touchpad != nil {
 		startup("DirectManipulation")
 	}
 	w.x11 = C.installX11(win)
 	w.updateCorners()
-	if driver == "x11" || alpha {
+	if driver == "x11" || driver == "cocoa" || alpha {
 		C.SDL_ShowWindow(win)
 	}
 	if !traceStart.IsZero() && w.x11 != nil && w.x11.opcode != 0 {

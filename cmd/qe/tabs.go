@@ -143,7 +143,7 @@ func (a *app) tabBar() {
 	topBar := a.barHeight()
 	a.fill(a.Width, 0, a.w-a.Width, topBar, a.top)
 	a.fill(a.Width, topBar-1, a.w-a.Width, 1, a.border)
-	layout, space := layoutBar(a.w, a.Width, topBar, a.hasDrafts(), a.win.frame != nil)
+	layout, space := layoutBar(a.w, a.Width, topBar, a.hasDrafts(), a.frameStyle())
 	a.layoutTabs(space)
 	// Inactive tabs and fades stop above the divider. Only the active
 	// tab's curved base extends through it to meet the document.

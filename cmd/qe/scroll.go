@@ -70,7 +70,8 @@ func (a *app) editorColumns() scrollList {
 	return scrollList{pos: &d.col, stride: a.cw, height: a.codeRight() - a.codeX(), count: width + 3, motion: &a.wheel}
 }
 func (a *app) sidebarList() scrollList {
-	topBar := a.barHeight()
+	row := a.searchRow()
+	topBar := row.y + row.h
 	size := a.prefs.FontSize
 	entryH := max(20, size+size/4+7, a.fieldLine()+4)
 	s := scrollList{header: topBar, pos: &a.TreeRow, stride: entryH, pad: treePad, height: a.contentBottom() - topBar, count: len(a.entries), motion: &a.wheel}

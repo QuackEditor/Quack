@@ -121,7 +121,7 @@ func (a *app) endNaming(cancel bool) {
 	n := a.naming
 	a.naming, a.dialog, a.focus, a.drag = nil, "", "tree", ""
 	a.paint = true
-	if a.win != nil && a.mx < a.Width && a.my >= a.barHeight() {
+	if a.win != nil && a.mx < a.Width && a.my >= a.sidebarList().top() {
 		a.win.pointer(cursorArrow)
 	}
 	if cancel {

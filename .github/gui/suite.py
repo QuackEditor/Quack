@@ -116,6 +116,10 @@ def test(driver, exe, root, rec, log):
     os.environ.update(QE_SCALE="1", XDG_STATE_HOME=str(root / "state"),
                       XDG_CONFIG_HOME=str(root / "config"))
     x11 = driver is X11 and os.getenv("QE_X11_TESTS")
+    mac = sys.platform == "darwin"
+    # At QE_SCALE=1 the Mac sidebar has its own search row below the tabs.
+    offset = 36 if mac else 0
+    tree = (30, 46+offset, 190, 103+offset)
     if x11:
         picture = project / "sample.png"
         picture.write_bytes(Path("qe.png").read_bytes())
@@ -130,13 +134,15 @@ def test(driver, exe, root, rec, log):
             screen = rec.snapshot
             # A mapped X11 window can precede the first GL swap on either launch.
             if driver is X11:
-                wait_for(lambda: visible_text(d.capture(), (30, 46, 190, 103), 160),
+                wait_for(lambda: visible_text(d.capture(), tree, 160),
                          "tree text is missing after launch")
             if phase == "first":
                 start = screen(d, "01-launch", 1)
                 require(w >= 700 and h >= 410, "display too small")
-                require(visible_text(start, (30, 46, 190, 103), 160), "tree text is missing")
-                d.click(91, 60)
+                require(visible_text(start, tree, 160), "tree text is missing")
+                if mac:
+                    require(visible_text(start, (w-46, 5, w-5, 37), 100), "missing duck after settings")
+                d.click(91, 60+offset)
 
                 def source_visible(frame):
                     return (changed(start, frame, code, 1500) and
@@ -177,28 +183,34 @@ def test(driver, exe, root, rec, log):
                 d.key("ctrl+w")
                 closed = screen(d, "04-close")
                 require(changed(closed, typed, code, 1500), "tab did not close")
-                d.click(91, 60)
+                d.click(91, 60+offset)
                 reopened = screen(d, "05-reopen")
                 require(not changed(saved_frame, reopened, line, 160), "reopened text differs")
                 # Editing pins the preview. Undo it before switching tabs.
                 d.type("x")
                 d.key("ctrl+z")
-                d.click(91, 87)
+                d.click(91, 87+offset)
                 beta = screen(d, "06-second-tab")
                 require(changed(beta, reopened, code, 1500), "second tab did not open")
-                d.key("ctrl+Tab")
+                if mac:
+                    d.click(314, 21)  # tab under the transparent title bar
+                else:
+                    d.key("ctrl+Tab")
                 first = screen(d, "07-switch-tab")
                 require(changed(beta, first, code, 1500) and
                         not changed(first, reopened, code, 500), "tab switch failed")
                 d.click(w-45, h*2//3)
                 scrolled = screen(d, "08-minimap", .85)
                 require(changed(first, scrolled, code, 1500), "minimap did not scroll")
-                d.key("ctrl+shift+f")
+                if mac:
+                    d.click(91, 60)  # sidebar search field
+                else:
+                    d.key("ctrl+shift+f")
                 d.type("searchtoken")
 
                 def has_result(frame):
-                    return (changed(scrolled, frame, (8, 47, 244, 145)) and
-                            visible_text(frame, (10, 78, 228, 108), 200))
+                    return (changed(scrolled, frame, (8, 47+offset, 244, 145+offset)) and
+                            visible_text(frame, (10, 78+offset, 228, 108+offset), 200))
 
                 # Emulated guests can still show "Searching…" after a second.
                 if x11:
@@ -214,7 +226,10 @@ def test(driver, exe, root, rec, log):
                 wait_for(lambda: renamed.exists(), "search did not select beta.go or rename failed")
                 require(not second.exists() and renamed.read_bytes() == other, "rename lost data")
                 editor = screen(d, "11-rename")
-                d.key("ctrl+comma")
+                if mac:
+                    d.click(w-70, 21)  # settings gear to the left of the duck
+                else:
+                    d.key("ctrl+comma")
                 # Enumerating system fonts may take several seconds on a cold VM.
                 wait_for(lambda: changed(editor, rec.frame(d), code, 5000),
                          "settings did not appear")

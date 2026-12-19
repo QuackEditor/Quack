@@ -10,7 +10,13 @@ import (
 	"time"
 )
 
-// 0 is empty space, 1 is Open folder, and the recent rows start at 2.
+// Hit targets are also the keyboard traversal order.
+const (
+	welcomeFolder = iota + 1
+	welcomeRemote
+	firstRecent
+)
+
 type welcomeScreen struct {
 	projects          []recentProject
 	selected, pressed int
@@ -18,6 +24,7 @@ type welcomeScreen struct {
 	message           string
 	pending           chan projectResult
 	progressAt        time.Time
+	cancelRemote      context.CancelFunc
 }
 
 type projectResult struct {
@@ -37,8 +44,9 @@ func newWelcome() *welcomeScreen {
 const recentHeight = 48
 
 type welcomeLayout struct {
-	button, list, divider box
-	offset, limit         int
+	button, remote, list, divider box
+	offset, limit                 int
+	compact                       bool
 }
 
 func (a *app) welcomeLayout() welcomeLayout {
@@ -49,13 +57,20 @@ func (a *app) welcomeLayout() welcomeLayout {
 	split := left + width*42/100
 	gap := min(50, width/16)
 	middle := (a.h+bar)/2 - 8
-	height := min(a.h-bar-48, max(212, len(w.projects)*recentHeight+48))
+	height := min(a.h-bar-48, max(260, len(w.projects)*recentHeight+48))
 	top := middle - height/2
 	list := box{split + gap, top + 48, left + width - split - gap, height - 48}
 	limit := max(0, len(w.projects)*recentHeight-list.h)
 	w.offset = max(0, min(w.offset, float64(limit)))
+	compact := a.h-bar < 306
+	button := box{(left+split-gap)/2 - 83, middle + 26, 166, 42}
+	if compact {
+		button.y -= 24
+	}
+	remote := button
+	remote.y += button.h + 10
 	return welcomeLayout{
-		button:  box{(left+split-gap)/2 - 83, middle + 52, 166, 42},
+		button: button, remote: remote, compact: compact,
 		divider: box{split, top, 1, height}, list: list,
 		offset: int(w.offset + 0.5), limit: limit,
 	}
@@ -63,11 +78,14 @@ func (a *app) welcomeLayout() welcomeLayout {
 
 func (l welcomeLayout) hit(x, y, n int) int {
 	if l.button.has(x, y) {
-		return 1
+		return welcomeFolder
+	}
+	if l.remote.has(x, y) {
+		return welcomeRemote
 	}
 	if l.list.has(x, y) {
 		if i := (y - l.list.y + l.offset) / recentHeight; i < n {
-			return i + 2
+			return i + firstRecent
 		}
 	}
 	return 0
@@ -96,25 +114,36 @@ func (a *app) drawWelcome() {
 	a.drawButtons()
 
 	hit := l.hit(a.mx, a.my, len(w.projects))
-	if w.pending != nil {
+	if w.pending != nil || a.dialog == "ssh" {
 		hit = 0
 	}
 	b := l.button
 	x, y := b.x+b.w/2, b.y-88
-	a.icon(iconStartDuck, x, y, duckYellow)
-	a.icon(iconStartBeak, x, y, duckOrange)
-	base := a.blue
-	if hit == 1 {
-		base = base.mix(a.fg, 42)
+	duck, beak := iconStartDuck, iconStartBeak
+	if l.compact {
+		duck, beak, y = iconWelcomeDuck, iconWelcomeBeak, b.y-58
 	}
-	if w.selected == 1 {
-		a.focusRing(b, 9)
+	a.icon(duck, x, y, duckYellow)
+	a.icon(beak, x, y, duckOrange)
+	button := func(id int, b box, icon symbol, label string) {
+		over := hit == id
+		base, fg := a.buttonBase(over), a.fg
+		if id == welcomeFolder {
+			base, fg = a.blue, a.bg
+			if over {
+				base = base.mix(a.fg, 42)
+			}
+		}
+		if w.selected == id {
+			a.focusRing(b, 9)
+		}
+		a.buttonFace(b, 9, base, over && w.pressed == id)
+		start := x - (a.width(&a.ui, label)+28)/2
+		a.icon(icon, start+10, b.y+21, fg)
+		a.text(start+28, b.y+26, label, fg)
 	}
-	a.buttonFace(b, 9, base, hit == 1 && w.pressed == 1)
-	label := "Open folder"
-	start := x - (a.width(&a.ui, label)+28)/2
-	a.icon(iconFolder, start+10, b.y+21, a.bg)
-	a.text(start+28, b.y+26, label, a.bg)
+	button(welcomeFolder, l.button, iconFolder, "Open folder")
+	button(welcomeRemote, l.remote, iconQuickOpen, "Open remote")
 
 	d := l.divider
 	a.fill(d.x, d.y, d.w, d.h, a.border)
@@ -129,9 +158,10 @@ func (a *app) drawWelcome() {
 		if row.y+row.h <= list.y || row.y >= list.y+list.h {
 			continue
 		}
-		active := i+2 == hit || i+2 == w.selected
+		id := firstRecent + i
+		active := id == hit || id == w.selected
 		if active {
-			a.menuHighlight(row.inset(1), a.blue, w.selected == i+2, w.pressed == i+2)
+			a.menuHighlight(row.inset(1), a.blue, w.selected == id, w.pressed == id)
 		}
 		icon, color := iconFolder, a.dim
 		if item.remote {
@@ -150,8 +180,12 @@ func (a *app) drawWelcome() {
 		h := max(20, list.h*list.h/(list.h+l.limit))
 		a.rounded(box{list.x + list.w - 3, list.y + l.offset*(list.h-h)/l.limit, 3, h}, 1, a.thumb)
 	}
-	if w.pending != nil && w.progressAt.IsZero() {
-		a.note(b.x+(b.w-a.width(&a.small, "Opening…"))/2, b.y+b.h+21, "Opening…", a.dim)
+	if a.dialog == "ssh" {
+		a.drawRemoteDialog()
+		return
+	}
+	if w.pending != nil && w.progressAt.IsZero() && w.cancelRemote == nil {
+		a.note(x-a.width(&a.small, "Opening…")/2, l.remote.y+l.remote.h+21, "Opening…", a.dim)
 	}
 	if w.message != "" {
 		text := a.fitName(&a.ui, w.message, a.w-50)
@@ -166,6 +200,9 @@ func (a *app) welcomeEvent(e event) int {
 	if e.kind != evMouse {
 		a.paint = true
 	}
+	if a.dialog == "ssh" && e.kind != evWindow && e.kind != evQuit {
+		return a.remoteDialogEvent(e)
+	}
 	switch e.kind {
 	case evQuit:
 		a.quit = true
@@ -173,7 +210,14 @@ func (a *app) welcomeEvent(e event) int {
 		switch e.button {
 		case windowClose:
 			a.quit = true
-		case focusLost, mouseLeave:
+		case focusGained:
+			a.focused = true
+			a.blink.restart()
+		case focusLost:
+			a.focused = false
+			a.dialogPressed, a.drag = noPart, ""
+			fallthrough
+		case mouseLeave:
 			a.mx, a.my = -1, -1
 			a.pressed, w.pressed = noButton, 0
 		}
@@ -187,22 +231,22 @@ func (a *app) welcomeEvent(e event) int {
 		}
 		switch {
 		case e.ctrl && e.key == "O":
-			return 1
+			return welcomeFolder
 		case e.key == "Return" || e.key == "Keypad Enter" || e.key == "Space":
-			return max(1, w.selected)
+			return max(welcomeFolder, w.selected)
 		case e.key == "Up" || e.key == "Tab" && e.shift:
 			w.selected--
-			if w.selected < 1 {
-				w.selected = n + 1
+			if w.selected < welcomeFolder {
+				w.selected = firstRecent + n - 1
 			}
 		case e.key == "Down" || e.key == "Tab":
-			w.selected = w.selected%(n+1) + 1
+			w.selected = w.selected%(firstRecent+n-1) + 1
 		default:
 			return 0
 		}
 		a.mx, a.my = -1, -1
-		if w.selected >= 2 {
-			top := (w.selected - 2) * recentHeight
+		if w.selected >= firstRecent {
+			top := (w.selected - firstRecent) * recentHeight
 			w.offset = float64(clamp(l.offset, top+recentHeight-l.list.h, top))
 		}
 	case evWheel:
@@ -259,21 +303,44 @@ func openWelcomeFolder(ctx context.Context, root string) projectResult {
 
 func (a *app) chooseProject(ctx context.Context, id int) {
 	w := a.welcome
+	if w.pending != nil {
+		return
+	}
 	w.message = ""
-	done := make(chan projectResult, 1)
-	w.pending = done
-	w.progressAt = time.Now().Add(150 * time.Millisecond)
 	var root string
 	var err error
 	// AppKit and the Windows shell run modal dialogs on the window thread.
 	native := runtime.GOOS == "darwin" || runtime.GOOS == "windows"
-	if id > 1 {
-		root = w.projects[id-2].root
-	} else if native {
-		root, err = a.win.pickFolder(ctx)
+	switch id {
+	case welcomeRemote:
+		if a.dialog != "ssh" {
+			a.dialog, a.focus, a.closeFocus = "ssh", "dialog", noPart
+			a.field = input{}
+			a.blink.restart()
+			w.selected = 0
+			a.paint = true
+			return
+		}
+		root = strings.TrimSpace(a.field.text)
+		if _, err := parseSSH(root); err != nil {
+			w.message = "Enter an SSH URL with an absolute folder path and no password."
+			a.focus, a.paint = "dialog", true
+			return
+		}
+		ctx, w.cancelRemote = context.WithCancel(ctx)
+		a.focus, a.drag, a.closeFocus = "connecting", "", noPart
+	case welcomeFolder:
+		if native {
+			root, err = a.win.pickFolder(ctx)
+		}
+	default:
+		root = w.projects[id-firstRecent].root
 	}
+	done := make(chan projectResult, 1)
+	w.pending = done
+	w.progressAt = time.Now().Add(150 * time.Millisecond)
 	go func() {
-		if id == 1 && !native {
+		if id == welcomeFolder && !native {
 			root, err = a.win.pickFolder(ctx)
 		}
 		if err != nil {
@@ -282,6 +349,37 @@ func (a *app) chooseProject(ctx context.Context, id int) {
 		}
 		done <- openWelcomeFolder(ctx, root)
 	}()
+}
+
+func (a *app) finishWelcomeOpen(result projectResult) *session {
+	w := a.welcome
+	w.pending = nil
+	a.paint = true
+	if cancel := w.cancelRemote; cancel != nil {
+		w.cancelRemote = nil
+		if a.dialog != "ssh" {
+			// Cancellation and a successful connection can race.
+			if result.session != nil {
+				result.session.close()
+			}
+			return nil
+		}
+		if result.err != nil {
+			cancel()
+			a.focus = "dialog"
+			a.blink.restart()
+			// The field already shows the URL. Keep the error itself visible.
+			if e, ok := result.err.(*os.PathError); ok && strings.HasPrefix(e.Path, "ssh:") {
+				result.err = e.Err
+			}
+		} else {
+			a.dismissRemote()
+		}
+	}
+	if result.err != nil {
+		w.message = strings.Join(strings.Fields(result.err.Error()), " ")
+	}
+	return result.session
 }
 
 // The welcome screen owns no project, file watcher, draft log or search.
@@ -293,13 +391,9 @@ func (a *app) waitForProject(ctx context.Context, cancel context.CancelFunc, sto
 			a.quit = true
 			continue
 		case result := <-w.pending:
-			w.pending = nil
-			a.paint = true
-			if result.err != nil {
-				w.message = result.err.Error()
-			} else if result.session != nil {
+			if s := a.finishWelcomeOpen(result); s != nil {
 				font := a.Font
-				a.session = result.session
+				a.session = s
 				a.welcome = nil
 				a.win.pointer(cursorArrow)
 				a.mx, a.my = -1, -1
@@ -317,10 +411,8 @@ func (a *app) waitForProject(ctx context.Context, cancel context.CancelFunc, sto
 			w.progressAt = time.Time{}
 			a.paint = true
 		}
-		if a.paint {
-			a.render()
-		}
-		timeout := 500
+		a.paintFrame(time.Now())
+		timeout := a.blink.timeout(500, time.Now())
 		if w.pending != nil {
 			timeout = 20
 		}

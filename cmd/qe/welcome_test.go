@@ -118,7 +118,7 @@ func TestWelcomeSSH(t *testing.T) {
 	root, raw := sshFixture(t)
 	must(t, rememberProject(raw))
 	a := &app{welcome: newWelcome()}
-	a.chooseProject(context.Background(), 2)
+	a.chooseProject(context.Background(), firstRecent)
 	result := <-a.welcome.pending
 	must(t, result.err)
 	defer result.session.close()
@@ -153,20 +153,21 @@ func TestWelcomeControls(t *testing.T) {
 		e.kind, e.y = evUp, e.y+dy
 		return a.welcomeEvent(e)
 	}
-	if click(l.button, 0) != 1 || click(l.list, 0) != 2 || click(l.list, recentHeight) != 0 {
+	if click(l.button, 0) != welcomeFolder || click(l.remote, 0) != welcomeRemote ||
+		click(l.list, 0) != firstRecent || click(l.list, recentHeight) != 0 {
 		t.Fatal("unexpected project on mouse release")
 	}
 	a.w, a.h = 540, 300
 	a.welcomeEvent(event{kind: evKey, key: "Up"})
 	l = a.welcomeLayout()
-	if l.limit <= 0 || l.offset != l.limit || a.welcomeEvent(event{kind: evKey, key: "Return"}) != 11 {
+	if l.limit <= 0 || l.offset != l.limit || a.welcomeEvent(event{kind: evKey, key: "Return"}) != firstRecent+9 {
 		t.Fatal("keyboard did not reveal final project", l)
 	}
 	a.welcomeEvent(event{kind: evWheel, dy: 20})
-	if a.welcomeLayout().offset != 0 || click(l.list, 0) != 2 {
+	if a.welcomeLayout().offset != 0 || click(l.list, 0) != firstRecent {
 		t.Fatal("first project unreachable")
 	}
-	if a.welcomeEvent(event{kind: evKey, ctrl: true, key: "O"}) != 1 {
+	if a.welcomeEvent(event{kind: evKey, ctrl: true, key: "O"}) != welcomeFolder {
 		t.Error("Open folder shortcut")
 	}
 	a.welcome.pending = make(chan projectResult, 1)
@@ -176,6 +177,89 @@ func TestWelcomeControls(t *testing.T) {
 	click(a.strip.buttons[closeButton], 0)
 	if !a.quit {
 		t.Fatal("close button ignored")
+	}
+}
+
+func TestWelcomeRemoteDialog(t *testing.T) {
+	a := scrollApp()
+	a.w, a.h = 540, 300
+	a.welcome = &welcomeScreen{}
+	ctx := context.Background()
+	key := func(k string) int { return a.welcomeEvent(event{kind: evKey, key: k}) }
+	key("Tab")
+	key("Tab")
+	if id := key("Return"); id != welcomeRemote {
+		t.Fatal("Open remote is not below Open folder")
+	}
+	a.chooseProject(ctx, welcomeRemote)
+	if a.form() != &a.field || !a.disabledPart(connectRemote) {
+		t.Fatal("remote dialog needs an initially focused field")
+	}
+	for _, invalid := range []string{t.TempDir(), "ssh://dev:secret@host/app", "ssh://host"} {
+		a.welcomeEvent(event{kind: evKey, ctrl: true, key: "A"})
+		a.welcomeEvent(event{kind: evText, key: invalid})
+		a.chooseProject(ctx, key("Return"))
+		if a.welcome.pending != nil || a.welcome.message == "" || a.field.text != invalid || a.form() != &a.field {
+			t.Fatal("invalid address should stay editable")
+		}
+	}
+	key("Escape")
+	if a.quit || a.dialog != "" || a.field.text != "" || a.welcome.message != "" {
+		t.Fatal("Escape should dismiss only the dialog and clear the address")
+	}
+}
+
+func TestOpenRemoteAndSearch(t *testing.T) {
+	root, raw := sshFixture(t)
+	a := scrollApp()
+	a.w, a.h = 860, 620
+	a.welcome = newWelcome()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	a.chooseProject(ctx, welcomeRemote)
+	a.welcomeEvent(event{kind: evText, key: " " + raw + " "})
+	b := a.dialogLayout().parts[connectRemote]
+	e := event{kind: evDown, x: b.x + 4, y: b.y + 4, button: 1}
+	a.welcomeEvent(e)
+	e.kind = evUp
+	if id := a.welcomeEvent(e); id != welcomeRemote {
+		t.Fatal("Open did not submit the URL")
+	}
+	a.chooseProject(ctx, welcomeRemote)
+	if a.welcome.pending == nil || !a.disabledPart(connectRemote) {
+		t.Fatal("expected a single pending connection")
+	}
+	result := <-a.welcome.pending
+	must(t, result.err)
+	defer result.session.close()
+	if result.session.remote.root != root {
+		t.Fatal("wrong remote folder")
+	}
+	a.session = a.finishWelcomeOpen(result)
+	if a.session == nil || a.dialog != "" || a.field.text != "" {
+		t.Fatal("connection should clear the dialog")
+	}
+	a.loadProject("")
+	a.typed("needle")
+	if a.search.text != "needle" || a.startSearch.IsZero() {
+		t.Fatal("typing after connecting should search the project")
+	}
+}
+
+func TestFolderSearchAutofocus(t *testing.T) {
+	a := previewApp(t)
+	a.loadProject("a.go")
+	if a.focus != "code" || a.doc() == nil {
+		t.Fatal("explicit file should focus the editor")
+	}
+	a.loadProject("")
+	a.typed("needle")
+	if a.search.text != "needle" || a.quick || a.doc().dirty() {
+		t.Fatal("opening a folder should focus project search even with restored tabs")
+	}
+	a.key(event{key: "Escape"})
+	if a.focus != "code" {
+		t.Fatal("Escape did not return focus to the editor")
 	}
 }
 

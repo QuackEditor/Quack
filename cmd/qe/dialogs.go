@@ -24,6 +24,7 @@ const (
 	closeCancel
 	closeSave
 	moveToTrash
+	connectRemote
 	partCount
 )
 
@@ -37,6 +38,15 @@ func (a *app) dialogLayout() dialogLayout {
 	var l dialogLayout
 	extra := max(0, a.fieldLine()+8-36)
 	fieldH := 36 + extra
+	if a.dialog == "ssh" {
+		w, h := min(510, a.w-32), 194+extra
+		x, y := (a.w-w)/2, (a.h-h)/2
+		l.panel = box{x, y, w, h}
+		l.parts[queryField] = box{x + 22, y + 60, w - 44, fieldH}
+		l.parts[closeCancel] = box{x + w - 226, y + h - 57, 88, 36}
+		l.parts[connectRemote] = box{x + w - 128, y + h - 57, 106, 36}
+		return l
+	}
 	if a.dialog == "goto" {
 		p := a.statusPopup(a.status.cursor, 94+extra)
 		l.panel = p
@@ -193,6 +203,9 @@ func (a *app) dialogAction(id dialogPart) {
 }
 
 func (a *app) disabledPart(id dialogPart) bool {
+	if a.dialog == "ssh" {
+		return (id == queryField || id == connectRemote) && a.welcome.pending != nil || id == connectRemote && a.field.text == ""
+	}
 	if a.trashing() {
 		return true
 	}
@@ -208,7 +221,7 @@ func (a *app) dialogButton(id dialogPart, b box, label string) {
 	over := !disabled && b.has(a.mx, a.my)
 	bg, fg := a.buttonBase(over), a.fg
 	switch id {
-	case closeSave, jumpLine, replaceOne:
+	case closeSave, jumpLine, replaceOne, connectRemote:
 		bg, fg = a.blue, a.bg
 		if over {
 			bg = bg.mix(a.fg, 42)
@@ -219,7 +232,7 @@ func (a *app) dialogButton(id dialogPart, b box, label string) {
 			bg, fg = a.red, a.bg
 		}
 	}
-	if a.confirming() && a.closeFocus == id && id != closeSave && !disabled {
+	if (a.confirming() || a.dialog == "ssh" && a.focus == "button") && a.closeFocus == id && id != closeSave && !disabled {
 		a.focusRing(b, 6)
 	}
 	if disabled {
@@ -343,7 +356,7 @@ func (p *painter) fitName(f *face, name string, width int) string {
 	return name[:left] + "…" + name[right:]
 }
 
-func (a *app) drawConfirmation(l dialogLayout) {
+func (a *app) drawModal(l dialogLayout) {
 	b := l.panel
 	a.fill(0, 0, a.w, a.h, ink(0).opacity(102))
 	a.panel(b, 13)
@@ -354,6 +367,11 @@ func (a *app) drawConfirmation(l dialogLayout) {
 		}
 		a.dialogTitle = newFace(bold, a.px(18))
 	}
+}
+
+func (a *app) drawConfirmation(l dialogLayout) {
+	a.drawModal(l)
+	b := l.panel
 	prefix, suffix := "Save changes to “", "”?"
 	name := filepath.Base(a.activeName())
 	hint := "Closing without saving will discard your changes."

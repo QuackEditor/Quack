@@ -20,6 +20,8 @@ make
 
 Run `qe` to see the welcome screen. Click **Open folder** or press `Ctrl+O` (`⌘O` on macOS) to choose a folder. On Linux and the BSDs, install Zenity or KDialog for the system picker. Windows and macOS use their built-in dialogs. Use `qe .` to open the current folder directly.
 
+Choose **Open remote** to enter an [SSH URL](#remote-folders-over-ssh). Press Enter to connect or Esc to cancel. Once a local or remote folder opens, start typing to search the project. Press Esc to return to the editor. Opening a file directly puts the cursor in the file.
+
 **Recent** lists the last ten projects you opened, including [SSH folders](#remote-folders-over-ssh). Click a project or use the arrow keys and Enter to reopen it. QuEdit connects to a remote host only when you open that project. History starts with this build and stores local paths and SSH URLs in `$XDG_STATE_HOME/qe/recent.json` (by default `~/.local/state/qe/recent.json`). You can remove this file to clear the list without affecting drafts.
 
 On Linux, macOS and the BSDs, QuEdit returns your shell prompt after the first frame. You can close the terminal and keep editing. Use `qe -wait .` to keep the command running until you close the editor. The `-trace` option also stays in the foreground and prints the GPU name, drawable size, scaling and timings through the first buffer swap.
@@ -78,7 +80,7 @@ If a move stops partway through, look beside the destination for **`.qe-move-…
 
 ## Remote folders over SSH
 
-Build from source and open an absolute folder path. You can use an SSH config alias or specify the user and port.
+In the source build, click **Open remote** and enter a URL such as `ssh://dev@example.com/home/dev/app`. You can use an SSH config alias or specify the user and port. The same addresses work from the command line.
 
 ```sh
 qe ssh://dev@example.com/home/dev/app

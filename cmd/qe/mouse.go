@@ -268,7 +268,7 @@ func (a *app) mouse(e event) {
 			return
 		}
 	}
-	if a.settings == nil && (a.confirming() || a.dialog == "goto" || a.findOpen()) && a.dialogMouse(e, wasX, wasY) {
+	if a.settings == nil && (a.confirming() || a.dialog == "goto" || a.findOpen()) && a.dialogMouse(e, wasX, wasY, a.dialogAction) {
 		return
 	}
 	if e.kind == evWheel {
@@ -522,10 +522,10 @@ func (a *app) mouse(e event) {
 		a.drag = "select"
 	}
 }
-func (a *app) dialogMouse(e event, oldX, oldY int) bool {
+func (a *app) dialogMouse(e event, oldX, oldY int, action func(dialogPart)) bool {
 	l := a.dialogLayout()
 	inside := l.panel.has(e.x, e.y)
-	modal := a.confirming()
+	modal := a.confirming() || a.dialog == "ssh"
 	id := l.hit(e.x, e.y)
 	if a.disabledPart(id) {
 		id = noPart
@@ -574,7 +574,7 @@ func (a *app) dialogMouse(e event, oldX, oldY int) bool {
 			a.dialogPressed = noPart
 			a.paint = true
 			if id == pressed {
-				a.dialogAction(id)
+				action(id)
 			}
 			return true
 		}

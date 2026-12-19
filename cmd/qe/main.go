@@ -227,7 +227,7 @@ func openProjectContext(ctx context.Context, arg string) (*session, string, erro
 		}
 		if err != nil {
 			s.close()
-			return nil, "", fmt.Errorf("open %s: %w", r.url, err)
+			return nil, "", &os.PathError{Op: "open", Path: r.url, Err: err}
 		}
 		return s, "", nil
 	}
@@ -270,6 +270,7 @@ func (a *app) loadProject(file string) {
 		a.open(file)
 	} else {
 		a.activate(a.Active)
+		a.focus = "search"
 	}
 	a.opened = time.Time{}
 }

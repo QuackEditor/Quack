@@ -16,6 +16,8 @@ The **package** link downloads the archive. **Evidence** contains the checksum, 
 
 The suite clicks a file, types a unique marker, saves, closes and reopens it, then switches tabs, scrolls with the minimap and opens a project search result. It renames that file, picks Monokai, quits with an unsaved edit and restarts. It checks changes in the relevant screen regions and compares the saved bytes, including that the draft stays off disk until explicitly saved.
 
+Windows source runs also replay fractional touchpad motion, inertia and a second gesture through the Direct Manipulation callbacks. The replay uses simulated input. To check a laptop, try a slow two-finger pan over the editor and file tree at 200% display scaling. Look for small movements and a steady stop without a jump back. A `DirectManipulation` entry in the startup trace means the adapter initialized. Regular mouse wheels and devices that only send wheel messages use SDL.
+
 ## Test environments
 
 | Target | Runner and input | Package |

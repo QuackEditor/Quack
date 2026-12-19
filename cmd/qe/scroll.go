@@ -18,6 +18,14 @@ const (
 	axisDebounce = 120 * time.Millisecond
 )
 
+// Direct Manipulation reports how far the content moved in physical pixels.
+// The wheel path expects positive right/up, in units of wheelPixels. Keep
+// fractions all the way to scrollShift so a 1px pan at 200% stays 1px.
+func (e *event) panPixels(dpi scale) {
+	unit := float64(dpi) * wheelPixels
+	e.dx, e.dy = -e.dx/unit, e.dy/unit
+}
+
 type scrollList struct {
 	pos                        *position
 	stride, pad, height, count int

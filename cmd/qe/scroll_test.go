@@ -521,6 +521,48 @@ func TestContinuousScroll(t *testing.T) {
 	}
 }
 
+func TestTouchpadPixelPan(t *testing.T) {
+	for _, dpi := range []scale{1, 1.25, 1.5, 2} {
+		for _, smooth := range []bool{false, true} {
+			a := scrollApp()
+			a.prefs.SmoothScroll = smooth
+			now := time.Unix(100, 0)
+			pan := func(x int, dx, dy float64) {
+				e := event{kind: evWheel, x: x, y: bar + 10, continuous: true, dx: dx, dy: dy}
+				e.panPixels(dpi)
+				a.scrollAt(e, now)
+				a.animateScroll(now)
+				now = now.Add(time.Second / 120)
+			}
+			// Four quarter-pixel updates must add up to one physical pixel,
+			// even on a display where that's half a logical pixel.
+			for i := 1; i <= 32; i++ {
+				pan(a.codeX(), 0, -0.25)
+				if got := a.editorList().shift(dpi).physical; !smooth && i%4 == 0 && got != i/4 {
+					t.Fatalf("scale %g, sample %d: moved %d pixels", dpi, i, got)
+				}
+			}
+			a.animateScroll(now.Add(time.Second))
+			if got := a.editorList().shift(dpi).physical; got != 8 {
+				t.Fatalf("scale %g, smooth %t: vertical %d", dpi, smooth, got)
+			}
+			now = now.Add(time.Second)
+			pan(a.codeX(), -3.5, 0)
+			pan(a.codeX(), 0.5, 0)
+			a.animateScroll(now.Add(time.Second))
+			if got := a.editorColumns().shift(dpi).physical; got != 3 {
+				t.Fatalf("scale %g, smooth %t: horizontal %d", dpi, smooth, got)
+			}
+			now = now.Add(time.Second)
+			pan(60, 0, -1)
+			a.animateScroll(now.Add(time.Second))
+			if a.sidebarList().shift(dpi).physical != 1 || a.editorList().shift(dpi).physical != 8 {
+				t.Fatal("one-pixel pan should affect only the sidebar")
+			}
+		}
+	}
+}
+
 func TestPixelScrollbar(t *testing.T) {
 	a := scrollApp()
 	a.prefs.ScrollPastEnd = false

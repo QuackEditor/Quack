@@ -4,7 +4,7 @@ package main
 #cgo pkg-config: sdl2
 #cgo linux freebsd netbsd openbsd pkg-config: gl
 #cgo darwin LDFLAGS: -framework OpenGL
-#cgo windows LDFLAGS: -lopengl32
+#cgo windows LDFLAGS: -lopengl32 -lcomctl32
 #define SDL_MAIN_HANDLED
 #cgo linux pkg-config: xi xext
 #define GL_GLEXT_PROTOTYPES 1
@@ -21,10 +21,16 @@ package main
 #include <SDL_opengl.h>
 #define QE_CONTROL KMOD_CTRL
 #endif
+typedef struct QETouchpad QETouchpad;
 #ifdef _WIN32
 const char *qeLoadOpenGL(void);
+QETouchpad *installTouchpad(SDL_Window *);
+void removeTouchpad(QETouchpad *);
+int readTouchpad(QETouchpad *, int *, int *, int *, float *, float *);
 #else
 static const char *qeLoadOpenGL(void) { return NULL; }
+static QETouchpad *installTouchpad(SDL_Window *win) { return NULL; }
+static void removeTouchpad(QETouchpad *p) {}
 #endif
 #include <stdlib.h>
 #include "window_x11.h"
@@ -74,7 +80,14 @@ static Frame *installFrame(SDL_Window *win, int edge) {
 
 // SDL_Event is a C union. Convert only events used by the desktop adapter.
 typedef struct {int kind,x,y,button,clicks,mod,continuous; SDL_HitTestResult hit; float scrollX, scrollY; char text[64];} Input;
-static int pollInput(Input *r, int timeout, SDL_Window *win, Frame *frame) {
+enum { QE_PAN_PIXELS = 2 };
+static int pollInput(Input *r, int timeout, SDL_Window *win, Frame *frame, QETouchpad *pad) {
+#ifdef _WIN32
+ if(pad && readTouchpad(pad,&timeout,&r->x,&r->y,&r->scrollX,&r->scrollY)){
+  r->kind=SDL_MOUSEWHEEL; r->continuous=QE_PAN_PIXELS; r->mod=SDL_GetModState();
+  return 1;
+ }
+#endif
  SDL_Event e;
  if(!SDL_WaitEventTimeout(&e,timeout))return 0;
  r->kind=e.type;
@@ -134,6 +147,7 @@ import (
 type window struct {
 	handle                  *C.SDL_Window
 	frame                   *C.Frame
+	touchpad                *C.QETouchpad
 	x11                     *C.QEX11
 	context                 C.SDL_GLContext
 	screen, caretFade       C.GLint
@@ -177,7 +191,7 @@ type event struct {
 
 func (w *window) next(ms int) (event, bool) {
 	r := &w.input
-	if C.pollInput(r, C.int(ms), w.handle, w.frame) == 0 {
+	if C.pollInput(r, C.int(ms), w.handle, w.frame, w.touchpad) == 0 {
 		return event{}, false
 	}
 	e := event{kind: int(r.kind), x: w.layoutScale.logical(int(r.x)), y: w.layoutScale.logical(int(r.y)), button: int(r.button), clicks: int(r.clicks), ctrl: r.mod&C.QE_CONTROL != 0, shift: r.mod&C.KMOD_SHIFT != 0, alt: r.mod&C.KMOD_ALT != 0, dx: float64(r.scrollX), dy: float64(r.scrollY)}
@@ -185,6 +199,9 @@ func (w *window) next(ms int) (event, bool) {
 		w.updateDPI()
 	} else if e.kind == evWheel {
 		e.continuous = r.continuous != 0
+		if r.continuous == C.QE_PAN_PIXELS {
+			e.panPixels(w.layoutScale)
+		}
 	} else if e.kind == evKey || e.kind == evText {
 		e.key = C.GoString(&r.text[0])
 	} else if e.kind == evMouse || e.kind == evUp {
@@ -294,6 +311,7 @@ func (w *window) size() (int, int) {
 	return int(math.Ceil(float64(x) / float64(w.layoutScale))), int(math.Ceil(float64(y) / float64(w.layoutScale)))
 }
 func (w *window) close() {
+	C.removeTouchpad(w.touchpad)
 	C.removeX11(w.x11)
 	C.SDL_StopTextInput()
 	for _, c := range w.cursors {
@@ -380,6 +398,10 @@ func newWindow(title string, saved windowGeometry, maximized, fullscreen bool) (
 	startup("context")
 	w := &window{handle: win, context: ctx, layoutScale: factor, pixelScale: factor, followMonitor: followMonitor}
 	w.frame = C.installFrame(win, C.int(factor.px(4)))
+	w.touchpad = C.installTouchpad(win)
+	if w.touchpad != nil {
+		startup("DirectManipulation")
+	}
 	w.x11 = C.installX11(win)
 	if driver == "x11" {
 		C.SDL_ShowWindow(win)

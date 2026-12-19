@@ -118,6 +118,12 @@ jobs:
           cygpath -w "$MINGW_PREFIX/bin" >> "$GITHUB_PATH"
           echo "CGO_ENABLED=1" >> "$GITHUB_ENV"
           echo "CC=clang" >> "$GITHUB_ENV"
+      - name: Replay precision touchpad scrolling
+        if: runner.os == 'Windows' && inputs.build == 'source'
+        shell: msys2 {0}
+        run: |
+          clang cmd/qe/testdata/scroll_windows.c -o /tmp/qe-scroll.exe $(pkgconf --cflags sdl2) -lSDL2 -lcomctl32 -lole32 -luuid
+          /tmp/qe-scroll.exe
       - if: runner.os == 'macOS'
         id: libs
         uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25

@@ -163,6 +163,8 @@ func (a *app) commandKey(e event) bool {
 		return false
 	}
 	if e.ctrl && !e.alt && !e.shift && isTabNumber(e.key) {
+		// SDL on X11 can also send the digit as text after switching tabs.
+		a.suppressText = true
 		a.switchTab(int(e.key[0] - '1'))
 		return true
 	}

@@ -135,7 +135,11 @@ func (a *app) openMode(name string, preview bool) {
 	t := &tab{Name: name, Preview: preview}
 	a.opened = time.Now()
 	if e := a.loadTab(t); e != nil {
-		a.message(e.Error())
+		if t.missing {
+			a.message(name + " · " + missingFileTitle)
+		} else {
+			a.message(e.Error())
+		}
 		a.opened = time.Time{}
 		return
 	}
@@ -148,7 +152,7 @@ func (a *app) openMode(name string, preview bool) {
 		}
 		a.Tabs[slot] = t
 	}
-	a.activate(slot)
+	a.showTab(slot)
 }
 func (a *app) keepPreview() {
 	if t := a.current(); t != nil && t.Preview {
@@ -157,6 +161,18 @@ func (a *app) keepPreview() {
 	}
 }
 func (a *app) activate(i int) {
+	// A file can disappear without the window losing focus. Only check
+	// the selected tab. Freshly opened files go straight to showTab.
+	if i >= 0 && i < len(a.Tabs) && a.Tabs[i].doc != nil {
+		a.checkTab(a.Tabs[i], false)
+	}
+	a.showTab(i)
+}
+
+func (a *app) showTab(i int) {
+	if a.notice == missingFileTitle {
+		a.notice = ""
+	}
 	a.target = nil
 	a.hexHigh = 0
 	a.closeHunk()
@@ -176,8 +192,11 @@ func (a *app) activate(i int) {
 		a.clearSearch()
 	}
 	t := a.Tabs[i]
-	if e := a.loadTab(t); e != nil {
-		a.message(e.Error())
+	err := a.loadTab(t)
+	if t.missing {
+		a.message(missingFileTitle)
+	} else if err != nil {
+		a.message(err.Error())
 	} else if len(t.doc.conflict) > 0 {
 		a.message("Unresolved edits · Ctrl+Shift+R to review")
 	}
@@ -224,46 +243,64 @@ func (a *app) store() bool {
 	return true
 }
 
-// Check a loaded tab when the window regains focus. Keep the old edit log
-// if the disk file went missing or its replacement cannot be opened.
+// Retry a missing session tab on refresh without loading inactive buffers.
 func (a *app) checkDisk() {
 	a.git.requested = true
 	for _, t := range a.Tabs {
-		old := t.doc
-		if old == nil || a.busy(t) {
-			continue
-		}
-		info, e := os.Stat(old.path)
-		if e != nil {
-			t.problem = e.Error()
-			continue
-		}
-		if sameFile(old.disk, info) {
-			t.problem = ""
-			continue
-		}
-		if t == a.current() {
-			a.closeHunk()
-		}
-		t.capture()
-		t.doc = nil
-		if e := a.loadTab(t); e != nil {
-			t.doc = old
-			continue
-		}
-		old.close()
-		if t == a.current() {
-			a.target = nil
-			a.hexHigh = 0
-			if old.binary() != t.doc.binary() {
-				a.activate(a.Active)
+		if t.doc != nil {
+			a.checkTab(t, true)
+		} else if t.missing && !a.busy(t) {
+			if t == a.current() {
+				a.loadTab(t)
+			} else {
+				_, err := os.Stat(filepath.Join(a.root, t.Name))
+				t.setFileError(err)
 			}
 		}
-		a.paint = true
-		a.scheduleSearch()
-		if len(t.doc.conflict) > 0 {
-			a.message("Unresolved edits · Ctrl+Shift+R to review")
+	}
+	if t := a.current(); t != nil && t.missing {
+		a.message(missingFileTitle)
+	} else if a.notice == missingFileTitle {
+		a.notice = ""
+	}
+	a.paint = true
+}
+
+func (a *app) checkTab(t *tab, refresh bool) {
+	if a.busy(t) {
+		return
+	}
+	old := t.doc
+	info, err := os.Stat(old.path)
+	// Switching tabs checks availability. Leave ordinary external edits
+	// to the existing focus/refresh flow unless a missing file returned.
+	if !refresh && !t.missing && err == nil {
+		return
+	}
+	t.setFileError(err)
+	if err != nil || sameFile(old.disk, info) {
+		return
+	}
+	if t == a.current() {
+		a.closeHunk()
+	}
+	t.capture()
+	t.doc = nil
+	if e := a.loadTab(t); e != nil {
+		t.doc = old
+		return
+	}
+	old.close()
+	if t == a.current() {
+		a.target = nil
+		a.hexHigh = 0
+		if old.binary() != t.doc.binary() {
+			a.showTab(a.Active)
 		}
+	}
+	a.scheduleSearch()
+	if len(t.doc.conflict) > 0 {
+		a.message("Unresolved edits · Ctrl+Shift+R to review")
 	}
 }
 func (a *app) editDone() {

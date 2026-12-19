@@ -235,6 +235,28 @@ func (a *app) dialogBox() box {
 	}
 	return box{a.w - w - 8, bar + 7, w, h}
 }
+
+// Keep the document usable. A loaded tab gets a brief notice. A session
+// tab without a buffer shows the original path until it can be opened.
+func (a *app) missingFilePanel(t *tab, bottom int) {
+	const hint = "Restore the file, then press Ctrl+R."
+	w := a.width(&a.small, hint) + 56
+	b := box{a.w - w - 12, bottom - 72, w, 60}
+	if t.doc == nil {
+		b.w = min(a.w-a.Width-24, max(w, a.width(&a.ui, t.Name)+56))
+		b.h += 26
+		b.x = a.Width + (a.w-a.Width-b.w)/2
+		b.y = bar + (bottom-bar-b.h)/2
+	}
+	a.panel(b, 9)
+	a.icon(iconFile, b.x+21, b.y+20, a.red)
+	a.text(b.x+39, b.y+25, missingFileTitle, a.red)
+	if t.doc == nil {
+		a.text(b.x+39, b.y+49, a.fitName(&a.ui, t.Name, b.w-54), a.fg)
+	}
+	a.note(b.x+39, b.y+b.h-15, hint, a.fg)
+}
+
 func (a *app) overlay() {
 	if a.dialog == "close" {
 		a.confirmClose(a.dialogLayout())
@@ -278,7 +300,7 @@ func (a *app) overlay() {
 	}
 	c := a.fg
 	if t := a.current(); t != nil && s == "" {
-		if t.problem != "" {
+		if t.problem != "" && !t.missing {
 			s = t.problem
 			c = a.red
 		} else if t.doc != nil && len(t.doc.conflict) > 0 {
@@ -290,11 +312,18 @@ func (a *app) overlay() {
 		}
 	}
 	if s != "" {
-		x := max(2, a.w-34-a.width(&a.ui, s))
-		y := a.contentBottom() - 39
+		bottom := a.contentBottom()
 		if a.dialog == "goto" || a.findOpen() && a.findBottom {
-			y = a.dialogLayout().panel.y - 39
+			bottom = a.dialogLayout().panel.y
 		}
+		if s == missingFileTitle {
+			if t := a.current(); t != nil && t.missing && t.doc != nil {
+				a.missingFilePanel(t, bottom)
+			}
+			return
+		}
+		x := max(2, a.w-34-a.width(&a.ui, s))
+		y := bottom - 39
 		a.fill(x, y, a.w-x-8, 31, a.active)
 		a.text(x+10, y+21, s, c)
 	}

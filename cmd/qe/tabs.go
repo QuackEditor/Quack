@@ -218,7 +218,14 @@ func (a *app) drawTab(b tabArea, hover bool) {
 	}
 	clip := a.clip
 	a.clip.w = min(clip.w, close.x-clip.x)
-	a.label(font, b.x+title.inset, tabMid+a.fileBaseline, title.label, text)
+	if t.missing {
+		text = a.red
+	}
+	x := b.x + title.inset
+	end := a.label(font, x, tabMid+a.fileBaseline, title.label, text)
+	if t.missing {
+		a.fill(x, tabMid, end-x, 1, text)
+	}
 	a.clip = clip
 }
 

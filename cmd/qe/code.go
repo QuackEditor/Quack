@@ -69,7 +69,11 @@ func (a *app) codeView() {
 	d := a.doc()
 	if d == nil {
 		if t := a.current(); t != nil {
-			a.text(a.Width+20, bar+40, t.problem, a.red)
+			if t.missing {
+				a.missingFilePanel(t, a.contentBottom())
+			} else {
+				a.text(a.Width+20, bar+40, t.problem, a.red)
+			}
 			return
 		}
 		x, y := a.Width+(a.w-a.Width)/2, (bar+a.contentBottom())/2

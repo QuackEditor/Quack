@@ -1,7 +1,9 @@
 package main
 
 import (
+	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"time"
 )
@@ -80,9 +82,15 @@ func (a *app) finishSave(wait bool) bool {
 	for _, item := range batch.items {
 		t := item.tab
 		if item.err != nil {
-			failures = append(failures, fmt.Sprintf("%s · %v", t.Name, item.err))
+			if errors.Is(item.err, os.ErrNotExist) {
+				t.setFileError(item.err)
+				failures = append(failures, t.Name+" · "+missingFileTitle)
+			} else {
+				failures = append(failures, fmt.Sprintf("%s · %v", t.Name, item.err))
+			}
 			continue
 		}
+		t.setFileError(nil)
 		d := t.doc
 		d.disk = item.snapshot.disk
 		if d.version == item.snapshot.version {

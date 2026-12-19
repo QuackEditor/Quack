@@ -221,7 +221,22 @@ type tab struct {
 	Stamp, Size      int64
 	doc              *document
 	problem          string
+	missing          bool
 	logged           *tree
+}
+
+const missingFileTitle = "File moved or deleted"
+
+func (t *tab) setFileError(err error) {
+	t.missing = errors.Is(err, os.ErrNotExist)
+	switch {
+	case t.missing:
+		t.problem = missingFileTitle
+	case err != nil:
+		t.problem = err.Error()
+	default:
+		t.problem = ""
+	}
 }
 
 func (t *tab) dirty() bool {
@@ -263,8 +278,8 @@ func (t *tab) load(root string) error {
 	// Overwriting the last nonprintable byte must not turn a binary
 	// session (or its pending byte edits) into a text document.
 	d, e := loadDocument(filepath.Join(root, t.Name), t.Binary)
+	t.setFileError(e)
 	if e != nil {
-		t.problem = e.Error()
 		return e
 	}
 	if d.binary() != t.Binary && (len(t.Edits) != 0 || len(t.Conflicts) != 0) {
@@ -294,7 +309,6 @@ func (t *tab) load(root string) error {
 	}
 	t.logged = nil
 	t.doc = d
-	t.problem = ""
 	return nil
 }
 

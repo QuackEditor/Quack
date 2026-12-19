@@ -133,10 +133,10 @@ Run the same `export` command in your current shell. Check `qe -version`, then o
 
 The unpacked Linux [v0.6.1](https://github.com/quedit/quedit/releases/tag/v0.6.1) executable is **4.54 MiB** on x86-64 and **4.17 MiB** on ARM64.
 
-| Linux x86-64 · v0.4.0 measurements | Private RAM | Resident RAM | Idle CPU (one core) |
+| Linux x86-64 · v0.6.1 | Private RAM | Resident RAM | Idle CPU (one core) |
 | --- | ---: | ---: | ---: |
-| [GitHub release](https://github.com/quedit/quedit/actions/runs/50491118160) | 77.8 MiB | 94.5 MiB | 0.27% |
-| Local build | 77.9 MiB | 94.5 MiB | 0.30% |
+| [GitHub release](https://github.com/quedit/quedit/actions/runs/50520033852) | 33.3 MiB | 94.8 MiB | 0.23% |
+| Local build | 33.5 MiB | 94.9 MiB | 0.28% |
 
 We tested both builds on Ubuntu 24.04 (X11, Intel HD 520) with QuEdit’s `cmd/qe/main.go` open
 in a focused 2021 × 1191 window. The minimap, indent guides and smooth caret blinking were on.
@@ -144,8 +144,8 @@ in a focused 2021 × 1191 window. The minimap, indent guides and smooth caret bl
 After 12 seconds of warmup, we sampled each idle window once a second for one minute.
 RAM is the median of 60 samples. CPU is the average over the full minute, including Git checks.
 
-Resident RAM includes private and shared pages. Linux counted 37.4 MiB of LLVM library pages as private
-in the release run. That figure varies with which other apps are using the same libraries.
+Resident RAM includes private and shared pages. Linux counted 6.6 MiB of LLVM library pages as private
+in the release run. That figure depends on which other apps are using the same libraries.
 
 <a name="support"></a>
 

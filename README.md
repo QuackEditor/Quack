@@ -131,7 +131,7 @@ Run the same `export` command in your current shell. Check `qe -version`, then o
 
 ## 📏 Footprint
 
-The unpacked Linux [v0.6.0](https://github.com/quedit/quedit/releases/tag/v0.6.0) executable is **4.52 MiB** on x86-64 and **4.17 MiB** on ARM64.
+The unpacked Linux [v0.6.1](https://github.com/quedit/quedit/releases/tag/v0.6.1) executable is **4.54 MiB** on x86-64 and **4.17 MiB** on ARM64.
 
 | Linux x86-64 · v0.4.0 measurements | Private RAM | Resident RAM | Idle CPU (one core) |
 | --- | ---: | ---: | ---: |

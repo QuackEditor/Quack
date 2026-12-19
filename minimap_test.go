@@ -118,13 +118,13 @@ func TestMinimapInteractions(t *testing.T) {
 		a.prefs.ScrollPastEnd = past
 		a.h = bar + statusHeight + 540
 		a.palette = &themes[0]
-		a.win = &window{cursor: cursorHand}
+		a.win = &window{}
 		d := a.doc()
 		before := d.main()
 		s := a.editorList()
 		p := a.mapPanel(s)
 		x := p.x + 18
-		if p.w != a.prefs.MinimapWidth || a.codeRight() != p.x || a.editorColumns().height != p.x-a.codeX() {
+		if p.w != a.prefs.MinimapWidth || p.x+p.w != a.w || a.codeRight() != p.x || a.editorColumns().height != p.x-a.codeX() {
 			t.Fatal("inconsistent viewport")
 		}
 		y := p.y + p.h/2
@@ -155,9 +155,13 @@ func TestMinimapInteractions(t *testing.T) {
 			t.Fatal("hidden map reserved space")
 		}
 		a.prefs.Minimap = true
-		a.w = 500
-		if a.mapWidth() != 0 {
-			t.Fatal("map squeezed a narrow window")
+		a.w = a.codeX() + 280 + minMapWidth
+		if a.mapWidth() != minMapWidth || a.editorColumns().height != 280 {
+			t.Fatal("minimap reserved extra space for the scrollbar")
+		}
+		a.w--
+		if a.mapWidth() != 0 || a.codeRight() != a.w-scrollW || a.editorRegion(a.w-6, bar+6) != editorScrollbar {
+			t.Fatal("missing scrollbar in a narrow window")
 		}
 	}
 }
@@ -205,7 +209,7 @@ func TestMinimapTrack(t *testing.T) {
 					if q.y < handle.y+handle.h && q.y+q.h > handle.y {
 						t.Fatal("fade obscures the viewport", q, handle)
 					}
-					if q.x != handle.x || q.w != handle.w || q.color != a.editorThumbColor(false).opacity(128) {
+					if q.x != handle.x || q.w != handle.w || q.color != a.bg.opacity(128) {
 						t.Fatal("unexpected minimap fade", q)
 					}
 					faded += q.h

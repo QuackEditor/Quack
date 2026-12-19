@@ -24,10 +24,10 @@ func (a *app) editorRegion(x, y int) editorRegion {
 	switch {
 	case x < a.Width || x >= a.w || y < bar || y >= a.contentBottom():
 		return outsideEditor
+	case x >= a.w-a.mapWidth():
+		return editorMinimap
 	case x >= a.w-scrollW:
 		return editorScrollbar
-	case a.doc() != nil && x >= a.codeRight():
-		return editorMinimap
 	default:
 		return editorText
 	}
@@ -139,9 +139,9 @@ func (a *app) mouse(e event) {
 			icon = cursorArrow
 		case y < bar && x < a.Width && (x < a.Width-32 || !a.searchMode()):
 			icon = cursorText
-		case region == editorScrollbar || x < a.Width && a.sidebarTrack(a.sidebarList()).has(x, y):
+		case region == editorMinimap || region == editorScrollbar || x < a.Width && a.sidebarTrack(a.sidebarList()).has(x, y):
 			icon = cursorArrow
-		case hit != nil || region == editorMinimap:
+		case hit != nil:
 			icon = cursorHand
 		case virtual:
 			icon = cursorArrow

@@ -24,12 +24,11 @@ func TestFastHoverTransitions(t *testing.T) {
 		move(treeTrack, y, cursorArrow, true)
 		move(code, y, cursorText, true)
 		move(editorTrack, y, cursorArrow, true)
-		move(code, y, cursorText, true)
 		if show {
-			move(a.codeRight()+8, y, cursorHand, true)
-			move(editorTrack, y, cursorArrow, true)
-			move(a.codeRight()+8, y, cursorHand, true)
+			move(a.codeRight()+8, y, cursorArrow, false)
+			move(editorTrack, y, cursorArrow, false)
 		}
+		move(code, y, cursorText, true)
 	}
 	move(a.Width-1, y, cursorWE, true)
 	a.entries = a.entries[:1]
@@ -44,21 +43,23 @@ func TestScrollDragCursor(t *testing.T) {
 	a := scrollApp()
 	a.win = &window{}
 	for _, tc := range []struct {
-		x, icon int
-		drag    string
+		x    int
+		drag string
 	}{
-		{a.Width - 6, cursorArrow, "sideScroll"},
-		{a.w - 6, cursorArrow, "scroll"},
-		{a.codeRight() + 8, cursorHand, "minimap"},
+		{a.Width - 6, "sideScroll"},
+		{a.w - 6, "scroll"},
+		{a.codeRight() + 8, "minimap"},
+		{a.w - 6, "minimap"},
 	} {
+		a.prefs.Minimap = tc.drag != "scroll"
 		a.mouse(event{kind: evMouse, x: tc.x, y: bar + 6})
 		a.mouse(event{kind: evDown, x: tc.x, y: bar + 6, button: 1})
-		if a.drag != tc.drag || a.win.cursor != tc.icon {
+		if a.drag != tc.drag || a.win.cursor != cursorArrow {
 			t.Fatal("missed scrollbar", tc.drag)
 		}
 		for _, x := range []int{50, a.Width, a.w - 6, a.codeRight() + 10, a.codeX() + 60} {
 			a.mouse(event{kind: evMouse, x: x, y: bar + 40})
-			if a.win.cursor != tc.icon {
+			if a.win.cursor != cursorArrow {
 				t.Fatal("cursor changed during drag", tc.drag, x)
 			}
 		}

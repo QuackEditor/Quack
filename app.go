@@ -274,7 +274,7 @@ func (a *app) gutter() int {
 	return 26 + digits*a.cw
 }
 func (a *app) codeX() int     { return a.Width + a.gutter() }
-func (a *app) codeRight() int { return a.w - scrollW - a.mapWidth() }
+func (a *app) codeRight() int { return a.w - max(scrollW, a.mapWidth()) }
 func (a *app) columns() int   { return max(1, (a.codeRight()-a.codeX())/a.cw) }
 func (a *app) reveal() {
 	a.stopScroll()

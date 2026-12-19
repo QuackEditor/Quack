@@ -62,7 +62,7 @@ Closing an edited tab prompts you to save, discard or cancel. Enter saves by def
 | Zoom code or reset | Ctrl+=, Ctrl+-, Ctrl+0 |
 | Quit and keep drafts | Ctrl+Q or close the window |
 
-The editor, file tree and search results scroll in pixels. QuEdit follows one axis at a time. Clear turns switch axes immediately. For small or mixed movements, a second sample confirms the turn and both samples count. A 120 ms pause starts a fresh gesture. Shift+wheel switches immediately to horizontal scrolling in the editor. On X11, QuEdit uses XInput2 scroll axes when available for precise trackpad motion. Drag either scrollbar to jump through long files or lists.
+The editor, file tree and search results scroll in pixels. QuEdit follows one axis at a time. Clear turns switch axes immediately. For small or mixed movements, a second sample confirms the turn and both samples count. A 120 ms pause starts a fresh gesture. Shift+wheel switches immediately to horizontal scrolling in the editor. On X11, QuEdit uses XInput2 scroll axes when available for precise trackpad motion. Drag the minimap or a scrollbar to jump through long files or lists.
 
 Horizontal scrolling uses the widest line in the document, even when that line is offscreen. For large files, QuEdit indexes the first 256 KiB immediately and the rest in the background. The horizontal range updates when indexing finishes and as you edit, undo or redo.
 
@@ -92,7 +92,7 @@ Click the gear beside Minimize or press `Ctrl+,` to open Settings. Pick QuEdit, 
 
 **Indent guides** draw a vertical line for each indentation level using the file's tab size. They follow spaces and tabs and continue across short gaps. QuEdit estimates nesting from whitespace and looks at most eight lines and 512 bytes in either direction to bridge empty lines.
 
-**Minimap** shows an overview of the file and its Git changes beside the scrollbar. Click to jump or drag the shaded area to scroll without moving the caret. It's on by default and hides when the editor gets too narrow. Adjust **Minimap width** from 64 to 176 pixels in Settings.
+**Minimap** shows an overview of the file and its Git changes along the right edge. Click to jump or drag the highlighted area to scroll without moving the caret. It's on by default. The editor shows a scrollbar instead when the minimap is off or the window gets too narrow. Adjust **Minimap width** from 64 to 176 pixels in Settings.
 
 QuEdit samples up to 1,024 lines and the first 100 columns of each line in the background. Colors are approximate. Scrolling reuses the cached overview.
 

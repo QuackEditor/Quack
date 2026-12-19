@@ -4,10 +4,10 @@ import "sort"
 
 // Keep room for editing when the window or the split gets narrow.
 func (a *app) mapWidth() int {
-	if !a.prefs.Minimap {
+	if !a.prefs.Minimap || a.doc() == nil {
 		return 0
 	}
-	w := min(a.prefs.MinimapWidth, a.w-scrollW-a.codeX()-280)
+	w := min(a.prefs.MinimapWidth, a.w-a.codeX()-280)
 	if w < minMapWidth {
 		return 0
 	}
@@ -16,7 +16,7 @@ func (a *app) mapWidth() int {
 
 func (a *app) mapPanel(s scrollList) box {
 	w := a.mapWidth()
-	return box{a.w - scrollW - w, bar, w, s.height}
+	return box{a.w - w, bar, w, s.height}
 }
 
 // Fade into the code pane in physical pixels so the shadow stays smooth
@@ -100,7 +100,7 @@ func (a *app) drawMinimap(s scrollList, top, thumb int) {
 	}
 	m := &a.minimap
 	a.mapShadow(p)
-	a.fill(p.x, p.y, p.w, p.h, a.mapBG)
+	a.fill(p.x, p.y, p.w, p.h, a.bg)
 	// Draw the handle behind the code so visible lines keep their full color.
 	if thumb > 0 {
 		active := p.has(a.mx, a.my) || a.drag == "minimap"
@@ -140,7 +140,7 @@ func (a *app) drawMinimap(s scrollList, top, thumb int) {
 	}
 	// Fade only offscreen lines. Git markers stay distinct above the tint.
 	if thumb > 0 {
-		fade := a.editorThumbColor(false).opacity(128)
+		fade := a.bg.opacity(128)
 		bottom := top + thumb
 		a.fill(p.x, p.y, p.w, top-p.y, fade)
 		a.fill(p.x, bottom, p.w, p.y+p.h-bottom, fade)

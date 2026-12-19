@@ -387,6 +387,7 @@ func (a *app) render() {
 		a.codeView()
 		a.drawStatus()
 		a.overlay()
+		a.drawSaveHint()
 		if a.status.menu {
 			a.drawIndentMenu()
 		}

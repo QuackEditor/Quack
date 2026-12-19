@@ -47,6 +47,8 @@ type app struct {
 	tabs                       []tabArea
 	strip                      barLayout
 	pressed                    barButton
+	saveHover                  barButton
+	saveHintAt                 time.Time
 	dialogPressed, closeFocus  dialogPart
 	findBottom                 bool
 	tabRow                     tabStrip
@@ -538,6 +540,10 @@ func (a *app) tick() {
 		a.finishTrash()
 	}
 	now := time.Now()
+	if !a.saveHintAt.IsZero() && !now.Before(a.saveHintAt) {
+		a.saveHintAt = time.Time{}
+		a.paint = true
+	}
 	a.pollGit(now)
 	a.pollDiff(now)
 	a.animateScroll(now)

@@ -57,6 +57,34 @@ func TestCloseButton(t *testing.T) {
 	}
 }
 
+func TestSaveButtons(t *testing.T) {
+	a := previewApp(t)
+	for _, name := range []string{"a.go", "b.go"} {
+		a.open(name)
+		a.typed("draft")
+	}
+	a.w, a.Width = 540, 240
+	a.strip, _ = layoutBar(a.w, a.Width, a.hasDrafts(), true)
+	click := func(down, up barButton) {
+		for i, id := range []barButton{down, up} {
+			b := a.strip.buttons[id]
+			a.mouse(event{kind: []int{evDown, evUp}[i], button: 1, x: b.x + b.w/2, y: bar / 2})
+		}
+	}
+	click(saveButton, saveAllButton)
+	if a.saving != nil {
+		t.Fatal("releasing on a different button started a save")
+	}
+	click(saveButton, saveButton)
+	if a.saving == nil || !a.finishSave(true) || a.current().dirty() || !a.Tabs[0].dirty() {
+		t.Fatal("Save should write only the active tab")
+	}
+	click(saveAllButton, saveAllButton)
+	if a.saving == nil || !a.finishSave(true) || a.hasDrafts() {
+		t.Fatal("Save all should write the remaining drafts")
+	}
+}
+
 func TestIconCoverage(t *testing.T) {
 	for _, dpi := range []scale{1, 163.0 / 96, 2} {
 		for id := iconSearch; id < iconCount; id++ {

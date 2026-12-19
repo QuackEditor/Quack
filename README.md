@@ -66,7 +66,7 @@ Open a new terminal tab and run `qe -version`, then `qe .` in your project.
 
 1. Choose **Extract All**. Move the extracted `quedit` folder somewhere permanent, such as `%LOCALAPPDATA%\QuEdit`. Keep `qe.exe`, `rg.exe` and the DLLs together.
 2. Search Start for **Edit environment variables for your account**. Under **User variables**, select **Path → Edit → New** and paste the full path of the folder containing `qe.exe`. Confirm with **OK**.
-3. Open a new PowerShell or Command Prompt window. Run `qe -version`, then `qe .` from any project.
+3. Open a new PowerShell or Command Prompt window. Run `where.exe qe` to check the path, then `qe .` from any project.
 
 Windows may warn about the unsigned executable. The ARM64 build is experimental because the [hosted runner can block native input](docs/gui-testing.md#test-environments).
 

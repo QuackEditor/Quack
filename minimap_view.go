@@ -100,7 +100,7 @@ func (a *app) drawMinimap(s scrollList, top, thumb int) {
 	}
 	m := &a.minimap
 	a.mapShadow(p)
-	a.fill(p.x, p.y, p.w, p.h, a.pane)
+	a.fill(p.x, p.y, p.w, p.h, a.mapBG)
 	// Draw the handle behind the code so visible lines keep their full color.
 	if thumb > 0 {
 		active := p.has(a.mx, a.my) || a.drag == "minimap"

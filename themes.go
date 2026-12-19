@@ -5,7 +5,7 @@ type palette struct {
 	name                                                    string
 	bg, pane, top, border, hover, active, lineBG, selection ink
 	fg, dim, muted, blue, teal, purple, green, gold, red    ink
-	function, match, thumb                                  ink
+	function, match, thumb, mapBG                           ink
 	gitNew, gitChanged                                      ink
 }
 
@@ -16,7 +16,7 @@ var themes = []palette{
 		hover: 0x202530, active: 0x263345, lineBG: 0x1e222b, selection: 0x344c6d,
 		fg: 0xdadfe9, dim: 0x909aaf, muted: 0x737f96, blue: 0x85bcfa,
 		teal: 0x72d6cf, purple: 0xc6a0fa, green: 0xaddb9a, gold: 0xf5c580, red: 0xff8795,
-		function: 0x85bcfa, match: 0x684d29, thumb: 0x414855,
+		function: 0x85bcfa, match: 0x684d29, thumb: 0x414855, mapBG: 0x080a0e,
 		gitNew: 0x94d6a5, gitChanged: 0xf5c580,
 	},
 	{
@@ -25,7 +25,7 @@ var themes = []palette{
 		hover: 0x33342c, active: 0x414537, lineBG: 0x32332b, selection: 0x514f41,
 		fg: 0xf8f8f2, dim: 0xb5b6a7, muted: 0x92937f, blue: 0xa6e22e,
 		teal: 0x66d9ef, purple: 0xf92672, green: 0xe6db74, gold: 0xae81ff, red: 0xff6188,
-		function: 0xa6e22e, match: 0x604c26, thumb: 0x56574c,
+		function: 0xa6e22e, match: 0x604c26, thumb: 0x56574c, mapBG: 0x10110e,
 		gitNew: 0x90d98a, gitChanged: 0xe6db74,
 	},
 	{
@@ -34,7 +34,7 @@ var themes = []palette{
 		hover: 0x363e4e, active: 0x404d62, lineBG: 0x373f4e, selection: 0x485a73,
 		fg: 0xeceff4, dim: 0xb0bccf, muted: 0x8899b3, blue: 0x88c0d0,
 		teal: 0x8fbcbb, purple: 0x81a1c1, green: 0xa3be8c, gold: 0xb48ead, red: 0xe68c96,
-		function: 0x88c0d0, match: 0x735635, thumb: 0x60718b,
+		function: 0x88c0d0, match: 0x735635, thumb: 0x60718b, mapBG: 0x191e27,
 		gitNew: 0xa3be8c, gitChanged: 0xebcb8b,
 	},
 	{
@@ -43,7 +43,7 @@ var themes = []palette{
 		hover: 0xe3e7ed, active: 0xd6e4f8, lineBG: 0xeef2f7, selection: 0xc2dcff,
 		fg: 0x222835, dim: 0x515e71, muted: 0x697789, blue: 0x185bc4,
 		teal: 0x007578, purple: 0x8946b4, green: 0x397124, gold: 0xac5100, red: 0xc12a46,
-		function: 0x185bc4, match: 0xffdf96, thumb: 0xadb7c5,
+		function: 0x185bc4, match: 0xffdf96, thumb: 0xadb7c5, mapBG: 0xe9ebee,
 		gitNew: 0x26703e, gitChanged: 0x995400,
 	},
 }

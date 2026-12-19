@@ -128,7 +128,7 @@ Install **Noto Color Emoji** for color emoji in code, tabs, search and the file 
 
 QuEdit highlights JavaScript and TypeScript keywords, calls, regular expressions, template strings and types. In JSX and TSX, it distinguishes components, HTML tags, props and expressions inside braces.
 
-HTML supports embedded CSS and JavaScript. Markdown highlights headings, lists, emphasis, links and code. Add a language after the opening fence, such as `js`, `ts`, `jsx`, `tsx`, `html` or `css`, to highlight the code inside. Other files use general code highlighting.
+HTML and SVG support embedded CSS and JavaScript. Markdown highlights headings, lists, emphasis, links and code. Add a language after the opening fence, such as `js`, `ts`, `jsx`, `tsx`, `html`, `svg` or `css`, to highlight the code inside. Other files use general code highlighting.
 
 Highlighting reads a limited amount of nearby text to keep large files fast. A jump into a long comment or code block can miss its opening marker. Lines over 1 KiB are highlighted near the visible columns only.
 

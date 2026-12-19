@@ -76,6 +76,28 @@ comment */ @media screen {
 	checkTokens(t, "main.go", "func main() { // comment", map[string]ink{"func": p.purple, "main": p.function, "// comment": p.muted})
 }
 
+func TestSVGSyntax(t *testing.T) {
+	p := &themes[0]
+	checkTokens(t, "qe.svg", iconSVG, map[string]ink{
+		"<svg": p.purple, "viewBox": p.teal, `"0 0 64 64"`: p.green, "<path": p.purple,
+		`"#FFD44D"`: p.green, "M11 22C13": p.green, "fill-rule": p.teal, "/>": p.purple, "</svg>": p.purple,
+	})
+	checkTokens(t, "assets/Icon.SVG", `<?xml version="1.0"?>
+<svg xmlns:xlink="http://www.w3.org/1999/xlink">
+<!-- wing --><svg:use xlink:href="#wing"/>
+<style>.wing { fill: #abc; }</style>
+<path d="M0 0
+L10 10 Z" stroke-width="1"/>
+</svg>`, map[string]ink{
+		"<?xml": p.purple, "?>": p.purple, "xmlns:xlink": p.teal, "<!-- wing -->": p.muted,
+		"<svg:use": p.purple, "xlink:href": p.teal, ".wing": p.green, "fill": p.teal, "#abc": p.gold,
+		`L10 10 Z"`: p.green, "stroke-width": p.teal,
+	})
+	checkTokens(t, "guide.md", "~~~svg\n<svg><circle r='5'/></svg>\n~~~\n# End", map[string]ink{
+		"<circle": p.purple, "'5'": p.green, "# End": p.blue,
+	})
+}
+
 func TestSyntaxContext(t *testing.T) {
 	p := &themes[0]
 	d := document{root: tiny(strings.Repeat("plain\r\n", 2000) + "~~~css\r\n/* open\r\ncontinued\r\n*/\r\n~~~\r\n# title")}

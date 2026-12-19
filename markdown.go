@@ -30,7 +30,7 @@ func (s *syntax) markdownFence(b []byte) bool {
 	*s = syntax{fence: b[0], fenceLen: n}
 	lang := info[:nameEnd(info)]
 	switch {
-	case bytes.EqualFold(lang, []byte("html")):
+	case bytes.EqualFold(lang, []byte("html")), bytes.EqualFold(lang, []byte("svg")):
 		s.kind = htmlCode
 	case bytes.EqualFold(lang, []byte("css")):
 		s.kind = cssCode

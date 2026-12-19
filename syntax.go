@@ -17,7 +17,7 @@ const (
 
 func syntaxFor(name string) syntaxKind {
 	switch fileType(name) {
-	case "HTML":
+	case "HTML", "SVG":
 		return htmlCode
 	case "CSS":
 		return cssCode
@@ -147,6 +147,15 @@ func nameEnd(b []byte) int {
 	return i
 }
 
+// Markup names can include XML namespaces and JSX member expressions.
+func markupNameEnd(b []byte) int {
+	i := nameEnd(b)
+	for i > 0 && i < len(b) && (b[i] == ':' || b[i] == '.') {
+		i += 1 + nameEnd(b[i+1:])
+	}
+	return i
+}
+
 func commentEnd(b []byte, close string, active *bool) int {
 	i := bytes.Index(b, []byte(close))
 	*active = i < 0
@@ -181,7 +190,7 @@ func (s *syntax) html(p *palette, b []byte) (int, ink) {
 		switch {
 		case space(b[0]):
 			return skipSpace(b), p.fg
-		case bytes.HasPrefix(b, []byte("/>")):
+		case bytes.HasPrefix(b, []byte("/>")) || bytes.HasPrefix(b, []byte("?>")):
 			s.inTag, s.attrValue, s.style, s.script = false, false, false, false
 			return 2, p.purple
 		case b[0] == '>':
@@ -198,7 +207,7 @@ func (s *syntax) html(p *palette, b []byte) (int, ink) {
 			}
 			return i, p.green
 		}
-		return max(1, nameEnd(b)), p.teal
+		return max(1, markupNameEnd(b)), p.teal
 	}
 	if s.style || s.script {
 		if s.style && len(b) >= 7 && bytes.EqualFold(b[:7], []byte("</style")) ||
@@ -226,7 +235,7 @@ func (s *syntax) html(p *palette, b []byte) (int, ink) {
 		if b[i] == '/' || b[i] == '!' || b[i] == '?' {
 			i++
 		}
-		if n := nameEnd(b[i:]); n > 0 {
+		if n := markupNameEnd(b[i:]); n > 0 {
 			s.inTag = true
 			s.style = i == 1 && bytes.EqualFold(b[i:i+n], []byte("style"))
 			s.script = i == 1 && bytes.EqualFold(b[i:i+n], []byte("script"))

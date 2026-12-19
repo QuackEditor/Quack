@@ -22,7 +22,7 @@ Close the window whenever you like. Your tabs, scroll positions and unsaved edit
 - 🔎 Search the whole project with `Ctrl+Shift+F`, including unsaved edits.
 - ✍️ Edit several places at once with `Alt+click` or `Ctrl+D`.
 - 🗺️ Jump to any part of a file with the [minimap](docs/guide.md#settings) and follow nested code with indent guides.
-- 🎨 Get [syntax highlighting](docs/guide.md#syntax-highlighting) for HTML, CSS, Markdown, JavaScript, TypeScript, JSX and TSX.
+- 🎨 Get [syntax highlighting](docs/guide.md#syntax-highlighting) for HTML, SVG, CSS, Markdown, JavaScript, TypeScript, JSX and TSX.
 - ⚡ Scroll through large files with GPU-rendered text and background indexing.
 
 ## 🐧 Run on Linux

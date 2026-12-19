@@ -58,9 +58,7 @@ func (j *jsState) openTag(p *palette, b []byte) (int, ink) {
 		j.enter(jsxTag)
 	}
 	start := i
-	for i < len(b) && (ident(b[i]) || digit(b[i]) || b[i] == '-' || b[i] == ':' || b[i] == '.') {
-		i++
-	}
+	i += markupNameEnd(b[i:])
 	name := b[start:i]
 	if len(name) > 0 && (name[0] >= 'A' && name[0] <= 'Z' || bytes.IndexByte(name, '.') >= 0) {
 		return i, p.function
@@ -103,5 +101,5 @@ func (j *jsState) jsx(p *palette, b []byte) (int, ink) {
 	case c == '=':
 		return 1, p.dim
 	}
-	return max(1, nameEnd(b)), p.teal
+	return max(1, markupNameEnd(b)), p.teal
 }

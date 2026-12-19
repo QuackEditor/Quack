@@ -1,14 +1,57 @@
-// Replay a trackpad gesture through the native SDL filter without an X server.
+// Replay resize and trackpad events through the SDL filter without an X server.
 #include <SDL.h>
 #include <assert.h>
+
+#ifdef SDL_VIDEO_DRIVER_X11
+#include <SDL_syswm.h>
+#include <X11/extensions/sync.h>
+
+static Uint64 counters[3];
+static Uint64 serial(XSyncValue v) {
+    return ((Uint64)XSyncValueHigh32(v) << 32) | XSyncValueLow32(v);
+}
+#define XSyncChangeCounter(d, id, v) (counters[id] += serial(v))
+#define XSyncSetCounter(d, id, v) (counters[id] = serial(v))
+#define XFlush(d) ((void)0)
+#endif
 
 static Uint32 buttons;
 #define SDL_GetMouseState(x, y) (*(x) = 300, *(y) = 100, buttons)
 #define SDL_GetMouseFocus() 1
 #include "../window_x11.h"
 
+#ifdef SDL_VIDEO_DRIVER_X11
+static void testProjectFrame(void) {
+    QEX11 s = {.window = 7, .counter = 1, .extended = 2, .protocols = 3, .syncRequest = 4};
+    beginProjectX11(&s);
+    assert(counters[2] == 1);
+    presentedX11(&s);
+    presentedX11(&s);
+    assert(counters[2] == 2 && counters[1] == 0);
+
+    // The WM may request a resize during project restore. An extended
+    // acknowledgement must always release the frame, even across a carry.
+    SDL_SysWMmsg msg = {.subsystem = SDL_SYSWM_X11};
+    XEvent *x = &msg.msg.x11.event;
+    for (int extended = 0; extended <= 1; extended++) {
+        if (extended) beginProjectX11(&s);
+        SDL_Event e = {.syswm = {.type = SDL_SYSWMEVENT, .msg = &msg}};
+        x->xclient = (XClientMessageEvent){.type = ClientMessage, .window = s.window,
+            .message_type = s.protocols, .format = 32, .data.l = {s.syncRequest, 0, -1, 0, extended}};
+        assert(!filterX11(&s, &e));
+        x->xconfigure = (XConfigureEvent){.type = ConfigureNotify, .window = s.window};
+        assert(filterX11(&s, &e) && e.type == SDL_WINDOWEVENT);
+        assert(counters[2] == (extended ? 3 : 2));
+        presentedX11(&s);
+        assert(counters[1] == 0xffffffffu);
+        assert(counters[2] == (extended ? 0x100000000ULL : 2));
+    }
+}
+#endif
+
 int main(void) {
 #ifdef SDL_VIDEO_DRIVER_X11
+    testProjectFrame();
     XIValuatorClassInfo counter = {.type = XIValuatorClass, .number = 3, .mode = XIModeRelative};
     XIScrollClassInfo axis = {.type = XIScrollClass, .number = 3,
                               .scroll_type = XIScrollTypeVertical, .increment = -8};

@@ -468,6 +468,7 @@ func (w *window) showProject(s *session) {
 		}
 	}
 	frame := s.Window.bounds(factor, displayBounds(display))
+	C.beginProjectX11(w.x11)
 	C.restoreProjectFrame(w.handle, C.SDL_Rect{x: C.int(frame.x), y: C.int(frame.y), w: C.int(frame.w), h: C.int(frame.h)})
 	if w.followMonitor {
 		w.updateDPI()
@@ -557,7 +558,7 @@ func newWindow(title string, saved windowGeometry, maximized, fullscreen, welcom
 		w.touchpadSource = C.GoString(C.touchpadSource(w.touchpad))
 		startup(w.touchpadSource)
 	}
-	w.x11 = C.installX11(win)
+	w.x11 = C.installX11(win, C._Bool(welcome))
 	w.updateCorners()
 	if driver == "x11" || driver == "cocoa" || alpha {
 		C.SDL_ShowWindow(win)

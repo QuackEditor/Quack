@@ -48,9 +48,9 @@ typedef struct {
     Display *display;
     Window window;
     Atom protocols, syncRequest;
-    XSyncCounter counter;
+    XSyncCounter counter, extended, pending, ack;
     XSyncValue requested, ready;
-    int pending, ack;
+    int restoring;
     int opcode;
     XIDeviceInfo *devices;
     int count;
@@ -60,27 +60,45 @@ typedef struct {
 
 // EWMH synchronized resize. The WM sends a serial before ConfigureNotify.
 // Let it display the new geometry only after the corresponding buffer swap.
-static void installResizeSync(QEX11 *s) {
+static void installResizeSync(QEX11 *s, int welcome) {
     Display *d = s->display;
     int major, minor;
     if (!XSyncInitialize(d, &major, &minor)) return;
     XSyncValue zero;
     XSyncIntToValue(&zero, 0);
     s->counter = XSyncCreateCounter(d, zero);
+    if (welcome) s->extended = XSyncCreateCounter(d, zero);
+    XSyncCounter counters[] = {s->counter, s->extended};
     s->protocols = XInternAtom(d, "WM_PROTOCOLS", False);
     s->syncRequest = XInternAtom(d, "_NET_WM_SYNC_REQUEST", False);
     Atom property = XInternAtom(d, "_NET_WM_SYNC_REQUEST_COUNTER", False);
     XChangeProperty(d, s->window, property, XA_CARDINAL, 32, PropModeReplace,
-                    (unsigned char *)&s->counter, 1);
+                    (unsigned char *)counters, s->extended ? 2 : 1);
     XChangeProperty(d, s->window, s->protocols, XA_ATOM, 32, PropModeAppend,
                     (unsigned char *)&s->syncRequest, 1);
 }
 
+// A client-initiated resize gets no WM sync request. On Mutter the second
+// counter holds the old frame while odd and releases the new one when even.
+static void advanceProjectFrame(QEX11 *s) {
+    XSyncValue one;
+    XSyncIntToValue(&one, 1);
+    XSyncChangeCounter(s->display, s->extended, one);
+}
+
+static void beginProjectX11(QEX11 *s) {
+    if (!s || !s->extended || s->restoring) return;
+    advanceProjectFrame(s);
+    s->restoring = 1;
+}
+
 static void presentedX11(QEX11 *s) {
-    if (!s || !s->ack) return;
-    XSyncSetCounter(s->display, s->counter, s->ready);
+    if (!s || (!s->ack && !s->restoring)) return;
+    if (s->restoring && s->ack != s->extended) advanceProjectFrame(s);
+    if (s->ack) XSyncSetCounter(s->display, s->ack, s->ready);
     XFlush(s->display);
-    s->ack = 0;
+    s->restoring = 0;
+    s->ack = None;
 }
 
 // SDL2 on X11 translates the compatibility buttons 4-7 into whole wheel
@@ -182,12 +200,15 @@ static int SDLCALL filterX11(void *data, SDL_Event *event) {
     if (s->counter && x->type == ClientMessage && x->xclient.window == s->window &&
         x->xclient.message_type == s->protocols && x->xclient.format == 32 &&
         (Atom)x->xclient.data.l[0] == s->syncRequest) {
-        XSyncIntsToValue(&s->requested, x->xclient.data.l[2], x->xclient.data.l[3]);
-        s->pending = 1;
+        s->pending = s->extended && x->xclient.data.l[4] == 1 ? s->extended : s->counter;
+        Uint64 serial = ((Uint64)x->xclient.data.l[3] << 32) | (Uint32)x->xclient.data.l[2];
+        // A resize can start while the project frame is still held.
+        if (s->pending == s->extended) serial += serial & 1;
+        XSyncIntsToValue(&s->requested, (Uint32)serial, (Sint32)(serial >> 32));
     } else if (s->pending && x->type == ConfigureNotify && x->xconfigure.window == s->window) {
         s->ready = s->requested;
-        s->pending = 0;
-        s->ack = 1;
+        s->ack = s->pending;
+        s->pending = None;
         // Even a configure that leaves the size unchanged needs a frame.
         event->window = (SDL_WindowEvent){.type = SDL_WINDOWEVENT, .event = SDL_WINDOWEVENT_EXPOSED};
         return 1;
@@ -226,7 +247,7 @@ static void installScroll(QEX11 *s) {
     readScrollDevices(s);
 }
 
-static QEX11 *installX11(SDL_Window *window) {
+static QEX11 *installX11(SDL_Window *window, _Bool welcome) {
     SDL_SysWMinfo info;
     SDL_VERSION(&info.version);
     if (!SDL_GetWindowWMInfo(window,&info) || info.subsystem != SDL_SYSWM_X11) return NULL;
@@ -234,7 +255,7 @@ static QEX11 *installX11(SDL_Window *window) {
     if (!s) return NULL;
     s->display = info.info.x11.display;
     s->window = info.info.x11.window;
-    installResizeSync(s);
+    installResizeSync(s, welcome);
     installScroll(s);
     SDL_SetEventFilter(filterX11,s);
     SDL_EventState(SDL_SYSWMEVENT,SDL_ENABLE);
@@ -246,12 +267,14 @@ static void removeX11(QEX11 *s) {
     SDL_EventState(SDL_SYSWMEVENT,SDL_DISABLE);
     SDL_SetEventFilter(NULL,NULL);
     if (s->counter) XSyncDestroyCounter(s->display, s->counter);
+    if (s->extended) XSyncDestroyCounter(s->display, s->extended);
     if (s->devices) XIFreeDeviceInfo(s->devices);
     free(s);
 }
 #else
 typedef struct { int opcode; } QEX11;
-static QEX11 *installX11(SDL_Window *window) {return NULL;}
+static QEX11 *installX11(SDL_Window *window, _Bool welcome) {return NULL;}
+static void beginProjectX11(QEX11 *s) {}
 static void presentedX11(QEX11 *s) {}
 static void removeX11(QEX11 *s) {}
 #endif

@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -436,7 +435,7 @@ func (a *app) render() {
 		d.src.indexResults()
 	}
 	if !a.opened.IsZero() && a.trace {
-		fmt.Fprintf(os.Stderr, "open %s %s\n", a.activeName(), time.Since(a.opened))
+		fmt.Fprintf(traceOut, "open %s %s\n", a.activeName(), time.Since(a.opened))
 	}
 	a.opened = time.Time{}
 	a.paint = false

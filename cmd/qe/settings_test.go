@@ -38,11 +38,11 @@ func TestSettingsPage(t *testing.T) {
 	a.changeSetting(showCurrent)
 	a.changeSetting(fontLigatures)
 	a.changeSetting(indentGuides)
-	a.changeSetting(smoothWheel)
+	a.changeSetting(factorSlider)
 	a.changeSetting(smoothCaretBlink)
 	p, err := loadPreferences()
 	must(t, err)
-	if p != a.prefs || p.Theme != "Monokai" || p.FontFile != dejavuMonoPath || p.FontSize != 17 || p.LineHeight != 160 || p.LineNumbers || p.HighlightLine || p.FontLigatures || p.IndentGuides || p.SmoothScroll || p.SmoothCaretBlink {
+	if p != a.prefs || p.Theme != "Monokai" || p.FontFile != dejavuMonoPath || p.FontSize != 17 || p.LineHeight != 160 || p.LineNumbers || p.HighlightLine || p.FontLigatures || p.IndentGuides || p.ScrollSpeed != 0 || p.SmoothCaretBlink {
 		t.Fatal("saved preferences", p)
 	}
 	if a.name != "Monokai" || a.Font != 17 || a.lh != 28 || a.gutter() != 16 || a.monoName != "DejaVu Sans Mono" {
@@ -53,8 +53,8 @@ func TestSettingsPage(t *testing.T) {
 		t.Fatal("settings modified the editor")
 	}
 	a.scroll(event{x: a.Width + 30, dy: -1})
-	if a.scrolling() || a.editorList().offset() != wheelPixels {
-		t.Fatal("smooth scroll toggle")
+	if a.scrolling() || a.editorList().offset() != a.lh {
+		t.Fatal("instant line scrolling")
 	}
 	a.key(event{ctrl: true, key: ","})
 	a.changeSetting(resetDefaults)
@@ -87,7 +87,7 @@ func TestSettingsDefaultsAndZoom(t *testing.T) {
 	must(t, os.WriteFile(path, []byte("{\"FontSize\":500,\"Theme\":\"missing\",\"LineHeight\":0}"), 0600))
 	p, err = loadPreferences()
 	must(t, err)
-	if p.FontSize != 36 || p.LineHeight != 120 || p.Theme != "QuEdit" || !p.LineNumbers || !p.FontLigatures || !p.IndentGuides || !p.SmoothCaretBlink || p.ScrollFactor != 0.30 || !p.OverscrollBounce || !p.ScrollPastEnd {
+	if p.FontSize != 36 || p.LineHeight != 120 || p.Theme != "QuEdit" || !p.LineNumbers || !p.FontLigatures || !p.IndentGuides || !p.SmoothCaretBlink || p.ScrollSpeed != 1 || !p.OverscrollBounce || !p.ScrollPastEnd {
 		t.Fatal(p)
 	}
 }
@@ -120,27 +120,30 @@ func TestScrollControls(t *testing.T) {
 	a.Font = a.prefs.FontSize
 	a.settings = &settingsPage{factorTrack: box{50, 90, 300, 38}}
 	a.settings.controls = []settingControl{{a.settings.factorTrack, factorSlider}}
+	if a.settings.factorAt(200) != 1 || a.settings.factorAt(275) != 5.5 {
+		t.Fatal("expected normal speed at the midpoint and faster speeds on the right")
+	}
 	a.mouse(event{kind: evDown, x: 68, y: 105, button: 1})
-	a.mouse(event{kind: evUp, x: 219, y: 105, button: 1})
-	if a.prefs.ScrollFactor != 0.56 {
-		t.Fatal("slider", a.prefs.ScrollFactor)
+	a.mouse(event{kind: evUp, x: 134, y: 105, button: 1})
+	if a.prefs.ScrollSpeed != 0.56 {
+		t.Fatal("slider", a.prefs.ScrollSpeed)
 	}
 	a.key(event{key: "Right"})
 	a.changeSetting(bounceEdges)
 	a.changeSetting(scrollPastEnd)
 	p, err := loadPreferences()
 	must(t, err)
-	if p.ScrollFactor != 0.57 || p.OverscrollBounce || p.ScrollPastEnd || !p.SmoothScroll {
+	if p.ScrollSpeed != 0.57 || p.OverscrollBounce || p.ScrollPastEnd {
 		t.Fatal("saved scroll settings", p)
 	}
 	a.key(event{key: "Home"})
 	a.changeSetting(factorDown)
-	if a.prefs.ScrollFactor != 0 {
+	if a.prefs.ScrollSpeed != 0 {
 		t.Fatal("minimum")
 	}
 	a.key(event{key: "End"})
 	a.changeSetting(factorUp)
-	if a.prefs.ScrollFactor != 1 {
+	if a.prefs.ScrollSpeed != maxScrollSpeed {
 		t.Fatal("maximum")
 	}
 	path, err := settingsPath()
@@ -149,13 +152,16 @@ func TestScrollControls(t *testing.T) {
 		json string
 		want float64
 	}{
-		{`{"ScrollFactor":1.1}`, 1}, {`{"ScrollFactor":-1}`, 0}, {`{"ScrollFactor":0.326}`, 0.33},
+		{`{"ScrollFactor":0.1,"SmoothScroll":true}`, 1},
+		{`{"ScrollFactor":0.8,"SmoothScroll":false}`, 0},
+		{`{"SmoothScroll":false,"ScrollSpeed":2.5}`, 2.5},
+		{`{"ScrollSpeed":12}`, maxScrollSpeed}, {`{"ScrollSpeed":1.1}`, 1.1}, {`{"ScrollSpeed":-1}`, 0}, {`{"ScrollSpeed":0.326}`, 0.33},
 	} {
 		must(t, os.WriteFile(path, []byte(tt.json), 0600))
 		p, err := loadPreferences()
 		must(t, err)
-		if p.ScrollFactor != tt.want {
-			t.Fatal("invalid factor", p.ScrollFactor)
+		if p.ScrollSpeed != tt.want {
+			t.Fatal("invalid factor", p.ScrollSpeed)
 		}
 	}
 }
@@ -195,10 +201,10 @@ func TestFileFontSize(t *testing.T) {
 
 func TestSettingsFontScroll(t *testing.T) {
 	a := scrollApp()
-	a.prefs.SmoothScroll = false
+	a.prefs.ScrollSpeed = 0
 	s := &settingsPage{open: true, menu: box{40, 150, 300, 120}, fonts: make([]fontChoice, 40)}
 	a.settings = s
-	a.mouse(event{kind: evWheel, x: 120, y: 165, dy: -0.25})
+	a.mouse(event{kind: evWheel, x: 120, y: 165, continuous: true, dy: -0.25})
 	if a.settingsHit(120, 163) != firstFont || a.settingsHit(120, 164) != firstFont+1 || s.scroll != 0 || a.TreeRow != 0 {
 		t.Fatal("font menu offset")
 	}

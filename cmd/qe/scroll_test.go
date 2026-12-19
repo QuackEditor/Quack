@@ -18,15 +18,14 @@ func scrollApp() *app {
 	}
 }
 
-func TestScrollFactor(t *testing.T) {
+func TestScrollResponse(t *testing.T) {
 	now := time.Unix(100, 0)
 	for _, rate := range []int{30, 60, 120, 144} {
 		a := scrollApp()
 		s := a.editorList()
-		a.prefs.ScrollFactor = 0.30
 		// Input between frames should accumulate, including a reversal.
 		for _, d := range []float64{0.25, 0.5, 0.5, -0.25} {
-			a.wheel.push(s.pos, s.stride, s.limit(), s.height, d, now, a.prefs)
+			a.wheel.push(s.pos, s.stride, s.limit(), s.height, d*wheelPixels, false, now, a.prefs)
 		}
 		a.animateScroll(now)
 		if got := float64(*s.pos) * float64(s.stride); math.Abs(got-19.2) > 0.001 {
@@ -46,32 +45,101 @@ func TestScrollFactor(t *testing.T) {
 	}
 }
 
-func TestSmoothTrackpadAndEndpoints(t *testing.T) {
-	for _, factor := range []float64{0, 0.01, 0.3, 0.76, 1} {
+func TestScrollFactor(t *testing.T) {
+	now := time.Unix(100, 0)
+	for _, speed := range []float64{0, 0.01, 0.3, 0.76, 1, 2, 10} {
+		for _, continuous := range []bool{false, true} {
+			a := scrollApp()
+			a.prefs.ScrollSpeed = speed
+			e := event{x: a.codeX(), dy: -0.5, continuous: continuous}
+			a.scrollAt(e, now)
+			a.scrollAt(e, now)
+			if a.scrolling() != (speed > 0) {
+				t.Fatalf("speed %g animated=%v", speed, a.scrolling())
+			}
+			a.animateScroll(now.Add(time.Second))
+			want := speed * wheelPixels
+			if speed == 0 {
+				want = float64(a.lh)
+				if continuous {
+					want = wheelPixels
+				}
+			}
+			if got := float64(a.doc().row) * float64(a.lh); math.Abs(got-want) > 0.001 || a.scrolling() {
+				t.Fatalf("speed %g continuous=%v: got %g, want %g", speed, continuous, got, want)
+			}
+		}
+	}
+}
+
+func TestWindowsWheelSteps(t *testing.T) {
+	now := time.Unix(100, 0)
+	for _, hz := range []int{30, 60, 120, 144} {
 		a := scrollApp()
-		a.prefs.ScrollFactor = factor
-		a.scroll(event{x: a.codeX(), dx: 0.25, dy: -0.5, continuous: true})
-		now := time.Now()
-		if factor < 1 {
-			now = a.wheel.input
-		}
+		a.win = &window{touchpadSource: "DirectManipulation"}
+		a.prefs.ScrollSpeed = 0.5
+		e := event{x: a.codeX(), dy: -1}
+		a.scrollAt(e, now)
 		a.animateScroll(now)
-		if factor < 1 && (!a.scrolling() || a.editorList().offset() >= 32 || a.doc().col != 0) {
-			t.Fatal("trackpad bypassed filter", factor)
+		s := a.editorList()
+		last := s.offset()
+		if last < 1 || last > 4 {
+			t.Fatalf("first frame jumped %d px", last)
 		}
-		if factor == 1 && a.scrolling() {
-			t.Fatal("factor 1 must be immediate")
+		for i := 1; i <= hz; i++ {
+			at := now.Add(time.Duration(i) * time.Second / time.Duration(hz))
+			if i == hz/10 {
+				v := a.wheel.velocity
+				a.scrollAt(e, at)
+				if v <= 0 || v != a.wheel.velocity {
+					t.Fatal("lost velocity between notches")
+				}
+			}
+			a.animateScroll(at)
+			if got := s.offset(); got < last || got > wheelPixels {
+				t.Fatalf("%d Hz step moved from %d to %d", hz, last, got)
+			}
+			last = s.offset()
 		}
-		a.animateScroll(now.Add(15 * time.Second))
-		if a.editorList().offset() != 32 || a.doc().col != 0 || a.scrolling() {
-			t.Fatal("lost trackpad motion", factor)
+		if last != wheelPixels || a.scrolling() {
+			t.Fatalf("%d Hz did not settle at %d", hz, wheelPixels)
 		}
+		e.dy = 1.0 / 120
+		for i := 0; i < 120; i++ {
+			a.scrollAt(e, now.Add(time.Second))
+		}
+		a.animateScroll(now.Add(2 * time.Second))
+		if s.offset() != 32 {
+			t.Fatal("lost fractional wheel input", s.offset())
+		}
+	}
+}
+
+func TestInstantWheelRows(t *testing.T) {
+	a := scrollApp()
+	a.prefs.ScrollSpeed = 0
+	a.lh = 37
+	e := event{x: a.codeX(), dy: -1}
+	a.scroll(e)
+	if a.doc().row != 1 || a.scrolling() {
+		t.Fatal("one editor row", a.doc().row)
+	}
+	e.x = 50
+	a.scroll(e)
+	if a.TreeRow != 1 || a.scrolling() {
+		t.Fatal("one tree row", a.TreeRow)
+	}
+	a.search.text = "x"
+	a.results = make([]result, 100)
+	a.scroll(e)
+	if a.resultRow != 1 || a.scrolling() {
+		t.Fatal("one search result", a.resultRow)
 	}
 }
 
 func TestAxisDebounce(t *testing.T) {
 	a := scrollApp()
-	a.prefs.SmoothScroll = false
+	a.prefs.ScrollSpeed = 0
 	now := time.Unix(100, 0)
 	e := event{x: a.codeX(), dx: 0.25, dy: -0.5, continuous: true}
 	a.scrollAt(e, now)
@@ -106,11 +174,12 @@ func TestQuickScrollTurn(t *testing.T) {
 	for _, smooth := range []bool{false, true} {
 		for _, horizontal := range []bool{false, true} {
 			a := scrollApp()
-			a.prefs.SmoothScroll = smooth
-			a.prefs.ScrollFactor = 0.5
+			if !smooth {
+				a.prefs.ScrollSpeed = 0
+			}
 			a.prefs.OverscrollBounce = false
 			now := time.Unix(100, 0)
-			start, turn := event{x: a.codeX(), dx: 1}, event{x: a.codeX(), dy: -1}
+			start, turn := event{continuous: true, x: a.codeX(), dx: 1}, event{continuous: true, x: a.codeX(), dy: -1}
 			first, second := a.editorColumns(), a.editorList()
 			if !horizontal {
 				start, turn = turn, start
@@ -131,7 +200,7 @@ func TestQuickScrollTurn(t *testing.T) {
 func TestTrackpadTurnWithNoise(t *testing.T) {
 	for _, sidebar := range []bool{false, true} {
 		a := scrollApp()
-		a.prefs.SmoothScroll = false
+		a.prefs.ScrollSpeed = 0
 		a.prefs.OverscrollBounce = false
 		x, view := a.codeX(), a.editorList()
 		if sidebar {
@@ -155,14 +224,14 @@ func TestTrackpadTurnWithNoise(t *testing.T) {
 func TestBlockedScrollDoesNotCaptureGesture(t *testing.T) {
 	a := scrollApp()
 	a.prefs.OverscrollBounce = false
-	a.prefs.SmoothScroll = false
+	a.prefs.ScrollSpeed = 0
 	now := time.Unix(100, 0)
-	a.scrollAt(event{x: a.codeX(), dx: -0.5}, now)
-	a.scrollAt(event{x: a.codeX(), dx: -0.04, dy: -0.25}, now.Add(8*time.Millisecond))
+	a.scrollAt(event{continuous: true, x: a.codeX(), dx: -0.5}, now)
+	a.scrollAt(event{continuous: true, x: a.codeX(), dx: -0.04, dy: -0.25}, now.Add(8*time.Millisecond))
 	if a.editorList().offset() != 16 || a.doc().col != 0 {
 		t.Fatal("horizontal input at the left edge blocked the vertical swipe")
 	}
-	a.scrollAt(event{x: a.codeX(), dx: 0.25, dy: -0.005}, now.Add(16*time.Millisecond))
+	a.scrollAt(event{continuous: true, x: a.codeX(), dx: 0.25, dy: -0.005}, now.Add(16*time.Millisecond))
 	if a.editorColumns().offset() != 16 || a.editorList().offset() != 16 {
 		t.Fatal("subpixel noise blocked a horizontal turn")
 	}
@@ -170,7 +239,7 @@ func TestBlockedScrollDoesNotCaptureGesture(t *testing.T) {
 
 func TestTinyCrossAxisSamples(t *testing.T) {
 	a := scrollApp()
-	a.prefs.SmoothScroll = false
+	a.prefs.ScrollSpeed = 0
 	now := time.Unix(100, 0)
 	e := event{x: a.codeX(), continuous: true, dy: -0.125}
 	a.scrollAt(e, now)
@@ -207,7 +276,9 @@ func TestAxisSwitchStopsFilter(t *testing.T) {
 func TestHorizontalScrollPastOffscreenLine(t *testing.T) {
 	for _, smooth := range []bool{false, true} {
 		a := scrollApp()
-		a.prefs.SmoothScroll = smooth
+		if !smooth {
+			a.prefs.ScrollSpeed = 0
+		}
 		d := a.doc()
 		d.root = tiny(strings.Repeat("x", 160) + strings.Repeat("\nshort", 100))
 		now := time.Unix(100, 0)
@@ -234,7 +305,7 @@ func TestHorizontalScrollPastOffscreenLine(t *testing.T) {
 
 func TestHorizontalScrollDuringIndexing(t *testing.T) {
 	a := scrollApp()
-	a.prefs.SmoothScroll = false
+	a.prefs.ScrollSpeed = 0
 	text := strings.Repeat("a\n", initialPages*pageSize/2) + strings.Repeat("x", 300)
 	d, err := loadDoc(fixture(t, "long.txt", text))
 	must(t, err)
@@ -244,12 +315,12 @@ func TestHorizontalScrollDuringIndexing(t *testing.T) {
 	if d.root.widestLine(4) != 1 {
 		t.Fatal("unindexed bytes treated as a single long line")
 	}
-	a.scroll(event{x: a.codeX(), dx: -1})
+	a.scroll(event{continuous: true, x: a.codeX(), dx: -1})
 	if got := d.col.pixels(a.cw); got != 100*a.cw-wheelPixels {
 		t.Fatal("lost restored horizontal offset while indexing", got)
 	}
 	waitForIndex(t, d)
-	a.scroll(event{x: a.codeX(), dx: 100})
+	a.scroll(event{continuous: true, x: a.codeX(), dx: 100})
 	if d.root.widestLine(4) != 300 || d.col.pixels(a.cw) != a.editorColumns().limit() {
 		t.Fatal("offscreen line from the background index was ignored")
 	}
@@ -311,7 +382,9 @@ func TestFractionalScaleScroll(t *testing.T) {
 func TestOverscrollBounce(t *testing.T) {
 	for _, smooth := range []bool{false, true} {
 		a := scrollApp()
-		a.prefs.SmoothScroll = smooth
+		if !smooth {
+			a.prefs.ScrollSpeed = 0
+		}
 		a.prefs.OverscrollBounce = true
 		a.settings = &settingsPage{height: 800, menu: box{w: 170, h: 120}, fonts: make([]fontChoice, 20)}
 		views := []scrollList{a.editorList(), a.sidebarList(), a.pageScroll(), a.fontList()}
@@ -327,7 +400,7 @@ func TestOverscrollBounce(t *testing.T) {
 				s.moveTo(at)
 				start, _ := s.thumb()
 				now := time.Unix(20, 0)
-				a.wheel.push(s.pos, s.stride, s.limit(), s.height, float64(sign*100), now, a.prefs)
+				a.wheel.push(s.pos, s.stride, s.limit(), s.height, float64(sign*100)*wheelPixels, false, now, a.prefs)
 				a.animateScroll(now.Add(45 * time.Millisecond))
 				pull := sign * (s.visualOffset() - at)
 				if pull < 1 || pull > min(48, int(math.Round(float64(s.height)*0.12))) || s.offset() != at {
@@ -353,9 +426,9 @@ func TestBounceReturnIgnoresSmoothingLag(t *testing.T) {
 	for _, factor := range []float64{0, 0.01, 0.3, 1} {
 		a := scrollApp()
 		a.h = bar + 720
-		a.prefs.ScrollFactor = factor
+		a.prefs.ScrollSpeed = factor
 		now := time.Unix(100, 0)
-		a.scrollAt(event{x: a.codeX(), dy: 1}, now)
+		a.scrollAt(event{continuous: true, x: a.codeX(), dy: 1}, now)
 		peak := 0.0
 		for i := 0; i <= 12; i++ {
 			a.animateScroll(now.Add(time.Duration(i) * time.Second / 60))
@@ -369,14 +442,14 @@ func TestBounceReturnIgnoresSmoothingLag(t *testing.T) {
 
 func TestBounceReversalAndCancellation(t *testing.T) {
 	a := scrollApp()
-	a.prefs.SmoothScroll = false
+	a.prefs.ScrollSpeed = 0
 	s := a.editorList()
-	a.scroll(event{x: a.codeX(), dx: -2, dy: 2})
+	a.scroll(event{continuous: true, x: a.codeX(), dx: -2, dy: 2})
 	y := s.visualOffset()
 	if y >= 0 || a.wheel.pixels(&a.doc().col, a.cw) != 0 || a.doc().col != 0 || a.doc().row != 0 {
 		t.Fatal("a tie should bounce only vertically")
 	}
-	a.scroll(event{x: a.codeX(), dy: -1.0 / wheelPixels})
+	a.scroll(event{continuous: true, x: a.codeX(), dy: -1.0 / wheelPixels})
 	if s.visualOffset() != y+1 {
 		t.Fatal("reversal jumped across stretch")
 	}
@@ -387,13 +460,13 @@ func TestBounceReversalAndCancellation(t *testing.T) {
 	if s.visualOffset() != 0 || a.scrolling() {
 		t.Fatal("leftover stretch")
 	}
-	a.scroll(event{x: a.codeX(), dx: -2, dy: 1})
+	a.scroll(event{continuous: true, x: a.codeX(), dx: -2, dy: 1})
 	if s.visualOffset() != 0 || a.wheel.pixels(&a.doc().col, a.cw) >= 0 || a.doc().col != 0 {
 		t.Fatal("horizontal overscroll must be visual only and stay on axis")
 	}
 	a.stopScroll()
 	a.prefs.OverscrollBounce = false
-	a.scroll(event{x: a.codeX(), dx: -2, dy: 2})
+	a.scroll(event{continuous: true, x: a.codeX(), dx: -2, dy: 2})
 	if a.scrolling() || s.visualOffset() != 0 {
 		t.Fatal("bounce switch ignored")
 	}
@@ -401,20 +474,20 @@ func TestBounceReversalAndCancellation(t *testing.T) {
 
 func TestPixelScroll(t *testing.T) {
 	a := scrollApp()
-	a.prefs.SmoothScroll = false
+	a.prefs.ScrollSpeed = 0
 	d := a.doc()
 	for i := 0; i < 4; i++ {
-		a.mouse(event{kind: evWheel, x: a.codeX(), dy: -0.25 / wheelPixels})
+		a.mouse(event{continuous: true, kind: evWheel, x: a.codeX(), dy: -0.25 / wheelPixels})
 	}
 	if a.editorList().offset() != 1 || a.scrolling() {
 		t.Fatal("fractional deltas should accumulate immediately")
 	}
-	a.scroll(event{x: a.codeX(), dy: -0.5, dx: 0.5})
+	a.scroll(event{continuous: true, x: a.codeX(), dy: -0.5, dx: 0.5})
 	if a.editorList().offset() != 33 || d.col != 0 {
 		t.Fatal("diagonal scroll", d.row, d.col)
 	}
 	a.stopScroll()
-	a.scroll(event{x: a.codeX(), dx: 0.5})
+	a.scroll(event{continuous: true, x: a.codeX(), dx: 0.5})
 	// The second line starts two pixels behind the header. Column 4
 	// starts eight pixels to the right of the code area's left edge.
 	x := a.codeX() + 8
@@ -434,8 +507,8 @@ func TestPixelScroll(t *testing.T) {
 
 func TestSidebarPixelScroll(t *testing.T) {
 	a := scrollApp()
-	a.prefs.SmoothScroll = false
-	a.scroll(event{x: 80, dy: -0.25})
+	a.prefs.ScrollSpeed = 0
+	a.scroll(event{continuous: true, x: 80, dy: -0.25})
 	s := a.sidebarList()
 	if s.offset() != 16 || s.index(bar+15) != 0 || s.index(bar+16) != 1 {
 		t.Fatal("partial tree row")
@@ -448,7 +521,7 @@ func TestSidebarPixelScroll(t *testing.T) {
 	a.key(event{key: "Escape"})
 	a.search.text = "x"
 	a.results = make([]result, 100)
-	a.scroll(event{x: 80, dy: -0.5})
+	a.scroll(event{continuous: true, x: 80, dy: -0.5})
 	if a.sidebarList().offset() != 32 || a.sidebarList().index(bar) != 1 {
 		t.Fatal("search results")
 	}
@@ -483,7 +556,7 @@ func TestWheelMotion(t *testing.T) {
 
 func TestContinuousScroll(t *testing.T) {
 	a := scrollApp()
-	a.prefs.SmoothScroll = false
+	a.prefs.ScrollSpeed = 0
 	// Six sub-notch samples from an XI2 trace should move the view even
 	// though the desktop hasn't emitted a compatibility click yet.
 	e := event{kind: evWheel, x: a.codeX(), continuous: true, dy: -0.1015625}
@@ -525,7 +598,9 @@ func TestTouchpadPixelPan(t *testing.T) {
 	for _, dpi := range []scale{1, 1.25, 1.5, 2} {
 		for _, smooth := range []bool{false, true} {
 			a := scrollApp()
-			a.prefs.SmoothScroll = smooth
+			if !smooth {
+				a.prefs.ScrollSpeed = 0
+			}
 			now := time.Unix(100, 0)
 			pan := func(x int, dx, dy float64) {
 				e := event{kind: evWheel, x: x, y: bar + 10, continuous: true, dx: dx, dy: dy}
@@ -593,7 +668,7 @@ func TestScrollPastEnd(t *testing.T) {
 		d.root = tiny(text)
 		last := d.root.lines() - 1
 		now := time.Unix(100, 0)
-		a.scrollAt(event{x: a.codeX(), y: bar + 10, dy: -100}, now)
+		a.scrollAt(event{continuous: true, x: a.codeX(), y: bar + 10, dy: -100}, now)
 		a.animateScroll(now.Add(time.Second))
 		s := a.editorList()
 		if s.origin()+last*a.lh != bar || s.count != last+1 || a.at(a.codeX(), bar) != d.root.start(last) {
@@ -793,12 +868,14 @@ func TestSelectionTracksWheelFrames(t *testing.T) {
 	for _, smooth := range []bool{false, true} {
 		a := scrollApp()
 		a.win = &window{}
-		a.prefs.SmoothScroll = smooth
+		if !smooth {
+			a.prefs.ScrollSpeed = 0
+		}
 		s := a.editorList()
 		x, y := a.codeX()+5*a.cw, s.origin()+12
 		a.mouse(event{kind: evDown, x: x, y: y, clicks: 1, button: 1})
 		anchor := a.doc().main().Anchor
-		for _, e := range []event{{kind: evWheel, dy: -4}, {kind: evWheel, dx: 1, continuous: true}} {
+		for _, e := range []event{{kind: evWheel, dy: -4, continuous: true}, {kind: evWheel, dx: 1, continuous: true}} {
 			// A captured wheel event can have stale coordinates over chrome.
 			a.mouse(e)
 			if a.mx != x || a.my != y || a.doc().main().Head != a.at(x, y) {

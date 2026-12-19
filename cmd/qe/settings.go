@@ -18,7 +18,6 @@ const (
 	showMinimap
 	mapNarrower
 	mapWider
-	smoothWheel
 	bounceEdges
 	scrollPastEnd
 	factorSlider
@@ -160,18 +159,16 @@ func (a *app) changeSetting(id setting) {
 		p.MinimapWidth = max(minMapWidth, p.MinimapWidth-8)
 	case id == mapWider:
 		p.MinimapWidth = min(maxMapWidth, p.MinimapWidth+8)
-	case id == smoothWheel:
-		p.SmoothScroll = !p.SmoothScroll
 	case id == bounceEdges:
 		p.OverscrollBounce = !p.OverscrollBounce
 	case id == scrollPastEnd:
 		p.ScrollPastEnd = !p.ScrollPastEnd
 	case id == factorDown:
-		p.ScrollFactor = scrollFactor(p.ScrollFactor - 0.01)
+		p.ScrollSpeed = scrollFactor(p.ScrollSpeed - 0.01)
 	case id == factorUp:
-		p.ScrollFactor = scrollFactor(p.ScrollFactor + 0.01)
+		p.ScrollSpeed = scrollFactor(p.ScrollSpeed + 0.01)
 	case id == factorSlider:
-		p.ScrollFactor = s.dragFactor
+		p.ScrollSpeed = s.dragFactor
 	}
 	if p != a.prefs || id == resetDefaults {
 		a.applyPreferences(p, id == resetDefaults)
@@ -179,7 +176,12 @@ func (a *app) changeSetting(id setting) {
 }
 
 func (s *settingsPage) factorAt(x int) float64 {
-	return scrollFactor(float64(x-s.factorTrack.x) / float64(max(1, s.factorTrack.w)))
+	// Reserve half of the track for fine adjustments below normal speed.
+	v := 2 * float64(x-s.factorTrack.x) / float64(max(1, s.factorTrack.w))
+	if v > 1 {
+		v = 1 + (v-1)*(maxScrollSpeed-1)
+	}
+	return scrollFactor(v)
 }
 
 func (a *app) settingsMouse(e event) {
@@ -285,8 +287,8 @@ func (a *app) settingsKey(e event) {
 	if s.focus == factorSlider {
 		switch e.key {
 		case "Left", "Right", "Home", "End":
-			s.dragFactor = scrollFactor(a.prefs.ScrollFactor + map[string]float64{
-				"Left": -0.01, "Right": 0.01, "Home": -1, "End": 1,
+			s.dragFactor = scrollFactor(a.prefs.ScrollSpeed + map[string]float64{
+				"Left": -0.01, "Right": 0.01, "Home": -maxScrollSpeed, "End": maxScrollSpeed,
 			}[e.key])
 			a.changeSetting(factorSlider)
 			return

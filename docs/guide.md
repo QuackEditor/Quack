@@ -87,7 +87,7 @@ Right-click a file or folder to choose **New file**, **New folder**, **Rename** 
 
 Choose **Delete** and confirm **Move to Trash** to send a file or an entire folder to the system Trash. Press Esc to cancel. QuEdit uses the macOS Trash, Windows Recycle Bin or `gio trash` on Linux and the BSDs. Open tabs keep their drafts. To recover a file, restore it from Trash and press Ctrl+R.
 
-Scroll over the tabs with either wheel axis or a trackpad. Down or right moves toward later tabs, up or left toward earlier ones. Faded edges show where more tabs are hidden. The strip follows the **Smooth scrolling** setting. Selecting a file brings its tab into view.
+Scroll over the tabs with either wheel axis or a trackpad. Down or right moves toward later tabs, up or left toward earlier ones. Faded edges show where more tabs are hidden. The strip follows the **Scroll factor** setting. Selecting a file brings its tab into view.
 
 Drag a tab to reorder it. Hold it near either edge to scroll through hidden tabs. Moving farther past the edge speeds up scrolling, up to 800 logical pixels per second. Release to place the tab or press Esc to cancel.
 
@@ -216,7 +216,7 @@ QuEdit samples up to 1,024 lines and the first 100 columns of each line in the b
 
 **Smooth caret blinking** fades the 1.5 px text caret in and out over a 1.2 second cycle. Turn it off for a sharp blink. In either mode, the caret stays visible while you type or scroll and rests fully visible after 10 seconds of inactivity.
 
-**Smooth scrolling** eases wheel and trackpad input toward the target. At the default **Smoothing factor** of 0.30, QuEdit moves 30% of the remaining distance every 1/60 second, adjusting for the display refresh rate. Drag the slider or use the minus and plus buttons for 0.01 steps. Higher values respond faster. At 1.00 movement is immediate. At 0.00 QuEdit keeps moving at 15 pixels per second so scrolling never freezes. Turn smoothing off for direct tracking.
+**Scroll factor** controls how far a wheel or trackpad gesture moves. At **1.00** (the default), a full wheel step moves 64 logical pixels with smooth animation. Try **0.50** for half the distance or **2.00** for twice as far. Set it to **0.00** for one immediate line per wheel step. Native pixel gestures still follow your fingers at zero. Drag the slider or use the minus and plus buttons for 0.01 increments up to 10.00. The middle of the slider is 1.00.
 
 **Overscroll bounce** lets you pull past an edge with increasing resistance. The content springs back when you stop. This works independently of smoothing and never changes the saved position beyond the edge.
 

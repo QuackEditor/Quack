@@ -46,7 +46,7 @@ func TestCtrlWClosesEmptyWindow(t *testing.T) {
 
 func TestTabWheelAxes(t *testing.T) {
 	a := tabApp(t, 200)
-	a.prefs.SmoothScroll = false
+	a.prefs.ScrollSpeed = 0
 	a.prefs.OverscrollBounce = false
 	for _, step := range []struct {
 		dx, dy float64
@@ -56,7 +56,7 @@ func TestTabWheelAxes(t *testing.T) {
 		{0.25, -0.5, 56}, {0.5, 0.25, 88}, {0, -0.5 / wheelPixels, 88.5},
 		{10, 0, position(a.tabList().limit())}, {0, 10, 0},
 	} {
-		a.mouse(event{kind: evWheel, x: a.Width + 60, y: tabMid, dx: step.dx, dy: step.dy})
+		a.mouse(event{kind: evWheel, x: a.Width + 60, y: tabMid, continuous: true, dx: step.dx, dy: step.dy})
 		a.layoutTabs(200)
 		if a.tabRow.offset != step.want || a.Active != 0 || a.doc().row != 0 || a.doc().col != 0 {
 			t.Fatalf("wheel (%g,%g) moved strip to %g, want %g, active %d", step.dx, step.dy, a.tabRow.offset, step.want, a.Active)
@@ -78,12 +78,11 @@ func TestTabWheelAxes(t *testing.T) {
 func TestTabSmoothScrollAndReveal(t *testing.T) {
 	a := tabApp(t, 200)
 	now := time.Unix(100, 0)
-	a.prefs.ScrollFactor = 0.25
 	a.scrollAt(event{x: a.Width + 50, y: tabMid, dy: -1}, now)
 	a.scrollAt(event{x: a.Width + 50, y: tabMid, dx: 1}, now)
 	a.animateScroll(now)
 	a.layoutTabs(200)
-	if math.Abs(float64(a.tabRow.offset)-32) > 0.001 || a.tabs[0].x != a.Width-32 {
+	if math.Abs(float64(a.tabRow.offset)-38.4) > 0.001 || a.tabs[0].x != a.Width-38 {
 		t.Fatal("smooth movement did not follow the configured factor", a.tabRow.offset)
 	}
 	a.animateScroll(now.Add(time.Second))
@@ -122,7 +121,7 @@ func TestTabOverlapAndClipping(t *testing.T) {
 		t.Fatal("clipped tab accepted a click in the window grip")
 	}
 	a.activate(0)
-	a.prefs.SmoothScroll = false
+	a.prefs.ScrollSpeed = 0
 	a.scroll(event{x: a.Width + 10, y: tabMid, dy: -1})
 	a.layoutTabs(200)
 	close := a.tabs[1].closeBox()

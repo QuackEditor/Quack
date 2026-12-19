@@ -20,7 +20,7 @@ The suite clicks a file, types a unique marker, saves, closes and reopens it, th
 
 Windows source runs replay grouped two-finger frames, fractional movement and inertia. They also send small wheel deltas and full notches through a Windows SDL window. These checks use simulated input.
 
-To check a laptop, run `.\qe.exe -trace . 2> scroll.log` in PowerShell. Pan slowly over the editor and file tree, flick and tap to stop, then close QuEdit. At 200% scaling, small movements should still move the content a pixel at a time. Look at the lines beginning with `scroll` in the log. The startup line only identifies which input APIs were available.
+Pan slowly over the editor and open Settings. **Last input** under **Scroll factor** shows the most recent event and its horizontal and vertical deltas. For a full trace, run `.\qe.exe -trace-file "$env:TEMP\qe-scroll.log" .` in PowerShell. Pan over the editor and file tree, flick and tap to stop, then close QuEdit. Inspect the new `scroll` lines with `Get-Content "$env:TEMP\qe-scroll.log" -Tail 40`. The startup line only identifies which input APIs were available. The file is appended on each run and can contain filenames.
 
 - `PrecisionTouchpad` and `DirectManipulation` report movement in physical pixels.
 - `wheel` reports fractions of a wheel notch. Repeated values of `1.0000` or `-1.0000` during a slow pan indicate that only whole notches reached the editor.

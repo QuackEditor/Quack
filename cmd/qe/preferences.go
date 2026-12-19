@@ -15,11 +15,11 @@ import (
 type preferences struct {
 	Theme, FontFile                               string
 	FontSize, LineHeight                          int
-	LineNumbers, HighlightLine, SmoothScroll      bool
+	LineNumbers, HighlightLine                    bool
 	FontLigatures, IndentGuides, SmoothCaretBlink bool
 	Minimap                                       bool
 	MinimapWidth                                  int
-	ScrollFactor                                  float64
+	ScrollSpeed                                   float64
 	OverscrollBounce, ScrollPastEnd               bool
 }
 
@@ -27,11 +27,13 @@ func defaults() preferences {
 	return preferences{
 		Theme: themes[0].name, FontSize: 16, LineHeight: 150, LineNumbers: true, HighlightLine: true,
 		FontLigatures: true, IndentGuides: true, SmoothCaretBlink: true, Minimap: true, MinimapWidth: 104,
-		SmoothScroll: true, ScrollFactor: 0.30, OverscrollBounce: true, ScrollPastEnd: true,
+		ScrollSpeed: 1, OverscrollBounce: true, ScrollPastEnd: true,
 	}
 }
 
-func scrollFactor(f float64) float64 { return math.Round(max(0, min(1, f))*100) / 100 }
+const maxScrollSpeed = 10
+
+func scrollFactor(f float64) float64 { return math.Round(max(0, min(maxScrollSpeed, f))*100) / 100 }
 
 func settingsPath() (string, error) {
 	if dir := os.Getenv("XDG_CONFIG_HOME"); filepath.IsAbs(dir) {
@@ -58,8 +60,20 @@ func loadPreferences() (preferences, error) {
 	if err != nil {
 		return p, err
 	}
-	if err = json.Unmarshal(data, &p); err != nil {
+	// The former ScrollFactor set animation timing, not travel distance.
+	// Keep the old on/off choice unless an explicit speed is present.
+	cfg := struct {
+		*preferences
+		SmoothScroll *bool
+		ScrollSpeed  *float64
+	}{preferences: &p}
+	if err = json.Unmarshal(data, &cfg); err != nil {
 		return defaults(), err
+	}
+	if cfg.ScrollSpeed != nil {
+		p.ScrollSpeed = scrollFactor(*cfg.ScrollSpeed)
+	} else if cfg.SmoothScroll != nil && !*cfg.SmoothScroll {
+		p.ScrollSpeed = 0
 	}
 	if p.FontFile == builtInMono {
 		p.FontFile = matchFont("Go Mono")
@@ -68,7 +82,6 @@ func loadPreferences() (preferences, error) {
 	p.FontSize = clamp(p.FontSize, 10, 36)
 	p.LineHeight = clamp(p.LineHeight, 120, 200)
 	p.MinimapWidth = clamp(p.MinimapWidth, minMapWidth, maxMapWidth)
-	p.ScrollFactor = scrollFactor(p.ScrollFactor)
 	return p, nil
 }
 
@@ -109,6 +122,9 @@ func (a *app) applyPreferences(p preferences, reset bool) {
 			return
 		}
 		a.systemFonts = fonts
+	}
+	if p.ScrollSpeed != old.ScrollSpeed {
+		a.stopScroll()
 	}
 	a.prefs = p
 	a.palette = themeFor(p.Theme)

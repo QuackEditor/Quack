@@ -137,7 +137,7 @@ func (a *app) paletteMouse(e event) {
 	switch e.kind {
 	case evWheel:
 		p.keyboard = false
-		p.wheel -= e.dy * wheelPixels / commandHeight
+		p.wheel -= e.dy * a.prefs.wheelDistance(e, commandHeight) / commandHeight
 		delta := int(p.wheel)
 		p.wheel -= float64(delta)
 		p.top = clamp(p.top+delta, 0, max(0, len(p.matches)-l.rows))

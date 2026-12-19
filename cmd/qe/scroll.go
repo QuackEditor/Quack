@@ -26,6 +26,18 @@ func (e *event) panPixels(dpi scale) {
 	e.dx, e.dy = -e.dx/unit, e.dy/unit
 }
 
+// Wheel deltas can be fractions of a notch. At zero, map one notch
+// to one row, but keep native pixel gestures at their original resolution.
+func (p preferences) wheelDistance(e event, line int) float64 {
+	if p.ScrollSpeed > 0 {
+		return wheelPixels * p.ScrollSpeed
+	}
+	if e.continuous {
+		return wheelPixels
+	}
+	return float64(line)
+}
+
 type scrollList struct {
 	pos                        *position
 	stride, pad, height, count int
@@ -175,6 +187,8 @@ type wheelMotion struct {
 	stride        int
 	target, limit float64
 	pull, stretch float64
+	velocity      float64
+	stepped       bool
 	input, last   time.Time
 }
 
@@ -203,15 +217,18 @@ func (s scrollList) shift(dpi scale) scrollShift {
 	return s.motion.shift(s.pos, s.stride, dpi)
 }
 
-func (m *wheelMotion) push(pos *position, stride, limit, extent int, delta float64, now time.Time, p preferences) {
-	if delta == 0 {
+func (m *wheelMotion) push(pos *position, stride, limit, extent int, step float64, stepped bool, now time.Time, p preferences) {
+	if step == 0 {
 		return
 	}
 	if m.pos != pos || m.stride != stride {
 		*m = wheelMotion{pos: pos, stride: stride, target: float64(*pos) * float64(stride), last: now.Add(-time.Second / 60)}
 	}
 	m.limit = float64(limit)
-	step := delta * wheelPixels
+	m.stepped = stepped
+	if !stepped || step*m.velocity < 0 {
+		m.velocity = 0
+	}
 	prior := 0.0
 	if p.OverscrollBounce && m.pull != 0 {
 		prior = m.spring(now)
@@ -239,7 +256,7 @@ func (m *wheelMotion) push(pos *position, stride, limit, extent int, delta float
 		m.pull = 0
 	}
 	m.input = now
-	if !p.SmoothScroll || p.ScrollFactor == 1 {
+	if p.ScrollSpeed == 0 {
 		m.advance(now, p)
 	}
 }
@@ -255,9 +272,8 @@ func (m *wheelMotion) advance(now time.Time, p preferences) {
 	if m.pos == nil {
 		return
 	}
-	// Integrate once per rendered frame, not once per input sample. The
-	// configured fraction is the response over one 60 Hz frame.
-	frames := max(0, now.Sub(m.last).Seconds()*60)
+	// Integrate once per rendered frame, independent of the input sample rate.
+	dt := max(0, now.Sub(m.last).Seconds())
 	m.last = now
 	goal := m.target
 	if m.pull != 0 {
@@ -273,16 +289,22 @@ func (m *wheelMotion) advance(now time.Time, p preferences) {
 	// directly. A second low-pass here makes the edge feel sticky.
 	returning := m.stretch != 0 && math.Abs(goal-m.target) <= math.Abs(m.stretch) &&
 		(m.stretch < 0 && m.target == 0 || m.stretch > 0 && m.target == m.limit)
-	if p.SmoothScroll && p.ScrollFactor < 1 && !returning {
-		diff := goal - current
-		if p.ScrollFactor == 0 {
-			// A zero coefficient would otherwise leave scrolling stuck.
-			current += math.Copysign(min(math.Abs(diff), 0.25*frames), diff)
-		} else {
-			current += diff * (1 - math.Pow(1-p.ScrollFactor, frames))
-		}
-	} else {
+	switch {
+	case p.ScrollSpeed == 0 || returning:
 		current = goal
+	case m.stepped && m.pull == 0 && m.stretch == 0:
+		// Windows may deliver whole wheel notches even for a slow two-finger
+		// pan. Ease into each step and keep velocity when the next one arrives.
+		const rate = 32
+		diff := goal - current
+		v := max(min(0, rate*diff), min(max(0, rate*diff), m.velocity))
+		u := rate*diff - v
+		decay := math.Exp(-rate * dt)
+		current = goal - (diff+u*dt)*decay
+		m.velocity = (v + rate*u*dt) * decay
+	default:
+		current += (goal - current) * (1 - math.Pow(0.7, dt*60))
+		m.velocity = 0
 	}
 	if math.Abs(goal-current) < 0.1 {
 		current = goal
@@ -458,9 +480,15 @@ func (a *app) scrollAt(e event, now time.Time) {
 			return
 		}
 	}
-	a.wheel.push(s.pos, s.stride, limit, s.height, delta, now, a.prefs)
+	line := s.stride
+	if horizontal || line == 1 {
+		line = a.lh
+	}
+	step := delta * a.prefs.wheelDistance(e, line)
+	stepped := !e.continuous && a.win != nil && a.win.touchpadSource != ""
+	a.wheel.push(s.pos, s.stride, limit, s.height, step, stepped, now, a.prefs)
 	// With the filter disabled push can settle without another animation tick.
-	if a.drag == "select" && (!a.prefs.SmoothScroll || a.prefs.ScrollFactor == 1) {
+	if a.drag == "select" && a.prefs.ScrollSpeed == 0 {
 		a.extendSelection(a.editorList())
 	}
 	a.paint = true

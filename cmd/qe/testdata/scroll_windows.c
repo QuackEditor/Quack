@@ -3,10 +3,10 @@
 #include <assert.h>
 #include <stdio.h>
 
-static float x, y;
+static float x, y, zoom = 1;
 static HRESULT WINAPI transform(IDirectManipulationContent *content, float *m, DWORD count) {
     assert(count == 6);
-    m[0] = m[3] = 1;
+    m[0] = m[3] = zoom;
     m[4] = x;
     m[5] = y;
     return S_OK;
@@ -18,6 +18,7 @@ static HRESULT WINAPI bounds(Viewport *view, RECT *r) {
 static HRESULT WINAPI reset(Viewport *view, float l, float t, float r, float b, BOOL animate) {
     assert(r == 1200 && b == 800 && !animate);
     x = y = 0;
+    zoom = 1;
     return S_OK;
 }
 static HRESULT WINAPI update(IDirectManipulationUpdateManager *manager, IDirectManipulationFrameInfoProvider *provider) {
@@ -40,6 +41,9 @@ static void testViewport(void) {
     for (int gesture = 0; gesture < 2; gesture++) {
         assert(!readTouchpad(&p, &timeout, &mx, &my, &dx, &dy) && timeout == 500);
         interaction(i, NULL, DIRECTMANIPULATION_INTERACTION_BEGIN);
+        y = -0.125f;
+        contentUpdated(&p.events, &view, &content);
+        assert(readTouchpad(&p, &timeout, &mx, &my, &dx, &dy) && dy == -0.125f);
         status(&p.events, &view, DIRECTMANIPULATION_RUNNING, DIRECTMANIPULATION_READY);
         // The transform is cumulative. Several callbacks can arrive per frame.
         for (int n = 1; n <= 4; n++) {
@@ -47,7 +51,7 @@ static void testViewport(void) {
             contentUpdated(&p.events, &view, &content);
         }
         assert(readTouchpad(&p, &timeout, &mx, &my, &dx, &dy));
-        assert(dx == 0 && dy == -1 && timeout < 500);
+        assert(dx == 0 && dy == -0.875f && timeout < 500);
         status(&p.events, &view, DIRECTMANIPULATION_INERTIA, DIRECTMANIPULATION_RUNNING);
         y = -1.5f;
         x = 0.125f;
@@ -58,6 +62,11 @@ static void testViewport(void) {
         timeout = 500;
         assert(readTouchpad(&p, &timeout, &mx, &my, &dx, &dy));
         assert(dx == 0.125f && dy == -0.5f && x == 0 && y == 0 && timeout == 500);
+        zoom = 1.25f;
+        y = -100;
+        contentUpdated(&p.events, &view, &content);
+        status(&p.events, &view, DIRECTMANIPULATION_READY, DIRECTMANIPULATION_RUNNING);
+        assert(!p.pinch && !p.dx && !p.dy && y == 0 && zoom == 1);
     }
     assert(interactionRelease(i) == 1);
 }
@@ -123,11 +132,11 @@ static void testFrames(void) {
     assert(dx == 0.125f && dy == 0 && timeout == 500);
 }
 
-static void testWheel(void) {
+static void testWheel(int tryFrames) {
     SDL_Window *win = SDL_CreateWindow("QuEdit input", 0, 0, 300, 240, SDL_WINDOW_HIDDEN);
     assert(win);
-    QETouchpad *pad = installTouchpad(win);
-    assert(pad);
+    QETouchpad *pad = createTouchpad(win, tryFrames);
+    assert(pad && (tryFrames || pad->view));
     printf("Windows touchpad backend: %s\n", touchpadSource(pad));
     SDL_FlushEvents(SDL_FIRSTEVENT, SDL_LASTEVENT);
     // Send Win32 messages through the actual subclass, SDL and sdl2-compat.
@@ -152,7 +161,8 @@ int main(void) {
     assert(SDL_Init(SDL_INIT_VIDEO) == 0);
     testViewport();
     testFrames();
-    testWheel();
+    testWheel(0); // Always exercise the Windows 10 path on newer runners.
+    testWheel(1);
     SDL_Quit();
     return 0;
 }

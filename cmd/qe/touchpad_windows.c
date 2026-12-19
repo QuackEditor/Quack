@@ -44,7 +44,7 @@ typedef struct QETouchpad {
     IDirectManipulationUpdateManager *updates;
     Viewport *view;
     DWORD cookie;
-    int registered, active, moving, pending;
+    int registered, active, pinch, pending;
     POINT cursor;
     float x, y, dx, dy;
     Uint32 next;
@@ -194,13 +194,14 @@ static HRESULT WINAPI status(Events *self, Viewport *view, DIRECTMANIPULATION_ST
                              DIRECTMANIPULATION_STATUS previous) {
     QETouchpad *p = (QETouchpad *)self;
     if (!p->hwnd || current == previous) return S_OK;
-    p->moving = current == DIRECTMANIPULATION_RUNNING || current == DIRECTMANIPULATION_INERTIA;
-    if (current == DIRECTMANIPULATION_READY && (p->x || p->y)) {
+    if (current == DIRECTMANIPULATION_READY && (p->x || p->y || p->pinch)) {
         // Recenter between gestures. Never deliver the reset as a reverse pan.
         RECT r;
         if (SUCCEEDED(IDirectManipulationViewport_GetViewportRect(view, &r)) &&
-            SUCCEEDED(IDirectManipulationViewport_ZoomToRect(view, 0, 0, r.right, r.bottom, FALSE)))
+            SUCCEEDED(IDirectManipulationViewport_ZoomToRect(view, 0, 0, r.right, r.bottom, FALSE))) {
             p->x = p->y = 0;
+            p->pinch = 0;
+        }
     }
     return S_OK;
 }
@@ -208,12 +209,17 @@ static HRESULT WINAPI viewportUpdated(Events *self, Viewport *view) { return S_O
 static HRESULT WINAPI contentUpdated(Events *self, Viewport *view, IDirectManipulationContent *content) {
     QETouchpad *p = (QETouchpad *)self;
     float m[6];
-    if (p->hwnd && p->moving && SUCCEEDED(IDirectManipulationContent_GetContentTransform(content, m, 6))) {
+    // The first content update can precede RUNNING. Use the cumulative
+    // transform directly, excluding the moving origin of a pinch.
+    if (!p->hwnd || FAILED(IDirectManipulationContent_GetContentTransform(content, m, 6)) || m[0] == 0)
+        return S_OK;
+    if (m[0] < 0.99999f || m[0] > 1.00001f) p->pinch = 1;
+    if (!p->pinch) {
         p->dx += m[4] - p->x;
         p->dy += m[5] - p->y;
-        p->x = m[4];
-        p->y = m[5];
     }
+    p->x = m[4];
+    p->y = m[5];
     return S_OK;
 }
 static IDirectManipulationViewportEventHandlerVtbl eventsVT = {
@@ -293,7 +299,7 @@ void removeTouchpad(QETouchpad *p) {
     CoUninitialize();
 }
 
-QETouchpad *installTouchpad(SDL_Window *win) {
+static QETouchpad *createTouchpad(SDL_Window *win, int tryFrames) {
     SDL_SysWMinfo info;
     SDL_VERSION(&info.version);
     if (!SDL_GetWindowWMInfo(win, &info) || info.subsystem != SDL_SYSWM_WINDOWS) return NULL;
@@ -309,13 +315,15 @@ QETouchpad *installTouchpad(SDL_Window *win) {
     p->interaction.lpVtbl = &interactionVT;
     p->refs = 1;
     p->hwnd = hwnd;
-    if (enableFrames(p)) {
+    if (tryFrames && enableFrames(p)) {
         if (!SetWindowSubclass(hwnd, touchpadMessage, 0, (DWORD_PTR)p)) goto failed;
         return p;
     }
     DIRECTMANIPULATION_CONFIGURATION config = DIRECTMANIPULATION_CONFIGURATION_INTERACTION |
         DIRECTMANIPULATION_CONFIGURATION_TRANSLATION_X | DIRECTMANIPULATION_CONFIGURATION_TRANSLATION_Y |
-        DIRECTMANIPULATION_CONFIGURATION_TRANSLATION_INERTIA;
+        DIRECTMANIPULATION_CONFIGURATION_TRANSLATION_INERTIA |
+        DIRECTMANIPULATION_CONFIGURATION_RAILS_X | DIRECTMANIPULATION_CONFIGURATION_RAILS_Y |
+        DIRECTMANIPULATION_CONFIGURATION_SCALING;
     if (FAILED(CoCreateInstance(&CLSID_DirectManipulationManager, NULL, CLSCTX_INPROC_SERVER,
                                 &IID_IDirectManipulationManager, (void **)&p->manager)) ||
         FAILED(IDirectManipulationManager_GetUpdateManager(p->manager, &IID_IDirectManipulationUpdateManager,
@@ -337,6 +345,10 @@ QETouchpad *installTouchpad(SDL_Window *win) {
 failed:
     removeTouchpad(p);
     return NULL;
+}
+
+QETouchpad *installTouchpad(SDL_Window *win) {
+    return createTouchpad(win, 1);
 }
 
 // Wake SDL for fresh frames, but keep pixel deltas separate from wheel units.

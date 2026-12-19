@@ -62,11 +62,13 @@ func (a *app) settingsView() {
 		{bounceEdges, "Overscroll bounce", a.prefs.OverscrollBounce},
 		{scrollPastEnd, "Scroll past last line", a.prefs.ScrollPastEnd},
 		{showMinimap, "Minimap", a.prefs.Minimap},
-		{smoothWheel, "Smooth scrolling", a.prefs.SmoothScroll},
 		{smoothCaretBlink, "Smooth caret blinking", a.prefs.SmoothCaretBlink},
 	}
 	toggleRows := (len(toggles) + columns - 1) / columns
-	s.height = 344 + previewH + toggleRows*44 + 96 + 28
+	s.height = 344 + previewH + toggleRows*44 + 96 + 52
+	if a.win != nil && a.win.touchpadSource != "" {
+		s.height += 22
+	}
 	view := a.pageScroll()
 	view.bound()
 	a.shiftY = view.shift(a.scale)
@@ -139,20 +141,25 @@ func (a *app) settingsView() {
 
 func (a *app) scrollSlider(b box) {
 	s := a.settings
-	value := a.prefs.ScrollFactor
+	value := a.prefs.ScrollSpeed
 	if s.pressed == factorSlider {
 		value = s.dragFactor
 	}
 	c := a.blue
-	if !a.prefs.SmoothScroll {
-		c = a.dim
+	a.text(b.x, b.y+24, "Scroll factor", a.fg)
+	a.note(b.x, b.y+56, "0 = instant, one line per step    ·    1 = normal    ·    2 = double", a.dim)
+	if a.win != nil && a.win.touchpadSource != "" {
+		a.note(b.x, b.y+78, a.win.scrollInfo(), a.dim)
 	}
-	a.text(b.x, b.y+24, "Smoothing factor", a.fg)
 	steps := box{b.x + b.w - 136, b.y, 136, b.h}
 	track := box{b.x + 152, b.y, steps.x - b.x - 180, b.h}
 	s.factorTrack = track
 	active := a.control(factorSlider, box{track.x - 10, b.y, track.w + 20, b.h})
-	x := track.x + int(math.Round(value*float64(track.w)))
+	v := value
+	if v > 1 {
+		v = 1 + (v-1)/(maxScrollSpeed-1)
+	}
+	x := track.x + int(math.Round(v*float64(track.w)/2))
 	y := b.y + b.h/2
 	a.well(box{track.x, y - 3, track.w, 6}, 3, a.thumb, false)
 	a.rounded(box{track.x, y - 2, x - track.x, 4}, 2, c)
@@ -160,7 +167,7 @@ func (a *app) scrollSlider(b box) {
 		a.rounded(box{x - 12, y - 12, 24, 24}, 12, c.opacity(75))
 	}
 	a.buttonFace(box{x - 9, y - 9, 18, 18}, 9, c, s.pressed == factorSlider)
-	a.stepper(steps, factorDown, "", strconv.FormatFloat(value, 'f', 2, 64), value > 0, value < 1)
+	a.stepper(steps, factorDown, "", strconv.FormatFloat(value, 'f', 2, 64), value > 0, value < maxScrollSpeed)
 }
 
 func (a *app) themeTile(i int, b box) {

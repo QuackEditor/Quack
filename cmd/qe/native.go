@@ -176,7 +176,10 @@ type window struct {
 	style                   frameStyle
 	titleHeight             int
 	touchpad                *C.QETouchpad
-	scrollTrace             string
+	touchpadSource          string
+	lastScroll              string
+	scrollDX, scrollDY      float64
+	traceScroll             bool
 	x11                     *C.QEX11
 	context                 C.SDL_GLContext
 	screen, caretFade       C.GLint
@@ -219,6 +222,17 @@ type event struct {
 	dx, dy                     float64
 }
 
+func (w *window) scrollInfo() string {
+	if w.lastScroll == "" {
+		return "Scroll to check the input Windows sends"
+	}
+	unit := "px"
+	if w.lastScroll == "wheel" {
+		unit = "steps"
+	}
+	return fmt.Sprintf("Last input  ·  %s  ·  X %.4f  Y %.4f  %s", w.lastScroll, w.scrollDX, w.scrollDY, unit)
+}
+
 func (w *window) next(ms int) (event, bool) {
 	r := &w.input
 	if C.pollInput(r, C.int(ms), w.handle, w.frame, w.touchpad) == 0 {
@@ -238,12 +252,18 @@ func (w *window) next(ms int) (event, bool) {
 		w.updateCorners()
 	} else if e.kind == evWheel {
 		e.continuous = r.continuous != 0
-		if w.scrollTrace != "" {
-			source := "wheel"
+		if w.touchpadSource != "" {
+			w.lastScroll = "wheel"
 			if r.continuous == C.QE_PAN_PIXELS {
-				source = w.scrollTrace
+				w.lastScroll = w.touchpadSource
 			}
-			fmt.Fprintf(os.Stderr, "scroll %dms %s dx=%.4f dy=%.4f\n", C.SDL_GetTicks(), source, e.dx, e.dy)
+			w.scrollDX, w.scrollDY = e.dx, e.dy
+			if w.traceScroll {
+				fmt.Fprintf(traceOut, "scroll %dms %s dx=%.4f dy=%.4f\n", C.SDL_GetTicks(), w.lastScroll, e.dx, e.dy)
+			}
+		} else if math.Trunc(e.dx) != e.dx || math.Trunc(e.dy) != e.dy {
+			// SDL can also deliver fractional trackpad input without a device tag.
+			e.continuous = true
 		}
 		if r.continuous == C.QE_PAN_PIXELS {
 			e.panPixels(w.layoutScale)
@@ -406,7 +426,7 @@ var traceStart time.Time
 
 func startup(label string) {
 	if !traceStart.IsZero() {
-		fmt.Fprintf(os.Stderr, "%s %s  ", label, time.Since(traceStart))
+		fmt.Fprintf(traceOut, "%s %s  ", label, time.Since(traceStart))
 	}
 }
 func newWindow(title string, saved windowGeometry, maximized, fullscreen bool) (*window, error) {
@@ -490,9 +510,10 @@ func newWindow(title string, saved windowGeometry, maximized, fullscreen bool) (
 		w.style = customFrame
 	}
 	w.touchpad = C.installTouchpad(win)
-	if !traceStart.IsZero() && driver == "windows" {
-		w.scrollTrace = C.GoString(C.touchpadSource(w.touchpad))
-		startup(w.scrollTrace)
+	if driver == "windows" {
+		w.traceScroll = !traceStart.IsZero()
+		w.touchpadSource = C.GoString(C.touchpadSource(w.touchpad))
+		startup(w.touchpadSource)
 	}
 	w.x11 = C.installX11(win)
 	w.updateCorners()

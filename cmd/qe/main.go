@@ -16,11 +16,14 @@ const appName = "QuEdit"
 // Release builds set this with the Go linker's -X flag.
 var appVersion = "dev"
 
+var traceOut = os.Stderr
+
 func run(ready *os.File) error {
 	begin := time.Now()
 	version := flag.Bool("version", false, "print the QuEdit version and exit")
 	wait := flag.Bool("wait", false, "stay in the foreground until the window closes")
 	trace := flag.Bool("trace", false, "stay in the foreground and report renderer and first-frame timings")
+	traceFile := flag.String("trace-file", "", "append trace output to a file and run in the foreground")
 	fullscreen := flag.Bool("fullscreen", false, "use the full desktop")
 	maximized := flag.Bool("maximized", false, "start maximized")
 	desktop := flag.Bool("install-desktop", false, "install the Linux desktop launcher for this executable")
@@ -33,12 +36,21 @@ func run(ready *os.File) error {
 	if *desktop {
 		return installLauncher()
 	}
-	if *trace {
-		traceStart = begin
-	}
 	if flag.NArg() > 1 {
 		flag.Usage()
 		return fmt.Errorf("open one project at a time")
+	}
+	if *traceFile != "" {
+		f, err := os.OpenFile(*traceFile, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		traceOut = f
+		*trace = true
+	}
+	if *trace {
+		traceStart = begin
 	}
 	if runtime.GOOS != "windows" && ready == nil && !*wait && !*trace {
 		return launchDetached(os.Args[1:])
@@ -81,7 +93,7 @@ func run(ready *os.File) error {
 	a.render()
 	traceStart = time.Time{}
 	if *trace {
-		fmt.Fprintf(os.Stderr, "%s · %s · %dx%d · %.2fx scale · first frame %s\n", appName, win.renderer, win.pixelW, win.pixelH, win.pixelScale, time.Since(begin))
+		fmt.Fprintf(traceOut, "%s · %s · %dx%d · %.2fx scale · first frame %s\n", appName, win.renderer, win.pixelW, win.pixelH, win.pixelScale, time.Since(begin))
 	}
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, syscall.SIGTERM, os.Interrupt)

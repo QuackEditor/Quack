@@ -11,19 +11,20 @@ case $(uname -s) in
         export PATH=/usr/local/bin:/usr/X11R6/bin:$PATH
         python=python3 ;;
 esac
-go version
-pkg-config --modversion gl sdl2 harfbuzz freetype2 x11
-fc-match monospace
-rg --version
-"$python" -c 'from PIL import Image,ImageGrab; print(Image.core.HAVE_XCB)'
 target=$(go env GOOS)-$(go env GOARCH)
 case "$target" in
-    *-arm64) export QE_EMULATED=1 ;;
+    *-arm64) export QE_EMULATED=1 GOCACHE="$PWD/.go-cache" ;;
 esac
 export GOFLAGS=-trimpath
-tests=0
-go test ./cmd/qe -v -run '^Test(NativeFileOperations|Rename|Move|InlineRename|Duplicate|CopyDoesNotOverwrite|CommandNavigation|BinaryHeaderOpen|ContainingFolder|Workflow|DetachedLaunch)' || tests=$?
-"$python" .github/gui/package.py "$target"
+if [ "$1" = build ]; then
+    go version
+    pkg-config --modversion gl sdl2 harfbuzz freetype2 x11
+    fc-match monospace
+    rg --version
+    exec "$python" .github/gui/package.py "$target"
+fi
+test "$1" = desktop
+"$python" -c 'from PIL import Image,ImageGrab; print(Image.core.HAVE_XCB)'
 mkdir -p evidence
 export DISPLAY=:77 LIBGL_ALWAYS_SOFTWARE=1 QE_X11_TESTS=1
 Xvfb "$DISPLAY" -screen 0 1280x900x24 -nolisten tcp >evidence/xvfb.log 2>&1 &
@@ -32,4 +33,3 @@ trap 'kill "$display_pid" 2>/dev/null || true; cat evidence/*.log evidence/nativ
 sleep 2
 if command -v glxinfo >/dev/null; then glxinfo -B || true; fi
 "$python" .github/gui/run.py "$target"
-exit "$tests"

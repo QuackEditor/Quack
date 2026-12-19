@@ -3,6 +3,11 @@ name: BSD desktop tests
 on:
   workflow_dispatch:
   workflow_call:
+  # A release tag can restore caches from main, but not from a previous tag.
+  # Seed the guest images on main whenever their definition changes.
+  push:
+    branches: [main]
+    paths: ['.github/workflows/bsd.yml']
 
 permissions:
   contents: read
@@ -25,7 +30,8 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
         with:
-          go-version: '1.27.5'
+          # Match the guest package versions for the pure Go build cache.
+          go-version: ${{ matrix.os == 'openbsd' && '1.27.1' || '1.27.5' }}
       - name: Prepare dependencies and release version
         run: |
           go mod vendor
@@ -39,6 +45,8 @@ jobs:
         with:
           release: '11.1'
           arch: ${{ matrix.arch }}
+          # Cache installed packages without a checkout or runner temp files.
+          sync: 'no'
           envs: 'QE_VERSION PACKAGE_SHA'
           cache-after-prepare: true
           prepare: |
@@ -62,24 +70,69 @@ jobs:
             done
             export PKG_PATH=https://cdn.netbsd.org/pub/pkgsrc/packages/NetBSD/$arch/11.0/All
             /usr/sbin/pkg_add -u go pkgconf SDL2 harfbuzz ripgrep xdotool xclip xdg-utils python313 py313-Pillow dejavu-ttf shared-mime-info desktop-file-utils
-          run: sh .github/gui/bsd.sh && touch verified || echo "See guest logs"
       - name: OpenBSD
         if: matrix.os == 'openbsd'
         uses: vmactions/openbsd-vm@f1ca8bc8ecc5b6ef7218e5b914836e067e1546d3 # v1.4.9
         with:
           release: '8.0'
           arch: ${{ matrix.arch }}
+          # Cache installed packages without a checkout or runner temp files.
+          sync: 'no'
           envs: 'QE_VERSION PACKAGE_SHA'
           cache-after-prepare: true
           prepare: |
             set -ex
             uname -a
             pkg_add go sdl2 harfbuzz ripgrep xdotool xclip xdg-utils py3-Pillow shared-mime-info desktop-file-utils
-          run: sh .github/gui/bsd.sh && touch verified || echo "See guest logs"
-      # Let the VM copy back diagnostic files even when a test fails.
-      - name: Require both native input and passing filesystem tests
+      - name: Identify the ARM64 guest toolchain and native libraries
+        if: matrix.arch == 'aarch64'
+        id: sdk
+        shell: bash
         run: |
-          test -f verified
+          sdk=$(ssh "${TARGET%-*}" 'uname -mrs && pkg_info' | sort | sha256sum)
+          echo "id=${sdk%% *}" >> "$GITHUB_OUTPUT"
+      - name: Reuse the ARM64 guest Go build cache
+        if: matrix.arch == 'aarch64'
+        id: compiled
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: .go-cache
+          key: bsd-go-${{ env.TARGET }}-${{ steps.sdk.outputs.id }}-${{ hashFiles('go.mod', 'go.sum') }}
+      - name: Seed a cold ARM64 build cache with pure Go dependencies
+        if: matrix.arch == 'aarch64' && steps.compiled.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          export GOOS=${TARGET%-*} GOARCH=arm64 GOCACHE="$PWD/.go-cache"
+          # Go validates the cache against the guest's compiler and sources.
+          deps=$(CGO_ENABLED=1 go list -deps -test -f '{{if and (not .CgoFiles) (ne .Name "main")}}{{.ImportPath}}{{end}}' ./cmd/qe)
+          CGO_ENABLED=0 go build -trimpath $deps
+      - name: Run native tests and build the current checkout inside BSD
+        shell: bash
+        run: |
+          guest=${TARGET%-*}
+          # Send one compressed stream, avoiding a recursive sync of ~/work.
+          tar czf - . | ssh "$guest" 'mkdir qe-build && cd qe-build && tar xzf -'
+          ssh "$guest" 'cd qe-build && sh .github/gui/bsd.sh build'
+      - name: Collect native Go build outputs for subsequent ARM64 runs
+        if: matrix.arch == 'aarch64' && steps.compiled.outputs.cache-hit != 'true' && github.ref_type != 'tag'
+        shell: bash
+        run: ssh "${TARGET%-*}" 'cd qe-build && tar cf - .go-cache' | tar xf -
+      - name: Cache ARM64 compilation for the next run
+        if: matrix.arch == 'aarch64' && steps.compiled.outputs.cache-hit != 'true' && github.ref_type != 'tag'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: .go-cache
+          key: ${{ steps.compiled.outputs.cache-primary-key }}
+      - name: Exercise the packaged app and collect desktop evidence
+        shell: bash
+        run: |
+          guest=${TARGET%-*}
+          status=0
+          ssh "$guest" 'cd qe-build && sh .github/gui/bsd.sh desktop' || status=$?
+          ssh "$guest" 'cd qe-build && tar cf - dist evidence' | tar xf -
+          exit "$status"
+      - name: Require native input, the requested version and a verified package
+        run: |
           jq -e '.status == "passed" and .driver == "X11" and .playable' evidence/native/result.json
           test "$(cat evidence/version.txt)" = "QuEdit ${QE_VERSION:-dev}"
           (cd dist && sha256sum --check ../evidence/SHA256SUMS)

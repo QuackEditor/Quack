@@ -25,9 +25,10 @@ def changed(a, b, region, minimum=150):
 
 
 def visible_text(image, region, minimum):
-    # The fixture always starts with the dark default theme. Reject a blank
-    # or unpainted region even if its background changed between frames.
-    return sum(image.crop(region).convert("L").histogram()[100:]) >= minimum
+    # Xvfb can show a black and white stipple until the first GL swap.
+    # Require midtones as well as bright text on the fixture's dark theme.
+    levels = image.crop(region).convert("L").histogram()
+    return sum(levels[100:]) >= minimum and sum(levels[1:255]) >= minimum
 
 
 def wait_for(predicate, description):
@@ -56,19 +57,28 @@ class Recording:
         self.times.append(time.monotonic())
         return frame
 
-    def snapshot(self, driver, name, delay=.5):
-        # With both the CPU and GL emulated, avoid spending the guest's
-        # first few seconds encoding frames while SDL processes input.
-        if os.getenv("QE_EMULATED"):
-            time.sleep(4)
-        until = time.monotonic() + delay
-        while time.monotonic() < until:
-            self.frame(driver)
-            time.sleep(.12)
+    def snapshot(self, driver, name, delay=.5, *, expect=None, reason=""):
+        # Under QEMU, take one frame per checkpoint and retry only if
+        # the previous screen is still visible. Keep the last frame on failure.
+        emulated = os.getenv("QE_EMULATED")
+        if emulated:
+            time.sleep(delay)
+        else:
+            until = time.monotonic() + delay
+            while time.monotonic() < until:
+                self.frame(driver)
+                time.sleep(.12)
         frame = self.frame(driver)
-        frame.save(self.output / (name + ".png"))
+        if emulated and expect:
+            deadline = time.monotonic() + 10
+            while not expect(frame) and time.monotonic() < deadline:
+                time.sleep(.1)
+                frame = self.frame(driver)
+        frame.save(self.output / (name + ".png"), compress_level=1 if emulated else 6)
         self.checks.append(name)
         print(name, flush=True)
+        if expect:
+            require(expect(frame), reason)
         return frame
 
     def finish(self):
@@ -170,8 +180,8 @@ def test(driver, exe, root, rec, log):
                     d.type(marker[5:])
                 else:
                     d.type(marker)
-                typed = screen(d, "03-typed")
-                require(changed(opened, typed, line), "no visible typing")
+                typed = screen(d, "03-typed", expect=lambda f: changed(opened, f, line),
+                               reason="no visible typing")
                 d.key("ctrl+s")
                 saved = (marker + body).encode()
                 wait_for(lambda: original.read_bytes() == saved, "saved file mismatch")
@@ -181,27 +191,27 @@ def test(driver, exe, root, rec, log):
                 if x11:
                     print("Verified X11 clipboard copy and paste", flush=True)
                 d.key("ctrl+w")
-                closed = screen(d, "04-close")
-                require(changed(closed, typed, code, 1500), "tab did not close")
+                screen(d, "04-close", expect=lambda f: changed(f, typed, code, 1500),
+                       reason="tab did not close")
                 d.click(91, 60+offset)
-                reopened = screen(d, "05-reopen")
-                require(not changed(saved_frame, reopened, line, 160), "reopened text differs")
+                reopened = screen(d, "05-reopen", expect=lambda f: not changed(saved_frame, f, line, 160),
+                                  reason="reopened text differs")
                 # Editing pins the preview. Undo it before switching tabs.
                 d.type("x")
                 d.key("ctrl+z")
                 d.click(91, 87+offset)
-                beta = screen(d, "06-second-tab")
-                require(changed(beta, reopened, code, 1500), "second tab did not open")
+                beta = screen(d, "06-second-tab", expect=lambda f: changed(f, reopened, code, 1500),
+                              reason="second tab did not open")
                 if mac:
                     d.click(314, 21)  # tab under the transparent title bar
                 else:
                     d.key("ctrl+Tab")
-                first = screen(d, "07-switch-tab")
-                require(changed(beta, first, code, 1500) and
-                        not changed(first, reopened, code, 500), "tab switch failed")
+                first = screen(d, "07-switch-tab", reason="tab switch failed",
+                               expect=lambda f: changed(beta, f, code, 1500) and
+                               not changed(f, reopened, code, 500))
                 d.click(w-45, h*2//3)
-                scrolled = screen(d, "08-minimap", .85)
-                require(changed(first, scrolled, code, 1500), "minimap did not scroll")
+                scrolled = screen(d, "08-minimap", .85, expect=lambda f: changed(first, f, code, 1500),
+                                  reason="minimap did not scroll")
                 if mac:
                     d.click(91, 60)  # sidebar search field
                 else:
@@ -217,8 +227,8 @@ def test(driver, exe, root, rec, log):
                     wait_for(lambda: has_result(d.capture()), "no project results")
                 require(has_result(screen(d, "09-search", 1.2)), "no project results")
                 d.key("Return")
-                hit = screen(d, "10-result")
-                require(changed(scrolled, hit, code, 1500), "search result did not open")
+                hit = screen(d, "10-result", expect=lambda f: changed(scrolled, f, code, 1500),
+                             reason="search result did not open")
                 d.key("Escape")
                 d.key("F2")
                 d.type("gamma")
@@ -241,17 +251,18 @@ def test(driver, exe, root, rec, log):
                          "theme was not persisted")
                 screen(d, "12-selected")
                 d.key("Escape")
-                theme = screen(d, "13-monokai")
-                require(theme.getpixel((w-145,h//2)) != hit.getpixel((w-145,h//2)), "theme did not render")
+                theme = screen(d, "13-monokai", reason="theme did not render",
+                               expect=lambda f: f.getpixel((w-145,h//2)) != hit.getpixel((w-145,h//2)))
                 # First column at QE_SCALE=1 for the fixture's three-digit gutter.
                 d.click(314, 58)
                 d.type(draft)
-                edited = screen(d, "14-unsaved")
-                require(changed(edited, theme, line), "no draft visible before exit")
+                edited = screen(d, "14-unsaved", 1 if os.getenv("QE_EMULATED") else .5,
+                                expect=lambda f: changed(f, theme, line),
+                                reason="no draft visible before exit")
             else:
-                restored = screen(d, "15-restored", 1)
+                screen(d, "15-restored", 1, expect=lambda f: not changed(edited, f, line, 160),
+                       reason="draft changed after restart")
                 require(renamed.read_bytes() == other, "draft wrote to disk before save")
-                require(not changed(edited, restored, line, 160), "draft changed after restart")
                 d.key("ctrl+s")
                 wait_for(lambda: renamed.read_bytes() == draft.encode()+other, "draft did not survive restart")
                 screen(d, "16-saved")

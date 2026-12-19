@@ -120,7 +120,14 @@ def build(target, dest):
     env = os.environ.copy()
     if system == "darwin":
         env["DYLD_LIBRARY_PATH"] = str(Path(".mac-deps/lib").resolve())
-    sp.check_call(["go", "test", "-run", "^TestNativeFileOperations$", "-count=1", "./cmd/qe"], env=env)
+    check = ["go", "test", "-count=1"]
+    if system in ("netbsd", "openbsd"):
+        check += ["-v", "-run", ("^Test(NativeFileOperations|Rename|Move|InlineRename|Duplicate|"
+                                "CopyDoesNotOverwrite|CommandNavigation|BinaryHeaderOpen|"
+                                "ContainingFolder|Workflow|DetachedLaunch)")]
+    else:
+        check += ["-run", "^TestNativeFileOperations$"]
+    sp.check_call([*check, "./cmd/qe"], env=env)
     root = Path("stage") / ("QuEdit.app" if system == "darwin" else "quedit")
     base = root/"Contents/MacOS" if system == "darwin" else root
     base.mkdir(parents=True)

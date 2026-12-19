@@ -262,7 +262,10 @@ def test(driver, exe, root, rec, log):
                     wait_for(lambda: (root / "opened").exists() and
                              (root / "opened").read_text() == str(picture), "external PNG handler")
                     print("Verified xdg-open and the PNG handler", flush=True)
-            d.key("ctrl+q")
+            if driver is Mac and phase == "first":
+                d.click(23, 21)  # close with the native red button and restore the draft
+            else:
+                d.key("ctrl+q")
             d.wait()
         finally:
             d.stop()

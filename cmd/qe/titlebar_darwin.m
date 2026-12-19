@@ -43,10 +43,16 @@ void layoutMacTitleBar(SDL_Window *win, int height) {
         rect.origin.y = NSMaxY(rect) - height;
         rect.size.height = height;
         bar.frame = rect;
-        CGFloat offset = 16 - NSMinX(close.frame);
+        // AppKit can keep its own button group at the bottom of the
+        // expanded title bar. Center in window coordinates, in points.
+        [bar layoutSubtreeIfNeeded];
+        NSPoint center = NSMakePoint(16, NSHeight(window.frame) - height / 2);
+        NSPoint anchor = [group convertPoint:center fromView:nil];
+        CGFloat offset = anchor.x - NSMinX(close.frame);
         for (NSButton *button in @[close, mini, zoom]) {
             NSPoint origin = button.frame.origin;
             origin.x += offset;
+            origin.y = round(anchor.y - NSHeight(button.frame) / 2);
             [button setFrameOrigin:origin];
         }
     }

@@ -47,21 +47,25 @@ tar -xzf quedit-linux-amd64.tar.gz
 
 Run `./quedit/qe path/to/file.go` to open a file directly. QuEdit uses [system fonts](docs/guide.md#scaling-and-fonts). Pick a font in Settings with `Ctrl+,`.
 
+<a name="footprint"></a>
+
 ## 📏 Footprint
 
-The [v0.3.0](https://github.com/quedit/quedit/releases/tag/v0.3.0) executable is **4.55 MiB** on x86-64 and **4.21 MiB** on ARM64.
+The unpacked [v0.4.0](https://github.com/quedit/quedit/releases/tag/v0.4.0) executable is **4.51 MiB** on x86-64 and **4.11 MiB** on ARM64.
 
 | Linux x86-64 build | Private RAM | Resident RAM | Idle CPU (one core) |
 | --- | ---: | ---: | ---: |
-| [GitHub Actions](https://github.com/quedit/quedit/actions/runs/50458140247) | 31.3 MiB | 95.3 MiB | 0.20% |
-| Local build | 31.5 MiB | 95.4 MiB | 0.23% |
+| [GitHub release](https://github.com/quedit/quedit/actions/runs/50491118160) | 77.8 MiB | 94.5 MiB | 0.27% |
+| Local build | 77.9 MiB | 94.5 MiB | 0.30% |
 
-We tested both builds of v0.3.0 on Ubuntu 24.04 (X11, Intel HD 520) with QuEdit’s `cmd/qe/main.go` open
+We tested both builds on Ubuntu 24.04 (X11, Intel HD 520) with QuEdit’s `cmd/qe/main.go` open
 in a focused 2021 × 1191 window. The minimap, indent guides and smooth caret blinking were on.
 
-After 12 seconds of warmup, we measured each idle window for one minute.
-RAM is the median of 60 one-second samples. Resident RAM includes private and shared pages.
-CPU is the average over the full minute, including Git checks.
+After 12 seconds of warmup, we sampled each idle window once a second for one minute.
+RAM is the median of 60 samples. CPU is the average over the full minute, including Git checks.
+
+Resident RAM includes private and shared pages. Linux counted 37.4 MiB of LLVM library pages as private
+in the release run. That figure varies with which other apps are using the same libraries.
 
 <a name="support"></a>
 

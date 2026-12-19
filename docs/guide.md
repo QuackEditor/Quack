@@ -198,7 +198,9 @@ Project state lives under `$XDG_STATE_HOME/qe` (by default `~/.local/state/qe`).
 
 QuEdit reads existing QC settings until you save new preferences. Previously opened projects keep their state and lock under `$XDG_STATE_HOME/qc` so their drafts stay available.
 
-When an original changes, QuEdit tries to relocate each edit using the surrounding text. Ambiguous changes stay in the log and block saving that file. Review them with Ctrl+Shift+R. You can copy the inserted text, insert it at the current selection or discard that pending change. The log cannot restore an entire deleted original. Restore a missing file at its old path and reopen the project to recover it.
+When an original changes, QuEdit tries to relocate each edit using the surrounding text. Ambiguous changes stay in the log and block saving that file. Review them with Ctrl+Shift+R. You can copy the inserted text, insert it at the current selection or discard that pending change.
+
+If a file moves or disappears, its tab title turns red with a strikethrough. The draft log cannot restore an entire deleted original. Restore the file at its old path and press `Ctrl+R` to refresh the tab.
 
 Save writes to a temporary file in the same directory, flushes it and replaces the original after checking for external changes. This requires free space for the new contents. Replacement preserves ordinary permission bits but can break hard links and does not preserve extended attributes. File writes run in the background. Edits made during a save stay in the draft until the next save. QuEdit waits for outstanding writes when you quit.
 

@@ -705,6 +705,48 @@ func TestSelectionStopsAtEdgesAndOnReentry(t *testing.T) {
 	}
 }
 
+func TestSelectionAutoScrollStopsAtLastPage(t *testing.T) {
+	for _, text := range []string{"one\ntwo", strings.Repeat("row\n", 100), strings.Repeat("row\n", 100) + "last"} {
+		a := scrollApp()
+		a.win = &window{}
+		a.doc().root = tiny(text)
+		s := a.editorList()
+		bottom := max(0, s.count*s.stride+2*s.pad-s.height)
+		s.moveTo(bottom - 20)
+		x := a.codeX() + 5*a.cw
+		a.mouse(event{kind: evDown, button: 1, clicks: 1, x: x, y: s.top() + 8})
+		a.mouse(event{kind: evMouse, x: x, y: a.h + 100})
+		now := time.Unix(100, 0)
+		a.animateScroll(now)
+		a.animateScroll(now.Add(50 * time.Millisecond))
+		if s.offset() != bottom || a.scrolling() || a.doc().main().Head != len(text) {
+			t.Fatalf("drag at EOF: offset %d, want %d, scrolling=%v, head=%d", s.offset(), bottom, a.scrolling(), a.doc().main().Head)
+		}
+	}
+}
+
+func TestSelectionFromPastLastPage(t *testing.T) {
+	a := scrollApp()
+	a.win = &window{}
+	s := a.editorList()
+	start := s.limit() - s.stride
+	s.moveTo(start)
+	x := a.codeX() + 5*a.cw
+	a.mouse(event{kind: evDown, button: 1, clicks: 1, x: x, y: s.top() + 8})
+	a.mouse(event{kind: evMouse, x: x, y: a.h + 100})
+	now := time.Unix(100, 0)
+	a.animateScroll(now)
+	if a.scrolling() || s.offset() != start {
+		t.Fatal("downward drag moved an already visible last line")
+	}
+	a.mouse(event{kind: evMouse, x: x, y: s.top() - 100})
+	a.animateScroll(now.Add(10 * time.Millisecond))
+	a.animateScroll(now.Add(20 * time.Millisecond))
+	if s.offset() != start-selectionScrollCap/100 {
+		t.Fatal("upward drag jumped back to the last page", s.offset())
+	}
+}
+
 func TestSelectionTracksWheelFrames(t *testing.T) {
 	for _, smooth := range []bool{false, true} {
 		a := scrollApp()

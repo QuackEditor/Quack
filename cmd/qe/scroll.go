@@ -355,9 +355,12 @@ func (a *app) animateScroll(now time.Time) {
 	s := a.editorList()
 	speed := s.selectionSpeed(a.my)
 	if speed != 0 {
+		// Stop at the last page. If the user already scrolled farther,
+		// allow a smooth drag back up without snapping the viewport.
+		s.scrollPastEnd = false
+		limit := max(*s.pos, position(s.limit())/position(s.stride))
 		// Keep fractional pixels across frames. Let an active wheel gesture
 		// finish before taking over its position, even on its last frame.
-		limit := position(s.limit()) / position(s.stride)
 		if !wheel && !last.IsZero() {
 			dt := min(0.05, max(0.0, now.Sub(last).Seconds()))
 			step := position(speed * dt / float64(s.stride))

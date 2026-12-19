@@ -11,6 +11,13 @@ import (
 const hexRowSize = 16
 const hexDigits = "0123456789ABCDEF"
 
+func (a *app) hexHeaderHeight() int { return a.lh + 8 }
+
+func (a *app) hexOpenBox() box {
+	const width = 52
+	return box{a.codeRight() - width, bar, width, a.hexHeaderHeight() - 1}
+}
+
 // Keep the two views of each byte aligned even in narrow panes. Only
 // the number of bytes per row changes, never the underlying byte offset.
 type hexGrid struct {
@@ -126,14 +133,25 @@ func (a *app) hexView(d *document) {
 	a.clip = box{a.Width + 1, bar, a.codeRight() - a.Width - 1, s.height + s.inset}
 	a.fill(a.Width+1, bar, a.w-a.Width, s.inset, a.pane)
 	a.fill(a.Width+1, s.top()-1, a.w-a.Width, 1, a.border)
+	baseline := bar + s.inset/2 + 4
 	if g.digits != 0 {
-		a.note(g.offset, bar+s.inset/2+4, "OFFSET", a.dim)
+		a.note(g.offset, baseline, "OFFSET", a.dim)
 	}
-	asciiLabel := a.dim
-	if d.asciiColumn {
-		asciiLabel = a.blue
+	open := a.hexOpenBox()
+	// In a narrow pane, keep the full byte grid even if its label won't fit.
+	if g.ascii+a.width(&a.small, "ASCII") <= open.x {
+		color := a.dim
+		if d.asciiColumn {
+			color = a.blue
+		}
+		a.note(g.ascii, baseline, "ASCII", color)
 	}
-	a.note(g.ascii, bar+s.inset/2+4, "ASCII", asciiLabel)
+	width := a.width(&a.ui, "Open")
+	x := open.x + (open.w-width)/2
+	a.text(x, baseline, "Open", a.blue)
+	if a.drag == "" && open.has(a.mx, a.my) {
+		a.fill(x, baseline+3, width, 1, a.blue)
+	}
 	for i := 0; i < g.cols; i++ {
 		color := a.muted
 		if i == at%g.cols {

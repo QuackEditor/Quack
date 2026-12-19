@@ -27,6 +27,7 @@ type app struct {
 	prefs                      preferences
 	settings                   *settingsPage
 	saving                     *saveBatch
+	openResult                 chan error
 	entries                    []entry
 	treeSelect                 int
 	search, field, replacement input
@@ -499,6 +500,11 @@ func (a *app) tick() {
 		a.paint = true
 	}
 	select {
+	case err := <-a.openResult:
+		a.openResult = nil
+		if err != nil {
+			a.message("Could not open in the default app · " + err.Error())
+		}
 	case err := <-a.writing:
 		a.writing = nil
 		if err != nil {

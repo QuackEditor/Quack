@@ -95,6 +95,8 @@ Drag the divider to resize the sidebar. A blue dot marks an unsaved tab. Project
 
 QuEdit checks the first 8 KiB for binary data. The left column shows hex bytes, and the right column shows printable ASCII. Dim dots stand for nonprintable bytes. A literal period (`2E`) stays bright.
 
+Click **Open** at the right of the header to view the saved file in your desktop’s default app via `xdg-open`. Unsaved edits stay in QuEdit.
+
 Click a byte and type two hex digits, or click on the right and type printable characters. Tab switches columns. Each edit overwrites bytes in place and keeps the file length fixed. Escape cancels an unfinished hex pair. Undo, draft recovery and Save work in both columns.
 
 Drag to select bytes in both columns. Ctrl+C copies up to 8 MiB as hex or displayed ASCII, depending on the active column. Ctrl+V accepts pairs such as `41 42` on the left and printable ASCII on the right.

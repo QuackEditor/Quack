@@ -5,11 +5,21 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 )
 
 const launcherMarker = "X-QuEdit-Managed=true"
+
+// Some desktops keep xdg-open running for the lifetime of the viewer.
+func (a *app) openExternal(path string) {
+	done := make(chan error, 1)
+	a.openResult = done
+	go func() {
+		done <- exec.Command("xdg-open", path).Run()
+	}()
+}
 
 func desktopData() (string, error) {
 	if dir := os.Getenv("XDG_DATA_HOME"); filepath.IsAbs(dir) {

@@ -40,7 +40,7 @@ func (a *app) editorList() scrollList {
 			d.row *= position(d.hexCols) / position(grid.cols)
 			d.hexCols = grid.cols
 		}
-		s.inset = a.lh + 8
+		s.inset = a.hexHeaderHeight()
 		s.height -= s.inset
 		s.count = (d.root.len()-1)/grid.cols + 1
 		return s

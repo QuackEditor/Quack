@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func binaryApp(t *testing.T, data string) *app {
@@ -53,6 +54,94 @@ func TestHexPlaceholderDots(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestBinaryHeaderOpen(t *testing.T) {
+	const original = "\x00image"
+	a := binaryApp(t, original)
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	log := filepath.Join(dir, "args")
+	t.Setenv("OPEN_LOG", log)
+	must(t, os.WriteFile(filepath.Join(dir, "xdg-open"), []byte(`#!/bin/sh
+printf '%s\n' "$@" >> "$OPEN_LOG"
+`), 0700))
+	const name = "-my duck #1 & $photo.png"
+	must(t, a.session.rename("sample", name))
+	a.typed("ff")
+	d := a.doc()
+	before := d.main()
+	b := a.hexOpenBox()
+	x, y := b.x+b.w/2, b.y+b.h/2
+	click := func(x, button, clicks int) {
+		a.mouse(event{kind: evDown, x: x, y: y, button: button, clicks: clicks})
+		a.mouse(event{kind: evUp, x: x, y: y, button: button})
+	}
+	click(b.x-1, 1, 1)
+	click(x, 3, 1)
+	if a.openResult != nil {
+		t.Fatal("opened outside the link or on right click")
+	}
+	click(x, 1, 1)
+	first := a.openResult
+	click(x, 1, 2)
+	if first == nil || a.openResult != first {
+		t.Fatal("expected one launch for a double click")
+	}
+	wait := func() {
+		t.Helper()
+		deadline := time.Now().Add(5 * time.Second)
+		for a.openResult != nil {
+			if time.Now().After(deadline) {
+				t.Fatal("xdg-open did not finish")
+			}
+			time.Sleep(time.Millisecond)
+			a.tick()
+		}
+	}
+	wait()
+	if a.notice != "" {
+		t.Fatal(a.notice)
+	}
+	got, err := os.ReadFile(log)
+	must(t, err)
+	if string(got) != filepath.Join(a.root, name)+"\n" {
+		t.Fatalf("unexpected xdg-open arguments %q", got)
+	}
+	saved, err := os.ReadFile(d.path)
+	must(t, err)
+	if string(saved) != original || !d.dirty() || contents(d.root) != "\xffimage" || d.main() != before || a.drag != "" {
+		t.Fatal("opening externally changed the file, draft or selection")
+	}
+	must(t, os.Remove(filepath.Join(dir, "xdg-open")))
+	click(x, 1, 1)
+	wait()
+	if !strings.Contains(a.notice, "xdg-open") {
+		t.Fatal("missing launcher error", a.notice)
+	}
+}
+
+func TestBinaryOpenHover(t *testing.T) {
+	a := binaryApp(t, "\x00abc")
+	for _, w := range []int{570, 1120} {
+		a.w = w
+		b := a.hexOpenBox()
+		x, y := b.x+b.w/2, b.y+b.h/2
+		a.paint = false
+		a.mouse(event{kind: evMouse, x: x, y: y})
+		if !a.paint || a.win.cursor != cursorHand || b.x+b.w != a.w-scrollW {
+			t.Fatal("missing Open hover", b)
+		}
+		a.paint = false
+		a.mouse(event{kind: evMouse, x: x, y: a.editorList().top()})
+		if !a.paint || a.win.cursor != cursorText {
+			t.Fatal("stale Open hover over bytes")
+		}
+	}
+	a.open("a.go")
+	if a.editorRegion(a.w-scrollW-20, bar+12) == editorHexOpen {
+		t.Fatal("Open link active in a text file")
 	}
 }
 

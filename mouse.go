@@ -18,6 +18,8 @@ const (
 	editorText
 	editorMinimap
 	editorScrollbar
+	editorHexHeader
+	editorHexOpen
 )
 
 func (a *app) editorRegion(x, y int) editorRegion {
@@ -28,6 +30,11 @@ func (a *app) editorRegion(x, y int) editorRegion {
 		return editorMinimap
 	case x >= a.w-scrollW:
 		return editorScrollbar
+	case y < bar+a.hexHeaderHeight() && a.doc().binary():
+		if a.hexOpenBox().has(x, y) {
+			return editorHexOpen
+		}
+		return editorHexHeader
 	default:
 		return editorText
 	}
@@ -179,7 +186,7 @@ func (a *app) mouse(e event) {
 			icon = cursorText
 		case region == editorMinimap || region == editorScrollbar || x < a.Width && a.sidebarTrack(a.sidebarList()).has(x, y):
 			icon = cursorArrow
-		case hit != nil:
+		case hit != nil || region == editorHexOpen:
 			icon = cursorHand
 		case virtual:
 			icon = cursorArrow
@@ -327,6 +334,11 @@ func (a *app) mouse(e event) {
 	}
 	a.focus = "code"
 	switch a.editorRegion(x, y) {
+	case editorHexOpen:
+		if e.button == 1 && e.clicks <= 1 {
+			a.openExternal(d.path)
+		}
+		return
 	case editorScrollbar:
 		a.startDrag(a.editorList(), y, "scroll")
 		return
@@ -335,7 +347,7 @@ func (a *app) mouse(e event) {
 			a.startDrag(a.editorList(), y, "minimap")
 		}
 		return
-	case outsideEditor:
+	case outsideEditor, editorHexHeader:
 		return
 	}
 	if h, handled := a.gutterHit(x, y); handled {
@@ -348,8 +360,7 @@ func (a *app) mouse(e event) {
 		a.keepPreview()
 	}
 	if d.binary() {
-		s := a.editorList()
-		if e.button != 1 || y < s.top() {
+		if e.button != 1 {
 			return
 		}
 		pos := a.at(x, y)

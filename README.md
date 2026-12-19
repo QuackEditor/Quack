@@ -48,15 +48,16 @@ Run `./quedit/qe path/to/file.go` to open a file directly. See the [guide](docs/
 
 ## 📏 Footprint
 
-The [v0.2.0](https://github.com/quedit/quedit/releases/tag/v0.2.0) executable is **4.52 MiB** on x86-64 and **4.15 MiB** on ARM64.
+The [v0.3.0](https://github.com/quedit/quedit/releases/tag/v0.3.0) executable is **4.55 MiB** on x86-64 and **4.21 MiB** on ARM64.
 
 | Linux x86-64 build | Private RAM | Resident RAM | Idle CPU (one core) |
 | --- | ---: | ---: | ---: |
-| [GitHub Actions](https://github.com/quedit/quedit/actions/runs/50436817564) | 31.3 MiB | 94.9 MiB | 0.22% |
-| Local build | 31.1 MiB | 94.7 MiB | 0.18% |
+| [GitHub Actions](https://github.com/quedit/quedit/actions/runs/50458140247) | 31.3 MiB | 95.3 MiB | 0.20% |
+| Local build | 31.5 MiB | 95.4 MiB | 0.23% |
 
-We tested two builds of the v0.2.0 editor source with QuEdit’s `main.go` open, the minimap and indent guides on,
-and a 2021 × 1191 window on Ubuntu 24.04 (X11, Intel HD 520).
+We tested both builds of v0.3.0 on Ubuntu 24.04 (X11, Intel HD 520) with QuEdit’s `cmd/qe/main.go` open
+in a focused 2021 × 1191 window. The minimap, indent guides and smooth caret blinking were on.
+
 After 12 seconds of warmup, we measured each idle window for one minute.
 RAM is the median of 60 one-second samples. Resident RAM includes private and shared pages.
 CPU is the average over the full minute, including Git checks.

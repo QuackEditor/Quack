@@ -11,7 +11,8 @@
 <p align="center">
   <a href="https://github.com/quedit/quedit/releases/latest">Download</a> ·
   <a href="docs/guide.md#editing">Shortcuts</a> ·
-  <a href="docs/guide.md#build-and-run">Build from source</a>
+  <a href="docs/guide.md#build-and-run">Build from source</a> ·
+  <a href="docs/gui-testing.md">Desktop tests</a>
 </p>
 
 https://github.com/user-attachments/assets/08f57ffc-0c55-495e-b64b-bda33341d797

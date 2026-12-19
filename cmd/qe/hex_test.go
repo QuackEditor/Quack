@@ -58,6 +58,7 @@ func TestHexPlaceholderDots(t *testing.T) {
 }
 
 func TestBinaryHeaderOpen(t *testing.T) {
+	requireXDG(t)
 	const original = "\x00image"
 	a := binaryApp(t, original)
 	dir := t.TempDir()

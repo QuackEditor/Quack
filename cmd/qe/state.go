@@ -12,8 +12,6 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
-
-	"golang.org/x/sys/unix"
 )
 
 // Compact the log against the last successful save. Shared pieces retain
@@ -207,7 +205,7 @@ func atomicWrite(path string, mode os.FileMode, write func(io.Writer) error, bef
 			return err
 		}
 	}
-	return os.Rename(f.Name(), path)
+	return replaceFile(f.Name(), path)
 }
 
 type tab struct {
@@ -353,7 +351,7 @@ func openSession(root string) (*session, error) {
 	if e != nil {
 		return nil, e
 	}
-	if unix.Flock(int(lock.Fd()), unix.LOCK_EX|unix.LOCK_NB) != nil {
+	if lockSession(lock) != nil {
 		lock.Close()
 		return nil, errors.New("this folder is already open in QuEdit")
 	}
@@ -451,7 +449,7 @@ func (s *session) rename(old, name string) error {
 	if old == next {
 		return nil
 	}
-	if e := unix.Renameat2(unix.AT_FDCWD, filepath.Join(s.root, old), unix.AT_FDCWD, filepath.Join(s.root, next), unix.RENAME_NOREPLACE); e != nil {
+	if e := renameExclusive(filepath.Join(s.root, old), filepath.Join(s.root, next)); e != nil {
 		return e
 	}
 	changePath := func(p string) string {

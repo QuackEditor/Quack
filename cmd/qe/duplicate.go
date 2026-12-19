@@ -5,8 +5,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-
-	"golang.org/x/sys/unix"
 )
 
 type copyJob struct {
@@ -46,7 +44,7 @@ func (j *copyJob) run(root string) {
 	err := copyEntry(filepath.Join(root, j.source), tmp)
 	if err == nil {
 		// A file may have appeared since the name was confirmed.
-		err = unix.Renameat2(unix.AT_FDCWD, tmp, unix.AT_FDCWD, filepath.Join(root, j.target), unix.RENAME_NOREPLACE)
+		err = renameExclusive(tmp, filepath.Join(root, j.target))
 	}
 	if cleanup := os.RemoveAll(dir); cleanup != nil {
 		err = errors.Join(err, cleanup)
@@ -92,7 +90,7 @@ func copyEntry(src, dst string) error {
 		}
 		return os.Symlink(link, dst)
 	case mode.IsDir():
-		dir, err := os.OpenFile(src, os.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW, 0)
+		dir, err := openCopySource(src, true)
 		if err != nil {
 			return err
 		}
@@ -118,7 +116,7 @@ func copyEntry(src, dst string) error {
 			}
 		}
 	case mode.IsRegular():
-		in, err := os.OpenFile(src, os.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
+		in, err := openCopySource(src, false)
 		if err != nil {
 			return err
 		}

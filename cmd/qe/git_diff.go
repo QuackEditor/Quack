@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -122,7 +123,7 @@ func (a *app) diffKey() diffKey {
 	}
 	key.base = m.original
 	if key.base == "" {
-		key.base = a.git.head + ":./" + name
+		key.base = a.git.head + ":./" + filepath.ToSlash(name)
 	}
 	return key
 }
@@ -130,7 +131,7 @@ func (a *app) diffKey() diffKey {
 func (k diffKey) compare(ctx context.Context, root string) gitDiff {
 	args := []string{"--literal-pathspecs", "diff", "--exit-code", "--no-ext-diff", "--no-textconv", "--no-color", "--ignore-cr-at-eol", "--unified=0", "--inter-hunk-context=0"}
 	if !k.draft {
-		cmd := gitCommand(ctx, root, append(args, k.base, "--", k.name)...)
+		cmd := gitCommand(ctx, root, append(args, k.base, "--", filepath.ToSlash(k.name))...)
 		return k.patch(cmd)
 	}
 

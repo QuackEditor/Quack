@@ -13,8 +13,6 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
-
-	"golang.org/x/sys/unix"
 )
 
 // Scan in fixed-size windows. Carry just enough bytes to catch a match
@@ -171,8 +169,15 @@ func excerpt(b []byte, off int) string {
 	}
 	return strings.TrimSpace(strings.ReplaceAll(strings.ToValidUTF8(line[lo:hi], "?"), "\t", " "))
 }
+
+// rg prefixes names with ./ or .\ depending on the host. Keep ordinary Unix
+// paths as slices of the input, even when streaming millions of entries.
+func rgName(s string) string {
+	return strings.TrimPrefix(filepath.FromSlash(s), "."+string(filepath.Separator))
+}
+
 func rgFiles(ctx context.Context, root string, each func(string) bool) error {
-	cmd := exec.CommandContext(ctx, "rg", "--no-config", "--files", "-0", "--", ".")
+	cmd := backgroundCommand(ctx, rgPath(), "--no-config", "--files", "-0", "--", ".")
 	cmd.Dir = root
 	rd, err := cmd.StdoutPipe()
 	if err != nil {
@@ -187,7 +192,7 @@ func rgFiles(ctx context.Context, root string, each func(string) bool) error {
 		if e != nil {
 			break
 		}
-		if !each(strings.TrimPrefix(s[:len(s)-1], "./")) {
+		if !each(rgName(s[:len(s)-1])) {
 			rd.Close()
 			break
 		}
@@ -237,7 +242,7 @@ func projectSearch(ctx context.Context, root, query string, dirty map[string]*tr
 			return
 		}
 	}
-	cmd := exec.CommandContext(ctx, "rg", "--no-config", "--null", "--line-buffered", "-H", "-b", "-o", "-F", "--max-filesize", "8M", "-e", query, "--", ".")
+	cmd := backgroundCommand(ctx, rgPath(), "--no-config", "--null", "--line-buffered", "-H", "-b", "-o", "-F", "--max-filesize", "8M", "-e", query, "--", ".")
 	cmd.Dir = root
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -261,7 +266,7 @@ func projectSearch(ctx context.Context, root, query string, dirty map[string]*tr
 		if e != nil {
 			break
 		}
-		name := strings.TrimPrefix(s[:len(s)-1], "./")
+		name := rgName(s[:len(s)-1])
 		line, e := r.ReadString('\n')
 		if e != nil {
 			break
@@ -283,7 +288,7 @@ func projectSearch(ctx context.Context, root, query string, dirty map[string]*tr
 			}
 			last = name
 			base, end = 0, 0
-			f, _ = os.Open(filepath.Join(root, name))
+			f, _ = openShared(filepath.Join(root, name))
 		}
 		if f == nil {
 			continue
@@ -317,11 +322,11 @@ func projectSearch(ctx context.Context, root, query string, dirty map[string]*tr
 			return true
 		}
 		path := root + string(filepath.Separator) + name
-		var info unix.Stat_t
-		if unix.Stat(path, &info) != nil || info.Size <= rgLimit || info.Mode&unix.S_IFMT != unix.S_IFREG {
+		size := regularSize(path)
+		if size <= rgLimit {
 			return true
 		}
-		file, e := os.Open(path)
+		file, e := openShared(path)
 		if e != nil {
 			return true
 		}
@@ -329,7 +334,7 @@ func projectSearch(ctx context.Context, root, query string, dirty map[string]*tr
 		var header [8192]byte
 		n, _ := file.ReadAt(header[:], 0)
 		if bytes.IndexByte(header[:n], 0) < 0 {
-			s := &source{file: file, size: int(info.Size)}
+			s := &source{file: file, size: int(size)}
 			searchOne(name, node(nil, piece{src: s, hi: s.size}, nil, 0))
 		}
 		return true

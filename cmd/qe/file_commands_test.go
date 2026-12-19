@@ -110,6 +110,7 @@ func TestCloseSavedDuringCheckpoint(t *testing.T) {
 }
 
 func TestContainingFolder(t *testing.T) {
+	requireXDG(t)
 	a := binaryApp(t, "\x00example")
 	dir := t.TempDir()
 	path := filepath.Join(dir, "opened")

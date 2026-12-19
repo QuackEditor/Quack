@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"golang.org/x/image/font"
@@ -24,7 +25,33 @@ func jetBrainsPath() string {
 	return filepath.Join(home, ".local/share/fonts/JetBrainsMono-Regular.ttf")
 }
 
+func nativeFontDirs() []string {
+	home, _ := os.UserHomeDir()
+	switch runtime.GOOS {
+	case "windows":
+		return []string{filepath.Join(os.Getenv("LOCALAPPDATA"), "Microsoft", "Windows", "Fonts"), filepath.Join(os.Getenv("WINDIR"), "Fonts")}
+	case "darwin":
+		return []string{filepath.Join(home, "Library/Fonts"), "/Library/Fonts", "/System/Library/Fonts", "/System/Library/Fonts/Supplemental"}
+	}
+	return nil
+}
 func matchFont(family string) string {
+	if dirs := nativeFontDirs(); dirs != nil {
+		names := map[string][]string{
+			"Go Mono":    {"Go-Mono.ttf", "GoMono-Regular.ttf"},
+			"monospace":  {"JetBrainsMono-Regular.ttf", "FiraCode-Regular.ttf", "consola.ttf", "Menlo.ttc", "Courier New.ttf", "lucon.ttf"},
+			"sans-serif": {"segoeui.ttf", "Arial.ttf", "Helvetica.ttc"},
+			"emoji":      {"seguiemj.ttf", "Apple Color Emoji.ttc"},
+		}
+		for _, name := range names[family] {
+			for _, dir := range dirs {
+				if path := filepath.Join(dir, name); regularSize(path) > 0 {
+					return path
+				}
+			}
+		}
+		return ""
+	}
 	out, err := exec.Command("fc-match", "-f", "%{family[0]}\t%{file}", family).Output()
 	name, path, ok := strings.Cut(string(out), "\t")
 	// Fontconfig also returns substitutes for missing named families.
@@ -41,6 +68,12 @@ func readFont(path string) *opentype.Font {
 	b, err := os.ReadFile(path)
 	if err != nil {
 		return nil
+	}
+	if strings.EqualFold(filepath.Ext(path), ".ttc") {
+		if collection, e := opentype.ParseCollection(b); e == nil {
+			f, _ := collection.Font(0)
+			return f
+		}
 	}
 	f, err := opentype.Parse(b)
 	if err != nil {

@@ -34,6 +34,9 @@ func defaults() preferences {
 func scrollFactor(f float64) float64 { return math.Round(max(0, min(1, f))*100) / 100 }
 
 func settingsPath() (string, error) {
+	if dir := os.Getenv("XDG_CONFIG_HOME"); filepath.IsAbs(dir) {
+		return filepath.Join(dir, "qe", "settings.json"), nil
+	}
 	dir, err := os.UserConfigDir()
 	return filepath.Join(dir, "qe", "settings.json"), err
 }
@@ -135,8 +138,22 @@ func installedFonts(selected string) []fontChoice {
 			seen[name] = true
 		}
 	}
-	cmd := exec.Command("fc-list", ":spacing=100:slant=0:weight=80:charset=41", "--format", "%{family[0]}\t%{file}\n")
-	if out, err := cmd.Output(); err == nil {
+	if dirs := nativeFontDirs(); dirs != nil {
+		for _, dir := range dirs {
+			files, _ := os.ReadDir(dir)
+			for _, file := range files {
+				ext := strings.ToLower(filepath.Ext(file.Name()))
+				if ext != ".ttf" && ext != ".otf" && ext != ".ttc" {
+					continue
+				}
+				path := filepath.Join(dir, file.Name())
+				if nativeMonospace(path) {
+					add(strings.TrimSuffix(file.Name(), filepath.Ext(file.Name())), path)
+				}
+			}
+		}
+	} else if cmd := exec.Command("fc-list", ":spacing=100:slant=0:weight=80:charset=41", "--format", "%{family[0]}\t%{file}\n"); cmd.Err == nil {
+		out, _ := cmd.Output()
 		for _, line := range strings.Split(string(out), "\n") {
 			name, path, ok := strings.Cut(line, "\t")
 			ext := strings.ToLower(filepath.Ext(path))

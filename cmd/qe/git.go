@@ -200,7 +200,7 @@ func parseGitStatus(data, prefix string) gitStatus {
 }
 
 func gitCommand(ctx context.Context, root string, args ...string) *exec.Cmd {
-	cmd := exec.CommandContext(ctx, "git", append([]string{"--no-optional-locks", "-c", "core.fsmonitor=false"}, args...)...)
+	cmd := backgroundCommand(ctx, "git", append([]string{"--no-optional-locks", "-c", "core.fsmonitor=false"}, args...)...)
 	cmd.Dir = root
 	cmd.WaitDelay = time.Second
 	return cmd

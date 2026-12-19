@@ -305,7 +305,7 @@ func openSource(path string, forceBinary bool) (*source, os.FileInfo, error) {
 	if !st.Mode().IsRegular() {
 		return nil, nil, errors.New("only regular files can be opened")
 	}
-	f, err := os.Open(path)
+	f, err := openShared(path)
 	if err != nil {
 		return nil, nil, err
 	}

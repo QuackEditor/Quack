@@ -12,6 +12,20 @@ typedef struct {
 	hb_buffer_t *buf;
 } FontRun;
 
+// Query face metadata without reading every installed font into Go memory.
+static int monoFace(const char *path) {
+ FT_Library lib;
+ FT_Face face;
+ if (FT_Init_FreeType(&lib)) return 0;
+ int mono=0;
+ if (!FT_New_Face(lib,path,0,&face)) {
+  mono=FT_IS_FIXED_WIDTH(face) && !(face->style_flags & (FT_STYLE_FLAG_BOLD|FT_STYLE_FLAG_ITALIC));
+  FT_Done_Face(face);
+ }
+ FT_Done_FreeType(lib);
+ return mono;
+}
+
 static void freeRun(FontRun *r) {
 	if (!r) return;
 	if (r->buf) hb_buffer_destroy(r->buf);
@@ -69,8 +83,6 @@ import (
 	"image"
 	"image/draw"
 	"os"
-	"os/exec"
-	"strings"
 	"unsafe"
 
 	xdraw "golang.org/x/image/draw"
@@ -154,13 +166,18 @@ func (f *runFont) operator(text string, width, px int) (*image.Alpha, int) {
 	return dst.SubImage(image.Rect(0, bounds.Min.Y, width, bounds.Max.Y)).(*image.Alpha), bounds.Min.Y - baseline
 }
 
+func nativeMonospace(path string) bool {
+	name := C.CString(path)
+	defer C.free(unsafe.Pointer(name))
+	return C.monoFace(name) != 0
+}
+
 func emojiPath() string {
 	const noto = "/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf"
 	if _, err := os.Stat(noto); err == nil {
 		return noto
 	}
-	out, _ := exec.Command("fc-match", "-f", "%{file}", "emoji").Output()
-	return strings.TrimSpace(string(out))
+	return matchFont("emoji")
 }
 
 func (f *runFont) emoji(text string, size int) *image.NRGBA {

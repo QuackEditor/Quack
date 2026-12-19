@@ -16,19 +16,6 @@ const appName = "QuEdit"
 // Release builds set this with the Go linker's -X flag.
 var appVersion = "dev"
 
-func main() {
-	runtime.LockOSThread()
-	ready := startupPipe()
-	if e := run(ready); e != nil {
-		if ready != nil {
-			fmt.Fprint(ready, e)
-		} else {
-			fmt.Fprintln(os.Stderr, "qe:", e)
-		}
-		os.Exit(1)
-	}
-}
-
 func run(ready *os.File) error {
 	begin := time.Now()
 	version := flag.Bool("version", false, "print the QuEdit version and exit")
@@ -53,7 +40,7 @@ func run(ready *os.File) error {
 		flag.Usage()
 		return fmt.Errorf("open one project at a time")
 	}
-	if ready == nil && !*wait && !*trace {
+	if runtime.GOOS != "windows" && ready == nil && !*wait && !*trace {
 		return launchDetached(os.Args[1:])
 	}
 	path, e := filepath.Abs(flag.Arg(0))

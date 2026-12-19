@@ -1,7 +1,11 @@
 package main
 
 /*
-#cgo pkg-config: sdl2 gl
+#cgo pkg-config: sdl2
+#cgo linux freebsd pkg-config: gl
+#cgo darwin LDFLAGS: -framework OpenGL
+#cgo windows LDFLAGS: -lopengl32
+#define SDL_MAIN_HANDLED
 #cgo linux pkg-config: xi xext
 #define GL_GLEXT_PROTOTYPES 1
 #define SDL_DISABLE_IMMINTRIN_H
@@ -9,7 +13,19 @@ package main
 #define SDL_DISABLE_XMMINTRIN_H
 #define SDL_DISABLE_EMMINTRIN_H
 #include <SDL.h>
+#ifdef __APPLE__
+#define GL_SILENCE_DEPRECATION
+#include <OpenGL/gl3.h>
+#define QE_CONTROL (KMOD_CTRL | KMOD_GUI)
+#else
 #include <SDL_opengl.h>
+#define QE_CONTROL KMOD_CTRL
+#endif
+#ifdef _WIN32
+const char *qeLoadOpenGL(void);
+#else
+static const char *qeLoadOpenGL(void) { return NULL; }
+#endif
 #include <stdlib.h>
 #include "window_x11.h"
 
@@ -152,7 +168,7 @@ func (w *window) next(ms int) (event, bool) {
 	if C.pollInput(r, C.int(ms), w.handle, w.frame) == 0 {
 		return event{}, false
 	}
-	e := event{kind: int(r.kind), x: w.layoutScale.logical(int(r.x)), y: w.layoutScale.logical(int(r.y)), button: int(r.button), clicks: int(r.clicks), ctrl: r.mod&C.KMOD_CTRL != 0, shift: r.mod&C.KMOD_SHIFT != 0, alt: r.mod&C.KMOD_ALT != 0, dx: float64(r.scrollX), dy: float64(r.scrollY)}
+	e := event{kind: int(r.kind), x: w.layoutScale.logical(int(r.x)), y: w.layoutScale.logical(int(r.y)), button: int(r.button), clicks: int(r.clicks), ctrl: r.mod&C.QE_CONTROL != 0, shift: r.mod&C.KMOD_SHIFT != 0, alt: r.mod&C.KMOD_ALT != 0, dx: float64(r.scrollX), dy: float64(r.scrollY)}
 	if e.kind == evWheel {
 		e.continuous = r.continuous != 0
 	} else if e.kind == evKey || e.kind == evText {
@@ -267,6 +283,7 @@ func startup(label string) {
 	}
 }
 func newWindow(title string, saved windowGeometry, maximized, fullscreen bool) (*window, error) {
+	C.SDL_SetMainReady()
 	if C.SDL_Init(C.SDL_INIT_VIDEO) != 0 {
 		return nil, sdlError()
 	}
@@ -312,6 +329,9 @@ func newWindow(title string, saved windowGeometry, maximized, fullscreen bool) (
 	ctx := C.SDL_GL_CreateContext(win)
 	if ctx == nil {
 		return nil, sdlError()
+	}
+	if missing := C.qeLoadOpenGL(); missing != nil {
+		return nil, fmt.Errorf("OpenGL 3.3 required: missing %s", C.GoString(missing))
 	}
 	startup("context")
 	w := &window{handle: win, context: ctx, layoutScale: factor, pixelScale: factor}

@@ -1,0 +1,78 @@
+"""Unpack the actual archive and keep native and diagnostic evidence distinct."""
+import hashlib
+import json
+import os
+import platform
+import shutil
+import subprocess as sp
+import sys
+import tarfile
+from pathlib import Path
+
+from package import windows_dlls
+
+HERE = Path(__file__).parent
+OUT = Path("evidence")
+OUT.mkdir(exist_ok=True)
+target = sys.argv[1]
+system = target.split("-")[0]
+archive, = Path("dist").glob("quedit-" + target + ".*")
+digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+(OUT/"SHA256SUMS").write_text(f"{digest}  {archive.name}\n")
+stage = Path("unpacked")
+stage.mkdir()
+if system == "darwin":
+    sp.check_call(["ditto", "-xk", archive, stage])
+    exe = stage/"QuEdit.app/Contents/MacOS/qe"
+    sp.check_call(["codesign", "--verify", "--deep", "--strict", stage/"QuEdit.app"])
+    sp.check_call(["swiftc", HERE/"mac.swift", "-o", "mac-input"])
+elif system == "windows":
+    shutil.unpack_archive(archive, stage)
+    exe = stage/"quedit/qe.exe"
+else:
+    with tarfile.open(archive) as tar:
+        tar.extractall(stage, filter="data")
+    exe = stage/"quedit/qe"
+
+# Never launch a binary for a different CPU via a transparent emulator.
+info = sp.check_output(["go", "version", "-m", exe], text=True)
+for field, value in zip(("GOOS", "GOARCH"), target.split("-")):
+    if f"build\t{field}={value}" not in info:
+        raise ValueError(f"{exe} is not a {target} executable")
+for line in info.splitlines():
+    if "vcs.revision=" in line and os.getenv("PACKAGE_SHA"):
+        if line.split("vcs.revision=")[1].strip() != os.environ["PACKAGE_SHA"]:
+            raise ValueError("Binary revision differs from the selected build")
+(OUT/"platform.txt").write_text(f"{platform.platform()} {platform.machine()}\n" + info)
+env = os.environ.copy()
+if system == "windows":
+    # Check package dependencies before adding the CI-only software GL driver.
+    prefix = Path(env["TOOLCHAIN"])
+    env["PATH"] = os.pathsep.join([str(Path(env["SYSTEMROOT"])/"System32"), env["SYSTEMROOT"]])
+    sp.check_call([exe, "-version"], env=env, timeout=30)
+    mesa = next(prefix.rglob("opengl32.dll"))
+    print("Test driver:", mesa)
+    shutil.copy(mesa, exe.parent)
+    windows_dlls(mesa, prefix, exe.parent)
+    for dependency in mesa.parent.glob("*gallium*.dll"):
+        if (exe.parent/dependency.name).exists():
+            continue
+        shutil.copy(dependency, exe.parent)
+        windows_dlls(dependency, prefix, exe.parent)
+    env["GALLIUM_DRIVER"] = "llvmpipe"
+elif system == "darwin":
+    env["PATH"] = "/usr/bin:/bin:/usr/sbin:/sbin"
+    sp.check_call([exe, "-version"], env=env)
+else:
+    sp.check_call([exe, "-version"], env=env)
+
+code = sp.call([sys.executable, HERE/"suite.py", exe, OUT/"native"], env=env, timeout=220)
+native = OUT / "native/result.json"
+if code == 2 and native.exists() and json.loads(native.read_text())["status"] == "blocked":
+    print("::warning::Partial coverage. Running internal diagnostics.", flush=True)
+    diagnostic = exe.with_name("diagnostic"+exe.suffix)
+    sp.check_call(["go", "build", "-tags", "qediag", "-o", diagnostic, "./cmd/qe"])
+    if system == "darwin":
+        env["DYLD_LIBRARY_PATH"] = str(Path(".mac-deps/lib").resolve())
+    code = sp.call([sys.executable, HERE/"suite.py", "--internal", diagnostic, OUT/"internal"], env=env, timeout=220)
+sys.exit(code)

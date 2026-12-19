@@ -69,6 +69,7 @@ func TestTrashConfirmation(t *testing.T) {
 }
 
 func TestTrashFailureLeavesOriginal(t *testing.T) {
+	requireXDG(t)
 	a := previewApp(t)
 	a.h = 500
 	bin := t.TempDir()
@@ -109,6 +110,7 @@ func TestTrashFailureLeavesOriginal(t *testing.T) {
 }
 
 func TestSystemTrash(t *testing.T) {
+	requireXDG(t)
 	if _, err := exec.LookPath("gio"); err != nil {
 		t.Skip("gio unavailable")
 	}

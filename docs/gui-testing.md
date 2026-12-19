@@ -1,0 +1,42 @@
+# Test a desktop package
+
+Open [Actions → QuEdit GUI tests](https://github.com/quedit/quedit/actions/workflows/interactive-debug.yml) and click **Run workflow**. Choose the OS and CPU. Leave **source** selected to build the chosen revision and run the entire suite. Only one target runs. The job ends when the checks finish, with a default timeout of 30 minutes. Use **Cancel workflow** to stop it early.
+
+To test a previous package, select **artifact** and enter the number after `/actions/runs/` in its build URL. Use a successful **source** run on `main` for the same OS and CPU, or a successful **Linux builds** push to `main` for Ubuntu. For example, an ARM64 Mac requires a `package-darwin-arm64` artifact. The workflow checks the repository, workflow, branch, event, commit and artifact digest. It rejects missing, expired and mismatched packages. It checks the executable’s OS and CPU before launch and verifies the embedded revision when present.
+
+## Reading the results
+
+Start with the **run summary**. A green check can also mean the runner only supported partial coverage.
+
+- **Passed** means the extracted app accepted OS mouse and keyboard events, the screen and file checks passed, and the recording decoded.
+- **Partial** means the desktop blocked input or capture. The summary gives the reason. A separate diagnostic build of the test commit ran the same steps using editor events and OpenGL readback. This leaves native control and screen capture unverified, particularly when replaying an older package.
+- **Failed** means setup, packaging or a check failed. A wrong edit, crash or failed comparison fails the run. Review the last screenshot and the failed step.
+
+The **package** link downloads the archive. **Evidence** contains the checksum, platform and executable metadata, plus numbered PNGs, a timed `recording.gif`, `qe.log` and `result.json` under `native/` and, when needed, `internal/`. Failed runs keep available evidence. The test uses disposable files, settings and drafts.
+
+The suite clicks a file, types a unique marker, saves, closes and reopens it, then switches tabs, scrolls with the minimap and opens a project search result. It renames that file, picks Monokai, quits with an unsaved edit and restarts. It checks changes in the relevant screen regions and compares the saved bytes, including that the draft stays off disk until explicitly saved.
+
+## Test environments
+
+| Target | Runner and input | Package |
+| --- | --- | --- |
+| Ubuntu 26.04 x64 and ARM64 | XTEST on Xvfb | `.tar.gz` |
+| macOS 26 Apple Silicon and Intel | CoreGraphics events and window capture | `.zip` containing QuEdit.app |
+| Windows Server 2025 x64 | SendInput and client-area capture | `.zip` containing qe.exe |
+| Windows 11 ARM64 | Same driver, subject to foreground restrictions | `.zip` containing qe.exe |
+| FreeBSD 15.2 x64 | FreeBSD VM on Ubuntu, XTEST on Xvfb | `.tar.gz` |
+
+On Windows 11 ARM64 the initial system setup screen has prevented QuEdit from gaining focus. The test stops native input if QuEdit loses focus. On macOS the runner must already allow event posting and screen recording. The workflow leaves host privacy settings alone.
+
+The hosted machines can use software OpenGL. The summary names the renderer. These runs check desktop functionality. They cannot establish hardware acceleration, frame rates, or behavior on every display. The Windows test adds a software GL driver only to its temporary test directory after checking the unpacked executable. The downloadable archive uses your system driver.
+
+## Running a downloaded package
+
+Extract the Actions download, then extract the archive inside it. Use a graphical session with OpenGL 3.3 and a system monospace font. Install Git for repository status and diffs.
+
+- **macOS** includes native libraries and ripgrep. The app is ad hoc signed for testing and has no distribution signature or notarization. To specify a folder, run `./QuEdit.app/Contents/MacOS/qe .` in Terminal.
+- **Windows** includes the matching DLLs and ripgrep. Keep them alongside the unsigned executable and run `.\quedit\qe.exe .` from PowerShell.
+- **Ubuntu** uses system libraries. Follow the [Linux installation instructions](../README.md#-run-on-linux) with the archive from Actions.
+- **FreeBSD** uses system libraries. Install them with `pkg install sdl2 harfbuzz freetype2 mesa-libs mesa-dri libglvnd ripgrep dejavu fontconfig glib xdg-utils`, then run `./quedit/qe .` in an X session.
+
+These are temporary CI builds. Published Linux releases continue through [Linux builds](https://github.com/quedit/quedit/actions/workflows/release.yml). [GitHub’s Actions terms](https://docs.github.com/en/site-policy/github-terms/github-terms-for-additional-products-and-features#actions) prohibit remote desktops. This workflow provides automated tests with read-only repository access. It exposes no network service and needs no user-provided secrets.

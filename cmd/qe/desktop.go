@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 )
@@ -17,7 +16,7 @@ func (a *app) openExternal(path string) {
 	done := make(chan error, 1)
 	a.openResult = done
 	go func() {
-		done <- exec.Command("xdg-open", path).Run()
+		done <- openWithSystem(path)
 	}()
 }
 

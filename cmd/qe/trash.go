@@ -63,7 +63,7 @@ func (t *trashRequest) move(root string) error {
 	}
 	// The desktop handles mount-specific Trash locations and restore metadata.
 	// Never fall back to unlinking a file when trashing is unavailable.
-	err = exec.Command("gio", "trash", "--", path).Run()
+	err = systemTrash(path)
 	if errors.Is(err, exec.ErrNotFound) {
 		return errors.New("Install gio to use the system Trash")
 	}

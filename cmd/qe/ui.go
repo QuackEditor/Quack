@@ -76,13 +76,6 @@ func (a *app) sidebar() {
 	a.fill(0, 0, a.Width, bar, a.top)
 	a.drawLogo()
 	field := a.searchBox()
-	edge := a.border
-	if a.focus == "search" {
-		edge = a.blue
-	}
-	inset := clamp((bar-a.prefs.FontSize-8)/2, 2, 5)
-	field.y, field.h = inset, bar-2*inset
-	a.well(box{logoWidth + 1, field.y, a.Width - logoWidth - 7, field.h}, 8, edge, a.focus == "search")
 	ph, short, icon, tint := "Search project", "Search", iconSearch, a.dim
 	if a.quick {
 		ph, short, icon, tint = "Quick open", "Open", iconQuickOpen, a.blue
@@ -101,12 +94,12 @@ func (a *app) sidebar() {
 	}
 	a.inputBox(&a.search, field, ph, a.focus == "search")
 	if a.searchMode() {
-		if a.mx >= a.Width-32 && a.mx < a.Width && a.my >= 0 && a.my < bar {
-			a.buttonFace(box{a.Width - 29, bar/2 - 11, 22, 22}, 5, a.buttonBase(true), false)
-		}
 		a.icon(iconClose, a.Width-18, bar/2, a.dim)
 	}
 	a.fill(0, bar-1, a.Width, 1, a.border)
+	if a.focus == "search" {
+		a.fill(logoWidth, bar-2, a.Width-logoWidth, 2, a.blue)
+	}
 	s := a.sidebarList()
 	s.bound()
 	if a.naming != nil {

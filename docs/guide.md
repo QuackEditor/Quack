@@ -66,7 +66,17 @@ The editor, file tree and search results scroll in pixels. QuEdit follows one ax
 
 Horizontal scrolling uses the widest line in the document, even when that line is offscreen. For large files, QuEdit indexes the first 256 KiB immediately and the rest in the background. The horizontal range updates when indexing finishes and as you edit, undo or redo.
 
-Drag the divider to resize the sidebar. A blue dot marks an unsaved tab. Project search uses case-sensitive literal text. It follows ripgrep's default ignore rules for disk files and searches open drafts directly, including those in ignored files. Refine the query if it reaches 3,000 matches. Quick open uses a subsequence match on file paths.
+Drag the divider to resize the sidebar. A blue dot marks an unsaved tab. Project search uses case-sensitive literal text. It follows ripgrep's default ignore rules for disk files and searches open text drafts directly, including those in ignored files. Refine the query if it reaches 3,000 matches. Quick open uses a subsequence match on file paths.
+
+## Binary files
+
+QuEdit checks the first 8 KiB for binary data. The left column shows hex bytes, and the right column shows printable ASCII. Dim dots stand for nonprintable bytes. A literal period (`2E`) stays bright.
+
+Click a byte and type two hex digits, or click on the right and type printable characters. Tab switches columns. Each edit overwrites bytes in place and keeps the file length fixed. Escape cancels an unfinished hex pair. Undo, draft recovery and Save work in both columns.
+
+Drag to select bytes in both columns. Ctrl+C copies up to 8 MiB as hex or displayed ASCII, depending on the active column. Ctrl+V accepts pairs such as `41 42` on the left and printable ASCII on the right.
+
+Ctrl+F finds literal text across rows, including unsaved edits. Searching for `.` finds only actual periods. Project search skips binary drafts. Ctrl+G jumps to a hexadecimal byte offset such as `0x40`.
 
 ## Status bar
 

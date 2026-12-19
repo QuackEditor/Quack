@@ -253,7 +253,11 @@ func (a *app) overlay() {
 		case "conflict":
 			if d := a.doc(); d != nil && len(d.conflict) > 0 {
 				a.text(r.x+14, r.y+27, fmt.Sprintf("Unresolved edit at byte %d   %q", d.conflict[0].At, string(d.conflict[0].Add)), a.gold)
-				a.text(r.x+14, r.y+60, "C   Copy      I   Insert at cursor      D   Discard      Esc   Cancel", a.blue)
+				action := "Insert"
+				if d.binary() {
+					action = "Overwrite"
+				}
+				a.text(r.x+14, r.y+60, "C   Copy      I   "+action+" at cursor      D   Discard      Esc   Cancel", a.blue)
 			}
 		case "rename":
 			a.text(r.x+12, r.y+27, "Rename", a.blue)

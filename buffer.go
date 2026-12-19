@@ -12,6 +12,7 @@ import (
 	"os"
 	"sort"
 	"sync"
+	"unicode/utf8"
 )
 
 // Keep tab counts separate from character counts. Switching a document's
@@ -206,6 +207,7 @@ type source struct {
 	file      *os.File
 	memory    []byte
 	size      int
+	binary    bool
 	ready     chan indexResult
 	mu        sync.Mutex
 	pages     [16]*page
@@ -220,7 +222,7 @@ func inserted(b []byte) *source {
 	}
 	return s
 }
-func openSource(path string) (*source, os.FileInfo, error) {
+func openSource(path string, forceBinary bool) (*source, os.FileInfo, error) {
 	st, err := os.Stat(path)
 	if err != nil {
 		return nil, nil, err
@@ -238,11 +240,19 @@ func openSource(path string) (*source, os.FileInfo, error) {
 		return nil, nil, err
 	}
 	s := &source{file: f, size: int(st.Size())}
+	// Detect binary data before allocating a text index. A hex view can
+	// address even the last row directly from the file size.
+	sample := make([]byte, min(s.size, 8192))
+	if _, err := f.ReadAt(sample, 0); err != nil {
+		f.Close()
+		return nil, nil, err
+	}
+	if forceBinary && s.size > 0 || binarySample(sample, len(sample) < s.size) {
+		s.binary = true
+		return s, st, nil
+	}
 	pages := (s.size + pageSize - 1) / pageSize
 	s.pageIndex, err = s.index(min(pages, initialPages))
-	if err == nil && s.size > 0 && bytes.IndexByte(s.slice(0, min(s.size, 8192)), 0) >= 0 {
-		err = errors.New("binary file")
-	}
 	if err != nil {
 		f.Close()
 		return nil, nil, err
@@ -254,6 +264,30 @@ func openSource(path string) (*source, os.FileInfo, error) {
 	}
 	return s, st, nil
 }
+
+func binarySample(b []byte, more bool) bool {
+	for len(b) > 0 {
+		c := b[0]
+		if c == 0x7f || c < 0x20 && (c < '\t' || c > '\r') && c != '\x1b' {
+			return true
+		}
+		if c < utf8.RuneSelf {
+			b = b[1:]
+			continue
+		}
+		// The sample may end partway through a valid character.
+		if more && len(b) < utf8.UTFMax && !utf8.FullRune(b) {
+			return false
+		}
+		_, n := utf8.DecodeRune(b)
+		if n == 1 {
+			return true
+		}
+		b = b[n:]
+	}
+	return false
+}
+
 func (s *source) index(n int) (pageIndex, error) {
 	idx := pageIndex{sums: make([]counts, n+1), widths: make([]lineWidths, 2*n), carry: s.carry, emoji: maps.Clone(s.emoji)}
 	// Continue the initial index in the background without rereading it.
@@ -363,7 +397,12 @@ func (s *source) get(k int) *page {
 			s.readErr = fmt.Errorf("file changed while reading: %w", e)
 		}
 	}
-	p := makePage(data)
+	var p *page
+	if s.binary {
+		p = &page{b: data}
+	} else {
+		p = makePage(data)
+	}
 	s.pages[slot] = p
 	s.nums[slot] = k
 	return p
@@ -436,6 +475,9 @@ type piece struct {
 }
 
 func region(s *source, a, b int) piece {
+	if s.binary {
+		return piece{src: s, lo: a, hi: b}
+	}
 	first := s.prefix(a)
 	return piece{s, a, b, first, s.prefix(b).minus(first), s.lineWidths(a, b)}
 }
@@ -522,11 +564,20 @@ func (t *tree) split(at int) (*tree, *tree) {
 	return join(t.left, leaf(region(p.src, p.lo, p.lo+j))), join(leaf(region(p.src, p.lo+j, p.hi)), t.right)
 }
 func (t *tree) replace(a, b int, add string) *tree {
-	a, b, add = t.emojiEdit(a, b, add)
+	raw := t != nil && t.p.src.binary
+	if !raw {
+		a, b, add = t.emojiEdit(a, b, add)
+	}
 	l, rest := t.split(a)
 	_, r := rest.split(b - a)
 	if len(add) > 0 {
-		l = join(l, leaf(region(inserted([]byte(add)), 0, len(add))))
+		var src *source
+		if raw {
+			src = &source{memory: []byte(add), size: len(add), binary: true}
+		} else {
+			src = inserted([]byte(add))
+		}
+		l = join(l, leaf(region(src, 0, len(add))))
 	}
 	return join(l, r)
 }

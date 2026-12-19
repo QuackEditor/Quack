@@ -104,7 +104,7 @@ type diffKey struct {
 
 func (a *app) diffKey() diffKey {
 	d := a.doc()
-	if d == nil || a.git.branch == "" || d.src != nil && d.src.ready != nil {
+	if d == nil || d.binary() || a.git.branch == "" || d.src != nil && d.src.ready != nil {
 		return diffKey{}
 	}
 	name := a.activeName()

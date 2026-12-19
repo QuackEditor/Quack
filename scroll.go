@@ -21,6 +21,7 @@ const (
 type scrollList struct {
 	pos                        *position
 	stride, pad, height, count int
+	inset                      int // fixed header below the tab bar
 	motion                     *wheelMotion
 	scrollPastEnd              bool
 }
@@ -30,6 +31,19 @@ func (a *app) editorList() scrollList {
 	s := scrollList{
 		pos: &d.row, stride: a.lh, pad: codePad, height: a.contentBottom() - bar,
 		count: d.root.lines(), motion: &a.wheel, scrollPastEnd: a.prefs.ScrollPastEnd,
+	}
+	if d.binary() {
+		grid := a.hexGrid()
+		if d.hexCols != grid.cols {
+			// Keep the same bytes in view when the pane changes width.
+			a.stopScroll()
+			d.row *= position(d.hexCols) / position(grid.cols)
+			d.hexCols = grid.cols
+		}
+		s.inset = a.lh + 8
+		s.height -= s.inset
+		s.count = (d.root.len()-1)/grid.cols + 1
+		return s
 	}
 	if h := a.changes.open; h != nil {
 		s.pos = &a.changes.row
@@ -67,7 +81,8 @@ func (s scrollList) limit() int {
 }
 func (s scrollList) offset() int       { return s.pos.pixels(s.stride) }
 func (s scrollList) visualOffset() int { return s.motion.pixels(s.pos, s.stride) }
-func (s scrollList) origin() int       { return bar + s.pad - s.visualOffset() }
+func (s scrollList) top() int          { return bar + s.inset }
+func (s scrollList) origin() int       { return s.top() + s.pad - s.visualOffset() }
 func (s scrollList) index(y int) int   { return max(0, y-s.origin()) / s.stride }
 func (s scrollList) moveTo(px int)     { *s.pos = position(clamp(px, 0, s.limit())) / position(s.stride) }
 func (s scrollList) bound() {
@@ -84,19 +99,19 @@ func (s scrollList) bound() {
 }
 func (s scrollList) reveal(index, margin int) {
 	y := s.origin() + index*s.stride
-	if y < bar {
+	if y < s.top() {
 		s.moveTo((index - margin) * s.stride)
-	} else if y+s.stride > bar+s.height {
+	} else if y+s.stride > s.top()+s.height {
 		s.moveTo((index+1+margin)*s.stride + 2*s.pad - s.height)
 	}
 }
 func (s scrollList) thumb() (int, int) {
 	limit := s.limit()
 	if limit == 0 {
-		return bar, 0
+		return s.top(), 0
 	}
 	h := min(s.height, max(20, s.height*s.height/(s.height+limit)))
-	return bar + (s.height-h)*min(limit, s.offset())/limit, h
+	return s.top() + (s.height-h)*min(limit, s.offset())/limit, h
 }
 func (a *app) startDrag(s scrollList, y int, mode string) {
 	start, h := s.thumb()
@@ -135,7 +150,7 @@ func (a *app) dragList(s scrollList, y int) {
 		return
 	}
 	track := max(1, s.height-h)
-	s.moveTo(((y-bar-a.grab)*s.limit() + track - 1) / track)
+	s.moveTo(((y-s.top()-a.grab)*s.limit() + track - 1) / track)
 }
 
 // The session holds a bounded row/column. Only rendering and pointer hit
@@ -354,7 +369,7 @@ func (a *app) scrollAt(e event, now time.Time) {
 		s = a.editorList()
 	}
 	horizontal, delta := false, -e.dy
-	if d != nil {
+	if d != nil && !d.binary() {
 		horizontal, delta = a.gesture.axis(s.pos, e, now)
 	} else if s.pos == &a.tabRow.offset {
 		// Both wheel axes move the same strip. Count a diagonal sample once.

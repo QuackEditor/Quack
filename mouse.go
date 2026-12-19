@@ -35,6 +35,11 @@ func (a *app) editorRegion(x, y int) editorRegion {
 
 func (a *app) at(x, y int) int {
 	d := a.doc()
+	if d.binary() {
+		grid := a.hexGrid()
+		row := a.editorList().index(y)
+		return min(d.root.len()-1, row*grid.cols+grid.column(x))
+	}
 	line := min(a.changes.open.sourceLine(a.editorList().index(y)), d.root.lines()-1)
 	col := max(0, x-a.codeX()+a.wheel.pixels(&d.col, a.cw)+a.cw/2) / a.cw
 	return d.root.offset(line, col, d.indent.size())
@@ -94,6 +99,7 @@ func (a *app) mouse(e event) {
 	}
 	doubleClick := e.button == 1 && e.clicks == 2
 	if e.kind == evDown {
+		a.hexHigh = 0
 		a.dragButton = e.button
 		quick := a.quickClick
 		a.quickClick = ""
@@ -157,12 +163,16 @@ func (a *app) mouse(e event) {
 		case "select":
 			if d != nil {
 				s := a.editorList()
-				if y < bar {
-					s.moveTo(s.offset() + y - bar)
+				if y < s.top() {
+					s.moveTo(s.offset() + y - s.top())
 				} else if y >= a.contentBottom() {
 					s.moveTo(s.offset() + y - a.contentBottom() + 1)
 				}
-				d.carets[len(d.carets)-1].Head = a.at(x, y)
+				if d.binary() {
+					d.selectBytes(a.grab, a.at(x, y))
+				} else {
+					d.carets[len(d.carets)-1].Head = a.at(x, y)
+				}
 			}
 		case "search":
 			a.inputPos(&a.search, x-a.searchBox().x-1)
@@ -315,6 +325,29 @@ func (a *app) mouse(e event) {
 	}
 	if doubleClick {
 		a.keepPreview()
+	}
+	if d.binary() {
+		s := a.editorList()
+		if e.button != 1 || y < s.top() {
+			return
+		}
+		pos := a.at(x, y)
+		grid := a.hexGrid()
+		d.asciiColumn = x >= grid.ascii-a.cw
+		if x < grid.hex-a.cw || e.clicks >= 3 {
+			start := pos / d.hexCols * d.hexCols
+			d.set(cursor{start, min(start+d.hexCols, d.root.len())})
+			return
+		}
+		a.grab = pos
+		if e.shift {
+			a.grab = d.hexAnchor()
+			d.selectBytes(a.grab, pos)
+		} else {
+			d.set(point(pos))
+		}
+		a.drag = "select"
+		return
 	}
 	pos := a.at(x, y)
 	if e.clicks >= 3 || x < a.codeX()-8 {

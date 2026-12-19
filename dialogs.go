@@ -65,6 +65,10 @@ func (a *app) dialogLayout() dialogLayout {
 	l.panel = box{x, y, w, h}
 	l.parts[toggleReplace] = box{x + 6, y + 12, 28, 30}
 	l.parts[queryField] = box{x + 38, y + 9, w - 151, 36}
+	if a.doc().binary() {
+		l.parts[toggleReplace] = box{}
+		l.parts[queryField] = box{x + 10, y + 9, w - 123, 36}
+	}
 	l.parts[prevMatch] = box{x + w - 106, y + 12, 30, 30}
 	l.parts[nextMatch] = box{x + w - 75, y + 12, 30, 30}
 	l.parts[dismissPanel] = box{x + w - 36, y + 12, 28, 30}
@@ -109,9 +113,15 @@ func (a *app) uncoverMatch() {
 	if d == nil || d.main().empty() {
 		return
 	}
-	x, line := d.root.xy(d.main().hi(), d.indent.size())
-	right := a.codeX() + x*a.cw - d.col.pixels(a.cw)
-	top := a.editorList().origin() + line*a.lh
+	s := a.editorList()
+	var right, line int
+	if d.binary() {
+		right, line = a.codeRight(), d.hexOffset()/d.hexCols
+	} else {
+		x, y := d.root.xy(d.main().hi(), d.indent.size())
+		right, line = a.codeX()+x*a.cw-d.col.pixels(a.cw), y
+	}
+	top := s.origin() + line*a.lh
 	b := a.dialogLayout().panel.inset(-6)
 	if right > b.x && top < b.y+b.h && top+a.lh > b.y {
 		a.findBottom = !a.findBottom
@@ -137,6 +147,9 @@ func (a *app) dialogAction(id dialogPart) {
 	case closeDiscard:
 		a.removeTab(a.Active, true)
 	case toggleReplace:
+		if a.doc().binary() {
+			return
+		}
 		if a.dialog == "replace" {
 			a.dialog, a.focus = "find", "dialog"
 		} else {
@@ -163,7 +176,16 @@ func (a *app) panel(b box, r int) {
 }
 
 func (a *app) lineTarget() int {
-	n, err := strconv.Atoi(strings.TrimSpace(a.field.text))
+	text := strings.TrimSpace(a.field.text)
+	if d := a.doc(); d.binary() {
+		text = strings.TrimPrefix(strings.ToLower(text), "0x")
+		offset, err := strconv.ParseUint(text, 16, 63)
+		if err != nil || offset >= uint64(d.root.len()) {
+			return 0
+		}
+		return int(offset) + 1
+	}
+	n, err := strconv.Atoi(text)
 	if err != nil || n < 1 {
 		return 0
 	}
@@ -245,10 +267,15 @@ func (a *app) dialogIcon(id dialogPart, b box, icon symbol) {
 func (a *app) gotoPanel(l dialogLayout) {
 	p, d := l.panel, a.doc()
 	a.panel(p, 10)
-	a.text(p.x+16, p.y+26, "Go to line", a.fg)
+	title, placeholder := "Go to line", "Line number"
 	close := l.parts[dismissPanel]
 	hint, color := strconv.Itoa(d.root.lines())+" lines", a.dim
 	switch {
+	case d.binary():
+		title, placeholder, hint = "Go to offset", "Hex offset", "Hexadecimal"
+		if a.field.text != "" && a.disabledPart(jumpLine) {
+			hint, color = "Invalid offset", a.red
+		}
 	case a.field.text != "" && a.disabledPart(jumpLine):
 		hint, color = "Invalid line number", a.red
 	case d.src.ready != nil:
@@ -256,15 +283,20 @@ func (a *app) gotoPanel(l dialogLayout) {
 	case d.root.lines() == 1:
 		hint = "1 line"
 	}
+	a.text(p.x+16, p.y+26, title, a.fg)
 	a.note(close.x-8-a.width(&a.small, hint), p.y+25, hint, color)
 	a.dialogIcon(dismissPanel, close, iconClose)
-	a.dialogField(l, queryField, "Line number")
+	a.dialogField(l, queryField, placeholder)
 	a.dialogButton(jumpLine, l.parts[jumpLine], "Go")
 }
 
 func (a *app) findPanel(l dialogLayout) {
 	a.panel(l.panel, 10)
-	a.dialogField(l, queryField, "Find in file")
+	hint := "Find in file"
+	if a.doc().binary() {
+		hint = "Find text in file"
+	}
+	a.dialogField(l, queryField, hint)
 	toggle := iconRight
 	if a.dialog == "replace" {
 		toggle = iconDown
@@ -275,7 +307,9 @@ func (a *app) findPanel(l dialogLayout) {
 	a.fill(l.parts[dismissPanel].x-5, l.panel.y+18, 1, 18, a.border)
 	for i, icon := range []symbol{toggle, iconUp, iconDown, iconClose} {
 		id := toggleReplace + dialogPart(i)
-		a.dialogIcon(id, l.parts[id], icon)
+		if l.parts[id].w != 0 {
+			a.dialogIcon(id, l.parts[id], icon)
+		}
 	}
 }
 

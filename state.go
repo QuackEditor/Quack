@@ -122,7 +122,16 @@ func (d *document) recover(log []delta, same bool) {
 	var ops []change
 	for i := len(log) - 1; i >= 0; i-- {
 		entry := log[i]
-		pos := entry.locate(d.root, same)
+		pos := -1
+		if d.binary() {
+			// Binary offsets are significant. Only replay a fixed-width
+			// overwrite if the bytes and their context still match here.
+			if entry.Remove == len(entry.Add) && entry.matches(d.root, entry.At) {
+				pos = entry.At
+			}
+		} else {
+			pos = entry.locate(d.root, same)
+		}
 		if pos < 0 || pos+entry.Remove > high {
 			d.conflict = append(d.conflict, entry)
 			continue
@@ -136,6 +145,9 @@ func sameFile(a, b os.FileInfo) bool {
 	return a != nil && b != nil && os.SameFile(a, b) && a.Size() == b.Size() && a.ModTime() == b.ModTime()
 }
 func (d *document) save() error {
+	if d.binary() && d.root.len() != d.src.size {
+		return errors.New("binary edits must preserve file length")
+	}
 	if !d.dirty() {
 		return nil
 	}
@@ -201,6 +213,8 @@ func atomicWrite(path string, mode os.FileMode, write func(io.Writer) error, bef
 type tab struct {
 	Name             string
 	Preview          bool `json:",omitempty"`
+	Binary           bool `json:",omitempty"`
+	ASCII            bool `json:",omitempty"`
 	Row, Col         position
 	Carets           []cursor
 	Edits, Conflicts []delta `json:",omitempty"`
@@ -229,6 +243,11 @@ func (t *tab) capture() {
 	t.logged = d.root
 	t.Conflicts = d.conflict
 	t.Row = d.row
+	t.Binary, t.ASCII = d.binary(), d.asciiColumn
+	if d.binary() {
+		// Store the viewport in 16-byte rows independently of window width.
+		t.Row *= position(d.hexCols) / hexRowSize
+	}
 	t.Col = d.col
 	t.Carets = append([]cursor(nil), d.carets...)
 	t.Stamp = d.disk.ModTime().UnixNano()
@@ -241,14 +260,22 @@ func (t *tab) load(root string) error {
 	if !filepath.IsLocal(t.Name) {
 		return errors.New("invalid session path")
 	}
-	d, e := loadDoc(filepath.Join(root, t.Name))
+	// Overwriting the last nonprintable byte must not turn a binary
+	// session (or its pending byte edits) into a text document.
+	d, e := loadDocument(filepath.Join(root, t.Name), t.Binary)
 	if e != nil {
 		t.problem = e.Error()
 		return e
 	}
+	if d.binary() != t.Binary && (len(t.Edits) != 0 || len(t.Conflicts) != 0) {
+		// Never replay (or discard) a text draft over a binary replacement.
+		d.close()
+		t.problem = "File type changed · draft kept"
+		return errors.New(t.problem)
+	}
 	same := t.Size == d.disk.Size() && t.Stamp == d.disk.ModTime().UnixNano()
 	d.recover(t.Edits, same)
-	if len(t.Edits) > 0 {
+	if len(t.Edits) > 0 && !d.binary() {
 		d.indent = d.detectIndent()
 	}
 	d.conflict = append(d.conflict, t.Conflicts...)
@@ -260,6 +287,11 @@ func (t *tab) load(root string) error {
 	}
 	d.row = max(0, t.Row)
 	d.col = max(0, t.Col)
+	if d.binary() {
+		d.col = 0
+		d.asciiColumn = t.ASCII
+		d.set(d.main())
+	}
 	t.logged = nil
 	t.doc = d
 	t.problem = ""

@@ -103,7 +103,9 @@ func (a *app) typed(s string) {
 		return
 	}
 	if a.focus == "code" {
-		if d := a.doc(); d != nil {
+		if d := a.doc(); d.binary() {
+			a.typeBytes(s)
+		} else if d != nil {
 			d.typeText(s, true)
 			a.editDone()
 		}
@@ -113,6 +115,13 @@ func (a *app) gotoLine(n int) {
 	a.closeHunk()
 	d := a.doc()
 	if d == nil {
+		return
+	}
+	if d.binary() {
+		s := a.editorList()
+		d.set(point(clamp(n-1, 0, d.root.len()-1)))
+		d.row = position(max(0, d.hexOffset()/d.hexCols-s.height/a.lh/3))
+		a.reveal()
 		return
 	}
 	if n > d.root.lines() && d.src.ready != nil {
@@ -128,7 +137,7 @@ func (a *app) gotoLine(n int) {
 func (a *app) find(replace, all bool) {
 	d := a.doc()
 	s := a.field.text
-	if d == nil || s == "" {
+	if d == nil || s == "" || replace && d.binary() {
 		return
 	}
 	q := []byte(s)
@@ -170,19 +179,23 @@ func (a *app) showMatch(hit int) {
 func (a *app) prompt(mode string) {
 	a.closeHunk()
 	d := a.doc()
-	if d == nil {
+	if d == nil || d.binary() && mode == "replace" {
 		return
 	}
 	s := ""
 	if mode == "goto" {
-		s = strconv.Itoa(d.root.prefix(d.main().Head).lines + 1)
+		if d.binary() {
+			s = "0x" + strconv.FormatInt(int64(d.hexOffset()), 16)
+		} else {
+			s = strconv.Itoa(d.root.prefix(d.main().Head).lines + 1)
+		}
 	}
 	if mode == "find" || mode == "replace" {
 		c := d.main()
 		if c.hi()-c.lo() < 256 {
 			s = string(d.root.read(c.lo(), c.hi()))
 		}
-		if strings.ContainsAny(s, "\r\n") {
+		if strings.ContainsAny(s, "\r\n") || d.binary() && !printableASCII(s) {
 			s = ""
 		}
 	}
@@ -191,7 +204,8 @@ func (a *app) prompt(mode string) {
 	a.focus = "dialog"
 	a.dialog = mode
 	if a.findOpen() {
-		a.findBottom = false
+		// Leave the byte headings and first row visible while typing.
+		a.findBottom = d.binary()
 		a.uncoverMatch()
 	}
 }
@@ -225,7 +239,7 @@ func (a *app) modalKey(e event) bool {
 	}
 	if a.findOpen() && e.ctrl && (e.key == "H" || e.key == "F") {
 		a.focus = "dialog"
-		if e.key == "H" {
+		if e.key == "H" && !a.doc().binary() {
 			a.dialog = "replace"
 			a.uncoverMatch()
 		}
@@ -242,10 +256,18 @@ func (a *app) modalKey(e event) bool {
 		item := d.conflict[0]
 		switch e.key {
 		case "C":
-			copyText(string(item.Add))
+			if d.binary() {
+				copyText(hexText(item.Add))
+			} else {
+				copyText(string(item.Add))
+			}
 			a.message("Edit copied")
 		case "I", "D":
-			if e.key == "I" {
+			if e.key == "I" && d.binary() {
+				if !a.overwriteBytes(item.Add) {
+					return true
+				}
+			} else if e.key == "I" {
 				d.typeText(string(item.Add), false)
 			}
 			d.conflict = d.conflict[1:]
@@ -355,6 +377,9 @@ func (a *app) navigate(e event) {
 	a.reveal()
 }
 func (a *app) key(e event) {
+	if e.ctrl || e.key == "Escape" || e.key == "F2" {
+		a.hexHigh = 0
+	}
 	if a.status.menu {
 		if !e.ctrl && !e.alt {
 			a.statusKey(e)
@@ -457,7 +482,11 @@ func (a *app) key(e event) {
 		}
 		a.focus = "code"
 		if d != nil {
-			d.set(point(d.main().Head))
+			if d.binary() {
+				d.set(point(d.hexOffset()))
+			} else {
+				d.set(point(d.main().Head))
+			}
 		}
 		return
 	}
@@ -518,7 +547,42 @@ func (a *app) key(e event) {
 		return
 	}
 	if k == "Left" || k == "Right" || k == "Up" || k == "Down" || k == "PageUp" || k == "PageDown" || k == "Home" || k == "End" {
-		a.navigate(e)
+		if d.binary() {
+			a.hexHigh = 0
+			a.navigateHex(e)
+		} else {
+			a.navigate(e)
+		}
+		return
+	}
+	if d.binary() {
+		switch {
+		case e.ctrl && k == "A":
+			d.set(cursor{0, d.root.len()})
+		case e.ctrl && (k == "Z" || k == "Y"):
+			version := d.version
+			d.history(e.shift || k == "Y")
+			if version != d.version {
+				a.editDone()
+			}
+		case e.ctrl && k == "V":
+			a.typeBytes(clipboard())
+		case e.ctrl && k == "C":
+			if text, err := d.hexSelection(); err != nil {
+				a.message(err.Error())
+			} else {
+				copyText(text)
+			}
+		case k == "Tab":
+			a.hexHigh = 0
+			d.asciiColumn = !d.asciiColumn
+		case k == "Backspace":
+			if a.hexHigh != 0 {
+				a.hexHigh = 0
+			} else {
+				a.navigateHex(event{key: "Left"})
+			}
+		}
 		return
 	}
 	version := d.version

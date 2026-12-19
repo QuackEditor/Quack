@@ -62,6 +62,7 @@ type app struct {
 	opened                     time.Time
 	targetLine                 int
 	suppressText               bool
+	hexHigh                    byte // first hex digit, waiting for its pair
 }
 
 func (a *app) rebuild() {
@@ -147,6 +148,7 @@ func (a *app) keepPreview() {
 	}
 }
 func (a *app) activate(i int) {
+	a.hexHigh = 0
 	a.closeHunk()
 	a.endTabDrag(false)
 	a.tabRow.landing = nil
@@ -240,6 +242,12 @@ func (a *app) checkDisk() {
 			continue
 		}
 		old.close()
+		if t == a.current() {
+			a.hexHigh = 0
+			if old.binary() != t.doc.binary() {
+				a.activate(a.Active)
+			}
+		}
 		a.paint = true
 		a.scheduleSearch()
 		if len(t.doc.conflict) > 0 {
@@ -280,6 +288,12 @@ func (a *app) reveal() {
 	a.stopScroll()
 	d := a.doc()
 	if d == nil {
+		return
+	}
+	if d.binary() {
+		s := a.editorList()
+		s.reveal(d.hexOffset()/d.hexCols, 2)
+		a.paint = true
 		return
 	}
 	x, y := d.root.xy(d.main().Head, d.indent.size())
@@ -336,7 +350,13 @@ func (a *app) runSearch() {
 	drafts := map[string]*tree{}
 	for _, t := range a.Tabs {
 		if t.dirty() && a.loadTab(t) == nil {
-			drafts[t.Name] = t.doc.root
+			// Suppress stale disk results without scanning large binary
+			// drafts on each project search. Find still searches this tab.
+			if t.doc.binary() {
+				drafts[t.Name] = nil
+			} else {
+				drafts[t.Name] = t.doc.root
+			}
 		}
 	}
 	go projectSearch(ctx, a.root, a.search.text, drafts, a.output)
@@ -391,6 +411,10 @@ func (a *app) jump(i int) {
 		return
 	}
 	d.set(cursor{v.pos, end})
+	if d.binary() {
+		a.reveal()
+		return
+	}
 	if d.src.ready != nil && v.pos >= initialPages*pageSize {
 		d.pending = v.pos
 	}

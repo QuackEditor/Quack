@@ -67,6 +67,14 @@ func fileSize(n int) string {
 // Count characters from the index. Selecting an entire large file must
 // never copy the selection or scan its contents on each frame.
 func (d *document) cursorStatus() (string, string) {
+	if d.binary() {
+		c := d.main()
+		detail := ""
+		if n := c.hi() - c.lo(); n > 1 {
+			detail = strconv.Itoa(n) + " bytes selected"
+		}
+		return fmt.Sprintf("Offset 0x%08X", d.hexOffset()), detail
+	}
 	t := d.root
 	x, y := t.xy(d.main().Head, d.indent.size())
 	pos := fmt.Sprintf("Ln %d, Col %d", y+1, x+1)
@@ -96,6 +104,11 @@ func (s *statusBar) fileInfo(d *document) {
 		return
 	}
 	s.root = d.root
+	if d.binary() {
+		s.encoding = "Binary"
+		s.info = fileSize(d.root.len())
+		return
+	}
 	s.encoding = "UTF-8"
 	if d.root.at(0) == 0xef && d.root.at(1) == 0xbb && d.root.at(2) == 0xbf {
 		s.encoding = "UTF-8 BOM"
@@ -173,17 +186,29 @@ func (a *app) drawStatus() {
 			a.note(right+10, mid+4, text, a.dim)
 		}
 	}
-	field(fileType(t.Name))
-	if d.eol == "\r\n" {
-		field("CRLF")
+	if d.binary() {
+		s.indent, s.menu = box{}, false
+		text := "Hex  ·  Overwrite"
+		if d.asciiColumn {
+			text = "ASCII  ·  Overwrite"
+		} else if a.hexHigh != 0 {
+			text = "Hex  ·  Second digit"
+		}
+		right -= measure(text) + 20
+		a.note(right+10, mid+4, text, a.blue)
 	} else {
-		field("LF")
+		field(fileType(t.Name))
+		if d.eol == "\r\n" {
+			field("CRLF")
+		} else {
+			field("LF")
+		}
+		field(s.encoding)
+		right -= indentW
+		s.indent = box{right, top, indentW, statusHeight}
+		label(s.indent, d.indent.kind()+" "+strconv.Itoa(d.indent.size()), a.fg, s.menu)
+		a.icon(iconDown, right+indentW-15, mid, a.dim)
 	}
-	field(s.encoding)
-	right -= indentW
-	s.indent = box{right, top, indentW, statusHeight}
-	label(s.indent, d.indent.kind()+" "+strconv.Itoa(d.indent.size()), a.fg, s.menu)
-	a.icon(iconDown, right+indentW-15, mid, a.dim)
 	a.fill(right-1, mid-6, 1, 12, a.border)
 	right -= width + 3
 	s.cursor = box{right, top, width, statusHeight}
@@ -376,7 +401,7 @@ func (a *app) statusKey(e event) {
 
 func (a *app) statusMouse(e event, wasY int) bool {
 	s := &a.status
-	if a.drag != "" || a.pressed != noButton || a.dialogPressed != noPart || a.dialog == "close" || a.dialog == "conflict" || s.indent.w == 0 && a.git.branch == "" {
+	if a.drag != "" || a.pressed != noButton || a.dialogPressed != noPart || a.dialog == "close" || a.dialog == "conflict" || s.cursor.w == 0 && s.indent.w == 0 && a.git.branch == "" {
 		return false
 	}
 	x, y := e.x, e.y

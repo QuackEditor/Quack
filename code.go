@@ -83,6 +83,10 @@ func (a *app) codeView() {
 		}
 		return
 	}
+	if d.binary() {
+		a.hexView(d)
+		return
+	}
 	t := d.root
 	size := d.indent.size()
 	x0 := a.codeX()
@@ -214,6 +218,10 @@ func (a *app) codeView() {
 		a.clip = pane
 	}
 	a.drawMarkers(s)
+	a.finishEditor(s)
+}
+
+func (a *app) finishEditor(s scrollList) {
 	a.shiftY = scrollShift{}
 	a.full()
 	y, thumb := s.thumb()

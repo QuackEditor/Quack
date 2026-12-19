@@ -38,25 +38,38 @@ type document struct {
 	eol         string
 	indent      indentation
 	row, col    position
+	hexCols     int // bytes per row, zero for text
+	asciiColumn bool
 	lastType    time.Time
 	conflict    []delta
 	version     uint64
 	pending     int
 }
 
-func (d *document) dirty() bool { return d.root != d.saved || len(d.conflict) > 0 }
+func (d *document) dirty() bool  { return d.root != d.saved || len(d.conflict) > 0 }
+func (d *document) binary() bool { return d != nil && d.hexCols != 0 }
 func (d *document) close() {
 	if d.src != nil {
 		d.src.file.Close()
 	}
 }
 func loadDoc(path string) (*document, error) {
-	s, info, e := openSource(path)
+	return loadDocument(path, false)
+}
+func loadDocument(path string, forceBinary bool) (*document, error) {
+	s, info, e := openSource(path, forceBinary)
 	if e != nil {
 		return nil, e
 	}
+	d := &document{path: path, src: s, disk: info, carets: []cursor{point(0)}, pending: -1}
+	if s.binary {
+		// A single raw piece supports byte reads and Find without line metadata.
+		d.root = leaf(region(s, 0, s.size))
+		d.saved, d.hexCols = d.root, hexRowSize
+		return d, nil
+	}
 	t := leaf(region(s, 0, s.size))
-	d := &document{path: path, src: s, disk: info, root: t, saved: t, carets: []cursor{point(0)}, eol: "\n", pending: -1}
+	d.root, d.saved, d.eol = t, t, "\n"
 	if t.lines() > 1 && t.at(t.start(1)-2) == '\r' {
 		d.eol = "\r\n"
 	}
@@ -124,10 +137,15 @@ func (d *document) apply(ops []change, typing bool) {
 		if o.a < 0 || o.a > o.b || o.b > d.root.len() {
 			continue
 		}
+		if d.binary() && o.b-o.a != len(o.text) {
+			continue
+		}
 		if len(valid) > 0 {
 			q := &valid[len(valid)-1]
 			if o.a < q.b || o.a == q.a {
-				q.b = max(q.b, o.b)
+				if !d.binary() {
+					q.b = max(q.b, o.b)
+				}
 				continue
 			}
 		}
@@ -163,6 +181,9 @@ func (d *document) apply(ops []change, typing bool) {
 	d.version++
 }
 func (d *document) typeText(s string, pair bool) {
+	if d.binary() {
+		return
+	}
 	t := d.root
 	var ops []change
 	back := 0

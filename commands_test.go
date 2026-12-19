@@ -1,0 +1,277 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+func press(a *app, key string, mod modifiers) { a.key(command{key: key, mod: mod}.event()) }
+
+func TestPaletteIsolation(t *testing.T) {
+	a := scrollApp()
+	d := a.doc()
+	d.set(cursor{7, 18})
+	d.row, d.col = 12.25, 4.5
+	a.search.set("kept")
+	a.focus = "search"
+	a.results = []result{{path: "file", pos: 42}}
+	a.resultRow = 1.5
+	press(a, "P", ctrl|shift)
+	p := a.picker
+	if p == nil || a.quick {
+		t.Fatal("palette shortcut")
+	}
+	a.typed("no command has this name")
+	press(a, "Return", 0)
+	if a.picker == nil || len(p.matches) > 0 {
+		t.Fatal("empty results")
+	}
+	press(a, "A", ctrl)
+	a.typed("dpln")
+	if len(p.matches) == 0 {
+		t.Fatal("fuzzy match")
+	}
+	press(a, "Escape", 0)
+	if a.picker != nil || a.focus != "search" || a.search.text != "kept" || a.resultRow != 1.5 || len(a.results) != 1 ||
+		d.main() != (cursor{7, 18}) || d.row != 12.25 || d.col != 4.5 || d.dirty() {
+		t.Fatal("palette disturbed editor or sidebar")
+	}
+	press(a, "P", ctrl)
+	if !a.quick || a.focus != "search" {
+		t.Fatal("Quick Open")
+	}
+}
+
+func TestPaletteExecution(t *testing.T) {
+	for _, cmd := range commands {
+		if cmd.id < selectLines || cmd.id > lowercase {
+			continue
+		}
+		a, b := previewApp(t), previewApp(t)
+		for _, app := range []*app{a, b} {
+			app.open("a.go")
+			app.typed("C\nb\nA\n")
+			app.doc().carets = []cursor{{2, 6}, point(3)}
+		}
+		if cmd.key != "" {
+			a.key(cmd.event())
+		} else {
+			a.runCommand(cmd)
+		}
+		press(b, "P", ctrl|shift)
+		b.typed(cmd.name)
+		if len(b.picker.matches) == 0 || b.picker.matches[0].id != cmd.id {
+			t.Fatal(cmd.name)
+		}
+		press(b, "Return", 0)
+		if b.picker != nil || b.focus != "code" || contents(a.doc().root) != contents(b.doc().root) || !reflect.DeepEqual(a.doc().carets, b.doc().carets) {
+			t.Fatal(cmd.name, "direct and palette differ")
+		}
+	}
+	a := previewApp(t)
+	a.open("a.go")
+	press(a, "P", ctrl|shift)
+	a.typed("dup")
+	press(a, "Down", 0)
+	press(a, "Return", 0)
+	if contents(a.doc().root) != "hello world\nhello world\n" || a.doc().main().Head != 0 {
+		t.Fatal("duplicate up")
+	}
+	press(a, "P", ctrl|shift)
+	l := a.commandLayout()
+	a.mouse(event{kind: evWheel, x: l.list.x, y: l.list.y, dy: -2})
+	if a.picker.top == 0 {
+		t.Fatal("wheel")
+	}
+	a.typed("dup")
+	a.mouse(event{kind: evDown, x: l.list.x, y: l.list.y, button: 1})
+	if a.picker != nil || a.doc().main().Head != 12 {
+		t.Fatal("click duplicate down")
+	}
+	a.doc().carets = []cursor{point(3), point(1), point(4)}
+	press(a, "U", ctrl)
+	if len(a.doc().carets) != 2 || a.doc().main() != point(1) {
+		t.Fatal("remove last cursor")
+	}
+}
+
+func TestCommandNavigation(t *testing.T) {
+	a := previewApp(t)
+	must(t, os.MkdirAll(filepath.Join(a.root, "dir/sub"), 0700))
+	must(t, os.WriteFile(filepath.Join(a.root, "dir/sub/main.go"), []byte("top\n\tabc\n"), 0600))
+	a.open("dir/sub/main.go")
+	press(a, "Return", ctrl)
+	if a.current().Preview {
+		t.Fatal("keep preview")
+	}
+	press(a, "G", ctrl)
+	a.typed("2:0")
+	press(a, "Return", 0)
+	if a.dialog != "goto" {
+		t.Fatal("accepted column zero")
+	}
+	press(a, "A", ctrl)
+	a.typed("2:6")
+	press(a, "Return", 0)
+	if a.fileLocation() != "dir/sub/main.go:2:6" || a.doc().main() != point(6) {
+		t.Fatal(a.fileLocation(), a.doc().main())
+	}
+	press(a, "Right", 0)
+	press(a, "Left", alt)
+	if a.doc().main() != point(0) {
+		t.Fatal("ordinary movement in history")
+	}
+	press(a, "Right", alt)
+	if a.doc().main() != point(7) {
+		t.Fatal("forward")
+	}
+	a.open("b.go")
+	press(a, "1", ctrl)
+	if a.Active != 0 {
+		t.Fatal("first tab")
+	}
+	press(a, "2", ctrl)
+	press(a, "9", ctrl)
+	if a.Active != 1 {
+		t.Fatal("second tab")
+	}
+	press(a, "Left", alt)
+	if a.Active != 0 || a.doc().main() != point(7) {
+		t.Fatal("back across tabs")
+	}
+	a.search.set("a")
+	press(a, "E", ctrl|shift)
+	if a.focus != "tree" || a.searchMode() || a.entries[a.treeSelect].name != "dir/sub/main.go" {
+		t.Fatal("reveal")
+	}
+	press(a, "Escape", 0)
+	press(a, "W", ctrl)
+	a.rename("dir")
+	a.field.set("new")
+	must(t, a.finishRename())
+	press(a, "Escape", 0)
+	press(a, "T", ctrl|shift)
+	if a.activeName() != "new/sub/main.go" || a.current().Preview || len(a.Tabs) != 2 || a.doc().main() != point(7) {
+		t.Fatal("reopen after rename")
+	}
+	a.typed("discard this long text")
+	press(a, "W", ctrl)
+	press(a, "D", 0)
+	press(a, "T", ctrl|shift)
+	if contents(a.doc().root) != "top\n\tabc\n" || a.doc().dirty() || a.doc().main().Head > a.doc().root.len() {
+		t.Fatal("resurrected discarded edits")
+	}
+}
+
+func TestSearchCommands(t *testing.T) {
+	a := previewApp(t)
+	a.open("a.go")
+	press(a, "F", ctrl)
+	a.typed("l")
+	press(a, "F3", 0)
+	press(a, "Escape", 0)
+	press(a, "G", ctrl)
+	press(a, "Escape", 0)
+	press(a, "F3", 0)
+	if a.doc().main() != (cursor{3, 4}) {
+		t.Fatal("repeat", a.doc().main())
+	}
+	press(a, "F3", shift)
+	if a.doc().main() != (cursor{2, 3}) {
+		t.Fatal("previous")
+	}
+	a.doc().set(cursor{5, 0})
+	press(a, "F", ctrl|shift)
+	if a.search.text != "hello" || a.quick || a.focus != "search" {
+		t.Fatal("search selection")
+	}
+	press(a, "Escape", 0)
+	a.search.set("world")
+	a.results = []result{{path: "b.go", group: true}, {path: "b.go", pos: 6}, {path: "c.go", group: true}, {path: "c.go", pos: 6}}
+	a.resultSelect = 1
+	for _, tc := range []struct {
+		mod  modifiers
+		name string
+	}{{0, "b.go"}, {0, "c.go"}, {0, "b.go"}, {shift, "c.go"}} {
+		press(a, "F4", tc.mod)
+		if a.activeName() != tc.name || a.doc().main() != (cursor{6, 11}) {
+			t.Fatal("result", a.activeName(), a.doc().main())
+		}
+	}
+	a.clearSearch()
+	press(a, "Left", alt)
+	if a.activeName() != "b.go" || a.doc().main() != (cursor{6, 11}) {
+		t.Fatal("preview history")
+	}
+}
+
+func TestGitAndBracketJumps(t *testing.T) {
+	a := scrollApp()
+	d := a.doc()
+	a.changes = diffTracker{diffKey: diffKey{name: a.activeName(), snapshot: d.root}, gitDiff: gitDiff{hunks: []gitHunk{{line: 2, added: 3}, {line: 61, removed: 1}}}}
+	for _, tc := range []struct {
+		mod  modifiers
+		line int
+	}{{0, 2}, {0, 61}, {0, 2}, {shift, 61}} {
+		press(a, "F7", tc.mod)
+		if d.main() != point(d.root.start(tc.line)) {
+			t.Fatal("Git change", d.main())
+		}
+	}
+	d.root = tiny("(" + strings.Repeat("([])", 18000) + ") {")
+	d.set(point(0))
+	press(a, "F7", 0)
+	if d.main() != point(0) {
+		t.Fatal("stale Git changes")
+	}
+	press(a, "\\", ctrl|shift)
+	if d.main() != point(d.root.len()-3) {
+		t.Fatal("bracket", d.main())
+	}
+	press(a, "\\", ctrl|shift)
+	if d.main() != point(0) {
+		t.Fatal("reverse bracket")
+	}
+	d.set(point(d.root.len()))
+	press(a, "\\", ctrl|shift)
+	if d.main() != point(d.root.len()) {
+		t.Fatal("unmatched")
+	}
+}
+
+func TestCommandContexts(t *testing.T) {
+	a := previewApp(t)
+	press(a, "P", ctrl|shift)
+	if a.picker == nil {
+		t.Fatal("palette on empty window")
+	}
+	press(a, "Escape", 0)
+	must(t, os.WriteFile(filepath.Join(a.root, "binary"), []byte{0, 1, 'X', 2, 'X'}, 0600))
+	a.open("binary")
+	press(a, "G", ctrl)
+	a.typed("0x2")
+	press(a, "Return", 0)
+	if a.doc().main() != point(2) {
+		t.Fatal("hex goto")
+	}
+	press(a, "P", ctrl|shift)
+	a.typed("duplicate")
+	if len(a.picker.matches) > 0 {
+		t.Fatal("offered line edits in hex")
+	}
+	press(a, "Escape", 0)
+	press(a, "F", ctrl)
+	a.typed("X")
+	press(a, "P", ctrl|shift)
+	if a.picker != nil || a.dialog != "find" {
+		t.Fatal("dialog shortcut")
+	}
+	press(a, "Escape", 0)
+	press(a, "F3", 0)
+	if a.doc().main() != (cursor{2, 3}) || a.doc().dirty() {
+		t.Fatal("hex find")
+	}
+}

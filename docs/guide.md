@@ -25,6 +25,8 @@ Run `./qe -install-desktop` to add QuEdit to your Linux applications menu. The l
 
 ## Editing
 
+Press `Ctrl+Shift+P` to open the command palette. Type part of a name, such as `dup` for Duplicate Line, then use the arrow keys and Enter or click a result. Press Esc to return to your selection and sidebar search.
+
 Drag the QuEdit logo or the empty space beside the tabs to move the window. Drag an edge or corner to resize it. The buttons at the far right minimize, maximize or restore, and close the window. Closing keeps unsaved edits in the project session.
 
 Opening a file uses a single preview tab with an italic title. Opening another file replaces that preview. Edit the file or double-click its tab, editor text, file tree entry or search result to keep it open. It stays open even if you undo your edit or save the file.
@@ -40,18 +42,33 @@ Closing an edited tab prompts you to save, discard or cancel. Enter saves by def
 | Action | Shortcut |
 | --- | --- |
 | Open or close Settings | Ctrl+, |
+| Command palette | Ctrl+Shift+P |
 | Open by file name | Ctrl+P, arrows, Enter |
-| Search project contents | Ctrl+Shift+F, arrows, Enter |
+| Search the project using a short, single-line selection | Ctrl+Shift+F, arrows, Enter |
 | Find in file | Ctrl+F, Enter for the next match |
+| Repeat the last Find, even after closing it | F3 or Shift+F3 |
+| Next or previous project result | F4 or Shift+F4 |
+| Next or previous Git change in this file | F7 or Shift+F7 |
 | Replace in file | Ctrl+H, Tab to replacement, Enter to replace, Ctrl+Enter for all |
-| Go to line | Ctrl+G |
+| Go to a line or a line and column, such as `123:45` | Ctrl+G |
+| Copy the project-relative path, line and column | Ctrl+Shift+C |
+| Jump to the matching bracket | `Ctrl+Shift+\` |
+| Go back or forward through recent jumps | Alt+Left or Alt+Right |
 | Rename a file or folder | Right-click in the tree, or F2 for the current item |
+| Reveal the active file in the tree | Ctrl+Shift+E |
 | Add a cursor | Alt+click |
+| Remove the last extra cursor | Ctrl+U |
 | Select the next occurrence | Ctrl+D |
+| Select, delete or join lines | Ctrl+L, Ctrl+Shift+K, Ctrl+J |
+| Move lines up or down | Alt+Up or Alt+Down |
+| Duplicate lines above or below | Alt+Shift+Up or Alt+Shift+Down |
 | Copy, cut, paste, select all | Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+A |
 | Undo and redo | Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y |
 | Indent, unindent, toggle line comments | Tab, Shift+Tab, Ctrl+/ |
 | Next or previous tab | Ctrl+Tab, Ctrl+Shift+Tab |
+| Switch to a tab by position | Ctrl+1 through Ctrl+9 |
+| Keep the preview tab open | Ctrl+Enter |
+| Reopen a closed tab | Ctrl+Shift+T |
 | Save one or all | Ctrl+S, Ctrl+Shift+S |
 | Close tab | Ctrl+W or middle-click |
 | Close the window when no tabs are open | Ctrl+W |
@@ -61,6 +78,12 @@ Closing an edited tab prompts you to save, discard or cancel. Enter saves by def
 | Scroll horizontally | Shift+wheel or horizontal trackpad scroll |
 | Zoom code or reset | Ctrl+=, Ctrl+-, Ctrl+0 |
 | Quit and keep drafts | Ctrl+Q or close the window |
+
+Use **Sort Lines Ascending** or **Sort Lines Descending** in the palette to order the selected lines. **Convert to Uppercase** and **Convert to Lowercase** change just the selected text. Line commands treat overlapping selections as one block. A selection that ends at column one leaves that last line alone. Undo reverses the whole edit across all cursors.
+
+Line and column numbers start at one. Columns follow the displayed tab width. Bracket jumps count nested pairs of `()`, `[]` or `{}`, including those in strings and comments. Back, Forward and Reopen keep up to 64 positions each while the window is open. Reopening a discarded tab loads the file from disk.
+
+You can run these text commands on a selection of any size. A large edit can pause the editor while it copies the text and again while it prepares the recovery log. Save normally to write the file to disk.
 
 The editor, file tree and search results scroll in pixels. QuEdit follows one axis at a time. Clear turns switch axes immediately. For small or mixed movements, a second sample confirms the turn and both samples count. A 120 ms pause starts a fresh gesture. Shift+wheel switches immediately to horizontal scrolling in the editor. On X11, QuEdit uses XInput2 scroll axes when available for precise trackpad motion. Drag the minimap or a scrollbar to jump through long files or lists.
 

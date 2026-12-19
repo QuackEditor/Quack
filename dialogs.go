@@ -133,10 +133,13 @@ func (a *app) dialogAction(id dialogPart) {
 	a.paint = true
 	switch id {
 	case dismissPanel, closeCancel:
+		if a.findOpen() && a.field.text != "" {
+			a.lastFind = a.field.text
+		}
 		a.dialog, a.focus = "", "code"
 	case jumpLine:
-		if n := a.lineTarget(); n > 0 {
-			a.gotoLine(n)
+		if n, col := a.lineTarget(); n > 0 {
+			a.gotoPosition(n, col)
 			a.dialog, a.focus = "", "code"
 		}
 	case closeSave:
@@ -158,7 +161,7 @@ func (a *app) dialogAction(id dialogPart) {
 		a.uncoverMatch()
 	case prevMatch:
 		if d := a.doc(); d != nil && a.field.text != "" {
-			a.showMatch(findPrevious(d.root, []byte(a.field.text), d.main().lo()))
+			a.searchFile(a.field.text, true)
 		}
 	case nextMatch, replaceOne, replaceEvery:
 		a.find(id != nextMatch, id == replaceEvery)
@@ -175,26 +178,36 @@ func (a *app) panel(b box, r int) {
 	a.rounded(b.inset(1), r-1, a.bg)
 }
 
-func (a *app) lineTarget() int {
+func (a *app) lineTarget() (int, int) {
 	text := strings.TrimSpace(a.field.text)
 	if d := a.doc(); d.binary() {
 		text = strings.TrimPrefix(strings.ToLower(text), "0x")
 		offset, err := strconv.ParseUint(text, 16, 63)
 		if err != nil || offset >= uint64(d.root.len()) {
-			return 0
+			return 0, 0
 		}
-		return int(offset) + 1
+		return int(offset) + 1, 1
 	}
-	n, err := strconv.Atoi(text)
+	line, column, hasColumn := strings.Cut(text, ":")
+	col := 1
+	if hasColumn {
+		var err error
+		col, err = strconv.Atoi(column)
+		if err != nil || col < 1 {
+			return 0, 0
+		}
+	}
+	n, err := strconv.Atoi(line)
 	if err != nil || n < 1 {
-		return 0
+		return 0, 0
 	}
-	return n
+	return n, col
 }
 
 func (a *app) disabledPart(id dialogPart) bool {
 	if id == jumpLine {
-		return a.lineTarget() == 0
+		line, _ := a.lineTarget()
+		return line == 0
 	}
 	return a.field.text == "" && (id == prevMatch || id == nextMatch || id == replaceOne || id == replaceEvery)
 }
@@ -267,7 +280,7 @@ func (a *app) dialogIcon(id dialogPart, b box, icon symbol) {
 func (a *app) gotoPanel(l dialogLayout) {
 	p, d := l.panel, a.doc()
 	a.panel(p, 10)
-	title, placeholder := "Go to line", "Line number"
+	title, placeholder := "Go to line", "Line or line:column"
 	close := l.parts[dismissPanel]
 	hint, color := strconv.Itoa(d.root.lines())+" lines", a.dim
 	switch {
@@ -277,7 +290,7 @@ func (a *app) gotoPanel(l dialogLayout) {
 			hint, color = "Invalid offset", a.red
 		}
 	case a.field.text != "" && a.disabledPart(jumpLine):
-		hint, color = "Invalid line number", a.red
+		hint, color = "Invalid position", a.red
 	case d.src.ready != nil:
 		hint = "Indexing…"
 	case d.root.lines() == 1:

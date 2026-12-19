@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // Scan in fixed-size windows. Carry just enough bytes to catch a match
@@ -301,22 +302,27 @@ func projectSearch(ctx context.Context, root, query string, dirty map[string]*tr
 		return true
 	})
 }
+
+// Both arguments are lowercased by the caller.
+func subsequence(name, query string) bool {
+	for _, r := range query {
+		i := strings.IndexRune(name, r)
+		if i < 0 {
+			return false
+		}
+		_, size := utf8.DecodeRuneInString(name[i:])
+		name = name[i+size:]
+	}
+	return true
+}
+
 func quickSearch(ctx context.Context, root, query string, out chan<- result) {
 	defer close(out)
 	q := strings.ToLower(query)
 	n := 0
 	err := rgFiles(ctx, root, func(name string) bool {
-		at := 0
-		lower := strings.ToLower(name)
-		for _, c := range q {
-			i := strings.IndexRune(lower[at:], c)
-			if i < 0 {
-				return true
-			}
-			at += i + len(string(c))
-			if at > len(lower) {
-				return true
-			}
+		if !subsequence(strings.ToLower(name), q) {
+			return true
 		}
 		select {
 		case out <- result{path: name, pos: -1}:

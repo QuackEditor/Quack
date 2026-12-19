@@ -311,6 +311,9 @@ func (a *app) render() {
 		if a.status.menu {
 			a.drawIndentMenu()
 		}
+		if a.picker != nil {
+			a.drawCommands()
+		}
 	}
 	a.flush()
 	a.win.present()

@@ -79,34 +79,39 @@ func loadDocument(path string, forceBinary bool) (*document, error) {
 func (d *document) pollIndex() (bool, error) {
 	select {
 	case res := <-d.src.ready:
-		d.src.ready = nil
-		if res.err != nil {
-			return true, res.err
-		}
-		d.src.pageIndex = res.pageIndex
-		cache := make(map[*tree]*tree)
-		fix := func(t *tree) *tree {
-			v, ok := cache[t]
-			if !ok {
-				v = t.reindex()
-				cache[t] = v
-			}
-			return v
-		}
-		d.root = fix(d.root)
-		d.saved = fix(d.saved)
-		for _, stack := range [][]revision{d.undo, d.redo} {
-			for i := range stack {
-				stack[i].root = fix(stack[i].root)
-			}
-		}
-		// The editor bounds the restored scroll position on the next draw,
-		// including any fractional row used to align the last line.
-		return true, nil
+		return true, d.installIndex(res)
 	default:
 		return false, nil
 	}
 }
+
+func (d *document) installIndex(res indexResult) error {
+	d.src.ready = nil
+	if res.err != nil {
+		return res.err
+	}
+	d.src.pageIndex = res.pageIndex
+	cache := make(map[*tree]*tree)
+	fix := func(t *tree) *tree {
+		v, ok := cache[t]
+		if !ok {
+			v = t.reindex()
+			cache[t] = v
+		}
+		return v
+	}
+	d.root = fix(d.root)
+	d.saved = fix(d.saved)
+	for _, stack := range [][]revision{d.undo, d.redo} {
+		for i := range stack {
+			stack[i].root = fix(stack[i].root)
+		}
+	}
+	// The editor bounds the restored scroll position on the next draw,
+	// including any fractional row used to align the last line.
+	return nil
+}
+
 func (d *document) main() cursor       { return d.carets[len(d.carets)-1] }
 func (d *document) set(c cursor)       { d.carets = []cursor{c}; d.lastType = time.Time{} }
 func (d *document) snapshot() revision { return revision{d.root, append([]cursor(nil), d.carets...)} }
@@ -180,6 +185,30 @@ func (d *document) apply(ops []change, typing bool) {
 	d.carets = next
 	d.version++
 }
+
+// apply sorts by byte position. Preserve insertion order for cursors
+// added above an existing one, including when Ctrl+U follows typing.
+func (d *document) applyCarets(ops []change, typing bool) {
+	var order map[int]int
+	for i := 1; i < len(ops); i++ {
+		if ops[i].a < ops[i-1].a {
+			order = make(map[int]int, len(ops))
+			for j, op := range ops {
+				order[op.a] = j
+			}
+			break
+		}
+	}
+	d.apply(ops, typing)
+	if order != nil && len(d.carets) == len(ops) {
+		next := make([]cursor, len(ops))
+		for i, op := range ops {
+			next[order[op.a]] = d.carets[i]
+		}
+		d.carets = next
+	}
+}
+
 func (d *document) typeText(s string, pair bool) {
 	if d.binary() {
 		return
@@ -220,7 +249,7 @@ func (d *document) typeText(s string, pair bool) {
 		}
 		ops = append(ops, change{c.lo(), c.hi(), text})
 	}
-	d.apply(ops, pair && back == 0 && s != "\n")
+	d.applyCarets(ops, pair && back == 0 && s != "\n")
 	if back > 0 {
 		d.set(point(d.main().Head - back))
 	}
@@ -292,7 +321,7 @@ func (d *document) erase(back, byWord bool) {
 			ops = append(ops, change{a, b, ""})
 		}
 	}
-	d.apply(ops, false)
+	d.applyCarets(ops, false)
 }
 func (d *document) selection() string {
 	var ss []string
@@ -328,10 +357,7 @@ func (d *document) lineEdit(unindent, comment bool) {
 	seen := map[int]bool{}
 	remove := comment
 	for _, c := range d.carets {
-		first, last := t.prefix(c.lo()).lines, t.prefix(c.hi()).lines
-		if last > first && c.hi() == t.start(last) {
-			last--
-		}
+		first, last := t.touchedLines(c)
 		for line := first; line <= last; line++ {
 			if seen[line] {
 				continue

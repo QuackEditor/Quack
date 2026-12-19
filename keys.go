@@ -85,6 +85,11 @@ func (a *app) form() *input {
 	return nil
 }
 func (a *app) typed(s string) {
+	if p := a.picker; p != nil {
+		p.field.insert(s)
+		p.filter()
+		return
+	}
 	if a.settings != nil || a.status.menu {
 		return
 	}
@@ -111,7 +116,8 @@ func (a *app) typed(s string) {
 		}
 	}
 }
-func (a *app) gotoLine(n int) {
+func (a *app) gotoPosition(n, col int) {
+	defer a.remember(a.location())
 	a.closeHunk()
 	d := a.doc()
 	if d == nil {
@@ -124,13 +130,13 @@ func (a *app) gotoLine(n int) {
 		a.reveal()
 		return
 	}
-	if n > d.root.lines() && d.src.ready != nil {
-		a.targetLine = n
+	if n >= d.root.lines() && d.src != nil && d.src.ready != nil {
+		a.targetLine, a.targetColumn = n, col
 		return
 	}
 	a.targetLine = 0
 	n = clamp(n-1, 0, d.root.lines()-1)
-	d.set(point(d.root.start(n)))
+	d.set(point(d.root.offset(n, col-1, d.indent.size())))
 	d.row = position(max(0, n-a.visibleRows()/3))
 	a.reveal()
 }
@@ -165,16 +171,22 @@ func (a *app) find(replace, all bool) {
 			a.editDone()
 		}
 	}
-	a.showMatch(findNext(d.root, q, d.main().hi()))
+	a.searchFile(s, false)
 }
-func (a *app) showMatch(hit int) {
-	if hit < 0 {
-		a.message("No match")
-		return
+func (a *app) querySelection() string {
+	d := a.doc()
+	if d == nil {
+		return ""
 	}
-	a.doc().set(cursor{hit, hit + len(a.field.text)})
-	a.reveal()
-	a.uncoverMatch()
+	c := d.main()
+	if c.hi()-c.lo() >= 256 {
+		return ""
+	}
+	s := string(d.root.read(c.lo(), c.hi()))
+	if strings.ContainsAny(s, "\r\n") || d.binary() && !printableASCII(s) {
+		return ""
+	}
+	return s
 }
 func (a *app) prompt(mode string) {
 	a.closeHunk()
@@ -191,13 +203,7 @@ func (a *app) prompt(mode string) {
 		}
 	}
 	if mode == "find" || mode == "replace" {
-		c := d.main()
-		if c.hi()-c.lo() < 256 {
-			s = string(d.root.read(c.lo(), c.hi()))
-		}
-		if strings.ContainsAny(s, "\r\n") || d.binary() && !printableASCII(s) {
-			s = ""
-		}
+		s = a.querySelection()
 	}
 	a.field.set(s)
 	a.replacement.set("")
@@ -216,8 +222,15 @@ func (a *app) modalKey(e event) bool {
 	if e.key == "Escape" {
 		a.dialogPressed = noPart
 		a.drag = ""
-		a.focus = "code"
-		a.dialog = ""
+		a.dialogAction(dismissPanel)
+		return true
+	}
+	if a.findOpen() && e.key == "F3" {
+		if e.shift {
+			a.dialogAction(prevMatch)
+		} else {
+			a.dialogAction(nextMatch)
+		}
 		return true
 	}
 	if a.dialog == "close" {
@@ -377,6 +390,10 @@ func (a *app) navigate(e event) {
 	a.reveal()
 }
 func (a *app) key(e event) {
+	if a.picker != nil {
+		a.paletteKey(e)
+		return
+	}
 	if e.ctrl || e.key == "Escape" || e.key == "F2" {
 		a.hexHigh = 0
 	}
@@ -405,7 +422,7 @@ func (a *app) key(e event) {
 		return
 	}
 	d := a.doc()
-	if a.modalKey(e) {
+	if a.modalKey(e) || a.commandKey(e) {
 		return
 	}
 	if e.ctrl {
@@ -429,7 +446,13 @@ func (a *app) key(e event) {
 				return
 			}
 			a.quick = k == "P"
-			a.search.set(a.search.text)
+			query := a.search.text
+			if !a.quick && a.focus == "code" {
+				if selected := a.querySelection(); selected != "" {
+					query = selected
+				}
+			}
+			a.search.set(query)
 			a.focus = "search"
 			a.scheduleSearch()
 			return
@@ -454,7 +477,7 @@ func (a *app) key(e event) {
 				if e.shift {
 					step = -1
 				}
-				a.activate((a.Active + n + step) % n)
+				a.switchTab((a.Active + n + step) % n)
 			}
 			return
 		case "=", "+", "-", "0":

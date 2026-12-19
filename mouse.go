@@ -73,6 +73,10 @@ func (a *app) inputPos(f *input, x int) {
 	f.at = pos
 }
 func (a *app) mouse(e event) {
+	if a.picker != nil {
+		a.paletteMouse(e)
+		return
+	}
 	if a.drag == "select" {
 		switch e.kind {
 		case evWheel:
@@ -236,8 +240,7 @@ func (a *app) mouse(e event) {
 			}
 			return
 		}
-		a.dialog = ""
-		a.focus = "code"
+		a.dialogAction(dismissPanel)
 	}
 	if abs(x-a.Width) <= splitGrab {
 		a.drag = "split"
@@ -304,7 +307,7 @@ func (a *app) mouse(e event) {
 			if e.button == 2 || e.button == 1 && area.closeBox().has(x, y) {
 				a.removeTab(area.idx, false)
 			} else {
-				a.activate(area.idx)
+				a.switchTab(area.idx)
 				if doubleClick {
 					a.keepPreview()
 				}

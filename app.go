@@ -61,7 +61,10 @@ type app struct {
 	paint, quit, focused       bool
 	trace                      bool
 	opened                     time.Time
-	targetLine                 int
+	targetLine, targetColumn   int
+	lastFind                   string
+	nav                        navigation
+	picker                     *commandPalette
 	suppressText               bool
 	hexHigh                    byte // first hex digit, waiting for its pair
 }
@@ -110,6 +113,10 @@ func (a *app) activeName() string {
 	return ""
 }
 func (a *app) open(name string) {
+	defer a.remember(a.location())
+	a.openMode(name, true)
+}
+func (a *app) openMode(name string, preview bool) {
 	if !filepath.IsLocal(name) {
 		a.message("File must be inside the project")
 		return
@@ -120,11 +127,11 @@ func (a *app) open(name string) {
 			a.activate(i)
 			return
 		}
-		if t.Preview && !t.dirty() && !a.busy(t) {
+		if preview && t.Preview && !t.dirty() && !a.busy(t) {
 			slot = i
 		}
 	}
-	t := &tab{Name: name, Preview: true}
+	t := &tab{Name: name, Preview: preview}
 	a.opened = time.Now()
 	if e := a.loadTab(t); e != nil {
 		a.message(e.Error())
@@ -190,6 +197,7 @@ func (a *app) removeTab(i int, discard bool) {
 		a.focus = "dialog"
 		return
 	}
+	a.nav.closed.push(a.Tabs[i].location())
 	if d := a.Tabs[i].doc; d != nil {
 		d.close()
 	}
@@ -400,7 +408,8 @@ func (a *app) jump(i int) {
 	}
 	v := a.results[i]
 	a.resultSelect = i
-	a.open(v.path)
+	defer a.remember(a.location())
+	a.openMode(v.path, true)
 	d := a.doc()
 	if d == nil || a.activeName() != v.path || v.pos < 0 {
 		return
@@ -457,6 +466,7 @@ func (a *app) finishRename() error {
 		return err
 	}
 	path := filepath.Join(filepath.Dir(a.oldPath), name)
+	a.nav.rename(a.oldPath, path)
 	a.git.requested = true
 	a.rebuild()
 	for i, e := range a.entries {
@@ -520,7 +530,7 @@ func (a *app) tick() {
 				d.pending = -1
 			}
 			if d == a.doc() && a.targetLine > 0 {
-				a.gotoLine(a.targetLine)
+				a.gotoPosition(a.targetLine, a.targetColumn)
 			}
 		}
 	}

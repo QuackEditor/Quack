@@ -64,8 +64,8 @@ func layoutBar(width, sidebar int, dirty, custom bool) (barLayout, int) {
 	}
 	add(settingsButton, size)
 	if dirty {
-		add(saveAllButton, 34)
-		add(saveButton, 34)
+		add(saveAllButton, size)
+		add(saveButton, size)
 	}
 	grip := 0
 	if custom {
@@ -94,14 +94,11 @@ func (a *app) drawButtons() {
 		x := b.x + b.w/2
 		color := a.dim
 		over := a.tabRow.drag == nil && b.has(a.mx, a.my) && (!a.confirming() || button >= minimizeButton)
-		face := box{b.x + 2, 7, b.w - 4, bar - 14}
 		if button == saveButton || button == saveAllButton {
 			over = over && a.drag == "" && a.picker == nil && a.treeMenu == nil && !a.status.menu
 			if over && a.focused && a.pressed == noButton {
 				hover = button
 			}
-			a.drawSaveButton(button, face, over)
-			continue
 		}
 		if over {
 			fill := a.hover
@@ -115,12 +112,16 @@ func (a *app) drawButtons() {
 					fill = a.red.opacity(65)
 				}
 			}
-			a.rounded(face, 5, fill)
+			a.rounded(box{b.x + 2, 7, b.w - 4, bar - 14}, 5, fill)
 		}
 		if button == settingsButton && a.settings != nil {
 			color = a.blue
 		}
 		switch button {
+		case saveButton:
+			a.icon(iconSave, x, bar/2, color)
+		case saveAllButton:
+			a.icon(iconSaveAll, x, bar/2, color)
 		case settingsButton:
 			a.icon(iconGear, x, bar/2, color)
 		case minimizeButton:
@@ -142,20 +143,6 @@ func (a *app) drawButtons() {
 			a.saveHintAt = time.Now().Add(400 * time.Millisecond)
 		}
 	}
-}
-
-func (a *app) drawSaveButton(id barButton, b box, over bool) {
-	icon, base, color := iconSave, a.buttonBase(over), a.fg
-	if id == saveAllButton {
-		icon, base, color = iconSaveAll, a.bg.mix(a.blue, 40), a.blue
-		if over {
-			base, color = a.blue, a.bg
-		}
-	} else if !a.current().dirty() {
-		base, color, over = a.top, a.muted, false
-	}
-	a.buttonFace(b, 6, base, over && a.pressed == id)
-	a.icon(icon, b.x+b.w/2, b.y+b.h/2, color)
 }
 
 func (a *app) drawSaveHint() {

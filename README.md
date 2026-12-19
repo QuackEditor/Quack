@@ -14,7 +14,7 @@
   <a href="docs/guide.md#build-and-run">Build from source</a>
 </p>
 
-![QuEdit showing indentation guides in minimap.go and the visible lines highlighted in the minimap](docs/quedit.png)
+[Watch the QuEdit tour](https://github.com/quedit/quedit#readme)
 
 Open a folder with `qe .` and get your terminal prompt back. Click a file to preview it and start typing to keep the tab.
 Close the window whenever you like. Your tabs, scroll positions and unsaved edits come back when you reopen the folder.

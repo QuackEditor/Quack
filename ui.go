@@ -293,6 +293,7 @@ func (a *app) overlay() {
 	}
 }
 func (a *app) render() {
+	a.hasCaret, a.splitFrame = false, false
 	a.w, a.h = a.win.size()
 	if a.scale != a.win.pixelScale {
 		a.fonts()
@@ -316,6 +317,9 @@ func (a *app) render() {
 		}
 	}
 	a.flush()
+	if !a.hasCaret {
+		a.blink = caretBlink{}
+	}
 	a.win.present()
 	if !a.opened.IsZero() && a.trace {
 		fmt.Fprintf(os.Stderr, "open %s %s\n", a.activeName(), time.Since(a.opened))

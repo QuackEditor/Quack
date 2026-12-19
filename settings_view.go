@@ -72,6 +72,7 @@ func (a *app) settingsView() {
 		{scrollPastEnd, "Scroll past last line", a.prefs.ScrollPastEnd},
 		{showMinimap, "Minimap", a.prefs.Minimap},
 		{smoothWheel, "Smooth scrolling", a.prefs.SmoothScroll},
+		{smoothCaretBlink, "Smooth caret blinking", a.prefs.SmoothCaretBlink},
 	}
 	toggleRows := (len(toggles) + columns - 1) / columns
 	s.height = 344 + previewH + toggleRows*44 + 96 + 28

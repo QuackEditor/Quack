@@ -109,7 +109,9 @@ type window struct {
 	frame                   *C.Frame
 	x11                     *C.QEX11
 	context                 C.SDL_GLContext
-	screen                  C.GLint
+	screen, caretFade       C.GLint
+	lastFade                float32
+	batchCount              C.GLsizei
 	mapTexture              bool
 	cursors                 [cursorCount]*C.SDL_Cursor
 	cursor                  int
@@ -348,6 +350,7 @@ layout(location=0) in vec4 rect;
 layout(location=1) in vec2 origin;
 layout(location=2) in uint tint;
 uniform vec2 screen;
+uniform float caretFade;
 out vec2 uv;
 flat out vec4 ink;
 flat out int kind;
@@ -357,6 +360,7 @@ void main(){
  uv=(origin+d)/1024.;
  kind=origin.x<0. ? 1 : (origin.x>=1024. ? 2 : 0);
  ink=vec4((tint>>16u)&255u,(tint>>8u)&255u,tint&255u,255u-(tint>>24u))/255.;
+ if(origin.x==-3.) ink.a*=1.-caretFade;
  if(origin.x==-2.){
   kind=3;
   vec2 cells=vec2((tint>>16u)&255u,tint&65535u);
@@ -418,6 +422,9 @@ func (w *window) initGL() error {
 	s := C.CString("screen")
 	w.screen = C.glGetUniformLocation(p, s)
 	C.free(unsafe.Pointer(s))
+	s = C.CString("caretFade")
+	w.caretFade = C.glGetUniformLocation(p, s)
+	C.free(unsafe.Pointer(s))
 	s = C.CString("overview")
 	C.glUniform1i(C.glGetUniformLocation(p, s), 1)
 	C.free(unsafe.Pointer(s))
@@ -457,7 +464,7 @@ func (w *window) uploadMap(first int, pixels []byte) {
 	C.glTexSubImage2D(C.GL_TEXTURE_2D, 0, 0, C.int(first), mapCols, C.int(len(pixels)/mapStride), C.GL_RGBA, C.GL_UNSIGNED_BYTE, unsafe.Pointer(&pixels[0]))
 	C.glActiveTexture(C.GL_TEXTURE0)
 }
-func (w *window) batch(q []quad) {
+func (w *window) batch(q []quad, fade float32) {
 	width, height := w.pixelW, w.pixelH
 	if len(q) == 0 {
 		return
@@ -465,7 +472,15 @@ func (w *window) batch(q []quad) {
 	C.glViewport(0, 0, C.int(width), C.int(height))
 	C.glUniform2f(w.screen, C.float(width), C.float(height))
 	C.glBufferData(C.GL_ARRAY_BUFFER, C.GLsizeiptr(len(q)*28), unsafe.Pointer(&q[0]), C.GL_STREAM_DRAW)
-	C.glDrawArraysInstanced(C.GL_TRIANGLE_STRIP, 0, 4, C.int(len(q)))
+	w.batchCount = C.GLsizei(len(q))
+	w.drawBatch(fade)
+}
+func (w *window) drawBatch(fade float32) {
+	if w.lastFade != fade {
+		C.glUniform1f(w.caretFade, C.float(fade))
+		w.lastFade = fade
+	}
+	C.glDrawArraysInstanced(C.GL_TRIANGLE_STRIP, 0, 4, w.batchCount)
 }
 func (w *window) present() {
 	C.SDL_GL_SwapWindow(w.handle)

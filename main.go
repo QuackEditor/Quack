@@ -105,9 +105,7 @@ func run(ready *os.File) error {
 	}
 	for {
 		a.tick()
-		if a.paint {
-			a.render()
-		}
+		a.paintFrame(time.Now())
 		select {
 		case <-stop:
 			a.quit = true
@@ -123,7 +121,7 @@ func run(ready *os.File) error {
 			}
 			a.quit = false
 		}
-		timeout := a.wait()
+		timeout := a.blink.timeout(a.wait(), time.Now())
 		for i := 0; i < 64; i++ {
 			ev, ok := win.next(timeout)
 			if !ok {
@@ -139,6 +137,7 @@ func run(ready *os.File) error {
 				case windowResized, windowMoved:
 					win.rememberWindow(s)
 				case focusGained:
+					a.blink.restart()
 					if !a.focused {
 						a.checkDisk()
 						a.rebuild()
@@ -163,12 +162,17 @@ func run(ready *os.File) error {
 					a.quit = true
 				}
 			case evKey:
+				a.blink.restart()
 				a.paint = true
 				a.key(ev)
 			case evText:
+				a.blink.restart()
 				a.paint = true
 				a.typed(ev.key)
 			case evMouse, evDown, evUp, evWheel:
+				if ev.kind != evMouse {
+					a.blink.restart()
+				}
 				a.mouse(ev)
 			}
 			if a.quit {

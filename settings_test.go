@@ -39,9 +39,10 @@ func TestSettingsPage(t *testing.T) {
 	a.changeSetting(fontLigatures)
 	a.changeSetting(indentGuides)
 	a.changeSetting(smoothWheel)
+	a.changeSetting(smoothCaretBlink)
 	p, err := loadPreferences()
 	must(t, err)
-	if p != a.prefs || p.Theme != "Monokai" || p.FontFile != builtInMono || p.FontSize != 17 || p.LineHeight != 160 || p.LineNumbers || p.HighlightLine || p.FontLigatures || p.IndentGuides || p.SmoothScroll {
+	if p != a.prefs || p.Theme != "Monokai" || p.FontFile != builtInMono || p.FontSize != 17 || p.LineHeight != 160 || p.LineNumbers || p.HighlightLine || p.FontLigatures || p.IndentGuides || p.SmoothScroll || p.SmoothCaretBlink {
 		t.Fatal("saved preferences", p)
 	}
 	if a.name != "Monokai" || a.Font != 17 || a.lh != 28 || a.gutter() != 16 || a.monoName != "Go Mono" {
@@ -86,7 +87,7 @@ func TestSettingsDefaultsAndZoom(t *testing.T) {
 	must(t, os.WriteFile(path, []byte("{\"FontSize\":500,\"Theme\":\"missing\",\"LineHeight\":0}"), 0600))
 	p, err = loadPreferences()
 	must(t, err)
-	if p.FontSize != 36 || p.LineHeight != 120 || p.Theme != "QuEdit" || !p.LineNumbers || !p.FontLigatures || !p.IndentGuides || p.ScrollFactor != 0.30 || !p.OverscrollBounce || !p.ScrollPastEnd {
+	if p.FontSize != 36 || p.LineHeight != 120 || p.Theme != "QuEdit" || !p.LineNumbers || !p.FontLigatures || !p.IndentGuides || !p.SmoothCaretBlink || p.ScrollFactor != 0.30 || !p.OverscrollBounce || !p.ScrollPastEnd {
 		t.Fatal(p)
 	}
 }

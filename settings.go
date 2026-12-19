@@ -14,6 +14,7 @@ const (
 	showCurrent
 	fontLigatures
 	indentGuides
+	smoothCaretBlink
 	showMinimap
 	mapNarrower
 	mapWider
@@ -143,6 +144,8 @@ func (a *app) changeSetting(id setting) {
 		p.FontLigatures = !p.FontLigatures
 	case id == indentGuides:
 		p.IndentGuides = !p.IndentGuides
+	case id == smoothCaretBlink:
+		p.SmoothCaretBlink = !p.SmoothCaretBlink
 	case id == showMinimap:
 		p.Minimap = !p.Minimap
 	case id == mapNarrower:

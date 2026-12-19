@@ -53,6 +53,8 @@ type painter struct {
 	tabMask, selectionMask     box
 	cw, lh                     int
 	list                       []quad
+	blink                      caretBlink
+	hasCaret, splitFrame       bool
 }
 
 func chooseFont(paths ...string) (*opentype.Font, string) {
@@ -214,6 +216,7 @@ func (p *painter) cachePixels(w, h int, pixels []byte) box {
 		p.penY = p.nextY
 	}
 	if p.penY+h > 1024 {
+		p.splitFrame = true
 		p.flush()
 		p.resetAtlas()
 	}
@@ -296,5 +299,5 @@ func (p *painter) width(f *face, s string) int {
 	}
 	return n
 }
-func (p *painter) flush() { p.win.batch(p.list); p.list = p.list[:0] }
+func (p *painter) flush() { p.win.batch(p.list, p.blink.fade); p.list = p.list[:0] }
 func (p *painter) full()  { p.clip = box{0, 0, p.w, p.h} }

@@ -1,0 +1,142 @@
+package main
+
+import (
+	"math"
+	"testing"
+	"time"
+)
+
+func TestCaretPhases(t *testing.T) {
+	start := time.Unix(100, 0)
+	for _, smooth := range []bool{false, true} {
+		var b caretBlink
+		for _, test := range []struct {
+			ms         int
+			fade, hard float32
+		}{
+			{0, 0, 0}, {450, 0, 0}, {525, .5, 0}, {600, 1, 1},
+			{1050, 1, 1}, {1125, .5, 1}, {1200, 0, 0},
+			{3100, 1, 1}, {9600, 0, 0}, {10000, 0, 0}, {10900, 0, 0},
+		} {
+			now := start.Add(time.Duration(test.ms) * time.Millisecond)
+			old := b.fade
+			changed := b.advance(now, smooth)
+			want := test.hard
+			if smooth {
+				want = test.fade
+			}
+			if math.Abs(float64(b.fade-want)) > 0.001 || changed != (old != b.fade) {
+				t.Fatalf("smooth=%v at %d ms got %f, want %f", smooth, test.ms, b.fade, want)
+			}
+			if test.ms >= 10000 && !b.next.IsZero() {
+				t.Fatal("idle blink still scheduled")
+			}
+		}
+		b.restart()
+		now := start.Add(time.Minute)
+		b.advance(now, smooth)
+		if b.timeout(8, now) != 8 {
+			t.Fatal("blink delayed other work")
+		}
+		first := 600
+		if smooth {
+			first = 450
+		}
+		if b.timeout(1000, now) != first {
+			t.Fatal(b.next)
+		}
+		if !b.advance(now.Add(700*time.Millisecond), smooth) || b.fade != 1 {
+			t.Fatal("second cycle")
+		}
+		b.restart()
+		if !b.advance(now.Add(701*time.Millisecond), smooth) || b.fade != 0 {
+			t.Fatal("input did not restore caret")
+		}
+	}
+}
+
+func TestCaretWakeups(t *testing.T) {
+	for _, smooth := range []bool{false, true} {
+		var b caretBlink
+		start := time.Unix(1, 0)
+		b.advance(start, smooth)
+		now := start
+		frames := 0
+		for i := 0; !b.next.IsZero(); i++ {
+			if i > 200 {
+				t.Fatal("animation never stopped")
+			}
+			ms := b.timeout(500, now)
+			if ms < 1 {
+				t.Fatal("busy loop")
+			}
+			now = now.Add(time.Duration(ms) * time.Millisecond)
+			if b.advance(now, smooth) {
+				frames++
+			}
+		}
+		if now.Sub(start) != blinkIdle || b.fade != 0 || b.timeout(500, now) != 500 {
+			t.Fatal("idle state", now.Sub(start), b)
+		}
+		if !smooth && frames != 16 || smooth && (frames <= 16 || frames > 160) {
+			t.Fatal("unexpected repaint count", frames)
+		}
+	}
+}
+
+func TestCaretPixelCoverage(t *testing.T) {
+	for _, dpi := range []scale{1, 1.25, 1.5, 1.7, 2} {
+		p := painter{palette: &themes[0], scale: dpi, lh: 23, clip: box{0, 0, 300, 200}}
+		p.drawCaret(15, 27)
+		total := 0.0
+		x := dpi.px(15)
+		for _, q := range p.list {
+			if q.u != -3 || int(q.x) != x || int(q.y) != dpi.px(27) || int(q.h) != dpi.px(50)-dpi.px(27) {
+				t.Fatal("geometry", dpi, q)
+			}
+			total += float64(q.w) * float64(255-(q.color>>24)) / 255
+			x += int(q.w)
+		}
+		if !p.hasCaret || math.Abs(total-1.5*float64(dpi)) > 0.002 {
+			t.Fatal("width", dpi, total)
+		}
+		p.hasCaret = false
+		p.drawCaret(-50, 27)
+		p.drawCaret(15, 210)
+		if p.hasCaret {
+			t.Fatal("offscreen caret should not schedule animation")
+		}
+	}
+}
+
+func TestCaretAnimationPaused(t *testing.T) {
+	a := scrollApp()
+	a.focus, a.focused = "code", true
+	now := time.Unix(100, 0)
+	a.paintFrame(now)
+	if !a.blink.next.IsZero() {
+		t.Fatal("animated without a visible caret")
+	}
+	a.hasCaret = true
+	a.paintFrame(now)
+	if a.blink.next.IsZero() {
+		t.Fatal("missing initial deadline")
+	}
+	a.wheel.pos = &a.doc().row
+	a.paintFrame(now.Add(time.Second))
+	if !a.blink.next.IsZero() {
+		t.Fatal("animated during scrolling")
+	}
+	a.stopScroll()
+	a.drag = "select"
+	a.paintFrame(now.Add(2 * time.Second))
+	if !a.blink.next.IsZero() {
+		t.Fatal("animated during selection")
+	}
+	a.drag = ""
+	a.focused = false
+	a.paintFrame(now.Add(3 * time.Second))
+	if !a.blink.next.IsZero() {
+		t.Fatal("animated while unfocused")
+	}
+}

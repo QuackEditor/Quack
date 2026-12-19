@@ -129,6 +129,8 @@ Click the gear beside Minimize or press `Ctrl+,` to open Settings. Pick QuEdit, 
 
 QuEdit samples up to 1,024 lines and the first 100 columns of each line in the background. Colors are approximate. Scrolling reuses the cached overview.
 
+**Smooth caret blinking** fades the 1.5 px text caret in and out over a 1.2 second cycle. Turn it off for a sharp blink. In either mode, the caret stays visible while you type or scroll and rests fully visible after 10 seconds of inactivity.
+
 **Smooth scrolling** eases wheel and trackpad input toward the target. At the default **Smoothing factor** of 0.30, QuEdit moves 30% of the remaining distance every 1/60 second, adjusting for the display refresh rate. Drag the slider or use the minus and plus buttons for 0.01 steps. Higher values respond faster. At 1.00 movement is immediate. At 0.00 QuEdit keeps moving at 15 pixels per second so scrolling never freezes. Turn smoothing off for direct tracking.
 
 **Overscroll bounce** lets you pull past an edge with increasing resistance. The content springs back when you stop. This works independently of smoothing and never changes the saved position beyond the edge.

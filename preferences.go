@@ -13,20 +13,20 @@ import (
 )
 
 type preferences struct {
-	Theme, FontFile                          string
-	FontSize, LineHeight                     int
-	LineNumbers, HighlightLine, SmoothScroll bool
-	FontLigatures, IndentGuides              bool
-	Minimap                                  bool
-	MinimapWidth                             int
-	ScrollFactor                             float64
-	OverscrollBounce, ScrollPastEnd          bool
+	Theme, FontFile                               string
+	FontSize, LineHeight                          int
+	LineNumbers, HighlightLine, SmoothScroll      bool
+	FontLigatures, IndentGuides, SmoothCaretBlink bool
+	Minimap                                       bool
+	MinimapWidth                                  int
+	ScrollFactor                                  float64
+	OverscrollBounce, ScrollPastEnd               bool
 }
 
 func defaults() preferences {
 	return preferences{
 		Theme: themes[0].name, FontSize: 16, LineHeight: 150, LineNumbers: true, HighlightLine: true,
-		FontLigatures: true, IndentGuides: true, Minimap: true, MinimapWidth: 104,
+		FontLigatures: true, IndentGuides: true, SmoothCaretBlink: true, Minimap: true, MinimapWidth: 104,
 		SmoothScroll: true, ScrollFactor: 0.30, OverscrollBounce: true, ScrollPastEnd: true,
 	}
 }

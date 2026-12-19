@@ -4,6 +4,8 @@ A small Go code editor for Linux. Click a file in the tree to open it. Type in t
 
 ## Build and run
 
+The editor and its tests live in [cmd/qe](../cmd/qe). Run `make` from the repository root to build `./qe`, or use `go run ./cmd/qe .` to open the current folder directly.
+
 Use Go 1.21 or newer with cgo, a C compiler, pkg-config, SDL2, X11, Xext, XInput, HarfBuzz and FreeType development headers, OpenGL 3.3 and ripgrep. On Ubuntu with Go already installed, the build and run commands are
 
 ```sh
@@ -21,7 +23,7 @@ The window title shows just the project folder name. If you open a file, its par
 
 Run `./qe -version` to check the release version. Local builds report `dev` by default.
 
-Run `./qe -install-desktop` to add QuEdit to your Linux applications menu. The launcher uses the binary in this folder and opens this folder when launched without a file. Run the command again if you move the binary. The toolbar, window and launcher use the yellow and orange duck from [qe.svg](../qe.svg) across all themes.
+Run `./qe -install-desktop` to add QuEdit to your Linux applications menu. The launcher uses the binary in this folder and opens this folder when launched without a file. Run the command again if you move the binary. The toolbar, window and launcher use the yellow and orange duck from [qe.svg](../cmd/qe/qe.svg) across all themes.
 
 ## Editing
 
@@ -175,8 +177,8 @@ Run `make test` for race-checked unit and integration tests plus Go vet. The opt
 
 ```sh
 scratch=$(mktemp -d)
-QE_GENERATE_FIXTURE="$scratch/project" go test -run '^TestGenerateFixture$' -count=1
-QE_BENCH="$scratch/project" go test -run '^TestGPU$' -count=1 -v
+QE_GENERATE_FIXTURE="$scratch/project" go test ./cmd/qe -run '^TestGenerateFixture$' -count=1
+QE_BENCH="$scratch/project" go test ./cmd/qe -run '^TestGPU$' -count=1 -v
 ```
 
 The benchmark reports time through buffer swap, frame intervals during search and resident memory on Linux. Check the renderer name to distinguish hardware from software rendering. The benchmark leaves the generated project in the scratch directory for repeat runs.

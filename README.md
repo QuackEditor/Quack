@@ -14,13 +14,14 @@
   <a href="docs/guide.md#build-and-run">Build from source</a>
 </p>
 
-![QuEdit editing its own duck icon in logo.go with the file tree, seven visible tabs and Git status](docs/quedit.png)
+![QuEdit showing indentation guides in minimap.go and the visible lines highlighted in the minimap](docs/quedit.png)
 
 Open a folder with `qe .` and get your terminal prompt back. Click a file to preview it and start typing to keep the tab.
 Close the window whenever you like. Your tabs, scroll positions and unsaved edits come back when you reopen the folder.
 
 - 🔎 Search the whole project with `Ctrl+Shift+F`, including unsaved edits.
 - ✍️ Edit several places at once with `Alt+click` or `Ctrl+D`.
+- 🗺️ Jump to any part of a file with the [minimap](docs/guide.md#settings) and follow nested code with indent guides.
 - 🎨 Get [syntax highlighting](docs/guide.md#syntax-highlighting) for HTML, CSS, Markdown, JavaScript, TypeScript, JSX and TSX.
 - ⚡ Scroll through large files with GPU-rendered text and background indexing.
 
@@ -41,15 +42,17 @@ Run `./quedit/qe path/to/file.go` to open a file directly. See the [guide](docs/
 
 ## 📏 Footprint
 
-The Linux x86-64 executable is **4.13 MiB** in v0.1.1. The table shows our **v0.1.0** measurements.
+The [v0.1.3](https://github.com/quedit/quedit/releases/tag/v0.1.3) executable is **4.40 MiB** on x86-64 and **4.08 MiB** on ARM64.
 
-| Executable | Private RAM | Resident RAM | Idle CPU |
-| ---: | ---: | ---: | ---: |
-| 4.07 MiB | 30.9–31.7 MiB | 91.7–92.6 MiB | 0.23–0.27% of one core |
+| Linux x86-64 build | Private RAM | Resident RAM | Idle CPU (one core) |
+| --- | ---: | ---: | ---: |
+| Release download | 32.8 MiB | 94.1 MiB | 0.20% |
+| Local build | 33.1 MiB | 94.6 MiB | 0.20% |
 
-Two 60-second idle runs with `main.go` open on Ubuntu 24.04 x86-64 and Intel HD 520 graphics.
-One used a local build and one used the 0.1.0 download. Each run measured median RAM and
-average CPU including Git checks. Resident RAM includes private and shared pages.
+We left each build idle for 60 seconds with QuEdit’s `main.go` open, the minimap and indent guides enabled,
+and a 2021 × 1191 window on Ubuntu 24.04 (X11, Intel HD 520).
+RAM is the median of one sample per second. Resident RAM includes private and shared pages.
+CPU is the average over the full minute, including Git checks.
 
 ---
 

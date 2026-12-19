@@ -14,13 +14,19 @@
   <a href="docs/guide.md#build-and-run">Build from source</a>
 </p>
 
-[Watch the QuEdit tour](https://github.com/quedit/quedit#readme)
+https://github.com/user-attachments/assets/08f57ffc-0c55-495e-b64b-bda33341d797
+
+<p align="center">
+  36-second tour · 1080p · 60 fps · Unmute for sound
+</p>
 
 Open a folder with `qe .` and get your terminal prompt back. Click a file to preview it and start typing to keep the tab.
 Close the window whenever you like. Your tabs, scroll positions and unsaved edits come back when you reopen the folder.
 
-- 🔎 Search the whole project with `Ctrl+Shift+F`, including unsaved edits.
+- 🔎 Search the whole project with `Ctrl+Shift+F`, including unsaved text edits. Press `F4` to jump to the next match.
+- ⌨️ Open the command palette with `Ctrl+Shift+P` to move, duplicate or sort lines.
 - ✍️ Edit several places at once with `Alt+click` or `Ctrl+D`.
+- 🔢 Edit [binary files](docs/guide.md#binary-files) in hex or ASCII.
 - 🗺️ Jump to any part of a file with the [minimap](docs/guide.md#settings) and follow nested code with indent guides.
 - 🎨 Get [syntax highlighting](docs/guide.md#syntax-highlighting) for HTML, SVG, CSS, Markdown, JavaScript, TypeScript, JSX and TSX.
 - ⚡ Scroll through large files with GPU-rendered text and background indexing.
@@ -42,17 +48,24 @@ Run `./quedit/qe path/to/file.go` to open a file directly. See the [guide](docs/
 
 ## 📏 Footprint
 
-The [v0.1.3](https://github.com/quedit/quedit/releases/tag/v0.1.3) executable is **4.40 MiB** on x86-64 and **4.08 MiB** on ARM64.
+The [v0.2.0](https://github.com/quedit/quedit/releases/tag/v0.2.0) executable is **4.52 MiB** on x86-64 and **4.15 MiB** on ARM64.
 
 | Linux x86-64 build | Private RAM | Resident RAM | Idle CPU (one core) |
 | --- | ---: | ---: | ---: |
-| Release download | 32.8 MiB | 94.1 MiB | 0.20% |
-| Local build | 33.1 MiB | 94.6 MiB | 0.20% |
+| [GitHub Actions](https://github.com/quedit/quedit/actions/runs/50436817564) | 31.3 MiB | 94.9 MiB | 0.22% |
+| Local build | 31.1 MiB | 94.7 MiB | 0.18% |
 
-We left each build idle for 60 seconds with QuEdit’s `main.go` open, the minimap and indent guides enabled,
+We tested two builds of the v0.2.0 editor source with QuEdit’s `main.go` open, the minimap and indent guides on,
 and a 2021 × 1191 window on Ubuntu 24.04 (X11, Intel HD 520).
-RAM is the median of one sample per second. Resident RAM includes private and shared pages.
+After 12 seconds of warmup, we measured each idle window for one minute.
+RAM is the median of 60 one-second samples. Resident RAM includes private and shared pages.
 CPU is the average over the full minute, including Git checks.
+
+<a name="support"></a>
+
+## ☕ Support
+
+<a href="https://www.buymeacoffee.com/stagas"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy me a coffee" width="181" height="50"></a>
 
 ---
 

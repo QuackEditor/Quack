@@ -123,7 +123,7 @@ func (a *app) codeView() {
 	// Allow one pixel either side for fractional scroll at the clip edge.
 	h := a.changes.open
 	firstRow := s.index(topBar - 1)
-	kind := syntaxFor(a.activeName())
+	kind, _ := d.languageFor(a.activeName())
 	state := d.syntaxAt(kind, h.sourceLine(firstRow), a.palette)
 	var guides guideRun
 	var selection selectionRun
@@ -161,7 +161,7 @@ func (a *app) codeView() {
 		a.clip = box{x0 - 2, topBar, right - x0 + 2, s.height}
 		// Finish short lines even when partially hidden, so horizontal
 		// scrolling cannot change the syntax of the next row.
-		context := kind != plainCode && end-left <= syntaxLineLimit
+		context := d.syntax != nil && end-left <= syntaxLineLimit
 		from := left
 		var b []byte
 		if context {
@@ -199,7 +199,7 @@ func (a *app) codeView() {
 			}
 		}
 		next := a.drawCodeRow(line, b, x, x0, baseline, size, state, from == left)
-		if kind != plainCode {
+		if d.syntax != nil {
 			if context {
 				state = next
 			}

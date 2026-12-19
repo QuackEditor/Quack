@@ -31,7 +31,7 @@ Close the window whenever you like. Your tabs, scroll positions and unsaved edit
 - ✍️ Add cursors with `Alt+click`, `Ctrl+D` or `Ctrl+Alt+↑/↓`. Use **Paste One Line per Cursor** to give each cursor different text.
 - 🔢 Edit [binary files](docs/guide.md#binary-files) in hex or ASCII.
 - 🗺️ Jump to any part of a file with the [minimap](docs/guide.md#settings) and follow nested code with indent guides.
-- 🎨 Get [syntax highlighting](docs/guide.md#syntax-highlighting) for HTML, SVG, CSS, Markdown, JavaScript, TypeScript, JSX and TSX.
+- 🎨 Get [syntax highlighting](docs/guide.md#syntax-highlighting) for JavaScript, TypeScript, HTML, CSS and Markdown. The source build adds Rust, Go, Python, C, C++, C#, Java, Swift and more.
 - ⚡ Scroll through large files with GPU-rendered text and background indexing. Press `Ctrl+G` and enter `75%` to jump three quarters of the way through.
 
 <a name="downloads"></a>

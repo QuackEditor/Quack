@@ -32,6 +32,7 @@ type document struct {
 	disk        os.FileInfo
 	root, saved *tree
 	syntax      *syntaxCache
+	language    detectedLanguage
 	mapEdits    *mapEdits
 	carets      []cursor
 	undo, redo  []revision

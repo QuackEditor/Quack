@@ -258,11 +258,23 @@ Install **Noto Color Emoji** for color emoji in code, tabs, search and the file 
 
 ## Syntax highlighting
 
-QuEdit highlights JavaScript and TypeScript keywords, calls, regular expressions, template strings and types. In JSX and TSX, it distinguishes components, HTML tags, props and expressions inside braces.
+QuEdit detects the language when you open or rename a file. Check the status bar to see what it picked. The source build covers the languages in the [2026 Stack Overflow Developer Survey](https://survey.stackoverflow.co/2026/technology/data) with lightweight rules for keywords, types, literals, comments and calls.
 
-HTML and SVG support embedded CSS and JavaScript. Markdown highlights headings, lists, emphasis, links and code. Add a language after the opening fence, such as `js`, `ts`, `jsx`, `tsx`, `html`, `svg` or `css`, to highlight the code inside. Other files use general code highlighting.
+| Area | Languages and formats |
+| --- | --- |
+| Systems | C, C++, Go, Rust, Zig, Assembly, Odin, Ada, Objective-C |
+| Applications | C#, Java, Swift, Kotlin, Dart, Scala, Groovy, F#, Visual Basic, VBA, Delphi, GDScript |
+| Scripting | Python, MicroPython, Bash and other shells, PowerShell, PHP, Ruby, Lua, Perl, Nix |
+| Data and science | SQL, R, MATLAB, Julia, Fortran, Mojo |
+| Web | JavaScript, TypeScript, JSX, TSX, HTML, CSS, SVG, XML, Vue, Svelte, Markdown |
+| Other languages | Clojure, COBOL, Elixir, Elm, Erlang, Gleam, Haskell, Lisp, OCaml, Prolog, Solidity, GLSL |
+| Configuration | JSON, YAML, TOML, Dockerfile, Makefile |
 
-Highlighting reads a limited amount of nearby text to keep large files fast. A jump into a long comment or code block can miss its opening marker. Lines over 1 KiB are highlighted near the visible columns only.
+Scripts without a recognized extension can use a shebang such as `#!/usr/bin/env python3`. MicroPython uses Python rules. For ambiguous extensions, QuEdit checks the first 512 bytes for Objective-C markers in `.m` files and Prolog rules in `.pl` files. The defaults are MATLAB and Perl.
+
+HTML and SVG support embedded CSS and JavaScript. Markdown highlights headings, lists, emphasis, links and code. Give a fenced block a language tag such as `rust`, `go`, `python`, `cpp`, `c#`, `swift` or `tsx` to highlight the code inside.
+
+Highlighting is approximate. QuEdit looks back at most 8 KiB for context, so a jump into a long comment or code block can miss its opening marker. Lines over 1 KiB are highlighted near the visible columns only. Unknown file types keep general code highlighting.
 
 ## Drafts and recovery
 

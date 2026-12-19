@@ -15,30 +15,11 @@ const (
 	tsxCode
 )
 
-func syntaxFor(name string) syntaxKind {
-	switch fileType(name) {
-	case "HTML", "SVG":
-		return htmlCode
-	case "CSS":
-		return cssCode
-	case "Markdown":
-		return markdown
-	case "JavaScript":
-		return jsCode
-	case "TypeScript":
-		return tsCode
-	case "JSX":
-		return jsxCode
-	case "TSX":
-		return tsxCode
-	}
-	return plainCode
-}
-
 // Only lexical state crosses line boundaries, never text or theme colors.
 type syntax struct {
 	kind                          syntaxKind
 	fence, linkEnd                byte
+	lex                           lexState
 	fenceLen                      int
 	inTag, attrValue, htmlComment bool
 	quote                         byte
@@ -65,10 +46,18 @@ func (c *syntaxCache) remember(line int, s syntax) {
 	row.line, row.state = line, s
 }
 
+func (kind syntaxKind) multiline() bool {
+	if kind <= tsxCode {
+		return kind != plainCode
+	}
+	l := &languages[kind]
+	return l.comments.open != "" || l.flags&(backtick|tripleSingle|tripleDouble) != 0
+}
+
 func (d *document) syntaxAt(kind syntaxKind, line int, p *palette) syntax {
-	if kind == plainCode {
+	if !kind.multiline() {
 		d.syntax = nil
-		return syntax{}
+		return syntax{kind: kind}
 	}
 	if d.syntax == nil {
 		d.syntax = &syntaxCache{}
@@ -103,6 +92,11 @@ func (d *document) syntaxAt(kind syntaxKind, line int, p *palette) syntax {
 		if len(row) > syntaxLineLimit {
 			continue
 		}
+		// During lookback we need only the state at the next newline.
+		// Markdown and web lexers have their own cross-line transitions.
+		if kind >= goCode && s.lex.span == 0 && !kind.mayOpenSpan(row) {
+			continue
+		}
 		first := true
 		for len(row) > 0 {
 			n, _ := s.next(p, row, first)
@@ -126,8 +120,10 @@ func (s *syntax) next(p *palette, b []byte, first bool) (int, ink) {
 		return s.md(p, b, first)
 	case jsCode, tsCode, jsxCode, tsxCode:
 		return s.js.next(p, b, s.kind)
+	case plainCode:
+		return p.token(b)
 	}
-	return p.token(b)
+	return s.lex.next(p, b, s.kind, first)
 }
 
 func space(c byte) bool { return c == ' ' || c == '\t' || c == '\r' }

@@ -2,9 +2,7 @@ package main
 
 import (
 	"fmt"
-	"path/filepath"
 	"strconv"
-	"strings"
 )
 
 const statusHeight = 28
@@ -23,32 +21,6 @@ func (a *app) contentBottom() int {
 		return a.h - statusHeight
 	}
 	return a.h
-}
-
-var fileTypes = map[string]string{
-	".go": "Go", ".js": "JavaScript", ".jsx": "JSX", ".ts": "TypeScript", ".tsx": "TSX",
-	".mts": "TypeScript", ".cts": "TypeScript",
-	".mjs": "JavaScript", ".cjs": "JavaScript", ".py": "Python", ".rb": "Ruby", ".php": "PHP",
-	".rs": "Rust", ".java": "Java", ".c": "C", ".cpp": "C++", ".h": "C/C++", ".hpp": "C++", ".cs": "C#",
-	".sh": "Shell", ".bash": "Bash", ".zsh": "Zsh", ".html": "HTML", ".htm": "HTML", ".css": "CSS", ".scss": "SCSS",
-	".json": "JSON", ".xml": "XML", ".svg": "SVG", ".md": "Markdown", ".markdown": "Markdown", ".toml": "TOML", ".yaml": "YAML",
-	".yml": "YAML", ".sql": "SQL", ".lua": "Lua", ".zig": "Zig", ".swift": "Swift", ".kt": "Kotlin",
-	".glsl": "GLSL", ".vue": "Vue", ".svelte": "Svelte", ".txt": "Plain text",
-}
-
-func fileType(name string) string {
-	switch filepath.Base(name) {
-	case "go.mod", "go.sum", "go.work":
-		return "Go"
-	case "Makefile", "GNUmakefile":
-		return "Makefile"
-	case "Dockerfile":
-		return "Dockerfile"
-	}
-	if lang := fileTypes[strings.ToLower(filepath.Ext(name))]; lang != "" {
-		return lang
-	}
-	return "Plain text"
 }
 
 func fileSize(n int) string {
@@ -197,7 +169,8 @@ func (a *app) drawStatus() {
 		right -= measure(text) + 20
 		a.note(right+10, mid+4, text, a.blue)
 	} else {
-		field(fileType(t.Name))
+		_, languageName := d.languageFor(t.Name)
+		field(languageName)
 		if d.eol == "\r\n" {
 			field("CRLF")
 		} else {

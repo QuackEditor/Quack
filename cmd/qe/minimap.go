@@ -28,7 +28,8 @@ type mapKey struct {
 }
 
 func (a *app) mapKey(d *document) mapKey {
-	k := mapKey{root: d.root, palette: a.palette, kind: syntaxFor(a.activeName()), size: d.indent.size(), count: d.root.lines()}
+	kind, _ := d.languageFor(a.activeName())
+	k := mapKey{root: d.root, palette: a.palette, kind: kind, size: d.indent.size(), count: d.root.lines()}
 	if h := a.changes.open; h != nil {
 		k.hunk, k.before = *h, a.changes.before
 		k.count += h.removed + 1

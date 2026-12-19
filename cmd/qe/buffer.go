@@ -277,6 +277,7 @@ type source struct {
 	memory       []byte
 	size         int
 	binary       bool
+	hint         languageHint
 	ready        chan indexResult
 	indexStarted bool
 	mu           sync.Mutex
@@ -326,6 +327,7 @@ func openSource(path string, forceBinary bool) (*source, os.FileInfo, error) {
 		s.binary = true
 		return s, st, nil
 	}
+	s.hint = sniffLanguage(sample)
 	pages := (s.size + pageSize - 1) / pageSize
 	s.pageIndex, err = s.index(min(pages, initialPages))
 	if err != nil {

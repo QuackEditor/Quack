@@ -28,21 +28,12 @@ func (s *syntax) markdownFence(b []byte) bool {
 		return true
 	}
 	*s = syntax{fence: b[0], fenceLen: n}
-	lang := info[:nameEnd(info)]
-	switch {
-	case bytes.EqualFold(lang, []byte("html")), bytes.EqualFold(lang, []byte("svg")):
-		s.kind = htmlCode
-	case bytes.EqualFold(lang, []byte("css")):
-		s.kind = cssCode
-	case bytes.EqualFold(lang, []byte("js")), bytes.EqualFold(lang, []byte("javascript")):
-		s.kind = jsCode
-	case bytes.EqualFold(lang, []byte("ts")), bytes.EqualFold(lang, []byte("typescript")):
-		s.kind = tsCode
-	case bytes.EqualFold(lang, []byte("jsx")):
-		s.kind = jsxCode
-	case bytes.EqualFold(lang, []byte("tsx")):
-		s.kind = tsxCode
+	// Include punctuation in fence labels such as c++, c# and objective-c.
+	end := 0
+	for end < len(info) && !space(info[end]) && info[end] != '{' {
+		end++
 	}
+	s.kind = fenceKind(info[:end])
 	return true
 }
 

@@ -119,10 +119,9 @@ func (a *app) drawButtons() {
 		x := b.x + b.w/2
 		color := a.dim
 		over := a.tabRow.drag == nil && a.drag == "" && !a.popupOpen() && b.has(a.mx, a.my) && (!a.confirming() || button >= minimizeButton)
-		if button == saveButton || button == saveAllButton {
-			if over && a.focused && a.pressed == noButton {
-				hover = button
-			}
+		save := button == saveButton || button == saveAllButton
+		if save && over && a.focused && a.pressed == noButton {
+			hover = button
 		}
 		if over {
 			fill := a.hover
@@ -131,14 +130,17 @@ func (a *app) drawButtons() {
 				fill = a.active
 			}
 			if button == closeButton {
-				fill, color = a.red.opacity(36), a.red
+				fill, color = 0xc13e50, 0xffffff
 				if a.pressed == button {
-					fill = a.red.opacity(65)
+					fill = 0x9c3040
 				}
 			}
-			a.rounded(box{b.x + 2, topBar/2 - 14, b.w - 4, 28}, 5, fill)
-		}
-		if button == settingsButton && a.settings != nil {
+			if save {
+				a.rounded(box{b.x + 2, topBar/2 - 14, b.w - 4, 28}, 5, fill)
+			} else {
+				a.fill(b.x, b.y, b.w, b.h, fill)
+			}
+		} else if button == settingsButton && a.settings != nil {
 			color = a.blue
 		}
 		switch button {

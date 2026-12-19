@@ -67,11 +67,34 @@ func (a *app) mouse(e event) {
 		}
 		return
 	}
+	// A scrollbar owns motion until its button is released. Skip hover
+	// hit tests even when crossing a dialog, the split or a window edge.
+	if a.drag != "" {
+		if list, at := a.draggedList(y); list.pos != nil {
+			switch e.kind {
+			case evMouse:
+				a.dragList(list, at)
+				a.paint = true
+				return
+			case evDown:
+				return
+			case evUp:
+				if e.button != a.dragButton {
+					return
+				}
+				a.drag = ""
+				a.paint = true
+				// Refresh the hover and cursor at the release position now.
+				e.kind = evMouse
+			}
+		}
+	}
 	if a.settings == nil && a.statusMouse(e, wasY) {
 		return
 	}
 	doubleClick := e.button == 1 && e.clicks == 2
 	if e.kind == evDown {
+		a.dragButton = e.button
 		quick := a.quickClick
 		a.quickClick = ""
 		if logoArea.has(x, y) {
@@ -96,9 +119,6 @@ func (a *app) mouse(e event) {
 		return
 	}
 	if e.kind == evUp {
-		if a.drag == "minimap" || a.drag == "scroll" || a.drag == "sideScroll" {
-			a.paint = true
-		}
 		a.drag = ""
 		if e.button == 1 && a.pressed != noButton {
 			a.releaseButton(x, y)
@@ -121,7 +141,7 @@ func (a *app) mouse(e event) {
 			icon = cursorText
 		case region == editorScrollbar || x < a.Width && a.sidebarTrack(a.sidebarList()).has(x, y):
 			icon = cursorArrow
-		case hit != nil || region == editorMinimap || a.drag == "minimap":
+		case hit != nil || region == editorMinimap:
 			icon = cursorHand
 		case virtual:
 			icon = cursorArrow
@@ -144,12 +164,6 @@ func (a *app) mouse(e event) {
 				}
 				d.carets[len(d.carets)-1].Head = a.at(x, y)
 			}
-		case "scroll", "minimap":
-			if d != nil {
-				a.dragList(a.editorList(), y)
-			}
-		case "sideScroll":
-			a.dragList(a.sidebarList(), y)
 		case "search":
 			a.inputPos(&a.search, x-a.searchBox().x-1)
 		case "":

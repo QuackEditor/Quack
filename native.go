@@ -59,12 +59,7 @@ static int pollInput(Input *r, int timeout, SDL_Window *win, Frame *frame) {
  case SDL_TEXTINPUT:SDL_strlcpy(r->text,e.text.text,64);break;
  case SDL_MOUSEBUTTONDOWN:case SDL_MOUSEBUTTONUP:
   r->x=e.button.x;r->y=e.button.y;r->clicks=e.button.clicks;r->button=e.button.button;break;
- case SDL_MOUSEMOTION: {
-  r->x=e.motion.x;r->y=e.motion.y;
-  SDL_Point p = { r->x, r->y };
-  r->hit = frame ? frameHit(win,&p,frame) : SDL_HITTEST_NORMAL;
-  break;
- }
+ case SDL_MOUSEMOTION:r->x=e.motion.x;r->y=e.motion.y;break;
  case SDL_MOUSEWHEEL:
   r->continuous=e.wheel.which==QE_XI_SCROLL;
   r->scrollX=e.wheel.preciseX;r->scrollY=e.wheel.preciseY;
@@ -75,6 +70,10 @@ static int pollInput(Input *r, int timeout, SDL_Window *win, Frame *frame) {
   SDL_GetMouseState(&r->x,&r->y);
 #endif
   break;
+ }
+ if(e.type==SDL_MOUSEMOTION || e.type==SDL_MOUSEBUTTONUP){
+  SDL_Point p = { r->x, r->y };
+  r->hit = frame ? frameHit(win,&p,frame) : SDL_HITTEST_NORMAL;
  }
  return 1;
 }
@@ -154,7 +153,7 @@ func (w *window) next(ms int) (event, bool) {
 		e.continuous = r.continuous != 0
 	} else if e.kind == evKey || e.kind == evText {
 		e.key = C.GoString(&r.text[0])
-	} else if e.kind == evMouse {
+	} else if e.kind == evMouse || e.kind == evUp {
 		switch r.hit {
 		case C.SDL_HITTEST_RESIZE_LEFT, C.SDL_HITTEST_RESIZE_RIGHT:
 			e.resizeCursor = cursorWE

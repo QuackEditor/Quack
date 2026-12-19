@@ -54,7 +54,7 @@ type app struct {
 	drag                       string
 	wheel                      wheelMotion
 	gesture                    scrollGesture
-	grab                       int
+	grab, dragButton           int
 	notice                     string
 	until, checkpoint          time.Time
 	paint, quit, focused       bool

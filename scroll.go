@@ -110,6 +110,23 @@ func (a *app) startDrag(s scrollList, y int, mode string) {
 		a.dragList(s, y)
 	}
 }
+
+func (a *app) draggedList(y int) (scrollList, int) {
+	switch a.drag {
+	case "scroll", "minimap":
+		if a.doc() != nil {
+			return a.editorList(), y
+		}
+	case "sideScroll":
+		return a.sidebarList(), y
+	case "settings":
+		return a.pageScroll(), y
+	case "fonts":
+		return a.fontList(), y - a.settings.menu.y + bar
+	}
+	return scrollList{}, y
+}
+
 func (a *app) dragList(s scrollList, y int) {
 	start, h := s.thumb()
 	// A single thumb pixel can represent thousands of lines. Moving

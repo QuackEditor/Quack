@@ -187,10 +187,6 @@ func (a *app) settingsMouse(e event) {
 		a.win.pointer(icon)
 		if s.pressed == factorSlider {
 			s.dragFactor = s.factorAt(x)
-		} else if a.drag == "settings" {
-			a.dragList(a.pageScroll(), y)
-		} else if a.drag == "fonts" {
-			a.dragList(a.fontList(), y-s.menu.y+bar)
 		}
 	case evDown:
 		if e.button != 1 {

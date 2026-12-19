@@ -40,22 +40,62 @@ func TestFastHoverTransitions(t *testing.T) {
 	move(code, y, cursorText, true)
 }
 
-func TestScrollbarReleaseOutsideTrack(t *testing.T) {
+func TestScrollDragCursor(t *testing.T) {
 	a := scrollApp()
 	a.win = &window{}
 	for _, tc := range []struct {
-		x    int
-		drag string
-	}{{a.Width - 6, "sideScroll"}, {a.w - 6, "scroll"}} {
+		x, icon int
+		drag    string
+	}{
+		{a.Width - 6, cursorArrow, "sideScroll"},
+		{a.w - 6, cursorArrow, "scroll"},
+		{a.codeRight() + 8, cursorHand, "minimap"},
+	} {
+		a.mouse(event{kind: evMouse, x: tc.x, y: bar + 6})
 		a.mouse(event{kind: evDown, x: tc.x, y: bar + 6, button: 1})
-		if a.drag != tc.drag {
+		if a.drag != tc.drag || a.win.cursor != tc.icon {
 			t.Fatal("missed scrollbar", tc.drag)
 		}
-		a.mouse(event{kind: evMouse, x: a.codeX() + 60, y: bar + 40})
+		for _, x := range []int{50, a.Width, a.w - 6, a.codeRight() + 10, a.codeX() + 60} {
+			a.mouse(event{kind: evMouse, x: x, y: bar + 40})
+			if a.win.cursor != tc.icon {
+				t.Fatal("cursor changed during drag", tc.drag, x)
+			}
+		}
+		a.mouse(event{kind: evUp, x: a.mx, y: a.my, button: 3})
+		if a.drag != tc.drag {
+			t.Fatal("unrelated release ended drag", tc.drag)
+		}
 		a.paint = false
 		a.mouse(event{kind: evUp, x: a.mx, y: a.my, button: 1})
-		if a.drag != "" || !a.paint {
-			t.Fatal("stale scrollbar highlight", tc.drag)
+		if a.drag != "" || !a.paint || a.win.cursor != cursorText {
+			t.Fatal("stale scrollbar highlight or cursor", tc.drag)
+		}
+	}
+}
+
+func TestSettingsScrollDragCursor(t *testing.T) {
+	a := scrollApp()
+	a.win = &window{}
+	a.settings = &settingsPage{height: 800, menu: box{80, bar + 20, 200, 90}, fonts: make([]fontChoice, 20)}
+	for _, open := range []bool{false, true} {
+		a.settings.open = open
+		x, y := a.w-6, bar+6
+		if open {
+			x, y = 274, bar+26
+		}
+		a.mouse(event{kind: evMouse, x: x, y: y})
+		grabbed := a.win.cursor
+		a.mouse(event{kind: evDown, x: x, y: y, button: 1})
+		e := event{kind: evMouse, x: a.w - 1, y: y + 40, resizeCursor: cursorWE}
+		a.mouse(e)
+		if a.drag == "" || a.win.cursor != grabbed {
+			t.Fatal("settings scrollbar lost cursor", open)
+		}
+		e.kind, e.button = evUp, 1
+		a.mouse(e)
+		if a.drag != "" || a.win.cursor != cursorWE {
+			t.Fatal("missed resize cursor on release", open)
 		}
 	}
 }

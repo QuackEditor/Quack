@@ -1,12 +1,12 @@
 # QuEdit guide
 
-A small Go code editor for Linux. Click a file in the tree to open it. Type in the top left field to search the project. Press `Esc` to return to the same tree position.
+QuEdit is a small Go code editor for [Linux, macOS, Windows and FreeBSD](../README.md#downloads). Click a file in the tree to open it. Type in the top left field to search the project. Press `Esc` to return to the same tree position.
 
 ## Build and run
 
-The editor and its tests live in [cmd/qe](../cmd/qe). Run `make` from the repository root to build `./qe`, or use `go run ./cmd/qe .` to open the current folder directly.
+The editor and its tests live in [cmd/qe](../cmd/qe). On Linux, run `make` from the repository root to build `./qe`, or use `go run ./cmd/qe .` to open the current folder directly.
 
-Use Go 1.21 or newer with cgo, a C compiler, pkg-config, SDL2, X11, Xext, XInput, HarfBuzz and FreeType development headers, OpenGL 3.3 and ripgrep. On Ubuntu with Go already installed, the build and run commands are
+For a Linux build, use Go 1.21 or newer with cgo, a C compiler, pkg-config, SDL2, X11, Xext, XInput, HarfBuzz and FreeType development headers, OpenGL 3.3 and ripgrep. On Ubuntu with Go already installed, the build and run commands are
 
 ```sh
 sudo apt install build-essential pkg-config libsdl2-dev libgl-dev libx11-dev libxext-dev libxi-dev ripgrep xdg-utils \
@@ -17,7 +17,7 @@ make
 ./qe /path/to/file.go
 ```
 
-QuEdit returns your shell prompt after the first frame. You can close the terminal and keep editing. Use `qe -wait .` to keep the command running until you close the editor. The `-trace` option also stays in the foreground and prints the GPU name, drawable size, scaling and timings through the first buffer swap.
+On Linux, macOS and FreeBSD, QuEdit returns your shell prompt after the first frame. You can close the terminal and keep editing. Use `qe -wait .` to keep the command running until you close the editor. The `-trace` option also stays in the foreground and prints the GPU name, drawable size, scaling and timings through the first buffer swap.
 
 The window title shows just the project folder name. If you open a file, its parent becomes the project. QuEdit restores the last session for that folder, including the window size and position from normal windowed mode. Only one instance can own a project's session at a time. Use `-maximized` or `-fullscreen` before the path to change the window size.
 
@@ -37,7 +37,7 @@ Right-click a file or folder to choose **New file**, **New folder**, **Rename** 
 
 **Duplicate** suggests an unused name and copies the saved contents in the background. Unsaved edits stay with the original. Folder copies include hidden files, skip `.git` and preserve symbolic links without following them.
 
-Choose **Delete** and confirm **Move to Trash** to send a file or an entire folder to the system Trash. Press Esc to cancel. QuEdit uses `gio trash` and leaves the item in place if Trash is unavailable. Open tabs keep their drafts. To recover a file, restore it from Trash and press Ctrl+R.
+Choose **Delete** and confirm **Move to Trash** to send a file or an entire folder to the system Trash. Press Esc to cancel. QuEdit uses the macOS Trash, Windows Recycle Bin or `gio trash` on Linux and FreeBSD. Open tabs keep their drafts. To recover a file, restore it from Trash and press Ctrl+R.
 
 Scroll over the tabs with either wheel axis or a trackpad. Down or right moves toward later tabs, up or left toward earlier ones. Faded edges show where more tabs are hidden. The strip follows the **Smooth scrolling** setting. Selecting a file brings its tab into view.
 
@@ -128,7 +128,7 @@ Drag the divider to resize the sidebar. A blue dot marks an unsaved tab. Project
 
 QuEdit checks the first 8 KiB for binary data. The left column shows hex bytes, and the right column shows printable ASCII. Dim dots stand for nonprintable bytes. A literal period (`2E`) stays bright.
 
-Click **Open** at the right of the header to view the saved file in your desktop’s default app via `xdg-open`. Unsaved edits stay in QuEdit.
+Click **Open** at the right of the header to view the saved file in your desktop’s default app. Unsaved edits stay in QuEdit.
 
 Click a byte and type two hex digits, or click on the right and type printable characters. Tab switches columns. Each edit overwrites bytes in place and keeps the file length fixed. Escape cancels an unfinished hex pair. Undo, draft recovery and Save work in both columns.
 
@@ -172,13 +172,13 @@ QuEdit samples up to 1,024 lines and the first 100 columns of each line in the b
 
 **Scroll past last line** lets you scroll until the last line sits at the top of the editor. It's on by default. Turn it off to stop when the last line reaches the bottom of the window.
 
-**Font size** applies to code, tab titles, the file tree, search results and every text field. Buttons and menus stay compact. **Line height** and project zoom affect only the code. Changes apply immediately and are saved across projects in `$XDG_CONFIG_HOME/qe/settings.json` (usually `~/.config/qe/settings.json`). **Reset defaults** restores QuEdit's original appearance and scrolling. Code zoom is saved separately per project until the default size changes. `Ctrl+0` returns to the configured size.
+**Font size** applies to code, tab titles, the file tree, search results and every text field. Buttons and menus stay compact. **Line height** and project zoom affect only the code. Changes apply immediately and are saved across projects in `qe/settings.json` under the system config folder (usually `~/.config` on Linux and FreeBSD, `~/Library/Application Support` on macOS and `%AppData%` on Windows). Set `XDG_CONFIG_HOME` to an absolute path to override it. **Reset defaults** restores QuEdit's original appearance and scrolling. Code zoom is saved separately per project until the default size changes. `Ctrl+0` returns to the configured size.
 
 ## Scaling and fonts
 
 QuEdit uses the desktop's Xft DPI on X11, including GNOME text scaling. It also accounts for the ratio between SDL window units and OpenGL pixels. Glyphs are rasterized at the target resolution. Restart after changing desktop DPI, or set a scale for one launch with `QE_SCALE=1.5 ./qe .`.
 
-QuEdit uses system fonts. Settings lists installed monospace fonts with `fc-list`. A saved font takes precedence. **Default** tries `QE_FONT`, the older `QC_FONT`, JetBrains Mono in your user font directory, Fira Code, DejaVu Sans Mono and finally the Fontconfig monospace match. Set `QE_FONT` to a monospace TTF file if your font lives elsewhere. Older Go Mono selections use an installed copy or fall back to **Default**. The interface uses DejaVu Sans, the system sans-serif match or the editor font.
+QuEdit uses system fonts. Settings lists installed monospace fonts from system font folders on macOS and Windows or via `fc-list` on Linux and FreeBSD. A saved font takes precedence. On Linux and FreeBSD, **Default** tries `QE_FONT`, the older `QC_FONT`, JetBrains Mono in your user font directory, Fira Code, DejaVu Sans Mono and finally the Fontconfig monospace match. Set `QE_FONT` to a monospace TTF file if your font lives elsewhere. Older Go Mono selections use an installed copy or fall back to **Default**. The interface uses DejaVu Sans, the system sans-serif match or the editor font.
 
 **Code ligatures** lets fonts such as JetBrains Mono and Fira Code draw operators like `->`, `=>` and `!=` as joined symbols. You can still select and edit each character. Turn this off in Settings to see the individual characters.
 
@@ -216,6 +216,6 @@ QE_BENCH="$scratch/project" go test ./cmd/qe -run '^TestGPU$' -count=1 -v
 
 The benchmark reports startup and click-to-view times through buffer swap. It scrolls, types and undoes edits during indexing, then measures 20 keystrokes and 180 scrolling frames during project search for each file. A zero overlap count means no background indexing was observed. Slow frames exceed 25 ms. Resident memory is measured on Linux. Check the renderer name to distinguish hardware from software rendering. The benchmark leaves the generated project in the scratch directory for repeat runs.
 
-## Linux releases
+## Releases
 
-The [build workflow](../.github/workflows/release.yml) tests and builds QuEdit on native x86-64 and ARM64 runners. Pushing a version tag such as `v0.1.0` also creates a draft GitHub release with both archives and their SHA-256 checksums. Download and check the draft assets, edit the notes and publish the release.
+The [build workflow](../.github/workflows/release.yml) runs the Linux test suite on x86-64 and ARM64 for pull requests and pushes to `main`. A version tag such as `v0.5.0` builds native archives for Linux, macOS, Windows and FreeBSD. The [desktop tests](gui-testing.md) check the unpacked applications and report any limits on native input or capture. The workflow collects all seven archives and their SHA-256 checksums in a draft release. Review the results, check the downloads and edit the notes before publishing.

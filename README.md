@@ -5,11 +5,11 @@
 <h1 align="center">QuEdit</h1>
 
 <p align="center">
-  A fast, minimal code editor for quick edits on Linux. Written in Go.
+  A fast, minimal code editor for Linux, macOS, Windows and FreeBSD. Written in Go.
 </p>
 
 <p align="center">
-  <a href="https://github.com/quedit/quedit/releases/latest">Download</a> ·
+  <a href="#downloads">Download</a> ·
   <a href="docs/guide.md#editing">Shortcuts</a> ·
   <a href="docs/guide.md#build-and-run">Build from source</a> ·
   <a href="docs/gui-testing.md">Desktop tests</a>
@@ -33,26 +33,67 @@ Close the window whenever you like. Your tabs, scroll positions and unsaved edit
 - 🎨 Get [syntax highlighting](docs/guide.md#syntax-highlighting) for HTML, SVG, CSS, Markdown, JavaScript, TypeScript, JSX and TSX.
 - ⚡ Scroll through large files with GPU-rendered text and background indexing. Press `Ctrl+G` and enter `75%` to jump three quarters of the way through.
 
-## 🐧 Run on Linux
+<a name="downloads"></a>
 
-Download **[x86-64](https://github.com/quedit/quedit/releases/latest/download/quedit-linux-amd64.tar.gz)** or **[ARM64](https://github.com/quedit/quedit/releases/latest/download/quedit-linux-arm64.tar.gz)**.
-QuEdit uses SDL2 and OpenGL 3.3. On Ubuntu 24.04, run these commands from your download folder.
-For ARM64, change `amd64` to `arm64`.
+## 📥 Download QuEdit
+
+| Platform | x64 | ARM64 | Setup |
+| --- | --- | --- | --- |
+| 🐧 Linux | [Intel / AMD](https://github.com/quedit/quedit/releases/latest/download/quedit-linux-amd64.tar.gz) | [ARM64](https://github.com/quedit/quedit/releases/latest/download/quedit-linux-arm64.tar.gz) | [Install](#linux) |
+| 🍎 macOS | [Intel](https://github.com/quedit/quedit/releases/latest/download/quedit-darwin-amd64.zip) | [Apple Silicon](https://github.com/quedit/quedit/releases/latest/download/quedit-darwin-arm64.zip) | [Install](#macos) |
+| 🪟 Windows | [Intel / AMD](https://github.com/quedit/quedit/releases/latest/download/quedit-windows-amd64.zip) | [ARM64](https://github.com/quedit/quedit/releases/latest/download/quedit-windows-arm64.zip) | [Install](#windows) |
+| 😈 FreeBSD | [Intel / AMD](https://github.com/quedit/quedit/releases/latest/download/quedit-freebsd-amd64.tar.gz) | — | [Install](#freebsd) |
+
+[What’s new in v0.5.0](https://github.com/quedit/quedit/releases/tag/v0.5.0) · [SHA-256 checksums](https://github.com/quedit/quedit/releases/latest/download/SHA256SUMS)
+
+QuEdit needs OpenGL 3.3 and a [system monospace font](docs/guide.md#scaling-and-fonts). Install Git for change markers and inline diffs.
+
+### Linux
+
+On Ubuntu 24.04 or newer, run these commands from your downloads folder. For ARM64, replace `amd64` with `arm64`.
 
 ```sh
 sudo apt install libsdl2-2.0-0 libgl1 libx11-6 libxext6 libxi6 ripgrep xdg-utils \
   libharfbuzz0b libfreetype6 fonts-noto-color-emoji fonts-firacode fonts-dejavu-core fontconfig libglib2.0-bin
 tar -xzf quedit-linux-amd64.tar.gz
-./quedit/qe .
+install -Dm755 quedit/qe ~/.local/bin/qe
+~/.local/bin/qe -install-desktop
 ```
 
-Run `./quedit/qe path/to/file.go` to open a file directly. QuEdit uses [system fonts](docs/guide.md#scaling-and-fonts). Pick a font in Settings with `Ctrl+,`.
+Open QuEdit from your applications menu. With `~/.local/bin` on your `PATH`, run `qe .` in any project.
+
+### macOS
+
+Unzip the download, drag **QuEdit.app** to **Applications** and open it. The app includes its libraries and ripgrep. It’s ad hoc signed and hasn’t been notarized. If macOS can’t verify the developer, review [Apple’s guidance for opening downloaded apps](https://support.apple.com/en-us/102445).
+
+To open the current project from Terminal, run `/Applications/QuEdit.app/Contents/MacOS/qe .`.
+
+### Windows
+
+Choose **Extract All** and keep `qe.exe`, `rg.exe` and the DLLs together in the `quedit` folder. Double-click **qe.exe**, or run `.\quedit\qe.exe .` from PowerShell in the folder where you extracted the ZIP. Windows may show a publisher warning because the executable is unsigned.
+
+The ARM64 build is experimental. It passed internal checks, but the [Windows ARM64 runner blocked native input](docs/gui-testing.md#test-environments).
+
+### FreeBSD
+
+On FreeBSD 15.2 amd64, install the dependencies as root.
+
+```sh
+pkg install sdl2 harfbuzz freetype2 mesa-libs mesa-dri libglvnd ripgrep dejavu fontconfig glib xdg-utils
+```
+
+From your desktop session, extract and run QuEdit as your regular user.
+
+```sh
+tar -xzf quedit-freebsd-amd64.tar.gz
+./quedit/qe .
+```
 
 <a name="footprint"></a>
 
 ## 📏 Footprint
 
-The unpacked [v0.4.0](https://github.com/quedit/quedit/releases/tag/v0.4.0) executable is **4.51 MiB** on x86-64 and **4.11 MiB** on ARM64.
+The unpacked Linux [v0.4.0](https://github.com/quedit/quedit/releases/tag/v0.4.0) executable is **4.51 MiB** on x86-64 and **4.11 MiB** on ARM64.
 
 | Linux x86-64 build | Private RAM | Resident RAM | Idle CPU (one core) |
 | --- | ---: | ---: | ---: |

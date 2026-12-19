@@ -89,12 +89,12 @@ static Frame *installFrame(SDL_Window *win, int edge) {
 }
 
 // SDL_Event is a C union. Convert only events used by the desktop adapter.
-typedef struct {int kind,x,y,button,clicks,mod,continuous; SDL_HitTestResult hit; float scrollX, scrollY; char text[64];} Input;
+typedef struct {int kind,x,y,button,clicks,mod,continuous; SDL_HitTestResult hit; Uint32 wheelTime; float scrollX, scrollY; char text[64];} Input;
 enum { QE_PAN_PIXELS = 2 };
 static int pollInput(Input *r, int timeout, SDL_Window *win, Frame *frame, QETouchpad *pad) {
 #ifdef _WIN32
  if(pad && readTouchpad(pad,&timeout,&r->x,&r->y,&r->scrollX,&r->scrollY)){
-  r->kind=SDL_MOUSEWHEEL; r->continuous=QE_PAN_PIXELS; r->mod=SDL_GetModState();
+  r->kind=SDL_MOUSEWHEEL; r->wheelTime=SDL_GetTicks(); r->continuous=QE_PAN_PIXELS; r->mod=SDL_GetModState();
   return 1;
  }
 #endif
@@ -111,6 +111,7 @@ static int pollInput(Input *r, int timeout, SDL_Window *win, Frame *frame, QETou
   r->x=e.button.x;r->y=e.button.y;r->clicks=e.button.clicks;r->button=e.button.button;break;
  case SDL_MOUSEMOTION:r->x=e.motion.x;r->y=e.motion.y;break;
  case SDL_MOUSEWHEEL:
+  r->wheelTime=e.wheel.timestamp;
   r->continuous=e.wheel.which==QE_XI_SCROLL;
   r->scrollX=e.wheel.preciseX;r->scrollY=e.wheel.preciseY;
   if(e.wheel.direction==SDL_MOUSEWHEEL_FLIPPED){r->scrollX*=-1;r->scrollY*=-1;}
@@ -218,11 +219,12 @@ type event struct {
 	resizeCursor               int
 	ctrl, shift, alt           bool
 	continuous                 bool
+	wheelTime                  uint32
 	key                        string
 	dx, dy                     float64
 }
 
-func (w *window) scrollInfo() string {
+func (w *window) scrollInfo(c wheelCadence) string {
 	if w.lastScroll == "" {
 		return "Scroll to check the input Windows sends"
 	}
@@ -230,7 +232,11 @@ func (w *window) scrollInfo() string {
 	if w.lastScroll == "wheel" {
 		unit = "steps"
 	}
-	return fmt.Sprintf("Last input  ·  %s  ·  X %.4f  Y %.4f  %s", w.lastScroll, w.scrollDX, w.scrollDY, unit)
+	info := fmt.Sprintf("Last input  ·  %s  ·  X %.4f  Y %.4f  %s", w.lastScroll, w.scrollDX, w.scrollDY, unit)
+	if c.discrete && w.lastScroll == "wheel" {
+		info += fmt.Sprintf("  ·  %.2f×", c.gain)
+	}
+	return info
 }
 
 func (w *window) next(ms int) (event, bool) {
@@ -251,6 +257,7 @@ func (w *window) next(ms int) (event, bool) {
 		}
 		w.updateCorners()
 	} else if e.kind == evWheel {
+		e.wheelTime = uint32(r.wheelTime)
 		e.continuous = r.continuous != 0
 		if w.touchpadSource != "" {
 			w.lastScroll = "wheel"
@@ -259,7 +266,7 @@ func (w *window) next(ms int) (event, bool) {
 			}
 			w.scrollDX, w.scrollDY = e.dx, e.dy
 			if w.traceScroll {
-				fmt.Fprintf(traceOut, "scroll %dms %s dx=%.4f dy=%.4f\n", C.SDL_GetTicks(), w.lastScroll, e.dx, e.dy)
+				fmt.Fprintf(traceOut, "scroll %dms %s dx=%.4f dy=%.4f\n", e.wheelTime, w.lastScroll, e.dx, e.dy)
 			}
 		} else if math.Trunc(e.dx) != e.dx || math.Trunc(e.dy) != e.dy {
 			// SDL can also deliver fractional trackpad input without a device tag.

@@ -77,6 +77,7 @@ func TestTabWheelAxes(t *testing.T) {
 
 func TestTabSmoothScrollAndReveal(t *testing.T) {
 	a := tabApp(t, 200)
+	a.prefs.AdaptivePower = 0
 	now := time.Unix(100, 0)
 	a.scrollAt(event{x: a.Width + 50, y: tabMid, dy: -1}, now)
 	a.scrollAt(event{x: a.Width + 50, y: tabMid, dx: 1}, now)

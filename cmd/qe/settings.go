@@ -20,9 +20,15 @@ const (
 	mapWider
 	bounceEdges
 	scrollPastEnd
-	factorSlider
-	factorDown
-	factorUp
+	speedSlider
+	speedDown
+	speedUp
+	smoothSlider
+	smoothDown
+	smoothUp
+	powerSlider
+	powerDown
+	powerUp
 	firstTheme
 	firstFont setting = 100
 )
@@ -163,25 +169,36 @@ func (a *app) changeSetting(id setting) {
 		p.OverscrollBounce = !p.OverscrollBounce
 	case id == scrollPastEnd:
 		p.ScrollPastEnd = !p.ScrollPastEnd
-	case id == factorDown:
-		p.ScrollSpeed = scrollFactor(p.ScrollSpeed - 0.01)
-	case id == factorUp:
-		p.ScrollSpeed = scrollFactor(p.ScrollSpeed + 0.01)
-	case id == factorSlider:
-		p.ScrollSpeed = s.dragFactor
+	case id >= speedSlider && id <= powerUp:
+		c := p.scrollControl(id)
+		v := s.dragFactor
+		switch id {
+		case c.slider + 1:
+			v = *c.value - 0.01
+		case c.slider + 2:
+			v = *c.value + 0.01
+		}
+		*c.value = c.clamp(v)
 	}
 	if p != a.prefs || id == resetDefaults {
 		a.applyPreferences(p, id == resetDefaults)
 	}
 }
 
-func (s *settingsPage) factorAt(x int) float64 {
-	// Reserve half of the track for fine adjustments below normal speed.
-	v := 2 * float64(x-s.factorTrack.x) / float64(max(1, s.factorTrack.w))
-	if v > 1 {
-		v = 1 + (v-1)*(maxScrollSpeed-1)
+func (id setting) slider() bool {
+	return id == speedSlider || id == smoothSlider || id == powerSlider
+}
+
+func (s *settingsPage) factorAt(c scrollControl, x int) float64 {
+	v := float64(x-s.factorTrack.x) / float64(max(1, s.factorTrack.w))
+	if c.slider == speedSlider {
+		// Reserve half of the speed track for fine adjustments below 1x.
+		if v > 0.5 {
+			return c.clamp(1 + (2*v-1)*(maxScrollSpeed-1))
+		}
+		return c.clamp(2 * v)
 	}
-	return scrollFactor(v)
+	return c.clamp(c.low + v*(c.high-c.low))
 }
 
 func (a *app) settingsMouse(e event) {
@@ -201,8 +218,8 @@ func (a *app) settingsMouse(e event) {
 		if a.win != nil {
 			a.win.pointer(icon)
 		}
-		if s.pressed == factorSlider {
-			s.dragFactor = s.factorAt(x)
+		if s.pressed.slider() {
+			s.dragFactor = s.factorAt(a.prefs.scrollControl(s.pressed), x)
 		}
 	case evDown:
 		if s.open && !s.menu.has(x, y) {
@@ -217,9 +234,9 @@ func (a *app) settingsMouse(e event) {
 		s.focus = 0
 		if button != noButton {
 			a.pressed = button
-		} else if id == factorSlider {
+		} else if id.slider() {
 			s.pressed, s.focus = id, id
-			s.dragFactor = s.factorAt(x)
+			s.dragFactor = s.factorAt(a.prefs.scrollControl(s.pressed), x)
 		} else if s.open && s.menu.has(x, y) && x >= s.menu.x+s.menu.w-scrollW && a.fontList().limit() > 0 {
 			a.startDrag(a.fontList(), y-s.menu.y+topBar, "fonts")
 		} else if !s.open && y >= topBar && x >= a.w-scrollW {
@@ -236,10 +253,10 @@ func (a *app) settingsMouse(e event) {
 		s.pressed = 0
 		if a.pressed != noButton {
 			a.releaseButton(x, y)
-		} else if pressed == factorSlider {
+		} else if pressed.slider() {
 			// Commit once on release instead of syncing settings on every pixel.
-			s.dragFactor = s.factorAt(x)
-			a.changeSetting(factorSlider)
+			s.dragFactor = s.factorAt(a.prefs.scrollControl(pressed), x)
+			a.changeSetting(pressed)
 		} else if id != 0 && id == pressed {
 			a.changeSetting(id)
 		}
@@ -284,13 +301,21 @@ func (a *app) settingsKey(e event) {
 		return
 	}
 	view := a.pageScroll()
-	if s.focus == factorSlider {
+	if s.focus.slider() {
 		switch e.key {
 		case "Left", "Right", "Home", "End":
-			s.dragFactor = scrollFactor(a.prefs.ScrollSpeed + map[string]float64{
-				"Left": -0.01, "Right": 0.01, "Home": -maxScrollSpeed, "End": maxScrollSpeed,
-			}[e.key])
-			a.changeSetting(factorSlider)
+			c := a.prefs.scrollControl(s.focus)
+			switch e.key {
+			case "Left":
+				s.dragFactor = *c.value - 0.01
+			case "Right":
+				s.dragFactor = *c.value + 0.01
+			case "Home":
+				s.dragFactor = c.low
+			case "End":
+				s.dragFactor = c.high
+			}
+			a.changeSetting(s.focus)
 			return
 		case "Return", "Keypad Enter", "Space":
 			return

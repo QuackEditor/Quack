@@ -38,7 +38,7 @@ func TestSettingsPage(t *testing.T) {
 	a.changeSetting(showCurrent)
 	a.changeSetting(fontLigatures)
 	a.changeSetting(indentGuides)
-	a.changeSetting(factorSlider)
+	a.changeSetting(speedSlider)
 	a.changeSetting(smoothCaretBlink)
 	p, err := loadPreferences()
 	must(t, err)
@@ -119,8 +119,8 @@ func TestScrollControls(t *testing.T) {
 	a := scrollApp()
 	a.Font = a.prefs.FontSize
 	a.settings = &settingsPage{factorTrack: box{50, 90, 300, 38}}
-	a.settings.controls = []settingControl{{a.settings.factorTrack, factorSlider}}
-	if a.settings.factorAt(200) != 1 || a.settings.factorAt(275) != 5.5 {
+	a.settings.controls = []settingControl{{a.settings.factorTrack, speedSlider}}
+	if a.settings.factorAt(a.prefs.scrollControl(speedSlider), 200) != 1 || a.settings.factorAt(a.prefs.scrollControl(speedSlider), 275) != 5.5 {
 		t.Fatal("expected normal speed at the midpoint and faster speeds on the right")
 	}
 	a.mouse(event{kind: evDown, x: 68, y: 105, button: 1})
@@ -137,12 +137,12 @@ func TestScrollControls(t *testing.T) {
 		t.Fatal("saved scroll settings", p)
 	}
 	a.key(event{key: "Home"})
-	a.changeSetting(factorDown)
+	a.changeSetting(speedDown)
 	if a.prefs.ScrollSpeed != 0 {
 		t.Fatal("minimum")
 	}
 	a.key(event{key: "End"})
-	a.changeSetting(factorUp)
+	a.changeSetting(speedUp)
 	if a.prefs.ScrollSpeed != maxScrollSpeed {
 		t.Fatal("maximum")
 	}
@@ -163,6 +163,58 @@ func TestScrollControls(t *testing.T) {
 		if p.ScrollSpeed != tt.want {
 			t.Fatal("invalid factor", p.ScrollSpeed)
 		}
+	}
+}
+
+func TestAdaptiveControls(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	a := scrollApp()
+	a.Font = a.prefs.FontSize
+	track := box{50, 90, 300, 38}
+	a.settings = &settingsPage{factorTrack: track}
+	for _, tt := range []struct {
+		id                setting
+		middle, low, high float64
+	}{
+		{speedSlider, 1, 0, 10}, {smoothSlider, 0.51, 0.01, 1}, {powerSlider, 1, 0, 2},
+	} {
+		a.settings.controls = []settingControl{{track, tt.id}}
+		a.mouse(event{kind: evDown, x: 60, y: 95, button: 1})
+		a.mouse(event{kind: evUp, x: 200, y: 95, button: 1})
+		value := func() float64 { return *a.prefs.scrollControl(tt.id).value }
+		if value() != tt.middle {
+			t.Fatal("drag", tt.id, value())
+		}
+		a.key(event{key: "End"})
+		a.changeSetting(tt.id + 2)
+		if value() != tt.high {
+			t.Fatal("maximum", tt.id, value())
+		}
+		a.key(event{key: "Home"})
+		a.changeSetting(tt.id + 1)
+		if value() != tt.low {
+			t.Fatal("minimum", tt.id, value())
+		}
+		a.key(event{key: "Right"})
+		p, err := loadPreferences()
+		must(t, err)
+		if value() != tt.low+0.01 || p != a.prefs {
+			t.Fatal("persisted value", tt.id, value(), p)
+		}
+	}
+	path, err := settingsPath()
+	must(t, err)
+	must(t, os.WriteFile(path, []byte(`{"ScrollFactor":0.45,"SmoothScroll":true,"AdaptivePower":-1}`), 0600))
+	p, err := loadPreferences()
+	must(t, err)
+	if p.ScrollSpeed != 1 || p.SmoothFactor != 0.45 || p.AdaptivePower != 0 {
+		t.Fatal("legacy smoothing", p)
+	}
+	must(t, os.WriteFile(path, []byte(`{"ScrollSpeed":1.5,"SmoothFactor":0.8,"ScrollFactor":0.2,"AdaptivePower":8}`), 0600))
+	p, err = loadPreferences()
+	must(t, err)
+	if p.ScrollSpeed != 1.5 || p.SmoothFactor != 0.8 || p.AdaptivePower != 2 {
+		t.Fatal("new settings", p)
 	}
 }
 

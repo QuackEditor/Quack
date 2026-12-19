@@ -87,7 +87,7 @@ Right-click a file or folder to choose **New file**, **New folder**, **Rename** 
 
 Choose **Delete** and confirm **Move to Trash** to send a file or an entire folder to the system Trash. Press Esc to cancel. QuEdit uses the macOS Trash, Windows Recycle Bin or `gio trash` on Linux and the BSDs. Open tabs keep their drafts. To recover a file, restore it from Trash and press Ctrl+R.
 
-Scroll over the tabs with either wheel axis or a trackpad. Down or right moves toward later tabs, up or left toward earlier ones. Faded edges show where more tabs are hidden. The strip follows the **Scroll factor** setting. Selecting a file brings its tab into view.
+Scroll over the tabs with either wheel axis or a trackpad. Down or right moves toward later tabs, up or left toward earlier ones. Faded edges show where more tabs are hidden. The strip uses the same scroll settings as the editor. Selecting a file brings its tab into view.
 
 Drag a tab to reorder it. Hold it near either edge to scroll through hidden tabs. Moving farther past the edge speeds up scrolling, up to 800 logical pixels per second. Release to place the tab or press Esc to cancel.
 
@@ -216,7 +216,13 @@ QuEdit samples up to 1,024 lines and the first 100 columns of each line in the b
 
 **Smooth caret blinking** fades the 1.5 px text caret in and out over a 1.2 second cycle. Turn it off for a sharp blink. In either mode, the caret stays visible while you type or scroll and rests fully visible after 10 seconds of inactivity.
 
-**Scroll factor** controls how far a wheel or trackpad gesture moves. At **1.00** (the default), a full wheel step moves 64 logical pixels with smooth animation. Try **0.50** for half the distance or **2.00** for twice as far. Set it to **0.00** for one immediate line per wheel step. Native pixel gestures still follow your fingers at zero. Drag the slider or use the minus and plus buttons for 0.01 increments up to 10.00. The middle of the slider is 1.00.
+**Scroll speed** sets the distance. At the default **1.00**, a wheel step at normal speed moves 64 logical pixels. Try **0.50** for half the distance or **2.00** for twice as far. Set it to **0.00** for one immediate line per wheel step. Native pixel gestures still follow your fingers at zero.
+
+**Smooth factor** sets how quickly the view reaches its target. Lower values ease in more gradually. The default is **0.30**. Set it to **1.00** for immediate movement at your chosen speed.
+
+**Adaptive power** appears after QuEdit receives whole wheel steps. At **1.00**, the first step moves at 0.10× speed. Steps 30 ms apart move at normal speed. Quicker swipes can reach 3×. Higher powers make the difference between slow and fast swipes more pronounced. Set power to **0.00** for fixed speed. Fractional wheel input and native pixel gestures bypass this adjustment automatically.
+
+Drag a slider or use the minus and plus buttons for 0.01 increments. Speed ranges from 0 to 10, smoothing from 0.01 to 1 and power from 0 to 2.
 
 **Overscroll bounce** lets you pull past an edge with increasing resistance. The content springs back when you stop. This works independently of smoothing and never changes the saved position beyond the edge.
 

@@ -38,6 +38,40 @@ func (p preferences) wheelDistance(e event, line int) float64 {
 	return float64(line)
 }
 
+// Track cadence separately from the animation. A step can arrive after
+// the previous animation has settled, or several can queue in one frame.
+type wheelCadence struct {
+	pos                  *position
+	last                 uint32
+	positive, horizontal bool
+	discrete             bool
+	gain                 float64
+}
+
+// Use SDL arrival times (unsigned subtraction also handles tick rollover).
+// A high-resolution stream can occasionally contain an exact whole notch.
+func (c *wheelCadence) sample(pos *position, e event, delta float64, now time.Time, p preferences) {
+	at := e.wheelTime
+	if at == 0 {
+		at = uint32(now.UnixMilli())
+	}
+	gap := at - c.last
+	horizontal := e.shift || math.Abs(e.dx) > math.Abs(e.dy)
+	discrete := !e.continuous && math.Trunc(e.dx) == e.dx && math.Trunc(e.dy) == e.dy
+	if c.pos == pos && !c.discrete && gap < uint32(axisDebounce/time.Millisecond) {
+		discrete = false
+	}
+	if c.pos != pos || c.positive != (delta > 0) || c.horizontal != horizontal || !c.discrete {
+		gap = 300
+	}
+	*c = wheelCadence{pos: pos, last: at, positive: delta > 0, horizontal: horizontal, discrete: discrete, gain: 1}
+	if discrete && p.ScrollSpeed > 0 && p.AdaptivePower > 0 {
+		// Start gently after a pause or reversal. 30 ms between steps is 1x.
+		rate := 30 / float64(max(1, min(300, gap)))
+		c.gain = max(0.10, min(3, math.Pow(rate, p.AdaptivePower)))
+	}
+}
+
 type scrollList struct {
 	pos                        *position
 	stride, pad, height, count int
@@ -256,7 +290,7 @@ func (m *wheelMotion) push(pos *position, stride, limit, extent int, step float6
 		m.pull = 0
 	}
 	m.input = now
-	if p.ScrollSpeed == 0 {
+	if p.instantScroll() {
 		m.advance(now, p)
 	}
 }
@@ -290,12 +324,14 @@ func (m *wheelMotion) advance(now time.Time, p preferences) {
 	returning := m.stretch != 0 && math.Abs(goal-m.target) <= math.Abs(m.stretch) &&
 		(m.stretch < 0 && m.target == 0 || m.stretch > 0 && m.target == m.limit)
 	switch {
-	case p.ScrollSpeed == 0 || returning:
+	case p.instantScroll() || returning:
 		current = goal
 	case m.stepped && m.pull == 0 && m.stretch == 0:
 		// Windows may deliver whole wheel notches even for a slow two-finger
 		// pan. Ease into each step and keep velocity when the next one arrives.
-		const rate = 32
+		// Match the old response at 0.30 and scale its time constant
+		// with the same factor used by continuous input.
+		rate := 32 * math.Log1p(-p.SmoothFactor) / math.Log(0.7)
 		diff := goal - current
 		v := max(min(0, rate*diff), min(max(0, rate*diff), m.velocity))
 		u := rate*diff - v
@@ -303,7 +339,7 @@ func (m *wheelMotion) advance(now time.Time, p preferences) {
 		current = goal - (diff+u*dt)*decay
 		m.velocity = (v + rate*u*dt) * decay
 	default:
-		current += (goal - current) * (1 - math.Pow(0.7, dt*60))
+		current += (goal - current) * (1 - math.Pow(1-p.SmoothFactor, dt*60))
 		m.velocity = 0
 	}
 	if math.Abs(goal-current) < 0.1 {
@@ -363,6 +399,7 @@ func (g *scrollGesture) axis(view *position, e event, now time.Time) (horizontal
 
 func (a *app) stopScroll() {
 	a.wheel = wheelMotion{}
+	a.cadence.pos = nil // keep the last input visible in Settings
 	a.gesture = scrollGesture{}
 	a.selectionFrame = time.Time{}
 }
@@ -473,6 +510,10 @@ func (a *app) scrollAt(e event, now time.Time) {
 		// A restored position may be beyond the widest line indexed so far.
 		limit = max(limit, s.offset())
 	}
+	a.cadence.sample(s.pos, e, delta, now, a.prefs)
+	if a.settings != nil {
+		a.paint = true
+	}
 	// An outward nudge at a hard edge shouldn't capture the next swipe.
 	if !a.prefs.OverscrollBounce && (delta < 0 && *s.pos == 0 || delta > 0 && s.offset() >= limit) {
 		a.gesture = scrollGesture{}
@@ -484,11 +525,23 @@ func (a *app) scrollAt(e event, now time.Time) {
 	if horizontal || line == 1 {
 		line = a.lh
 	}
-	step := delta * a.prefs.wheelDistance(e, line)
-	stepped := !e.continuous && a.win != nil && a.win.touchpadSource != ""
+	step := delta * a.prefs.wheelDistance(e, line) * a.cadence.gain
+	if a.cadence.discrete && a.prefs.ScrollSpeed > 0 && a.prefs.AdaptivePower > 0 {
+		// A small reversal should stop a fast swipe immediately, even when
+		// there is still a long way to go to its previous target.
+		m := &a.wheel
+		if m.pos == s.pos && m.pull == 0 && m.stretch == 0 {
+			current := float64(*s.pos) * float64(s.stride)
+			if (m.target-current)*step < 0 {
+				m.target = current
+				m.velocity = 0
+			}
+		}
+	}
+	stepped := a.cadence.discrete && a.win != nil && a.win.touchpadSource != ""
 	a.wheel.push(s.pos, s.stride, limit, s.height, step, stepped, now, a.prefs)
 	// With the filter disabled push can settle without another animation tick.
-	if a.drag == "select" && a.prefs.ScrollSpeed == 0 {
+	if a.drag == "select" && a.prefs.instantScroll() {
 		a.extendSelection(a.editorList())
 	}
 	a.paint = true

@@ -65,6 +65,7 @@ type app struct {
 	selectionFrame             time.Time
 	wheel                      wheelMotion
 	gesture                    scrollGesture
+	cadence                    wheelCadence
 	grab, dragButton           int
 	notice                     string
 	noticeIcon                 symbol

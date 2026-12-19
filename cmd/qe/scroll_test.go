@@ -72,12 +72,115 @@ func TestScrollFactor(t *testing.T) {
 	}
 }
 
+func TestAdaptiveWheel(t *testing.T) {
+	// Queue all the events in a single frame, retaining their SDL timestamps.
+	now := time.Unix(100, 0)
+	for _, power := range []float64{0, 0.5, 1, 2} {
+		a := scrollApp()
+		a.prefs.AdaptivePower = power
+		e := event{x: a.codeX(), dy: -1, wheelTime: 1000}
+		for _, tt := range []struct {
+			gap  uint32
+			rate float64
+		}{{0, 0.1}, {400, 0.1}, {150, 0.2}, {60, 0.5}, {30, 1}, {20, 1.5}, {15, 2}, {1, 30}, {0, 30}} {
+			prev := a.wheel.target
+			e.wheelTime += tt.gap
+			a.scrollAt(e, now)
+			want := 64 * max(0.1, min(3, math.Pow(tt.rate, power)))
+			if got := a.wheel.target - prev; math.Abs(got-want) > 1e-6 || !a.cadence.discrete {
+				t.Fatalf("power %g, gap %d: moved %g, want %g", power, tt.gap, got, want)
+			}
+		}
+	}
+}
+
+func TestAdaptivePanAndReversal(t *testing.T) {
+	now := time.Unix(100, 0)
+	a := scrollApp()
+	a.win = &window{touchpadSource: "DirectManipulation"}
+	e := event{x: a.codeX(), dy: -1}
+	a.scrollAt(e, now)
+	a.scrollAt(e, now.Add(10*time.Millisecond))
+	a.animateScroll(now.Add(20 * time.Millisecond))
+	start := a.editorList().offset()
+	if start < 7 || a.wheel.target < 190 {
+		t.Fatal("missing fast swipe", start, a.wheel.target)
+	}
+	e.dy = 1
+	a.scrollAt(e, now.Add(25*time.Millisecond))
+	a.animateScroll(now.Add(time.Second))
+	if got := start - a.editorList().offset(); got != 6 && got != 7 {
+		t.Fatal("reversal should cancel remaining travel and move slowly", got)
+	}
+	a.prefs.SmoothFactor = 1
+	a.scrollAt(event{x: 50, dy: -1}, now.Add(time.Second))
+	a.scrollAt(event{x: a.codeX(), dx: 1}, now.Add(time.Second+8*time.Millisecond))
+	if a.sidebarList().offset() != 6 || a.editorColumns().offset() != 6 {
+		t.Fatal("acceleration leaked across views")
+	}
+}
+
+func TestAdaptiveBypassesFractionalInput(t *testing.T) {
+	now := time.Unix(100, 0)
+	a := scrollApp()
+	a.prefs.SmoothFactor = 1
+	a.prefs.ScrollSpeed = 0.5
+	a.win = &window{touchpadSource: "wheel"}
+	for i, dy := range []float64{-0.25, -1, -0.5, -1} {
+		a.scrollAt(event{x: a.codeX(), dy: dy}, now.Add(time.Duration(i)*8*time.Millisecond))
+		if a.cadence.discrete || a.scrolling() {
+			t.Fatal("fractional gesture switched to adaptive mode")
+		}
+	}
+	if got := a.editorList().offset(); got != 88 {
+		t.Fatal("fractional distance", got)
+	}
+	a.scrollAt(event{x: a.codeX(), dy: -1}, now.Add(time.Second))
+	if !a.cadence.discrete || a.editorList().offset() != 91 {
+		t.Fatal("did not return to adaptive mode")
+	}
+	a.scrollAt(event{x: a.codeX(), dy: -1, continuous: true}, now.Add(time.Second+8*time.Millisecond))
+	if a.cadence.discrete || a.editorList().offset() != 123 {
+		t.Fatal("native pan must bypass adaptive mode")
+	}
+}
+
+func TestSmoothFactor(t *testing.T) {
+	now := time.Unix(100, 0)
+	for _, windows := range []bool{false, true} {
+		prev := 0.0
+		for _, factor := range []float64{0.01, 0.1, 0.3, 0.7, 1} {
+			a := scrollApp()
+			if windows {
+				a.win = &window{touchpadSource: "wheel"}
+			}
+			a.prefs.SmoothFactor = factor
+			a.prefs.AdaptivePower = 0
+			a.scrollAt(event{x: a.codeX(), dy: -1}, now)
+			if a.scrolling() != (factor < 1) {
+				t.Fatal("wrong animation mode", factor)
+			}
+			a.animateScroll(now)
+			got := float64(a.doc().row) * float64(a.lh)
+			if got <= prev || got > 64 {
+				t.Fatalf("factor %g got %g, previous %g", factor, got, prev)
+			}
+			prev = got
+			a.animateScroll(now.Add(time.Minute))
+			if a.editorList().offset() != 64 || a.scrolling() {
+				t.Fatal("smoothing changed target", factor)
+			}
+		}
+	}
+}
+
 func TestWindowsWheelSteps(t *testing.T) {
 	now := time.Unix(100, 0)
 	for _, hz := range []int{30, 60, 120, 144} {
 		a := scrollApp()
 		a.win = &window{touchpadSource: "DirectManipulation"}
 		a.prefs.ScrollSpeed = 0.5
+		a.prefs.AdaptivePower = 0
 		e := event{x: a.codeX(), dy: -1}
 		a.scrollAt(e, now)
 		a.animateScroll(now)
@@ -533,6 +636,7 @@ func TestSidebarPixelScroll(t *testing.T) {
 
 func TestWheelMotion(t *testing.T) {
 	a := scrollApp()
+	a.prefs.AdaptivePower = 0
 	s := a.editorList()
 	e := event{x: a.codeX(), dy: -1}
 	a.scroll(e)

@@ -65,7 +65,12 @@ func (a *app) settingsView() {
 		{smoothCaretBlink, "Smooth caret blinking", a.prefs.SmoothCaretBlink},
 	}
 	toggleRows := (len(toggles) + columns - 1) / columns
-	s.height = 344 + previewH + toggleRows*44 + 96 + 52
+	s.height = 344 + previewH + toggleRows*44 + 96 + 52 + 68
+	if a.cadence.discrete {
+		s.height += 68
+	} else if s.focus >= powerSlider && s.focus <= powerUp {
+		s.focus = 0
+	}
 	if a.win != nil && a.win.touchpadSource != "" {
 		s.height += 22
 	}
@@ -128,7 +133,17 @@ func (a *app) settingsView() {
 	a.text(x, widthY+24, "Minimap width", a.fg)
 	mw := a.prefs.MinimapWidth
 	a.stepper(box{x + w - 136, widthY, 136, 38}, mapNarrower, "", strconv.Itoa(mw)+" px", mw > minMapWidth, mw < maxMapWidth)
-	a.scrollSlider(box{x, widthY + 48, w, 38})
+	row := box{x, widthY + 48, w, 38}
+	a.scrollSlider(row, speedSlider, "Scroll speed", "0 = instant, one line per step    ·    1 = normal    ·    2 = double")
+	row.y += 68
+	a.scrollSlider(row, smoothSlider, "Smooth factor", "Higher values reach the target faster. At 1, scrolling is immediate.")
+	if a.cadence.discrete {
+		row.y += 68
+		a.scrollSlider(row, powerSlider, "Adaptive power", "Higher values slow gentle swipes and boost fast ones. 0 = fixed speed.")
+	}
+	if a.win != nil && a.win.touchpadSource != "" {
+		a.note(x, row.y+78, a.win.scrollInfo(a.cadence), a.dim)
+	}
 	a.shiftY = scrollShift{}
 	if top, h := view.thumb(); h > 0 {
 		a.fill(a.w-9, top, 5, h, a.thumb)
@@ -139,35 +154,36 @@ func (a *app) settingsView() {
 	a.full()
 }
 
-func (a *app) scrollSlider(b box) {
+func (a *app) scrollSlider(b box, id setting, label, hint string) {
 	s := a.settings
-	value := a.prefs.ScrollSpeed
-	if s.pressed == factorSlider {
+	control := a.prefs.scrollControl(id)
+	value := *control.value
+	if s.pressed == id {
 		value = s.dragFactor
 	}
 	c := a.blue
-	a.text(b.x, b.y+24, "Scroll factor", a.fg)
-	a.note(b.x, b.y+56, "0 = instant, one line per step    ·    1 = normal    ·    2 = double", a.dim)
-	if a.win != nil && a.win.touchpadSource != "" {
-		a.note(b.x, b.y+78, a.win.scrollInfo(), a.dim)
-	}
+	a.text(b.x, b.y+24, label, a.fg)
+	a.note(b.x, b.y+56, hint, a.dim)
 	steps := box{b.x + b.w - 136, b.y, 136, b.h}
 	track := box{b.x + 152, b.y, steps.x - b.x - 180, b.h}
 	s.factorTrack = track
-	active := a.control(factorSlider, box{track.x - 10, b.y, track.w + 20, b.h})
-	v := value
-	if v > 1 {
-		v = 1 + (v-1)/(maxScrollSpeed-1)
+	active := a.control(id, box{track.x - 10, b.y, track.w + 20, b.h})
+	v := (value - control.low) / (control.high - control.low)
+	if id == speedSlider {
+		v = value / 2
+		if value > 1 {
+			v = (1 + (value-1)/(maxScrollSpeed-1)) / 2
+		}
 	}
-	x := track.x + int(math.Round(v*float64(track.w)/2))
+	x := track.x + int(math.Round(v*float64(track.w)))
 	y := b.y + b.h/2
 	a.well(box{track.x, y - 3, track.w, 6}, 3, a.thumb, false)
 	a.rounded(box{track.x, y - 2, x - track.x, 4}, 2, c)
-	if active || s.pressed == factorSlider {
+	if active || s.pressed == id {
 		a.rounded(box{x - 12, y - 12, 24, 24}, 12, c.opacity(75))
 	}
-	a.buttonFace(box{x - 9, y - 9, 18, 18}, 9, c, s.pressed == factorSlider)
-	a.stepper(steps, factorDown, "", strconv.FormatFloat(value, 'f', 2, 64), value > 0, value < maxScrollSpeed)
+	a.buttonFace(box{x - 9, y - 9, 18, 18}, 9, c, s.pressed == id)
+	a.stepper(steps, id+1, "", strconv.FormatFloat(value, 'f', 2, 64), value > control.low, value < control.high)
 }
 
 func (a *app) themeTile(i int, b box) {

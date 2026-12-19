@@ -19,7 +19,7 @@ type preferences struct {
 	FontLigatures, IndentGuides, SmoothCaretBlink bool
 	Minimap                                       bool
 	MinimapWidth                                  int
-	ScrollSpeed                                   float64
+	ScrollSpeed, SmoothFactor, AdaptivePower      float64
 	OverscrollBounce, ScrollPastEnd               bool
 }
 
@@ -27,13 +27,35 @@ func defaults() preferences {
 	return preferences{
 		Theme: themes[0].name, FontSize: 16, LineHeight: 150, LineNumbers: true, HighlightLine: true,
 		FontLigatures: true, IndentGuides: true, SmoothCaretBlink: true, Minimap: true, MinimapWidth: 104,
-		ScrollSpeed: 1, OverscrollBounce: true, ScrollPastEnd: true,
+		ScrollSpeed: 1, SmoothFactor: 0.30, AdaptivePower: 1, OverscrollBounce: true, ScrollPastEnd: true,
 	}
 }
 
 const maxScrollSpeed = 10
 
-func scrollFactor(f float64) float64 { return math.Round(max(0, min(maxScrollSpeed, f))*100) / 100 }
+func (p preferences) instantScroll() bool { return p.ScrollSpeed == 0 || p.SmoothFactor == 1 }
+
+type scrollControl struct {
+	slider    setting
+	value     *float64
+	low, high float64
+}
+
+func (p *preferences) scrollControl(id setting) scrollControl {
+	switch id {
+	case speedSlider, speedDown, speedUp:
+		return scrollControl{speedSlider, &p.ScrollSpeed, 0, maxScrollSpeed}
+	case smoothSlider, smoothDown, smoothUp:
+		return scrollControl{smoothSlider, &p.SmoothFactor, 0.01, 1}
+	case powerSlider, powerDown, powerUp:
+		return scrollControl{powerSlider, &p.AdaptivePower, 0, 2}
+	}
+	panic("unknown scroll control")
+}
+
+func (c scrollControl) clamp(v float64) float64 {
+	return math.Round(max(c.low, min(c.high, v))*100) / 100
+}
 
 func settingsPath() (string, error) {
 	if dir := os.Getenv("XDG_CONFIG_HOME"); filepath.IsAbs(dir) {
@@ -60,20 +82,31 @@ func loadPreferences() (preferences, error) {
 	if err != nil {
 		return p, err
 	}
-	// The former ScrollFactor set animation timing, not travel distance.
-	// Keep the old on/off choice unless an explicit speed is present.
+	// Older releases used ScrollFactor for smoothing and a separate toggle.
+	// Keep those choices when no replacement values are present.
 	cfg := struct {
 		*preferences
 		SmoothScroll *bool
 		ScrollSpeed  *float64
+		ScrollFactor *float64
+		SmoothFactor *float64
 	}{preferences: &p}
 	if err = json.Unmarshal(data, &cfg); err != nil {
 		return defaults(), err
 	}
 	if cfg.ScrollSpeed != nil {
-		p.ScrollSpeed = scrollFactor(*cfg.ScrollSpeed)
+		p.ScrollSpeed = *cfg.ScrollSpeed
 	} else if cfg.SmoothScroll != nil && !*cfg.SmoothScroll {
 		p.ScrollSpeed = 0
+	}
+	if cfg.SmoothFactor != nil {
+		p.SmoothFactor = *cfg.SmoothFactor
+	} else if cfg.ScrollFactor != nil {
+		p.SmoothFactor = *cfg.ScrollFactor
+	}
+	for _, id := range []setting{speedSlider, smoothSlider, powerSlider} {
+		c := p.scrollControl(id)
+		*c.value = c.clamp(*c.value)
 	}
 	if p.FontFile == builtInMono {
 		p.FontFile = matchFont("Go Mono")
@@ -123,7 +156,7 @@ func (a *app) applyPreferences(p preferences, reset bool) {
 		}
 		a.systemFonts = fonts
 	}
-	if p.ScrollSpeed != old.ScrollSpeed {
+	if p.ScrollSpeed != old.ScrollSpeed || p.SmoothFactor != old.SmoothFactor || p.AdaptivePower != old.AdaptivePower {
 		a.stopScroll()
 	}
 	a.prefs = p

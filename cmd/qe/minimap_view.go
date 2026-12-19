@@ -16,7 +16,7 @@ func (a *app) mapWidth() int {
 
 func (a *app) mapPanel(s scrollList) box {
 	w := a.mapWidth()
-	return box{a.w - w, bar, w, s.height}
+	return box{a.w - w, a.barHeight(), w, s.height}
 }
 
 // Fade into the code pane in physical pixels so the shadow stays smooth

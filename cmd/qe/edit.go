@@ -257,6 +257,10 @@ func (d *document) typeText(s string, pair bool) {
 func word(c rune) bool { return c == '_' || unicode.IsLetter(c) || unicode.IsDigit(c) }
 func (t *tree) kind(i int) int {
 	r, _ := utf8.DecodeRune(t.read(i, i+4))
+	return wordKind(r)
+}
+
+func wordKind(r rune) int {
 	if word(r) {
 		return 1
 	}
@@ -265,7 +269,17 @@ func (t *tree) kind(i int) int {
 	}
 	return 2
 }
-func (t *tree) wordLeft(i int) int {
+
+// Word selection and navigation use the same boundaries in both the
+// piece tree and the small, single-line input buffers.
+type wordText interface {
+	len() int
+	kind(int) int
+	prev(int) int
+	next(int) int
+}
+
+func wordLeft(t wordText, i int) int {
 	for i > 0 && t.kind(t.prev(i)) == 0 {
 		i = t.prev(i)
 	}
@@ -275,7 +289,7 @@ func (t *tree) wordLeft(i int) int {
 	}
 	return i
 }
-func (t *tree) wordRight(i int) int {
+func wordRight(t wordText, i int) int {
 	k := t.kind(i)
 	for i < t.len() && t.kind(i) == k {
 		i = t.next(i)
@@ -285,7 +299,7 @@ func (t *tree) wordRight(i int) int {
 	}
 	return i
 }
-func (t *tree) wordAt(i int) cursor {
+func wordAt(t wordText, i int) cursor {
 	if i == t.len() || (t.kind(i) != 1 && t.kind(t.prev(i)) == 1) {
 		i = t.prev(i)
 	}
@@ -307,12 +321,12 @@ func (d *document) erase(back, byWord bool) {
 		if a == b {
 			if back {
 				if byWord {
-					a = t.wordLeft(a)
+					a = wordLeft(t, a)
 				} else {
 					a = t.prev(a)
 				}
 			} else if byWord {
-				b = t.wordRight(b)
+				b = wordRight(t, b)
 			} else {
 				b = t.next(b)
 			}
@@ -414,7 +428,7 @@ func (d *document) lineEdit(unindent, comment bool) {
 func (d *document) nextOccurrence() error {
 	c := d.main()
 	if c.empty() {
-		d.set(d.root.wordAt(c.Head))
+		d.set(wordAt(d.root, c.Head))
 		return nil
 	}
 	pattern := d.root.read(c.lo(), c.hi())

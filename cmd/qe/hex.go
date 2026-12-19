@@ -15,7 +15,7 @@ func (a *app) hexHeaderHeight() int { return a.lh + 8 }
 
 func (a *app) hexOpenBox() box {
 	const width = 52
-	return box{a.codeRight() - width, bar, width, a.hexHeaderHeight() - 1}
+	return box{a.codeRight() - width, a.barHeight(), width, a.hexHeaderHeight() - 1}
 }
 
 // Keep the two views of each byte aligned even in narrow panes. Only
@@ -125,15 +125,16 @@ func (d *document) hexMatches(start, end int, query string) []bool {
 }
 
 func (a *app) hexView(d *document) {
+	topBar := a.barHeight()
 	s := a.editorList()
 	s.bound()
 	g := a.hexGrid()
 	c, at := d.main(), d.hexOffset()
 	base := (a.lh+a.Font)/2 - 2
-	a.clip = box{a.Width + 1, bar, a.codeRight() - a.Width - 1, s.height + s.inset}
-	a.fill(a.Width+1, bar, a.w-a.Width, s.inset, a.pane)
+	a.clip = box{a.Width + 1, topBar, a.codeRight() - a.Width - 1, s.height + s.inset}
+	a.fill(a.Width+1, topBar, a.w-a.Width, s.inset, a.pane)
 	a.fill(a.Width+1, s.top()-1, a.w-a.Width, 1, a.border)
-	baseline := bar + s.inset/2 + 4
+	baseline := topBar + s.inset/2 + 4
 	if g.digits != 0 {
 		a.note(g.offset, baseline, "OFFSET", a.dim)
 	}
@@ -157,7 +158,7 @@ func (a *app) hexView(d *document) {
 		if i == at%g.cols {
 			color = a.blue
 		}
-		a.hexByte(byte(i), g.hexX(i), bar+4+base, color)
+		a.hexByte(byte(i), g.hexX(i), topBar+4+base, color)
 	}
 	a.clip.y, a.clip.h = s.top(), s.height
 	a.fill(g.ascii-g.cw, s.top(), 1, s.height, a.border)
@@ -221,7 +222,7 @@ func (a *app) hexView(d *document) {
 				a.hexByte(v, x, y+base, hexColor)
 			}
 			a.char(&a.code, ch, ascii, y+base, asciiColor)
-			if j == at && a.focus == "code" && a.focused {
+			if j == at && a.focus == "code" && a.caretFocused() {
 				caret := x
 				if d.asciiColumn {
 					caret = ascii

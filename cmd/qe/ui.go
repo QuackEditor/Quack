@@ -8,23 +8,29 @@ import (
 	"time"
 )
 
-func (a *app) inputFace(f *input) *face {
-	if f == &a.search || a.naming != nil && f == &a.field {
-		return &a.files
+// Field lines follow the UI font, independent of document zoom and leading.
+func (a *app) fieldLine() int {
+	if a.painter == nil {
+		return a.prefs.FontSize + 6
 	}
-	return &a.ui
+	return max(a.fileLine, a.prefs.FontSize+6)
+}
+
+func (a *app) barHeight() int {
+	return max(bar, a.fieldLine()+tabTop+4)
+}
+
+func (a *app) caretFocused() bool {
+	return a.focused && a.treeMenu == nil && !a.status.menu
 }
 
 func (a *app) inputBox(f *input, r box, placeholder string, focused bool) {
 	old := a.clip
 	a.clip = r
-	font := a.inputFace(f)
+	font := &a.files
 	mid := r.y + r.h/2
-	y, h := mid+5, 20
-	if font == &a.files {
-		y = mid + a.fileBaseline
-		h = min(r.h-4, a.prefs.FontSize+6)
-	}
+	y, h := mid+a.fileBaseline, min(r.h, a.fieldLine())
+	top := mid - h/2
 	x := r.x + 1
 	if len(f.text) == 0 {
 		left := x
@@ -36,16 +42,17 @@ func (a *app) inputBox(f *input, r box, placeholder string, focused bool) {
 	at := a.width(font, f.text[:f.at])
 	f.scroll = clamp(f.scroll, max(0, at-r.w+6), max(0, at-2))
 	x -= f.scroll
-	if focused {
+	if focused && f.at != f.anchor {
 		anchor := a.width(font, f.text[:f.anchor])
-		a.fill(x+min(at, anchor), mid-h/2, abs(at-anchor), h, a.selection)
+		a.rounded(box{x + min(at, anchor), top, abs(at - anchor), h}, h/6, a.selection)
 	}
 	a.label(font, x, y, f.text, a.fg)
-	if focused {
-		a.fill(x+at, mid-h/2+1, 2, h-2, a.blue)
+	if focused && a.caretFocused() {
+		a.caretLine(x+at, top, h)
 	}
 	a.clip = old
 }
+
 func (a *app) fileIcon(x, y int, name string) {
 	ext := strings.ToLower(strings.TrimPrefix(filepath.Ext(name), "."))
 	c := a.dim
@@ -72,8 +79,9 @@ func (a *app) fileIcon(x, y int, name string) {
 	}
 }
 func (a *app) sidebar() {
+	topBar := a.barHeight()
 	a.fill(0, 0, a.Width, a.h, a.pane)
-	a.fill(0, 0, a.Width, bar, a.top)
+	a.fill(0, 0, a.Width, topBar, a.top)
 	a.drawLogo()
 	field := a.searchBox()
 	ph, short, icon, tint := "Search project", "Search", iconSearch, a.dim
@@ -81,24 +89,29 @@ func (a *app) sidebar() {
 		ph, short, icon, tint = "Quick open", "Open", iconQuickOpen, a.blue
 	}
 	if a.Width >= fullSearchWidth {
-		a.icon(icon, logoWidth+18, bar/2, tint)
+		a.icon(icon, logoWidth+18, topBar/2, tint)
 	}
 	if a.search.text == "" && a.width(&a.files, ph)+3 > field.w {
 		ph = short
 		if a.width(&a.files, ph)+3 > field.w {
 			ph = ""
 			if a.Width < fullSearchWidth && a.focus != "search" {
-				a.icon(icon, logoWidth+18, bar/2, tint)
+				a.icon(icon, logoWidth+18, topBar/2, tint)
 			}
 		}
 	}
 	a.inputBox(&a.search, field, ph, a.focus == "search")
 	if a.searchMode() {
-		a.icon(iconClose, a.Width-18, bar/2, a.dim)
+		color := a.dim
+		if a.clearBox().has(a.mx, a.my) && a.drag == "" && !a.popupOpen() {
+			color = a.fg
+			a.rounded(box{a.Width - 30, topBar/2 - 12, 24, 24}, 5, a.hover)
+		}
+		a.icon(iconClose, a.Width-18, topBar/2, color)
 	}
-	a.fill(0, bar-1, a.Width, 1, a.border)
+	a.fill(0, topBar-1, a.Width, 1, a.border)
 	if a.focus == "search" {
-		a.fill(logoWidth, bar-2, a.Width-logoWidth, 2, a.blue)
+		a.fill(logoWidth, topBar-2, a.Width-logoWidth, 2, a.blue)
 	}
 	s := a.sidebarList()
 	s.bound()
@@ -106,15 +119,15 @@ func (a *app) sidebar() {
 		s.reveal(a.naming.row, 0)
 	}
 	onTrack := a.sidebarTrack(s).has(a.mx, a.my)
-	onRows := a.treeMenu == nil && a.naming == nil && !a.confirming() && a.mx >= 0 && a.mx < a.Width-splitGrab && !onTrack
-	a.clip = box{0, bar, a.Width - 1, s.height}
+	onRows := !a.popupOpen() && a.drag == "" && !a.confirming() && a.mx >= 0 && a.mx < a.Width-splitGrab && !onTrack
+	a.clip = box{0, topBar, a.Width - 1, s.height}
 	searching := a.searchMode()
 	a.shiftY = s.shift(a.scale)
 	origin := s.origin()
 	entryH := s.stride
-	for i := s.index(bar - 1); i < s.count; i++ {
+	for i := s.index(topBar - 1); i < s.count; i++ {
 		y := origin + i*entryH
-		if y > bar+s.height {
+		if y > topBar+s.height {
 			break
 		}
 		mid := y + entryH/2
@@ -145,7 +158,7 @@ func (a *app) sidebar() {
 		if selected {
 			a.fill(0, y, a.Width, entryH, a.active)
 			a.fill(0, y, 2, entryH, a.blue)
-		} else if onRows && a.my >= max(bar, y) && a.my < min(bar+s.height, y+entryH) {
+		} else if onRows && a.my >= max(topBar, y) && a.my < min(topBar+s.height, y+entryH) {
 			a.fill(0, y, a.Width, entryH, a.hover)
 		}
 		if searching {
@@ -215,7 +228,7 @@ func (a *app) sidebar() {
 				label = "Searching…"
 			}
 		}
-		mid := bar + treePad + entryH/2
+		mid := topBar + treePad + entryH/2
 		a.label(&a.files, 15, mid+a.fileBaseline, a.fitName(&a.files, label, a.Width-24), a.dim)
 	}
 	if y, thumb := s.thumb(); thumb > 0 {
@@ -226,7 +239,7 @@ func (a *app) sidebar() {
 		a.fill(a.Width-8, y, 4, thumb, col)
 	}
 	if searching && a.searchInfo != "" {
-		top := bar + s.height
+		top := topBar + s.height
 		a.clip = box{0, top, a.Width, a.contentBottom() - top}
 		mid := (a.contentBottom() + top) / 2
 		a.fill(0, top, a.Width, a.contentBottom()-top, a.top)
@@ -247,6 +260,7 @@ func (a *app) hasDrafts() bool {
 // Keep the document usable. A loaded tab gets a brief notice. A session
 // tab without a buffer shows the original path until it can be opened.
 func (a *app) missingFilePanel(t *tab, bottom int) {
+	topBar := a.barHeight()
 	const hint = "Restore the file, then press Ctrl+R."
 	w := a.width(&a.small, hint) + 56
 	b := box{a.w - w - 12, bottom - 72, w, 60}
@@ -254,7 +268,7 @@ func (a *app) missingFilePanel(t *tab, bottom int) {
 		b.w = min(a.w-a.Width-24, max(w, a.width(&a.ui, t.Name)+56))
 		b.h += 26
 		b.x = a.Width + (a.w-a.Width-b.w)/2
-		b.y = bar + (bottom-bar-b.h)/2
+		b.y = topBar + (bottom-topBar-b.h)/2
 	}
 	a.panel(b, 9)
 	a.badge(b.x+20, b.y+20, 12, iconFile, a.red)
@@ -286,7 +300,7 @@ func (a *app) conflictPanel() {
 		return
 	}
 	w := min(a.w-16, 625)
-	r := box{a.w - w - 8, bar + 7, w, 82}
+	r := box{a.w - w - 8, a.barHeight() + 7, w, 82}
 	a.panel(r, 10)
 	a.clip = r
 	a.badge(r.x+24, r.y+23, 12, iconWarning, a.gold)
@@ -309,6 +323,7 @@ func (a *app) conflictPanel() {
 }
 
 func (a *app) drawNotice() {
+	topBar := a.barHeight()
 	t := a.current()
 	s, id := a.notice, a.noticeIcon
 	if a.naming != nil && a.naming.problem != "" {
@@ -361,9 +376,9 @@ func (a *app) drawNotice() {
 	}
 	s = a.fitName(&a.ui, s, space-84)
 	w := a.width(&a.ui, s) + 58
-	b := box{a.w - w - 12, max(bar, bottom-54), w, 42}
+	b := box{a.w - w - 12, max(topBar, bottom-54), w, 42}
 	if center {
-		b.x, b.y = a.Width+(space-w)/2, bar+(bottom-bar-b.h)/2
+		b.x, b.y = a.Width+(space-w)/2, topBar+(bottom-topBar-b.h)/2
 	}
 	a.panel(b, 11)
 	a.badge(b.x+21, b.y+21, 12, id, accent)

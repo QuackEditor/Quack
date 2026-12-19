@@ -9,7 +9,6 @@ import (
 
 const (
 	tabTop     = 5
-	tabMid     = (bar + tabTop) / 2
 	tabOverlap = 19
 	tabFade    = 30
 	tabLabel   = 44 // left inset with a file icon
@@ -21,7 +20,7 @@ type tabArea struct {
 	idx int
 }
 
-func (t tabArea) closeBox() box { return box{t.x + t.w - 35, tabMid - 11, 22, 22} }
+func (t tabArea) closeBox() box { return box{t.x + t.w - 35, t.y + t.h/2 - 11, 22, 22} }
 
 type tabTitle struct {
 	name, label  string
@@ -68,8 +67,9 @@ func (a *app) tabList() scrollList {
 // Measure in content coordinates. Only visible tabs need drawing and hit
 // testing, but the full extent includes both partially visible ends.
 func (a *app) layoutTabs(space int) {
+	topBar := a.barHeight()
 	r := &a.tabRow
-	r.view = box{a.Width, 0, space, bar}
+	r.view = box{a.Width, 0, space, topBar}
 	r.titles = r.titles[:min(len(r.titles), len(a.Tabs))]
 	r.extent = 0
 	for i, t := range a.Tabs {
@@ -95,7 +95,7 @@ func (a *app) layoutTabs(space int) {
 			break
 		}
 		if x < start+space && x+t.w > start {
-			b := box{r.view.x + x - start, tabTop, t.w, bar - tabTop}
+			b := box{r.view.x + x - start, tabTop, t.w, topBar - tabTop}
 			a.tabs = append(a.tabs, tabArea{b, i})
 		}
 	}
@@ -103,8 +103,7 @@ func (a *app) layoutTabs(space int) {
 
 // Round the shoulders into the slanted sides and flare out at the base.
 // Drawing and picking use the same inset at each height.
-func tabInset(y float64) float64 {
-	h := float64(bar - tabTop)
+func tabInset(y, h float64) float64 {
 	corner := func(d float64) float64 {
 		if d >= 6 {
 			return 0
@@ -124,7 +123,7 @@ func (a *app) tabAt(x, y int) (tabArea, bool) {
 		if !t.box.has(x, y) || y < tabTop {
 			continue
 		}
-		inset := tabInset(float64(y-tabTop) + 0.5)
+		inset := tabInset(float64(y-t.y)+0.5, float64(t.h))
 		if float64(min(x-t.x, t.x+t.w-1-x))+0.5 < inset {
 			continue
 		}
@@ -141,9 +140,10 @@ func (a *app) tabAt(x, y int) (tabArea, bool) {
 }
 
 func (a *app) tabBar() {
-	a.fill(a.Width, 0, a.w-a.Width, bar, a.top)
-	a.fill(a.Width, bar-1, a.w-a.Width, 1, a.border)
-	layout, space := layoutBar(a.w, a.Width, a.hasDrafts(), a.win.frame != nil)
+	topBar := a.barHeight()
+	a.fill(a.Width, 0, a.w-a.Width, topBar, a.top)
+	a.fill(a.Width, topBar-1, a.w-a.Width, 1, a.border)
+	layout, space := layoutBar(a.w, a.Width, topBar, a.hasDrafts(), a.win.frame != nil)
 	a.layoutTabs(space)
 	// Inactive tabs and fades stop above the divider. Only the active
 	// tab's curved base extends through it to meet the document.
@@ -153,7 +153,7 @@ func (a *app) tabBar() {
 	s := a.tabList()
 	a.shiftX = s.shift(a.scale)
 	hover, on := a.tabAt(a.mx, a.my)
-	on = on && !a.confirming() && a.tabRow.drag == nil
+	on = on && !a.popupOpen() && !a.confirming() && a.tabRow.drag == nil && a.drag == ""
 	var active *tabArea
 	for i := len(a.tabs) - 1; i >= 0; i-- {
 		b := &a.tabs[i]
@@ -174,11 +174,12 @@ func (a *app) tabBar() {
 	layout.drag.w += layout.drag.x - left
 	layout.drag.x = left
 	a.strip = layout
-	a.win.setDragArea(layout.drag)
+	a.setDragArea(layout.drag)
 	a.drawButtons()
 }
 
 func (a *app) drawTab(b tabArea, hover bool) {
+	tabMid := b.y + b.h/2
 	t := a.Tabs[b.idx]
 	title := a.tabRow.titles[b.idx]
 	// Snap the combined translation once. During auto-scroll the dragged
@@ -231,7 +232,7 @@ func (a *app) drawTab(b tabArea, hover bool) {
 
 // Cache the silhouette, gradient and edge together in the glyph atlas.
 // All tabs reuse the same end caps and repeat the flat center as needed.
-func tabMasks(dpi scale) *image.Alpha {
+func tabMasks(dpi scale, bar int) *image.Alpha {
 	w, h := dpi.px(112), dpi.px(bar)-dpi.px(tabTop)
 	img := image.NewAlpha(image.Rect(0, 0, w, 3*h))
 	s := float64(dpi)
@@ -241,7 +242,7 @@ func tabMasks(dpi scale) *image.Alpha {
 		var edge [4]float64
 		for i := range edge {
 			f := (float64(y) + (float64(i)+0.5)/4) / float64(h)
-			edge[i] = tabInset(f*(bar-tabTop)) * s
+			edge[i] = tabInset(f*float64(bar-tabTop), float64(bar-tabTop)) * s
 		}
 		for x := 0; x < w; x++ {
 			coverage, rim := 0.0, 0.0
@@ -265,7 +266,7 @@ func tabMasks(dpi scale) *image.Alpha {
 
 func (p *painter) tabShape(b box, base, tint ink, selected bool) {
 	if p.tabMask.w == 0 {
-		p.tabMask = p.cacheMask(tabMasks(p.scale))
+		p.tabMask = p.cacheMask(tabMasks(p.scale, b.y+b.h))
 	}
 	m := p.tabMask
 	d := p.drawRect(b)

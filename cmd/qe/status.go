@@ -13,6 +13,7 @@ type statusBar struct {
 	path, cursor, indent box
 	copied, menu         bool
 	focus                int
+	pressed              menuPress
 	root                 *tree
 	info, encoding       string
 }
@@ -157,7 +158,7 @@ func (a *app) drawStatus() {
 	t := a.current()
 	s.fileInfo(d)
 	label := func(b box, text string, color ink, active bool) {
-		if !s.menu && b.has(a.mx, a.my) && !a.confirming() {
+		if !a.popupOpen() && b.has(a.mx, a.my) && !a.confirming() {
 			a.rounded(b.inset(2), 5, a.hover)
 		}
 		if active {
@@ -238,7 +239,7 @@ func (a *app) drawStatus() {
 	name := a.fitName(&a.small, t.Name, max(0, space-measure(info)-64))
 	s.path = box{left, top, max(measure(name), measure("Copied")) + 40, statusHeight}
 	a.clip = box{0, top, right, statusHeight}
-	if !s.menu && s.path.has(a.mx, a.my) && !a.confirming() {
+	if !a.popupOpen() && s.path.has(a.mx, a.my) && !a.confirming() {
 		a.rounded(s.path.inset(2), 5, a.hover)
 	}
 	if s.copied {
@@ -271,6 +272,9 @@ const (
 	indentTabs   = 3
 	indentFirst  = 4
 	indentLast   = indentFirst + maxTabSize - 1
+	statusPath   = indentLast + 1
+	statusCursor = indentLast + 2
+	statusIndent = indentLast + 3
 )
 
 type indentPopup struct {
@@ -329,17 +333,21 @@ func (a *app) drawIndentMenu() {
 		default:
 			name, active = strconv.Itoa(i-indentFirst+1), d.indent.size() == i-indentFirst+1
 		}
-		over := hover == i || a.status.focus == i
+		over := hover == i
+		pressed := over && int(a.status.pressed) == i
+		if a.status.focus == i {
+			a.focusRing(b, 6)
+		}
 		fg := a.fg
 		if active {
 			bg := a.blue
 			if over {
 				bg = bg.mix(a.fg, 42)
 			}
-			a.buttonFace(b, 6, bg, false)
+			a.buttonFace(b, 6, bg, pressed)
 			fg = a.bg
 		} else {
-			a.buttonFace(b, 6, a.buttonBase(over), false)
+			a.buttonFace(b, 6, a.buttonBase(over), pressed)
 		}
 		cx, cy := b.x+b.w/2, b.y+b.h/2
 		if i == indentAuto {
@@ -371,6 +379,7 @@ func (a *app) chooseIndent(id int) {
 
 func (a *app) statusKey(e event) {
 	s := &a.status
+	s.pressed = 0
 	switch e.key {
 	case "Escape":
 		s.menu = false
@@ -408,24 +417,35 @@ func (a *app) statusMouse(e event, wasY int) bool {
 	if e.kind == evMouse && !s.path.has(x, y) {
 		s.copied = false
 	}
-	if s.menu && e.kind == evDown && !a.indentLayout().panel.has(x, y) {
-		s.menu, a.paint = false, true
-		if s.indent.has(x, y) {
-			return true
-		}
-	}
-	if !s.menu && y < a.contentBottom() {
+	if !s.menu && y < a.contentBottom() && s.pressed == 0 {
 		if wasY >= a.contentBottom() {
 			a.paint = true
 		}
 		return false
 	}
 	a.paint = true
-	path, cursor, indent := s.path.has(x, y), s.cursor.has(x, y), s.indent.has(x, y)
+	id := 0
+	if s.menu {
+		l := a.indentLayout()
+		if e.kind == evDown && !l.panel.has(x, y) {
+			s.menu, s.pressed = false, 0
+			return true
+		}
+		id = l.hit(x, y)
+	} else {
+		switch {
+		case s.cursor.has(x, y):
+			id = statusCursor
+		case s.indent.has(x, y):
+			id = statusIndent
+		case s.path.has(x, y):
+			id = statusPath
+		}
+	}
 	if e.kind == evMouse {
 		s.focus = 0
 		icon := cursorArrow
-		if s.menu && a.indentLayout().hit(x, y) != 0 || !s.menu && (path || cursor) || indent {
+		if id != 0 && a.dialog != "goto" {
 			icon = cursorHand
 		}
 		if e.resizeCursor != 0 {
@@ -435,32 +455,19 @@ func (a *app) statusMouse(e event, wasY int) bool {
 			a.win.pointer(icon)
 		}
 	}
-	if e.kind != evDown {
-		return true
-	}
-	if s.menu {
-		if id := a.indentLayout().hit(x, y); id != 0 && e.button == 1 {
-			a.chooseIndent(id)
-		}
-		return true
-	}
-	if e.button == 1 {
+	if s.pressed.clicked(e, id) {
 		a.stopScroll()
-		if a.dialog == "goto" {
-			a.dialogAction(dismissPanel)
-			if cursor {
-				return true
-			}
-		}
-		switch {
-		case indent:
+		switch id {
+		case statusIndent:
 			a.dialog, a.focus = "", "code"
 			s.menu, s.focus = true, 0
-		case cursor:
+		case statusCursor:
 			a.prompt("goto")
-		case path:
+		case statusPath:
 			copyText(a.activeName())
 			s.copied = true
+		default:
+			a.chooseIndent(id)
 		}
 	}
 	return true

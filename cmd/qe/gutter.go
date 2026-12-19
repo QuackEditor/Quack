@@ -73,7 +73,7 @@ func (a *app) markerX() int { return a.codeX() - 8 }
 // Leave the number itself available for the usual full-line selection.
 func (a *app) gutterHit(x, y int) (*gitHunk, bool) {
 	g := &a.changes
-	if len(g.hunks) == 0 || x < a.Width+4 || x >= a.codeRight() || y < bar || y >= a.contentBottom() {
+	if len(g.hunks) == 0 || x < a.Width+4 || x >= a.codeRight() || y < a.barHeight() || y >= a.contentBottom() {
 		return nil, false
 	}
 	if d := a.doc(); d == nil || g.name != a.activeName() || g.snapshot != d.root {
@@ -109,7 +109,7 @@ func (a *app) drawMarkers(s scrollList) {
 	}
 	hover, _ := a.gutterHit(a.mx, a.my)
 	x := a.markerX()
-	for row := s.index(bar - 6); row <= min(s.count, s.index(a.contentBottom()+6)); row++ {
+	for row := s.index(a.barHeight() - 6); row <= min(s.count, s.index(a.contentBottom()+6)); row++ {
 		line := g.open.sourceLine(row)
 		h := g.at(line)
 		if h == nil || g.open == h {

@@ -4,6 +4,8 @@ type treeMenu struct {
 	item     entry // An empty path denotes blank space below the tree.
 	x, y     int
 	selected int
+	keyboard bool
+	pressed  menuPress
 }
 
 var treeActions = [...]struct {
@@ -30,14 +32,15 @@ type treeMenuLayout struct {
 }
 
 func (a *app) treeMenuLayout() treeMenuLayout {
+	topBar := a.barHeight()
 	m := a.treeMenu
 	gaps := 12
 	if m.count() > 2 {
 		gaps += 18
 	}
-	rowH := min(30, (a.h-bar-gaps-6)/m.count())
+	rowH := min(30, (a.h-topBar-gaps-6)/m.count())
 	h := m.count()*rowH + gaps
-	b := box{clamp(m.x, 6, a.w-206), clamp(m.y, bar, a.h-h-6), 200, h}
+	b := box{clamp(m.x, 6, a.w-206), clamp(m.y, topBar, a.h-h-6), 200, h}
 	l := treeMenuLayout{panel: b}
 	y := b.y + 6
 	for i := 0; i < m.count(); i++ {
@@ -64,7 +67,7 @@ func (a *app) drawTreeMenu() {
 			fg, glyph, accent = a.red, a.red, a.red
 		}
 		if i == m.selected {
-			a.highlight(r, 6, accent)
+			a.menuHighlight(r, accent, m.keyboard, int(m.pressed) == i+1)
 			glyph = accent
 		}
 		if action.mode == "rename" || action.mode == "delete" {
@@ -93,6 +96,7 @@ func (a *app) chooseTreeAction(i int) {
 
 func (a *app) treeMenuKey(e event) {
 	m := a.treeMenu
+	m.keyboard, m.pressed = true, 0
 	switch e.key {
 	case "Escape":
 		a.treeMenu = nil
@@ -114,8 +118,9 @@ func (a *app) treeMenuKey(e event) {
 
 func (a *app) treeMenuMouse(e event) {
 	a.mx, a.my = e.x, e.y
+	l := a.treeMenuLayout()
 	hit := -1
-	for i, r := range a.treeMenuLayout().rows {
+	for i, r := range l.rows {
 		if r.has(e.x, e.y) {
 			hit = i
 			break
@@ -126,13 +131,16 @@ func (a *app) treeMenuMouse(e event) {
 		if a.win != nil {
 			a.win.pointer(cursorArrow)
 		}
-		if a.treeMenu.selected != hit {
+		if a.treeMenu.selected != hit || a.treeMenu.keyboard {
+			a.treeMenu.keyboard = false
 			a.treeMenu.selected, a.paint = hit, true
 		}
-	case evDown:
-		if e.button != 1 {
-			hit = -1
+	case evDown, evUp:
+		a.paint = true
+		if e.kind == evDown && !l.panel.has(e.x, e.y) {
+			a.treeMenu = nil
+		} else if a.treeMenu.pressed.clicked(e, hit+1) {
+			a.chooseTreeAction(hit)
 		}
-		a.chooseTreeAction(hit)
 	}
 }

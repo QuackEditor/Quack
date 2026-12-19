@@ -10,19 +10,26 @@ const fontRow = 30
 func (a *app) control(id setting, b box) bool {
 	s := a.settings
 	s.controls = append(s.controls, settingControl{b, id})
-	return id == s.focus || !s.open && a.my >= bar && b.has(a.mx, a.my)
+	if !s.open && id == s.focus {
+		if id == fontFamily || id == resetDefaults || id >= firstTheme {
+			a.focusRing(b, 7)
+		}
+		return true
+	}
+	return !s.open && a.my >= a.barHeight() && b.has(a.mx, a.my)
 }
 
 func (a *app) settingsView() {
+	topBar := a.barHeight()
 	s := a.settings
 	s.controls = s.controls[:0]
 	a.fill(0, 0, a.w, a.h, a.pane)
-	a.fill(0, 0, a.w, bar, a.top)
-	a.fill(0, bar-1, a.w, 1, a.border)
-	a.strip, _ = layoutBar(a.w, a.Width, false, a.win.frame != nil)
+	a.fill(0, 0, a.w, topBar, a.top)
+	a.fill(0, topBar-1, a.w, 1, a.border)
+	a.strip, _ = layoutBar(a.w, a.Width, topBar, false, a.win.frame != nil)
 	right := a.strip.buttons[settingsButton].x
-	a.strip.drag = box{backEnd, 0, right - backEnd, bar}
-	a.win.setDragArea(a.strip.drag)
+	a.strip.drag = box{backEnd, 0, right - backEnd, topBar}
+	a.setDragArea(a.strip.drag)
 	a.drawLogo()
 	col := a.dim
 	if a.settingsHit(a.mx, a.my) == backToEditor {
@@ -31,8 +38,8 @@ func (a *app) settingsView() {
 			col = a.fg
 		}
 	}
-	a.icon(iconBack, logoWidth+23, bar/2, col)
-	a.text(logoWidth+42, 26, "Back to editor", col)
+	a.icon(iconBack, logoWidth+23, topBar/2, col)
+	a.text(logoWidth+42, topBar/2+5, "Back to editor", col)
 	a.drawButtons()
 
 	w := min(810, a.w-48)
@@ -63,7 +70,7 @@ func (a *app) settingsView() {
 	view.bound()
 	a.shiftY = view.shift(a.scale)
 	y := view.origin()
-	a.clip = box{0, bar, a.w, a.h - bar}
+	a.clip = box{0, topBar, a.w, a.h - topBar}
 	a.label(&a.heading, x, y+51, "Settings", a.fg)
 	r := box{x + w - 124, y + 25, 124, 34}
 	a.buttonFace(r, 7, a.buttonBase(a.control(resetDefaults, r)), s.pressed == resetDefaults)
@@ -275,8 +282,9 @@ func (a *app) preview(b box) {
 }
 
 func (a *app) fontMenu(field box) {
+	topBar := a.barHeight()
 	s := a.settings
-	above, below := field.y-bar-12, a.h-field.y-field.h-12
+	above, below := field.y-topBar-12, a.h-field.y-field.h-12
 	n := min(8, len(s.fonts), max(1, max(above, below)/fontRow))
 	b := box{field.x, field.y + field.h + 5, field.w, n * fontRow}
 	if below < b.h {
@@ -290,7 +298,7 @@ func (a *app) fontMenu(field box) {
 	old := a.clip
 	a.clip = box{b.x, b.y, b.w - 8, b.h}
 	a.shiftY = list.shift(a.scale)
-	for i := list.index(bar - 1); i < len(s.fonts); i++ {
+	for i := list.index(topBar - 1); i < len(s.fonts); i++ {
 		r := box{b.x, b.y + i*fontRow - list.visualOffset(), b.w, fontRow}
 		if r.y > b.y+b.h {
 			break
@@ -299,8 +307,10 @@ func (a *app) fontMenu(field box) {
 		if i == current {
 			c = a.blue
 		}
-		if b.has(a.mx, a.my) && r.has(a.mx, a.my) || s.focus == fontFamily && i == s.fontIndex {
-			a.highlight(box{r.x + 1, r.y, r.w - 10, r.h}, 5, a.blue)
+		row := box{r.x + 1, r.y, r.w - 10, r.h}
+		keyboard := s.focus == fontFamily && i == s.fontIndex
+		if keyboard || row.has(a.mx, a.my) && b.has(a.mx, a.my) {
+			a.menuHighlight(row, a.blue, keyboard, s.pressed == firstFont+setting(i))
 		}
 		if i == current {
 			a.icon(iconCheck, r.x+17, r.y+15, c)
@@ -310,6 +320,6 @@ func (a *app) fontMenu(field box) {
 	a.shiftY = scrollShift{}
 	a.clip = old
 	if y, h := list.thumb(); h > 0 {
-		a.fill(b.x+b.w-6, b.y+y-bar, 4, h, a.muted)
+		a.fill(b.x+b.w-6, b.y+y-topBar, 4, h, a.muted)
 	}
 }

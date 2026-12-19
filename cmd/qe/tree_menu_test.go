@@ -46,6 +46,9 @@ func clickTreeAction(t *testing.T, a *app, i int) {
 		t.Fatal("hovered wrong action")
 	}
 	a.mouse(event{kind: evDown, button: 1, x: r.x + 6, y: r.y + 12})
+	if a.treeMenu == nil {
+		t.Fatal("tree action ran before release")
+	}
 	a.mouse(event{kind: evUp, button: 1, x: r.x + 6, y: r.y + 12})
 	if a.treeMenu != nil || a.naming == nil || a.dialog != treeActions[i].mode {
 		t.Fatal("did not start naming", a.dialog, a.notice)

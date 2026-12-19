@@ -1,0 +1,217 @@
+package main
+
+import (
+	"math"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestFieldWordEditing(t *testing.T) {
+	var f input
+	const emoji = "👩🏽‍💻"
+	f.set("αβ  " + emoji + " file")
+	key := func(k string, m modifiers) { f.key(command{key: k, mod: m}.event()) }
+	key("Home", 0)
+	key("Right", ctrl|shift)
+	if f.at != len("αβ  ") || f.anchor != 0 {
+		t.Fatal("extend word", f)
+	}
+	key("Right", 0)
+	key("Right", 0)
+	if f.at != len("αβ  "+emoji) {
+		t.Fatal("split emoji", f)
+	}
+	key("Backspace", 0)
+	if f.text != "αβ   file" {
+		t.Fatal("backspace", f)
+	}
+	key("Z", ctrl)
+	key("End", 0)
+	key("Left", ctrl)
+	key("Backspace", ctrl)
+	if f.text != "αβ  file" || f.at != len("αβ  ") {
+		t.Fatal("delete previous word", f)
+	}
+	key("Home", 0)
+	key("Delete", ctrl)
+	if f.text != "file" {
+		t.Fatal("delete next word", f)
+	}
+	key("Z", ctrl)
+	key("A", ctrl)
+	f.insert("next\r\nline")
+	key("Y", ctrl)
+	if f.text != "nextline" {
+		t.Fatal("stale redo or multiline paste", f)
+	}
+}
+
+func TestFieldEditingAcrossHosts(t *testing.T) {
+	const name = "my.component.ts"
+	for _, mode := range []string{"rename", "duplicate", "newFile", "newFolder", "search", "quick", "find", "replace", "goto", "offset", "commands"} {
+		t.Run(mode, func(t *testing.T) {
+			a := previewApp(t)
+			a.h = 480
+			a.win = &window{}
+			a.open("a.go")
+			a.typed("draft")
+			if mode == "offset" {
+				a = binaryApp(t, "\x00hello")
+			}
+			d := a.doc()
+			before, selection := d.root, d.main()
+			a.files.glyphs = make(map[rune]glyph)
+			for _, r := range name + "view" {
+				a.files.glyphs[r] = glyph{advance: 8}
+			}
+			var b box
+			switch mode {
+			case "rename", "duplicate", "newFile", "newFolder":
+				a.entries = []entry{{name: name}}
+				a.beginNaming(mode, a.entries[0])
+				if mode == "rename" && (a.field.anchor != 0 || a.field.at != len("my.component")) {
+					t.Fatal("extension selected")
+				}
+				if mode == "duplicate" && a.field.at != len("my.component copy") {
+					t.Fatal("duplicate stem")
+				}
+				b = namingTextBox(a.namingBox())
+			case "search", "quick":
+				if mode == "quick" {
+					press(a, "P", ctrl)
+				} else {
+					press(a, "F", ctrl|shift)
+				}
+				b = a.searchBox()
+			case "commands":
+				press(a, "P", ctrl|shift)
+				b = a.commandLayout().field
+			default:
+				id := queryField
+				switch mode {
+				case "replace":
+					press(a, "H", ctrl)
+					a.typed("keep")
+					press(a, "Tab", 0)
+					id = replaceField
+				case "find":
+					press(a, "F", ctrl)
+				default:
+					press(a, "G", ctrl)
+				}
+				l := a.dialogLayout()
+				b = l.textBox(id)
+			}
+			f := a.form()
+			if f == nil {
+				t.Fatal("no focused input")
+			}
+			if mode != "rename" {
+				press(a, "A", ctrl)
+				a.typed(name)
+			}
+			click := func(n, pos int) {
+				e := event{kind: evDown, button: 1, clicks: n, x: b.x + 1 + 8*pos, y: b.y + b.h/2}
+				a.mouse(e)
+				e.kind = evUp
+				a.mouse(e)
+			}
+			click(2, 5)
+			if f.anchor != 3 || f.at != 12 {
+				t.Fatal("double click", f)
+			}
+			for _, c := range "view" {
+				press(a, strings.ToUpper(string(c)), 0)
+				a.typed(string(c))
+			}
+			if f.text != "my.view.ts" {
+				t.Fatal("typing", f.text)
+			}
+			press(a, "Z", ctrl)
+			if f.text != name || f.anchor != 3 || f.at != 12 {
+				t.Fatal("restore selection", f)
+			}
+			press(a, "Z", ctrl|shift)
+			if f.text != "my.view.ts" {
+				t.Fatal("redo", f)
+			}
+			press(a, "Z", ctrl)
+			press(a, "Y", ctrl)
+			click(3, 5)
+			if f.anchor != 0 || f.at != len("my.view.ts") {
+				t.Fatal("triple click", f)
+			}
+			a.mouse(event{kind: evDown, button: 1, clicks: 1, x: b.x + 1 + 8, y: b.y + 4})
+			a.mouse(event{kind: evMouse, x: b.x + 1 + 8*5, y: b.y + b.h + 35})
+			a.mouse(event{kind: evUp, button: 1, x: b.x + 1 + 8*5, y: b.y + b.h + 35})
+			if a.form() != f || f.anchor != 1 || f.at != 5 || a.drag != "" {
+				t.Fatal("drag lost capture", f)
+			}
+			if mode == "replace" {
+				press(a, "Tab", 0)
+				press(a, "Z", ctrl)
+				if a.field.text != "" || f.text != "my.view.ts" {
+					t.Fatal("shared undo stack")
+				}
+			}
+			press(a, "Escape", 0)
+			if d.root != before || d.main() != selection {
+				t.Fatal("document changed")
+			}
+		})
+	}
+}
+
+func TestFieldCaretAndSelection(t *testing.T) {
+	for _, dpi := range []scale{1, 1.25, 1.5, 1.7, 2} {
+		a := scrollApp()
+		a.focus, a.focused = "search", true
+		a.palette, a.scale = &themes[0], dpi
+		a.files.glyphs = map[rune]glyph{'x': {advance: 8}}
+		a.search.set("xxx")
+		rpx := dpi.px(a.fieldLine() / 6)
+		a.disks[a.fieldLine()/6] = box{w: 2 * rpx, h: 2 * rpx}
+		r := a.searchBox()
+		a.inputBox(&a.search, r, "", true)
+		if !a.hasCaret || len(a.list) < 2 {
+			t.Fatal("field did not submit a caret")
+		}
+		selection := a.list[0]
+		if selection.u != -1 || int(selection.h) != dpi.px(r.h/2+a.fieldLine()/2)-dpi.px(r.h/2-a.fieldLine()/2) {
+			t.Fatal("line height", selection)
+		}
+		width := 0.0
+		for _, q := range a.list[1:] {
+			if q.u != -3 {
+				continue
+			}
+			if q.h != selection.h || q.y != selection.y || q.x < selection.x+selection.w {
+				t.Fatal("caret coverage", q)
+			}
+			width += float64(q.w) * float64(255-(q.color>>24)) / 255
+		}
+		if math.Abs(width-1.5*float64(dpi)) > 0.002 {
+			t.Fatal("wrong caret width", dpi, width)
+		}
+		now := time.Unix(100, 0)
+		a.paintFrame(now)
+		if a.blink.next.IsZero() {
+			t.Fatal("field missing blink deadline")
+		}
+		a.paintFrame(now.Add(blinkIdle))
+		if !a.blink.next.IsZero() {
+			t.Fatal("field still animating after idle")
+		}
+		a.hasCaret = false
+		a.inputBox(&a.search, r, "", false)
+		a.focused = false
+		a.inputBox(&a.search, r, "", true)
+		a.focused = true
+		a.treeMenu = &treeMenu{}
+		a.inputBox(&a.search, r, "", true)
+		if a.hasCaret {
+			t.Fatal("inactive field drew a caret")
+		}
+	}
+}

@@ -63,23 +63,28 @@ func (a *app) toggleSettings() {
 }
 
 func (a *app) pageScroll() scrollList {
-	return scrollList{pos: &a.settings.scroll, stride: 1, height: a.h - bar, count: a.settings.height, motion: &a.wheel}
+	topBar := a.barHeight()
+	return scrollList{header: topBar, pos: &a.settings.scroll, stride: 1, height: a.h - topBar, count: a.settings.height, motion: &a.wheel}
 }
 
 func (a *app) fontList() scrollList {
 	s := a.settings
-	return scrollList{pos: &s.fontScroll, stride: fontRow, height: s.menu.h, count: len(s.fonts), motion: &a.wheel}
+	return scrollList{header: a.barHeight(), pos: &s.fontScroll, stride: fontRow, height: s.menu.h, count: len(s.fonts), motion: &a.wheel}
 }
 
 func (a *app) settingsHit(x, y int) setting {
+	topBar := a.barHeight()
 	s := a.settings
-	if y < bar && x >= logoWidth && x < backEnd {
+	if !s.open && y < topBar && x >= logoWidth && x < backEnd {
 		return backToEditor
 	}
 	if s.open {
 		if s.menu.has(x, y) {
+			if x >= s.menu.x+s.menu.w-scrollW && a.fontList().limit() > 0 {
+				return 0
+			}
 			list := a.fontList()
-			localY := y - s.menu.y + bar
+			localY := y - s.menu.y + topBar
 			i := list.index(localY)
 			if localY >= list.origin() && i < len(s.fonts) {
 				return firstFont + setting(i)
@@ -87,7 +92,7 @@ func (a *app) settingsHit(x, y int) setting {
 		}
 		return 0
 	}
-	if y >= bar {
+	if y >= topBar {
 		for _, c := range s.controls {
 			if c.has(x, y) {
 				return c.id
@@ -116,6 +121,9 @@ func (a *app) changeSetting(id setting) {
 	case id == resetDefaults:
 		p = defaults()
 	case id == fontFamily:
+		if len(s.fonts) == 0 {
+			return
+		}
 		s.open = true
 		s.fontIndex = s.currentFont(p.FontFile)
 		s.fontScroll = position(max(0, s.fontIndex-2))
@@ -175,6 +183,7 @@ func (s *settingsPage) factorAt(x int) float64 {
 }
 
 func (a *app) settingsMouse(e event) {
+	topBar := a.barHeight()
 	s := a.settings
 	x, y := e.x, e.y
 	button, id := a.strip.hit(x, y), a.settingsHit(x, y)
@@ -184,14 +193,21 @@ func (a *app) settingsMouse(e event) {
 		icon := cursorArrow
 		if e.resizeCursor != 0 {
 			icon = e.resizeCursor
-		} else if button != noButton || id != 0 {
+		} else if !s.open && (button != noButton || id != 0) {
 			icon = cursorHand
 		}
-		a.win.pointer(icon)
+		if a.win != nil {
+			a.win.pointer(icon)
+		}
 		if s.pressed == factorSlider {
 			s.dragFactor = s.factorAt(x)
 		}
 	case evDown:
+		if s.open && !s.menu.has(x, y) {
+			s.open, s.pressed, s.focus = false, 0, 0
+			a.stopScroll()
+			return
+		}
 		if e.button != 1 {
 			return
 		}
@@ -203,10 +219,8 @@ func (a *app) settingsMouse(e event) {
 			s.pressed, s.focus = id, id
 			s.dragFactor = s.factorAt(x)
 		} else if s.open && s.menu.has(x, y) && x >= s.menu.x+s.menu.w-scrollW && a.fontList().limit() > 0 {
-			a.startDrag(a.fontList(), y-s.menu.y+bar, "fonts")
-		} else if s.open && id == 0 {
-			s.open = false
-		} else if y >= bar && x >= a.w-scrollW {
+			a.startDrag(a.fontList(), y-s.menu.y+topBar, "fonts")
+		} else if !s.open && y >= topBar && x >= a.w-scrollW {
 			a.startDrag(a.pageScroll(), y, "settings")
 		} else {
 			s.pressed = id
@@ -231,24 +245,27 @@ func (a *app) settingsMouse(e event) {
 }
 
 func (a *app) settingsKey(e event) {
+	topBar := a.barHeight()
 	s := a.settings
 	if e.ctrl && e.key == "Q" {
 		a.quit = true
 		return
 	}
 	if s.open {
+		s.pressed = 0
 		switch e.key {
 		case "Escape", "Tab":
 			s.open = false
+			a.stopScroll()
 		case "Return", "Keypad Enter", "Space":
 			a.changeSetting(firstFont + setting(s.fontIndex))
 		case "Up", "Down", "PageUp", "PageDown", "Home", "End":
 			n := max(1, s.menu.h/fontRow)
 			switch e.key {
 			case "Up":
-				s.fontIndex--
+				s.fontIndex = (s.fontIndex + len(s.fonts) - 1) % len(s.fonts)
 			case "Down":
-				s.fontIndex++
+				s.fontIndex = (s.fontIndex + 1) % len(s.fonts)
 			case "PageUp":
 				s.fontIndex -= n
 			case "PageDown":
@@ -309,8 +326,8 @@ func (a *app) settingsKey(e event) {
 		}
 		c := s.controls[next]
 		s.focus = c.id
-		if c.y < bar+8 {
-			view.moveTo(view.offset() + c.y - bar - 8)
+		if c.y < topBar+8 {
+			view.moveTo(view.offset() + c.y - topBar - 8)
 		} else if c.y+c.h > a.h-8 {
 			view.moveTo(view.offset() + c.y + c.h - a.h + 8)
 		}

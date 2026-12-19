@@ -196,7 +196,7 @@ func (w *window) setDragArea(area box) {
 			return C.SDL_Rect{x: C.int(b.x), y: C.int(b.y), w: C.int(b.w), h: C.int(b.h)}
 		}
 		w.frame.drag = rect(area)
-		w.frame.logo = rect(logoArea)
+		w.frame.logo = rect(logoArea(area.h))
 	}
 }
 func (w *window) maximized() bool {

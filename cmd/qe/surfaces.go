@@ -171,6 +171,11 @@ func (p *painter) buttonBase(hover bool) ink {
 	return p.bg.mix(p.fg, 17)
 }
 
+func (p *painter) focusRing(b box, r int) {
+	p.rounded(b.inset(-3), r+3, p.blue)
+	p.rounded(b.inset(-1), r+1, p.bg)
+}
+
 func (p *painter) well(b box, r int, edge ink, focused bool) {
 	if focused {
 		p.rounded(b.inset(-2), r+2, edge.opacity(38))
@@ -184,6 +189,17 @@ func (p *painter) highlight(b box, r int, accent ink) {
 	p.rounded(b, r, p.bg.mix(accent, 100))
 	p.rounded(b.inset(1), r-1, p.bg.mix(accent, 34))
 	p.light(b.inset(1), r-1, accent.opacity(79))
+}
+
+func (p *painter) menuHighlight(b box, accent ink, keyboard, pressed bool) {
+	switch {
+	case keyboard:
+		p.highlight(b, 6, accent)
+	case pressed:
+		p.rounded(b, 6, p.active)
+	default:
+		p.rounded(b, 6, p.hover)
+	}
 }
 
 func (p *painter) badge(x, y, r int, id symbol, accent ink) {

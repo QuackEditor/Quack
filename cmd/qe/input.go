@@ -1,0 +1,181 @@
+package main
+
+import (
+	"strings"
+	"time"
+	"unicode/utf8"
+)
+
+type input struct {
+	text               string
+	at, anchor, scroll int
+	undo, redo         []inputState
+	lastType           time.Time
+}
+
+type inputState struct {
+	text       string
+	at, anchor int
+}
+
+func (i *input) set(s string) { *i = input{text: s, at: len(s)} }
+func (i *input) selectAll() {
+	i.anchor, i.at = 0, len(i.text)
+	i.lastType = time.Time{}
+}
+
+func (i *input) len() int        { return len(i.text) }
+func (i *input) prev(at int) int { return at - previousUnit(i.text[:at]) }
+func (i *input) next(at int) int { return at + nextUnit(i.text[at:]) }
+func (i *input) kind(at int) int {
+	r, _ := utf8.DecodeRuneInString(i.text[at:])
+	return wordKind(r)
+}
+
+func (i *input) push(stack *[]inputState) {
+	// Bound short-lived histories, including fields that receive large pastes.
+	s := *stack
+	keep, bytes := len(s), len(i.text)
+	for keep > 0 && len(s)-keep < 99 {
+		bytes += len(s[keep-1].text)
+		if bytes > 1<<20 {
+			break
+		}
+		keep--
+	}
+	if keep > 0 {
+		n := copy(s, s[keep:])
+		clear(s[n:])
+		s = s[:n]
+	}
+	*stack = append(s, inputState{i.text, i.at, i.anchor})
+}
+
+func (i *input) history(redo bool) {
+	from, to := &i.undo, &i.redo
+	if redo {
+		from, to = to, from
+	}
+	if n := len(*from); n > 0 {
+		i.push(to)
+		state := (*from)[n-1]
+		(*from)[n-1] = inputState{}
+		*from = (*from)[:n-1]
+		i.text, i.at, i.anchor = state.text, state.at, state.anchor
+	}
+}
+
+var singleLine = strings.NewReplacer("\n", "", "\r", "", "\x00", "")
+
+func (i *input) insert(s string) {
+	i.replace(min(i.at, i.anchor), max(i.at, i.anchor), s, true)
+}
+
+func (i *input) replace(a, b int, s string, typing bool) {
+	if s != "" {
+		s = singleLine.Replace(s)
+		if s == "" {
+			return
+		}
+	}
+	if a == b && s == "" {
+		return
+	}
+	if !typing || time.Since(i.lastType) > 500*time.Millisecond || a != b {
+		i.push(&i.undo)
+	}
+	i.redo = nil
+	i.lastType = time.Time{}
+	if typing {
+		i.lastType = time.Now()
+	}
+	i.text = i.text[:a] + s + i.text[b:]
+	i.at = a + len(s)
+	i.anchor = i.at
+}
+
+func (i *input) key(e event) {
+	a, b := min(i.at, i.anchor), max(i.at, i.anchor)
+	if e.ctrl {
+		i.lastType = time.Time{}
+		switch e.key {
+		case "A":
+			i.selectAll()
+		case "Z", "Y":
+			i.history(e.shift || e.key == "Y")
+		case "V":
+			if s := clipboard(); s != "" {
+				i.replace(a, b, s, false)
+			}
+		case "X", "C":
+			if a != b {
+				copyText(i.text[a:b])
+				if e.key == "X" {
+					i.replace(a, b, "", false)
+				}
+			}
+		}
+	}
+	switch e.key {
+	case "Left":
+		if e.ctrl {
+			i.at = wordLeft(i, i.at)
+		} else if a != b && !e.shift {
+			i.at = a
+		} else {
+			i.at = i.prev(i.at)
+		}
+	case "Right":
+		if e.ctrl {
+			i.at = wordRight(i, i.at)
+		} else if a != b && !e.shift {
+			i.at = b
+		} else {
+			i.at = i.next(i.at)
+		}
+	case "Home":
+		i.at = 0
+	case "End":
+		i.at = len(i.text)
+	case "Backspace", "Delete":
+		if a == b {
+			if e.key == "Backspace" {
+				if e.ctrl {
+					a = wordLeft(i, a)
+				} else {
+					a = i.prev(a)
+				}
+			} else if e.ctrl {
+				b = wordRight(i, b)
+			} else {
+				b = i.next(b)
+			}
+		}
+		i.replace(a, b, "", false)
+		return
+	default:
+		return
+	}
+	i.lastType = time.Time{}
+	if !e.shift {
+		i.anchor = i.at
+	}
+}
+
+// Click coordinates are relative to the same padded text box used to draw.
+func (a *app) clickInput(f *input, r box, e event) {
+	f.lastType = time.Time{}
+	a.inputPos(f, e.x-r.x-1)
+	switch {
+	case e.clicks >= 3:
+		f.selectAll()
+	case e.clicks == 2:
+		c := wordAt(f, f.at)
+		f.anchor, f.at = c.Anchor, c.Head
+	default:
+		if !e.shift {
+			f.anchor = f.at
+		}
+		a.drag, a.grab = "input", r.x+1
+	}
+}

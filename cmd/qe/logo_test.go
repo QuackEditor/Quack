@@ -29,7 +29,7 @@ func TestLogoDragAndSearch(t *testing.T) {
 			t.Fatalf("bad search bounds at width %d: %+v", w, b)
 		}
 		a.mouse(event{kind: evDown, x: b.x + 1 + 16, y: bar / 2, button: 1})
-		if a.focus != "search" || a.drag != "search" || a.search.at != 2 {
+		if a.focus != "search" || a.drag != "input" || a.search.at != 2 {
 			t.Fatalf("search caret misplaced at width %d", w)
 		}
 		a.mouse(event{kind: evUp, button: 1})

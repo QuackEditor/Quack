@@ -45,6 +45,8 @@ Drag a tab to reorder it. Hold it near either edge to scroll through hidden tabs
 
 In Find, use the arrows or press Enter and Shift+Enter to move between matches. Expand the chevron for Replace. Tab switches fields and Ctrl+Enter replaces all matches.
 
+In any text field, double-click to select a word or triple-click to select the whole value. Hold Ctrl to move or delete by word and Shift to extend a selection. Each field has its own undo and redo history. For example, Ctrl+Z while renaming a file restores the previous name without undoing a code edit.
+
 Closing an edited tab prompts you to save, discard or cancel. Enter saves by default, D discards and Esc cancels. Closing the entire window keeps drafts for the next session.
 
 | Action | Shortcut |
@@ -170,7 +172,7 @@ QuEdit samples up to 1,024 lines and the first 100 columns of each line in the b
 
 **Scroll past last line** lets you scroll until the last line sits at the top of the editor. It's on by default. Turn it off to stop when the last line reaches the bottom of the window.
 
-Font size applies to the code, tab titles, file tree, search field and results. Changes apply immediately and are saved across projects in `$XDG_CONFIG_HOME/qe/settings.json` (usually `~/.config/qe/settings.json`). **Reset defaults** restores QuEdit's original appearance and scrolling. Code zoom is saved separately per project until the default size changes. `Ctrl+0` returns to the configured size.
+**Font size** applies to code, tab titles, the file tree, search results and every text field. Buttons and menus stay compact. **Line height** and project zoom affect only the code. Changes apply immediately and are saved across projects in `$XDG_CONFIG_HOME/qe/settings.json` (usually `~/.config/qe/settings.json`). **Reset defaults** restores QuEdit's original appearance and scrolling. Code zoom is saved separately per project until the default size changes. `Ctrl+0` returns to the configured size.
 
 ## Scaling and fonts
 

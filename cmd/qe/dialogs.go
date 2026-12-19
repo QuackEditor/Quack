@@ -35,12 +35,14 @@ type dialogLayout struct {
 // Use the same rectangles for drawing, pointer feedback and clicks.
 func (a *app) dialogLayout() dialogLayout {
 	var l dialogLayout
+	extra := max(0, a.fieldLine()+8-36)
+	fieldH := 36 + extra
 	if a.dialog == "goto" {
-		p := a.statusPopup(a.status.cursor, 94)
+		p := a.statusPopup(a.status.cursor, 94+extra)
 		l.panel = p
 		l.parts[dismissPanel] = box{p.x + p.w - 37, p.y + 7, 28, 28}
-		l.parts[queryField] = box{p.x + 14, p.y + 44, p.w - 100, 36}
-		l.parts[jumpLine] = box{p.x + p.w - 76, p.y + 44, 62, 36}
+		l.parts[queryField] = box{p.x + 14, p.y + 44, p.w - 100, fieldH}
+		l.parts[jumpLine] = box{p.x + p.w - 76, p.y + 44 + extra/2, 62, 36}
 		return l
 	}
 	if a.confirming() {
@@ -58,35 +60,35 @@ func (a *app) dialogLayout() dialogLayout {
 		return l
 	}
 	w := min(458, a.w-a.Width-26)
-	h := 54
+	h := 54 + extra
 	if a.dialog == "replace" {
-		h += 44
+		h += 44 + extra
 		if w < 396 {
 			h += 42
 		}
 	}
-	x, y := a.w-w-16, bar+12
+	x, y := a.w-w-16, a.barHeight()+12
 	if a.findBottom {
 		y = a.contentBottom() - h - 12
 	}
 	l.panel = box{x, y, w, h}
-	l.parts[toggleReplace] = box{x + 6, y + 12, 28, 30}
-	l.parts[queryField] = box{x + 38, y + 9, w - 151, 36}
+	l.parts[toggleReplace] = box{x + 6, y + 12 + extra/2, 28, 30}
+	l.parts[queryField] = box{x + 38, y + 9, w - 151, fieldH}
 	if a.doc().binary() {
 		l.parts[toggleReplace] = box{}
-		l.parts[queryField] = box{x + 10, y + 9, w - 123, 36}
+		l.parts[queryField] = box{x + 10, y + 9, w - 123, fieldH}
 	}
-	l.parts[prevMatch] = box{x + w - 106, y + 12, 30, 30}
-	l.parts[nextMatch] = box{x + w - 75, y + 12, 30, 30}
-	l.parts[dismissPanel] = box{x + w - 36, y + 12, 28, 30}
+	l.parts[prevMatch] = box{x + w - 106, y + 12 + extra/2, 30, 30}
+	l.parts[nextMatch] = box{x + w - 75, y + 12 + extra/2, 30, 30}
+	l.parts[dismissPanel] = box{x + w - 36, y + 12 + extra/2, 28, 30}
 	if a.dialog == "replace" {
-		buttonY := y + 54
+		buttonY := y + 54 + extra + extra/2
 		fieldW := w - 38 - 10 - 200
 		if w < 396 {
 			fieldW = w - 38 - 10
-			buttonY += 42
+			buttonY = y + 96 + 2*extra
 		}
-		l.parts[replaceField] = box{x + 38, y + 53, fieldW, 36}
+		l.parts[replaceField] = box{x + 38, y + 53 + extra, fieldW, fieldH}
 		l.parts[replaceOne] = box{x + w - 202, buttonY, 84, 34}
 		l.parts[replaceEvery] = box{x + w - 112, buttonY, 102, 34}
 	}
@@ -218,8 +220,7 @@ func (a *app) dialogButton(id dialogPart, b box, label string) {
 		}
 	}
 	if a.confirming() && a.closeFocus == id && id != closeSave && !disabled {
-		a.rounded(b.inset(-3), 9, a.blue)
-		a.rounded(b.inset(-1), 7, a.bg)
+		a.focusRing(b, 6)
 	}
 	if disabled {
 		a.well(b, 6, a.border, false)
@@ -305,7 +306,7 @@ func (a *app) findPanel(l dialogLayout) {
 		a.dialogButton(replaceOne, l.parts[replaceOne], "Replace")
 		a.dialogButton(replaceEvery, l.parts[replaceEvery], "Replace all")
 	}
-	a.fill(l.parts[dismissPanel].x-5, l.panel.y+18, 1, 18, a.border)
+	a.fill(l.parts[dismissPanel].x-5, l.parts[dismissPanel].y+6, 1, 18, a.border)
 	for i, icon := range []symbol{toggle, iconUp, iconDown, iconClose} {
 		id := toggleReplace + dialogPart(i)
 		if l.parts[id].w != 0 {

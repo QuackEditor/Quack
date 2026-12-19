@@ -147,9 +147,13 @@ func run(ready *os.File) error {
 					a.focused = false
 					a.treeMenu = nil
 					a.endTabDrag(false)
-					a.status.menu = false
+					a.status.menu, a.status.pressed = false, 0
+					if a.picker != nil {
+						a.picker.pressed = 0
+					}
 					a.drag = ""
 					a.pressed = noButton
+					a.link = editorLink{}
 					a.dialogPressed = noPart
 					if a.settings != nil {
 						a.settings.pressed = 0

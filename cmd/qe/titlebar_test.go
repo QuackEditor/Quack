@@ -6,7 +6,7 @@ func TestTitleBarLayout(t *testing.T) {
 	const sidebar = 240
 	for _, width := range []int{540, 619, 620, 1190} {
 		for _, dirty := range []bool{false, true} {
-			b, space := layoutBar(width, sidebar, dirty, true)
+			b, space := layoutBar(width, sidebar, bar, dirty, true)
 			if space < 64 || sidebar+space != b.drag.x || b.drag.w < 24 {
 				t.Fatalf("width %d dirty %v: tab space %d, drag area %+v", width, dirty, space, b.drag)
 			}
@@ -29,7 +29,7 @@ func TestTitleBarLayout(t *testing.T) {
 			}
 		}
 	}
-	b, space := layoutBar(900, sidebar, false, false)
+	b, space := layoutBar(900, sidebar, bar, false, false)
 	if space != 900-sidebar-40 || b.hit(890, bar/2) != settingsButton {
 		t.Fatal("duplicate controls on a system-decorated window")
 	}
@@ -37,7 +37,7 @@ func TestTitleBarLayout(t *testing.T) {
 
 func TestCloseButton(t *testing.T) {
 	a := &app{session: &session{Width: 260}, painter: &painter{w: 1000}}
-	a.strip, _ = layoutBar(a.w, a.Width, true, true)
+	a.strip, _ = layoutBar(a.w, a.Width, bar, true, true)
 	click := func(button, releaseX int) {
 		a.mouse(event{kind: evDown, x: 980, y: 20, button: button})
 		if a.quit {
@@ -64,7 +64,7 @@ func TestSaveButtons(t *testing.T) {
 		a.typed("draft")
 	}
 	a.w, a.Width = 540, 240
-	a.strip, _ = layoutBar(a.w, a.Width, a.hasDrafts(), true)
+	a.strip, _ = layoutBar(a.w, a.Width, bar, a.hasDrafts(), true)
 	click := func(down, up barButton) {
 		for i, id := range []barButton{down, up} {
 			b := a.strip.buttons[id]

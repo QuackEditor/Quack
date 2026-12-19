@@ -47,6 +47,7 @@ type app struct {
 	tabs                       []tabArea
 	strip                      barLayout
 	pressed                    barButton
+	link                       editorLink
 	saveHover                  barButton
 	saveHintAt                 time.Time
 	dialogPressed, closeFocus  dialogPart
@@ -330,7 +331,7 @@ func (a *app) editDone() {
 	}
 	a.scheduleSearch()
 }
-func (a *app) visibleRows() int { return max(1, (a.contentBottom()-bar-codePad)/a.lh) }
+func (a *app) visibleRows() int { return max(1, (a.contentBottom()-a.barHeight()-codePad)/a.lh) }
 func (a *app) gutter() int {
 	if !a.prefs.LineNumbers {
 		return 16

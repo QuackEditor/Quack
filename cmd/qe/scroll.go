@@ -21,15 +21,17 @@ const (
 type scrollList struct {
 	pos                        *position
 	stride, pad, height, count int
-	inset                      int // fixed header below the tab bar
+	header                     int // tab bar height
+	inset                      int // optional hex headings
 	motion                     *wheelMotion
 	scrollPastEnd              bool
 }
 
 func (a *app) editorList() scrollList {
+	topBar := a.barHeight()
 	d := a.doc()
 	s := scrollList{
-		pos: &d.row, stride: a.lh, pad: codePad, height: a.contentBottom() - bar,
+		header: topBar, pos: &d.row, stride: a.lh, pad: codePad, height: a.contentBottom() - topBar,
 		count: d.root.lines(), motion: &a.wheel, scrollPastEnd: a.prefs.ScrollPastEnd,
 	}
 	if d.binary() {
@@ -60,9 +62,10 @@ func (a *app) editorColumns() scrollList {
 	return scrollList{pos: &d.col, stride: a.cw, height: a.codeRight() - a.codeX(), count: width + 3, motion: &a.wheel}
 }
 func (a *app) sidebarList() scrollList {
+	topBar := a.barHeight()
 	size := a.prefs.FontSize
-	entryH := max(20, size+size/4+7)
-	s := scrollList{pos: &a.TreeRow, stride: entryH, pad: treePad, height: a.contentBottom() - bar, count: len(a.entries), motion: &a.wheel}
+	entryH := max(20, size+size/4+7, a.fieldLine()+4)
+	s := scrollList{header: topBar, pos: &a.TreeRow, stride: entryH, pad: treePad, height: a.contentBottom() - topBar, count: len(a.entries), motion: &a.wheel}
 	if a.searchMode() {
 		s.pos = &a.resultRow
 		s.count = len(a.results)
@@ -83,7 +86,7 @@ func (s scrollList) limit() int {
 }
 func (s scrollList) offset() int       { return s.pos.pixels(s.stride) }
 func (s scrollList) visualOffset() int { return s.motion.pixels(s.pos, s.stride) }
-func (s scrollList) top() int          { return bar + s.inset }
+func (s scrollList) top() int          { return max(bar, s.header) + s.inset }
 func (s scrollList) origin() int       { return s.top() + s.pad - s.visualOffset() }
 func (s scrollList) index(y int) int   { return max(0, y-s.origin()) / s.stride }
 func (s scrollList) moveTo(px int)     { *s.pos = position(clamp(px, 0, s.limit())) / position(s.stride) }
@@ -139,7 +142,7 @@ func (a *app) draggedList(y int) (scrollList, int) {
 	case "settings":
 		return a.pageScroll(), y
 	case "fonts":
-		return a.fontList(), y - a.settings.menu.y + bar
+		return a.fontList(), y - a.settings.menu.y + a.barHeight()
 	}
 	return scrollList{}, y
 }
@@ -396,7 +399,7 @@ func (a *app) scrollAt(e event, now time.Time) {
 		}
 	case a.drag != "select" && e.x < a.Width:
 		s = a.sidebarList()
-	case a.drag != "select" && e.y < bar && a.tabRow.view.w > 0:
+	case a.drag != "select" && e.y < a.barHeight() && a.tabRow.view.w > 0:
 		s = a.tabList()
 		if !a.tabRow.view.has(e.x, e.y) || s.limit() == 0 {
 			return

@@ -117,7 +117,7 @@ func (a *app) endNaming(cancel bool) {
 	n := a.naming
 	a.naming, a.dialog, a.focus, a.drag = nil, "", "tree", ""
 	a.paint = true
-	if a.win != nil && a.mx < a.Width && a.my >= bar {
+	if a.win != nil && a.mx < a.Width && a.my >= a.barHeight() {
 		a.win.pointer(cursorArrow)
 	}
 	if cancel {
@@ -163,6 +163,10 @@ func (a *app) namingBox() box {
 	return box{x, s.origin() + n.row*s.stride + 1, a.Width - x - 16, s.stride - 2}
 }
 
+func namingTextBox(b box) box {
+	return box{b.x + 2, b.y + 1, b.w - 4, b.h - 2}
+}
+
 func (a *app) drawNaming() {
 	b := a.namingBox()
 	if a.naming.dir {
@@ -176,7 +180,7 @@ func (a *app) drawNaming() {
 	}
 	a.rounded(b, 4, border)
 	a.rounded(b.inset(1), 3, a.bg)
-	a.inputBox(&a.field, b.inset(2), "", true)
+	a.inputBox(&a.field, namingTextBox(b), "", true)
 }
 
 func (a *app) namingMouse(e event) {
@@ -190,28 +194,16 @@ func (a *app) namingMouse(e event) {
 			return
 		}
 		if e.button == 1 {
-			a.inputPos(&a.field, e.x-b.x-3)
-			if !e.shift {
-				a.field.anchor = a.field.at
-			}
-			if e.clicks >= 2 {
-				a.field.set(a.field.text)
-			}
-			a.drag = "naming"
+			a.clickInput(&a.field, namingTextBox(b), e)
 		}
 	case evMouse:
 		icon := cursorArrow
-		if inside || a.drag == "naming" {
+		if inside {
 			icon = cursorText
 		}
 		if a.win != nil {
 			a.win.pointer(icon)
 		}
-		if a.drag == "naming" {
-			a.inputPos(&a.field, e.x-b.x-3)
-		}
-	case evUp:
-		a.drag = ""
 	}
 	a.paint = true
 }

@@ -46,7 +46,7 @@ type painter struct {
 	penX, penY, nextY          int
 	code, ui, small, heading   face
 	files, italic, dialogTitle face
-	fileBaseline               int
+	fileBaseline, fileLine     int
 	monoName                   string
 	icons                      [iconCount]box
 	disks                      [24]box
@@ -117,6 +117,7 @@ func (a *app) fonts() {
 	p.files = newFace(sans, p.px(a.prefs.FontSize))
 	a.tabRow.titles = nil
 	m := p.files.Metrics()
+	p.fileLine = p.logical((m.Ascent + m.Descent).Ceil())
 	p.fileBaseline = p.logical((m.Ascent - m.Descent).Round()) / 2
 	// Reuse the file face and advances so pinning never moves adjacent tabs.
 	p.italic = face{p.files.Face, make(map[rune]glyph)}

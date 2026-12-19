@@ -4,11 +4,60 @@ import "time"
 
 const splitGrab = 3
 
+// Menu IDs start at one. Zero is the space between items.
+type menuPress int
+
+func (p *menuPress) clicked(e event, id int) bool {
+	if e.button == 1 {
+		switch e.kind {
+		case evDown:
+			*p = menuPress(id)
+		case evUp:
+			down := *p
+			*p = 0
+			return id != 0 && int(down) == id
+		}
+	}
+	return false
+}
+
 func (a *app) sidebarTrack(s scrollList) box {
 	if s.limit() == 0 {
 		return box{}
 	}
-	return box{a.Width - scrollW, bar, scrollW - splitGrab, s.height}
+	return box{a.Width - scrollW, a.barHeight(), scrollW - splitGrab, s.height}
+}
+
+// Retain the actual tab or hunk so a layout or document change between
+// press and release cannot accidentally activate a different target.
+type editorLink struct {
+	close, open *tab
+	hunk        *gitHunk
+	clear       bool
+}
+
+func (a *app) releaseLink(x, y int) {
+	link := a.link
+	a.link = editorLink{}
+	a.paint = true
+	switch {
+	case link.clear:
+		if a.clearBox().has(x, y) {
+			a.clearSearch()
+		}
+	case link.close != nil:
+		if b, ok := a.tabAt(x, y); ok && b.closeBox().has(x, y) && b.idx < len(a.Tabs) && a.Tabs[b.idx] == link.close {
+			a.removeTab(b.idx, false)
+		}
+	case link.open != nil:
+		if a.current() == link.open && a.editorRegion(x, y) == editorHexOpen {
+			a.openExternal(a.doc().path)
+		}
+	case link.hunk != nil:
+		if h, _ := a.gutterHit(x, y); h == link.hunk {
+			a.toggleHunk(h)
+		}
+	}
 }
 
 type editorRegion uint8
@@ -23,14 +72,15 @@ const (
 )
 
 func (a *app) editorRegion(x, y int) editorRegion {
+	topBar := a.barHeight()
 	switch {
-	case x < a.Width || x >= a.w || y < bar || y >= a.contentBottom():
+	case x < a.Width || x >= a.w || y < topBar || y >= a.contentBottom():
 		return outsideEditor
 	case x >= a.w-a.mapWidth():
 		return editorMinimap
 	case x >= a.w-scrollW:
 		return editorScrollbar
-	case y < bar+a.hexHeaderHeight() && a.doc().binary():
+	case y < topBar+a.hexHeaderHeight() && a.doc().binary():
 		if a.hexOpenBox().has(x, y) {
 			return editorHexOpen
 		}
@@ -68,7 +118,7 @@ func (a *app) extendSelection(s scrollList) {
 func (a *app) inputPos(f *input, x int) {
 	pos := 0
 	x += f.scroll
-	face := a.inputFace(f)
+	face := &a.files
 	for pos < len(f.text) {
 		n, w := a.labelUnit(face, f.text[pos:])
 		if x < w/2 {
@@ -80,6 +130,39 @@ func (a *app) inputPos(f *input, x int) {
 	f.at = pos
 }
 func (a *app) mouse(e event) {
+	topBar := a.barHeight()
+	// Keep selecting in the field that owns the press, even over menu rows.
+	if a.drag == "input" {
+		switch e.kind {
+		case evMouse:
+			if f := a.form(); f != nil {
+				a.mx, a.my = e.x, e.y
+				a.inputPos(f, e.x-a.grab)
+				if a.win != nil {
+					a.win.pointer(cursorText)
+				}
+				a.paint = true
+				return
+			}
+		case evUp:
+			if e.button != 1 {
+				return
+			}
+			a.paint = true
+			// A release over a palette command must not change its selection.
+			if a.picker != nil {
+				a.drag = ""
+				if a.win != nil && !a.commandLayout().field.has(e.x, e.y) {
+					a.win.pointer(cursorArrow)
+				}
+				return
+			}
+			e.kind = evMouse
+		case evWheel:
+			return
+		}
+		a.drag = ""
+	}
 	if a.treeMenu != nil {
 		a.treeMenuMouse(e)
 		return
@@ -139,6 +222,19 @@ func (a *app) mouse(e event) {
 			}
 		}
 	}
+	if e.button == 1 && a.link != (editorLink{}) {
+		if e.kind == evUp {
+			a.releaseLink(x, y)
+			return
+		}
+		if e.kind == evDown {
+			a.link = editorLink{}
+		}
+	}
+	if e.kind == evDown && a.settings == nil && a.dialog == "goto" && !a.dialogLayout().panel.has(x, y) {
+		a.dialogAction(dismissPanel)
+		return
+	}
 	if a.settings == nil && a.statusMouse(e, wasY) {
 		return
 	}
@@ -148,12 +244,12 @@ func (a *app) mouse(e event) {
 		a.dragButton = e.button
 		quick := a.quickClick
 		a.quickClick = ""
-		if logoArea.has(x, y) {
+		if a.settings == nil && logoArea(topBar).has(x, y) {
 			return
 		}
 		// Quick Open hides its results on the first click. Don't send
 		// the second click to the tree row that just appeared under it.
-		if doubleClick && quick != "" && quick == a.activeName() && x < a.Width && y >= bar {
+		if doubleClick && quick != "" && quick == a.activeName() && x < a.Width && y >= topBar {
 			a.keepPreview()
 			return
 		}
@@ -188,9 +284,9 @@ func (a *app) mouse(e event) {
 			icon = e.resizeCursor
 		case a.drag == "split" || abs(x-a.Width) <= splitGrab:
 			icon = cursorWE
-		case logoArea.has(x, y) || a.strip.drag.has(x, y):
+		case logoArea(topBar).has(x, y) || a.strip.drag.has(x, y):
 			icon = cursorArrow
-		case y < bar && x < a.Width && (x < a.Width-32 || !a.searchMode()):
+		case y < topBar && x < a.Width && (x < a.Width-32 || !a.searchMode()):
 			icon = cursorText
 		case region == editorMinimap || region == editorScrollbar || x < a.Width && a.sidebarTrack(a.sidebarList()).has(x, y):
 			icon = cursorArrow
@@ -200,10 +296,16 @@ func (a *app) mouse(e event) {
 			icon = cursorArrow
 		case region == editorText:
 			icon = cursorText
-		case x < a.Width && a.searchMode() || y < bar:
+		case y < topBar && (x < a.Width || a.strip.hit(x, y) != noButton):
 			icon = cursorHand
+		case y < topBar:
+			if _, ok := a.tabAt(x, y); ok {
+				icon = cursorHand
+			}
 		}
-		a.win.pointer(icon)
+		if a.win != nil {
+			a.win.pointer(icon)
+		}
 		switch a.drag {
 		case "split":
 			a.Width = clamp(x, 150, a.w-280)
@@ -211,8 +313,6 @@ func (a *app) mouse(e event) {
 			if d != nil {
 				a.extendSelection(a.editorList())
 			}
-		case "search":
-			a.inputPos(&a.search, x-a.searchBox().x-1)
 		case "":
 			// A single motion event can cross the entire tree or minimap.
 			// Skip repainting only when both endpoints share a region.
@@ -251,20 +351,16 @@ func (a *app) mouse(e event) {
 		return
 	}
 	if x < a.Width {
-		if y < bar {
-			if x >= a.Width-32 && a.searchMode() {
-				a.clearSearch()
+		if y < topBar {
+			if e.button != 1 {
+				return
+			}
+			if a.clearBox().has(x, y) {
+				a.link.clear = true
 				return
 			}
 			a.focus = "search"
-			a.inputPos(&a.search, x-a.searchBox().x-1)
-			if !e.shift {
-				a.search.anchor = a.search.at
-			}
-			if e.clicks >= 2 {
-				a.search.set(a.search.text)
-			}
-			a.drag = "search"
+			a.clickInput(&a.search, a.searchBox(), e)
 			return
 		}
 		s := a.sidebarList()
@@ -272,7 +368,7 @@ func (a *app) mouse(e event) {
 			a.startDrag(s, y, "sideScroll")
 			return
 		}
-		if y >= bar+s.height || y < bar-s.visualOffset() {
+		if y >= topBar+s.height || y < topBar-s.visualOffset() {
 			return
 		}
 		i := s.index(y)
@@ -309,10 +405,12 @@ func (a *app) mouse(e event) {
 		}
 		return
 	}
-	if y < bar {
-		if area, ok := a.tabAt(x, y); ok {
-			if e.button == 2 || e.button == 1 && area.closeBox().has(x, y) {
+	if y < topBar {
+		if area, ok := a.tabAt(x, y); ok && area.idx < len(a.Tabs) {
+			if e.button == 2 {
 				a.removeTab(area.idx, false)
+			} else if e.button == 1 && area.closeBox().has(x, y) {
+				a.link.close = a.Tabs[area.idx]
 			} else {
 				a.switchTab(area.idx)
 				if doubleClick {
@@ -336,7 +434,7 @@ func (a *app) mouse(e event) {
 	switch a.editorRegion(x, y) {
 	case editorHexOpen:
 		if e.button == 1 && e.clicks <= 1 {
-			a.openExternal(d.path)
+			a.link.open = a.current()
 		}
 		return
 	case editorScrollbar:
@@ -352,7 +450,7 @@ func (a *app) mouse(e event) {
 	}
 	if h, handled := a.gutterHit(x, y); handled {
 		if e.button == 1 && h != nil {
-			a.toggleHunk(h)
+			a.link.hunk = h
 		}
 		return
 	}
@@ -387,7 +485,7 @@ func (a *app) mouse(e event) {
 		line := d.root.prefix(pos).lines
 		d.set(cursor{d.root.start(line), d.root.start(line + 1)})
 	} else if e.clicks == 2 {
-		d.set(d.root.wordAt(pos))
+		d.set(wordAt(d.root, pos))
 	} else if e.alt {
 		d.lastType = time.Time{}
 		for i, c := range d.carets {
@@ -420,26 +518,19 @@ func (a *app) dialogMouse(e event, oldX, oldY int) bool {
 	case evWheel:
 		return modal || inside
 	case evMouse:
-		if a.drag == "dialogInput" {
-			field := queryField
-			if a.focus == "replacement" {
-				field = replaceField
-			}
-			a.inputPos(a.form(), e.x-l.textBox(field).x-1)
-			a.paint = true
-			return true
-		}
 		if l.panel.has(oldX, oldY) || inside || a.dialogPressed != noPart {
 			a.paint = true
 		}
-		if inside || modal && e.y >= bar {
+		if inside || a.dialog == "goto" || modal && e.y >= a.barHeight() {
 			icon := cursorArrow
 			if id == queryField || id == replaceField {
 				icon = cursorText
 			} else if id != noPart {
 				icon = cursorHand
 			}
-			a.win.pointer(icon)
+			if a.win != nil {
+				a.win.pointer(icon)
+			}
 			return true
 		}
 	case evDown:
@@ -456,15 +547,7 @@ func (a *app) dialogMouse(e event, oldX, oldY int) bool {
 			if id == replaceField {
 				a.focus = "replacement"
 			}
-			f := a.form()
-			a.inputPos(f, e.x-l.textBox(id).x-1)
-			if !e.shift {
-				f.anchor = f.at
-			}
-			if e.clicks >= 2 {
-				f.set(f.text)
-			}
-			a.drag = "dialogInput"
+			a.clickInput(a.form(), l.textBox(id), e)
 		} else {
 			a.dialogPressed = id
 		}

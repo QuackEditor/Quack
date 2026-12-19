@@ -66,6 +66,7 @@ func (a *palette) token(b []byte) (int, ink) {
 	return 1, a.dim
 }
 func (a *app) codeView() {
+	topBar := a.barHeight()
 	d := a.doc()
 	if d == nil {
 		if t := a.current(); t != nil {
@@ -74,7 +75,7 @@ func (a *app) codeView() {
 			}
 			return
 		}
-		x, y := a.Width+(a.w-a.Width)/2, (bar+a.contentBottom())/2
+		x, y := a.Width+(a.w-a.Width)/2, (topBar+a.contentBottom())/2
 		a.icon(iconWelcomeDuck, x+2, y-66, duckYellow)
 		a.icon(iconWelcomeBeak, x+2, y-66, duckOrange)
 		a.label(&a.heading, x-a.width(&a.heading, appName)/2, y, appName, a.fg)
@@ -108,7 +109,7 @@ func (a *app) codeView() {
 	scrollX := horizontal.logical
 	leftCol := max(0, scrollX/a.cw)
 	cols := a.columns() + 2
-	pane := box{a.Width + 1, bar, right - a.Width - 1, s.height}
+	pane := box{a.Width + 1, topBar, right - a.Width - 1, s.height}
 	a.clip = pane
 	q := a.search.text
 	if a.quick {
@@ -121,7 +122,7 @@ func (a *app) codeView() {
 	act := t.prefix(d.main().Head).lines
 	// Allow one pixel either side for fractional scroll at the clip edge.
 	h := a.changes.open
-	firstRow := s.index(bar - 1)
+	firstRow := s.index(topBar - 1)
 	kind := syntaxFor(a.activeName())
 	state := d.syntaxAt(kind, h.sourceLine(firstRow), a.palette)
 	var guides guideRun
@@ -129,7 +130,7 @@ func (a *app) codeView() {
 	showGuides := a.prefs.IndentGuides && leftCol < guideLevels*size
 	for row := firstRow; row < s.count; row++ {
 		y := origin + row*a.lh
-		if y > bar+s.height {
+		if y > topBar+s.height {
 			break
 		}
 		baseline := y + (a.lh+a.Font)/2 - 2
@@ -157,7 +158,7 @@ func (a *app) codeView() {
 		end := t.end(line)
 		startCol := t.prefix(left).cells(size)
 		a.shiftX = horizontal
-		a.clip = box{x0 - 2, bar, right - x0 + 2, s.height}
+		a.clip = box{x0 - 2, topBar, right - x0 + 2, s.height}
 		// Finish short lines even when partially hidden, so horizontal
 		// scrolling cannot change the syntax of the next row.
 		context := kind != plainCode && end-left <= syntaxLineLimit
@@ -204,7 +205,7 @@ func (a *app) codeView() {
 			}
 			d.syntax.remember(line+1, state)
 		}
-		if a.focus == "code" && a.focused {
+		if a.focus == "code" && a.caretFocused() {
 			for _, c := range d.carets {
 				if c.Head >= left && c.Head <= end {
 					a.drawCaret(x0+(t.prefix(c.Head).cells(size)-startCol)*a.cw-scrollX, y)

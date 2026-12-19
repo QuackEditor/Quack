@@ -76,7 +76,7 @@ func (b *caretBlink) timeout(ms int, now time.Time) int {
 // batches, and only the last of those can be replayed.
 func (a *app) paintFrame(now time.Time) {
 	changed := false
-	if a.drag != "" || a.scrolling() || !a.focused || a.focus != "code" {
+	if a.drag != "" || a.scrolling() || !a.caretFocused() || (a.focus != "code" && a.form() == nil) {
 		changed = a.blink.fade != 0
 		a.blink = caretBlink{}
 	} else if a.hasCaret || a.paint {
@@ -93,8 +93,12 @@ func (a *app) paintFrame(now time.Time) {
 // At 1x, draw one solid pixel and one half-covered pixel. At fractional
 // scales the outer pixel carries only the remaining physical coverage.
 func (p *painter) drawCaret(x, y int) {
+	p.caretLine(x, y, p.lh)
+}
+
+func (p *painter) caretLine(x, y, h int) {
 	left, top := p.drawX(x), p.drawY(y)
-	height := p.drawY(y+p.lh) - top
+	height := p.drawY(y+h) - top
 	width := 1.5 * float64(p.scale)
 	whole := int(width)
 	before := len(p.list)

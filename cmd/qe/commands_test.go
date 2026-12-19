@@ -88,6 +88,10 @@ func TestPaletteExecution(t *testing.T) {
 	}
 	a.typed("dup")
 	a.mouse(event{kind: evDown, x: l.list.x, y: l.list.y, button: 1})
+	if a.picker == nil {
+		t.Fatal("command ran before release")
+	}
+	a.mouse(event{kind: evUp, x: l.list.x, y: l.list.y, button: 1})
 	if a.picker != nil || a.doc().main().Head != 12 {
 		t.Fatal("click duplicate down")
 	}

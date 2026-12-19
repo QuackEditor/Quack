@@ -11,7 +11,8 @@ type commandPalette struct {
 	all, matches  []command
 	selected, top int
 	wheel         float64
-	dragging      bool
+	pressed       menuPress
+	keyboard      bool
 }
 
 func (a *app) openCommands() {
@@ -39,8 +40,9 @@ func (a *app) openCommands() {
 }
 
 func (p *commandPalette) filter() {
+	p.keyboard = true
 	q := strings.ToLower(strings.TrimSpace(p.field.text))
-	p.selected, p.top, p.wheel = 0, 0, 0
+	p.selected, p.top, p.wheel, p.pressed = 0, 0, 0, 0
 	p.matches = p.matches[:0]
 	var other, fuzzy []command
 	for _, c := range p.all {
@@ -61,6 +63,7 @@ func (p *commandPalette) filter() {
 func (a *app) finishCommands(run bool) {
 	p := a.picker
 	a.picker = nil
+	a.drag = ""
 	a.focus = p.focus
 	a.paint = true
 	if run && len(p.matches) > 0 {
@@ -81,17 +84,19 @@ type commandLayout struct {
 
 func (a *app) commandLayout() commandLayout {
 	p := a.picker
-	y := bar + min(28, a.h/24)
-	rows := max(1, min(10, (a.h-y-80)/commandHeight, len(p.matches)))
+	y := a.barHeight() + min(28, a.h/24)
+	extra := max(0, a.fieldLine()+8-34)
+	rows := max(1, min(10, (a.h-y-80-extra)/commandHeight, len(p.matches)))
 	w := min(558, a.w-32)
-	b := box{(a.w - w) / 2, y, w, 64 + rows*commandHeight}
+	b := box{(a.w - w) / 2, y, w, 64 + extra + rows*commandHeight}
 	p.selected = clamp(p.selected, 0, max(0, len(p.matches)-1))
 	p.top = clamp(p.top, max(0, p.selected-rows+1), min(p.selected, max(0, len(p.matches)-rows)))
-	return commandLayout{b, box{b.x + 36, b.y + 9, w - 106, 32}, box{b.x + 8, b.y + 56, w - 16, rows * commandHeight}, rows}
+	return commandLayout{b, box{b.x + 36, b.y + 10, w - 106, 32 + extra}, box{b.x + 8, b.y + 56 + extra, w - 16, rows * commandHeight}, rows}
 }
 
 func (a *app) paletteKey(e event) {
 	p := a.picker
+	p.keyboard, p.pressed = true, 0
 	switch e.key {
 	case "Escape":
 		a.finishCommands(false)
@@ -131,6 +136,7 @@ func (a *app) paletteMouse(e event) {
 	i := p.top + (e.y-l.list.y)/commandHeight
 	switch e.kind {
 	case evWheel:
+		p.keyboard = false
 		p.wheel -= e.dy * wheelPixels / commandHeight
 		delta := int(p.wheel)
 		p.wheel -= float64(delta)
@@ -141,39 +147,34 @@ func (a *app) paletteMouse(e event) {
 		}
 	case evMouse:
 		icon := cursorArrow
-		if p.dragging || field {
+		if field {
 			icon = cursorText
-			if p.dragging {
-				a.inputPos(&p.field, e.x-l.field.x-1)
-			}
 		} else if row {
-			icon = cursorHand
+			p.keyboard = false
 			p.selected = i
 		}
 		if a.win != nil {
 			a.win.pointer(icon)
 		}
-	case evDown:
-		if e.button != 1 {
+	case evDown, evUp:
+		if e.kind == evDown && !l.panel.has(e.x, e.y) {
+			a.finishCommands(false)
 			return
 		}
-		if !l.panel.has(e.x, e.y) {
-			a.finishCommands(false)
-		} else if row {
+		id := 0
+		if row {
+			id = i + 1
+		}
+		if p.pressed.clicked(e, id) {
 			p.selected = i
 			a.finishCommands(true)
-		} else if field {
-			a.inputPos(&p.field, e.x-l.field.x-1)
-			if !e.shift {
-				p.field.anchor = p.field.at
+		} else if e.kind == evDown && e.button == 1 {
+			if field {
+				a.clickInput(&p.field, l.field, e)
+			} else if row {
+				p.selected = i
 			}
-			if e.clicks >= 2 {
-				p.field.set(p.field.text)
-			}
-			p.dragging = true
 		}
-	case evUp:
-		p.dragging = false
 	}
 	a.paint = true
 }
@@ -204,16 +205,17 @@ func (a *app) drawCommands() {
 	b := l.panel
 	a.full()
 	a.panel(b, 12)
-	a.well(box{b.x + 10, b.y + 9, b.w - 20, 34}, 7, a.blue, true)
-	a.icon(iconRight, b.x+21, b.y+25, a.blue)
+	mid := l.field.y + l.field.h/2
+	a.well(box{b.x + 10, b.y + 9, b.w - 20, l.field.h + 2}, 7, a.blue, true)
+	a.icon(iconRight, b.x+21, mid, a.blue)
 	a.inputBox(&p.field, l.field, "Type a command", true)
 	n := len(p.matches)
 	count := strconv.Itoa(n)
 	if n > 0 {
 		count = strconv.Itoa(p.selected+1) + " / " + count
 	}
-	a.note(b.x+b.w-18-a.width(&a.small, count), b.y+29, count, a.dim)
-	a.divider(b.x+12, b.y+49, b.w-24)
+	a.note(b.x+b.w-18-a.width(&a.small, count), mid+4, count, a.dim)
+	a.divider(b.x+12, l.list.y-7, b.w-24)
 	if n == 0 {
 		a.text(l.list.x+12, l.list.y+21, "No matching commands", a.dim)
 		return
@@ -224,7 +226,7 @@ func (a *app) drawCommands() {
 		r := box{l.list.x, l.list.y + j*commandHeight, l.list.w, commandHeight}
 		keyColor := a.dim
 		if i == p.selected {
-			a.highlight(r, 6, a.blue)
+			a.menuHighlight(r, a.blue, p.keyboard, int(p.pressed) == i+1)
 			keyColor = a.blue
 		}
 		width := r.w - 24

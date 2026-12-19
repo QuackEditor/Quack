@@ -8,12 +8,13 @@ const (
 	fullSearchWidth = 210
 )
 
-var logoArea = box{0, 0, logoWidth, bar}
+func logoArea(height int) box { return box{0, 0, logoWidth, height} }
 
 func (a *app) drawLogo() {
-	a.icon(iconDuck, logoWidth/2+1, bar/2, duckYellow)
-	a.icon(iconBeak, logoWidth/2+1, bar/2, duckOrange)
-	a.fill(logoWidth-1, 11, 1, bar-22, a.border)
+	topBar := a.barHeight()
+	a.icon(iconDuck, logoWidth/2+1, topBar/2, duckYellow)
+	a.icon(iconBeak, logoWidth/2+1, topBar/2, duckOrange)
+	a.fill(logoWidth-1, 11, 1, topBar-22, a.border)
 }
 
 // Keep room for the query on narrow sidebars. Mouse selection and
@@ -27,7 +28,30 @@ func (a *app) searchBox() box {
 	if a.searchMode() {
 		right = a.Width - 32
 	}
-	return box{left, 0, right - left, bar}
+	return box{left, 0, right - left, a.barHeight()}
+}
+
+func (a *app) clearBox() box {
+	if !a.searchMode() {
+		return box{}
+	}
+	return box{a.Width - 32, 0, 32 - splitGrab, a.barHeight()}
+}
+
+// While a popup owns clicks, the controls behind it should not highlight.
+func (a *app) popupOpen() bool {
+	if a.settings != nil {
+		return a.settings.open
+	}
+	return a.treeMenu != nil || a.picker != nil || a.status.menu || a.naming != nil || a.dialog == "goto"
+}
+
+// SDL handles the draggable title regions before it delivers a mouse event.
+func (a *app) setDragArea(area box) {
+	if a.popupOpen() {
+		area = box{}
+	}
+	a.win.setDragArea(area)
 }
 
 type barButton int
@@ -49,7 +73,7 @@ type barLayout struct {
 }
 
 // Lay out actions from the right. Keep a grip even when the tabs overflow.
-func layoutBar(width, sidebar int, dirty, custom bool) (barLayout, int) {
+func layoutBar(width, sidebar, bar int, dirty, custom bool) (barLayout, int) {
 	var b barLayout
 	end := width
 	add := func(id barButton, w int) {
@@ -85,6 +109,7 @@ func (b barLayout) hit(x, y int) barButton {
 }
 
 func (a *app) drawButtons() {
+	topBar := a.barHeight()
 	hover := noButton
 	for id, b := range a.strip.buttons {
 		if b.w == 0 {
@@ -93,9 +118,8 @@ func (a *app) drawButtons() {
 		button := barButton(id)
 		x := b.x + b.w/2
 		color := a.dim
-		over := a.tabRow.drag == nil && b.has(a.mx, a.my) && (!a.confirming() || button >= minimizeButton)
+		over := a.tabRow.drag == nil && a.drag == "" && !a.popupOpen() && b.has(a.mx, a.my) && (!a.confirming() || button >= minimizeButton)
 		if button == saveButton || button == saveAllButton {
-			over = over && a.drag == "" && a.picker == nil && a.treeMenu == nil && !a.status.menu
 			if over && a.focused && a.pressed == noButton {
 				hover = button
 			}
@@ -112,28 +136,28 @@ func (a *app) drawButtons() {
 					fill = a.red.opacity(65)
 				}
 			}
-			a.rounded(box{b.x + 2, 7, b.w - 4, bar - 14}, 5, fill)
+			a.rounded(box{b.x + 2, topBar/2 - 14, b.w - 4, 28}, 5, fill)
 		}
 		if button == settingsButton && a.settings != nil {
 			color = a.blue
 		}
 		switch button {
 		case saveButton:
-			a.icon(iconSave, x, bar/2, color)
+			a.icon(iconSave, x, topBar/2, color)
 		case saveAllButton:
-			a.icon(iconSaveAll, x, bar/2, color)
+			a.icon(iconSaveAll, x, topBar/2, color)
 		case settingsButton:
-			a.icon(iconGear, x, bar/2, color)
+			a.icon(iconGear, x, topBar/2, color)
 		case minimizeButton:
-			a.icon(iconMinimize, x, bar/2, color)
+			a.icon(iconMinimize, x, topBar/2, color)
 		case maximizeButton:
 			icon := iconMaximize
 			if a.win.maximized() {
 				icon = iconRestore
 			}
-			a.icon(icon, x, bar/2, color)
+			a.icon(icon, x, topBar/2, color)
 		case closeButton:
-			a.icon(iconClose, x, bar/2, color)
+			a.icon(iconClose, x, topBar/2, color)
 		}
 	}
 	// Arm one repaint on entry. Moving within a button keeps its deadline.
@@ -146,6 +170,7 @@ func (a *app) drawButtons() {
 }
 
 func (a *app) drawSaveHint() {
+	topBar := a.barHeight()
 	if a.saveHover == noButton || !a.saveHintAt.IsZero() {
 		return
 	}
@@ -156,9 +181,9 @@ func (a *app) drawSaveHint() {
 	button := a.strip.buttons[a.saveHover]
 	w := a.width(&a.small, label) + a.width(&a.small, shortcut) + 42
 	x := min(button.x+button.w/2-w/2, a.w-w-8)
-	a.panel(box{x, bar + 4, w, 30}, 7)
-	a.note(x+10, bar+23, label, a.fg)
-	a.keycap(x+w-8, bar+19, shortcut, a.dim)
+	a.panel(box{x, topBar + 4, w, 30}, 7)
+	a.note(x+10, topBar+23, label, a.fg)
+	a.keycap(x+w-8, topBar+19, shortcut, a.dim)
 }
 
 func (a *app) releaseButton(x, y int) {

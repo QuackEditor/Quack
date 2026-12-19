@@ -100,6 +100,11 @@ func TestTabCloseHoverAndKeyboard(t *testing.T) {
 	}
 	e.y = bar / 2
 	a.mouse(e)
+	if a.dialog != "" {
+		t.Fatal("prompted on press")
+	}
+	e.kind = evUp
+	a.mouse(e)
 	if a.dialog != "close" {
 		t.Fatal("close target did not prompt")
 	}
@@ -225,8 +230,16 @@ func TestGoToLinePanel(t *testing.T) {
 	}
 	click(s.cursor)
 	click(s.indent)
+	if a.dialog != "" || s.menu {
+		t.Fatal("click passed through Go to line")
+	}
+	click(s.indent)
 	if a.dialog != "" || !s.menu {
 		t.Fatal("overlapping status panels")
+	}
+	click(s.cursor)
+	if a.dialog != "" || s.menu {
+		t.Fatal("click passed through indentation menu")
 	}
 	click(s.cursor)
 	if a.dialog != "goto" || s.menu {

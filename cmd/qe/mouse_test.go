@@ -100,3 +100,113 @@ func TestSettingsScrollDragCursor(t *testing.T) {
 		}
 	}
 }
+
+func TestMenuPressAndDismissal(t *testing.T) {
+	a := previewApp(t)
+	a.win = &window{}
+	a.h = 480
+	a.open("a.go")
+	a.doc().set(point(7))
+	action := func(kind int, b box) {
+		a.mouse(event{kind: kind, x: b.x + 4, y: b.y + 4, button: 1, clicks: 1})
+	}
+	cancel := func(b, other box) { action(evDown, b); action(evMouse, other); action(evUp, other) }
+	click := func(b box) { action(evDown, b); action(evUp, b) }
+	code := box{a.codeX(), a.editorList().origin(), 10, 10}
+	treeContext(t, a, "b.go")
+	rows := a.treeMenuLayout().rows
+	cancel(rows[2], rows[4])
+	if a.treeMenu == nil || a.naming != nil || a.trash != nil || a.win.cursor != cursorArrow {
+		t.Fatal("drag across tree actions")
+	}
+	click(code)
+	if a.treeMenu != nil || a.doc().main() != point(7) {
+		t.Fatal("tree click-through")
+	}
+
+	a.status.indent = box{500, a.contentBottom(), 80, statusHeight}
+	cancel(a.status.indent, code)
+	if a.status.menu {
+		t.Fatal("activated status control after dragging off")
+	}
+	click(a.status.indent)
+	buttons := a.indentLayout().buttons
+	before := a.doc().indent
+	cancel(buttons[indentFirst], buttons[indentFirst+1])
+	if a.doc().indent != before || !a.status.menu {
+		t.Fatal("drag applied indentation")
+	}
+	a.status.focus = indentLast
+	press(a, "Down", 0)
+	if a.status.focus != indentAuto {
+		t.Fatal("indentation did not wrap")
+	}
+	click(code)
+	if a.status.menu || a.doc().main() != point(7) || a.drag != "" {
+		t.Fatal("indent click-through")
+	}
+
+	a.openCommands()
+	l := a.commandLayout()
+	action(evMouse, l.field)
+	if a.win.cursor != cursorText {
+		t.Fatal("palette input cursor")
+	}
+	other := l.list
+	other.y += commandHeight
+	cancel(l.list, other)
+	if a.picker == nil || a.win.cursor != cursorArrow {
+		t.Fatal("drag across commands")
+	}
+	cancel(l.field, l.list)
+	if a.picker.selected != 1 {
+		t.Fatal("input drag changed the active command")
+	}
+	press(a, "Escape", 0)
+
+	a.settings = &settingsPage{open: true, fonts: make([]fontChoice, 3), menu: box{40, 90, 240, 90}}
+	press(a, "Up", 0)
+	if a.settings.fontIndex != 2 {
+		t.Fatal("font list did not wrap")
+	}
+	press(a, "Down", 0)
+	if a.settings.fontIndex != 0 {
+		t.Fatal("font list did not wrap")
+	}
+	action(evMouse, a.settings.menu)
+	if a.win.cursor != cursorArrow {
+		t.Fatal("font row cursor")
+	}
+	click(box{logoWidth + 1, 0, 50, bar})
+	if a.settings == nil || a.settings.open {
+		t.Fatal("outside click also activated Back")
+	}
+}
+
+func TestCancelEditorLinks(t *testing.T) {
+	a := tabApp(t, 400)
+	b := a.tabs[0].closeBox()
+	a.mouse(event{kind: evDown, button: 1, x: b.x + 4, y: b.y + 4})
+	a.mouse(event{kind: evUp, button: 1, x: 10, y: 100})
+	if len(a.Tabs) != 4 {
+		t.Fatal("drag closed a tab")
+	}
+	a.focus = "search"
+	a.search.set("a")
+	b = a.clearBox()
+	a.mouse(event{kind: evDown, button: 1, x: b.x + 4, y: b.y + 4})
+	a.mouse(event{kind: evUp, button: 1, x: 10, y: 100})
+	if a.search.text != "a" {
+		t.Fatal("cancel cleared query")
+	}
+	a.results = []result{{group: true}, {}, {group: true}, {}}
+	a.resultSelect = 1
+	press(a, "Up", 0)
+	if a.resultSelect != 3 {
+		t.Fatal("wrap across group")
+	}
+	press(a, "Down", 0)
+	if a.resultSelect != 1 {
+		t.Fatal("wrap to first result")
+	}
+}

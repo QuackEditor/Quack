@@ -14,7 +14,7 @@ func TestSettingsPage(t *testing.T) {
 	a.palette = &themes[0]
 	a.Font = 16
 	a.focus = "code"
-	a.strip, _ = layoutBar(a.w, a.Width, true, true)
+	a.strip, _ = layoutBar(a.w, a.Width, bar, true, true)
 	gear := a.strip.buttons[settingsButton]
 	if gear.x+gear.w != a.strip.buttons[minimizeButton].x {
 		t.Fatal("gear must be beside minimize")
@@ -168,8 +168,8 @@ func TestFileFontSize(t *testing.T) {
 	for _, size := range []int{10, 12, 16, 24, 36} {
 		a.prefs.FontSize = size
 		a.fonts()
-		if a.inputFace(&a.search) != &a.files || a.inputFace(&a.field) != &a.ui {
-			t.Fatal("search and dialogs have different font settings")
+		if a.searchBox().h < a.fieldLine() || a.sidebarList().stride < a.fieldLine()+4 {
+			t.Fatal("field text clipped", size)
 		}
 		advance, _ := a.files.GlyphAdvance('M')
 		if italic, _ := a.italic.GlyphAdvance('M'); italic != advance {
@@ -228,5 +228,44 @@ func TestPreviousSettings(t *testing.T) {
 	must(t, err)
 	if loaded != p {
 		t.Fatal("old settings overrode new preferences")
+	}
+}
+
+func TestCompactInputLayouts(t *testing.T) {
+	a := scrollApp()
+	a.win = &window{pixelScale: 1.7}
+	a.w, a.h, a.Width = 540, 300, 240
+	a.Font = 20
+	for _, size := range []int{10, 16, 24, 30, 36} {
+		a.prefs.FontSize = size
+		a.fonts()
+		h := a.barHeight()
+		if size <= 24 && h != bar || a.editorList().top() != h || a.sidebarList().top() != h {
+			t.Fatal("mismatched top offsets", size, h)
+		}
+		for _, mode := range []string{"find", "replace", "goto"} {
+			a.dialog = mode
+			l := a.dialogLayout()
+			p := l.panel
+			if p.y < h || p.y+p.h > a.contentBottom() {
+				t.Fatal(mode, size, p)
+			}
+			for _, id := range []dialogPart{queryField, replaceField} {
+				if l.parts[id].w == 0 {
+					continue
+				}
+				b := l.textBox(id)
+				if b.h < a.fieldLine() || l.hit(b.x+b.w-1, b.y+b.h-1) != id || !p.has(b.x, b.y+b.h-1) {
+					t.Fatal(mode, size, id, b)
+				}
+			}
+		}
+		a.dialog = ""
+		a.openCommands()
+		l := a.commandLayout()
+		if l.field.h < a.fieldLine() || l.field.y+l.field.h >= l.list.y || l.panel.y+l.panel.h > a.h {
+			t.Fatal("palette", size, l)
+		}
+		a.finishCommands(false)
 	}
 }

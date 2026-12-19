@@ -6,6 +6,8 @@ import (
 	"time"
 )
 
+const tabMid = (bar + tabTop) / 2
+
 func tabApp(t *testing.T, space int) *app {
 	t.Helper()
 	a := previewApp(t)
@@ -125,6 +127,10 @@ func TestTabOverlapAndClipping(t *testing.T) {
 	a.layoutTabs(200)
 	close := a.tabs[1].closeBox()
 	a.mouse(event{kind: evDown, button: 1, x: close.x + 11, y: tabMid})
+	if len(a.Tabs) != 4 {
+		t.Fatal("closed on press")
+	}
+	a.mouse(event{kind: evUp, button: 1, x: close.x + 11, y: tabMid})
 	if len(a.Tabs) != 3 || a.Tabs[1].Name != "c.go" || a.Active != 0 {
 		t.Fatal("scrolling separated the close target from the visible tab")
 	}
@@ -132,7 +138,7 @@ func TestTabOverlapAndClipping(t *testing.T) {
 
 func TestTabMasks(t *testing.T) {
 	for _, dpi := range []scale{1, 163.0 / 96, 2} {
-		img := tabMasks(dpi)
+		img := tabMasks(dpi, bar)
 		w, h := img.Stride, img.Rect.Dy()/3
 		partial := false
 		for i, alpha := range img.Pix[:w*h] {

@@ -7,72 +7,6 @@ import (
 	"time"
 )
 
-type input struct {
-	text               string
-	at, anchor, scroll int
-}
-
-func (i *input) set(s string) { i.text = s; i.anchor = 0; i.at = len(s); i.scroll = 0 }
-func (i *input) insert(s string) {
-	a, b := min(i.at, i.anchor), max(i.at, i.anchor)
-	s = strings.NewReplacer("\n", "", "\r", "", "\x00", "").Replace(s)
-	i.text = i.text[:a] + s + i.text[b:]
-	i.at = a + len(s)
-	i.anchor = i.at
-}
-func (i *input) key(e event) {
-	a, b := min(i.at, i.anchor), max(i.at, i.anchor)
-	if e.ctrl {
-		switch e.key {
-		case "A":
-			i.set(i.text)
-		case "V":
-			i.insert(clipboard())
-		case "X", "C":
-			if a != b {
-				copyText(i.text[a:b])
-				if e.key == "X" {
-					i.insert("")
-				}
-			}
-		}
-		return
-	}
-	prev, next := previousUnit(i.text[:i.at]), nextUnit(i.text[i.at:])
-	switch e.key {
-	case "Left":
-		if a != b && !e.shift {
-			i.at = a
-		} else {
-			i.at -= prev
-		}
-	case "Right":
-		if a != b && !e.shift {
-			i.at = b
-		} else {
-			i.at += next
-		}
-	case "Home":
-		i.at = 0
-	case "End":
-		i.at = len(i.text)
-	case "Backspace":
-		if a == b {
-			i.anchor -= prev
-		}
-		i.insert("")
-	case "Delete":
-		if a == b {
-			i.anchor += next
-		}
-		i.insert("")
-	default:
-		return
-	}
-	if !e.shift {
-		i.anchor = i.at
-	}
-}
 func (a *app) form() *input {
 	switch a.focus {
 	case "search":
@@ -81,6 +15,10 @@ func (a *app) form() *input {
 		return &a.replacement
 	case "dialog":
 		return &a.field
+	case "commands":
+		if a.picker != nil {
+			return &a.picker.field
+		}
 	}
 	return nil
 }
@@ -225,7 +163,7 @@ func (a *app) modalKey(e event) bool {
 			}
 		case "Return", "Keypad Enter", "Space":
 			a.dialogAction(a.closeFocus)
-		case "Tab", "Left", "Right":
+		case "Tab", "Left", "Right", "Up", "Down":
 			if a.dialog == "trash" {
 				if a.closeFocus == closeCancel {
 					a.closeFocus = moveToTrash
@@ -235,7 +173,7 @@ func (a *app) modalKey(e event) bool {
 				return true
 			}
 			step := dialogPart(1)
-			if e.key == "Left" || e.key == "Tab" && e.shift {
+			if e.key == "Left" || e.key == "Up" || e.key == "Tab" && e.shift {
 				step = -1
 			}
 			a.closeFocus = closeDiscard + (a.closeFocus-closeDiscard+step+3)%3
@@ -252,7 +190,7 @@ func (a *app) modalKey(e event) bool {
 			a.dialog = "replace"
 			a.uncoverMatch()
 		}
-		a.field.set(a.field.text)
+		a.field.selectAll()
 		return true
 	}
 	if a.dialog == "conflict" {
@@ -288,6 +226,7 @@ func (a *app) modalKey(e event) bool {
 		return true
 	}
 	if e.key == "Tab" && a.dialog == "replace" {
+		a.form().lastType = time.Time{}
 		if a.focus == "replacement" {
 			a.focus = "dialog"
 		} else {
@@ -328,7 +267,7 @@ func (a *app) navigate(e event) {
 			if !c.empty() && !e.shift && !e.ctrl {
 				at = c.lo()
 			} else if e.ctrl {
-				at = t.wordLeft(at)
+				at = wordLeft(t, at)
 			} else {
 				at = t.prev(at)
 			}
@@ -336,7 +275,7 @@ func (a *app) navigate(e event) {
 			if !c.empty() && !e.shift && !e.ctrl {
 				at = c.hi()
 			} else if e.ctrl {
-				at = t.wordRight(at)
+				at = wordRight(t, at)
 			} else {
 				at = t.next(at)
 			}
@@ -382,6 +321,10 @@ func (a *app) navigate(e event) {
 	a.reveal()
 }
 func (a *app) key(e event) {
+	a.link = editorLink{}
+	if a.drag == "input" {
+		a.drag = ""
+	}
 	if a.treeMenu != nil {
 		a.treeMenuKey(e)
 		return
@@ -452,7 +395,11 @@ func (a *app) key(e event) {
 					query = selected
 				}
 			}
-			a.search.set(query)
+			if query == a.search.text {
+				a.search.selectAll()
+			} else {
+				a.search.set(query)
+			}
 			a.focus = "search"
 			a.scheduleSearch()
 			return
@@ -529,7 +476,9 @@ func (a *app) key(e event) {
 			if k == "Up" {
 				delta = -1
 			}
-			for i := a.resultSelect + delta; i >= 0 && i < len(a.results); i += delta {
+			i := a.resultSelect
+			for range a.results {
+				i = (i + delta + len(a.results)) % len(a.results)
 				if !a.results[i].group {
 					a.resultSelect = i
 					a.sidebarList().reveal(i, 1)

@@ -158,7 +158,7 @@ func (a *app) mouse(e event) {
 			return
 		}
 	}
-	if a.settings == nil && (a.dialog == "close" || a.dialog == "goto" || a.findOpen()) && a.dialogMouse(e, wasX, wasY) {
+	if a.settings == nil && (a.confirming() || a.dialog == "goto" || a.findOpen()) && a.dialogMouse(e, wasX, wasY) {
 		return
 	}
 	if e.kind == evWheel {
@@ -241,7 +241,7 @@ func (a *app) mouse(e event) {
 		return
 	}
 	if a.dialog != "" {
-		if a.dialog == "close" || a.dialog == "conflict" {
+		if a.confirming() || a.dialog == "conflict" {
 			return
 		}
 		a.dialogAction(dismissPanel)
@@ -411,7 +411,7 @@ func (a *app) mouse(e event) {
 func (a *app) dialogMouse(e event, oldX, oldY int) bool {
 	l := a.dialogLayout()
 	inside := l.panel.has(e.x, e.y)
-	modal := a.dialog == "close"
+	modal := a.confirming()
 	id := l.hit(e.x, e.y)
 	if a.disabledPart(id) {
 		id = noPart

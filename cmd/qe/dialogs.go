@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -22,6 +23,7 @@ const (
 	closeDiscard
 	closeCancel
 	closeSave
+	moveToTrash
 	partCount
 )
 
@@ -41,13 +43,18 @@ func (a *app) dialogLayout() dialogLayout {
 		l.parts[jumpLine] = box{p.x + p.w - 76, p.y + 44, 62, 36}
 		return l
 	}
-	if a.dialog == "close" {
+	if a.confirming() {
 		w, h := min(440, a.w-32), 160
 		x, y := (a.w-w)/2, (a.h-h)/2
 		l.panel = box{x, y, w, h}
-		l.parts[closeDiscard] = box{x + 22, y + 102, 94, 36}
-		l.parts[closeCancel] = box{x + w - 202, y + 102, 88, 36}
-		l.parts[closeSave] = box{x + w - 106, y + 102, 84, 36}
+		if a.dialog == "trash" {
+			l.parts[closeCancel] = box{x + w - 260, y + 102, 88, 36}
+			l.parts[moveToTrash] = box{x + w - 162, y + 102, 140, 36}
+		} else {
+			l.parts[closeDiscard] = box{x + 22, y + 102, 94, 36}
+			l.parts[closeCancel] = box{x + w - 202, y + 102, 88, 36}
+			l.parts[closeSave] = box{x + w - 106, y + 102, 84, 36}
+		}
 		return l
 	}
 	w := min(458, a.w-a.Width-26)
@@ -104,7 +111,8 @@ func (l *dialogLayout) textBox(id dialogPart) box {
 	return box{b.x + pad, b.y + 2, b.w - pad - 9, b.h - 4}
 }
 
-func (a *app) findOpen() bool { return a.dialog == "find" || a.dialog == "replace" }
+func (a *app) findOpen() bool   { return a.dialog == "find" || a.dialog == "replace" }
+func (a *app) confirming() bool { return a.dialog == "close" || a.dialog == "trash" }
 
 // Keep the panel in place while stepping through matches. Only move it
 // to the opposite edge when it would cover the current selection.
@@ -131,6 +139,20 @@ func (a *app) uncoverMatch() {
 func (a *app) dialogAction(id dialogPart) {
 	a.dialogPressed = noPart
 	a.paint = true
+	if a.dialog == "trash" {
+		if a.trashing() {
+			return
+		}
+		switch id {
+		case dismissPanel, closeCancel:
+			a.trash, a.dialog, a.focus = nil, "", "tree"
+		case moveToTrash:
+			t := a.trash
+			t.done = make(chan error, 1)
+			go func(root string) { t.done <- t.move(root) }(a.root)
+		}
+		return
+	}
 	switch id {
 	case dismissPanel, closeCancel:
 		if a.findOpen() && a.field.text != "" {
@@ -179,6 +201,9 @@ func (a *app) panel(b box, r int) {
 }
 
 func (a *app) disabledPart(id dialogPart) bool {
+	if a.trashing() {
+		return true
+	}
 	if id == jumpLine {
 		_, ok := a.lineTarget()
 		return !ok
@@ -192,10 +217,10 @@ func (a *app) dialogButton(id dialogPart, b box, label string) {
 	switch id {
 	case closeSave, jumpLine:
 		bg, fg = a.blue, a.bg
-	case closeDiscard:
+	case closeDiscard, moveToTrash:
 		bg, fg = a.red.opacity(25), a.red
 	}
-	if a.dialog == "close" && a.closeFocus == id && id != closeSave {
+	if a.confirming() && a.closeFocus == id && id != closeSave && !disabled {
 		a.rounded(b.inset(-3), 9, a.blue)
 		a.rounded(b.inset(-1), 7, a.bg)
 	}
@@ -328,7 +353,7 @@ func (p *painter) fitName(f *face, name string, width int) string {
 	return name[:left] + "…" + name[right:]
 }
 
-func (a *app) confirmClose(l dialogLayout) {
+func (a *app) drawConfirmation(l dialogLayout) {
 	b := l.panel
 	a.fill(0, 0, a.w, a.h, ink(0).opacity(102))
 	a.panel(b, 13)
@@ -336,13 +361,32 @@ func (a *app) confirmClose(l dialogLayout) {
 		bold, _ := chooseFont("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")
 		a.dialogTitle = newFace(bold, a.px(18))
 	}
-	const prefix, suffix = "Save changes to “", "”?"
+	prefix, suffix := "Save changes to “", "”?"
 	name := filepath.Base(a.activeName())
+	hint := "Closing without saving will discard your changes."
+	if a.dialog == "trash" {
+		prefix, suffix = "Move “", "” to Trash?"
+		name = a.trash.name
+		hint = "You can restore this file from the system Trash."
+		if a.trash.info.IsDir() {
+			hint = "The folder and all its contents will move to Trash."
+		} else if a.trash.info.Mode()&os.ModeSymlink != 0 {
+			hint = "Only the link will move. Its target stays in place."
+		}
+	}
 	name = strings.ReplaceAll(name, "\n", " ")
 	name = a.fitName(&a.dialogTitle, name, b.w-46-a.width(&a.dialogTitle, prefix+suffix))
 	a.label(&a.dialogTitle, b.x+22, b.y+39, prefix+name+suffix, a.fg)
-	a.text(b.x+22, b.y+68, "Closing without saving will discard your changes.", a.dim)
-	a.dialogButton(closeDiscard, l.parts[closeDiscard], "Discard")
+	a.text(b.x+22, b.y+68, hint, a.dim)
 	a.dialogButton(closeCancel, l.parts[closeCancel], "Cancel")
+	if a.dialog == "trash" {
+		label := "Move to Trash"
+		if a.trashing() {
+			label = "Moving…"
+		}
+		a.dialogButton(moveToTrash, l.parts[moveToTrash], label)
+		return
+	}
+	a.dialogButton(closeDiscard, l.parts[closeDiscard], "Discard")
 	a.dialogButton(closeSave, l.parts[closeSave], "Save")
 }

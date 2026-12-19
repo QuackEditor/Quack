@@ -10,7 +10,7 @@ Use Go 1.21 or newer with cgo, a C compiler, pkg-config, SDL2, X11, Xext, XInput
 
 ```sh
 sudo apt install build-essential pkg-config libsdl2-dev libgl-dev libx11-dev libxext-dev libxi-dev ripgrep xdg-utils \
-  libharfbuzz-dev libfreetype-dev fonts-noto-color-emoji fonts-firacode
+  libharfbuzz-dev libfreetype-dev fonts-noto-color-emoji fonts-firacode libglib2.0-bin
 make
 ./qe .
 ./qe /path/to/project
@@ -36,6 +36,8 @@ Opening a file uses a single preview tab with an italic title. Opening another f
 Right-click a file or folder to choose **New file**, **New folder**, **Rename** or **Duplicate**. New items go inside the folder you clicked or beside the file you clicked. Right-click empty space to create an item at the project root. Type the name in the tree and press Enter to confirm or Esc to cancel.
 
 **Duplicate** suggests an unused name and copies the saved contents in the background. Unsaved edits stay with the original. Folder copies include hidden files, skip `.git` and preserve symbolic links without following them.
+
+Choose **Delete** and confirm **Move to Trash** to send a file or an entire folder to the system Trash. Press Esc to cancel. QuEdit uses `gio trash` and leaves the item in place if Trash is unavailable. Open tabs keep their drafts. To recover a file, restore it from Trash and press Ctrl+R.
 
 Scroll over the tabs with either wheel axis or a trackpad. Down or right moves toward later tabs, up or left toward earlier ones. Faded edges show where more tabs are hidden. The strip follows the **Smooth scrolling** setting. Selecting a file brings its tab into view.
 

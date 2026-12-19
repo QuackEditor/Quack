@@ -153,7 +153,7 @@ func (a *app) tabBar() {
 	s := a.tabList()
 	a.shiftX = s.shift(a.scale)
 	hover, on := a.tabAt(a.mx, a.my)
-	on = on && a.dialog != "close" && a.tabRow.drag == nil
+	on = on && !a.confirming() && a.tabRow.drag == nil
 	var active *tabArea
 	for i := len(a.tabs) - 1; i >= 0; i-- {
 		b := &a.tabs[i]

@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
-	"strings"
 	"time"
 )
 
@@ -28,6 +27,7 @@ type app struct {
 	settings                   *settingsPage
 	saving                     *saveBatch
 	copying                    *copyJob
+	trash                      *trashRequest
 	openResult                 chan error
 	entries                    []entry
 	treeSelect                 int
@@ -198,8 +198,10 @@ func (a *app) showTab(i int) {
 	}
 	a.Active = i
 	a.tabRow.follow = true
-	a.dialog = ""
-	a.focus = "code"
+	if a.trash == nil {
+		a.dialog = ""
+		a.focus = "code"
+	}
 	if a.quick {
 		a.clearSearch()
 	}
@@ -507,7 +509,7 @@ func (a *app) finishRename() error {
 		return errors.New("Wait for the save to finish before renaming")
 	}
 	old, name := a.naming.path, a.field.text
-	if a.copying != nil && (a.copying.source == old || strings.HasPrefix(a.copying.source, old+string(filepath.Separator))) {
+	if a.copying != nil && withinEntry(a.copying.source, old) {
 		return errors.New("Wait for the copy to finish before renaming this item")
 	}
 	if err := a.checkName(filepath.Dir(old), name); err != nil {
@@ -529,6 +531,9 @@ func (a *app) tick() {
 	}
 	if a.copying != nil {
 		a.finishCopy()
+	}
+	if a.trashing() {
+		a.finishTrash()
 	}
 	now := time.Now()
 	a.pollGit(now)
@@ -593,7 +598,7 @@ func (a *app) wait() int {
 	if a.scrolling() || !a.tabRow.last.IsZero() {
 		return 1
 	}
-	if a.saving != nil || a.copying != nil || a.output != nil || !a.startSearch.IsZero() || a.minimap.result != nil {
+	if a.saving != nil || a.copying != nil || a.trashing() || a.output != nil || !a.startSearch.IsZero() || a.minimap.result != nil {
 		return 8
 	}
 	for _, t := range a.Tabs {

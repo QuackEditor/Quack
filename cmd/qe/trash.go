@@ -1,0 +1,97 @@
+package main
+
+import (
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+)
+
+type trashRequest struct {
+	name string
+	info os.FileInfo
+	done chan error
+}
+
+func (a *app) trashing() bool { return a.trash != nil && a.trash.done != nil }
+
+func withinEntry(name, parent string) bool {
+	return name == parent || strings.HasPrefix(name, parent+string(filepath.Separator))
+}
+
+// Resolve only the parent. Deleting a symbolic link moves the link itself.
+func trashTarget(root, name string) (string, os.FileInfo, error) {
+	if !filepath.IsLocal(name) || name == "." || filepath.Clean(name) != name {
+		return "", nil, os.ErrInvalid
+	}
+	path := filepath.Join(root, name)
+	parent := filepath.Dir(path)
+	if resolved, err := filepath.EvalSymlinks(parent); err != nil || resolved != parent {
+		return "", nil, os.ErrInvalid
+	}
+	info, err := os.Lstat(path)
+	return path, info, err
+}
+
+func (a *app) promptTrash(item entry) {
+	if a.saving != nil {
+		a.message("Wait for the save to finish before deleting")
+		return
+	}
+	if j := a.copying; j != nil && (withinEntry(j.source, item.name) || withinEntry(item.name, j.source)) {
+		a.message("Wait for the copy to finish before deleting this item")
+		return
+	}
+	_, info, err := trashTarget(a.root, item.name)
+	if err != nil || info.IsDir() != item.dir {
+		a.rebuild()
+		a.message("This item has changed or is no longer available")
+		return
+	}
+	a.selectEntry(item.name)
+	a.trash = &trashRequest{name: item.name, info: info}
+	a.dialog, a.focus, a.closeFocus = "trash", "dialog", closeCancel
+	a.dialogPressed = noPart
+	a.paint = true
+}
+
+func (t *trashRequest) move(root string) error {
+	path, current, err := trashTarget(root, t.name)
+	if err != nil || !os.SameFile(t.info, current) {
+		return errors.New("The item changed while the dialog was open")
+	}
+	// The desktop handles mount-specific Trash locations and restore metadata.
+	// Never fall back to unlinking a file when trashing is unavailable.
+	err = exec.Command("gio", "trash", "--", path).Run()
+	if errors.Is(err, exec.ErrNotFound) {
+		return errors.New("Install gio to use the system Trash")
+	}
+	if err != nil {
+		return errors.New("Could not move to Trash. Check drive permissions.")
+	}
+	return nil
+}
+
+func (a *app) finishTrash() {
+	t := a.trash
+	select {
+	case err := <-t.done:
+		a.trash, a.dialog, a.focus = nil, "", "tree"
+		a.rebuild()
+		if err != nil {
+			a.message(err.Error())
+			return
+		}
+		// Keep open buffers and drafts available, including unloaded tabs.
+		for _, tab := range a.Tabs {
+			if withinEntry(tab.Name, t.name) {
+				tab.setFileError(os.ErrNotExist)
+			}
+		}
+		a.git.requested = true
+		a.scheduleSearch()
+		a.message("Moved to Trash")
+	default:
+	}
+}

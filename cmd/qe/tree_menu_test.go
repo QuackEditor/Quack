@@ -78,7 +78,7 @@ func TestTreeMenuTargetAndDismissal(t *testing.T) {
 		t.Fatal("menu affected the editor")
 	}
 	press(a, "Up", 0)
-	if a.treeMenu.selected != 3 {
+	if a.treeMenu.selected != 4 {
 		t.Fatal("up did not wrap")
 	}
 	press(a, "Escape", 0)
@@ -170,6 +170,7 @@ func TestDuplicateSavedFile(t *testing.T) {
 	a.typed("draft")
 	must(t, os.WriteFile(filepath.Join(a.root, "a copy.go"), nil, 0600))
 	treeContext(t, a, "a.go")
+	press(a, "Up", 0)
 	press(a, "Up", 0)
 	press(a, "Return", 0)
 	if a.field.text != "a copy 2.go" || a.field.at != len("a copy 2") {

@@ -11,6 +11,7 @@ var treeActions = [...]struct{ mode, label string }{
 	{"newFolder", "New folder"},
 	{"rename", "Rename"},
 	{"duplicate", "Duplicate"},
+	{"delete", "Delete"},
 }
 
 func (m *treeMenu) count() int {
@@ -27,19 +28,21 @@ type treeMenuLayout struct {
 
 func (a *app) treeMenuLayout() treeMenuLayout {
 	m := a.treeMenu
-	h := m.count()*30 + 12
+	gaps := 12
 	if m.count() > 2 {
-		h += 9
+		gaps += 18
 	}
+	rowH := min(30, (a.h-bar-gaps-6)/m.count())
+	h := m.count()*rowH + gaps
 	b := box{clamp(m.x, 6, a.w-190), clamp(m.y, bar, a.h-h-6), 184, h}
 	l := treeMenuLayout{panel: b}
 	y := b.y + 6
 	for i := 0; i < m.count(); i++ {
-		if i == 2 {
+		if i == 2 || treeActions[i].mode == "delete" {
 			y += 9
 		}
-		l.rows[i] = box{b.x + 6, y, b.w - 12, 30}
-		y += 30
+		l.rows[i] = box{b.x + 6, y, b.w - 12, rowH}
+		y += rowH
 	}
 	return l
 }
@@ -52,14 +55,21 @@ func (a *app) drawTreeMenu() {
 		if r.w == 0 {
 			break
 		}
+		action := treeActions[i]
+		fg, hover := a.fg, a.active
+		if action.mode == "delete" {
+			fg, hover = a.red, a.red.opacity(25)
+		}
 		if i == m.selected {
-			a.rounded(r, 5, a.active)
+			a.rounded(r, 5, hover)
 		}
-		if i == 2 {
+		if action.mode == "rename" || action.mode == "delete" {
 			a.fill(r.x+6, r.y-5, r.w-12, 1, a.border)
-			a.note(r.x+r.w-29, r.y+19, "F2", a.dim)
 		}
-		a.text(r.x+10, r.y+20, treeActions[i].label, a.fg)
+		if action.mode == "rename" {
+			a.note(r.x+r.w-29, r.y+r.h/2+4, "F2", a.dim)
+		}
+		a.text(r.x+10, r.y+r.h/2+5, action.label, fg)
 	}
 }
 
@@ -67,6 +77,10 @@ func (a *app) chooseTreeAction(i int) {
 	m := a.treeMenu
 	a.treeMenu, a.paint = nil, true
 	if i < 0 || i >= m.count() {
+		return
+	}
+	if treeActions[i].mode == "delete" {
+		a.promptTrash(m.item)
 		return
 	}
 	a.beginNaming(treeActions[i].mode, m.item)

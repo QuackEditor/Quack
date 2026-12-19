@@ -18,7 +18,7 @@ func TestDialogGeometry(t *testing.T) {
 	a := scrollApp()
 	for _, w := range []int{540, 680, 1190} {
 		a.w, a.h, a.Width = w, 300, min(260, w-300)
-		for _, mode := range []string{"find", "replace", "goto", "close"} {
+		for _, mode := range []string{"find", "replace", "goto", "close", "trash"} {
 			a.dialog = mode
 			l := a.dialogLayout()
 			if l.panel.x < 0 || l.panel.y < bar || l.panel.x+l.panel.w > w || l.panel.y+l.panel.h > a.h {

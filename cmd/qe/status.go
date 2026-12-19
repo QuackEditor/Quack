@@ -157,7 +157,7 @@ func (a *app) drawStatus() {
 	t := a.current()
 	s.fileInfo(d)
 	label := func(b box, text string, color ink, active bool) {
-		if active || !s.menu && b.has(a.mx, a.my) && a.dialog != "close" {
+		if active || !s.menu && b.has(a.mx, a.my) && !a.confirming() {
 			a.rounded(b.inset(2), 5, a.hover)
 			color = a.fg
 			if active {
@@ -401,7 +401,7 @@ func (a *app) statusKey(e event) {
 
 func (a *app) statusMouse(e event, wasY int) bool {
 	s := &a.status
-	if a.drag != "" || a.pressed != noButton || a.dialogPressed != noPart || a.dialog == "close" || a.dialog == "conflict" || s.cursor.w == 0 && s.indent.w == 0 && a.git.branch == "" {
+	if a.drag != "" || a.pressed != noButton || a.dialogPressed != noPart || a.confirming() || a.dialog == "conflict" || s.cursor.w == 0 && s.indent.w == 0 && a.git.branch == "" {
 		return false
 	}
 	x, y := e.x, e.y

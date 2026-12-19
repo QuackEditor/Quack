@@ -105,7 +105,7 @@ func (a *app) typed(s string) {
 		a.suppressText = false
 		return
 	}
-	if a.dialog == "close" || a.dialog == "conflict" {
+	if a.confirming() || a.dialog == "conflict" {
 		return
 	}
 	if f := a.form(); f != nil {
@@ -217,20 +217,32 @@ func (a *app) modalKey(e event) bool {
 		}
 		return true
 	}
-	if a.dialog == "close" {
+	if a.confirming() {
 		switch e.key {
 		case "S":
-			a.dialogAction(closeSave)
+			if a.dialog == "close" {
+				a.dialogAction(closeSave)
+			}
 		case "Return", "Keypad Enter", "Space":
 			a.dialogAction(a.closeFocus)
 		case "Tab", "Left", "Right":
+			if a.dialog == "trash" {
+				if a.closeFocus == closeCancel {
+					a.closeFocus = moveToTrash
+				} else {
+					a.closeFocus = closeCancel
+				}
+				return true
+			}
 			step := dialogPart(1)
 			if e.key == "Left" || e.key == "Tab" && e.shift {
 				step = -1
 			}
 			a.closeFocus = closeDiscard + (a.closeFocus-closeDiscard+step+3)%3
 		case "D":
-			a.dialogAction(closeDiscard)
+			if a.dialog == "close" {
+				a.dialogAction(closeDiscard)
+			}
 		}
 		return true
 	}
@@ -399,9 +411,9 @@ func (a *app) key(e event) {
 		}
 	}
 	a.stopScroll()
-	a.suppressText = a.dialog == "close" || a.dialog == "conflict"
+	a.suppressText = a.confirming() || a.dialog == "conflict"
 	k := e.key
-	if e.ctrl && k == "," && a.dialog != "close" {
+	if e.ctrl && k == "," && !a.confirming() {
 		a.toggleSettings()
 		return
 	}

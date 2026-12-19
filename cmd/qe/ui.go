@@ -106,7 +106,7 @@ func (a *app) sidebar() {
 		s.reveal(a.naming.row, 0)
 	}
 	onTrack := a.sidebarTrack(s).has(a.mx, a.my)
-	onRows := a.treeMenu == nil && a.naming == nil && a.mx >= 0 && a.mx < a.Width-splitGrab && !onTrack
+	onRows := a.treeMenu == nil && a.naming == nil && !a.confirming() && a.mx >= 0 && a.mx < a.Width-splitGrab && !onTrack
 	a.clip = box{0, bar, a.Width - 1, s.height}
 	searching := a.searchMode()
 	a.shiftY = s.shift(a.scale)
@@ -135,6 +135,8 @@ func (a *app) sidebar() {
 			selected = i == a.resultSelect
 		case a.treeMenu != nil:
 			selected = a.entries[idx].name == a.treeMenu.item.name
+		case a.trash != nil:
+			selected = a.entries[idx].name == a.trash.name
 		case a.focus == "tree":
 			selected = i == a.treeSelect
 		case a.naming == nil:
@@ -262,8 +264,8 @@ func (a *app) missingFilePanel(t *tab, bottom int) {
 }
 
 func (a *app) overlay() {
-	if a.dialog == "close" {
-		a.confirmClose(a.dialogLayout())
+	if a.confirming() {
+		a.drawConfirmation(a.dialogLayout())
 		return
 	}
 	if a.findOpen() {

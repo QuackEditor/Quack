@@ -131,21 +131,24 @@ Run the same `export` command in your current shell. Check `qe -version`, then o
 
 ## 📏 Footprint
 
-The unpacked Linux [v0.6.1](https://github.com/quedit/quedit/releases/tag/v0.6.1) executable is **4.54 MiB** on x86-64 and **4.17 MiB** on ARM64.
+The unpacked Linux [v0.6.2](https://github.com/quedit/quedit/releases/tag/v0.6.2) executable is **4.56 MiB** on x86-64 and **4.17 MiB** on ARM64.
 
-| Linux x86-64 · v0.6.1 | Private RAM | Resident RAM | Idle CPU (one core) |
-| --- | ---: | ---: | ---: |
-| [GitHub release](https://github.com/quedit/quedit/actions/runs/50520033852) | 33.3 MiB | 94.8 MiB | 0.23% |
-| Local build | 33.5 MiB | 94.9 MiB | 0.28% |
+| Linux x86-64 · v0.6.2 | Warm startup | Private RAM | Resident RAM | Idle CPU (one core) |
+| --- | ---: | ---: | ---: | ---: |
+| [GitHub release](https://github.com/quedit/quedit/actions/runs/50543649084) | 265 ms | 33.9 MiB | 95.7 MiB | 0.20% |
+| Local build | 267 ms | 34.2 MiB | 95.9 MiB | 0.17% |
 
 We tested both builds on Ubuntu 24.04 (X11, Intel HD 520) with QuEdit’s `cmd/qe/main.go` open
 in a focused 2021 × 1191 window. The minimap, indent guides and smooth caret blinking were on.
 
-After 12 seconds of warmup, we sampled each idle window once a second for one minute.
+Startup is the median of 10 launches per build with warm caches. We timed `qe cmd/qe/main.go`
+until it returned control to the shell after drawing the first frame.
+
+For idle usage, we waited 12 seconds, then sampled each window once a second for one minute.
 RAM is the median of 60 samples. CPU is the average over the full minute, including Git checks.
 
-Resident RAM includes private and shared pages. Linux counted 6.6 MiB of LLVM library pages as private
-in the release run. That figure depends on which other apps are using the same libraries.
+Resident RAM includes private and shared pages. Linux counted 7.0 MiB of LLVM library pages as private
+at the end of both runs. That figure depends on which other apps are using the same libraries.
 
 <a name="support"></a>
 

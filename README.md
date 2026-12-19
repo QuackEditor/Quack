@@ -24,12 +24,12 @@ Open a folder with `qe .` and get your terminal prompt back. Click a file to pre
 Close the window whenever you like. Your tabs, scroll positions and unsaved edits come back when you reopen the folder.
 
 - 🔎 Search the whole project with `Ctrl+Shift+F`, including unsaved text edits. Press `F4` to jump to the next match.
-- ⌨️ Open the command palette with `Ctrl+Shift+P` to move, duplicate or sort lines.
-- ✍️ Edit several places at once with `Alt+click` or `Ctrl+D`.
+- ⌨️ Press `Ctrl+Shift+P` to find an open tab, jump between Git changes or run a [palette command](docs/guide.md#palette-commands).
+- ✍️ Add cursors with `Alt+click`, `Ctrl+D` or `Ctrl+Alt+↑/↓`. Use **Paste One Line per Cursor** to give each cursor different text.
 - 🔢 Edit [binary files](docs/guide.md#binary-files) in hex or ASCII.
 - 🗺️ Jump to any part of a file with the [minimap](docs/guide.md#settings) and follow nested code with indent guides.
 - 🎨 Get [syntax highlighting](docs/guide.md#syntax-highlighting) for HTML, SVG, CSS, Markdown, JavaScript, TypeScript, JSX and TSX.
-- ⚡ Scroll through large files with GPU-rendered text and background indexing.
+- ⚡ Scroll through large files with GPU-rendered text and background indexing. Press `Ctrl+G` and enter `75%` to jump three quarters of the way through.
 
 ## 🐧 Run on Linux
 

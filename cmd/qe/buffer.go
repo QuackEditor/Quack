@@ -79,7 +79,64 @@ func (a lineWidths) join(b lineWidths) lineWidths {
 }
 
 func summarizeRange(b []byte, cols emojiColumns, startByte int) (counts, lineWidths) {
+	if len(b) >= 256 && len(cols) == 0 && asciiOnly(b) && bytes.IndexByte(b, '\t') < 0 {
+		return plainSummary(b, nil, 0, 0)
+	}
 	return summarizePage(b, cols, startByte, nil, 0, 0)
+}
+
+// Most source pages need only newline positions. Check 32 bytes at once
+// before taking the more general tab, UTF-8 and emoji path.
+func asciiOnly(b []byte) bool {
+	for len(b) >= 32 {
+		v := binary.LittleEndian.Uint64(b) | binary.LittleEndian.Uint64(b[8:]) |
+			binary.LittleEndian.Uint64(b[16:]) | binary.LittleEndian.Uint64(b[24:])
+		if v&0x8080808080808080 != 0 {
+			return false
+		}
+		b = b[32:]
+	}
+	for _, c := range b {
+		if c >= 128 {
+			return false
+		}
+	}
+	return true
+}
+
+func plainSummary(b []byte, samples *lineSamples, offset, firstLine int) (counts, lineWidths) {
+	c := counts{textWidth: textWidth{chars: len(b)}}
+	w := lineWidths{startsLF: b[0] == '\n', endsCR: b[len(b)-1] == '\r'}
+	start, longest := 0, 0
+	for {
+		n := bytes.IndexByte(b[start:], '\n')
+		if n < 0 {
+			break
+		}
+		start += n + 1
+		if n > 0 && b[start-2] == '\r' {
+			n--
+		}
+		if c.lines == 0 {
+			w.first.chars = n
+		}
+		longest = max(longest, n)
+		c.lines++
+		if samples != nil && firstLine+c.lines == len(samples.starts)*samples.step {
+			samples.add(offset + start)
+		}
+	}
+	if start > 0 {
+		w.multiline = true
+		for i := range w.complete {
+			w.complete[i] = longest
+		}
+		if samples != nil {
+			samples.last = offset + start
+		}
+	}
+	w.tail.chars = len(b) - start
+	return c, w
 }
 
 func summarizePage(b []byte, cols emojiColumns, startByte int, samples *lineSamples, offset, firstLine int) (counts, lineWidths) {
@@ -172,6 +229,18 @@ type page struct {
 
 func makePage(b []byte) *page {
 	p := &page{b: b}
+	if len(b) >= 256 && asciiOnly(b) && bytes.IndexByte(b, '\t') < 0 {
+		p.newlines = make([]uint16, 0, bytes.Count(b, []byte{'\n'}))
+		for pos := 0; pos < len(b); {
+			n := bytes.IndexByte(b[pos:], '\n')
+			if n < 0 {
+				break
+			}
+			pos += n + 1
+			p.newlines = append(p.newlines, uint16(pos-1))
+		}
+		return p
+	}
 	for i, c := range b {
 		switch {
 		case c == 10:
@@ -203,16 +272,22 @@ type indexResult struct {
 	err error
 }
 type source struct {
-	pageIndex // installed on the UI thread, never read by search workers
-	file      *os.File
-	memory    []byte
-	size      int
-	binary    bool
-	ready     chan indexResult
-	mu        sync.Mutex
-	pages     [16]*page
-	nums      [16]int
-	readErr   error
+	pageIndex    // installed on the UI thread, never read by search workers
+	file         *os.File
+	memory       []byte
+	size         int
+	binary       bool
+	ready        chan indexResult
+	indexStarted bool
+	mu           sync.Mutex
+	cache        *pageCache
+	readErr      error
+}
+
+// Small edits reside in memory and never need a page cache.
+type pageCache struct {
+	pages [16]*page
+	nums  [16]int
 }
 
 func inserted(b []byte) *source {
@@ -259,10 +334,23 @@ func openSource(path string, forceBinary bool) (*source, os.FileInfo, error) {
 	}
 	if pages > initialPages {
 		s.ready = make(chan indexResult, 1)
-		ch := s.ready
-		go func() { idx, e := s.index(pages); ch <- indexResult{idx, e} }()
 	}
 	return s, st, nil
+}
+
+// Defer the full index allocation until the first frame is presented.
+// Background tabs and commands that need the whole index can also start
+// it directly. Only the UI thread starts a worker or installs its result.
+func (s *source) indexResults() <-chan indexResult {
+	ch := s.ready
+	if ch != nil && !s.indexStarted {
+		s.indexStarted = true
+		go func() {
+			idx, err := s.index((s.size + pageSize - 1) / pageSize)
+			ch <- indexResult{idx, err}
+		}()
+	}
+	return ch
 }
 
 func binarySample(b []byte, more bool) bool {
@@ -321,15 +409,21 @@ func (s *source) index(n int) (pageIndex, error) {
 		}
 		for stop := min(n, i+8); i < stop; {
 			l := min(len(b), pageSize)
-			cols, carry := indexEmoji(b[:min(len(b), l+maxEmojiBytes)], l, idx.carry)
-			idx.carry = carry
-			if len(cols) > 0 {
-				if idx.emoji == nil {
-					idx.emoji = make(map[int]emojiColumns)
+			var c counts
+			var w lineWidths
+			if idx.carry == 0 && asciiOnly(b[:min(len(b), l+maxEmojiBytes)]) && bytes.IndexByte(b[:l], '\t') < 0 {
+				c, w = plainSummary(b[:l], idx.samples, i*pageSize, idx.sums[i].lines)
+			} else {
+				cols, carry := indexEmoji(b[:min(len(b), l+maxEmojiBytes)], l, idx.carry)
+				idx.carry = carry
+				if len(cols) > 0 {
+					if idx.emoji == nil {
+						idx.emoji = make(map[int]emojiColumns)
+					}
+					idx.emoji[i] = cols
 				}
-				idx.emoji[i] = cols
+				c, w = summarizePage(b[:l], cols, 0, idx.samples, i*pageSize, idx.sums[i].lines)
 			}
-			c, w := summarizePage(b[:l], cols, 0, idx.samples, i*pageSize, idx.sums[i].lines)
 			idx.sums[i+1] = idx.sums[i].plus(c)
 			idx.widths[n+i] = w
 			b = b[l:]
@@ -383,9 +477,13 @@ func (s *source) lineWidths(a, b int) lineWidths {
 func (s *source) get(k int) *page {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	slot := k % len(s.pages)
-	if s.pages[slot] != nil && s.nums[slot] == k {
-		return s.pages[slot]
+	if s.cache == nil {
+		s.cache = &pageCache{}
+	}
+	c := s.cache
+	slot := k % len(c.pages)
+	if c.pages[slot] != nil && c.nums[slot] == k {
+		return c.pages[slot]
 	}
 	a, b := k*pageSize, min(s.size, (k+1)*pageSize)
 	var data []byte
@@ -403,8 +501,8 @@ func (s *source) get(k int) *page {
 	} else {
 		p = makePage(data)
 	}
-	s.pages[slot] = p
-	s.nums[slot] = k
+	c.pages[slot] = p
+	c.nums[slot] = k
 	return p
 }
 func (s *source) err() error { s.mu.Lock(); defer s.mu.Unlock(); return s.readErr }
@@ -430,6 +528,10 @@ func (s *source) prefix(n int) counts {
 	if len(s.sums) == 0 {
 		c, _ := summarizeRange(s.memory[:n], nil, 0)
 		return c
+	}
+	// A complete last page already includes its partial-page counts.
+	if n == s.size && n <= (len(s.sums)-1)*pageSize {
+		return s.sums[len(s.sums)-1]
 	}
 	k, r := n/pageSize, n%pageSize
 	if k >= len(s.sums)-1 {
@@ -477,6 +579,10 @@ type piece struct {
 func region(s *source, a, b int) piece {
 	if s.binary {
 		return piece{src: s, lo: a, hi: b}
+	}
+	if len(s.sums) == 0 && a == 0 {
+		span, widths := summarizeRange(s.memory[:b], nil, 0)
+		return piece{src: s, hi: b, span: span, widths: widths}
 	}
 	first := s.prefix(a)
 	return piece{s, a, b, first, s.prefix(b).minus(first), s.lineWidths(a, b)}

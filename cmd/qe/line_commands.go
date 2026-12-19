@@ -69,7 +69,7 @@ func (d *document) lineCommand(cmd commandID) error {
 			last++
 		}
 		if last >= t.lines()-1 {
-			if err := d.installIndex(<-d.src.ready); err != nil {
+			if err := d.installIndex(<-d.src.indexResults()); err != nil {
 				return err
 			}
 			t = d.root

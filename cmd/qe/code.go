@@ -198,7 +198,7 @@ func (a *app) codeView() {
 				j = k + len(q)
 			}
 		}
-		next := a.codeText(b, x, x0, baseline, size, state, from == left)
+		next := a.drawCodeRow(line, b, x, x0, baseline, size, state, from == left)
 		if kind != plainCode {
 			if context {
 				state = next
@@ -255,7 +255,8 @@ func (t *tree) visibleText(line, start, end, leftCol, cols, size int) (int, []by
 }
 
 func (a *app) lineNumber(line, baseline int, color ink, indexing bool) {
-	str := strconv.Itoa(line + 1)
+	var digits [24]byte
+	str := string(strconv.AppendInt(digits[:0], int64(line+1), 10))
 	if indexing {
 		str = "…"
 	}

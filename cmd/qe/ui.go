@@ -418,6 +418,9 @@ func (a *app) render() {
 		a.blink = caretBlink{}
 	}
 	a.win.present()
+	if d := a.doc(); d != nil && d.src != nil && d.src.ready != nil && !d.src.indexStarted {
+		d.src.indexResults()
+	}
 	if !a.opened.IsZero() && a.trace {
 		fmt.Fprintf(os.Stderr, "open %s %s\n", a.activeName(), time.Since(a.opened))
 	}

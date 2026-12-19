@@ -86,9 +86,9 @@ static void setIcon(SDL_Window *win, int size, const void *pixels) {
  SDL_FreeSurface(icon);
 }
 static void attributes(void){
- glVertexAttribPointer(0,4,GL_FLOAT,GL_FALSE,28,(void*)0);
- glVertexAttribPointer(1,2,GL_FLOAT,GL_FALSE,28,(void*)16);
- glVertexAttribIPointer(2,1,GL_UNSIGNED_INT,28,(void*)24);
+ glVertexAttribPointer(0,4,GL_UNSIGNED_SHORT,GL_FALSE,16,(void*)0);
+ glVertexAttribPointer(1,2,GL_SHORT,GL_FALSE,16,(void*)8);
+ glVertexAttribIPointer(2,1,GL_UNSIGNED_INT,16,(void*)12);
  for(int i=0;i<3;i++){glEnableVertexAttribArray(i);glVertexAttribDivisor(i,1);}
 }
 */
@@ -355,7 +355,11 @@ out vec2 uv;
 flat out vec4 ink;
 flat out int kind;
 void main(){
- vec2 d=vec2(gl_VertexID & 1,gl_VertexID >> 1)*rect.zw;
+ vec2 size=rect.zw;
+ // Negative sample count extends the last minimap cell by its exact
+ // fractional height when scrolling past the end is enabled.
+ if(origin.x==-2. && origin.y<0.) size.y+=size.y/float((tint&65535u)-1u);
+ vec2 d=vec2(gl_VertexID & 1,gl_VertexID >> 1)*size;
  gl_Position=vec4((rect.xy+d)/screen*vec2(2,-2)+vec2(-1,1),0,1);
  uv=(origin+d)/1024.;
  kind=origin.x<0. ? 1 : (origin.x>=1024. ? 2 : 0);
@@ -364,9 +368,9 @@ void main(){
  if(origin.x==-2.){
   kind=3;
   vec2 cells=vec2((tint>>16u)&255u,tint&65535u);
-  uv=d/rect.zw*cells;
+  uv=d/size*cells;
   // Keep the first and last samples when reducing the row count.
-  ink=vec4(float(tint>>24u),rect.w/cells.y,(origin.y-1.)/max(1.,cells.y-1.),0.);
+  ink=vec4(float(tint>>24u),size.y/cells.y,(abs(origin.y)-1.)/max(1.,cells.y-1.),0.);
  }
 }`
 const fragmentShader = `#version 330 core
@@ -471,7 +475,7 @@ func (w *window) batch(q []quad, fade float32) {
 	}
 	C.glViewport(0, 0, C.int(width), C.int(height))
 	C.glUniform2f(w.screen, C.float(width), C.float(height))
-	C.glBufferData(C.GL_ARRAY_BUFFER, C.GLsizeiptr(len(q)*28), unsafe.Pointer(&q[0]), C.GL_STREAM_DRAW)
+	C.glBufferData(C.GL_ARRAY_BUFFER, C.GLsizeiptr(uintptr(len(q))*unsafe.Sizeof(q[0])), unsafe.Pointer(&q[0]), C.GL_STREAM_DRAW)
 	w.batchCount = C.GLsizei(len(q))
 	w.drawBatch(fade)
 }

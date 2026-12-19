@@ -129,7 +129,7 @@ func TestPendingJump(t *testing.T) {
 				t.Fatal("request did not wait")
 			}
 			// Control completion independently of the worker's speed.
-			res := <-d.src.ready
+			res := <-d.src.indexResults()
 			want := point(98999*4 + 1)
 			switch action {
 			case "edit":

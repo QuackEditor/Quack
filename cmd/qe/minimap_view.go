@@ -127,16 +127,20 @@ func (a *app) drawMinimap(s scrollList, top, thumb int) {
 		cols := clamp(b.w, 1, mapCols)
 		stroke := max(2, a.px(2))
 		rows := clamp(b.h/stroke, 1, samples)
-		height := float32(b.h)
+		height := b.h
 		if past && samples > 1 {
 			// The span covers the intervals between line starts. Add one
 			// cell so the final stroke begins exactly at the end of travel.
 			rows = min(rows+1, samples)
-			height += height / float32(rows-1)
-			height = min(height, float32(a.px(p.y+p.h)-b.y))
+			total := a.px(p.y+p.h) - b.y
+			if height <= (total-height)*(rows-1) {
+				samples = -samples // shader adds the fractional cell
+			} else {
+				height = total
+			}
 		}
 		grid := ink(stroke<<24 | cols<<16 | rows)
-		a.list = append(a.list, quad{float32(b.x), float32(b.y), float32(b.w), height, -2, float32(samples), grid})
+		a.list = append(a.list, quad{uint16(b.x), uint16(b.y), uint16(b.w), uint16(height), -2, int16(samples), grid})
 	}
 	// Fade only offscreen lines. Git markers stay distinct above the tint.
 	if thumb > 0 {

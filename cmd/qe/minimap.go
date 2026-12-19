@@ -98,12 +98,18 @@ func (s *lineSamples) add(at int) {
 	s.starts = append(s.starts, at)
 }
 
-func (k mapKey) raster(ctx context.Context, first, end int) []byte {
-	pixels := make([]byte, (end-first)*mapStride)
+func (k mapKey) raster(ctx context.Context, first, end int, pixels []byte) []byte {
+	n := (end - first) * mapStride
+	if cap(pixels) < n {
+		pixels = make([]byte, n)
+	} else {
+		pixels = pixels[:n]
+		clear(pixels)
+	}
 	var buf [mapPrefix]byte
 	for y := first; y < end; y++ {
 		if ctx.Err() != nil {
-			return nil
+			return pixels[:0]
 		}
 		t, line := k.root, k.sample(y)
 		h := k.hunk
@@ -172,6 +178,7 @@ type minimap struct {
 	due        time.Time
 	cancel     context.CancelFunc
 	result     chan []byte
+	spare      []byte
 	first      int
 }
 
@@ -190,24 +197,52 @@ func (a *app) pollMinimap(now time.Time) {
 		if m.doc != nil {
 			m.doc.mapEdits = nil
 		}
-		*m = minimap{}
+		*m = minimap{spare: m.spare}
+		if disabled {
+			m.spare = nil
+		}
 	}
 	if disabled {
 		return
 	}
 	k := a.mapKey(d)
 	if m.want != k {
-		m.stop()
+		// Let the previous worker return its buffer before starting another.
+		// A cancelled job must never replace a more recent texture.
+		if m.cancel != nil {
+			m.cancel()
+			m.cancel = nil
+		}
 		m.doc, m.want = d, k
 		m.due = now
 		if m.have.palette != nil && m.have.root != k.root {
 			m.due = now.Add(65 * time.Millisecond)
 		}
 	}
+	if m.result != nil {
+		select {
+		case pixels := <-m.result:
+			m.result = nil
+			m.spare = pixels[:0]
+			if m.cancel != nil {
+				m.stop()
+				if len(pixels) > 0 {
+					if a.win != nil && a.win.handle != nil {
+						a.win.uploadMap(m.first, pixels)
+					}
+					m.have = k
+					d.mapEdits = &mapEdits{}
+					a.paint = true
+				}
+			}
+		default:
+			return
+		}
+	}
 	if !m.due.IsZero() && !now.Before(m.due) {
 		m.due = time.Time{}
 		first, end := k.dirtyRows(m.have, d.mapEdits)
-		if first == end {
+		if k == m.have || first == end {
 			m.have = k
 			d.mapEdits = &mapEdits{}
 			return
@@ -215,19 +250,8 @@ func (a *app) pollMinimap(now time.Time) {
 		ctx, cancel := context.WithCancel(context.Background())
 		result := make(chan []byte, 1)
 		m.cancel, m.result, m.first = cancel, result, first
-		go func() { result <- k.raster(ctx, first, end) }()
-	}
-	select {
-	case pixels := <-m.result:
-		m.stop()
-		if len(pixels) > 0 {
-			if a.win != nil && a.win.handle != nil {
-				a.win.uploadMap(m.first, pixels)
-			}
-			m.have = k
-			d.mapEdits = &mapEdits{}
-			a.paint = true
-		}
-	default:
+		buf := m.spare
+		m.spare = nil
+		go func() { result <- k.raster(ctx, first, end, buf) }()
 	}
 }

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"time"
 )
 
@@ -82,7 +82,8 @@ func (a *app) rebuild() {
 	if a.treeSelect >= 0 && a.treeSelect < len(a.entries) {
 		selected = a.entries[a.treeSelect].name
 	}
-	a.entries = nil
+	clear(a.entries)
+	a.entries = a.entries[:0]
 	var list func(string, int)
 	list = func(parent string, depth int) {
 		items, e := os.ReadDir(filepath.Join(a.root, parent))
@@ -90,21 +91,27 @@ func (a *app) rebuild() {
 			a.notify(iconWarning, e.Error())
 			return
 		}
-		sort.SliceStable(items, func(i, j int) bool { return items[i].IsDir() && !items[j].IsDir() })
-		for _, item := range items {
-			if item.Name() == ".git" {
-				continue
-			}
-			name := filepath.Join(parent, item.Name())
-			if a.copying != nil && name == a.copying.stage {
-				continue
-			}
-			if name == selected {
-				a.treeSelect = len(a.entries)
-			}
-			a.entries = append(a.entries, entry{name, item.IsDir(), depth})
-			if item.IsDir() && a.Expanded[name] {
-				list(name, depth+1)
+		// ReadDir already sorts by name. Preserve that order in both groups.
+		a.entries = slices.Grow(a.entries, len(items))
+		for _, dirs := range []bool{true, false} {
+			for _, item := range items {
+				if item.IsDir() != dirs || item.Name() == ".git" {
+					continue
+				}
+				name := item.Name()
+				if parent != "" {
+					name = parent + string(filepath.Separator) + name
+				}
+				if a.copying != nil && name == a.copying.stage {
+					continue
+				}
+				if name == selected {
+					a.treeSelect = len(a.entries)
+				}
+				a.entries = append(a.entries, entry{name, dirs, depth})
+				if dirs && a.Expanded[name] {
+					list(name, depth+1)
+				}
 			}
 		}
 	}
@@ -241,7 +248,9 @@ func (a *app) removeTab(i int, discard bool) {
 		d.close()
 	}
 	follow := a.tabRow.follow || i == a.Active
-	a.Tabs = append(a.Tabs[:i], a.Tabs[i+1:]...)
+	copy(a.Tabs[i:], a.Tabs[i+1:])
+	a.Tabs[len(a.Tabs)-1] = nil
+	a.Tabs = a.Tabs[:len(a.Tabs)-1]
 	if a.Active > i {
 		a.Active--
 	}
@@ -581,6 +590,9 @@ func (a *app) tick() {
 		d := t.doc
 		if d == nil || d.src.ready == nil {
 			continue
+		}
+		if !d.src.indexStarted && a.paint && a.win != nil && d == a.doc() {
+			continue // render starts this one after the first swap
 		}
 		if done, e := d.pollIndex(); done {
 			a.paint = true

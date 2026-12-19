@@ -348,7 +348,10 @@ func (a *app) drawConfirmation(l dialogLayout) {
 	a.fill(0, 0, a.w, a.h, ink(0).opacity(102))
 	a.panel(b, 13)
 	if a.dialogTitle.Face == nil {
-		bold, _ := chooseFont("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")
+		bold := readFont("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf")
+		if bold == nil {
+			bold = a.systemFonts.sans
+		}
 		a.dialogTitle = newFace(bold, a.px(18))
 	}
 	prefix, suffix := "Save changes to “", "”?"

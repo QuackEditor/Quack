@@ -58,6 +58,9 @@ func loadPreferences() (preferences, error) {
 	if err = json.Unmarshal(data, &p); err != nil {
 		return defaults(), err
 	}
+	if p.FontFile == builtInMono {
+		p.FontFile = matchFont("Go Mono")
+	}
 	p.Theme = themeFor(p.Theme).name
 	p.FontSize = clamp(p.FontSize, 10, 36)
 	p.LineHeight = clamp(p.LineHeight, 120, 200)
@@ -95,6 +98,15 @@ func (s *session) setFontBase(size int) {
 
 func (a *app) applyPreferences(p preferences, reset bool) {
 	old := a.prefs
+	if p.FontFile != old.FontFile {
+		fonts, err := editorFonts(p.FontFile)
+		if err != nil || p.FontFile != "" && fonts.path != p.FontFile {
+			a.settings.problem = "Could not load that font · keeping the current font"
+			a.paint = true
+			return
+		}
+		a.systemFonts = fonts
+	}
 	a.prefs = p
 	a.palette = themeFor(p.Theme)
 	a.setFontBase(p.FontSize)
@@ -113,13 +125,10 @@ func (a *app) applyPreferences(p preferences, reset bool) {
 
 type fontChoice struct{ name, path string }
 
-const builtInMono = "builtin:go-mono"
-
-// Defer font discovery to the settings page. The bundled font and the
-// default path work even without fontconfig.
+// Only enumerate families when opening Settings.
 func installedFonts(selected string) []fontChoice {
-	list := []fontChoice{{"Default", ""}, {"Go Mono", builtInMono}}
-	seen := map[string]bool{"Go Mono": true}
+	list := []fontChoice{{"Default", ""}}
+	seen := map[string]bool{}
 	add := func(name, path string) {
 		if name != "" && path != "" && !seen[name] {
 			list = append(list, fontChoice{name, path})
@@ -136,7 +145,7 @@ func installedFonts(selected string) []fontChoice {
 			}
 		}
 	}
-	if len(list) == 2 {
+	if len(list) == 1 {
 		for _, f := range []fontChoice{{"JetBrains Mono", jetBrainsPath()}, {"Fira Code", firaCodePath}, {"DejaVu Sans Mono", dejavuMonoPath}} {
 			if _, err := os.Stat(f.path); err == nil {
 				add(f.name, f.path)

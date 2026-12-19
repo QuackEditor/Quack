@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"golang.org/x/sys/unix"
 )
 
 // Scan in fixed-size windows. Carry just enough bytes to catch a match
@@ -35,6 +37,12 @@ func scanStep(ctx context.Context, t *tree, q []byte, from, to, step int, hit fu
 		if err := readWindow(t, at, buf[:n]); err != nil {
 			return err
 		}
+		// In large source files the first letter often occurs thousands
+		// of times per window. Try one rarer byte before the full search.
+		if n >= 16384 && len(q) > 1 && missingByte(buf[:n], q) {
+			at += n - len(q) + 1
+			continue
+		}
 		i := 0
 		for i+len(q) <= n {
 			p := bytes.Index(buf[i:n], q)
@@ -51,6 +59,19 @@ func scanStep(ctx context.Context, t *tree, q []byte, from, to, step int, hit fu
 	}
 	return nil
 }
+func missingByte(b, q []byte) bool {
+	const sample = 256
+	if bytes.IndexByte(b[:sample], q[0]) < 0 {
+		return false
+	}
+	for _, c := range q[1:min(len(q), 16)] {
+		if bytes.IndexByte(b[:sample], c) < 0 {
+			return bytes.IndexByte(b[sample:], c) < 0
+		}
+	}
+	return false
+}
+
 func readWindow(t *tree, at int, buf []byte) error {
 	var err error
 	t.walk(at, at+len(buf), func(s *source, i, j int) bool {
@@ -119,8 +140,13 @@ func excerpt(b []byte, off int) string {
 	if end < 0 {
 		end = len(b) - off
 	}
-	line := string(b[start : off+end])
+	data := b[start : off+end]
 	off -= start
+	if asciiOnly(data) {
+		lo := max(0, off-excerptBefore)
+		return strings.ReplaceAll(string(bytes.TrimSpace(data[lo:min(len(data), lo+excerptSize)])), "\t", " ")
+	}
+	line := string(data)
 	lo, hi := max(0, off-excerptBefore), len(line)
 	if lo > 0 || hi > excerptSize {
 		i := 0
@@ -161,7 +187,7 @@ func rgFiles(ctx context.Context, root string, each func(string) bool) error {
 		if e != nil {
 			break
 		}
-		if !each(filepath.Clean(s[:len(s)-1])) {
+		if !each(strings.TrimPrefix(s[:len(s)-1], "./")) {
 			rd.Close()
 			break
 		}
@@ -226,12 +252,16 @@ func projectSearch(ctx context.Context, root, query string, dirty map[string]*tr
 	r := bufio.NewReaderSize(rd, 64*1024)
 	var f *os.File
 	var last string
+	// Consecutive hits usually belong to the same page. Read it once,
+	// keeping exactly the same preview boundaries as a per-hit read.
+	var data [8192]byte
+	var base, end int
 	for ctx.Err() == nil {
 		s, e := r.ReadString(0)
 		if e != nil {
 			break
 		}
-		name := filepath.Clean(s[:len(s)-1])
+		name := strings.TrimPrefix(s[:len(s)-1], "./")
 		line, e := r.ReadString('\n')
 		if e != nil {
 			break
@@ -252,15 +282,18 @@ func projectSearch(ctx context.Context, root, query string, dirty map[string]*tr
 				f.Close()
 			}
 			last = name
+			base, end = 0, 0
 			f, _ = os.Open(filepath.Join(root, name))
 		}
 		if f == nil {
 			continue
 		}
-		var data [excerptWindow]byte
 		a := max(0, n-excerptBefore-maxEmojiBytes)
-		l, _ := f.ReadAt(data[:], int64(a))
-		if !emit(name, n, excerpt(data[:l], n-a)) {
+		if a < base || a >= end || (a+excerptWindow > end && end-base == len(data)) {
+			l, _ := f.ReadAt(data[:], int64(a))
+			base, end = a, a+l
+		}
+		if !emit(last, n, excerpt(data[a-base:min(a+excerptWindow, end)-base], n-a)) {
 			break
 		}
 	}
@@ -283,9 +316,9 @@ func projectSearch(ctx context.Context, root, query string, dirty map[string]*tr
 		if _, skip := dirty[name]; skip {
 			return true
 		}
-		path := filepath.Join(root, name)
-		info, e := os.Stat(path)
-		if e != nil || info.Size() <= rgLimit || !info.Mode().IsRegular() {
+		path := root + string(filepath.Separator) + name
+		var info unix.Stat_t
+		if unix.Stat(path, &info) != nil || info.Size <= rgLimit || info.Mode&unix.S_IFMT != unix.S_IFREG {
 			return true
 		}
 		file, e := os.Open(path)
@@ -296,7 +329,7 @@ func projectSearch(ctx context.Context, root, query string, dirty map[string]*tr
 		var header [8192]byte
 		n, _ := file.ReadAt(header[:], 0)
 		if bytes.IndexByte(header[:n], 0) < 0 {
-			s := &source{file: file, size: int(info.Size())}
+			s := &source{file: file, size: int(info.Size)}
 			searchOne(name, node(nil, piece{src: s, hi: s.size}, nil, 0))
 		}
 		return true

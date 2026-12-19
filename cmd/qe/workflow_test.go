@@ -228,3 +228,34 @@ func TestProjectWindowGeometry(t *testing.T) {
 		t.Fatal("smaller display", got)
 	}
 }
+
+func TestProjectPreviewWindows(t *testing.T) {
+	// Later excerpts cross the first 8 KiB preview window.
+	text := "needle initial\n" + strings.Repeat("x", 7920) + "needle\tfirst\n" + strings.Repeat("y", 160) + "needle second\n" + strings.Repeat("z", 100) + "needle third 🦆\n"
+	root := t.TempDir()
+	must(t, os.WriteFile(filepath.Join(root, "windows.ts"), []byte(text), 0600))
+	out := make(chan result, 8)
+	go projectSearch(context.Background(), root, "needle", nil, out)
+	hits := 0
+	for r := range out {
+		lo := max(0, r.pos-excerptBefore-maxEmojiBytes)
+		hi := min(len(text), lo+excerptWindow)
+		if r.problem != "" || r.path != "windows.ts" || r.preview != excerpt([]byte(text[lo:hi]), r.pos-lo) {
+			t.Fatalf("bad preview: %+v", r)
+		}
+		hits++
+	}
+	if hits != 4 {
+		t.Fatal(hits)
+	}
+}
+
+func TestScanRareByteAcrossWindows(t *testing.T) {
+	prefix := strings.Repeat("a", 2<<17)
+	for _, s := range []string{"ab", "aaaaaB", "a🦆", "aa"} {
+		doc := tiny(prefix + s)
+		if got := findNext(doc, []byte(s), 0); got != strings.Index(prefix+s, s) {
+			t.Fatal(s, got)
+		}
+	}
+}

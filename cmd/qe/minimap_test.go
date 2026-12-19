@@ -33,16 +33,16 @@ func TestMinimapSamples(t *testing.T) {
 			t.Fatalf("sample %d has wrong byte position", i)
 		}
 	}
-	before := d.src.pages
+	before := d.src.cache.pages
 	k := a.mapKey(d)
-	pixels := k.raster(context.Background(), 0, mapRows)
+	pixels := k.raster(context.Background(), 0, mapRows, nil)
 	if len(pixels) != mapStride*mapRows || pixels[3] == 0 || pixels[(mapRows-2)*mapStride+4*k.size+3] == 0 {
 		t.Fatal("missing sampled lines")
 	}
 	if s.last != len(text) || !bytes.Equal(pixels[(mapRows-1)*mapStride:], make([]byte, mapStride)) {
 		t.Fatal("the empty final line was replaced by an earlier sample")
 	}
-	if before != d.src.pages {
+	if before != d.src.cache.pages {
 		t.Fatal("minimap evicted a cached editor page")
 	}
 	// The second displayed row lands between two sparse line starts.
@@ -56,17 +56,17 @@ func TestMinimapSamples(t *testing.T) {
 	if first != 1 || end != 2 {
 		t.Fatal("missed edited sample", first, end)
 	}
-	row := next.raster(context.Background(), first, end)
+	row := next.raster(context.Background(), first, end, nil)
 	if row[3] == 0 {
 		t.Fatal("sample started midway through an edited line")
 	}
 	copy(pixels[first*mapStride:], row)
-	if !bytes.Equal(pixels, next.raster(context.Background(), 0, mapRows)) {
+	if !bytes.Equal(pixels, next.raster(context.Background(), 0, mapRows, nil)) {
 		t.Fatal("stale large-file sample")
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if k.raster(ctx, 0, mapRows) != nil {
+	if len(k.raster(ctx, 0, mapRows, nil)) != 0 {
 		t.Fatal("ignored cancellation")
 	}
 }
@@ -78,7 +78,7 @@ func TestMinimapTextAndEdits(t *testing.T) {
 	d.root = tiny("func x() {\n\treturn 10\n}\n")
 	d.indent.Size = 4
 	k := a.mapKey(d)
-	pixels := k.raster(context.Background(), 0, k.count)
+	pixels := k.raster(context.Background(), 0, k.count, nil)
 	row := pixels[mapStride : 2*mapStride]
 	if !bytes.Equal(row[:16], make([]byte, 16)) || row[4*10+3] != 0 {
 		t.Fatal("lost indentation or space")
@@ -97,8 +97,8 @@ func TestMinimapTextAndEdits(t *testing.T) {
 	if first != 1 || end != 2 {
 		t.Fatal("rebuilt unrelated rows", first, end)
 	}
-	copy(pixels[first*mapStride:], next.raster(context.Background(), first, end))
-	if !bytes.Equal(pixels, next.raster(context.Background(), 0, next.count)) {
+	copy(pixels[first*mapStride:], next.raster(context.Background(), first, end, nil))
+	if !bytes.Equal(pixels, next.raster(context.Background(), 0, next.count, nil)) {
 		t.Fatal("stale edit")
 	}
 	d.eol = "\n"
@@ -195,16 +195,16 @@ func TestMinimapTrack(t *testing.T) {
 				a.list = a.list[:0]
 				a.drawMinimap(s, top, thumb)
 				handle, texture, fades := minimapLayers(t, a.list)
-				if texture.y != float32(a.px(bar)) || texture.y+texture.h != float32(a.px(a.contentBottom())) {
+				if texture.y != uint16(a.px(bar)) || texture.y+texture.h != uint16(a.px(a.contentBottom())) {
 					t.Fatal("minimap does not fill the track", texture)
 				}
-				if handle.x != float32(panel.x) || handle.w != float32(panel.w) || handle.y != float32(a.px(top)) || handle.y+handle.h != float32(a.px(top+thumb)) {
+				if handle.x != uint16(panel.x) || handle.w != uint16(panel.w) || handle.y != uint16(a.px(top)) || handle.y+handle.h != uint16(a.px(top+thumb)) {
 					t.Fatal("misaligned minimap handle", handle)
 				}
 				if handle.color&0xffffff != a.editorThumbColor(false) || handle.color>>24 == 0 {
 					t.Fatal("expected translucent scrollbar color", theme, handle.color)
 				}
-				faded := float32(0)
+				faded := uint16(0)
 				for _, q := range fades {
 					if q.y < handle.y+handle.h && q.y+q.h > handle.y {
 						t.Fatal("fade obscures the viewport", q, handle)
@@ -214,7 +214,7 @@ func TestMinimapTrack(t *testing.T) {
 					}
 					faded += q.h
 				}
-				if faded+handle.h != float32(panel.h) {
+				if faded+handle.h != uint16(panel.h) {
 					t.Fatal("offscreen rows left at full brightness")
 				}
 			}
@@ -243,11 +243,15 @@ func TestMinimapScrollPastEnd(t *testing.T) {
 			handle, texture, overlays := minimapLayers(t, a.list)
 			mark := overlays[len(overlays)-1]
 			rows := float32(texture.color & 0xffff)
-			last := texture.y + texture.h*(rows-1)/rows
-			if mark.color != a.gitNew || rows < 2 || math.Abs(float64(last-handle.y)) > 0.01 || mark.y != handle.y {
-				t.Fatalf("scale %g, %d lines: last stroke %g, Git marker %g, handle top %g", dpi, lines, last, mark.y, handle.y)
+			height := float32(texture.h)
+			if texture.v < 0 {
+				height += height / (rows - 1)
 			}
-			if handle.y+handle.h != float32(a.px(a.contentBottom())) || texture.y != float32(a.px(bar)) {
+			last := float32(texture.y) + height*(rows-1)/rows
+			if mark.color != a.gitNew || rows < 2 || math.Abs(float64(last-float32(handle.y))) > 0.01 || mark.y != handle.y {
+				t.Fatalf("scale %g, %d lines: last stroke %g, Git marker %d, handle top %d", dpi, lines, last, mark.y, handle.y)
+			}
+			if handle.y+handle.h != uint16(a.px(a.contentBottom())) || texture.y != uint16(a.px(bar)) {
 				t.Fatal("track moved away from editor edges")
 			}
 		}

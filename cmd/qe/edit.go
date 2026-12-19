@@ -78,7 +78,7 @@ func loadDocument(path string, forceBinary bool) (*document, error) {
 }
 func (d *document) pollIndex() (bool, error) {
 	select {
-	case res := <-d.src.ready:
+	case res := <-d.src.indexResults():
 		return true, d.installIndex(res)
 	default:
 		return false, nil
@@ -92,12 +92,26 @@ func (d *document) installIndex(res indexResult) error {
 	}
 	d.src.pageIndex = res.pageIndex
 	cache := make(map[*tree]*tree)
-	fix := func(t *tree) *tree {
-		v, ok := cache[t]
-		if !ok {
-			v = t.reindex()
-			cache[t] = v
+	// Undo revisions share most of their subtrees. Only pieces reaching
+	// the newly indexed tail need new measurements.
+	var fix func(*tree) *tree
+	fix = func(t *tree) *tree {
+		if t == nil {
+			return nil
 		}
+		if v := cache[t]; v != nil {
+			return v
+		}
+		left, right := fix(t.left), fix(t.right)
+		p := t.p
+		v := t
+		if p.src == d.src && p.hi > initialPages*pageSize {
+			p = region(p.src, p.lo, p.hi)
+			v = node(left, p, right, t.priority)
+		} else if left != t.left || right != t.right {
+			v = node(left, p, right, t.priority)
+		}
+		cache[t] = v
 		return v
 	}
 	d.root = fix(d.root)
@@ -136,7 +150,12 @@ func (d *document) apply(ops []change, typing bool) {
 	if len(ops) == 0 {
 		return
 	}
-	sort.SliceStable(ops, func(i, j int) bool { return ops[i].a < ops[j].a })
+	for i := 1; i < len(ops); i++ {
+		if ops[i].a < ops[i-1].a {
+			sort.SliceStable(ops, func(i, j int) bool { return ops[i].a < ops[j].a })
+			break
+		}
+	}
 	valid := ops[:0]
 	for _, o := range ops {
 		if o.a < 0 || o.a > o.b || o.b > d.root.len() {
@@ -214,7 +233,7 @@ func (d *document) typeText(s string, pair bool) {
 		return
 	}
 	t := d.root
-	var ops []change
+	ops := make([]change, 0, len(d.carets))
 	back := 0
 	if pair && len(s) == 1 && len(d.carets) == 1 {
 		c := d.main()

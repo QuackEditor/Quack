@@ -6,6 +6,7 @@ import (
 	"math/rand"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -189,5 +190,67 @@ func TestDPI(t *testing.T) {
 		if s.logical(s.px(i)) != i || s.rect(box{i, 0, 1, 1}).w != s.px(i+1)-s.px(i) {
 			t.Fatal(i)
 		}
+	}
+}
+
+func TestPlainPageMatchesGeneralIndex(t *testing.T) {
+	for _, line := range []string{"\n", "\r\n", "xyz\r\n", "a\n\nb\nc\n", strings.Repeat("x", pageSize) + "\n"} {
+		b := []byte(strings.Repeat(line, pageSize/len(line)+1))[:pageSize]
+		a, z := &lineSamples{starts: make([]int, 1, 2*mapRows), step: 1}, &lineSamples{starts: make([]int, 1, 2*mapRows), step: 1}
+		c, w := plainSummary(b, a, 0, 0)
+		count, width := summarizePage(b, nil, 0, z, 0, 0)
+		if c != count || w != width || a.step != z.step || a.last != z.last || !slices.Equal(a.starts, z.starts) {
+			t.Fatal("ASCII path disagrees", c, count, w, width)
+		}
+	}
+	// The emoji candidate begins on an ASCII-only page.
+	text := strings.Repeat("a", pageSize-1) + "1️⃣!"
+	root := tiny(text)
+	if root.widestLine(4) != pageSize+2 || root.next(pageSize-1) != len(text)-1 {
+		t.Fatal("keycap split at page boundary")
+	}
+}
+
+func TestIndexPreservesSharedHistory(t *testing.T) {
+	text := strings.Repeat("short line\n", 40000)
+	d, err := loadDoc(fixture(t, "index.txt", text))
+	must(t, err)
+	defer d.close()
+	for i := 0; i < 60; i++ {
+		d.typeText("line\n", false)
+	}
+	for i := 0; i < 30; i++ {
+		d.history(false)
+	}
+	waitForIndex(t, d)
+	for i := 30; i <= 60; i++ {
+		if d.root.lines() != 40001+i || d.root.start(40000+i) != len(text)+5*i {
+			t.Fatal("redo lost index", i)
+		}
+		d.history(true)
+	}
+	for i := 0; i < 60; i++ {
+		d.history(false)
+	}
+	if d.dirty() || contents(d.root) != text {
+		t.Fatal("undo lost saved revision")
+	}
+}
+
+func TestDeferredIndex(t *testing.T) {
+	d, err := loadDoc(fixture(t, "huge.txt", strings.Repeat("x\n", 200000)))
+	must(t, err)
+	defer d.close()
+	if d.src.indexStarted || d.src.ready == nil {
+		t.Fatal("eager indexing")
+	}
+	d.typeText("edit", false)
+	worker := d.src.indexResults()
+	if !d.src.indexStarted || worker != d.src.indexResults() {
+		t.Fatal("worker not shared")
+	}
+	must(t, d.installIndex(<-worker))
+	if d.root.lines() != 200001 || string(d.root.read(0, 5)) != "editx" {
+		t.Fatal("lost early edit")
 	}
 }

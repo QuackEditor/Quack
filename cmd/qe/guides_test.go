@@ -57,7 +57,7 @@ func TestGuidePositions(t *testing.T) {
 	for _, y := range []int{7, 22} {
 		p.drawGuides(83, y, 2, 3)
 	}
-	if len(p.list) != 2 || p.list[0].x != float32(dpi.px(128)-29) || p.list[0].w != 1 || p.list[0].y+p.list[0].h != p.list[1].y {
+	if len(p.list) != 2 || p.list[0].x != uint16(dpi.px(128)-29) || p.list[0].w != 1 || p.list[0].y+p.list[0].h != p.list[1].y {
 		t.Fatal("clipped or misaligned guides", p.list)
 	}
 	root := tiny(strings.Repeat("\t", 10) + "token")

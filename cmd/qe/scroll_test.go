@@ -282,22 +282,22 @@ func TestFractionalScaleScroll(t *testing.T) {
 			d.row, d.col = position(px/float64(a.lh)), position(px/float64(a.cw))
 			a.list = a.list[:0]
 			a.codeView()
-			shift := float32(math.Round(px * float64(dpi)))
+			shift := uint16(math.Round(px * float64(dpi)))
 			for j, want := range base {
 				// Compare fully visible rows. The gutter and line highlight
 				// follow the text vertically but stay fixed horizontally.
-				if want.y >= float32(dpi.px(a.contentBottom()-20)) || want.x >= float32(dpi.px(a.codeRight())) {
+				if want.y >= uint16(dpi.px(a.contentBottom()-20)) || want.x >= uint16(dpi.px(a.codeRight())) {
 					continue
 				}
 				// The full-height minimap shadow stays fixed over the code.
-				if want.h == float32(dpi.px(a.contentBottom())-dpi.px(bar)) {
+				if want.h == uint16(dpi.px(a.contentBottom())-dpi.px(bar)) {
 					if a.list[j] != want {
 						t.Fatal("minimap shadow moved with text")
 					}
 					continue
 				}
 				want.y -= shift
-				if want.x >= float32(dpi.px(a.codeX())) {
+				if want.x >= uint16(dpi.px(a.codeX())) {
 					want.x -= shift
 				}
 				if got := a.list[j]; got != want {

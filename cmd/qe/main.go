@@ -190,6 +190,8 @@ func run(ready *os.File) error {
 // SDL and GL stay on the locked main thread. The loader owns the session
 // until it hands it off, so the first directory scan overlaps driver startup.
 func newApp(s *session, file string, maximized, fullscreen bool) (*app, error) {
+	var fonts systemFonts
+	var fontErr error
 	loaded := make(chan *app, 1)
 	go func() {
 		a := &app{session: s, focus: "code", focused: true, treeSelect: -1, resultSelect: -1}
@@ -197,6 +199,10 @@ func newApp(s *session, file string, maximized, fullscreen bool) (*app, error) {
 		a.prefs, err = loadPreferences()
 		if err != nil {
 			a.notify(iconWarning, "Could not read settings · "+err.Error())
+		}
+		fonts, fontErr = editorFonts(a.prefs.FontFile)
+		if a.prefs.FontFile != fonts.path {
+			a.prefs.FontFile = ""
 		}
 		a.setFontBase(a.prefs.FontSize)
 		a.rebuild()
@@ -213,7 +219,11 @@ func newApp(s *session, file string, maximized, fullscreen bool) (*app, error) {
 	if err != nil {
 		return nil, err
 	}
-	a.painter = &painter{win: win, palette: themeFor(a.prefs.Theme)}
+	if fontErr != nil {
+		win.close()
+		return nil, fontErr
+	}
+	a.painter = &painter{win: win, systemFonts: fonts, palette: themeFor(a.prefs.Theme)}
 	a.w, a.h = win.size()
 	a.fonts()
 	startup("ready")

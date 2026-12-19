@@ -10,7 +10,7 @@ Use Go 1.21 or newer with cgo, a C compiler, pkg-config, SDL2, X11, Xext, XInput
 
 ```sh
 sudo apt install build-essential pkg-config libsdl2-dev libgl-dev libx11-dev libxext-dev libxi-dev ripgrep xdg-utils \
-  libharfbuzz-dev libfreetype-dev fonts-noto-color-emoji fonts-firacode libglib2.0-bin
+  libharfbuzz-dev libfreetype-dev fonts-noto-color-emoji fonts-firacode fonts-dejavu-core fontconfig libglib2.0-bin
 make
 ./qe .
 ./qe /path/to/project
@@ -178,7 +178,7 @@ QuEdit samples up to 1,024 lines and the first 100 columns of each line in the b
 
 QuEdit uses the desktop's Xft DPI on X11, including GNOME text scaling. It also accounts for the ratio between SDL window units and OpenGL pixels. Glyphs are rasterized at the target resolution. Restart after changing desktop DPI, or set a scale for one launch with `QE_SCALE=1.5 ./qe .`.
 
-The font picker lists installed monospaced fonts through Fontconfig's `fc-list` when available. Choose **Default** to use `QE_FONT` (a path to a monospace TTF), JetBrains Mono in the user font directory, system Fira Code, DejaVu Sans Mono or the built-in Go Mono, in that order.
+QuEdit uses system fonts. Settings lists installed monospace fonts with `fc-list`. A saved font takes precedence. **Default** tries `QE_FONT`, the older `QC_FONT`, JetBrains Mono in your user font directory, Fira Code, DejaVu Sans Mono and finally the Fontconfig monospace match. Set `QE_FONT` to a monospace TTF file if your font lives elsewhere. Older Go Mono selections use an installed copy or fall back to **Default**. The interface uses DejaVu Sans, the system sans-serif match or the editor font.
 
 **Code ligatures** lets fonts such as JetBrains Mono and Fira Code draw operators like `->`, `=>` and `!=` as joined symbols. You can still select and edit each character. Turn this off in Settings to see the individual characters.
 

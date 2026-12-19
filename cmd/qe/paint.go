@@ -2,15 +2,12 @@ package main
 
 import (
 	"golang.org/x/image/font"
-	"golang.org/x/image/font/gofont/gomono"
 	"golang.org/x/image/font/opentype"
 	"golang.org/x/image/font/sfnt"
 	"golang.org/x/image/math/fixed"
 	"image"
 	"image/draw"
 	"math"
-	"os"
-	"path/filepath"
 	"unicode/utf8"
 )
 
@@ -23,9 +20,12 @@ type box struct{ x, y, w, h int }
 
 func (b box) has(x, y int) bool { return x >= b.x && x < b.x+b.w && y >= b.y && y < b.y+b.h }
 
+// Keep in sync with attributes in native.go. Positions are clipped
+// physical pixels. Negative texture coordinates identify special draws.
 type quad struct {
-	x, y, w, h, u, v float32
-	color            ink
+	x, y, w, h uint16
+	u, v       int16
+	color      ink
 }
 type glyph struct {
 	at                box
@@ -38,10 +38,16 @@ type face struct {
 type painter struct {
 	*palette
 	textRuns
-	win *window
+	systemFonts systemFonts
+	win         *window
 	scale
 	w, h                       int
 	clip                       box
+	clipInput, clipOutput      box
+	clipScale                  scale
+	clippedY                   bool
+	rows                       []glyphRow
+	ascii                      [128]glyph
 	shiftX, shiftY             scrollShift
 	penX, penY, nextY          int
 	code, ui, small, heading   face
@@ -59,38 +65,20 @@ type painter struct {
 	hasCaret, splitFrame       bool
 }
 
-func chooseFont(paths ...string) (*opentype.Font, string) {
-	for _, path := range paths {
-		if path == builtInMono {
-			break
-		}
-		if path == "" {
-			continue
-		}
-		if data, e := os.ReadFile(path); e == nil {
-			if f, e := opentype.Parse(data); e == nil {
-				return f, path
-			}
-		}
-	}
-	f, _ := opentype.Parse(gomono.TTF)
-	return f, ""
-}
 func newFace(f *opentype.Font, px int) face {
 	v, _ := opentype.NewFace(f, &opentype.FaceOptions{Size: float64(px), DPI: 72, Hinting: font.HintingFull})
 	return face{v, make(map[rune]glyph)}
 }
 
-const dejavuMonoPath = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"
-const firaCodePath = "/usr/share/fonts/truetype/firacode/FiraCode-Regular.ttf"
-
-func jetBrainsPath() string {
-	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".local/share/fonts/JetBrainsMono-Regular.ttf")
-}
-
 func (a *app) fonts() {
 	p := a.painter
+	if p.systemFonts.mono == nil {
+		var err error
+		p.systemFonts, err = editorFonts(a.prefs.FontFile)
+		if err != nil {
+			return
+		}
+	}
 	size := a.Font
 	if a.settings != nil {
 		size = a.prefs.FontSize
@@ -107,9 +95,8 @@ func (a *app) fonts() {
 		}
 	}
 	p.textRuns.close()
-	mono, path := chooseFont(a.prefs.FontFile, os.Getenv("QE_FONT"), os.Getenv("QC_FONT"), jetBrainsPath(), firaCodePath, dejavuMonoPath)
+	mono, sans, path := p.systemFonts.mono, p.systemFonts.sans, p.systemFonts.path
 	p.monoName, _ = mono.Name(nil, sfnt.NameIDFamily)
-	sans, _ := chooseFont("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")
 	p.scale = p.win.pixelScale
 	p.textRuns = textRuns{monoPath: path, fontPx: p.px(size), operators: make(map[string]glyph), emojis: make(map[emojiKey]box)}
 	p.code = newFace(mono, p.px(size))
@@ -133,6 +120,8 @@ func (p *painter) resetAtlas() {
 	p.penY = 0
 	p.nextY = 0
 	clear(p.code.glyphs)
+	clear(p.ascii[:])
+	clear(p.rows)
 	clear(p.ui.glyphs)
 	clear(p.files.glyphs)
 	clear(p.italic.glyphs)
@@ -149,6 +138,9 @@ func (p *painter) resetAtlas() {
 	p.panelShadow = box{}
 }
 func (p *painter) glyph(f *face, r rune) glyph {
+	if f == &p.code && uint32(r) < 128 && p.ascii[r].at.w != 0 {
+		return p.ascii[r]
+	}
 	if g, ok := f.glyphs[r]; ok {
 		return g
 	}
@@ -167,6 +159,9 @@ func (p *painter) glyph(f *face, r rune) glyph {
 		g.at = p.cacheMask(b)
 	}
 	f.glyphs[r] = g
+	if f == &p.code && uint32(r) < 128 {
+		p.ascii[r] = g
+	}
 	return g
 }
 
@@ -232,8 +227,28 @@ func (p *painter) cachePixels(w, h int, pixels []byte) box {
 	return at
 }
 
+func (p *painter) pixelClip() box {
+	if p.clipInput != p.clip || p.clipScale != p.scale {
+		p.clipInput, p.clipScale, p.clipOutput = p.clip, p.scale, p.rect(p.clip)
+		// Nested controls may themselves extend beyond the window.
+		b := &p.clipOutput
+		if b.x < 0 {
+			b.w += b.x
+			b.x = 0
+		}
+		if b.y < 0 {
+			b.h += b.y
+			b.y = 0
+		}
+	}
+	return p.clipOutput
+}
+
 func (p *painter) emit(x, y, w, h, u, v int, c ink) {
-	b := p.rect(p.clip)
+	b := p.pixelClip()
+	if y < b.y || y+h > b.y+b.h {
+		p.clippedY = true
+	}
 	if x < b.x {
 		if u >= 0 {
 			u += b.x - x
@@ -251,7 +266,7 @@ func (p *painter) emit(x, y, w, h, u, v int, c ink) {
 	if w <= 0 || h <= 0 {
 		return
 	}
-	p.list = append(p.list, quad{float32(x), float32(y), float32(w), float32(h), float32(u), float32(v), c})
+	p.list = append(p.list, quad{uint16(x), uint16(y), uint16(w), uint16(h), int16(u), int16(v), c})
 }
 
 // Snap each point in unscrolled content coordinates, then translate by a

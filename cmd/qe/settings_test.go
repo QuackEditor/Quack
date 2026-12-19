@@ -8,7 +8,7 @@ import (
 func TestSettingsPage(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
-	t.Setenv("PATH", t.TempDir()) // exercise the built-in fallback without fontconfig
+	t.Setenv("PATH", t.TempDir()) // exercise the system font paths without fontconfig
 	a := scrollApp()
 	a.win = &window{pixelScale: 1}
 	a.palette = &themes[0]
@@ -31,7 +31,7 @@ func TestSettingsPage(t *testing.T) {
 	a.key(event{key: "W", ctrl: true})
 	a.changeSetting(firstTheme + 1)
 	a.changeSetting(fontFamily)
-	a.changeSetting(firstFont + setting(a.settings.currentFont(builtInMono)))
+	a.changeSetting(firstFont + setting(a.settings.currentFont(dejavuMonoPath)))
 	a.changeSetting(sizeUp)
 	a.changeSetting(heightUp)
 	a.changeSetting(showNumbers)
@@ -42,10 +42,10 @@ func TestSettingsPage(t *testing.T) {
 	a.changeSetting(smoothCaretBlink)
 	p, err := loadPreferences()
 	must(t, err)
-	if p != a.prefs || p.Theme != "Monokai" || p.FontFile != builtInMono || p.FontSize != 17 || p.LineHeight != 160 || p.LineNumbers || p.HighlightLine || p.FontLigatures || p.IndentGuides || p.SmoothScroll || p.SmoothCaretBlink {
+	if p != a.prefs || p.Theme != "Monokai" || p.FontFile != dejavuMonoPath || p.FontSize != 17 || p.LineHeight != 160 || p.LineNumbers || p.HighlightLine || p.FontLigatures || p.IndentGuides || p.SmoothScroll || p.SmoothCaretBlink {
 		t.Fatal("saved preferences", p)
 	}
-	if a.name != "Monokai" || a.Font != 17 || a.lh != 28 || a.gutter() != 16 || a.monoName != "Go Mono" {
+	if a.name != "Monokai" || a.Font != 17 || a.lh != 28 || a.gutter() != 16 || a.monoName != "DejaVu Sans Mono" {
 		t.Fatal("live preview", a.monoName, a.lh)
 	}
 	a.key(event{key: "Escape"})

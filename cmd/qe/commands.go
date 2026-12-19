@@ -253,7 +253,7 @@ func (a *app) runCommand(c command) {
 		a.reveal()
 	case copyLocation:
 		if d.src != nil && d.src.ready != nil && !d.indexedThrough(d.main().Head) {
-			err := d.installIndex(<-d.src.ready)
+			err := d.installIndex(<-d.src.indexResults())
 			a.finishJump(d, err)
 			if err != nil {
 				a.notify(iconWarning, err.Error())

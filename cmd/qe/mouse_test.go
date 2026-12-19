@@ -2,6 +2,52 @@ package main
 
 import "testing"
 
+func TestSearchBlursOnOutsidePress(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		x, y int
+	}{
+		{"empty sidebar", 70, bar + 90},
+		{"empty editor", 430, bar + 50},
+		{"splitter", 199, 20},
+		{"logo", 20, 20},
+		{"empty tab strip", 430, 20},
+		{"status bar", 430, bar + 145},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, quick := range []bool{false, true} {
+				a := scrollApp()
+				a.Tabs = nil
+				a.git.branch = "main" // Keep the status bar visible without a document.
+				a.focus, a.quick = "search", quick
+				a.search.set("query")
+				a.results = []result{{path: "match"}}
+				a.mouse(event{kind: evDown, button: 1, x: tc.x, y: tc.y})
+				if a.focus == "search" || !a.paint {
+					t.Fatal("search stayed focused or did not repaint")
+				}
+				a.typed("x")
+				if a.search.text != "query" || a.quick != quick || len(a.results) != 1 {
+					t.Fatal("outside click changed the search")
+				}
+			}
+		})
+	}
+}
+
+func TestSearchDragOutsideKeepsFocus(t *testing.T) {
+	a := scrollApp()
+	a.files.glyphs = map[rune]glyph{'x': {advance: 8}}
+	a.search.set("xxx")
+	b := a.searchBox()
+	a.mouse(event{kind: evDown, button: 1, x: b.x + 1, y: b.h / 2})
+	a.mouse(event{kind: evMouse, x: a.Width + 40, y: bar + 12})
+	a.mouse(event{kind: evUp, button: 1, x: a.Width + 40, y: bar + 12})
+	if a.focus != "search" || a.search.anchor != 0 || a.search.at != 3 {
+		t.Fatal("lost selection or focus", a.focus, a.search)
+	}
+}
+
 func TestFastHoverTransitions(t *testing.T) {
 	a := scrollApp()
 	a.win = &window{}

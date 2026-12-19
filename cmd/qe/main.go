@@ -121,6 +121,9 @@ func run(ready *os.File) error {
 				switch ev.button {
 				case windowResized, windowMoved:
 					win.rememberWindow(s)
+				case windowHitTest:
+					// SDL consumes presses on native title bar and resize regions.
+					a.blurSearch()
 				case focusGained:
 					a.blink.restart()
 					if !a.focused {

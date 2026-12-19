@@ -129,10 +129,22 @@ func (a *app) inputPos(f *input, x int) {
 	}
 	f.at = pos
 }
+
+func (a *app) blurSearch() {
+	if a.focus == "search" {
+		a.focus = "code"
+		a.paint = true
+	}
+}
+
 func (a *app) mouse(e event) {
 	topBar := a.barHeight()
 	searchRow := a.searchRow()
 	treeTop := searchRow.y + searchRow.h
+	if e.kind == evDown && (!searchRow.has(e.x, e.y) || e.x >= a.Width-splitGrab) {
+		// Dismissing a popup can restore the previously focused search field.
+		defer a.blurSearch()
+	}
 	// Keep selecting in the field that owns the press, even over menu rows.
 	if a.drag == "input" {
 		switch e.kind {

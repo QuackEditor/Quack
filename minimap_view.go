@@ -101,6 +101,17 @@ func (a *app) drawMinimap(s scrollList, top, thumb int) {
 	m := &a.minimap
 	a.mapShadow(p)
 	a.fill(p.x, p.y, p.w, p.h, a.pane)
+	// Draw the handle behind the code so visible lines keep their full color.
+	if thumb > 0 {
+		active := p.has(a.mx, a.my) || a.drag == "minimap"
+		alpha := uint8(224)
+		if a.drag == "minimap" {
+			alpha = 120
+		} else if active {
+			alpha = 88
+		}
+		a.fill(p.x, top, p.w, thumb, a.editorThumbColor(active).opacity(alpha))
+	}
 	// With scroll-past-end the last line reaches the top of the thumb.
 	// Use its actual travel, including the minimum thumb size on huge files.
 	span := p.h
@@ -127,15 +138,12 @@ func (a *app) drawMinimap(s scrollList, top, thumb int) {
 		grid := ink(stroke<<24 | cols<<16 | rows)
 		a.list = append(a.list, quad{float32(b.x), float32(b.y), float32(b.w), height, -2, float32(samples), grid})
 	}
+	// Fade only offscreen lines. Git markers stay distinct above the tint.
 	if thumb > 0 {
-		active := p.has(a.mx, a.my) || a.drag == "minimap"
-		alpha := uint8(128)
-		if a.drag == "minimap" {
-			alpha = 88
-		} else if active {
-			alpha = 58
-		}
-		a.fill(p.x, top, p.w, thumb, a.editorThumbColor(active).opacity(alpha))
+		fade := a.editorThumbColor(false).opacity(128)
+		bottom := top + thumb
+		a.fill(p.x, p.y, p.w, top-p.y, fade)
+		a.fill(p.x, bottom, p.w, p.y+p.h-bottom, fade)
 	}
 	m.marks.update(&a.changes, s.count)
 	n := min(s.count, mapRows)

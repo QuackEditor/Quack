@@ -40,6 +40,7 @@ jobs:
       target: ${{ steps.select.outputs.target }}
       sha: ${{ steps.select.outputs.sha }}
       artifact: ${{ steps.select.outputs.artifact }}
+      minutes: ${{ steps.select.outputs.minutes }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -60,7 +61,7 @@ jobs:
   test:
     needs: select
     runs-on: ${{ needs.select.outputs.runner }}
-    timeout-minutes: ${{ inputs.timeout }}
+    timeout-minutes: ${{ fromJSON(needs.select.outputs.minutes) }}
     env:
       TARGET: ${{ needs.select.outputs.target }}
       PACKAGE_SHA: ${{ needs.select.outputs.sha }}

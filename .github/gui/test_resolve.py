@@ -49,6 +49,7 @@ class SelectionTest(unittest.TestCase):
     def test_inputs(self):
         args = ["linux-amd64", "source", "", "30"]
         self.assertEqual(resolve(*args)["runner"], "ubuntu-26.04")
+        self.assertEqual(resolve(*args)["minutes"], 30)
         for i, value in [(0, "freebsd-arm64"), (1, "artifact"), (2, "42"), (3, "-1"), (3, "999")]:
             invalid = args.copy()
             invalid[i] = value

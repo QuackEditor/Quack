@@ -30,7 +30,8 @@ def resolve(target, mode, run_id, timeout):
         raise ValueError("Unsupported target. FreeBSD uses an x64 virtual machine.")
     if not timeout.isdecimal() or not 1 <= int(timeout) <= 360:
         raise ValueError("Timeout must be a whole number between 1 and 360 minutes")
-    selection = dict(target=target, runner=RUNNERS[target], sha=os.environ["GITHUB_SHA"])
+    selection = dict(target=target, runner=RUNNERS[target], sha=os.environ["GITHUB_SHA"],
+                     minutes=int(timeout))
     if mode == "source":
         if run_id:
             raise ValueError("Clear the prior run ID to build from source")

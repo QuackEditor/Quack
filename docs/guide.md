@@ -166,7 +166,9 @@ Press `Ctrl+Shift+P` and type part of a file path to switch to any open tab, inc
 
 You can run these text commands on a selection of any size. A large edit can pause the editor while it copies the text and again while it prepares the recovery log. Save normally to write the file to disk.
 
-The editor, file tree and search results scroll in pixels. QuEdit follows one axis at a time. Clear turns switch axes immediately. For small or mixed movements, a second sample confirms the turn and both samples count. A 120 ms pause starts a fresh gesture. Shift+wheel switches immediately to horizontal scrolling in the editor. On X11, QuEdit uses XInput2 scroll axes when available for precise trackpad motion. Drag the minimap or a scrollbar to jump through long files or lists.
+The editor, file tree and search results scroll in pixels. QuEdit follows one axis at a time. Clear turns switch axes immediately. For small or mixed movements, a second sample confirms the turn and both samples count. A 120 ms pause starts a fresh gesture. Shift+wheel switches immediately to horizontal scrolling in the editor. Drag the minimap or a scrollbar to jump through long files or lists.
+
+QuEdit uses XInput2 on X11 and the Windows Precision Touchpad APIs where available. On older Windows systems it uses Direct Manipulation. Some touchpad drivers send only wheel steps. If scrolling jumps, [check which input Windows sends](gui-testing.md#windows-touchpad).
 
 Horizontal scrolling uses the widest line in the document, even when that line is offscreen. For large files, QuEdit indexes the first 256 KiB immediately and the rest in the background. The horizontal range updates when indexing finishes and as you edit, undo or redo.
 

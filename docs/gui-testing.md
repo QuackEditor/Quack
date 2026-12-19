@@ -16,7 +16,14 @@ The **package** link downloads the archive. **Evidence** contains the checksum, 
 
 The suite clicks a file, types a unique marker, saves, closes and reopens it, then switches tabs, scrolls with the minimap and opens a project search result. It renames that file, picks Monokai, quits with an unsaved edit and restarts. It checks changes in the relevant screen regions and compares the saved bytes, including that the draft stays off disk until explicitly saved.
 
-Windows source runs also replay fractional touchpad motion, inertia and a second gesture through the Direct Manipulation callbacks. The replay uses simulated input. To check a laptop, try a slow two-finger pan over the editor and file tree at 200% display scaling. Look for small movements and a steady stop without a jump back. A `DirectManipulation` entry in the startup trace means the adapter initialized. Regular mouse wheels and devices that only send wheel messages use SDL.
+## Windows touchpad
+
+Windows source runs replay grouped two-finger frames, fractional movement and inertia. They also send small wheel deltas and full notches through a Windows SDL window. These checks use simulated input.
+
+To check a laptop, run `.\qe.exe -trace . 2> scroll.log` in PowerShell. Pan slowly over the editor and file tree, flick and tap to stop, then close QuEdit. At 200% scaling, small movements should still move the content a pixel at a time. Look at the lines beginning with `scroll` in the log. The startup line only identifies which input APIs were available.
+
+- `PrecisionTouchpad` and `DirectManipulation` report movement in physical pixels.
+- `wheel` reports fractions of a wheel notch. Repeated values of `1.0000` or `-1.0000` during a slow pan indicate that only whole notches reached the editor.
 
 ## Test environments
 

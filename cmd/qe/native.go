@@ -6,7 +6,7 @@ package main
 #cgo freebsd netbsd openbsd pkg-config: x11
 #cgo linux pkg-config: xi
 #cgo darwin LDFLAGS: -framework OpenGL -framework AppKit
-#cgo windows LDFLAGS: -lopengl32 -lcomctl32 -ldwmapi
+#cgo windows LDFLAGS: -lopengl32 -lcomctl32 -ldwmapi -lninput
 #define SDL_MAIN_HANDLED
 #define GL_GLEXT_PROTOTYPES 1
 #define SDL_DISABLE_IMMINTRIN_H
@@ -28,11 +28,13 @@ typedef struct QETouchpad QETouchpad;
 #ifdef _WIN32
 const char *qeLoadOpenGL(void);
 QETouchpad *installTouchpad(SDL_Window *);
+const char *touchpadSource(QETouchpad *);
 void removeTouchpad(QETouchpad *);
 int readTouchpad(QETouchpad *, int *, int *, int *, float *, float *);
 #else
 static const char *qeLoadOpenGL(void) { return NULL; }
 static QETouchpad *installTouchpad(SDL_Window *win) { return NULL; }
+static const char *touchpadSource(QETouchpad *p) { return ""; }
 static void removeTouchpad(QETouchpad *p) {}
 #endif
 #include <stdlib.h>
@@ -174,6 +176,7 @@ type window struct {
 	style                   frameStyle
 	titleHeight             int
 	touchpad                *C.QETouchpad
+	scrollTrace             string
 	x11                     *C.QEX11
 	context                 C.SDL_GLContext
 	screen, caretFade       C.GLint
@@ -235,6 +238,13 @@ func (w *window) next(ms int) (event, bool) {
 		w.updateCorners()
 	} else if e.kind == evWheel {
 		e.continuous = r.continuous != 0
+		if w.scrollTrace != "" {
+			source := "wheel"
+			if r.continuous == C.QE_PAN_PIXELS {
+				source = w.scrollTrace
+			}
+			fmt.Fprintf(os.Stderr, "scroll %dms %s dx=%.4f dy=%.4f\n", C.SDL_GetTicks(), source, e.dx, e.dy)
+		}
 		if r.continuous == C.QE_PAN_PIXELS {
 			e.panPixels(w.layoutScale)
 		}
@@ -480,8 +490,9 @@ func newWindow(title string, saved windowGeometry, maximized, fullscreen bool) (
 		w.style = customFrame
 	}
 	w.touchpad = C.installTouchpad(win)
-	if w.touchpad != nil {
-		startup("DirectManipulation")
+	if !traceStart.IsZero() && driver == "windows" {
+		w.scrollTrace = C.GoString(C.touchpadSource(w.touchpad))
+		startup(w.scrollTrace)
 	}
 	w.x11 = C.installX11(win)
 	w.updateCorners()

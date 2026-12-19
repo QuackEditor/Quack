@@ -1,6 +1,6 @@
-// Windows normally translates two-finger pans to wheel messages. A Direct
-// Manipulation viewport gives us the original translation, including inertia.
-// Only claim precision touchpads. SDL still handles wheels, pens and touch.
+// Prefer Windows 11 precision touchpad frames. Older desktops can offer
+// contacts through Direct Manipulation. Never run both gesture recognizers
+// on one window. SDL still handles wheels, pens and touchscreens.
 #ifndef WINVER
 #define WINVER 0x0A00
 #endif
@@ -14,7 +14,18 @@
 #include <commctrl.h>
 #include <initguid.h>
 #include <directmanipulation.h>
+#include <interactioncontext.h>
 #include <stdlib.h>
+
+// These APIs are newer than the MinGW headers and may be absent at runtime.
+#ifndef WM_STOPINERTIA
+#define WM_STOPINERTIA 0x023B
+#define WM_ENDINERTIA  0x023C
+#endif
+typedef BOOL (WINAPI *RegisterPad)(HWND, BOOL);
+typedef BOOL (WINAPI *ReportInertia)(HWND, BOOL);
+typedef BOOL (WINAPI *FrameHistory)(UINT32, UINT32 *, UINT32 *, POINTER_TOUCH_INFO *);
+typedef HRESULT (WINAPI *ProcessFrames)(HINTERACTIONCONTEXT, UINT32, UINT32, const POINTER_TYPE_INFO *);
 
 typedef IDirectManipulationViewportEventHandler Events;
 typedef IDirectManipulationInteractionEventHandler Interaction;
@@ -24,15 +35,112 @@ typedef struct QETouchpad {
     Interaction interaction;
     LONG refs;
     HWND hwnd;
+    HINTERACTIONCONTEXT context;
+    RegisterPad registerPad;
+    ReportInertia reportInertia;
+    FrameHistory history;
+    ProcessFrames process;
     IDirectManipulationManager *manager;
     IDirectManipulationUpdateManager *updates;
     Viewport *view;
     DWORD cookie;
-    int registered, active, moving;
+    int registered, active, moving, pending;
     POINT cursor;
     float x, y, dx, dy;
     Uint32 next;
 } QETouchpad;
+
+const char *touchpadSource(QETouchpad *p) {
+    return !p ? "wheel" : p->context ? "PrecisionTouchpad" : "DirectManipulation";
+}
+
+static void captureCursor(QETouchpad *p) {
+    GetCursorPos(&p->cursor);
+    ScreenToClient(p->hwnd, &p->cursor);
+}
+
+static void wakeInput(void) {
+    SDL_Event wake = {.type = SDL_USEREVENT};
+    SDL_PushEvent(&wake);
+}
+
+static void inertia(QETouchpad *p, int active) {
+    if (p->active == active) return;
+    p->active = active;
+    if (active) p->next = SDL_GetTicks() + 4;
+    p->reportInertia(p->hwnd, active);
+}
+
+static void CALLBACK pan(void *data, const INTERACTION_CONTEXT_OUTPUT *out) {
+    QETouchpad *p = data;
+    if (!p->hwnd || out->interactionId != INTERACTION_ID_MANIPULATION) return;
+    INTERACTION_FLAGS flags = out->interactionFlags;
+    if (flags & INTERACTION_FLAG_BEGIN) captureCursor(p);
+    if (!(flags & INTERACTION_FLAG_CANCEL)) {
+        p->dx += out->arguments.manipulation.delta.translationX;
+        p->dy += out->arguments.manipulation.delta.translationY;
+    }
+    inertia(p, (flags & INTERACTION_FLAG_INERTIA) && !(flags & (INTERACTION_FLAG_END | INTERACTION_FLAG_CANCEL)));
+}
+
+static int enableFrames(QETouchpad *p) {
+    HMODULE user = GetModuleHandleW(L"user32.dll"), input = GetModuleHandleW(L"ninput.dll");
+    if (!user || !input) return 0;
+    p->registerPad = (RegisterPad)GetProcAddress(user, "RegisterTouchpadCapableWindow");
+    p->history = (FrameHistory)GetProcAddress(user, "GetPointerFrameTouchpadInfoHistory");
+    if (!p->registerPad || !p->history) return 0;
+    // On build 26100 these two APIs are exported only by their documented
+    // ordinals. Check for the named touchpad APIs before using those slots.
+    p->reportInertia = (ReportInertia)GetProcAddress(user, MAKEINTRESOURCEA(2695)); // ReportWindowContentInertia
+    p->process = (ProcessFrames)GetProcAddress(input, MAKEINTRESOURCEA(2507)); // ProcessPointerFramesInteractionContext2
+    if (!p->reportInertia || !p->process) return 0;
+    INTERACTION_CONTEXT_CONFIGURATION cfg = {
+        INTERACTION_ID_MANIPULATION, INTERACTION_CONFIGURATION_FLAG_MANIPULATION |
+        INTERACTION_CONFIGURATION_FLAG_MANIPULATION_TRANSLATION_X |
+        INTERACTION_CONFIGURATION_FLAG_MANIPULATION_TRANSLATION_Y |
+        INTERACTION_CONFIGURATION_FLAG_MANIPULATION_TRANSLATION_INERTIA
+    };
+    HINTERACTIONCONTEXT ctx;
+    if (FAILED(CreateInteractionContext(&ctx))) return 0;
+    // Let Windows apply the user's pan direction and screen scale. QuEdit
+    // does its own axis lock, so don't also enable the system's rails.
+    if (FAILED(SetInteractionConfigurationInteractionContext(ctx, 1, &cfg)) ||
+        FAILED(SetPropertyInteractionContext(ctx, INTERACTION_CONTEXT_PROPERTY_MEASUREMENT_UNITS, 1)) ||
+        FAILED(SetPropertyInteractionContext(ctx, INTERACTION_CONTEXT_PROPERTY_FILTER_POINTERS, FALSE)) ||
+        FAILED(RegisterOutputCallbackInteractionContext(ctx, pan, p)) ||
+        !p->registerPad(p->hwnd, TRUE)) {
+        DestroyInteractionContext(ctx);
+        return 0;
+    }
+    p->context = ctx;
+    return 1;
+}
+
+// Each coalesced frame contains all contacts. Feed the complete history to
+// Windows once, including the extra touch fields needed to recognize pans.
+static int readFrames(QETouchpad *p, UINT32 id) {
+    UINT32 frames = 0, contacts = 0;
+    if (!p->history(id, &frames, &contacts, NULL) || !frames || !contacts) return 0;
+    size_t n = (size_t)frames * contacts;
+    if (n > SIZE_MAX / (sizeof(POINTER_TOUCH_INFO) + sizeof(POINTER_TYPE_INFO))) return 0;
+    POINTER_TOUCH_INFO local[16], *touch = local;
+    POINTER_TYPE_INFO packets[16], *typed = packets;
+    if (n > SDL_arraysize(local)) {
+        touch = malloc(n * (sizeof(*touch) + sizeof(*typed)));
+        if (!touch) return 0;
+        typed = (POINTER_TYPE_INFO *)(touch + n);
+    }
+    int ok = p->history(id, &frames, &contacts, touch) && n == (size_t)frames * contacts;
+    if (ok) {
+        for (size_t i = 0; i < n; i++) {
+            typed[i].type = PT_TOUCHPAD;
+            typed[i].touchInfo = touch[i];
+        }
+        ok = SUCCEEDED(p->process(p->context, frames, contacts, typed));
+    }
+    if (touch != local) free(touch);
+    return ok;
+}
 
 static ULONG WINAPI retain(Events *self) {
     return InterlockedIncrement(&((QETouchpad *)self)->refs);
@@ -72,12 +180,12 @@ static HRESULT WINAPI interaction(Interaction *i, IDirectManipulationViewport2 *
     if (type == DIRECTMANIPULATION_INTERACTION_BEGIN) {
         p->active = 1;
         p->next = SDL_GetTicks();
-        GetCursorPos(&p->cursor);
-        ScreenToClient(p->hwnd, &p->cursor);
-        SDL_Event wake = {.type = SDL_USEREVENT};
-        SDL_PushEvent(&wake);
+        captureCursor(p);
+        wakeInput();
     } else if (type == DIRECTMANIPULATION_INTERACTION_END) {
         p->active = 0;
+        p->pending = 1;
+        wakeInput();
     }
     return S_OK;
 }
@@ -118,12 +226,39 @@ static IDirectManipulationInteractionEventHandlerVtbl interactionVT = {
 static LRESULT CALLBACK touchpadMessage(HWND hwnd, UINT msg, WPARAM w, LPARAM l,
                                         UINT_PTR id, DWORD_PTR data) {
     QETouchpad *p = (QETouchpad *)data;
-    if (msg == DM_POINTERHITTEST) {
+    if (p->context) {
+        if (msg == WM_POINTERDOWN || msg == WM_POINTERUPDATE || msg == WM_POINTERUP) {
+            UINT32 pointer = GET_POINTERID_WPARAM(w);
+            POINTER_INPUT_TYPE type;
+            if (GetPointerType(pointer, &type) && type == PT_TOUCHPAD) {
+                int waiting = !p->dx && !p->dy && !p->active;
+                if (readFrames(p, pointer)) {
+                    SkipPointerFrameMessages(pointer);
+                    if (waiting && (p->dx || p->dy || p->active)) wakeInput();
+                    return 0;
+                }
+                // Allow DefWindowProc to translate an unreadable gesture.
+                StopInteractionContext(p->context);
+                inertia(p, 0);
+            }
+        } else if (msg == WM_STOPINERTIA || msg == WM_ENDINERTIA) {
+            StopInteractionContext(p->context);
+            inertia(p, 0);
+            return 0;
+        }
+    } else if (msg == DM_POINTERHITTEST || msg == WM_POINTERDOWN) {
         UINT32 pointer = GET_POINTERID_WPARAM(w);
         POINTER_INPUT_TYPE type;
         if (GetPointerType(pointer, &type) && type == PT_TOUCHPAD &&
-            SUCCEEDED(IDirectManipulationViewport_SetContact(p->view, pointer)))
+            SUCCEEDED(IDirectManipulationViewport_SetContact(p->view, pointer))) {
+            // Prime the manual viewport even if BEGIN hasn't arrived yet.
+            if (!p->active) {
+                captureCursor(p);
+                p->pending = 1;
+                wakeInput();
+            }
             return 0;
+        }
     } else if (msg == WM_SIZE && w != SIZE_MINIMIZED) {
         RECT r;
         if (GetClientRect(hwnd, &r)) {
@@ -137,8 +272,13 @@ static LRESULT CALLBACK touchpadMessage(HWND hwnd, UINT msg, WPARAM w, LPARAM l,
 void removeTouchpad(QETouchpad *p) {
     if (!p) return;
     HWND hwnd = p->hwnd;
+    if (p->context) {
+        inertia(p, 0);
+        p->registerPad(hwnd, FALSE);
+    }
     p->hwnd = NULL;
     RemoveWindowSubclass(hwnd, touchpadMessage, 0);
+    if (p->context) DestroyInteractionContext(p->context);
     if (p->view) {
         if (p->registered) IDirectManipulationViewport_RemoveEventHandler(p->view, p->cookie);
         IDirectManipulationViewport_Abandon(p->view);
@@ -169,6 +309,10 @@ QETouchpad *installTouchpad(SDL_Window *win) {
     p->interaction.lpVtbl = &interactionVT;
     p->refs = 1;
     p->hwnd = hwnd;
+    if (enableFrames(p)) {
+        if (!SetWindowSubclass(hwnd, touchpadMessage, 0, (DWORD_PTR)p)) goto failed;
+        return p;
+    }
     DIRECTMANIPULATION_CONFIGURATION config = DIRECTMANIPULATION_CONFIGURATION_INTERACTION |
         DIRECTMANIPULATION_CONFIGURATION_TRANSLATION_X | DIRECTMANIPULATION_CONFIGURATION_TRANSLATION_Y |
         DIRECTMANIPULATION_CONFIGURATION_TRANSLATION_INERTIA;
@@ -195,16 +339,21 @@ failed:
     return NULL;
 }
 
-// Keep the float deltas out of SDL_PushEvent. sdl2-compat reconstructs
-// injected wheel events using their integer fields.
+// Wake SDL for fresh frames, but keep pixel deltas separate from wheel units.
+// Only poll while Direct Manipulation or native inertia needs updates.
 int readTouchpad(QETouchpad *p, int *timeout, int *x, int *y, float *dx, float *dy) {
-    if (p->active) {
+    if (p->active || p->pending) {
         Uint32 now = SDL_GetTicks();
-        if (SDL_TICKS_PASSED(now, p->next)) {
+        if (p->pending || SDL_TICKS_PASSED(now, p->next)) {
+            p->pending = 0;
             p->next = now + 4;
-            if (FAILED(IDirectManipulationUpdateManager_Update(p->updates, NULL))) p->active = 0;
+            if (p->context) {
+                if (FAILED(ProcessInertiaInteractionContext(p->context))) inertia(p, 0);
+            } else if (FAILED(IDirectManipulationUpdateManager_Update(p->updates, NULL))) {
+                p->active = 0;
+            }
         }
-        if (*timeout > 4) *timeout = 4;
+        if (p->active && *timeout > 4) *timeout = 4;
     }
     if (!p->dx && !p->dy) return 0;
     *x = p->cursor.x;

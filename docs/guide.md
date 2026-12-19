@@ -196,7 +196,7 @@ Save writes to a temporary file in the same directory, flushes it and replaces t
 
 ## Verification
 
-Run `make test` for race-checked unit and integration tests plus Go vet. The optional GPU test creates a visible fullscreen window. It needs a hardware-accelerated desktop and approximately 1 GiB of scratch space for a synthetic project with 10,000 files, seven million lines of code and a separate single-line file.
+Run `make test` for race-checked unit and integration tests plus Go vet. The optional GPU test creates a visible fullscreen window. It needs a hardware-accelerated desktop and approximately 1 GiB of scratch space on a filesystem that supports sparse files. The project includes 10,000 small files, a normal source file, seven million lines of code, a separate single-line file and a sparse 5 GiB binary.
 
 ```sh
 scratch=$(mktemp -d)
@@ -204,7 +204,7 @@ QE_GENERATE_FIXTURE="$scratch/project" go test ./cmd/qe -run '^TestGenerateFixtu
 QE_BENCH="$scratch/project" go test ./cmd/qe -run '^TestGPU$' -count=1 -v
 ```
 
-The benchmark reports time through buffer swap, frame intervals during search and resident memory on Linux. Check the renderer name to distinguish hardware from software rendering. The benchmark leaves the generated project in the scratch directory for repeat runs.
+The benchmark reports startup and click-to-view times through buffer swap. It scrolls, types and undoes edits during indexing, then measures 20 keystrokes and 180 scrolling frames during project search for each file. A zero overlap count means no background indexing was observed. Slow frames exceed 25 ms. Resident memory is measured on Linux. Check the renderer name to distinguish hardware from software rendering. The benchmark leaves the generated project in the scratch directory for repeat runs.
 
 ## Linux releases
 

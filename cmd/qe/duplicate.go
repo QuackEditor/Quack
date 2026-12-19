@@ -24,8 +24,8 @@ func (a *app) startCopy() error {
 		}
 		return err
 	}
-	// Stage beside the destination so even a directory can be published
-	// atomically. Keep the staging path out of tree refreshes.
+	// Stage on the destination filesystem. Exclusive publication may
+	// need its own recovery directory beside this one on BSD.
 	dir, err := os.MkdirTemp(filepath.Join(a.root, parent), ".qe-copy-")
 	if err != nil {
 		return err

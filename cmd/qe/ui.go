@@ -332,6 +332,9 @@ func (a *app) drawNotice() {
 	if s == "" && a.saving != nil {
 		s, id = "Saving…", iconClock
 	}
+	if s == "" && a.moving != nil {
+		s, id = "Renaming folder…", iconClock
+	}
 	if s == "" && a.copying != nil {
 		s, id = "Copying…", iconClock
 	}

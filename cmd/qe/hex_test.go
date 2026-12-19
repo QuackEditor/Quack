@@ -66,7 +66,7 @@ func TestBinaryHeaderOpen(t *testing.T) {
 	log := filepath.Join(dir, "args")
 	t.Setenv("OPEN_LOG", log)
 	must(t, os.WriteFile(filepath.Join(dir, "xdg-open"), []byte(`#!/bin/sh
-printf '%s\n' "$@" >> "$OPEN_LOG"
+command -p printf '%s\n' "$@" >> "$OPEN_LOG"
 `), 0700))
 	const name = "-my duck #1 & $photo.png"
 	must(t, a.session.rename("sample", name))

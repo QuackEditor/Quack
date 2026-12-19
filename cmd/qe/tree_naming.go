@@ -20,6 +20,10 @@ type treeNaming struct {
 }
 
 func (a *app) beginNaming(mode string, target entry) {
+	if a.moving != nil {
+		a.message(waitForRename)
+		return
+	}
 	if mode == "duplicate" && a.copying != nil {
 		a.message("Wait for the current copy to finish")
 		return

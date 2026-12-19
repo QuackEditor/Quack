@@ -116,7 +116,7 @@ func TestContainingFolder(t *testing.T) {
 	path := filepath.Join(dir, "opened")
 	t.Setenv("PATH", dir)
 	t.Setenv("QE_OPENED", path)
-	must(t, os.WriteFile(filepath.Join(dir, "xdg-open"), []byte("#!/bin/sh\nprintf '%s' \"$1\" > \"$QE_OPENED\"\n"), 0700))
+	must(t, os.WriteFile(filepath.Join(dir, "xdg-open"), []byte("#!/bin/sh\ncommand -p printf '%s' \"$1\" > \"$QE_OPENED\"\n"), 0700))
 	choose(t, a, "open containing folder", openFolder)
 	select {
 	case err := <-a.openResult:

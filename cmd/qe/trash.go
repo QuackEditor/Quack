@@ -35,6 +35,10 @@ func trashTarget(root, name string) (string, os.FileInfo, error) {
 }
 
 func (a *app) promptTrash(item entry) {
+	if a.moving != nil {
+		a.message(waitForRename)
+		return
+	}
 	if a.saving != nil {
 		a.message("Wait for the save to finish before deleting")
 		return

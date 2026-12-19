@@ -1,6 +1,7 @@
 """Platform drivers for a disposable QuEdit project. Coordinates are window-relative."""
 import ctypes as c
 import os
+import struct
 import subprocess as sp
 import sys
 import time
@@ -65,7 +66,17 @@ class X11(Process):
         self.command("type", "--delay", "18", text)
 
     def capture(self):
-        return ImageGrab.grab(self.bounds, xdisplay=os.environ["DISPLAY"]).convert("RGB")
+        if Image.core.HAVE_XCB:
+            return ImageGrab.grab(self.bounds, xdisplay=os.environ["DISPLAY"]).convert("RGB")
+        # pkgsrc Pillow lacks XCB. xwd stores the 24-bit Xvfb root in a
+        # padded ZPixmap, following its header and XWDColor records.
+        raw = sp.check_output(["xwd", "-silent", "-root"], timeout=15)
+        header = struct.unpack_from(">25I", raw)
+        if header[1:4] != (7, 2, 24) or header[7] != 0 or header[11] not in (24, 32):
+            raise RuntimeError(f"Unexpected Xvfb pixel format: {header}")
+        start = header[0] + 12 * header[19]
+        mode = "BGR" if header[11] == 24 else "BGRX"
+        return Image.frombytes("RGB", header[4:6], raw[start:], "raw", mode, header[12]).crop(self.bounds)
 
 
 class Windows(Process):

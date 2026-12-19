@@ -2,7 +2,7 @@ package main
 
 /*
 #cgo pkg-config: sdl2
-#cgo linux freebsd pkg-config: gl
+#cgo linux freebsd netbsd openbsd pkg-config: gl
 #cgo darwin LDFLAGS: -framework OpenGL
 #cgo windows LDFLAGS: -lopengl32
 #define SDL_MAIN_HANDLED

@@ -5,7 +5,7 @@
 <h1 align="center">QuEdit</h1>
 
 <p align="center">
-  A fast, minimal code editor for Linux, macOS, Windows and FreeBSD. Written in Go.
+  A fast, minimal code editor for Linux, macOS, Windows, FreeBSD, NetBSD and OpenBSD. Written in Go.
 </p>
 
 <p align="center">
@@ -43,6 +43,8 @@ Close the window whenever you like. Your tabs, scroll positions and unsaved edit
 | 🍎 macOS | [Intel](https://github.com/quedit/quedit/releases/latest/download/quedit-darwin-amd64.zip) | [Apple Silicon](https://github.com/quedit/quedit/releases/latest/download/quedit-darwin-arm64.zip) | [Install](#macos) |
 | 🪟 Windows | [Intel / AMD](https://github.com/quedit/quedit/releases/latest/download/quedit-windows-amd64.zip) | [ARM64](https://github.com/quedit/quedit/releases/latest/download/quedit-windows-arm64.zip) | [Install](#windows) |
 | 😈 FreeBSD | [Intel / AMD](https://github.com/quedit/quedit/releases/latest/download/quedit-freebsd-amd64.tar.gz) | — | [Install](#freebsd) |
+
+For NetBSD and OpenBSD on amd64 and arm64, [build from source](docs/guide.md#netbsd-and-openbsd).
 
 [What’s new in v0.5.0](https://github.com/quedit/quedit/releases/tag/v0.5.0) · [SHA-256 checksums](https://github.com/quedit/quedit/releases/latest/download/SHA256SUMS)
 

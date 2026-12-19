@@ -452,6 +452,10 @@ func (s *session) rename(old, name string) error {
 	if e := renameExclusive(filepath.Join(s.root, old), filepath.Join(s.root, next)); e != nil {
 		return e
 	}
+	return s.renamed(old, next)
+}
+
+func (s *session) renamed(old, next string) error {
 	changePath := func(p string) string {
 		if p == old || strings.HasPrefix(p, old+string(os.PathSeparator)) {
 			return next + p[len(old):]

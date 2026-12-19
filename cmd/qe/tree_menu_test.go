@@ -219,6 +219,18 @@ func TestCopyDoesNotOverwriteLateArrival(t *testing.T) {
 	}
 }
 
+func waitForMove(t *testing.T, a *app) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for a.moving != nil {
+		a.finishMove()
+		if time.Now().After(deadline) {
+			t.Fatal("rename timed out")
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
 func TestInlineRenameFolderKeepsDraft(t *testing.T) {
 	a := previewApp(t)
 	must(t, os.Mkdir(filepath.Join(a.root, "src"), 0755))
@@ -235,7 +247,41 @@ func TestInlineRenameFolderKeepsDraft(t *testing.T) {
 	clickTreeAction(t, a, 2)
 	a.typed("dest")
 	press(a, "Return", 0)
+	waitForMove(t, a)
 	if a.doc() != d || a.activeName() != "dest/.env" || !d.dirty() || contents(d.root) != "draftoriginal" || !a.Expanded["dest"] {
 		t.Fatal("rename lost folder or draft", a.activeName())
+	}
+}
+
+func TestMoveJobKeepsLiveEdits(t *testing.T) {
+	a := previewApp(t)
+	must(t, os.Mkdir(filepath.Join(a.root, "src"), 0755))
+	must(t, os.WriteFile(filepath.Join(a.root, "src/main.go"), []byte("disk"), 0600))
+	a.open("src/main.go")
+	a.typed("first")
+	a.rebuild()
+	a.rename("src")
+	a.startMove("src", "lib")
+	a.focus = "code"
+	a.typed("second")
+	if a.saveFiles(true) || a.activeName() != "src/main.go" {
+		t.Fatal("changed session before receiving move result")
+	}
+	a.beginNaming("newFile", entry{})
+	a.promptTrash(entry{name: "a.go"})
+	if a.naming != nil || a.trash != nil {
+		t.Fatal("tree mutation during move")
+	}
+	waitForMove(t, a)
+	if a.activeName() != "lib/main.go" || contents(a.doc().root) != "firstseconddisk" || a.focus != "code" {
+		t.Fatal(a.activeName(), contents(a.doc().root), a.focus, a.notice)
+	}
+	if !a.saveFiles(false) || !a.finishSave(true) {
+		t.Fatal(a.notice)
+	}
+	got, err := os.ReadFile(filepath.Join(a.root, "lib/main.go"))
+	must(t, err)
+	if string(got) != "firstseconddisk" {
+		t.Fatal("stale draft after rename")
 	}
 }

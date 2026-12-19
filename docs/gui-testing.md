@@ -30,6 +30,14 @@ On Windows 11 ARM64 the initial system setup screen has prevented QuEdit from ga
 
 The hosted machines can use software OpenGL. The summary names the renderer. These runs check desktop functionality. They cannot establish hardware acceleration, frame rates, or behavior on every display. The Windows test adds a software GL driver only to its temporary test directory after checking the unpacked executable. The downloadable archive uses your system driver.
 
+## NetBSD and OpenBSD
+
+Run [BSD desktop tests](../.github/workflows/bsd.yml) to build from source in NetBSD 11.1 and OpenBSD 8.0 guests on amd64 and arm64. The Ubuntu hosts use QEMU with emulated ARM CPUs. Each guest runs the rename and session tests, packages the native executable and exercises the unpacked application on Xvfb with software OpenGL.
+
+The suite uses XTEST mouse and keyboard events and reads the X display. It checks clipboard text in both directions with `xclip`, compares saved bytes, opens a project search result and uses **Open** on a PNG to check the path received by a temporary registered desktop handler. Inspect the screenshots, recording, `qe.log` and `result.json` in the evidence artifact. A blocked desktop fails this workflow.
+
+Linux developers can exercise the fallback with `go test -race -tags bsdrename ./...`. This checks the move algorithm locally. BSD file flags and the native graphics stack require the guests.
+
 ## Running a downloaded package
 
 Extract the Actions download, then extract the archive inside it. Use a graphical session with OpenGL 3.3 and a system monospace font. Install Git for repository status and diffs.

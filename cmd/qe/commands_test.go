@@ -157,6 +157,7 @@ func TestCommandNavigation(t *testing.T) {
 	a.rename("dir")
 	a.field.set("new")
 	must(t, a.finishRename())
+	waitForMove(t, a)
 	press(a, "Escape", 0)
 	press(a, "T", ctrl|shift)
 	if a.activeName() != "new/sub/main.go" || a.current().Preview || len(a.Tabs) != 2 || a.doc().main() != point(7) {

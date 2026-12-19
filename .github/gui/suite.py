@@ -3,6 +3,7 @@ import argparse
 import json
 import os
 import secrets
+import subprocess as sp
 import sys
 import tempfile
 import time
@@ -56,6 +57,10 @@ class Recording:
         return frame
 
     def snapshot(self, driver, name, delay=.5):
+        # With both the CPU and GL emulated, avoid spending the guest's
+        # first few seconds encoding frames while SDL processes input.
+        if os.getenv("QE_EMULATED"):
+            time.sleep(4)
         until = time.monotonic() + delay
         while time.monotonic() < until:
             self.frame(driver)
@@ -80,6 +85,21 @@ class Recording:
             return gif.n_frames >= 10
 
 
+def register_opener(root):
+    # Exercise the real xdg-open with an isolated PNG handler.
+    data = root / "data"
+    apps = data / "applications"
+    apps.mkdir(parents=True)
+    os.environ["XDG_DATA_HOME"] = str(data)
+    handler = root / "viewer"
+    handler.write_text('#!/bin/sh\nprintf "%s" "$1" > "' + str(root / "opened") + '"\n')
+    handler.chmod(0o700)
+    (apps / "viewer.desktop").write_text(
+        "[Desktop Entry]\nType=Application\nName=Test viewer\n"
+        f"Exec={handler} %f\nMimeType=image/png;\n")
+    sp.check_call(["xdg-mime", "default", "viewer.desktop", "image/png"])
+
+
 def test(driver, exe, root, rec, log):
     project = root / "qe-fixture"
     project.mkdir()
@@ -95,6 +115,11 @@ def test(driver, exe, root, rec, log):
     draft = "draft" + secrets.token_hex(4)
     os.environ.update(QE_SCALE="1", XDG_STATE_HOME=str(root / "state"),
                       XDG_CONFIG_HOME=str(root / "config"))
+    x11 = driver is X11 and os.getenv("QE_X11_TESTS")
+    if x11:
+        picture = project / "sample.png"
+        picture.write_bytes(Path("qe.png").read_bytes())
+        register_opener(root)
     for phase in ("first", "restart"):
         d = driver(exe, project, log)
         try:
@@ -103,28 +128,58 @@ def test(driver, exe, root, rec, log):
             code = (295, 45, w-110, h-90)
             line = (310, 45, w-110, 82)
             screen = rec.snapshot
+            # A mapped X11 window can precede the first GL swap on either launch.
+            if driver is X11:
+                wait_for(lambda: visible_text(d.capture(), (30, 46, 190, 103), 160),
+                         "tree text is missing after launch")
             if phase == "first":
                 start = screen(d, "01-launch", 1)
                 require(w >= 700 and h >= 410, "display too small")
                 require(visible_text(start, (30, 46, 190, 103), 160), "tree text is missing")
                 d.click(91, 60)
+
+                def source_visible(frame):
+                    return (changed(start, frame, code, 1500) and
+                            visible_text(frame, (310, 50, 700, 390), 1500))
+
+                if x11:
+                    wait_for(lambda: source_visible(d.capture()), "tree click did not reveal source text")
                 opened = screen(d, "02-open")
-                require(changed(start, opened, code, 1500) and
-                        visible_text(opened, (310, 50, 700, 390), 1500),
-                        "tree click did not reveal source text")
-                d.type(marker)
+                require(source_visible(opened), "tree click did not reveal source text")
+                if x11:
+                    d.key("ctrl+a")
+                    d.key("ctrl+c")
+                    clip = ["xclip", "-selection", "clipboard"]
+
+                    def copied():
+                        data = sp.run(clip + ["-o"], capture_output=True, timeout=15)
+                        return data.returncode == 0 and data.stdout == body.encode()
+
+                    wait_for(copied, "clipboard copy did not match the document")
+                    d.key("ctrl+Home")
+                    sp.run(clip + ["-i"], input=marker[:5].encode(), check=True,
+                           stdout=sp.DEVNULL, stderr=sp.DEVNULL, timeout=8)
+                    time.sleep(.25)
+                    d.key("ctrl+v")
+                    d.type(marker[5:])
+                else:
+                    d.type(marker)
                 typed = screen(d, "03-typed")
                 require(changed(opened, typed, line), "no visible typing")
                 d.key("ctrl+s")
                 saved = (marker + body).encode()
-                screen(d, "03-save-result")
                 wait_for(lambda: original.read_bytes() == saved, "saved file mismatch")
+                # Only compare the reopened view with a frame taken after
+                # all the keystrokes reached disk, even under emulation.
+                saved_frame = screen(d, "03-save-result")
+                if x11:
+                    print("Verified X11 clipboard copy and paste", flush=True)
                 d.key("ctrl+w")
                 closed = screen(d, "04-close")
                 require(changed(closed, typed, code, 1500), "tab did not close")
                 d.click(91, 60)
                 reopened = screen(d, "05-reopen")
-                require(not changed(typed, reopened, line, 160), "reopened text differs")
+                require(not changed(saved_frame, reopened, line, 160), "reopened text differs")
                 # Editing pins the preview. Undo it before switching tabs.
                 d.type("x")
                 d.key("ctrl+z")
@@ -140,9 +195,15 @@ def test(driver, exe, root, rec, log):
                 require(changed(first, scrolled, code, 1500), "minimap did not scroll")
                 d.key("ctrl+shift+f")
                 d.type("searchtoken")
-                results = screen(d, "09-search", 1.2)
-                require(changed(scrolled, results, (8, 47, 244, 145)) and
-                        visible_text(results, (10, 78, 228, 108), 200), "no project results")
+
+                def has_result(frame):
+                    return (changed(scrolled, frame, (8, 47, 244, 145)) and
+                            visible_text(frame, (10, 78, 228, 108), 200))
+
+                # Emulated guests can still show "Searching…" after a second.
+                if x11:
+                    wait_for(lambda: has_result(d.capture()), "no project results")
+                require(has_result(screen(d, "09-search", 1.2)), "no project results")
                 d.key("Return")
                 hit = screen(d, "10-result")
                 require(changed(scrolled, hit, code, 1500), "search result did not open")
@@ -179,6 +240,13 @@ def test(driver, exe, root, rec, log):
                 d.key("ctrl+s")
                 wait_for(lambda: renamed.read_bytes() == draft.encode()+other, "draft did not survive restart")
                 screen(d, "16-saved")
+                if x11:
+                    d.click(91, 112)
+                    screen(d, "17-binary")
+                    d.click(w - 36, 55)
+                    wait_for(lambda: (root / "opened").exists() and
+                             (root / "opened").read_text() == str(picture), "external PNG handler")
+                    print("Verified xdg-open and the PNG handler", flush=True)
             d.key("ctrl+q")
             d.wait()
         finally:

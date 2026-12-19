@@ -70,7 +70,9 @@ if system == "windows":
         windows_dlls(dependency, prefix, exe.parent)
     env["GALLIUM_DRIVER"] = "llvmpipe"
 
-code = sp.call([sys.executable, HERE/"suite.py", exe, OUT/"native"], env=env, timeout=220)
+# QEMU's ARM guests also emulate the software GL driver and PNG/GIF encoding.
+timeout = 1200 if target in ("netbsd-arm64", "openbsd-arm64") else 220
+code = sp.call([sys.executable, HERE/"suite.py", exe, OUT/"native"], env=env, timeout=timeout)
 native = OUT / "native/result.json"
 if code == 2 and native.exists() and json.loads(native.read_text())["status"] == "blocked":
     print("::warning::Partial coverage. Running internal diagnostics.", flush=True)

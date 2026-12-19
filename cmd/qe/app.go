@@ -5,7 +5,9 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -27,6 +29,7 @@ type app struct {
 	settings                   *settingsPage
 	saving                     *saveBatch
 	copying                    *copyJob
+	moving                     *moveJob
 	trash                      *trashRequest
 	openResult                 chan error
 	entries                    []entry
@@ -102,6 +105,9 @@ func (a *app) rebuild() {
 				if parent != "" {
 					name = parent + string(filepath.Separator) + name
 				}
+				if a.moving != nil && strings.HasPrefix(item.Name(), ".qe-move-") {
+					continue
+				}
 				if a.copying != nil && name == a.copying.stage {
 					continue
 				}
@@ -139,6 +145,10 @@ func (a *app) open(name string) {
 	a.openMode(name, true)
 }
 func (a *app) openMode(name string, preview bool) {
+	if a.moving != nil && (withinEntry(name, a.moving.next) || withinEntry(name, a.moving.old)) {
+		a.message(waitForRename)
+		return
+	}
 	if !filepath.IsLocal(name) {
 		a.message("File must be inside the project")
 		return
@@ -295,7 +305,7 @@ func (a *app) checkDisk() {
 }
 
 func (a *app) checkTab(t *tab, refresh bool) {
-	if a.busy(t) {
+	if a.busy(t) || a.moving != nil && withinEntry(t.Name, a.moving.old) {
 		return
 	}
 	old := t.doc
@@ -529,17 +539,75 @@ func (a *app) finishRename() error {
 	if err := a.checkName(filepath.Dir(old), name); err != nil {
 		return err
 	}
+	path := filepath.Join(filepath.Dir(old), name)
+	if (runtime.GOOS == "netbsd" || runtime.GOOS == "openbsd") && a.naming.dir && path != old {
+		if a.copying != nil {
+			return errors.New("Wait for the copy to finish before renaming")
+		}
+		a.startMove(old, path)
+		return nil
+	}
 	if err := a.session.rename(old, name); err != nil {
 		return err
 	}
-	path := filepath.Join(filepath.Dir(old), name)
 	a.nav.rename(old, path)
 	a.git.requested = true
 	a.endNaming(false)
 	a.revealEntry(path)
 	return nil
 }
+
+const waitForRename = "Wait for the folder rename to finish"
+
+type moveJob struct {
+	old, next string
+	done      chan error
+}
+
+// On systems without exclusive directory rename, scanning and moving a
+// folder is proportional to the tree size. Only the UI updates live drafts.
+func (a *app) startMove(old, next string) {
+	j := &moveJob{old, next, make(chan error, 1)}
+	a.moving = j
+	a.endNaming(false)
+	a.selectEntry(old)
+	src, dst := filepath.Join(a.root, old), filepath.Join(a.root, next)
+	go func() { j.done <- renameExclusive(src, dst) }()
+}
+
+func (a *app) finishMove() {
+	j := a.moving
+	var err error
+	select {
+	case err = <-j.done:
+	default:
+		return
+	}
+	a.moving = nil
+	a.git.requested = true
+	reveal := a.focus == "tree" && a.treeMenu == nil && a.treeSelect >= 0 && a.entries[a.treeSelect].name == j.old
+	if err != nil {
+		a.notify(iconWarning, "Could not rename "+j.old+" · "+err.Error())
+	} else {
+		a.nav.rename(j.old, j.next)
+		if err := a.session.renamed(j.old, j.next); err != nil {
+			a.notify(iconWarning, "Renamed, but could not save session · "+err.Error())
+		}
+		if reveal {
+			a.revealEntry(j.next)
+			return
+		}
+	}
+	a.rebuild()
+	if a.searchMode() {
+		a.scheduleSearch()
+	}
+}
+
 func (a *app) tick() {
+	if a.moving != nil {
+		a.finishMove()
+	}
 	if a.saving != nil {
 		a.finishSave(false)
 	}
@@ -619,7 +687,7 @@ func (a *app) wait() int {
 	if a.scrolling() || !a.tabRow.last.IsZero() {
 		return 1
 	}
-	if a.saving != nil || a.copying != nil || a.trashing() || a.output != nil || !a.startSearch.IsZero() || a.minimap.result != nil {
+	if a.saving != nil || a.copying != nil || a.moving != nil || a.trashing() || a.output != nil || !a.startSearch.IsZero() || a.minimap.result != nil {
 		return 8
 	}
 	for _, t := range a.Tabs {

@@ -1,6 +1,6 @@
 # QuEdit guide
 
-QuEdit is a small Go code editor for [Linux, macOS, Windows and FreeBSD](../README.md#downloads). Click a file in the tree to open it. Type in the top left field to search the project. Press `Esc` to return to the same tree position.
+QuEdit is a small Go code editor for [Linux, macOS, Windows and FreeBSD](../README.md#downloads), with source builds for [NetBSD and OpenBSD](#netbsd-and-openbsd). Click a file in the tree to open it. Type in the top left field to search the project. Press `Esc` to return to the same tree position.
 
 ## Build and run
 
@@ -17,13 +17,59 @@ make
 ./qe /path/to/file.go
 ```
 
-On Linux, macOS and FreeBSD, QuEdit returns your shell prompt after the first frame. You can close the terminal and keep editing. Use `qe -wait .` to keep the command running until you close the editor. The `-trace` option also stays in the foreground and prints the GPU name, drawable size, scaling and timings through the first buffer swap.
+On Linux, macOS and the BSDs, QuEdit returns your shell prompt after the first frame. You can close the terminal and keep editing. Use `qe -wait .` to keep the command running until you close the editor. The `-trace` option also stays in the foreground and prints the GPU name, drawable size, scaling and timings through the first buffer swap.
 
 The window title shows just the project folder name. If you open a file, its parent becomes the project. QuEdit restores the last session for that folder, including the window size and position from normal windowed mode. Only one instance can own a project's session at a time. Use `-maximized` or `-fullscreen` before the path to change the window size.
 
 Run `./qe -version` to check the release version. Local builds report `dev` by default.
 
 Run `./qe -install-desktop` to add QuEdit to your Linux applications menu. The launcher uses the binary in this folder and opens this folder when launched without a file. Run the command again if you move the binary. The toolbar, window and launcher use the yellow and orange duck from [qe.svg](../cmd/qe/qe.svg) across all themes.
+
+### NetBSD and OpenBSD
+
+Use the amd64 or arm64 system compiler and Go with cgo. Install the OS development and X11 sets, including the X headers, fonts and OpenGL libraries. Run QuEdit in an X session with OpenGL 3.3 and a monospace font. Fontconfig provides font discovery, ripgrep provides project search, and `xdg-open` uses your desktop’s file associations. Install Git for change markers and GLib for `gio trash`.
+
+On **NetBSD 11.1**, install the X sets `xbase`, `xcomp`, `xetc`, `xfont` and `xserver`. With pkgsrc binary packages configured for amd64 or aarch64, run as root
+
+```sh
+pkg_add go pkgconf SDL2 harfbuzz ripgrep dejavu-ttf xdg-utils glib2 git
+```
+
+Set these paths in your regular user’s shell.
+
+```sh
+export PATH=/usr/pkg/bin:/usr/X11R7/bin:$PATH
+export PKG_CONFIG_PATH=/usr/pkg/lib/pkgconfig:/usr/X11R7/lib/pkgconfig
+```
+
+On **OpenBSD 8.0**, include Xenocara and the compiler sets during installation. Run as root
+
+```sh
+pkg_add go sdl2 harfbuzz ripgrep xdg-utils glib2 git
+```
+
+On either system, run these commands from the repository root as your regular user. `GOTOOLCHAIN=local` uses the packaged Go compiler.
+
+```sh
+export GOTOOLCHAIN=local
+pkg-config --modversion sdl2 x11 gl harfbuzz freetype2
+fc-match monospace
+go test ./cmd/qe -run '^Test(NativeFileOperations|Rename|Move|InlineRename|Duplicate|Workflow)'
+go build -trimpath -ldflags="-s -w" -o qe ./cmd/qe
+./qe -trace .
+```
+
+#### Renames and recovery
+
+[NetBSD](https://man.netbsd.org/NetBSD-11.1/rename.2) and [OpenBSD](https://man.openbsd.org/OpenBSD-8.0/rename.2) can replace an existing destination during an ordinary rename. Checking first would still let another process claim the name in between. QuEdit creates each name exclusively using a hard link for a file or symlink and a new directory for a folder. **The whole move is non-atomic.** Other processes can see two names for a file or a partly populated folder. Folder identities change and open directory handles stay with the old directories. Duplicate uses the same rules to publish its copy.
+
+QuEdit scans folders in the background, including hidden entries and `.git`. It stops on unsupported entries such as special files, filesystem boundaries, BSD file flags or folder permissions it cannot preserve. The filesystem must allow hard links. Recreated folders retain ordinary permissions, group and modification time to filesystem precision. Avoid concurrent changes during the move, especially through open handles or other programs running as your user. You can keep editing. Saving and tree changes wait until the move finishes.
+
+If a move stops partway through, look beside the destination for **`.qe-move-…/RECOVER.txt`**. QuEdit leaves the paths in that note for manual recovery and keeps draft paths unchanged on failure.
+
+1. Back up the old path, new path and recovery folder before editing anything. Some names can refer to the same file.
+2. Compare both paths with `original` and any `retiring` entry in the recovery folder. Copy missing files into a fresh folder and keep both versions of any conflict.
+3. Check the recovered files and reopen your drafts before removing leftovers. QuEdit never resumes or rolls back an interrupted rename automatically.
 
 ## Editing
 
@@ -37,7 +83,7 @@ Right-click a file or folder to choose **New file**, **New folder**, **Rename** 
 
 **Duplicate** suggests an unused name and copies the saved contents in the background. Unsaved edits stay with the original. Folder copies include hidden files, skip `.git` and preserve symbolic links without following them.
 
-Choose **Delete** and confirm **Move to Trash** to send a file or an entire folder to the system Trash. Press Esc to cancel. QuEdit uses the macOS Trash, Windows Recycle Bin or `gio trash` on Linux and FreeBSD. Open tabs keep their drafts. To recover a file, restore it from Trash and press Ctrl+R.
+Choose **Delete** and confirm **Move to Trash** to send a file or an entire folder to the system Trash. Press Esc to cancel. QuEdit uses the macOS Trash, Windows Recycle Bin or `gio trash` on Linux and the BSDs. Open tabs keep their drafts. To recover a file, restore it from Trash and press Ctrl+R.
 
 Scroll over the tabs with either wheel axis or a trackpad. Down or right moves toward later tabs, up or left toward earlier ones. Faded edges show where more tabs are hidden. The strip follows the **Smooth scrolling** setting. Selecting a file brings its tab into view.
 
@@ -172,13 +218,13 @@ QuEdit samples up to 1,024 lines and the first 100 columns of each line in the b
 
 **Scroll past last line** lets you scroll until the last line sits at the top of the editor. It's on by default. Turn it off to stop when the last line reaches the bottom of the window.
 
-**Font size** applies to code, tab titles, the file tree, search results and every text field. Buttons and menus stay compact. **Line height** and project zoom affect only the code. Changes apply immediately and are saved across projects in `qe/settings.json` under the system config folder (usually `~/.config` on Linux and FreeBSD, `~/Library/Application Support` on macOS and `%AppData%` on Windows). Set `XDG_CONFIG_HOME` to an absolute path to override it. **Reset defaults** restores QuEdit's original appearance and scrolling. Code zoom is saved separately per project until the default size changes. `Ctrl+0` returns to the configured size.
+**Font size** applies to code, tab titles, the file tree, search results and every text field. Buttons and menus stay compact. **Line height** and project zoom affect only the code. Changes apply immediately and are saved across projects in `qe/settings.json` under the system config folder (usually `~/.config` on Linux and the BSDs, `~/Library/Application Support` on macOS and `%AppData%` on Windows). Set `XDG_CONFIG_HOME` to an absolute path to override it. **Reset defaults** restores QuEdit's original appearance and scrolling. Code zoom is saved separately per project until the default size changes. `Ctrl+0` returns to the configured size.
 
 ## Scaling and fonts
 
 QuEdit uses the desktop's Xft DPI on X11, including GNOME text scaling. It also accounts for the ratio between SDL window units and OpenGL pixels. Glyphs are rasterized at the target resolution. Restart after changing desktop DPI, or set a scale for one launch with `QE_SCALE=1.5 ./qe .`.
 
-QuEdit uses system fonts. Settings lists installed monospace fonts from system font folders on macOS and Windows or via `fc-list` on Linux and FreeBSD. A saved font takes precedence. On Linux and FreeBSD, **Default** tries `QE_FONT`, the older `QC_FONT`, JetBrains Mono in your user font directory, Fira Code, DejaVu Sans Mono and finally the Fontconfig monospace match. Set `QE_FONT` to a monospace TTF file if your font lives elsewhere. Older Go Mono selections use an installed copy or fall back to **Default**. The interface uses DejaVu Sans, the system sans-serif match or the editor font.
+QuEdit uses system fonts. Settings lists installed monospace fonts from system font folders on macOS and Windows or via `fc-list` on Linux and the BSDs. A saved font takes precedence. On Linux and the BSDs, **Default** tries `QE_FONT`, the older `QC_FONT`, JetBrains Mono in your user font directory, Fira Code, DejaVu Sans Mono and finally the Fontconfig monospace match. Set `QE_FONT` to a monospace TTF file if your font lives elsewhere. Older Go Mono selections use an installed copy or fall back to **Default**. The interface uses DejaVu Sans, the system sans-serif match or the editor font.
 
 **Code ligatures** lets fonts such as JetBrains Mono and Fira Code draw operators like `->`, `=>` and `!=` as joined symbols. You can still select and edit each character. Turn this off in Settings to see the individual characters.
 

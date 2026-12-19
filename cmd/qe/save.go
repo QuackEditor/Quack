@@ -32,6 +32,10 @@ func (a *app) busy(t *tab) bool {
 	return false
 }
 func (a *app) saveFiles(all bool) bool {
+	if a.moving != nil {
+		a.message(waitForRename)
+		return false
+	}
 	if a.saving != nil {
 		a.message("Save in progress · new edits remain in drafts")
 		return false

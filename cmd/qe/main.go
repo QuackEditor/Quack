@@ -98,7 +98,7 @@ func run(ready *os.File) error {
 			a.quit = true
 		default:
 		}
-		if a.quit && a.saving == nil && a.copying == nil && !a.trashing() {
+		if a.quit && a.saving == nil && a.copying == nil && a.moving == nil && !a.trashing() {
 			if a.cancel != nil {
 				a.cancel()
 			}

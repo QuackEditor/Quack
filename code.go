@@ -219,7 +219,7 @@ func (a *app) codeView() {
 	a.drawMinimap(s)
 	if y, thumb := s.thumb(); thumb > 0 {
 		col := a.border
-		if a.mx >= a.w-scrollW || a.drag == "scroll" {
+		if a.editorRegion(a.mx, a.my) == editorScrollbar || a.drag == "scroll" {
 			col = a.muted
 		}
 		a.fill(a.w-9, y, 7, thumb, col)

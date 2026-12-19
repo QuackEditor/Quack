@@ -2,6 +2,37 @@ package main
 
 import "time"
 
+const splitGrab = 3
+
+func (a *app) sidebarTrack(s scrollList) box {
+	if s.limit() == 0 {
+		return box{}
+	}
+	return box{a.Width - scrollW, bar, scrollW - splitGrab, s.height}
+}
+
+type editorRegion uint8
+
+const (
+	outsideEditor editorRegion = iota
+	editorText
+	editorMinimap
+	editorScrollbar
+)
+
+func (a *app) editorRegion(x, y int) editorRegion {
+	switch {
+	case x < a.Width || x >= a.w || y < bar || y >= a.contentBottom():
+		return outsideEditor
+	case x >= a.w-scrollW:
+		return editorScrollbar
+	case a.doc() != nil && x >= a.codeRight():
+		return editorMinimap
+	default:
+		return editorText
+	}
+}
+
 func (a *app) at(x, y int) int {
 	d := a.doc()
 	line := min(a.changes.open.sourceLine(a.editorList().index(y)), d.root.lines()-1)
@@ -24,7 +55,6 @@ func (a *app) inputPos(f *input, x int) {
 }
 func (a *app) mouse(e event) {
 	x, y := e.x, e.y
-	wasOnBar := a.my < bar
 	wasX, wasY := a.mx, a.my
 	a.mx = x
 	a.my = y
@@ -66,7 +96,7 @@ func (a *app) mouse(e event) {
 		return
 	}
 	if e.kind == evUp {
-		if a.drag == "minimap" {
+		if a.drag == "minimap" || a.drag == "scroll" || a.drag == "sideScroll" {
 			a.paint = true
 		}
 		a.drag = ""
@@ -79,21 +109,23 @@ func (a *app) mouse(e event) {
 	if e.kind == evMouse {
 		icon := cursorArrow
 		hit, virtual := a.gutterHit(x, y)
-		onMap := d != nil && x >= a.codeRight() && x < a.w-scrollW && y >= bar && y < a.contentBottom()
+		region := a.editorRegion(x, y)
 		switch {
 		case a.drag == "" && e.resizeCursor != 0:
 			icon = e.resizeCursor
-		case a.drag == "split" || abs(x-a.Width) < 4:
+		case a.drag == "split" || abs(x-a.Width) <= splitGrab:
 			icon = cursorWE
 		case logoArea.has(x, y) || a.strip.drag.has(x, y):
 			icon = cursorArrow
 		case y < bar && x < a.Width && (x < a.Width-32 || !a.searchMode()):
 			icon = cursorText
-		case hit != nil || onMap || a.drag == "minimap":
+		case region == editorScrollbar || x < a.Width && a.sidebarTrack(a.sidebarList()).has(x, y):
+			icon = cursorArrow
+		case hit != nil || region == editorMinimap || a.drag == "minimap":
 			icon = cursorHand
 		case virtual:
 			icon = cursorArrow
-		case y >= bar && x >= a.Width && x < a.w-scrollW:
+		case region == editorText:
 			icon = cursorText
 		case x < a.Width || y < bar:
 			icon = cursorHand
@@ -121,10 +153,9 @@ func (a *app) mouse(e event) {
 		case "search":
 			a.inputPos(&a.search, x-a.searchBox().x-1)
 		case "":
-			if x > a.Width && y >= bar && !wasOnBar {
-				if d != nil && a.mapWidth() > 0 && onMap != (wasX >= a.codeRight() && wasX < a.w-scrollW && wasY < a.contentBottom()) {
-					a.paint = true
-				}
+			// A single motion event can cross the entire tree or minimap.
+			// Skip repainting only when both endpoints share a region.
+			if region != outsideEditor && region == a.editorRegion(wasX, wasY) {
 				if len(a.changes.hunks) > 0 {
 					prior, _ := a.gutterHit(wasX, wasY)
 					a.paint = a.paint || prior != hit
@@ -166,7 +197,7 @@ func (a *app) mouse(e event) {
 		a.dialog = ""
 		a.focus = "code"
 	}
-	if abs(x-a.Width) < 4 {
+	if abs(x-a.Width) <= splitGrab {
 		a.drag = "split"
 		return
 	}
@@ -188,11 +219,11 @@ func (a *app) mouse(e event) {
 			return
 		}
 		s := a.sidebarList()
-		if y >= bar+s.height || y < bar-s.visualOffset() {
+		if a.sidebarTrack(s).has(x, y) {
+			a.startDrag(s, y, "sideScroll")
 			return
 		}
-		if x >= a.Width-scrollW && s.limit() > 0 {
-			a.startDrag(s, y, "sideScroll")
+		if y >= bar+s.height || y < bar-s.visualOffset() {
 			return
 		}
 		i := s.index(y)
@@ -250,14 +281,16 @@ func (a *app) mouse(e event) {
 		return
 	}
 	a.focus = "code"
-	if x >= a.w-scrollW {
+	switch a.editorRegion(x, y) {
+	case editorScrollbar:
 		a.startDrag(a.editorList(), y, "scroll")
 		return
-	}
-	if x >= a.codeRight() {
+	case editorMinimap:
 		if e.button == 1 {
 			a.startMapDrag(y)
 		}
+		return
+	case outsideEditor:
 		return
 	}
 	if h, handled := a.gutterHit(x, y); handled {

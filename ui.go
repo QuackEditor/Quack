@@ -102,6 +102,8 @@ func (a *app) sidebar() {
 	}
 	s := a.sidebarList()
 	s.bound()
+	onTrack := a.sidebarTrack(s).has(a.mx, a.my)
+	onRows := a.mx >= 0 && a.mx < a.Width-splitGrab && !onTrack
 	a.clip = box{0, bar, a.Width - 1, s.height}
 	searching := a.searchMode()
 	a.shiftY = s.shift(a.scale)
@@ -125,7 +127,7 @@ func (a *app) sidebar() {
 		if selected {
 			a.fill(0, y, a.Width, entryH, a.active)
 			a.fill(0, y, 2, entryH, a.blue)
-		} else if a.mx < a.Width && a.my >= max(bar, y) && a.my < min(bar+s.height, y+entryH) {
+		} else if onRows && a.my >= max(bar, y) && a.my < min(bar+s.height, y+entryH) {
 			a.fill(0, y, a.Width, entryH, a.hover)
 		}
 		if searching {
@@ -199,7 +201,7 @@ func (a *app) sidebar() {
 	}
 	if y, thumb := s.thumb(); thumb > 0 {
 		col := a.thumb
-		if a.drag == "sideScroll" || a.mx >= a.Width-scrollW && a.mx < a.Width {
+		if a.drag == "sideScroll" || onTrack {
 			col = a.muted
 		}
 		a.fill(a.Width-8, y, 4, thumb, col)

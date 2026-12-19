@@ -596,3 +596,139 @@ func TestScrollPastEndScope(t *testing.T) {
 		t.Fatal("scroll past last line affected another pane or axis")
 	}
 }
+
+func TestSelectionAutoScroll(t *testing.T) {
+	for _, hz := range []int{30, 60, 144} {
+		a := scrollApp()
+		a.win = &window{}
+		d := a.doc()
+		d.row, d.col = 35, 4
+		s := a.editorList()
+		press := event{kind: evDown, x: a.codeX() + a.cw, y: s.top() + 12, clicks: 1, button: 1}
+		a.mouse(press)
+		anchor := d.main().Head
+		now := time.Unix(100, 0)
+		y := s.top() + s.height - 1
+		x := a.codeX() + 8*a.cw
+		start := s.offset()
+		// Moving more frequently should not move the document any faster.
+		for i := 0; i < 100; i++ {
+			a.mouse(event{kind: evMouse, x: x, y: y + 500})
+		}
+		if s.offset() != start || d.main().Head != a.at(x, y) {
+			t.Fatal("pointer distance scrolled or selected offscreen rows")
+		}
+		a.animateScroll(now)
+		a.paint = false
+		if a.wait() != 1 {
+			t.Fatal("no frames scheduled for a stationary pointer")
+		}
+		for i := 1; i <= hz/2; i++ {
+			a.animateScroll(now.Add(time.Duration(i) * time.Second / time.Duration(hz)))
+			col, row := d.root.xy(d.main().Head, d.indent.size())
+			if d.main().Anchor != anchor || row != s.index(y) || col != 12 {
+				t.Fatalf("at %d Hz anchor/head=%v, col=%d row=%d", hz, d.main(), col, row)
+			}
+		}
+		if s.offset()-start != selectionScrollCap/2 {
+			t.Fatal("speed not capped per second", hz, s.offset()-start)
+		}
+		// Crossing to the opposite side should use the new X and follow
+		// the first visible row even without any further mouse events.
+		x += 3 * a.cw
+		a.mouse(event{kind: evMouse, x: x, y: -200})
+		a.animateScroll(now.Add(525 * time.Millisecond))
+		a.animateScroll(now.Add(550 * time.Millisecond))
+		if s.offset() != start+selectionScrollCap*45/100 || d.main().Head != a.at(x, s.top()) {
+			t.Fatal("reverse drag", s.offset(), d.main())
+		}
+		a.mouse(event{kind: evUp, button: 3})
+		if a.drag != "select" {
+			t.Fatal("released on unrelated button")
+		}
+		a.mouse(event{kind: evUp, button: 1, x: x, y: -200})
+		last, head := d.row, d.main()
+		a.animateScroll(now.Add(time.Second))
+		if a.scrolling() || d.row != last || d.main() != head {
+			t.Fatal("motion after release")
+		}
+	}
+}
+
+func TestSelectionBinaryScroll(t *testing.T) {
+	a := binaryApp(t, strings.Repeat("\x00abc", 1000))
+	s := a.editorList()
+	g := a.hexGrid()
+	a.mouse(event{kind: evDown, button: 1, clicks: 1, x: g.hexX(2), y: s.origin() + 2})
+	a.mouse(event{kind: evMouse, x: g.ascii + 5*a.cw, y: a.h + 20})
+	now := time.Unix(100, 0)
+	a.animateScroll(now)
+	a.animateScroll(now.Add(50 * time.Millisecond))
+	want := s.index(a.contentBottom()-1)*g.cols + 5
+	if a.doc().main() != (cursor{2, want + 1}) || s.offset() == 0 {
+		t.Fatal("binary drag did not follow the ASCII column", a.doc().main())
+	}
+	a.mouse(event{kind: evMouse, x: g.hexX(4), y: -1})
+	a.animateScroll(now.Add(70 * time.Millisecond))
+	want = s.index(s.top())*g.cols + 4
+	if a.doc().main() != (cursor{2, want + 1}) {
+		t.Fatal("binary drag missed the top row below the header", a.doc().main())
+	}
+}
+
+func TestSelectionStopsAtEdgesAndOnReentry(t *testing.T) {
+	a := scrollApp()
+	a.win = &window{}
+	s := a.editorList()
+	s.moveTo(20)
+	x := a.codeX() + 50
+	a.mouse(event{kind: evDown, button: 1, clicks: 1, x: x, y: bar + 50})
+	now := time.Unix(100, 0)
+	a.mouse(event{kind: evMouse, x: x, y: -40})
+	a.animateScroll(now)
+	a.animateScroll(now.Add(50 * time.Millisecond))
+	if s.offset() != 0 || a.scrolling() || a.doc().main().Head != 5 {
+		t.Fatal("ran past first row or kept redrawing")
+	}
+	a.mouse(event{kind: evMouse, x: x, y: a.contentBottom() + 4})
+	a.animateScroll(now.Add(100 * time.Millisecond))
+	a.animateScroll(now.Add(125 * time.Millisecond))
+	near := s.offset()
+	if near == 0 || near >= selectionScrollCap/40 {
+		t.Fatal("no fine control near the edge", near)
+	}
+	a.mouse(event{kind: evMouse, x: x, y: s.top() + 10})
+	a.animateScroll(now.Add(150 * time.Millisecond))
+	if a.scrolling() || s.offset() != near || a.doc().main().Head != a.at(x, s.top()+10) {
+		t.Fatal("reentry did not stop scrolling")
+	}
+}
+
+func TestSelectionTracksWheelFrames(t *testing.T) {
+	for _, smooth := range []bool{false, true} {
+		a := scrollApp()
+		a.win = &window{}
+		a.prefs.SmoothScroll = smooth
+		s := a.editorList()
+		x, y := a.codeX()+5*a.cw, s.origin()+12
+		a.mouse(event{kind: evDown, x: x, y: y, clicks: 1, button: 1})
+		anchor := a.doc().main().Anchor
+		for _, e := range []event{{kind: evWheel, dy: -4}, {kind: evWheel, dx: 1, continuous: true}} {
+			// A captured wheel event can have stale coordinates over chrome.
+			a.mouse(e)
+			if a.mx != x || a.my != y || a.doc().main().Head != a.at(x, y) {
+				t.Fatal("lost drag pointer or direct wheel update")
+			}
+			now := a.wheel.input
+			for i := 0; i < 60; i++ {
+				a.animateScroll(now.Add(time.Duration(i) * time.Second / 60))
+				if got := a.doc().main(); got != (cursor{anchor, a.at(x, y)}) {
+					t.Fatal("selection lagged behind frame", i, got)
+				}
+			}
+		}
+		if s.offset() != 4*wheelPixels || a.doc().col.pixels(a.cw) != wheelPixels || a.TreeRow != 0 || a.scrolling() {
+			t.Fatal("wheel did not reach editor", a.doc().row, a.doc().col, a.TreeRow)
+		}
+	}
+}

@@ -328,12 +328,48 @@ func (g *scrollGesture) axis(view *position, e event, now time.Time) (horizontal
 func (a *app) stopScroll() {
 	a.wheel = wheelMotion{}
 	a.gesture = scrollGesture{}
+	a.selectionFrame = time.Time{}
 }
-func (a *app) scrolling() bool { return a.wheel.pos != nil }
+func (a *app) scrolling() bool {
+	return a.wheel.pos != nil || a.drag == "select" && !a.selectionFrame.IsZero()
+}
+
+const selectionScrollCap = 1200 // logical pixels per second
+
+func (s scrollList) selectionSpeed(y int) float64 {
+	distance := y - clamp(y, s.top(), s.top()+s.height-1)
+	return float64(clamp(12*distance, -selectionScrollCap, selectionScrollCap))
+}
+
 func (a *app) animateScroll(now time.Time) {
-	if a.scrolling() {
+	wheel := a.wheel.pos != nil
+	if wheel {
 		a.wheel.advance(now, a.prefs)
 		a.paint = true
+	}
+	last := a.selectionFrame
+	a.selectionFrame = time.Time{}
+	if a.drag != "select" || a.doc() == nil {
+		return
+	}
+	s := a.editorList()
+	speed := s.selectionSpeed(a.my)
+	if speed != 0 {
+		// Keep fractional pixels across frames. Let an active wheel gesture
+		// finish before taking over its position, even on its last frame.
+		limit := position(s.limit()) / position(s.stride)
+		if !wheel && !last.IsZero() {
+			dt := min(0.05, max(0.0, now.Sub(last).Seconds()))
+			step := position(speed * dt / float64(s.stride))
+			*s.pos = max(0, min(limit, *s.pos+step))
+			a.paint = true
+		}
+		if speed < 0 && *s.pos > 0 || speed > 0 && *s.pos < limit {
+			a.selectionFrame = now
+		}
+	}
+	if wheel || !last.IsZero() {
+		a.extendSelection(s)
 	}
 }
 
@@ -353,9 +389,9 @@ func (a *app) scrollAt(e event, now time.Time) {
 		if a.settings.open {
 			s = a.fontList()
 		}
-	case e.x < a.Width:
+	case a.drag != "select" && e.x < a.Width:
 		s = a.sidebarList()
-	case e.y < bar && a.tabRow.view.w > 0:
+	case a.drag != "select" && e.y < bar && a.tabRow.view.w > 0:
 		s = a.tabList()
 		if !a.tabRow.view.has(e.x, e.y) || s.limit() == 0 {
 			return
@@ -406,5 +442,9 @@ func (a *app) scrollAt(e event, now time.Time) {
 		}
 	}
 	a.wheel.push(s.pos, s.stride, limit, s.height, delta, now, a.prefs)
+	// With the filter disabled push can settle without another animation tick.
+	if a.drag == "select" && (!a.prefs.SmoothScroll || a.prefs.ScrollFactor == 1) {
+		a.extendSelection(a.editorList())
+	}
 	a.paint = true
 }

@@ -153,7 +153,7 @@ func run(ready *os.File) error {
 					}
 				case mouseLeave:
 					a.status.copied = false
-					if a.tabRow.drag == nil {
+					if a.tabRow.drag == nil && a.drag != "select" {
 						a.mx, a.my = -1, -1
 					}
 				case windowClose:

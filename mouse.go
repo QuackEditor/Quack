@@ -44,6 +44,20 @@ func (a *app) at(x, y int) int {
 	col := max(0, x-a.codeX()+a.wheel.pixels(&d.col, a.cw)+a.cw/2) / a.cw
 	return d.root.offset(line, col, d.indent.size())
 }
+
+// Outside the pane, keep the endpoint on the visible edge at the
+// pointer's actual column. Distance beyond the edge sets scroll speed.
+func (a *app) extendSelection(s scrollList) {
+	d := a.doc()
+	y := clamp(a.my, s.top(), s.top()+s.height-1)
+	at := a.at(a.mx, y)
+	if d.binary() {
+		d.selectBytes(a.grab, at)
+	} else {
+		d.carets[len(d.carets)-1].Head = at
+	}
+}
+
 func (a *app) inputPos(f *input, x int) {
 	pos := 0
 	x += f.scroll
@@ -59,6 +73,18 @@ func (a *app) inputPos(f *input, x int) {
 	f.at = pos
 }
 func (a *app) mouse(e event) {
+	if a.drag == "select" {
+		switch e.kind {
+		case evWheel:
+			// Wheel coordinates can be stale during pointer capture.
+			a.scroll(e)
+			return
+		case evDown, evUp:
+			if e.button != a.dragButton {
+				return
+			}
+		}
+	}
 	x, y := e.x, e.y
 	wasX, wasY := a.mx, a.my
 	a.mx = x
@@ -137,6 +163,8 @@ func (a *app) mouse(e event) {
 		hit, virtual := a.gutterHit(x, y)
 		region := a.editorRegion(x, y)
 		switch {
+		case a.drag == "select":
+			icon = cursorText
 		case a.drag == "" && e.resizeCursor != 0:
 			icon = e.resizeCursor
 		case a.drag == "split" || abs(x-a.Width) <= splitGrab:
@@ -162,17 +190,7 @@ func (a *app) mouse(e event) {
 			a.Width = clamp(x, 150, a.w-280)
 		case "select":
 			if d != nil {
-				s := a.editorList()
-				if y < s.top() {
-					s.moveTo(s.offset() + y - s.top())
-				} else if y >= a.contentBottom() {
-					s.moveTo(s.offset() + y - a.contentBottom() + 1)
-				}
-				if d.binary() {
-					d.selectBytes(a.grab, a.at(x, y))
-				} else {
-					d.carets[len(d.carets)-1].Head = a.at(x, y)
-				}
+				a.extendSelection(a.editorList())
 			}
 		case "search":
 			a.inputPos(&a.search, x-a.searchBox().x-1)

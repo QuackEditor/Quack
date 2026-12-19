@@ -24,6 +24,7 @@ Open a folder with `qe .` and get your terminal prompt back. Click a file to pre
 Close the window whenever you like. Your tabs, scroll positions and unsaved edits come back when you reopen the folder.
 
 - 🔎 Search the whole project with `Ctrl+Shift+F`, including unsaved text edits. Press `F4` to jump to the next match.
+- 📂 Right-click in the file tree to create, rename or duplicate files and folders. **Delete** asks before moving them to the system Trash.
 - ⌨️ Press `Ctrl+Shift+P` to find an open tab, jump between Git changes or run a [palette command](docs/guide.md#palette-commands).
 - ✍️ Add cursors with `Alt+click`, `Ctrl+D` or `Ctrl+Alt+↑/↓`. Use **Paste One Line per Cursor** to give each cursor different text.
 - 🔢 Edit [binary files](docs/guide.md#binary-files) in hex or ASCII.
@@ -39,12 +40,12 @@ For ARM64, change `amd64` to `arm64`.
 
 ```sh
 sudo apt install libsdl2-2.0-0 libgl1 libx11-6 libxext6 libxi6 ripgrep xdg-utils \
-  libharfbuzz0b libfreetype6 fonts-noto-color-emoji fonts-firacode fonts-dejavu-core fontconfig
+  libharfbuzz0b libfreetype6 fonts-noto-color-emoji fonts-firacode fonts-dejavu-core fontconfig libglib2.0-bin
 tar -xzf quedit-linux-amd64.tar.gz
 ./quedit/qe .
 ```
 
-Run `./quedit/qe path/to/file.go` to open a file directly. See the [guide](docs/guide.md) for the desktop launcher, Git indicators, themes and draft recovery.
+Run `./quedit/qe path/to/file.go` to open a file directly. QuEdit uses [system fonts](docs/guide.md#scaling-and-fonts). Pick a font in Settings with `Ctrl+,`.
 
 ## 📏 Footprint
 

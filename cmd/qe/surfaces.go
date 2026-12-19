@@ -1,0 +1,205 @@
+package main
+
+import (
+	"image"
+	"math"
+)
+
+// Interpolate opaque theme colors before applying any transparency.
+func (c ink) mix(other ink, amount uint8) ink {
+	t := int(amount)
+	channel := func(shift uint) ink {
+		a, b := int(c>>shift&255), int(other>>shift&255)
+		return ink((a*(255-t)+b*t+127)/255) << shift
+	}
+	return channel(16) | channel(8) | channel(0)
+}
+
+// Rounded controls share a small disk per radius in the glyph atlas.
+func (p *painter) rounded(b box, r int, c ink) {
+	r = min(r, b.w/2, b.h/2, len(p.disks)-1)
+	if r <= 0 {
+		p.fill(b.x, b.y, b.w, b.h, c)
+		return
+	}
+	disk := p.disks[r]
+	if disk.w == 0 {
+		disk = p.cacheMask(diskMask(p.px(r), false))
+		p.disks[r] = disk
+	}
+	d := p.drawRect(b)
+	// At fractional scales the two halves can round up to one pixel
+	// more than the box. Trim the middle so translucent caps never stack.
+	n := min(disk.w/2, d.w/2, d.h/2)
+	p.emit(d.x+n, d.y, d.w-2*n, d.h, -1, 0, c)
+	for i := 0; i <= 1; i++ {
+		x := d.x + i*(d.w-n)
+		u := disk.x + i*(disk.w-n)
+		p.emit(x, d.y+n, n, d.h-2*n, -1, 0, c)
+		p.emit(x, d.y, n, n, u, disk.y, c)
+		p.emit(x, d.y+d.h-n, n, n, u, disk.y+disk.h-n, c)
+	}
+}
+
+func (b box) inset(d int) box { return box{b.x + d, b.y + d, b.w - 2*d, b.h - 2*d} }
+
+type lightProfile struct{ radius, height int }
+
+// A smooth falloff and a thin highlight along the curved upper edge.
+// Only the two caps depend on x. Repeat the center strip at any width,
+// just like the tabs. Colors stay in the draw list, so theme changes
+// reuse these masks and never require new texture uploads.
+func lightMask(k lightProfile, dpi scale) *image.Alpha {
+	w, h := k.radius*2+96, k.height
+	m := image.NewAlpha(image.Rect(0, 0, w, h))
+	r := float64(k.radius)
+	for y := 0; y < h; y++ {
+		v := float64(y) + .5
+		t := v / float64(h)
+		glow := .43 * (1 - t*t*(3-2*t))
+		for x := 0; x < w; x++ {
+			u := float64(min(x, w-1-x)) + .5
+			dist := min(u, v, float64(h)-v)
+			if u < r && dist < r {
+				dy := max(0., r-min(v, float64(h)-v))
+				dist = r - math.Hypot(r-u, dy)
+			}
+			coverage := min(1., max(0., dist+.5))
+			rim := min(1., max(0., float64(dpi)+.5-dist))
+			rim *= max(0., 1-v/max(r, 2*float64(dpi)))
+			m.Pix[y*w+x] = uint8(255*coverage*(glow+(1-glow)*rim) + .5)
+		}
+	}
+	return m
+}
+
+func (p *painter) light(b box, r int, c ink) {
+	d := p.drawRect(b)
+	h := min(d.h, p.px(56))
+	if d.w <= 0 || h <= 0 {
+		return
+	}
+	cap := min(p.px(r), d.w/2, h/2)
+	key := lightProfile{cap, h}
+	m, ok := p.lights[key]
+	if !ok {
+		m = p.cacheMask(lightMask(key, p.scale))
+		if p.lights == nil {
+			p.lights = make(map[lightProfile]box)
+		}
+		p.lights[key] = m
+	}
+	if cap > 0 {
+		p.emit(d.x, d.y, cap, h, m.x, m.y, c)
+		p.emit(d.x+d.w-cap, d.y, cap, h, m.x+m.w-cap, m.y, c)
+	}
+	for i := cap; i < d.w-cap; i += m.w - 2*cap {
+		p.emit(d.x+i, d.y, min(d.w-cap-i, m.w-2*cap), h, m.x+cap, m.y, c)
+	}
+}
+
+// One soft shadow for all floating panels. Tile the four edges between
+// the corners, skipping the entire area hidden behind the panel.
+const shadowPad = 12
+
+func shadowMask(dpi scale) *image.Alpha {
+	corner := dpi.px(shadowPad + 11)
+	w := 2*corner + 96
+	m := image.NewAlpha(image.Rect(0, 0, w, w))
+	distance := func(x int) float64 {
+		return max(0, float64(corner-min(x, w-1-x))-.5)
+	}
+	for y := 0; y < w; y++ {
+		for x := 0; x < w; x++ {
+			d := math.Hypot(distance(x), distance(y))
+			t := min(1., max(0., (float64(corner)-d)/(18*float64(dpi))))
+			m.Pix[y*w+x] = uint8(255*t*t*(3-2*t) + .5)
+		}
+	}
+	return m
+}
+
+func (p *painter) shadow(b box) {
+	if p.panelShadow.w == 0 {
+		p.panelShadow = p.cacheMask(shadowMask(p.scale))
+	}
+	b.y += 4
+	d, m := p.drawRect(b.inset(-shadowPad)), p.panelShadow
+	n := p.px(shadowPad + 11)
+	c := ink(0).opacity(90)
+	for i := 0; i < 2; i++ {
+		x, u := d.x+i*(d.w-n), m.x+i*(m.w-n)
+		y, v := d.y+i*(d.h-n), m.y+i*(m.h-n)
+		p.emit(x, d.y, n, n, u, m.y, c)
+		p.emit(x, d.y+d.h-n, n, n, u, m.y+m.h-n, c)
+		for j := n; j < d.w-n; j += m.w - 2*n {
+			p.emit(d.x+j, y, min(d.w-n-j, m.w-2*n), n, m.x+n, v, c)
+		}
+		for j := n; j < d.h-n; j += m.h - 2*n {
+			p.emit(x, d.y+j, n, min(d.h-n-j, m.h-2*n), u, m.y+n, c)
+		}
+	}
+}
+
+func (p *painter) panel(b box, r int) {
+	p.shadow(b)
+	p.rounded(b, r, p.bg.mix(p.fg, 46))
+	p.rounded(b.inset(1), r-1, p.bg.mix(p.fg, 5))
+	p.light(b.inset(1), r-1, ink(0xffffff).mix(p.blue, 120).opacity(35))
+}
+
+// A raised face casts a short shadow. Reverse the light when pressed.
+func (p *painter) buttonFace(b box, r int, base ink, pressed bool) {
+	shadow := b
+	shadow.y++
+	if pressed {
+		p.rounded(b, r, base.mix(0, 80))
+		p.rounded(b.inset(1), r-1, base)
+		p.light(b.inset(1), r-1, ink(0).opacity(105))
+		return
+	}
+	p.rounded(shadow, r, ink(0).opacity(58))
+	p.rounded(b, r, base.mix(0, 52))
+	p.rounded(b.inset(1), r-1, base)
+	p.light(b.inset(1), r-1, ink(0xffffff).opacity(62))
+}
+
+func (p *painter) buttonBase(hover bool) ink {
+	if hover {
+		return p.bg.mix(p.fg, 38)
+	}
+	return p.bg.mix(p.fg, 17)
+}
+
+func (p *painter) well(b box, r int, edge ink, focused bool) {
+	if focused {
+		p.rounded(b.inset(-2), r+2, edge.opacity(38))
+	}
+	p.rounded(b, r, edge)
+	p.rounded(b.inset(1), r-1, p.top)
+	p.light(b.inset(1), r-1, ink(0).opacity(43))
+}
+
+func (p *painter) highlight(b box, r int, accent ink) {
+	p.rounded(b, r, p.bg.mix(accent, 100))
+	p.rounded(b.inset(1), r-1, p.bg.mix(accent, 34))
+	p.light(b.inset(1), r-1, accent.opacity(79))
+}
+
+func (p *painter) badge(x, y, r int, id symbol, accent ink) {
+	p.highlight(box{x - r, y - r, 2 * r, 2 * r}, r, accent)
+	p.icon(id, x, y, accent)
+}
+
+func (p *painter) keycap(right, mid int, label string, fg ink) int {
+	w := p.width(&p.small, label) + 12
+	b := box{right - w, mid - 10, w, 20}
+	p.buttonFace(b, 4, p.bg.mix(p.fg, 10), false)
+	p.note(b.x+6, mid+4, label, fg)
+	return w
+}
+
+func (p *painter) divider(x, y, w int) {
+	p.fill(x, y, w, 1, ink(0).opacity(45))
+	p.fill(x, y+1, w, 1, ink(0xffffff).opacity(26))
+}

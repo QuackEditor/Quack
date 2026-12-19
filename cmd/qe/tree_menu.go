@@ -6,12 +6,15 @@ type treeMenu struct {
 	selected int
 }
 
-var treeActions = [...]struct{ mode, label string }{
-	{"newFile", "New file"},
-	{"newFolder", "New folder"},
-	{"rename", "Rename"},
-	{"duplicate", "Duplicate"},
-	{"delete", "Delete"},
+var treeActions = [...]struct {
+	mode, label string
+	icon        symbol
+}{
+	{"newFile", "New file", iconNewFile},
+	{"newFolder", "New folder", iconNewFolder},
+	{"rename", "Rename", iconRename},
+	{"duplicate", "Duplicate", iconDuplicate},
+	{"delete", "Delete", iconTrash},
 }
 
 func (m *treeMenu) count() int {
@@ -34,7 +37,7 @@ func (a *app) treeMenuLayout() treeMenuLayout {
 	}
 	rowH := min(30, (a.h-bar-gaps-6)/m.count())
 	h := m.count()*rowH + gaps
-	b := box{clamp(m.x, 6, a.w-190), clamp(m.y, bar, a.h-h-6), 184, h}
+	b := box{clamp(m.x, 6, a.w-206), clamp(m.y, bar, a.h-h-6), 200, h}
 	l := treeMenuLayout{panel: b}
 	y := b.y + 6
 	for i := 0; i < m.count(); i++ {
@@ -56,20 +59,22 @@ func (a *app) drawTreeMenu() {
 			break
 		}
 		action := treeActions[i]
-		fg, hover := a.fg, a.active
+		fg, glyph, accent := a.fg, a.dim, a.blue
 		if action.mode == "delete" {
-			fg, hover = a.red, a.red.opacity(25)
+			fg, glyph, accent = a.red, a.red, a.red
 		}
 		if i == m.selected {
-			a.rounded(r, 5, hover)
+			a.highlight(r, 6, accent)
+			glyph = accent
 		}
 		if action.mode == "rename" || action.mode == "delete" {
-			a.fill(r.x+6, r.y-5, r.w-12, 1, a.border)
+			a.divider(r.x+6, r.y-5, r.w-12)
 		}
 		if action.mode == "rename" {
-			a.note(r.x+r.w-29, r.y+r.h/2+4, "F2", a.dim)
+			a.keycap(r.x+r.w-9, r.y+r.h/2, "F2", a.dim)
 		}
-		a.text(r.x+10, r.y+r.h/2+5, action.label, fg)
+		a.icon(action.icon, r.x+18, r.y+r.h/2, glyph)
+		a.text(r.x+37, r.y+r.h/2+5, action.label, fg)
 	}
 }
 

@@ -76,6 +76,13 @@ func (a *app) sidebar() {
 	a.fill(0, 0, a.Width, bar, a.top)
 	a.drawLogo()
 	field := a.searchBox()
+	edge := a.border
+	if a.focus == "search" {
+		edge = a.blue
+	}
+	inset := clamp((bar-a.prefs.FontSize-8)/2, 2, 5)
+	field.y, field.h = inset, bar-2*inset
+	a.well(box{logoWidth + 1, field.y, a.Width - logoWidth - 7, field.h}, 8, edge, a.focus == "search")
 	ph, short, icon, tint := "Search project", "Search", iconSearch, a.dim
 	if a.quick {
 		ph, short, icon, tint = "Quick open", "Open", iconQuickOpen, a.blue
@@ -94,12 +101,12 @@ func (a *app) sidebar() {
 	}
 	a.inputBox(&a.search, field, ph, a.focus == "search")
 	if a.searchMode() {
+		if a.mx >= a.Width-32 && a.mx < a.Width && a.my >= 0 && a.my < bar {
+			a.buttonFace(box{a.Width - 29, bar/2 - 11, 22, 22}, 5, a.buttonBase(true), false)
+		}
 		a.icon(iconClose, a.Width-18, bar/2, a.dim)
 	}
 	a.fill(0, bar-1, a.Width, 1, a.border)
-	if a.focus == "search" {
-		a.fill(logoWidth, bar-2, a.Width-logoWidth, 2, a.blue)
-	}
 	s := a.sidebarList()
 	s.bound()
 	if a.naming != nil {
@@ -143,10 +150,9 @@ func (a *app) sidebar() {
 			selected = a.entries[idx].name == a.activeName()
 		}
 		if selected {
-			a.fill(0, y, a.Width, entryH, a.active)
-			a.fill(0, y, 2, entryH, a.blue)
+			a.highlight(box{3, y, a.Width - 8, entryH}, 5, a.blue)
 		} else if onRows && a.my >= max(bar, y) && a.my < min(bar+s.height, y+entryH) {
-			a.fill(0, y, a.Width, entryH, a.hover)
+			a.rounded(box{3, y, a.Width - 8, entryH}, 5, a.hover)
 		}
 		if searching {
 			v := a.results[i]
@@ -208,14 +214,16 @@ func (a *app) sidebar() {
 	}
 	a.shiftY = scrollShift{}
 	if s.count == 0 {
-		label := "Empty folder"
+		label, icon := "Empty folder", iconInfo
 		if searching {
-			label = "No matches"
+			label, icon = "No matches", iconSearch
 			if a.output != nil || !a.startSearch.IsZero() {
-				label = "Searching…"
+				label, icon = "Searching…", iconClock
 			}
 		}
-		a.label(&a.files, 15, bar+treePad+entryH/2+a.fileBaseline, label, a.dim)
+		mid := bar + treePad + entryH/2
+		a.icon(icon, 19, mid, a.dim)
+		a.label(&a.files, 36, mid+a.fileBaseline, a.fitName(&a.files, label, a.Width-44), a.dim)
 	}
 	if y, thumb := s.thumb(); thumb > 0 {
 		col := a.thumb
@@ -227,8 +235,10 @@ func (a *app) sidebar() {
 	if searching && a.searchInfo != "" {
 		top := bar + s.height
 		a.clip = box{0, top, a.Width, a.contentBottom() - top}
-		a.fill(0, top, a.Width, a.contentBottom()-top, a.top)
-		a.label(&a.files, 8, (a.contentBottom()+top)/2+a.fileBaseline, a.searchInfo, a.gold)
+		mid := (a.contentBottom() + top) / 2
+		a.well(box{5, top + 2, a.Width - 10, a.contentBottom() - top - 4}, 6, a.border, false)
+		a.icon(iconInfo, 20, mid, a.gold)
+		a.label(&a.files, 34, mid+a.fileBaseline, a.fitName(&a.files, a.searchInfo, a.Width-48), a.gold)
 	}
 	a.full()
 	a.fill(a.Width-1, 0, 1, a.h, a.border)
@@ -255,7 +265,7 @@ func (a *app) missingFilePanel(t *tab, bottom int) {
 		b.y = bar + (bottom-bar-b.h)/2
 	}
 	a.panel(b, 9)
-	a.icon(iconFile, b.x+21, b.y+20, a.red)
+	a.badge(b.x+20, b.y+20, 12, iconFile, a.red)
 	a.text(b.x+39, b.y+25, missingFileTitle, a.red)
 	if t.doc == nil {
 		a.text(b.x+39, b.y+49, a.fitName(&a.ui, t.Name, b.w-54), a.fg)
@@ -273,61 +283,101 @@ func (a *app) overlay() {
 	} else if a.dialog == "goto" {
 		a.gotoPanel(a.dialogLayout())
 	} else if a.dialog == "conflict" {
-		w := min(a.w-16, 625)
-		r := box{a.w - w - 8, bar + 7, w, 82}
-		a.fill(r.x-1, r.y-1, r.w+2, r.h+2, a.thumb)
-		a.fill(r.x, r.y, r.w, r.h, a.pane)
-		a.clip = r
-		if d := a.doc(); d != nil && len(d.conflict) > 0 {
-			a.text(r.x+14, r.y+27, fmt.Sprintf("Unresolved edit at byte %d   %q", d.conflict[0].At, string(d.conflict[0].Add)), a.gold)
-			action := "Insert"
-			if d.binary() {
-				action = "Overwrite"
-			}
-			a.text(r.x+14, r.y+60, "C   Copy      I   "+action+" at cursor      D   Discard      Esc   Cancel", a.blue)
-		}
-		a.full()
+		a.conflictPanel()
 	}
-	s := a.notice
+	a.drawNotice()
+}
+
+func (a *app) conflictPanel() {
+	d := a.doc()
+	if d == nil || len(d.conflict) == 0 {
+		return
+	}
+	w := min(a.w-16, 625)
+	r := box{a.w - w - 8, bar + 7, w, 82}
+	a.panel(r, 10)
+	a.clip = r
+	a.badge(r.x+24, r.y+23, 12, iconWarning, a.gold)
+	title := fmt.Sprintf("Unresolved edit at byte %d   %.64q", d.conflict[0].At, d.conflict[0].Add)
+	a.text(r.x+46, r.y+28, a.fitName(&a.ui, title, r.w-60), a.fg)
+	a.divider(r.x+14, r.y+42, r.w-28)
+	action := "Insert"
+	if d.binary() {
+		action = "Overwrite"
+	}
+	x := r.x + 14
+	for _, item := range []struct{ key, label string }{
+		{"C", "Copy"}, {"I", action + " at cursor"}, {"D", "Discard"}, {"Esc", "Cancel"},
+	} {
+		x += a.width(&a.small, item.key) + 12
+		a.keycap(x, r.y+61, item.key, a.blue)
+		x = a.note(x+7, r.y+65, item.label, a.fg) + 18
+	}
+	a.full()
+}
+
+func (a *app) drawNotice() {
+	t := a.current()
+	s, id := a.notice, a.noticeIcon
 	if a.naming != nil && a.naming.problem != "" {
-		s = a.naming.problem
+		s, id = a.naming.problem, iconWarning
 	}
 	if s == "" && a.saving != nil {
-		s = "Saving…"
+		s, id = "Saving…", iconClock
 	}
 	if s == "" && a.copying != nil {
-		s = "Copying…"
+		s, id = "Copying…", iconClock
 	}
-	c := a.fg
-	if t := a.current(); t != nil && s == "" {
+	if t != nil && s == "" {
 		if t.problem != "" && !t.missing {
-			s = t.problem
-			c = a.red
+			s, id = t.problem, iconWarning
 		} else if t.doc != nil && len(t.doc.conflict) > 0 {
-			s = "Unresolved edits   Ctrl Shift R"
-			c = a.gold
+			s, id = "Unresolved edits   Ctrl+Shift+R", iconWarning
 		} else if t.doc != nil && t.doc.src.ready != nil {
-			s = "Indexing…"
-			c = a.dim
+			s, id = "Indexing…", iconClock
 		}
 	}
-	if s != "" {
-		bottom := a.contentBottom()
-		if a.dialog == "goto" || a.findOpen() && a.findBottom {
-			bottom = a.dialogLayout().panel.y
-		}
-		if s == missingFileTitle {
-			if t := a.current(); t != nil && t.missing && t.doc != nil {
-				a.missingFilePanel(t, bottom)
-			}
-			return
-		}
-		x := max(2, a.w-34-a.width(&a.ui, s))
-		y := bottom - 39
-		a.fill(x, y, a.w-x-8, 31, a.active)
-		a.text(x+10, y+21, s, c)
+	if s == "" {
+		return
 	}
+	bottom := a.contentBottom()
+	if a.dialog == "goto" || a.findOpen() && a.findBottom {
+		bottom = a.dialogLayout().panel.y
+	}
+	if a.status.menu {
+		bottom = min(bottom, a.indentLayout().panel.y)
+	}
+	if s == missingFileTitle {
+		if t != nil && t.missing && t.doc != nil {
+			a.missingFilePanel(t, bottom)
+		}
+		return
+	}
+	accent := a.blue
+	switch id {
+	case iconCheck:
+		accent = a.teal
+	case iconWarning:
+		accent = a.red
+	}
+	// If there is no document to draw, show its load error in the
+	// empty editor instead of duplicating it in a corner notification.
+	center := t != nil && t.doc == nil && s == t.problem
+	space := a.w
+	if center {
+		space -= a.Width
+	}
+	s = a.fitName(&a.ui, s, space-84)
+	w := a.width(&a.ui, s) + 58
+	b := box{a.w - w - 12, max(bar, bottom-54), w, 42}
+	if center {
+		b.x, b.y = a.Width+(space-w)/2, bar+(bottom-bar-b.h)/2
+	}
+	a.panel(b, 11)
+	a.badge(b.x+21, b.y+21, 12, id, accent)
+	a.text(b.x+42, b.y+26, s, a.fg)
 }
+
 func (a *app) render() {
 	a.hasCaret, a.splitFrame = false, false
 	a.w, a.h = a.win.size()

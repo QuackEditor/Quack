@@ -147,7 +147,7 @@ func (a *app) find(replace, all bool) {
 				d.apply(ops, false)
 				a.editDone()
 			}
-			a.message(strconv.Itoa(len(ops)) + " replacements")
+			a.notify(iconCheck, strconv.Itoa(len(ops))+" replacements")
 			return
 		}
 		if c.hi()-c.lo() == len(q) && string(d.root.read(c.lo(), c.hi())) == s {
@@ -270,7 +270,7 @@ func (a *app) modalKey(e event) bool {
 			} else {
 				copyText(string(item.Add))
 			}
-			a.message("Edit copied")
+			a.notify(iconCheck, "Edit copied")
 		case "I", "D":
 			if e.key == "I" && d.binary() {
 				if !a.overwriteBytes(item.Add) {
@@ -593,7 +593,7 @@ func (a *app) key(e event) {
 			a.typeBytes(clipboard())
 		case e.ctrl && k == "C":
 			if text, err := d.hexSelection(); err != nil {
-				a.message(err.Error())
+				a.notify(iconWarning, err.Error())
 			} else {
 				copyText(text)
 			}
@@ -632,7 +632,7 @@ func (a *app) key(e event) {
 			}
 		case "D":
 			if err := d.nextOccurrence(); err != nil {
-				a.message(err.Error())
+				a.notify(iconWarning, err.Error())
 			}
 			a.reveal()
 		case "/":

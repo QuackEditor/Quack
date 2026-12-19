@@ -190,16 +190,6 @@ func (a *app) dialogAction(id dialogPart) {
 	}
 }
 
-func (a *app) panel(b box, r int) {
-	shadow := b
-	shadow.y += 4
-	for i := 9; i >= 1; i-- {
-		a.rounded(shadow.inset(-i), r+i, ink(0).opacity(uint8(3*(10-i)/2)))
-	}
-	a.rounded(b, r, a.border)
-	a.rounded(b.inset(1), r-1, a.bg)
-}
-
 func (a *app) disabledPart(id dialogPart) bool {
 	if a.trashing() {
 		return true
@@ -213,27 +203,29 @@ func (a *app) disabledPart(id dialogPart) bool {
 
 func (a *app) dialogButton(id dialogPart, b box, label string) {
 	disabled := a.disabledPart(id)
-	bg, fg := a.fg.opacity(22), a.fg
+	over := !disabled && b.has(a.mx, a.my)
+	bg, fg := a.buttonBase(over), a.fg
 	switch id {
-	case closeSave, jumpLine:
+	case closeSave, jumpLine, replaceOne:
 		bg, fg = a.blue, a.bg
+		if over {
+			bg = bg.mix(a.fg, 42)
+		}
 	case closeDiscard, moveToTrash:
-		bg, fg = a.red.opacity(25), a.red
+		bg, fg = a.bg.mix(a.red, 35), a.red
+		if over {
+			bg, fg = a.red, a.bg
+		}
 	}
 	if a.confirming() && a.closeFocus == id && id != closeSave && !disabled {
 		a.rounded(b.inset(-3), 9, a.blue)
 		a.rounded(b.inset(-1), 7, a.bg)
 	}
 	if disabled {
-		bg, fg = a.fg.opacity(22), a.muted
-	}
-	a.rounded(b, 6, bg)
-	if !disabled && b.has(a.mx, a.my) {
-		overlay := a.fg.opacity(24)
-		if a.dialogPressed == id {
-			overlay = a.fg.opacity(46)
-		}
-		a.rounded(b, 6, overlay)
+		a.well(b, 6, a.border, false)
+		fg = a.muted
+	} else {
+		a.buttonFace(b, 6, bg, over && a.dialogPressed == id)
 	}
 	a.text(b.x+(b.w-a.width(&a.ui, label))/2, b.y+b.h/2+5, label, fg)
 }
@@ -250,10 +242,8 @@ func (a *app) dialogField(l dialogLayout, id dialogPart, placeholder string) {
 		if a.dialog == "goto" && f.text != "" && a.disabledPart(jumpLine) {
 			edge = a.red
 		}
-		a.rounded(b.inset(-2), 8, edge.opacity(35))
 	}
-	a.rounded(b, 6, edge)
-	a.rounded(b.inset(1), 5, a.top)
+	a.well(b, 6, edge, focused)
 	text := l.textBox(id)
 	if text.x-b.x > 10 {
 		a.icon(iconSearch, b.x+17, b.y+b.h/2, a.dim)
@@ -265,13 +255,12 @@ func (a *app) dialogIcon(id dialogPart, b box, icon symbol) {
 	color := a.dim
 	if a.disabledPart(id) {
 		color = a.muted.opacity(155)
-	} else if b.has(a.mx, a.my) {
-		color = a.fg
-		bg := a.fg.opacity(28)
-		if a.dialogPressed == id {
-			bg = a.fg.opacity(50)
+	} else {
+		over := b.has(a.mx, a.my)
+		if over || id == prevMatch || id == nextMatch {
+			color = a.fg
+			a.buttonFace(b.inset(1), 6, a.buttonBase(over), over && a.dialogPressed == id)
 		}
-		a.rounded(b, 6, bg)
 	}
 	a.icon(icon, b.x+b.w/2, b.y+b.h/2, color)
 }
@@ -364,7 +353,9 @@ func (a *app) drawConfirmation(l dialogLayout) {
 	prefix, suffix := "Save changes to “", "”?"
 	name := filepath.Base(a.activeName())
 	hint := "Closing without saving will discard your changes."
+	id, accent := iconSave, a.blue
 	if a.dialog == "trash" {
+		id, accent = iconTrash, a.red
 		prefix, suffix = "Move “", "” to Trash?"
 		name = a.trash.name
 		hint = "You can restore this file from the system Trash."
@@ -375,9 +366,11 @@ func (a *app) drawConfirmation(l dialogLayout) {
 		}
 	}
 	name = strings.ReplaceAll(name, "\n", " ")
-	name = a.fitName(&a.dialogTitle, name, b.w-46-a.width(&a.dialogTitle, prefix+suffix))
-	a.label(&a.dialogTitle, b.x+22, b.y+39, prefix+name+suffix, a.fg)
+	a.badge(b.x+36, b.y+33, 15, id, accent)
+	name = a.fitName(&a.dialogTitle, name, b.w-84-a.width(&a.dialogTitle, prefix+suffix))
+	a.label(&a.dialogTitle, b.x+61, b.y+39, prefix+name+suffix, a.fg)
 	a.text(b.x+22, b.y+68, hint, a.dim)
+	a.divider(b.x+20, b.y+85, b.w-40)
 	a.dialogButton(closeCancel, l.parts[closeCancel], "Cancel")
 	if a.dialog == "trash" {
 		label := "Move to Trash"

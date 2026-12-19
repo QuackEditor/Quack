@@ -26,6 +26,15 @@ const (
 	iconMinus
 	iconDeletion
 	iconBranch
+	iconNewFile
+	iconNewFolder
+	iconRename
+	iconDuplicate
+	iconTrash
+	iconSave
+	iconInfo
+	iconWarning
+	iconClock
 	iconDuck
 	iconBeak
 	iconWelcomeDuck
@@ -58,7 +67,8 @@ func iconMask(id symbol, dpi scale) *image.Alpha {
 	s := float64(dpi)
 	pen := 1.45 * s
 	center := float64(size / 2)
-	if id == iconFile || id == iconMaximize || id == iconMinimize || id == iconRestore {
+	switch id {
+	case iconFile, iconMaximize, iconMinimize, iconRestore, iconNewFile, iconNewFolder, iconDuplicate, iconTrash, iconSave:
 		// Align the edges of straight strokes to whole device pixels.
 		pen = math.Max(1, math.Round(1.15*s))
 		center += math.Mod(pen, 2) / 2
@@ -130,6 +140,42 @@ func iconMask(id symbol, dpi scale) *image.Alpha {
 		stroke(-1, -5, -6, 0, -1, 5)
 	case iconCheck:
 		stroke(-5, 0, -1, 4, 5, -4)
+	case iconNewFile:
+		stroke(1, 7, -5, 7, -5, -7, 1, -7, 5, -3, 5, -1)
+		stroke(1, -7, 1, -3, 5, -3)
+		stroke(5, 1, 5, 7)
+		stroke(2, 4, 8, 4)
+	case iconNewFolder:
+		stroke(0, 5, -7, 5, -7, -5, -2, -5, 0, -3, 7, -3, 7, 0)
+		stroke(5, 1, 5, 7)
+		stroke(2, 4, 8, 4)
+	case iconRename:
+		stroke(-6, 6, -5, 2, 4, -7, 7, -4, -2, 5, -6, 6)
+		stroke(2, -5, 5, -2)
+		stroke(1, 6, 7, 6)
+	case iconDuplicate:
+		stroke(-4, 3, -6, 3, -6, -6, 3, -6, 3, -4)
+		stroke(-2, -2, 6, -2, 6, 6, -2, 6, -2, -2)
+	case iconTrash:
+		stroke(-7, -4, 7, -4)
+		stroke(-2, -4, -2, -7, 2, -7, 2, -4)
+		stroke(-5, -4, -4, 6, 4, 6, 5, -4)
+		stroke(-1.5, -1, -1.5, 3)
+		stroke(1.5, -1, 1.5, 3)
+	case iconSave:
+		stroke(-6, -6, 3, -6, 6, -3, 6, 6, -6, 6, -6, -6)
+		stroke(-3, -6, -3, -2, 2, -2, 2, -6)
+		stroke(-3, 6, -3, 1, 3, 1, 3, 6)
+	case iconInfo:
+		stroke(-1, -1, 0, -1, 0, 4)
+		stroke(-2, 4, 2, 4)
+		cover(func(x, y float64) float64 { return math.Hypot(x-center, y-coord(-4)) - s })
+	case iconWarning:
+		stroke(0, -5, 0, 1)
+		cover(func(x, y float64) float64 { return math.Hypot(x-center, y-coord(4)) - s })
+	case iconClock:
+		cover(func(x, y float64) float64 { return math.Abs(math.Hypot(x-center, y-center)-6*s) - pen/2 })
+		stroke(0, -3, 0, 0, 3, 2)
 	case iconBranch:
 		stroke(-4, -3, -4, 3)
 		stroke(-4, 3, -2, 1, 2, 0, 4, -2, 4, -3)

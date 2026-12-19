@@ -71,8 +71,6 @@ func (a *app) codeView() {
 		if t := a.current(); t != nil {
 			if t.missing {
 				a.missingFilePanel(t, a.contentBottom())
-			} else {
-				a.text(a.Width+20, bar+40, t.problem, a.red)
 			}
 			return
 		}
@@ -83,7 +81,7 @@ func (a *app) codeView() {
 		for i, s := range []string{"Open file", "Search project", "Find in file"} {
 			baseline := y + 42 + i*30
 			a.text(x-106, baseline, s, a.dim)
-			a.text(x+24, baseline, []string{"Ctrl P", "Ctrl Shift F", "Ctrl F"}[i], a.muted)
+			a.keycap(x+106, baseline-5, []string{"Ctrl+P", "Ctrl+Shift+F", "Ctrl+F"}[i], a.dim)
 		}
 		return
 	}

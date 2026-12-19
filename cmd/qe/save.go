@@ -103,11 +103,11 @@ func (a *app) finishSave(wait bool) bool {
 	}
 	a.scheduleSearch()
 	if len(failures) != 0 {
-		a.message(strings.Join(failures, " · "))
+		a.notify(iconWarning, strings.Join(failures, " · "))
 	} else if len(batch.items) == 1 {
-		a.message("Saved")
+		a.notify(iconCheck, "Saved")
 	} else {
-		a.message(fmt.Sprintf("Saved %d files", len(batch.items)))
+		a.notify(iconCheck, fmt.Sprintf("Saved %d files", len(batch.items)))
 	}
 	if t := batch.closeAfter; t != nil && !t.dirty() && t == a.current() {
 		a.removeTab(a.Active, true)

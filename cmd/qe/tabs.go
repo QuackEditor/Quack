@@ -202,7 +202,7 @@ func (a *app) drawTab(b tabArea, hover bool) {
 	close := b.closeBox()
 	cx := close.x + close.w/2
 	if hover && close.has(a.mx, a.my) {
-		a.rounded(close, 5, a.fg.opacity(35))
+		a.buttonFace(close, 5, a.buttonBase(true), false)
 		a.icon(iconClose, cx, tabMid, a.fg)
 	} else if t.dirty() {
 		a.icon(iconDot, cx, tabMid, a.blue)

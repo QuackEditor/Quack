@@ -61,6 +61,7 @@ type app struct {
 	gesture                    scrollGesture
 	grab, dragButton           int
 	notice                     string
+	noticeIcon                 symbol
 	until, checkpoint          time.Time
 	paint, quit, focused       bool
 	trace                      bool
@@ -83,7 +84,7 @@ func (a *app) rebuild() {
 	list = func(parent string, depth int) {
 		items, e := os.ReadDir(filepath.Join(a.root, parent))
 		if e != nil {
-			a.message(e.Error())
+			a.notify(iconWarning, e.Error())
 			return
 		}
 		sort.SliceStable(items, func(i, j int) bool { return items[i].IsDir() && !items[j].IsDir() })
@@ -111,8 +112,9 @@ func (a *app) rebuild() {
 	}
 	a.paint = true
 }
-func (a *app) message(s string) {
-	a.notice = s
+func (a *app) message(s string) { a.notify(iconInfo, s) }
+func (a *app) notify(id symbol, s string) {
+	a.noticeIcon, a.notice = id, s
 	a.until = time.Now().Add(4 * time.Second)
 	a.paint = true
 }
@@ -145,9 +147,9 @@ func (a *app) openMode(name string, preview bool) {
 	a.opened = time.Now()
 	if e := a.loadTab(t); e != nil {
 		if t.missing {
-			a.message(name + " · " + missingFileTitle)
+			a.notify(iconWarning, name+" · "+missingFileTitle)
 		} else {
-			a.message(e.Error())
+			a.notify(iconWarning, e.Error())
 		}
 		a.opened = time.Time{}
 		return
@@ -210,9 +212,9 @@ func (a *app) showTab(i int) {
 	if t.missing {
 		a.message(missingFileTitle)
 	} else if err != nil {
-		a.message(err.Error())
+		a.notify(iconWarning, err.Error())
 	} else if len(t.doc.conflict) > 0 {
-		a.message("Unresolved edits · Ctrl+Shift+R to review")
+		a.notify(iconWarning, "Unresolved edits · Ctrl+Shift+R to review")
 	}
 	a.paint = true
 }
@@ -250,7 +252,7 @@ func (a *app) removeTab(i int, discard bool) {
 }
 func (a *app) store() bool {
 	if e := a.persist(); e != nil {
-		a.message("Could not save session · " + e.Error())
+		a.notify(iconWarning, "Could not save session · "+e.Error())
 		return false
 	}
 	a.checkpoint = time.Time{}
@@ -314,7 +316,7 @@ func (a *app) checkTab(t *tab, refresh bool) {
 	}
 	a.scheduleSearch()
 	if len(t.doc.conflict) > 0 {
-		a.message("Unresolved edits · Ctrl+Shift+R to review")
+		a.notify(iconWarning, "Unresolved edits · Ctrl+Shift+R to review")
 	}
 }
 func (a *app) editDone() {
@@ -554,12 +556,12 @@ func (a *app) tick() {
 	case err := <-a.openResult:
 		a.openResult = nil
 		if err != nil {
-			a.message("Could not open in the default app · " + err.Error())
+			a.notify(iconWarning, "Could not open in the default app · "+err.Error())
 		}
 	case err := <-a.writing:
 		a.writing = nil
 		if err != nil {
-			a.message("Draft checkpoint failed · " + err.Error())
+			a.notify(iconWarning, "Draft checkpoint failed · "+err.Error())
 			a.checkpoint = now.Add(5 * time.Second)
 		}
 	default:
@@ -576,7 +578,7 @@ func (a *app) tick() {
 		if done, e := d.pollIndex(); done {
 			a.paint = true
 			if e != nil {
-				a.message(e.Error())
+				a.notify(iconWarning, e.Error())
 			}
 			if d.pending >= 0 {
 				if d == a.doc() {

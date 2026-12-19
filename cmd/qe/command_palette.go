@@ -204,6 +204,7 @@ func (a *app) drawCommands() {
 	b := l.panel
 	a.full()
 	a.panel(b, 12)
+	a.well(box{b.x + 10, b.y + 9, b.w - 20, 34}, 7, a.blue, true)
 	a.icon(iconRight, b.x+21, b.y+25, a.blue)
 	a.inputBox(&p.field, l.field, "Type a command", true)
 	n := len(p.matches)
@@ -212,7 +213,7 @@ func (a *app) drawCommands() {
 		count = strconv.Itoa(p.selected+1) + " / " + count
 	}
 	a.note(b.x+b.w-18-a.width(&a.small, count), b.y+29, count, a.dim)
-	a.fill(b.x+12, b.y+49, b.w-24, 1, a.border)
+	a.divider(b.x+12, b.y+49, b.w-24)
 	if n == 0 {
 		a.text(l.list.x+12, l.list.y+21, "No matching commands", a.dim)
 		return
@@ -223,15 +224,12 @@ func (a *app) drawCommands() {
 		r := box{l.list.x, l.list.y + j*commandHeight, l.list.w, commandHeight}
 		keyColor := a.dim
 		if i == p.selected {
-			a.rounded(r, 6, a.active)
+			a.highlight(r, 6, a.blue)
 			keyColor = a.blue
 		}
 		width := r.w - 24
 		if key := c.shortcut(); key != "" {
-			w := a.width(&a.small, key) + 12
-			x := r.x + r.w - 10 - w
-			a.rounded(box{x, r.y + 6, w, 20}, 4, a.fg.opacity(14))
-			a.note(x+6, r.y+20, key, keyColor)
+			w := a.keycap(r.x+r.w-10, r.y+16, key, keyColor)
 			width -= w + 10
 		}
 		a.text(r.x+12, r.y+21, a.fitName(&a.ui, c.name, width), a.fg)

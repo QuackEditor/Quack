@@ -227,8 +227,10 @@ func (a *app) runCommand(c command) {
 		text, msg := a.matchingPaths()
 		if text != "" {
 			copyText(text)
+			a.notify(iconCheck, msg)
+		} else {
+			a.message(msg)
 		}
-		a.message(msg)
 	case toggleChange:
 		a.toggleChange()
 	case nextChangedFile, prevChangedFile:
@@ -239,7 +241,7 @@ func (a *app) runCommand(c command) {
 		a.openExternal(filepath.Dir(d.path))
 	case copyPath:
 		copyText(d.path)
-		a.message("Absolute path copied")
+		a.notify(iconCheck, "Absolute path copied")
 	case closeSaved:
 		a.closeSavedTabs()
 	case openCopied:
@@ -254,12 +256,12 @@ func (a *app) runCommand(c command) {
 			err := d.installIndex(<-d.src.ready)
 			a.finishJump(d, err)
 			if err != nil {
-				a.message(err.Error())
+				a.notify(iconWarning, err.Error())
 				return
 			}
 		}
 		copyText(a.fileLocation())
-		a.message("File location copied")
+		a.notify(iconCheck, "File location copied")
 	case matchBracket:
 		a.jumpBracket()
 	case removeCursor:
@@ -282,7 +284,7 @@ func (a *app) runCommand(c command) {
 			err = d.lineCommand(c.id)
 		}
 		if err != nil {
-			a.message(err.Error())
+			a.notify(iconWarning, err.Error())
 		} else if version != d.version {
 			a.editDone()
 		} else {

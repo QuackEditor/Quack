@@ -46,7 +46,7 @@ func (a *app) promptTrash(item entry) {
 	_, info, err := trashTarget(a.root, item.name)
 	if err != nil || info.IsDir() != item.dir {
 		a.rebuild()
-		a.message("This item has changed or is no longer available")
+		a.notify(iconWarning, "This item has changed or is no longer available")
 		return
 	}
 	a.selectEntry(item.name)
@@ -80,7 +80,7 @@ func (a *app) finishTrash() {
 		a.trash, a.dialog, a.focus = nil, "", "tree"
 		a.rebuild()
 		if err != nil {
-			a.message(err.Error())
+			a.notify(iconWarning, err.Error())
 			return
 		}
 		// Keep open buffers and drafts available, including unloaded tabs.
@@ -91,7 +91,7 @@ func (a *app) finishTrash() {
 		}
 		a.git.requested = true
 		a.scheduleSearch()
-		a.message("Moved to Trash")
+		a.notify(iconCheck, "Moved to Trash")
 	default:
 	}
 }

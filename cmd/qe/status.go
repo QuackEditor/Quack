@@ -157,12 +157,11 @@ func (a *app) drawStatus() {
 	t := a.current()
 	s.fileInfo(d)
 	label := func(b box, text string, color ink, active bool) {
-		if active || !s.menu && b.has(a.mx, a.my) && !a.confirming() {
-			a.rounded(b.inset(2), 5, a.hover)
-			color = a.fg
-			if active {
-				color = a.blue
-			}
+		if active {
+			a.highlight(b.inset(2), 5, a.blue)
+			color = a.blue
+		} else if !s.menu && b.has(a.mx, a.my) && !a.confirming() {
+			a.buttonFace(b.inset(2), 5, a.buttonBase(true), false)
 		}
 		a.note(b.x+10, mid+4, text, color)
 	}
@@ -239,8 +238,8 @@ func (a *app) drawStatus() {
 	name := a.fitName(&a.small, t.Name, max(0, space-measure(info)-64))
 	s.path = box{left, top, max(measure(name), measure("Copied")) + 40, statusHeight}
 	a.clip = box{0, top, right, statusHeight}
-	if !s.menu && s.path.has(a.mx, a.my) {
-		a.rounded(s.path.inset(2), 5, a.hover)
+	if !s.menu && s.path.has(a.mx, a.my) && !a.confirming() {
+		a.buttonFace(s.path.inset(2), 5, a.buttonBase(true), false)
 	}
 	if s.copied {
 		a.icon(iconCheck, left+17, mid, a.blue)
@@ -311,6 +310,7 @@ func (a *app) drawIndentMenu() {
 	p := l.panel
 	a.panel(p, 10)
 	a.text(p.x+16, p.y+28, "Indentation", a.fg)
+	a.divider(p.x+16, p.y+92, p.w-32)
 	a.note(p.x+16, p.y+113, "Tab size", a.dim)
 	d := a.doc()
 	hover := l.hit(a.mx, a.my)
@@ -329,18 +329,18 @@ func (a *app) drawIndentMenu() {
 		default:
 			name, active = strconv.Itoa(i-indentFirst+1), d.indent.size() == i-indentFirst+1
 		}
-		bg, fg := a.pane, a.dim
+		over := hover == i || a.status.focus == i
+		fg := a.fg
 		if active {
-			bg, fg = a.active, a.blue
-		}
-		if hover == i || a.status.focus == i {
-			if active {
-				bg = a.selection
-			} else {
-				bg, fg = a.hover, a.fg
+			bg := a.blue
+			if over {
+				bg = bg.mix(a.fg, 42)
 			}
+			a.buttonFace(b, 6, bg, false)
+			fg = a.bg
+		} else {
+			a.buttonFace(b, 6, a.buttonBase(over), false)
 		}
-		a.rounded(b, 6, bg)
 		cx, cy := b.x+b.w/2, b.y+b.h/2
 		if i == indentAuto {
 			if active {

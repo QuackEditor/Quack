@@ -50,7 +50,9 @@ type painter struct {
 	monoName                   string
 	icons                      [iconCount]box
 	disks                      [24]box
+	lights                     map[lightProfile]box
 	tabMask, selectionMask     box
+	panelShadow                box
 	cw, lh                     int
 	list                       []quad
 	blink                      caretBlink
@@ -140,8 +142,10 @@ func (p *painter) resetAtlas() {
 	clear(p.emojis)
 	clear(p.icons[:])
 	clear(p.disks[:])
+	clear(p.lights)
 	p.tabMask = box{}
 	p.selectionMask = box{}
+	p.panelShadow = box{}
 }
 func (p *painter) glyph(f *face, r rune) glyph {
 	if g, ok := f.glyphs[r]; ok {

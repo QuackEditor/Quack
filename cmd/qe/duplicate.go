@@ -69,7 +69,7 @@ func (a *app) finishCopy() {
 		a.scheduleSearch()
 	}
 	if err != nil {
-		a.message("Could not duplicate " + filepath.Base(j.source) + " · " + err.Error())
+		a.notify(iconWarning, "Could not duplicate "+filepath.Base(j.source)+" · "+err.Error())
 		return
 	}
 	// If the user has moved on, leave their selection and focus alone.

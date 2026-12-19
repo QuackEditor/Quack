@@ -141,8 +141,7 @@ func (a *app) hunkRow(row, y, baseline int, horizontal scrollShift) {
 	x, w := a.Width+1, a.codeRight()-a.Width-1
 	if row == h.line {
 		mid := y + a.lh/2
-		a.fill(x, y, w, a.lh, a.top)
-		a.fill(x, y, w, 1, a.thumb)
+		a.buttonFace(box{x + 3, y, w - 6, a.lh}, 5, a.top, false)
 		a.icon(iconBranch, x+17, mid, a.dim)
 		at := a.note(x+34, mid+4, "HEAD → Editor", a.fg) + 16
 		if h.removed > 0 {
@@ -154,6 +153,8 @@ func (a *app) hunkRow(row, y, baseline int, horizontal scrollShift) {
 		color := a.dim
 		if a.mx >= x && a.mx < x+w && a.my >= y && a.my < y+a.lh {
 			color = a.fg
+			h := min(20, a.lh)
+			a.highlight(box{x + w - 25, mid - h/2, 20, h}, 5, a.blue)
 		}
 		a.icon(iconClose, x+w-15, mid, color)
 		return

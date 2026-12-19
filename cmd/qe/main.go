@@ -192,7 +192,7 @@ func newApp(s *session, file string, maximized, fullscreen bool) (*app, error) {
 		var err error
 		a.prefs, err = loadPreferences()
 		if err != nil {
-			a.message("Could not read settings · " + err.Error())
+			a.notify(iconWarning, "Could not read settings · "+err.Error())
 		}
 		a.setFontBase(a.prefs.FontSize)
 		a.rebuild()

@@ -174,8 +174,7 @@ func (a *app) drawNaming() {
 	if a.naming.problem != "" {
 		border = a.red
 	}
-	a.rounded(b, 4, border)
-	a.rounded(b.inset(1), 3, a.bg)
+	a.well(b, 4, border, true)
 	a.inputBox(&a.field, b.inset(2), "", true)
 }
 

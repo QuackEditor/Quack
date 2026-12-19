@@ -148,10 +148,14 @@ func (a *app) hexView(d *document) {
 	}
 	width := a.width(&a.ui, "Open")
 	x := open.x + (open.w-width)/2
-	a.text(x, baseline, "Open", a.blue)
+	h := min(s.inset-4, 28)
+	face := box{open.x + 1, bar + (s.inset-h)/2, open.w - 2, h}
 	if a.drag == "" && open.has(a.mx, a.my) {
-		a.fill(x, baseline+3, width, 1, a.blue)
+		a.highlight(face, 6, a.blue)
+	} else {
+		a.buttonFace(face, 6, a.buttonBase(false), false)
 	}
+	a.text(x, baseline, "Open", a.blue)
 	for i := 0; i < g.cols; i++ {
 		color := a.muted
 		if i == at%g.cols {

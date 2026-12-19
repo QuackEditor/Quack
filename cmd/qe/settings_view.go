@@ -7,26 +7,6 @@ import (
 
 const fontRow = 30
 
-// Rounded controls share a small disk per radius in the glyph atlas.
-func (p *painter) rounded(b box, r int, c ink) {
-	disk := p.disks[r]
-	if disk.w == 0 {
-		disk = p.cacheMask(diskMask(p.px(r), false))
-		p.disks[r] = disk
-	}
-	d := p.drawRect(b)
-	n := disk.w / 2
-	p.emit(d.x+n, d.y, d.w-2*n, d.h, -1, 0, c)
-	for i := 0; i <= 1; i++ {
-		x := d.x + i*(d.w-n)
-		p.emit(x, d.y+n, n, d.h-2*n, -1, 0, c)
-		p.emit(x, d.y, n, n, disk.x+i*n, disk.y, c)
-		p.emit(x, d.y+d.h-n, n, n, disk.x+i*n, disk.y+n, c)
-	}
-}
-
-func (b box) inset(d int) box { return box{b.x + d, b.y + d, b.w - 2*d, b.h - 2*d} }
-
 func (a *app) control(id setting, b box) bool {
 	s := a.settings
 	s.controls = append(s.controls, settingControl{b, id})
@@ -44,8 +24,10 @@ func (a *app) settingsView() {
 	a.strip.drag = box{backEnd, 0, right - backEnd, bar}
 	a.win.setDragArea(a.strip.drag)
 	a.drawLogo()
-	col := a.dim
-	if a.settingsHit(a.mx, a.my) == backToEditor {
+	col := a.fg
+	back := a.settingsHit(a.mx, a.my) == backToEditor
+	a.buttonFace(box{logoWidth + 3, 6, backEnd - logoWidth - 6, bar - 12}, 7, a.buttonBase(back), s.pressed == backToEditor)
+	if back {
 		col = a.blue
 	}
 	a.icon(iconBack, logoWidth+23, bar/2, col)
@@ -83,14 +65,11 @@ func (a *app) settingsView() {
 	a.clip = box{0, bar, a.w, a.h - bar}
 	a.label(&a.heading, x, y+51, "Settings", a.fg)
 	r := box{x + w - 124, y + 25, 124, 34}
-	col = a.dim
-	if a.control(resetDefaults, r) {
-		a.rounded(r, 5, a.hover)
-		col = a.fg
-	}
-	a.text(r.x+10, r.y+22, "Reset defaults", col)
+	a.buttonFace(r, 7, a.buttonBase(a.control(resetDefaults, r)), s.pressed == resetDefaults)
+	a.text(r.x+(r.w-a.width(&a.ui, "Reset defaults"))/2, r.y+22, "Reset defaults", a.fg)
 	if s.problem != "" {
-		a.note(x, y+76, s.problem, a.red)
+		a.badge(x+11, y+71, 11, iconWarning, a.red)
+		a.note(x+29, y+76, a.fitName(&a.small, s.problem, w-29), a.red)
 	}
 	a.text(x, y+98, "Color theme", a.fg)
 	gap := 12
@@ -105,12 +84,12 @@ func (a *app) settingsView() {
 	stepW := clamp(w/4, 132, 180)
 	field := box{x, y + 264, w - 2*(stepW+gap), 38}
 	a.text(x, y+251, "Font family", a.fg)
-	edge := a.border
-	if a.control(fontFamily, field) || s.open {
-		edge = a.blue
+	over := a.control(fontFamily, field)
+	if s.open {
+		a.well(field, 7, a.blue, true)
+	} else {
+		a.buttonFace(field, 7, a.buttonBase(over), s.pressed == fontFamily)
 	}
-	a.rounded(field, 5, edge)
-	a.rounded(field.inset(1), 4, a.bg)
 	name := a.monoName
 	if name == "" {
 		name = "Default"
@@ -166,12 +145,12 @@ func (a *app) scrollSlider(b box) {
 	active := a.control(factorSlider, box{track.x - 10, b.y, track.w + 20, b.h})
 	x := track.x + int(math.Round(value*float64(track.w)))
 	y := b.y + b.h/2
-	a.fill(track.x, y-2, track.w, 4, a.thumb)
-	a.fill(track.x, y-2, x-track.x, 4, c)
+	a.well(box{track.x, y - 3, track.w, 6}, 3, a.thumb, false)
+	a.rounded(box{track.x, y - 2, x - track.x, 4}, 2, c)
 	if active || s.pressed == factorSlider {
-		a.rounded(box{x - 10, y - 10, 20, 20}, 10, c)
+		a.rounded(box{x - 12, y - 12, 24, 24}, 12, c.opacity(75))
 	}
-	a.rounded(box{x - 7, y - 7, 14, 14}, 7, a.fg)
+	a.buttonFace(box{x - 9, y - 9, 18, 18}, 9, c, s.pressed == factorSlider)
 	a.stepper(steps, factorDown, "", strconv.FormatFloat(value, 'f', 2, 64), value > 0, value < 1)
 }
 
@@ -179,14 +158,22 @@ func (a *app) themeTile(i int, b box) {
 	t := &themes[i]
 	selected := a.prefs.Theme == t.name
 	edge, n := a.border, 1
-	if a.control(firstTheme+setting(i), b) {
+	id := firstTheme + setting(i)
+	if a.control(id, b) {
 		edge = a.dim
 	}
 	if selected {
 		edge, n = a.blue, 2
+		a.rounded(b.inset(-3), 12, edge.opacity(38))
 	}
-	a.rounded(b, 7, edge)
-	a.rounded(b.inset(n), 7-n, t.bg)
+	if a.settings.pressed == id {
+		b.y++
+	} else {
+		a.rounded(box{b.x, b.y + 2, b.w, b.h}, 9, ink(0).opacity(70))
+	}
+	a.rounded(b, 9, edge)
+	a.rounded(b.inset(n), 9-n, t.bg)
+	a.light(b.inset(n), 9-n, t.blue.opacity(45))
 	// A miniature code sample uses each theme's own syntax colors.
 	unit := (b.w - 26) / 25
 	x, y := b.x+13, b.y+12
@@ -196,12 +183,15 @@ func (a *app) themeTile(i int, b box) {
 			offset = 3 * unit
 		}
 		w := []int{6, 9, 5, 8, 7}[j] * unit
-		a.fill(x+offset, y+j*10, w, 4, c)
-		a.fill(x+offset+w+4, y+j*10, []int{11, 5, 10, 4, 0}[j]*unit, 4, []ink{t.function, t.gold, t.dim, t.green, t.fg}[j])
+		a.rounded(box{x + offset, y + j*10, w, 4}, 2, c)
+		a.rounded(box{x + offset + w + 4, y + j*10, []int{11, 5, 10, 4, 0}[j] * unit, 4}, 2, []ink{t.function, t.gold, t.dim, t.green, t.fg}[j])
 	}
+	a.rounded(box{b.x + n, b.y + 66, b.w - 2*n, b.h - 66 - n}, 7, t.pane)
+	a.fill(b.x+n, b.y+66, b.w-2*n, 8, t.pane)
 	a.fill(b.x+n, b.y+66, b.w-2*n, 1, t.border)
 	if selected {
-		a.icon(iconCheck, b.x+b.w-17, b.y+84, t.blue)
+		a.buttonFace(box{b.x + b.w - 29, b.y + 73, 21, 21}, 10, t.blue, false)
+		a.icon(iconCheck, b.x+b.w-19, b.y+83, t.bg)
 	}
 	if b.w < 132 {
 		a.note(b.x+9, b.y+88, t.name, t.fg)
@@ -212,17 +202,18 @@ func (a *app) themeTile(i int, b box) {
 
 func (a *app) stepper(b box, id setting, label, value string, lower, higher bool) {
 	a.text(b.x, b.y-13, label, a.fg)
-	a.rounded(b, 5, a.border)
-	a.rounded(b.inset(1), 4, a.bg)
+	a.well(b, 7, a.border, false)
 	for i, icon := range []symbol{iconMinus, iconPlus} {
 		k := box{b.x + i*(b.w-36), b.y, 36, b.h}
 		on := a.control(id+setting(i), k)
-		c := a.dim
+		c := a.fg
 		if i == 0 && !lower || i == 1 && !higher {
 			c = a.thumb
-		} else if on {
-			a.rounded(k.inset(2), 4, a.hover)
-			c = a.blue
+		} else {
+			a.buttonFace(k.inset(3), 5, a.buttonBase(on), a.settings.pressed == id+setting(i))
+			if on {
+				c = a.blue
+			}
 		}
 		a.icon(icon, k.x+18, b.y+19, c)
 	}
@@ -230,8 +221,9 @@ func (a *app) stepper(b box, id setting, label, value string, lower, higher bool
 }
 
 func (a *app) toggleRow(b box, id setting, label string, on bool) {
-	c := a.dim
-	if a.control(id, b) {
+	c := a.fg
+	over := a.control(id, b)
+	if over {
 		c = a.blue
 	}
 	track := box{b.x, b.y + 10, 36, 20}
@@ -239,18 +231,23 @@ func (a *app) toggleRow(b box, id setting, label string, on bool) {
 	if on {
 		fill, knob = a.blue, a.bg
 	}
+	if over {
+		a.rounded(track.inset(-2), 12, a.blue.opacity(53))
+	}
 	a.rounded(track, 10, fill)
-	dot := box{track.x + 3, track.y + 3, 14, 14}
+	a.light(track, 10, ink(0).opacity(95))
+	dot := box{track.x + 2, track.y + 2, 16, 16}
 	if on {
 		dot.x += 16
 	}
-	a.rounded(dot, 7, knob)
+	a.buttonFace(dot, 8, knob, a.settings.pressed == id)
 	a.text(b.x+46, b.y+25, label, c)
 }
 
 func (a *app) preview(b box) {
-	a.rounded(b, 7, a.border)
-	a.rounded(b.inset(1), 6, a.bg)
+	a.rounded(b, 8, a.border)
+	a.rounded(b.inset(1), 7, a.bg)
+	a.light(box{b.x + 1, b.y + 1, b.w - 2, 15}, 7, ink(0).opacity(45))
 	old := a.clip
 	a.clip.x, a.clip.w = b.x+12, b.w-24
 	for i, line := range []string{"const greet = name => {", "    const message = \"Hello 🦆\"", "    if (name != null) print(message, name)", "}"} {
@@ -287,8 +284,7 @@ func (a *app) fontMenu(field box) {
 	s.menu = b
 	list := a.fontList()
 	list.bound()
-	a.rounded(b.inset(-2), 5, a.thumb)
-	a.rounded(b, 4, a.top)
+	a.panel(b.inset(-4), 9)
 	current := s.currentFont(a.prefs.FontFile)
 	old := a.clip
 	a.clip = box{b.x, b.y, b.w - 8, b.h}
@@ -303,9 +299,12 @@ func (a *app) fontMenu(field box) {
 			c = a.blue
 		}
 		if b.has(a.mx, a.my) && r.has(a.mx, a.my) || s.focus == fontFamily && i == s.fontIndex {
-			a.fill(r.x, r.y, r.w, r.h, a.active)
+			a.highlight(box{r.x + 1, r.y, r.w - 10, r.h}, 5, a.blue)
 		}
-		a.text(r.x+12, r.y+20, s.fonts[i].name, c)
+		if i == current {
+			a.icon(iconCheck, r.x+17, r.y+15, c)
+		}
+		a.text(r.x+33, r.y+20, a.fitName(&a.ui, s.fonts[i].name, r.w-50), c)
 	}
 	a.shiftY = scrollShift{}
 	a.clip = old

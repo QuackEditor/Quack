@@ -7,7 +7,7 @@ A small Go code editor for Linux. Click a file in the tree to open it. Type in t
 Use Go 1.21 or newer with cgo, a C compiler, pkg-config, SDL2, X11, Xext, XInput, HarfBuzz and FreeType development headers, OpenGL 3.3 and ripgrep. On Ubuntu with Go already installed, the build and run commands are
 
 ```sh
-sudo apt install build-essential pkg-config libsdl2-dev libgl-dev libx11-dev libxext-dev libxi-dev ripgrep \
+sudo apt install build-essential pkg-config libsdl2-dev libgl-dev libx11-dev libxext-dev libxi-dev ripgrep xdg-utils \
   libharfbuzz-dev libfreetype-dev fonts-noto-color-emoji fonts-firacode
 make
 ./qe .

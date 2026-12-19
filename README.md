@@ -38,7 +38,7 @@ QuEdit uses SDL2 and OpenGL 3.3. On Ubuntu 24.04, run these commands from your d
 For ARM64, change `amd64` to `arm64`.
 
 ```sh
-sudo apt install libsdl2-2.0-0 libgl1 libx11-6 libxext6 libxi6 ripgrep \
+sudo apt install libsdl2-2.0-0 libgl1 libx11-6 libxext6 libxi6 ripgrep xdg-utils \
   libharfbuzz0b libfreetype6 fonts-noto-color-emoji fonts-firacode
 tar -xzf quedit-linux-amd64.tar.gz
 ./quedit/qe .

@@ -93,9 +93,9 @@ tar -xzf quedit-freebsd-amd64.tar.gz
 
 ## 📏 Footprint
 
-The unpacked Linux [v0.4.0](https://github.com/quedit/quedit/releases/tag/v0.4.0) executable is **4.51 MiB** on x86-64 and **4.11 MiB** on ARM64.
+The unpacked Linux [v0.5.0](https://github.com/quedit/quedit/releases/tag/v0.5.0) executable is **4.52 MiB** on x86-64 and **4.17 MiB** on ARM64.
 
-| Linux x86-64 build | Private RAM | Resident RAM | Idle CPU (one core) |
+| Linux x86-64 · v0.4.0 measurements | Private RAM | Resident RAM | Idle CPU (one core) |
 | --- | ---: | ---: | ---: |
 | [GitHub release](https://github.com/quedit/quedit/actions/runs/50491118160) | 77.8 MiB | 94.5 MiB | 0.27% |
 | Local build | 77.9 MiB | 94.5 MiB | 0.30% |

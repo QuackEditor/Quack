@@ -26,10 +26,18 @@ fi
 test "$1" = desktop
 "$python" -c 'from PIL import Image,ImageGrab; print(Image.core.HAVE_XCB)'
 mkdir -p evidence
-export DISPLAY=:77 LIBGL_ALWAYS_SOFTWARE=1 QE_X11_TESTS=1
-Xvfb "$DISPLAY" -screen 0 1280x900x24 -nolisten tcp >evidence/xvfb.log 2>&1 &
+# Keep the display alive between glxinfo, QuEdit and the restart check.
+# SDL's offscreen fallback can draw a frame without creating an X11 window.
+export DISPLAY=:77 SDL_VIDEODRIVER=x11 LIBGL_ALWAYS_SOFTWARE=1 QE_X11_TESTS=1
+Xvfb "$DISPLAY" -screen 0 1280x900x24 -noreset -nolisten tcp >evidence/xvfb.log 2>&1 &
 display_pid=$!
 trap 'kill "$display_pid" 2>/dev/null || true; cat evidence/*.log evidence/native/qe.log || true' EXIT
-sleep 2
+attempts=0
+until xdotool getdisplaygeometry 2>/dev/null; do
+    kill -0 "$display_pid"
+    attempts=$((attempts + 1))
+    test "$attempts" -lt 15
+    sleep 1
+done
 if command -v glxinfo >/dev/null; then glxinfo -B || true; fi
 "$python" .github/gui/run.py "$target"

@@ -117,6 +117,7 @@ func run(ready *os.File) error {
 			if a.cancel != nil {
 				a.cancel()
 			}
+			win.rememberWindow(s)
 			if a.store() {
 				return nil
 			}
@@ -135,6 +136,8 @@ func run(ready *os.File) error {
 			case evWindow:
 				a.paint = true
 				switch ev.button {
+				case windowResized, windowMoved:
+					win.rememberWindow(s)
 				case focusGained:
 					if !a.focused {
 						a.checkDisk()
@@ -196,7 +199,7 @@ func newApp(s *session, file string, maximized, fullscreen bool) (*app, error) {
 		a.opened = time.Time{}
 		loaded <- a
 	}()
-	win, err := newWindow(filepath.Base(s.root), 1190, 790, maximized, fullscreen)
+	win, err := newWindow(filepath.Base(s.root), s.Window, maximized, fullscreen)
 	a := <-loaded
 	if err != nil {
 		return nil, err

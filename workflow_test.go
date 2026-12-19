@@ -203,3 +203,28 @@ func TestPreviousSession(t *testing.T) {
 		t.Fatal("lost lock")
 	}
 }
+
+func TestProjectWindowGeometry(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	root := t.TempDir()
+	s, err := openSession(root)
+	must(t, err)
+	if got := s.Window.bounds(1, box{0, 0, 1920, 1080}); got != (box{365, 145, 1190, 790}) {
+		t.Fatal("initial geometry", got)
+	}
+	s.Window = windowGeometry{X: -1490, Y: 7, Width: 1423 / 1.5, Height: 991 / 1.5}
+	must(t, s.persist())
+	s.close()
+	s, err = openSession(root)
+	must(t, err)
+	defer s.close()
+	if got := s.Window.bounds(1.5, box{-1500, 0, 1500, 1000}); got != (box{-1490, 7, 1423, 991}) {
+		t.Fatal("restored geometry", got)
+	}
+	if got := s.Window.bounds(1, box{0, 0, 1920, 1080}); got != (box{0, 7, 949, 661}) {
+		t.Fatal("changed scale and disconnected monitor", got)
+	}
+	if got := s.Window.bounds(1.5, box{0, 24, 1200, 800}); got != (box{0, 24, 1200, 800}) {
+		t.Fatal("smaller display", got)
+	}
+}

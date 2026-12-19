@@ -17,7 +17,7 @@ make
 
 QuEdit returns your shell prompt after the first frame. You can close the terminal and keep editing. Use `qe -wait .` to keep the command running until you close the editor. The `-trace` option also stays in the foreground and prints the GPU name, drawable size, scaling and timings through the first buffer swap.
 
-The window title shows just the project folder name. If you open a file, its parent becomes the project. QuEdit restores the last session for that folder. Only one instance can own a project's session at a time. Use `-maximized` or `-fullscreen` before the path to change the window size.
+The window title shows just the project folder name. If you open a file, its parent becomes the project. QuEdit restores the last session for that folder, including the window size and position from normal windowed mode. Only one instance can own a project's session at a time. Use `-maximized` or `-fullscreen` before the path to change the window size.
 
 Run `./qe -version` to check the release version. Local builds report `dev` by default.
 

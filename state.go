@@ -299,6 +299,7 @@ func (t *tab) load(root string) error {
 }
 
 type session struct {
+	Window      windowGeometry
 	Indents     map[string]indentation `json:",omitempty"`
 	Tabs        []*tab
 	Active      int

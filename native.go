@@ -120,18 +120,20 @@ type window struct {
 }
 
 const (
-	evQuit      = C.SDL_QUIT
-	evWindow    = C.SDL_WINDOWEVENT
-	evKey       = C.SDL_KEYDOWN
-	evText      = C.SDL_TEXTINPUT
-	evMouse     = C.SDL_MOUSEMOTION
-	evDown      = C.SDL_MOUSEBUTTONDOWN
-	evUp        = C.SDL_MOUSEBUTTONUP
-	evWheel     = C.SDL_MOUSEWHEEL
-	focusGained = C.SDL_WINDOWEVENT_FOCUS_GAINED
-	focusLost   = C.SDL_WINDOWEVENT_FOCUS_LOST
-	mouseLeave  = C.SDL_WINDOWEVENT_LEAVE
-	windowClose = C.SDL_WINDOWEVENT_CLOSE
+	evQuit        = C.SDL_QUIT
+	evWindow      = C.SDL_WINDOWEVENT
+	evKey         = C.SDL_KEYDOWN
+	evText        = C.SDL_TEXTINPUT
+	evMouse       = C.SDL_MOUSEMOTION
+	evDown        = C.SDL_MOUSEBUTTONDOWN
+	evUp          = C.SDL_MOUSEBUTTONUP
+	evWheel       = C.SDL_MOUSEWHEEL
+	focusGained   = C.SDL_WINDOWEVENT_FOCUS_GAINED
+	focusLost     = C.SDL_WINDOWEVENT_FOCUS_LOST
+	mouseLeave    = C.SDL_WINDOWEVENT_LEAVE
+	windowClose   = C.SDL_WINDOWEVENT_CLOSE
+	windowResized = C.SDL_WINDOWEVENT_SIZE_CHANGED
+	windowMoved   = C.SDL_WINDOWEVENT_MOVED
 )
 
 type event struct {
@@ -208,6 +210,19 @@ func (w *window) toggleMaximize() {
 	}
 }
 func (w *window) minimize() { C.SDL_MinimizeWindow(w.handle) }
+func (w *window) rememberWindow(s *session) {
+	if C.SDL_GetWindowFlags(w.handle)&(C.SDL_WINDOW_MINIMIZED|C.SDL_WINDOW_MAXIMIZED|C.SDL_WINDOW_FULLSCREEN) != 0 {
+		return
+	}
+	var x, y C.int
+	C.SDL_GetWindowSize(w.handle, &x, &y)
+	if x > 0 && y > 0 {
+		var left, top C.int
+		C.SDL_GetWindowPosition(w.handle, &left, &top)
+		s.Window = windowGeometry{X: int(left), Y: int(top), Width: float64(x) / float64(w.layoutScale), Height: float64(y) / float64(w.layoutScale)}
+	}
+}
+
 func (w *window) size() (int, int) {
 	var x, y C.int
 	C.SDL_GetWindowSize(w.handle, &x, &y)
@@ -249,7 +264,7 @@ func startup(label string) {
 		fmt.Fprintf(os.Stderr, "%s %s  ", label, time.Since(traceStart))
 	}
 }
-func newWindow(title string, width, height int, maximized, fullscreen bool) (*window, error) {
+func newWindow(title string, saved windowGeometry, maximized, fullscreen bool) (*window, error) {
 	if C.SDL_Init(C.SDL_INIT_VIDEO) != 0 {
 		return nil, sdlError()
 	}
@@ -260,12 +275,17 @@ func newWindow(title string, width, height int, maximized, fullscreen bool) (*wi
 	C.SDL_GL_SetAttribute(C.SDL_GL_DOUBLEBUFFER, 1)
 	driver := C.GoString(C.SDL_GetCurrentVideoDriver())
 	factor := scale(desktopScale(driver))
-	width, height = factor.px(width), factor.px(height)
-	var area C.SDL_Rect
-	if C.SDL_GetDisplayUsableBounds(0, &area) == 0 {
-		width = min(width, int(area.w)*92/100)
-		height = min(height, int(area.h)*90/100)
+	display := C.int(0)
+	if saved.valid() {
+		point := C.SDL_Point{x: C.int(saved.X), y: C.int(saved.Y)}
+		display = max(0, C.SDL_GetPointDisplayIndex(&point))
 	}
+	var area C.SDL_Rect
+	if C.SDL_GetDisplayUsableBounds(display, &area) != 0 {
+		C.SDL_GetDisplayBounds(display, &area)
+	}
+	frame := saved.bounds(factor, box{int(area.x), int(area.y), int(area.w), int(area.h)})
+	width, height := frame.w, frame.h
 	flags := C.Uint32(C.SDL_WINDOW_OPENGL | C.SDL_WINDOW_RESIZABLE | C.SDL_WINDOW_ALLOW_HIGHDPI | C.SDL_WINDOW_BORDERLESS)
 	if driver == "x11" {
 		// Advertise synchronized resizing before the window manager maps us.
@@ -279,7 +299,7 @@ func newWindow(title string, width, height int, maximized, fullscreen bool) (*wi
 	label := C.CString(title)
 	defer C.free(unsafe.Pointer(label))
 	startup("DPI")
-	win := C.SDL_CreateWindow(label, C.SDL_WINDOWPOS_CENTERED, C.SDL_WINDOWPOS_CENTERED, C.int(width), C.int(height), flags)
+	win := C.SDL_CreateWindow(label, C.int(frame.x), C.int(frame.y), C.int(width), C.int(height), flags)
 	if win == nil {
 		return nil, sdlError()
 	}

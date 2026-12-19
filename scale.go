@@ -41,3 +41,28 @@ func (s scale) rect(b box) box {
 	x, y := s.px(b.x), s.px(b.y)
 	return box{x, y, s.px(b.x+b.w) - x, s.px(b.y+b.h) - y}
 }
+
+// Keep fractional layout units so repeated restores at non-integer DPI
+// reproduce the exact SDL window size.
+type windowGeometry struct {
+	X, Y          int // SDL desktop coordinates, including negative monitor origins
+	Width, Height float64
+}
+
+func (s windowGeometry) valid() bool { return s.Width > 0 && s.Height > 0 }
+
+func (s windowGeometry) bounds(factor scale, area box) box {
+	if area.w <= 0 || area.h <= 0 {
+		return box{0, 0, factor.px(1190), factor.px(790)}
+	}
+	if !s.valid() {
+		w, h := min(factor.px(1190), area.w*92/100), min(factor.px(790), area.h*90/100)
+		return box{area.x + (area.w-w)/2, area.y + (area.h-h)/2, w, h}
+	}
+	dimension := func(n float64, minimum, available int) int {
+		scaled := math.Round(n * float64(factor))
+		return int(min(float64(available), max(scaled, float64(factor.px(minimum)))))
+	}
+	w, h := dimension(s.Width, 540, area.w), dimension(s.Height, 300, area.h)
+	return box{clamp(s.X, area.x, area.x+area.w-w), clamp(s.Y, area.y, area.y+area.h-h), w, h}
+}

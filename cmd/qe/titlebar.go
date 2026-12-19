@@ -97,22 +97,22 @@ func (a *app) drawButtons() {
 		x := b.x + b.w/2
 		color := a.dim
 		over := a.tabRow.drag == nil && b.has(a.mx, a.my) && (!a.confirming() || button >= minimizeButton)
-		face := box{b.x + 2, 6, b.w - 4, bar - 12}
-		if button == saveButton || button == saveAllButton || over {
-			base := a.buttonBase(over)
+		if over {
+			fill := a.hover
 			color = a.fg
-			if button == saveAllButton {
-				base, color = a.bg.mix(a.blue, 46), a.blue
-				if over {
-					base, color = a.blue, a.bg
-				}
-			} else if button == closeButton {
-				base, color = a.red, a.bg
+			if a.pressed == button {
+				fill = a.active
 			}
-			a.buttonFace(face, 7, base, over && a.pressed == button)
-		} else if button == settingsButton && a.settings != nil {
+			if button == closeButton {
+				fill, color = a.red.opacity(36), a.red
+				if a.pressed == button {
+					fill = a.red.opacity(65)
+				}
+			}
+			a.rounded(box{b.x + 2, 7, b.w - 4, bar - 14}, 5, fill)
+		}
+		if button == saveAllButton || button == settingsButton && a.settings != nil {
 			color = a.blue
-			a.highlight(face, 7, a.blue)
 		}
 		switch button {
 		case settingsButton:

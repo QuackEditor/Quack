@@ -143,9 +143,10 @@ func (a *app) sidebar() {
 			selected = a.entries[idx].name == a.activeName()
 		}
 		if selected {
-			a.highlight(box{3, y, a.Width - 8, entryH}, 5, a.blue)
+			a.fill(0, y, a.Width, entryH, a.active)
+			a.fill(0, y, 2, entryH, a.blue)
 		} else if onRows && a.my >= max(bar, y) && a.my < min(bar+s.height, y+entryH) {
-			a.rounded(box{3, y, a.Width - 8, entryH}, 5, a.hover)
+			a.fill(0, y, a.Width, entryH, a.hover)
 		}
 		if searching {
 			v := a.results[i]
@@ -207,16 +208,15 @@ func (a *app) sidebar() {
 	}
 	a.shiftY = scrollShift{}
 	if s.count == 0 {
-		label, icon := "Empty folder", iconInfo
+		label := "Empty folder"
 		if searching {
-			label, icon = "No matches", iconSearch
+			label = "No matches"
 			if a.output != nil || !a.startSearch.IsZero() {
-				label, icon = "Searching…", iconClock
+				label = "Searching…"
 			}
 		}
 		mid := bar + treePad + entryH/2
-		a.icon(icon, 19, mid, a.dim)
-		a.label(&a.files, 36, mid+a.fileBaseline, a.fitName(&a.files, label, a.Width-44), a.dim)
+		a.label(&a.files, 15, mid+a.fileBaseline, a.fitName(&a.files, label, a.Width-24), a.dim)
 	}
 	if y, thumb := s.thumb(); thumb > 0 {
 		col := a.thumb
@@ -229,9 +229,8 @@ func (a *app) sidebar() {
 		top := bar + s.height
 		a.clip = box{0, top, a.Width, a.contentBottom() - top}
 		mid := (a.contentBottom() + top) / 2
-		a.well(box{5, top + 2, a.Width - 10, a.contentBottom() - top - 4}, 6, a.border, false)
-		a.icon(iconInfo, 20, mid, a.gold)
-		a.label(&a.files, 34, mid+a.fileBaseline, a.fitName(&a.files, a.searchInfo, a.Width-48), a.gold)
+		a.fill(0, top, a.Width, a.contentBottom()-top, a.top)
+		a.label(&a.files, 12, mid+a.fileBaseline, a.fitName(&a.files, a.searchInfo, a.Width-24), a.gold)
 	}
 	a.full()
 	a.fill(a.Width-1, 0, 1, a.h, a.border)

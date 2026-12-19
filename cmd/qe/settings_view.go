@@ -24,11 +24,12 @@ func (a *app) settingsView() {
 	a.strip.drag = box{backEnd, 0, right - backEnd, bar}
 	a.win.setDragArea(a.strip.drag)
 	a.drawLogo()
-	col := a.fg
-	back := a.settingsHit(a.mx, a.my) == backToEditor
-	a.buttonFace(box{logoWidth + 3, 6, backEnd - logoWidth - 6, bar - 12}, 7, a.buttonBase(back), s.pressed == backToEditor)
-	if back {
+	col := a.dim
+	if a.settingsHit(a.mx, a.my) == backToEditor {
 		col = a.blue
+		if s.pressed == backToEditor {
+			col = a.fg
+		}
 	}
 	a.icon(iconBack, logoWidth+23, bar/2, col)
 	a.text(logoWidth+42, 26, "Back to editor", col)

@@ -130,10 +130,9 @@ func iconMask(id symbol, dpi scale) *image.Alpha {
 		cover(func(x, y float64) float64 {
 			x, y = x-center, y-center
 			r := math.Hypot(x, y)
-			// Six softly rounded teeth and a small open hub.
-			lobe := math.Cos(6 * math.Atan2(x, y))
-			rim := (6.4 + 0.9*max(-1.0, min(1.0, 1.35*lobe))) * s
-			return min(math.Abs(r-2.25*s), math.Abs(r-rim)) - 0.66*s
+			// A light continuous outline with six rounded teeth.
+			rim := (5.7 + .75*math.Cos(6*math.Atan2(x, y))) * s
+			return min(math.Abs(r-2*s), math.Abs(r-rim)) - .58*s
 		})
 	case iconBack:
 		stroke(-6, 0, 6, 0)

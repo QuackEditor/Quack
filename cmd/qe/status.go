@@ -157,11 +157,11 @@ func (a *app) drawStatus() {
 	t := a.current()
 	s.fileInfo(d)
 	label := func(b box, text string, color ink, active bool) {
+		if !s.menu && b.has(a.mx, a.my) && !a.confirming() {
+			a.rounded(b.inset(2), 5, a.hover)
+		}
 		if active {
-			a.highlight(b.inset(2), 5, a.blue)
 			color = a.blue
-		} else if !s.menu && b.has(a.mx, a.my) && !a.confirming() {
-			a.buttonFace(b.inset(2), 5, a.buttonBase(true), false)
 		}
 		a.note(b.x+10, mid+4, text, color)
 	}
@@ -239,7 +239,7 @@ func (a *app) drawStatus() {
 	s.path = box{left, top, max(measure(name), measure("Copied")) + 40, statusHeight}
 	a.clip = box{0, top, right, statusHeight}
 	if !s.menu && s.path.has(a.mx, a.my) && !a.confirming() {
-		a.buttonFace(s.path.inset(2), 5, a.buttonBase(true), false)
+		a.rounded(s.path.inset(2), 5, a.hover)
 	}
 	if s.copied {
 		a.icon(iconCheck, left+17, mid, a.blue)

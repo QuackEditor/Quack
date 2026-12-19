@@ -194,7 +194,7 @@ func (p *painter) badge(x, y, r int, id symbol, accent ink) {
 func (p *painter) keycap(right, mid int, label string, fg ink) int {
 	w := p.width(&p.small, label) + 12
 	b := box{right - w, mid - 10, w, 20}
-	p.buttonFace(b, 4, p.bg.mix(p.fg, 10), false)
+	p.rounded(b, 4, p.fg.opacity(15))
 	p.note(b.x+6, mid+4, label, fg)
 	return w
 }

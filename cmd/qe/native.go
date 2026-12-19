@@ -29,6 +29,17 @@ static const char *qeLoadOpenGL(void) { return NULL; }
 #include <stdlib.h>
 #include "window_x11.h"
 
+static int initVideo(void) {
+ SDL_SetMainReady();
+#ifdef _WIN32
+ // sdl2-compat defaults to DPI-unaware. Keep SDL coordinates in physical
+ // pixels and let QuEdit scale the layout and rasterize fonts exactly once.
+ SDL_SetHintWithPriority("SDL_WINDOWS_DPI_AWARENESS", "permonitorv2", SDL_HINT_OVERRIDE);
+ SDL_SetHintWithPriority("SDL_WINDOWS_DPI_SCALING", "0", SDL_HINT_OVERRIDE);
+#endif
+ return SDL_Init(SDL_INIT_VIDEO);
+}
+
 // SDL keeps this callback and its data for the lifetime of the window.
 // Coordinates here are SDL window units, independent of the GL drawable.
 typedef struct { SDL_Rect drag, logo; int edge; } Frame;
@@ -134,6 +145,7 @@ type window struct {
 	input                   C.Input
 	renderer                string
 	layoutScale, pixelScale scale
+	followMonitor           bool
 	pixelW, pixelH          int
 }
 
@@ -169,7 +181,9 @@ func (w *window) next(ms int) (event, bool) {
 		return event{}, false
 	}
 	e := event{kind: int(r.kind), x: w.layoutScale.logical(int(r.x)), y: w.layoutScale.logical(int(r.y)), button: int(r.button), clicks: int(r.clicks), ctrl: r.mod&C.QE_CONTROL != 0, shift: r.mod&C.KMOD_SHIFT != 0, alt: r.mod&C.KMOD_ALT != 0, dx: float64(r.scrollX), dy: float64(r.scrollY)}
-	if e.kind == evWheel {
+	if e.kind == evWindow && w.followMonitor {
+		w.updateDPI()
+	} else if e.kind == evWheel {
 		e.continuous = r.continuous != 0
 	} else if e.kind == evKey || e.kind == evText {
 		e.key = C.GoString(&r.text[0])
@@ -228,6 +242,33 @@ func (w *window) toggleMaximize() {
 	}
 }
 func (w *window) minimize() { C.SDL_MinimizeWindow(w.handle) }
+
+func displayDPI(display C.int) float64 {
+	var dpi C.float
+	if display >= 0 && C.SDL_GetDisplayDPI(display, nil, &dpi, nil) == 0 {
+		return float64(dpi)
+	}
+	return 0
+}
+
+// Refresh before storing window geometry or converting the next input event.
+// The next render rebuilds the glyph atlas when pixelScale changes.
+func (w *window) updateDPI() {
+	dpi := displayDPI(C.SDL_GetWindowDisplayIndex(w.handle))
+	if dpi <= 0 {
+		return
+	}
+	factor := scale(dpi / 96)
+	if factor == w.layoutScale {
+		return
+	}
+	w.layoutScale = factor
+	if w.frame != nil {
+		w.frame.edge = C.int(factor.px(4))
+	}
+	C.SDL_SetWindowMinimumSize(w.handle, C.int(factor.px(540)), C.int(factor.px(300)))
+}
+
 func (w *window) rememberWindow(s *session) {
 	if C.SDL_GetWindowFlags(w.handle)&(C.SDL_WINDOW_MINIMIZED|C.SDL_WINDOW_MAXIMIZED|C.SDL_WINDOW_FULLSCREEN) != 0 {
 		return
@@ -283,8 +324,7 @@ func startup(label string) {
 	}
 }
 func newWindow(title string, saved windowGeometry, maximized, fullscreen bool) (*window, error) {
-	C.SDL_SetMainReady()
-	if C.SDL_Init(C.SDL_INIT_VIDEO) != 0 {
+	if C.initVideo() != 0 {
 		return nil, sdlError()
 	}
 	startup("SDL")
@@ -293,12 +333,16 @@ func newWindow(title string, saved windowGeometry, maximized, fullscreen bool) (
 	C.SDL_GL_SetAttribute(C.SDL_GL_CONTEXT_PROFILE_MASK, C.SDL_GL_CONTEXT_PROFILE_CORE)
 	C.SDL_GL_SetAttribute(C.SDL_GL_DOUBLEBUFFER, 1)
 	driver := C.GoString(C.SDL_GetCurrentVideoDriver())
-	factor := scale(desktopScale(driver))
 	display := C.int(0)
 	if saved.valid() {
 		point := C.SDL_Point{x: C.int(saved.X), y: C.int(saved.Y)}
 		display = max(0, C.SDL_GetPointDisplayIndex(&point))
 	}
+	var dpi float64
+	if driver == "windows" {
+		dpi = displayDPI(display)
+	}
+	factor, followMonitor := desktopScale(driver, dpi)
 	var area C.SDL_Rect
 	if C.SDL_GetDisplayUsableBounds(display, &area) != 0 {
 		C.SDL_GetDisplayBounds(display, &area)
@@ -334,7 +378,7 @@ func newWindow(title string, saved windowGeometry, maximized, fullscreen bool) (
 		return nil, fmt.Errorf("OpenGL 3.3 required: missing %s", C.GoString(missing))
 	}
 	startup("context")
-	w := &window{handle: win, context: ctx, layoutScale: factor, pixelScale: factor}
+	w := &window{handle: win, context: ctx, layoutScale: factor, pixelScale: factor, followMonitor: followMonitor}
 	w.frame = C.installFrame(win, C.int(factor.px(4)))
 	w.x11 = C.installX11(win)
 	if driver == "x11" {

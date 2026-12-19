@@ -179,7 +179,7 @@ func TestWindowsAndGiantLine(t *testing.T) {
 }
 func TestDPI(t *testing.T) {
 	t.Setenv("QE_SCALE", "1.6979166667")
-	if desktopScale("x11") != 1.6979166667 {
+	if s, _ := desktopScale("x11", 0); s != 1.6979166667 {
 		t.Fatal("override")
 	}
 	s := scale(163.0 / 96)
@@ -190,6 +190,31 @@ func TestDPI(t *testing.T) {
 		if s.logical(s.px(i)) != i || s.rect(box{i, 0, 1, 1}).w != s.px(i+1)-s.px(i) {
 			t.Fatal(i)
 		}
+	}
+}
+
+func TestWindowsDPI(t *testing.T) {
+	t.Setenv("QE_SCALE", "")
+	t.Setenv("QC_SCALE", "")
+	for _, tt := range []struct {
+		dpi  float64
+		font int
+	}{{0, 16}, {96, 16}, {120, 20}, {144, 24}, {168, 28}, {192, 32}} {
+		s, follow := desktopScale("windows", tt.dpi)
+		if !follow || s.px(16) != tt.font || s.logical(tt.font) != 16 {
+			t.Fatalf("%g DPI: scale %g, follow %v", tt.dpi, s, follow)
+		}
+	}
+	if s, follow := desktopScale("cocoa", 192); s != 1 || follow {
+		t.Fatal("Retina scale already comes from the drawable")
+	}
+	t.Setenv("QC_SCALE", "1.5")
+	if s, follow := desktopScale("windows", 192); s != 1.5 || follow {
+		t.Fatal("legacy scale override")
+	}
+	t.Setenv("QE_SCALE", "1")
+	if s, follow := desktopScale("windows", 192); s != 1 || follow {
+		t.Fatal("explicit scale should stay fixed across displays")
 	}
 }
 

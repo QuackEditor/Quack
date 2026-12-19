@@ -6,24 +6,31 @@ import (
 	"strconv"
 )
 
-func desktopScale(driver string) float64 {
-	if scale := envScale("QE_SCALE"); scale > 0 {
-		return scale
+func desktopScale(driver string, dpi float64) (factor scale, followMonitor bool) {
+	if v := envScale("QE_SCALE"); v > 0 {
+		return scale(v), false
 	}
-	if scale := envScale("QC_SCALE"); scale > 0 {
-		return scale
+	if v := envScale("QC_SCALE"); v > 0 {
+		return scale(v), false
+	}
+	// DPI-aware Windows reports both window and drawable sizes in pixels.
+	if driver == "windows" {
+		if dpi <= 0 {
+			dpi = 96
+		}
+		return scale(dpi / 96), true
 	}
 	if driver == "x11" {
 		if dpi := xftDPI(); dpi >= 72 && dpi <= 384 {
-			return dpi / 96
+			return scale(dpi / 96), false
 		}
-		if scale := envScale("GDK_SCALE"); scale > 0 {
-			return scale
+		if v := envScale("GDK_SCALE"); v > 0 {
+			return scale(v), false
 		}
 	}
 	// Compositors with logical window coordinates expose scaling via
 	// SDL_GL_GetDrawableSize. Don't apply the same scale a second time.
-	return 1
+	return 1, false
 }
 func envScale(key string) float64 {
 	v, _ := strconv.ParseFloat(os.Getenv(key), 64)

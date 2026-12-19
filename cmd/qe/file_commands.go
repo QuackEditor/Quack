@@ -24,6 +24,9 @@ func (a *app) checkName(parent, base string) error {
 	if strings.TrimSpace(base) == "" || !filepath.IsLocal(base) || filepath.Base(base) != base || base == "." || base == ".git" {
 		return errors.New("Enter a single file or folder name")
 	}
+	if a.remote != nil && filepath.IsLocal(parent) {
+		return nil
+	}
 	if _, ok := a.resolveProjectPath(parent); !ok {
 		return errors.New("Choose a folder inside the project")
 	}
@@ -39,7 +42,9 @@ func (a *app) finishCreate() error {
 	path := filepath.Join(a.root, name)
 	var err error
 	folder := a.dialog == "newFolder"
-	if folder {
+	if a.remote != nil {
+		_, err = a.remote.call(sshRequest{Op: a.dialog, Name: filepath.ToSlash(name)}, nil, nil)
+	} else if folder {
 		err = os.Mkdir(path, 0777)
 	} else {
 		var f *os.File

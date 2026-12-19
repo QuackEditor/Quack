@@ -200,6 +200,10 @@ func rgFiles(ctx context.Context, root string, each func(string) bool) error {
 	return cmd.Wait()
 }
 func projectSearch(ctx context.Context, root, query string, dirty map[string]*tree, out chan<- result) {
+	searchProject(ctx, root, query, dirty, out, nil)
+}
+
+func searchProject(ctx context.Context, root, query string, dirty map[string]*tree, out chan<- result, remote *sshProject) {
 	defer close(out)
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -241,6 +245,18 @@ func projectSearch(ctx context.Context, root, query string, dirty map[string]*tr
 		if ctx.Err() != nil {
 			return
 		}
+	}
+	if remote != nil {
+		err := remote.search(ctx, query, func(v sshReply) bool {
+			if _, ok := dirty[v.Name]; ok {
+				return true
+			}
+			return emit(v.Name, v.Offset, v.Preview)
+		})
+		if err != nil && ctx.Err() == nil {
+			send(result{problem: err.Error()})
+		}
+		return
 	}
 	cmd := backgroundCommand(ctx, rgPath(), "--no-config", "--null", "--line-buffered", "-H", "-b", "-o", "-F", "--max-filesize", "8M", "-e", query, "--", ".")
 	cmd.Dir = root
@@ -354,11 +370,11 @@ func subsequence(name, query string) bool {
 	return true
 }
 
-func quickSearch(ctx context.Context, root, query string, out chan<- result) {
+func quickSearch(ctx context.Context, root, query string, out chan<- result, remote *sshProject) {
 	defer close(out)
 	q := strings.ToLower(query)
 	n := 0
-	err := rgFiles(ctx, root, func(name string) bool {
+	each := func(name string) bool {
 		if !subsequence(strings.ToLower(name), q) {
 			return true
 		}
@@ -369,7 +385,13 @@ func quickSearch(ctx context.Context, root, query string, out chan<- result) {
 		case <-ctx.Done():
 			return false
 		}
-	})
+	}
+	var err error
+	if remote != nil {
+		err = remote.search(ctx, "", func(v sshReply) bool { return each(v.Name) })
+	} else {
+		err = rgFiles(ctx, root, each)
+	}
 	if err != nil && n == 0 && ctx.Err() == nil && err != io.EOF {
 		select {
 		case out <- result{problem: err.Error()}:

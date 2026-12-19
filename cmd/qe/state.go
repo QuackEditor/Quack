@@ -140,6 +140,10 @@ func (d *document) recover(log []delta, same bool) {
 	d.apply(ops, false)
 }
 func sameFile(a, b os.FileInfo) bool {
+	if before, ok := a.(*sshFile); ok {
+		after, ok := b.(*sshFile)
+		return ok && before.project == after.project && before.rev == after.rev
+	}
 	return a != nil && b != nil && os.SameFile(a, b) && a.Size() == b.Size() && a.ModTime() == b.ModTime()
 }
 func (d *document) save() error {
@@ -151,6 +155,9 @@ func (d *document) save() error {
 	}
 	if len(d.conflict) > 0 {
 		return errors.New("unresolved edits · save skipped")
+	}
+	if f, ok := d.disk.(*sshFile); ok {
+		return f.save(d)
 	}
 	path, err := filepath.EvalSymlinks(d.path)
 	if err != nil {
@@ -217,6 +224,7 @@ type tab struct {
 	Carets           []cursor
 	Edits, Conflicts []delta `json:",omitempty"`
 	Stamp, Size      int64
+	SSHRevision      string `json:",omitempty"`
 	doc              *document
 	problem          string
 	missing          bool
@@ -265,8 +273,14 @@ func (t *tab) capture() {
 	t.Carets = append([]cursor(nil), d.carets...)
 	t.Stamp = d.disk.ModTime().UnixNano()
 	t.Size = d.disk.Size()
+	if f, ok := d.disk.(*sshFile); ok {
+		t.SSHRevision = f.rev
+	}
 }
 func (t *tab) load(root string) error {
+	return t.loadFrom(root, nil)
+}
+func (t *tab) loadFrom(root string, remote *sshProject) error {
 	if t.doc != nil {
 		return nil
 	}
@@ -275,7 +289,13 @@ func (t *tab) load(root string) error {
 	}
 	// Overwriting the last nonprintable byte must not turn a binary
 	// session (or its pending byte edits) into a text document.
-	d, e := loadDocument(filepath.Join(root, t.Name), t.Binary)
+	var d *document
+	var e error
+	if remote != nil {
+		d, e = remote.load(t.Name, t.Binary)
+	} else {
+		d, e = loadDocument(filepath.Join(root, t.Name), t.Binary)
+	}
 	t.setFileError(e)
 	if e != nil {
 		return e
@@ -287,6 +307,9 @@ func (t *tab) load(root string) error {
 		return errors.New(t.problem)
 	}
 	same := t.Size == d.disk.Size() && t.Stamp == d.disk.ModTime().UnixNano()
+	if f, ok := d.disk.(*sshFile); ok {
+		same = f.rev == t.SSHRevision
+	}
 	d.recover(t.Edits, same)
 	if len(t.Edits) > 0 && !d.binary() {
 		d.indent = d.detectIndent()
@@ -321,6 +344,7 @@ type session struct {
 	Font        int
 	FontBase    int
 	root, state string
+	remote      *sshProject
 	lock        *os.File
 	writing     chan error
 }
@@ -407,6 +431,9 @@ func (s *session) close() {
 			t.doc.close()
 		}
 	}
+	if s.remote != nil {
+		s.remote.close()
+	}
 	s.lock.Close()
 }
 func (s *session) current() *tab {
@@ -428,7 +455,7 @@ func (s *session) loadTab(t *tab) error {
 	if t.doc != nil {
 		return nil
 	}
-	if err := t.load(s.root); err != nil {
+	if err := t.loadFrom(s.root, s.remote); err != nil {
 		return err
 	}
 	if value, ok := s.Indents[t.Name]; ok {
@@ -449,7 +476,23 @@ func (s *session) rename(old, name string) error {
 	if old == next {
 		return nil
 	}
-	if e := renameExclusive(filepath.Join(s.root, old), filepath.Join(s.root, next)); e != nil {
+	if s.remote != nil {
+		v, err := s.remote.call(sshRequest{Op: "rename", Name: filepath.ToSlash(old), To: name}, nil, nil)
+		if err != nil {
+			return err
+		}
+		// Renaming changes ctime. Only advance a matching base revision.
+		for _, t := range s.Tabs {
+			if t.Name != old || v.OldRev == "" {
+				continue
+			}
+			if t.doc == nil && t.SSHRevision == v.OldRev {
+				t.SSHRevision = v.Rev
+			} else if t.doc != nil && t.doc.disk.(*sshFile).rev == v.OldRev {
+				t.doc.disk = s.remote.file(next, v)
+			}
+		}
+	} else if e := renameExclusive(filepath.Join(s.root, old), filepath.Join(s.root, next)); e != nil {
 		return e
 	}
 	return s.renamed(old, next)
@@ -465,7 +508,11 @@ func (s *session) renamed(old, next string) error {
 	for _, t := range s.Tabs {
 		t.Name = changePath(t.Name)
 		if t.doc != nil {
-			t.doc.path = filepath.Join(s.root, t.Name)
+			if s.remote != nil {
+				t.doc.path = t.Name
+			} else {
+				t.doc.path = filepath.Join(s.root, t.Name)
+			}
 		}
 	}
 	dirs := map[string]bool{}

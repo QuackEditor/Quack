@@ -392,7 +392,7 @@ func (a *app) mouse(e event) {
 			return
 		}
 		if e.button == 3 {
-			m := &treeMenu{x: x, y: y, selected: -1}
+			m := &treeMenu{x: x, y: y, selected: -1, remote: a.remote != nil}
 			if y >= s.origin() && i < len(a.entries) {
 				m.item = a.entries[i]
 			}

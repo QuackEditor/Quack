@@ -1,6 +1,6 @@
 VERSION ?= dev
 
-qe: $(wildcard cmd/qe/*.go cmd/qe/*.h cmd/qe/*.c cmd/qe/*.m) cmd/qe/qe.svg go.mod go.sum Makefile
+qe: $(wildcard cmd/qe/*.go cmd/qe/*.h cmd/qe/*.c cmd/qe/*.m) cmd/qe/qe.svg cmd/qe/ssh.py go.mod go.sum Makefile
 	go build -trimpath -ldflags="-s -w -X main.appVersion=$(VERSION)" -o qe ./cmd/qe
 
 .PHONY: install-desktop test

@@ -7,6 +7,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -27,7 +28,10 @@ func run(ready *os.File) error {
 	fullscreen := flag.Bool("fullscreen", false, "use the full desktop")
 	maximized := flag.Bool("maximized", false, "start maximized")
 	desktop := flag.Bool("install-desktop", false, "install the Linux desktop launcher for this executable")
-	flag.Usage = func() { fmt.Fprintln(os.Stderr, "Usage: qe [options] [folder or file]"); flag.PrintDefaults() }
+	flag.Usage = func() {
+		fmt.Fprintln(os.Stderr, "Usage: qe [options] [folder | file | ssh://[user@]host[:port]/folder]")
+		flag.PrintDefaults()
+	}
 	flag.Parse()
 	if *version {
 		fmt.Println(appName, appVersion)
@@ -55,25 +59,7 @@ func run(ready *os.File) error {
 	if runtime.GOOS != "windows" && ready == nil && !*wait && !*trace {
 		return launchDetached(os.Args[1:])
 	}
-	path, e := filepath.Abs(flag.Arg(0))
-	if e != nil {
-		return e
-	}
-	path, e = filepath.EvalSymlinks(path)
-	if e != nil {
-		return e
-	}
-	info, e := os.Stat(path)
-	if e != nil {
-		return e
-	}
-	root := path
-	file := ""
-	if !info.IsDir() {
-		root = filepath.Dir(path)
-		file = filepath.Base(path)
-	}
-	s, e := openSession(root)
+	s, file, e := openProject(flag.Arg(0))
 	if e != nil {
 		return e
 	}
@@ -186,6 +172,47 @@ func run(ready *os.File) error {
 	}
 }
 
+func openProject(arg string) (*session, string, error) {
+	if strings.HasPrefix(arg, "ssh:") {
+		r, err := parseSSH(arg)
+		if err != nil {
+			return nil, "", err
+		}
+		s, err := openSession(r.url)
+		if err != nil {
+			return nil, "", err
+		}
+		s.remote = r
+		r.multiplex()
+		r.initial, err = r.list(s.Expanded)
+		if err != nil {
+			s.close()
+			return nil, "", fmt.Errorf("open %s: %w", r.url, err)
+		}
+		return s, "", nil
+	}
+	path, e := filepath.Abs(arg)
+	if e != nil {
+		return nil, "", e
+	}
+	path, e = filepath.EvalSymlinks(path)
+	if e != nil {
+		return nil, "", e
+	}
+	info, e := os.Stat(path)
+	if e != nil {
+		return nil, "", e
+	}
+	root := path
+	file := ""
+	if !info.IsDir() {
+		root = filepath.Dir(path)
+		file = filepath.Base(path)
+	}
+	s, e := openSession(root)
+	return s, file, e
+}
+
 // SDL and GL stay on the locked main thread. The loader owns the session
 // until it hands it off, so the first directory scan overlaps driver startup.
 func newApp(s *session, file string, maximized, fullscreen bool) (*app, error) {
@@ -213,7 +240,11 @@ func newApp(s *session, file string, maximized, fullscreen bool) (*app, error) {
 		a.opened = time.Time{}
 		loaded <- a
 	}()
-	win, err := newWindow(filepath.Base(s.root), s.Window, maximized, fullscreen)
+	title := filepath.Base(s.root)
+	if s.remote != nil {
+		title = s.remote.title
+	}
+	win, err := newWindow(title, s.Window, maximized, fullscreen)
 	a := <-loaded
 	if err != nil {
 		return nil, err

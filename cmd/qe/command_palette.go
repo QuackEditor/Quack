@@ -19,6 +19,12 @@ func (a *app) openCommands() {
 	p := &commandPalette{focus: a.focus}
 	d := a.doc()
 	for _, c := range commands {
+		if a.remote != nil {
+			switch c.id {
+			case openFolder, nextChange, prevChange, toggleChange, nextChangedFile, prevChangedFile:
+				continue
+			}
+		}
 		if c.available(d) {
 			if d.binary() && c.key == "G" {
 				c.name = "Go to Hex Offset or Percentage"

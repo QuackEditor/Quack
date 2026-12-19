@@ -168,6 +168,10 @@ func (a *app) projectFile(name string) bool {
 	if !filepath.IsLocal(name) {
 		return false
 	}
+	if a.remote != nil {
+		_, err := a.stat(name)
+		return err == nil
+	}
 	// A stale Git listing can contain many missing names. Only resolve
 	// symlink components for the file we are about to open.
 	info, err := os.Stat(filepath.Join(a.root, name))

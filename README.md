@@ -25,6 +25,7 @@ Open a folder with `qe .` and get your terminal prompt back. Click a file to pre
 Close the window whenever you like. Your tabs, scroll positions and unsaved edits come back when you reopen the folder.
 
 - 🔎 Search the whole project with `Ctrl+Shift+F`, including unsaved text edits. Press `F4` to jump to the next match.
+- 🌐 Open a [remote folder over SSH](docs/guide.md#remote-folders-over-ssh) with `qe ssh://dev@example.com/home/dev/app` (source build).
 - 📂 Right-click in the file tree to create, rename or duplicate files and folders. **Delete** asks before moving them to the system Trash.
 - ⌨️ Press `Ctrl+Shift+P` to find an open tab, jump between Git changes or run a [palette command](docs/guide.md#palette-commands).
 - ✍️ Add cursors with `Alt+click`, `Ctrl+D` or `Ctrl+Alt+↑/↓`. Use **Paste One Line per Cursor** to give each cursor different text.

@@ -243,6 +243,9 @@ func (g *gitTracker) stop() {
 }
 
 func (a *app) pollGit(now time.Time) {
+	if a.remote != nil {
+		return
+	}
 	g := &a.git
 	if g.result != nil {
 		select {

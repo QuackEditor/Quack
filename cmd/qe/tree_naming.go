@@ -20,6 +20,10 @@ type treeNaming struct {
 }
 
 func (a *app) beginNaming(mode string, target entry) {
+	if a.remote != nil && mode == "duplicate" {
+		a.message("Duplicate is unavailable over SSH")
+		return
+	}
 	if a.moving != nil {
 		a.message(waitForRename)
 		return

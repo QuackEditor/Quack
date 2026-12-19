@@ -240,7 +240,11 @@ func (a *app) runCommand(c command) {
 	case openFolder:
 		a.openExternal(filepath.Dir(d.path))
 	case copyPath:
-		copyText(d.path)
+		if a.remote != nil {
+			copyText(a.remote.fileURL(d.path))
+		} else {
+			copyText(d.path)
+		}
 		a.notify(iconCheck, "Absolute path copied")
 	case closeSaved:
 		a.closeSavedTabs()

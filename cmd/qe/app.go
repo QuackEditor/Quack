@@ -86,6 +86,35 @@ func (a *app) rebuild() {
 	if a.treeSelect >= 0 && a.treeSelect < len(a.entries) {
 		selected = a.entries[a.treeSelect].name
 	}
+	if r := a.remote; r != nil {
+		list := r.initial
+		r.initial = nil
+		if list == nil {
+			var err error
+			list, err = r.list(a.Expanded)
+			if err != nil {
+				a.notify(iconWarning, err.Error())
+				return
+			}
+		}
+		a.entries = list
+		for i, item := range list {
+			if item.name == selected {
+				a.treeSelect = i
+				break
+			}
+		}
+	} else {
+		a.listLocal(selected)
+	}
+	a.treeSelect = min(a.treeSelect, len(a.entries)-1)
+	if a.naming != nil {
+		a.locateNaming()
+	}
+	a.paint = true
+}
+
+func (a *app) listLocal(selected string) {
 	clear(a.entries)
 	a.entries = a.entries[:0]
 	var list func(string, int)
@@ -123,12 +152,8 @@ func (a *app) rebuild() {
 		}
 	}
 	list("", 0)
-	a.treeSelect = min(a.treeSelect, len(a.entries)-1)
-	if a.naming != nil {
-		a.locateNaming()
-	}
-	a.paint = true
 }
+
 func (a *app) message(s string) { a.notify(iconInfo, s) }
 func (a *app) notify(id symbol, s string) {
 	a.noticeIcon, a.notice = id, s
@@ -196,7 +221,7 @@ func (a *app) activate(i int) {
 	// A file can disappear without the window losing focus. Only check
 	// the selected tab. Freshly opened files go straight to showTab.
 	if i >= 0 && i < len(a.Tabs) && a.Tabs[i].doc != nil {
-		a.checkTab(a.Tabs[i], false)
+		a.checkTab(a.Tabs[i], false, a.stat)
 	}
 	a.showTab(i)
 }
@@ -285,14 +310,23 @@ func (a *app) store() bool {
 // Retry a missing session tab on refresh without loading inactive buffers.
 func (a *app) checkDisk() {
 	a.git.requested = true
+	stat := a.stat
+	if a.remote != nil && len(a.Tabs) > 1 {
+		var err error
+		stat, err = a.remote.tabStats(a.Tabs)
+		if err != nil {
+			a.notify(iconWarning, err.Error())
+			return
+		}
+	}
 	for _, t := range a.Tabs {
 		if t.doc != nil {
-			a.checkTab(t, true)
+			a.checkTab(t, true, stat)
 		} else if t.missing && !a.busy(t) {
 			if t == a.current() {
 				a.loadTab(t)
 			} else {
-				_, err := os.Stat(filepath.Join(a.root, t.Name))
+				_, err := stat(t.Name)
 				t.setFileError(err)
 			}
 		}
@@ -305,12 +339,12 @@ func (a *app) checkDisk() {
 	a.paint = true
 }
 
-func (a *app) checkTab(t *tab, refresh bool) {
+func (a *app) checkTab(t *tab, refresh bool, stat func(string) (os.FileInfo, error)) {
 	if a.busy(t) || a.moving != nil && withinEntry(t.Name, a.moving.old) {
 		return
 	}
 	old := t.doc
-	info, err := os.Stat(old.path)
+	info, err := stat(t.Name)
 	// Switching tabs checks availability. Leave ordinary external edits
 	// to the existing focus/refresh flow unless a missing file returned.
 	if !refresh && !t.missing && err == nil {
@@ -423,7 +457,11 @@ func (a *app) scheduleSearch() {
 	a.paint = true
 	a.startSearch = time.Time{}
 	if a.searchMode() {
-		a.startSearch = time.Now().Add(35 * time.Millisecond)
+		delay := 35 * time.Millisecond
+		if a.remote != nil {
+			delay = 250 * time.Millisecond
+		}
+		a.startSearch = time.Now().Add(delay)
 	}
 }
 func (a *app) runSearch() {
@@ -432,7 +470,7 @@ func (a *app) runSearch() {
 	a.startSearch = time.Time{}
 	a.output = make(chan result, 128)
 	if a.quick {
-		go quickSearch(ctx, a.root, a.search.text, a.output)
+		go quickSearch(ctx, a.root, a.search.text, a.output, a.remote)
 		return
 	}
 	drafts := map[string]*tree{}
@@ -447,7 +485,7 @@ func (a *app) runSearch() {
 			}
 		}
 	}
-	go projectSearch(ctx, a.root, a.search.text, drafts, a.output)
+	go searchProject(ctx, a.root, a.search.text, drafts, a.output, a.remote)
 }
 func (a *app) drain() {
 	for i := 0; i < 200; i++ {
@@ -541,7 +579,7 @@ func (a *app) finishRename() error {
 		return err
 	}
 	path := filepath.Join(filepath.Dir(old), name)
-	if (runtime.GOOS == "netbsd" || runtime.GOOS == "openbsd") && a.naming.dir && path != old {
+	if a.remote == nil && (runtime.GOOS == "netbsd" || runtime.GOOS == "openbsd") && a.naming.dir && path != old {
 		if a.copying != nil {
 			return errors.New("Wait for the copy to finish before renaming")
 		}

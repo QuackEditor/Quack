@@ -13,6 +13,10 @@ const launcherMarker = "X-QuEdit-Managed=true"
 
 // Some desktops keep xdg-open running for the lifetime of the viewer.
 func (a *app) openExternal(path string) {
+	if a.remote != nil {
+		a.message("Open with System is unavailable over SSH")
+		return
+	}
 	done := make(chan error, 1)
 	a.openResult = done
 	go func() {

@@ -14,6 +14,9 @@ const hexDigits = "0123456789ABCDEF"
 func (a *app) hexHeaderHeight() int { return a.lh + 8 }
 
 func (a *app) hexOpenBox() box {
+	if a.remote != nil {
+		return box{x: a.codeRight()}
+	}
 	const width = 52
 	return box{a.codeRight() - width, a.barHeight(), width, a.hexHeaderHeight() - 1}
 }
@@ -147,11 +150,13 @@ func (a *app) hexView(d *document) {
 		}
 		a.note(g.ascii, baseline, "ASCII", color)
 	}
-	width := a.width(&a.ui, "Open")
-	x := open.x + (open.w-width)/2
-	a.text(x, baseline, "Open", a.blue)
-	if a.drag == "" && open.has(a.mx, a.my) {
-		a.fill(x, baseline+3, width, 1, a.blue)
+	if open.w > 0 {
+		width := a.width(&a.ui, "Open")
+		x := open.x + (open.w-width)/2
+		a.text(x, baseline, "Open", a.blue)
+		if a.drag == "" && open.has(a.mx, a.my) {
+			a.fill(x, baseline+3, width, 1, a.blue)
+		}
 	}
 	for i := 0; i < g.cols; i++ {
 		color := a.muted

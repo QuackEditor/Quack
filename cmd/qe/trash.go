@@ -35,6 +35,10 @@ func trashTarget(root, name string) (string, os.FileInfo, error) {
 }
 
 func (a *app) promptTrash(item entry) {
+	if a.remote != nil {
+		a.message("Trash is unavailable over SSH")
+		return
+	}
 	if a.moving != nil {
 		a.message(waitForRename)
 		return

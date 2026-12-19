@@ -71,6 +71,22 @@ If a move stops partway through, look beside the destination for **`.qe-move-…
 2. Compare both paths with `original` and any `retiring` entry in the recovery folder. Copy missing files into a fresh folder and keep both versions of any conflict.
 3. Check the recovered files and reopen your drafts before removing leftovers. QuEdit never resumes or rolls back an interrupted rename automatically.
 
+## Remote folders over SSH
+
+Build from source and open an absolute folder path. You can use an SSH config alias or specify the user and port.
+
+```sh
+qe ssh://dev@example.com/home/dev/app
+qe ssh:my-server:/home/dev/app
+qe ssh://dev@example.com:2222/home/dev/my%20app
+```
+
+QuEdit uses the local OpenSSH client and your SSH configuration. First connect with `ssh` in a terminal to verify the host key and confirm you can log in without a prompt. Load your key into your SSH agent if needed. Passwords in URLs are rejected. The Unix server needs `python3` (3.8 or later) on its command path. QuEdit sends a small helper over SSH for the session. There is nothing to install on the server.
+
+The window title identifies the SSH host. Expand folders and click a file to download its contents into a private temporary file. QuEdit keeps tabs and draft logs locally for each project URL. Reopen the same URL to resume. `Ctrl+S` uploads the current file and `Ctrl+Shift+S` saves all edited files. Each save checks the remote revision before uploading and again before replacing the file. If it changed, press `Ctrl+R` to reload and recover your edits. Review unresolved edits with `Ctrl+Shift+R`.
+
+Quick Open and project search run on the server. They skip hidden entries, symbolic links and `node_modules`. Text search skips binary files and files over 8 MiB, and includes local text drafts. The SSH tree supports creating files and folders. Rename requires a server with Linux `renameat2` support. Git indicators, Duplicate, Trash and Open with System are local-only.
+
 ## Editing
 
 Press `Ctrl+Shift+P` to open the command palette. Type part of a name, such as `dup` for Duplicate Line, then use the arrow keys and Enter or click a result. Press Esc to return to your selection and sidebar search.

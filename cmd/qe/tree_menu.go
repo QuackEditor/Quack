@@ -5,6 +5,7 @@ type treeMenu struct {
 	x, y     int
 	selected int
 	keyboard bool
+	remote   bool
 	pressed  menuPress
 }
 
@@ -23,6 +24,9 @@ func (m *treeMenu) count() int {
 	if m.item.name == "" {
 		return 2
 	}
+	if m.remote {
+		return 3 // Create and rename. Trash and duplication require a local filesystem.
+	}
 	return len(treeActions)
 }
 
@@ -36,7 +40,10 @@ func (a *app) treeMenuLayout() treeMenuLayout {
 	m := a.treeMenu
 	gaps := 12
 	if m.count() > 2 {
-		gaps += 18
+		gaps += 9
+	}
+	if m.count() == len(treeActions) {
+		gaps += 9
 	}
 	rowH := min(30, (a.h-topBar-gaps-6)/m.count())
 	h := m.count()*rowH + gaps

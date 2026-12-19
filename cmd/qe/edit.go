@@ -57,11 +57,14 @@ func loadDoc(path string) (*document, error) {
 	return loadDocument(path, false)
 }
 func loadDocument(path string, forceBinary bool) (*document, error) {
+	return loadNamedDocument(path, path, forceBinary)
+}
+func loadNamedDocument(path, name string, forceBinary bool) (*document, error) {
 	s, info, e := openSource(path, forceBinary)
 	if e != nil {
 		return nil, e
 	}
-	d := &document{path: path, src: s, disk: info, carets: []cursor{point(0)}, pending: -1}
+	d := &document{path: name, src: s, disk: info, carets: []cursor{point(0)}, pending: -1}
 	if s.binary {
 		// A single raw piece supports byte reads and Find without line metadata.
 		d.root = leaf(region(s, 0, s.size))

@@ -210,7 +210,7 @@ func (a *app) codeView() {
 		if a.focus == "code" && a.focused {
 			for _, c := range d.carets {
 				if c.Head >= left && c.Head <= end {
-					a.fill(x0+(t.prefix(c.Head).cells(size)-startCol)*a.cw-scrollX, y+2, 2, a.lh-4, a.blue)
+					a.fill(x0+(t.prefix(c.Head).cells(size)-startCol)*a.cw-scrollX, y, 2, a.lh, a.blue)
 				}
 			}
 		}

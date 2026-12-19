@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -36,6 +37,9 @@ func TestMinimapSamples(t *testing.T) {
 	pixels := k.raster(context.Background(), 0, mapRows)
 	if len(pixels) != mapStride*mapRows || pixels[3] == 0 || pixels[(mapRows-2)*mapStride+4*k.size+3] == 0 {
 		t.Fatal("missing sampled lines")
+	}
+	if s.last != len(text) || !bytes.Equal(pixels[(mapRows-1)*mapStride:], make([]byte, mapStride)) {
+		t.Fatal("the empty final line was replaced by an earlier sample")
 	}
 	if before != d.src.pages {
 		t.Fatal("minimap evicted a cached editor page")
@@ -165,6 +169,7 @@ func TestMinimapTrack(t *testing.T) {
 	a.minimap.doc = a.doc()
 	for _, theme := range []string{"Monokai", "Daylight"} {
 		a.palette = themeFor(theme)
+		a.prefs.ScrollPastEnd = false
 		for _, lines := range []int{100, 100000} {
 			s := a.editorList()
 			s.count = lines
@@ -185,6 +190,38 @@ func TestMinimapTrack(t *testing.T) {
 				if handle.color&0xffffff != a.editorThumbColor(false) || handle.color>>24 == 0 {
 					t.Fatal("expected translucent scrollbar color", theme, handle.color)
 				}
+			}
+		}
+	}
+}
+
+func TestMinimapScrollPastEnd(t *testing.T) {
+	a := scrollApp()
+	a.palette = &themes[1]
+	a.h = bar + statusHeight + 650
+	a.full()
+	a.minimap.doc = a.doc()
+	for _, dpi := range []scale{1, 163.0 / 96, 2} {
+		a.scale = dpi
+		for _, lines := range []int{2, 33, 292, 100000} {
+			s := a.editorList()
+			s.count = lines
+			s.scrollPastEnd = true
+			a.minimap.have = mapKey{palette: a.palette, count: lines}
+			a.changes.hunks = []gitHunk{{line: lines - 1, added: 1}}
+			s.moveTo(s.limit())
+			top, thumb := s.thumb()
+			a.list = a.list[:0]
+			a.drawMinimap(s, top, thumb)
+			q := a.list[len(a.list)-3:]
+			texture, handle, mark := q[0], q[1], q[2]
+			rows := float32(texture.color & 0xffff)
+			last := texture.y + texture.h*(rows-1)/rows
+			if texture.u != -2 || rows < 2 || math.Abs(float64(last-handle.y)) > 0.01 || mark.y != handle.y {
+				t.Fatalf("scale %g, %d lines: last stroke %g, Git marker %g, handle top %g", dpi, lines, last, mark.y, handle.y)
+			}
+			if handle.y+handle.h != float32(a.px(a.contentBottom())) || texture.y != float32(a.px(bar)) {
+				t.Fatal("track moved away from editor edges")
 			}
 		}
 	}

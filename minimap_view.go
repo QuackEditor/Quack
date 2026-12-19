@@ -101,16 +101,31 @@ func (a *app) drawMinimap(s scrollList, top, thumb int) {
 	m := &a.minimap
 	a.mapShadow(p)
 	a.fill(p.x, p.y, p.w, p.h, a.pane)
+	// With scroll-past-end the last line reaches the top of the thumb.
+	// Use its actual travel, including the minimum thumb size on huge files.
+	span := p.h
+	past := s.scrollPastEnd && s.count > 1 && thumb > 0
+	if past {
+		span -= thumb
+	}
 	if m.doc == a.doc() && m.have.palette != nil {
-		b := a.rect(box{p.x + 6, p.y, p.w - 12, p.h})
+		b := a.rect(box{p.x + 6, p.y, p.w - 12, span})
 		// Pack the maximum stroke height and cell grid into the tint.
 		// Short files keep thin strokes even with widely spaced rows.
 		samples := min(m.have.count, mapRows)
 		cols := clamp(b.w, 1, mapCols)
 		stroke := max(2, a.px(2))
 		rows := clamp(b.h/stroke, 1, samples)
+		height := float32(b.h)
+		if past && samples > 1 {
+			// The span covers the intervals between line starts. Add one
+			// cell so the final stroke begins exactly at the end of travel.
+			rows = min(rows+1, samples)
+			height += height / float32(rows-1)
+			height = min(height, float32(a.px(p.y+p.h)-b.y))
+		}
 		grid := ink(stroke<<24 | cols<<16 | rows)
-		a.list = append(a.list, quad{float32(b.x), float32(b.y), float32(b.w), float32(b.h), -2, float32(samples), grid})
+		a.list = append(a.list, quad{float32(b.x), float32(b.y), float32(b.w), height, -2, float32(samples), grid})
 	}
 	if thumb > 0 {
 		active := p.has(a.mx, a.my) || a.drag == "minimap"
@@ -124,6 +139,9 @@ func (a *app) drawMinimap(s scrollList, top, thumb int) {
 	}
 	m.marks.update(&a.changes, s.count)
 	n := min(s.count, mapRows)
+	if past {
+		n--
+	}
 	for _, mark := range m.marks.runs {
 		color := a.gitNew
 		if mark.kind == 3 {
@@ -131,7 +149,8 @@ func (a *app) drawMinimap(s scrollList, top, thumb int) {
 		} else if mark.kind == 2 {
 			color = a.gitChanged
 		}
-		y := min(p.h-2, mark.start*p.h/n)
-		a.fill(p.x+p.w-4, p.y+y, 3, max(2, mark.end*p.h/n-y), color)
+		y := min(p.h-2, mark.start*span/n)
+		end := min(p.h, mark.end*span/n)
+		a.fill(p.x+p.w-4, p.y+y, 3, max(2, end-y), color)
 	}
 }

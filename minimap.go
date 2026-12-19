@@ -77,12 +77,13 @@ func (k mapKey) dirtyRows(previous mapKey, edits *mapEdits) (int, int) {
 	return first, end
 }
 
-// The large-file index keeps at most 2,048 line offsets (16 KiB on
-// 64-bit). Halve the sample density whenever the table fills up. This
-// piggybacks on the existing newline scan without a second file pass.
+// Keep the final line start and at most 2,048 regularly spaced offsets.
+// Halve the sample density whenever the table fills up. This piggybacks
+// on the existing newline scan without a second file pass.
 type lineSamples struct {
 	starts []int
 	step   int
+	last   int
 }
 
 func (s *lineSamples) add(at int) {

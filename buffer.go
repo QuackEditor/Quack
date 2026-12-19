@@ -140,6 +140,9 @@ func summarizePage(b []byte, cols emojiColumns, startByte int, samples *lineSamp
 			}
 		}
 	}
+	if samples != nil && start > 0 {
+		samples.last = offset + start
+	}
 	for i := range w.complete {
 		w.complete[i] = max(w.complete[i], plain)
 	}
@@ -260,7 +263,7 @@ func (s *source) index(n int) (pageIndex, error) {
 		if s.samples != nil {
 			// The UI still owns the initial index during the background pass.
 			idx.samples.starts = append(idx.samples.starts[:0], s.samples.starts...)
-			idx.samples.step = s.samples.step
+			idx.samples.step, idx.samples.last = s.samples.step, s.samples.last
 		}
 	}
 	copy(idx.sums, s.sums)
@@ -570,6 +573,9 @@ func (t *tree) lineOffset(line int, sample bool) int {
 	if line <= p.span.lines {
 		n := p.start.lines + line
 		if idx := p.src.samples; sample && idx != nil {
+			if n == p.src.sums[len(p.src.sums)-1].lines {
+				return t.left.len() + idx.last - p.lo
+			}
 			// A piece can begin halfway through an edited line. Use the
 			// exact lookup if rounding down would cross that boundary.
 			if at := idx.starts[n/idx.step]; at > p.lo {

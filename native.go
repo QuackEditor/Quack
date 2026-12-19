@@ -342,7 +342,8 @@ void main(){
   kind=3;
   vec2 cells=vec2((tint>>16u)&255u,tint&65535u);
   uv=d/rect.zw*cells;
-  ink=vec4(float(tint>>24u),rect.w/cells.y,origin.y/cells.y,0.);
+  // Keep the first and last samples when reducing the row count.
+  ink=vec4(float(tint>>24u),rect.w/cells.y,(origin.y-1.)/max(1.,cells.y-1.),0.);
  }
 }`
 const fragmentShader = `#version 330 core
@@ -354,7 +355,7 @@ uniform sampler2D overview;
 out vec4 color;
 void main(){
  if(kind==3){
-  int row=int((floor(uv.y)+0.5)*ink.z);
+  int row=int(floor(uv.y)*ink.z+0.5);
   color=texelFetch(overview,ivec2(int(uv.x),row),0);
   // Keep each token solid and leave a one-pixel gap between rows.
   float stroke=min(ink.x,ink.y-1.);

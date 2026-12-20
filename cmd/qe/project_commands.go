@@ -116,20 +116,14 @@ func (a *app) openFilePicker(id commandID) {
 		}
 	} else {
 		p.hint = "Git changed files"
-		for name, m := range a.git.paths {
-			if m.kind > gitIgnored && m.kind != gitDeleted {
-				if len(p.all) == maxResults {
-					p.hint = "Git changed files (limited to 3,000)"
-					break
-				}
-				p.all = append(p.all, command{name: name, id: pickGitFile})
-			}
-		}
-		if len(p.all) == 0 {
+		p.gitNames = a.git.changedNames("")
+		if len(p.gitNames) == 0 {
 			a.message("No changed files available")
 			return
 		}
-		sort.Slice(p.all, func(i, j int) bool { return p.all[i].name < p.all[j].name })
+		if len(p.gitNames) > maxResults {
+			p.hint = "First 3,000 Git changes · type to filter all"
+		}
 	}
 	a.showPicker(p)
 }
@@ -151,15 +145,20 @@ func (a *app) openGitEntry(name string) {
 	a.message("Path no longer available")
 }
 
-func (a *app) stepChangedFile(reverse bool) {
+func (g *gitStatus) changedNames(skip string) []string {
 	var names []string
-	active := a.activeName()
-	for name, mark := range a.git.paths {
-		if mark.kind > gitIgnored && mark.kind != gitDeleted && name != active {
+	for name, mark := range g.paths {
+		if mark.kind > gitIgnored && mark.kind != gitDeleted && name != skip {
 			names = append(names, name)
 		}
 	}
 	sort.Strings(names)
+	return names
+}
+
+func (a *app) stepChangedFile(reverse bool) {
+	active := a.activeName()
+	names := a.git.changedNames(active)
 	at := sort.SearchStrings(names, active)
 	for i := range names {
 		index := (at + i) % len(names)

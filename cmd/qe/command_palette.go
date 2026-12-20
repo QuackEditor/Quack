@@ -10,6 +10,7 @@ type commandPalette struct {
 	hint          string
 	focus         string
 	all, matches  []command
+	gitNames      []string
 	selected, top int
 	wheel         float64
 	pressed       menuPress
@@ -58,6 +59,19 @@ func (p *commandPalette) filter() {
 	q := strings.ToLower(strings.TrimSpace(p.field.text))
 	p.selected, p.top, p.wheel, p.pressed = 0, 0, 0, 0
 	p.matches = p.matches[:0]
+	if p.gitNames != nil {
+		// Match like Quick Open. Limit results only after filtering the
+		// sorted snapshot so a narrower query can reach every path.
+		for _, name := range p.gitNames {
+			if q == "" || subsequence(strings.ToLower(name), q) {
+				p.matches = append(p.matches, command{name: name, id: pickGitFile})
+				if len(p.matches) == maxResults {
+					break
+				}
+			}
+		}
+		return
+	}
 	var exact, other, fuzzy []command
 	keyQuery := strings.ReplaceAll(q, " ", "")
 	byKey := strings.Contains(keyQuery, "+") || strings.HasPrefix(keyQuery, "f")
@@ -247,7 +261,11 @@ func (a *app) drawCommands() {
 	a.note(b.x+b.w-18-a.width(&a.small, count), mid+4, count, a.dim)
 	a.divider(b.x+12, l.list.y-7, b.w-24)
 	if n == 0 {
-		a.text(l.list.x+12, l.list.y+21, "No matching commands", a.dim)
+		message := "No matching commands"
+		if p.gitNames != nil {
+			message = "No matching files"
+		}
+		a.text(l.list.x+12, l.list.y+21, message, a.dim)
 		return
 	}
 	for j := 0; j < l.rows; j++ {

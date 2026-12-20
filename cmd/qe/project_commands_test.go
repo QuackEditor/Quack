@@ -3,10 +3,27 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 )
+
+func TestGitPickerFiltersBeforeLimiting(t *testing.T) {
+	a := previewApp(t)
+	a.git.paths = map[string]gitMark{"z/Last.go": {kind: gitModified}}
+	for i := 0; i < maxResults; i++ {
+		a.git.paths["a/"+strconv.Itoa(i)] = gitMark{kind: gitUntracked}
+	}
+	a.openFilePicker(changedFiles)
+	if got := a.picker.matches; len(got) != maxResults || got[0].name != "a/0" || got[len(got)-1].name >= "z/Last.go" {
+		t.Fatal("expected the first page in path order")
+	}
+	a.typed("last")
+	if got := a.picker.matches; len(got) != 1 || got[0].name != "z/Last.go" || got[0].id != pickGitFile {
+		t.Fatal("missing match outside first page")
+	}
+}
 
 func TestResultFileCommands(t *testing.T) {
 	a := previewApp(t)

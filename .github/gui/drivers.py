@@ -1,6 +1,7 @@
 """Platform drivers for a disposable QuEdit project. Coordinates are window-relative."""
 import ctypes as c
 import os
+import signal
 import struct
 import subprocess as sp
 import sys
@@ -15,25 +16,61 @@ class Blocked(RuntimeError):
 
 
 class Process:
-    def __init__(self, exe, project, log):
-        self.log = log
+    def __init__(self, project, *, exe=None, log=None, parent=None):
         self.project = project
+        self.parent = parent
+        self.title = "QuEdit" if parent else project.name
+        if parent:
+            # Only attach to a welcome window launched by our fixture.
+            for _ in range(150):
+                parent.check()
+                children = parent.children()
+                if children:
+                    self.pid, = children
+                    return
+                time.sleep(.1)
+            raise RuntimeError("QuEdit did not start a second window process")
         self.proc = sp.Popen([str(exe), "-trace", str(project)], stderr=log,
                              stdout=sp.PIPE, stdin=sp.PIPE, text=True)
-        self.start = time.monotonic()
+        self.pid = self.proc.pid
+
+    def children(self):
+        result = sp.run(["pgrep", "-P", str(self.pid), "-x", "(qe|QuEdit)"],
+                        text=True, stdout=sp.PIPE, timeout=5)
+        if result.returncode not in (0, 1):
+            result.check_returncode()
+        return list(map(int, result.stdout.split()))
 
     def check(self):
-        if self.proc.poll() is not None:
+        if self.parent:
+            self.parent.check()
+            if self.pid not in self.parent.children():
+                raise RuntimeError("Second QuEdit window exited unexpectedly")
+        elif self.proc.poll() is not None:
             raise RuntimeError(f"QuEdit exited unexpectedly ({self.proc.returncode})")
 
     def wait(self):
+        if self.parent:
+            for _ in range(150):
+                if self.pid not in self.parent.children():
+                    return
+                time.sleep(.1)
+            raise RuntimeError("Second QuEdit window did not close")
         if self.proc.wait(timeout=15):
             raise RuntimeError("QuEdit failed during shutdown")
 
     def stop(self):
-        if self.proc.poll() is None:
+        if self.parent:
+            if self.pid in self.parent.children():
+                os.kill(self.pid, signal.SIGTERM)
+                self.wait()
+        elif self.proc.poll() is None:
             self.proc.kill()
             self.proc.wait()
+
+    def set_bounds(self, x, y, w, h):
+        self.w, self.h = w, h
+        self.bounds = (x, y, x + w, y + h)
 
 
 class X11(Process):
@@ -44,20 +81,32 @@ class X11(Process):
         for _ in range(150):
             self.check()
             try:
-                win = self.command("search", "--onlyvisible", "--name", "^qe-fixture$").splitlines()[0]
-                self.command("windowfocus", "--sync", win)
-                geo = self.command("getwindowgeometry", "--shell", win)
-                values = dict(line.split("=") for line in geo.splitlines())
-                x, y, self.w, self.h = (int(values[k]) for k in ("X", "Y", "WIDTH", "HEIGHT"))
-                self.bounds = (x, y, x + self.w, y + self.h)
+                self.window = self.command("search", "--onlyvisible", "--all", "--pid", self.pid,
+                                           "--name", f"^{self.title}$").splitlines()[0]
+                self.focus()
+                self.geometry()
                 return
             except (sp.CalledProcessError, IndexError):
                 time.sleep(.1)
         raise RuntimeError("No visible QuEdit window")
 
-    def click(self, x, y):
+    def focus(self):
+        self.command("windowfocus", "--sync", self.window)
+
+    def geometry(self):
+        geo = self.command("getwindowgeometry", "--shell", self.window)
+        values = dict(line.split("=") for line in geo.splitlines())
+        self.set_bounds(*(int(values[k]) for k in ("X", "Y", "WIDTH", "HEIGHT")))
+
+    def click(self, x, y, button=1):
         self.command("mousemove", self.bounds[0] + x, self.bounds[1] + y,
-                     "sleep", ".05", "click", "1")
+                     "sleep", ".05", "click", button)
+
+    def drag(self, x, y, dx, dy):
+        x, y = self.bounds[0] + x, self.bounds[1] + y
+        self.command("mousemove", x, y, "sleep", ".08", "mousedown", 1,
+                     "sleep", ".08", "mousemove", x+dx//2, y+dy//2,
+                     "sleep", ".12", "mousemove", x+dx, y+dy, "sleep", ".15", "mouseup", 1)
 
     def key(self, key):
         self.command("key", "--clearmodifiers", key)
@@ -80,34 +129,72 @@ class X11(Process):
 
 
 class Windows(Process):
+    def children(self):
+        from ctypes import wintypes as w
+
+        class Entry(c.Structure):
+            _fields_ = [("size", w.DWORD), ("usage", w.DWORD), ("pid", w.DWORD),
+                        ("heap", c.c_size_t), ("module", w.DWORD), ("threads", w.DWORD),
+                        ("parent", w.DWORD), ("priority", w.LONG), ("flags", w.DWORD),
+                        ("exe", w.WCHAR * 260)]
+
+        kernel = c.windll.kernel32
+        kernel.CreateToolhelp32Snapshot.restype = w.HANDLE
+        snapshot = w.HANDLE(kernel.CreateToolhelp32Snapshot(2, 0))  # TH32CS_SNAPPROCESS
+        if snapshot.value == w.HANDLE(-1).value:
+            raise c.WinError()
+        try:
+            children = []
+            entry = Entry(c.sizeof(Entry))
+            if not kernel.Process32FirstW(snapshot, c.byref(entry)):
+                raise c.WinError()
+            while True:
+                if entry.parent == self.pid and entry.exe.lower() == "qe.exe":
+                    children.append(entry.pid)
+                if not kernel.Process32NextW(snapshot, c.byref(entry)):
+                    return children
+        finally:
+            kernel.CloseHandle(snapshot)
+
     def ready(self):
         from ctypes import wintypes as w
         u = self.user = c.windll.user32
         u.SetProcessDPIAware()
         u.FindWindowW.restype = w.HWND
+        u.GetForegroundWindow.restype = w.HWND
+        u.GetWindowThreadProcessId.argtypes = [w.HWND, c.POINTER(w.DWORD)]
+        u.IsWindowVisible.argtypes = u.SetForegroundWindow.argtypes = [w.HWND]
+        u.GetClientRect.argtypes = [w.HWND, c.POINTER(w.RECT)]
+        u.ClientToScreen.argtypes = [w.HWND, c.POINTER(w.POINT)]
         for _ in range(150):
             self.check()
-            handle = u.FindWindowW(None, self.project.name)
+            handle = u.FindWindowW(None, self.title)
             pid = w.DWORD()
             if handle:
                 u.GetWindowThreadProcessId(handle, c.byref(pid))
-                if pid.value == self.proc.pid and u.IsWindowVisible(handle):
+                if pid.value == self.pid and u.IsWindowVisible(handle):
                     self.handle = handle
-                    for _ in range(10):
-                        u.SetForegroundWindow(handle)
-                        time.sleep(.15)
-                        if u.GetForegroundWindow() == handle:
-                            break
-                    self.foreground()
-                    rect, origin = w.RECT(), w.POINT()
-                    u.GetClientRect(handle, c.byref(rect))
-                    u.ClientToScreen(handle, c.byref(origin))
-                    x, y = origin.x, origin.y
-                    self.w, self.h = rect.right, rect.bottom
-                    self.bounds = (x, y, x + self.w, y + self.h)
+                    self.focus()
+                    self.geometry()
                     return
             time.sleep(.1)
         raise RuntimeError("No visible QuEdit window")
+
+    def focus(self):
+        for _ in range(10):
+            if self.user.GetForegroundWindow() == self.handle:
+                return
+            self.user.SetForegroundWindow(self.handle)
+            time.sleep(.15)
+        self.foreground()
+
+    def geometry(self):
+        from ctypes import wintypes as w
+        rect, origin = w.RECT(), w.POINT()
+        if not (self.user.GetClientRect(self.handle, c.byref(rect)) and
+                self.user.ClientToScreen(self.handle, c.byref(origin))):
+            raise c.WinError()
+        self.set_bounds(origin.x, origin.y, rect.right, rect.bottom)
 
     def foreground(self):
         if self.user.GetForegroundWindow() != self.handle:
@@ -143,11 +230,25 @@ class Windows(Process):
             raise Blocked("SendInput rejected an event")
         time.sleep(.04)
 
-    def click(self, x, y):
+    def move(self, x, y):
         self.foreground()
-        self.user.SetCursorPos(self.bounds[0] + x, self.bounds[1] + y)
+        if not self.user.SetCursorPos(self.bounds[0] + x, self.bounds[1] + y):
+            raise Blocked("Windows could not move the pointer")
         time.sleep(.08)
-        self.send([(0, 2), (0, 4)])
+
+    def click(self, x, y, button=1):
+        self.move(x, y)
+        down, up = {1: (2, 4), 2: (32, 64), 3: (8, 16)}[button]
+        self.send([(0, down), (0, up)])
+
+    def drag(self, x, y, dx, dy):
+        self.move(x, y)
+        self.send([(0, 2)])
+        try:
+            self.move(x + dx//2, y + dy//2)
+            self.move(x + dx, y + dy)
+        finally:
+            self.send([(0, 4)])
 
     def key(self, key):
         codes = {"ctrl": 17, "shift": 16, "Tab": 9, "F2": 113, "comma": 188,
@@ -195,28 +296,40 @@ class Internal(Process):
 
 class Mac(Process):
     def ready(self):
-        self.helper = sp.Popen([str(Path("mac-input").resolve()), str(self.proc.pid)],
+        self.helper = sp.Popen([str(Path("mac-input").resolve()), str(self.pid)],
                                stdin=sp.PIPE, stdout=sp.PIPE, text=True)
         status = self.reply().split()
-        if len(status) != 4 or status[0] != "ready":
+        if len(status) != 6 or status[0] != "ready":
             raise RuntimeError("No visible macOS window")
-        self.window, self.w, self.h = map(int, status[1:])
+        self.window = int(status[1])
+        self.set_bounds(*map(int, status[2:]))
 
     def reply(self):
-        self.check()
         response = self.helper.stdout.readline().strip()
         if response.startswith("blocked"):
             raise Blocked(response)
         return response
 
     def send(self, command):
+        self.check()
         self.helper.stdin.write(command + "\n")
         self.helper.stdin.flush()
         if self.reply() != "ok":
             raise RuntimeError("macOS input helper failed")
 
-    def click(self, x, y):
-        self.send(f"click {x} {y}")
+    def focus(self):
+        self.send("focus")
+
+    def geometry(self):
+        self.helper.stdin.write("geometry\n")
+        self.helper.stdin.flush()
+        self.set_bounds(*map(int, self.reply().split()))
+
+    def click(self, x, y, button=1):
+        self.send(f"click {x} {y} {button}")
+
+    def drag(self, x, y, dx, dy):
+        self.send(f"drag {x} {y} {dx} {dy}")
 
     def key(self, key):
         self.send("key " + key)

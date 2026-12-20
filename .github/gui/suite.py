@@ -1,5 +1,6 @@
 """Run the same sequence against a native package or the diagnostic build."""
 import argparse
+import base64
 import json
 import os
 import secrets
@@ -53,11 +54,14 @@ class Recording:
             frame = frame.resize((driver.w, driver.h))
         small = frame.copy()
         small.thumbnail((900, 600))
-        self.frames.append(small.quantize(colors=128))
+        # Editor and welcome captures can have different aspect ratios.
+        canvas = Image.new("RGB", (900, 600))
+        canvas.paste(small, ((900-small.width)//2, (600-small.height)//2))
+        self.frames.append(canvas.quantize(colors=128))
         self.times.append(time.monotonic())
         return frame
 
-    def snapshot(self, driver, name, delay=.5, *, expect=None, reason=""):
+    def snapshot(self, driver, name, delay=.5, *, expect=None, reason="", retry=False):
         # Under QEMU, take one frame per checkpoint and retry only if
         # the previous screen is still visible. Keep the last frame on failure.
         emulated = os.getenv("QE_EMULATED")
@@ -69,7 +73,7 @@ class Recording:
                 self.frame(driver)
                 time.sleep(.12)
         frame = self.frame(driver)
-        if emulated and expect:
+        if (emulated or retry) and expect:
             deadline = time.monotonic() + 10
             while not expect(frame) and time.monotonic() < deadline:
                 time.sleep(.1)
@@ -110,6 +114,120 @@ def register_opener(root):
     sp.check_call(["xdg-mime", "default", "viewer.desktop", "image/png"])
 
 
+def checkpointed(path, name, marker):
+    if not path.is_file():
+        return False
+    state = json.loads(path.read_text(encoding="utf-8"))
+    return any(marker.encode() in base64.b64decode(edit.get("Add") or "")
+               for tab in state["Tabs"] or [] if tab["Name"] == name
+               for edit in tab.get("Edits") or [])
+
+
+def welcome_visible(frame):
+    # Check the filled Open folder button and the recent project list.
+    # The pond itself may be animated, static or unavailable.
+    w, h = frame.size
+    x, y = w//2 - min(768, w-48)*35//100, h//2
+    return (visible_text(frame, (x-60, y+48, x+60, y+72), 1900) and
+            visible_text(frame, (w//2, y-74, w//2+240, y+20), 250))
+
+
+def test_duck(d, rec, edited, line, session, recent, other_project):
+    screen = rec.snapshot
+    duck = (d.w-25 if isinstance(d, Mac) else 25, 21)
+    before = d.bounds
+    welcome_size = min(860, d.w), min(620, d.h)
+
+    def resized(window, size):
+        window.geometry()
+        return (window.w, window.h) == size
+
+    def same_draft(frame):
+        return not changed(edited, frame, line, 160)
+
+    d.click(*duck)
+    screen(d, "14a-duck-click", expect=same_draft, reason="left-click left the editor")
+    d.geometry()
+    require(d.bounds == before and not d.children(), "left-click changed windows")
+    d.drag(*duck, 24, 12)
+
+    def moved():
+        d.geometry()
+        return d.bounds[0] >= before[0]+12 and d.bounds[1] >= before[1]+6
+
+    wait_for(moved, "duck drag did not move the editor window")
+    require((d.w, d.h) == edited.size, "duck drag resized the editor")
+    screen(d, "14b-duck-drag", expect=same_draft, reason="drag left the editor")
+    require(not d.children(), "drag opened another window")
+
+    # The context menu opens towards the center on either title bar.
+    menu_x = d.w-127 if isinstance(d, Mac) else 127
+    menu = (menu_x-90, 48, menu_x+90, 108)
+
+    def choose(row, name):
+        d.click(*duck, button=3)
+        screen(d, name, .2, retry=True,
+               expect=lambda f: changed(edited, f, menu, 500) and visible_text(f, menu, 250),
+               reason="right-click did not show the duck menu")
+        d.click(menu_x, 63 + 30*row)
+
+    # A directory at the checkpoint path forces replacement to fail even
+    # when the BSD guest runs as root. The draft must remain in the editor.
+    backup = session.with_suffix(".bak")
+    session.rename(backup)
+    session.mkdir()
+    try:
+        choose(0, "14c-duck-menu")
+        notice = (d.w//2, d.h-92, d.w-15, d.h-10)
+        screen(d, "14d-duck-write-error", retry=True,
+               expect=lambda f: same_draft(f) and changed(edited, f, notice, 400),
+               reason="session write failure did not leave the editor open with a warning")
+    finally:
+        session.rmdir()
+        backup.rename(session)
+
+    choose(0, "14e-switch-project")
+    wait_for(lambda: resized(d, welcome_size), "welcome kept the editor size")
+    screen(d, "14f-duck-welcome", retry=True, expect=welcome_visible,
+           reason="Switch project did not return to welcome")
+    require(not d.children(), "Switch project launched another window")
+    require(session.with_name("lock").stat().st_size <= 1, "project still advertises an open window")
+    # Reopen the first Recent row immediately, using the original window.
+    d.click(d.w//2+75, d.h//2-45)
+    wait_for(lambda: resized(d, edited.size), "reopening the project lost its saved size")
+    screen(d, "14g-duck-reopened", retry=True, expect=same_draft,
+           reason="the same window could not reopen the project with its draft")
+
+    for shortcut in (False, True):
+        if shortcut:
+            d.click(*duck, button=2)
+        else:
+            choose(1, "14h-open-new-window")
+        child = type(d)(d.project, parent=d)
+        try:
+            child.ready()
+            wait_for(lambda: resized(child, welcome_size), "second welcome opened at the wrong size")
+            screen(child, "14k-middle-welcome" if shortcut else "14i-new-welcome",
+                   retry=True, expect=welcome_visible, reason="second welcome screen missing")
+            if not shortcut:
+                # Select a different project and verify which folder was opened.
+                child.click(child.w//2+75, child.h//2+3)
+                wait_for(lambda: Path(json.loads(recent.read_text(encoding="utf-8"))[0]) == other_project,
+                         "second window did not open the other project")
+                child.geometry()
+                screen(child, "14j-second-project", retry=True,
+                       expect=lambda f: not welcome_visible(f) and visible_text(f, (30, 45, 205, 132), 100),
+                       reason="second project tree did not appear")
+            child.key("ctrl+q")
+            child.wait()
+        finally:
+            child.stop()
+        d.focus()
+        d.geometry()
+    screen(d, "14l-original-project", retry=True, expect=same_draft,
+           reason="opening another window lost the original project or its draft")
+
+
 def test(driver, exe, root, rec, log):
     project = root / "qe-fixture"
     project.mkdir()
@@ -123,9 +241,17 @@ def test(driver, exe, root, rec, log):
     second.write_bytes(other)
     marker = "saved" + secrets.token_hex(4)
     draft = "draft" + secrets.token_hex(4)
+    crash = "crash" + secrets.token_hex(4)
     os.environ.update(QE_SCALE="1", XDG_STATE_HOME=str(root / "state"),
                       XDG_CONFIG_HOME=str(root / "config"))
     x11 = driver is X11 and os.getenv("QE_X11_TESTS")
+    recent = root / "state/qe/recent.json"
+    other_project = root / "qe-other"
+    if driver is not Internal:
+        other_project.mkdir()
+        (other_project / "another-file.txt").write_text("another project")
+        recent.parent.mkdir(parents=True)
+        recent.write_text(json.dumps([str(other_project)]), encoding="utf-8")
     mac = sys.platform == "darwin"
     # At QE_SCALE=1 the Mac sidebar has its own search row below the tabs.
     offset = 36 if mac else 0
@@ -134,8 +260,8 @@ def test(driver, exe, root, rec, log):
         picture = project / "sample.png"
         picture.write_bytes(Path("qe.png").read_bytes())
         register_opener(root)
-    for phase in ("first", "restart"):
-        d = driver(exe, project, log)
+    for phase in ("first", "restart", "recover"):
+        d = driver(project, exe=exe, log=log)
         try:
             d.ready()
             w, h = d.w, d.h
@@ -259,22 +385,56 @@ def test(driver, exe, root, rec, log):
                 edited = screen(d, "14-unsaved", 1 if os.getenv("QE_EMULATED") else .5,
                                 expect=lambda f: changed(f, theme, line),
                                 reason="no draft visible before exit")
-            else:
+                session, = recent.parent.glob("*/session.json")
+                if driver is not Internal:
+                    wait_for(lambda: checkpointed(session, renamed.name, draft),
+                             "draft was not checkpointed before switching projects")
+                    test_duck(d, rec, edited, line, session, recent, other_project)
+                    require(renamed.read_bytes() == other, "changing projects saved the draft to disk")
+                    # Quit with a new edit that the earlier project switch
+                    # could not have stored.
+                    d.click(314, 58)
+                    d.type("z")
+                    draft = "z" + draft
+                    edited = screen(d, "14m-before-close", 0, retry=True,
+                                    expect=lambda f: changed(edited, f, line),
+                                    reason="no new edit before clean shutdown")
+            elif phase == "restart":
                 screen(d, "15-restored", 1, expect=lambda f: not changed(edited, f, line, 160),
                        reason="draft changed after restart")
                 require(renamed.read_bytes() == other, "draft wrote to disk before save")
                 d.key("ctrl+s")
                 wait_for(lambda: renamed.read_bytes() == draft.encode()+other, "draft did not survive restart")
                 screen(d, "16-saved")
+                # Kill only after a fresh automatic checkpoint. No clean
+                # shutdown path can supply the bytes checked on restart.
+                d.click(314, 58)
+                d.type(crash)
+                wait_for(lambda: checkpointed(session, renamed.name, crash),
+                         "the running editor did not checkpoint the new edit")
+                unsaved = screen(d, "17-before-kill")
+                d.proc.kill()
+                require(d.proc.wait(timeout=15) != 0, "expected a forced stop")
+                continue
+            else:
+                screen(d, "18-recovered", 1, expect=lambda f: not changed(unsaved, f, line, 160),
+                       reason="checkpointed draft changed after a forced stop")
+                require(renamed.read_bytes() == draft.encode()+other, "checkpoint overwrote the source")
+                d.key("ctrl+s")
+                wait_for(lambda: renamed.read_bytes() == (crash+draft).encode()+other,
+                         "recovered draft bytes differ")
+                screen(d, "19-recovery-saved")
                 if x11:
                     d.click(91, 112)
-                    screen(d, "17-binary")
+                    screen(d, "20-binary")
                     d.click(w - 36, 55)
                     wait_for(lambda: (root / "opened").exists() and
                              (root / "opened").read_text() == str(picture), "external PNG handler")
                     print("Verified xdg-open and the PNG handler", flush=True)
             if driver is Mac and phase == "first":
                 d.click(23, 21)  # close with the native red button and restore the draft
+            elif driver is X11 and phase == "first":
+                d.proc.terminate()  # SIGTERM should flush the last edit during shutdown.
             else:
                 d.key("ctrl+q")
             d.wait()

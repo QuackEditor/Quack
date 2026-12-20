@@ -9,12 +9,16 @@ To test a previous package, select **artifact** and enter the number after `/act
 Start with the **run summary**. A green check can also mean the runner only supported partial coverage.
 
 - **Passed** means the extracted app accepted OS mouse and keyboard events, the screen and file checks passed, and the recording decoded.
-- **Partial** means the desktop blocked input or capture. The summary gives the reason. A separate diagnostic build of the test commit ran the same steps using editor events and OpenGL readback. This leaves native control and screen capture unverified, particularly when replaying an older package.
+- **Partial** means the desktop blocked input or capture. The summary gives the reason. A separate diagnostic build of the test commit ran the editing and recovery checks using editor events and OpenGL readback. It skips the native duck and window checks.
 - **Failed** means setup, packaging or a check failed. A wrong edit, crash or failed comparison fails the run. Review the last screenshot and the failed step.
 
 The **package** link downloads the archive. **Evidence** contains the checksum, platform and executable metadata, plus numbered PNGs, a timed `recording.gif`, `qe.log` and `result.json` under `native/` and, when needed, `internal/`. Failed runs keep available evidence. The test uses disposable files, settings and drafts.
 
-The suite clicks a file, types a unique marker, saves, closes and reopens it, then switches tabs, scrolls with the minimap and opens a project search result. It renames that file, picks Monokai, quits with an unsaved edit and restarts. It checks changes in the relevant screen regions and compares the saved bytes, including that the draft stays off disk until explicitly saved.
+The suite clicks a file, types a unique marker, saves, closes and reopens it, then switches tabs, scrolls with the minimap and opens a project search result. It renames that file, picks Monokai and makes an unsaved edit.
+
+The native driver checks that a left click on the duck keeps the project open and a drag moves the window. It right-clicks the duck and chooses **Switch project**, first with a forced session write failure and then with a writable session. It checks the welcome screen size and reopens the project to verify its window size and draft. It uses **Open new window** to open a different project and checks the middle-click shortcut separately. Source builds also run Go tests for the gestures, menu, window geometry and recovery on every platform.
+
+The suite restarts after a clean shutdown with unsaved edits. It sends `SIGTERM` on X11, clicks the red close button on macOS and uses `Ctrl+Q` on Windows. It then makes another edit, waits for that edit to appear in the automatic session checkpoint, forcibly stops the process and restarts again. Both times it checks that the original file stays unchanged until an explicit save and compares the exact saved bytes.
 
 ## Windows touchpad
 

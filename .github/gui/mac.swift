@@ -20,6 +20,17 @@ func reply(_ message: String) {
     fflush(stdout)
 }
 
+func bounds(_ rect: CGRect) -> String {
+    return "\(Int(rect.minX)) \(Int(rect.minY)) \(Int(rect.width)) \(Int(rect.height))"
+}
+
+func mouse(_ kind: CGEventType, _ pos: CGPoint, _ button: CGMouseButton = .left) {
+    let event = CGEvent(mouseEventSource:nil, mouseType:kind, mouseCursorPosition:pos, mouseButton:button)!
+    event.setIntegerValueField(.mouseEventClickState, value:1)
+    event.post(tap:.cghidEventTap)
+    usleep(65000)
+}
+
 let codes: [String: CGKeyCode] = [
     "Tab":48, "Escape":53, "Return":36, "F2":120,
     "s":1, "w":13, "q":12, "f":3, "z":6, "comma":43
@@ -45,22 +56,51 @@ guard CGPreflightPostEventAccess(), CGPreflightScreenCaptureAccess() else {
     reply("blocked macOS input or screen capture permission")
     exit(2)
 }
-NSRunningApplication(processIdentifier: pid)?.activate(options: [])
-reply("ready \(id) \(Int(rect.width)) \(Int(rect.height))")
+func activate() {
+    NSRunningApplication(processIdentifier: pid)?.activate(options: [])
+    for _ in 0..<20 {
+        if NSWorkspace.shared.frontmostApplication?.processIdentifier == pid {return}
+        usleep(50000)
+    }
+}
+activate()
+reply("ready \(id) \(bounds(rect))")
 while let line = readLine() {
+    if line == "focus" {
+        activate()
+    }
     guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else {
         reply("blocked QuEdit is not in the foreground")
         exit(2)
     }
     let parts = line.components(separatedBy: " ")
     switch parts[0] {
-    case "click":
+    case "focus":
+        break
+    case "geometry", "click", "drag":
+        guard let (current, rect) = window(), current == id else {reply("missing window"); exit(1)}
+        if parts[0] == "geometry" {
+            reply(bounds(rect))
+            continue
+        }
         let pos = CGPoint(x:rect.minX+Double(parts[1])!, y:rect.minY+Double(parts[2])!)
-        for kind in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] {
-            let event = CGEvent(mouseEventSource:nil, mouseType:kind, mouseCursorPosition:pos, mouseButton:.left)!
-            event.setIntegerValueField(.mouseEventClickState, value:1)
-            event.post(tap:.cghidEventTap)
-            usleep(45000)
+        mouse(.mouseMoved, pos)
+        if parts[0] == "drag" {
+            let dx = Double(parts[3])!, dy = Double(parts[4])!
+            let end = CGPoint(x:pos.x+dx, y:pos.y+dy)
+            mouse(.leftMouseDown, pos)
+            mouse(.leftMouseDragged, CGPoint(x:pos.x+dx/2, y:pos.y+dy/2))
+            mouse(.leftMouseDragged, end)
+            mouse(.leftMouseUp, end)
+        } else if parts[3] == "2" {
+            mouse(.otherMouseDown, pos, .center)
+            mouse(.otherMouseUp, pos, .center)
+        } else if parts[3] == "3" {
+            mouse(.rightMouseDown, pos, .right)
+            mouse(.rightMouseUp, pos, .right)
+        } else {
+            mouse(.leftMouseDown, pos)
+            mouse(.leftMouseUp, pos)
         }
     case "key":
         let chord = parts[1].components(separatedBy:"+")

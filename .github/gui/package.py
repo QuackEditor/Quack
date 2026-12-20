@@ -150,14 +150,17 @@ def build(target, dest):
     env = os.environ.copy()
     if system == "darwin":
         env["DYLD_LIBRARY_PATH"] = str(Path(".mac-deps/lib").resolve())
+    # Keep gesture and recovery checks on every target, even on runners
+    # where the desktop blocks native mouse events.
+    cases = ("NativeFileOperations|DesktopIcons|DesktopExec|Logo.*|MacTitleBar|MacSidebar|"
+             "AutomaticRecovery|RecentDrafts|RaiseOpenFolder|RaiseOpenRemote|ProjectWindowGeometry|"
+             "WelcomeOpenFolder|WelcomeSSH|WelcomeRemoteDialog")
     check = ["go", "test", "-count=1"]
     if system in ("netbsd", "openbsd"):
-        check += ["-v", "-run", ("^Test(NativeFileOperations|Rename|Move|InlineRename|Duplicate|"
-                                "CopyDoesNotOverwrite|CommandNavigation|BinaryHeaderOpen|"
-                                "ContainingFolder|Workflow|DetachedLaunch|Desktop)")]
-    else:
-        check += ["-run", "^Test(NativeFileOperations|DesktopIcons|DesktopExec)$"]
-    sp.check_call([*check, "./cmd/qe"], env=env)
+        check += ["-v"]
+        cases += ("|(Rename|Move|InlineRename|Duplicate|CopyDoesNotOverwrite|CommandNavigation|"
+                  "BinaryHeaderOpen|ContainingFolder|Workflow|DetachedLaunch|Desktop).*")
+    sp.check_call([*check, "-run", f"^Test({cases})$", "./cmd/qe"], env=env)
     root = Path("stage") / ("QuEdit.app" if system == "darwin" else "quedit")
     base = root/"Contents/MacOS" if system == "darwin" else root
     base.mkdir(parents=True)

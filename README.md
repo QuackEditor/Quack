@@ -13,6 +13,7 @@
   <a href="#install-with-orz">Install with orz</a> ·
   <a href="#downloads">Download</a> ·
   <a href="#keyboard-modes">Vim &amp; Emacs</a> ·
+  <a href="#lsp">Language servers</a> ·
   <a href="docs/guide.md#editing">Shortcuts</a> ·
   <a href="#footprint">Benchmarks</a> ·
   <a href="docs/guide.md#build-and-run">Build from source</a> ·
@@ -41,9 +42,12 @@ https://github.com/user-attachments/assets/08f57ffc-0c55-495e-b64b-bda33341d797
 </p>
 
 Run `qe` to open a local folder, connect over SSH or pick up one of your **30 most recent projects**.
+A dot marks projects with unsaved edits. Choose **Reopen edited** to bring them back, including older projects with drafts.
 The welcome screen has an animated pond that matches your theme and pauses when idle.
 Use `qe path/to/file` to start editing a file. You get your shell prompt back after the first frame.
 If the file belongs to an open project, QuEdit brings the closest matching window forward and opens the file there.
+
+Right-click the title bar duck and choose **Switch project** to close the current window and open a fresh welcome window. Choose **Open new window** or middle-click the duck to keep both projects open. Drag the duck to move the window.
 
 Click a file to preview it and start typing to keep the tab.
 Close the window whenever you like. Your tabs, scroll positions and unsaved edits come back when you reopen the folder.
@@ -67,19 +71,30 @@ In **Vim**, type `ciw` to change a word, enter the replacement and press `Esc`. 
 In **Emacs**, cut to the end of the line with `Ctrl+K`, paste with `Ctrl+Y` and cycle through earlier kills with `Alt+Y`.
 Both modes apply edits at every cursor. Press `Ctrl+Shift+P` to find a command by name or by its current shortcut.
 
+<a name="lsp"></a>
+
+## 🔍 Language servers
+
+QuEdit 0.9.0 includes `qe-lsp`, an optional helper for Go, TypeScript, JavaScript, Rust, Python, C and C++.
+[Install the language server you need](docs/guide.md#language-servers), open a trusted local project and turn on **Enable LSP** in Settings or the command palette. It’s off by default.
+
+- See errors and warnings as you type. Hover over a symbol for its signature, documentation and examples.
+- Press `F12` to jump to a definition or `Shift+F12` to find references. Use `Alt+Left` to go back.
+- Press `Ctrl+F2` to rename a symbol across files. Review each change before applying it to your drafts.
+- Turn off **Semantic Highlighting** to keep QuEdit’s built-in colors while using the other language tools.
+
 ## 🛠️ Editing and navigation
 
 These shortcuts use **Regular** mode.
 
 - 🔎 Press `Ctrl+Shift+F` to search the project, including unsaved drafts, or right-click a folder to search just there. Toggle **Match Case** or **Whole Word** and press `F4` for the next match. In a file, use `Ctrl+Shift+H` to replace only within a selection.
 - 🧭 Press `Ctrl+P` and type `@name` to jump to a declaration in the current draft. Go back with `Alt+Left` or jump to your last edit with `Ctrl+Shift+Backspace`.
-- 🔍 Use [language servers](docs/guide.md#language-servers) to see errors and warnings inline, hover for details and documentation, or right-click a symbol to jump to definitions, find references and rename it. Turn on **Enable LSP** in Settings or the command palette. It’s off by default.
 - ✍️ Add cursors with `Alt+click` or `Ctrl+D`, select a column with `Alt+Shift+drag` or split selected lines with `Ctrl+Shift+L`. There’s no fixed cursor limit. Undo a selection change with `Ctrl+Shift+U`.
 - 🧩 Complete a word with `Ctrl+Space` or press Tab to move through [snippet fields](docs/guide.md#symbols-snippets-and-macros). Record a macro once and replay it in any keyboard mode.
 - 🔀 [Compare a draft](docs/guide.md#comparing-text) with its last save, another file or an open tab. [Restore one Git change](docs/guide.md#git-changes-in-the-gutter) from the last commit or staging area without touching the saved file or index.
 - 📌 Pin tabs, find unsaved drafts and switch between source and test files from the [command palette](docs/guide.md#palette-commands).
 - 🌐 Choose **Open remote** or run `qe ssh://dev@example.com/home/dev/app` to browse, search, edit and save [files over SSH](docs/guide.md#remote-folders-over-ssh). Drafts stay on your machine.
-- 📂 Right-click in a local project to create, rename or duplicate files and folders. **Delete** asks before moving them to the system Trash.
+- 📂 Right-click in a local project to create, rename or duplicate files and folders. Use **Copy path** to copy a local path or SSH URL. **Delete** asks before moving an item to the system Trash.
 - 🔢 Edit [binary files](docs/guide.md#binary-files) in hex or ASCII.
 - 🗺️ Scroll smoothly with the [minimap](docs/guide.md#settings), scrollbar or Page Up and Page Down. Each page keeps one line in view for context.
 - 🎨 Get [syntax highlighting](docs/guide.md#syntax-highlighting) for Go, Rust, Python, C, C++, C#, Java, Swift, JavaScript, TypeScript and more, even in Markdown code blocks.
@@ -87,22 +102,22 @@ These shortcuts use **Regular** mode.
 
 <a name="downloads"></a>
 
-## 📥 Download QuEdit 0.8.0
+## 📥 Download QuEdit 0.9.0
 
 | Platform | x64 | ARM64 | Setup |
 | --- | --- | --- | --- |
-| 🐧 Linux | [Intel / AMD](https://github.com/quedit/quedit/releases/download/v0.8.0/quedit-linux-amd64.tar.gz) | [ARM64](https://github.com/quedit/quedit/releases/download/v0.8.0/quedit-linux-arm64.tar.gz) | [Install](#linux) |
-| 🍎 macOS | [Intel](https://github.com/quedit/quedit/releases/download/v0.8.0/quedit-darwin-amd64.zip) | [Apple Silicon](https://github.com/quedit/quedit/releases/download/v0.8.0/quedit-darwin-arm64.zip) | [Install](#macos) |
-| 🪟 Windows | [Intel / AMD](https://github.com/quedit/quedit/releases/download/v0.8.0/quedit-windows-amd64.zip) | [ARM64 · experimental](https://github.com/quedit/quedit/releases/download/v0.8.0/quedit-windows-arm64.zip) | [Install](#windows) |
-| 😈 FreeBSD | [Intel / AMD](https://github.com/quedit/quedit/releases/download/v0.8.0/quedit-freebsd-amd64.tar.gz) | — | [Install](#freebsd) |
-| 🚩 NetBSD | [Intel / AMD](https://github.com/quedit/quedit/releases/download/v0.8.0/quedit-netbsd-amd64.tar.gz) | [ARM64](https://github.com/quedit/quedit/releases/download/v0.8.0/quedit-netbsd-arm64.tar.gz) | [Install](#netbsd) |
-| 🐡 OpenBSD | [Intel / AMD](https://github.com/quedit/quedit/releases/download/v0.8.0/quedit-openbsd-amd64.tar.gz) | [ARM64](https://github.com/quedit/quedit/releases/download/v0.8.0/quedit-openbsd-arm64.tar.gz) | [Install](#openbsd) |
+| 🐧 Linux | [Intel / AMD](https://github.com/quedit/quedit/releases/download/v0.9.0/quedit-linux-amd64.tar.gz) | [ARM64](https://github.com/quedit/quedit/releases/download/v0.9.0/quedit-linux-arm64.tar.gz) | [Install](#linux) |
+| 🍎 macOS | [Intel](https://github.com/quedit/quedit/releases/download/v0.9.0/quedit-darwin-amd64.zip) | [Apple Silicon](https://github.com/quedit/quedit/releases/download/v0.9.0/quedit-darwin-arm64.zip) | [Install](#macos) |
+| 🪟 Windows | [Intel / AMD](https://github.com/quedit/quedit/releases/download/v0.9.0/quedit-windows-amd64.zip) | [ARM64 · experimental](https://github.com/quedit/quedit/releases/download/v0.9.0/quedit-windows-arm64.zip) | [Install](#windows) |
+| 😈 FreeBSD | [Intel / AMD](https://github.com/quedit/quedit/releases/download/v0.9.0/quedit-freebsd-amd64.tar.gz) | — | [Install](#freebsd) |
+| 🚩 NetBSD | [Intel / AMD](https://github.com/quedit/quedit/releases/download/v0.9.0/quedit-netbsd-amd64.tar.gz) | [ARM64](https://github.com/quedit/quedit/releases/download/v0.9.0/quedit-netbsd-arm64.tar.gz) | [Install](#netbsd) |
+| 🐡 OpenBSD | [Intel / AMD](https://github.com/quedit/quedit/releases/download/v0.9.0/quedit-openbsd-amd64.tar.gz) | [ARM64](https://github.com/quedit/quedit/releases/download/v0.9.0/quedit-openbsd-arm64.tar.gz) | [Install](#openbsd) |
 
-[What’s new in v0.8.0](https://github.com/quedit/quedit/releases/tag/v0.8.0) · [SHA-256 checksums](https://github.com/quedit/quedit/releases/download/v0.8.0/SHA256SUMS)
+[What’s new in v0.9.0](https://github.com/quedit/quedit/releases/tag/v0.9.0) · [SHA-256 checksums](https://github.com/quedit/quedit/releases/download/v0.9.0/SHA256SUMS)
 
 QuEdit needs OpenGL 3.3 and a [system monospace font](docs/guide.md#scaling-and-fonts). Install Git for change markers and inline diffs.
 
-On Linux and BSD, **Open folder** uses Zenity or KDialog. [Builds from source](docs/guide.md#build-and-run) also support the system picker through the XDG desktop portal. For **Open remote**, set up [OpenSSH key access](docs/guide.md#remote-folders-over-ssh) on your machine. The remote Unix host needs Python 3.8 or newer.
+On Linux and BSD, **Open folder** uses Zenity or KDialog when available and falls back to the system picker through the XDG desktop portal. For **Open remote**, set up [OpenSSH key access](docs/guide.md#remote-folders-over-ssh) on your machine. The remote Unix host needs Python 3.8 or newer.
 
 ### macOS
 
@@ -120,7 +135,7 @@ Open a new terminal tab and run `qe -version`, then `qe .` in your project.
 
 ### Windows
 
-1. Choose **Extract All**. Move the extracted `quedit` folder somewhere permanent, such as `%LOCALAPPDATA%\QuEdit`. Keep `qe.exe`, `rg.exe` and the DLLs together.
+1. Choose **Extract All**. Move the extracted `quedit` folder somewhere permanent, such as `%LOCALAPPDATA%\QuEdit`. Keep `qe.exe`, `qe-lsp.exe`, `rg.exe` and the DLLs together.
 2. Search Start for **Edit environment variables for your account**. Under **User variables**, select **Path → Edit → New** and paste the full path of the folder containing `qe.exe`. Confirm with **OK**.
 3. Open a new PowerShell or Command Prompt window. Run `where.exe qe` to check the path, then `qe .` from any project.
 
@@ -172,10 +187,10 @@ In your downloads folder, replace the example filename with the archive you chos
 ```sh
 tar -xzf quedit-linux-amd64.tar.gz
 mkdir -p "$HOME/.local/bin"
-install -m 755 quedit/qe "$HOME/.local/bin/qe"
+install -m 755 quedit/qe quedit/qe-lsp "$HOME/.local/bin/"
 ```
 
-For optional [language server support](docs/guide.md#language-servers), also run `install -m 755 quedit/qe-lsp "$HOME/.local/bin/qe-lsp"` if the archive includes it.
+You can omit `quedit/qe-lsp` if you don’t use [language servers](docs/guide.md#language-servers).
 
 To run `qe` from any folder, add this line to `~/.profile` for sh or ksh, `~/.bashrc` for Bash, or `~/.zshrc` for Zsh.
 
@@ -193,21 +208,21 @@ On Linux and BSD, run `qe -install-desktop` to add QuEdit and its duck icon to y
 
 | Linux x86-64 | Executable | Warm startup | Private RAM | Resident RAM | Idle CPU (one core) |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| QuEdit 0.8.0 | 5.89 MiB | 214 ms | 36.0 MiB | 96.7 MiB | 0.22% |
+| QuEdit 0.9.0 | 6.41 MiB | 240 ms | 78.5 MiB | 96.9 MiB | 0.22% |
 
 We built QuEdit locally with Go 1.27.5 and the release flags on Ubuntu 24.04
 (X11, Core i7-6500U, Intel HD 520). We opened `cmd/qe/main.go` in a focused
 2021 × 1191 window with the default settings, including the minimap, indent guides
-and smooth caret blinking.
+and smooth caret blinking. Language servers were off.
 
-Startup is the median of 10 warm launches (191–388 ms). We timed each new process
+Startup is the median of 10 warm launches (224–412 ms). We timed each new process
 from running `qe cmd/qe/main.go` until the first frame appeared and the shell prompt
 returned. After 12 seconds idle, we sampled RAM once a second for a minute.
 The table shows median RAM and average CPU over that minute. QuEdit alone used
 0.12% of one core, rising to 0.22% including background Git checks.
 
 Resident RAM includes private and shared pages. At the end of the run, Linux counted
-7.0 MiB of LLVM library pages as private. This varies with other apps using the same libraries.
+44.1 MiB of LLVM library pages as private. This varies with other apps using the same libraries.
 
 See the [benchmark commands](docs/guide.md#verification) for multi-cursor editing and large files.
 

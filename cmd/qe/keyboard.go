@@ -81,6 +81,10 @@ func (a *app) syncKeyboard() {
 }
 
 func (a *app) key(e event) {
+	if e.alt && !e.altGr && !e.ctrl && !e.shift && (e.key == "C" || e.key == "W") && (a.findOpen() && !a.doc().binary() || a.focus == "search" && !a.quick) {
+		a.toggleSearch(e.key == "C")
+		return
+	}
 	if !a.prefs.customKeys() {
 		a.regularKey(e)
 		return

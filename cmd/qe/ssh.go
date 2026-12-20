@@ -167,6 +167,7 @@ func (r *sshProject) close() {
 }
 
 type sshRequest struct {
+	Options  *matchOptions `json:",omitempty"`
 	Op       string
 	Root     string
 	Name     string   `json:",omitempty"`
@@ -190,10 +191,10 @@ type sshReply struct {
 		Dir   bool
 		Depth int
 	}
-	Name    string
-	Offset  int
-	Preview string
-	Done    bool
+	Name           string
+	Offset, Length int
+	Preview        string
+	Done           bool
 }
 
 func (c *sshConn) reply() (sshReply, error) {
@@ -383,7 +384,13 @@ func (r *sshProject) fileURL(name string) string {
 
 // Searches have their own cancellable SSH channel so a large walk never
 // occupies the connection used for opening and saving files.
-func (r *sshProject) search(ctx context.Context, query string, emit func(sshReply) bool) error {
+func (r *sshProject) search(ctx context.Context, query string, emit func(sshReply) bool, opts ...matchOptions) error {
+	var o *matchOptions
+	if len(opts) > 0 {
+		copy := opts[0]
+		copy.Folder = filepath.ToSlash(copy.Folder)
+		o = &copy
+	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	c, err := r.connect(ctx)
@@ -391,7 +398,7 @@ func (r *sshProject) search(ctx context.Context, query string, emit func(sshRepl
 		return err
 	}
 	defer func() { cancel(); c.close() }()
-	if err = json.NewEncoder(c.in).Encode(sshRequest{Op: "search", Root: r.root, Query: query}); err != nil {
+	if err = json.NewEncoder(c.in).Encode(sshRequest{Op: "search", Root: r.root, Query: query, Options: o}); err != nil {
 		return err
 	}
 	c.in.Close()

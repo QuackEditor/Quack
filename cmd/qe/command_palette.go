@@ -7,6 +7,7 @@ import (
 )
 
 type commandPalette struct {
+	submit        func(string)
 	choose        func(int)
 	field         input
 	hint          string
@@ -122,6 +123,11 @@ func (a *app) finishCommands(run bool) {
 	a.drag = ""
 	a.focus = p.focus
 	a.paint = true
+	if run && p.submit != nil {
+		a.focus = "code"
+		p.submit(p.field.text)
+		return
+	}
 	if run && len(p.matches) > 0 {
 		c := p.matches[p.selected]
 		if c.id != newFile && c.id != newFolder {
@@ -163,7 +169,7 @@ func (a *app) paletteKey(e event) {
 	case "Escape":
 		a.finishCommands(false)
 	case "Return", "Keypad Enter":
-		if len(p.matches) > 0 {
+		if len(p.matches) > 0 || p.submit != nil && p.field.text != "" {
 			a.finishCommands(true)
 		}
 	case "Up", "Down", "PageUp", "PageDown":
@@ -283,6 +289,9 @@ func (a *app) drawCommands() {
 	a.divider(b.x+12, l.list.y-7, b.w-24)
 	if n == 0 {
 		message := "No matching commands"
+		if p.submit != nil {
+			message = p.hint + " · Enter to confirm"
+		}
 		if p.gitNames != nil {
 			message = "No matching files"
 		}

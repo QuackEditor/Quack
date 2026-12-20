@@ -23,8 +23,10 @@ type entry struct {
 }
 
 type app struct {
-	usage commandUsage
-	block boxSelection
+	usage     commandUsage
+	options   matchOptions
+	highlight matcher
+	block     boxSelection
 	*session
 	*painter
 	prefs                      preferences
@@ -451,6 +453,7 @@ func (a *app) clearSearch() {
 	a.output = nil
 	a.startSearch = time.Time{}
 	a.search = input{}
+	a.options.Folder = ""
 	a.quick = false
 	a.results = nil
 	a.searchInfo = ""
@@ -490,7 +493,7 @@ func (a *app) runSearch() {
 	}
 	drafts := map[string]*tree{}
 	for _, t := range a.Tabs {
-		if t.dirty() && a.loadTab(t) == nil {
+		if a.options.scoped(t.Name) && t.dirty() && a.loadTab(t) == nil {
 			// Suppress stale disk results without scanning large binary
 			// drafts on each project search. Find still searches this tab.
 			if t.doc.binary() {
@@ -500,7 +503,7 @@ func (a *app) runSearch() {
 			}
 		}
 	}
-	go searchProject(ctx, a.root, a.search.text, drafts, a.output, a.remote)
+	go searchProject(ctx, a.root, a.search.text, drafts, a.output, a.remote, a.options)
 }
 func (a *app) drain() {
 	for i := 0; i < 200; i++ {
@@ -561,13 +564,13 @@ func (a *app) jump(i int) {
 	if d == nil || a.activeName() != v.path || v.pos < 0 {
 		return
 	}
-	end := v.pos + len(a.search.text)
-	if string(d.root.read(v.pos, end)) != a.search.text {
+	selection := v.selection(a.search.text)
+	if !a.textMatcher(a.search.text).matches(d.root, selection) {
 		a.scheduleSearch()
 		a.message("Match changed · refreshing")
 		return
 	}
-	d.set(cursor{v.pos, end})
+	d.set(selection)
 	if d.binary() {
 		a.reveal()
 		return

@@ -9,10 +9,12 @@ type treeMenu struct {
 	pressed  menuPress
 }
 
-var treeActions = [...]struct {
+type treeAction struct {
 	mode, label string
 	icon        symbol
-}{
+}
+
+var treeActions = [...]treeAction{
 	{"newFile", "New file", iconNewFile},
 	{"newFolder", "New folder", iconNewFolder},
 	{"rename", "Rename", iconRename},
@@ -24,15 +26,25 @@ func (m *treeMenu) count() int {
 	if m.item.name == "" {
 		return 2
 	}
-	if m.remote {
-		return 3 // Create and rename. Trash and duplication require a local filesystem.
+	n := 0
+	if m.item.dir {
+		n++
 	}
-	return len(treeActions)
+	if m.remote {
+		return 3 + n // Create and rename. Trash and duplication require a local filesystem.
+	}
+	return len(treeActions) + n
+}
+func (m *treeMenu) action(i int) treeAction {
+	if m.item.dir && i == m.count()-1 {
+		return treeAction{"search", "Search in Folder", iconSearch}
+	}
+	return treeActions[i]
 }
 
 type treeMenuLayout struct {
 	panel box
-	rows  [len(treeActions)]box
+	rows  [len(treeActions) + 1]box
 }
 
 func (a *app) treeMenuLayout() treeMenuLayout {
@@ -42,7 +54,7 @@ func (a *app) treeMenuLayout() treeMenuLayout {
 	if m.count() > 2 {
 		gaps += 9
 	}
-	if m.count() == len(treeActions) {
+	if m.count() >= len(treeActions) {
 		gaps += 9
 	}
 	rowH := min(30, (a.h-topBar-gaps-6)/m.count())
@@ -51,7 +63,7 @@ func (a *app) treeMenuLayout() treeMenuLayout {
 	l := treeMenuLayout{panel: b}
 	y := b.y + 6
 	for i := 0; i < m.count(); i++ {
-		if i == 2 || treeActions[i].mode == "delete" {
+		if i == 2 || m.action(i).mode == "delete" {
 			y += 9
 		}
 		l.rows[i] = box{b.x + 6, y, b.w - 12, rowH}
@@ -68,7 +80,7 @@ func (a *app) drawTreeMenu() {
 		if r.w == 0 {
 			break
 		}
-		action := treeActions[i]
+		action := m.action(i)
 		fg, glyph, accent := a.fg, a.dim, a.blue
 		if action.mode == "delete" {
 			fg, glyph, accent = a.red, a.red, a.red
@@ -94,11 +106,17 @@ func (a *app) chooseTreeAction(i int) {
 	if i < 0 || i >= m.count() {
 		return
 	}
-	if treeActions[i].mode == "delete" {
+	if m.action(i).mode == "search" {
+		a.clearSearch()
+		a.options.Folder = m.item.name
+		a.focus = "search"
+		return
+	}
+	if m.action(i).mode == "delete" {
 		a.promptTrash(m.item)
 		return
 	}
-	a.beginNaming(treeActions[i].mode, m.item)
+	a.beginNaming(m.action(i).mode, m.item)
 }
 
 func (a *app) treeMenuKey(e event) {

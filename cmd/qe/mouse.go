@@ -152,6 +152,13 @@ func (a *app) mouse(e event) {
 	topBar := a.barHeight()
 	searchRow := a.searchRow()
 	treeTop := searchRow.y + searchRow.h
+	if e.kind == evDown && e.button == 1 && e.x < a.Width && e.y >= a.contentBottom()-a.searchOptionHeight() && e.y < a.contentBottom() && !a.popupOpen() && !a.confirming() {
+		if e.x < 122 {
+			a.toggleSearch(e.x < 56)
+		}
+		a.focus = "search"
+		return
+	}
 	if e.kind == evDown && (!searchRow.has(e.x, e.y) || e.x >= a.Width-splitGrab) {
 		// Dismissing a popup can restore the previously focused search field.
 		defer a.blurSearch()

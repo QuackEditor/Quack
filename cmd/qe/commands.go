@@ -70,6 +70,10 @@ const (
 	replaceSelection
 	pickerChoice
 	findHex
+	matchCase
+	wholeWord
+	filterIn
+	filterOut
 	copyToFile
 	moveToFile
 	recentCommands
@@ -196,6 +200,10 @@ var commands = []command{
 	{"Complete Nearby Word", "Space", ctrl, completeWord},
 	{"Copy Selection to New File", "", 0, copyToFile},
 	{"Move Selection to New File", "", 0, moveToFile},
+	{"Toggle Match Case", "", 0, matchCase},
+	{"Toggle Whole Word", "", 0, wholeWord},
+	{"Filter Lines Containing", "", 0, filterIn},
+	{"Filter Lines Excluding", "", 0, filterOut},
 }
 
 func (c command) event() event {
@@ -216,7 +224,7 @@ func (c command) available(d *document) bool {
 			return d != nil && !d.binary()
 		}
 		return d != nil
-	case recentCommands, toggleLastTab, jumpHistory, lastEdit, unsavedTabs, changedFiles, pickGitFile, reopenTab, goBack, goForward, nextResult, prevResult, tabNumber, openCopied,
+	case matchCase, wholeWord, recentCommands, toggleLastTab, jumpHistory, lastEdit, unsavedTabs, changedFiles, pickGitFile, reopenTab, goBack, goForward, nextResult, prevResult, tabNumber, openCopied,
 		newFile, newFolder, nextMatchingFile, prevMatchingFile, copyMatches, nextChangedFile, prevChangedFile:
 		return true
 	case pinTab, nextFind, prevFind, keepTab, revealFile, copyLocation, swapEnds, openFolder, copyPath, closeSaved:
@@ -311,6 +319,10 @@ func (a *app) runCommand(c command) {
 		a.completeWord()
 	case copyToFile, moveToFile:
 		a.selectionToFile(c.id == moveToFile)
+	case matchCase, wholeWord:
+		a.toggleSearch(c.id == matchCase)
+	case filterIn, filterOut:
+		a.askText(c.name, a.querySelection(), func(q string) { a.filterLines(q, c.id == filterOut) })
 	case tabNumber:
 		n, _ := strconv.Atoi(c.key)
 		a.switchTab(n - 1)
@@ -477,7 +489,7 @@ func (a *app) stepResult(reverse bool) {
 		if reverse {
 			i = n - 1
 		}
-	} else if v, d := a.results[i], a.doc(); d != nil && a.activeName() == v.path && d.main() == (cursor{v.pos, v.pos + len(a.search.text)}) {
+	} else if v, d := a.results[i], a.doc(); d != nil && a.activeName() == v.path && d.main() == v.selection(a.search.text) {
 		i = (i + step + n) % n
 	}
 	for count := 0; count < n; count++ {

@@ -161,8 +161,8 @@ func (a *app) expandSelection() {
 			if lo == hi || startedEmpty[j] {
 				continue
 			}
-			if lo > 0 && hi < t.len() {
-				if i := strings.IndexByte(bracketPairs, t.at(lo-1)); i >= 0 && i%2 == 0 && t.at(hi) == bracketPairs[i+1] && t.bracketEnd(ctx, lo-1, i, buf) == hi {
+			if lo > 0 && hi < t.len() && readWindow(t, lo-1, buf[:1]) == nil && readWindow(t, hi, buf[1:2]) == nil {
+				if i := strings.IndexByte(bracketPairs, buf[0]); i >= 0 && i%2 == 0 && buf[1] == bracketPairs[i+1] && t.bracketEnd(ctx, lo-1, i, buf) == hi {
 					cs[j] = oriented(c, lo-1, hi+1)
 					continue
 				}
@@ -225,10 +225,10 @@ func (a *app) allOccurrences() {
 		return
 	}
 	root := d.root
-	q := root.read(c.lo(), c.hi())
+	m := a.textMatcher(string(root.read(c.lo(), c.hi())))
 	a.scanFile(root.len(), func(ctx context.Context) func() {
 		var cs []cursor
-		err := scan(ctx, root, q, 0, root.len(), func(p int) bool { cs = append(cs, cursor{p, p + len(q)}); return true })
+		err := m.scan(ctx, root, 0, root.len(), func(p, end int) bool { cs = append(cs, cursor{p, end}); return true })
 		return func() {
 			if err != nil {
 				a.message(err.Error())

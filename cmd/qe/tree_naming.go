@@ -9,6 +9,7 @@ import (
 
 // The edit row is visual only. It never becomes a path in entries.
 type treeNaming struct {
+	scope      string
 	transfer   *selectionTransfer
 	path       string // Original row, or "." for empty space.
 	parent     string // Folder that will contain the confirmed name.
@@ -45,7 +46,7 @@ func (a *app) beginNaming(mode string, target entry) {
 		parent = filepath.Dir(target.name)
 	}
 	a.stopScroll()
-	a.naming = &treeNaming{path: target.name, parent: parent, focus: a.focus, search: a.search, quick: a.quick}
+	a.naming = &treeNaming{path: target.name, parent: parent, focus: a.focus, search: a.search, quick: a.quick, scope: a.options.Folder}
 	a.clearSearch()
 	a.dialog, a.focus, a.drag = mode, "dialog", ""
 	a.suppressText = false
@@ -130,6 +131,7 @@ func (a *app) endNaming(cancel bool) {
 		a.win.pointer(cursorArrow)
 	}
 	if cancel {
+		a.options.Folder = n.scope
 		a.focus, a.search, a.quick = n.focus, n.search, n.quick
 		if a.searchMode() {
 			a.scheduleSearch()

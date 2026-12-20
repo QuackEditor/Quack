@@ -25,6 +25,8 @@ const (
 	closeSave
 	moveToTrash
 	connectRemote
+	caseOption
+	wordOption
 	partCount
 )
 
@@ -71,6 +73,9 @@ func (a *app) dialogLayout() dialogLayout {
 	}
 	w := min(458, a.w-a.Width-26)
 	h := 54 + extra
+	if !a.doc().binary() {
+		h += 30
+	}
 	if a.finder.selection {
 		h += 44 + extra
 	} else if a.dialog == "replace" {
@@ -84,6 +89,10 @@ func (a *app) dialogLayout() dialogLayout {
 		y = a.contentBottom() - h - 12
 	}
 	l.panel = box{x, y, w, h}
+	if !a.doc().binary() {
+		l.parts[caseOption] = box{x + 10, y + h - 33, 107, 26}
+		l.parts[wordOption] = box{x + 123, y + h - 33, 113, 26}
+	}
 	if a.finder.selection {
 		l.parts[dismissPanel] = box{x + w - 36, y + 12 + extra/2, 28, 30}
 		l.parts[queryField] = box{x + 86, y + 9, w - 130, fieldH}
@@ -179,6 +188,8 @@ func (a *app) dialogAction(id dialogPart) {
 		return
 	}
 	switch id {
+	case caseOption, wordOption:
+		a.toggleSearch(id == caseOption)
 	case dismissPanel, closeCancel:
 		if a.findOpen() {
 			if a.findQuery() != "" {
@@ -245,6 +256,10 @@ func (a *app) dialogButton(id dialogPart, b box, label string) {
 	over := !disabled && b.has(a.mx, a.my)
 	bg, fg := a.buttonBase(over), a.fg
 	switch id {
+	case caseOption, wordOption:
+		if id == caseOption && !a.options.IgnoreCase || id == wordOption && a.options.WholeWord {
+			bg, fg = a.blue, a.bg
+		}
 	case closeSave, jumpLine, replaceOne, connectRemote:
 		bg, fg = a.blue, a.bg
 		if over {
@@ -333,6 +348,10 @@ func (a *app) gotoPanel(l dialogLayout) {
 
 func (a *app) findPanel(l dialogLayout) {
 	a.panel(l.panel, 10)
+	if l.parts[caseOption].w != 0 {
+		a.dialogButton(caseOption, l.parts[caseOption], "Match Case")
+		a.dialogButton(wordOption, l.parts[wordOption], "Whole Word")
+	}
 	hint := "Find in file"
 	if a.finder.selection {
 		a.note(l.panel.x+13, l.parts[queryField].y+l.parts[queryField].h/2+4, "Selection", a.blue)

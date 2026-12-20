@@ -89,7 +89,7 @@ func (a *app) find(replace, all bool) {
 			return
 		}
 		c := d.main()
-		if c.hi()-c.lo() == len(q) && string(d.root.read(c.lo(), c.hi())) == q {
+		if a.textMatcher(q).matches(d.root, c) {
 			d.typeText(a.replacement.text, false)
 			a.editDone()
 		}
@@ -444,6 +444,7 @@ func (a *app) shortcutAction(e event) {
 				return
 			}
 			a.quick = k == "P"
+			a.options.Folder = ""
 			query := a.search.text
 			if !a.quick && a.focus == "code" {
 				if selected := a.querySelection(); selected != "" {

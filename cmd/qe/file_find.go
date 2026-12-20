@@ -153,23 +153,21 @@ func (a *app) searchFile(query string, reverse bool) {
 // the accepted destination in navigation history.
 func (a *app) searchFrom(query string, reverse bool, from cursor, selectHit func(cursor)) {
 	root := a.doc().root
+	m := a.textMatcher(query)
+	if a.doc().binary() {
+		m = matcher{query: query}
+	}
 	a.scanFile(root.len(), func(ctx context.Context) func() {
-		q := []byte(query)
-		var hit int
-		if reverse {
-			hit = previousMatch(ctx, root, q, from.lo())
-		} else {
-			hit = nextFileMatch(ctx, root, q, from.hi(), nil)
-		}
+		hit := m.find(ctx, root, from, reverse)
 		return func() {
-			if hit < 0 {
+			if hit.Anchor < 0 {
 				a.message("No match")
 				return
 			}
 			a.notice = ""
 			a.closeHunk()
 			a.hexHigh = 0
-			selectHit(cursor{hit, hit + len(q)})
+			selectHit(hit)
 			a.reveal()
 			if a.findOpen() {
 				a.uncoverMatch()
@@ -219,6 +217,7 @@ func (a *app) replaceMatches(query string) {
 		lo, hi = c.lo(), c.hi()
 	}
 	replacement := a.replacement.text
+	m := a.textMatcher(query)
 	a.scanFile(hi-lo, func(ctx context.Context) func() {
 		var ops []change
 		limit := 100000
@@ -226,8 +225,10 @@ func (a *app) replaceMatches(query string) {
 		if len(replacement) > 0 {
 			limit = min(limit, (32<<20)/len(replacement))
 		}
-		err := scan(ctx, root, []byte(query), lo, hi, func(i int) bool {
-			ops = append(ops, change{i, i + len(query), replacement})
+		delta := 0
+		err := m.scan(ctx, root, lo, hi, func(i, j int) bool {
+			delta += len(replacement) - (j - i)
+			ops = append(ops, change{i, j, replacement})
 			return len(ops) <= limit
 		})
 		return func() {
@@ -244,7 +245,7 @@ func (a *app) replaceMatches(query string) {
 				if !scoped {
 					d.set(d.main())
 				} else {
-					d.set(oriented(c, lo, hi+len(ops)*(len(replacement)-len(query))))
+					d.set(oriented(c, lo, hi+delta))
 					a.dialog, a.focus = "", "code"
 					a.finder.selection = false
 				}

@@ -140,9 +140,49 @@ def rename(parent, base, to):
 
 
 def search(q):
-    needle = q.get("Query", "").encode()
+    opts = q.get("Options", {})
+    scope = opts.get("Folder", "")
+    query = q.get("Query", "")
+    needle = query.encode()
+    whole, fold = opts.get("WholeWord"), opts.get("IgnoreCase")
+    if whole or fold:
+        import re
+        pattern = re.compile(re.escape(query), re.I if fold else 0)
+
+    def word(c):
+        return c == "_" or c.isalpha() or c.isdecimal()
+
+    def matches(line):
+        if not (whole or fold):
+            at = line.find(needle)
+            while at >= 0:
+                yield at, len(needle)
+                at = line.find(needle, at + len(needle))
+            return
+        text = line.decode("utf8", "surrogateescape")
+        pos = byte = last = 0
+        while True:
+            hit = pattern.search(text, pos)
+            if hit is None:
+                return
+            a, b = hit.span()
+            # Python re.I also folds Turkish dotted and dotless i into I.
+            if (whole and ((a and word(text[a-1])) or (b < len(text) and word(text[b])))) or (
+                    fold and hit[0].casefold() != query.casefold()):
+                pos = a + 1
+                continue
+            byte += len(text[last:a].encode("utf8", "surrogateescape"))
+            size = len(hit[0].encode("utf8", "surrogateescape"))
+            yield byte, size
+            byte += size
+            last = pos = b
+
     for folder, dirs, names, fd in os.fwalk("."):
+        path = folder[2:]
         dirs[:] = [d for d in dirs if not d.startswith(".") and d != "node_modules" and valid_name(d)]
+        if scope and path != scope and not path.startswith(scope + "/"):
+            dirs[:] = [d for d in dirs if (scope + "/").startswith(os.path.join(path, d) + "/")]
+            continue
         for base in names:
             if base.startswith(".") or not valid_name(base):
                 continue
@@ -161,12 +201,10 @@ def search(q):
                         continue
                     offset = 0
                     for line in f:
-                        i = line.find(needle)
-                        while i >= 0:
+                        for i, size in matches(line):
                             start = max(0, i - 18)
-                            send(Name=name, Offset=offset + i,
+                            send(Name=name, Offset=offset + i, Length=size,
                                  Preview=line[start:start+180].strip().decode("utf8", "replace"))
-                            i = line.find(needle, i + len(needle))
                         offset += len(line)
             except (FileNotFoundError, PermissionError):
                 continue

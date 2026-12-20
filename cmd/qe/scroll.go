@@ -122,7 +122,7 @@ func (a *app) sidebarList() scrollList {
 	topBar := row.y + row.h
 	size := a.prefs.FontSize
 	entryH := max(20, size+size/4+7, a.fieldLine()+4)
-	s := scrollList{header: topBar, pos: &a.TreeRow, stride: entryH, pad: treePad, height: a.contentBottom() - topBar, count: len(a.entries), motion: &a.wheel}
+	s := scrollList{header: topBar, pos: &a.TreeRow, stride: entryH, pad: treePad, height: a.contentBottom() - topBar - a.searchOptionHeight(), count: len(a.entries), motion: &a.wheel}
 	if a.searchMode() {
 		s.pos = &a.resultRow
 		s.count = len(a.results)

@@ -191,13 +191,13 @@ func (a *app) sidebar() {
 			} else {
 				a.fill(19, y, 1, entryH, a.border)
 				s := v.preview
-				idx := strings.Index(s, a.search.text)
+				idx, after := a.textMatcher(a.search.text).next([]byte(s), 0)
 				if idx < 0 {
 					a.label(&a.files, 36, baseline, s, a.dim)
 				} else {
 					x := a.label(&a.files, 36, baseline, s[:idx], a.dim)
-					x = a.label(&a.files, x, baseline, a.search.text, a.gold)
-					a.label(&a.files, x, baseline, s[idx+len(a.search.text):], a.dim)
+					x = a.label(&a.files, x, baseline, s[idx:after], a.gold)
+					a.label(&a.files, x, baseline, s[after:], a.dim)
 				}
 			}
 		} else {
@@ -254,12 +254,14 @@ func (a *app) sidebar() {
 	a.drawScrollbar(s, a.Width, a.drag == "sideScroll" || onTrack)
 	if searching && a.searchInfo != "" {
 		top := topBar + s.height
-		a.clip = box{0, top, a.Width, a.contentBottom() - top}
-		mid := (a.contentBottom() + top) / 2
+		bottom := a.contentBottom() - a.searchOptionHeight()
+		a.clip = box{0, top, a.Width, bottom - top}
+		mid := (bottom + top) / 2
 		a.fill(0, top, a.Width, a.contentBottom()-top, a.top)
 		a.label(&a.files, 12, mid+a.fileBaseline, a.fitName(&a.files, a.searchInfo, a.Width-24), a.gold)
 	}
 	a.full()
+	a.drawSearchOptions()
 	start := a.searchRow().y
 	a.fill(a.Width-1, start, 1, a.h-start, a.border)
 }

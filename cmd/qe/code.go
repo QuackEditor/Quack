@@ -121,6 +121,7 @@ func (a *app) codeView() {
 	if find {
 		q = a.field.text
 	}
+	m := a.textMatcher(q)
 	act := t.prefix(d.main().Head).lines
 	// Allow one pixel either side for fractional scroll at the clip edge.
 	h := a.changes.open
@@ -191,18 +192,21 @@ func (a *app) codeView() {
 				limit = min(limit, d.main().hi()-from)
 			}
 			for j < limit {
-				k := bytes.Index(b[j:limit], []byte(q))
-				if k == -1 {
+				k, after := m.next(b, j)
+				if k < 0 || after > limit {
 					break
 				}
-				k += j
+				if m.word && (k == 0 && from > left || after == len(b) && from+after < end) && !m.matches(t, cursor{from + k, from + after}) {
+					j = after
+					continue
+				}
 				first := x + measure(b[:k]).cells(size)*a.cw
-				width := measure([]byte(q)).cells(size) * a.cw
+				width := measure(b[k:after]).cells(size) * a.cw
 				a.fill(first, y, width, a.lh, a.match)
-				if find && from+k == d.main().lo() && from+k+len(q) == d.main().hi() {
+				if find && from+k == d.main().lo() && from+after == d.main().hi() {
 					a.fill(first, y+a.lh-2, width, 2, a.blue)
 				}
-				j = k + len(q)
+				j = after
 			}
 		}
 		next := a.drawCodeRow(line, b, x, x0, baseline, size, state, from == left)

@@ -136,7 +136,7 @@ func nextFileMatch(ctx context.Context, t *tree, q []byte, start int, skip []cur
 
 type result struct {
 	path, preview string
-	pos           int
+	pos, length   int
 	group         bool
 	problem       string
 }
@@ -221,7 +221,11 @@ func projectSearch(ctx context.Context, root, query string, dirty map[string]*tr
 	searchProject(ctx, root, query, dirty, out, nil)
 }
 
-func searchProject(ctx context.Context, root, query string, dirty map[string]*tree, out chan<- result, remote *sshProject) {
+func searchProject(ctx context.Context, root, query string, dirty map[string]*tree, out chan<- result, remote *sshProject, opts ...matchOptions) {
+	o := matchOptions{}
+	if len(opts) > 0 {
+		o = opts[0]
+	}
 	defer close(out)
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -234,9 +238,9 @@ func searchProject(ctx context.Context, root, query string, dirty map[string]*tr
 		}
 	}
 	count := 0
-	emit := func(name string, pos int, line string) bool {
+	emit := func(name string, pos, length int, line string) bool {
 		count++
-		if !send(result{path: name, pos: pos, preview: line}) {
+		if !send(result{path: name, pos: pos, length: length, preview: line}) {
 			return false
 		}
 		if count >= maxResults {
@@ -246,11 +250,15 @@ func searchProject(ctx context.Context, root, query string, dirty map[string]*tr
 		}
 		return true
 	}
-	match := []byte(query)
+	m := o.compile(query)
 	searchOne := func(name string, t *tree) {
-		err := scan(ctx, t, match, 0, t.len(), func(i int) bool {
+		err := m.scan(ctx, t, 0, t.len(), func(i, j int) bool {
 			start := max(0, i-excerptBefore-maxEmojiBytes)
-			return emit(name, i, excerpt(t.read(start, start+excerptWindow), i-start))
+			b := make([]byte, min(excerptWindow, t.len()-start))
+			if readWindow(t, start, b) != nil {
+				return false
+			}
+			return emit(name, i, j-i, excerpt(b, i-start))
 		})
 		if err != nil && ctx.Err() == nil {
 			send(result{problem: name + ": " + err.Error()})
@@ -259,6 +267,9 @@ func searchProject(ctx context.Context, root, query string, dirty map[string]*tr
 	// Snapshots are immutable. Never show a stale disk result for these paths,
 	// even if the draft has no matches.
 	for name, t := range dirty {
+		if !o.scoped(name) {
+			continue
+		}
 		searchOne(name, t)
 		if ctx.Err() != nil {
 			return
@@ -269,15 +280,31 @@ func searchProject(ctx context.Context, root, query string, dirty map[string]*tr
 			if _, ok := dirty[v.Name]; ok {
 				return true
 			}
-			return emit(v.Name, v.Offset, v.Preview)
-		})
+			return emit(v.Name, v.Offset, v.Length, v.Preview)
+		}, o)
 		if err != nil && ctx.Err() == nil {
 			send(result{problem: err.Error()})
 		}
 		return
 	}
-	cmd := backgroundCommand(ctx, rgPath(), "--no-config", "--null", "--line-buffered", "-H", "-b", "-o", "-F", "--max-filesize", "8M", "-e", query, "--", ".")
-	cmd.Dir = root
+	folder := root
+	if o.Folder != "" {
+		if !filepath.IsLocal(o.Folder) {
+			return
+		}
+		folder = filepath.Join(root, o.Folder)
+	}
+	args := []string{"--no-config", "--null", "--line-buffered", "-H", "-b", "-o", "-F", "--max-filesize", "8M"}
+	if o.IgnoreCase {
+		args = append(args, "-i")
+	}
+	// Let rg shortlist files. Apply precisely the same word boundaries as
+	// Find, including combining marks and punctuation at either edge.
+	if o.WholeWord {
+		args = append(args, "-l")
+	}
+	cmd := backgroundCommand(ctx, rgPath(), append(args, "-e", query, "--", ".")...)
+	cmd.Dir = folder
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	rd, err := cmd.StdoutPipe()
@@ -300,7 +327,20 @@ func searchProject(ctx context.Context, root, query string, dirty map[string]*tr
 		if e != nil {
 			break
 		}
-		name := rgName(s[:len(s)-1])
+		name := filepath.Join(o.Folder, rgName(s[:len(s)-1]))
+		if o.WholeWord {
+			if _, ok := dirty[name]; !ok {
+				file, e := openShared(filepath.Join(root, name))
+				if e == nil {
+					if info, e := file.Stat(); e == nil {
+						src := &source{file: file, size: int(info.Size())}
+						searchOne(name, node(nil, piece{src: src, hi: src.size}, nil, 0))
+					}
+					file.Close()
+				}
+			}
+			continue
+		}
 		line, e := r.ReadString('\n')
 		if e != nil {
 			break
@@ -308,7 +348,7 @@ func searchProject(ctx context.Context, root, query string, dirty map[string]*tr
 		if _, ok := dirty[name]; ok {
 			continue
 		}
-		off, _, ok := strings.Cut(line, ":")
+		off, matched, ok := strings.Cut(strings.TrimSuffix(line, "\n"), ":")
 		if !ok {
 			continue
 		}
@@ -332,7 +372,7 @@ func searchProject(ctx context.Context, root, query string, dirty map[string]*tr
 			l, _ := f.ReadAt(data[:], int64(a))
 			base, end = a, a+l
 		}
-		if !emit(last, n, excerpt(data[a-base:min(a+excerptWindow, end)-base], n-a)) {
+		if !emit(last, n, len(matched), excerpt(data[a-base:min(a+excerptWindow, end)-base], n-a)) {
 			break
 		}
 	}
@@ -348,7 +388,8 @@ func searchProject(ctx context.Context, root, query string, dirty map[string]*tr
 		send(result{problem: fmt.Sprintf("rg: %s", strings.TrimSpace(stderr.String()))})
 	}
 	// rg needs a whole line in memory. Keep oversized files out of that path.
-	rgFiles(ctx, root, func(name string) bool {
+	rgFiles(ctx, folder, func(name string) bool {
+		name = filepath.Join(o.Folder, name)
 		if ctx.Err() != nil {
 			return false
 		}

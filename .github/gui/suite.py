@@ -137,11 +137,16 @@ def test_duck(d, rec, edited, line, session, recent, other_project):
     screen = rec.snapshot
     duck = (d.w-25 if isinstance(d, Mac) else 25, 21)
     before = d.bounds
-    welcome_size = min(860, d.w), min(620, d.h)
 
-    def resized(window, size):
-        window.geometry()
-        return (window.w, window.h) == size
+    def wait_for_size(window, size, description):
+        def resized():
+            window.geometry()
+            return (window.w, window.h) == size
+
+        try:
+            wait_for(resized, description)
+        except AssertionError as error:
+            raise AssertionError(f"{description}: expected {size}, got {(window.w, window.h)}") from error
 
     def same_draft(frame):
         return not changed(edited, frame, line, 160)
@@ -187,20 +192,22 @@ def test_duck(d, rec, edited, line, session, recent, other_project):
         session.rmdir()
         backup.rename(session)
 
+    welcome_size = d.welcome_size()
     choose(0, "14e-switch-project")
     d.wait_for_welcome()
-    wait_for(lambda: resized(d, welcome_size), "replacement welcome window has the wrong size")
+    wait_for_size(d, welcome_size, "replacement welcome window has the wrong size")
     screen(d, "14f-duck-welcome", retry=True, expect=welcome_visible,
            reason="Switch project did not return to welcome")
     require(not d.children(), "Switch project left another QuEdit process running")
     require(session.with_name("lock").stat().st_size <= 1, "project still advertises an open window")
     # Reopen the first Recent row immediately in the new welcome window.
     d.click(d.w//2+75, d.h//2-45)
-    wait_for(lambda: resized(d, edited.size), "reopening the project lost its saved size")
+    wait_for_size(d, edited.size, "reopening the project lost its saved size")
     screen(d, "14g-duck-reopened", retry=True, expect=same_draft,
            reason="the new window could not reopen the project with its draft")
 
     for shortcut in (False, True):
+        welcome_size = d.welcome_size()
         if shortcut:
             d.click(*duck, button=2)
         else:
@@ -208,7 +215,7 @@ def test_duck(d, rec, edited, line, session, recent, other_project):
         child = type(d)(d.project, parent=d)
         try:
             child.ready()
-            wait_for(lambda: resized(child, welcome_size), "second welcome opened at the wrong size")
+            wait_for_size(child, welcome_size, "second welcome opened at the wrong size")
             screen(child, "14k-middle-welcome" if shortcut else "14i-new-welcome",
                    retry=True, expect=welcome_visible, reason="second welcome screen missing")
             if not shortcut:

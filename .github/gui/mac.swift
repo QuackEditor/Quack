@@ -92,6 +92,9 @@ while let line = readLine() {
     switch parts[0] {
     case "focus":
         break
+    case "workarea":
+        reply(bounds(NSScreen.screens[0].visibleFrame))
+        continue
     case "geometry", "click", "drag":
         guard let (current, rect) = window(), current == id else {reply("missing window"); exit(1)}
         if parts[0] == "geometry" {

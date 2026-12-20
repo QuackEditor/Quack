@@ -125,7 +125,8 @@ def mac_app(root, version):
             shutil.copy(f, frameworks)
     # Resolve each versioned install name to the real file without leaving
     # symlinks or references to a runner's build directory in the zip.
-    for path in [*frameworks.glob("*"), contents/"MacOS/qe"]:
+    # Signing the main executable also checks nested code in the app.
+    for path in [*frameworks.glob("*"), contents/"MacOS/qe-lsp", contents/"MacOS/qe"]:
         path.chmod(0o755)
         for line in sp.check_output(["otool", "-L", path], text=True).splitlines()[1:]:
             if "compatibility version" not in line:

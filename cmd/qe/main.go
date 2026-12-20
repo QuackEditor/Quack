@@ -294,6 +294,7 @@ func newApp(s *session, file string, maximized, fullscreen bool) (*app, error) {
 		}
 		if s.root == "" {
 			a.setFontBase(a.prefs.FontSize)
+			a.mx, a.my = -1, -1
 			a.welcome = newWelcome()
 		} else {
 			a.loadProject(file)

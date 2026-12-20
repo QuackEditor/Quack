@@ -57,11 +57,16 @@ const (
 )
 
 type pond struct {
-	shapes      []pondShape
-	scale       float64
-	next, until time.Time
-	elapsed     time.Duration
-	hidden      bool
+	shapes       []pondShape
+	scale        float64
+	next, until  time.Time
+	elapsed      time.Duration
+	hidden       bool
+	mouse        pondPointer
+	upper, lower pondBank
+	corner       [3]pondOffset
+	dragon       pondFlight
+	flies        [5]pondFlight
 }
 
 const (
@@ -89,7 +94,9 @@ func (p *pond) advance(now time.Time, active bool) bool {
 	// those delays or issuing a burst of catch-up renders.
 	steps := 1 + now.Sub(p.next)/pondStep
 	p.next = p.next.Add(steps * pondStep)
-	p.elapsed += min(steps*pondStep, 100*time.Millisecond)
+	delta := min(steps*pondStep, 100*time.Millisecond)
+	p.elapsed += delta
+	p.mouse.dt = delta.Seconds()
 	return true
 }
 
@@ -101,7 +108,10 @@ func (p *pond) add(x, y, r, kind, angle float64, c ink) {
 	p.shapes = append(p.shapes, pondShape{float32(x * p.scale), float32(y * p.scale), float32(r * p.scale), float32(kind), float32(cs), float32(sn), c})
 }
 
-func (p *pond) flower(x, y, r, angle float64, bloom [3]ink) {
+func (p *pond) flower(d *pondOffset, x, y, r, angle float64, bloom [3]ink) {
+	// Move the whole bloom from its center so the petals stay together.
+	x, y = d.drift(&p.mouse, x, y-r, r)
+	y += r
 	// Five petals fan out from a common stem.
 	for _, i := range [...]int{-2, 2, -1, 1, 0} {
 		a := angle + float64(i)*.56
@@ -113,7 +123,7 @@ func (p *pond) flower(x, y, r, angle float64, bloom [3]ink) {
 
 // A bank is anchored to the edge of the window, with the opposite bank
 // reflected through the center. Individual pads and blooms share the current.
-func (p *pond) bank(x, y, s, t float64, leaf [4]ink, bloom [3]ink) {
+func (p *pond) bank(bank *pondBank, x, y, s, t float64, leaf [4]ink, bloom [3]ink) {
 	if s == 0 {
 		return
 	}
@@ -132,14 +142,18 @@ func (p *pond) bank(x, y, s, t float64, leaf [4]ink, bloom [3]ink) {
 		f := float64(i) * 2.4
 		dx := pad.x + 5*math.Sin(t*.32+f)
 		dy := pad.y + 4*math.Cos(t*.41+f)
-		p.add(x+s*dx, y+s*dy, math.Abs(s)*pad.r, pondPad, pad.angle+turn+.085*math.Sin(t*.29+f), leaf[pad.tone])
+		r := math.Abs(s) * pad.r
+		px, py := bank.pads[i].drift(&p.mouse, x+s*dx, y+s*dy, r)
+		p.add(px, py, r, pondPad, pad.angle+turn+.085*math.Sin(t*.29+f), leaf[pad.tone])
 	}
 	for i, pt := range [...][2]float64{{65, 139}, {83, 130}, {55, 150}, {312, 73}, {327, 71}, {419, 9}, {446, 30}} {
 		j := float64(i)
-		p.add(x+s*(pt[0]+4*math.Sin(.4*t+j)), y+s*(pt[1]+3*math.Cos(.48*t+j)), math.Abs(s)*float64(3+i%3), pondDisk, 0, leaf[1+i%3])
+		r := math.Abs(s) * float64(3+i%3)
+		px, py := bank.dots[i].drift(&p.mouse, x+s*(pt[0]+4*math.Sin(.4*t+j)), y+s*(pt[1]+3*math.Cos(.48*t+j)), r)
+		p.add(px, py, r, pondDisk, 0, leaf[1+i%3])
 	}
 	// Keep the flowers upright even on the opposite bank.
-	p.flower(x+s*(167+6*math.Sin(t*.32)), y+s*(77+4*math.Cos(t*.41))+math.Abs(s)*32, math.Abs(s)*34, -math.Pi/2+.1*math.Sin(t*.48), bloom)
+	p.flower(&bank.flower, x+s*(167+6*math.Sin(t*.32)), y+s*(77+4*math.Cos(t*.41))+math.Abs(s)*32, math.Abs(s)*34, -math.Pi/2+.1*math.Sin(t*.48), bloom)
 }
 
 func (p *pond) ripples(x, y, inner, outer, t float64, c ink) {
@@ -158,6 +172,7 @@ func (p *pond) dragonfly(w, air, s, t float64, body, wings ink) {
 	phase := .34*t + .42*math.Sin(.63*t)
 	x := w*.617 + 78*s*math.Sin(phase)
 	y := air*.53 + s*(13*math.Cos(.97*t)+4*math.Sin(2.1*t))
+	x, y = p.dragon.evade(&p.mouse, flightLane{w * .22, 0, w * .8, air}, x, y, 34*s)
 	angle := -math.Pi/2 + 1.12*math.Cos(phase) + .12*math.Sin(t)
 	sn, cs := math.Sincos(angle)
 	p.add(x-15*s*cs, y-15*s*sn, 16*s, pondTail, angle, body)
@@ -175,9 +190,13 @@ func (p *pond) dragonfly(w, air, s, t float64, body, wings ink) {
 	p.add(x+8*s*cs, y+8*s*sn, 3.1*s, pondDisk, 0, body)
 }
 
-func (p *pond) firefly(x, y, s, t float64, halo, core ink) {
+func (p *pond) firefly(id int, lane flightLane, x, y, s, t float64, halo, core ink) {
+	if s <= 0 {
+		return
+	}
 	x += s * (32*math.Sin(t*.36) + 11*math.Cos(t*1.1))
 	y += s * (22*math.Sin(.63*t) + 7*math.Sin(1.38*t))
+	x, y = p.flies[id].evade(&p.mouse, lane, x, y, 8*s)
 	glow := .5 + .5*math.Sin(t*1.73)
 	p.add(x, y, (12+9*glow)*s, pondGlow, 0, halo.opacity(uint8(65+125*glow)))
 	p.add(x, y, (1.6+1.15*glow)*s, pondDisk, 0, core.opacity(uint8(145+110*glow)))
@@ -190,6 +209,9 @@ func (p *palette) lightBackground() bool {
 func (p *pond) scene(a *app, l welcomeLayout) ink {
 	p.shapes = p.shapes[:0]
 	p.scale = float64(a.scale)
+	if p.mouse.dt > 0 {
+		p.mouse.sample(a)
+	}
 	w, h := float64(a.w), float64(a.h)
 	x, y := l.duckCenter()
 	t := p.elapsed.Seconds() * pondSpeed
@@ -231,23 +253,28 @@ func (p *pond) scene(a *app, l welcomeLayout) ink {
 		inner = 39
 	}
 	p.ripples(float64(x), float64(y), inner, min(limit, inner+110*s), t, a.teal)
-	p.bank(left, 0, max(0, top), t, leaf, bloom)
+	p.bank(&p.upper, left, 0, max(0, top), t, leaf, bloom)
 	// Let the lower bank dip below the edge as the list grows. Move the
 	// second bloom to the free space under the buttons on crowded screens.
 	bottom := min(s, max(0, depth/163))
 	if bottom > 0 {
-		p.bank(w, h+max(0, 163*bottom-right), -bottom, t+4, leaf, bloom)
-		p.add(23*bottom, h-22*bottom, 62*bottom, pondPad, -.6+.1*math.Sin(.35*t), leaf[2])
-		p.add((84+4*math.Cos(.4*t))*bottom, h+23*bottom, 65*bottom, pondPad, 2, leaf[1])
+		p.bank(&p.lower, w, h+max(0, 163*bottom-right), -bottom, t+4, leaf, bloom)
+		px, py := p.corner[0].drift(&p.mouse, 23*bottom, h-22*bottom, 62*bottom)
+		p.add(px, py, 62*bottom, pondPad, -.6+.1*math.Sin(.35*t), leaf[2])
+		px, py = p.corner[1].drift(&p.mouse, (84+4*math.Cos(.4*t))*bottom, h+23*bottom, 65*bottom)
+		p.add(px, py, 65*bottom, pondPad, 2, leaf[1])
 		if right < 100*bottom {
-			p.flower((79+5*math.Cos(.28*t))*bottom, h-(33+4*math.Sin(.37*t))*bottom, 29*bottom, -1.7+.13*math.Sin(.3*t), bloom)
+			p.flower(&p.corner[2], (79+5*math.Cos(.28*t))*bottom, h-(33+4*math.Sin(.37*t))*bottom, 29*bottom, -1.7+.13*math.Sin(.3*t), bloom)
 		}
 	}
 	p.dragonfly(w, air, s, t, a.teal, wings)
-	p.firefly(.42*w, .66*air, min(s, air/130), t, halo, core)
-	p.firefly(.85*w, .58*air, min(s, (air-76)/105), t+7, halo, core)
-	p.firefly(.14*w, h-.64*depth, bottom, t+3, halo, core)
-	p.firefly(.35*w, h-.32*depth, bottom, t+15, halo, core)
-	p.firefly(.69*w, h-.57*right, min(s, right/140), t+11, halo, core)
+	p.firefly(0, flightLane{w * .22, 0, w * .8, air}, .42*w, .66*air, min(s, air/130), t, halo, core)
+	p.firefly(1, flightLane{0, float64(a.barHeight()), w, air}, .85*w, .58*air, min(s, (air-76)/105), t+7, halo, core)
+	below := flightLane{0, h - right, w, h}
+	p.firefly(2, below, .14*w, h-.64*depth, bottom, t+3, halo, core)
+	p.firefly(3, below, .35*w, h-.32*depth, bottom, t+15, halo, core)
+	p.firefly(4, below, .69*w, h-.57*right, min(s, right/140), t+11, halo, core)
+	// Redrawing the controls between ticks must not advance any motion.
+	p.mouse.dt = 0
 	return a.bg
 }

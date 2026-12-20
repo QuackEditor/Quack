@@ -102,11 +102,122 @@ func TestPondFrameAllocations(t *testing.T) {
 	a.welcome = &welcomeScreen{projects: make([]recentProject, recentLimit)}
 	a.w, a.h, a.scale, a.palette = 860, 620, 1.7, &themes[0]
 	p := &a.welcome.pond
+	now := time.Now()
+	p.until = now.Add(pondIdle)
+	p.advance(now, true)
 	if n := testing.AllocsPerRun(100, func() {
-		p.elapsed += pondStep
+		now = now.Add(pondStep)
+		a.mx, a.my = (a.mx+13)%a.w, 80
+		p.advance(now, true)
 		p.scene(a, a.welcomeLayout())
 	}); n != 0 {
 		t.Fatal("steady-state frame allocated", n)
+	}
+}
+
+func TestPondChase(t *testing.T) {
+	a := scrollApp()
+	a.welcome = &welcomeScreen{projects: make([]recentProject, recentLimit)}
+	a.w, a.h, a.scale, a.palette = 860, 620, 1.7, &themes[0]
+	p, l := &a.welcome.pond, a.welcomeLayout()
+	now := time.Now()
+	p.until = now.Add(pondIdle)
+	p.advance(now, true)
+	p.scene(a, l)
+	// Target the previous frame's center, even when the insect reaches a wall.
+	var insects []int
+	for i, shape := range p.shapes {
+		switch shape.kind {
+		case pondTail:
+			insects = append(insects, i+5) // body after the four wings
+		case pondGlow:
+			insects = append(insects, i)
+		}
+	}
+	if len(insects) != 6 {
+		t.Fatal("expected a dragonfly and five fireflies")
+	}
+	for _, i := range insects {
+		for frame := 0; frame < 100; frame++ {
+			shape := p.shapes[i]
+			a.mx, a.my = a.scale.logical(int(shape.x)), a.scale.logical(int(shape.y))
+			now = now.Add(pondStep)
+			p.advance(now, true)
+			p.scene(a, l)
+			shape = p.shapes[i]
+			x, y := float64(shape.x)/1.7, float64(shape.y)/1.7
+			gap := 15.
+			if shape.kind != pondGlow {
+				gap = 40 // includes the wing tips
+			}
+			if x < 0 || x > 860 || y < 0 || y > 620 || y > float64(l.divider.y) && y < float64(l.list.y+l.list.h) ||
+				math.Hypot(x-float64(a.mx), y-float64(a.my)) < gap {
+				t.Fatal("insect caught or out of bounds", i, frame, x, y, a.mx, a.my)
+			}
+		}
+	}
+}
+
+func TestPondFlightResponse(t *testing.T) {
+	a := scrollApp()
+	a.w, a.h, a.mx, a.my = 860, 620, 480, 85
+	m := pondPointer{dt: pondStep.Seconds()}
+	lane := flightLane{189, 0, 688, 180}
+	var f pondFlight
+	step := func() (float64, float64) {
+		m.sample(a)
+		return f.evade(&m, lane, 545, 85, 34)
+	}
+	x, y := step()
+	if x <= 545 || x > 555 {
+		t.Fatal("expected acceleration before contact", x)
+	}
+	// A stationary cursor near an edge should not cause a back-and-forth turn.
+	for i := 0; i < 180; i++ {
+		x, y = step()
+	}
+	if nextX, nextY := step(); math.Hypot(nextX-x, nextY-y) > .1 {
+		t.Fatal("unsteady escape", x, y, nextX, nextY)
+	}
+	a.mx, a.my = -1, -1
+	for i := 0; i < 240; i++ {
+		x, y = step()
+	}
+	if math.Hypot(x-545, y-85) > .1 {
+		t.Fatal("did not return to normal flight", x, y)
+	}
+}
+
+func TestPondPointerDrift(t *testing.T) {
+	a := scrollApp()
+	a.welcome = &welcomeScreen{}
+	a.w, a.h, a.scale, a.palette = 860, 620, 1, &themes[0]
+	p, l := &a.welcome.pond, a.welcomeLayout()
+	a.mx, a.my = 135, 56
+	for frame := 0; frame < 30; frame++ {
+		p.mouse.dt = pondStep.Seconds()
+		p.scene(a, l)
+	}
+	for _, d := range []pondOffset{p.upper.pads[1], p.upper.flower} {
+		if shift := math.Hypot(d.x, d.y); shift < 1 || shift > 5 {
+			t.Fatal("expected a gentle local nudge", d)
+		}
+	}
+	if p.lower != (pondBank{}) {
+		t.Fatal("pointer moved the opposite bank")
+	}
+	before := p.upper
+	p.scene(a, l)
+	if p.upper != before {
+		t.Fatal("repaint advanced the drift without an animation tick")
+	}
+	a.welcomeEvent(event{kind: evWindow, button: mouseLeave})
+	for frame := 0; frame < 60; frame++ {
+		p.mouse.dt = pondStep.Seconds()
+		p.scene(a, l)
+	}
+	if d := p.upper.flower; math.Hypot(d.x, d.y) > .01 {
+		t.Fatal("flower didn't settle after pointer left", d)
 	}
 }
 

@@ -87,14 +87,12 @@ func TestLogoClickAndDrag(t *testing.T) {
 			a.mouse(event{kind: kind, button: button, x: x + dx, y: y + dy})
 		}
 		mouse(evMouse, 0, 0, 0)
-		if a.win.cursor != cursorHand {
-			t.Fatal("missing clickable logo cursor", style)
+		if a.win.cursor != cursorArrow {
+			t.Fatal("drag area should use the title bar cursor", style)
 		}
-		mouse(evDown, 3, 0, 0)
-		mouse(evUp, 3, 0, 0)
 		mouse(evDown, 1, 0, 0)
 		mouse(evUp, 1, 0, b.h)
-		for _, offset := range [][2]int{{4, 0}, {0, -4}, {60, 50}} {
+		for _, offset := range [][2]int{{1, 0}, {0, -4}, {60, 50}} {
 			mouse(evDown, 1, 0, 0)
 			mouse(evMouse, 0, offset[0], offset[1])
 			if a.drag != "window" {
@@ -104,13 +102,56 @@ func TestLogoClickAndDrag(t *testing.T) {
 			mouse(evUp, 1, 0, 0)
 		}
 		mouse(evDown, 1, 0, 0)
-		mouse(evMouse, 0, 2, -1)
-		if a.closeProject || a.quit || a.focus == "search" || a.pressed != noButton {
-			t.Fatal("press, drag or release outside activated the logo", style)
+		mouse(evUp, 1, 0, 0)
+		if a.closeProject || a.newWindow || a.treeMenu != nil || a.quit || a.drag != "" || a.focus == "search" || a.pressed != noButton {
+			t.Fatal("left click or drag activated the logo", style)
 		}
-		mouse(evUp, 1, 2, -1)
-		if !a.closeProject || a.quit || a.drag != "" {
-			t.Fatal("logo click should return to welcome on release", style)
+	}
+}
+
+func TestLogoMenu(t *testing.T) {
+	for _, style := range []frameStyle{customFrame, macFrame, systemFrame} {
+		a := scrollApp()
+		a.win = &window{style: style, layoutScale: 1}
+		open := func() treeMenuLayout {
+			t.Helper()
+			b := a.logoArea()
+			for _, kind := range []int{evDown, evUp} {
+				a.mouse(event{kind: kind, button: 3, x: b.x + b.w/2, y: b.h / 2})
+			}
+			m := a.treeMenu
+			if m == nil || !m.logo || m.count() != 2 || m.action(0).label != "Switch folder" || m.action(1).label != "Open new window" {
+				t.Fatal("wrong duck menu", style, m)
+			}
+			l := a.treeMenuLayout()
+			if l.panel.x < 0 || l.panel.x+l.panel.w > a.w || l.panel.y < b.h {
+				t.Fatal("menu outside the content area", style, l.panel)
+			}
+			return l
+		}
+		l := open()
+		a.mouse(event{kind: evDown, button: 1, x: l.rows[0].x + 5, y: l.rows[0].y + 5})
+		a.mouse(event{kind: evUp, button: 1, x: l.rows[1].x + 5, y: l.rows[1].y + 5})
+		a.key(event{key: "Escape"})
+		if a.treeMenu != nil || a.closeProject || a.newWindow {
+			t.Fatal("drag across rows or escape activated an action", style)
+		}
+		open()
+		a.key(event{key: "Up"})
+		a.key(event{key: "Return"})
+		if a.treeMenu != nil || !a.newWindow || a.closeProject || a.quit {
+			t.Fatal("keyboard selection should open a new window", style)
+		}
+		a.newWindow = false
+		row := open().rows[0]
+		for _, kind := range []int{evDown, evUp} {
+			a.mouse(event{kind: kind, button: 1, x: row.x + 5, y: row.y + 5})
+			if kind == evDown && a.closeProject {
+				t.Fatal("switched before mouse release")
+			}
+		}
+		if a.treeMenu != nil || !a.closeProject || a.newWindow || a.quit {
+			t.Fatal("switch folder should return to welcome", style)
 		}
 	}
 }
@@ -119,22 +160,22 @@ func TestLogoRespectsDialogs(t *testing.T) {
 	a := scrollApp()
 	click := func() {
 		for _, kind := range []int{evDown, evUp} {
-			a.mouse(event{kind: kind, x: 25, y: 21, button: 1})
+			a.mouse(event{kind: kind, x: 25, y: 21, button: 3})
 		}
 	}
 	a.dialog = "close"
 	click()
-	if a.closeProject || a.dialog != "close" {
+	if a.treeMenu != nil || a.dialog != "close" {
 		t.Fatal("clicked through a confirmation")
 	}
 	a.dialog = ""
 	a.settings = &settingsPage{open: true}
 	click()
-	if a.closeProject || a.settings.open {
+	if a.treeMenu != nil || a.settings.open {
 		t.Fatal("first click should dismiss the font menu")
 	}
 	click()
-	if !a.closeProject {
+	if a.treeMenu == nil || !a.treeMenu.logo || !a.popupOpen() {
 		t.Fatal("logo unavailable in settings")
 	}
 }

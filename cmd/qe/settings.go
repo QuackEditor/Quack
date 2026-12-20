@@ -225,7 +225,7 @@ func (a *app) settingsMouse(e event) {
 		icon := cursorArrow
 		if e.resizeCursor != 0 {
 			icon = e.resizeCursor
-		} else if !s.open && (button != noButton || id != 0 || a.logoArea().has(x, y)) {
+		} else if !s.open && (button != noButton || id != 0) {
 			icon = cursorHand
 		}
 		if a.win != nil {

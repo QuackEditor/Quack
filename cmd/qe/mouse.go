@@ -397,9 +397,15 @@ func (a *app) mouse(e event) {
 		a.dragUnit = dragChars
 		quick := a.quickClick
 		a.quickClick = ""
-		if a.logoArea().has(x, y) && !a.popupOpen() {
-			if (e.button == 1 || e.button == 2) && !a.confirming() {
+		if a.logoArea().has(x, y) && !a.popupOpen() && !a.confirming() {
+			switch e.button {
+			case 1:
+				a.drag, a.logoX, a.logoY = "window", x, y
+			case 2:
 				a.drag, a.logoX, a.logoY = "logo", x, y
+			case 3:
+				a.treeMenu = &treeMenu{logo: true, x: x, y: y, selected: -1}
+				a.paint = true
 			}
 			return
 		}
@@ -446,8 +452,6 @@ func (a *app) mouse(e event) {
 			icon = e.resizeCursor
 		case a.drag == "split" || abs(x-a.Width) <= splitGrab:
 			icon = cursorWE
-		case a.logoArea().has(x, y) && !a.confirming():
-			icon = cursorHand
 		case a.strip.drag.has(x, y):
 			icon = cursorArrow
 		case a.clearBox().has(x, y):

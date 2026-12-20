@@ -470,9 +470,9 @@ func (a *app) render() {
 		if a.picker != nil {
 			a.drawCommands()
 		}
-		if a.treeMenu != nil {
-			a.drawTreeMenu()
-		}
+	}
+	if a.treeMenu != nil {
+		a.drawTreeMenu()
 	}
 	a.flush(true)
 	if !a.hasCaret {

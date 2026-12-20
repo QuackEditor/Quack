@@ -20,7 +20,7 @@ make
 
 Run `qe` to see the welcome screen. Click **Open folder** or press `Ctrl+O` (`⌘O` on macOS) to choose a folder. On Linux and the BSDs, QuEdit uses Zenity or KDialog when available and falls back to the system picker through the XDG desktop portal. Windows and macOS use their built-in dialogs. Use `qe .` to open the current folder directly.
 
-Click the duck in the title bar to close the current project and return to the welcome screen in the same window. QuEdit keeps your tabs and unsaved edits for next time. Middle-click the duck to open the welcome screen in a new window and keep the current project open. Drag the duck to move the window.
+Drag the duck in the title bar to move the window. Right-click it and choose **Switch folder** to close the current project and return to the welcome screen at its usual size. QuEdit keeps your tabs and unsaved edits for next time. Choose **Open new window** or middle-click the duck to open a separate welcome screen and keep the current project open.
 
 The welcome pond uses your theme. It pauses when QuEdit loses focus, a dialog opens or you leave it idle for 15 seconds. Move the pointer or press a key to resume. On detected software renderers, the pond stays still. Opening a file or folder directly skips the pond entirely.
 

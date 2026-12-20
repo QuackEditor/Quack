@@ -1,7 +1,8 @@
 package main
 
-// Both the file tree and text editor use the same anchored menu.
+// The file tree, editor and title bar duck share an anchored menu.
 type treeMenu struct {
+	logo         bool
 	doc          *document
 	symbolOffset int // -1 when the editor menu has no symbol actions
 	version      uint64
@@ -25,6 +26,11 @@ var treeActions = [...]treeAction{
 	{"copyPath", "Copy path", iconClipboard},
 	{"duplicate", "Duplicate", iconDuplicate},
 	{"delete", "Delete", iconTrash},
+}
+
+var logoActions = [...]treeAction{
+	{"switchFolder", "Switch folder", iconFolder},
+	{"newWindow", "Open new window", iconRestore},
 }
 
 type editorAction struct {
@@ -70,6 +76,9 @@ func (a *app) openEditorMenu(x, y int) {
 }
 
 func (m *treeMenu) count() int {
+	if m.logo {
+		return len(logoActions)
+	}
 	if m.doc != nil {
 		if m.symbolOffset >= 0 {
 			return len(clipboardActions) + len(symbolActions)
@@ -89,6 +98,9 @@ func (m *treeMenu) count() int {
 	return len(treeActions) + n
 }
 func (m *treeMenu) action(i int) treeAction {
+	if m.logo {
+		return logoActions[i]
+	}
 	if m.doc != nil {
 		action := editorMenuAction(i)
 		return treeAction{action.method, action.name, action.icon}
@@ -200,6 +212,10 @@ func (a *app) chooseTreeAction(i int) {
 		return
 	}
 	switch mode := m.action(i).mode; mode {
+	case "switchFolder":
+		a.closeProject = true
+	case "newWindow":
+		a.newWindow = true
 	case "copyPath":
 		a.copyEntryPath(m.item.name)
 	case "search":
@@ -238,9 +254,9 @@ func (a *app) treeMenuKey(e event) {
 			a.chooseTreeAction(m.selected)
 		}
 	case "F2":
-		if m.doc == nil {
+		if !m.logo && m.doc == nil {
 			a.chooseTreeAction(2)
-		} else if m.symbolOffset >= 0 {
+		} else if m.doc != nil && m.symbolOffset >= 0 {
 			a.chooseTreeAction(m.count() - 1)
 		}
 	}

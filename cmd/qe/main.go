@@ -248,14 +248,14 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 					a.blink.restart()
 				}
 				a.mouse(ev)
-				if a.newWindow {
-					a.newWindow = false
-					if launching == nil {
-						// Wait for the new welcome frame off the UI thread.
-						done := make(chan error, 1)
-						launching = done
-						go func() { done <- launchDetached(nil) }()
-					}
+			}
+			if a.newWindow {
+				a.newWindow = false
+				if launching == nil {
+					// Wait for the new welcome frame off the UI thread.
+					done := make(chan error, 1)
+					launching = done
+					go func() { done <- launchDetached(nil) }()
 				}
 			}
 			if a.quit || a.closeProject {

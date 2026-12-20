@@ -90,12 +90,12 @@ func (a *app) clearBox() box {
 // While a popup owns clicks, the controls behind it should not highlight.
 func (a *app) popupOpen() bool {
 	if a.settings != nil {
-		return a.settings.open
+		return a.settings.open || a.treeMenu != nil
 	}
 	return a.treeMenu != nil || a.picker != nil || a.status.menu || a.naming != nil || a.gotoOpen()
 }
 
-// Keep the logo out of SDL's drag regions so we see both press and release.
+// Handle logo drags ourselves so SDL also delivers right and middle clicks.
 func (a *app) setDragArea(area box) {
 	var side, arrow box
 	if a.frameStyle() == macFrame && a.settings == nil {
@@ -114,18 +114,16 @@ func (a *app) setDragArea(area box) {
 }
 
 func (a *app) logoMouse(e event) {
-	moved := max(abs(e.x-a.logoX), abs(e.y-a.logoY)) >= 4
+	distance := max(abs(e.x-a.logoX), abs(e.y-a.logoY))
 	switch e.kind {
 	case evMouse:
-		if a.drag == "logo" && !moved {
+		if a.drag == "logo" {
+			if distance >= 4 {
+				a.drag = ""
+			}
 			return
 		}
-		if a.dragButton == 2 {
-			a.drag = ""
-			return
-		}
-		a.drag = "window"
-		if a.win.moveWithPointer(a.logoX, a.logoY) {
+		if distance > 0 && a.win.moveWithPointer(a.logoX, a.logoY) {
 			// The window manager takes the release as well.
 			a.drag = ""
 		}
@@ -133,15 +131,10 @@ func (a *app) logoMouse(e event) {
 		if e.button != a.dragButton {
 			return
 		}
-		click := a.drag == "logo" && !moved && a.logoArea().has(e.x, e.y)
-		a.drag = ""
-		if click && !a.popupOpen() && !a.confirming() {
-			if e.button == 2 {
-				a.newWindow = true
-			} else {
-				a.closeProject = true
-			}
+		if a.drag == "logo" && distance < 4 && a.logoArea().has(e.x, e.y) && !a.popupOpen() && !a.confirming() {
+			a.newWindow = true
 		}
+		a.drag = ""
 	}
 }
 

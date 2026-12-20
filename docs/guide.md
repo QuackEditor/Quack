@@ -419,7 +419,15 @@ Save writes to a temporary file in the same directory, flushes it and replaces t
 
 ## Verification
 
-Run `make test` for race-checked unit and integration tests plus Go vet. The optional GPU test creates a visible fullscreen window. It needs a hardware-accelerated desktop and approximately 1 GiB of scratch space on a filesystem that supports sparse files. The project includes 10,000 small files, a normal source file, seven million lines of code, a separate single-line file and a sparse 5 GiB binary.
+Run `make test` for race-checked unit and integration tests plus Go vet.
+
+To measure editing with 1, 128, 129, 1,000, 10,000 and 50,000 cursors, run the following command. It reports splitting, typing, Undo, looking up cursors for 40 visible rows and reopening a draft in microseconds. The viewport measurement excludes drawing. Bytes allocated cover the entire workflow.
+
+```sh
+go test ./cmd/qe -run '^$' -bench '^BenchmarkCursorWorkflow$' -benchmem -benchtime=5x
+```
+
+The optional GPU test creates a visible fullscreen window. It needs a hardware-accelerated desktop and approximately 1 GiB of scratch space on a filesystem that supports sparse files. The project includes 10,000 small files, a normal source file, seven million lines of code, a separate single-line file and a sparse 5 GiB binary.
 
 ```sh
 scratch=$(mktemp -d)

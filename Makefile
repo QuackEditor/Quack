@@ -6,7 +6,8 @@ all: qe qe-lsp
 qe-lsp: $(wildcard cmd/qe-lsp/*.go internal/lspbridge/*.go) go.mod Makefile
 	go build -trimpath -ldflags="-s -w" -o qe-lsp ./cmd/qe-lsp
 
-qe: $(wildcard internal/lspbridge/*.go cmd/qe/*.go cmd/qe/*.h cmd/qe/*.c cmd/qe/*.m) cmd/qe/qe.svg cmd/qe/ssh.py go.mod go.sum Makefile
+qe: $(wildcard internal/lspbridge/*.go cmd/qe/*.go cmd/qe/*.h cmd/qe/*.c cmd/qe/*.m) cmd/qe/ssh.py go.mod go.sum Makefile \
+		cmd/qe/share/applications/qe.desktop $(wildcard cmd/qe/share/icons/hicolor/*/apps/qe.*)
 	go build -trimpath -ldflags="-s -w -X main.appVersion=$(VERSION)" -o qe ./cmd/qe
 
 .PHONY: install-desktop test

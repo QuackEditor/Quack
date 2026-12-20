@@ -36,7 +36,7 @@ Run `qe path/to/file.go` to open a file in the closest open project that contain
 
 Run `./qe -version` to check the release version. Local builds report `dev` by default.
 
-Run `./qe -install-desktop` to add QuEdit to your Linux applications menu. The launcher uses the binary in this folder and shows the welcome screen when launched without a file. Run the command again if you move the binary. The toolbar, window and launcher use the yellow and orange duck from [qe.svg](../cmd/qe/qe.svg) across all themes.
+On Linux and BSD, run `./qe -install-desktop` to add QuEdit to your applications menu and the **Open With** list for text files. The launcher points to this executable and opens the welcome screen when launched without a file. Run the command again if you move the binary. The launcher and [duck icons](../cmd/qe/share/icons/hicolor) go under `$XDG_DATA_HOME`, which defaults to `~/.local/share`.
 
 ### NetBSD and OpenBSD
 
@@ -486,5 +486,7 @@ QE_BENCH="$scratch/project" go test ./cmd/qe -run '^TestGPU$' -count=1 -v
 The benchmark reports startup and click-to-view times through buffer swap. It scrolls, types and undoes edits during indexing, then measures 20 keystrokes and 180 scrolling frames during project search for each file. A zero overlap count means no background indexing was observed. Slow frames exceed 25 ms. Resident memory is measured on Linux. Check the renderer name to distinguish hardware from software rendering. The benchmark leaves the generated project in the scratch directory for repeat runs.
 
 ## Releases
+
+Linux and BSD archives include a `quedit/share` tree for packagers. Install it under the same prefix as `bin/qe` so the desktop can find `qe.desktop` and the hicolor SVG and PNG icons. The packaged launcher runs `qe` from the desktop’s `PATH`. Windows builds embed a multi-size icon in `qe.exe` for Explorer and shortcuts. The macOS bundle includes the layered icon and a legacy `.icns` file.
 
 The [build workflow](../.github/workflows/release.yml) runs the Linux test suite on x86-64 and ARM64 for pull requests and pushes to `main`. A version tag such as `v0.8.0` builds native archives for Linux, macOS, Windows, FreeBSD, NetBSD and OpenBSD. The [desktop tests](gui-testing.md) check the unpacked applications and report any limits on native input or capture. The workflow collects all eleven archives and their SHA-256 checksums in a draft release. Review the results, check the downloads and edit the notes before publishing.

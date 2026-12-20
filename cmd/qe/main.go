@@ -28,7 +28,10 @@ func run(ready *os.File) error {
 	traceFile := flag.String("trace-file", "", "append trace output to a file and run in the foreground")
 	fullscreen := flag.Bool("fullscreen", false, "use the full desktop")
 	maximized := flag.Bool("maximized", false, "start maximized")
-	desktop := flag.Bool("install-desktop", false, "install the Linux desktop launcher for this executable")
+	var desktop bool
+	if runtime.GOOS != "darwin" && runtime.GOOS != "windows" {
+		flag.BoolVar(&desktop, "install-desktop", false, "install the Linux/BSD desktop launcher and icons for this executable")
+	}
 	flag.Usage = func() {
 		fmt.Fprintln(os.Stderr, "Usage: qe [options] [folder | file | ssh://[user@]host[:port]/folder]")
 		fmt.Fprintln(os.Stderr, "Run qe to choose a project or qe . to open the current folder.")
@@ -39,7 +42,7 @@ func run(ready *os.File) error {
 		fmt.Println(appName, appVersion)
 		return nil
 	}
-	if *desktop {
+	if desktop {
 		return installLauncher()
 	}
 	if flag.NArg() > 1 {

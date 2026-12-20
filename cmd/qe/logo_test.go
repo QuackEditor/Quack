@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"image/color"
+	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
@@ -37,18 +39,41 @@ func TestLogoDragAndSearch(t *testing.T) {
 }
 
 func TestDesktopIcons(t *testing.T) {
+	requireXDG(t)
 	dir := t.TempDir()
 	t.Setenv("XDG_DATA_HOME", dir)
 	launcher := filepath.Join(dir, "applications", "qe.desktop")
 	icon := filepath.Join(dir, "icons", "hicolor", "scalable", "apps", "qe.svg")
+	fallback := filepath.Join(dir, "icons", "hicolor", "48x48", "apps", "qe.png")
+	must(t, os.MkdirAll(filepath.Dir(fallback), 0755))
+	must(t, os.WriteFile(fallback, []byte("other"), 0644))
+	if installLauncher() == nil {
+		t.Fatal("replaced another application's icon")
+	}
+	must(t, os.Remove(fallback))
 	must(t, installLauncher())
 	must(t, installLauncher())
 	entry, err := os.ReadFile(launcher)
 	must(t, err)
-	for _, s := range []string{"Name=QuEdit", "Icon=qe", "StartupWMClass=qe", launcherMarker} {
+	exe, err := os.Executable()
+	must(t, err)
+	if !strings.Contains(desktopEntry, "\nExec=qe %f\n") || strings.Contains(desktopEntry, launcherMarker) {
+		t.Fatal("packaged launcher must use qe on PATH")
+	}
+	for _, s := range []string{
+		"Name=QuEdit", "Exec=" + desktopExec(exe) + " %f", "Icon=qe",
+		"StartupWMClass=qe", "MimeType=text/plain;", launcherMarker,
+	} {
 		if !strings.Contains(string(entry), "\n"+s+"\n") {
 			t.Fatal("missing", s)
 		}
+	}
+	data, err := os.ReadFile(fallback)
+	must(t, err)
+	img, err := png.Decode(bytes.NewReader(data))
+	must(t, err)
+	if img.Bounds().Dx() != 48 || img.Bounds().Dy() != 48 || string(data) != iconPNG {
+		t.Fatal("incorrect hicolor PNG fallback")
 	}
 	svg, err := os.ReadFile(icon)
 	must(t, err)
@@ -78,8 +103,9 @@ func TestWindowIcon(t *testing.T) {
 func TestDesktopExec(t *testing.T) {
 	for path, want := range map[string]string{
 		"/home/user/.local/bin/qe": "/home/user/.local/bin/qe",
-		"/media/My Drive/qe":       `"/media/My Drive/qe"`,
-		"/media/100%/qe":           `"/media/100%%/qe"`,
+		"/media/My Drive/qe":       `/usr/bin/env "/media/My Drive/qe"`,
+		"/media/A=B Drive/qe":      `"/media/A=B Drive/qe"`,
+		"/media/100%/qe":           `/usr/bin/env "/media/100%%/qe"`,
 	} {
 		if got := desktopExec(path); got != want {
 			t.Errorf("desktopExec(%q) = %q, want %q", path, got, want)

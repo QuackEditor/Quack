@@ -1,13 +1,19 @@
 package main
 
 import (
+	_ "embed"
 	"errors"
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 )
+
+//go:embed share/applications/qe.desktop
+var desktopEntry string
 
 const launcherMarker = "X-QuEdit-Managed=true"
 
@@ -41,58 +47,72 @@ func installLauncher() error {
 	if err != nil {
 		return err
 	}
-	path := filepath.Join(dir, "applications", "qe.desktop")
-	icon := filepath.Join(dir, "icons", "hicolor", "scalable", "apps", "qe.svg")
-	for _, file := range []string{path, icon} {
-		if err := os.MkdirAll(filepath.Dir(file), 0755); err != nil {
-			return err
-		}
+	if strings.ContainsAny(exe, "\r\n") {
+		return errors.New("cannot install a desktop launcher for a path containing a newline")
 	}
+	apps := filepath.Join(dir, "applications")
+	theme := filepath.Join(dir, "icons", "hicolor")
+	path := filepath.Join(apps, "qe.desktop")
+	svg := filepath.Join(theme, "scalable", "apps", "qe.svg")
 	data, err := os.ReadFile(path)
-	switch {
-	case errors.Is(err, os.ErrNotExist):
-		if prev, e := os.ReadFile(icon); e == nil && string(prev) != iconSVG {
-			return fmt.Errorf("%s already belongs to another application", icon)
-		} else if e != nil && !errors.Is(e, os.ErrNotExist) {
-			return e
-		}
-	case err != nil:
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
-	case !strings.Contains(string(data), "\n"+launcherMarker+"\n"):
+	}
+	managed := strings.Contains(string(data), "\n"+launcherMarker+"\n")
+	if err == nil && !managed && string(data) != desktopEntry {
 		return fmt.Errorf("%s already belongs to another launcher", path)
 	}
-	entry := fmt.Sprintf(`[Desktop Entry]
-Type=Application
-Name=QuEdit
-GenericName=Text Editor
-Comment=Edit a file or project in QuEdit
-Exec=%s %%f
-Path=%s
-Icon=qe
-Terminal=false
-Categories=Development;
-Keywords=qe;code;editor;
-StartupWMClass=qe
-%s
-`, desktopExec(exe), strings.ReplaceAll(filepath.Dir(exe), `\`, `\\`), launcherMarker)
-	write := func(name, text string) error {
-		return atomicWrite(name, 0644, func(w io.Writer) error {
-			_, err := io.WriteString(w, text)
+
+	// Packagers use qe on PATH. A per-user install targets this exact binary.
+	entry := strings.Replace(desktopEntry, "Exec=qe ", "Exec="+desktopExec(exe)+" ", 1)
+	files := []struct{ name, content string }{
+		{svg, iconSVG},
+		{filepath.Join(theme, "48x48", "apps", "qe.png"), iconPNG},
+		{path, entry + launcherMarker + "\n"},
+	}
+	for _, file := range files {
+		if err := os.MkdirAll(filepath.Dir(file.name), 0755); err != nil {
+			return err
+		}
+		// Older managed launchers owned only the SVG. Check for a
+		// conflicting PNG before updating any files.
+		if file.name == path || (managed && file.name == svg) {
+			continue
+		}
+		prev, err := os.ReadFile(file.name)
+		if err == nil && string(prev) != file.content {
+			return fmt.Errorf("%s already belongs to another application", file.name)
+		}
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	for _, file := range files {
+		err := atomicWrite(file.name, 0644, func(w io.Writer) error {
+			_, err := io.WriteString(w, file.content)
 			return err
 		}, nil)
+		if err != nil {
+			return err
+		}
 	}
-	if err := write(icon, iconSVG); err != nil {
-		return err
-	}
-	return write(path, entry)
+	// Invalidate cached theme lookups and refresh Open With where supported.
+	now := time.Now()
+	_ = os.Chtimes(theme, now, now)
+	_ = exec.Command("update-desktop-database", apps).Run()
+	return nil
 }
 
 func desktopExec(exe string) string {
-	// BleachBit treats quotes around a plain executable path as literal bytes.
-	// Keep quoting paths that require escaping in desktop entries.
 	if strings.ContainsAny(exe, " \t\n\r\"'\\><~|&;$*`?#()%") {
 		escape := strings.NewReplacer(`\`, `\\\\`, `"`, `\\"`, "$", `\\$`, "`", "\\\\`", "%", "%%")
 		exe = `"` + escape.Replace(exe) + `"`
+		// GIO checks the executable before expanding %% and BleachBit
+		// splits it at the first space. Pass quoted paths as an argument
+		// unless env would interpret the path as a variable assignment.
+		if !strings.Contains(exe, "=") {
+			return "/usr/bin/env " + exe
+		}
 	}
 	return exe
 }

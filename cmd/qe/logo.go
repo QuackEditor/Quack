@@ -9,8 +9,11 @@ import (
 	"golang.org/x/image/vector"
 )
 
-//go:embed qe.svg
+//go:embed share/icons/hicolor/scalable/apps/qe.svg
 var iconSVG string
+
+//go:embed share/icons/hicolor/48x48/apps/qe.png
+var iconPNG string
 
 const (
 	duckYellow ink = 0xffd44d

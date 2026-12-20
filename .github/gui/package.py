@@ -45,6 +45,22 @@ def ripgrep(dest, arch):
     shutil.rmtree(files)
 
 
+def windows_icon(work, arch):
+    from PIL import Image
+
+    # Compile a multi-size icon for Explorer and shortcuts. Keep the COFF
+    # object outside the archive and the source tree.
+    sizes = [16, 20, 24, 32, 40, 48, 64, 96, 128, 256]
+    machine = {"amd64": "X64", "arm64": "ARM64"}[arch]
+    with Image.open("qe.png") as duck:
+        duck.save(work / "qe.ico", sizes=[(n, n) for n in sizes])
+    (work / "qe.rc").write_text('1 ICON "qe.ico"\n', encoding="ascii")
+    sp.check_call(["llvm-rc", "/no-preprocess", "/FO", "qe.res", "qe.rc"], cwd=work)
+    sp.check_call(["llvm-cvtres", "/machine:" + machine, "/timestamp:0",
+                   "/out:qe-icon.o", "qe.res"], cwd=work)
+    return work / "qe-icon.o"
+
+
 def windows_dlls(exe, prefix, dest):
     # Walk the imports recursively. System DLLs come from Windows.
     files = {f.name.lower(): f for f in (prefix/"bin").glob("*.dll")}
@@ -138,16 +154,19 @@ def build(target, dest):
     if system in ("netbsd", "openbsd"):
         check += ["-v", "-run", ("^Test(NativeFileOperations|Rename|Move|InlineRename|Duplicate|"
                                 "CopyDoesNotOverwrite|CommandNavigation|BinaryHeaderOpen|"
-                                "ContainingFolder|Workflow|DetachedLaunch)")]
+                                "ContainingFolder|Workflow|DetachedLaunch|Desktop)")]
     else:
-        check += ["-run", "^TestNativeFileOperations$"]
+        check += ["-run", "^Test(NativeFileOperations|DesktopIcons|DesktopExec)$"]
     sp.check_call([*check, "./cmd/qe"], env=env)
     root = Path("stage") / ("QuEdit.app" if system == "darwin" else "quedit")
     base = root/"Contents/MacOS" if system == "darwin" else root
     base.mkdir(parents=True)
     exe = base / ("qe.exe" if system == "windows" else "qe")
     version = os.getenv("QE_VERSION")
-    flags = "-s -w" + (" -H windowsgui" if system == "windows" else "")
+    flags = "-s -w"
+    if system == "windows":
+        icon = windows_icon(root.parent, arch)
+        flags += f" -H windowsgui -linkmode=external -extldflags={icon.as_posix()}"
     if version:
         if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
             raise ValueError("Invalid release version")
@@ -157,9 +176,14 @@ def build(target, dest):
     sp.check_call(["go", "build", "-trimpath", "-ldflags", "-s -w", "-o", helper, "./cmd/qe-lsp"])
     docs = root
     if system == "windows":
+        resources = sp.check_output(["llvm-readobj", "--coff-resources", exe], text=True)
+        if "Type: GROUP_ICON" not in resources or "Type: ICON" not in resources:
+            raise ValueError(f"Missing Windows application icon in {exe}")
         windows_dlls(exe, Path(os.environ["TOOLCHAIN"]), base)
-    if system == "darwin":
+    elif system == "darwin":
         docs = mac_app(root, version)
+    else:
+        shutil.copytree("cmd/qe/share", root / "share")
     if system in ("darwin", "windows"):
         ripgrep(base, arch)
     for doc in ("LICENSE", "THIRD_PARTY_NOTICES"):

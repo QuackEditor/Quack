@@ -183,7 +183,9 @@ To run `qe` from any folder, add this line to `~/.profile` for sh or ksh, `~/.ba
 export PATH="$HOME/.local/bin:$PATH"
 ```
 
-Run the same `export` command in your current shell. Check `qe -version`, then open a project with `qe .` or a file with `qe path/to/file`. On Linux, run `qe -install-desktop` to add QuEdit to the applications menu.
+Run the same `export` command in your current shell. Check `qe -version`, then open a project with `qe .` or a file with `qe path/to/file`.
+
+On Linux and BSD, run `qe -install-desktop` to add QuEdit and its duck icon to your applications menu. Run it again if you move the executable.
 
 <a name="footprint"></a>
 

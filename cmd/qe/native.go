@@ -58,6 +58,12 @@ static int postRaise(uintptr_t file) {
 
 static int initVideo(void) {
  SDL_SetMainReady();
+#if !defined(_WIN32) && !defined(__APPLE__)
+ // Match qe.desktop even when SDL cannot infer the executable name.
+ SDL_setenv("SDL_VIDEO_X11_WMCLASS", "qe", 0);
+ SDL_setenv("SDL_VIDEO_WAYLAND_WMCLASS", "qe", 0);
+ SDL_SetHint("SDL_APP_ID", "qe"); // sdl2-compat
+#endif
 #ifdef _WIN32
  // sdl2-compat defaults to DPI-unaware. Keep SDL coordinates in physical
  // pixels and let QuEdit scale the layout and rasterize fonts exactly once.

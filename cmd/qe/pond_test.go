@@ -115,7 +115,7 @@ func TestPondFrameAllocations(t *testing.T) {
 	}
 }
 
-func TestPondChase(t *testing.T) {
+func TestFireflyChase(t *testing.T) {
 	a := scrollApp()
 	a.welcome = &welcomeScreen{projects: make([]recentProject, recentLimit)}
 	a.w, a.h, a.scale, a.palette = 860, 620, 1.7, &themes[0]
@@ -125,19 +125,16 @@ func TestPondChase(t *testing.T) {
 	p.advance(now, true)
 	p.scene(a, l)
 	// Target the previous frame's center, even when the insect reaches a wall.
-	var insects []int
+	var flies []int
 	for i, shape := range p.shapes {
-		switch shape.kind {
-		case pondTail:
-			insects = append(insects, i+5) // body after the four wings
-		case pondGlow:
-			insects = append(insects, i)
+		if shape.kind == pondGlow {
+			flies = append(flies, i)
 		}
 	}
-	if len(insects) != 6 {
-		t.Fatal("expected a dragonfly and five fireflies")
+	if len(flies) != 5 {
+		t.Fatal("expected five fireflies")
 	}
-	for _, i := range insects {
+	for _, i := range flies {
 		for frame := 0; frame < 100; frame++ {
 			shape := p.shapes[i]
 			a.mx, a.my = a.scale.logical(int(shape.x)), a.scale.logical(int(shape.y))
@@ -149,8 +146,7 @@ func TestPondChase(t *testing.T) {
 			if x < 0 || x > 860 || y < 0 || y > 620 || y > float64(l.divider.y) && y < float64(l.list.y+l.list.h) {
 				t.Fatal("insect out of bounds", i, frame, x, y)
 			}
-			// The dragonfly can briefly pass under the pointer as it banks.
-			if shape.kind == pondGlow && math.Hypot(x-float64(a.mx), y-float64(a.my)) < 15 {
+			if math.Hypot(x-float64(a.mx), y-float64(a.my)) < 15 {
 				t.Fatal("firefly caught", i, frame, x, y, a.mx, a.my)
 			}
 		}
@@ -172,17 +168,20 @@ func TestDragonflyArcs(t *testing.T) {
 		if i == len(p.shapes) {
 			t.Fatal("missing dragonfly")
 		}
-		// Track the rendered body, head and tail through an idle lap,
-		// a close pursuit and a sweep across its path.
-		const lap, pursuit, sweep = 24 * 60, 4 * 60, 2 * 60
-		var cruise, chase, turn float64
-		for frame := 0; frame < lap+pursuit+sweep; frame++ {
+		// Start with two known opposite banks, then let the dragonfly
+		// choose its own path through a pursuit and a pointer sweep.
+		const glide, pursuit, sweep = 2 * 60, 4 * 60, 2 * 60
+		p.dragon.pace, p.dragon.bank, p.dragon.remaining = 25, -.9, 2
+		var cruise, chase, left, right float64
+		for frame := 0; frame < glide+pursuit+sweep; frame++ {
 			body := p.shapes[i+5]
 			switch {
-			case frame >= lap+pursuit:
-				a.mx, a.my = (frame-lap-pursuit)*a.w/sweep, l.divider.y/2
-			case frame >= lap:
-				a.mx, a.my = a.scale.logical(int(body.x)), a.scale.logical(int(body.y))
+			case frame >= glide+pursuit:
+				a.mx, a.my = (frame-glide-pursuit)*a.w/sweep, l.divider.y/2
+			case frame >= glide:
+				a.mx, a.my = a.scale.logical(int(body.x)), max(0, a.scale.logical(int(body.y)))
+			case frame == glide/2:
+				p.dragon.bank = .9
 			}
 			tail := p.shapes[i]
 			p.elapsed += pondStep
@@ -200,20 +199,40 @@ func TestDragonflyArcs(t *testing.T) {
 			if dot < .95 {
 				t.Fatal("dragonfly snapped around", size, frame, dot)
 			}
-			if frame < lap {
-				turn += math.Atan2(float64(tail.cos*heading.sin-tail.sin*heading.cos), dot)
+			if frame < glide {
+				turn := math.Atan2(float64(tail.cos*heading.sin-tail.sin*heading.cos), dot)
+				left += max(0, -turn)
+				right += max(0, turn)
 				cruise += dist
-			} else if frame < lap+pursuit {
+			} else if frame < glide+pursuit {
 				chase += dist
 			}
-			for _, wing := range p.shapes[i+1 : i+5] {
-				if wing.y-wing.radius < 0 || wing.y+wing.radius > float32(l.divider.y)*1.7 {
-					t.Fatal("wing outside flight area", size, frame, wing)
-				}
-			}
 		}
-		if turn < 2*math.Pi || chase/pursuit < 3*cruise/lap {
-			t.Fatal("expected a full turn and faster flight during pursuit", size, turn, chase, cruise)
+		if left < .4 || right < .4 || chase/pursuit < 3*cruise/glide {
+			t.Fatal("expected both turns and faster flight during pursuit", size, left, right, chase, cruise)
+		}
+	}
+}
+
+func TestDragonflyReturns(t *testing.T) {
+	for _, y := range []float64{-.12, 1.12} {
+		for _, x := range []float64{.3, .7} {
+			now := time.Unix(42, 0)
+			p := pond{until: now.Add(4 * time.Second)}
+			f := &p.dragon
+			f.x, f.y, f.speed = x, y, 34
+			f.heading = math.Copysign(math.Pi/2, y-.5)
+			p.advance(now, true)
+			// Start beyond the edge flying outwards, with a pointer in
+			// the way. The power-saving pause must leave the insect visible.
+			for now = now.Add(pondStep); p.advance(now, true); now = now.Add(pondStep) {
+				p.mouse.inside, p.mouse.x, p.mouse.y = true, x*540, 25
+				p.mouse.driftGain = 1 - math.Exp(-7*p.mouse.dt)
+				f.glide(&p.mouse, 540, 50, .44, p.elapsed.Seconds()*pondSpeed)
+			}
+			if f.y < .28 || f.y > .72 || f.x < .1 || f.x > .9 {
+				t.Fatal("dragonfly did not return before idle", x, y, f.x, f.y)
+			}
 		}
 	}
 }

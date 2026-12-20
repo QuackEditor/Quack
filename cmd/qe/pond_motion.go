@@ -1,6 +1,9 @@
 package main
 
-import "math"
+import (
+	"math"
+	"math/rand"
+)
 
 // Offsets are relative to the normal drifting paths, in logical pixels.
 type pondOffset struct{ x, y float64 }
@@ -57,51 +60,74 @@ func (d *pondOffset) drift(m *pondPointer, x, y, r float64) (float64, float64) {
 }
 
 type dragonFlight struct {
-	lead, boost float64
-	bend, slope float64
+	x, y, heading         float64 // position relative to the open water, heading in radians
+	speed, turn, boost    float64
+	pace, bank, remaining float64
+	settling              bool
 }
 
-// Follow an oval above the controls. Dodge by banking inside or outside the
-// usual arc, so even a pointer landing on the insect can't snap it sideways.
-func (f *dragonFlight) glide(m *pondPointer, w, air, s, t float64) (x, y, angle float64) {
-	const cruise, widen = .5, .3
-	cx, cy := w*.617, air*.5
-	// Reserve room for the wings even at the widest turn.
-	ry := min(42*s, (cy-34*s)/(1+widen))
-	rx := min(92*s, 2.7*ry)
-	if m.dt > 0 {
-		var boost, steer float64
-		if m.inside && s > 0 {
-			// Measure from the previous frame, before advancing the orbit.
-			sn, cs := math.Sincos(cruise*(t-pondSpeed*m.dt) + f.lead)
-			dx, dy := m.x-cx, m.y-cy
-			d := math.Hypot(dx-rx*(1+f.bend)*sn, dy+ry*(1+f.bend)*cs)
-			near := max(0, min(1, (120-d/s)/95))
-			// Ease off a little on the tight ends of the oval.
-			boost = near * 1.4 * (1 + cs*cs)
-			// A pointer outside the orbit makes the dragonfly cut inside.
-			side := 1 - math.Hypot(dx/rx, dy/ry)
-			steer = near * max(-.4, min(widen, 1.6*side))
-		}
-		f.boost += (boost - f.boost) * m.driftGain
-		extra := (f.boost + .17*pondSpeed*math.Cos(.73*t)) * m.dt
-		f.lead += extra
-
-		// A critically damped spring over the angle travelled keeps the
-		// radius and its slope continuous through changes in speed.
-		step := cruise*pondSpeed*m.dt + extra
-		const k = 2.1
-		diff := f.bend - steer
-		v := f.slope + k*diff
-		decay := math.Exp(-k * step)
-		f.bend = steer + (diff+step*v)*decay
-		f.slope = (f.slope - step*k*v) * decay
+// Pick a new arc every few seconds. Favor changing direction, with occasional
+// longer sweeps and near-straight glides.
+func (f *dragonFlight) chooseArc() {
+	f.remaining = 1.3 + 2.4*rand.Float64()
+	f.pace = 16 + 28*rand.Float64()
+	f.bank = math.Copysign(.15+.95*rand.Float64(), f.turn)
+	if rand.Float64() < .8 {
+		f.bank = -f.bank
 	}
-	// The body follows the tangent, including the radial part of a dodge.
-	sn, cs := math.Sincos(cruise*t + f.lead)
-	r := 1 + f.bend
-	angle = math.Atan2(ry*(r*sn-f.slope*cs), rx*(r*cs+f.slope*sn))
-	return cx + rx*r*sn, cy - ry*r*cs, angle
+}
+
+func (f *dragonFlight) glide(m *pondPointer, w, air, s, t float64) (x, y, angle float64) {
+	if f.speed == 0 {
+		f.x, f.y = .6+.09*math.Sin(t), .5+.14*math.Cos(t)
+		f.heading, f.speed = t, 30
+	}
+	x, y = f.x*w, f.y*air
+	if m.dt == 0 || s <= 0 {
+		return x, y, f.heading
+	}
+
+	// Speed up the whole maneuver so an escape still follows a smooth arc.
+	var near, dodge float64
+	if m.inside && !f.settling {
+		dx, dy := (x-m.x)/s, (y-m.y)/s
+		near = max(0, min(1, (120-math.Hypot(dx, dy))/95))
+		sn, cs := math.Sincos(f.heading)
+		dodge = near * max(-1, min(1, (cs*dy-sn*dx)/32))
+	}
+	f.boost += (near - f.boost) * m.driftGain
+	step := m.dt * (1 + 4.5*f.boost)
+	f.remaining -= step
+	if f.remaining <= 0 {
+		f.chooseArc()
+	}
+	bank, pace := f.bank+dodge, f.pace
+	// Turn back toward open water before reaching an edge. A wide turn
+	// can carry the dragonfly past it for a moment.
+	if f.x < .20 || f.x > .85 || f.y < .21 || f.y > .79 || f.settling {
+		dx := max(-80*s, min(80*s, .54*w-x))
+		dy := .5*air - y
+		pace = 34
+		if f.settling {
+			// Level out over the water and slow down before the idle pause.
+			dx = math.Copysign(32*s, math.Cos(f.heading))
+			if f.x < .16 || f.x > .87 {
+				dx = math.Copysign(dx, .5-f.x)
+			}
+			pace = min(45, 13+.65*math.Abs(dy)/s)
+		}
+		bank = 2.5 * math.Remainder(math.Atan2(dy, dx)-f.heading, 2*math.Pi)
+	}
+	f.turn += (max(-1.85, min(1.85, bank)) - f.turn) * (1 - math.Exp(-5*step))
+	f.speed += (pace - f.speed) * (1 - math.Exp(-2*step))
+	// Advance along the middle heading of the arc, then face its tangent.
+	turn := f.turn * step
+	sn, cs := math.Sincos(f.heading + turn*.5)
+	dist := f.speed * s * step
+	f.x += cs * dist / w
+	f.y += sn * dist / air
+	f.heading += turn
+	return f.x * w, f.y * air, f.heading
 }
 
 type flightLane struct{ left, top, right, bottom float64 }

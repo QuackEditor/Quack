@@ -97,6 +97,7 @@ func (p *pond) advance(now time.Time, active bool) bool {
 	delta := min(steps*pondStep, 100*time.Millisecond)
 	p.elapsed += delta
 	p.mouse.dt = delta.Seconds()
+	p.dragon.settling = p.until.Sub(now) < 4*time.Second
 	return true
 }
 
@@ -224,7 +225,8 @@ func (p *pond) scene(a *app, l welcomeLayout) ink {
 	}
 	bloom := [3]ink{a.red.mix(highlight, 154), a.red.mix(highlight, 83), a.red}
 
-	// Reserve the right column for Recent, including long project histories.
+	// Leave room for Recent, including long project histories. The dragonfly
+	// can briefly bank past this boundary behind the foreground controls.
 	air := min(h*.31, float64(y-40))
 	depth := float64(a.h - l.remote.y - l.remote.h - 8)
 	right := depth

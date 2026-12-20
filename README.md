@@ -91,6 +91,7 @@ These shortcuts use **Regular** mode.
 - 🧭 Press `Ctrl+P` and type `@name` to jump to a declaration in the current draft. Go back with `Alt+Left` or jump to your last edit with `Ctrl+Shift+Backspace`.
 - ✍️ Add cursors with `Alt+click` or `Ctrl+D`, select a column with `Alt+Shift+drag` or split selected lines with `Ctrl+Shift+L`. There’s no fixed cursor limit. Undo a selection change with `Ctrl+Shift+U`.
 - 🧩 Complete a word with `Ctrl+Space` or press Tab to move through [snippet fields](docs/guide.md#symbols-snippets-and-macros). Record a macro once and replay it in any keyboard mode.
+- 🗂️ Click the [change count beside the branch](docs/guide.md#status-bar) or press `Ctrl+Shift+G` to see changed files in the tree. Jump between them with `F8` and `Shift+F8`.
 - 🔀 [Compare a draft](docs/guide.md#comparing-text) with its last save, another file or an open tab. [Restore one Git change](docs/guide.md#git-changes-in-the-gutter) from the last commit or staging area without touching the saved file or index.
 - 📌 Pin tabs, find unsaved drafts and switch between source and test files from the [command palette](docs/guide.md#palette-commands).
 - 🌐 Choose **Open remote** or run `qe ssh://dev@example.com/home/dev/app` to browse, search, edit and save [files over SSH](docs/guide.md#remote-folders-over-ssh). Drafts stay on your machine.

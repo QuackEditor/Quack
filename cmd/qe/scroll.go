@@ -160,6 +160,8 @@ func (a *app) sidebarList() scrollList {
 		if view.searchInfo != "" || a.searchBusy() && a.searchBar.footer {
 			s.height -= max(32, entryH)
 		}
+	} else if a.gitView != nil {
+		s.pos = &a.gitView.row
 	} else if a.naming != nil && a.dialog != "rename" {
 		s.count++ // temporary row for the new name
 	}

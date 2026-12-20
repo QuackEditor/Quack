@@ -113,6 +113,7 @@ const (
 	lspReferences
 	lspRename
 	toggleSemantic
+	toggleGitView
 )
 
 type modifiers uint8
@@ -145,6 +146,7 @@ var commands = []command{
 	{"Jump to Last Edit", "Backspace", ctrl | shift, lastEdit},
 	{"Show Unsaved Tabs", "", 0, unsavedTabs},
 	{"Open Git Changed File", "", 0, changedFiles},
+	{"Toggle Git Changes in Tree", "G", ctrl | shift, toggleGitView},
 	{"Copy Original Git Lines", "", 0, copyOriginal},
 	{"Go Back", "Left", alt, goBack},
 	{"Go Forward", "Right", alt, goForward},
@@ -194,8 +196,8 @@ var commands = []command{
 	{"Previous Matching File", "", 0, prevMatchingFile},
 	{"Copy Matching Paths", "", 0, copyMatches},
 	{"Toggle Current Git Change", "", 0, toggleChange},
-	{"Next Changed File in Git", "", 0, nextChangedFile},
-	{"Previous Changed File in Git", "", 0, prevChangedFile},
+	{"Next Changed File in Git", "F8", 0, nextChangedFile},
+	{"Previous Changed File in Git", "F8", shift, prevChangedFile},
 	{"Next Git Change", "F7", 0, nextChange},
 	{"Previous Git Change", "F7", shift, prevChange},
 	{"Save File", "S", ctrl, existingKey},
@@ -260,7 +262,7 @@ func (c command) available(d *document) bool {
 		}
 		return d != nil
 	case toggleLSP, toggleSemantic, matchCase, wholeWord, recentCommands, toggleLastTab, jumpHistory, lastEdit, unsavedTabs, changedFiles, pickGitFile, reopenTab, goBack, goForward, nextResult, prevResult, tabNumber, openCopied,
-		newFile, newFolder, nextMatchingFile, prevMatchingFile, copyMatches, nextChangedFile, prevChangedFile:
+		newFile, newFolder, nextMatchingFile, prevMatchingFile, copyMatches, nextChangedFile, prevChangedFile, toggleGitView:
 		return true
 	case pinTab, nextFind, prevFind, keepTab, revealFile, copyLocation, swapEnds, openFolder, copyPath, closeSaved:
 		return d != nil
@@ -283,16 +285,13 @@ func (a *app) commandKey(e event) bool {
 		a.openCommands()
 		return true
 	}
-	if (a.focus == "search" || a.focus == "tree") && e.key != "F4" && !e.ctrl {
-		return false
-	}
 	if e.ctrl && !e.alt && !e.shift && isTabNumber(e.key) {
 		// SDL on X11 can also send the digit as text after switching tabs.
 		a.suppressText = true
 		a.switchTab(int(e.key[0] - '1'))
 		return true
 	}
-	if !e.ctrl && !e.alt && e.key != "F3" && e.key != "F4" && e.key != "F7" {
+	if !e.ctrl && !e.alt && e.key != "F3" && e.key != "F4" && e.key != "F7" && e.key != "F8" {
 		return false
 	}
 	if e.key == "Keypad Enter" {
@@ -305,7 +304,11 @@ func (a *app) commandKey(e event) bool {
 		b := c.event()
 		if a.focus == "search" || a.focus == "tree" {
 			switch c.id {
-			case nextResult, prevResult, reopenTab, revealFile, replaceSelection, findHex:
+			case nextResult, prevResult, reopenTab, revealFile, replaceSelection, findHex, toggleGitView, nextChangedFile, prevChangedFile:
+			case nextChange, prevChange:
+				if a.focus != "tree" || a.gitView == nil {
+					continue
+				}
 			default:
 				continue
 			}
@@ -491,6 +494,8 @@ func (a *app) runCommand(c command) {
 		}
 	case toggleChange:
 		a.toggleChange()
+	case toggleGitView:
+		a.toggleGitView()
 	case nextChangedFile, prevChangedFile:
 		a.stepChangedFile(c.id == prevChangedFile)
 	case newFile, newFolder:

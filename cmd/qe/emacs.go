@@ -17,7 +17,7 @@ func (a *app) emacsKey(e *event) bool {
 	k := &a.keys
 	m, f := &k.emacs, k.focus
 	d := f.doc
-	if e.ctrl && e.key == "G" {
+	if e.ctrl && !e.shift && e.key == "G" {
 		k.cancelPending()
 		if m.search != nil {
 			a.finishIncremental(false)

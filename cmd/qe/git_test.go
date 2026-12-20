@@ -69,11 +69,15 @@ func TestGitStatus(t *testing.T) {
 	run("mv", "app/lib/old\nname.go", "app/lib/new name.go")
 	must(t, os.Remove(filepath.Join(root, "app/removed/old.txt")))
 	write("app/extra files/nested/π.txt", "new")
+	write("app/extra files/second.txt", "another")
 	write("app/extra files/e.tmp", "ignored")
 	write("app/lib/other.go", "new")
 	before, err := os.ReadFile(filepath.Join(root, ".git", "index"))
 	must(t, err)
 	g := read("app")
+	if g.count != 7 || g.paths[filepath.Join("extra files", "nested", "π.txt")].kind != gitUntracked || g.paths[filepath.Join("extra files", "second.txt")].kind != gitUntracked {
+		t.Fatal("expected one change per file, including both untracked files and one rename", g.count, g.paths)
+	}
 	after, err := os.ReadFile(filepath.Join(root, ".git", "index"))
 	must(t, err)
 	if !bytes.Equal(before, after) {

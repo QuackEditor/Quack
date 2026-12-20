@@ -585,6 +585,8 @@ func (a *app) mouse(e event) {
 		a.openEntry(i)
 		if doubleClick && !item.dir && a.activeName() == item.name {
 			a.keepPreview()
+		} else if a.gitView != nil {
+			a.focus = "tree"
 		}
 		return
 	}

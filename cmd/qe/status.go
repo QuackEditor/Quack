@@ -8,12 +8,12 @@ import (
 const statusHeight = 28
 
 type statusBar struct {
-	path, cursor, indent box
-	copied, menu         bool
-	focus                int
-	pressed              menuPress
-	root                 *tree
-	info, encoding       string
+	git, path, cursor, indent box
+	copied, menu              bool
+	focus                     int
+	pressed                   menuPress
+	root                      *tree
+	info, encoding            string
 }
 
 func (a *app) contentBottom() int {
@@ -101,18 +101,44 @@ func (s *statusBar) fileInfo(d *document) {
 }
 
 func (a *app) drawBranch(mid, space int) int {
-	if a.git.branch == "" || space < 74 {
+	if a.git.branch == "" {
 		return 6
 	}
-	name := a.fitName(&a.small, a.git.branch, min(150, space-52))
-	a.icon(iconBranch, 20, mid, a.dim)
-	x := a.note(34, mid+4, name, a.fg) + 14
+	count := strconv.Itoa(a.git.count)
+	width := 36 + a.width(&a.small, count)
+	x := 6
+	if space >= width+78 {
+		name := a.fitName(&a.small, a.git.branch, min(150, space-width-56))
+		a.icon(iconBranch, 20, mid, a.dim)
+		x = a.note(34, mid+4, name, a.fg) + 8
+	}
+	b := box{x, mid - statusHeight/2, width, statusHeight}
+	a.status.git = b
+	bg, fg := a.hover, a.dim
+	if a.git.count > 0 {
+		fg = a.gitChanged
+	}
+	if a.gitView != nil {
+		bg, fg = a.blue, a.bg
+	}
+	if a.hoverGitFilter() {
+		bg = bg.mix(fg, 40)
+	}
+	a.rounded(b.inset(3), 5, bg)
+	a.icon(iconFilter, x+14, mid, fg)
+	a.note(x+26, mid+4, count, fg)
+	x += width + 7
 	a.fill(x, mid-6, 1, 12, a.border)
 	return x + 5
 }
 
+func (a *app) hoverGitFilter() bool {
+	return a.status.git.has(a.mx, a.my) && a.drag == "" && !a.popupOpen() && !a.confirming() && a.dialog == ""
+}
+
 func (a *app) drawStatus() {
 	s, d := &a.status, a.doc()
+	s.git = box{}
 	if d == nil && a.git.branch == "" {
 		*s = statusBar{}
 		return
@@ -122,7 +148,7 @@ func (a *app) drawStatus() {
 	a.fill(0, top, a.w, statusHeight, a.top)
 	a.fill(0, top, a.w, 1, a.border)
 	if d == nil {
-		*s = statusBar{}
+		*s = statusBar{pressed: s.pressed}
 		x := a.drawBranch(mid, a.w-190)
 		if a.git.dirty {
 			a.note(x+10, mid+4, "Changes in project", a.gitChanged)
@@ -156,8 +182,10 @@ func (a *app) drawStatus() {
 		modeWidth = measure(mode) + 22
 	}
 	reserve := min(150, a.w/4) + width + indentW + modeWidth
+	minLeft := 58
 	if a.git.branch != "" {
-		reserve += 100
+		minLeft = 150
+		reserve += minLeft
 	}
 	if detail != "" {
 		reserve += measure(detail) + 16
@@ -204,7 +232,7 @@ func (a *app) drawStatus() {
 	right -= width + 3
 	s.cursor = box{right, top, width, statusHeight}
 	label(s.cursor, pos, a.fg, a.dialog == "goto")
-	if detail != "" && right-measure(detail) > 58+modeWidth {
+	if detail != "" && right-measure(detail) > minLeft+modeWidth {
 		right -= measure(detail) + 10
 		a.note(right, mid+4, detail, a.blue)
 	}
@@ -220,7 +248,7 @@ func (a *app) drawStatus() {
 	gitLabel := ""
 	if a.git.branch != "" {
 		gitLabel = mark.label()
-		if right-measure(gitLabel) < 120 {
+		if right-measure(gitLabel)-modeWidth < 220 {
 			gitLabel = mark.kind.badge()
 		}
 	}
@@ -228,7 +256,7 @@ func (a *app) drawStatus() {
 	if gitLabel != "" {
 		markWidth = measure(gitLabel) + 12
 	}
-	left := a.drawBranch(mid, right-markWidth-145-modeWidth)
+	left := a.drawBranch(mid, right-markWidth-100-modeWidth)
 	if mode != "" {
 		a.keycap(left+modeWidth-6, mid, mode, a.blue)
 		left += modeWidth
@@ -277,6 +305,7 @@ const (
 	statusPath   = indentLast + 1
 	statusCursor = indentLast + 2
 	statusIndent = indentLast + 3
+	statusGit    = indentLast + 4
 )
 
 type indentPopup struct {
@@ -436,6 +465,8 @@ func (a *app) statusMouse(e event, wasY int) bool {
 		id = l.hit(x, y)
 	} else {
 		switch {
+		case s.git.has(x, y):
+			id = statusGit
 		case s.cursor.has(x, y):
 			id = statusCursor
 		case s.indent.has(x, y):
@@ -460,6 +491,11 @@ func (a *app) statusMouse(e event, wasY int) bool {
 	if s.pressed.clicked(e, id) {
 		a.stopScroll()
 		switch id {
+		case statusGit:
+			if a.findOpen() {
+				a.dialogAction(dismissPanel)
+			}
+			a.toggleGitView()
 		case statusIndent:
 			a.dialog, a.focus = "", "code"
 			s.menu, s.focus = true, 0

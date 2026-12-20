@@ -19,7 +19,7 @@ type searchScrollbar struct {
 }
 
 func (a *app) sidebarScrollbar(s scrollList) scrollList {
-	if a.searchBar.hold && a.searchBusy() && s.pos != &a.TreeRow && *s.pos == 0 {
+	if a.searchBar.hold && a.searchBusy() && a.sidebarResults() != nil && *s.pos == 0 {
 		s.count = a.searchBar.rows
 	}
 	return s

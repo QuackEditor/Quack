@@ -219,7 +219,7 @@ func (a *app) sidebar() {
 			x := 12 + e.depth*16
 			if e.dir {
 				icon := iconRight
-				if a.Expanded[e.name] {
+				if a.expanded(e.name) {
 					icon = iconDown
 				}
 				a.icon(icon, x+7, mid, a.dim)
@@ -248,7 +248,10 @@ func (a *app) sidebar() {
 				a.clip.w = cx - 11
 				name = a.fitName(&a.files, name, a.clip.w-x-24)
 			}
-			a.label(&a.files, x+24, baseline, name, color)
+			end := a.label(&a.files, x+24, baseline, name, color)
+			if !e.dir && kind == gitDeleted {
+				a.fill(x+24, mid, end-x-24, 1, color)
+			}
 			a.clip = clip
 		}
 	}
@@ -257,6 +260,8 @@ func (a *app) sidebar() {
 		label := "Empty folder"
 		if searching {
 			label = "No matches"
+		} else if a.gitView != nil {
+			label = "No Git changes"
 		}
 		mid := topBar + treePad + entryH/2
 		a.label(&a.files, 15, mid+a.fileBaseline, a.fitName(&a.files, label, a.Width-24), a.dim)
@@ -460,7 +465,7 @@ func (a *app) render() {
 		a.codeView()
 		a.drawStatus()
 		a.overlay()
-		a.drawSaveHint()
+		a.drawButtonHint()
 		if a.lsp != nil {
 			a.drawHover()
 		}

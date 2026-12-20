@@ -157,7 +157,9 @@ Closing an edited tab prompts you to save, discard or cancel. Enter saves by def
 | Find in file | Ctrl+F, Enter for the next match |
 | Repeat the last Find, even after closing it | F3 or Shift+F3 |
 | Next or previous project result | F4 or Shift+F4 |
+| Toggle Git changes in the file tree | Ctrl+Shift+G |
 | Next or previous Git change in this file | F7 or Shift+F7 |
+| Next or previous changed file | F8 or Shift+F8 |
 | Replace in file | Ctrl+H, Tab to replacement, Enter to replace, Ctrl+Enter for all |
 | Go to a line, line and column, or percentage, such as `123:45` or `75%` | Ctrl+G |
 | Copy the project-relative path and text position or hex offset | Ctrl+Shift+C |
@@ -278,7 +280,8 @@ Press `Ctrl+Shift+P` and type part of a file path to switch to any open tab, inc
 | Filter Lines Containing / Excluding | Enter a query to preview up to 3,000 matching or nonmatching lines. Enter jumps to a line. Esc closes the preview. Neither changes the text. |
 | Copy Selection to New File / Move Selection to New File | Select one range and enter a new name in the same folder. QuEdit creates the file before changing the source. Undo in the source restores moved text and keeps the new file and its edits intact. Works locally and over SSH on filesystems supporting hard links. |
 | Show Unsaved Tabs | Filters the tab list to drafts and conflicts. Type a path to narrow the results. |
-| Open Git Changed File | Searches the latest local Git status. Choose a file to open it or an untracked folder to reveal it in the tree. |
+| Open Git Changed File | Searches the latest local Git status by file path, including individual files in new folders. |
+| Toggle Git Changes in Tree | Shows only changed files and their parent folders. Toggle again to restore the full tree. |
 | Copy Original Git Lines | Copies removed lines from the open inline diff or the change at the cursor. The diff uses LF line endings. |
 | Trim Trailing Whitespace | Removes spaces and tabs from the ends of the selected lines or the current line. |
 | Select Inside Brackets | Selects the contents of a bracket pair at the cursor or the nearest enclosing pair. Uses the same textual matching as bracket jumps. |
@@ -290,7 +293,7 @@ Press `Ctrl+Shift+P` and type part of a file path to switch to any open tab, inc
 | Next / Previous Matching File | Skips to the first match in another file in the project results. |
 | Copy Matching Paths | Copies each path once, in result order. A notice indicates an ongoing or limited search. |
 | Toggle Current Git Change | Opens or closes the inline diff at the cursor. |
-| Next / Previous Changed File in Git | Visits available files in path order using the latest Git status. |
+| Next / Previous Changed File in Git | Previews available changes in tree order and reveals the file, even inside a collapsed folder. |
 | New File / New Folder | Creates a single entry in the selected folder, the active file’s folder or the project root. Existing entries are protected. |
 | Open Containing Folder | Opens the active file’s folder in the desktop file manager. |
 | Copy Absolute Path | Copies the full path of a text or binary file. |
@@ -401,6 +404,10 @@ Ctrl+F finds literal text across rows, including unsaved edits. Searching for `.
 Click the file path to copy its project-relative path, or click the line and column to jump to a line. The bar shows the buffer size, line count, selected characters, cursor count, indentation, encoding, line endings and file type as space allows.
 
 When Git is installed, QuEdit shows the current branch and the file's Git status, including staged and partly staged changes. The tree marks modified files with **M**, untracked files with **U**, added files with **A**, renames with **R**, copies with **C**, deletions with **D** and conflicts with **!**. A colored dot on a folder summarizes changes inside it, including deleted paths. Ignored files appear dimmed.
+
+Click the **filter and file count beside the branch name** or press **Ctrl+Shift+G** to see only Git changes. The tree expands their parent folders, strikes through deleted files and hides ignored files. Use **↑** and **↓** to preview files in one tab. Press **Enter** to focus the editor. Click the filter again or press **Esc** to restore the previous folders and scroll position.
+
+**F8** and **Shift+F8** visit the next and previous changed files with the filter on or off. They wrap around and skip deleted files. Use **F7** and **Shift+F7** to step through changes within a file.
 
 The tree and status bar reflect files on disk. The dot on an editor tab marks unsaved edits. QuEdit checks Git in the background on open, after saving or renaming, when the window regains focus and periodically while editing. Press **Ctrl+R** to refresh immediately.
 

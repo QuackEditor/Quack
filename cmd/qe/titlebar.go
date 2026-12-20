@@ -251,31 +251,42 @@ func (a *app) drawButtons() {
 			a.icon(iconClose, x, topBar/2, color)
 		}
 	}
-	// Arm one repaint on entry. Moving within a button keeps its deadline.
-	if hover != a.saveHover {
-		a.saveHover, a.saveHintAt = hover, time.Time{}
-		if hover != noButton {
-			a.saveHintAt = time.Now().Add(400 * time.Millisecond)
-		}
-	}
+	a.saveHover = hover
 }
 
-func (a *app) drawSaveHint() {
-	topBar := a.barHeight()
-	if a.saveHover == noButton || !a.saveHintAt.IsZero() {
+func (a *app) drawButtonHint() {
+	label, shortcut := "", ""
+	button := a.strip.buttons[a.saveHover]
+	y := a.barHeight() + 4
+	switch {
+	case a.saveHover == saveButton:
+		label, shortcut = "Save", "Ctrl+S"
+	case a.saveHover == saveAllButton:
+		label, shortcut = "Save all", "Ctrl+Shift+S"
+	case a.hoverGitFilter() && a.focused && a.status.pressed == 0:
+		label, shortcut = "Show Git changes", "Ctrl+Shift+G"
+		if a.gitView != nil {
+			label = "Show all files"
+		}
+		button = a.status.git
+		y = button.y - 34
+	}
+	// Arm one repaint on entry. Moving within a button keeps its deadline.
+	if label != a.buttonHint {
+		a.buttonHint, a.buttonHintAt = label, time.Time{}
+		if label != "" {
+			a.buttonHintAt = time.Now().Add(400 * time.Millisecond)
+		}
+	}
+	if label == "" || !a.buttonHintAt.IsZero() {
 		return
 	}
-	label, shortcut := "Save", "Ctrl+S"
-	if a.saveHover == saveAllButton {
-		label, shortcut = "Save all", "Ctrl+Shift+S"
-	}
 	shortcut = profileShortcut(a.prefs.KeyboardMode, shortcut)
-	button := a.strip.buttons[a.saveHover]
 	w := a.width(&a.small, label) + a.width(&a.small, shortcut) + 42
-	x := min(button.x+button.w/2-w/2, a.w-w-8)
-	a.panel(box{x, topBar + 4, w, 30}, 7)
-	a.note(x+10, topBar+23, label, a.fg)
-	a.keycap(x+w-8, topBar+19, shortcut, a.dim)
+	x := clamp(button.x+button.w/2-w/2, 8, a.w-w-8)
+	a.panel(box{x, y, w, 30}, 7)
+	a.note(x+10, y+19, label, a.fg)
+	a.keycap(x+w-8, y+15, shortcut, a.dim)
 }
 
 func (a *app) releaseButton(x, y int) {

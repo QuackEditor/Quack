@@ -29,6 +29,7 @@ const (
 	iconMinus
 	iconDeletion
 	iconBranch
+	iconFilter
 	iconNewFile
 	iconNewFolder
 	iconRename
@@ -257,6 +258,8 @@ func iconMask(id symbol, dpi scale) *image.Alpha {
 				return math.Abs(math.Hypot(x-x0, y-y0)-1.9*s) - pen/2
 			})
 		}
+	case iconFilter:
+		stroke(-7, -5, 7, -5, 2, 1, 2, 5, -2, 7, -2, 1, -7, -5)
 	case iconPlus, iconMinus:
 		stroke(-5, 0, 5, 0)
 		if id == iconPlus {

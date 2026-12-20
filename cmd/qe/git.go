@@ -66,6 +66,7 @@ type gitStatus struct {
 	branch  string
 	head    string
 	dirty   bool
+	count   int
 	base    gitMark // Git may collapse the entire opened subfolder.
 	paths   map[string]gitMark
 	folders map[string]gitKind
@@ -103,6 +104,15 @@ func (g *gitStatus) add(name string, m gitMark) {
 		g.base = m
 		g.dirty = g.dirty || m.kind == gitUntracked
 		return
+	}
+	// A staged deletion may also have an untracked or ignored replacement.
+	// Keep the change visible and count that path only once.
+	if g.paths[name].kind > gitIgnored {
+		if m.kind == gitIgnored {
+			return
+		}
+	} else if m.kind > gitIgnored {
+		g.count++
 	}
 	g.paths[name] = m
 	if m.kind == gitIgnored {
@@ -182,7 +192,10 @@ func parseGitStatus(data, prefix string) gitStatus {
 				m.original = parts[6]
 				var old string
 				old, data, _ = strings.Cut(data, "\x00")
-				if m.kind == gitRenamed && strings.HasPrefix(old, prefix) {
+				// A rename contributes one row at its destination. Only
+				// show the old path if it left the open project.
+				if m.kind == gitRenamed && !strings.HasPrefix(name, prefix) && strings.HasPrefix(old, prefix) {
+					m.kind = gitDeleted
 					g.add(old[len(prefix):], m)
 				}
 			}
@@ -211,7 +224,7 @@ func readGitStatus(ctx context.Context, root string, previous gitStatus) gitStat
 	if err != nil {
 		return gitStatus{}
 	}
-	data, err := gitCommand(ctx, root, "status", "--porcelain=v2", "-z", "--branch", "--no-ahead-behind", "--renames", "--untracked-files=normal", "--ignored=matching", "--", ".").Output()
+	data, err := gitCommand(ctx, root, "status", "--porcelain=v2", "-z", "--branch", "--no-ahead-behind", "--renames", "--untracked-files=all", "--ignored=matching", "--", ".").Output()
 	if err != nil {
 		return gitStatus{}
 	}
@@ -228,6 +241,7 @@ func readGitStatus(ctx context.Context, root string, previous gitStatus) gitStat
 // and discard an outdated result if a save or rename overtook it.
 type gitTracker struct {
 	gitStatus
+	rows      []entry
 	requested bool
 	periodic  bool
 	started   time.Time
@@ -254,9 +268,12 @@ func (a *app) pollGit(now time.Time) {
 			g.cancel, g.result = nil, nil
 			if !g.requested {
 				if g.digest != status.digest {
-					g.gitStatus = status
+					g.gitStatus, g.rows = status, nil
 					a.paint = true
-					if g.periodic {
+					if a.gitView != nil && status.branch == "" {
+						a.closeGitView()
+					}
+					if g.periodic || a.gitView != nil {
 						// Pick up paths created or removed outside the editor.
 						a.rebuild()
 					}

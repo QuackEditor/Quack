@@ -116,7 +116,7 @@ func (a *app) openFilePicker(id commandID) {
 		}
 	} else {
 		p.hint = "Git changed files"
-		p.gitNames = a.git.changedNames("")
+		p.gitNames = a.git.changedNames()
 		if len(p.gitNames) == 0 {
 			a.message("No changed files available")
 			return
@@ -145,10 +145,10 @@ func (a *app) openGitEntry(name string) {
 	a.message("Path no longer available")
 }
 
-func (g *gitStatus) changedNames(skip string) []string {
+func (g *gitStatus) changedNames() []string {
 	var names []string
 	for name, mark := range g.paths {
-		if mark.kind > gitIgnored && mark.kind != gitDeleted && name != skip {
+		if mark.kind > gitIgnored && mark.kind != gitDeleted {
 			names = append(names, name)
 		}
 	}
@@ -157,21 +157,5 @@ func (g *gitStatus) changedNames(skip string) []string {
 }
 
 func (a *app) stepChangedFile(reverse bool) {
-	active := a.activeName()
-	names := a.git.changedNames(active)
-	at := sort.SearchStrings(names, active)
-	for i := range names {
-		index := (at + i) % len(names)
-		if reverse {
-			index = (at - 1 - i + len(names)) % len(names)
-		}
-		name := names[index]
-		if a.projectFile(name) {
-			a.open(name)
-			if a.activeName() == name && a.doc() != nil {
-				return
-			}
-		}
-	}
-	a.message("No other changed file available")
+	a.browseChanges(reverse, false)
 }

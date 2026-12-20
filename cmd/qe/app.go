@@ -63,12 +63,14 @@ type app struct {
 	pressed                    barButton
 	link                       editorLink
 	saveHover                  barButton
-	saveHintAt                 time.Time
+	buttonHint                 string
+	buttonHintAt               time.Time
 	dialogPressed, closeFocus  dialogPart
 	findBottom                 bool
 	tabRow                     tabStrip
 	status                     statusBar
 	git                        gitTracker
+	gitView                    *gitView
 	changes                    diffTracker
 	minimap                    minimap
 	mx, my                     int
@@ -106,6 +108,11 @@ func (a *app) rebuild() {
 	selected := ""
 	if a.treeSelect >= 0 && a.treeSelect < len(a.entries) {
 		selected = a.entries[a.treeSelect].name
+	}
+	if v := a.gitView; v != nil {
+		v.stale = true
+		a.listGit(selected)
+		return
 	}
 	if r := a.remote; r != nil {
 		list := r.initial
@@ -663,8 +670,19 @@ func (a *app) openEntry(i int) {
 	a.treeSelect = i
 	e := a.entries[i]
 	if e.dir {
-		a.Expanded[e.name] = !a.Expanded[e.name]
-		a.rebuild()
+		if v := a.gitView; v != nil {
+			if v.collapsed[e.name] {
+				delete(v.collapsed, e.name)
+			} else {
+				v.collapsed[e.name] = true
+			}
+			a.listGit(e.name)
+		} else {
+			a.Expanded[e.name] = !a.Expanded[e.name]
+			a.rebuild()
+		}
+		a.focus = "tree"
+	} else if a.gitView != nil && a.git.paths[e.name].kind == gitDeleted {
 		a.focus = "tree"
 	} else {
 		a.open(e.name)
@@ -771,8 +789,8 @@ func (a *app) tick() {
 		a.finishTrash()
 	}
 	now := time.Now()
-	if !a.saveHintAt.IsZero() && !now.Before(a.saveHintAt) {
-		a.saveHintAt = time.Time{}
+	if !a.buttonHintAt.IsZero() && !now.Before(a.buttonHintAt) {
+		a.buttonHintAt = time.Time{}
 		a.paint = true
 	}
 	a.pollGit(now)

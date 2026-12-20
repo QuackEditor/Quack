@@ -45,6 +45,7 @@ func (a *app) beginNaming(mode string, target entry) {
 	if existing || !target.dir {
 		parent = filepath.Dir(target.name)
 	}
+	a.closeGitView()
 	a.stopScroll()
 	a.naming = &treeNaming{path: target.name, parent: parent, focus: a.focus, search: a.search, quick: a.quick, scope: a.options.Folder}
 	a.clearSearch()

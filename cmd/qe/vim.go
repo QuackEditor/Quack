@@ -48,7 +48,7 @@ func (a *app) vimKey(e *event) bool {
 			if f.field != nil {
 				return false
 			}
-			if a.changes.open != nil || a.comparison != nil {
+			if a.changes.open != nil || a.comparison != nil || a.gitView != nil {
 				return false
 			}
 		}

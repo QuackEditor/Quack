@@ -34,7 +34,7 @@ func (a *app) openCommands() {
 				if a.comparison == nil {
 					continue
 				}
-			case copyOriginal, changedFiles, openFolder, nextChangedFile, prevChangedFile:
+			case copyOriginal, changedFiles, openFolder, nextChangedFile, prevChangedFile, toggleGitView:
 				continue
 			}
 		}
@@ -42,7 +42,7 @@ func (a *app) openCommands() {
 			if c.id == existingKey && !d.binary() && (c.key == "C" || c.key == "X") {
 				c.name += " Selection or Current Line"
 			}
-			if d.binary() && c.key == "G" {
+			if d.binary() && c.id == existingKey && c.key == "G" {
 				c.name = "Go to Hex Offset or Percentage"
 			} else if d.binary() && c.id == copyLocation {
 				c.name = "Copy Binary Location"

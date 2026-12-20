@@ -140,6 +140,20 @@ func (a *app) revealFile() {
 
 func (a *app) revealEntry(name string) {
 	a.clearSearch()
+	if v := a.gitView; v != nil {
+		if a.git.paths[name].kind > gitIgnored || a.git.folders[name] != gitClean {
+			for dir := gitParent(name); dir != ""; dir = gitParent(dir) {
+				delete(v.collapsed, dir)
+			}
+			a.listGit(name)
+			if a.treeSelect >= 0 {
+				a.revealRow(a.sidebarList(), a.treeSelect, 1)
+				a.focus = "tree"
+			}
+			return
+		}
+		a.closeGitView()
+	}
 	for dir := filepath.Dir(name); dir != "."; dir = filepath.Dir(dir) {
 		a.Expanded[dir] = true
 	}
@@ -147,13 +161,14 @@ func (a *app) revealEntry(name string) {
 	a.selectEntry(name)
 }
 
-func (a *app) selectEntry(name string) {
+func (a *app) selectEntry(name string) bool {
 	for i, e := range a.entries {
 		if e.name == name {
 			a.treeSelect = i
 			a.revealRow(a.sidebarList(), i, 1)
 			a.focus = "tree"
-			return
+			return true
 		}
 	}
+	return false
 }

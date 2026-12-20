@@ -532,6 +532,10 @@ func (a *app) shortcutAction(e event) {
 			return
 		}
 		a.focus = "code"
+		if a.gitView != nil {
+			a.closeGitView()
+			return
+		}
 		if d != nil {
 			if d.binary() {
 				d.set(point(d.hexOffset()))
@@ -583,14 +587,35 @@ func (a *app) shortcutAction(e event) {
 		}
 		i := clamp(a.treeSelect, 0, len(a.entries)-1)
 		switch k {
-		case "Down":
-			i = min(i+1, len(a.entries)-1)
-		case "Up":
-			i = max(0, i-1)
-		case "Return", "Right", "Left":
-			if k == "Return" || a.entries[i].dir && a.Expanded[a.entries[i].name] == (k == "Left") {
+		case "Down", "Up":
+			if a.gitView != nil {
+				a.browseChanges(k == "Up", true)
+				return
+			}
+			if k == "Down" {
+				i = min(i+1, len(a.entries)-1)
+			} else {
+				i = max(0, i-1)
+			}
+		case "Return", "Keypad Enter":
+			if a.gitView != nil {
+				if a.treeSelect < 0 {
+					a.browseChanges(false, true)
+					i = a.treeSelect
+				}
+				if i >= 0 && !a.entries[i].dir && a.entries[i].name == a.activeName() && a.doc() != nil {
+					a.focus = "code"
+					return
+				}
+			}
+			a.openEntry(i)
+			return
+		case "Right", "Left":
+			if a.entries[i].dir && a.expanded(a.entries[i].name) == (k == "Left") {
 				a.openEntry(i)
 			}
+			return
+		default:
 			return
 		}
 		a.treeSelect = i

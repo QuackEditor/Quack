@@ -78,11 +78,10 @@ func (a *app) codeView() {
 		// Git status arrives asynchronously. Keep the empty editor centered
 		// in the same space before and after the branch bar appears.
 		x, y := a.Width+(a.w-a.Width)/2, (topBar+a.h-statusHeight)/2
-		a.icon(iconWelcomeDuck, x+2, y-66, duckYellow)
-		a.icon(iconWelcomeBeak, x+2, y-66, duckOrange)
-		a.label(&a.heading, x-a.width(&a.heading, appName)/2, y, appName, a.fg)
+		a.icon(iconProjectDuck, x+3, y-52, duckYellow)
+		a.icon(iconProjectBeak, x+3, y-52, duckOrange)
 		for i, s := range []string{"Open file", "Search project", "Find in file"} {
-			baseline := y + 42 + i*30
+			baseline := y + 28 + i*30
 			a.text(x-106, baseline, s, a.dim)
 			a.keycap(x+106, baseline-5, profileShortcut(a.prefs.KeyboardMode, []string{"Ctrl+P", "Ctrl+Shift+F", "Ctrl+F"}[i]), a.dim)
 		}

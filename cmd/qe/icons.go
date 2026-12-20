@@ -7,6 +7,8 @@ import (
 
 type symbol int
 
+const projectDuckSize = 88
+
 const (
 	iconSearch symbol = iota
 	iconQuickOpen
@@ -43,6 +45,8 @@ const (
 	iconBeak
 	iconMacDuck
 	iconMacBeak
+	iconProjectDuck
+	iconProjectBeak
 	iconWelcomeDuck
 	iconWelcomeBeak
 	iconWelcomeShadow
@@ -83,6 +87,10 @@ func iconMask(id symbol, dpi scale) *image.Alpha {
 		return duckMask(iconDuck, dpi.px(26), dpi.px(1))
 	case iconMacBeak:
 		return duckMask(iconBeak, dpi.px(26), dpi.px(1))
+	case iconProjectDuck:
+		return duckMask(id, dpi.px(projectDuckSize), 0)
+	case iconProjectBeak:
+		return duckMask(iconBeak, dpi.px(projectDuckSize), 0)
 	case iconWelcomeDuck, iconWelcomeShadow:
 		return duckMask(id, dpi.px(72), 0)
 	case iconWelcomeBeak:

@@ -18,14 +18,14 @@ func TestEmptyEditorStableWhenGitStatusArrives(t *testing.T) {
 	a.palette = &themes[0]
 	a.full()
 	// Seed the cached masks so the real empty-editor layout can run without GL.
-	a.icons[iconWelcomeDuck] = box{w: 72, h: 72}
-	a.icons[iconWelcomeBeak] = a.icons[iconWelcomeDuck]
+	a.icons[iconProjectDuck] = box{w: projectDuckSize, h: projectDuckSize}
+	a.icons[iconProjectBeak] = a.icons[iconProjectDuck]
 	a.disks[4] = box{w: 8, h: 8}
 	glyphs := make(map[rune]glyph)
 	for r := ' '; r <= '~'; r++ {
 		glyphs[r] = glyph{at: box{w: 7, h: 12}, advance: 7}
 	}
-	a.heading.glyphs, a.ui.glyphs, a.small.glyphs = glyphs, glyphs, glyphs
+	a.ui.glyphs, a.small.glyphs = glyphs, glyphs
 	a.codeView()
 	first := a.list
 	a.list = nil

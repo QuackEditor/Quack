@@ -28,6 +28,7 @@ static void layoutMacTitleBar(SDL_Window *win, int height) {}
 #endif
 typedef struct QETouchpad QETouchpad;
 #ifdef _WIN32
+#include <windows.h>
 const char *qeLoadOpenGL(void);
 QETouchpad *installTouchpad(SDL_Window *);
 const char *touchpadSource(QETouchpad *);
@@ -42,6 +43,17 @@ static void removeTouchpad(QETouchpad *p) {}
 #include <stdlib.h>
 #include "window_x11.h"
 #include "window_corners.h"
+
+static void allowForeground(int pid) {
+#ifdef _WIN32
+ AllowSetForegroundWindow(pid);
+#endif
+}
+
+static int postRaise(void) {
+ SDL_Event e = { .type = SDL_USEREVENT };
+ return SDL_PushEvent(&e);
+}
 
 static int initVideo(void) {
  SDL_SetMainReady();
@@ -210,6 +222,7 @@ type window struct {
 }
 
 const (
+	evRaise       = C.SDL_USEREVENT
 	evQuit        = C.SDL_QUIT
 	evWindow      = C.SDL_WINDOWEVENT
 	evKey         = C.SDL_KEYDOWN
@@ -390,6 +403,10 @@ func (w *window) toggleMaximize() {
 	}
 }
 func (w *window) minimize() { C.SDL_MinimizeWindow(w.handle) }
+
+func allowForeground(pid int) { C.allowForeground(C.int(pid)) }
+func postRaise() bool         { return C.postRaise() == 1 }
+func (w *window) raise()      { C.raiseProjectWindow(w.handle) }
 
 func displayDPI(display C.int) float64 {
 	var dpi C.float

@@ -63,14 +63,25 @@ func run(ready *os.File) error {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	reportReady := func() {
+		if ready != nil {
+			ready.WriteString(startupOK)
+			ready.Close()
+			ready = nil
+		}
+	}
 	s := &session{}
 	var file string
 	if flag.NArg() != 0 {
-		var err error
-		s, file, err = openProjectContext(ctx, flag.Arg(0))
-		if err != nil {
-			return err
+		result := launchProject(ctx, flag.Arg(0))
+		if result.raised {
+			reportReady()
+			return nil
 		}
+		if result.err != nil {
+			return result.err
+		}
+		s, file = result.session, result.file
 	}
 	defer func() {
 		if s.root != "" {
@@ -98,17 +109,20 @@ func run(ready *os.File) error {
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, syscall.SIGTERM, os.Interrupt)
 	defer signal.Stop(stop)
-	if ready != nil {
-		ready.WriteString(startupOK)
-		ready.Close()
-	}
 	if a.welcome != nil {
+		reportReady()
 		if !a.waitForProject(ctx, cancel, stop) {
 			return nil
 		}
 		s = a.session
 		a.render()
 	}
+	if stopListening, err := s.listenForRaise(postRaise); err == nil {
+		defer stopListening()
+	} else {
+		fmt.Fprintln(os.Stderr, "qe: window activation:", err)
+	}
+	reportReady()
 	recentSaved := make(chan error, 1)
 	go func() { recentSaved <- rememberProject(s.root) }()
 	for {
@@ -145,6 +159,8 @@ func run(ready *os.File) error {
 			}
 			timeout = 0
 			switch ev.kind {
+			case evRaise:
+				win.raise()
 			case evQuit:
 				a.quit = true
 			case evWindow:
@@ -206,6 +222,23 @@ func run(ready *os.File) error {
 			}
 		}
 	}
+}
+
+type projectResult struct {
+	session *session
+	file    string
+	raised  bool
+	err     error
+}
+
+func launchProject(ctx context.Context, arg string) projectResult {
+	s, file, err := openProjectContext(ctx, arg)
+	// A file argument asks to open a specific tab. Raising the folder
+	// alone would silently drop that request.
+	if owner, ok := err.(projectInUse); ok && file == "" && owner.raise(ctx) {
+		return projectResult{raised: true}
+	}
+	return projectResult{session: s, file: file, err: err}
 }
 
 func openProject(arg string) (*session, string, error) {

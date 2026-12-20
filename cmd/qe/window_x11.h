@@ -3,6 +3,40 @@
 #include <poll.h>
 #endif
 
+// Tell the window manager the user explicitly selected this window.
+// Otherwise Mutter can leave a minimized editor demanding attention.
+static void raiseProjectWindow(SDL_Window *win) {
+#if defined(SDL_VIDEO_DRIVER_X11)
+    SDL_SysWMinfo info;
+    SDL_VERSION(&info.version);
+    if (SDL_GetWindowWMInfo(win, &info) && info.subsystem == SDL_SYSWM_X11) {
+        Display *d = info.info.x11.display;
+        Window root = DefaultRootWindow(d);
+        XWindowAttributes attrs;
+        if (XGetWindowAttributes(d, root, &attrs) && !(attrs.all_event_masks & SubstructureRedirectMask)) {
+            // No window manager to handle activation.
+            SDL_RaiseWindow(win);
+            SDL_SetWindowInputFocus(win);
+            return;
+        }
+        // Activation also unminimizes. SDL_RestoreWindow would undo a
+        // maximized window's size in the process.
+        XEvent e = {0};
+        e.xclient.type = ClientMessage;
+        e.xclient.window = info.info.x11.window;
+        e.xclient.message_type = XInternAtom(d, "_NET_ACTIVE_WINDOW", False);
+        e.xclient.format = 32;
+        e.xclient.data.l[0] = 2; // EWMH window switcher
+        e.xclient.data.l[1] = CurrentTime;
+        XSendEvent(d, root, False, SubstructureRedirectMask | SubstructureNotifyMask, &e);
+        XFlush(d);
+        return;
+    }
+#endif
+    if (SDL_GetWindowFlags(win) & SDL_WINDOW_MINIMIZED) SDL_RestoreWindow(win);
+    SDL_RaiseWindow(win);
+}
+
 // Restore the project in one configure request. Separate move and resize
 // requests can leave the WM waiting for a frame at the welcome window size.
 static void restoreProjectFrame(SDL_Window *win, SDL_Rect b) {

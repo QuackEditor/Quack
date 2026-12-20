@@ -28,11 +28,6 @@ type welcomeScreen struct {
 	cancelRemote      context.CancelFunc
 }
 
-type projectResult struct {
-	session *session
-	err     error
-}
-
 func newWelcome() *welcomeScreen {
 	list, err := loadRecent()
 	w := &welcomeScreen{projects: list}
@@ -383,18 +378,15 @@ func openWelcomeFolder(ctx context.Context, root string) projectResult {
 	if !filepath.IsAbs(root) && !strings.HasPrefix(root, "ssh:") {
 		return projectResult{err: errors.New("Choose an absolute folder path")}
 	}
-	s, file, err := openProjectContext(ctx, root)
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) && filepath.IsAbs(root) {
-			return projectResult{err: errors.New("Folder not found · " + root)}
-		}
-		return projectResult{err: err}
+	result := launchProject(ctx, root)
+	if errors.Is(result.err, os.ErrNotExist) && filepath.IsAbs(root) {
+		return projectResult{err: errors.New("Folder not found · " + root)}
 	}
-	if file != "" {
-		s.close()
+	if result.session != nil && result.file != "" {
+		result.session.close()
 		return projectResult{err: errors.New("That project is no longer a folder")}
 	}
-	return projectResult{session: s}
+	return result
 }
 
 func (a *app) chooseProject(ctx context.Context, id int) {
@@ -472,7 +464,9 @@ func (a *app) finishWelcomeOpen(result projectResult) *session {
 			a.dismissRemote()
 		}
 	}
-	if result.err != nil {
+	if result.raised {
+		a.quit = true
+	} else if result.err != nil {
 		w.message = strings.Join(strings.Fields(result.err.Error()), " ")
 	}
 	return result.session
@@ -502,6 +496,7 @@ func (a *app) waitForProject(ctx context.Context, cancel context.CancelFunc, sto
 				a.win.showProject(a.session)
 				return true
 			}
+			continue
 		default:
 		}
 		if w.pending != nil && !w.progressAt.IsZero() && time.Now().After(w.progressAt) {

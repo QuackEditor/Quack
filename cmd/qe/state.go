@@ -395,8 +395,9 @@ func openSession(root string) (*session, error) {
 		return nil, e
 	}
 	if lockSession(lock) != nil {
+		owner := windowOwner(lock)
 		lock.Close()
-		return nil, errors.New("this folder is already open in QuEdit")
+		return nil, owner
 	}
 	s := &session{root: root, state: filepath.Join(dir, "session.json"), lock: lock, Expanded: map[string]bool{}, Width: 260, Font: 16}
 	data, e := os.ReadFile(s.state)

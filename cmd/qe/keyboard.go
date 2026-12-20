@@ -81,6 +81,7 @@ func (a *app) syncKeyboard() {
 }
 
 func (a *app) key(e event) {
+	a.keys.skipText = ""
 	if a.macros.replay != nil {
 		if e.key == "Escape" {
 			a.macros.replay = nil
@@ -95,6 +96,7 @@ func (a *app) key(e event) {
 		return
 	}
 	if e.alt && !e.altGr && !e.ctrl && !e.shift && (e.key == "C" || e.key == "W") && (a.findOpen() && !a.doc().binary() || a.focus == "search" && !a.quick) {
+		a.keys.skipText = e.key
 		a.toggleSearch(e.key == "C")
 		return
 	}
@@ -113,7 +115,15 @@ func (a *app) key(e event) {
 	}
 }
 
+// SDL can send the printable part of an Alt shortcut as a separate
+// text event. Suppress only the matching character until the next key.
 func (a *app) typed(s string) {
+	if skip := a.keys.skipText; skip != "" {
+		a.keys.skipText = ""
+		if strings.EqualFold(s, skip) || skip == "Space" && s == " " {
+			return
+		}
+	}
 	if a.macros.replay != nil {
 		return
 	}
@@ -133,12 +143,7 @@ func (a *app) typed(s string) {
 // composition) separately from navigation keys and modifier shortcuts.
 func (a *app) profileText(s string) bool {
 	k := &a.keys
-	if skip := k.skipText; skip != "" {
-		k.skipText = ""
-		if strings.EqualFold(s, skip) || skip == "Space" && s == " " {
-			return true
-		}
-	}
+
 	a.syncKeyboard()
 	defer a.syncKeyboard()
 	f := k.focus

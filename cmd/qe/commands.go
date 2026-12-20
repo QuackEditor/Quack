@@ -296,6 +296,9 @@ func (a *app) commandKey(e event) bool {
 		}
 		if e.ctrl == b.ctrl && e.shift == b.shift && e.alt == b.alt && c.available(a.doc()) {
 			a.runCommand(c)
+			if c.id == toggleLastTab || c.id == completeWord {
+				a.keys.skipText = e.key
+			}
 			return true
 		}
 	}

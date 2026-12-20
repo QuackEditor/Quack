@@ -89,3 +89,25 @@ func TestOccurrenceOptions(t *testing.T) {
 		t.Fatal(d.carets)
 	}
 }
+
+func TestSearchShortcutTextEvents(t *testing.T) {
+	for _, mode := range keyboardModes {
+		a := previewApp(t)
+		a.prefs.KeyboardMode = mode
+		a.open("a.go")
+		a.prompt("replace")
+		a.typed("user")
+		press(a, "C", alt)
+		a.typed("c")
+		press(a, "W", alt)
+		a.typed("w")
+		if a.field.text != "user" || !a.options.IgnoreCase || !a.options.WholeWord {
+			t.Fatal(mode, a.field.text, a.options)
+		}
+		press(a, "W", 0)
+		a.typed("w")
+		if a.field.text != "userw" {
+			t.Fatal(mode, a.field.text)
+		}
+	}
+}

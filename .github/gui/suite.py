@@ -138,15 +138,22 @@ def test_duck(d, rec, edited, line, session, recent, other_project):
     duck = (d.w-25 if isinstance(d, Mac) else 25, 21)
     before = d.bounds
 
-    def wait_for_size(window, size, description):
+    def wait_for_size(window, size, description, welcome=False):
+        # Launching a second process can resize the Dock on macOS. Match
+        # either measured work area, before launch or with the new app open.
+        sizes = {size}
+        if welcome and isinstance(window, Mac):
+            sizes.add(window.welcome_size())
+            print("Measured welcome sizes", sizes, "observed", window.w, window.h, flush=True)
+
         def resized():
             window.geometry()
-            return (window.w, window.h) == size
+            return (window.w, window.h) in sizes
 
         try:
             wait_for(resized, description)
         except AssertionError as error:
-            raise AssertionError(f"{description}: expected {size}, got {(window.w, window.h)}") from error
+            raise AssertionError(f"{description}: expected {sizes}, got {(window.w, window.h)}") from error
 
     def same_draft(frame):
         return not changed(edited, frame, line, 160)
@@ -195,7 +202,7 @@ def test_duck(d, rec, edited, line, session, recent, other_project):
     welcome_size = d.welcome_size()
     choose(0, "14e-switch-project")
     d.wait_for_welcome()
-    wait_for_size(d, welcome_size, "replacement welcome window has the wrong size")
+    wait_for_size(d, welcome_size, "replacement welcome window has the wrong size", welcome=True)
     screen(d, "14f-duck-welcome", retry=True, expect=welcome_visible,
            reason="Switch project did not return to welcome")
     require(not d.children(), "Switch project left another QuEdit process running")
@@ -215,7 +222,7 @@ def test_duck(d, rec, edited, line, session, recent, other_project):
         child = type(d)(d.project, parent=d)
         try:
             child.ready()
-            wait_for_size(child, welcome_size, "second welcome opened at the wrong size")
+            wait_for_size(child, welcome_size, "second welcome opened at the wrong size", welcome=True)
             screen(child, "14k-middle-welcome" if shortcut else "14i-new-welcome",
                    retry=True, expect=welcome_visible, reason="second welcome screen missing")
             if not shortcut:

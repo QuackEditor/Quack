@@ -124,7 +124,7 @@ func (a *app) drawBranch(mid, space int) int {
 	}
 	a.status.git = box{x, mid - statusHeight/2, width, statusHeight}
 	fg := a.drawStatusButton(a.status.git, a.gitView != nil)
-	a.icon(iconFilter, x+14, mid, fg)
+	a.icon(iconFilter, x+14, mid, a.dim)
 	a.note(x+26, mid+4, count, fg)
 	x += width + 7
 	a.fill(x, mid-6, 1, 12, a.border)

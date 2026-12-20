@@ -64,6 +64,7 @@ type app struct {
 	mx, my                     int
 	drag                       string
 	selectionFrame             time.Time
+	arrow                      arrowMotion
 	wheel                      wheelMotion
 	gesture                    scrollGesture
 	cadence                    wheelCadence

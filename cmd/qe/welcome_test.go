@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"slices"
 	"testing"
+	"time"
 )
 
 func TestEmptyEditorStableWhenGitStatusArrives(t *testing.T) {
@@ -194,8 +195,23 @@ func TestRecentScrollbar(t *testing.T) {
 	y := l.track.y + l.track.h - scrollArrowH/2
 	send(evDown, x, y)
 	send(evUp, x, y)
+	start := a.arrow.start
+	a.animateArrow(start.Add(arrowSlide / 2))
+	if a.welcomeLayout().offset != recentHeight/2 {
+		t.Fatal("recent project click did not animate")
+	}
+	a.animateArrow(start.Add(arrowSlide))
 	if a.welcomeLayout().offset != recentHeight || a.drag != "" {
 		t.Fatal("expected to scroll one recent project")
+	}
+	send(evDown, x, y)
+	start = a.arrow.start
+	a.animateArrow(start.Add(arrowDelay + 75*time.Millisecond))
+	held := a.welcomeLayout().offset
+	a.welcomeEvent(event{kind: evWindow, button: focusLost})
+	a.animateArrow(start.Add(time.Second))
+	if held <= 2*recentHeight || a.welcomeLayout().offset != held {
+		t.Fatal("recent project hold or focus loss failed")
 	}
 	top, h := l.recent.thumb()
 	send(evDown, x, top+h/2)

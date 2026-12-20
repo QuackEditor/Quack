@@ -230,16 +230,10 @@ func (a *app) startDrag(s scrollList, y int, mode string) {
 	}
 	arrow := s.arrowHeight()
 	if y < s.top()+arrow || y >= s.top()+s.trackHeight()-arrow {
-		step := s.stride
-		if mode == "settings" {
-			step = settingsScrollStep
-		}
-		if y < s.top()+arrow {
-			step = -step
-		}
-		s.moveTo(s.offset() + step)
+		a.startArrow(s, mode, y < s.top()+arrow, time.Now())
 		return
 	}
+	a.arrow = arrowMotion{}
 	a.drag = mode
 	a.grab = y - start
 	if a.grab < 0 || a.grab >= h {
@@ -248,8 +242,8 @@ func (a *app) startDrag(s scrollList, y int, mode string) {
 	}
 }
 
-func (a *app) draggedList() scrollList {
-	switch a.drag {
+func (a *app) scrollTarget(mode string) scrollList {
+	switch mode {
 	case "scroll", "minimap":
 		if a.doc() != nil {
 			return a.editorList()
@@ -257,9 +251,17 @@ func (a *app) draggedList() scrollList {
 	case "sideScroll":
 		return a.sidebarList()
 	case "settings":
-		return a.pageScroll()
+		if a.settings != nil && !a.settings.open {
+			return a.pageScroll()
+		}
 	case "fonts":
-		return a.fontList()
+		if a.settings != nil && a.settings.open {
+			return a.fontList()
+		}
+	case "recent":
+		if a.welcome != nil {
+			return a.welcomeLayout().recent
+		}
 	}
 	return scrollList{}
 }
@@ -478,6 +480,7 @@ func (s scrollList) selectionSpeed(y int) float64 {
 }
 
 func (a *app) animateScroll(now time.Time) {
+	a.animateArrow(now)
 	wheel := a.wheel.pos != nil
 	if wheel {
 		a.wheel.advance(now, a.prefs)

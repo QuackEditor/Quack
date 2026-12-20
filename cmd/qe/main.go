@@ -137,7 +137,7 @@ func run(ready *os.File) error {
 			}
 			a.quit = false
 		}
-		timeout := a.blink.timeout(a.wait(), time.Now())
+		timeout := a.inputTimeout(a.wait(), time.Now())
 		for i := 0; i < 64; i++ {
 			ev, ok := win.next(timeout)
 			if !ok {
@@ -148,6 +148,7 @@ func run(ready *os.File) error {
 			case evQuit:
 				a.quit = true
 			case evWindow:
+				a.arrow.input(ev)
 				a.paint = true
 				switch ev.button {
 				case windowResized, windowMoved:

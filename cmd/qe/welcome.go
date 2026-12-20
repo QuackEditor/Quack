@@ -242,6 +242,7 @@ func (a *app) drawRecent(l welcomeLayout, hit int) {
 }
 
 func (a *app) welcomeEvent(e event) int {
+	a.arrow.input(e)
 	w := a.welcome
 	if e.kind == evMouse && (e.x != a.mx || e.y != a.my) ||
 		e.kind == evKey || e.kind == evDown || e.kind == evWheel || e.kind == evText {
@@ -338,6 +339,7 @@ func (a *app) welcomeEvent(e event) int {
 			if e.kind == evDown {
 				a.pressed, w.pressed = button, hit
 				if onTrack && w.pending == nil {
+					a.dragButton = e.button
 					a.startDrag(l.recent, e.y, "recent")
 				}
 			} else {
@@ -486,6 +488,7 @@ func (a *app) waitForProject(ctx context.Context, cancel context.CancelFunc, sto
 			a.paint = true
 		}
 		now := time.Now()
+		a.animateArrow(now)
 		active := a.win.pondProgram != 0 && !a.win.softwareGL && a.focused && a.dialog == "" && w.pending == nil
 		animate := w.pond.advance(now, active)
 		if animate && !a.paint && !a.splitFrame {
@@ -495,7 +498,7 @@ func (a *app) waitForProject(ctx context.Context, cancel context.CancelFunc, sto
 			a.paintFrame(now)
 		}
 		now = time.Now()
-		timeout := a.blink.timeout(500, now)
+		timeout := a.inputTimeout(500, now)
 		if !w.pond.next.IsZero() {
 			remaining := w.pond.next.Sub(now)
 			timeout = min(timeout, max(0, int((remaining+time.Millisecond-1)/time.Millisecond)))

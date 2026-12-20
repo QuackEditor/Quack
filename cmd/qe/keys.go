@@ -349,6 +349,7 @@ func (a *app) navigate(e event) {
 	a.reveal()
 }
 func (a *app) key(e event) {
+	a.arrow = arrowMotion{}
 	if a.scanning != nil {
 		a.cancelScan()
 		if e.key == "Escape" {

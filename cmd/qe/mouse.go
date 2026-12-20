@@ -138,6 +138,7 @@ func (a *app) blurSearch() {
 }
 
 func (a *app) mouse(e event) {
+	a.arrow.input(e)
 	if e.kind == evDown && a.scanning != nil {
 		a.cancelScan()
 	}
@@ -220,7 +221,7 @@ func (a *app) mouse(e event) {
 	// A scrollbar owns motion until its button is released. Skip hover
 	// hit tests even when crossing a dialog, the split or a window edge.
 	if a.drag != "" {
-		if list := a.draggedList(); list.pos != nil {
+		if list := a.scrollTarget(a.drag); list.pos != nil {
 			switch e.kind {
 			case evMouse:
 				a.dragList(list, y)

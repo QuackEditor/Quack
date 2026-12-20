@@ -76,7 +76,7 @@ func (b *caretBlink) timeout(ms int, now time.Time) int {
 // batches, and only the last of those can be replayed.
 func (a *app) paintFrame(now time.Time) {
 	changed := false
-	if a.drag != "" || a.scrolling() || !a.caretFocused() || (a.focus != "code" && a.form() == nil) {
+	if a.drag != "" || a.arrow.pos != nil || a.scrolling() || !a.caretFocused() || (a.focus != "code" && a.form() == nil) {
 		changed = a.blink.fade != 0
 		a.blink = caretBlink{}
 	} else if a.hasCaret || a.paint {

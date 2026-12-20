@@ -788,11 +788,21 @@ func TestScrollbarArrows(t *testing.T) {
 			}
 			click := func(y, want int) {
 				t.Helper()
+				before := s.offset()
 				a.mouse(event{kind: evDown, button: 1, x: x, y: y})
-				if a.drag != "" || s.offset() != want {
-					t.Fatalf("click at %d: drag %q, offset %d, want %d", y, a.drag, s.offset(), want)
+				start := a.arrow.start
+				if a.drag != "" || s.offset() != before {
+					t.Fatal("arrow click jumped or began a drag")
 				}
 				a.mouse(event{kind: evUp, button: 1, x: x, y: y})
+				a.animateScroll(start.Add(arrowSlide / 2))
+				if abs(s.offset()*2-before-want) > 1 {
+					t.Fatal("click did not ease through half a step", s.offset())
+				}
+				a.animateScroll(start.Add(arrowSlide))
+				if s.offset() != want || a.arrow.pos != nil {
+					t.Fatalf("click at %d: offset %d, want %d", y, s.offset(), want)
+				}
 			}
 			up, down := s.top()+scrollArrowH/2, s.top()+s.trackHeight()-scrollArrowH/2
 			click(up, 0)
@@ -800,10 +810,62 @@ func TestScrollbarArrows(t *testing.T) {
 			click(up, 0)
 			s.moveTo(s.limit() - 1)
 			click(down, s.limit())
+			a.mouse(event{kind: evDown, button: 1, x: x, y: up})
+			start := a.arrow.start
+			a.animateScroll(start.Add(arrowSlide))
+			a.animateScroll(start.Add(arrowDelay))
+			if s.offset() != s.limit()-step {
+				t.Fatal("held arrow moved before the delay")
+			}
+			a.mouse(event{kind: evUp, button: 3, x: x, y: up})
+			a.animateScroll(start.Add(arrowDelay + 40*time.Millisecond))
+			first := s.offset()
+			a.animateScroll(start.Add(arrowDelay + 60*time.Millisecond))
+			second := s.offset()
+			if !(s.limit()-step > first && first > second && second > s.limit()-2*step) {
+				t.Fatal("held arrow did not move smoothly", first, second)
+			}
+			a.mouse(event{kind: evUp, button: 1, x: x, y: up})
+			a.animateScroll(start.Add(time.Second))
+			if s.offset() != second || a.arrow.pos != nil {
+				t.Fatal("continued scrolling on release")
+			}
 			if mode == "fonts" && !a.settings.open {
 				t.Fatal("arrow selected a font")
 			}
 		})
+	}
+}
+
+func TestArrowRepeatCancellation(t *testing.T) {
+	a := scrollApp()
+	a.prefs.Minimap = false
+	s := a.editorList()
+	e := event{kind: evDown, button: 1, x: a.w - 6, y: a.contentBottom() - 6}
+	for i := 0; i < 3; i++ {
+		a.mouse(e)
+		a.mouse(event{kind: evUp, button: 1, x: e.x, y: e.y})
+		a.animateScroll(a.arrow.start.Add(arrowSlide / 3))
+	}
+	a.animateScroll(a.arrow.start.Add(arrowSlide))
+	if *s.pos != 3 {
+		t.Fatal("rapid taps lost a row", *s.pos)
+	}
+	a.mouse(e)
+	start := a.arrow.start
+	a.animateScroll(start.Add(arrowSlide))
+	if ms := a.inputTimeout(500, start.Add(arrowSlide)); ms != int((arrowDelay-arrowSlide)/time.Millisecond) {
+		t.Fatal("wrong wake-up during hold delay", ms)
+	}
+	a.mouse(event{kind: evMouse, x: a.codeX(), y: e.y})
+	a.animateScroll(start.Add(time.Second))
+	if *s.pos != 4 || a.arrow.pos != nil {
+		t.Fatal("leaving the arrow did not stop the hold")
+	}
+	a.mouse(e)
+	a.animateScroll(a.arrow.start.Add(10 * time.Second))
+	if s.offset() != s.limit() || a.arrow.pos != nil {
+		t.Fatal("hold did not stop at the edge")
 	}
 }
 

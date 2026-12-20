@@ -114,25 +114,38 @@ func TestReopenEditedControls(t *testing.T) {
 	a := scrollApp()
 	a.w, a.h = 540, 300
 	a.welcome = &welcomeScreen{projects: make([]recentProject, 10)}
-	l := a.welcomeLayout()
-	b := l.reopen
+	a.heading.glyphs = make(map[rune]glyph)
+	for _, r := range recentTitle {
+		a.heading.glyphs[r] = glyph{advance: 14}
+	}
+	a.welcome.selected = welcomeRemote
+	a.welcomeEvent(event{kind: evKey, key: "Tab"})
+	if a.welcome.selected != firstRecent {
+		t.Fatal("tab focused hidden button")
+	}
+	a.welcome.projects[9].edited = true
+	for _, width := range []int{540, 1190} {
+		a.w = width
+		l := a.welcomeLayout()
+		b := l.reopen
+		gap := b.x - (l.headingX + a.width(&a.heading, recentTitle))
+		if b.w == 0 || b.y+b.h > l.list.y || gap != 12 {
+			t.Fatal("expected button next to Recent", width, l)
+		}
+	}
+	b := a.welcomeLayout().reopen
 	click := func() int {
 		e := event{kind: evDown, button: 1, x: b.x + 8, y: b.y + 8}
 		a.welcomeEvent(e)
 		e.kind = evUp
 		return a.welcomeEvent(e)
 	}
-	if b.w == 0 || b.y+b.h > l.list.y || l.canReopen || click() != 0 {
-		t.Fatal("expected disabled header button", l)
-	}
-	a.welcome.selected = welcomeRemote
-	a.welcomeEvent(event{kind: evKey, key: "Tab"})
-	if a.welcome.selected != firstRecent {
-		t.Fatal("tab focused disabled button")
-	}
-	a.welcome.projects[9].edited = true
 	a.welcomeEvent(event{kind: evKey, key: "Up"})
 	if a.welcomeEvent(event{kind: evKey, key: "Return"}) != welcomeEdited || click() != welcomeEdited {
 		t.Fatal("cannot reopen a draft outside the viewport")
+	}
+	a.welcome.projects[9].edited = false
+	if a.welcomeLayout().reopen != (box{}) || click() != 0 {
+		t.Fatal("expected button to disappear after the last draft was saved")
 	}
 }

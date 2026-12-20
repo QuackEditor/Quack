@@ -45,13 +45,14 @@ func newWelcome() *welcomeScreen {
 }
 
 const (
+	recentTitle   = "Recent"
 	recentHeight  = 48
 	visibleRecent = 5
 )
 
 type welcomeLayout struct {
 	button, remote, reopen, list, divider, track box
-	canReopen                                    bool
+	headingX                                     int
 	recent                                       scrollList
 	offset, limit                                int
 	compact                                      bool
@@ -73,10 +74,11 @@ func (a *app) welcomeLayout() welcomeLayout {
 		top := middle - height/2
 		l.divider = box{split, top, 1, height}
 		l.list = box{split + gap, top + 48, left + width - split - gap, height - 48}
-		l.reopen = box{left + width - 144, top + 4, 136, 32}
+		l.headingX = l.list.x + 10
 		for _, project := range w.projects {
 			if project.edited {
-				l.canReopen = true
+				x := l.headingX + a.width(&a.heading, recentTitle) + 12
+				l.reopen = box{x, top + 4, 136, 32}
 				break
 			}
 		}
@@ -107,7 +109,7 @@ func (l welcomeLayout) hit(x, y, n int) int {
 	if l.remote.has(x, y) {
 		return welcomeRemote
 	}
-	if l.canReopen && l.reopen.has(x, y) {
+	if l.reopen.has(x, y) {
 		return welcomeEdited
 	}
 	if l.list.has(x, y) {
@@ -219,19 +221,16 @@ func (a *app) drawRecent(l welcomeLayout, hit int) {
 	d := l.divider
 	a.fill(d.x, d.y, d.w, d.h, a.border)
 	list := l.list
-	a.label(&a.heading, list.x+10, list.y-20, "Recent", a.fg)
-	b := l.reopen
-	over := hit == welcomeEdited
-	if w.selected == welcomeEdited {
-		a.focusRing(b, 7)
+	a.label(&a.heading, l.headingX, list.y-20, recentTitle, a.fg)
+	if b := l.reopen; b.w > 0 {
+		over := hit == welcomeEdited
+		if w.selected == welcomeEdited {
+			a.focusRing(b, 7)
+		}
+		a.buttonFace(b, 7, a.buttonBase(over), over && w.pressed == welcomeEdited)
+		const label = "Reopen edited"
+		a.text(b.x+(b.w-a.width(&a.ui, label))/2, b.y+b.h/2+5, label, a.fg)
 	}
-	fg := a.fg
-	if !l.canReopen {
-		fg = a.dim
-	}
-	a.buttonFace(b, 7, a.buttonBase(over), over && w.pressed == welcomeEdited)
-	const label = "Reopen edited"
-	a.text(b.x+(b.w-a.width(&a.ui, label))/2, b.y+b.h/2+5, label, fg)
 	a.clip = list
 	for i, item := range w.projects {
 		row := box{list.x, list.y + i*recentHeight - l.offset, list.w - 6, recentHeight}
@@ -354,12 +353,12 @@ func (a *app) welcomeEvent(e event) int {
 			if w.selected < welcomeFolder {
 				w.selected = firstRecent + n - 1
 			}
-			if w.selected == welcomeEdited && !l.canReopen {
+			if w.selected == welcomeEdited && l.reopen.w == 0 {
 				w.selected = welcomeRemote
 			}
 		case e.key == "Down" || e.key == "Tab":
 			w.selected = w.selected%(firstRecent+n-1) + 1
-			if w.selected == welcomeEdited && !l.canReopen {
+			if w.selected == welcomeEdited && l.reopen.w == 0 {
 				w.selected = w.selected%(firstRecent+n-1) + 1
 			}
 		default:

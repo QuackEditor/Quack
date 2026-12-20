@@ -2,23 +2,71 @@
 // qe and qe-lsp. Names are relative to the project, the helper's cwd.
 package lspbridge
 
+import (
+	"path/filepath"
+	"strings"
+)
+
 const (
-	Definition  = "definition"
-	Hover       = "hover"
-	MaxDocument = 8 << 20
+	Definition     = "definition"
+	TypeDefinition = "typeDefinition"
+	Implementation = "implementation"
+	References     = "references"
+	Rename         = "rename"
+	Hover          = "hover"
+	MaxDocument    = 8 << 20
 )
 
 type Request struct {
 	Action, Name, Text string
-	Offset             int // byte offset in the current draft
+	Offset             int               // byte offset in the current draft
+	NewName            string            `json:",omitempty"`
+	Drafts             map[string]string `json:",omitempty"`
 }
 
 type Reply struct {
 	Error, Hover string
 	Definitions  []Location
+	Edits        map[string][]TextEdit `json:",omitempty"`
 }
 
 type Location struct {
 	Name            string
 	Line, Character int // zero-based line and UTF-16 column
+}
+
+type Position struct {
+	Line      int `json:"line"`
+	Character int `json:"character"`
+}
+
+type TextEdit struct {
+	Range   struct{ Start, End Position }
+	NewText string
+}
+
+// Language returns the LSP language ID and the group sharing a server.
+// Checking a file type never requires looking up an executable.
+func Language(name string) (string, string) {
+	switch strings.ToLower(filepath.Ext(name)) {
+	case ".go":
+		return "go", "go"
+	case ".rs":
+		return "rust", "rust"
+	case ".py", ".pyi", ".pyw":
+		return "python", "python"
+	case ".c":
+		return "c", "cpp"
+	case ".h", ".cc", ".cpp", ".cxx", ".hh", ".hpp", ".hxx":
+		return "cpp", "cpp"
+	case ".ts", ".mts", ".cts":
+		return "typescript", "typescript"
+	case ".tsx":
+		return "typescriptreact", "typescript"
+	case ".js", ".mjs", ".cjs":
+		return "javascript", "typescript"
+	case ".jsx":
+		return "javascriptreact", "typescript"
+	}
+	return "", ""
 }

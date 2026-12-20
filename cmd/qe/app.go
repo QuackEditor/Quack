@@ -774,6 +774,9 @@ func (a *app) tick() {
 	a.pollGit(now)
 	a.pollDiff(now)
 	a.animateScroll(now)
+	if a.lsp != nil {
+		a.tickHover(now)
+	}
 	a.animateTabs(now)
 	if !a.startSearch.IsZero() && now.After(a.startSearch) {
 		a.runSearch()
@@ -835,6 +838,9 @@ func (a *app) wait() int {
 	}
 	if a.scrolling() || !a.tabRow.last.IsZero() {
 		return 1
+	}
+	if a.lsp != nil && a.lsp.hover.busy() {
+		return 16
 	}
 	if a.scanning != nil || a.saving != nil || a.copying != nil || a.moving != nil || a.trashing() || a.output != nil || !a.startSearch.IsZero() || a.minimap.result != nil {
 		return 8

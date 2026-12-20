@@ -52,9 +52,12 @@ func (a *app) openCommands() {
 	}
 	if a.prefs.EnableLSP {
 		p.all = append(p.all, command{name: "Disable LSP", id: toggleLSP})
-		if a.remote == nil && d != nil && !d.binary() {
-			p.all = append(p.all, command{name: "LSP: Go to Definition", id: lspDefinition},
-				command{name: "LSP: Hover", id: lspHover})
+		if a.lspAvailable() {
+			for _, action := range symbolActions {
+				c := action.command
+				c.name = "LSP: " + c.name
+				p.all = append(p.all, c)
+			}
 		}
 	} else {
 		p.all = append(p.all, command{name: "Enable LSP", id: toggleLSP})

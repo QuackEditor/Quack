@@ -18,7 +18,7 @@ import (
 	"qe/internal/lspbridge"
 )
 
-// Only explicit palette actions allocate a client. The UI can cancel it
+// Only enabled LSP interactions allocate a client. The UI can cancel it
 // without waiting for a pipe, a language server or a previous request.
 type lspClient struct {
 	ctx    context.Context
@@ -26,6 +26,7 @@ type lspClient struct {
 	mu     sync.Mutex
 	input  *json.Encoder
 	output *bufio.Reader
+	hover  hoverState // owned by the UI
 }
 
 func (a *app) stopLSP() {
@@ -89,6 +90,9 @@ func (c *lspClient) start(dir string) error {
 func (c *lspClient) request(ctx context.Context, dir string, q lspbridge.Request) (r lspbridge.Reply, err error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return r, err
+	}
 	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
 	stop := context.AfterFunc(ctx, c.stop)
@@ -116,32 +120,141 @@ func (c *lspClient) request(ctx context.Context, dir string, q lspbridge.Request
 	return
 }
 
-func (a *app) askLSP(id commandID) {
-	d := a.doc()
-	if !a.prefs.EnableLSP || a.remote != nil || d == nil || d.binary() {
-		return
+var symbolActions = [...]struct {
+	command
+	method string
+	icon   symbol
+}{
+	{command{"Go to Definition", "F12", 0, lspDefinition}, lspbridge.Definition, iconRight},
+	{command{"Go to Type Definition", "F12", alt, lspTypeDefinition}, lspbridge.TypeDefinition, iconFile},
+	{command{"Go to Implementation", "F12", ctrl, lspImplementation}, lspbridge.Implementation, iconBranch},
+	{command{"Find References", "F12", shift, lspReferences}, lspbridge.References, iconSearch},
+	{command{"Rename Symbol", "F2", ctrl, lspRename}, lspbridge.Rename, iconRename},
+}
+
+func (a *app) lspAvailable() bool {
+	if !a.prefs.EnableLSP || a.remote != nil || a.doc() == nil || a.doc().binary() {
+		return false
 	}
-	root, dir := d.root, a.root
-	if root.len() > lspbridge.MaxDocument {
-		a.message("LSP supports files up to 8 MiB")
-		return
-	}
-	q := lspbridge.Request{Action: lspbridge.Hover, Name: a.activeName(), Offset: d.main().Head}
-	if id == lspDefinition {
-		q.Action = lspbridge.Definition
-	}
+	lang, _ := lspbridge.Language(a.activeName())
+	return lang != ""
+}
+
+func (a *app) languageClient() *lspClient {
 	if a.lsp == nil || a.lsp.ctx.Err() != nil {
 		ctx, stop := context.WithCancel(context.Background())
 		a.lsp = &lspClient{ctx: ctx, stop: stop}
 	}
-	c := a.lsp
-	a.asyncScan(func(ctx context.Context) func() {
+	return a.lsp
+}
+
+// These immutable snapshots are collected only when a request is made.
+// Related unsaved tabs must agree with the positions used by the server.
+type lspSnapshot struct {
+	dir   string
+	query lspbridge.Request
+	roots map[string]*tree
+}
+
+func (a *app) lspSnapshot(action string, offset int, newName string) (lspSnapshot, error) {
+	name := a.activeName()
+	_, group := lspbridge.Language(name)
+	s := lspSnapshot{a.root, lspbridge.Request{Action: action, Name: name, Offset: offset, NewName: newName}, map[string]*tree{}}
+	total := 0
+	for _, t := range a.Tabs {
+		if t.Name != name && !t.dirty() {
+			continue
+		}
+		if _, g := lspbridge.Language(t.Name); g != group || t.Binary {
+			continue
+		}
+		if t.doc == nil {
+			if action != lspbridge.Rename {
+				continue
+			}
+			if err := a.loadTab(t); err != nil {
+				return s, err
+			}
+		}
+		if t.doc.binary() {
+			continue
+		}
+		if t.doc.root.len() > lspbridge.MaxDocument {
+			return s, errors.New("LSP supports drafts up to 8 MiB each")
+		}
+		total += t.doc.root.len()
+		if total > 32<<20 {
+			return s, errors.New("save some drafts before using LSP")
+		}
+		s.roots[t.Name] = t.doc.root
+	}
+	return s, nil
+}
+
+func (s lspSnapshot) run(ctx context.Context, c *lspClient) (lspbridge.Reply, error) {
+	q := s.query
+	q.Drafts = make(map[string]string)
+	for name, root := range s.roots {
+		if ctx.Err() != nil {
+			return lspbridge.Reply{}, ctx.Err()
+		}
 		buf := make([]byte, root.len())
 		if err := readWindow(root, 0, buf); err != nil || !utf8.Valid(buf) {
-			return func() { a.message("Could not read UTF-8 text for LSP") }
+			return lspbridge.Reply{}, fmt.Errorf("could not read %s as UTF-8", name)
 		}
-		q.Text = string(buf)
-		r, err := c.request(ctx, dir, q)
+		if name == q.Name {
+			q.Text = string(buf)
+		} else {
+			q.Drafts[name] = string(buf)
+		}
+	}
+	return c.request(ctx, s.dir, q)
+}
+
+func (a *app) askLSP(id commandID) {
+	if !a.lspAvailable() {
+		return
+	}
+	a.dismissHover()
+	d := a.doc()
+	at := d.main().Head
+	if id == lspRename {
+		span := symbolSpan(d.root, at, true)
+		if span.empty() {
+			a.message("Place the cursor on a symbol to rename")
+			return
+		}
+		name := string(d.root.read(span.lo(), span.hi()))
+		version := d.version
+		a.askText("Rename symbol", name, func(next string) {
+			next = strings.TrimSpace(next)
+			if next == "" || strings.ContainsAny(next, "\n\r\x00") || next == name || a.doc() != d || d.version != version {
+				return
+			}
+			a.queryLSP(lspbridge.Rename, span.lo(), next)
+		})
+		return
+	}
+	for _, action := range symbolActions {
+		if action.id == id {
+			if at > 0 && (at == d.root.len() || d.root.kind(at) != 1) && d.root.kind(d.root.prev(at)) == 1 {
+				at = d.root.prev(at)
+			}
+			a.queryLSP(action.method, at, "")
+			return
+		}
+	}
+}
+
+func (a *app) queryLSP(method string, at int, newName string) {
+	s, err := a.lspSnapshot(method, at, newName)
+	if err != nil {
+		a.message(err.Error())
+		return
+	}
+	c := a.languageClient()
+	a.asyncScan(func(ctx context.Context) func() {
+		r, err := s.run(ctx, c)
 		return func() {
 			if a.lsp != c {
 				return
@@ -151,37 +264,42 @@ func (a *app) askLSP(id commandID) {
 				a.message("LSP · " + err.Error())
 			case r.Error != "":
 				a.message("LSP · " + r.Error)
-			case id == lspDefinition:
-				a.lspDefinitions(r.Definitions)
+			case method == lspbridge.Rename:
+				a.reviewRename(s, r.Edits)
 			default:
-				a.lspInfo(r.Hover)
+				a.lspLocations(method, r.Definitions)
 			}
 		}
 	})
 }
 
-func (a *app) lspInfo(text string) {
-	if strings.TrimSpace(text) == "" {
-		a.message("No hover information")
-		return
+// Convert LSP UTF-16 columns to bytes without treating tabs as tab stops.
+// Reject split surrogate pairs and positions past the end of the line.
+func lspOffset(root *tree, p lspbridge.Position) (int, bool) {
+	if p.Line < 0 || p.Line >= root.lines() || p.Character < 0 || p.Character > lspbridge.MaxDocument {
+		return 0, false
 	}
-	var lines []string
-	for _, line := range strings.Split(text, "\n") {
-		line = strings.TrimSpace(line)
-		if line != "" && !strings.HasPrefix(line, "```") {
-			lines = append(lines, line)
+	at := root.start(p.Line)
+	end := min(root.end(p.Line), at+3*p.Character)
+	line := root.read(at, end)
+	for p.Character > 0 && len(line) > 0 {
+		r, n := utf8.DecodeRune(line)
+		if r == utf8.RuneError && n == 1 {
+			return 0, false
 		}
+		p.Character--
+		if r > 0xffff {
+			p.Character--
+		}
+		at += n
+		line = line[n:]
 	}
-	a.choices("Hover · Enter copies full text", lines, func(int) {
-		if copyText(text) {
-			a.message("Copied hover text")
-		}
-	})
+	return at, p.Character == 0
 }
 
-func (a *app) lspDefinitions(defs []lspbridge.Location) {
+func (a *app) lspLocations(method string, defs []lspbridge.Location) {
 	if len(defs) == 0 {
-		a.message("No definition in this project")
+		a.message("No matching locations in this project")
 		return
 	}
 	jump := func(i int) {
@@ -189,7 +307,7 @@ func (a *app) lspDefinitions(defs []lspbridge.Location) {
 		from := a.location()
 		if loc.Name != a.activeName() {
 			if !a.projectFile(loc.Name) {
-				a.message("Definition is outside the project or missing")
+				a.message("Location is outside the project or missing")
 				return
 			}
 			a.openMode(loc.Name, true)
@@ -198,32 +316,25 @@ func (a *app) lspDefinitions(defs []lspbridge.Location) {
 		if d == nil || loc.Name != a.activeName() || d.binary() {
 			return
 		}
-		if loc.Line < 0 || loc.Line >= d.root.lines() || loc.Character < 0 {
-			a.message("Invalid definition position")
+		at, ok := lspOffset(d.root, lspbridge.Position{Line: loc.Line, Character: loc.Character})
+		if !ok {
+			a.message("Invalid symbol position")
 			return
-		}
-		at := d.root.start(loc.Line)
-		// UTF-16 columns are independent of tab stops and glyph width.
-		end := min(d.root.end(loc.Line), at+3*min(lspbridge.MaxDocument, loc.Character))
-		line := d.root.read(at, end)
-		for loc.Character > 0 && len(line) > 0 {
-			r, n := utf8.DecodeRune(line)
-			loc.Character--
-			if r > 0xffff {
-				loc.Character--
-			}
-			at += n
-			line = line[n:]
 		}
 		a.goTo(jumpTarget{at: at}, from)
 	}
-	if len(defs) == 1 {
+	if len(defs) == 1 && method != lspbridge.References {
 		jump(0)
 		return
 	}
 	names := make([]string, len(defs))
 	for i, loc := range defs {
-		names[i] = fmt.Sprintf("%s:%d", loc.Name, loc.Line+1)
+		names[i] = fmt.Sprintf("%s:%d:%d", loc.Name, loc.Line+1, loc.Character+1)
 	}
-	a.choices("Go to definition", names, jump)
+	for _, action := range symbolActions {
+		if action.method == method {
+			a.choices(action.name, names, jump)
+			return
+		}
+	}
 }

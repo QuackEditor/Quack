@@ -81,6 +81,13 @@ func (a *app) syncKeyboard() {
 }
 
 func (a *app) key(e event) {
+	if a.lsp != nil {
+		visible := a.lsp.hover.card != nil
+		a.dismissHover()
+		if visible && e.key == "Escape" {
+			return
+		}
+	}
 	a.keys.skipText = ""
 	if a.macros.replay != nil {
 		if e.key == "Escape" {
@@ -118,6 +125,9 @@ func (a *app) key(e event) {
 // SDL can send the printable part of an Alt shortcut as a separate
 // text event. Suppress only the matching character until the next key.
 func (a *app) typed(s string) {
+	if a.lsp != nil {
+		a.dismissHover()
+	}
 	if skip := a.keys.skipText; skip != "" {
 		a.keys.skipText = ""
 		if strings.EqualFold(s, skip) || skip == "Space" && s == " " {

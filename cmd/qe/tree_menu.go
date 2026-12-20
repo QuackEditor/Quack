@@ -1,12 +1,15 @@
 package main
 
+// Both the file tree and code symbols use the same anchored menu.
 type treeMenu struct {
-	item     entry // An empty path denotes blank space below the tree.
-	x, y     int
-	selected int
-	keyboard bool
-	remote   bool
-	pressed  menuPress
+	symbolDoc *document
+	version   uint64
+	item      entry // An empty path denotes blank space below the tree.
+	x, y      int
+	selected  int
+	keyboard  bool
+	remote    bool
+	pressed   menuPress
 }
 
 type treeAction struct {
@@ -23,6 +26,9 @@ var treeActions = [...]treeAction{
 }
 
 func (m *treeMenu) count() int {
+	if m.symbolDoc != nil {
+		return len(symbolActions)
+	}
 	if m.item.name == "" {
 		return 2
 	}
@@ -36,6 +42,10 @@ func (m *treeMenu) count() int {
 	return len(treeActions) + n
 }
 func (m *treeMenu) action(i int) treeAction {
+	if m.symbolDoc != nil {
+		action := symbolActions[i]
+		return treeAction{action.method, action.name, action.icon}
+	}
 	if m.item.dir && i == m.count()-1 {
 		return treeAction{"search", "Search in Folder", iconSearch}
 	}
@@ -54,22 +64,33 @@ func (a *app) treeMenuLayout() treeMenuLayout {
 	if m.count() > 2 {
 		gaps += 9
 	}
-	if m.count() >= len(treeActions) {
+	if m.symbolDoc == nil && m.count() >= len(treeActions) {
 		gaps += 9
 	}
 	rowH := min(30, (a.h-topBar-gaps-6)/m.count())
 	h := m.count()*rowH + gaps
-	b := box{clamp(m.x, 6, a.w-206), clamp(m.y, topBar, a.h-h-6), 200, h}
+	width := 200
+	if m.symbolDoc != nil {
+		width = min(288, a.w-12)
+	}
+	b := box{clamp(m.x, 6, a.w-width-6), clamp(m.y, topBar, a.h-h-6), width, h}
 	l := treeMenuLayout{panel: b}
 	y := b.y + 6
 	for i := 0; i < m.count(); i++ {
-		if i == 2 || m.action(i).mode == "delete" {
+		if m.divider(i) {
 			y += 9
 		}
 		l.rows[i] = box{b.x + 6, y, b.w - 12, rowH}
 		y += rowH
 	}
 	return l
+}
+
+func (m *treeMenu) divider(i int) bool {
+	if m.symbolDoc != nil {
+		return i == m.count()-1
+	}
+	return i == 2 || m.action(i).mode == "delete"
 }
 
 func (a *app) drawTreeMenu() {
@@ -89,10 +110,12 @@ func (a *app) drawTreeMenu() {
 			a.menuHighlight(r, accent, m.keyboard, int(m.pressed) == i+1)
 			glyph = accent
 		}
-		if action.mode == "rename" || action.mode == "delete" {
+		if m.divider(i) {
 			a.divider(r.x+6, r.y-5, r.w-12)
 		}
-		if action.mode == "rename" {
+		if m.symbolDoc != nil {
+			a.keycap(r.x+r.w-9, r.y+r.h/2, symbolActions[i].shortcut(), a.dim)
+		} else if action.mode == "rename" {
 			a.keycap(r.x+r.w-9, r.y+r.h/2, "F2", a.dim)
 		}
 		a.icon(action.icon, r.x+18, r.y+r.h/2, glyph)
@@ -104,6 +127,12 @@ func (a *app) chooseTreeAction(i int) {
 	m := a.treeMenu
 	a.treeMenu, a.paint = nil, true
 	if i < 0 || i >= m.count() {
+		return
+	}
+	if m.symbolDoc != nil {
+		if a.doc() == m.symbolDoc && m.symbolDoc.version == m.version {
+			a.askLSP(symbolActions[i].id)
+		}
 		return
 	}
 	if m.action(i).mode == "search" {
@@ -136,7 +165,11 @@ func (a *app) treeMenuKey(e event) {
 			a.chooseTreeAction(m.selected)
 		}
 	case "F2":
-		a.chooseTreeAction(2)
+		if m.symbolDoc != nil {
+			a.chooseTreeAction(m.count() - 1)
+		} else {
+			a.chooseTreeAction(2)
+		}
 	}
 	a.paint = true
 }

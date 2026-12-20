@@ -15,6 +15,7 @@ import (
 func TestLSPPreference(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	a := scrollApp()
+	a.current().Name = "file.go"
 	a.win = &window{pixelScale: 1}
 	a.Font = 16
 	a.palette = &themes[0]
@@ -31,7 +32,7 @@ func TestLSPPreference(t *testing.T) {
 		for _, c := range a.picker.all {
 			names[c.name] = true
 		}
-		if names["Disable LSP"] != enabled || names["Enable LSP"] == enabled || names["LSP: Go to Definition"] != enabled || names["LSP: Hover"] != enabled {
+		if names["Disable LSP"] != enabled || names["Enable LSP"] == enabled || names["LSP: Go to Definition"] != enabled || names["LSP: Hover"] || names["LSP: Rename Symbol"] != enabled {
 			t.Fatal("wrong LSP commands")
 		}
 		a.finishCommands(false)
@@ -46,7 +47,7 @@ func TestLSPPreference(t *testing.T) {
 		a.finishCommands(true)
 	}
 	// A stale command cannot start a scan on an old or default configuration.
-	a.runCommand(command{id: lspHover})
+	a.runCommand(command{id: lspDefinition})
 	check(false)
 	path, err := settingsPath()
 	must(t, err)
@@ -87,11 +88,11 @@ func TestLSPDefinition(t *testing.T) {
 	text := "start\r\n\t😀éfunc"
 	d.root = tiny(text)
 	d.saved = d.root
-	a.lspDefinitions([]lspbridge.Location{{Name: a.activeName(), Line: 1, Character: 4}})
+	a.lspLocations(lspbridge.Definition, []lspbridge.Location{{Name: a.activeName(), Line: 1, Character: 4}})
 	if d.main().Head != strings.Index(text, "func") {
 		t.Fatal(d.main())
 	}
-	a.lspDefinitions([]lspbridge.Location{{Name: "../outside.go"}})
+	a.lspLocations(lspbridge.Definition, []lspbridge.Location{{Name: "../outside.go"}})
 	if d != a.doc() || !strings.Contains(a.notice, "outside") {
 		t.Fatal("accepted outside project", a.notice)
 	}
@@ -114,7 +115,7 @@ func TestLSPOnDemand(t *testing.T) {
 echo started >> starts
 while IFS= read -r line; do
   echo "$line" >> requests
-  echo '{"Hover":"func demo()"}'
+  echo '{"Definitions":[{"Name":"file.go","Line":0,"Character":1}]}'
 done
 echo stopped > stopped
 `), 0700))
@@ -133,12 +134,11 @@ echo stopped > stopped
 		}
 	}
 	for i := 0; i < 2; i++ {
-		a.askLSP(lspHover)
+		a.askLSP(lspDefinition)
 		wait(func() bool { a.pollScan(); return a.scanning == nil })
-		if a.picker == nil || a.picker.all[0].name != "func demo()" {
-			t.Fatal("missing hover", a.notice)
+		if a.doc().main().Head != 1 {
+			t.Fatal("missing definition", a.notice)
 		}
-		a.finishCommands(false)
 	}
 	a.runCommand(command{id: toggleLSP})
 	wait(func() bool { _, err := os.Stat(filepath.Join(dir, "stopped")); return err == nil })
@@ -148,5 +148,155 @@ echo stopped > stopped
 	must(t, err)
 	if string(starts) != "started\n" || strings.Count(string(data), `"Text":"draft`) != 2 {
 		t.Fatal("lost draft or did not reuse helper")
+	}
+}
+
+func TestSymbolHoverAndMenu(t *testing.T) {
+	a := scrollApp()
+	a.current().Name = "file.ts"
+	a.focused, a.focus = true, "code"
+	d := a.doc()
+	d.root = tiny("const value = 42\n")
+	d.saved = d.root
+	x, y := a.codeX()+11*a.cw-1, a.editorList().origin()+a.lh/2
+	move := event{kind: evMouse, x: x, y: y}
+	a.mouse(move)
+	if a.lsp != nil {
+		t.Fatal("disabled hover created a client")
+	}
+	a.prefs.EnableLSP = true
+	defer a.stopLSP()
+	a.mouse(move)
+	h := &a.lsp.hover
+	if h.due.IsZero() || h.pending != nil || a.lsp.input != nil {
+		t.Fatal("hover must wait for dwell")
+	}
+	token, anchor, ok := a.symbolAt(x, y)
+	if !ok || token != (cursor{6, 11}) {
+		t.Fatal(token, anchor)
+	}
+	if _, _, ok := a.symbolAt(x+1, y); ok {
+		t.Fatal("space is not a symbol")
+	}
+	if _, _, ok := a.symbolAt(x, y+3*a.lh); ok {
+		t.Fatal("below document")
+	}
+	// Supply a delayed result from the previously hovered token.
+	h.pending = make(chan hoverResult, 1)
+	h.pending <- hoverResult{h.ticket, "old"}
+	a.mouse(event{kind: evMouse, x: a.codeX() + 1, y: y})
+	a.tickHover(time.Now())
+	if h.card != nil || !d.main().empty() || d.main().Head != 0 {
+		t.Fatal("late hover moved the caret or displayed stale text")
+	}
+	h.anchor = anchor
+	h.due = time.Time{}
+	h.pending = make(chan hoverResult, 1)
+	h.pending <- hoverResult{h.ticket, "const value: 42"}
+	a.tickHover(time.Now())
+	if h.card == nil || d.main().Head != 0 {
+		t.Fatal("hover should appear without moving caret")
+	}
+	a.key(event{key: "Escape"})
+	if h.card != nil {
+		t.Fatal("hover survived Escape")
+	}
+	a.mouse(event{kind: evDown, button: 3, x: x, y: y})
+	if a.treeMenu == nil || a.treeMenu.symbolDoc != d || d.main().Head != 6 || a.drag != "" {
+		t.Fatal("right click missed token")
+	}
+	for i, action := range symbolActions {
+		if a.treeMenu.action(i).label != action.name || action.method == lspbridge.Hover {
+			t.Fatal("incorrect symbol menu", action)
+		}
+	}
+	a.treeMenuKey(event{key: "Up"})
+	a.treeMenuKey(event{key: "Return"})
+	if a.picker == nil || a.picker.field.text != "value" || a.treeMenu != nil {
+		t.Fatal("rename did not use clicked symbol")
+	}
+	a.finishCommands(false)
+	a.stopLSP()
+	a.prefs.EnableLSP = false
+	a.mouse(event{kind: evDown, button: 3, x: x, y: y})
+	if a.treeMenu != nil || a.lsp != nil {
+		t.Fatal("disabled symbol menu")
+	}
+}
+
+func TestHoverLinks(t *testing.T) {
+	raw := "```typescript\nfunction f(): string\n```\nSee **`f()`** or [MDN Reference](https://developer.mozilla.org/docs/Foo_(test)) and https://example.com/doc."
+	c := parseHover(raw)
+	if c.text != "function f(): string\nSee f() or MDN Reference and https://example.com/doc." || len(c.links) != 2 {
+		t.Fatal(c.text, c.links)
+	}
+	link := c.links[0]
+	if c.text[link.span.lo():link.span.hi()] != "MDN Reference" || !strings.HasSuffix(link.url, "Foo_(test)") {
+		t.Fatal(link)
+	}
+	for _, url := range []string{"file:///etc/hosts", "command:run", "javascript:void(0)", "https://", "https://name:pw@example.com"} {
+		if len(parseHover("[x]("+url+")").links) != 0 {
+			t.Fatal("unexpected link", url)
+		}
+	}
+}
+
+func TestRenameAcrossDrafts(t *testing.T) {
+	a := scrollApp()
+	a.root = t.TempDir()
+	a.prefs.EnableLSP = true
+	a.Tabs = []*tab{{Name: "one.ts"}}
+	initial := "let a = 1\n"
+	second := "/*😀*/ a\n"
+	for name, text := range map[string]string{"one.ts": initial, "two.ts": second} {
+		must(t, os.WriteFile(filepath.Join(a.root, name), []byte(text), 0600))
+	}
+	must(t, a.loadTab(a.current()))
+	defer func() {
+		for _, tab := range a.Tabs {
+			tab.doc.close()
+		}
+	}()
+	a.doc().apply([]change{{0, 0, "// draft\n"}}, false)
+	s, err := a.lspSnapshot(lspbridge.Rename, 13, "answer")
+	must(t, err)
+	file := func(name string, row, col int) renameFile {
+		info, err := os.Stat(filepath.Join(a.root, name))
+		must(t, err)
+		e := lspbridge.TextEdit{NewText: "answer"}
+		e.Range.Start = lspbridge.Position{Line: row, Character: col}
+		e.Range.End = lspbridge.Position{Line: row, Character: col + 1}
+		return renameFile{name, info, []lspbridge.TextEdit{e}}
+	}
+	before := a.doc().root
+	first := file("one.ts", 1, 4)
+	for _, bad := range []renameFile{file("two.ts", 0, 3), file("two.ts", 0, 88), file("two.ts", 1, 3)} {
+		if a.applyRename(s, []renameFile{first, bad}) == nil || a.doc().root != before || len(a.Tabs) != 1 {
+			t.Fatal("partial rename on invalid UTF-16 position")
+		}
+	}
+	f := file("two.ts", 0, 7)
+	must(t, a.applyRename(s, []renameFile{first, f}))
+	if len(a.Tabs) != 2 || !a.doc().dirty() {
+		t.Fatal("missing second draft")
+	}
+	for _, tab := range a.Tabs {
+		d := tab.doc
+		if !strings.Contains(string(d.root.read(0, d.root.len())), "answer") || len(d.carets) != 1 {
+			t.Fatal(tab.Name)
+		}
+		raw, err := os.ReadFile(filepath.Join(a.root, tab.Name))
+		must(t, err)
+		if strings.Contains(string(raw), "answer") {
+			t.Fatal("rename saved without user action")
+		}
+		d.history(false)
+	}
+	if a.doc().root != before || a.Tabs[1].doc.dirty() {
+		t.Fatal("undo lost existing edits")
+	}
+	a.doc().apply([]change{{0, 0, "x"}}, false)
+	if a.applyRename(s, []renameFile{first, f}) == nil {
+		t.Fatal("stale rename applied")
 	}
 }

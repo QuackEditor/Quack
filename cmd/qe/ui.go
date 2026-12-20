@@ -461,6 +461,9 @@ func (a *app) render() {
 		a.drawStatus()
 		a.overlay()
 		a.drawSaveHint()
+		if a.lsp != nil {
+			a.drawHover()
+		}
 		if a.status.menu {
 			a.drawIndentMenu()
 		}

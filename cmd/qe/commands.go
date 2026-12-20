@@ -108,7 +108,10 @@ const (
 	toSpaces
 	toggleLSP
 	lspDefinition
-	lspHover
+	lspTypeDefinition
+	lspImplementation
+	lspReferences
+	lspRename
 )
 
 type modifiers uint8
@@ -266,6 +269,15 @@ func (c command) available(d *document) bool {
 }
 
 func (a *app) commandKey(e event) bool {
+	if a.prefs.EnableLSP && a.focus == "code" && (e.key == "F12" || e.key == "F2" && e.ctrl) && a.lspAvailable() {
+		for _, action := range symbolActions {
+			k := action.event()
+			if e.key == k.key && e.ctrl == k.ctrl && e.alt == k.alt && e.shift == k.shift {
+				a.askLSP(action.id)
+				return true
+			}
+		}
+	}
 	if e.ctrl && e.shift && !e.alt && e.key == "P" {
 		a.openCommands()
 		return true
@@ -325,7 +337,7 @@ func (a *app) runCommand(c command) {
 			a.message("LSP disabled")
 		}
 		a.applyPreferences(p, false)
-	case lspDefinition, lspHover:
+	case lspDefinition, lspTypeDefinition, lspImplementation, lspReferences, lspRename:
 		a.askLSP(c.id)
 	case existingKey:
 		a.shortcutAction(c.event())

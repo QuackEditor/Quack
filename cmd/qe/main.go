@@ -168,6 +168,9 @@ func run(ready *os.File) error {
 			case evQuit:
 				a.quit = true
 			case evWindow:
+				if a.lsp != nil {
+					a.dismissHover()
+				}
 				a.arrow.input(ev)
 				a.paint = true
 				switch ev.button {

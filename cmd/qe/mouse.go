@@ -153,6 +153,9 @@ func (a *app) blurSearch() {
 }
 
 func (a *app) mouse(e event) {
+	if a.lsp != nil && a.hoverMouse(e) {
+		return
+	}
 	if e.kind == evDown {
 		a.macros.replay = nil
 	}
@@ -324,6 +327,9 @@ func (a *app) mouse(e event) {
 		icon := cursorArrow
 		hit, virtual := a.gutterHit(x, y)
 		region := a.editorRegion(x, y)
+		if a.prefs.EnableLSP && region == editorText && a.drag == "" {
+			a.scheduleHover(x, y)
+		}
 		switch {
 		case a.drag == "select":
 			icon = cursorText
@@ -541,6 +547,19 @@ func (a *app) mouse(e event) {
 		}
 		a.drag = "select"
 		return
+	}
+	if a.prefs.EnableLSP && (e.button == 3 || e.button == 1 && e.ctrl && !e.shift && !e.alt) && a.lspAvailable() {
+		if token, _, ok := a.symbolAt(x, y); ok {
+			d.rememberSelection()
+			d.set(point(token.lo()))
+			a.block = boxSelection{}
+			if e.button == 3 {
+				a.treeMenu = &treeMenu{x: x, y: y, selected: -1, symbolDoc: d, version: d.version}
+			} else {
+				a.askLSP(lspDefinition)
+			}
+			return
+		}
 	}
 	pos := a.at(x, y)
 	d.rememberSelection()

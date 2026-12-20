@@ -61,7 +61,7 @@ func TestLocationsAndHover(t *testing.T) {
 			t.Fatal(d, err)
 		}
 	}
-	if p := endPosition("line\r\n\t😀é"); p != (position{1, 4}) {
+	if p := endPosition("line\r\n\t😀é"); p != (position{Line: 1, Character: 4}) {
 		t.Fatal(p)
 	}
 	for input, want := range map[string]string{
@@ -172,5 +172,30 @@ func TestIdleExit(t *testing.T) {
 	case <-done:
 	case <-time.After(5 * time.Second):
 		t.Fatal("helper did not exit after idle timeout")
+	}
+}
+
+func TestWorkspaceEdits(t *testing.T) {
+	root := t.TempDir()
+	uri := fileURI(filepath.Join(root, "main.ts"))
+	s := server{drafts: map[string]openDraft{uri: {version: 2}}}
+	edit := `{"range":{"start":{"line":2,"character":4},"end":{"line":2,"character":9}},"newText":"answer"}`
+	for _, format := range []string{
+		`{"changes":{%q:[%s]}}`,
+		`{"documentChanges":[{"textDocument":{"uri":%q,"version":2},"edits":[%s]}]}`,
+	} {
+		m, err := s.workspaceEdits(root, []byte(fmt.Sprintf(format, uri, edit)))
+		if err != nil || len(m["main.ts"]) != 1 || m["main.ts"][0].NewText != "answer" || m["main.ts"][0].Range.End.Character != 9 {
+			t.Fatal(m, err)
+		}
+	}
+	for _, input := range []string{
+		`{"documentChanges":[{"kind":"delete","uri":"file:///bad"}]}`,
+		fmt.Sprintf(`{"documentChanges":[{"textDocument":{"uri":%q,"version":1},"edits":[%s]}]}`, uri, edit),
+		fmt.Sprintf(`{"changes":{%q:[%s],"file:///outside.ts":[%s]}}`, uri, edit, edit),
+	} {
+		if _, err := s.workspaceEdits(root, []byte(input)); err == nil {
+			t.Fatal("unsafe workspace edit", input)
+		}
 	}
 }

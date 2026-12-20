@@ -13,10 +13,7 @@ import (
 	"qe/internal/lspbridge"
 )
 
-type position struct {
-	Line      int `json:"line"`
-	Character int `json:"character"`
-}
+type position = lspbridge.Position
 
 // LSP defaults to UTF-16. Tabs count as one unit and astral runes as two.
 func endPosition(text string) (p position) {
@@ -60,8 +57,9 @@ func (s *server) initialize(ctx context.Context) error {
 		"rootUri":          s.folder["uri"],
 		"workspaceFolders": []any{s.folder},
 		"capabilities": map[string]any{
+			"workspace": map[string]any{"workspaceEdit": map[string]bool{"documentChanges": true}},
 			"textDocument": map[string]any{
-				"hover":      map[string]any{"contentFormat": []string{"plaintext", "markdown"}},
+				"hover":      map[string]any{"contentFormat": []string{"markdown", "plaintext"}},
 				"definition": map[string]bool{"linkSupport": true},
 			},
 		},
@@ -93,33 +91,107 @@ func (s *server) initialize(ctx context.Context) error {
 	return s.notify("initialized", struct{}{})
 }
 
-// Keep just the last requested draft open. There is no edit stream.
+type openDraft struct {
+	text    string
+	version int
+}
+
+// Close overlays when their tabs are saved or closed. A rename can refer
+// to several open, unsaved files, so they must share a server snapshot.
+func (s *server) syncWorkspace(root string, q lspbridge.Request) error {
+	_, group := lspbridge.Language(q.Name)
+	drafts := map[string]openDraft{}
+	for name, text := range q.Drafts {
+		_, g := lspbridge.Language(name)
+		if !filepath.IsLocal(name) || g != group || len(text) > lspbridge.MaxDocument {
+			return errors.New("invalid related draft")
+		}
+		drafts[fileURI(filepath.Join(root, name))] = openDraft{text: text}
+	}
+	drafts[fileURI(filepath.Join(root, q.Name))] = openDraft{text: q.Text}
+	for uri := range s.drafts {
+		if _, ok := drafts[uri]; !ok {
+			if err := s.notify("textDocument/didClose", map[string]any{"textDocument": map[string]string{"uri": uri}}); err != nil {
+				return err
+			}
+			delete(s.drafts, uri)
+		}
+	}
+	for uri, d := range drafts {
+		lang, _ := lspbridge.Language(localFile(root, uri))
+		if err := s.syncDraft(uri, lang, d.text); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (s *server) syncDraft(uri, language, text string) error {
-	if s.uri == uri && s.text == text {
+	if s.drafts == nil {
+		s.drafts = make(map[string]openDraft)
+	}
+	prev, open := s.drafts[uri]
+	if open && prev.text == text {
 		return nil
 	}
 	s.version++
 	doc := map[string]any{"uri": uri, "version": s.version}
 	var err error
-	if s.uri == uri {
+	if open {
 		change := map[string]any{"text": text}
 		if s.incremental {
-			change["range"] = map[string]position{"start": {}, "end": endPosition(s.text)}
+			change["range"] = map[string]position{"start": {}, "end": endPosition(prev.text)}
 		}
 		err = s.notify("textDocument/didChange", map[string]any{"textDocument": doc, "contentChanges": []any{change}})
 	} else {
-		if s.uri != "" {
-			if err = s.notify("textDocument/didClose", map[string]any{"textDocument": map[string]string{"uri": s.uri}}); err != nil {
-				return err
-			}
-		}
 		doc["languageId"], doc["text"] = language, text
 		err = s.notify("textDocument/didOpen", map[string]any{"textDocument": doc})
 	}
 	if err == nil {
-		s.uri, s.text = uri, text
+		s.drafts[uri] = openDraft{text, s.version}
 	}
 	return err
+}
+
+func (s *server) workspaceEdits(root string, result json.RawMessage) (map[string][]lspbridge.TextEdit, error) {
+	var work struct {
+		Changes         map[string][]lspbridge.TextEdit
+		DocumentChanges []struct {
+			Kind         string
+			TextDocument struct {
+				URI     string
+				Version *int
+			}
+			Edits []lspbridge.TextEdit
+		}
+	}
+	if err := json.Unmarshal(result, &work); err != nil {
+		return nil, err
+	}
+	edits := make(map[string][]lspbridge.TextEdit)
+	for _, change := range work.DocumentChanges {
+		doc := change.TextDocument
+		if change.Kind != "" || doc.URI == "" {
+			return nil, errors.New("rename requires unsupported file operations")
+		}
+		if doc.Version != nil && *doc.Version != s.drafts[doc.URI].version {
+			return nil, errors.New("server returned a stale rename")
+		}
+		if work.Changes == nil {
+			work.Changes = make(map[string][]lspbridge.TextEdit)
+		}
+		work.Changes[doc.URI] = append(work.Changes[doc.URI], change.Edits...)
+	}
+	for uri, list := range work.Changes {
+		name := localFile(root, uri)
+		if name == "" {
+			return nil, errors.New("rename would edit outside this project")
+		}
+		if len(list) > 0 {
+			edits[name] = append(edits[name], list...)
+		}
+	}
+	return edits, nil
 }
 
 func definitions(root string, result json.RawMessage) ([]lspbridge.Location, error) {

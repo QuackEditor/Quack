@@ -68,7 +68,7 @@ type server struct {
 	done        chan struct{}
 	next        int
 	folder      map[string]string
-	uri, text   string
+	drafts      map[string]openDraft
 	version     int
 	incremental bool
 }

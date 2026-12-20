@@ -20,26 +20,17 @@ import (
 )
 
 func (p *project) languageFor(name string) (language, command string, args []string) {
-	switch strings.ToLower(filepath.Ext(name)) {
-	case ".go":
-		return "go", "gopls", nil
-	case ".rs":
-		return "rust", "rust-analyzer", nil
-	case ".py", ".pyi", ".pyw":
-		return "python", "pyright-langserver", []string{"--stdio"}
-	case ".c":
-		return "c", "clangd", nil
-	case ".h", ".cc", ".cpp", ".cxx", ".hh", ".hpp", ".hxx":
-		return "cpp", "clangd", nil
-	case ".ts", ".mts", ".cts":
-		language = "typescript"
-	case ".tsx":
-		language = "typescriptreact"
-	case ".js", ".mjs", ".cjs":
-		language = "javascript"
-	case ".jsx":
-		language = "javascriptreact"
-	default:
+	language, group := lspbridge.Language(name)
+	switch group {
+	case "go":
+		return language, "gopls", nil
+	case "rust":
+		return language, "rust-analyzer", nil
+	case "python":
+		return language, "pyright-langserver", []string{"--stdio"}
+	case "cpp":
+		return language, "clangd", nil
+	case "":
 		return "", "", nil
 	}
 	// TypeScript 7 ships its own LSP server. Prefer the project's version
@@ -91,7 +82,13 @@ func (p *project) query(ctx context.Context, q lspbridge.Request) (r lspbridge.R
 	if !filepath.IsLocal(q.Name) || len(q.Text) > lspbridge.MaxDocument || q.Offset < 0 || q.Offset > len(q.Text) || !utf8.ValidString(q.Text[:q.Offset]) {
 		return r, errors.New("invalid draft or cursor")
 	}
-	if q.Action != lspbridge.Definition && q.Action != lspbridge.Hover {
+	switch q.Action {
+	case lspbridge.Hover, lspbridge.Definition, lspbridge.TypeDefinition, lspbridge.Implementation, lspbridge.References:
+	case lspbridge.Rename:
+		if strings.TrimSpace(q.NewName) == "" {
+			return r, errors.New("empty symbol name")
+		}
+	default:
 		return r, errors.New("unsupported action")
 	}
 	language, command, args := p.languageFor(q.Name)
@@ -125,22 +122,32 @@ func (p *project) query(ctx context.Context, q lspbridge.Request) (r lspbridge.R
 		}
 	}
 	uri := fileURI(filepath.Join(p.root, q.Name))
-	if err = p.active.syncDraft(uri, language, q.Text); err != nil {
+	if err = p.active.syncWorkspace(p.root, q); err != nil {
 		p.close()
 		return r, err
 	}
-	result, err := p.active.lookup(ctx, "textDocument/"+q.Action, map[string]any{
+	params := map[string]any{
 		"textDocument": map[string]string{"uri": uri},
 		"position":     endPosition(q.Text[:q.Offset]),
-	}, starting && language == "rust")
+	}
+	switch q.Action {
+	case lspbridge.References:
+		params["context"] = map[string]bool{"includeDeclaration": true}
+	case lspbridge.Rename:
+		params["newName"] = q.NewName
+	}
+	result, err := p.active.lookup(ctx, "textDocument/"+q.Action, params, starting && language == "rust" && q.Action != lspbridge.Rename)
 	if err != nil {
 		p.close()
 		return r, err
 	}
-	if q.Action == lspbridge.Definition {
-		r.Definitions, err = definitions(p.root, result)
-	} else {
+	switch q.Action {
+	case lspbridge.Hover:
 		r.Hover, err = hover(result)
+	case lspbridge.Rename:
+		r.Edits, err = p.active.workspaceEdits(p.root, result)
+	default:
+		r.Definitions, err = definitions(p.root, result)
 	}
 	return r, err
 }

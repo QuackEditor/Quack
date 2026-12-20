@@ -110,7 +110,10 @@ func (a *app) extendSelection(s scrollList) {
 	at := a.at(a.mx, y)
 	if d.binary() {
 		d.selectBytes(a.grab, at)
+	} else if a.block.active {
+		a.rectangle(min(d.root.lines()-1, a.changes.open.sourceLine(s.index(y))), a.columnAt(a.mx))
 	} else {
+		d.cursorView = cursorIndex{}
 		d.carets[len(d.carets)-1].Head = at
 	}
 }
@@ -505,6 +508,16 @@ func (a *app) mouse(e event) {
 		return
 	}
 	pos := a.at(x, y)
+	d.rememberSelection()
+	d.cursorView = cursorIndex{}
+	a.block = boxSelection{}
+	if e.alt && e.shift && e.button == 1 {
+		row, col := d.root.prefix(pos).lines, a.columnAt(x)
+		a.block = boxSelection{true, row, col, -1, -1}
+		a.rectangle(row, col)
+		a.drag = "select"
+		return
+	}
 	if e.clicks >= 3 || x < a.codeX()-8 {
 		line := d.root.prefix(pos).lines
 		d.set(cursor{d.root.start(line), d.root.start(line + 1)})

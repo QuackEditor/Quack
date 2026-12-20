@@ -28,6 +28,8 @@ type revision struct {
 	carets []cursor
 }
 type document struct {
+	movements   []cursorStep
+	autoPair    int
 	cursorView  cursorIndex
 	path        string
 	src         *source
@@ -163,6 +165,8 @@ func (d *document) history(redo bool) {
 		d.carets = unpackCursors(prev.packed)
 	}
 	d.cursorView = cursorIndex{}
+	d.autoPair = 0
+	d.movements = nil
 	d.version++
 	d.lastType = time.Time{}
 }
@@ -220,6 +224,8 @@ func (d *document) apply(ops []change, typing bool) {
 	d.cursorView = cursorIndex{}
 	d.trackMapEdit(old, valid)
 	d.carets = next
+	d.autoPair = 0
+	d.movements = nil
 	d.version++
 }
 
@@ -253,6 +259,20 @@ func (d *document) typeText(s string, pair bool) {
 	t := d.root
 	ops := make([]change, 0, len(d.carets))
 	back := 0
+	auto := false
+	if pair && len(s) == 1 && len(d.carets) > 1 {
+		if i := strings.Index("([{'\"\x60", s); i >= 0 {
+			end := string(")]}'\"\x60"[i])
+			for _, c := range d.carets {
+				ops = append(ops, change{c.lo(), c.hi(), s + string(t.read(c.lo(), c.hi())) + end})
+			}
+			d.applyCarets(ops, false)
+			for j, c := range d.carets {
+				d.carets[j] = point(c.Head - 1)
+			}
+			return
+		}
+	}
 	if pair && len(s) == 1 && len(d.carets) == 1 {
 		c := d.main()
 		const closers = ")]}'\"\x60"
@@ -263,6 +283,7 @@ func (d *document) typeText(s string, pair bool) {
 		if i := strings.Index("([{'\"\x60", s); i >= 0 {
 			end := string(closers[i])
 			if !c.empty() || c.Head == t.len() || strings.ContainsRune(" \t\r\n)}],;", rune(t.at(c.Head))) {
+				auto = c.empty()
 				s += string(t.read(c.lo(), c.hi())) + end
 				back = 1
 			}
@@ -289,6 +310,9 @@ func (d *document) typeText(s string, pair bool) {
 	d.applyCarets(ops, pair && back == 0 && s != "\n")
 	if back > 0 {
 		d.set(point(d.main().Head - back))
+		if auto {
+			d.autoPair = d.main().Head
+		}
 	}
 }
 func word(c rune) bool { return c == '_' || unicode.IsLetter(c) || unicode.IsDigit(c) }
@@ -360,6 +384,9 @@ func (d *document) erase(back, byWord bool) {
 				if byWord {
 					a = wordLeft(t, a)
 				} else {
+					if a != 0 && a == d.autoPair && len(d.carets) == 1 {
+						b = t.next(b)
+					}
 					a = t.prev(a)
 				}
 			} else if byWord {

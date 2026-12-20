@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 type commandID int
@@ -68,6 +69,16 @@ const (
 	skipMatch
 	replaceSelection
 	findHex
+	allMatches
+	growSelection
+	shrinkSelection
+	undoMovement
+	subLeft
+	subRight
+	subSelectLeft
+	subSelectRight
+	toTabs
+	toSpaces
 )
 
 type modifiers uint8
@@ -158,6 +169,16 @@ var commands = []command{
 	{"Close Other Saved Tabs", "", 0, closeSaved},
 	{"Close Tab", "W", ctrl, existingKey},
 	{"Open Settings", ",", ctrl, existingKey},
+	{"Select All Occurrences", "D", ctrl | alt, allMatches},
+	{"Expand Selection", "Right", alt | shift, growSelection},
+	{"Shrink Selection", "Left", alt | shift, shrinkSelection},
+	{"Undo Cursor Movement", "U", ctrl | shift, undoMovement},
+	{"Move to Previous Subword", "Left", ctrl | alt, subLeft},
+	{"Move to Next Subword", "Right", ctrl | alt, subRight},
+	{"Select to Previous Subword", "Left", ctrl | alt | shift, subSelectLeft},
+	{"Select to Next Subword", "Right", ctrl | alt | shift, subSelectRight},
+	{"Convert Indentation to Tabs", "", 0, toTabs},
+	{"Convert Indentation to Spaces", "", 0, toSpaces},
 }
 
 func (c command) event() event {
@@ -238,6 +259,27 @@ func (a *app) runCommand(c command) {
 	switch c.id {
 	case existingKey:
 		a.shortcutAction(c.event())
+	case allMatches:
+		a.allOccurrences()
+	case growSelection:
+		a.expandSelection()
+	case shrinkSelection, undoMovement:
+		if d.restoreSelection() {
+			a.reveal()
+		} else {
+			a.message("No previous selection")
+		}
+	case subLeft, subRight, subSelectLeft, subSelectRight:
+		d.rememberSelection()
+		for i, cursor := range d.carets {
+			cursor.Head = d.root.subword(cursor.Head, c.id == subRight || c.id == subSelectRight)
+			if c.id == subLeft || c.id == subRight {
+				cursor.Anchor = cursor.Head
+			}
+			d.carets[i] = cursor
+		}
+		d.lastType = time.Time{}
+		a.reveal()
 	case tabNumber:
 		n, _ := strconv.Atoi(c.key)
 		a.switchTab(n - 1)
@@ -325,6 +367,7 @@ func (a *app) runCommand(c command) {
 	case openCopied:
 		a.openLocation(clipboard())
 	case swapEnds:
+		d.rememberSelection()
 		for i, cur := range d.carets {
 			d.carets[i] = cursor{cur.Head, cur.Anchor}
 		}
@@ -357,7 +400,10 @@ func (a *app) runCommand(c command) {
 		case addAbove, addBelow:
 			err = d.addCursor(c.id == addAbove)
 		case splitSelection:
+			d.rememberSelection()
 			err = d.splitLines()
+		case toSpaces, toTabs:
+			err = d.convertIndent(c.id == toTabs)
 		case trimSpaces:
 			err = d.trimTrailing()
 		case pasteLines:

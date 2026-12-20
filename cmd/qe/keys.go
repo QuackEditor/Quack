@@ -294,6 +294,7 @@ func (a *app) modalKey(e event) bool {
 }
 func (a *app) navigate(e event) {
 	d := a.doc()
+	d.rememberSelection()
 	t := d.root
 	d.lastType = time.Time{}
 	for i, c := range d.carets {
@@ -510,6 +511,7 @@ func (a *app) shortcutAction(e event) {
 			if d.binary() {
 				d.set(point(d.hexOffset()))
 			} else {
+				d.rememberSelection()
 				d.set(point(d.main().Head))
 			}
 		}
@@ -585,6 +587,7 @@ func (a *app) shortcutAction(e event) {
 	if d.binary() {
 		switch {
 		case e.ctrl && k == "A":
+			d.rememberSelection()
 			d.set(cursor{0, d.root.len()})
 		case e.ctrl && (k == "Z" || k == "Y"):
 			version := d.version
@@ -629,6 +632,7 @@ func (a *app) shortcutAction(e event) {
 				a.notify(iconWarning, err.Error())
 			}
 		case "D":
+			d.rememberSelection()
 			if err := d.nextOccurrence(); err != nil {
 				a.notify(iconWarning, err.Error())
 			}

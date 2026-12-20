@@ -23,6 +23,7 @@ type entry struct {
 }
 
 type app struct {
+	block boxSelection
 	*session
 	*painter
 	prefs                      preferences

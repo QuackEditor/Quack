@@ -150,6 +150,16 @@ func TestFieldEditingAcrossHosts(t *testing.T) {
 			if f.anchor != 0 || f.at != len("my.view.ts") {
 				t.Fatal("triple click", f)
 			}
+			a.mouse(event{kind: evDown, button: 1, clicks: 2, x: b.x + 1 + 8*4, y: b.y + 4})
+			a.mouse(event{kind: evMouse, x: b.x + 1 + 8*8, y: b.y + 4})
+			if f.anchor != 3 || f.at != 10 {
+				t.Fatal("extend word drag", f)
+			}
+			a.mouse(event{kind: evMouse, x: b.x + 1 + 8, y: b.y + 4})
+			a.mouse(event{kind: evUp, button: 1, x: b.x + 1 + 8, y: b.y + 4})
+			if f.anchor != 7 || f.at != 0 || a.drag != "" {
+				t.Fatal("reverse word drag", f)
+			}
 			a.mouse(event{kind: evDown, button: 1, clicks: 1, x: b.x + 1 + 8, y: b.y + 4})
 			a.mouse(event{kind: evMouse, x: b.x + 1 + 8*5, y: b.y + b.h + 35})
 			a.mouse(event{kind: evUp, button: 1, x: b.x + 1 + 8*5, y: b.y + b.h + 35})

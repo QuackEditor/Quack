@@ -73,6 +73,8 @@ type app struct {
 	minimap                    minimap
 	mx, my                     int
 	drag                       string
+	dragUnit                   selectionUnit
+	dragStart                  cursor
 	selectionFrame             time.Time
 	arrow                      arrowMotion
 	wheel, horizontal          wheelMotion

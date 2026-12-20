@@ -142,12 +142,12 @@ func (i *input) key(e event) {
 		if a == b {
 			if e.key == "Backspace" {
 				if e.ctrl {
-					a = runStart(i, i.prev(a))
+					a = runStart(i, i.prev(a), 0)
 				} else {
 					a = i.prev(a)
 				}
 			} else if e.ctrl {
-				b = runEnd(i, b)
+				b = runEnd(i, b, i.len())
 			} else {
 				b = i.next(b)
 			}
@@ -166,17 +166,18 @@ func (i *input) key(e event) {
 // Click coordinates are relative to the same padded text box used to draw.
 func (a *app) clickInput(f *input, r box, e event) {
 	f.lastType = time.Time{}
-	a.inputPos(f, e.x-r.x-1)
-	switch {
-	case e.clicks >= 3:
+	if e.clicks >= 3 {
 		f.selectAll()
-	case e.clicks == 2:
-		c := wordAt(f, f.at)
-		f.anchor, f.at = c.Anchor, c.Head
-	default:
-		if !e.shift {
-			f.anchor = f.at
-		}
-		a.drag, a.grab = "input", r.x+1
+		return
+	}
+	a.drag, a.grab = "input", r.x+1
+	a.dragUnit = dragChars
+	if e.clicks == 2 {
+		a.dragUnit = dragWords
+	}
+	a.dragStart = a.inputHit(f, e.x-a.grab)
+	f.at = a.dragStart.Head
+	if !e.shift || a.dragUnit == dragWords {
+		f.anchor = a.dragStart.Anchor
 	}
 }

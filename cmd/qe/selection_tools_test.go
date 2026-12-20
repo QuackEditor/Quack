@@ -4,7 +4,115 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
+
+func TestMultiClickDrag(t *testing.T) {
+	a := scrollApp()
+	a.h = 480
+	d := a.doc()
+	d.root = tiny("α_1 += beta;  two\r\nnext word\r\n\r\nlast")
+	s := a.editorList()
+	mouse := func(kind, clicks, col, line int) {
+		a.mouse(event{kind: kind, button: 1, clicks: clicks,
+			x: a.codeX() + (col+1)*a.cw - 1, y: s.origin() + line*a.lh + 2})
+	}
+	check := func(want string, backward bool) {
+		t.Helper()
+		if got, c := d.selection(), d.main(); got != want || (c.Head < c.Anchor) != backward {
+			t.Fatalf("got %q at %v, want %q (backward %v)", got, c, want, backward)
+		}
+	}
+	mouse(evDown, 2, 8, 0)
+	check("beta", false)
+	mouse(evMouse, 0, 10, 0)
+	check("beta", false)
+	mouse(evMouse, 0, 11, 0)
+	check("beta;", false)
+	mouse(evMouse, 0, 14, 0)
+	check("beta;  two", false)
+	mouse(evMouse, 0, 5, 0)
+	check("+= beta", true)
+	mouse(evMouse, 0, 2, 0)
+	check("α_1 += beta", true)
+	mouse(evMouse, 0, 7, 0)
+	check("beta", false)
+	mouse(evMouse, 0, 1, 1)
+	check("beta;  two\r\nnext", false)
+	mouse(evUp, 2, 1, 1)
+	mouse(evMouse, 0, 0, 3)
+	check("beta;  two\r\nnext", false)
+
+	mouse(evDown, 3, 5, 1)
+	check("next word\r\n", false)
+	mouse(evMouse, 0, 20, 2)
+	check("next word\r\n\r\n", false)
+	mouse(evMouse, 0, 0, 3)
+	check("next word\r\n\r\nlast", false)
+	mouse(evMouse, 0, 2, 0)
+	check("α_1 += beta;  two\r\nnext word\r\n", true)
+	mouse(evMouse, 0, 0, 1)
+	check("next word\r\n", false)
+	mouse(evUp, 3, 0, 1)
+	mouse(evDown, 1, 0, 0)
+	mouse(evMouse, 0, 1, 0)
+	check("_", false)
+}
+
+func TestMultiClickDragScroll(t *testing.T) {
+	for _, clicks := range []int{2, 3} {
+		a := scrollApp()
+		d := a.doc()
+		d.root = tiny(strings.Repeat("one two three\n", 100))
+		s := a.editorList()
+		x := a.codeX() + 5*a.cw
+		a.mouse(event{kind: evDown, button: 1, clicks: clicks, x: x, y: s.origin() + 1})
+		a.mouse(event{kind: evMouse, x: x, y: a.h + 100})
+		now := time.Now()
+		a.animateScroll(now)
+		a.animateScroll(now.Add(50 * time.Millisecond))
+		row := s.index(s.top() + s.height - 1)
+		want := cursor{4, d.root.start(row) + 7}
+		if clicks == 3 {
+			want = cursor{0, d.root.start(row + 1)}
+		}
+		if s.offset() == 0 || d.main() != want {
+			t.Fatalf("%d clicks after scrolling got %v, want %v", clicks, d.main(), want)
+		}
+	}
+}
+
+func TestWordDragTabs(t *testing.T) {
+	a := scrollApp()
+	d := a.doc()
+	d.indent.Size = 4
+	d.root = tiny("first\n\tword\t\n\nnext")
+	y := a.editorList().origin() + a.lh + 2
+	a.mouse(event{kind: evDown, button: 1, clicks: 2, x: a.codeX() + 2*a.cw, y: y})
+	if got := d.selection(); got != "\t" {
+		t.Fatal("tab selected neighboring lines", got)
+	}
+	a.mouse(event{kind: evMouse, x: a.codeX() + 9*a.cw, y: y})
+	if got := d.selection(); got != "\tword\t" {
+		t.Fatal("trailing tab selected neighboring lines", got)
+	}
+}
+
+func TestTripleClickHexDrag(t *testing.T) {
+	a := binaryApp(t, strings.Repeat("\x00", 101))
+	d := a.doc()
+	s := a.editorList()
+	x, y := a.hexGrid().hexX(2), s.origin()+1
+	a.mouse(event{kind: evDown, button: 1, clicks: 3, x: x, y: y + a.lh})
+	a.mouse(event{kind: evMouse, x: x, y: y + (s.count-1)*a.lh})
+	if d.main() != (cursor{d.hexCols, d.root.len()}) {
+		t.Fatal("partial last row", d.main())
+	}
+	a.mouse(event{kind: evMouse, x: x, y: y})
+	if d.main() != (cursor{2 * d.hexCols, 0}) {
+		t.Fatal("reverse hex row drag", d.main())
+	}
+}
 
 func TestNewSelectionCommands(t *testing.T) {
 	a := previewApp(t)

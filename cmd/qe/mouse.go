@@ -4,6 +4,23 @@ import "time"
 
 const splitGrab = 3
 
+type selectionUnit uint8
+
+const (
+	dragChars selectionUnit = iota
+	dragWords
+	dragLines
+)
+
+// Keep both edges of the original token or line. Crossing it switches
+// the fixed edge without dropping any of the initial selection.
+func (start cursor) through(target cursor) cursor {
+	if target.Anchor < start.Anchor {
+		return cursor{start.Head, target.Anchor}
+	}
+	return cursor{start.Anchor, max(start.Head, target.Head)}
+}
+
 // Menu IDs start at one. Zero is the space between items.
 type menuPress int
 
@@ -148,35 +165,82 @@ func (a *app) selectionAt(x, y int) cursor {
 	return cursor{}
 }
 
+func (a *app) startSpanDrag(unit selectionUnit, x, y int) {
+	a.drag, a.dragUnit = "select", unit
+	a.dragStart = a.dragSpan(a.editorList(), x, y)
+	a.doc().set(a.dragStart)
+}
+
+func (a *app) dragSpan(s scrollList, x, y int) cursor {
+	d := a.doc()
+	t := d.root
+	row := s.index(y)
+	if d.binary() {
+		start := min(row, s.count-1) * d.hexCols
+		return cursor{start, min(start+d.hexCols, t.len())}
+	}
+	line := min(a.changes.open.sourceLine(row), t.lines()-1)
+	start := t.start(line)
+	if a.dragUnit == dragLines {
+		return cursor{start, t.start(line + 1)}
+	}
+	end := t.end(line)
+	if start == end {
+		return point(start)
+	}
+	// Target the painted character, even on the right half of a glyph
+	// or inside a tab. A whitespace run stops at the line boundary.
+	col := a.columnAt(x - a.cw/2)
+	at := t.prev(t.offset(line, col+1, d.indent.size()))
+	return cursor{runStart(t, at, start), runEnd(t, at, end)}
+}
+
 // Outside the pane, keep the endpoint on the visible edge at the
 // pointer's actual column. Distance beyond the edge sets scroll speed.
 func (a *app) extendSelection(s scrollList) {
 	d := a.doc()
 	y := clamp(a.my, s.top(), s.top()+s.height-1)
-	at := a.at(a.mx, y)
-	if d.binary() {
-		d.selectBytes(a.grab, at)
+	if a.dragUnit != dragChars {
+		d.cursorView = cursorIndex{}
+		d.carets[len(d.carets)-1] = a.dragStart.through(a.dragSpan(s, a.mx, y))
+	} else if d.binary() {
+		d.selectBytes(a.grab, a.at(a.mx, y))
 	} else if a.block.active {
 		a.rectangle(min(d.root.lines()-1, a.changes.open.sourceLine(s.index(y))), a.columnAt(a.mx))
 	} else {
 		d.cursorView = cursorIndex{}
-		d.carets[len(d.carets)-1].Head = at
+		d.carets[len(d.carets)-1].Head = a.at(a.mx, y)
 	}
 }
 
-func (a *app) inputPos(f *input, x int) {
+func (a *app) inputHit(f *input, x int) cursor {
 	pos := 0
 	x += f.scroll.pixels(1)
 	face := &a.files
 	for pos < len(f.text) {
 		n, w := a.labelUnit(face, f.text[pos:])
-		if x < w/2 {
+		if x < w/2 || a.dragUnit == dragWords && x < w {
 			break
 		}
 		x -= w
 		pos += n
 	}
-	f.at = pos
+	if a.dragUnit == dragWords {
+		if pos == len(f.text) {
+			pos = f.prev(pos)
+		}
+		return cursor{runStart(f, pos, 0), runEnd(f, pos, f.len())}
+	}
+	return point(pos)
+}
+
+func (a *app) dragInput(f *input, x int) {
+	c := a.inputHit(f, x-a.grab)
+	if a.dragUnit == dragWords {
+		c = a.dragStart.through(c)
+		f.anchor = c.Anchor
+	}
+	f.at = c.Head
 }
 
 func (a *app) blurSearch() {
@@ -221,7 +285,7 @@ func (a *app) mouse(e event) {
 		case evMouse:
 			if f := a.form(); f != nil {
 				a.mx, a.my = e.x, e.y
-				a.inputPos(f, e.x-a.grab)
+				a.dragInput(f, e.x)
 				if a.win != nil {
 					a.win.pointer(cursorText)
 				}
@@ -326,6 +390,7 @@ func (a *app) mouse(e event) {
 	if e.kind == evDown {
 		a.hexHigh = 0
 		a.dragButton = e.button
+		a.dragUnit = dragChars
 		quick := a.quickClick
 		a.quickClick = ""
 		if a.settings == nil && (a.logoArea().has(x, y) || x < a.Width-splitGrab && y < searchRow.y) {
@@ -568,8 +633,7 @@ func (a *app) mouse(e event) {
 		grid := a.hexGrid()
 		d.asciiColumn = x >= grid.ascii-a.cw
 		if x < grid.hex-a.cw || e.clicks >= 3 {
-			start := pos / d.hexCols * d.hexCols
-			d.set(cursor{start, min(start+d.hexCols, d.root.len())})
+			a.startSpanDrag(dragLines, x, y)
 			return
 		}
 		a.grab = pos
@@ -607,11 +671,14 @@ func (a *app) mouse(e event) {
 		return
 	}
 	if e.clicks >= 3 || x < a.codeX()-8 {
-		line := d.root.prefix(pos).lines
-		d.set(cursor{d.root.start(line), d.root.start(line + 1)})
-	} else if e.clicks == 2 {
-		d.set(wordAt(d.root, pos))
-	} else if e.alt {
+		a.startSpanDrag(dragLines, x, y)
+		return
+	}
+	if e.clicks == 2 {
+		a.startSpanDrag(dragWords, x, y)
+		return
+	}
+	if e.alt {
 		d.lastType = time.Time{}
 		for i, c := range d.carets {
 			if c.Head == pos {

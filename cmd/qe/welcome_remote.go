@@ -90,7 +90,7 @@ func (a *app) remoteDialogEvent(e event) int {
 		a.mx, a.my = e.x, e.y
 		if a.drag == "input" {
 			if e.kind == evMouse {
-				a.inputPos(&a.field, e.x-a.grab)
+				a.dragInput(&a.field, e.x)
 				a.paint = true
 				return 0
 			}

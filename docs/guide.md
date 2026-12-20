@@ -140,6 +140,8 @@ Expand the chevron for Replace. Tab switches fields and Ctrl+Enter replaces all 
 
 In any text field, double-click to select a word or triple-click to select the whole value. Hold Ctrl to move or delete by word and Shift to extend a selection. Each field has its own undo and redo history. For example, Ctrl+Z while renaming a file restores the previous name without undoing a code edit.
 
+In the editor, double-click and drag to select whole words or operators. Triple-click and drag up or down to select full lines. Drag back across the starting point to extend the selection in the opposite direction.
+
 Closing an edited tab prompts you to save, discard or cancel. Enter saves by default, D discards and Esc cancels. Closing the entire window keeps drafts for the next session.
 
 | Action | Shortcut |

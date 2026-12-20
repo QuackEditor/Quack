@@ -355,9 +355,9 @@ type wordText interface {
 
 // A run contains only whitespace, word characters or punctuation.
 // Deletion stops at its edge. Navigation also skips adjacent whitespace.
-func runStart(t wordText, i int) int {
+func runStart(t wordText, i, start int) int {
 	k := t.kind(i)
-	for i > 0 {
+	for i > start {
 		p := t.prev(i)
 		if t.kind(p) != k {
 			break
@@ -366,9 +366,9 @@ func runStart(t wordText, i int) int {
 	}
 	return i
 }
-func runEnd(t wordText, i int) int {
+func runEnd(t wordText, i, end int) int {
 	k := t.kind(i)
-	for i < t.len() && t.kind(i) == k {
+	for i < end && t.kind(i) == k {
 		i = t.next(i)
 	}
 	return i
@@ -377,10 +377,10 @@ func wordLeft(t wordText, i int) int {
 	for i > 0 && t.kind(t.prev(i)) == 0 {
 		i = t.prev(i)
 	}
-	return runStart(t, t.prev(i))
+	return runStart(t, t.prev(i), 0)
 }
 func wordRight(t wordText, i int) int {
-	i = runEnd(t, i)
+	i = runEnd(t, i, t.len())
 	for i < t.len() && t.kind(i) == 0 {
 		i = t.next(i)
 	}
@@ -390,7 +390,7 @@ func wordAt(t wordText, i int) cursor {
 	if i == t.len() || (t.kind(i) != 1 && t.kind(t.prev(i)) == 1) {
 		i = t.prev(i)
 	}
-	return cursor{runStart(t, i), runEnd(t, i)}
+	return cursor{runStart(t, i, 0), runEnd(t, i, t.len())}
 }
 func (d *document) erase(back, byWord bool) {
 	var ops []change
@@ -400,7 +400,7 @@ func (d *document) erase(back, byWord bool) {
 		if a == b {
 			if back {
 				if byWord {
-					a = runStart(t, t.prev(a))
+					a = runStart(t, t.prev(a), 0)
 				} else {
 					if a != 0 && a == d.autoPair && len(d.carets) == 1 {
 						b = t.next(b)
@@ -408,7 +408,7 @@ func (d *document) erase(back, byWord bool) {
 					a = t.prev(a)
 				}
 			} else if byWord {
-				b = runEnd(t, b)
+				b = runEnd(t, b, t.len())
 			} else {
 				b = t.next(b)
 			}

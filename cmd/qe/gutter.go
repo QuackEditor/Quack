@@ -144,7 +144,11 @@ func (a *app) hunkRow(row, y, baseline int, horizontal scrollShift) {
 		a.fill(x, y, w, a.lh, a.top)
 		a.fill(x, y, w, 1, a.thumb)
 		a.icon(iconBranch, x+17, mid, a.dim)
-		at := a.note(x+34, mid+4, "HEAD → Editor", a.fg) + 16
+		label := "HEAD → Editor"
+		if c := a.comparison; c != nil {
+			label = a.fitName(&a.small, c.label+" → Editor", max(20, w-155))
+		}
+		at := a.note(x+34, mid+4, label, a.fg) + 16
 		if h.removed > 0 {
 			at = a.note(at, mid+4, "−"+strconv.Itoa(h.removed), a.red) + 10
 		}

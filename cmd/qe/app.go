@@ -23,11 +23,14 @@ type entry struct {
 }
 
 type app struct {
-	macros    macroState
-	usage     commandUsage
-	options   matchOptions
-	highlight matcher
-	block     boxSelection
+	comparison     *comparison
+	lastComparison compareSpec
+	quickCompare   bool
+	macros         macroState
+	usage          commandUsage
+	options        matchOptions
+	highlight      matcher
+	block          boxSelection
 	*session
 	*painter
 	prefs                      preferences
@@ -238,6 +241,8 @@ func (a *app) activate(i int) {
 }
 
 func (a *app) showTab(i int) {
+	a.endComparison()
+	a.lastComparison = compareSpec{}
 	a.keys.resetFocus()
 	a.stopMacro()
 	a.macros.replay = nil
@@ -398,6 +403,10 @@ func (a *app) checkTab(t *tab, refresh bool, stat func(string) (os.FileInfo, err
 	}
 }
 func (a *app) editDone() {
+	if a.comparison != nil {
+		a.endComparison()
+		a.message("Draft changed · Refresh Comparison")
+	}
 	a.closeHunk()
 	a.keepPreview()
 	a.reveal()
@@ -461,6 +470,7 @@ func (a *app) clearSearch() {
 	a.search = input{}
 	a.options.Folder = ""
 	a.quick = false
+	a.quickCompare = false
 	a.results = nil
 	a.searchInfo = ""
 	a.focus = "code"
@@ -489,7 +499,7 @@ func (a *app) scheduleSearch() {
 	}
 }
 func (a *app) runSearch() {
-	if a.quick && strings.HasPrefix(a.search.text, "@") {
+	if a.quick && !a.quickCompare && strings.HasPrefix(a.search.text, "@") {
 		a.startSearch = time.Time{}
 		a.showSymbols()
 		return
@@ -554,6 +564,11 @@ func (a *app) jump(i int) {
 	}
 	v := a.results[i]
 	a.resultSelect = i
+	if a.quickCompare {
+		a.clearSearch()
+		a.startCompare(compareSpec{compareFile, v.path})
+		return
+	}
 	if a.quick && v.preview != "" {
 		if v.path == a.activeName() && a.doc() != nil && a.doc().symbols != nil {
 			a.clearSearch()

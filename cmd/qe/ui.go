@@ -91,6 +91,9 @@ func (a *app) drawSearch() {
 	ph, short, icon, tint := "Search project", "Search", iconSearch, a.dim
 	if a.quick {
 		ph, short, icon, tint = "Quick open", "Open", iconQuickOpen, a.blue
+		if a.quickCompare {
+			ph, short = "Compare with file", "Compare"
+		}
 	}
 	showIcon := a.showSearchIcon()
 	if showIcon {

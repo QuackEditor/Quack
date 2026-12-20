@@ -209,6 +209,13 @@ func (g *diffTracker) stop() {
 }
 
 func (a *app) pollDiff(now time.Time) {
+	if a.comparison != nil {
+		if a.comparisonCurrent(a.comparison) {
+			return
+		}
+		a.endComparison()
+		a.message("Draft changed · Refresh Comparison")
+	}
 	g := &a.changes
 	key := a.diffKey()
 	if key != g.diffKey {

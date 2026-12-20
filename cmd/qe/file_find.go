@@ -108,6 +108,10 @@ func (a *app) scanFile(size int, work func(context.Context) func()) {
 		work(context.Background())()
 		return
 	}
+	a.asyncScan(work)
+}
+func (a *app) asyncScan(work func(context.Context) func()) {
+	a.cancelScan()
 	ctx, cancel := context.WithCancel(context.Background())
 	d := a.doc()
 	s := &fileScan{cancel, make(chan func(), 1), d, d.version, d.main()}

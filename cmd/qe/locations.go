@@ -167,10 +167,13 @@ func parseLocation(text string) (string, jumpTarget, bool) {
 
 // A project-relative name can still point outside the tree via a symlink.
 func (a *app) resolveProjectPath(name string) (string, bool) {
+	return resolveProjectPath(a.root, name)
+}
+func resolveProjectPath(dir, name string) (string, bool) {
 	if !filepath.IsLocal(name) {
 		return "", false
 	}
-	root, err := filepath.EvalSymlinks(a.root)
+	root, err := filepath.EvalSymlinks(dir)
 	if err != nil {
 		return "", false
 	}

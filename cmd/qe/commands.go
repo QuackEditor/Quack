@@ -70,6 +70,11 @@ const (
 	replaceSelection
 	pickerChoice
 	findHex
+	compareSave
+	compareFile
+	compareTab
+	closeCompare
+	refreshCompare
 	recordMacro
 	stopMacro
 	playMacro
@@ -218,6 +223,11 @@ var commands = []command{
 	{"Replay Macro", "", 0, playMacro},
 	{"Save Macro", "", 0, saveMacro},
 	{"Run Saved Macro", "", 0, pickMacro},
+	{"Compare with Last Save", "", 0, compareSave},
+	{"Compare with File", "", 0, compareFile},
+	{"Compare with Tab", "", 0, compareTab},
+	{"Close Comparison", "", 0, closeCompare},
+	{"Refresh Comparison", "", 0, refreshCompare},
 }
 
 func (c command) event() event {
@@ -355,6 +365,18 @@ func (a *app) runCommand(c command) {
 		a.saveMacro()
 	case pickMacro:
 		a.pickMacro()
+	case compareSave:
+		a.startCompare(compareSpec{kind: compareSave})
+	case compareTab:
+		a.compareTab()
+	case compareFile:
+		a.clearSearch()
+		a.quick, a.quickCompare, a.focus = true, true, "search"
+		a.scheduleSearch()
+	case closeCompare:
+		a.endComparison()
+	case refreshCompare:
+		a.startCompare(a.lastComparison)
 	case tabNumber:
 		n, _ := strconv.Atoi(c.key)
 		a.switchTab(n - 1)
@@ -535,6 +557,10 @@ func (a *app) stepResult(reverse bool) {
 }
 
 func (a *app) stepChange(reverse bool) {
+	if a.comparison != nil {
+		a.stepDifference(reverse)
+		return
+	}
 	g, d := &a.changes, a.doc()
 	if len(g.hunks) == 0 || g.name != a.activeName() || g.snapshot != d.root {
 		a.message("No Git changes available")

@@ -446,6 +446,7 @@ func (a *app) shortcutAction(e event) {
 				a.prompt("find")
 				return
 			}
+			a.quickCompare = false
 			a.quick = k == "P"
 			a.options.Folder = ""
 			query := a.search.text
@@ -502,6 +503,10 @@ func (a *app) shortcutAction(e event) {
 	}
 	if k == "Escape" {
 		a.target = nil
+		if a.comparison != nil {
+			a.endComparison()
+			return
+		}
 		if a.changes.open != nil {
 			a.closeHunk()
 			return

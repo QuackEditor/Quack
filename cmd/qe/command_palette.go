@@ -27,7 +27,11 @@ func (a *app) openCommands() {
 	for _, c := range commands {
 		if a.remote != nil {
 			switch c.id {
-			case copyOriginal, changedFiles, openFolder, nextChange, prevChange, toggleChange, nextChangedFile, prevChangedFile:
+			case nextChange, prevChange, toggleChange:
+				if a.comparison == nil {
+					continue
+				}
+			case copyOriginal, changedFiles, openFolder, nextChangedFile, prevChangedFile:
 				continue
 			}
 		}

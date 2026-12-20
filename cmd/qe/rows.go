@@ -6,12 +6,14 @@ import "bytes"
 // Cache the exact lexer input and output, without pinning a document, its
 // history or a source page. Selections, carets and guides stay live.
 type rowKey struct {
-	state             syntax
-	palette           *palette
-	x, x0, right, tab int
-	shift             scrollShift
-	scale             scale
-	start, ligatures  bool
+	state            syntax
+	palette          *palette
+	x, x0, right     int
+	shift            scrollShift
+	scale            scale
+	tab              uint8 // bounded by maxTabSize, packs with the flags
+	start, ligatures bool
+	colors           *semanticLine
 }
 
 type glyphRow struct {
@@ -22,15 +24,18 @@ type glyphRow struct {
 	baseline, top, bottom int
 }
 
-func (a *app) drawCodeRow(line int, b []byte, x, x0, baseline, size int, state syntax, start bool) syntax {
-	if len(b) == 0 || len(b) > syntaxLineLimit {
-		return a.codeText(b, x, x0, baseline, size, state, start)
+func (a *app) drawCodeRow(line int, b []byte, x, x0, baseline, size int, state syntax, offset int, colors *semanticLine) syntax {
+	if len(b) == 0 || len(b) > syntaxLineLimit || colors != nil && offset != 0 {
+		return a.styledCodeText(b, x, x0, baseline, size, state, offset == 0, offset, colors)
 	}
 	if a.rows == nil {
 		a.rows = make([]glyphRow, 128)
 	}
 	row := &a.rows[line%len(a.rows)]
-	key := rowKey{state, a.palette, x, x0, a.clip.x + a.clip.w, size, a.shiftX, a.scale, start, a.prefs.FontLigatures}
+	key := rowKey{
+		state, a.palette, x, x0, a.clip.x + a.clip.w, a.shiftX, a.scale,
+		uint8(size), offset == 0, a.prefs.FontLigatures, colors,
+	}
 	y := a.drawY(baseline)
 	if row.key == key && bytes.Equal(row.text, b) {
 		clip := a.pixelClip()
@@ -50,7 +55,7 @@ func (a *app) drawCodeRow(line int, b []byte, x, x0, baseline, size int, state s
 	// those partial glyphs, or a batch that was flushed mid-row.
 	i := len(a.list)
 	a.clippedY = false
-	next := a.codeText(b, x, x0, baseline, size, state, start)
+	next := a.styledCodeText(b, x, x0, baseline, size, state, offset == 0, offset, colors)
 	if !a.clippedY && !a.splitFrame {
 		row.key, row.next, row.baseline = key, next, y
 		row.text = append(row.text[:0], b...)

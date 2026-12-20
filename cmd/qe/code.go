@@ -127,8 +127,12 @@ func (a *app) codeView() {
 	h := a.changes.open
 	firstRow := s.index(topBar - 1)
 	var problems map[int]*diagnosticRow
+	var colors map[int]*semanticLine
 	if a.lsp != nil && a.lsp.diagnostics.doc == d && a.lsp.diagnostics.version == d.version {
 		problems = a.lsp.diagnostics.visible(h.sourceLine(firstRow), h.sourceLine(s.index(topBar+s.height)), size)
+		if semantic := a.lsp.semantic; semantic != nil && a.lsp.diagnostics.name == a.activeName() {
+			colors = semantic.rows
+		}
 	}
 	kind, _ := d.languageFor(a.activeName())
 	state := d.syntaxAt(kind, h.sourceLine(firstRow), a.palette)
@@ -223,7 +227,7 @@ func (a *app) codeView() {
 				measured, j = after, after
 			}
 		}
-		next := a.drawCodeRow(line, b, x, x0, baseline, size, state, from == left)
+		next := a.drawCodeRow(line, b, x, x0, baseline, size, state, from-left, colors[line])
 		if issues != nil {
 			a.drawDiagnostics(issues, line, x0-scrollX, right, y, t.prefix(end).cells(size)-startCol)
 		}
@@ -296,12 +300,35 @@ func (a *app) lineNumber(line, baseline int, color ink, indexing bool) {
 }
 
 func (a *app) codeText(b []byte, x, x0, baseline, size int, state syntax, lineStart bool) syntax {
+	return a.styledCodeText(b, x, x0, baseline, size, state, lineStart, 0, nil)
+}
+
+func (a *app) styledCodeText(b []byte, x, x0, baseline, size int, state syntax, lineStart bool, offset int, colors *semanticLine) syntax {
 	// Shape across token boundaries (for example '-' and '>') without
 	// skipping any lexer transitions. Only drawing consumes the extra bytes.
 	i := 0
+	span := 0
+	end := offset + len(b)
 	right := a.clip.x + a.clip.w
 	for len(b) > 0 && (x < right || state.kind != plainCode || state.fence != 0) {
 		n, color := state.next(a.palette, b, lineStart)
+		if colors != nil {
+			at := end - len(b)
+			for span < len(colors.spans) && colors.spans[span].Start < at {
+				span++
+			}
+			if span < len(colors.spans) {
+				s := colors.spans[span]
+				// Only replace complete identifiers. The lexer still owns
+				// comments, quoted text, keywords and multiline transitions.
+				if s.Start == at && s.End == at+n && ident(b[0]) && (color == a.fg || color == a.teal || color == a.function) {
+					color = a.teal
+					if s.Function {
+						color = a.function
+					}
+				}
+			}
+		}
 		lineStart = false
 		for i < n && x < right {
 			rest := b[i:]

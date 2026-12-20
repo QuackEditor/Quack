@@ -313,6 +313,12 @@ For TypeScript 7 or later, QuEdit uses Node.js to run the project's own `node_mo
 
 Open a trusted local project folder, then choose **Enable LSP** in Settings or the command palette (`Ctrl+Shift+P`). While enabled, QuEdit automatically starts the helper and the language server when you open a supported file. Allow time for the server to index the project.
 
+**Semantic Highlighting** is on by default when LSP is enabled. QuEdit draws built-in colors immediately. When the server identifies a function, method or type, QuEdit uses the existing theme color for that name. For example, a function passed to `array.map` can have the same color as a direct call. Variables, parameters, properties and constants keep their built-in colors.
+
+QuEdit asks for visible lines after you pause. For servers that only color whole files, such as clangd, it reuses results while scrolling and requests incremental updates when available. If a file repeatedly takes too long to color, QuEdit refreshes it on save until the server responds quickly again. Files without server support keep their built-in highlighting.
+
+Switch off **Semantic Highlighting** in Settings or run **Disable Semantic Highlighting** in the command palette to keep diagnostics, hover and navigation without the extra coloring. QuEdit remembers your choice when you restart or toggle LSP.
+
 Red squiggles mark errors and amber squiggles mark warnings. QuEdit shows a short message after the code where space permits. A `+N` count means there are more problems on that line. Hover over the message to see all of them, or over an underline to see that problem alongside any symbol documentation. Diagnostics update when you pause typing, even before you save.
 
 Pause over a symbol to see type information and documentation without moving the caret. QuEdit renders Markdown and highlights signatures and code examples using the editor's syntax colors. Move into the panel to scroll, drag across text to copy the selection or double-click a word to copy it. Click the copy icon at the top right to copy everything. The icon briefly changes to a checkmark after copying. The clipboard receives the displayed text without Markdown formatting or extra line breaks from wrapping.
@@ -400,6 +406,8 @@ QuEdit runs comparisons in the background. For tracked files larger than 32 MiB,
 Click the gear beside Minimize or press `Ctrl+,` to open Settings. Pick QuEdit, Monokai, Nord or Daylight and preview the font, size and line height. You can also toggle line numbers and the current line highlight. Press `Esc` or click **Back to editor** to resume editing.
 
 **[Enable LSP](#language-servers)** checks supported files for errors and warnings, shows details on hover and adds navigation and rename actions to the right-click menu. It’s off by default.
+
+**[Semantic Highlighting](#language-servers)** lets the active language server refine the colors of functions, methods and types. It defaults to on and has no effect while LSP is off.
 
 **Indent guides** draw a vertical line for each indentation level using the file's tab size. They follow spaces and tabs and continue across short gaps. QuEdit estimates nesting from whitespace and looks at most eight lines and 512 bytes in either direction to bridge empty lines.
 

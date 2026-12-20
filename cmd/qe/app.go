@@ -779,6 +779,9 @@ func (a *app) tick() {
 	}
 	if a.lsp != nil {
 		a.tickHover(now)
+		if a.lsp.semantic != nil {
+			a.tickSemantic(now)
+		}
 	}
 	a.animateTabs(now)
 	if !a.startSearch.IsZero() && now.After(a.startSearch) {
@@ -846,7 +849,7 @@ func (a *app) wait() int {
 		if a.lsp.hover.busy() {
 			return 16
 		}
-		if !a.lsp.diagnostics.due.IsZero() || a.lsp.diagnostics.pending != nil {
+		if !a.lsp.diagnostics.due.IsZero() || a.lsp.diagnostics.pending != nil || a.lsp.semantic.busy() {
 			return 32
 		}
 	}

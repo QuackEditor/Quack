@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -29,10 +30,16 @@ type lspClient struct {
 	reports     chan *lspbridge.DiagnosticReport
 	hover       hoverState // owned by the UI
 	diagnostics diagnosticState
+	colors      chan *lspbridge.TokenReport
+	semantic    *semanticState
+	tokenID     atomic.Uint64
 }
 
 func (a *app) stopLSP() {
 	if a.lsp != nil {
+		if a.lsp.semantic != nil {
+			a.rows = nil
+		}
 		a.lsp.stop()
 		a.lsp = nil
 		a.releaseHoverFonts()
@@ -102,6 +109,20 @@ func (c *lspClient) receive(out io.Reader) {
 		if dec.Decode(&r) != nil {
 			return
 		}
+		if r.Colors != nil {
+			if r.Colors.ID != c.tokenID.Load() {
+				continue
+			}
+			select {
+			case prior := <-c.colors:
+				if prior.ID == r.Colors.ID && r.Colors.Refresh && !prior.Refresh {
+					r.Colors = prior
+				}
+			default:
+			}
+			c.colors <- r.Colors
+			continue
+		}
 		if r.Report != nil {
 			select {
 			case <-c.reports:
@@ -121,6 +142,10 @@ func (c *lspClient) receive(out io.Reader) {
 func (c *lspClient) request(ctx context.Context, dir string, q lspbridge.Request) (r lspbridge.Reply, err error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	return c.exchange(ctx, dir, q)
+}
+
+func (c *lspClient) exchange(ctx context.Context, dir string, q lspbridge.Request) (r lspbridge.Reply, err error) {
 	if err := ctx.Err(); err != nil {
 		return r, err
 	}
@@ -179,7 +204,7 @@ func (a *app) lspAvailable() bool {
 func (a *app) languageClient() *lspClient {
 	if a.lsp == nil || a.lsp.ctx.Err() != nil {
 		ctx, stop := context.WithCancel(context.Background())
-		a.lsp = &lspClient{ctx: ctx, stop: stop, reports: make(chan *lspbridge.DiagnosticReport, 1)}
+		a.lsp = &lspClient{ctx: ctx, stop: stop, reports: make(chan *lspbridge.DiagnosticReport, 1), colors: make(chan *lspbridge.TokenReport, 1)}
 	}
 	return a.lsp
 }

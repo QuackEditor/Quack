@@ -12,13 +12,20 @@ import (
 
 const diagnosticDelay = 250 * time.Millisecond
 
+type diagnosticSync struct {
+	revision uint64
+	mode     string
+	saved    bool
+}
+
 type diagnosticState struct {
 	doc               *document
 	name              string
 	version, revision uint64
 	due               time.Time
 	saved             bool
-	pending           chan struct{}
+	pending           chan diagnosticSync
+	publications      uint64
 	items             []lspbridge.Diagnostic
 
 	first, last, indent int
@@ -42,6 +49,7 @@ func (a *app) tickDiagnostics(now time.Time) {
 	c := a.lsp
 	if !a.lspAvailable() || a.doc().root.len() > lspbridge.MaxDocument {
 		if c != nil && c.diagnostics.doc != nil {
+			a.clearSemantic()
 			d := &c.diagnostics
 			*d = diagnosticState{revision: d.revision + 1, pending: d.pending}
 			a.paint = true
@@ -52,6 +60,9 @@ func (a *app) tickDiagnostics(now time.Time) {
 	if c == nil || c.diagnostics.doc != doc || c.diagnostics.name != name || c.diagnostics.version != doc.version {
 		c = a.languageClient()
 		d := &c.diagnostics
+		if c.semantic != nil {
+			c.invalidateColors()
+		}
 		*d = diagnosticState{
 			doc: doc, name: name, version: doc.version, revision: d.revision + 1,
 			pending: d.pending, due: now.Add(diagnosticDelay),
@@ -63,6 +74,7 @@ func (a *app) tickDiagnostics(now time.Time) {
 	select {
 	case r := <-c.reports:
 		if r.Revision == d.revision {
+			d.publications++
 			d.items, d.rows = r.Items, nil
 			a.paint = true
 			// A diagnostic can arrive after the initial symbol hover.
@@ -72,8 +84,11 @@ func (a *app) tickDiagnostics(now time.Time) {
 	}
 	if d.pending != nil {
 		select {
-		case <-d.pending:
+		case sync := <-d.pending:
 			d.pending = nil
+			if sync.revision == d.revision && a.prefs.SemanticHighlighting && sync.mode != "" {
+				c.colorsSynced(sync, now)
+			}
 		default:
 			return
 		}
@@ -87,12 +102,14 @@ func (a *app) tickDiagnostics(now time.Time) {
 		return
 	}
 	s.query.Revision, s.query.Saved = d.revision, d.saved
+	s.query.Highlight = a.prefs.SemanticHighlighting
 	d.saved = false
-	done := make(chan struct{})
+	done := make(chan diagnosticSync, 1)
 	d.pending = done
 	go func() {
 		defer close(done)
-		s.run(c.ctx, c)
+		r, _ := s.run(c.ctx, c)
+		done <- diagnosticSync{s.query.Revision, r.TokenMode, s.query.Saved}
 	}()
 }
 

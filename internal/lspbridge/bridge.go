@@ -15,6 +15,7 @@ const (
 	Rename         = "rename"
 	Hover          = "hover"
 	Diagnostics    = "diagnostics"
+	Semantic       = "semantic"
 	MaxDocument    = 8 << 20
 )
 
@@ -25,6 +26,8 @@ type Request struct {
 	Drafts             map[string]string `json:",omitempty"`
 	Revision           uint64            `json:",omitempty"`
 	Saved              bool              `json:",omitempty"`
+	Highlight          bool              `json:",omitempty"`
+	View               *TokenView        `json:",omitempty"`
 }
 
 type Reply struct {
@@ -33,7 +36,36 @@ type Reply struct {
 	Definitions []Location
 	Edits       map[string][]TextEdit `json:",omitempty"`
 	// Reports are asynchronous and do not consume a request's reply.
-	Report *DiagnosticReport `json:",omitempty"`
+	Report    *DiagnosticReport `json:",omitempty"`
+	TokenMode string            `json:",omitempty"`
+	Colors    *TokenReport      `json:",omitempty"`
+}
+
+// Semantic requests refer to a previously synchronized diagnostic revision.
+// View lines are inclusive. A nil view cancels work. Turning highlighting
+// off also drops the helper's delta base.
+type TokenView struct {
+	ID          uint64
+	First, Last int
+}
+
+const (
+	TokenRange = "range"
+	TokenFull  = "full"
+)
+
+type TokenReport struct {
+	ID             uint64
+	Millis         int64
+	Retry, Refresh bool
+	Spans          []ColorSpan
+}
+
+// Offsets are UTF-8 bytes within a source line. Only these two roles
+// cross the bridge. All other syntax stays under the local lexer's control.
+type ColorSpan struct {
+	Line, Start, End int
+	Function         bool
 }
 
 // The helper parses Markdown. All ranges refer to UTF-8 bytes in the

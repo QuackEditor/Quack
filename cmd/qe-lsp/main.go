@@ -129,6 +129,14 @@ func (p *project) query(ctx context.Context, q lspbridge.Request) (r lspbridge.R
 	if q.Action == lspbridge.Diagnostics {
 		p.active.diagnosticURI = uri
 		p.active.diagnostics.focus(uri, q.Revision)
+		t := &p.active.tokens
+		if !q.Highlight || t.uri != uri {
+			t.clear()
+		}
+		if q.Highlight {
+			t.uri, t.revision, t.version = uri, q.Revision, p.active.drafts[uri].version
+			r.TokenMode = t.provider.mode
+		}
 		return r, p.active.pullDiagnostics(ctx)
 	}
 	params := map[string]any{
@@ -183,15 +191,29 @@ func (p *project) serve(in io.Reader, out io.Writer, idle time.Duration) {
 	timer := time.NewTimer(idle)
 	defer func() { timer.Stop() }()
 	for {
-		var changed, refresh <-chan struct{}
+		var changed, refresh, colorRefresh <-chan struct{}
+		var colors <-chan tokenResult
 		if p.active != nil {
 			changed, refresh = p.active.diagnostics.changed, p.active.diagnostics.refresh
+			colors, colorRefresh = p.active.tokens.result, p.active.tokens.refresh
 		}
 		select {
 		case <-ctx.Done():
 			return
 		case <-timer.C:
 			return
+		case result := <-colors:
+			t := &p.active.tokens
+			t.stop()
+			t.base = result.base
+			if enc.Encode(lspbridge.Reply{Colors: &result.report}) != nil {
+				return
+			}
+		case <-colorRefresh:
+			t := &p.active.tokens
+			if t.id != 0 && t.result == nil && enc.Encode(lspbridge.Reply{Colors: &lspbridge.TokenReport{ID: t.id, Refresh: true}}) != nil {
+				return
+			}
 		case <-changed:
 			if report := p.active.diagnostics.report(); report != nil && enc.Encode(lspbridge.Reply{Report: report}) != nil {
 				return
@@ -206,6 +228,26 @@ func (p *project) serve(in io.Reader, out io.Writer, idle time.Duration) {
 			stop()
 		case q := <-requests:
 			timer.Stop()
+			if q.Action == lspbridge.Semantic {
+				// Acknowledge scheduling without holding the editor's request
+				// lock while the server computes colors. Never start a server.
+				ok := p.active != nil && p.active.startTokens(ctx, q)
+				if enc.Encode(lspbridge.Reply{}) != nil {
+					return
+				}
+				if !ok && q.View != nil && enc.Encode(lspbridge.Reply{Colors: &lspbridge.TokenReport{ID: q.View.ID}}) != nil {
+					return
+				}
+				timer = time.NewTimer(idle)
+				continue
+			}
+			if p.active != nil && p.active.tokens.result != nil {
+				t := &p.active.tokens
+				t.stop()
+				if q.Action != lspbridge.Diagnostics && enc.Encode(lspbridge.Reply{Colors: &lspbridge.TokenReport{ID: t.id, Retry: true}}) != nil {
+					return
+				}
+			}
 			r, err := p.query(ctx, q)
 			if err != nil {
 				r.Error = err.Error()

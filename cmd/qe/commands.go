@@ -112,6 +112,7 @@ const (
 	lspImplementation
 	lspReferences
 	lspRename
+	toggleSemantic
 )
 
 type modifiers uint8
@@ -258,7 +259,7 @@ func (c command) available(d *document) bool {
 			return d != nil && !d.binary()
 		}
 		return d != nil
-	case toggleLSP, matchCase, wholeWord, recentCommands, toggleLastTab, jumpHistory, lastEdit, unsavedTabs, changedFiles, pickGitFile, reopenTab, goBack, goForward, nextResult, prevResult, tabNumber, openCopied,
+	case toggleLSP, toggleSemantic, matchCase, wholeWord, recentCommands, toggleLastTab, jumpHistory, lastEdit, unsavedTabs, changedFiles, pickGitFile, reopenTab, goBack, goForward, nextResult, prevResult, tabNumber, openCopied,
 		newFile, newFolder, nextMatchingFile, prevMatchingFile, copyMatches, nextChangedFile, prevChangedFile:
 		return true
 	case pinTab, nextFind, prevFind, keepTab, revealFile, copyLocation, swapEnds, openFolder, copyPath, closeSaved:
@@ -328,6 +329,15 @@ func (a *app) runCommand(c command) {
 		return
 	}
 	switch c.id {
+	case toggleSemantic:
+		p := a.prefs
+		p.SemanticHighlighting = !p.SemanticHighlighting
+		a.applyPreferences(p, false)
+		if p.SemanticHighlighting {
+			a.message("Semantic highlighting enabled")
+		} else {
+			a.message("Semantic highlighting disabled")
+		}
 	case toggleLSP:
 		p := a.prefs
 		p.EnableLSP = !p.EnableLSP

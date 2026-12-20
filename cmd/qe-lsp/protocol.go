@@ -52,31 +52,40 @@ func localFile(root, raw string) string {
 }
 
 func (s *server) initialize(ctx context.Context) error {
-	result, err := s.call(ctx, "initialize", map[string]any{
+	params := map[string]any{
 		"processId":        os.Getpid(),
 		"rootUri":          s.folder["uri"],
 		"workspaceFolders": []any{s.folder},
 		"capabilities": map[string]any{
 			"workspace": map[string]any{
-				"workspaceEdit": map[string]bool{"documentChanges": true},
-				"diagnostics":   map[string]bool{"refreshSupport": true},
+				"semanticTokens": map[string]bool{"refreshSupport": true},
+				"workspaceEdit":  map[string]bool{"documentChanges": true},
+				"diagnostics":    map[string]bool{"refreshSupport": true},
 			},
 			"textDocument": map[string]any{
+				"semanticTokens":     tokenCapabilities(),
 				"diagnostic":         struct{}{},
 				"publishDiagnostics": map[string]bool{"versionSupport": true},
 				"hover":              map[string]any{"contentFormat": []string{"markdown", "plaintext"}},
 				"definition":         map[string]bool{"linkSupport": true},
 			},
 		},
-	})
+	}
+	// Negotiate once so changing the editor preference never needs a
+	// second language server, even when hover started this one.
+	if filepath.Base(s.cmd.Args[0]) == "gopls" {
+		params["initializationOptions"] = map[string]bool{"semanticTokens": true}
+	}
+	result, err := s.call(ctx, "initialize", params)
 	if err != nil {
 		return err
 	}
 	var init struct {
 		Capabilities struct {
-			TextDocumentSync   json.RawMessage
-			DiagnosticProvider *struct{ Identifier string }
-			PositionEncoding   string
+			TextDocumentSync       json.RawMessage
+			DiagnosticProvider     *struct{ Identifier string }
+			SemanticTokensProvider json.RawMessage
+			PositionEncoding       string
 		}
 	}
 	if err := json.Unmarshal(result, &init); err != nil {
@@ -105,6 +114,7 @@ func (s *server) initialize(ctx context.Context) error {
 		s.save = string(sync.Save) == "true"
 	}
 	s.provider = init.Capabilities.DiagnosticProvider
+	s.tokens.provider = parseTokenProvider(init.Capabilities.SemanticTokensProvider)
 	return s.notify("initialized", struct{}{})
 }
 
@@ -129,6 +139,9 @@ func (s *server) syncWorkspace(root string, q lspbridge.Request) error {
 	for uri := range s.drafts {
 		if _, ok := drafts[uri]; !ok {
 			s.diagnostics.track(uri, 0)
+			if s.tokens.uri == uri {
+				s.tokens.clear()
+			}
 			if s.diagnosticURI == uri {
 				s.diagnosticURI = ""
 			}

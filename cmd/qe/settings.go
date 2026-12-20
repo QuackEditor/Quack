@@ -18,6 +18,7 @@ const (
 	indentGuides
 	smoothCaretBlink
 	enableLSP
+	semanticHighlighting
 	showMinimap
 	mapNarrower
 	mapWider
@@ -169,6 +170,8 @@ func (a *app) changeSetting(id setting) {
 		p.SmoothCaretBlink = !p.SmoothCaretBlink
 	case id == enableLSP:
 		p.EnableLSP = !p.EnableLSP
+	case id == semanticHighlighting:
+		p.SemanticHighlighting = !p.SemanticHighlighting
 	case id == showMinimap:
 		p.Minimap = !p.Minimap
 	case id == mapNarrower:

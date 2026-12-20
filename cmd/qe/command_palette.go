@@ -52,6 +52,11 @@ func (a *app) openCommands() {
 	}
 	if a.prefs.EnableLSP {
 		p.all = append(p.all, command{name: "Disable LSP", id: toggleLSP})
+		label := "Enable Semantic Highlighting"
+		if a.prefs.SemanticHighlighting {
+			label = "Disable Semantic Highlighting"
+		}
+		p.all = append(p.all, command{name: label, id: toggleSemantic})
 		if a.lspAvailable() {
 			for _, action := range symbolActions {
 				c := action.command

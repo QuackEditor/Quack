@@ -32,7 +32,7 @@ type commandUsage struct {
 
 func (a *app) usedCommand(c command) {
 	switch c.id {
-	case pickerChoice, pickGitFile, tabNumber, recentCommands, toggleLSP, lspDefinition, lspTypeDefinition, lspImplementation, lspReferences, lspRename:
+	case pickerChoice, pickGitFile, tabNumber, recentCommands, toggleLSP, toggleSemantic, lspDefinition, lspTypeDefinition, lspImplementation, lspReferences, lspRename:
 		return
 	}
 	u := &a.usage

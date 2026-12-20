@@ -58,13 +58,15 @@ func readMessage(r *bufio.Reader) (message, error) {
 	return msg, err
 }
 
-// The editor issues one request at a time. Keep draining notifications
-// and answering server requests even while the user is reading a result.
+// Foreground requests and a background token request can overlap.
+// The reader also drains notifications and answers server requests.
 type server struct {
 	cmd            *exec.Cmd
 	in             io.WriteCloser
 	write          sync.Mutex
-	responses      chan message
+	pendingMu      sync.Mutex
+	pending        map[int]chan message
+	disconnected   chan struct{}
 	done           chan struct{}
 	next           int
 	folder         map[string]string
@@ -75,6 +77,7 @@ type server struct {
 	provider       *struct{ Identifier string }
 	diagnosticURI  string
 	diagnostics    diagnosticInbox
+	tokens         tokenSession
 }
 
 func startServer(name string, args []string, folder map[string]string) (*server, error) {
@@ -92,7 +95,8 @@ func startServer(name string, args []string, folder map[string]string) (*server,
 	if err = cmd.Start(); err != nil {
 		return nil, err
 	}
-	s := &server{cmd: cmd, in: in, folder: folder, responses: make(chan message, 1), done: make(chan struct{})}
+	s := &server{cmd: cmd, in: in, folder: folder, pending: make(map[int]chan message), disconnected: make(chan struct{}), done: make(chan struct{})}
+	s.tokens.refresh = make(chan struct{}, 1)
 	s.diagnostics.changed = make(chan struct{}, 1)
 	s.diagnostics.refresh = make(chan struct{}, 1)
 	go s.receive(bufio.NewReader(out))
@@ -102,7 +106,7 @@ func startServer(name string, args []string, folder map[string]string) (*server,
 func (s *server) receive(r *bufio.Reader) {
 	defer close(s.done)
 	defer s.cmd.Wait()
-	defer close(s.responses)
+	defer close(s.disconnected)
 	for {
 		msg, err := readMessage(r)
 		if err != nil {
@@ -122,10 +126,15 @@ func (s *server) receive(r *bufio.Reader) {
 			continue
 		}
 		if msg.Method == "" {
-			select {
-			case s.responses <- msg:
-			default:
-				return // unexpected extra response
+			id, err := strconv.Atoi(string(msg.ID))
+			if err == nil {
+				s.pendingMu.Lock()
+				ch := s.pending[id]
+				delete(s.pending, id)
+				s.pendingMu.Unlock()
+				if ch != nil {
+					ch <- msg
+				}
 			}
 			continue
 		}
@@ -139,6 +148,9 @@ func (s *server) receive(r *bufio.Reader) {
 			reply["result"] = []any{s.folder}
 		case "workspace/diagnostic/refresh":
 			signal(s.diagnostics.refresh)
+			reply["result"] = nil
+		case "workspace/semanticTokens/refresh":
+			signal(s.tokens.refresh)
 			reply["result"] = nil
 		case "client/registerCapability", "client/unregisterCapability", "window/workDoneProgress/create", "window/showMessageRequest":
 			reply["result"] = nil
@@ -171,17 +183,30 @@ func (s *server) notify(method string, params any) error {
 }
 
 func (s *server) call(ctx context.Context, method string, params any) (json.RawMessage, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	ch := make(chan message, 1)
+	s.pendingMu.Lock()
 	s.next++
-	if err := s.send(map[string]any{"id": s.next, "method": method, "params": params}); err != nil {
+	id := s.next
+	s.pending[id] = ch
+	s.pendingMu.Unlock()
+	defer func() {
+		s.pendingMu.Lock()
+		delete(s.pending, id)
+		s.pendingMu.Unlock()
+	}()
+	if err := s.send(map[string]any{"id": id, "method": method, "params": params}); err != nil {
 		return nil, err
 	}
 	select {
 	case <-ctx.Done():
+		s.notify("$/cancelRequest", map[string]int{"id": id})
 		return nil, ctx.Err()
-	case msg, ok := <-s.responses:
-		if !ok || string(msg.ID) != strconv.Itoa(s.next) {
-			return nil, fmt.Errorf("%s stopped responding", s.cmd.Args[0])
-		}
+	case <-s.disconnected:
+		return nil, fmt.Errorf("%s stopped responding", s.cmd.Args[0])
+	case msg := <-ch:
 		if msg.Error != nil {
 			return nil, msg.Error
 		}
@@ -212,6 +237,7 @@ func (s *server) lookup(ctx context.Context, method string, params any, loadingR
 }
 
 func (s *server) close() {
+	s.tokens.clear()
 	timer := time.AfterFunc(time.Second, func() { terminate(s.cmd) })
 	defer timer.Stop()
 	if _, err := s.call(context.Background(), "shutdown", nil); err == nil {

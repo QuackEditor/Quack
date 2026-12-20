@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 )
 
 type preferences struct {
@@ -22,11 +23,13 @@ type preferences struct {
 	ScrollSpeed, SmoothFactor, AdaptivePower      float64
 	OverscrollBounce, ScrollPastEnd               bool
 	EnableLSP                                     bool `json:",omitempty"`
+	SemanticHighlighting                          bool
 }
 
 func defaults() preferences {
 	return preferences{
-		KeyboardMode: regularMode, Theme: themes[0].name, FontSize: 16, LineHeight: 150, LineNumbers: true, HighlightLine: true,
+		SemanticHighlighting: true,
+		KeyboardMode:         regularMode, Theme: themes[0].name, FontSize: 16, LineHeight: 150, LineNumbers: true, HighlightLine: true,
 		FontLigatures: true, IndentGuides: true, SmoothCaretBlink: true, Minimap: true, MinimapWidth: 104,
 		ScrollSpeed: 1, SmoothFactor: 0.30, AdaptivePower: 1, OverscrollBounce: true, ScrollPastEnd: true,
 	}
@@ -170,6 +173,16 @@ func (a *app) applyPreferences(p preferences, reset bool) {
 	}
 	if old.EnableLSP && !p.EnableLSP {
 		a.stopLSP()
+	} else if c := a.lsp; c != nil && old.SemanticHighlighting != p.SemanticHighlighting {
+		a.clearSemantic()
+		if p.SemanticHighlighting && c.diagnostics.doc != nil {
+			// An idle helper may have exited while colors were off.
+			if c.ctx.Err() != nil {
+				a.stopLSP()
+			} else {
+				c.diagnostics.due = time.Now()
+			}
+		}
 	}
 	a.prefs = p
 	a.palette = themeFor(p.Theme)

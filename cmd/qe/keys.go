@@ -641,11 +641,7 @@ func (a *app) shortcutAction(e event) {
 				a.notify(iconWarning, err.Error())
 			}
 		case "D":
-			d.rememberSelection()
-			if err := d.nextOccurrence(); err != nil {
-				a.notify(iconWarning, err.Error())
-			}
-			a.reveal()
+			a.selectOccurrence(false)
 		case "/":
 			if err := d.lineEdit(false, true); err != nil {
 				a.message(err.Error())

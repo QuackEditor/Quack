@@ -191,6 +191,7 @@ func (a *app) codeView() {
 				j = max(0, d.main().lo()-from)
 				limit = min(limit, d.main().hi()-from)
 			}
+			measured, first := 0, x
 			for j < limit {
 				k, after := m.next(b, j)
 				if k < 0 || after > limit {
@@ -200,13 +201,14 @@ func (a *app) codeView() {
 					j = after
 					continue
 				}
-				first := x + measure(b[:k]).cells(size)*a.cw
+				first += measure(b[measured:k]).cells(size) * a.cw
 				width := measure(b[k:after]).cells(size) * a.cw
 				a.fill(first, y, width, a.lh, a.match)
 				if find && from+k == d.main().lo() && from+after == d.main().hi() {
 					a.fill(first, y+a.lh-2, width, 2, a.blue)
 				}
-				j = after
+				first += width
+				measured, j = after, after
 			}
 		}
 		next := a.drawCodeRow(line, b, x, x0, baseline, size, state, from == left)

@@ -106,7 +106,6 @@ func (d *document) splitLines() error {
 			return errors.New("Indexing…")
 		}
 		count += r.last - r.first + 1
-
 	}
 	cs := make([]cursor, 0, count)
 	for _, r := range ranges {

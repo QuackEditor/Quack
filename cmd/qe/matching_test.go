@@ -72,3 +72,20 @@ func TestScopedProjectOptions(t *testing.T) {
 		}
 	}
 }
+
+func TestOccurrenceOptions(t *testing.T) {
+	a := previewApp(t)
+	a.open("a.go")
+	d := a.doc()
+	d.root = tiny("k key K K")
+	d.set(cursor{0, 1})
+	a.options = matchOptions{WholeWord: true, IgnoreCase: true}
+	press(a, "D", ctrl)
+	if len(d.carets) != 2 || d.main() != (cursor{6, 9}) {
+		t.Fatal(d.carets)
+	}
+	press(a, "D", ctrl|shift)
+	if len(d.carets) != 2 || d.main() != (cursor{10, 11}) {
+		t.Fatal(d.carets)
+	}
+}

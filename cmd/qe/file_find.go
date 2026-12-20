@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/hex"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -180,9 +181,17 @@ func (a *app) searchFrom(query string, reverse bool, from cursor, selectHit func
 	})
 }
 
-func (a *app) skipOccurrence() {
+func (a *app) selectOccurrence(skip bool) {
 	d := a.doc()
 	c := d.main()
+	if !skip && (c.empty() || d.root.len() <= 1<<20 && !a.options.WholeWord && !a.options.IgnoreCase) {
+		d.rememberSelection()
+		if err := d.nextOccurrence(); err != nil {
+			a.notify(iconWarning, err.Error())
+		}
+		a.reveal()
+		return
+	}
 	if c.empty() {
 		if a.prefs.customKeys() {
 			a.message("Run Select Next Occurrence first")
@@ -191,21 +200,53 @@ func (a *app) skipOccurrence() {
 		}
 		return
 	}
-	if c.hi()-c.lo() > 1<<20 {
+	if skip && c.hi()-c.lo() > 1<<20 {
 		a.message("Select a shorter match")
 		return
 	}
 	root := d.root
-	q := root.read(c.lo(), c.hi())
+	m := a.textMatcher(string(root.read(c.lo(), c.hi())))
 	taken := slices.Clone(d.carets)
 	a.scanFile(root.len(), func(ctx context.Context) func() {
-		hit := nextFileMatch(ctx, root, q, c.hi(), taken)
+		sort.Slice(taken, func(i, j int) bool { return taken[i].lo() < taken[j].lo() })
+		// Merge overlapping selections before testing candidates. This also
+		// avoids a linear walk of the cursor set for every match after wrapping.
+		var ranges []cursor
+		for _, v := range taken {
+			if n := len(ranges); n > 0 && ranges[n-1].Head >= v.lo() {
+				ranges[n-1].Head = max(ranges[n-1].Head, v.hi())
+			} else {
+				ranges = append(ranges, cursor{v.lo(), v.hi()})
+			}
+		}
+		hit := point(-1)
+		accept := func(i, j int) bool {
+			n := sort.Search(len(ranges), func(n int) bool { return ranges[n].Head > i })
+			if n < len(ranges) && ranges[n].Anchor < j {
+				return true
+			}
+			hit = oriented(c, i, j)
+			return false
+		}
+		err := m.scan(ctx, root, c.hi(), root.len(), accept)
+		if err == nil && hit.Head < 0 {
+			err = m.scan(ctx, root, 0, c.lo(), accept)
+		}
 		return func() {
-			if hit < 0 {
+			if err != nil {
+				a.message(err.Error())
+				return
+			}
+			if hit.Head < 0 {
 				a.message("No other match")
 				return
 			}
-			d.carets[len(d.carets)-1] = oriented(c, hit, hit+len(q))
+			d.rememberSelection()
+			if skip {
+				d.carets[len(d.carets)-1] = hit
+			} else {
+				d.carets = append(d.carets, hit)
+			}
 			d.lastType = time.Time{}
 			a.reveal()
 		}

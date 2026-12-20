@@ -415,7 +415,7 @@ func (a *app) runCommand(c command) {
 	case goBack, goForward:
 		a.travel(c.id == goForward)
 	case skipMatch:
-		a.skipOccurrence()
+		a.selectOccurrence(true)
 	case replaceSelection:
 		if len(d.carets) != 1 || d.main().empty() {
 			a.message("Select one block of text to replace in")

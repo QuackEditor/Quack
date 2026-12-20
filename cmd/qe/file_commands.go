@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
@@ -83,13 +84,18 @@ func (a *app) finishCreate() error {
 }
 
 func (a *app) closeSavedTabs() {
+	a.closeSavedFrom(0, a.current())
+}
+
+func (a *app) canCloseSaved(t *tab) bool {
+	return !t.Pinned && !t.dirty() && !a.busy(t)
+}
+
+func (a *app) closeSavedFrom(first int, except *tab) {
 	active := a.current()
-	keep := a.Tabs[:0]
-	for _, t := range a.Tabs {
-		if t == active || t.Pinned || t.dirty() || a.busy(t) {
-			if t == active {
-				a.Active = len(keep)
-			}
+	keep := a.Tabs[:first]
+	for _, t := range a.Tabs[first:] {
+		if t == except || !a.canCloseSaved(t) {
 			keep = append(keep, t)
 			continue
 		}
@@ -103,6 +109,11 @@ func (a *app) closeSavedTabs() {
 	}
 	clear(a.Tabs[len(keep):])
 	a.Tabs = keep
+	// A menu on a background tab can close the active tab too.
+	a.Active = slices.Index(keep, active)
+	if a.Active < 0 {
+		a.Active = slices.Index(keep, except)
+	}
 	a.activate(a.Active)
 	a.scheduleSearch()
 	// Reuse the draft writer. If an older checkpoint is in flight,

@@ -380,7 +380,7 @@ func (a *app) runCommand(c command) {
 	case toggleLastTab:
 		a.lastUsedTab()
 	case pinTab:
-		a.pinTab()
+		a.pinTab(a.current())
 	case jumpHistory:
 		a.pickJump()
 	case switchTest:

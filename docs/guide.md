@@ -118,7 +118,11 @@ On macOS, the standard window controls sit above the sidebar search field. You c
 
 Clicking a file in the tree or search results uses a single preview tab with an italic title. Clicking another file replaces that preview. Edit the file or double-click its tab, editor text, file tree entry or search result to keep it open. It stays open even if you undo your edit or save the file.
 
-**Pin or Unpin Tab** marks a tab with a blue line. A pinned tab stays open during preview changes and **Close Other Saved Tabs**. You can still close it directly.
+Right-click a tab to pin, unpin or close it. The palette also offers **Pin or Unpin Tab**. A blue line marks a pinned tab, which stays open when you preview another file. You can still close it directly.
+
+**Close tabs to the right** and **Close all other tabs** work from the tab you right-clicked. Both keep pinned tabs, drafts, conflicts and files still saving.
+
+Right-click a tab or empty space on the tab bar and choose **Reopen closed tab** to return to the last tab you closed.
 
 Right-click a file or folder and choose **Copy path** to copy its absolute path or SSH URL.
 

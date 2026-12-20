@@ -196,7 +196,7 @@ func (a *app) drawTab(b tabArea, hover bool) {
 	base, tint, text := a.pane, a.fg.opacity(19), a.dim
 	if selected {
 		base, tint, text = a.bg, a.blue.opacity(45), a.fg
-	} else if hover {
+	} else if hover || a.treeMenu != nil && a.treeMenu.tab == t {
 		base, tint, text = a.hover, a.fg.opacity(23), a.fg
 	}
 	a.tabShape(b.box, base, tint, selected)

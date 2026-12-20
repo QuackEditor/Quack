@@ -195,11 +195,10 @@ func (a *app) completeWord() {
 		a.editDone()
 	})
 }
-func (a *app) pinTab() {
-	t := a.current()
+func (a *app) pinTab(t *tab) {
 	t.Pinned = !t.Pinned
 	if t.Pinned {
-		a.keepPreview()
+		t.Preview = false
 		a.message("Tab pinned")
 	} else {
 		a.message("Tab unpinned")

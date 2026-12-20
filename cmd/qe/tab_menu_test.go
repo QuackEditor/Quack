@@ -1,0 +1,170 @@
+package main
+
+import "testing"
+
+func tabContext(t *testing.T, a *app, x int) *treeMenu {
+	t.Helper()
+	for _, kind := range []int{evDown, evUp} {
+		a.mouse(event{kind: kind, button: 3, x: x, y: tabMid})
+	}
+	if a.treeMenu == nil || a.treeMenu.tabs == nil || a.tabRow.drag != nil {
+		t.Fatal("expected a tab bar menu without a drag")
+	}
+	return a.treeMenu
+}
+
+func clickTabAction(t *testing.T, a *app, i int) {
+	t.Helper()
+	row := a.treeMenuLayout().rows[i]
+	for _, kind := range []int{evMouse, evDown, evUp} {
+		a.mouse(event{kind: kind, button: 1, x: row.x + 12, y: row.y + row.h/2})
+		if kind != evUp && a.treeMenu == nil {
+			t.Fatal("action fired before release")
+		}
+	}
+}
+
+func TestTabMenuBackgroundTab(t *testing.T) {
+	a := tabApp(t, 500)
+	active, target := a.current(), a.Tabs[1]
+	target.Preview = true
+	x := a.tabs[1].closeBox().x + 10
+	m := tabContext(t, a, x)
+	want := []string{"Pin tab", "Close tab", "Close tabs to the right", "Close all other tabs", "Reopen closed tab"}
+	if m.tab != target || a.current() != active || m.count() != len(want) {
+		t.Fatal("right click changed selection or targeted the wrong tab")
+	}
+	for i, label := range want {
+		if m.action(i).label != label || m.divider(i) != (i == 1 || i == 4) {
+			t.Fatal("wrong menu grouping", i, m.action(i))
+		}
+	}
+	a.key(event{key: "F2"})
+	if a.treeMenu != m || len(a.Tabs) != 4 {
+		t.Fatal("tree shortcut activated a tab action")
+	}
+	clickTabAction(t, a, 0)
+	if !target.Pinned || target.Preview || a.current() != active || a.checkpoint.IsZero() {
+		t.Fatal("pinning the preview should keep it without switching tabs")
+	}
+	if tabContext(t, a, x).action(0).label != "Unpin tab" {
+		t.Fatal("missing unpin action")
+	}
+	a.key(event{key: "Down"})
+	a.key(event{key: "Return"})
+	if target.Pinned || target.Preview || a.current() != active {
+		t.Fatal("unpin changed the active tab or restored preview mode")
+	}
+	target.doc.set(point(5))
+	tabContext(t, a, x)
+	clickTabAction(t, a, 1)
+	if a.current() != active || len(a.Tabs) != 3 || a.Tabs[1].Name != "c.go" {
+		t.Fatal("closed the wrong tab")
+	}
+	a.layoutTabs(500)
+	m = tabContext(t, a, a.Width+480)
+	if m.tab != nil || m.count() != 1 || m.action(0).label != "Reopen closed tab" || m.divider(0) {
+		t.Fatal("empty space should only offer reopen")
+	}
+	clickTabAction(t, a, 0)
+	if a.activeName() != "b.go" || a.doc().main() != point(5) || a.current().Preview {
+		t.Fatal("reopen lost the closed tab's position")
+	}
+}
+
+func TestTabMenuCloseGroups(t *testing.T) {
+	a := tabApp(t, 500)
+	target := a.Tabs[1]
+	a.activate(3)
+	tabContext(t, a, a.tabs[1].x+40)
+	clickTabAction(t, a, 2)
+	if len(a.Tabs) != 2 || a.Tabs[0].Name != "a.go" || a.current() != target || len(a.nav.closed) != 2 {
+		t.Fatal("close right should keep the clicked tab and everything to its left")
+	}
+	a.layoutTabs(500)
+	m := tabContext(t, a, a.tabs[1].x+40)
+	if !m.disabled(2) || m.disabled(3) || m.disabled(4) {
+		t.Fatal("wrong actions available on the last tab")
+	}
+	clickTabAction(t, a, 2)
+	if a.treeMenu != m || len(a.Tabs) != 2 {
+		t.Fatal("disabled action accepted a click")
+	}
+	clickTabAction(t, a, 4)
+	if a.activeName() != "d.go" {
+		t.Fatal("bulk close did not preserve reopen history")
+	}
+	a.layoutTabs(500)
+	tabContext(t, a, a.tabs[1].x+40)
+	clickTabAction(t, a, 3)
+	if len(a.Tabs) != 1 || a.current() != target || a.Active != 0 {
+		t.Fatal("close others should keep the clicked tab")
+	}
+}
+
+func TestTabMenuProtectedTabs(t *testing.T) {
+	a := tabApp(t, 500)
+	draft, target, pinned := a.Tabs[0], a.Tabs[1], a.Tabs[3]
+	a.typed("draft")
+	pinned.Pinned = true
+	tabContext(t, a, a.tabs[1].x+40)
+	clickTabAction(t, a, 3)
+	if len(a.Tabs) != 3 || a.current() != draft || a.Tabs[1] != target || a.Tabs[2] != pinned {
+		t.Fatal("bulk close lost a draft, pin or target")
+	}
+	a.layoutTabs(500)
+	tabContext(t, a, a.tabs[0].x+40)
+	clickTabAction(t, a, 1)
+	if a.dialog != "close" || !draft.dirty() || a.treeMenu != nil {
+		t.Fatal("direct close should prompt for unsaved changes")
+	}
+}
+
+func TestTabMenuShortcuts(t *testing.T) {
+	a := tabApp(t, 500)
+	tabContext(t, a, a.tabs[2].x+40)
+	a.key(event{ctrl: true, key: "W"})
+	if a.treeMenu != nil || len(a.Tabs) != 3 || a.activeName() != "a.go" || a.Tabs[2].Name != "d.go" {
+		t.Fatal("close shortcut should apply to the menu target")
+	}
+	tabContext(t, a, a.Width+480)
+	a.key(event{ctrl: true, shift: true, key: "T"})
+	if a.treeMenu != nil || a.activeName() != "c.go" {
+		t.Fatal("reopen shortcut should work in the tab bar menu")
+	}
+}
+
+func TestTabMenuEmptyAndStale(t *testing.T) {
+	a := previewApp(t)
+	m := tabContext(t, a, a.Width+50)
+	a.key(event{key: "Down"})
+	a.key(event{key: "Return"})
+	if a.treeMenu != m || m.count() != 1 || !m.disabled(0) || m.selected != -1 {
+		t.Fatal("empty history should have no selectable actions")
+	}
+	a.key(event{key: "Escape"})
+	a = tabApp(t, 500)
+	tabContext(t, a, a.tabs[1].x+40)
+	a.removeTab(1, false)
+	clickTabAction(t, a, 3)
+	if a.treeMenu != nil || len(a.Tabs) != 3 || a.Tabs[1].Name != "c.go" {
+		t.Fatal("stale menu acted on a replacement tab")
+	}
+}
+
+func TestTabBarWindowGrip(t *testing.T) {
+	a := previewApp(t)
+	a.win = &window{style: customFrame, layoutScale: 1}
+	a.strip, _ = layoutBar(a.w, a.Width, bar, true, customFrame)
+	x := a.strip.drag.x + 10
+	if m := tabContext(t, a, x); m.count() != 1 || a.drag != "" {
+		t.Fatal("right click started a window drag")
+	}
+	a.key(event{key: "Escape"})
+	for _, b := range a.strip.buttons[saveButton:] {
+		a.mouse(event{kind: evDown, button: 3, x: b.x + b.w/2, y: tabMid})
+		if a.treeMenu != nil {
+			t.Fatal("title bar control opened the tab menu")
+		}
+	}
+}

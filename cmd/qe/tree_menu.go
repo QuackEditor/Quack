@@ -1,8 +1,10 @@
 package main
 
-// The file tree, editor and title bar duck share an anchored menu.
+// The file tree, editor, tabs and title bar duck share an anchored menu.
 type treeMenu struct {
 	logo         bool
+	tab          *tab // nil on empty tab bar space
+	tabs         []tabMenuAction
 	doc          *document
 	symbolOffset int // -1 when the editor menu has no symbol actions
 	version      uint64
@@ -76,6 +78,9 @@ func (a *app) openEditorMenu(x, y int) {
 }
 
 func (m *treeMenu) count() int {
+	if m.tabs != nil {
+		return len(m.tabs)
+	}
 	if m.logo {
 		return len(logoActions)
 	}
@@ -98,6 +103,9 @@ func (m *treeMenu) count() int {
 	return len(treeActions) + n
 }
 func (m *treeMenu) action(i int) treeAction {
+	if m.tabs != nil {
+		return m.tabs[i].treeAction
+	}
 	if m.logo {
 		return logoActions[i]
 	}
@@ -109,6 +117,10 @@ func (m *treeMenu) action(i int) treeAction {
 		return treeAction{"search", "Search in Folder", iconSearch}
 	}
 	return treeActions[i]
+}
+
+func (m *treeMenu) disabled(i int) bool {
+	return m.tabs != nil && m.tabs[i].disabled
 }
 
 type treeMenuLayout struct {
@@ -138,7 +150,7 @@ func (a *app) treeMenuLayout() treeMenuLayout {
 	rowH := min(30, (a.h-topBar-gaps-6)/m.count())
 	h := m.count()*rowH + gaps
 	width := 200
-	if m.doc != nil && m.symbolOffset >= 0 {
+	if m.tabs != nil || m.doc != nil && m.symbolOffset >= 0 {
 		width = min(288, a.w-12)
 	}
 	b := box{menuOrigin(m.x, width, 6, a.w-6), menuOrigin(m.y, h, topBar, a.h-6), width, h}
@@ -155,6 +167,9 @@ func (a *app) treeMenuLayout() treeMenuLayout {
 }
 
 func (m *treeMenu) divider(i int) bool {
+	if m.tabs != nil {
+		return i > 0 && (m.tabs[i].mode == "closeTab" || m.tabs[i].mode == "reopenTab")
+	}
 	if m.doc != nil {
 		return m.symbolOffset >= 0 && (i == len(clipboardActions) || i == m.count()-1)
 	}
@@ -170,23 +185,29 @@ func (a *app) drawTreeMenu() {
 			break
 		}
 		action := m.action(i)
-		fg, glyph, accent := a.fg, a.dim, a.blue
+		fg, glyph, accent, hint := a.fg, a.dim, a.blue, a.dim
 		if action.mode == "delete" {
 			fg, glyph, accent = a.red, a.red, a.red
 		}
-		if i == m.selected {
+		if m.disabled(i) {
+			fg, glyph, hint = a.muted, a.muted, a.muted
+		} else if i == m.selected {
 			a.menuHighlight(r, accent, m.keyboard, int(m.pressed) == i+1)
 			glyph = accent
 		}
 		if m.divider(i) {
 			a.divider(r.x+6, r.y-5, r.w-12)
 		}
-		if m.doc != nil {
-			if key := profileShortcut(a.prefs.KeyboardMode, editorMenuAction(i).shortcut()); key != "" {
-				a.keycap(r.x+r.w-9, r.y+r.h/2, key, a.dim)
-			}
+		var key string
+		if m.tabs != nil {
+			key = m.tabs[i].shortcut
+		} else if m.doc != nil {
+			key = editorMenuAction(i).shortcut()
 		} else if action.mode == "rename" {
-			a.keycap(r.x+r.w-9, r.y+r.h/2, "F2", a.dim)
+			key = "F2"
+		}
+		if key := profileShortcut(a.prefs.KeyboardMode, key); key != "" {
+			a.keycap(r.x+r.w-9, r.y+r.h/2, key, hint)
 		}
 		a.icon(action.icon, r.x+18, r.y+r.h/2, glyph)
 		a.text(r.x+37, r.y+r.h/2+5, action.label, fg)
@@ -196,7 +217,11 @@ func (a *app) drawTreeMenu() {
 func (a *app) chooseTreeAction(i int) {
 	m := a.treeMenu
 	a.treeMenu, a.paint = nil, true
-	if i < 0 || i >= m.count() {
+	if i < 0 || i >= m.count() || m.disabled(i) {
+		return
+	}
+	if m.tabs != nil {
+		a.chooseTabAction(m.tab, m.tabs[i].mode)
 		return
 	}
 	if m.doc != nil {
@@ -232,6 +257,19 @@ func (a *app) chooseTreeAction(i int) {
 func (a *app) treeMenuKey(e event) {
 	m := a.treeMenu
 	m.keyboard, m.pressed = true, 0
+	if m.tabs != nil && e.ctrl && !e.alt {
+		c := command{key: e.key, mod: ctrl}
+		if e.shift {
+			c.mod |= shift
+		}
+		key := c.shortcut()
+		for i, action := range m.tabs {
+			if !action.disabled && profileShortcut(a.prefs.KeyboardMode, action.shortcut) == key {
+				a.chooseTreeAction(i)
+				return
+			}
+		}
+	}
 	if m.doc != nil && e.ctrl && !e.alt && !e.shift {
 		for i, action := range clipboardActions {
 			if e.key == action.key && profileShortcut(a.prefs.KeyboardMode, action.shortcut()) != "" {
@@ -244,17 +282,26 @@ func (a *app) treeMenuKey(e event) {
 	case "Escape":
 		a.treeMenu = nil
 	case "Up", "Down":
+		step := 1
 		if e.key == "Up" {
-			m.selected = (max(0, m.selected) + m.count() - 1) % m.count()
-		} else {
-			m.selected = (m.selected + 1) % m.count()
+			step = -1
+			m.selected = max(0, m.selected)
+		}
+		from := m.selected
+		m.selected = -1
+		for i := 0; i < m.count(); i++ {
+			from = (from + step + m.count()) % m.count()
+			if !m.disabled(from) {
+				m.selected = from
+				break
+			}
 		}
 	case "Return", "Keypad Enter":
 		if m.selected >= 0 {
 			a.chooseTreeAction(m.selected)
 		}
 	case "F2":
-		if !m.logo && m.doc == nil {
+		if !m.logo && m.doc == nil && m.tabs == nil {
 			a.chooseTreeAction(2)
 		} else if m.doc != nil && m.symbolOffset >= 0 {
 			a.chooseTreeAction(m.count() - 1)
@@ -272,7 +319,7 @@ func (a *app) treeMenuMouse(e event) {
 	hit := -1
 	if inside {
 		for i, r := range l.rows {
-			if r.has(e.x, e.y) {
+			if r.has(e.x, e.y) && !a.treeMenu.disabled(i) {
 				hit = i
 				break
 			}

@@ -591,6 +591,10 @@ func (a *app) mouse(e event) {
 		return
 	}
 	if y < topBar {
+		if e.button == 3 && button == noButton {
+			a.openTabMenu(x, y)
+			return
+		}
 		if area, ok := a.tabAt(x, y); ok && area.idx < len(a.Tabs) {
 			if e.button == 2 {
 				a.removeTab(area.idx, false)

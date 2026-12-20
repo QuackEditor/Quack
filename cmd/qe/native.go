@@ -94,6 +94,12 @@ static SDL_HitTestResult SDLCALL frameHit(SDL_Window *win, const SDL_Point *p, v
   if (p->x < f->edge) return SDL_HITTEST_RESIZE_LEFT;
   if (p->x >= w-f->edge) return SDL_HITTEST_RESIZE_RIGHT;
  }
+#ifdef _WIN32
+ // HTCAPTION would send a right click beside the tabs to the system menu.
+ if (SDL_PointInRect(p, &f->drag) &&
+     (GetAsyncKeyState(GetSystemMetrics(SM_SWAPBUTTON) ? VK_LBUTTON : VK_RBUTTON) & 0x8000))
+  return SDL_HITTEST_NORMAL;
+#endif
  return SDL_PointInRect(p, &f->drag) || SDL_PointInRect(p, &f->side)
      ? SDL_HITTEST_DRAGGABLE : SDL_HITTEST_NORMAL;
 }

@@ -18,32 +18,6 @@ func scrollApp() *app {
 	}
 }
 
-func TestScrollClock(t *testing.T) {
-	start := time.Unix(100, 0)
-	for _, hz := range []int{60, 144} {
-		c := scrollClock{interval: time.Second / time.Duration(hz)}
-		now := start
-		for i := 0; i < hz; i++ {
-			if !c.ready(now, true) || c.ready(now.Add(time.Millisecond), true) {
-				t.Fatal("wheel event triggered an extra frame", hz, i)
-			}
-			// A fast swap followed by SDL's whole-millisecond wait.
-			now = now.Add(3 * time.Millisecond)
-			now = now.Add(time.Duration(c.timeout(1, now)) * time.Millisecond)
-		}
-		if now.Sub(start) != time.Second {
-			t.Fatal("frame clock drifted", hz, now.Sub(start))
-		}
-		now = now.Add(time.Second)
-		if c.timeout(1, now) != 0 || !c.ready(now, true) || c.ready(now, true) {
-			t.Fatal("expected one frame after a slow swap")
-		}
-		if !c.ready(now, false) || c.timeout(500, now) != 500 || !c.ready(now, true) {
-			t.Fatal("scroll deadline delayed other input or the next gesture")
-		}
-	}
-}
-
 func TestScrollResponse(t *testing.T) {
 	now := time.Unix(100, 0)
 	for _, rate := range []int{30, 60, 120, 144} {

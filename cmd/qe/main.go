@@ -131,10 +131,7 @@ func run(ready *os.File) error {
 	go func() { recentSaved <- rememberProject(s.root) }()
 	for {
 		a.tick()
-		now := time.Now()
-		if win.scrollClock.ready(now, a.scrolling()) {
-			a.paintFrame(now)
-		}
+		a.paintFrame(time.Now())
 		select {
 		case <-stop:
 			a.quit = true
@@ -158,8 +155,7 @@ func run(ready *os.File) error {
 			}
 			a.quit = false
 		}
-		now = time.Now()
-		timeout := a.inputTimeout(win.scrollClock.timeout(a.wait(), now), now)
+		timeout := a.inputTimeout(a.wait(), time.Now())
 		for i := 0; i < 64; i++ {
 			ev, ok := win.next(timeout)
 			if !ok {

@@ -70,6 +70,7 @@ const (
 	replaceSelection
 	pickerChoice
 	findHex
+	goSymbol
 	matchCase
 	wholeWord
 	filterIn
@@ -204,6 +205,7 @@ var commands = []command{
 	{"Toggle Whole Word", "", 0, wholeWord},
 	{"Filter Lines Containing", "", 0, filterIn},
 	{"Filter Lines Excluding", "", 0, filterOut},
+	{"Go to Symbol", "", 0, goSymbol},
 }
 
 func (c command) event() event {
@@ -323,6 +325,12 @@ func (a *app) runCommand(c command) {
 		a.toggleSearch(c.id == matchCase)
 	case filterIn, filterOut:
 		a.askText(c.name, a.querySelection(), func(q string) { a.filterLines(q, c.id == filterOut) })
+	case goSymbol:
+		a.clearSearch()
+		a.quick = true
+		a.search.set("@")
+		a.focus = "search"
+		a.scheduleSearch()
 	case tabNumber:
 		n, _ := strconv.Atoi(c.key)
 		a.switchTab(n - 1)

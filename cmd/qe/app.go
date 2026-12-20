@@ -483,6 +483,11 @@ func (a *app) scheduleSearch() {
 	}
 }
 func (a *app) runSearch() {
+	if a.quick && strings.HasPrefix(a.search.text, "@") {
+		a.startSearch = time.Time{}
+		a.showSymbols()
+		return
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	a.cancel = cancel
 	a.startSearch = time.Time{}
@@ -543,6 +548,15 @@ func (a *app) jump(i int) {
 	}
 	v := a.results[i]
 	a.resultSelect = i
+	if a.quick && v.preview != "" {
+		if v.path == a.activeName() && a.doc() != nil && a.doc().symbols != nil {
+			a.clearSearch()
+			a.goTo(jumpTarget{at: v.pos}, a.location())
+		} else {
+			a.scheduleSearch()
+		}
+		return
+	}
 	if a.quick && v.path != a.search.text {
 		if _, target, ok := parseLocation(a.search.text); ok && target.line > 0 {
 			from := a.location()

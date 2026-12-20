@@ -28,6 +28,7 @@ type revision struct {
 	carets []cursor
 }
 type document struct {
+	symbols     *symbolCache
 	movements   []cursorStep
 	autoPair    int
 	cursorView  cursorIndex
@@ -167,6 +168,7 @@ func (d *document) history(redo bool) {
 	d.cursorView = cursorIndex{}
 	d.autoPair = 0
 	d.movements = nil
+	d.symbols = nil
 	d.version++
 	d.lastType = time.Time{}
 }
@@ -226,6 +228,7 @@ func (d *document) apply(ops []change, typing bool) {
 	d.carets = next
 	d.autoPair = 0
 	d.movements = nil
+	d.symbols = nil
 	d.version++
 }
 

@@ -182,7 +182,9 @@ func (a *app) sidebar() {
 		}
 		if searching {
 			v := a.results[i]
-			if a.quick || v.group {
+			if a.quick && v.preview != "" {
+				a.label(&a.files, 14, baseline, v.preview, a.fg)
+			} else if a.quick || v.group {
 				a.fileIcon(12, mid, v.path)
 				end := a.label(&a.files, 36, baseline, filepath.Base(v.path), a.fg)
 				if dir := filepath.Dir(v.path); dir != "." {

@@ -14,6 +14,7 @@ const (
 	References     = "references"
 	Rename         = "rename"
 	Hover          = "hover"
+	Diagnostics    = "diagnostics"
 	MaxDocument    = 8 << 20
 )
 
@@ -22,13 +23,33 @@ type Request struct {
 	Offset             int               // byte offset in the current draft
 	NewName            string            `json:",omitempty"`
 	Drafts             map[string]string `json:",omitempty"`
+	Revision           uint64            `json:",omitempty"`
+	Saved              bool              `json:",omitempty"`
 }
 
 type Reply struct {
 	Error, Hover string
 	Definitions  []Location
 	Edits        map[string][]TextEdit `json:",omitempty"`
+	// Reports are asynchronous and do not consume a request's reply.
+	Report *DiagnosticReport `json:",omitempty"`
 }
+
+type DiagnosticReport struct {
+	Revision uint64
+	Items    []Diagnostic
+}
+
+type Diagnostic struct {
+	Range                 struct{ Start, End Position }
+	Severity              int
+	Message, Source, Code string
+}
+
+const (
+	Error   = 1
+	Warning = 2
+)
 
 type Location struct {
 	Name            string

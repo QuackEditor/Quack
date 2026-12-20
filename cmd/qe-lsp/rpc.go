@@ -61,16 +61,20 @@ func readMessage(r *bufio.Reader) (message, error) {
 // The editor issues one request at a time. Keep draining notifications
 // and answering server requests even while the user is reading a result.
 type server struct {
-	cmd         *exec.Cmd
-	in          io.WriteCloser
-	write       sync.Mutex
-	responses   chan message
-	done        chan struct{}
-	next        int
-	folder      map[string]string
-	drafts      map[string]openDraft
-	version     int
-	incremental bool
+	cmd            *exec.Cmd
+	in             io.WriteCloser
+	write          sync.Mutex
+	responses      chan message
+	done           chan struct{}
+	next           int
+	folder         map[string]string
+	drafts         map[string]openDraft
+	version        int
+	incremental    bool
+	save, saveText bool
+	provider       *struct{ Identifier string }
+	diagnosticURI  string
+	diagnostics    diagnosticInbox
 }
 
 func startServer(name string, args []string, folder map[string]string) (*server, error) {
@@ -89,6 +93,8 @@ func startServer(name string, args []string, folder map[string]string) (*server,
 		return nil, err
 	}
 	s := &server{cmd: cmd, in: in, folder: folder, responses: make(chan message, 1), done: make(chan struct{})}
+	s.diagnostics.changed = make(chan struct{}, 1)
+	s.diagnostics.refresh = make(chan struct{}, 1)
 	go s.receive(bufio.NewReader(out))
 	return s, nil
 }
@@ -103,6 +109,16 @@ func (s *server) receive(r *bufio.Reader) {
 			return
 		}
 		if len(msg.ID) == 0 {
+			if msg.Method == "textDocument/publishDiagnostics" {
+				var p struct {
+					URI         string
+					Version     *int
+					Diagnostics []serverDiagnostic
+				}
+				if json.Unmarshal(msg.Params, &p) == nil {
+					s.diagnostics.publish(p.URI, p.Version, p.Diagnostics)
+				}
+			}
 			continue
 		}
 		if msg.Method == "" {
@@ -121,6 +137,9 @@ func (s *server) receive(r *bufio.Reader) {
 			reply["result"] = make([]any, len(params.Items))
 		case "workspace/workspaceFolders":
 			reply["result"] = []any{s.folder}
+		case "workspace/diagnostic/refresh":
+			signal(s.diagnostics.refresh)
+			reply["result"] = nil
 		case "client/registerCapability", "client/unregisterCapability", "window/workDoneProgress/create", "window/showMessageRequest":
 			reply["result"] = nil
 		default:

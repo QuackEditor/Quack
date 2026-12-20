@@ -83,7 +83,7 @@ func (p *project) query(ctx context.Context, q lspbridge.Request) (r lspbridge.R
 		return r, errors.New("invalid draft or cursor")
 	}
 	switch q.Action {
-	case lspbridge.Hover, lspbridge.Definition, lspbridge.TypeDefinition, lspbridge.Implementation, lspbridge.References:
+	case lspbridge.Diagnostics, lspbridge.Hover, lspbridge.Definition, lspbridge.TypeDefinition, lspbridge.Implementation, lspbridge.References:
 	case lspbridge.Rename:
 		if strings.TrimSpace(q.NewName) == "" {
 			return r, errors.New("empty symbol name")
@@ -125,6 +125,11 @@ func (p *project) query(ctx context.Context, q lspbridge.Request) (r lspbridge.R
 	if err = p.active.syncWorkspace(p.root, q); err != nil {
 		p.close()
 		return r, err
+	}
+	if q.Action == lspbridge.Diagnostics {
+		p.active.diagnosticURI = uri
+		p.active.diagnostics.focus(uri, q.Revision)
+		return r, p.active.pullDiagnostics(ctx)
 	}
 	params := map[string]any{
 		"textDocument": map[string]string{"uri": uri},
@@ -175,14 +180,30 @@ func (p *project) serve(in io.Reader, out io.Writer, idle time.Duration) {
 		}
 	}()
 	enc := json.NewEncoder(out)
+	timer := time.NewTimer(idle)
+	defer func() { timer.Stop() }()
 	for {
-		timer := time.NewTimer(idle)
+		var changed, refresh <-chan struct{}
+		if p.active != nil {
+			changed, refresh = p.active.diagnostics.changed, p.active.diagnostics.refresh
+		}
 		select {
 		case <-ctx.Done():
-			timer.Stop()
 			return
 		case <-timer.C:
 			return
+		case <-changed:
+			if report := p.active.diagnostics.report(); report != nil && enc.Encode(lspbridge.Reply{Report: report}) != nil {
+				return
+			}
+		case <-refresh:
+			// A server-initiated refresh must not extend the idle lifetime.
+			timeout, stop := context.WithTimeout(ctx, 30*time.Second)
+			cmd := p.active.cmd
+			kill := context.AfterFunc(timeout, func() { terminate(cmd) })
+			p.active.pullDiagnostics(timeout)
+			kill()
+			stop()
 		case q := <-requests:
 			timer.Stop()
 			r, err := p.query(ctx, q)
@@ -192,6 +213,7 @@ func (p *project) serve(in io.Reader, out io.Writer, idle time.Duration) {
 			if enc.Encode(r) != nil {
 				return
 			}
+			timer = time.NewTimer(idle)
 		}
 	}
 }

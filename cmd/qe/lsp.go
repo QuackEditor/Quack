@@ -1,11 +1,11 @@
 package main
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -21,12 +21,14 @@ import (
 // Only enabled LSP interactions allocate a client. The UI can cancel it
 // without waiting for a pipe, a language server or a previous request.
 type lspClient struct {
-	ctx    context.Context
-	stop   context.CancelFunc
-	mu     sync.Mutex
-	input  *json.Encoder
-	output *bufio.Reader
-	hover  hoverState // owned by the UI
+	ctx         context.Context
+	stop        context.CancelFunc
+	mu          sync.Mutex
+	input       *json.Encoder
+	replies     chan lspbridge.Reply
+	reports     chan *lspbridge.DiagnosticReport
+	hover       hoverState // owned by the UI
+	diagnostics diagnosticState
 }
 
 func (a *app) stopLSP() {
@@ -78,13 +80,41 @@ func (c *lspClient) start(dir string) error {
 		out.Close()
 		return err
 	}
-	c.input, c.output = json.NewEncoder(in), bufio.NewReader(out)
+	c.input = json.NewEncoder(in)
+	c.replies = make(chan lspbridge.Reply, 1)
 	go func() {
+		c.receive(out)
+		c.stop()
 		cmd.Wait()
 		out.Close()
-		c.stop()
 	}()
 	return nil
+}
+
+// Publications can arrive between requests, including while qe is idle.
+// Never block a symbol reply on the UI consuming an older diagnostic set.
+func (c *lspClient) receive(out io.Reader) {
+	defer close(c.replies)
+	dec := json.NewDecoder(out)
+	for {
+		var r lspbridge.Reply
+		if dec.Decode(&r) != nil {
+			return
+		}
+		if r.Report != nil {
+			select {
+			case <-c.reports:
+			default:
+			}
+			c.reports <- r.Report
+			continue
+		}
+		select {
+		case c.replies <- r:
+		case <-c.ctx.Done():
+			return
+		}
+	}
 }
 
 func (c *lspClient) request(ctx context.Context, dir string, q lspbridge.Request) (r lspbridge.Reply, err error) {
@@ -113,9 +143,14 @@ func (c *lspClient) request(ctx context.Context, dir string, q lspbridge.Request
 	if err = c.input.Encode(q); err != nil {
 		return
 	}
-	line, err := c.output.ReadBytes('\n')
-	if err == nil {
-		err = json.Unmarshal(line, &r)
+	var ok bool
+	select {
+	case r, ok = <-c.replies:
+		if !ok {
+			err = io.EOF
+		}
+	case <-c.ctx.Done():
+		err = c.ctx.Err()
 	}
 	return
 }
@@ -143,7 +178,7 @@ func (a *app) lspAvailable() bool {
 func (a *app) languageClient() *lspClient {
 	if a.lsp == nil || a.lsp.ctx.Err() != nil {
 		ctx, stop := context.WithCancel(context.Background())
-		a.lsp = &lspClient{ctx: ctx, stop: stop}
+		a.lsp = &lspClient{ctx: ctx, stop: stop, reports: make(chan *lspbridge.DiagnosticReport, 1)}
 	}
 	return a.lsp
 }

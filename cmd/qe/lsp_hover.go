@@ -20,6 +20,9 @@ type hoverState struct {
 	anchor          box
 	pending         chan hoverResult
 	card            *hoverCard
+	raw             string
+	refresh         bool
+	issues          []*lspbridge.Diagnostic
 }
 
 type hoverResult struct {
@@ -35,12 +38,17 @@ type hoverLink struct {
 type hoverCard struct {
 	text                       string
 	links                      []hoverLink
+	diagnostics                []hoverDiagnostic
 	panel                      box
 	lines                      []cursor
 	top, rows                  int
 	selection                  cursor
 	dragging, copyDown, copied bool
 	pressedLink, over          string
+}
+
+type hoverDiagnostic struct {
+	end, severity int
 }
 
 func (h *hoverState) busy() bool {
@@ -154,7 +162,8 @@ func (a *app) tickHover(now time.Time) {
 		case res := <-h.pending:
 			h.pending = nil
 			if res.ticket == h.ticket && strings.TrimSpace(res.text) != "" {
-				h.card = parseHover(res.text)
+				h.raw = res.text
+				h.updateCard()
 				a.paint = true
 			}
 		default:
@@ -166,11 +175,10 @@ func (a *app) tickHover(now time.Time) {
 	}
 	h.due = time.Time{}
 	span, anchor, ok := a.symbolAt(a.mx, a.my)
+	a.hoverDiagnostics(anchor)
 	if !ok {
-		a.dismissHover()
 		return
 	}
-	h.anchor = anchor
 	s, err := a.lspSnapshot(lspbridge.Hover, span.lo(), "")
 	if err != nil {
 		return
@@ -182,6 +190,71 @@ func (a *app) tickHover(now time.Time) {
 		reply, _ := s.run(c.ctx, c)
 		done <- hoverResult{ticket, reply.Hover}
 	}()
+}
+
+// The same boxes that draw the waves and the end-of-line message are
+// their hover targets, including punctuation and empty diagnostic ranges.
+func (a *app) hoverDiagnostics(symbol box) {
+	h := &a.lsp.hover
+	h.refresh = false
+	h.anchor, h.issues = symbol, nil
+	x, y := a.mx, a.my
+	line := a.changes.open.sourceLine(a.editorList().index(y))
+	row := a.lsp.diagnostics.rows[line]
+	if row != nil && a.editorRegion(x, y) == editorText {
+		lens := row.lens.has(x, y)
+		if lens {
+			h.anchor = row.lens
+		}
+		for _, span := range row.spans {
+			b := span.hit
+			if lens || b.has(x, y) || symbol.w > 0 && b.y == symbol.y && b.x < symbol.x+symbol.w && b.x+b.w > symbol.x {
+				h.issues = append(h.issues, span.item)
+				if h.anchor.w == 0 {
+					h.anchor = b
+				}
+			}
+		}
+	}
+	h.updateCard()
+	if h.card != nil {
+		a.paint = true
+	}
+}
+
+func (h *hoverState) updateCard() {
+	// Keep the panel stable while the user is selecting or following a link.
+	if c := h.card; c != nil && (c.dragging || c.copyDown || !c.selection.empty() || c.over != "") {
+		return
+	}
+	if h.raw == "" && len(h.issues) == 0 {
+		h.card = nil
+		return
+	}
+	c := parseHover(h.raw)
+	var prefix strings.Builder
+	for _, issue := range h.issues {
+		label := "Error"
+		if issue.Severity == lspbridge.Warning {
+			label = "Warning"
+		}
+		if issue.Source != "" {
+			label += " · " + issue.Source
+		}
+		if issue.Code != "" {
+			label += " (" + issue.Code + ")"
+		}
+		prefix.WriteString(label + "  " + strings.ReplaceAll(strings.ReplaceAll(issue.Message, "\r", ""), "\t", "    ") + "\n")
+		c.diagnostics = append(c.diagnostics, hoverDiagnostic{prefix.Len(), issue.Severity})
+	}
+	if prefix.Len() != 0 {
+		for i := range c.links {
+			link := &c.links[i]
+			link.span = cursor{link.span.lo() + prefix.Len(), link.span.hi() + prefix.Len()}
+		}
+		c.text = strings.TrimSuffix(prefix.String()+c.text, "\n")
+	}
+	h.card = c
 }
 
 // Markdown is inert. Recognize links to web pages only, never command,
@@ -436,6 +509,10 @@ func (a *app) layoutHover(c *hoverCard, anchor box) {
 
 func (a *app) drawHover() {
 	h := &a.lsp.hover
+	if h.refresh && h.doc != nil && h.due.IsZero() && (h.anchor.w == 0 || h.anchor.has(a.mx, a.my)) {
+		_, anchor, _ := a.symbolAt(a.mx, a.my)
+		a.hoverDiagnostics(anchor)
+	}
 	c := h.card
 	if c == nil || !a.canHover() {
 		return
@@ -450,7 +527,11 @@ func (a *app) drawHover() {
 	b, step := c.panel, a.fieldLine()
 	a.full()
 	a.panel(b, 9)
-	a.badge(b.x+21, b.y+18, 10, iconInfo, a.blue)
+	if len(c.diagnostics) > 0 {
+		a.badge(b.x+21, b.y+18, 10, iconWarning, a.diagnosticColor(c.diagnostics[0].severity))
+	} else {
+		a.badge(b.x+21, b.y+18, 10, iconInfo, a.blue)
+	}
 	hint := "Drag to copy"
 	if len(c.lines) > c.rows {
 		hint = fmt.Sprintf("%d–%d of %d", c.top+1, c.top+c.rows, len(c.lines))
@@ -477,8 +558,14 @@ func (a *app) drawHover() {
 			a.fill(x+a.width(&a.ui, c.text[line.lo():l]), y, a.width(&a.ui, c.text[l:r]), step, a.selection)
 		}
 		color := a.fg
-		if i+c.top == 0 {
+		if i+c.top == 0 || len(c.diagnostics) > 0 && line.lo() == c.diagnostics[len(c.diagnostics)-1].end {
 			color = a.blue
+		}
+		for _, issue := range c.diagnostics {
+			if line.lo() < issue.end {
+				color = a.diagnosticColor(issue.severity)
+				break
+			}
 		}
 		at := line.lo()
 		for _, link := range c.links {

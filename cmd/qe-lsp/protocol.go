@@ -57,10 +57,15 @@ func (s *server) initialize(ctx context.Context) error {
 		"rootUri":          s.folder["uri"],
 		"workspaceFolders": []any{s.folder},
 		"capabilities": map[string]any{
-			"workspace": map[string]any{"workspaceEdit": map[string]bool{"documentChanges": true}},
+			"workspace": map[string]any{
+				"workspaceEdit": map[string]bool{"documentChanges": true},
+				"diagnostics":   map[string]bool{"refreshSupport": true},
+			},
 			"textDocument": map[string]any{
-				"hover":      map[string]any{"contentFormat": []string{"markdown", "plaintext"}},
-				"definition": map[string]bool{"linkSupport": true},
+				"diagnostic":         struct{}{},
+				"publishDiagnostics": map[string]bool{"versionSupport": true},
+				"hover":              map[string]any{"contentFormat": []string{"markdown", "plaintext"}},
+				"definition":         map[string]bool{"linkSupport": true},
 			},
 		},
 	})
@@ -69,8 +74,9 @@ func (s *server) initialize(ctx context.Context) error {
 	}
 	var init struct {
 		Capabilities struct {
-			TextDocumentSync json.RawMessage
-			PositionEncoding string
+			TextDocumentSync   json.RawMessage
+			DiagnosticProvider *struct{ Identifier string }
+			PositionEncoding   string
 		}
 	}
 	if err := json.Unmarshal(result, &init); err != nil {
@@ -79,7 +85,10 @@ func (s *server) initialize(ctx context.Context) error {
 	if enc := init.Capabilities.PositionEncoding; enc != "" && enc != "utf-16" {
 		return errors.New("server requires an unsupported position encoding")
 	}
-	var sync struct{ Change int }
+	var sync struct {
+		Change int
+		Save   json.RawMessage
+	}
 	if data := init.Capabilities.TextDocumentSync; len(data) > 0 {
 		if data[0] == '{' {
 			json.Unmarshal(data, &sync)
@@ -88,6 +97,14 @@ func (s *server) initialize(ctx context.Context) error {
 		}
 	}
 	s.incremental = sync.Change == 2
+	if len(sync.Save) != 0 && sync.Save[0] == '{' {
+		var options struct{ IncludeText bool }
+		json.Unmarshal(sync.Save, &options)
+		s.save, s.saveText = true, options.IncludeText
+	} else {
+		s.save = string(sync.Save) == "true"
+	}
+	s.provider = init.Capabilities.DiagnosticProvider
 	return s.notify("initialized", struct{}{})
 }
 
@@ -111,6 +128,10 @@ func (s *server) syncWorkspace(root string, q lspbridge.Request) error {
 	drafts[fileURI(filepath.Join(root, q.Name))] = openDraft{text: q.Text}
 	for uri := range s.drafts {
 		if _, ok := drafts[uri]; !ok {
+			s.diagnostics.track(uri, 0)
+			if s.diagnosticURI == uri {
+				s.diagnosticURI = ""
+			}
 			if err := s.notify("textDocument/didClose", map[string]any{"textDocument": map[string]string{"uri": uri}}); err != nil {
 				return err
 			}
@@ -122,6 +143,14 @@ func (s *server) syncWorkspace(root string, q lspbridge.Request) error {
 		if err := s.syncDraft(uri, lang, d.text); err != nil {
 			return err
 		}
+	}
+	if q.Saved && s.save {
+		uri := fileURI(filepath.Join(root, q.Name))
+		params := map[string]any{"textDocument": map[string]string{"uri": uri}}
+		if s.saveText {
+			params["text"] = q.Text
+		}
+		return s.notify("textDocument/didSave", params)
 	}
 	return nil
 }
@@ -135,6 +164,7 @@ func (s *server) syncDraft(uri, language, text string) error {
 		return nil
 	}
 	s.version++
+	s.diagnostics.track(uri, s.version)
 	doc := map[string]any{"uri": uri, "version": s.version}
 	var err error
 	if open {

@@ -1,0 +1,156 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"strings"
+	"testing"
+	"time"
+
+	"qe/internal/lspbridge"
+)
+
+func TestDiagnosticSync(t *testing.T) {
+	a := scrollApp()
+	a.current().Name = "demo.ts"
+	now := time.Now()
+	a.tickDiagnostics(now)
+	if a.lsp != nil {
+		t.Fatal("disabled LSP created a client")
+	}
+	a.prefs.EnableLSP = true
+	defer a.stopLSP()
+	a.tickDiagnostics(now)
+	c := a.lsp
+	d := &c.diagnostics
+	if d.due.IsZero() || c.input != nil {
+		t.Fatal("opened helper before dwell")
+	}
+
+	// Simulate a slow first check while the draft changes twice.
+	var requests bytes.Buffer
+	c.input = json.NewEncoder(&requests)
+	c.replies = make(chan lspbridge.Reply, 1)
+	a.tickDiagnostics(d.due)
+	old, pending := d.revision, d.pending
+	if pending == nil {
+		t.Fatal("opening the tab did not schedule diagnostics")
+	}
+	for i, text := range []string{"let x", "let x = 1"} {
+		a.doc().root = tiny(text)
+		a.doc().version++
+		a.tickDiagnostics(now.Add(time.Duration(i+1) * time.Second))
+	}
+	c.reports <- &lspbridge.DiagnosticReport{Revision: old, Items: []lspbridge.Diagnostic{{Message: "old"}}}
+	a.tickDiagnostics(d.due)
+	if d.pending != pending || len(d.items) != 0 {
+		t.Fatal("stale report rendered or new check queued behind busy server")
+	}
+	c.replies <- lspbridge.Reply{}
+	<-pending
+	c.replies <- lspbridge.Reply{}
+	a.tickDiagnostics(d.due)
+	<-d.pending
+	dec := json.NewDecoder(&requests)
+	var q lspbridge.Request
+	must(t, dec.Decode(&q))
+	must(t, dec.Decode(&q))
+	if dec.More() || q.Text != "let x = 1" || q.Revision != d.revision || q.Action != lspbridge.Diagnostics {
+		t.Fatal("expected only the latest draft", q)
+	}
+	c.reports <- &lspbridge.DiagnosticReport{Revision: d.revision, Items: []lspbridge.Diagnostic{{Message: "fresh"}}}
+	a.tickDiagnostics(now)
+	if len(d.items) != 1 || d.items[0].Message != "fresh" {
+		t.Fatal("missing updated report")
+	}
+	c.reports <- &lspbridge.DiagnosticReport{Revision: d.revision}
+	a.tickDiagnostics(now.Add(10 * time.Minute))
+	if len(d.items) != 0 || d.pending != nil || !d.due.IsZero() {
+		t.Fatal("empty report did not clear or idle tab restarted diagnostics")
+	}
+	a.current().Name = "other.ts"
+	a.tickDiagnostics(now)
+	if d.revision == q.Revision || d.due.IsZero() {
+		t.Fatal("tab switch failed to invalidate diagnostics")
+	}
+}
+
+func TestDiagnosticStream(t *testing.T) {
+	a := scrollApp()
+	c := a.languageClient()
+	defer a.stopLSP()
+	c.replies = make(chan lspbridge.Reply, 1)
+	c.receive(strings.NewReader(`{"Report":{"Revision":1}}
+{"Hover":"symbol"}
+{"Report":{"Revision":2}}`))
+	if r := <-c.replies; r.Hover != "symbol" || len(c.reports) != 1 || (<-c.reports).Revision != 2 {
+		t.Fatal("diagnostics displaced a hover reply or lost the latest set")
+	}
+}
+
+func issue(level int, message string, from, to lspbridge.Position) lspbridge.Diagnostic {
+	i := lspbridge.Diagnostic{Severity: level, Message: message}
+	i.Range.Start, i.Range.End = from, to
+	return i
+}
+
+func TestDiagnosticRanges(t *testing.T) {
+	p := func(line, col int) lspbridge.Position { return lspbridge.Position{Line: line, Character: col} }
+	d := diagnosticState{doc: &document{root: tiny("\t😀abc\r\nnext\nlast")}, items: []lspbridge.Diagnostic{
+		issue(lspbridge.Warning, "multiline", p(0, 3), p(2, 0)),
+		issue(lspbridge.Error, "character", p(0, 3), p(0, 4)),
+		issue(lspbridge.Error, "split surrogate", p(0, 2), p(0, 4)),
+		issue(lspbridge.Error, "empty", p(1, 4), p(1, 4)),
+		issue(lspbridge.Error, "reversed", p(0, 4), p(0, 1)),
+	}}
+	rows := d.visible(0, 2, 4)
+	if len(rows) != 2 || len(rows[0].spans) != 2 || len(rows[1].spans) != 2 || rows[2] != nil {
+		t.Fatal("wrong multiline end or accepted invalid range", rows)
+	}
+	first, empty := rows[0].spans[0], rows[1].spans[0]
+	if first.item.Message != "character" || first.start != 6 || first.end != 7 || empty.start != 4 || empty.end != 5 {
+		t.Fatal("wrong severity order or columns", first, empty)
+	}
+	if x := d.visible(0, 0, 2)[0].spans[0].start; x != 4 {
+		t.Fatal("indentation change kept stale coordinates", x)
+	}
+}
+
+func TestDiagnosticHover(t *testing.T) {
+	a := scrollApp()
+	a.prefs.EnableLSP = true
+	a.current().Name = "file.ts"
+	a.focused, a.focus = true, "code"
+	a.doc().root = tiny("value()")
+	c := a.languageClient()
+	defer a.stopLSP()
+	h := &c.hover
+	x, y := a.codeX(), a.editorList().origin()
+	errorItem := &lspbridge.Diagnostic{Severity: lspbridge.Error, Source: "ts", Code: "2349", Message: "Not callable.\nNo call signatures."}
+	warning := &lspbridge.Diagnostic{Severity: lspbridge.Warning, Message: "Check argument"}
+	row := &diagnosticRow{lens: box{x + 100, y, 150, a.lh}, spans: []diagnosticSpan{
+		{item: errorItem, hit: box{x + 10, y, 10, a.lh}},
+		{item: warning, hit: box{x + 50, y, 10, a.lh}},
+	}}
+	c.diagnostics.rows = map[int]*diagnosticRow{0: row}
+	for _, tc := range []struct{ offset, count int }{{105, 2}, {55, 1}} {
+		a.mouse(event{kind: evMouse, x: x + tc.offset, y: y + 4})
+		a.tickHover(h.due)
+		if h.card == nil || len(h.card.diagnostics) != tc.count || h.pending != nil || !strings.Contains(h.card.text, "Warning") {
+			t.Fatal("missing standalone diagnostic over lens or punctuation", tc, h.card)
+		}
+		a.dismissHover()
+	}
+	a.mx, a.my = x+1, y+4
+	a.hoverDiagnostics(box{x, y, 50, a.lh})
+	h.raw = "const value: number\n[MDN](https://developer.mozilla.org/)"
+	h.updateCard()
+	card := h.card
+	if card == nil || len(card.diagnostics) != 1 || !strings.Contains(card.text, "ts (2349)") || !strings.Contains(card.text, "No call signatures.\nconst value") || len(card.links) != 1 {
+		t.Fatal("lost diagnostic or symbol help", card)
+	}
+	link := card.links[0].span
+	if card.text[link.lo():link.hi()] != "MDN" {
+		t.Fatal("diagnostic broke link offsets")
+	}
+}

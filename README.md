@@ -57,7 +57,7 @@ These shortcuts use **Regular** mode.
 
 - 🔎 Press `Ctrl+Shift+F` to search the project, including unsaved drafts, or right-click a folder to search just there. Toggle **Match Case** or **Whole Word** and press `F4` for the next match. In a file, use `Ctrl+Shift+H` to replace only within a selection.
 - 🧭 Press `Ctrl+P` and type `@name` to jump to a declaration in the current draft. Go back with `Alt+Left` or jump to your last edit with `Ctrl+Shift+Backspace`.
-- 🔍 Use [language servers](docs/guide.md#language-servers) to hover for types and documentation or right-click a symbol to jump to definitions, find references and rename it. Turn on **Enable LSP** in Settings or the command palette. It’s off by default.
+- 🔍 Use [language servers](docs/guide.md#language-servers) to see errors and warnings inline, hover for details and documentation, or right-click a symbol to jump to definitions, find references and rename it. Turn on **Enable LSP** in Settings or the command palette. It’s off by default.
 - ✍️ Add cursors with `Alt+click` or `Ctrl+D`, select a column with `Alt+Shift+drag` or split selected lines with `Ctrl+Shift+L`. There’s no fixed cursor limit. Undo a selection change with `Ctrl+Shift+U`.
 - 🧩 Complete a word with `Ctrl+Space` or press Tab to move through [snippet fields](docs/guide.md#symbols-snippets-and-macros). Record a macro once and replay it in any keyboard mode.
 - 🔀 [Compare a draft](docs/guide.md#comparing-text) with its last save, another file or an open tab. [Restore one Git change](docs/guide.md#git-changes-in-the-gutter) from the last commit or staging area without touching the saved file or index.

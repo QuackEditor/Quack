@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -84,7 +85,7 @@ func TestServerProcess(t *testing.T) {
 	}
 	r := bufio.NewReader(os.Stdin)
 	s := server{in: os.Stdout}
-	for _, method := range []string{"initialize", "initialized", "textDocument/didOpen", "textDocument/hover", "textDocument/didChange", "textDocument/definition", "shutdown", "exit"} {
+	for _, method := range []string{"initialize", "initialized", "textDocument/didOpen", "textDocument/hover", "textDocument/didChange", "textDocument/definition", "textDocument/diagnostic", "shutdown", "exit"} {
 		m, err := readMessage(r)
 		if err != nil || m.Method != method {
 			os.Exit(2)
@@ -96,16 +97,32 @@ func TestServerProcess(t *testing.T) {
 			if err != nil || string(reply.Result) != "[null,null]" {
 				os.Exit(3)
 			}
-			s.send(map[string]any{"id": m.ID, "result": map[string]any{"capabilities": map[string]int{"textDocumentSync": 2}}})
+			if !strings.Contains(string(m.Params), `"publishDiagnostics":{"versionSupport":true}`) || !strings.Contains(string(m.Params), `"diagnostic":{}`) {
+				os.Exit(5)
+			}
+			s.send(map[string]any{"id": m.ID, "result": map[string]any{"capabilities": map[string]any{
+				"textDocumentSync":   map[string]any{"change": 2, "save": map[string]bool{"includeText": true}},
+				"diagnosticProvider": map[string]string{"identifier": "test"},
+			}}})
 		case "textDocument/hover":
-			s.notify("textDocument/publishDiagnostics", nil)
+			s.notify("textDocument/publishDiagnostics", json.RawMessage(`{"uri":"file:///demo.go","version":1,"diagnostics":[{"message":"warning","severity":2,"code":"lint"},{"message":"hint","severity":4}]}`))
 			s.send(map[string]any{"id": m.ID, "result": map[string]string{"contents": "first"}})
 		case "textDocument/didChange":
 			if !strings.Contains(string(m.Params), `"end":{"line":1,"character":4}`) {
 				os.Exit(4)
 			}
 		case "textDocument/definition":
+			s.notify("textDocument/publishDiagnostics", json.RawMessage(`{"uri":"file:///demo.go","version":1,"diagnostics":[{"message":"stale"}]}`))
+			s.send(map[string]any{"id": "refresh", "method": "workspace/diagnostic/refresh"})
+			if reply, err := readMessage(r); err != nil || string(reply.Result) != "null" {
+				os.Exit(6)
+			}
 			s.send(map[string]any{"id": m.ID, "result": []any{}})
+		case "textDocument/diagnostic":
+			if !strings.Contains(string(m.Params), `"identifier":"test"`) {
+				os.Exit(7)
+			}
+			s.send(map[string]any{"id": m.ID, "result": json.RawMessage(`{"kind":"full","items":[{"severity":1,"code":2322,"message":"bad type","source":"ts"}]}`)})
 		case "shutdown":
 			s.send(map[string]any{"id": m.ID, "result": nil})
 		case "exit":
@@ -132,6 +149,9 @@ func TestServerSession(t *testing.T) {
 	if err := s.initialize(ctx); err != nil {
 		t.Fatal(err)
 	}
+	if !s.save || !s.saveText {
+		t.Fatal("server requested notifications with saved text")
+	}
 	for i, text := range []string{"a\r\n\t😀z", "a\r\n\t😀z", "changed"} {
 		if err := s.syncDraft("file:///demo.go", "go", text); err != nil {
 			t.Fatal(err)
@@ -141,10 +161,57 @@ func TestServerSession(t *testing.T) {
 			if err != nil || string(body) != `{"contents":"first"}` {
 				t.Fatal(string(body), err)
 			}
+			// A publish can arrive before qe has subscribed to this draft.
+			s.diagnostics.focus("file:///demo.go", 11)
+			r := s.diagnostics.report()
+			if len(s.diagnostics.changed) != 1 || r == nil || r.Revision != 11 || len(r.Items) != 1 || r.Items[0].Severity != lspbridge.Warning || r.Items[0].Code != "lint" {
+				t.Fatal("lost published warning", r)
+			}
+			<-s.diagnostics.changed
 		}
 	}
+	s.diagnosticURI = "file:///demo.go"
+	s.diagnostics.focus(s.diagnosticURI, 12)
 	if _, err := s.call(ctx, "textDocument/definition", nil); err != nil {
 		t.Fatal(err)
+	}
+	if s.diagnostics.report() != nil || len(s.diagnostics.changed) != 0 || len(s.diagnostics.refresh) != 1 {
+		t.Fatal("accepted stale diagnostics or lost refresh")
+	}
+	if err := s.pullDiagnostics(ctx); err != nil {
+		t.Fatal(err)
+	}
+	r := s.diagnostics.report()
+	if r == nil || r.Revision != 12 || len(r.Items) != 1 || r.Items[0].Severity != lspbridge.Error || r.Items[0].Code != "2322" {
+		t.Fatal("lost pulled error", r)
+	}
+	s.diagnostics.publish(s.diagnosticURI, nil, nil)
+	if cleared := s.diagnostics.report(); cleared == nil || len(cleared.Items) != 0 {
+		t.Fatal("empty report did not clear errors")
+	}
+}
+
+func TestDiagnosticSave(t *testing.T) {
+	root := t.TempDir()
+	var out bytes.Buffer
+	s := server{in: struct {
+		io.Writer
+		io.Closer
+	}{&out, nil}, save: true, saveText: true}
+	q := lspbridge.Request{Action: lspbridge.Diagnostics, Name: "main.go", Text: "package main", Saved: true}
+	if err := s.syncWorkspace(root, q); err != nil {
+		t.Fatal(err)
+	}
+	r := bufio.NewReader(&out)
+	for _, method := range []string{"textDocument/didOpen", "textDocument/didSave"} {
+		m, err := readMessage(r)
+		if err != nil || m.Method != method || !bytes.Contains(m.Params, []byte(`"text":"package main"`)) {
+			t.Fatal("wrong save notification", m.Method, string(m.Params), err)
+		}
+	}
+	q.Saved = false
+	if err := s.syncWorkspace(root, q); err != nil || r.Buffered()+out.Len() != 0 {
+		t.Fatal("duplicate save notification", err)
 	}
 }
 

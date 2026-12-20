@@ -126,6 +126,10 @@ func (a *app) codeView() {
 	// Allow one pixel either side for fractional scroll at the clip edge.
 	h := a.changes.open
 	firstRow := s.index(topBar - 1)
+	var problems map[int]*diagnosticRow
+	if a.lsp != nil && a.lsp.diagnostics.doc == d && a.lsp.diagnostics.version == d.version {
+		problems = a.lsp.diagnostics.visible(h.sourceLine(firstRow), h.sourceLine(s.index(topBar+s.height)), size)
+	}
 	kind, _ := d.languageFor(a.activeName())
 	state := d.syntaxAt(kind, h.sourceLine(firstRow), a.palette)
 	var guides guideRun
@@ -153,6 +157,14 @@ func (a *app) codeView() {
 			a.fill(a.Width+1, y, a.w-a.Width, a.lh, a.gitNew.opacity(33))
 			a.icon(iconPlus, a.markerX(), y+a.lh/2, a.gitNew)
 			num = a.gitNew
+		}
+		var issues *diagnosticRow
+		if problems != nil {
+			issues = problems[line]
+		}
+		if issues != nil {
+			num = a.diagnosticColor(issues.spans[0].item.Severity)
+			a.fill(a.Width+1, y, right-a.Width-1, a.lh, num.opacity(20))
 		}
 		if a.prefs.LineNumbers {
 			a.lineNumber(line, baseline, num, line == t.lines()-1 && d.src.ready != nil)
@@ -212,6 +224,9 @@ func (a *app) codeView() {
 			}
 		}
 		next := a.drawCodeRow(line, b, x, x0, baseline, size, state, from == left)
+		if issues != nil {
+			a.drawDiagnostics(issues, line, x0-scrollX, right, y, t.prefix(end).cells(size)-startCol)
+		}
 		if d.syntax != nil {
 			if context {
 				state = next

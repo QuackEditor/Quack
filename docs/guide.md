@@ -311,7 +311,9 @@ LSP is off by default. Put `qe-lsp` beside `qe` or on your `PATH`. Install the s
 
 For TypeScript 7 or later, QuEdit uses Node.js to run the project's own `node_modules/typescript/bin/tsc --lsp --stdio`. Open the folder containing `node_modules` as the project. Without that local installation, QuEdit looks for `typescript-language-server` and then `tsc` on `PATH`. The latter needs TypeScript 7 or later. Make sure Node.js and any external servers you use are on the editor's `PATH`, which can differ from your shell's when launched from the desktop.
 
-Open a trusted local project folder, then choose **Enable LSP** in Settings or the command palette (`Ctrl+Shift+P`). The first hover or symbol action starts the helper and the language server. Allow time for the server to index the project.
+Open a trusted local project folder, then choose **Enable LSP** in Settings or the command palette (`Ctrl+Shift+P`). While enabled, QuEdit automatically starts the helper and the language server when you open a supported file. Allow time for the server to index the project.
+
+Red squiggles mark errors and amber squiggles mark warnings. QuEdit shows a short message after the code where space permits. A `+N` count means there are more problems on that line. Hover over the message to see all of them, or over an underline to see that problem alongside any symbol documentation. Diagnostics update when you pause typing, even before you save.
 
 Pause over a symbol to see type information and documentation without moving the caret. Move into the panel to scroll, drag across text to copy the selection, double-click a word to copy it or choose **Copy all**. Click an underlined web link to open the documentation in your browser. Press `Esc` to dismiss the panel.
 
@@ -327,7 +329,7 @@ Right-click a symbol or search for `LSP` in the palette to use these actions. Av
 
 Choose a result to jump within the project and use `Alt+Left` to go back. For **Rename Symbol**, enter the new name and review the list of affected files. Choose a file to inspect its replacements. **Apply to drafts** changes all affected tabs together. Undo once per tab or use **Save All** to write the changes. QuEdit rejects renames that require file operations or edits outside the project.
 
-Requests include the active UTF-8 draft and related unsaved text drafts (up to 8 MiB each and 32 MiB total). QuEdit sends them when you hover or invoke an action. Typing and word completion stay local.
+Requests include the active UTF-8 draft and related unsaved text drafts (up to 8 MiB each and 32 MiB total). Word completion stays local.
 
 The helper keeps one server at a time and exits after five minutes without a request. **Disable LSP**, **Reset defaults** and quitting the editor also stop the helper and its server. The setting is saved across launches.
 
@@ -395,7 +397,7 @@ QuEdit runs comparisons in the background. For tracked files larger than 32 MiB,
 
 Click the gear beside Minimize or press `Ctrl+,` to open Settings. Pick QuEdit, Monokai, Nord or Daylight and preview the font, size and line height. You can also toggle line numbers and the current line highlight. Press `Esc` or click **Back to editor** to resume editing.
 
-**[Enable LSP](#language-servers)** shows information when you hover over a symbol and adds navigation and rename actions to its right-click menu. It’s off by default.
+**[Enable LSP](#language-servers)** checks supported files for errors and warnings, shows details on hover and adds navigation and rename actions to the right-click menu. It’s off by default.
 
 **Indent guides** draw a vertical line for each indentation level using the file's tab size. They follow spaces and tabs and continue across short gaps. QuEdit estimates nesting from whitespace and looks at most eight lines and 512 bytes in either direction to bridge empty lines.
 

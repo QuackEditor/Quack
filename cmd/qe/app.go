@@ -774,6 +774,9 @@ func (a *app) tick() {
 	a.pollGit(now)
 	a.pollDiff(now)
 	a.animateScroll(now)
+	if a.prefs.EnableLSP {
+		a.tickDiagnostics(now)
+	}
 	if a.lsp != nil {
 		a.tickHover(now)
 	}
@@ -839,8 +842,13 @@ func (a *app) wait() int {
 	if a.scrolling() || !a.tabRow.last.IsZero() {
 		return 1
 	}
-	if a.lsp != nil && a.lsp.hover.busy() {
-		return 16
+	if a.lsp != nil {
+		if a.lsp.hover.busy() {
+			return 16
+		}
+		if !a.lsp.diagnostics.due.IsZero() || a.lsp.diagnostics.pending != nil {
+			return 32
+		}
 	}
 	if a.scanning != nil || a.saving != nil || a.copying != nil || a.moving != nil || a.trashing() || a.output != nil || !a.startSearch.IsZero() || a.minimap.result != nil {
 		return 8

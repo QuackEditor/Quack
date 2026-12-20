@@ -99,6 +99,10 @@ func (a *app) finishSave(wait bool) bool {
 		d.disk = item.snapshot.disk
 		if d.version == item.snapshot.version {
 			d.saved = d.root
+			if a.lsp != nil && a.lsp.diagnostics.doc == d {
+				a.lsp.diagnostics.saved = true
+				a.lsp.diagnostics.due = time.Now()
+			}
 		} else {
 			// Line indexing may have completed while the snapshot was on disk.
 			d.saved = item.snapshot.root.reindex()

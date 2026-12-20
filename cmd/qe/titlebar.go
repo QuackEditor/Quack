@@ -97,7 +97,7 @@ func (a *app) popupOpen() bool {
 
 // SDL handles the draggable title regions before it delivers a mouse event.
 func (a *app) setDragArea(area box) {
-	var side box
+	var side, arrow box
 	logo := a.logoArea()
 	if a.frameStyle() == macFrame && a.settings == nil {
 		left := a.titleInset()
@@ -106,7 +106,12 @@ func (a *app) setDragArea(area box) {
 	if a.popupOpen() {
 		area, logo, side = box{}, box{}, box{}
 	}
-	a.win.setDragArea(area, logo, side)
+	if a.settings != nil && a.pageScroll().limit() > 0 {
+		// Keep the Settings arrow clickable inside the diagonal grip.
+		// The outer three pixels still resize the window.
+		arrow = box{a.w - scrollW, a.h - scrollArrowH, scrollW - 3, scrollArrowH - 3}
+	}
+	a.win.setFrameAreas(area, logo, side, arrow)
 }
 
 type barButton int

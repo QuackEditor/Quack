@@ -34,7 +34,7 @@ func (a *app) startArrow(s scrollList, mode string, up bool, now time.Time) {
 	if up {
 		step = -step
 	} else {
-		hit.y += s.trackHeight() - hit.h
+		hit.y += s.height - hit.h
 	}
 	// Each tap adds one full row, even before the previous tap settles.
 	base := *s.pos

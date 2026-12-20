@@ -56,11 +56,11 @@ static int initVideo(void) {
 
 // SDL keeps this callback and its data for the lifetime of the window.
 // Coordinates here are SDL window units, independent of the GL drawable.
-typedef struct { SDL_Rect drag, logo, side; int edge; Corners corners; } Frame;
+typedef struct { SDL_Rect drag, logo, side, arrow; int edge; Corners corners; } Frame;
 static SDL_HitTestResult SDLCALL frameHit(SDL_Window *win, const SDL_Point *p, void *data) {
  const Frame *f = data;
  Uint32 flags = SDL_GetWindowFlags(win);
- if (flags & SDL_WINDOW_FULLSCREEN) return SDL_HITTEST_NORMAL;
+ if ((flags & SDL_WINDOW_FULLSCREEN) || SDL_PointInRect(p, &f->arrow)) return SDL_HITTEST_NORMAL;
  if (!(flags & SDL_WINDOW_MAXIMIZED)) {
   int w, h;
   SDL_GetWindowSize(win, &w, &h);
@@ -333,7 +333,7 @@ func (w *window) layoutTitleBar(height int) {
 	}
 }
 
-func (w *window) setDragArea(area, logo, side box) {
+func (w *window) setFrameAreas(area, logo, side, arrow box) {
 	if w.frame != nil {
 		rect := func(b box) C.SDL_Rect {
 			b = w.layoutScale.rect(b)
@@ -342,6 +342,7 @@ func (w *window) setDragArea(area, logo, side box) {
 		w.frame.drag = rect(area)
 		w.frame.logo = rect(logo)
 		w.frame.side = rect(side)
+		w.frame.arrow = rect(arrow)
 	}
 }
 func (w *window) maximized() bool {

@@ -804,7 +804,7 @@ func TestScrollbarArrows(t *testing.T) {
 					t.Fatalf("click at %d: offset %d, want %d", y, s.offset(), want)
 				}
 			}
-			up, down := s.top()+scrollArrowH/2, s.top()+s.trackHeight()-scrollArrowH/2
+			up, down := s.top()+scrollArrowH/2, s.top()+s.height-scrollArrowH/2
 			click(up, 0)
 			click(down, step)
 			click(up, 0)

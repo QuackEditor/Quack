@@ -77,7 +77,6 @@ type scrollList struct {
 	stride, pad, height, count int
 	header                     int // top of the list in window coordinates
 	inset                      int // optional hex headings
-	bottomGrip                 int // keep the scrollbar clear of the window resize grip
 	motion                     *wheelMotion
 	scrollPastEnd              bool
 	minimap                    bool
@@ -174,10 +173,8 @@ const (
 	minThumbH    = 20
 )
 
-func (s scrollList) trackHeight() int { return s.height - s.bottomGrip }
-
 func (s scrollList) arrowHeight() int {
-	if s.minimap || s.trackHeight() <= 2*scrollArrowH+minThumbH {
+	if s.minimap || s.height <= 2*scrollArrowH+minThumbH {
 		return 0
 	}
 	return scrollArrowH
@@ -185,11 +182,11 @@ func (s scrollList) arrowHeight() int {
 
 func (s scrollList) thumb() (int, int) {
 	limit := s.limit()
-	if limit == 0 || s.trackHeight() <= 0 {
+	if limit == 0 || s.height <= 0 {
 		return s.top(), 0
 	}
 	arrow := s.arrowHeight()
-	track := s.trackHeight() - 2*arrow
+	track := s.height - 2*arrow
 	h := min(track, max(minThumbH, track*s.height/(s.height+limit)))
 	return s.top() + arrow + (track-h)*min(limit, s.offset())/limit, h
 }
@@ -219,17 +216,17 @@ func (p *painter) drawScrollbar(s scrollList, right int, active bool) {
 	p.emit(left, bottom-r, d.w, r, d.x, d.y+d.h-r, color)
 	if arrow := s.arrowHeight(); arrow > 0 {
 		p.icon(iconScrollUp, x, s.top()+arrow/2, color)
-		p.icon(iconScrollDown, x, s.top()+s.trackHeight()-arrow/2, color)
+		p.icon(iconScrollDown, x, s.top()+s.height-arrow/2, color)
 	}
 }
 
 func (a *app) startDrag(s scrollList, y int, mode string) {
 	start, h := s.thumb()
-	if h == 0 || y < s.top() || y >= s.top()+s.trackHeight() {
+	if h == 0 || y < s.top() || y >= s.top()+s.height {
 		return
 	}
 	arrow := s.arrowHeight()
-	if y < s.top()+arrow || y >= s.top()+s.trackHeight()-arrow {
+	if y < s.top()+arrow || y >= s.top()+s.height-arrow {
 		a.startArrow(s, mode, y < s.top()+arrow, time.Now())
 		return
 	}
@@ -274,7 +271,7 @@ func (a *app) dragList(s scrollList, y int) {
 		return
 	}
 	arrow := s.arrowHeight()
-	track := max(1, s.trackHeight()-2*arrow-h)
+	track := max(1, s.height-2*arrow-h)
 	s.moveTo(((y-s.top()-arrow-a.grab)*s.limit() + track - 1) / track)
 }
 

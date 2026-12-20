@@ -31,7 +31,6 @@ func (a *app) settingsView() {
 	backEnd := back.x + back.w
 	right := a.strip.buttons[settingsButton].x
 	a.strip.drag = box{backEnd, 0, right - backEnd, topBar}
-	a.setDragArea(a.strip.drag)
 	col := a.dim
 	if a.settingsHit(a.mx, a.my) == backToEditor {
 		col = a.blue
@@ -75,6 +74,7 @@ func (a *app) settingsView() {
 		s.height += 22
 	}
 	view := a.pageScroll()
+	a.setDragArea(a.strip.drag)
 	view.bound()
 	a.shiftY = view.shift(a.scale)
 	y := view.origin()
@@ -145,7 +145,7 @@ func (a *app) settingsView() {
 		a.note(x, row.y+78, a.win.scrollInfo(a.cadence), a.dim)
 	}
 	a.shiftY = scrollShift{}
-	track := box{a.w - scrollW, topBar, scrollW, view.trackHeight()}
+	track := box{a.w - scrollW, topBar, scrollW, view.height}
 	a.drawScrollbar(view, a.w, a.drag == "settings" || !s.open && track.has(a.mx, a.my))
 	if s.open {
 		a.fontMenu(field)

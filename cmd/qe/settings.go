@@ -73,7 +73,7 @@ func (a *app) pageScroll() scrollList {
 	topBar := a.barHeight()
 	return scrollList{
 		header: topBar, pos: &a.settings.scroll, stride: 1, height: a.h - topBar,
-		count: a.settings.height, motion: &a.wheel, bottomGrip: 8,
+		count: a.settings.height, motion: &a.wheel,
 	}
 }
 

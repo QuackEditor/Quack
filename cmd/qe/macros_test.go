@@ -1,0 +1,58 @@
+package main
+
+import (
+	"testing"
+)
+
+func TestMacroRecordReplay(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	a := previewApp(t)
+	a.open("a.go")
+	d := a.doc()
+	d.root = tiny("foo\nlonger\nother")
+	choose(t, a, "Start Recording Macro", recordMacro)
+	press(a, "Home", 0)
+	press(a, "End", shift)
+	a.typed("\"")
+	press(a, "Down", 0)
+	press(a, "Home", 0)
+	choose(t, a, "Stop Recording Macro", stopMacro)
+	if got := contents(d.root); got != "\"foo\"\nlonger\nother" {
+		t.Fatal(got)
+	}
+	choose(t, a, "Save Macro", saveMacro)
+	a.typed("Quote")
+	press(a, "Return", 0)
+	for _, mode := range keyboardModes {
+		a.prefs.KeyboardMode = mode
+		a.playMacro(a.macros.steps)
+		if got := contents(d.root); got != "\"foo\"\n\"longer\"\nother" {
+			t.Fatal(mode, got, a.macros.steps)
+		}
+		d.history(false)
+		if contents(d.root) != "\"foo\"\nlonger\nother" {
+			t.Fatal("undo")
+		}
+	}
+	b := previewApp(t)
+	b.open("a.go")
+	choose(t, b, "Run Saved Macro", pickMacro)
+	b.typed("Quote")
+	press(b, "Return", 0)
+	if len(b.macros.steps) > 0 || contents(b.doc().root) != "\"hello world\"\n" {
+		t.Fatal("restart", contents(b.doc().root))
+	}
+	steps := make([]macroStep, 500)
+	for i := range steps {
+		steps[i] = macroStep{Kind: "edit", Text: "!"}
+	}
+	b.playMacro(steps)
+	press(b, "Escape", 0)
+	if b.macros.replay != nil || b.doc().root.len() > 200 {
+		t.Fatal("cancel")
+	}
+	press(b, "Z", ctrl)
+	if contents(b.doc().root) != "\"hello world\"\n" {
+		t.Fatal("partial undo")
+	}
+}

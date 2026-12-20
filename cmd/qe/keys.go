@@ -294,6 +294,9 @@ func (a *app) modalKey(e event) bool {
 }
 func (a *app) navigate(e event) {
 	d := a.doc()
+	if d.capture != nil {
+		d.capture.steps = append(d.capture.steps, macroStep{Kind: "navigate", Key: e.key, Ctrl: e.ctrl, Shift: e.shift})
+	}
 	d.rememberSelection()
 	t := d.root
 	d.lastType = time.Time{}

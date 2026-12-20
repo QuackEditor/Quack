@@ -23,6 +23,7 @@ type entry struct {
 }
 
 type app struct {
+	macros    macroState
 	usage     commandUsage
 	options   matchOptions
 	highlight matcher
@@ -238,6 +239,8 @@ func (a *app) activate(i int) {
 
 func (a *app) showTab(i int) {
 	a.keys.resetFocus()
+	a.stopMacro()
+	a.macros.replay = nil
 	a.cancelScan()
 	if a.naming != nil {
 		a.endNaming(true)
@@ -694,6 +697,9 @@ func (a *app) finishMove() {
 }
 
 func (a *app) tick() {
+	if a.macros.replay != nil {
+		a.advanceMacro()
+	}
 	if a.scanning != nil {
 		a.pollScan()
 	}
@@ -773,7 +779,7 @@ func (a *app) tick() {
 	a.pollMinimap(now)
 }
 func (a *app) wait() int {
-	if a.paint {
+	if a.paint || a.macros.replay != nil {
 		return 0
 	}
 	if a.scrolling() || !a.tabRow.last.IsZero() {

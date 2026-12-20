@@ -28,6 +28,7 @@ type revision struct {
 	carets []cursor
 }
 type document struct {
+	capture     *macroState
 	snippet     *snippetSession
 	symbols     *symbolCache
 	movements   []cursorStep
@@ -222,6 +223,9 @@ func (d *document) apply(ops []change, typing bool) {
 	for i, o := range valid {
 		next[i] = point(o.a + shift + len(o.text))
 		shift += len(o.text) - (o.b - o.a)
+	}
+	if d.capture != nil && len(valid) == 1 {
+		d.recordEdit(valid[0])
 	}
 	if d.snippet != nil && !d.snippet.update(valid) {
 		d.snippet = nil

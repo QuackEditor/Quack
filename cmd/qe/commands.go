@@ -70,6 +70,11 @@ const (
 	replaceSelection
 	pickerChoice
 	findHex
+	recordMacro
+	stopMacro
+	playMacro
+	saveMacro
+	pickMacro
 	insertSnippet
 	goSymbol
 	matchCase
@@ -208,6 +213,11 @@ var commands = []command{
 	{"Filter Lines Excluding", "", 0, filterOut},
 	{"Go to Symbol", "", 0, goSymbol},
 	{"Insert Snippet", "", 0, insertSnippet},
+	{"Start Recording Macro", "", 0, recordMacro},
+	{"Stop Recording Macro", "", 0, stopMacro},
+	{"Replay Macro", "", 0, playMacro},
+	{"Save Macro", "", 0, saveMacro},
+	{"Run Saved Macro", "", 0, pickMacro},
 }
 
 func (c command) event() event {
@@ -335,6 +345,16 @@ func (a *app) runCommand(c command) {
 		a.scheduleSearch()
 	case insertSnippet:
 		a.insertSnippet()
+	case recordMacro:
+		a.recordMacro()
+	case stopMacro:
+		a.stopMacro()
+	case playMacro:
+		a.playMacro(a.macros.steps)
+	case saveMacro:
+		a.saveMacro()
+	case pickMacro:
+		a.pickMacro()
 	case tabNumber:
 		n, _ := strconv.Atoi(c.key)
 		a.switchTab(n - 1)

@@ -81,6 +81,16 @@ func (a *app) syncKeyboard() {
 }
 
 func (a *app) key(e event) {
+	if a.macros.replay != nil {
+		if e.key == "Escape" {
+			a.macros.replay = nil
+			a.message("Replay stopped")
+		}
+		return
+	}
+	if a.macros.recording != nil {
+		defer a.captureMacro()()
+	}
 	if (e.key == "Tab" || e.key == "Escape") && a.focus == "code" && a.dialog == "" && !a.popupOpen() && a.session != nil && a.doc() != nil && a.doc().snippet != nil && a.snippetKey(e) {
 		return
 	}
@@ -104,6 +114,12 @@ func (a *app) key(e event) {
 }
 
 func (a *app) typed(s string) {
+	if a.macros.replay != nil {
+		return
+	}
+	if a.macros.recording != nil {
+		defer a.captureMacro()()
+	}
 	if a.prefs.customKeys() && a.profileText(s) {
 		return
 	}

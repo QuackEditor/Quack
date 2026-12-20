@@ -16,6 +16,7 @@ const (
 	iconFile
 	iconDot
 	iconClose
+	iconSmallClose
 	iconMinimize
 	iconMaximize
 	iconRestore
@@ -153,6 +154,9 @@ func iconMask(id symbol, dpi scale) *image.Alpha {
 	case iconClose:
 		stroke(-4.5, -4.5, 4.5, 4.5)
 		stroke(-4.5, 4.5, 4.5, -4.5)
+	case iconSmallClose:
+		stroke(-2.5, -2.5, 2.5, 2.5)
+		stroke(-2.5, 2.5, 2.5, -2.5)
 	case iconMinimize:
 		stroke(-5, 3, 5, 3)
 	case iconMaximize:

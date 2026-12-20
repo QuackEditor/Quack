@@ -59,6 +59,7 @@ type painter struct {
 	disks                      [24]box
 	lights                     map[lightProfile]box
 	tabMask, selectionMask     box
+	squiggleMask               box
 	panelShadow, scrollCap     box
 	cw, lh                     int
 	list                       []quad
@@ -144,6 +145,7 @@ func (p *painter) resetAtlas() {
 	clear(p.lights)
 	p.tabMask = box{}
 	p.selectionMask = box{}
+	p.squiggleMask = box{}
 	p.panelShadow = box{}
 	p.scrollCap = box{}
 }

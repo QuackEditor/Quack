@@ -94,6 +94,41 @@ func issue(level int, message string, from, to lspbridge.Position) lspbridge.Dia
 	return i
 }
 
+func TestDiagnosticSquiggle(t *testing.T) {
+	for _, dpi := range []scale{1, 1.25, 163.0 / 96, 2} {
+		m := squiggleMask(dpi)
+		// Each column should cover one logical pixel, even on the slopes.
+		for x := 0; x < m.Stride; x++ {
+			alpha := 0
+			for y := 0; y < m.Rect.Dy(); y++ {
+				alpha += int(m.AlphaAt(x, y).A)
+			}
+			if delta := float64(alpha) - 255*float64(dpi); delta < -1 || delta > 1 {
+				t.Fatalf("uneven stroke at %gx, column %d: alpha %d", dpi, x, alpha)
+			}
+		}
+
+		// Start partway through a wave and cross multiple tile boundaries.
+		p := painter{scale: dpi, clip: box{20, 0, 200, 50}}
+		p.squiggleMask = box{7, 9, m.Stride, m.Rect.Dy()}
+		p.drawSquiggle(-15, 20, 208, 30, 0xffffff)
+		x := p.drawX(20)
+		for _, q := range p.list {
+			if int(q.x) != x || int(q.u) != 7+(x-p.drawX(-15))%m.Stride || int(q.y+q.h) != p.drawY(30) {
+				t.Fatalf("misaligned wave at %gx: %+v", dpi, q)
+			}
+			x += int(q.w)
+		}
+		if x != p.drawX(208) {
+			t.Fatalf("incorrect underline extent at %gx", dpi)
+		}
+		p.resetAtlas()
+		if p.squiggleMask.w != 0 {
+			t.Fatal("stale squiggle after atlas reset")
+		}
+	}
+}
+
 func TestDiagnosticRanges(t *testing.T) {
 	p := func(line, col int) lspbridge.Position { return lspbridge.Position{Line: line, Character: col} }
 	d := diagnosticState{doc: &document{root: tiny("\t😀abc\r\nnext\nlast")}, items: []lspbridge.Diagnostic{

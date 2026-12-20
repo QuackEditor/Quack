@@ -2,6 +2,8 @@ package main
 
 import (
 	"fmt"
+	"image"
+	"math"
 	"strings"
 	"time"
 
@@ -149,6 +151,42 @@ func (a *app) diagnosticColor(severity int) ink {
 	return a.red
 }
 
+// Rasterize a one-pixel stroke at the display scale. Tile several periods
+// at once so long diagnostics need only a few quads.
+func squiggleMask(dpi scale) *image.Alpha {
+	period, height := dpi.px(6), dpi.px(3)
+	m := image.NewAlpha(image.Rect(0, 0, 8*period, height))
+	pen := max(1., float64(dpi))
+	for x := 0; x < m.Stride; x++ {
+		phase := 2 * math.Pi * (float64(x%period) + .5) / float64(period)
+		center := float64(height)/2 - (float64(height)-pen)/2*math.Cos(phase)
+		for y := 0; y < height; y++ {
+			coverage := (pen+1)/2 - math.Abs(float64(y)+.5-center)
+			m.Pix[y*m.Stride+x] = uint8(255*min(1., max(0., coverage)) + .5)
+		}
+	}
+	return m
+}
+
+func (p *painter) drawSquiggle(origin, from, to, bottom int, color ink) {
+	if from >= to {
+		return
+	}
+	if p.squiggleMask.w == 0 {
+		p.squiggleMask = p.cacheMask(squiggleMask(p.scale))
+	}
+	m := p.squiggleMask
+	x, end, y := p.drawX(from), p.drawX(to), p.drawY(bottom)-m.h
+	// Keep the wave anchored to the token when its start scrolls offscreen.
+	offset := (x - p.drawX(origin)) % m.w
+	for x < end {
+		w := min(m.w-offset, end-x)
+		p.emit(x, y, w, m.h, m.x+offset, m.y, color)
+		x += w
+		offset = 0
+	}
+}
+
 // Keep annotations outside the document, selection and scroll width.
 func (a *app) drawDiagnostics(row *diagnosticRow, line, left, right, y, end int) {
 	row.lens = box{}
@@ -163,25 +201,18 @@ func (a *app) drawDiagnostics(row *diagnosticRow, line, left, right, y, end int)
 		x0 := left + span.start*a.cw
 		from, to := max(x0, a.clip.x), min(left+span.end*a.cw, right)
 		span.hit = box{from, y, max(0, to-from), a.lh}
-		for x := from; x < to; x++ {
-			dy := [...]int{0, 1, 2, 2, 1, 0}[(x-x0)%6]
-			a.fill(x, y+a.lh-4+dy, 1, 2, color)
-		}
+		a.drawSquiggle(x0, from, to, y+a.lh, color)
 	}
 	x := max(a.clip.x+3, left+end*a.cw+18)
 	if primary == nil || x+20 > right {
 		return
 	}
 	color := a.diagnosticColor(primary.Severity)
-	icon := iconClose
+	icon := iconSmallClose
 	if primary.Severity == lspbridge.Warning {
 		icon = iconWarning
 	}
-	if a.lh >= 18 {
-		a.badge(x+8, y+a.lh/2, 8, icon, color)
-	} else {
-		a.icon(icon, x+8, y+a.lh/2, color)
-	}
+	a.badge(x+8, y+a.lh/2, min(8, a.lh/2), icon, color)
 	msg, _, _ := strings.Cut(primary.Message, "\n")
 	msg = strings.TrimSpace(strings.ReplaceAll(msg, "\t", " "))
 	suffix := ""

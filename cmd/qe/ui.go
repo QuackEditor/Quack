@@ -338,6 +338,9 @@ func (a *app) drawNotice() {
 	if a.naming != nil && a.naming.problem != "" {
 		s, id = a.naming.problem, iconWarning
 	}
+	if s == "" && a.scanning != nil {
+		s, id = "Searching…  Esc to cancel", iconClock
+	}
 	if s == "" && a.saving != nil {
 		s, id = "Saving…", iconClock
 	}

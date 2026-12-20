@@ -87,12 +87,18 @@ func readWindow(t *tree, at int, buf []byte) error {
 // Search backwards from the selection, then wrap to the end. Overlap
 // windows so matches crossing a window boundary are still visible.
 func findPrevious(t *tree, q []byte, start int) int {
+	return previousMatch(context.Background(), t, q, start)
+}
+func previousMatch(ctx context.Context, t *tree, q []byte, start int) int {
 	if len(q) == 0 || len(q) > t.len() {
 		return -1
 	}
 	buf := make([]byte, min(t.len(), 128*1024+len(q)))
 	for _, span := range [][2]int{{0, start}, {max(0, start-len(q)+1), t.len()}} {
 		for end := span[1]; end-span[0] >= len(q); {
+			if ctx.Err() != nil {
+				return -1
+			}
 			at := max(span[0], end-len(buf))
 			chunk := buf[:end-at]
 			if readWindow(t, at, chunk) != nil {
@@ -107,11 +113,23 @@ func findPrevious(t *tree, q []byte, start int) int {
 	return -1
 }
 func findNext(t *tree, q []byte, start int) int {
+	return nextFileMatch(context.Background(), t, q, start, nil)
+}
+
+func nextFileMatch(ctx context.Context, t *tree, q []byte, start int, skip []cursor) int {
 	pos := -1
-	cb := func(p int) bool { pos = p; return false }
-	scan(context.Background(), t, q, start, t.len(), cb)
+	cb := func(p int) bool {
+		for _, c := range skip {
+			if p < c.hi() && p+len(q) > c.lo() {
+				return true
+			}
+		}
+		pos = p
+		return false
+	}
+	scan(ctx, t, q, start, t.len(), cb)
 	if pos < 0 && start > 0 {
-		scan(context.Background(), t, q, 0, t.len(), cb)
+		scan(ctx, t, q, 0, min(t.len(), start+len(q)-1), cb)
 	}
 	return pos
 }

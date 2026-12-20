@@ -1,0 +1,161 @@
+package main
+
+import (
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestSkipOccurrence(t *testing.T) {
+	a := previewApp(t)
+	a.open("a.go")
+	d := a.doc()
+	d.root = tiny("x x x x")
+	d.carets = []cursor{{2, 3}, {4, 5}}
+	press(a, "D", ctrl|shift)
+	if !reflect.DeepEqual(d.carets, []cursor{{2, 3}, {6, 7}}) {
+		t.Fatal(d.carets)
+	}
+	press(a, "D", ctrl|shift)
+	if !reflect.DeepEqual(d.carets, []cursor{{2, 3}, {0, 1}}) {
+		t.Fatal("wrap", d.carets)
+	}
+	press(a, "D", ctrl|shift)
+	if !reflect.DeepEqual(d.carets, []cursor{{2, 3}, {4, 5}}) {
+		t.Fatal("skip selected", d.carets)
+	}
+	d.root = tiny("x x")
+	d.carets = []cursor{{2, 3}, {0, 1}}
+	press(a, "D", ctrl|shift)
+	if !reflect.DeepEqual(d.carets, []cursor{{2, 3}, {0, 1}}) {
+		t.Fatal("no other match", d.carets)
+	}
+}
+
+func TestReplaceWithinSelection(t *testing.T) {
+	a := previewApp(t)
+	a.open("a.go")
+	d := a.doc()
+	d.root = tiny("a a a a")
+	d.set(cursor{5, 2})
+	press(a, "H", ctrl|shift)
+	if !a.finder.selection || a.field.text != "" {
+		t.Fatal("scope")
+	}
+	a.typed("a")
+	press(a, "Return", 0)
+	a.typed("cat")
+	press(a, "Return", ctrl)
+	if contents(d.root) != "a cat cat a" || d.main() != (cursor{9, 2}) || len(d.carets) != 1 || a.dialog != "" {
+		t.Fatal(contents(d.root), d.carets)
+	}
+	press(a, "Z", ctrl)
+	if contents(d.root) != "a a a a" || d.main() != (cursor{5, 2}) {
+		t.Fatal("scoped undo")
+	}
+	press(a, "H", ctrl|shift)
+	a.typed("a")
+	clickPart(a, replaceEvery)
+	if contents(d.root) != "a   a" || d.main() != (cursor{3, 2}) {
+		t.Fatal("delete", contents(d.root), d.main())
+	}
+	d.set(point(0))
+	press(a, "H", ctrl|shift)
+	if a.dialog != "" {
+		t.Fatal("empty selection opened whole file replace")
+	}
+}
+
+func TestFindHistoryAndHex(t *testing.T) {
+	a := binaryApp(t, "\x0041 ABC\x00\xff41\x00\xff")
+	d := a.doc()
+	press(a, "F", ctrl)
+	a.typed("41")
+	press(a, "Return", 0)
+	if d.main() != (cursor{1, 3}) {
+		t.Fatal("literal", d.main())
+	}
+	press(a, "A", ctrl)
+	a.typed("ABC")
+	press(a, "Return", 0)
+	press(a, "A", ctrl)
+	a.typed("draft")
+	for _, tc := range []struct{ k, s string }{{"Up", "ABC"}, {"Up", "41"}, {"Down", "ABC"}, {"Down", "draft"}} {
+		press(a, tc.k, 0)
+		if a.field.text != tc.s {
+			t.Fatal(a.field.text)
+		}
+	}
+	press(a, "Escape", 0)
+	press(a, "F", ctrl|alt)
+	if !a.finder.hex {
+		t.Fatal("missing hex mode")
+	}
+	a.typed("00 f")
+	press(a, "Return", 0)
+	if d.main() != (cursor{4, 7}) || !a.disabledPart(nextMatch) {
+		t.Fatal("incomplete hex moved cursor")
+	}
+	a.typed("F")
+	press(a, "Return", 0)
+	if d.main() != (cursor{7, 9}) {
+		t.Fatal("hex", d.main())
+	}
+	press(a, "Escape", 0)
+	press(a, "F3", 0)
+	if d.main() != (cursor{11, 13}) {
+		t.Fatal("hex repeat", d.main())
+	}
+	press(a, "F3", shift)
+	if d.main() != (cursor{7, 9}) {
+		t.Fatal("hex reverse", d.main())
+	}
+	press(a, "F", ctrl|alt)
+	press(a, "Up", 0)
+	if a.field.text != "00 fF" {
+		t.Fatal("hex history", a.field.text)
+	}
+}
+
+func TestLongFindCancel(t *testing.T) {
+	a := binaryApp(t, "\x00"+strings.Repeat("x", 2<<20)+"\x00\xfe")
+	d := a.doc()
+	press(a, "F", ctrl|alt)
+	a.typed("00FE")
+	press(a, "Return", 0)
+	if a.scanning == nil {
+		t.Fatal("synchronous full scan")
+	}
+	press(a, "Escape", 0)
+	if a.scanning != nil || d.main() != point(0) {
+		t.Fatal("cancel")
+	}
+	press(a, "Return", 0)
+	deadline := time.Now().Add(2 * time.Second)
+	for a.scanning != nil && time.Now().Before(deadline) {
+		a.pollScan()
+		time.Sleep(time.Millisecond)
+	}
+	if a.scanning != nil || d.main() != (cursor{1 + 2<<20, 3 + 2<<20}) {
+		t.Fatal("long search", d.main())
+	}
+	press(a, "Return", shift)
+	d.set(point(1))
+	a.pollScan()
+	if d.main() != point(1) || a.scanning != nil {
+		t.Fatal("stale result")
+	}
+}
+
+func TestSelectEnclosingBrackets(t *testing.T) {
+	a := previewApp(t)
+	a.open("a.go")
+	d := a.doc()
+	d.root = tiny("fn(first(x), value, last)")
+	d.set(point(15))
+	choose(t, a, "select inside", selectBrackets)
+	if d.selection() != "first(x), value, last" {
+		t.Fatal(d.selection())
+	}
+}

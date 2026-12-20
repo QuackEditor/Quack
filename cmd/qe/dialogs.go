@@ -71,7 +71,9 @@ func (a *app) dialogLayout() dialogLayout {
 	}
 	w := min(458, a.w-a.Width-26)
 	h := 54 + extra
-	if a.dialog == "replace" {
+	if a.finder.selection {
+		h += 44 + extra
+	} else if a.dialog == "replace" {
 		h += 44 + extra
 		if w < 396 {
 			h += 42
@@ -82,11 +84,21 @@ func (a *app) dialogLayout() dialogLayout {
 		y = a.contentBottom() - h - 12
 	}
 	l.panel = box{x, y, w, h}
+	if a.finder.selection {
+		l.parts[dismissPanel] = box{x + w - 36, y + 12 + extra/2, 28, 30}
+		l.parts[queryField] = box{x + 86, y + 9, w - 130, fieldH}
+		l.parts[replaceField] = box{x + 10, y + 53 + extra, w - 128, fieldH}
+		l.parts[replaceEvery] = box{x + w - 110, y + 54 + extra + extra/2, 100, 34}
+		return l
+	}
 	l.parts[toggleReplace] = box{x + 6, y + 12 + extra/2, 28, 30}
 	l.parts[queryField] = box{x + 38, y + 9, w - 151, fieldH}
 	if a.doc().binary() {
 		l.parts[toggleReplace] = box{}
 		l.parts[queryField] = box{x + 10, y + 9, w - 123, fieldH}
+		if a.finder.hex {
+			l.parts[queryField] = box{x + 44, y + 9, w - 157, fieldH}
+		}
 	}
 	l.parts[prevMatch] = box{x + w - 106, y + 12 + extra/2, 30, 30}
 	l.parts[nextMatch] = box{x + w - 75, y + 12 + extra/2, 30, 30}
@@ -167,8 +179,11 @@ func (a *app) dialogAction(id dialogPart) {
 	}
 	switch id {
 	case dismissPanel, closeCancel:
-		if a.findOpen() && a.field.text != "" {
-			a.lastFind = a.field.text
+		if a.findOpen() {
+			if a.findQuery() != "" {
+				a.lastFind, a.lastHex = a.findQuery(), a.finder.hex
+			}
+			a.finder.selection, a.finder.hex = false, false
 		}
 		a.dialog, a.focus = "", "code"
 	case jumpLine:
@@ -194,8 +209,9 @@ func (a *app) dialogAction(id dialogPart) {
 		}
 		a.uncoverMatch()
 	case prevMatch:
-		if d := a.doc(); d != nil && a.field.text != "" {
-			a.searchFile(a.field.text, true)
+		if d := a.doc(); d != nil && !a.finder.selection && a.findQuery() != "" {
+			a.rememberFind()
+			a.searchFile(a.findQuery(), true)
 		}
 	case nextMatch, replaceOne, replaceEvery:
 		a.find(id != nextMatch, id == replaceEvery)
@@ -213,7 +229,7 @@ func (a *app) disabledPart(id dialogPart) bool {
 		_, ok := a.lineTarget()
 		return !ok
 	}
-	return a.field.text == "" && (id == prevMatch || id == nextMatch || id == replaceOne || id == replaceEvery)
+	return (id == prevMatch || id == nextMatch || id == replaceOne || id == replaceEvery) && a.findQuery() == ""
 }
 
 func (a *app) dialogButton(id dialogPart, b box, label string) {
@@ -253,7 +269,7 @@ func (a *app) dialogField(l dialogLayout, id dialogPart, placeholder string) {
 	edge := a.thumb
 	if focused {
 		edge = a.blue
-		if a.dialog == "goto" && f.text != "" && a.disabledPart(jumpLine) {
+		if a.dialog == "goto" && f.text != "" && a.disabledPart(jumpLine) || a.findOpen() && a.finder.hex && f.text != "" && a.findQuery() == "" {
 			edge = a.red
 		}
 	}
@@ -308,7 +324,13 @@ func (a *app) gotoPanel(l dialogLayout) {
 func (a *app) findPanel(l dialogLayout) {
 	a.panel(l.panel, 10)
 	hint := "Find in file"
-	if a.doc().binary() {
+	if a.finder.selection {
+		a.note(l.panel.x+13, l.parts[queryField].y+l.parts[queryField].h/2+4, "Selection", a.blue)
+		hint = "Find"
+	} else if a.finder.hex {
+		a.note(l.panel.x+11, l.parts[queryField].y+l.parts[queryField].h/2+4, "HEX", a.blue)
+		hint = "41 00 FF"
+	} else if a.doc().binary() {
 		hint = "Find text in file"
 	}
 	a.dialogField(l, queryField, hint)
@@ -316,7 +338,9 @@ func (a *app) findPanel(l dialogLayout) {
 	if a.dialog == "replace" {
 		toggle = iconDown
 		a.dialogField(l, replaceField, "Replace with")
-		a.dialogButton(replaceOne, l.parts[replaceOne], "Replace")
+		if !a.finder.selection {
+			a.dialogButton(replaceOne, l.parts[replaceOne], "Replace")
+		}
 		a.dialogButton(replaceEvery, l.parts[replaceEvery], "Replace all")
 	}
 	a.fill(l.parts[dismissPanel].x-5, l.parts[dismissPanel].y+6, 1, 18, a.border)

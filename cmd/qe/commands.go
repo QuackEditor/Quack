@@ -1,8 +1,10 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -63,6 +65,9 @@ const (
 	changedFiles
 	pickGitFile
 	copyOriginal
+	skipMatch
+	replaceSelection
+	findHex
 )
 
 type modifiers uint8
@@ -87,6 +92,9 @@ var commands = []command{
 	{"Quick Open", "P", ctrl, existingKey},
 	{"Find in File", "F", ctrl, existingKey},
 	{"Find in Project", "F", ctrl | shift, existingKey},
+	{"Replace All in Selection", "H", ctrl | shift, replaceSelection},
+	{"Find Hex Bytes", "F", ctrl | alt, findHex},
+	{"Skip Occurrence", "D", ctrl | shift, skipMatch},
 	{"Replace in File", "H", ctrl, existingKey},
 	{"Go to Line, Column or Percentage", "G", ctrl, existingKey},
 	{"Jump to Last Edit", "Backspace", ctrl | shift, lastEdit},
@@ -158,6 +166,8 @@ func (c command) event() event {
 
 func (c command) available(d *document) bool {
 	switch c.id {
+	case findHex:
+		return d.binary()
 	case existingKey:
 		switch c.key {
 		case "P", ",":
@@ -255,8 +265,24 @@ func (a *app) runCommand(c command) {
 		}
 	case goBack, goForward:
 		a.travel(c.id == goForward)
+	case skipMatch:
+		a.skipOccurrence()
+	case replaceSelection:
+		if len(d.carets) != 1 || d.main().empty() {
+			a.message("Select one block of text to replace in")
+			return
+		}
+		a.prompt("replace")
+		a.finder.selection = true
+		a.field.set("")
+		a.uncoverMatch()
+	case findHex:
+		a.prompt("find")
+		a.finder.hex = true
+		a.field.set("")
+		a.hexHigh = 0
 	case nextFind, prevFind:
-		if a.lastFind == "" {
+		if a.lastFind == "" || a.lastHex && !d.binary() {
 			a.prompt("find")
 			return
 		}
@@ -354,28 +380,6 @@ func (a *app) fileLocation() string {
 	return fmt.Sprintf("%s:%d:%d", a.activeName(), y+1, x+1)
 }
 
-func (a *app) searchFile(query string, reverse bool) {
-	d := a.doc()
-	a.lastFind = query
-	var hit int
-	if reverse {
-		hit = findPrevious(d.root, []byte(query), d.main().lo())
-	} else {
-		hit = findNext(d.root, []byte(query), d.main().hi())
-	}
-	if hit < 0 {
-		a.message("No match")
-		return
-	}
-	defer a.remember(a.location())
-	a.closeHunk()
-	d.set(cursor{hit, hit + len(query)})
-	a.reveal()
-	if a.findOpen() {
-		a.uncoverMatch()
-	}
-}
-
 func (a *app) stepResult(reverse bool) {
 	n := len(a.results)
 	if a.quick || n == 0 {
@@ -433,20 +437,44 @@ func (a *app) stepChange(reverse bool) {
 
 // Scan in bounded windows in either direction. A match is deliberately
 // textual, so it works without a parser, a syntax cache or a file index.
-func (t *tree) bracket(at int) int {
-	const pairs = "()[]{}"
-	i := strings.IndexByte(pairs, t.at(at))
-	if i < 0 {
-		at--
-		i = strings.IndexByte(pairs, t.at(at))
-		if i < 0 {
-			return -1
+const bracketPairs = "()[]{}"
+
+func (t *tree) bracketStart(ctx context.Context, at int, inside bool, buf []byte) (int, int) {
+	for _, p := range []int{at, at - 1} {
+		if i := strings.IndexByte(bracketPairs, t.at(p)); i >= 0 {
+			return p, i
 		}
 	}
+	if inside {
+		// Walk past complete nested pairs to the nearest enclosing opener.
+		depth := 0
+		for at > 0 && ctx.Err() == nil {
+			lo := max(0, at-len(buf))
+			if readWindow(t, lo, buf[:at-lo]) != nil {
+				break
+			}
+			for at > lo {
+				at--
+				if i := strings.IndexByte(bracketPairs, buf[at-lo]); i >= 0 {
+					if i%2 == 1 {
+						depth++
+					} else if depth > 0 {
+						depth--
+					} else {
+						return at, i
+					}
+				}
+			}
+		}
+	}
+	return -1, -1
+}
+
+func (t *tree) bracketEnd(ctx context.Context, at, i int, buf []byte) int {
+	const pairs = bracketPairs
 	step := 1 - 2*(i%2)
 	depth := 1
-	buf := make([]byte, min(32<<10, t.len()))
-	for p := at + step; p >= 0 && p < t.len(); {
+	for p := at + step; p >= 0 && p < t.len() && ctx.Err() == nil; {
 		lo, hi := p, min(t.len(), p+len(buf))
 		if step < 0 {
 			lo, hi = max(0, p+1-len(buf)), p+1
@@ -471,19 +499,28 @@ func (t *tree) bracket(at int) int {
 
 func (a *app) jumpBracket(inside bool) {
 	d := a.doc()
-	defer a.remember(a.location())
-	for i, c := range d.carets {
-		if at := d.root.bracket(c.Head); at >= 0 {
+	root, cs := d.root, slices.Clone(d.carets)
+	a.scanFile(root.len(), func(ctx context.Context) func() {
+		buf := make([]byte, min(32<<10, root.len()))
+		for i, c := range cs {
+			from, pair := root.bracketStart(ctx, c.Head, inside, buf)
+			if pair < 0 {
+				continue
+			}
+			at := root.bracketEnd(ctx, from, pair, buf)
+			if at < 0 {
+				continue
+			}
 			if inside {
-				from := c.Head
-				if !strings.ContainsRune("()[]{}", rune(d.root.at(from))) {
-					from--
-				}
-				d.carets[i] = cursor{min(from, at) + 1, max(from, at)}
+				cs[i] = cursor{min(from, at) + 1, max(from, at)}
 			} else {
-				d.carets[i] = point(at)
+				cs[i] = point(at)
 			}
 		}
-	}
-	a.reveal()
+		return func() {
+			defer a.remember(a.location())
+			d.carets = cs
+			a.reveal()
+		}
+	})
 }

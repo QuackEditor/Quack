@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"strconv"
 	"strings"
 	"time"
@@ -23,6 +22,9 @@ func (a *app) form() *input {
 	return nil
 }
 func (a *app) typed(s string) {
+	if a.scanning != nil {
+		a.cancelScan()
+	}
 	if a.treeMenu != nil {
 		return
 	}
@@ -49,6 +51,9 @@ func (a *app) typed(s string) {
 	if f := a.form(); f != nil {
 		before := f.text
 		f.insert(s)
+		if a.focus == "dialog" {
+			a.finder.index = 0
+		}
 		if a.focus == "search" {
 			a.searchChanged(before)
 		}
@@ -70,37 +75,28 @@ func (a *app) typed(s string) {
 }
 func (a *app) find(replace, all bool) {
 	d := a.doc()
-	s := a.field.text
-	if d == nil || s == "" || replace && d.binary() {
+	q := a.findQuery()
+	if d == nil || q == "" || replace && d.binary() {
 		return
 	}
-	q := []byte(s)
+	a.rememberFind()
+	if a.finder.selection && !all {
+		return
+	}
 	if replace {
-		c := d.main()
 		if all {
-			var ops []change
-			scan(context.Background(), d.root, q, 0, d.root.len(), func(i int) bool {
-				ops = append(ops, change{i, i + len(q), a.replacement.text})
-				return len(ops) <= 100000
-			})
-			if len(ops) > 100000 {
-				a.message("Too many matches to replace at once")
-				return
-			}
-			if len(ops) > 0 {
-				d.apply(ops, false)
-				a.editDone()
-			}
-			a.notify(iconCheck, strconv.Itoa(len(ops))+" replacements")
+			a.replaceMatches(q)
 			return
 		}
-		if c.hi()-c.lo() == len(q) && string(d.root.read(c.lo(), c.hi())) == s {
+		c := d.main()
+		if c.hi()-c.lo() == len(q) && string(d.root.read(c.lo(), c.hi())) == q {
 			d.typeText(a.replacement.text, false)
 			a.editDone()
 		}
 	}
-	a.searchFile(s, false)
+	a.searchFile(q, false)
 }
+
 func (a *app) querySelection() string {
 	d := a.doc()
 	if d == nil {
@@ -117,6 +113,7 @@ func (a *app) querySelection() string {
 	return s
 }
 func (a *app) prompt(mode string) {
+	a.finder.hex, a.finder.selection, a.finder.index, a.finder.pending = false, false, 0, ""
 	a.closeHunk()
 	d := a.doc()
 	if d == nil || d.binary() && mode == "replace" {
@@ -151,6 +148,10 @@ func (a *app) modalKey(e event) bool {
 		a.dialogPressed = noPart
 		a.drag = ""
 		a.dialogAction(dismissPanel)
+		return true
+	}
+	if a.findOpen() && a.focus == "dialog" && (e.key == "Up" || e.key == "Down") {
+		a.recallFind(e.key == "Up")
 		return true
 	}
 	if a.findOpen() && e.key == "F3" {
@@ -191,6 +192,17 @@ func (a *app) modalKey(e event) bool {
 		return true
 	}
 	if a.findOpen() && e.ctrl && (e.key == "H" || e.key == "F") {
+		if a.finder.selection {
+			return true
+		}
+		if a.doc().binary() && e.key == "F" {
+			a.finder.hex = e.alt
+			a.finder.index = 0
+		}
+		if e.key == "H" && e.shift && !a.doc().binary() {
+			a.runCommand(command{id: replaceSelection})
+			return true
+		}
 		a.focus = "dialog"
 		if e.key == "H" && !a.doc().binary() {
 			a.dialog = "replace"
@@ -250,7 +262,9 @@ func (a *app) modalKey(e event) bool {
 			a.dialogAction(jumpLine)
 		case "find", "replace":
 			switch {
-			case e.ctrl && a.dialog == "replace":
+			case a.finder.selection && a.focus == "dialog" && !e.ctrl:
+				a.focus = "replacement"
+			case (a.finder.selection || e.ctrl) && a.dialog == "replace":
 				a.dialogAction(replaceEvery)
 			case e.shift:
 				a.dialogAction(prevMatch)
@@ -262,7 +276,11 @@ func (a *app) modalKey(e event) bool {
 		}
 		return true
 	}
+	before := a.field.text
 	a.form().key(e)
+	if a.field.text != before {
+		a.finder.index = 0
+	}
 	return true
 }
 func (a *app) navigate(e event) {
@@ -331,6 +349,12 @@ func (a *app) navigate(e event) {
 	a.reveal()
 }
 func (a *app) key(e event) {
+	if a.scanning != nil {
+		a.cancelScan()
+		if e.key == "Escape" {
+			return
+		}
+	}
 	a.link = editorLink{}
 	if a.drag == "input" {
 		a.drag = ""

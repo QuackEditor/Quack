@@ -184,9 +184,13 @@ func (a *app) codeView() {
 		}
 		x := x0 + (t.prefix(from).cells(size)-startCol)*a.cw - scrollX
 		if len(q) > 0 {
-			j := 0
-			for j < len(b) {
-				k := bytes.Index(b[j:], []byte(q))
+			j, limit := 0, len(b)
+			if find && a.finder.selection {
+				j = max(0, d.main().lo()-from)
+				limit = min(limit, d.main().hi()-from)
+			}
+			for j < limit {
+				k := bytes.Index(b[j:limit], []byte(q))
 				if k == -1 {
 					break
 				}

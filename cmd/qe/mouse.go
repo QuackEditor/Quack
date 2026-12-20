@@ -138,6 +138,9 @@ func (a *app) blurSearch() {
 }
 
 func (a *app) mouse(e event) {
+	if e.kind == evDown && a.scanning != nil {
+		a.cancelScan()
+	}
 	topBar := a.barHeight()
 	searchRow := a.searchRow()
 	treeTop := searchRow.y + searchRow.h

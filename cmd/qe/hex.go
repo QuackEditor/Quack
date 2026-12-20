@@ -173,7 +173,7 @@ func (a *app) hexView(d *document) {
 	last := min(s.count, s.index(s.top()+s.height)+1)
 	var matches []bool
 	if a.findOpen() {
-		matches = d.hexMatches(first*g.cols, last*g.cols, a.field.text)
+		matches = d.hexMatches(first*g.cols, last*g.cols, a.findQuery())
 	}
 	for row := first; row < last; row++ {
 		y := origin + row*a.lh

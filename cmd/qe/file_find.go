@@ -1,0 +1,231 @@
+package main
+
+import (
+	"context"
+	"encoding/hex"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Keep the raw hex string in the input and the actual bytes in the search
+// and highlight paths. No decoding while scrolling an unchanged query.
+type findState struct {
+	hex, selection       bool
+	encoded, decoded     string
+	history, byteHistory []string
+	index                int
+	pending              string
+}
+
+func (a *app) findQuery() string {
+	f := &a.finder
+	s := a.field.text
+	if !f.hex {
+		return s
+	}
+	if f.encoded != s {
+		f.encoded, f.decoded = s, ""
+		if b, err := hex.DecodeString(strings.Join(strings.Fields(s), "")); err == nil {
+			f.decoded = string(b)
+		}
+	}
+	return f.decoded
+}
+
+func (f *findState) list() *[]string {
+	if f.hex {
+		return &f.byteHistory
+	}
+	return &f.history
+}
+
+func (a *app) rememberFind() {
+	q := a.findQuery()
+	if q == "" {
+		return
+	}
+	f := &a.finder
+	a.lastFind, a.lastHex = q, f.hex
+	s := a.field.text
+	if len(s) > 4096 {
+		return
+	}
+	list := f.list()
+	f.index = 0
+	if n := len(*list); n > 0 && (*list)[n-1] == s {
+		return
+	}
+	if i := slices.Index(*list, s); i >= 0 {
+		*list = slices.Delete(*list, i, i+1)
+	}
+	if len(*list) >= 32 {
+		*list = slices.Delete(*list, 0, 1)
+	}
+	*list = append(*list, strings.Clone(s))
+}
+
+func (a *app) recallFind(older bool) {
+	f := &a.finder
+	list := *f.list()
+	if f.index == 0 {
+		f.pending = a.field.text
+	}
+	if older {
+		f.index = min(len(list), f.index+1)
+	} else {
+		f.index = max(0, f.index-1)
+	}
+	s := f.pending
+	if f.index > 0 {
+		s = list[len(list)-f.index]
+	}
+	a.field.set(s)
+}
+
+// Only long scans need a worker. It reads a snapshot with ReadAt. All
+// changes to the document, selection and UI stay on the event thread.
+type fileScan struct {
+	cancel  context.CancelFunc
+	done    chan func()
+	doc     *document
+	version uint64
+	caret   cursor
+}
+
+func (a *app) cancelScan() {
+	if s := a.scanning; s != nil {
+		s.cancel()
+		a.scanning = nil
+		a.paint = true
+	}
+}
+
+func (a *app) scanFile(size int, work func(context.Context) func()) {
+	a.cancelScan()
+	if size <= 1<<20 {
+		work(context.Background())()
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	d := a.doc()
+	s := &fileScan{cancel, make(chan func(), 1), d, d.version, d.main()}
+	a.scanning = s
+	a.notice = ""
+	a.paint = true
+	go func() { s.done <- work(ctx) }()
+}
+
+func (a *app) pollScan() {
+	s := a.scanning
+	if d := a.doc(); d != s.doc || d.version != s.version || d.main() != s.caret {
+		a.cancelScan()
+		return
+	}
+	select {
+	case apply := <-s.done:
+		a.cancelScan()
+		apply()
+	default:
+	}
+}
+
+func (a *app) searchFile(query string, reverse bool) {
+	d := a.doc()
+	root, c := d.root, d.main()
+	a.scanFile(root.len(), func(ctx context.Context) func() {
+		q := []byte(query)
+		var hit int
+		if reverse {
+			hit = previousMatch(ctx, root, q, c.lo())
+		} else {
+			hit = nextFileMatch(ctx, root, q, c.hi(), nil)
+		}
+		return func() {
+			if hit < 0 {
+				a.message("No match")
+				return
+			}
+			defer a.remember(a.location())
+			a.closeHunk()
+			a.hexHigh = 0
+			d.set(cursor{hit, hit + len(query)})
+			a.reveal()
+			if a.findOpen() {
+				a.uncoverMatch()
+			}
+		}
+	})
+}
+
+func (a *app) skipOccurrence() {
+	d := a.doc()
+	c := d.main()
+	if c.empty() {
+		a.message("Select text with Ctrl+D first")
+		return
+	}
+	if c.hi()-c.lo() > 1<<20 {
+		a.message("Select a shorter match")
+		return
+	}
+	root := d.root
+	q := root.read(c.lo(), c.hi())
+	taken := slices.Clone(d.carets)
+	a.scanFile(root.len(), func(ctx context.Context) func() {
+		hit := nextFileMatch(ctx, root, q, c.hi(), taken)
+		return func() {
+			if hit < 0 {
+				a.message("No other match")
+				return
+			}
+			d.carets[len(d.carets)-1] = oriented(c, hit, hit+len(q))
+			d.lastType = time.Time{}
+			a.reveal()
+		}
+	})
+}
+
+func (a *app) replaceMatches(query string) {
+	d := a.doc()
+	root, c := d.root, d.main()
+	lo, hi := 0, root.len()
+	scoped := a.finder.selection
+	if scoped {
+		lo, hi = c.lo(), c.hi()
+	}
+	replacement := a.replacement.text
+	a.scanFile(hi-lo, func(ctx context.Context) func() {
+		var ops []change
+		limit := 100000
+		// Avoid multiplying a large replacement by thousands of matches.
+		if scoped && len(replacement) > 0 {
+			limit = min(limit, (32<<20)/len(replacement))
+		}
+		err := scan(ctx, root, []byte(query), lo, hi, func(i int) bool {
+			ops = append(ops, change{i, i + len(query), replacement})
+			return len(ops) <= limit
+		})
+		return func() {
+			if err != nil {
+				a.message(err.Error())
+				return
+			}
+			if len(ops) > limit {
+				a.message("Too many matches to replace at once")
+				return
+			}
+			if len(ops) > 0 {
+				d.apply(ops, false)
+				if scoped {
+					d.set(oriented(c, lo, hi+len(ops)*(len(replacement)-len(query))))
+					a.dialog, a.focus = "", "code"
+					a.finder.selection = false
+				}
+				a.editDone()
+			}
+			a.notify(iconCheck, strconv.Itoa(len(ops))+" replacements")
+		}
+	})
+}

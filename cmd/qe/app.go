@@ -76,6 +76,9 @@ type app struct {
 	opened                     time.Time
 	target                     *pendingJump
 	lastFind                   string
+	lastHex                    bool
+	finder                     findState
+	scanning                   *fileScan
 	nav                        navigation
 	picker                     *commandPalette
 	suppressText               bool
@@ -228,6 +231,7 @@ func (a *app) activate(i int) {
 }
 
 func (a *app) showTab(i int) {
+	a.cancelScan()
 	if a.naming != nil {
 		a.endNaming(true)
 	}
@@ -368,7 +372,7 @@ func (a *app) checkTab(t *tab, refresh bool, stat func(string) (os.FileInfo, err
 	if t == a.current() {
 		a.target = nil
 		a.hexHigh = 0
-		if old.binary() != t.doc.binary() {
+		if old.binary() != t.doc.binary() || a.findOpen() && a.finder.selection {
 			a.showTab(a.Active)
 		}
 	}
@@ -661,6 +665,9 @@ func (a *app) finishMove() {
 }
 
 func (a *app) tick() {
+	if a.scanning != nil {
+		a.pollScan()
+	}
 	if a.moving != nil {
 		a.finishMove()
 	}
@@ -743,7 +750,7 @@ func (a *app) wait() int {
 	if a.scrolling() || !a.tabRow.last.IsZero() {
 		return 1
 	}
-	if a.saving != nil || a.copying != nil || a.moving != nil || a.trashing() || a.output != nil || !a.startSearch.IsZero() || a.minimap.result != nil {
+	if a.scanning != nil || a.saving != nil || a.copying != nil || a.moving != nil || a.trashing() || a.output != nil || !a.startSearch.IsZero() || a.minimap.result != nil {
 		return 8
 	}
 	for _, t := range a.Tabs {

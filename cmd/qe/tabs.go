@@ -200,13 +200,22 @@ func (a *app) drawTab(b tabArea, hover bool) {
 		base, tint, text = a.hover, a.fg.opacity(23), a.fg
 	}
 	a.tabShape(b.box, base, tint, selected)
-	if t.Pinned {
-		a.rounded(box{b.x + b.w/2 - 9, b.y + 2, 18, 3}, 1, a.blue)
-	}
 	close := b.closeBox()
 	cx := close.x + close.w/2
-	if hover && close.has(a.mx, a.my) {
+	hot := hover && close.has(a.mx, a.my)
+	if hot {
 		a.rounded(close, 5, a.fg.opacity(35))
+	}
+	if t.Pinned {
+		color := a.blue
+		if hot {
+			color = a.fg
+		}
+		a.icon(iconPin, cx, tabMid, color)
+		if t.dirty() {
+			a.icon(iconDot, cx+7, tabMid+7, a.blue)
+		}
+	} else if hot {
 		a.icon(iconClose, cx, tabMid, a.fg)
 	} else if t.dirty() {
 		a.icon(iconDot, cx, tabMid, a.blue)

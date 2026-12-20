@@ -25,6 +25,47 @@ func tabApp(t *testing.T, space int) *app {
 	return a
 }
 
+func TestTabPinButton(t *testing.T) {
+	a := tabApp(t, 500)
+	active, target := a.current(), a.Tabs[1]
+	a.pinTab(target)
+	b := a.tabs[1].closeBox()
+	down := event{kind: evDown, button: 1, x: b.x + b.w/2, y: tabMid}
+	up := down
+	up.kind = evUp
+
+	a.mouse(down)
+	a.mouse(event{kind: evUp, button: 1, x: b.x - 10, y: tabMid})
+	if !target.Pinned || len(a.Tabs) != 4 {
+		t.Fatal("releasing outside the pin should cancel the click")
+	}
+	a.mouse(down)
+	a.mouse(up)
+	if target.Pinned || a.current() != active || len(a.Tabs) != 4 || len(a.nav.closed) != 0 {
+		t.Fatal("clicking the pin should only unpin the background tab")
+	}
+	a.mouse(down)
+	a.mouse(up)
+	if len(a.Tabs) != 3 || a.Tabs[1].Name != "c.go" || a.current() != active {
+		t.Fatal("the restored close button should close the unpinned tab")
+	}
+
+	a.typed("draft")
+	a.pinTab(active)
+	down.x = a.tabs[0].closeBox().x + 10
+	up.x = down.x
+	a.mouse(down)
+	a.mouse(up)
+	if active.Pinned || !active.dirty() || a.dialog != "" {
+		t.Fatal("unpinning a draft should leave it open without a close prompt")
+	}
+	a.mouse(down)
+	a.mouse(up)
+	if a.dialog != "close" {
+		t.Fatal("closing the unpinned draft should prompt for unsaved edits")
+	}
+}
+
 func TestCtrlWClosesEmptyWindow(t *testing.T) {
 	a := previewApp(t)
 	a.open("a.go")

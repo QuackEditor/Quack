@@ -65,7 +65,11 @@ func (a *app) releaseLink(x, y int) {
 		}
 	case link.close != nil:
 		if b, ok := a.tabAt(x, y); ok && b.closeBox().has(x, y) && b.idx < len(a.Tabs) && a.Tabs[b.idx] == link.close {
-			a.removeTab(b.idx, false)
+			if link.close.Pinned {
+				a.pinTab(link.close)
+			} else {
+				a.removeTab(b.idx, false)
+			}
 		}
 	case link.open != nil:
 		if a.current() == link.open && a.editorRegion(x, y) == editorHexOpen {

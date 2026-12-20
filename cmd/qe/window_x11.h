@@ -3,6 +3,16 @@
 #include <poll.h>
 #endif
 
+static unsigned long x11WindowID(SDL_Window *win) {
+#if defined(SDL_VIDEO_DRIVER_X11)
+    SDL_SysWMinfo info;
+    SDL_VERSION(&info.version);
+    if (SDL_GetWindowWMInfo(win, &info) && info.subsystem == SDL_SYSWM_X11)
+        return info.info.x11.window;
+#endif
+    return 0;
+}
+
 // Tell the window manager the user explicitly selected this window.
 // Otherwise Mutter can leave a minimized editor demanding attention.
 static void raiseProjectWindow(SDL_Window *win) {

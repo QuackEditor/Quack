@@ -211,6 +211,7 @@ type window struct {
 	scrollDX, scrollDY      float64
 	traceScroll             bool
 	x11                     *C.QEX11
+	portalParent            string
 	context                 C.SDL_GLContext
 	program, pondProgram    C.GLuint
 	buffer, pondBuffer      C.GLuint
@@ -647,6 +648,11 @@ func newWindow(title string, saved windowGeometry, maximized, fullscreen, welcom
 		startup(w.touchpadSource)
 	}
 	w.x11 = C.installX11(win, C._Bool(welcome))
+	if welcome && driver == "x11" {
+		if id := C.x11WindowID(win); id != 0 {
+			w.portalParent = fmt.Sprintf("x11:%x", id)
+		}
+	}
 	w.updateCorners()
 	if driver == "x11" || driver == "cocoa" || alpha {
 		C.SDL_ShowWindow(win)

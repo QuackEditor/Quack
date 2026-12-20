@@ -1,0 +1,71 @@
+//go:build !darwin && !windows
+
+package main
+
+import (
+	"bufio"
+	"context"
+	"os/exec"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/godbus/dbus/v5"
+)
+
+func TestPortalFolderFallback(t *testing.T) {
+	// Use a private session so the test never opens a real desktop dialog.
+	if _, err := exec.LookPath("dbus-daemon"); err != nil {
+		t.Skip("requires dbus-daemon")
+	}
+	bus := exec.Command("dbus-daemon", "--session", "--nofork", "--print-address=1")
+	out, err := bus.StdoutPipe()
+	must(t, err)
+	must(t, bus.Start())
+	defer func() {
+		bus.Process.Kill()
+		bus.Wait()
+	}()
+	address, err := bufio.NewReader(out).ReadString('\n')
+	must(t, err)
+	t.Setenv("DBUS_SESSION_BUS_ADDRESS", strings.TrimSpace(address))
+	t.Setenv("PATH", t.TempDir())
+	server, err := dbus.ConnectSessionBus()
+	must(t, err)
+	defer server.Close()
+	_, err = server.RequestName("org.freedesktop.portal.Desktop", dbus.NameFlagDoNotQueue)
+	must(t, err)
+	open := func(parent, title string, options map[string]dbus.Variant) (dbus.ObjectPath, *dbus.Error) {
+		if parent != "x11:abc" || options["directory"].Value() != true || options["multiple"].Value() == true {
+			t.Errorf("unexpected folder request %q %q %v", parent, title, options)
+		}
+		// Send the response before the method reply to exercise fast pickers.
+		const handle = "/org/freedesktop/portal/desktop/request/test"
+		results := map[string]dbus.Variant{"uris": dbus.MakeVariant([]string{"file:///tmp/Project%20A%20%231"})}
+		if err := server.Emit(handle, "org.freedesktop.portal.Request.Response", uint32(0), results); err != nil {
+			return "", dbus.MakeFailedError(err)
+		}
+		return handle, nil
+	}
+	must(t, server.ExportMethodTable(map[string]any{"OpenFile": open},
+		"/org/freedesktop/portal/desktop", "org.freedesktop.portal.FileChooser"))
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	w := &window{portalParent: "x11:abc"}
+	if path, err := w.pickFolder(ctx); err != nil || path != "/tmp/Project A #1" {
+		t.Fatal(path, err)
+	}
+}
+
+func TestPortalFolderResponse(t *testing.T) {
+	results := map[string]dbus.Variant{}
+	if path, err := portalFolderResponse([]any{uint32(1), results}); path != "" || err != nil {
+		t.Fatal("cancel", path, err)
+	}
+	for _, uris := range [][]string{nil, {"file://other/tmp/project"}, {"sftp://server/tmp/project"}, {"file:relative"}} {
+		results["uris"] = dbus.MakeVariant(uris)
+		if path, err := portalFolderResponse([]any{uint32(0), results}); path != "" || err == nil {
+			t.Fatal("accepted invalid folder", uris, path)
+		}
+	}
+}

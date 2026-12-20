@@ -6,9 +6,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
+
+	"github.com/godbus/dbus/v5"
 )
 
 func openWithSystem(path string) error { return exec.Command("xdg-open", path).Run() }
@@ -36,10 +40,73 @@ func (w *window) pickFolder(ctx context.Context) (string, error) {
 		if exit, ok := err.(*exec.ExitError); ok && exit.ExitCode() == 1 {
 			return "", nil
 		}
-		if err != nil {
-			return "", fmt.Errorf("Could not open folder picker · %s", err)
+		if err == nil {
+			return strings.TrimSuffix(string(out), "\n"), nil
 		}
-		return strings.TrimSuffix(string(out), "\n"), nil
+		if ctx.Err() != nil {
+			return "", ctx.Err()
+		}
 	}
-	return "", errors.New("Install Zenity or KDialog to choose a folder")
+	return portalFolder(ctx, w.portalParent)
+}
+
+func portalFolder(ctx context.Context, parent string) (string, error) {
+	const desktop = "org.freedesktop.portal.Desktop"
+	const request = "org.freedesktop.portal.Request"
+	conn, err := dbus.ConnectSessionBus()
+	if err != nil {
+		return "", fmt.Errorf("Could not reach the desktop folder picker · %w", err)
+	}
+	defer conn.Close()
+
+	// A fast response can arrive before OpenFile returns the request path.
+	signals := make(chan *dbus.Signal, 1)
+	conn.Signal(signals)
+	err = conn.AddMatchSignalContext(ctx, dbus.WithMatchSender(desktop),
+		dbus.WithMatchInterface(request), dbus.WithMatchMember("Response"))
+	if err != nil {
+		return "", err
+	}
+	chooser := conn.Object(desktop, "/org/freedesktop/portal/desktop")
+	options := map[string]dbus.Variant{"directory": dbus.MakeVariant(true)}
+	var handle dbus.ObjectPath
+	err = chooser.CallWithContext(ctx, "org.freedesktop.portal.FileChooser.OpenFile", 0,
+		parent, "Open folder", options).Store(&handle)
+	if err != nil {
+		return "", fmt.Errorf("Could not open the desktop folder picker · %w", err)
+	}
+	for {
+		select {
+		case <-ctx.Done():
+			conn.Object(desktop, handle).Call(request+".Close", dbus.FlagNoReplyExpected)
+			return "", ctx.Err()
+		case signal, ok := <-signals:
+			if !ok {
+				return "", errors.New("Lost connection to the desktop folder picker")
+			}
+			if signal.Path == handle && signal.Name == request+".Response" {
+				return portalFolderResponse(signal.Body)
+			}
+		}
+	}
+}
+
+func portalFolderResponse(body []any) (string, error) {
+	var status uint32
+	var results map[string]dbus.Variant
+	if err := dbus.Store(body, &status, &results); err != nil {
+		return "", err
+	}
+	if status == 1 {
+		return "", nil
+	}
+	uris, _ := results["uris"].Value().([]string)
+	if status != 0 || len(uris) != 1 {
+		return "", errors.New("The desktop picker could not select a folder")
+	}
+	u, err := url.Parse(uris[0])
+	if err != nil || u.Scheme != "file" || u.User != nil || (u.Host != "" && !strings.EqualFold(u.Host, "localhost")) || !filepath.IsAbs(u.Path) {
+		return "", errors.New("Choose a local folder")
+	}
+	return u.Path, nil
 }

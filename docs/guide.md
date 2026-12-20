@@ -10,7 +10,7 @@ For a Linux build, use Go 1.21 or newer with cgo, a C compiler, pkg-config, SDL2
 
 ```sh
 sudo apt install build-essential pkg-config libsdl2-dev libgl-dev libx11-dev libxext-dev libxi-dev ripgrep xdg-utils \
-  libharfbuzz-dev libfreetype-dev fonts-noto-color-emoji fonts-firacode fonts-dejavu-core fontconfig libglib2.0-bin zenity
+  libharfbuzz-dev libfreetype-dev fonts-noto-color-emoji fonts-firacode fonts-dejavu-core fontconfig libglib2.0-bin
 make
 ./qe
 ./qe .
@@ -18,7 +18,7 @@ make
 ./qe /path/to/file.go
 ```
 
-Run `qe` to see the welcome screen. Click **Open folder** or press `Ctrl+O` (`⌘O` on macOS) to choose a folder. On Linux and the BSDs, install Zenity or KDialog for the system picker. Windows and macOS use their built-in dialogs. Use `qe .` to open the current folder directly.
+Run `qe` to see the welcome screen. Click **Open folder** or press `Ctrl+O` (`⌘O` on macOS) to choose a folder. On Linux and the BSDs, QuEdit uses Zenity or KDialog when available and falls back to the system picker through the XDG desktop portal. Windows and macOS use their built-in dialogs. Use `qe .` to open the current folder directly.
 
 The welcome pond uses your theme. It pauses when QuEdit loses focus, a dialog opens or you leave it idle for 15 seconds. Move the pointer or press a key to resume. On detected software renderers, the pond stays still. Opening a file or folder directly skips the pond entirely.
 

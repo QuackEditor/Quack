@@ -102,7 +102,7 @@ These shortcuts use **Regular** mode.
 
 QuEdit needs OpenGL 3.3 and a [system monospace font](docs/guide.md#scaling-and-fonts). Install Git for change markers and inline diffs.
 
-For **Open folder** on Linux and BSD, install Zenity or KDialog. For **Open remote**, set up [OpenSSH key access](docs/guide.md#remote-folders-over-ssh) on your machine. The remote Unix host needs Python 3.8 or newer.
+On Linux and BSD, **Open folder** uses Zenity or KDialog. [Builds from source](docs/guide.md#build-and-run) also support the system picker through the XDG desktop portal. For **Open remote**, set up [OpenSSH key access](docs/guide.md#remote-folders-over-ssh) on your machine. The remote Unix host needs Python 3.8 or newer.
 
 ### macOS
 

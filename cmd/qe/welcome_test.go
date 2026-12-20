@@ -375,11 +375,12 @@ func TestDesktopFolderPicker(t *testing.T) {
 	}
 	bin := t.TempDir()
 	t.Setenv("PATH", bin)
+	t.Setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path="+filepath.Join(bin, "missing"))
 	t.Setenv("XDG_CURRENT_DESKTOP", "GNOME")
 	w := &window{}
 	ctx := context.Background()
 	if _, err := w.pickFolder(ctx); err == nil {
-		t.Fatal("missing helpers")
+		t.Fatal("missing helpers and desktop portal")
 	}
 	must(t, os.WriteFile(filepath.Join(bin, "zenity"), []byte("#!/bin/sh\necho warning >&2\nexit 1\n"), 0700))
 	must(t, os.WriteFile(filepath.Join(bin, "kdialog"), []byte("#!/bin/sh\necho '/tmp/My Folder'\n"), 0700))

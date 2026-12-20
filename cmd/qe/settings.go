@@ -286,23 +286,26 @@ func (a *app) settingsKey(e event) {
 		case "Return", "Keypad Enter", "Space":
 			a.changeSetting(firstFont + setting(s.fontIndex))
 		case "Up", "Down", "PageUp", "PageDown", "Home", "End":
-			n := max(1, s.menu.h/fontRow)
+			list := a.fontList()
+			page := e.pageDirection() * list.pageRows()
 			switch e.key {
 			case "Up":
 				s.fontIndex = (s.fontIndex + len(s.fonts) - 1) % len(s.fonts)
 			case "Down":
 				s.fontIndex = (s.fontIndex + 1) % len(s.fonts)
-			case "PageUp":
-				s.fontIndex -= n
-			case "PageDown":
-				s.fontIndex += n
+			case "PageUp", "PageDown":
+				s.fontIndex = list.visibleRow(s.fontIndex) + page
 			case "Home":
 				s.fontIndex = 0
 			case "End":
 				s.fontIndex = len(s.fonts) - 1
 			}
 			s.fontIndex = clamp(s.fontIndex, 0, len(s.fonts)-1)
-			a.fontList().reveal(s.fontIndex, 0)
+			if page != 0 {
+				a.scrollPage(list, page)
+			} else {
+				list.reveal(s.fontIndex, 0)
+			}
 			s.focus = fontFamily
 		}
 		return
@@ -335,10 +338,8 @@ func (a *app) settingsKey(e event) {
 		view.moveTo(view.offset() - settingsScrollStep)
 	case "Down":
 		view.moveTo(view.offset() + settingsScrollStep)
-	case "PageUp":
-		view.moveTo(view.offset() - view.height)
-	case "PageDown":
-		view.moveTo(view.offset() + view.height)
+	case "PageUp", "PageDown":
+		a.scrollPage(view, e.pageDirection()*view.pageRows())
 	case "Home":
 		view.moveTo(0)
 	case "End":

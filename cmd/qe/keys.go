@@ -292,6 +292,17 @@ func (a *app) modalKey(e event) bool {
 	}
 	return true
 }
+
+func (e event) pageDirection() int {
+	switch e.key {
+	case "PageUp":
+		return -1
+	case "PageDown":
+		return 1
+	}
+	return 0
+}
+
 func (a *app) navigate(e event) {
 	d := a.doc()
 	if d.capture != nil {
@@ -300,6 +311,12 @@ func (a *app) navigate(e event) {
 	d.rememberSelection()
 	t := d.root
 	d.lastType = time.Time{}
+	var page int
+	var view scrollList
+	if dir := e.pageDirection(); dir != 0 {
+		view = a.editorList()
+		page = dir * view.pageRows()
+	}
 	for i, c := range d.carets {
 		at := c.Head
 		x, y := t.xy(at, d.indent.size())
@@ -339,15 +356,19 @@ func (a *app) navigate(e event) {
 			} else {
 				at = t.end(y)
 			}
-		case "Up", "Down", "PageUp", "PageDown":
-			n := 1
-			if strings.HasPrefix(e.key, "Page") {
-				n = max(1, a.visibleRows()-2)
+		case "Up", "Down":
+			step := 1
+			if e.key == "Up" {
+				step = -1
 			}
-			if e.key == "Up" || e.key == "PageUp" {
-				n = -n
+			at = t.offset(clamp(y+step, 0, t.lines()-1), x, d.indent.size())
+		case "PageUp", "PageDown":
+			row := a.changes.open.viewRow(y)
+			if i == len(d.carets)-1 {
+				row = view.visibleRow(row)
 			}
-			at = t.offset(clamp(y+n, 0, t.lines()-1), x, d.indent.size())
+			line := a.changes.open.sourceLine(row + page)
+			at = t.offset(clamp(line, 0, t.lines()-1), x, d.indent.size())
 		}
 		if d.src != nil && d.src.ready != nil && at >= initialPages*pageSize {
 			d.pending = at
@@ -359,7 +380,7 @@ func (a *app) navigate(e event) {
 			d.carets[i].Anchor = at
 		}
 	}
-	a.reveal()
+	a.revealAfterMove(page)
 }
 func (a *app) regularKey(e event) {
 	a.arrow = arrowMotion{}
@@ -401,7 +422,9 @@ func (a *app) regularKey(e event) {
 			return
 		}
 	}
-	a.stopScroll()
+	if e.pageDirection() == 0 {
+		a.stopScroll()
+	}
 	a.suppressText = a.confirming() || a.dialog == "conflict"
 	k := e.key
 	if e.ctrl && k == "," && !a.confirming() {

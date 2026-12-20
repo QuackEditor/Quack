@@ -437,27 +437,35 @@ func (a *app) gutter() int {
 func (a *app) codeX() int     { return a.Width + a.gutter() }
 func (a *app) codeRight() int { return a.w - max(scrollW, a.mapWidth()) }
 func (a *app) columns() int   { return max(1, (a.codeRight()-a.codeX())/a.cw) }
-func (a *app) reveal() {
+func (a *app) reveal()        { a.revealAfterMove(0) }
+
+func (a *app) revealAfterMove(page int) {
 	a.target = nil
-	a.stopScroll()
 	d := a.doc()
 	if d == nil {
+		a.stopScroll()
 		return
 	}
 	d.cursorView = cursorIndex{}
+	s := a.editorList()
+	var row int
 	if d.binary() {
-		s := a.editorList()
-		s.reveal(d.hexOffset()/d.hexCols, 2)
-		a.paint = true
-		return
+		row = d.hexOffset() / d.hexCols
+	} else {
+		x, y := d.root.xy(d.main().Head, d.indent.size())
+		row = a.changes.open.viewRow(y)
+		col := x*a.cw - d.col.pixels(a.cw)
+		if col < 0 {
+			d.col = position(max(0, x-3))
+		} else if col+a.cw > a.codeRight()-a.codeX() {
+			d.col = position(max(0, x-a.columns()+3))
+		}
 	}
-	x, y := d.root.xy(d.main().Head, d.indent.size())
-	a.editorList().reveal(a.changes.open.viewRow(y), 2)
-	col := x*a.cw - d.col.pixels(a.cw)
-	if col < 0 {
-		d.col = position(max(0, x-3))
-	} else if col+a.cw > a.codeRight()-a.codeX() {
-		d.col = position(max(0, x-a.columns()+3))
+	if page != 0 {
+		a.scrollPage(s, page)
+	} else {
+		a.stopScroll()
+		s.reveal(row, 2)
 	}
 	a.paint = true
 }

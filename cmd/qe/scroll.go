@@ -147,6 +147,30 @@ func (s scrollList) top() int          { return max(bar, s.header) + s.inset }
 func (s scrollList) origin() int       { return s.top() + s.pad - s.visualOffset() }
 func (s scrollList) index(y int) int   { return max(0, y-s.origin()) / s.stride }
 func (s scrollList) moveTo(px int)     { *s.pos = position(clamp(px, 0, s.limit())) / position(s.stride) }
+func (s scrollList) pageRows() int     { return max(1, (s.height-s.pad)/s.stride) }
+
+// Input can arrive faster than the animation advances. Use the pending
+// destination for page repeats and the rendered offset for hit testing.
+func (s scrollList) destination() float64 {
+	if m := s.motion; m.pos == s.pos && m.stride == s.stride {
+		return m.target
+	}
+	return float64(*s.pos) * float64(s.stride)
+}
+
+// If the user scrolled the caret out of view, page from the nearest
+// visible row so the caret travels with the viewport again.
+func (s scrollList) visibleRow(row int) int {
+	top := int(math.Round(s.destination())) - s.pad
+	first := (top + s.stride - 1) / s.stride
+	last := (top+s.height)/s.stride - 1
+	return clamp(row, first, max(first, last))
+}
+
+func (a *app) scrollPage(s scrollList, rows int) {
+	a.scrollTo(s, s.destination()+float64(rows*s.stride))
+}
+
 func (s scrollList) bound() {
 	limit := s.limit()
 	*s.pos = max(0, min(*s.pos, position(limit)/position(s.stride)))
@@ -181,6 +205,10 @@ func (s scrollList) arrowHeight() int {
 }
 
 func (s scrollList) thumb() (int, int) {
+	return s.thumbAt(s.offset())
+}
+
+func (s scrollList) thumbAt(offset int) (int, int) {
 	limit := s.limit()
 	if limit == 0 || s.height <= 0 {
 		return s.top(), 0
@@ -188,7 +216,7 @@ func (s scrollList) thumb() (int, int) {
 	arrow := s.arrowHeight()
 	track := s.height - 2*arrow
 	h := min(track, max(minThumbH, track*s.height/(s.height+limit)))
-	return s.top() + arrow + (track-h)*min(limit, s.offset())/limit, h
+	return s.top() + arrow + (track-h)*min(limit, offset)/limit, h
 }
 
 func (s scale) thumbWidth() int { return int(math.Ceil(5 * float64(s))) }
@@ -264,15 +292,16 @@ func (a *app) scrollTarget(mode string) scrollList {
 }
 
 func (a *app) dragList(s scrollList, y int) {
-	start, h := s.thumb()
+	start, h := s.thumbAt(int(math.Round(s.destination())))
 	// A single thumb pixel can represent thousands of lines. Moving
-	// sideways while holding the thumb must preserve the exact offset.
-	if y-a.grab == start {
+	// sideways must preserve the exact destination, even mid-animation.
+	if h == 0 || y-a.grab == start {
 		return
 	}
 	arrow := s.arrowHeight()
 	track := max(1, s.height-2*arrow-h)
-	s.moveTo(((y-s.top()-arrow-a.grab)*s.limit() + track - 1) / track)
+	at := clamp(y-s.top()-arrow-a.grab, 0, track)
+	a.scrollTo(s, float64((at*s.limit()+track-1)/track))
 }
 
 // The session holds a bounded row/column. Only rendering and pointer hit
@@ -313,14 +342,34 @@ func (s scrollList) shift(dpi scale) scrollShift {
 	return s.motion.shift(s.pos, s.stride, dpi)
 }
 
-func (m *wheelMotion) push(pos *position, stride, limit, extent int, step float64, stepped bool, now time.Time, p preferences) {
-	if step == 0 {
-		return
-	}
+func (m *wheelMotion) begin(pos *position, stride, limit int, now time.Time) {
 	if m.pos != pos || m.stride != stride {
 		*m = wheelMotion{pos: pos, stride: stride, target: float64(*pos) * float64(stride), last: now.Add(-time.Second / 60)}
 	}
 	m.limit = float64(limit)
+}
+
+// Page keys and scrollbar positions specify bounded destinations. Use the
+// continuous scroll filter without wheel acceleration or edge bounce.
+func (a *app) scrollTo(s scrollList, px float64) {
+	now := time.Now()
+	m := &a.wheel
+	m.begin(s.pos, s.stride, s.limit(), now)
+	m.target = max(0, min(px, m.limit))
+	m.stepped = false
+	m.velocity, m.pull, m.stretch = 0, 0, 0
+	m.input = now
+	if a.prefs.instantScroll() {
+		m.advance(now, a.prefs)
+	}
+	a.paint = true
+}
+
+func (m *wheelMotion) push(pos *position, stride, limit, extent int, step float64, stepped bool, now time.Time, p preferences) {
+	if step == 0 {
+		return
+	}
+	m.begin(pos, stride, limit, now)
 	m.stepped = stepped
 	if !stepped || step*m.velocity < 0 {
 		m.velocity = 0

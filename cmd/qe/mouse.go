@@ -380,7 +380,15 @@ func (a *app) mouse(e event) {
 		return
 	}
 	// Hit-test against the frame under the pointer before clearing bounce.
-	defer a.stopScroll()
+	// Start any new track motion only after cancelling the old one.
+	var track scrollList
+	var mode string
+	defer func() {
+		a.stopScroll()
+		if track.pos != nil {
+			a.startDrag(track, y, mode)
+		}
+	}()
 	a.paint = true
 	button := a.strip.hit(x, y)
 	if button >= settingsButton {
@@ -417,7 +425,7 @@ func (a *app) mouse(e event) {
 			if s.limit() > 0 {
 				a.searchBar.hold = false
 			}
-			a.startDrag(s, y, "sideScroll")
+			track, mode = s, "sideScroll"
 			return
 		}
 		if y >= treeTop+s.height || y < treeTop-s.visualOffset() {
@@ -490,11 +498,11 @@ func (a *app) mouse(e event) {
 		}
 		return
 	case editorScrollbar:
-		a.startDrag(a.editorList(), y, "scroll")
+		track, mode = a.editorList(), "scroll"
 		return
 	case editorMinimap:
 		if e.button == 1 {
-			a.startDrag(a.editorList(), y, "minimap")
+			track, mode = a.editorList(), "minimap"
 		}
 		return
 	case outsideEditor, editorHexHeader:

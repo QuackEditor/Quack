@@ -742,8 +742,162 @@ func TestTouchpadPixelPan(t *testing.T) {
 	}
 }
 
+func TestPageScroll(t *testing.T) {
+	for _, binary := range []bool{false, true} {
+		a := scrollApp()
+		if binary {
+			a = binaryApp(t, strings.Repeat("\x00", 4096))
+		}
+		a.focus = "code"
+		a.prefs.SmoothFactor = 0.5
+		a.prefs.ScrollSpeed = 3
+		d, s := a.doc(), a.editorList()
+		rows := (s.height - codePad) / a.lh
+		page := rows * a.lh
+		at := func(row int) int {
+			if binary {
+				return row*d.hexCols + 2
+			}
+			return d.root.start(row) + 2
+		}
+		d.set(point(at(0)))
+		down := event{key: "PageDown", shift: true}
+		a.key(down)
+		if s.offset() != 0 || !a.scrolling() || d.main().Anchor != at(0) {
+			t.Fatal("page should animate without moving the selection anchor")
+		}
+		a.animateScroll(a.wheel.input)
+		if abs(2*s.offset()-page) > 1 {
+			t.Fatal("page ignored smooth factor", s.offset(), page)
+		}
+		a.key(down)
+		a.key(down)
+		a.key(event{key: "PageUp"})
+		a.animateScroll(a.wheel.input.Add(time.Second))
+		if s.offset() != 2*page || d.main() != point(at(2*rows)) || a.scrolling() {
+			t.Fatal("lost a page or column during repeats", s.offset(), d.main())
+		}
+		a.key(event{key: "PageUp"})
+		a.animateScroll(a.wheel.input.Add(time.Second))
+		if s.offset() != page || d.main() != point(at(rows)) {
+			t.Fatal("PageUp should move the caret and view one full page", s.offset(), d.main())
+		}
+	}
+}
+
+func TestPageScrollEdges(t *testing.T) {
+	for _, past := range []bool{false, true} {
+		a := scrollApp()
+		a.prefs.ScrollPastEnd = past
+		a.prefs.SmoothFactor = 1
+		d, s := a.doc(), a.editorList()
+		s.moveTo(s.limit() - a.lh)
+		d.set(point(d.root.start(s.index(s.top()) + 1)))
+		a.key(event{key: "PageDown"})
+		if s.offset() != s.limit() || a.scrolling() {
+			t.Fatal("page should stop at the configured limit", s.offset(), s.limit())
+		}
+		a.prefs.ScrollSpeed, a.prefs.SmoothFactor = 0, 0.3
+		a.key(event{key: "PageUp"})
+		if s.offset() != s.limit()-a.visibleRows()*a.lh || a.scrolling() {
+			t.Fatal("zero speed should still move one full page immediately")
+		}
+	}
+}
+
+func TestPageFromScrolledView(t *testing.T) {
+	for _, tc := range []struct {
+		mode string
+		down event
+	}{
+		{regularMode, event{key: "PageDown"}},
+		{vimMode, event{key: "F", ctrl: true}},
+		{emacsMode, event{key: "V", ctrl: true}},
+	} {
+		a := scrollApp()
+		a.focus, a.prefs.KeyboardMode = "code", tc.mode
+		d, s := a.doc(), a.editorList()
+		s.moveTo(20*a.lh + 3)
+		a.key(tc.down)
+		a.key(tc.down)
+		a.animateScroll(a.wheel.input.Add(time.Second))
+		line := 20 + 2*a.visibleRows()
+		if s.offset() != line*a.lh+3 || d.main() != point(d.root.start(line)) {
+			t.Fatal(tc.mode, "paging lost the scrolled position", s.offset(), d.main())
+		}
+	}
+}
+
+func TestSettingsPageScroll(t *testing.T) {
+	a := scrollApp()
+	a.settings = &settingsPage{height: 1000, menu: box{80, bar + 20, 200, 90}, fonts: make([]fontChoice, 20)}
+	for _, s := range []scrollList{a.pageScroll(), a.fontList()} {
+		a.settings.open = s.pos == &a.settings.fontScroll
+		a.key(event{key: "PageDown"})
+		if s.offset() != 0 || !a.scrolling() {
+			t.Fatal("expected an animated page")
+		}
+		a.animateScroll(a.wheel.input.Add(time.Second))
+		if s.offset() != s.height || a.settings.open && a.settings.fontIndex != 3 {
+			t.Fatal("settings page missed its destination", s.offset(), a.settings.fontIndex)
+		}
+	}
+}
+
+func TestTrackScroll(t *testing.T) {
+	for _, mode := range []string{"scroll", "minimap", "sideScroll", "settings", "fonts"} {
+		t.Run(mode, func(t *testing.T) {
+			a := scrollApp()
+			a.h = 560
+			a.prefs.Minimap = mode == "minimap"
+			a.prefs.SmoothFactor = 0.25
+			x := a.w - 6
+			switch mode {
+			case "sideScroll":
+				x = a.Width - 6
+			case "settings":
+				a.settings = &settingsPage{height: 2000}
+			case "fonts":
+				a.settings = &settingsPage{open: true, menu: box{80, bar + 20, 200, 180}, fonts: make([]fontChoice, 40)}
+				x = 274
+			}
+			s := a.scrollTarget(mode)
+			send := func(kind, y int) { a.mouse(event{kind: kind, button: 1, x: x, y: y}) }
+			bottom := s.top() + s.height - s.arrowHeight() - 1
+			send(evDown, bottom)
+			send(evUp, bottom)
+			if s.offset() != 0 || !a.scrolling() || a.drag != "" {
+				t.Fatal("track click jumped or stopped on release")
+			}
+			a.animateScroll(a.wheel.input)
+			if abs(4*s.offset()-s.limit()) > 2 {
+				t.Fatal("track click ignored smooth factor", s.offset(), s.limit())
+			}
+			// Grab the moving thumb, then reverse before the next frame.
+			start, h := s.thumb()
+			before := s.offset()
+			send(evDown, start+h/2)
+			send(evMouse, bottom)
+			send(evMouse, s.top())
+			send(evUp, s.top())
+			if s.offset() != before || !a.scrolling() {
+				t.Fatal("drag should retarget from the displayed position")
+			}
+			a.animateScroll(a.wheel.input)
+			if got := s.offset(); got <= 0 || got >= before {
+				t.Fatal("missing intermediate drag frame", got)
+			}
+			a.animateScroll(a.wheel.input.Add(time.Second))
+			if s.offset() != 0 || a.scrolling() || a.doc().main() != point(0) {
+				t.Fatal("drag missed the top or moved the caret")
+			}
+		})
+	}
+}
+
 func TestPixelScrollbar(t *testing.T) {
 	a := scrollApp()
+	a.prefs.ScrollSpeed = 0
 	a.prefs.Minimap = false
 	a.prefs.ScrollPastEnd = false
 	for _, s := range []scrollList{a.sidebarList(), a.editorList()} {
@@ -932,6 +1086,7 @@ func TestScrollPastEnd(t *testing.T) {
 		start, h := s.thumb()
 		a.startDrag(s, start+2, "scroll")
 		a.dragList(s, bar+s.height-h+2)
+		a.animateScroll(a.wheel.input.Add(time.Second))
 		if s.origin()+last*a.lh != bar {
 			t.Fatal("scrollbar did not reach the same endpoint", s.offset())
 		}

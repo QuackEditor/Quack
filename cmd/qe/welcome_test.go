@@ -217,6 +217,10 @@ func TestRecentScrollbar(t *testing.T) {
 	send(evDown, x, top+h/2)
 	send(evMouse, l.list.x+40, y)
 	send(evUp, l.list.x+40, y)
+	if !a.scrolling() || a.welcomeLayout().offset != held {
+		t.Fatal("recent project drag should animate from the held position")
+	}
+	a.animateScroll(a.wheel.input.Add(time.Second))
 	if a.welcomeLayout().offset != l.limit || a.drag != "" {
 		t.Fatal("failed to drag to the last project")
 	}

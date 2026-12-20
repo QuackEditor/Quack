@@ -251,6 +251,7 @@ func (a *app) navigateHex(e event) {
 	s := a.editorList()
 	n, at := d.hexCols, d.hexOffset()
 	last := d.root.len() - 1
+	page := e.pageDirection() * s.pageRows()
 	switch e.key {
 	case "Left":
 		at--
@@ -270,14 +271,15 @@ func (a *app) navigateHex(e event) {
 			at = last
 		}
 	case "Up", "Down", "PageUp", "PageDown":
-		rows := 1
-		if e.key == "PageUp" || e.key == "PageDown" {
-			rows = max(1, s.height/a.lh-2)
+		row := at / n
+		if page != 0 {
+			row = s.visibleRow(row) + page
+		} else if e.key == "Up" {
+			row--
+		} else {
+			row++
 		}
-		if e.key == "Up" || e.key == "PageUp" {
-			rows = -rows
-		}
-		at = clamp(at/n+rows, 0, s.count-1)*n + at%n
+		at = clamp(row, 0, s.count-1)*n + at%n
 	}
 	at = clamp(at, 0, last)
 	if e.shift {
@@ -285,7 +287,7 @@ func (a *app) navigateHex(e event) {
 	} else {
 		d.set(point(at))
 	}
-	a.reveal()
+	a.revealAfterMove(page)
 }
 
 func (d *document) hexSelection() (string, error) {

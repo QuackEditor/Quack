@@ -129,14 +129,19 @@ func TestMinimapInteractions(t *testing.T) {
 		}
 		y := p.y + p.h/2
 		a.mouse(event{kind: evDown, button: 1, x: x, y: y, clicks: 1})
-		if a.drag != "minimap" || abs(s.offset()-s.limit()/2) > a.lh {
-			t.Fatal("jump", s.offset(), s.limit())
+		if a.drag != "minimap" || s.offset() != 0 || !a.scrolling() {
+			t.Fatal("minimap press should start scrolling without jumping")
+		}
+		a.animateScroll(a.wheel.input.Add(time.Second))
+		if abs(s.offset()-s.limit()/2) > a.lh {
+			t.Fatal("missed midpoint", s.offset(), s.limit())
 		}
 		a.mouse(event{kind: evMouse, x: x, y: a.h})
+		a.mouse(event{kind: evUp, button: 1, x: x, y: a.h})
+		a.animateScroll(a.wheel.input.Add(time.Second))
 		if s.offset() != s.limit() {
 			t.Fatal("unreachable bottom")
 		}
-		a.mouse(event{kind: evUp, button: 1, x: x, y: a.h})
 		at := s.offset()
 		top, _ := s.thumb()
 		y = top + 3
@@ -147,6 +152,7 @@ func TestMinimapInteractions(t *testing.T) {
 		}
 		a.mouse(event{kind: evMouse, x: x, y: bar})
 		a.mouse(event{kind: evUp, button: 1, x: x, y: bar})
+		a.animateScroll(a.wheel.input.Add(time.Second))
 		if s.offset() != 0 || d.main() != before || a.drag != "" {
 			t.Fatal("drag changed caret or missed top")
 		}

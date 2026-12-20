@@ -144,7 +144,8 @@ func TestDiagnosticBaseline(t *testing.T) {
 			p.labelAt(&p.small, 10, p.diagnosticBaseline(y), "hp", 0xffffff)
 			above := int(p.list[0].y) - p.drawY(y)
 			below := p.drawY(y+height) - int(p.list[1].y+p.list[1].h)
-			if above < 0 || below < 0 || above-below > 1 || below-above > 1 {
+			// A one-pixel drop leaves one or two more pixels above than below.
+			if below < 0 || above-below < 1 || above-below > 2 {
 				t.Fatalf("height %d at y=%d: %dpx above, %dpx below", height, y, above, below)
 			}
 		}

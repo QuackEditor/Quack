@@ -193,7 +193,10 @@ func (p *painter) diagnosticBaseline(y int) int {
 	top := p.glyph(&p.small, 'h').dy
 	g := p.glyph(&p.small, 'p')
 	bottom := g.dy + g.at.h
-	return (p.drawY(y) + p.drawY(y+p.lh) - top - bottom) / 2
+	end := p.drawY(y + p.lh)
+	centered := (p.drawY(y) + end - top - bottom) / 2
+	// Lower the text by one device pixel to align it with the badge.
+	return min(centered+1, end-bottom)
 }
 
 // Keep annotations outside the document, selection and scroll width.

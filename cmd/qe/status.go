@@ -100,6 +100,16 @@ func (s *statusBar) fileInfo(d *document) {
 	s.info = fileSize(d.root.len()) + "   ·   " + lines
 }
 
+func (a *app) drawStatusButton(b box, active bool) ink {
+	if !a.popupOpen() && b.has(a.mx, a.my) && !a.confirming() {
+		a.rounded(b.inset(2), 5, a.hover)
+	}
+	if active {
+		return a.blue
+	}
+	return a.fg
+}
+
 func (a *app) drawBranch(mid, space int) int {
 	if a.git.branch == "" {
 		return 6
@@ -112,19 +122,8 @@ func (a *app) drawBranch(mid, space int) int {
 		a.icon(iconBranch, 20, mid, a.dim)
 		x = a.note(34, mid+4, name, a.fg) + 8
 	}
-	b := box{x, mid - statusHeight/2, width, statusHeight}
-	a.status.git = b
-	bg, fg := a.hover, a.dim
-	if a.git.count > 0 {
-		fg = a.gitChanged
-	}
-	if a.gitView != nil {
-		bg, fg = a.blue, a.bg
-	}
-	if a.hoverGitFilter() {
-		bg = bg.mix(fg, 40)
-	}
-	a.rounded(b.inset(3), 5, bg)
+	a.status.git = box{x, mid - statusHeight/2, width, statusHeight}
+	fg := a.drawStatusButton(a.status.git, a.gitView != nil)
 	a.icon(iconFilter, x+14, mid, fg)
 	a.note(x+26, mid+4, count, fg)
 	x += width + 7
@@ -159,15 +158,6 @@ func (a *app) drawStatus() {
 	}
 	t := a.current()
 	s.fileInfo(d)
-	label := func(b box, text string, color ink, active bool) {
-		if !a.popupOpen() && b.has(a.mx, a.my) && !a.confirming() {
-			a.rounded(b.inset(2), 5, a.hover)
-		}
-		if active {
-			color = a.blue
-		}
-		a.note(b.x+10, mid+4, text, color)
-	}
 	measure := func(text string) int { return a.width(&a.small, text) }
 	pos, detail := d.cursorStatus()
 	width := measure(pos) + 20
@@ -225,13 +215,15 @@ func (a *app) drawStatus() {
 		field(s.encoding)
 		right -= indentW
 		s.indent = box{right, top, indentW, statusHeight}
-		label(s.indent, d.indent.kind()+" "+strconv.Itoa(d.indent.size()), a.fg, s.menu)
+		fg := a.drawStatusButton(s.indent, s.menu)
+		a.note(right+10, mid+4, d.indent.kind()+" "+strconv.Itoa(d.indent.size()), fg)
 		a.icon(iconDown, right+indentW-15, mid, a.dim)
 	}
 	a.fill(right-1, mid-6, 1, 12, a.border)
 	right -= width + 3
 	s.cursor = box{right, top, width, statusHeight}
-	label(s.cursor, pos, a.fg, a.dialog == "goto")
+	fg := a.drawStatusButton(s.cursor, a.dialog == "goto")
+	a.note(right+10, mid+4, pos, fg)
 	if detail != "" && right-measure(detail) > minLeft+modeWidth {
 		right -= measure(detail) + 10
 		a.note(right, mid+4, detail, a.blue)

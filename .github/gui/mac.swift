@@ -63,10 +63,13 @@ guard CGPreflightPostEventAccess(), CGPreflightScreenCaptureAccess() else {
     exit(2)
 }
 func activate() {
-    NSRunningApplication(processIdentifier: pid)?.activate(options: [])
-    for _ in 0..<20 {
+    // Let AppKit deliver activation changes while the SDL window starts up.
+    for attempt in 0..<40 {
+        if attempt % 10 == 0 {
+            NSRunningApplication(processIdentifier: pid)?.activate(options: [])
+        }
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
         if NSWorkspace.shared.frontmostApplication?.processIdentifier == pid {return}
-        usleep(50000)
     }
 }
 activate()

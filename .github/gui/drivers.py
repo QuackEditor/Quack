@@ -35,7 +35,8 @@ class Process:
         self.pid = self.proc.pid
 
     def children(self):
-        result = sp.run(["pgrep", "-P", str(self.pid), "-x", "(qe|QuEdit)"],
+        # NetBSD matches argv[0], which includes the install directory.
+        result = sp.run(["pgrep", "-P", str(self.pid), "-x", "(.*/)?(qe|QuEdit)"],
                         text=True, stdout=sp.PIPE, timeout=5)
         if result.returncode not in (0, 1):
             result.check_returncode()

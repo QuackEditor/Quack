@@ -101,6 +101,7 @@ class Recording:
 
 def register_opener(root):
     # Exercise the real xdg-open with an isolated PNG handler.
+    (root / "config").mkdir(exist_ok=True)
     data = root / "data"
     apps = data / "applications"
     apps.mkdir(parents=True)

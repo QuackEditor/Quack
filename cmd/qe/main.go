@@ -197,7 +197,7 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 			case evQuit:
 				a.quit = true
 			case evWindow:
-				if a.lsp != nil {
+				if a.lsp != nil && !(a.hoverDrag() && (ev.button == mouseLeave || ev.button == mouseEnter)) {
 					a.dismissHover()
 				}
 				a.arrow.input(ev)
@@ -233,7 +233,7 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 					}
 				case mouseLeave:
 					a.status.copied = false
-					if a.tabRow.drag == nil && a.drag != "select" {
+					if a.tabRow.drag == nil && a.drag != "select" && !a.hoverDrag() {
 						a.mx, a.my = -1, -1
 					}
 				case windowClose:

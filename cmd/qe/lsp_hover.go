@@ -30,17 +30,18 @@ type hoverResult struct {
 }
 
 type hoverCard struct {
-	text               string
-	runs               []lspbridge.HoverRun
-	diagnostics        []hoverDiagnostic
-	panel              box
-	lines              []hoverLine
-	top, rows          int
-	step, baseline     int
-	selection          cursor
-	dragging, copyDown bool
-	copiedUntil        time.Time
-	pressedLink, over  string
+	text              string
+	runs              []lspbridge.HoverRun
+	diagnostics       []hoverDiagnostic
+	panel             box
+	lines             []hoverLine
+	row               position
+	rows              int
+	step, baseline    int
+	selection         cursor
+	copyDown          bool
+	copiedUntil       time.Time
+	pressedLink, over string
 }
 
 type hoverDiagnostic struct {
@@ -51,6 +52,10 @@ func (h *hoverState) busy() bool {
 	return h.doc != nil && (!h.due.IsZero() || !h.leave.IsZero() || h.pending != nil)
 }
 
+func (a *app) hoverDrag() bool {
+	return a.drag == "hoverSelect" || a.drag == "hoverScroll"
+}
+
 func (a *app) dismissHover() {
 	if a.lsp == nil {
 		return
@@ -59,7 +64,20 @@ func (a *app) dismissHover() {
 	if h.doc == nil {
 		return
 	}
-	if h.card != nil {
+	if c := h.card; c != nil {
+		if a.hoverDrag() {
+			a.drag = ""
+			a.selectionFrame = time.Time{}
+		}
+		if a.arrow.pos == &c.row {
+			a.arrow = arrowMotion{}
+		}
+		if a.cadence.pos == &c.row {
+			a.stopWheel()
+		}
+		if a.wheel.pos == &c.row {
+			a.wheel = wheelMotion{}
+		}
 		a.paint = true
 	}
 	*h = hoverState{ticket: h.ticket + 1, pending: h.pending}
@@ -142,8 +160,12 @@ func (a *app) symbolAt(x, y int) (cursor, box, bool) {
 }
 
 func (a *app) canHover() bool {
-	return a.focused && a.drag == "" && a.settings == nil && a.dialog == "" && !a.popupOpen() &&
-		a.scanning == nil && !a.scrolling() && a.lspAvailable() && a.doc().root.len() <= lspbridge.MaxDocument
+	var row *position
+	if a.lsp != nil && a.lsp.hover.card != nil {
+		row = &a.lsp.hover.card.row
+	}
+	return a.focused && (a.drag == "" || a.hoverDrag()) && a.settings == nil && a.dialog == "" && !a.popupOpen() &&
+		a.scanning == nil && !a.movingExcept(row) && a.lspAvailable() && a.doc().root.len() <= lspbridge.MaxDocument
 }
 
 func (a *app) scheduleHover(x, y int) {
@@ -168,9 +190,14 @@ func (a *app) tickHover(now time.Time) {
 		a.dismissHover()
 		return
 	}
-	if card := h.card; card != nil && !card.copiedUntil.IsZero() && !now.Before(card.copiedUntil) {
-		card.copiedUntil = time.Time{}
-		a.paint = true
+	if c := h.card; c != nil {
+		if !c.copiedUntil.IsZero() && !now.Before(c.copiedUntil) {
+			c.copiedUntil = time.Time{}
+			a.paint = true
+		}
+		if a.paint && !a.hoverDrag() && c.panel.has(a.mx, a.my) {
+			a.hoverPointer(c)
+		}
 	}
 	if !h.leave.IsZero() && !now.Before(h.leave) {
 		a.dismissHover()
@@ -185,7 +212,7 @@ func (a *app) tickHover(now time.Time) {
 			h.pending = nil
 			if res.ticket == h.ticket && strings.TrimSpace(res.content.Hover) != "" {
 				h.content = res.content
-				h.updateCard()
+				a.updateHoverCard()
 				a.paint = true
 			}
 		default:
@@ -238,15 +265,17 @@ func (a *app) hoverDiagnostics(symbol box) {
 			}
 		}
 	}
-	h.updateCard()
+	a.updateHoverCard()
 	if h.card != nil {
 		a.paint = true
 	}
 }
 
-func (h *hoverState) updateCard() {
-	// Keep the panel stable while the user is selecting or following a link.
-	if c := h.card; c != nil && (c.dragging || c.copyDown || !c.selection.empty() || c.over != "") {
+func (a *app) updateHoverCard() {
+	h := &a.lsp.hover
+	// A late reply must not replace the text being selected or scrolled.
+	if c := h.card; c != nil && (a.hoverDrag() || c.copyDown || !c.selection.empty() || c.over != "" ||
+		c.row != 0 || a.wheel.pos == &c.row || a.arrow.pos == &c.row) {
 		return
 	}
 	if h.content.Hover == "" && len(h.issues) == 0 {
@@ -296,7 +325,8 @@ func (c *hoverCard) copy(text string) {
 }
 
 func (a *app) hoverHit(c *hoverCard, x, y int) (int, string) {
-	row := c.top + clamp((y-c.panel.y-hoverPadY)/c.step, 0, c.rows-1)
+	s := a.hoverList(c)
+	row := min(s.count-1, s.index(clamp(y, s.top(), s.top()+s.height-1)))
 	line := c.lines[row]
 	x -= c.panel.x + hoverPadX + line.indent
 	at := line.start
@@ -316,71 +346,82 @@ func (a *app) hoverHit(c *hoverCard, x, y int) (int, string) {
 	return at, ""
 }
 
+// Use the painted row for both the link preview and the selection endpoint.
+// The content can move under a stationary pointer during a wheel gesture.
+func (a *app) hoverPointer(c *hoverCard) (at int, body, button bool) {
+	x, y := a.mx, a.my
+	s := a.hoverList(c)
+	button = c.copyButton().has(x, y)
+	body = !button && !c.track().has(x, y) && y >= s.top() && y < s.top()+s.height &&
+		y >= s.origin() && s.index(y) < s.count
+	at, c.over = a.hoverHit(c, x, y)
+	if !body {
+		c.over = ""
+	}
+	if a.win != nil {
+		icon := cursorArrow
+		if body {
+			icon = cursorText
+		}
+		if c.over != "" || button {
+			icon = cursorHand
+		}
+		a.win.pointer(icon)
+	}
+	if a.drag == "hoverSelect" {
+		c.selection.Head = at
+	}
+	return
+}
+
 func (a *app) hoverMouse(e event) bool {
 	h := &a.lsp.hover
 	if h.doc == nil {
 		return false
 	}
 	c := h.card
-	if c != nil && c.rows > 0 && (c.panel.has(e.x, e.y) || c.dragging || c.copyDown) {
+	if c != nil && c.rows > 0 && (c.panel.has(e.x, e.y) || a.hoverDrag() || c.copyDown) {
 		h.leave = time.Time{}
-		a.mx, a.my = e.x, e.y
-		if e.kind == evWheel && e.dy != 0 {
-			step := 3
-			if e.dy > 0 {
-				step = -step
-			}
-			c.top = clamp(c.top+step, 0, len(c.lines)-c.rows)
+		if (e.kind == evUp || e.kind == evDown) && e.button != 1 {
+			return true
 		}
-		button := c.copyButton().has(e.x, e.y)
-		body := !button && e.y >= c.panel.y+hoverPadY && e.y < c.panel.y+hoverPadY+c.rows*c.step
-		at, link := a.hoverHit(c, e.x, e.y)
-		if !body {
-			link = ""
+		// Captured wheel coordinates can be stale during a selection.
+		if e.kind != evWheel || a.drag != "hoverSelect" {
+			a.mx, a.my = e.x, e.y
 		}
-		c.over = link
+		if e.kind == evWheel && c.rows < len(c.lines) {
+			a.scroll(e)
+		}
+		at, body, button := a.hoverPointer(c)
 		switch e.kind {
-		case evMouse:
-			icon := cursorArrow
-			if body {
-				icon = cursorText
-			}
-			if link != "" || button {
-				icon = cursorHand
-			}
-			if a.win != nil {
-				a.win.pointer(icon)
-			}
-			if c.dragging {
-				c.selection.Head = at
-			}
 		case evDown:
-			if e.button == 1 {
-				c.copyDown, c.pressedLink = button, link
-				if body {
+			a.stopScroll()
+			c.copyDown, c.pressedLink = button, c.over
+			if c.track().has(e.x, e.y) {
+				a.dragButton = e.button
+				a.startDrag(a.hoverList(c), e.y, "hoverScroll")
+			} else if body {
+				if e.clicks == 2 && c.over == "" {
+					c.selection = wordAt(&input{text: c.text}, at)
+					c.copy(c.text[c.selection.lo():c.selection.hi()])
+				} else {
 					c.selection = point(at)
-					c.dragging = true
-					if e.clicks == 2 && link == "" {
-						c.selection = wordAt(&input{text: c.text}, at)
-						c.dragging = false
-						c.copy(c.text[c.selection.lo():c.selection.hi()])
-					}
+					a.drag = "hoverSelect"
 				}
 			}
 		case evUp:
-			if e.button == 1 {
-				if c.dragging {
-					c.selection.Head = at
-					if !c.selection.empty() {
-						c.copy(c.text[c.selection.lo():c.selection.hi()])
-					} else if body && link != "" && c.pressedLink == link {
-						a.openHoverLink(link)
-					}
-				} else if c.copyDown && button {
-					c.copy(c.text)
+			if a.drag == "hoverSelect" {
+				a.drag = ""
+				a.selectionFrame = time.Time{}
+				if !c.selection.empty() {
+					c.copy(c.text[c.selection.lo():c.selection.hi()])
+				} else if c.over != "" && c.pressedLink == c.over {
+					a.openHoverLink(c.over)
 				}
-				c.dragging, c.copyDown, c.pressedLink = false, false, ""
+			} else if c.copyDown && button {
+				c.copy(c.text)
 			}
+			c.copyDown, c.pressedLink = false, ""
 		}
 		a.paint = true
 		return true

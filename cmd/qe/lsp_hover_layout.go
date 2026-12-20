@@ -13,8 +13,22 @@ const (
 	hoverLineLimit = 512
 )
 
+func (a *app) hoverList(c *hoverCard) scrollList {
+	return scrollList{
+		header: c.panel.y + hoverPadY, pos: &c.row, stride: c.step,
+		height: c.rows * c.step, count: len(c.lines), motion: &a.wheel,
+	}
+}
+
+func (c *hoverCard) track() box {
+	if len(c.lines) <= c.rows {
+		return box{}
+	}
+	return box{c.panel.x + c.panel.w - scrollW, c.panel.y + hoverPadY, scrollW, c.rows * c.step}
+}
+
 func (c *hoverCard) copyButton() box {
-	return box{c.panel.x + c.panel.w - 5 - hoverCopyWidth, c.panel.y + hoverPadY, hoverCopyWidth, c.step}
+	return box{c.panel.x + c.panel.w - c.track().w - 5 - hoverCopyWidth, c.panel.y + hoverPadY, hoverCopyWidth, c.step}
 }
 
 // Measure each display unit once. Painting, dragging across soft wraps and
@@ -181,7 +195,7 @@ func (a *app) layoutHover(c *hoverCard, anchor box) {
 	lines := a.measureHover(c)
 	width := c.wrap(lines, right-left, 2*a.cw, false)
 	if len(c.lines) > capacity {
-		width = c.wrap(lines, right-left, 2*a.cw, true)
+		width = c.wrap(lines, right-left-scrollW, 2*a.cw, true) + scrollW
 	}
 	c.rows = min(len(c.lines), capacity)
 	height := 2*hoverPadY + c.rows*c.step
@@ -195,8 +209,19 @@ func (a *app) layoutHover(c *hoverCard, anchor box) {
 
 func (a *app) drawHoverLines(c *hoverCard) {
 	b, step := c.panel, c.step
-	for i, line := range c.lines[c.top : c.top+c.rows] {
-		y, x := b.y+hoverPadY+i*step, b.x+hoverPadX+line.indent
+	s := a.hoverList(c)
+	track := c.track()
+	b.w -= track.w
+	a.clip = box{b.x, s.top(), b.w, s.height}
+	a.shiftY = s.shift(a.scale)
+	origin := s.origin()
+	for i := s.index(s.top() - 1); i < s.count; i++ {
+		y := origin + i*step
+		if y > s.top()+s.height {
+			break
+		}
+		line := c.lines[i]
+		x := b.x + hoverPadX + line.indent
 		if len(line.cells) == 0 {
 			continue
 		}
@@ -245,10 +270,7 @@ func (a *app) drawHoverLines(c *hoverCard) {
 			at, x = cell.end, x+cell.width
 		}
 	}
-	if c.rows < len(c.lines) {
-		track := c.rows * step
-		height := max(8, track*c.rows/len(c.lines))
-		offset := (track - height) * c.top / (len(c.lines) - c.rows)
-		a.fill(b.x+b.w-4, b.y+hoverPadY+offset, 2, height, a.muted)
-	}
+	a.shiftY = scrollShift{}
+	a.full()
+	a.drawScrollbar(s, track.x+track.w, a.drag == "hoverScroll" || track.has(a.mx, a.my))
 }

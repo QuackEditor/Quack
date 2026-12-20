@@ -208,7 +208,7 @@ func TestDiagnosticHover(t *testing.T) {
 			{Start: 20, End: 23, URL: "https://developer.mozilla.org/"},
 		},
 	}
-	h.updateCard()
+	a.updateHoverCard()
 	card := h.card
 	if card == nil || len(card.diagnostics) != 1 || !strings.Contains(card.text, "ts (2349)") || !strings.Contains(card.text, "No call signatures.\nconst value") || len(card.runs) != 2 {
 		t.Fatal("lost diagnostic or symbol help", card)

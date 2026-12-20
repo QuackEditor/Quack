@@ -336,7 +336,9 @@ Switch off **Semantic Highlighting** in Settings or run **Disable Semantic Highl
 
 Red squiggles mark errors and amber squiggles mark warnings. QuEdit shows a short message after the code where space permits. A `+N` count means there are more problems on that line. Hover over the message to see all of them, or over an underline to see that problem alongside any symbol documentation. Diagnostics update when you pause typing, even before you save.
 
-Pause over a symbol to see type information and documentation without moving the caret. QuEdit renders Markdown and highlights signatures and code examples using the editor's syntax colors. Move into the panel to scroll, drag across text to copy the selection or double-click a word to copy it. Click the copy icon at the top right to copy everything. The icon briefly changes to a checkmark after copying. The clipboard receives the displayed text without Markdown formatting or extra line breaks from wrapping.
+Pause over a symbol to see type information and documentation without moving the caret. QuEdit renders Markdown and highlights signatures and code examples using the editor's syntax colors. Long panels have a scrollbar and use the editor's scrolling settings.
+
+Drag across text to copy the selection on release. To select beyond the visible lines, hold the pointer past the top or bottom edge. The farther you drag, the faster the panel scrolls. Double-click a word to copy it, or click the copy icon at the top right to copy everything. The icon briefly changes to a checkmark after copying. The clipboard receives the displayed text without Markdown formatting or extra line breaks from wrapping.
 
 Hover over an underlined link to preview its destination in the status bar. Click it to open it in your browser. For JavaScript and TypeScript, QuEdit adds an **MDN Reference** link for recognized standard built-ins such as `Array.map` and `Math.sin` when the server omits one. Press `Esc` to dismiss the panel.
 

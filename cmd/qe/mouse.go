@@ -255,6 +255,30 @@ func (a *app) mouse(e event) {
 		a.logoMouse(e)
 		return
 	}
+	a.arrow.input(e)
+	// A scrollbar owns motion until its button is released. Skip hover
+	// hit tests even when crossing a dialog, the split or a window edge.
+	if a.drag != "" {
+		if list := a.scrollTarget(a.drag); list.pos != nil {
+			switch e.kind {
+			case evMouse:
+				a.mx, a.my = e.x, e.y
+				a.dragList(list, e.y)
+				a.paint = true
+				return
+			case evDown:
+				return
+			case evUp:
+				if e.button != a.dragButton {
+					return
+				}
+				a.drag = ""
+				a.paint = true
+				// Refresh the hover and cursor at the release position now.
+				e.kind = evMouse
+			}
+		}
+	}
 	if a.lsp != nil && a.hoverMouse(e) {
 		return
 	}
@@ -265,7 +289,6 @@ func (a *app) mouse(e event) {
 		a.keys.cancelPending()
 		defer a.syncKeyboard()
 	}
-	a.arrow.input(e)
 	if e.kind == evDown && a.scanning != nil && !(a.scanning.sidebar && a.clearBox().has(e.x, e.y)) {
 		a.cancelScan()
 	}
@@ -347,28 +370,6 @@ func (a *app) mouse(e event) {
 			a.endTabDrag(true)
 		}
 		return
-	}
-	// A scrollbar owns motion until its button is released. Skip hover
-	// hit tests even when crossing a dialog, the split or a window edge.
-	if a.drag != "" {
-		if list := a.scrollTarget(a.drag); list.pos != nil {
-			switch e.kind {
-			case evMouse:
-				a.dragList(list, y)
-				a.paint = true
-				return
-			case evDown:
-				return
-			case evUp:
-				if e.button != a.dragButton {
-					return
-				}
-				a.drag = ""
-				a.paint = true
-				// Refresh the hover and cursor at the release position now.
-				e.kind = evMouse
-			}
-		}
 	}
 	if a.picker != nil {
 		a.paletteMouse(e)

@@ -459,11 +459,113 @@ func TestHoverLayout(t *testing.T) {
 	// The icon must stay clear of selectable text on every scroll step.
 	long := &hoverCard{text: strings.Repeat("item\n", 14)}
 	a.layoutHover(long, box{260, 50, 45, 24})
-	long.top = len(long.lines) - long.rows
+	long.row = position(len(long.lines) - long.rows)
 	button := long.copyButton()
 	end, _ = a.hoverHit(long, button.x-1, button.y+button.h/2)
-	if long.top == 0 || end != long.top*5+4 {
-		t.Fatal("copy icon overlaps scrolled text", long.top, end)
+	if long.row == 0 || end != int(long.row)*5+4 || button.x+button.w > long.track().x {
+		t.Fatal("copy icon overlaps scrolled text or scrollbar", long.row, end)
+	}
+}
+
+func scrollHover(t *testing.T, a *app, lines int) *hoverCard {
+	t.Helper()
+	a.h, a.Font, a.palette = 560, a.prefs.FontSize, &themes[0]
+	a.prefs.EnableLSP, a.focused = true, true
+	a.current().Name = "file.go"
+	a.files.glyphs = map[rune]glyph{'x': {advance: 8}}
+	c := &hoverCard{text: strings.Repeat("xxxx\n", lines)}
+	a.languageClient().hover = hoverState{doc: a.doc(), version: a.doc().version, card: c}
+	t.Cleanup(a.stopLSP)
+	a.layoutHover(c, box{300, 64, 40, a.lh})
+	return c
+}
+
+func TestHoverWheel(t *testing.T) {
+	a := scrollApp()
+	c := scrollHover(t, a, 48)
+	s := a.hoverList(c)
+	c.lines[1].cells[0].link = "https://example.com/"
+	a.prefs.SmoothFactor = 0.25
+	e := event{kind: evWheel, x: c.panel.x + hoverPadX, y: s.top() + c.step - 4, dy: -0.5, continuous: true}
+	a.mouse(e)
+	if s.offset() != 0 || !a.scrolling() || s.destination() != 32 || c.over != "" {
+		t.Fatal("hover did not queue a fractional wheel step")
+	}
+	now := a.wheel.input
+	a.animateScroll(now)
+	a.tickHover(now)
+	if a.lsp.hover.card != c || s.offset() != 8 || c.over == "" {
+		t.Fatal("link did not follow the partially visible row", s.offset(), c.over)
+	}
+	a.animateScroll(now.Add(time.Second))
+	if s.offset() != 32 || a.scrolling() || a.doc().row != 0 {
+		t.Fatal("wheel did not settle on the hover alone")
+	}
+	a.prefs.ScrollSpeed = 0
+	e.dy, e.continuous = -1, false
+	a.mouse(e)
+	if s.offset() != 32+c.step || a.scrolling() {
+		t.Fatal("instant scrolling should move one row")
+	}
+	a.prefs.ScrollSpeed = 1
+	a.mouse(e)
+	a.key(event{key: "Escape"})
+	if a.scrolling() || a.cadence.pos != nil || a.lsp.hover.card != nil {
+		t.Fatal("dismissed hover retained wheel motion")
+	}
+	short := scrollHover(t, a, 2)
+	a.mouse(e)
+	if short.track().w != 0 || a.scrolling() || a.doc().row != 0 {
+		t.Fatal("a short hover should consume the wheel without moving")
+	}
+}
+
+func TestHoverSelectionAutoScroll(t *testing.T) {
+	a := scrollApp()
+	c := scrollHover(t, a, 24)
+	s := a.hoverList(c)
+	x, y := c.panel.x+hoverPadX, s.top()+s.height
+	a.mouse(event{kind: evDown, x: x, y: s.top() + c.step, button: 1, clicks: 1})
+	a.mouse(event{kind: evMouse, x: x + 24, y: y + 200})
+	now := time.Unix(100, 0)
+	a.animateScroll(now)
+	a.paint = false
+	if a.wait() != 1 || c.selection != (cursor{5, (c.rows-1)*5 + 3}) {
+		t.Fatal("selection must start at the visible edge and keep scheduling frames", c.selection)
+	}
+	advance := func(frames int) {
+		for i := 0; i < frames; i++ {
+			now = now.Add(50 * time.Millisecond)
+			a.animateScroll(now)
+			a.tickHover(now)
+		}
+	}
+	advance(1)
+	if s.offset() != selectionScrollCap/20 || c.selection != (cursor{5, s.index(y-1)*5 + 3}) {
+		t.Fatal("stationary drag missed the partial bottom line", s.offset(), c.selection)
+	}
+	a.mouse(event{kind: evMouse, x: x + 16, y: y - 10})
+	advance(1)
+	if a.scrolling() || s.offset() != selectionScrollCap/20 {
+		t.Fatal("reentering the hover did not stop scrolling")
+	}
+	a.mouse(event{kind: evMouse, x: x + 32, y: y + 200})
+	advance(6)
+	if s.offset() != s.limit() || a.scrolling() || c.selection != (cursor{5, len(c.text) - 1}) {
+		t.Fatal("selection did not stop at the last line", s.offset(), c.selection)
+	}
+	a.mouse(event{kind: evMouse, x: x, y: s.top() - 200})
+	advance(6)
+	if s.offset() != 0 || a.scrolling() || c.selection != (cursor{5, 0}) {
+		t.Fatal("reverse selection missed the top edge", s.offset(), c.selection)
+	}
+	a.mouse(event{kind: evMouse, x: x + 16, y: y + 200})
+	advance(2)
+	a.mouse(event{kind: evUp, button: 1, x: x + 16, y: y + 200})
+	row, selected := c.row, c.selection
+	advance(1)
+	if a.drag != "" || a.scrolling() || c.row != row || c.selection != selected || a.doc().row != 0 || a.doc().main() != point(0) {
+		t.Fatal("releasing outside the hover moved the selection or editor")
 	}
 }
 

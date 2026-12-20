@@ -247,6 +247,7 @@ const (
 	evWheel       = C.SDL_MOUSEWHEEL
 	focusGained   = C.SDL_WINDOWEVENT_FOCUS_GAINED
 	focusLost     = C.SDL_WINDOWEVENT_FOCUS_LOST
+	mouseEnter    = C.SDL_WINDOWEVENT_ENTER
 	mouseLeave    = C.SDL_WINDOWEVENT_LEAVE
 	windowHitTest = C.SDL_WINDOWEVENT_HIT_TEST
 	windowClose   = C.SDL_WINDOWEVENT_CLOSE

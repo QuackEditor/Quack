@@ -319,6 +319,10 @@ func (a *app) scrollTarget(mode string) scrollList {
 		if a.picker != nil {
 			return a.commandLayout().scrollbar()
 		}
+	case "hoverScroll":
+		if a.lsp != nil && a.lsp.hover.card != nil {
+			return a.hoverList(a.lsp.hover.card)
+		}
 	case "settings":
 		if a.settings != nil && !a.settings.open {
 			return a.pageScroll()
@@ -587,12 +591,16 @@ func (a *app) stopScroll() {
 	a.selectionFrame = time.Time{}
 }
 func (a *app) scrolling() bool {
+	return a.movingExcept(nil) || (a.drag == "select" || a.drag == "hoverSelect") && !a.selectionFrame.IsZero()
+}
+
+func (a *app) movingExcept(pos *position) bool {
 	for _, m := range a.motions() {
-		if m.pos != nil {
+		if m.pos != nil && m.pos != pos {
 			return true
 		}
 	}
-	return a.drag == "select" && !a.selectionFrame.IsZero()
+	return false
 }
 
 const selectionScrollCap = 1200 // logical pixels per second
@@ -613,10 +621,15 @@ func (a *app) animateScroll(now time.Time) {
 	}
 	last := a.selectionFrame
 	a.selectionFrame = time.Time{}
-	if a.drag != "select" || a.doc() == nil {
+	var s scrollList
+	switch {
+	case a.drag == "hoverSelect":
+		s = a.hoverList(a.lsp.hover.card)
+	case a.drag == "select" && a.doc() != nil:
+		s = a.editorList()
+	default:
 		return
 	}
-	s := a.editorList()
 	speed := s.selectionSpeed(a.my)
 	if speed != 0 {
 		// Stop at the last page. If the user already scrolled farther,
@@ -636,7 +649,11 @@ func (a *app) animateScroll(now time.Time) {
 		}
 	}
 	if wheel || !last.IsZero() {
-		a.extendSelection(s)
+		if a.drag == "hoverSelect" {
+			a.hoverPointer(a.lsp.hover.card)
+		} else {
+			a.extendSelection(s)
+		}
 	}
 }
 
@@ -651,6 +668,8 @@ func (a *app) scrollAt(e event, now time.Time) {
 	var s scrollList
 	var d *document
 	switch {
+	case a.lsp != nil && a.lsp.hover.card != nil:
+		s = a.hoverList(a.lsp.hover.card)
 	case a.picker != nil:
 		s = a.commandLayout().scroll
 	case a.settings != nil:

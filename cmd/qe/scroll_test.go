@@ -985,7 +985,7 @@ func TestSettingsPageScroll(t *testing.T) {
 }
 
 func TestTrackScroll(t *testing.T) {
-	for _, mode := range []string{"scroll", "minimap", "sideScroll", "settings", "fonts", "commands"} {
+	for _, mode := range []string{"scroll", "minimap", "sideScroll", "settings", "fonts", "commands", "hoverScroll"} {
 		t.Run(mode, func(t *testing.T) {
 			a := scrollApp()
 			a.h = 560
@@ -1003,6 +1003,8 @@ func TestTrackScroll(t *testing.T) {
 			case "commands":
 				a.openCommands()
 				x = a.commandLayout().track.x + scrollW/2
+			case "hoverScroll":
+				x = scrollHover(t, a, 48).track().x + scrollW/2
 			}
 			s := a.scrollTarget(mode)
 			send := func(kind, y int) { a.mouse(event{kind: kind, button: 1, x: x, y: y}) }
@@ -1063,7 +1065,7 @@ func TestPixelScrollbar(t *testing.T) {
 }
 
 func TestScrollbarArrows(t *testing.T) {
-	for _, mode := range []string{"sideScroll", "scroll", "settings", "fonts", "commands"} {
+	for _, mode := range []string{"sideScroll", "scroll", "settings", "fonts", "commands", "hoverScroll"} {
 		t.Run(mode, func(t *testing.T) {
 			a := scrollApp()
 			a.prefs.Minimap = false
@@ -1083,6 +1085,9 @@ func TestScrollbarArrows(t *testing.T) {
 				a.openCommands()
 				l := a.commandLayout()
 				s, x = l.scrollbar(), l.track.x+scrollW/2
+			case "hoverScroll":
+				c := scrollHover(t, a, 48)
+				s, x = a.hoverList(c), c.track().x+scrollW/2
 			}
 			step := s.stride
 			if mode == "settings" {

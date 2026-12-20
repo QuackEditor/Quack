@@ -37,6 +37,7 @@ type lspClient struct {
 
 func (a *app) stopLSP() {
 	if a.lsp != nil {
+		a.dismissHover()
 		if a.lsp.semantic != nil {
 			a.rows = nil
 		}
@@ -199,6 +200,7 @@ func (a *app) lspAvailable() bool {
 
 func (a *app) languageClient() *lspClient {
 	if a.lsp == nil || a.lsp.ctx.Err() != nil {
+		a.dismissHover()
 		ctx, stop := context.WithCancel(context.Background())
 		a.lsp = &lspClient{ctx: ctx, stop: stop, reports: make(chan *lspbridge.DiagnosticReport, 1), colors: make(chan *lspbridge.TokenReport, 1)}
 	}

@@ -30,6 +30,8 @@ func (a *app) startArrow(s scrollList, mode string, up bool, now time.Time) {
 		hit.x = a.settings.menu.x + a.settings.menu.w - scrollW
 	case "commands":
 		hit.x = a.commandLayout().track.x
+	case "hoverScroll":
+		hit.x = a.lsp.hover.card.track().x
 	case "recent":
 		hit.x = a.welcomeLayout().track.x
 	}

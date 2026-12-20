@@ -36,6 +36,10 @@ func (a *app) closeHunk() {
 		d.row = g.sourceRow()
 	}
 	g.open = nil
+	g.pick = diffPick{anchor: -1, head: -1}
+	if a.drag == "diffSelect" {
+		a.drag = ""
+	}
 	a.paint = true
 }
 
@@ -46,6 +50,7 @@ func (a *app) toggleHunk(h *gitHunk) {
 	if was == h {
 		return
 	}
+	g.pick = diffPick{anchor: -1, head: -1}
 	g.open, g.row = h, a.doc().row
 	s := a.editorList()
 	// Keep the context still if the whole change already fits. For a
@@ -145,6 +150,9 @@ func (a *app) hunkRow(row, y, baseline int, horizontal scrollShift) {
 		a.fill(x, y, w, 1, a.thumb)
 		a.icon(iconBranch, x+17, mid, a.dim)
 		label := "HEAD → Editor"
+		if g.index {
+			label = "Staged → Editor"
+		}
 		if c := a.comparison; c != nil {
 			label = a.fitName(&a.small, c.label+" → Editor", max(20, w-155))
 		}
@@ -167,6 +175,9 @@ func (a *app) hunkRow(row, y, baseline int, horizontal scrollShift) {
 		return
 	}
 	a.fill(x, y, w, a.lh, a.red.opacity(33))
+	if g.pick.selected(row) {
+		a.fill(x, y, w, a.lh, a.selection)
+	}
 	a.icon(iconMinus, a.markerX(), y+a.lh/2, a.red)
 	i := row - h.line - 1
 	if a.prefs.LineNumbers {

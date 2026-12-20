@@ -22,6 +22,9 @@ type treeNaming struct {
 }
 
 func (a *app) beginNaming(mode string, target entry) {
+	if target.staged {
+		return
+	}
 	if a.remote != nil && mode == "duplicate" {
 		a.message("Duplicate is unavailable over SSH")
 		return

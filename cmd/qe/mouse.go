@@ -434,6 +434,9 @@ func (a *app) mouse(e event) {
 	if a.settings == nil && (a.confirming() || a.gotoOpen() || a.findOpen()) && a.dialogMouse(e, wasX, wasY, a.dialogAction) {
 		return
 	}
+	if a.settings == nil && a.dialog == "" && a.gitView != nil && (a.commitMouse(e) || a.reviewMouse(e) || a.diffMouse(e)) {
+		return
+	}
 	if e.kind == evWheel {
 		a.scroll(e)
 		return
@@ -587,6 +590,15 @@ func (a *app) mouse(e event) {
 			m := &treeMenu{x: x, y: y, selected: -1, remote: a.remote != nil}
 			if y >= s.origin() && i < len(a.entries) {
 				m.item = a.entries[i]
+				if a.gitView != nil {
+					if m.item.name == "" || m.item.staged && m.item.dir {
+						return
+					}
+					if !m.item.dir && (m.item.staged || a.git.paths[m.item.name].kind != gitConflict) {
+						a.gitMenu(e, m.item, nil, "")
+						return
+					}
+				}
 			}
 			a.treeMenu = m
 			return
@@ -596,7 +608,7 @@ func (a *app) mouse(e event) {
 		}
 		item := a.entries[i]
 		a.openEntry(i)
-		if doubleClick && !item.dir && a.activeName() == item.name {
+		if doubleClick && !item.dir && !item.staged && a.review == nil && a.activeName() == item.name {
 			a.keepPreview()
 		} else if a.gitView != nil {
 			a.focus = "tree"

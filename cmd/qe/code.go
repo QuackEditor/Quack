@@ -158,6 +158,9 @@ func (a *app) codeView() {
 		}
 		if h != nil && line >= h.line && line < h.line+h.added {
 			a.fill(a.Width+1, y, a.w-a.Width, a.lh, a.gitNew.opacity(33))
+			if a.changes.pick.selected(row) {
+				a.fill(a.Width+1, y, a.w-a.Width, a.lh, a.selection)
+			}
 			a.icon(iconPlus, a.markerX(), y+a.lh/2, a.gitNew)
 			num = a.gitNew
 		}

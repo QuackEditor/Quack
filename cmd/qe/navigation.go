@@ -142,14 +142,10 @@ func (a *app) revealEntry(name string) {
 	a.clearSearch()
 	if v := a.gitView; v != nil {
 		if a.git.paths[name].kind > gitIgnored || a.git.folders[name] != gitClean {
-			for dir := gitParent(name); dir != ""; dir = gitParent(dir) {
-				delete(v.collapsed, dir)
-			}
-			a.listGit(name)
-			if a.treeSelect >= 0 {
-				a.revealRow(a.sidebarList(), a.treeSelect, 1)
-				a.focus = "tree"
-			}
+			e := a.gitEntry(name)
+			e.dir = a.git.folders[name] != gitClean
+			a.revealGit(e)
+			a.focus = "tree"
 			return
 		}
 		a.closeGitView()

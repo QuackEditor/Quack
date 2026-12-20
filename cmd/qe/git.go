@@ -24,7 +24,16 @@ const (
 	gitConflict
 )
 
+// Both endpoints of the staged diff are immutable Git objects. Keep the
+// source path too so unstaging a rename can restore both entries together.
+type stagedFile struct {
+	kind                               gitKind
+	from, before, after, oldMode, mode string
+}
+
 type gitMark struct {
+	work             gitKind
+	index, indexMode string
 	kind             gitKind
 	staged, unstaged bool
 	original         string // HEAD blob before a rename or copy
@@ -63,14 +72,18 @@ func (p *palette) gitColor(k gitKind) ink {
 }
 
 type gitStatus struct {
-	branch  string
-	head    string
-	dirty   bool
-	count   int
-	base    gitMark // Git may collapse the entire opened subfolder.
-	paths   map[string]gitMark
-	folders map[string]gitKind
-	digest  [sha256.Size]byte
+	prefix    string                // native path from repository root, including the final separator
+	staged    map[string]stagedFile // repository-relative, even in a subfolder
+	conflicts bool
+	workCount int
+	branch    string
+	head      string
+	dirty     bool
+	count     int
+	base      gitMark // Git may collapse the entire opened subfolder.
+	paths     map[string]gitMark
+	folders   map[string]gitKind
+	digest    [sha256.Size]byte
 }
 
 // Names are already clean paths relative to the project root.
@@ -147,7 +160,7 @@ func trackedMark(xy string) gitMark {
 // Porcelain v2 -z uses raw repository-relative names. A rename or copy
 // consumes a second NUL-delimited path. Names can contain spaces and LF.
 func parseGitStatus(data, prefix string) gitStatus {
-	g := gitStatus{paths: make(map[string]gitMark), folders: make(map[string]gitKind)}
+	g := gitStatus{prefix: filepath.FromSlash(prefix), staged: make(map[string]stagedFile), paths: make(map[string]gitMark), folders: make(map[string]gitKind)}
 	for data != "" {
 		var record string
 		record, data, _ = strings.Cut(data, "\x00")
@@ -166,9 +179,9 @@ func parseGitStatus(data, prefix string) gitStatus {
 			continue
 		case '?', '!':
 			name = record[2:]
-			m.kind = gitUntracked
+			m.kind, m.work, m.unstaged = gitUntracked, gitUntracked, true
 			if record[0] == '!' {
-				m.kind = gitIgnored
+				m = gitMark{kind: gitIgnored}
 			}
 		case '1', '2', 'u':
 			fields := 9
@@ -184,14 +197,28 @@ func parseGitStatus(data, prefix string) gitStatus {
 			}
 			name = parts[fields-1]
 			if record[0] == 'u' {
-				m.kind = gitConflict
+				m.kind, m.work, m.unstaged = gitConflict, gitConflict, true
+				g.conflicts = true
 			} else {
 				m = trackedMark(parts[1])
+				m.index, m.indexMode = parts[7], parts[4]
+				if m.unstaged {
+					m.work = trackedMark("." + parts[1][1:]).kind
+				}
+				if m.staged {
+					g.staged[filepath.FromSlash(name)] = stagedFile{kind: trackedMark(parts[1][:1] + ".").kind, before: parts[6], after: parts[7], oldMode: parts[3], mode: parts[4]}
+				}
 			}
 			if record[0] == '2' {
 				m.original = parts[6]
 				var old string
 				old, data, _ = strings.Cut(data, "\x00")
+				if m.staged {
+					key := filepath.FromSlash(name)
+					f := g.staged[key]
+					f.from = filepath.FromSlash(old)
+					g.staged[key] = f
+				}
 				// A rename contributes one row at its destination. Only
 				// show the old path if it left the open project.
 				if m.kind == gitRenamed && !strings.HasPrefix(name, prefix) && strings.HasPrefix(old, prefix) {
@@ -204,6 +231,11 @@ func parseGitStatus(data, prefix string) gitStatus {
 		}
 		if strings.HasPrefix(name, prefix) {
 			g.add(name[len(prefix):], m)
+		}
+	}
+	for _, m := range g.paths {
+		if m.work > gitIgnored {
+			g.workCount++
 		}
 	}
 	if g.branch == "(detached)" {
@@ -219,20 +251,75 @@ func gitCommand(ctx context.Context, root string, args ...string) *exec.Cmd {
 	return cmd
 }
 
+// Read the entire index without walking working files outside a nested
+// project. Raw -z emits one metadata record followed by one or two paths.
+func (g *gitStatus) readStaged(data string) bool {
+	g.staged = make(map[string]stagedFile)
+	for data != "" {
+		record, rest, ok := strings.Cut(data, "\x00")
+		fields := strings.Fields(record)
+		if !ok || len(fields) != 5 || !strings.HasPrefix(fields[0], ":") {
+			return false
+		}
+		var name string
+		name, data, ok = strings.Cut(rest, "\x00")
+		if !ok {
+			return false
+		}
+		if fields[4] == "U" {
+			g.conflicts = true
+			continue
+		}
+		f := stagedFile{oldMode: fields[0][1:], mode: fields[1], before: fields[2], after: fields[3], kind: trackedMark(fields[4][:1] + ".").kind}
+		if f.kind == gitRenamed || f.kind == gitCopied {
+			f.from = filepath.FromSlash(name)
+			name, data, ok = strings.Cut(data, "\x00")
+			if !ok {
+				return false
+			}
+		}
+		g.staged[filepath.FromSlash(name)] = f
+	}
+	return true
+}
+
 func readGitStatus(ctx context.Context, root string, previous gitStatus) gitStatus {
 	prefix, err := gitCommand(ctx, root, "rev-parse", "--show-prefix").Output()
 	if err != nil {
 		return gitStatus{}
 	}
-	data, err := gitCommand(ctx, root, "status", "--porcelain=v2", "-z", "--branch", "--no-ahead-behind", "--renames", "--untracked-files=all", "--ignored=matching", "--", ".").Output()
+	data, err := gitCommand(ctx, root, "status", "--porcelain=v2", "-z", "--branch", "--no-ahead-behind", "--renames", "--ignore-submodules=none", "--untracked-files=all", "--ignored=matching", "--", ".").Output()
 	if err != nil {
 		return gitStatus{}
 	}
-	digest := sha256.Sum256(data)
+	// A path-limited status omits staged files elsewhere and can split
+	// renames at the folder boundary. Read only the extra index data
+	// needed for nested projects.
+	sub := strings.TrimSuffix(string(prefix), "\n")
+	var all []byte
+	if sub != "" {
+		all, err = gitCommand(ctx, root, "diff", "--cached", "--raw", "-z", "--no-abbrev", "--no-relative", "--find-renames", "--no-ext-diff", "--ignore-submodules=none").Output()
+		if err != nil {
+			return gitStatus{}
+		}
+	}
+	digest := sha256.Sum256(append(data, all...))
 	if previous.digest == digest {
 		return previous
 	}
-	g := parseGitStatus(string(data), strings.TrimSuffix(string(prefix), "\n"))
+	g := parseGitStatus(string(data), sub)
+	if sub != "" {
+		if !g.readStaged(string(all)) {
+			return gitStatus{}
+		}
+		g.count = len(g.staged)
+		for name, m := range g.paths {
+			if _, exists := g.staged[g.prefix+name]; m.unstaged && !exists {
+				g.count++
+			}
+		}
+		g.dirty = g.count > 0
+	}
 	g.digest = digest
 	return g
 }
@@ -269,6 +356,7 @@ func (a *app) pollGit(now time.Time) {
 			if !g.requested {
 				if g.digest != status.digest {
 					g.gitStatus, g.rows = status, nil
+					a.refreshReview()
 					a.paint = true
 					if a.gitView != nil && status.branch == "" {
 						a.closeGitView()

@@ -7,6 +7,7 @@ import (
 )
 
 type input struct {
+	multiline  bool
 	text       string
 	at, anchor int
 	scroll     position
@@ -66,6 +67,7 @@ func (i *input) history(redo bool) {
 	}
 }
 
+var multiLine = strings.NewReplacer("\r\n", "\n", "\r", "\n", "\x00", "")
 var singleLine = strings.NewReplacer("\n", "", "\r", "", "\x00", "")
 
 func (i *input) insert(s string) {
@@ -74,7 +76,11 @@ func (i *input) insert(s string) {
 
 func (i *input) replace(a, b int, s string, typing bool) {
 	if s != "" {
-		s = singleLine.Replace(s)
+		if i.multiline {
+			s = multiLine.Replace(s)
+		} else {
+			s = singleLine.Replace(s)
+		}
 		if s == "" {
 			return
 		}

@@ -132,6 +132,7 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 	s, win := a.session, a.win
 	defer s.close()
 	defer a.git.stop()
+	defer a.closeReview()
 	defer a.changes.stop()
 	defer a.minimap.stop()
 	defer a.stopLSP()
@@ -167,7 +168,7 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 			}
 		default:
 		}
-		if (a.quit || a.closeProject) && a.saving == nil && a.copying == nil && a.moving == nil && !a.trashing() {
+		if (a.quit || a.closeProject) && a.saving == nil && a.copying == nil && a.moving == nil && !a.trashing() && a.gitJob == nil {
 			if a.cancel != nil {
 				a.cancel()
 			}

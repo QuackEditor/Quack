@@ -18,6 +18,7 @@ type saveItem struct {
 type saveBatch struct {
 	items      []saveItem
 	closeAfter *tab
+	stage      *stageRequest
 	done       chan struct{}
 }
 
@@ -32,6 +33,17 @@ func (a *app) busy(t *tab) bool {
 	return false
 }
 func (a *app) saveFiles(all bool) bool {
+	if all {
+		return a.saveTab(nil)
+	}
+	if a.current() == nil {
+		return false
+	}
+	return a.saveTab(a.current())
+}
+
+// A nil target saves all dirty tabs. Staging can save a specific background tab.
+func (a *app) saveTab(target *tab) bool {
 	if a.moving != nil {
 		a.message(waitForRename)
 		return false
@@ -41,8 +53,8 @@ func (a *app) saveFiles(all bool) bool {
 		return false
 	}
 	batch := &saveBatch{done: make(chan struct{})}
-	for i, t := range a.Tabs {
-		if (!all && i != a.Active) || !t.dirty() {
+	for _, t := range a.Tabs {
+		if (target != nil && target != t) || !t.dirty() {
 			continue
 		}
 		item := saveItem{tab: t, err: a.loadTab(t)}
@@ -116,6 +128,14 @@ func (a *app) finishSave(wait bool) bool {
 		a.notify(iconCheck, "Saved")
 	} else {
 		a.notify(iconCheck, fmt.Sprintf("Saved %d files", len(batch.items)))
+	}
+	if r := batch.stage; r != nil && len(failures) == 0 {
+		if r.tab.doc != nil && r.tab.doc.root == r.snapshot && r.tab.Name == r.item.name && !r.tab.dirty() {
+			r.disk = r.tab.doc.disk
+			a.applyStage(r)
+		} else {
+			a.message(errChangeMoved.Error())
+		}
 	}
 	if t := batch.closeAfter; t != nil && !t.dirty() && t == a.current() {
 		a.removeTab(a.Active, true)

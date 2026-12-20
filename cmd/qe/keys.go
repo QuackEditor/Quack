@@ -8,6 +8,8 @@ import (
 
 func (a *app) form() *input {
 	switch a.focus {
+	case "commit":
+		return &a.commit.input
 	case "search":
 		return &a.search
 	case "replacement":
@@ -165,12 +167,20 @@ func (a *app) modalKey(e event) bool {
 	if a.confirming() {
 		switch e.key {
 		case "S":
-			if a.dialog == "close" {
+			if a.dialog == "stage" || a.dialog == "close" {
 				a.dialogAction(closeSave)
 			}
 		case "Return", "Keypad Enter", "Space":
 			a.dialogAction(a.closeFocus)
 		case "Tab", "Left", "Right", "Up", "Down":
+			if a.dialog == "stage" {
+				if a.closeFocus == closeSave {
+					a.closeFocus = closeCancel
+				} else {
+					a.closeFocus = closeSave
+				}
+				return true
+			}
 			if a.dialog == "trash" {
 				if a.closeFocus == closeCancel {
 					a.closeFocus = moveToTrash
@@ -428,7 +438,7 @@ func (a *app) regularKey(e event) {
 		a.settingsKey(e)
 		return
 	}
-	if a.modalKey(e) || a.commandKey(e) {
+	if a.modalKey(e) || a.commitKey(e) || a.reviewKey(e) || a.commandKey(e) {
 		return
 	}
 	a.shortcutAction(e)
@@ -549,7 +559,11 @@ func (a *app) shortcutAction(e event) {
 	if k == "F2" {
 		name := a.activeName()
 		if a.focus == "tree" && a.treeSelect >= 0 && a.treeSelect < len(a.entries) {
-			name = a.entries[a.treeSelect].name
+			item := a.entries[a.treeSelect]
+			if item.staged || item.name == "" {
+				return
+			}
+			name = item.name
 		}
 		a.rename(name)
 		return
@@ -603,7 +617,11 @@ func (a *app) shortcutAction(e event) {
 					a.browseChanges(false, true)
 					i = a.treeSelect
 				}
-				if i >= 0 && !a.entries[i].dir && a.entries[i].name == a.activeName() && a.doc() != nil {
+				if i >= 0 && a.review != nil && a.entries[i] == a.review.item {
+					a.focus = "review"
+					return
+				}
+				if i >= 0 && !a.entries[i].dir && !a.entries[i].staged && a.review == nil && a.entries[i].name == a.activeName() && a.doc() != nil {
 					a.focus = "code"
 					return
 				}
@@ -611,7 +629,7 @@ func (a *app) shortcutAction(e event) {
 			a.openEntry(i)
 			return
 		case "Right", "Left":
-			if a.entries[i].dir && a.expanded(a.entries[i].name) == (k == "Left") {
+			if a.entries[i].dir && a.expanded(a.entries[i]) == (k == "Left") {
 				a.openEntry(i)
 			}
 			return

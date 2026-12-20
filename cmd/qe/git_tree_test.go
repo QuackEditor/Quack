@@ -29,9 +29,11 @@ func TestGitTreeReview(t *testing.T) {
 	a.scheduleSearch()
 	press(a, "G", ctrl|shift)
 	want := []entry{
-		{"gone", true, 0}, {filepath.Join("gone", "y.go"), false, 1},
-		{"src", true, 0}, {filepath.Join("src", "lib"), true, 1},
-		{filepath.Join("src", "lib", "x.go"), false, 2}, {"a.go", false, 0},
+		{dir: true},
+		{name: "gone", dir: true, depth: 1}, {name: filepath.Join("gone", "y.go"), depth: 2},
+		{name: "src", dir: true, depth: 1}, {name: filepath.Join("src", "lib"), dir: true, depth: 2},
+		{name: filepath.Join("src", "lib", "x.go"), depth: 3},
+		{dir: true, staged: true}, {name: "a.go", depth: 1, staged: true},
 	}
 	if a.git.count != 3 || a.gitView == nil || !slices.Equal(a.entries, want) || a.focus != "tree" || a.searchBusy() || a.searchMode() {
 		t.Fatalf("filtered tree: %+v, %d paths, focus %q", a.entries, a.git.count, a.focus)
@@ -39,30 +41,30 @@ func TestGitTreeReview(t *testing.T) {
 	if a.sidebarList().pos == &a.TreeRow || a.sidebarList().offset() != 0 {
 		t.Fatal("filter reused normal scroll position")
 	}
-	a.openEntry(1)
-	if a.current() != nil || a.notice != "" {
+	a.openEntry(2)
+	if a.current() != nil || a.review == nil || a.notice != "" {
 		t.Fatal("attempted to open a deletion")
 	}
 	press(a, "Down", 0)
-	if a.activeName() != want[4].name || a.treeSelect != 4 || a.focus != "tree" || !a.current().Preview {
+	if a.activeName() != want[5].name || a.treeSelect != 5 || a.focus != "tree" || !a.current().Preview {
 		t.Fatal("arrow did not preview the first available file")
 	}
 	press(a, "Down", 0)
-	if a.activeName() != "a.go" || len(a.Tabs) != 1 || a.focus != "tree" {
+	if a.review == nil || a.review.item.name != "a.go" || len(a.Tabs) != 1 || a.focus != "tree" {
 		t.Fatal("preview was not reused")
 	}
 	press(a, "Up", 0)
 	press(a, "Return", 0)
-	if a.activeName() != want[4].name || a.focus != "code" || a.gitView == nil {
+	if a.activeName() != want[5].name || a.focus != "code" || a.gitView == nil {
 		t.Fatal("Enter should focus the preview without leaving the filter")
 	}
 	a.typed("draft")
 	press(a, "F8", 0)
-	if a.activeName() != "a.go" || a.focus != "code" || len(a.Tabs) != 2 || !a.Tabs[0].dirty() {
+	if a.review == nil || a.review.item.name != "a.go" || a.focus != "review" || len(a.Tabs) != 1 || !a.Tabs[0].dirty() {
 		t.Fatal("F8 replaced the edited tab")
 	}
-	a.openEntry(2)
-	if a.expanded("src") || !a.Expanded["src"] || len(a.entries) != 4 {
+	a.openEntry(3)
+	if a.expanded(want[3]) || !a.Expanded["src"] || len(a.entries) != 6 {
 		t.Fatal("filtered folder collapse leaked into the session")
 	}
 	press(a, "Escape", 0)
@@ -89,10 +91,10 @@ func TestGitTreeNavigation(t *testing.T) {
 			if a.gitView == nil || a.focus != "tree" || a.entries[a.treeSelect].name != x {
 				t.Fatal("shortcut did not focus the active file")
 			}
-			a.openEntry(2)
+			a.openEntry(3)
 			press(a, "F8", shift)
 			press(a, "F8", 0)
-			if a.activeName() != x || !a.expanded("src") || a.entries[a.treeSelect].name != x || a.focus != "tree" {
+			if a.activeName() != x || !a.expanded(entry{name: "src", dir: true, depth: 1}) || a.entries[a.treeSelect].name != x || a.focus != "tree" {
 				t.Fatal("F8 did not reopen the collapsed parent")
 			}
 			press(a, "Return", 0)
@@ -143,11 +145,11 @@ func TestGitTreeStatusButtonAndRefresh(t *testing.T) {
 		a.pollGit(time.Now())
 	}
 	refresh("# branch.head main\x00", 1)
-	if a.gitView == nil || len(a.entries) != 0 || a.git.count != 0 {
+	if a.gitView == nil || len(a.entries) != 2 || a.git.count != 0 {
 		t.Fatal("commit did not empty the open filter")
 	}
 	refresh("# branch.head main\x00? c.go\x00", 2)
-	if len(a.entries) != 1 || a.entries[0].name != "c.go" || a.git.count != 1 {
+	if len(a.entries) != 3 || a.entries[1].name != "c.go" || a.git.count != 1 {
 		t.Fatal("new status did not invalidate the cached tree")
 	}
 	mouse(evDown, b.x+8)

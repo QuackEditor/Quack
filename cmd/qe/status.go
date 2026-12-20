@@ -146,10 +146,12 @@ func (a *app) drawStatus() {
 	mid := top + statusHeight/2
 	a.fill(0, top, a.w, statusHeight, a.top)
 	a.fill(0, top, a.w, 1, a.border)
-	if d == nil {
+	if d == nil || a.review != nil {
 		*s = statusBar{pressed: s.pressed}
 		x := a.drawBranch(mid, a.w-190)
-		if a.git.dirty {
+		if a.review != nil {
+			a.note(x+10, mid+4, a.fitName(&a.small, a.review.item.name, a.w-x-24), a.dim)
+		} else if a.git.dirty {
 			a.note(x+10, mid+4, "Changes in project", a.gitChanged)
 		} else {
 			a.note(x+10, mid+4, "No changes in project", a.dim)

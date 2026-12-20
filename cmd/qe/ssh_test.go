@@ -82,12 +82,12 @@ func TestSSHProject(t *testing.T) {
 	s := sshOpen(t, raw)
 	a := &app{session: s}
 	a.rebuild()
-	if len(a.entries) != 2 || a.entries[0] != (entry{"src", true, 0}) || a.entries[1].name != "alpha.go" {
+	if len(a.entries) != 2 || a.entries[0] != (entry{name: "src", dir: true}) || a.entries[1].name != "alpha.go" {
 		t.Fatal(a.entries)
 	}
 	s.Expanded["src"] = true
 	a.rebuild()
-	if len(a.entries) != 3 || a.entries[1] != (entry{"src/b.txt", false, 1}) {
+	if len(a.entries) != 3 || a.entries[1] != (entry{name: "src/b.txt", depth: 1}) {
 		t.Fatal(a.entries)
 	}
 	for _, path := range []string{"link/alpha.go", "../alpha.go", "/alpha.go", ".git/config"} {

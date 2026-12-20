@@ -61,7 +61,10 @@ func (a *app) dialogLayout() dialogLayout {
 		w, h := min(440, a.w-32), 160
 		x, y := (a.w-w)/2, (a.h-h)/2
 		l.panel = box{x, y, w, h}
-		if a.dialog == "trash" {
+		if a.dialog == "stage" {
+			l.parts[closeCancel] = box{x + w - 260, y + 102, 88, 36}
+			l.parts[closeSave] = box{x + w - 162, y + 102, 140, 36}
+		} else if a.dialog == "trash" {
 			l.parts[closeCancel] = box{x + w - 260, y + 102, 88, 36}
 			l.parts[moveToTrash] = box{x + w - 162, y + 102, 140, 36}
 		} else {
@@ -144,9 +147,11 @@ func (l *dialogLayout) textBox(id dialogPart) box {
 	return box{b.x + pad, b.y + 2, b.w - pad - 9, b.h - 4}
 }
 
-func (a *app) gotoOpen() bool   { return a.dialog == "goto" || a.dialog == "ex" }
-func (a *app) findOpen() bool   { return a.dialog == "find" || a.dialog == "replace" }
-func (a *app) confirming() bool { return a.dialog == "close" || a.dialog == "trash" }
+func (a *app) gotoOpen() bool { return a.dialog == "goto" || a.dialog == "ex" }
+func (a *app) findOpen() bool { return a.dialog == "find" || a.dialog == "replace" }
+func (a *app) confirming() bool {
+	return a.dialog == "stage" || a.dialog == "close" || a.dialog == "trash"
+}
 
 // Keep the panel in place while stepping through matches. Only move it
 // to the opposite edge when it would cover the current selection.
@@ -173,6 +178,10 @@ func (a *app) uncoverMatch() {
 func (a *app) dialogAction(id dialogPart) {
 	a.dialogPressed = noPart
 	a.paint = true
+	if a.dialog == "stage" {
+		a.confirmStage(id == closeSave)
+		return
+	}
 	if a.dialog == "trash" {
 		if a.trashing() {
 			return
@@ -429,6 +438,13 @@ func (a *app) drawConfirmation(l dialogLayout) {
 	name := filepath.Base(a.activeName())
 	hint := "Closing without saving will discard your changes."
 	id, accent := iconSave, a.blue
+	if a.dialog == "stage" {
+		name = filepath.Base(a.pendingStage.item.name)
+		hint = "Save the file and stage all its changes."
+		if a.pendingStage.selection != nil {
+			hint = "Save all edits and stage only the selected lines."
+		}
+	}
 	if a.dialog == "trash" {
 		id, accent = iconTrash, a.red
 		prefix, suffix = "Move “", "” to Trash?"
@@ -453,6 +469,10 @@ func (a *app) drawConfirmation(l dialogLayout) {
 			label = "Moving…"
 		}
 		a.dialogButton(moveToTrash, l.parts[moveToTrash], label)
+		return
+	}
+	if a.dialog == "stage" {
+		a.dialogButton(closeSave, l.parts[closeSave], "Save and Stage")
 		return
 	}
 	a.dialogButton(closeDiscard, l.parts[closeDiscard], "Discard")

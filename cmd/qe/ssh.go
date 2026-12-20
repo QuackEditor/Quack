@@ -276,7 +276,7 @@ func (r *sshProject) list(expanded map[string]bool) ([]entry, error) {
 	entries := make([]entry, 0, len(v.Rows))
 	for _, row := range v.Rows {
 		if name, ok := sshName(row.Name); ok {
-			entries = append(entries, entry{name, row.Dir, row.Depth})
+			entries = append(entries, entry{name: name, dir: row.Dir, depth: row.Depth})
 		}
 	}
 	return entries, nil

@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -178,13 +179,15 @@ func (a *app) sidebar() {
 		case searching:
 			selected = i == view.resultSelect
 		case a.treeMenu != nil:
-			selected = a.entries[idx].name == a.treeMenu.item.name
+			selected = a.entries[idx] == a.treeMenu.item
 		case a.trash != nil:
 			selected = a.entries[idx].name == a.trash.name
 		case a.focus == "tree":
 			selected = i == a.treeSelect
+		case a.review != nil:
+			selected = a.entries[idx] == a.review.item
 		case a.naming == nil:
-			selected = a.entries[idx].name == a.activeName()
+			selected = !a.entries[idx].staged && a.entries[idx].name != "" && a.entries[idx].name == a.activeName()
 		}
 		if selected {
 			a.fill(0, y, a.Width, entryH, a.active)
@@ -219,7 +222,7 @@ func (a *app) sidebar() {
 			x := 12 + e.depth*16
 			if e.dir {
 				icon := iconRight
-				if a.expanded(e.name) {
+				if a.expanded(e) {
 					icon = iconDown
 				}
 				a.icon(icon, x+7, mid, a.dim)
@@ -228,7 +231,25 @@ func (a *app) sidebar() {
 			}
 			color := a.fg
 			kind := a.git.mark(e.name).kind
-			if e.dir {
+			if a.gitView != nil {
+				if e.name == "" {
+					title, n := "Unstaged", a.git.workCount
+					if e.staged {
+						title, n = "Staged", len(a.git.staged)
+					}
+					a.label(&a.files, x+22, baseline, title, a.fg)
+					count := strconv.Itoa(n)
+					a.note(a.Width-21-a.width(&a.small, count)/2, mid+4, count, a.dim)
+					continue
+				}
+				if e.dir {
+					kind = gitClean
+				} else if e.staged {
+					kind = a.git.staged[e.name].kind
+				} else {
+					kind = a.git.paths[e.name].work
+				}
+			} else if e.dir {
 				kind = max(kind, a.git.folders[e.name])
 			}
 			if kind == gitIgnored || !e.dir && kind != gitClean {
@@ -277,6 +298,9 @@ func (a *app) sidebar() {
 		a.label(&a.files, 12, mid+a.fileBaseline, a.fitName(&a.files, view.searchInfo, a.Width-24), a.gold)
 	}
 	a.full()
+	if a.gitView != nil && !searching {
+		a.drawCommit()
+	}
 	a.drawSearchOptions()
 	start := a.searchRow().y
 	a.fill(a.Width-1, start, 1, a.h-start, a.border)
@@ -462,7 +486,11 @@ func (a *app) render() {
 	} else {
 		a.sidebar()
 		a.tabBar()
-		a.codeView()
+		if a.review != nil {
+			a.drawReview()
+		} else {
+			a.codeView()
+		}
 		a.drawStatus()
 		a.overlay()
 		a.drawButtonHint()

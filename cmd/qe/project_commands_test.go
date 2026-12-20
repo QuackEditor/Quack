@@ -75,11 +75,12 @@ func TestCachedGitCommands(t *testing.T) {
 	a.open("a.go")
 	must(t, os.Mkdir(filepath.Join(a.root, "bbb"), 0700))
 	a.git.paths = map[string]gitMark{
-		"a.go": {kind: gitModified}, "a.old": {kind: gitRenamed},
-		"b.go": {kind: gitDeleted}, "bbb": {kind: gitUntracked},
+		"a.go": {kind: gitModified, work: gitModified}, "a.old": {kind: gitRenamed, work: gitRenamed},
+		"b.go": {kind: gitDeleted, work: gitDeleted}, "bbb": {kind: gitUntracked, work: gitUntracked},
 		"c.go": {kind: gitIgnored}, "d.go": {kind: gitAdded, staged: true},
-		"missing": {kind: gitModified},
+		"missing": {kind: gitModified, work: gitModified},
 	}
+	a.git.staged = map[string]stagedFile{"d.go": {kind: gitAdded}}
 	choose(t, a, "next changed file", nextChangedFile)
 	if a.activeName() != "d.go" {
 		t.Fatal(a.activeName())

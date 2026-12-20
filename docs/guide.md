@@ -409,17 +409,28 @@ Click the file path to copy its project-relative path, or click the line and col
 
 When Git is installed, QuEdit shows the current branch and the file's Git status, including staged and partly staged changes. The tree marks modified files with **M**, untracked files with **U**, added files with **A**, renames with **R**, copies with **C**, deletions with **D** and conflicts with **!**. A colored dot on a folder summarizes changes inside it, including deleted paths. Ignored files appear dimmed.
 
-Click the **filter and file count beside the branch name** or press **Ctrl+Shift+G** to see only Git changes. The tree expands their parent folders, strikes through deleted files and hides ignored files. Use **↑** and **↓** to preview files in one tab. Press **Enter** to focus the editor. Click the filter again or press **Esc** to restore the previous folders and scroll position.
+Click the **diff icon and file count beside the branch name** or press **Ctrl+Shift+G** to open [Git Changes](#stage-and-commit-changes). The count includes each changed file once. Use **↑** and **↓** to preview files and **Enter** to focus the preview. Click the icon again or press **Esc** in the tree to restore the previous folders and scroll position.
 
-**F8** and **Shift+F8** visit the next and previous changed files with the filter on or off. They wrap around and skip deleted files. Use **F7** and **Shift+F7** to step through changes within a file.
+**F8** and **Shift+F8** visit the next and previous changed files with the filter on or off. In Git Changes they visit both sections, including deleted files. In the normal tree they skip missing files. Use **F7** and **Shift+F7** to step through changes within a file.
 
 The tree and status bar reflect files on disk. The dot on an editor tab marks unsaved edits. QuEdit checks Git in the background on open, after saving or renaming, when the window regains focus and periodically while editing. Press **Ctrl+R** to refresh immediately.
 
 Click **Tabs** or **Spaces** to select what Tab inserts and choose a width of 1–8 cells. The choice applies immediately to that file and stays with it across sessions. Changing the setting leaves existing text untouched. **Auto-detect** clears the override and checks the first 32 KiB of the current buffer, including any restored edits. Hard tabs default to four cells because their display width isn't stored in the file.
 
+## Stage and commit changes
+
+**Unstaged** shows changes in the open folder. **Staged** shows everything ready to commit in the repository, including changes staged in a terminal or outside the open folder. A partly staged file appears in both sections. Open its upper entry to edit the working file. Open its lower entry to review a read-only diff from the last commit to the staged version.
+
+- Right-click a file and choose **Stage File** or **Unstage File**.
+- Select code in the working file, right-click and choose **Stage Selection**. If the file has unsaved edits, QuEdit asks before saving the whole file. Only selected changes are staged.
+- Click a gutter marker to see removed lines. Drag over the red lines to select individual deletions, or right-click a deletion marker and choose **Stage Deletion**. For a replacement, select the red lines to remove and the green lines to include. **Ctrl+click** combines separate rows. Selecting only a green line keeps the old text.
+- In the staged preview, select changed rows and right-click **Unstage Selection**. Unstaging leaves your file and unsaved edits intact. Binary files and files beyond the text preview limits support whole-file actions.
+
+Type a message at the bottom of the tree. **Enter** adds a line. Click the **✓** button or press **Ctrl+Enter** in the message field to commit the staged changes. If Git rejects the commit, the message stays in the field.
+
 ## Git changes in the gutter
 
-The gutter compares the open file with the last commit (`HEAD`), including staged, unstaged and unsaved edits. A green bar marks added lines, a gold bar marks replacements and a red triangle marks a deletion between lines. These markers also work with line numbers hidden.
+In Git Changes the gutter compares the working file with the staged version. In the normal tree it compares the file with the last commit (`HEAD`), including staged, unstaged and unsaved edits. A green bar marks added lines, a gold bar marks replacements and a red triangle marks a deletion between lines. These markers also work with line numbers hidden.
 
 Click a marker to see that change inline. Red rows show the old text and green rows show the editable text. Click the header or press **Esc** to close the diff. Clicking a line number still selects the line.
 

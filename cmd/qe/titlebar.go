@@ -263,6 +263,13 @@ func (a *app) drawButtonHint() {
 		label, shortcut = "Save", "Ctrl+S"
 	case a.saveHover == saveAllButton:
 		label, shortcut = "Save all", "Ctrl+Shift+S"
+	case a.gitView != nil && a.settings == nil && a.sidebarResults() == nil && a.focused && !a.popupOpen() && !a.confirming() && a.commitLayout().button.has(a.mx, a.my):
+		label, shortcut = "Commit staged changes", "Ctrl+Enter"
+		button = a.commitLayout().button
+		y = button.y - 34
+		if a.git.conflicts {
+			label, shortcut = "Resolve conflicts before committing", ""
+		}
 	case a.hoverGitFilter() && a.focused && a.status.pressed == 0:
 		label, shortcut = "Show Git changes", "Ctrl+Shift+G"
 		if a.gitView != nil {

@@ -2,6 +2,9 @@ package main
 
 // The file tree, editor, tabs and title bar duck share an anchored menu.
 type treeMenu struct {
+	git          *stageRequest
+	gitOnly      bool
+	gitLabel     string
 	logo         bool
 	tab          *tab // nil on empty tab bar space
 	tabs         []tabMenuAction
@@ -74,10 +77,23 @@ func (a *app) openEditorMenu(x, y int) {
 		d.set(point(at))
 		a.block = boxSelection{}
 	}
+	a.stageEditorMenu(m)
 	a.treeMenu = m
 }
 
+func (m *treeMenu) gitOffset() int {
+	if m.git != nil {
+		return 1
+	}
+	return 0
+}
 func (m *treeMenu) count() int {
+	if m.gitOnly {
+		return 1
+	}
+	return m.standardCount() + m.gitOffset()
+}
+func (m *treeMenu) standardCount() int {
 	if m.tabs != nil {
 		return len(m.tabs)
 	}
@@ -103,6 +119,10 @@ func (m *treeMenu) count() int {
 	return len(treeActions) + n
 }
 func (m *treeMenu) action(i int) treeAction {
+	if m.git != nil && i == 0 {
+		return m.git.action(m.gitLabel)
+	}
+	i -= m.gitOffset()
 	if m.tabs != nil {
 		return m.tabs[i].treeAction
 	}
@@ -125,7 +145,7 @@ func (m *treeMenu) disabled(i int) bool {
 
 type treeMenuLayout struct {
 	panel box
-	rows  [max(len(treeActions)+1, len(clipboardActions)+len(symbolActions))]box
+	rows  [1 + max(len(treeActions)+1, len(clipboardActions)+len(symbolActions))]box
 }
 
 // Prefer below and to the right. Flip each axis independently when the
@@ -167,13 +187,19 @@ func (a *app) treeMenuLayout() treeMenuLayout {
 }
 
 func (m *treeMenu) divider(i int) bool {
+	if m.git != nil {
+		if i <= 1 {
+			return i == 1
+		}
+		i--
+	}
 	if m.tabs != nil {
 		return i > 0 && (m.tabs[i].mode == "closeTab" || m.tabs[i].mode == "reopenTab")
 	}
 	if m.doc != nil {
-		return m.symbolOffset >= 0 && (i == len(clipboardActions) || i == m.count()-1)
+		return m.symbolOffset >= 0 && (i == len(clipboardActions) || i == m.standardCount()-1)
 	}
-	return i == 2 || m.action(i).mode == "delete"
+	return i == 2 || m.action(i+m.gitOffset()).mode == "delete"
 }
 
 func (a *app) drawTreeMenu() {
@@ -201,8 +227,8 @@ func (a *app) drawTreeMenu() {
 		var key string
 		if m.tabs != nil {
 			key = m.tabs[i].shortcut
-		} else if m.doc != nil {
-			key = editorMenuAction(i).shortcut()
+		} else if m.doc != nil && action.mode != "git" {
+			key = editorMenuAction(i - m.gitOffset()).shortcut()
 		} else if action.mode == "rename" {
 			key = "F2"
 		}
@@ -220,6 +246,14 @@ func (a *app) chooseTreeAction(i int) {
 	if i < 0 || i >= m.count() || m.disabled(i) {
 		return
 	}
+	if m.git != nil && i == 0 {
+		if m.doc != nil && (m.doc != a.doc() || m.doc.version != m.version) {
+			a.message(errChangeMoved.Error())
+			return
+		}
+		a.startStage(m.git)
+		return
+	}
 	if m.tabs != nil {
 		a.chooseTabAction(m.tab, m.tabs[i].mode)
 		return
@@ -228,7 +262,7 @@ func (a *app) chooseTreeAction(i int) {
 		if a.doc() != m.doc || m.doc.version != m.version {
 			return
 		}
-		action := editorMenuAction(i)
+		action := editorMenuAction(i - m.gitOffset())
 		if action.id == existingKey {
 			a.runCommand(action.command)
 		} else {
@@ -273,7 +307,7 @@ func (a *app) treeMenuKey(e event) {
 	if m.doc != nil && e.ctrl && !e.alt && !e.shift {
 		for i, action := range clipboardActions {
 			if e.key == action.key && profileShortcut(a.prefs.KeyboardMode, action.shortcut()) != "" {
-				a.chooseTreeAction(i)
+				a.chooseTreeAction(i + m.gitOffset())
 				return
 			}
 		}
@@ -302,7 +336,7 @@ func (a *app) treeMenuKey(e event) {
 		}
 	case "F2":
 		if !m.logo && m.doc == nil && m.tabs == nil {
-			a.chooseTreeAction(2)
+			a.chooseTreeAction(2 + m.gitOffset())
 		} else if m.doc != nil && m.symbolOffset >= 0 {
 			a.chooseTreeAction(m.count() - 1)
 		}

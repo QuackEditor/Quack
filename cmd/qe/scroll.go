@@ -162,6 +162,7 @@ func (a *app) sidebarList() scrollList {
 		}
 	} else if a.gitView != nil {
 		s.pos = &a.gitView.row
+		s.height = max(0, s.height-a.commitLayout().height)
 	} else if a.naming != nil && a.dialog != "rename" {
 		s.count++ // temporary row for the new name
 	}
@@ -331,6 +332,10 @@ func (a *app) scrollTarget(mode string) scrollList {
 	case "scroll", "minimap":
 		if a.doc() != nil {
 			return a.editorList()
+		}
+	case "reviewScroll":
+		if a.review != nil {
+			return a.reviewList()
 		}
 	case "sideScroll":
 		return a.sidebarList()
@@ -706,6 +711,8 @@ func (a *app) scrollAt(e event, now time.Time) {
 			return
 		}
 		a.tabRow.follow = false
+	case a.review != nil:
+		s = a.reviewList()
 	default:
 		d = a.doc()
 		if d == nil {
@@ -714,7 +721,7 @@ func (a *app) scrollAt(e event, now time.Time) {
 		s = a.editorList()
 	}
 	horizontal, delta := false, -e.dy
-	if d != nil && !d.binary() {
+	if d != nil && !d.binary() || a.review != nil && s.pos == &a.review.row {
 		horizontal, delta = a.gesture.axis(s.pos, e, now)
 	} else if s.pos == &a.tabRow.offset {
 		// Both wheel axes move the same strip. Count a diagonal sample once.
@@ -734,10 +741,14 @@ func (a *app) scrollAt(e event, now time.Time) {
 		return
 	}
 	if horizontal {
-		s = a.editorColumns()
+		if a.review != nil {
+			s = a.reviewColumns()
+		} else {
+			s = a.editorColumns()
+		}
 	}
 	limit := s.limit()
-	if horizontal && d.src != nil && d.src.ready != nil {
+	if horizontal && d != nil && d.src != nil && d.src.ready != nil {
 		// A restored position may be beyond the widest line indexed so far.
 		limit = max(limit, s.offset())
 	}

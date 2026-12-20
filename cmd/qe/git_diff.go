@@ -101,6 +101,7 @@ type diffKey struct {
 	name, base string
 	snapshot   *tree
 	draft      bool
+	index      bool
 }
 
 func (a *app) diffKey() diffKey {
@@ -114,6 +115,21 @@ func (a *app) diffKey() diffKey {
 		return diffKey{}
 	}
 	key := diffKey{name: name, snapshot: d.root}
+	if a.gitView != nil {
+		if m.kind == gitUntracked || m.staged && m.kind == gitDeleted && m.work != gitDeleted {
+			return key
+		}
+		key.base = m.index
+		if key.base == "" {
+			key.base = ":./" + filepath.ToSlash(name)
+		}
+		key.draft = d.root != d.saved
+		if key.draft && d.root.len() > maxDiffBytes {
+			return diffKey{}
+		}
+		key.index = true
+		return key
+	}
 	if m.kind == gitAdded || m.kind == gitUntracked {
 		return key
 	}
@@ -131,7 +147,10 @@ func (a *app) diffKey() diffKey {
 func (k diffKey) compare(ctx context.Context, root string) gitDiff {
 	args := []string{"--literal-pathspecs", "diff", "--exit-code", "--no-ext-diff", "--no-textconv", "--no-color", "--ignore-cr-at-eol", "--unified=0", "--inter-hunk-context=0"}
 	if !k.draft {
-		cmd := gitCommand(ctx, root, append(args, k.base, "--", filepath.ToSlash(k.name))...)
+		if !k.index {
+			args = append(args, k.base)
+		}
+		cmd := gitCommand(ctx, root, append(args, "--", filepath.ToSlash(k.name))...)
 		return k.patch(cmd)
 	}
 
@@ -194,6 +213,7 @@ type diffTracker struct {
 	diffKey
 	gitDiff
 	open   *gitHunk
+	pick   diffPick
 	row    position
 	due    time.Time
 	cancel context.CancelFunc

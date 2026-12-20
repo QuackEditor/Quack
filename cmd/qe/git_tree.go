@@ -12,59 +12,74 @@ type gitView struct {
 	selected  int
 	stale     bool
 	row       position
-	collapsed map[string]bool
+	collapsed map[entry]bool
 }
 
-// Build the tree once per status snapshot, only when browsing changes.
-// Listing the filesystem would miss deleted files and their parents.
+// The two trees have independent expansion and selection, even when the
+// same directory or file occurs in both. Empty names are section headers.
 func (g *gitTracker) treeRows() []entry {
 	if g.rows != nil {
 		return g.rows
 	}
-	children := make(map[string][]entry, len(g.folders)+1)
-	for name := range g.folders {
-		parent := gitParent(name)
-		children[parent] = append(children[parent], entry{name: name, dir: true})
-	}
-	for name, m := range g.paths {
-		if m.kind > gitIgnored {
-			parent := gitParent(name)
-			children[parent] = append(children[parent], entry{name: name})
-		}
-	}
-	g.rows = make([]entry, 0, len(g.folders)+g.count)
-	var visit func(string, int)
-	visit = func(parent string, depth int) {
-		list := children[parent]
-		slices.SortFunc(list, func(a, b entry) int {
-			if a.dir != b.dir {
-				if a.dir {
-					return -1
+	g.rows = make([]entry, 0, len(g.folders)+g.count+2)
+	for _, staged := range []bool{false, true} {
+		children := make(map[string][]entry)
+		add := func(name string) {
+			for dir := false; name != ""; dir = true {
+				parent := gitParent(name)
+				_, exists := children[parent]
+				children[parent] = append(children[parent], entry{name: name, dir: dir, staged: staged})
+				if exists {
+					break
 				}
-				return 1
-			}
-			return strings.Compare(a.name, b.name)
-		})
-		for _, e := range list {
-			e.depth = depth
-			g.rows = append(g.rows, e)
-			if e.dir {
-				visit(e.name, depth+1)
+				name = parent
 			}
 		}
+		if staged {
+			for name := range g.staged {
+				add(name)
+			}
+		} else {
+			for name, m := range g.paths {
+				if m.work > gitIgnored {
+					add(name)
+				}
+			}
+		}
+		var visit func(string, int)
+		visit = func(parent string, depth int) {
+			list := children[parent]
+			slices.SortFunc(list, func(a, b entry) int {
+				if a.dir != b.dir {
+					if a.dir {
+						return -1
+					}
+					return 1
+				}
+				return strings.Compare(a.name, b.name)
+			})
+			for _, e := range list {
+				e.depth = depth
+				g.rows = append(g.rows, e)
+				if e.dir {
+					visit(e.name, depth+1)
+				}
+			}
+		}
+		g.rows = append(g.rows, entry{dir: true, staged: staged})
+		visit("", 1)
 	}
-	visit("", 0)
 	return g.rows
 }
 
-func (a *app) expanded(name string) bool {
+func (a *app) expanded(e entry) bool {
 	if v := a.gitView; v != nil {
-		return !v.collapsed[name]
+		return !v.collapsed[e]
 	}
-	return a.Expanded[name]
+	return a.Expanded[e.name]
 }
 
-func (a *app) listGit(selected string) {
+func (a *app) listGit(selected entry) {
 	rows := a.git.treeRows()
 	a.entries = rows
 	if collapsed := a.gitView.collapsed; len(collapsed) != 0 {
@@ -73,15 +88,50 @@ func (a *app) listGit(selected string) {
 			e := rows[i]
 			a.entries = append(a.entries, e)
 			i++
-			if e.dir && collapsed[e.name] {
+			if e.dir && collapsed[e] {
 				for i < len(rows) && rows[i].depth > e.depth {
 					i++
 				}
 			}
 		}
 	}
-	a.treeSelect = slices.IndexFunc(a.entries, func(e entry) bool { return e.name == selected })
+	a.treeSelect = slices.Index(a.entries, selected)
 	a.paint = true
+}
+
+func (a *app) gitEntry(name string) entry {
+	if name == "" {
+		return entry{}
+	}
+	if a.git.paths[name].work <= gitIgnored {
+		if _, ok := a.git.staged[a.git.prefix+name]; ok {
+			return entry{name: a.git.prefix + name, staged: true}
+		}
+	}
+	return entry{name: name}
+}
+
+func (a *app) revealGit(e entry) {
+	v := a.gitView
+	for dir := gitParent(e.name); ; dir = gitParent(dir) {
+		delete(v.collapsed, entry{name: dir, dir: true, depth: gitDepth(dir), staged: e.staged})
+		if dir == "" {
+			break
+		}
+	}
+	e.depth = gitDepth(e.name)
+	a.listGit(e)
+	if a.treeSelect >= 0 {
+		a.revealRow(a.sidebarList(), a.treeSelect, 1)
+	}
+}
+
+func gitDepth(name string) int {
+	depth := 0
+	for ; name != ""; name = gitParent(name) {
+		depth++
+	}
+	return depth
 }
 
 func (a *app) toggleGitView() {
@@ -94,16 +144,17 @@ func (a *app) toggleGitView() {
 		a.closeGitView()
 		return
 	}
-	a.gitView = &gitView{normal: a.entries, selected: a.treeSelect, collapsed: make(map[string]bool)}
-	a.listGit(a.activeName())
+	a.gitView = &gitView{normal: a.entries, selected: a.treeSelect, collapsed: make(map[entry]bool)}
+	a.revealGit(a.gitEntry(a.activeName()))
 	a.focus = "tree"
-	if a.treeSelect >= 0 {
-		a.revealRow(a.sidebarList(), a.treeSelect, 1)
-	}
 }
 
 func (a *app) closeGitView() {
 	if v := a.gitView; v != nil {
+		a.closeReview()
+		if a.focus == "commit" {
+			a.focus = "tree"
+		}
 		a.sideMotion = wheelMotion{}
 		a.entries, a.treeSelect, a.gitView = v.normal, v.selected, nil
 		if v.stale {
@@ -113,14 +164,17 @@ func (a *app) closeGitView() {
 	}
 }
 
-// Arrows preview visible files. F8 also visits collapsed folders and
-// reveals the destination even when the ordinary tree is showing.
+// Arrows preview visible files. F8 also visits collapsed folders. Outside
+// Git mode F8 opens each local working file once, including staged files.
 func (a *app) browseChanges(reverse, arrows bool) {
 	rows, start := a.entries, a.treeSelect
 	if !arrows {
 		rows = a.git.treeRows()
-		active := a.activeName()
-		start = slices.IndexFunc(rows, func(e entry) bool { return !e.dir && e.name == active })
+		active := a.gitEntry(a.activeName())
+		if a.review != nil {
+			active = a.review.item
+		}
+		start = slices.IndexFunc(rows, func(e entry) bool { return !e.dir && e.staged == active.staged && e.name == active.name })
 	}
 	step := 1
 	if reverse {
@@ -133,25 +187,47 @@ func (a *app) browseChanges(reverse, arrows bool) {
 	for range rows {
 		i = (i + step + len(rows)) % len(rows)
 		e := rows[i]
-		if i == start || e.dir || a.git.paths[e.name].kind == gitDeleted || !a.projectFile(e.name) {
+		if i == start || e.dir {
 			continue
 		}
 		keepFocus := arrows || a.gitView != nil && a.focus == "tree"
-		a.open(e.name)
-		if a.activeName() != e.name || a.doc() == nil {
+		if a.gitView != nil {
+			if !arrows {
+				a.clearSearch()
+				a.revealGit(e)
+			} else {
+				a.treeSelect = i
+				a.revealRow(a.sidebarList(), i, 1)
+			}
+			a.openEntry(a.treeSelect)
+			if keepFocus {
+				a.focus = "tree"
+			} else if a.review != nil {
+				a.focus = "review"
+			} else {
+				a.focus = "code"
+			}
+			return
+		}
+		name := e.name
+		if e.staged {
+			var ok bool
+			name, ok = strings.CutPrefix(e.name, a.git.prefix)
+			if !ok || a.git.paths[name].unstaged {
+				continue
+			}
+		}
+		if a.git.paths[name].kind == gitDeleted || !a.projectFile(name) {
 			continue
 		}
-		if arrows {
-			a.treeSelect = i
-			a.revealRow(a.sidebarList(), i, 1)
-		} else if a.searchMode() || !a.selectEntry(e.name) {
-			a.revealEntry(e.name)
+		a.open(name)
+		if a.activeName() != name || a.doc() == nil {
+			continue
 		}
-		if keepFocus {
-			a.focus = "tree"
-		} else {
-			a.focus = "code"
+		if a.searchMode() || !a.selectEntry(name) {
+			a.revealEntry(name)
 		}
+		a.focus = "code"
 		return
 	}
 	if !arrows {

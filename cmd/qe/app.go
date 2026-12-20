@@ -17,9 +17,10 @@ const (
 )
 
 type entry struct {
-	name  string
-	dir   bool
-	depth int
+	name   string
+	dir    bool
+	depth  int
+	staged bool // repository-relative row in the Staged section
 }
 
 type app struct {
@@ -71,6 +72,10 @@ type app struct {
 	status                     statusBar
 	git                        gitTracker
 	gitView                    *gitView
+	review                     *gitReview
+	commit                     commitField
+	gitJob                     chan gitResult
+	pendingStage               *stageRequest
 	changes                    diffTracker
 	minimap                    minimap
 	mx, my                     int
@@ -105,15 +110,16 @@ type app struct {
 }
 
 func (a *app) rebuild() {
-	selected := ""
+	var row entry
 	if a.treeSelect >= 0 && a.treeSelect < len(a.entries) {
-		selected = a.entries[a.treeSelect].name
+		row = a.entries[a.treeSelect]
 	}
 	if v := a.gitView; v != nil {
 		v.stale = true
-		a.listGit(selected)
+		a.listGit(row)
 		return
 	}
+	selected := row.name
 	if r := a.remote; r != nil {
 		list := r.initial
 		r.initial = nil
@@ -172,7 +178,7 @@ func (a *app) listLocal(selected string) {
 				if name == selected {
 					a.treeSelect = len(a.entries)
 				}
-				a.entries = append(a.entries, entry{name, dirs, depth})
+				a.entries = append(a.entries, entry{name: name, dir: dirs, depth: depth})
 				if dirs && a.Expanded[name] {
 					list(name, depth+1)
 				}
@@ -255,6 +261,7 @@ func (a *app) activate(i int) {
 }
 
 func (a *app) showTab(i int) {
+	a.closeReview()
 	a.endComparison()
 	a.lastComparison = compareSpec{}
 	a.keys.resetFocus()
@@ -671,18 +678,19 @@ func (a *app) openEntry(i int) {
 	e := a.entries[i]
 	if e.dir {
 		if v := a.gitView; v != nil {
-			if v.collapsed[e.name] {
-				delete(v.collapsed, e.name)
+			if v.collapsed[e] {
+				delete(v.collapsed, e)
 			} else {
-				v.collapsed[e.name] = true
+				v.collapsed[e] = true
 			}
-			a.listGit(e.name)
+			a.listGit(e)
 		} else {
 			a.Expanded[e.name] = !a.Expanded[e.name]
 			a.rebuild()
 		}
 		a.focus = "tree"
-	} else if a.gitView != nil && a.git.paths[e.name].kind == gitDeleted {
+	} else if e.staged || a.gitView != nil && a.git.mark(e.name).work == gitDeleted {
+		a.openReview(e)
 		a.focus = "tree"
 	} else {
 		a.open(e.name)
@@ -793,7 +801,9 @@ func (a *app) tick() {
 		a.buttonHintAt = time.Time{}
 		a.paint = true
 	}
+	a.pollGitJob()
 	a.pollGit(now)
+	a.pollReview()
 	a.pollDiff(now)
 	a.animateScroll(now)
 	if a.prefs.EnableLSP {
@@ -883,7 +893,7 @@ func (a *app) wait() int {
 			return 12
 		}
 	}
-	if a.git.result != nil || a.changes.result != nil || !a.changes.due.IsZero() || !a.minimap.due.IsZero() {
+	if a.gitJob != nil || a.review != nil && a.review.loading != nil || a.git.result != nil || a.changes.result != nil || !a.changes.due.IsZero() || !a.minimap.due.IsZero() {
 		return 32
 	}
 	if !a.checkpoint.IsZero() || a.notice != "" {

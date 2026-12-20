@@ -23,10 +23,12 @@ type change struct {
 	text string
 }
 type revision struct {
+	packed []byte
 	root   *tree
 	carets []cursor
 }
 type document struct {
+	cursorView  cursorIndex
 	path        string
 	src         *source
 	disk        os.FileInfo
@@ -131,9 +133,18 @@ func (d *document) installIndex(res indexResult) error {
 	return nil
 }
 
-func (d *document) main() cursor       { return d.carets[len(d.carets)-1] }
-func (d *document) set(c cursor)       { d.carets = []cursor{c}; d.lastType = time.Time{} }
-func (d *document) snapshot() revision { return revision{d.root, append([]cursor(nil), d.carets...)} }
+func (d *document) main() cursor { return d.carets[len(d.carets)-1] }
+func (d *document) set(c cursor) {
+	d.cursorView = cursorIndex{}
+	d.carets = []cursor{c}
+	d.lastType = time.Time{}
+}
+func (d *document) snapshot() revision {
+	if len(d.carets) >= 256 {
+		return revision{root: d.root, packed: packCursors(d.carets)}
+	}
+	return revision{root: d.root, carets: append([]cursor(nil), d.carets...)}
+}
 func (d *document) history(redo bool) {
 	from, to := &d.undo, &d.redo
 	if redo {
@@ -148,6 +159,10 @@ func (d *document) history(redo bool) {
 	d.root = prev.root
 	d.mapEdits = nil
 	d.carets = prev.carets
+	if len(prev.packed) > 0 {
+		d.carets = unpackCursors(prev.packed)
+	}
+	d.cursorView = cursorIndex{}
 	d.version++
 	d.lastType = time.Time{}
 }
@@ -201,10 +216,8 @@ func (d *document) apply(ops []change, typing bool) {
 		shift += len(o.text) - (o.b - o.a)
 	}
 	old := d.root
-	for i := len(valid) - 1; i >= 0; i-- {
-		o := valid[i]
-		d.root = d.root.replace(o.a, o.b, o.text)
-	}
+	d.root = d.root.replaceMany(valid)
+	d.cursorView = cursorIndex{}
 	d.trackMapEdit(old, valid)
 	d.carets = next
 	d.version++
@@ -483,12 +496,15 @@ func (d *document) lineEdit(unindent, comment bool) error {
 func (d *document) applyLineEdits(ops []change) {
 	old := d.carets
 	d.apply(ops, false)
+	shifts := make([]int, len(ops)+1)
+	for i, o := range ops {
+		shifts[i+1] = shifts[i] + len(o.text) - (o.b - o.a)
+	}
 	translate := func(pos int) int {
-		n := pos
-		for _, o := range ops {
-			if o.a <= pos {
-				n += len(o.text) - min(pos-o.a, o.b-o.a)
-			}
+		i := sort.Search(len(ops), func(i int) bool { return ops[i].a > pos })
+		n := pos + shifts[i]
+		if i > 0 && pos < ops[i-1].b {
+			n += ops[i-1].b - pos
 		}
 		return n
 	}

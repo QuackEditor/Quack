@@ -171,7 +171,8 @@ func (a *app) codeView() {
 		} else {
 			from, b = t.visibleText(line, left, end, leftCol, cols, size)
 		}
-		for _, c := range d.carets {
+		cs := d.visibleCursors(from, from+len(b))
+		for _, c := range cs {
 			if c.empty() || c.hi() <= left || c.lo() > end {
 				continue
 			}
@@ -212,7 +213,7 @@ func (a *app) codeView() {
 			d.syntax.remember(line+1, state)
 		}
 		if a.focus == "code" && a.caretFocused() {
-			for _, c := range d.carets {
+			for _, c := range cs {
 				if c.Head >= left && c.Head <= end {
 					a.drawCaret(x0+(t.prefix(c.Head).cells(size)-startCol)*a.cw-scrollX, y)
 				}

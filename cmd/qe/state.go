@@ -222,6 +222,7 @@ type tab struct {
 	ASCII            bool `json:",omitempty"`
 	Row, Col         position
 	Carets           []cursor
+	CursorDeltas     []byte  `json:",omitempty"`
 	Edits, Conflicts []delta `json:",omitempty"`
 	Stamp, Size      int64
 	SSHRevision      string `json:",omitempty"`
@@ -270,7 +271,13 @@ func (t *tab) capture() {
 		t.Row *= position(d.hexCols) / hexRowSize
 	}
 	t.Col = d.col
-	t.Carets = append([]cursor(nil), d.carets...)
+	t.CursorDeltas = nil
+	if len(d.carets) >= 256 {
+		t.Carets = []cursor{d.main()}
+		t.CursorDeltas = packCursors(d.carets)
+	} else {
+		t.Carets = append([]cursor(nil), d.carets...)
+	}
 	t.Stamp = d.disk.ModTime().UnixNano()
 	t.Size = d.disk.Size()
 	if f, ok := d.disk.(*sshFile); ok {
@@ -317,6 +324,9 @@ func (t *tab) loadFrom(root string, remote *sshProject) error {
 	d.conflict = append(d.conflict, t.Conflicts...)
 	if len(t.Carets) > 0 && (same || len(t.Edits) == 0) {
 		d.carets = append([]cursor(nil), t.Carets...)
+		if cs := unpackCursors(t.CursorDeltas); len(cs) > 0 {
+			d.carets = cs
+		}
 	}
 	for i, c := range d.carets {
 		d.carets[i] = cursor{clamp(c.Anchor, 0, d.root.len()), clamp(c.Head, 0, d.root.len())}

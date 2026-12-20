@@ -421,6 +421,7 @@ func (a *app) reveal() {
 	if d == nil {
 		return
 	}
+	d.cursorView = cursorIndex{}
 	if d.binary() {
 		s := a.editorList()
 		s.reveal(d.hexOffset()/d.hexCols, 2)

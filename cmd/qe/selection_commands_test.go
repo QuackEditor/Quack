@@ -48,11 +48,11 @@ func TestSplitTrimAndSelectInside(t *testing.T) {
 	if d.main() != (cursor{14, 0}) {
 		t.Fatal("trim undo")
 	}
-	d.root = tiny(strings.Repeat("x\n", maxSplitCursors+1))
+	d.root = tiny(strings.Repeat("x\n", 10000))
 	before := cursor{0, d.root.len()}
 	d.set(before)
 	press(a, "L", ctrl|shift)
-	if len(d.carets) != 1 || d.main() != before || a.notice == "" {
+	if len(d.carets) != 10000 || d.main() != point(19999) {
 		t.Fatal("partial split")
 	}
 	d.root = tiny("((x)y) []")

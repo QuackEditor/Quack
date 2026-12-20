@@ -56,9 +56,13 @@ func (d *document) cursorStatus() (string, string) {
 		detail = strconv.Itoa(n) + " cursors"
 	}
 	selected := 0
-	for _, c := range d.carets {
-		if !c.empty() {
-			selected += t.prefix(c.hi()).chars - t.prefix(c.lo()).chars
+	if len(d.carets) >= 32 {
+		selected = d.indexCursors().selected
+	} else {
+		for _, c := range d.carets {
+			if !c.empty() {
+				selected += t.prefix(c.hi()).chars - t.prefix(c.lo()).chars
+			}
 		}
 	}
 	if selected > 0 {

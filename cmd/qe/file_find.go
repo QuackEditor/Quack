@@ -223,7 +223,7 @@ func (a *app) replaceMatches(query string) {
 		var ops []change
 		limit := 100000
 		// Avoid multiplying a large replacement by thousands of matches.
-		if scoped && len(replacement) > 0 {
+		if len(replacement) > 0 {
 			limit = min(limit, (32<<20)/len(replacement))
 		}
 		err := scan(ctx, root, []byte(query), lo, hi, func(i int) bool {
@@ -241,7 +241,9 @@ func (a *app) replaceMatches(query string) {
 			}
 			if len(ops) > 0 {
 				d.apply(ops, false)
-				if scoped {
+				if !scoped {
+					d.set(d.main())
+				} else {
 					d.set(oriented(c, lo, hi+len(ops)*(len(replacement)-len(query))))
 					a.dialog, a.focus = "", "code"
 					a.finder.selection = false

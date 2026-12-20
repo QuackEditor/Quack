@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"errors"
-	"fmt"
 	"sort"
 	"strings"
 	"time"
@@ -99,10 +98,6 @@ func (d *document) pasteLines(text string) error {
 	return nil
 }
 
-// A split also affects the cost of the next edit, drawing and session restore.
-// Check the total first so a rejected split never leaves a partial selection.
-const maxSplitCursors = 128
-
 func (d *document) splitLines() error {
 	ranges := d.editRanges(splitSelection)
 	count := 0
@@ -111,9 +106,7 @@ func (d *document) splitLines() error {
 			return errors.New("Indexing…")
 		}
 		count += r.last - r.first + 1
-		if count > maxSplitCursors {
-			return fmt.Errorf("Select up to %d lines to split", maxSplitCursors)
-		}
+
 	}
 	cs := make([]cursor, 0, count)
 	for _, r := range ranges {

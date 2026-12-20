@@ -22,7 +22,7 @@ func (p *menuPress) clicked(e event, id int) bool {
 }
 
 func (a *app) sidebarTrack(s scrollList) box {
-	if s.limit() == 0 {
+	if a.sidebarScrollbar(s).limit() == 0 {
 		return box{}
 	}
 	return box{a.Width - scrollW, s.top(), scrollW - splitGrab, s.height}
@@ -414,6 +414,9 @@ func (a *app) mouse(e event) {
 		}
 		s := a.sidebarList()
 		if a.sidebarTrack(s).has(x, y) {
+			if s.limit() > 0 {
+				a.searchBar.hold = false
+			}
 			a.startDrag(s, y, "sideScroll")
 			return
 		}

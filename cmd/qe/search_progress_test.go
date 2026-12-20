@@ -6,6 +6,95 @@ import (
 	"time"
 )
 
+func TestSearchScrollbarAcrossBatches(t *testing.T) {
+	for _, quick := range []bool{false, true} {
+		a := scrollApp()
+		a.h = 800
+		a.quick = quick
+		a.search.set("a")
+		a.scheduleSearch()
+		geometry := func() [3]int {
+			s := a.sidebarList()
+			y, h := a.sidebarScrollbar(s).thumb()
+			return [3]int{y, h, a.sidebarTrack(s).h}
+		}
+		tree := geometry()
+		if tree[1] == 0 {
+			t.Fatal("expected a scrollable tree")
+		}
+		start := func() {
+			a.startSearch = time.Time{}
+			a.output = make(chan result, 200)
+			a.output <- result{path: "a.go"}
+			a.drain()
+		}
+		start()
+		if a.sidebarList().limit() != 0 || geometry() != tree {
+			t.Fatal("first hit changed the thumb or created phantom rows", quick)
+		}
+		a.search.set("ab")
+		a.scheduleSearch()
+		if geometry() != tree {
+			t.Fatal("interrupted batch replaced the thumb", quick)
+		}
+		start()
+		for i := 0; i < 180; i++ {
+			a.output <- result{path: "ab.go"}
+		}
+		a.drain()
+		if a.sidebarList().limit() == 0 || geometry() != tree {
+			t.Fatal("batch resized the thumb or prevented scrolling", quick)
+		}
+		if !quick {
+			a.output <- result{problem: "First 3,000 matches · refine search"}
+		}
+		close(a.output)
+		a.drain()
+		settled := geometry()
+		if settled == tree || settled[1] == 0 {
+			t.Fatal("completed results did not resize the thumb", quick)
+		}
+		a.search.set("abc")
+		a.scheduleSearch()
+		if geometry() != settled {
+			t.Fatal("debounce moved the scrollbar", quick)
+		}
+		start()
+		if geometry() != settled {
+			t.Fatal("new results lost the previous scrollbar or footer space", quick)
+		}
+		close(a.output)
+		a.drain()
+		if geometry()[1] != 0 || geometry()[2] != 0 {
+			t.Fatal("scrollbar remained for one match", quick)
+		}
+	}
+}
+
+func TestScrollDuringSearchUsesLiveBounds(t *testing.T) {
+	for _, drag := range []bool{false, true} {
+		a := scrollApp()
+		a.h = 800
+		a.quick = true
+		a.scheduleSearch()
+		a.startSearch = time.Time{}
+		a.output = make(chan result, 60)
+		for i := 0; i < 60; i++ {
+			a.output <- result{path: "a.go"}
+		}
+		a.drain()
+		s := a.sidebarList()
+		if drag {
+			a.mouse(event{kind: evDown, x: a.Width - 7, y: s.top() + 20, button: 1})
+		} else {
+			a.scroll(event{x: 10, y: s.top() + 20, dy: -1})
+		}
+		if a.sidebarScrollbar(s).count != 60 || !a.searchBusy() {
+			t.Fatal("scrolling did not release the held thumb", drag)
+		}
+	}
+}
+
 func TestSearchKeepsSidebarUntilFirstHit(t *testing.T) {
 	for _, quick := range []bool{false, true} {
 		a := previewApp(t)

@@ -8,6 +8,21 @@ type resultList struct {
 	resultRow    position
 	quickResults bool
 	resultMatch  matcher
+	searchInfo   string
+}
+
+// Keep the last settled scrollbar across batches, even when another
+// keystroke interrupts a search. The list itself always uses live bounds.
+type searchScrollbar struct {
+	rows         int
+	hold, footer bool
+}
+
+func (a *app) sidebarScrollbar(s scrollList) scrollList {
+	if a.searchBar.hold && a.searchBusy() && s.pos != &a.TreeRow && *s.pos == 0 {
+		s.count = a.searchBar.rows
+	}
+	return s
 }
 
 // A completed query with no matches is still a view worth keeping.

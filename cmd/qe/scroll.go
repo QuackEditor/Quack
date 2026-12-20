@@ -126,7 +126,7 @@ func (a *app) sidebarList() scrollList {
 	if view := a.sidebarResults(); view != nil {
 		s.pos = &view.resultRow
 		s.count = len(view.results)
-		if a.searchInfo != "" {
+		if view.searchInfo != "" || a.searchBusy() && a.searchBar.footer {
 			s.height -= max(32, entryH)
 		}
 	} else if a.naming != nil && a.dialog != "rename" {
@@ -530,6 +530,7 @@ func (a *app) scrollAt(e event, now time.Time) {
 		}
 	case a.drag != "select" && e.x < a.Width:
 		s = a.sidebarList()
+		a.searchBar.hold = false
 	case a.drag != "select" && e.y < a.barHeight() && a.tabRow.view.w > 0:
 		s = a.tabList()
 		if !a.tabRow.view.has(e.x, e.y) || s.limit() == 0 {

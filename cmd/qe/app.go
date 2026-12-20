@@ -52,12 +52,12 @@ type app struct {
 	quick                      bool
 	quickClick                 string
 	previousResults            resultList
+	searchBar                  searchScrollbar
 	spinnerFrame               int
 	nextSpin                   time.Time
 	output                     chan result
 	cancel                     context.CancelFunc
 	startSearch                time.Time
-	searchInfo                 string
 	tabs                       []tabArea
 	strip                      barLayout
 	pressed                    barButton
@@ -476,7 +476,6 @@ func (a *app) stopSearch() {
 		a.wheel = wheelMotion{}
 	}
 	a.resultList = resultList{resultSelect: -1}
-	a.searchInfo = ""
 	a.paint = true
 }
 func (a *app) clearSearch() {
@@ -495,6 +494,13 @@ func (a *app) scheduleSearch() {
 		a.previousResults = resultList{}
 	} else if a.resultList.hasView() {
 		a.previousResults = a.resultList
+	}
+	if !a.searchBusy() || !a.searchBar.hold {
+		a.searchBar = searchScrollbar{hold: true, rows: len(a.entries)}
+		if prev := &a.previousResults; prev.hasView() {
+			a.searchBar.rows = len(prev.results)
+			a.searchBar.footer = prev.searchInfo != ""
+		}
 	}
 	a.stopSearch()
 	if a.searchMode() {

@@ -256,14 +256,14 @@ func (a *app) sidebar() {
 		a.label(&a.files, 15, mid+a.fileBaseline, a.fitName(&a.files, label, a.Width-24), a.dim)
 	}
 	a.clip.w = a.Width - 1
-	a.drawScrollbar(s, a.Width, a.drag == "sideScroll" || onTrack)
-	if searching && a.searchInfo != "" {
+	a.drawScrollbar(a.sidebarScrollbar(s), a.Width, a.drag == "sideScroll" || onTrack)
+	if searching && view.searchInfo != "" {
 		top := topBar + s.height
 		bottom := a.contentBottom() - a.searchOptionHeight()
 		a.clip = box{0, top, a.Width, bottom - top}
 		mid := (bottom + top) / 2
 		a.fill(0, top, a.Width, a.contentBottom()-top, a.top)
-		a.label(&a.files, 12, mid+a.fileBaseline, a.fitName(&a.files, a.searchInfo, a.Width-24), a.gold)
+		a.label(&a.files, 12, mid+a.fileBaseline, a.fitName(&a.files, view.searchInfo, a.Width-24), a.gold)
 	}
 	a.full()
 	a.drawSearchOptions()

@@ -35,6 +35,7 @@ func (a *app) stopLSP() {
 	if a.lsp != nil {
 		a.lsp.stop()
 		a.lsp = nil
+		a.releaseHoverFonts()
 	}
 }
 

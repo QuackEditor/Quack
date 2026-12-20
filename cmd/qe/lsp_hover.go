@@ -35,7 +35,8 @@ type hoverCard struct {
 	diagnostics        []hoverDiagnostic
 	panel              box
 	lines              []hoverLine
-	top, rows, step    int
+	top, rows          int
+	step, baseline     int
 	selection          cursor
 	dragging, copyDown bool
 	copiedUntil        time.Time

@@ -284,13 +284,60 @@ func TestRenameAcrossDrafts(t *testing.T) {
 	}
 }
 
+func TestHoverFontZoom(t *testing.T) {
+	a := scrollApp()
+	a.palette = &themes[0]
+	a.win = &window{}
+	a.prefs.EnableLSP = true
+	a.languageClient()
+	for _, dpi := range []scale{1, 1.7} {
+		a.win.pixelScale = dpi
+		for _, size := range []int{12, 16, 24, 10, 36} {
+			a.Font = size
+			a.fonts()
+			if a.hoverFonts != nil {
+				t.Fatal("allocated or retained hover fonts before opening a hover")
+			}
+			// Spaces exercise real advances without uploading glyphs to the GPU.
+			c := &hoverCard{text: "  ", runs: []lspbridge.HoverRun{
+				{Start: 1, End: 2, Style: lspbridge.Emphasis},
+			}}
+			a.layoutHover(c, box{})
+			body, italic := a.hoverFace(0), a.hoverFace(lspbridge.Emphasis)
+			want := newFace(a.systemFonts.sans, dpi.px(size))
+			line, baseline := a.lineMetrics(&want)
+			advance, _ := want.GlyphAdvance(' ')
+			if body.Metrics() != want.Metrics() || italic.Face != body.Face || italic == body ||
+				a.hoverFace(lspbridge.InlineCode) != &a.code || a.hoverFace(lspbridge.CodeBlock) != &a.code {
+				t.Fatalf("wrong hover faces at size %d, scale %g", size, dpi)
+			}
+			want.Close()
+			if c.step != max(line, size+6) || c.baseline != c.step/2+baseline ||
+				c.panel.w != 2*dpi.logical(advance.Round())+2*hoverPadX+hoverCopyWidth {
+				t.Fatalf("wrong hover geometry at size %d, scale %g: %+v", size, dpi, c)
+			}
+			if size == a.prefs.FontSize && (body != &a.files || italic != &a.italic) {
+				t.Fatal("duplicated fonts at base zoom")
+			}
+			a.resetAtlas()
+			if len(body.glyphs)+len(italic.glyphs) != 0 {
+				t.Fatal("hover retained stale glyph locations")
+			}
+		}
+	}
+	a.stopLSP()
+	if a.hoverFonts != nil {
+		t.Fatal("retained zoomed hover fonts after disabling LSP")
+	}
+}
+
 func TestHoverLayout(t *testing.T) {
 	a := scrollApp()
 	a.palette = &themes[0]
 	a.Font, a.h, a.w = 16, 500, 587
 	a.prefs.Minimap = false
 	// Proportional, monospace and emphasis runs have different advances.
-	for f, step := range map[*face]int{&a.ui: 7, &a.code: 10, &a.italic: 8} {
+	for f, step := range map[*face]int{&a.files: 7, &a.code: 10, &a.italic: 8} {
 		f.glyphs = make(map[rune]glyph)
 		for r := ' '; r <= '~'; r++ {
 			f.glyphs[r] = glyph{advance: step}

@@ -31,15 +31,29 @@ type hoverLine struct {
 	cells         []hoverCell
 }
 
-func (a *app) hoverFace(style lspbridge.HoverStyle) *face {
-	switch {
-	case style&(lspbridge.InlineCode|lspbridge.CodeBlock) != 0:
-		return &a.code
-	case style&lspbridge.Emphasis != 0:
-		return &a.italic
-	default:
-		return &a.ui
+// Most hovers reuse the sidebar faces. Only a separate editor zoom needs
+// another proportional font, shared by the regular and slanted glyphs.
+type hoverFonts struct{ body, italic face }
+
+func (p *painter) releaseHoverFonts() {
+	if p.hoverFonts != nil {
+		p.hoverFonts.body.Close()
+		p.hoverFonts = nil
 	}
+}
+
+func (a *app) hoverFace(style lspbridge.HoverStyle) *face {
+	if style&(lspbridge.InlineCode|lspbridge.CodeBlock) != 0 {
+		return &a.code
+	}
+	body, italic := &a.files, &a.italic
+	if h := a.hoverFonts; h != nil {
+		body, italic = &h.body, &h.italic
+	}
+	if style&lspbridge.Emphasis != 0 {
+		return italic
+	}
+	return body
 }
 
 func (a *app) measureHover(c *hoverCard) []hoverLine {
@@ -153,7 +167,16 @@ func (c *hoverCard) wrap(lines []hoverLine, maxW, continuation int, scroll bool)
 func (a *app) layoutHover(c *hoverCard, anchor box) {
 	left, right := a.Width+6, a.codeRight()-6
 	above, below := anchor.y-a.barHeight()-5, a.contentBottom()-anchor.y-anchor.h-5
-	c.step = max(22, a.fieldLine(), a.Font+6)
+	line, baseline := a.fileLine, a.fileBaseline
+	if a.Font != a.prefs.FontSize {
+		if a.hoverFonts == nil {
+			body := newFace(a.systemFonts.sans, a.fontPx)
+			a.hoverFonts = &hoverFonts{body, face{body.Face, make(map[rune]glyph)}}
+		}
+		line, baseline = a.lineMetrics(&a.hoverFonts.body)
+	}
+	c.step = max(line, a.Font+6)
+	c.baseline = c.step/2 + baseline
 	capacity := clamp((max(above, below)-2*hoverPadY)/c.step, 1, 12)
 	lines := a.measureHover(c)
 	width := c.wrap(lines, right-left, 2*a.cw, false)
@@ -196,7 +219,7 @@ func (a *app) drawHoverLines(c *hoverCard) {
 				break
 			}
 		}
-		at := line.start
+		at, baseline := line.start, y+c.baseline
 		for _, cell := range line.cells {
 			color := cell.color
 			if diagnostic != 0 {
@@ -208,10 +231,6 @@ func (a *app) drawHoverLines(c *hoverCard) {
 				a.fill(x, y+2, cell.width, step-4, a.teal.opacity(22))
 			}
 			f := a.hoverFace(cell.style)
-			baseline := y + step/2 + 5
-			if f == &a.code {
-				baseline = y + (step+a.Font)/2 - 2
-			}
 			s := c.text[at:cell.end]
 			a.label(f, x, baseline, s, color)
 			if cell.style&lspbridge.Strong != 0 {

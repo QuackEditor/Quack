@@ -52,6 +52,7 @@ type painter struct {
 	penX, penY, nextY          int
 	code, ui, small, heading   face
 	files, italic, dialogTitle face
+	hoverFonts                 *hoverFonts
 	fileBaseline, fileLine     int
 	monoName                   string
 	icons                      [iconCount]box
@@ -68,6 +69,11 @@ type painter struct {
 func newFace(f *opentype.Font, px int) face {
 	v, _ := opentype.NewFace(f, &opentype.FaceOptions{Size: float64(px), DPI: 72, Hinting: font.HintingFull})
 	return face{v, make(map[rune]glyph)}
+}
+
+func (p *painter) lineMetrics(f *face) (line, baseline int) {
+	m := f.Metrics()
+	return p.logical((m.Ascent + m.Descent).Ceil()), p.logical((m.Ascent - m.Descent).Round()) / 2
 }
 
 func (a *app) fonts() {
@@ -89,6 +95,7 @@ func (a *app) fonts() {
 		p.files.Close()
 		p.small.Close()
 		p.heading.Close()
+		p.releaseHoverFonts()
 		if p.dialogTitle.Face != nil {
 			p.dialogTitle.Close()
 			p.dialogTitle = face{}
@@ -103,9 +110,7 @@ func (a *app) fonts() {
 	p.ui = newFace(sans, p.px(14))
 	p.files = newFace(sans, p.px(a.prefs.FontSize))
 	a.tabRow.titles = nil
-	m := p.files.Metrics()
-	p.fileLine = p.logical((m.Ascent + m.Descent).Ceil())
-	p.fileBaseline = p.logical((m.Ascent - m.Descent).Round()) / 2
+	p.fileLine, p.fileBaseline = p.lineMetrics(&p.files)
 	// Reuse the file face and advances so pinning never moves adjacent tabs.
 	p.italic = face{p.files.Face, make(map[rune]glyph)}
 	p.small = newFace(sans, p.px(12))
@@ -125,6 +130,10 @@ func (p *painter) resetAtlas() {
 	clear(p.ui.glyphs)
 	clear(p.files.glyphs)
 	clear(p.italic.glyphs)
+	if h := p.hoverFonts; h != nil {
+		clear(h.body.glyphs)
+		clear(h.italic.glyphs)
+	}
 	clear(p.small.glyphs)
 	clear(p.heading.glyphs)
 	clear(p.dialogTitle.glyphs)
@@ -153,7 +162,7 @@ func (p *painter) glyph(f *face, r rune) glyph {
 	if !dr.Empty() {
 		b := image.NewAlpha(image.Rect(0, 0, dr.Dx(), dr.Dy()))
 		draw.Draw(b, b.Bounds(), mask, pt, draw.Src)
-		if f == &p.italic {
+		if f == &p.italic || p.hoverFonts != nil && f == &p.hoverFonts.italic {
 			b = slant(b)
 			g.left -= dr.Max.Y / 5
 		}

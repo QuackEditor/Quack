@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"sort"
 	"strings"
 	"time"
@@ -289,4 +290,33 @@ func sortedText(text string, desc bool) string {
 		}
 	}
 	return strings.Join(lines, "\n")
+}
+
+// Build only deletions. Leave all untouched pieces and original EOLs in place.
+func (d *document) trimTrailing() error {
+	t := d.root
+	var ops []change
+	for _, r := range d.editRanges(trimSpaces) {
+		if d.src != nil && d.src.ready != nil && r.last == t.lines()-1 {
+			return errors.New("Indexing…")
+		}
+		for row := r.first; row <= r.last; row++ {
+			end := t.end(row)
+			at := end
+			for at > 0 {
+				b := t.at(at - 1)
+				if b != ' ' && b != '\t' {
+					break
+				}
+				at--
+			}
+			if at < end {
+				ops = append(ops, change{at, end, ""})
+			}
+		}
+	}
+	if len(ops) > 0 {
+		d.applyLineEdits(ops)
+	}
+	return nil
 }

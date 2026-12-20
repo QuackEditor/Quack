@@ -369,7 +369,37 @@ func (d *document) selection() string {
 	}
 	return strings.Join(ss, d.eol)
 }
-func (d *document) lineEdit(unindent, comment bool) {
+func (d *document) commentMarkers() (string, string) {
+	kind, _ := d.languageFor(d.path)
+	switch kind {
+	case htmlCode, markdown:
+		return "<!-- ", " -->"
+	case cssCode:
+		return "/* ", " */"
+	case plainCode:
+		if strings.HasSuffix(strings.ToLower(d.path), ".conf") {
+			return "# ", ""
+		}
+		return "// ", ""
+	case jsCode, tsCode, jsxCode, tsxCode:
+		return "// ", ""
+	case jsonCode:
+		path := strings.ToLower(d.path)
+		if !strings.HasSuffix(path, ".jsonc") && !strings.HasSuffix(path, ".json5") {
+			return "", ""
+		}
+	}
+	m := languages[kind].comments
+	if m.line != "" {
+		return m.line + " ", ""
+	}
+	if m.open != "" {
+		return m.open + " ", " " + m.close
+	}
+	return "", ""
+}
+
+func (d *document) lineEdit(unindent, comment bool) error {
 	t := d.root
 	if !comment && !unindent {
 		selected := false
@@ -378,19 +408,17 @@ func (d *document) lineEdit(unindent, comment bool) {
 		}
 		if !selected {
 			d.typeText(d.indent.unit(), false)
-			return
+			return nil
 		}
 	}
-	prefix := d.indent.unit()
+	prefix, suffix := d.indent.unit(), ""
 	if comment {
-		prefix = "// "
-		for _, ext := range []string{".py", ".sh", ".yaml", ".yml", ".rb", ".toml", ".conf"} {
-			if strings.HasSuffix(d.path, ext) {
-				prefix = "# "
-			}
+		prefix, suffix = d.commentMarkers()
+		if prefix == "" {
+			return errors.New("No comment syntax for this file")
 		}
 	}
-	var starts []int
+	var starts, ends []int
 	seen := map[int]bool{}
 	remove := comment
 	for _, c := range d.carets {
@@ -405,7 +433,14 @@ func (d *document) lineEdit(unindent, comment bool) {
 				for t.at(a) == ' ' || t.at(a) == '\t' {
 					a++
 				}
-				if string(t.read(a, a+len(prefix))) != prefix {
+				end := t.end(line)
+				if suffix != "" {
+					if a == end {
+						continue
+					}
+					ends = append(ends, end)
+				}
+				if end-a < len(prefix)+len(suffix) || string(t.read(a, a+len(prefix))) != prefix || suffix != "" && string(t.read(end-len(suffix), end)) != suffix {
 					remove = false
 				}
 			}
@@ -413,7 +448,7 @@ func (d *document) lineEdit(unindent, comment bool) {
 		}
 	}
 	var ops []change
-	for _, a := range starts {
+	for i, a := range starts {
 		if remove {
 			ops = append(ops, change{a, a + len(prefix), ""})
 		} else if unindent {
@@ -431,7 +466,20 @@ func (d *document) lineEdit(unindent, comment bool) {
 		} else {
 			ops = append(ops, change{a, a, prefix})
 		}
+		if suffix != "" {
+			end := ends[i]
+			if remove {
+				ops = append(ops, change{end - len(suffix), end, ""})
+			} else {
+				ops = append(ops, change{end, end, suffix})
+			}
+		}
 	}
+	d.applyLineEdits(ops)
+	return nil
+}
+
+func (d *document) applyLineEdits(ops []change) {
 	old := d.carets
 	d.apply(ops, false)
 	translate := func(pos int) int {

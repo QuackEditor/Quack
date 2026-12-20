@@ -55,6 +55,9 @@ const (
 	openFolder
 	copyPath
 	closeSaved
+	trimSpaces
+	splitSelection
+	selectBrackets
 )
 
 type modifiers uint8
@@ -97,6 +100,13 @@ var commands = []command{
 	{"Swap Selection Ends", "", 0, swapEnds},
 	{"Copy File Location", "C", ctrl | shift, copyLocation},
 	{"Jump to Matching Bracket", "\\", ctrl | shift, matchBracket},
+	{"Toggle Line Comment", "/", ctrl, existingKey},
+	{"Select Next Occurrence", "D", ctrl, existingKey},
+	{"Paste and Indent", "V", ctrl, existingKey},
+	{"Paste Without Reindenting", "V", ctrl | shift, existingKey},
+	{"Trim Trailing Whitespace", "", 0, trimSpaces},
+	{"Split Selection into Cursors", "L", ctrl | shift, splitSelection},
+	{"Select Inside Brackets", "", 0, selectBrackets},
 	{"Select Line", "L", ctrl, selectLines},
 	{"Delete Line", "K", ctrl | shift, deleteLines},
 	{"Join Lines", "J", ctrl, joinLines},
@@ -140,7 +150,7 @@ func (c command) available(d *document) bool {
 			return true
 		case "F":
 			return d != nil || c.mod&shift != 0
-		case "H":
+		case "H", "/", "D", "V":
 			return d != nil && !d.binary()
 		}
 		return d != nil
@@ -266,8 +276,8 @@ func (a *app) runCommand(c command) {
 		}
 		copyText(a.fileLocation())
 		a.notify(iconCheck, "File location copied")
-	case matchBracket:
-		a.jumpBracket()
+	case matchBracket, selectBrackets:
+		a.jumpBracket(c.id == selectBrackets)
 	case removeCursor:
 		if len(d.carets) > 1 {
 			d.carets = d.carets[:len(d.carets)-1]
@@ -282,6 +292,10 @@ func (a *app) runCommand(c command) {
 			err = d.insertLine(c.id == insertAbove)
 		case addAbove, addBelow:
 			err = d.addCursor(c.id == addAbove)
+		case splitSelection:
+			err = d.splitLines()
+		case trimSpaces:
+			err = d.trimTrailing()
 		case pasteLines:
 			err = d.pasteLines(clipboard())
 		default:
@@ -421,12 +435,20 @@ func (t *tree) bracket(at int) int {
 	return -1
 }
 
-func (a *app) jumpBracket() {
+func (a *app) jumpBracket(inside bool) {
 	d := a.doc()
 	defer a.remember(a.location())
 	for i, c := range d.carets {
 		if at := d.root.bracket(c.Head); at >= 0 {
-			d.carets[i] = point(at)
+			if inside {
+				from := c.Head
+				if !strings.ContainsRune("()[]{}", rune(d.root.at(from))) {
+					from--
+				}
+				d.carets[i] = cursor{min(from, at) + 1, max(from, at)}
+			} else {
+				d.carets[i] = point(at)
+			}
 		}
 	}
 	a.reveal()

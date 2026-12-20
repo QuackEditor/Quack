@@ -580,7 +580,9 @@ func (a *app) key(e event) {
 			}
 			a.reveal()
 		case "/":
-			d.lineEdit(false, true)
+			if err := d.lineEdit(false, true); err != nil {
+				a.message(err.Error())
+			}
 		case "Backspace", "Delete":
 			d.erase(k == "Backspace", true)
 		}

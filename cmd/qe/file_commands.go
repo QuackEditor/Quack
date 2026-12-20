@@ -8,6 +8,21 @@ import (
 	"time"
 )
 
+func (s *session) absolutePath(name string) string {
+	if s.remote != nil {
+		return s.remote.fileURL(name)
+	}
+	return filepath.Join(s.root, name)
+}
+
+func (a *app) copyEntryPath(name string) {
+	if copyText(a.absolutePath(name)) {
+		a.notify(iconCheck, "Absolute path copied")
+	} else {
+		a.notify(iconWarning, "Could not copy path to clipboard")
+	}
+}
+
 func (a *app) newEntry(folder bool) {
 	target := entry{name: filepath.Dir(a.activeName()), dir: true}
 	if a.focus == "tree" && a.treeSelect >= 0 && a.treeSelect < len(a.entries) {

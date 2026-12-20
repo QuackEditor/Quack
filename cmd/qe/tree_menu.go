@@ -22,6 +22,7 @@ var treeActions = [...]treeAction{
 	{"newFile", "New file", iconNewFile},
 	{"newFolder", "New folder", iconNewFolder},
 	{"rename", "Rename", iconRename},
+	{"copyPath", "Copy path", iconClipboard},
 	{"duplicate", "Duplicate", iconDuplicate},
 	{"delete", "Delete", iconTrash},
 }
@@ -35,7 +36,7 @@ type editorAction struct {
 var clipboardActions = [...]editorAction{
 	{command{"Copy", "C", ctrl, existingKey}, "", iconDuplicate},
 	{command{"Cut", "X", ctrl, existingKey}, "", iconCut},
-	{command{"Paste", "V", ctrl, existingKey}, "", iconPaste},
+	{command{"Paste", "V", ctrl, existingKey}, "", iconClipboard},
 }
 
 func editorMenuAction(i int) editorAction {
@@ -83,7 +84,7 @@ func (m *treeMenu) count() int {
 		n++
 	}
 	if m.remote {
-		return 3 + n // Create and rename. Trash and duplication require a local filesystem.
+		return len(treeActions) - 2 + n // Duplicate and Delete require a local filesystem.
 	}
 	return len(treeActions) + n
 }
@@ -188,17 +189,18 @@ func (a *app) chooseTreeAction(i int) {
 		}
 		return
 	}
-	if m.action(i).mode == "search" {
+	switch mode := m.action(i).mode; mode {
+	case "copyPath":
+		a.copyEntryPath(m.item.name)
+	case "search":
 		a.clearSearch()
 		a.options.Folder = m.item.name
 		a.focus = "search"
-		return
-	}
-	if m.action(i).mode == "delete" {
+	case "delete":
 		a.promptTrash(m.item)
-		return
+	default:
+		a.beginNaming(mode, m.item)
 	}
-	a.beginNaming(m.action(i).mode, m.item)
 }
 
 func (a *app) treeMenuKey(e event) {

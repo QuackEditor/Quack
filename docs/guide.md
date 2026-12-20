@@ -114,7 +114,9 @@ Clicking a file in the tree or search results uses a single preview tab with an 
 
 **Pin or Unpin Tab** marks a tab with a blue line. A pinned tab stays open during preview changes and **Close Other Saved Tabs**. You can still close it directly.
 
-Right-click a file or folder to choose **New file**, **New folder**, **Rename** or **Duplicate**. New items go inside the folder you clicked or beside the file you clicked. Right-click empty space to create an item at the project root. Type the name in the tree and press Enter to confirm or Esc to cancel.
+Right-click a file or folder and choose **Copy path** to copy its absolute path or SSH URL.
+
+The same menu offers **New file**, **New folder**, **Rename** and **Duplicate**. New items go inside the folder you clicked or beside the file you clicked. Right-click empty space to create an item at the project root. Type the name in the tree and press Enter to confirm or Esc to cancel.
 
 **Duplicate** suggests an unused name and copies the saved contents in the background. Unsaved edits stay with the original. Folder copies include hidden files, skip `.git` and preserve symbolic links without following them.
 

@@ -80,7 +80,7 @@ func TestTreeMenuTargetAndDismissal(t *testing.T) {
 		t.Fatal("menu affected the editor")
 	}
 	press(a, "Up", 0)
-	if a.treeMenu.selected != 4 {
+	if a.treeMenu.selected != len(treeActions)-1 {
 		t.Fatal("up did not wrap")
 	}
 	press(a, "Escape", 0)
@@ -115,6 +115,36 @@ func TestTreeMenuTargetAndDismissal(t *testing.T) {
 	press(a, "Return", 0)
 	if a.naming != nil || a.entries[a.treeSelect].name != "new-c.go" || a.activeName() != "a.go" {
 		t.Fatal("wrong item after rename", a.notice)
+	}
+}
+
+func TestTreeCopyPath(t *testing.T) {
+	a := previewApp(t)
+	a.open("a.go")
+	folder := "sub dir"
+	file := filepath.Join(folder, "file #1.go")
+	must(t, os.Mkdir(filepath.Join(a.root, folder), 0700))
+	must(t, os.WriteFile(filepath.Join(a.root, file), nil, 0600))
+	a.Expanded[folder] = true
+	a.rebuild()
+	for _, name := range []string{folder, file} {
+		treeContext(t, a, name)
+		m := a.treeMenu
+		if m.action(3).mode != "copyPath" || m.action(3).label != "Copy path" || a.absolutePath(m.item.name) != filepath.Join(a.root, name) {
+			t.Fatal("wrong path target", m.item)
+		}
+		if a.activeName() != "a.go" || !a.Expanded[folder] {
+			t.Fatal("right click changed the active tab or folder")
+		}
+		press(a, "Escape", 0)
+	}
+	remote, err := parseSSH("ssh://dev@host/work")
+	must(t, err)
+	s := session{remote: remote}
+	m := treeMenu{item: entry{name: folder, dir: true}, remote: true}
+	if m.action(3).mode != "copyPath" || m.action(m.count()-1).mode != "search" ||
+		s.absolutePath(file) != "ssh://dev@host/work/sub%20dir/file%20%231.go" {
+		t.Fatal("remote tree path or menu")
 	}
 }
 

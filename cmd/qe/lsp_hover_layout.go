@@ -6,6 +6,17 @@ import (
 	"qe/internal/lspbridge"
 )
 
+const (
+	hoverPadX      = 12
+	hoverPadY      = 6
+	hoverCopyWidth = 26
+	hoverLineLimit = 512
+)
+
+func (c *hoverCard) copyButton() box {
+	return box{c.panel.x + c.panel.w - 5 - hoverCopyWidth, c.panel.y + hoverPadY, hoverCopyWidth, c.step}
+}
+
 // Measure each display unit once. Painting, dragging across soft wraps and
 // clicking links use these same advances even as the typeface changes.
 type hoverCell struct {
@@ -31,19 +42,14 @@ func (a *app) hoverFace(style lspbridge.HoverStyle) *face {
 	}
 }
 
-func (a *app) layoutHover(c *hoverCard, anchor box) {
-	const maxLines = 512
-	maxW := min(610, a.w-16)
-	width := 234
-	if c.mdn != "" {
-		width = 335
-	}
-	c.step = max(24, a.fieldLine()+2, a.Font+6)
+func (a *app) measureHover(c *hoverCard) []hoverLine {
+	var lines []hoverLine
+	remaining := hoverLineLimit * 128
 	runs := c.runs
 	var run lspbridge.HoverRun
 	var lexer syntax
 	source := []byte(c.text)
-	for start := 0; start < len(source) && len(c.lines) < maxLines; {
+	for start := 0; start < len(source) && len(lines) < hoverLineLimit && remaining > 0; {
 		end := bytes.IndexByte(source[start:], '\n')
 		if end < 0 {
 			end = len(source)
@@ -89,53 +95,85 @@ func (a *app) layoutHover(c *hoverCard, anchor box) {
 			at += n
 			cells = append(cells, hoverCell{at, w, run.Style, color, run.URL})
 			// A single generated signature can be many megabytes long.
-			if len(cells) >= maxLines*128 {
+			remaining--
+			if remaining == 0 {
 				break
 			}
 		}
-		if len(cells) == 0 {
-			c.lines = append(c.lines, hoverLine{start: start})
-		}
+		lines = append(lines, hoverLine{start: start, cells: cells})
+		start = end + 1
+	}
+	return lines
+}
+
+// Only the first line shares space with the copy icon. In a scrollable
+// hover any line can move to the top, so keep its right edge clear.
+func (c *hoverCard) wrap(lines []hoverLine, maxW, continuation int, scroll bool) int {
+	c.lines = c.lines[:0]
+	width := 0
+	for _, line := range lines {
+		start, cells := line.start, line.cells
 		indent := 0
-		for len(cells) > 0 && len(c.lines) < maxLines {
+		for {
+			if len(c.lines) == hoverLineLimit {
+				return width
+			}
+			margin := 2 * hoverPadX
+			if len(c.lines) == 0 || scroll {
+				margin += hoverCopyWidth
+			}
 			n, w, cut, cutWidth := 0, indent, 0, 0
 			for i, cell := range cells {
-				if i > 0 && w+cell.width > maxW-36 {
+				if i > 0 && w+cell.width > maxW-margin {
 					if cut > 0 {
 						n, w = cut, cutWidth
 					}
 					break
 				}
 				n, w = i+1, w+cell.width
-				ch := source[cell.end-1]
+				ch := c.text[cell.end-1]
 				if ch == ' ' || cell.style&lspbridge.CodeBlock != 0 && (ch == ',' || ch == '(' || ch == '.') {
 					cut, cutWidth = n, w
 				}
 			}
-			width = max(width, w+36)
+			width = max(width, w+margin)
 			c.lines = append(c.lines, hoverLine{start, indent, cells[:n:n]})
+			if n == len(cells) {
+				break
+			}
 			if cells[0].style&lspbridge.CodeBlock != 0 {
-				indent = 2 * a.cw
+				indent = continuation
 			}
 			start, cells = cells[n-1].end, cells[n:]
 		}
-		start = end + 1
 	}
-	width = min(width, maxW)
+	return min(width, maxW)
+}
+
+func (a *app) layoutHover(c *hoverCard, anchor box) {
+	left, right := a.Width+6, a.codeRight()-6
 	above, below := anchor.y-a.barHeight()-5, a.contentBottom()-anchor.y-anchor.h-5
-	c.rows = min(12, len(c.lines), max(1, (max(above, below)-49)/c.step))
-	height := 49 + c.rows*c.step
+	c.step = max(22, a.fieldLine(), a.Font+6)
+	capacity := clamp((max(above, below)-2*hoverPadY)/c.step, 1, 12)
+	lines := a.measureHover(c)
+	width := c.wrap(lines, right-left, 2*a.cw, false)
+	if len(c.lines) > capacity {
+		width = c.wrap(lines, right-left, 2*a.cw, true)
+	}
+	c.rows = min(len(c.lines), capacity)
+	height := 2*hoverPadY + c.rows*c.step
 	y := anchor.y + anchor.h
 	if height > below {
 		y = anchor.y - height
 	}
-	c.panel = box{clamp(anchor.x-8, 8, a.w-width-8), max(a.barHeight(), y), width, height}
+	x := clamp(anchor.x-hoverPadX, left, right-width)
+	c.panel = box{x, max(a.barHeight(), y), width, height}
 }
 
 func (a *app) drawHoverLines(c *hoverCard) {
 	b, step := c.panel, c.step
 	for i, line := range c.lines[c.top : c.top+c.rows] {
-		y, x := b.y+39+i*step, b.x+18+line.indent
+		y, x := b.y+hoverPadY+i*step, b.x+hoverPadX+line.indent
 		if len(line.cells) == 0 {
 			continue
 		}
@@ -145,9 +183,11 @@ func (a *app) drawHoverLines(c *hoverCard) {
 			a.divider(b.x+14, y+step/2, b.w-28)
 			continue
 		case style&lspbridge.CodeBlock != 0:
-			a.fill(b.x+8, y, b.w-16, step, a.top)
+			if c.rows > 1 {
+				a.fill(b.x+5, y, b.w-10, step, a.top)
+			}
 		case style&lspbridge.Quote != 0:
-			a.fill(b.x+9, y, 3, step, a.muted)
+			a.fill(b.x+5, y, 2, step, a.muted)
 		}
 		var diagnostic ink
 		for _, issue := range c.diagnostics {
@@ -185,5 +225,11 @@ func (a *app) drawHoverLines(c *hoverCard) {
 			}
 			at, x = cell.end, x+cell.width
 		}
+	}
+	if c.rows < len(c.lines) {
+		track := c.rows * step
+		height := max(8, track*c.rows/len(c.lines))
+		offset := (track - height) * c.top / (len(c.lines) - c.rows)
+		a.fill(b.x+b.w-4, b.y+hoverPadY+offset, 2, height, a.muted)
 	}
 }

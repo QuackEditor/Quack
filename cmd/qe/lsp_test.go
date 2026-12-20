@@ -287,7 +287,8 @@ func TestRenameAcrossDrafts(t *testing.T) {
 func TestHoverLayout(t *testing.T) {
 	a := scrollApp()
 	a.palette = &themes[0]
-	a.Font, a.h, a.w = 16, 500, 370
+	a.Font, a.h, a.w = 16, 500, 587
+	a.prefs.Minimap = false
 	// Proportional, monospace and emphasis runs have different advances.
 	for f, step := range map[*face]int{&a.ui: 7, &a.code: 10, &a.italic: 8} {
 		f.glyphs = make(map[rune]glyph)
@@ -298,16 +299,16 @@ func TestHoverLayout(t *testing.T) {
 	sig := "function city(name: string): string"
 	text := sig + "\nSee city docs and examples."
 	link := strings.Index(text, "docs")
-	card := &hoverCard{text: text, mdn: "https://developer.mozilla.org/docs/Web", runs: []lspbridge.HoverRun{
+	card := &hoverCard{text: text, runs: []lspbridge.HoverRun{
 		{Start: 0, End: len(sig), Style: lspbridge.CodeBlock, Language: "typescript"},
 		{Start: len(sig) + 5, End: len(sig) + 9, Style: lspbridge.InlineCode},
 		{Start: link, End: link + 4, Style: lspbridge.Emphasis, URL: "https://example.com/"},
 	}}
-	a.layoutHover(card, box{60, 50, 45, 24})
+	a.layoutHover(card, box{260, 50, 45, 24})
 	if len(card.lines) != 3 || card.lines[1].indent == 0 || card.lines[0].cells[0].color != a.purple || card.lines[1].cells[0].color != a.teal {
 		t.Fatalf("signature lost highlighting on wrap: %+v", card.lines)
 	}
-	x, y := card.panel.x+18, card.panel.y+39
+	x, y := card.panel.x+hoverPadX, card.panel.y+hoverPadY
 	at, url := a.hoverHit(card, x+5*7+4*10+2, y+2*card.step)
 	if at != link || url != "https://example.com/" {
 		t.Fatal("mixed style link hit", at, link, url)
@@ -321,5 +322,48 @@ func TestHoverLayout(t *testing.T) {
 	a.layoutHover(empty, box{})
 	if len(empty.lines) != 3 || empty.lines[2].cells[0].color != a.fg {
 		t.Fatal("empty fence swallowed prose", empty.lines)
+	}
+
+	// A short hover has no separate header or fixed minimum width.
+	small := &hoverCard{text: "word"}
+	a.layoutHover(small, box{260, 50, 45, 24})
+	if small.panel.h != small.step+2*hoverPadY || small.panel.w != 4*7+2*hoverPadX+hoverCopyWidth {
+		t.Fatal("unexpected space around a single line", small.panel)
+	}
+	// A long signature at the right edge can extend left before it wraps.
+	a.w, a.prefs.Minimap = 1280, true
+	wide := &hoverCard{text: strings.Repeat("x", 115)}
+	a.layoutHover(wide, box{a.codeRight() - 30, 50, 30, 24})
+	b := wide.panel
+	if wide.rows != 1 || b.w < 805 || b.x < a.Width || b.x+b.w > a.codeRight() || wide.copyButton().x < b.x+hoverPadX+805 {
+		t.Fatal("unnecessary wrap, overflow or copy icon overlap", b)
+	}
+	// The icon must stay clear of selectable text on every scroll step.
+	long := &hoverCard{text: strings.Repeat("item\n", 14)}
+	a.layoutHover(long, box{260, 50, 45, 24})
+	long.top = len(long.lines) - long.rows
+	button := long.copyButton()
+	end, _ = a.hoverHit(long, button.x-1, button.y+button.h/2)
+	if long.top == 0 || end != long.top*5+4 {
+		t.Fatal("copy icon overlaps scrolled text", long.top, end)
+	}
+}
+
+func TestHoverCopyFeedback(t *testing.T) {
+	a := scrollApp()
+	a.prefs.EnableLSP, a.focused = true, true
+	a.current().Name = "file.ts"
+	c := a.languageClient()
+	defer a.stopLSP()
+	now := time.Now()
+	card := &hoverCard{text: "value", selection: cursor{0, 5}, copiedUntil: now.Add(time.Second)}
+	c.hover = hoverState{doc: a.doc(), version: a.doc().version, card: card}
+	a.tickHover(now)
+	if card.copiedUntil.IsZero() || a.paint {
+		t.Fatal("copy feedback expired early")
+	}
+	a.tickHover(now.Add(time.Second))
+	if !card.copiedUntil.IsZero() || !a.paint || c.hover.card != card || card.selection.empty() {
+		t.Fatal("feedback should expire without clearing selection or dismissing the hover")
 	}
 }

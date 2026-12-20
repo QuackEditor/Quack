@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"net/url"
 	"strings"
 	"time"
@@ -31,16 +30,16 @@ type hoverResult struct {
 }
 
 type hoverCard struct {
-	text                       string
-	mdn                        string
-	runs                       []lspbridge.HoverRun
-	diagnostics                []hoverDiagnostic
-	panel                      box
-	lines                      []hoverLine
-	top, rows, step            int
-	selection                  cursor
-	dragging, copyDown, copied bool
-	pressedLink, over          string
+	text               string
+	runs               []lspbridge.HoverRun
+	diagnostics        []hoverDiagnostic
+	panel              box
+	lines              []hoverLine
+	top, rows, step    int
+	selection          cursor
+	dragging, copyDown bool
+	copiedUntil        time.Time
+	pressedLink, over  string
 }
 
 type hoverDiagnostic struct {
@@ -146,6 +145,10 @@ func (a *app) tickHover(now time.Time) {
 		a.dismissHover()
 		return
 	}
+	if card := h.card; card != nil && !card.copiedUntil.IsZero() && !now.Before(card.copiedUntil) {
+		card.copiedUntil = time.Time{}
+		a.paint = true
+	}
 	if !h.leave.IsZero() && !now.Before(h.leave) {
 		a.dismissHover()
 		if a.editorRegion(a.mx, a.my) == editorText {
@@ -227,7 +230,7 @@ func (h *hoverState) updateCard() {
 		h.card = nil
 		return
 	}
-	c := &hoverCard{text: h.content.Hover, mdn: h.content.MDN}
+	c := &hoverCard{text: h.content.Hover}
 	var prefix strings.Builder
 	for _, issue := range h.issues {
 		label := "Error"
@@ -263,14 +266,16 @@ func (a *app) openHoverLink(link string) {
 	}
 }
 
-func (c *hoverCard) mdnButton() box { return box{c.panel.x + c.panel.w - 193, c.panel.y + 5, 91, 25} }
-
-func (c *hoverCard) copyButton() box { return box{c.panel.x + c.panel.w - 94, c.panel.y + 4, 87, 27} }
+func (c *hoverCard) copy(text string) {
+	if text != "" && copyText(text) {
+		c.copiedUntil = time.Now().Add(time.Second)
+	}
+}
 
 func (a *app) hoverHit(c *hoverCard, x, y int) (int, string) {
-	row := c.top + clamp((y-c.panel.y-39)/c.step, 0, c.rows-1)
+	row := c.top + clamp((y-c.panel.y-hoverPadY)/c.step, 0, c.rows-1)
 	line := c.lines[row]
-	x -= c.panel.x + 18 + line.indent
+	x -= c.panel.x + hoverPadX + line.indent
 	at := line.start
 	for _, cell := range line.cells {
 		if x < 0 {
@@ -297,13 +302,17 @@ func (a *app) hoverMouse(e event) bool {
 	if c != nil && c.rows > 0 && (c.panel.has(e.x, e.y) || c.dragging || c.copyDown) {
 		h.leave = time.Time{}
 		a.mx, a.my = e.x, e.y
-		body := e.y >= c.panel.y+39 && e.y < c.panel.y+39+c.rows*c.step
+		if e.kind == evWheel && e.dy != 0 {
+			step := 3
+			if e.dy > 0 {
+				step = -step
+			}
+			c.top = clamp(c.top+step, 0, len(c.lines)-c.rows)
+		}
 		button := c.copyButton().has(e.x, e.y)
-		mdn := c.mdn != "" && c.mdnButton().has(e.x, e.y)
+		body := !button && e.y >= c.panel.y+hoverPadY && e.y < c.panel.y+hoverPadY+c.rows*c.step
 		at, link := a.hoverHit(c, e.x, e.y)
-		if mdn {
-			link = c.mdn
-		} else if !body {
+		if !body {
 			link = ""
 		}
 		c.over = link
@@ -322,17 +331,8 @@ func (a *app) hoverMouse(e event) bool {
 			if c.dragging {
 				c.selection.Head = at
 			}
-		case evWheel:
-			if e.dy != 0 {
-				step := 3
-				if e.dy > 0 {
-					step = -step
-				}
-				c.top = clamp(c.top+step, 0, max(0, len(c.lines)-c.rows))
-			}
 		case evDown:
 			if e.button == 1 {
-				c.copied = false
 				c.copyDown, c.pressedLink = button, link
 				if body {
 					c.selection = point(at)
@@ -340,7 +340,7 @@ func (a *app) hoverMouse(e event) bool {
 					if e.clicks == 2 && link == "" {
 						c.selection = wordAt(&input{text: c.text}, at)
 						c.dragging = false
-						c.copied = copyText(c.text[c.selection.lo():c.selection.hi()])
+						c.copy(c.text[c.selection.lo():c.selection.hi()])
 					}
 				}
 			}
@@ -349,14 +349,12 @@ func (a *app) hoverMouse(e event) bool {
 				if c.dragging {
 					c.selection.Head = at
 					if !c.selection.empty() {
-						c.copied = copyText(c.text[c.selection.lo():c.selection.hi()])
+						c.copy(c.text[c.selection.lo():c.selection.hi()])
 					} else if body && link != "" && c.pressedLink == link {
 						a.openHoverLink(link)
 					}
-				} else if mdn && c.pressedLink == link {
-					a.openHoverLink(link)
 				} else if c.copyDown && button {
-					c.copied = copyText(c.text)
+					c.copy(c.text)
 				}
 				c.dragging, c.copyDown, c.pressedLink = false, false, ""
 			}
@@ -401,44 +399,17 @@ func (a *app) drawHover() {
 			return
 		}
 	}
-	b := c.panel
 	a.full()
-	a.panel(b, 9)
-	if len(c.diagnostics) > 0 {
-		a.badge(b.x+21, b.y+18, 10, iconWarning, a.diagnosticColor(c.diagnostics[0].severity))
-	} else {
-		a.badge(b.x+21, b.y+18, 10, iconInfo, a.blue)
-	}
-	hint := "Drag to copy"
-	if len(c.lines) > c.rows {
-		hint = fmt.Sprintf("%d–%d of %d", c.top+1, c.top+c.rows, len(c.lines))
-	}
-	if c.over != "" {
-		hint = c.over
-	}
-	hintWidth := b.w - 142
-	if c.mdn != "" {
-		button := c.mdnButton()
-		tint := a.blue.opacity(25)
-		if button.has(a.mx, a.my) {
-			tint = a.blue.opacity(50)
-		}
-		a.rounded(button, 5, tint)
-		label := "MDN Docs ↗"
-		a.note(button.x+(button.w-a.width(&a.small, label))/2, b.y+22, label, a.blue)
-		hintWidth -= 99
-	}
-	a.note(b.x+40, b.y+23, a.fitName(&a.small, hint, hintWidth), a.dim)
-	button := c.copyButton()
-	if button.has(a.mx, a.my) {
-		a.rounded(button, 5, a.hover)
-	}
-	caption, icon := "Copy all", iconDuplicate
-	if c.copied {
-		caption, icon = "Copied", iconCheck
-	}
-	a.icon(icon, button.x+13, button.y+14, a.blue)
-	a.note(button.x+27, b.y+23, caption, a.fg)
-	a.divider(b.x+12, b.y+35, b.w-24)
+	a.panel(c.panel, 7)
 	a.drawHoverLines(c)
+	button := c.copyButton()
+	icon, color := iconDuplicate, a.dim
+	if button.has(a.mx, a.my) {
+		a.rounded(button, 5, a.blue.opacity(32))
+		color = a.blue
+	}
+	if !c.copiedUntil.IsZero() {
+		icon, color = iconCheck, a.green
+	}
+	a.icon(icon, button.x+button.w/2, button.y+button.h/2, color)
 }

@@ -53,16 +53,19 @@ func hover(result json.RawMessage, language string) (lspbridge.HoverContent, err
 			w.node(hoverMarkdown.Parser().Parse(text.NewReader(source)), source, lspbridge.HoverRun{}, 0)
 		}
 	}
-	w.content.Hover = w.text.String()
-	if w.content.MDN == "" && len(w.content.Runs) > 0 {
+	if !w.hasMDN && len(w.content.Runs) > 0 {
 		run := w.content.Runs[0]
 		if run.Start == 0 && run.Style&lspbridge.CodeBlock != 0 {
 			switch language {
 			case "typescript", "typescriptreact", "javascript", "javascriptreact":
-				w.content.MDN = jsReference(w.content.Hover[:run.End])
+				if dest := jsReference(w.text.String()[:run.End]); dest != "" {
+					w.newline = true
+					w.write("MDN Reference", lspbridge.HoverRun{URL: dest})
+				}
 			}
 		}
 	}
+	w.content.Hover = w.text.String()
 	return w.content, nil
 }
 
@@ -70,6 +73,7 @@ type hoverWriter struct {
 	text    strings.Builder
 	content lspbridge.HoverContent
 	newline bool
+	hasMDN  bool
 }
 
 func (w *hoverWriter) write(value string, run lspbridge.HoverRun) {
@@ -104,8 +108,8 @@ func (w *hoverWriter) link(dest []byte) string {
 	if err != nil || u.Hostname() == "" || u.User != nil || u.Scheme != "http" && u.Scheme != "https" {
 		return ""
 	}
-	if w.content.MDN == "" && u.Scheme == "https" && strings.EqualFold(u.Host, "developer.mozilla.org") {
-		w.content.MDN = raw
+	if strings.EqualFold(u.Hostname(), "developer.mozilla.org") {
+		w.hasMDN = true
 	}
 	return raw
 }
@@ -167,10 +171,6 @@ func (w *hoverWriter) node(n ast.Node, src []byte, run lspbridge.HoverRun, depth
 		return
 	case *ast.Link:
 		run.URL = w.link(v.Destination)
-		// TypeScript's standalone reference goes in the sticky header.
-		if run.URL != "" && run.URL == w.content.MDN && w.text.Len() > 0 && v.PreviousSibling() == nil && v.NextSibling() == nil && string(v.Text(src)) == "MDN Reference" {
-			return
-		}
 	case *ast.AutoLink:
 		run.URL = w.link(v.URL(src))
 		w.write(string(v.Label(src)), run)

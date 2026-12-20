@@ -37,7 +37,7 @@ func TestHoverMarkdown(t *testing.T) {
 	if sig.Language != "typescript" || sig.Style != lspbridge.CodeBlock || bold.Style != lspbridge.Strong|lspbridge.InlineCode {
 		t.Fatal("lost code or nested emphasis", body.Runs)
 	}
-	if body.Hover[link.Start:link.End] != "MDN Reference" || !strings.HasSuffix(link.URL, "Foo_(test)") || body.MDN != link.URL || auto.URL != "https://example.com/doc" {
+	if body.Hover[link.Start:link.End] != "MDN Reference" || !strings.HasSuffix(link.URL, "Foo_(test)") || auto.URL != "https://example.com/doc" {
 		t.Fatal("link boundaries", body.Runs)
 	}
 	body = testHover(t, "go", "markdown", "# Title\n\n> *quoted* &amp; escaped \\*text\\*\n\n- first\n- second\n\n1. one\n2. two\n\nSee [**docs**][id].\n\n[id]: https://example.com/x \"more\"\n\n~~~go\nfunc Star() {\n\n    a := \"**literal**\"\n}\n~~~")
@@ -56,7 +56,7 @@ func TestHoverMarkdown(t *testing.T) {
 func TestHoverLiteralAndUnsafeLinks(t *testing.T) {
 	value := "**bold** and [doc](https://developer.mozilla.org/)"
 	body := testHover(t, "typescript", "plaintext", value)
-	if body.Hover != value || len(body.Runs) != 0 || body.MDN != "" {
+	if body.Hover != value || len(body.Runs) != 0 {
 		t.Fatal("parsed plaintext", body)
 	}
 	for _, url := range []string{"file:///etc/hosts", "command:run", "javascript:void(0)", "https://", "https://name:pw@example.com"} {
@@ -74,10 +74,24 @@ func TestHoverLiteralAndUnsafeLinks(t *testing.T) {
 }
 
 func TestTypeScriptHoverMDN(t *testing.T) {
+	mdnURL := func(body lspbridge.HoverContent) string {
+		t.Helper()
+		var dest string
+		for _, run := range body.Runs {
+			if run.URL == "" {
+				continue
+			}
+			if dest != "" || body.Hover[run.Start:run.End] != "MDN Reference" {
+				t.Fatal("expected one inline reference", body)
+			}
+			dest = run.URL
+		}
+		return dest
+	}
 	signature := "```typescript\n(method) Array<number>.map<U>(callback: (v: number) => U): U[]\n```"
 	raw := signature + "\nMaps values.\n\n*@param* `callback` — Transform.\n\n[MDN Reference](https://developer.mozilla.org/docs/explicit)"
 	body := testHover(t, "typescript", "markdown", raw)
-	if body.MDN != "https://developer.mozilla.org/docs/explicit" || strings.Contains(body.Hover, "MDN Reference") || !strings.Contains(body.Hover, "@param callback") {
+	if mdnURL(body) != "https://developer.mozilla.org/docs/explicit" || !strings.Contains(body.Hover, "@param callback") {
 		t.Fatal("explicit link must take priority", body)
 	}
 	for signature, path := range map[string]string{
@@ -96,11 +110,11 @@ func TestTypeScriptHoverMDN(t *testing.T) {
 		if path != "" {
 			path = jsDocs + path
 		}
-		if body.MDN != path {
-			t.Errorf("%s got %q want %q", signature, body.MDN, path)
+		if got := mdnURL(body); got != path {
+			t.Errorf("%s got %q want %q", signature, got, path)
 		}
 	}
-	if testHover(t, "go", "markdown", signature).MDN != "" {
+	if mdnURL(testHover(t, "go", "markdown", signature)) != "" {
 		t.Fatal("inferred JS link for Go")
 	}
 }

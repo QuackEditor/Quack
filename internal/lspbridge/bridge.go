@@ -41,7 +41,6 @@ type Reply struct {
 type HoverContent struct {
 	Hover string
 	Runs  []HoverRun `json:",omitempty"`
-	MDN   string     `json:",omitempty"`
 }
 
 type HoverRun struct {

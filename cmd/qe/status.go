@@ -209,6 +209,13 @@ func (a *app) drawStatus() {
 		a.note(right, mid+4, detail, a.blue)
 	}
 	right -= 10
+	if a.lsp != nil {
+		if c := a.lsp.hover.card; c != nil && c.over != "" {
+			s.path = box{}
+			a.note(14, mid+4, a.fitName(&a.small, c.over, right-20), a.blue)
+			return
+		}
+	}
 	mark := a.git.mark(t.Name)
 	gitLabel := ""
 	if a.git.branch != "" {

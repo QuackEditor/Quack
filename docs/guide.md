@@ -98,7 +98,7 @@ Quick Open and project search run on the server. They skip hidden entries, symbo
 
 ## Editing
 
-Press `Ctrl+Shift+P` to open the command palette. Type part of a name, such as `dup` for Duplicate Line, then use the arrow keys and Enter or click a result. Press Esc to return to your selection and sidebar search.
+Press `Ctrl+Shift+P` to open the command palette. Type part of a name, such as `dup` for Duplicate Line, or a shortcut such as `Ctrl+/` to see what it does. Then use the arrow keys and Enter or click a result. Press Esc to return to your selection and sidebar search.
 
 Drag the QuEdit logo or the empty space beside the tabs to move the window. Drag an edge or corner to resize it. Closing the window keeps unsaved edits in the project session.
 
@@ -116,7 +116,9 @@ Scroll over the tabs with either wheel axis or a trackpad. Down or right moves t
 
 Drag a tab to reorder it. Hold it near either edge to scroll through hidden tabs. Moving farther past the edge speeds up scrolling, up to 800 logical pixels per second. Release to place the tab or press Esc to cancel.
 
-In Find, use the arrows or press Enter and Shift+Enter to move between matches. Expand the chevron for Replace. Tab switches fields and Ctrl+Enter replaces all matches.
+In Find, click the arrow buttons or press Enter and Shift+Enter to move between matches. Use ↑ and ↓ in the search field to recall recent searches. QuEdit keeps up to 32 submitted queries of at most 4 KiB per search mode in memory for this window. Press Esc to cancel a long search.
+
+Expand the chevron for Replace. Tab switches fields and Ctrl+Enter replaces all matches. To limit changes to one block, select it and press `Ctrl+Shift+H`. The **Selection** panel replaces matches only in that block. Undo reverses the whole operation.
 
 In any text field, double-click to select a word or triple-click to select the whole value. Hold Ctrl to move or delete by word and Shift to extend a selection. Each field has its own undo and redo history. For example, Ctrl+Z while renaming a file restores the previous name without undoing a code edit.
 
@@ -126,7 +128,7 @@ Closing an edited tab prompts you to save, discard or cancel. Enter saves by def
 | --- | --- |
 | Open or close Settings | Ctrl+, |
 | Command palette | Ctrl+Shift+P |
-| Open by file name | Ctrl+P, arrows, Enter |
+| Open by file name, optionally with a position such as `main.go:27:5` | Ctrl+P, arrows, Enter |
 | Search the project using a short, single-line selection | Ctrl+Shift+F, arrows, Enter |
 | Find in file | Ctrl+F, Enter for the next match |
 | Repeat the last Find, even after closing it | F3 or Shift+F3 |
@@ -136,6 +138,7 @@ Closing an edited tab prompts you to save, discard or cancel. Enter saves by def
 | Go to a line, line and column, or percentage, such as `123:45` or `75%` | Ctrl+G |
 | Copy the project-relative path and text position or hex offset | Ctrl+Shift+C |
 | Jump to the matching bracket | `Ctrl+Shift+\` |
+| Jump to the last edit across files | Ctrl+Shift+Backspace |
 | Go back or forward through recent jumps | Alt+Left or Alt+Right |
 | Rename a file or folder | F2 or right-click → Rename |
 | Reveal the active file in the tree | Ctrl+Shift+E |
@@ -143,10 +146,15 @@ Closing an edited tab prompts you to save, discard or cancel. Enter saves by def
 | Add a cursor above or below | Ctrl+Alt+Up or Ctrl+Alt+Down |
 | Remove the last extra cursor | Ctrl+U |
 | Select the next occurrence | Ctrl+D |
+| Skip a match by moving only the newest selection | Ctrl+Shift+D |
+| Split the selection into cursors at the ends of up to 128 lines | Ctrl+Shift+L |
+| Replace all in one selected block | Ctrl+Shift+H |
 | Select, delete or join lines | Ctrl+L, Ctrl+Shift+K, Ctrl+J |
 | Move lines up or down | Alt+Up or Alt+Down |
 | Duplicate lines above or below | Alt+Shift+Up or Alt+Shift+Down |
-| Copy, cut, paste, select all | Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+A |
+| Copy or cut selected text, or whole lines when nothing is selected | Ctrl+C, Ctrl+X |
+| Paste with automatic indentation or keep the copied indentation | Ctrl+V, Ctrl+Shift+V |
+| Select all | Ctrl+A |
 | Undo and redo | Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y |
 | Indent, unindent, toggle line comments | Tab, Shift+Tab, Ctrl+/ |
 | Next or previous tab | Ctrl+Tab, Ctrl+Shift+Tab |
@@ -163,6 +171,12 @@ Closing an edited tab prompts you to save, discard or cancel. Enter saves by def
 | Zoom code or reset | Ctrl+=, Ctrl+-, Ctrl+0 |
 | Quit and keep drafts | Ctrl+Q or close the window |
 
+With several empty cursors, Copy and Cut take each distinct line once in cursor order, up to 8 MiB in total. Cut removes text only after the clipboard accepts it. Multiline paste aligns the block to each destination and keeps relative indentation. Both paste shortcuts follow the file’s line endings.
+
+To append text to several lines, select them, press `Ctrl+Shift+L` and type. Blank lines inside the selection get a cursor too. If the selection exceeds 128 lines, QuEdit leaves it intact and shows a notice.
+
+`Ctrl+/` uses the file’s detected language. For example, it inserts `--` in SQL, `#` in Dockerfiles and `//` in Go. HTML and CSS use paired comment markers on each line.
+
 Use **Sort Lines Ascending** or **Sort Lines Descending** in the palette to order the selected lines. **Convert to Uppercase** and **Convert to Lowercase** change just the selected text. Line commands treat overlapping selections as one block. A selection that ends at column one leaves that last line alone. Undo reverses the whole edit across all cursors.
 
 Line and column numbers start at one. Columns follow the displayed tab width. Bracket jumps count nested pairs of `()`, `[]` or `{}`, including those in strings and comments. Back, Forward and Reopen keep up to 64 positions each while the window is open. Reopening a discarded tab loads the file from disk.
@@ -175,6 +189,11 @@ Press `Ctrl+Shift+P` and type part of a file path to switch to any open tab, inc
 
 | Command | What it does |
 | --- | --- |
+| Show Unsaved Tabs | Filters the tab list to drafts and conflicts. Type a path to narrow the results. |
+| Open Git Changed File | Searches the latest local Git status. Choose a file to open it or an untracked folder to reveal it in the tree. |
+| Copy Original Git Lines | Copies removed lines from the open inline diff or the change at the cursor. The diff uses LF line endings. |
+| Trim Trailing Whitespace | Removes spaces and tabs from the ends of the selected lines or the current line. |
+| Select Inside Brackets | Selects the contents of a bracket pair at the cursor or the nearest enclosing pair. Uses the same textual matching as bracket jumps. |
 | Open Copied Location | Opens a project location from the clipboard, such as `cmd/qe/hex.go:127:5` or `image.png:0x40`. Alt+Left takes you back. |
 | Swap Selection Ends | Moves each cursor to the other end of its selection. |
 | Insert Line Above / Below | Adds an indented blank line without splitting the current line. |
@@ -189,7 +208,7 @@ Press `Ctrl+Shift+P` and type part of a file path to switch to any open tab, inc
 | Copy Absolute Path | Copies the full path of a text or binary file. |
 | Close Other Saved Tabs | Keeps the active tab, drafts, conflicts and files still saving. |
 
-You can run these text commands on a selection of any size. A large edit can pause the editor while it copies the text and again while it prepares the recovery log. Save normally to write the file to disk.
+A large edit can pause the editor while it copies the text and again while it prepares the recovery log. Save normally to write the file to disk.
 
 The editor, file tree and search results scroll in pixels. QuEdit follows one axis at a time. Clear turns switch axes immediately. For small or mixed movements, a second sample confirms the turn and both samples count. A 120 ms pause starts a fresh gesture. Shift+wheel switches immediately to horizontal scrolling in the editor. Drag the minimap or a scrollbar to jump through long files or lists.
 
@@ -208,6 +227,8 @@ Click **Open** at the right of the header to view the saved file in your desktop
 Click a byte and type two hex digits, or click on the right and type printable characters. Tab switches columns. Each edit overwrites bytes in place and keeps the file length fixed. Escape cancels an unfinished hex pair. Undo, draft recovery and Save work in both columns.
 
 Drag to select bytes in both columns. Ctrl+C copies up to 8 MiB as hex or displayed ASCII, depending on the active column. Ctrl+V accepts pairs such as `41 42` on the left and printable ASCII on the right.
+
+Press `Ctrl+Alt+F` or choose **Find Hex Bytes** to search for byte values such as `00 FF 41` or `00ff41`. The **HEX** label identifies this mode. Enter a complete pair of digits per byte. F3 and Shift+F3 repeat the search after you close the panel.
 
 Ctrl+F finds literal text across rows, including unsaved edits. Searching for `.` finds only actual periods. Project search skips binary drafts. Ctrl+G accepts a hexadecimal byte offset such as `0x40` or a percentage. **Copy Binary Location** (Ctrl+Shift+C) includes the byte offset, which stays the same when you resize the window.
 

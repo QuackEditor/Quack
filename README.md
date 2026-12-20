@@ -70,18 +70,18 @@ These shortcuts use **Regular** mode.
 
 <a name="downloads"></a>
 
-## 📥 Download QuEdit 0.7.0
+## 📥 Download QuEdit 0.8.0
 
 | Platform | x64 | ARM64 | Setup |
 | --- | --- | --- | --- |
-| 🐧 Linux | [Intel / AMD](https://github.com/quedit/quedit/releases/download/v0.7.0/quedit-linux-amd64.tar.gz) | [ARM64](https://github.com/quedit/quedit/releases/download/v0.7.0/quedit-linux-arm64.tar.gz) | [Install](#linux) |
-| 🍎 macOS | [Intel](https://github.com/quedit/quedit/releases/download/v0.7.0/quedit-darwin-amd64.zip) | [Apple Silicon](https://github.com/quedit/quedit/releases/download/v0.7.0/quedit-darwin-arm64.zip) | [Install](#macos) |
-| 🪟 Windows | [Intel / AMD](https://github.com/quedit/quedit/releases/download/v0.7.0/quedit-windows-amd64.zip) | [ARM64 · experimental](https://github.com/quedit/quedit/releases/download/v0.7.0/quedit-windows-arm64.zip) | [Install](#windows) |
-| 😈 FreeBSD | [Intel / AMD](https://github.com/quedit/quedit/releases/download/v0.7.0/quedit-freebsd-amd64.tar.gz) | — | [Install](#freebsd) |
-| 🚩 NetBSD | [Intel / AMD](https://github.com/quedit/quedit/releases/download/v0.7.0/quedit-netbsd-amd64.tar.gz) | [ARM64](https://github.com/quedit/quedit/releases/download/v0.7.0/quedit-netbsd-arm64.tar.gz) | [Install](#netbsd) |
-| 🐡 OpenBSD | [Intel / AMD](https://github.com/quedit/quedit/releases/download/v0.7.0/quedit-openbsd-amd64.tar.gz) | [ARM64](https://github.com/quedit/quedit/releases/download/v0.7.0/quedit-openbsd-arm64.tar.gz) | [Install](#openbsd) |
+| 🐧 Linux | [Intel / AMD](https://github.com/quedit/quedit/releases/download/v0.8.0/quedit-linux-amd64.tar.gz) | [ARM64](https://github.com/quedit/quedit/releases/download/v0.8.0/quedit-linux-arm64.tar.gz) | [Install](#linux) |
+| 🍎 macOS | [Intel](https://github.com/quedit/quedit/releases/download/v0.8.0/quedit-darwin-amd64.zip) | [Apple Silicon](https://github.com/quedit/quedit/releases/download/v0.8.0/quedit-darwin-arm64.zip) | [Install](#macos) |
+| 🪟 Windows | [Intel / AMD](https://github.com/quedit/quedit/releases/download/v0.8.0/quedit-windows-amd64.zip) | [ARM64 · experimental](https://github.com/quedit/quedit/releases/download/v0.8.0/quedit-windows-arm64.zip) | [Install](#windows) |
+| 😈 FreeBSD | [Intel / AMD](https://github.com/quedit/quedit/releases/download/v0.8.0/quedit-freebsd-amd64.tar.gz) | — | [Install](#freebsd) |
+| 🚩 NetBSD | [Intel / AMD](https://github.com/quedit/quedit/releases/download/v0.8.0/quedit-netbsd-amd64.tar.gz) | [ARM64](https://github.com/quedit/quedit/releases/download/v0.8.0/quedit-netbsd-arm64.tar.gz) | [Install](#netbsd) |
+| 🐡 OpenBSD | [Intel / AMD](https://github.com/quedit/quedit/releases/download/v0.8.0/quedit-openbsd-amd64.tar.gz) | [ARM64](https://github.com/quedit/quedit/releases/download/v0.8.0/quedit-openbsd-arm64.tar.gz) | [Install](#openbsd) |
 
-[What’s new in v0.7.0](https://github.com/quedit/quedit/releases/tag/v0.7.0) · [SHA-256 checksums](https://github.com/quedit/quedit/releases/download/v0.7.0/SHA256SUMS)
+[What’s new in v0.8.0](https://github.com/quedit/quedit/releases/tag/v0.8.0) · [SHA-256 checksums](https://github.com/quedit/quedit/releases/download/v0.8.0/SHA256SUMS)
 
 QuEdit needs OpenGL 3.3 and a [system monospace font](docs/guide.md#scaling-and-fonts). Install Git for change markers and inline diffs.
 
@@ -172,19 +172,23 @@ Run the same `export` command in your current shell. Check `qe -version`, then o
 
 | Linux x86-64 | Executable | Warm startup | Private RAM | Resident RAM | Idle CPU (one core) |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| QuEdit 0.7.0 | 4.83 MiB | 238 ms | 34.0 MiB | 95.6 MiB | 0.10% |
+| QuEdit 0.8.0 | 5.89 MiB | 214 ms | 36.0 MiB | 96.7 MiB | 0.22% |
 
-We measured a local build with the release flags on Ubuntu 24.04 (X11, Intel HD 520).
-QuEdit’s `cmd/qe/main.go` was open in a focused 2021 × 1191 window with the minimap,
-indent guides and smooth caret blinking enabled.
+We built QuEdit locally with Go 1.27.5 and the release flags on Ubuntu 24.04
+(X11, Core i7-6500U, Intel HD 520). We opened `cmd/qe/main.go` in a focused
+2021 × 1191 window with the default settings, including the minimap, indent guides
+and smooth caret blinking.
 
-Startup is the median of 10 warm launches, from running `qe cmd/qe/main.go` until the
-first frame appeared and the shell prompt returned. After 12 seconds of idle time,
-we sampled RAM once a second for a minute. The table shows median RAM and average CPU
-over that minute, including Git checks.
+Startup is the median of 10 warm launches (191–388 ms). We timed each new process
+from running `qe cmd/qe/main.go` until the first frame appeared and the shell prompt
+returned. After 12 seconds idle, we sampled RAM once a second for a minute.
+The table shows median RAM and average CPU over that minute. QuEdit alone used
+0.12% of one core, rising to 0.22% including background Git checks.
 
 Resident RAM includes private and shared pages. At the end of the run, Linux counted
-6.6 MiB of LLVM library pages as private. This varies with other apps using the same libraries.
+7.0 MiB of LLVM library pages as private. This varies with other apps using the same libraries.
+
+See the [benchmark commands](docs/guide.md#verification) for multi-cursor editing and large files.
 
 <a name="support"></a>
 

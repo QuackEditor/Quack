@@ -366,6 +366,26 @@ func (d *document) languageFor(name string) (syntaxKind, string) {
 	return kind, label
 }
 
+func (d *document) canPair(c byte) bool {
+	if c != '\'' && c != '"' && c != '`' {
+		return true
+	}
+	kind, _ := d.languageFor(d.path)
+	switch kind {
+	case plainCode, markdown:
+		return false
+	case jsCode, tsCode, jsxCode, tsxCode:
+		return true
+	case jsonCode:
+		return c == '"' || c == '\'' && strings.EqualFold(filepath.Ext(d.path), ".json5")
+	case vbCode, vbaCode, lispCode, clojureCode, swiftCode, gleamCode:
+		return c == '"'
+	case pascalCode:
+		return c == '\''
+	}
+	return c != '`' || languages[kind].flags&backtick != 0
+}
+
 func fenceKind(tag []byte) syntaxKind {
 	var lower [32]byte
 	if len(tag) > len(lower) {

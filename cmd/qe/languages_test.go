@@ -187,6 +187,50 @@ func TestLanguageDetection(t *testing.T) {
 	}
 }
 
+func TestLiteralQuotesInProse(t *testing.T) {
+	for _, path := range []string{"README.md", "notes.markdown", "article.mdx", "notes.txt", "log.unknown", "README"} {
+		t.Run(path, func(t *testing.T) {
+			d := &document{path: path, carets: []cursor{point(0)}}
+			for i := 1; i <= 3; i++ {
+				d.typeText("`", true)
+				if got := contents(d.root); got != strings.Repeat("`", i) || d.main() != point(i) {
+					t.Fatalf("backtick %d produced %q at %v", i, got, d.main())
+				}
+			}
+			d.set(point(0))
+			d.typeText("`", true)
+			if got := contents(d.root); got != "````" {
+				t.Fatal("skipped an existing backtick", got)
+			}
+			d.carets = []cursor{{0, 1}, {2, 3}}
+			d.typeText("'", true)
+			d.typeText("\"", true)
+			if got := contents(d.root); got != "'\"`'\"`" {
+				t.Fatalf("multiple cursors produced %q", got)
+			}
+		})
+	}
+}
+
+func TestQuotePairingByLanguage(t *testing.T) {
+	for _, tc := range []struct{ file, pairs string }{
+		{"main.go", "'\"`"}, {"app.tsx", "'\"`"}, {"app.js", "'\"`"},
+		{"main.py", "'\""}, {"data.json", "\""}, {"data.json5", "'\""},
+	} {
+		for _, quote := range []string{"'", "\"", "`"} {
+			d := &document{path: tc.file, carets: []cursor{point(0)}}
+			d.typeText(quote, true)
+			want := quote
+			if strings.Contains(tc.pairs, quote) {
+				want += quote
+			}
+			if got := contents(d.root); got != want || d.main() != point(1) {
+				t.Errorf("%s got %q at %v, want %q at 1", tc.file, got, d.main(), want)
+			}
+		}
+	}
+}
+
 // Include incomplete delimiters and cut-off identifiers from a scrolled
 // viewport. Every token must advance without splitting UTF-8.
 func TestLanguageTokenProgress(t *testing.T) {

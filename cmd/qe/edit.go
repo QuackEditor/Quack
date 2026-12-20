@@ -264,7 +264,7 @@ func (d *document) applyCarets(ops []change, typing bool) {
 	}
 }
 
-func (d *document) typeText(s string, pair bool) {
+func (d *document) typeText(s string, typing bool) {
 	if d.binary() {
 		return
 	}
@@ -272,9 +272,11 @@ func (d *document) typeText(s string, pair bool) {
 	ops := make([]change, 0, len(d.carets))
 	back := 0
 	auto := false
-	if pair && len(s) == 1 && len(d.carets) > 1 {
-		if i := strings.Index("([{'\"\x60", s); i >= 0 {
-			end := string(")]}'\"\x60"[i])
+	const openers, closers = "([{'\"\x60", ")]}'\"\x60"
+	pair := typing && len(s) == 1 && d.canPair(s[0])
+	if pair && len(d.carets) > 1 {
+		if i := strings.Index(openers, s); i >= 0 {
+			end := string(closers[i])
 			for _, c := range d.carets {
 				ops = append(ops, change{c.lo(), c.hi(), s + string(t.read(c.lo(), c.hi())) + end})
 			}
@@ -285,14 +287,13 @@ func (d *document) typeText(s string, pair bool) {
 			return
 		}
 	}
-	if pair && len(s) == 1 && len(d.carets) == 1 {
+	if pair && len(d.carets) == 1 {
 		c := d.main()
-		const closers = ")]}'\"\x60"
 		if c.empty() && strings.Contains(closers, s) && t.at(c.Head) == s[0] {
 			d.set(point(c.Head + 1))
 			return
 		}
-		if i := strings.Index("([{'\"\x60", s); i >= 0 {
+		if i := strings.Index(openers, s); i >= 0 {
 			end := string(closers[i])
 			if !c.empty() || c.Head == t.len() || strings.ContainsRune(" \t\r\n)}],;", rune(t.at(c.Head))) {
 				auto = c.empty()
@@ -319,7 +320,7 @@ func (d *document) typeText(s string, pair bool) {
 		}
 		ops = append(ops, change{c.lo(), c.hi(), text})
 	}
-	d.applyCarets(ops, pair && back == 0 && s != "\n")
+	d.applyCarets(ops, typing && back == 0 && s != "\n")
 	if back > 0 {
 		d.set(point(d.main().Head - back))
 		if auto {

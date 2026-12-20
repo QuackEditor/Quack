@@ -50,6 +50,15 @@ func (a *app) openCommands() {
 			p.all = append(p.all, c)
 		}
 	}
+	if a.prefs.EnableLSP {
+		p.all = append(p.all, command{name: "Disable LSP", id: toggleLSP})
+		if a.remote == nil && d != nil && !d.binary() {
+			p.all = append(p.all, command{name: "LSP: Go to Definition", id: lspDefinition},
+				command{name: "LSP: Hover", id: lspHover})
+		}
+	} else {
+		p.all = append(p.all, command{name: "Enable LSP", id: toggleLSP})
+	}
 	if a.prefs.customKeys() {
 		p.all = append(p.all, command{"Refresh Files", "R", ctrl, existingKey})
 	}

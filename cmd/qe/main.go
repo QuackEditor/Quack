@@ -98,6 +98,7 @@ func run(ready *os.File) error {
 	defer a.git.stop()
 	defer a.changes.stop()
 	defer a.minimap.stop()
+	defer a.stopLSP()
 	defer a.cancelScan()
 	a.git.requested = true
 	a.trace = *trace

@@ -153,6 +153,8 @@ def build(target, dest):
             raise ValueError("Invalid release version")
         flags += " -X main.appVersion=" + version
     sp.check_call(["go", "build", "-trimpath", "-ldflags", flags, "-o", exe, "./cmd/qe"])
+    helper = base / ("qe-lsp.exe" if system == "windows" else "qe-lsp")
+    sp.check_call(["go", "build", "-trimpath", "-ldflags", "-s -w", "-o", helper, "./cmd/qe-lsp"])
     docs = root
     if system == "windows":
         windows_dlls(exe, Path(os.environ["TOOLCHAIN"]), base)

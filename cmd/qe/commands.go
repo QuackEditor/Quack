@@ -106,6 +106,9 @@ const (
 	subSelectRight
 	toTabs
 	toSpaces
+	toggleLSP
+	lspDefinition
+	lspHover
 )
 
 type modifiers uint8
@@ -252,7 +255,7 @@ func (c command) available(d *document) bool {
 			return d != nil && !d.binary()
 		}
 		return d != nil
-	case matchCase, wholeWord, recentCommands, toggleLastTab, jumpHistory, lastEdit, unsavedTabs, changedFiles, pickGitFile, reopenTab, goBack, goForward, nextResult, prevResult, tabNumber, openCopied,
+	case toggleLSP, matchCase, wholeWord, recentCommands, toggleLastTab, jumpHistory, lastEdit, unsavedTabs, changedFiles, pickGitFile, reopenTab, goBack, goForward, nextResult, prevResult, tabNumber, openCopied,
 		newFile, newFolder, nextMatchingFile, prevMatchingFile, copyMatches, nextChangedFile, prevChangedFile:
 		return true
 	case pinTab, nextFind, prevFind, keepTab, revealFile, copyLocation, swapEnds, openFolder, copyPath, closeSaved:
@@ -313,6 +316,17 @@ func (a *app) runCommand(c command) {
 		return
 	}
 	switch c.id {
+	case toggleLSP:
+		p := a.prefs
+		p.EnableLSP = !p.EnableLSP
+		if p.EnableLSP {
+			a.message("LSP enabled")
+		} else {
+			a.message("LSP disabled")
+		}
+		a.applyPreferences(p, false)
+	case lspDefinition, lspHover:
+		a.askLSP(c.id)
 	case existingKey:
 		a.shortcutAction(c.event())
 	case allMatches:

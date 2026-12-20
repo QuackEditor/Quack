@@ -1,0 +1,171 @@
+// qe-lsp serves one QuEdit project over stdin/stdout. Only the most
+// recently used language server stays warm, for at most five idle minutes.
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"qe/internal/lspbridge"
+)
+
+func languageFor(name string) (language, command string, args []string) {
+	switch strings.ToLower(filepath.Ext(name)) {
+	case ".go":
+		return "go", "gopls", nil
+	case ".rs":
+		return "rust", "rust-analyzer", nil
+	case ".py", ".pyi", ".pyw":
+		return "python", "pyright-langserver", []string{"--stdio"}
+	case ".c":
+		return "c", "clangd", nil
+	case ".h", ".cc", ".cpp", ".cxx", ".hh", ".hpp", ".hxx":
+		return "cpp", "clangd", nil
+	case ".ts", ".mts", ".cts":
+		language = "typescript"
+	case ".tsx":
+		language = "typescriptreact"
+	case ".js", ".mjs", ".cjs":
+		language = "javascript"
+	case ".jsx":
+		language = "javascriptreact"
+	default:
+		return "", "", nil
+	}
+	if _, err := exec.LookPath("typescript-language-server"); err != nil {
+		if _, err := exec.LookPath("tsc"); err == nil {
+			return language, "tsc", []string{"--lsp", "--stdio"}
+		}
+	}
+	return language, "typescript-language-server", []string{"--stdio"}
+}
+
+type project struct {
+	root   string
+	active *server
+}
+
+func (p *project) close() {
+	if p.active != nil {
+		p.active.close()
+		p.active = nil
+	}
+}
+
+func (p *project) query(ctx context.Context, q lspbridge.Request) (r lspbridge.Reply, err error) {
+	if !filepath.IsLocal(q.Name) || len(q.Text) > lspbridge.MaxDocument || q.Offset < 0 || q.Offset > len(q.Text) || !utf8.ValidString(q.Text[:q.Offset]) {
+		return r, errors.New("invalid draft or cursor")
+	}
+	if q.Action != lspbridge.Definition && q.Action != lspbridge.Hover {
+		return r, errors.New("unsupported action")
+	}
+	language, command, args := languageFor(q.Name)
+	if command == "" {
+		return r, errors.New("no language server configured for this file type")
+	}
+	starting := p.active == nil || p.active.cmd.Args[0] != command
+	if starting {
+		p.close()
+		folder := map[string]string{"uri": fileURI(p.root), "name": filepath.Base(p.root)}
+		p.active, err = startServer(command, args, folder)
+		if err != nil {
+			return r, fmt.Errorf("cannot start %s · check PATH", command)
+		}
+	}
+	// A stalled server may block a write, even before we start waiting
+	// for its response. A cancelled query discards this session.
+	cmd := p.active.cmd
+	stop := context.AfterFunc(ctx, func() { terminate(cmd) })
+	defer stop()
+	if starting {
+		if err = p.active.initialize(ctx); err != nil {
+			p.close()
+			if command == "tsc" {
+				return r, errors.New("install typescript-language-server or TypeScript 7+")
+			}
+			return r, err
+		}
+	}
+	uri := fileURI(filepath.Join(p.root, q.Name))
+	if err = p.active.syncDraft(uri, language, q.Text); err != nil {
+		p.close()
+		return r, err
+	}
+	result, err := p.active.lookup(ctx, "textDocument/"+q.Action, map[string]any{
+		"textDocument": map[string]string{"uri": uri},
+		"position":     endPosition(q.Text[:q.Offset]),
+	}, starting && language == "rust")
+	if err != nil {
+		p.close()
+		return r, err
+	}
+	if q.Action == lspbridge.Definition {
+		r.Definitions, err = definitions(p.root, result)
+	} else {
+		r.Hover, err = hover(result)
+	}
+	return r, err
+}
+
+func (p *project) serve(in io.Reader, out io.Writer, idle time.Duration) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	defer p.close()
+	requests := make(chan lspbridge.Request)
+	// Keep watching stdin during a slow initialize or query. Closing the
+	// editor or disabling LSP closes the pipe and cancels that work.
+	go func() {
+		defer cancel()
+		dec := json.NewDecoder(in)
+		for {
+			var q lspbridge.Request
+			if dec.Decode(&q) != nil {
+				return
+			}
+			select {
+			case requests <- q:
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+	enc := json.NewEncoder(out)
+	for {
+		timer := time.NewTimer(idle)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return
+		case <-timer.C:
+			return
+		case q := <-requests:
+			timer.Stop()
+			r, err := p.query(ctx, q)
+			if err != nil {
+				r.Error = err.Error()
+			}
+			if enc.Encode(r) != nil {
+				return
+			}
+		}
+	}
+}
+
+func main() {
+	root, err := os.Getwd()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	p := project{root: root}
+	p.serve(os.Stdin, os.Stdout, 5*time.Minute)
+}

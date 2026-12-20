@@ -57,6 +57,7 @@ These shortcuts use **Regular** mode.
 
 - 🔎 Press `Ctrl+Shift+F` to search the project, including unsaved drafts, or right-click a folder to search just there. Toggle **Match Case** or **Whole Word** and press `F4` for the next match. In a file, use `Ctrl+Shift+H` to replace only within a selection.
 - 🧭 Press `Ctrl+P` and type `@name` to jump to a declaration in the current draft. Go back with `Alt+Left` or jump to your last edit with `Ctrl+Shift+Backspace`.
+- 🔍 Use [language servers](docs/guide.md#language-servers) to jump to definitions and inspect types on demand. Turn on **Enable LSP** in Settings or the command palette. It’s off by default.
 - ✍️ Add cursors with `Alt+click` or `Ctrl+D`, select a column with `Alt+Shift+drag` or split selected lines with `Ctrl+Shift+L`. There’s no fixed cursor limit. Undo a selection change with `Ctrl+Shift+U`.
 - 🧩 Complete a word with `Ctrl+Space` or press Tab to move through [snippet fields](docs/guide.md#symbols-snippets-and-macros). Record a macro once and replay it in any keyboard mode.
 - 🔀 [Compare a draft](docs/guide.md#comparing-text) with its last save, another file or an open tab. [Restore one Git change](docs/guide.md#git-changes-in-the-gutter) from the last commit or staging area without touching the saved file or index.
@@ -157,6 +158,8 @@ tar -xzf quedit-linux-amd64.tar.gz
 mkdir -p "$HOME/.local/bin"
 install -m 755 quedit/qe "$HOME/.local/bin/qe"
 ```
+
+For optional [language server support](docs/guide.md#language-servers), also run `install -m 755 quedit/qe-lsp "$HOME/.local/bin/qe-lsp"` if the archive includes it.
 
 To run `qe` from any folder, add this line to `~/.profile` for sh or ksh, `~/.bashrc` for Bash, or `~/.zshrc` for Zsh.
 

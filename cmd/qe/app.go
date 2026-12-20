@@ -85,16 +85,17 @@ type app struct {
 	until, checkpoint          time.Time
 	paint, quit, focused       bool
 	trace                      bool
+	suppressText               bool
+	hexHigh                    byte // first hex digit, waiting for its pair
 	opened                     time.Time
 	target                     *pendingJump
 	lastFind                   string
 	lastHex                    bool
 	finder                     findState
 	scanning                   *fileScan
+	lsp                        *lspClient
 	nav                        navigation
 	picker                     *commandPalette
-	suppressText               bool
-	hexHigh                    byte // first hex digit, waiting for its pair
 }
 
 func (a *app) rebuild() {

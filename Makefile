@@ -1,6 +1,12 @@
 VERSION ?= dev
 
-qe: $(wildcard cmd/qe/*.go cmd/qe/*.h cmd/qe/*.c cmd/qe/*.m) cmd/qe/qe.svg cmd/qe/ssh.py go.mod go.sum Makefile
+.PHONY: all
+all: qe qe-lsp
+
+qe-lsp: $(wildcard cmd/qe-lsp/*.go internal/lspbridge/*.go) go.mod Makefile
+	go build -trimpath -ldflags="-s -w" -o qe-lsp ./cmd/qe-lsp
+
+qe: $(wildcard internal/lspbridge/*.go cmd/qe/*.go cmd/qe/*.h cmd/qe/*.c cmd/qe/*.m) cmd/qe/qe.svg cmd/qe/ssh.py go.mod go.sum Makefile
 	go build -trimpath -ldflags="-s -w -X main.appVersion=$(VERSION)" -o qe ./cmd/qe
 
 .PHONY: install-desktop test

@@ -21,6 +21,7 @@ type preferences struct {
 	MinimapWidth                                  int
 	ScrollSpeed, SmoothFactor, AdaptivePower      float64
 	OverscrollBounce, ScrollPastEnd               bool
+	EnableLSP                                     bool `json:",omitempty"`
 }
 
 func defaults() preferences {
@@ -167,6 +168,9 @@ func (a *app) applyPreferences(p preferences, reset bool) {
 		a.hexHigh = 0
 		a.suppressText = false
 	}
+	if old.EnableLSP && !p.EnableLSP {
+		a.stopLSP()
+	}
 	a.prefs = p
 	a.palette = themeFor(p.Theme)
 	a.setFontBase(p.FontSize)
@@ -176,9 +180,14 @@ func (a *app) applyPreferences(p preferences, reset bool) {
 	if reset || p.FontFile != old.FontFile || p.FontSize != old.FontSize || p.LineHeight != old.LineHeight {
 		a.fonts()
 	}
-	a.settings.problem = ""
+	var problem string
 	if err := p.save(); err != nil {
-		a.settings.problem = "Could not save settings · " + err.Error()
+		problem = "Could not save settings · " + err.Error()
+	}
+	if a.settings != nil {
+		a.settings.problem = problem
+	} else if problem != "" {
+		a.message(problem)
 	}
 	a.paint = true
 }

@@ -4,7 +4,7 @@ QuEdit is a small Go code editor for [Linux, macOS, Windows, FreeBSD, NetBSD and
 
 ## Build and run
 
-The editor and its tests live in [cmd/qe](../cmd/qe). On Linux, run `make` from the repository root to build `./qe`, or use `go run ./cmd/qe .` to open the current folder directly.
+The editor and its tests live in [cmd/qe](../cmd/qe). On Linux, run `make` to build `./qe` and the optional [language server helper](#language-servers) `./qe-lsp`. Use `make qe` to build just the editor or `go run ./cmd/qe .` to open the current folder directly.
 
 For a Linux build, use Go 1.21 or newer with cgo, a C compiler, pkg-config, SDL2, X11, Xext, XInput, HarfBuzz and FreeType development headers, OpenGL 3.3 and ripgrep. On Ubuntu with Go already installed, the build and run commands are
 
@@ -297,6 +297,27 @@ Horizontal scrolling uses the widest line in the document, even when that line i
 
 Drag the divider to resize the sidebar. A blue dot marks an unsaved tab. Project search starts with case-sensitive literal text. It follows ripgrep's default ignore rules for disk files and searches open text drafts directly, including those in ignored files. Refine the query if it reaches 3,000 matches. Quick open uses a subsequence match on file paths.
 
+### Language servers
+
+LSP is off by default. Put `qe-lsp` beside `qe` or on your `PATH`. Install the server you need separately and make sure QuEdit can find it on `PATH`. Use language servers only in trusted projects. Some servers run project build scripts or load plugins.
+
+| Files | Server |
+| --- | --- |
+| Go | `gopls` |
+| TypeScript and JavaScript, including JSX and TSX | `typescript-language-server --stdio` with TypeScript, or `tsc --lsp --stdio` with TypeScript 7 or later if the first command is absent |
+| Rust | `rust-analyzer` |
+| Python | `pyright-langserver --stdio` |
+| C and C++ | `clangd` |
+
+Open the local project folder, then choose **Enable LSP** in Settings or the command palette (`Ctrl+Shift+P`). Put the cursor on a symbol and run either command from the palette.
+
+- **LSP: Go to Definition** jumps to a definition inside the project. Pick a location if several match. Use `Alt+Left` to go back.
+- **LSP: Hover** shows type information and documentation. Type to filter the lines, press Enter to copy the full text or press Esc to dismiss.
+
+Only these commands start the helper and send the active UTF-8 draft (up to 8 MiB), including unsaved edits. Save changes in other files before looking them up. The first request can take time while the server indexes the project. Press Esc to cancel. Ordinary typing, highlighting and word completion work as before.
+
+The helper keeps one server at a time and exits after five minutes without a request. **Disable LSP**, **Reset defaults** and quitting the editor also stop the helper and its server. The setting is saved across launches.
+
 ### Symbols, snippets and macros
 
 Choose **Go to Symbol** or type `@` in Quick Open. Type part of a name, press Enter to jump, then Alt+Left to return. The list comes from the current draft. QuEdit recognizes common declarations in Go, JavaScript, TypeScript, JSX, TSX, Python and Rust, plus Markdown headings. Other languages use general patterns. Unusual syntax and multiline declarations can be missed.
@@ -360,6 +381,8 @@ QuEdit runs comparisons in the background. For tracked files larger than 32 MiB,
 **[Keyboard mode](#keyboard-mode)** switches between Regular, Vim and Emacs.
 
 Click the gear beside Minimize or press `Ctrl+,` to open Settings. Pick QuEdit, Monokai, Nord or Daylight and preview the font, size and line height. You can also toggle line numbers and the current line highlight. Press `Esc` or click **Back to editor** to resume editing.
+
+**[Enable LSP](#language-servers)** adds on-demand definition and hover commands. It’s off by default.
 
 **Indent guides** draw a vertical line for each indentation level using the file's tab size. They follow spaces and tabs and continue across short gaps. QuEdit estimates nesting from whitespace and looks at most eight lines and 512 bytes in either direction to bridge empty lines.
 

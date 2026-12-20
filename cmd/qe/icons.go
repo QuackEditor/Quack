@@ -29,7 +29,7 @@ const (
 	iconMinus
 	iconDeletion
 	iconBranch
-	iconFilter
+	iconGitDiff
 	iconNewFile
 	iconNewFolder
 	iconRename
@@ -109,7 +109,7 @@ func iconMask(id symbol, dpi scale) *image.Alpha {
 	pen := 1.45 * s
 	center := float64(size / 2)
 	switch id {
-	case iconFile, iconMaximize, iconMinimize, iconRestore, iconNewFile, iconNewFolder, iconFolder, iconDuplicate, iconClipboard, iconTrash, iconSave, iconSaveAll:
+	case iconFile, iconGitDiff, iconMaximize, iconMinimize, iconRestore, iconNewFile, iconNewFolder, iconFolder, iconDuplicate, iconClipboard, iconTrash, iconSave, iconSaveAll:
 		// Align the edges of straight strokes to whole device pixels.
 		pen = math.Max(1, math.Round(1.15*s))
 		center += math.Mod(pen, 2) / 2
@@ -258,8 +258,11 @@ func iconMask(id symbol, dpi scale) *image.Alpha {
 				return math.Abs(math.Hypot(x-x0, y-y0)-1.9*s) - pen/2
 			})
 		}
-	case iconFilter:
-		stroke(-7, -5, 7, -5, 2, 1, 2, 5, -2, 7, -2, 1, -7, -5)
+	case iconGitDiff:
+		stroke(-6, -6, -5, -7, 5, -7, 6, -6, 6, 6, 5, 7, -5, 7, -6, 6, -6, -6)
+		stroke(-2.5, -2, 2.5, -2)
+		stroke(0, -4.5, 0, 0.5)
+		stroke(-2.5, 3.5, 2.5, 3.5)
 	case iconPlus, iconMinus:
 		stroke(-5, 0, 5, 0)
 		if id == iconPlus {

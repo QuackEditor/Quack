@@ -110,7 +110,7 @@ func TestGitTreeStatusButtonAndRefresh(t *testing.T) {
 	// and release when the editor has no document.
 	a.scale, a.palette = 1, &themes[0]
 	a.full()
-	a.icons[iconBranch], a.icons[iconFilter] = box{w: 20, h: 20}, box{w: 20, h: 20}
+	a.icons[iconBranch], a.icons[iconGitDiff] = box{w: 20, h: 20}, box{w: 20, h: 20}
 	a.disks[5] = box{w: 10, h: 10}
 	a.small.glyphs = make(map[rune]glyph)
 	for r := ' '; r <= '~'; r++ {

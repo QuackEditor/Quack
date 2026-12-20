@@ -61,13 +61,12 @@ func installLauncher() error {
 	case !strings.Contains(string(data), "\n"+launcherMarker+"\n"):
 		return fmt.Errorf("%s already belongs to another launcher", path)
 	}
-	escape := strings.NewReplacer(`\`, `\\\\`, `"`, `\\"`, "$", `\\$`, "`", "\\\\`", "%", "%%")
 	entry := fmt.Sprintf(`[Desktop Entry]
 Type=Application
 Name=QuEdit
 GenericName=Text Editor
 Comment=Edit a file or project in QuEdit
-Exec="%s" %%f
+Exec=%s %%f
 Path=%s
 Icon=qe
 Terminal=false
@@ -75,7 +74,7 @@ Categories=Development;
 Keywords=qe;code;editor;
 StartupWMClass=qe
 %s
-`, escape.Replace(exe), strings.ReplaceAll(filepath.Dir(exe), `\`, `\\`), launcherMarker)
+`, desktopExec(exe), strings.ReplaceAll(filepath.Dir(exe), `\`, `\\`), launcherMarker)
 	write := func(name, text string) error {
 		return atomicWrite(name, 0644, func(w io.Writer) error {
 			_, err := io.WriteString(w, text)
@@ -86,4 +85,14 @@ StartupWMClass=qe
 		return err
 	}
 	return write(path, entry)
+}
+
+func desktopExec(exe string) string {
+	// BleachBit treats quotes around a plain executable path as literal bytes.
+	// Keep quoting paths that require escaping in desktop entries.
+	if strings.ContainsAny(exe, " \t\n\r\"'\\><~|&;$*`?#()%") {
+		escape := strings.NewReplacer(`\`, `\\\\`, `"`, `\\"`, "$", `\\$`, "`", "\\\\`", "%", "%%")
+		exe = `"` + escape.Replace(exe) + `"`
+	}
+	return exe
 }

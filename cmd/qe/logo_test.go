@@ -74,3 +74,15 @@ func TestWindowIcon(t *testing.T) {
 		}
 	}
 }
+
+func TestDesktopExec(t *testing.T) {
+	for path, want := range map[string]string{
+		"/home/user/.local/bin/qe": "/home/user/.local/bin/qe",
+		"/media/My Drive/qe":       `"/media/My Drive/qe"`,
+		"/media/100%/qe":           `"/media/100%%/qe"`,
+	} {
+		if got := desktopExec(path); got != want {
+			t.Errorf("desktopExec(%q) = %q, want %q", path, got, want)
+		}
+	}
+}

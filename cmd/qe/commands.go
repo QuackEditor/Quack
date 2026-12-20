@@ -70,6 +70,8 @@ const (
 	replaceSelection
 	pickerChoice
 	findHex
+	copyToFile
+	moveToFile
 	recentCommands
 	toggleLastTab
 	pinTab
@@ -192,6 +194,8 @@ var commands = []command{
 	{"Search Jump History", "", 0, jumpHistory},
 	{"Switch Between Source and Test", "", 0, switchTest},
 	{"Complete Nearby Word", "Space", ctrl, completeWord},
+	{"Copy Selection to New File", "", 0, copyToFile},
+	{"Move Selection to New File", "", 0, moveToFile},
 }
 
 func (c command) event() event {
@@ -305,6 +309,8 @@ func (a *app) runCommand(c command) {
 		a.switchTest()
 	case completeWord:
 		a.completeWord()
+	case copyToFile, moveToFile:
+		a.selectionToFile(c.id == moveToFile)
 	case tabNumber:
 		n, _ := strconv.Atoi(c.key)
 		a.switchTab(n - 1)

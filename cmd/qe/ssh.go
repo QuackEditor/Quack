@@ -243,13 +243,13 @@ func (r *sshProject) call(q sshRequest, dst io.Writer, src *tree) (sshReply, err
 			} else {
 				_, err = io.CopyN(dst, c.out, v.Size)
 			}
-		case "save":
+		case "save", "newContent":
 			w := bufio.NewWriterSize(c.in, 64<<10)
 			if err = src.stream(w); err == nil {
 				err = w.Flush()
 			}
 		}
-		if err == nil && (q.Op == "read" || q.Op == "save") {
+		if err == nil && (q.Op == "read" || q.Op == "save" || q.Op == "newContent") {
 			v, err = c.reply()
 		}
 	}

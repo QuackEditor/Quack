@@ -88,7 +88,7 @@ def save(parent, base, q):
             raise ValueError("Remote file changed · Ctrl+R to reload and recover edits")
         return st
 
-    old = check()
+    old = None if q["Op"] == "newContent" else check()
     tmp = ".qe-" + os.urandom(12).hex()
     fd = os.open(tmp, os.O_WRONLY | os.O_EXCL | os.O_CREAT, 0o600, dir_fd=parent)
     try:
@@ -100,12 +100,17 @@ def save(parent, base, q):
                 # The remaining upload is binary data, never another request.
                 raise EOFError(str(e)) from e
             f.flush()
-            if os.geteuid() == 0:
+            if old and os.geteuid() == 0:
                 os.fchown(fd, old.st_uid, old.st_gid)
-            os.fchmod(fd, old.st_mode & 0o777)
+            if old:
+                os.fchmod(fd, old.st_mode & 0o777)
             os.fsync(fd)
-        check()
-        os.replace(tmp, base, src_dir_fd=parent, dst_dir_fd=parent)
+        if old:
+            check()
+            os.replace(tmp, base, src_dir_fd=parent, dst_dir_fd=parent)
+        else:
+            os.link(tmp, base, src_dir_fd=parent, dst_dir_fd=parent)
+            os.unlink(tmp, dir_fd=parent)
     except BaseException:
         os.unlink(tmp, dir_fd=parent)
         raise
@@ -204,7 +209,7 @@ def handle(q):
                 if metadata(os.fstat(f.fileno())) != before:
                     raise ValueError("Remote file changed during download")
                 send(**before)
-        elif op == "save":
+        elif op in ("save", "newContent"):
             save(parent, base, q)
         elif op == "newFolder":
             os.mkdir(base, dir_fd=parent)

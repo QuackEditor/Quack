@@ -9,6 +9,7 @@ import (
 
 // The edit row is visual only. It never becomes a path in entries.
 type treeNaming struct {
+	transfer   *selectionTransfer
 	path       string // Original row, or "." for empty space.
 	parent     string // Folder that will contain the confirmed name.
 	row, depth int

@@ -42,7 +42,9 @@ func (a *app) finishCreate() error {
 	path := filepath.Join(a.root, name)
 	var err error
 	folder := a.dialog == "newFolder"
-	if a.remote != nil {
+	if transfer := a.naming.transfer; transfer != nil {
+		err = a.createSelection(name, transfer)
+	} else if a.remote != nil {
 		_, err = a.remote.call(sshRequest{Op: a.dialog, Name: filepath.ToSlash(name)}, nil, nil)
 	} else if folder {
 		err = os.Mkdir(path, 0777)
@@ -96,4 +98,64 @@ func (a *app) closeSavedTabs() {
 		a.startCheckpoint()
 		a.checkpoint = time.Time{}
 	}
+}
+
+type selectionTransfer struct {
+	doc     *document
+	version uint64
+	sel     cursor
+	move    bool
+}
+
+func (a *app) selectionToFile(move bool) {
+	d := a.doc()
+	if len(d.carets) != 1 || d.main().empty() {
+		a.message("Select one range to create a file")
+		return
+	}
+	a.beginNaming("newFile", entry{name: filepath.Dir(a.activeName()), dir: true})
+	if a.naming != nil {
+		a.naming.transfer = &selectionTransfer{d, d.version, d.main(), move}
+	}
+}
+
+// Publish a fully written file with an exclusive hard link. A late name
+// collision must preserve both the existing destination and the selection.
+func (a *app) createSelection(name string, tr *selectionTransfer) error {
+	d, c := a.doc(), tr.sel
+	if d != tr.doc || d.version != tr.version || d.main() != c {
+		return errors.New("Selection changed")
+	}
+	_, rest := d.root.split(c.lo())
+	data, _ := rest.split(c.hi() - c.lo())
+	var err error
+	if a.remote != nil {
+		_, err = a.remote.call(sshRequest{Op: "newContent", Name: filepath.ToSlash(name), Size: data.len()}, nil, data)
+	} else {
+		path := filepath.Join(a.root, name)
+		f, e := os.CreateTemp(filepath.Dir(path), ".qe-*")
+		if e != nil {
+			return e
+		}
+		defer os.Remove(f.Name())
+		err = data.stream(f)
+		if err == nil {
+			err = f.Sync()
+		}
+		if e = f.Close(); err == nil {
+			err = e
+		}
+		if err == nil {
+			err = os.Link(f.Name(), path)
+		}
+	}
+	if err != nil {
+		return err
+	}
+	a.keepPreview()
+	if tr.move {
+		d.apply([]change{{c.lo(), c.hi(), ""}}, false)
+		a.editDone()
+	}
+	return nil
 }

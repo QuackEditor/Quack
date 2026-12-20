@@ -94,3 +94,28 @@ func TestRectangleIndent(t *testing.T) {
 		t.Fatal(contents(d.root))
 	}
 }
+
+func TestCursorHistoryActions(t *testing.T) {
+	a := previewApp(t)
+	a.open("a.go")
+	d := a.doc()
+	d.root = tiny("a(b)c\n12345\n")
+	for _, action := range []func(){
+		func() { press(a, "A", ctrl) },
+		func() { press(a, "L", ctrl) },
+		func() { press(a, "Down", ctrl|alt) },
+		func() { a.jumpBracket(false) },
+		func() { a.gotoPosition(2, 2) },
+		func() { a.searchFile("123", false) },
+	} {
+		d.set(point(1))
+		action()
+		if d.main() == point(1) && len(d.carets) == 1 {
+			t.Fatal("action did not move")
+		}
+		press(a, "U", ctrl|shift)
+		if len(d.carets) != 1 || d.main() != point(1) {
+			t.Fatal(d.carets)
+		}
+	}
+}

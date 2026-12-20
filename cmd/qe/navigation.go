@@ -98,6 +98,7 @@ func (a *app) restoreLocation(p location, permanent bool) bool {
 		a.keepPreview()
 	}
 	// The disk version may have changed since this position was saved.
+	d.rememberSelection()
 	d.set(cursor{d.boundary(p.caret.Anchor), d.boundary(p.caret.Head)})
 	d.row, d.col = p.row, p.col
 	a.reveal()

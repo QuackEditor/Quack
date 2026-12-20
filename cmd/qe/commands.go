@@ -490,6 +490,7 @@ func (a *app) runCommand(c command) {
 		a.jumpBracket(c.id == selectBrackets)
 	case removeCursor:
 		if len(d.carets) > 1 {
+			d.rememberSelection()
 			d.carets = d.carets[:len(d.carets)-1]
 			a.reveal()
 		}
@@ -501,7 +502,11 @@ func (a *app) runCommand(c command) {
 		case insertAbove, insertBelow:
 			err = d.insertLine(c.id == insertAbove)
 		case addAbove, addBelow:
+			d.rememberSelection()
 			err = d.addCursor(c.id == addAbove)
+		case selectLines:
+			d.rememberSelection()
+			err = d.lineCommand(c.id)
 		case splitSelection:
 			d.rememberSelection()
 			err = d.splitLines()
@@ -676,6 +681,7 @@ func (a *app) jumpBracket(inside bool) {
 		}
 		return func() {
 			defer a.remember(a.location())
+			d.rememberSelection()
 			d.carets = cs
 			a.reveal()
 		}

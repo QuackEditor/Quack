@@ -596,7 +596,6 @@ func (a *app) shortcutAction(e event) {
 	if d.binary() {
 		switch {
 		case e.ctrl && k == "A":
-			d.rememberSelection()
 			d.set(cursor{0, d.root.len()})
 		case e.ctrl && (k == "Z" || k == "Y"):
 			version := d.version
@@ -628,6 +627,7 @@ func (a *app) shortcutAction(e event) {
 	if e.ctrl {
 		switch k {
 		case "A":
+			d.rememberSelection()
 			a.target = nil
 			d.set(cursor{0, d.root.len()})
 		case "Z", "Y":

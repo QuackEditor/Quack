@@ -150,6 +150,7 @@ func (a *app) searchFile(query string, reverse bool) {
 		if vim {
 			hit = point(hit.Anchor)
 		}
+		d.rememberSelection()
 		d.set(hit)
 	})
 }

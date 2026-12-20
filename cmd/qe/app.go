@@ -605,6 +605,7 @@ func (a *app) jump(i int) {
 		a.message("Match changed · refreshing")
 		return
 	}
+	d.rememberSelection()
 	d.set(selection)
 	if d.binary() {
 		a.reveal()

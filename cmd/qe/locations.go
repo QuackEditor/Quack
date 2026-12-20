@@ -121,6 +121,7 @@ func (a *app) land(target jumpTarget) {
 			row := clamp(target.line-1, 0, d.root.lines()-1)
 			at = d.root.offset(row, target.column-1, d.indent.size())
 		}
+		d.rememberSelection()
 		d.set(point(d.boundary(at)))
 		d.row = position(max(0, d.root.prefix(d.main().Head).lines-a.visibleRows()/3))
 	}

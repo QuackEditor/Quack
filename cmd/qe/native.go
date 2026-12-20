@@ -439,10 +439,10 @@ func clipboard() string {
 	defer C.SDL_free(unsafe.Pointer(s))
 	return C.GoString(s)
 }
-func copyText(text string) {
+func copyText(text string) bool {
 	s := C.CString(text)
 	defer C.free(unsafe.Pointer(s))
-	C.SDL_SetClipboardText(s)
+	return C.SDL_SetClipboardText(s) == 0
 }
 func sdlError() error { return errors.New(C.GoString(C.SDL_GetError())) }
 

@@ -567,17 +567,12 @@ func (a *app) key(e event) {
 		case "Z", "Y":
 			d.history(e.shift || k == "Y")
 		case "C", "X":
-			text := d.selection()
-			if text != "" {
-				copyText(text)
-				if k == "X" {
-					d.typeText("", false)
-				}
+			if err := d.copyOrCut(k == "X", copyText); err != nil {
+				a.notify(iconWarning, err.Error())
 			}
 		case "V":
-			text := strings.ReplaceAll(clipboard(), "\r\n", "\n")
-			if text != "" {
-				d.typeText(strings.ReplaceAll(text, "\n", d.eol), false)
+			if err := d.paste(clipboard(), e.shift); err != nil {
+				a.notify(iconWarning, err.Error())
 			}
 		case "D":
 			if err := d.nextOccurrence(); err != nil {

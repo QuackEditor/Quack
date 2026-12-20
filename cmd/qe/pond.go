@@ -65,7 +65,7 @@ type pond struct {
 	mouse        pondPointer
 	upper, lower pondBank
 	corner       [3]pondOffset
-	dragon       pondFlight
+	dragon       dragonFlight
 	flies        [5]pondFlight
 }
 
@@ -165,15 +165,10 @@ func (p *pond) ripples(x, y, inner, outer, t float64, c ink) {
 	}
 }
 
-// The dragonfly glides, hovers, then turns back towards its next pass.
 // Each wing swings around its root rather than scaling the whole insect.
 func (p *pond) dragonfly(w, air, s, t float64, body, wings ink) {
 	s = min(s, air/112)
-	phase := .34*t + .42*math.Sin(.63*t)
-	x := w*.617 + 78*s*math.Sin(phase)
-	y := air*.53 + s*(13*math.Cos(.97*t)+4*math.Sin(2.1*t))
-	x, y = p.dragon.evade(&p.mouse, flightLane{w * .22, 0, w * .8, air}, x, y, 34*s)
-	angle := -math.Pi/2 + 1.12*math.Cos(phase) + .12*math.Sin(t)
+	x, y, angle := p.dragon.glide(&p.mouse, w, air, s, t)
 	sn, cs := math.Sincos(angle)
 	p.add(x-15*s*cs, y-15*s*sn, 16*s, pondTail, angle, body)
 	// All four wings share the same stroke, mirrored across the body.

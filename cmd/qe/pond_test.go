@@ -146,14 +146,74 @@ func TestPondChase(t *testing.T) {
 			p.scene(a, l)
 			shape = p.shapes[i]
 			x, y := float64(shape.x)/1.7, float64(shape.y)/1.7
-			gap := 15.
-			if shape.kind != pondGlow {
-				gap = 40 // includes the wing tips
+			if x < 0 || x > 860 || y < 0 || y > 620 || y > float64(l.divider.y) && y < float64(l.list.y+l.list.h) {
+				t.Fatal("insect out of bounds", i, frame, x, y)
 			}
-			if x < 0 || x > 860 || y < 0 || y > 620 || y > float64(l.divider.y) && y < float64(l.list.y+l.list.h) ||
-				math.Hypot(x-float64(a.mx), y-float64(a.my)) < gap {
-				t.Fatal("insect caught or out of bounds", i, frame, x, y, a.mx, a.my)
+			// The dragonfly can briefly pass under the pointer as it banks.
+			if shape.kind == pondGlow && math.Hypot(x-float64(a.mx), y-float64(a.my)) < 15 {
+				t.Fatal("firefly caught", i, frame, x, y, a.mx, a.my)
 			}
+		}
+	}
+}
+
+func TestDragonflyArcs(t *testing.T) {
+	for _, size := range [][2]int{{540, 300}, {860, 620}} {
+		a := scrollApp()
+		a.welcome = &welcomeScreen{projects: make([]recentProject, recentLimit)}
+		a.w, a.h, a.scale, a.palette = size[0], size[1], 1.7, &themes[0]
+		p, l := &a.welcome.pond, a.welcomeLayout()
+		a.mx, a.my = -1, -1
+		p.scene(a, l)
+		i := 0
+		for i < len(p.shapes) && p.shapes[i].kind != pondTail {
+			i++
+		}
+		if i == len(p.shapes) {
+			t.Fatal("missing dragonfly")
+		}
+		// Track the rendered body, head and tail through an idle lap,
+		// a close pursuit and a sweep across its path.
+		const lap, pursuit, sweep = 24 * 60, 4 * 60, 2 * 60
+		var cruise, chase, turn float64
+		for frame := 0; frame < lap+pursuit+sweep; frame++ {
+			body := p.shapes[i+5]
+			switch {
+			case frame >= lap+pursuit:
+				a.mx, a.my = (frame-lap-pursuit)*a.w/sweep, l.divider.y/2
+			case frame >= lap:
+				a.mx, a.my = a.scale.logical(int(body.x)), a.scale.logical(int(body.y))
+			}
+			tail := p.shapes[i]
+			p.elapsed += pondStep
+			p.mouse.dt = pondStep.Seconds()
+			p.scene(a, l)
+			next, head := p.shapes[i+5], p.shapes[i+6]
+			dx, dy := float64(next.x-body.x), float64(next.y-body.y)
+			hx, hy := float64(head.x-next.x), float64(head.y-next.y)
+			dist := math.Hypot(dx, dy)
+			if dist == 0 || dx*hx+dy*hy < .98*dist*math.Hypot(hx, hy) {
+				t.Fatal("dragonfly slid sideways or backwards", size, frame, dx, dy, hx, hy)
+			}
+			heading := p.shapes[i]
+			dot := float64(tail.cos*heading.cos + tail.sin*heading.sin)
+			if dot < .95 {
+				t.Fatal("dragonfly snapped around", size, frame, dot)
+			}
+			if frame < lap {
+				turn += math.Atan2(float64(tail.cos*heading.sin-tail.sin*heading.cos), dot)
+				cruise += dist
+			} else if frame < lap+pursuit {
+				chase += dist
+			}
+			for _, wing := range p.shapes[i+1 : i+5] {
+				if wing.y-wing.radius < 0 || wing.y+wing.radius > float32(l.divider.y)*1.7 {
+					t.Fatal("wing outside flight area", size, frame, wing)
+				}
+			}
+		}
+		if turn < 2*math.Pi || chase/pursuit < 3*cruise/lap {
+			t.Fatal("expected a full turn and faster flight during pursuit", size, turn, chase, cruise)
 		}
 	}
 }

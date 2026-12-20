@@ -54,6 +54,13 @@ func TestPaletteScrollHit(t *testing.T) {
 	l := a.commandLayout()
 	s := l.scroll
 	x, y := l.list.x+10, l.list.y+commandHeight-1
+	if l.track.x-l.list.x-l.list.w != 5 || l.hit(l.track.x-1, y) != -1 {
+		t.Fatal("expected a gap between the rows and scrollbar")
+	}
+	bar := l.scrollbar()
+	if bar.top() != l.list.y-3 || bar.height != l.list.h+6 || bar.origin() != s.origin() || bar.limit() != s.limit() {
+		t.Fatal("scrollbar should extend past both edges without shifting the results")
+	}
 	a.mouse(event{kind: evWheel, x: x, y: y, dy: -0.25, continuous: true})
 	if s.offset() != 0 || s.destination() != 16 || !a.scrolling() {
 		t.Fatal("fractional wheel input should start a smooth scroll")

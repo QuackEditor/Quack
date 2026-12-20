@@ -198,10 +198,22 @@ func (a *app) commandLayout() commandLayout {
 	}
 	l.scroll.bound()
 	if l.scroll.limit() > 0 {
-		l.list.w -= scrollW
-		l.track = box{l.list.x + l.list.w, l.list.y, scrollW, l.list.h}
+		const gap, outset = 5, 3
+		l.track = box{l.list.x + l.list.w - scrollW, l.list.y - outset, scrollW, l.list.h + 2*outset}
+		l.list.w -= scrollW + gap
 	}
 	return l
+}
+
+// Align the arrow tips with the rows without changing the visible page
+// or the distance to the last command.
+func (l commandLayout) scrollbar() scrollList {
+	s := l.scroll
+	if l.track.w > 0 {
+		s.header, s.height = l.track.y, l.track.h
+		s.pad = l.list.y - l.track.y
+	}
+	return s
 }
 
 func (l commandLayout) hit(x, y int) int {
@@ -283,7 +295,7 @@ func (a *app) paletteMouse(e event) {
 			if l.track.has(e.x, e.y) {
 				p.keyboard = false
 				a.dragButton = e.button
-				a.startDrag(l.scroll, e.y, "commands")
+				a.startDrag(l.scrollbar(), e.y, "commands")
 			} else if field {
 				p.keyboard = true
 				a.clickInput(&p.field, l.field, e)
@@ -380,5 +392,5 @@ func (a *app) drawCommands() {
 	}
 	a.shiftY = scrollShift{}
 	a.full()
-	a.drawScrollbar(s, l.track.x+l.track.w, a.drag == "commands" || l.track.has(a.mx, a.my))
+	a.drawScrollbar(l.scrollbar(), l.track.x+l.track.w, a.drag == "commands" || l.track.has(a.mx, a.my))
 }

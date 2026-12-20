@@ -286,7 +286,7 @@ func (a *app) scrollTarget(mode string) scrollList {
 		return a.sidebarList()
 	case "commands":
 		if a.picker != nil {
-			return a.commandLayout().scroll
+			return a.commandLayout().scrollbar()
 		}
 	case "settings":
 		if a.settings != nil && !a.settings.open {

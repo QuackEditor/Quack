@@ -1056,7 +1056,7 @@ func TestScrollbarArrows(t *testing.T) {
 				a.h = 560
 				a.openCommands()
 				l := a.commandLayout()
-				s, x = l.scroll, l.track.x+scrollW/2
+				s, x = l.scrollbar(), l.track.x+scrollW/2
 			}
 			step := s.stride
 			if mode == "settings" {

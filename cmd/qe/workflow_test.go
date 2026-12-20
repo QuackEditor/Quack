@@ -205,6 +205,18 @@ func TestPreviousSession(t *testing.T) {
 }
 
 func TestProjectWindowGeometry(t *testing.T) {
+	for _, tc := range []struct {
+		scale      scale
+		area, want box
+	}{
+		{1, box{0, 0, 1920, 1080}, box{530, 230, 860, 620}},
+		{1.5, box{-1920, 24, 1920, 1080}, box{-1605, 99, 1290, 930}},
+		{1, box{0, 0, 800, 600}, box{32, 30, 736, 540}},
+	} {
+		if got := welcomeBounds(tc.scale, tc.area); got != tc.want {
+			t.Errorf("welcome bounds at %.2fx on %+v: got %+v, want %+v", tc.scale, tc.area, got, tc.want)
+		}
+	}
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	root := t.TempDir()
 	s, err := openSession(root)

@@ -394,9 +394,7 @@ func (a *app) returnToWelcome() *app {
 	if a.settings == nil && next.Font != a.Font {
 		next.fonts()
 	}
-	next.win.pointer(cursorArrow)
-	next.win.setTitle(appName)
-	next.win.initWelcome()
+	next.win.showWelcome()
 	return next
 }
 

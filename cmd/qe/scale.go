@@ -58,6 +58,13 @@ type windowGeometry struct {
 
 func (s windowGeometry) valid() bool { return s.Width > 0 && s.Height > 0 }
 
+// Size the welcome screen independently of the last project's saved frame.
+func welcomeBounds(factor scale, area box) box {
+	frame := windowGeometry{}.bounds(factor, area)
+	w, h := min(frame.w, factor.px(860)), min(frame.h, factor.px(620))
+	return box{frame.x + (frame.w-w)/2, frame.y + (frame.h-h)/2, w, h}
+}
+
 func (s windowGeometry) bounds(factor scale, area box) box {
 	if area.w <= 0 || area.h <= 0 {
 		return box{0, 0, factor.px(1190), factor.px(790)}

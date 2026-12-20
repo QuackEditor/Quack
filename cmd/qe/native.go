@@ -602,13 +602,30 @@ func (w *window) showProject(s *session) {
 			factor = scale(dpi / 96)
 		}
 	}
-	frame := s.Window.bounds(factor, displayBounds(display))
+	w.restoreFrame(s.Window.bounds(factor, displayBounds(display)))
+}
+
+func (w *window) restoreFrame(frame box) {
 	C.beginProjectX11(w.x11)
 	C.restoreProjectFrame(w.handle, C.SDL_Rect{x: C.int(frame.x), y: C.int(frame.y), w: C.int(frame.w), h: C.int(frame.h)})
 	if w.followMonitor {
 		w.updateDPI()
 	}
 	w.updateCorners()
+}
+
+func (w *window) showWelcome() {
+	w.pointer(cursorArrow)
+	w.setTitle(appName)
+	w.initWelcome()
+	display := max(0, C.SDL_GetWindowDisplayIndex(w.handle))
+	if C.SDL_GetWindowFlags(w.handle)&C.SDL_WINDOW_FULLSCREEN != 0 {
+		C.SDL_SetWindowFullscreen(w.handle, 0)
+	}
+	if w.maximized() {
+		C.SDL_RestoreWindow(w.handle)
+	}
+	w.restoreFrame(welcomeBounds(w.layoutScale, displayBounds(display)))
 }
 
 func newWindow(title string, saved windowGeometry, maximized, fullscreen, welcome bool) (*window, error) {
@@ -627,10 +644,12 @@ func newWindow(title string, saved windowGeometry, maximized, fullscreen, welcom
 		dpi = displayDPI(display)
 	}
 	factor, followMonitor := desktopScale(driver, dpi)
-	frame := saved.bounds(factor, displayBounds(display))
+	area := displayBounds(display)
+	var frame box
 	if welcome {
-		width, height := min(frame.w, factor.px(860)), min(frame.h, factor.px(620))
-		frame = box{frame.x + (frame.w-width)/2, frame.y + (frame.h-height)/2, width, height}
+		frame = welcomeBounds(factor, area)
+	} else {
+		frame = saved.bounds(factor, area)
 	}
 	width, height := frame.w, frame.h
 	flags := C.Uint32(C.SDL_WINDOW_OPENGL | C.SDL_WINDOW_RESIZABLE | C.SDL_WINDOW_ALLOW_HIGHDPI | C.SDL_WINDOW_BORDERLESS)

@@ -98,8 +98,13 @@ func TestScrollDragCursor(t *testing.T) {
 		{a.w - 6, "minimap"},
 	} {
 		a.prefs.Minimap = tc.drag != "scroll"
-		a.mouse(event{kind: evMouse, x: tc.x, y: bar + 6})
-		a.mouse(event{kind: evDown, x: tc.x, y: bar + 6, button: 1})
+		s := a.editorList()
+		if tc.drag == "sideScroll" {
+			s = a.sidebarList()
+		}
+		top, _ := s.thumb()
+		a.mouse(event{kind: evMouse, x: tc.x, y: top + 6})
+		a.mouse(event{kind: evDown, x: tc.x, y: top + 6, button: 1})
 		if a.drag != tc.drag || a.win.cursor != cursorArrow {
 			t.Fatal("missed scrollbar", tc.drag)
 		}
@@ -127,10 +132,12 @@ func TestSettingsScrollDragCursor(t *testing.T) {
 	a.settings = &settingsPage{height: 800, menu: box{80, bar + 20, 200, 90}, fonts: make([]fontChoice, 20)}
 	for _, open := range []bool{false, true} {
 		a.settings.open = open
-		x, y := a.w-6, bar+6
+		x, list := a.w-6, a.pageScroll()
 		if open {
-			x, y = 274, bar+26
+			x, list = 274, a.fontList()
 		}
+		top, _ := list.thumb()
+		y := top + 6
 		a.mouse(event{kind: evMouse, x: x, y: y})
 		grabbed := a.win.cursor
 		a.mouse(event{kind: evDown, x: x, y: y, button: 1})

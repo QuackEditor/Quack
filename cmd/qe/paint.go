@@ -58,7 +58,7 @@ type painter struct {
 	disks                      [24]box
 	lights                     map[lightProfile]box
 	tabMask, selectionMask     box
-	panelShadow                box
+	panelShadow, scrollCap     box
 	cw, lh                     int
 	list                       []quad
 	blink                      caretBlink
@@ -136,6 +136,7 @@ func (p *painter) resetAtlas() {
 	p.tabMask = box{}
 	p.selectionMask = box{}
 	p.panelShadow = box{}
+	p.scrollCap = box{}
 }
 func (p *painter) glyph(f *face, r rune) glyph {
 	if f == &p.code && uint32(r) < 128 && p.ascii[r].at.w != 0 {
@@ -188,18 +189,23 @@ func slant(src *image.Alpha) *image.Alpha {
 // The optional inverse disk supplies antialiased inside corners without
 // painting over the active line or other backgrounds.
 func diskMask(r int, withInverse bool) *image.Alpha {
-	w := 2 * r
+	return diskMaskSize(2*r, withInverse)
+}
+
+func diskMaskSize(size int, withInverse bool) *image.Alpha {
+	w := size
+	r := float64(size) / 2
 	if withInverse {
 		w *= 2
 	}
-	img := image.NewAlpha(image.Rect(0, 0, w, 2*r))
-	for y := 0; y < 2*r; y++ {
-		for x := 0; x < 2*r; x++ {
-			d := math.Hypot(float64(x-r)+0.5, float64(y-r)+0.5)
-			alpha := uint8(255 * min(1.0, max(0.0, float64(r)+0.5-d)))
+	img := image.NewAlpha(image.Rect(0, 0, w, size))
+	for y := 0; y < size; y++ {
+		for x := 0; x < size; x++ {
+			d := math.Hypot(float64(x)+0.5-r, float64(y)+0.5-r)
+			alpha := uint8(255 * min(1.0, max(0.0, r+0.5-d)))
 			img.Pix[y*w+x] = alpha
 			if withInverse {
-				img.Pix[y*w+x+2*r] = 255 - alpha
+				img.Pix[y*w+x+size] = 255 - alpha
 			}
 		}
 	}

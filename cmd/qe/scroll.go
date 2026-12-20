@@ -75,10 +75,12 @@ func (c *wheelCadence) sample(pos *position, e event, delta float64, now time.Ti
 type scrollList struct {
 	pos                        *position
 	stride, pad, height, count int
-	header                     int // tab bar height
+	header                     int // top of the list in window coordinates
 	inset                      int // optional hex headings
+	bottomGrip                 int // keep the scrollbar clear of the window resize grip
 	motion                     *wheelMotion
 	scrollPastEnd              bool
+	minimap                    bool
 }
 
 func (a *app) editorList() scrollList {
@@ -87,6 +89,7 @@ func (a *app) editorList() scrollList {
 	s := scrollList{
 		header: topBar, pos: &d.row, stride: a.lh, pad: codePad, height: a.contentBottom() - topBar,
 		count: d.root.lines(), motion: &a.wheel, scrollPastEnd: a.prefs.ScrollPastEnd,
+		minimap: a.mapWidth() > 0,
 	}
 	if d.binary() {
 		grid := a.hexGrid()
@@ -165,17 +168,76 @@ func (s scrollList) reveal(index, margin int) {
 		s.moveTo((index+1+margin)*s.stride + 2*s.pad - s.height)
 	}
 }
+
+const (
+	scrollArrowH = 11
+	minThumbH    = 20
+)
+
+func (s scrollList) trackHeight() int { return s.height - s.bottomGrip }
+
+func (s scrollList) arrowHeight() int {
+	if s.minimap || s.trackHeight() <= 2*scrollArrowH+minThumbH {
+		return 0
+	}
+	return scrollArrowH
+}
+
 func (s scrollList) thumb() (int, int) {
 	limit := s.limit()
-	if limit == 0 {
+	if limit == 0 || s.trackHeight() <= 0 {
 		return s.top(), 0
 	}
-	h := min(s.height, max(20, s.height*s.height/(s.height+limit)))
-	return s.top() + (s.height-h)*min(limit, s.offset())/limit, h
+	arrow := s.arrowHeight()
+	track := s.trackHeight() - 2*arrow
+	h := min(track, max(minThumbH, track*s.height/(s.height+limit)))
+	return s.top() + arrow + (track-h)*min(limit, s.offset())/limit, h
 }
+
+func (s scale) thumbWidth() int { return int(math.Ceil(5 * float64(s))) }
+
+func (p *painter) drawScrollbar(s scrollList, right int, active bool) {
+	y, h := s.thumb()
+	if h == 0 {
+		return
+	}
+	color := p.pane.mix(p.fg, 86)
+	if active {
+		color = p.muted
+	}
+	// Snap the diameter once so both panes get identical semicircular
+	// ends, even at fractional DPI or when the sidebar is resized.
+	if p.scrollCap.w == 0 {
+		p.scrollCap = p.cacheMask(diskMaskSize(p.thumbWidth(), false))
+	}
+	d := p.scrollCap
+	x := right - scrollW/2 - 1
+	left, top, bottom := p.px(x)-d.w/2, p.px(y), p.px(y+h)
+	r := min(d.w/2, (bottom-top)/2)
+	p.emit(left, top, d.w, r, d.x, d.y, color)
+	p.emit(left, top+r, d.w, bottom-top-2*r, -1, 0, color)
+	p.emit(left, bottom-r, d.w, r, d.x, d.y+d.h-r, color)
+	if arrow := s.arrowHeight(); arrow > 0 {
+		p.icon(iconScrollUp, x, s.top()+arrow/2, color)
+		p.icon(iconScrollDown, x, s.top()+s.trackHeight()-arrow/2, color)
+	}
+}
+
 func (a *app) startDrag(s scrollList, y int, mode string) {
 	start, h := s.thumb()
-	if h == 0 {
+	if h == 0 || y < s.top() || y >= s.top()+s.trackHeight() {
+		return
+	}
+	arrow := s.arrowHeight()
+	if y < s.top()+arrow || y >= s.top()+s.trackHeight()-arrow {
+		step := s.stride
+		if mode == "settings" {
+			step = settingsScrollStep
+		}
+		if y < s.top()+arrow {
+			step = -step
+		}
+		s.moveTo(s.offset() + step)
 		return
 	}
 	a.drag = mode
@@ -186,20 +248,20 @@ func (a *app) startDrag(s scrollList, y int, mode string) {
 	}
 }
 
-func (a *app) draggedList(y int) (scrollList, int) {
+func (a *app) draggedList() scrollList {
 	switch a.drag {
 	case "scroll", "minimap":
 		if a.doc() != nil {
-			return a.editorList(), y
+			return a.editorList()
 		}
 	case "sideScroll":
-		return a.sidebarList(), y
+		return a.sidebarList()
 	case "settings":
-		return a.pageScroll(), y
+		return a.pageScroll()
 	case "fonts":
-		return a.fontList(), y - a.settings.menu.y + a.barHeight()
+		return a.fontList()
 	}
-	return scrollList{}, y
+	return scrollList{}
 }
 
 func (a *app) dragList(s scrollList, y int) {
@@ -209,8 +271,9 @@ func (a *app) dragList(s scrollList, y int) {
 	if y-a.grab == start {
 		return
 	}
-	track := max(1, s.height-h)
-	s.moveTo(((y-s.top()-a.grab)*s.limit() + track - 1) / track)
+	arrow := s.arrowHeight()
+	track := max(1, s.trackHeight()-2*arrow-h)
+	s.moveTo(((y-s.top()-arrow-a.grab)*s.limit() + track - 1) / track)
 }
 
 // The session holds a bounded row/column. Only rendering and pointer hit

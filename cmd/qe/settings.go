@@ -2,6 +2,8 @@ package main
 
 type setting int
 
+const settingsScrollStep = 32
+
 const (
 	backToEditor setting = iota + 1
 	resetDefaults
@@ -69,12 +71,15 @@ func (a *app) toggleSettings() {
 
 func (a *app) pageScroll() scrollList {
 	topBar := a.barHeight()
-	return scrollList{header: topBar, pos: &a.settings.scroll, stride: 1, height: a.h - topBar, count: a.settings.height, motion: &a.wheel}
+	return scrollList{
+		header: topBar, pos: &a.settings.scroll, stride: 1, height: a.h - topBar,
+		count: a.settings.height, motion: &a.wheel, bottomGrip: 8,
+	}
 }
 
 func (a *app) fontList() scrollList {
 	s := a.settings
-	return scrollList{header: a.barHeight(), pos: &s.fontScroll, stride: fontRow, height: s.menu.h, count: len(s.fonts), motion: &a.wheel}
+	return scrollList{header: s.menu.y, pos: &s.fontScroll, stride: fontRow, height: s.menu.h, count: len(s.fonts), motion: &a.wheel}
 }
 
 func (a *app) settingsHit(x, y int) setting {
@@ -89,9 +94,8 @@ func (a *app) settingsHit(x, y int) setting {
 				return 0
 			}
 			list := a.fontList()
-			localY := y - s.menu.y + topBar
-			i := list.index(localY)
-			if localY >= list.origin() && i < len(s.fonts) {
+			i := list.index(y)
+			if y >= list.origin() && i < len(s.fonts) {
 				return firstFont + setting(i)
 			}
 		}
@@ -238,7 +242,7 @@ func (a *app) settingsMouse(e event) {
 			s.pressed, s.focus = id, id
 			s.dragFactor = s.factorAt(a.prefs.scrollControl(s.pressed), x)
 		} else if s.open && s.menu.has(x, y) && x >= s.menu.x+s.menu.w-scrollW && a.fontList().limit() > 0 {
-			a.startDrag(a.fontList(), y-s.menu.y+topBar, "fonts")
+			a.startDrag(a.fontList(), y, "fonts")
 		} else if !s.open && y >= topBar && x >= a.w-scrollW {
 			a.startDrag(a.pageScroll(), y, "settings")
 		} else {
@@ -325,9 +329,9 @@ func (a *app) settingsKey(e event) {
 	case "Escape":
 		a.toggleSettings()
 	case "Up":
-		view.moveTo(view.offset() - 32)
+		view.moveTo(view.offset() - settingsScrollStep)
 	case "Down":
-		view.moveTo(view.offset() + 32)
+		view.moveTo(view.offset() + settingsScrollStep)
 	case "PageUp":
 		view.moveTo(view.offset() - view.height)
 	case "PageDown":

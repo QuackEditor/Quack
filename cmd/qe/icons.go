@@ -47,6 +47,8 @@ const (
 	iconStartBeak
 	iconStartShadow
 	iconFolder
+	iconScrollUp
+	iconScrollDown
 	iconCount
 )
 
@@ -125,6 +127,17 @@ func iconMask(id symbol, dpi scale) *image.Alpha {
 		stroke(-4, -2, 0, 2, 4, -2)
 	case iconUp:
 		stroke(-4, 2, 0, -2, 4, 2)
+	case iconScrollUp, iconScrollDown:
+		// Odd pixel widths put the handle center on a pixel center.
+		mid := center + float64(dpi.thumbWidth()%2)/2
+		half := math.Round(3.5*s) / 2
+		cover(func(x, y float64) float64 {
+			y -= center
+			if id == iconScrollUp {
+				y = -y
+			}
+			return math.Max(-half-y, math.Abs(x-mid)+y-half)
+		})
 	case iconFile:
 		stroke(-5, -6, 1, -6, 5, -2, 5, 6, -5, 6, -5, -6)
 		stroke(1, -6, 1, -2, 5, -2)

@@ -145,9 +145,8 @@ func (a *app) settingsView() {
 		a.note(x, row.y+78, a.win.scrollInfo(a.cadence), a.dim)
 	}
 	a.shiftY = scrollShift{}
-	if top, h := view.thumb(); h > 0 {
-		a.fill(a.w-9, top, 5, h, a.thumb)
-	}
+	track := box{a.w - scrollW, topBar, scrollW, view.trackHeight()}
+	a.drawScrollbar(view, a.w, a.drag == "settings" || !s.open && track.has(a.mx, a.my))
 	if s.open {
 		a.fontMenu(field)
 	}
@@ -320,10 +319,13 @@ func (a *app) fontMenu(field box) {
 	a.panel(b.inset(-4), 9)
 	current := s.currentFont(a.prefs.FontFile)
 	old := a.clip
-	a.clip = box{b.x, b.y, b.w - 8, b.h}
+	a.clip = b
+	if list.limit() > 0 {
+		a.clip.w -= scrollW
+	}
 	a.shiftY = list.shift(a.scale)
-	for i := list.index(topBar - 1); i < len(s.fonts); i++ {
-		r := box{b.x, b.y + i*fontRow - list.visualOffset(), b.w, fontRow}
+	for i := list.index(b.y - 1); i < len(s.fonts); i++ {
+		r := box{b.x, list.origin() + i*fontRow, a.clip.w, fontRow}
 		if r.y > b.y+b.h {
 			break
 		}
@@ -331,7 +333,7 @@ func (a *app) fontMenu(field box) {
 		if i == current {
 			c = a.blue
 		}
-		row := box{r.x + 1, r.y, r.w - 10, r.h}
+		row := box{r.x + 1, r.y, r.w - 2, r.h}
 		keyboard := s.focus == fontFamily && i == s.fontIndex
 		if keyboard || row.has(a.mx, a.my) && b.has(a.mx, a.my) {
 			a.menuHighlight(row, a.blue, keyboard, s.pressed == firstFont+setting(i))
@@ -343,7 +345,5 @@ func (a *app) fontMenu(field box) {
 	}
 	a.shiftY = scrollShift{}
 	a.clip = old
-	if y, h := list.thumb(); h > 0 {
-		a.fill(b.x+b.w-6, b.y+y-topBar, 4, h, a.muted)
-	}
+	a.drawScrollbar(list, b.x+b.w, a.drag == "fonts" || b.has(a.mx, a.my) && a.mx >= b.x+b.w-scrollW)
 }

@@ -13,7 +13,7 @@ import (
 
 const (
 	bar     = 42
-	scrollW = 11
+	scrollW = 12
 )
 
 type entry struct {

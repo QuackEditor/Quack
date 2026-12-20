@@ -744,6 +744,7 @@ func TestTouchpadPixelPan(t *testing.T) {
 
 func TestPixelScrollbar(t *testing.T) {
 	a := scrollApp()
+	a.prefs.Minimap = false
 	a.prefs.ScrollPastEnd = false
 	for _, s := range []scrollList{a.sidebarList(), a.editorList()} {
 		s.moveTo(15)
@@ -753,13 +754,94 @@ func TestPixelScrollbar(t *testing.T) {
 		if s.offset() != 15 {
 			t.Fatal("jump on grab")
 		}
-		a.dragList(s, bar+s.height-h+3)
+		a.dragList(s, s.top()+s.height-scrollArrowH-h+3)
 		if s.offset() != s.limit() || s.origin()+s.count*s.stride+s.pad != bar+s.height {
 			t.Fatal("bottom row misaligned")
 		}
-		a.dragList(s, bar)
+		a.dragList(s, s.top()+scrollArrowH+3)
 		if s.offset() != 0 {
 			t.Fatal("overscroll")
+		}
+	}
+}
+
+func TestScrollbarArrows(t *testing.T) {
+	for _, mode := range []string{"sideScroll", "scroll", "settings", "fonts"} {
+		t.Run(mode, func(t *testing.T) {
+			a := scrollApp()
+			a.prefs.Minimap = false
+			s, x := a.editorList(), a.w-scrollW/2
+			switch mode {
+			case "sideScroll":
+				s, x = a.sidebarList(), a.Width-scrollW/2
+			case "settings":
+				a.settings = &settingsPage{height: 800}
+				s = a.pageScroll()
+			case "fonts":
+				menu := box{80, bar + 20, 200, 90}
+				a.settings = &settingsPage{open: true, menu: menu, fonts: make([]fontChoice, 20)}
+				s, x = a.fontList(), menu.x+menu.w-scrollW/2
+			}
+			step := s.stride
+			if mode == "settings" {
+				step = settingsScrollStep
+			}
+			click := func(y, want int) {
+				t.Helper()
+				a.mouse(event{kind: evDown, button: 1, x: x, y: y})
+				if a.drag != "" || s.offset() != want {
+					t.Fatalf("click at %d: drag %q, offset %d, want %d", y, a.drag, s.offset(), want)
+				}
+				a.mouse(event{kind: evUp, button: 1, x: x, y: y})
+			}
+			up, down := s.top()+scrollArrowH/2, s.top()+s.trackHeight()-scrollArrowH/2
+			click(up, 0)
+			click(down, step)
+			click(up, 0)
+			s.moveTo(s.limit() - 1)
+			click(down, s.limit())
+			if mode == "fonts" && !a.settings.open {
+				t.Fatal("arrow selected a font")
+			}
+		})
+	}
+}
+
+func TestScrollbarScale(t *testing.T) {
+	a := scrollApp()
+	a.palette = &themes[0]
+	a.prefs.Minimap = false
+	a.full()
+	for _, dpi := range []scale{1, 163.0 / 96, 2} {
+		a.scale = dpi
+		// Preload the atlas rectangles to exercise layout without GL.
+		w := dpi.thumbWidth()
+		if dpi == 163.0/96 && w != 9 {
+			t.Fatalf("got %d device pixels at 163 DPI", w)
+		}
+		a.scrollCap = box{w: w, h: w}
+		a.icons[iconScrollUp] = box{w: 2 * dpi.px(10), h: 2 * dpi.px(10)}
+		a.icons[iconScrollDown] = a.icons[iconScrollUp]
+		s := a.editorList()
+		for _, right := range []int{a.w, a.Width, a.Width + 1} {
+			a.list = nil
+			a.drawScrollbar(s, right, false)
+			if len(a.list) != 5 {
+				t.Fatal("missing handle or arrows")
+			}
+			// The window edge can clip the transparent right side of the icon.
+			mid := int(a.list[3].x) + dpi.px(10)
+			for _, q := range a.list[:3] {
+				if int(q.w) != w || int(q.x+q.w/2) != mid {
+					t.Fatal("handle and arrow misaligned", dpi, right)
+				}
+			}
+		}
+		s.count = 1
+		a.list = nil
+		a.drawScrollbar(s, a.w, true)
+		if len(a.list) > 0 {
+			t.Fatal("scrollbar visible without overflow")
 		}
 	}
 }
@@ -767,6 +849,7 @@ func TestPixelScrollbar(t *testing.T) {
 func TestScrollPastEnd(t *testing.T) {
 	for _, text := range []string{"first\nlast", strings.Repeat("row\n", 100), strings.Repeat("row\n", 100) + "last"} {
 		a := scrollApp()
+		a.prefs.Minimap = false
 		d := a.doc()
 		d.src = &source{}
 		d.root = tiny(text)

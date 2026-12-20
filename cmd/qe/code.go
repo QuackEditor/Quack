@@ -228,12 +228,12 @@ func (a *app) codeView() {
 func (a *app) finishEditor(s scrollList) {
 	a.shiftY = scrollShift{}
 	a.full()
-	y, thumb := s.thumb()
-	if a.mapWidth() > 0 {
+	if s.minimap {
+		y, thumb := s.thumb()
 		a.drawMinimap(s, y, thumb)
-	} else if thumb > 0 {
+	} else {
 		active := a.editorRegion(a.mx, a.my) == editorScrollbar || a.drag == "scroll"
-		a.fill(a.w-9, y, 7, thumb, a.editorThumbColor(active))
+		a.drawScrollbar(s, a.w, active)
 	}
 }
 

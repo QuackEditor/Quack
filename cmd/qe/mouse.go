@@ -220,10 +220,10 @@ func (a *app) mouse(e event) {
 	// A scrollbar owns motion until its button is released. Skip hover
 	// hit tests even when crossing a dialog, the split or a window edge.
 	if a.drag != "" {
-		if list, at := a.draggedList(y); list.pos != nil {
+		if list := a.draggedList(); list.pos != nil {
 			switch e.kind {
 			case evMouse:
-				a.dragList(list, at)
+				a.dragList(list, y)
 				a.paint = true
 				return
 			case evDown:

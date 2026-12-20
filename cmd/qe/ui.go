@@ -126,9 +126,13 @@ func (a *app) sidebar() {
 	if a.naming != nil {
 		s.reveal(a.naming.row, 0)
 	}
-	onTrack := a.sidebarTrack(s).has(a.mx, a.my)
+	track := a.sidebarTrack(s)
+	onTrack := track.has(a.mx, a.my)
 	onRows := !a.popupOpen() && a.drag == "" && !a.confirming() && a.mx >= 0 && a.mx < a.Width-splitGrab && !onTrack
 	a.clip = box{0, topBar, a.Width - 1, s.height}
+	if track.w > 0 {
+		a.clip.w = track.x
+	}
 	searching := a.searchMode()
 	a.shiftY = s.shift(a.scale)
 	origin := s.origin()
@@ -239,13 +243,8 @@ func (a *app) sidebar() {
 		mid := topBar + treePad + entryH/2
 		a.label(&a.files, 15, mid+a.fileBaseline, a.fitName(&a.files, label, a.Width-24), a.dim)
 	}
-	if y, thumb := s.thumb(); thumb > 0 {
-		col := a.thumb
-		if a.drag == "sideScroll" || onTrack {
-			col = a.muted
-		}
-		a.fill(a.Width-8, y, 4, thumb, col)
-	}
+	a.clip.w = a.Width - 1
+	a.drawScrollbar(s, a.Width, a.drag == "sideScroll" || onTrack)
 	if searching && a.searchInfo != "" {
 		top := topBar + s.height
 		a.clip = box{0, top, a.Width, a.contentBottom() - top}

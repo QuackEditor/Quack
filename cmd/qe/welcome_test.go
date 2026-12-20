@@ -179,6 +179,33 @@ func TestWelcomeRecentScroll(t *testing.T) {
 	}
 }
 
+func TestRecentScrollbar(t *testing.T) {
+	a := scrollApp()
+	a.w, a.h, a.win = 860, 620, &window{}
+	a.welcome = &welcomeScreen{projects: make([]recentProject, 12)}
+	l := a.welcomeLayout()
+	x := l.track.x + l.track.w/2
+	send := func(kind, x, y int) {
+		t.Helper()
+		if id := a.welcomeEvent(event{kind: kind, button: 1, x: x, y: y}); id != 0 {
+			t.Fatal("scrollbar activated a project", id)
+		}
+	}
+	y := l.track.y + l.track.h - scrollArrowH/2
+	send(evDown, x, y)
+	send(evUp, x, y)
+	if a.welcomeLayout().offset != recentHeight || a.drag != "" {
+		t.Fatal("expected to scroll one recent project")
+	}
+	top, h := l.recent.thumb()
+	send(evDown, x, top+h/2)
+	send(evMouse, l.list.x+40, y)
+	send(evUp, l.list.x+40, y)
+	if a.welcomeLayout().offset != l.limit || a.drag != "" {
+		t.Fatal("failed to drag to the last project")
+	}
+}
+
 func TestWelcomeControls(t *testing.T) {
 	a := scrollApp()
 	a.w, a.h = 860, 620

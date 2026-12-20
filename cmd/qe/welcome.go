@@ -21,7 +21,7 @@ type welcomeScreen struct {
 	pond              pond
 	projects          []recentProject
 	selected, pressed int
-	offset            float64
+	row               position
 	message           string
 	pending           chan projectResult
 	progressAt        time.Time
@@ -52,9 +52,10 @@ const (
 )
 
 type welcomeLayout struct {
-	button, remote, list, divider box
-	offset, limit                 int
-	compact                       bool
+	button, remote, list, divider, track box
+	recent                               scrollList
+	offset, limit                        int
+	compact                              bool
 }
 
 func (a *app) welcomeLayout() welcomeLayout {
@@ -73,10 +74,17 @@ func (a *app) welcomeLayout() welcomeLayout {
 		top := middle - height/2
 		l.divider = box{split, top, 1, height}
 		l.list = box{split + gap, top + 48, left + width - split - gap, height - 48}
-		l.limit = max(0, n*recentHeight-l.list.h)
 	}
-	w.offset = max(0, min(w.offset, float64(l.limit)))
-	l.offset = int(w.offset + 0.5)
+	l.recent = scrollList{
+		header: l.list.y, pos: &w.row, stride: recentHeight, height: l.list.h,
+		count: len(w.projects), motion: &a.wheel,
+	}
+	l.recent.bound()
+	l.offset, l.limit = l.recent.offset(), l.recent.limit()
+	if l.limit > 0 {
+		l.list.w -= scrollW
+		l.track = box{l.list.x + l.list.w, l.list.y, scrollW, l.list.h}
+	}
 	l.button = box{center - 83, middle + 26, 166, 42}
 	if l.compact {
 		l.button.y -= 24
@@ -137,7 +145,7 @@ func (a *app) drawWelcome() {
 	a.win.setDragArea(a.strip.drag, box{}, box{})
 
 	hit := l.hit(a.mx, a.my, len(w.projects))
-	if w.pending != nil || a.dialog == "ssh" {
+	if w.pending != nil || a.dialog == "ssh" || a.drag == "recent" {
 		hit = 0
 	}
 	x, y := l.duckCenter()
@@ -229,10 +237,8 @@ func (a *app) drawRecent(l welcomeLayout, hit int) {
 		a.note(x, row.y+37, a.fitName(&a.small, item.root, width), a.dim)
 	}
 	a.full()
-	if l.limit > 0 {
-		h := max(20, list.h*list.h/(list.h+l.limit))
-		a.rounded(box{list.x + list.w - 3, list.y + l.offset*(list.h-h)/l.limit, 3, h}, 1, a.thumb)
-	}
+	active := a.drag == "recent" || w.pending == nil && a.dialog == "" && l.track.has(a.mx, a.my)
+	a.drawScrollbar(l.recent, l.track.x+l.track.w, active)
 }
 
 func (a *app) welcomeEvent(e event) int {
@@ -278,7 +284,7 @@ func (a *app) welcomeEvent(e event) int {
 			a.quit = true
 			return 0
 		}
-		if w.pending != nil {
+		if w.pending != nil || a.drag == "recent" {
 			return 0
 		}
 		switch {
@@ -298,17 +304,30 @@ func (a *app) welcomeEvent(e event) int {
 		}
 		a.mx, a.my = -1, -1
 		if w.selected >= firstRecent {
-			top := (w.selected - firstRecent) * recentHeight
-			w.offset = float64(clamp(l.offset, top+recentHeight-l.list.h, top))
+			l.recent.reveal(w.selected-firstRecent, 0)
 		}
 	case evWheel:
-		w.offset = max(0, min(float64(l.limit), w.offset-e.dy*a.prefs.wheelDistance(e, recentHeight)))
+		w.row -= position(e.dy * a.prefs.wheelDistance(e, recentHeight) / recentHeight)
+		l.recent.bound()
 	case evMouse, evDown, evUp:
 		hit := l.hit(e.x, e.y, n)
 		button := a.strip.hit(e.x, e.y)
-		a.paint = a.paint || w.selected != 0 || hit != l.hit(a.mx, a.my, n) || button != a.strip.hit(a.mx, a.my)
+		onTrack := l.track.has(e.x, e.y)
+		a.paint = a.paint || w.selected != 0 || hit != l.hit(a.mx, a.my, n) ||
+			button != a.strip.hit(a.mx, a.my) || onTrack != l.track.has(a.mx, a.my)
 		a.mx, a.my = e.x, e.y
 		w.selected = 0
+		if a.drag == "recent" {
+			if e.kind == evMouse {
+				a.dragList(l.recent, e.y)
+				a.paint = true
+			}
+			if e.kind != evUp || e.button != 1 {
+				return 0
+			}
+			a.drag = ""
+			e.kind = evMouse
+		}
 		if e.kind == evMouse {
 			if button != noButton || hit != 0 && w.pending == nil {
 				a.win.pointer(cursorHand)
@@ -318,6 +337,9 @@ func (a *app) welcomeEvent(e event) int {
 		} else if e.button == 1 {
 			if e.kind == evDown {
 				a.pressed, w.pressed = button, hit
+				if onTrack && w.pending == nil {
+					a.startDrag(l.recent, e.y, "recent")
+				}
 			} else {
 				pressed := w.pressed
 				w.pressed = 0

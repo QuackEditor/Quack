@@ -306,7 +306,7 @@ func (a *app) codeText(b []byte, x, x0, baseline, size int, state syntax, lineSt
 		for i < n && x < right {
 			rest := b[i:]
 			if l := emojiLen(rest); l > 0 {
-				if x+2*a.cw > x0 && !a.drawEmoji(string(rest[:l]), x, baseline, a.px(2*a.cw), a.fontPx, color) {
+				if x+2*a.cw > x0 && !a.drawEmoji(string(rest[:l]), x, a.drawY(baseline), a.px(2*a.cw), a.fontPx, color) {
 					r, _ := utf8.DecodeRune(rest)
 					a.char(&a.code, r, x, baseline, color)
 				}

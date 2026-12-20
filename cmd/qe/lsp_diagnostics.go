@@ -187,6 +187,15 @@ func (p *painter) drawSquiggle(origin, from, to, bottom int, color ink) {
 	}
 }
 
+// Center the visible ascenders and descenders in device pixels. Use the same
+// glyphs for every message so the baseline stays put as the wording changes.
+func (p *painter) diagnosticBaseline(y int) int {
+	top := p.glyph(&p.small, 'h').dy
+	g := p.glyph(&p.small, 'p')
+	bottom := g.dy + g.at.h
+	return (p.drawY(y) + p.drawY(y+p.lh) - top - bottom) / 2
+}
+
 // Keep annotations outside the document, selection and scroll width.
 func (a *app) drawDiagnostics(row *diagnosticRow, line, left, right, y, end int) {
 	row.lens = box{}
@@ -232,7 +241,6 @@ func (a *app) drawDiagnostics(row *diagnosticRow, line, left, right, y, end int)
 			cut = at
 		}
 	}
-	baseline := y + a.lh/2 + 5
-	stop := a.note(x+22, baseline, msg+suffix, color)
+	stop := a.labelAt(&a.small, x+22, a.diagnosticBaseline(y), msg+suffix, color)
 	row.lens = box{x, y, min(stop, right) - x, a.lh}
 }

@@ -129,6 +129,28 @@ func TestDiagnosticSquiggle(t *testing.T) {
 	}
 }
 
+func TestDiagnosticBaseline(t *testing.T) {
+	// A 12px label on a 163 DPI display. Include a descender like the y in Type.
+	p := painter{scale: 163.0 / 96, clip: box{0, 0, 400, 200}}
+	p.small.glyphs = map[rune]glyph{
+		'h': {dy: -16, at: box{w: 10, h: 16}, advance: 8},
+		'p': {dy: -12, at: box{w: 10, h: 17}, advance: 8},
+	}
+	p.shiftY = scrollShift{logical: 3, physical: 5}
+	for _, height := range []int{13, 14, 15, 25} {
+		p.lh = height
+		for y := 60; y < 70; y++ {
+			p.list = p.list[:0]
+			p.labelAt(&p.small, 10, p.diagnosticBaseline(y), "hp", 0xffffff)
+			above := int(p.list[0].y) - p.drawY(y)
+			below := p.drawY(y+height) - int(p.list[1].y+p.list[1].h)
+			if above < 0 || below < 0 || above-below > 1 || below-above > 1 {
+				t.Fatalf("height %d at y=%d: %dpx above, %dpx below", height, y, above, below)
+			}
+		}
+	}
+}
+
 func TestDiagnosticRanges(t *testing.T) {
 	p := func(line, col int) lspbridge.Position { return lspbridge.Position{Line: line, Character: col} }
 	d := diagnosticState{doc: &document{root: tiny("\t😀abc\r\nnext\nlast")}, items: []lspbridge.Diagnostic{

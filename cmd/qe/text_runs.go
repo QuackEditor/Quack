@@ -60,7 +60,7 @@ func (r *textRuns) close() {
 
 // Use four adjacent texels per color pixel. Plain editor windows keep the
 // existing single-channel, 1 MiB atlas. The offset selects the color shader.
-func (p *painter) drawEmoji(text string, x, baseline, width, px int, tint ink) bool {
+func (p *painter) drawEmoji(text string, x, baselinePx, width, px int, tint ink) bool {
 	if p.emojis == nil {
 		return false
 	}
@@ -85,7 +85,7 @@ func (p *painter) drawEmoji(text string, x, baseline, width, px int, tint ink) b
 	if b.w == 0 {
 		return false
 	}
-	p.emit(p.drawX(x)+(width-b.w)/2, p.drawY(baseline)-px/3-b.h/2, b.w, b.h, b.x, b.y, tint)
+	p.emit(p.drawX(x)+(width-b.w)/2, baselinePx-px/3-b.h/2, b.w, b.h, b.x, b.y, tint)
 	return true
 }
 

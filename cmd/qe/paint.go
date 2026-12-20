@@ -301,25 +301,33 @@ func (p *painter) fill(x, y, w, h int, c ink) {
 	p.emit(b.x, b.y, b.w, b.h, -1, 0, c)
 }
 func (p *painter) char(f *face, r rune, x, y int, c ink) int {
+	return p.charAt(f, r, x, p.drawY(y), c)
+}
+func (p *painter) charAt(f *face, r rune, x, baselinePx int, c ink) int {
 	g := p.glyph(f, r)
 	b := g.at
 	if b.w != 0 {
-		p.emit(p.drawX(x)+g.left, p.drawY(y)+g.dy, b.w, b.h, b.x, b.y, c)
+		p.emit(p.drawX(x)+g.left, baselinePx+g.dy, b.w, b.h, b.x, b.y, c)
 	}
 	return g.advance
 }
 func (p *painter) label(f *face, x, baseline int, s string, c ink) int {
+	return p.labelAt(f, x, p.drawY(baseline), s, c)
+}
+
+// Keep horizontal advances in layout units, but snap the baseline just once.
+func (p *painter) labelAt(f *face, x, baselinePx int, s string, c ink) int {
 	for len(s) > 0 && x < p.clip.x+p.clip.w {
 		r, l := utf8.DecodeRuneInString(s)
 		if n := emojiText(s); n > 0 {
 			px := f.Metrics().Height.Round()
-			if !p.drawEmoji(s[:n], x, baseline, px, px, c) {
-				p.char(f, r, x, baseline, c)
+			if !p.drawEmoji(s[:n], x, baselinePx, px, px, c) {
+				p.charAt(f, r, x, baselinePx, c)
 			}
 			x += p.logical(px)
 			s = s[n:]
 		} else {
-			x += p.char(f, r, x, baseline, c)
+			x += p.charAt(f, r, x, baselinePx, c)
 			s = s[l:]
 		}
 	}

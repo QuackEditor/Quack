@@ -67,6 +67,8 @@ func TestFastHoverTransitions(t *testing.T) {
 		move(50, y, cursorArrow, true)
 		move(code, y, cursorText, true)
 		move(code+20, y+5, cursorText, false)
+		move(a.codeX()-1, y, cursorArrow, false)
+		move(a.codeX(), y, cursorText, false)
 		move(treeTrack, y, cursorArrow, true)
 		move(code, y, cursorText, true)
 		move(editorTrack, y, cursorArrow, true)
@@ -83,6 +85,22 @@ func TestFastHoverTransitions(t *testing.T) {
 	a.results = make([]result, 100)
 	move(treeTrack, y, cursorArrow, true)
 	move(code, y, cursorText, true)
+}
+
+func TestGutterCursor(t *testing.T) {
+	a := scrollApp()
+	a.win = &window{}
+	for _, numbers := range []bool{true, false} {
+		a.prefs.LineNumbers = numbers
+		x, y := a.Width+6, a.editorList().origin()+2
+		a.mouse(event{kind: evMouse, x: x, y: y})
+		a.mouse(event{kind: evDown, x: x, y: y, button: 1})
+		a.mouse(event{kind: evMouse, x: x, y: y + a.lh})
+		a.mouse(event{kind: evUp, x: x, y: y + a.lh, button: 1})
+		if a.win.cursor != cursorArrow || a.doc().main() != (cursor{0, a.doc().root.start(2)}) {
+			t.Fatal("expected an arrow and two selected lines", numbers)
+		}
+	}
 }
 
 func TestScrollDragCursor(t *testing.T) {

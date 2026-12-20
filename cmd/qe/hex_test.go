@@ -139,6 +139,15 @@ func TestBinaryOpenHover(t *testing.T) {
 		if !a.paint || a.win.cursor != cursorText {
 			t.Fatal("stale Open hover over bytes")
 		}
+		grid := a.hexGrid()
+		a.mouse(event{kind: evMouse, x: grid.offset, y: a.editorList().top()})
+		if a.win.cursor != cursorArrow {
+			t.Fatal("expected arrow over byte offsets")
+		}
+		a.mouse(event{kind: evMouse, x: grid.hex, y: a.editorList().top()})
+		if a.win.cursor != cursorText {
+			t.Fatal("expected text cursor over first byte")
+		}
 	}
 	a.open("a.go")
 	if a.editorRegion(a.w-scrollW-20, bar+12) == editorHexOpen {

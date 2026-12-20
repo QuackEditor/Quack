@@ -119,6 +119,13 @@ func (a *app) editorRegion(x, y int) editorRegion {
 	}
 }
 
+func (a *app) inGutter(x int) bool {
+	if a.doc().binary() {
+		return x < a.hexGrid().hex
+	}
+	return x < a.codeX()
+}
+
 func (a *app) at(x, y int) int {
 	d := a.doc()
 	if d.binary() {
@@ -448,7 +455,9 @@ func (a *app) mouse(e event) {
 		}
 		switch {
 		case a.drag == "select":
-			icon = cursorText
+			if region != editorText || !a.inGutter(x) {
+				icon = cursorText
+			}
 		case a.drag == "" && e.resizeCursor != 0:
 			icon = e.resizeCursor
 		case a.drag == "split" || abs(x-a.Width) <= splitGrab:
@@ -465,7 +474,7 @@ func (a *app) mouse(e event) {
 			icon = cursorHand
 		case virtual:
 			icon = cursorArrow
-		case region == editorText:
+		case region == editorText && !a.inGutter(x):
 			icon = cursorText
 		case y < topBar && a.strip.hit(x, y) != noButton:
 			icon = cursorHand

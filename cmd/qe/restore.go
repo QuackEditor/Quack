@@ -1,0 +1,165 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+var errChangeMoved = errors.New("Change moved · refresh and try again")
+
+func gitObject(ctx context.Context, root, ref string) (string, error) {
+	b, err := gitCommand(ctx, root, "rev-parse", "--verify", "--end-of-options", ref).Output()
+	if err != nil {
+		return "", errors.New("Version unavailable for this file")
+	}
+	return strings.TrimSpace(string(b)), nil
+}
+
+// Recompute against the selected Git blob. In particular a visible HEAD
+// change may split into multiple staged changes or have no staged match.
+func restoreRange(ctx context.Context, root, oid string, draft *tree, row int, target *gitHunk) (gitHunk, string, error) {
+	diff := diffKey{base: oid, snapshot: draft, draft: true}.compare(ctx, root)
+	var hit *gitHunk
+	if target == nil {
+		hit = diff.at(row)
+		if hit == nil && row == draft.lines()-1 {
+			hit = diff.at(row + 1)
+		}
+	} else {
+		for i := range diff.hunks {
+			h := &diff.hunks[i]
+			if h.line >= target.line+max(1, target.added) || target.line >= h.line+max(1, h.added) {
+				continue
+			}
+			if hit != nil {
+				return gitHunk{}, "", errors.New("Multiple changes here · close the diff and place the cursor on one")
+			}
+			hit = h
+		}
+	}
+	if hit == nil {
+		return gitHunk{}, "", errors.New("No single change here in that version")
+	}
+	if hit.removed == 0 {
+		return *hit, "", nil
+	}
+	// The display patch packs deleted rows with a synthetic newline. Read
+	// the actual blob for byte-exact CRLF and unterminated final lines.
+	var out bytes.Buffer
+	cmd := gitCommand(ctx, root, "cat-file", "blob", oid)
+	cmd.Stdout = limitedBuffer{&out}
+	if err := cmd.Run(); err != nil {
+		return gitHunk{}, "", err
+	}
+	b := out.Bytes()
+	start, end := 0, 0
+	for n := 0; n < hit.old+hit.removed; n++ {
+		if n == hit.old {
+			start = end
+		}
+		if end >= len(b) {
+			return gitHunk{}, "", errChangeMoved
+		}
+		i := bytes.IndexByte(b[end:], '\n')
+		if i < 0 {
+			end = len(b)
+		} else {
+			end += i + 1
+		}
+	}
+	return *hit, string(b[start:end]), nil
+}
+
+func (a *app) restoreChange(staged bool) {
+	d := a.doc()
+	if a.remote != nil || a.comparison != nil || a.git.branch == "" || d == nil || d.binary() {
+		a.message("Open a Git change first")
+		return
+	}
+	if d.src != nil && d.src.ready != nil {
+		a.message("Wait for indexing")
+		return
+	}
+	root, name := a.root, a.activeName()
+	draft, disk := d.root, d.disk
+	if draft.len() > maxDiffBytes {
+		a.message(errPreviewLarge.Error())
+		return
+	}
+	row := draft.prefix(d.main().Head).lines
+	var target *gitHunk
+	if a.changes.open != nil {
+		h := a.currentChange(true)
+		if h == nil {
+			a.message(errChangeMoved.Error())
+			return
+		}
+		selected := *h
+		target = &selected
+	}
+	head := a.git.head
+	original := a.git.mark(name).original
+	ref := "HEAD:./" + filepath.ToSlash(name)
+	if original != "" {
+		ref = original
+	}
+	if staged {
+		ref = ":./" + filepath.ToSlash(name)
+	}
+	a.asyncScan(func(ctx context.Context) func() {
+		failed := func(err error) func() { return func() { a.git.requested = true; a.message(err.Error()) } }
+		check := func() (string, error) {
+			info, err := os.Stat(filepath.Join(root, name))
+			if err != nil || !sameFile(disk, info) {
+				return "", errChangeMoved
+			}
+			if !staged || target != nil {
+				id, err := gitObject(ctx, root, "HEAD")
+				if err != nil || id != head {
+					return "", errChangeMoved
+				}
+			}
+			return gitObject(ctx, root, ref)
+		}
+		oid, err := check()
+		if err != nil {
+			return failed(err)
+		}
+		h, text, err := restoreRange(ctx, root, oid, draft, row, target)
+		if err != nil {
+			return failed(err)
+		}
+		if current, err := check(); err != nil || current != oid {
+			return failed(errChangeMoved)
+		}
+		return func() {
+			if a.doc() != d || d.root != draft || a.activeName() != name || a.comparison != nil || a.git.head != head || target != nil && (a.changes.open == nil || *a.changes.open != *target) {
+				a.message(errChangeMoved.Error())
+				return
+			}
+			start, end := draft.start(h.line), draft.start(h.line+h.added)
+			d.apply([]change{{start, end, text}}, false)
+			d.set(point(start))
+			a.editDone()
+		}
+	})
+}
+
+func (a *app) restoreButton(x, y int) commandID {
+	h := a.changes.open
+	if h == nil || a.comparison != nil || a.codeRight()-a.Width < 430 || a.editorList().index(y) != h.line {
+		return 0
+	}
+	right := a.codeRight()
+	if x >= right-238 && x < right-132 {
+		return restoreHead
+	}
+	if x >= right-132 && x < right-30 {
+		return restoreIndex
+	}
+	return 0
+}

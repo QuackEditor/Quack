@@ -31,6 +31,7 @@ func (a *app) sidebarTrack(s scrollList) box {
 // Retain the actual tab or hunk so a layout or document change between
 // press and release cannot accidentally activate a different target.
 type editorLink struct {
+	restore     commandID
 	close, open *tab
 	hunk        *gitHunk
 	clear       bool
@@ -55,6 +56,17 @@ func (a *app) releaseLink(x, y int) {
 		}
 	case link.hunk != nil:
 		if h, _ := a.gutterHit(x, y); h == link.hunk {
+			if link.restore != a.restoreButton(x, y) {
+				return
+			}
+			if link.restore != 0 {
+				a.restoreChange(link.restore == restoreIndex)
+				return
+			}
+			if a.comparison != nil && a.changes.open == h && x >= a.codeRight()-30 {
+				a.endComparison()
+				return
+			}
 			a.toggleHunk(h)
 		}
 	}
@@ -488,6 +500,7 @@ func (a *app) mouse(e event) {
 	if h, handled := a.gutterHit(x, y); handled {
 		if e.button == 1 && h != nil {
 			a.link.hunk = h
+			a.link.restore = a.restoreButton(x, y)
 		}
 		return
 	}

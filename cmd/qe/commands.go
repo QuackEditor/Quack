@@ -70,6 +70,8 @@ const (
 	replaceSelection
 	pickerChoice
 	findHex
+	restoreHead
+	restoreIndex
 	compareSave
 	compareFile
 	compareTab
@@ -228,6 +230,8 @@ var commands = []command{
 	{"Compare with Tab", "", 0, compareTab},
 	{"Close Comparison", "", 0, closeCompare},
 	{"Refresh Comparison", "", 0, refreshCompare},
+	{"Restore from Last Commit", "", 0, restoreHead},
+	{"Restore from Staged", "", 0, restoreIndex},
 }
 
 func (c command) event() event {
@@ -377,6 +381,8 @@ func (a *app) runCommand(c command) {
 		a.endComparison()
 	case refreshCompare:
 		a.startCompare(a.lastComparison)
+	case restoreHead, restoreIndex:
+		a.restoreChange(c.id == restoreIndex)
 	case tabNumber:
 		n, _ := strconv.Atoi(c.key)
 		a.switchTab(n - 1)

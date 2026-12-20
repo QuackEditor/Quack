@@ -25,6 +25,9 @@ func (a *app) openCommands() {
 	p := &commandPalette{focus: a.focus, hint: "Type a command"}
 	d := a.doc()
 	for _, c := range commands {
+		if (c.id == restoreHead || c.id == restoreIndex) && (a.remote != nil || a.comparison != nil) {
+			continue
+		}
 		if a.remote != nil {
 			switch c.id {
 			case nextChange, prevChange, toggleChange:

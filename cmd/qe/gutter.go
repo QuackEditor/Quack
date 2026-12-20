@@ -155,6 +155,10 @@ func (a *app) hunkRow(row, y, baseline int, horizontal scrollShift) {
 		if h.added > 0 {
 			a.note(at, mid+4, "+"+strconv.Itoa(h.added), a.gitNew)
 		}
+		if a.comparison == nil && a.codeRight()-a.Width >= 430 {
+			a.note(a.codeRight()-232, mid+4, "Restore HEAD", a.blue)
+			a.note(a.codeRight()-126, mid+4, "Restore staged", a.blue)
+		}
 		color := a.dim
 		if a.mx >= x && a.mx < x+w && a.my >= y && a.my < y+a.lh {
 			color = a.fg

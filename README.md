@@ -5,12 +5,15 @@
 <h1 align="center">QuEdit</h1>
 
 <p align="center">
-  A fast, minimal code editor for Linux, macOS, Windows, FreeBSD, NetBSD and OpenBSD. Written in Go.
+  A fast, minimal code editor with <strong>Vim and Emacs modes</strong>.<br>
+  Written in Go for Linux, macOS, Windows, FreeBSD, NetBSD and OpenBSD.
 </p>
 
 <p align="center">
   <a href="#downloads">Download</a> ·
+  <a href="#keyboard-modes">Vim &amp; Emacs</a> ·
   <a href="docs/guide.md#editing">Shortcuts</a> ·
+  <a href="#footprint">Benchmarks</a> ·
   <a href="docs/guide.md#build-and-run">Build from source</a> ·
   <a href="docs/gui-testing.md">Desktop tests</a>
 </p>
@@ -23,18 +26,45 @@ https://github.com/user-attachments/assets/08f57ffc-0c55-495e-b64b-bda33341d797
 
 Run `qe` to open a local folder, connect over SSH or pick up one of your **30 most recent projects**.
 The welcome screen has an animated pond that matches your theme and pauses when idle.
-Use `qe .` to open the current folder or `qe path/to/file` to start editing a file. You get your shell prompt back right away.
+Use `qe .` to open the current folder or `qe path/to/file` to start editing a file. You get your shell prompt back after the first frame.
+If the file belongs to an open project, QuEdit brings the closest matching window forward and opens the file there.
 
 Click a file to preview it and start typing to keep the tab.
 Close the window whenever you like. Your tabs, scroll positions and unsaved edits come back when you reopen the folder.
 
+<a name="keyboard-modes"></a>
+
+## ⌨️ Vim and Emacs modes
+
+Press `Ctrl+,` and choose **Vim** or **Emacs** under **Settings → Keyboard mode**.
+Your choice applies immediately across projects, including search fields, menus and lists.
+**Regular** is the default.
+
+| Action | [Vim](docs/guide.md#vim) | [Emacs](docs/guide.md#emacs) |
+| --- | --- | --- |
+| Find in file | `/` or `?`, then `n` or `N` | `Ctrl+S` or `Ctrl+R`, repeat to advance |
+| Select text | `v` for characters or `V` for lines, then move | `Ctrl+Space` to set the mark, then move |
+| Undo | `u` | `Ctrl+/` |
+| Save | `:w` then Enter | `Ctrl+X Ctrl+S` |
+
+In **Vim**, type `ciw` to change a word, enter the replacement and press `Esc`. Move to another word and press `.` to repeat.
+In **Emacs**, cut to the end of the line with `Ctrl+K`, paste with `Ctrl+Y` and cycle through earlier kills with `Alt+Y`.
+Both modes apply edits at every cursor. Press `Ctrl+Shift+P` to find a command by name or by its current shortcut.
+
+## 🛠️ Editing and navigation
+
+These shortcuts use **Regular** mode.
+
+- 🔎 Press `Ctrl+Shift+F` to search the project, including unsaved drafts, or right-click a folder to search just there. Toggle **Match Case** or **Whole Word** and press `F4` for the next match. In a file, use `Ctrl+Shift+H` to replace only within a selection.
+- 🧭 Press `Ctrl+P` and type `@name` to jump to a declaration in the current draft. Go back with `Alt+Left` or jump to your last edit with `Ctrl+Shift+Backspace`.
+- ✍️ Add cursors with `Alt+click` or `Ctrl+D`, select a column with `Alt+Shift+drag` or split selected lines with `Ctrl+Shift+L`. There’s no fixed cursor limit. Undo a selection change with `Ctrl+Shift+U`.
+- 🧩 Complete a word with `Ctrl+Space` or press Tab to move through [snippet fields](docs/guide.md#symbols-snippets-and-macros). Record a macro once and replay it in any keyboard mode.
+- 🔀 [Compare a draft](docs/guide.md#comparing-text) with its last save, another file or an open tab. [Restore one Git change](docs/guide.md#git-changes-in-the-gutter) from the last commit or staging area without touching the saved file or index.
+- 📌 Pin tabs, find unsaved drafts and switch between source and test files from the [command palette](docs/guide.md#palette-commands).
 - 🌐 Choose **Open remote** or run `qe ssh://dev@example.com/home/dev/app` to browse, search, edit and save [files over SSH](docs/guide.md#remote-folders-over-ssh). Drafts stay on your machine.
-- 🔎 Start typing when a folder opens to search the project, including unsaved text edits. Return to search with `Ctrl+Shift+F` and jump to the next match with `F4`.
 - 📂 Right-click in a local project to create, rename or duplicate files and folders. **Delete** asks before moving them to the system Trash.
-- ⌨️ Press `Ctrl+Shift+P` to find an open tab, jump between Git changes or run a [palette command](docs/guide.md#palette-commands).
-- ✍️ Add cursors with `Alt+click`, `Ctrl+D` or `Ctrl+Alt+↑/↓`. Use **Paste One Line per Cursor** to give each cursor different text.
 - 🔢 Edit [binary files](docs/guide.md#binary-files) in hex or ASCII.
-- 🗺️ Jump to any part of a file with the [minimap](docs/guide.md#settings) and follow nested code with indent guides.
+- 🗺️ Scroll smoothly with the [minimap](docs/guide.md#settings), scrollbar or Page Up and Page Down. Each page keeps one line in view for context.
 - 🎨 Get [syntax highlighting](docs/guide.md#syntax-highlighting) for Go, Rust, Python, C, C++, C#, Java, Swift, JavaScript, TypeScript and more, even in Markdown code blocks.
 - ⚡ Scroll through large files with GPU-rendered text and background indexing. Press `Ctrl+G` and enter `75%` to jump three quarters of the way through.
 

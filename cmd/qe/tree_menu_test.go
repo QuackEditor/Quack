@@ -69,6 +69,49 @@ func waitForCopy(t *testing.T, a *app) {
 	}
 }
 
+func TestContextMenuClickAtOrigin(t *testing.T) {
+	a := previewApp(t)
+	a.open("a.go")
+	a.h = 600
+	selection := cursor{5, 0}
+	a.doc().set(selection)
+	dismiss := func() {
+		t.Helper()
+		m := a.treeMenu
+		a.mouse(event{kind: evMouse, x: m.x, y: m.y})
+		if m.selected != -1 {
+			t.Fatal("opening point hovered a menu action")
+		}
+		a.mouse(event{kind: evDown, button: 1, x: m.x, y: m.y})
+		a.mouse(event{kind: evUp, button: 1, x: m.x, y: m.y})
+		if a.treeMenu != nil || a.activeName() != "a.go" || a.doc().main() != selection {
+			t.Fatal("click at opening point should only dismiss the menu")
+		}
+	}
+
+	treeContext(t, a, "b.go")
+	if b := a.treeMenuLayout().panel; b.x != a.treeMenu.x+2 || b.y != a.treeMenu.y+2 {
+		t.Fatal("missing gap below and right of pointer", b)
+	}
+	dismiss()
+
+	x, y := a.w-40, a.contentBottom()-5
+	a.openEditorMenu(x, y)
+	if b := a.treeMenuLayout().panel; b.x+b.w != x-2 || b.y+b.h != y-2 {
+		t.Fatal("missing gap above and left of pointer", b)
+	}
+	selection = a.doc().main()
+	dismiss()
+
+	// A full symbol menu cannot fit on either side in a small window.
+	a.w, a.h = 540, 300
+	a.treeMenu = &treeMenu{doc: a.doc(), x: 270, y: 120, selected: -1}
+	if !a.treeMenuLayout().panel.has(270, 120) {
+		t.Fatal("expected clamped menu to cover its opening point")
+	}
+	dismiss()
+}
+
 func TestTreeMenuTargetAndDismissal(t *testing.T) {
 	a := previewApp(t)
 	a.open("a.go")

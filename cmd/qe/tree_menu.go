@@ -104,6 +104,16 @@ type treeMenuLayout struct {
 	rows  [max(len(treeActions)+1, len(clipboardActions)+len(symbolActions))]box
 }
 
+// Prefer below and to the right. Flip each axis independently when the
+// menu fits on the other side of the pointer.
+func menuOrigin(at, size, start, end int) int {
+	const gap = 2
+	if at+gap+size > end && at-gap-size >= start {
+		return at - gap - size
+	}
+	return clamp(at+gap, start, end-size)
+}
+
 func (a *app) treeMenuLayout() treeMenuLayout {
 	topBar := a.barHeight()
 	m := a.treeMenu
@@ -119,7 +129,7 @@ func (a *app) treeMenuLayout() treeMenuLayout {
 	if m.doc != nil && m.symbolOffset >= 0 {
 		width = min(288, a.w-12)
 	}
-	b := box{clamp(m.x, 6, a.w-width-6), clamp(m.y, topBar, a.h-h-6), width, h}
+	b := box{menuOrigin(m.x, width, 6, a.w-6), menuOrigin(m.y, h, topBar, a.h-6), width, h}
 	l := treeMenuLayout{panel: b}
 	y := b.y + 6
 	for i := 0; i < m.count(); i++ {
@@ -240,11 +250,16 @@ func (a *app) treeMenuKey(e event) {
 func (a *app) treeMenuMouse(e event) {
 	a.mx, a.my = e.x, e.y
 	l := a.treeMenuLayout()
+	// In a small window the symbol menu can cover the click on both axes.
+	// Keep that point outside for both hover and dismissal.
+	inside := l.panel.has(e.x, e.y) && (e.x != a.treeMenu.x || e.y != a.treeMenu.y)
 	hit := -1
-	for i, r := range l.rows {
-		if r.has(e.x, e.y) {
-			hit = i
-			break
+	if inside {
+		for i, r := range l.rows {
+			if r.has(e.x, e.y) {
+				hit = i
+				break
+			}
 		}
 	}
 	switch e.kind {
@@ -258,7 +273,7 @@ func (a *app) treeMenuMouse(e event) {
 		}
 	case evDown, evUp:
 		a.paint = true
-		if e.kind == evDown && !l.panel.has(e.x, e.y) {
+		if e.kind == evDown && !inside {
 			a.treeMenu = nil
 		} else if a.treeMenu.pressed.clicked(e, hit+1) {
 			a.chooseTreeAction(hit)

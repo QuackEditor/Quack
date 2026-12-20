@@ -380,9 +380,6 @@ func (a *app) navigate(e event) {
 			d.carets[i].Anchor = at
 		}
 	}
-	if page != 0 {
-		a.scrollPage(view, page)
-	}
 	a.reveal()
 }
 func (a *app) regularKey(e event) {

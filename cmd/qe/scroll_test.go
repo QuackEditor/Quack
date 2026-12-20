@@ -834,7 +834,6 @@ func TestPageScroll(t *testing.T) {
 		a.prefs.ScrollSpeed = 3
 		d, s := a.doc(), a.editorList()
 		rows := (s.height-codePad)/a.lh - 1
-		page := rows * a.lh
 		at := func(row int) int {
 			if binary {
 				return row*d.hexCols + 2
@@ -842,26 +841,35 @@ func TestPageScroll(t *testing.T) {
 			return d.root.start(row) + 2
 		}
 		d.set(point(at(0)))
+		a.key(event{key: "PageDown"})
+		if s.offset() != 0 || a.scrolling() || d.main() != point(at(rows)) {
+			t.Fatal("PageDown should stay in view", s.offset(), d.main())
+		}
+		a.key(event{key: "PageUp"})
+		if s.offset() != 0 || a.scrolling() || d.main() != point(at(0)) {
+			t.Fatal("PageUp should stay in view", s.offset(), d.main())
+		}
 		down := event{key: "PageDown", shift: true}
 		a.key(down)
-		if s.offset() != 0 || !a.scrolling() || d.main().Anchor != at(0) {
-			t.Fatal("page should animate without moving the selection anchor")
-		}
-		a.animateScroll(a.wheel.input)
-		if abs(2*s.offset()-page) > 1 {
-			t.Fatal("page ignored smooth factor", s.offset(), page)
-		}
 		a.key(down)
+		if s.offset() != 0 || !a.scrolling() || d.main().Anchor != at(0) {
+			t.Fatal("reveal should animate without moving the selection anchor")
+		}
+		target := (2*rows+2)*a.lh + 2*s.pad - s.height
+		a.animateScroll(a.wheel.input)
+		if abs(2*s.offset()-target) > 1 {
+			t.Fatal("page reveal ignored smooth factor", s.offset(), target)
+		}
 		a.key(down)
 		a.key(event{key: "PageUp"})
 		a.animateScroll(a.wheel.input.Add(time.Second))
-		if s.offset() != 2*page || d.main() != point(at(2*rows)) || a.scrolling() {
+		if s.visibleRow(2*rows) != 2*rows || d.main() != point(at(2*rows)) || a.scrolling() {
 			t.Fatal("lost a page or column during repeats", s.offset(), d.main())
 		}
 		a.key(event{key: "PageUp"})
 		a.animateScroll(a.wheel.input.Add(time.Second))
-		if s.offset() != page || d.main() != point(at(rows)) {
-			t.Fatal("PageUp should leave one row of overlap", s.offset(), d.main())
+		if s.offset() != (rows-1)*a.lh || d.main() != point(at(rows)) {
+			t.Fatal("PageUp should reveal the caret with one row above it", s.offset(), d.main())
 		}
 	}
 }
@@ -872,16 +880,25 @@ func TestPageScrollEdges(t *testing.T) {
 		a.prefs.ScrollPastEnd = past
 		a.prefs.SmoothFactor = 1
 		d, s := a.doc(), a.editorList()
-		s.moveTo(s.limit() - a.lh)
-		d.set(point(d.root.start(s.index(s.top()) + 1)))
+		start := s.limit() - a.lh
+		s.moveTo(start)
+		d.set(point(d.root.start(s.count - 2)))
 		a.key(event{key: "PageDown"})
-		if s.offset() != s.limit() || a.scrolling() {
-			t.Fatal("page should stop at the configured limit", s.offset(), s.limit())
+		want := s.limit()
+		if past {
+			want = start
+		}
+		if s.offset() != want || a.scrolling() || d.main() != point(d.root.start(s.count-1)) {
+			t.Fatal("page should only scroll if the last line is clipped", s.offset(), want)
 		}
 		a.prefs.ScrollSpeed, a.prefs.SmoothFactor = 0, 0.3
 		a.key(event{key: "PageUp"})
-		if s.offset() != s.limit()-(a.visibleRows()-1)*a.lh || a.scrolling() {
-			t.Fatal("zero speed should still move one page immediately")
+		line := s.count - a.visibleRows()
+		if past {
+			want = (line - 1) * a.lh
+		}
+		if s.offset() != want || a.scrolling() || d.main() != point(d.root.start(line)) {
+			t.Fatal("zero speed should reveal the caret immediately", s.offset(), d.main())
 		}
 	}
 }
@@ -900,10 +917,13 @@ func TestPageFromScrolledView(t *testing.T) {
 		d, s := a.doc(), a.editorList()
 		s.moveTo(20*a.lh + 3)
 		a.key(tc.down)
+		if s.offset() != 20*a.lh+3 || a.scrolling() {
+			t.Fatal(tc.mode, "paging moved the view despite a visible landing", s.offset())
+		}
 		a.key(tc.down)
 		a.animateScroll(a.wheel.input.Add(time.Second))
 		line := 20 + 2*(a.visibleRows()-1)
-		if s.offset() != line*a.lh+3 || d.main() != point(d.root.start(line)) {
+		if s.visibleRow(line) != line || d.main() != point(d.root.start(line)) || a.scrolling() {
 			t.Fatal(tc.mode, "paging lost the scrolled position", s.offset(), d.main())
 		}
 	}

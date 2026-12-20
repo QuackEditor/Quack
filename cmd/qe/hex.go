@@ -287,9 +287,6 @@ func (a *app) navigateHex(e event) {
 	} else {
 		d.set(point(at))
 	}
-	if page != 0 {
-		a.scrollPage(s, page)
-	}
 	a.reveal()
 }
 

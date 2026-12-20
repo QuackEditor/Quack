@@ -63,6 +63,8 @@ static int initVideo(void) {
  SDL_setenv("SDL_VIDEO_X11_WMCLASS", "qe", 0);
  SDL_setenv("SDL_VIDEO_WAYLAND_WMCLASS", "qe", 0);
  SDL_SetHint("SDL_APP_ID", "qe"); // sdl2-compat
+ // Keep the desktop compositor in charge of presenting editor frames.
+ SDL_SetHint(SDL_HINT_VIDEO_X11_NET_WM_BYPASS_COMPOSITOR, "0");
 #endif
 #ifdef _WIN32
  // sdl2-compat defaults to DPI-unaware. Keep SDL coordinates in physical
@@ -210,6 +212,7 @@ type window struct {
 	lastScroll              string
 	scrollDX, scrollDY      float64
 	traceScroll             bool
+	scrollClock             scrollClock
 	x11                     *C.QEX11
 	portalParent            string
 	context                 C.SDL_GLContext
@@ -290,6 +293,9 @@ func (w *window) next(ms int) (event, bool) {
 		e.command = true
 	}
 	if e.kind == evWindow {
+		if e.button == C.SDL_WINDOWEVENT_DISPLAY_CHANGED {
+			w.updateRefreshRate()
+		}
 		if w.followMonitor {
 			w.updateDPI()
 		}
@@ -458,6 +464,18 @@ func (w *window) updateDPI() {
 		w.frame.edge = C.int(factor.px(4))
 	}
 	C.SDL_SetWindowMinimumSize(w.handle, C.int(factor.px(540)), C.int(factor.px(300)))
+}
+
+func (w *window) updateRefreshRate() {
+	if w.x11 == nil {
+		return
+	}
+	var mode C.SDL_DisplayMode
+	hz := 60
+	if C.SDL_GetCurrentDisplayMode(C.SDL_GetWindowDisplayIndex(w.handle), &mode) == 0 && mode.refresh_rate > 0 {
+		hz = int(mode.refresh_rate)
+	}
+	w.scrollClock = scrollClock{interval: time.Second / time.Duration(hz)}
 }
 
 func (w *window) rememberWindow(s *session) {
@@ -667,6 +685,7 @@ func newWindow(title string, saved windowGeometry, maximized, fullscreen, welcom
 		fmt.Fprintln(os.Stderr, "qe: software OpenGL driver:", w.renderer)
 	}
 	C.SDL_GL_SetSwapInterval(1)
+	w.updateRefreshRate()
 
 	C.SDL_StartTextInput()
 	startup("input")
@@ -689,6 +708,12 @@ func newWindow(title string, saved windowGeometry, maximized, fullscreen, welcom
 		}
 	}
 	startup("shaders")
+	if driver == "x11" && maximized {
+		// The WM can grant maximization while we compile the shaders.
+		// Consume the native configure before laying out the first frame.
+		C.SDL_PumpEvents()
+		w.updateCorners()
+	}
 	return w, nil
 }
 
@@ -813,10 +838,16 @@ func (w *window) initGL() error {
 	return nil
 }
 
+// Clear the entire back buffer, independent of the viewport, layout scale
+// and scroll clipping. Only the final rounded corner mask may remove coverage.
+func clearFrame(bg ink) {
+	C.glClearColor(C.float(bg>>16&255)/255, C.float(bg>>8&255)/255, C.float(bg&255)/255, 1)
+	C.glClear(C.GL_COLOR_BUFFER_BIT)
+}
+
 func (w *window) drawPond(water ink, shapes []pondShape) {
 	C.glViewport(0, 0, C.int(w.pixelW), C.int(w.pixelH))
-	C.glClearColor(C.float(water>>16&255)/255, C.float(water>>8&255)/255, C.float(water&255)/255, 1)
-	C.glClear(C.GL_COLOR_BUFFER_BIT)
+	clearFrame(water)
 	C.glUseProgram(w.pondProgram)
 	C.glUniform2f(w.pondScreen, C.float(w.pixelW), C.float(w.pixelH))
 	C.glBindBuffer(C.GL_ARRAY_BUFFER, w.pondBuffer)

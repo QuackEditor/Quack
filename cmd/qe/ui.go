@@ -431,11 +431,17 @@ func (a *app) drawNotice() {
 // The welcome animation has its own buffer. Keep the controls, project
 // names and glyphs on the GPU until an input or a resize changes them.
 func (a *app) replayFrame() {
+	a.drawCachedFrame()
+	a.win.present()
+}
+
+func (a *app) drawCachedFrame() {
 	if a.welcome != nil && a.win.pondProgram != 0 {
 		a.drawPond(a.welcomeLayout())
+	} else {
+		clearFrame(a.bg)
 	}
 	a.win.drawBatch(a.blink.fade)
-	a.win.present()
 }
 
 func (a *app) render() {
@@ -448,7 +454,7 @@ func (a *app) render() {
 	a.Width = clamp(a.Width, 150, max(150, a.w-300))
 	a.full()
 	if a.welcome == nil || a.win.pondProgram == 0 {
-		a.fill(0, 0, a.w, a.h, a.bg)
+		clearFrame(a.bg)
 	}
 	if a.welcome != nil {
 		a.drawWelcome()

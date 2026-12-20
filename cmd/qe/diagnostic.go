@@ -118,7 +118,7 @@ func (a *app) captureFrame(path string) error {
 	w := a.win
 	// Repaint the back buffer after swapping. Front buffer reads are unreliable
 	// on composited desktops and offscreen Mesa displays.
-	w.drawBatch(w.lastFade)
+	a.drawCachedFrame()
 	frame := image.NewRGBA(image.Rect(0, 0, w.pixelW, w.pixelH))
 	C.glReadPixels(0, 0, C.GLsizei(w.pixelW), C.GLsizei(w.pixelH), C.GL_RGBA, C.GL_UNSIGNED_BYTE, unsafe.Pointer(&frame.Pix[0]))
 	for y := 0; y < w.pixelH/2; y++ {

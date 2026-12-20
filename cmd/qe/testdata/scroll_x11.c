@@ -1,4 +1,4 @@
-// Replay resize and trackpad events through the SDL filter without an X server.
+// Replay window and trackpad events without an X server.
 #include <SDL.h>
 #include <assert.h>
 
@@ -21,6 +21,46 @@ static Uint32 buttons;
 #include "../window_x11.h"
 
 #ifdef SDL_VIDEO_DRIVER_X11
+#include <X11/extensions/shape.h>
+
+// Record the shape and opaque region sent to X11 across maximize/restore.
+static int width, height, shape, reset, composited;
+static unsigned long recordedOpaque[8];
+#define SDL_GetWindowSize(win, w, h) (*(w) = width, *(h) = height)
+#define SDL_GetDisplayBounds(i, screen) (-1)
+#define SDL_GetWindowWMInfo(win, info) (*(info) = (SDL_SysWMinfo){.subsystem = SDL_SYSWM_X11}, SDL_TRUE)
+#undef DefaultScreen
+#define DefaultScreen(d) 0
+#define XInternAtom(d, name, only) 1
+#define XGetSelectionOwner(d, atom) composited
+#define XChangeProperty(d, w, a, type, format, mode, data, n) SDL_memcpy(recordedOpaque, data, (n)*sizeof(*recordedOpaque))
+#define XShapeQueryExtension(d, e, err) 1
+#define XShapeCombineRectangles(d, w, kind, x, y, rows, n, op, order) (shape = kind, reset = 0)
+#define XShapeCombineMask(d, w, kind, x, y, mask, op) (shape = kind, reset = 1)
+#include "../window_corners.h"
+
+static void testCorners(void) {
+    Corners c = {0};
+    composited = 1;
+    width = 2021; height = 1191;
+    updateCorners(NULL, &c, 15, 1);
+    assert(c.mask && shape == ShapeInput && !reset && recordedOpaque[0] == 15);
+    width = 2560; height = 1324;
+    updateCorners(NULL, &c, 0, 1);
+    assert(!c.mask && shape == ShapeInput && reset);
+    assert(!recordedOpaque[0] && !recordedOpaque[1] && recordedOpaque[2] == width && recordedOpaque[3] == height);
+    width = 2021; height = 1191;
+    updateCorners(NULL, &c, 15, 1);
+    assert(c.mask && shape == ShapeInput && !reset);
+
+    // An opaque window may use a bounding shape only on bare X11.
+    updateCorners(NULL, &(Corners){0}, 15, 0);
+    assert(reset);
+    composited = 0;
+    updateCorners(NULL, &(Corners){0}, 15, 0);
+    assert(shape == ShapeBounding && !reset);
+}
+
 static void testProjectFrame(void) {
     QEX11 s = {.window = 7, .counter = 1, .extended = 2, .protocols = 3, .syncRequest = 4};
     beginProjectX11(&s);
@@ -51,6 +91,7 @@ static void testProjectFrame(void) {
 
 int main(void) {
 #ifdef SDL_VIDEO_DRIVER_X11
+    testCorners();
     testProjectFrame();
     XIValuatorClassInfo counter = {.type = XIValuatorClass, .number = 3, .mode = XIModeRelative};
     XIScrollClassInfo axis = {.type = XIScrollClass, .number = 3,

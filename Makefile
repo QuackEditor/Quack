@@ -19,6 +19,6 @@ test:
 	go vet ./...
 ifeq ($(shell uname -s),Linux)
 	@set -e; check=$$(mktemp); trap 'rm -f "$$check"' EXIT; \
-		$(CC) -o "$$check" cmd/qe/testdata/scroll_x11.c $$(pkg-config --cflags --libs sdl2 xi xext x11); \
+		$(CC) -o "$$check" cmd/qe/testdata/scroll_x11.c $$(pkg-config --cflags --libs sdl2 gl xi xext x11); \
 		"$$check"
 endif

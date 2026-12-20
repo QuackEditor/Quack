@@ -174,7 +174,7 @@ static void pondAttributes(void){
  glVertexAttribIPointer(2,1,GL_UNSIGNED_INT,28,(void*)24);
 }
 static void surfaceBlend(void) {
-#ifdef SDL_VIDEO_DRIVER_WAYLAND
+#if defined(SDL_VIDEO_DRIVER_WAYLAND) || defined(SDL_VIDEO_DRIVER_X11)
  // Translucent glyphs and overlays must not punch holes in the window.
  glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
 #endif
@@ -408,7 +408,7 @@ func (w *window) updateCorners() {
 	if w.maximized() {
 		r = 0
 	}
-	C.updateCorners(w.handle, &w.frame.corners, C.int(r))
+	C.updateCorners(w.handle, &w.frame.corners, C.int(r), C._Bool(w.alpha))
 }
 
 func (w *window) toggleMaximize() {
@@ -619,9 +619,9 @@ func newWindow(title string, saved windowGeometry, maximized, fullscreen, welcom
 	startup("DPI")
 	var win *C.SDL_Window
 	var ctx C.SDL_GLContext
-	if driver == "wayland" {
+	if driver == "wayland" || driver == "x11" {
 		bounds := C.SDL_Rect{x: C.int(frame.x), y: C.int(frame.y), w: C.int(width), h: C.int(height)}
-		win = C.alphaWindow(label, bounds, flags, &ctx)
+		win = C.alphaWindow(label, bounds, flags, &ctx, C._Bool(driver == "x11"))
 	}
 	alpha := win != nil
 	if win == nil {

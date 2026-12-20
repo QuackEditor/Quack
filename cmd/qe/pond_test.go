@@ -47,7 +47,9 @@ func TestPondScene(t *testing.T) {
 				a.palette = &themes[i]
 				for tick := 0; tick < 60; tick++ {
 					p.elapsed = time.Duration(tick) * time.Second
-					p.scene(a, l)
+					if water := p.scene(a, l); water != a.bg {
+						t.Fatalf("%s water = #%06x, want #%06x", a.palette.name, water, a.bg)
+					}
 					wings, rings := 0, 0
 					var upper, lower bool
 
@@ -72,6 +74,24 @@ func TestPondScene(t *testing.T) {
 						t.Fatal("missing scene details", size, count, a.palette.name, wings, rings)
 					}
 				}
+			}
+		}
+	}
+}
+
+func TestPondUsesOnlyThemeColors(t *testing.T) {
+	a := scrollApp()
+	a.welcome = &welcomeScreen{}
+	a.w, a.h, a.scale = 860, 620, 1
+	p := &a.welcome.pond
+	// Blending a single-color palette must reproduce that exact color,
+	// including on the light-background path. Allow animated opacity.
+	for _, c := range []ink{0x203040, 0xf0e0d0} {
+		a.palette = &palette{bg: c, fg: c, blue: c, teal: c, red: c, gold: c, gitChanged: c, match: c}
+		p.scene(a, a.welcomeLayout())
+		for _, shape := range p.shapes {
+			if got := shape.color & 0xffffff; got != c {
+				t.Fatalf("shape %v used #%06x outside palette #%06x", shape.kind, got, c)
 			}
 		}
 	}

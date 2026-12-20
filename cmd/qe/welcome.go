@@ -149,15 +149,19 @@ func (a *app) drawWelcome() {
 		a.drawPond(l)
 	}
 	a.drawButtons()
+	// Use the theme's amber marker on dark water and its lighter search
+	// highlight on light water, where the shadow defines the silhouette.
+	body := a.gitChanged
 	if a.lightBackground() {
+		body = a.match
 		shadow, offset := iconStartShadow, 5
 		if l.compact {
 			shadow, offset = iconWelcomeShadow, 3
 		}
 		a.icon(shadow, x+offset, y+offset, a.teal.mix(a.fg, 140))
 	}
-	a.icon(duck, x, y, duckYellow)
-	a.icon(beak, x, y, duckOrange)
+	a.icon(duck, x, y, body)
+	a.icon(beak, x, y, body.mix(a.red, 170))
 	button := func(id int, b box, icon symbol, label string) {
 		over := hit == id
 		base, fg := a.buttonBase(over), a.fg

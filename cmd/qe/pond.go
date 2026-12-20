@@ -101,19 +101,19 @@ func (p *pond) add(x, y, r, kind, angle float64, c ink) {
 	p.shapes = append(p.shapes, pondShape{float32(x * p.scale), float32(y * p.scale), float32(r * p.scale), float32(kind), float32(cs), float32(sn), c})
 }
 
-func (p *pond) flower(x, y, r, angle float64, c ink) {
+func (p *pond) flower(x, y, r, angle float64, bloom [3]ink) {
 	// Five petals fan out from a common stem.
 	for _, i := range [...]int{-2, 2, -1, 1, 0} {
 		a := angle + float64(i)*.56
 		sn, cs := math.Sincos(a)
 		length := r * (1 - .09*float64(abs(i)))
-		p.add(x+cs*length, y+sn*length, length, pondPetal, a, c.mix(0xfff5e4, uint8(154-abs(i)*71)))
+		p.add(x+cs*length, y+sn*length, length, pondPetal, a, bloom[abs(i)])
 	}
 }
 
 // A bank is anchored to the edge of the window, with the opposite bank
 // reflected through the center. Individual pads and blooms share the current.
-func (p *pond) bank(x, y, s, t float64, leaf [4]ink, bloom ink) {
+func (p *pond) bank(x, y, s, t float64, leaf [4]ink, bloom [3]ink) {
 	if s == 0 {
 		return
 	}
@@ -175,12 +175,12 @@ func (p *pond) dragonfly(w, air, s, t float64, body, wings ink) {
 	p.add(x+8*s*cs, y+8*s*sn, 3.1*s, pondDisk, 0, body)
 }
 
-func (p *pond) firefly(x, y, s, t float64, c ink) {
+func (p *pond) firefly(x, y, s, t float64, halo, core ink) {
 	x += s * (32*math.Sin(t*.36) + 11*math.Cos(t*1.1))
 	y += s * (22*math.Sin(.63*t) + 7*math.Sin(1.38*t))
 	glow := .5 + .5*math.Sin(t*1.73)
-	p.add(x, y, (12+9*glow)*s, pondGlow, 0, c.opacity(uint8(65+125*glow)))
-	p.add(x, y, (1.6+1.15*glow)*s, pondDisk, 0, c.mix(0xfffbdc, 92).opacity(uint8(145+110*glow)))
+	p.add(x, y, (12+9*glow)*s, pondGlow, 0, halo.opacity(uint8(65+125*glow)))
+	p.add(x, y, (1.6+1.15*glow)*s, pondDisk, 0, core.opacity(uint8(145+110*glow)))
 }
 
 func (p *palette) lightBackground() bool {
@@ -195,17 +195,17 @@ func (p *pond) scene(a *app, l welcomeLayout) ink {
 	t := p.elapsed.Seconds() * pondSpeed
 	s := min(w/860, h/620)
 
-	water := a.top.mix(0x00282e, 126)
-	wings := a.fg.mix(0xffefd6, 126)
-	light := duckYellow.mix(a.gold, 40)
+	// Shade the pads from the editor background to the theme's primary accent.
+	leaf := [4]ink{a.bg.mix(a.blue, 72), a.bg.mix(a.blue, 130), a.bg.mix(a.blue, 192), a.blue}
+	highlight := a.fg
+	wings := a.teal.mix(a.fg, 196)
+	halo, core := a.gitChanged, a.gitChanged.mix(a.fg, 92)
 	if a.lightBackground() {
-		water = a.bg.mix(a.teal, 21)
-		wings = a.teal.mix(a.blue, 85)
-		light = duckOrange.mix(a.gold, 40)
+		highlight = a.bg
+		wings = a.teal.mix(a.bg, 100)
+		halo, core = a.match, a.match.mix(a.gold, 155)
 	}
-	fresh := a.blue.mix(a.green, 25)
-	jade := a.teal.mix(0x008044, 142)
-	leaf := [4]ink{water.mix(jade, 96), water.mix(jade, 175), water.mix(fresh, 188), fresh}
+	bloom := [3]ink{a.red.mix(highlight, 154), a.red.mix(highlight, 83), a.red}
 
 	// Reserve the right column for Recent, including long project histories.
 	air := min(h*.31, float64(y-40))
@@ -231,23 +231,23 @@ func (p *pond) scene(a *app, l welcomeLayout) ink {
 		inner = 39
 	}
 	p.ripples(float64(x), float64(y), inner, min(limit, inner+110*s), t, a.teal)
-	p.bank(left, 0, max(0, top), t, leaf, a.red)
+	p.bank(left, 0, max(0, top), t, leaf, bloom)
 	// Let the lower bank dip below the edge as the list grows. Move the
 	// second bloom to the free space under the buttons on crowded screens.
 	bottom := min(s, max(0, depth/163))
 	if bottom > 0 {
-		p.bank(w, h+max(0, 163*bottom-right), -bottom, t+4, leaf, a.red)
+		p.bank(w, h+max(0, 163*bottom-right), -bottom, t+4, leaf, bloom)
 		p.add(23*bottom, h-22*bottom, 62*bottom, pondPad, -.6+.1*math.Sin(.35*t), leaf[2])
 		p.add((84+4*math.Cos(.4*t))*bottom, h+23*bottom, 65*bottom, pondPad, 2, leaf[1])
 		if right < 100*bottom {
-			p.flower((79+5*math.Cos(.28*t))*bottom, h-(33+4*math.Sin(.37*t))*bottom, 29*bottom, -1.7+.13*math.Sin(.3*t), a.red)
+			p.flower((79+5*math.Cos(.28*t))*bottom, h-(33+4*math.Sin(.37*t))*bottom, 29*bottom, -1.7+.13*math.Sin(.3*t), bloom)
 		}
 	}
 	p.dragonfly(w, air, s, t, a.teal, wings)
-	p.firefly(.42*w, .66*air, min(s, air/130), t, light)
-	p.firefly(.85*w, .58*air, min(s, (air-76)/105), t+7, light)
-	p.firefly(.14*w, h-.64*depth, bottom, t+3, light)
-	p.firefly(.35*w, h-.32*depth, bottom, t+15, light)
-	p.firefly(.69*w, h-.57*right, min(s, right/140), t+11, light)
-	return water
+	p.firefly(.42*w, .66*air, min(s, air/130), t, halo, core)
+	p.firefly(.85*w, .58*air, min(s, (air-76)/105), t+7, halo, core)
+	p.firefly(.14*w, h-.64*depth, bottom, t+3, halo, core)
+	p.firefly(.35*w, h-.32*depth, bottom, t+15, halo, core)
+	p.firefly(.69*w, h-.57*right, min(s, right/140), t+11, halo, core)
+	return a.bg
 }

@@ -381,6 +381,7 @@ func (a *app) editDone() {
 	a.closeHunk()
 	a.keepPreview()
 	a.reveal()
+	a.nav.lastEdit = a.location()
 	if a.checkpoint.IsZero() {
 		a.checkpoint = time.Now().Add(450 * time.Millisecond)
 	}
@@ -471,7 +472,7 @@ func (a *app) runSearch() {
 	a.startSearch = time.Time{}
 	a.output = make(chan result, 128)
 	if a.quick {
-		go quickSearch(ctx, a.root, a.search.text, a.output, a.remote)
+		go quickSearch(ctx, a.root, quickPattern(a.search.text), a.output, a.remote)
 		return
 	}
 	drafts := map[string]*tree{}
@@ -526,6 +527,21 @@ func (a *app) jump(i int) {
 	}
 	v := a.results[i]
 	a.resultSelect = i
+	if a.quick && v.path != a.search.text {
+		if _, target, ok := parseLocation(a.search.text); ok && target.line > 0 {
+			from := a.location()
+			a.openMode(v.path, true)
+			if d := a.doc(); d != nil && a.activeName() == v.path {
+				if d.binary() {
+					a.remember(from)
+					a.message("Line numbers require a text file")
+				} else {
+					a.goTo(target, from)
+				}
+			}
+			return
+		}
+	}
 	defer a.remember(a.location())
 	a.openMode(v.path, true)
 	d := a.doc()

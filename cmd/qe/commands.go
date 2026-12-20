@@ -58,6 +58,11 @@ const (
 	trimSpaces
 	splitSelection
 	selectBrackets
+	lastEdit
+	unsavedTabs
+	changedFiles
+	pickGitFile
+	copyOriginal
 )
 
 type modifiers uint8
@@ -84,6 +89,10 @@ var commands = []command{
 	{"Find in Project", "F", ctrl | shift, existingKey},
 	{"Replace in File", "H", ctrl, existingKey},
 	{"Go to Line, Column or Percentage", "G", ctrl, existingKey},
+	{"Jump to Last Edit", "Backspace", ctrl | shift, lastEdit},
+	{"Show Unsaved Tabs", "", 0, unsavedTabs},
+	{"Open Git Changed File", "", 0, changedFiles},
+	{"Copy Original Git Lines", "", 0, copyOriginal},
 	{"Go Back", "Left", alt, goBack},
 	{"Go Forward", "Right", alt, goForward},
 	{"Reopen Closed Tab", "T", ctrl | shift, reopenTab},
@@ -100,6 +109,11 @@ var commands = []command{
 	{"Swap Selection Ends", "", 0, swapEnds},
 	{"Copy File Location", "C", ctrl | shift, copyLocation},
 	{"Jump to Matching Bracket", "\\", ctrl | shift, matchBracket},
+	{"Copy", "C", ctrl, existingKey},
+	{"Cut", "X", ctrl, existingKey},
+	{"Undo", "Z", ctrl, existingKey},
+	{"Redo", "Z", ctrl | shift, existingKey},
+	{"Select All", "A", ctrl, existingKey},
 	{"Toggle Line Comment", "/", ctrl, existingKey},
 	{"Select Next Occurrence", "D", ctrl, existingKey},
 	{"Paste and Indent", "V", ctrl, existingKey},
@@ -150,11 +164,11 @@ func (c command) available(d *document) bool {
 			return true
 		case "F":
 			return d != nil || c.mod&shift != 0
-		case "H", "/", "D", "V":
+		case "H", "/", "D", "V", "X":
 			return d != nil && !d.binary()
 		}
 		return d != nil
-	case reopenTab, goBack, goForward, nextResult, prevResult, tabNumber, openCopied,
+	case lastEdit, unsavedTabs, changedFiles, pickGitFile, reopenTab, goBack, goForward, nextResult, prevResult, tabNumber, openCopied,
 		newFile, newFolder, nextMatchingFile, prevMatchingFile, copyMatches, nextChangedFile, prevChangedFile:
 		return true
 	case nextFind, prevFind, keepTab, revealFile, copyLocation, swapEnds, openFolder, copyPath, closeSaved:
@@ -219,6 +233,26 @@ func (a *app) runCommand(c command) {
 		a.revealFile()
 	case reopenTab:
 		a.reopenTab()
+	case lastEdit:
+		from := a.location()
+		if p := a.nav.lastEdit; p.name != "" && a.restoreLocation(p, false) {
+			a.remember(from)
+		} else {
+			a.message("No last edit available")
+		}
+	case unsavedTabs, changedFiles:
+		a.openFilePicker(c.id)
+	case pickGitFile:
+		a.openGitEntry(c.name)
+	case copyOriginal:
+		text := a.originalLines()
+		if text == "" {
+			a.message("No original Git lines here")
+		} else if copyText(text) {
+			a.notify(iconCheck, "Original lines copied")
+		} else {
+			a.message("Could not copy original lines")
+		}
 	case goBack, goForward:
 		a.travel(c.id == goForward)
 	case nextFind, prevFind:

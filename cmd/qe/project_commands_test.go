@@ -104,3 +104,43 @@ func TestCachedGitCommands(t *testing.T) {
 		t.Fatal("stale snapshot")
 	}
 }
+
+func TestShortcutAndFilePickers(t *testing.T) {
+	a := previewApp(t)
+	a.open("a.go")
+	choose(t, a, "Ctrl + /", existingKey)
+	if contents(a.doc().root) != "// hello world\n" {
+		t.Fatal("shortcut did not toggle comment")
+	}
+	a.open("b.go")
+	choose(t, a, "unsaved tabs", unsavedTabs)
+	if a.picker == nil || len(a.picker.matches) != 1 || a.picker.matches[0].name != "a.go" {
+		t.Fatal("unsaved list")
+	}
+	press(a, "Return", 0)
+	if a.activeName() != "a.go" {
+		t.Fatal(a.activeName())
+	}
+	a.git.paths = map[string]gitMark{"a.go": {kind: gitModified}, "c.go": {kind: gitUntracked}, "b.go": {kind: gitDeleted}}
+	choose(t, a, "git changed file", changedFiles)
+	if len(a.picker.matches) != 2 {
+		t.Fatal(a.picker.matches)
+	}
+	a.typed("c.go")
+	press(a, "Return", 0)
+	if a.activeName() != "c.go" {
+		t.Fatal(a.activeName())
+	}
+	diff, ok := readHunks(strings.NewReader("@@ -1 +1 @@\n-old\n+new\n@@ -3,2 +3 @@\n-start\n-end\n+new\n"))
+	if !ok {
+		t.Fatal("diff")
+	}
+	a.changes = diffTracker{diffKey: diffKey{name: a.activeName(), snapshot: a.doc().root}, gitDiff: diff, open: &diff.hunks[1]}
+	if a.originalLines() != "start\nend\n" {
+		t.Fatal(a.originalLines())
+	}
+	a.changes.snapshot = nil
+	if a.originalLines() != "" {
+		t.Fatal("stale Git lines")
+	}
+}

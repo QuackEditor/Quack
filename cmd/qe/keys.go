@@ -47,9 +47,10 @@ func (a *app) typed(s string) {
 		return
 	}
 	if f := a.form(); f != nil {
+		before := f.text
 		f.insert(s)
 		if a.focus == "search" {
-			a.scheduleSearch()
+			a.searchChanged(before)
 		}
 		return
 	}
@@ -57,8 +58,13 @@ func (a *app) typed(s string) {
 		if d := a.doc(); d.binary() {
 			a.typeBytes(s)
 		} else if d != nil {
+			version := d.version
 			d.typeText(s, true)
-			a.editDone()
+			if d.version != version {
+				a.editDone()
+			} else {
+				a.reveal()
+			}
 		}
 	}
 }
@@ -220,7 +226,11 @@ func (a *app) modalKey(e event) bool {
 			d.conflict = d.conflict[1:]
 			a.dialog = ""
 			a.focus = "code"
-			a.editDone()
+			if e.key == "I" {
+				a.editDone()
+			} else {
+				a.scheduleSearch()
+			}
 			a.store()
 		}
 		return true
@@ -491,7 +501,7 @@ func (a *app) key(e event) {
 			old := a.search.text
 			a.search.key(e)
 			if old != a.search.text {
-				a.scheduleSearch()
+				a.searchChanged(old)
 			}
 		}
 		return

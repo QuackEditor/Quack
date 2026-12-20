@@ -2,7 +2,9 @@ package main
 
 import (
 	"fmt"
+	"os"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -65,20 +67,88 @@ func (a *app) matchingPaths() (string, string) {
 	return strings.Join(names, "\n"), msg
 }
 
-func (a *app) toggleChange() {
+func (a *app) currentChange(preferOpen bool) *gitHunk {
 	g, d := &a.changes, a.doc()
-	if g.name == a.activeName() && g.snapshot == d.root && g.result == nil && g.due.IsZero() {
-		row := d.root.prefix(d.main().Head).lines
-		h := g.at(row)
-		if h == nil && row == d.root.lines()-1 {
-			h = g.at(row + 1) // deletion just beyond EOF
-		}
-		if h != nil {
-			a.toggleHunk(h)
-			return
-		}
+	if d == nil || g.name != a.activeName() || g.snapshot != d.root || g.result != nil || !g.due.IsZero() {
+		return nil
+	}
+	// An open diff can be away from the caret after clicking a marker.
+	if preferOpen && g.open != nil {
+		return g.open
+	}
+	row := d.root.prefix(d.main().Head).lines
+	h := g.at(row)
+	if h == nil && row == d.root.lines()-1 {
+		h = g.at(row + 1) // deletion just beyond EOF
+	}
+	return h
+}
+
+func (a *app) toggleChange() {
+	if h := a.currentChange(false); h != nil {
+		a.toggleHunk(h)
+		return
 	}
 	a.message("No Git change here")
+}
+
+func (a *app) originalLines() string {
+	g := &a.changes
+	h := a.currentChange(true)
+	if h == nil || h.removed == 0 || g.before == nil {
+		return ""
+	}
+	return string(g.before.read(g.before.start(h.offset), g.before.start(h.offset+h.removed)))
+}
+
+func (a *app) openFilePicker(id commandID) {
+	p := &commandPalette{focus: a.focus}
+	if id == unsavedTabs {
+		p.hint = "Unsaved tabs"
+		for i, t := range a.Tabs {
+			if t.dirty() {
+				p.all = append(p.all, command{t.Name, strconv.Itoa(i + 1), ctrl, tabNumber})
+			}
+		}
+		if len(p.all) == 0 {
+			a.message("No unsaved tabs")
+			return
+		}
+	} else {
+		p.hint = "Git changed files"
+		for name, m := range a.git.paths {
+			if m.kind > gitIgnored && m.kind != gitDeleted {
+				if len(p.all) == maxResults {
+					p.hint = "Git changed files (limited to 3,000)"
+					break
+				}
+				p.all = append(p.all, command{name: name, id: pickGitFile})
+			}
+		}
+		if len(p.all) == 0 {
+			a.message("No changed files available")
+			return
+		}
+		sort.Slice(p.all, func(i, j int) bool { return p.all[i].name < p.all[j].name })
+	}
+	a.showPicker(p)
+}
+
+func (a *app) openGitEntry(name string) {
+	// Git can collapse a whole untracked folder into a single path.
+	if path, ok := a.resolveProjectPath(name); ok {
+		if info, err := os.Stat(path); err == nil {
+			if info.IsDir() {
+				a.revealEntry(name)
+				return
+			}
+			if info.Mode().IsRegular() {
+				a.open(name)
+				return
+			}
+		}
+	}
+	a.message("Path no longer available")
 }
 
 func (a *app) stepChangedFile(reverse bool) {

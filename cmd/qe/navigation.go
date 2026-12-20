@@ -14,6 +14,7 @@ type location struct {
 type locations []location
 type navigation struct {
 	back, forward, closed locations
+	lastEdit              location
 }
 
 func (l *locations) push(p location) {
@@ -40,6 +41,9 @@ func (l *locations) pop() location {
 }
 
 func (nav *navigation) rename(old, next string) {
+	if withinEntry(nav.lastEdit.name, old) {
+		nav.lastEdit.name = next + nav.lastEdit.name[len(old):]
+	}
 	for _, list := range []locations{nav.back, nav.forward, nav.closed} {
 		for i, p := range list {
 			if p.name == old || strings.HasPrefix(p.name, old+string(filepath.Separator)) {

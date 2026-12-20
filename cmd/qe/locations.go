@@ -127,6 +127,24 @@ func (a *app) land(target jumpTarget) {
 	a.reveal()
 }
 
+// Keep the same file results while entering :line:column. In particular,
+// do not restart a remote file listing on every digit.
+func quickPattern(text string) string {
+	s := strings.TrimSuffix(text, ":")
+	if name, p, ok := parseLocation(s); ok && p.line > 0 {
+		return name
+	}
+	return s
+}
+
+func (a *app) searchChanged(before string) {
+	if a.quick && quickPattern(before) == quickPattern(a.search.text) {
+		a.paint = true
+		return
+	}
+	a.scheduleSearch()
+}
+
 func parseLocation(text string) (string, jumpTarget, bool) {
 	text = strings.TrimSpace(text)
 	i := strings.LastIndexByte(text, ':')

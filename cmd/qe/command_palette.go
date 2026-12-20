@@ -7,6 +7,7 @@ import (
 
 type commandPalette struct {
 	field         input
+	hint          string
 	focus         string
 	all, matches  []command
 	selected, top int
@@ -16,16 +17,19 @@ type commandPalette struct {
 }
 
 func (a *app) openCommands() {
-	p := &commandPalette{focus: a.focus}
+	p := &commandPalette{focus: a.focus, hint: "Type a command"}
 	d := a.doc()
 	for _, c := range commands {
 		if a.remote != nil {
 			switch c.id {
-			case openFolder, nextChange, prevChange, toggleChange, nextChangedFile, prevChangedFile:
+			case copyOriginal, changedFiles, openFolder, nextChange, prevChange, toggleChange, nextChangedFile, prevChangedFile:
 				continue
 			}
 		}
 		if c.available(d) {
+			if c.id == existingKey && !d.binary() && (c.key == "C" || c.key == "X") {
+				c.name += " Selection or Current Line"
+			}
 			if d.binary() && c.key == "G" {
 				c.name = "Go to Hex Offset or Percentage"
 			} else if d.binary() && c.id == copyLocation {
@@ -38,6 +42,10 @@ func (a *app) openCommands() {
 		n := strconv.Itoa(i + 1)
 		p.all = append(p.all, command{"Switch to Tab " + n + " · " + t.Name, n, ctrl, tabNumber})
 	}
+	a.showPicker(p)
+}
+
+func (a *app) showPicker(p *commandPalette) {
 	p.filter()
 	a.picker = p
 	a.focus = "commands"
@@ -50,9 +58,22 @@ func (p *commandPalette) filter() {
 	q := strings.ToLower(strings.TrimSpace(p.field.text))
 	p.selected, p.top, p.wheel, p.pressed = 0, 0, 0, 0
 	p.matches = p.matches[:0]
-	var other, fuzzy []command
+	var exact, other, fuzzy []command
+	keyQuery := strings.ReplaceAll(q, " ", "")
+	byKey := strings.Contains(keyQuery, "+") || strings.HasPrefix(keyQuery, "f")
 	for _, c := range p.all {
 		name := strings.ToLower(c.name)
+		if byKey && c.key != "" {
+			shortcut := strings.ToLower(c.shortcut())
+			if shortcut == keyQuery {
+				exact = append(exact, c)
+				continue
+			}
+			if strings.HasPrefix(shortcut, keyQuery) {
+				other = append(other, c)
+				continue
+			}
+		}
 		switch {
 		case strings.HasPrefix(name, q):
 			p.matches = append(p.matches, c)
@@ -61,6 +82,9 @@ func (p *commandPalette) filter() {
 		case subsequence(name, q):
 			fuzzy = append(fuzzy, c)
 		}
+	}
+	if len(exact) > 0 {
+		p.matches = append(exact, p.matches...)
 	}
 	p.matches = append(p.matches, other...)
 	p.matches = append(p.matches, fuzzy...)
@@ -214,7 +238,7 @@ func (a *app) drawCommands() {
 	mid := l.field.y + l.field.h/2
 	a.well(box{b.x + 10, b.y + 9, b.w - 20, l.field.h + 2}, 7, a.blue, true)
 	a.icon(iconRight, b.x+21, mid, a.blue)
-	a.inputBox(&p.field, l.field, "Type a command", true)
+	a.inputBox(&p.field, l.field, p.hint, true)
 	n := len(p.matches)
 	count := strconv.Itoa(n)
 	if n > 0 {

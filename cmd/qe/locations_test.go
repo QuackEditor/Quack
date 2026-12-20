@@ -177,3 +177,42 @@ func TestPendingJump(t *testing.T) {
 		})
 	}
 }
+
+func TestQuickPositionAndLastEdit(t *testing.T) {
+	a := previewApp(t)
+	a.open("a.go")
+	a.typed("X")
+	a.open("b.go")
+	press(a, "P", ctrl)
+	a.typed("c.go")
+	a.results = []result{{path: "c.go", pos: -1}}
+	a.resultSelect = 0
+	for _, s := range []string{":", "1", ":", "5"} {
+		a.typed(s)
+	}
+	if len(a.results) != 1 {
+		t.Fatal("repeated path search")
+	}
+	press(a, "Return", 0)
+	if a.activeName() != "c.go" || a.doc().main().Head != 4 {
+		t.Fatal(a.fileLocation())
+	}
+	press(a, "Backspace", ctrl|shift)
+	if a.activeName() != "a.go" || a.doc().main().Head != 1 {
+		t.Fatal(a.fileLocation())
+	}
+	press(a, "Left", alt)
+	if a.activeName() != "c.go" || a.doc().main().Head != 4 {
+		t.Fatal("back", a.fileLocation())
+	}
+	a.doc().root = tiny(")")
+	a.doc().set(point(0))
+	a.typed(")")
+	if a.nav.lastEdit.name != "a.go" {
+		t.Fatal("skipping a delimiter counted as editing")
+	}
+	a.nav.rename("a.go", "new.go")
+	if a.nav.lastEdit.name != "new.go" {
+		t.Fatal(a.nav.lastEdit)
+	}
+}

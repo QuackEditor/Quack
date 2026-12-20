@@ -42,8 +42,10 @@ const (
 	iconMacBeak
 	iconWelcomeDuck
 	iconWelcomeBeak
+	iconWelcomeShadow
 	iconStartDuck
 	iconStartBeak
+	iconStartShadow
 	iconFolder
 	iconCount
 )
@@ -67,12 +69,12 @@ func iconMask(id symbol, dpi scale) *image.Alpha {
 		return duckMask(iconDuck, dpi.px(26), dpi.px(1))
 	case iconMacBeak:
 		return duckMask(iconBeak, dpi.px(26), dpi.px(1))
-	case iconWelcomeDuck:
-		return duckMask(iconDuck, dpi.px(72), 0)
+	case iconWelcomeDuck, iconWelcomeShadow:
+		return duckMask(id, dpi.px(72), 0)
 	case iconWelcomeBeak:
 		return duckMask(iconBeak, dpi.px(72), 0)
-	case iconStartDuck:
-		return duckMask(iconDuck, dpi.px(116), 0)
+	case iconStartDuck, iconStartShadow:
+		return duckMask(id, dpi.px(116), 0)
 	case iconStartBeak:
 		return duckMask(iconBeak, dpi.px(116), 0)
 	}

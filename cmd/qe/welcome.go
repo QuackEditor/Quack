@@ -18,6 +18,7 @@ const (
 )
 
 type welcomeScreen struct {
+	pond              pond
 	projects          []recentProject
 	selected, pressed int
 	offset            float64
@@ -35,6 +36,10 @@ type projectResult struct {
 func newWelcome() *welcomeScreen {
 	list, err := loadRecent()
 	w := &welcomeScreen{projects: list}
+	now := time.Now()
+	// Start at a different point in the drift on each launch.
+	w.pond.elapsed = time.Duration(now.UnixNano()) % time.Minute
+	w.pond.until = now.Add(pondIdle)
 	if err != nil {
 		w.message = "Could not read recent projects"
 	}
@@ -111,22 +116,45 @@ func (a *app) welcomeBar() barLayout {
 	return strip
 }
 
+func (l welcomeLayout) duckCenter() (int, int) {
+	x := l.button.x + l.button.w/2
+	if l.compact {
+		return x, l.button.y - 58
+	}
+	return x, l.button.y - 88
+}
+
+func (a *app) drawPond(l welcomeLayout) {
+	p := &a.welcome.pond
+	water := p.scene(a, l)
+	a.win.drawPond(water, p.shapes)
+}
+
 func (a *app) drawWelcome() {
 	w := a.welcome
 	l := a.welcomeLayout()
 	a.strip = a.welcomeBar()
 	a.win.setDragArea(a.strip.drag, box{}, box{})
-	a.drawButtons()
 
 	hit := l.hit(a.mx, a.my, len(w.projects))
 	if w.pending != nil || a.dialog == "ssh" {
 		hit = 0
 	}
-	b := l.button
-	x, y := b.x+b.w/2, b.y-88
+	x, y := l.duckCenter()
 	duck, beak := iconStartDuck, iconStartBeak
 	if l.compact {
-		duck, beak, y = iconWelcomeDuck, iconWelcomeBeak, b.y-58
+		duck, beak = iconWelcomeDuck, iconWelcomeBeak
+	}
+	if a.win.pondProgram != 0 {
+		a.drawPond(l)
+	}
+	a.drawButtons()
+	if a.lightBackground() {
+		shadow, offset := iconStartShadow, 5
+		if l.compact {
+			shadow, offset = iconWelcomeShadow, 3
+		}
+		a.icon(shadow, x+offset, y+offset, a.teal.mix(a.fg, 140))
 	}
 	a.icon(duck, x, y, duckYellow)
 	a.icon(beak, x, y, duckOrange)
@@ -161,6 +189,7 @@ func (a *app) drawWelcome() {
 		a.note(x-a.width(&a.small, "Opening…")/2, l.remote.y+l.remote.h+21, "Opening…", a.dim)
 	}
 	if w.message != "" {
+		a.fill(0, a.h-30, a.w, 30, a.bg)
 		text := a.fitName(&a.ui, w.message, a.w-50)
 		a.text((a.w-a.width(&a.ui, text))/2, a.h-12, text, a.red)
 	}
@@ -204,6 +233,10 @@ func (a *app) drawRecent(l welcomeLayout, hit int) {
 
 func (a *app) welcomeEvent(e event) int {
 	w := a.welcome
+	if e.kind == evMouse && (e.x != a.mx || e.y != a.my) ||
+		e.kind == evKey || e.kind == evDown || e.kind == evWheel || e.kind == evText {
+		w.pond.until = time.Now().Add(pondIdle)
+	}
 	l := a.welcomeLayout()
 	n := len(w.projects)
 	if e.kind != evMouse {
@@ -219,8 +252,14 @@ func (a *app) welcomeEvent(e event) int {
 		switch e.button {
 		case windowClose:
 			a.quit = true
+		case windowHidden, windowMini:
+			w.pond.hidden = true
+		case windowShown, windowRestore:
+			w.pond.hidden = false
+			w.pond.until = time.Now().Add(pondIdle)
 		case focusGained:
 			a.focused = true
+			w.pond.until = time.Now().Add(pondIdle)
 			a.blink.restart()
 		case focusLost:
 			a.focused = false
@@ -420,8 +459,21 @@ func (a *app) waitForProject(ctx context.Context, cancel context.CancelFunc, sto
 			w.progressAt = time.Time{}
 			a.paint = true
 		}
-		a.paintFrame(time.Now())
-		timeout := a.blink.timeout(500, time.Now())
+		now := time.Now()
+		active := a.win.pondProgram != 0 && !a.win.softwareGL && a.focused && a.dialog == "" && w.pending == nil
+		animate := w.pond.advance(now, active)
+		if animate && !a.paint && !a.splitFrame {
+			a.replayFrame()
+		} else {
+			a.paint = a.paint || animate
+			a.paintFrame(now)
+		}
+		now = time.Now()
+		timeout := a.blink.timeout(500, now)
+		if !w.pond.next.IsZero() {
+			remaining := w.pond.next.Sub(now)
+			timeout = min(timeout, max(0, int((remaining+time.Millisecond-1)/time.Millisecond)))
+		}
 		if w.pending != nil {
 			timeout = 20
 		}

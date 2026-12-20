@@ -145,6 +145,12 @@ static void initAttributes(void){
  attributes(0);
  for(int i=0;i<3;i++){glEnableVertexAttribArray(i);glVertexAttribDivisor(i,1);}
 }
+// Same three instanced attributes as the UI, with the layout of pondShape.
+static void pondAttributes(void){
+ glVertexAttribPointer(0,4,GL_FLOAT,GL_FALSE,28,0);
+ glVertexAttribPointer(1,2,GL_FLOAT,GL_FALSE,28,(void*)16);
+ glVertexAttribIPointer(2,1,GL_UNSIGNED_INT,28,(void*)24);
+}
 static void surfaceBlend(void) {
 #ifdef SDL_VIDEO_DRIVER_WAYLAND
  // Translucent glyphs and overlays must not punch holes in the window.
@@ -183,6 +189,9 @@ type window struct {
 	traceScroll             bool
 	x11                     *C.QEX11
 	context                 C.SDL_GLContext
+	program, pondProgram    C.GLuint
+	buffer, pondBuffer      C.GLuint
+	pondScreen              C.GLint
 	screen, caretFade       C.GLint
 	lastFade                float32
 	batchCount              C.GLsizei
@@ -192,6 +201,7 @@ type window struct {
 	cursor                  int
 	input                   C.Input
 	renderer                string
+	softwareGL              bool
 	layoutScale, pixelScale scale
 	followMonitor           bool
 	pixelW, pixelH          int
@@ -213,6 +223,10 @@ const (
 	windowClose   = C.SDL_WINDOWEVENT_CLOSE
 	windowResized = C.SDL_WINDOWEVENT_SIZE_CHANGED
 	windowMoved   = C.SDL_WINDOWEVENT_MOVED
+	windowHidden  = C.SDL_WINDOWEVENT_HIDDEN
+	windowShown   = C.SDL_WINDOWEVENT_SHOWN
+	windowMini    = C.SDL_WINDOWEVENT_MINIMIZED
+	windowRestore = C.SDL_WINDOWEVENT_RESTORED
 )
 
 type event struct {
@@ -454,6 +468,12 @@ func displayBounds(display C.int) box {
 }
 
 func (w *window) showProject(s *session) {
+	if w.pondProgram != 0 {
+		C.glDeleteProgram(w.pondProgram)
+		buffer := w.pondBuffer
+		C.glDeleteBuffers(1, &buffer)
+		w.pondProgram = 0
+	}
 	label := C.CString(s.title())
 	C.SDL_SetWindowTitle(w.handle, label)
 	C.free(unsafe.Pointer(label))
@@ -567,7 +587,9 @@ func newWindow(title string, saved windowGeometry, maximized, fullscreen, welcom
 		startup("XI2")
 	}
 	w.renderer = C.GoString((*C.char)(unsafe.Pointer(C.glGetString(C.GL_RENDERER))))
-	if strings.Contains(strings.ToLower(w.renderer), "llvmpipe") || strings.Contains(strings.ToLower(w.renderer), "softpipe") {
+	renderer := strings.ToLower(w.renderer)
+	w.softwareGL = strings.Contains(renderer, "llvmpipe") || strings.Contains(renderer, "softpipe") || strings.Contains(renderer, "swiftshader")
+	if w.softwareGL {
 		fmt.Fprintln(os.Stderr, "qe: software OpenGL driver:", w.renderer)
 	}
 	C.SDL_GL_SetSwapInterval(1)
@@ -583,6 +605,21 @@ func newWindow(title string, saved windowGeometry, maximized, fullscreen, welcom
 	startup("input")
 	if err := w.initGL(); err != nil {
 		return nil, err
+	}
+	if welcome {
+		// A driver that can't draw the illustration can still open projects.
+		pond, err := linkProgram(pondVertex, pondFragment)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "qe: welcome illustration:", err)
+		} else {
+			w.pondProgram = pond
+			var vbo C.GLuint
+			C.glGenBuffers(1, &vbo)
+			w.pondBuffer = vbo
+			s := C.CString("screen")
+			w.pondScreen = C.glGetUniformLocation(w.pondProgram, s)
+			C.free(unsafe.Pointer(s))
+		}
 	}
 	startup("shaders")
 	return w, nil
@@ -641,9 +678,9 @@ void main(){
  }
 }`
 
-func (w *window) initGL() error {
+func linkProgram(vertex, fragment string) (C.GLuint, error) {
 	p := C.glCreateProgram()
-	for typ, src := range map[C.GLenum]string{C.GL_VERTEX_SHADER: vertexShader, C.GL_FRAGMENT_SHADER: fragmentShader} {
+	for typ, src := range map[C.GLenum]string{C.GL_VERTEX_SHADER: vertex, C.GL_FRAGMENT_SHADER: fragment} {
 		s := C.glCreateShader(typ)
 		str := C.CString(src)
 		C.sources(s, str)
@@ -654,7 +691,9 @@ func (w *window) initGL() error {
 		if ok == 0 {
 			var log [2048]C.char
 			C.glGetShaderInfoLog(s, 2048, nil, &log[0])
-			return errors.New(C.GoString(&log[0]))
+			C.glDeleteShader(s)
+			C.glDeleteProgram(p)
+			return 0, errors.New(C.GoString(&log[0]))
 		}
 		C.glAttachShader(p, s)
 		C.glDeleteShader(s)
@@ -663,8 +702,18 @@ func (w *window) initGL() error {
 	var ok C.GLint
 	C.glGetProgramiv(p, C.GL_LINK_STATUS, &ok)
 	if ok == 0 {
-		return errors.New("OpenGL shader link failed")
+		C.glDeleteProgram(p)
+		return 0, errors.New("OpenGL shader link failed")
 	}
+	return p, nil
+}
+
+func (w *window) initGL() error {
+	p, err := linkProgram(vertexShader, fragmentShader)
+	if err != nil {
+		return err
+	}
+	w.program = p
 	C.glUseProgram(p)
 	s := C.CString("screen")
 	w.screen = C.glGetUniformLocation(p, s)
@@ -679,6 +728,7 @@ func (w *window) initGL() error {
 	C.glGenVertexArrays(1, &vao)
 	C.glBindVertexArray(vao)
 	C.glGenBuffers(1, &vbo)
+	w.buffer = vbo
 	C.glBindBuffer(C.GL_ARRAY_BUFFER, vbo)
 	C.initAttributes()
 	C.glGenTextures(1, &tex)
@@ -695,6 +745,22 @@ func (w *window) initGL() error {
 	}
 	return nil
 }
+
+func (w *window) drawPond(water ink, shapes []pondShape) {
+	C.glViewport(0, 0, C.int(w.pixelW), C.int(w.pixelH))
+	C.glClearColor(C.float(water>>16&255)/255, C.float(water>>8&255)/255, C.float(water&255)/255, 1)
+	C.glClear(C.GL_COLOR_BUFFER_BIT)
+	C.glUseProgram(w.pondProgram)
+	C.glUniform2f(w.pondScreen, C.float(w.pixelW), C.float(w.pixelH))
+	C.glBindBuffer(C.GL_ARRAY_BUFFER, w.pondBuffer)
+	C.pondAttributes()
+	C.glBufferData(C.GL_ARRAY_BUFFER, C.GLsizeiptr(uintptr(len(shapes))*unsafe.Sizeof(shapes[0])), unsafe.Pointer(&shapes[0]), C.GL_STREAM_DRAW)
+	C.glDrawArraysInstanced(C.GL_TRIANGLE_STRIP, 0, 4, C.GLsizei(len(shapes)))
+	C.glBindBuffer(C.GL_ARRAY_BUFFER, w.buffer)
+	C.attributes(0)
+	C.glUseProgram(w.program)
+}
+
 func upload(x, y, w, h int, pix []byte) {
 	C.glTexSubImage2D(C.GL_TEXTURE_2D, 0, C.int(x), C.int(y), C.int(w), C.int(h), C.GL_RED, C.GL_UNSIGNED_BYTE, unsafe.Pointer(&pix[0]))
 }

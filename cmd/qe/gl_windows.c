@@ -13,6 +13,7 @@
  X(void, GetShaderInfoLog, (GLuint s, GLsizei n, GLsizei *l, GLchar *v), (s,n,l,v)) \
  X(void, AttachShader, (GLuint p, GLuint s), (p,s)) \
  X(void, DeleteShader, (GLuint s), (s)) \
+ X(void, DeleteProgram, (GLuint p), (p)) \
  X(void, LinkProgram, (GLuint p), (p)) \
  X(void, GetProgramiv, (GLuint p, GLenum k, GLint *v), (p,k,v)) \
  X(void, UseProgram, (GLuint p), (p)) \
@@ -23,6 +24,7 @@
  X(void, GenVertexArrays, (GLsizei n, GLuint *a), (n,a)) \
  X(void, BindVertexArray, (GLuint a), (a)) \
  X(void, GenBuffers, (GLsizei n, GLuint *a), (n,a)) \
+ X(void, DeleteBuffers, (GLsizei n, const GLuint *a), (n,a)) \
  X(void, BindBuffer, (GLenum t, GLuint b), (t,b)) \
  X(void, BufferData, (GLenum t, GLsizeiptr s, const void *d, GLenum u), (t,s,d,u)) \
  X(void, VertexAttribPointer, (GLuint i, GLint n, GLenum t, GLboolean b, GLsizei s, const void *d), (i,n,t,b,s,d)) \

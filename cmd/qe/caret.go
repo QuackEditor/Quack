@@ -85,8 +85,7 @@ func (a *app) paintFrame(now time.Time) {
 	if a.paint || changed && a.splitFrame {
 		a.render()
 	} else if changed && a.hasCaret {
-		a.win.drawBatch(a.blink.fade)
-		a.win.present()
+		a.replayFrame()
 	}
 }
 

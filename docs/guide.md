@@ -20,6 +20,8 @@ make
 
 Run `qe` to see the welcome screen. Click **Open folder** or press `Ctrl+O` (`⌘O` on macOS) to choose a folder. On Linux and the BSDs, install Zenity or KDialog for the system picker. Windows and macOS use their built-in dialogs. Use `qe .` to open the current folder directly.
 
+The welcome pond uses your theme. It pauses when QuEdit loses focus, a dialog opens or you leave it idle for 15 seconds. Move the pointer or press a key to resume. On detected software renderers, the pond stays still. Opening a file or folder directly skips the pond entirely.
+
 Choose **Open remote** to enter an [SSH URL](#remote-folders-over-ssh). Press Enter to connect or Esc to cancel. Once a local or remote folder opens, start typing to search the project. Press Esc to return to the editor. Opening a file directly puts the cursor in the file.
 
 **Recent** keeps up to 30 projects, including [SSH folders](#remote-folders-over-ssh). It shows up to five at a time. Scroll and click a project, or use the arrow keys and Enter to reopen it. QuEdit connects to a remote host only when you open that project. History starts with this build and stores local paths and SSH URLs in `$XDG_STATE_HOME/qe/recent.json` (by default `~/.local/state/qe/recent.json`). You can remove this file to clear the list without affecting drafts.

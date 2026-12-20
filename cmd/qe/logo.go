@@ -23,14 +23,16 @@ func duckMask(id symbol, size, pad int) *image.Alpha {
 	mask := image.NewAlpha(image.Rect(0, 0, size, size))
 	r := vector.NewRasterizer(size, size)
 	p := func(v float32) float32 { return float32(pad) + v*float32(size-2*pad)/64 }
-	if id == iconBeak {
+	shadow := id == iconStartShadow || id == iconWelcomeShadow
+	if id == iconBeak || shadow {
 		r.MoveTo(p(1), p(26))
 		r.LineTo(p(18), p(28))
 		r.LineTo(p(18), p(32))
 		r.LineTo(p(6), p(35))
 		r.QuadTo(p(1), p(33), p(1), p(26))
 		r.ClosePath()
-	} else {
+	}
+	if id != iconBeak {
 		r.MoveTo(p(11), p(22))
 		r.CubeTo(p(13), p(13), p(20), p(9), p(28), p(8))
 		r.LineTo(p(24), p(2))
@@ -45,7 +47,9 @@ func duckMask(id symbol, size, pad int) *image.Alpha {
 		r.LineTo(p(22), p(34))
 		r.LineTo(p(22), p(26))
 		r.ClosePath()
-
+	}
+	// A solid shadow also gives the eye and wing contrast on light backgrounds.
+	if id != iconBeak && !shadow {
 		// Opposite winding reproduces the SVG's even-odd eye and wing.
 		const k = 3.8 * 0.55228475
 		r.MoveTo(p(21.2), p(20))

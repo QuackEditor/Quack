@@ -100,13 +100,15 @@ Quick Open and project search run on the server. They skip hidden entries, symbo
 
 The shortcuts below describe **Regular**, the default [Keyboard mode](#keyboard-mode). Choose Vim or Emacs in Settings to use that mode throughout QuEdit.
 
-Press `Ctrl+Shift+P` to open the command palette. Type part of a name, such as `dup` for Duplicate Line, or a shortcut such as `Ctrl+/` to see what it does. Then use the arrow keys and Enter or click a result. Press Esc to return to your selection and sidebar search.
+Press `Ctrl+Shift+P` to open the command palette. Type part of a name, such as `dup` for Duplicate Line, or a shortcut such as `Ctrl+/` to see what it does. Then use the arrow keys and Enter or click a result. Press Esc to return to your selection and sidebar search. The palette ranks frequently chosen commands higher. **Recent Commands** searches your palette history for this window.
 
 Drag the QuEdit logo or the empty space beside the tabs to move the window. Drag an edge or corner to resize it. Closing the window keeps unsaved edits in the project session.
 
 On macOS, the standard window controls sit above the sidebar search field. You can drag the empty space beside them. The duck sits to the right of the settings gear. On other platforms, look for the duck beside search and the window controls at the far right.
 
 Opening a file uses a single preview tab with an italic title. Opening another file replaces that preview. Edit the file or double-click its tab, editor text, file tree entry or search result to keep it open. It stays open even if you undo your edit or save the file.
+
+**Pin or Unpin Tab** marks a tab with a blue line. A pinned tab stays open during preview changes and **Close Other Saved Tabs**. You can still close it directly.
 
 Right-click a file or folder to choose **New file**, **New folder**, **Rename** or **Duplicate**. New items go inside the folder you clicked or beside the file you clicked. Right-click empty space to create an item at the project root. Type the name in the tree and press Enter to confirm or Esc to cancel.
 
@@ -118,9 +120,13 @@ Scroll over the tabs with either wheel axis or a trackpad. Down or right moves t
 
 Drag a tab to reorder it. Hold it near either edge to scroll through hidden tabs. Moving farther past the edge speeds up scrolling, up to 800 logical pixels per second. Release to place the tab or press Esc to cancel.
 
+Right-click a folder and choose **Search in Folder**. The sidebar shows the scope below the results. Clear the query with the × button or press Esc to return to the project. Local and SSH searches both use unsaved drafts in place of saved files.
+
+**Match Case** and **Whole Word** apply to Find, Replace, highlighting, repeat searches, project and folder searches, and line filters. Use the Find buttons or click **Case** or **Word** below project results. In text search fields, Alt+C and Alt+W toggle these options. With Whole Word on and Match Case off, `user` finds `User` but skips `user_id` and `username`. Hex searches stay exact.
+
 In Find, click the arrow buttons or press Enter and Shift+Enter to move between matches. Use ↑ and ↓ in the search field to recall recent searches. QuEdit keeps up to 32 submitted queries of at most 4 KiB per search mode in memory for this window. Press Esc to cancel a long search.
 
-Expand the chevron for Replace. Tab switches fields and Ctrl+Enter replaces all matches. To limit changes to one block, select it and press `Ctrl+Shift+H`. The **Selection** panel replaces matches only in that block. Undo reverses the whole operation.
+Expand the chevron for Replace. Tab switches fields and Ctrl+Enter replaces all matches. To limit changes to one block, select it and press `Ctrl+Shift+H`. The **Selection** panel replaces matches only in that block. Undo reverses the whole operation. Whole-file Replace All leaves one cursor. Use Select All Occurrences to keep a selection at each match instead.
 
 In any text field, double-click to select a word or triple-click to select the whole value. Hold Ctrl to move or delete by word and Shift to extend a selection. Each field has its own undo and redo history. For example, Ctrl+Z while renaming a file restores the previous name without undoing a code edit.
 
@@ -131,6 +137,8 @@ Closing an edited tab prompts you to save, discard or cancel. Enter saves by def
 | Open or close Settings | Ctrl+, |
 | Command palette | Ctrl+Shift+P |
 | Open by file name, optionally with a position such as `main.go:27:5` | Ctrl+P, arrows, Enter |
+| Find a declaration in this draft | Ctrl+P, type `@name`, Enter |
+| Complete an identifier from nearby words | Ctrl+Space |
 | Search the project using a short, single-line selection | Ctrl+Shift+F, arrows, Enter |
 | Find in file | Ctrl+F, Enter for the next match |
 | Repeat the last Find, even after closing it | F3 or Shift+F3 |
@@ -148,8 +156,13 @@ Closing an edited tab prompts you to save, discard or cancel. Enter saves by def
 | Add a cursor above or below | Ctrl+Alt+Up or Ctrl+Alt+Down |
 | Remove the last extra cursor | Ctrl+U |
 | Select the next occurrence | Ctrl+D |
+| Select all occurrences | Ctrl+Alt+D |
+| Make a rectangular selection by display column | Alt+Shift+drag |
+| Expand or shrink a selection | Alt+Shift+Right or Left |
+| Undo a cursor move or selection change | Ctrl+Shift+U |
+| Move within a name such as `getUserID` | Ctrl+Alt+Left or Right, add Shift to select |
 | Skip a match by moving only the newest selection | Ctrl+Shift+D |
-| Split the selection into cursors at the ends of up to 128 lines | Ctrl+Shift+L |
+| Split the selection into cursors at the end of each selected line | Ctrl+Shift+L |
 | Replace all in one selected block | Ctrl+Shift+H |
 | Select, delete or join lines | Ctrl+L, Ctrl+Shift+K, Ctrl+J |
 | Move lines up or down | Alt+Up or Alt+Down |
@@ -160,6 +173,7 @@ Closing an edited tab prompts you to save, discard or cancel. Enter saves by def
 | Undo and redo | Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y |
 | Indent, unindent, toggle line comments | Tab, Shift+Tab, Ctrl+/ |
 | Next or previous tab | Ctrl+Tab, Ctrl+Shift+Tab |
+| Switch between the last two open tabs | Alt+Q |
 | Switch to a tab by position | Ctrl+1 through Ctrl+9 |
 | Keep the preview tab open | Ctrl+Enter |
 | Reopen a closed tab | Ctrl+Shift+T |
@@ -175,7 +189,7 @@ Closing an edited tab prompts you to save, discard or cancel. Enter saves by def
 
 With several empty cursors, Copy and Cut take each distinct line once in cursor order, up to 8 MiB in total. Cut removes text only after the clipboard accepts it. Multiline paste aligns the block to each destination and keeps relative indentation. Both paste shortcuts follow the file’s line endings.
 
-To append text to several lines, select them, press `Ctrl+Shift+L` and type. Blank lines inside the selection get a cursor too. If the selection exceeds 128 lines, QuEdit leaves it intact and shows a notice.
+To append text to several lines, select them, press `Ctrl+Shift+L` and type. Blank lines inside the selection get a cursor too. QuEdit has no fixed cursor count limit. Large edits use more memory and can take longer. A rectangle stops at the end of each short line. Type a quote or opening bracket to wrap several selections together. Backspace between the two characters of a newly inserted empty pair removes both.
 
 `Ctrl+/` uses the file’s detected language. For example, it inserts `--` in SQL, `#` in Dockerfiles and `//` in Go. HTML and CSS use paired comment markers on each line.
 
@@ -239,6 +253,11 @@ Press `Ctrl+Shift+P` and type part of a file path to switch to any open tab, inc
 
 | Command | What it does |
 | --- | --- |
+| Search Jump History | Finds a previous location by path or position. |
+| Switch Between Source and Test | Looks in the same folder for pairs such as `edit.go` and `edit_test.go`, `app.ts` and `app.spec.ts`, or `main.py` and `test_main.py`. |
+| Convert Indentation to Tabs / Spaces | Changes leading indentation on the current or selected lines using the current tab width. |
+| Filter Lines Containing / Excluding | Enter a query to preview up to 3,000 matching or nonmatching lines. Enter jumps to a line. Esc closes the preview. Neither changes the text. |
+| Copy Selection to New File / Move Selection to New File | Select one range and enter a new name in the same folder. QuEdit creates the file before changing the source. Undo in the source restores moved text and keeps the new file and its edits intact. Works locally and over SSH on filesystems supporting hard links. |
 | Show Unsaved Tabs | Filters the tab list to drafts and conflicts. Type a path to narrow the results. |
 | Open Git Changed File | Searches the latest local Git status. Choose a file to open it or an untracked folder to reveal it in the tree. |
 | Copy Original Git Lines | Copies removed lines from the open inline diff or the change at the cursor. The diff uses LF line endings. |
@@ -256,7 +275,7 @@ Press `Ctrl+Shift+P` and type part of a file path to switch to any open tab, inc
 | New File / New Folder | Creates a single entry in the selected folder, the active file’s folder or the project root. Existing entries are protected. |
 | Open Containing Folder | Opens the active file’s folder in the desktop file manager. |
 | Copy Absolute Path | Copies the full path of a text or binary file. |
-| Close Other Saved Tabs | Keeps the active tab, drafts, conflicts and files still saving. |
+| Close Other Saved Tabs | Keeps the active tab, pinned tabs, drafts, conflicts and files still saving. |
 
 A large edit can pause the editor while it copies the text and again while it prepares the recovery log. Save normally to write the file to disk.
 
@@ -268,7 +287,31 @@ QuEdit uses XInput2 on X11 and the Windows Precision Touchpad APIs where availab
 
 Horizontal scrolling uses the widest line in the document, even when that line is offscreen. For large files, QuEdit indexes the first 256 KiB immediately and the rest in the background. The horizontal range updates when indexing finishes and as you edit, undo or redo.
 
-Drag the divider to resize the sidebar. A blue dot marks an unsaved tab. Project search uses case-sensitive literal text. It follows ripgrep's default ignore rules for disk files and searches open text drafts directly, including those in ignored files. Refine the query if it reaches 3,000 matches. Quick open uses a subsequence match on file paths.
+Drag the divider to resize the sidebar. A blue dot marks an unsaved tab. Project search starts with case-sensitive literal text. It follows ripgrep's default ignore rules for disk files and searches open text drafts directly, including those in ignored files. Refine the query if it reaches 3,000 matches. Quick open uses a subsequence match on file paths.
+
+### Symbols, snippets and macros
+
+Choose **Go to Symbol** or type `@` in Quick Open. Type part of a name, press Enter to jump, then Alt+Left to return. The list comes from the current draft. QuEdit recognizes common declarations in Go, JavaScript, TypeScript, JSX, TSX, Python and Rust, plus Markdown headings. Other languages use general patterns. Unusual syntax and multiline declarations can be missed.
+
+Choose **Insert Snippet** to search built-in and custom templates. With one cursor, insert a template and type over the first field. Tab advances, Shift+Tab goes back, and Esc leaves the text in place. QuEdit uses the document’s indentation and line endings.
+
+To add a template, put `snippets.json` beside [settings.json](#settings). Use a file extension without a dot, or `*` for every language. Fields are visited in numeric order. `$0` sets the final cursor position. Use `\t` for each indentation level and `\n` for a line break.
+
+```json
+{
+  "ts": {
+    "Export function": "export function ${1:name}(${2}) {\n\t${3}\n}$0"
+  }
+}
+```
+
+Choose **Start Recording Macro** with one cursor. For example, press Home, Shift+End, type a quote to wrap the selected text, then press Down and Home. Choose **Stop Recording Macro**, then **Replay Macro** to repeat those edits and movements. Replay works across keyboard modes. Esc stops a long replay. One Undo reverses the completed portion. File and menu actions stay outside the recording.
+
+Recordings last for this window. **Save Macro** stores the recording by name in `macros.json` beside the settings file. **Run Saved Macro** searches those names. Recordings can include typed or pasted text. Avoid saving secrets in macros.
+
+### Comparing text
+
+Choose **Compare with Last Save** for the active file’s saved contents, **Compare with File** for another project file on disk, or **Compare with Tab** for another tab’s current draft. The header identifies the reference. F7 and Shift+F7 step through differences. Esc or **Close Comparison** returns to the Git gutter. If an edit invalidates the comparison, use **Refresh Comparison**. The preview supports up to 32 MiB per side and 500,000 newline characters across both.
 
 ## Binary files
 
@@ -299,6 +342,8 @@ Click **Tabs** or **Spaces** to select what Tab inserts and choose a width of 1�
 The gutter compares the open file with the last commit (`HEAD`), including staged, unstaged and unsaved edits. A green bar marks added lines, a gold bar marks replacements and a red triangle marks a deletion between lines. These markers also work with line numbers hidden.
 
 Click a marker to see that change inline. Red rows show the old text and green rows show the editable text. Click the header or press **Esc** to close the diff. Clicking a line number still selects the line.
+
+Choose **Restore from Last Commit** or **Restore from Staged** in the palette, or click **Restore HEAD** or **Restore staged** in the expanded header. This replaces one change in the draft. The saved file and staging area stay untouched. Undo reverses the restore. If the staged version has multiple changes in that range, close the header and put the cursor on the one to restore.
 
 QuEdit runs comparisons in the background. For tracked files larger than 32 MiB, save to refresh the gutter. QuEdit skips previews with more than 32 MiB of removed text or 250,000 changes.
 

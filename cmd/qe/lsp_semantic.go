@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"slices"
 	"time"
 
@@ -17,6 +18,25 @@ const (
 // reuse unchanged lines, even when a nearby range replaces the old one.
 type semanticLine struct {
 	spans []lspbridge.ColorSpan
+}
+
+// Servers can mark every use of a callback as a function. Keep the
+// lexer's color for values and let it handle declarations and simple
+// calls. A semantic token can also identify calls with type arguments.
+func semanticCall(kind syntaxKind, tail []byte) bool {
+	tail = tail[skipSpace(tail):]
+	switch kind {
+	case jsCode, jsxCode, tsCode, tsxCode:
+		tail = bytes.TrimPrefix(tail, []byte("!"))
+		tail = bytes.TrimPrefix(tail, []byte("?."))
+	case rustCode:
+		tail = bytes.TrimPrefix(tail, []byte("::"))
+	}
+	if len(tail) > 0 && (tail[0] == '<' || kind == goCode && tail[0] == '[') {
+		tail = tail[typeArguments(tail):]
+	}
+	i := skipSpace(tail)
+	return i < len(tail) && tail[i] == '('
 }
 
 type semanticState struct {

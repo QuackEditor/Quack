@@ -322,8 +322,9 @@ func (a *app) styledCodeText(b []byte, x, x0, baseline, size int, state syntax, 
 				// Only replace complete identifiers. The lexer still owns
 				// comments, quoted text, keywords and multiline transitions.
 				if s.Start == at && s.End == at+n && ident(b[0]) && (color == a.fg || color == a.teal || color == a.function) {
-					color = a.teal
-					if s.Function {
+					if !s.Function {
+						color = a.teal
+					} else if color != a.function && semanticCall(state.kind, b[n:]) {
 						color = a.function
 					}
 				}

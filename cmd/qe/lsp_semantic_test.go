@@ -264,9 +264,6 @@ func TestSemanticRendering(t *testing.T) {
 		}
 		for j, q := range got {
 			want := base[j].color
-			if j >= 9 && j < 13 {
-				want = a.function
-			}
 			if j >= 14 && j < 17 {
 				want = a.teal
 			}
@@ -277,7 +274,7 @@ func TestSemanticRendering(t *testing.T) {
 		if other := paint(128, text, 0, state); !slices.Equal(other, base) {
 			t.Fatal("cached semantic colors leaked across rows")
 		}
-		if clipped := paint(0, "toXY", 9, state); clipped[0].color != a.function {
+		if clipped := paint(0, "vec", 15, state); clipped[0].color != a.teal {
 			t.Fatal("horizontal clipping lost byte offset")
 		}
 		if comment := paint(0, "//       toXY", 0, state); comment[0].color != a.muted {
@@ -286,6 +283,45 @@ func TestSemanticRendering(t *testing.T) {
 		s.replace(nil)
 		if !slices.Equal(paint(0, text, 0, state), base) {
 			t.Fatal("stale colors after empty response")
+		}
+	}
+}
+
+func TestSemanticFunctionUse(t *testing.T) {
+	a := scrollApp()
+	a.scale = 1
+	a.clip = box{0, 0, 800, 100}
+	a.code.glyphs = make(map[rune]glyph)
+	a.palette = themeFor("Monokai")
+	for _, tc := range []struct {
+		kind syntaxKind
+		text string
+		want ink
+	}{
+		{tsCode, "light: (color: Vec3, point: Vec3, normal: Vec3) => Vec3", a.fg},
+		{tsCode, "addLitQuad(color, glow, light, marker)", a.fg},
+		{tsCode, "const callback = light", a.fg},
+		{tsCode, "obj.light", a.teal},
+		{tsCode, "light(color, point, normal)", a.function},
+		{tsCode, "light?.(color)", a.function},
+		{tsCode, "light?.<Vec3>(color)", a.function},
+		{tsCode, "function light(color: Vec3)", a.function},
+		{tsCode, "const light = x => x", a.function},
+		{goCode, "light[[]Vec3](points)", a.function},
+		{cppCode, "light<Vec3>(point)", a.function},
+		{rustCode, "light::<Vec3>(point)", a.function},
+	} {
+		for _, r := range tc.text {
+			a.code.glyphs[r] = glyph{at: box{0, 0, 8, 11}}
+		}
+		at := strings.Index(tc.text, "light")
+		// TypeScript reports the same function token for all three uses.
+		line := &semanticLine{spans: []lspbridge.ColorSpan{{Start: at, End: at + len("light"), Function: true}}}
+		a.list = nil
+		a.drawCodeRow(0, []byte(tc.text), 0, 0, 30, 4, syntax{kind: tc.kind}, 0, line)
+		i := at - strings.Count(tc.text[:at], " ")
+		if got := a.list[i].color; got != tc.want {
+			t.Errorf("%s: got %x want %x", tc.text, got, tc.want)
 		}
 	}
 }

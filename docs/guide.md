@@ -313,7 +313,7 @@ For TypeScript 7 or later, QuEdit uses Node.js to run the project's own `node_mo
 
 Open a trusted local project folder, then choose **Enable LSP** in Settings or the command palette (`Ctrl+Shift+P`). While enabled, QuEdit automatically starts the helper and the language server when you open a supported file. Allow time for the server to index the project.
 
-**Semantic Highlighting** is on by default when LSP is enabled. QuEdit draws built-in colors immediately. When the server identifies a function, method or type, QuEdit uses the existing theme color for that name. For example, a function passed to `array.map` can have the same color as a direct call. Variables, parameters, properties and constants keep their built-in colors.
+**Semantic Highlighting** is on by default when LSP is enabled. QuEdit draws built-in colors immediately, then uses the server to refine the colors of types and function or method calls. In `array.map(light)`, `light` keeps its normal identifier color. In `light(color)`, it gets the function color. Function declarations keep their built-in highlighting.
 
 QuEdit asks for visible lines after you pause. For servers that only color whole files, such as clangd, it reuses results while scrolling and requests incremental updates when available. If a file repeatedly takes too long to color, QuEdit refreshes it on save until the server responds quickly again. Files without server support keep their built-in highlighting.
 

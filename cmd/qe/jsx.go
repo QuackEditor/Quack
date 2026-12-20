@@ -3,15 +3,19 @@ package main
 import "bytes"
 
 // Recognize type arguments in calls such as useState<Item[]>([]) and
-// components such as <List<Item> ...> without entering a second tag.
+// components such as <List<Item> ...>. Go uses square brackets instead.
 func typeArguments(b []byte) int {
+	open, close := byte('<'), byte('>')
+	if len(b) > 0 && b[0] == '[' {
+		open, close = '[', ']'
+	}
 	depth := 0
 	for i, c := range b {
 		switch c {
-		case '<':
+		case open:
 			depth++
-		case '>':
-			if i > 0 && b[i-1] == '=' {
+		case close:
+			if c == '>' && i > 0 && b[i-1] == '=' {
 				continue
 			}
 			depth--

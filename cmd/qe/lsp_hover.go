@@ -65,25 +65,52 @@ func (a *app) dismissHover() {
 	*h = hoverState{ticket: h.ticket + 1, pending: h.pending}
 }
 
+const maxSymbolBytes = 1024
+
+func symbolPart(t *tree, i int) bool {
+	return i >= 0 && i < t.len() && (t.kind(i) == 1 || t.at(i) == '$')
+}
+
+// For a menu click on selected punctuation or whitespace, look on either
+// side of the insertion point, staying inside the selection.
+func selectedSymbol(t *tree, selection cursor, at int) cursor {
+	at = clamp(at, selection.lo(), selection.hi())
+	lo, hi := max(selection.lo(), at-maxSymbolBytes), min(selection.hi(), at+maxSymbolBytes)
+	for left, right := at, at; left > lo || right < hi; {
+		if left > lo {
+			left = t.prev(left)
+			if symbolPart(t, left) {
+				return symbolSpan(t, left, false)
+			}
+		}
+		if right < hi {
+			if symbolPart(t, right) {
+				return symbolSpan(t, right, false)
+			}
+			right = t.next(right)
+		}
+	}
+	return cursor{}
+}
+
 // Avoid walking an arbitrarily long generated identifier on the UI thread.
 func symbolSpan(t *tree, at int, allowPrevious bool) cursor {
-	part := func(i int) bool { return i >= 0 && i < t.len() && (t.kind(i) == 1 || t.at(i) == '$') }
-	if !part(at) && allowPrevious && at > 0 {
+	if !symbolPart(t, at) && allowPrevious && at > 0 {
 		at = t.prev(at)
 	}
-	if !part(at) {
+	if !symbolPart(t, at) {
 		return cursor{}
 	}
 	lo, hi := at, at
-	for lo > 0 && part(t.prev(lo)) {
+	for lo > 0 && symbolPart(t, t.prev(lo)) {
 		lo = t.prev(lo)
-		if at-lo > 1024 {
+		if at-lo > maxSymbolBytes {
 			return cursor{}
 		}
 	}
-	for part(hi) {
+	for symbolPart(t, hi) {
 		hi = t.next(hi)
-		if hi-lo > 1024 {
+		if hi-lo > maxSymbolBytes {
 			return cursor{}
 		}
 	}
@@ -93,16 +120,11 @@ func symbolSpan(t *tree, at int, allowPrevious bool) cursor {
 // A click uses the nearest insertion point. Hover needs the character
 // under the whole pixel cell, including the right side of the final letter.
 func (a *app) symbolAt(x, y int) (cursor, box, bool) {
+	line, top, ok := a.textLineAt(x, y)
+	if !ok {
+		return cursor{}, box{}, false
+	}
 	d := a.doc()
-	if d == nil || d.binary() || x < a.codeX() || x >= a.codeRight() || a.editorRegion(x, y) != editorText {
-		return cursor{}, box{}, false
-	}
-	list := a.editorList()
-	row := list.index(y)
-	line := a.changes.open.sourceLine(row)
-	if y < list.origin() || line >= d.root.lines() || a.changes.open.viewRow(line) != row {
-		return cursor{}, box{}, false
-	}
 	left := a.codeX() - a.horizontal.pixels(&d.col, a.cw)
 	if x < left {
 		return cursor{}, box{}, false
@@ -115,7 +137,7 @@ func (a *app) symbolAt(x, y int) (cursor, box, bool) {
 	}
 	start, _ := d.root.xy(span.lo(), d.indent.size())
 	end, _ := d.root.xy(span.hi(), d.indent.size())
-	anchor := box{left + start*a.cw, list.origin() + row*a.lh, (end - start) * a.cw, a.lh}
+	anchor := box{left + start*a.cw, top, (end - start) * a.cw, a.lh}
 	return span, anchor, anchor.has(x, y)
 }
 

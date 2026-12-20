@@ -2,14 +2,15 @@ package main
 
 // Both the file tree and code symbols use the same anchored menu.
 type treeMenu struct {
-	symbolDoc *document
-	version   uint64
-	item      entry // An empty path denotes blank space below the tree.
-	x, y      int
-	selected  int
-	keyboard  bool
-	remote    bool
-	pressed   menuPress
+	symbolDoc    *document
+	symbolOffset int
+	version      uint64
+	item         entry // An empty path denotes blank space below the tree.
+	x, y         int
+	selected     int
+	keyboard     bool
+	remote       bool
+	pressed      menuPress
 }
 
 type treeAction struct {
@@ -131,7 +132,7 @@ func (a *app) chooseTreeAction(i int) {
 	}
 	if m.symbolDoc != nil {
 		if a.doc() == m.symbolDoc && m.symbolDoc.version == m.version {
-			a.askLSP(symbolActions[i].id)
+			a.askLSPAt(symbolActions[i].id, m.symbolOffset)
 		}
 		return
 	}

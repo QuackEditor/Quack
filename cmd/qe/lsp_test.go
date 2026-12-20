@@ -224,6 +224,76 @@ func TestSymbolHoverAndMenu(t *testing.T) {
 	}
 }
 
+func TestSymbolMenuAfterDrag(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		from, to int
+		click    int // pixels from the start of the line, 10 per cell
+		want     string
+	}{
+		{"last letter", 6, 11, 109, "greet"},
+		{"right edge", 6, 11, 112, "greet"},
+		{"left edge", 11, 6, 58, "greet"},
+		{"inside expression", 6, 18, 83, "greet"},
+		{"selected punctuation", 6, 18, 111, "greet"},
+		{"second name", 6, 18, 133, "value"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := scrollApp()
+			a.current().Name = "file.ts"
+			a.prefs.EnableLSP = true
+			d := a.doc()
+			d.root = tiny("let x=greet(value)\n")
+			d.saved = d.root
+			x, y := a.codeX(), a.editorList().origin()+a.lh/2
+			a.mouse(event{kind: evDown, button: 1, clicks: 1, x: x + tc.from*a.cw, y: y})
+			a.mouse(event{kind: evMouse, x: x + tc.to*a.cw, y: y})
+			a.mouse(event{kind: evUp, button: 1, x: x + tc.to*a.cw, y: y})
+			selection := cursor{tc.from, tc.to}
+			if d.main() != selection {
+				t.Fatal("drag selected", d.main())
+			}
+			for _, kind := range []int{evDown, evUp} {
+				a.mouse(event{kind: kind, button: 3, clicks: 1, x: x + tc.click, y: y})
+			}
+			if a.treeMenu == nil || a.treeMenu.symbolDoc != d || a.drag != "" || d.main() != selection {
+				t.Fatalf("menu=%v drag=%q selection=%v", a.treeMenu, a.drag, d.main())
+			}
+			press(a, "F2", 0)
+			if a.picker == nil || a.picker.field.text != tc.want || d.main() != selection {
+				t.Fatalf("rename should target %q without clearing the selection", tc.want)
+			}
+		})
+	}
+}
+
+func TestSymbolMenuSelectionBounds(t *testing.T) {
+	a := scrollApp()
+	a.current().Name = "file.ts"
+	a.prefs.EnableLSP = true
+	d := a.doc()
+	d.root = tiny("one + two")
+	d.saved = d.root
+	x, y := a.codeX(), a.editorList().origin()+a.lh/2
+	click := func(x, y int) {
+		t.Helper()
+		a.mouse(event{kind: evDown, button: 3, clicks: 1, x: x, y: y})
+		a.mouse(event{kind: evUp, button: 3, clicks: 1, x: x, y: y})
+		if a.treeMenu != nil {
+			t.Fatal("menu targeted an unrelated symbol")
+		}
+	}
+	d.set(cursor{3, 6})
+	click(x+4*a.cw, y)
+	if d.main() != (cursor{3, 6}) {
+		t.Fatal("cleared punctuation-only selection")
+	}
+	d.set(cursor{6, 9})
+	click(x+14*a.cw, y)
+	d.set(cursor{6, 9})
+	click(x+8*a.cw, y+a.lh)
+}
+
 func TestRenameAcrossDrafts(t *testing.T) {
 	a := scrollApp()
 	a.root = t.TempDir()

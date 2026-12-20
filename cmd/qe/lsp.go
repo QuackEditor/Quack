@@ -272,13 +272,50 @@ func (s lspSnapshot) run(ctx context.Context, c *lspClient) (lspbridge.Reply, er
 	return c.request(ctx, s.dir, q)
 }
 
+func (a *app) clickSymbol(e event) bool {
+	d := a.doc()
+	token, _, hit := a.symbolAt(e.x, e.y)
+	var selection cursor
+	if e.button == 3 && (len(d.carets) > 1 || !d.main().empty()) {
+		selection = a.selectionAt(e.x, e.y)
+	}
+	if !hit {
+		if selection.empty() {
+			return false
+		}
+		token = selectedSymbol(d.root, selection, a.at(e.x, e.y))
+		if token.empty() {
+			return true // Keep a punctuation-only selection intact.
+		}
+	}
+	if selection.empty() || token.hi() <= selection.lo() || token.lo() >= selection.hi() {
+		d.rememberSelection()
+		d.set(point(token.lo()))
+		a.block = boxSelection{}
+	}
+	if e.button == 3 {
+		a.treeMenu = &treeMenu{
+			x: e.x, y: e.y, selected: -1,
+			symbolDoc: d, version: d.version, symbolOffset: token.lo(),
+		}
+	} else {
+		a.askLSP(lspDefinition)
+	}
+	return true
+}
+
 func (a *app) askLSP(id commandID) {
+	if d := a.doc(); d != nil {
+		a.askLSPAt(id, d.main().Head)
+	}
+}
+
+func (a *app) askLSPAt(id commandID, at int) {
 	if !a.lspAvailable() {
 		return
 	}
 	a.dismissHover()
 	d := a.doc()
-	at := d.main().Head
 	if id == lspRename {
 		span := symbolSpan(d.root, at, true)
 		if span.empty() {

@@ -114,6 +114,40 @@ func (a *app) at(x, y int) int {
 	return d.root.offset(line, col, d.indent.size())
 }
 
+// Unlike at, hit tests must ignore space below the file and virtual diff rows.
+func (a *app) textLineAt(x, y int) (line, top int, ok bool) {
+	d := a.doc()
+	if d == nil || d.binary() || x < a.codeX() || x >= a.codeRight() || a.editorRegion(x, y) != editorText {
+		return 0, 0, false
+	}
+	s := a.editorList()
+	row := s.index(y)
+	line = a.changes.open.sourceLine(row)
+	if y < s.origin() || line >= d.root.lines() || a.changes.open.viewRow(line) != row {
+		return 0, 0, false
+	}
+	return line, s.origin() + row*a.lh, true
+}
+
+// Include both insertion points that can end a drag. Use the painted
+// columns so blank space beyond a short line doesn't hit its selection.
+func (a *app) selectionAt(x, y int) cursor {
+	line, _, ok := a.textLineAt(x, y)
+	if !ok {
+		return cursor{}
+	}
+	d := a.doc()
+	start, end := d.root.start(line), d.root.end(line)
+	col := a.columnAt(x)
+	for _, c := range d.visibleCursors(start, end) {
+		span := d.root.selectedCells(c, start, end, d.indent.size())
+		if span.left < span.right && col >= span.left && col <= span.right {
+			return c
+		}
+	}
+	return cursor{}
+}
+
 // Outside the pane, keep the endpoint on the visible edge at the
 // pointer's actual column. Distance beyond the edge sets scroll speed.
 func (a *app) extendSelection(s scrollList) {
@@ -548,18 +582,8 @@ func (a *app) mouse(e event) {
 		a.drag = "select"
 		return
 	}
-	if a.prefs.EnableLSP && (e.button == 3 || e.button == 1 && e.ctrl && !e.shift && !e.alt) && a.lspAvailable() {
-		if token, _, ok := a.symbolAt(x, y); ok {
-			d.rememberSelection()
-			d.set(point(token.lo()))
-			a.block = boxSelection{}
-			if e.button == 3 {
-				a.treeMenu = &treeMenu{x: x, y: y, selected: -1, symbolDoc: d, version: d.version}
-			} else {
-				a.askLSP(lspDefinition)
-			}
-			return
-		}
+	if (e.button == 3 || e.button == 1 && e.ctrl && !e.shift && !e.alt) && a.lspAvailable() && a.clickSymbol(e) {
+		return
 	}
 	pos := a.at(x, y)
 	d.rememberSelection()

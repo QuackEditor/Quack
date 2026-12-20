@@ -905,26 +905,39 @@ func TestPageScrollEdges(t *testing.T) {
 
 func TestPageFromScrolledView(t *testing.T) {
 	for _, tc := range []struct {
-		mode string
-		down event
+		mode     string
+		down, up event
 	}{
-		{regularMode, event{key: "PageDown"}},
-		{vimMode, event{key: "F", ctrl: true}},
-		{emacsMode, event{key: "V", ctrl: true}},
+		{regularMode, event{key: "PageDown"}, event{key: "PageUp"}},
+		{vimMode, event{key: "F", ctrl: true}, event{key: "B", ctrl: true}},
+		{emacsMode, event{key: "V", ctrl: true}, event{key: "V", alt: true}},
 	} {
-		a := scrollApp()
-		a.focus, a.prefs.KeyboardMode = "code", tc.mode
-		d, s := a.doc(), a.editorList()
-		s.moveTo(20*a.lh + 3)
-		a.key(tc.down)
-		if s.offset() != 20*a.lh+3 || a.scrolling() {
-			t.Fatal(tc.mode, "paging moved the view despite a visible landing", s.offset())
-		}
-		a.key(tc.down)
-		a.animateScroll(a.wheel.input.Add(time.Second))
-		line := 20 + 2*(a.visibleRows()-1)
-		if s.visibleRow(line) != line || d.main() != point(d.root.start(line)) || a.scrolling() {
-			t.Fatal(tc.mode, "paging lost the scrolled position", s.offset(), d.main())
+		for _, a := range []*app{scrollApp(), binaryApp(t, strings.Repeat("\x00", 4096))} {
+			a.focus, a.prefs.KeyboardMode = "code", tc.mode
+			d, s := a.doc(), a.editorList()
+			step := s.pageStep()
+			at := func(row int) cursor {
+				if d.binary() {
+					return point(row*d.hexCols + 2)
+				}
+				return point(d.root.start(row) + 2)
+			}
+			d.set(at(0))
+			s.moveTo(5*step*a.lh + 3)
+			a.key(tc.down)
+			a.key(tc.down)
+			if d.main() != at(2*step) || !a.scrolling() {
+				t.Fatal(tc.mode, "PageDown should start from the offscreen caret", d.main())
+			}
+			a.animateScroll(a.wheel.input.Add(time.Second))
+			if s.visibleRow(2*step) != 2*step || a.scrolling() {
+				t.Fatal(tc.mode, "PageDown did not reveal the caret", s.offset())
+			}
+			s.moveTo(0)
+			a.key(tc.up)
+			if d.main() != at(step) || s.offset() != 0 || a.scrolling() {
+				t.Fatal(tc.mode, "PageUp should land in view from below", d.main(), s.offset())
+			}
 		}
 	}
 }

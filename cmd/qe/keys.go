@@ -312,10 +312,8 @@ func (a *app) navigate(e event) {
 	t := d.root
 	d.lastType = time.Time{}
 	var page int
-	var view scrollList
 	if dir := e.pageDirection(); dir != 0 {
-		view = a.editorList()
-		page = dir * view.pageStep()
+		page = dir * a.editorList().pageStep()
 	}
 	for i, c := range d.carets {
 		at := c.Head
@@ -364,9 +362,6 @@ func (a *app) navigate(e event) {
 			at = t.offset(clamp(y+step, 0, t.lines()-1), x, d.indent.size())
 		case "PageUp", "PageDown":
 			row := a.changes.open.viewRow(y)
-			if i == len(d.carets)-1 {
-				row = view.visibleRow(row)
-			}
 			line := a.changes.open.sourceLine(row + page)
 			at = t.offset(clamp(line, 0, t.lines()-1), x, d.indent.size())
 		}

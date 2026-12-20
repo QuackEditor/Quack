@@ -159,8 +159,7 @@ func (s scrollList) destination() float64 {
 	return float64(*s.pos) * float64(s.stride)
 }
 
-// If the user scrolled the caret out of view, page from the nearest
-// visible row so the caret travels with the viewport again.
+// Clamp a list index to the fully visible rows at the scroll destination.
 func (s scrollList) visibleRow(row int) int {
 	top := int(math.Round(s.destination())) - s.pad
 	first := (top + s.stride - 1) / s.stride

@@ -273,7 +273,7 @@ func (a *app) navigateHex(e event) {
 	case "Up", "Down", "PageUp", "PageDown":
 		row := at / n
 		if page != 0 {
-			row = s.visibleRow(row) + page
+			row += page
 		} else if e.key == "Up" {
 			row--
 		} else {

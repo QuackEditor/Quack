@@ -629,7 +629,7 @@ func (w *window) showProject(s *session) {
 func (w *window) replaceWithWelcome() (*window, error) {
 	display := max(0, C.SDL_GetWindowDisplayIndex(w.handle))
 	w.destroy()
-	time.Sleep(350 * time.Millisecond) // Let the desktop finish the close animation.
+	time.Sleep(250 * time.Millisecond) // Let the desktop finish the close animation.
 	return createWindow(appName, windowGeometry{}, false, false, true, display)
 }
 

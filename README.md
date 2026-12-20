@@ -10,6 +10,7 @@
 </p>
 
 <p align="center">
+  <a href="#install-with-orz">Install with orz</a> ·
   <a href="#downloads">Download</a> ·
   <a href="#keyboard-modes">Vim &amp; Emacs</a> ·
   <a href="docs/guide.md#editing">Shortcuts</a> ·
@@ -17,6 +18,21 @@
   <a href="docs/guide.md#build-and-run">Build from source</a> ·
   <a href="docs/gui-testing.md">Desktop tests</a>
 </p>
+
+<a name="install-with-orz"></a>
+
+## ⚡ Install with orz
+
+On Linux, macOS, FreeBSD, NetBSD or OpenBSD, you can install [QuEdit](https://superarch.org/packages/quedit) without root access.
+If you’re new to Superarch’s package manager, [install orz](https://superarch.org/orz) and open a new terminal.
+
+```sh
+orz install quedit
+```
+
+Run `qe .` to open the current folder. For Windows or manual installation, see [Downloads](#downloads).
+
+---
 
 https://github.com/user-attachments/assets/08f57ffc-0c55-495e-b64b-bda33341d797
 
@@ -26,7 +42,7 @@ https://github.com/user-attachments/assets/08f57ffc-0c55-495e-b64b-bda33341d797
 
 Run `qe` to open a local folder, connect over SSH or pick up one of your **30 most recent projects**.
 The welcome screen has an animated pond that matches your theme and pauses when idle.
-Use `qe .` to open the current folder or `qe path/to/file` to start editing a file. You get your shell prompt back after the first frame.
+Use `qe path/to/file` to start editing a file. You get your shell prompt back after the first frame.
 If the file belongs to an open project, QuEdit brings the closest matching window forward and opens the file there.
 
 Click a file to preview it and start typing to keep the tab.

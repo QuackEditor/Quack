@@ -127,6 +127,28 @@ func TestWelcomeSSH(t *testing.T) {
 	}
 }
 
+func TestWelcomeWithoutRecentProjects(t *testing.T) {
+	a := scrollApp()
+	for _, size := range [][2]int{{540, 300}, {860, 620}, {1191, 790}} {
+		a.w, a.h = size[0], size[1]
+		a.welcome = &welcomeScreen{}
+		l := a.welcomeLayout()
+		if l.list != (box{}) || l.divider != (box{}) || l.limit != 0 {
+			t.Fatal("empty history reserved space for Recent", l)
+		}
+		for id, b := range map[int]box{welcomeFolder: l.button, welcomeRemote: l.remote} {
+			if b.x+b.w/2 != a.w/2 || l.hit(a.w/2, b.y+b.h/2, 0) != id {
+				t.Fatal("centered button and click target disagree", size, b)
+			}
+		}
+		a.welcome.projects = []recentProject{{name: "example"}}
+		l = a.welcomeLayout()
+		if l.button.x+l.button.w >= l.divider.x || l.hit(l.list.x+1, l.list.y+1, 1) != firstRecent {
+			t.Fatal("first project should restore the two-column layout", l)
+		}
+	}
+}
+
 func TestWelcomeControls(t *testing.T) {
 	a := scrollApp()
 	a.w, a.h = 860, 620

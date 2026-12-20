@@ -52,28 +52,30 @@ type welcomeLayout struct {
 func (a *app) welcomeLayout() welcomeLayout {
 	w := a.welcome
 	bar := a.barHeight()
-	width := min(768, a.w-48)
-	left := (a.w - width) / 2
-	split := left + width*42/100
-	gap := min(50, width/16)
 	middle := (a.h+bar)/2 - 8
-	height := min(a.h-bar-48, max(260, len(w.projects)*recentHeight+48))
-	top := middle - height/2
-	list := box{split + gap, top + 48, left + width - split - gap, height - 48}
-	limit := max(0, len(w.projects)*recentHeight-list.h)
-	w.offset = max(0, min(w.offset, float64(limit)))
-	compact := a.h-bar < 306
-	button := box{(left+split-gap)/2 - 83, middle + 26, 166, 42}
-	if compact {
-		button.y -= 24
+	center := a.w / 2
+	l := welcomeLayout{compact: a.h-bar < 306}
+	if n := len(w.projects); n > 0 {
+		width := min(768, a.w-48)
+		left := (a.w - width) / 2
+		split := left + width*42/100
+		gap := min(50, width/16)
+		center = (left + split - gap) / 2
+		height := min(a.h-bar-48, max(260, n*recentHeight+48))
+		top := middle - height/2
+		l.divider = box{split, top, 1, height}
+		l.list = box{split + gap, top + 48, left + width - split - gap, height - 48}
+		l.limit = max(0, n*recentHeight-l.list.h)
 	}
-	remote := button
-	remote.y += button.h + 10
-	return welcomeLayout{
-		button: button, remote: remote, compact: compact,
-		divider: box{split, top, 1, height}, list: list,
-		offset: int(w.offset + 0.5), limit: limit,
+	w.offset = max(0, min(w.offset, float64(l.limit)))
+	l.offset = int(w.offset + 0.5)
+	l.button = box{center - 83, middle + 26, 166, 42}
+	if l.compact {
+		l.button.y -= 24
 	}
+	l.remote = l.button
+	l.remote.y += l.button.h + 10
+	return l
 }
 
 func (l welcomeLayout) hit(x, y, n int) int {
@@ -145,13 +147,28 @@ func (a *app) drawWelcome() {
 	button(welcomeFolder, l.button, iconFolder, "Open folder")
 	button(welcomeRemote, l.remote, iconQuickOpen, "Open remote")
 
+	if len(w.projects) > 0 {
+		a.drawRecent(l, hit)
+	}
+	if a.dialog == "ssh" {
+		a.drawRemoteDialog()
+		return
+	}
+	if w.pending != nil && w.progressAt.IsZero() && w.cancelRemote == nil {
+		a.note(x-a.width(&a.small, "Opening…")/2, l.remote.y+l.remote.h+21, "Opening…", a.dim)
+	}
+	if w.message != "" {
+		text := a.fitName(&a.ui, w.message, a.w-50)
+		a.text((a.w-a.width(&a.ui, text))/2, a.h-12, text, a.red)
+	}
+}
+
+func (a *app) drawRecent(l welcomeLayout, hit int) {
+	w := a.welcome
 	d := l.divider
 	a.fill(d.x, d.y, d.w, d.h, a.border)
 	list := l.list
 	a.label(&a.heading, list.x+10, list.y-20, "Recent", a.fg)
-	if len(w.projects) == 0 {
-		a.text(list.x+11, list.y+19, "No recent projects", a.dim)
-	}
 	a.clip = list
 	for i, item := range w.projects {
 		row := box{list.x, list.y + i*recentHeight - l.offset, list.w - 6, recentHeight}
@@ -179,17 +196,6 @@ func (a *app) drawWelcome() {
 	if l.limit > 0 {
 		h := max(20, list.h*list.h/(list.h+l.limit))
 		a.rounded(box{list.x + list.w - 3, list.y + l.offset*(list.h-h)/l.limit, 3, h}, 1, a.thumb)
-	}
-	if a.dialog == "ssh" {
-		a.drawRemoteDialog()
-		return
-	}
-	if w.pending != nil && w.progressAt.IsZero() && w.cancelRemote == nil {
-		a.note(x-a.width(&a.small, "Opening…")/2, l.remote.y+l.remote.h+21, "Opening…", a.dim)
-	}
-	if w.message != "" {
-		text := a.fitName(&a.ui, w.message, a.w-50)
-		a.text((a.w-a.width(&a.ui, text))/2, a.h-12, text, a.red)
 	}
 }
 

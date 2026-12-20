@@ -49,6 +49,9 @@ const (
 	iconFolder
 	iconScrollUp
 	iconScrollDown
+	iconRegular
+	iconVim
+	iconEmacs
 	iconCount
 )
 
@@ -79,6 +82,8 @@ func iconMask(id symbol, dpi scale) *image.Alpha {
 		return duckMask(id, dpi.px(116), 0)
 	case iconStartBeak:
 		return duckMask(iconBeak, dpi.px(116), 0)
+	case iconRegular, iconVim, iconEmacs:
+		return keyboardMask(id, 2*dpi.px(10))
 	}
 	size := 2 * dpi.px(10)
 	mask := image.NewAlpha(image.Rect(0, 0, size, size))

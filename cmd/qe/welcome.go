@@ -183,9 +183,7 @@ func (a *app) drawWelcome() {
 			a.focusRing(b, 9)
 		}
 		a.buttonFace(b, 9, base, over && w.pressed == id)
-		start := x - (a.width(&a.ui, label)+28)/2
-		a.icon(icon, start+10, b.y+21, fg)
-		a.text(start+28, b.y+26, label, fg)
+		a.iconLabel(b, icon, label, fg)
 	}
 	button(welcomeFolder, l.button, iconFolder, "Open folder")
 	button(welcomeRemote, l.remote, iconQuickOpen, "Open remote")

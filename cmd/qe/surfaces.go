@@ -182,6 +182,13 @@ func (p *painter) buttonFace(b box, r int, base ink, pressed bool) {
 	p.light(b.inset(1), r-1, ink(0xffffff).opacity(62))
 }
 
+func (p *painter) iconLabel(b box, icon symbol, label string, fg ink) {
+	x := b.x + b.w/2 - (p.width(&p.ui, label)+28)/2
+	y := b.y + b.h/2
+	p.icon(icon, x+10, y, fg)
+	p.text(x+28, y+5, label, fg)
+}
+
 func (p *painter) buttonBase(hover bool) ink {
 	if hover {
 		return p.bg.mix(p.fg, 38)

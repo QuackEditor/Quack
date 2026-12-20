@@ -99,6 +99,7 @@ func (a *app) settingsView() {
 	}
 	a.text(x, y+259, "Keyboard mode", a.fg)
 	bw := min(128, (w-128-2*gap)/3)
+	modeIcons := [...]symbol{iconRegular, iconVim, iconEmacs}
 	for i, name := range keyboardModes {
 		id := firstKeyboard + setting(i)
 		b := box{x + w - 3*bw - 2*gap + i*(bw+gap), y + 235, bw, 38}
@@ -107,7 +108,7 @@ func (a *app) settingsView() {
 			bg, fg = a.blue, a.bg
 		}
 		a.buttonFace(b, 7, bg, s.pressed == id)
-		a.text(b.x+(bw-a.width(&a.ui, name))/2, b.y+24, name, fg)
+		a.iconLabel(b, modeIcons[i], name, fg)
 	}
 	y += 58
 	stepW := clamp(w/4, 132, 180)

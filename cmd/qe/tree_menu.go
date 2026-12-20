@@ -29,7 +29,7 @@ var treeActions = [...]treeAction{
 }
 
 var logoActions = [...]treeAction{
-	{"switchFolder", "Switch folder", iconFolder},
+	{"switchProject", "Switch project", iconFolder},
 	{"newWindow", "Open new window", iconRestore},
 }
 
@@ -212,7 +212,7 @@ func (a *app) chooseTreeAction(i int) {
 		return
 	}
 	switch mode := m.action(i).mode; mode {
-	case "switchFolder":
+	case "switchProject":
 		a.closeProject = true
 	case "newWindow":
 		a.newWindow = true

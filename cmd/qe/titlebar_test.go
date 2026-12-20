@@ -120,7 +120,7 @@ func TestLogoMenu(t *testing.T) {
 				a.mouse(event{kind: kind, button: 3, x: b.x + b.w/2, y: b.h / 2})
 			}
 			m := a.treeMenu
-			if m == nil || !m.logo || m.count() != 2 || m.action(0).label != "Switch folder" || m.action(1).label != "Open new window" {
+			if m == nil || !m.logo || m.count() != 2 || m.action(0).label != "Switch project" || m.action(1).label != "Open new window" {
 				t.Fatal("wrong duck menu", style, m)
 			}
 			l := a.treeMenuLayout()
@@ -151,7 +151,7 @@ func TestLogoMenu(t *testing.T) {
 			}
 		}
 		if a.treeMenu != nil || !a.closeProject || a.newWindow || a.quit {
-			t.Fatal("switch folder should return to welcome", style)
+			t.Fatal("switch project should return to welcome", style)
 		}
 	}
 }

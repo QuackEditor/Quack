@@ -213,8 +213,12 @@ func (a *app) commandKey(e event) bool {
 			continue
 		}
 		b := c.event()
-		if (a.focus == "search" || a.focus == "tree") && c.id != nextResult && c.id != prevResult && c.id != reopenTab && c.id != revealFile {
-			continue
+		if a.focus == "search" || a.focus == "tree" {
+			switch c.id {
+			case nextResult, prevResult, reopenTab, revealFile, replaceSelection, findHex:
+			default:
+				continue
+			}
 		}
 		if e.ctrl == b.ctrl && e.shift == b.shift && e.alt == b.alt && c.available(a.doc()) {
 			a.runCommand(c)

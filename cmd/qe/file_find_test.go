@@ -67,6 +67,31 @@ func TestReplaceWithinSelection(t *testing.T) {
 	}
 }
 
+func TestSidebarPreservesFindMode(t *testing.T) {
+	for _, focus := range []string{"tree", "search"} {
+		t.Run(focus, func(t *testing.T) {
+			a := previewApp(t)
+			a.open("a.go")
+			a.focus = focus
+			press(a, "H", ctrl|shift)
+			if a.dialog != "" {
+				t.Fatal("opened whole-file Replace without a selection")
+			}
+			a.doc().set(cursor{0, 5})
+			press(a, "H", ctrl|shift)
+			if !a.finder.selection || a.dialog != "replace" {
+				t.Fatal("lost selection scope")
+			}
+			b := binaryApp(t, "\x00\xff")
+			b.focus = focus
+			press(b, "F", ctrl|alt)
+			if !b.finder.hex || b.dialog != "find" {
+				t.Fatal("lost hex mode")
+			}
+		})
+	}
+}
+
 func TestFindHistoryAndHex(t *testing.T) {
 	a := binaryApp(t, "\x0041 ABC\x00\xff41\x00\xff")
 	d := a.doc()

@@ -120,6 +120,10 @@ func (a *app) logoMouse(e event) {
 		if a.drag == "logo" && !moved {
 			return
 		}
+		if a.dragButton == 2 {
+			a.drag = ""
+			return
+		}
 		a.drag = "window"
 		if a.win.moveWithPointer(a.logoX, a.logoY) {
 			// The window manager takes the release as well.
@@ -132,7 +136,11 @@ func (a *app) logoMouse(e event) {
 		click := a.drag == "logo" && !moved && a.logoArea().has(e.x, e.y)
 		a.drag = ""
 		if click && !a.popupOpen() && !a.confirming() {
-			a.closeProject = true
+			if e.button == 2 {
+				a.newWindow = true
+			} else {
+				a.closeProject = true
+			}
 		}
 	}
 }

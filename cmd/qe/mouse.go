@@ -398,7 +398,7 @@ func (a *app) mouse(e event) {
 		quick := a.quickClick
 		a.quickClick = ""
 		if a.logoArea().has(x, y) && !a.popupOpen() {
-			if e.button == 1 && !a.confirming() {
+			if (e.button == 1 || e.button == 2) && !a.confirming() {
 				a.drag, a.logoX, a.logoY = "logo", x, y
 			}
 			return

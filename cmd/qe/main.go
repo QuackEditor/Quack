@@ -139,6 +139,7 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 		fmt.Fprintln(os.Stderr, "qe: window activation:", err)
 	}
 	reportReady()
+	var launching chan error
 	recentSaved := make(chan error, 1)
 	go func() { recentSaved <- rememberProject(s.root) }()
 	for {
@@ -150,6 +151,11 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 		select {
 		case <-stop:
 			a.quit = true
+		case err := <-launching:
+			launching = nil
+			if err != nil {
+				a.notify(iconWarning, "Could not open a new window · "+err.Error())
+			}
 		case err := <-recentSaved:
 			recentSaved = nil
 			if err != nil {
@@ -242,6 +248,15 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 					a.blink.restart()
 				}
 				a.mouse(ev)
+				if a.newWindow {
+					a.newWindow = false
+					if launching == nil {
+						// Wait for the new welcome frame off the UI thread.
+						done := make(chan error, 1)
+						launching = done
+						go func() { done <- launchDetached(nil) }()
+					}
+				}
 			}
 			if a.quit || a.closeProject {
 				break

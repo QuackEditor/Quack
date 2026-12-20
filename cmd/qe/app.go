@@ -87,7 +87,7 @@ type app struct {
 	noticeIcon                 symbol
 	until, checkpoint          time.Time
 	paint, quit, focused       bool
-	closeProject               bool
+	closeProject, newWindow    bool
 	trace                      bool
 	suppressText               bool
 	hexHigh                    byte // first hex digit, waiting for its pair

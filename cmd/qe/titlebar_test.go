@@ -139,6 +139,28 @@ func TestLogoRespectsDialogs(t *testing.T) {
 	}
 }
 
+func TestLogoMiddleClick(t *testing.T) {
+	a := previewApp(t)
+	a.open("a.go")
+	a.typed("draft")
+	doc := a.doc()
+	press := event{kind: evDown, x: 25, y: bar / 2, button: 2}
+	release := press
+	release.kind = evUp
+	a.mouse(press)
+	a.mouse(event{kind: evMouse, x: 31, y: bar / 2})
+	a.mouse(release)
+	a.mouse(press)
+	a.mouse(event{kind: evUp, button: 1, x: 25, y: bar / 2})
+	if a.newWindow || a.closeProject || a.quit {
+		t.Fatal("middle drag or mismatched release activated the logo")
+	}
+	a.mouse(release)
+	if !a.newWindow || a.closeProject || a.quit || a.drag != "" || a.doc() != doc || !a.current().dirty() {
+		t.Fatal("middle click should request a new window and leave the draft open")
+	}
+}
+
 func TestTitleBarLayout(t *testing.T) {
 	const sidebar = 240
 	for _, width := range []int{540, 619, 620, 1190} {

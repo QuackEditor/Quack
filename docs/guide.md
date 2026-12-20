@@ -24,7 +24,11 @@ The welcome pond uses your theme. It pauses when QuEdit loses focus, a dialog op
 
 Choose **Open remote** to enter an [SSH URL](#remote-folders-over-ssh). Press Enter to connect or Esc to cancel. Once a local or remote folder opens, start typing to search the project. Press Esc to return to the editor. Opening a file directly puts the cursor in the file.
 
-**Recent** keeps up to 30 projects, including [SSH folders](#remote-folders-over-ssh). It shows up to five at a time. Scroll and click a project, or use the arrow keys and Enter to reopen it. QuEdit connects to a remote host only when you open that project. QuEdit stores local paths and SSH URLs in `$XDG_STATE_HOME/qe/recent.json` (by default `~/.local/state/qe/recent.json`). You can remove this file to clear the list without affecting drafts.
+**Recent** lists the last 30 projects, including [SSH folders](#remote-folders-over-ssh), plus older projects with saved drafts. It shows up to five at a time. Scroll and click a project, or use the arrow keys and Enter to reopen it.
+
+A dot on a project icon marks unsaved edits or unresolved conflicts. **Reopen edited** opens each marked project in its own window, bringing existing windows to the front. QuEdit checks drafts locally and only connects to an SSH host when you open that project.
+
+QuEdit stores recent paths and SSH URLs in `$XDG_STATE_HOME/qe/recent.json` (by default `~/.local/state/qe/recent.json`). Removing this file clears the history. Projects with drafts can still appear because QuEdit also records their paths in the session files.
 
 On Linux, macOS and the BSDs, QuEdit returns your shell prompt after the first frame. You can close the terminal and keep editing. Use `qe -wait .` to keep the command running until you close the editor. The `-trace` option also stays in the foreground and prints the GPU name, drawable size, scaling and timings through the first buffer swap.
 

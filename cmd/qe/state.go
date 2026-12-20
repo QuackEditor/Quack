@@ -372,8 +372,14 @@ func stateHome() (string, error) {
 	return base, nil
 }
 
+const sessionIDLength = 24
+
+func sessionID(root string) string {
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(root)))[:sessionIDLength]
+}
+
 func sessionDir(base, root string) string {
-	id := fmt.Sprintf("%x", sha256.Sum256([]byte(root)))[:24]
+	id := sessionID(root)
 	dir := filepath.Join(base, "qe", id)
 	// Reuse existing project directories so both versions share the same
 	// draft log and exclusive lock, even during the upgrade.
@@ -424,10 +430,19 @@ func openSession(root string) (*session, error) {
 // Marshal on the owning thread, then flush the immutable bytes in the
 // background. Serialize checkpoints so an older log cannot win a rename.
 func (s *session) startCheckpoint() {
+	var draftRoot string
 	for _, t := range s.Tabs {
 		t.capture()
+		if len(t.Edits)+len(t.Conflicts) > 0 {
+			draftRoot = s.root
+		}
 	}
-	data, e := json.Marshal(s)
+	// Keep the first field cheap to read even for large drafts. The path
+	// stays discoverable after the project drops out of recent.json.
+	data, e := json.Marshal(struct {
+		DraftRoot string
+		*session
+	}{draftRoot, s})
 	done := make(chan error, 1)
 	s.writing = done
 	if e != nil {

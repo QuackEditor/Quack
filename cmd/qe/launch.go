@@ -1,13 +1,11 @@
-//go:build !windows
-
 package main
 
 import (
+	"context"
 	"errors"
 	"io"
 	"os"
 	"os/exec"
-	"syscall"
 )
 
 const (
@@ -15,17 +13,11 @@ const (
 	startupOK  = "ready"
 )
 
-// ExtraFiles starts at descriptor 3. Keep the pipe private to this launch.
-func startupPipe() *os.File {
-	if os.Getenv(startupEnv) != "3" {
-		return nil
-	}
-	os.Unsetenv(startupEnv)
-	syscall.CloseOnExec(3)
-	return os.NewFile(3, "qe-startup")
+func launchDetached(args []string) error {
+	return launchWindow(context.Background(), args)
 }
 
-func launchDetached(args []string) error {
+func launchWindow(ctx context.Context, args []string) error {
 	exe, err := os.Executable()
 	if err != nil {
 		return err
@@ -36,20 +28,19 @@ func launchDetached(args []string) error {
 	}
 	defer r.Close()
 
-	// A new session and exec's default /dev/null streams let the terminal
-	// close without sending the editor a hangup or holding shell pipes open.
 	cmd := exec.Command(exe, args...)
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	cmd.Env = append(os.Environ(), startupEnv+"=3")
-	cmd.ExtraFiles = []*os.File{w}
+	attachStartupPipe(cmd, w)
 	err = cmd.Start()
 	w.Close()
 	if err != nil {
 		return err
 	}
-	defer cmd.Process.Release()
+	// A welcome window can outlive the windows it starts.
+	go cmd.Wait()
 
-	// Wait only for the first frame or a startup error.
+	// Quitting the launcher stops the wait without killing other editors.
+	stop := context.AfterFunc(ctx, func() { r.Close() })
+	defer stop()
 	msg, err := io.ReadAll(r)
 	if err != nil {
 		return err

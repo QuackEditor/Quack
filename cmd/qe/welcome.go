@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -14,6 +15,7 @@ import (
 const (
 	welcomeFolder = iota + 1
 	welcomeRemote
+	welcomeEdited
 	firstRecent
 )
 
@@ -24,6 +26,7 @@ type welcomeScreen struct {
 	row               position
 	message           string
 	pending           chan projectResult
+	refresh           chan []recentProject
 	progressAt        time.Time
 	cancelRemote      context.CancelFunc
 }
@@ -47,10 +50,11 @@ const (
 )
 
 type welcomeLayout struct {
-	button, remote, list, divider, track box
-	recent                               scrollList
-	offset, limit                        int
-	compact                              bool
+	button, remote, reopen, list, divider, track box
+	canReopen                                    bool
+	recent                                       scrollList
+	offset, limit                                int
+	compact                                      bool
 }
 
 func (a *app) welcomeLayout() welcomeLayout {
@@ -69,6 +73,13 @@ func (a *app) welcomeLayout() welcomeLayout {
 		top := middle - height/2
 		l.divider = box{split, top, 1, height}
 		l.list = box{split + gap, top + 48, left + width - split - gap, height - 48}
+		l.reopen = box{left + width - 144, top + 4, 136, 32}
+		for _, project := range w.projects {
+			if project.edited {
+				l.canReopen = true
+				break
+			}
+		}
 	}
 	l.recent = scrollList{
 		header: l.list.y, pos: &w.row, stride: recentHeight, height: l.list.h,
@@ -95,6 +106,9 @@ func (l welcomeLayout) hit(x, y, n int) int {
 	}
 	if l.remote.has(x, y) {
 		return welcomeRemote
+	}
+	if l.canReopen && l.reopen.has(x, y) {
+		return welcomeEdited
 	}
 	if l.list.has(x, y) {
 		if i := (y - l.list.y + l.offset) / recentHeight; i < n {
@@ -206,6 +220,18 @@ func (a *app) drawRecent(l welcomeLayout, hit int) {
 	a.fill(d.x, d.y, d.w, d.h, a.border)
 	list := l.list
 	a.label(&a.heading, list.x+10, list.y-20, "Recent", a.fg)
+	b := l.reopen
+	over := hit == welcomeEdited
+	if w.selected == welcomeEdited {
+		a.focusRing(b, 7)
+	}
+	fg := a.fg
+	if !l.canReopen {
+		fg = a.dim
+	}
+	a.buttonFace(b, 7, a.buttonBase(over), over && w.pressed == welcomeEdited)
+	const label = "Reopen edited"
+	a.text(b.x+(b.w-a.width(&a.ui, label))/2, b.y+b.h/2+5, label, fg)
 	a.clip = list
 	for i, item := range w.projects {
 		row := box{list.x, list.y + i*recentHeight - l.offset, list.w - 6, recentHeight}
@@ -224,7 +250,12 @@ func (a *app) drawRecent(l welcomeLayout, hit int) {
 		if active {
 			color = a.blue
 		}
-		a.icon(icon, row.x+21, row.y+24, color)
+		cx, cy := row.x+21, row.y+24
+		a.icon(icon, cx, cy, color)
+		if item.edited {
+			a.rounded(box{cx + 3, cy - 11, 10, 10}, 5, a.bg)
+			a.icon(iconDot, cx+8, cy-6, a.blue)
+		}
 		x, width := row.x+42, row.w-56
 		a.text(x, row.y+20, a.fitName(&a.ui, item.name, width), a.fg)
 		a.note(x, row.y+37, a.fitName(&a.small, item.root, width), a.dim)
@@ -285,6 +316,15 @@ func (a *app) welcomeEvent(e event) int {
 			w.pond.hidden = false
 			w.pond.until = time.Now().Add(pondIdle)
 		case focusGained:
+			if !a.focused && w.pending == nil && w.refresh == nil {
+				// Another window may have saved or edited a project.
+				ch := make(chan []recentProject, 1)
+				w.refresh = ch
+				go func() {
+					list, _ := loadRecent()
+					ch <- list
+				}()
+			}
 			a.focused = true
 			w.pond.until = time.Now().Add(pondIdle)
 			a.blink.restart()
@@ -314,8 +354,14 @@ func (a *app) welcomeEvent(e event) int {
 			if w.selected < welcomeFolder {
 				w.selected = firstRecent + n - 1
 			}
+			if w.selected == welcomeEdited && !l.canReopen {
+				w.selected = welcomeRemote
+			}
 		case e.key == "Down" || e.key == "Tab":
 			w.selected = w.selected%(firstRecent+n-1) + 1
+			if w.selected == welcomeEdited && !l.canReopen {
+				w.selected = w.selected%(firstRecent+n-1) + 1
+			}
 		default:
 			return 0
 		}
@@ -385,6 +431,39 @@ func openWelcomeFolder(ctx context.Context, root string) projectResult {
 	return result
 }
 
+// Start the oldest projects first so the most recent one keeps this
+// window. Leave the welcome screen available to report any failed opens.
+func reopenEdited(ctx context.Context, projects []recentProject, launch func(context.Context, []string) error) projectResult {
+	var edited []recentProject
+	for _, p := range projects {
+		if p.edited {
+			edited = append(edited, p)
+		}
+	}
+	var failures []error
+	for i := len(edited) - 1; i >= 0; i-- {
+		if ctx.Err() != nil {
+			return projectResult{}
+		}
+		p := edited[i]
+		if i == 0 && len(failures) == 0 {
+			return openWelcomeFolder(ctx, p.root)
+		}
+		// The command line also accepts files. Don't open a replacement
+		// file in a different session if a project directory disappeared.
+		if !p.remote {
+			if info, err := os.Stat(p.root); err != nil || !info.IsDir() {
+				failures = append(failures, fmt.Errorf("Folder unavailable · %s", p.root))
+				continue
+			}
+		}
+		if err := launch(ctx, []string{"--", p.root}); err != nil {
+			failures = append(failures, fmt.Errorf("%s · %w", p.name, err))
+		}
+	}
+	return projectResult{err: errors.Join(failures...)}
+}
+
 func (a *app) chooseProject(ctx context.Context, id int) {
 	w := a.welcome
 	if w.pending != nil {
@@ -392,6 +471,7 @@ func (a *app) chooseProject(ctx context.Context, id int) {
 	}
 	w.message = ""
 	var root string
+	var projects []recentProject
 	var err error
 	// AppKit and the Windows shell run modal dialogs on the window thread.
 	native := runtime.GOOS == "darwin" || runtime.GOOS == "windows"
@@ -417,6 +497,8 @@ func (a *app) chooseProject(ctx context.Context, id int) {
 		if native {
 			root, err = a.win.pickFolder(ctx)
 		}
+	case welcomeEdited:
+		projects = w.projects
 	default:
 		root = w.projects[id-firstRecent].root
 	}
@@ -424,6 +506,10 @@ func (a *app) chooseProject(ctx context.Context, id int) {
 	w.pending = done
 	w.progressAt = time.Now().Add(150 * time.Millisecond)
 	go func() {
+		if id == welcomeEdited {
+			done <- reopenEdited(ctx, projects, launchWindow)
+			return
+		}
 		if id == welcomeFolder && !native {
 			root, err = a.win.pickFolder(ctx)
 		}
@@ -476,6 +562,14 @@ func (a *app) waitForProject(ctx context.Context, cancel context.CancelFunc, sto
 		case <-stop:
 			a.quit = true
 			continue
+		case list := <-w.refresh:
+			w.refresh = nil
+			if w.pending == nil && a.drag == "" && w.pressed == 0 {
+				w.projects = list
+				w.selected = 0
+				a.paint = true
+			}
+			continue
 		case result := <-w.pending:
 			if s := a.finishWelcomeOpen(result); s != nil {
 				font := a.Font
@@ -518,7 +612,7 @@ func (a *app) waitForProject(ctx context.Context, cancel context.CancelFunc, sto
 			remaining := w.pond.next.Sub(now)
 			timeout = min(timeout, max(0, int((remaining+time.Millisecond-1)/time.Millisecond)))
 		}
-		if w.pending != nil {
+		if w.pending != nil || w.refresh != nil {
 			timeout = 20
 		}
 		for i := 0; i < 64 && !a.quit; i++ {

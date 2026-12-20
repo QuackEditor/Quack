@@ -13,17 +13,27 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
 
-// Windows GUI executables already return control to the invoking shell.
-const startupOK = "ready"
+// Windows does not support Cmd.ExtraFiles. Only editor-launched windows
+// use stdout to report their first frame or a startup failure.
+func attachStartupPipe(cmd *exec.Cmd, w *os.File) {
+	cmd.Env = append(os.Environ(), startupEnv+"=1")
+	cmd.Stdout = w
+}
 
-func startupPipe() *os.File              { return nil }
-func launchDetached(args []string) error { return os.ErrInvalid }
+func startupPipe() *os.File {
+	if os.Getenv(startupEnv) != "1" {
+		return nil
+	}
+	os.Unsetenv(startupEnv)
+	return os.Stdout
+}
 
 func rgPath() string {
 	if exe, err := os.Executable(); err == nil {

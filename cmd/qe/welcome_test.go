@@ -59,7 +59,7 @@ func TestRecentProjects(t *testing.T) {
 	}
 	list, err := loadRecent()
 	must(t, err)
-	if len(list) != 30 || list[0] != (recentProject{"ssh://dev@host/work/app", "app", true}) {
+	if len(list) != 30 || list[0] != (recentProject{root: "ssh://dev@host/work/app", name: "app", remote: true}) {
 		t.Fatal(list)
 	}
 	for i, n := range []int{5, 31, 30, 29} {

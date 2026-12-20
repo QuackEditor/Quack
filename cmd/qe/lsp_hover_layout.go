@@ -28,7 +28,19 @@ func (c *hoverCard) track() box {
 }
 
 func (c *hoverCard) copyButton() box {
-	return box{c.panel.x + c.panel.w - c.track().w - 5 - hoverCopyWidth, c.panel.y + hoverPadY, hoverCopyWidth, c.step}
+	// The scrollbar replaces the normal right inset.
+	right := c.panel.x + c.panel.w - max(5, c.track().w)
+	return box{right - hoverCopyWidth, c.panel.y + hoverPadY, hoverCopyWidth, c.step}
+}
+
+func (c *hoverCard) codeRight(dpi scale) int {
+	right := c.panel.x + c.panel.w
+	if c.track().w == 0 {
+		return dpi.px(right - 5)
+	}
+	// Mirror the panel's inner border across the thumb in device pixels.
+	center := dpi.px(right - scrollCenterInset)
+	return 2*center + dpi.thumbWidth()%2 - dpi.px(right-1)
 }
 
 // Measure each display unit once. Painting, dragging across soft wraps and
@@ -213,13 +225,7 @@ func (a *app) drawHoverLines(c *hoverCard) {
 	track := c.track()
 	b.w -= track.w
 	a.clip = box{b.x, s.top(), c.panel.w, s.height}
-	codeLeft, codeRight := a.px(b.x+5), a.px(b.x+b.w-5)
-	if track.w > 0 {
-		// Mirror the panel's inner border across the thumb in device pixels.
-		right := track.x + track.w
-		center := a.px(right - scrollCenterInset)
-		codeRight = 2*center + a.thumbWidth()%2 - a.px(right-1)
-	}
+	codeLeft, codeRight := a.px(b.x+5), c.codeRight(a.scale)
 	a.shiftY = s.shift(a.scale)
 	origin := s.origin()
 	for i := s.index(s.top() - 1); i < s.count; i++ {

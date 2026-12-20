@@ -475,5 +475,5 @@ func (a *app) drawHover() {
 	if !c.copiedUntil.IsZero() {
 		icon, color = iconCheck, a.green
 	}
-	a.icon(icon, button.x+button.w/2, button.y+button.h/2, color)
+	a.iconAt(icon, c.codeRight(a.scale)-a.px(button.w/2), a.px(button.y+button.h/2), color)
 }

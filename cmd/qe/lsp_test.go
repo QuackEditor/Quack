@@ -462,8 +462,11 @@ func TestHoverLayout(t *testing.T) {
 	long.row = position(len(long.lines) - long.rows)
 	button := long.copyButton()
 	end, _ = a.hoverHit(long, button.x-1, button.y+button.h/2)
-	if long.row == 0 || end != int(long.row)*5+4 || button.x+button.w > long.track().x {
-		t.Fatal("copy icon overlaps scrolled text or scrollbar", long.row, end)
+	if long.row == 0 || end != int(long.row)*5+4 {
+		t.Fatal("copy icon overlaps scrolled text", long.row, end)
+	}
+	if button.x+button.w != long.track().x || small.copyButton().x+hoverCopyWidth != small.panel.x+small.panel.w-5 {
+		t.Fatal("copy button should end at the scrollbar or the normal code inset")
 	}
 }
 

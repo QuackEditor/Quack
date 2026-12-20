@@ -285,7 +285,7 @@ func newApp(s *session, file string, maximized, fullscreen bool) (*app, error) {
 	var fontErr error
 	loaded := make(chan *app, 1)
 	go func() {
-		a := &app{session: s, focus: "code", focused: true, treeSelect: -1, resultSelect: -1}
+		a := &app{session: s, focus: "code", focused: true, treeSelect: -1, resultList: resultList{resultSelect: -1}}
 		var err error
 		a.prefs, err = loadPreferences()
 		if err != nil {

@@ -88,6 +88,7 @@ func (a *app) recallFind(older bool) {
 // Only long scans need a worker. It reads a snapshot with ReadAt. All
 // changes to the document, selection and UI stay on the event thread.
 type fileScan struct {
+	sidebar bool
 	cancel  context.CancelFunc
 	done    chan func()
 	doc     *document
@@ -115,7 +116,7 @@ func (a *app) asyncScan(work func(context.Context) func()) {
 	a.cancelScan()
 	ctx, cancel := context.WithCancel(context.Background())
 	d := a.doc()
-	s := &fileScan{cancel, make(chan func(), 1), d, d.version, d.main()}
+	s := &fileScan{cancel: cancel, done: make(chan func(), 1), doc: d, version: d.version, caret: d.main()}
 	a.scanning = s
 	a.notice = ""
 	a.paint = true

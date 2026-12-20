@@ -123,9 +123,9 @@ func (a *app) sidebarList() scrollList {
 	size := a.prefs.FontSize
 	entryH := max(20, size+size/4+7, a.fieldLine()+4)
 	s := scrollList{header: topBar, pos: &a.TreeRow, stride: entryH, pad: treePad, height: a.contentBottom() - topBar - a.searchOptionHeight(), count: len(a.entries), motion: &a.wheel}
-	if a.searchMode() {
-		s.pos = &a.resultRow
-		s.count = len(a.results)
+	if view := a.sidebarResults(); view != nil {
+		s.pos = &view.resultRow
+		s.count = len(view.results)
 		if a.searchInfo != "" {
 			s.height -= max(32, entryH)
 		}

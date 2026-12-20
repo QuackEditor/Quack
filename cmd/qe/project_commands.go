@@ -58,7 +58,7 @@ func (a *app) matchingPaths() (string, string) {
 	if len(names) == 0 || a.quick {
 		msg = "No matching paths"
 	}
-	if a.output != nil || !a.startSearch.IsZero() {
+	if a.searchBusy() {
 		msg += " · search in progress"
 	}
 	if a.searchInfo != "" {

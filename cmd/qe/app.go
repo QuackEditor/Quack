@@ -31,6 +31,7 @@ type app struct {
 	options        matchOptions
 	highlight      matcher
 	block          boxSelection
+	resultList
 	*session
 	*painter
 	prefs                      preferences
@@ -50,13 +51,13 @@ type app struct {
 	focus, dialog              string
 	quick                      bool
 	quickClick                 string
-	results                    []result
+	previousResults            resultList
+	spinnerFrame               int
+	nextSpin                   time.Time
 	output                     chan result
 	cancel                     context.CancelFunc
 	startSearch                time.Time
 	searchInfo                 string
-	resultSelect               int
-	resultRow                  position
 	tabs                       []tabArea
 	strip                      barLayout
 	pressed                    barButton
@@ -461,35 +462,41 @@ func (a *app) reveal() {
 	a.paint = true
 }
 func (a *app) searchMode() bool { return a.quick || a.search.text != "" }
-func (a *app) clearSearch() {
+func (a *app) stopSearch() {
 	if a.cancel != nil {
 		a.cancel()
+		a.cancel = nil
+	}
+	if a.scanning != nil && a.scanning.sidebar {
+		a.cancelScan()
 	}
 	a.output = nil
 	a.startSearch = time.Time{}
+	if a.wheel.pos == &a.resultRow || a.wheel.pos == &a.previousResults.resultRow {
+		a.wheel = wheelMotion{}
+	}
+	a.resultList = resultList{resultSelect: -1}
+	a.searchInfo = ""
+	a.paint = true
+}
+func (a *app) clearSearch() {
+	a.stopSearch()
+	a.previousResults = resultList{}
 	a.search = input{}
 	a.options.Folder = ""
 	a.quick = false
 	a.quickCompare = false
-	a.results = nil
-	a.searchInfo = ""
 	a.focus = "code"
-	a.paint = true
 }
 func (a *app) scheduleSearch() {
-	if a.cancel != nil {
-		a.cancel()
+	// Keep the last visible rows across successive keystrokes, but take
+	// them out of the live results used by Enter, F4 and mouse clicks.
+	if !a.searchMode() {
+		a.previousResults = resultList{}
+	} else if a.resultList.hasView() {
+		a.previousResults = a.resultList
 	}
-	a.output = nil
-	a.results = nil
-	a.searchInfo = ""
-	a.resultSelect = -1
-	if a.wheel.pos == &a.resultRow {
-		a.wheel = wheelMotion{}
-	}
-	a.resultRow = 0
-	a.paint = true
-	a.startSearch = time.Time{}
+	a.stopSearch()
 	if a.searchMode() {
 		delay := 35 * time.Millisecond
 		if a.remote != nil {
@@ -532,7 +539,14 @@ func (a *app) drain() {
 		case v, ok := <-a.output:
 			a.paint = true
 			if !ok {
+				if len(a.results) == 0 {
+					a.showCurrentResults()
+				}
 				a.output = nil
+				if a.cancel != nil {
+					a.cancel()
+					a.cancel = nil
+				}
 				return
 			}
 			if v.problem != "" {
@@ -540,6 +554,9 @@ func (a *app) drain() {
 				continue
 			}
 			n := len(a.results)
+			if n == 0 {
+				a.showCurrentResults()
+			}
 			if !a.quick && (n == 0 || a.results[n-1].path != v.path) {
 				a.results = append(a.results, result{group: true, path: v.path})
 			}
@@ -746,6 +763,7 @@ func (a *app) tick() {
 	if a.output != nil {
 		a.drain()
 	}
+	a.animateSearch(now)
 	if a.notice != "" && now.After(a.until) {
 		a.notice = ""
 		a.paint = true

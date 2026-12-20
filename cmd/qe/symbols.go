@@ -104,12 +104,15 @@ func scanSymbols(ctx context.Context, t *tree, kind syntaxKind) ([]declaration, 
 func (a *app) showSymbols() {
 	d := a.doc()
 	if d == nil || d.binary() {
+		a.showCurrentResults()
+		a.paint = true
 		a.searchInfo = "Open a text file"
 		return
 	}
 	query := strings.ToLower(strings.TrimSpace(a.search.text[1:]))
 	kind, _ := d.languageFor(a.activeName())
 	show := func(list []declaration) {
+		a.showCurrentResults()
 		for _, s := range list {
 			if subsequence(strings.ToLower(s.name), query) {
 				a.results = append(a.results, result{path: a.activeName(), pos: s.pos, preview: fmt.Sprintf("%s  ·  %d", s.name, s.row)})
@@ -132,6 +135,7 @@ func (a *app) showSymbols() {
 		list, err := scanSymbols(ctx, t, kind)
 		return func() {
 			if err != nil {
+				a.showCurrentResults()
 				a.message(err.Error())
 				return
 			}
@@ -139,4 +143,7 @@ func (a *app) showSymbols() {
 			show(list)
 		}
 	})
+	if a.scanning != nil {
+		a.scanning.sidebar = true
+	}
 }

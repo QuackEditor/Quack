@@ -161,7 +161,7 @@ func (a *app) mouse(e event) {
 		defer a.syncKeyboard()
 	}
 	a.arrow.input(e)
-	if e.kind == evDown && a.scanning != nil {
+	if e.kind == evDown && a.scanning != nil && !(a.scanning.sidebar && a.clearBox().has(e.x, e.y)) {
 		a.cancelScan()
 	}
 	topBar := a.barHeight()

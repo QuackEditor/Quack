@@ -110,12 +110,14 @@ func (a *app) drawSearch() {
 	}
 	a.inputBox(&a.search, field, ph, a.focus == "search")
 	if a.searchMode() {
-		color := a.dim
-		if a.clearBox().has(a.mx, a.my) && a.drag == "" && !a.popupOpen() {
-			color = a.fg
+		if a.hoverSearchClear() {
 			a.rounded(box{a.Width - 30, mid - 12, 24, 24}, 5, a.hover)
+			a.icon(iconClose, a.Width-18, mid, a.fg)
+		} else if a.searchBusy() {
+			a.drawSearchSpinner(a.Width-18, mid)
+		} else {
+			a.icon(iconClose, a.Width-18, mid, a.dim)
 		}
-		a.icon(iconClose, a.Width-18, mid, color)
 	}
 	a.fill(0, row.y+row.h-1, a.Width, 1, a.border)
 	if a.focus == "search" {
@@ -143,7 +145,8 @@ func (a *app) sidebar() {
 	if track.w > 0 {
 		a.clip.w = track.x
 	}
-	searching := a.searchMode()
+	view := a.sidebarResults()
+	searching := view != nil
 	a.shiftY = s.shift(a.scale)
 	origin := s.origin()
 	entryH := s.stride
@@ -167,7 +170,7 @@ func (a *app) sidebar() {
 		selected := false
 		switch {
 		case searching:
-			selected = i == a.resultSelect
+			selected = i == view.resultSelect
 		case a.treeMenu != nil:
 			selected = a.entries[idx].name == a.treeMenu.item.name
 		case a.trash != nil:
@@ -184,10 +187,10 @@ func (a *app) sidebar() {
 			a.fill(0, y, a.Width, entryH, a.hover)
 		}
 		if searching {
-			v := a.results[i]
-			if a.quick && v.preview != "" {
+			v := view.results[i]
+			if view.quickResults && v.preview != "" {
 				a.label(&a.files, 14, baseline, v.preview, a.fg)
-			} else if a.quick || v.group {
+			} else if view.quickResults || v.group {
 				a.fileIcon(12, mid, v.path)
 				end := a.label(&a.files, 36, baseline, filepath.Base(v.path), a.fg)
 				if dir := filepath.Dir(v.path); dir != "." {
@@ -196,7 +199,7 @@ func (a *app) sidebar() {
 			} else {
 				a.fill(19, y, 1, entryH, a.border)
 				s := v.preview
-				idx, after := a.textMatcher(a.search.text).next([]byte(s), 0)
+				idx, after := view.resultMatch.next([]byte(s), 0)
 				if idx < 0 {
 					a.label(&a.files, 36, baseline, s, a.dim)
 				} else {
@@ -248,9 +251,6 @@ func (a *app) sidebar() {
 		label := "Empty folder"
 		if searching {
 			label = "No matches"
-			if a.output != nil || !a.startSearch.IsZero() {
-				label = "Searching…"
-			}
 		}
 		mid := topBar + treePad + entryH/2
 		a.label(&a.files, 15, mid+a.fileBaseline, a.fitName(&a.files, label, a.Width-24), a.dim)
@@ -360,7 +360,7 @@ func (a *app) drawNotice() {
 	if s == "" && a.macros.replay != nil {
 		s, id = "Replaying macro · Esc to stop", iconClock
 	}
-	if s == "" && a.scanning != nil {
+	if s == "" && a.scanning != nil && !a.scanning.sidebar {
 		s, id = "Searching…  Esc to cancel", iconClock
 	}
 	if s == "" && a.saving != nil {

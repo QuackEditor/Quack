@@ -113,7 +113,7 @@ func (a *app) drawSearch() {
 		if a.hoverSearchClear() {
 			a.rounded(box{a.Width - 30, mid - 12, 24, 24}, 5, a.hover)
 			a.icon(iconClose, a.Width-18, mid, a.fg)
-		} else if a.searchBusy() {
+		} else if a.searchRunning() && a.spinnerFrame > 0 {
 			a.drawSearchSpinner(a.Width-18, mid)
 		} else {
 			a.icon(iconClose, a.Width-18, mid, a.dim)

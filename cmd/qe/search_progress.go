@@ -31,7 +31,11 @@ func (r *resultList) hasView() bool {
 }
 
 func (a *app) searchBusy() bool {
-	return !a.startSearch.IsZero() || a.output != nil || a.scanning != nil && a.scanning.sidebar
+	return !a.startSearch.IsZero() || a.searchRunning()
+}
+
+func (a *app) searchRunning() bool {
+	return a.output != nil || a.scanning != nil && a.scanning.sidebar
 }
 
 // While waiting for the first hit, keep the old scroll position and
@@ -67,11 +71,11 @@ func (a *app) hoverSearchClear() bool {
 }
 
 func (a *app) animateSearch(now time.Time) {
-	if !a.searchBusy() || !a.focused || a.settings != nil || now.Before(a.nextSpin) || a.hoverSearchClear() {
+	if !a.searchRunning() || !a.focused || a.settings != nil || !now.After(a.nextSpin) || a.hoverSearchClear() {
 		return
 	}
 	a.nextSpin = now.Add(80 * time.Millisecond)
-	a.spinnerFrame = (a.spinnerFrame + 1) % 12
+	a.spinnerFrame++
 	a.paint = true
 }
 

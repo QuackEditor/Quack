@@ -512,14 +512,16 @@ func (a *app) scheduleSearch() {
 	}
 }
 func (a *app) runSearch() {
+	// Count only the search itself, excluding the local or SSH typing delay.
+	a.startSearch = time.Time{}
+	a.nextSpin = time.Now().Add(100 * time.Millisecond)
+	a.spinnerFrame = 0
 	if a.quick && !a.quickCompare && strings.HasPrefix(a.search.text, "@") {
-		a.startSearch = time.Time{}
 		a.showSymbols()
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	a.cancel = cancel
-	a.startSearch = time.Time{}
 	a.output = make(chan result, 128)
 	if a.quick {
 		go quickSearch(ctx, a.root, quickPattern(a.search.text), a.output, a.remote)

@@ -190,14 +190,28 @@ func TestClearRunningSearch(t *testing.T) {
 }
 
 func TestSearchSpinnerFrames(t *testing.T) {
-	a := scrollApp()
+	a := previewApp(t)
 	a.focused = true
 	a.quick = true
-	now := time.Now()
 	a.scheduleSearch()
 	a.paint = false
+	a.animateSearch(a.startSearch.Add(time.Second))
+	if a.paint || a.searchRunning() {
+		t.Fatal("animated during the typing delay")
+	}
+	start := time.Now()
+	a.runSearch()
+	defer a.clearSearch()
+	if a.nextSpin.Before(start.Add(100*time.Millisecond)) || a.nextSpin.After(time.Now().Add(100*time.Millisecond)) {
+		t.Fatal("spinner delay should be 100 ms from search start")
+	}
+	a.animateSearch(a.nextSpin)
+	if a.paint || a.spinnerFrame != 0 {
+		t.Fatal("spinner appeared within the first 100 ms")
+	}
+	now := a.nextSpin.Add(time.Millisecond)
 	a.animateSearch(now)
-	if !a.paint {
+	if !a.paint || a.spinnerFrame == 0 {
 		t.Fatal("missing spinner")
 	}
 	a.paint = false
@@ -215,6 +229,19 @@ func TestSearchSpinnerFrames(t *testing.T) {
 	a.animateSearch(now.Add(2 * time.Second))
 	if !a.paint {
 		t.Fatal("did not resume")
+	}
+	a.scheduleSearch()
+	a.runSearch()
+	if a.spinnerFrame != 0 {
+		t.Fatal("new query inherited the previous spinner")
+	}
+	for range a.output {
+	}
+	a.drain()
+	a.paint = false
+	a.animateSearch(a.nextSpin.Add(time.Second))
+	if a.paint || a.spinnerFrame != 0 {
+		t.Fatal("fast search flashed a spinner after completion")
 	}
 	a.clearSearch()
 	a.paint = false

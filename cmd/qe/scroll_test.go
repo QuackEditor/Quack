@@ -1087,7 +1087,7 @@ func TestScrollbarArrows(t *testing.T) {
 				s, x = l.scrollbar(), l.track.x+scrollW/2
 			case "hoverScroll":
 				c := scrollHover(t, a, 48)
-				s, x = a.hoverList(c), c.track().x+scrollW/2
+				s, x = a.scrollTarget(mode), c.track().x+scrollW/2
 			}
 			step := s.stride
 			if mode == "settings" {

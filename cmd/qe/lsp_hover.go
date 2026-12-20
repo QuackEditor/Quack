@@ -397,9 +397,9 @@ func (a *app) hoverMouse(e event) bool {
 		case evDown:
 			a.stopScroll()
 			c.copyDown, c.pressedLink = button, c.over
-			if c.track().has(e.x, e.y) {
+			if track := c.track(); track.has(e.x, e.y) {
 				a.dragButton = e.button
-				a.startDrag(a.hoverList(c), e.y, "hoverScroll")
+				a.startDrag(a.hoverList(c).withTrack(track), e.y, "hoverScroll")
 			} else if body {
 				if e.clicks == 2 && c.over == "" {
 					c.selection = wordAt(&input{text: c.text}, at)

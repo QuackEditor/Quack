@@ -24,7 +24,7 @@ func (c *hoverCard) track() box {
 	if len(c.lines) <= c.rows {
 		return box{}
 	}
-	return box{c.panel.x + c.panel.w - scrollW, c.panel.y + hoverPadY, scrollW, c.rows * c.step}
+	return box{c.panel.x + c.panel.w - scrollW, c.panel.y + hoverPadY - scrollArrowOutset, scrollW, c.rows*c.step + 2*scrollArrowOutset}
 }
 
 func (c *hoverCard) copyButton() box {
@@ -212,7 +212,14 @@ func (a *app) drawHoverLines(c *hoverCard) {
 	s := a.hoverList(c)
 	track := c.track()
 	b.w -= track.w
-	a.clip = box{b.x, s.top(), b.w, s.height}
+	a.clip = box{b.x, s.top(), c.panel.w, s.height}
+	codeLeft, codeRight := a.px(b.x+5), a.px(b.x+b.w-5)
+	if track.w > 0 {
+		// Mirror the panel's inner border across the thumb in device pixels.
+		right := track.x + track.w
+		center := a.px(right - scrollCenterInset)
+		codeRight = 2*center + a.thumbWidth()%2 - a.px(right-1)
+	}
 	a.shiftY = s.shift(a.scale)
 	origin := s.origin()
 	for i := s.index(s.top() - 1); i < s.count; i++ {
@@ -232,7 +239,8 @@ func (a *app) drawHoverLines(c *hoverCard) {
 			continue
 		case style&lspbridge.CodeBlock != 0:
 			if c.rows > 1 {
-				a.fill(b.x+5, y, b.w-10, step, a.top)
+				top := a.drawY(y)
+				a.emit(codeLeft, top, codeRight-codeLeft, a.drawY(y+step)-top, -1, 0, a.top)
 			}
 		case style&lspbridge.Quote != 0:
 			a.fill(b.x+5, y, 2, step, a.muted)
@@ -272,5 +280,10 @@ func (a *app) drawHoverLines(c *hoverCard) {
 	}
 	a.shiftY = scrollShift{}
 	a.full()
-	a.drawScrollbar(s, track.x+track.w, a.drag == "hoverScroll" || track.has(a.mx, a.my))
+	if track.w > 0 {
+		// Snap the visible arrow tips to the same pixels as the code background.
+		tip := (a.scrollArrowSize() + a.thumbWidth()%2) / 2
+		active := a.drag == "hoverScroll" || track.has(a.mx, a.my)
+		a.drawScrollbarAt(s.withTrack(track), track.x+track.w, active, a.px(s.top())+tip, a.px(s.top()+s.height)-tip)
+	}
 }

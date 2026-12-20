@@ -480,6 +480,46 @@ func scrollHover(t *testing.T, a *app, lines int) *hoverCard {
 	return c
 }
 
+func TestHoverScrollbarSpacing(t *testing.T) {
+	a := scrollApp()
+	c := scrollHover(t, a, 48)
+	a.code.glyphs = a.files.glyphs
+	c.lines[0].cells[0].style = lspbridge.CodeBlock
+	s, track := a.hoverList(c), c.track()
+	bar := a.scrollTarget("hoverScroll")
+	if bar.top() != track.y || bar.height != track.h || bar.origin() != s.origin() || bar.limit() != s.limit() {
+		t.Fatal("arrow hit area changed the text viewport")
+	}
+	for _, dpi := range []scale{1, 1.25, 1.5, 163.0 / 96, 2} {
+		a.scale = dpi
+		a.scrollCap = box{w: dpi.thumbWidth(), h: dpi.thumbWidth()}
+		a.icons[iconScrollUp] = box{w: 2 * dpi.px(10), h: 2 * dpi.px(10)}
+		a.icons[iconScrollDown] = a.icons[iconScrollUp]
+		a.list = nil
+		a.drawHoverLines(c)
+		if len(a.list) != 6 {
+			t.Fatal("expected a code background, thumb and arrows")
+		}
+		bg, thumb := a.list[0], a.list[1]
+		left := int(thumb.x) - int(bg.x+bg.w)
+		right := dpi.px(c.panel.x+c.panel.w-1) - int(thumb.x+thumb.w)
+		if left != right || left <= 0 {
+			t.Fatalf("scale %g: scrollbar gaps %d and %d", dpi, left, right)
+		}
+		// The arrow masks have transparent margins. Measure the painted tips.
+		mask := iconMask(iconScrollUp, dpi)
+		i := 0
+		for mask.Pix[i] == 0 {
+			i++
+		}
+		margin := i / mask.Stride
+		up, down := a.list[4], a.list[5]
+		if int(up.y)+margin != int(bg.y) || int(down.y+down.h)-margin != dpi.px(s.top()+s.height) {
+			t.Fatalf("scale %g: arrow tips missed the code edges", dpi)
+		}
+	}
+}
+
 func TestHoverWheel(t *testing.T) {
 	a := scrollApp()
 	c := scrollHover(t, a, 48)

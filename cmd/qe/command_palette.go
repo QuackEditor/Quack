@@ -198,22 +198,15 @@ func (a *app) commandLayout() commandLayout {
 	}
 	l.scroll.bound()
 	if l.scroll.limit() > 0 {
-		const gap, outset = 5, 3
+		const gap, outset = 5, scrollArrowOutset
 		l.track = box{l.list.x + l.list.w - scrollW, l.list.y - outset, scrollW, l.list.h + 2*outset}
 		l.list.w -= scrollW + gap
 	}
 	return l
 }
 
-// Align the arrow tips with the rows without changing the visible page
-// or the distance to the last command.
 func (l commandLayout) scrollbar() scrollList {
-	s := l.scroll
-	if l.track.w > 0 {
-		s.header, s.height = l.track.y, l.track.h
-		s.pad = l.list.y - l.track.y
-	}
-	return s
+	return l.scroll.withTrack(l.track)
 }
 
 func (l commandLayout) hit(x, y int) int {

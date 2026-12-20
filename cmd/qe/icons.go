@@ -59,13 +59,19 @@ const (
 )
 
 func (p *painter) icon(id symbol, x, y int, c ink) {
+	p.iconAt(id, p.drawX(x), p.drawY(y), c)
+}
+
+func (p *painter) iconAt(id symbol, x, y int, c ink) {
 	b := p.icons[id]
 	if b.w == 0 {
 		b = p.cacheMask(iconMask(id, p.scale))
 		p.icons[id] = b
 	}
-	p.emit(p.drawX(x)-b.w/2, p.drawY(y)-b.h/2, b.w, b.h, b.x, b.y, c)
+	p.emit(x-b.w/2, y-b.h/2, b.w, b.h, b.x, b.y, c)
 }
+
+func (s scale) scrollArrowSize() int { return int(math.Round(3.5 * float64(s))) }
 
 // Rasterize once at device resolution. A one-pixel coverage ramp along
 // each stroke keeps diagonals and circular edges smooth at fractional DPI.
@@ -138,7 +144,7 @@ func iconMask(id symbol, dpi scale) *image.Alpha {
 	case iconScrollUp, iconScrollDown:
 		// Odd pixel widths put the handle center on a pixel center.
 		mid := center + float64(dpi.thumbWidth()%2)/2
-		half := math.Round(3.5*s) / 2
+		half := float64(dpi.scrollArrowSize()) / 2
 		cover(func(x, y float64) float64 {
 			y -= center
 			if id == iconScrollUp {

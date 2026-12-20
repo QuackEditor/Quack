@@ -233,9 +233,21 @@ func (a *app) revealRange(s scrollList, start, end, margin int) {
 }
 
 const (
-	scrollArrowH = 11
-	minThumbH    = 20
+	scrollArrowH      = 11
+	scrollArrowOutset = 3
+	scrollCenterInset = scrollW/2 + 1
+	minThumbH         = 20
 )
+
+// Extend the track to align the arrow tips with the rows without changing
+// the visible page or the scroll distance.
+func (s scrollList) withTrack(track box) scrollList {
+	if track.w > 0 {
+		s.pad += s.header - track.y
+		s.header, s.height = track.y, track.h
+	}
+	return s
+}
 
 func (s scrollList) arrowHeight() int {
 	if s.minimap || s.height <= 2*scrollArrowH+minThumbH {
@@ -262,6 +274,11 @@ func (s scrollList) thumbAt(offset int) (int, int) {
 func (s scale) thumbWidth() int { return int(math.Ceil(5 * float64(s))) }
 
 func (p *painter) drawScrollbar(s scrollList, right int, active bool) {
+	inset := s.arrowHeight() / 2
+	p.drawScrollbarAt(s, right, active, p.drawY(s.top()+inset), p.drawY(s.top()+s.height-inset))
+}
+
+func (p *painter) drawScrollbarAt(s scrollList, right int, active bool, upPx, downPx int) {
 	y, h := s.thumb()
 	if h == 0 {
 		return
@@ -276,15 +293,15 @@ func (p *painter) drawScrollbar(s scrollList, right int, active bool) {
 		p.scrollCap = p.cacheMask(diskMaskSize(p.thumbWidth(), false))
 	}
 	d := p.scrollCap
-	x := right - scrollW/2 - 1
-	left, top, bottom := p.px(x)-d.w/2, p.px(y), p.px(y+h)
+	x := p.px(right - scrollCenterInset)
+	left, top, bottom := x-d.w/2, p.px(y), p.px(y+h)
 	r := min(d.w/2, (bottom-top)/2)
 	p.emit(left, top, d.w, r, d.x, d.y, color)
 	p.emit(left, top+r, d.w, bottom-top-2*r, -1, 0, color)
 	p.emit(left, bottom-r, d.w, r, d.x, d.y+d.h-r, color)
-	if arrow := s.arrowHeight(); arrow > 0 {
-		p.icon(iconScrollUp, x, s.top()+arrow/2, color)
-		p.icon(iconScrollDown, x, s.top()+s.height-arrow/2, color)
+	if s.arrowHeight() > 0 {
+		p.iconAt(iconScrollUp, x, upPx, color)
+		p.iconAt(iconScrollDown, x, downPx, color)
 	}
 }
 
@@ -321,7 +338,8 @@ func (a *app) scrollTarget(mode string) scrollList {
 		}
 	case "hoverScroll":
 		if a.lsp != nil && a.lsp.hover.card != nil {
-			return a.hoverList(a.lsp.hover.card)
+			c := a.lsp.hover.card
+			return a.hoverList(c).withTrack(c.track())
 		}
 	case "settings":
 		if a.settings != nil && !a.settings.open {

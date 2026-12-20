@@ -529,6 +529,13 @@ func (w *window) size() (int, int) {
 	return int(math.Ceil(float64(x) / float64(w.layoutScale))), int(math.Ceil(float64(y) / float64(w.layoutScale)))
 }
 func (w *window) close() {
+	if w != nil {
+		w.destroy()
+	}
+	C.SDL_Quit()
+}
+
+func (w *window) destroy() {
 	C.removeWayland(w.wayland)
 	C.removeTouchpad(w.touchpad)
 	C.removeX11(w.x11)
@@ -541,7 +548,6 @@ func (w *window) close() {
 	C.SDL_GL_DeleteContext(w.context)
 	C.SDL_DestroyWindow(w.handle)
 	C.free(unsafe.Pointer(w.frame))
-	C.SDL_Quit()
 }
 func clipboard() string {
 	s := C.SDL_GetClipboardText()
@@ -602,10 +608,7 @@ func (w *window) showProject(s *session) {
 			factor = scale(dpi / 96)
 		}
 	}
-	w.restoreFrame(s.Window.bounds(factor, displayBounds(display)))
-}
-
-func (w *window) restoreFrame(frame box) {
+	frame := s.Window.bounds(factor, displayBounds(display))
 	C.beginProjectX11(w.x11)
 	C.restoreProjectFrame(w.handle, C.SDL_Rect{x: C.int(frame.x), y: C.int(frame.y), w: C.int(frame.w), h: C.int(frame.h)})
 	if w.followMonitor {
@@ -614,18 +617,12 @@ func (w *window) restoreFrame(frame box) {
 	w.updateCorners()
 }
 
-func (w *window) showWelcome() {
-	w.pointer(cursorArrow)
-	w.setTitle(appName)
-	w.initWelcome()
+// Give the desktop a real close and open transition. Keep SDL running so
+// the new window uses the same display connection and monitor.
+func (w *window) replaceWithWelcome() (*window, error) {
 	display := max(0, C.SDL_GetWindowDisplayIndex(w.handle))
-	if C.SDL_GetWindowFlags(w.handle)&C.SDL_WINDOW_FULLSCREEN != 0 {
-		C.SDL_SetWindowFullscreen(w.handle, 0)
-	}
-	if w.maximized() {
-		C.SDL_RestoreWindow(w.handle)
-	}
-	w.restoreFrame(welcomeBounds(w.layoutScale, displayBounds(display)))
+	w.destroy()
+	return createWindow(appName, windowGeometry{}, false, false, true, display)
 }
 
 func newWindow(title string, saved windowGeometry, maximized, fullscreen, welcome bool) (*window, error) {
@@ -633,12 +630,15 @@ func newWindow(title string, saved windowGeometry, maximized, fullscreen, welcom
 		return nil, sdlError()
 	}
 	startup("SDL")
+	return createWindow(title, saved, maximized, fullscreen, welcome, projectDisplay(saved, 0))
+}
+
+func createWindow(title string, saved windowGeometry, maximized, fullscreen, welcome bool, display C.int) (*window, error) {
 	C.SDL_GL_SetAttribute(C.SDL_GL_CONTEXT_MAJOR_VERSION, 3)
 	C.SDL_GL_SetAttribute(C.SDL_GL_CONTEXT_MINOR_VERSION, 3)
 	C.SDL_GL_SetAttribute(C.SDL_GL_CONTEXT_PROFILE_MASK, C.SDL_GL_CONTEXT_PROFILE_CORE)
 	C.SDL_GL_SetAttribute(C.SDL_GL_DOUBLEBUFFER, 1)
 	driver := C.GoString(C.SDL_GetCurrentVideoDriver())
-	display := projectDisplay(saved, 0)
 	var dpi float64
 	if driver == "windows" {
 		dpi = displayDPI(display)

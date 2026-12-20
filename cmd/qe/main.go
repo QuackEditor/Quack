@@ -94,7 +94,7 @@ func run(ready *os.File) error {
 		return e
 	}
 	win := a.win
-	defer win.close()
+	defer func() { win.close() }()
 	defer a.textRuns.close()
 	a.trace = *trace
 	a.render()
@@ -117,13 +117,17 @@ func run(ready *os.File) error {
 		if a.quit {
 			return nil
 		}
-		a = a.returnToWelcome()
+		win, e = win.replaceWithWelcome()
+		if e != nil {
+			return e
+		}
+		a = a.returnToWelcome(win)
 		a.render()
 	}
 }
 
 // Release the project lock and its workers before the welcome screen can
-// offer the same folder again. The window and renderer live across projects.
+// offer the same folder again.
 func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 	s, win := a.session, a.win
 	defer s.close()
@@ -386,15 +390,15 @@ func (a *app) loadWelcome() {
 	a.welcome = newWelcome()
 }
 
-func (a *app) returnToWelcome() *app {
+func (a *app) returnToWelcome(win *window) *app {
 	next := initialApp(&session{})
-	next.painter, next.prefs, next.trace, next.focused = a.painter, a.prefs, a.trace, a.focused
+	next.painter, next.prefs, next.trace = a.painter, a.prefs, a.trace
+	next.win = win
+	next.w, next.h = win.size()
 	next.loadWelcome()
 	next.rows = nil
-	if a.settings == nil && next.Font != a.Font {
-		next.fonts()
-	}
-	next.win.showWelcome()
+	// Glyphs and icons in the old atlas belonged to the editor's GL context.
+	next.fonts()
 	return next
 }
 

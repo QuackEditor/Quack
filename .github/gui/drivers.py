@@ -93,6 +93,13 @@ class X11(Process):
     def focus(self):
         self.command("windowfocus", "--sync", self.window)
 
+    def wait_for_welcome(self):
+        editor = self.window
+        self.title = "QuEdit"
+        self.ready()
+        if editor in self.command("search", "--pid", self.pid).splitlines():
+            raise AssertionError("Switch project kept the editor window")
+
     def geometry(self):
         geo = self.command("getwindowgeometry", "--shell", self.window)
         values = dict(line.split("=") for line in geo.splitlines())
@@ -187,6 +194,13 @@ class Windows(Process):
             self.user.SetForegroundWindow(self.handle)
             time.sleep(.15)
         self.foreground()
+
+    def wait_for_welcome(self):
+        editor = self.handle
+        self.title = "QuEdit"
+        self.ready()
+        if self.user.IsWindow(c.c_void_p(editor)):
+            raise AssertionError("Switch project kept the editor window")
 
     def geometry(self):
         from ctypes import wintypes as w
@@ -298,6 +312,14 @@ class Mac(Process):
     def ready(self):
         self.helper = sp.Popen([str(Path("mac-input").resolve()), str(self.pid)],
                                stdin=sp.PIPE, stdout=sp.PIPE, text=True)
+        self.read_window()
+
+    def wait_for_welcome(self):
+        self.helper.stdin.write("replacement\n")
+        self.helper.stdin.flush()
+        self.read_window()
+
+    def read_window(self):
         status = self.reply().split()
         if len(status) != 6 or status[0] != "ready":
             raise RuntimeError("No visible macOS window")

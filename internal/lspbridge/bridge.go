@@ -28,12 +28,41 @@ type Request struct {
 }
 
 type Reply struct {
-	Error, Hover string
-	Definitions  []Location
-	Edits        map[string][]TextEdit `json:",omitempty"`
+	HoverContent
+	Error       string
+	Definitions []Location
+	Edits       map[string][]TextEdit `json:",omitempty"`
 	// Reports are asynchronous and do not consume a request's reply.
 	Report *DiagnosticReport `json:",omitempty"`
 }
+
+// The helper parses Markdown. All ranges refer to UTF-8 bytes in the
+// displayed text, independent of wrapping, syntax colors and selection.
+type HoverContent struct {
+	Hover string
+	Runs  []HoverRun `json:",omitempty"`
+	MDN   string     `json:",omitempty"`
+}
+
+type HoverRun struct {
+	Start, End int
+	Style      HoverStyle
+	Language   string `json:",omitempty"`
+	URL        string `json:",omitempty"`
+}
+
+type HoverStyle uint8
+
+const (
+	CodeBlock HoverStyle = 1 << iota
+	InlineCode
+	Strong
+	Emphasis
+	Heading
+	Quote
+	Strike
+	Rule
+)
 
 type DiagnosticReport struct {
 	Revision uint64

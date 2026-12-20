@@ -143,14 +143,20 @@ func TestDiagnosticHover(t *testing.T) {
 	}
 	a.mx, a.my = x+1, y+4
 	a.hoverDiagnostics(box{x, y, 50, a.lh})
-	h.raw = "const value: number\n[MDN](https://developer.mozilla.org/)"
+	h.content = lspbridge.HoverContent{
+		Hover: "const value: number\nMDN",
+		Runs: []lspbridge.HoverRun{
+			{Start: 0, End: 19, Style: lspbridge.CodeBlock, Language: "typescript"},
+			{Start: 20, End: 23, URL: "https://developer.mozilla.org/"},
+		},
+	}
 	h.updateCard()
 	card := h.card
-	if card == nil || len(card.diagnostics) != 1 || !strings.Contains(card.text, "ts (2349)") || !strings.Contains(card.text, "No call signatures.\nconst value") || len(card.links) != 1 {
+	if card == nil || len(card.diagnostics) != 1 || !strings.Contains(card.text, "ts (2349)") || !strings.Contains(card.text, "No call signatures.\nconst value") || len(card.runs) != 2 {
 		t.Fatal("lost diagnostic or symbol help", card)
 	}
-	link := card.links[0].span
-	if card.text[link.lo():link.hi()] != "MDN" {
+	link := card.runs[1]
+	if card.text[link.Start:link.End] != "MDN" {
 		t.Fatal("diagnostic broke link offsets")
 	}
 }

@@ -20,28 +20,24 @@ type hoverState struct {
 	anchor          box
 	pending         chan hoverResult
 	card            *hoverCard
-	raw             string
+	content         lspbridge.HoverContent
 	refresh         bool
 	issues          []*lspbridge.Diagnostic
 }
 
 type hoverResult struct {
-	ticket uint64
-	text   string
-}
-
-type hoverLink struct {
-	span cursor
-	url  string
+	ticket  uint64
+	content lspbridge.HoverContent
 }
 
 type hoverCard struct {
 	text                       string
-	links                      []hoverLink
+	mdn                        string
+	runs                       []lspbridge.HoverRun
 	diagnostics                []hoverDiagnostic
 	panel                      box
-	lines                      []cursor
-	top, rows                  int
+	lines                      []hoverLine
+	top, rows, step            int
 	selection                  cursor
 	dragging, copyDown, copied bool
 	pressedLink, over          string
@@ -161,8 +157,8 @@ func (a *app) tickHover(now time.Time) {
 		select {
 		case res := <-h.pending:
 			h.pending = nil
-			if res.ticket == h.ticket && strings.TrimSpace(res.text) != "" {
-				h.raw = res.text
+			if res.ticket == h.ticket && strings.TrimSpace(res.content.Hover) != "" {
+				h.content = res.content
 				h.updateCard()
 				a.paint = true
 			}
@@ -188,7 +184,7 @@ func (a *app) tickHover(now time.Time) {
 	ticket := h.ticket
 	go func() {
 		reply, _ := s.run(c.ctx, c)
-		done <- hoverResult{ticket, reply.Hover}
+		done <- hoverResult{ticket, reply.HoverContent}
 	}()
 }
 
@@ -227,11 +223,11 @@ func (h *hoverState) updateCard() {
 	if c := h.card; c != nil && (c.dragging || c.copyDown || !c.selection.empty() || c.over != "") {
 		return
 	}
-	if h.raw == "" && len(h.issues) == 0 {
+	if h.content.Hover == "" && len(h.issues) == 0 {
 		h.card = nil
 		return
 	}
-	c := parseHover(h.raw)
+	c := &hoverCard{text: h.content.Hover, mdn: h.content.MDN}
 	var prefix strings.Builder
 	for _, issue := range h.issues {
 		label := "Error"
@@ -248,131 +244,46 @@ func (h *hoverState) updateCard() {
 		c.diagnostics = append(c.diagnostics, hoverDiagnostic{prefix.Len(), issue.Severity})
 	}
 	if prefix.Len() != 0 {
-		for i := range c.links {
-			link := &c.links[i]
-			link.span = cursor{link.span.lo() + prefix.Len(), link.span.hi() + prefix.Len()}
-		}
 		c.text = strings.TrimSuffix(prefix.String()+c.text, "\n")
+	}
+	for _, run := range h.content.Runs {
+		run.Start += prefix.Len()
+		run.End += prefix.Len()
+		c.runs = append(c.runs, run)
 	}
 	h.card = c
 }
 
-// Markdown is inert. Recognize links to web pages only, never command,
-// file or editor URLs. Store byte offsets in the displayed text so soft
-// wraps do not introduce newlines into a copied selection.
-func parseHover(raw string) *hoverCard {
-	c := &hoverCard{}
-	var out strings.Builder
-	code := false
-	for _, line := range strings.Split(raw, "\n") {
-		line = strings.TrimRight(strings.ReplaceAll(line, "\t", "    "), " \r")
-		if strings.HasPrefix(strings.TrimSpace(line), "```") {
-			code = !code
-			continue
-		}
-		if line == "" {
-			continue
-		}
-		if out.Len() > 0 {
-			out.WriteByte('\n')
-		}
-		if code {
-			out.WriteString(line)
-			continue
-		}
-		// TypeScript's DOM docs frequently combine bold and inline code.
-		for _, marker := range []string{"**", "`"} {
-			if strings.Count(line, marker) >= 2 {
-				line = strings.ReplaceAll(line, marker, "")
-			}
-		}
-		for len(line) > 0 {
-			i := strings.IndexAny(line, "[h")
-			if i < 0 {
-				out.WriteString(line)
-				break
-			}
-			out.WriteString(line[:i])
-			line = line[i:]
-			label, dest, n := hoverURL(line)
-			if n == 0 {
-				out.WriteByte(line[0])
-				line = line[1:]
-				continue
-			}
-			start := out.Len()
-			out.WriteString(label)
-			c.links = append(c.links, hoverLink{cursor{start, out.Len()}, dest})
-			line = line[n:]
-		}
+// Treat data received over the helper pipe as untrusted. Only explicit
+// clicks on web URLs can open another application.
+func (a *app) openHoverLink(link string) {
+	u, err := url.Parse(link)
+	if err == nil && u.Hostname() != "" && u.User == nil && (u.Scheme == "http" || u.Scheme == "https") {
+		a.openExternal(link)
 	}
-	c.text = out.String()
-	return c
 }
 
-func hoverURL(s string) (label, dest string, n int) {
-	if s[0] == '[' {
-		mid := strings.IndexAny(s[1:], "[]") + 1
-		if mid < 2 || !strings.HasPrefix(s[mid:], "](") {
-			return "", "", 0
-		}
-		level := 1
-		for i := mid + 2; i < len(s); i++ {
-			if s[i] == '(' {
-				level++
-			}
-			if s[i] == ')' {
-				level--
-			}
-			if level == 0 {
-				label, dest, n = s[1:mid], s[mid+2:i], i+1
-				break
-			}
-		}
-	} else if strings.HasPrefix(s, "https://") || strings.HasPrefix(s, "http://") {
-		n = strings.IndexAny(s, " \t<>[]`\"")
-		if n < 0 {
-			n = len(s)
-		}
-		dest = strings.TrimRight(s[:n], ".,:;!)")
-		label, n = dest, len(dest)
-	}
-	if dest == "" {
-		return "", "", 0
-	}
-	u, err := url.Parse(dest)
-	if err != nil || u.Hostname() == "" || u.User != nil || (u.Scheme != "https" && u.Scheme != "http") {
-		return "", "", 0
-	}
-	return label, dest, n
-}
+func (c *hoverCard) mdnButton() box { return box{c.panel.x + c.panel.w - 193, c.panel.y + 5, 91, 25} }
 
 func (c *hoverCard) copyButton() box { return box{c.panel.x + c.panel.w - 94, c.panel.y + 4, 87, 27} }
 
 func (a *app) hoverHit(c *hoverCard, x, y int) (int, string) {
-	row := c.top + clamp((y-c.panel.y-39)/a.fieldLine(), 0, c.rows-1)
+	row := c.top + clamp((y-c.panel.y-39)/c.step, 0, c.rows-1)
 	line := c.lines[row]
-	x -= c.panel.x + 16
-	at := line.lo()
-	for at < line.hi() {
-		n, w := a.labelUnit(&a.ui, c.text[at:line.hi()])
-		if x < w {
-			link := ""
-			if x >= 0 {
-				for _, l := range c.links {
-					if at >= l.span.lo() && at < l.span.hi() {
-						link = l.url
-						break
-					}
-				}
-			}
-			if x >= w/2 {
-				at += n
-			}
-			return at, link
+	x -= c.panel.x + 18 + line.indent
+	at := line.start
+	for _, cell := range line.cells {
+		if x < 0 {
+			return at, ""
 		}
-		at += n
-		x -= w
+		if x < cell.width {
+			if x >= cell.width/2 {
+				at = cell.end
+			}
+			return at, cell.link
+		}
+		at = cell.end
+		x -= cell.width
 	}
 	return at, ""
 }
@@ -386,10 +297,13 @@ func (a *app) hoverMouse(e event) bool {
 	if c != nil && c.rows > 0 && (c.panel.has(e.x, e.y) || c.dragging || c.copyDown) {
 		h.leave = time.Time{}
 		a.mx, a.my = e.x, e.y
-		body := e.y >= c.panel.y+39 && e.y < c.panel.y+39+c.rows*a.fieldLine()
+		body := e.y >= c.panel.y+39 && e.y < c.panel.y+39+c.rows*c.step
 		button := c.copyButton().has(e.x, e.y)
+		mdn := c.mdn != "" && c.mdnButton().has(e.x, e.y)
 		at, link := a.hoverHit(c, e.x, e.y)
-		if !body {
+		if mdn {
+			link = c.mdn
+		} else if !body {
 			link = ""
 		}
 		c.over = link
@@ -419,10 +333,10 @@ func (a *app) hoverMouse(e event) bool {
 		case evDown:
 			if e.button == 1 {
 				c.copied = false
-				c.copyDown = button
+				c.copyDown, c.pressedLink = button, link
 				if body {
 					c.selection = point(at)
-					c.dragging, c.pressedLink = true, link
+					c.dragging = true
 					if e.clicks == 2 && link == "" {
 						c.selection = wordAt(&input{text: c.text}, at)
 						c.dragging = false
@@ -436,13 +350,15 @@ func (a *app) hoverMouse(e event) bool {
 					c.selection.Head = at
 					if !c.selection.empty() {
 						c.copied = copyText(c.text[c.selection.lo():c.selection.hi()])
-					} else if link != "" && c.pressedLink == link {
-						a.openExternal(link)
+					} else if body && link != "" && c.pressedLink == link {
+						a.openHoverLink(link)
 					}
+				} else if mdn && c.pressedLink == link {
+					a.openHoverLink(link)
 				} else if c.copyDown && button {
 					c.copied = copyText(c.text)
 				}
-				c.dragging, c.copyDown = false, false
+				c.dragging, c.copyDown, c.pressedLink = false, false, ""
 			}
 		}
 		a.paint = true
@@ -468,45 +384,6 @@ func (a *app) hoverMouse(e event) bool {
 	return false
 }
 
-func (a *app) layoutHover(c *hoverCard, anchor box) {
-	maxW := min(550, a.w-16)
-	width := 234
-	for start := 0; start < len(c.text); {
-		at, w, space := start, 0, -1
-		for at < len(c.text) && c.text[at] != '\n' {
-			n, advance := a.labelUnit(&a.ui, c.text[at:])
-			if at > start && w+advance > maxW-32 {
-				if space > start {
-					at = space
-				}
-				break
-			}
-			if c.text[at] == ' ' {
-				space = at + 1
-			}
-			at, w = at+n, w+advance
-		}
-		c.lines = append(c.lines, cursor{start, at})
-		width = max(width, a.width(&a.ui, c.text[start:at])+32)
-		start = at
-		if start < len(c.text) && c.text[start] == '\n' {
-			start++
-		}
-		if len(c.lines) >= 512 {
-			break
-		}
-	}
-	width = min(width, maxW)
-	above, below := anchor.y-a.barHeight()-5, a.contentBottom()-anchor.y-anchor.h-5
-	c.rows = min(12, len(c.lines), max(1, (max(above, below)-49)/a.fieldLine()))
-	height := 49 + c.rows*a.fieldLine()
-	y := anchor.y + anchor.h
-	if height > below {
-		y = anchor.y - height
-	}
-	c.panel = box{clamp(anchor.x-8, 8, a.w-width-8), max(a.barHeight(), y), width, height}
-}
-
 func (a *app) drawHover() {
 	h := &a.lsp.hover
 	if h.refresh && h.doc != nil && h.due.IsZero() && (h.anchor.w == 0 || h.anchor.has(a.mx, a.my)) {
@@ -524,7 +401,7 @@ func (a *app) drawHover() {
 			return
 		}
 	}
-	b, step := c.panel, a.fieldLine()
+	b := c.panel
 	a.full()
 	a.panel(b, 9)
 	if len(c.diagnostics) > 0 {
@@ -539,7 +416,19 @@ func (a *app) drawHover() {
 	if c.over != "" {
 		hint = c.over
 	}
-	a.note(b.x+40, b.y+23, a.fitName(&a.small, hint, b.w-142), a.dim)
+	hintWidth := b.w - 142
+	if c.mdn != "" {
+		button := c.mdnButton()
+		tint := a.blue.opacity(25)
+		if button.has(a.mx, a.my) {
+			tint = a.blue.opacity(50)
+		}
+		a.rounded(button, 5, tint)
+		label := "MDN Docs ↗"
+		a.note(button.x+(button.w-a.width(&a.small, label))/2, b.y+22, label, a.blue)
+		hintWidth -= 99
+	}
+	a.note(b.x+40, b.y+23, a.fitName(&a.small, hint, hintWidth), a.dim)
 	button := c.copyButton()
 	if button.has(a.mx, a.my) {
 		a.rounded(button, 5, a.hover)
@@ -551,33 +440,5 @@ func (a *app) drawHover() {
 	a.icon(icon, button.x+13, button.y+14, a.blue)
 	a.note(button.x+27, b.y+23, caption, a.fg)
 	a.divider(b.x+12, b.y+35, b.w-24)
-	for i, line := range c.lines[c.top : c.top+c.rows] {
-		y, x := b.y+39+i*step, b.x+16
-		l, r := max(line.lo(), c.selection.lo()), min(line.hi(), c.selection.hi())
-		if l < r {
-			a.fill(x+a.width(&a.ui, c.text[line.lo():l]), y, a.width(&a.ui, c.text[l:r]), step, a.selection)
-		}
-		color := a.fg
-		if i+c.top == 0 || len(c.diagnostics) > 0 && line.lo() == c.diagnostics[len(c.diagnostics)-1].end {
-			color = a.blue
-		}
-		for _, issue := range c.diagnostics {
-			if line.lo() < issue.end {
-				color = a.diagnosticColor(issue.severity)
-				break
-			}
-		}
-		at := line.lo()
-		for _, link := range c.links {
-			l, r := max(at, link.span.lo()), min(line.hi(), link.span.hi())
-			if l >= r {
-				continue
-			}
-			x = a.text(x, y+step*3/4, c.text[at:l], color)
-			end := a.text(x, y+step*3/4, c.text[l:r], a.blue)
-			a.fill(x, y+step*3/4+2, end-x, 1, a.blue)
-			x, at = end, r
-		}
-		a.text(x, y+step*3/4, c.text[at:line.hi()], color)
-	}
+	a.drawHoverLines(c)
 }

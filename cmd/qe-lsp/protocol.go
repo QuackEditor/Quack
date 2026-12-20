@@ -251,24 +251,3 @@ func definitions(root string, result json.RawMessage) ([]lspbridge.Location, err
 	}
 	return defs, nil
 }
-
-func hover(result json.RawMessage) (string, error) {
-	var h struct{ Contents any }
-	if err := json.Unmarshal(result, &h); err != nil {
-		return "", err
-	}
-	parts, ok := h.Contents.([]any)
-	if !ok {
-		parts = []any{h.Contents}
-	}
-	var lines []string
-	for _, part := range parts {
-		if m, ok := part.(map[string]any); ok {
-			part = m["value"]
-		}
-		if text, ok := part.(string); ok {
-			lines = append(lines, text)
-		}
-	}
-	return strings.Join(lines, "\n"), nil
-}

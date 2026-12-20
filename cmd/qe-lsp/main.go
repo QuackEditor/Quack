@@ -148,7 +148,7 @@ func (p *project) query(ctx context.Context, q lspbridge.Request) (r lspbridge.R
 	}
 	switch q.Action {
 	case lspbridge.Hover:
-		r.Hover, err = hover(result)
+		r.HoverContent, err = hover(result, language)
 	case lspbridge.Rename:
 		r.Edits, err = p.active.workspaceEdits(p.root, result)
 	default:

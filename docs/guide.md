@@ -315,7 +315,9 @@ Open a trusted local project folder, then choose **Enable LSP** in Settings or t
 
 Red squiggles mark errors and amber squiggles mark warnings. QuEdit shows a short message after the code where space permits. A `+N` count means there are more problems on that line. Hover over the message to see all of them, or over an underline to see that problem alongside any symbol documentation. Diagnostics update when you pause typing, even before you save.
 
-Pause over a symbol to see type information and documentation without moving the caret. Move into the panel to scroll, drag across text to copy the selection, double-click a word to copy it or choose **Copy all**. Click an underlined web link to open the documentation in your browser. Press `Esc` to dismiss the panel.
+Pause over a symbol to see type information and documentation without moving the caret. QuEdit renders Markdown and highlights signatures and code examples using the editor's syntax colors. Move into the panel to scroll, drag across text to copy the selection, double-click a word to copy it or choose **Copy all**. The clipboard receives the displayed text without Markdown formatting or extra line breaks from wrapping.
+
+Click an underlined web link to open it in your browser. The **MDN Docs** button stays visible as you scroll when the server supplies an MDN link. For JavaScript and TypeScript, QuEdit also links recognized standard built-ins such as `Array.map` and `Math.sin` when the server omits the link. Press `Esc` to dismiss the panel.
 
 Right-click a symbol or search for `LSP` in the palette to use these actions. Availability depends on the language server.
 

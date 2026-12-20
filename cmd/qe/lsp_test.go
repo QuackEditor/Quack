@@ -183,7 +183,7 @@ func TestSymbolHoverAndMenu(t *testing.T) {
 	}
 	// Supply a delayed result from the previously hovered token.
 	h.pending = make(chan hoverResult, 1)
-	h.pending <- hoverResult{h.ticket, "old"}
+	h.pending <- hoverResult{h.ticket, lspbridge.HoverContent{Hover: "old"}}
 	a.mouse(event{kind: evMouse, x: a.codeX() + 1, y: y})
 	a.tickHover(time.Now())
 	if h.card != nil || !d.main().empty() || d.main().Head != 0 {
@@ -192,7 +192,7 @@ func TestSymbolHoverAndMenu(t *testing.T) {
 	h.anchor = anchor
 	h.due = time.Time{}
 	h.pending = make(chan hoverResult, 1)
-	h.pending <- hoverResult{h.ticket, "const value: 42"}
+	h.pending <- hoverResult{h.ticket, lspbridge.HoverContent{Hover: "const value: 42"}}
 	a.tickHover(time.Now())
 	if h.card == nil || d.main().Head != 0 {
 		t.Fatal("hover should appear without moving caret")
@@ -221,23 +221,6 @@ func TestSymbolHoverAndMenu(t *testing.T) {
 	a.mouse(event{kind: evDown, button: 3, x: x, y: y})
 	if a.treeMenu != nil || a.lsp != nil {
 		t.Fatal("disabled symbol menu")
-	}
-}
-
-func TestHoverLinks(t *testing.T) {
-	raw := "```typescript\nfunction f(): string\n```\nSee **`f()`** or [MDN Reference](https://developer.mozilla.org/docs/Foo_(test)) and https://example.com/doc."
-	c := parseHover(raw)
-	if c.text != "function f(): string\nSee f() or MDN Reference and https://example.com/doc." || len(c.links) != 2 {
-		t.Fatal(c.text, c.links)
-	}
-	link := c.links[0]
-	if c.text[link.span.lo():link.span.hi()] != "MDN Reference" || !strings.HasSuffix(link.url, "Foo_(test)") {
-		t.Fatal(link)
-	}
-	for _, url := range []string{"file:///etc/hosts", "command:run", "javascript:void(0)", "https://", "https://name:pw@example.com"} {
-		if len(parseHover("[x]("+url+")").links) != 0 {
-			t.Fatal("unexpected link", url)
-		}
 	}
 }
 
@@ -298,5 +281,45 @@ func TestRenameAcrossDrafts(t *testing.T) {
 	a.doc().apply([]change{{0, 0, "x"}}, false)
 	if a.applyRename(s, []renameFile{first, f}) == nil {
 		t.Fatal("stale rename applied")
+	}
+}
+
+func TestHoverLayout(t *testing.T) {
+	a := scrollApp()
+	a.palette = &themes[0]
+	a.Font, a.h, a.w = 16, 500, 370
+	// Proportional, monospace and emphasis runs have different advances.
+	for f, step := range map[*face]int{&a.ui: 7, &a.code: 10, &a.italic: 8} {
+		f.glyphs = make(map[rune]glyph)
+		for r := ' '; r <= '~'; r++ {
+			f.glyphs[r] = glyph{advance: step}
+		}
+	}
+	sig := "function city(name: string): string"
+	text := sig + "\nSee city docs and examples."
+	link := strings.Index(text, "docs")
+	card := &hoverCard{text: text, mdn: "https://developer.mozilla.org/docs/Web", runs: []lspbridge.HoverRun{
+		{Start: 0, End: len(sig), Style: lspbridge.CodeBlock, Language: "typescript"},
+		{Start: len(sig) + 5, End: len(sig) + 9, Style: lspbridge.InlineCode},
+		{Start: link, End: link + 4, Style: lspbridge.Emphasis, URL: "https://example.com/"},
+	}}
+	a.layoutHover(card, box{60, 50, 45, 24})
+	if len(card.lines) != 3 || card.lines[1].indent == 0 || card.lines[0].cells[0].color != a.purple || card.lines[1].cells[0].color != a.teal {
+		t.Fatalf("signature lost highlighting on wrap: %+v", card.lines)
+	}
+	x, y := card.panel.x+18, card.panel.y+39
+	at, url := a.hoverHit(card, x+5*7+4*10+2, y+2*card.step)
+	if at != link || url != "https://example.com/" {
+		t.Fatal("mixed style link hit", at, link, url)
+	}
+	start, _ := a.hoverHit(card, x, y)
+	end, _ := a.hoverHit(card, x+300, y+card.step)
+	if card.text[start:end] != sig {
+		t.Fatal("soft wrapping changed selected text", card.text[start:end])
+	}
+	empty := &hoverCard{text: "\n\ntext", runs: []lspbridge.HoverRun{{End: 1, Style: lspbridge.CodeBlock}}}
+	a.layoutHover(empty, box{})
+	if len(empty.lines) != 3 || empty.lines[2].cells[0].color != a.fg {
+		t.Fatal("empty fence swallowed prose", empty.lines)
 	}
 }

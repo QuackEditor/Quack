@@ -71,8 +71,8 @@ func TestLocationsAndHover(t *testing.T) {
 		`{"contents":"info"}`: "info",
 		`null`:                "",
 	} {
-		got, err := hover([]byte(input))
-		if err != nil || got != want {
+		got, err := hover([]byte(input), "go")
+		if err != nil || got.Hover != want {
 			t.Fatal(got, err)
 		}
 	}

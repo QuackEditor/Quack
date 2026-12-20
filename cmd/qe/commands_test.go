@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 func press(a *app, key string, mod modifiers) { a.key(command{key: key, mod: mod}.event()) }
@@ -42,6 +43,59 @@ func TestPaletteIsolation(t *testing.T) {
 	press(a, "P", ctrl)
 	if !a.quick || a.focus != "search" {
 		t.Fatal("Quick Open")
+	}
+}
+
+func TestPaletteScrollHit(t *testing.T) {
+	a := scrollApp()
+	a.h = 560
+	picked := -1
+	a.choices("Pick", make([]string, 40), func(i int) { picked = i })
+	l := a.commandLayout()
+	s := l.scroll
+	x, y := l.list.x+10, l.list.y+commandHeight-1
+	a.mouse(event{kind: evWheel, x: x, y: y, dy: -0.25, continuous: true})
+	if s.offset() != 0 || s.destination() != 16 || !a.scrolling() {
+		t.Fatal("fractional wheel input should start a smooth scroll")
+	}
+	a.animateScroll(s.motion.input)
+	if s.offset() <= 0 || s.offset() >= 16 || l.hit(x, y) != 1 || l.hit(x, y-s.offset()) != 0 {
+		t.Fatal("hit testing missed a partial row", s.offset())
+	}
+	if l.hit(l.track.x, y) != -1 || l.hit(x, l.list.y-1) != -1 {
+		t.Fatal("scrollbar or header hit a command")
+	}
+	a.mouse(event{kind: evDown, x: x, y: y, button: 1})
+	a.animateScroll(time.Now().Add(time.Second))
+	a.mouse(event{kind: evUp, x: x, y: y, button: 1})
+	if picked != 1 || a.scrolling() || a.doc().row != 0 || a.TreeRow != 0 {
+		t.Fatal("click did not pick the displayed row in isolation", picked)
+	}
+}
+
+func TestPaletteScrollNavigation(t *testing.T) {
+	a := scrollApp()
+	a.h = 560
+	a.openCommands()
+	s := a.commandLayout().scroll
+	press(a, "PageDown", 0)
+	press(a, "PageDown", 0)
+	if s.offset() != 0 || s.destination() != float64(2*s.height) || a.picker.selected != 2*s.pageRows() {
+		t.Fatal("page repeats must accumulate before the next animation frame")
+	}
+	a.animateScroll(s.motion.input)
+	if s.offset() <= 0 || s.offset() >= 2*s.height {
+		t.Fatal("page did not animate")
+	}
+	a.typed("Save File")
+	a.animateScroll(time.Now().Add(time.Second))
+	l := a.commandLayout()
+	if a.scrolling() || l.scroll.offset() != 0 || a.picker.selected != 0 || l.track.w != 0 {
+		t.Fatal("filter kept the prior scroll or an unnecessary scrollbar")
+	}
+	a.mouse(event{kind: evWheel, x: l.list.x, y: l.list.y, dy: -1})
+	if a.scrolling() || a.TreeRow != 0 {
+		t.Fatal("short result list scrolled or passed the wheel to the sidebar")
 	}
 }
 
@@ -83,7 +137,7 @@ func TestPaletteExecution(t *testing.T) {
 	press(a, "P", ctrl|shift)
 	l := a.commandLayout()
 	a.mouse(event{kind: evWheel, x: l.list.x, y: l.list.y, dy: -2})
-	if a.picker.top == 0 {
+	if l.scroll.destination() == 0 {
 		t.Fatal("wheel")
 	}
 	a.typed("dup")

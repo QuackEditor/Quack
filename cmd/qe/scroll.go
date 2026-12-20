@@ -284,6 +284,10 @@ func (a *app) scrollTarget(mode string) scrollList {
 		}
 	case "sideScroll":
 		return a.sidebarList()
+	case "commands":
+		if a.picker != nil {
+			return a.commandLayout().scroll
+		}
 	case "settings":
 		if a.settings != nil && !a.settings.open {
 			return a.pageScroll()
@@ -616,6 +620,8 @@ func (a *app) scrollAt(e event, now time.Time) {
 	var s scrollList
 	var d *document
 	switch {
+	case a.picker != nil:
+		s = a.commandLayout().scroll
 	case a.settings != nil:
 		s = a.pageScroll()
 		if a.settings.open {

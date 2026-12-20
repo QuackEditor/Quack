@@ -959,7 +959,7 @@ func TestSettingsPageScroll(t *testing.T) {
 }
 
 func TestTrackScroll(t *testing.T) {
-	for _, mode := range []string{"scroll", "minimap", "sideScroll", "settings", "fonts"} {
+	for _, mode := range []string{"scroll", "minimap", "sideScroll", "settings", "fonts", "commands"} {
 		t.Run(mode, func(t *testing.T) {
 			a := scrollApp()
 			a.h = 560
@@ -974,6 +974,9 @@ func TestTrackScroll(t *testing.T) {
 			case "fonts":
 				a.settings = &settingsPage{open: true, menu: box{80, bar + 20, 200, 180}, fonts: make([]fontChoice, 40)}
 				x = 274
+			case "commands":
+				a.openCommands()
+				x = a.commandLayout().track.x + scrollW/2
 			}
 			s := a.scrollTarget(mode)
 			send := func(kind, y int) { a.mouse(event{kind: kind, button: 1, x: x, y: y}) }
@@ -1034,7 +1037,7 @@ func TestPixelScrollbar(t *testing.T) {
 }
 
 func TestScrollbarArrows(t *testing.T) {
-	for _, mode := range []string{"sideScroll", "scroll", "settings", "fonts"} {
+	for _, mode := range []string{"sideScroll", "scroll", "settings", "fonts", "commands"} {
 		t.Run(mode, func(t *testing.T) {
 			a := scrollApp()
 			a.prefs.Minimap = false
@@ -1049,6 +1052,11 @@ func TestScrollbarArrows(t *testing.T) {
 				menu := box{80, bar + 20, 200, 90}
 				a.settings = &settingsPage{open: true, menu: menu, fonts: make([]fontChoice, 20)}
 				s, x = a.fontList(), menu.x+menu.w-scrollW/2
+			case "commands":
+				a.h = 560
+				a.openCommands()
+				l := a.commandLayout()
+				s, x = l.scroll, l.track.x+scrollW/2
 			}
 			step := s.stride
 			if mode == "settings" {

@@ -221,10 +221,6 @@ func (a *app) mouse(e event) {
 		a.namingMouse(e)
 		return
 	}
-	if a.picker != nil {
-		a.paletteMouse(e)
-		return
-	}
 	if a.drag == "select" {
 		switch e.kind {
 		case evWheel:
@@ -271,6 +267,10 @@ func (a *app) mouse(e event) {
 				e.kind = evMouse
 			}
 		}
+	}
+	if a.picker != nil {
+		a.paletteMouse(e)
+		return
 	}
 	if e.button == 1 && a.link != (editorLink{}) {
 		if e.kind == evUp {

@@ -293,7 +293,7 @@ func (a *app) fieldChanged(f *input, before string) {
 	}
 	switch {
 	case a.picker != nil:
-		a.picker.filter()
+		a.filterCommands()
 	case a.naming != nil:
 		a.naming.problem = ""
 	case a.welcome != nil:

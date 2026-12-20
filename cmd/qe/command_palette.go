@@ -7,18 +7,18 @@ import (
 )
 
 type commandPalette struct {
-	submit        func(string)
-	choose        func(int)
-	field         input
-	hint          string
-	profile       string
-	focus         string
-	all, matches  []command
-	gitNames      []string
-	selected, top int
-	wheel         float64
-	pressed       menuPress
-	keyboard      bool
+	submit       func(string)
+	choose       func(int)
+	field        input
+	hint         string
+	profile      string
+	focus        string
+	all, matches []command
+	gitNames     []string
+	selected     int
+	row          position
+	pressed      menuPress
+	keyboard     bool
 }
 
 func (a *app) openCommands() {
@@ -82,17 +82,21 @@ func (a *app) openCommands() {
 
 func (a *app) showPicker(p *commandPalette) {
 	p.profile = a.prefs.KeyboardMode
-	p.filter()
 	a.picker = p
+	a.filterCommands()
 	a.focus = "commands"
-	a.drag = ""
 	a.paint = true
 }
 
-func (p *commandPalette) filter() {
+func (a *app) filterCommands() {
+	// A pending scroll belongs to the old results, even if the new list
+	// is long enough to contain its destination.
+	a.stopScroll()
+	a.arrow, a.drag = arrowMotion{}, ""
+	p := a.picker
 	p.keyboard = true
 	q := strings.ToLower(strings.TrimSpace(p.field.text))
-	p.selected, p.top, p.wheel, p.pressed = 0, 0, 0, 0
+	p.selected, p.row, p.pressed = 0, 0, 0
 	p.matches = p.matches[:0]
 	if p.gitNames != nil {
 		// Match like Quick Open. Limit results only after filtering the
@@ -143,6 +147,8 @@ func (p *commandPalette) filter() {
 
 func (a *app) finishCommands(run bool) {
 	p := a.picker
+	a.stopScroll()
+	a.arrow = arrowMotion{}
 	a.picker = nil
 	a.drag = ""
 	a.focus = p.focus
@@ -170,8 +176,8 @@ func (a *app) finishCommands(run bool) {
 const commandHeight = 32
 
 type commandLayout struct {
-	panel, field, list box
-	rows               int
+	panel, field, list, track box
+	scroll                    scrollList
 }
 
 func (a *app) commandLayout() commandLayout {
@@ -181,9 +187,30 @@ func (a *app) commandLayout() commandLayout {
 	rows := max(1, min(10, (a.h-y-80-extra)/commandHeight, len(p.matches)))
 	w := min(558, a.w-32)
 	b := box{(a.w - w) / 2, y, w, 64 + extra + rows*commandHeight}
-	p.selected = clamp(p.selected, 0, max(0, len(p.matches)-1))
-	p.top = clamp(p.top, max(0, p.selected-rows+1), min(p.selected, max(0, len(p.matches)-rows)))
-	return commandLayout{b, box{b.x + 36, b.y + 10, w - 106, 32 + extra}, box{b.x + 8, b.y + 56 + extra, w - 16, rows * commandHeight}, rows}
+	l := commandLayout{
+		panel: b,
+		field: box{b.x + 36, b.y + 10, w - 106, 32 + extra},
+		list:  box{b.x + 8, b.y + 56 + extra, w - 16, rows * commandHeight},
+	}
+	l.scroll = scrollList{
+		header: l.list.y, pos: &p.row, stride: commandHeight, height: l.list.h,
+		count: len(p.matches), motion: &a.wheel,
+	}
+	l.scroll.bound()
+	if l.scroll.limit() > 0 {
+		l.list.w -= scrollW
+		l.track = box{l.list.x + l.list.w, l.list.y, scrollW, l.list.h}
+	}
+	return l
+}
+
+func (l commandLayout) hit(x, y int) int {
+	if l.list.has(x, y) && y >= l.scroll.origin() {
+		if i := l.scroll.index(y); i < l.scroll.count {
+			return i
+		}
+	}
+	return -1
 }
 
 func (a *app) paletteKey(e event) {
@@ -198,23 +225,25 @@ func (a *app) paletteKey(e event) {
 		}
 	case "Up", "Down", "PageUp", "PageDown":
 		if n := len(p.matches); n > 0 {
+			a.stopWheel()
+			s := a.commandLayout().scroll
 			switch e.key {
 			case "Up":
 				p.selected = (p.selected + n - 1) % n
 			case "Down":
 				p.selected = (p.selected + 1) % n
-			case "PageUp":
-				p.selected = max(0, p.selected-a.commandLayout().rows)
-			case "PageDown":
-				p.selected = min(n-1, p.selected+a.commandLayout().rows)
+			case "PageUp", "PageDown":
+				page := e.pageDirection() * s.pageRows()
+				p.selected = clamp(p.selected+page, 0, n-1)
+				a.scrollPage(s, page)
 			}
-			a.commandLayout()
+			a.revealRow(s, p.selected, 0)
 		}
 	default:
 		before := p.field.text
 		p.field.key(e)
 		if before != p.field.text {
-			p.filter()
+			a.filterCommands()
 		}
 	}
 }
@@ -222,26 +251,19 @@ func (a *app) paletteKey(e event) {
 func (a *app) paletteMouse(e event) {
 	p := a.picker
 	l := a.commandLayout()
-	a.mx, a.my = e.x, e.y
-	row := l.list.has(e.x, e.y) && len(p.matches) > 0
+	i := l.hit(e.x, e.y)
 	field := l.field.has(e.x, e.y)
-	i := p.top + (e.y-l.list.y)/commandHeight
 	switch e.kind {
 	case evWheel:
-		p.keyboard = false
-		p.wheel -= e.dy * a.prefs.wheelDistance(e, commandHeight) / commandHeight
-		delta := int(p.wheel)
-		p.wheel -= float64(delta)
-		p.top = clamp(p.top+delta, 0, max(0, len(p.matches)-l.rows))
-		p.selected = clamp(p.selected, p.top, p.top+l.rows-1)
-		if row {
-			p.selected = p.top + (e.y-l.list.y)/commandHeight
+		if l.scroll.limit() > 0 {
+			p.keyboard = false
+			a.scroll(e)
 		}
 	case evMouse:
 		icon := cursorArrow
 		if field {
 			icon = cursorText
-		} else if row {
+		} else if i >= 0 {
 			p.keyboard = false
 			p.selected = i
 		}
@@ -253,17 +275,20 @@ func (a *app) paletteMouse(e event) {
 			a.finishCommands(false)
 			return
 		}
-		id := 0
-		if row {
-			id = i + 1
-		}
-		if p.pressed.clicked(e, id) {
+		if p.pressed.clicked(e, i+1) {
 			p.selected = i
 			a.finishCommands(true)
 		} else if e.kind == evDown && e.button == 1 {
-			if field {
+			a.stopScroll()
+			if l.track.has(e.x, e.y) {
+				p.keyboard = false
+				a.dragButton = e.button
+				a.startDrag(l.scroll, e.y, "commands")
+			} else if field {
+				p.keyboard = true
 				a.clickInput(&p.field, l.field, e)
-			} else if row {
+			} else if i >= 0 {
+				p.keyboard = false
 				p.selected = i
 			}
 		}
@@ -297,6 +322,17 @@ func (c command) shortcut() string {
 func (a *app) drawCommands() {
 	p := a.picker
 	l := a.commandLayout()
+	s := l.scroll
+	if s.count > 0 {
+		if p.keyboard {
+			a.revealRow(s, p.selected, 0)
+		} else if i := l.hit(a.mx, a.my); a.drag == "" && i >= 0 {
+			// A stationary pointer can cross rows as the list animates.
+			p.selected = i
+		} else {
+			p.selected = clamp(p.selected, s.index(l.list.y+commandHeight/2), s.index(l.list.y+l.list.h-commandHeight/2))
+		}
+	}
 	b := l.panel
 	a.full()
 	a.panel(b, 12)
@@ -322,10 +358,14 @@ func (a *app) drawCommands() {
 		a.text(l.list.x+12, l.list.y+21, message, a.dim)
 		return
 	}
-	for j := 0; j < l.rows; j++ {
-		i := p.top + j
+	a.clip = l.list
+	a.shiftY = s.shift(a.scale)
+	for i := s.index(l.list.y - 1); i < n; i++ {
+		r := box{l.list.x, s.origin() + i*commandHeight, l.list.w, commandHeight}
+		if r.y > l.list.y+l.list.h {
+			break
+		}
 		c := p.matches[i]
-		r := box{l.list.x, l.list.y + j*commandHeight, l.list.w, commandHeight}
 		keyColor := a.dim
 		if i == p.selected {
 			a.menuHighlight(r, a.blue, p.keyboard, int(p.pressed) == i+1)
@@ -338,4 +378,7 @@ func (a *app) drawCommands() {
 		}
 		a.text(r.x+12, r.y+21, a.fitName(&a.ui, c.name, width), a.fg)
 	}
+	a.shiftY = scrollShift{}
+	a.full()
+	a.drawScrollbar(s, l.track.x+l.track.w, a.drag == "commands" || l.track.has(a.mx, a.my))
 }

@@ -35,7 +35,7 @@ func (a *app) regularText(s string) {
 	}
 	if p := a.picker; p != nil {
 		p.field.insert(s)
-		p.filter()
+		a.filterCommands()
 		return
 	}
 	if a.settings != nil || a.status.menu {

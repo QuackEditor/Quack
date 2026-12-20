@@ -50,8 +50,9 @@ static void allowForeground(int pid) {
 #endif
 }
 
-static int postRaise(void) {
+static int postRaise(uintptr_t file) {
  SDL_Event e = { .type = SDL_USEREVENT };
+ e.user.data1 = (void *)file;
  return SDL_PushEvent(&e);
 }
 
@@ -103,7 +104,7 @@ static Frame *installFrame(SDL_Window *win, int edge) {
 }
 
 // SDL_Event is a C union. Convert only events used by the desktop adapter.
-typedef struct {int kind,x,y,button,clicks,mod,continuous; SDL_HitTestResult hit; Uint32 wheelTime; float scrollX, scrollY; char text[64];} Input;
+typedef struct {int kind,x,y,button,clicks,mod,continuous; SDL_HitTestResult hit; Uint32 wheelTime; float scrollX, scrollY; char text[64]; uintptr_t file;} Input;
 enum { QE_PAN_PIXELS = 2 };
 static int pollInput(Input *r, int timeout, SDL_Window *win, Frame *frame, QETouchpad *pad) {
 #ifdef _WIN32
@@ -117,6 +118,7 @@ static int pollInput(Input *r, int timeout, SDL_Window *win, Frame *frame, QETou
  r->kind=e.type;
  r->mod=SDL_GetModState();
  switch(e.type){
+ case SDL_USEREVENT:r->file=(uintptr_t)e.user.data1;break;
  case SDL_WINDOWEVENT:r->button=e.window.event;break;
  case SDL_KEYDOWN:
   SDL_strlcpy(r->text,SDL_GetKeyName(e.key.keysym.sym),64);r->mod=e.key.keysym.mod;break;
@@ -186,6 +188,7 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"runtime/cgo"
 	"strings"
 	"time"
 	"unsafe"
@@ -250,7 +253,7 @@ type event struct {
 	ctrl, shift, alt, command, altGr bool
 	continuous                       bool
 	wheelTime                        uint32
-	key                              string
+	key, file                        string
 	dx, dy                           float64
 }
 
@@ -309,6 +312,10 @@ func (w *window) next(ms int) (event, bool) {
 		if r.continuous == C.QE_PAN_PIXELS {
 			e.panPixels(w.layoutScale)
 		}
+	} else if e.kind == evRaise && r.file != 0 {
+		name := cgo.Handle(r.file)
+		e.file = name.Value().(string)
+		name.Delete()
 	} else if e.kind == evKey || e.kind == evText {
 		e.key = C.GoString(&r.text[0])
 	} else if e.kind == evMouse || e.kind == evUp {
@@ -405,8 +412,20 @@ func (w *window) toggleMaximize() {
 func (w *window) minimize() { C.SDL_MinimizeWindow(w.handle) }
 
 func allowForeground(pid int) { C.allowForeground(C.int(pid)) }
-func postRaise() bool         { return C.postRaise() == 1 }
 func (w *window) raise()      { C.raiseProjectWindow(w.handle) }
+
+// A queued event owns its filename until the window thread consumes it.
+func postRaise(file string) bool {
+	if file == "" {
+		return C.postRaise(0) == 1
+	}
+	name := cgo.NewHandle(file)
+	if C.postRaise(C.uintptr_t(name)) == 1 {
+		return true
+	}
+	name.Delete()
+	return false
+}
 
 func displayDPI(display C.int) float64 {
 	var dpi C.float

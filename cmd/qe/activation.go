@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bufio"
 	"context"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -22,7 +24,42 @@ func windowOwner(lock *os.File) projectInUse {
 	return projectInUse(path[:n])
 }
 
-func (owner projectInUse) raise(ctx context.Context) bool {
+// Walk from the file's parent towards the volume root. Probe the actual
+// session locks without creating sessions or depending on the recent list.
+func forwardFile(ctx context.Context, path string) bool {
+	base, err := stateHome()
+	if err != nil {
+		return false
+	}
+	dir := filepath.Dir(path)
+	for {
+		lock, err := os.Open(filepath.Join(sessionDir(base, dir), "lock"))
+		if err == nil {
+			owner := windowOwner(lock)
+			lock.Close()
+			name, err := filepath.Rel(dir, path)
+			if err == nil && owner.raise(ctx, name) {
+				return true
+			}
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return false
+		}
+		dir = parent
+	}
+}
+
+// A folder-only editor replies with 1 on connection. Require a distinct
+// acknowledgement for files so an older window can't drop the filename.
+func activationAck(file string) byte {
+	if file != "" {
+		return 2
+	}
+	return 1
+}
+
+func (owner projectInUse) raise(ctx context.Context, file string) bool {
 	if owner == "" {
 		return false
 	}
@@ -38,13 +75,33 @@ func (owner projectInUse) raise(ctx context.Context) bool {
 		return false
 	}
 	defer conn.Close()
-	conn.SetReadDeadline(time.Now().Add(time.Second))
+	conn.SetDeadline(time.Now().Add(time.Second))
+	// NUL terminates the path even when a filename contains newlines.
+	if _, err := io.WriteString(conn, file+"\x00"); err != nil {
+		return false
+	}
 	var ack [1]byte
-	_, err = conn.Read(ack[:])
-	return err == nil && ack[0] == 1
+	_, err = io.ReadFull(conn, ack[:])
+	return err == nil && ack[0] == activationAck(file)
 }
 
-func (s *session) listenForRaise(post func() bool) (func(), error) {
+func (s *session) handleActivation(conn net.Conn, post func(string) bool) {
+	defer conn.Close()
+	conn.SetDeadline(time.Now().Add(time.Second))
+	request, err := bufio.NewReader(io.LimitReader(conn, 64<<10)).ReadString(0)
+	if err != nil {
+		return
+	}
+	file := request[:len(request)-1]
+	if file != "" && (s.remote != nil || filepath.Clean(file) != file || !s.projectFile(file)) {
+		return
+	}
+	if post(file) {
+		conn.Write([]byte{activationAck(file)})
+	}
+}
+
+func (s *session) listenForRaise(post func(string) bool) (func(), error) {
 	// Keep the socket private and short even with a long state directory.
 	base := "/tmp"
 	if runtime.GOOS == "windows" {
@@ -76,10 +133,7 @@ func (s *session) listenForRaise(post func() bool) (func(), error) {
 			if err != nil {
 				return
 			}
-			if post() {
-				conn.Write([]byte{1})
-			}
-			conn.Close()
+			s.handleActivation(conn, post)
 		}
 	}()
 	return func() {

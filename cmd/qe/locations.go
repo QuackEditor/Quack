@@ -185,21 +185,21 @@ func resolveProjectPath(dir, name string) (string, bool) {
 	return path, err == nil && filepath.IsLocal(rel)
 }
 
-func (a *app) projectFile(name string) bool {
+func (s *session) projectFile(name string) bool {
 	if !filepath.IsLocal(name) {
 		return false
 	}
-	if a.remote != nil {
-		_, err := a.stat(name)
+	if s.remote != nil {
+		_, err := s.stat(name)
 		return err == nil
 	}
 	// A stale Git listing can contain many missing names. Only resolve
 	// symlink components for the file we are about to open.
-	info, err := os.Stat(filepath.Join(a.root, name))
+	info, err := os.Stat(filepath.Join(s.root, name))
 	if err != nil || !info.Mode().IsRegular() {
 		return false
 	}
-	_, ok := a.resolveProjectPath(name)
+	_, ok := resolveProjectPath(s.root, name)
 	return ok
 }
 

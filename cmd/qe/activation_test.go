@@ -4,9 +4,20 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"sync/atomic"
 	"testing"
 )
+
+func recordActivations(t *testing.T, s *session) <-chan string {
+	t.Helper()
+	requests := make(chan string, 8)
+	stop, err := s.listenForRaise(func(name string) bool {
+		requests <- name
+		return true
+	})
+	must(t, err)
+	t.Cleanup(stop)
+	return requests
+}
 
 func TestRaiseOpenFolder(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
@@ -15,27 +26,24 @@ func TestRaiseOpenFolder(t *testing.T) {
 	must(t, os.WriteFile(file, []byte("example"), 0600))
 	s, _, err := openProject(file)
 	must(t, err)
-	defer s.close()
-	var raises atomic.Int32
-	stop, err := s.listenForRaise(func() bool {
-		raises.Add(1)
-		return true
-	})
-	must(t, err)
-	defer stop()
+	t.Cleanup(s.close)
+	requests := recordActivations(t, s)
 
 	ctx := context.Background()
-	if result := launchProject(ctx, file); result.err == nil || raises.Load() != 0 {
-		t.Fatal("silently dropped a file argument", result)
+	if result := openWelcomeFolder(ctx, file); result.err == nil || len(requests) != 0 {
+		t.Fatal("a recent folder replaced by a file should stay on welcome", result)
 	}
-	if result := launchProject(ctx, root); result != (projectResult{raised: true}) || raises.Load() != 1 {
+	if result := launchProject(ctx, file); result != (projectResult{raised: true}) || <-requests != "example.txt" {
+		t.Fatal("command line did not forward the file argument", result)
+	}
+	if result := launchProject(ctx, root); result != (projectResult{raised: true}) || <-requests != "" {
 		t.Fatal("command line did not raise the existing window", result)
 	}
 	must(t, rememberProject(root))
 	a := &app{welcome: newWelcome()}
 	a.chooseProject(ctx, firstRecent)
 	result := <-a.welcome.pending
-	if a.finishWelcomeOpen(result) != nil || !a.quit || a.welcome.message != "" || raises.Load() != 2 {
+	if a.finishWelcomeOpen(result) != nil || !a.quit || a.welcome.message != "" || <-requests != "" {
 		t.Fatal("recent project did not dismiss the welcome screen", result)
 	}
 	if other, err := openSession(s.root); err == nil {
@@ -49,7 +57,7 @@ func TestRaiseOpenRemote(t *testing.T) {
 	s, err := openSession("ssh://dev@host/work/app")
 	must(t, err)
 	defer s.close()
-	stop, err := s.listenForRaise(func() bool { return true })
+	stop, err := s.listenForRaise(func(file string) bool { return file == "" })
 	must(t, err)
 	defer stop()
 
@@ -70,7 +78,7 @@ func TestRaiseRejected(t *testing.T) {
 	s, _, err := openProject(root)
 	must(t, err)
 	defer s.close()
-	stop, err := s.listenForRaise(func() bool { return false })
+	stop, err := s.listenForRaise(func(string) bool { return false })
 	must(t, err)
 	owner := windowOwner(s.lock)
 	result := openWelcomeFolder(context.Background(), root)
@@ -79,7 +87,65 @@ func TestRaiseRejected(t *testing.T) {
 	if a.finishWelcomeOpen(result) != nil || a.quit || a.welcome.message == "" {
 		t.Fatal("an unacknowledged request closed the welcome screen", result)
 	}
-	if owner == "" || windowOwner(s.lock) != "" || owner.raise(context.Background()) {
+	if owner == "" || windowOwner(s.lock) != "" || owner.raise(context.Background(), "") {
 		t.Fatal("stale activation endpoint")
+	}
+}
+
+func TestForwardFileToClosestOpenFolder(t *testing.T) {
+	base := t.TempDir()
+	t.Setenv("XDG_STATE_HOME", base)
+	s, _, err := openProject(t.TempDir())
+	must(t, err)
+	t.Cleanup(s.close)
+	outer := recordActivations(t, s)
+	sub := filepath.Join(s.root, "app")
+	dir := filepath.Join(sub, "src")
+	must(t, os.MkdirAll(dir, 0700))
+	file := filepath.Join(dir, "hello 世界.go")
+	must(t, os.WriteFile(file, []byte("example"), 0600))
+	ctx := context.Background()
+	if result := launchProject(ctx, file); !result.raised || <-outer != filepath.Join("app", "src", "hello 世界.go") {
+		t.Fatal("nested file did not reach the project", result)
+	}
+	if _, err := os.Stat(sessionDir(base, dir)); !os.IsNotExist(err) {
+		t.Fatal("created a session for a nested directory")
+	}
+	child, _, err := openProject(sub)
+	must(t, err)
+	t.Cleanup(child.close)
+	inner := recordActivations(t, child)
+	if result := launchProject(ctx, file); !result.raised || len(outer) != 0 || <-inner != filepath.Join("src", "hello 世界.go") {
+		t.Fatal("did not prefer the deepest open folder", result)
+	}
+	for _, invalid := range []string{file, ".", "src", "../outside", "missing"} {
+		if windowOwner(child.lock).raise(ctx, invalid) || len(inner) != 0 {
+			t.Fatal("accepted invalid file request", invalid)
+		}
+	}
+}
+
+func TestRequestedFileTab(t *testing.T) {
+	a := previewApp(t)
+	a.open("a.go")
+	preview := a.current()
+	a.openCommands()
+	a.openRequestedFile("b.go")
+	if a.picker != nil || a.focus != "code" || len(a.Tabs) != 2 || a.Tabs[0] != preview || !preview.Preview ||
+		a.activeName() != "b.go" || a.current().Preview {
+		t.Fatal("command line should open a permanent tab without replacing the preview")
+	}
+	a.typed("draft")
+	d := a.doc()
+	caret := d.main()
+	a.openRequestedFile("c.go")
+	a.focus = "search"
+	a.openRequestedFile("b.go")
+	if len(a.Tabs) != 3 || a.doc() != d || d.main() != caret || !d.dirty() || a.focus != "code" {
+		t.Fatal("lost the original tab, caret or draft")
+	}
+	a.openRequestedFile("a.go")
+	if len(a.Tabs) != 3 || a.current() != preview || preview.Preview {
+		t.Fatal("an existing preview should be kept in place")
 	}
 }

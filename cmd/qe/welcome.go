@@ -378,13 +378,9 @@ func openWelcomeFolder(ctx context.Context, root string) projectResult {
 	if !filepath.IsAbs(root) && !strings.HasPrefix(root, "ssh:") {
 		return projectResult{err: errors.New("Choose an absolute folder path")}
 	}
-	result := launchProject(ctx, root)
+	result := openProjectContext(ctx, root, false)
 	if errors.Is(result.err, os.ErrNotExist) && filepath.IsAbs(root) {
 		return projectResult{err: errors.New("Folder not found · " + root)}
-	}
-	if result.session != nil && result.file != "" {
-		result.session.close()
-		return projectResult{err: errors.New("That project is no longer a folder")}
 	}
 	return result
 }

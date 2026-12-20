@@ -372,11 +372,7 @@ func stateHome() (string, error) {
 	return base, nil
 }
 
-func openSession(root string) (*session, error) {
-	base, err := stateHome()
-	if err != nil {
-		return nil, err
-	}
+func sessionDir(base, root string) string {
 	id := fmt.Sprintf("%x", sha256.Sum256([]byte(root)))[:24]
 	dir := filepath.Join(base, "qe", id)
 	// Reuse existing project directories so both versions share the same
@@ -387,6 +383,15 @@ func openSession(root string) (*session, error) {
 			dir = legacy
 		}
 	}
+	return dir
+}
+
+func openSession(root string) (*session, error) {
+	base, err := stateHome()
+	if err != nil {
+		return nil, err
+	}
+	dir := sessionDir(base, root)
 	if e := os.MkdirAll(dir, 0700); e != nil {
 		return nil, e
 	}

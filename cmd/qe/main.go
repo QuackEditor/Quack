@@ -161,6 +161,9 @@ func run(ready *os.File) error {
 			switch ev.kind {
 			case evRaise:
 				win.raise()
+				if ev.file != "" {
+					a.openRequestedFile(ev.file)
+				}
 			case evQuit:
 				a.quit = true
 			case evWindow:
@@ -232,61 +235,69 @@ type projectResult struct {
 }
 
 func launchProject(ctx context.Context, arg string) projectResult {
-	s, file, err := openProjectContext(ctx, arg)
-	// A file argument asks to open a specific tab. Raising the folder
-	// alone would silently drop that request.
-	if owner, ok := err.(projectInUse); ok && file == "" && owner.raise(ctx) {
-		return projectResult{raised: true}
-	}
-	return projectResult{session: s, file: file, err: err}
+	return openProjectContext(ctx, arg, true)
 }
 
 func openProject(arg string) (*session, string, error) {
-	return openProjectContext(context.Background(), arg)
+	result := launchProject(context.Background(), arg)
+	return result.session, result.file, result.err
 }
 
-func openProjectContext(ctx context.Context, arg string) (*session, string, error) {
+func openProjectContext(ctx context.Context, arg string, allowFile bool) projectResult {
+	var remote *sshProject
+	var root string
 	if strings.HasPrefix(arg, "ssh:") {
 		r, err := parseSSH(arg)
 		if err != nil {
-			return nil, "", err
+			return projectResult{err: err}
 		}
-		s, err := openSession(r.url)
+		remote, root = r, r.url
+	} else {
+		path, err := filepath.Abs(arg)
 		if err != nil {
-			return nil, "", err
+			return projectResult{err: err}
 		}
-		s.remote = r
-		r.multiplex()
-		r.conn, err = r.connect(ctx)
+		path, err = filepath.EvalSymlinks(path)
+		if err != nil {
+			return projectResult{err: err}
+		}
+		info, err := os.Stat(path)
+		if err != nil {
+			return projectResult{err: err}
+		}
+		if !info.IsDir() {
+			if !allowFile {
+				return projectResult{err: fmt.Errorf("That project is no longer a folder")}
+			}
+			if forwardFile(ctx, path) {
+				return projectResult{raised: true}
+			}
+			s, err := openSession(filepath.Dir(path))
+			return projectResult{session: s, file: filepath.Base(path), err: err}
+		}
+		root = path
+	}
+
+	s, err := openSession(root)
+	if owner, ok := err.(projectInUse); ok && owner.raise(ctx, "") {
+		return projectResult{raised: true}
+	}
+	if err != nil {
+		return projectResult{err: err}
+	}
+	if remote != nil {
+		s.remote = remote
+		remote.multiplex()
+		remote.conn, err = remote.connect(ctx)
 		if err == nil {
-			r.initial, err = r.list(s.Expanded)
+			remote.initial, err = remote.list(s.Expanded)
 		}
 		if err != nil {
 			s.close()
-			return nil, "", &os.PathError{Op: "open", Path: r.url, Err: err}
+			return projectResult{err: &os.PathError{Op: "open", Path: root, Err: err}}
 		}
-		return s, "", nil
 	}
-	path, e := filepath.Abs(arg)
-	if e != nil {
-		return nil, "", e
-	}
-	path, e = filepath.EvalSymlinks(path)
-	if e != nil {
-		return nil, "", e
-	}
-	info, e := os.Stat(path)
-	if e != nil {
-		return nil, "", e
-	}
-	root := path
-	file := ""
-	if !info.IsDir() {
-		root = filepath.Dir(path)
-		file = filepath.Base(path)
-	}
-	s, e := openSession(root)
-	return s, file, e
+	return projectResult{session: s}
 }
 
 func (s *session) title() string {
@@ -297,6 +308,22 @@ func (s *session) title() string {
 		return appName
 	}
 	return filepath.Base(s.root)
+}
+
+func (a *app) openRequestedFile(name string) {
+	if a.settings != nil {
+		a.toggleSettings()
+	}
+	if a.picker != nil {
+		a.finishCommands(false)
+	}
+	a.treeMenu = nil
+	defer a.remember(a.location())
+	a.openMode(name, false)
+	if a.activeName() == name {
+		a.keepPreview()
+		a.blink.restart()
+	}
 }
 
 func (a *app) loadProject(file string) {

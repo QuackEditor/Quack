@@ -24,7 +24,7 @@ The welcome pond uses your theme. It pauses when QuEdit loses focus, a dialog op
 
 Choose **Open remote** to enter an [SSH URL](#remote-folders-over-ssh). Press Enter to connect or Esc to cancel. Once a local or remote folder opens, start typing to search the project. Press Esc to return to the editor. Opening a file directly puts the cursor in the file.
 
-**Recent** keeps up to 30 projects, including [SSH folders](#remote-folders-over-ssh). It shows up to five at a time. Scroll and click a project, or use the arrow keys and Enter to reopen it. QuEdit connects to a remote host only when you open that project. History starts with this build and stores local paths and SSH URLs in `$XDG_STATE_HOME/qe/recent.json` (by default `~/.local/state/qe/recent.json`). You can remove this file to clear the list without affecting drafts.
+**Recent** keeps up to 30 projects, including [SSH folders](#remote-folders-over-ssh). It shows up to five at a time. Scroll and click a project, or use the arrow keys and Enter to reopen it. QuEdit connects to a remote host only when you open that project. QuEdit stores local paths and SSH URLs in `$XDG_STATE_HOME/qe/recent.json` (by default `~/.local/state/qe/recent.json`). You can remove this file to clear the list without affecting drafts.
 
 On Linux, macOS and the BSDs, QuEdit returns your shell prompt after the first frame. You can close the terminal and keep editing. Use `qe -wait .` to keep the command running until you close the editor. The `-trace` option also stays in the foreground and prints the GPU name, drawable size, scaling and timings through the first buffer swap.
 
@@ -82,7 +82,7 @@ If a move stops partway through, look beside the destination for **`.qe-move-…
 
 ## Remote folders over SSH
 
-In the source build, click **Open remote** and enter a URL such as `ssh://dev@example.com/home/dev/app`. You can use an SSH config alias or specify the user and port. The same addresses work from the command line.
+Click **Open remote** and enter a URL such as `ssh://dev@example.com/home/dev/app`. You can use an SSH config alias or specify the user and port. The same addresses work from the command line.
 
 ```sh
 qe ssh://dev@example.com/home/dev/app
@@ -267,7 +267,7 @@ Install **Noto Color Emoji** for color emoji in code, tabs, search and the file 
 
 ## Syntax highlighting
 
-QuEdit detects the language when you open or rename a file. Check the status bar to see what it picked. The source build covers the languages in the [2026 Stack Overflow Developer Survey](https://survey.stackoverflow.co/2026/technology/data) with lightweight rules for keywords, types, literals, comments and calls.
+QuEdit detects the language when you open or rename a file. Check the status bar to see what it picked. QuEdit covers the languages in the [2026 Stack Overflow Developer Survey](https://survey.stackoverflow.co/2026/technology/data) with lightweight rules for keywords, types, literals, comments and calls.
 
 | Area | Languages and formats |
 | --- | --- |
@@ -311,4 +311,4 @@ The benchmark reports startup and click-to-view times through buffer swap. It sc
 
 ## Releases
 
-The [build workflow](../.github/workflows/release.yml) runs the Linux test suite on x86-64 and ARM64 for pull requests and pushes to `main`. A version tag such as `v0.6.2` builds native archives for Linux, macOS, Windows, FreeBSD, NetBSD and OpenBSD. The [desktop tests](gui-testing.md) check the unpacked applications and report any limits on native input or capture. The workflow collects all eleven archives and their SHA-256 checksums in a draft release. Review the results, check the downloads and edit the notes before publishing.
+The [build workflow](../.github/workflows/release.yml) runs the Linux test suite on x86-64 and ARM64 for pull requests and pushes to `main`. A version tag such as `v0.7.0` builds native archives for Linux, macOS, Windows, FreeBSD, NetBSD and OpenBSD. The [desktop tests](gui-testing.md) check the unpacked applications and report any limits on native input or capture. The workflow collects all eleven archives and their SHA-256 checksums in a draft release. Review the results, check the downloads and edit the notes before publishing.

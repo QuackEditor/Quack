@@ -70,6 +70,7 @@ const (
 	replaceSelection
 	pickerChoice
 	findHex
+	insertSnippet
 	goSymbol
 	matchCase
 	wholeWord
@@ -206,6 +207,7 @@ var commands = []command{
 	{"Filter Lines Containing", "", 0, filterIn},
 	{"Filter Lines Excluding", "", 0, filterOut},
 	{"Go to Symbol", "", 0, goSymbol},
+	{"Insert Snippet", "", 0, insertSnippet},
 }
 
 func (c command) event() event {
@@ -331,6 +333,8 @@ func (a *app) runCommand(c command) {
 		a.search.set("@")
 		a.focus = "search"
 		a.scheduleSearch()
+	case insertSnippet:
+		a.insertSnippet()
 	case tabNumber:
 		n, _ := strconv.Atoi(c.key)
 		a.switchTab(n - 1)

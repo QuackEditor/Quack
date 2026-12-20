@@ -28,6 +28,7 @@ type revision struct {
 	carets []cursor
 }
 type document struct {
+	snippet     *snippetSession
 	symbols     *symbolCache
 	movements   []cursorStep
 	autoPair    int
@@ -160,6 +161,7 @@ func (d *document) history(redo bool) {
 	prev := (*from)[len(*from)-1]
 	*from = (*from)[:len(*from)-1]
 	d.root = prev.root
+	d.snippet = nil
 	d.mapEdits = nil
 	d.carets = prev.carets
 	if len(prev.packed) > 0 {
@@ -220,6 +222,9 @@ func (d *document) apply(ops []change, typing bool) {
 	for i, o := range valid {
 		next[i] = point(o.a + shift + len(o.text))
 		shift += len(o.text) - (o.b - o.a)
+	}
+	if d.snippet != nil && !d.snippet.update(valid) {
+		d.snippet = nil
 	}
 	old := d.root
 	d.root = d.root.replaceMany(valid)

@@ -142,12 +142,12 @@ func (i *input) key(e event) {
 		if a == b {
 			if e.key == "Backspace" {
 				if e.ctrl {
-					a = wordLeft(i, a)
+					a = runStart(i, i.prev(a))
 				} else {
 					a = i.prev(a)
 				}
 			} else if e.ctrl {
-				b = wordRight(i, b)
+				b = runEnd(i, b)
 			} else {
 				b = i.next(b)
 			}

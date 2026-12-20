@@ -343,7 +343,7 @@ func wordKind(r rune) int {
 	return 2
 }
 
-// Word selection and navigation use the same boundaries in both the
+// Word selection, deletion and navigation use the same boundaries in both the
 // piece tree and the small, single-line input buffers.
 type wordText interface {
 	len() int
@@ -352,21 +352,34 @@ type wordText interface {
 	next(int) int
 }
 
-func wordLeft(t wordText, i int) int {
-	for i > 0 && t.kind(t.prev(i)) == 0 {
-		i = t.prev(i)
-	}
-	k := t.kind(t.prev(i))
-	for i > 0 && t.kind(t.prev(i)) == k {
-		i = t.prev(i)
+// A run contains only whitespace, word characters or punctuation.
+// Deletion stops at its edge. Navigation also skips adjacent whitespace.
+func runStart(t wordText, i int) int {
+	k := t.kind(i)
+	for i > 0 {
+		p := t.prev(i)
+		if t.kind(p) != k {
+			break
+		}
+		i = p
 	}
 	return i
 }
-func wordRight(t wordText, i int) int {
+func runEnd(t wordText, i int) int {
 	k := t.kind(i)
 	for i < t.len() && t.kind(i) == k {
 		i = t.next(i)
 	}
+	return i
+}
+func wordLeft(t wordText, i int) int {
+	for i > 0 && t.kind(t.prev(i)) == 0 {
+		i = t.prev(i)
+	}
+	return runStart(t, t.prev(i))
+}
+func wordRight(t wordText, i int) int {
+	i = runEnd(t, i)
 	for i < t.len() && t.kind(i) == 0 {
 		i = t.next(i)
 	}
@@ -376,15 +389,7 @@ func wordAt(t wordText, i int) cursor {
 	if i == t.len() || (t.kind(i) != 1 && t.kind(t.prev(i)) == 1) {
 		i = t.prev(i)
 	}
-	l, r := i, i
-	k := t.kind(i)
-	for l > 0 && t.kind(t.prev(l)) == k {
-		l = t.prev(l)
-	}
-	for r < t.len() && t.kind(r) == k {
-		r = t.next(r)
-	}
-	return cursor{l, r}
+	return cursor{runStart(t, i), runEnd(t, i)}
 }
 func (d *document) erase(back, byWord bool) {
 	var ops []change
@@ -394,7 +399,7 @@ func (d *document) erase(back, byWord bool) {
 		if a == b {
 			if back {
 				if byWord {
-					a = wordLeft(t, a)
+					a = runStart(t, t.prev(a))
 				} else {
 					if a != 0 && a == d.autoPair && len(d.carets) == 1 {
 						b = t.next(b)
@@ -402,7 +407,7 @@ func (d *document) erase(back, byWord bool) {
 					a = t.prev(a)
 				}
 			} else if byWord {
-				b = wordRight(t, b)
+				b = runEnd(t, b)
 			} else {
 				b = t.next(b)
 			}

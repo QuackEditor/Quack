@@ -30,13 +30,21 @@ func TestFieldWordEditing(t *testing.T) {
 	key("End", 0)
 	key("Left", ctrl)
 	key("Backspace", ctrl)
+	if f.text != "αβ  "+emoji+"file" || f.at != len("αβ  "+emoji) {
+		t.Fatal("delete preceding space", f)
+	}
+	key("Backspace", ctrl)
 	if f.text != "αβ  file" || f.at != len("αβ  ") {
 		t.Fatal("delete previous word", f)
 	}
 	key("Home", 0)
 	key("Delete", ctrl)
-	if f.text != "file" {
+	if f.text != "  file" {
 		t.Fatal("delete next word", f)
+	}
+	key("Delete", ctrl)
+	if f.text != "file" {
+		t.Fatal("delete following spaces", f)
 	}
 	key("Z", ctrl)
 	key("A", ctrl)

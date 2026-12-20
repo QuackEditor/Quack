@@ -11,6 +11,36 @@ import (
 
 func press(a *app, key string, mod modifiers) { a.key(command{key: key, mod: mod}.event()) }
 
+func TestCtrlDeleteWhitespace(t *testing.T) {
+	const gap = " \t\r\n  "
+	for _, tc := range []struct {
+		key, before, after, first string
+	}{
+		{"Backspace", "left  β_2" + gap, "right", "left  β_2right"},
+		{"Delete", "left", gap + "β_2  right", "leftβ_2  right"},
+	} {
+		t.Run(tc.key, func(t *testing.T) {
+			a := scrollApp()
+			a.focus = "code"
+			d := a.doc()
+			d.root = tiny(tc.before + tc.after)
+			d.set(point(len(tc.before)))
+			press(a, tc.key, ctrl)
+			if got := contents(d.root); got != tc.first {
+				t.Fatalf("first press got %q, want %q", got, tc.first)
+			}
+			press(a, tc.key, ctrl)
+			if got := contents(d.root); got != "left  right" {
+				t.Fatalf("second press got %q", got)
+			}
+			press(a, "Z", ctrl)
+			if got := contents(d.root); got != tc.first {
+				t.Fatalf("undo got %q, want %q", got, tc.first)
+			}
+		})
+	}
+}
+
 func TestPaletteIsolation(t *testing.T) {
 	a := scrollApp()
 	d := a.doc()

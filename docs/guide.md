@@ -167,6 +167,7 @@ Closing an edited tab prompts you to save, discard or cancel. Enter saves by def
 | Expand or shrink a selection | Alt+Shift+Right or Left |
 | Undo a cursor move or selection change | Ctrl+Shift+U |
 | Move within a name such as `getUserID` | Ctrl+Alt+Left or Right, add Shift to select |
+| Delete backward or forward, removing any intervening whitespace on the first press and the token on the next | Ctrl+Backspace or Ctrl+Delete |
 | Skip a match by moving only the newest selection | Ctrl+Shift+D |
 | Split the selection into cursors at the end of each selected line | Ctrl+Shift+L |
 | Replace all in one selected block | Ctrl+Shift+H |

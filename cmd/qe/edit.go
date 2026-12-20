@@ -42,6 +42,7 @@ type document struct {
 	hexCols     int // bytes per row, zero for text
 	asciiColumn bool
 	lastType    time.Time
+	joinUndo    bool
 	conflict    []delta
 	version     uint64
 	pending     int
@@ -182,7 +183,7 @@ func (d *document) apply(ops []change, typing bool) {
 	if len(valid) == 0 {
 		return
 	}
-	if !typing || time.Since(d.lastType) > 500*time.Millisecond || len(valid) != len(d.carets) {
+	if !d.joinUndo && (!typing || time.Since(d.lastType) > 500*time.Millisecond || len(valid) != len(d.carets)) {
 		d.undo = append(d.undo, d.snapshot())
 		if len(d.undo) > 1500 {
 			d.undo = append([]revision(nil), d.undo[200:]...)

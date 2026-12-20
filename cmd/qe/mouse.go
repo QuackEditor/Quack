@@ -138,6 +138,10 @@ func (a *app) blurSearch() {
 }
 
 func (a *app) mouse(e event) {
+	if e.kind == evDown && a.prefs.customKeys() {
+		a.keys.cancelPending()
+		defer a.syncKeyboard()
+	}
 	a.arrow.input(e)
 	if e.kind == evDown && a.scanning != nil {
 		a.cancelScan()
@@ -249,7 +253,7 @@ func (a *app) mouse(e event) {
 			a.link = editorLink{}
 		}
 	}
-	if e.kind == evDown && a.settings == nil && a.dialog == "goto" && !a.dialogLayout().panel.has(x, y) {
+	if e.kind == evDown && a.settings == nil && a.gotoOpen() && !a.dialogLayout().panel.has(x, y) {
 		a.dialogAction(dismissPanel)
 		return
 	}
@@ -272,7 +276,7 @@ func (a *app) mouse(e event) {
 			return
 		}
 	}
-	if a.settings == nil && (a.confirming() || a.dialog == "goto" || a.findOpen()) && a.dialogMouse(e, wasX, wasY, a.dialogAction) {
+	if a.settings == nil && (a.confirming() || a.gotoOpen() || a.findOpen()) && a.dialogMouse(e, wasX, wasY, a.dialogAction) {
 		return
 	}
 	if e.kind == evWheel {
@@ -541,7 +545,7 @@ func (a *app) dialogMouse(e event, oldX, oldY int, action func(dialogPart)) bool
 		if l.panel.has(oldX, oldY) || inside || a.dialogPressed != noPart {
 			a.paint = true
 		}
-		if inside || a.dialog == "goto" || modal && e.y >= a.barHeight() {
+		if inside || a.gotoOpen() || modal && e.y >= a.barHeight() {
 			icon := cursorArrow
 			if id == queryField || id == replaceField {
 				icon = cursorText

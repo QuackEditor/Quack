@@ -84,7 +84,7 @@ func (a *app) codeView() {
 		for i, s := range []string{"Open file", "Search project", "Find in file"} {
 			baseline := y + 42 + i*30
 			a.text(x-106, baseline, s, a.dim)
-			a.keycap(x+106, baseline-5, []string{"Ctrl+P", "Ctrl+Shift+F", "Ctrl+F"}[i], a.dim)
+			a.keycap(x+106, baseline-5, profileShortcut(a.prefs.KeyboardMode, []string{"Ctrl+P", "Ctrl+Shift+F", "Ctrl+F"}[i]), a.dim)
 		}
 		return
 	}

@@ -92,7 +92,7 @@ func (a *app) popupOpen() bool {
 	if a.settings != nil {
 		return a.settings.open
 	}
-	return a.treeMenu != nil || a.picker != nil || a.status.menu || a.naming != nil || a.dialog == "goto"
+	return a.treeMenu != nil || a.picker != nil || a.status.menu || a.naming != nil || a.gotoOpen()
 }
 
 // SDL handles the draggable title regions before it delivers a mouse event.
@@ -245,6 +245,7 @@ func (a *app) drawSaveHint() {
 	if a.saveHover == saveAllButton {
 		label, shortcut = "Save all", "Ctrl+Shift+S"
 	}
+	shortcut = profileShortcut(a.prefs.KeyboardMode, shortcut)
 	button := a.strip.buttons[a.saveHover]
 	w := a.width(&a.small, label) + a.width(&a.small, shortcut) + 42
 	x := min(button.x+button.w/2-w/2, a.w-w-8)

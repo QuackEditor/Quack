@@ -21,7 +21,7 @@ func (a *app) form() *input {
 	}
 	return nil
 }
-func (a *app) typed(s string) {
+func (a *app) regularText(s string) {
 	if a.scanning != nil {
 		a.cancelScan()
 	}
@@ -258,9 +258,18 @@ func (a *app) modalKey(e event) bool {
 	}
 	if e.key == "Return" || e.key == "Keypad Enter" {
 		switch a.dialog {
-		case "goto":
+		case "goto", "ex":
 			a.dialogAction(jumpLine)
 		case "find", "replace":
+			if a.prefs.KeyboardMode == vimMode && a.dialog == "find" && !a.finder.selection {
+				q := a.findQuery()
+				a.rememberFind()
+				a.dialog, a.focus = "", "code"
+				if q != "" {
+					a.searchFile(q, a.keys.vim.reverse != e.shift)
+				}
+				return true
+			}
 			switch {
 			case a.finder.selection && a.focus == "dialog" && !e.ctrl:
 				a.focus = "replacement"
@@ -336,7 +345,7 @@ func (a *app) navigate(e event) {
 			}
 			at = t.offset(clamp(y+n, 0, t.lines()-1), x, d.indent.size())
 		}
-		if d.src.ready != nil && at >= initialPages*pageSize {
+		if d.src != nil && d.src.ready != nil && at >= initialPages*pageSize {
 			d.pending = at
 		} else {
 			d.pending = -1
@@ -348,7 +357,7 @@ func (a *app) navigate(e event) {
 	}
 	a.reveal()
 }
-func (a *app) key(e event) {
+func (a *app) regularKey(e event) {
 	a.arrow = arrowMotion{}
 	if a.scanning != nil {
 		a.cancelScan()
@@ -399,8 +408,18 @@ func (a *app) key(e event) {
 		a.settingsKey(e)
 		return
 	}
-	d := a.doc()
 	if a.modalKey(e) || a.commandKey(e) {
+		return
+	}
+	a.shortcutAction(e)
+}
+
+// Palette commands refer to their original action, independent of the
+// physical keys currently assigned to it.
+func (a *app) shortcutAction(e event) {
+	k, d := e.key, a.doc()
+	if e.ctrl && k == "," {
+		a.toggleSettings()
 		return
 	}
 	if e.ctrl {

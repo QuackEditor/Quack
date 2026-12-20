@@ -184,7 +184,7 @@ func (a *app) hexView(d *document) {
 			original = d.saved.read(start, start+g.cols)
 		}
 		if d.src.err() != nil {
-			a.current().problem = "File changed on disk · Ctrl+R to reload"
+			a.current().problem = a.reloadHint()
 			break
 		}
 		offsetColor := a.muted
@@ -392,7 +392,7 @@ func (a *app) overwriteBytes(data []byte) bool {
 	end := at + len(data)
 	old := d.root.read(at, end)
 	if d.src.err() != nil {
-		a.message("File changed on disk · Ctrl+R to reload")
+		a.message(a.reloadHint())
 		return false
 	}
 	a.notice = ""

@@ -75,6 +75,9 @@ func (b *caretBlink) timeout(ms int, now time.Time) int {
 // An atlas rollover needs the normal path because it submitted multiple
 // batches, and only the last of those can be replayed.
 func (a *app) paintFrame(now time.Time) {
+	if a.prefs.customKeys() {
+		a.syncKeyboard()
+	}
 	changed := false
 	if a.drag != "" || a.arrow.pos != nil || a.scrolling() || !a.caretFocused() || (a.focus != "code" && a.form() == nil) {
 		changed = a.blink.fade != 0

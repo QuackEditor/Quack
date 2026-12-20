@@ -164,6 +164,7 @@ func run(ready *os.File) error {
 					}
 					a.focused = true
 				case focusLost:
+					a.keys.cancelPending()
 					a.focused = false
 					a.treeMenu = nil
 					a.endTabDrag(false)

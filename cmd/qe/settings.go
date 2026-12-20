@@ -32,7 +32,8 @@ const (
 	powerDown
 	powerUp
 	firstTheme
-	firstFont setting = 100
+	firstKeyboard setting = 50
+	firstFont     setting = 100
 )
 
 type settingControl struct {
@@ -139,6 +140,8 @@ func (a *app) changeSetting(id setting) {
 		return
 	case id >= firstFont:
 		p.FontFile = s.fonts[id-firstFont].path
+	case id >= firstKeyboard:
+		p.KeyboardMode = keyboardModes[id-firstKeyboard]
 	case id >= firstTheme:
 		p.Theme = themes[id-firstTheme].name
 	case id == sizeDown || id == sizeUp:

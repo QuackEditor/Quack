@@ -26,6 +26,7 @@ type app struct {
 	*session
 	*painter
 	prefs                      preferences
+	keys                       keyboard
 	welcome                    *welcomeScreen
 	settings                   *settingsPage
 	saving                     *saveBatch
@@ -232,6 +233,7 @@ func (a *app) activate(i int) {
 }
 
 func (a *app) showTab(i int) {
+	a.keys.resetFocus()
 	a.cancelScan()
 	if a.naming != nil {
 		a.endNaming(true)

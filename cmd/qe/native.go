@@ -232,13 +232,13 @@ const (
 )
 
 type event struct {
-	kind, x, y, button, clicks int
-	resizeCursor               int
-	ctrl, shift, alt           bool
-	continuous                 bool
-	wheelTime                  uint32
-	key                        string
-	dx, dy                     float64
+	kind, x, y, button, clicks       int
+	resizeCursor                     int
+	ctrl, shift, alt, command, altGr bool
+	continuous                       bool
+	wheelTime                        uint32
+	key                              string
+	dx, dy                           float64
 }
 
 func (w *window) scrollInfo(c wheelCadence) string {
@@ -262,6 +262,10 @@ func (w *window) next(ms int) (event, bool) {
 		return event{}, false
 	}
 	e := event{kind: int(r.kind), x: w.layoutScale.logical(int(r.x)), y: w.layoutScale.logical(int(r.y)), button: int(r.button), clicks: int(r.clicks), ctrl: r.mod&C.QE_CONTROL != 0, shift: r.mod&C.KMOD_SHIFT != 0, alt: r.mod&C.KMOD_ALT != 0, dx: float64(r.scrollX), dy: float64(r.scrollY)}
+	e.altGr = r.mod&C.KMOD_MODE != 0 || r.mod&C.KMOD_RALT != 0 && e.ctrl
+	if w.style == macFrame && r.mod&C.KMOD_GUI != 0 {
+		e.command = true
+	}
 	if e.kind == evWindow {
 		if w.followMonitor {
 			w.updateDPI()

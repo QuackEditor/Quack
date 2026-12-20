@@ -64,7 +64,7 @@ func (a *app) settingsView() {
 		{smoothCaretBlink, "Smooth caret blinking", a.prefs.SmoothCaretBlink},
 	}
 	toggleRows := (len(toggles) + columns - 1) / columns
-	s.height = 344 + previewH + toggleRows*44 + 96 + 52 + 68
+	s.height = 344 + 58 + previewH + toggleRows*44 + 96 + 52 + 68
 	if a.cadence.discrete {
 		s.height += 68
 	} else if s.focus >= powerSlider && s.focus <= powerUp {
@@ -97,6 +97,19 @@ func (a *app) settingsView() {
 		right := x + (i+1)*(w+gap)/len(themes) - gap
 		a.themeTile(i, box{left, y + 111, right - left, 103})
 	}
+	a.text(x, y+259, "Keyboard mode", a.fg)
+	bw := min(128, (w-128-2*gap)/3)
+	for i, name := range keyboardModes {
+		id := firstKeyboard + setting(i)
+		b := box{x + w - 3*bw - 2*gap + i*(bw+gap), y + 235, bw, 38}
+		bg, fg := a.buttonBase(a.control(id, b)), a.fg
+		if name == a.prefs.KeyboardMode {
+			bg, fg = a.blue, a.bg
+		}
+		a.buttonFace(b, 7, bg, s.pressed == id)
+		a.text(b.x+(bw-a.width(&a.ui, name))/2, b.y+24, name, fg)
+	}
+	y += 58
 	stepW := clamp(w/4, 132, 180)
 	field := box{x, y + 264, w - 2*(stepW+gap), 38}
 	a.text(x, y+251, "Font family", a.fg)

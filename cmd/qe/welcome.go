@@ -253,6 +253,24 @@ func (a *app) welcomeEvent(e event) int {
 	if e.kind != evMouse {
 		a.paint = true
 	}
+	if a.prefs.customKeys() {
+		a.syncKeyboard()
+		defer a.syncKeyboard()
+		switch e.kind {
+		case evKey:
+			if a.profileKey(&e) {
+				return 0
+			}
+		case evText:
+			if a.profileText(e.key) {
+				return 0
+			}
+		case evWindow:
+			if e.button == focusLost {
+				a.keys.resetFocus()
+			}
+		}
+	}
 	if a.dialog == "ssh" && e.kind != evWindow && e.kind != evQuit {
 		return a.remoteDialogEvent(e)
 	}

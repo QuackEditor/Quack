@@ -13,7 +13,7 @@ import (
 )
 
 type preferences struct {
-	Theme, FontFile                               string
+	Theme, FontFile, KeyboardMode                 string
 	FontSize, LineHeight                          int
 	LineNumbers, HighlightLine                    bool
 	FontLigatures, IndentGuides, SmoothCaretBlink bool
@@ -25,7 +25,7 @@ type preferences struct {
 
 func defaults() preferences {
 	return preferences{
-		Theme: themes[0].name, FontSize: 16, LineHeight: 150, LineNumbers: true, HighlightLine: true,
+		KeyboardMode: regularMode, Theme: themes[0].name, FontSize: 16, LineHeight: 150, LineNumbers: true, HighlightLine: true,
 		FontLigatures: true, IndentGuides: true, SmoothCaretBlink: true, Minimap: true, MinimapWidth: 104,
 		ScrollSpeed: 1, SmoothFactor: 0.30, AdaptivePower: 1, OverscrollBounce: true, ScrollPastEnd: true,
 	}
@@ -111,6 +111,9 @@ func loadPreferences() (preferences, error) {
 	if p.FontFile == builtInMono {
 		p.FontFile = matchFont("Go Mono")
 	}
+	if p.KeyboardMode != vimMode && p.KeyboardMode != emacsMode {
+		p.KeyboardMode = regularMode
+	}
 	p.Theme = themeFor(p.Theme).name
 	p.FontSize = clamp(p.FontSize, 10, 36)
 	p.LineHeight = clamp(p.LineHeight, 120, 200)
@@ -158,6 +161,11 @@ func (a *app) applyPreferences(p preferences, reset bool) {
 	}
 	if p.ScrollSpeed != old.ScrollSpeed || p.SmoothFactor != old.SmoothFactor || p.AdaptivePower != old.AdaptivePower {
 		a.stopScroll()
+	}
+	if old.KeyboardMode != p.KeyboardMode || reset {
+		a.keys = keyboard{}
+		a.hexHigh = 0
+		a.suppressText = false
 	}
 	a.prefs = p
 	a.palette = themeFor(p.Theme)

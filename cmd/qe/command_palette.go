@@ -8,6 +8,7 @@ import (
 type commandPalette struct {
 	field         input
 	hint          string
+	profile       string
 	focus         string
 	all, matches  []command
 	gitNames      []string
@@ -27,7 +28,7 @@ func (a *app) openCommands() {
 				continue
 			}
 		}
-		if c.available(d) {
+		if c.available(d) && (c.key != "W" || a.current() != nil) {
 			if c.id == existingKey && !d.binary() && (c.key == "C" || c.key == "X") {
 				c.name += " Selection or Current Line"
 			}
@@ -39,6 +40,9 @@ func (a *app) openCommands() {
 			p.all = append(p.all, c)
 		}
 	}
+	if a.prefs.customKeys() {
+		p.all = append(p.all, command{"Refresh Files", "R", ctrl, existingKey})
+	}
 	for i, t := range a.Tabs {
 		n := strconv.Itoa(i + 1)
 		p.all = append(p.all, command{"Switch to Tab " + n + " · " + t.Name, n, ctrl, tabNumber})
@@ -47,6 +51,7 @@ func (a *app) openCommands() {
 }
 
 func (a *app) showPicker(p *commandPalette) {
+	p.profile = a.prefs.KeyboardMode
 	p.filter()
 	a.picker = p
 	a.focus = "commands"
@@ -74,11 +79,11 @@ func (p *commandPalette) filter() {
 	}
 	var exact, other, fuzzy []command
 	keyQuery := strings.ReplaceAll(q, " ", "")
-	byKey := strings.Contains(keyQuery, "+") || strings.HasPrefix(keyQuery, "f")
+	byKey := strings.Contains(keyQuery, "+") || strings.HasPrefix(keyQuery, "f") || p.profile == vimMode && keyQuery != ""
 	for _, c := range p.all {
 		name := strings.ToLower(c.name)
 		if byKey && c.key != "" {
-			shortcut := strings.ToLower(c.shortcut())
+			shortcut := strings.ReplaceAll(strings.ToLower(profileShortcut(p.profile, c.shortcut())), " ", "")
 			if shortcut == keyQuery {
 				exact = append(exact, c)
 				continue
@@ -278,7 +283,7 @@ func (a *app) drawCommands() {
 			keyColor = a.blue
 		}
 		width := r.w - 24
-		if key := c.shortcut(); key != "" {
+		if key := profileShortcut(p.profile, c.shortcut()); key != "" {
 			w := a.keycap(r.x+r.w-10, r.y+16, key, keyColor)
 			width -= w + 10
 		}

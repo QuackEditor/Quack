@@ -47,7 +47,7 @@ func (a *app) dialogLayout() dialogLayout {
 		l.parts[connectRemote] = box{x + w - 128, y + h - 57, 106, 36}
 		return l
 	}
-	if a.dialog == "goto" {
+	if a.gotoOpen() {
 		p := a.statusPopup(a.status.cursor, 94+extra)
 		l.panel = p
 		l.parts[dismissPanel] = box{p.x + p.w - 37, p.y + 7, 28, 28}
@@ -135,6 +135,7 @@ func (l *dialogLayout) textBox(id dialogPart) box {
 	return box{b.x + pad, b.y + 2, b.w - pad - 9, b.h - 4}
 }
 
+func (a *app) gotoOpen() bool   { return a.dialog == "goto" || a.dialog == "ex" }
 func (a *app) findOpen() bool   { return a.dialog == "find" || a.dialog == "replace" }
 func (a *app) confirming() bool { return a.dialog == "close" || a.dialog == "trash" }
 
@@ -187,6 +188,10 @@ func (a *app) dialogAction(id dialogPart) {
 		}
 		a.dialog, a.focus = "", "code"
 	case jumpLine:
+		if a.dialog == "ex" {
+			a.exCommand()
+			return
+		}
 		if target, ok := a.lineTarget(); ok {
 			a.goTo(target, a.location())
 			a.dialog, a.focus = "", "code"
@@ -224,6 +229,9 @@ func (a *app) disabledPart(id dialogPart) bool {
 	}
 	if a.trashing() {
 		return true
+	}
+	if id == jumpLine && a.dialog == "ex" {
+		return false
 	}
 	if id == jumpLine {
 		_, ok := a.lineTarget()
@@ -302,6 +310,8 @@ func (a *app) gotoPanel(l dialogLayout) {
 	close := l.parts[dismissPanel]
 	hint, color := strconv.Itoa(d.root.lines())+" lines", a.dim
 	switch {
+	case a.dialog == "ex":
+		title, placeholder, hint = "Vim command", ":", ":w   :q   :wq"
 	case d.binary():
 		title, placeholder, hint = "Go to offset", "Hex offset or %", "Hexadecimal"
 		if a.field.text != "" && a.disabledPart(jumpLine) {

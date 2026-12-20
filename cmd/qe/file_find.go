@@ -133,24 +133,43 @@ func (a *app) pollScan() {
 
 func (a *app) searchFile(query string, reverse bool) {
 	d := a.doc()
-	root, c := d.root, d.main()
+	c := d.main()
+	// A Normal-mode search lands on the start of the match. Start the
+	// next forward search one character later to avoid finding it again.
+	vim := a.prefs.KeyboardMode == vimMode && !a.findOpen() && !d.binary()
+	if vim && !reverse && c.empty() {
+		c = point(d.root.next(c.Head))
+	}
+	a.searchFrom(query, reverse, c, func(hit cursor) {
+		defer a.remember(a.location())
+		if vim {
+			hit = point(hit.Anchor)
+		}
+		d.set(hit)
+	})
+}
+
+// Incremental search reuses the same cancellable scan, but only records
+// the accepted destination in navigation history.
+func (a *app) searchFrom(query string, reverse bool, from cursor, selectHit func(cursor)) {
+	root := a.doc().root
 	a.scanFile(root.len(), func(ctx context.Context) func() {
 		q := []byte(query)
 		var hit int
 		if reverse {
-			hit = previousMatch(ctx, root, q, c.lo())
+			hit = previousMatch(ctx, root, q, from.lo())
 		} else {
-			hit = nextFileMatch(ctx, root, q, c.hi(), nil)
+			hit = nextFileMatch(ctx, root, q, from.hi(), nil)
 		}
 		return func() {
 			if hit < 0 {
 				a.message("No match")
 				return
 			}
-			defer a.remember(a.location())
+			a.notice = ""
 			a.closeHunk()
 			a.hexHigh = 0
-			d.set(cursor{hit, hit + len(query)})
+			selectHit(cursor{hit, hit + len(q)})
 			a.reveal()
 			if a.findOpen() {
 				a.uncoverMatch()
@@ -163,7 +182,11 @@ func (a *app) skipOccurrence() {
 	d := a.doc()
 	c := d.main()
 	if c.empty() {
-		a.message("Select text with Ctrl+D first")
+		if a.prefs.customKeys() {
+			a.message("Run Select Next Occurrence first")
+		} else {
+			a.message("Select text with Ctrl+D first")
+		}
 		return
 	}
 	if c.hi()-c.lo() > 1<<20 {

@@ -25,6 +25,13 @@ func (a *app) caretFocused() bool {
 
 func (a *app) inputBox(f *input, r box, placeholder string, focused bool) {
 	old := a.clip
+	if focused && a.prefs.KeyboardMode == vimMode && r.w >= 92 {
+		mode := a.modeLabel()
+		if r.w < 146 {
+			mode = mode[:1]
+		}
+		r.w -= a.keycap(r.x+r.w, r.y+r.h/2, mode, a.blue) + 5
+	}
 	a.clip = r
 	font := &a.files
 	mid := r.y + r.h/2
@@ -269,7 +276,10 @@ func (a *app) hasDrafts() bool {
 // tab without a buffer shows the original path until it can be opened.
 func (a *app) missingFilePanel(t *tab, bottom int) {
 	topBar := a.barHeight()
-	const hint = "Restore the file, then press Ctrl+R."
+	hint := "Restore the file, then press Ctrl+R."
+	if a.prefs.customKeys() {
+		hint = "Restore the file, then run Refresh Files."
+	}
 	w := a.width(&a.small, hint) + 56
 	b := box{a.w - w - 12, bottom - 72, w, 60}
 	if t.doc == nil {
@@ -294,7 +304,7 @@ func (a *app) overlay() {
 	}
 	if a.findOpen() {
 		a.findPanel(a.dialogLayout())
-	} else if a.dialog == "goto" {
+	} else if a.gotoOpen() {
 		a.gotoPanel(a.dialogLayout())
 	} else if a.dialog == "conflict" {
 		a.conflictPanel()
@@ -362,7 +372,7 @@ func (a *app) drawNotice() {
 		return
 	}
 	bottom := a.contentBottom()
-	if a.dialog == "goto" || a.findOpen() && a.findBottom {
+	if a.gotoOpen() || a.findOpen() && a.findBottom {
 		bottom = a.dialogLayout().panel.y
 	}
 	if a.status.menu {

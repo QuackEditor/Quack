@@ -170,7 +170,7 @@ func (c command) available(d *document) bool {
 		return d.binary()
 	case existingKey:
 		switch c.key {
-		case "P", ",":
+		case "P", ",", "R", "W":
 			return true
 		case "F":
 			return d != nil || c.mod&shift != 0
@@ -237,7 +237,7 @@ func (a *app) runCommand(c command) {
 	}
 	switch c.id {
 	case existingKey:
-		a.key(c.event())
+		a.shortcutAction(c.event())
 	case tabNumber:
 		n, _ := strconv.Atoi(c.key)
 		a.switchTab(n - 1)

@@ -143,7 +143,15 @@ func (a *app) drawStatus() {
 	width := measure(pos) + 20
 	indentW := measure("Spaces 8") + 39
 	right := a.w - 7
-	reserve := min(150, a.w/4) + width + indentW
+	mode := ""
+	if a.prefs.customKeys() && a.focus == "code" {
+		mode = a.modeLabel()
+	}
+	modeWidth := 0
+	if mode != "" {
+		modeWidth = measure(mode) + 22
+	}
+	reserve := min(150, a.w/4) + width + indentW + modeWidth
 	if a.git.branch != "" {
 		reserve += 100
 	}
@@ -166,6 +174,12 @@ func (a *app) drawStatus() {
 		} else if a.hexHigh != 0 {
 			text = "Hex  ·  Second digit"
 		}
+		if a.prefs.KeyboardMode == vimMode && a.keys.vim.mode != insert {
+			text = "Hex"
+			if d.asciiColumn {
+				text = "ASCII"
+			}
+		}
 		right -= measure(text) + 20
 		a.note(right+10, mid+4, text, a.blue)
 	} else {
@@ -186,7 +200,7 @@ func (a *app) drawStatus() {
 	right -= width + 3
 	s.cursor = box{right, top, width, statusHeight}
 	label(s.cursor, pos, a.fg, a.dialog == "goto")
-	if detail != "" && right-measure(detail) > 58 {
+	if detail != "" && right-measure(detail) > 58+modeWidth {
 		right -= measure(detail) + 10
 		a.note(right, mid+4, detail, a.blue)
 	}
@@ -203,7 +217,11 @@ func (a *app) drawStatus() {
 	if gitLabel != "" {
 		markWidth = measure(gitLabel) + 12
 	}
-	left := a.drawBranch(mid, right-markWidth-145)
+	left := a.drawBranch(mid, right-markWidth-145-modeWidth)
+	if mode != "" {
+		a.keycap(left+modeWidth-6, mid, mode, a.blue)
+		left += modeWidth
+	}
 	space := right - left - markWidth
 	info := s.info
 	if space-measure(info) < 162 {

@@ -191,6 +191,8 @@ Closing an edited tab prompts you to save, discard or cancel. Enter saves by def
 | Zoom code or reset | Ctrl+=, Ctrl+-, Ctrl+0 |
 | Quit and keep drafts | Ctrl+Q or close the window |
 
+Right-click a selection in the text editor to **Copy**, **Cut** or **Paste** over it. If you right-click outside the selection, Copy and Cut use the clicked line and Paste inserts at the click.
+
 With several empty cursors, Copy and Cut take each distinct line once in cursor order, up to 8 MiB in total. Cut removes text only after the clipboard accepts it. Multiline paste aligns the block to each destination and keeps relative indentation. Both paste shortcuts follow the file’s line endings.
 
 To append text to several lines, select them, press `Ctrl+Shift+L` and type. Blank lines inside the selection get a cursor too. QuEdit has no fixed cursor count limit. Large edits use more memory and can take longer. A rectangle stops at the end of each short line. Type a quote or opening bracket to wrap several selections together. Backspace between the two characters of a newly inserted empty pair removes both.

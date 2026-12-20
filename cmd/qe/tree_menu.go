@@ -1,9 +1,9 @@
 package main
 
-// Both the file tree and code symbols use the same anchored menu.
+// Both the file tree and text editor use the same anchored menu.
 type treeMenu struct {
-	symbolDoc    *document
-	symbolOffset int
+	doc          *document
+	symbolOffset int // -1 when the editor menu has no symbol actions
 	version      uint64
 	item         entry // An empty path denotes blank space below the tree.
 	x, y         int
@@ -26,9 +26,54 @@ var treeActions = [...]treeAction{
 	{"delete", "Delete", iconTrash},
 }
 
+type editorAction struct {
+	command
+	method string
+	icon   symbol
+}
+
+var clipboardActions = [...]editorAction{
+	{command{"Copy", "C", ctrl, existingKey}, "", iconDuplicate},
+	{command{"Cut", "X", ctrl, existingKey}, "", iconCut},
+	{command{"Paste", "V", ctrl, existingKey}, "", iconPaste},
+}
+
+func editorMenuAction(i int) editorAction {
+	if i < len(clipboardActions) {
+		return clipboardActions[i]
+	}
+	return symbolActions[i-len(clipboardActions)]
+}
+
+func (a *app) openEditorMenu(x, y int) {
+	d := a.doc()
+	m := &treeMenu{x: x, y: y, selected: -1, doc: d, version: d.version, symbolOffset: -1}
+	selection := a.selectionAt(x, y)
+	at := a.at(x, y)
+	if a.lspAvailable() {
+		if token, _, hit := a.symbolAt(x, y); hit {
+			m.symbolOffset = token.lo()
+		} else if !selection.empty() {
+			if token := selectedSymbol(d.root, selection, at); !token.empty() {
+				m.symbolOffset = token.lo()
+			}
+		}
+	}
+	// Paste at the clicked insertion point, independently of the LSP target.
+	if selection.empty() {
+		d.rememberSelection()
+		d.set(point(at))
+		a.block = boxSelection{}
+	}
+	a.treeMenu = m
+}
+
 func (m *treeMenu) count() int {
-	if m.symbolDoc != nil {
-		return len(symbolActions)
+	if m.doc != nil {
+		if m.symbolOffset >= 0 {
+			return len(clipboardActions) + len(symbolActions)
+		}
+		return len(clipboardActions)
 	}
 	if m.item.name == "" {
 		return 2
@@ -43,8 +88,8 @@ func (m *treeMenu) count() int {
 	return len(treeActions) + n
 }
 func (m *treeMenu) action(i int) treeAction {
-	if m.symbolDoc != nil {
-		action := symbolActions[i]
+	if m.doc != nil {
+		action := editorMenuAction(i)
 		return treeAction{action.method, action.name, action.icon}
 	}
 	if m.item.dir && i == m.count()-1 {
@@ -55,23 +100,22 @@ func (m *treeMenu) action(i int) treeAction {
 
 type treeMenuLayout struct {
 	panel box
-	rows  [len(treeActions) + 1]box
+	rows  [max(len(treeActions)+1, len(clipboardActions)+len(symbolActions))]box
 }
 
 func (a *app) treeMenuLayout() treeMenuLayout {
 	topBar := a.barHeight()
 	m := a.treeMenu
 	gaps := 12
-	if m.count() > 2 {
-		gaps += 9
-	}
-	if m.symbolDoc == nil && m.count() >= len(treeActions) {
-		gaps += 9
+	for i := 0; i < m.count(); i++ {
+		if m.divider(i) {
+			gaps += 9
+		}
 	}
 	rowH := min(30, (a.h-topBar-gaps-6)/m.count())
 	h := m.count()*rowH + gaps
 	width := 200
-	if m.symbolDoc != nil {
+	if m.doc != nil && m.symbolOffset >= 0 {
 		width = min(288, a.w-12)
 	}
 	b := box{clamp(m.x, 6, a.w-width-6), clamp(m.y, topBar, a.h-h-6), width, h}
@@ -88,8 +132,8 @@ func (a *app) treeMenuLayout() treeMenuLayout {
 }
 
 func (m *treeMenu) divider(i int) bool {
-	if m.symbolDoc != nil {
-		return i == m.count()-1
+	if m.doc != nil {
+		return m.symbolOffset >= 0 && (i == len(clipboardActions) || i == m.count()-1)
 	}
 	return i == 2 || m.action(i).mode == "delete"
 }
@@ -114,8 +158,10 @@ func (a *app) drawTreeMenu() {
 		if m.divider(i) {
 			a.divider(r.x+6, r.y-5, r.w-12)
 		}
-		if m.symbolDoc != nil {
-			a.keycap(r.x+r.w-9, r.y+r.h/2, symbolActions[i].shortcut(), a.dim)
+		if m.doc != nil {
+			if key := profileShortcut(a.prefs.KeyboardMode, editorMenuAction(i).shortcut()); key != "" {
+				a.keycap(r.x+r.w-9, r.y+r.h/2, key, a.dim)
+			}
 		} else if action.mode == "rename" {
 			a.keycap(r.x+r.w-9, r.y+r.h/2, "F2", a.dim)
 		}
@@ -130,9 +176,15 @@ func (a *app) chooseTreeAction(i int) {
 	if i < 0 || i >= m.count() {
 		return
 	}
-	if m.symbolDoc != nil {
-		if a.doc() == m.symbolDoc && m.symbolDoc.version == m.version {
-			a.askLSPAt(symbolActions[i].id, m.symbolOffset)
+	if m.doc != nil {
+		if a.doc() != m.doc || m.doc.version != m.version {
+			return
+		}
+		action := editorMenuAction(i)
+		if action.id == existingKey {
+			a.runCommand(action.command)
+		} else {
+			a.askLSPAt(action.id, m.symbolOffset)
 		}
 		return
 	}
@@ -152,6 +204,14 @@ func (a *app) chooseTreeAction(i int) {
 func (a *app) treeMenuKey(e event) {
 	m := a.treeMenu
 	m.keyboard, m.pressed = true, 0
+	if m.doc != nil && e.ctrl && !e.alt && !e.shift {
+		for i, action := range clipboardActions {
+			if e.key == action.key && profileShortcut(a.prefs.KeyboardMode, action.shortcut()) != "" {
+				a.chooseTreeAction(i)
+				return
+			}
+		}
+	}
 	switch e.key {
 	case "Escape":
 		a.treeMenu = nil
@@ -166,10 +226,10 @@ func (a *app) treeMenuKey(e event) {
 			a.chooseTreeAction(m.selected)
 		}
 	case "F2":
-		if m.symbolDoc != nil {
-			a.chooseTreeAction(m.count() - 1)
-		} else {
+		if m.doc == nil {
 			a.chooseTreeAction(2)
+		} else if m.symbolOffset >= 0 {
+			a.chooseTreeAction(m.count() - 1)
 		}
 	}
 	a.paint = true

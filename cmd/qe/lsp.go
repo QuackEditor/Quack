@@ -181,11 +181,7 @@ func (c *lspClient) exchange(ctx context.Context, dir string, q lspbridge.Reques
 	return
 }
 
-var symbolActions = [...]struct {
-	command
-	method string
-	icon   symbol
-}{
+var symbolActions = [...]editorAction{
 	{command{"Go to Definition", "F12", 0, lspDefinition}, lspbridge.Definition, iconRight},
 	{command{"Go to Type Definition", "F12", alt, lspTypeDefinition}, lspbridge.TypeDefinition, iconFile},
 	{command{"Go to Implementation", "F12", ctrl, lspImplementation}, lspbridge.Implementation, iconBranch},
@@ -270,38 +266,6 @@ func (s lspSnapshot) run(ctx context.Context, c *lspClient) (lspbridge.Reply, er
 		}
 	}
 	return c.request(ctx, s.dir, q)
-}
-
-func (a *app) clickSymbol(e event) bool {
-	d := a.doc()
-	token, _, hit := a.symbolAt(e.x, e.y)
-	var selection cursor
-	if e.button == 3 && (len(d.carets) > 1 || !d.main().empty()) {
-		selection = a.selectionAt(e.x, e.y)
-	}
-	if !hit {
-		if selection.empty() {
-			return false
-		}
-		token = selectedSymbol(d.root, selection, a.at(e.x, e.y))
-		if token.empty() {
-			return true // Keep a punctuation-only selection intact.
-		}
-	}
-	if selection.empty() || token.hi() <= selection.lo() || token.lo() >= selection.hi() {
-		d.rememberSelection()
-		d.set(point(token.lo()))
-		a.block = boxSelection{}
-	}
-	if e.button == 3 {
-		a.treeMenu = &treeMenu{
-			x: e.x, y: e.y, selected: -1,
-			symbolDoc: d, version: d.version, symbolOffset: token.lo(),
-		}
-	} else {
-		a.askLSP(lspDefinition)
-	}
-	return true
 }
 
 func (a *app) askLSP(id commandID) {

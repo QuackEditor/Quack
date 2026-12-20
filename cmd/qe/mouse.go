@@ -582,8 +582,18 @@ func (a *app) mouse(e event) {
 		a.drag = "select"
 		return
 	}
-	if (e.button == 3 || e.button == 1 && e.ctrl && !e.shift && !e.alt) && a.lspAvailable() && a.clickSymbol(e) {
+	if e.button == 3 {
+		a.openEditorMenu(x, y)
 		return
+	}
+	if e.button == 1 && e.ctrl && !e.shift && !e.alt && a.lspAvailable() {
+		if token, _, hit := a.symbolAt(x, y); hit {
+			d.rememberSelection()
+			d.set(point(token.lo()))
+			a.block = boxSelection{}
+			a.askLSP(lspDefinition)
+			return
+		}
 	}
 	pos := a.at(x, y)
 	d.rememberSelection()

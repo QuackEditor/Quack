@@ -31,6 +31,8 @@ const (
 	iconNewFolder
 	iconRename
 	iconDuplicate
+	iconCut
+	iconPaste
 	iconTrash
 	iconSave
 	iconSaveAll
@@ -92,7 +94,7 @@ func iconMask(id symbol, dpi scale) *image.Alpha {
 	pen := 1.45 * s
 	center := float64(size / 2)
 	switch id {
-	case iconFile, iconMaximize, iconMinimize, iconRestore, iconNewFile, iconNewFolder, iconFolder, iconDuplicate, iconTrash, iconSave, iconSaveAll:
+	case iconFile, iconMaximize, iconMinimize, iconRestore, iconNewFile, iconNewFolder, iconFolder, iconDuplicate, iconPaste, iconTrash, iconSave, iconSaveAll:
 		// Align the edges of straight strokes to whole device pixels.
 		pen = math.Max(1, math.Round(1.15*s))
 		center += math.Mod(pen, 2) / 2
@@ -195,6 +197,18 @@ func iconMask(id symbol, dpi scale) *image.Alpha {
 	case iconDuplicate:
 		stroke(-4, 3, -6, 3, -6, -6, 3, -6, 3, -4)
 		stroke(-2, -2, 6, -2, 6, 6, -2, 6, -2, -2)
+	case iconCut:
+		for _, sign := range []float64{-1, 1} {
+			cover(func(x, y float64) float64 {
+				return math.Abs(math.Hypot(x-coord(-4.5), y-coord(sign*4))-2.3*s) - pen/2
+			})
+			stroke(-3, sign*2.5, 6, -sign*5)
+		}
+	case iconPaste:
+		stroke(-2, -5, -5, -5, -5, 7, 5, 7, 5, -5, 2, -5)
+		stroke(-2, -7, 2, -7, 2, -3, -2, -3, -2, -7)
+		stroke(-2, 0, 2, 0)
+		stroke(-2, 3, 1, 3)
 	case iconTrash:
 		stroke(-7, -4, 7, -4)
 		stroke(-2, -4, -2, -7, 2, -7, 2, -4)

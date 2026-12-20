@@ -202,11 +202,11 @@ func TestSymbolHoverAndMenu(t *testing.T) {
 		t.Fatal("hover survived Escape")
 	}
 	a.mouse(event{kind: evDown, button: 3, x: x, y: y})
-	if a.treeMenu == nil || a.treeMenu.symbolDoc != d || d.main().Head != 6 || a.drag != "" {
+	if a.treeMenu == nil || a.treeMenu.doc != d || a.treeMenu.symbolOffset != 6 || d.main().Head != a.at(x, y) || a.drag != "" {
 		t.Fatal("right click missed token")
 	}
 	for i, action := range symbolActions {
-		if a.treeMenu.action(i).label != action.name || action.method == lspbridge.Hover {
+		if a.treeMenu.action(len(clipboardActions)+i).label != action.name || action.method == lspbridge.Hover {
 			t.Fatal("incorrect symbol menu", action)
 		}
 	}
@@ -219,7 +219,7 @@ func TestSymbolHoverAndMenu(t *testing.T) {
 	a.stopLSP()
 	a.prefs.EnableLSP = false
 	a.mouse(event{kind: evDown, button: 3, x: x, y: y})
-	if a.treeMenu != nil || a.lsp != nil {
+	if a.treeMenu == nil || a.treeMenu.count() != len(clipboardActions) || a.lsp != nil {
 		t.Fatal("disabled symbol menu")
 	}
 }
@@ -256,7 +256,7 @@ func TestSymbolMenuAfterDrag(t *testing.T) {
 			for _, kind := range []int{evDown, evUp} {
 				a.mouse(event{kind: kind, button: 3, clicks: 1, x: x + tc.click, y: y})
 			}
-			if a.treeMenu == nil || a.treeMenu.symbolDoc != d || a.drag != "" || d.main() != selection {
+			if a.treeMenu == nil || a.treeMenu.doc != d || a.drag != "" || d.main() != selection {
 				t.Fatalf("menu=%v drag=%q selection=%v", a.treeMenu, a.drag, d.main())
 			}
 			press(a, "F2", 0)
@@ -279,9 +279,10 @@ func TestSymbolMenuSelectionBounds(t *testing.T) {
 		t.Helper()
 		a.mouse(event{kind: evDown, button: 3, clicks: 1, x: x, y: y})
 		a.mouse(event{kind: evUp, button: 3, clicks: 1, x: x, y: y})
-		if a.treeMenu != nil {
+		if a.treeMenu == nil || a.treeMenu.count() != len(clipboardActions) {
 			t.Fatal("menu targeted an unrelated symbol")
 		}
+		press(a, "Escape", 0)
 	}
 	d.set(cursor{3, 6})
 	click(x+4*a.cw, y)

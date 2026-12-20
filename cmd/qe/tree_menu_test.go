@@ -118,6 +118,51 @@ func TestTreeMenuTargetAndDismissal(t *testing.T) {
 	}
 }
 
+func TestEditorClipboardMenu(t *testing.T) {
+	a := scrollApp()
+	a.h = 300
+	a.current().Name = "file.go"
+	d := a.doc()
+	d.root = tiny("one + two")
+	d.saved = d.root
+	x, y := a.codeX()+a.cw, a.editorList().origin()+a.lh/2
+	for _, lsp := range []bool{false, true} {
+		a.prefs.EnableLSP = lsp
+		selection := cursor{3, 0}
+		d.set(selection)
+		a.mouse(event{kind: evDown, x: x, y: y, button: 3, clicks: 1})
+		a.mouse(event{kind: evUp, x: x, y: y, button: 3})
+		m := a.treeMenu
+		if m == nil || m.doc != d || d.main() != selection || a.drag != "" {
+			t.Fatal("right click lost the selection")
+		}
+		want := 3
+		if lsp {
+			want += len(symbolActions)
+		}
+		if m.count() != want {
+			t.Fatal("unexpected menu size", m.count())
+		}
+		l := a.treeMenuLayout()
+		for i, label := range []string{"Copy", "Cut", "Paste"} {
+			if m.action(i).label != label || editorMenuAction(i).key != string("CXV"[i]) || m.divider(i) {
+				t.Fatal("wrong clipboard action", i, m.action(i))
+			}
+		}
+		last := l.rows[want-1]
+		if last.y+last.h+6 != l.panel.y+l.panel.h || l.panel.y+l.panel.h > a.h || lsp && !m.divider(3) {
+			t.Fatal("menu rows or dividers misplaced", l)
+		}
+		// Moving from Cut to Paste before release must do neither.
+		a.mouse(event{kind: evDown, x: l.rows[1].x + 3, y: l.rows[1].y + 3, button: 1})
+		a.mouse(event{kind: evUp, x: l.rows[2].x + 3, y: l.rows[2].y + 3, button: 1})
+		if a.treeMenu != m || d.dirty() || d.main() != selection {
+			t.Fatal("drag across clipboard actions changed the document")
+		}
+		press(a, "Escape", 0)
+	}
+}
+
 func TestInlineCreationAndCancel(t *testing.T) {
 	a := previewApp(t)
 	a.open("a.go")

@@ -130,6 +130,9 @@ func (a *app) restoreChange(staged bool) {
 			return failed(err)
 		}
 		h, text, err := restoreRange(ctx, root, oid, draft, row, target)
+		if target != nil && !staged && err == nil && (target.line != h.line || target.added != h.added || target.old != h.old || target.removed != h.removed) {
+			return failed(errChangeMoved)
+		}
 		if err != nil {
 			return failed(err)
 		}
@@ -142,6 +145,9 @@ func (a *app) restoreChange(staged bool) {
 				return
 			}
 			start, end := draft.start(h.line), draft.start(h.line+h.added)
+			if d.eol == "\r\n" {
+				text = strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\n", "\r\n")
+			}
 			d.apply([]change{{start, end, text}}, false)
 			d.set(point(start))
 			a.editDone()

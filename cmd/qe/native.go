@@ -324,9 +324,23 @@ const (
 	cursorCount
 )
 
+// SDL starts with its default arrow. Create and cache other pointer
+// shapes on first use, outside the initial window and GL setup.
+var systemCursorKinds = [cursorCount]C.SDL_SystemCursor{
+	cursorArrow: C.SDL_SYSTEM_CURSOR_ARROW, cursorText: C.SDL_SYSTEM_CURSOR_IBEAM,
+	cursorHand: C.SDL_SYSTEM_CURSOR_HAND, cursorWE: C.SDL_SYSTEM_CURSOR_SIZEWE,
+	cursorNS: C.SDL_SYSTEM_CURSOR_SIZENS, cursorNWSE: C.SDL_SYSTEM_CURSOR_SIZENWSE,
+	cursorNESW: C.SDL_SYSTEM_CURSOR_SIZENESW,
+}
+
 func (w *window) pointer(n int) {
 	if w.cursor != n {
-		C.SDL_SetCursor(w.cursors[n])
+		if w.cursors[n] == nil && w.handle != nil {
+			w.cursors[n] = C.SDL_CreateSystemCursor(systemCursorKinds[n])
+		}
+		if w.cursors[n] != nil {
+			C.SDL_SetCursor(w.cursors[n])
+		}
 		w.cursor = n
 	}
 }
@@ -432,7 +446,9 @@ func (w *window) close() {
 	C.removeX11(w.x11)
 	C.SDL_StopTextInput()
 	for _, c := range w.cursors {
-		C.SDL_FreeCursor(c)
+		if c != nil {
+			C.SDL_FreeCursor(c)
+		}
 	}
 	C.SDL_GL_DeleteContext(w.context)
 	C.SDL_DestroyWindow(w.handle)
@@ -603,14 +619,7 @@ func newWindow(title string, saved windowGeometry, maximized, fullscreen, welcom
 		fmt.Fprintln(os.Stderr, "qe: software OpenGL driver:", w.renderer)
 	}
 	C.SDL_GL_SetSwapInterval(1)
-	for i, k := range [cursorCount]C.SDL_SystemCursor{
-		cursorArrow: C.SDL_SYSTEM_CURSOR_ARROW, cursorText: C.SDL_SYSTEM_CURSOR_IBEAM,
-		cursorHand: C.SDL_SYSTEM_CURSOR_HAND, cursorWE: C.SDL_SYSTEM_CURSOR_SIZEWE,
-		cursorNS: C.SDL_SYSTEM_CURSOR_SIZENS, cursorNWSE: C.SDL_SYSTEM_CURSOR_SIZENWSE,
-		cursorNESW: C.SDL_SYSTEM_CURSOR_SIZENESW,
-	} {
-		w.cursors[i] = C.SDL_CreateSystemCursor(k)
-	}
+
 	C.SDL_StartTextInput()
 	startup("input")
 	if err := w.initGL(); err != nil {

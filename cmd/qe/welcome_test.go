@@ -170,10 +170,15 @@ func TestWelcomeRecentScroll(t *testing.T) {
 	}
 	a.welcome.selected = firstRecent + 4
 	a.welcomeEvent(event{kind: evKey, key: "Down"})
+	if !a.scrolling() || a.welcomeLayout().offset != 0 {
+		t.Fatal("expected keyboard reveal to animate")
+	}
+	a.animateScroll(a.wheel.input.Add(time.Second))
 	if l := a.welcomeLayout(); l.offset != recentHeight || a.welcome.selected != firstRecent+5 {
 		t.Fatal("keyboard did not reveal the sixth project", l)
 	}
 	a.welcomeEvent(event{kind: evWheel, dy: -100})
+	a.animateScroll(a.wheel.input.Add(time.Second))
 	l := a.welcomeLayout()
 	if l.offset != l.limit || l.hit(l.list.x, l.list.y+l.list.h-1, 30) != firstRecent+29 {
 		t.Fatal("last project unreachable", l)
@@ -258,11 +263,13 @@ func TestWelcomeControls(t *testing.T) {
 	}
 	a.w, a.h = 540, 300
 	a.welcomeEvent(event{kind: evKey, key: "Up"})
+	a.animateScroll(a.wheel.input.Add(time.Second))
 	l = a.welcomeLayout()
 	if l.limit <= 0 || l.offset != l.limit || a.welcomeEvent(event{kind: evKey, key: "Return"}) != firstRecent+9 {
 		t.Fatal("keyboard did not reveal final project", l)
 	}
 	a.welcomeEvent(event{kind: evWheel, dy: 20})
+	a.animateScroll(a.wheel.input.Add(time.Second))
 	if a.welcomeLayout().offset != 0 || click(l.list, 0) != firstRecent {
 		t.Fatal("first project unreachable")
 	}

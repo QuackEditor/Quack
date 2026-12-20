@@ -304,7 +304,7 @@ func (a *app) settingsKey(e event) {
 			if page != 0 {
 				a.scrollPage(list, page)
 			} else {
-				list.reveal(s.fontIndex, 0)
+				a.revealRow(list, s.fontIndex, 0)
 			}
 			s.focus = fontFamily
 		}
@@ -335,15 +335,15 @@ func (a *app) settingsKey(e event) {
 	case "Escape":
 		a.toggleSettings()
 	case "Up":
-		view.moveTo(view.offset() - settingsScrollStep)
+		a.scrollTo(view, view.destination()-settingsScrollStep)
 	case "Down":
-		view.moveTo(view.offset() + settingsScrollStep)
+		a.scrollTo(view, view.destination()+settingsScrollStep)
 	case "PageUp", "PageDown":
 		a.scrollPage(view, e.pageDirection()*view.pageRows())
 	case "Home":
-		view.moveTo(0)
+		a.scrollTo(view, 0)
 	case "End":
-		view.moveTo(view.limit())
+		a.scrollTo(view, float64(view.limit()))
 	case "Tab", "Left", "Right":
 		n := len(s.controls)
 		if n == 0 {
@@ -361,11 +361,8 @@ func (a *app) settingsKey(e event) {
 		}
 		c := s.controls[next]
 		s.focus = c.id
-		if c.y < topBar+8 {
-			view.moveTo(view.offset() + c.y - topBar - 8)
-		} else if c.y+c.h > a.h-8 {
-			view.moveTo(view.offset() + c.y + c.h - a.h + 8)
-		}
+		y := view.offset() + c.y - topBar
+		a.revealRange(view, y-8, y+c.h+8, 0)
 	case "Return", "Keypad Enter", "Space":
 		if s.focus != 0 {
 			a.changeSetting(s.focus)

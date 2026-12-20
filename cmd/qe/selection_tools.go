@@ -49,7 +49,8 @@ func (d *document) rememberSelection() {
 	d.movements = append(steps, step)
 }
 
-func (d *document) restoreSelection() bool {
+func (a *app) restoreSelection() bool {
+	d := a.doc()
 	for len(d.movements) > 0 {
 		n := len(d.movements) - 1
 		s := d.movements[n]
@@ -65,7 +66,8 @@ func (d *document) restoreSelection() bool {
 		if slices.Equal(d.carets, s.cs) {
 			continue
 		}
-		d.carets, d.row, d.col = s.cs, s.row, s.col
+		d.carets = s.cs
+		a.scrollViewport(s.row, s.col)
 		d.lastType = time.Time{}
 		d.cursorView = cursorIndex{}
 		return true
@@ -250,7 +252,7 @@ type boxSelection struct {
 }
 
 func (a *app) columnAt(x int) int {
-	return max(0, x-a.codeX()+a.wheel.pixels(&a.doc().col, a.cw)+a.cw/2) / a.cw
+	return max(0, x-a.codeX()+a.horizontal.pixels(&a.doc().col, a.cw)+a.cw/2) / a.cw
 }
 func (a *app) rectangle(row, col int) {
 	d, b := a.doc(), &a.block

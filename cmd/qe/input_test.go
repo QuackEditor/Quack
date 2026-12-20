@@ -163,6 +163,35 @@ func TestFieldEditingAcrossHosts(t *testing.T) {
 	}
 }
 
+func TestFieldCaretScroll(t *testing.T) {
+	a := scrollApp()
+	a.focus = "search"
+	a.palette, a.scale = &themes[0], 1
+	a.files.glyphs = map[rune]glyph{'x': {advance: 8}}
+	a.search.set(strings.Repeat("x", 60))
+	a.search.anchor = a.search.at
+	r := a.searchBox()
+	draw := func() { a.inputBox(&a.search, r, "", true) }
+	draw()
+	if a.search.scroll != 0 || !a.scrolling() {
+		t.Fatal("field should animate to the caret")
+	}
+	now := a.fieldMotion.input
+	a.animateScroll(now)
+	mid := a.search.scroll
+	draw()
+	a.animateScroll(now.Add(time.Second))
+	if mid <= 0 || mid >= a.search.scroll || a.search.scroll != position(60*8+6-r.w) || a.scrolling() {
+		t.Fatal("field missed destination", mid, a.search.scroll)
+	}
+	a.key(event{key: "Home"})
+	draw()
+	a.animateScroll(a.fieldMotion.input.Add(time.Second))
+	if a.search.scroll != 0 {
+		t.Fatal("field did not return to beginning")
+	}
+}
+
 func TestFieldCaretAndSelection(t *testing.T) {
 	for _, dpi := range []scale{1, 1.25, 1.5, 1.7, 2} {
 		a := scrollApp()

@@ -161,9 +161,9 @@ func (a *app) uncoverMatch() {
 		right, line = a.codeRight(), d.hexOffset()/d.hexCols
 	} else {
 		x, y := d.root.xy(d.main().hi(), d.indent.size())
-		right, line = a.codeX()+x*a.cw-d.col.pixels(a.cw), y
+		right, line = a.codeX()+x*a.cw-int(a.editorColumns().destination()), y
 	}
-	top := s.origin() + line*a.lh
+	top := s.top() + s.pad + line*a.lh - int(s.destination())
 	b := a.dialogLayout().panel.inset(-6)
 	if right > b.x && top < b.y+b.h && top+a.lh > b.y {
 		a.findBottom = !a.findBottom

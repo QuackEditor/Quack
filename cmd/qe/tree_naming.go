@@ -120,7 +120,7 @@ func (a *app) locateNaming() {
 			}
 		}
 	}
-	a.sidebarList().reveal(n.row, 1)
+	a.revealRow(a.sidebarList(), n.row, 1)
 }
 
 func (a *app) endNaming(cancel bool) {

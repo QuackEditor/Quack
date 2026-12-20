@@ -33,7 +33,7 @@ func (a *app) stepResultFile(reverse bool) {
 			if r := a.results[start]; r.group && r.path != active {
 				a.jump(start)
 				if a.resultSelect >= 0 {
-					a.sidebarList().reveal(a.resultSelect, 1)
+					a.revealRow(a.sidebarList(), a.resultSelect, 1)
 				}
 				return
 			}

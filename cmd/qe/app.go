@@ -75,7 +75,8 @@ type app struct {
 	drag                       string
 	selectionFrame             time.Time
 	arrow                      arrowMotion
-	wheel                      wheelMotion
+	wheel, horizontal          wheelMotion
+	sideMotion, fieldMotion    wheelMotion
 	gesture                    scrollGesture
 	cadence                    wheelCadence
 	grab, dragButton           int
@@ -437,35 +438,36 @@ func (a *app) gutter() int {
 func (a *app) codeX() int     { return a.Width + a.gutter() }
 func (a *app) codeRight() int { return a.w - max(scrollW, a.mapWidth()) }
 func (a *app) columns() int   { return max(1, (a.codeRight()-a.codeX())/a.cw) }
-func (a *app) reveal()        { a.revealAfterMove(0) }
 
-func (a *app) revealAfterMove(page int) {
+func (a *app) revealJump(row int) {
+	s := a.editorList()
+	a.scrollTo(s, float64((row-s.pageRows()/3)*s.stride))
+	a.reveal()
+}
+
+func (a *app) scrollViewport(row, col position) {
+	s := a.editorList()
+	a.scrollTo(s, float64(row)*float64(s.stride))
+	if !a.doc().binary() {
+		a.scrollTo(a.editorColumns(), float64(col)*float64(a.cw))
+	}
+}
+
+func (a *app) reveal() {
 	a.target = nil
+	a.stopWheel()
 	d := a.doc()
 	if d == nil {
-		a.stopScroll()
 		return
 	}
 	d.cursorView = cursorIndex{}
 	s := a.editorList()
-	var row int
 	if d.binary() {
-		row = d.hexOffset() / d.hexCols
+		a.revealRow(s, d.hexOffset()/d.hexCols, 1)
 	} else {
 		x, y := d.root.xy(d.main().Head, d.indent.size())
-		row = a.changes.open.viewRow(y)
-		col := x*a.cw - d.col.pixels(a.cw)
-		if col < 0 {
-			d.col = position(max(0, x-3))
-		} else if col+a.cw > a.codeRight()-a.codeX() {
-			d.col = position(max(0, x-a.columns()+3))
-		}
-	}
-	if page != 0 {
-		a.scrollPage(s, page)
-	} else {
-		a.stopScroll()
-		s.reveal(row, 2)
+		a.revealRow(s, a.changes.open.viewRow(y), 1)
+		a.revealRow(a.editorColumns(), x, 2)
 	}
 	a.paint = true
 }
@@ -480,8 +482,8 @@ func (a *app) stopSearch() {
 	}
 	a.output = nil
 	a.startSearch = time.Time{}
-	if a.wheel.pos == &a.resultRow || a.wheel.pos == &a.previousResults.resultRow {
-		a.wheel = wheelMotion{}
+	if a.sideMotion.pos == &a.resultRow || a.sideMotion.pos == &a.previousResults.resultRow {
+		a.sideMotion = wheelMotion{}
 	}
 	a.resultList = resultList{resultSelect: -1}
 	a.paint = true
@@ -647,8 +649,7 @@ func (a *app) jump(i int) {
 	if d.src.ready != nil && v.pos >= initialPages*pageSize {
 		d.pending = v.pos
 	}
-	d.row = position(max(0, d.root.prefix(v.pos).lines-a.visibleRows()/3))
-	a.reveal()
+	a.revealJump(d.root.prefix(v.pos).lines)
 }
 func (a *app) openEntry(i int) {
 	if i < 0 || i >= len(a.entries) {
@@ -817,9 +818,8 @@ func (a *app) tick() {
 			}
 			if d.pending >= 0 {
 				if d == a.doc() {
-					d.row = position(max(0, d.root.prefix(d.pending).lines-a.visibleRows()/3))
-					d.col = 0
-					a.reveal()
+					a.scrollTo(a.editorColumns(), 0)
+					a.revealJump(d.root.prefix(d.pending).lines)
 				}
 				d.pending = -1
 			}

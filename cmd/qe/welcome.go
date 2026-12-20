@@ -241,8 +241,10 @@ func (a *app) drawRecent(l welcomeLayout, hit int) {
 
 func (a *app) welcomeEvent(e event) int {
 	a.arrow.input(e)
-	if e.kind == evDown || e.kind == evWheel || e.kind == evKey {
+	if e.kind == evDown {
 		a.stopScroll()
+	} else if e.kind == evKey {
+		a.stopWheel()
 	}
 	w := a.welcome
 	if e.kind == evMouse && (e.x != a.mx || e.y != a.my) ||
@@ -324,11 +326,10 @@ func (a *app) welcomeEvent(e event) int {
 		}
 		a.mx, a.my = -1, -1
 		if w.selected >= firstRecent {
-			l.recent.reveal(w.selected-firstRecent, 0)
+			a.revealRow(l.recent, w.selected-firstRecent, 0)
 		}
 	case evWheel:
-		w.row -= position(e.dy * a.prefs.wheelDistance(e, recentHeight) / recentHeight)
-		l.recent.bound()
+		a.scrollTo(l.recent, l.recent.destination()-e.dy*a.prefs.wheelDistance(e, recentHeight))
 	case evMouse, evDown, evUp:
 		hit := l.hit(e.x, e.y, n)
 		button := a.strip.hit(e.x, e.y)

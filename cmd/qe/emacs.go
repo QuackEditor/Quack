@@ -391,7 +391,7 @@ func (a *app) refineSearch(repeat bool) {
 	s.matched = false
 	if s.query == "" {
 		d.carets = slices.Clone(s.carets)
-		d.row, d.col = s.from.row, s.from.col
+		a.scrollViewport(s.from.row, s.from.col)
 		return
 	}
 	c := s.from.caret
@@ -415,7 +415,7 @@ func (a *app) finishIncremental(accept bool) {
 		a.cancelScan()
 		if d != nil && d.version == s.version {
 			d.carets = s.carets
-			d.row, d.col = s.from.row, s.from.col
+			a.scrollViewport(s.from.row, s.from.col)
 		}
 	} else {
 		a.rememberFind()
@@ -425,7 +425,7 @@ func (a *app) finishIncremental(accept bool) {
 				s.accept(a, d.main())
 			} else {
 				d.carets = s.carets
-				d.row, d.col = s.from.row, s.from.col
+				a.scrollViewport(s.from.row, s.from.col)
 			}
 		}
 	}

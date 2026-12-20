@@ -56,8 +56,8 @@ func (a *app) sidebarResults() *resultList {
 // Switch on the first hit, or on completion for an empty search. Keep
 // the matcher with the rows so the next keystroke doesn't recolor them.
 func (a *app) showCurrentResults() {
-	if a.wheel.pos == &a.previousResults.resultRow {
-		a.wheel = wheelMotion{}
+	if a.sideMotion.pos == &a.previousResults.resultRow {
+		a.sideMotion = wheelMotion{}
 	}
 	a.previousResults = resultList{}
 	a.quickResults = a.quick

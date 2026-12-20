@@ -100,7 +100,7 @@ func (a *app) restoreLocation(p location, permanent bool) bool {
 	// The disk version may have changed since this position was saved.
 	d.rememberSelection()
 	d.set(cursor{d.boundary(p.caret.Anchor), d.boundary(p.caret.Head)})
-	d.row, d.col = p.row, p.col
+	a.scrollViewport(p.row, p.col)
 	a.reveal()
 	return true
 }
@@ -151,7 +151,7 @@ func (a *app) selectEntry(name string) {
 	for i, e := range a.entries {
 		if e.name == name {
 			a.treeSelect = i
-			a.sidebarList().reveal(i, 1)
+			a.revealRow(a.sidebarList(), i, 1)
 			a.focus = "tree"
 			return
 		}

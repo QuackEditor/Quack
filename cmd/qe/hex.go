@@ -251,7 +251,7 @@ func (a *app) navigateHex(e event) {
 	s := a.editorList()
 	n, at := d.hexCols, d.hexOffset()
 	last := d.root.len() - 1
-	page := e.pageDirection() * s.pageRows()
+	page := e.pageDirection() * s.pageStep()
 	switch e.key {
 	case "Left":
 		at--
@@ -287,7 +287,10 @@ func (a *app) navigateHex(e event) {
 	} else {
 		d.set(point(at))
 	}
-	a.revealAfterMove(page)
+	if page != 0 {
+		a.scrollPage(s, page)
+	}
+	a.reveal()
 }
 
 func (d *document) hexSelection() (string, error) {

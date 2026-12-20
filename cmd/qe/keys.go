@@ -315,7 +315,7 @@ func (a *app) navigate(e event) {
 	var view scrollList
 	if dir := e.pageDirection(); dir != 0 {
 		view = a.editorList()
-		page = dir * view.pageRows()
+		page = dir * view.pageStep()
 	}
 	for i, c := range d.carets {
 		at := c.Head
@@ -380,7 +380,10 @@ func (a *app) navigate(e event) {
 			d.carets[i].Anchor = at
 		}
 	}
-	a.revealAfterMove(page)
+	if page != 0 {
+		a.scrollPage(view, page)
+	}
+	a.reveal()
 }
 func (a *app) regularKey(e event) {
 	a.arrow = arrowMotion{}
@@ -422,9 +425,7 @@ func (a *app) regularKey(e event) {
 			return
 		}
 	}
-	if e.pageDirection() == 0 {
-		a.stopScroll()
-	}
+	a.stopWheel()
 	a.suppressText = a.confirming() || a.dialog == "conflict"
 	k := e.key
 	if e.ctrl && k == "," && !a.confirming() {
@@ -569,7 +570,7 @@ func (a *app) shortcutAction(e event) {
 				i = (i + delta + len(a.results)) % len(a.results)
 				if !a.results[i].group {
 					a.resultSelect = i
-					a.sidebarList().reveal(i, 1)
+					a.revealRow(a.sidebarList(), i, 1)
 					break
 				}
 			}
@@ -601,7 +602,7 @@ func (a *app) shortcutAction(e event) {
 			return
 		}
 		a.treeSelect = i
-		a.sidebarList().reveal(i, 0)
+		a.revealRow(a.sidebarList(), i, 0)
 		return
 	}
 	if d == nil {

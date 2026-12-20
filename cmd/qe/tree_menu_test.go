@@ -19,7 +19,8 @@ func treeContext(t *testing.T, a *app, name string) {
 		if i == len(a.entries) {
 			t.Fatal("missing tree entry", name)
 		}
-		s.reveal(i, 0)
+		a.revealRow(s, i, 0)
+		a.animateScroll(time.Now().Add(time.Second))
 	}
 	y := s.origin() + i*s.stride + s.stride/2
 	if name == "" {

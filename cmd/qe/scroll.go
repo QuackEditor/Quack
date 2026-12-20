@@ -115,14 +115,14 @@ func (a *app) editorColumns() scrollList {
 	if h := a.changes.open; h != nil && h.removed > 0 {
 		width = max(width, a.changes.before.widestLine(d.indent.size()))
 	}
-	return scrollList{pos: &d.col, stride: a.cw, height: a.codeRight() - a.codeX(), count: width + 3, motion: &a.wheel}
+	return scrollList{pos: &d.col, stride: a.cw, height: a.codeRight() - a.codeX(), count: width + 3, motion: &a.horizontal}
 }
 func (a *app) sidebarList() scrollList {
 	row := a.searchRow()
 	topBar := row.y + row.h
 	size := a.prefs.FontSize
 	entryH := max(20, size+size/4+7, a.fieldLine()+4)
-	s := scrollList{header: topBar, pos: &a.TreeRow, stride: entryH, pad: treePad, height: a.contentBottom() - topBar - a.searchOptionHeight(), count: len(a.entries), motion: &a.wheel}
+	s := scrollList{header: topBar, pos: &a.TreeRow, stride: entryH, pad: treePad, height: a.contentBottom() - topBar - a.searchOptionHeight(), count: len(a.entries), motion: &a.sideMotion}
 	if view := a.sidebarResults(); view != nil {
 		s.pos = &view.resultRow
 		s.count = len(view.results)
@@ -148,6 +148,7 @@ func (s scrollList) origin() int       { return s.top() + s.pad - s.visualOffset
 func (s scrollList) index(y int) int   { return max(0, y-s.origin()) / s.stride }
 func (s scrollList) moveTo(px int)     { *s.pos = position(clamp(px, 0, s.limit())) / position(s.stride) }
 func (s scrollList) pageRows() int     { return max(1, (s.height-s.pad)/s.stride) }
+func (s scrollList) pageStep() int     { return max(1, s.pageRows()-1) }
 
 // Input can arrive faster than the animation advances. Use the pending
 // destination for page repeats and the rendered offset for hit testing.
@@ -183,12 +184,21 @@ func (s scrollList) bound() {
 		}
 	}
 }
-func (s scrollList) reveal(index, margin int) {
-	y := s.origin() + index*s.stride
-	if y < s.top() {
-		s.moveTo((index - margin) * s.stride)
-	} else if y+s.stride > s.top()+s.height {
-		s.moveTo((index+1+margin)*s.stride + 2*s.pad - s.height)
+
+// Test against the destination, not an intermediate animation frame.
+// Retarget only when the item would be clipped at that destination.
+func (a *app) revealRow(s scrollList, index, margin int) {
+	start := index*s.stride + s.pad
+	a.revealRange(s, start, start+s.stride, margin*s.stride+s.pad)
+}
+
+func (a *app) revealRange(s scrollList, start, end, margin int) {
+	offset := int(math.Round(s.destination()))
+	space := min(margin, max(0, s.height-(end-start)))
+	if start < offset {
+		a.scrollTo(s, float64(start-space))
+	} else if end > offset+s.height {
+		a.scrollTo(s, float64(end+space-s.height))
 	}
 }
 
@@ -349,13 +359,21 @@ func (m *wheelMotion) begin(pos *position, stride, limit int, now time.Time) {
 	m.limit = float64(limit)
 }
 
-// Page keys and scrollbar positions specify bounded destinations. Use the
-// continuous scroll filter without wheel acceleration or edge bounce.
+// All absolute destinations use the continuous scroll filter. Repeated
+// reveals leave an existing destination and its frame clock intact.
 func (a *app) scrollTo(s scrollList, px float64) {
+	if a.cadence.pos == s.pos {
+		a.stopWheel()
+	}
+	limit := s.limit()
+	target := max(0, min(px, float64(limit)))
+	m := s.motion
+	if target == s.destination() {
+		return
+	}
 	now := time.Now()
-	m := &a.wheel
-	m.begin(s.pos, s.stride, s.limit(), now)
-	m.target = max(0, min(px, m.limit))
+	m.begin(s.pos, s.stride, limit, now)
+	m.target = target
 	m.stepped = false
 	m.velocity, m.pull, m.stretch = 0, 0, 0
 	m.input = now
@@ -508,14 +526,39 @@ func (g *scrollGesture) axis(view *position, e event, now time.Time) (horizontal
 	return g.horizontal, delta
 }
 
-func (a *app) stopScroll() {
-	a.wheel = wheelMotion{}
+// A caret can cross both edges at once, and a search can reveal a match
+// in the editor and its entry in the sidebar in the same frame.
+func (a *app) motions() [4]*wheelMotion {
+	return [4]*wheelMotion{&a.wheel, &a.horizontal, &a.sideMotion, &a.fieldMotion}
+}
+
+// Keys interrupt wheel inertia, but must not discard a pending reveal.
+func (a *app) stopWheel() {
+	if a.cadence.pos != nil {
+		for _, m := range a.motions() {
+			if m.pos == a.cadence.pos {
+				*m = wheelMotion{}
+			}
+		}
+	}
 	a.cadence.pos = nil // keep the last input visible in Settings
 	a.gesture = scrollGesture{}
+}
+
+func (a *app) stopScroll() {
+	a.stopWheel()
+	for _, m := range a.motions() {
+		*m = wheelMotion{}
+	}
 	a.selectionFrame = time.Time{}
 }
 func (a *app) scrolling() bool {
-	return a.wheel.pos != nil || a.drag == "select" && !a.selectionFrame.IsZero()
+	for _, m := range a.motions() {
+		if m.pos != nil {
+			return true
+		}
+	}
+	return a.drag == "select" && !a.selectionFrame.IsZero()
 }
 
 const selectionScrollCap = 1200 // logical pixels per second
@@ -527,10 +570,12 @@ func (s scrollList) selectionSpeed(y int) float64 {
 
 func (a *app) animateScroll(now time.Time) {
 	a.animateArrow(now)
-	wheel := a.wheel.pos != nil
-	if wheel {
-		a.wheel.advance(now, a.prefs)
-		a.paint = true
+	wheel := a.wheel.pos != nil || a.horizontal.pos != nil
+	for _, m := range a.motions() {
+		if m.pos != nil {
+			m.advance(now, a.prefs)
+			a.paint = true
+		}
 	}
 	last := a.selectionFrame
 	a.selectionFrame = time.Time{}
@@ -613,8 +658,6 @@ func (a *app) scrollAt(e event, now time.Time) {
 	if delta == 0 {
 		return
 	}
-	// Only one motion can run at a time. Changing axis or pane cancels
-	// the previous filter's tail before the new gesture moves.
 	if horizontal {
 		s = a.editorColumns()
 	}
@@ -630,8 +673,14 @@ func (a *app) scrollAt(e event, now time.Time) {
 	// An outward nudge at a hard edge shouldn't capture the next swipe.
 	if !a.prefs.OverscrollBounce && (delta < 0 && *s.pos == 0 || delta > 0 && s.offset() >= limit) {
 		a.gesture = scrollGesture{}
-		if a.wheel.pos != s.pos {
+		if s.motion.pos != s.pos {
 			return
+		}
+	}
+	// Wheel gestures still follow one axis, even during a diagonal reveal.
+	for _, m := range a.motions() {
+		if m != s.motion && m != &a.fieldMotion && m.pos != nil {
+			*m = wheelMotion{}
 		}
 	}
 	line := s.stride
@@ -642,7 +691,7 @@ func (a *app) scrollAt(e event, now time.Time) {
 	if a.cadence.discrete && a.prefs.ScrollSpeed > 0 && a.prefs.AdaptivePower > 0 {
 		// A small reversal should stop a fast swipe immediately, even when
 		// there is still a long way to go to its previous target.
-		m := &a.wheel
+		m := s.motion
 		if m.pos == s.pos && m.pull == 0 && m.stretch == 0 {
 			current := float64(*s.pos) * float64(s.stride)
 			if (m.target-current)*step < 0 {
@@ -652,7 +701,7 @@ func (a *app) scrollAt(e event, now time.Time) {
 		}
 	}
 	stepped := a.cadence.discrete && a.win != nil && a.win.touchpadSource != ""
-	a.wheel.push(s.pos, s.stride, limit, s.height, step, stepped, now, a.prefs)
+	s.motion.push(s.pos, s.stride, limit, s.height, step, stepped, now, a.prefs)
 	// With the filter disabled push can settle without another animation tick.
 	if a.drag == "select" && a.prefs.instantScroll() {
 		a.extendSelection(a.editorList())

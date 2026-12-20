@@ -503,7 +503,7 @@ func TestOverscrollBounce(t *testing.T) {
 				s.moveTo(at)
 				start, _ := s.thumb()
 				now := time.Unix(20, 0)
-				a.wheel.push(s.pos, s.stride, s.limit(), s.height, float64(sign*100)*wheelPixels, false, now, a.prefs)
+				s.motion.push(s.pos, s.stride, s.limit(), s.height, float64(sign*100)*wheelPixels, false, now, a.prefs)
 				a.animateScroll(now.Add(45 * time.Millisecond))
 				pull := sign * (s.visualOffset() - at)
 				if pull < 1 || pull > min(48, int(math.Round(float64(s.height)*0.12))) || s.offset() != at {
@@ -549,7 +549,7 @@ func TestBounceReversalAndCancellation(t *testing.T) {
 	s := a.editorList()
 	a.scroll(event{continuous: true, x: a.codeX(), dx: -2, dy: 2})
 	y := s.visualOffset()
-	if y >= 0 || a.wheel.pixels(&a.doc().col, a.cw) != 0 || a.doc().col != 0 || a.doc().row != 0 {
+	if y >= 0 || a.horizontal.pixels(&a.doc().col, a.cw) != 0 || a.doc().col != 0 || a.doc().row != 0 {
 		t.Fatal("a tie should bounce only vertically")
 	}
 	a.scroll(event{continuous: true, x: a.codeX(), dy: -1.0 / wheelPixels})
@@ -564,7 +564,7 @@ func TestBounceReversalAndCancellation(t *testing.T) {
 		t.Fatal("leftover stretch")
 	}
 	a.scroll(event{continuous: true, x: a.codeX(), dx: -2, dy: 1})
-	if s.visualOffset() != 0 || a.wheel.pixels(&a.doc().col, a.cw) >= 0 || a.doc().col != 0 {
+	if s.visualOffset() != 0 || a.horizontal.pixels(&a.doc().col, a.cw) >= 0 || a.doc().col != 0 {
 		t.Fatal("horizontal overscroll must be visual only and stay on axis")
 	}
 	a.stopScroll()
@@ -652,7 +652,7 @@ func TestWheelMotion(t *testing.T) {
 	}
 	e.shift = true
 	a.scroll(e)
-	a.animateScroll(a.wheel.input.Add(time.Second))
+	a.animateScroll(a.horizontal.input.Add(time.Second))
 	if a.doc().col.pixels(a.cw) != wheelPixels || s.offset() != 2*wheelPixels {
 		t.Fatal("shift+wheel")
 	}
@@ -742,6 +742,87 @@ func TestTouchpadPixelPan(t *testing.T) {
 	}
 }
 
+func TestCaretScroll(t *testing.T) {
+	for _, key := range []string{"Up", "Down", "Left", "Right"} {
+		for _, word := range []bool{false, true} {
+			a := scrollApp()
+			a.prefs.SmoothFactor = 0.5
+			d, s := a.doc(), a.editorList()
+			d.root = tiny(strings.Repeat(strings.Repeat("x", 100)+" next\n", 50))
+			row, col := 0, 0
+			switch key {
+			case "Down":
+				row = a.visibleRows() - 1
+			case "Up":
+				row, d.row = 10, 10
+			case "Right":
+				s, col = a.editorColumns(), a.columns()-1
+			case "Left":
+				s, col, d.col = a.editorColumns(), 10, 10
+			}
+			d.set(point(d.root.start(row) + col))
+			start := s.offset()
+			a.key(event{key: key, ctrl: word})
+			end := int(s.destination())
+			if start == end || s.offset() != start || !a.scrolling() {
+				t.Fatal(key, word, "expected an animated reveal", start, end)
+			}
+			now := s.motion.input
+			a.animateScroll(now)
+			if abs(2*s.offset()-start-end) > 1 {
+				t.Fatal(key, word, "ignored smoothing", start, s.offset(), end)
+			}
+			a.animateScroll(now.Add(time.Second))
+			x, y := d.root.xy(d.main().Head, d.indent.size())
+			left := x*a.cw - d.col.pixels(a.cw)
+			top := a.editorList().origin() + y*a.lh
+			if a.scrolling() || s.offset() != end || top < bar || top+a.lh > a.contentBottom() ||
+				left < 0 || left+a.cw > a.codeRight()-a.codeX() {
+				t.Fatal(key, word, "caret still clipped", left, top)
+			}
+		}
+	}
+}
+
+func TestCaretScrollBothAxes(t *testing.T) {
+	a := scrollApp()
+	d := a.doc()
+	a.key(event{key: "Right"})
+	if a.scrolling() {
+		t.Fatal("visible caret started a scroll")
+	}
+	a.gotoPosition(70, 120)
+	if d.row != 0 || d.col != 0 || a.wheel.pos != &d.row || a.horizontal.pos != &d.col {
+		t.Fatal("jump must animate both axes")
+	}
+	now := a.horizontal.input
+	a.animateScroll(now)
+	row, col := d.row, d.col
+	if row <= 0 || col <= 0 || row >= 68 || col >= 80 {
+		t.Fatal("missing intermediate frame", row, col)
+	}
+	// Input between frames must keep both pending targets, even when the
+	// next caret is already within the destination viewport.
+	a.key(event{key: "Right", shift: true})
+	a.key(event{key: "Down", shift: true})
+	if d.row != row || d.col != col || d.main().empty() {
+		t.Fatal("selection jumped the viewport")
+	}
+	a.animateScroll(now.Add(time.Second))
+	if d.row != 68 || d.col <= col || a.scrolling() {
+		t.Fatal("lost jump destination", d.row, d.col)
+	}
+	a.key(event{key: "Home", ctrl: true})
+	a.animateScroll(a.horizontal.input)
+	if d.row <= 0 || d.row >= 68 || d.col <= 0 {
+		t.Fatal("return did not animate", d.row, d.col)
+	}
+	a.animateScroll(time.Now().Add(time.Second))
+	if d.row != 0 || d.col != 0 || a.scrolling() {
+		t.Fatal("missed origin")
+	}
+}
+
 func TestPageScroll(t *testing.T) {
 	for _, binary := range []bool{false, true} {
 		a := scrollApp()
@@ -752,7 +833,7 @@ func TestPageScroll(t *testing.T) {
 		a.prefs.SmoothFactor = 0.5
 		a.prefs.ScrollSpeed = 3
 		d, s := a.doc(), a.editorList()
-		rows := (s.height - codePad) / a.lh
+		rows := (s.height-codePad)/a.lh - 1
 		page := rows * a.lh
 		at := func(row int) int {
 			if binary {
@@ -780,7 +861,7 @@ func TestPageScroll(t *testing.T) {
 		a.key(event{key: "PageUp"})
 		a.animateScroll(a.wheel.input.Add(time.Second))
 		if s.offset() != page || d.main() != point(at(rows)) {
-			t.Fatal("PageUp should move the caret and view one full page", s.offset(), d.main())
+			t.Fatal("PageUp should leave one row of overlap", s.offset(), d.main())
 		}
 	}
 }
@@ -799,8 +880,8 @@ func TestPageScrollEdges(t *testing.T) {
 		}
 		a.prefs.ScrollSpeed, a.prefs.SmoothFactor = 0, 0.3
 		a.key(event{key: "PageUp"})
-		if s.offset() != s.limit()-a.visibleRows()*a.lh || a.scrolling() {
-			t.Fatal("zero speed should still move one full page immediately")
+		if s.offset() != s.limit()-(a.visibleRows()-1)*a.lh || a.scrolling() {
+			t.Fatal("zero speed should still move one page immediately")
 		}
 	}
 }
@@ -821,7 +902,7 @@ func TestPageFromScrolledView(t *testing.T) {
 		a.key(tc.down)
 		a.key(tc.down)
 		a.animateScroll(a.wheel.input.Add(time.Second))
-		line := 20 + 2*a.visibleRows()
+		line := 20 + 2*(a.visibleRows()-1)
 		if s.offset() != line*a.lh+3 || d.main() != point(d.root.start(line)) {
 			t.Fatal(tc.mode, "paging lost the scrolled position", s.offset(), d.main())
 		}
@@ -869,7 +950,7 @@ func TestTrackScroll(t *testing.T) {
 			if s.offset() != 0 || !a.scrolling() || a.drag != "" {
 				t.Fatal("track click jumped or stopped on release")
 			}
-			a.animateScroll(a.wheel.input)
+			a.animateScroll(s.motion.input)
 			if abs(4*s.offset()-s.limit()) > 2 {
 				t.Fatal("track click ignored smooth factor", s.offset(), s.limit())
 			}
@@ -883,11 +964,11 @@ func TestTrackScroll(t *testing.T) {
 			if s.offset() != before || !a.scrolling() {
 				t.Fatal("drag should retarget from the displayed position")
 			}
-			a.animateScroll(a.wheel.input)
+			a.animateScroll(s.motion.input)
 			if got := s.offset(); got <= 0 || got >= before {
 				t.Fatal("missing intermediate drag frame", got)
 			}
-			a.animateScroll(a.wheel.input.Add(time.Second))
+			a.animateScroll(s.motion.input.Add(time.Second))
 			if s.offset() != 0 || a.scrolling() || a.doc().main() != point(0) {
 				t.Fatal("drag missed the top or moved the caret")
 			}
@@ -1285,7 +1366,7 @@ func TestSelectionTracksWheelFrames(t *testing.T) {
 			if a.mx != x || a.my != y || a.doc().main().Head != a.at(x, y) {
 				t.Fatal("lost drag pointer or direct wheel update")
 			}
-			now := a.wheel.input
+			now := time.Now()
 			for i := 0; i < 60; i++ {
 				a.animateScroll(now.Add(time.Duration(i) * time.Second / 60))
 				if got := a.doc().main(); got != (cursor{anchor, a.at(x, y)}) {

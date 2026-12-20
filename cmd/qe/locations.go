@@ -112,9 +112,9 @@ func (a *app) finishJump(d *document, err error) {
 func (a *app) land(target jumpTarget) {
 	d := a.doc()
 	if d.binary() {
-		s := a.editorList()
+		a.editorList() // update the grid before converting bytes to rows
 		d.set(point(clamp(target.at, 0, max(0, d.root.len()-1))))
-		d.row = position(max(0, d.hexOffset()/d.hexCols-s.height/a.lh/3))
+		a.revealJump(d.hexOffset() / d.hexCols)
 	} else {
 		at := target.at
 		if target.line > 0 {
@@ -123,9 +123,8 @@ func (a *app) land(target jumpTarget) {
 		}
 		d.rememberSelection()
 		d.set(point(d.boundary(at)))
-		d.row = position(max(0, d.root.prefix(d.main().Head).lines-a.visibleRows()/3))
+		a.revealJump(d.root.prefix(d.main().Head).lines)
 	}
-	a.reveal()
 }
 
 // Keep the same file results while entering :line:column. In particular,

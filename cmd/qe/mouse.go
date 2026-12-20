@@ -110,7 +110,7 @@ func (a *app) at(x, y int) int {
 		return min(d.root.len()-1, row*grid.cols+grid.column(x))
 	}
 	line := min(a.changes.open.sourceLine(a.editorList().index(y)), d.root.lines()-1)
-	col := max(0, x-a.codeX()+a.wheel.pixels(&d.col, a.cw)+a.cw/2) / a.cw
+	col := max(0, x-a.codeX()+a.horizontal.pixels(&d.col, a.cw)+a.cw/2) / a.cw
 	return d.root.offset(line, col, d.indent.size())
 }
 
@@ -132,7 +132,7 @@ func (a *app) extendSelection(s scrollList) {
 
 func (a *app) inputPos(f *input, x int) {
 	pos := 0
-	x += f.scroll
+	x += f.scroll.pixels(1)
 	face := &a.files
 	for pos < len(f.text) {
 		n, w := a.labelUnit(face, f.text[pos:])
@@ -381,12 +381,11 @@ func (a *app) mouse(e event) {
 	}
 	// Hit-test against the frame under the pointer before clearing bounce.
 	// Start any new track motion only after cancelling the old one.
-	var track scrollList
-	var mode string
+	var afterHit func()
 	defer func() {
 		a.stopScroll()
-		if track.pos != nil {
-			a.startDrag(track, y, mode)
+		if afterHit != nil {
+			afterHit()
 		}
 	}()
 	a.paint = true
@@ -425,7 +424,7 @@ func (a *app) mouse(e event) {
 			if s.limit() > 0 {
 				a.searchBar.hold = false
 			}
-			track, mode = s, "sideScroll"
+			afterHit = func() { a.startDrag(s, y, "sideScroll") }
 			return
 		}
 		if y >= treeTop+s.height || y < treeTop-s.visualOffset() {
@@ -436,13 +435,15 @@ func (a *app) mouse(e event) {
 			if i >= len(a.results) {
 				return
 			}
-			path, quick := a.results[i].path, a.quick
-			a.jump(i)
-			if a.activeName() == path {
-				if doubleClick {
-					a.keepPreview()
-				} else if quick && e.button == 1 {
-					a.quickClick = path
+			afterHit = func() {
+				path, quick := a.results[i].path, a.quick
+				a.jump(i)
+				if a.activeName() == path {
+					if doubleClick {
+						a.keepPreview()
+					} else if quick && e.button == 1 {
+						a.quickClick = path
+					}
 				}
 			}
 			return
@@ -498,11 +499,11 @@ func (a *app) mouse(e event) {
 		}
 		return
 	case editorScrollbar:
-		track, mode = a.editorList(), "scroll"
+		afterHit = func() { a.startDrag(a.editorList(), y, "scroll") }
 		return
 	case editorMinimap:
 		if e.button == 1 {
-			track, mode = a.editorList(), "minimap"
+			afterHit = func() { a.startDrag(a.editorList(), y, "minimap") }
 		}
 		return
 	case outsideEditor, editorHexHeader:

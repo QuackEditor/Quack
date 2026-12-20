@@ -7,10 +7,11 @@ import (
 )
 
 type input struct {
-	text               string
-	at, anchor, scroll int
-	undo, redo         []inputState
-	lastType           time.Time
+	text       string
+	at, anchor int
+	scroll     position
+	undo, redo []inputState
+	lastType   time.Time
 }
 
 type inputState struct {

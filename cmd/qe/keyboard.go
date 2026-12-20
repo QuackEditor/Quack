@@ -183,13 +183,8 @@ func (a *app) profileKey(e *event) bool {
 		return true
 	}
 	a.arrow = arrowMotion{}
-	// Page commands must see the previous target, including the profile
-	// shortcuts that call navigate directly instead of passing a page key.
-	paging := e.pageDirection() != 0 ||
-		k.focus.profile == vimMode && e.ctrl && (e.key == "F" || e.key == "B") ||
-		k.focus.profile == emacsMode && (e.ctrl || e.alt) && e.key == "V"
-	if a.welcome == nil && !paging {
-		a.stopScroll()
+	if a.welcome == nil {
+		a.stopWheel()
 	}
 	a.suppressText = false
 	f := k.focus

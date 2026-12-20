@@ -320,7 +320,7 @@ func (a *app) runCommand(c command) {
 	case growSelection:
 		a.expandSelection()
 	case shrinkSelection, undoMovement:
-		if d.restoreSelection() {
+		if a.restoreSelection() {
 			a.reveal()
 		} else {
 			a.message("No previous selection")
@@ -563,7 +563,7 @@ func (a *app) stepResult(reverse bool) {
 	for count := 0; count < n; count++ {
 		if !a.results[i].group {
 			a.jump(i)
-			a.sidebarList().reveal(i, 1)
+			a.revealRow(a.sidebarList(), i, 1)
 			return
 		}
 		i = (i + step + n) % n

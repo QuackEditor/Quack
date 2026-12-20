@@ -46,8 +46,14 @@ func (a *app) inputBox(f *input, r box, placeholder string, focused bool) {
 		a.label(font, left, y, placeholder, a.muted)
 	}
 	at := a.width(font, f.text[:f.at])
-	f.scroll = clamp(f.scroll, max(0, at-r.w+6), max(0, at-2))
-	x -= f.scroll
+	// Only the focused field can move its caret. Hit testing uses the
+	// same intermediate offset as the text being drawn.
+	if focused {
+		width := at + a.width(font, f.text[f.at:]) + 6
+		s := scrollList{pos: &f.scroll, stride: 1, height: r.w, count: width, motion: &a.fieldMotion}
+		a.revealRange(s, max(0, at-2), at+6, 0)
+	}
+	x -= f.scroll.pixels(1)
 	if focused && f.at != f.anchor {
 		anchor := a.width(font, f.text[:f.anchor])
 		a.rounded(box{x + min(at, anchor), top, abs(at - anchor), h}, h/6, a.selection)
@@ -136,7 +142,7 @@ func (a *app) sidebar() {
 	a.drawSearch()
 	s.bound()
 	if a.naming != nil {
-		s.reveal(a.naming.row, 0)
+		a.revealRow(s, a.naming.row, 0)
 	}
 	track := a.sidebarTrack(s)
 	onTrack := track.has(a.mx, a.my)

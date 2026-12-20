@@ -41,7 +41,10 @@ func newWelcome() *welcomeScreen {
 	return w
 }
 
-const recentHeight = 48
+const (
+	recentHeight  = 48
+	visibleRecent = 5
+)
 
 type welcomeLayout struct {
 	button, remote, list, divider box
@@ -61,7 +64,7 @@ func (a *app) welcomeLayout() welcomeLayout {
 		split := left + width*42/100
 		gap := min(50, width/16)
 		center = (left + split - gap) / 2
-		height := min(a.h-bar-48, max(260, n*recentHeight+48))
+		height := min(a.h-bar-48, max(260, min(n, visibleRecent)*recentHeight+48))
 		top := middle - height/2
 		l.divider = box{split, top, 1, height}
 		l.list = box{split + gap, top + 48, left + width - split - gap, height - 48}

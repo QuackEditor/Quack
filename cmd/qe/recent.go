@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-const recentLimit = 10
+const recentLimit = 30
 
 type recentProject struct {
 	root, name string

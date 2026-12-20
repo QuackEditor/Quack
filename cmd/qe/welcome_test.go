@@ -45,7 +45,7 @@ func TestRecentProjects(t *testing.T) {
 		t.Fatal("welcome should not create a project session")
 	}
 	project := func(i int) string { return filepath.Join(state, fmt.Sprintf("Project %d", i)) }
-	for i := 0; i < 12; i++ {
+	for i := 0; i < 32; i++ {
 		must(t, rememberProject(project(i)))
 	}
 	must(t, rememberProject("ssh:dev@host:/work/app/"))
@@ -58,13 +58,16 @@ func TestRecentProjects(t *testing.T) {
 	}
 	list, err := loadRecent()
 	must(t, err)
-	if len(list) != 10 || list[0] != (recentProject{"ssh://dev@host/work/app", "app", true}) {
+	if len(list) != 30 || list[0] != (recentProject{"ssh://dev@host/work/app", "app", true}) {
 		t.Fatal(list)
 	}
-	for i, n := range []int{5, 11, 10, 9, 8, 7, 6, 4, 3} {
+	for i, n := range []int{5, 31, 30, 29} {
 		if list[i+1].root != project(n) || list[i+1].remote {
 			t.Fatal(i, list)
 		}
+	}
+	if list[28].root != project(4) || list[29].root != project(3) {
+		t.Fatal("wrong oldest projects", list[28:])
 	}
 	index := filepath.Join(state, "qe", "recent.json")
 	info, err := os.Stat(index)
@@ -149,6 +152,33 @@ func TestWelcomeWithoutRecentProjects(t *testing.T) {
 	}
 }
 
+func TestWelcomeRecentScroll(t *testing.T) {
+	a := scrollApp()
+	a.w, a.h = 860, 620
+	a.welcome = &welcomeScreen{projects: make([]recentProject, 5)}
+	if l := a.welcomeLayout(); l.limit != 0 || l.list.h != 5*recentHeight {
+		t.Fatal("five projects should fit without scrolling", l)
+	}
+	a.welcome.projects = make([]recentProject, 30)
+	for _, height := range []int{620, 1080} {
+		a.h = height
+		l := a.welcomeLayout()
+		if l.list.h != 5*recentHeight || l.limit != 25*recentHeight || l.hit(l.list.x, l.list.y+l.list.h, 30) != 0 {
+			t.Fatal("only five rows should be visible or clickable", l)
+		}
+	}
+	a.welcome.selected = firstRecent + 4
+	a.welcomeEvent(event{kind: evKey, key: "Down"})
+	if l := a.welcomeLayout(); l.offset != recentHeight || a.welcome.selected != firstRecent+5 {
+		t.Fatal("keyboard did not reveal the sixth project", l)
+	}
+	a.welcomeEvent(event{kind: evWheel, dy: -100})
+	l := a.welcomeLayout()
+	if l.offset != l.limit || l.hit(l.list.x, l.list.y+l.list.h-1, 30) != firstRecent+29 {
+		t.Fatal("last project unreachable", l)
+	}
+}
+
 func TestWelcomeControls(t *testing.T) {
 	a := scrollApp()
 	a.w, a.h = 860, 620
@@ -166,7 +196,7 @@ func TestWelcomeControls(t *testing.T) {
 		}
 	}
 	l := a.welcomeLayout()
-	if l.limit != 0 || l.button.x+l.button.w >= l.divider.x || l.list.x <= l.divider.x {
+	if l.limit != 5*recentHeight || l.button.x+l.button.w >= l.divider.x || l.list.x <= l.divider.x {
 		t.Fatal(l)
 	}
 	click := func(b box, dy int) int {

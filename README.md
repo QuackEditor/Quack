@@ -21,7 +21,7 @@ https://github.com/user-attachments/assets/08f57ffc-0c55-495e-b64b-bda33341d797
   36-second tour · 1080p · 60 fps · Unmute for sound
 </p>
 
-Run `qe .` to open the current folder and get your terminal prompt back. In the [source build](docs/guide.md#build-and-run), run `qe` to choose a folder or reopen one of your ten most recent projects, including SSH folders.
+Run `qe .` to open the current folder and get your terminal prompt back. In the [source build](docs/guide.md#build-and-run), run `qe` to choose a folder or reopen one of your 30 most recent projects, including SSH folders.
 
 Click a file to preview it and start typing to keep the tab.
 Close the window whenever you like. Your tabs, scroll positions and unsaved edits come back when you reopen the folder.

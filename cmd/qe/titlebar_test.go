@@ -43,6 +43,7 @@ func TestMacSidebar(t *testing.T) {
 	a.Width, a.h = 150, 500
 	a.mouse(event{kind: evDown, x: 110, y: 21, button: 1})
 	a.mouse(event{kind: evDown, x: a.w - 24, y: 21, button: 1})
+	a.mouse(event{kind: evUp, x: a.w - logoWidth - 1, y: 21, button: 1})
 	if a.focus != "code" || a.drag != "" || a.pressed != noButton {
 		t.Fatal("title bar entered search or pressed a button")
 	}
@@ -73,6 +74,68 @@ func TestMacSidebar(t *testing.T) {
 	a.mouse(event{kind: evDown, button: 3, x: 40, y: 96})
 	if a.treeMenu == nil || a.treeMenu.item.name != "first.go" {
 		t.Fatal("wrong file under the search row")
+	}
+}
+
+func TestLogoClickAndDrag(t *testing.T) {
+	for _, style := range []frameStyle{customFrame, macFrame, systemFrame} {
+		a := scrollApp()
+		a.win = &window{style: style, layoutScale: 1}
+		b := a.logoArea()
+		x, y := b.x+b.w/2, b.h/2
+		mouse := func(kind, button, dx, dy int) {
+			a.mouse(event{kind: kind, button: button, x: x + dx, y: y + dy})
+		}
+		mouse(evMouse, 0, 0, 0)
+		if a.win.cursor != cursorHand {
+			t.Fatal("missing clickable logo cursor", style)
+		}
+		mouse(evDown, 3, 0, 0)
+		mouse(evUp, 3, 0, 0)
+		mouse(evDown, 1, 0, 0)
+		mouse(evUp, 1, 0, b.h)
+		for _, offset := range [][2]int{{4, 0}, {0, -4}, {60, 50}} {
+			mouse(evDown, 1, 0, 0)
+			mouse(evMouse, 0, offset[0], offset[1])
+			if a.drag != "window" {
+				t.Fatal("logo drag did not start a window move", style, offset)
+			}
+			mouse(evMouse, 0, 0, 0)
+			mouse(evUp, 1, 0, 0)
+		}
+		mouse(evDown, 1, 0, 0)
+		mouse(evMouse, 0, 2, -1)
+		if a.closeProject || a.quit || a.focus == "search" || a.pressed != noButton {
+			t.Fatal("press, drag or release outside activated the logo", style)
+		}
+		mouse(evUp, 1, 2, -1)
+		if !a.closeProject || a.quit || a.drag != "" {
+			t.Fatal("logo click should return to welcome on release", style)
+		}
+	}
+}
+
+func TestLogoRespectsDialogs(t *testing.T) {
+	a := scrollApp()
+	click := func() {
+		for _, kind := range []int{evDown, evUp} {
+			a.mouse(event{kind: kind, x: 25, y: 21, button: 1})
+		}
+	}
+	a.dialog = "close"
+	click()
+	if a.closeProject || a.dialog != "close" {
+		t.Fatal("clicked through a confirmation")
+	}
+	a.dialog = ""
+	a.settings = &settingsPage{open: true}
+	click()
+	if a.closeProject || a.settings.open {
+		t.Fatal("first click should dismiss the font menu")
+	}
+	click()
+	if !a.closeProject {
+		t.Fatal("logo unavailable in settings")
 	}
 }
 

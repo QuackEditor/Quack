@@ -6,10 +6,10 @@ QuEdit is a small Go code editor for [Linux, macOS, Windows, FreeBSD, NetBSD and
 
 The editor and its tests live in [cmd/qe](../cmd/qe). On Linux, run `make` to build `./qe` and the optional [language server helper](#language-servers) `./qe-lsp`. Use `make qe` to build just the editor or `go run ./cmd/qe .` to open the current folder directly.
 
-For a Linux build, use Go 1.21 or newer with cgo, a C compiler, pkg-config, SDL2, X11, Xext, XInput, HarfBuzz and FreeType development headers, OpenGL 3.3 and ripgrep. On Ubuntu with Go already installed, the build and run commands are
+For a Linux build, use Go 1.21 or newer with cgo, a C compiler, pkg-config, SDL2, Wayland client, X11, Xext, XInput, HarfBuzz and FreeType development headers, OpenGL 3.3 and ripgrep. On Ubuntu with Go already installed, the build and run commands are
 
 ```sh
-sudo apt install build-essential pkg-config libsdl2-dev libgl-dev libx11-dev libxext-dev libxi-dev ripgrep xdg-utils \
+sudo apt install build-essential pkg-config libsdl2-dev libwayland-dev libgl-dev libx11-dev libxext-dev libxi-dev ripgrep xdg-utils \
   libharfbuzz-dev libfreetype-dev fonts-noto-color-emoji fonts-firacode fonts-dejavu-core fontconfig libglib2.0-bin
 make
 ./qe
@@ -19,6 +19,8 @@ make
 ```
 
 Run `qe` to see the welcome screen. Click **Open folder** or press `Ctrl+O` (`⌘O` on macOS) to choose a folder. On Linux and the BSDs, QuEdit uses Zenity or KDialog when available and falls back to the system picker through the XDG desktop portal. Windows and macOS use their built-in dialogs. Use `qe .` to open the current folder directly.
+
+Click the duck in the title bar to close the current project and return to the welcome screen in the same window. QuEdit keeps your tabs and unsaved edits for next time. Drag the duck to move the window.
 
 The welcome pond uses your theme. It pauses when QuEdit loses focus, a dialog opens or you leave it idle for 15 seconds. Move the pointer or press a key to resume. On detected software renderers, the pond stays still. Opening a file or folder directly skips the pond entirely.
 

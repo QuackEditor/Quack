@@ -4,7 +4,7 @@ package main
 #cgo pkg-config: sdl2
 #cgo linux freebsd netbsd openbsd pkg-config: gl xext
 #cgo freebsd netbsd openbsd pkg-config: x11
-#cgo linux pkg-config: xi
+#cgo linux pkg-config: xi wayland-client
 #cgo darwin LDFLAGS: -framework OpenGL -framework AppKit
 #cgo windows LDFLAGS: -lopengl32 -lcomctl32 -ldwmapi -lninput
 #define SDL_MAIN_HANDLED
@@ -75,7 +75,7 @@ static int initVideo(void) {
 
 // SDL keeps this callback and its data for the lifetime of the window.
 // Coordinates here are SDL window units, independent of the GL drawable.
-typedef struct { SDL_Rect drag, logo, side, arrow; int edge; Corners corners; } Frame;
+typedef struct { SDL_Rect drag, side, arrow; int edge; Corners corners; } Frame;
 static SDL_HitTestResult SDLCALL frameHit(SDL_Window *win, const SDL_Point *p, void *data) {
  const Frame *f = data;
  Uint32 flags = SDL_GetWindowFlags(win);
@@ -94,7 +94,7 @@ static SDL_HitTestResult SDLCALL frameHit(SDL_Window *win, const SDL_Point *p, v
   if (p->x < f->edge) return SDL_HITTEST_RESIZE_LEFT;
   if (p->x >= w-f->edge) return SDL_HITTEST_RESIZE_RIGHT;
  }
- return SDL_PointInRect(p, &f->drag) || SDL_PointInRect(p, &f->logo) || SDL_PointInRect(p, &f->side)
+ return SDL_PointInRect(p, &f->drag) || SDL_PointInRect(p, &f->side)
      ? SDL_HITTEST_DRAGGABLE : SDL_HITTEST_NORMAL;
 }
 static Frame *installFrame(SDL_Window *win, int edge) {
@@ -108,6 +108,8 @@ static Frame *installFrame(SDL_Window *win, int edge) {
  SDL_SetWindowBordered(win,SDL_TRUE);
  return NULL;
 }
+
+#include "window_wayland.h"
 
 // SDL_Event is a C union. Convert only events used by the desktop adapter.
 typedef struct {int kind,x,y,button,clicks,mod,continuous; SDL_HitTestResult hit; Uint32 wheelTime; float scrollX, scrollY; char text[64]; uintptr_t file;} Input;
@@ -212,6 +214,7 @@ type window struct {
 	traceScroll             bool
 	scrollClock             scrollClock
 	x11                     *C.QEX11
+	wayland                 *C.QEWayland
 	portalParent            string
 	context                 C.SDL_GLContext
 	program, pondProgram    C.GLuint
@@ -382,18 +385,43 @@ func (w *window) layoutTitleBar(height int) {
 	}
 }
 
-func (w *window) setFrameAreas(area, logo, side, arrow box) {
+func (w *window) setFrameAreas(area, side, arrow box) {
 	if w.frame != nil {
 		rect := func(b box) C.SDL_Rect {
 			b = w.layoutScale.rect(b)
 			return C.SDL_Rect{x: C.int(b.x), y: C.int(b.y), w: C.int(b.w), h: C.int(b.h)}
 		}
 		w.frame.drag = rect(area)
-		w.frame.logo = rect(logo)
 		w.frame.side = rect(side)
 		w.frame.arrow = rect(arrow)
 	}
 }
+
+func (w *window) moveWithPointer(x, y int) bool {
+	if w == nil || w.handle == nil {
+		return false
+	}
+	if C.SDL_GetWindowFlags(w.handle)&C.SDL_WINDOW_FULLSCREEN != 0 {
+		return true
+	}
+	w.pointer(cursorArrow)
+	if w.wayland != nil {
+		C.moveWayland(w.handle, w.wayland)
+		return true
+	}
+	x, y = w.layoutScale.px(x), w.layoutScale.px(y)
+	if moved := C.moveWindowX11(w.handle, C.int(x), C.int(y)); moved >= 0 {
+		return moved != 0
+	}
+	if w.maximized() {
+		C.SDL_RestoreWindow(w.handle)
+	}
+	var mx, my C.int
+	C.SDL_GetGlobalMouseState(&mx, &my)
+	C.SDL_SetWindowPosition(w.handle, mx-C.int(x), my-C.int(y))
+	return false
+}
+
 func (w *window) maximized() bool {
 	return C.SDL_GetWindowFlags(w.handle)&(C.SDL_WINDOW_MAXIMIZED|C.SDL_WINDOW_FULLSCREEN) != 0
 }
@@ -501,6 +529,7 @@ func (w *window) size() (int, int) {
 	return int(math.Ceil(float64(x) / float64(w.layoutScale))), int(math.Ceil(float64(y) / float64(w.layoutScale)))
 }
 func (w *window) close() {
+	C.removeWayland(w.wayland)
 	C.removeTouchpad(w.touchpad)
 	C.removeX11(w.x11)
 	C.SDL_StopTextInput()
@@ -549,6 +578,12 @@ func displayBounds(display C.int) box {
 	return box{int(area.x), int(area.y), int(area.w), int(area.h)}
 }
 
+func (w *window) setTitle(title string) {
+	label := C.CString(title)
+	C.SDL_SetWindowTitle(w.handle, label)
+	C.free(unsafe.Pointer(label))
+}
+
 func (w *window) showProject(s *session) {
 	if w.pondProgram != 0 {
 		C.glDeleteProgram(w.pondProgram)
@@ -556,9 +591,7 @@ func (w *window) showProject(s *session) {
 		C.glDeleteBuffers(1, &buffer)
 		w.pondProgram = 0
 	}
-	label := C.CString(s.title())
-	C.SDL_SetWindowTitle(w.handle, label)
-	C.free(unsafe.Pointer(label))
+	w.setTitle(s.title())
 	if w.maximized() {
 		return
 	}
@@ -664,10 +697,8 @@ func newWindow(title string, saved windowGeometry, maximized, fullscreen, welcom
 		startup(w.touchpadSource)
 	}
 	w.x11 = C.installX11(win, C._Bool(welcome))
-	if welcome && driver == "x11" {
-		if id := C.x11WindowID(win); id != 0 {
-			w.portalParent = fmt.Sprintf("x11:%x", id)
-		}
+	if driver == "wayland" {
+		w.wayland = C.observeWayland(win, w.frame)
 	}
 	w.updateCorners()
 	if driver == "x11" || driver == "cocoa" || alpha {
@@ -691,22 +722,29 @@ func newWindow(title string, saved windowGeometry, maximized, fullscreen, welcom
 		return nil, err
 	}
 	if welcome {
-		// A driver that can't draw the illustration can still open projects.
-		pond, err := linkProgram(pondVertex, pondFragment)
-		if err != nil {
-			fmt.Fprintln(os.Stderr, "qe: welcome illustration:", err)
-		} else {
-			w.pondProgram = pond
-			var vbo C.GLuint
-			C.glGenBuffers(1, &vbo)
-			w.pondBuffer = vbo
-			s := C.CString("screen")
-			w.pondScreen = C.glGetUniformLocation(w.pondProgram, s)
-			C.free(unsafe.Pointer(s))
-		}
+		w.initWelcome()
 	}
 	startup("shaders")
 	return w, nil
+}
+
+func (w *window) initWelcome() {
+	if id := C.x11WindowID(w.handle); id != 0 {
+		w.portalParent = fmt.Sprintf("x11:%x", id)
+	}
+	// A driver that can't draw the illustration can still open projects.
+	pond, err := linkProgram(pondVertex, pondFragment)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "qe: welcome illustration:", err)
+	} else {
+		w.pondProgram = pond
+		var vbo C.GLuint
+		C.glGenBuffers(1, &vbo)
+		w.pondBuffer = vbo
+		s := C.CString("screen")
+		w.pondScreen = C.glGetUniformLocation(w.pondProgram, s)
+		C.free(unsafe.Pointer(s))
+	}
 }
 
 const vertexShader = `#version 330 core

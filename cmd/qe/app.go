@@ -82,10 +82,12 @@ type app struct {
 	gesture                    scrollGesture
 	cadence                    wheelCadence
 	grab, dragButton           int
+	logoX, logoY               int
 	notice                     string
 	noticeIcon                 symbol
 	until, checkpoint          time.Time
 	paint, quit, focused       bool
+	closeProject               bool
 	trace                      bool
 	suppressText               bool
 	hexHigh                    byte // first hex digit, waiting for its pair

@@ -95,23 +95,46 @@ func (a *app) popupOpen() bool {
 	return a.treeMenu != nil || a.picker != nil || a.status.menu || a.naming != nil || a.gotoOpen()
 }
 
-// SDL handles the draggable title regions before it delivers a mouse event.
+// Keep the logo out of SDL's drag regions so we see both press and release.
 func (a *app) setDragArea(area box) {
 	var side, arrow box
-	logo := a.logoArea()
 	if a.frameStyle() == macFrame && a.settings == nil {
 		left := a.titleInset()
 		side = box{left, 0, max(0, a.Width-left-splitGrab), area.h}
 	}
 	if a.popupOpen() {
-		area, logo, side = box{}, box{}, box{}
+		area, side = box{}, box{}
 	}
 	if a.settings != nil && a.pageScroll().limit() > 0 {
 		// Keep the Settings arrow clickable inside the diagonal grip.
 		// The outer three pixels still resize the window.
 		arrow = box{a.w - scrollW, a.h - scrollArrowH, scrollW - 3, scrollArrowH - 3}
 	}
-	a.win.setFrameAreas(area, logo, side, arrow)
+	a.win.setFrameAreas(area, side, arrow)
+}
+
+func (a *app) logoMouse(e event) {
+	moved := max(abs(e.x-a.logoX), abs(e.y-a.logoY)) >= 4
+	switch e.kind {
+	case evMouse:
+		if a.drag == "logo" && !moved {
+			return
+		}
+		a.drag = "window"
+		if a.win.moveWithPointer(a.logoX, a.logoY) {
+			// The window manager takes the release as well.
+			a.drag = ""
+		}
+	case evUp:
+		if e.button != a.dragButton {
+			return
+		}
+		click := a.drag == "logo" && !moved && a.logoArea().has(e.x, e.y)
+		a.drag = ""
+		if click && !a.popupOpen() && !a.confirming() {
+			a.closeProject = true
+		}
+	}
 }
 
 type barButton int

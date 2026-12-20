@@ -251,6 +251,10 @@ func (a *app) blurSearch() {
 }
 
 func (a *app) mouse(e event) {
+	if a.drag == "logo" || a.drag == "window" {
+		a.logoMouse(e)
+		return
+	}
 	if a.lsp != nil && a.hoverMouse(e) {
 		return
 	}
@@ -393,7 +397,13 @@ func (a *app) mouse(e event) {
 		a.dragUnit = dragChars
 		quick := a.quickClick
 		a.quickClick = ""
-		if a.settings == nil && (a.logoArea().has(x, y) || x < a.Width-splitGrab && y < searchRow.y) {
+		if a.logoArea().has(x, y) && !a.popupOpen() {
+			if e.button == 1 && !a.confirming() {
+				a.drag, a.logoX, a.logoY = "logo", x, y
+			}
+			return
+		}
+		if a.settings == nil && x < a.Width-splitGrab && y < searchRow.y {
 			return
 		}
 		// Quick Open hides its results on the first click. Don't send
@@ -436,7 +446,9 @@ func (a *app) mouse(e event) {
 			icon = e.resizeCursor
 		case a.drag == "split" || abs(x-a.Width) <= splitGrab:
 			icon = cursorWE
-		case a.logoArea().has(x, y) || a.strip.drag.has(x, y):
+		case a.logoArea().has(x, y) && !a.confirming():
+			icon = cursorHand
+		case a.strip.drag.has(x, y):
 			icon = cursorArrow
 		case a.clearBox().has(x, y):
 			icon = cursorHand

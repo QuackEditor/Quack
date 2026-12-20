@@ -14,8 +14,9 @@ func TestLogoDragAndSearch(t *testing.T) {
 	a := scrollApp()
 	a.focus = "code"
 	a.mouse(event{kind: evDown, x: logoWidth - 1, y: bar / 2, button: 1})
-	if a.focus != "code" || a.drag != "" {
-		t.Fatal("logo click entered search")
+	a.mouse(event{kind: evUp, x: logoWidth, y: bar / 2, button: 1})
+	if a.focus != "code" || a.drag != "" || a.closeProject {
+		t.Fatal("release over search should cancel the logo click")
 	}
 	a.settings = &settingsPage{}
 	if a.settingsHit(logoWidth-1, bar/2) != 0 || a.settingsHit(logoWidth, bar/2) != backToEditor {

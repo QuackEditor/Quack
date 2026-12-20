@@ -86,24 +86,16 @@ func run(ready *os.File) error {
 		}
 		s, file = result.session, result.file
 	}
-	defer func() {
+	a, e := newApp(s, file, *maximized, *fullscreen)
+	if e != nil {
 		if s.root != "" {
 			s.close()
 		}
-	}()
-	a, e := newApp(s, file, *maximized, *fullscreen)
-	if e != nil {
 		return e
 	}
 	win := a.win
 	defer win.close()
 	defer a.textRuns.close()
-	defer a.git.stop()
-	defer a.changes.stop()
-	defer a.minimap.stop()
-	defer a.stopLSP()
-	defer a.cancelScan()
-	a.git.requested = true
 	a.trace = *trace
 	a.render()
 	traceStart = time.Time{}
@@ -113,14 +105,34 @@ func run(ready *os.File) error {
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, syscall.SIGTERM, os.Interrupt)
 	defer signal.Stop(stop)
-	if a.welcome != nil {
-		reportReady()
-		if !a.waitForProject(ctx, cancel, stop) {
+	for {
+		if a.welcome != nil {
+			reportReady()
+			if !a.waitForProject(ctx, cancel, stop) {
+				return nil
+			}
+			a.render()
+		}
+		a.runProject(stop, reportReady)
+		if a.quit {
 			return nil
 		}
-		s = a.session
+		a = a.returnToWelcome()
 		a.render()
 	}
+}
+
+// Release the project lock and its workers before the welcome screen can
+// offer the same folder again. The window and renderer live across projects.
+func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
+	s, win := a.session, a.win
+	defer s.close()
+	defer a.git.stop()
+	defer a.changes.stop()
+	defer a.minimap.stop()
+	defer a.stopLSP()
+	defer a.cancelScan()
+	a.git.requested = true
 	if stopListening, err := s.listenForRaise(postRaise); err == nil {
 		defer stopListening()
 	} else {
@@ -145,7 +157,7 @@ func run(ready *os.File) error {
 			}
 		default:
 		}
-		if a.quit && a.saving == nil && a.copying == nil && a.moving == nil && !a.trashing() {
+		if (a.quit || a.closeProject) && a.saving == nil && a.copying == nil && a.moving == nil && !a.trashing() {
 			if a.cancel != nil {
 				a.cancel()
 			}
@@ -154,9 +166,9 @@ func run(ready *os.File) error {
 				if recentSaved != nil {
 					<-recentSaved
 				}
-				return nil
+				return
 			}
-			a.quit = false
+			a.quit, a.closeProject = false, false
 		}
 		now = time.Now()
 		timeout := a.inputTimeout(win.scrollClock.timeout(a.wait(), now), now)
@@ -231,7 +243,7 @@ func run(ready *os.File) error {
 				}
 				a.mouse(ev)
 			}
-			if a.quit {
+			if a.quit || a.closeProject {
 				break
 			}
 		}
@@ -349,6 +361,30 @@ func (a *app) loadProject(file string) {
 	a.opened = time.Time{}
 }
 
+func initialApp(s *session) *app {
+	return &app{session: s, focus: "code", focused: true, treeSelect: -1, resultList: resultList{resultSelect: -1}}
+}
+
+func (a *app) loadWelcome() {
+	a.setFontBase(a.prefs.FontSize)
+	a.mx, a.my = -1, -1
+	a.welcome = newWelcome()
+}
+
+func (a *app) returnToWelcome() *app {
+	next := initialApp(&session{})
+	next.painter, next.prefs, next.trace, next.focused = a.painter, a.prefs, a.trace, a.focused
+	next.loadWelcome()
+	next.rows = nil
+	if a.settings == nil && next.Font != a.Font {
+		next.fonts()
+	}
+	next.win.pointer(cursorArrow)
+	next.win.setTitle(appName)
+	next.win.initWelcome()
+	return next
+}
+
 // SDL and GL stay on the locked main thread. The loader owns the session
 // until it hands it off, so the first directory scan overlaps driver startup.
 func newApp(s *session, file string, maximized, fullscreen bool) (*app, error) {
@@ -356,7 +392,7 @@ func newApp(s *session, file string, maximized, fullscreen bool) (*app, error) {
 	var fontErr error
 	loaded := make(chan *app, 1)
 	go func() {
-		a := &app{session: s, focus: "code", focused: true, treeSelect: -1, resultList: resultList{resultSelect: -1}}
+		a := initialApp(s)
 		var err error
 		a.prefs, err = loadPreferences()
 		if err != nil {
@@ -367,9 +403,7 @@ func newApp(s *session, file string, maximized, fullscreen bool) (*app, error) {
 			a.prefs.FontFile = ""
 		}
 		if s.root == "" {
-			a.setFontBase(a.prefs.FontSize)
-			a.mx, a.my = -1, -1
-			a.welcome = newWelcome()
+			a.loadWelcome()
 		} else {
 			a.loadProject(file)
 		}

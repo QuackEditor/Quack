@@ -13,6 +13,44 @@ static unsigned long x11WindowID(SDL_Window *win) {
     return 0;
 }
 
+// Hand off a drag that began as a normal SDL press. This keeps snapping
+// and dragging a maximized window under the window manager's control.
+static int moveWindowX11(SDL_Window *win, int x, int y) {
+#if defined(SDL_VIDEO_DRIVER_X11)
+    SDL_SysWMinfo info;
+    SDL_VERSION(&info.version);
+    if (SDL_GetWindowWMInfo(win, &info) && info.subsystem == SDL_SYSWM_X11) {
+        Display *d = info.info.x11.display;
+        Window window = info.info.x11.window, root = DefaultRootWindow(d);
+        // SDL can cache the global pointer across motion events on X11.
+        Window child;
+        int mx, my, wx, wy;
+        unsigned int buttons;
+        if (!XQueryPointer(d, window, &root, &child, &mx, &my, &wx, &wy, &buttons)) return 0;
+        Atom move = XInternAtom(d, "_NET_WM_MOVERESIZE", True);
+        if (!move || !(buttons & Button1Mask)) {
+            XMoveWindow(d, window, mx-x, my-y);
+            XFlush(d);
+            return 0;
+        }
+        int left, top;
+        SDL_GetWindowPosition(win, &left, &top);
+        XEvent e = {0};
+        e.xclient = (XClientMessageEvent){.type = ClientMessage, .window = window,
+            .message_type = move, .format = 32, .data.l = {left+x, top+y, 8, Button1, 1}};
+        XUngrabPointer(d, CurrentTime);
+        XSendEvent(d, root, False, SubstructureRedirectMask | SubstructureNotifyMask, &e);
+        XFlush(d);
+        // The WM receives the physical release. End SDL's implicit capture too.
+        e.xbutton = (XButtonEvent){.type = ButtonRelease, .display = d, .window = window,
+            .root = root, .button = Button1, .x = x, .y = y};
+        XPutBackEvent(d, &e);
+        return 1;
+    }
+#endif
+    return -1;
+}
+
 // Tell the window manager the user explicitly selected this window.
 // Otherwise Mutter can leave a minimized editor demanding attention.
 static void raiseProjectWindow(SDL_Window *win) {

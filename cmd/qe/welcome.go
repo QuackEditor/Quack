@@ -151,7 +151,7 @@ func (a *app) drawWelcome() {
 	w := a.welcome
 	l := a.welcomeLayout()
 	a.strip = a.welcomeBar()
-	a.win.setFrameAreas(a.strip.drag, box{}, box{}, box{})
+	a.win.setFrameAreas(a.strip.drag, box{}, box{})
 
 	hit := l.hit(a.mx, a.my, len(w.projects))
 	if w.pending != nil || a.dialog == "ssh" || a.drag == "recent" {

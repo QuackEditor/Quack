@@ -17,10 +17,12 @@ package main
 #ifdef __APPLE__
 #define GL_SILENCE_DEPRECATION
 #include <OpenGL/gl3.h>
+int hasMacBundleIcon(void);
 void layoutMacTitleBar(SDL_Window *win, int height);
 #define QE_CONTROL (KMOD_CTRL | KMOD_GUI)
 #else
 #include <SDL_opengl.h>
+static int hasMacBundleIcon(void) { return 0; }
 static void layoutMacTitleBar(SDL_Window *win, int height) {}
 #define QE_CONTROL KMOD_CTRL
 #endif
@@ -551,8 +553,11 @@ func newWindow(title string, saved windowGeometry, maximized, fullscreen, welcom
 	if driver == "cocoa" {
 		C.layoutMacTitleBar(win, C.int(factor.px(bar)))
 	}
-	img := appIcon(128)
-	C.setIcon(win, C.int(img.Rect.Dx()), unsafe.Pointer(&img.Pix[0]))
+	// On Cocoa, SDL_SetWindowIcon replaces the application's Dock icon.
+	if driver != "cocoa" || C.hasMacBundleIcon() == 0 {
+		img := appIcon(128)
+		C.setIcon(win, C.int(img.Rect.Dx()), unsafe.Pointer(&img.Pix[0]))
+	}
 	C.SDL_SetWindowMinimumSize(win, C.int(min(width, factor.px(540))), C.int(min(height, factor.px(300))))
 	startup("window")
 	if ctx == nil {

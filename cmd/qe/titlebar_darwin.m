@@ -4,6 +4,12 @@
 #include <SDL.h>
 #include <SDL_syswm.h>
 
+int hasMacBundleIcon(void) {
+    @autoreleasepool {
+        return [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleIconFile"] != nil;
+    }
+}
+
 void layoutMacTitleBar(SDL_Window *win, int height) {
     @autoreleasepool {
         SDL_SysWMinfo info;

@@ -8,6 +8,7 @@ import shutil
 import subprocess as sp
 import sys
 import tarfile
+import tempfile
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -69,6 +70,24 @@ def windows_dlls(exe, prefix, dest):
             shutil.copytree(directory, dest/"licenses"/directory.name, dirs_exist_ok=True)
 
 
+def mac_icon(resources):
+    # Stage an Icon Composer document with the same 1024px duck as the README.
+    # Xcode 26 generates both the layered icon and a flattened legacy icon.
+    with tempfile.TemporaryDirectory() as tmp:
+        work = Path(tmp).resolve()
+        icon = work / "qe.icon"
+        (icon / "Assets").mkdir(parents=True)
+        shutil.copyfile(Path(__file__).with_name("mac-icon.json"), icon / "icon.json")
+        shutil.copyfile("qe.png", icon / "Assets/qe.png")
+        sp.check_call(["xcrun", "actool", icon, "--compile", resources.resolve(),
+                       "--platform", "macosx", "--target-device", "mac", "--app-icon", "qe",
+                       "--minimum-deployment-target", "12.0", "--optimization", "space",
+                       "--output-partial-info-plist", work / "icon.plist"], stdin=sp.DEVNULL)
+        for name in ("Assets.car", "qe.icns"):
+            if not (resources / name).stat().st_size:
+                raise ValueError(f"Empty macOS icon resource: {name}")
+
+
 def mac_app(root, version):
     lib = Path(".mac-deps")
     contents = root / "Contents"
@@ -76,19 +95,14 @@ def mac_app(root, version):
     frameworks = contents / "Frameworks"
     resources.mkdir(parents=True)
     frameworks.mkdir()
+    mac_icon(resources)
     plist = dict(CFBundleExecutable="qe", CFBundleName="QuEdit", CFBundlePackageType="APPL",
-                 CFBundleIdentifier="org.quedit.qe", CFBundleVersion="1", CFBundleIconFile="qe",
+                 CFBundleIdentifier="org.quedit.qe", CFBundleVersion="1",
+                 CFBundleIconFile="qe", CFBundleIconName="qe",
                  NSHighResolutionCapable=True)
     if version:
         plist.update(CFBundleVersion=version, CFBundleShortVersionString=version)
     (contents/"Info.plist").write_bytes(plistlib.dumps(plist))
-    icons = Path("qe.iconset")
-    icons.mkdir(exist_ok=True)
-    for size in (16, 32, 128, 256, 512):
-        for factor, suffix in [(1, ""), (2, "@2x")]:
-            sp.check_call(["sips", "-Z", str(size*factor), "qe.png", "--out",
-                           icons/f"icon_{size}x{size}{suffix}.png"])
-    sp.check_call(["iconutil", "-c", "icns", icons, "-o", resources/"qe.icns"])
     shutil.copytree(lib/"licenses", resources/"licenses")
     for f in (lib / "lib").glob("*.dylib"):
         if not f.is_symlink():

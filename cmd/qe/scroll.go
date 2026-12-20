@@ -11,6 +11,37 @@ type position float64
 
 func (p position) pixels(stride int) int { return int(math.Round(float64(p) * float64(stride))) }
 
+// On composited X11 displays a successful swap interval request can still
+// leave swaps unthrottled. Keep accepting wheel input between display frames.
+type scrollClock struct {
+	interval time.Duration
+	next     time.Time
+}
+
+func (c *scrollClock) ready(now time.Time, scrolling bool) bool {
+	if !scrolling || c.interval == 0 {
+		c.next = time.Time{}
+		return true
+	}
+	if now.Before(c.next) {
+		return false
+	}
+	// Advance from the deadline so millisecond timer rounding doesn't
+	// accumulate. After a stall, resume without a burst of catch-up swaps.
+	if now.Sub(c.next) >= c.interval {
+		c.next = now
+	}
+	c.next = c.next.Add(c.interval)
+	return true
+}
+
+func (c *scrollClock) timeout(ms int, now time.Time) int {
+	if c.next.IsZero() {
+		return ms
+	}
+	return max(0, int((c.next.Sub(now)+time.Millisecond-1)/time.Millisecond))
+}
+
 const (
 	codePad      = 6
 	treePad      = 5

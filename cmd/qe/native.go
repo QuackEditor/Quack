@@ -210,6 +210,7 @@ type window struct {
 	lastScroll              string
 	scrollDX, scrollDY      float64
 	traceScroll             bool
+	scrollClock             scrollClock
 	x11                     *C.QEX11
 	portalParent            string
 	context                 C.SDL_GLContext
@@ -290,6 +291,9 @@ func (w *window) next(ms int) (event, bool) {
 		e.command = true
 	}
 	if e.kind == evWindow {
+		if e.button == C.SDL_WINDOWEVENT_DISPLAY_CHANGED {
+			w.updateRefreshRate()
+		}
 		if w.followMonitor {
 			w.updateDPI()
 		}
@@ -458,6 +462,18 @@ func (w *window) updateDPI() {
 		w.frame.edge = C.int(factor.px(4))
 	}
 	C.SDL_SetWindowMinimumSize(w.handle, C.int(factor.px(540)), C.int(factor.px(300)))
+}
+
+func (w *window) updateRefreshRate() {
+	if w.x11 == nil {
+		return
+	}
+	var mode C.SDL_DisplayMode
+	hz := 60
+	if C.SDL_GetCurrentDisplayMode(C.SDL_GetWindowDisplayIndex(w.handle), &mode) == 0 && mode.refresh_rate > 0 {
+		hz = int(mode.refresh_rate)
+	}
+	w.scrollClock = scrollClock{interval: time.Second / time.Duration(hz)}
 }
 
 func (w *window) rememberWindow(s *session) {
@@ -667,6 +683,7 @@ func newWindow(title string, saved windowGeometry, maximized, fullscreen, welcom
 		fmt.Fprintln(os.Stderr, "qe: software OpenGL driver:", w.renderer)
 	}
 	C.SDL_GL_SetSwapInterval(1)
+	w.updateRefreshRate()
 
 	C.SDL_StartTextInput()
 	startup("input")

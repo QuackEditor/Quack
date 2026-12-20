@@ -299,15 +299,17 @@ Drag the divider to resize the sidebar. A blue dot marks an unsaved tab. Project
 
 ### Language servers
 
-LSP is off by default. Put `qe-lsp` beside `qe` or on your `PATH`. Install the server you need separately and make sure QuEdit can find it on `PATH`. Use language servers only in trusted projects. Some servers run project build scripts or load plugins.
+LSP is off by default. Put `qe-lsp` beside `qe` or on your `PATH`. Install the server you need separately. Use language servers only in trusted projects. Some servers run project build scripts or load plugins.
 
 | Files | Server |
 | --- | --- |
 | Go | `gopls` |
-| TypeScript and JavaScript, including JSX and TSX | `typescript-language-server --stdio` with TypeScript, or `tsc --lsp --stdio` with TypeScript 7 or later if the first command is absent |
+| TypeScript and JavaScript, including JSX and TSX | TypeScript 7 or later in the project, or `typescript-language-server --stdio` for older versions |
 | Rust | `rust-analyzer` |
 | Python | `pyright-langserver --stdio` |
 | C and C++ | `clangd` |
+
+For TypeScript 7 or later, QuEdit uses Node.js to run the project's own `node_modules/typescript/bin/tsc --lsp --stdio`. Open the folder containing `node_modules` as the project. Without that local installation, QuEdit looks for `typescript-language-server` and then `tsc` on `PATH`. The latter needs TypeScript 7 or later. Make sure Node.js and any external servers you use are on the editor's `PATH`, which can differ from your shell's when launched from the desktop.
 
 Open the local project folder, then choose **Enable LSP** in Settings or the command palette (`Ctrl+Shift+P`). Put the cursor on a symbol and run either command from the palette.
 

@@ -8,12 +8,42 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"qe/internal/lspbridge"
 )
+
+func TestProjectTypeScript(t *testing.T) {
+	p := project{root: t.TempDir()}
+	bin := filepath.Join(p.root, "node_modules", "typescript", "bin")
+	if err := os.MkdirAll(bin, 0755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	launcher := filepath.Join(bin, "tsc")
+	for _, file := range []string{"tsc", "typescript-language-server", "typescript-language-server.exe"} {
+		if err := os.WriteFile(filepath.Join(bin, file), nil, 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, version := range []string{"6.0.3", "7.1.2"} {
+		data := fmt.Sprintf(`{"name":"typescript","version":%q}`, version)
+		if err := os.WriteFile(filepath.Join(bin, "..", "package.json"), []byte(data), 0644); err != nil {
+			t.Fatal(err)
+		}
+		lang, command, args := p.languageFor("src/view.tsx")
+		want, flags := "typescript-language-server", []string{"--stdio"}
+		if version == "7.1.2" {
+			want, flags = "node", []string{launcher, "--lsp", "--stdio"}
+		}
+		if lang != "typescriptreact" || command != want || !slices.Equal(args, flags) {
+			t.Fatal(version, lang, command, args)
+		}
+	}
+}
 
 func TestLocationsAndHover(t *testing.T) {
 	root := t.TempDir()

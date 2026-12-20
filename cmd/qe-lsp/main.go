@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -18,7 +19,7 @@ import (
 	"qe/internal/lspbridge"
 )
 
-func languageFor(name string) (language, command string, args []string) {
+func (p *project) languageFor(name string) (language, command string, args []string) {
 	switch strings.ToLower(filepath.Ext(name)) {
 	case ".go":
 		return "go", "gopls", nil
@@ -41,12 +42,37 @@ func languageFor(name string) (language, command string, args []string) {
 	default:
 		return "", "", nil
 	}
+	// TypeScript 7 ships its own LSP server. Prefer the project's version
+	// over a global bridge that expects the old tsserver.js API.
+	if tsc := localTypeScript(p.root); tsc != "" {
+		return language, "node", []string{tsc, "--lsp", "--stdio"}
+	}
 	if _, err := exec.LookPath("typescript-language-server"); err != nil {
 		if _, err := exec.LookPath("tsc"); err == nil {
 			return language, "tsc", []string{"--lsp", "--stdio"}
 		}
 	}
 	return language, "typescript-language-server", []string{"--stdio"}
+}
+
+func localTypeScript(root string) string {
+	dir := filepath.Join(root, "node_modules", "typescript")
+	data, err := os.ReadFile(filepath.Join(dir, "package.json"))
+	var pkg struct{ Name, Version string }
+	if err != nil || json.Unmarshal(data, &pkg) != nil || pkg.Name != "typescript" {
+		return ""
+	}
+	major, _, _ := strings.Cut(pkg.Version, ".")
+	if v, err := strconv.Atoi(major); err != nil || v < 7 {
+		return ""
+	}
+	// Use the package's launcher so it resolves the correct platform
+	// binary on every OS, including Windows without a shell shim.
+	launcher := filepath.Join(dir, "bin", "tsc")
+	if info, err := os.Stat(launcher); err != nil || !info.Mode().IsRegular() {
+		return ""
+	}
+	return launcher
 }
 
 type project struct {
@@ -68,7 +94,7 @@ func (p *project) query(ctx context.Context, q lspbridge.Request) (r lspbridge.R
 	if q.Action != lspbridge.Definition && q.Action != lspbridge.Hover {
 		return r, errors.New("unsupported action")
 	}
-	language, command, args := languageFor(q.Name)
+	language, command, args := p.languageFor(q.Name)
 	if command == "" {
 		return r, errors.New("no language server configured for this file type")
 	}
@@ -78,6 +104,9 @@ func (p *project) query(ctx context.Context, q lspbridge.Request) (r lspbridge.R
 		folder := map[string]string{"uri": fileURI(p.root), "name": filepath.Base(p.root)}
 		p.active, err = startServer(command, args, folder)
 		if err != nil {
+			if command == "typescript-language-server" && errors.Is(err, exec.ErrNotFound) {
+				return r, errors.New("install TypeScript 7 in the project or add typescript-language-server to PATH")
+			}
 			return r, fmt.Errorf("cannot start %s · check PATH", command)
 		}
 	}

@@ -200,6 +200,9 @@ func (a *app) drawTab(b tabArea, hover bool) {
 		base, tint, text = a.hover, a.fg.opacity(23), a.fg
 	}
 	a.tabShape(b.box, base, tint, selected)
+	if t.Pinned {
+		a.rounded(box{b.x + b.w/2 - 9, b.y + 2, 18, 3}, 1, a.blue)
+	}
 	close := b.closeBox()
 	cx := close.x + close.w/2
 	if hover && close.has(a.mx, a.my) {

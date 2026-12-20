@@ -68,7 +68,14 @@ const (
 	copyOriginal
 	skipMatch
 	replaceSelection
+	pickerChoice
 	findHex
+	recentCommands
+	toggleLastTab
+	pinTab
+	jumpHistory
+	switchTest
+	completeWord
 	allMatches
 	growSelection
 	shrinkSelection
@@ -179,6 +186,12 @@ var commands = []command{
 	{"Select to Next Subword", "Right", ctrl | alt | shift, subSelectRight},
 	{"Convert Indentation to Tabs", "", 0, toTabs},
 	{"Convert Indentation to Spaces", "", 0, toSpaces},
+	{"Recent Commands", "", 0, recentCommands},
+	{"Switch to Last Used Tab", "Q", alt, toggleLastTab},
+	{"Pin or Unpin Tab", "", 0, pinTab},
+	{"Search Jump History", "", 0, jumpHistory},
+	{"Switch Between Source and Test", "", 0, switchTest},
+	{"Complete Nearby Word", "Space", ctrl, completeWord},
 }
 
 func (c command) event() event {
@@ -199,10 +212,10 @@ func (c command) available(d *document) bool {
 			return d != nil && !d.binary()
 		}
 		return d != nil
-	case lastEdit, unsavedTabs, changedFiles, pickGitFile, reopenTab, goBack, goForward, nextResult, prevResult, tabNumber, openCopied,
+	case recentCommands, toggleLastTab, jumpHistory, lastEdit, unsavedTabs, changedFiles, pickGitFile, reopenTab, goBack, goForward, nextResult, prevResult, tabNumber, openCopied,
 		newFile, newFolder, nextMatchingFile, prevMatchingFile, copyMatches, nextChangedFile, prevChangedFile:
 		return true
-	case nextFind, prevFind, keepTab, revealFile, copyLocation, swapEnds, openFolder, copyPath, closeSaved:
+	case pinTab, nextFind, prevFind, keepTab, revealFile, copyLocation, swapEnds, openFolder, copyPath, closeSaved:
 		return d != nil
 	default:
 		return d != nil && !d.binary()
@@ -280,6 +293,18 @@ func (a *app) runCommand(c command) {
 		}
 		d.lastType = time.Time{}
 		a.reveal()
+	case recentCommands:
+		a.recentCommands()
+	case toggleLastTab:
+		a.lastUsedTab()
+	case pinTab:
+		a.pinTab()
+	case jumpHistory:
+		a.pickJump()
+	case switchTest:
+		a.switchTest()
+	case completeWord:
+		a.completeWord()
 	case tabNumber:
 		n, _ := strconv.Atoi(c.key)
 		a.switchTab(n - 1)

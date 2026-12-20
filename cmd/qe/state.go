@@ -216,6 +216,7 @@ func atomicWrite(path string, mode os.FileMode, write func(io.Writer) error, bef
 }
 
 type tab struct {
+	Pinned           bool `json:",omitempty"`
 	Name             string
 	Preview          bool `json:",omitempty"`
 	Binary           bool `json:",omitempty"`

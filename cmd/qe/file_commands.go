@@ -69,7 +69,7 @@ func (a *app) closeSavedTabs() {
 	active := a.current()
 	keep := a.Tabs[:0]
 	for _, t := range a.Tabs {
-		if t == active || t.dirty() || a.busy(t) {
+		if t == active || t.Pinned || t.dirty() || a.busy(t) {
 			if t == active {
 				a.Active = len(keep)
 			}

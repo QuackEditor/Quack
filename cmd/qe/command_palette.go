@@ -1,11 +1,13 @@
 package main
 
 import (
+	"sort"
 	"strconv"
 	"strings"
 )
 
 type commandPalette struct {
+	choose        func(int)
 	field         input
 	hint          string
 	profile       string
@@ -42,6 +44,9 @@ func (a *app) openCommands() {
 	}
 	if a.prefs.customKeys() {
 		p.all = append(p.all, command{"Refresh Files", "R", ctrl, existingKey})
+	}
+	if len(a.usage.count) > 0 {
+		sort.SliceStable(p.all, func(i, j int) bool { return max(1, a.usage.count[p.all[i]]) > max(1, a.usage.count[p.all[j]]) })
 	}
 	for i, t := range a.Tabs {
 		n := strconv.Itoa(i + 1)
@@ -82,7 +87,7 @@ func (p *commandPalette) filter() {
 	byKey := strings.Contains(keyQuery, "+") || strings.HasPrefix(keyQuery, "f") || p.profile == vimMode && keyQuery != ""
 	for _, c := range p.all {
 		name := strings.ToLower(c.name)
-		if byKey && c.key != "" {
+		if byKey && c.key != "" && c.id != pickerChoice {
 			shortcut := strings.ReplaceAll(strings.ToLower(profileShortcut(p.profile, c.shortcut())), " ", "")
 			if shortcut == keyQuery {
 				exact = append(exact, c)
@@ -94,6 +99,8 @@ func (p *commandPalette) filter() {
 			}
 		}
 		switch {
+		case name == q:
+			exact = append(exact, c)
 		case strings.HasPrefix(name, q):
 			p.matches = append(p.matches, c)
 		case strings.Contains(name, q):
@@ -120,6 +127,12 @@ func (a *app) finishCommands(run bool) {
 		if c.id != newFile && c.id != newFolder {
 			a.focus = "code"
 		}
+		if p.choose != nil {
+			i, _ := strconv.Atoi(c.key)
+			p.choose(i)
+			return
+		}
+		a.usedCommand(c)
 		a.runCommand(c)
 	}
 }
@@ -229,6 +242,9 @@ func (a *app) paletteMouse(e event) {
 }
 
 func (c command) shortcut() string {
+	if c.id == pickerChoice {
+		return ""
+	}
 	if c.id == tabNumber && !isTabNumber(c.key) {
 		return ""
 	}

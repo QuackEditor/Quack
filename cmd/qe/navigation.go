@@ -13,6 +13,7 @@ type location struct {
 }
 type locations []location
 type navigation struct {
+	previous              string
 	back, forward, closed locations
 	lastEdit              location
 }
@@ -41,6 +42,9 @@ func (l *locations) pop() location {
 }
 
 func (nav *navigation) rename(old, next string) {
+	if withinEntry(nav.previous, old) {
+		nav.previous = next + nav.previous[len(old):]
+	}
 	if withinEntry(nav.lastEdit.name, old) {
 		nav.lastEdit.name = next + nav.lastEdit.name[len(old):]
 	}

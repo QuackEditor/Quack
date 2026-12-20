@@ -23,6 +23,7 @@ type entry struct {
 }
 
 type app struct {
+	usage commandUsage
 	block boxSelection
 	*session
 	*painter
@@ -192,7 +193,7 @@ func (a *app) openMode(name string, preview bool) {
 			a.activate(i)
 			return
 		}
-		if preview && t.Preview && !t.dirty() && !a.busy(t) {
+		if preview && t.Preview && !t.Pinned && !t.dirty() && !a.busy(t) {
 			slot = i
 		}
 	}
@@ -252,6 +253,9 @@ func (a *app) showTab(i int) {
 	a.drag = ""
 	if i < 0 || i >= len(a.Tabs) {
 		return
+	}
+	if old := a.current(); old != nil && old != a.Tabs[i] {
+		a.nav.previous = old.Name
 	}
 	a.Active = i
 	a.tabRow.follow = true

@@ -48,6 +48,7 @@ func (a *app) sidebarTrack(s scrollList) box {
 // Retain the actual tab or hunk so a layout or document change between
 // press and release cannot accidentally activate a different target.
 type editorLink struct {
+	history     historyHit
 	restore     commandID
 	close, open *tab
 	hunk        *gitHunk
@@ -59,6 +60,10 @@ func (a *app) releaseLink(x, y int) {
 	a.link = editorLink{}
 	a.paint = true
 	switch {
+	case link.history.commit != nil:
+		if i := a.historyAt(x, y); i >= 0 && link.history == a.historyTarget(i, x) {
+			a.chooseHistory(i, link.history.ref, link.history.hash)
+		}
 	case link.clear:
 		if a.clearBox().has(x, y) {
 			a.clearSearch()
@@ -266,6 +271,9 @@ func (a *app) blurSearch() {
 }
 
 func (a *app) mouse(e event) {
+	if a.checkout != nil && a.gitJob != nil {
+		return
+	}
 	if a.drag == "logo" || a.drag == "window" {
 		a.logoMouse(e)
 		return
@@ -481,6 +489,8 @@ func (a *app) mouse(e event) {
 			icon = cursorText
 		case region == editorMinimap || region == editorScrollbar || x < a.Width && a.sidebarTrack(a.sidebarAt(y).scrollList).has(x, y):
 			icon = cursorArrow
+		case a.history != nil && a.historyAt(x, y) >= 0:
+			icon = cursorHand
 		case hit != nil || region == editorHexOpen:
 			icon = cursorHand
 		case virtual:
@@ -594,6 +604,12 @@ func (a *app) mouse(e event) {
 						a.quickClick = path
 					}
 				}
+			}
+			return
+		}
+		if a.history != nil {
+			if e.button == 1 && a.historyAt(x, y) >= 0 {
+				a.link.history = a.historyTarget(i, x)
 			}
 			return
 		}

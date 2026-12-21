@@ -167,13 +167,13 @@ func (a *app) modalKey(e event) bool {
 	if a.confirming() {
 		switch e.key {
 		case "S":
-			if a.dialog == "stage" || a.dialog == "close" {
+			if a.dialog == "stage" || a.dialog == "close" || a.dialog == "switch" {
 				a.dialogAction(closeSave)
 			}
 		case "Return", "Keypad Enter", "Space":
 			a.dialogAction(a.closeFocus)
 		case "Tab", "Left", "Right", "Up", "Down":
-			if a.dialog == "stage" {
+			if a.dialog == "stage" || a.dialog == "switch" {
 				if a.closeFocus == closeSave {
 					a.closeFocus = closeCancel
 				} else {
@@ -542,6 +542,10 @@ func (a *app) shortcutAction(e event) {
 			return
 		}
 		a.focus = "code"
+		if a.history != nil {
+			a.closeHistory()
+			return
+		}
 		if a.gitView != nil {
 			a.closeGitView()
 			return
@@ -554,6 +558,10 @@ func (a *app) shortcutAction(e event) {
 				d.set(point(d.main().Head))
 			}
 		}
+		return
+	}
+	if a.history != nil && a.focus == "tree" {
+		a.historyKey(e)
 		return
 	}
 	if k == "F2" {

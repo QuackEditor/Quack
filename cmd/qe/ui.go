@@ -140,7 +140,11 @@ func (a *app) sidebar() {
 		a.fill(0, a.barHeight()-1, a.Width, 1, a.border)
 	}
 	a.drawSearch()
-	a.drawSidebarPane(p)
+	if a.history != nil && a.sidebarResults() == nil {
+		a.drawHistory(p.scrollList)
+	} else {
+		a.drawSidebarPane(p)
+	}
 	if staged.pos != nil {
 		a.drawSidebarPane(staged)
 		a.drawCommit()
@@ -440,6 +444,9 @@ func (a *app) drawNotice() {
 	}
 	if s == "" && a.saving != nil {
 		s, id = "Saving…", iconClock
+	}
+	if s == "" && a.checkout != nil && a.gitJob != nil {
+		s, id = "Switching to "+a.checkout.target()+"…", iconClock
 	}
 	if s == "" && a.moving != nil {
 		s, id = "Renaming folder…", iconClock

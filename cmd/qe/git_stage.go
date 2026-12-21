@@ -345,6 +345,12 @@ func (a *app) pollGitJob() {
 	case result := <-a.gitJob:
 		a.gitJob = nil
 		a.git.requested = true
+		if a.checkout != nil {
+			a.finishCheckout(result.err)
+			if a.checkout != nil {
+				return
+			}
+		}
 		if result.err != nil {
 			a.notify(iconWarning, result.err.Error())
 			return

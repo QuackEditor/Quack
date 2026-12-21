@@ -106,6 +106,7 @@ rg '^func Test' cmd/qe/clipboard_test.go
 | Task | Owner and handoff |
 |---|---|
 | Wrong badge, branch or changed files | `git.go` `readGitStatus`, `parseGitStatus`, `pollGit` → `git_tree.go` filtered rows, `ui.go` sidebar and `status.go` branch. `project_commands.go` navigates changes. |
+| History graph, branch or commit checkout | `status.go` `statusMouse` → `git_history.go` `toggleHistory`, `streamHistory`, `pollHistory` → `git_history_view.go` drawing and hit testing. `git_checkout.go` `chooseHistory`, `requestCheckout` → `save.go` `finishSave` if needed → `git_stage.go` Git worker → `finishCheckout` refreshes tabs and tree. |
 | Gutter, removed lines, restore | `git_diff.go` `diffKey`, `readHunks`, `pollDiff` → `gutter.go` `viewRow` / `sourceRow` and markers. `restore.go` recomputes against the selected Git blob and restores to the draft. See `restore_test.go`. |
 | Compare tabs/files | `compare.go` `startCompare`, `compareText`, `stepDifference` produce and navigate a bounded patience diff. `app.editDone` invalidates it. |
 | Stage/unstage selected lines | `git_menu.go` holds the clicked comparison. `git_review.go` presents staged changes with separate scrolling and selection. `git_stage.go` builds deltas, validates the snapshot, coordinates saves and runs Git jobs. |

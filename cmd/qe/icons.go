@@ -268,7 +268,21 @@ func iconMask(id symbol, dpi scale) *image.Alpha {
 		stroke(0, -3, 0, 0, 3, 2)
 	case iconBranch:
 		stroke(-4, -3, -4, 3)
-		stroke(-4, 3, -2, 1, 2, 0, 4, -2, 4, -3)
+		r := coord(3) - center
+		flat := coord(4) - center - r
+		cover(func(x, y float64) float64 {
+			x, y = x-center, y-center
+			if x < 0 {
+				x, y = -x, -y
+			}
+			if x <= flat {
+				return math.Abs(y) - pen/2
+			}
+			if y < -r {
+				return math.Hypot(x-flat-r, y+r) - pen/2
+			}
+			return math.Abs(math.Hypot(x-flat, y+r)-r) - pen/2
+		})
 		for _, point := range [][2]float64{{-4, -5}, {-4, 5}, {4, -5}} {
 			x0, y0 := coord(point[0]), coord(point[1])
 			cover(func(x, y float64) float64 {

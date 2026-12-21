@@ -1,0 +1,311 @@
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"fmt"
+	"io"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+type historyRef struct {
+	name   string // local name, or remote/name
+	remote bool
+	track  string // new local name for a remote-only branch
+}
+
+type historyCommit struct {
+	id, subject, author string
+	when                int64
+	refs                []historyRef
+	lane                int
+	joins               uint32
+	through             uint32
+	parents             []int
+}
+
+// Keep each path in its column until it reaches its parent. When several
+// paths share an ancestor, converge at that commit, not at an unrelated
+// row in between. The pending columns survive page boundaries.
+type historyGraph []string
+
+func (g *historyGraph) column(id string) int {
+	if i := slices.Index(*g, ""); i >= 0 {
+		(*g)[i] = id
+		return i
+	}
+	*g = append(*g, id)
+	return len(*g) - 1
+}
+
+func (g *historyGraph) connect(c *historyCommit, parents string) {
+	c.lane = slices.Index(*g, c.id)
+	if c.lane < 0 {
+		c.lane = g.column(c.id)
+	}
+	for i, id := range *g {
+		if id == c.id {
+			(*g)[i] = ""
+			if i != c.lane {
+				c.joins |= 1 << i
+			}
+		} else if id != "" {
+			c.through |= 1 << i
+		}
+	}
+	for i, id := range strings.Fields(parents) {
+		lane := c.lane
+		if i == 0 {
+			(*g)[lane] = id
+		} else if pending := slices.Index(*g, id); pending >= 0 {
+			// A second child already leads to this side of the merge.
+			lane = pending
+		} else {
+			lane = g.column(id)
+		}
+		c.parents = append(c.parents, lane)
+	}
+}
+
+type historyBatch struct {
+	rows    []historyCommit
+	columns int
+	done    bool
+	err     error
+}
+
+type gitHistory struct {
+	head, branch      string
+	rows              []historyCommit
+	columns, selected int
+	row, restore      position
+	cancel            context.CancelFunc
+	next              chan struct{}
+	result            chan historyBatch
+	loading, refresh  bool
+	err               error
+}
+
+// Snapshot the tips once so the labels, graph and click targets refer to
+// the same objects even if an external fetch updates a ref while scrolling.
+func historyRefs(ctx context.Context, root string) (map[string][]historyRef, error) {
+	out, err := gitRun(ctx, root, "", "for-each-ref", "--format=%(objectname) %(refname) %(symref)", "refs/heads", "refs/remotes")
+	if err != nil {
+		return nil, err
+	}
+	refs := make(map[string][]historyRef)
+	local := make(map[string]string)
+	for _, line := range strings.Split(out, "\n") {
+		f := strings.Fields(line)
+		if len(f) != 2 { // skip symbolic aliases like origin/HEAD
+			continue
+		}
+		id := f[0]
+		name, ok := strings.CutPrefix(f[1], "refs/heads/")
+		ref := historyRef{name: name}
+		if ok {
+			local[name] = id
+		} else {
+			ref.remote = true
+			ref.name = strings.TrimPrefix(f[1], "refs/remotes/")
+			_, short, found := strings.Cut(ref.name, "/")
+			if !found || local[short] == id {
+				continue
+			}
+			if local[short] == "" {
+				ref.track = short
+			}
+		}
+		refs[id] = append(refs[id], ref)
+	}
+	return refs, nil
+}
+
+const historyPage = 200
+
+// Backpressure keeps a single topological walk alive without rereading
+// earlier pages or buffering the entire history in the editor.
+func streamHistory(ctx context.Context, root, head string, next <-chan struct{}, result chan<- historyBatch) (batch historyBatch, err error) {
+	refs, err := historyRefs(ctx, root)
+	if err != nil {
+		return batch, err
+	}
+	var tips []string
+	if head != "" && head != "(initial)" {
+		tips = append(tips, head)
+	}
+	for id := range refs {
+		if id != head {
+			tips = append(tips, id)
+		}
+	}
+	if len(tips) == 0 {
+		return batch, nil
+	}
+	slices.Sort(tips)
+	cmd := gitCommand(ctx, root, "log", "--topo-order", "--no-show-signature", "--no-notes", "--no-decorate", "--no-color", "-z", "--format=%H%x00%P%x00%ct%x00%an%x00%s", "--stdin")
+	cmd.Stdin = strings.NewReader(strings.Join(tips, "\n") + "\n")
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		return batch, err
+	}
+	if err = cmd.Start(); err != nil {
+		return batch, err
+	}
+	r := bufio.NewReader(out)
+	var graph historyGraph
+	for ctx.Err() == nil {
+		var fields [5]string
+		for i := range fields {
+			var s string
+			s, err = r.ReadString(0)
+			if err != nil {
+				if err == io.EOF && i == 0 && s == "" {
+					err = nil
+				}
+				break
+			}
+			fields[i] = s[:len(s)-1]
+		}
+		if err != nil || fields[0] == "" {
+			break
+		}
+		if len(fields[0]) < 7 {
+			err = fmt.Errorf("Invalid Git history record")
+			break
+		}
+		c := historyCommit{id: fields[0], author: fields[3], subject: fields[4], refs: refs[fields[0]]}
+		c.when, _ = strconv.ParseInt(fields[2], 10, 64)
+		graph.connect(&c, fields[1])
+		batch.rows = append(batch.rows, c)
+		batch.columns = len(graph)
+		if len(batch.rows) == historyPage {
+			select {
+			case result <- batch:
+			case <-ctx.Done():
+			}
+			batch = historyBatch{}
+			select {
+			case <-next:
+			case <-ctx.Done():
+			}
+		}
+	}
+	out.Close()
+	if e := cmd.Wait(); e != nil {
+		return batch, fmt.Errorf("Git history: %w %s", e, strings.TrimSpace(stderr.String()))
+	}
+	return batch, err
+}
+
+func (a *app) closeHistory() {
+	if h := a.history; h != nil {
+		h.cancel()
+		a.history = nil
+		a.sideMotion = wheelMotion{}
+		a.paint = true
+	}
+}
+
+func (a *app) toggleHistory() {
+	a.clearSearch()
+	if a.history != nil {
+		a.closeHistory()
+		return
+	}
+	a.closeGitView()
+	a.focus = "tree"
+	a.loadHistory()
+}
+
+func (a *app) loadHistory() {
+	var restore position
+	if a.history != nil {
+		restore = a.history.row
+	}
+	a.closeHistory()
+	if a.git.branch == "" {
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	h := &gitHistory{
+		head: a.git.head, branch: a.git.branch, selected: -1, restore: restore,
+		cancel: cancel, loading: true, next: make(chan struct{}, 1), result: make(chan historyBatch),
+	}
+	a.history = h
+	a.paint = true
+	go func(root string) {
+		last, err := streamHistory(ctx, root, h.head, h.next, h.result)
+		last.done, last.err = true, err
+		select {
+		case h.result <- last:
+		case <-ctx.Done():
+		}
+	}(a.root)
+}
+
+func (a *app) pollHistory() {
+	h := a.history
+	if h == nil {
+		return
+	}
+	if h.loading {
+		select {
+		case b := <-h.result:
+			h.loading = false
+			if h.selected < 0 {
+				for i := range b.rows {
+					if b.rows[i].id == h.head {
+						h.selected = len(h.rows) + i
+						break
+					}
+				}
+			}
+			h.rows = append(h.rows, b.rows...)
+			if h.restore > 0 {
+				h.row = h.restore
+				if b.done || int(h.restore) < len(h.rows) {
+					h.restore = 0
+				}
+			}
+			h.columns = max(h.columns, b.columns)
+			a.paint = true
+			if b.done {
+				h.cancel()
+				h.err = b.err
+				h.next = nil
+				if b.err != nil {
+					a.notify(iconWarning, b.err.Error())
+				}
+			}
+		default:
+			return
+		}
+	}
+	if h.next != nil && a.sidebarResults() == nil {
+		s := a.sidebarList()
+		if s.index(s.top()+s.height)+24 >= len(h.rows) {
+			h.loading = true
+			h.next <- struct{}{}
+		}
+	}
+}
+
+func historyAge(seconds int64) string {
+	for _, u := range []struct {
+		n      int64
+		suffix string
+	}{
+		{365 * 86400, "y"}, {30 * 86400, "mo"}, {7 * 86400, "w"}, {86400, "d"}, {3600, "h"}, {60, "m"},
+	} {
+		if seconds >= u.n {
+			return strconv.FormatInt(seconds/u.n, 10) + u.suffix
+		}
+	}
+	return "now"
+}

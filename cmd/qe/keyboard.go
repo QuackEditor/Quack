@@ -81,6 +81,9 @@ func (a *app) syncKeyboard() {
 }
 
 func (a *app) key(e event) {
+	if a.checkout != nil && a.gitJob != nil {
+		return
+	}
 	if a.lsp != nil {
 		visible := a.lsp.hover.card != nil
 		a.dismissHover()
@@ -125,6 +128,9 @@ func (a *app) key(e event) {
 // SDL can send the printable part of an Alt shortcut as a separate
 // text event. Suppress only the matching character until the next key.
 func (a *app) typed(s string) {
+	if a.checkout != nil && a.gitJob != nil {
+		return
+	}
 	if a.lsp != nil {
 		a.dismissHover()
 	}

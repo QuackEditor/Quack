@@ -19,6 +19,7 @@ type commandPalette struct {
 	row          position
 	pressed      menuPress
 	keyboard     bool
+	compact      bool
 }
 
 func (a *app) openCommands() {
@@ -186,6 +187,9 @@ func (a *app) commandLayout() commandLayout {
 	extra := max(0, a.fieldLine()+8-34)
 	rows := max(1, min(10, (a.h-y-80-extra)/commandHeight, len(p.matches)))
 	w := min(558, a.w-32)
+	if p.compact {
+		w = min(w, max(280, a.Width))
+	}
 	b := box{(a.w - w) / 2, y, w, 64 + extra + rows*commandHeight}
 	l := commandLayout{
 		panel: b,

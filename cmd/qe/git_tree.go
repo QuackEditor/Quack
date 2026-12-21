@@ -141,6 +141,7 @@ func gitDepth(name string) int {
 }
 
 func (a *app) toggleGitView() {
+	a.closeHistory()
 	if a.git.branch == "" {
 		a.message("Git status unavailable")
 		return

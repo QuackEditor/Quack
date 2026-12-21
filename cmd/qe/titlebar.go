@@ -256,6 +256,7 @@ func (a *app) drawButtons() {
 
 func (a *app) drawButtonHint() {
 	label, shortcut := "", ""
+	var commit *historyCommit
 	button := a.strip.buttons[a.saveHover]
 	y := a.barHeight() + 4
 	switch {
@@ -270,6 +271,13 @@ func (a *app) drawButtonHint() {
 		if a.git.conflicts {
 			label, shortcut = "Resolve conflicts before committing", ""
 		}
+	case a.status.branch.has(a.mx, a.my) && a.focused && a.status.pressed == 0 && a.drag == "" && !a.popupOpen() && a.dialog == "":
+		label = "Show Git history"
+		if a.history != nil {
+			label = "Show all files"
+		}
+		button = a.status.branch
+		y = button.y - 34
 	case a.hoverGitFilter() && a.focused && a.status.pressed == 0:
 		label, shortcut = "Show Git changes", "Ctrl+Shift+G"
 		if a.gitView != nil {
@@ -277,6 +285,11 @@ func (a *app) drawButtonHint() {
 		}
 		button = a.status.git
 		y = button.y - 34
+	case a.history != nil && a.focused && !a.popupOpen() && a.dialog == "" && a.drag == "":
+		if i := a.historyAt(a.mx, a.my); i >= 0 {
+			commit = &a.history.rows[i]
+			label = commit.id
+		}
 	}
 	// Arm one repaint on entry. Moving within a button keeps its deadline.
 	if label != a.buttonHint {
@@ -288,12 +301,18 @@ func (a *app) drawButtonHint() {
 	if label == "" || !a.buttonHintAt.IsZero() {
 		return
 	}
+	if commit != nil {
+		a.historyHint(commit)
+		return
+	}
 	shortcut = profileShortcut(a.prefs.KeyboardMode, shortcut)
 	w := a.width(&a.small, label) + a.width(&a.small, shortcut) + 42
 	x := clamp(button.x+button.w/2-w/2, 8, a.w-w-8)
 	a.panel(box{x, y, w, 30}, 7)
 	a.note(x+10, y+19, label, a.fg)
-	a.keycap(x+w-8, y+15, shortcut, a.dim)
+	if shortcut != "" {
+		a.keycap(x+w-8, y+15, shortcut, a.dim)
+	}
 }
 
 func (a *app) releaseButton(x, y int) {

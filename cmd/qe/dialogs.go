@@ -59,9 +59,19 @@ func (a *app) dialogLayout() dialogLayout {
 	}
 	if a.confirming() {
 		w, h := min(440, a.w-32), 160
+		if a.dialog == "keepBranch" {
+			w = min(514, a.w-24)
+		}
 		x, y := (a.w-w)/2, (a.h-h)/2
 		l.panel = box{x, y, w, h}
-		if a.dialog == "stage" {
+		if a.dialog == "keepBranch" {
+			l.parts[closeDiscard] = box{x + 15, y + 102, 134, 36}
+			l.parts[closeCancel] = box{x + w - 303, y + 102, 78, 36}
+			l.parts[closeSave] = box{x + w - 215, y + 102, 200, 36}
+		} else if a.dialog == "switch" {
+			l.parts[closeCancel] = box{x + w - 302, y + 102, 88, 36}
+			l.parts[closeSave] = box{x + w - 204, y + 102, 182, 36}
+		} else if a.dialog == "stage" {
 			l.parts[closeCancel] = box{x + w - 260, y + 102, 88, 36}
 			l.parts[closeSave] = box{x + w - 162, y + 102, 140, 36}
 		} else if a.dialog == "trash" {
@@ -150,7 +160,7 @@ func (l *dialogLayout) textBox(id dialogPart) box {
 func (a *app) gotoOpen() bool { return a.dialog == "goto" || a.dialog == "ex" }
 func (a *app) findOpen() bool { return a.dialog == "find" || a.dialog == "replace" }
 func (a *app) confirming() bool {
-	return a.dialog == "stage" || a.dialog == "close" || a.dialog == "trash"
+	return a.dialog == "stage" || a.dialog == "close" || a.dialog == "trash" || a.dialog == "switch" || a.dialog == "keepBranch"
 }
 
 // Keep the panel in place while stepping through matches. Only move it
@@ -178,6 +188,10 @@ func (a *app) uncoverMatch() {
 func (a *app) dialogAction(id dialogPart) {
 	a.dialogPressed = noPart
 	a.paint = true
+	if a.dialog == "switch" || a.dialog == "keepBranch" {
+		a.confirmCheckout(id)
+		return
+	}
 	if a.dialog == "stage" {
 		a.confirmStage(id == closeSave)
 		return
@@ -438,6 +452,16 @@ func (a *app) drawConfirmation(l dialogLayout) {
 	name := filepath.Base(a.activeName())
 	hint := "Closing without saving will discard your changes."
 	id, accent := iconSave, a.blue
+	if a.dialog == "switch" {
+		name = a.checkout.target()
+		prefix = "Save and switch to “"
+		hint = "Save all edited files in this window before switching."
+	}
+	if a.dialog == "keepBranch" {
+		id, accent = iconBranch, a.gold
+		prefix, name, suffix = "Keep commit ", a.checkout.head[:7], " on a new branch?"
+		hint = "Switching now would leave this commit without a branch."
+	}
 	if a.dialog == "stage" {
 		name = filepath.Base(a.pendingStage.item.name)
 		hint = "Save the file and stage all its changes."
@@ -463,6 +487,15 @@ func (a *app) drawConfirmation(l dialogLayout) {
 	a.text(b.x+22, b.y+68, hint, a.dim)
 	a.divider(b.x+20, b.y+85, b.w-40)
 	a.dialogButton(closeCancel, l.parts[closeCancel], "Cancel")
+	if a.dialog == "switch" {
+		a.dialogButton(closeSave, l.parts[closeSave], "Save All and Switch")
+		return
+	}
+	if a.dialog == "keepBranch" {
+		a.dialogButton(closeDiscard, l.parts[closeDiscard], "Switch Anyway")
+		a.dialogButton(closeSave, l.parts[closeSave], "Create Branch and Switch")
+		return
+	}
 	if a.dialog == "trash" {
 		label := "Move to Trash"
 		if a.trashing() {

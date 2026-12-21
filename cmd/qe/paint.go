@@ -62,6 +62,7 @@ type painter struct {
 	tabMask, selectionMask     box
 	squiggleMask               box
 	panelShadow, scrollCap     box
+	historyBends               map[historyCurve]box
 	cw, lh                     int
 	list                       []quad
 	blink                      caretBlink
@@ -152,6 +153,7 @@ func (p *painter) resetAtlas() {
 	p.squiggleMask = box{}
 	p.panelShadow = box{}
 	p.scrollCap = box{}
+	clear(p.historyBends)
 }
 func (p *painter) glyph(f *face, r rune) glyph {
 	if f == &p.code && uint32(r) < 128 && p.ascii[r].at.w != 0 {

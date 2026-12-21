@@ -366,6 +366,9 @@ func (a *app) pollGit(now time.Time) {
 						a.rebuild()
 					}
 				}
+				if h := a.history; h != nil && (h.refresh || h.head != status.head || h.branch != status.branch) {
+					a.loadHistory()
+				}
 				g.next = time.Time{}
 				if status.branch != "" {
 					// Limit background work on large or slow checkouts.

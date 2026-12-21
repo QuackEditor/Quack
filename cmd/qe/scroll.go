@@ -174,6 +174,10 @@ func (a *app) sidebarPanes() (sidebarPane, sidebarPane) {
 		if view.searchInfo != "" || a.searchBusy() && a.searchBar.footer {
 			s.height -= max(32, entryH)
 		}
+	} else if h := a.history; h != nil {
+		s.pos, s.count = &h.row, len(h.rows)
+		s.stride, s.inset = max(22, a.fieldLine()+1), gitHeaderHeight
+		s.height -= s.inset
 	} else if v := a.gitView; v != nil {
 		height := max(0, s.height-a.commitLayout().height)
 		s.inset = min(gitHeaderHeight, height/2)

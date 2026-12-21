@@ -19,6 +19,7 @@ type saveBatch struct {
 	items      []saveItem
 	closeAfter *tab
 	stage      *stageRequest
+	checkout   *checkoutRequest
 	done       chan struct{}
 }
 
@@ -141,5 +142,13 @@ func (a *app) finishSave(wait bool) bool {
 		a.removeTab(a.Active, true)
 		return true
 	}
-	return a.store() && len(failures) == 0
+	ok := a.store() && len(failures) == 0
+	if r := batch.checkout; ok && r != nil && !a.quit && !a.closeProject {
+		if a.hasDrafts() {
+			a.message("New edits remain in drafts · Switch cancelled")
+		} else {
+			a.requestCheckout(*r)
+		}
+	}
+	return ok
 }

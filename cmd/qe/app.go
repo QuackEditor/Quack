@@ -72,6 +72,8 @@ type app struct {
 	status                     statusBar
 	git                        gitTracker
 	gitView                    *gitView
+	history                    *gitHistory
+	checkout                   *checkoutRequest
 	review                     *gitReview
 	commit                     commitField
 	gitJob                     chan gitResult
@@ -357,6 +359,9 @@ func (a *app) store() bool {
 // Retry a missing session tab on refresh without loading inactive buffers.
 func (a *app) checkDisk() {
 	a.git.requested = true
+	if a.history != nil {
+		a.history.refresh = true
+	}
 	stat := a.stat
 	if a.remote != nil && len(a.Tabs) > 1 {
 		var err error
@@ -803,6 +808,7 @@ func (a *app) tick() {
 	}
 	a.pollGitJob()
 	a.pollGit(now)
+	a.pollHistory()
 	a.pollReview()
 	a.pollDiff(now)
 	a.animateScroll(now)
@@ -893,7 +899,7 @@ func (a *app) wait() int {
 			return 12
 		}
 	}
-	if a.gitJob != nil || a.review != nil && a.review.loading != nil || a.git.result != nil || a.changes.result != nil || !a.changes.due.IsZero() || !a.minimap.due.IsZero() {
+	if a.history != nil && a.history.loading || a.gitJob != nil || a.review != nil && a.review.loading != nil || a.git.result != nil || a.changes.result != nil || !a.changes.due.IsZero() || !a.minimap.due.IsZero() {
 		return 32
 	}
 	if !a.checkpoint.IsZero() || a.notice != "" {

@@ -8,12 +8,12 @@ import (
 const statusHeight = 28
 
 type statusBar struct {
-	git, path, cursor, indent box
-	copied, menu              bool
-	focus                     int
-	pressed                   menuPress
-	root                      *tree
-	info, encoding            string
+	branch, git, path, cursor, indent box
+	copied, menu                      bool
+	focus                             int
+	pressed                           menuPress
+	root                              *tree
+	info, encoding                    string
 }
 
 func (a *app) contentBottom() int {
@@ -119,8 +119,10 @@ func (a *app) drawBranch(mid, space int) int {
 	x := 6
 	if space >= width+78 {
 		name := a.fitName(&a.small, a.git.branch, min(150, space-width-56))
-		a.icon(iconBranch, 20, mid, a.dim)
-		x = a.note(34, mid+4, name, a.fg) + 8
+		a.status.branch = box{x, mid - statusHeight/2, 36 + a.width(&a.small, name), statusHeight}
+		fg := a.drawStatusButton(a.status.branch, a.history != nil)
+		a.icon(iconBranch, 20, mid, fg)
+		x = a.note(34, mid+4, name, fg) + 8
 	}
 	a.status.git = box{x, mid - statusHeight/2, width, statusHeight}
 	fg := a.drawStatusButton(a.status.git, a.gitView != nil)
@@ -137,7 +139,7 @@ func (a *app) hoverGitFilter() bool {
 
 func (a *app) drawStatus() {
 	s, d := &a.status, a.doc()
-	s.git = box{}
+	s.git, s.branch = box{}, box{}
 	if d == nil && a.git.branch == "" {
 		*s = statusBar{}
 		return
@@ -300,6 +302,7 @@ const (
 	statusCursor = indentLast + 2
 	statusIndent = indentLast + 3
 	statusGit    = indentLast + 4
+	statusBranch = indentLast + 5
 )
 
 type indentPopup struct {
@@ -459,6 +462,8 @@ func (a *app) statusMouse(e event, wasY int) bool {
 		id = l.hit(x, y)
 	} else {
 		switch {
+		case s.branch.has(x, y):
+			id = statusBranch
 		case s.git.has(x, y):
 			id = statusGit
 		case s.cursor.has(x, y):
@@ -485,11 +490,15 @@ func (a *app) statusMouse(e event, wasY int) bool {
 	if s.pressed.clicked(e, id) {
 		a.stopScroll()
 		switch id {
-		case statusGit:
+		case statusGit, statusBranch:
 			if a.findOpen() {
 				a.dialogAction(dismissPanel)
 			}
-			a.toggleGitView()
+			if id == statusBranch {
+				a.toggleHistory()
+			} else {
+				a.toggleGitView()
+			}
 		case statusIndent:
 			a.dialog, a.focus = "", "code"
 			s.menu, s.focus = true, 0

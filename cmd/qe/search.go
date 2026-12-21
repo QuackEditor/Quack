@@ -217,6 +217,28 @@ func rgFiles(ctx context.Context, root string, each func(string) bool) error {
 	}
 	return cmd.Wait()
 }
+
+// Git ignore rules only apply to untracked files, but rg applies them to
+// every path. Ask the index for just the tracked exceptions, if available.
+func ignoredTrackedFiles(ctx context.Context, folder string) map[string]bool {
+	data, err := gitCommand(ctx, folder, "ls-files", "-z", "--cached", "--ignored", "--exclude-standard", "--", ".").Output()
+	if err != nil || len(data) == 0 {
+		return nil
+	}
+	files := make(map[string]bool)
+	for rest := string(data); rest != ""; {
+		var name string
+		name, rest, _ = strings.Cut(rest, "\x00")
+		if strings.HasPrefix(name, ".") || strings.Contains(name, "/.") {
+			continue
+		}
+		if name = filepath.FromSlash(name); filepath.IsLocal(name) {
+			files[name] = true
+		}
+	}
+	return files
+}
+
 func projectSearch(ctx context.Context, root, query string, dirty map[string]*tree, out chan<- result) {
 	searchProject(ctx, root, query, dirty, out, nil)
 }
@@ -387,8 +409,7 @@ func searchProject(ctx context.Context, root, query string, dirty map[string]*tr
 	if err != nil && (!errors.As(err, &exit) || exit.ExitCode() != 1) {
 		send(result{problem: fmt.Sprintf("rg: %s", strings.TrimSpace(stderr.String()))})
 	}
-	// rg needs a whole line in memory. Keep oversized files out of that path.
-	rgFiles(ctx, folder, func(name string) bool {
+	scanDisk := func(name string, limit int64) bool {
 		name = filepath.Join(o.Folder, name)
 		if ctx.Err() != nil {
 			return false
@@ -398,7 +419,7 @@ func searchProject(ctx context.Context, root, query string, dirty map[string]*tr
 		}
 		path := root + string(filepath.Separator) + name
 		size := regularSize(path)
-		if size <= rgLimit {
+		if size <= limit {
 			return true
 		}
 		file, e := openShared(path)
@@ -413,7 +434,31 @@ func searchProject(ctx context.Context, root, query string, dirty map[string]*tr
 			searchOne(name, node(nil, piece{src: s, hi: s.size}, nil, 0))
 		}
 		return true
+	}
+	// rg needs a whole line in memory. Keep oversized files out of that path.
+	// Its listing also accounts for overrides that re-include tracked paths.
+	extra := ignoredTrackedFiles(ctx, folder)
+	rgFiles(ctx, folder, func(name string) bool {
+		delete(extra, name)
+		return scanDisk(name, rgLimit)
 	})
+	if len(extra) == 0 {
+		return
+	}
+	// Like rg, skip symlinks, including tracked directories replaced by links.
+	resolvedFolder, err := filepath.EvalSymlinks(folder)
+	if err != nil {
+		return
+	}
+	for name := range extra {
+		if ctx.Err() != nil {
+			return
+		}
+		path := filepath.Join(resolvedFolder, name)
+		if resolved, err := filepath.EvalSymlinks(path); err == nil && resolved == path {
+			scanDisk(name, 0)
+		}
+	}
 }
 
 // Both arguments are lowercased by the caller.

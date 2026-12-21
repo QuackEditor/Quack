@@ -73,6 +73,55 @@ func TestScopedProjectOptions(t *testing.T) {
 	}
 }
 
+func TestProjectSearchTrackedInIgnoredFolder(t *testing.T) {
+	root, git := gitFixture(t)
+	dir := filepath.Join("after", "plugin")
+	name := filepath.Join(dir, "toggleterm.lua")
+	const line = "    open_mapping = [[<c-t>]],"
+	const body = "require('toggleterm').setup {\n    size = 10,\n" + line + "\n}\n"
+	write := func(path, text string) {
+		t.Helper()
+		must(t, os.WriteFile(filepath.Join(root, path), []byte(text), 0600))
+	}
+	must(t, os.MkdirAll(filepath.Join(root, dir), 0700))
+	must(t, os.Mkdir(filepath.Join(root, "lua"), 0700))
+	write(name, body)
+	write(filepath.Join(dir, "binary"), "\x00"+body)
+	write(filepath.Join(dir, ".hidden"), body)
+	must(t, os.Symlink("toggleterm.lua", filepath.Join(root, dir, "link.lua")))
+	git("add", "after")
+	write(".gitignore", "plugin/\n")
+	write(filepath.Join(dir, "untracked.lua"), body)
+
+	check := func(query string, options matchOptions, dirty map[string]*tree, want int) {
+		t.Helper()
+		out := make(chan result)
+		go searchProject(context.Background(), root, query, dirty, out, nil, options)
+		var hits []result
+		for v := range out {
+			hits = append(hits, v)
+		}
+		if len(hits) != want {
+			t.Errorf("query %q, options %+v: got %+v, want %d hits in %s", query, options, hits, want, name)
+			return
+		}
+		if want == 1 {
+			expected := result{path: name, pos: strings.Index(body, strings.ToLower(query)), length: len(query), preview: strings.TrimSpace(line)}
+			if hits[0] != expected {
+				t.Errorf("query %q: got %+v, want %+v", query, hits[0], expected)
+			}
+		}
+	}
+	check("[[<", matchOptions{}, nil, 1)
+	check("c-t", matchOptions{}, nil, 1)
+	check("C-T", matchOptions{Folder: "after", IgnoreCase: true, WholeWord: true}, nil, 1)
+	check("c-t", matchOptions{Folder: "lua"}, nil, 0)
+	check("c-t", matchOptions{}, map[string]*tree{name: tiny("edited")}, 0)
+	// A ripgrep override can already make the tracked file visible.
+	write(".ignore", "!after/plugin/\nafter/plugin/untracked.lua\n")
+	check("c-t", matchOptions{}, nil, 1)
+}
+
 func TestOccurrenceOptions(t *testing.T) {
 	a := previewApp(t)
 	a.open("a.go")

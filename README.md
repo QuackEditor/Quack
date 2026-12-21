@@ -95,7 +95,7 @@ Both modes apply edits at every cursor. Press `Ctrl+Shift+P` to find a command b
 
 ## 🔍 Language servers
 
-Quack 0.10.0 includes `quack-lsp`, an optional helper for Go, TypeScript, JavaScript, Rust, Python, C and C++.
+Quack 0.10.1 includes `quack-lsp`, an optional helper for Go, TypeScript, JavaScript, Rust, Python, C and C++.
 [Install the language server you need](docs/guide.md#language-servers), open a trusted local project and turn on **Enable LSP** in Settings or the command palette. It’s off by default.
 
 - See errors and warnings as you type. Hover over a symbol for its signature, documentation and examples.
@@ -124,18 +124,18 @@ These shortcuts use **Regular** mode.
 
 <a name="downloads"></a>
 
-## 📥 Download Quack 0.10.0
+## 📥 Download Quack 0.10.1
 
 | Platform | x64 | ARM64 | Setup |
 | --- | --- | --- | --- |
-| 🐧 Linux | [Intel / AMD](https://github.com/QuackEditor/Quack/releases/download/v0.10.0/quack-linux-amd64.tar.gz) | [ARM64](https://github.com/QuackEditor/Quack/releases/download/v0.10.0/quack-linux-arm64.tar.gz) | [Install](#linux) |
-| 🍎 macOS | [Intel](https://github.com/QuackEditor/Quack/releases/download/v0.10.0/quack-darwin-amd64.zip) | [Apple Silicon](https://github.com/QuackEditor/Quack/releases/download/v0.10.0/quack-darwin-arm64.zip) | [Install](#macos) |
-| 🪟 Windows | [Intel / AMD](https://github.com/QuackEditor/Quack/releases/download/v0.10.0/quack-windows-amd64.zip) | [ARM64 · experimental](https://github.com/QuackEditor/Quack/releases/download/v0.10.0/quack-windows-arm64.zip) | [Install](#windows) |
-| 😈 FreeBSD | [Intel / AMD](https://github.com/QuackEditor/Quack/releases/download/v0.10.0/quack-freebsd-amd64.tar.gz) | — | [Install](#freebsd) |
-| 🚩 NetBSD | [Intel / AMD](https://github.com/QuackEditor/Quack/releases/download/v0.10.0/quack-netbsd-amd64.tar.gz) | [ARM64](https://github.com/QuackEditor/Quack/releases/download/v0.10.0/quack-netbsd-arm64.tar.gz) | [Install](#netbsd) |
-| 🐡 OpenBSD | [Intel / AMD](https://github.com/QuackEditor/Quack/releases/download/v0.10.0/quack-openbsd-amd64.tar.gz) | [ARM64](https://github.com/QuackEditor/Quack/releases/download/v0.10.0/quack-openbsd-arm64.tar.gz) | [Install](#openbsd) |
+| 🐧 Linux | [Intel / AMD](https://github.com/QuackEditor/Quack/releases/download/v0.10.1/quack-linux-amd64.tar.gz) | [ARM64](https://github.com/QuackEditor/Quack/releases/download/v0.10.1/quack-linux-arm64.tar.gz) | [Install](#linux) |
+| 🍎 macOS | [Intel](https://github.com/QuackEditor/Quack/releases/download/v0.10.1/quack-darwin-amd64.zip) | [Apple Silicon](https://github.com/QuackEditor/Quack/releases/download/v0.10.1/quack-darwin-arm64.zip) | [Install](#macos) |
+| 🪟 Windows | [Intel / AMD](https://github.com/QuackEditor/Quack/releases/download/v0.10.1/quack-windows-amd64.zip) | [ARM64 · experimental](https://github.com/QuackEditor/Quack/releases/download/v0.10.1/quack-windows-arm64.zip) | [Install](#windows) |
+| 😈 FreeBSD | [Intel / AMD](https://github.com/QuackEditor/Quack/releases/download/v0.10.1/quack-freebsd-amd64.tar.gz) | — | [Install](#freebsd) |
+| 🚩 NetBSD | [Intel / AMD](https://github.com/QuackEditor/Quack/releases/download/v0.10.1/quack-netbsd-amd64.tar.gz) | [ARM64](https://github.com/QuackEditor/Quack/releases/download/v0.10.1/quack-netbsd-arm64.tar.gz) | [Install](#netbsd) |
+| 🐡 OpenBSD | [Intel / AMD](https://github.com/QuackEditor/Quack/releases/download/v0.10.1/quack-openbsd-amd64.tar.gz) | [ARM64](https://github.com/QuackEditor/Quack/releases/download/v0.10.1/quack-openbsd-arm64.tar.gz) | [Install](#openbsd) |
 
-[What’s new in v0.10.0](https://github.com/QuackEditor/Quack/releases/tag/v0.10.0) · [SHA-256 checksums](https://github.com/QuackEditor/Quack/releases/download/v0.10.0/SHA256SUMS)
+[What’s new in v0.10.1](https://github.com/QuackEditor/Quack/releases/tag/v0.10.1) · [SHA-256 checksums](https://github.com/QuackEditor/Quack/releases/download/v0.10.1/SHA256SUMS)
 
 Quack needs OpenGL 3.3 and a [system monospace font](docs/guide.md#scaling-and-fonts). Install Git for change markers, diffs, history and remote sync.
 

@@ -25,7 +25,7 @@ export function startPond(canvas, logo) {
   let w, h, scale, lowerScale, cx, cy, rx, ry, colors, gap
   let top, bottom, air, depth, side
   let time = 0, dt = 0, driftGain = 0, flightGain = 0, until = 0
-  let frame = 0, next = 0, visible = true, paused = false
+  let frame = 0, next = 0, lastFrame = 0, visible = true, paused = false
   let lastX = 0, lastY = 0, wakeX = 0, wakeY = 0
 
   function resize() {
@@ -166,7 +166,7 @@ export function startPond(canvas, logo) {
     const lane = f.lane, s = lane.s
     const x = lane.x + f.x * lane.w, y = lane.y + f.y * lane.h
     const dx = (x - pointer.x) / s, dy = (y - pointer.y) / s
-    const near = pointer.inside && !settling ? clamp((120 - hypot(dx, dy)) / 95, 0, 1) : 0
+    const near = pointer.inside ? clamp((120 - hypot(dx, dy)) / 95, 0, 1) : 0
     const dodge = near * clamp((cos(f.heading) * dy - sin(f.heading) * dx) / 32, -1, 1)
     f.boost += (near - f.boost) * driftGain
     const step = dt * (1 + 4.5 * f.boost)
@@ -231,54 +231,45 @@ export function startPond(canvas, logo) {
     ctx.restore()
   }
 
+  // Fit the whole resting orbit in its lane. A chase can carry it past any edge.
+  function orbit(center, low, high, s, reach, wave) {
+    const inset = min(8 * s, (high - low) / 4)
+    const radius = min(reach * s, (high - low) / 2 - inset)
+    return clamp(center, low + inset + radius, high - inset - radius) + radius * wave / reach
+  }
+
   function firefly(f, homeX, homeY, left, top, right, bottom, t) {
-    const s = max(.65, scale), r = 8 * s
-    homeX += s * (32 * sin(t * .36) + 11 * cos(t * 1.1))
-    homeY += s * (22 * sin(.63 * t) + 7 * sin(1.38 * t))
-    left += r
-    right -= r
-    top += r
-    bottom -= r
-    let x = clamp(homeX + f.x, left, right), y = clamp(homeY + f.y, top, bottom)
-    const clearance = r + 12
-    const dx = x - pointer.x, dy = y - pointer.y, d = hypot(dx, dy)
-    let vx = -1.65 * f.x, vy = -1.65 * f.y
-    if (pointer.inside && d < clearance + 90) {
-      let nx = d < 1 ? sign(f.vx) : dx / d
-      let ny = dy / max(1, d)
-      const edgeX = max(0, 1 - min(x - left, right - x) / 65)
-      const edgeY = max(0, 1 - min(y - top, bottom - y) / 45)
-      nx += edgeY * sign(dx) * abs(ny) + edgeX * 2 * sign((left + right) / 2 - x)
-      ny += edgeX * 1.8 * sign((top + bottom) / 2 - pointer.y)
-      const speed = 860 * min(1, (clearance + 90 - d) / 90) / max(1, hypot(nx, ny))
-      vx += speed * nx
-      vy += speed * ny
+    const s = max(.65, scale)
+    const x = orbit(homeX, left, right, s, 43, 32 * sin(t * .36) + 11 * cos(t * 1.1))
+    const y = orbit(homeY, top, bottom, s, 29, 22 * sin(.63 * t) + 7 * sin(1.38 * t))
+    const speed = 500
+    const pull = min(1.65, speed / max(1, hypot(f.x, f.y)))
+    let vx = -pull * f.x, vy = -pull * f.y
+    if (pointer.inside) {
+      const dx = x + f.x - pointer.x, dy = y + f.y - pointer.y
+      const d = hypot(dx, dy)
+      // Carry momentum through close passes so crossing the cursor doesn't flip direction.
+      const lead = .06 * max(0, 1 - d / 32)
+      const nx = dx + lead * f.vx, ny = dy + lead * f.vy
+      const flee = clamp((110 - d) / 90, 0, 1) ** 2
+      const push = speed / max(8, hypot(nx, ny))
+      vx += (nx * push - vx) * flee
+      vy += (ny * push - vy) * flee
     }
     f.vx += (vx - f.vx) * flightGain
     f.vy += (vy - f.vy) * flightGain
-    x = clamp(x + f.vx * dt, left, right)
-    y = clamp(y + f.vy * dt, top, bottom)
-    // A fast sweep can cross the entire avoidance zone between frames.
-    if (dt && pointer.inside && hypot(x - pointer.x, y - pointer.y) < clearance) {
-      const span = Math.sqrt(clearance ** 2 - (y - pointer.y) ** 2)
-      const side = sign(x - pointer.x)
-      x = pointer.x + side * span
-      if (x < left || x > right) x = pointer.x - side * span
-    }
-    if (dt) {
-      f.x = x - homeX
-      f.y = y - homeY
-    }
+    f.x += f.vx * dt
+    f.y += f.vy * dt
     const glow = .5 + .5 * sin(t * 1.73)
     const radius = (12 + 9 * glow) * s
     ctx.save()
-    ctx.translate(x, y)
+    ctx.translate(x + f.x, y + f.y)
     ctx.scale(radius, radius)
     ctx.globalAlpha = .26 + .49 * glow
     disk(0, 0, 1, colors.halo)
     ctx.restore()
     ctx.globalAlpha = .57 + .43 * glow
-    disk(x, y, (1.6 + 1.15 * glow) * s, colors.core)
+    disk(x + f.x, y + f.y, (1.6 + 1.15 * glow) * s, colors.core)
     ctx.globalAlpha = 1
   }
 
@@ -292,6 +283,7 @@ export function startPond(canvas, logo) {
   }
 
   function draw(delta, settling = false) {
+    if (settling) pointer.inside = false
     dt = delta
     driftGain = 1 - exp(-7 * dt)
     flightGain = 1 - exp(-13 * dt)
@@ -347,11 +339,16 @@ export function startPond(canvas, logo) {
       next = 0
       return
     }
-    if (!next) next = now
+    if (!next) {
+      next = now
+      lastFrame = now - interval
+    }
     if (now + .5 >= next) {
       const steps = 1 + Math.floor((now + .5 - next) / interval)
       next += steps * interval
-      draw(min(.1, steps / 60), until - now < 4000)
+      // Use elapsed time on uneven refresh rates and limit jumps after a stall.
+      draw(min(1 / 30, (now - lastFrame) / 1000), until - now < 4000)
+      lastFrame = now
     }
     frame = requestAnimationFrame(tick)
   }
@@ -388,7 +385,7 @@ export function startPond(canvas, logo) {
   window.addEventListener('keydown', wake)
   function updateViewport() {
     layoutFlights()
-    draw(0)
+    if (paused) draw(0)
     wake()
   }
   window.addEventListener('scroll', updateViewport, { passive: true })

@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func syncFixture(t *testing.T) (string, func(...string)) {
@@ -26,6 +27,34 @@ func snapshotFor(t *testing.T, root string) syncSnapshot {
 	must(t, err)
 	return s
 }
+
+func TestSyncRefreshRepaint(t *testing.T) {
+	root, git := syncFixture(t)
+	a := &app{session: &session{root: root}, gitView: &gitView{}, focused: true}
+	a.git.branch = "test/main"
+	refresh := func(want bool) {
+		t.Helper()
+		a.syncUI.next = time.Time{}
+		a.paint = false
+		a.pollSync(time.Now())
+		if a.syncUI.busy == nil || a.paint {
+			t.Fatal("expected a silent sync refresh")
+		}
+		deadline := time.Now().Add(5 * time.Second)
+		for a.syncUI.busy != nil && time.Now().Before(deadline) {
+			time.Sleep(time.Millisecond)
+			a.pollSync(time.Now())
+		}
+		if a.syncUI.busy != nil || a.notice != "" || a.paint != want {
+			t.Fatalf("refresh paint = %v, want %v, notice %q", a.paint, want, a.notice)
+		}
+	}
+	refresh(true)
+	refresh(false)
+	git("commit", "--allow-empty", "-qm", "advance")
+	refresh(true)
+}
+
 func TestSyncTargets(t *testing.T) {
 	root, run := syncFixture(t)
 	first := snapshotFor(t, root)

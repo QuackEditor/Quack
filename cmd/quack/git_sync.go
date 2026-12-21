@@ -177,8 +177,9 @@ func (a *app) syncTask(label string, work func(context.Context) (func(), error))
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	ch := make(chan func(), 1)
+	// A silent refresh only affects the display if it disables Commit.
+	a.paint = a.paint || label != "" || a.canCommit()
 	u.busy, u.cancel, u.label = ch, cancel, label
-	a.paint = true
 	go func() {
 		defer cancel()
 		done, err := work(ctx)
@@ -211,8 +212,8 @@ func (a *app) pollSync(now time.Time) {
 			u.prompts = nil
 			u.busy = nil
 			u.cancel = nil
+			a.paint = a.paint || u.label != "" || a.canCommit()
 			u.label = ""
-			a.paint = true
 			done()
 		default:
 		}
@@ -243,6 +244,13 @@ func (a *app) pollSync(now time.Time) {
 			}
 		}
 		return func() {
+			// Check the values shown in the sync bar before replacing them.
+			if old.Root != next.Root || old.Branch != next.Branch || old.Head != next.Head ||
+				old.Operation != next.Operation || old.RebaseStep != next.RebaseStep ||
+				old.Pull != next.Pull || old.Push != next.Push || u.recovery != hasRecovery ||
+				!maps.Equal(u.fetched, fetched) || !maps.Equal(old.Refs, next.Refs) {
+				a.paint = true
+			}
 			u.snap = next
 			u.recovery = hasRecovery
 			u.fetched = fetched

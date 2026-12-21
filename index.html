@@ -8,7 +8,6 @@
     <title>Quack — A tiny, lightning-fast code editor</title>
     <link rel="icon" href="assets/icons/quack/web/favicon.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" href="assets/icons/quack/web/apple-touch-icon.png">
-    <link rel="preload" href="assets/fonts/nunito.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="style.css">
     <script type="module" src="page.js"></script>
   </head>
@@ -22,7 +21,7 @@
           </svg>
           <span>GitHub</span>
         </a>
-        <button popovertarget="themes" aria-label="Choose theme" title="Choose theme">
+        <button popovertarget="themes" aria-label="Choose theme" aria-keyshortcuts="T" title="Choose theme (T to cycle)">
           <span class="swatch"></span>
           <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
         </button>
@@ -37,7 +36,7 @@
       <div class="content">
         <h1>
           <button class="logo" title="Quack!" aria-label="Quack!">
-            <img src="assets/icons/quack/in-app/wordmark.svg" width="1024" height="256" alt="Quack">
+            <img src="assets/icons/quack/in-app/wordmark.svg" width="1024" height="256" alt="Quack" loading="lazy" decoding="async">
             <span aria-hidden="true">Quack!</span>
           </button>
         </h1>
@@ -100,7 +99,7 @@
             <svg viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7ZM7 10h10M7 14h10m-6-7-2 10m6-10-2 10"/></svg>
             Hex editor
           </button>
-          <button data-info="Choose Quack, Monokai, Nord or Daylight. Try them here with the color dots up top.">
+          <button data-info="Press T or use the dots up top to try Quack, Monokai, Nord and Daylight.">
             <svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20c4 0 0-6 4-6h2a4 4 0 0 0 4-4A10 10 0 0 0 12 2Z"/><circle cx="7" cy="12" r="1"/><circle cx="11" cy="7" r="1"/><circle cx="16" cy="9" r="1"/></svg>
             Themes
           </button>
@@ -111,7 +110,7 @@
 
     <dialog id="tour" aria-label="36-second editor tour">
       <form method="dialog"><button class="close" aria-label="Close tour">×</button></form>
-      <video src="https://github.com/QuackEditor/Quack/releases/download/v0.10.0/quack-tour.mp4" poster="assets/tour.webp" controls playsinline preload="none" aria-label="Quack editor tour"></video>
+      <video data-src="https://github.com/QuackEditor/Quack/releases/download/v0.10.0/quack-tour.mp4" data-poster="assets/tour.webp" controls playsinline preload="none" aria-label="Quack editor tour"></video>
     </dialog>
 
     <dialog id="install" aria-labelledby="install-title">

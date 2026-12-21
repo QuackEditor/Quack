@@ -1,28 +1,45 @@
-import { startPond } from './pond.js'
-
 const $ = selector => document.querySelector(selector)
 const logo = $('.logo')
-const pond = startPond($('canvas'), logo)
 const motion = matchMedia('(prefers-reduced-motion: reduce)')
 const video = $('video')
+let pond
 
 function syncPond() {
-  pond.pause(motion.matches || !!$('dialog[open]'))
+  pond?.pause(motion.matches || !!$('dialog[open]'))
 }
 
 motion.addEventListener('change', syncPond)
-syncPond()
+// Let the page paint first. A direct tour visit can skip the pond entirely.
+requestAnimationFrame(async function loadPond() {
+  const modal = $('dialog[open]')
+  if (modal) {
+    modal.addEventListener('close', loadPond, { once: true })
+    return
+  }
+  const { startPond } = await import('./pond.js')
+  pond = startPond($('canvas'), logo)
+  syncPond()
+})
 
-for (const theme of document.querySelectorAll('#themes button')) {
+const themes = [...document.querySelectorAll('#themes button')]
+for (const theme of themes) {
   theme.addEventListener('click', () => {
     $('#themes [aria-pressed=true]').setAttribute('aria-pressed', 'false')
     theme.setAttribute('aria-pressed', 'true')
     document.documentElement.dataset.theme = theme.dataset.theme
     $('meta[name=theme-color]').content = getComputedStyle(logo).getPropertyValue('--water').trim()
-    pond.repaint()
+    pond?.repaint()
     $('#themes').hidePopover()
   })
 }
+
+document.addEventListener('keydown', e => {
+  if (e.key.toLowerCase() !== 't' || e.repeat || e.isComposing || e.defaultPrevented ||
+      e.ctrlKey || e.metaKey || e.altKey || e.target.isContentEditable ||
+      e.target.closest('input, textarea, select, dialog')) return
+  const active = themes.findIndex(button => button.getAttribute('aria-pressed') === 'true')
+  themes[(active + 1) % themes.length].click()
+})
 
 logo.addEventListener('click', () => {
   const bounce = !motion.matches
@@ -94,6 +111,10 @@ for (const dialog of document.querySelectorAll('dialog')) {
 function openTour() {
   $('#tour').showModal()
   syncPond()
+  if (!video.hasAttribute('src')) {
+    video.poster = video.dataset.poster
+    video.src = video.dataset.src
+  }
   video.play().catch(() => { /* Keep native controls available if playback requires a second tap. */ })
 }
 $('#watch').addEventListener('click', openTour)

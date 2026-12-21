@@ -124,7 +124,7 @@ func (a *app) vimKey(e *event) bool {
 		}
 		return false
 	}
-	// Wait for SDL_TEXTINPUT for printable commands, especially shifted
+	// Wait for SDL_EVENT_TEXT_INPUT for printable commands, especially shifted
 	// punctuation on non-US layouts.
 	return len(e.key) == 1 || e.key == "Space"
 }

@@ -1,8 +1,9 @@
 // Windows exports only GL 1.1. Resolve the newer entry points after SDL
 // makes this window's context current. No loader library is shipped.
 #define SDL_MAIN_HANDLED
-#include <SDL.h>
-#include <SDL_opengl.h>
+#include <SDL3/SDL.h>
+#include <GL/gl.h>
+#include <SDL3/SDL_opengl_glext.h>
 
 #define FUNCTIONS(X) \
  X(GLuint, CreateProgram, (void), ()) \
@@ -41,7 +42,7 @@ FUNCTIONS(WRAP)
 
 const char *quackLoadOpenGL(void) {
 #define LOAD(result, name, args, call) \
- p##name = SDL_GL_GetProcAddress("gl" #name); \
+ p##name = (result (APIENTRY *) args)SDL_GL_GetProcAddress("gl" #name); \
  if (!p##name) return "gl" #name;
  FUNCTIONS(LOAD)
  return NULL;

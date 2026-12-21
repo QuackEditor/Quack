@@ -4,12 +4,15 @@ Quack is a small Go code editor for [Linux, macOS, Windows, FreeBSD, NetBSD and 
 
 ## Build and run
 
-The editor and its tests live in [cmd/quack](../cmd/quack). On Linux, run `make` to build `./quack` and the optional [language server helper](#language-servers) `./quack-lsp`. Use `make quack` to build just the editor or `go run ./cmd/quack .` to open the current folder directly.
+The editor and its tests live in [cmd/quack](../cmd/quack). On Linux, run `make` to build `./quack` and the optional [language server helper](#language-servers) `./quack-lsp`. Use `make quack` to build just the editor.
 
-For a Linux build, use Go 1.21 or newer with cgo, a C compiler, pkg-config, SDL2, Wayland client, X11, Xext, XInput, HarfBuzz and FreeType development headers, OpenGL 3.3 and ripgrep. On Ubuntu with Go already installed, the build and run commands are
+If pkg-config cannot find `sdl3`, Make downloads and verifies SDL 3.4.22 and builds it under `.sdl3/` on the first run. Linux releases link this copy statically. To run Go commands directly with this build, use `export PKG_CONFIG_PATH="$PWD/.sdl3/lib/pkgconfig:${PKG_CONFIG_PATH:-}"` first.
+
+For a Linux build, use Go 1.21 or newer with cgo, a C compiler, pkg-config, SDL3, Wayland client, X11, Xext, XInput, HarfBuzz and FreeType development headers, OpenGL 3.3 and ripgrep. On Ubuntu with Go already installed, the build and run commands are
 
 ```sh
-sudo apt install build-essential pkg-config libsdl2-dev libwayland-dev libgl-dev libx11-dev libxext-dev libxi-dev ripgrep xdg-utils \
+sudo apt install build-essential pkg-config cmake curl libgl-dev libegl-dev libx11-dev libxext-dev libxi-dev libxrandr-dev libxcursor-dev \
+  libxfixes-dev libxss-dev libxtst-dev libwayland-dev libxkbcommon-dev libdbus-1-dev libibus-1.0-dev ripgrep xdg-utils \
   libharfbuzz-dev libfreetype-dev fonts-noto-color-emoji fonts-firacode fonts-dejavu-core fontconfig libglib2.0-bin
 make
 ./quack
@@ -51,7 +54,7 @@ Use the amd64 or arm64 system compiler and Go with cgo. Install the OS developme
 On **NetBSD 11.1**, install the X sets `xbase`, `xcomp`, `xetc`, `xfont` and `xserver`. With pkgsrc binary packages configured for amd64 or aarch64, run as root
 
 ```sh
-pkg_add go pkgconf SDL2 harfbuzz ripgrep dejavu-ttf xdg-utils glib2 git
+pkg_add go pkgconf SDL3 harfbuzz ripgrep dejavu-ttf xdg-utils glib2 git
 ```
 
 Set these paths in your regular user’s shell.
@@ -64,14 +67,14 @@ export PKG_CONFIG_PATH=/usr/pkg/lib/pkgconfig:/usr/X11R7/lib/pkgconfig
 On **OpenBSD 8.0**, include Xenocara and the compiler sets during installation. Run as root
 
 ```sh
-pkg_add go sdl2 harfbuzz ripgrep xdg-utils glib2 git
+pkg_add go sdl3 harfbuzz ripgrep xdg-utils glib2 git
 ```
 
 On either system, run these commands from the repository root as your regular user. `GOTOOLCHAIN=local` uses the packaged Go compiler.
 
 ```sh
 export GOTOOLCHAIN=local
-pkg-config --modversion sdl2 x11 gl harfbuzz freetype2
+pkg-config --modversion sdl3 x11 gl harfbuzz freetype2
 fc-match monospace
 go test ./cmd/quack -run '^Test(NativeFileOperations|Rename|Move|InlineRename|Duplicate|Workflow)'
 go build -trimpath -ldflags="-s -w" -o quack ./cmd/quack

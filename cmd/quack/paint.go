@@ -68,6 +68,7 @@ type painter struct {
 	cw, lh                     int
 	list                       []quad
 	blink                      caretBlink
+	inputArea                  box
 	hasCaret, splitFrame       bool
 }
 

@@ -110,7 +110,7 @@ jobs:
         with:
           msystem: ${{ runner.arch == 'ARM64' && 'CLANGARM64' || 'CLANG64' }}
           path-type: inherit
-          pacboy: clang:p pkgconf:p SDL2:p harfbuzz:p freetype:p mesa:p
+          pacboy: clang:p pkgconf:p sdl3:p harfbuzz:p freetype:p mesa:p
       - if: runner.os == 'Windows'
         shell: msys2 {0}
         run: |
@@ -122,7 +122,7 @@ jobs:
         if: runner.os == 'Windows' && inputs.build == 'source'
         shell: msys2 {0}
         run: |
-          clang cmd/quack/testdata/scroll_windows.c -o /tmp/quack-scroll.exe $(pkgconf --cflags sdl2) -lSDL2 -lcomctl32 -lole32 -luuid -lninput
+          clang cmd/quack/testdata/scroll_windows.c -o /tmp/quack-scroll.exe $(pkgconf --cflags --libs sdl3) -lcomctl32 -lole32 -luuid -lninput
           /tmp/quack-scroll.exe
       - if: runner.os == 'macOS'
         id: libs
@@ -143,9 +143,15 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends build-essential pkg-config \
-            libsdl2-dev libgl-dev libx11-dev libxext-dev libxi-dev ripgrep \
+            cmake curl libgl-dev libegl-dev libx11-dev libxext-dev libxi-dev libxrandr-dev libxcursor-dev \
+            libxfixes-dev libxss-dev libxtst-dev libwayland-dev libxkbcommon-dev libdbus-1-dev libibus-1.0-dev ripgrep \
             libharfbuzz-dev libfreetype-dev fonts-noto-color-emoji fonts-firacode fonts-dejavu-core fontconfig \
             xvfb xauth xdotool python3-pil libgl1-mesa-dri
+      - name: Build static SDL3 for Linux
+        if: startsWith(env.TARGET, 'linux-') && inputs.build == 'source'
+        run: |
+          make sdl3
+          echo "PKG_CONFIG_PATH=$PWD/.sdl3/lib/pkgconfig" >> "$GITHUB_ENV"
       - name: Run Linux release tests and vet
         if: env.QUACK_VERSION != '' && startsWith(env.TARGET, 'linux-')
         run: make test
@@ -172,7 +178,7 @@ jobs:
           envs: 'QUACK_VERSION PACKAGE_SHA'
           cache-after-prepare: true
           prepare: |
-            pkg install -y go pkgconf sdl2 harfbuzz freetype2 mesa-libs mesa-dri libglvnd ripgrep dejavu fontconfig xorg-vfbserver xdotool python3 graphics/py-pillow
+            pkg install -y go pkgconf sdl3 harfbuzz freetype2 mesa-libs mesa-dri libglvnd ripgrep dejavu fontconfig xorg-vfbserver xdotool python3 graphics/py-pillow
           run: sh .github/gui/freebsd.sh
       - name: Upload package
         if: always() && !cancelled() && inputs.build == 'source'

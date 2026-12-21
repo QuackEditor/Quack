@@ -304,7 +304,7 @@ func (a *app) drawCodePane(s scrollList, d *document, edge, right int) {
 		if active && a.focus == "code" && a.caretFocused() {
 			for _, c := range cs {
 				if c.Head >= left && c.Head <= end {
-					a.drawCaret(x0+rtl.edge(t.prefix(c.Head).cells(size)-startCol)*a.cw-scrollX, y)
+					a.drawCaret(x0+rtl.edge(t.prefix(c.Head).cells(size)-startCol)*a.cw-scrollX, y, a.lh, c == d.main())
 				}
 			}
 		}

@@ -22,6 +22,8 @@ The suite restarts after a clean shutdown with unsaved edits. It sends `SIGTERM`
 
 ## Windows touchpad
 
+On Linux, `make test` replays synthetic XInput2 motion and synchronized resizes through the SDL3 event queue and the editor's input adapter. It checks fractional wheel deltas, duplicate suppression during drags, timestamps and long text input without an X server.
+
 Windows source runs replay grouped two-finger frames, fractional movement and inertia. They also send small wheel deltas and full notches through a Windows SDL window. These checks use simulated input.
 
 Pan slowly over the editor and open Settings. **Last input** below the scroll controls shows the most recent event and its horizontal and vertical deltas. For whole steps it also shows the multiplier used for that event. At the default settings, compare isolated steps (0.10×) with a fast swipe (up to 3×). For a full trace, run `.\quack.exe -trace-file "$env:TEMP\quack-scroll.log" .` in PowerShell. Pan over the editor and file tree, flick and tap to stop, then close Quack. Inspect the new `scroll` lines with `Get-Content "$env:TEMP\quack-scroll.log" -Tail 40`. The startup line only identifies which input APIs were available. The file is appended on each run and can contain filenames.
@@ -61,8 +63,8 @@ Extract the Actions download, then extract the archive inside it. Use a graphica
 
 - **macOS** includes native libraries and ripgrep. The app is ad hoc signed for testing and has no distribution signature or notarization. To specify a folder, run `./Quack.app/Contents/MacOS/quack .` in Terminal.
 - **Windows** includes the matching DLLs and ripgrep. Keep them alongside the unsigned executable and run `.\quack\quack.exe .` from PowerShell.
-- **Ubuntu** uses system libraries. Follow the [Linux installation instructions](../README.md#linux) with the archive from Actions.
-- **FreeBSD** uses system libraries. Install them with `pkg install sdl2 harfbuzz freetype2 mesa-libs mesa-dri libglvnd ripgrep dejavu fontconfig glib xdg-utils`, then run `./quack/quack .` in an X session.
+- **Ubuntu** links SDL3 statically and uses system graphics and font libraries. Follow the [Linux installation instructions](../README.md#linux) with the archive from Actions.
+- **FreeBSD** uses system libraries. Install them with `pkg install sdl3 harfbuzz freetype2 mesa-libs mesa-dri libglvnd ripgrep dejavu fontconfig glib xdg-utils`, then run `./quack/quack .` in an X session.
 - **NetBSD and OpenBSD** use system libraries in an X11 session. Follow the [NetBSD](../README.md#netbsd) or [OpenBSD](../README.md#openbsd) setup instructions.
 
 Manual runs produce temporary CI builds. [Build and release](https://github.com/QuackEditor/Quack/actions/workflows/release.yml) runs the same suite on all eleven versioned packages before creating a release draft. [GitHub’s Actions terms](https://docs.github.com/en/site-policy/github-terms/github-terms-for-additional-products-and-features#actions) prohibit remote desktops. This workflow provides automated tests with read-only repository access. It exposes no network service and needs no user-provided secrets.

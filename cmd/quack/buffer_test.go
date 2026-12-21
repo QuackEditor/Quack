@@ -279,20 +279,20 @@ func TestWindowsDPI(t *testing.T) {
 		dpi  float64
 		font int
 	}{{0, 16}, {96, 16}, {120, 20}, {144, 24}, {168, 28}, {192, 32}} {
-		s, follow := desktopScale("windows", tt.dpi)
+		s, follow := desktopScale("windows", tt.dpi/96)
 		if !follow || s.px(16) != tt.font || s.logical(tt.font) != 16 {
 			t.Fatalf("%g DPI: scale %g, follow %v", tt.dpi, s, follow)
 		}
 	}
-	if s, follow := desktopScale("cocoa", 192); s != 1 || follow {
+	if s, follow := desktopScale("cocoa", 2); s != 1 || follow {
 		t.Fatal("Retina scale already comes from the drawable")
 	}
 	t.Setenv("QC_SCALE", "1.5")
-	if s, follow := desktopScale("windows", 192); s != 1.5 || follow {
+	if s, follow := desktopScale("windows", 2); s != 1.5 || follow {
 		t.Fatal("legacy scale override")
 	}
 	t.Setenv("QUACK_SCALE", "1")
-	if s, follow := desktopScale("windows", 192); s != 1 || follow {
+	if s, follow := desktopScale("windows", 2); s != 1 || follow {
 		t.Fatal("explicit scale should stay fixed across displays")
 	}
 }

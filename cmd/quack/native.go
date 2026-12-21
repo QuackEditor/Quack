@@ -1,7 +1,7 @@
 package main
 
 /*
-#cgo pkg-config: sdl2
+#cgo pkg-config: sdl3
 #cgo linux freebsd netbsd openbsd pkg-config: gl xext
 #cgo freebsd netbsd openbsd pkg-config: x11
 #cgo linux pkg-config: xi wayland-client
@@ -9,22 +9,26 @@ package main
 #cgo windows LDFLAGS: -lopengl32 -lcomctl32 -ldwmapi -lninput
 #define SDL_MAIN_HANDLED
 #define GL_GLEXT_PROTOTYPES 1
-#define SDL_DISABLE_IMMINTRIN_H
-#define SDL_DISABLE_MMINTRIN_H
-#define SDL_DISABLE_XMMINTRIN_H
-#define SDL_DISABLE_EMMINTRIN_H
-#include <SDL.h>
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_main.h>
+#include <string.h>
 #ifdef __APPLE__
 #define GL_SILENCE_DEPRECATION
 #include <OpenGL/gl3.h>
 int hasMacBundleIcon(void);
 void layoutMacTitleBar(SDL_Window *win, int height);
-#define QUACK_CONTROL (KMOD_CTRL | KMOD_GUI)
+#define QUACK_CONTROL (SDL_KMOD_CTRL | SDL_KMOD_GUI)
 #else
-#include <SDL_opengl.h>
+#ifdef _WIN32
+// opengl32.dll exports GL 1.1. Later entry points are local wrappers.
+#include <GL/gl.h>
+#include <SDL3/SDL_opengl_glext.h>
+#else
+#include <SDL3/SDL_opengl.h>
+#endif
 static int hasMacBundleIcon(void) { return 0; }
 static void layoutMacTitleBar(SDL_Window *win, int height) {}
-#define QUACK_CONTROL KMOD_CTRL
+#define QUACK_CONTROL SDL_KMOD_CTRL
 #endif
 typedef struct QuackTouchpad QuackTouchpad;
 #ifdef _WIN32
@@ -80,31 +84,20 @@ static void allowForeground(int pid) {
 #endif
 }
 
-static int postRaise(uintptr_t file) {
- SDL_Event e = { .type = SDL_USEREVENT };
+static bool postRaise(uintptr_t file) {
+ SDL_Event e = { .type = SDL_EVENT_USER };
  e.user.data1 = (void *)file;
  return SDL_PushEvent(&e);
 }
 
 static void postWake(void) {
- SDL_Event e = { .type = SDL_USEREVENT + 1 };
+ SDL_Event e = { .type = SDL_EVENT_USER + 1 };
  SDL_PushEvent(&e);
 }
 
-static int initVideo(void) {
+static bool initVideo(void) {
  SDL_SetMainReady();
-#if !defined(_WIN32) && !defined(__APPLE__)
- // Match quack.desktop even when SDL cannot infer the executable name.
- SDL_setenv("SDL_VIDEO_X11_WMCLASS", "quack", 0);
- SDL_setenv("SDL_VIDEO_WAYLAND_WMCLASS", "quack", 0);
- SDL_SetHint("SDL_APP_ID", "quack"); // sdl2-compat
-#endif
-#ifdef _WIN32
- // sdl2-compat defaults to DPI-unaware. Keep SDL coordinates in physical
- // pixels and let Quack scale the layout and rasterize fonts exactly once.
- SDL_SetHintWithPriority("SDL_WINDOWS_DPI_AWARENESS", "permonitorv2", SDL_HINT_OVERRIDE);
- SDL_SetHintWithPriority("SDL_WINDOWS_DPI_SCALING", "0", SDL_HINT_OVERRIDE);
-#endif
+ SDL_SetAppMetadata("Quack", NULL, "quack");
  return SDL_Init(SDL_INIT_VIDEO);
 }
 
@@ -113,7 +106,7 @@ static int initVideo(void) {
 typedef struct { SDL_Rect drag, side, arrow; int edge; Corners corners; } Frame;
 static SDL_HitTestResult SDLCALL frameHit(SDL_Window *win, const SDL_Point *p, void *data) {
  const Frame *f = data;
- Uint32 flags = SDL_GetWindowFlags(win);
+ SDL_WindowFlags flags = SDL_GetWindowFlags(win);
  if ((flags & SDL_WINDOW_FULLSCREEN) || SDL_PointInRect(p, &f->arrow)) return SDL_HITTEST_NORMAL;
  if (!(flags & SDL_WINDOW_MAXIMIZED)) {
   int w, h;
@@ -142,65 +135,24 @@ static Frame *installFrame(SDL_Window *win, int edge) {
  Frame *f = calloc(1,sizeof(Frame));
  if (f) {
   f->edge = edge;
-  if (SDL_SetWindowHitTest(win,frameHit,f) == 0) return f;
+  if (SDL_SetWindowHitTest(win,frameHit,f)) return f;
   free(f);
  }
  // Keep system controls on drivers without native move/resize support.
- SDL_SetWindowBordered(win,SDL_TRUE);
+ SDL_SetWindowBordered(win,true);
  return NULL;
 }
 
 #include "window_wayland.h"
+#include "input.h"
 
-// SDL_Event is a C union. Convert only events used by the desktop adapter.
-typedef struct {int kind,x,y,button,clicks,mod,continuous; SDL_HitTestResult hit; Uint32 wheelTime; float scrollX, scrollY; char text[64]; uintptr_t file;} Input;
-enum { QUACK_PAN_PIXELS = 2 };
-static int pollInput(Input *r, int timeout, SDL_Window *win, Frame *frame, QuackTouchpad *pad) {
-#ifdef _WIN32
- if(pad && readTouchpad(pad,&timeout,&r->x,&r->y,&r->scrollX,&r->scrollY)){
-  r->kind=SDL_MOUSEWHEEL; r->wheelTime=SDL_GetTicks(); r->continuous=QUACK_PAN_PIXELS; r->mod=SDL_GetModState();
-  return 1;
- }
-#endif
- SDL_Event e;
- if(!SDL_WaitEventTimeout(&e,timeout))return 0;
- if(e.type == SDL_USEREVENT + 1)return -1;
- r->kind=e.type;
- r->mod=SDL_GetModState();
- switch(e.type){
- case SDL_USEREVENT:r->file=(uintptr_t)e.user.data1;break;
- case SDL_WINDOWEVENT:r->button=e.window.event;break;
- case SDL_KEYDOWN:
-  SDL_strlcpy(r->text,SDL_GetKeyName(e.key.keysym.sym),64);r->mod=e.key.keysym.mod;break;
- case SDL_TEXTINPUT:SDL_strlcpy(r->text,e.text.text,64);break;
- case SDL_MOUSEBUTTONDOWN:case SDL_MOUSEBUTTONUP:
-  r->x=e.button.x;r->y=e.button.y;r->clicks=e.button.clicks;r->button=e.button.button;break;
- case SDL_MOUSEMOTION:r->x=e.motion.x;r->y=e.motion.y;break;
- case SDL_MOUSEWHEEL:
-  r->wheelTime=e.wheel.timestamp;
-  r->continuous=e.wheel.which==QUACK_XI_SCROLL;
-  r->scrollX=e.wheel.preciseX;r->scrollY=e.wheel.preciseY;
-  if(e.wheel.direction==SDL_MOUSEWHEEL_FLIPPED){r->scrollX*=-1;r->scrollY*=-1;}
-#if SDL_VERSION_ATLEAST(2,26,0)
-  r->x=e.wheel.mouseX;r->y=e.wheel.mouseY;
-#else
-  SDL_GetMouseState(&r->x,&r->y);
-#endif
-  break;
- }
- if(e.type==SDL_MOUSEMOTION || e.type==SDL_MOUSEBUTTONUP){
-  SDL_Point p = { r->x, r->y };
-  r->hit = frame ? frameHit(win,&p,frame) : SDL_HITTEST_NORMAL;
- }
- return 1;
-}
 static void sources(GLuint shader,const char *src){glShaderSource(shader,1,&src,NULL);}
 static void setIcon(SDL_Window *win, int size, const void *pixels) {
- SDL_Surface *icon = SDL_CreateRGBSurfaceWithFormat(0, size, size, 32, SDL_PIXELFORMAT_RGBA32);
+ SDL_Surface *icon = SDL_CreateSurface(size, size, SDL_PIXELFORMAT_RGBA32);
  if (!icon) return;
  SDL_memcpy(icon->pixels, pixels, size*size*4);
  SDL_SetWindowIcon(win, icon);
- SDL_FreeSurface(icon);
+ SDL_DestroySurface(icon);
 }
 static void attributes(uintptr_t offset){
  glVertexAttribPointer(0,4,GL_UNSIGNED_SHORT,GL_FALSE,16,(void*)offset);
@@ -218,7 +170,7 @@ static void pondAttributes(void){
  glVertexAttribIPointer(2,1,GL_UNSIGNED_INT,28,(void*)24);
 }
 static void surfaceBlend(void) {
-#if defined(SDL_VIDEO_DRIVER_WAYLAND) || defined(SDL_VIDEO_DRIVER_X11)
+#ifdef QUACK_X11
  // Translucent glyphs and overlays must not punch holes in the window.
  glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
 #endif
@@ -259,6 +211,7 @@ type window struct {
 	x11                     *C.QuackX11
 	wayland                 *C.QuackWayland
 	portalParent            string
+	textArea                box
 	context                 C.SDL_GLContext
 	program, pondProgram    C.GLuint
 	buffer, pondBuffer      C.GLuint
@@ -270,7 +223,6 @@ type window struct {
 	mapTexture              bool
 	cursors                 [cursorCount]*C.SDL_Cursor
 	cursor                  int
-	input                   C.Input
 	renderer                string
 	softwareGL              bool
 	layoutScale, pixelScale scale
@@ -279,27 +231,27 @@ type window struct {
 }
 
 const (
-	evRaise       = C.SDL_USEREVENT
-	evQuit        = C.SDL_QUIT
-	evWindow      = C.SDL_WINDOWEVENT
-	evKey         = C.SDL_KEYDOWN
-	evText        = C.SDL_TEXTINPUT
-	evMouse       = C.SDL_MOUSEMOTION
-	evDown        = C.SDL_MOUSEBUTTONDOWN
-	evUp          = C.SDL_MOUSEBUTTONUP
-	evWheel       = C.SDL_MOUSEWHEEL
-	focusGained   = C.SDL_WINDOWEVENT_FOCUS_GAINED
-	focusLost     = C.SDL_WINDOWEVENT_FOCUS_LOST
-	mouseEnter    = C.SDL_WINDOWEVENT_ENTER
-	mouseLeave    = C.SDL_WINDOWEVENT_LEAVE
-	windowHitTest = C.SDL_WINDOWEVENT_HIT_TEST
-	windowClose   = C.SDL_WINDOWEVENT_CLOSE
-	windowResized = C.SDL_WINDOWEVENT_SIZE_CHANGED
-	windowMoved   = C.SDL_WINDOWEVENT_MOVED
-	windowHidden  = C.SDL_WINDOWEVENT_HIDDEN
-	windowShown   = C.SDL_WINDOWEVENT_SHOWN
-	windowMini    = C.SDL_WINDOWEVENT_MINIMIZED
-	windowRestore = C.SDL_WINDOWEVENT_RESTORED
+	evRaise       = C.SDL_EVENT_USER
+	evQuit        = C.SDL_EVENT_QUIT
+	evWindow      = C.QUACK_WINDOW
+	evKey         = C.SDL_EVENT_KEY_DOWN
+	evText        = C.SDL_EVENT_TEXT_INPUT
+	evMouse       = C.SDL_EVENT_MOUSE_MOTION
+	evDown        = C.SDL_EVENT_MOUSE_BUTTON_DOWN
+	evUp          = C.SDL_EVENT_MOUSE_BUTTON_UP
+	evWheel       = C.SDL_EVENT_MOUSE_WHEEL
+	focusGained   = C.SDL_EVENT_WINDOW_FOCUS_GAINED
+	focusLost     = C.SDL_EVENT_WINDOW_FOCUS_LOST
+	mouseEnter    = C.SDL_EVENT_WINDOW_MOUSE_ENTER
+	mouseLeave    = C.SDL_EVENT_WINDOW_MOUSE_LEAVE
+	windowHitTest = C.SDL_EVENT_WINDOW_HIT_TEST
+	windowClose   = C.SDL_EVENT_WINDOW_CLOSE_REQUESTED
+	windowResized = C.SDL_EVENT_WINDOW_RESIZED
+	windowMoved   = C.SDL_EVENT_WINDOW_MOVED
+	windowHidden  = C.SDL_EVENT_WINDOW_HIDDEN
+	windowShown   = C.SDL_EVENT_WINDOW_SHOWN
+	windowMini    = C.SDL_EVENT_WINDOW_MINIMIZED
+	windowRestore = C.SDL_EVENT_WINDOW_RESTORED
 )
 
 type event struct {
@@ -363,35 +315,41 @@ func (c *compilerIdle) finish(ms int, timedOut bool, now time.Time) bool {
 }
 
 func (w *window) next(ms int) (event, bool) {
-	r := &w.input
 	if !w.compiler.done {
 		ms = w.compiler.timeout(ms, time.Now())
 	}
-	result := C.pollInput(r, C.int(ms), w.handle, w.frame, w.touchpad)
-	if !w.compiler.done && w.compiler.finish(ms, result == 0, time.Now()) {
+	r := C.pollInput(C.int(ms), w.handle, w.frame, w.touchpad)
+	if !w.compiler.done && w.compiler.finish(ms, r.kind == 0, time.Now()) {
 		// GL calls belong on the window thread. Returning glibc's freed
 		// pages needs no GL state and can finish while we service input.
 		if C.releaseCompiler() != 0 {
 			go C.trimCompilerHeap()
 		}
 	}
-	if result <= 0 {
+	if r.kind <= 0 {
 		return event{}, false
 	}
-	e := event{kind: int(r.kind), x: w.layoutScale.logical(int(r.x)), y: w.layoutScale.logical(int(r.y)), button: int(r.button), clicks: int(r.clicks), ctrl: r.mod&C.QUACK_CONTROL != 0, shift: r.mod&C.KMOD_SHIFT != 0, alt: r.mod&C.KMOD_ALT != 0, dx: float64(r.scrollX), dy: float64(r.scrollY)}
-	e.altGr = r.mod&C.KMOD_MODE != 0 || r.mod&C.KMOD_RALT != 0 && e.ctrl
-	if w.style == macFrame && r.mod&C.KMOD_GUI != 0 {
+	e := event{
+		kind: int(r.kind), button: int(r.button), clicks: int(r.clicks),
+		x: w.layoutScale.logical(int(r.x)), y: w.layoutScale.logical(int(r.y)),
+		ctrl: r.mod&C.QUACK_CONTROL != 0, shift: r.mod&C.SDL_KMOD_SHIFT != 0, alt: r.mod&C.SDL_KMOD_ALT != 0,
+		dx: float64(r.scrollX), dy: float64(r.scrollY),
+	}
+	e.altGr = r.mod&C.SDL_KMOD_MODE != 0 || r.mod&C.SDL_KMOD_RALT != 0 && e.ctrl
+	if w.style == macFrame && r.mod&C.SDL_KMOD_GUI != 0 {
 		e.command = true
 	}
-	if e.kind == evWindow {
-		if e.button == C.SDL_WINDOWEVENT_DISPLAY_CHANGED {
+	if e.kind == C.SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED {
+		w.updateRefreshRate()
+	} else if e.kind == evWindow {
+		if e.button == C.SDL_EVENT_WINDOW_DISPLAY_CHANGED {
 			w.updateRefreshRate()
 		}
-		if w.followMonitor {
+		if w.followMonitor && (e.button == C.SDL_EVENT_WINDOW_DISPLAY_CHANGED || e.button == C.SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED) {
 			w.updateDPI()
 		}
-		if w.style == macFrame && (e.button == windowResized || e.button == C.SDL_WINDOWEVENT_RESTORED ||
-			e.button == C.SDL_WINDOWEVENT_MAXIMIZED || e.button == C.SDL_WINDOWEVENT_SHOWN) {
+		if w.style == macFrame && (e.button == windowResized || e.button == C.SDL_EVENT_WINDOW_RESTORED ||
+			e.button == C.SDL_EVENT_WINDOW_MAXIMIZED || e.button == C.SDL_EVENT_WINDOW_SHOWN || e.button == C.SDL_EVENT_WINDOW_LEAVE_FULLSCREEN) {
 			// AppKit repositions the buttons on resize and SDL replaces
 			// the window style when leaving a fullscreen Space.
 			w.titleHeight = 0
@@ -421,7 +379,7 @@ func (w *window) next(ms int) (event, bool) {
 		e.file = name.Value().(string)
 		name.Delete()
 	} else if e.kind == evKey || e.kind == evText {
-		e.key = C.GoString(&r.text[0])
+		e.key = C.GoString(r.text)
 	} else if e.kind == evMouse || e.kind == evUp {
 		switch r.hit {
 		case C.SDL_HITTEST_RESIZE_LEFT, C.SDL_HITTEST_RESIZE_RIGHT:
@@ -451,10 +409,10 @@ const (
 // SDL starts with its default arrow. Create and cache other pointer
 // shapes on first use, outside the initial window and GL setup.
 var systemCursorKinds = [cursorCount]C.SDL_SystemCursor{
-	cursorArrow: C.SDL_SYSTEM_CURSOR_ARROW, cursorText: C.SDL_SYSTEM_CURSOR_IBEAM,
-	cursorHand: C.SDL_SYSTEM_CURSOR_HAND, cursorWE: C.SDL_SYSTEM_CURSOR_SIZEWE,
-	cursorNS: C.SDL_SYSTEM_CURSOR_SIZENS, cursorNWSE: C.SDL_SYSTEM_CURSOR_SIZENWSE,
-	cursorNESW: C.SDL_SYSTEM_CURSOR_SIZENESW,
+	cursorArrow: C.SDL_SYSTEM_CURSOR_DEFAULT, cursorText: C.SDL_SYSTEM_CURSOR_TEXT,
+	cursorHand: C.SDL_SYSTEM_CURSOR_POINTER, cursorWE: C.SDL_SYSTEM_CURSOR_EW_RESIZE,
+	cursorNS: C.SDL_SYSTEM_CURSOR_NS_RESIZE, cursorNWSE: C.SDL_SYSTEM_CURSOR_NWSE_RESIZE,
+	cursorNESW: C.SDL_SYSTEM_CURSOR_NESW_RESIZE,
 }
 
 func (w *window) pointer(n int) {
@@ -506,9 +464,9 @@ func (w *window) moveWithPointer(x, y int) bool {
 	if w.maximized() {
 		C.SDL_RestoreWindow(w.handle)
 	}
-	var mx, my C.int
+	var mx, my C.float
 	C.SDL_GetGlobalMouseState(&mx, &my)
-	C.SDL_SetWindowPosition(w.handle, mx-C.int(x), my-C.int(y))
+	C.SDL_SetWindowPosition(w.handle, C.int(mx)-C.int(x), C.int(my)-C.int(y))
 	return false
 }
 
@@ -531,7 +489,7 @@ func (w *window) updateCorners() {
 
 func (w *window) toggleMaximize() {
 	if C.SDL_GetWindowFlags(w.handle)&C.SDL_WINDOW_FULLSCREEN != 0 {
-		C.SDL_SetWindowFullscreen(w.handle, 0)
+		C.SDL_SetWindowFullscreen(w.handle, false)
 	} else if w.maximized() {
 		C.SDL_RestoreWindow(w.handle)
 	} else {
@@ -549,33 +507,21 @@ func postWake() { C.postWake() }
 // A queued event owns its filename until the window thread consumes it.
 func postRaise(file string) bool {
 	if file == "" {
-		return C.postRaise(0) == 1
+		return bool(C.postRaise(0))
 	}
 	name := cgo.NewHandle(file)
-	if C.postRaise(C.uintptr_t(name)) == 1 {
+	if C.postRaise(C.uintptr_t(name)) {
 		return true
 	}
 	name.Delete()
 	return false
 }
 
-func displayDPI(display C.int) float64 {
-	var dpi C.float
-	if display >= 0 && C.SDL_GetDisplayDPI(display, nil, &dpi, nil) == 0 {
-		return float64(dpi)
-	}
-	return 0
-}
-
-// Refresh before storing window geometry or converting the next input event.
-// The next render rebuilds the glyph atlas when pixelScale changes.
+// Only Windows uses physical pixels for both layout and rendering while
+// following monitor changes. Logical desktops scale via the drawable size.
 func (w *window) updateDPI() {
-	dpi := displayDPI(C.SDL_GetWindowDisplayIndex(w.handle))
-	if dpi <= 0 {
-		return
-	}
-	factor := scale(dpi / 96)
-	if factor == w.layoutScale {
+	factor := scale(C.SDL_GetWindowDisplayScale(w.handle))
+	if factor <= 0 || factor == w.layoutScale {
 		return
 	}
 	w.layoutScale = factor
@@ -589,12 +535,12 @@ func (w *window) updateRefreshRate() {
 	if w.x11 == nil {
 		return
 	}
-	var mode C.SDL_DisplayMode
-	hz := 60
-	if C.SDL_GetCurrentDisplayMode(C.SDL_GetWindowDisplayIndex(w.handle), &mode) == 0 && mode.refresh_rate > 0 {
-		hz = int(mode.refresh_rate)
+	interval := time.Second / 60
+	mode := C.SDL_GetCurrentDisplayMode(C.SDL_GetDisplayForWindow(w.handle))
+	if mode != nil && mode.refresh_rate > 0 {
+		interval = time.Duration(float64(time.Second) / float64(mode.refresh_rate))
 	}
-	w.scrollClock = scrollClock{interval: time.Second / time.Duration(hz)}
+	w.scrollClock = scrollClock{interval: interval}
 }
 
 func (w *window) rememberWindow(s *session) {
@@ -614,13 +560,30 @@ func (w *window) size() (int, int) {
 	var x, y C.int
 	C.SDL_GetWindowSize(w.handle, &x, &y)
 	var dw, dh C.int
-	C.SDL_GL_GetDrawableSize(w.handle, &dw, &dh)
+	C.SDL_GetWindowSizeInPixels(w.handle, &dw, &dh)
 	w.pixelW, w.pixelH = int(dw), int(dh)
 	if x > 0 && dw > 0 {
 		w.pixelScale = w.layoutScale * (scale(dw) / scale(x))
 	}
 	return int(math.Ceil(float64(x) / float64(w.layoutScale))), int(math.Ceil(float64(y) / float64(w.layoutScale)))
 }
+
+// Position the input method at the painted caret. SDL takes window
+// coordinates, which can differ from both layout and framebuffer pixels.
+func (w *window) setTextArea(pixels box) {
+	area := scale(w.layoutScale / w.pixelScale).rect(pixels)
+	if area == w.textArea {
+		return
+	}
+	w.textArea = area
+	if area.h == 0 {
+		C.SDL_SetTextInputArea(w.handle, nil, 0)
+		return
+	}
+	rect := C.SDL_Rect{x: C.int(area.x), y: C.int(area.y), w: C.int(max(1, area.w)), h: C.int(area.h)}
+	C.SDL_SetTextInputArea(w.handle, &rect, 0)
+}
+
 func (w *window) close() {
 	if w != nil {
 		w.destroy()
@@ -632,13 +595,13 @@ func (w *window) destroy() {
 	C.removeWayland(w.wayland)
 	C.removeTouchpad(w.touchpad)
 	C.removeX11(w.x11)
-	C.SDL_StopTextInput()
+	C.SDL_StopTextInput(w.handle)
 	for _, c := range w.cursors {
 		if c != nil {
-			C.SDL_FreeCursor(c)
+			C.SDL_DestroyCursor(c)
 		}
 	}
-	C.SDL_GL_DeleteContext(w.context)
+	C.SDL_GL_DestroyContext(w.context)
 	C.SDL_DestroyWindow(w.handle)
 	C.free(unsafe.Pointer(w.frame))
 }
@@ -650,7 +613,7 @@ func clipboard() string {
 func copyText(text string) bool {
 	s := C.CString(text)
 	defer C.free(unsafe.Pointer(s))
-	return C.SDL_SetClipboardText(s) == 0
+	return bool(C.SDL_SetClipboardText(s))
 }
 func sdlError() error { return errors.New(C.GoString(C.SDL_GetError())) }
 
@@ -661,17 +624,22 @@ func startup(label string) {
 		fmt.Fprintf(traceOut, "%s %s  ", label, time.Since(traceStart))
 	}
 }
-func projectDisplay(saved windowGeometry, fallback C.int) C.int {
+func projectDisplay(saved windowGeometry, fallback C.SDL_DisplayID) C.SDL_DisplayID {
 	if saved.valid() {
 		point := C.SDL_Point{x: C.int(saved.X), y: C.int(saved.Y)}
-		return max(0, C.SDL_GetPointDisplayIndex(&point))
+		if id := C.SDL_GetDisplayForPoint(&point); id != 0 {
+			return id
+		}
 	}
-	return max(0, fallback)
+	if fallback == 0 {
+		return C.SDL_GetPrimaryDisplay()
+	}
+	return fallback
 }
 
-func displayBounds(display C.int) box {
+func displayBounds(display C.SDL_DisplayID) box {
 	var area C.SDL_Rect
-	if C.SDL_GetDisplayUsableBounds(display, &area) != 0 {
+	if !C.SDL_GetDisplayUsableBounds(display, &area) {
 		C.SDL_GetDisplayBounds(display, &area)
 	}
 	return box{int(area.x), int(area.y), int(area.w), int(area.h)}
@@ -694,11 +662,11 @@ func (w *window) showProject(s *session) {
 	if w.maximized() {
 		return
 	}
-	display := projectDisplay(s.Window, C.SDL_GetWindowDisplayIndex(w.handle))
+	display := projectDisplay(s.Window, C.SDL_GetDisplayForWindow(w.handle))
 	factor := w.layoutScale
 	if w.followMonitor {
-		if dpi := displayDPI(display); dpi > 0 {
-			factor = scale(dpi / 96)
+		if content := C.SDL_GetDisplayContentScale(display); content > 0 {
+			factor = scale(content)
 		}
 	}
 	frame := s.Window.bounds(factor, displayBounds(display))
@@ -713,31 +681,27 @@ func (w *window) showProject(s *session) {
 // Give the desktop a real close and open transition. Keep SDL running so
 // the new window uses the same display connection and monitor.
 func (w *window) replaceWithWelcome() (*window, error) {
-	display := max(0, C.SDL_GetWindowDisplayIndex(w.handle))
+	display := projectDisplay(windowGeometry{}, C.SDL_GetDisplayForWindow(w.handle))
 	w.destroy()
 	time.Sleep(250 * time.Millisecond) // Let the desktop finish the close animation.
 	return createWindow(appName, windowGeometry{}, false, false, true, display)
 }
 
 func newWindow(title string, saved windowGeometry, maximized, fullscreen, welcome bool) (*window, error) {
-	if C.initVideo() != 0 {
+	if !C.initVideo() {
 		return nil, sdlError()
 	}
 	startup("SDL")
 	return createWindow(title, saved, maximized, fullscreen, welcome, projectDisplay(saved, 0))
 }
 
-func createWindow(title string, saved windowGeometry, maximized, fullscreen, welcome bool, display C.int) (*window, error) {
+func createWindow(title string, saved windowGeometry, maximized, fullscreen, welcome bool, display C.SDL_DisplayID) (*window, error) {
 	C.SDL_GL_SetAttribute(C.SDL_GL_CONTEXT_MAJOR_VERSION, 3)
 	C.SDL_GL_SetAttribute(C.SDL_GL_CONTEXT_MINOR_VERSION, 3)
 	C.SDL_GL_SetAttribute(C.SDL_GL_CONTEXT_PROFILE_MASK, C.SDL_GL_CONTEXT_PROFILE_CORE)
 	C.SDL_GL_SetAttribute(C.SDL_GL_DOUBLEBUFFER, 1)
 	driver := C.GoString(C.SDL_GetCurrentVideoDriver())
-	var dpi float64
-	if driver == "windows" {
-		dpi = displayDPI(display)
-	}
-	factor, followMonitor := desktopScale(driver, dpi)
+	factor, followMonitor := desktopScale(driver, float64(C.SDL_GetDisplayContentScale(display)))
 	area := displayBounds(display)
 	var frame box
 	if welcome {
@@ -746,7 +710,7 @@ func createWindow(title string, saved windowGeometry, maximized, fullscreen, wel
 		frame = saved.bounds(factor, area)
 	}
 	width, height := frame.w, frame.h
-	flags := C.Uint32(C.SDL_WINDOW_OPENGL | C.SDL_WINDOW_RESIZABLE | C.SDL_WINDOW_ALLOW_HIGHDPI | C.SDL_WINDOW_BORDERLESS)
+	flags := C.SDL_WindowFlags(C.SDL_WINDOW_OPENGL | C.SDL_WINDOW_RESIZABLE | C.SDL_WINDOW_HIGH_PIXEL_DENSITY | C.SDL_WINDOW_BORDERLESS)
 	if driver == "x11" {
 		// Advertise synchronized resizing before the window manager maps us.
 		flags |= C.SDL_WINDOW_HIDDEN
@@ -756,22 +720,22 @@ func createWindow(title string, saved windowGeometry, maximized, fullscreen, wel
 		flags |= C.SDL_WINDOW_HIDDEN
 	}
 	if fullscreen {
-		flags |= C.SDL_WINDOW_FULLSCREEN_DESKTOP
+		flags |= C.SDL_WINDOW_FULLSCREEN
 	} else if maximized {
 		flags |= C.SDL_WINDOW_MAXIMIZED
 	}
 	label := C.CString(title)
 	defer C.free(unsafe.Pointer(label))
 	startup("DPI")
-	var win *C.SDL_Window
+	bounds := C.SDL_Rect{x: C.int(frame.x), y: C.int(frame.y), w: C.int(width), h: C.int(height)}
 	var ctx C.SDL_GLContext
+	var win *C.SDL_Window
 	if driver == "wayland" || driver == "x11" {
-		bounds := C.SDL_Rect{x: C.int(frame.x), y: C.int(frame.y), w: C.int(width), h: C.int(height)}
 		win = C.alphaWindow(label, bounds, flags, &ctx, C._Bool(driver == "x11"))
 	}
 	alpha := win != nil
 	if win == nil {
-		win = C.SDL_CreateWindow(label, C.int(frame.x), C.int(frame.y), C.int(width), C.int(height), flags)
+		win = C.createDesktopWindow(label, bounds, flags)
 		if win == nil {
 			return nil, sdlError()
 		}
@@ -789,10 +753,14 @@ func createWindow(title string, saved windowGeometry, maximized, fullscreen, wel
 	if ctx == nil {
 		ctx = C.SDL_GL_CreateContext(win)
 		if ctx == nil {
-			return nil, sdlError()
+			err := sdlError()
+			C.SDL_DestroyWindow(win)
+			return nil, err
 		}
 	}
 	if missing := C.quackLoadOpenGL(); missing != nil {
+		C.SDL_GL_DestroyContext(ctx)
+		C.SDL_DestroyWindow(win)
 		return nil, fmt.Errorf("OpenGL 3.3 required: missing %s", C.GoString(missing))
 	}
 	startup("context")
@@ -814,8 +782,10 @@ func createWindow(title string, saved windowGeometry, maximized, fullscreen, wel
 		w.wayland = C.observeWayland(win, w.frame)
 	}
 	w.updateCorners()
-	if driver == "x11" || driver == "cocoa" || alpha {
-		C.SDL_ShowWindow(win)
+	if flags&C.SDL_WINDOW_HIDDEN != 0 && !C.SDL_ShowWindow(win) {
+		err := sdlError()
+		w.destroy()
+		return nil, err
 	}
 	if !traceStart.IsZero() && w.x11 != nil && w.x11.opcode != 0 {
 		startup("XI2")
@@ -829,9 +799,14 @@ func createWindow(title string, saved windowGeometry, maximized, fullscreen, wel
 	C.SDL_GL_SetSwapInterval(1)
 	w.updateRefreshRate()
 
-	C.SDL_StartTextInput()
+	if !C.SDL_StartTextInput(win) {
+		err := sdlError()
+		w.destroy()
+		return nil, err
+	}
 	startup("input")
 	if err := w.initGL(); err != nil {
+		w.destroy()
 		return nil, err
 	}
 	if welcome {
@@ -844,6 +819,8 @@ func createWindow(title string, saved windowGeometry, maximized, fullscreen, wel
 func (w *window) initWelcome() {
 	if id := C.x11WindowID(w.handle); id != 0 {
 		w.portalParent = fmt.Sprintf("x11:%x", id)
+	} else if handle := C.waylandExport(w.handle); handle != nil {
+		w.portalParent = "wayland:" + C.GoString(handle)
 	}
 	// A driver that can't draw the illustration can still open projects.
 	pond, err := linkProgram(pondVertex, pondFragment)

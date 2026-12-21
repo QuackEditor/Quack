@@ -69,7 +69,7 @@ jobs:
               rm "$file"
             done
             export PKG_PATH=https://cdn.netbsd.org/pub/pkgsrc/packages/NetBSD/$arch/11.0/All
-            /usr/sbin/pkg_add -u go pkgconf SDL2 harfbuzz ripgrep xdotool xclip xdg-utils python313 py313-Pillow dejavu-ttf shared-mime-info desktop-file-utils
+            /usr/sbin/pkg_add -u go pkgconf SDL3 harfbuzz ripgrep xdotool xclip xdg-utils python313 py313-Pillow dejavu-ttf shared-mime-info desktop-file-utils
       - name: OpenBSD
         if: matrix.os == 'openbsd'
         uses: vmactions/openbsd-vm@f1ca8bc8ecc5b6ef7218e5b914836e067e1546d3 # v1.4.9
@@ -83,7 +83,7 @@ jobs:
           prepare: |
             set -ex
             uname -a
-            pkg_add go sdl2 harfbuzz ripgrep xdotool xclip xdg-utils py3-Pillow shared-mime-info desktop-file-utils
+            pkg_add go sdl3 harfbuzz ripgrep xdotool xclip xdg-utils py3-Pillow shared-mime-info desktop-file-utils
       - name: Identify the ARM64 guest toolchain and native libraries
         if: matrix.arch == 'aarch64'
         id: sdk

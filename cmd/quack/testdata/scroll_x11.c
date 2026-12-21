@@ -1,9 +1,9 @@
 // Replay window and trackpad events without an X server.
-#include <SDL.h>
+#include <SDL3/SDL.h>
+#include <stdlib.h>
 #include <assert.h>
 
-#ifdef SDL_VIDEO_DRIVER_X11
-#include <SDL_syswm.h>
+#include <X11/Xlib.h>
 #include <X11/extensions/sync.h>
 
 static Uint64 counters[3];
@@ -13,22 +13,25 @@ static Uint64 serial(XSyncValue v) {
 #define XSyncChangeCounter(d, id, v) (counters[id] += serial(v))
 #define XSyncSetCounter(d, id, v) (counters[id] = serial(v))
 #define XFlush(d) ((void)0)
-#endif
 
 static Uint32 buttons;
 #define SDL_GetMouseState(x, y) (*(x) = 300, *(y) = 100, buttons)
 #define SDL_GetMouseFocus() 1
 #include "../window_x11.h"
 
-#ifdef SDL_VIDEO_DRIVER_X11
+typedef void Frame;
+typedef void QuackTouchpad;
+#define frameHit(win, p, frame) SDL_HITTEST_NORMAL
+#include "../input.h"
 #include <X11/extensions/shape.h>
 
 // Record the shape and opaque region sent to X11 across maximize/restore.
 static int width, height, shape, reset, composited;
 static unsigned long recordedOpaque[8];
 #define SDL_GetWindowSize(win, w, h) (*(w) = width, *(h) = height)
-#define SDL_GetDisplayBounds(i, screen) (-1)
-#define SDL_GetWindowWMInfo(win, info) (*(info) = (SDL_SysWMinfo){.subsystem = SDL_SYSWM_X11}, SDL_TRUE)
+#define SDL_GetDisplayBounds(i, screen) false
+#define x11Display(win) ((Display *)1)
+#define x11WindowID(win) 1
 #undef DefaultScreen
 #define DefaultScreen(d) 0
 #define XInternAtom(d, name, only) 1
@@ -71,74 +74,124 @@ static void testProjectFrame(void) {
 
     // The WM may request a resize during project restore. An extended
     // acknowledgement must always release the frame, even across a carry.
-    SDL_SysWMmsg msg = {.subsystem = SDL_SYSWM_X11};
-    XEvent *x = &msg.msg.x11.event;
+    XEvent native = {0};
+    XEvent *x = &native;
     for (int extended = 0; extended <= 1; extended++) {
         if (extended) beginProjectX11(&s);
-        SDL_Event e = {.syswm = {.type = SDL_SYSWMEVENT, .msg = &msg}};
         x->xclient = (XClientMessageEvent){.type = ClientMessage, .window = s.window,
             .message_type = s.protocols, .format = 32, .data.l = {s.syncRequest, 0, -1, 0, extended}};
-        assert(!filterX11(&s, &e));
+        assert(hookX11(&s, x));
         x->xconfigure = (XConfigureEvent){.type = ConfigureNotify, .window = s.window};
-        assert(filterX11(&s, &e) && e.type == SDL_WINDOWEVENT);
+        assert(hookX11(&s, x));
+        Input input = pollInput(1, NULL, NULL, NULL);
+        assert(input.kind == QUACK_WINDOW && input.button == SDL_EVENT_WINDOW_EXPOSED);
         assert(counters[2] == (extended ? 3 : 2));
         presentedX11(&s);
         assert(counters[1] == 0xffffffffu);
         assert(counters[2] == (extended ? 0x100000000ULL : 2));
     }
 }
-#endif
 
-int main(void) {
-#ifdef SDL_VIDEO_DRIVER_X11
-    testCorners();
-    testProjectFrame();
+static void testSDLInput(void) {
+    SDL_Event e = {.wheel = {
+        .type = SDL_EVENT_MOUSE_WHEEL, .timestamp = SDL_MS_TO_NS(1234),
+        .x = -0.125f, .y = 0.03125f, .direction = SDL_MOUSEWHEEL_FLIPPED,
+        .mouse_x = 18, .mouse_y = 32,
+    }};
+    assert(SDL_PushEvent(&e));
+    Input input = pollInput(1, NULL, NULL, NULL);
+    assert(input.kind == SDL_EVENT_MOUSE_WHEEL && input.wheelTime == 1234);
+    assert(input.scrollX == 0.125f && input.scrollY == -0.03125f);
+    assert(input.x == 18 && input.y == 32);
+    // SDL3 text input has no fixed limit. Preserve a whole IME commit.
+    const char *text = "1234567890123456789012345678901234567890123456789012345678901234567890あ";
+    e = (SDL_Event){.text = {.type = SDL_EVENT_TEXT_INPUT, .text = text}};
+    assert(SDL_PushEvent(&e));
+    input = pollInput(1, NULL, NULL, NULL);
+    assert(input.kind == SDL_EVENT_TEXT_INPUT && SDL_strcmp(input.text, text) == 0);
+}
+
+static void testScroll(void) {
     XIValuatorClassInfo counter = {.type = XIValuatorClass, .number = 3, .mode = XIModeRelative};
     XIScrollClassInfo axis = {.type = XIScrollClass, .number = 3,
                               .scroll_type = XIScrollTypeVertical, .increment = -8};
     XIAnyClassInfo *classes[] = {(XIAnyClassInfo *)&axis, (XIAnyClassInfo *)&counter};
     XIDeviceInfo device = {.deviceid = 10, .classes = classes, .num_classes = 2};
     QuackX11 s = {.opcode = 131, .window = 1, .devices = &device, .count = 1};
-    SDL_SysWMmsg msg = {.subsystem = SDL_SYSWM_X11};
-    SDL_Event native = {.syswm = {.type = SDL_SYSWMEVENT, .msg = &msg}};
+    XEvent native = {0};
     unsigned char mask = 1 << 3;
     double value = -1;
     XIValuatorState axes = {.mask_len = 1, .mask = &mask, .values = &value};
     XIRawEvent raw = {.sourceid = 10, .valuators = axes};
-    XIDeviceEvent motion = {.sourceid = 10, .event = s.window, .valuators = axes};
-    XEvent *x = &msg.msg.x11.event;
+    XIDeviceEvent motion = {.deviceid = 10, .sourceid = 10, .event = s.window, .valuators = axes};
+    XEvent *x = &native;
     XGenericEventCookie cookie = {.type = GenericEvent, .extension = s.opcode,
                                   .evtype = XI_RawMotion, .data = &raw};
 
     // Outside a drag only normal XI_Motion may consume the scroll sample.
     x->xcookie = cookie;
-    SDL_Event e = native;
-    assert(!filterX11(&s, &e) && counter.value == 0);
+    assert(hookX11(&s, x) && counter.value == 0);
+    assert(!SDL_HasEvent(SDL_EVENT_MOUSE_WHEEL));
     buttons = SDL_BUTTON_LMASK;
     for (int i = 1; i <= 10; i++) {
         raw.time = i;
         x->xcookie = cookie;
-        e = native;
-        assert(filterX11(&s, &e) && e.type == SDL_MOUSEWHEEL && e.wheel.preciseY == -0.125f);
+        assert(hookX11(&s, x));
+        Input e = pollInput(1, NULL, NULL, NULL);
+        assert(e.kind == SDL_EVENT_MOUSE_WHEEL && e.continuous && e.scrollY == -0.125f);
+        assert(e.x == 300 && e.y == 100);
         if (i == 8) {
-            // The server also emits a whole wheel click at the notch.
+            // Suppress only the matching compatibility notch.
             x->xbutton = (XButtonEvent){.type = ButtonPress, .window = s.window,
                                         .button = 5, .time = raw.time};
-            e = native;
-            assert(!filterX11(&s, &e));
-            e.type = SDL_MOUSEWHEEL;
-            assert(!filterX11(&s, &e));
+            assert(!hookX11(&s, x));
+            x->xbutton.button = 6;
+            assert(hookX11(&s, x));
+            motion.detail = 5;
+            motion.time = raw.time;
+            x->xcookie = cookie;
+            x->xcookie.evtype = XI_ButtonPress;
+            x->xcookie.data = &motion;
+            assert(!hookX11(&s, x));
+            motion.time++;
+            assert(hookX11(&s, x));
         }
     }
 
-    // The first normal event after release reports the cumulative value.
+    // SDL3 receives master and source motion. Forward pointer motion,
+    // suppress the duplicate from the raw drag and count the next step once.
     buttons = 0;
-    value = -11;
+    s.all_devices = 1;
+    value = -10;
     x->xcookie = cookie;
     x->xcookie.evtype = XI_Motion;
     x->xcookie.data = &motion;
-    e = native;
-    assert(filterX11(&s, &e) && e.wheel.preciseY == -0.125f);
-#endif
+    assert(!hookX11(&s, x));
+    assert(!SDL_HasEvent(SDL_EVENT_MOUSE_WHEEL));
+    value = -11;
+    motion.deviceid = 2;
+    assert(hookX11(&s, x));
+    assert(!SDL_HasEvent(SDL_EVENT_MOUSE_WHEEL));
+    motion.deviceid = 10;
+    assert(!hookX11(&s, x));
+    Input e = pollInput(1, NULL, NULL, NULL);
+    assert(e.kind == SDL_EVENT_MOUSE_WHEEL && e.scrollY == -0.125f);
+    value = -19;
+    assert(!hookX11(&s, x));
+    e = pollInput(1, NULL, NULL, NULL);
+    assert(e.kind == SDL_EVENT_MOUSE_WHEEL && e.continuous && e.scrollY == -1);
+    motion.flags = XIPointerEmulated;
+    value = -27;
+    assert(hookX11(&s, x));
+    assert(!SDL_HasEvent(SDL_EVENT_MOUSE_WHEEL));
+}
+
+int main(void) {
+    assert(SDL_Init(SDL_INIT_EVENTS));
+    testCorners();
+    testProjectFrame();
+    testSDLInput();
+    testScroll();
+    SDL_Quit();
     return 0;
 }

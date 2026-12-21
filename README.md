@@ -165,10 +165,11 @@ Windows may warn about the unsigned executable. The ARM64 build is experimental 
 
 ### Linux
 
-On Ubuntu 24.04 or newer, install the dependencies, then [install the downloaded archive](#unix-install).
+Linux releases include SDL3. On Ubuntu 24.04 or newer, install the remaining dependencies, then [install the downloaded archive](#unix-install).
 
 ```sh
-sudo apt install libsdl2-2.0-0 libgl1 libx11-6 libxext6 libxi6 ripgrep xdg-utils \
+sudo apt install libgl1 libegl1 libx11-6 libxext6 libxi6 libxrandr2 libxcursor1 libxfixes3 \
+  libwayland-client0 libwayland-cursor0 libwayland-egl1 libxkbcommon0 ripgrep xdg-utils \
   libharfbuzz0b libfreetype6 fonts-noto-color-emoji fonts-firacode fonts-dejavu-core fontconfig libglib2.0-bin zenity
 ```
 
@@ -177,7 +178,7 @@ sudo apt install libsdl2-2.0-0 libgl1 libx11-6 libxext6 libxi6 ripgrep xdg-utils
 On FreeBSD 15.2 amd64, run this as root, then [install the archive](#unix-install) as your regular user in an X session.
 
 ```sh
-pkg install sdl2 harfbuzz freetype2 mesa-libs mesa-dri libglvnd ripgrep dejavu fontconfig glib xdg-utils
+pkg install sdl3 harfbuzz freetype2 mesa-libs mesa-dri libglvnd ripgrep dejavu fontconfig glib xdg-utils
 ```
 
 ### NetBSD
@@ -185,7 +186,7 @@ pkg install sdl2 harfbuzz freetype2 mesa-libs mesa-dri libglvnd ripgrep dejavu f
 On NetBSD 11.1, install the [X11 sets](docs/guide.md#netbsd-and-openbsd) and configure the pkgsrc binary repository for your CPU. Run this as root, then [install the archive](#unix-install) as your regular user.
 
 ```sh
-pkg_add SDL2 harfbuzz ripgrep dejavu-ttf xdg-utils glib2
+pkg_add SDL3 harfbuzz ripgrep dejavu-ttf xdg-utils glib2
 ```
 
 Make sure `/usr/pkg/bin` and `/usr/X11R7/bin` are on your `PATH` for ripgrep, desktop helpers and fonts.
@@ -195,7 +196,7 @@ Make sure `/usr/pkg/bin` and `/usr/X11R7/bin` are on your `PATH` for ripgrep, de
 On OpenBSD 8.0, include the X11 sets during installation. Run this as root, then [install the archive](#unix-install) as your regular user.
 
 ```sh
-pkg_add sdl2 harfbuzz ripgrep xdg-utils glib2
+pkg_add sdl3 harfbuzz ripgrep xdg-utils glib2
 ```
 
 On NetBSD and OpenBSD, folder renames are non-atomic. If a move stops partway through, follow the [recovery instructions](docs/guide.md#renames-and-recovery).

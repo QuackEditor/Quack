@@ -1,7 +1,6 @@
 // Wayland needs the serial of the original press to start a compositor
-// move. SDL2 only exposes it internally, so observe it on the same seat.
-#if defined(__linux__) && defined(SDL_VIDEO_DRIVER_WAYLAND)
-#include <SDL_syswm.h>
+// move. SDL keeps it internally, so observe it on the same seat.
+#ifdef __linux__
 #include <wayland-client.h>
 #include <linux/input-event-codes.h>
 
@@ -28,15 +27,17 @@ static int observePointer(const void *data, void *target, uint32_t opcode,
         wl_proxy_add_dispatcher((struct wl_proxy *)w->pointer, observePointer, w, NULL);
     } else if (target == w->pointer && !strcmp(msg->name, "button") && args[2].u == BTN_LEFT) {
         w->serial = args[3].u == WL_POINTER_BUTTON_STATE_PRESSED ? args[0].u : 0;
-        // A compositor move can consume the release. SDL2 then still has
+        // A compositor move can consume the release. SDL then still has
         // the button down and drops the next press as a duplicate.
         if (w->moving && w->serial && SDL_GetMouseFocus() == w->win) {
-            SDL_Point p;
-            if ((SDL_GetMouseState(&p.x, &p.y) & SDL_BUTTON_LMASK) &&
+            float x, y;
+            SDL_MouseButtonFlags buttons = SDL_GetMouseState(&x, &y);
+            SDL_Point p = {x, y};
+            if ((buttons & SDL_BUTTON_LMASK) &&
                 (!w->frame || frameHit(w->win, &p, w->frame) == SDL_HITTEST_NORMAL) &&
-                !SDL_HasEvent(SDL_MOUSEBUTTONDOWN)) {
-                SDL_Event e = {.button = {.type = SDL_MOUSEBUTTONDOWN, .windowID = SDL_GetWindowID(w->win),
-                    .x = p.x, .y = p.y, .state = SDL_PRESSED, .button = SDL_BUTTON_LEFT, .clicks = 1}};
+                !SDL_HasEvent(SDL_EVENT_MOUSE_BUTTON_DOWN)) {
+                SDL_Event e = {.button = {.type = SDL_EVENT_MOUSE_BUTTON_DOWN, .windowID = SDL_GetWindowID(w->win),
+                    .x = p.x, .y = p.y, .down = true, .button = SDL_BUTTON_LEFT, .clicks = 1}};
                 SDL_PushEvent(&e);
             }
         }
@@ -46,24 +47,23 @@ static int observePointer(const void *data, void *target, uint32_t opcode,
 }
 
 static QuackWayland *observeWayland(SDL_Window *win, Frame *frame) {
-    SDL_SysWMinfo info;
-    SDL_VERSION(&info.version);
-    if (!SDL_GetWindowWMInfo(win, &info) || info.subsystem != SDL_SYSWM_WAYLAND) return NULL;
+    struct wl_display *display = SDL_GetPointerProperty(SDL_GetWindowProperties(win), SDL_PROP_WINDOW_WAYLAND_DISPLAY_POINTER, NULL);
+    if (!display) return NULL;
     QuackWayland *w = calloc(1, sizeof(*w));
     if (!w) return NULL;
     w->win = win;
     w->frame = frame;
-    w->registry = wl_display_get_registry(info.info.wl.display);
+    w->registry = wl_display_get_registry(display);
     wl_proxy_add_dispatcher((struct wl_proxy *)w->registry, observePointer, w, NULL);
     return w;
 }
 
 static void moveWayland(SDL_Window *win, QuackWayland *w) {
-    SDL_SysWMinfo info;
-    SDL_VERSION(&info.version);
-    if (!w->serial || !SDL_GetWindowWMInfo(win, &info) || !info.info.wl.xdg_toplevel) return;
+    if (!w->serial) return;
+    struct wl_proxy *toplevel = SDL_GetPointerProperty(SDL_GetWindowProperties(win), SDL_PROP_WINDOW_WAYLAND_XDG_TOPLEVEL_POINTER, NULL);
+    if (!toplevel) return;
     enum { XDG_TOPLEVEL_MOVE = 5 };
-    wl_proxy_marshal((struct wl_proxy *)info.info.wl.xdg_toplevel, XDG_TOPLEVEL_MOVE, w->seat, w->serial);
+    wl_proxy_marshal(toplevel, XDG_TOPLEVEL_MOVE, w->seat, w->serial);
     w->serial = 0;
     w->moving = 1;
 }
@@ -81,3 +81,7 @@ static QuackWayland *observeWayland(SDL_Window *win, Frame *frame) { return NULL
 static void moveWayland(SDL_Window *win, QuackWayland *w) {}
 static void removeWayland(QuackWayland *w) {}
 #endif
+
+static const char *waylandExport(SDL_Window *win) {
+    return SDL_GetStringProperty(SDL_GetWindowProperties(win), SDL_PROP_WINDOW_WAYLAND_XDG_TOPLEVEL_EXPORT_HANDLE_STRING, NULL);
+}

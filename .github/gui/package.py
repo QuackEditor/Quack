@@ -60,10 +60,6 @@ def windows_dlls(exe, prefix, dest):
     files = {f.name.lower(): f for f in (prefix/"bin").glob("*.dll")}
     pending = [exe]
     seen = set()
-    # sdl2-compat loads SDL3 by name at startup, outside its import table.
-    if exe.name.lower() == "quack.exe" and "sdl3.dll" in files:
-        pending.append(Path(shutil.copy(files["sdl3.dll"], dest)))
-        seen.add("sdl3.dll")
     while pending:
         path = pending.pop()
         output = sp.check_output(["llvm-objdump", "-p", path], text=True)
@@ -75,7 +71,7 @@ def windows_dlls(exe, prefix, dest):
     print("Bundled DLLs", sorted(seen))
     for directory in (prefix/"share/licenses").iterdir():
         if directory.is_dir() and (directory.name.lower() in {
-            "sdl2-compat", "sdl3", "bzip2", "glib2", "gettext", "gettext-runtime",
+            "sdl3", "bzip2", "glib2", "gettext", "gettext-runtime",
         } or any(directory.name.lower() in name for name in seen)):
             shutil.copytree(directory, dest/"licenses"/directory.name, dirs_exist_ok=True)
 

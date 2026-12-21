@@ -10,8 +10,7 @@ static void updateCorners(SDL_Window *win, Corners *c, int radius, _Bool alpha) 
     setNativeCorners(win, radius);
 }
 #else
-#if defined(SDL_VIDEO_DRIVER_X11)
-#include <SDL_syswm.h>
+#ifdef QUACK_X11
 #include <X11/Xatom.h>
 #include <X11/extensions/shape.h>
 
@@ -32,19 +31,14 @@ static void updateCorners(SDL_Window *win, Corners *c, int radius, _Bool alpha) 
     // A window manager can enter fullscreen without changing SDL's flags.
     SDL_Rect screen;
     if (w <= 2*radius || h <= 2*radius ||
-        (SDL_GetDisplayBounds(SDL_GetWindowDisplayIndex(win), &screen) == 0 &&
+        (SDL_GetDisplayBounds(SDL_GetDisplayForWindow(win), &screen) &&
          w == screen.w && h == screen.h)) radius = 0;
     c->mask = radius != 0;
 
-#if defined(SDL_VIDEO_DRIVER_X11)
-    SDL_SysWMinfo info;
-    SDL_VERSION(&info.version);
-    if (!SDL_GetWindowWMInfo(win, &info) || info.subsystem != SDL_SYSWM_X11) return;
-    Display *display = info.info.x11.display;
-    Window window = info.info.x11.window;
-    // Mutter can reuse a previous ShapeBounding mask during a later swap,
-    // clipping a maximized frame to the old floating window. On composited
-    // X11 draw the corners in GL and shape only the pointer hit area.
+#ifdef QUACK_X11
+    Display *display = x11Display(win);
+    if (!display) return;
+    Window window = x11WindowID(win);
     if (alpha) {
         // Let the compositor skip everything behind the opaque interior.
         unsigned long rects[] = {radius, 0, w-2*radius, h, 0, radius, w, h-2*radius};
@@ -78,16 +72,26 @@ static void updateCorners(SDL_Window *win, Corners *c, int radius, _Bool alpha) 
 }
 #endif
 
-#if defined(SDL_VIDEO_DRIVER_X11) && defined(SDL_VIDEO_OPENGL_GLX) && defined(SDL_HINT_VIDEO_X11_WINDOW_VISUALID) && SDL_VERSION_ATLEAST(2,24,0)
-#include <GL/glx.h>
-#define QUACK_X11_ALPHA
+static SDL_Window *createDesktopWindow(const char *title, SDL_Rect b, SDL_WindowFlags flags) {
+    SDL_PropertiesID props = SDL_CreateProperties();
+    if (!props) return NULL;
+    SDL_SetStringProperty(props, SDL_PROP_WINDOW_CREATE_TITLE_STRING, title);
+    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_X_NUMBER, b.x);
+    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_Y_NUMBER, b.y);
+    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER, b.w);
+    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER, b.h);
+    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_FLAGS_NUMBER, flags);
+    SDL_Window *win = SDL_CreateWindowWithProperties(props);
+    SDL_DestroyProperties(props);
+    return win;
+}
 
-// An 8-bit GL alpha channel alone can still produce a 24-bit X window.
-// Choose a double-buffered ARGB visual so the compositor sees our alpha.
-static VisualID alphaVisual(Display *d) {
-    if (!compositedX11(d)) return 0;
-    int screen = DefaultScreen(d);
+#ifdef QUACK_X11
+#include <GL/glx.h>
+static bool alphaSupported(Display *d) {
+    if (!compositedX11(d)) return false;
 #ifdef GLX_MESA_query_renderer
+    int screen = DefaultScreen(d);
     // Mesa's software GLX path can upload a 24-bit SHM image to the
     // forced 32-bit visual, which the X server rejects at swap time.
     const char *extensions = glXQueryExtensionsString(d, screen);
@@ -95,69 +99,34 @@ static VisualID alphaVisual(Display *d) {
         PFNGLXQUERYRENDERERINTEGERMESAPROC query = (PFNGLXQUERYRENDERERINTEGERMESAPROC)
             glXGetProcAddress((const GLubyte *)"glXQueryRendererIntegerMESA");
         unsigned int accelerated;
-        if (query && query(d, screen, 0, GLX_RENDERER_ACCELERATED_MESA, &accelerated) && !accelerated) return 0;
+        if (query && query(d, screen, 0, GLX_RENDERER_ACCELERATED_MESA, &accelerated) && !accelerated) return false;
     }
 #endif
-    const int attrs[] = {GLX_DRAWABLE_TYPE, GLX_WINDOW_BIT, GLX_DOUBLEBUFFER, True,
-                         GLX_X_VISUAL_TYPE, GLX_TRUE_COLOR, GLX_ALPHA_SIZE, 8, None};
-    int count = 0;
-    GLXFBConfig *configs = glXChooseFBConfig(d, screen, attrs, &count);
-    VisualID id = 0;
-    for (int i = 0; configs && i < count && !id; i++) {
-        XVisualInfo *v = glXGetVisualFromFBConfig(d, configs[i]);
-        if (v && v->depth == 32) id = v->visualid;
-        XFree(v);
-    }
-    XFree(configs);
-    return id;
+    return true;
 }
 #endif
 
-static SDL_Window *alphaWindow(const char *title, SDL_Rect b, Uint32 flags, SDL_GLContext *ctx, _Bool x11) {
-    int compat = 0;
+static SDL_Window *alphaWindow(const char *title, SDL_Rect b, SDL_WindowFlags flags, SDL_GLContext *ctx, bool x11) {
+#ifdef QUACK_X11
     if (x11) {
-#ifdef QUACK_X11_ALPHA
-        if (SDL_GetHint(SDL_HINT_VIDEO_X11_WINDOW_VISUALID)) return NULL;
         Display *d = XOpenDisplay(NULL);
         if (!d) return NULL;
-        VisualID id = alphaVisual(d);
+        bool supported = alphaSupported(d);
         XCloseDisplay(d);
-        if (!id) return NULL;
-        char value[32];
-        SDL_snprintf(value, sizeof(value), "%lu", id);
-        if (!SDL_SetHint(SDL_HINT_VIDEO_X11_WINDOW_VISUALID, value)) return NULL;
-#else
-        return NULL;
-#endif
-    } else {
-#if defined(SDL_VIDEO_DRIVER_WAYLAND) && defined(SDL_HINT_VIDEO_EGL_ALLOW_TRANSPARENCY)
-        // sdl2-compat maps SDL_CreateShapedWindow to a transparent SDL3 window.
-        SDL_version v;
-        SDL_GetVersion(&v);
-        compat = v.minor == 32 && v.patch >= 50;
-        if (!compat && !SDL_SetHint(SDL_HINT_VIDEO_EGL_ALLOW_TRANSPARENCY, "1")) return NULL;
-#else
-        return NULL;
-#endif
+        if (!supported) return NULL;
     }
-    SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 8);
-    SDL_Window *win = compat ? SDL_CreateShapedWindow(title, b.x, b.y, b.w, b.h, flags)
-                             : SDL_CreateWindow(title, b.x, b.y, b.w, b.h, flags);
-#ifdef QUACK_X11_ALPHA
-    if (x11) SDL_ResetHint(SDL_HINT_VIDEO_X11_WINDOW_VISUALID);
 #endif
+    // SDL selects the composited visual and EGL config for the active driver.
+    SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 8);
+    SDL_Window *win = createDesktopWindow(title, b, flags | SDL_WINDOW_TRANSPARENT);
     if (win) {
         int bits;
         *ctx = SDL_GL_CreateContext(win);
-        if (*ctx && SDL_GL_GetAttribute(SDL_GL_ALPHA_SIZE, &bits) == 0 && bits >= 8) return win;
-        if (*ctx) SDL_GL_DeleteContext(*ctx);
+        if (*ctx && SDL_GL_GetAttribute(SDL_GL_ALPHA_SIZE, &bits) && bits >= 8) return win;
+        if (*ctx) SDL_GL_DestroyContext(*ctx);
         SDL_DestroyWindow(win);
         *ctx = NULL;
     }
-    // Let the caller retry with the usual opaque framebuffer.
     SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 0);
-#ifdef SDL_HINT_VIDEO_EGL_ALLOW_TRANSPARENCY
-    if (!x11 && !compat) SDL_ResetHint(SDL_HINT_VIDEO_EGL_ALLOW_TRANSPARENCY);
-#endif
     return NULL;
 }

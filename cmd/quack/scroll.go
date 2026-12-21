@@ -564,7 +564,7 @@ func (m *wheelMotion) push(pos *position, stride, limit, extent int, step float6
 	}
 }
 
-// A short pause in wheel events marks the end of the gesture on SDL2.
+// A short pause in wheel events marks the end of the gesture.
 // This is the exact displacement of a critically damped spring at rest.
 func (m *wheelMotion) spring(now time.Time) float64 {
 	t := max(0, now.Sub(m.input).Seconds()-0.024) * 48

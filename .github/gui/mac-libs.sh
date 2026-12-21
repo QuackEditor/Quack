@@ -20,8 +20,8 @@ build() {
     -DBUILD_SHARED_LIBS=ON "$@"
   cmake --build "$src/build" -j 3 --target install
 }
-build libsdl-org/SDL release-2.32.10 03f9d7c191a837525c9cda6406af2f2e48be02b5e7eb03d949cc9f1e9ca41c8b LICENSE.txt \
-  -DSDL_STATIC=OFF -DSDL_TEST=OFF
+build libsdl-org/SDL release-3.4.22 57f2e10625fcc9190e3393d1c28dc9162e86c72414c50fff679d3e3c3519c349 LICENSE.txt \
+  -DSDL_STATIC=OFF -DSDL_TEST_LIBRARY=OFF
 build pnggroup/libpng v1.6.54 ba7efce137409079989df4667706c339bebfbb10e9f413474718012a13c8cd4c LICENSE \
   -DPNG_STATIC=OFF -DPNG_FRAMEWORK=OFF -DPNG_TESTS=OFF -DPNG_TOOLS=OFF
 build freetype/freetype VER-2-14-1 44bd69d1f0750603410cfd4f26f1c5523c5a3a087a2dfa8639b757dc7c6677be docs/FTL.TXT \

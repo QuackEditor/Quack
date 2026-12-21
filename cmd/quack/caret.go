@@ -94,11 +94,11 @@ func (a *app) paintFrame(now time.Time) {
 
 // At 1x, draw one solid pixel and one half-covered pixel. At fractional
 // scales the outer pixel carries only the remaining physical coverage.
-func (p *painter) drawCaret(x, y int) {
-	p.caretLine(x, y, p.lh)
+func (p *painter) caretLine(x, y, h int) {
+	p.drawCaret(x, y, h, true)
 }
 
-func (p *painter) caretLine(x, y, h int) {
+func (p *painter) drawCaret(x, y, h int, primary bool) {
 	left, top := p.drawX(x), p.drawY(y)
 	height := p.drawY(y+h) - top
 	width := 1.5 * float64(p.scale)
@@ -108,5 +108,10 @@ func (p *painter) caretLine(x, y, h int) {
 	if edge := uint8(math.Round((width - float64(whole)) * 255)); edge != 0 {
 		p.emit(left+whole, top, 1, height, -3, 0, p.blue.opacity(edge))
 	}
-	p.hasCaret = p.hasCaret || len(p.list) > before
+	if len(p.list) > before {
+		p.hasCaret = true
+		if primary {
+			p.inputArea = box{left, top, whole, height}
+		}
+	}
 }

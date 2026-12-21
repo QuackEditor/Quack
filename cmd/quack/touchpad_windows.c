@@ -9,8 +9,8 @@
 #endif
 #define COBJMACROS
 #define SDL_MAIN_HANDLED
-#include <SDL.h>
-#include <SDL_syswm.h>
+#include <windows.h>
+#include <SDL3/SDL.h>
 #include <commctrl.h>
 #include <initguid.h>
 #include <directmanipulation.h>
@@ -47,7 +47,7 @@ typedef struct QuackTouchpad {
     int registered, active, pinch, pending;
     POINT cursor;
     float x, y, dx, dy;
-    Uint32 next;
+    Uint64 next;
 } QuackTouchpad;
 
 const char *touchpadSource(QuackTouchpad *p) {
@@ -60,7 +60,7 @@ static void captureCursor(QuackTouchpad *p) {
 }
 
 static void wakeInput(void) {
-    SDL_Event wake = {.type = SDL_USEREVENT};
+    SDL_Event wake = {.type = SDL_EVENT_USER + 1};
     SDL_PushEvent(&wake);
 }
 
@@ -300,10 +300,8 @@ void removeTouchpad(QuackTouchpad *p) {
 }
 
 static QuackTouchpad *createTouchpad(SDL_Window *win, int tryFrames) {
-    SDL_SysWMinfo info;
-    SDL_VERSION(&info.version);
-    if (!SDL_GetWindowWMInfo(win, &info) || info.subsystem != SDL_SYSWM_WINDOWS) return NULL;
-    HWND hwnd = info.info.win.window;
+    HWND hwnd = SDL_GetPointerProperty(SDL_GetWindowProperties(win), SDL_PROP_WINDOW_WIN32_HWND_POINTER, NULL);
+    if (!hwnd) return NULL;
     RECT r;
     if (!GetClientRect(hwnd, &r) || FAILED(CoInitializeEx(NULL, COINIT_APARTMENTTHREADED))) return NULL;
     QuackTouchpad *p = calloc(1, sizeof(*p));
@@ -355,8 +353,8 @@ QuackTouchpad *installTouchpad(SDL_Window *win) {
 // Only poll while Direct Manipulation or native inertia needs updates.
 int readTouchpad(QuackTouchpad *p, int *timeout, int *x, int *y, float *dx, float *dy) {
     if (p->active || p->pending) {
-        Uint32 now = SDL_GetTicks();
-        if (p->pending || SDL_TICKS_PASSED(now, p->next)) {
+        Uint64 now = SDL_GetTicks();
+        if (p->pending || now >= p->next) {
             p->pending = 0;
             p->next = now + 4;
             if (p->context) {

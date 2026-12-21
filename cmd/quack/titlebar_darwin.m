@@ -1,8 +1,7 @@
 #import <AppKit/AppKit.h>
 #include <string.h>
 #define SDL_MAIN_HANDLED
-#include <SDL.h>
-#include <SDL_syswm.h>
+#include <SDL3/SDL.h>
 
 int hasMacBundleIcon(void) {
     @autoreleasepool {
@@ -12,10 +11,8 @@ int hasMacBundleIcon(void) {
 
 void layoutMacTitleBar(SDL_Window *win, int height) {
     @autoreleasepool {
-        SDL_SysWMinfo info;
-        SDL_VERSION(&info.version);
-        if (!SDL_GetWindowWMInfo(win, &info) || info.subsystem != SDL_SYSWM_COCOA) return;
-        NSWindow *window = info.info.cocoa.window;
+        NSWindow *window = SDL_GetPointerProperty(SDL_GetWindowProperties(win), SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, NULL);
+        if (!window) return;
         NSWindowStyleMask style = window.styleMask;
         if (!(style & NSWindowStyleMaskTitled) || (style & NSWindowStyleMaskFullScreen)) return;
 

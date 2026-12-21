@@ -530,6 +530,7 @@ func (a *app) replayFrame() {
 
 func (a *app) render() {
 	a.hasCaret, a.splitFrame = false, false
+	a.inputArea = box{}
 	a.win.layoutTitleBar(a.barHeight())
 	a.w, a.h = a.win.size()
 	if a.scale != a.win.pixelScale {
@@ -572,6 +573,7 @@ func (a *app) render() {
 		a.drawTreeMenu()
 	}
 	a.flush(true)
+	a.win.setTextArea(a.inputArea)
 	if !a.hasCaret {
 		a.blink = caretBlink{}
 	}

@@ -6,7 +6,7 @@ import (
 	"strconv"
 )
 
-func desktopScale(driver string, dpi float64) (factor scale, followMonitor bool) {
+func desktopScale(driver string, contentScale float64) (factor scale, followMonitor bool) {
 	if v := envScale("QUACK_SCALE"); v > 0 {
 		return scale(v), false
 	}
@@ -18,10 +18,10 @@ func desktopScale(driver string, dpi float64) (factor scale, followMonitor bool)
 	}
 	// DPI-aware Windows reports both window and drawable sizes in pixels.
 	if driver == "windows" {
-		if dpi <= 0 {
-			dpi = 96
+		if contentScale <= 0 {
+			contentScale = 1
 		}
-		return scale(dpi / 96), true
+		return scale(contentScale), true
 	}
 	if driver == "x11" {
 		if dpi := xftDPI(); dpi >= 72 && dpi <= 384 {
@@ -32,7 +32,7 @@ func desktopScale(driver string, dpi float64) (factor scale, followMonitor bool)
 		}
 	}
 	// Compositors with logical window coordinates expose scaling via
-	// SDL_GL_GetDrawableSize. Don't apply the same scale a second time.
+	// SDL_GetWindowSizeInPixels. Don't apply the same scale a second time.
 	return 1, false
 }
 func envScale(key string) float64 {

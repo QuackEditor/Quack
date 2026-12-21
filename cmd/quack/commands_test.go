@@ -225,7 +225,7 @@ func TestCommandNavigation(t *testing.T) {
 	}
 	a.open("b.go")
 	press(a, "1", ctrl)
-	a.typed("1") // SDL_TEXTINPUT from Ctrl+1 on X11
+	a.typed("1") // SDL_EVENT_TEXT_INPUT from Ctrl+1 on X11
 	if a.Active != 0 || a.doc().dirty() {
 		t.Fatal("first tab")
 	}

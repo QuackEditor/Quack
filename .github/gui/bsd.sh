@@ -18,7 +18,7 @@ esac
 export GOFLAGS=-trimpath
 if [ "$1" = build ]; then
     go version
-    pkg-config --modversion gl sdl2 harfbuzz freetype2 x11
+    pkg-config --modversion gl sdl3 harfbuzz freetype2 x11
     fc-match monospace
     rg --version
     exec "$python" .github/gui/package.py "$target"
@@ -28,7 +28,7 @@ test "$1" = desktop
 mkdir -p evidence
 # Keep the display alive between glxinfo, Quack and the restart check.
 # SDL's offscreen fallback can draw a frame without creating an X11 window.
-export DISPLAY=:77 SDL_VIDEODRIVER=x11 LIBGL_ALWAYS_SOFTWARE=1 QUACK_X11_TESTS=1
+export DISPLAY=:77 SDL_VIDEO_DRIVER=x11 LIBGL_ALWAYS_SOFTWARE=1 QUACK_X11_TESTS=1
 Xvfb "$DISPLAY" -screen 0 1280x900x24 -noreset -nolisten tcp >evidence/xvfb.log 2>&1 &
 display_pid=$!
 trap 'kill "$display_pid" 2>/dev/null || true; cat evidence/*.log evidence/native/quack.log || true' EXIT

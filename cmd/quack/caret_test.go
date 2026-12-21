@@ -149,7 +149,7 @@ func TestCompilerIdle(t *testing.T) {
 func TestCaretPixelCoverage(t *testing.T) {
 	for _, dpi := range []scale{1, 1.25, 1.5, 1.7, 2} {
 		p := painter{palette: &themes[0], scale: dpi, lh: 23, clip: box{0, 0, 300, 200}}
-		p.drawCaret(15, 27)
+		p.caretLine(15, 27, p.lh)
 		total := 0.0
 		x := dpi.px(15)
 		for _, q := range p.list {
@@ -162,9 +162,13 @@ func TestCaretPixelCoverage(t *testing.T) {
 		if !p.hasCaret || math.Abs(total-1.5*float64(dpi)) > 0.002 {
 			t.Fatal("width", dpi, total)
 		}
+		p.drawCaret(32, 58, p.lh, false)
+		if a := p.inputArea; a.x != dpi.px(15) || a.y != dpi.px(27) || a.h != dpi.px(50)-dpi.px(27) {
+			t.Fatal("input method must follow the primary caret", dpi, a)
+		}
 		p.hasCaret = false
-		p.drawCaret(-50, 27)
-		p.drawCaret(15, 210)
+		p.caretLine(-50, 27, p.lh)
+		p.caretLine(15, 210, p.lh)
 		if p.hasCaret {
 			t.Fatal("offscreen caret should not schedule animation")
 		}

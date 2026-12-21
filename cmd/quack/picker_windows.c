@@ -3,13 +3,11 @@
 #include <windows.h>
 #include <shobjidl.h>
 #include <stdint.h>
-#include <SDL.h>
-#include <SDL_syswm.h>
+#include <SDL3/SDL.h>
 
 int pickFolder(void *window, uint16_t **result) {
-    SDL_SysWMinfo info;
-    SDL_VERSION(&info.version);
-    if (!SDL_GetWindowWMInfo((SDL_Window *)window, &info)) return 0;
+    HWND hwnd = SDL_GetPointerProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, NULL);
+    if (!hwnd) return 0;
 
     IFileOpenDialog *dialog = NULL;
     IShellItem *item = NULL;
@@ -21,7 +19,7 @@ int pickFolder(void *window, uint16_t **result) {
     if (SUCCEEDED(hr)) hr = IFileOpenDialog_GetOptions(dialog, &options);
     if (SUCCEEDED(hr))
         hr = IFileOpenDialog_SetOptions(dialog, options | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST);
-    if (SUCCEEDED(hr)) hr = IFileOpenDialog_Show(dialog, info.info.win.window);
+    if (SUCCEEDED(hr)) hr = IFileOpenDialog_Show(dialog, hwnd);
     if (SUCCEEDED(hr)) hr = IFileOpenDialog_GetResult(dialog, &item);
     if (SUCCEEDED(hr)) hr = IShellItem_GetDisplayName(item, SIGDN_FILESYSPATH, (PWSTR *)result);
     if (item) IShellItem_Release(item);

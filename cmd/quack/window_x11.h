@@ -1,34 +1,41 @@
-#if defined(SDL_VIDEO_DRIVER_X11)
-#include <SDL_syswm.h>
+#if defined(__linux__) || defined(__FreeBSD__) || defined(__NetBSD__) || defined(__OpenBSD__)
+#define QUACK_X11
+#include <X11/Xlib.h>
 #include <poll.h>
+
+// SDL interns EWMH atoms even when there is no window manager.
+static bool hasWindowManager(Display *d, Window root) {
+    XWindowAttributes attrs;
+    return XGetWindowAttributes(d, root, &attrs) && (attrs.all_event_masks & SubstructureRedirectMask);
+}
+
+static Display *x11Display(SDL_Window *win) {
+    return SDL_GetPointerProperty(SDL_GetWindowProperties(win), SDL_PROP_WINDOW_X11_DISPLAY_POINTER, NULL);
+}
 #endif
 
 static unsigned long x11WindowID(SDL_Window *win) {
-#if defined(SDL_VIDEO_DRIVER_X11)
-    SDL_SysWMinfo info;
-    SDL_VERSION(&info.version);
-    if (SDL_GetWindowWMInfo(win, &info) && info.subsystem == SDL_SYSWM_X11)
-        return info.info.x11.window;
-#endif
+#ifdef QUACK_X11
+    return SDL_GetNumberProperty(SDL_GetWindowProperties(win), SDL_PROP_WINDOW_X11_WINDOW_NUMBER, 0);
+#else
     return 0;
+#endif
 }
 
 // Hand off a drag that began as a normal SDL press. This keeps snapping
 // and dragging a maximized window under the window manager's control.
 static int moveWindowX11(SDL_Window *win, int x, int y) {
-#if defined(SDL_VIDEO_DRIVER_X11)
-    SDL_SysWMinfo info;
-    SDL_VERSION(&info.version);
-    if (SDL_GetWindowWMInfo(win, &info) && info.subsystem == SDL_SYSWM_X11) {
-        Display *d = info.info.x11.display;
-        Window window = info.info.x11.window, root = DefaultRootWindow(d);
+#ifdef QUACK_X11
+    Display *d = x11Display(win);
+    if (d) {
+        Window window = x11WindowID(win), root = DefaultRootWindow(d);
         // SDL can cache the global pointer across motion events on X11.
         Window child;
         int mx, my, wx, wy;
         unsigned int buttons;
         if (!XQueryPointer(d, window, &root, &child, &mx, &my, &wx, &wy, &buttons)) return 0;
         Atom move = XInternAtom(d, "_NET_WM_MOVERESIZE", True);
-        if (!move || !(buttons & Button1Mask)) {
+        if (!move || !(buttons & Button1Mask) || !hasWindowManager(d, root)) {
             XMoveWindow(d, window, mx-x, my-y);
             XFlush(d);
             return 0;
@@ -54,24 +61,22 @@ static int moveWindowX11(SDL_Window *win, int x, int y) {
 // Tell the window manager the user explicitly selected this window.
 // Otherwise Mutter can leave a minimized editor demanding attention.
 static void raiseProjectWindow(SDL_Window *win) {
-#if defined(SDL_VIDEO_DRIVER_X11)
-    SDL_SysWMinfo info;
-    SDL_VERSION(&info.version);
-    if (SDL_GetWindowWMInfo(win, &info) && info.subsystem == SDL_SYSWM_X11) {
-        Display *d = info.info.x11.display;
+#ifdef QUACK_X11
+    Display *d = x11Display(win);
+    if (d) {
         Window root = DefaultRootWindow(d);
-        XWindowAttributes attrs;
-        if (XGetWindowAttributes(d, root, &attrs) && !(attrs.all_event_masks & SubstructureRedirectMask)) {
+        if (!hasWindowManager(d, root)) {
             // No window manager to handle activation.
             SDL_RaiseWindow(win);
-            SDL_SetWindowInputFocus(win);
+            XSetInputFocus(d, x11WindowID(win), RevertToParent, CurrentTime);
+            XFlush(d);
             return;
         }
         // Activation also unminimizes. SDL_RestoreWindow would undo a
         // maximized window's size in the process.
         XEvent e = {0};
         e.xclient.type = ClientMessage;
-        e.xclient.window = info.info.x11.window;
+        e.xclient.window = x11WindowID(win);
         e.xclient.message_type = XInternAtom(d, "_NET_ACTIVE_WINDOW", False);
         e.xclient.format = 32;
         e.xclient.data.l[0] = 2; // EWMH window switcher
@@ -88,27 +93,25 @@ static void raiseProjectWindow(SDL_Window *win) {
 // Restore the project in one configure request. Separate move and resize
 // requests can leave the WM waiting for a frame at the welcome window size.
 static void restoreProjectFrame(SDL_Window *win, SDL_Rect b) {
-#if defined(SDL_VIDEO_DRIVER_X11)
-    SDL_SysWMinfo info;
-    SDL_VERSION(&info.version);
-    if (SDL_GetWindowWMInfo(win, &info) && info.subsystem == SDL_SYSWM_X11) {
-        Display *d = info.info.x11.display;
+#ifdef QUACK_X11
+    Display *d = x11Display(win);
+    if (d) {
         int oldW, oldH;
         SDL_GetWindowSize(win, &oldW, &oldH);
-        XMoveResizeWindow(d, info.info.x11.window, b.x, b.y, b.w, b.h);
+        XMoveResizeWindow(d, x11WindowID(win), b.x, b.y, b.w, b.h);
         XFlush(d);
         if (oldW == b.w && oldH == b.h) return;
 
         // Let SDL observe ConfigureNotify without discarding queued input.
         // A tiling WM may choose another size or ignore the request entirely.
         struct pollfd fd = { .fd = ConnectionNumber(d), .events = POLLIN };
-        Uint32 start = SDL_GetTicks();
+        Uint64 start = SDL_GetTicks();
         for (;;) {
             SDL_PumpEvents();
             int w, h;
             SDL_GetWindowSize(win, &w, &h);
             if (w != oldW || h != oldH) break;
-            Uint32 elapsed = SDL_GetTicks() - start;
+            Uint64 elapsed = SDL_GetTicks() - start;
             if (elapsed >= 150 || poll(&fd, 1, 150 - elapsed) <= 0) break;
         }
         return;
@@ -120,7 +123,7 @@ static void restoreProjectFrame(SDL_Window *win, SDL_Rect b) {
 }
 
 #define QUACK_XI_SCROLL 0x51455849u
-#if defined(__linux__) && defined(SDL_VIDEO_DRIVER_X11)
+#ifdef __linux__
 #include <X11/Xatom.h>
 #include <X11/extensions/XInput2.h>
 #include <X11/extensions/sync.h>
@@ -137,7 +140,9 @@ typedef struct {
     XIDeviceInfo *devices;
     int count;
     Time motion_time;
-    int axes, skip_wheel;
+    int axes;
+    bool all_devices;
+    SDL_WindowID id;
 } QuackX11;
 
 // EWMH synchronized resize. The WM sends a serial before ConfigureNotify.
@@ -183,8 +188,8 @@ static void presentedX11(QuackX11 *s) {
     s->ack = None;
 }
 
-// SDL2 on X11 translates the compatibility buttons 4-7 into whole wheel
-// clicks. Read XI2's scroll axes while the native event cookie is still live.
+// Seed the native counters on entry. SDL's X11 path discards the first
+// sample to establish its baseline and does not scroll during a core grab.
 static void readScrollDevices(QuackX11 *s) {
     // The counters also change while scrolling over other applications.
     // Rebase from the server on entry, including each axis's signed increment.
@@ -200,26 +205,30 @@ static XIDeviceInfo *scrollDevice(QuackX11 *s, int source) {
     return NULL;
 }
 
-static int scrollMotion(QuackX11 *s, const XGenericEventCookie *cookie, SDL_Event *event) {
+static bool scrollMotion(QuackX11 *s, const XGenericEventCookie *cookie) {
     const XIValuatorState *v;
-    int source, flags, x, y;
+    int source, flags;
+    float x, y;
     Time time;
     int raw = cookie->evtype == XI_RawMotion;
     if (raw) {
         // A core pointer grab replaces XI_Motion with integer wheel clicks.
         // SDL still receives raw motion on the root, even over other apps.
-        if (!(SDL_GetMouseState(&x, &y) & SDL_BUTTON_LMASK) || !SDL_GetMouseFocus()) return 0;
+        if (!(SDL_GetMouseState(&x, &y) & SDL_BUTTON_LMASK) || !SDL_GetMouseFocus()) return true;
         const XIRawEvent *m = cookie->data;
-        if (!m->sourceid) return 0;
+        if (!m->sourceid) return true;
         source = m->sourceid;
         flags = m->flags;
         time = m->time;
         v = &m->valuators;
     } else {
         const XIDeviceEvent *m = cookie->data;
-        if (m->event != s->window) return 0;
-        x = (int)m->event_x;
-        y = (int)m->event_y;
+        if (m->event != s->window) return true;
+        // With XIAllDevices, SDL processes the master for pointer motion
+        // and the source device for scroll. Consume only the latter.
+        if (s->all_devices && m->deviceid != m->sourceid) return true;
+        x = m->event_x;
+        y = m->event_y;
         source = m->sourceid;
         flags = m->flags;
         time = m->time;
@@ -228,8 +237,9 @@ static int scrollMotion(QuackX11 *s, const XGenericEventCookie *cookie, SDL_Even
     XIDeviceInfo *device = scrollDevice(s, source);
     if (!device) {
         readScrollDevices(s);
-        return 0;
+        return true;
     }
+    bool scroll = false;
     double dx = 0, dy = 0;
     for (int i = 0; i < device->num_classes; i++) {
         if (device->classes[i]->type != XIScrollClass) continue;
@@ -243,6 +253,7 @@ static int scrollMotion(QuackX11 *s, const XGenericEventCookie *cookie, SDL_Even
             if (device->classes[j]->type != XIValuatorClass) continue;
             XIValuatorClassInfo *counter = (XIValuatorClassInfo *)device->classes[j];
             if (counter->number != n) continue;
+            scroll = true;
             double value = v->values[index];
             // Raw relative axes report increments. Keep the cumulative
             // counter in sync so release doesn't replay the whole drag.
@@ -255,30 +266,29 @@ static int scrollMotion(QuackX11 *s, const XGenericEventCookie *cookie, SDL_Even
             break;
         }
     }
-    // A legacy wheel can itself generate emulated XI motion. Let SDL handle it.
-    if ((flags & XIPointerEmulated) || (!dx && !dy)) return 0;
-    s->motion_time = time;
-    s->axes = (dx ? 1 : 0) | (dy ? 2 : 0);
-    event->wheel = (SDL_MouseWheelEvent){
-        .type = SDL_MOUSEWHEEL, .timestamp = event->common.timestamp,
-        .which = QUACK_XI_SCROLL, .preciseX = (float)dx, .preciseY = (float)dy,
-#if SDL_VERSION_ATLEAST(2,26,0)
-        .mouseX = x, .mouseY = y,
-#endif
-    };
-    return 1;
+    // Emulated motion belongs to a conventional wheel. Leave it to SDL.
+    if (!scroll || (flags & XIPointerEmulated)) return true;
+    if (dx || dy) {
+        s->motion_time = time;
+        s->axes = (dx ? 1 : 0) | (dy ? 2 : 0);
+        SDL_Event event = {.wheel = {
+            .type = SDL_EVENT_MOUSE_WHEEL, .windowID = s->id, .which = QUACK_XI_SCROLL,
+            .x = dx, .y = dy, .mouse_x = x, .mouse_y = y,
+        }};
+        SDL_PushEvent(&event);
+    }
+    // A raw sample may already have advanced the counter to this value.
+    // Never let SDL turn that same source motion into a second wheel event.
+    return raw || !s->all_devices;
 }
 
-static int SDLCALL filterX11(void *data, SDL_Event *event) {
+static bool duplicateWheel(QuackX11 *s, unsigned int button, Time time) {
+    return button >= 4 && button <= 7 && time == s->motion_time &&
+           (s->axes & (button <= 5 ? 2 : 1));
+}
+
+static bool SDLCALL hookX11(void *data, XEvent *x) {
     QuackX11 *s = data;
-    if (event->type == SDL_MOUSEWHEEL && s->skip_wheel) {
-        s->skip_wheel = 0;
-        return 0;
-    }
-    if (event->type != SDL_SYSWMEVENT) return 1;
-    SDL_SysWMmsg *msg = event->syswm.msg;
-    if (msg->subsystem != SDL_SYSWM_X11) return 0;
-    XEvent *x = &msg->msg.x11.event;
     if (s->counter && x->type == ClientMessage && x->xclient.window == s->window &&
         x->xclient.message_type == s->protocols && x->xclient.format == 32 &&
         (Atom)x->xclient.data.l[0] == s->syncRequest) {
@@ -292,24 +302,23 @@ static int SDLCALL filterX11(void *data, SDL_Event *event) {
         s->ack = s->pending;
         s->pending = None;
         // Even a configure that leaves the size unchanged needs a frame.
-        event->window = (SDL_WindowEvent){.type = SDL_WINDOWEVENT, .event = SDL_WINDOWEVENT_EXPOSED};
-        return 1;
+        SDL_Event event = {.window = {.type = SDL_EVENT_WINDOW_EXPOSED, .windowID = s->id}};
+        SDL_PushEvent(&event);
     }
-    if (!s->opcode) return 0;
-    if (x->type == GenericEvent && x->xcookie.extension == s->opcode && x->xcookie.data &&
-        (x->xcookie.evtype == XI_Motion || x->xcookie.evtype == XI_RawMotion)) {
-        return scrollMotion(s, &x->xcookie, event);
-    }
-    if (x->type == EnterNotify && x->xcrossing.window == s->window) {
+    if (!s->opcode) return true;
+    if (x->type == GenericEvent && x->xcookie.extension == s->opcode && x->xcookie.data) {
+        if (x->xcookie.evtype == XI_Motion || x->xcookie.evtype == XI_RawMotion)
+            return scrollMotion(s, &x->xcookie);
+        if (x->xcookie.evtype == XI_ButtonPress) {
+            XIDeviceEvent *m = x->xcookie.data;
+            if (m->event == s->window && duplicateWheel(s, m->detail, m->time)) return false;
+        }
+    } else if (x->type == EnterNotify && x->xcrossing.window == s->window) {
         readScrollDevices(s);
     } else if (x->type == ButtonPress && x->xbutton.window == s->window) {
-        // Xorg sends a matching compatibility click with the same server
-        // timestamp after the motion. Suppress only that axis's duplicate.
-        unsigned int b = x->xbutton.button;
-        s->skip_wheel = b >= 4 && b <= 7 && x->xbutton.time == s->motion_time &&
-                        (s->axes & (b <= 5 ? 2 : 1));
+        return !duplicateWheel(s, x->xbutton.button, x->xbutton.time);
     }
-    return 0;
+    return true;
 }
 
 static void installScroll(QuackX11 *s) {
@@ -318,36 +327,37 @@ static void installScroll(QuackX11 *s) {
     if (!XQueryExtension(d, "XInputExtension", &opcode, &first, &error)) return;
     // Keep SDL's own event selection intact. Use its normal wheel path on
     // drivers where it does not subscribe to XI2 pointer motion.
-    int n = 0, motion = 0;
+    int n = 0;
+    bool motion = false;
     XIEventMask *masks = XIGetSelectedEvents(d,s->window,&n);
-    for (int i = 0; i < n; i++)
-        if (masks[i].deviceid == XIAllMasterDevices && masks[i].mask_len*8 > XI_Motion &&
-            XIMaskIsSet(masks[i].mask,XI_Motion)) motion = 1;
+    for (int i = 0; i < n; i++) {
+        if (masks[i].mask_len*8 <= XI_Motion || !XIMaskIsSet(masks[i].mask, XI_Motion)) continue;
+        if (masks[i].deviceid == XIAllDevices) s->all_devices = true;
+        if (masks[i].deviceid == XIAllMasterDevices) motion = true;
+    }
     XFree(masks);
-    if (!motion) return;
+    if (!motion && !s->all_devices) return;
     s->opcode = opcode;
     readScrollDevices(s);
 }
 
 static QuackX11 *installX11(SDL_Window *window, _Bool welcome) {
-    SDL_SysWMinfo info;
-    SDL_VERSION(&info.version);
-    if (!SDL_GetWindowWMInfo(window,&info) || info.subsystem != SDL_SYSWM_X11) return NULL;
+    Display *display = x11Display(window);
+    if (!display) return NULL;
     QuackX11 *s = calloc(1,sizeof(*s));
     if (!s) return NULL;
-    s->display = info.info.x11.display;
-    s->window = info.info.x11.window;
+    s->display = display;
+    s->window = x11WindowID(window);
+    s->id = SDL_GetWindowID(window);
     installResizeSync(s, welcome);
     installScroll(s);
-    SDL_SetEventFilter(filterX11,s);
-    SDL_EventState(SDL_SYSWMEVENT,SDL_ENABLE);
+    SDL_SetX11EventHook(hookX11, s);
     return s;
 }
 
 static void removeX11(QuackX11 *s) {
     if (!s) return;
-    SDL_EventState(SDL_SYSWMEVENT,SDL_DISABLE);
-    SDL_SetEventFilter(NULL,NULL);
+    SDL_SetX11EventHook(NULL, NULL);
     if (s->counter) XSyncDestroyCounter(s->display, s->counter);
     if (s->extended) XSyncDestroyCounter(s->display, s->extended);
     if (s->devices) XIFreeDeviceInfo(s->devices);

@@ -1,5 +1,6 @@
 // Exercise the real SDL window and replay both touchpad input paths.
 #include "../touchpad_windows.c"
+#include <SDL3/SDL_main.h>
 #include <assert.h>
 #include <stdio.h>
 
@@ -133,24 +134,24 @@ static void testFrames(void) {
 }
 
 static void testWheel(int tryFrames) {
-    SDL_Window *win = SDL_CreateWindow("Quack input", 0, 0, 300, 240, SDL_WINDOW_HIDDEN);
+    SDL_Window *win = SDL_CreateWindow("Quack input", 300, 240, SDL_WINDOW_HIDDEN);
     assert(win);
     QuackTouchpad *pad = createTouchpad(win, tryFrames);
     assert(pad && (tryFrames || pad->view));
     printf("Windows touchpad backend: %s\n", touchpadSource(pad));
-    SDL_FlushEvents(SDL_FIRSTEVENT, SDL_LASTEVENT);
-    // Send Win32 messages through the actual subclass, SDL and sdl2-compat.
+    SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
+    // Send Win32 messages through the native subclass and the SDL3 event queue.
     int amounts[] = {1, -40, 120, -1};
     for (int i = 0; i < 4; i++) {
         int horizontal = i & 1;
         SendMessageW(pad->hwnd, horizontal ? WM_MOUSEHWHEEL : WM_MOUSEWHEEL,
                      MAKEWPARAM(0, amounts[i]), MAKELPARAM(100, 100));
         SDL_Event e;
-        assert(SDL_PeepEvents(&e, 1, SDL_GETEVENT, SDL_MOUSEWHEEL, SDL_MOUSEWHEEL) == 1);
+        assert(SDL_PeepEvents(&e, 1, SDL_GETEVENT, SDL_EVENT_MOUSE_WHEEL, SDL_EVENT_MOUSE_WHEEL) == 1);
         float delta = (float)amounts[i] / WHEEL_DELTA;
-        assert(e.wheel.preciseX == (horizontal ? delta : 0));
-        assert(e.wheel.preciseY == (horizontal ? 0 : delta));
-        assert(!SDL_HasEvent(SDL_MOUSEWHEEL) && !pad->dx && !pad->dy);
+        assert(e.wheel.x == (horizontal ? delta : 0));
+        assert(e.wheel.y == (horizontal ? 0 : delta));
+        assert(!SDL_HasEvent(SDL_EVENT_MOUSE_WHEEL) && !pad->dx && !pad->dy);
     }
     removeTouchpad(pad);
     SDL_DestroyWindow(win);
@@ -158,7 +159,7 @@ static void testWheel(int tryFrames) {
 
 int main(void) {
     SDL_SetMainReady();
-    assert(SDL_Init(SDL_INIT_VIDEO) == 0);
+    assert(SDL_Init(SDL_INIT_VIDEO));
     testViewport();
     testFrames();
     testWheel(0); // Always exercise the Windows 10 path on newer runners.

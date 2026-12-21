@@ -3,6 +3,21 @@ VERSION ?= dev
 .PHONY: all
 all: quack quack-lsp
 
+ifeq ($(shell uname -s),Linux)
+# Use the distribution SDL3 when available. Ubuntu 24.04 and release
+# builders can use a pinned, statically linked copy local to this checkout.
+.PHONY: sdl3
+sdl3: .sdl3/lib/pkgconfig/sdl3.pc
+
+.sdl3/lib/pkgconfig/sdl3.pc: scripts/linux-sdl3.sh
+	sh $<
+
+ifeq ($(shell pkg-config --exists sdl3 && echo yes),)
+export PKG_CONFIG_PATH := $(CURDIR)/.sdl3/lib/pkgconfig:$(PKG_CONFIG_PATH)
+quack test: .sdl3/lib/pkgconfig/sdl3.pc
+endif
+endif
+
 quack-lsp: $(wildcard cmd/quack-lsp/*.go internal/lspbridge/*.go) go.mod Makefile
 	go build -trimpath -ldflags="-s -w" -o quack-lsp ./cmd/quack-lsp
 
@@ -19,6 +34,6 @@ test:
 	go vet ./...
 ifeq ($(shell uname -s),Linux)
 	@set -e; check=$$(mktemp); trap 'rm -f "$$check"' EXIT; \
-		$(CC) -o "$$check" cmd/quack/testdata/scroll_x11.c $$(pkg-config --cflags --libs sdl2 gl xi xext x11); \
+		$(CC) -o "$$check" cmd/quack/testdata/scroll_x11.c $$(pkg-config --cflags --libs sdl3 gl xi xext x11); \
 		"$$check"
 endif

@@ -276,10 +276,11 @@ func (a *app) syncBar(x, y int, click bool) bool {
 		label := []string{"↑", "↓"}[i] + n + "  " + t.name()
 		button(box{2 + w*i, top, w, 23}, label, func() { a.previewSync(s, t, i == 1, nil) })
 	}
-	w = (a.Width - 4) / 3
+	w = (a.Width - 4) / 4
 	button(box{3, top + 23, w, 23}, "Fetch ▾", func() { a.syncMenu("Fetch", a.fetchOptions(s)...) })
-	button(box{3 + w, top + 23, w, 23}, "Push", func() { a.pushCurrent(s) })
-	button(box{3 + 2*w, top + 23, w, 23}, "More…", func() { a.syncMenu("Git · "+s.Branch, append(a.branchMenu(s), a.pushActions(s)...)...) })
+	button(box{3 + w, top + 23, w, 23}, "Pull", func() { a.pullCurrent(s) })
+	button(box{3 + 2*w, top + 23, w, 23}, "Push", func() { a.pushCurrent(s) })
+	button(box{3 + 3*w, top + 23, w, 23}, "More…", func() { a.syncMenu("Git · "+s.Branch, append(a.branchMenu(s), a.pushActions(s)...)...) })
 	return true
 }
 

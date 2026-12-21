@@ -72,11 +72,20 @@ func (a *app) commitLayout() commitLayout {
 }
 
 func (a *app) canCommit() bool {
-	return a.gitView != nil && !a.git.conflicts && len(a.git.staged) > 0 && strings.TrimSpace(a.commit.text) != "" && a.gitJob == nil && a.saving == nil && a.pendingStage == nil
+	return a.gitView != nil && !a.git.conflicts && len(a.git.staged) > 0 && strings.TrimSpace(a.commit.text) != "" && a.gitJob == nil && a.syncUI.busy == nil && a.saving == nil && a.pendingStage == nil
 }
 
 func (a *app) submitCommit() {
 	if !a.canCommit() {
+		return
+	}
+	if s := a.syncUI.snap; s.Operation != "" {
+		r, err := loadSyncRecord(s.Root)
+		if err != nil {
+			a.message(err.Error())
+			return
+		}
+		a.finishIntegration(s, r, false)
 		return
 	}
 	status, msg := a.git.gitStatus, a.commit.text

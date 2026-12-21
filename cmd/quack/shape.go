@@ -52,17 +52,21 @@ fail:
 	return NULL;
 }
 
-static unsigned shapeRun(FontRun *r, const char *s, int len, int emoji) {
+static unsigned shapeRun(FontRun *r, const char *s, int len, int kind) {
 	hb_buffer_reset(r->buf);
 	hb_buffer_add_utf8(r->buf, s, len, 0, len);
-	hb_buffer_set_direction(r->buf, HB_DIRECTION_LTR);
-	hb_buffer_set_script(r->buf, emoji ? HB_SCRIPT_COMMON : HB_SCRIPT_LATIN);
+	if (kind == 2) {
+		hb_buffer_guess_segment_properties(r->buf);
+	} else {
+		hb_buffer_set_direction(r->buf, HB_DIRECTION_LTR);
+		hb_buffer_set_script(r->buf, kind ? HB_SCRIPT_COMMON : HB_SCRIPT_LATIN);
+	}
 	hb_shape(r->font, r->buf, NULL, 0);
 	unsigned n;
 	hb_glyph_info_t *info = hb_buffer_get_glyph_infos(r->buf, &n);
 	// A font can substitute contextual glyphs without changing glyph count.
 	// Keep unmodified punctuation on the ordinary per-character path.
-	if (!emoji && n == (unsigned)len) {
+	if (!kind && n == (unsigned)len) {
 		for (unsigned i=0; i<n; i++)
 			if (info[i].codepoint != FT_Get_Char_Index(r->face, s[i])) return n;
 		return 0;
@@ -111,21 +115,27 @@ func (f *runFont) open(path string, px int) {
 	f.face = C.newRun(name, C.int(px))
 }
 
-func (f *runFont) shape(text string, emoji bool) int {
+const (
+	shapeOperator = iota
+	shapeEmoji
+	shapeCluster
+)
+
+func (f *runFont) shape(text string, kind int) int {
 	if f.face == nil || text == "" {
 		return 0
 	}
-	color := C.int(0)
-	if emoji {
-		color = 1
-	}
-	return int(C.shapeRun(f.face, (*C.char)(unsafe.Pointer(unsafe.StringData(text))), C.int(len(text)), color))
+	return int(C.shapeRun(f.face, (*C.char)(unsafe.Pointer(unsafe.StringData(text))), C.int(len(text)), C.int(kind)))
 }
 
 // Honor advances and offsets for contextual alternates as well as many-to-one
 // ligatures. The resulting mask is fitted to the original operator's grid.
 func (f *runFont) operator(text string, width, px int) (*image.Alpha, int) {
-	n := f.shape(text, false)
+	return f.mask(text, width, px, shapeOperator)
+}
+
+func (f *runFont) mask(text string, width, px, kind int) (*image.Alpha, int) {
+	n := f.shape(text, kind)
 	if n == 0 || width <= 0 || width > 1024 {
 		return nil, 0
 	}
@@ -137,6 +147,12 @@ func (f *runFont) operator(text string, width, px int) (*image.Alpha, int) {
 	if advance <= 0 {
 		return nil, 0
 	}
+	// Position marks relative to their base at the native advance, then
+	// fit the complete cluster into its grid cells.
+	target := width
+	if kind == shapeCluster {
+		width = max(width, (advance+63)/64)
+	}
 	dst := image.NewAlpha(image.Rect(0, 0, width, px*2))
 	pen, baseline := 0, px+px/4
 	var bounds image.Rectangle
@@ -147,6 +163,9 @@ func (f *runFont) operator(text string, width, px int) (*image.Alpha, int) {
 		}
 		b := g.bitmap
 		x := (pen*width+advance/2)/advance + int(p.x_offset)/64 + int(g.bitmap_left)
+		if kind == shapeCluster {
+			x = (width-(advance+32)/64)/2 + (pen+int(p.x_offset)+32)/64 + int(g.bitmap_left)
+		}
 		y := baseline - int(g.bitmap_top) - int(p.y_offset)/64
 		pen += int(p.x_advance)
 		if b.width == 0 || b.rows == 0 {
@@ -163,7 +182,13 @@ func (f *runFont) operator(text string, width, px int) (*image.Alpha, int) {
 	if bounds.Empty() {
 		return nil, 0
 	}
-	return dst.SubImage(image.Rect(0, bounds.Min.Y, width, bounds.Max.Y)).(*image.Alpha), bounds.Min.Y - baseline
+	mask := dst.SubImage(image.Rect(0, bounds.Min.Y, width, bounds.Max.Y)).(*image.Alpha)
+	if target < width {
+		fitted := image.NewAlpha(image.Rect(0, 0, target, mask.Rect.Dy()))
+		xdraw.ApproxBiLinear.Scale(fitted, fitted.Rect, mask, mask.Rect, draw.Src, nil)
+		mask = fitted
+	}
+	return mask, bounds.Min.Y - baseline
 }
 
 func nativeMonospace(path string) bool {
@@ -181,7 +206,7 @@ func emojiPath() string {
 }
 
 func (f *runFont) emoji(text string, size int) *image.NRGBA {
-	n := f.shape(text, true)
+	n := f.shape(text, shapeEmoji)
 	for i := 0; i < n; i++ {
 		g := C.runGlyph(f.face, C.uint(i))
 		if g == nil {

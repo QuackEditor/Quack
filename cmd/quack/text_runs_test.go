@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"os"
 	"strings"
 	"testing"
@@ -171,5 +172,104 @@ func TestLigatureGrid(t *testing.T) {
 	}
 	if tiny("x->y").next(1) != 2 {
 		t.Fatal("ligature changed cursor boundaries")
+	}
+}
+
+func TestInternationalTextGrid(t *testing.T) {
+	for _, tc := range []struct {
+		text  string
+		cells int
+	}{
+		{"é", 1}, {"e\u0301", 1}, {"a\u0308\u0301", 1}, {"α\u0301", 1}, {"क\u093c", 1}, {"中", 2}, {"の", 2}, {"한", 2}, {"한", 2}, {"Ａ", 2}, {"𠀋", 2}, {"か\u3099", 2}, {"❤︎", 1},
+	} {
+		t.Run(tc.text, func(t *testing.T) {
+			text := "a" + tc.text + "\tb"
+			d := &document{root: tiny("a\tb"), carets: []cursor{point(1)}}
+			for _, r := range tc.text {
+				d.typeText(string(r), false)
+			}
+			end := 1 + len(tc.text)
+			for _, root := range []*tree{tiny(text), d.root} {
+				if contents(root) != text || root.next(1) != end || root.prev(end) != 1 || root.stats().chars != 4 {
+					t.Fatalf("boundaries %q %d %d %+v", contents(root), root.next(1), root.prev(end), root.stats())
+				}
+				x, y := root.xy(end, 4)
+				if x != tc.cells+1 || y != 0 || root.offset(0, x, 4) != end || root.offset(0, 2, 4) != end || root.widestLine(4) != tc.cells+6 || measure([]byte(text)).cells(4) != tc.cells+6 {
+					t.Fatal("wrong cells", x, y, root.stats(), root.widestLine(4))
+				}
+			}
+			if previousUnit(text[:end]) != len(tc.text) || nextUnit(text[1:]) != len(tc.text) {
+				t.Fatal("field split")
+			}
+			d.erase(true, false)
+			if contents(d.root) != "a\tb" {
+				t.Fatal("partial deletion")
+			}
+			d.history(false)
+			if contents(d.root) != text {
+				t.Fatal("undo")
+			}
+		})
+	}
+}
+
+func TestCombiningAcrossPages(t *testing.T) {
+	for _, cluster := range []string{"e\u0301", "か\u3099", "中"} {
+		for cut := 1; cut < len(cluster); cut++ {
+			start := initialPages*pageSize - cut
+			text := strings.Repeat("x", start) + cluster + "!\nnext"
+			d, err := loadDoc(fixture(t, "pages", "\ufeff"+text))
+			must(t, err)
+			waitForIndex(t, d)
+			end := start + len(cluster)
+			width := 2
+			if cluster[0] == 'e' {
+				width = 1
+			}
+			if d.root.next(start) != end || d.root.prev(end) != start || d.root.widestLine(4) != start+width+1 || d.root.offset(0, start+width, 4) != end {
+				t.Fatalf("%q at %d: width %d", cluster, cut, d.root.widestLine(4))
+			}
+			d.close()
+		}
+	}
+}
+
+func TestInternationalDrawing(t *testing.T) {
+	a := scrollApp()
+	a.scale = 1
+	a.palette = &themes[0]
+	a.full()
+	a.code.glyphs = map[rune]glyph{}
+	for _, r := range "xe中y" {
+		a.code.glyphs[r] = glyph{at: box{0, 0, 9, 10}}
+	}
+	a.codeText([]byte("xe\u0301中y"), 10, 10, 40, 4, syntax{}, true)
+	if len(a.list) != 4 || a.list[3].x != 50 {
+		t.Fatal("drawing disagrees with cursor", a.list)
+	}
+	a.files.glyphs = map[rune]glyph{'e': {advance: 10}, '\u0301': {}, 'Z': {advance: 10}}
+	field := input{text: "e\u0301Z"}
+	if hit := a.inputHit(&field, 8); hit != point(len("e\u0301")) {
+		t.Fatal("field click split accent", hit)
+	}
+}
+
+func TestInternationalMask(t *testing.T) {
+	var r textRuns
+	defer r.close()
+	r.monoFont.open(dejavuMonoPath, 20)
+	if r.monoFont.face != nil {
+		b, _ := r.monoFont.mask("e\u0301", 12, 20, shapeCluster)
+		if b == nil || b.Rect.Dx() != 12 {
+			t.Fatal("accent not shaped")
+		}
+	}
+	b, _ := r.fallbackMask("中", 24, 20)
+	if b == nil {
+		t.Skip("no CJK font installed")
+	}
+	c, _ := r.fallbackMask("文", 24, 20)
+	if c == nil || b.Rect.Dx() != 24 || bytes.Equal(b.Pix, c.Pix) {
+		t.Fatal("missing CJK glyphs")
 	}
 }

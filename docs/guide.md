@@ -608,7 +608,7 @@ Quack uses system fonts. Settings lists installed monospace fonts from system fo
 
 **Code ligatures** lets fonts such as JetBrains Mono and Fira Code draw operators like `->`, `=>` and `!=` as joined symbols. You can still select and edit each character. Turn this off in Settings to see the individual characters.
 
-Install **Noto Color Emoji** for color emoji in code, tabs, search and the file tree. In the editor, an emoji sequence occupies two cells and moves or deletes as one character. Other text uses one cell per code point and the file's selected width for tabs. Complex scripts, wide characters and combining marks may not align.
+Install **Noto Color Emoji** for color emoji in code, tabs, search and the file tree. In the editor, emoji and wide East Asian characters occupy two cells. A letter and its combining accents move and delete together. Quack tries installed fallback fonts for missing glyphs. Install a font covering the scripts you use, such as Noto Sans CJK. Text follows a left-to-right grid. Scripts that need bidirectional layout or shaping across characters may still display incorrectly.
 
 ## Syntax highlighting
 

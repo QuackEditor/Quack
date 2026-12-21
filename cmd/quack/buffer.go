@@ -80,7 +80,7 @@ func (a lineWidths) join(b lineWidths) lineWidths {
 	return a
 }
 
-func summarizeRange(b []byte, cols emojiColumns, startByte int) (counts, lineWidths) {
+func summarizeRange(b []byte, cols columnIndex, startByte int) (counts, lineWidths) {
 	if len(b) >= 256 && len(cols) == 0 && asciiOnly(b) && bytes.IndexByte(b, '\t') < 0 {
 		return plainSummary(b, nil, 0, 0)
 	}
@@ -88,7 +88,7 @@ func summarizeRange(b []byte, cols emojiColumns, startByte int) (counts, lineWid
 }
 
 // Most source pages need only newline positions. Check 32 bytes at once
-// before taking the more general tab, UTF-8 and emoji path.
+// before measuring tabs and Unicode clusters.
 func asciiOnly(b []byte) bool {
 	for len(b) >= 32 {
 		v := binary.LittleEndian.Uint64(b) | binary.LittleEndian.Uint64(b[8:]) |
@@ -141,7 +141,7 @@ func plainSummary(b []byte, samples *lineSamples, offset, firstLine int) (counts
 	return c, w
 }
 
-func summarizePage(b []byte, cols emojiColumns, startByte int, samples *lineSamples, offset, firstLine int) (counts, lineWidths) {
+func summarizePage(b []byte, cols columnIndex, startByte int, samples *lineSamples, offset, firstLine int) (counts, lineWidths) {
 	var c counts
 	var w lineWidths
 	if len(b) == 0 {
@@ -216,7 +216,7 @@ func measure(b []byte) counts {
 	carry := 0
 	for len(b) > 0 {
 		n := min(pageSize, len(b))
-		cols, next := indexEmoji(b[:min(len(b), n+maxEmojiBytes)], n, carry)
+		cols, next := indexColumns(b[:min(len(b), n+maxEmojiBytes)], n, carry)
 		c, _ := summarizeRange(b[:n], cols, 0)
 		total = total.plus(c)
 		b, carry = b[n:], next
@@ -264,7 +264,7 @@ func (p *page) prefix(n int) counts {
 
 type pageIndex struct {
 	samples *lineSamples
-	emoji   map[int]emojiColumns
+	columns map[int]columnIndex
 	carry   int
 	sums    []counts
 	widths  []lineWidths // range tree with one leaf per page
@@ -296,7 +296,7 @@ type pageCache struct {
 
 func inserted(b []byte) *source {
 	s := &source{memory: b, size: len(b)}
-	if len(b) > pageSize || mayHaveEmoji(b) {
+	if len(b) > pageSize || !asciiOnly(b) {
 		s.pageIndex, _ = s.index((len(b) + pageSize - 1) / pageSize)
 	}
 	return s
@@ -395,7 +395,7 @@ func binarySample(b []byte, more bool) bool {
 }
 
 func (s *source) index(n int) (pageIndex, error) {
-	idx := pageIndex{sums: make([]counts, n+1), widths: make([]lineWidths, 2*n), carry: s.carry, emoji: maps.Clone(s.emoji)}
+	idx := pageIndex{sums: make([]counts, n+1), widths: make([]lineWidths, 2*n), carry: s.carry, columns: maps.Clone(s.columns)}
 	// Continue the initial index in the background without rereading it.
 	done := len(s.widths) / 2
 	if s.file != nil && s.size > initialPages*pageSize {
@@ -432,13 +432,13 @@ func (s *source) index(n int) (pageIndex, error) {
 			if idx.carry == 0 && asciiOnly(b[:min(len(b), l+maxEmojiBytes)]) && bytes.IndexByte(b[:l], '\t') < 0 {
 				c, w = plainSummary(b[:l], idx.samples, i*pageSize, idx.sums[i].lines)
 			} else {
-				cols, carry := indexEmoji(b[:min(len(b), l+maxEmojiBytes)], l, idx.carry)
+				cols, carry := indexColumns(b[:min(len(b), l+maxEmojiBytes)], l, idx.carry)
 				idx.carry = carry
 				if len(cols) > 0 {
-					if idx.emoji == nil {
-						idx.emoji = make(map[int]emojiColumns)
+					if idx.columns == nil {
+						idx.columns = make(map[int]columnIndex)
 					}
-					idx.emoji[i] = cols
+					idx.columns[i] = cols
 				}
 				c, w = summarizePage(b[:l], cols, 0, idx.samples, i*pageSize, idx.sums[i].lines)
 			}
@@ -469,7 +469,7 @@ func (s *source) lineWidths(a, b int) lineWidths {
 	}
 	if a%pageSize != 0 {
 		end := min(b, (a/pageSize+1)*pageSize)
-		_, left = summarizeRange(s.slice(a, end), s.emoji[a/pageSize], a%pageSize)
+		_, left = summarizeRange(s.slice(a, end), s.columns[a/pageSize], a%pageSize)
 		a = end
 	}
 	if a == b {
@@ -477,7 +477,7 @@ func (s *source) lineWidths(a, b int) lineWidths {
 	}
 	if b%pageSize != 0 && b != s.size {
 		start := b - b%pageSize
-		_, right = summarizeRange(s.slice(start, b), s.emoji[start/pageSize], 0)
+		_, right = summarizeRange(s.slice(start, b), s.columns[start/pageSize], 0)
 		b = start
 	}
 	for i, j := n+a/pageSize, n+(b+pageSize-1)/pageSize; i < j; i, j = i/2, j/2 {
@@ -562,7 +562,7 @@ func (s *source) prefix(n int) counts {
 		return s.sums[k]
 	}
 	part := s.get(k).prefix(r)
-	part.textWidth = part.textWidth.plus(s.emoji[k].before(r))
+	part.textWidth = part.textWidth.plus(s.columns[k].before(r))
 	return s.sums[k].plus(part)
 }
 func (s *source) lineStart(line int) int {
@@ -690,7 +690,7 @@ func (t *tree) split(at int) (*tree, *tree) {
 func (t *tree) replace(a, b int, add string) *tree {
 	raw := t != nil && t.p.src.binary
 	if !raw {
-		a, b, add = t.emojiEdit(a, b, add)
+		a, b, add = t.clusterEdit(a, b, add)
 	}
 	var middle *tree
 	if len(add) > 0 {

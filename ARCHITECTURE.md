@@ -42,7 +42,7 @@ rg '^func Test' cmd/quack/clipboard_test.go
 | Edit or undo | `edit.go` `typeText` / `erase` → `applyCarets` / `apply` → tree replacement, cursor and revision updates. See `snapshot`, `history`, `dirty` for undo and saved-root identity. `app.go` `editDone` closes stale comparisons/hunks, keeps previews, reveals the caret, records last edit and schedules checkpoint/search. |
 | Multiple cursors, paste order | `edit.go` cursors store byte Anchor/Head, last caret is primary. `many.go` indexes, packs and bulk-replaces while preserving creation order. `cursor_commands.go` adds cursors and splits/pastes lines. `clipboard.go` owns copy/cut, line fallback and paste indentation. Profile registers live in `keyboard.go`. |
 | Selection or line transform | `selection_tools.go` handles selection undo, subwords, expansion, occurrences, rectangles and indent conversion. `line_commands.go` computes touched ranges and transforms lines, `line_tools.go` filters lines, `indent.go` detects indentation and supplies units. `selection.go` paints spans. |
-| Emoji, split character | `emoji.go` indexes sequences and handles edits, `text_runs.go` steps display units and draws emoji/operators. Check both cursor boundaries and measured cells in `buffer.go`. |
+| Unicode, split character | `emoji.go` indexes grapheme boundaries and cell widths, `text_runs.go` steps display units and draws shaped clusters, emoji and operators. Check both cursor boundaries and measured cells in `buffer.go`. |
 | Binary/hex | `buffer.go` `binarySample` → `edit.go` `binary` → `hex.go` grid, offsets, ASCII pane, byte selection, navigation and overwrite. `file_find.go` separates typed hex from searched bytes. |
 
 ## Input

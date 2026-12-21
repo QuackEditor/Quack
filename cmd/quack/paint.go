@@ -146,6 +146,7 @@ func (p *painter) resetAtlas() {
 	clear(p.gitHeader.glyphs)
 	clear(p.operators)
 	clear(p.emojis)
+	clear(p.clusters)
 	clear(p.icons[:])
 	clear(p.logos[:])
 	clear(p.disks[:])
@@ -166,6 +167,19 @@ func (p *painter) glyph(f *face, r rune) glyph {
 	}
 	dr, mask, pt, adv, ok := f.Glyph(fixed.Point26_6{}, r)
 	if !ok {
+		if r >= 128 {
+			px := p.fontPx
+			width := p.px(p.cw)
+			if f != &p.code {
+				px = f.Metrics().Height.Round() * 4 / 5
+				width = px
+			}
+			if b, dy := p.fallbackMask(string(r), width, px); b != nil {
+				g := glyph{at: p.cacheMask(b), dy: dy, advance: p.logical(width)}
+				f.glyphs[r] = g
+				return g
+			}
+		}
 		dr, mask, pt, adv, _ = f.Glyph(fixed.Point26_6{}, '�')
 	}
 	g := glyph{left: dr.Min.X, dy: dr.Min.Y, advance: p.logical(adv.Round())}

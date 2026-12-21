@@ -1,17 +1,17 @@
 package main
 
 import (
-	"bytes"
 	"sort"
+	"unicode"
 	"unicode/utf8"
 )
 
-// One entry per rune in an emoji. Store the running count of emoji starts.
-// The other entries are continuations that don't count as characters.
-type emojiRune struct{ at, starts uint16 }
-type emojiColumns []emojiRune
+// Only wide starts and continuation runes need entries. Each wide start
+// adds a cell and each continuation cancels one rune in the page counts.
+type columnChange struct{ at, starts uint16 }
+type columnIndex []columnChange
 
-func (e emojiColumns) before(n int) textWidth {
+func (e columnIndex) before(n int) textWidth {
 	if len(e) == 0 {
 		return textWidth{}
 	}
@@ -23,56 +23,91 @@ func (e emojiColumns) before(n int) textWidth {
 	return textWidth{chars: starts - i, wide: starts}
 }
 
-func mayHaveEmoji(b []byte) bool {
-	return bytes.IndexByte(b, 0xf0) >= 0 || bytes.IndexByte(b, 0xe2) >= 0 || bytes.IndexByte(b, 0xef) >= 0
-}
-
 // b includes a short lookahead. carry covers the rest of a cluster from
 // the previous page, even if the page split is inside a UTF-8 rune.
-func indexEmoji(b []byte, limit, carry int) (emojiColumns, int) {
-	if carry == 0 && !mayHaveEmoji(b) {
+func indexColumns(b []byte, limit, carry int) (columnIndex, int) {
+	if carry == 0 && asciiOnly(b) {
 		return nil, 0
 	}
-	var cols emojiColumns
+	var cols columnIndex
 	var starts uint16
 	for i := 0; i < limit; i++ {
 		if !utf8.RuneStart(b[i]) {
 			continue
 		}
 		if i >= carry {
-			n := emojiLen(b[i:])
-			if n == 0 {
+			if b[i] < 128 && (i+1 >= len(b) || b[i+1] < 128) {
+				continue
+			}
+			n, width, _ := displayUnit(b[i:])
+			carry = i + n
+			if width == 1 {
 				continue
 			}
 			starts++
-			carry = i + n
 		}
-		cols = append(cols, emojiRune{uint16(i), starts})
+		cols = append(cols, columnChange{uint16(i), starts})
 	}
 	return cols, max(0, carry-limit)
 }
 
-// A variation selector, modifier or joined character adds no cell after
+// A combining mark, variation selector or joined character adds no cell after
 // the first rune. Use the same boundaries for mouse and keyboard editing.
 func (t *tree) insideCharacter(i int) bool {
 	c := t.at(i)
 	return c >= utf8.RuneSelf && (!utf8.RuneStart(c) || t.prefix(i+1).chars == t.prefix(i).chars)
 }
 
-// An IME can send a sequence in several events. Reindex just the adjacent
-// characters when an edit joins or splits an emoji across piece boundaries.
-func (t *tree) emojiEdit(a, b int, add string) (int, int, string) {
-	left, right := t.at(a-1), t.at(b)
-	first, last := right, left
-	if len(add) > 0 {
-		first, last = add[0], add[len(add)-1]
+// Only these characters can extend an ordinary Latin, Greek or Han base.
+// Leave complex sequences, including flags and Hangul Jamo, to uniseg.
+func extendsBase(r rune) bool {
+	if r < 0x300 || r >= 0x370 && r < 0x483 {
+		return false
 	}
-	if t.insideCharacter(a) || first >= 128 && (left >= 128 || left == '#' || left == '*' || digit(left)) {
+	if r >= 0x1f000 && r <= 0x1faff {
+		return r >= 0x1f3fb && r <= 0x1f3ff
+	}
+	return unicode.IsMark(r) || unicode.Is(unicode.Other_Grapheme_Extend, r) || r == 0x200d || r == 0xe33 || r == 0xeb3
+}
+
+// An IME can send a sequence in several events. Reindex just the adjacent
+// characters when an edit joins or splits a cluster across piece boundaries.
+func (t *tree) clusterEdit(a, b int, add string) (int, int, string) {
+	right := t.at(b)
+	first := right
+	if len(add) > 0 {
+		first = add[0]
+	}
+	// Avoid looking up neighboring pieces on the common ASCII path.
+	if first < 128 && right < 128 && !t.insideCharacter(a) {
+		return a, b, add
+	}
+	left := t.at(a - 1)
+	last := left
+	if len(add) > 0 {
+		last = add[len(add)-1]
+	}
+	joins := func(prev byte, added string) bool {
+		if prev >= 128 {
+			return true
+		}
+		if prev < 32 {
+			return false
+		}
+		var r rune
+		if len(added) > 0 {
+			r, _ = utf8.DecodeRuneInString(added)
+		} else {
+			r, _ = utf8.DecodeRune(t.read(b, b+utf8.UTFMax))
+		}
+		return extendsBase(r)
+	}
+	if t.insideCharacter(a) || first >= 128 && joins(left, add) {
 		start := t.prev(a)
 		add = string(t.read(start, a)) + add
 		a = start
 	}
-	if t.insideCharacter(b) || right >= 128 && (last >= 128 || last == '#' || last == '*' || digit(last)) {
+	if t.insideCharacter(b) || right >= 128 && joins(last, "") {
 		end := t.next(b)
 		add += string(t.read(b, end))
 		b = end

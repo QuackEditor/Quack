@@ -346,7 +346,7 @@ func (t *tree) visibleText(line, start, end, leftCol, cols, size int) (int, []by
 	}
 	to := min(end, start+4*(cols+32))
 	b := t.read(start, to)
-	if to < end && mayHaveEmoji(b) {
+	if to < end && !asciiOnly(b) {
 		if stop := t.offset(line, leftCol+cols+8, size); stop > to {
 			b = t.read(start, stop)
 		}
@@ -404,7 +404,8 @@ func (a *app) styledCodeText(b []byte, x, x0, baseline, size int, state syntax, 
 		lineStart = false
 		for i < n && x < right {
 			rest := b[i:]
-			if l := emojiLen(rest); l > 0 {
+			l, cells, emoji := displayUnit(rest)
+			if emoji {
 				if x+2*a.cw > x0 && !a.drawEmoji(string(rest[:l]), x, a.drawY(baseline), a.px(2*a.cw), a.fontPx, color) {
 					r, _ := utf8.DecodeRune(rest)
 					a.char(&a.code, r, x, baseline, color)
@@ -420,16 +421,18 @@ func (a *app) styledCodeText(b []byte, x, x0, baseline, size int, state syntax, 
 					continue
 				}
 			}
-			r, l := utf8.DecodeRune(rest)
+			r, runeLen := utf8.DecodeRune(rest)
 			i += l
 			if r == '\t' {
 				x += size * a.cw
 				continue
 			}
-			if r > 32 && x >= x0-a.cw {
-				a.char(&a.code, r, x, baseline, color)
+			if (r > 32 || r == 32 && l > 1) && x >= x0-cells*a.cw {
+				if l == runeLen && cells == 1 || !a.drawCluster(rest[:l], cells, x, baseline, color) {
+					a.char(&a.code, r, x, baseline, color)
+				}
 			}
-			x += a.cw
+			x += cells * a.cw
 		}
 		i = max(0, i-n)
 		b = b[n:]

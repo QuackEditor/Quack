@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"image"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -10,35 +12,40 @@ import (
 
 const maxEmojiBytes = 128
 
-// Plain text symbols stay in the code font unless the author explicitly
-// requested emoji presentation. Recognize modifiers, flags and ZWJ sequences
-// as one unit, including keycaps whose first character is ASCII.
-func emojiLen(b []byte) int {
+// Keep the ASCII path cheap and count CR and LF separately for the line
+// index. The editor handles CRLF as a single navigation step.
+func displayUnit(b []byte) (length, cells int, emoji bool) {
 	if len(b) == 0 {
-		return 0
+		return 0, 0, false
 	}
-	if b[0] < 0x80 {
-		if len(b) < 4 || b[1] < 0xe0 || !(digit(b[0]) || b[0] == '#' || b[0] == '*') {
-			return 0
+	if b[0] < 32 || b[0] < 128 && (len(b) == 1 || b[1] < 128) {
+		return 1, 1, false
+	}
+	r, n := utf8.DecodeRune(b)
+	// Avoid a grapheme table lookup for ordinary single-cell text and
+	// common CJK ideographs when no mark follows.
+	if r < 0x600 || r >= 0x4e00 && r <= 0x9fff {
+		next, _ := utf8.DecodeRune(b[n:])
+		if n == len(b) || !extendsBase(next) {
+			if r >= 0x4e00 {
+				return n, 2, false
+			}
+			return n, 1, false
 		}
-	} else if b[0] != 0xf0 && b[0] != 0xe2 && b[0] != 0xe3 && b[0] != 0xc2 && b[0] != 0xef {
-		return 0
-	}
-	r, _ := utf8.DecodeRune(b)
-	if r >= 128 && !(r >= 0x1f000 && r <= 0x1faff || r >= 0x2000 && r <= 0x32ff || r == 0xa9 || r == 0xae) {
-		return 0
 	}
 	cluster, _, width, _ := uniseg.FirstGraphemeCluster(b[:min(maxEmojiBytes, len(b))], -1)
-	if r < 128 {
-		if bytes.HasSuffix(cluster, []byte("\u20e3")) || bytes.HasSuffix(cluster, []byte("\ufe0f")) {
-			return len(cluster)
-		}
-		return 0
+	// Keep text symbols in the code font unless the author requested
+	// emoji presentation. Keycaps are two cells even on ASCII digits.
+	switch {
+	case r < 128:
+		emoji = (digit(byte(r)) || r == '#' || r == '*') && (bytes.HasSuffix(cluster, []byte("\u20e3")) || bytes.HasSuffix(cluster, []byte("\ufe0f")))
+	case r >= 0x1f000 && r <= 0x1faff || r >= 0x2000 && r <= 0x32ff || r == 0xa9 || r == 0xae:
+		emoji = width == 2 && (r >= 0x1f000 || r < 0x3000) || bytes.Contains(cluster, []byte("\ufe0f"))
 	}
-	if width == 2 && (r >= 0x1f000 || r < 0x3000) || bytes.Contains(cluster, []byte("\ufe0f")) {
-		return len(cluster)
+	if emoji {
+		width = 2
 	}
-	return 0
+	return len(cluster), clamp(width, 1, 2), emoji
 }
 
 type emojiKey struct {
@@ -51,11 +58,17 @@ type textRuns struct {
 	monoFont, colorFont runFont
 	operators           map[string]glyph
 	emojis              map[emojiKey]box
+	clusters            map[string]glyph
+	fallbacks           []fallbackFont
+	triedBlocks         map[[2]int]bool
 }
 
 func (r *textRuns) close() {
 	r.monoFont.close()
 	r.colorFont.close()
+	for i := range r.fallbacks {
+		r.fallbacks[i].close()
+	}
 }
 
 // Use four adjacent texels per color pixel. Plain editor windows keep the
@@ -130,14 +143,17 @@ func emojiText(s string) int {
 	if len(s) == 0 || s[0] < 128 && (len(s) < 4 || s[1] < 0xe0) {
 		return 0
 	}
-	return emojiLen([]byte(s[:min(len(s), maxEmojiBytes)]))
+	if n, _, emoji := displayUnit([]byte(s[:min(len(s), maxEmojiBytes)])); emoji {
+		return n
+	}
+	return 0
 }
 
 func nextUnit(s string) int {
-	if n := emojiText(s); n > 0 {
-		return n
+	if len(s) < 2 || s[0] < 128 && s[1] < 128 {
+		return min(1, len(s))
 	}
-	_, n := utf8.DecodeRuneInString(s)
+	n, _, _ := displayUnit([]byte(s[:min(len(s), maxEmojiBytes)]))
 	return n
 }
 
@@ -158,11 +174,104 @@ func previousUnit(s string) int {
 }
 
 // Labels use a proportional face. Hit testing, clipping and measurement
-// must all advance over an entire emoji just as drawing does.
+// must all advance over the same cluster as keyboard navigation.
 func (p *painter) labelUnit(f *face, s string) (int, int) {
 	if n := emojiText(s); n > 0 {
 		return n, p.logical(f.Metrics().Height.Round())
 	}
-	r, n := utf8.DecodeRuneInString(s)
-	return n, p.glyph(f, r).advance
+	n := nextUnit(s)
+	width := 0
+	for _, r := range s[:n] {
+		width += p.glyph(f, r).advance
+	}
+	return n, width
+}
+
+type fallbackFont struct {
+	runFont
+	path string
+	px   int
+}
+
+// Query the installed fonts only on a miss, at most once per Unicode block
+// and size. Try already opened faces first, especially for large CJK ranges.
+func (r *textRuns) fallbackMask(text string, width, px int) (*image.Alpha, int) {
+	for i := range r.fallbacks {
+		f := &r.fallbacks[i]
+		if f.px == px {
+			if b, y := f.mask(text, width, px, shapeCluster); b != nil {
+				return b, y
+			}
+		}
+	}
+	first, _ := utf8.DecodeRuneInString(text)
+	key := [2]int{int(first) >> 8, px}
+	if r.triedBlocks[key] || len(r.fallbacks) >= 32 {
+		return nil, 0
+	}
+	if r.triedBlocks == nil {
+		r.triedBlocks = make(map[[2]int]bool)
+	}
+	r.triedBlocks[key] = true
+	paths := nativeFallbackPaths()
+	if paths == nil {
+		paths = []string{matchFont("sans-serif:charset=" + strconv.FormatInt(int64(first), 16))}
+	}
+	for _, path := range paths {
+		known := false
+		for i := range r.fallbacks {
+			f := &r.fallbacks[i]
+			if f.px == px && f.path == path {
+				known = true
+				break
+			}
+		}
+		if known || path == "" {
+			continue
+		}
+		f := fallbackFont{path: path, px: px}
+		f.open(path, px)
+		if f.face == nil {
+			continue
+		}
+		r.fallbacks = append(r.fallbacks, f)
+		if b, y := f.mask(text, width, px, shapeCluster); b != nil {
+			return b, y
+		}
+	}
+	return nil, 0
+}
+
+func (p *painter) drawCluster(text []byte, cells, x, y int, color ink) bool {
+	if p.monoPath == "" {
+		return false
+	}
+	g, ok := p.clusters[string(text)]
+	if !ok {
+		if !p.monoFont.tried {
+			p.monoFont.open(p.monoPath, p.fontPx)
+		}
+		width := p.px(cells * p.cw)
+		mask, dy := p.monoFont.mask(string(text), width, p.fontPx, shapeCluster)
+		if mask == nil {
+			mask, dy = p.fallbackMask(string(text), width, p.fontPx)
+		}
+		if mask != nil {
+			g.at = p.cacheMask(mask)
+			g.dy = dy
+		}
+		if p.clusters == nil {
+			p.clusters = make(map[string]glyph)
+		}
+		if len(p.clusters) >= 4096 {
+			clear(p.clusters)
+		}
+		p.clusters[string(text)] = g
+	}
+	b := g.at
+	if b.w == 0 {
+		return false
+	}
+	p.emit(p.drawX(x), p.drawY(y)+g.dy, b.w, b.h, b.x, b.y, color)
+	return true
 }

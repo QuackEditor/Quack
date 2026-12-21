@@ -140,3 +140,20 @@ func sansFont(path string, mono *opentype.Font) *opentype.Font {
 func editorFonts(selected string) (systemFonts, error) {
 	return loadFonts(selected, os.Getenv("QUACK_FONT"), os.Getenv("QE_FONT"), os.Getenv("QC_FONT"), jetBrainsPath(), firaCodePath, dejavuMonoPath)
 }
+
+func nativeFallbackPaths() []string {
+	dirs := nativeFontDirs()
+	if dirs == nil {
+		return nil
+	}
+	paths := []string{}
+	for _, name := range []string{"msyh.ttc", "YuGothR.ttc", "malgun.ttf", "Nirmala.ttf", "segoeui.ttf", "PingFang.ttc", "Hiragino Sans GB.ttc", "AppleSDGothicNeo.ttc", "Kohinoor.ttc", "Arial Unicode.ttf"} {
+		for _, dir := range dirs {
+			if path := filepath.Join(dir, name); regularSize(path) > 0 {
+				paths = append(paths, path)
+				break
+			}
+		}
+	}
+	return paths
+}

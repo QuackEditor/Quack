@@ -7,6 +7,7 @@ import (
 )
 
 type commandPalette struct {
+	auth         *authPrompt
 	submit       func(string)
 	choose       func(int)
 	field        input
@@ -155,6 +156,12 @@ func (a *app) finishCommands(run bool) {
 	a.drag = ""
 	a.focus = p.focus
 	a.paint = true
+	if !run && p.auth != nil {
+		p.auth.reply <- ""
+		if a.syncUI.cancel != nil {
+			a.syncUI.cancel()
+		}
+	}
 	if run && p.submit != nil {
 		a.focus = "code"
 		p.submit(p.field.text)
@@ -349,7 +356,15 @@ func (a *app) drawCommands() {
 	mid := l.field.y + l.field.h/2
 	a.well(box{b.x + 10, b.y + 9, b.w - 20, l.field.h + 2}, 7, a.blue, true)
 	a.icon(iconRight, b.x+21, mid, a.blue)
-	a.inputBox(&p.field, l.field, p.hint, true)
+	if p.auth != nil {
+		var f input
+		f.set(strings.Repeat("*", len(p.field.text)))
+		f.at = p.field.at
+		f.anchor = p.field.anchor
+		a.inputBox(&f, l.field, p.hint, true)
+	} else {
+		a.inputBox(&p.field, l.field, p.hint, true)
+	}
 	n := len(p.matches)
 	count := strconv.Itoa(n)
 	if n > 0 {

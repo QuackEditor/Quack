@@ -126,6 +126,10 @@ func syncRead(ctx context.Context, root string, prev syncSnapshot) (syncSnapshot
 }
 
 type syncState struct {
+	prompts chan authPrompt
+	auto    time.Time
+	paused  bool
+	fetched map[string]time.Time
 	peer    <-chan struct{}
 	writing bool
 	snap    syncSnapshot
@@ -168,6 +172,7 @@ func (a *app) syncTask(label string, work func(context.Context) (func(), error))
 }
 func (a *app) pollSync(now time.Time) {
 	a.pollPeer()
+	a.pollCredentials()
 	if a.syncUI.peer != nil {
 		return
 	}
@@ -184,7 +189,8 @@ func (a *app) pollSync(now time.Time) {
 		}
 		return
 	}
-	if !a.syncVisible() || !u.next.IsZero() && (!a.focused || now.Before(u.next)) || a.gitJob != nil || a.saving != nil {
+	due := a.autoFetch(now)
+	if !due && (!a.syncVisible() || !u.next.IsZero() && (!a.focused || now.Before(u.next))) || a.gitJob != nil || a.saving != nil {
 		return
 	}
 	root, old := a.root, u.snap
@@ -193,6 +199,12 @@ func (a *app) pollSync(now time.Time) {
 		next, err := syncRead(ctx, root, old)
 		return func() {
 			u.snap = next
+			if due {
+				u.auto = now.Add(time.Duration(clamp(a.prefs.FetchMinutes, 1, 120)) * time.Minute)
+				if len(next.Remotes) > 0 {
+					a.fetchSync(next, next.Remotes, true, nil)
+				}
+			}
 			if old.Root != "" && !maps.Equal(old.Refs, next.Refs) && a.history != nil && a.inspection() == nil && a.history.graph == nil && a.history.file == "" {
 				a.loadHistory("")
 			}
@@ -229,6 +241,17 @@ func (a *app) syncBar(x, y int, click bool) bool {
 		a.fill(0, top, a.Width-1, h, a.top)
 		a.fill(0, top+h-1, a.Width-1, 1, a.border)
 	}
+	if u.busy != nil && u.label != "" {
+		if click {
+			if x > a.Width-66 && u.cancel != nil {
+				u.cancel()
+			}
+		} else {
+			a.note(8, top+17, a.fitName(&a.small, u.label, a.Width-78), a.fg)
+			a.note(a.Width-57, top+17, "Cancel", a.red)
+		}
+		return true
+	}
 	w := (a.Width - 4) / 2
 	for i, t := range []syncTarget{s.Push, s.Pull} {
 		i, t := i, t
@@ -239,7 +262,8 @@ func (a *app) syncBar(x, y int, click bool) bool {
 		label := []string{"↑", "↓"}[i] + n + "  " + t.name()
 		button(box{2 + w*i, top, w, 23}, label, func() { a.previewSync(s, t, i == 1, nil) })
 	}
-	button(box{3, top + 23, a.Width - 6, 23}, s.Branch+"  ·  Branches and remotes…", func() { a.syncMenu("Git", a.branchMenu(s)...) })
+	button(box{3, top + 23, w, 23}, "Fetch ▾", func() { a.syncMenu("Fetch", a.fetchOptions(s)...) })
+	button(box{3 + w, top + 23, w, 23}, s.Branch+" ⋯", func() { a.syncMenu("Git", a.branchMenu(s)...) })
 	return true
 }
 

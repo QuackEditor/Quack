@@ -9,6 +9,9 @@ import (
 )
 
 func main() {
+	if socket := os.Getenv("QE_GIT_ASKPASS"); socket != "" {
+		os.Exit(askpassMain(socket))
+	}
 	runtime.LockOSThread()
 	ready := startupPipe()
 	if e := run(ready); e != nil {

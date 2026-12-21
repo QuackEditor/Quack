@@ -62,11 +62,12 @@ func (a *app) settingsView() {
 		{scrollPastEnd, "Scroll past last line", a.prefs.ScrollPastEnd},
 		{showMinimap, "Minimap", a.prefs.Minimap},
 		{smoothCaretBlink, "Smooth caret blinking", a.prefs.SmoothCaretBlink},
+		{autoFetchSetting, "Git auto-fetch", a.prefs.AutoFetch},
 		{enableLSP, "Enable LSP", a.prefs.EnableLSP},
 		{semanticHighlighting, "Semantic Highlighting", a.prefs.SemanticHighlighting},
 	}
 	toggleRows := (len(toggles) + columns - 1) / columns
-	s.height = 344 + 58 + previewH + toggleRows*44 + 96 + 52 + 68
+	s.height = 48 + 344 + 58 + previewH + toggleRows*44 + 96 + 52 + 68
 	if a.cadence.discrete {
 		s.height += 68
 	} else if s.focus >= powerSlider && s.focus <= powerUp {
@@ -145,6 +146,10 @@ func (a *app) settingsView() {
 		a.toggleRow(b, item.id, item.label, item.on)
 	}
 	widthY := toggle.y + toggleRows*44 + 8
+	a.text(x, widthY+24, "Fetch interval", a.fg)
+	minutes := a.prefs.FetchMinutes
+	a.stepper(box{x + w - 136, widthY, 136, 38}, fetchLess, "", strconv.Itoa(minutes)+" min", minutes > 1, minutes < 120)
+	widthY += 48
 	a.text(x, widthY+24, "Minimap width", a.fg)
 	mw := a.prefs.MinimapWidth
 	a.stepper(box{x + w - 136, widthY, 136, 38}, mapNarrower, "", strconv.Itoa(mw)+" px", mw > minMapWidth, mw < maxMapWidth)

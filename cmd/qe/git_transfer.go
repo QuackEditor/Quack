@@ -1,0 +1,282 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/url"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"time"
+)
+
+// Git and OpenSSH launch this short-lived copy of the editor through
+// ASKPASS. Only the private socket path is inherited by the process.
+func askpassMain(path string) int {
+	if path == "-" || len(os.Args) != 2 {
+		return 1
+	}
+	c, e := net.DialTimeout("unix", path, time.Second)
+	if e != nil {
+		return 1
+	}
+	defer c.Close()
+	c.SetDeadline(time.Now().Add(3 * time.Minute))
+	prompt := strings.ToLower(os.Args[1])
+	kind := "Password or token"
+	switch {
+	case strings.Contains(prompt, "username"):
+		kind = "Username"
+	case strings.Contains(prompt, "passphrase"):
+		kind = "Key passphrase"
+	case strings.Contains(prompt, "verification code"):
+		kind = "Verification code"
+	case strings.Contains(prompt, "password"):
+	default:
+		return 1 // Never approve SSH host keys or arbitrary questions.
+	}
+	if _, e = io.WriteString(c, kind); e != nil {
+		return 1
+	}
+	b, e := io.ReadAll(io.LimitReader(c, 65536))
+	if e != nil || len(b) == 0 {
+		return 1
+	}
+	fmt.Println(string(b))
+	return 0
+}
+
+type authPrompt struct {
+	ctx   context.Context
+	hint  string
+	reply chan string
+}
+
+func askSocket(ctx context.Context, title string, prompts chan<- authPrompt) (string, func(), error) {
+	base := "/tmp"
+	if runtime.GOOS == "windows" {
+		base = os.TempDir()
+	}
+	dir, e := os.MkdirTemp(base, "qe-auth-")
+	if e != nil {
+		return "", nil, e
+	}
+	path := filepath.Join(dir, "ask")
+	ln, e := net.Listen("unix", path)
+	if e != nil {
+		os.Remove(dir)
+		return "", nil, e
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	go func() {
+		for {
+			c, e := ln.Accept()
+			if e != nil {
+				return
+			}
+			func() {
+				defer c.Close()
+				c.SetReadDeadline(time.Now().Add(2 * time.Second))
+				var kind [32]byte
+				n, e := c.Read(kind[:])
+				if e != nil {
+					return
+				}
+				p := authPrompt{ctx, title + " · " + string(kind[:n]), make(chan string, 1)}
+				select {
+				case prompts <- p:
+				case <-ctx.Done():
+					return
+				}
+				select {
+				case value := <-p.reply:
+					io.WriteString(c, value)
+				case <-ctx.Done():
+				}
+			}()
+		}
+	}()
+	return path, func() { cancel(); ln.Close(); os.RemoveAll(dir) }, nil
+}
+
+func (a *app) pollCredentials() {
+	u := &a.syncUI
+	if p := a.picker; p != nil && p.auth != nil {
+		if p.auth.ctx.Err() != nil {
+			a.finishCommands(false)
+		}
+		return
+	}
+	if a.picker != nil || a.dialog != "" || a.settings != nil {
+		return
+	}
+	select {
+	case p := <-u.prompts:
+		if p.ctx.Err() != nil {
+			return
+		}
+		a.showPicker(&commandPalette{focus: a.focus, hint: p.hint, auth: &p, submit: func(v string) { p.reply <- v }})
+	default:
+	}
+}
+func transferError(ctx context.Context, remote string, output []byte) error {
+	if ctx.Err() != nil {
+		return errors.New(remote + " · transfer interrupted · fetch to verify")
+	}
+	msg := strings.ToLower(string(output))
+	// Remote messages can contain credentials and terminal escape sequences.
+	reason := "connection failed · check address, network and credentials"
+	switch {
+	case strings.Contains(msg, "non-fast-forward") || strings.Contains(msg, "fetch first") || strings.Contains(msg, "stale info"):
+		reason = "remote branch changed · Fetch and compare before pushing"
+	case strings.Contains(msg, "host key"):
+		reason = "verify the SSH host key in a terminal"
+	case strings.Contains(msg, "authentication") || strings.Contains(msg, "permission denied") || strings.Contains(msg, "username"):
+		reason = "sign-in needed · check Git credentials or SSH agent"
+	case strings.Contains(msg, "rejected") || strings.Contains(msg, "denied"):
+		reason = "server rejected the update · check permissions and branch protection"
+	}
+	return errors.New(remote + " · " + reason)
+}
+func transfer(ctx context.Context, s syncSnapshot, remote string, prompts chan<- authPrompt, args ...string) (string, error) {
+	if remote == "" || strings.HasPrefix(remote, "-") {
+		return "", errors.New("Select a remote")
+	}
+	target := []string{"remote", "get-url", "--all", "--", remote}
+	if args[0] == "push" {
+		target = []string{"remote", "get-url", "--push", "--all", "--", remote}
+	}
+	address, e := gitRun(ctx, s.Root, "", target...)
+	if e != nil || strings.Contains(address, "\n") {
+		return "", errors.New("Select a single remote URL")
+	}
+	if e = checkRemoteURL(address); e != nil {
+		return "", e
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+	defer cancel()
+	cmd := gitCommand(ctx, s.Root, args...)
+	exe, e := os.Executable()
+	if e != nil {
+		return "", e
+	}
+	path := "-"
+	env := append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
+	if prompts != nil {
+		host := remote
+		if u, err := url.Parse(address); err == nil && u.Hostname() != "" {
+			host += " · " + u.Hostname()
+		} else if h, _, ok := strings.Cut(address, ":"); ok {
+			_, h2, ok := strings.Cut(h, "@")
+			if ok {
+				host += " · " + h2
+			}
+		}
+		var closeFn func()
+		path, closeFn, e = askSocket(ctx, host, prompts)
+		if e != nil {
+			return "", e
+		}
+		defer closeFn()
+	} else {
+		env = append(env, "GCM_INTERACTIVE=never", "GIT_ASKPASS_REQUIRE=never")
+	}
+	cmd.Env = append(env, "QE_GIT_ASKPASS="+path, "GIT_ASKPASS="+exe, "SSH_ASKPASS="+exe, "SSH_ASKPASS_REQUIRE=force")
+	cancelGitChildren(cmd)
+	out, e := cmd.CombinedOutput()
+	if e != nil {
+		return "", transferError(ctx, remote, out)
+	}
+	return string(out), nil
+}
+
+func (a *app) fetchSync(s syncSnapshot, names []string, background bool, done func()) {
+	u := &a.syncUI
+	if len(names) == 0 {
+		a.manageRemotes(s)
+		return
+	}
+	var prompts chan authPrompt
+	if !background {
+		prompts = make(chan authPrompt, 1)
+		u.prompts = prompts
+	}
+	interval := time.Duration(clamp(a.prefs.FetchMinutes, 1, 120)) * time.Minute
+	success := []string{}
+	var failures []error
+	a.syncChange(s, "Fetching "+strings.Join(names, ", "), false, func(ctx context.Context) error {
+		for _, r := range names {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			if background {
+				dir, err := syncHome(s.Common)
+				if err != nil {
+					return err
+				}
+				path := filepath.Join(dir, "fetch-"+sessionID(r))
+				if st, e := os.Stat(path); e == nil && time.Since(st.ModTime()) < interval {
+					continue
+				}
+			}
+			_, err := transfer(ctx, s, r, prompts, "fetch", "--no-recurse-submodules", "--", r)
+			if err != nil {
+				failures = append(failures, err)
+				continue
+			}
+			success = append(success, r)
+			if dir, e := syncHome(s.Common); e == nil {
+				os.WriteFile(filepath.Join(dir, "fetch-"+sessionID(r)), nil, 0600)
+			}
+		}
+		return errors.Join(failures...)
+	}, func(err error) {
+		u.auto = time.Now().Add(interval)
+		if u.fetched == nil {
+			u.fetched = map[string]time.Time{}
+		}
+		for _, r := range success {
+			u.fetched[r] = time.Now()
+		}
+		if err != nil {
+			if background {
+				u.paused = true
+			}
+			a.notify(iconWarning, err.Error())
+			return
+		}
+		u.paused = false
+		if !background {
+			a.notify(iconCheck, "Fetched "+strings.Join(success, ", "))
+		}
+		if done != nil {
+			done()
+		}
+	})
+}
+func (a *app) autoFetch(now time.Time) bool {
+	u := &a.syncUI
+	if !a.prefs.AutoFetch || u.paused || a.remote != nil || a.git.branch == "" {
+		return false
+	}
+	if u.auto.IsZero() {
+		u.auto = now.Add(time.Duration(clamp(a.prefs.FetchMinutes, 1, 120)) * time.Minute)
+	}
+	return a.focused && a.settings == nil && a.picker == nil && a.dialog == "" && !now.Before(u.auto)
+}
+func (a *app) fetchOptions(s syncSnapshot) []revisionAction {
+	var items []revisionAction
+	for _, r := range s.Remotes {
+		r := r
+		label := "Fetch " + r
+		if last := a.syncUI.fetched[r]; !last.IsZero() {
+			label += " · last " + last.Format("15:04")
+		}
+		items = append(items, revisionAction{label, func() { a.fetchSync(s, []string{r}, false, nil) }})
+	}
+	return append(items, revisionAction{"Fetch All", func() { a.fetchSync(s, s.Remotes, false, nil) }})
+}

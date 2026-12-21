@@ -1,5 +1,7 @@
 package main
 
+import "time"
+
 type setting int
 
 const settingsScrollStep = 32
@@ -33,6 +35,9 @@ const (
 	powerSlider
 	powerDown
 	powerUp
+	autoFetchSetting
+	fetchLess
+	fetchMore
 	firstTheme
 	firstKeyboard setting = 50
 	firstFont     setting = 100
@@ -158,6 +163,13 @@ func (a *app) changeSetting(id setting) {
 			step = -10
 		}
 		p.LineHeight = clamp(p.LineHeight+step, 120, 200)
+	case id == autoFetchSetting:
+		p.AutoFetch = !p.AutoFetch
+		a.syncUI.auto = time.Time{}
+		a.syncUI.paused = false
+	case id == fetchLess || id == fetchMore:
+		p.FetchMinutes = clamp(p.FetchMinutes+int(id-fetchLess)*2-1, 1, 120)
+		a.syncUI.auto = time.Time{}
 	case id == showNumbers:
 		p.LineNumbers = !p.LineNumbers
 	case id == showCurrent:

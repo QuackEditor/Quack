@@ -81,6 +81,12 @@ func (a *app) syncKeyboard() {
 }
 
 func (a *app) key(e event) {
+	if a.picker != nil && a.picker.auth != nil {
+		if !e.ctrl || e.key == "V" || e.key == "A" {
+			a.paletteKey(e)
+		}
+		return
+	}
 	if a.checkout != nil && a.gitJob != nil {
 		return
 	}
@@ -128,6 +134,10 @@ func (a *app) key(e event) {
 // SDL can send the printable part of an Alt shortcut as a separate
 // text event. Suppress only the matching character until the next key.
 func (a *app) typed(s string) {
+	if a.picker != nil && a.picker.auth != nil {
+		a.picker.field.insert(s)
+		return
+	}
 	if a.checkout != nil && a.gitJob != nil {
 		return
 	}

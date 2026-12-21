@@ -14,6 +14,8 @@ import (
 )
 
 type preferences struct {
+	AutoFetch                                     bool
+	FetchMinutes                                  int
 	FileBlame, LineBlame                          bool `json:",omitempty"`
 	Theme, FontFile, KeyboardMode                 string
 	FontSize, LineHeight                          int
@@ -30,8 +32,8 @@ type preferences struct {
 
 func defaults() preferences {
 	return preferences{
-		SemanticHighlighting: true,
-		KeyboardMode:         regularMode, Theme: themes[0].name, FontSize: 16, LineHeight: 150, LineNumbers: true, HighlightLine: true,
+		FetchMinutes: 5, SemanticHighlighting: true,
+		KeyboardMode: regularMode, Theme: themes[0].name, FontSize: 16, LineHeight: 150, LineNumbers: true, HighlightLine: true,
 		FontLigatures: true, IndentGuides: true, SmoothCaretBlink: true, Minimap: true, MinimapWidth: 104,
 		ScrollSpeed: 1, SmoothFactor: 0.30, AdaptivePower: 1, OverscrollBounce: true, ScrollPastEnd: true,
 	}

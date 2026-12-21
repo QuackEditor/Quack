@@ -118,6 +118,15 @@ func TestSyntaxContext(t *testing.T) {
 	if s = d.syntaxAt(cssCode, 2002, p); !s.cssComment || s.htmlComment {
 		t.Fatalf("rename used stale context: %+v", s)
 	}
+	for _, kind := range []syntaxKind{goCode, cssCode, rustCode, markdown} {
+		first := d.syntaxAt(kind, 2002, p)
+		if got := d.syntaxAt(kind, 2002, p); first != got {
+			t.Fatalf("cached state changed after switching languages: %+v vs %+v", first, got)
+		}
+		if (d.syntax.web != nil) != (kind < goCode) {
+			t.Fatal("wrong syntax cache for language", kind)
+		}
+	}
 }
 
 func TestSyntaxScroll(t *testing.T) {

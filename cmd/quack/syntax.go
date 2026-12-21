@@ -32,18 +32,26 @@ type syntax struct {
 // scanned in full to infer the next row's state.
 const syntaxLineLimit = 1024
 
+// Most languages only need a few lexer bytes per line. Reserve the full
+// markup and JavaScript state for documents that actually use it.
+const syntaxRows = 128
+
 type syntaxCache struct {
-	root *tree
-	kind syntaxKind
-	rows [128]struct {
-		line  int
-		state syntax
-	}
+	root  *tree
+	kind  syntaxKind
+	lines [syntaxRows]int
+	lex   [syntaxRows]lexState
+	web   *[syntaxRows]syntax
 }
 
 func (c *syntaxCache) remember(line int, s syntax) {
-	row := &c.rows[line%len(c.rows)]
-	row.line, row.state = line, s
+	i := line % syntaxRows
+	c.lines[i] = line
+	if c.web != nil {
+		c.web[i] = s
+	} else {
+		c.lex[i] = s.lex
+	}
 }
 
 func (kind syntaxKind) multiline() bool {
@@ -63,15 +71,25 @@ func (d *document) syntaxAt(kind syntaxKind, line int, p *palette) syntax {
 		d.syntax = &syntaxCache{}
 	}
 	c := d.syntax
-	if c.root != d.root || c.kind != kind {
-		*c = syntaxCache{root: d.root, kind: kind}
+	if c.kind != kind || c.root != d.root {
+		clear(c.lines[:])
+		c.root, c.kind = d.root, kind
+		if kind >= goCode {
+			c.web = nil
+		} else if c.web == nil {
+			c.web = new([syntaxRows]syntax)
+		}
 	}
 	s := syntax{kind: kind}
 	if line <= 0 || line >= d.root.lines() {
 		return s
 	}
-	if row := &c.rows[line%len(c.rows)]; row.line == line {
-		return row.state
+	if i := line % syntaxRows; c.lines[i] == line {
+		if c.web != nil {
+			return c.web[i]
+		}
+		s.lex = c.lex[i]
+		return s
 	}
 
 	// Jumping to a distant page must not scan from the start of the file.

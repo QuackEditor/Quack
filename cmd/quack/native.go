@@ -41,8 +41,38 @@ static const char *touchpadSource(QuackTouchpad *p) { return ""; }
 static void removeTouchpad(QuackTouchpad *p) {}
 #endif
 #include <stdlib.h>
+#ifdef __GLIBC__
+#include <malloc.h>
+#endif
 #include "window_x11.h"
 #include "window_corners.h"
+
+// A GL 3.3 context may have the ES2 compatibility extension. A non-null
+// proc address alone does not guarantee that the current driver supports it.
+static int releaseCompiler(void) {
+ GLint major=0, minor=0;
+ glGetIntegerv(GL_MAJOR_VERSION, &major);
+ glGetIntegerv(GL_MINOR_VERSION, &minor);
+ if((major<4 || (major==4 && minor<1)) && !SDL_GL_ExtensionSupported("GL_ARB_ES2_compatibility")) return 0;
+#ifdef _WIN32
+ typedef void (APIENTRY *Release)(void);
+#else
+ typedef void (*Release)(void);
+#endif
+ Release release=(Release)SDL_GL_GetProcAddress("glReleaseShaderCompiler");
+ if(!release) return 0;
+ release();
+#ifdef __GLIBC__
+ return 1;
+#else
+ return 0;
+#endif
+}
+static void trimCompilerHeap(void) {
+#ifdef __GLIBC__
+ malloc_trim(0);
+#endif
+}
 
 static void allowForeground(int pid) {
 #ifdef _WIN32
@@ -133,7 +163,8 @@ static int pollInput(Input *r, int timeout, SDL_Window *win, Frame *frame, Quack
  }
 #endif
  SDL_Event e;
- if(!SDL_WaitEventTimeout(&e,timeout) || e.type == SDL_USEREVENT + 1)return 0;
+ if(!SDL_WaitEventTimeout(&e,timeout))return 0;
+ if(e.type == SDL_USEREVENT + 1)return -1;
  r->kind=e.type;
  r->mod=SDL_GetModState();
  switch(e.type){
@@ -224,6 +255,7 @@ type window struct {
 	scrollDX, scrollDY      float64
 	traceScroll             bool
 	scrollClock             scrollClock
+	compiler                compilerIdle
 	x11                     *C.QuackX11
 	wayland                 *C.QuackWayland
 	portalParent            string
@@ -295,9 +327,55 @@ func (w *window) scrollInfo(c wheelCadence) string {
 	return info
 }
 
+// A new GL context compiles all of its programs before the first event
+// wait. Give input priority and only reclaim the compiler once, after
+// a quiet period and a long enough wait for animation and jobs to stop.
+type compilerIdle struct {
+	due  time.Time
+	done bool
+}
+
+const (
+	compilerQuiet = 3 * time.Second
+	idleWaitMS    = 100
+)
+
+func (c *compilerIdle) timeout(ms int, now time.Time) int {
+	if c.done || ms < idleWaitMS {
+		return ms
+	}
+	if c.due.IsZero() {
+		c.due = now.Add(compilerQuiet)
+	}
+	return clamp(int((c.due.Sub(now)+time.Millisecond-1)/time.Millisecond), idleWaitMS, ms)
+}
+
+func (c *compilerIdle) finish(ms int, timedOut bool, now time.Time) bool {
+	if !timedOut {
+		c.due = time.Time{}
+		return false
+	}
+	if c.done || ms < idleWaitMS || c.due.IsZero() || now.Before(c.due) {
+		return false
+	}
+	c.done = true
+	return true
+}
+
 func (w *window) next(ms int) (event, bool) {
 	r := &w.input
-	if C.pollInput(r, C.int(ms), w.handle, w.frame, w.touchpad) == 0 {
+	if !w.compiler.done {
+		ms = w.compiler.timeout(ms, time.Now())
+	}
+	result := C.pollInput(r, C.int(ms), w.handle, w.frame, w.touchpad)
+	if !w.compiler.done && w.compiler.finish(ms, result == 0, time.Now()) {
+		// GL calls belong on the window thread. Returning glibc's freed
+		// pages needs no GL state and can finish while we service input.
+		if C.releaseCompiler() != 0 {
+			go C.trimCompilerHeap()
+		}
+	}
+	if result <= 0 {
 		return event{}, false
 	}
 	e := event{kind: int(r.kind), x: w.layoutScale.logical(int(r.x)), y: w.layoutScale.logical(int(r.y)), button: int(r.button), clicks: int(r.clicks), ctrl: r.mod&C.QUACK_CONTROL != 0, shift: r.mod&C.KMOD_SHIFT != 0, alt: r.mod&C.KMOD_ALT != 0, dx: float64(r.scrollX), dy: float64(r.scrollY)}

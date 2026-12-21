@@ -113,6 +113,39 @@ func TestProjectIdleWait(t *testing.T) {
 	}
 }
 
+func TestCompilerIdle(t *testing.T) {
+	var c compilerIdle
+	start := time.Unix(100, 0)
+	for _, wait := range []int{0, 1, 16, 32, 80} {
+		if c.timeout(wait, start) != wait || !c.due.IsZero() {
+			t.Fatalf("active wait %d armed cleanup", wait)
+		}
+	}
+	if ms := c.timeout(30000, start); ms != int(compilerQuiet/time.Millisecond) {
+		t.Fatal("long idle wait missed cleanup deadline", ms)
+	}
+	if c.timeout(500, start) != 500 || c.finish(500, true, start.Add(500*time.Millisecond)) {
+		t.Fatal("shortened application deadline or cleaned up early")
+	}
+	// Input or an explicit SDL wake wins even at the exact deadline.
+	now := start.Add(compilerQuiet)
+	if c.finish(500, false, now) || !c.due.IsZero() {
+		t.Fatal("input did not restart quiet interval")
+	}
+	c.timeout(500, now)
+	now = now.Add(compilerQuiet)
+	if c.finish(16, true, now) || c.timeout(16, now) != 16 {
+		t.Fatal("cleanup during animation")
+	}
+	wait := c.timeout(30000, now)
+	if wait != idleWaitMS || !c.finish(wait, true, now.Add(time.Second)) {
+		t.Fatal("missed first quiet timeout")
+	}
+	if c.timeout(30000, now) != 30000 || c.finish(500, true, now.Add(time.Minute)) {
+		t.Fatal("cleanup repeated in the same context")
+	}
+}
+
 func TestCaretPixelCoverage(t *testing.T) {
 	for _, dpi := range []scale{1, 1.25, 1.5, 1.7, 2} {
 		p := painter{palette: &themes[0], scale: dpi, lh: 23, clip: box{0, 0, 300, 200}}

@@ -1,0 +1,119 @@
+# QuEdit task map
+
+Paths default to `cmd/qe/`, one Go package (`main`). Each row starts at the owner of the behavior and follows its dependencies. Read the matching row and its named functions first. Tests usually sit beside the owner as `<stem>_test.go`. Paths beginning with `cmd/`, `internal/`, `docs/` or `.github/` are repository-relative.
+
+```sh
+# From the repo root, find a row, then print just one Go method.
+rg -in 'paste|clipboard' ARCHITECTURE.md
+sed -n '/^func .* paste(/,/^}/p' cmd/qe/clipboard.go
+rg '^func Test' cmd/qe/clipboard_test.go
+```
+
+| Task | Start here |
+|---|---|
+| Launch, existing window, welcome, idle CPU | [Lifecycle](#lifecycle) |
+| Typing, undo, large files, Unicode, binary | [Documents](#documents) |
+| Shortcut, command, Vim, Emacs, mouse, dialog | [Input](#input) |
+| Tabs, drafts, save, project tree, SSH | [Files](#files) |
+| Find, replace, quick open, jump | [Search](#search) |
+| Paint, fonts, scrolling, minimap, settings | [Display](#display) |
+| Syntax, language support, hover, diagnostics | [Languages](#languages) |
+| Status, diff, compare, stage, restore, commit | [Git](#git) |
+| Desktop integration, builds, tests, performance | [Delivery](#delivery) |
+
+**State ownership** — `app.go` defines `app`, the live UI and coordinator for one window. It embeds the project `session` from `state.go`. A session owns tabs and project geometry. A tab can exist without a loaded `document` (`edit.go`). A document holds cursors, history and roots of immutable piece trees (`buffer.go`). Use `a.doc()` for editing. It hides the underlying session document during Git review.
+
+## Lifecycle
+
+| Symptom or change | Read in this order |
+|---|---|
+| CLI, startup, first frame | `start.go` locks the OS thread → `main.go` `run` parses flags → `newApp` → `ui.go` `render`. `launch.go` handles detached launches and readiness with `launch_posix.go` or `desktop_windows.go`. Use `./qe -trace .` for foreground timing. |
+| Folder/file opened twice, wrong tab | `main.go` `openProjectContext` → `activation.go` `forwardFile` probes ancestor session locks for files. `state.go` `openSession` handles project ownership. `listenForRaise` → `native.go` `postRaise` → `main.go` `evRaise` and `openRequestedFile`. Check `activation_test.go` and `reopen_test.go`. |
+| Welcome, switch project, recents | `main.go` `loadWelcome`, `loadProject`, `returnToWelcome` manage transitions. `welcome.go` owns chooser events and async opening, `welcome_remote.go` the SSH form, `recent.go` recent locations and draft discovery. `pond.go` emits welcome shapes, `pond_motion.go` computes motion, `native.go` draws them. |
+| Stalls, stale results, idle wakeups | `main.go` `runProject` calls `app.go` `tick` to poll workers and advance animations, gates `paintFrame` on the scroll clock, then drains up to 64 events. Check `wait`, `scrollClock.timeout` and `inputTimeout` for the next wakeup. A completed job may also need `a.paint` set. |
+| Quit, signal, failed switch | `runProject` waits for outstanding file operations and Git jobs, remembers geometry and calls `app.store`. Failed persistence keeps the project open. Check deferred worker shutdown there and session cleanup in `state.go` `close`. |
+
+## Documents
+
+| Task | Owner and handoff |
+|---|---|
+| Open huge file, wrong line count | `edit.go` `loadNamedDocument` → `buffer.go` `openSource`, binary sampling and initial page index. For a newly displayed document `ui.go` `render` starts `indexResults` after present. `app.tick` → `edit.go` `pollIndex`, `installIndex` → pending jumps. Background tabs and commands can start indexing earlier. |
+| Byte lookup, memory, widths | `buffer.go` `source` supplies pages or inserted text. `tree` pieces reference those ranges. `split` and `join` copy the edited path so history, searches and saves can retain old roots. Check `prefix`, `lineOffset`, `xy`, `offset` for byte ↔ row/cell conversion, `walk` and `stream` for bounded reads. |
+| Edit or undo | `edit.go` `typeText` / `erase` → `applyCarets` / `apply` → tree replacement, cursor and revision updates. See `snapshot`, `history`, `dirty` for undo and saved-root identity. `app.go` `editDone` closes stale comparisons/hunks, keeps previews, reveals the caret, records last edit and schedules checkpoint/search. |
+| Multiple cursors, paste order | `edit.go` cursors store byte Anchor/Head, last caret is primary. `many.go` indexes, packs and bulk-replaces while preserving creation order. `cursor_commands.go` adds cursors and splits/pastes lines. `clipboard.go` owns copy/cut, line fallback and paste indentation. Profile registers live in `keyboard.go`. |
+| Selection or line transform | `selection_tools.go` handles selection undo, subwords, expansion, occurrences, rectangles and indent conversion. `line_commands.go` computes touched ranges and transforms lines, `line_tools.go` filters lines, `indent.go` detects indentation and supplies units. `selection.go` paints spans. |
+| Emoji, split character | `emoji.go` indexes sequences and handles edits, `text_runs.go` steps display units and draws emoji/operators. Check both cursor boundaries and measured cells in `buffer.go`. |
+| Binary/hex | `buffer.go` `binarySample` → `edit.go` `binary` → `hex.go` grid, offsets, ASCII pane, byte selection, navigation and overwrite. `file_find.go` separates typed hex from searched bytes. |
+
+## Input
+
+| Task | Owner and handoff |
+|---|---|
+| Missing or doubled keystroke | `native.go` `window.next` → `main.go` dispatches key and text separately → `keyboard.go` `key`, `typed`, `skipText`. After special cases, profiles get first chance before `keys.go` `regularKey` / `regularText`. Test both event paths. |
+| Vim/Emacs in editor or fields | `keyboard.go` `syncKeyboard`, `profileKey`, `profileText`, `editTarget`, `fieldChanged` route by focus. `vim.go` handles modes, operators and repeat, `vim_motion.go` parses motions/text objects. `emacs.go` handles movement, kill/yank and incremental search. Check `keyboard_test.go` across focus changes. |
+| Add command or change binding | `commands.go` command IDs, `commands` table, `available`, `commandKey`, `runCommand`. Follow existing actions into `keys.go` `shortcutAction` or `navigate`. `command_palette.go` filters, lays out and handles pickers. `quick_actions.go` owns recent commands, tab switching, test-file switching, word completion and pinning. |
+| Dialog, text box, pointer | `keys.go` `form`, `modalKey` select the target. `input.go` handles single-field editing/history. `dialogs.go` shares layout, hit testing and actions. `mouse.go` `mouse`, `dialogMouse`, `editorRegion`, `selectionAt` route clicks and drags. Check the owning widget for local handlers. |
+| Snippets, macros | `snippets.go` loads templates and snippets.json, expands fields and tracks placeholder edits. `macros.go` records operations, saves macros.json and replays via `app.tick`. Capture starts in `keyboard.go`. |
+
+## Files
+
+| Task | Owner and handoff |
+|---|---|
+| Tab open, preview, close | `app.go` `openMode`, `keepPreview`, `activate`, `showTab`, `removeTab` → `state.go` `loadTab`, `loadFrom`, `capture`. `tabs.go` owns strip geometry and drawing, `tab_drag.go` reorder/autoscroll, `tab_menu.go` context actions. See `preview_test.go`, `tabs_test.go`. |
+| Unsaved changes after restart | `state.go` `stateHome`, `sessionDir`, `openSession` locate session.json. `app.editDone` schedules a checkpoint after 450 ms → `app.tick` → `startCheckpoint`, `persist`. Follow `diff` → stored deltas → `locate`, `recover` on load. See `TestAutomaticRecovery` in `workflow_test.go`. |
+| Explicit save, external change | `save.go` `saveTab` hands immutable snapshots to a worker, `finishSave` reconciles with live tabs. `state.go` `document.save`, `sameFile`, `atomicWrite` protect disk writes. `app.go` `checkDisk`, `checkTab` on refocus → `ui.go` missing/conflict panels. See `missing_test.go`. |
+| Sidebar, create, rename, copy, delete | `app.go` `rebuild`, `listLocal` → `ui.go` `drawSidebarPane`. `tree_menu.go` serves tree and editor menus. `tree_naming.go` handles inline names. `file_commands.go` creates entries and transfers selections. Moves use `app.go` `startMove` / `finishMove` and `state.go` `renamed`. `duplicate.go` and `trash.go` own copy and trash jobs. |
+| Filesystem differences | `files_posix.go` / `files_windows.go` implement locks, shared reads, background commands and replacement. For exclusive moves check `files_linux.go`, `files_bsd.go` (Darwin/FreeBSD), Windows or `files_link.go` (NetBSD/OpenBSD) with `files_flags.go`. Linux can exercise the fallback via `-tags bsdrename` and `files_link_linux.go`. |
+| Remote project | `main.go` `openProjectContext` → `ssh.go` `parseSSH`, connection multiplexing and request/reply calls → embedded `ssh.py` on the host. Trace list/stat/load/save/search on both sides. Session and tab handling stay in the editor. |
+
+## Search
+
+| Task | Owner and handoff |
+|---|---|
+| Find/replace within file | `keys.go` `find` → `file_find.go` query/history, scan cancellation and `pollScan`. `matching.go` compiles matching options and returns original byte spans. `search.go` scans tree windows, including boundary matches. Check `file_find_test.go` and `matching_test.go`. |
+| Project results, stale hits, quick open | `locations.go` `searchChanged` → `app.go` `scheduleSearch`, `runSearch` → `search.go` `searchProject` (ripgrep plus dirty trees) or `quickSearch` (filename subsequence) → `app.go` `drain`, `jump`. `search_progress.go` controls visible batches, scrollbar and spinner, `ui.go` draws the sidebar. |
+| Go to line/path, back/forward | `locations.go` parses paths and positions, defers unindexed targets through `goTo`, `finishJump`, `land`. `navigation.go` stores lightweight locations and switches tabs. `commands.go` steps results and matches brackets. `project_commands.go` steps across files and builds file pickers. |
+| Local outline | `symbols.go` `symbolRules`, `scanSymbols`, `showSymbols` scan declarations for the picker independently of LSP. |
+
+## Display
+
+| Task | Owner and handoff |
+|---|---|
+| Frame cost, blinking, overlay order | `caret.go` `paintFrame` chooses between full rendering and replay. `ui.go` `render` branches to welcome, settings or project. Project draws sidebar, tabs, review/code, status, overlays and popups. `paint.go` clips and batches quads, caches glyphs and flushes → `native.go` GL upload, draw and present. |
+| Editor text, alignment, stale colors | `code.go` `codeView` selects visible content → `rows.go` `drawCodeRow` caches glyph rows → `code.go` `styledCodeText`. Inspect `rowKey` if a change appears only after scrolling. `guides.go` paints indentation, `gutter.go` maps expanded diff rows, `app.go` `codeX` / `codeRight` set bounds. |
+| Fonts, ligatures, DPI | `fonts.go` discovers and loads faces. `shape.go` handles native shaping and emoji, `text_runs.go` groups display units. `scale.go` converts logical/pixel geometry, `dpi_linux.go` / `dpi_other.go` supply Xft DPI behavior. `native.go` `updateDPI` and `ui.go` `render` handle scale changes. |
+| Page movement, smooth scroll, drag | `keys.go` `navigate` and `mouse.go` feed `scroll.go`. Start at `pageStep` / `scrollPage` for paging, `scrollAt` for targeting, `animateScroll` for motion, `scrollList` for shared geometry. `app.go` `reveal` keeps the caret visible. `scroll_arrow.go` handles held arrows. Check `scroll_test.go`. |
+| Minimap | `minimap.go` tracks edits, samples lines and rasterizes asynchronously. `app.tick` polls results. `minimap_view.go` positions the panel, viewport and Git marks. Check `native.go` `uploadMap` for GPU transfer and `mouse.go` for interaction. |
+| Settings, defaults, reset, theme | `preferences.go` owns defaults, settings.json, validation and `applyPreferences`. `settings.go` handles controls and changes, `settings_view.go` draws them. `themes.go` supplies palettes, `surfaces.go` rounded shapes, lighting and shadows. |
+| Window chrome and icons | `titlebar.go` shares layout and hit regions with native dragging, handles logo gestures and buttons. `status.go` owns file/cursor info, branch and indentation controls. `icons.go`, `keyboard_icons.go`, `logo.go` build UI masks and window branding. |
+
+## Languages
+
+**Local syntax** — `languages.go` chooses a profile shared by editor, minimap, status and Markdown fences. `syntax.go` caches multiline state and handles HTML/CSS. `lexer.go` classifies words and spans. Follow `javascript.go` for JS/TS context, `jsx.go` for tags versus type arguments and `markdown.go` for fences. Test in `languages_test.go`, `syntax_test.go` or `javascript_test.go`.
+
+**Optional LSP** — `lsp.go` lazily launches `cmd/qe-lsp/` in the project directory. The editor and helper exchange newline-delimited JSON over stdio using `internal/lspbridge/bridge.go`. The helper speaks JSON-RPC to an external language server. Helper filenames below are relative to `cmd/qe-lsp/`.
+
+| Task | Editor | Helper |
+|---|---|---|
+| Server selection, startup, timeout | `lsp.go` `helperPath`, `start`, `receive`, `exchange`, `stopLSP` | Shared `lspbridge.Language` → `main.go` `languageFor`, `serve`, `query`. Keeps the latest server warm for up to five idle minutes. `rpc.go` handles framing and calls, `process_unix.go` / `process_windows.go` child lifetime. |
+| Definitions, references, rename | `lsp.go` `lspSnapshot`, `queryLSP`, `lspOffset`, `lspLocations`. `lsp_rename.go` reviews and prepares all edits before changing drafts. | `protocol.go` initializes, syncs workspace/drafts, maps URIs, definitions and workspace edits. Check UTF-16 server positions against editor byte offsets. |
+| Hover content vs wrapping | `lsp_hover.go` schedules, discards stale results and handles pointer, copy and links. `lsp_hover_layout.go` measures, wraps and draws runs. | `hover.go` parses Markdown into text and byte-indexed style runs, `mdn.go` supplies JS references. |
+| Diagnostics | `lsp_diagnostics.go` synchronizes revisions and draws squiggles. `lsp.go` separates reports from ordinary replies. | `diagnostics.go` tracks draft versions and handles published and pulled diagnostics. |
+| Semantic colors | `lsp_semantic.go` sends visible lines against a synced revision, checks `semanticCall` and updates rows. Check `rows.go` for cache reuse. | `semantic.go` negotiates range/full tokens, applies deltas and converts to line-relative UTF-8 byte spans. See both packages' semantic tests. |
+
+## Git
+
+| Task | Owner and handoff |
+|---|---|
+| Wrong badge, branch or changed files | `git.go` `readGitStatus`, `parseGitStatus`, `pollGit` → `git_tree.go` filtered rows, `ui.go` sidebar and `status.go` branch. `project_commands.go` navigates changes. |
+| Gutter, removed lines, restore | `git_diff.go` `diffKey`, `readHunks`, `pollDiff` → `gutter.go` `viewRow` / `sourceRow` and markers. `restore.go` recomputes against the selected Git blob and restores to the draft. See `restore_test.go`. |
+| Compare tabs/files | `compare.go` `startCompare`, `compareText`, `stepDifference` produce and navigate a bounded patience diff. `app.editDone` invalidates it. |
+| Stage/unstage selected lines | `git_menu.go` holds the clicked comparison. `git_review.go` presents staged changes with separate scrolling and selection. `git_stage.go` builds deltas, validates the snapshot, coordinates saves and runs Git jobs. |
+| Commit | `git_commit.go` handles message input and `submitCommit` → `git_stage.go` `commitStaged`, `pollGitJob` → status refresh. |
+
+## Delivery
+
+- **Build and install** — Root `Makefile` builds both binaries with `make`. `go.mod` and `go.sum` pin Go dependencies. See [README](README.md) for native prerequisites and [guide](docs/guide.md) for user behavior. `make install-desktop` invokes `desktop.go` with embedded `share/applications/qe.desktop` and `share/icons/hicolor/` assets (`qe.png`, `qe.svg`). Root `qe.png` feeds the README and desktop packaging.
+- **OS services** — `desktop_xdg.go`, `desktop_darwin.go`, `desktop_windows.go` supply folder picker, external open, trash and ripgrep discovery. Native helpers include `picker_windows.c`, `trash_windows.c`, `trash_darwin.m`. For SDL/GL integration start in `native.go`, then `window_corners.h`, `window_x11.h`, `window_wayland.h`, `titlebar_darwin.m`, `corners_windows.c`, `gl_windows.c` or `touchpad_windows.c`.
+- **Tests** — From root run `go test ./cmd/qe -run TestWorkflow` for project behavior or `go test ./cmd/qe-lsp` for helper tests. `make test` runs race tests, vet and Linux's `testdata/scroll_x11.c` check. Windows scroll simulation uses `testdata/scroll_windows.c`. For performance see `perf_test.go` benchmarks and opt-in `TestGPU` with a disposable `QE_BENCH` fixture.
+- **Release and desktop tests** — `.github/workflows/` contains `release.yml`, `bsd.yml` and `interactive-debug.yml`. Under `.github/gui/`, `package.py` builds archives, `resolve.py` selects artifacts (tests in `test_resolve.py`), `run.py` unpacks and runs, `suite.py` defines scenarios, `drivers.py` drives input and capture, `summary.py` reports results. See `bsd.sh`, `freebsd.sh`, `mac-libs.sh`, `mac-icon.json` and `mac.swift` for platform details. [GUI testing](docs/gui-testing.md) distinguishes native coverage from the `qediag` fallback (`diagnostic.go` replaces `start.go`).

@@ -140,6 +140,13 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 	defer a.stopLSP()
 	defer a.cancelScan()
 	a.git.requested = true
+	if s.remote == nil {
+		s.peers = make(chan syncPeer, 1)
+		p := filepath.Join(filepath.Dir(s.state), "open-project")
+		if os.WriteFile(p, []byte(s.root), 0600) == nil {
+			defer os.Remove(p)
+		}
+	}
 	if stopListening, err := s.listenForRaise(postRaise); err == nil {
 		defer stopListening()
 	} else {
@@ -194,6 +201,9 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 				break
 			}
 			timeout = 0
+			if (a.syncUI.peer != nil || a.syncUI.writing) && ev.kind != evWindow && ev.kind != evQuit {
+				continue
+			}
 			switch ev.kind {
 			case evRaise:
 				win.raise()
@@ -216,7 +226,7 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 					a.blurSearch()
 				case focusGained:
 					a.blink.restart()
-					if !a.focused && a.checkout == nil {
+					if !a.focused && a.checkout == nil && a.syncUI.peer == nil && !a.syncUI.writing {
 						a.checkDisk()
 						a.rebuild()
 					}

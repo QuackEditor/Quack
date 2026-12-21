@@ -345,6 +345,7 @@ func (t *tab) loadFrom(root string, remote *sshProject) error {
 }
 
 type session struct {
+	peers       chan syncPeer
 	Window      windowGeometry
 	Indents     map[string]indentation `json:",omitempty"`
 	Tabs        []*tab

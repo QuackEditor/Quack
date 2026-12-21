@@ -126,11 +126,13 @@ func syncRead(ctx context.Context, root string, prev syncSnapshot) (syncSnapshot
 }
 
 type syncState struct {
-	snap   syncSnapshot
-	next   time.Time
-	busy   chan func()
-	cancel context.CancelFunc
-	label  string
+	peer    <-chan struct{}
+	writing bool
+	snap    syncSnapshot
+	next    time.Time
+	busy    chan func()
+	cancel  context.CancelFunc
+	label   string
 }
 
 func (a *app) syncVisible() bool {
@@ -165,6 +167,10 @@ func (a *app) syncTask(label string, work func(context.Context) (func(), error))
 	}()
 }
 func (a *app) pollSync(now time.Time) {
+	a.pollPeer()
+	if a.syncUI.peer != nil {
+		return
+	}
 	u := &a.syncUI
 	if u.busy != nil {
 		select {

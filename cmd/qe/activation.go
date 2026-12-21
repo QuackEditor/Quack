@@ -93,6 +93,10 @@ func (s *session) handleActivation(conn net.Conn, post func(string) bool) {
 		return
 	}
 	file := request[:len(request)-1]
+	if file == syncHandshake && s.peers != nil {
+		s.holdWindow(conn)
+		return
+	}
 	if file != "" && (s.remote != nil || filepath.Clean(file) != file || !s.projectFile(file)) {
 		return
 	}

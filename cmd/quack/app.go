@@ -939,5 +939,23 @@ func (a *app) wait() int {
 	if !a.checkpoint.IsZero() || a.notice != "" {
 		return 80
 	}
-	return 500
+	// Keep checking asynchronous completions that don't post SDL events.
+	if a.writing != nil || a.openResult != nil || a.lsp != nil || a.syncUI.peer != nil || !a.buttonHintAt.IsZero() || a.git.requested && a.remote == nil {
+		return 500
+	}
+	if !a.focused || a.git.next.IsZero() {
+		return 30000
+	}
+	// An unrelated input event must not postpone a scheduled Git refresh.
+	now := time.Now()
+	wait := 30000
+	if a.settings == nil {
+		wait = clamp(int((a.git.next.Sub(now)+time.Millisecond-1)/time.Millisecond), 0, wait)
+	}
+	for _, due := range [...]time.Time{a.syncUI.next, a.syncUI.auto} {
+		if due.After(now) {
+			wait = min(wait, int((due.Sub(now)+time.Millisecond-1)/time.Millisecond))
+		}
+	}
+	return wait
 }

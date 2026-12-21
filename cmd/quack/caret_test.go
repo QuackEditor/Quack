@@ -84,6 +84,35 @@ func TestCaretWakeups(t *testing.T) {
 	}
 }
 
+func TestProjectIdleWait(t *testing.T) {
+	a := &app{session: &session{}, painter: &painter{}, focused: true}
+	if a.wait() < 5000 {
+		t.Fatal("idle window still polling")
+	}
+	now := time.Now()
+	a.git.next = now.Add(3 * time.Second)
+	if ms := a.wait(); ms <= 500 || ms > 3000 {
+		t.Fatal("Git deadline", ms)
+	}
+	a.syncUI.next = now.Add(time.Second)
+	if ms := a.wait(); ms > 1000 {
+		t.Fatal("missed sync deadline", ms)
+	}
+	a.focused = false
+	if a.wait() < 5000 {
+		t.Fatal("background window polling for focused work")
+	}
+	a.writing = make(chan error)
+	if a.wait() > 500 {
+		t.Fatal("could miss checkpoint completion")
+	}
+	a.writing = nil
+	a.paint = true
+	if a.wait() != 0 {
+		t.Fatal("delayed input redraw")
+	}
+}
+
 func TestCaretPixelCoverage(t *testing.T) {
 	for _, dpi := range []scale{1, 1.25, 1.5, 1.7, 2} {
 		p := painter{palette: &themes[0], scale: dpi, lh: 23, clip: box{0, 0, 300, 200}}

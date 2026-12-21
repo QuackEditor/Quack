@@ -102,9 +102,8 @@ func run(ready *os.File) error {
 	if *trace {
 		fmt.Fprintf(traceOut, "%s · %s · %dx%d · %.2fx scale · first frame %s\n", appName, win.renderer, win.pixelW, win.pixelH, win.pixelScale, time.Since(begin))
 	}
-	stop := make(chan os.Signal, 1)
-	signal.Notify(stop, syscall.SIGTERM, os.Interrupt)
-	defer signal.Stop(stop)
+	stop, stopListening := quitSignals()
+	defer stopListening()
 	for {
 		if a.welcome != nil {
 			reportReady()
@@ -123,6 +122,30 @@ func run(ready *os.File) error {
 		}
 		a = a.returnToWelcome(win)
 		a.render()
+	}
+}
+
+// Queue the signal before waking SDL so the UI cannot go back to sleep
+// between the notification and delivery. Stop posting before teardown.
+func quitSignals() (<-chan os.Signal, func()) {
+	signals := make(chan os.Signal, 1)
+	stop := make(chan os.Signal, 1)
+	done := make(chan struct{})
+	signal.Notify(signals, syscall.SIGTERM, os.Interrupt)
+	go func() {
+		defer close(done)
+		for s := range signals {
+			select {
+			case stop <- s:
+				postWake()
+			default:
+			}
+		}
+	}()
+	return stop, func() {
+		signal.Stop(signals)
+		close(signals)
+		<-done
 	}
 }
 
@@ -194,7 +217,11 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 			a.quit, a.closeProject = false, false
 		}
 		now = time.Now()
-		timeout := a.inputTimeout(win.scrollClock.timeout(a.wait(), now), now)
+		wait := a.wait()
+		if launching != nil || recentSaved != nil {
+			wait = min(wait, 500)
+		}
+		timeout := a.inputTimeout(win.scrollClock.timeout(wait, now), now)
 		for i := 0; i < 64; i++ {
 			ev, ok := win.next(timeout)
 			if !ok {

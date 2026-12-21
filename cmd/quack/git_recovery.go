@@ -268,6 +268,7 @@ func (s *session) holdWindow(conn net.Conn) {
 	defer close(p.released)
 	select {
 	case s.peers <- p:
+		postWake()
 	case <-time.After(time.Second):
 		return
 	}

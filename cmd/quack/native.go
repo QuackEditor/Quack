@@ -56,6 +56,11 @@ static int postRaise(uintptr_t file) {
  return SDL_PushEvent(&e);
 }
 
+static void postWake(void) {
+ SDL_Event e = { .type = SDL_USEREVENT + 1 };
+ SDL_PushEvent(&e);
+}
+
 static int initVideo(void) {
  SDL_SetMainReady();
 #if !defined(_WIN32) && !defined(__APPLE__)
@@ -128,7 +133,7 @@ static int pollInput(Input *r, int timeout, SDL_Window *win, Frame *frame, Quack
  }
 #endif
  SDL_Event e;
- if(!SDL_WaitEventTimeout(&e,timeout))return 0;
+ if(!SDL_WaitEventTimeout(&e,timeout) || e.type == SDL_USEREVENT + 1)return 0;
  r->kind=e.type;
  r->mod=SDL_GetModState();
  switch(e.type){
@@ -459,6 +464,9 @@ func (w *window) minimize() { C.SDL_MinimizeWindow(w.handle) }
 
 func allowForeground(pid int) { C.allowForeground(C.int(pid)) }
 func (w *window) raise()      { C.raiseProjectWindow(w.handle) }
+
+// Break the SDL wait without activating the window or requesting a frame.
+func postWake() { C.postWake() }
 
 // A queued event owns its filename until the window thread consumes it.
 func postRaise(file string) bool {

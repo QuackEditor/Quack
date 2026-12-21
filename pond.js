@@ -1,4 +1,4 @@
-// Canvas adaptation of QuEdit's cmd/qe/pond.go and pond_motion.go (MIT).
+// Canvas adaptation of Quack's cmd/quack/pond.go and pond_motion.go (MIT).
 const { PI, sin, cos, exp, hypot, min, max, abs, random } = Math
 const tau = PI * 2
 const clamp = (x, lo, hi) => min(hi, max(lo, x))

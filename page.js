@@ -91,26 +91,30 @@ for (const dialog of document.querySelectorAll('dialog')) {
   })
   dialog.addEventListener('close', syncPond)
 }
-$('#watch').addEventListener('click', () => {
+function openTour() {
   $('#tour').showModal()
   syncPond()
   video.play().catch(() => { /* Keep native controls available if playback requires a second tap. */ })
+}
+$('#watch').addEventListener('click', openTour)
+if (location.hash === '#tour') openTour()
+$('#tour').addEventListener('close', () => {
+  video.pause()
+  if (location.hash === '#tour') history.replaceState(null, '', location.pathname + location.search)
 })
-$('#tour').addEventListener('close', () => video.pause())
 
-// The published builds still use QuEdit's package and executable names.
 const platform = $('#platform')
 const instructions = {
-  linux: 'Follow the Linux setup guide to install the libraries, then unpack the download and run ./qe.',
-  darwin: 'Unzip the file, drag QuEdit into Applications and open it there. See the instructions below if macOS asks you to verify the app.',
-  windows: 'Extract the whole folder and open qe.exe. Keep the other files beside it. The ARM64 build is experimental.',
-  bsd: 'Install the packages listed for your system, unpack the archive and run ./qe in the unpacked folder.',
+  linux: 'Follow the Linux setup guide to install the libraries, then unpack the download and run ./quack.',
+  darwin: 'Unzip the file, drag Quack into Applications and open it there. See the instructions below if macOS asks you to verify the app.',
+  windows: 'Extract the whole folder and open quack.exe. Keep the other files beside it. The ARM64 build is experimental.',
+  bsd: 'Install the packages listed for your system, unpack the archive and run ./quack in the unpacked folder.',
 }
 
 function updateBuilds() {
   const os = platform.value
   const ext = os === 'windows' || os === 'darwin' ? 'zip' : 'tar.gz'
-  const url = 'https://github.com/quedit/quedit/releases/download/v0.9.0/quedit-' + os
+  const url = 'https://github.com/QuackEditor/Quack/releases/download/v0.10.0/quack-' + os
   $('#x64').href = url + '-amd64.' + ext
   $('#x64').textContent = os === 'darwin' ? 'Intel' : 'Intel / AMD'
   $('#arm').hidden = os === 'freebsd'
@@ -118,7 +122,7 @@ function updateBuilds() {
   $('#arm').textContent = os === 'darwin' ? 'Apple Silicon' : 'ARM64'
   $('#package').hidden = os === 'windows'
   $('#steps').textContent = instructions[os] || instructions.bsd
-  $('#guide').href = 'https://github.com/quedit/quedit#' + (os === 'darwin' ? 'macos' : os)
+  $('#guide').href = 'https://github.com/QuackEditor/Quack#' + (os === 'darwin' ? 'macos' : os)
 }
 
 const system = navigator.userAgent.toLowerCase()

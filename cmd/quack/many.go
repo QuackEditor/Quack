@@ -99,7 +99,9 @@ func (t *tree) replaceMany(ops []change) *tree {
 			for i > 0 {
 				p := ops[i-1]
 				gap := ops[i].a - p.b
-				if gap > 96 || size+gap+len(p.text) > 256<<10 || o.b-p.a > 256<<10 {
+				// A pair of new pieces and tree nodes costs more than a
+				// short copied gap. Cap copying per group and per gap.
+				if gap > 512 || size+gap+len(p.text) > 256<<10 || o.b-p.a > 256<<10 {
 					break
 				}
 				size += gap + len(p.text)

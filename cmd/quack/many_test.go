@@ -153,3 +153,84 @@ func BenchmarkCursorWorkflow(b *testing.B) {
 		})
 	}
 }
+
+// The same replacements arrive either in one batch or individually in a
+// deterministic permutation that jumps around the file.
+func BenchmarkScatteredEdits(b *testing.B) {
+	const count, stride = 200000, 128
+	line := strings.Repeat("x", stride-1) + "\n"
+	base := tiny(strings.Repeat(line, count))
+	ops := make([]change, count)
+	for i := range ops {
+		at := i*stride + 5
+		ops[i] = change{at, at + 1, "Y"}
+	}
+	for _, mode := range []string{"batch", "individual"} {
+		b.Run(mode, func(b *testing.B) {
+			b.ReportAllocs()
+			for i := 0; i < b.N; i++ {
+				root := base
+				if mode == "batch" {
+					root = root.replaceMany(ops)
+				} else {
+					for j := range ops {
+						o := ops[(j*7919)%count]
+						root = root.replace(o.a, o.b, o.text)
+					}
+				}
+				if root.lines() != count+1 || root.at(5) != 'Y' || root.at(ops[count-1].a) != 'Y' {
+					b.Fatal("incorrect edit")
+				}
+			}
+		})
+	}
+}
+
+func TestScatteredEditSnapshots(t *testing.T) {
+	const count = 4096
+	var src strings.Builder
+	var ops []change
+	for i := 0; i < count; i++ {
+		src.WriteString(strings.Repeat("x", []int{8, 128, 513, 1000}[i%4]))
+		ops = append(ops, change{src.Len(), src.Len() + 1, "Y"})
+		src.WriteString("Z\r\n")
+	}
+	path := fixture(t, "scattered", src.String())
+	want := strings.ReplaceAll(src.String(), "Z", "Y")
+	d, err := loadDoc(path)
+	must(t, err)
+	defer d.close()
+	waitForIndex(t, d)
+	base := d.root
+	d.apply(ops, false)
+	if contents(d.root) != want || d.root.widestLine(4) != 1001 {
+		t.Fatal("incorrect batch")
+	}
+	d.history(false)
+	if d.root != base {
+		t.Fatal("undo")
+	}
+	for j := range ops {
+		o := ops[j*7919%count]
+		d.root = d.root.replace(o.a, o.b, o.text)
+	}
+	var walk func(*tree)
+	walk = func(node *tree) {
+		if node == nil {
+			return
+		}
+		for _, sub := range []*tree{node.left, node.right} {
+			if sub != nil && sub.priority > node.priority {
+				t.Fatal("broken treap priority")
+			}
+			walk(sub)
+		}
+	}
+	walk(d.root)
+	must(t, d.save())
+	b, err := os.ReadFile(path)
+	must(t, err)
+	if string(b) != want || contents(base) != src.String() || d.root.widestLine(4) != 1001 {
+		t.Fatal("incorrect individual edits or saved bytes")
+	}
+}

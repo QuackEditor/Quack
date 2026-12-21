@@ -388,7 +388,7 @@ func searchProject(ctx context.Context, root, query string, dirty map[string]*tr
 					if info, e := file.Stat(); e == nil {
 						skip := fileBOM(file)
 						src := &source{file: &diskReader{File: file}, size: int(info.Size()) - skip, skip: skip}
-						searchOne(name, node(nil, piece{src: src, hi: src.size}, nil, 0))
+						searchOne(name, node(nil, &piece{src: src, hi: src.size}, nil, 0))
 					}
 					file.Close()
 				}
@@ -467,7 +467,7 @@ func searchProject(ctx context.Context, root, query string, dirty map[string]*tr
 		if bytes.IndexByte(header[:n], 0) < 0 {
 			skip := bomSize(header[:n])
 			s := &source{file: &diskReader{File: file}, size: int(size) - skip, skip: skip}
-			searchOne(name, node(nil, piece{src: s, hi: s.size}, nil, 0))
+			searchOne(name, node(nil, &piece{src: s, hi: s.size}, nil, 0))
 		}
 		return true
 	}

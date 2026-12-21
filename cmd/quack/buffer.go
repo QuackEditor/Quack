@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"encoding/binary"
 	"errors"
@@ -593,21 +594,21 @@ type piece struct {
 	widths      lineWidths
 }
 
-func region(s *source, a, b int) piece {
+func region(s *source, a, b int) *piece {
 	if s.binary {
-		return piece{src: s, lo: a, hi: b}
+		return &piece{src: s, lo: a, hi: b}
 	}
 	if len(s.sums) == 0 && a == 0 {
 		span, widths := summarizeRange(s.memory[:b], nil, 0)
-		return piece{src: s, hi: b, span: span, widths: widths}
+		return &piece{src: s, hi: b, span: span, widths: widths}
 	}
 	first := s.prefix(a)
-	return piece{s, a, b, first, s.prefix(b).minus(first), s.lineWidths(a, b)}
+	return &piece{s, a, b, first, s.prefix(b).minus(first), s.lineWidths(a, b)}
 }
 
 type tree struct {
 	left, right *tree
-	p           piece
+	p           *piece
 	priority    uint64
 	size        int
 	sum         counts
@@ -633,7 +634,7 @@ func (t *tree) widestLine(size int) int {
 	}
 	return max(t.widths.complete[size-1], t.widths.tail.cells(size))
 }
-func node(l *tree, p piece, r *tree, priority uint64) *tree {
+func node(l *tree, p *piece, r *tree, priority uint64) *tree {
 	w := p.widths
 	if l != nil {
 		w = l.widths.join(w)
@@ -643,7 +644,7 @@ func node(l *tree, p piece, r *tree, priority uint64) *tree {
 	}
 	return &tree{l, r, p, priority, l.len() + p.hi - p.lo + r.len(), l.stats().plus(p.span).plus(r.stats()), w}
 }
-func leaf(p piece) *tree {
+func leaf(p *piece) *tree {
 	if p.lo == p.hi {
 		return nil
 	}
@@ -672,11 +673,11 @@ func (t *tree) split(at int) (*tree, *tree) {
 	j := at - t.left.len()
 	if j < 0 {
 		l, r := t.left.split(at)
-		return l, node(r, p, t.right, t.priority)
+		return l, t.withLeft(r)
 	}
 	if j > p.hi-p.lo {
 		l, r := t.right.split(j - (p.hi - p.lo))
-		return node(t.left, p, l, t.priority), r
+		return t.withRight(l), r
 	}
 	if j == 0 {
 		return t.left, node(nil, p, t.right, t.priority)
@@ -691,8 +692,7 @@ func (t *tree) replace(a, b int, add string) *tree {
 	if !raw {
 		a, b, add = t.emojiEdit(a, b, add)
 	}
-	l, rest := t.split(a)
-	_, r := rest.split(b - a)
+	var middle *tree
 	if len(add) > 0 {
 		var src *source
 		if raw {
@@ -700,9 +700,53 @@ func (t *tree) replace(a, b int, add string) *tree {
 		} else {
 			src = inserted([]byte(add))
 		}
-		l = join(l, leaf(region(src, 0, len(add))))
+		middle = leaf(region(src, 0, len(add)))
 	}
-	return join(l, r)
+	return t.splice(a, b, middle)
+}
+
+// Copy each common ancestor once. Newly split pieces have fresh random
+// priorities, so lift any higher-priority children above the copied path.
+func (t *tree) withLeft(l *tree) *tree {
+	if l != nil && l.priority > t.priority {
+		return node(l.left, l.p, t.withLeft(l.right), l.priority)
+	}
+	return node(l, t.p, t.right, t.priority)
+}
+
+func (t *tree) withRight(r *tree) *tree {
+	if r != nil && r.priority > t.priority {
+		return node(t.withRight(r.left), r.p, r.right, r.priority)
+	}
+	return node(t.left, t.p, r, t.priority)
+}
+
+func (t *tree) splice(a, b int, middle *tree) *tree {
+	if t == nil || a == 0 && b == t.size {
+		return middle
+	}
+	p := t.p
+	start := t.left.len()
+	end := start + p.hi - p.lo
+	if b <= start {
+		return t.withLeft(t.left.splice(a, b, middle))
+	}
+	if a >= end {
+		return t.withRight(t.right.splice(a-end, b-end, middle))
+	}
+	// The range intersects this piece. Measure only its surviving ends.
+	left, right := t.left, t.right
+	if a < start {
+		left, _ = left.split(a)
+	} else if a > start {
+		left = join(left, leaf(region(p.src, p.lo, p.lo+a-start)))
+	}
+	if b > end {
+		_, right = right.split(b - end)
+	} else if b < end {
+		right = join(leaf(region(p.src, p.lo+b-start, p.hi)), right)
+	}
+	return join(join(left, middle), right)
 }
 func (t *tree) reindex() *tree {
 	if t == nil {
@@ -867,17 +911,42 @@ func (t *tree) read(a, b int) []byte {
 	})
 	return buf
 }
+
+// Use one buffer for the whole traversal. After scattered edits a file
+// can alternate between hundreds of thousands of short file and memory spans.
 func (t *tree) stream(w io.Writer) error {
+	if t == nil {
+		return nil
+	}
+	out := bufio.NewWriterSize(w, min(t.len(), 64<<10))
 	var err error
 	t.walk(0, t.len(), func(s *source, a, b int) bool {
-		if s.file != nil {
-			if err = s.err(); err == nil {
-				_, err = io.CopyN(w, io.NewSectionReader(s.file, int64(s.skip+a), int64(b-a)), int64(b-a))
-			}
-		} else {
-			_, err = w.Write(s.memory[a:b])
+		if s.file == nil {
+			_, err = out.Write(s.memory[a:b])
+			return err == nil
 		}
-		return err == nil
+		if err = s.err(); err != nil {
+			return false
+		}
+		for a < b {
+			if out.Available() == 0 {
+				if err = out.Flush(); err != nil {
+					return false
+				}
+			}
+			buf := out.AvailableBuffer()[:min(out.Available(), b-a)]
+			if _, err = s.readAt(buf, a); err != nil {
+				return false
+			}
+			if _, err = out.Write(buf); err != nil {
+				return false
+			}
+			a += len(buf)
+		}
+		return true
 	})
-	return err
+	if err != nil {
+		return err
+	}
+	return out.Flush()
 }

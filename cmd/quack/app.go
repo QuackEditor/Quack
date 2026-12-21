@@ -228,7 +228,8 @@ func (a *app) openMode(name string, preview bool) {
 			slot = i
 		}
 	}
-	t := &tab{Name: name, Preview: preview}
+	// Tabs and navigation outlive the Git status output a path may slice.
+	t := &tab{Name: strings.Clone(name), Preview: preview}
 	a.opened = time.Now()
 	if e := a.loadTab(t); e != nil {
 		if t.missing {

@@ -182,6 +182,8 @@ func (d *document) history(redo bool) {
 	}
 	*to = append(*to, d.snapshot())
 	prev := (*from)[len(*from)-1]
+	// A new edit can discard redo while this backing array stays live.
+	(*from)[len(*from)-1] = revision{}
 	*from = (*from)[:len(*from)-1]
 	d.root = prev.root
 	d.snippet = nil

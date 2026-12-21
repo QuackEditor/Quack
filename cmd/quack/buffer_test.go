@@ -27,6 +27,33 @@ func fixture(t *testing.T, name, text string) string {
 }
 func contents(t *tree) string { return string(t.read(0, t.len())) }
 func tiny(s string) *tree     { return (*tree)(nil).replace(0, 0, s) }
+
+func TestHistoryReleasesPoppedRevisions(t *testing.T) {
+	d := &document{carets: []cursor{point(0)}}
+	for _, s := range []string{"a", "b", "c"} {
+		d.typeText(s, false)
+	}
+	d.history(false)
+	d.history(false)
+	d.history(true)
+	for _, stack := range [][]revision{d.undo, d.redo} {
+		for _, r := range stack[len(stack):cap(stack)] {
+			if r.root != nil || r.carets != nil || r.packed != nil {
+				t.Fatal("popped revision still reachable")
+			}
+		}
+	}
+	d.typeText("x", false)
+	d.history(true)
+	if contents(d.root) != "abx" {
+		t.Fatal("discarded redo was applied")
+	}
+	d.history(false)
+	if contents(d.root) != "ab" {
+		t.Fatal("lost live undo history")
+	}
+}
+
 func TestPieceTree(t *testing.T) {
 	r := rand.New(rand.NewSource(42))
 	s := "one\ntwo\nthree\n"

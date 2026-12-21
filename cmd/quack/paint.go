@@ -58,6 +58,7 @@ type painter struct {
 	monoName                   string
 	icons                      [iconCount]box
 	logos                      [len(logoSize)][2]box
+	welcomeDuck                *image.NRGBA
 	disks                      [24]box
 	lights                     map[lightProfile]box
 	tabMask, selectionMask     box

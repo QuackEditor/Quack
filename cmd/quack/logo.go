@@ -21,11 +21,10 @@ const (
 )
 
 var (
-	logoSize   = [...]int{32, 24, projectDuckSize, 72, 116}
-	iconSVG    = icons.SVG
-	iconPNG    = icons.PNG
-	windowArt  = sync.OnceValue(func() image.Image { return decodeIcon(icons.Window) })
-	welcomeArt = sync.OnceValue(func() image.Image { return decodeIcon(icons.Welcome) })
+	logoSize  = [...]int{32, 24, projectDuckSize, 72, 116}
+	iconSVG   = icons.SVG
+	iconPNG   = icons.PNG
+	windowArt = sync.OnceValue(func() image.Image { return decodeIcon(icons.Window) })
 )
 
 func decodeIcon(data []byte) image.Image {
@@ -48,17 +47,28 @@ func scaleIcon(src image.Image, size int) *image.NRGBA {
 
 func appIcon(size int) *image.NRGBA { return scaleIcon(windowArt(), size) }
 
+// Keep only the displayed pixels. The light-theme shadow and the color
+// tiles use the same scaled image, including after an atlas reset.
+func (p *painter) welcomeImage(size int) *image.NRGBA {
+	size = min(511, size)
+	if p.welcomeDuck == nil || p.welcomeDuck.Rect.Dx() != size {
+		p.welcomeDuck = scaleIcon(decodeIcon(icons.Welcome), size)
+	}
+	return p.welcomeDuck
+}
+
 // Use the color glyph path for the gradients. A 1024-byte atlas row
 // holds 256 RGBA pixels, so split high-DPI artwork into vertical strips.
 func (p *painter) logo(id logoKind, x, y int) {
 	size := min(511, p.px(logoSize[id]))
 	tiles := &p.logos[id]
 	if tiles[0].w == 0 {
-		src := windowArt()
+		var img *image.NRGBA
 		if id == iconStartDuck || id == iconWelcomeDuck {
-			src = welcomeArt()
+			img = p.welcomeImage(size)
+		} else {
+			img = scaleIcon(windowArt(), size)
 		}
-		img := scaleIcon(src, size)
 		// Avoid resetting the atlas between the two halves of one image.
 		if size > 256 && p.nextY+2*size+1 > 1024 {
 			p.splitFrame = true
@@ -85,8 +95,8 @@ func (p *painter) logo(id logoKind, x, y int) {
 }
 
 // A solid silhouette gives the eye and wing contrast on light water.
-func welcomeShadow(size int) *image.Alpha {
-	img := scaleIcon(welcomeArt(), size)
+func welcomeShadow(img *image.NRGBA) *image.Alpha {
+	size := img.Rect.Dx()
 	mask := image.NewAlpha(img.Rect)
 	draw.Draw(mask, mask.Rect, img, image.Point{}, draw.Src)
 	for y := 0; y < size; y++ {

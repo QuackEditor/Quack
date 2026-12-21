@@ -87,6 +87,33 @@ func TestDesktopIcons(t *testing.T) {
 	}
 }
 
+func TestWelcomeImage(t *testing.T) {
+	cfg, err := png.DecodeConfig(bytes.NewReader(icons.Welcome))
+	must(t, err)
+	if cfg.Width != 512 || cfg.Height != 512 {
+		t.Fatal("welcome asset should cover the largest atlas tile pair", cfg)
+	}
+	p := &painter{scale: 1.7}
+	for _, kind := range []logoKind{iconStartDuck, iconWelcomeDuck} {
+		size := p.px(logoSize[kind])
+		img := p.welcomeImage(size)
+		if len(img.Pix) != 4*size*size {
+			t.Fatal("retained more than the displayed image")
+		}
+		shadow := iconStartShadow
+		if kind == iconWelcomeDuck {
+			shadow = iconWelcomeShadow
+		}
+		mask := p.iconMask(shadow)
+		if mask.Rect != img.Rect || p.welcomeImage(size) != img {
+			t.Fatal("shadow should reuse the scaled logo")
+		}
+	}
+	if p.welcomeImage(600).Rect.Dx() != 511 {
+		t.Fatal("logo exceeds the atlas limit")
+	}
+}
+
 func TestWindowIcon(t *testing.T) {
 	for _, source := range [][]byte{icons.Window, icons.Welcome} {
 		src := decodeIcon(source)

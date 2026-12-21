@@ -288,7 +288,7 @@ func TestSaveButtons(t *testing.T) {
 func TestIconCoverage(t *testing.T) {
 	for _, dpi := range []scale{1, 163.0 / 96, 2} {
 		for id := iconSearch; id < iconCount; id++ {
-			mask := iconMask(id, dpi)
+			mask := (&painter{scale: dpi}).iconMask(id)
 			visible, smooth := false, false
 			for i, alpha := range mask.Pix {
 				if alpha == 0 {

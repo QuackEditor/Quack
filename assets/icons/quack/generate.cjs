@@ -195,7 +195,8 @@ async function main() {
   await windows()
   await linux()
   await web()
-  write('in-app/welcome.png', await raster(read('in-app/welcome.svg'))(1024))
+  // The editor's atlas caps this logo at 511 device pixels.
+  write('in-app/welcome.png', await raster(read('in-app/welcome.svg'))(512))
   console.log('Quack icons generated in ' + __dirname)
 }
 main().catch(error => { console.error(error); process.exitCode = 1 })

@@ -570,6 +570,7 @@ func (a *app) waitForProject(ctx context.Context, cancel context.CancelFunc, sto
 				a.stopScroll()
 				a.session = s
 				a.welcome = nil
+				a.welcomeDuck = nil
 				a.win.pointer(cursorArrow)
 				a.mx, a.my = -1, -1
 				// Keep the welcome frame in place during file and font loading.

@@ -510,7 +510,7 @@ func TestHoverScrollbarSpacing(t *testing.T) {
 			t.Fatalf("scale %g: scrollbar gaps %d and %d", dpi, left, right)
 		}
 		// The arrow masks have transparent margins. Measure the painted tips.
-		mask := iconMask(iconScrollUp, dpi)
+		mask := (&painter{scale: dpi}).iconMask(iconScrollUp)
 		i := 0
 		for mask.Pix[i] == 0 {
 			i++

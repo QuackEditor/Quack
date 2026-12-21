@@ -63,7 +63,7 @@ func (p *painter) icon(id symbol, x, y int, c ink) {
 func (p *painter) iconAt(id symbol, x, y int, c ink) {
 	b := p.icons[id]
 	if b.w == 0 {
-		b = p.cacheMask(iconMask(id, p.scale))
+		b = p.cacheMask(p.iconMask(id))
 		p.icons[id] = b
 	}
 	p.emit(x-b.w/2, y-b.h/2, b.w, b.h, b.x, b.y, c)
@@ -73,12 +73,13 @@ func (s scale) scrollArrowSize() int { return int(math.Round(3.5 * float64(s))) 
 
 // Rasterize once at device resolution. A one-pixel coverage ramp along
 // each stroke keeps diagonals and circular edges smooth at fractional DPI.
-func iconMask(id symbol, dpi scale) *image.Alpha {
+func (p *painter) iconMask(id symbol) *image.Alpha {
+	dpi := p.scale
 	switch id {
 	case iconWelcomeShadow:
-		return welcomeShadow(dpi.px(72))
+		return welcomeShadow(p.welcomeImage(dpi.px(logoSize[iconWelcomeDuck])))
 	case iconStartShadow:
-		return welcomeShadow(dpi.px(116))
+		return welcomeShadow(p.welcomeImage(dpi.px(logoSize[iconStartDuck])))
 	case iconRegular, iconVim, iconEmacs:
 		return keyboardMask(id, 2*dpi.px(10))
 	}

@@ -305,7 +305,7 @@ func TestWelcomeDuckShadow(t *testing.T) {
 		t.Fatal("only light backgrounds need a shadow")
 	}
 	for _, id := range []symbol{iconStartShadow, iconWelcomeShadow} {
-		mask := iconMask(id, 1.7)
+		mask := (&painter{scale: 1.7}).iconMask(id)
 		size := mask.Rect.Dx()
 		for _, pt := range [][2]int{{25, 20}, {37, 40}, {10, 30}} {
 			if mask.AlphaAt(pt[0]*size/64, pt[1]*size/64).A != 255 {

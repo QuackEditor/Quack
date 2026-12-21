@@ -1,0 +1,280 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"unicode/utf8"
+)
+
+type gitVersion struct{ mode, id string }
+type conflictStages [4]gitVersion
+
+func indexEntries(ctx context.Context, root string, unmerged bool, names ...string) (map[string]conflictStages, error) {
+	flag := "--stage"
+	if unmerged {
+		flag = "--unmerged"
+	}
+	args := []string{"--literal-pathspecs", "ls-files", "-z", flag, "--"}
+	out, e := gitCommand(ctx, root, append(args, names...)...).Output()
+	if e != nil {
+		return nil, e
+	}
+	files := map[string]conflictStages{}
+	for _, v := range strings.Split(string(out), "\x00") {
+		if v == "" {
+			continue
+		}
+		hdr, name, ok := strings.Cut(v, "\t")
+		f := strings.Fields(hdr)
+		if !ok || len(f) != 3 || len(f[2]) != 1 || f[2][0] < '0' || f[2][0] > '3' {
+			return nil, errors.New("Invalid Git index entry")
+		}
+		name = filepath.FromSlash(name)
+		set := files[name]
+		set[f[2][0]-'0'] = gitVersion{f[0], f[1]}
+		files[name] = set
+	}
+	return files, nil
+}
+func (v gitVersion) read(ctx context.Context, root string) (syncFile, error) {
+	if v.id == "" {
+		return syncFile{}, nil
+	}
+	if v.mode == "160000" {
+		return syncFile{}, errors.New("Resolve submodule revision with Git and refresh")
+	}
+	buf, e := gitCommand(ctx, root, "cat-file", "blob", v.id).Output()
+	return syncFile{v.mode, buf}, e
+}
+func (v syncFile) text() bool {
+	return v.Mode != "" && v.Mode != "120000" && utf8.Valid(v.Data) && !bytes.ContainsRune(v.Data, 0)
+}
+func mergedVersion(ctx context.Context, root string, base, left, right syncFile) (syncFile, bool, error) {
+	switch {
+	case left.same(right) || base.same(right):
+		return left, false, nil
+	case base.same(left):
+		return right, false, nil
+	}
+	if !left.text() || !right.text() || base.Mode != "" && !base.text() {
+		return left, true, nil
+	}
+	dir, e := os.MkdirTemp("", "qe-merge-")
+	if e != nil {
+		return left, false, e
+	}
+	defer os.RemoveAll(dir)
+	args := []string{"merge-file", "-p", "-L", "Current", "-L", "Base", "-L", "Incoming"}
+	for i, v := range []syncFile{left, base, right} {
+		path := filepath.Join(dir, fmt.Sprint(i))
+		if err := os.WriteFile(path, v.Data, 0600); err != nil {
+			return left, false, err
+		}
+		args = append(args, path)
+	}
+	out, e := gitCommand(ctx, root, args...).Output()
+	if e != nil {
+		exit, ok := e.(*exec.ExitError)
+		if !ok || exit.ExitCode() < 1 || exit.ExitCode() > 127 {
+			return left, false, errors.New("Unable to merge these versions")
+		}
+	}
+	mode := left.Mode
+	if base.Mode == mode {
+		mode = right.Mode
+	}
+	return syncFile{mode, out}, e != nil, nil
+}
+func readConflict(ctx context.Context, s syncSnapshot, name string, stages conflictStages) (*conflictDraft, error) {
+	d := &conflictDraft{Name: name, Stage: "merge", Signature: fmt.Sprint(stages)}
+	var e error
+	if d.Left, e = stages[2].read(ctx, s.Root); e != nil {
+		return nil, e
+	}
+	if d.Right, e = stages[3].read(ctx, s.Root); e != nil {
+		return nil, e
+	}
+	if d.Before, e = diskVersion(s.Root, name); e != nil {
+		return nil, e
+	}
+	d.Result = d.Before
+	if d.Result.Mode == "" {
+		d.Result = d.Left
+		if d.Result.Mode == "" {
+			d.Result = d.Right
+		}
+	}
+	return d, nil
+}
+func stagedConflict(ctx context.Context, root string, d *conflictDraft, stage bool) error {
+	entries, err := indexEntries(ctx, root, true, d.Name)
+	if err != nil {
+		return err
+	}
+	if fmt.Sprint(entries[d.Name]) != d.Signature {
+		return errors.New("Conflict changed · review again")
+	}
+	if err = putVersion(root, d.Name, d.Before, d.Result); err != nil {
+		return err
+	}
+	d.Before = d.Result
+	if !stage {
+		return nil
+	}
+	_, err = gitRun(ctx, root, "", "--literal-pathspecs", "add", "-A", "--", d.Name)
+	return err
+}
+func (a *app) conflictList(s syncSnapshot) {
+	a.syncTask("Reading conflicts", func(ctx context.Context) (func(), error) {
+		m, e := indexEntries(ctx, s.Root, true)
+		return func() {
+			names := make([]string, 0, len(m))
+			for k := range m {
+				names = append(names, k)
+			}
+			slices.Sort(names)
+			labels := slices.Clone(names)
+			for i, name := range names {
+				if !strings.HasPrefix(name, a.git.prefix) {
+					labels[i] += " · Outside project"
+				}
+				if m[name][2].id == "" || m[name][3].id == "" {
+					labels[i] += " · added or deleted"
+				}
+			}
+			if len(names) == 0 {
+				a.message("No unresolved files")
+				return
+			}
+			a.choices("Conflicts · "+s.Operation, labels, func(i int) {
+				name := names[i]
+				a.syncTask("Reading versions", func(ctx context.Context) (func(), error) {
+					d, e := readConflict(ctx, s, name, m[name])
+					return func() { a.openConflict(s, d) }, e
+				})
+			})
+		}, e
+	})
+}
+func (a *app) openConflict(s syncSnapshot, d *conflictDraft) {
+	r, e := loadSyncRecord(s.Root)
+	if e != nil {
+		a.message(e.Error())
+		return
+	}
+	if r == nil {
+		r = &syncRecord{Root: s.Root, Project: a.root, Head: s.Head, Branch: s.Branch, Phase: "conflicts"}
+	}
+	if r.Conflict != nil && r.Conflict.Name != d.Name {
+		if r.Unfinished == nil {
+			r.Unfinished = map[string]*conflictDraft{}
+		}
+		r.Unfinished[r.Conflict.Name] = r.Conflict
+		r.Conflict = nil
+	}
+	if r.Conflict == nil {
+		if saved := r.Unfinished[d.Name]; saved != nil {
+			d = saved
+			delete(r.Unfinished, d.Name)
+		}
+		r.Conflict = d
+		if e = r.save(); e != nil {
+			a.message(e.Error())
+			return
+		}
+	}
+	a.resumeConflict(s, r)
+}
+func (a *app) resumeConflict(s syncSnapshot, r *syncRecord) {
+	d := r.Conflict
+	if d.Left.text() && d.Right.text() {
+		c := &mergeEditor{snap: s, record: r}
+		c.field.set(string(d.Result.Data))
+		c.field.multiline = true
+		c.field.at = clamp(d.Cursor, 0, len(c.field.text))
+		c.field.anchor = clamp(d.Anchor, 0, len(c.field.text))
+		c.row = d.Scroll
+		a.syncUI.editor = c
+		a.paint = true
+		return
+	}
+	actions := []revisionAction{}
+	for i, v := range []syncFile{d.Left, d.Right} {
+		v := v
+		label := []string{"Keep left", "Keep right"}[i]
+		if v.Mode == "" {
+			label = "Accept deletion"
+		} else {
+			label += fmt.Sprintf(" · %d bytes", len(v.Data))
+		}
+		actions = append(actions, revisionAction{label, func() { d.Result = v; a.resolveFile(s, r, true) }})
+	}
+	if d.Left.Mode != "" && d.Right.Mode != "" {
+		actions = append(actions, revisionAction{"Keep both · save right separately…", func() {
+			a.syncInput("New repository path", d.Name+".incoming", func(name string) {
+				if err := putVersion(s.Root, name, syncFile{}, d.Right); err != nil {
+					a.message(err.Error())
+					return
+				}
+				d.Result = d.Left
+				a.resolveFile(s, r, true)
+			})
+		}})
+	}
+	a.syncMenu(d.Name+" · "+s.Operation, actions...)
+}
+func (a *app) resolveFile(s syncSnapshot, r *syncRecord, stage bool) {
+	d := r.Conflict
+	if d.Stage != "merge" {
+		if a.syncUI.applyResult != nil {
+			a.syncUI.applyResult(s, r)
+		}
+		return
+	}
+	if err := r.save(); err != nil {
+		a.message(err.Error())
+		return
+	}
+	a.syncUI.editor = nil
+	a.syncChange(s, "Resolving "+d.Name, true, func(ctx context.Context) error {
+		if err := stagedConflict(ctx, s.Root, d, stage); err != nil {
+			return err
+		}
+		if stage {
+			r.Conflict = nil
+		}
+		return r.save()
+	}, func(err error) {
+		if err != nil {
+			a.message(err.Error())
+			return
+		}
+		a.syncUI.editor = nil
+		if stage {
+			a.message("Resolved " + d.Name + " · Continue when ready")
+		} else {
+			a.message("Saved result · unstaged")
+		}
+	})
+}
+
+func (a *app) recoverMenu(s syncSnapshot) {
+	r, e := loadSyncRecord(s.Root)
+	if e != nil {
+		a.message(e.Error())
+		return
+	}
+	var list []revisionAction
+	if r != nil && r.Conflict != nil {
+		list = append(list, revisionAction{"Resume " + r.Conflict.Name, func() { a.resumeConflict(s, r) }})
+	}
+	list = append(list, revisionAction{"Resolve file…", func() { a.conflictList(s) }})
+	a.syncMenu(s.Operation+" · Local work", list...)
+}

@@ -554,6 +554,9 @@ func (a *app) render() {
 		}
 		a.drawStatus()
 		a.overlay()
+		if c := a.syncUI.editor; c != nil {
+			a.drawMergeEditor(c)
+		}
 		a.drawButtonHint()
 		if a.lsp != nil {
 			a.drawHover()

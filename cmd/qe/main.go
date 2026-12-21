@@ -204,6 +204,9 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 			if (a.syncUI.peer != nil || a.syncUI.writing) && ev.kind != evWindow && ev.kind != evQuit {
 				continue
 			}
+			if a.mergeEvent(ev) {
+				continue
+			}
 			switch ev.kind {
 			case evRaise:
 				win.raise()

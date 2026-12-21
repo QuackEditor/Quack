@@ -126,17 +126,20 @@ func syncRead(ctx context.Context, root string, prev syncSnapshot) (syncSnapshot
 }
 
 type syncState struct {
-	prompts chan authPrompt
-	auto    time.Time
-	paused  bool
-	fetched map[string]time.Time
-	peer    <-chan struct{}
-	writing bool
-	snap    syncSnapshot
-	next    time.Time
-	busy    chan func()
-	cancel  context.CancelFunc
-	label   string
+	applyResult func(syncSnapshot, *syncRecord)
+	editor      *mergeEditor
+	recovery    bool
+	prompts     chan authPrompt
+	auto        time.Time
+	paused      bool
+	fetched     map[string]time.Time
+	peer        <-chan struct{}
+	writing     bool
+	snap        syncSnapshot
+	next        time.Time
+	busy        chan func()
+	cancel      context.CancelFunc
+	label       string
 }
 
 func (a *app) syncVisible() bool {
@@ -144,6 +147,9 @@ func (a *app) syncVisible() bool {
 }
 func (a *app) syncHeight() int {
 	if a.syncVisible() && a.syncUI.snap.Root != "" {
+		if a.syncUI.recovery || a.git.conflicts || a.syncUI.snap.Operation != "" {
+			return 72
+		}
 		return 48
 	}
 	return 0
@@ -189,6 +195,9 @@ func (a *app) pollSync(now time.Time) {
 		}
 		return
 	}
+	if u.editor != nil {
+		return
+	}
 	due := a.autoFetch(now)
 	if !due && (!a.syncVisible() || !u.next.IsZero() && (!a.focused || now.Before(u.next))) || a.gitJob != nil || a.saving != nil {
 		return
@@ -197,8 +206,10 @@ func (a *app) pollSync(now time.Time) {
 	u.next = now.Add(10 * time.Second)
 	a.syncTask("", func(ctx context.Context) (func(), error) {
 		next, err := syncRead(ctx, root, old)
+		r, _ := loadSyncRecord(next.Root)
 		return func() {
 			u.snap = next
+			u.recovery = r != nil
 			if due {
 				u.auto = now.Add(time.Duration(clamp(a.prefs.FetchMinutes, 1, 120)) * time.Minute)
 				if len(next.Remotes) > 0 {
@@ -251,6 +262,9 @@ func (a *app) syncBar(x, y int, click bool) bool {
 			a.note(a.Width-57, top+17, "Cancel", a.red)
 		}
 		return true
+	}
+	if h > 48 {
+		button(box{3, top + 47, a.Width - 6, 23}, s.Operation+" · Resolve / Resume…", func() { a.recoverMenu(s) })
 	}
 	w := (a.Width - 4) / 2
 	for i, t := range []syncTarget{s.Push, s.Pull} {

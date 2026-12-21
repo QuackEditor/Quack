@@ -39,6 +39,15 @@ func (a *app) confirmName(action, name string, ok func()) {
 	})
 }
 func branchCheck(ctx context.Context, s syncSnapshot, name, id string) error {
+	if name != s.Branch {
+		info, err := gitRun(ctx, s.Root, "", "worktree", "list", "--porcelain", "-z")
+		if err != nil {
+			return err
+		}
+		if slices.Contains(strings.Split(info, "\x00"), "branch refs/heads/"+name) {
+			return errors.New("Branch checked out in another working tree")
+		}
+	}
 	now, err := gitRun(ctx, s.Root, "", "rev-parse", "--verify", "refs/heads/"+name)
 	if err != nil || now != id {
 		return errCheckoutMoved
@@ -78,7 +87,7 @@ func (a *app) localActions(s syncSnapshot, id, name string) []revisionAction {
 	if name != s.Branch {
 		actions = append(actions, revisionAction{"Delete local " + name + "…", func() {
 			a.syncTask("Checking branch", func(ctx context.Context) (func(), error) {
-				out, e := gitRun(ctx, s.Root, "", "log", "--no-show-signature", "--oneline", s.Head+".."+id, "--")
+				out, e := gitRun(ctx, s.Root, "", "log", "--no-show-signature", "--format=%H %s", s.Head+".."+id, "--")
 				return func() {
 					del := func() {
 						a.syncChange(s, "Delete "+name, false, func(ctx context.Context) error {
@@ -94,13 +103,24 @@ func (a *app) localActions(s syncSnapshot, id, name string) []revisionAction {
 						return
 					}
 					list := strings.Split(out, "\n")
+					ids := make([]string, len(list))
+					for i, entry := range list {
+						id, title, _ := strings.Cut(entry, " ")
+						if len(id) >= 7 {
+							ids[i] = id
+							list[i] = id[:7] + "  " + title
+						}
+					}
 					list = append(list, "Force Delete "+name+"…")
 					a.choices("Unmerged into "+s.Branch, list, func(i int) {
 						if i == len(list)-1 {
 							a.confirmName("Force delete", name, del)
 							return
 						}
-						a.message(list[i])
+						if ids[i] != "" {
+							a.syncHistory(s)
+							a.inspectCommit(ids[i], 0, "", 0)
+						}
 					})
 				}, e
 			})
@@ -177,7 +197,7 @@ func checkRemoteURL(addr string) error {
 func (a *app) manageRemotes(s syncSnapshot) {
 	change := func(args ...string) {
 		a.syncChange(s, "Remote "+args[0], false, func(ctx context.Context) error {
-			if strings.HasPrefix(args[1], "-") || strings.TrimSpace(args[1]) == "" {
+			if strings.HasPrefix(args[1], "-") || strings.TrimSpace(args[1]) == "" || args[0] == "rename" && strings.HasPrefix(args[2], "-") {
 				return errors.New("Invalid remote name")
 			}
 			if args[0] == "add" || args[0] == "set-url" {

@@ -56,6 +56,12 @@ func TestSyncBranchProtection(t *testing.T) {
 	s := snapshotFor(t, root)
 	run("branch", "draft")
 	must(t, branchCheck(context.Background(), s, "draft", s.Head))
+	other := filepath.Join(t.TempDir(), "worktree")
+	run("worktree", "add", other, "draft")
+	if branchCheck(context.Background(), s, "draft", s.Head) == nil {
+		t.Fatal("allowed modification of checked-out branch")
+	}
+	run("worktree", "remove", other)
 	run("commit", "--allow-empty", "-qm", "advance")
 	run("branch", "-f", "draft", "HEAD")
 	if branchCheck(context.Background(), s, "draft", s.Head) == nil {

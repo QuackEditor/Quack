@@ -200,9 +200,7 @@ func (a *app) pollSync(now time.Time) {
 		return
 	}
 	due := a.autoFetch(now)
-	if u.snap.Root != "" && a.git.head != u.snap.Head && len(a.git.head) >= 7 && a.git.result == nil && !a.git.requested {
-		u.next = time.Time{}
-	}
+
 	if !due && (!a.syncVisible() || !u.next.IsZero() && (!a.focused || now.Before(u.next))) || a.gitJob != nil || a.saving != nil {
 		return
 	}
@@ -270,12 +268,14 @@ func (a *app) syncBar(x, y int, click bool) bool {
 	}
 	if u.busy != nil && u.label != "" {
 		if click {
-			if x > a.Width-66 && u.cancel != nil {
+			if !u.writing && x > a.Width-66 && u.cancel != nil {
 				u.cancel()
 			}
 		} else {
 			a.note(8, top+17, a.fitName(&a.small, u.label, a.Width-78), a.fg)
-			a.note(a.Width-57, top+17, "Cancel", a.red)
+			if !u.writing {
+				a.note(a.Width-57, top+17, "Cancel", a.red)
+			}
 		}
 		return true
 	}
@@ -331,6 +331,13 @@ func (a *app) syncBar(x, y int, click bool) bool {
 	return true
 }
 
+func (a *app) syncHistory(s syncSnapshot) {
+	if a.history == nil {
+		a.closeGitView()
+		a.history = &gitHistory{head: s.Head, branch: s.Branch, fromBlame: true, returnChanges: true}
+	}
+}
+
 func (a *app) previewSync(s syncSnapshot, t syncTarget, incoming bool, confirm func()) {
 	if t.ID == "" || s.Head == "" {
 		a.message("Choose a branch and fetch the remote first")
@@ -362,10 +369,7 @@ func (a *app) previewSync(s syncSnapshot, t syncTarget, incoming bool, confirm f
 					confirm()
 					return
 				}
-				if a.history == nil {
-					a.closeGitView()
-					a.history = &gitHistory{head: a.git.head, branch: a.git.branch, fromBlame: true, returnChanges: true}
-				}
+				a.syncHistory(s)
 				if i == 0 {
 					a.compareHistory(historyRange{base: historyTarget{id: from, branch: left}, target: historyTarget{id: to, branch: right}}, "")
 				} else {

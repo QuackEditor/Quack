@@ -59,3 +59,58 @@ func TestSyncPullBehaviors(t *testing.T) {
 		})
 	}
 }
+
+func TestSyncRebaseStops(t *testing.T) {
+	for _, outcome := range []string{"complete", "abort"} {
+		t.Run(outcome, func(t *testing.T) {
+			ctx := context.Background()
+			t.Setenv("XDG_STATE_HOME", t.TempDir())
+			root, run := divergedFixture(t)
+			must(t, os.WriteFile(filepath.Join(root, "a"), []byte("second\n"), 0644))
+			run("commit", "-am", "second")
+			s := snapshotFor(t, root)
+			r := &syncRecord{Root: root, Project: root, Branch: s.Branch, Head: s.Head, Strategy: "rebase", Target: s.Refs["refs/heads/topic"]}
+			must(t, integrate(ctx, s, r))
+			for i, value := range []string{"first resolution\n", "second resolution\n"} {
+				current := snapshotFor(t, root)
+				r, e := loadSyncRecord(root)
+				must(t, e)
+				if r == nil || r.Phase != "conflicts" || current.Operation != "Rebase" {
+					t.Fatalf("stop %d missing: %#v", i, r)
+				}
+				files, e := indexEntries(ctx, root, true)
+				must(t, e)
+				d, e := readConflict(ctx, current, "a", files["a"])
+				must(t, e)
+				if i == 1 && outcome == "abort" {
+					must(t, advanceIntegration(ctx, current, r, true, ""))
+					break
+				}
+				d.Result = syncFile{"100644", []byte(value)}
+				must(t, stagedConflict(ctx, root, d, true))
+				if snapshotFor(t, root).Head != current.Head {
+					t.Fatal("resolving advanced HEAD")
+				}
+				must(t, advanceIntegration(ctx, current, r, false, ""))
+			}
+			after := snapshotFor(t, root)
+			if after.Branch != s.Branch || after.Operation != "" || (after.Head == s.Head) != (outcome == "abort") {
+				t.Fatal(after)
+			}
+			content, e := os.ReadFile(filepath.Join(root, "a"))
+			must(t, e)
+			want := "second resolution\n"
+			if outcome == "abort" {
+				want = "second\n"
+			}
+			if string(content) != want {
+				t.Fatalf("got %q, want %q", content, want)
+			}
+			record, e := loadSyncRecord(root)
+			must(t, e)
+			if record != nil {
+				t.Fatal(record)
+			}
+		})
+	}
+}

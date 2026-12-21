@@ -393,6 +393,9 @@ func (a *app) pollGit(now time.Time) {
 			g.cancel, g.result = nil, nil
 			if !g.requested {
 				if g.digest != status.digest {
+					if g.head != status.head || g.branch != status.branch {
+						a.syncUI.next = time.Time{}
+					}
 					g.gitStatus, g.rows = status, nil
 					a.refreshReview()
 					a.paint = true

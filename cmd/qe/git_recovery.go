@@ -364,6 +364,11 @@ func withRepo(ctx context.Context, s syncSnapshot, project string, work func() e
 			return e
 		}
 		defer release()
+		if rec, e := loadSyncRecord(s.Root); e != nil {
+			return e
+		} else if rec != nil && rec.Project != "" && rec.Project != project {
+			return fmt.Errorf("Resume in %s", rec.Project)
+		}
 	}
 	if ctx.Err() != nil {
 		return ctx.Err()
@@ -390,7 +395,7 @@ func (a *app) syncChange(s syncSnapshot, label string, files bool, work func(con
 			if e != nil {
 				return e
 			}
-			if now.Head != s.Head || now.Branch != s.Branch || now.Operation != s.Operation {
+			if now.Head != s.Head || now.Branch != s.Branch || now.Operation != s.Operation || now.Root != s.Root || now.Common != s.Common {
 				return errCheckoutMoved
 			}
 			return work(ctx)

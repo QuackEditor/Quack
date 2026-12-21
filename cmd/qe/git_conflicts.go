@@ -124,8 +124,14 @@ func stagedConflict(ctx context.Context, root string, d *conflictDraft, stage bo
 	if fmt.Sprint(entries[d.Name]) != d.Signature {
 		return errors.New("Conflict changed · review again")
 	}
-	if err = putVersion(root, d.Name, d.Before, d.Result); err != nil {
+	disk, err := diskVersion(root, d.Name)
+	if err != nil {
 		return err
+	}
+	if !disk.same(d.Result) {
+		if err = putVersion(root, d.Name, d.Before, d.Result); err != nil {
+			return err
+		}
 	}
 	d.Before = d.Result
 	if !stage {
@@ -177,6 +183,10 @@ func (a *app) openConflict(s syncSnapshot, d *conflictDraft) {
 	r, e := loadSyncRecord(s.Root)
 	if e != nil {
 		a.message(e.Error())
+		return
+	}
+	if r != nil && r.Project != a.root {
+		a.message("Resume the Git operation in " + r.Project)
 		return
 	}
 	if r == nil {
@@ -283,14 +293,41 @@ func (a *app) recoverMenu(s syncSnapshot) {
 		a.message(e.Error())
 		return
 	}
+	if r != nil && r.Project != "" && r.Project != a.root {
+		a.message("Resume the Git operation in " + r.Project)
+		return
+	}
 	var list []revisionAction
+	// Git may have completed elsewhere. Keep unfinished results available
+	// independently of the index, even if its conflict entries are gone.
+	var exports []revisionAction
+	if r != nil {
+		export := func(d *conflictDraft) {
+			if d == nil || d.Stage != "merge" || d.Result.Mode == "" {
+				return
+			}
+			exports = append(exports, revisionAction{"Save a copy of " + d.Name + "…", func() {
+				a.syncInput("New repository path", d.Name+".resolution", func(name string) {
+					a.syncChange(s, "Save copy", true, func(context.Context) error {
+						return putVersion(s.Root, name, syncFile{}, d.Result)
+					}, nil)
+				})
+			}})
+		}
+		export(r.Conflict)
+		for _, d := range r.Unfinished {
+			export(d)
+		}
+	}
 	if r != nil && len(r.Items) > 0 && s.Operation == "" {
-		a.syncMenu("Resume local work", revisionAction{"Cancel", nil}, revisionAction{"Restore preserved work on " + s.Branch, func() {
+		restore := func() {
 			if r.Branch != s.Branch || r.Updated != "" && r.Updated != s.Head {
 				a.message("Branch changed · backup retained")
 				return
 			}
 			if r.Updated == "" {
+				r.Conflict = nil
+				r.Unfinished = nil
 				r.Updated = s.Head
 				r.Phase = "restore"
 				if e := r.save(); e != nil {
@@ -299,7 +336,21 @@ func (a *app) recoverMenu(s syncSnapshot) {
 				}
 			}
 			a.restoreSync(r)
+		}
+		list = append(list, revisionAction{"Cancel", nil})
+		label := fmt.Sprintf("Restore preserved work on %s @ %.7s", s.Branch, s.Head)
+		list = append(list, revisionAction{label, func() {
+			if len(exports) > 0 && r.Updated == "" {
+				a.syncConfirm("Discard unfinished conflict results and restore local work", restore)
+				return
+			}
+			restore()
 		}})
+		title := fmt.Sprintf("Resume local work · %d files", len(r.Items))
+		if r.Stash != "" {
+			title += fmt.Sprintf(" · stash %.7s", r.Stash)
+		}
+		a.syncMenu(title, append(list, exports...)...)
 		return
 	}
 	if r != nil && r.Conflict != nil {
@@ -307,7 +358,10 @@ func (a *app) recoverMenu(s syncSnapshot) {
 	}
 	list = append(list, revisionAction{"Resolve file…", func() { a.conflictList(s) }})
 	if s.Operation != "" {
-		list = append(list, revisionAction{"Continue " + s.Operation, func() { a.finishIntegration(s, r, false) }}, revisionAction{"Abort " + s.Operation + "…", func() {
+		if !a.git.conflicts {
+			list = append(list, revisionAction{"Continue " + s.Operation, func() { a.finishIntegration(s, r, false) }})
+		}
+		list = append(list, revisionAction{"Abort " + s.Operation + "…", func() {
 			a.syncConfirm("Abort "+s.Operation+" and discard conflict resolutions", func() { a.finishIntegration(s, r, true) })
 		}})
 	} else if r != nil && len(r.Items) == 0 {
@@ -320,5 +374,5 @@ func (a *app) recoverMenu(s syncSnapshot) {
 			})
 		}})
 	}
-	a.syncMenu(s.Operation+" · Local work", list...)
+	a.syncMenu(s.Operation+" · Local work", append(list, exports...)...)
 }

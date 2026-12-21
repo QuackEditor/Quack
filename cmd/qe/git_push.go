@@ -65,7 +65,7 @@ func (p pushReview) send(ctx context.Context, prompts chan authPrompt) error {
 	if e != nil {
 		return e
 	}
-	if current.Head != s.Head || current.Branch != s.Branch || current.Refs[t.ref()] != t.ID {
+	if current.Head != s.Head || current.Branch != s.Branch || current.Refs[t.ref()] != t.ID || (!p.delete && t.ID != "" && current.Push != s.Push) {
 		return errCheckoutMoved
 	}
 	addr, e := gitRun(ctx, s.Root, "", "remote", "get-url", "--push", "--all", "--", t.Remote)

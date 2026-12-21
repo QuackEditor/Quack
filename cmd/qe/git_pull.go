@@ -304,31 +304,35 @@ func (a *app) finishIntegration(s syncSnapshot, r *syncRecord, abort bool) {
 	}
 	msg := a.commit.text
 	a.syncChange(s, s.Operation, true, func(ctx context.Context) error {
-		if !abort {
-			m, e := indexEntries(ctx, s.Root, true)
-			if e != nil {
-				return e
-			}
-			if len(m) > 0 {
-				return errors.New("Resolve every conflict before continuing")
-			}
-		}
-		args := []string{"-c", "core.editor=true", strings.ToLower(s.Operation), "--continue"}
-		if abort {
-			args = []string{strings.ToLower(s.Operation), "--abort"}
-		} else if s.Operation == "Merge" && r.Strategy == "review" && strings.TrimSpace(msg) != "" {
-			args = []string{"commit", "-F", "-"}
-		}
-		_, err := gitRun(ctx, s.Root, msg, args...)
-		if err == nil {
-			r.Conflict = nil
-			r.Unfinished = nil
-		}
-		return recordOutcome(ctx, s, r, err)
+		return advanceIntegration(ctx, s, r, abort, msg)
 	}, func(err error) {
 		if err == nil && r.Strategy == "review" && a.commit.text == msg {
 			a.commit = commitField{}
 		}
 		a.afterIntegration(s, r, err)
 	})
+}
+
+func advanceIntegration(ctx context.Context, s syncSnapshot, r *syncRecord, abort bool, msg string) error {
+	if !abort {
+		m, e := indexEntries(ctx, s.Root, true)
+		if e != nil {
+			return e
+		}
+		if len(m) > 0 {
+			return errors.New("Resolve every conflict before continuing")
+		}
+	}
+	args := []string{"-c", "core.editor=true", strings.ToLower(s.Operation), "--continue"}
+	if abort {
+		args = []string{strings.ToLower(s.Operation), "--abort"}
+	} else if s.Operation == "Merge" && r.Strategy == "review" && strings.TrimSpace(msg) != "" {
+		args = []string{"commit", "-F", "-"}
+	}
+	_, err := gitRun(ctx, s.Root, msg, args...)
+	if err == nil {
+		r.Conflict = nil
+		r.Unfinished = nil
+	}
+	return recordOutcome(ctx, s, r, err)
 }

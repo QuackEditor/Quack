@@ -16,7 +16,14 @@ func (a *app) stashMenu(p pullPlan) {
 	var show func()
 	show = func() {
 		menu := []revisionAction{{"Cancel", nil}}
-		if len(p.drafts) > 0 {
+		var affected []string
+		for path, t := range p.drafts {
+			if p.draftAffected(a, t) {
+				affected = append(affected, path)
+			}
+		}
+		slices.Sort(affected)
+		if len(affected) > 0 {
 			label := "[x] Keep drafts unsaved · switch to Save first"
 			if save {
 				label = "[x] Save before stashing · switch to Keep unsaved"
@@ -34,7 +41,7 @@ func (a *app) stashMenu(p pullPlan) {
 				a.message("Drafts changed · review Pull again")
 				return
 			}
-			if save && len(p.drafts) > 0 {
+			if save && len(affected) > 0 {
 				if a.saveSelected(nil, func(t *tab) bool { return p.draftAffected(a, t) }) {
 					a.saving.pull = &p
 				}
@@ -42,6 +49,9 @@ func (a *app) stashMenu(p pullPlan) {
 			}
 			a.prepareStash(p)
 		}})
+		for _, path := range affected {
+			menu = append(menu, revisionAction{"Draft · " + path, show})
+		}
 		for _, path := range p.untracked {
 			path := path
 			checked := "[ ] "
@@ -54,7 +64,11 @@ func (a *app) stashMenu(p pullPlan) {
 			}
 			menu = append(menu, revisionAction{label, func() { p.selected[path] = !p.selected[path]; show() }})
 		}
-		a.syncMenu("Local work · select untracked files", menu...)
+		title := "Stash local changes before Pull"
+		if len(p.untracked) > 0 {
+			title = "Local work · select untracked files"
+		}
+		a.syncMenu(title, menu...)
 	}
 	show()
 }

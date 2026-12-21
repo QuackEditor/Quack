@@ -130,6 +130,7 @@ type syncState struct {
 	editor   *mergeEditor
 	recovery bool
 	prompts  chan authPrompt
+	progress chan string
 	auto     time.Time
 	paused   bool
 	fetched  map[string]time.Time
@@ -186,7 +187,15 @@ func (a *app) pollSync(now time.Time) {
 	u := &a.syncUI
 	if u.busy != nil {
 		select {
+		case progress := <-u.progress:
+			u.label = progress
+			a.paint = true
+		default:
+		}
+		select {
 		case done := <-u.busy:
+			u.progress = nil
+			u.prompts = nil
 			u.busy = nil
 			u.cancel = nil
 			u.label = ""

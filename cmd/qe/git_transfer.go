@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -142,12 +144,52 @@ func transferError(ctx context.Context, remote string, output []byte) error {
 	}
 	return errors.New(remote + " · " + reason)
 }
+
+// Parse just the numeric progress of known Git phases. Keep diagnostics
+// bounded and never send arbitrary remote output to the window.
+type transferLog struct {
+	remote   string
+	progress chan<- string
+	tail     []byte
+}
+
+func (l *transferLog) Write(p []byte) (int, error) {
+	l.tail = append(l.tail, p...)
+	if len(l.tail) > 8192 {
+		l.tail = l.tail[len(l.tail)-8192:]
+	}
+	if l.progress != nil {
+		for _, phase := range []string{"Receiving objects", "Writing objects", "Resolving deltas", "Compressing objects", "Counting objects"} {
+			pos := bytes.LastIndex(p, []byte(phase+":"))
+			if pos < 0 {
+				continue
+			}
+			number, _, ok := strings.Cut(string(p[pos+len(phase)+1:]), "%")
+			if !ok {
+				continue
+			}
+			n, e := strconv.Atoi(strings.TrimSpace(number))
+			if e != nil || n < 0 || n > 100 {
+				continue
+			}
+			select {
+			case l.progress <- fmt.Sprintf("%d%% · %s · %s", n, phase, l.remote):
+			default:
+			}
+			break
+		}
+	}
+	return len(p), nil
+}
 func transfer(ctx context.Context, s syncSnapshot, remote string, prompts chan<- authPrompt, args ...string) (string, error) {
+	return transferProgress(ctx, s, remote, prompts, nil, args...)
+}
+func transferProgress(ctx context.Context, s syncSnapshot, remote string, prompts chan<- authPrompt, progress chan<- string, args ...string) (string, error) {
 	if remote == "" || strings.HasPrefix(remote, "-") {
 		return "", errors.New("Select a remote")
 	}
 	target := []string{"remote", "get-url", "--all", "--", remote}
-	if args[0] == "push" {
+	if args[0] == "push" || args[0] == "ls-remote" {
 		target = []string{"remote", "get-url", "--push", "--all", "--", remote}
 	}
 	address, e := gitRun(ctx, s.Root, "", target...)
@@ -187,9 +229,11 @@ func transfer(ctx context.Context, s syncSnapshot, remote string, prompts chan<-
 	}
 	cmd.Env = append(env, "QE_GIT_ASKPASS="+path, "GIT_ASKPASS="+exe, "SSH_ASKPASS="+exe, "SSH_ASKPASS_REQUIRE=force")
 	cancelGitChildren(cmd)
-	out, e := cmd.CombinedOutput()
+	log := &transferLog{remote: remote, progress: progress}
+	cmd.Stderr = log
+	out, e := cmd.Output()
 	if e != nil {
-		return "", transferError(ctx, remote, out)
+		return "", transferError(ctx, remote, log.tail)
 	}
 	return string(out), nil
 }
@@ -206,6 +250,8 @@ func (a *app) fetchSync(s syncSnapshot, names []string, background bool, done fu
 		u.prompts = prompts
 	}
 	interval := time.Duration(clamp(a.prefs.FetchMinutes, 1, 120)) * time.Minute
+	progress := make(chan string, 1)
+	u.progress = progress
 	success := []string{}
 	var failures []error
 	a.syncChange(s, "Fetching "+strings.Join(names, ", "), false, func(ctx context.Context) error {
@@ -223,7 +269,7 @@ func (a *app) fetchSync(s syncSnapshot, names []string, background bool, done fu
 					continue
 				}
 			}
-			_, err := transfer(ctx, s, r, prompts, "fetch", "--no-recurse-submodules", "--", r)
+			_, err := transferProgress(ctx, s, r, prompts, progress, "fetch", "--progress", "--no-recurse-submodules", "--", r)
 			if err != nil {
 				failures = append(failures, err)
 				continue
@@ -246,7 +292,18 @@ func (a *app) fetchSync(s syncSnapshot, names []string, background bool, done fu
 			if background {
 				u.paused = true
 			}
-			a.notify(iconWarning, err.Error())
+			if !background && len(names) > 1 && len(failures) > 0 {
+				items := []revisionAction{{"Close", nil}}
+				for _, name := range success {
+					items = append(items, revisionAction{"Fetched " + name, nil})
+				}
+				for _, failure := range failures {
+					items = append(items, revisionAction{failure.Error(), nil})
+				}
+				a.syncMenu("Fetch results", items...)
+			} else {
+				a.notify(iconWarning, err.Error())
+			}
 			return
 		}
 		u.paused = false

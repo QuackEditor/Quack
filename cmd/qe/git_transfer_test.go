@@ -55,3 +55,15 @@ func TestSyncFetch(t *testing.T) {
 	}
 
 }
+func TestSyncTransferProgress(t *testing.T) {
+	progress := make(chan string, 1)
+	log := transferLog{remote: "origin", progress: progress}
+	io.WriteString(&log, "remote: Counting objects:  12% (12/100) secret\r")
+	if len(progress) != 1 || <-progress != "12% · Counting objects · origin" {
+		t.Fatal("unrecognized transfer progress")
+	}
+	io.WriteString(&log, strings.Repeat("x", 10000))
+	if len(log.tail) > 8192 || len(progress) > 0 {
+		t.Fatal("unbounded output")
+	}
+}

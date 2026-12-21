@@ -359,10 +359,28 @@ func (a *app) runGitJob(message string, commit bool, work func(context.Context, 
 	done := make(chan gitResult, 1)
 	a.gitJob = done
 	a.paint = true
+	checkout := a.checkout != nil
 	go func(root string) {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		defer cancel()
-		done <- gitResult{message, work(ctx, root), commit}
+		s, err := syncRead(ctx, root, syncSnapshot{})
+		if err == nil {
+			project := ""
+			if checkout {
+				project = root
+			}
+			err = withRepo(ctx, s, project, func() error {
+				if checkout {
+					if rec, e := loadSyncRecord(s.Root); e != nil {
+						return e
+					} else if rec != nil || s.Operation != "" {
+						return errors.New("Finish pending Git work before checkout")
+					}
+				}
+				return work(ctx, root)
+			})
+		}
+		done <- gitResult{message, err, commit}
 	}(a.root)
 }
 

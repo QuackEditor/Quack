@@ -9,6 +9,8 @@ import (
 )
 
 type pushReview struct {
+	progress             chan string
+	files                commitDetails
 	snapshot             syncSnapshot
 	target               syncTarget
 	url                  string
@@ -49,6 +51,17 @@ func (p *pushReview) prepare(ctx context.Context) error {
 		return strings.Split(out, "\n"), e
 	}
 	if !p.delete {
+		from := t.ID
+		if from == "" {
+			from, e = gitRun(ctx, s.Root, "", "hash-object", "-t", "tree", "--stdin")
+			if e != nil {
+				return e
+			}
+		}
+		p.files = commitDetails{id: s.Head, left: t.name(), right: s.Branch, byline: "Push preview", message: t.name() + " → " + s.Branch}
+		if e = p.files.loadChanges(ctx, s.Root, []string{from, s.Head}); e != nil {
+			return e
+		}
 		p.outgoing, e = list(s.Head, t.ID)
 		if e != nil {
 			return e
@@ -84,8 +97,15 @@ func (p pushReview) send(ctx context.Context, prompts chan authPrompt) error {
 	}
 	// Always bind a reviewed update to its expected server ID. A normal push
 	// additionally requires the ancestry check above. Empty ID means create.
-	_, e = transfer(ctx, s, t.Remote, prompts, "push", "--no-follow-tags", "--recurse-submodules=no", "--force-with-lease="+ref+":"+t.ID, "--", t.Remote, src+":"+ref)
+	receipt := p.receipt()
+	if e := receipt.record(s); e != nil {
+		return e
+	}
+	_, e = transferProgress(ctx, s, t.Remote, prompts, p.progress, "push", "--progress", "--no-follow-tags", "--recurse-submodules=no", "--force-with-lease="+ref+":"+t.ID, "--", t.Remote, src+":"+ref)
 	if e != nil {
+		return e
+	}
+	if e = receipt.clear(s); e != nil {
 		return e
 	}
 	if p.track && !p.delete {
@@ -98,6 +118,13 @@ func (p pushReview) send(ctx context.Context, prompts chan authPrompt) error {
 }
 func (a *app) reviewPush(p pushReview) {
 	a.syncTask("Reading outgoing changes", func(ctx context.Context) (func(), error) {
+		if r, e := readReceipt(p.snapshot); e != nil {
+			return nil, e
+		} else if r != nil {
+			return func() {
+				a.syncMenu("Check previous Push first", revisionAction{"Cancel", nil}, a.verifyAction(p.snapshot, *r))
+			}, nil
+		}
 		e := p.prepare(ctx)
 		return func() { a.showPush(p) }, e
 	})
@@ -113,17 +140,17 @@ func (a *app) showPush(p pushReview) {
 		label = "Publish " + s.Branch + " → " + t.name()
 	}
 	actions := []revisionAction{{"Cancel", nil}}
-	inspect := func() {
-		if a.history == nil {
-			a.closeGitView()
-			a.history = &gitHistory{head: s.Head, branch: s.Branch, fromBlame: true, returnChanges: true}
-		}
-	}
-	if t.ID != "" {
-		actions = append(actions, revisionAction{"Compare tips · " + t.name() + " → " + s.Branch, func() {
-			inspect()
-			a.compareHistory(historyRange{base: historyTarget{id: t.ID, branch: t.name()}, target: historyTarget{id: s.Head, branch: s.Branch}, tips: true}, "")
+	compare := revisionAction{"Compare tips · " + t.name() + " → " + s.Branch, func() {
+		a.syncHistory(s)
+		a.compareHistory(historyRange{base: historyTarget{id: t.ID, branch: t.name()}, target: historyTarget{id: s.Head, branch: s.Branch}, tips: true}, "")
+	}}
+	if !p.delete {
+		actions = append(actions, revisionAction{fmt.Sprintf("Changed files · %d", len(p.files.paths)), func() {
+			a.syncHistory(s)
+			a.beginInspection("", 0, func(context.Context, string) (commitDetails, error) { return p.files, nil })
 		}})
+	} else if t.ID != "" {
+		actions = append(actions, compare)
 	}
 	for i, group := range [][]string{p.removed, p.outgoing} {
 		for _, line := range group {
@@ -131,15 +158,25 @@ func (a *app) showPush(p pushReview) {
 			if len(id) < 7 {
 				continue
 			}
-			actions = append(actions, revisionAction{[]string{"Remote only · ", "Outgoing · "}[i] + id[:7] + " " + msg, func() { inspect(); a.inspectCommit(id, 0, "", 0) }})
+			actions = append(actions, revisionAction{[]string{"Remote only · ", "Outgoing · "}[i] + id[:7] + " " + msg, func() { a.syncHistory(s); a.inspectCommit(id, 0, "", 0) }})
 		}
 	}
 	run := func() {
 		prompts := make(chan authPrompt, 1)
 		a.syncUI.prompts = prompts
+		p.progress = make(chan string, 1)
+		a.syncUI.progress = p.progress
 		a.syncChange(s, label, false, func(ctx context.Context) error { return p.send(ctx, prompts) }, func(err error) {
 			if err != nil {
-				a.syncMenu(err.Error(), revisionAction{"Close", nil}, revisionAction{"Fetch " + t.Remote + " to verify", func() { a.fetchSync(s, []string{t.Remote}, false, nil) }})
+				items := []revisionAction{{"Close", nil}}
+				if r, e := readReceipt(s); e == nil && r != nil {
+					items = append(items, a.verifyAction(s, *r))
+				}
+				items = append(items, revisionAction{"Fetch " + t.Remote, func() { a.fetchSync(s, []string{t.Remote}, false, nil) }})
+				if t.ID != "" {
+					items = append(items, compare)
+				}
+				a.syncMenu(t.name()+" · "+err.Error(), items...)
 				return
 			}
 			a.notify(iconCheck, label+" complete")
@@ -173,8 +210,14 @@ func (a *app) pushCurrent(s syncSnapshot) {
 	}
 	a.reviewPush(pushReview{snapshot: s, target: s.Push})
 }
+func (a *app) verifyAction(s syncSnapshot, r pushReceipt) revisionAction {
+	return revisionAction{"Check Push to " + r.Remote + "/" + r.Branch, func() { a.checkPush(s, r) }}
+}
 func (a *app) pushActions(s syncSnapshot) []revisionAction {
 	result := []revisionAction{{"Publish Branch…", func() { a.publishBranch(s) }}}
+	if r, e := readReceipt(s); e == nil && r != nil {
+		result = append(result, a.verifyAction(s, *r))
+	}
 	if s.Push.ID != "" {
 		result = append(result, revisionAction{"Force Push with Lease…", func() { a.reviewPush(pushReview{snapshot: s, target: s.Push, force: true}) }})
 	}

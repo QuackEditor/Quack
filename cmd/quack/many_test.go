@@ -184,11 +184,43 @@ func BenchmarkScatteredEdits(b *testing.B) {
 			}
 		})
 	}
+	// Time the same edits through the document, including the page cache
+	// and normal undo history. Opening and indexing are outside the timer.
+	b.Run("file", func(b *testing.B) {
+		b.StopTimer()
+		path := filepath.Join(b.TempDir(), "large")
+		if err := os.WriteFile(path, base.read(0, base.len()), 0600); err != nil {
+			b.Fatal(err)
+		}
+		b.ReportAllocs()
+		b.ResetTimer()
+		for i := 0; i < b.N; i++ {
+			d, err := loadDoc(path)
+			if err != nil {
+				b.Fatal(err)
+			}
+			if d.src.ready != nil {
+				if err := d.installIndex(<-d.src.indexResults()); err != nil {
+					b.Fatal(err)
+				}
+			}
+			b.StartTimer()
+			for j := range ops {
+				d.apply([]change{ops[j*7919%count]}, false)
+			}
+			b.StopTimer()
+			if len(d.undo) == 0 || d.root.lines() != count+1 || d.root.at(5) != 'Y' || d.root.at(ops[count-1].a) != 'Y' {
+				b.Fatal("incorrect file edit")
+			}
+			d.close()
+		}
+	})
 }
 
 func TestScatteredEditSnapshots(t *testing.T) {
 	const count = 4096
 	var src strings.Builder
+	src.WriteString("界\te\u0301\r\n")
 	var ops []change
 	for i := 0; i < count; i++ {
 		src.WriteString(strings.Repeat("x", []int{8, 128, 513, 1000}[i%4]))
@@ -210,10 +242,38 @@ func TestScatteredEditSnapshots(t *testing.T) {
 	if d.root != base {
 		t.Fatal("undo")
 	}
+	edit := func(j int) change { return ops[j*7919%count] }
 	for j := range ops {
-		o := ops[j*7919%count]
-		d.root = d.root.replace(o.a, o.b, o.text)
+		d.apply([]change{edit(j)}, false)
 	}
+	// The existing history policy drops 200 entries each time it exceeds
+	// 1500. Even the oldest retained edit must still be a separate step.
+	const retained = count - 13*200
+	if len(d.undo) != retained || len(d.redo) != 0 {
+		t.Fatalf("history after individual edits: %d undo, %d redo", len(d.undo), len(d.redo))
+	}
+	final := d.root
+	for j := count - 1; j >= count-retained; j-- {
+		d.history(false)
+		if d.root.at(edit(j).a) != 'Z' || d.main() != point(edit(j-1).b) {
+			t.Fatalf("undo edit %d", j)
+		}
+	}
+	for j := count - retained; j < count; j++ {
+		d.history(true)
+		if d.root.at(edit(j).a) != 'Y' || d.main() != point(edit(j).b) {
+			t.Fatalf("redo edit %d", j)
+		}
+	}
+	if d.root != final {
+		t.Fatal("redo lost final revision")
+	}
+	for i, o := range ops {
+		if d.root.end(i+1) != o.b || d.root.prefix(o.a) != base.prefix(o.a) {
+			t.Fatalf("incorrect line or prefix counts at edit %d", i)
+		}
+	}
+	checkScatteredDraft(t, d, src.String(), want, count)
 	var walk func(*tree)
 	walk = func(node *tree) {
 		if node == nil {
@@ -232,5 +292,33 @@ func TestScatteredEditSnapshots(t *testing.T) {
 	must(t, err)
 	if string(b) != want || contents(base) != src.String() || d.root.widestLine(4) != 1001 {
 		t.Fatal("incorrect individual edits or saved bytes")
+	}
+}
+
+func checkScatteredDraft(t *testing.T, d *document, original, want string, count int) {
+	t.Helper()
+	file := tab{Name: filepath.Base(d.path), doc: d}
+	file.capture()
+	if len(file.Edits) != count {
+		t.Fatalf("draft has %d deltas, want %d", len(file.Edits), count)
+	}
+	data, err := json.Marshal(file)
+	must(t, err)
+	var reopened tab
+	must(t, json.Unmarshal(data, &reopened))
+	must(t, reopened.load(filepath.Dir(d.path)))
+	restored := reopened.doc
+	defer restored.close()
+	waitForIndex(t, restored)
+	if !restored.dirty() || len(restored.conflict) != 0 || contents(restored.root) != want || restored.main() != d.main() {
+		t.Fatal("incomplete draft recovery")
+	}
+	restored.history(false)
+	if restored.dirty() || contents(restored.root) != original {
+		t.Fatal("undo recovered draft")
+	}
+	restored.history(true)
+	if contents(restored.root) != want {
+		t.Fatal("redo recovered draft")
 	}
 }

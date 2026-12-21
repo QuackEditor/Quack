@@ -35,12 +35,19 @@ func diff(base, now *tree) []delta {
 		return true
 	})
 	var edits []delta
+	var prev []byte
 	a, b := 0, 0
 	gap := func(x, y int) {
 		if a == x && b == y {
 			return
 		}
-		d := delta{At: a, Remove: x - a, Add: now.read(b, y), Before: base.read(a-24, a), Old: base.read(a, min(x, a+64)), After: base.read(x, x+24)}
+		// If the gap is exactly the preceding memory piece, we already
+		// have its immutable bytes. Avoid another walk from the root.
+		add := prev
+		if y != pos || len(add) != y-b {
+			add = now.read(b, y)
+		}
+		d := delta{At: a, Remove: x - a, Add: add, Before: base.read(a-24, a), Old: base.read(a, min(x, a+64)), After: base.read(x, x+24)}
 		if x-a > 64 {
 			d.Digest = digest(base, a, x)
 		}
@@ -64,6 +71,10 @@ func diff(base, now *tree) []delta {
 			gap(x, y)
 			a = x + hi - lo
 			b = y + hi - lo
+		}
+		prev = nil
+		if s.memory != nil {
+			prev = s.memory[i:j]
 		}
 		pos += j - i
 		return true

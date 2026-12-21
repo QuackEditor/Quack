@@ -51,12 +51,15 @@ type lineWidths struct {
 	first, tail                 textWidth
 	complete                    [maxTabSize]int
 	multiline, startsLF, endsCR bool
+	mayHaveUnicode              bool // Unicode or not yet indexed
 }
 
 func (a lineWidths) join(b lineWidths) lineWidths {
 	if !a.multiline && a.tail.chars == 0 {
+		b.mayHaveUnicode = b.mayHaveUnicode || a.mayHaveUnicode
 		return b
 	}
+	a.mayHaveUnicode = a.mayHaveUnicode || b.mayHaveUnicode
 	if !b.multiline && b.tail.chars == 0 {
 		return a
 	}
@@ -147,6 +150,7 @@ func summarizePage(b []byte, cols columnIndex, startByte int, samples *lineSampl
 	if len(b) == 0 {
 		return c, w
 	}
+	w.mayHaveUnicode = len(cols) > 0
 	w.startsLF, w.endsCR = b[0] == '\n', b[len(b)-1] == '\r'
 	prior := cols.before(startByte)
 	start, extra, tabs, plain := 0, 0, 0, 0
@@ -195,8 +199,11 @@ func summarizePage(b []byte, cols columnIndex, startByte int, samples *lineSampl
 			case b[i] == '\t':
 				tabs++
 				c.tabs++
-			case b[i]&192 == 128:
-				extra--
+			case b[i] >= utf8.RuneSelf:
+				w.mayHaveUnicode = true
+				if !utf8.RuneStart(b[i]) {
+					extra--
+				}
 			}
 		}
 	}
@@ -290,8 +297,9 @@ type source struct {
 
 // Small edits reside in memory and never need a page cache.
 type pageCache struct {
-	pages [16]*page
-	nums  [16]int
+	scratch []byte // protected by source.mu, never retained by a piece
+	pages   [16]*page
+	nums    [16]int
 }
 
 func inserted(b []byte) *source {
@@ -492,6 +500,37 @@ func (s *source) lineWidths(a, b int) lineWidths {
 	}
 	return left.join(right)
 }
+func (c *pageCache) lookup(k int) *page {
+	slot := k % len(c.pages)
+	if c.nums[slot] == k {
+		return c.pages[slot]
+	}
+	return nil
+}
+
+// fragment borrows at most one page of scratch space while s.mu is held.
+// Scattered edits would otherwise evict and reindex a page per fragment.
+func (s *source) fragment(a, b int) []byte {
+	if s.cache == nil {
+		s.cache = &pageCache{}
+	}
+	c := s.cache
+	if a/pageSize == (b-1)/pageSize {
+		if p := c.lookup(a / pageSize); p != nil {
+			return p.b[a%pageSize:][:b-a]
+		}
+	}
+	if c.scratch == nil {
+		c.scratch = make([]byte, pageSize)
+	}
+	data := c.scratch[:b-a]
+	if n, err := s.readAt(data, a); err != nil {
+		s.readErr = fmt.Errorf("file changed while reading: %w", err)
+		clear(data[n:])
+	}
+	return data
+}
+
 func (s *source) get(k int) *page {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -499,9 +538,8 @@ func (s *source) get(k int) *page {
 		s.cache = &pageCache{}
 	}
 	c := s.cache
-	slot := k % len(c.pages)
-	if c.pages[slot] != nil && c.nums[slot] == k {
-		return c.pages[slot]
+	if p := c.lookup(k); p != nil {
+		return p
 	}
 	a, b := k*pageSize, min(s.size, (k+1)*pageSize)
 	var data []byte
@@ -519,6 +557,7 @@ func (s *source) get(k int) *page {
 	} else {
 		p = makePage(data)
 	}
+	slot := k % len(c.pages)
 	c.pages[slot] = p
 	c.nums[slot] = k
 	return p
@@ -603,7 +642,13 @@ func region(s *source, a, b int) *piece {
 		return &piece{src: s, hi: b, span: span, widths: widths}
 	}
 	first := s.prefix(a)
-	return &piece{s, a, b, first, s.prefix(b).minus(first), s.lineWidths(a, b)}
+	span := s.prefix(b).minus(first)
+	w := s.lineWidths(a, b)
+	if len(s.sums) > 0 && b > (len(s.sums)-1)*pageSize {
+		// The temporary unindexed row has no width measurements yet.
+		w.mayHaveUnicode = true
+	}
+	return &piece{s, a, b, first, span, w}
 }
 
 type tree struct {
@@ -612,7 +657,7 @@ type tree struct {
 	priority    uint64
 	size        int
 	sum         counts
-	widths      lineWidths
+	widths      *lineWidths
 }
 
 func (t *tree) len() int {
@@ -634,16 +679,30 @@ func (t *tree) widestLine(size int) int {
 	}
 	return max(t.widths.complete[size-1], t.widths.tail.cells(size))
 }
+func branch(l *tree, p *piece, r *tree, priority uint64, widths *lineWidths) *tree {
+	return &tree{l, r, p, priority, l.len() + p.hi - p.lo + r.len(), l.stats().plus(p.span).plus(r.stats()), widths}
+}
+
 func node(l *tree, p *piece, r *tree, priority uint64) *tree {
+	if l == nil && r == nil {
+		return branch(l, p, r, priority, &p.widths)
+	}
 	w := p.widths
 	if l != nil {
 		w = l.widths.join(w)
 	}
 	if r != nil {
-		w = w.join(r.widths)
+		w = w.join(*r.widths)
 	}
-	return &tree{l, r, p, priority, l.len() + p.hi - p.lo + r.len(), l.stats().plus(p.span).plus(r.stats()), w}
+	return branch(l, p, r, priority, &w)
 }
+
+// Share immutable line widths up the copied path once the changed child
+// has the same boundaries and maxima. Byte and character counts can differ.
+func (t *tree) sameWidths(other *tree) bool {
+	return t != nil && other != nil && (t.widths == other.widths || *t.widths == *other.widths)
+}
+
 func leaf(p *piece) *tree {
 	if p.lo == p.hi {
 		return nil
@@ -711,12 +770,18 @@ func (t *tree) withLeft(l *tree) *tree {
 	if l != nil && l.priority > t.priority {
 		return node(l.left, l.p, t.withLeft(l.right), l.priority)
 	}
+	if l.sameWidths(t.left) {
+		return branch(l, t.p, t.right, t.priority, t.widths)
+	}
 	return node(l, t.p, t.right, t.priority)
 }
 
 func (t *tree) withRight(r *tree) *tree {
 	if r != nil && r.priority > t.priority {
 		return node(t.withRight(r.left), r.p, r.right, r.priority)
+	}
+	if r.sameWidths(t.right) {
+		return branch(t.left, t.p, r, t.priority, t.widths)
 	}
 	return node(t.left, t.p, r, t.priority)
 }
@@ -736,6 +801,11 @@ func (t *tree) splice(a, b int, middle *tree) *tree {
 	}
 	// The range intersects this piece. Measure only its surviving ends.
 	left, right := t.left, t.right
+	if a >= start && b <= end && !p.src.binary && !p.widths.mayHaveUnicode && p.hi-p.lo <= pageSize {
+		l, r := p.cut(a-start, b-start)
+		left, right = join(left, l), join(r, right)
+		return join(join(left, middle), right)
+	}
 	if a < start {
 		left, _ = left.split(a)
 	} else if a > start {
@@ -748,6 +818,34 @@ func (t *tree) splice(a, b int, middle *tree) *tree {
 	}
 	return join(join(left, middle), right)
 }
+
+// Short fragments already have the original prefix and end counts. One
+// local scan of each surviving part avoids indexing an entire source page.
+func (p *piece) cut(a, b int) (*tree, *tree) {
+	if a == 0 && b == p.hi-p.lo {
+		return nil, nil
+	}
+	s := p.src
+	var data []byte
+	if s.file == nil {
+		data = s.memory[p.lo:p.hi]
+	} else {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		data = s.fragment(p.lo, p.hi)
+	}
+	var l, r *tree
+	if a > 0 {
+		c, w := summarizeRange(data[:a], nil, 0)
+		l = leaf(&piece{s, p.lo, p.lo + a, p.start, c, w})
+	}
+	if b < len(data) {
+		c, w := summarizeRange(data[b:], nil, 0)
+		r = leaf(&piece{s, p.lo + b, p.hi, p.start.plus(p.span).minus(c), c, w})
+	}
+	return l, r
+}
+
 func (t *tree) reindex() *tree {
 	if t == nil {
 		return nil

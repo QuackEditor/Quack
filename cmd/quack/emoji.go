@@ -70,9 +70,30 @@ func extendsBase(r rune) bool {
 	return unicode.IsMark(r) || unicode.Is(unicode.Other_Grapheme_Extend, r) || r == 0x200d || r == 0xe33 || r == 0xeb3
 }
 
+// A known ASCII subtree needs no byte lookups at either edit boundary.
+// Include b itself because the following rune can extend the new text.
+func (t *tree) asciiRange(a, b int) bool {
+	for t != nil && t.widths.mayHaveUnicode {
+		start := t.left.len()
+		end := start + t.p.hi - t.p.lo
+		switch {
+		case b < start:
+			t = t.left
+		case a >= end:
+			a, b, t = a-end, b-end, t.right
+		default:
+			return a >= start && b < end && !t.p.widths.mayHaveUnicode
+		}
+	}
+	return true
+}
+
 // An IME can send a sequence in several events. Reindex just the adjacent
 // characters when an edit joins or splits a cluster across piece boundaries.
 func (t *tree) clusterEdit(a, b int, add string) (int, int, string) {
+	if (len(add) == 0 || add[0] < utf8.RuneSelf) && t.asciiRange(a, b) {
+		return a, b, add
+	}
 	right := t.at(b)
 	first := right
 	if len(add) > 0 {

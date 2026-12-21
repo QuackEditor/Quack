@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -231,7 +232,7 @@ func (d *document) apply(ops []change, typing bool) {
 	if !d.joinUndo && (!typing || time.Since(d.lastType) > 500*time.Millisecond || len(valid) != len(d.carets)) {
 		d.undo = append(d.undo, d.snapshot())
 		if len(d.undo) > 1500 {
-			d.undo = append([]revision(nil), d.undo[200:]...)
+			d.undo = slices.Delete(d.undo, 0, 200)
 		}
 	}
 	d.lastType = time.Time{}

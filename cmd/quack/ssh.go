@@ -366,7 +366,8 @@ func (f *sshFile) save(d *document) error {
 	if err := d.src.err(); err != nil {
 		return err
 	}
-	v, err := f.project.call(sshRequest{Op: "save", Name: filepath.ToSlash(d.path), Rev: f.rev, Size: d.root.len()}, nil, d.root)
+	data := d.root.fileTree(d.hasBOM())
+	v, err := f.project.call(sshRequest{Op: "save", Name: filepath.ToSlash(d.path), Rev: f.rev, Size: data.len()}, nil, data)
 	if err != nil {
 		return err
 	}

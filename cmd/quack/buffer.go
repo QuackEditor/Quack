@@ -17,6 +17,7 @@ import (
 
 // Keep tab counts separate from character counts. Switching a document's
 // tab width then needs no changes to its pieces, history or background index.
+const utf8BOM = "\ufeff"
 const pageSize = 32768
 const initialPages = 8
 const maxTabSize = 8
@@ -276,6 +277,7 @@ type source struct {
 	file         *os.File
 	memory       []byte
 	size         int
+	skip         int // leading UTF-8 signature, outside editable byte offsets
 	binary       bool
 	hint         languageHint
 	ready        chan indexResult
@@ -327,7 +329,9 @@ func openSource(path string, forceBinary bool) (*source, os.FileInfo, error) {
 		s.binary = true
 		return s, st, nil
 	}
-	s.hint = sniffLanguage(sample)
+	s.skip = bomSize(sample)
+	s.size -= s.skip
+	s.hint = sniffLanguage(sample[s.skip:])
 	pages := (s.size + pageSize - 1) / pageSize
 	s.pageIndex, err = s.index(min(pages, initialPages))
 	if err != nil {
@@ -353,6 +357,17 @@ func (s *source) indexResults() <-chan indexResult {
 		}()
 	}
 	return ch
+}
+
+func bomSize(sample []byte) int {
+	if bytes.HasPrefix(sample, []byte(utf8BOM)) {
+		return len(utf8BOM)
+	}
+	return 0
+}
+
+func (s *source) readAt(b []byte, at int) (int, error) {
+	return s.file.ReadAt(b, int64(s.skip+at))
 }
 
 func binarySample(b []byte, more bool) bool {
@@ -405,7 +420,7 @@ func (s *source) index(n int) (pageIndex, error) {
 			b = s.memory[start : start+length]
 		} else {
 			b = buf[:length]
-			if _, err := s.file.ReadAt(b, int64(start)); err != nil {
+			if _, err := s.readAt(b, start); err != nil {
 				return pageIndex{}, err
 			}
 		}
@@ -493,7 +508,7 @@ func (s *source) get(k int) *page {
 		data = s.memory[a:b]
 	} else {
 		data = make([]byte, b-a)
-		if _, e := s.file.ReadAt(data, int64(a)); e != nil {
+		if _, e := s.readAt(data, a); e != nil {
 			s.readErr = fmt.Errorf("file changed while reading: %w", e)
 		}
 	}
@@ -519,7 +534,7 @@ func (s *source) slice(a, b int) []byte {
 		return s.get(a / pageSize).b[a%pageSize : a%pageSize+b-a]
 	}
 	data := make([]byte, b-a)
-	if _, e := s.file.ReadAt(data, int64(a)); e != nil {
+	if _, e := s.readAt(data, a); e != nil {
 		s.mu.Lock()
 		s.readErr = e
 		s.mu.Unlock()
@@ -857,7 +872,7 @@ func (t *tree) stream(w io.Writer) error {
 	t.walk(0, t.len(), func(s *source, a, b int) bool {
 		if s.file != nil {
 			if err = s.err(); err == nil {
-				_, err = io.CopyN(w, io.NewSectionReader(s.file, int64(a), int64(b-a)), int64(b-a))
+				_, err = io.CopyN(w, io.NewSectionReader(s.file, int64(s.skip+a), int64(b-a)), int64(b-a))
 			}
 		} else {
 			_, err = w.Write(s.memory[a:b])

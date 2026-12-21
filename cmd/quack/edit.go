@@ -56,6 +56,22 @@ type document struct {
 	pending     int
 }
 
+func (d *document) hasBOM() bool { return d.src != nil && d.src.skip != 0 }
+
+// Only whole-file operations include the signature. Selection, search and
+// language-server offsets all start at the first editable byte.
+func (t *tree) fileTree(bom bool) *tree {
+	if !bom {
+		return t
+	}
+	return join(leaf(region(inserted([]byte(utf8BOM)), 0, len(utf8BOM))), t)
+}
+
+func (d *document) fileBytes(t *tree) []byte {
+	data := t.fileTree(d.hasBOM())
+	return data.read(0, data.len())
+}
+
 func (d *document) dirty() bool  { return d.root != d.saved || len(d.conflict) > 0 }
 func (d *document) binary() bool { return d != nil && d.hexCols != 0 }
 func (d *document) close() {

@@ -116,7 +116,11 @@ func (d delta) locate(t *tree, same bool) int {
 	return pos
 }
 func (d *document) recover(log []delta, same bool) {
-	high := d.root.len()
+	d.recoverFrom(log, same, d.root, 0)
+}
+
+func (d *document) recoverFrom(log []delta, same bool, base *tree, skip int) {
+	high := base.len()
 	var ops []change
 	for i := len(log) - 1; i >= 0; i-- {
 		entry := log[i]
@@ -128,13 +132,13 @@ func (d *document) recover(log []delta, same bool) {
 				pos = entry.At
 			}
 		} else {
-			pos = entry.locate(d.root, same)
+			pos = entry.locate(base, same)
 		}
 		if pos < 0 || pos+entry.Remove > high {
 			d.conflict = append(d.conflict, entry)
 			continue
 		}
-		ops = append(ops, change{pos, pos + entry.Remove, string(entry.Add)})
+		ops = append(ops, change{max(0, pos-skip), max(0, pos+entry.Remove-skip), string(entry.Add)})
 		high = pos
 	}
 	d.apply(ops, false)
@@ -177,7 +181,7 @@ func (d *document) save() error {
 		return err
 	}
 	if err = atomicWrite(path, d.disk.Mode().Perm(), func(w io.Writer) error {
-		return d.root.stream(w)
+		return d.root.fileTree(d.hasBOM()).stream(w)
 	}, check); err != nil {
 		return err
 	}
@@ -219,6 +223,7 @@ type tab struct {
 	Pinned           bool `json:",omitempty"`
 	Name             string
 	Preview          bool `json:",omitempty"`
+	BOM              bool `json:",omitempty"`
 	Binary           bool `json:",omitempty"`
 	ASCII            bool `json:",omitempty"`
 	Row, Col         position
@@ -266,6 +271,7 @@ func (t *tab) capture() {
 	t.logged = d.root
 	t.Conflicts = d.conflict
 	t.Row = d.row
+	t.BOM = d.hasBOM()
 	t.Binary, t.ASCII = d.binary(), d.asciiColumn
 	if d.binary() {
 		// Store the viewport in 16-byte rows independently of window width.
@@ -318,7 +324,12 @@ func (t *tab) loadFrom(root string, remote *sshProject) error {
 	if f, ok := d.disk.(*sshFile); ok {
 		same = f.rev == t.SSHRevision
 	}
-	d.recover(t.Edits, same)
+	// Older sessions measured offsets and recovery context including the BOM.
+	skip := 0
+	if !t.BOM && d.hasBOM() && same {
+		skip = len(utf8BOM)
+	}
+	d.recoverFrom(t.Edits, same, d.root.fileTree(skip != 0), skip)
 	if len(t.Edits) > 0 && !d.binary() {
 		d.indent = d.detectIndent()
 	}
@@ -330,7 +341,7 @@ func (t *tab) loadFrom(root string, remote *sshProject) error {
 		}
 	}
 	for i, c := range d.carets {
-		d.carets[i] = cursor{clamp(c.Anchor, 0, d.root.len()), clamp(c.Head, 0, d.root.len())}
+		d.carets[i] = cursor{clamp(c.Anchor-skip, 0, d.root.len()), clamp(c.Head-skip, 0, d.root.len())}
 	}
 	d.row = max(0, t.Row)
 	d.col = max(0, t.Col)

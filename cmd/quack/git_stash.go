@@ -98,8 +98,8 @@ func (a *app) prepareStash(p pullPlan) {
 			return
 		}
 		item := restoreItem{Path: path, HasDraft: true}
-		item.Draft.Data = d.root.read(0, d.root.len())
-		item.Disk.Data = d.saved.read(0, d.saved.len())
+		item.Draft.Data = d.fileBytes(d.root)
+		item.Disk.Data = d.fileBytes(d.saved)
 		if err := d.src.err(); err != nil {
 			a.message(err.Error())
 			return
@@ -277,7 +277,7 @@ func (a *app) parkDrafts(r *syncRecord) error {
 			if filepath.Join(a.root, t.Name) != filepath.Join(r.Root, v.Path) || !t.dirty() {
 				continue
 			}
-			if t.doc == nil || !slices.Equal(t.doc.root.read(0, t.doc.root.len()), v.Draft.Data) {
+			if t.doc == nil || !slices.Equal(t.doc.fileBytes(t.doc.root), v.Draft.Data) {
 				return errors.New("Draft changed · kept separate for recovery")
 			}
 			t.doc.close()
@@ -317,14 +317,18 @@ func (a *app) restoreDraft(r *syncRecord, item *restoreItem) error {
 		return err
 	}
 	d := t.doc
-	if !slices.Equal(d.root.read(0, d.root.len()), item.NewDraft.Data) {
+	if !slices.Equal(d.fileBytes(d.root), item.NewDraft.Data) {
 		if d.dirty() {
 			return fmt.Errorf("Keep both drafts · save current edits before resuming %s", name)
 		}
-		if !slices.Equal(d.root.read(0, d.root.len()), item.Saved.Data) {
+		if !slices.Equal(d.fileBytes(d.root), item.Saved.Data) {
 			return fmt.Errorf("Saved file changed · review %s", name)
 		}
-		d.apply([]change{{0, d.root.len(), string(item.NewDraft.Data)}}, false)
+		data := item.NewDraft.Data
+		if d.hasBOM() {
+			data = data[bomSize(data):]
+		}
+		d.apply([]change{{0, d.root.len(), string(data)}}, false)
 	}
 	if e := a.persist(); e != nil {
 		return e

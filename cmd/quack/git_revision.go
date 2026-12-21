@@ -174,7 +174,10 @@ func revisionDocument(data []byte) (*document, error) {
 	if binarySample(data, false) {
 		return nil, errors.New("Cannot preview a binary revision")
 	}
+	skip := bomSize(data)
+	data = data[skip:]
 	s := inserted(data)
+	s.skip = skip
 	t := leaf(region(s, 0, len(data)))
 	d := &document{readOnly: true, src: s, root: t, saved: t, pending: -1, carets: []cursor{point(0)}, eol: "\n"}
 	if t.lines() > 1 && t.at(t.start(1)-2) == '\r' {

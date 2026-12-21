@@ -21,7 +21,7 @@ type attribution struct {
 type blameKey struct {
 	name, path, head string
 	root             *tree
-	uncommitted      bool
+	uncommitted, bom bool
 }
 type blameResult struct {
 	first, end int
@@ -64,7 +64,7 @@ func (a *app) blameKey() blameKey {
 	if f, ok := a.git.staged[path]; ok && f.kind == gitRenamed {
 		path = f.from
 	}
-	return blameKey{name, path, a.git.head, d.root, m.kind == gitUntracked || m.kind == gitAdded || a.git.head == "(initial)"}
+	return blameKey{name, path, a.git.head, d.root, m.kind == gitUntracked || m.kind == gitAdded || a.git.head == "(initial)", d.hasBOM()}
 }
 
 func (a *app) tickBlame(now time.Time) {
@@ -155,7 +155,7 @@ func (r *blameResult) read(ctx context.Context, repo string, k blameKey) error {
 	if r.data == nil {
 		var buf bytes.Buffer
 		buf.Grow(k.root.len())
-		if err := k.root.stream(&buf); err != nil {
+		if err := k.root.fileTree(k.bom).stream(&buf); err != nil {
 			return err
 		}
 		r.data = buf.Bytes()

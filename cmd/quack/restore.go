@@ -56,6 +56,7 @@ func restoreRange(ctx context.Context, root, oid string, draft *tree, row int, t
 		return gitHunk{}, "", err
 	}
 	b := out.Bytes()
+	b = b[bomSize(b):]
 	start, end := 0, 0
 	for n := 0; n < hit.old+hit.removed; n++ {
 		if n == hit.old {
@@ -86,6 +87,7 @@ func (a *app) restoreChange(staged bool) {
 	}
 	root, name := a.root, a.activeName()
 	draft, disk := d.root, d.disk
+	file := draft.fileTree(d.hasBOM())
 	if draft.len() > maxDiffBytes {
 		a.message(errPreviewLarge.Error())
 		return
@@ -129,7 +131,7 @@ func (a *app) restoreChange(staged bool) {
 		if err != nil {
 			return failed(err)
 		}
-		h, text, err := restoreRange(ctx, root, oid, draft, row, target)
+		h, text, err := restoreRange(ctx, root, oid, file, row, target)
 		if target != nil && !staged && err == nil && (target.line != h.line || target.added != h.added || target.old != h.old || target.removed != h.removed) {
 			return failed(errChangeMoved)
 		}

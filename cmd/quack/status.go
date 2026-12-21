@@ -13,6 +13,7 @@ type statusBar struct {
 	focus                                       int
 	pressed                                     menuPress
 	root                                        *tree
+	bom                                         bool
 	info, encoding                              string
 }
 
@@ -77,17 +78,21 @@ func (d *document) cursorStatus() (string, string) {
 // Scrolling through distant pages must not pull the start of the file
 // back into the page cache on every frame. Edits replace the root.
 func (s *statusBar) fileInfo(d *document) {
-	if s.root == d.root && s.encoding != "" {
+	if s.root == d.root && s.bom == d.hasBOM() && s.encoding != "" {
 		return
 	}
-	s.root = d.root
+	s.root, s.bom = d.root, d.hasBOM()
 	if d.binary() {
 		s.encoding = "Binary"
 		s.info = fileSize(d.root.len())
 		return
 	}
 	s.encoding = "UTF-8"
-	if d.root.at(0) == 0xef && d.root.at(1) == 0xbb && d.root.at(2) == 0xbf {
+	size := d.root.len()
+	if s.bom {
+		size += len(utf8BOM)
+	}
+	if s.bom || d.root.at(0) == 0xef && d.root.at(1) == 0xbb && d.root.at(2) == 0xbf {
 		s.encoding = "UTF-8 BOM"
 	}
 	lines := strconv.Itoa(d.root.lines()) + " lines"
@@ -97,7 +102,7 @@ func (s *statusBar) fileInfo(d *document) {
 	if d.src != nil && d.src.ready != nil {
 		lines = "Indexing…"
 	}
-	s.info = fileSize(d.root.len()) + "   ·   " + lines
+	s.info = fileSize(size) + "   ·   " + lines
 }
 
 func (a *app) drawStatusButton(b box, active bool) ink {

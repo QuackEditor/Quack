@@ -74,7 +74,7 @@ func readWindow(t *tree, at int, buf []byte) error {
 	var err error
 	t.walk(at, at+len(buf), func(s *source, i, j int) bool {
 		if s.file != nil {
-			_, err = s.file.ReadAt(buf[:j-i], int64(i))
+			_, err = s.readAt(buf[:j-i], i)
 		} else {
 			copy(buf, s.memory[i:j])
 		}
@@ -267,6 +267,13 @@ func projectSearch(ctx context.Context, root, query string, dirty map[string]*tr
 	searchProject(ctx, root, query, dirty, out, nil)
 }
 
+// ripgrep reports UTF-8 match offsets after the signature.
+func fileBOM(f *os.File) int {
+	var b [len(utf8BOM)]byte
+	n, _ := f.ReadAt(b[:], 0)
+	return bomSize(b[:n])
+}
+
 func searchProject(ctx context.Context, root, query string, dirty map[string]*tree, out chan<- result, remote *sshProject, opts ...matchOptions) {
 	o := matchOptions{}
 	if len(opts) > 0 {
@@ -367,7 +374,7 @@ func searchProject(ctx context.Context, root, query string, dirty map[string]*tr
 	// Consecutive hits usually belong to the same page. Read it once,
 	// keeping exactly the same preview boundaries as a per-hit read.
 	var data [8192]byte
-	var base, end int
+	var base, end, skip int
 	for ctx.Err() == nil {
 		s, e := r.ReadString(0)
 		if e != nil {
@@ -379,7 +386,8 @@ func searchProject(ctx context.Context, root, query string, dirty map[string]*tr
 				file, e := openShared(filepath.Join(root, name))
 				if e == nil {
 					if info, e := file.Stat(); e == nil {
-						src := &source{file: file, size: int(info.Size())}
+						skip := fileBOM(file)
+						src := &source{file: file, size: int(info.Size()) - skip, skip: skip}
 						searchOne(name, node(nil, piece{src: src, hi: src.size}, nil, 0))
 					}
 					file.Close()
@@ -409,13 +417,16 @@ func searchProject(ctx context.Context, root, query string, dirty map[string]*tr
 			last = name
 			base, end = 0, 0
 			f, _ = openShared(filepath.Join(root, name))
+			if f != nil {
+				skip = fileBOM(f)
+			}
 		}
 		if f == nil {
 			continue
 		}
 		a := max(0, n-excerptBefore-maxEmojiBytes)
 		if a < base || a >= end || (a+excerptWindow > end && end-base == len(data)) {
-			l, _ := f.ReadAt(data[:], int64(a))
+			l, _ := f.ReadAt(data[:], int64(skip+a))
 			base, end = a, a+l
 		}
 		if !emit(last, n, len(matched), excerpt(data[a-base:min(a+excerptWindow, end)-base], n-a)) {
@@ -454,7 +465,8 @@ func searchProject(ctx context.Context, root, query string, dirty map[string]*tr
 		var header [8192]byte
 		n, _ := file.ReadAt(header[:], 0)
 		if bytes.IndexByte(header[:n], 0) < 0 {
-			s := &source{file: file, size: int(size)}
+			skip := bomSize(header[:n])
+			s := &source{file: file, size: int(size) - skip, skip: skip}
 			searchOne(name, node(nil, piece{src: s, hi: s.size}, nil, 0))
 		}
 		return true

@@ -199,6 +199,8 @@ def search(q):
                 with reader(fd, base) as f:
                     if b"\0" in f.peek(8192):
                         continue
+                    if f.peek(3).startswith(b"\xef\xbb\xbf"):
+                        f.read(3)
                     offset = 0
                     for line in f:
                         for i, size in matches(line):

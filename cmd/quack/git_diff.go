@@ -66,7 +66,11 @@ func readHunks(r io.Reader) (gitDiff, bool) {
 			if len(old)+len(b) > maxDiffBytes {
 				return gitDiff{}, false
 			}
-			old = append(old, b[1:]...)
+			text := b[1:]
+			if h := g.hunks[len(g.hunks)-1]; h.old == 0 && remaining == h.removed {
+				text = text[bomSize(text):]
+			}
+			old = append(old, text...)
 			old = append(old, '\n')
 			rows++
 			remaining--
@@ -101,7 +105,7 @@ const (
 type diffKey struct {
 	name, base string
 	snapshot   *tree
-	draft      bool
+	draft, bom bool
 	index      bool
 	split      bool
 }
@@ -119,7 +123,7 @@ func (a *app) diffKey() diffKey {
 	if m.kind == gitIgnored || m.kind == gitClean && d.root == d.saved {
 		return diffKey{}
 	}
-	key := diffKey{name: name, snapshot: d.root}
+	key := diffKey{name: name, snapshot: d.root, bom: d.hasBOM()}
 	if a.gitView != nil {
 		key.split = !a.prefs.GitGutter && d.root.len() <= maxDiffBytes && m.kind != gitConflict && m.indexMode != "160000" && (m.unstaged || d.dirty())
 		if m.kind == gitUntracked || m.staged && m.kind == gitDeleted && m.work != gitDeleted {
@@ -200,7 +204,7 @@ func (k diffKey) patch(cmd *exec.Cmd) gitDiff {
 	if k.draft {
 		done = make(chan error, 1)
 		go func() {
-			err := k.snapshot.stream(in)
+			err := k.snapshot.fileTree(k.bom).stream(in)
 			in.Close()
 			done <- err
 		}()

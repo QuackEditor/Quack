@@ -51,6 +51,7 @@ type document struct {
 	hexCols     int // bytes per row, zero for text
 	asciiColumn bool
 	lastType    time.Time
+	typedRun    cursor // contiguous insertion within the current undo group
 	joinUndo    bool
 	conflict    []delta
 	version     uint64
@@ -231,7 +232,8 @@ func (d *document) apply(ops []change, typing bool) {
 	if len(valid) == 0 {
 		return
 	}
-	if !d.joinUndo && (!typing || time.Since(d.lastType) > 500*time.Millisecond || len(valid) != len(d.carets)) {
+	continuing := typing && time.Since(d.lastType) <= 500*time.Millisecond && len(valid) == len(d.carets)
+	if !d.joinUndo && !continuing {
 		d.undo = append(d.undo, d.snapshot())
 		if len(d.undo) > 1500 {
 			d.undo = slices.Delete(d.undo, 0, 200)
@@ -255,7 +257,12 @@ func (d *document) apply(ops []change, typing bool) {
 		d.snippet = nil
 	}
 	old := d.root
-	d.root = d.root.replaceMany(valid)
+	if typing && len(valid) == 1 && valid[0].a == valid[0].b && len(valid[0].text) == 1 && valid[0].text[0] < utf8.RuneSelf {
+		d.appendKey(valid[0], continuing)
+	} else {
+		d.typedRun = cursor{}
+		d.root = old.replaceMany(valid)
+	}
 	d.cursorView = cursorIndex{}
 	d.trackMapEdit(old, valid)
 	d.carets = next
@@ -263,6 +270,23 @@ func (d *document) apply(ops []change, typing bool) {
 	d.movements = nil
 	d.symbols = nil
 	d.version++
+}
+
+// Keep a short run of typing in one piece instead of retaining a source
+// and tree node for every byte. Older snapshots must stay immutable.
+func (d *document) appendKey(op change, continuing bool) {
+	run := d.typedRun
+	n := run.Head - run.Anchor
+	if continuing && run.Head == op.a && n > 0 && n < 128 && d.root.asciiRange(run.Anchor, op.a) {
+		b := make([]byte, n+1)
+		copy(b, d.root.read(run.Anchor, run.Head))
+		b[n] = op.text[0]
+		d.root = d.root.replaceBytes(run.Anchor, run.Head, b)
+		d.typedRun.Head++
+		return
+	}
+	d.root = d.root.replace(op.a, op.b, op.text)
+	d.typedRun = cursor{op.a, op.a + 1}
 }
 
 // apply sorts by byte position. Preserve insertion order for cursors

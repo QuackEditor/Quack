@@ -54,6 +54,39 @@ func TestHistoryReleasesPoppedRevisions(t *testing.T) {
 	}
 }
 
+func TestTypedRunSnapshots(t *testing.T) {
+	root := tiny("before after")
+	d := &document{root: root, saved: root, carets: []cursor{point(7)}}
+	var first *tree
+	for i := 0; i < 300; i++ {
+		d.typeText("x", true)
+		if i == 0 {
+			first = d.root
+		}
+	}
+	pieces := 0
+	d.root.walk(0, d.root.len(), func(*source, int, int) bool { pieces++; return true })
+	want := "before " + strings.Repeat("x", 300) + "after"
+	if pieces != 5 || contents(first) != "before xafter" || contents(d.root) != want {
+		t.Fatal("expected three bounded insertions between the original pieces", pieces)
+	}
+	d.history(false)
+	if d.dirty() || d.main() != point(7) {
+		t.Fatal("typing should undo as a group")
+	}
+	d.history(true)
+	if contents(d.root) != want || d.main() != point(307) {
+		t.Fatal("redo lost typed characters")
+	}
+	d.set(point(1))
+	d.typeText("y", true)
+	d.typeText("z", true)
+	d.typeText("\u0301", true)
+	if contents(d.root) != "byz\u0301"+want[1:] || d.root.prev(d.main().Head) != 2 {
+		t.Fatal("moved caret or combining character crossed a run boundary")
+	}
+}
+
 func TestPieceTree(t *testing.T) {
 	r := rand.New(rand.NewSource(42))
 	s := "one\ntwo\nthree\n"

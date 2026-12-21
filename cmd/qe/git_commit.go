@@ -60,7 +60,7 @@ func (a *app) commitLayout() commitLayout {
 	bottom := a.contentBottom() - a.searchOptionHeight()
 	// Leave room for both headers and at least one file in each tree.
 	search := a.searchRow()
-	room := bottom - search.y - search.h - 2*(gitHeaderHeight+a.sidebarStride()+2*treePad)
+	room := bottom - a.syncHeight() - search.y - search.h - 2*(gitHeaderHeight+a.sidebarStride()+2*treePad)
 	visible := min(len(f.lines), 6, max(1, (room-26)/line))
 	if f.at != f.lastAt || f.lastText != f.text || f.width != width || f.font != line || f.visible != visible {
 		f.top = clamp(f.top, row-visible+1, row)

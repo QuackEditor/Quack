@@ -1,0 +1,285 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"maps"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Resolve full refs independently of the graph, which folds matching labels.
+type syncTarget struct {
+	Remote, Branch, ID string
+	Count              int
+}
+
+func (t syncTarget) name() string {
+	if t.Remote == "" {
+		return "Unset"
+	}
+	return t.Remote + "/" + t.Branch
+}
+func (t syncTarget) ref() string { return "refs/remotes/" + t.name() }
+
+type syncSnapshot struct {
+	Root, Common, Dir, Branch, Head, Operation string
+	Pull, Push                                 syncTarget
+	Remotes                                    []string
+	Refs                                       map[string]string
+	Config                                     map[string]string
+}
+
+func (s syncSnapshot) target(remote, name string) syncTarget {
+	t := syncTarget{Remote: remote, Branch: name, Count: -1}
+	t.ID = s.Refs[t.ref()]
+	return t
+}
+func syncRead(ctx context.Context, root string, prev syncSnapshot) (syncSnapshot, error) {
+	var s syncSnapshot
+	out, err := gitRun(ctx, root, "", "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir", "--git-dir")
+	paths := strings.Split(out, "\n")
+	if err != nil || len(paths) != 3 {
+		return s, errors.New("Cannot locate Git working tree")
+	}
+	s.Root, s.Common, s.Dir = filepath.Clean(paths[0]), filepath.Clean(paths[1]), filepath.Clean(paths[2])
+	for _, op := range []string{"rebase-merge", "rebase-apply", "MERGE_HEAD"} {
+		if _, err := os.Stat(filepath.Join(s.Dir, op)); err == nil {
+			s.Operation = "Rebase"
+			if op == "MERGE_HEAD" {
+				s.Operation = "Merge"
+			}
+			break
+		}
+	}
+	s.Branch, _ = gitRun(ctx, root, "", "symbolic-ref", "-q", "--short", "HEAD")
+	out, err = gitRun(ctx, root, "", "for-each-ref", "--format=%(objectname) %(refname) %(symref)", "refs/heads", "refs/remotes")
+	if err != nil {
+		return s, err
+	}
+	s.Refs = map[string]string{}
+	for _, line := range strings.Split(out, "\n") {
+		f := strings.Fields(line)
+		if len(f) == 2 {
+			s.Refs[f[1]] = f[0]
+		}
+	}
+	s.Head = s.Refs["refs/heads/"+s.Branch]
+	if s.Branch == "" {
+		s.Head, _ = gitRun(ctx, root, "", "rev-parse", "--verify", "HEAD")
+	}
+	out, err = gitRun(ctx, root, "", "remote")
+	if err != nil {
+		return s, err
+	}
+	s.Remotes = strings.Fields(out)
+	s.Config = map[string]string{}
+	cfg, _ := gitRun(ctx, root, "", "config", "-z", "--get-regexp", `^(branch\..*\.(merge|remote|pushremote|queditpushbranch)|remote\.pushdefault|push\.default)$`)
+	for _, rec := range strings.Split(cfg, "\x00") {
+		k, v, ok := strings.Cut(rec, "\n")
+		if ok {
+			s.Config[k] = v
+		}
+	}
+	prefix := "branch." + s.Branch + "."
+	r := s.Config[prefix+"remote"]
+	b := strings.TrimPrefix(s.Config[prefix+"merge"], "refs/heads/")
+	s.Pull = s.target(r, b)
+	pr := s.Config[prefix+"pushremote"]
+	if pr == "" {
+		pr = s.Config["remote.pushdefault"]
+	}
+	if pr == "" {
+		pr = r
+	}
+	pb := s.Config[prefix+"queditpushbranch"]
+	if pb == "" {
+		pb = s.Branch
+		if pr == r && b != "" && s.Config["push.default"] == "upstream" {
+			pb = b
+		}
+	}
+	s.Push = s.target(pr, pb)
+	for i, t := range []*syncTarget{&s.Pull, &s.Push} {
+		if t.ID == "" || s.Head == "" || s.Branch == "" {
+			continue
+		}
+		old := []syncTarget{prev.Pull, prev.Push}[i]
+		if s.Head == prev.Head && old.ID == t.ID && old.Count >= 0 {
+			t.Count = old.Count
+			continue
+		}
+		left, right := s.Head, t.ID
+		if i == 1 {
+			left, right = right, left
+		}
+		n, e := gitRun(ctx, root, "", "rev-list", "--count", left+".."+right, "--")
+		if e == nil {
+			t.Count, _ = strconv.Atoi(n)
+		}
+	}
+	return s, ctx.Err()
+}
+
+type syncState struct {
+	snap   syncSnapshot
+	next   time.Time
+	busy   chan func()
+	cancel context.CancelFunc
+	label  string
+}
+
+func (a *app) syncVisible() bool {
+	return a.remote == nil && a.git.branch != "" && (a.gitView != nil || a.history != nil && a.history.file == "") && a.sidebarResults() == nil
+}
+func (a *app) syncHeight() int {
+	if a.syncVisible() && a.syncUI.snap.Root != "" {
+		return 48
+	}
+	return 0
+}
+func (a *app) syncTask(label string, work func(context.Context) (func(), error)) {
+	u := &a.syncUI
+	if u.busy != nil || a.gitJob != nil || a.saving != nil {
+		a.message("Wait for the current operation to finish")
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	ch := make(chan func(), 1)
+	u.busy, u.cancel, u.label = ch, cancel, label
+	a.paint = true
+	go func() {
+		defer cancel()
+		done, err := work(ctx)
+		ch <- func() {
+			if err != nil {
+				a.notify(iconWarning, err.Error())
+			} else if done != nil {
+				done()
+			}
+		}
+	}()
+}
+func (a *app) pollSync(now time.Time) {
+	u := &a.syncUI
+	if u.busy != nil {
+		select {
+		case done := <-u.busy:
+			u.busy = nil
+			u.cancel = nil
+			u.label = ""
+			a.paint = true
+			done()
+		default:
+		}
+		return
+	}
+	if !a.syncVisible() || !u.next.IsZero() && (!a.focused || now.Before(u.next)) || a.gitJob != nil || a.saving != nil {
+		return
+	}
+	root, old := a.root, u.snap
+	u.next = now.Add(10 * time.Second)
+	a.syncTask("", func(ctx context.Context) (func(), error) {
+		next, err := syncRead(ctx, root, old)
+		return func() {
+			u.snap = next
+			if old.Root != "" && !maps.Equal(old.Refs, next.Refs) && a.history != nil && a.inspection() == nil && a.history.graph == nil && a.history.file == "" {
+				a.loadHistory("")
+			}
+		}, err
+	})
+}
+func (a *app) syncBar(x, y int, click bool) bool {
+	h := a.syncHeight()
+	if h == 0 {
+		return false
+	}
+	row := a.searchRow()
+	top := row.y + row.h
+	if click && (y < top || y >= top+h) {
+		return false
+	}
+	u := &a.syncUI
+	s := u.snap
+	button := func(b box, label string, fn func()) {
+		if click {
+			if b.has(x, y) && u.busy == nil {
+				fn()
+			}
+			return
+		}
+		fg := a.blue
+		if b.has(a.mx, a.my) {
+			a.fill(b.x, b.y, b.w, b.h, a.border)
+			fg = a.fg
+		}
+		a.note(b.x+5, b.y+16, a.fitName(&a.small, label, b.w-7), fg)
+	}
+	if !click {
+		a.fill(0, top, a.Width-1, h, a.top)
+		a.fill(0, top+h-1, a.Width-1, 1, a.border)
+	}
+	w := (a.Width - 4) / 2
+	for i, t := range []syncTarget{s.Push, s.Pull} {
+		i, t := i, t
+		n := "–"
+		if t.Count >= 0 {
+			n = strconv.Itoa(t.Count)
+		}
+		label := []string{"↑", "↓"}[i] + n + "  " + t.name()
+		button(box{2 + w*i, top, w, 23}, label, func() { a.previewSync(s, t, i == 1, nil) })
+	}
+	if !click {
+		a.note(8, top+39, a.fitName(&a.small, s.Branch, a.Width-18), a.dim)
+	}
+	return true
+}
+
+func (a *app) previewSync(s syncSnapshot, t syncTarget, incoming bool, confirm func()) {
+	if t.ID == "" || s.Head == "" {
+		a.message("Choose a branch and fetch the remote first")
+		return
+	}
+	from, to := s.Head, t.ID
+	left, right := s.Branch, t.name()
+	if !incoming {
+		from, to = to, from
+		left, right = right, left
+	}
+	a.syncTask("Reading commits", func(ctx context.Context) (func(), error) {
+		list, err := gitRun(ctx, s.Root, "", "log", "--no-show-signature", "--format=%H %s", from+".."+to, "--")
+		return func() {
+			names := []string{"All changed files · " + left + " → " + right}
+			ids := []string{""}
+			for _, line := range strings.Split(list, "\n") {
+				id, msg, ok := strings.Cut(line, " ")
+				if ok && len(id) >= 7 {
+					names = append(names, id[:7]+"  "+msg)
+					ids = append(ids, id)
+				}
+			}
+			if confirm != nil {
+				names = append(names, fmt.Sprintf("Push %d commits to %s…", len(ids)-1, t.name()))
+			}
+			a.choices(left+" → "+right, names, func(i int) {
+				if i == len(ids) {
+					confirm()
+					return
+				}
+				if a.history == nil {
+					a.closeGitView()
+					a.history = &gitHistory{head: a.git.head, branch: a.git.branch, fromBlame: true, returnChanges: true}
+				}
+				if i == 0 {
+					a.compareHistory(historyRange{base: historyTarget{id: from, branch: left}, target: historyTarget{id: to, branch: right}}, "")
+				} else {
+					a.inspectCommit(ids[i], 0, "", 0)
+				}
+			})
+		}, err
+	})
+}

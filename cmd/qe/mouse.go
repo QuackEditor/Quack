@@ -569,6 +569,9 @@ func (a *app) mouse(e event) {
 		return
 	}
 	if x < a.Width {
+		if e.button == 1 && a.syncBar(x, y, true) {
+			return
+		}
 		if searchRow.has(x, y) {
 			if e.button != 1 {
 				return

@@ -1,29 +1,149 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="quack">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#1b1b18">
-    <title>Quack</title>
+    <meta name="theme-color" content="#17191f">
+    <meta name="description" content="Quack is a fast, lightweight, open-source code editor for Linux, macOS, Windows and BSD.">
+    <title>Quack — A tiny, lightning-fast code editor</title>
     <link rel="icon" href="assets/icons/quack/web/favicon.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" href="assets/icons/quack/web/apple-touch-icon.png">
-    <style>
-      body {
-        margin: 0;
-        min-height: 100vh;
-        min-height: 100dvh;
-        display: grid;
-        place-items: center;
-        background: #1b1b18;
-      }
-
-      img {
-        width: min(76vw, 160vh, 560px);
-        height: auto;
-      }
-    </style>
+    <link rel="preload" href="assets/fonts/nunito.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="style.css">
+    <script type="module" src="page.js"></script>
   </head>
   <body>
-    <img src="assets/icons/quack/in-app/wordmark.svg" width="1024" height="256" alt="Quack">
+    <main>
+      <canvas aria-hidden="true"></canvas>
+      <nav aria-label="Project and appearance">
+        <a href="https://github.com/quedit/quedit" aria-label="Editor source on GitHub">
+          <svg viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true">
+            <path d="M12 .7a11.6 11.6 0 0 0-3.66 22.61c.58.1.79-.25.79-.56v-2.16c-3.23.7-3.91-1.36-3.91-1.36-.53-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.71.08-.71 1.17.08 1.79 1.2 1.79 1.2 1.04 1.78 2.73 1.27 3.4.97.1-.75.41-1.26.74-1.55-2.58-.29-5.29-1.29-5.29-5.74 0-1.27.45-2.31 1.19-3.12-.12-.29-.51-1.47.11-3.07 0 0 .98-.31 3.19 1.19a11 11 0 0 1 5.82 0c2.21-1.5 3.19-1.19 3.19-1.19.63 1.6.23 2.78.12 3.07.74.81 1.19 1.85 1.19 3.12 0 4.46-2.72 5.44-5.3 5.73.42.36.79 1.07.79 2.16v3.16c0 .31.21.67.8.56A11.6 11.6 0 0 0 12 .7Z"/>
+          </svg>
+          <span>GitHub</span>
+        </a>
+        <button popovertarget="themes" aria-label="Pond settings" title="Pond settings">
+          <span class="swatch"></span>
+          <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div id="themes" popover>
+          <button data-theme="quack" aria-pressed="true"><span class="swatch"></span>Quack</button>
+          <button data-theme="monokai" aria-pressed="false"><span class="swatch"></span>Monokai</button>
+          <button data-theme="nord" aria-pressed="false"><span class="swatch"></span>Nord</button>
+          <button data-theme="daylight" aria-pressed="false"><span class="swatch"></span>Daylight</button>
+          <label><input id="animate" type="checkbox" checked>Animate pond</label>
+        </div>
+      </nav>
+
+      <div class="content">
+        <h1>
+          <button class="logo" title="Quack!" aria-label="Quack!">
+            <img src="assets/icons/quack/in-app/wordmark.svg" width="1024" height="256" alt="Quack">
+            <span aria-hidden="true">Quack!</span>
+          </button>
+        </h1>
+        <p class="tagline">A tiny, lightning&#8209;fast code editor.</p>
+        <p class="platforms">Free and open source for Linux, macOS, Windows and BSD.</p>
+
+        <div class="actions">
+          <button class="primary" id="download" aria-haspopup="dialog">
+            <svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v2a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-2"/></svg>
+            Download
+          </button>
+          <button id="watch" aria-haspopup="dialog">
+            <svg viewBox="0 0 24 24"><path d="M6 4.8c0-1.2 1.3-2 2.4-1.4l12 7.2c1 .6 1 2.2 0 2.8l-12 7.2c-1.1.6-2.4-.2-2.4-1.4Z"/></svg>
+            Watch tour
+          </button>
+        </div>
+
+        <section class="features" aria-label="Features">
+          <button data-info="Use your favorite keys everywhere, even in menus and search boxes.">
+            <svg viewBox="0 0 24 24"><rect x="1" y="5" width="22" height="14" rx="3"/><path d="M5 9h.1M9.5 9h.1M14 9h.1M18.5 9h.1M5 12h.1M9.5 12h.1M14 12h.1M18.5 12h.1M8 15h8"/></svg>
+            Vim &amp; Emacs
+          </button>
+          <button data-info="Browse history, compare branches, stage individual lines and commit right from the editor.">
+            <svg viewBox="0 0 24 24"><circle cx="6" cy="5" r="3"/><circle cx="18" cy="5" r="3"/><circle cx="6" cy="19" r="3"/><path d="M6 8v8M18 8c0 6-12 2-12 8"/></svg>
+            Git GUI
+          </button>
+          <button data-info="Put a cursor on every match, then edit them all in one go.">
+            <svg viewBox="0 0 24 24"><path d="M2 3l14 7-6 2-2 6ZM14 13l8 4-3 1-1 4Z"/></svg>
+            Multiple cursors
+          </button>
+          <button data-info="Search a whole project, including changes you haven’t saved yet. Jump straight to a file or function.">
+            <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+            Fast search
+          </button>
+          <button data-info="Catch errors as you type, jump to definitions and rename across files with optional language servers.">
+            <svg viewBox="0 0 24 24"><path d="m7 6-6 6 6 6m10-12 6 6-6 6m-3-15-4 18"/></svg>
+            Language tools
+          </button>
+          <button data-info="Open a folder on another machine over SSH. Browse, edit and save there while your drafts stay here.">
+            <svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m6 9 3 3-3 3m7 0h4"/></svg>
+            SSH
+          </button>
+          <button data-info="Close the window. Your tabs, scroll positions and unsaved edits come back when you reopen the project.">
+            <svg viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v5l3 2"/></svg>
+            Draft recovery
+          </button>
+          <button data-info="Start reading while the rest of the file loads in the background. Jump to a line or percentage.">
+            <svg viewBox="0 0 24 24"><path d="M5 5h14m-16 5h18M3 15h18M5 20h14M9 10v5"/></svg>
+            Large files
+          </button>
+          <button data-info="Fill in a snippet, record a sequence of edits or replay it later in any keyboard mode.">
+            <svg viewBox="0 0 24 24"><path d="m10 3 2.5 7.5L20 13l-7.5 2.5L10 23l-2.5-7.5L0 13l7.5-2.5ZM19 2v6m-3-3h6"/></svg>
+            Snippets &amp; macros
+          </button>
+          <button data-info="See the whole file and your Git changes at a glance. Drag to scroll without moving your cursor.">
+            <svg viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="3"/><path d="M8 6h5m-5 3h8m-8 3h6m-6 3h4m-4 3h7"/></svg>
+            Minimap
+          </button>
+          <button data-info="Open a binary file, find a sequence of bytes and edit it as hex or plain text.">
+            <svg viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7ZM7 10h10M7 14h10m-6-7-2 10m6-10-2 10"/></svg>
+            Hex editor
+          </button>
+          <button data-info="Choose Quack, Monokai, Nord or Daylight. Try them here with the color dots up top.">
+            <svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20c4 0 0-6 4-6h2a4 4 0 0 0 4-4A10 10 0 0 0 12 2Z"/><circle cx="7" cy="12" r="1"/><circle cx="11" cy="7" r="1"/><circle cx="16" cy="9" r="1"/></svg>
+            Themes
+          </button>
+        </section>
+      </div>
+    </main>
+    <div id="feature" role="tooltip" hidden></div>
+
+    <dialog id="tour" aria-label="36-second editor tour">
+      <form method="dialog"><button class="close" aria-label="Close tour">×</button></form>
+      <video src="assets/tour.mp4" poster="assets/tour.webp" controls playsinline preload="none" aria-label="Editor tour recorded in QuEdit"></video>
+    </dialog>
+
+    <dialog id="install" aria-labelledby="install-title">
+      <form method="dialog"><button class="close" aria-label="Close downloads">×</button></form>
+      <h2 id="install-title">Get Quack</h2>
+      <p>The current release still goes by <a href="https://github.com/quedit/quedit/releases/tag/v0.9.0">QuEdit 0.9.0</a>.</p>
+      <label class="picker">Choose your system
+        <select id="platform">
+          <option value="linux">Linux</option>
+          <option value="darwin">macOS</option>
+          <option value="windows">Windows</option>
+          <option value="freebsd">FreeBSD</option>
+          <option value="netbsd">NetBSD</option>
+          <option value="openbsd">OpenBSD</option>
+        </select>
+      </label>
+      <div id="package">
+        <p>With <a href="https://superarch.org/orz">orz</a>, run this in your terminal.</p>
+        <div class="command">
+          <code>orz install quedit</code>
+          <button id="copy" aria-live="polite">Copy</button>
+        </div>
+        <p>Then run <code>qe .</code> in your project folder.</p>
+        <h3>Or download it directly</h3>
+      </div>
+      <div class="builds">
+        <a class="primary" id="x64">Intel / AMD</a>
+        <a id="arm">ARM64</a>
+      </div>
+      <p id="steps"></p>
+      <a id="guide" href="https://github.com/quedit/quedit#downloads">Full install instructions ↗</a>
+    </dialog>
   </body>
 </html>

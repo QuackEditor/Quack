@@ -74,6 +74,16 @@ func (a *app) toggleHunk(h *gitHunk) {
 
 func (a *app) markerX() int { return a.codeX() - 8 }
 
+// A selected source row takes precedence over a marker on right-click.
+// Virtual diff rows and unselected markers keep their own actions.
+func (a *app) gutterPress(e event) (*gitHunk, bool) {
+	h, hit := a.gutterHit(e.x, e.y)
+	if hit && e.button == 3 && !a.selectionAt(e.x, e.y).empty() {
+		return nil, false
+	}
+	return h, hit
+}
+
 // A click on a deletion can land on either side of the line boundary.
 // Leave the number itself available for the usual full-line selection.
 func (a *app) gutterHit(x, y int) (*gitHunk, bool) {

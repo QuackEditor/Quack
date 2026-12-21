@@ -76,7 +76,7 @@ func (a *app) diffMouse(e event) bool {
 		return false
 	}
 	item := entry{name: g.name}
-	hit, virtual := a.gutterHit(e.x, e.y)
+	hit, virtual := a.gutterPress(e)
 	row := a.editorList().index(e.y)
 	if e.button == 3 && hit != nil && hit.added == 0 && hit.removed > 0 {
 		sel := newGitSelection()

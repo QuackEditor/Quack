@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -233,6 +234,62 @@ func TestEditorClipboardMenu(t *testing.T) {
 			t.Fatal("drag across clipboard actions changed the document")
 		}
 		press(a, "Escape", 0)
+	}
+}
+
+func TestGutterSelectionMenu(t *testing.T) {
+	a := scrollApp()
+	a.h = 480
+	d := a.doc()
+	d.root = tiny("before\nfirst line\n\nlast line\nafter\n")
+	d.saved = d.root
+	selection := cursor{d.root.start(3) + 4, d.root.start(1) + 3}
+	top := func(row int) int { return a.editorList().origin() + row*a.lh }
+	click := func(x, y int) {
+		a.mouse(event{kind: evDown, button: 3, x: x, y: y})
+		a.mouse(event{kind: evUp, button: 3, x: x, y: y})
+	}
+	for _, numbers := range []bool{true, false} {
+		a.prefs.LineNumbers = numbers
+		for _, y := range []int{top(1), top(2) + a.lh/2, top(4) - 1} {
+			d.set(selection)
+			click(a.Width+6, y)
+			if a.treeMenu == nil || a.treeMenu.doc != d || d.main() != selection {
+				t.Fatalf("gutter lost selection at y=%d, line numbers=%v", y, numbers)
+			}
+			press(a, "Escape", 0)
+		}
+	}
+	// A selection ending at column zero does not cover the next line.
+	d.set(cursor{d.root.start(1), d.root.start(4)})
+	click(a.Width+6, top(4))
+	if d.main() != point(d.root.start(4)) {
+		t.Fatal("gutter hit the exclusive endpoint")
+	}
+	press(a, "Escape", 0)
+	d.set(selection)
+	click(a.codeX()+17*a.cw, top(1))
+	if !d.main().empty() {
+		t.Fatal("blank space in the editor hit the selection")
+	}
+	press(a, "Escape", 0)
+
+	a.git.gitStatus = parseGitStatus("# branch.head main\x001 .M N... 1 1 1 h i file\x00", "")
+	a.toggleGitView()
+	a.changes = diffTracker{diffKey: a.diffKey(), gitDiff: gitDiff{hunks: []gitHunk{{line: 1, added: 1}, {line: 3, removed: 1}}}}
+	carets := []cursor{{d.root.start(1) + 1, d.root.start(1) + 4}, {d.root.start(3) + 4, d.root.start(3) + 1}}
+	d.carets = slices.Clone(carets)
+	for _, y := range []int{top(1) + a.lh/2, top(3) + 1} {
+		click(a.markerX(), y)
+		m := a.treeMenu
+		if m == nil || m.doc != d || m.git == nil || m.action(0).label != "Stage Selection" || !slices.Equal(d.carets, carets) {
+			t.Fatal("Git marker did not open the editor selection menu", y, d.carets)
+		}
+		press(a, "Escape", 0)
+	}
+	click(a.markerX(), top(3)-1)
+	if a.treeMenu == nil || a.treeMenu.action(0).label != "Stage Deletion" {
+		t.Fatal("unselected deletion marker lost its menu")
 	}
 }
 

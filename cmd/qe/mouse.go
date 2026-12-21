@@ -157,10 +157,14 @@ func (a *app) textLineAt(x, y int) (line, top int, ok bool) {
 	return line, s.origin() + row*a.lh, true
 }
 
-// Include both insertion points that can end a drag. Use the painted
-// columns so blank space beyond a short line doesn't hit its selection.
+// In the gutter the whole row targets the selection beside it. In the
+// text pane only the painted columns and drag endpoints are hits.
 func (a *app) selectionAt(x, y int) cursor {
-	line, _, ok := a.textLineAt(x, y)
+	if x <= a.Width+splitGrab {
+		return cursor{}
+	}
+	left := a.codeX()
+	line, _, ok := a.textLineAt(max(x, left), y)
 	if !ok {
 		return cursor{}
 	}
@@ -169,7 +173,7 @@ func (a *app) selectionAt(x, y int) cursor {
 	col := a.columnAt(x)
 	for _, c := range d.visibleCursors(start, end) {
 		span := d.root.selectedCells(c, start, end, d.indent.size())
-		if span.left < span.right && col >= span.left && col <= span.right {
+		if span.left < span.right && (x < left || col >= span.left && col <= span.right) {
 			return c
 		}
 	}
@@ -662,7 +666,7 @@ func (a *app) mouse(e event) {
 	case outsideEditor, editorHexHeader:
 		return
 	}
-	if h, handled := a.gutterHit(x, y); handled {
+	if h, handled := a.gutterPress(e); handled {
 		if e.button == 1 && h != nil {
 			a.link.hunk = h
 			a.link.restore = a.restoreButton(x, y)

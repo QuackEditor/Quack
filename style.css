@@ -148,7 +148,7 @@ nav [popovertarget] svg { width: 16px }
   margin: 0;
   padding: 6px;
 }
-#themes button, #themes label {
+#themes button {
   display: flex;
   justify-content: flex-start;
   align-items: center;
@@ -159,8 +159,6 @@ nav [popovertarget] svg { width: 16px }
   font-size: 15px;
 }
 #themes button:hover, #themes button[aria-pressed=true], nav [popovertarget]:hover { background: var(--wash) }
-#themes label { margin-top: 6px; border-top: 1px solid var(--line); font-weight: 650 }
-#animate { accent-color: var(--blue); width: 17px; height: 17px; margin: 0 0 0 8px }
 
 .content { width: min(100%, 790px); min-width: 0; text-align: center }
 h1 { margin: 0; line-height: 0 }

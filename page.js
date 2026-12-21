@@ -4,20 +4,14 @@ const $ = selector => document.querySelector(selector)
 const logo = $('.logo')
 const pond = startPond($('canvas'), logo)
 const motion = matchMedia('(prefers-reduced-motion: reduce)')
-const animate = $('#animate')
 const video = $('video')
 
 function syncPond() {
-  pond.pause(!animate.checked || !!$('dialog[open]'))
+  pond.pause(motion.matches || !!$('dialog[open]'))
 }
 
-function motionPreference() {
-  animate.checked = !motion.matches
-  syncPond()
-}
-motion.addEventListener('change', motionPreference)
-motionPreference()
-animate.addEventListener('change', syncPond)
+motion.addEventListener('change', syncPond)
+syncPond()
 
 for (const theme of document.querySelectorAll('#themes button')) {
   theme.addEventListener('click', () => {
@@ -31,7 +25,7 @@ for (const theme of document.querySelectorAll('#themes button')) {
 }
 
 logo.addEventListener('click', () => {
-  const bounce = animate.checked && !motion.matches
+  const bounce = !motion.matches
   if (bounce) {
     $('.logo img').animate([
       { transform: 'scale(1.05, .91)' },

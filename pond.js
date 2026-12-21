@@ -11,7 +11,7 @@ const pads = [
 ]
 const dots = [[65, 139], [83, 130], [55, 150], [312, 73], [327, 71], [419, 9], [446, 30]]
 const bank = () => ({ pads: pads.map(offset), dots: dots.map(offset), flower: offset() })
-const dragon = (x, y, heading) => ({ x, y, heading, speed: 30, turn: 0, boost: 0, remaining: 0 })
+const dragon = (x, y, heading) => ({ x, y, heading, speed: 30, turn: 0, remaining: 0 })
 
 export function startPond(canvas, logo) {
   const ctx = canvas.getContext('2d')
@@ -20,11 +20,11 @@ export function startPond(canvas, logo) {
   const above = dragon(.68, .55, -.25)
   const left = dragon(.46, .62, -.9)
   const right = dragon(.54, .38, 2.4)
-  const pointer = { x: 0, y: 0, inside: false }
+  const pointer = { x: 0, y: 0, inside: false, moved: 0 }
   const splashes = []
   let w, h, scale, lowerScale, cx, cy, rx, ry, colors, gap
   let top, bottom, air, depth, side
-  let time = 0, dt = 0, driftGain = 0, flightGain = 0, until = 0
+  let time = 0, dt = 0, driftGain = 0, flightGain = 0
   let frame = 0, next = 0, lastFrame = 0, visible = true, paused = false
   let lastX = 0, lastY = 0, wakeX = 0, wakeY = 0
 
@@ -47,7 +47,7 @@ export function startPond(canvas, logo) {
     repaint()
   }
 
-  // Keep the wings inside the visible water, even on a short, scrolled page.
+  // Leave room for the wings on a normal glide, even on a short, scrolled page.
   function lane(f, x, y, width, height, size) {
     const s = min(size, width / 145, height / 145)
     const inset = 36 * s
@@ -161,48 +161,49 @@ export function startPond(canvas, logo) {
     }
   }
 
-  // Bank toward open water at the edges. Close pursuit speeds up the whole arc.
-  function glide(f, settling) {
+  function glide(f) {
     const lane = f.lane, s = lane.s
-    const x = lane.x + f.x * lane.w, y = lane.y + f.y * lane.h
-    const dx = (x - pointer.x) / s, dy = (y - pointer.y) / s
-    const near = pointer.inside ? clamp((120 - hypot(dx, dy)) / 95, 0, 1) : 0
-    const dodge = near * clamp((cos(f.heading) * dy - sin(f.heading) * dx) / 32, -1, 1)
-    f.boost += (near - f.boost) * driftGain
-    const step = dt * (1 + 4.5 * f.boost)
-    f.remaining -= step
+    const ux = cos(f.heading), uy = sin(f.heading)
+    f.remaining -= dt
     if (f.remaining <= 0) {
       f.remaining = 1.3 + 2.4 * random()
       f.pace = 16 + 28 * random()
       f.bank = sign(f.turn) * (.15 + .95 * random()) * (random() < .8 ? -1 : 1)
     }
-    let turn = f.bank + dodge, speed = f.pace
-    // Look ahead through the turn so a normal glide doesn't hit the boundary.
-    const aheadX = f.x + cos(f.heading) * 29 * s / lane.w
-    const aheadY = f.y + sin(f.heading) * 29 * s / lane.h
-    if (aheadX < .08 || aheadX > .92 || aheadY < .08 || aheadY > .92 || settling) {
-      let tx = clamp((.5 - f.x) * lane.w, -80 * s, 80 * s)
-      const ty = (.5 - f.y) * lane.h
-      speed = 28
-      if (settling) {
-        tx = 32 * s * sign(f.x < .16 || f.x > .87 ? .5 - f.x : cos(f.heading))
-        speed = min(45, 13 + .65 * abs(ty) / s)
-      }
-      const target = Math.atan2(ty, tx) - f.heading
-      turn = 2.5 * Math.atan2(sin(target), cos(target))
+    let turn = f.bank, speed = f.pace
+    // Bank ahead of the edge. After a long chase, ease down to cruising speed on approach.
+    const width = lane.w / s, height = lane.h / s
+    const aheadX = f.x + ux * 29 / width, aheadY = f.y + uy * 29 / height
+    const outside = max(0, -f.x * width, (f.x - 1) * width, -f.y * height, (f.y - 1) * height)
+    if (outside || aheadX < .08 || aheadX > .92 || aheadY < .08 || aheadY > .92) {
+      const tx = clamp((.5 - f.x) * width, -80 - outside, 80 + outside)
+      const ty = (.5 - f.y) * height
+      const angle = Math.atan2(ux * ty - uy * tx, ux * tx + uy * ty)
+      turn = clamp(2.5 * angle, -2.2, 2.2)
+      speed = 28 + min(170, 1.5 * outside) * max(0, cos(angle))
     }
-    f.turn += (clamp(turn, -2.2, 2.2) - f.turn) * (1 - exp(-6 * step))
-    f.speed += (speed - f.speed) * (1 - exp(-2 * step))
-    const angle = f.turn * step
-    const distance = f.speed * s * step
-    f.x = clamp(f.x + cos(f.heading + angle / 2) * distance / lane.w, 0, 1)
-    f.y = clamp(f.y + sin(f.heading + angle / 2) * distance / lane.h, 0, 1)
+
+    // A close chase takes priority over the lane. Steer through the turn even offscreen.
+    if (pointer.inside) {
+      const dx = (lane.x - pointer.x) / s + f.x * width
+      const dy = (lane.y - pointer.y) / s + f.y * height
+      const near = clamp((120 - hypot(dx, dy)) / 95, 0, 1)
+      const away = Math.atan2(ux * dy - uy * dx, ux * dx + uy * dy + 12)
+      turn += (clamp(4 * away, -4, 4) - turn) * near
+      speed += (200 - speed) * near
+    }
+    f.turn += (turn - f.turn) * driftGain
+    f.speed += (speed - f.speed) * driftGain
+    const angle = f.turn * dt
+    const distance = f.speed * dt
+    f.x += cos(f.heading + angle / 2) * distance / width
+    f.y += sin(f.heading + angle / 2) * distance / height
     f.heading += angle
   }
 
-  function dragonfly(f, t, settling) {
+  function dragonfly(f, t) {
     const { x, y, w, h, s } = f.lane
-    if (dt) glide(f, settling)
+    if (dt) glide(f)
     ctx.save()
     ctx.translate(x + f.x * w, y + f.y * h)
     ctx.scale(s, s)
@@ -282,8 +283,9 @@ export function startPond(canvas, logo) {
     ctx.globalAlpha = 1
   }
 
-  function draw(delta, settling = false) {
-    if (settling) pointer.inside = false
+  function draw(delta) {
+    // Let the insects return home when the mouse stops, even if it rests at an edge.
+    if (time - pointer.moved > 1.5) pointer.inside = false
     dt = delta
     driftGain = 1 - exp(-7 * dt)
     flightGain = 1 - exp(-13 * dt)
@@ -313,9 +315,9 @@ export function startPond(canvas, logo) {
     drawBank(lower, w, h, -lowerScale, t + 4)
     pad(corner[0], 23 * scale, h - 22 * scale, 62 * scale, -.6 + .1 * sin(.35 * t), 2)
     pad(corner[1], (84 + 4 * cos(.4 * t)) * scale, h + 23 * scale, 65 * scale, 2)
-    dragonfly(above, t, settling)
-    dragonfly(left, t + 1.1, settling)
-    dragonfly(right, t + 2.6, settling)
+    dragonfly(above, t)
+    dragonfly(left, t + 1.1)
+    dragonfly(right, t + 2.6)
     firefly(flies[0], .38 * w, top + .66 * air, 0, top, w, top + air, t)
     firefly(flies[1], .85 * w, top + .68 * air, 0, top + min(80, air * .6), w, top + air, t + 7)
     firefly(flies[2], .14 * w, bottom - .64 * depth, 0, bottom - depth, w, bottom, t + 3)
@@ -331,11 +333,11 @@ export function startPond(canvas, logo) {
     }
   }
 
-  // Advance from fixed deadlines, skipping missed frames. Stop entirely at idle.
+  // Advance from fixed deadlines, skipping missed frames.
   const interval = 1000 / 60
   function tick(now) {
     frame = 0
-    if (now >= until || !visible || document.hidden || paused) {
+    if (!visible || document.hidden || paused) {
       next = 0
       return
     }
@@ -347,14 +349,13 @@ export function startPond(canvas, logo) {
       const steps = 1 + Math.floor((now + .5 - next) / interval)
       next += steps * interval
       // Use elapsed time on uneven refresh rates and limit jumps after a stall.
-      draw(min(1 / 30, (now - lastFrame) / 1000), until - now < 4000)
+      draw(min(1 / 30, (now - lastFrame) / 1000))
       lastFrame = now
     }
     frame = requestAnimationFrame(tick)
   }
 
   function wake() {
-    until = performance.now() + 15000
     if (!frame && visible && !document.hidden && !paused) {
       frame = requestAnimationFrame(tick)
     }
@@ -369,7 +370,7 @@ export function startPond(canvas, logo) {
       lastY = pointer.y
     }
     pointer.inside = true
-    wake()
+    pointer.moved = time
   }
 
   const pond = canvas.parentElement
@@ -382,7 +383,6 @@ export function startPond(canvas, logo) {
     }
   })
   pond.addEventListener('pointerleave', () => { pointer.inside = false })
-  window.addEventListener('keydown', wake)
   function updateViewport() {
     layoutFlights()
     if (paused) draw(0)

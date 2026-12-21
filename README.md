@@ -93,6 +93,7 @@ These shortcuts use **Regular** mode.
 - ✍️ Add cursors with `Alt+click` or `Ctrl+D`, select a column with `Alt+Shift+drag` or split selected lines with `Ctrl+Shift+L`. There’s no fixed cursor limit. Undo a selection change with `Ctrl+Shift+U`.
 - 🧩 Complete a word with `Ctrl+Space` or press Tab to move through [snippet fields](docs/guide.md#symbols-snippets-and-macros). Record a macro once and replay it in any keyboard mode.
 - 🗂️ Click the [change count beside the branch](docs/guide.md#status-bar) or press `Ctrl+Shift+G` to see changed files in the tree. Jump between them with `F8` and `Shift+F8`.
+- 🌿 [Manage branches and sync remotes](docs/guide.md#sync-branches-and-remotes). Inspect incoming and outgoing changes, resolve conflicts in three panes and recover staged edits and unsaved drafts after Pull.
 - 🔀 [Compare a draft](docs/guide.md#comparing-text) with its last save, another file or an open tab. [Restore one Git change](docs/guide.md#git-changes-in-the-gutter) from the last commit or staging area without touching the saved file or index.
 - 📌 Pin tabs, find unsaved drafts and switch between source and test files from the [command palette](docs/guide.md#palette-commands).
 - 🌐 Choose **Open remote** or run `qe ssh://dev@example.com/home/dev/app` to browse, search, edit and save [files over SSH](docs/guide.md#remote-folders-over-ssh). Drafts stay on your machine.
@@ -117,7 +118,7 @@ These shortcuts use **Regular** mode.
 
 [What’s new in v0.9.0](https://github.com/quedit/quedit/releases/tag/v0.9.0) · [SHA-256 checksums](https://github.com/quedit/quedit/releases/download/v0.9.0/SHA256SUMS)
 
-QuEdit needs OpenGL 3.3 and a [system monospace font](docs/guide.md#scaling-and-fonts). Install Git for change markers and inline diffs.
+QuEdit needs OpenGL 3.3 and a [system monospace font](docs/guide.md#scaling-and-fonts). Install Git for change markers, diffs, history and remote sync.
 
 On Linux and BSD, **Open folder** uses Zenity or KDialog when available and falls back to the system picker through the XDG desktop portal. For **Open remote**, set up [OpenSSH key access](docs/guide.md#remote-folders-over-ssh) on your machine. The remote Unix host needs Python 3.8 or newer.
 

@@ -492,6 +492,54 @@ Right-click in a local working file or open the command palette. **Toggle Curren
 
 New or modified draft lines show **Uncommitted**. Click a committed annotation to inspect the original file and line in the commit that changed it. Press **Esc** to return to your draft. Blame supports text files up to 32 MiB.
 
+## Sync branches and remotes
+
+Open a local Git project and click the branch name for **History**, or press **Ctrl+Shift+G** for **Git Changes**. Both sidebars show sync controls. On narrow sidebars, open **More** for Pull and Push. Projects opened as SSH folders use a separate file service. For Git sync, open a local clone, which can use an SSH or HTTPS remote.
+
+| Control | What it does |
+| --- | --- |
+| **↑** | Inspect outgoing commits and changes since the split with the Push destination. |
+| **↓** | Inspect incoming commits and changes since the split with the Pull upstream. |
+| **Fetch** | Update the locally known branches of one remote or all remotes. Leave your files in place. |
+| **Pull** | Fetch the selected upstream and integrate its commits into the current branch. |
+| **Push** | Review commits and the destination, then confirm publication. |
+| **More** | Manage local branches, remotes, tracking, publishing and remote deletion. |
+
+The counts use locally known commits. A dash means QuEdit cannot calculate a count yet. **Git auto-fetch** starts off. Enable it in Settings and set **Fetch interval** in minutes. The default is five minutes. Automatic fetches run while the project has focus. If a background fetch fails, check the connection and use a manual Fetch to retry.
+
+### Manage branches
+
+Right-click a commit or branch in History and choose **Create Branch Here**. Enter a name, then use **Checkout** separately if you want to switch. Right-click a local branch to rename or delete it. Renaming a local branch leaves its name on the server unchanged. Git protects branches in use by another worktree.
+
+Deleting an unmerged branch can leave commits without a branch name. Review the commits missing from the current branch first. Force deletion requires typing the name. **Delete Remote Branch** is a separate action. Select the remote and branch, review the target and type the branch name to confirm. The local branch remains.
+
+### Configure remotes and publish
+
+Use **More → Manage Remotes** to add, edit, rename or remove a remote. Removing a remote disconnects this repository from it. The server repository remains intact. Keep tokens and passwords out of URLs.
+
+Fetch the branches first. Use **Set Pull Upstream** to choose where updates come from. Use **Set Push Destination** to send work elsewhere. For example, pull from `upstream/main` and push to `origin/topic`. QuEdit stores the Push remote in Git's branch configuration and the destination branch in `branch.<name>.queditPushBranch`. Other clients may use a different Push branch.
+
+For a new branch, choose **Publish Branch**, select the destination and choose whether to set an upstream. Confirm the outgoing preview. If another client updates the destination after review, fetch and compare again. **Force Push with Lease** can remove commits from the server branch. Review both sides and type the destination branch name. QuEdit checks the server against the exact commit you reviewed, even if a background fetch ran afterward.
+
+Manual transfers use your Git credential helper and SSH agent. QuEdit can also ask for a username, token or key passphrase. Secret input is masked and excluded from project sessions. Use **Escape** to cancel a prompt. Verify new SSH hosts using your usual SSH client. If Push stops before confirmation, choose **More → Check Push** to read the server branch without resending the update. QuEdit compares it with the original and requested commits. Fetch the destination to refresh local counts and inspect its history. If publishing was interrupted, check the upstream setting too.
+
+### Pull and protect local work
+
+Pull advances the branch immediately when a fast-forward is safe. Unrelated edits remain in place. When both sides have new commits, choose **Merge** to join the histories or **Rebase** to replay your local commits with new IDs. A clean merge commits automatically. Select **Review before committing merge** to inspect the staged result and edit the merge message first.
+
+**Stash & Pull** sets local work aside when needed. Choose whether to keep affected drafts unsaved or save them first. Save drafts over 64 MiB before stashing. Select the untracked files to include. QuEdit preselects paths the update would overwrite. An unchecked collision stops the update. Move any blocking ignored files yourself. If a second QuEdit window has unsaved work in the same working tree, protect that work there before retrying.
+
+### Resolve and resume
+
+Choose **Resolve / Resume** in the sidebar. QuEdit lists conflicts across the repository. Files outside an open subfolder appear in the same window. Choose a file to see both sources above the editable result. **Use left**, **Use right** and **Both** replace a marked block. Edit the result directly or use **Next** to find another block.
+
+- **Save** writes a merge result without staging it. **Mark resolved** or **Ctrl+Enter** saves and stages it. **Back** preserves unfinished work.
+- Choose a whole version for a binary file, accept a deletion or keep the edited file. For a conflicting rename, choose the destination or keep both paths. Resolve submodule revisions externally and refresh.
+- Choose **Continue** after resolving every file. The sidebar shows which rebase step is active. A later commit may need another decision. **Abort** abandons the current integration and its conflict resolutions.
+- After integration or abort, QuEdit restores staged changes, saved edits and unsaved drafts separately. A file can need more than one decision. If an incoming tracked file occupies a stashed untracked path, restore your copy beside it or merge the text as an unstaged edit.
+
+After closing the editor, reopen the same project and use the sidebar to resume. QuEdit checks the operation against Git. It stores the original file versions and unfinished results privately under `qe/git-sync` in the [state directory](#drafts-and-recovery). Recovery files can contain source text and unsaved edits. If you finished the merge or rebase in a terminal, use **Save a copy** to keep an unfinished result before restoring local work. If a restored file or staged version has changed since the last checkpoint, QuEdit stops. Keep the backup and stash while reviewing those changes. If you made a newer stash during the operation, QuEdit leaves both stashes in place. A conflict during restoration can occur after the branch has already updated. Resume the local work instead of repeating Pull.
+
 ## Stage and commit changes
 
 **UNSTAGED** shows changes in the open folder. **STAGED** shows everything ready to commit in the repository, including changes staged in a terminal or outside the open folder. Each tree scrolls independently. Click its heading to collapse or expand it. The staged tree grows upward from the commit field to at most half the available height.

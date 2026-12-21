@@ -156,7 +156,7 @@ type sidebarPane struct {
 	first int
 }
 
-const gitHeaderHeight = 28
+const gitHeaderHeight = 22
 
 func (a *app) sidebarStride() int {
 	size := a.prefs.FontSize

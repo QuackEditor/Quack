@@ -152,31 +152,42 @@ func (a *app) sidebar() {
 
 func (a *app) drawGitHeader(p sidebarPane, hover bool) {
 	e := a.entries[p.first-1]
-	title, count, tint := "UNSTAGED", a.git.workCount, a.gitChanged
+	title, count, color, icon := "UNSTAGED", a.git.workCount, a.gitChanged, iconGitDiff
 	if e.staged {
-		title, count, tint = "STAGED", len(a.git.staged), a.gitNew
+		title, count, color, icon = "STAGED", len(a.git.staged), a.gitNew, iconBranch
 	}
 	a.clip = box{0, p.header, a.Width - 1, p.inset}
-	bg := a.pane.mix(tint, 25)
+	bg := a.top
 	if hover && a.clip.has(a.mx, a.my) {
 		bg = bg.mix(a.fg, 14)
 	}
 	a.fill(0, p.header, a.Width, p.inset, bg)
 	if e.staged {
-		a.fill(0, p.header, a.Width, 1, a.border.mix(a.fg, 32))
+		a.fill(0, p.header, a.Width, 1, a.thumb)
 	}
 	if a.focus == "tree" && a.treeSelect == p.first-1 {
 		a.fill(0, p.header, 2, p.inset, a.blue)
 	}
 	mid := p.header + p.inset/2
-	icon := iconRight
-	if a.expanded(e) {
-		icon = iconDown
+	if a.gitHeader.Face == nil {
+		a.gitHeader = newFace(a.systemFonts.sans, a.px(11))
 	}
-	a.icon(icon, 19, mid, a.dim)
-	a.note(34, mid+4, title, a.fg)
+	font := &a.gitHeader
 	n := strconv.Itoa(count)
-	a.note(a.Width-21-a.width(&a.small, n)/2, mid+4, n, a.dim)
+	x, right := 34, a.Width-30-a.width(font, n)
+	// Give the label and count priority on narrow sidebars.
+	if x+a.width(font, title)+6 <= right {
+		a.icon(icon, 19, mid, a.dim)
+	} else {
+		x = 12
+	}
+	end := a.label(font, x, mid+4, title, a.fg)
+	a.label(font, min(end+12, right), mid+4, n, color)
+	chevron := iconRight
+	if a.expanded(e) {
+		chevron = iconDown
+	}
+	a.icon(chevron, a.Width-17, mid, a.dim)
 }
 
 func (a *app) drawSidebarPane(p sidebarPane) {

@@ -52,6 +52,7 @@ type painter struct {
 	penX, penY, nextY          int
 	code, ui, small, heading   face
 	files, italic, dialogTitle face
+	gitHeader                  face
 	hoverFonts                 *hoverFonts
 	fileBaseline, fileLine     int
 	monoName                   string
@@ -97,9 +98,11 @@ func (a *app) fonts() {
 		p.small.Close()
 		p.heading.Close()
 		p.releaseHoverFonts()
-		if p.dialogTitle.Face != nil {
-			p.dialogTitle.Close()
-			p.dialogTitle = face{}
+		for _, f := range []*face{&p.dialogTitle, &p.gitHeader} {
+			if f.Face != nil {
+				f.Close()
+				*f = face{}
+			}
 		}
 	}
 	p.textRuns.close()
@@ -138,6 +141,7 @@ func (p *painter) resetAtlas() {
 	clear(p.small.glyphs)
 	clear(p.heading.glyphs)
 	clear(p.dialogTitle.glyphs)
+	clear(p.gitHeader.glyphs)
 	clear(p.operators)
 	clear(p.emojis)
 	clear(p.icons[:])

@@ -108,6 +108,16 @@ for (const dialog of document.querySelectorAll('dialog')) {
   })
   dialog.addEventListener('close', syncPond)
 }
+const playTour = $('#play-tour')
+function startVideo() {
+  video.play().catch(error => {
+    // Direct links can open without a user gesture.
+    if (error.name === 'NotAllowedError' && $('#tour').open) playTour.hidden = false
+  })
+}
+playTour.addEventListener('click', startVideo)
+video.addEventListener('play', () => { playTour.hidden = true })
+
 function openTour() {
   $('#tour').showModal()
   syncPond()
@@ -115,11 +125,12 @@ function openTour() {
     video.poster = video.dataset.poster
     video.src = video.dataset.src
   }
-  video.play().catch(() => { /* Keep native controls available if playback requires a second tap. */ })
+  startVideo()
 }
 $('#watch').addEventListener('click', openTour)
 if (location.hash === '#tour') openTour()
 $('#tour').addEventListener('close', () => {
+  playTour.hidden = true
   video.pause()
   if (location.hash === '#tour') history.replaceState(null, '', location.pathname + location.search)
 })

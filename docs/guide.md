@@ -120,6 +120,8 @@ Clicking a file in the tree or search results uses a single preview tab with an 
 
 Right-click a tab to pin, unpin or close it. The palette also offers **Pin or Unpin Tab**. Pinned tabs stay open when you preview another file. A pin replaces the × on each pinned tab. Click the pin to unpin the tab and restore the close button.
 
+Choose **Reveal file in tree** to expand the folders and select the file for the tab you right-clicked. The active tab stays open and selected.
+
 **Close tabs to the right** and **Close all other tabs** work from the tab you right-clicked. Both keep pinned tabs, drafts, conflicts and files still saving.
 
 Right-click a tab or empty space on the tab bar and choose **Reopen closed tab** to return to the last tab you closed.

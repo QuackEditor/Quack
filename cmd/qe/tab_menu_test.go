@@ -1,6 +1,10 @@
 package main
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
 
 func tabContext(t *testing.T, a *app, x int) *treeMenu {
 	t.Helper()
@@ -30,12 +34,12 @@ func TestTabMenuBackgroundTab(t *testing.T) {
 	target.Preview = true
 	x := a.tabs[1].closeBox().x + 10
 	m := tabContext(t, a, x)
-	want := []string{"Pin tab", "Close tab", "Close tabs to the right", "Close all other tabs", "Reopen closed tab"}
+	want := []string{"Pin tab", "Reveal file in tree", "Close tab", "Close tabs to the right", "Close all other tabs", "Reopen closed tab"}
 	if m.tab != target || a.current() != active || m.count() != len(want) {
 		t.Fatal("right click changed selection or targeted the wrong tab")
 	}
 	for i, label := range want {
-		if m.action(i).label != label || m.divider(i) != (i == 1 || i == 4) {
+		if m.action(i).label != label || m.divider(i) != (i == 2 || i == 5) {
 			t.Fatal("wrong menu grouping", i, m.action(i))
 		}
 	}
@@ -57,7 +61,7 @@ func TestTabMenuBackgroundTab(t *testing.T) {
 	}
 	target.doc.set(point(5))
 	tabContext(t, a, x)
-	clickTabAction(t, a, 1)
+	clickTabAction(t, a, 2)
 	if a.current() != active || len(a.Tabs) != 3 || a.Tabs[1].Name != "c.go" {
 		t.Fatal("closed the wrong tab")
 	}
@@ -72,31 +76,51 @@ func TestTabMenuBackgroundTab(t *testing.T) {
 	}
 }
 
+func TestTabMenuRevealFile(t *testing.T) {
+	a := tabApp(t, 520)
+	active := a.current()
+	name := filepath.Join("src", "b.go")
+	must(t, os.Mkdir(filepath.Join(a.root, "src"), 0700))
+	must(t, os.WriteFile(filepath.Join(a.root, name), []byte("package src\n"), 0600))
+	a.openMode(name, false)
+	a.activate(0)
+	a.layoutTabs(520)
+	a.search.set("query")
+	tabContext(t, a, a.tabs[4].x+40)
+	clickTabAction(t, a, 1)
+	if a.treeMenu != nil || a.current() != active || a.searchMode() || a.focus != "tree" {
+		t.Fatal("revealing a background tab should focus the tree without changing the active file")
+	}
+	if !a.Expanded["src"] || a.treeSelect < 0 || a.entries[a.treeSelect].name != name {
+		t.Fatal("expected the nested file, not the identically named root file")
+	}
+}
+
 func TestTabMenuCloseGroups(t *testing.T) {
 	a := tabApp(t, 500)
 	target := a.Tabs[1]
 	a.activate(3)
 	tabContext(t, a, a.tabs[1].x+40)
-	clickTabAction(t, a, 2)
+	clickTabAction(t, a, 3)
 	if len(a.Tabs) != 2 || a.Tabs[0].Name != "a.go" || a.current() != target || len(a.nav.closed) != 2 {
 		t.Fatal("close right should keep the clicked tab and everything to its left")
 	}
 	a.layoutTabs(500)
 	m := tabContext(t, a, a.tabs[1].x+40)
-	if !m.disabled(2) || m.disabled(3) || m.disabled(4) {
+	if !m.disabled(3) || m.disabled(4) || m.disabled(5) {
 		t.Fatal("wrong actions available on the last tab")
 	}
-	clickTabAction(t, a, 2)
+	clickTabAction(t, a, 3)
 	if a.treeMenu != m || len(a.Tabs) != 2 {
 		t.Fatal("disabled action accepted a click")
 	}
-	clickTabAction(t, a, 4)
+	clickTabAction(t, a, 5)
 	if a.activeName() != "d.go" {
 		t.Fatal("bulk close did not preserve reopen history")
 	}
 	a.layoutTabs(500)
 	tabContext(t, a, a.tabs[1].x+40)
-	clickTabAction(t, a, 3)
+	clickTabAction(t, a, 4)
 	if len(a.Tabs) != 1 || a.current() != target || a.Active != 0 {
 		t.Fatal("close others should keep the clicked tab")
 	}
@@ -108,13 +132,13 @@ func TestTabMenuProtectedTabs(t *testing.T) {
 	a.typed("draft")
 	pinned.Pinned = true
 	tabContext(t, a, a.tabs[1].x+40)
-	clickTabAction(t, a, 3)
+	clickTabAction(t, a, 4)
 	if len(a.Tabs) != 3 || a.current() != draft || a.Tabs[1] != target || a.Tabs[2] != pinned {
 		t.Fatal("bulk close lost a draft, pin or target")
 	}
 	a.layoutTabs(500)
 	tabContext(t, a, a.tabs[0].x+40)
-	clickTabAction(t, a, 1)
+	clickTabAction(t, a, 2)
 	if a.dialog != "close" || !draft.dirty() || a.treeMenu != nil {
 		t.Fatal("direct close should prompt for unsaved changes")
 	}
@@ -122,6 +146,11 @@ func TestTabMenuProtectedTabs(t *testing.T) {
 
 func TestTabMenuShortcuts(t *testing.T) {
 	a := tabApp(t, 500)
+	tabContext(t, a, a.tabs[2].x+40)
+	a.key(event{ctrl: true, shift: true, key: "E"})
+	if a.treeMenu != nil || a.focus != "tree" || a.treeSelect < 0 || a.entries[a.treeSelect].name != "c.go" || a.activeName() != "a.go" {
+		t.Fatal("reveal shortcut should apply to the menu target")
+	}
 	tabContext(t, a, a.tabs[2].x+40)
 	a.key(event{ctrl: true, key: "W"})
 	if a.treeMenu != nil || len(a.Tabs) != 3 || a.activeName() != "a.go" || a.Tabs[2].Name != "d.go" {
@@ -146,7 +175,7 @@ func TestTabMenuEmptyAndStale(t *testing.T) {
 	a = tabApp(t, 500)
 	tabContext(t, a, a.tabs[1].x+40)
 	a.removeTab(1, false)
-	clickTabAction(t, a, 3)
+	clickTabAction(t, a, 4)
 	if a.treeMenu != nil || len(a.Tabs) != 3 || a.Tabs[1].Name != "c.go" {
 		t.Fatal("stale menu acted on a replacement tab")
 	}

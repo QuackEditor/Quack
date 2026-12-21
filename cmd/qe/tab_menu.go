@@ -21,6 +21,7 @@ func (a *app) openTabMenu(x, y int) {
 		others := right || slices.ContainsFunc(a.Tabs[:area.idx], a.canCloseSaved)
 		m.tabs = []tabMenuAction{
 			{treeAction{"pinTab", pin, iconPin}, "", false},
+			{treeAction{"revealFile", "Reveal file in tree", iconFolder}, "Ctrl+Shift+E", false},
 			{treeAction{"closeTab", "Close tab", iconClose}, "Ctrl+W", a.busy(m.tab)},
 			{treeAction{"closeRight", "Close tabs to the right", iconCloseRight}, "", !right},
 			{treeAction{"closeOthers", "Close all other tabs", iconCloseOthers}, "", !others},
@@ -45,6 +46,8 @@ func (a *app) chooseTabAction(target *tab, mode string) {
 	switch mode {
 	case "pinTab":
 		a.pinTab(target)
+	case "revealFile":
+		a.revealEntry(target.Name)
 	case "closeTab":
 		a.removeTab(i, false)
 	case "closeRight":

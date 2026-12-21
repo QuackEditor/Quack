@@ -165,6 +165,7 @@ Closing an edited tab prompts you to save, discard or cancel. Enter saves by def
 | Repeat the last Find, even after closing it | F3 or Shift+F3 |
 | Next or previous project result | F4 or Shift+F4 |
 | Toggle Git changes in the file tree | Ctrl+Shift+G |
+| Search Git history with the graph focused (Regular mode) | Ctrl+F |
 | Next or previous Git change in this file | F7 or Shift+F7 |
 | Next or previous changed file | F8 or Shift+F8 |
 | Replace in file | Ctrl+H, Tab to replacement, Enter to replace, Ctrl+Enter for all |
@@ -291,6 +292,8 @@ Press `Ctrl+Shift+P` and type part of a file path to switch to any open tab, inc
 | Show Unsaved Tabs | Filters the tab list to drafts and conflicts. Type a path to narrow the results. |
 | Open Git Changed File | Searches the latest local Git status by file path, including individual files in new folders. |
 | Toggle Git Changes in Tree | Shows only changed files and their parent folders. Toggle again to restore the full tree. |
+| Toggle Current Line Blame | Shows who last changed the line at the primary caret. |
+| Toggle File Blame | Adds an author and age column to the editor gutter. |
 | Copy Original Git Lines | Copies removed lines from the open inline diff or the change at the cursor. The diff uses LF line endings. |
 | Trim Trailing Whitespace | Removes spaces and tabs from the ends of the selected lines or the current line. |
 | Select Inside Brackets | Selects the contents of a bracket pair at the cursor or the nearest enclosing pair. Uses the same textual matching as bracket jumps. |
@@ -430,9 +433,37 @@ Click **Tabs** or **Spaces** to select what Tab inserts and choose a width of 1�
 
 Click the branch name in the status bar to replace the file tree with a graph of local branches and remote branches already known to Git. The header counts each commit in the graph once, including rows that load as you scroll. The ring marks the current commit. Ages use short units such as **2h**, **2d** and **3w**. Hover over a row to see its subject, author and full commit ID.
 
-- Click a branch label to switch to it. Click the message or press **Enter** to use the branch on that row. If several branches share the commit, choose one from the picker.
-- Click a hash or a row without a branch to check out that commit with a detached HEAD. Commits you make here won't advance a branch.
-- Clicking a remote-only branch such as `origin/dev` creates a local tracking branch named `dev`. If both names point to the same commit, they share one label. If they differ, clicking `origin/dev` checks out its exact commit and leaves `dev` unchanged.
+Click a commit message, hash or branch label to **inspect** the commit. **Enter** inspects the selected row. Double-clicking also leaves your branch and files in place. The sidebar shows the full message, author, date and changed files. Right-click a commit and choose **Copy Commit ID** to copy its full hash.
+
+- Use **↑** and **↓** to preview a changed file, then **Enter** to focus its diff. **F7** moves to the next change and **F8** to the next file in this comparison. Add **Shift** to go backwards.
+- Both panes are read-only. The left shows the parent and the right shows the selected commit. The first commit has an empty left pane. For a merge, use **Parent 1** above the message to choose another parent.
+- Press **Esc** or click **‹ Back** to return to the same graph row or search result.
+
+### Search history
+
+Click **Search history** above the graph. The search covers the current revision and every known local and remote branch, including commits beyond the loaded graph. Select a result to inspect it. Clear the field or press **Esc** in the results to return to the graph.
+
+| Query | Finds |
+| --- | --- |
+| `sidebar` | Text in a commit subject, message body or author name |
+| `author:"Alex Lee"` | Commits by a matching author |
+| `a3f19c` | Commit IDs starting with these characters |
+| `file:cmd/qe/scroll.go` | Commits touching this path, relative to the repository root |
+| `author:alex file:"old folder/file.go" scroll` | A combination of filters and text |
+
+Paths are literal, even when QuEdit has a subfolder open. You can search either name of a renamed file. To follow the file through earlier names, use **Git history** on the file itself.
+
+### Compare commits or branches
+
+Right-click the first commit or branch label and choose **Select for Comparison**. The header shows your base. Right-click the target and choose **Compare with Selected**. A commit comparison shows the two snapshots directly.
+
+For two branch labels, **Changes since split** compares the common ancestor with the target branch. Use the menu above the file list to switch to **Compare tips**. This includes changes unique to the base branch too. If Git cannot find a common ancestor, choose **Compare tips**.
+
+### Check out a branch or commit
+
+To switch, **right-click the exact branch label or commit and choose Checkout**. Choosing Checkout on a commit message or hash detaches HEAD, even when that row also has a branch label. Commits you make with a detached HEAD won't advance a branch.
+
+Choosing Checkout on a remote-only branch such as `origin/dev` creates a local tracking branch named `dev`. If both names point to the same commit, they share one label. If they differ, choosing Checkout on `origin/dev` checks out its exact commit and leaves `dev` unchanged.
 
 Switching affects the whole repository. If you have unsaved edits, choose **Save All and Switch** or **Cancel**. Git carries compatible changes across and stops if switching would overwrite work. Files already saved remain saved. If switching would leave a detached commit behind, **Create Branch and Switch** lets you name a branch for it before continuing.
 
@@ -442,7 +473,11 @@ History stays open after a switch. Click the branch name or detached HEAD in the
 
 Right-click a file in the local file tree and choose **Git history**. The sidebar lists the commits that changed that file on the current branch, following renames Git detects. Use **↑** and **↓** to preview each revision or click anywhere on a commit, including its hash. Press **Enter** to move focus into the preview. Your branch stays checked out.
 
-The preview is read-only. You can select text, **Find** and **Copy**. Click a gutter marker to see the corresponding lines from your current draft, including unsaved edits. Use **F7** and **Shift+F7** to move between changes. **Side by side** puts the revision on the left and your editable draft on the right. The panes scroll together and differences update as you type. Switching revisions keeps you near the same code. Press **Esc** to return to the file tree.
+Git comparisons open **Side by side** by default. In file history, the selected revision is read-only on the left and your editable draft is on the right. You can select text, **Find** and **Copy** in either pane. The panes scroll together and differences update as you type. Switching revisions keeps you near the same code. Use **F7** and **Shift+F7** to move between changes. Press **Esc** to return to the file tree.
+
+To compare two historical versions, right-click one revision and choose **Select for Comparison**, then right-click another and choose **Compare with Selected**. Both versions are read-only. QuEdit shows both paths if the file moved.
+
+QuEdit remembers your last choice of **Side by side** or **Gutter view** across Git comparisons and restarts. The normal editor keeps its usual change markers. In file history's **Gutter view**, click a marker to see the corresponding lines from your draft.
 
 The minimap on the right marks changes across the file. In **Gutter view** it includes expanded changes. In **Side by side** it shows both versions in aligned columns. Click or drag the minimap to scroll without moving the caret or losing focus in the history list.
 
@@ -451,16 +486,27 @@ The minimap on the right marks changes across the file. In **Gutter view** it in
 
 Neither action stages changes. Comparisons support text files up to 32 MiB per side and 500,000 line breaks combined. A deletion has no file to restore.
 
+### Trace a line with Git blame
+
+Right-click in a local working file or open the command palette. **Toggle Current Line Blame** shows the author, age and subject beside the primary caret line when there is room. Diagnostics take priority. **Toggle File Blame** adds an author and age column in the gutter. It also works with line numbers hidden. Both settings start off and work independently.
+
+New or modified draft lines show **Uncommitted**. Click a committed annotation to inspect the original file and line in the commit that changed it. Press **Esc** to return to your draft. Blame supports text files up to 32 MiB.
+
 ## Stage and commit changes
 
 **UNSTAGED** shows changes in the open folder. **STAGED** shows everything ready to commit in the repository, including changes staged in a terminal or outside the open folder. Each tree scrolls independently. Click its heading to collapse or expand it. The staged tree grows upward from the commit field to at most half the available height.
 
-A partly staged file appears in both trees. Open its upper entry to edit the working file. Open its lower entry to review a read-only diff from the last commit to the staged version.
+A partly staged file appears in both sections. For example, if the last commit has `height=100`, the staging area has `height=120` and your draft has `height=140`, the two entries show different comparisons.
 
-- Right-click a file and choose **Stage File** or **Unstage File**.
-- Select code in the working file, right-click and choose **Stage Selection**. If the file has unsaved edits, QuEdit asks before saving the whole file. Only selected changes are staged.
-- Click a gutter marker to see removed lines. Drag over the red lines to select individual deletions, or right-click a deletion marker and choose **Stage Deletion**. For a replacement, select the red lines to remove and the green lines to include. **Ctrl+click** combines separate rows. Selecting only a green line keeps the old text.
-- In the staged preview, select changed rows and right-click **Unstage Selection**. Unstaging leaves your file and unsaved edits intact. Binary files and files beyond the text preview limits support whole-file actions.
+| Section | Left | Right | Click a change marker in Side by side |
+| --- | --- | --- | --- |
+| **UNSTAGED** | Staged version, `120` | Editable draft, `140` | **Stage This Change** includes the full replacement. **Restore This Change** puts `120` back in the draft. Undo returns it to `140`. |
+| **STAGED** | Last commit, `100` | Staged version, `120` | **Unstage This Change** returns the staged value to `100`. Both panes are read-only and the draft stays at `140`. |
+
+- Right-click a file in the sidebar and choose **Stage File** or **Unstage File**. Use these actions for binary files or files beyond the text preview limits.
+- Select changed lines and right-click **Stage Selection** or **Unstage Selection**. **Ctrl+click** combines separate red and green lines across the panes. For a replacement, include both the old lines to remove and the new lines to add. Selecting only a green line keeps the old text.
+- If the file has unsaved edits, QuEdit asks before saving the whole file. Only the chosen changes enter the staging area. Restoring a block edits the draft without saving or staging it.
+- In **Gutter view**, click a marker in the working file to see removed lines. Drag over the red lines to select individual deletions, or right-click a deletion marker and choose **Stage Deletion**.
 
 Type a message at the bottom of the tree. **Enter** adds a line. Click the **✓** button or press **Ctrl+Enter** in the message field to commit the staged changes. If Git rejects the commit, the message stays in the field.
 

@@ -18,7 +18,7 @@ rg '^func Test' cmd/qe/clipboard_test.go
 | Find, replace, quick open, jump | [Search](#search) |
 | Paint, fonts, scrolling, minimap, settings | [Display](#display) |
 | Syntax, language support, hover, diagnostics | [Languages](#languages) |
-| Status, diff, compare, stage, restore, commit | [Git](#git) |
+| Git status, diff, history, checkout, search, blame, stage, restore, commit | [Git](#git) |
 | Desktop integration, builds, tests, performance | [Delivery](#delivery) |
 
 **State ownership** — `app.go` defines `app`, the live UI and coordinator for one window. It embeds the project `session` from `state.go`. A session owns tabs and project geometry. A tab can exist without a loaded `document` (`edit.go`). A document holds cursors, history and roots of immutable piece trees (`buffer.go`). Use `a.doc()` for editing. It hides the underlying session document during Git review.
@@ -83,7 +83,7 @@ rg '^func Test' cmd/qe/clipboard_test.go
 | Editor text, alignment, stale colors | `code.go` `codeView` selects visible content → `rows.go` `drawCodeRow` caches glyph rows → `code.go` `styledCodeText`. Inspect `rowKey` if a change appears only after scrolling. `guides.go` paints indentation, `gutter.go` maps expanded diff rows, `app.go` `codeX` / `codeRight` set bounds. |
 | Fonts, ligatures, DPI | `fonts.go` discovers and loads faces. `shape.go` handles native shaping and emoji, `text_runs.go` groups display units. `scale.go` converts logical/pixel geometry, `dpi_linux.go` / `dpi_other.go` supply Xft DPI behavior. `native.go` `updateDPI` and `ui.go` `render` handle scale changes. |
 | Page movement, smooth scroll, drag | `keys.go` `navigate` and `mouse.go` feed `scroll.go`. Start at `pageStep` / `scrollPage` for paging, `scrollAt` for targeting, `animateScroll` for motion, `scrollList` for shared geometry. `app.go` `reveal` keeps the caret visible. `scroll_arrow.go` handles held arrows. Check `scroll_test.go`. |
-| Minimap | `minimap.go` tracks edits, samples lines and rasterizes asynchronously. File history uses `git_revision_rows.go` for row alignment and shares one texture across both panes. `app.tick` polls results. `minimap_view.go` positions the panel, viewport and Git marks. Check `native.go` `uploadMap` for GPU transfer and `mouse.go` for interaction. |
+| Minimap | `minimap.go` tracks edits, samples lines and rasterizes asynchronously. Git comparisons use `git_revision_rows.go` for row alignment and share one texture across both panes. `app.tick` polls results. `minimap_view.go` positions the panel, viewport and Git marks. Check `native.go` `uploadMap` for GPU transfer and `mouse.go` for interaction. |
 | Settings, defaults, reset, theme | `preferences.go` owns defaults, settings.json, validation and `applyPreferences`. `settings.go` handles controls and changes, `settings_view.go` draws them. `themes.go` supplies palettes, `surfaces.go` rounded shapes, lighting and shadows. |
 | Window chrome and icons | `titlebar.go` shares layout and hit regions with native dragging, handles logo gestures and buttons. `status.go` owns file/cursor info, branch and indentation controls. `icons.go`, `keyboard_icons.go`, `logo.go` build UI masks and window branding. |
 
@@ -106,11 +106,15 @@ rg '^func Test' cmd/qe/clipboard_test.go
 | Task | Owner and handoff |
 |---|---|
 | Wrong badge, branch or changed files | `git.go` `readGitStatus`, `parseGitStatus`, `pollGit` → `git_tree.go` filtered rows, `ui.go` sidebar and `status.go` branch. `project_commands.go` navigates changes. |
-| History graph, branch or commit checkout | `status.go` `statusMouse` → `git_history.go` `toggleHistory`, `streamHistory`, `pollHistory` → `git_history_view.go` drawing and hit testing. `git_checkout.go` `chooseHistory`, `requestCheckout` → `save.go` `finishSave` if needed → `git_stage.go` Git worker → `finishCheckout` refreshes tabs and tree. |
-| File history, revision preview and restore | `tree_menu.go` → `git_file_history.go` `streamFileHistory` follows a path from HEAD. `git_revision.go` loads read-only blobs, compares the live draft and restores files or blocks. `git_revision_rows.go` aligns the panes. `git_revision_view.go` and `code.go` draw the comparison. See `git_file_history_test.go`. |
-| Gutter, removed lines, restore | `git_diff.go` `diffKey`, `readHunks`, `pollDiff` → `gutter.go` `viewRow` / `sourceRow` and markers. `restore.go` recomputes against the selected Git blob and restores to the draft. See `restore_test.go`. |
+| History graph and full history search | `status.go` → `git_history.go` snapshots HEAD and branch tips, streams graph pages and polls results. `git_history_search.go` runs a separate cancellable walk of those tips for each query, keeping the original graph and scroll position. `git_history_view.go` draws and hit-tests both lists. |
+| Inspect commits, compare branches or revisions | `chooseHistory` inspects the clicked commit. `git_inspector.go` loads parents and metadata, reuses `git.go` `readStaged` for raw changes, then loads just the selected file. `git_range.go` holds the selected IDs, resolves the merge base or tips and tracks both paths for file comparisons. |
+| Checkout | Only `git_inspector.go` `historyMenu` → **Checkout** calls `git_checkout.go` `checkoutHistory`. `requestCheckout` handles pending drafts → `save.go` `finishSave` if needed → `git_stage.go` worker → `finishCheckout` refreshes tabs and tree. |
+| Shared Git diff | `git_revision.go` owns the preview, pane names and document lifetime. `git_review.go` `snapshotComparison` builds two read-only documents outside the session. `git_revision_rows.go` aligns rows independently of source offsets. `git_revision_view.go`, `code.go` and the minimap draw both panes. `GitGutter` stores the explicit compact view preference. |
+| File history and restore | `tree_menu.go` → `git_file_history.go` `streamFileHistory` follows a path from HEAD. `git_revision.go` compares a revision with the live draft and restores files or blocks. See `git_file_history_test.go`. |
+| Blame | `git_blame.go` `tickBlame` debounces the caret or visible range and keys Git's incremental results by path, HEAD and draft root. `code.go` draws annotations and records click targets. `mouse.go` rechecks them on release before opening the original commit, path and line. |
+| Gutter, removed lines, restore | `git_diff.go` `diffKey`, `readHunks`, `pollDiff` → `gutter.go` markers and expanded rows. `restore.go` recomputes against the selected Git blob and restores to the draft. See `restore_test.go`. |
 | Compare tabs/files | `compare.go` `startCompare`, `compareText`, `stepDifference` produce and navigate a bounded patience diff. `app.editDone` invalidates it. |
-| Stage/unstage selected lines | `git_menu.go` holds the clicked comparison. `git_review.go` presents staged changes with separate scrolling and selection. `git_stage.go` builds deltas, validates the snapshot, coordinates saves and runs Git jobs. |
+| Stage, unstage or restore a change | `git_diff.go` feeds the index and draft to `git_working.go`, which maps picked lines and blocks to source coordinates and restores into the draft. `git_review.go` loads staged and deleted files. `git_menu.go` captures the selected comparison. `git_stage.go` checks the snapshot and hunk ranges, coordinates saves and updates the index. |
 | Commit | `git_commit.go` handles message input and `submitCommit` → `git_stage.go` `commitStaged`, `pollGitJob` → status refresh. |
 
 ## Delivery

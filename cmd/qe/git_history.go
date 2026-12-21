@@ -80,6 +80,8 @@ type historyBatch struct {
 type gitHistory struct {
 	head, branch      string
 	rows              []historyCommit
+	total             int // -1 until the count or the last page arrives
+	count             <-chan int
 	columns, selected int
 	row, restore      position
 	cancel            context.CancelFunc
@@ -87,6 +89,10 @@ type gitHistory struct {
 	result            chan historyBatch
 	loading, refresh  bool
 	err               error
+}
+
+func (h *gitHistory) busy() bool {
+	return h != nil && (h.loading || h.count != nil)
 }
 
 // Snapshot the tips once so the labels, graph and click targets refer to
@@ -128,7 +134,7 @@ const historyPage = 200
 
 // Backpressure keeps a single topological walk alive without rereading
 // earlier pages or buffering the entire history in the editor.
-func streamHistory(ctx context.Context, root, head string, next <-chan struct{}, result chan<- historyBatch) (batch historyBatch, err error) {
+func streamHistory(ctx context.Context, root, head string, next <-chan struct{}, result chan<- historyBatch, count chan<- int) (batch historyBatch, err error) {
 	refs, err := historyRefs(ctx, root)
 	if err != nil {
 		return batch, err
@@ -146,8 +152,9 @@ func streamHistory(ctx context.Context, root, head string, next <-chan struct{},
 		return batch, nil
 	}
 	slices.Sort(tips)
+	revisions := strings.Join(tips, "\n") + "\n"
 	cmd := gitCommand(ctx, root, "log", "--topo-order", "--no-show-signature", "--no-notes", "--no-decorate", "--no-color", "-z", "--format=%H%x00%P%x00%ct%x00%an%x00%s", "--stdin")
-	cmd.Stdin = strings.NewReader(strings.Join(tips, "\n") + "\n")
+	cmd.Stdin = strings.NewReader(revisions)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.StdoutPipe()
@@ -185,6 +192,16 @@ func streamHistory(ctx context.Context, root, head string, next <-chan struct{},
 		batch.rows = append(batch.rows, c)
 		batch.columns = len(graph)
 		if len(batch.rows) == historyPage {
+			// Short histories already have an exact count at EOF. For paged
+			// histories count the same tips once without blocking scrolling.
+			if count != nil {
+				go func(done chan<- int) {
+					out, _ := gitRun(ctx, root, revisions, "rev-list", "--count", "--stdin")
+					n, _ := strconv.Atoi(out)
+					done <- n
+				}(count)
+				count = nil
+			}
 			select {
 			case result <- batch:
 			case <-ctx.Done():
@@ -233,14 +250,16 @@ func (a *app) loadHistory() {
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
+	count := make(chan int, 1)
 	h := &gitHistory{
 		head: a.git.head, branch: a.git.branch, selected: -1, restore: restore,
+		total: -1, count: count,
 		cancel: cancel, loading: true, next: make(chan struct{}, 1), result: make(chan historyBatch),
 	}
 	a.history = h
 	a.paint = true
 	go func(root string) {
-		last, err := streamHistory(ctx, root, h.head, h.next, h.result)
+		last, err := streamHistory(ctx, root, h.head, h.next, h.result, count)
 		last.done, last.err = true, err
 		select {
 		case h.result <- last:
@@ -253,6 +272,15 @@ func (a *app) pollHistory() {
 	h := a.history
 	if h == nil {
 		return
+	}
+	select {
+	case n := <-h.count:
+		h.count = nil
+		if n > 0 {
+			h.total = n
+			a.paint = true
+		}
+	default:
 	}
 	if h.loading {
 		select {
@@ -279,8 +307,11 @@ func (a *app) pollHistory() {
 				h.cancel()
 				h.err = b.err
 				h.next = nil
+				h.count = nil
 				if b.err != nil {
 					a.notify(iconWarning, b.err.Error())
+				} else {
+					h.total = len(h.rows)
 				}
 			}
 		default:

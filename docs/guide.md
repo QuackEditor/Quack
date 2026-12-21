@@ -421,7 +421,7 @@ Click **Tabs** or **Spaces** to select what Tab inserts and choose a width of 1â
 
 ## Browse Git history
 
-Click the branch name in the status bar to replace the file tree with a graph of local branches and remote branches already known to Git. History loads as you scroll. The ring marks the current commit. Ages use short units such as **2h**, **2d** and **3w**. Hover over a row to see its subject, author and full commit ID.
+Click the branch name in the status bar to replace the file tree with a graph of local branches and remote branches already known to Git. The header counts each commit in the graph once, including rows that load as you scroll. The ring marks the current commit. Ages use short units such as **2h**, **2d** and **3w**. Hover over a row to see its subject, author and full commit ID.
 
 - Click a branch label to switch to it. Click the message or press **Enter** to use the branch on that row. If several branches share the commit, choose one from the picker.
 - Click a hash or a row without a branch to check out that commit with a detached HEAD. Commits you make here won't advance a branch.

@@ -15,7 +15,7 @@ import (
 func waitHistory(t *testing.T, a *app) {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
-	for a.gitJob != nil || a.git.requested || a.git.result != nil || a.history != nil && a.history.loading {
+	for a.gitJob != nil || a.git.requested || a.git.result != nil || a.history.busy() {
 		a.pollGitJob()
 		a.pollGit(time.Now())
 		a.pollHistory()
@@ -72,7 +72,7 @@ func TestGitHistoryGraph(t *testing.T) {
 	}
 	a.toggleHistory()
 	waitHistory(t, a)
-	if len(a.history.rows) != 0 {
+	if len(a.history.rows) != 0 || a.history.total != 0 {
 		t.Fatal("unborn branch")
 	}
 	a.closeHistory()
@@ -94,7 +94,7 @@ func TestGitHistoryGraph(t *testing.T) {
 	}
 	waitHistory(t, a)
 	rows := a.history.rows
-	if len(rows) != 4 || rows[0].id != a.git.head || !slices.Equal(rows[0].parents, []int{0, 1}) || len(rows[3].parents) != 0 || rows[3].joins != 2 {
+	if len(rows) != 4 || a.history.total != 4 || rows[0].id != a.git.head || !slices.Equal(rows[0].parents, []int{0, 1}) || len(rows[3].parents) != 0 || rows[3].joins != 2 {
 		t.Fatal(rows)
 	}
 	idx := historyIndex(t, a, "right · 日本語")
@@ -128,25 +128,28 @@ func TestGitHistoryGraph(t *testing.T) {
 }
 
 func TestGitHistoryPaging(t *testing.T) {
-	root, _ := gitFixture(t)
+	root, run := gitFixture(t)
 	var input strings.Builder
 	for i := 0; i < historyPage+3; i++ {
 		fmt.Fprintf(&input, "commit refs/heads/test/main\ncommitter QuEdit <test@example.org> %d +0000\ndata 3\nlog\n\n", 1700000000+i)
 	}
 	_, err := gitRun(context.Background(), root, input.String(), "fast-import", "--quiet")
 	must(t, err)
+	// Only the remote tip includes the newest commit. Count shared ancestors once.
+	run("update-ref", "refs/remotes/origin/ahead", "HEAD")
+	run("update-ref", "refs/heads/test/main", "HEAD^")
 	a := historyApp(t, root)
 	a.toggleHistory()
 	waitHistory(t, a)
 	h := a.history
-	if len(h.rows) != historyPage || h.next == nil {
-		t.Fatal("first page", len(h.rows))
+	if len(h.rows) != historyPage || h.next == nil || h.total != historyPage+3 {
+		t.Fatal("first page", len(h.rows), h.total)
 	}
 	h.row = historyPage - 4
 	a.pollHistory()
 	waitHistory(t, a)
-	if len(h.rows) != historyPage+3 || h.rows[historyPage].lane != h.rows[historyPage-1].parents[0] || h.next != nil {
-		t.Fatal("continuation", len(h.rows))
+	if len(h.rows) != historyPage+3 || h.total != len(h.rows) || h.rows[historyPage].lane != h.rows[historyPage-1].parents[0] || h.next != nil {
+		t.Fatal("continuation", len(h.rows), h.total)
 	}
 	a.toggleHistory()
 	a.toggleHistory()

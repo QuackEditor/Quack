@@ -13,6 +13,7 @@ const (
 	tabFade    = 30
 	tabLabel   = 44 // left inset with a file icon
 	tabEnd     = 40 // close button and right slant
+	tabBadge   = 20 // Git status letter before the close button
 )
 
 type tabArea struct {
@@ -23,40 +24,48 @@ type tabArea struct {
 func (t tabArea) closeBox() box { return box{t.x + t.w - 35, t.y + t.h/2 - 11, 22, 22} }
 
 type tabTitle struct {
-	name, label  string
+	path, label  string
 	width, inset int
 	x, w         int
 	shift        float64 // animated displacement from the normal slot
+	kind         gitKind
 }
 
-func (a *app) measureTab(title *tabTitle, name string, space int) {
-	if title.name != name {
-		*title = tabTitle{name: name, width: a.width(&a.files, name)}
+func (a *app) measureTab(title *tabTitle, path string, space int) {
+	name := filepath.Base(path)
+	if title.path != path {
+		*title = tabTitle{path: path, width: a.width(&a.files, name)}
 	}
-	w := min(space, clamp(title.width+tabLabel+tabEnd, 112, max(220, a.prefs.FontSize*14)))
-	if title.w == w {
+	kind := a.git.mark(path).kind
+	end := tabEnd
+	if kind.badge() != "" {
+		end += tabBadge
+	}
+	w := min(space, clamp(title.width+tabLabel+end, 112, max(220, a.prefs.FontSize*14)))
+	if title.w == w && title.kind == kind {
 		return
 	}
-	title.w, title.inset = w, tabLabel
+	title.w, title.inset, title.kind = w, tabLabel, kind
 	// On narrow windows, give the filename priority over the icon.
-	if w < tabLabel+tabEnd+min(title.width, 3*a.prefs.FontSize) {
+	if w < tabLabel+end+min(title.width, 3*a.prefs.FontSize) {
 		title.inset = 16
 	}
 	title.label = name
-	if available := w - title.inset - tabEnd; title.width > available {
+	if available := w - title.inset - end; title.width > available {
 		title.label = a.fitName(&a.files, name, available)
 	}
 }
 
 type tabStrip struct {
-	view    box
-	extent  int
-	offset  position
-	follow  bool // Reveal the selection until the user scrolls away.
-	titles  []tabTitle
-	drag    *tabDrag
-	landing *tabLanding
-	last    time.Time
+	view      box
+	gitDigest [32]byte
+	extent    int
+	offset    position
+	follow    bool // Reveal the selection until the user scrolls away.
+	titles    []tabTitle
+	drag      *tabDrag
+	landing   *tabLanding
+	last      time.Time
 }
 
 func (a *app) tabList() scrollList {
@@ -69,6 +78,9 @@ func (a *app) tabList() scrollList {
 func (a *app) layoutTabs(space int) {
 	topBar := a.barHeight()
 	r := &a.tabRow
+	// Avoid looking up every open path and its ancestors on each frame.
+	refresh := r.view.w != space || r.gitDigest != a.git.digest
+	r.gitDigest = a.git.digest
 	r.view = box{a.Width, 0, space, topBar}
 	r.titles = r.titles[:min(len(r.titles), len(a.Tabs))]
 	r.extent = 0
@@ -77,7 +89,9 @@ func (a *app) layoutTabs(space int) {
 			r.titles = append(r.titles, tabTitle{})
 		}
 		title := &r.titles[i]
-		a.measureTab(title, filepath.Base(t.Name), space)
+		if refresh || title.path != t.Name {
+			a.measureTab(title, t.Name, space)
+		}
 		title.x = max(0, r.extent-tabOverlap)
 		r.extent = title.x + title.w
 	}
@@ -229,14 +243,22 @@ func (a *app) drawTab(b tabArea, hover bool) {
 	if t.Preview && !t.dirty() {
 		font = &a.italic
 	}
+	if title.kind != gitClean {
+		text = a.gitColor(title.kind)
+	}
+	right := close.x
+	if badge := title.kind.badge(); badge != "" {
+		a.note(right-tabBadge/2-a.width(&a.small, badge)/2, tabMid+4, badge, text)
+		right -= tabBadge
+	}
 	clip := a.clip
-	a.clip.w = min(clip.w, close.x-clip.x)
+	a.clip.w = min(clip.w, right-clip.x)
 	if t.missing {
 		text = a.red
 	}
 	x := b.x + title.inset
 	end := a.label(font, x, tabMid+a.fileBaseline, title.label, text)
-	if t.missing {
+	if t.missing || title.kind == gitDeleted {
 		a.fill(x, tabMid, end-x, 1, text)
 	}
 	a.clip = clip

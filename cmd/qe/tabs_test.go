@@ -2,6 +2,7 @@ package main
 
 import (
 	"math"
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -23,6 +24,37 @@ func tabApp(t *testing.T, space int) *app {
 	a.activate(0)
 	a.layoutTabs(space)
 	return a
+}
+
+func TestTabGitStatus(t *testing.T) {
+	a := tabApp(t, 500)
+	width := a.tabRow.titles[0].w
+	a.git.gitStatus = parseGitStatus("# branch.head main\x001 .M N... 1 1 1 h i a.go\x00! b.go\x00? src/\x00", "")
+	a.git.digest[0] = 1
+	a.layoutTabs(500)
+	titles := a.tabRow.titles
+	if titles[0].kind != gitModified || titles[0].w != width+tabBadge || titles[0].label != "a.go" {
+		t.Fatal("modified filename and marker should both fit", titles[0])
+	}
+	if titles[1].kind != gitIgnored || titles[1].w != width || titles[2].kind != gitClean || titles[2].w != width {
+		t.Fatal("ignored and clean tabs should not reserve a marker", titles[1:3])
+	}
+
+	// Replacing a preview can change its status without changing its basename.
+	a.Tabs[0].Name = filepath.Join("src", "a.go")
+	a.layoutTabs(500)
+	if titles[0].kind != gitUntracked {
+		t.Fatal("tab did not inherit status from its new directory", titles[0])
+	}
+	a.layoutTabs(96)
+	if titles[0].label != "a…" {
+		t.Fatal("narrow tab did not leave room for the marker", titles[0])
+	}
+	a.git.gitStatus = gitStatus{}
+	a.layoutTabs(96)
+	if titles[0].kind != gitClean || titles[0].label != "a.go" {
+		t.Fatal("clearing status should restore the full label at the same width", titles[0])
+	}
 }
 
 func TestTabPinButton(t *testing.T) {

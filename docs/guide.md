@@ -409,7 +409,7 @@ Ctrl+F finds literal text across rows, including unsaved edits. Searching for `.
 
 Click the file path to copy its project-relative path, or click the line and column to jump to a line. The bar shows the buffer size, line count, selected characters, cursor count, indentation, encoding, line endings and file type as space allows.
 
-When Git is installed, QuEdit shows the current branch and the file's Git status, including staged and partly staged changes. The tree marks modified files with **M**, untracked files with **U**, added files with **A**, renames with **R**, copies with **C**, deletions with **D** and conflicts with **!**. A colored dot on a folder summarizes changes inside it, including deleted paths. Ignored files appear dimmed.
+When Git is installed, QuEdit shows the current branch and the file's Git status, including staged and partly staged changes. The file tree and tabs use matching colors and mark modified files with **M**, untracked files with **U**, added files with **A**, renames with **R**, copies with **C**, deletions with **D** and conflicts with **!**. A colored dot on a folder summarizes changes inside it, including deleted paths. Ignored files appear dimmed.
 
 Click the **diff icon and file count beside the branch name** or press **Ctrl+Shift+G** to open [Git Changes](#stage-and-commit-changes). The count includes each changed file once. Use **↑** and **↓** to preview files and **Enter** to focus the preview. Click the icon again or press **Esc** in the tree to restore the previous folders and scroll position.
 

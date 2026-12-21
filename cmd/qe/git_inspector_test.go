@@ -121,6 +121,10 @@ func TestGitInspectSpecialChanges(t *testing.T) {
 	run("commit", "-qm", "special")
 	run("commit", "--allow-empty", "-qm", "empty")
 	a := historyApp(t, root)
+	a.open("mode")
+	d := a.doc()
+	d.typeText("unsaved", false)
+	before := d.root
 	a.toggleHistory()
 	waitHistory(t, a)
 	a.chooseHistory(historyIndex(t, a, "empty"), -1, false)
@@ -128,7 +132,14 @@ func TestGitInspectSpecialChanges(t *testing.T) {
 	if a.revision != nil || a.inspection().note != "No files changed" || a.doc() != nil {
 		t.Fatal("expected an empty commit")
 	}
-	press(a, "Escape", 0)
+	press(a, "S", ctrl)
+	if a.saving != nil || d.root != before || !d.dirty() {
+		t.Fatal("empty inspection saved the underlying draft")
+	}
+	press(a, "W", ctrl)
+	if a.inspection() != nil || a.doc() != d || a.quit || a.dialog != "" {
+		t.Fatal("empty inspection closed the underlying tab")
+	}
 	a.chooseHistory(historyIndex(t, a, "special"), -1, false)
 	waitHistory(t, a)
 	v := a.inspection()

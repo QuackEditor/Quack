@@ -466,14 +466,15 @@ func (a *app) shortcutAction(e event) {
 			a.quit = true
 			return
 		case "S":
-			if d != nil && d.readOnly && !e.shift {
+			// Loading, empty and non-text previews also own the editor.
+			if !e.shift && (d != nil && d.readOnly || d == nil && a.gitPreviewOpen()) {
 				a.message("Read-only revision")
 				return
 			}
 			a.saveFiles(e.shift)
 			return
 		case "W":
-			if a.revision != nil {
+			if a.gitPreviewOpen() {
 				a.exitHistory()
 			} else if a.current() == nil {
 				a.quit = true

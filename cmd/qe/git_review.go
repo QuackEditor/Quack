@@ -74,6 +74,10 @@ func makeReview(d gitDelta) reviewData {
 	return data
 }
 
+func (a *app) gitPreviewOpen() bool {
+	return a.revision != nil || a.inspection() != nil || a.review != nil
+}
+
 // Hide the underlying document from editor commands while the diff owns the pane.
 func (a *app) doc() *document {
 	if p := a.revision; p != nil {

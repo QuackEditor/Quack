@@ -24,6 +24,7 @@ func (c *mergeEditor) save() bool {
 	d.Cursor = c.field.at
 	d.Anchor = c.field.anchor
 	d.Scroll = c.row
+	d.Horizontal = c.x
 	if e := c.record.save(); e != nil {
 		c.problem = e.Error()
 		return false
@@ -180,6 +181,7 @@ func (a *app) mergeEvent(e event) bool {
 		} else {
 			c.row = clamp(c.row-int(e.dy*3), 0, strings.Count(f.text, "\n"))
 		}
+		c.save()
 		return true
 	case evMouse, evDown, evUp:
 		a.mx, a.my = e.x, e.y

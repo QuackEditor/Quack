@@ -225,6 +225,7 @@ func (a *app) resumeConflict(s syncSnapshot, r *syncRecord) {
 		c.field.at = clamp(d.Cursor, 0, len(c.field.text))
 		c.field.anchor = clamp(d.Anchor, 0, len(c.field.text))
 		c.row = d.Scroll
+		c.x = d.Horizontal
 		a.syncUI.editor = c
 		a.paint = true
 		return

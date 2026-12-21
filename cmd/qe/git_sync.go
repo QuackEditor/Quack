@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -28,6 +27,7 @@ func (t syncTarget) ref() string { return "refs/remotes/" + t.name() }
 
 type syncSnapshot struct {
 	Root, Common, Dir, Branch, Head, Operation string
+	RebaseStep                                 string
 	Pull, Push                                 syncTarget
 	Remotes                                    []string
 	Refs                                       map[string]string
@@ -52,6 +52,19 @@ func syncRead(ctx context.Context, root string, prev syncSnapshot) (syncSnapshot
 			s.Operation = "Rebase"
 			if op == "MERGE_HEAD" {
 				s.Operation = "Merge"
+			} else {
+				current, total := "msgnum", "end"
+				if op == "rebase-apply" {
+					current, total = "next", "last"
+				}
+				step := func(name string) int {
+					b, _ := os.ReadFile(filepath.Join(s.Dir, op, name))
+					n, _ := strconv.Atoi(strings.TrimSpace(string(b)))
+					return n
+				}
+				if i, n := step(current), step(total); i > 0 && i <= n {
+					s.RebaseStep = strconv.Itoa(i) + " of " + strconv.Itoa(n)
+				}
 			}
 			break
 		}
@@ -291,12 +304,18 @@ func (a *app) syncBar(x, y int, click bool) bool {
 	if !click {
 		label := "Local refs · Fetch to refresh"
 		if stamp := u.fetched[s.Pull.Remote]; !stamp.IsZero() {
-			label = "Fetched " + stamp.Format("Jan 2 15:04")
+			format := "Jan 2 15:04"
+			if a.Width < 215 {
+				format = "15:04"
+			}
+			label = "Fetched " + stamp.Format(format)
 		}
 		if u.paused {
 			label = "Auto-fetch paused · Retry Fetch"
 		}
-		if s.Branch == "" {
+		if s.RebaseStep != "" {
+			label = "Rebase " + s.RebaseStep
+		} else if s.Branch == "" {
 			label = "Detached HEAD"
 		} else if s.Pull.Remote == "" {
 			label = "No upstream · " + s.Branch
@@ -320,8 +339,12 @@ func (a *app) syncBar(x, y int, click bool) bool {
 		if t.Count >= 0 {
 			n = strconv.Itoa(t.Count)
 		}
-		label := []string{"↑", "↓"}[i] + n + "  " + t.name()
-		button(box{2 + w*i, top, w, 23}, label, func() { a.previewSync(s, t, i == 1, nil) })
+		target := t.name()
+		if a.Width < 215 && t.Branch != "" && s.Pull.Remote == s.Push.Remote {
+			target = t.Branch
+		}
+		label := []string{"↑", "↓"}[i] + n + "  " + target
+		button(box{2 + w*i, top, w, 23}, label, func() { a.previewSync(s, t, i == 1) })
 	}
 	if a.Width < 215 {
 		button(box{3, top + 23, w, 23}, "Fetch ▾", func() { a.syncMenu("Fetch", a.fetchOptions(s)...) })
@@ -347,7 +370,7 @@ func (a *app) syncHistory(s syncSnapshot) {
 	}
 }
 
-func (a *app) previewSync(s syncSnapshot, t syncTarget, incoming bool, confirm func()) {
+func (a *app) previewSync(s syncSnapshot, t syncTarget, incoming bool) {
 	if t.ID == "" || s.Head == "" {
 		a.message("Choose a branch and fetch the remote first")
 		return
@@ -370,14 +393,7 @@ func (a *app) previewSync(s syncSnapshot, t syncTarget, incoming bool, confirm f
 					ids = append(ids, id)
 				}
 			}
-			if confirm != nil {
-				names = append(names, fmt.Sprintf("Push %d commits to %s…", len(ids)-1, t.name()))
-			}
 			a.choices(left+" → "+right, names, func(i int) {
-				if i == len(ids) {
-					confirm()
-					return
-				}
 				a.syncHistory(s)
 				if i == 0 {
 					a.compareHistory(historyRange{base: historyTarget{id: from, branch: left}, target: historyTarget{id: to, branch: right}}, "")

@@ -175,8 +175,8 @@ func (a *app) choosePull(p pullPlan) {
 					}
 				}},
 				revisionAction{"Rebase local commits onto " + p.s.Pull.name(), func() { apply("rebase") }},
-				revisionAction{"Inspect incoming commits", func() { a.previewSync(p.s, p.s.Pull, true, nil) }},
-				revisionAction{"Inspect local commits", func() { a.previewSync(p.s, p.s.Pull, false, nil) }})
+				revisionAction{"Inspect incoming commits", func() { a.previewSync(p.s, p.s.Pull, true) }},
+				revisionAction{"Inspect local commits", func() { a.previewSync(p.s, p.s.Pull, false) }})
 		}
 		choose()
 	}

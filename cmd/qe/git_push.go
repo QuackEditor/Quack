@@ -131,7 +131,11 @@ func (a *app) reviewPush(p pushReview) {
 }
 func (a *app) showPush(p pushReview) {
 	s, t := p.snapshot, p.target
-	label := fmt.Sprintf("Push %d commits to %s", len(p.outgoing), t.name())
+	word := "commits"
+	if len(p.outgoing) == 1 {
+		word = "commit"
+	}
+	label := fmt.Sprintf("Push %d %s to %s", len(p.outgoing), word, t.name())
 	if p.delete {
 		label = "Delete " + t.name()
 	} else if p.force {

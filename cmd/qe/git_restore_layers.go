@@ -181,7 +181,41 @@ func (r *syncRecord) nextItem() *restoreItem {
 	}
 	return next
 }
+
+// A completed layer can change while the user is resolving a later one
+// or while the project is closed. Never reuse that result unchecked.
+func (r *syncRecord) checkLayers(ctx context.Context) error {
+	for i := range r.Items {
+		v := &r.Items[i]
+		name := v.Path
+		if v.Destination != "" {
+			name = v.Destination
+		}
+		if v.Step >= 1 && !v.Untracked {
+			actual, e := indexVersion(ctx, r.Root, name)
+			if e != nil {
+				return e
+			}
+			if !actual.same(v.Staged) {
+				return fmt.Errorf("Staged version changed · backup retained for %s", name)
+			}
+		}
+		if v.Step >= 2 {
+			actual, e := diskVersion(r.Root, name)
+			if e != nil {
+				return e
+			}
+			if !actual.same(v.Saved) {
+				return fmt.Errorf("Saved version changed · backup retained for %s", name)
+			}
+		}
+	}
+	return nil
+}
 func (r *syncRecord) restoreFiles(ctx context.Context, resolve bool) error {
+	if err := r.checkLayers(ctx); err != nil {
+		return err
+	}
 	if r.Conflict != nil && !resolve {
 		return nil
 	}
@@ -236,7 +270,12 @@ func (a *app) runRestore(s syncSnapshot, r *syncRecord, resolve bool) {
 				return
 			}
 		}
-		a.syncChange(s, "Restore", false, func(ctx context.Context) error { return dropOwnStash(ctx, r) }, func(e error) {
+		a.syncChange(s, "Restore", true, func(ctx context.Context) error {
+			if err := r.checkLayers(ctx); err != nil {
+				return err
+			}
+			return dropOwnStash(ctx, r)
+		}, func(e error) {
 			if e != nil {
 				a.message(e.Error())
 				return

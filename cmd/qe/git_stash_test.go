@@ -119,6 +119,29 @@ func TestSyncResumeWrite(t *testing.T) {
 	}
 	run("status", "--short")
 }
+
+func TestSyncResumeChecksCompletedLayers(t *testing.T) {
+	root, run := syncFixture(t)
+	ctx := context.Background()
+	base, e := indexVersion(ctx, root, "a")
+	must(t, e)
+	r := &syncRecord{Root: root, Items: []restoreItem{{Path: "a", Step: 2, Staged: base, Saved: base}}}
+	must(t, r.save())
+	must(t, r.checkLayers(ctx))
+	must(t, os.WriteFile(filepath.Join(root, "a"), []byte("external\n"), 0644))
+	if err := r.restoreFiles(ctx, false); err == nil || !strings.Contains(err.Error(), "Saved") {
+		t.Fatal(err)
+	}
+	run("add", "a")
+	if err := r.restoreFiles(ctx, false); err == nil || !strings.Contains(err.Error(), "Staged") {
+		t.Fatal(err)
+	}
+	rec, e := loadSyncRecord(root)
+	must(t, e)
+	if rec == nil || rec.Items[0].Step != 2 {
+		t.Fatal("lost backup")
+	}
+}
 func TestSyncStashDeletion(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	ctx := context.Background()

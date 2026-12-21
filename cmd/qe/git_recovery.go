@@ -160,10 +160,10 @@ type syncRecord struct {
 	Conflict                                                             *conflictDraft
 }
 type conflictDraft struct {
-	Rename                      *renameConflict
-	Name, Stage, Signature      string
-	Left, Right, Result, Before syncFile
-	Cursor, Anchor, Scroll      int
+	Rename                             *renameConflict
+	Name, Stage, Signature             string
+	Left, Right, Result, Before        syncFile
+	Cursor, Anchor, Scroll, Horizontal int
 }
 
 func syncHome(key string) (string, error) {

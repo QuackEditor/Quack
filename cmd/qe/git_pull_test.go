@@ -75,7 +75,7 @@ func TestSyncRebaseStops(t *testing.T) {
 				current := snapshotFor(t, root)
 				r, e := loadSyncRecord(root)
 				must(t, e)
-				if r == nil || r.Phase != "conflicts" || current.Operation != "Rebase" {
+				if r == nil || r.Phase != "conflicts" || current.Operation != "Rebase" || current.RebaseStep != []string{"1 of 2", "2 of 2"}[i] {
 					t.Fatalf("stop %d missing: %#v", i, r)
 				}
 				files, e := indexEntries(ctx, root, true)

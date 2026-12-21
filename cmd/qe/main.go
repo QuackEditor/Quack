@@ -185,7 +185,7 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 				a.cancel()
 			}
 			win.rememberWindow(s)
-			if a.store() {
+			if (a.syncUI.editor == nil || a.syncUI.editor.save()) && a.store() {
 				if recentSaved != nil {
 					<-recentSaved
 				}
@@ -228,6 +228,7 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 					// SDL consumes presses on native title bar and resize regions.
 					a.blurSearch()
 				case focusGained:
+					a.syncUI.next = time.Time{}
 					a.blink.restart()
 					if !a.focused && a.checkout == nil && a.syncUI.peer == nil && !a.syncUI.writing {
 						a.checkDisk()

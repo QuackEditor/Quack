@@ -80,9 +80,11 @@ func TestKeyboardModePalette(t *testing.T) {
 	if a.picker == nil || len(a.picker.matches) != len(keyboardModes) {
 		t.Fatal("expected keyboard modes without an open file")
 	}
+	icons := [...]symbol{iconRegular, iconVim, iconEmacs}
 	for i, mode := range keyboardModes {
-		if a.picker.matches[i].name != mode {
-			t.Fatal(a.picker.matches)
+		name := a.picker.matches[i].name
+		if name != mode || a.picker.choiceIcons[name] != icons[i] {
+			t.Fatalf("expected %s and its icon in row %d", mode, i)
 		}
 	}
 	press(a, "Down", 0)

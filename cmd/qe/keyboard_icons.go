@@ -6,6 +6,12 @@ import (
 	"golang.org/x/image/vector"
 )
 
+var keyboardModeIcons = map[string]symbol{
+	regularMode: iconRegular,
+	vimMode:     iconVim,
+	emacsMode:   iconEmacs,
+}
+
 // The monochrome regular.svg, vim.svg and emacs.svg paths use a 24×24
 // viewBox. Wind cutouts opposite their outlines for vector's nonzero fill.
 func keyboardMask(id symbol, size int) *image.Alpha {

@@ -14,6 +14,7 @@ type commandPalette struct {
 	profile      string
 	focus        string
 	all, matches []command
+	choiceIcons  map[string]symbol
 	gitNames     []string
 	selected     int
 	row          position
@@ -380,12 +381,17 @@ func (a *app) drawCommands() {
 			a.menuHighlight(r, a.blue, p.keyboard, int(p.pressed) == i+1)
 			keyColor = a.blue
 		}
-		width := r.w - 24
+		x, width := r.x+12, r.w-24
+		if icon, ok := p.choiceIcons[c.name]; ok {
+			a.icon(icon, x+10, r.y+r.h/2, a.fg)
+			x += 28
+			width -= 28
+		}
 		if key := profileShortcut(p.profile, c.shortcut()); key != "" {
 			w := a.keycap(r.x+r.w-10, r.y+16, key, keyColor)
 			width -= w + 10
 		}
-		a.text(r.x+12, r.y+21, a.fitName(&a.ui, c.name, width), a.fg)
+		a.text(x, r.y+21, a.fitName(&a.ui, c.name, width), a.fg)
 	}
 	a.shiftY = scrollShift{}
 	a.full()

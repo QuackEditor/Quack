@@ -356,6 +356,7 @@ func (a *app) runCommand(c command) {
 				a.applyPreferences(p, false)
 			}
 		})
+		a.picker.choiceIcons = keyboardModeIcons
 		a.picker.selected = max(0, slices.Index(keyboardModes[:], a.prefs.KeyboardMode))
 	case toggleSemantic:
 		p := a.prefs

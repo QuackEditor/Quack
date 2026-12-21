@@ -16,7 +16,7 @@
   <a href="#keyboard-modes">Vim &amp; Emacs</a> ·
   <a href="#lsp">Language servers</a> ·
   <a href="docs/guide.md#editing">Shortcuts</a> ·
-  <a href="#footprint">Benchmarks</a> ·
+  <a href="#performance">Performance</a> ·
   <a href="docs/guide.md#build-and-run">Build from source</a> ·
   <a href="docs/gui-testing.md">Desktop tests</a>
 </p>
@@ -224,9 +224,23 @@ Run the same `export` command in your current shell. Check `quack -version`, the
 
 On Linux and BSD, run `quack -install-desktop` to add Quack and its duck icon to your applications menu. Run it again if you move the executable.
 
+<a name="performance"></a>
+
+## 📊 Performance
+
+On a Linux RAM disk, Quack applied **262,144 simultaneous edits and saved the file in 120 ms**.
+Sublime Text took 647 ms. VSCodium stopped at its default limit of 10,000 cursors.
+
+We tested development builds of Quack with generated files and fresh editor profiles.
+Timing started with the first keystroke after the file opened and ended when the editor closed
+or renamed the output file. We checked the saved bytes before calculating speedups.
+The chart shows the median of three runs on a RAM disk and a single run on an SSD.
+
+[![Quack, Sublime Text and VSCodium on Linux. For one edit and save in a 128 MiB file with 128-byte lines, Quack was 3.97× as fast as Sublime Text and 52.45× as fast as VSCodium on a RAM disk. The SSD ratios were 1.13× and 2.92×.](docs/quack-benchmark.png)](docs/quack-benchmark.png)
+
 <a name="footprint"></a>
 
-## 📏 Footprint
+### 📏 Footprint
 
 | Linux x86-64 | Executable | Warm startup | Private RAM | Resident RAM | Idle CPU (one core) |
 | --- | ---: | ---: | ---: | ---: | ---: |

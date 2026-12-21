@@ -329,11 +329,18 @@ func openSource(path string, forceBinary bool) (*source, os.FileInfo, error) {
 	s := &source{file: &diskReader{File: f}, size: int(st.Size())}
 	// Detect binary data before allocating a text index. A hex view can
 	// address even the last row directly from the file size.
-	sample := make([]byte, min(s.size, 8192))
-	if _, err := f.ReadAt(sample, 0); err != nil {
+	// A small file fits in the editor's first page. Read it once and use
+	// the same bytes for detection, indexing and the first visible rows.
+	n := min(s.size, 8192)
+	if s.size <= pageSize {
+		n = s.size
+	}
+	data := make([]byte, n)
+	if _, err := f.ReadAt(data, 0); err != nil {
 		f.Close()
 		return nil, nil, err
 	}
+	sample := data[:min(len(data), 8192)]
 	if forceBinary && s.size > 0 || binarySample(sample, len(sample) < s.size) {
 		s.binary = true
 		return s, st, nil
@@ -341,6 +348,10 @@ func openSource(path string, forceBinary bool) (*source, os.FileInfo, error) {
 	s.skip = bomSize(sample)
 	s.size -= s.skip
 	s.hint = sniffLanguage(sample[s.skip:])
+	if s.size > 0 && len(data) == s.size+s.skip {
+		s.cache = &pageCache{}
+		s.cache.pages[0] = makePage(data[s.skip:])
+	}
 	pages := (s.size + pageSize - 1) / pageSize
 	s.pageIndex, err = s.index(min(pages, initialPages))
 	if err != nil {
@@ -418,7 +429,7 @@ func (s *source) index(n int) (pageIndex, error) {
 	copy(idx.widths[n:], s.widths[done:])
 	const chunk = 8*pageSize + maxEmojiBytes
 	var buf []byte
-	if s.file != nil {
+	if s.file != nil && s.size > pageSize {
 		buf = make([]byte, min(chunk, s.size))
 	}
 	for i := done; i < n; {
@@ -427,6 +438,11 @@ func (s *source) index(n int) (pageIndex, error) {
 		length := min(chunk, s.size-start)
 		if s.file == nil {
 			b = s.memory[start : start+length]
+		} else if s.size <= pageSize {
+			b = s.get(0).b
+			if err := s.err(); err != nil {
+				return pageIndex{}, err
+			}
 		} else {
 			b = buf[:length]
 			if _, err := s.readAt(b, start); err != nil {

@@ -87,6 +87,25 @@ func TestTypedRunSnapshots(t *testing.T) {
 	}
 }
 
+func TestSmallFilePage(t *testing.T) {
+	for _, n := range []int{8192, 8193, pageSize, pageSize + len(utf8BOM)} {
+		text := strings.Repeat("x", n-len(utf8BOM)-4) + "\nλ\t"
+		d, err := loadDoc(fixture(t, "sample", utf8BOM+text))
+		must(t, err)
+		if !d.hasBOM() || d.root.start(1) != len(text)-3 || contents(d.root) != text {
+			t.Fatal("wrong offsets after file signature", n)
+		}
+		d.close()
+	}
+	// Reading more bytes into the cache must not widen binary detection.
+	d, err := loadDoc(fixture(t, "sample", strings.Repeat("x", 8192)+"\x00"))
+	must(t, err)
+	defer d.close()
+	if d.binary() || d.root.at(8192) != 0 {
+		t.Fatal("changed the binary sample boundary")
+	}
+}
+
 func TestPieceTree(t *testing.T) {
 	r := rand.New(rand.NewSource(42))
 	s := "one\ntwo\nthree\n"

@@ -47,10 +47,14 @@ func TestDiagnosticSync(t *testing.T) {
 		t.Fatal("stale report rendered or new check queued behind busy server")
 	}
 	c.replies <- lspbridge.Reply{}
-	<-pending
+	// The worker sends a result before closing the channel. This test
+	// consumes the result itself, so wait for closure before polling it.
+	for range pending {
+	}
 	c.replies <- lspbridge.Reply{}
 	a.tickDiagnostics(d.due)
-	<-d.pending
+	for range d.pending {
+	}
 	dec := json.NewDecoder(&requests)
 	var q lspbridge.Request
 	must(t, dec.Decode(&q))

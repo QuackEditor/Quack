@@ -5,13 +5,14 @@
 <p align="center"><a href="https://quackeditor.github.io/Quack/">quackeditor.github.io/Quack</a></p>
 
 <p align="center">
-  A fast, minimal code editor with <strong>Vim and Emacs modes</strong>.<br>
+  A fast, lightweight code editor with a <strong>Git GUI</strong> and <strong>Vim and Emacs modes</strong>.<br>
   Written in Go for Linux, macOS, Windows, FreeBSD, NetBSD and OpenBSD.
 </p>
 
 <p align="center">
   <a href="#install-with-orz">Install with orz</a> ·
   <a href="#downloads">Download</a> ·
+  <a href="#git">Git GUI</a> ·
   <a href="#keyboard-modes">Vim &amp; Emacs</a> ·
   <a href="#lsp">Language servers</a> ·
   <a href="docs/guide.md#editing">Shortcuts</a> ·
@@ -52,6 +53,20 @@ Right-click the title bar duck and choose **Switch project** to close the curren
 Click a file to preview it and start typing to keep the tab.
 Close the window whenever you like. Your tabs, scroll positions and unsaved edits come back when you reopen the folder.
 
+<a name="git"></a>
+
+## 🌿 Git GUI
+
+Click the branch in the status bar to browse the commit graph. Search by author, file or message,
+compare branches side by side and trace a line back to its commit with blame.
+
+Press `Ctrl+Shift+G` to review changes. Stage a line, a block or an entire file, then commit.
+Preview what you’ll send or receive before you push or pull. Manage branches, merge or rebase,
+and resolve conflicts in the three-pane editor. **Stash & Pull** keeps your staged changes,
+saved files and unsaved drafts separate when it restores your work.
+
+[Explore the Git tools](docs/guide.md#browse-git-history) · [Branches and remotes](docs/guide.md#sync-branches-and-remotes)
+
 <a name="keyboard-modes"></a>
 
 ## ⌨️ Vim and Emacs modes
@@ -76,7 +91,7 @@ Both modes apply edits at every cursor. Press `Ctrl+Shift+P` to find a command b
 
 ## 🔍 Language servers
 
-Quack 0.9.0 includes `quack-lsp`, an optional helper for Go, TypeScript, JavaScript, Rust, Python, C and C++.
+Quack 0.10.0 includes `quack-lsp`, an optional helper for Go, TypeScript, JavaScript, Rust, Python, C and C++.
 [Install the language server you need](docs/guide.md#language-servers), open a trusted local project and turn on **Enable LSP** in Settings or the command palette. It’s off by default.
 
 - See errors and warnings as you type. Hover over a symbol for its signature, documentation and examples.
@@ -105,18 +120,18 @@ These shortcuts use **Regular** mode.
 
 <a name="downloads"></a>
 
-## 📥 Download Quack 0.9.0
+## 📥 Download Quack 0.10.0
 
 | Platform | x64 | ARM64 | Setup |
 | --- | --- | --- | --- |
-| 🐧 Linux | [Intel / AMD](https://github.com/QuackEditor/Quack/releases/download/v0.9.0/quack-linux-amd64.tar.gz) | [ARM64](https://github.com/QuackEditor/Quack/releases/download/v0.9.0/quack-linux-arm64.tar.gz) | [Install](#linux) |
-| 🍎 macOS | [Intel](https://github.com/QuackEditor/Quack/releases/download/v0.9.0/quack-darwin-amd64.zip) | [Apple Silicon](https://github.com/QuackEditor/Quack/releases/download/v0.9.0/quack-darwin-arm64.zip) | [Install](#macos) |
-| 🪟 Windows | [Intel / AMD](https://github.com/QuackEditor/Quack/releases/download/v0.9.0/quack-windows-amd64.zip) | [ARM64 · experimental](https://github.com/QuackEditor/Quack/releases/download/v0.9.0/quack-windows-arm64.zip) | [Install](#windows) |
-| 😈 FreeBSD | [Intel / AMD](https://github.com/QuackEditor/Quack/releases/download/v0.9.0/quack-freebsd-amd64.tar.gz) | — | [Install](#freebsd) |
-| 🚩 NetBSD | [Intel / AMD](https://github.com/QuackEditor/Quack/releases/download/v0.9.0/quack-netbsd-amd64.tar.gz) | [ARM64](https://github.com/QuackEditor/Quack/releases/download/v0.9.0/quack-netbsd-arm64.tar.gz) | [Install](#netbsd) |
-| 🐡 OpenBSD | [Intel / AMD](https://github.com/QuackEditor/Quack/releases/download/v0.9.0/quack-openbsd-amd64.tar.gz) | [ARM64](https://github.com/QuackEditor/Quack/releases/download/v0.9.0/quack-openbsd-arm64.tar.gz) | [Install](#openbsd) |
+| 🐧 Linux | [Intel / AMD](https://github.com/QuackEditor/Quack/releases/download/v0.10.0/quack-linux-amd64.tar.gz) | [ARM64](https://github.com/QuackEditor/Quack/releases/download/v0.10.0/quack-linux-arm64.tar.gz) | [Install](#linux) |
+| 🍎 macOS | [Intel](https://github.com/QuackEditor/Quack/releases/download/v0.10.0/quack-darwin-amd64.zip) | [Apple Silicon](https://github.com/QuackEditor/Quack/releases/download/v0.10.0/quack-darwin-arm64.zip) | [Install](#macos) |
+| 🪟 Windows | [Intel / AMD](https://github.com/QuackEditor/Quack/releases/download/v0.10.0/quack-windows-amd64.zip) | [ARM64 · experimental](https://github.com/QuackEditor/Quack/releases/download/v0.10.0/quack-windows-arm64.zip) | [Install](#windows) |
+| 😈 FreeBSD | [Intel / AMD](https://github.com/QuackEditor/Quack/releases/download/v0.10.0/quack-freebsd-amd64.tar.gz) | — | [Install](#freebsd) |
+| 🚩 NetBSD | [Intel / AMD](https://github.com/QuackEditor/Quack/releases/download/v0.10.0/quack-netbsd-amd64.tar.gz) | [ARM64](https://github.com/QuackEditor/Quack/releases/download/v0.10.0/quack-netbsd-arm64.tar.gz) | [Install](#netbsd) |
+| 🐡 OpenBSD | [Intel / AMD](https://github.com/QuackEditor/Quack/releases/download/v0.10.0/quack-openbsd-amd64.tar.gz) | [ARM64](https://github.com/QuackEditor/Quack/releases/download/v0.10.0/quack-openbsd-arm64.tar.gz) | [Install](#openbsd) |
 
-[What’s new in v0.9.0](https://github.com/QuackEditor/Quack/releases/tag/v0.9.0) · [SHA-256 checksums](https://github.com/QuackEditor/Quack/releases/download/v0.9.0/SHA256SUMS)
+[What’s new in v0.10.0](https://github.com/QuackEditor/Quack/releases/tag/v0.10.0) · [SHA-256 checksums](https://github.com/QuackEditor/Quack/releases/download/v0.10.0/SHA256SUMS)
 
 Quack needs OpenGL 3.3 and a [system monospace font](docs/guide.md#scaling-and-fonts). Install Git for change markers, diffs, history and remote sync.
 
@@ -211,21 +226,18 @@ On Linux and BSD, run `quack -install-desktop` to add Quack and its duck icon to
 
 | Linux x86-64 | Executable | Warm startup | Private RAM | Resident RAM | Idle CPU (one core) |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Quack 0.9.0 | 6.41 MiB | 240 ms | 78.5 MiB | 96.9 MiB | 0.22% |
+| Quack 0.10.0 | 7.58 MiB | 344 ms | 74.1 MiB | 134.2 MiB | 0.38% |
 
-We built Quack locally with Go 1.27.5 and the release flags on Ubuntu 24.04
-(X11, Core i7-6500U, Intel HD 520). We opened `cmd/quack/main.go` in a focused
-2021 × 1191 window with the default settings, including the minimap, indent guides
-and smooth caret blinking. Language servers were off.
+We measured a local release build of Quack with Go 1.27.5 on Ubuntu 24.04,
+using Xvfb and software OpenGL on a Core i7-6500U. The editor opened
+`cmd/quack/main.go` in a focused 1190 × 790 window with default settings.
 
-Startup is the median of 10 warm launches (224–412 ms). We timed each new process
-from running `quack cmd/quack/main.go` until the first frame appeared and the shell prompt
-returned. After 12 seconds idle, we sampled RAM once a second for a minute.
-The table shows median RAM and average CPU over that minute. Quack alone used
-0.12% of one core, rising to 0.22% including background Git checks.
-
-Resident RAM includes private and shared pages. At the end of the run, Linux counted
-44.1 MiB of LLVM library pages as private. This varies with other apps using the same libraries.
+Startup is the median of ten warm launches (305–1429 ms), timed from running
+`quack cmd/quack/main.go` until the first frame and return of the shell prompt.
+Other builds and tests were running during the measurement. After 12 seconds
+idle, we sampled RAM once a second for a minute and measured average CPU
+including child processes. The table shows median RAM. The renderer and system
+load affect these figures.
 
 See the [benchmark commands](docs/guide.md#verification) for multi-cursor editing and large files.
 

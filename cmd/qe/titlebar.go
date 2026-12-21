@@ -271,14 +271,18 @@ func (a *app) drawButtonHint() {
 		if a.git.conflicts {
 			label, shortcut = "Resolve conflicts before committing", ""
 		}
-	case a.status.branch.has(a.mx, a.my) && a.focused && a.status.pressed == 0 && a.drag == "" && !a.popupOpen() && a.dialog == "":
+	case a.hoverStatusButton(a.status.keyboard):
+		label, shortcut = "Keyboard mode · "+a.prefs.KeyboardMode, "Ctrl+Shift+M"
+		button = a.status.keyboard
+		y = button.y - 34
+	case a.hoverStatusButton(a.status.branch):
 		label = "Show Git history"
 		if a.history != nil {
 			label = "Show all files"
 		}
 		button = a.status.branch
 		y = button.y - 34
-	case a.hoverGitFilter() && a.focused && a.status.pressed == 0:
+	case a.hoverStatusButton(a.status.git):
 		label, shortcut = "Show Git changes", "Ctrl+Shift+G"
 		if a.gitView != nil {
 			label = "Show all files"

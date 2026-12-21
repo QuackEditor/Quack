@@ -8,12 +8,12 @@ import (
 const statusHeight = 28
 
 type statusBar struct {
-	branch, git, path, cursor, indent box
-	copied, menu                      bool
-	focus                             int
-	pressed                           menuPress
-	root                              *tree
-	info, encoding                    string
+	branch, git, path, cursor, indent, keyboard box
+	copied, menu                                bool
+	focus                                       int
+	pressed                                     menuPress
+	root                                        *tree
+	info, encoding                              string
 }
 
 func (a *app) contentBottom() int {
@@ -133,8 +133,8 @@ func (a *app) drawBranch(mid, space int) int {
 	return x + 5
 }
 
-func (a *app) hoverGitFilter() bool {
-	return a.status.git.has(a.mx, a.my) && a.drag == "" && !a.popupOpen() && !a.confirming() && a.dialog == ""
+func (a *app) hoverStatusButton(b box) bool {
+	return b.has(a.mx, a.my) && a.focused && a.status.pressed == 0 && a.drag == "" && !a.popupOpen() && a.dialog == ""
 }
 
 func (a *app) drawStatus() {
@@ -148,11 +148,16 @@ func (a *app) drawStatus() {
 	mid := top + statusHeight/2
 	a.fill(0, top, a.w, statusHeight, a.top)
 	a.fill(0, top, a.w, 1, a.border)
+	s.keyboard = box{a.w - 39, top, 32, statusHeight}
+	color := a.drawStatusButton(s.keyboard, false)
+	a.icon(keyboardModeIcons[a.prefs.KeyboardMode], s.keyboard.x+s.keyboard.w/2, mid, color)
+	right := s.keyboard.x - 4
+	a.fill(right, mid-6, 1, 12, a.border)
 	if d == nil || a.review != nil {
-		*s = statusBar{pressed: s.pressed}
-		x := a.drawBranch(mid, a.w-190)
+		*s = statusBar{pressed: s.pressed, keyboard: s.keyboard}
+		x := a.drawBranch(mid, right-190)
 		if a.review != nil {
-			a.note(x+10, mid+4, a.fitName(&a.small, a.review.item.name, a.w-x-24), a.dim)
+			a.note(x+10, mid+4, a.fitName(&a.small, a.review.item.name, right-x-24), a.dim)
 		} else if a.git.dirty {
 			a.note(x+10, mid+4, "Changes in project", a.gitChanged)
 		} else {
@@ -166,7 +171,6 @@ func (a *app) drawStatus() {
 	pos, detail := d.cursorStatus()
 	width := measure(pos) + 20
 	indentW := measure("Spaces 8") + 39
-	right := a.w - 7
 	mode := ""
 	if a.prefs.customKeys() && a.focus == "code" {
 		mode = a.modeLabel()
@@ -293,16 +297,17 @@ func (a *app) drawStatus() {
 }
 
 const (
-	indentAuto   = 1
-	indentSpaces = 2
-	indentTabs   = 3
-	indentFirst  = 4
-	indentLast   = indentFirst + maxTabSize - 1
-	statusPath   = indentLast + 1
-	statusCursor = indentLast + 2
-	statusIndent = indentLast + 3
-	statusGit    = indentLast + 4
-	statusBranch = indentLast + 5
+	indentAuto     = 1
+	indentSpaces   = 2
+	indentTabs     = 3
+	indentFirst    = 4
+	indentLast     = indentFirst + maxTabSize - 1
+	statusPath     = indentLast + 1
+	statusCursor   = indentLast + 2
+	statusIndent   = indentLast + 3
+	statusGit      = indentLast + 4
+	statusBranch   = indentLast + 5
+	statusKeyboard = indentLast + 6
 )
 
 type indentPopup struct {
@@ -462,6 +467,8 @@ func (a *app) statusMouse(e event, wasY int) bool {
 		id = l.hit(x, y)
 	} else {
 		switch {
+		case s.keyboard.has(x, y):
+			id = statusKeyboard
 		case s.branch.has(x, y):
 			id = statusBranch
 		case s.git.has(x, y):
@@ -490,13 +497,16 @@ func (a *app) statusMouse(e event, wasY int) bool {
 	if s.pressed.clicked(e, id) {
 		a.stopScroll()
 		switch id {
-		case statusGit, statusBranch:
+		case statusGit, statusBranch, statusKeyboard:
 			if a.findOpen() {
 				a.dialogAction(dismissPanel)
 			}
-			if id == statusBranch {
+			switch id {
+			case statusKeyboard:
+				a.runCommand(command{id: pickKeyboardMode})
+			case statusBranch:
 				a.toggleHistory()
-			} else {
+			case statusGit:
 				a.toggleGitView()
 			}
 		case statusIndent:

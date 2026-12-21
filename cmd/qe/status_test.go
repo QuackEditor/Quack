@@ -29,6 +29,60 @@ func TestDetectIndent(t *testing.T) {
 	}
 }
 
+// Seed the status bar's cached masks and glyphs for drawing without GL.
+func prepareStatusPainter(a *app) {
+	a.scale, a.palette = 1, &themes[0]
+	a.full()
+	for _, id := range []symbol{iconBranch, iconGitDiff, iconFile, iconDown, iconRegular, iconVim, iconEmacs} {
+		a.icons[id] = box{x: int(id), w: 20, h: 20}
+	}
+	a.disks[4], a.disks[5] = box{w: 8, h: 8}, box{w: 10, h: 10}
+	a.small.glyphs = make(map[rune]glyph)
+	for r := ' '; r <= '~'; r++ {
+		a.small.glyphs[r] = glyph{at: box{w: 7, h: 12}, advance: 7}
+	}
+	a.small.glyphs['·'], a.small.glyphs['…'] = a.small.glyphs['.'], a.small.glyphs['.']
+}
+
+func TestStatusKeyboardMode(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	a := keyApp(t, regularMode, "hello")
+	a.w, a.h = 540, 400
+	prepareStatusPainter(a)
+	for i, mode := range keyboardModes {
+		a.list = nil
+		a.drawStatus()
+		b := a.status.keyboard
+		x, y := b.x+b.w/2, b.y+b.h/2
+		if b.x < a.status.indent.x+a.status.indent.w || !b.has(x, a.contentBottom()) || b.x+b.w > a.w {
+			t.Fatal("keyboard button overlaps other controls or leaves the status bar", b)
+		}
+		found := false
+		for _, q := range a.list {
+			if int(q.u) == int(keyboardModeIcons[mode]) && int(q.x)+int(q.w)/2 == x && int(q.y)+int(q.h)/2 == y {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("missing %s icon in the keyboard button", mode)
+		}
+		a.mouse(event{kind: evDown, x: x, y: y, button: 1})
+		a.mouse(event{kind: evUp, x: b.x - 1, y: y, button: 1})
+		if a.picker != nil {
+			t.Fatal("dragging off the icon opened the picker")
+		}
+		a.mouse(event{kind: evDown, x: x, y: y, button: 1})
+		a.drawStatus()
+		a.mouse(event{kind: evUp, x: x, y: y, button: 1})
+		if p := a.picker; p == nil || len(p.matches) != len(keyboardModes) || p.selected != i || p.matches[i].name != mode {
+			t.Fatalf("expected the keyboard picker with %s selected", mode)
+		}
+		press(a, "Down", 0)
+		press(a, "Return", 0)
+	}
+	checkText(t, a, "hello")
+}
+
 func TestStatusIndentationAndSession(t *testing.T) {
 	a := previewApp(t)
 	a.h = 400

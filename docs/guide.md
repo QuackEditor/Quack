@@ -229,7 +229,7 @@ Enter `75%` in Go to Line to move three quarters of the way through the current 
 
 ### Keyboard mode
 
-Press `Ctrl+Shift+M` or run **Keyboard Mode** from the command palette. The current mode is highlighted. Choose **Regular**, **Vim** or **Emacs** with the arrow keys and Enter, or click a mode.
+Click the current mode’s icon at the right end of the status bar, press `Ctrl+Shift+M` or run **Keyboard Mode** from the command palette. The current mode is highlighted. Choose **Regular**, **Vim** or **Emacs** with the arrow keys and Enter, or click a mode.
 
 The change takes effect immediately and applies across projects. You can also change the mode in **Settings** (`Ctrl+,`). **Reset defaults** restores Regular.
 

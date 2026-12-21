@@ -239,6 +239,30 @@ func ignoredTrackedFiles(ctx context.Context, folder string) map[string]bool {
 	return files
 }
 
+// An index entry can be missing, a submodule, or behind a symlink in the
+// working tree. Only visit regular files that rg could have listed.
+func visitTrackedFiles(ctx context.Context, folder string, files map[string]bool, each func(string) bool) {
+	if len(files) == 0 {
+		return
+	}
+	base, err := filepath.EvalSymlinks(folder)
+	if err != nil {
+		return
+	}
+	for name := range files {
+		if ctx.Err() != nil {
+			return
+		}
+		path := filepath.Join(base, name)
+		if resolved, err := filepath.EvalSymlinks(path); err != nil || resolved != path || regularSize(path) < 0 {
+			continue
+		}
+		if !each(name) {
+			return
+		}
+	}
+}
+
 func projectSearch(ctx context.Context, root, query string, dirty map[string]*tree, out chan<- result) {
 	searchProject(ctx, root, query, dirty, out, nil)
 }
@@ -442,23 +466,7 @@ func searchProject(ctx context.Context, root, query string, dirty map[string]*tr
 		delete(extra, name)
 		return scanDisk(name, rgLimit)
 	})
-	if len(extra) == 0 {
-		return
-	}
-	// Like rg, skip symlinks, including tracked directories replaced by links.
-	resolvedFolder, err := filepath.EvalSymlinks(folder)
-	if err != nil {
-		return
-	}
-	for name := range extra {
-		if ctx.Err() != nil {
-			return
-		}
-		path := filepath.Join(resolvedFolder, name)
-		if resolved, err := filepath.EvalSymlinks(path); err == nil && resolved == path {
-			scanDisk(name, 0)
-		}
-	}
+	visitTrackedFiles(ctx, folder, extra, func(name string) bool { return scanDisk(name, 0) })
 }
 
 // Both arguments are lowercased by the caller.
@@ -478,10 +486,8 @@ func quickSearch(ctx context.Context, root, query string, out chan<- result, rem
 	defer close(out)
 	q := strings.ToLower(query)
 	n := 0
-	each := func(name string) bool {
-		if !subsequence(strings.ToLower(name), q) {
-			return true
-		}
+	matches := func(name string) bool { return subsequence(strings.ToLower(name), q) }
+	emit := func(name string) bool {
 		select {
 		case out <- result{path: name, pos: -1}:
 			n++
@@ -492,9 +498,27 @@ func quickSearch(ctx context.Context, root, query string, out chan<- result, rem
 	}
 	var err error
 	if remote != nil {
-		err = remote.search(ctx, "", func(v sshReply) bool { return each(v.Name) })
+		err = remote.search(ctx, "", func(v sshReply) bool { return !matches(v.Name) || emit(v.Name) })
 	} else {
-		err = rgFiles(ctx, root, each)
+		// Stream ordinary results without waiting for Git. Remember only
+		// matching paths, bounded by maxResults, to avoid duplicate rows.
+		seen := make(map[string]bool)
+		err = rgFiles(ctx, root, func(name string) bool {
+			if !matches(name) {
+				return true
+			}
+			seen[name] = true
+			return emit(name)
+		})
+		if err == nil && ctx.Err() == nil && n < maxResults {
+			extra := ignoredTrackedFiles(ctx, root)
+			for name := range extra {
+				if seen[name] || !matches(name) {
+					delete(extra, name)
+				}
+			}
+			visitTrackedFiles(ctx, root, extra, emit)
+		}
 	}
 	if err != nil && n == 0 && ctx.Err() == nil && err != io.EOF {
 		select {

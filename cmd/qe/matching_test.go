@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -92,7 +93,29 @@ func TestProjectSearchTrackedInIgnoredFolder(t *testing.T) {
 	git("add", "after")
 	write(".gitignore", "plugin/\n")
 	write(filepath.Join(dir, "untracked.lua"), body)
+	other := filepath.Join("lua", "toggleterm.lua")
+	write(other, "")
 
+	quick := func(query string, want ...string) {
+		t.Helper()
+		out := make(chan result)
+		go quickSearch(context.Background(), root, query, out, nil)
+		var got []string
+		for v := range out {
+			if v.problem != "" || v.pos != -1 {
+				t.Errorf("unexpected Quick Open result: %+v", v)
+			}
+			got = append(got, v.path)
+		}
+		slices.Sort(got)
+		slices.Sort(want)
+		if !slices.Equal(got, want) {
+			t.Errorf("Quick Open %q: got %q, want %q", query, got, want)
+		}
+	}
+	quick("toggleterm", name, other)
+	quick("AfTeRtOg", name)
+	quick("", name, other, filepath.Join(dir, "binary"))
 	check := func(query string, options matchOptions, dirty map[string]*tree, want int) {
 		t.Helper()
 		out := make(chan result)
@@ -120,6 +143,9 @@ func TestProjectSearchTrackedInIgnoredFolder(t *testing.T) {
 	// A ripgrep override can already make the tracked file visible.
 	write(".ignore", "!after/plugin/\nafter/plugin/untracked.lua\n")
 	check("c-t", matchOptions{}, nil, 1)
+	quick("toggleterm", name, other)
+	must(t, os.Remove(filepath.Join(root, name)))
+	quick("toggleterm", other)
 }
 
 func TestOccurrenceOptions(t *testing.T) {

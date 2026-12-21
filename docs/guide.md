@@ -322,7 +322,11 @@ QuEdit uses XInput2 on X11 and the Windows Precision Touchpad APIs where availab
 
 Horizontal scrolling uses the widest line in the document, even when that line is offscreen. For large files, QuEdit indexes the first 256 KiB immediately and the rest in the background. The horizontal range updates when indexing finishes and as you edit, undo or redo.
 
-Drag the divider to resize the sidebar. A blue dot marks an unsaved tab. Project search starts with case-sensitive literal text. Local searches follow ripgrep's default ignore rules and also include non-hidden files that Git tracks even when they match a Git ignore rule. Open text drafts take precedence over disk files, including in ignored folders. Refine the query if it reaches 3,000 matches. Quick open uses a subsequence match on file paths.
+Drag the divider to resize the sidebar. A blue dot marks an unsaved tab.
+
+In local projects, Quick Open (`Ctrl+P`) and project search follow ripgrep's default ignore rules. Both include non-hidden files that Git tracks even when they match a Git ignore rule. Quick Open matches characters in order anywhere in the file path and uses the file tree's Git colors for file names.
+
+Project search starts with case-sensitive literal text. Open text drafts take precedence over disk files, including in ignored folders. Refine the query if it reaches 3,000 matches.
 
 ### Language servers
 

@@ -268,7 +268,11 @@ func (a *app) drawSidebarPane(p sidebarPane) {
 				a.label(&a.files, 14, baseline, v.preview, a.fg)
 			} else if view.quickResults || v.group {
 				a.fileIcon(12, mid, v.path)
-				end := a.label(&a.files, 36, baseline, filepath.Base(v.path), a.fg)
+				color := a.fg
+				if view.quickResults {
+					color, _ = a.treeColors(entry{name: v.path}, a.git.mark(v.path).kind)
+				}
+				end := a.label(&a.files, 36, baseline, filepath.Base(v.path), color)
 				if dir := filepath.Dir(v.path); dir != "." {
 					a.label(&a.files, end+8, baseline, dir, a.muted)
 				}

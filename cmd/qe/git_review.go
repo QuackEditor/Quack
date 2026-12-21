@@ -78,6 +78,9 @@ func (a *app) doc() *document {
 	if a.review != nil {
 		return nil
 	}
+	if p := a.revision; p != nil && !p.right {
+		return p.old
+	}
 	return a.session.doc()
 }
 

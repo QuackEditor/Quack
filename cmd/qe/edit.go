@@ -28,6 +28,7 @@ type revision struct {
 	carets []cursor
 }
 type document struct {
+	readOnly    bool // temporary Git revision, never a session tab
 	capture     *macroState
 	snippet     *snippetSession
 	symbols     *symbolCache
@@ -151,6 +152,9 @@ func (d *document) snapshot() revision {
 	return revision{root: d.root, carets: append([]cursor(nil), d.carets...)}
 }
 func (d *document) history(redo bool) {
+	if d.readOnly {
+		return
+	}
 	from, to := &d.undo, &d.redo
 	if redo {
 		from, to = to, from
@@ -176,7 +180,7 @@ func (d *document) history(redo bool) {
 	d.lastType = time.Time{}
 }
 func (d *document) apply(ops []change, typing bool) {
-	if len(ops) == 0 {
+	if d.readOnly || len(ops) == 0 {
 		return
 	}
 	for i := 1; i < len(ops); i++ {

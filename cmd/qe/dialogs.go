@@ -71,7 +71,7 @@ func (a *app) dialogLayout() dialogLayout {
 		} else if a.dialog == "switch" {
 			l.parts[closeCancel] = box{x + w - 302, y + 102, 88, 36}
 			l.parts[closeSave] = box{x + w - 204, y + 102, 182, 36}
-		} else if a.dialog == "stage" {
+		} else if a.dialog == "stage" || a.dialog == "restoreRevision" {
 			l.parts[closeCancel] = box{x + w - 260, y + 102, 88, 36}
 			l.parts[closeSave] = box{x + w - 162, y + 102, 140, 36}
 		} else if a.dialog == "trash" {
@@ -115,7 +115,7 @@ func (a *app) dialogLayout() dialogLayout {
 	}
 	l.parts[toggleReplace] = box{x + 6, y + 12 + extra/2, 28, 30}
 	l.parts[queryField] = box{x + 38, y + 9, w - 151, fieldH}
-	if a.doc().binary() {
+	if d := a.doc(); d == nil || d.binary() || d.readOnly {
 		l.parts[toggleReplace] = box{}
 		l.parts[queryField] = box{x + 10, y + 9, w - 123, fieldH}
 		if a.finder.hex {
@@ -160,7 +160,7 @@ func (l *dialogLayout) textBox(id dialogPart) box {
 func (a *app) gotoOpen() bool { return a.dialog == "goto" || a.dialog == "ex" }
 func (a *app) findOpen() bool { return a.dialog == "find" || a.dialog == "replace" }
 func (a *app) confirming() bool {
-	return a.dialog == "stage" || a.dialog == "close" || a.dialog == "trash" || a.dialog == "switch" || a.dialog == "keepBranch"
+	return a.dialog == "restoreRevision" || a.dialog == "stage" || a.dialog == "close" || a.dialog == "trash" || a.dialog == "switch" || a.dialog == "keepBranch"
 }
 
 // Keep the panel in place while stepping through matches. Only move it
@@ -176,7 +176,7 @@ func (a *app) uncoverMatch() {
 		right, line = a.codeRight(), d.hexOffset()/d.hexCols
 	} else {
 		x, y := d.root.xy(d.main().hi(), d.indent.size())
-		right, line = a.codeX()+x*a.cw-int(a.editorColumns().destination()), y
+		right, line = a.codeX()+x*a.cw-int(a.editorColumns().destination()), a.viewRow(y)
 	}
 	top := s.top() + s.pad + line*a.lh - int(s.destination())
 	b := a.dialogLayout().panel.inset(-6)
@@ -188,6 +188,10 @@ func (a *app) uncoverMatch() {
 func (a *app) dialogAction(id dialogPart) {
 	a.dialogPressed = noPart
 	a.paint = true
+	if a.dialog == "restoreRevision" {
+		a.confirmRevision(id == closeSave)
+		return
+	}
 	if a.dialog == "switch" || a.dialog == "keepBranch" {
 		a.confirmCheckout(id)
 		return
@@ -238,7 +242,7 @@ func (a *app) dialogAction(id dialogPart) {
 	case closeDiscard:
 		a.removeTab(a.Active, true)
 	case toggleReplace:
-		if a.doc().binary() {
+		if d := a.doc(); d == nil || d.binary() || d.readOnly {
 			return
 		}
 		if a.dialog == "replace" {
@@ -452,6 +456,11 @@ func (a *app) drawConfirmation(l dialogLayout) {
 	name := filepath.Base(a.activeName())
 	hint := "Closing without saving will discard your changes."
 	id, accent := iconSave, a.blue
+	if a.dialog == "restoreRevision" {
+		prefix, suffix = "Restore “", "” to "+a.revision.commit.id[:7]+"?"
+		hint = "Replace local edits and save this file. Undo is available."
+		id, accent = iconRestore, a.gold
+	}
 	if a.dialog == "switch" {
 		name = a.checkout.target()
 		prefix = "Save and switch to “"
@@ -487,6 +496,10 @@ func (a *app) drawConfirmation(l dialogLayout) {
 	a.text(b.x+22, b.y+68, hint, a.dim)
 	a.divider(b.x+20, b.y+85, b.w-40)
 	a.dialogButton(closeCancel, l.parts[closeCancel], "Cancel")
+	if a.dialog == "restoreRevision" {
+		a.dialogButton(closeSave, l.parts[closeSave], "Restore and Save")
+		return
+	}
 	if a.dialog == "switch" {
 		a.dialogButton(closeSave, l.parts[closeSave], "Save All and Switch")
 		return

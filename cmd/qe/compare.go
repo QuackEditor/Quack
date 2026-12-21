@@ -56,6 +56,10 @@ func (a *app) comparisonCurrent(c *comparison) bool {
 	return true
 }
 func (a *app) startCompare(spec compareSpec) {
+	if a.revision != nil {
+		a.message("Close file history to start another comparison")
+		return
+	}
 	d := a.doc()
 	if spec.kind == 0 {
 		a.message("Choose a comparison first")
@@ -209,10 +213,18 @@ func treeBytes(ctx context.Context, t *tree) ([]byte, error) {
 	return b, nil
 }
 
+func compareText(ctx context.Context, ref []byte, current *tree) (gitDiff, error) {
+	g, err := compareLines(ctx, ref, current)
+	if err == nil && len(g.hunks) > 0 && len(ref) > 0 {
+		g.before = leaf(region(inserted(ref), 0, len(ref)))
+	}
+	return g, err
+}
+
 // Patience diff uses unique lines as anchors. Trim common ends first and
 // match short repeated runs directly. Bound recursion and retained metadata
 // for adversarial input such as a file containing millions of blank lines.
-func compareText(ctx context.Context, ref []byte, current *tree) (gitDiff, error) {
+func compareLines(ctx context.Context, ref []byte, current *tree) (gitDiff, error) {
 	var g gitDiff
 	now, err := treeBytes(ctx, current)
 	if err != nil {
@@ -331,9 +343,6 @@ func compareText(ctx context.Context, ref []byte, current *tree) (gitDiff, error
 	walk(0, len(old), 0, len(next), 0)
 	if ctx.Err() != nil {
 		return gitDiff{}, ctx.Err()
-	}
-	if len(ref) > 0 {
-		g.before = leaf(region(inserted(ref), 0, len(ref)))
 	}
 	return g, nil
 }

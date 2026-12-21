@@ -18,7 +18,7 @@ func (a *app) historyAt(x, y int) int {
 	if y < max(s.top(), s.origin()) || y >= s.top()+s.height || a.sidebarTrack(s).has(x, y) {
 		return -1
 	}
-	if i := s.index(y); i < s.count {
+	if i := s.index(y); i >= 0 && i < s.count {
 		return i
 	}
 	return -1
@@ -221,6 +221,9 @@ func (a *app) drawHistory(s scrollList) {
 	if strings.HasPrefix(h.branch, "HEAD ") {
 		title = h.branch
 	}
+	if h.file != "" {
+		title = h.file
+	}
 	label := "COMMITS"
 	if h.total == 1 {
 		label = "1 COMMIT"
@@ -229,7 +232,10 @@ func (a *app) drawHistory(s scrollList) {
 	}
 	end := a.note(10, s.header+15, label, a.dim)
 	if space := right - end - 10; a.width(&a.small, title) > space {
-		title = a.fitName(&a.small, strings.TrimPrefix(h.branch, "HEAD "), space)
+		if h.file == "" {
+			title = strings.TrimPrefix(h.branch, "HEAD ")
+		}
+		title = a.fitName(&a.small, title, space)
 	}
 	a.note(right-a.width(&a.small, title), s.header+15, title, a.fg)
 	a.clip = box{0, s.top(), a.Width - 1, s.height}
@@ -261,6 +267,9 @@ func (a *app) drawHistory(s scrollList) {
 		}
 		c := &h.rows[i]
 		current := c.id == h.head
+		if h.file != "" {
+			current = a.revision != nil && c.id == a.revision.commit.id
+		}
 		bg := a.pane
 		if current {
 			bg = a.active
@@ -331,6 +340,9 @@ func (a *app) historySubject(x, y int, subject string) {
 
 func (a *app) historyHint(c *historyCommit) {
 	info := c.id + "  ·  " + c.author
+	if c.file != nil {
+		info = c.file.path + "  ·  " + info
+	}
 	if len(c.refs) > 0 {
 		var names []string
 		for _, ref := range c.refs {

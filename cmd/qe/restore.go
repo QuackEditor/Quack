@@ -76,7 +76,7 @@ func restoreRange(ctx context.Context, root, oid string, draft *tree, row int, t
 
 func (a *app) restoreChange(staged bool) {
 	d := a.doc()
-	if a.remote != nil || a.comparison != nil || a.git.branch == "" || d == nil || d.binary() {
+	if a.revision != nil || a.remote != nil || a.comparison != nil || a.git.branch == "" || d == nil || d.binary() {
 		a.message("Open a Git change first")
 		return
 	}

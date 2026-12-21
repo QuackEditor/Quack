@@ -19,6 +19,7 @@ type historyRef struct {
 
 type historyCommit struct {
 	id, subject, author string
+	file                *fileVersion
 	when                int64
 	refs                []historyRef
 	lane                int
@@ -79,6 +80,7 @@ type historyBatch struct {
 
 type gitHistory struct {
 	head, branch      string
+	file              string
 	rows              []historyCommit
 	total             int // -1 until the count or the last page arrives
 	count             <-chan int
@@ -223,6 +225,7 @@ func streamHistory(ctx context.Context, root, head string, next <-chan struct{},
 func (a *app) closeHistory() {
 	if h := a.history; h != nil {
 		h.cancel()
+		a.closeRevision()
 		a.history = nil
 		a.sideMotion = wheelMotion{}
 		a.paint = true
@@ -232,17 +235,17 @@ func (a *app) closeHistory() {
 func (a *app) toggleHistory() {
 	a.clearSearch()
 	if a.history != nil {
-		a.closeHistory()
+		a.exitHistory()
 		return
 	}
 	a.closeGitView()
 	a.focus = "tree"
-	a.loadHistory()
+	a.loadHistory("")
 }
 
-func (a *app) loadHistory() {
+func (a *app) loadHistory(file string) {
 	var restore position
-	if a.history != nil {
+	if a.history != nil && a.history.file == file {
 		restore = a.history.row
 	}
 	a.closeHistory()
@@ -252,14 +255,24 @@ func (a *app) loadHistory() {
 	ctx, cancel := context.WithCancel(context.Background())
 	count := make(chan int, 1)
 	h := &gitHistory{
-		head: a.git.head, branch: a.git.branch, selected: -1, restore: restore,
+		file: file, head: a.git.head, branch: a.git.branch, selected: -1, restore: restore,
 		total: -1, count: count,
 		cancel: cancel, loading: true, next: make(chan struct{}, 1), result: make(chan historyBatch),
 	}
 	a.history = h
 	a.paint = true
+	path := a.git.prefix + file
+	if staged := a.git.staged[path]; staged.kind == gitRenamed && staged.from != "" {
+		path = staged.from
+	}
 	go func(root string) {
-		last, err := streamHistory(ctx, root, h.head, h.next, h.result, count)
+		var last historyBatch
+		var err error
+		if file != "" {
+			last, err = streamFileHistory(ctx, root, h.head, path, h.result)
+		} else {
+			last, err = streamHistory(ctx, root, h.head, h.next, h.result, count)
+		}
 		last.done, last.err = true, err
 		select {
 		case h.result <- last:
@@ -285,8 +298,8 @@ func (a *app) pollHistory() {
 	if h.loading {
 		select {
 		case b := <-h.result:
-			h.loading = false
-			if h.selected < 0 {
+			h.loading = h.file != "" && !b.done
+			if h.file == "" && h.selected < 0 {
 				for i := range b.rows {
 					if b.rows[i].id == h.head {
 						h.selected = len(h.rows) + i
@@ -318,7 +331,7 @@ func (a *app) pollHistory() {
 			return
 		}
 	}
-	if h.next != nil && a.sidebarResults() == nil {
+	if h.file == "" && h.next != nil && a.sidebarResults() == nil {
 		s := a.sidebarList()
 		if s.index(s.top()+s.height)+24 >= len(h.rows) {
 			h.loading = true

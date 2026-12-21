@@ -121,6 +121,16 @@ func (a *app) editorList() scrollList {
 		count: d.root.lines(), motion: &a.wheel, scrollPastEnd: a.prefs.ScrollPastEnd,
 		minimap: a.mapWidth() > 0,
 	}
+	if p := a.revision; p != nil && p.old != nil {
+		s.inset = revisionBar
+		s.height -= s.inset
+		s.pos = &p.row
+		s.count = p.gaps(false).view(p.old.root.lines())
+		if p.split {
+			s.count = max(s.count, p.rightRows.view(p.draft.root.lines()))
+		}
+		return s
+	}
 	if d.binary() {
 		grid := a.hexGrid()
 		if d.hexCols != grid.cols {
@@ -141,12 +151,17 @@ func (a *app) editorList() scrollList {
 	return s
 }
 func (a *app) editorColumns() scrollList {
-	d := a.doc()
+	return a.documentColumns(a.doc(), a.codeRight()-a.codeX())
+}
+func (a *app) documentColumns(d *document, space int) scrollList {
 	width := d.root.widestLine(d.indent.size())
+	if p := a.revision; p != nil && p.open != nil {
+		width = max(width, p.draft.root.widestLine(p.draft.indent.size()))
+	}
 	if h := a.changes.open; h != nil && h.removed > 0 {
 		width = max(width, a.changes.before.widestLine(d.indent.size()))
 	}
-	return scrollList{pos: &d.col, stride: a.cw, height: a.codeRight() - a.codeX(), count: width + 3, motion: &a.horizontal}
+	return scrollList{pos: &d.col, stride: a.cw, height: space, count: width + 3, motion: &a.horizontal}
 }
 
 // File navigation uses one ordered slice. Each Git tree scrolls just its
@@ -807,6 +822,13 @@ func (a *app) scrollAt(e event, now time.Time) {
 			s = a.reviewColumns()
 		} else {
 			s = a.editorColumns()
+			if p := a.revision; p != nil && p.split {
+				d = p.old
+				if e.x >= a.revisionDivider() {
+					d = p.draft
+				}
+				s = a.documentColumns(d, a.revisionDivider()-a.Width-a.documentGutter(d))
+			}
 		}
 	}
 	limit := s.limit()

@@ -229,6 +229,10 @@ func (g *diffTracker) stop() {
 }
 
 func (a *app) pollDiff(now time.Time) {
+	if a.revision != nil {
+		a.pollRevision(now)
+		return
+	}
 	if a.comparison != nil {
 		if a.comparisonCurrent(a.comparison) {
 			return

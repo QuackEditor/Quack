@@ -248,6 +248,20 @@ func (c command) event() event {
 }
 
 func (c command) available(d *document) bool {
+	if d != nil && d.readOnly {
+		switch c.id {
+		case existingKey:
+			switch c.key {
+			case "C", "A", "F", "G", "P", "W", "Tab", "Q", ",":
+				return true
+			}
+			return false
+		case nextChange, prevChange, nextFind, prevFind, matchCase, wholeWord, copyPath, copyLocation, swapEnds, growSelection, shrinkSelection, allMatches, toggleGitView, tabNumber, toggleLastTab:
+			return true
+		default:
+			return false
+		}
+	}
 	switch c.id {
 	case findHex:
 		return d.binary()
@@ -306,7 +320,7 @@ func (a *app) commandKey(e event) bool {
 			switch c.id {
 			case nextResult, prevResult, reopenTab, revealFile, replaceSelection, findHex, toggleGitView, nextChangedFile, prevChangedFile:
 			case nextChange, prevChange:
-				if a.focus != "tree" || a.gitView == nil {
+				if a.focus != "tree" || a.gitView == nil && a.revision == nil {
 					continue
 				}
 			default:
@@ -607,6 +621,10 @@ func (a *app) stepResult(reverse bool) {
 }
 
 func (a *app) stepChange(reverse bool) {
+	if a.revision != nil {
+		a.stepRevision(reverse)
+		return
+	}
 	if a.comparison != nil {
 		a.stepDifference(reverse)
 		return

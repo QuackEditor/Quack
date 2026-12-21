@@ -191,7 +191,7 @@ var symbolActions = [...]editorAction{
 }
 
 func (a *app) lspAvailable() bool {
-	if !a.prefs.EnableLSP || a.remote != nil || a.doc() == nil || a.doc().binary() {
+	if !a.prefs.EnableLSP || a.remote != nil || a.doc() == nil || a.doc().readOnly || a.doc().binary() {
 		return false
 	}
 	lang, _ := lspbridge.Language(a.activeName())

@@ -68,6 +68,10 @@ func (a *palette) token(b []byte) (int, ink) {
 func (a *app) codeView() {
 	topBar := a.barHeight()
 	d := a.doc()
+	if p := a.revision; p != nil && p.old == nil {
+		a.note(a.Width+14, topBar+20, "Loading revision…", a.dim)
+		return
+	}
 	if d == nil {
 		if t := a.current(); t != nil {
 			if t.missing {
@@ -91,32 +95,60 @@ func (a *app) codeView() {
 		a.hexView(d)
 		return
 	}
-	t := d.root
-	size := d.indent.size()
-	x0 := a.codeX()
-	right := a.codeRight()
 	s := a.editorList()
-	columns := a.editorColumns()
 	if d.src.ready == nil {
 		s.bound()
+	}
+	if p := a.revision; p != nil {
+		a.drawRevisionBar(p)
+		right := a.w - scrollW
+		mid := right
+		if p.split {
+			mid = a.revisionDivider()
+		}
+		a.drawCodePane(s, p.old, a.Width, mid)
+		if p.split {
+			a.drawCodePane(s, p.draft, mid, right)
+			a.full()
+			a.fill(mid, topBar, 1, a.contentBottom()-topBar, a.border)
+		}
+	} else {
+		if a.changes.open != nil {
+			d.row = a.changes.sourceRow()
+		}
+		a.drawCodePane(s, d, a.Width, a.codeRight())
+	}
+	a.finishEditor(s)
+}
+
+func (a *app) drawCodePane(s scrollList, d *document, edge, right int) {
+	t := d.root
+	size := d.indent.size()
+	topBar := s.top()
+	x0 := edge + a.documentGutter(d)
+	columns := a.documentColumns(d, right-x0)
+	if d.src.ready == nil {
 		columns.bound()
 	}
-	if a.changes.open != nil {
-		d.row = a.changes.sourceRow()
+	active := d == a.doc()
+	p := a.revision
+	var gaps lineGaps
+	if p != nil {
+		gaps = p.gaps(d == p.draft)
 	}
 	a.shiftY = s.shift(a.scale)
 	origin := s.origin()
 	horizontal := columns.shift(a.scale)
 	scrollX := horizontal.logical
 	leftCol := max(0, scrollX/a.cw)
-	cols := a.columns() + 2
-	pane := box{a.Width + 1, topBar, right - a.Width - 1, s.height}
+	cols := (right-x0)/a.cw + 2
+	pane := box{edge + 1, topBar, right - edge - 1, s.height}
 	a.clip = pane
 	q := a.search.text
 	if a.quick {
 		q = ""
 	}
-	find := a.findOpen()
+	find := a.findOpen() && active
 	if find {
 		q = a.field.text
 	}
@@ -124,17 +156,21 @@ func (a *app) codeView() {
 	act := t.prefix(d.main().Head).lines
 	// Allow one pixel either side for fractional scroll at the clip edge.
 	h := a.changes.open
+	sourceLine := h.sourceLine
+	if p != nil {
+		sourceLine = gaps.source
+	}
 	firstRow := s.index(topBar - 1)
 	var problems map[int]*diagnosticRow
 	var colors map[int]*semanticLine
 	if a.lsp != nil && a.lsp.diagnostics.doc == d && a.lsp.diagnostics.version == d.version {
-		problems = a.lsp.diagnostics.visible(h.sourceLine(firstRow), h.sourceLine(s.index(topBar+s.height)), size)
+		problems = a.lsp.diagnostics.visible(sourceLine(firstRow), sourceLine(s.index(topBar+s.height)), size)
 		if semantic := a.lsp.semantic; semantic != nil && a.lsp.diagnostics.name == a.activeName() {
 			colors = semantic.rows
 		}
 	}
 	kind, _ := d.languageFor(a.activeName())
-	state := d.syntaxAt(kind, h.sourceLine(firstRow), a.palette)
+	state := d.syntaxAt(kind, sourceLine(firstRow), a.palette)
 	var guides guideRun
 	var selection selectionRun
 	showGuides := a.prefs.IndentGuides && leftCol < guideLevels*size
@@ -144,16 +180,20 @@ func (a *app) codeView() {
 			break
 		}
 		baseline := y + (a.lh+a.Font)/2 - 2
-		line := h.sourceLine(row)
-		if row != h.viewRow(line) {
+		line := sourceLine(row)
+		if p != nil && (gaps.view(line) != row || line >= t.lines()) {
+			a.drawRevisionGap(p, row, y, baseline, pane, x0, horizontal)
+			continue
+		}
+		if p == nil && row != h.viewRow(line) {
 			a.hunkRow(row, y, baseline, horizontal)
 			continue
 		}
 		num := a.muted
-		if line == act {
+		if active && line == act {
 			num = a.fg
 			if a.prefs.HighlightLine {
-				a.fill(a.Width+1, y, a.w-a.Width, a.lh, a.lineBG)
+				a.fill(pane.x, y, pane.w, a.lh, a.lineBG)
 			}
 		}
 		if h != nil && line >= h.line && line < h.line+h.added {
@@ -164,6 +204,11 @@ func (a *app) codeView() {
 			a.icon(iconPlus, a.markerX(), y+a.lh/2, a.gitNew)
 			num = a.gitNew
 		}
+		if p != nil {
+			if change := p.hunkAt(row); change != nil {
+				num = a.drawRevisionMark(p, change, d == p.draft, y, pane, x0)
+			}
+		}
 		var issues *diagnosticRow
 		if problems != nil {
 			issues = problems[line]
@@ -173,7 +218,7 @@ func (a *app) codeView() {
 			a.fill(a.Width+1, y, right-a.Width-1, a.lh, num.opacity(20))
 		}
 		if a.prefs.LineNumbers {
-			a.lineNumber(line, baseline, num, line == t.lines()-1 && d.src.ready != nil)
+			a.lineNumberAt(x0, line, baseline, num, line == t.lines()-1 && d.src.ready != nil)
 		}
 		left := t.start(line)
 		end := t.end(line)
@@ -239,7 +284,7 @@ func (a *app) codeView() {
 			}
 			d.syntax.remember(line+1, state)
 		}
-		if a.focus == "code" && a.caretFocused() {
+		if active && a.focus == "code" && a.caretFocused() {
 			for _, c := range cs {
 				if c.Head >= left && c.Head <= end {
 					a.drawCaret(x0+(t.prefix(c.Head).cells(size)-startCol)*a.cw-scrollX, y)
@@ -249,8 +294,11 @@ func (a *app) codeView() {
 		a.shiftX = scrollShift{}
 		a.clip = pane
 	}
-	a.drawMarkers(s)
-	a.finishEditor(s)
+	if p == nil {
+		a.drawMarkers(s)
+	}
+	a.shiftY = scrollShift{}
+	a.full()
 }
 
 func (a *app) finishEditor(s scrollList) {
@@ -289,12 +337,15 @@ func (t *tree) visibleText(line, start, end, leftCol, cols, size int) (int, []by
 }
 
 func (a *app) lineNumber(line, baseline int, color ink, indexing bool) {
+	a.lineNumberAt(a.codeX(), line, baseline, color, indexing)
+}
+func (a *app) lineNumberAt(x0, line, baseline int, color ink, indexing bool) {
 	var digits [24]byte
 	str := string(strconv.AppendInt(digits[:0], int64(line+1), 10))
 	if indexing {
 		str = "…"
 	}
-	x := a.codeX() - 18 - len(str)*a.cw
+	x := x0 - 18 - len(str)*a.cw
 	for _, c := range str {
 		a.char(&a.code, c, x, baseline, color)
 		x += a.cw

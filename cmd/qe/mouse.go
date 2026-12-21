@@ -114,6 +114,8 @@ func (a *app) editorRegion(x, y int) editorRegion {
 	switch {
 	case x < a.Width || x >= a.w || y < topBar || y >= a.contentBottom():
 		return outsideEditor
+	case a.revision != nil && y < topBar+revisionBar:
+		return outsideEditor
 	case x >= a.w-a.mapWidth():
 		return editorMinimap
 	case x >= a.w-scrollW:
@@ -142,7 +144,7 @@ func (a *app) at(x, y int) int {
 		row := a.editorList().index(y)
 		return min(d.root.len()-1, row*grid.cols+grid.column(x))
 	}
-	line := min(a.changes.open.sourceLine(a.editorList().index(y)), d.root.lines()-1)
+	line := min(a.sourceLine(a.editorList().index(y)), d.root.lines()-1)
 	col := max(0, x-a.codeX()+a.horizontal.pixels(&d.col, a.cw)+a.cw/2) / a.cw
 	return d.root.offset(line, col, d.indent.size())
 }
@@ -155,8 +157,8 @@ func (a *app) textLineAt(x, y int) (line, top int, ok bool) {
 	}
 	s := a.editorList()
 	row := s.index(y)
-	line = a.changes.open.sourceLine(row)
-	if y < s.origin() || line >= d.root.lines() || a.changes.open.viewRow(line) != row {
+	line = a.sourceLine(row)
+	if y < s.origin() || line >= d.root.lines() || a.viewRow(line) != row {
 		return 0, 0, false
 	}
 	return line, s.origin() + row*a.lh, true
@@ -199,7 +201,7 @@ func (a *app) dragSpan(s scrollList, x, y int) cursor {
 		start := min(row, s.count-1) * d.hexCols
 		return cursor{start, min(start+d.hexCols, t.len())}
 	}
-	line := min(a.changes.open.sourceLine(row), t.lines()-1)
+	line := min(a.sourceLine(row), t.lines()-1)
 	start := t.start(line)
 	if a.dragUnit == dragLines {
 		return cursor{start, t.start(line + 1)}
@@ -226,7 +228,7 @@ func (a *app) extendSelection(s scrollList) {
 	} else if d.binary() {
 		d.selectBytes(a.grab, a.at(a.mx, y))
 	} else if a.block.active {
-		a.rectangle(min(d.root.lines()-1, a.changes.open.sourceLine(s.index(y))), a.columnAt(a.mx))
+		a.rectangle(min(d.root.lines()-1, a.sourceLine(s.index(y))), a.columnAt(a.mx))
 	} else {
 		d.cursorView = cursorIndex{}
 		d.carets[len(d.carets)-1].Head = a.at(a.mx, y)
@@ -491,7 +493,7 @@ func (a *app) mouse(e event) {
 			icon = cursorArrow
 		case a.history != nil && a.historyAt(x, y) >= 0:
 			icon = cursorHand
-		case hit != nil || region == editorHexOpen:
+		case hit != nil || region == editorHexOpen || a.revisionHover(x, y):
 			icon = cursorHand
 		case virtual:
 			icon = cursorArrow
@@ -518,6 +520,9 @@ func (a *app) mouse(e event) {
 			// A single motion event can cross the entire tree or minimap.
 			// Skip repainting only when both endpoints share a region.
 			if region != outsideEditor && region == a.editorRegion(wasX, wasY) {
+				if a.revision != nil {
+					a.paint = a.revisionHover(x, y) || a.revisionHover(wasX, wasY) || a.paint
+				}
 				if len(a.changes.hunks) > 0 {
 					prior, _ := a.gutterHit(wasX, wasY)
 					a.paint = a.paint || prior != hit
@@ -610,6 +615,8 @@ func (a *app) mouse(e event) {
 		if a.history != nil {
 			if e.button == 1 && a.historyAt(x, y) >= 0 {
 				a.link.history = a.historyTarget(i, x)
+			} else if e.button == 3 && a.history.file != "" && a.historyAt(x, y) >= 0 {
+				a.revisionMenu(e, i)
 			}
 			return
 		}
@@ -623,6 +630,7 @@ func (a *app) mouse(e event) {
 			m := &treeMenu{x: x, y: y, selected: -1, remote: a.remote != nil}
 			if y >= s.origin() && i < len(a.entries) {
 				m.item = a.entries[i]
+				m.fileHistory = a.gitView == nil && a.git.branch != "" && !m.remote && !m.item.dir && m.item.name != ""
 				if a.gitView != nil {
 					if m.item.name == "" || m.item.staged && m.item.dir {
 						return
@@ -674,6 +682,12 @@ func (a *app) mouse(e event) {
 		}
 		return
 	}
+	if p := a.revision; p != nil && p.old != nil && x >= a.Width && x < a.w-scrollW && y < a.contentBottom() {
+		if a.revisionPress(e) {
+			return
+		}
+		d = a.doc()
+	}
 	if d == nil {
 		return
 	}
@@ -703,7 +717,7 @@ func (a *app) mouse(e event) {
 		return
 	}
 	a.target, d.pending = nil, -1
-	if doubleClick {
+	if doubleClick && !d.readOnly {
 		a.keepPreview()
 	}
 	if d.binary() {

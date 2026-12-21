@@ -431,6 +431,17 @@ Switching affects the whole repository. If you have unsaved edits, choose **Save
 
 History stays open after a switch. Click the branch name or detached HEAD in the status bar again, or press **Esc** in history, to restore the file tree.
 
+### Compare and restore a file
+
+Right-click a file in the local file tree and choose **Git history**. The sidebar lists the commits that changed that file on the current branch, following renames Git detects. Click anywhere on a commit, including its hash, to preview the file at that revision. Your branch stays checked out.
+
+The preview is read-only. You can select text, **Find** and **Copy**. Click a gutter marker to see the corresponding lines from your current draft, including unsaved edits. Use **F7** and **Shift+F7** to move between changes. **Side by side** puts the revision on the left and your editable draft on the right. The panes scroll together and differences update as you type. Switching revisions keeps you near the same code. Press **Esc** to return to the file tree.
+
+- **Restore This Change** replaces one block in the draft. Click it in the expanded change or right-click a gutter marker. Undo works immediately. Save when ready.
+- **Restore File to This Revision** is in the commit's right-click menu. Confirm **Restore and Save** to replace the entire file at its current path and save immediately. **Undo** brings back your previous draft. Save again to put that draft on disk.
+
+Neither action stages changes. Comparisons support text files up to 32 MiB per side and 500,000 line breaks combined. A deletion has no file to restore.
+
 ## Stage and commit changes
 
 **UNSTAGED** shows changes in the open folder. **STAGED** shows everything ready to commit in the repository, including changes staged in a terminal or outside the open folder. Each tree scrolls independently. Click its heading to collapse or expand it. The staged tree grows upward from the commit field to at most half the available height.

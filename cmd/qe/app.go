@@ -73,6 +73,7 @@ type app struct {
 	git                        gitTracker
 	gitView                    *gitView
 	history                    *gitHistory
+	revision                   *revisionPreview
 	checkout                   *checkoutRequest
 	review                     *gitReview
 	commit                     commitField
@@ -263,6 +264,7 @@ func (a *app) activate(i int) {
 }
 
 func (a *app) showTab(i int) {
+	a.closeRevision()
 	a.closeReview()
 	a.endComparison()
 	a.lastComparison = compareSpec{}
@@ -407,6 +409,7 @@ func (a *app) checkTab(t *tab, refresh bool, stat func(string) (os.FileInfo, err
 		return
 	}
 	if t == a.current() {
+		a.closeRevision()
 		a.closeHunk()
 	}
 	t.capture()
@@ -443,13 +446,14 @@ func (a *app) editDone() {
 	a.scheduleSearch()
 }
 func (a *app) visibleRows() int { return max(1, (a.contentBottom()-a.barHeight()-codePad)/a.lh) }
-func (a *app) gutter() int {
+func (a *app) gutter() int      { return a.documentGutter(a.doc()) }
+func (a *app) documentGutter(doc *document) int {
 	if !a.prefs.LineNumbers {
 		return 16
 	}
 	digits := 3
-	if d := a.doc(); d != nil {
-		n := d.root.lines()
+	if doc != nil {
+		n := doc.root.lines()
 		if h := a.changes.open; h != nil {
 			n = max(n, h.old+h.removed)
 		}
@@ -459,13 +463,23 @@ func (a *app) gutter() int {
 	}
 	return 26 + digits*a.cw
 }
-func (a *app) codeX() int     { return a.Width + a.gutter() }
-func (a *app) codeRight() int { return a.w - max(scrollW, a.mapWidth()) }
-func (a *app) columns() int   { return max(1, (a.codeRight()-a.codeX())/a.cw) }
+func (a *app) codeX() int {
+	if p := a.revision; p != nil && p.right {
+		return a.revisionDivider() + a.gutter()
+	}
+	return a.Width + a.gutter()
+}
+func (a *app) codeRight() int {
+	if p := a.revision; p != nil && p.split && !p.right {
+		return a.revisionDivider()
+	}
+	return a.w - max(scrollW, a.mapWidth())
+}
+func (a *app) columns() int { return max(1, (a.codeRight()-a.codeX())/a.cw) }
 
 func (a *app) revealJump(row int) {
 	s := a.editorList()
-	a.scrollTo(s, float64((row-s.pageRows()/3)*s.stride))
+	a.scrollTo(s, float64((a.viewRow(row)-s.pageRows()/3)*s.stride))
 	a.reveal()
 }
 
@@ -490,7 +504,7 @@ func (a *app) reveal() {
 		a.revealRow(s, d.hexOffset()/d.hexCols, 1)
 	} else {
 		x, y := d.root.xy(d.main().Head, d.indent.size())
-		a.revealRow(s, a.changes.open.viewRow(y), 1)
+		a.revealRow(s, a.viewRow(y), 1)
 		a.revealRow(a.editorColumns(), x, 2)
 	}
 	a.paint = true
@@ -862,6 +876,9 @@ func (a *app) tick() {
 		if done, e := d.pollIndex(); done {
 			a.paint = true
 			if e != nil {
+				if a.revision != nil && d == a.revision.draft {
+					a.closeRevision()
+				}
 				a.notify(iconWarning, e.Error())
 			}
 			if d.pending >= 0 {
@@ -899,7 +916,7 @@ func (a *app) wait() int {
 			return 12
 		}
 	}
-	if a.history.busy() || a.gitJob != nil || a.review != nil && a.review.loading != nil || a.git.result != nil || a.changes.result != nil || !a.changes.due.IsZero() || !a.minimap.due.IsZero() {
+	if a.revision.busy() || a.history.busy() || a.gitJob != nil || a.review != nil && a.review.loading != nil || a.git.result != nil || a.changes.result != nil || !a.changes.due.IsZero() || !a.minimap.due.IsZero() {
 		return 32
 	}
 	if !a.checkpoint.IsZero() || a.notice != "" {

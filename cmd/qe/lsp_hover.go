@@ -248,7 +248,7 @@ func (a *app) hoverDiagnostics(symbol box) {
 	h.refresh = false
 	h.anchor, h.issues = symbol, nil
 	x, y := a.mx, a.my
-	line := a.changes.open.sourceLine(a.editorList().index(y))
+	line := a.sourceLine(a.editorList().index(y))
 	row := a.lsp.diagnostics.rows[line]
 	if row != nil && a.editorRegion(x, y) == editorText {
 		lens := row.lens.has(x, y)

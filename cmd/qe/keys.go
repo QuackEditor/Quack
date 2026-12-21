@@ -62,9 +62,13 @@ func (a *app) regularText(s string) {
 		return
 	}
 	if a.focus == "code" {
-		if d := a.doc(); d.binary() {
+		d := a.doc()
+		if d == nil || d.readOnly {
+			return
+		}
+		if d.binary() {
 			a.typeBytes(s)
-		} else if d != nil {
+		} else {
 			version := d.version
 			d.typeText(s, true)
 			if d.version != version {
@@ -118,7 +122,7 @@ func (a *app) prompt(mode string) {
 	a.finder.hex, a.finder.selection, a.finder.index, a.finder.pending = false, false, 0, ""
 	a.closeHunk()
 	d := a.doc()
-	if d == nil || d.binary() && mode == "replace" {
+	if d == nil || (d.binary() || d.readOnly) && mode == "replace" {
 		return
 	}
 	s := ""
@@ -173,7 +177,7 @@ func (a *app) modalKey(e event) bool {
 		case "Return", "Keypad Enter", "Space":
 			a.dialogAction(a.closeFocus)
 		case "Tab", "Left", "Right", "Up", "Down":
-			if a.dialog == "stage" || a.dialog == "switch" {
+			if a.dialog == "stage" || a.dialog == "switch" || a.dialog == "restoreRevision" {
 				if a.closeFocus == closeSave {
 					a.closeFocus = closeCancel
 				} else {
@@ -202,7 +206,7 @@ func (a *app) modalKey(e event) bool {
 		return true
 	}
 	if a.findOpen() && e.ctrl && (e.key == "H" || e.key == "F") {
-		if a.finder.selection {
+		if a.finder.selection || a.doc().readOnly && e.key == "H" {
 			return true
 		}
 		if a.doc().binary() && e.key == "F" {
@@ -371,8 +375,8 @@ func (a *app) navigate(e event) {
 			}
 			at = t.offset(clamp(y+step, 0, t.lines()-1), x, d.indent.size())
 		case "PageUp", "PageDown":
-			row := a.changes.open.viewRow(y)
-			line := a.changes.open.sourceLine(row + page)
+			row := a.viewRow(y)
+			line := a.sourceLine(row + page)
 			at = t.offset(clamp(line, 0, t.lines()-1), x, d.indent.size())
 		}
 		if d.src != nil && d.src.ready != nil && at >= initialPages*pageSize {
@@ -458,10 +462,16 @@ func (a *app) shortcutAction(e event) {
 			a.quit = true
 			return
 		case "S":
+			if d != nil && d.readOnly && !e.shift {
+				a.message("Read-only revision")
+				return
+			}
 			a.saveFiles(e.shift)
 			return
 		case "W":
-			if a.current() == nil {
+			if a.revision != nil {
+				a.exitHistory()
+			} else if a.current() == nil {
 				a.quit = true
 			} else {
 				a.removeTab(a.Active, false)
@@ -543,7 +553,7 @@ func (a *app) shortcutAction(e event) {
 		}
 		a.focus = "code"
 		if a.history != nil {
-			a.closeHistory()
+			a.exitHistory()
 			return
 		}
 		if a.gitView != nil {
@@ -565,6 +575,9 @@ func (a *app) shortcutAction(e event) {
 		return
 	}
 	if k == "F2" {
+		if a.revision != nil && !a.revision.right {
+			return
+		}
 		name := a.activeName()
 		if a.focus == "tree" && a.treeSelect >= 0 && a.treeSelect < len(a.entries) {
 			item := a.entries[a.treeSelect]
@@ -658,6 +671,9 @@ func (a *app) shortcutAction(e event) {
 		} else {
 			a.navigate(e)
 		}
+		return
+	}
+	if d.readOnly && !(e.ctrl && (k == "C" || k == "A" || k == "D")) {
 		return
 	}
 	if d.binary() {

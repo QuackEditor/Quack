@@ -367,7 +367,11 @@ func (a *app) pollGit(now time.Time) {
 					}
 				}
 				if h := a.history; h != nil && (h.refresh || h.head != status.head || h.branch != status.branch) {
-					a.loadHistory()
+					if h.file == "" || h.head != status.head || h.branch != status.branch {
+						a.loadHistory(h.file)
+					} else {
+						h.refresh = false
+					}
 				}
 				g.next = time.Time{}
 				if status.branch != "" {

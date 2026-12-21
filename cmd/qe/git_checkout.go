@@ -91,6 +91,10 @@ func (a *app) chooseHistory(i, ref int, hash bool) {
 	}
 	c := h.rows[i]
 	h.selected, a.focus = i, "tree"
+	if h.file != "" {
+		a.previewRevision(c, false)
+		return
+	}
 	r := checkoutRequest{head: h.head, branch: h.branch, id: c.id}
 	if !hash && len(c.refs) > 0 {
 		if ref < 0 && len(c.refs) > 1 {

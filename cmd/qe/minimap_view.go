@@ -4,7 +4,7 @@ import "sort"
 
 // Keep room for editing when the window or the split gets narrow.
 func (a *app) mapWidth() int {
-	if d := a.doc(); !a.prefs.Minimap || d == nil || d.binary() {
+	if d := a.doc(); a.revision != nil || !a.prefs.Minimap || d == nil || d.binary() {
 		return 0
 	}
 	w := min(a.prefs.MinimapWidth, a.w-a.codeX()-280)

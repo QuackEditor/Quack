@@ -251,6 +251,12 @@ func (a *app) pollDiff(now time.Time) {
 	if p := a.revision; p != nil && p.working && (!key.split || p.draft != a.session.doc() || key.name != g.name) {
 		a.closeRevision()
 	}
+	if key == g.diffKey && key.split && a.revision == nil && g.result == nil && g.due.IsZero() && g.baseDoc != nil {
+		// Reactivating the same tab closes its panes without changing the
+		// source identity. Reuse the completed comparison in that case.
+		a.installWorking(g.baseDoc)
+		return
+	}
 	if key != g.diffKey {
 		g.stop()
 		a.closeHunk()
@@ -278,8 +284,8 @@ func (a *app) pollDiff(now time.Time) {
 				a.paint = true
 			}
 			if key.split {
-				old, _ := revisionDocument(nil)
-				a.installWorking(old)
+				g.baseDoc, _ = revisionDocument(nil)
+				a.installWorking(g.baseDoc)
 			}
 			return
 		}
@@ -321,8 +327,11 @@ func (a *app) pollDiff(now time.Time) {
 		if key.split {
 			if changes.baseDoc != nil && len(changes.hunks) > 0 {
 				a.installWorking(changes.baseDoc)
-			} else if a.revision != nil {
-				a.closeRevision()
+			} else {
+				g.baseDoc = nil
+				if a.revision != nil {
+					a.closeRevision()
+				}
 			}
 		}
 		a.paint = true

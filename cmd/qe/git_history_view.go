@@ -56,8 +56,8 @@ func (a *app) historyKey(e event) {
 		return
 	}
 	h.selected = clamp(h.selected, 0, len(h.rows)-1)
-	// Browsing a file is safe on selection. Repository checkouts require
-	// explicit activation. Reveal last because opening a tab stops scrolling.
+	// Arrows preview file revisions. Repository rows wait for inspection.
+	// Reveal last because opening a tab stops scrolling.
 	if h.file != "" && h.selected != previous {
 		// Dismiss the previous row's tooltip until the pointer moves.
 		if a.historyAt(a.mx, a.my) >= 0 {
@@ -257,6 +257,8 @@ func (a *app) drawHistory(s scrollList) {
 	if h.graph != nil {
 		if h.loading {
 			label = "SEARCHING…"
+		} else if len(h.rows) == 1 && h.next == nil {
+			label = "1 MATCH"
 		} else {
 			label = strconv.Itoa(len(h.rows)) + " MATCHES"
 			if h.next != nil {

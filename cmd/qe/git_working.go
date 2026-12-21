@@ -82,6 +82,7 @@ func (a *app) pickGitLine(e event, p *revisionPreview) bool {
 			item = a.review.item
 		}
 		a.gitMenu(e, item, p.picked, "")
+		a.treeMenu.preview = p
 		a.treeMenu.git.expected = p.hunks
 		return true
 	}

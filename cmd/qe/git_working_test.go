@@ -74,3 +74,92 @@ func TestGitWorkingActions(t *testing.T) {
 		t.Fatal(string(b))
 	}
 }
+
+func TestGitPickBothPanes(t *testing.T) {
+	root, run := gitFixture(t)
+	run("config", "core.autocrlf", "false")
+	name := "values.txt"
+	write := func(s string) {
+		must(t, os.WriteFile(filepath.Join(root, name), []byte(s), 0644))
+	}
+	write("100\r\nkeep\r\nend")
+	run("add", ".")
+	run("commit", "-qm", "base")
+	write("120\r\nkeep\r\nstaged")
+	run("add", ".")
+	write("130\r\nkeep\r\nunstaged")
+	a := historyApp(t, root)
+	a.h = 550
+	a.open(name)
+	d := a.doc()
+	d.apply([]change{{0, 3, "140"}}, false)
+	d.set(point(2))
+	before, caret := d.root, d.main()
+	a.toggleGitView()
+	waitDiff(t, a)
+	a.open(name)
+	waitDiff(t, a)
+	if p := a.revision; p == nil || !p.working || p.draft != d {
+		t.Fatal("reopening a file lost its working comparison")
+	}
+	e := entry{name: name, staged: true}
+	a.openReview(e)
+	waitReview(t, a)
+	p := a.revision
+	if p == nil || len(p.hunks) != 2 {
+		t.Fatal("missing staged preview")
+	}
+	y := a.editorList().origin() + 3
+	for _, x := range []int{a.Width + 90, a.revisionDivider() + 90} {
+		a.revisionPress(event{button: 1, ctrl: true, x: x, y: y})
+	}
+	a.revisionPress(event{button: 3, x: a.Width + 90, y: y})
+	if m := a.treeMenu; m == nil || m.action(0).label != "Unstage Selection" || !m.git.selection.added[0] || !m.git.selection.removed[0] {
+		t.Fatal("missing combined selection")
+	}
+	a.chooseTreeAction(0)
+	waitGitAction(t, a)
+	gitText(t, root, ":values.txt", "100\r\nkeep\r\nstaged")
+	if d.root != before || d.main() != caret || !d.dirty() {
+		t.Fatal("unstaging changed the draft")
+	}
+	b, err := os.ReadFile(filepath.Join(root, name))
+	must(t, err)
+	if string(b) != "130\r\nkeep\r\nunstaged" {
+		t.Fatal("unstaging wrote to disk")
+	}
+}
+
+func TestGitWorkingStaleRestore(t *testing.T) {
+	root, run := gitFixture(t)
+	path := filepath.Join(root, "values.txt")
+	must(t, os.WriteFile(path, []byte("first\nlast"), 0644))
+	run("add", ".")
+	run("commit", "-qm", "initial")
+	must(t, os.WriteFile(path, []byte("first\n"), 0644))
+	a := historyApp(t, root)
+	a.h = 550
+	a.open("values.txt")
+	d := a.doc()
+	a.toggleGitView()
+	waitDiff(t, a)
+	p := a.revision
+	if p == nil || len(p.hunks) != 1 || p.hunks[0].added != 0 {
+		t.Fatal("missing final deletion")
+	}
+	a.restoreWorking(p, &p.hunks[0])
+	awaitScan(t, a)
+	if contents(d.root) != "first\nlast" {
+		t.Fatal("lost unterminated final line", contents(d.root))
+	}
+	press(a, "Z", ctrl)
+	waitDiff(t, a)
+	p = a.revision
+	run("add", ".")
+	a.restoreWorking(p, &p.hunks[0])
+	awaitScan(t, a)
+	if contents(d.root) != "first\n" || a.notice != errChangeMoved.Error() {
+		t.Fatal("restored a stale revision", contents(d.root), a.notice)
+	}
+	gitText(t, root, ":values.txt", "first\n")
+}

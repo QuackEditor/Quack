@@ -3,6 +3,7 @@ package main
 // The file tree, editor, tabs and title bar duck share an anchored menu.
 type treeMenu struct {
 	git          *stageRequest
+	preview      *revisionPreview
 	gitOnly      bool
 	blame        bool
 	fileHistory  bool
@@ -289,7 +290,7 @@ func (a *app) chooseTreeAction(i int) {
 		return
 	}
 	if m.git != nil && i == 0 {
-		if m.doc != nil && (m.doc != a.doc() || m.doc.version != m.version) {
+		if m.preview != nil && !a.liveComparison(m.preview) || m.doc != nil && (m.doc != a.doc() || m.doc.version != m.version) {
 			a.message(errChangeMoved.Error())
 			return
 		}

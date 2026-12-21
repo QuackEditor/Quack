@@ -63,6 +63,9 @@ func blobLines(ctx context.Context, root, oid string) ([]string, error) {
 	cmd := gitCommand(ctx, root, "cat-file", "blob", oid)
 	cmd.Stdout = limitedBuffer{&buf}
 	if err := cmd.Run(); err != nil {
+		if errors.Is(err, errPreviewLarge) || buf.Len() >= maxDiffBytes {
+			return nil, errPreviewLarge
+		}
 		return nil, err
 	}
 	return gitLines(buf.Bytes())

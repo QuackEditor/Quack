@@ -337,6 +337,11 @@ func (a *app) pollHistory() {
 		}
 	default:
 	}
+	// A search for the next page can still be walking a long history.
+	// Never make opening a result wait for that unrelated work.
+	if h.inspect != nil {
+		a.pollInspection(h.inspect)
+	}
 	if h.loading {
 		select {
 		case b := <-h.result:
@@ -375,11 +380,7 @@ func (a *app) pollHistory() {
 			return
 		}
 	}
-	if h.inspect != nil {
-		a.pollInspection(h.inspect)
-		return
-	}
-	if h.file == "" && h.next != nil && a.sidebarResults() == nil {
+	if h.inspect == nil && h.file == "" && h.next != nil && a.sidebarResults() == nil {
 		s := a.sidebarList()
 		if s.index(s.top()+s.height)+24 >= len(h.rows) {
 			h.loading = true

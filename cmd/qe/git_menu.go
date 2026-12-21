@@ -48,6 +48,7 @@ func (a *app) stageEditorMenu(m *treeMenu) {
 			}
 		}
 		if len(sel.removed)+len(sel.added) > 0 {
+			m.preview = p
 			m.git = &stageRequest{status: a.git.gitStatus, item: item, selection: sel, expected: p.hunks}
 		}
 		return

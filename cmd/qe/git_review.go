@@ -7,8 +7,8 @@ import (
 	"time"
 )
 
-// This view never creates a document or replaces a preview tab. In
-// particular its selection and scrolling cannot change the working draft.
+// The compact patch and the two read-only snapshots share a loader.
+// Neither puts a document in the session or changes an open draft.
 type reviewLine struct {
 	sign byte
 	line int
@@ -127,9 +127,9 @@ func (a *app) openReview(e entry) {
 	a.closeReview()
 	a.closeRevision()
 	a.endComparison()
+	a.closeHunk()
 	a.changes.stop()
 	a.changes = diffTracker{}
-	a.closeHunk()
 	if a.lsp != nil {
 		a.dismissHover()
 	}

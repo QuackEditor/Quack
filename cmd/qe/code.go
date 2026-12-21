@@ -101,7 +101,7 @@ func (a *app) codeView() {
 	}
 	if p := a.revision; p != nil {
 		a.drawRevisionBar(p)
-		right := a.w - scrollW
+		right := a.editorRight()
 		mid := right
 		if p.split {
 			mid = a.revisionDivider()

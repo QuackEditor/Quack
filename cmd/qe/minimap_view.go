@@ -4,10 +4,18 @@ import "sort"
 
 // Keep room for editing when the window or the split gets narrow.
 func (a *app) mapWidth() int {
-	if d := a.doc(); a.revision != nil || !a.prefs.Minimap || d == nil || d.binary() {
+	if d := a.doc(); !a.prefs.Minimap || d == nil || d.binary() {
 		return 0
 	}
-	w := min(a.prefs.MinimapWidth, a.w-a.codeX()-280)
+	// Reserve the same editing space on both sides, independent of focus.
+	const minText = 280
+	var need int
+	if p := a.revision; p != nil && p.split {
+		need = 2 * (minText + max(a.documentGutter(p.old), a.documentGutter(p.draft)))
+	} else {
+		need = minText + a.gutter()
+	}
+	w := min(a.prefs.MinimapWidth, a.w-a.Width-need)
 	if w < minMapWidth {
 		return 0
 	}
@@ -16,7 +24,7 @@ func (a *app) mapWidth() int {
 
 func (a *app) mapPanel(s scrollList) box {
 	w := a.mapWidth()
-	return box{a.w - w, a.barHeight(), w, s.height}
+	return box{a.w - w, s.top(), w, s.height}
 }
 
 // Fade into the code pane in physical pixels so the shadow stays smooth
@@ -40,30 +48,54 @@ type mapMark struct {
 
 type mapMarks struct {
 	first, open *gitHunk
+	split       bool
 	count       int
 	runs        []mapMark
 }
 
 // Collapse nearby changes once per Git result. The draw path never walks
 // the full patch, even for files with hundreds of thousands of hunks.
-func (m *mapMarks) update(g *diffTracker, count int) {
-	if len(g.hunks) == 0 {
+func (m *mapMarks) update(g *diffTracker, p *revisionPreview, count int) {
+	hunks, open := g.hunks, g.open
+	split := p != nil && p.split
+	if p != nil {
+		hunks, open = p.hunks, p.open
+		if p.comparedLines != p.draft.root.lines() {
+			hunks = nil
+		}
+	}
+	if len(hunks) == 0 {
 		*m = mapMarks{}
 		return
 	}
-	if m.first == &g.hunks[0] && m.open == g.open && m.count == count {
+	if m.first == &hunks[0] && m.open == open && m.count == count && m.split == split {
 		return
 	}
-	m.first, m.open, m.count = &g.hunks[0], g.open, count
+	m.first, m.open, m.count, m.split = &hunks[0], open, count, split
+	startRow := func(h *gitHunk) int {
+		if p != nil {
+			return p.changeRow(h)
+		}
+		if h == open {
+			return h.line
+		}
+		return open.viewRow(h.line)
+	}
 	var marks [mapRows]byte
 	n := min(count, mapRows)
-	for i := 0; i < len(g.hunks); {
-		h := &g.hunks[i]
-		start := g.open.viewRow(h.line)
-		if h == g.open {
-			start = h.line
+	for i := 0; i < len(hunks); {
+		h := &hunks[i]
+		start := startRow(h)
+		height := h.added
+		switch {
+		case h == open:
+			height = h.removed + 1 + h.added
+		case split:
+			height = max(h.removed, h.added)
+		case p != nil:
+			height = h.removed
 		}
-		end := g.open.viewRow(h.line + h.added)
+		end := start + height
 		lo := min(n-1, start*n/count)
 		hi := min(n, max(lo+1, (end*n+count-1)/count))
 		kind := byte(1)
@@ -76,8 +108,8 @@ func (m *mapMarks) update(g *diffTracker, count int) {
 			marks[j] = kind
 		}
 		i++
-		if len(g.hunks) > mapRows {
-			i += sort.Search(len(g.hunks)-i, func(j int) bool { return g.open.viewRow(g.hunks[i+j].line)*n/count > lo })
+		if len(hunks) > mapRows {
+			i += sort.Search(len(hunks)-i, func(j int) bool { return startRow(&hunks[i+j])*n/count > lo })
 		}
 	}
 	m.runs = m.runs[:0]
@@ -119,12 +151,18 @@ func (a *app) drawMinimap(s scrollList, top, thumb int) {
 	if past {
 		span -= thumb
 	}
-	if m.doc == a.doc() && m.have.palette != nil {
+	split := a.revision != nil && a.revision.split
+	if m.doc == a.mapDocument() && m.have.palette != nil && (m.have.split != nil) == split {
 		b := a.rect(box{p.x + 6, p.y, p.w - 12, span})
 		// Pack the maximum stroke height and cell grid into the tint.
 		// Short files keep thin strokes even with widely spaced rows.
 		samples := min(m.have.count, mapRows)
 		cols := clamp(b.w, 1, mapCols)
+		if split {
+			// Scale the entire pair, even at the narrowest minimap width.
+			cols = mapCols
+			a.fill(p.x+p.w/2, p.y, 1, p.h, a.border)
+		}
 		stroke := max(2, a.px(2))
 		rows := clamp(b.h/stroke, 1, samples)
 		height := b.h
@@ -149,7 +187,7 @@ func (a *app) drawMinimap(s scrollList, top, thumb int) {
 		a.fill(p.x, p.y, p.w, top-p.y, fade)
 		a.fill(p.x, bottom, p.w, p.y+p.h-bottom, fade)
 	}
-	m.marks.update(&a.changes, s.count)
+	m.marks.update(&a.changes, a.revision, s.count)
 	n := min(s.count, mapRows)
 	if past {
 		n--

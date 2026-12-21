@@ -437,6 +437,8 @@ Right-click a file in the local file tree and choose **Git history**. The sideba
 
 The preview is read-only. You can select text, **Find** and **Copy**. Click a gutter marker to see the corresponding lines from your current draft, including unsaved edits. Use **F7** and **Shift+F7** to move between changes. **Side by side** puts the revision on the left and your editable draft on the right. The panes scroll together and differences update as you type. Switching revisions keeps you near the same code. Press **Esc** to return to the file tree.
 
+The minimap on the right marks changes across the file. In **Gutter view** it includes expanded changes. In **Side by side** it shows both versions in aligned columns. Click or drag the minimap to scroll without moving the caret or losing focus in the history list.
+
 - **Restore This Change** replaces one block in the draft. Click it in the expanded change or right-click a gutter marker. Undo works immediately. Save when ready.
 - **Restore File to This Revision** is in the commit's right-click menu. Confirm **Restore and Save** to replace the entire file at its current path and save immediately. **Undo** brings back your previous draft. Save again to put that draft on disk.
 

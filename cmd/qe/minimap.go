@@ -9,12 +9,13 @@ import (
 )
 
 const (
-	minMapWidth = 64
-	maxMapWidth = 176
-	mapCols     = 100
-	mapRows     = 1024
-	mapStride   = mapCols * 4
-	mapPrefix   = 192
+	minMapWidth  = 64
+	maxMapWidth  = 176
+	mapCols      = 100
+	mapRows      = 1024
+	mapStride    = mapCols * 4
+	mapPaneBytes = (mapCols/2 - 2) * 4 // two clear cells next to the divider
+	mapPrefix    = 192
 )
 
 // A key describes the immutable inputs only. Neither scrolling nor resizing
@@ -22,16 +23,37 @@ const (
 type mapKey struct {
 	root, before *tree
 	hunk         gitHunk
+	split        *revisionAlignment
+	beforeSize   int
 	palette      *palette
 	kind         syntaxKind
 	size, count  int
 }
 
+// In split view the draft owns edit tracking for the shared overview.
+// Changing keyboard focus must not invalidate either half of the texture.
+func (a *app) mapDocument() *document {
+	if p := a.revision; p != nil && p.split && p.old != nil {
+		return p.draft
+	}
+	return a.doc()
+}
+
 func (a *app) mapKey(d *document) mapKey {
 	kind, _ := d.languageFor(a.activeName())
 	k := mapKey{root: d.root, palette: a.palette, kind: kind, size: d.indent.size(), count: d.root.lines()}
-	if h := a.changes.open; h != nil {
+	if p := a.revision; p != nil {
+		k.count = p.rowCount()
+		if p.split {
+			k.split, k.before, k.beforeSize = p.revisionAlignment, p.old.root, p.old.indent.size()
+		} else if h := p.open; h != nil {
+			// Here the inserted rows are the draft underneath the old lines.
+			k.hunk = gitHunk{line: h.old + h.removed, removed: h.added, offset: h.line}
+			k.before, k.beforeSize = p.draft.root, p.draft.indent.size()
+		}
+	} else if h := a.changes.open; h != nil {
 		k.hunk, k.before = *h, a.changes.before
+		k.beforeSize = k.size
 		k.count += h.removed + 1
 	}
 	return k
@@ -73,8 +95,12 @@ func (k mapKey) dirtyRows(previous mapKey, edits *mapEdits) (int, int) {
 	if k != previous || edits == nil || edits.end == 0 || k.hunk != (gitHunk{}) {
 		return 0, n
 	}
-	first := sort.Search(n, func(y int) bool { return k.sample(y) >= edits.first })
-	end := sort.Search(n, func(y int) bool { return k.sample(y) >= edits.end })
+	lo, hi := edits.first, edits.end
+	if k.split != nil {
+		lo, hi = k.split.rightRows.view(lo), k.split.rightRows.view(hi)
+	}
+	first := sort.Search(n, func(y int) bool { return k.sample(y) >= lo })
+	end := sort.Search(n, func(y int) bool { return k.sample(y) >= hi })
 	return first, end
 }
 
@@ -112,52 +138,78 @@ func (k mapKey) raster(ctx context.Context, first, end int, pixels []byte) []byt
 		if ctx.Err() != nil {
 			return pixels[:0]
 		}
-		t, line := k.root, k.sample(y)
+		row := pixels[(y-first)*mapStride : (y-first+1)*mapStride]
+		line := k.sample(y)
+		if k.split != nil {
+			if !k.paintSample(row[:mapPaneBytes], k.before, k.split.leftRows, line, k.beforeSize, buf[:]) ||
+				!k.paintSample(row[mapStride-mapPaneBytes:], k.root, k.split.rightRows, line, k.size, buf[:]) {
+				return nil
+			}
+			continue
+		}
+		t, size := k.root, k.size
 		h := k.hunk
 		if h != (gitHunk{}) && line >= h.line {
 			if line == h.line {
 				continue
 			}
 			if line <= h.line+h.removed {
-				t, line = k.before, h.offset+line-h.line-1
+				t, line, size = k.before, h.offset+line-h.line-1, k.beforeSize
 			} else {
 				line -= 1 + h.removed
 			}
 		}
-		at := t.lineOffset(line, true)
-		var b []byte
-		if t.len() > initialPages*pageSize {
-			// Do not evict the editor's hot pages for scattered samples.
-			b = buf[:min(len(buf), t.len()-at)]
-			if readWindow(t, at, b) != nil {
-				return nil
-			}
-		} else {
-			b = t.read(at, at+mapPrefix)
+		if !k.paintSample(row, t, nil, line, size, buf[:]) {
+			return nil
 		}
-		b, _, _ = bytes.Cut(b, []byte{'\n'})
-		row := (y - first) * mapStride
-		k.paintLine(pixels[row:row+mapStride], b)
 	}
 	return pixels
 }
 
+func (k *mapKey) paintSample(row []byte, t *tree, gaps lineGaps, y, size int, buf []byte) bool {
+	line := y
+	if len(gaps) != 0 {
+		line = gaps.source(y)
+		if gaps.view(line) != y {
+			return true // alignment padding
+		}
+	}
+	if line >= t.lines() {
+		return true
+	}
+	at := t.lineOffset(line, true)
+	var b []byte
+	if t.len() > initialPages*pageSize {
+		// Do not evict the editor's hot pages for scattered samples.
+		b = buf[:min(len(buf), t.len()-at)]
+		if readWindow(t, at, b) != nil {
+			return false
+		}
+	} else {
+		b = t.read(at, at+mapPrefix)
+	}
+	b, _, _ = bytes.Cut(b, []byte{'\n'})
+	k.paintLine(row, b, size)
+	return true
+}
+
 // Each sample is lexed independently. Do not recover multiline syntax
 // state by scanning the omitted lines between samples.
-func (k mapKey) paintLine(row, b []byte) {
+func (k *mapKey) paintLine(row, b []byte, size int) {
 	state := syntax{kind: k.kind}
+	cols := len(row) / 4
 	x := 0
 	start := true
-	for len(b) > 0 && x < mapCols {
+	for len(b) > 0 && x < cols {
 		n, color := state.next(k.palette, b, start)
 		start = false
 		token := b[:n]
 		b = b[n:]
-		for len(token) > 0 && x < mapCols {
+		for len(token) > 0 && x < cols {
 			r, l := utf8.DecodeRune(token)
 			token = token[l:]
 			if r == '\t' {
-				x += k.size
+				x += size
 				continue
 			}
 			if r > ' ' {
@@ -191,7 +243,7 @@ func (m *minimap) stop() {
 }
 
 func (a *app) pollMinimap(now time.Time) {
-	m, d := &a.minimap, a.doc()
+	m, d := &a.minimap, a.mapDocument()
 	disabled := d == nil || a.mapWidth() == 0 || d.src != nil && d.src.ready != nil
 	if disabled || m.doc != d {
 		m.stop()

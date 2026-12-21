@@ -309,12 +309,12 @@ func TestMinimapWorker(t *testing.T) {
 func TestMinimapGitMarkers(t *testing.T) {
 	g := diffTracker{gitDiff: gitDiff{hunks: []gitHunk{{line: 2, added: 3}, {line: 8, added: 1, removed: 2}, {line: 20, removed: 1}}}}
 	var m mapMarks
-	m.update(&g, 20)
+	m.update(&g, nil, 20)
 	if len(m.runs) != 3 || m.runs[0] != (mapMark{2, 5, 1}) || m.runs[1] != (mapMark{8, 9, 2}) || m.runs[2] != (mapMark{19, 20, 3}) {
 		t.Fatal(m.runs)
 	}
 	g.open = &g.hunks[1]
-	m.update(&g, 23)
+	m.update(&g, nil, 23)
 	if m.runs[1] != (mapMark{8, 12, 2}) {
 		t.Fatal("diff rows", m.runs)
 	}
@@ -323,8 +323,125 @@ func TestMinimapGitMarkers(t *testing.T) {
 	for i := range g.hunks {
 		g.hunks[i] = gitHunk{line: i * 2, added: 1}
 	}
-	m.update(&g, 40000)
+	m.update(&g, nil, 40000)
 	if len(m.runs) == 0 || len(m.runs) > mapRows {
 		t.Fatal("unbounded Git markers")
+	}
+}
+
+func TestMinimapRevisionRows(t *testing.T) {
+	a := scrollApp()
+	a.w, a.palette = 1200, &themes[0]
+	d := a.doc()
+	d.root = tiny("start\ncommon\nnew\nmore\nanchor\nadded\nend")
+	old := &document{root: tiny("start\nremoved\ncommon\nold\nanchor\nend"), readOnly: true}
+	p := &revisionPreview{draft: d, snapshot: d.root}
+	a.revision = p
+	p.install(revisionResult{old: old, hunks: []gitHunk{
+		{old: 1, line: 1, removed: 1},
+		{old: 3, line: 2, removed: 1, added: 2},
+		{old: 5, line: 5, added: 1},
+	}})
+	var marks mapMarks
+	check := func(want []mapMark) mapKey {
+		t.Helper()
+		k := a.mapKey(a.mapDocument())
+		if k.count != a.editorList().count {
+			t.Fatal("track length differs from editor", k.count)
+		}
+		marks.update(&a.changes, p, k.count)
+		if !slices.Equal(marks.runs, want) {
+			t.Fatalf("markers %v, want %v", marks.runs, want)
+		}
+		return k
+	}
+	check([]mapMark{{1, 2, 3}, {3, 4, 2}, {5, 6, 1}})
+	p.open = &p.hunks[1]
+	inline := check([]mapMark{{1, 2, 3}, {3, 7, 2}, {8, 9, 1}})
+	ctx := context.Background()
+	pixels := inline.raster(ctx, 0, inline.count, nil)
+	// The inline heading is empty, followed by two draft lines and the
+	// remaining historical text.
+	expected := mapKey{root: tiny("start\nremoved\ncommon\nold\n\nnew\nmore\nanchor\nend"), palette: inline.palette, size: inline.size, count: 9, kind: inline.kind}
+	if !bytes.Equal(pixels, expected.raster(ctx, 0, expected.count, nil)) {
+		t.Fatal("expanded draft lines missing from overview")
+	}
+
+	p.toggleSplit()
+	k := check([]mapMark{{1, 2, 3}, {3, 5, 2}, {6, 7, 1}})
+	pixels = k.raster(ctx, 0, k.count, nil)
+	for i, want := range []string{"LR", "L", "LR", "LR", "R", "LR", "R", "LR"} {
+		row := pixels[i*mapStride : (i+1)*mapStride]
+		if (row[3] != 0) != strings.Contains(want, "L") || (row[mapStride-mapPaneBytes+3] != 0) != strings.Contains(want, "R") {
+			t.Fatal("misaligned overview at row", i)
+		}
+	}
+	p.right = true
+	if a.mapDocument() != d || a.mapKey(a.mapDocument()) != k {
+		t.Fatal("focus changed the shared overview")
+	}
+
+	// Editing below a deletion updates the aligned row, not its line number.
+	d.mapEdits = &mapEdits{}
+	at := d.root.start(1)
+	d.apply([]change{{at, at, "  "}}, false)
+	p.install(revisionResult{old: old, hunks: slices.Clone(p.hunks)})
+	next := a.mapKey(a.mapDocument())
+	first, end := next.dirtyRows(k, d.mapEdits)
+	if first != 2 || end != 3 {
+		t.Fatal("unexpected dirty rows", first, end)
+	}
+	copy(pixels[first*mapStride:], next.raster(ctx, first, end, nil))
+	if !bytes.Equal(pixels, next.raster(ctx, 0, next.count, nil)) {
+		t.Fatal("stale draft after incremental update")
+	}
+}
+
+func TestMinimapRevisionScroll(t *testing.T) {
+	a := scrollApp()
+	a.w, a.h, a.win = 1200, 620, &window{}
+	a.palette, a.focus = &themes[0], "tree"
+	d := a.doc()
+	p := &revisionPreview{draft: d, snapshot: d.root}
+	p.install(revisionResult{old: &document{root: d.root, readOnly: true}})
+	a.revision = p
+	for _, split := range []bool{false, true} {
+		p.split, p.row = split, 0
+		s := a.editorList()
+		panel := a.mapPanel(s)
+		if !s.minimap || panel.y != a.barHeight()+revisionBar || panel.y+panel.h != a.contentBottom() || panel.x != a.editorRight() {
+			t.Fatal("wrong preview track", panel)
+		}
+		if split && a.revisionDivider() != (a.Width+panel.x)/2 {
+			t.Fatal("unequal pane widths")
+		}
+		x, y := panel.x+10, panel.y+panel.h/2
+		a.mouse(event{kind: evDown, x: x, y: y, button: 1})
+		if a.drag != "minimap" || !a.scrolling() || s.offset() != 0 {
+			t.Fatal("click did not start smooth scrolling")
+		}
+		a.animateScroll(a.wheel.input.Add(time.Second))
+		if abs(s.offset()-s.limit()/2) > a.lh {
+			t.Fatal("missed middle")
+		}
+		a.mouse(event{kind: evMouse, x: x, y: a.h})
+		a.mouse(event{kind: evUp, x: x, y: a.h, button: 1})
+		a.animateScroll(a.wheel.input.Add(time.Second))
+		if s.offset() != s.limit() || a.focus != "tree" || p.right || d.row != 0 || p.old.main().Head != 0 || d.main().Head != 0 {
+			t.Fatal("drag changed focus, moved a caret or missed the bottom")
+		}
+	}
+	a.w = a.Width + 2*(280+a.gutter()) + minMapWidth
+	if a.mapWidth() != minMapWidth {
+		t.Fatal("missing narrow split overview")
+	}
+	a.w--
+	if a.mapWidth() != 0 || a.editorRight() != a.w-scrollW {
+		t.Fatal("missing narrow split scrollbar")
+	}
+	a.w = 1200
+	a.prefs.Minimap = false
+	if a.editorList().minimap || a.revisionDivider() != (a.Width+a.w-scrollW)/2 {
+		t.Fatal("disabled minimap reserved space")
 	}
 }

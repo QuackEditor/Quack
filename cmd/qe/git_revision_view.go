@@ -4,7 +4,7 @@ import "strconv"
 
 const revisionBar = 28
 
-func (a *app) revisionDivider() int { return (a.Width + a.w - scrollW) / 2 }
+func (a *app) revisionDivider() int { return (a.Width + a.editorRight()) / 2 }
 func (a *app) revisionToggle() box  { return box{a.w - 136, a.barHeight() + 2, 102, revisionBar - 4} }
 func (a *app) revisionClose() box   { return box{a.w - 32, a.barHeight(), 30, revisionBar} }
 
@@ -109,7 +109,7 @@ func (a *app) drawRevisionGap(p *revisionPreview, row, y, baseline int, pane box
 func (a *app) revisionHit(x, y int) (*gitHunk, bool) {
 	p := a.revision
 	s := a.editorList()
-	if p.busy() || p.snapshot != p.draft.root || y < s.top() || y >= s.top()+s.height || x < a.Width+splitGrab || x >= a.w-scrollW {
+	if p.busy() || p.snapshot != p.draft.root || y < s.top() || y >= s.top()+s.height || x < a.Width+splitGrab || x >= a.editorRight() {
 		return nil, false
 	}
 	row := s.index(y)

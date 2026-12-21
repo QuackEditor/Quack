@@ -12,22 +12,22 @@ import (
 // The historical document never enters the session. The real tab retains
 // its draft, undo stack, and ordinary editor position while browsing.
 type revisionPreview struct {
-	commit              historyCommit
-	returnTo            *tab
-	caret               int // draft line to locate on the first comparison
-	old, draft          *document
-	snapshot            *tree
-	split, right        bool
-	row                 position
-	hunks               []gitHunk
-	comparedLines       int
-	leftRows, rightRows lineGaps
-	open                *gitHunk
-	cancel              context.CancelFunc
-	result              <-chan revisionResult
-	due                 time.Time
-	restore             bool
-	problem             string
+	commit        historyCommit
+	returnTo      *tab
+	caret         int // draft line to locate on the first comparison
+	old, draft    *document
+	snapshot      *tree
+	split, right  bool
+	row           position
+	hunks         []gitHunk
+	comparedLines int
+	*revisionAlignment
+	open    *gitHunk
+	cancel  context.CancelFunc
+	result  <-chan revisionResult
+	due     time.Time
+	restore bool
+	problem string
 }
 
 type revisionResult struct {

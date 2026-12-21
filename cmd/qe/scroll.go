@@ -125,10 +125,7 @@ func (a *app) editorList() scrollList {
 		s.inset = revisionBar
 		s.height -= s.inset
 		s.pos = &p.row
-		s.count = p.gaps(false).view(p.old.root.lines())
-		if p.split {
-			s.count = max(s.count, p.rightRows.view(p.draft.root.lines()))
-		}
+		s.count = p.rowCount()
 		return s
 	}
 	if d.binary() {

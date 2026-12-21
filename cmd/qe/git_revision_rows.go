@@ -1,11 +1,20 @@
 package main
 
-import "sort"
+import (
+	"slices"
+	"sort"
+)
 
 // Store only padding between aligned blocks, not one entry per file line.
 // A gap belongs immediately before line. Its first screen row is row.
 type lineGap struct{ line, row, size int }
 type lineGaps []lineGap
+
+// Each alignment is immutable so a minimap worker can finish sampling
+// the previous comparison while the editor installs a new one.
+type revisionAlignment struct {
+	leftRows, rightRows lineGaps
+}
 
 func (g lineGaps) view(line int) int {
 	i := sort.Search(len(g), func(i int) bool { return g[i].line > line })
@@ -39,6 +48,14 @@ func (p *revisionPreview) gaps(right bool) lineGaps {
 	return nil
 }
 
+func (p *revisionPreview) rowCount() int {
+	n := p.gaps(false).view(p.old.root.lines())
+	if p.split {
+		n = max(n, p.rightRows.view(p.draft.root.lines()))
+	}
+	return n
+}
+
 // Translate via the common draft when moving between two different
 // revisions. Inside a missing block, fall back to the next matching line.
 func (p *revisionPreview) draftPosition() position {
@@ -57,18 +74,21 @@ func (p *revisionPreview) install(r revisionResult) {
 	pos := p.draftPosition()
 	p.old, p.hunks, p.open = r.old, r.hunks, nil
 	p.comparedLines = p.draft.root.lines()
-	p.leftRows, p.rightRows = nil, nil
+	var rows revisionAlignment
 	extra := 0
 	for i := range p.hunks {
 		h := &p.hunks[i]
 		h.offset = h.old + extra // first aligned screen row
 		if h.added > h.removed {
 			n := h.added - h.removed
-			p.leftRows = append(p.leftRows, lineGap{h.old + h.removed, h.offset + h.removed, n})
+			rows.leftRows = append(rows.leftRows, lineGap{h.old + h.removed, h.offset + h.removed, n})
 			extra += n
 		} else if h.removed > h.added {
-			p.rightRows = append(p.rightRows, lineGap{h.line + h.added, h.offset + h.added, h.removed - h.added})
+			rows.rightRows = append(rows.rightRows, lineGap{h.line + h.added, h.offset + h.added, h.removed - h.added})
 		}
+	}
+	if p.revisionAlignment == nil || !slices.Equal(p.leftRows, rows.leftRows) || !slices.Equal(p.rightRows, rows.rightRows) {
+		p.revisionAlignment = &rows
 	}
 	if first {
 		line := p.leftRows.source(p.rightRows.view(p.caret))

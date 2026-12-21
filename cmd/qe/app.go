@@ -473,9 +473,10 @@ func (a *app) codeRight() int {
 	if p := a.revision; p != nil && p.split && !p.right {
 		return a.revisionDivider()
 	}
-	return a.w - max(scrollW, a.mapWidth())
+	return a.editorRight()
 }
-func (a *app) columns() int { return max(1, (a.codeRight()-a.codeX())/a.cw) }
+func (a *app) editorRight() int { return a.w - max(scrollW, a.mapWidth()) }
+func (a *app) columns() int     { return max(1, (a.codeRight()-a.codeX())/a.cw) }
 
 func (a *app) revealJump(row int) {
 	s := a.editorList()

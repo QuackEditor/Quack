@@ -682,7 +682,8 @@ func (a *app) mouse(e event) {
 		}
 		return
 	}
-	if p := a.revision; p != nil && p.old != nil && x >= a.Width && x < a.w-scrollW && y < a.contentBottom() {
+	region := a.editorRegion(x, y)
+	if p := a.revision; p != nil && p.old != nil && (region == editorText || y < topBar+revisionBar && x >= a.Width) {
 		if a.revisionPress(e) {
 			return
 		}
@@ -691,8 +692,12 @@ func (a *app) mouse(e event) {
 	if d == nil {
 		return
 	}
-	a.focus = "code"
-	switch a.editorRegion(x, y) {
+	// In history, revisionPress owns pane focus. Scrolling the shared
+	// minimap must also leave keyboard navigation in the sidebar intact.
+	if a.revision == nil {
+		a.focus = "code"
+	}
+	switch region {
 	case editorHexOpen:
 		if e.button == 1 && e.clicks <= 1 {
 			a.link.open = a.current()

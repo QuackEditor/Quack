@@ -2,23 +2,30 @@ package main
 
 // The file tree, editor, tabs and title bar duck share an anchored menu.
 type treeMenu struct {
-	git            *stageRequest
-	gitOnly        bool
-	fileHistory    bool
-	revisionAction *revisionAction
-	gitLabel       string
-	logo           bool
-	tab            *tab // nil on empty tab bar space
-	tabs           []tabMenuAction
-	doc            *document
-	symbolOffset   int // -1 when the editor menu has no symbol actions
-	version        uint64
-	item           entry // An empty path denotes blank space below the tree.
-	x, y           int
-	selected       int
-	keyboard       bool
-	remote         bool
-	pressed        menuPress
+	git          *stageRequest
+	gitOnly      bool
+	fileHistory  bool
+	actions      []revisionAction
+	gitLabel     string
+	logo         bool
+	tab          *tab // nil on empty tab bar space
+	tabs         []tabMenuAction
+	doc          *document
+	symbolOffset int // -1 when the editor menu has no symbol actions
+	version      uint64
+	item         entry // An empty path denotes blank space below the tree.
+	x, y         int
+	selected     int
+	keyboard     bool
+	remote       bool
+	pressed      menuPress
+}
+
+func (a *app) showRevisionMenu(e event, actions ...revisionAction) {
+	if len(actions) > 0 {
+		a.treeMenu = &treeMenu{x: e.x, y: e.y, selected: -1, actions: actions}
+		a.paint = true
+	}
 }
 
 type treeAction struct {
@@ -96,8 +103,8 @@ func (m *treeMenu) count() int {
 	return m.standardCount() + m.gitOffset()
 }
 func (m *treeMenu) standardCount() int {
-	if m.revisionAction != nil {
-		return 1
+	if m.actions != nil {
+		return len(m.actions)
 	}
 	if m.fileHistory {
 		return len(treeActions) + 1
@@ -130,8 +137,8 @@ func (m *treeMenu) standardCount() int {
 	return len(treeActions) + n
 }
 func (m *treeMenu) action(i int) treeAction {
-	if m.revisionAction != nil {
-		return treeAction{"revision", m.revisionAction.label, iconRestore}
+	if m.actions != nil {
+		return treeAction{"revision", m.actions[i].label, iconRestore}
 	}
 	if m.fileHistory && i >= 2 {
 		if i == 2 {
@@ -190,7 +197,7 @@ func (a *app) treeMenuLayout() treeMenuLayout {
 	rowH := min(30, (a.h-topBar-gaps-6)/m.count())
 	h := m.count()*rowH + gaps
 	width := 200
-	if m.revisionAction != nil || m.tabs != nil || m.doc != nil && m.symbolOffset >= 0 {
+	if m.actions != nil || m.tabs != nil || m.doc != nil && m.symbolOffset >= 0 {
 		width = min(288, a.w-12)
 	}
 	b := box{menuOrigin(m.x, width, 6, a.w-6), menuOrigin(m.y, h, topBar, a.h-6), width, h}
@@ -266,8 +273,8 @@ func (a *app) chooseTreeAction(i int) {
 	if i < 0 || i >= m.count() || m.disabled(i) {
 		return
 	}
-	if m.revisionAction != nil {
-		m.revisionAction.run()
+	if m.actions != nil {
+		m.actions[i].run()
 		return
 	}
 	if m.git != nil && i == 0 {
@@ -364,7 +371,7 @@ func (a *app) treeMenuKey(e event) {
 			a.chooseTreeAction(m.selected)
 		}
 	case "F2":
-		if !m.logo && m.doc == nil && m.tabs == nil {
+		if !m.logo && m.doc == nil && m.tabs == nil && m.actions == nil {
 			i := 2 + m.gitOffset()
 			if m.fileHistory {
 				i++

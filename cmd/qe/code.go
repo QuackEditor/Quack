@@ -113,6 +113,9 @@ func (a *app) codeView() {
 			a.fill(mid, topBar, 1, a.contentBottom()-topBar, a.border)
 		}
 	} else {
+		if a.workBar() {
+			a.drawWorkBar()
+		}
 		if a.changes.open != nil {
 			d.row = a.changes.sourceRow()
 		}
@@ -207,6 +210,9 @@ func (a *app) drawCodePane(s scrollList, d *document, edge, right int) {
 		if p != nil {
 			if change := p.hunkAt(row); change != nil {
 				num = a.drawRevisionMark(p, change, d == p.draft, y, pane, x0)
+				if p.picked != nil && p.picked.side(d == p.draft)[line] {
+					a.fill(pane.x, y, pane.w, a.lh, a.selection)
+				}
 			}
 		}
 		var issues *diagnosticRow

@@ -100,9 +100,9 @@ func (a *app) revisionMenu(e event, i int) {
 		return
 	}
 	h.selected = i
-	a.treeMenu = &treeMenu{x: e.x, y: e.y, selected: -1, revisionAction: &revisionAction{"Restore File to This Revision", func() {
+	a.showRevisionMenu(e, revisionAction{"Restore File to This Revision", func() {
 		if a.history == h && !h.refresh {
 			a.previewRevision(c, true)
 		}
-	}}}
+	}})
 }

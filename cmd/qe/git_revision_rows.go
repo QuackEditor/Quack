@@ -70,6 +70,7 @@ func (p *revisionPreview) draftPosition() position {
 }
 
 func (p *revisionPreview) install(r revisionResult) {
+	p.picked = nil
 	first := p.old == nil
 	pos := p.draftPosition()
 	p.old, p.hunks, p.open = r.old, r.hunks, nil

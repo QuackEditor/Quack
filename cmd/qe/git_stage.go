@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
@@ -149,6 +150,7 @@ type stageRequest struct {
 	status    gitStatus
 	item      entry
 	selection *gitSelection // nil for a whole file
+	expected  []gitHunk     // source ranges used by the split selection
 	tab       *tab
 	snapshot  *tree
 	disk      os.FileInfo
@@ -307,6 +309,12 @@ func (r stageRequest) run(ctx context.Context, root string) error {
 	}
 	if mode != "100644" && mode != "100755" {
 		return errors.New("Use the whole file action for this file type")
+	}
+	if r.expected != nil && !slices.EqualFunc(r.expected, d.hunks, func(a, b gitHunk) bool {
+		a.offset, b.offset = 0, 0
+		return a == b
+	}) {
+		return errChangeMoved
 	}
 	data, err := d.selected(r.selection, unstage)
 	if err != nil {

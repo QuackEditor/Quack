@@ -26,8 +26,15 @@ func (r *stageRequest) action(label string) treeAction {
 }
 
 func (a *app) stageEditorMenu(m *treeMenu) {
-	if a.review != nil && a.revision != nil {
+	if a.gitView != nil && a.revision != nil && (a.review != nil || a.revision.working) {
 		p := a.revision
+		if !a.liveComparison(p) {
+			return
+		}
+		item := entry{name: a.activeName()}
+		if a.review != nil {
+			item = a.review.item
+		}
 		sel := newGitSelection()
 		for _, c := range m.doc.carets {
 			if c.empty() {
@@ -35,15 +42,13 @@ func (a *app) stageEditorMenu(m *treeMenu) {
 			}
 			lo, hi := m.doc.root.touchedLines(c)
 			for i := lo; i <= hi; i++ {
-				if p.right {
-					sel.added[i] = true
-				} else {
-					sel.removed[i] = true
+				if p.hunkAt(p.gaps(p.right).view(i)) != nil {
+					sel.side(p.right)[i] = true
 				}
 			}
 		}
 		if len(sel.removed)+len(sel.added) > 0 {
-			m.git = &stageRequest{status: a.git.gitStatus, item: a.review.item, selection: sel}
+			m.git = &stageRequest{status: a.git.gitStatus, item: item, selection: sel, expected: p.hunks}
 		}
 		return
 	}
@@ -74,7 +79,7 @@ func (a *app) stageEditorMenu(m *treeMenu) {
 // A drag can cross from deleted rows into the added lines below them.
 func (a *app) diffMouse(e event) bool {
 	g := &a.changes
-	if a.gitView == nil || a.comparison != nil || a.review != nil || a.doc() == nil || g.name != a.activeName() || a.drag != "" && a.drag != "diffSelect" {
+	if a.gitView == nil || a.comparison != nil || a.review != nil || a.revision != nil || a.doc() == nil || g.name != a.activeName() || a.drag != "" && a.drag != "diffSelect" {
 		return false
 	}
 	if g.snapshot != a.doc().root || g.result != nil || !g.due.IsZero() || g.diffKey != a.diffKey() {

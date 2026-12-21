@@ -159,6 +159,9 @@ func (a *app) toggleGitView() {
 func (a *app) closeGitView() {
 	if v := a.gitView; v != nil {
 		a.closeReview()
+		if a.revision != nil && a.revision.working {
+			a.closeRevision()
+		}
 		if a.focus == "commit" {
 			a.focus = "tree"
 		}

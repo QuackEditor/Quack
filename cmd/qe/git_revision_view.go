@@ -109,7 +109,7 @@ func (a *app) drawRevisionGap(p *revisionPreview, row, y, baseline int, pane box
 func (a *app) revisionHit(x, y int) (*gitHunk, bool) {
 	p := a.revision
 	s := a.editorList()
-	if p.busy() || p.snapshot != p.draft.root || y < s.top() || y >= s.top()+s.height || x < a.Width+splitGrab || x >= a.editorRight() {
+	if p.busy() || p.working && !a.liveComparison(p) || p.snapshot != p.draft.root || y < s.top() || y >= s.top()+s.height || x < a.Width+splitGrab || x >= a.editorRight() {
 		return nil, false
 	}
 	row := s.index(y)
@@ -124,6 +124,12 @@ func (a *app) revisionHit(x, y int) (*gitHunk, bool) {
 		if !p.split {
 			if h := p.hunkAt(s.index(y + a.lh/2)); h != nil && h.removed == 0 {
 				return h, false
+			}
+		}
+		if p.split {
+			gaps := p.gaps(d == p.draft)
+			if gaps.view(gaps.source(row)) != row {
+				return nil, false
 			}
 		}
 		return p.hunkAt(row), false
@@ -154,6 +160,8 @@ func (a *app) setGitGutter(gutter bool) {
 		if !focused {
 			a.focus = "review"
 		}
+	} else if p := a.revision; p != nil && p.working {
+		a.closeRevision()
 	} else if p := a.revision; p != nil && p.split == gutter {
 		p.toggleSplit()
 	}
@@ -181,19 +189,22 @@ func (a *app) revisionPress(e event) bool {
 	}
 	p.right = p.split && e.x >= a.revisionDivider()
 	a.focus = "code"
+	if (p.working || a.review != nil) && a.pickGitLine(e, p) {
+		return true
+	}
 	h, inline := a.revisionHit(e.x, e.y)
 	if h == nil {
 		return a.viewRow(a.sourceLine(a.editorList().index(e.y))) != a.editorList().index(e.y)
 	}
 	if e.button == 3 || p.split && e.button == 1 {
-		if a.review != nil {
-			a.gitMenu(e, a.review.item, gitBlock(h), "This Change")
+		if a.review != nil || p.working {
+			a.changeMenu(e, p, h)
 			return true
 		}
 		if p.draft.readOnly {
 			return true
 		}
-		a.treeMenu = &treeMenu{x: e.x, y: e.y, selected: -1, revisionAction: &revisionAction{"Restore This Change", func() { a.restoreRevisionChange(p, h) }}}
+		a.showRevisionMenu(e, revisionAction{"Restore This Change", func() { a.restoreRevisionChange(p, h) }})
 		return true
 	}
 	if e.button != 1 {

@@ -85,6 +85,10 @@ func (a *app) currentChange(preferOpen bool) *gitHunk {
 }
 
 func (a *app) toggleChange() {
+	if p := a.revision; p != nil && p.working {
+		a.setGitGutter(true)
+		return
+	}
 	if h := a.currentChange(false); h != nil {
 		a.toggleHunk(h)
 		return

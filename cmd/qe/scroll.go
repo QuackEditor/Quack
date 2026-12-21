@@ -128,6 +128,10 @@ func (a *app) editorList() scrollList {
 		s.count = p.rowCount()
 		return s
 	}
+	if a.workBar() {
+		s.inset = revisionBar
+		s.height -= s.inset
+	}
 	if d.binary() {
 		grid := a.hexGrid()
 		if d.hexCols != grid.cols {

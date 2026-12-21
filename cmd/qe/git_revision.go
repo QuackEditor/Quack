@@ -16,6 +16,8 @@ type revisionPreview struct {
 	returnTo              *tab
 	caret                 int       // draft line to locate on the first comparison
 	old, draft            *document // right side can also be a read-only snapshot
+	picked                *gitSelection
+	working               bool // compare the index with a live draft in Git Changes
 	leftTitle, rightTitle string
 	leftPath, rightPath   string
 	snapshot              *tree
@@ -60,6 +62,9 @@ func (a *app) closeRevision() {
 		a.target = nil
 		a.drag = ""
 		a.keys.resetFocus()
+		if p.working && p.draft != nil {
+			p.draft.row = p.draftPosition()
+		}
 		a.revision = nil
 		if a.dialog == "restoreRevision" || a.findOpen() || a.gotoOpen() {
 			a.dialog, a.focus = "", "code"
@@ -71,6 +76,10 @@ func (a *app) closeRevision() {
 // An explicit exit returns to the tab that was active before browsing.
 // Switching tabs or refreshing history must never redirect focus.
 func (a *app) exitHistory() {
+	if a.revision != nil && a.revision.working {
+		a.closeGitView()
+		return
+	}
 	if a.review != nil {
 		a.closeReview()
 		a.focus = "tree"

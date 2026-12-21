@@ -114,7 +114,7 @@ func (a *app) editorRegion(x, y int) editorRegion {
 	switch {
 	case x < a.Width || x >= a.w || y < topBar || y >= a.contentBottom():
 		return outsideEditor
-	case a.revision != nil && y < topBar+revisionBar:
+	case (a.revision != nil || a.workBar()) && y < topBar+revisionBar:
 		return outsideEditor
 	case x >= a.w-a.mapWidth():
 		return editorMinimap
@@ -683,6 +683,16 @@ func (a *app) mouse(e event) {
 		return
 	}
 	region := a.editorRegion(x, y)
+	if a.workBar() && y < topBar+revisionBar && x >= a.Width {
+		if e.button == 1 && a.revisionToggle().has(x, y) {
+			a.closeHunk()
+			a.setGitGutter(false)
+		}
+		if e.button == 1 && a.revisionClose().has(x, y) {
+			a.closeGitView()
+		}
+		return
+	}
 	if p := a.revision; p != nil && p.old != nil && (region == editorText || y < topBar+revisionBar && x >= a.Width) {
 		if a.revisionPress(e) {
 			return

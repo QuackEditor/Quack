@@ -23,8 +23,9 @@ type gitHunk struct {
 }
 
 type gitDiff struct {
-	hunks  []gitHunk
-	before *tree
+	hunks   []gitHunk
+	before  *tree
+	baseDoc *document
 }
 
 func (g *gitDiff) at(line int) *gitHunk {
@@ -102,10 +103,14 @@ type diffKey struct {
 	snapshot   *tree
 	draft      bool
 	index      bool
+	split      bool
 }
 
 func (a *app) diffKey() diffKey {
 	d := a.doc()
+	if a.revision != nil && a.revision.working {
+		d = a.session.doc()
+	}
 	if d == nil || d.binary() || a.git.branch == "" || d.src != nil && d.src.ready != nil {
 		return diffKey{}
 	}
@@ -116,6 +121,7 @@ func (a *app) diffKey() diffKey {
 	}
 	key := diffKey{name: name, snapshot: d.root}
 	if a.gitView != nil {
+		key.split = !a.prefs.GitGutter && d.root.len() <= maxDiffBytes && m.kind != gitConflict && m.indexMode != "160000" && (m.unstaged || d.dirty())
 		if m.kind == gitUntracked || m.staged && m.kind == gitDeleted && m.work != gitDeleted {
 			return key
 		}
@@ -229,7 +235,7 @@ func (g *diffTracker) stop() {
 }
 
 func (a *app) pollDiff(now time.Time) {
-	if a.revision != nil {
+	if a.revision != nil && !a.revision.working {
 		a.pollRevision(now)
 		return
 	}
@@ -242,6 +248,9 @@ func (a *app) pollDiff(now time.Time) {
 	}
 	g := &a.changes
 	key := a.diffKey()
+	if p := a.revision; p != nil && p.working && (!key.split || p.draft != a.session.doc() || key.name != g.name) {
+		a.closeRevision()
+	}
 	if key != g.diffKey {
 		g.stop()
 		a.closeHunk()
@@ -249,8 +258,10 @@ func (a *app) pollDiff(now time.Time) {
 		// Keep stable markers visible between keystrokes, but never offer
 		// the previous patch for a different file or line layout.
 		var keep gitDiff
-		if key.base != "" && key.base == g.base && key.name == g.name && key.snapshot.lines() == g.snapshot.lines() {
+		if key.base != "" && key.base == g.base && key.name == g.name && key.snapshot.lines() == g.snapshot.lines() && g.split == key.split {
 			keep = g.gitDiff
+		} else if key.split && key.base == g.base && key.name == g.name {
+			keep.baseDoc = g.baseDoc
 		}
 		*g = diffTracker{diffKey: key, gitDiff: keep}
 		if key.name == "" {
@@ -266,10 +277,14 @@ func (a *app) pollDiff(now time.Time) {
 				g.hunks = []gitHunk{{added: count}}
 				a.paint = true
 			}
+			if key.split {
+				old, _ := revisionDocument(nil)
+				a.installWorking(old)
+			}
 			return
 		}
 		g.due = now
-		if a.doc().dirty() {
+		if a.session.doc().dirty() {
 			g.due = now.Add(150 * time.Millisecond)
 		}
 	}
@@ -279,7 +294,17 @@ func (a *app) pollDiff(now time.Time) {
 		result := make(chan gitDiff, 1)
 		g.cancel, g.result = cancel, result
 		root := a.root
-		go func() { result <- key.compare(ctx, root) }()
+		old := g.baseDoc
+		go func() {
+			diff := key.compare(ctx, root)
+			if key.split {
+				if old == nil {
+					old, _ = readRevision(ctx, root, key.base)
+				}
+				diff.baseDoc = old
+			}
+			result <- diff
+		}()
 	}
 	select {
 	case changes := <-g.result:
@@ -293,6 +318,13 @@ func (a *app) pollDiff(now time.Time) {
 			}
 		}
 		g.gitDiff = changes
+		if key.split {
+			if changes.baseDoc != nil && len(changes.hunks) > 0 {
+				a.installWorking(changes.baseDoc)
+			} else if a.revision != nil {
+				a.closeRevision()
+			}
+		}
 		a.paint = true
 	default:
 	}

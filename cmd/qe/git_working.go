@@ -1,0 +1,172 @@
+package main
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+// The normal diff worker already follows the immutable working snapshot,
+// including edits made between saves. Its hunks also drive the split view.
+func (a *app) installWorking(old *document) {
+	g, d := &a.changes, a.session.doc()
+	if d == nil || d.root != g.snapshot || a.gitView == nil || a.review != nil {
+		return
+	}
+	p := a.revision
+	if p == nil {
+		p = &revisionPreview{working: true, split: true, right: true, draft: d, row: d.row, caret: d.root.prefix(d.main().Head).lines,
+			leftPath: g.name, rightPath: g.name, leftTitle: "Staged · " + g.name, rightTitle: "Current draft"}
+		a.revision = p
+		a.stopScroll()
+	}
+	p.snapshot = d.root
+	p.install(revisionResult{old: old, hunks: g.hunks})
+	a.paint = true
+}
+
+func (a *app) workBar() bool {
+	if a.gitView == nil || a.revision != nil || a.review != nil || a.comparison != nil || !a.prefs.GitGutter {
+		return false
+	}
+	d := a.doc()
+	return d != nil && !d.binary() && (d.dirty() || a.git.mark(a.activeName()).unstaged)
+}
+
+func (a *app) drawWorkBar() {
+	y := a.barHeight()
+	a.fill(a.Width+1, y, a.w-a.Width-1, revisionBar, a.top)
+	a.note(a.Width+12, y+18, "Staged → Current draft", a.blue)
+	a.note(a.revisionToggle().x+8, y+18, "Side by side", a.blue)
+	a.icon(iconClose, a.w-18, y+revisionBar/2, a.dim)
+}
+
+func (a *app) liveComparison(p *revisionPreview) bool {
+	if a.revision != p || p.snapshot != p.draft.root {
+		return false
+	}
+	if p.working {
+		g := &a.changes
+		return g.snapshot == p.snapshot && g.result == nil && g.due.IsZero() && a.diffKey() == g.diffKey
+	}
+	if a.review == nil {
+		return false
+	}
+	f, ok := a.reviewFile(a.review.item)
+	return ok && f == a.review.file
+}
+
+func (s *gitSelection) side(right bool) map[int]bool {
+	if right {
+		return s.added
+	}
+	return s.removed
+}
+
+// Ctrl-click can combine both halves of a replacement, including a
+// deletion on the left. Blank alignment rows never represent a source line.
+func (a *app) pickGitLine(e event, p *revisionPreview) bool {
+	if !a.liveComparison(p) {
+		return false
+	}
+	row := a.editorList().index(e.y)
+	gaps := p.gaps(p.right)
+	line := gaps.source(row)
+	if gaps.view(line) != row {
+		return true
+	}
+	if p.picked != nil && e.button == 3 && p.picked.side(p.right)[line] {
+		item := entry{name: a.activeName()}
+		if a.review != nil {
+			item = a.review.item
+		}
+		a.gitMenu(e, item, p.picked, "")
+		a.treeMenu.git.expected = p.hunks
+		return true
+	}
+	if e.button == 1 && e.ctrl && p.hunkAt(row) != nil {
+		if p.picked == nil {
+			p.picked = newGitSelection()
+		}
+		side := p.picked.side(p.right)
+		if side[line] {
+			delete(side, line)
+		} else {
+			side[line] = true
+		}
+		a.paint = true
+		return true
+	}
+	p.picked = nil
+	return false
+}
+
+func (a *app) changeMenu(e event, p *revisionPreview, h *gitHunk) {
+	item := entry{name: a.activeName()}
+	if a.review != nil {
+		item = a.review.item
+	}
+	r := &stageRequest{item: item, status: a.git.gitStatus, selection: gitBlock(h), expected: p.hunks}
+	valid := func() bool {
+		if !a.liveComparison(p) || p.hunkAt(p.changeRow(h)) != h {
+			a.message(errChangeMoved.Error())
+			return false
+		}
+		return true
+	}
+	actions := []revisionAction{{r.action("This Change").label, func() {
+		if valid() {
+			a.startStage(r)
+		}
+	}}}
+	if p.working {
+		actions = append(actions, revisionAction{"Restore This Change", func() {
+			if valid() {
+				a.restoreWorking(p, h)
+			}
+		}})
+	}
+	a.showRevisionMenu(e, actions...)
+}
+
+// Restore only after verifying that the index blob still belongs to this
+// draft. An untracked file has an empty left side and stays on disk.
+func (a *app) restoreWorking(p *revisionPreview, h *gitHunk) {
+	root, key, head := a.root, a.changes.diffKey, a.git.head
+	disk, path := p.draft.disk, p.draft.path
+	p.right = true
+	a.focus = "code"
+	a.asyncScan(func(ctx context.Context) func() {
+		info, err := os.Stat(path)
+		status := readGitStatus(ctx, root, gitStatus{})
+		mark := status.mark(key.name)
+		valid := err == nil && sameFile(disk, info) && status.branch != "" && status.head == head && mark.kind != gitConflict && mark.kind != gitIgnored
+		if key.base == "" {
+			valid = valid && (mark.kind == gitUntracked || mark.kind == gitDeleted && mark.staged)
+		} else {
+			oid, err := gitObject(ctx, root, ":./"+filepath.ToSlash(key.name))
+			if strings.HasPrefix(key.base, ":") {
+				valid = valid && err == nil && mark.kind == gitClean
+			} else {
+				valid = valid && err == nil && oid == key.base
+			}
+		}
+		return func() {
+			if !valid || !a.liveComparison(p) || p.hunkAt(p.changeRow(h)) != h {
+				a.git.requested = true
+				a.message(errChangeMoved.Error())
+				return
+			}
+			d := p.draft
+			text := p.old.root.read(p.old.root.start(h.old), p.old.root.start(h.old+h.removed))
+			if d.eol == "\r\n" {
+				text = []byte(strings.ReplaceAll(strings.ReplaceAll(string(text), "\r\n", "\n"), "\n", "\r\n"))
+			}
+			start := d.root.start(h.line)
+			d.apply([]change{{start, d.root.start(h.line + h.added), string(text)}}, false)
+			d.set(point(start))
+			a.editDone()
+		}
+	})
+}

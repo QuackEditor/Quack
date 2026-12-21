@@ -58,6 +58,13 @@ func TestGitHistoryFullSearch(t *testing.T) {
 	if len(a.history.rows) != 1 || a.history.rows[0].id != id {
 		t.Fatal("hash")
 	}
+	press(a, "A", ctrl)
+	a.typed("canceled query")
+	a.closeHistory()
+	a.pollHistory()
+	if a.history != nil || a.focus == "historyQuery" {
+		t.Fatal("closing a pending query left history active")
+	}
 }
 
 func TestGitHistoryFileSearch(t *testing.T) {

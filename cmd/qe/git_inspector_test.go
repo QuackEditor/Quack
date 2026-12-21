@@ -4,6 +4,8 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -96,5 +98,58 @@ func TestGitInspectMerge(t *testing.T) {
 		if len(c.parents) != 2 || len(c.paths) != 1 || c.paths[0] != want {
 			t.Fatal(c)
 		}
+	}
+}
+
+func TestGitInspectSpecialChanges(t *testing.T) {
+	root, run := gitFixture(t)
+	write := func(name, s string) {
+		must(t, os.WriteFile(filepath.Join(root, name), []byte(s), 0644))
+	}
+	write("mode", "script\n")
+	write("gone", "deleted\n")
+	run("add", ".")
+	run("commit", "-qm", "root")
+	head, err := gitObject(context.Background(), root, "HEAD")
+	must(t, err)
+	run("rm", "-q", "gone")
+	write("binary", "binary\x00data")
+	write("long", strings.Repeat("\n", maxDiffHunks+1))
+	run("add", "binary", "long")
+	run("update-index", "--chmod=+x", "mode")
+	run("update-index", "--add", "--cacheinfo", "160000", head, "module")
+	run("commit", "-qm", "special")
+	run("commit", "--allow-empty", "-qm", "empty")
+	a := historyApp(t, root)
+	a.toggleHistory()
+	waitHistory(t, a)
+	a.chooseHistory(historyIndex(t, a, "empty"), -1, false)
+	waitHistory(t, a)
+	if a.revision != nil || a.inspection().note != "No files changed" || a.doc() != nil {
+		t.Fatal("expected an empty commit")
+	}
+	press(a, "Escape", 0)
+	a.chooseHistory(historyIndex(t, a, "special"), -1, false)
+	waitHistory(t, a)
+	v := a.inspection()
+	if v == nil || len(v.paths) != 5 {
+		t.Fatal("missing special changes", v)
+	}
+	for name, problem := range map[string]string{"binary": "Binary change", "module": "Submodule change", "long": errPreviewLarge.Error()} {
+		a.inspectFile(v, slices.Index(v.paths, name))
+		waitHistory(t, a)
+		if a.doc() != nil || a.revision != nil || v.note != problem {
+			t.Fatal("expected an explanation for", name, v.note)
+		}
+	}
+	a.inspectFile(v, slices.Index(v.paths, "mode"))
+	waitHistory(t, a)
+	if p := a.revision; p == nil || p.problem != "100644 → 100755" || len(p.hunks) != 0 {
+		t.Fatal("missing mode change", v.note)
+	}
+	a.inspectFile(v, slices.Index(v.paths, "gone"))
+	waitHistory(t, a)
+	if p := a.revision; p == nil || contents(p.old.root) != "deleted\n" || p.draft.root.len() != 0 || !p.draft.readOnly {
+		t.Fatal("missing deletion", v.note)
 	}
 }

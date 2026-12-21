@@ -63,7 +63,7 @@ func TestManyReplace(t *testing.T) {
 }
 
 func TestCursorSessionRecovery(t *testing.T) {
-	const rows = 50000
+	const rows = 262144
 	root := t.TempDir()
 	must(t, os.WriteFile(filepath.Join(root, "large.go"), []byte(strings.Repeat("x\n", rows)), 0600))
 	original := tab{Name: "large.go"}
@@ -72,7 +72,16 @@ func TestCursorSessionRecovery(t *testing.T) {
 	defer d.close()
 	d.set(cursor{0, d.root.len()})
 	must(t, d.splitLines())
+	if len(d.carets) != rows {
+		t.Fatal("incomplete split during background indexing", len(d.carets))
+	}
+	before := d.root
 	d.typeText("!", true)
+	d.history(false)
+	if d.root != before || len(d.carets) != rows || d.main() != point(2*rows-1) {
+		t.Fatal("bulk undo")
+	}
+	d.history(true)
 	original.capture()
 	if len(original.CursorDeltas) != 2*rows || len(original.Carets) != 1 {
 		t.Fatal("expected compact cursor state")
@@ -83,15 +92,41 @@ func TestCursorSessionRecovery(t *testing.T) {
 	must(t, json.Unmarshal(b, &reopened))
 	must(t, reopened.load(root))
 	defer reopened.doc.close()
+	waitForIndex(t, reopened.doc)
 	if got := reopened.doc; !reflect.DeepEqual(got.carets, d.carets) || contents(got.root) != strings.Repeat("x!\n", rows) {
 		t.Fatal("draft did not round-trip")
+	}
+}
+
+func TestSplitLineWindows(t *testing.T) {
+	// CR and LF on opposite sides of both a piece and a read window.
+	tail := strings.Repeat("\n\r\n中\nx\r\n", 500) + "last"
+	text := strings.Repeat("a", (128<<10)-1) + "\r" + tail
+	root := tiny(text[:128<<10]).replace(128<<10, 128<<10, tail)
+	a := scrollApp()
+	d := a.doc()
+	d.root = root
+	d.set(cursor{root.len(), 0})
+	must(t, d.splitLines())
+	if len(d.carets) != root.lines() {
+		t.Fatal("missing cursors")
+	}
+	for row, c := range d.carets {
+		if c != point(root.end(row)) {
+			t.Fatalf("row %d: %+v", row, c)
+		}
+	}
+	ends := append([]cursor(nil), d.carets...)
+	a.navigate(event{key: "End"})
+	if !reflect.DeepEqual(d.carets, ends) {
+		t.Fatal("End moved a split cursor")
 	}
 }
 
 // Includes a viewport traversal and the actual session codec. Report the
 // individual stages so a fast edit cannot hide expensive draft recovery.
 func BenchmarkCursorWorkflow(b *testing.B) {
-	for _, n := range []int{1, 128, 129, 1000, 10000, 50000} {
+	for _, n := range []int{1, 128, 129, 1000, 10000, 50000, 65536, 262144} {
 		b.Run(strconv.Itoa(n), func(b *testing.B) {
 			dir := b.TempDir()
 			if err := os.WriteFile(filepath.Join(dir, "x"), []byte(strings.Repeat("x\n", n)), 0600); err != nil {

@@ -335,7 +335,6 @@ func (a *app) navigate(e event) {
 	}
 	for i, c := range d.carets {
 		at := c.Head
-		x, y := t.xy(at, d.indent.size())
 		switch e.key {
 		case "Left":
 			if !c.empty() && !e.shift && !e.ctrl {
@@ -357,7 +356,7 @@ func (a *app) navigate(e event) {
 			if e.ctrl {
 				at = 0
 			} else {
-				start := t.start(y)
+				start := t.start(t.prefix(at).lines)
 				at = start
 				for (t.at(at) == ' ' || t.at(at) == '\t') && at < start+4096 {
 					at++
@@ -369,16 +368,26 @@ func (a *app) navigate(e event) {
 		case "End":
 			if e.ctrl {
 				at = t.len()
-			} else {
-				at = t.end(y)
+			} else if at < t.len() {
+				// Split Selection already put every caret at a line end.
+				// Avoid looking up both the row and its start for each one.
+				if ch := t.at(at); ch == '\n' {
+					if t.at(at-1) == '\r' {
+						at--
+					}
+				} else if ch != '\r' || t.at(at+1) != '\n' {
+					at = t.end(t.prefix(at).lines)
+				}
 			}
 		case "Up", "Down":
+			x, y := t.xy(at, d.indent.size())
 			step := 1
 			if e.key == "Up" {
 				step = -1
 			}
 			at = t.offset(clamp(y+step, 0, t.lines()-1), x, d.indent.size())
 		case "PageUp", "PageDown":
+			x, y := t.xy(at, d.indent.size())
 			row := a.viewRow(y)
 			line := a.sourceLine(row + page)
 			at = t.offset(clamp(line, 0, t.lines()-1), x, d.indent.size())

@@ -117,7 +117,9 @@ func (t *tree) replaceMany(ops []change) *tree {
 					buf = append(buf, p.text...)
 					at = p.b
 				}
-				o.text = string(buf)
+				t = t.replaceBytes(o.a, o.b, buf)
+				ops = ops[:i]
+				continue
 			}
 		}
 		t = t.replace(o.a, o.b, o.text)

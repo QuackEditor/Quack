@@ -747,6 +747,12 @@ func (t *tree) split(at int) (*tree, *tree) {
 	return join(t.left, leaf(region(p.src, p.lo, p.lo+j))), join(leaf(region(p.src, p.lo+j, p.hi)), t.right)
 }
 func (t *tree) replace(a, b int, add string) *tree {
+	return t.replaceBytes(a, b, []byte(add))
+}
+
+// Take ownership of add. A bulk edit can transfer its assembled buffer
+// directly into the immutable source without copying it through a string.
+func (t *tree) replaceBytes(a, b int, add []byte) *tree {
 	raw := t != nil && t.p.src.binary
 	if !raw {
 		a, b, add = t.clusterEdit(a, b, add)
@@ -755,9 +761,9 @@ func (t *tree) replace(a, b int, add string) *tree {
 	if len(add) > 0 {
 		var src *source
 		if raw {
-			src = &source{memory: []byte(add), size: len(add), binary: true}
+			src = &source{memory: add, size: len(add), binary: true}
 		} else {
-			src = inserted([]byte(add))
+			src = inserted(add)
 		}
 		middle = leaf(region(src, 0, len(add)))
 	}

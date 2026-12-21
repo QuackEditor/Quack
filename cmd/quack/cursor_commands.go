@@ -100,20 +100,73 @@ func (d *document) pasteLines(text string) error {
 
 func (d *document) splitLines() error {
 	ranges := d.editRanges(splitSelection)
+	if d.src != nil && d.src.ready != nil && len(ranges) > 0 && ranges[len(ranges)-1].last == d.root.lines()-1 {
+		// The unfinished tail looks like one row. A split immediately
+		// after Select All must include every selected line.
+		if err := d.installIndex(<-d.src.indexResults()); err != nil {
+			return err
+		}
+		ranges = d.editRanges(splitSelection)
+	}
 	count := 0
 	for _, r := range ranges {
-		if d.src != nil && d.src.ready != nil && r.last == d.root.lines()-1 {
-			return errors.New("Indexing…")
-		}
 		count += r.last - r.first + 1
 	}
 	cs := make([]cursor, 0, count)
+	var buf []byte
 	for _, r := range ranges {
+		n := r.last - r.first + 1
+		if n >= 32 {
+			start, end := d.root.start(r.first), d.root.end(r.last)
+			if (end-start)/n <= 1024 {
+				if buf == nil {
+					buf = make([]byte, min(128<<10, d.root.len()))
+				}
+				var err error
+				cs, err = d.root.appendLineEnds(cs, start, end, buf)
+				if err != nil {
+					return err
+				}
+				continue
+			}
+		}
+		// Keep indexed lookups for sparse ranges spanning very long lines.
 		for row := r.first; row <= r.last; row++ {
 			cs = append(cs, point(d.root.end(row)))
 		}
 	}
+	if len(cs) != count {
+		return errFileChanged
+	}
 	d.carets = cs
 	d.lastType = time.Time{}
 	return nil
+}
+
+// For dense selections read bounded windows once, avoiding page lookups
+// per cursor. end excludes the final line terminator, if any.
+func (t *tree) appendLineEnds(cs []cursor, start, end int, buf []byte) ([]cursor, error) {
+	prevCR := false
+	for start < end {
+		window := buf[:min(len(buf), end-start)]
+		if err := readWindow(t, start, window); err != nil {
+			return nil, err
+		}
+		for i := 0; i < len(window); {
+			n := bytes.IndexByte(window[i:], '\n')
+			if n < 0 {
+				break
+			}
+			i += n
+			at := start + i
+			if i == 0 && prevCR || i > 0 && window[i-1] == '\r' {
+				at--
+			}
+			cs = append(cs, point(at))
+			i++
+		}
+		prevCR = window[len(window)-1] == '\r'
+		start += len(window)
+	}
+	return append(cs, point(end)), nil
 }

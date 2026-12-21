@@ -90,7 +90,7 @@ func (t *tree) asciiRange(a, b int) bool {
 
 // An IME can send a sequence in several events. Reindex just the adjacent
 // characters when an edit joins or splits a cluster across piece boundaries.
-func (t *tree) clusterEdit(a, b int, add string) (int, int, string) {
+func (t *tree) clusterEdit(a, b int, add []byte) (int, int, []byte) {
 	if (len(add) == 0 || add[0] < utf8.RuneSelf) && t.asciiRange(a, b) {
 		return a, b, add
 	}
@@ -108,7 +108,7 @@ func (t *tree) clusterEdit(a, b int, add string) (int, int, string) {
 	if len(add) > 0 {
 		last = add[len(add)-1]
 	}
-	joins := func(prev byte, added string) bool {
+	joins := func(prev byte, added []byte) bool {
 		if prev >= 128 {
 			return true
 		}
@@ -117,7 +117,7 @@ func (t *tree) clusterEdit(a, b int, add string) (int, int, string) {
 		}
 		var r rune
 		if len(added) > 0 {
-			r, _ = utf8.DecodeRuneInString(added)
+			r, _ = utf8.DecodeRune(added)
 		} else {
 			r, _ = utf8.DecodeRune(t.read(b, b+utf8.UTFMax))
 		}
@@ -125,12 +125,13 @@ func (t *tree) clusterEdit(a, b int, add string) (int, int, string) {
 	}
 	if t.insideCharacter(a) || first >= 128 && joins(left, add) {
 		start := t.prev(a)
-		add = string(t.read(start, a)) + add
+		buf := make([]byte, 0, a-start+len(add))
+		add = append(append(buf, t.read(start, a)...), add...)
 		a = start
 	}
-	if t.insideCharacter(b) || right >= 128 && joins(last, "") {
+	if t.insideCharacter(b) || right >= 128 && joins(last, nil) {
 		end := t.next(b)
-		add += string(t.read(b, end))
+		add = append(add, t.read(b, end)...)
 		b = end
 	}
 	return a, b, add

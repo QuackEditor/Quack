@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -42,6 +43,21 @@ func prepareStatusPainter(a *app) {
 		a.small.glyphs[r] = glyph{at: box{w: 7, h: 12}, advance: 7}
 	}
 	a.small.glyphs['·'], a.small.glyphs['…'] = a.small.glyphs['.'], a.small.glyphs['.']
+}
+
+func TestStatusIconColors(t *testing.T) {
+	a := keyApp(t, regularMode, "hello")
+	a.w, a.h = 1000, 400
+	a.git.branch, a.git.count = "main", 5
+	prepareStatusPainter(a)
+	a.drawStatus()
+	for _, id := range []symbol{iconBranch, iconGitDiff, iconFile} {
+		if !slices.ContainsFunc(a.list, func(q quad) bool {
+			return int(q.u) == a.icons[id].x && q.color == a.dim
+		}) {
+			t.Errorf("expected status icon %d in the theme's dim color", id)
+		}
+	}
 }
 
 func TestStatusKeyboardMode(t *testing.T) {

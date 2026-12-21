@@ -112,7 +112,7 @@ func iconMask(id symbol, dpi scale) *image.Alpha {
 	pen := 1.45 * s
 	center := float64(size / 2)
 	switch id {
-	case iconFile, iconGitDiff, iconMaximize, iconMinimize, iconRestore, iconNewFile, iconNewFolder, iconFolder, iconDuplicate, iconClipboard, iconTrash, iconSave, iconSaveAll:
+	case iconBranch, iconGitDiff, iconFile, iconMaximize, iconMinimize, iconRestore, iconNewFile, iconNewFolder, iconFolder, iconDuplicate, iconClipboard, iconTrash, iconSave, iconSaveAll:
 		// Align the edges of straight strokes to whole device pixels.
 		pen = math.Max(1, math.Round(1.15*s))
 		center += math.Mod(pen, 2) / 2
@@ -164,11 +164,6 @@ func iconMask(id symbol, dpi scale) *image.Alpha {
 			}
 			return math.Max(-half-y, math.Abs(x-mid)+y-half)
 		})
-	case iconFile:
-		stroke(-5, -6, 1, -6, 5, -2, 5, 6, -5, 6, -5, -6)
-		stroke(1, -6, 1, -2, 5, -2)
-		stroke(-2, 0.5, 2, 0.5)
-		stroke(-2, 3, 1, 3)
 	case iconDot:
 		cover(func(x, y float64) float64 { return math.Hypot(x-center, y-center) - 3.5*s })
 	case iconClose:
@@ -286,14 +281,29 @@ func iconMask(id symbol, dpi scale) *image.Alpha {
 		for _, point := range [][2]float64{{-4, -5}, {-4, 5}, {4, -5}} {
 			x0, y0 := coord(point[0]), coord(point[1])
 			cover(func(x, y float64) float64 {
-				return math.Abs(math.Hypot(x-x0, y-y0)-1.9*s) - pen/2
+				return math.Abs(math.Hypot(x-x0, y-y0)-2*s) - pen/2
 			})
 		}
-	case iconGitDiff:
-		stroke(-6, -6, -5, -7, 5, -7, 6, -6, 6, 6, 5, 7, -5, 7, -6, 6, -6, -6)
-		stroke(-2.5, -2, 2.5, -2)
-		stroke(0, -4.5, 0, 0.5)
-		stroke(-2.5, 3.5, 2.5, 3.5)
+	case iconGitDiff, iconFile:
+		// Share a rounded page outline, leaving room for the file's folded corner.
+		r := 2 * s
+		w, h := coord(6)-center-r, coord(7)-center-r
+		cover(func(x, y float64) float64 {
+			if id == iconFile && x > coord(1) && y < coord(-2) {
+				return 1
+			}
+			dx, dy := math.Abs(x-center)-w, math.Abs(y-center)-h
+			return math.Abs(math.Hypot(max(0, dx), max(0, dy))-r) - pen/2
+		})
+		if id == iconFile {
+			stroke(1, -7, 6, -2, 1, -2, 1, -7)
+			stroke(-3, 1, 3, 1)
+			stroke(-3, 4, 1, 4)
+		} else {
+			stroke(-2.5, -2, 2.5, -2)
+			stroke(0, -4.5, 0, 0.5)
+			stroke(-2.5, 3.5, 2.5, 3.5)
+		}
 	case iconPlus, iconMinus:
 		stroke(-5, 0, 5, 0)
 		if id == iconPlus {

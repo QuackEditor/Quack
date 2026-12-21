@@ -121,7 +121,7 @@ func (a *app) drawBranch(mid, space int) int {
 		name := a.fitName(&a.small, a.git.branch, min(150, space-width-56))
 		a.status.branch = box{x, mid - statusHeight/2, 36 + a.width(&a.small, name), statusHeight}
 		fg := a.drawStatusButton(a.status.branch, a.history != nil)
-		a.icon(iconBranch, 20, mid, fg)
+		a.icon(iconBranch, 20, mid, a.dim)
 		x = a.note(34, mid+4, name, fg) + 8
 	}
 	a.status.git = box{x, mid - statusHeight/2, width, statusHeight}

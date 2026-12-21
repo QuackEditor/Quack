@@ -238,15 +238,19 @@ func (r stageRequest) workDelta(ctx context.Context, root string) (gitDelta, str
 	return d, mode, nil
 }
 
+func gitRoot(root, prefix string) string {
+	for p := strings.TrimSuffix(prefix, string(filepath.Separator)); p != ""; p = gitParent(p) {
+		root = filepath.Dir(root)
+	}
+	return root
+}
+
 func (r stageRequest) run(ctx context.Context, root string) error {
 	g := r.status
 	name := r.item.name
 	unstage := r.item.staged
 	f := g.staged[name]
-	repo := root
-	for p := strings.TrimSuffix(g.prefix, string(filepath.Separator)); p != ""; p = gitParent(p) {
-		repo = filepath.Dir(repo)
-	}
+	repo := gitRoot(root, g.prefix)
 	check := func() error {
 		now := readGitStatus(ctx, root, gitStatus{})
 		if now.branch == "" || now.head != g.head || now.prefix != g.prefix || now.branch != g.branch || !maps.Equal(now.staged, g.staged) {

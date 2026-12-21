@@ -4,6 +4,7 @@ package main
 type treeMenu struct {
 	git          *stageRequest
 	gitOnly      bool
+	blame        bool
 	fileHistory  bool
 	actions      []revisionAction
 	gitLabel     string
@@ -86,6 +87,7 @@ func (a *app) openEditorMenu(x, y int) {
 		d.set(point(at))
 		a.block = boxSelection{}
 	}
+	m.blame = !d.readOnly && !d.binary() && a.git.branch != "" && a.remote == nil
 	a.stageEditorMenu(m)
 	a.treeMenu = m
 }
@@ -99,6 +101,9 @@ func (m *treeMenu) gitOffset() int {
 func (m *treeMenu) count() int {
 	if m.gitOnly {
 		return 1
+	}
+	if m.blame {
+		return m.standardCount() + m.gitOffset() + 2
 	}
 	return m.standardCount() + m.gitOffset()
 }
@@ -157,6 +162,12 @@ func (m *treeMenu) action(i int) treeAction {
 		return logoActions[i]
 	}
 	if m.doc != nil {
+		if m.blame && i >= m.standardCount() {
+			if i == m.standardCount() {
+				return treeAction{"lineBlame", "Toggle Current Line Blame", iconBranch}
+			}
+			return treeAction{"fileBlame", "Toggle File Blame", iconBranch}
+		}
 		action := editorMenuAction(i)
 		return treeAction{action.method, action.name, action.icon}
 	}
@@ -172,7 +183,7 @@ func (m *treeMenu) disabled(i int) bool {
 
 type treeMenuLayout struct {
 	panel box
-	rows  [1 + max(len(treeActions)+1, len(clipboardActions)+len(symbolActions))]box
+	rows  [3 + max(len(treeActions)+1, len(clipboardActions)+len(symbolActions))]box
 }
 
 // Prefer below and to the right. Flip each axis independently when the
@@ -197,7 +208,7 @@ func (a *app) treeMenuLayout() treeMenuLayout {
 	rowH := min(30, (a.h-topBar-gaps-6)/m.count())
 	h := m.count()*rowH + gaps
 	width := 200
-	if m.actions != nil || m.tabs != nil || m.doc != nil && m.symbolOffset >= 0 {
+	if m.blame || m.actions != nil || m.tabs != nil || m.doc != nil && m.symbolOffset >= 0 {
 		width = min(288, a.w-12)
 	}
 	b := box{menuOrigin(m.x, width, 6, a.w-6), menuOrigin(m.y, h, topBar, a.h-6), width, h}
@@ -224,7 +235,7 @@ func (m *treeMenu) divider(i int) bool {
 		return i > 0 && (m.tabs[i].mode == "closeTab" || m.tabs[i].mode == "reopenTab")
 	}
 	if m.doc != nil {
-		return m.symbolOffset >= 0 && (i == len(clipboardActions) || i == m.standardCount()-1)
+		return m.blame && i == m.standardCount() || m.symbolOffset >= 0 && (i == len(clipboardActions) || i == m.standardCount()-1)
 	}
 	return i == 2 || m.action(i+m.gitOffset()).mode == "delete"
 }
@@ -254,7 +265,7 @@ func (a *app) drawTreeMenu() {
 		var key string
 		if m.tabs != nil {
 			key = m.tabs[i].shortcut
-		} else if m.doc != nil && action.mode != "git" {
+		} else if m.doc != nil && action.mode != "git" && i-m.gitOffset() < m.standardCount() {
 			key = editorMenuAction(i - m.gitOffset()).shortcut()
 		} else if action.mode == "rename" {
 			key = "F2"
@@ -291,6 +302,14 @@ func (a *app) chooseTreeAction(i int) {
 	}
 	if m.doc != nil {
 		if a.doc() != m.doc || m.doc.version != m.version {
+			return
+		}
+		if m.blame && i-m.gitOffset() >= m.standardCount() {
+			id := toggleLineBlame
+			if i-m.gitOffset() > m.standardCount() {
+				id = toggleFileBlame
+			}
+			a.runCommand(command{id: id})
 			return
 		}
 		action := editorMenuAction(i - m.gitOffset())
@@ -378,7 +397,7 @@ func (a *app) treeMenuKey(e event) {
 			}
 			a.chooseTreeAction(i)
 		} else if m.doc != nil && m.symbolOffset >= 0 {
-			a.chooseTreeAction(m.count() - 1)
+			a.chooseTreeAction(m.standardCount() + m.gitOffset() - 1)
 		}
 	}
 	a.paint = true

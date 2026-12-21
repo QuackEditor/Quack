@@ -14,6 +14,7 @@ import (
 )
 
 type preferences struct {
+	FileBlame, LineBlame                          bool `json:",omitempty"`
 	Theme, FontFile, KeyboardMode                 string
 	FontSize, LineHeight                          int
 	LineNumbers, HighlightLine                    bool

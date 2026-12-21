@@ -71,6 +71,7 @@ type app struct {
 	tabRow                     tabStrip
 	status                     statusBar
 	git                        gitTracker
+	blame                      blameTracker
 	gitView                    *gitView
 	history                    *gitHistory
 	revision                   *revisionPreview
@@ -265,8 +266,12 @@ func (a *app) activate(i int) {
 
 func (a *app) showTab(i int) {
 	if v := a.inspection(); v != nil {
-		v.stop()
-		a.history.inspect = nil
+		if a.history.fromBlame {
+			a.closeHistory()
+		} else {
+			v.stop()
+			a.history.inspect = nil
+		}
 	}
 	a.closeRevision()
 	a.closeReview()
@@ -453,7 +458,7 @@ func (a *app) visibleRows() int { return max(1, (a.contentBottom()-a.barHeight()
 func (a *app) gutter() int      { return a.documentGutter(a.doc()) }
 func (a *app) documentGutter(doc *document) int {
 	if !a.prefs.LineNumbers {
-		return 16
+		return 16 + a.blameWidth(doc)
 	}
 	digits := 3
 	if doc != nil {
@@ -465,7 +470,7 @@ func (a *app) documentGutter(doc *document) int {
 			digits++
 		}
 	}
-	return 26 + digits*a.cw
+	return 26 + digits*a.cw + a.blameWidth(doc)
 }
 func (a *app) codeX() int {
 	if p := a.revision; p != nil && p.right {
@@ -831,6 +836,9 @@ func (a *app) tick() {
 	a.pollReview()
 	a.pollDiff(now)
 	a.animateScroll(now)
+	if a.prefs.FileBlame || a.prefs.LineBlame || a.blame.key.root != nil {
+		a.tickBlame(now)
+	}
 	if a.prefs.EnableLSP {
 		a.tickDiagnostics(now)
 	}
@@ -921,7 +929,7 @@ func (a *app) wait() int {
 			return 12
 		}
 	}
-	if a.revision.busy() || a.history.busy() || a.gitJob != nil || a.review != nil && a.review.loading != nil || a.git.result != nil || a.changes.result != nil || !a.changes.due.IsZero() || !a.minimap.due.IsZero() {
+	if a.blame.pending != nil || !a.blame.due.IsZero() || a.revision.busy() || a.history.busy() || a.gitJob != nil || a.review != nil && a.review.loading != nil || a.git.result != nil || a.changes.result != nil || !a.changes.due.IsZero() || !a.minimap.due.IsZero() {
 		return 32
 	}
 	if !a.checkpoint.IsZero() || a.notice != "" {

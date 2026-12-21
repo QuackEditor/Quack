@@ -114,6 +114,8 @@ const (
 	lspRename
 	toggleSemantic
 	toggleGitView
+	toggleLineBlame
+	toggleFileBlame
 	pickKeyboardMode
 )
 
@@ -148,6 +150,8 @@ var commands = []command{
 	{"Show Unsaved Tabs", "", 0, unsavedTabs},
 	{"Open Git Changed File", "", 0, changedFiles},
 	{"Toggle Git Changes in Tree", "G", ctrl | shift, toggleGitView},
+	{"Toggle Current Line Blame", "", 0, toggleLineBlame},
+	{"Toggle File Blame", "", 0, toggleFileBlame},
 	{"Copy Original Git Lines", "", 0, copyOriginal},
 	{"Go Back", "Left", alt, goBack},
 	{"Go Forward", "Right", alt, goForward},
@@ -358,6 +362,17 @@ func (a *app) runCommand(c command) {
 		})
 		a.picker.choiceIcons = keyboardModeIcons
 		a.picker.selected = max(0, slices.Index(keyboardModes[:], a.prefs.KeyboardMode))
+	case toggleLineBlame, toggleFileBlame:
+		p := a.prefs
+		if c.id == toggleLineBlame {
+			p.LineBlame = !p.LineBlame
+		} else {
+			p.FileBlame = !p.FileBlame
+		}
+		a.applyPreferences(p, false)
+		if (p.LineBlame || p.FileBlame) && d != nil && d.root.len() > maxDiffBytes {
+			a.message("Git blame supports text files up to 32 MiB")
+		}
 	case toggleSemantic:
 		p := a.prefs
 		p.SemanticHighlighting = !p.SemanticHighlighting

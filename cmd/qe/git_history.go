@@ -79,23 +79,24 @@ type historyBatch struct {
 }
 
 type gitHistory struct {
-	graph             *gitHistory // preserved while filtering
-	source            *historySource
-	query             *input
-	base              *historyTarget
-	inspect           *commitInspector
-	head, branch      string
-	file              string
-	rows              []historyCommit
-	total             int // -1 until the count or the last page arrives
-	count             <-chan int
-	columns, selected int
-	row, restore      position
-	cancel            context.CancelFunc
-	next              chan struct{}
-	result            chan historyBatch
-	loading, refresh  bool
-	err               error
+	fromBlame, returnChanges bool
+	graph                    *gitHistory // preserved while filtering
+	source                   *historySource
+	query                    *input
+	base                     *historyTarget
+	inspect                  *commitInspector
+	head, branch             string
+	file                     string
+	rows                     []historyCommit
+	total                    int // -1 until the count or the last page arrives
+	count                    <-chan int
+	columns, selected        int
+	row, restore             position
+	cancel                   context.CancelFunc
+	next                     chan struct{}
+	result                   chan historyBatch
+	loading, refresh         bool
+	err                      error
 }
 
 func (h *gitHistory) busy() bool {
@@ -254,7 +255,9 @@ func streamHistory(ctx context.Context, root, head string, next <-chan struct{},
 
 func (a *app) closeHistory() {
 	if h := a.history; h != nil {
-		h.cancel()
+		if h.cancel != nil {
+			h.cancel()
+		}
 		if h.graph != nil {
 			h.graph.cancel()
 		}

@@ -66,6 +66,7 @@ func (a *palette) token(b []byte) (int, ink) {
 	return 1, a.dim
 }
 func (a *app) codeView() {
+	a.blame.hits = a.blame.hits[:0]
 	if v := a.inspection(); v != nil && a.revision == nil {
 		a.note(a.Width+14, a.barHeight()+28, a.fitName(&a.small, v.note, a.w-a.Width-25), a.dim)
 		return
@@ -303,6 +304,14 @@ func (a *app) drawCodePane(s scrollList, d *document, edge, right int) {
 		}
 		a.shiftX = scrollShift{}
 		a.clip = pane
+		if !d.readOnly && (a.prefs.FileBlame || a.prefs.LineBlame && active && line == act) {
+			inline := a.prefs.LineBlame && active && line == act && issues == nil
+			endX := 0
+			if inline {
+				endX = x0 - scrollX + (t.prefix(end).cells(size)-startCol)*a.cw
+			}
+			a.drawBlame(d, line, y, edge, endX, right, inline)
+		}
 	}
 	if p == nil {
 		a.drawMarkers(s)

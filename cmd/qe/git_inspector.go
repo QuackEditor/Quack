@@ -137,6 +137,15 @@ func (a *app) beginInspection(path string, line int, load func(context.Context, 
 
 func (a *app) leaveInspection() {
 	h := a.history
+	if h.fromBlame {
+		a.closeHistory()
+		if h.returnChanges {
+			a.toggleGitView()
+		}
+		a.focus = "code"
+		a.paint = true
+		return
+	}
 	h.inspect.stop()
 	h.inspect = nil
 	a.closeRevision()

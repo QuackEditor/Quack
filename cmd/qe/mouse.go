@@ -48,6 +48,7 @@ func (a *app) sidebarTrack(s scrollList) box {
 // Retain the actual tab or hunk so a layout or document change between
 // press and release cannot accidentally activate a different target.
 type editorLink struct {
+	blame       attribution
 	history     historyHit
 	restore     commandID
 	close, open *tab
@@ -60,6 +61,10 @@ func (a *app) releaseLink(x, y int) {
 	a.link = editorLink{}
 	a.paint = true
 	switch {
+	case link.blame.id != "":
+		if link.blame == a.blameAt(x, y) {
+			a.openAttribution(link.blame)
+		}
 	case link.history.commit != nil:
 		if i := a.historyAt(x, y); i >= 0 && link.history == a.historyTarget(i, x) {
 			a.chooseHistory(i, link.history.ref, link.history.hash)
@@ -493,7 +498,7 @@ func (a *app) mouse(e event) {
 			icon = cursorArrow
 		case a.history != nil && a.historyAt(x, y) >= 0:
 			icon = cursorHand
-		case hit != nil || region == editorHexOpen || a.revisionHover(x, y):
+		case a.blameAt(x, y).id != "" || hit != nil || region == editorHexOpen || a.revisionHover(x, y):
 			icon = cursorHand
 		case virtual:
 			icon = cursorArrow
@@ -697,6 +702,12 @@ func (a *app) mouse(e event) {
 		return
 	}
 	region := a.editorRegion(x, y)
+	if e.button == 1 && region == editorText {
+		if hit := a.blameAt(x, y); hit.id != "" {
+			a.link.blame = hit
+			return
+		}
+	}
 	if a.workBar() && y < topBar+revisionBar && x >= a.Width {
 		if e.button == 1 && a.revisionToggle().has(x, y) {
 			a.closeHunk()

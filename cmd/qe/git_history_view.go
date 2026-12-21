@@ -221,16 +221,11 @@ func (a *app) drawHistory(s scrollList) {
 	if strings.HasPrefix(h.branch, "HEAD ") {
 		title = h.branch
 	}
-	label := "GIT HISTORY"
-	if h.total >= 0 {
-		n := strconv.Itoa(h.total)
-		label += " (" + n + ")"
-		if a.width(&a.small, label)+a.width(&a.small, title)+20 > right {
-			label = n + " COMMITS"
-			if h.total == 1 {
-				label = "1 COMMIT"
-			}
-		}
+	label := "COMMITS"
+	if h.total == 1 {
+		label = "1 COMMIT"
+	} else if h.total >= 0 {
+		label = strconv.Itoa(h.total) + " COMMITS"
 	}
 	end := a.note(10, s.header+15, label, a.dim)
 	if space := right - end - 10; a.width(&a.small, title) > space {

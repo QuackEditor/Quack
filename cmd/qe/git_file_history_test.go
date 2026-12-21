@@ -71,6 +71,10 @@ func TestFileHistoryMenuAndRenames(t *testing.T) {
 	if a.doc() == a.session.doc() || !a.doc().readOnly || len(p.hunks) != 0 {
 		t.Fatal("not a read-only identical preview")
 	}
+	press(a, "Return", 0)
+	if a.focus != "code" || a.revision != p {
+		t.Fatal("Enter should focus the existing preview")
+	}
 	for _, mode := range keyboardModes {
 		a.prefs.KeyboardMode = mode
 		a.typed("test")
@@ -96,6 +100,70 @@ func TestFileHistoryMenuAndRenames(t *testing.T) {
 	press(a, "Escape", 0)
 	if a.history != nil || a.revision != nil || a.doc() != p.draft || a.doc().dirty() {
 		t.Fatal("did not return to editor")
+	}
+}
+
+func TestFileHistoryArrowPreviews(t *testing.T) {
+	root, run := gitFixture(t)
+	for _, text := range []string{"first", "second", "third"} {
+		must(t, os.WriteFile(filepath.Join(root, "note.txt"), []byte(text+"\n"), 0644))
+		run("add", "note.txt")
+		run("commit", "-qm", text)
+	}
+	a := historyApp(t, root)
+	a.h = 600
+	a.mouse(event{kind: evDown, button: 3, x: 48, y: a.sidebarList().origin() + 4})
+	a.chooseTreeAction(2)
+	waitHistory(t, a)
+	check := func(i int) *revisionPreview {
+		t.Helper()
+		p := waitRevision(t, a)
+		if a.focus != "tree" || a.history.selected != i || p.commit.id != a.history.rows[i].id ||
+			contents(p.old.root) != p.commit.subject+"\n" || a.gitJob != nil || len(a.Tabs) != 1 {
+			t.Fatalf("row %d, preview %q, focus %q", a.history.selected, p.commit.subject, a.focus)
+		}
+		return p
+	}
+	press(a, "Down", 0)
+	first := check(0)
+	press(a, "Up", 0)
+	if check(0) != first {
+		t.Fatal("reloaded at top boundary")
+	}
+	press(a, "Down", 0)
+	press(a, "Down", 0)
+	check(2)
+	press(a, "Up", 0)
+	check(1)
+
+	// Clicking a commit also leaves the list ready for another arrow.
+	for _, kind := range []int{evDown, evUp} {
+		a.mouse(event{kind: kind, button: 1, x: 55, y: a.sidebarList().origin() + 4})
+	}
+	check(0)
+	press(a, "Down", 0)
+	check(1)
+	if a.historyAt(a.mx, a.my) >= 0 {
+		t.Fatal("hovered commit still covers the keyboard preview")
+	}
+	b := a.revisionToggle()
+	a.mouse(event{kind: evDown, button: 1, x: b.x + 5, y: b.y + 5})
+	press(a, "Up", 0)
+	p := check(0)
+	if !p.split {
+		t.Fatal("lost split view during navigation")
+	}
+	press(a, "Return", 0)
+	press(a, "Down", 0)
+	if a.focus != "code" || a.revision != p || p.old.main().Head == 0 || p.draft.dirty() {
+		t.Fatal("arrows should move the caret after Enter")
+	}
+	press(a, "Escape", 0)
+	a.toggleHistory()
+	waitHistory(t, a)
+	press(a, "Down", 0)
+	if a.history.selected != 1 || a.gitJob != nil || a.revision != nil || a.checkout != nil {
+		t.Fatal("repository history must only move the selection")
 	}
 }
 

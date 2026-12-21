@@ -155,7 +155,9 @@ func (a *app) revisionPress(e event) bool {
 			}
 			if a.revisionToggle().has(e.x, e.y) {
 				p.toggleSplit()
-				a.focus = "code"
+				if a.focus != "tree" {
+					a.focus = "code"
+				}
 			}
 		}
 		return true

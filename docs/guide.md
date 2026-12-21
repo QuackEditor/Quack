@@ -433,7 +433,7 @@ History stays open after a switch. Click the branch name or detached HEAD in the
 
 ### Compare and restore a file
 
-Right-click a file in the local file tree and choose **Git history**. The sidebar lists the commits that changed that file on the current branch, following renames Git detects. Click anywhere on a commit, including its hash, to preview the file at that revision. Your branch stays checked out.
+Right-click a file in the local file tree and choose **Git history**. The sidebar lists the commits that changed that file on the current branch, following renames Git detects. Use **↑** and **↓** to preview each revision or click anywhere on a commit, including its hash. Press **Enter** to move focus into the preview. Your branch stays checked out.
 
 The preview is read-only. You can select text, **Find** and **Copy**. Click a gutter marker to see the corresponding lines from your current draft, including unsaved edits. Use **F7** and **Shift+F7** to move between changes. **Side by side** puts the revision on the left and your editable draft on the right. The panes scroll together and differences update as you type. Switching revisions keeps you near the same code. Press **Esc** to return to the file tree.
 

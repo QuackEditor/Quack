@@ -30,6 +30,7 @@ func (a *app) historyKey(e event) {
 		return
 	}
 	s := a.sidebarList()
+	previous := h.selected
 	switch e.key {
 	case "Up":
 		h.selected--
@@ -43,11 +44,23 @@ func (a *app) historyKey(e event) {
 		h.selected = len(h.rows) - 1
 	case "Return", "Keypad Enter":
 		a.chooseHistory(h.selected, -1, false)
+		if a.revision != nil {
+			a.focus = "code"
+		}
 		return
 	default:
 		return
 	}
 	h.selected = clamp(h.selected, 0, len(h.rows)-1)
+	// Browsing a file is safe on selection. Repository checkouts require
+	// explicit activation. Reveal last because opening a tab stops scrolling.
+	if h.file != "" && h.selected != previous {
+		// Dismiss the previous row's tooltip until the pointer moves.
+		if a.historyAt(a.mx, a.my) >= 0 {
+			a.mx, a.my = -1, -1
+		}
+		a.chooseHistory(h.selected, -1, false)
+	}
 	a.revealRow(s, h.selected, 0)
 }
 

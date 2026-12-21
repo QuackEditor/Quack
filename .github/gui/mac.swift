@@ -85,7 +85,7 @@ while let line = readLine() {
         activate()
     }
     guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else {
-        reply("blocked QuEdit is not in the foreground")
+        reply("blocked Quack is not in the foreground")
         exit(2)
     }
     let parts = line.components(separatedBy: " ")

@@ -46,19 +46,13 @@ def ripgrep(dest, arch):
 
 
 def windows_icon(work, arch):
-    from PIL import Image
-
-    # Compile a multi-size icon for Explorer and shortcuts. Keep the COFF
-    # object outside the archive and the source tree.
-    sizes = [16, 20, 24, 32, 40, 48, 64, 96, 128, 256]
     machine = {"amd64": "X64", "arm64": "ARM64"}[arch]
-    with Image.open("qe.png") as duck:
-        duck.save(work / "qe.ico", sizes=[(n, n) for n in sizes])
-    (work / "qe.rc").write_text('1 ICON "qe.ico"\n', encoding="ascii")
-    sp.check_call(["llvm-rc", "/no-preprocess", "/FO", "qe.res", "qe.rc"], cwd=work)
+    shutil.copyfile("assets/icons/quack/windows/quack.ico", work / "quack.ico")
+    (work / "quack.rc").write_text('1 ICON "quack.ico"\n', encoding="ascii")
+    sp.check_call(["llvm-rc", "/no-preprocess", "/FO", "quack.res", "quack.rc"], cwd=work)
     sp.check_call(["llvm-cvtres", "/machine:" + machine, "/timestamp:0",
-                   "/out:qe-icon.o", "qe.res"], cwd=work)
-    return work / "qe-icon.o"
+                   "/out:quack-icon.o", "quack.res"], cwd=work)
+    return work / "quack-icon.o"
 
 
 def windows_dlls(exe, prefix, dest):
@@ -67,7 +61,7 @@ def windows_dlls(exe, prefix, dest):
     pending = [exe]
     seen = set()
     # sdl2-compat loads SDL3 by name at startup, outside its import table.
-    if exe.name.lower() == "qe.exe" and "sdl3.dll" in files:
+    if exe.name.lower() == "quack.exe" and "sdl3.dll" in files:
         pending.append(Path(shutil.copy(files["sdl3.dll"], dest)))
         seen.add("sdl3.dll")
     while pending:
@@ -87,19 +81,20 @@ def windows_dlls(exe, prefix, dest):
 
 
 def mac_icon(resources):
-    # Stage an Icon Composer document with the same 1024px duck as the README.
+    # Stage an Icon Composer document with the transparent Quack master.
     # Xcode 26 generates both the layered icon and a flattened legacy icon.
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp).resolve()
-        icon = work / "qe.icon"
+        icon = work / "quack.icon"
         (icon / "Assets").mkdir(parents=True)
         shutil.copyfile(Path(__file__).with_name("mac-icon.json"), icon / "icon.json")
-        shutil.copyfile("qe.png", icon / "Assets/qe.png")
+        shutil.copyfile("assets/icons/quack/linux/quack.png", icon / "Assets/quack.png")
         sp.check_call(["xcrun", "actool", icon, "--compile", resources.resolve(),
-                       "--platform", "macosx", "--target-device", "mac", "--app-icon", "qe",
+                       "--platform", "macosx", "--target-device", "mac", "--app-icon", "quack",
                        "--minimum-deployment-target", "12.0", "--optimization", "space",
                        "--output-partial-info-plist", work / "icon.plist"], stdin=sp.DEVNULL)
-        for name in ("Assets.car", "qe.icns"):
+        shutil.copyfile("assets/icons/quack/macos/quack.icns", resources / "quack.icns")
+        for name in ("Assets.car", "quack.icns"):
             if not (resources / name).stat().st_size:
                 raise ValueError(f"Empty macOS icon resource: {name}")
 
@@ -112,9 +107,9 @@ def mac_app(root, version):
     resources.mkdir(parents=True)
     frameworks.mkdir()
     mac_icon(resources)
-    plist = dict(CFBundleExecutable="qe", CFBundleName="QuEdit", CFBundlePackageType="APPL",
-                 CFBundleIdentifier="org.quedit.qe", CFBundleVersion="1",
-                 CFBundleIconFile="qe", CFBundleIconName="qe",
+    plist = dict(CFBundleExecutable="quack", CFBundleName="Quack", CFBundlePackageType="APPL",
+                 CFBundleIdentifier="com.quackeditor.quack", CFBundleVersion="1",
+                 CFBundleIconFile="quack", CFBundleIconName="quack",
                  NSHighResolutionCapable=True)
     if version:
         plist.update(CFBundleVersion=version, CFBundleShortVersionString=version)
@@ -126,7 +121,7 @@ def mac_app(root, version):
     # Resolve each versioned install name to the real file without leaving
     # symlinks or references to a runner's build directory in the zip.
     # Signing the main executable also checks nested code in the app.
-    for path in [*frameworks.glob("*"), contents/"MacOS/qe-lsp", contents/"MacOS/qe"]:
+    for path in [*frameworks.glob("*"), contents/"MacOS/quack-lsp", contents/"MacOS/quack"]:
         path.chmod(0o755)
         for line in sp.check_output(["otool", "-L", path], text=True).splitlines()[1:]:
             if "compatibility version" not in line:
@@ -161,12 +156,12 @@ def build(target, dest):
         check += ["-v"]
         cases += ("|(Rename|Move|InlineRename|Duplicate|CopyDoesNotOverwrite|CommandNavigation|"
                   "BinaryHeaderOpen|ContainingFolder|Workflow|DetachedLaunch|Desktop).*")
-    sp.check_call([*check, "-run", f"^Test({cases})$", "./cmd/qe"], env=env)
-    root = Path("stage") / ("QuEdit.app" if system == "darwin" else "quedit")
+    sp.check_call([*check, "-run", f"^Test({cases})$", "./cmd/quack"], env=env)
+    root = Path("stage") / ("Quack.app" if system == "darwin" else "quack")
     base = root/"Contents/MacOS" if system == "darwin" else root
     base.mkdir(parents=True)
-    exe = base / ("qe.exe" if system == "windows" else "qe")
-    version = os.getenv("QE_VERSION")
+    exe = base / ("quack.exe" if system == "windows" else "quack")
+    version = os.getenv("QUACK_VERSION")
     flags = "-s -w"
     if system == "windows":
         icon = windows_icon(root.parent, arch)
@@ -175,9 +170,9 @@ def build(target, dest):
         if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
             raise ValueError("Invalid release version")
         flags += " -X main.appVersion=" + version
-    sp.check_call(["go", "build", "-trimpath", "-ldflags", flags, "-o", exe, "./cmd/qe"])
-    helper = base / ("qe-lsp.exe" if system == "windows" else "qe-lsp")
-    sp.check_call(["go", "build", "-trimpath", "-ldflags", "-s -w", "-o", helper, "./cmd/qe-lsp"])
+    sp.check_call(["go", "build", "-trimpath", "-ldflags", flags, "-o", exe, "./cmd/quack"])
+    helper = base / ("quack-lsp.exe" if system == "windows" else "quack-lsp")
+    sp.check_call(["go", "build", "-trimpath", "-ldflags", "-s -w", "-o", helper, "./cmd/quack-lsp"])
     docs = root
     if system == "windows":
         resources = sp.check_output(["llvm-readobj", "--coff-resources", exe], text=True)
@@ -187,7 +182,8 @@ def build(target, dest):
     elif system == "darwin":
         docs = mac_app(root, version)
     else:
-        shutil.copytree("cmd/qe/share", root / "share")
+        shutil.copytree("cmd/quack/share", root / "share")
+        shutil.copytree("assets/icons/quack/linux/hicolor", root / "share/icons/hicolor")
     if system in ("darwin", "windows"):
         ripgrep(base, arch)
     for doc in ("LICENSE", "THIRD_PARTY_NOTICES"):
@@ -196,7 +192,7 @@ def build(target, dest):
         sp.check_call(["codesign", "--force", "--deep", "--sign", "-", root])
         sp.check_call(["codesign", "--verify", "--deep", "--strict", root])
     dest.mkdir(exist_ok=True)
-    name = dest / ("quedit-" + target)
+    name = dest / ("quack-" + target)
     if system == "darwin":
         sp.check_call(["ditto", "-ck", "--keepParent", root, str(name)+".zip"])
     else:

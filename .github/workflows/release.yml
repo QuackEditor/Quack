@@ -37,20 +37,22 @@ jobs:
             libharfbuzz-dev libfreetype-dev fonts-noto-color-emoji fonts-firacode fonts-dejavu-core fontconfig desktop-file-utils
       - name: Test and vet
         run: make test
-      - name: Build and verify qe
+      - name: Build and verify quack
         run: |
           test "$(go env GOARCH)" = "${{ matrix.arch }}"
           make
-          test "$(./qe -version)" = "QuEdit dev"
-          mkdir quedit
-          cp qe qe-lsp LICENSE THIRD_PARTY_NOTICES quedit/
-          cp -R cmd/qe/share quedit/
-          desktop-file-validate quedit/share/applications/qe.desktop
-          tar -czf quedit-linux-${{ matrix.arch }}.tar.gz quedit
+          test "$(./quack -version)" = "Quack dev"
+          mkdir -p stage/quack
+          cp quack quack-lsp LICENSE THIRD_PARTY_NOTICES stage/quack/
+          cp -R cmd/quack/share stage/quack/
+          mkdir stage/quack/share/icons
+          cp -R assets/icons/quack/linux/hicolor stage/quack/share/icons/
+          desktop-file-validate stage/quack/share/applications/quack.desktop
+          tar -czf quack-linux-${{ matrix.arch }}.tar.gz -C stage quack
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: linux-${{ matrix.arch }}
-          path: quedit-linux-${{ matrix.arch }}.tar.gz
+          path: quack-linux-${{ matrix.arch }}.tar.gz
           if-no-files-found: error
 
   packages:
@@ -94,11 +96,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           files=(
-            quedit-{darwin,windows}-{amd64,arm64}.zip
-            quedit-{linux,netbsd,openbsd}-{amd64,arm64}.tar.gz
-            quedit-freebsd-amd64.tar.gz
+            quack-{darwin,windows}-{amd64,arm64}.zip
+            quack-{linux,netbsd,openbsd}-{amd64,arm64}.tar.gz
+            quack-freebsd-amd64.tar.gz
           )
           sha256sum "${files[@]}" > SHA256SUMS
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
-            --verify-tag --draft --title "QuEdit ${GITHUB_REF_NAME#v}" --generate-notes \
+            --verify-tag --draft --title "Quack ${GITHUB_REF_NAME#v}" --generate-notes \
             "${files[@]}" SHA256SUMS

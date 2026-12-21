@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="qe.png" width="104" height="104" alt="QuEdit duck">
+  <img src="assets/icons/quack/in-app/wordmark.svg" width="380" alt="Quack">
 </p>
 
-<h1 align="center">QuEdit</h1>
+<p align="center"><a href="https://quackeditor.github.io/Quack/">quackeditor.github.io/Quack</a></p>
 
 <p align="center">
   A fast, minimal code editor with <strong>Vim and Emacs modes</strong>.<br>
@@ -24,28 +24,28 @@
 
 ## ⚡ Install with orz
 
-On Linux, macOS, FreeBSD, NetBSD or OpenBSD, you can install [QuEdit](https://superarch.org/packages/quedit) without root access.
+On Linux, macOS, FreeBSD, NetBSD or OpenBSD, you can install [Quack](https://superarch.org/packages/quack) without root access.
 If you’re new to Superarch’s package manager, [install orz](https://superarch.org/orz) and open a new terminal.
 
 ```sh
-orz install quedit
+orz install quack
 ```
 
-Run `qe .` to open the current folder. For Windows or manual installation, see [Downloads](#downloads).
+Run `quack .` to open the current folder. For Windows or manual installation, see [Downloads](#downloads).
 
 ---
 
-https://github.com/user-attachments/assets/08f57ffc-0c55-495e-b64b-bda33341d797
+[Watch the Quack tour](https://quackeditor.github.io/Quack/#tour)
 
 <p align="center">
   36-second tour · 1080p · 60 fps · Unmute for sound
 </p>
 
-Run `qe` to open a local folder, connect over SSH or pick up one of your **30 most recent projects**.
+Run `quack` to open a local folder, connect over SSH or pick up one of your **30 most recent projects**.
 A dot marks projects with unsaved edits. Choose **Reopen edited** to bring them back, including older projects with drafts.
 The welcome screen has an animated pond that matches your theme and pauses when idle.
-Use `qe path/to/file` to start editing a file. You get your shell prompt back after the first frame.
-If the file belongs to an open project, QuEdit brings the closest matching window forward and opens the file there.
+Use `quack path/to/file` to start editing a file. You get your shell prompt back after the first frame.
+If the file belongs to an open project, Quack brings the closest matching window forward and opens the file there.
 
 Right-click the title bar duck and choose **Switch project** to close the current window and open a fresh welcome window. Choose **Open new window** or middle-click the duck to keep both projects open. Drag the duck to move the window.
 
@@ -76,13 +76,13 @@ Both modes apply edits at every cursor. Press `Ctrl+Shift+P` to find a command b
 
 ## 🔍 Language servers
 
-QuEdit 0.9.0 includes `qe-lsp`, an optional helper for Go, TypeScript, JavaScript, Rust, Python, C and C++.
+Quack 0.9.0 includes `quack-lsp`, an optional helper for Go, TypeScript, JavaScript, Rust, Python, C and C++.
 [Install the language server you need](docs/guide.md#language-servers), open a trusted local project and turn on **Enable LSP** in Settings or the command palette. It’s off by default.
 
 - See errors and warnings as you type. Hover over a symbol for its signature, documentation and examples.
 - Press `F12` to jump to a definition or `Shift+F12` to find references. Use `Alt+Left` to go back.
 - Press `Ctrl+F2` to rename a symbol across files. Review each change before applying it to your drafts.
-- Turn off **Semantic Highlighting** to keep QuEdit’s built-in colors while using the other language tools.
+- Turn off **Semantic Highlighting** to keep Quack’s built-in colors while using the other language tools.
 
 ## 🛠️ Editing and navigation
 
@@ -96,7 +96,7 @@ These shortcuts use **Regular** mode.
 - 🌿 [Manage branches and sync remotes](docs/guide.md#sync-branches-and-remotes). Inspect incoming and outgoing changes, resolve conflicts in three panes and recover staged edits and unsaved drafts after Pull.
 - 🔀 [Compare a draft](docs/guide.md#comparing-text) with its last save, another file or an open tab. [Restore one Git change](docs/guide.md#git-changes-in-the-gutter) from the last commit or staging area without touching the saved file or index.
 - 📌 Pin tabs, find unsaved drafts and switch between source and test files from the [command palette](docs/guide.md#palette-commands).
-- 🌐 Choose **Open remote** or run `qe ssh://dev@example.com/home/dev/app` to browse, search, edit and save [files over SSH](docs/guide.md#remote-folders-over-ssh). Drafts stay on your machine.
+- 🌐 Choose **Open remote** or run `quack ssh://dev@example.com/home/dev/app` to browse, search, edit and save [files over SSH](docs/guide.md#remote-folders-over-ssh). Drafts stay on your machine.
 - 📂 Right-click in a local project to create, rename or duplicate files and folders. Use **Copy path** to copy a local path or SSH URL. **Delete** asks before moving an item to the system Trash.
 - 🔢 Edit [binary files](docs/guide.md#binary-files) in hex or ASCII.
 - 🗺️ Scroll smoothly with the [minimap](docs/guide.md#settings), scrollbar or Page Up and Page Down. Each page keeps one line in view for context.
@@ -105,42 +105,42 @@ These shortcuts use **Regular** mode.
 
 <a name="downloads"></a>
 
-## 📥 Download QuEdit 0.9.0
+## 📥 Download Quack 0.9.0
 
 | Platform | x64 | ARM64 | Setup |
 | --- | --- | --- | --- |
-| 🐧 Linux | [Intel / AMD](https://github.com/quedit/quedit/releases/download/v0.9.0/quedit-linux-amd64.tar.gz) | [ARM64](https://github.com/quedit/quedit/releases/download/v0.9.0/quedit-linux-arm64.tar.gz) | [Install](#linux) |
-| 🍎 macOS | [Intel](https://github.com/quedit/quedit/releases/download/v0.9.0/quedit-darwin-amd64.zip) | [Apple Silicon](https://github.com/quedit/quedit/releases/download/v0.9.0/quedit-darwin-arm64.zip) | [Install](#macos) |
-| 🪟 Windows | [Intel / AMD](https://github.com/quedit/quedit/releases/download/v0.9.0/quedit-windows-amd64.zip) | [ARM64 · experimental](https://github.com/quedit/quedit/releases/download/v0.9.0/quedit-windows-arm64.zip) | [Install](#windows) |
-| 😈 FreeBSD | [Intel / AMD](https://github.com/quedit/quedit/releases/download/v0.9.0/quedit-freebsd-amd64.tar.gz) | — | [Install](#freebsd) |
-| 🚩 NetBSD | [Intel / AMD](https://github.com/quedit/quedit/releases/download/v0.9.0/quedit-netbsd-amd64.tar.gz) | [ARM64](https://github.com/quedit/quedit/releases/download/v0.9.0/quedit-netbsd-arm64.tar.gz) | [Install](#netbsd) |
-| 🐡 OpenBSD | [Intel / AMD](https://github.com/quedit/quedit/releases/download/v0.9.0/quedit-openbsd-amd64.tar.gz) | [ARM64](https://github.com/quedit/quedit/releases/download/v0.9.0/quedit-openbsd-arm64.tar.gz) | [Install](#openbsd) |
+| 🐧 Linux | [Intel / AMD](https://github.com/QuackEditor/Quack/releases/download/v0.9.0/quack-linux-amd64.tar.gz) | [ARM64](https://github.com/QuackEditor/Quack/releases/download/v0.9.0/quack-linux-arm64.tar.gz) | [Install](#linux) |
+| 🍎 macOS | [Intel](https://github.com/QuackEditor/Quack/releases/download/v0.9.0/quack-darwin-amd64.zip) | [Apple Silicon](https://github.com/QuackEditor/Quack/releases/download/v0.9.0/quack-darwin-arm64.zip) | [Install](#macos) |
+| 🪟 Windows | [Intel / AMD](https://github.com/QuackEditor/Quack/releases/download/v0.9.0/quack-windows-amd64.zip) | [ARM64 · experimental](https://github.com/QuackEditor/Quack/releases/download/v0.9.0/quack-windows-arm64.zip) | [Install](#windows) |
+| 😈 FreeBSD | [Intel / AMD](https://github.com/QuackEditor/Quack/releases/download/v0.9.0/quack-freebsd-amd64.tar.gz) | — | [Install](#freebsd) |
+| 🚩 NetBSD | [Intel / AMD](https://github.com/QuackEditor/Quack/releases/download/v0.9.0/quack-netbsd-amd64.tar.gz) | [ARM64](https://github.com/QuackEditor/Quack/releases/download/v0.9.0/quack-netbsd-arm64.tar.gz) | [Install](#netbsd) |
+| 🐡 OpenBSD | [Intel / AMD](https://github.com/QuackEditor/Quack/releases/download/v0.9.0/quack-openbsd-amd64.tar.gz) | [ARM64](https://github.com/QuackEditor/Quack/releases/download/v0.9.0/quack-openbsd-arm64.tar.gz) | [Install](#openbsd) |
 
-[What’s new in v0.9.0](https://github.com/quedit/quedit/releases/tag/v0.9.0) · [SHA-256 checksums](https://github.com/quedit/quedit/releases/download/v0.9.0/SHA256SUMS)
+[What’s new in v0.9.0](https://github.com/QuackEditor/Quack/releases/tag/v0.9.0) · [SHA-256 checksums](https://github.com/QuackEditor/Quack/releases/download/v0.9.0/SHA256SUMS)
 
-QuEdit needs OpenGL 3.3 and a [system monospace font](docs/guide.md#scaling-and-fonts). Install Git for change markers, diffs, history and remote sync.
+Quack needs OpenGL 3.3 and a [system monospace font](docs/guide.md#scaling-and-fonts). Install Git for change markers, diffs, history and remote sync.
 
 On Linux and BSD, **Open folder** uses Zenity or KDialog when available and falls back to the system picker through the XDG desktop portal. For **Open remote**, set up [OpenSSH key access](docs/guide.md#remote-folders-over-ssh) on your machine. The remote Unix host needs Python 3.8 or newer.
 
 ### macOS
 
-Unzip the download, drag **QuEdit.app** to **Applications** and open it once. Look for the yellow duck on a blue-green background in Finder and the Dock.
+Unzip the download, drag **Quack.app** to **Applications** and open it once. Look for the yellow duck on a graphite background in Finder and the Dock.
 
 The app includes its libraries and ripgrep. It’s ad hoc signed and hasn’t been notarized. If macOS can’t verify the developer, review [Apple’s guidance for opening downloaded apps](https://support.apple.com/en-us/102445).
 
-To use `qe` from any folder in Terminal, add this line to `~/.zshrc` (or `~/.bash_profile` for Bash).
+To use `quack` from any folder in Terminal, add this line to `~/.zshrc` (or `~/.bash_profile` for Bash).
 
 ```sh
-alias qe='/Applications/QuEdit.app/Contents/MacOS/qe'
+alias quack='/Applications/Quack.app/Contents/MacOS/quack'
 ```
 
-Open a new terminal tab and run `qe -version`, then `qe .` in your project.
+Open a new terminal tab and run `quack -version`, then `quack .` in your project.
 
 ### Windows
 
-1. Choose **Extract All**. Move the extracted `quedit` folder somewhere permanent, such as `%LOCALAPPDATA%\QuEdit`. Keep `qe.exe`, `qe-lsp.exe`, `rg.exe` and the DLLs together.
-2. Search Start for **Edit environment variables for your account**. Under **User variables**, select **Path → Edit → New** and paste the full path of the folder containing `qe.exe`. Confirm with **OK**.
-3. Open a new PowerShell or Command Prompt window. Run `where.exe qe` to check the path, then `qe .` from any project.
+1. Choose **Extract All**. Move the extracted `quack` folder somewhere permanent, such as `%LOCALAPPDATA%\Quack`. Keep `quack.exe`, `quack-lsp.exe`, `rg.exe` and the DLLs together.
+2. Search Start for **Edit environment variables for your account**. Under **User variables**, select **Path → Edit → New** and paste the full path of the folder containing `quack.exe`. Confirm with **OK**.
+3. Open a new PowerShell or Command Prompt window. Run `where.exe quack` to check the path, then `quack .` from any project.
 
 Windows may warn about the unsigned executable. The ARM64 build is experimental because the [hosted runner can block native input](docs/gui-testing.md#test-environments).
 
@@ -183,27 +183,27 @@ On NetBSD and OpenBSD, folder renames are non-atomic. If a move stops partway th
 
 <a name="unix-install"></a>
 
-### Install `qe` on Linux and BSD
+### Install `quack` on Linux and BSD
 
 In your downloads folder, replace the example filename with the archive you chose above.
 
 ```sh
-tar -xzf quedit-linux-amd64.tar.gz
+tar -xzf quack-linux-amd64.tar.gz
 mkdir -p "$HOME/.local/bin"
-install -m 755 quedit/qe quedit/qe-lsp "$HOME/.local/bin/"
+install -m 755 quack/quack quack/quack-lsp "$HOME/.local/bin/"
 ```
 
-You can omit `quedit/qe-lsp` if you don’t use [language servers](docs/guide.md#language-servers).
+You can omit `quack/quack-lsp` if you don’t use [language servers](docs/guide.md#language-servers).
 
-To run `qe` from any folder, add this line to `~/.profile` for sh or ksh, `~/.bashrc` for Bash, or `~/.zshrc` for Zsh.
+To run `quack` from any folder, add this line to `~/.profile` for sh or ksh, `~/.bashrc` for Bash, or `~/.zshrc` for Zsh.
 
 ```sh
 export PATH="$HOME/.local/bin:$PATH"
 ```
 
-Run the same `export` command in your current shell. Check `qe -version`, then open a project with `qe .` or a file with `qe path/to/file`.
+Run the same `export` command in your current shell. Check `quack -version`, then open a project with `quack .` or a file with `quack path/to/file`.
 
-On Linux and BSD, run `qe -install-desktop` to add QuEdit and its duck icon to your applications menu. Run it again if you move the executable.
+On Linux and BSD, run `quack -install-desktop` to add Quack and its duck icon to your applications menu. Run it again if you move the executable.
 
 <a name="footprint"></a>
 
@@ -211,17 +211,17 @@ On Linux and BSD, run `qe -install-desktop` to add QuEdit and its duck icon to y
 
 | Linux x86-64 | Executable | Warm startup | Private RAM | Resident RAM | Idle CPU (one core) |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| QuEdit 0.9.0 | 6.41 MiB | 240 ms | 78.5 MiB | 96.9 MiB | 0.22% |
+| Quack 0.9.0 | 6.41 MiB | 240 ms | 78.5 MiB | 96.9 MiB | 0.22% |
 
-We built QuEdit locally with Go 1.27.5 and the release flags on Ubuntu 24.04
-(X11, Core i7-6500U, Intel HD 520). We opened `cmd/qe/main.go` in a focused
+We built Quack locally with Go 1.27.5 and the release flags on Ubuntu 24.04
+(X11, Core i7-6500U, Intel HD 520). We opened `cmd/quack/main.go` in a focused
 2021 × 1191 window with the default settings, including the minimap, indent guides
 and smooth caret blinking. Language servers were off.
 
 Startup is the median of 10 warm launches (224–412 ms). We timed each new process
-from running `qe cmd/qe/main.go` until the first frame appeared and the shell prompt
+from running `quack cmd/quack/main.go` until the first frame appeared and the shell prompt
 returned. After 12 seconds idle, we sampled RAM once a second for a minute.
-The table shows median RAM and average CPU over that minute. QuEdit alone used
+The table shows median RAM and average CPU over that minute. Quack alone used
 0.12% of one core, rising to 0.22% including background Git checks.
 
 Resident RAM includes private and shared pages. At the end of the run, Linux counted

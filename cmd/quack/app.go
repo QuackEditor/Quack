@@ -1,0 +1,941 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+	"time"
+)
+
+const (
+	bar     = 42
+	scrollW = 12
+)
+
+type entry struct {
+	name   string
+	dir    bool
+	depth  int
+	staged bool // repository-relative row in the Staged section
+}
+
+type app struct {
+	syncUI         syncState
+	comparison     *comparison
+	lastComparison compareSpec
+	quickCompare   bool
+	macros         macroState
+	usage          commandUsage
+	options        matchOptions
+	highlight      matcher
+	block          boxSelection
+	resultList
+	*session
+	*painter
+	prefs                      preferences
+	keys                       keyboard
+	welcome                    *welcomeScreen
+	settings                   *settingsPage
+	saving                     *saveBatch
+	copying                    *copyJob
+	moving                     *moveJob
+	trash                      *trashRequest
+	openResult                 chan error
+	entries                    []entry
+	treeSelect                 int
+	treeMenu                   *treeMenu
+	naming                     *treeNaming
+	search, field, replacement input
+	focus, dialog              string
+	quick                      bool
+	quickClick                 string
+	previousResults            resultList
+	searchBar                  searchScrollbar
+	spinnerFrame               int
+	nextSpin                   time.Time
+	output                     chan result
+	cancel                     context.CancelFunc
+	startSearch                time.Time
+	tabs                       []tabArea
+	strip                      barLayout
+	pressed                    barButton
+	link                       editorLink
+	saveHover                  barButton
+	buttonHint                 string
+	buttonHintAt               time.Time
+	dialogPressed, closeFocus  dialogPart
+	findBottom                 bool
+	tabRow                     tabStrip
+	status                     statusBar
+	git                        gitTracker
+	blame                      blameTracker
+	gitView                    *gitView
+	history                    *gitHistory
+	revision                   *revisionPreview
+	checkout                   *checkoutRequest
+	review                     *gitReview
+	commit                     commitField
+	gitJob                     chan gitResult
+	pendingStage               *stageRequest
+	changes                    diffTracker
+	minimap                    minimap
+	mx, my                     int
+	drag                       string
+	dragUnit                   selectionUnit
+	dragStart                  cursor
+	selectionFrame             time.Time
+	arrow                      arrowMotion
+	wheel, horizontal          wheelMotion
+	sideMotion, fieldMotion    wheelMotion
+	gesture                    scrollGesture
+	cadence                    wheelCadence
+	grab, dragButton           int
+	logoX, logoY               int
+	notice                     string
+	noticeIcon                 symbol
+	until, checkpoint          time.Time
+	paint, quit, focused       bool
+	closeProject, newWindow    bool
+	trace                      bool
+	suppressText               bool
+	hexHigh                    byte // first hex digit, waiting for its pair
+	opened                     time.Time
+	target                     *pendingJump
+	lastFind                   string
+	lastHex                    bool
+	finder                     findState
+	scanning                   *fileScan
+	lsp                        *lspClient
+	nav                        navigation
+	picker                     *commandPalette
+}
+
+func (a *app) rebuild() {
+	var row entry
+	if a.treeSelect >= 0 && a.treeSelect < len(a.entries) {
+		row = a.entries[a.treeSelect]
+	}
+	if v := a.gitView; v != nil {
+		v.stale = true
+		a.listGit(row)
+		return
+	}
+	selected := row.name
+	if r := a.remote; r != nil {
+		list := r.initial
+		r.initial = nil
+		if list == nil {
+			var err error
+			list, err = r.list(a.Expanded)
+			if err != nil {
+				a.notify(iconWarning, err.Error())
+				return
+			}
+		}
+		a.entries = list
+		for i, item := range list {
+			if item.name == selected {
+				a.treeSelect = i
+				break
+			}
+		}
+	} else {
+		a.listLocal(selected)
+	}
+	a.treeSelect = min(a.treeSelect, len(a.entries)-1)
+	if a.naming != nil {
+		a.locateNaming()
+	}
+	a.paint = true
+}
+
+func (a *app) listLocal(selected string) {
+	clear(a.entries)
+	a.entries = a.entries[:0]
+	var list func(string, int)
+	list = func(parent string, depth int) {
+		items, e := os.ReadDir(filepath.Join(a.root, parent))
+		if e != nil {
+			a.notify(iconWarning, e.Error())
+			return
+		}
+		// ReadDir already sorts by name. Preserve that order in both groups.
+		a.entries = slices.Grow(a.entries, len(items))
+		for _, dirs := range []bool{true, false} {
+			for _, item := range items {
+				if item.IsDir() != dirs || item.Name() == ".git" {
+					continue
+				}
+				name := item.Name()
+				if parent != "" {
+					name = parent + string(filepath.Separator) + name
+				}
+				if a.moving != nil && strings.HasPrefix(item.Name(), ".quack-move-") {
+					continue
+				}
+				if a.copying != nil && name == a.copying.stage {
+					continue
+				}
+				if name == selected {
+					a.treeSelect = len(a.entries)
+				}
+				a.entries = append(a.entries, entry{name: name, dir: dirs, depth: depth})
+				if dirs && a.Expanded[name] {
+					list(name, depth+1)
+				}
+			}
+		}
+	}
+	list("", 0)
+}
+
+func (a *app) message(s string) { a.notify(iconInfo, s) }
+func (a *app) notify(id symbol, s string) {
+	a.noticeIcon, a.notice = id, s
+	a.until = time.Now().Add(4 * time.Second)
+	a.paint = true
+}
+func (a *app) activeName() string {
+	if t := a.current(); t != nil {
+		return t.Name
+	}
+	return ""
+}
+func (a *app) open(name string) {
+	defer a.remember(a.location())
+	a.openMode(name, true)
+}
+func (a *app) openMode(name string, preview bool) {
+	if a.moving != nil && (withinEntry(name, a.moving.next) || withinEntry(name, a.moving.old)) {
+		a.message(waitForRename)
+		return
+	}
+	if !filepath.IsLocal(name) {
+		a.message("File must be inside the project")
+		return
+	}
+	slot := len(a.Tabs)
+	for i, t := range a.Tabs {
+		if t.Name == name {
+			a.activate(i)
+			return
+		}
+		if preview && t.Preview && !t.Pinned && !t.dirty() && !a.busy(t) {
+			slot = i
+		}
+	}
+	t := &tab{Name: name, Preview: preview}
+	a.opened = time.Now()
+	if e := a.loadTab(t); e != nil {
+		if t.missing {
+			a.notify(iconWarning, name+" · "+missingFileTitle)
+		} else {
+			a.notify(iconWarning, e.Error())
+		}
+		a.opened = time.Time{}
+		return
+	}
+	// Load first so an unreadable file never displaces a working preview.
+	if slot == len(a.Tabs) {
+		a.Tabs = append(a.Tabs, t)
+	} else {
+		if d := a.Tabs[slot].doc; d != nil {
+			d.close()
+		}
+		a.Tabs[slot] = t
+	}
+	a.showTab(slot)
+}
+func (a *app) keepPreview() {
+	if t := a.current(); t != nil && t.Preview {
+		t.Preview = false
+		a.paint = true
+	}
+}
+func (a *app) activate(i int) {
+	// A file can disappear without the window losing focus. Only check
+	// the selected tab. Freshly opened files go straight to showTab.
+	if i >= 0 && i < len(a.Tabs) && a.Tabs[i].doc != nil {
+		a.checkTab(a.Tabs[i], false, a.stat)
+	}
+	a.showTab(i)
+}
+
+func (a *app) showTab(i int) {
+	if v := a.inspection(); v != nil {
+		if a.history.fromBlame {
+			a.closeHistory()
+		} else {
+			v.stop()
+			a.history.inspect = nil
+		}
+	}
+	a.closeRevision()
+	a.closeReview()
+	a.endComparison()
+	a.lastComparison = compareSpec{}
+	a.keys.resetFocus()
+	a.stopMacro()
+	a.macros.replay = nil
+	a.cancelScan()
+	if a.naming != nil {
+		a.endNaming(true)
+	}
+	if a.notice == missingFileTitle {
+		a.notice = ""
+	}
+	a.target = nil
+	a.hexHigh = 0
+	a.closeHunk()
+	a.endTabDrag(false)
+	a.tabRow.landing = nil
+	a.status = statusBar{}
+	a.stopScroll()
+	a.drag = ""
+	if i < 0 || i >= len(a.Tabs) {
+		return
+	}
+	if old := a.current(); old != nil && old != a.Tabs[i] {
+		a.nav.previous = old.Name
+		if old.doc != nil {
+			old.doc.snippet = nil
+		}
+	}
+	a.Active = i
+	a.tabRow.follow = true
+	if a.trash == nil {
+		a.dialog = ""
+		a.focus = "code"
+	}
+	if a.quick {
+		a.clearSearch()
+	}
+	t := a.Tabs[i]
+	err := a.loadTab(t)
+	if t.missing {
+		a.message(missingFileTitle)
+	} else if err != nil {
+		a.notify(iconWarning, err.Error())
+	} else if len(t.doc.conflict) > 0 {
+		a.notify(iconWarning, "Unresolved edits · Ctrl+Shift+R to review")
+	}
+	a.paint = true
+}
+func (a *app) removeTab(i int, discard bool) {
+	if i < 0 || i >= len(a.Tabs) {
+		return
+	}
+	if a.busy(a.Tabs[i]) {
+		a.message("Wait for this file to finish saving")
+		return
+	}
+	if !discard && a.Tabs[i].dirty() {
+		a.activate(i)
+		a.dialog = "close"
+		a.closeFocus = closeSave
+		a.focus = "dialog"
+		return
+	}
+	a.nav.closed.push(a.Tabs[i].location())
+	if d := a.Tabs[i].doc; d != nil {
+		d.close()
+	}
+	follow := a.tabRow.follow || i == a.Active
+	copy(a.Tabs[i:], a.Tabs[i+1:])
+	a.Tabs[len(a.Tabs)-1] = nil
+	a.Tabs = a.Tabs[:len(a.Tabs)-1]
+	if a.Active > i {
+		a.Active--
+	}
+	a.Active = clamp(a.Active, 0, max(0, len(a.Tabs)-1))
+	a.dialog = ""
+	a.focus = "code"
+	a.activate(a.Active)
+	a.tabRow.follow = follow
+	a.scheduleSearch()
+	a.store()
+}
+func (a *app) store() bool {
+	if e := a.persist(); e != nil {
+		a.notify(iconWarning, "Could not save session · "+e.Error())
+		return false
+	}
+	a.checkpoint = time.Time{}
+	return true
+}
+
+// Retry a missing session tab on refresh without loading inactive buffers.
+func (a *app) checkDisk() {
+	a.git.requested = true
+	if a.history != nil {
+		a.history.refresh = true
+	}
+	stat := a.stat
+	if a.remote != nil && len(a.Tabs) > 1 {
+		var err error
+		stat, err = a.remote.tabStats(a.Tabs)
+		if err != nil {
+			a.notify(iconWarning, err.Error())
+			return
+		}
+	}
+	for _, t := range a.Tabs {
+		if t.doc != nil {
+			a.checkTab(t, true, stat)
+		} else if t.missing && !a.busy(t) {
+			if t == a.current() {
+				a.loadTab(t)
+			} else {
+				_, err := stat(t.Name)
+				t.setFileError(err)
+			}
+		}
+	}
+	if t := a.current(); t != nil && t.missing {
+		a.message(missingFileTitle)
+	} else if a.notice == missingFileTitle {
+		a.notice = ""
+	}
+	a.paint = true
+}
+
+func (a *app) checkTab(t *tab, refresh bool, stat func(string) (os.FileInfo, error)) {
+	if a.busy(t) || a.moving != nil && withinEntry(t.Name, a.moving.old) {
+		return
+	}
+	old := t.doc
+	info, err := stat(t.Name)
+	// Switching tabs checks availability. Leave ordinary external edits
+	// to the existing focus/refresh flow unless a missing file returned.
+	if !refresh && !t.missing && err == nil {
+		return
+	}
+	t.setFileError(err)
+	if err != nil || sameFile(old.disk, info) {
+		return
+	}
+	if t == a.current() && a.review == nil && a.inspection() == nil {
+		a.closeRevision()
+		a.closeHunk()
+	}
+	t.capture()
+	t.doc = nil
+	if e := a.loadTab(t); e != nil {
+		t.doc = old
+		return
+	}
+	old.close()
+	if t == a.current() {
+		a.target = nil
+		a.hexHigh = 0
+		if old.binary() != t.doc.binary() || a.findOpen() && a.finder.selection {
+			a.showTab(a.Active)
+		}
+	}
+	a.scheduleSearch()
+	if len(t.doc.conflict) > 0 {
+		a.notify(iconWarning, "Unresolved edits · Ctrl+Shift+R to review")
+	}
+}
+func (a *app) editDone() {
+	if a.comparison != nil {
+		a.endComparison()
+		a.message("Draft changed · Refresh Comparison")
+	}
+	a.closeHunk()
+	a.keepPreview()
+	a.reveal()
+	a.nav.lastEdit = a.location()
+	if a.checkpoint.IsZero() {
+		a.checkpoint = time.Now().Add(450 * time.Millisecond)
+	}
+	a.scheduleSearch()
+}
+func (a *app) visibleRows() int { return max(1, (a.contentBottom()-a.barHeight()-codePad)/a.lh) }
+func (a *app) gutter() int      { return a.documentGutter(a.doc()) }
+func (a *app) documentGutter(doc *document) int {
+	if !a.prefs.LineNumbers {
+		return 16 + a.blameWidth(doc)
+	}
+	digits := 3
+	if doc != nil {
+		n := doc.root.lines()
+		if h := a.changes.open; h != nil {
+			n = max(n, h.old+h.removed)
+		}
+		for ; n >= 1000; n /= 10 {
+			digits++
+		}
+	}
+	return 26 + digits*a.cw + a.blameWidth(doc)
+}
+func (a *app) codeX() int {
+	if p := a.revision; p != nil && p.right {
+		return a.revisionDivider() + a.gutter()
+	}
+	return a.Width + a.gutter()
+}
+func (a *app) codeRight() int {
+	if p := a.revision; p != nil && p.split && !p.right {
+		return a.revisionDivider()
+	}
+	return a.editorRight()
+}
+func (a *app) editorRight() int { return a.w - max(scrollW, a.mapWidth()) }
+func (a *app) columns() int     { return max(1, (a.codeRight()-a.codeX())/a.cw) }
+
+func (a *app) revealJump(row int) {
+	s := a.editorList()
+	a.scrollTo(s, float64((a.viewRow(row)-s.pageRows()/3)*s.stride))
+	a.reveal()
+}
+
+func (a *app) scrollViewport(row, col position) {
+	s := a.editorList()
+	a.scrollTo(s, float64(row)*float64(s.stride))
+	if !a.doc().binary() {
+		a.scrollTo(a.editorColumns(), float64(col)*float64(a.cw))
+	}
+}
+
+func (a *app) reveal() {
+	a.target = nil
+	a.stopWheel()
+	d := a.doc()
+	if d == nil {
+		return
+	}
+	d.cursorView = cursorIndex{}
+	s := a.editorList()
+	if d.binary() {
+		a.revealRow(s, d.hexOffset()/d.hexCols, 1)
+	} else {
+		x, y := d.root.xy(d.main().Head, d.indent.size())
+		a.revealRow(s, a.viewRow(y), 1)
+		a.revealRow(a.editorColumns(), x, 2)
+	}
+	a.paint = true
+}
+func (a *app) searchMode() bool { return a.quick || a.search.text != "" }
+func (a *app) stopSearch() {
+	if a.cancel != nil {
+		a.cancel()
+		a.cancel = nil
+	}
+	if a.scanning != nil && a.scanning.sidebar {
+		a.cancelScan()
+	}
+	a.output = nil
+	a.startSearch = time.Time{}
+	if a.sideMotion.pos == &a.resultRow || a.sideMotion.pos == &a.previousResults.resultRow {
+		a.sideMotion = wheelMotion{}
+	}
+	a.resultList = resultList{resultSelect: -1}
+	a.paint = true
+}
+func (a *app) clearSearch() {
+	a.stopSearch()
+	a.previousResults = resultList{}
+	a.search = input{}
+	a.options.Folder = ""
+	a.quick = false
+	a.quickCompare = false
+	a.focus = "code"
+}
+func (a *app) scheduleSearch() {
+	// Keep the last visible rows across successive keystrokes, but take
+	// them out of the live results used by Enter, F4 and mouse clicks.
+	if !a.searchMode() {
+		a.previousResults = resultList{}
+	} else if a.resultList.hasView() {
+		a.previousResults = a.resultList
+	}
+	if !a.searchBusy() || !a.searchBar.hold {
+		a.searchBar = searchScrollbar{hold: true, rows: len(a.entries)}
+		if prev := &a.previousResults; prev.hasView() {
+			a.searchBar.rows = len(prev.results)
+			a.searchBar.footer = prev.searchInfo != ""
+		}
+	}
+	a.stopSearch()
+	if a.searchMode() {
+		delay := 35 * time.Millisecond
+		if a.remote != nil {
+			delay = 250 * time.Millisecond
+		}
+		a.startSearch = time.Now().Add(delay)
+	}
+}
+func (a *app) runSearch() {
+	// Count only the search itself, excluding the local or SSH typing delay.
+	a.startSearch = time.Time{}
+	a.nextSpin = time.Now().Add(100 * time.Millisecond)
+	a.spinnerFrame = 0
+	if a.quick && !a.quickCompare && strings.HasPrefix(a.search.text, "@") {
+		a.showSymbols()
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	a.cancel = cancel
+	a.output = make(chan result, 128)
+	if a.quick {
+		go quickSearch(ctx, a.root, quickPattern(a.search.text), a.output, a.remote)
+		return
+	}
+	drafts := map[string]*tree{}
+	for _, t := range a.Tabs {
+		if a.options.scoped(t.Name) && t.dirty() && a.loadTab(t) == nil {
+			// Suppress stale disk results without scanning large binary
+			// drafts on each project search. Find still searches this tab.
+			if t.doc.binary() {
+				drafts[t.Name] = nil
+			} else {
+				drafts[t.Name] = t.doc.root
+			}
+		}
+	}
+	go searchProject(ctx, a.root, a.search.text, drafts, a.output, a.remote, a.options)
+}
+func (a *app) drain() {
+	for i := 0; i < 200; i++ {
+		select {
+		case v, ok := <-a.output:
+			a.paint = true
+			if !ok {
+				if len(a.results) == 0 {
+					a.showCurrentResults()
+				}
+				a.output = nil
+				if a.cancel != nil {
+					a.cancel()
+					a.cancel = nil
+				}
+				return
+			}
+			if v.problem != "" {
+				a.searchInfo = v.problem
+				continue
+			}
+			n := len(a.results)
+			if n == 0 {
+				a.showCurrentResults()
+			}
+			if !a.quick && (n == 0 || a.results[n-1].path != v.path) {
+				a.results = append(a.results, result{group: true, path: v.path})
+			}
+			if a.resultSelect < 0 {
+				a.resultSelect = len(a.results)
+			}
+			a.results = append(a.results, v)
+		default:
+			return
+		}
+	}
+}
+func (a *app) jump(i int) {
+	if i < 0 || i >= len(a.results) {
+		return
+	}
+	if a.results[i].group {
+		i++
+		if i == len(a.results) {
+			return
+		}
+	}
+	v := a.results[i]
+	a.resultSelect = i
+	if a.quickCompare {
+		a.clearSearch()
+		a.startCompare(compareSpec{compareFile, v.path})
+		return
+	}
+	if a.quick && v.preview != "" {
+		if v.path == a.activeName() && a.doc() != nil && a.doc().symbols != nil {
+			a.clearSearch()
+			a.goTo(jumpTarget{at: v.pos}, a.location())
+		} else {
+			a.scheduleSearch()
+		}
+		return
+	}
+	if a.quick && v.path != a.search.text {
+		if _, target, ok := parseLocation(a.search.text); ok && target.line > 0 {
+			from := a.location()
+			a.openMode(v.path, true)
+			if d := a.doc(); d != nil && a.activeName() == v.path {
+				if d.binary() {
+					a.remember(from)
+					a.message("Line numbers require a text file")
+				} else {
+					a.goTo(target, from)
+				}
+			}
+			return
+		}
+	}
+	defer a.remember(a.location())
+	a.openMode(v.path, true)
+	d := a.doc()
+	if d == nil || a.activeName() != v.path || v.pos < 0 {
+		return
+	}
+	selection := v.selection(a.search.text)
+	if !a.textMatcher(a.search.text).matches(d.root, selection) {
+		a.scheduleSearch()
+		a.message("Match changed · refreshing")
+		return
+	}
+	d.rememberSelection()
+	d.set(selection)
+	if d.binary() {
+		a.reveal()
+		return
+	}
+	if d.src.ready != nil && v.pos >= initialPages*pageSize {
+		d.pending = v.pos
+	}
+	a.revealJump(d.root.prefix(v.pos).lines)
+}
+func (a *app) openEntry(i int) {
+	if i < 0 || i >= len(a.entries) {
+		return
+	}
+	a.treeSelect = i
+	e := a.entries[i]
+	if e.dir {
+		if v := a.gitView; v != nil {
+			if v.collapsed[e] {
+				delete(v.collapsed, e)
+			} else {
+				v.collapsed[e] = true
+			}
+			a.listGit(e)
+		} else {
+			a.Expanded[e.name] = !a.Expanded[e.name]
+			a.rebuild()
+		}
+		a.focus = "tree"
+	} else if e.staged || a.gitView != nil && a.git.mark(e.name).work == gitDeleted {
+		a.openReview(e)
+		a.focus = "tree"
+	} else {
+		a.open(e.name)
+	}
+}
+func (a *app) rename(name string) {
+	if name != "" {
+		a.beginNaming("rename", entry{name: name})
+	}
+}
+func (a *app) finishRename() error {
+	if a.saving != nil {
+		return errors.New("Wait for the save to finish before renaming")
+	}
+	old, name := a.naming.path, a.field.text
+	if a.copying != nil && withinEntry(a.copying.source, old) {
+		return errors.New("Wait for the copy to finish before renaming this item")
+	}
+	if err := a.checkName(filepath.Dir(old), name); err != nil {
+		return err
+	}
+	path := filepath.Join(filepath.Dir(old), name)
+	if a.remote == nil && (runtime.GOOS == "netbsd" || runtime.GOOS == "openbsd") && a.naming.dir && path != old {
+		if a.copying != nil {
+			return errors.New("Wait for the copy to finish before renaming")
+		}
+		a.startMove(old, path)
+		return nil
+	}
+	if err := a.session.rename(old, name); err != nil {
+		return err
+	}
+	a.nav.rename(old, path)
+	a.git.requested = true
+	a.endNaming(false)
+	a.revealEntry(path)
+	return nil
+}
+
+const waitForRename = "Wait for the folder rename to finish"
+
+type moveJob struct {
+	old, next string
+	done      chan error
+}
+
+// On systems without exclusive directory rename, scanning and moving a
+// folder is proportional to the tree size. Only the UI updates live drafts.
+func (a *app) startMove(old, next string) {
+	j := &moveJob{old, next, make(chan error, 1)}
+	a.moving = j
+	a.endNaming(false)
+	a.selectEntry(old)
+	src, dst := filepath.Join(a.root, old), filepath.Join(a.root, next)
+	go func() { j.done <- renameExclusive(src, dst) }()
+}
+
+func (a *app) finishMove() {
+	j := a.moving
+	var err error
+	select {
+	case err = <-j.done:
+	default:
+		return
+	}
+	a.moving = nil
+	a.git.requested = true
+	reveal := a.focus == "tree" && a.treeMenu == nil && a.treeSelect >= 0 && a.entries[a.treeSelect].name == j.old
+	if err != nil {
+		a.notify(iconWarning, "Could not rename "+j.old+" · "+err.Error())
+	} else {
+		a.nav.rename(j.old, j.next)
+		if err := a.session.renamed(j.old, j.next); err != nil {
+			a.notify(iconWarning, "Renamed, but could not save session · "+err.Error())
+		}
+		if reveal {
+			a.revealEntry(j.next)
+			return
+		}
+	}
+	a.rebuild()
+	if a.searchMode() {
+		a.scheduleSearch()
+	}
+}
+
+func (a *app) tick() {
+	if a.macros.replay != nil {
+		a.advanceMacro()
+	}
+	if a.scanning != nil {
+		a.pollScan()
+	}
+	if a.moving != nil {
+		a.finishMove()
+	}
+	if a.saving != nil {
+		a.finishSave(false)
+	}
+	if a.copying != nil {
+		a.finishCopy()
+	}
+	if a.trashing() {
+		a.finishTrash()
+	}
+	now := time.Now()
+	if !a.buttonHintAt.IsZero() && !now.Before(a.buttonHintAt) {
+		a.buttonHintAt = time.Time{}
+		a.paint = true
+	}
+	a.pollGitJob()
+	a.pollGit(now)
+	a.pollSync(now)
+	a.pollHistory()
+	a.pollReview()
+	a.pollDiff(now)
+	a.animateScroll(now)
+	if a.prefs.FileBlame || a.prefs.LineBlame || a.blame.key.root != nil {
+		a.tickBlame(now)
+	}
+	if a.prefs.EnableLSP {
+		a.tickDiagnostics(now)
+	}
+	if a.lsp != nil {
+		a.tickHover(now)
+		if a.lsp.semantic != nil {
+			a.tickSemantic(now)
+		}
+	}
+	a.animateTabs(now)
+	if !a.startSearch.IsZero() && now.After(a.startSearch) {
+		a.runSearch()
+	}
+	if a.output != nil {
+		a.drain()
+	}
+	a.animateSearch(now)
+	if a.notice != "" && now.After(a.until) {
+		a.notice = ""
+		a.paint = true
+	}
+	select {
+	case err := <-a.openResult:
+		a.openResult = nil
+		if err != nil {
+			a.notify(iconWarning, "Could not open in the default app · "+err.Error())
+		}
+	case err := <-a.writing:
+		a.writing = nil
+		if err != nil {
+			a.notify(iconWarning, "Draft checkpoint failed · "+err.Error())
+			a.checkpoint = now.Add(5 * time.Second)
+		}
+	default:
+	}
+	if a.writing == nil && !a.checkpoint.IsZero() && now.After(a.checkpoint) {
+		a.startCheckpoint()
+		a.checkpoint = time.Time{}
+	}
+	for _, t := range a.Tabs {
+		d := t.doc
+		if d == nil || d.src.ready == nil {
+			continue
+		}
+		if !d.src.indexStarted && a.paint && a.win != nil && d == a.doc() {
+			continue // render starts this one after the first swap
+		}
+		if done, e := d.pollIndex(); done {
+			a.paint = true
+			if e != nil {
+				if a.revision != nil && d == a.revision.draft {
+					a.closeRevision()
+				}
+				a.notify(iconWarning, e.Error())
+			}
+			if d.pending >= 0 {
+				if d == a.doc() {
+					a.scrollTo(a.editorColumns(), 0)
+					a.revealJump(d.root.prefix(d.pending).lines)
+				}
+				d.pending = -1
+			}
+			a.finishJump(d, e)
+		}
+	}
+	a.pollMinimap(now)
+}
+func (a *app) wait() int {
+	if a.paint || a.macros.replay != nil {
+		return 0
+	}
+	if a.scrolling() || !a.tabRow.last.IsZero() {
+		return 1
+	}
+	if a.lsp != nil {
+		if a.lsp.hover.busy() {
+			return 16
+		}
+		if !a.lsp.diagnostics.due.IsZero() || a.lsp.diagnostics.pending != nil || a.lsp.semantic.busy() {
+			return 32
+		}
+	}
+	if a.scanning != nil || a.saving != nil || a.copying != nil || a.moving != nil || a.trashing() || a.output != nil || !a.startSearch.IsZero() || a.minimap.result != nil {
+		return 8
+	}
+	for _, t := range a.Tabs {
+		if t.doc != nil && t.doc.src.ready != nil {
+			return 12
+		}
+	}
+	if a.syncUI.busy != nil || a.blame.pending != nil || !a.blame.due.IsZero() || a.revision.busy() || a.history.busy() || a.gitJob != nil || a.review != nil && a.review.loading != nil || a.git.result != nil || a.changes.result != nil || !a.changes.due.IsZero() || !a.minimap.due.IsZero() {
+		return 32
+	}
+	if !a.checkpoint.IsZero() || a.notice != "" {
+		return 80
+	}
+	return 500
+}

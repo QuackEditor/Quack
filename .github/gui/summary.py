@@ -26,7 +26,7 @@ methods = {
     "X11": "XTEST and Xvfb screen capture",
     "Internal": "Editor events and OpenGL readback",
 }
-out = [f"## QuEdit · {env['TARGET']} · {status.upper()}",
+out = [f"## Quack · {env['TARGET']} · {status.upper()}",
        f"Package commit `{env['PACKAGE_SHA']}` · Test commit `{env['GITHUB_SHA']}`",
        f"Test system · {host}",
        "", "| Check | Result |", "| --- | --- |"]
@@ -45,11 +45,11 @@ if not result:
 if diag:
     out.append("\nDiagnostics use a separate build of the test commit. Native input and desktop capture remain unverified.")
 for method in ("native", "internal"):
-    log = root / method / "qe.log"
+    log = root / method / "quack.log"
     if log.exists():
         for line in log.read_text(errors="replace").splitlines():
             if "first frame" in line or "Internal rendering only:" in line:
-                renderer = line.split("QuEdit · ")[-1]
+                renderer = line.split("Quack · ")[-1]
                 if any(term in renderer.lower() for term in ("llvmpipe", "softpipe", "software")):
                     renderer += " (software rendering)"
                 out.extend(["", "Renderer · " + renderer])

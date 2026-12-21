@@ -1,6 +1,6 @@
 # Test a desktop package
 
-Open [Actions → QuEdit GUI tests](https://github.com/quedit/quedit/actions/workflows/interactive-debug.yml) and click **Run workflow**. Choose the OS and CPU. Leave **source** selected to build the chosen revision and run the entire suite. Only one target runs. The job ends when the checks finish, with a default timeout of 30 minutes. Use **Cancel workflow** to stop it early.
+Open [Actions → Quack GUI tests](https://github.com/QuackEditor/Quack/actions/workflows/interactive-debug.yml) and click **Run workflow**. Choose the OS and CPU. Leave **source** selected to build the chosen revision and run the entire suite. Only one target runs. The job ends when the checks finish, with a default timeout of 30 minutes. Use **Cancel workflow** to stop it early.
 
 To test a previous package, select **artifact** and enter the number after `/actions/runs/` in its build URL. Use a successful **source** run on `main` for the same OS and CPU, or a successful **Build and release** push to `main` for Ubuntu. For example, an ARM64 Mac requires a `package-darwin-arm64` artifact. The workflow checks the repository, workflow, branch, event, commit and artifact digest. It rejects missing, expired and mismatched packages. It checks the executable’s OS and CPU before launch and verifies the embedded revision when present.
 
@@ -12,7 +12,7 @@ Start with the **run summary**. A green check can also mean the runner only supp
 - **Partial** means the desktop blocked input or capture. The summary gives the reason. A separate diagnostic build of the test commit ran the editing and recovery checks using editor events and OpenGL readback. It skips the native duck and window checks.
 - **Failed** means setup, packaging or a check failed. A wrong edit, crash or failed comparison fails the run. Review the last screenshot and the failed step.
 
-The **package** link downloads the archive. **Evidence** contains the checksum, platform and executable metadata, plus numbered PNGs, a timed `recording.gif`, `qe.log` and `result.json` under `native/` and, when needed, `internal/`. Failed runs keep available evidence. The test uses disposable files, settings and drafts.
+The **package** link downloads the archive. **Evidence** contains the checksum, platform and executable metadata, plus numbered PNGs, a timed `recording.gif`, `quack.log` and `result.json` under `native/` and, when needed, `internal/`. Failed runs keep available evidence. The test uses disposable files, settings and drafts.
 
 The suite clicks a file, types a unique marker, saves, closes and reopens it, then switches tabs, scrolls with the minimap and opens a project search result. It renames that file, picks Monokai and makes an unsaved edit.
 
@@ -24,7 +24,7 @@ The suite restarts after a clean shutdown with unsaved edits. It sends `SIGTERM`
 
 Windows source runs replay grouped two-finger frames, fractional movement and inertia. They also send small wheel deltas and full notches through a Windows SDL window. These checks use simulated input.
 
-Pan slowly over the editor and open Settings. **Last input** below the scroll controls shows the most recent event and its horizontal and vertical deltas. For whole steps it also shows the multiplier used for that event. At the default settings, compare isolated steps (0.10×) with a fast swipe (up to 3×). For a full trace, run `.\qe.exe -trace-file "$env:TEMP\qe-scroll.log" .` in PowerShell. Pan over the editor and file tree, flick and tap to stop, then close QuEdit. Inspect the new `scroll` lines with `Get-Content "$env:TEMP\qe-scroll.log" -Tail 40`. The startup line only identifies which input APIs were available. The file is appended on each run and can contain filenames.
+Pan slowly over the editor and open Settings. **Last input** below the scroll controls shows the most recent event and its horizontal and vertical deltas. For whole steps it also shows the multiplier used for that event. At the default settings, compare isolated steps (0.10×) with a fast swipe (up to 3×). For a full trace, run `.\quack.exe -trace-file "$env:TEMP\quack-scroll.log" .` in PowerShell. Pan over the editor and file tree, flick and tap to stop, then close Quack. Inspect the new `scroll` lines with `Get-Content "$env:TEMP\quack-scroll.log" -Tail 40`. The startup line only identifies which input APIs were available. The file is appended on each run and can contain filenames.
 
 - `PrecisionTouchpad` and `DirectManipulation` report movement in physical pixels.
 - `wheel` reports fractions of a wheel notch. Repeated values of `1.0000` or `-1.0000` during a slow pan indicate that only whole notches reached the editor.
@@ -34,24 +34,24 @@ Pan slowly over the editor and open Settings. **Last input** below the scroll co
 | Target | Runner and input | Package |
 | --- | --- | --- |
 | Ubuntu 26.04 x64 and ARM64 (24.04 for release builds) | XTEST on Xvfb | `.tar.gz` |
-| macOS 26 Apple Silicon and Intel | CoreGraphics events and window capture | `.zip` containing QuEdit.app |
-| Windows Server 2025 x64 | SendInput and client-area capture | `.zip` containing qe.exe |
-| Windows 11 ARM64 | Same driver, subject to foreground restrictions | `.zip` containing qe.exe |
+| macOS 26 Apple Silicon and Intel | CoreGraphics events and window capture | `.zip` containing Quack.app |
+| Windows Server 2025 x64 | SendInput and client-area capture | `.zip` containing quack.exe |
+| Windows 11 ARM64 | Same driver, subject to foreground restrictions | `.zip` containing quack.exe |
 | FreeBSD 15.2 x64 | FreeBSD VM on Ubuntu, XTEST on Xvfb | `.tar.gz` |
 
-On Windows 11 ARM64 the initial system setup screen has prevented QuEdit from gaining focus. The test stops native input if QuEdit loses focus. On macOS the runner must already allow event posting and screen recording. The workflow leaves host privacy settings alone.
+On Windows 11 ARM64 the initial system setup screen has prevented Quack from gaining focus. The test stops native input if Quack loses focus. On macOS the runner must already allow event posting and screen recording. The workflow leaves host privacy settings alone.
 
 The hosted machines can use software OpenGL. The summary names the renderer. These runs check desktop functionality. They cannot establish hardware acceleration, frame rates, or behavior on every display. The Windows test adds a software GL driver only to its temporary test directory after checking the unpacked executable. The downloadable archive uses your system driver.
 
 ## NetBSD and OpenBSD
 
-Run [BSD desktop tests](https://github.com/quedit/quedit/actions/workflows/bsd.yml) to build from source in NetBSD 11.1 and OpenBSD 8.0 guests on amd64 and arm64. The Ubuntu hosts use QEMU with emulated ARM CPUs. Each guest runs the rename and session tests, packages the native executable and exercises the unpacked application on Xvfb with software OpenGL.
+Run [BSD desktop tests](https://github.com/QuackEditor/Quack/actions/workflows/bsd.yml) to build from source in NetBSD 11.1 and OpenBSD 8.0 guests on amd64 and arm64. The Ubuntu hosts use QEMU with emulated ARM CPUs. Each guest runs the rename and session tests, packages the native executable and exercises the unpacked application on Xvfb with software OpenGL.
 
 The workflow caches each VM after installing packages, before sending the checkout. A push that changes `.github/workflows/bsd.yml` on `main` runs the suite and fills missing caches. [GitHub lets release tags restore caches from the default branch](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching). Each new tag starts without access to earlier tags' caches. After a long gap, run **BSD desktop tests** on `main` and let it finish before tagging to warm any missing images.
 
 ARM64 jobs also cache the guest's Go build outputs by OS, architecture, installed packages and Go module files. On a miss, the Linux runner compiles pure Go dependencies for the target OS and CPU. Keep the host Go versions in `bsd.yml` aligned with the guests' `go version` output. A mismatch makes Go rebuild dependencies under emulation. Every run builds the package inside BSD, runs the tests with `-count=1` and exercises the unpacked executable. The ARM64 recorder retries delayed screen changes for up to ten seconds per checkpoint.
 
-The suite uses XTEST mouse and keyboard events and reads the X display. It checks clipboard text in both directions with `xclip`, compares saved bytes, opens a project search result and uses **Open** on a PNG to check the path received by a temporary registered desktop handler. Inspect the screenshots, recording, `qe.log` and `result.json` in the evidence artifact. A blocked desktop fails this workflow. Each passing guest uploads its tested archive as a `package-<os>-<cpu>` artifact. The release workflow calls these four jobs on version tags.
+The suite uses XTEST mouse and keyboard events and reads the X display. It checks clipboard text in both directions with `xclip`, compares saved bytes, opens a project search result and uses **Open** on a PNG to check the path received by a temporary registered desktop handler. Inspect the screenshots, recording, `quack.log` and `result.json` in the evidence artifact. A blocked desktop fails this workflow. Each passing guest uploads its tested archive as a `package-<os>-<cpu>` artifact. The release workflow calls these four jobs on version tags.
 
 Linux developers can exercise the fallback with `go test -race -tags bsdrename ./...`. This checks the move algorithm locally. BSD file flags and the native graphics stack require the guests.
 
@@ -59,10 +59,10 @@ Linux developers can exercise the fallback with `go test -race -tags bsdrename .
 
 Extract the Actions download, then extract the archive inside it. Use a graphical session with OpenGL 3.3 and a system monospace font. Install Git for repository status and diffs.
 
-- **macOS** includes native libraries and ripgrep. The app is ad hoc signed for testing and has no distribution signature or notarization. To specify a folder, run `./QuEdit.app/Contents/MacOS/qe .` in Terminal.
-- **Windows** includes the matching DLLs and ripgrep. Keep them alongside the unsigned executable and run `.\quedit\qe.exe .` from PowerShell.
+- **macOS** includes native libraries and ripgrep. The app is ad hoc signed for testing and has no distribution signature or notarization. To specify a folder, run `./Quack.app/Contents/MacOS/quack .` in Terminal.
+- **Windows** includes the matching DLLs and ripgrep. Keep them alongside the unsigned executable and run `.\quack\quack.exe .` from PowerShell.
 - **Ubuntu** uses system libraries. Follow the [Linux installation instructions](../README.md#linux) with the archive from Actions.
-- **FreeBSD** uses system libraries. Install them with `pkg install sdl2 harfbuzz freetype2 mesa-libs mesa-dri libglvnd ripgrep dejavu fontconfig glib xdg-utils`, then run `./quedit/qe .` in an X session.
+- **FreeBSD** uses system libraries. Install them with `pkg install sdl2 harfbuzz freetype2 mesa-libs mesa-dri libglvnd ripgrep dejavu fontconfig glib xdg-utils`, then run `./quack/quack .` in an X session.
 - **NetBSD and OpenBSD** use system libraries in an X11 session. Follow the [NetBSD](../README.md#netbsd) or [OpenBSD](../README.md#openbsd) setup instructions.
 
-Manual runs produce temporary CI builds. [Build and release](https://github.com/quedit/quedit/actions/workflows/release.yml) runs the same suite on all eleven versioned packages before creating a release draft. [GitHub’s Actions terms](https://docs.github.com/en/site-policy/github-terms/github-terms-for-additional-products-and-features#actions) prohibit remote desktops. This workflow provides automated tests with read-only repository access. It exposes no network service and needs no user-provided secrets.
+Manual runs produce temporary CI builds. [Build and release](https://github.com/QuackEditor/Quack/actions/workflows/release.yml) runs the same suite on all eleven versioned packages before creating a release draft. [GitHub’s Actions terms](https://docs.github.com/en/site-policy/github-terms/github-terms-for-additional-products-and-features#actions) prohibit remote desktops. This workflow provides automated tests with read-only repository access. It exposes no network service and needs no user-provided secrets.

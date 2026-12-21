@@ -64,7 +64,7 @@ class Recording:
     def snapshot(self, driver, name, delay=.5, *, expect=None, reason="", retry=False):
         # Under QEMU, take one frame per checkpoint and retry only if
         # the previous screen is still visible. Keep the last frame on failure.
-        emulated = os.getenv("QE_EMULATED")
+        emulated = os.getenv("QUACK_EMULATED")
         if emulated:
             time.sleep(delay)
         else:
@@ -205,7 +205,7 @@ def test_duck(d, rec, edited, line, session, recent, other_project):
     wait_for_size(d, welcome_size, "replacement welcome window has the wrong size", welcome=True)
     screen(d, "14f-duck-welcome", retry=True, expect=welcome_visible,
            reason="Switch project did not return to welcome")
-    require(not d.children(), "Switch project left another QuEdit process running")
+    require(not d.children(), "Switch project left another Quack process running")
     require(session.with_name("lock").stat().st_size <= 1, "project still advertises an open window")
     # Reopen the first Recent row immediately in the new welcome window.
     d.click(d.w//2+75, d.h//2-45)
@@ -245,7 +245,7 @@ def test_duck(d, rec, edited, line, session, recent, other_project):
 
 
 def test(driver, exe, root, rec, log):
-    project = root / "qe-fixture"
+    project = root / "quack-fixture"
     project.mkdir()
     original = project / "alpha.go"
     second = project / "beta.go"
@@ -258,23 +258,23 @@ def test(driver, exe, root, rec, log):
     marker = "saved" + secrets.token_hex(4)
     draft = "draft" + secrets.token_hex(4)
     crash = "crash" + secrets.token_hex(4)
-    os.environ.update(QE_SCALE="1", XDG_STATE_HOME=str(root / "state"),
+    os.environ.update(QUACK_SCALE="1", XDG_STATE_HOME=str(root / "state"),
                       XDG_CONFIG_HOME=str(root / "config"))
-    x11 = driver is X11 and os.getenv("QE_X11_TESTS")
-    recent = root / "state/qe/recent.json"
-    other_project = root / "qe-other"
+    x11 = driver is X11 and os.getenv("QUACK_X11_TESTS")
+    recent = root / "state/quack/recent.json"
+    other_project = root / "quack-other"
     if driver is not Internal:
         other_project.mkdir()
         (other_project / "another-file.txt").write_text("another project")
         recent.parent.mkdir(parents=True)
         recent.write_text(json.dumps([str(other_project)]), encoding="utf-8")
     mac = sys.platform == "darwin"
-    # At QE_SCALE=1 the Mac sidebar has its own search row below the tabs.
+    # At QUACK_SCALE=1 the Mac sidebar has its own search row below the tabs.
     offset = 36 if mac else 0
     tree = (30, 46+offset, 190, 103+offset)
     if x11:
         picture = project / "sample.png"
-        picture.write_bytes(Path("qe.png").read_bytes())
+        picture.write_bytes(Path("assets/icons/quack/linux/quack.png").read_bytes())
         register_opener(root)
     for phase in ("first", "restart", "recover"):
         d = driver(project, exe=exe, log=log)
@@ -387,7 +387,7 @@ def test(driver, exe, root, rec, log):
                          "settings did not appear")
                 screen(d, "12-settings")
                 d.click(w//2 - min(w-48,810)//8, 204)
-                settings = root / "config/qe/settings.json"
+                settings = root / "config/quack/settings.json"
                 wait_for(lambda: settings.is_file() and
                          json.loads(settings.read_text())["Theme"] == "Monokai",
                          "theme was not persisted")
@@ -395,10 +395,10 @@ def test(driver, exe, root, rec, log):
                 d.key("Escape")
                 theme = screen(d, "13-monokai", reason="theme did not render",
                                expect=lambda f: f.getpixel((w-145,h//2)) != hit.getpixel((w-145,h//2)))
-                # First column at QE_SCALE=1 for the fixture's three-digit gutter.
+                # First column at QUACK_SCALE=1 for the fixture's three-digit gutter.
                 d.click(314, 58)
                 d.type(draft)
-                edited = screen(d, "14-unsaved", 1 if os.getenv("QE_EMULATED") else .5,
+                edited = screen(d, "14-unsaved", 1 if os.getenv("QUACK_EMULATED") else .5,
                                 expect=lambda f: changed(f, theme, line),
                                 reason="no draft visible before exit")
                 session, = recent.parent.glob("*/session.json")
@@ -470,7 +470,7 @@ def main():
     driver = Internal if args.internal else {"win32": Windows, "darwin": Mac}.get(sys.platform, X11)
     status, reason = "failed", ""
     try:
-        with tempfile.TemporaryDirectory() as tmp, (args.output/"qe.log").open("w") as log:
+        with tempfile.TemporaryDirectory() as tmp, (args.output/"quack.log").open("w") as log:
             test(driver, args.exe.resolve(), Path(tmp).resolve(), rec, log)
         status = "partial" if args.internal else "passed"
     except Exception as e:

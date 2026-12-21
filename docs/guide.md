@@ -1,10 +1,10 @@
-# QuEdit guide
+# Quack guide
 
-QuEdit is a small Go code editor for [Linux, macOS, Windows, FreeBSD, NetBSD and OpenBSD](../README.md#downloads). Click a file in the tree to open it. Type in the top left field to search the project. Press `Esc` to return to the same tree position.
+Quack is a small Go code editor for [Linux, macOS, Windows, FreeBSD, NetBSD and OpenBSD](../README.md#downloads). Click a file in the tree to open it. Type in the top left field to search the project. Press `Esc` to return to the same tree position.
 
 ## Build and run
 
-The editor and its tests live in [cmd/qe](../cmd/qe). On Linux, run `make` to build `./qe` and the optional [language server helper](#language-servers) `./qe-lsp`. Use `make qe` to build just the editor or `go run ./cmd/qe .` to open the current folder directly.
+The editor and its tests live in [cmd/quack](../cmd/quack). On Linux, run `make` to build `./quack` and the optional [language server helper](#language-servers) `./quack-lsp`. Use `make quack` to build just the editor or `go run ./cmd/quack .` to open the current folder directly.
 
 For a Linux build, use Go 1.21 or newer with cgo, a C compiler, pkg-config, SDL2, Wayland client, X11, Xext, XInput, HarfBuzz and FreeType development headers, OpenGL 3.3 and ripgrep. On Ubuntu with Go already installed, the build and run commands are
 
@@ -12,41 +12,41 @@ For a Linux build, use Go 1.21 or newer with cgo, a C compiler, pkg-config, SDL2
 sudo apt install build-essential pkg-config libsdl2-dev libwayland-dev libgl-dev libx11-dev libxext-dev libxi-dev ripgrep xdg-utils \
   libharfbuzz-dev libfreetype-dev fonts-noto-color-emoji fonts-firacode fonts-dejavu-core fontconfig libglib2.0-bin
 make
-./qe
-./qe .
-./qe /path/to/project
-./qe /path/to/file.go
+./quack
+./quack .
+./quack /path/to/project
+./quack /path/to/file.go
 ```
 
-Run `qe` to see the welcome screen. Click **Open folder** or press `Ctrl+O` (`⌘O` on macOS) to choose a folder. On Linux and the BSDs, QuEdit uses Zenity or KDialog when available and falls back to the system picker through the XDG desktop portal. Windows and macOS use their built-in dialogs. Use `qe .` to open the current folder directly.
+Run `quack` to see the welcome screen. Click **Open folder** or press `Ctrl+O` (`⌘O` on macOS) to choose a folder. On Linux and the BSDs, Quack uses Zenity or KDialog when available and falls back to the system picker through the XDG desktop portal. Windows and macOS use their built-in dialogs. Use `quack .` to open the current folder directly.
 
-Drag the duck in the title bar to move the window. Right-click it and choose **Switch project** to close the editor window and open a fresh welcome window. From there you can open a local folder or an SSH project. QuEdit keeps your tabs and unsaved edits for next time. Choose **Open new window** or middle-click the duck to keep the current project open while you choose another one.
+Drag the duck in the title bar to move the window. Right-click it and choose **Switch project** to close the editor window and open a fresh welcome window. From there you can open a local folder or an SSH project. Quack keeps your tabs and unsaved edits for next time. Choose **Open new window** or middle-click the duck to keep the current project open while you choose another one.
 
-The welcome pond uses your theme. It pauses when QuEdit loses focus, a dialog opens or you leave it idle for 15 seconds. Move the pointer or press a key to resume. On detected software renderers, the pond stays still. Opening a file or folder directly skips the pond entirely.
+The welcome pond uses your theme. It pauses when Quack loses focus, a dialog opens or you leave it idle for 15 seconds. Move the pointer or press a key to resume. On detected software renderers, the pond stays still. Opening a file or folder directly skips the pond entirely.
 
 Choose **Open remote** to enter an [SSH URL](#remote-folders-over-ssh). Press Enter to connect or Esc to cancel. Once a local or remote folder opens, start typing to search the project. Press Esc to return to the editor. Opening a file directly puts the cursor in the file.
 
 **Recent** lists the last 30 projects, including [SSH folders](#remote-folders-over-ssh), plus older projects with saved drafts. It shows up to five at a time. Scroll and click a project, or use the arrow keys and Enter to reopen it.
 
-A dot on a project icon marks unsaved edits or unresolved conflicts. **Reopen edited** opens each marked project in its own window, bringing existing windows to the front. QuEdit checks drafts locally and only connects to an SSH host when you open that project.
+A dot on a project icon marks unsaved edits or unresolved conflicts. **Reopen edited** opens each marked project in its own window, bringing existing windows to the front. Quack checks drafts locally and only connects to an SSH host when you open that project.
 
-QuEdit stores recent paths and SSH URLs in `$XDG_STATE_HOME/qe/recent.json` (by default `~/.local/state/qe/recent.json`). Removing this file clears the history. Projects with drafts can still appear because QuEdit also records their paths in the session files.
+Quack stores recent paths and SSH URLs in `$XDG_STATE_HOME/quack/recent.json` (by default `~/.local/state/quack/recent.json`). Removing this file clears the history. Projects with drafts can still appear because Quack also records their paths in the session files.
 
-On Linux, macOS and the BSDs, QuEdit returns your shell prompt after the first frame. You can close the terminal and keep editing. Use `qe -wait .` to keep the command running until you close the editor. The `-trace` option also stays in the foreground and prints the GPU name, drawable size, scaling and timings through the first buffer swap.
+On Linux, macOS and the BSDs, Quack returns your shell prompt after the first frame. You can close the terminal and keep editing. Use `quack -wait .` to keep the command running until you close the editor. The `-trace` option also stays in the foreground and prints the GPU name, drawable size, scaling and timings through the first buffer swap.
 
-The window title shows just the project folder name. QuEdit restores the last session for that folder, including the window size and position from normal windowed mode. Use `-maximized` or `-fullscreen` before the path to change the window size.
+The window title shows just the project folder name. Quack restores the last session for that folder, including the window size and position from normal windowed mode. Use `-maximized` or `-fullscreen` before the path to change the window size.
 
 Opening a local or SSH folder that's already open brings its window to the front. If you chose the folder on the welcome screen, that screen closes.
 
-Run `qe path/to/file.go` to open a file in the closest open project that contains it. QuEdit brings that window forward and opens a new tab or focuses the existing tab. The tab stays open when you preview other files. If no open project contains the file, its parent folder becomes the project.
+Run `quack path/to/file.go` to open a file in the closest open project that contains it. Quack brings that window forward and opens a new tab or focuses the existing tab. The tab stays open when you preview other files. If no open project contains the file, its parent folder becomes the project.
 
-Run `./qe -version` to check the release version. Local builds report `dev` by default.
+Run `./quack -version` to check the release version. Local builds report `dev` by default.
 
-On Linux and BSD, run `./qe -install-desktop` to add QuEdit to your applications menu and the **Open With** list for text files. The launcher points to this executable and opens the welcome screen when launched without a file. Run the command again if you move the binary. The launcher and [duck icons](../cmd/qe/share/icons/hicolor) go under `$XDG_DATA_HOME`, which defaults to `~/.local/share`.
+On Linux and BSD, run `./quack -install-desktop` to add Quack to your applications menu and the **Open With** list for text files. The launcher points to this executable and opens the welcome screen when launched without a file. Run the command again if you move the binary. The launcher and [duck icons](../assets/icons/quack/linux/hicolor) go under `$XDG_DATA_HOME`, which defaults to `~/.local/share`.
 
 ### NetBSD and OpenBSD
 
-Use the amd64 or arm64 system compiler and Go with cgo. Install the OS development and X11 sets, including the X headers, fonts and OpenGL libraries. Run QuEdit in an X session with OpenGL 3.3 and a monospace font. Fontconfig provides font discovery, ripgrep provides project search, and `xdg-open` uses your desktop’s file associations. Install Git for change markers and GLib for `gio trash`.
+Use the amd64 or arm64 system compiler and Go with cgo. Install the OS development and X11 sets, including the X headers, fonts and OpenGL libraries. Run Quack in an X session with OpenGL 3.3 and a monospace font. Fontconfig provides font discovery, ripgrep provides project search, and `xdg-open` uses your desktop’s file associations. Install Git for change markers and GLib for `gio trash`.
 
 On **NetBSD 11.1**, install the X sets `xbase`, `xcomp`, `xetc`, `xfont` and `xserver`. With pkgsrc binary packages configured for amd64 or aarch64, run as root
 
@@ -73,46 +73,46 @@ On either system, run these commands from the repository root as your regular us
 export GOTOOLCHAIN=local
 pkg-config --modversion sdl2 x11 gl harfbuzz freetype2
 fc-match monospace
-go test ./cmd/qe -run '^Test(NativeFileOperations|Rename|Move|InlineRename|Duplicate|Workflow)'
-go build -trimpath -ldflags="-s -w" -o qe ./cmd/qe
-./qe -trace .
+go test ./cmd/quack -run '^Test(NativeFileOperations|Rename|Move|InlineRename|Duplicate|Workflow)'
+go build -trimpath -ldflags="-s -w" -o quack ./cmd/quack
+./quack -trace .
 ```
 
 #### Renames and recovery
 
-[NetBSD](https://man.netbsd.org/NetBSD-11.1/rename.2) and [OpenBSD](https://man.openbsd.org/OpenBSD-8.0/rename.2) can replace an existing destination during an ordinary rename. Checking first would still let another process claim the name in between. QuEdit creates each name exclusively using a hard link for a file or symlink and a new directory for a folder. **The whole move is non-atomic.** Other processes can see two names for a file or a partly populated folder. Folder identities change and open directory handles stay with the old directories. Duplicate uses the same rules to publish its copy.
+[NetBSD](https://man.netbsd.org/NetBSD-11.1/rename.2) and [OpenBSD](https://man.openbsd.org/OpenBSD-8.0/rename.2) can replace an existing destination during an ordinary rename. Checking first would still let another process claim the name in between. Quack creates each name exclusively using a hard link for a file or symlink and a new directory for a folder. **The whole move is non-atomic.** Other processes can see two names for a file or a partly populated folder. Folder identities change and open directory handles stay with the old directories. Duplicate uses the same rules to publish its copy.
 
-QuEdit scans folders in the background, including hidden entries and `.git`. It stops on unsupported entries such as special files, filesystem boundaries, BSD file flags or folder permissions it cannot preserve. The filesystem must allow hard links. Recreated folders retain ordinary permissions, group and modification time to filesystem precision. Avoid concurrent changes during the move, especially through open handles or other programs running as your user. You can keep editing. Saving and tree changes wait until the move finishes.
+Quack scans folders in the background, including hidden entries and `.git`. It stops on unsupported entries such as special files, filesystem boundaries, BSD file flags or folder permissions it cannot preserve. The filesystem must allow hard links. Recreated folders retain ordinary permissions, group and modification time to filesystem precision. Avoid concurrent changes during the move, especially through open handles or other programs running as your user. You can keep editing. Saving and tree changes wait until the move finishes.
 
-If a move stops partway through, look beside the destination for **`.qe-move-…/RECOVER.txt`**. QuEdit leaves the paths in that note for manual recovery and keeps draft paths unchanged on failure.
+If a move stops partway through, look beside the destination for **`.quack-move-…/RECOVER.txt`**. Quack leaves the paths in that note for manual recovery and keeps draft paths unchanged on failure.
 
 1. Back up the old path, new path and recovery folder before editing anything. Some names can refer to the same file.
 2. Compare both paths with `original` and any `retiring` entry in the recovery folder. Copy missing files into a fresh folder and keep both versions of any conflict.
-3. Check the recovered files and reopen your drafts before removing leftovers. QuEdit never resumes or rolls back an interrupted rename automatically.
+3. Check the recovered files and reopen your drafts before removing leftovers. Quack never resumes or rolls back an interrupted rename automatically.
 
 ## Remote folders over SSH
 
 Click **Open remote** and enter a URL such as `ssh://dev@example.com/home/dev/app`. You can use an SSH config alias or specify the user and port. The same addresses work from the command line.
 
 ```sh
-qe ssh://dev@example.com/home/dev/app
-qe ssh:my-server:/home/dev/app
-qe ssh://dev@example.com:2222/home/dev/my%20app
+quack ssh://dev@example.com/home/dev/app
+quack ssh:my-server:/home/dev/app
+quack ssh://dev@example.com:2222/home/dev/my%20app
 ```
 
-QuEdit uses the local OpenSSH client and your SSH configuration. First connect with `ssh` in a terminal to verify the host key and confirm you can log in without a prompt. Load your key into your SSH agent if needed. Passwords in URLs are rejected. The Unix server needs `python3` (3.8 or later) on its command path. QuEdit sends a small helper over SSH for the session. There is nothing to install on the server.
+Quack uses the local OpenSSH client and your SSH configuration. First connect with `ssh` in a terminal to verify the host key and confirm you can log in without a prompt. Load your key into your SSH agent if needed. Passwords in URLs are rejected. The Unix server needs `python3` (3.8 or later) on its command path. Quack sends a small helper over SSH for the session. There is nothing to install on the server.
 
-The window title identifies the SSH host. Expand folders and click a file to download its contents into a private temporary file. QuEdit keeps tabs and draft logs locally for each project URL. Reopen the same URL to resume. `Ctrl+S` uploads the current file and `Ctrl+Shift+S` saves all edited files. Each save checks the remote revision before uploading and again before replacing the file. If it changed, press `Ctrl+R` to reload and recover your edits. Review unresolved edits with `Ctrl+Shift+R`.
+The window title identifies the SSH host. Expand folders and click a file to download its contents into a private temporary file. Quack keeps tabs and draft logs locally for each project URL. Reopen the same URL to resume. `Ctrl+S` uploads the current file and `Ctrl+Shift+S` saves all edited files. Each save checks the remote revision before uploading and again before replacing the file. If it changed, press `Ctrl+R` to reload and recover your edits. Review unresolved edits with `Ctrl+Shift+R`.
 
 Quick Open and project search run on the server. They skip hidden entries, symbolic links and `node_modules`. Text search skips binary files and files over 8 MiB, and includes local text drafts. The SSH tree supports creating files and folders. Rename requires a server with Linux `renameat2` support. Git indicators, Duplicate, Trash and Open with System are local-only.
 
 ## Editing
 
-The shortcuts below describe **Regular**, the default [keyboard mode](#keyboard-mode). Press `Ctrl+Shift+M` to switch to Vim or Emacs throughout QuEdit.
+The shortcuts below describe **Regular**, the default [keyboard mode](#keyboard-mode). Press `Ctrl+Shift+M` to switch to Vim or Emacs throughout Quack.
 
 Press `Ctrl+Shift+P` to open the command palette. Type part of a name, such as `dup` for Duplicate Line, or a shortcut such as `Ctrl+/` to see what it does. Then use the arrow keys and Enter or click a result. Press Esc to return to your selection and sidebar search. The palette ranks frequently chosen commands higher. **Recent Commands** searches your palette history for this window.
 
-Drag the QuEdit logo or the empty space beside the tabs to move the window. Drag an edge or corner to resize it. Closing the window keeps unsaved edits in the project session.
+Drag the Quack logo or the empty space beside the tabs to move the window. Drag an edge or corner to resize it. Closing the window keeps unsaved edits in the project session.
 
 On macOS, the standard window controls sit above the sidebar search field. You can drag the empty space beside them. The duck sits to the right of the settings gear. On other platforms, look for the duck beside search and the window controls at the far right.
 
@@ -132,7 +132,7 @@ The same menu offers **New file**, **New folder**, **Rename** and **Duplicate**.
 
 **Duplicate** suggests an unused name and copies the saved contents in the background. Unsaved edits stay with the original. Folder copies include hidden files, skip `.git` and preserve symbolic links without following them.
 
-Choose **Delete** and confirm **Move to Trash** to send a file or an entire folder to the system Trash. Press Esc to cancel. QuEdit uses the macOS Trash, Windows Recycle Bin or `gio trash` on Linux and the BSDs. Open tabs keep their drafts. To recover a file, restore it from Trash and press Ctrl+R.
+Choose **Delete** and confirm **Move to Trash** to send a file or an entire folder to the system Trash. Press Esc to cancel. Quack uses the macOS Trash, Windows Recycle Bin or `gio trash` on Linux and the BSDs. Open tabs keep their drafts. To recover a file, restore it from Trash and press Ctrl+R.
 
 Scroll over the tabs with either wheel axis or a trackpad. Down or right moves toward later tabs, up or left toward earlier ones. Faded edges show where more tabs are hidden. The strip uses the same scroll settings as the editor. Selecting a file brings its tab into view.
 
@@ -142,7 +142,7 @@ Right-click a folder and choose **Search in Folder**. The sidebar shows the scop
 
 **Match Case** and **Whole Word** apply to Find, Replace, highlighting, repeat searches, project and folder searches, and line filters. Use the Find buttons or click **Case** or **Word** below project results. In text search fields, Alt+C and Alt+W toggle these options. With Whole Word on and Match Case off, `user` finds `User` but skips `user_id` and `username`. Hex searches stay exact.
 
-In Find, click the arrow buttons or press Enter and Shift+Enter to move between matches. Use ↑ and ↓ in the search field to recall recent searches. QuEdit keeps up to 32 submitted queries of at most 4 KiB per search mode in memory for this window. Press Esc to cancel a long search.
+In Find, click the arrow buttons or press Enter and Shift+Enter to move between matches. Use ↑ and ↓ in the search field to recall recent searches. Quack keeps up to 32 submitted queries of at most 4 KiB per search mode in memory for this window. Press Esc to cancel a long search.
 
 Expand the chevron for Replace. Tab switches fields and Ctrl+Enter replaces all matches. To limit changes to one block, select it and press `Ctrl+Shift+H`. The **Selection** panel replaces matches only in that block. Undo reverses the whole operation. Whole-file Replace All leaves one cursor. Use Select All Occurrences to keep a selection at each match instead.
 
@@ -216,7 +216,7 @@ Right-click a selection in the text editor to **Copy**, **Cut** or **Paste** ove
 
 With several empty cursors, Copy and Cut take each distinct line once in cursor order, up to 8 MiB in total. Cut removes text only after the clipboard accepts it. Multiline paste aligns the block to each destination and keeps relative indentation. Both paste shortcuts follow the file’s line endings.
 
-To append text to several lines, select them, press `Ctrl+Shift+L` and type. Blank lines inside the selection get a cursor too. QuEdit has no fixed cursor count limit. Large edits use more memory and can take longer. A rectangle stops at the end of each short line.
+To append text to several lines, select them, press `Ctrl+Shift+L` and type. Blank lines inside the selection get a cursor too. Quack has no fixed cursor count limit. Large edits use more memory and can take longer. A rectangle stops at the end of each short line.
 
 Type an opening bracket or a quote supported by the file’s language to wrap several selections together. Backspace between the two characters of a newly inserted empty pair removes both. In Markdown and plain text, single quotes, double quotes and backticks are literal. Type three backticks to start or end a Markdown code block.
 
@@ -226,7 +226,7 @@ Use **Sort Lines Ascending** or **Sort Lines Descending** in the palette to orde
 
 Line and column numbers start at one. Columns follow the displayed tab width. Bracket jumps count nested pairs of `()`, `[]` or `{}`, including those in strings and comments. Back, Forward and Reopen keep up to 64 positions each while the window is open. Reopening a discarded tab loads the file from disk.
 
-Enter `75%` in Go to Line to move three quarters of the way through the current buffer, measured in bytes. QuEdit snaps to a character boundary. If the destination is still being indexed, you can keep working. Editing, moving the cursor, pressing Esc or switching tabs cancels the jump.
+Enter `75%` in Go to Line to move three quarters of the way through the current buffer, measured in bytes. Quack snaps to a character boundary. If the destination is still being indexed, you can keep working. Editing, moving the cursor, pressing Esc or switching tabs cancels the jump.
 
 ### Keyboard mode
 
@@ -236,7 +236,7 @@ The change takes effect immediately and applies across projects. You can also ch
 
 Vim and Emacs take priority when a shortcut has two meanings. Press `Ctrl+Shift+P` to look up a command by name or by its current shortcut. For example, in Emacs, `Ctrl+S` searches and `Ctrl+X Ctrl+S` saves. You can also run **Save File** or **Refresh Files** from the palette.
 
-Movements, selections and edits apply at every cursor. Undo restores the whole edit. Searches and jumps take you to one destination. An explicit copy (`y` in Vim or `Alt+W` in Emacs) updates the system clipboard. Deletes and kills stay in QuEdit. When the number of cursors matches, each cursor gets its own text back. To paste from another app, run **Paste and Indent** or **Paste Without Reindenting**.
+Movements, selections and edits apply at every cursor. Undo restores the whole edit. Searches and jumps take you to one destination. An explicit copy (`y` in Vim or `Alt+W` in Emacs) updates the system clipboard. Deletes and kills stay in Quack. When the number of cursors matches, each cursor gets its own text back. To paste from another app, run **Paste and Indent** or **Paste Without Reindenting**.
 
 #### Vim
 
@@ -288,7 +288,7 @@ Press `Ctrl+Shift+P` and type part of a file path to switch to any open tab, inc
 | Switch Between Source and Test | Looks in the same folder for pairs such as `edit.go` and `edit_test.go`, `app.ts` and `app.spec.ts`, or `main.py` and `test_main.py`. |
 | Convert Indentation to Tabs / Spaces | Changes leading indentation on the current or selected lines using the current tab width. |
 | Filter Lines Containing / Excluding | Enter a query to preview up to 3,000 matching or nonmatching lines. Enter jumps to a line. Esc closes the preview. Neither changes the text. |
-| Copy Selection to New File / Move Selection to New File | Select one range and enter a new name in the same folder. QuEdit creates the file before changing the source. Undo in the source restores moved text and keeps the new file and its edits intact. Works locally and over SSH on filesystems supporting hard links. |
+| Copy Selection to New File / Move Selection to New File | Select one range and enter a new name in the same folder. Quack creates the file before changing the source. Undo in the source restores moved text and keeps the new file and its edits intact. Works locally and over SSH on filesystems supporting hard links. |
 | Show Unsaved Tabs | Filters the tab list to drafts and conflicts. Type a path to narrow the results. |
 | Open Git Changed File | Searches the latest local Git status by file path, including individual files in new folders. |
 | Toggle Git Changes in Tree | Shows only changed files and their parent folders. Toggle again to restore the full tree. |
@@ -297,7 +297,7 @@ Press `Ctrl+Shift+P` and type part of a file path to switch to any open tab, inc
 | Copy Original Git Lines | Copies removed lines from the open inline diff or the change at the cursor. The diff uses LF line endings. |
 | Trim Trailing Whitespace | Removes spaces and tabs from the ends of the selected lines or the current line. |
 | Select Inside Brackets | Selects the contents of a bracket pair at the cursor or the nearest enclosing pair. Uses the same textual matching as bracket jumps. |
-| Open Copied Location | Opens a project location from the clipboard, such as `cmd/qe/hex.go:127:5` or `image.png:0x40`. Alt+Left takes you back. |
+| Open Copied Location | Opens a project location from the clipboard, such as `cmd/quack/hex.go:127:5` or `image.png:0x40`. Alt+Left takes you back. |
 | Swap Selection Ends | Moves each cursor to the other end of its selection. |
 | Insert Line Above / Below | Adds an indented blank line without splitting the current line. |
 | Add Cursor Above / Below | Adds one cursor at the same display column where possible. |
@@ -313,7 +313,7 @@ Press `Ctrl+Shift+P` and type part of a file path to switch to any open tab, inc
 
 A large edit can pause the editor while it copies the text and again while it prepares the recovery log. Save normally to write the file to disk.
 
-The editor, file tree and search results scroll in pixels. QuEdit follows one axis at a time. Clear turns switch axes immediately. For small or mixed movements, a second sample confirms the turn and both samples count. A 120 ms pause starts a fresh gesture. Shift+wheel switches immediately to horizontal scrolling in the editor.
+The editor, file tree and search results scroll in pixels. Quack follows one axis at a time. Clear turns switch axes immediately. For small or mixed movements, a second sample confirms the turn and both samples count. A 120 ms pause starts a fresh gesture. Shift+wheel switches immediately to horizontal scrolling in the editor.
 
 Page Up and Page Down move one page from the caret with a one-row overlap, even if you’ve scrolled the caret out of view. If the new position is already visible, the view stays still. Hold Shift to extend the selection. Each press counts, even while the view is moving.
 
@@ -321,9 +321,9 @@ When the caret moves out of view, the editor scrolls smoothly to bring it back. 
 
 Click a scrollbar arrow to scroll smoothly by one row. Hold it for 400 ms to keep scrolling, then release the button or move off the arrow to stop.
 
-QuEdit uses XInput2 on X11 and the Windows Precision Touchpad APIs where available. On older Windows systems it uses Direct Manipulation. Some touchpad drivers send only wheel steps. If scrolling jumps, [check which input Windows sends](gui-testing.md#windows-touchpad).
+Quack uses XInput2 on X11 and the Windows Precision Touchpad APIs where available. On older Windows systems it uses Direct Manipulation. Some touchpad drivers send only wheel steps. If scrolling jumps, [check which input Windows sends](gui-testing.md#windows-touchpad).
 
-Horizontal scrolling uses the widest line in the document, even when that line is offscreen. For large files, QuEdit indexes the first 256 KiB immediately and the rest in the background. The horizontal range updates when indexing finishes and as you edit, undo or redo.
+Horizontal scrolling uses the widest line in the document, even when that line is offscreen. For large files, Quack indexes the first 256 KiB immediately and the rest in the background. The horizontal range updates when indexing finishes and as you edit, undo or redo.
 
 Drag the divider to resize the sidebar. A blue dot marks an unsaved tab.
 
@@ -333,7 +333,7 @@ Project search starts with case-sensitive literal text. Open text drafts take pr
 
 ### Language servers
 
-LSP is off by default. Put `qe-lsp` beside `qe` or on your `PATH`. Install the server you need separately. Use language servers only in trusted projects. Some servers run project build scripts or load plugins.
+LSP is off by default. Put `quack-lsp` beside `quack` or on your `PATH`. Install the server you need separately. Use language servers only in trusted projects. Some servers run project build scripts or load plugins.
 
 | Files | Server |
 | --- | --- |
@@ -343,23 +343,23 @@ LSP is off by default. Put `qe-lsp` beside `qe` or on your `PATH`. Install the s
 | Python | `pyright-langserver --stdio` |
 | C and C++ | `clangd` |
 
-For TypeScript 7 or later, QuEdit uses Node.js to run the project's own `node_modules/typescript/bin/tsc --lsp --stdio`. Open the folder containing `node_modules` as the project. Without that local installation, QuEdit looks for `typescript-language-server` and then `tsc` on `PATH`. The latter needs TypeScript 7 or later. Make sure Node.js and any external servers you use are on the editor's `PATH`, which can differ from your shell's when launched from the desktop.
+For TypeScript 7 or later, Quack uses Node.js to run the project's own `node_modules/typescript/bin/tsc --lsp --stdio`. Open the folder containing `node_modules` as the project. Without that local installation, Quack looks for `typescript-language-server` and then `tsc` on `PATH`. The latter needs TypeScript 7 or later. Make sure Node.js and any external servers you use are on the editor's `PATH`, which can differ from your shell's when launched from the desktop.
 
-Open a trusted local project folder, then choose **Enable LSP** in Settings or the command palette (`Ctrl+Shift+P`). While enabled, QuEdit automatically starts the helper and the language server when you open a supported file. Allow time for the server to index the project.
+Open a trusted local project folder, then choose **Enable LSP** in Settings or the command palette (`Ctrl+Shift+P`). While enabled, Quack automatically starts the helper and the language server when you open a supported file. Allow time for the server to index the project.
 
-**Semantic Highlighting** is on by default when LSP is enabled. QuEdit draws built-in colors immediately, then uses the server to refine the colors of types and function or method calls. In `array.map(light)`, `light` keeps its normal identifier color. In `light(color)`, it gets the function color. Function declarations keep their built-in highlighting.
+**Semantic Highlighting** is on by default when LSP is enabled. Quack draws built-in colors immediately, then uses the server to refine the colors of types and function or method calls. In `array.map(light)`, `light` keeps its normal identifier color. In `light(color)`, it gets the function color. Function declarations keep their built-in highlighting.
 
-QuEdit asks for visible lines after you pause. For servers that only color whole files, such as clangd, it reuses results while scrolling and requests incremental updates when available. If a file repeatedly takes too long to color, QuEdit refreshes it on save until the server responds quickly again. Files without server support keep their built-in highlighting.
+Quack asks for visible lines after you pause. For servers that only color whole files, such as clangd, it reuses results while scrolling and requests incremental updates when available. If a file repeatedly takes too long to color, Quack refreshes it on save until the server responds quickly again. Files without server support keep their built-in highlighting.
 
-Switch off **Semantic Highlighting** in Settings or run **Disable Semantic Highlighting** in the command palette to keep diagnostics, hover and navigation without the extra coloring. QuEdit remembers your choice when you restart or toggle LSP.
+Switch off **Semantic Highlighting** in Settings or run **Disable Semantic Highlighting** in the command palette to keep diagnostics, hover and navigation without the extra coloring. Quack remembers your choice when you restart or toggle LSP.
 
-Red squiggles mark errors and amber squiggles mark warnings. QuEdit shows a short message after the code where space permits. A `+N` count means there are more problems on that line. Hover over the message to see all of them, or over an underline to see that problem alongside any symbol documentation. Diagnostics update when you pause typing, even before you save.
+Red squiggles mark errors and amber squiggles mark warnings. Quack shows a short message after the code where space permits. A `+N` count means there are more problems on that line. Hover over the message to see all of them, or over an underline to see that problem alongside any symbol documentation. Diagnostics update when you pause typing, even before you save.
 
-Pause over a symbol to see type information and documentation without moving the caret. QuEdit renders Markdown and highlights signatures and code examples using the editor's syntax colors. Long panels have a scrollbar and use the editor's scrolling settings.
+Pause over a symbol to see type information and documentation without moving the caret. Quack renders Markdown and highlights signatures and code examples using the editor's syntax colors. Long panels have a scrollbar and use the editor's scrolling settings.
 
 Drag across text to copy the selection on release. To select beyond the visible lines, hold the pointer past the top or bottom edge. The farther you drag, the faster the panel scrolls. Double-click a word to copy it, or click the copy icon at the top right to copy everything. The icon briefly changes to a checkmark after copying. The clipboard receives the displayed text without Markdown formatting or extra line breaks from wrapping.
 
-Hover over an underlined link to preview its destination in the status bar. Click it to open it in your browser. For JavaScript and TypeScript, QuEdit adds an **MDN Reference** link for recognized standard built-ins such as `Array.map` and `Math.sin` when the server omits one. Press `Esc` to dismiss the panel.
+Hover over an underlined link to preview its destination in the status bar. Click it to open it in your browser. For JavaScript and TypeScript, Quack adds an **MDN Reference** link for recognized standard built-ins such as `Array.map` and `Math.sin` when the server omits one. Press `Esc` to dismiss the panel.
 
 Right-click a symbol or search for `LSP` in the palette to use these actions. Availability depends on the language server.
 
@@ -371,7 +371,7 @@ Right-click a symbol or search for `LSP` in the palette to use these actions. Av
 | Find References | `Shift+F12` |
 | Rename Symbol | `Ctrl+F2` |
 
-Choose a result to jump within the project and use `Alt+Left` to go back. For **Rename Symbol**, enter the new name and review the list of affected files. Choose a file to inspect its replacements. **Apply to drafts** changes all affected tabs together. Undo once per tab or use **Save All** to write the changes. QuEdit rejects renames that require file operations or edits outside the project.
+Choose a result to jump within the project and use `Alt+Left` to go back. For **Rename Symbol**, enter the new name and review the list of affected files. Choose a file to inspect its replacements. **Apply to drafts** changes all affected tabs together. Undo once per tab or use **Save All** to write the changes. Quack rejects renames that require file operations or edits outside the project.
 
 Requests include the active UTF-8 draft and related unsaved text drafts (up to 8 MiB each and 32 MiB total). Word completion stays local.
 
@@ -379,9 +379,9 @@ The helper keeps one server at a time and exits after five minutes without a req
 
 ### Symbols, snippets and macros
 
-Choose **Go to Symbol** or type `@` in Quick Open. Type part of a name, press Enter to jump, then Alt+Left to return. The list comes from the current draft. QuEdit recognizes common declarations in Go, JavaScript, TypeScript, JSX, TSX, Python and Rust, plus Markdown headings. Other languages use general patterns. Unusual syntax and multiline declarations can be missed.
+Choose **Go to Symbol** or type `@` in Quick Open. Type part of a name, press Enter to jump, then Alt+Left to return. The list comes from the current draft. Quack recognizes common declarations in Go, JavaScript, TypeScript, JSX, TSX, Python and Rust, plus Markdown headings. Other languages use general patterns. Unusual syntax and multiline declarations can be missed.
 
-Choose **Insert Snippet** to search built-in and custom templates. With one cursor, insert a template and type over the first field. Tab advances, Shift+Tab goes back, and Esc leaves the text in place. QuEdit uses the document’s indentation and line endings.
+Choose **Insert Snippet** to search built-in and custom templates. With one cursor, insert a template and type over the first field. Tab advances, Shift+Tab goes back, and Esc leaves the text in place. Quack uses the document’s indentation and line endings.
 
 To add a template, put `snippets.json` beside [settings.json](#settings). Use a file extension without a dot, or `*` for every language. Fields are visited in numeric order. `$0` sets the final cursor position. Use `\t` for each indentation level and `\n` for a line break.
 
@@ -403,9 +403,9 @@ Choose **Compare with Last Save** for the active file’s saved contents, **Comp
 
 ## Binary files
 
-QuEdit checks the first 8 KiB for binary data. The left column shows hex bytes, and the right column shows printable ASCII. Dim dots stand for nonprintable bytes. A literal period (`2E`) stays bright.
+Quack checks the first 8 KiB for binary data. The left column shows hex bytes, and the right column shows printable ASCII. Dim dots stand for nonprintable bytes. A literal period (`2E`) stays bright.
 
-Click **Open** at the right of the header to view the saved file in your desktop’s default app. Unsaved edits stay in QuEdit.
+Click **Open** at the right of the header to view the saved file in your desktop’s default app. Unsaved edits stay in Quack.
 
 Click a byte and type two hex digits, or click on the right and type printable characters. Tab switches columns. Each edit overwrites bytes in place and keeps the file length fixed. Escape cancels an unfinished hex pair. Undo, draft recovery and Save work in both columns.
 
@@ -419,13 +419,13 @@ Ctrl+F finds literal text across rows, including unsaved edits. Searching for `.
 
 Click the file path to copy its project-relative path, or click the line and column to jump to a line. The bar shows the buffer size, line count, selected characters, cursor count, indentation, encoding, line endings and file type as space allows.
 
-When Git is installed, QuEdit shows the current branch and the file's Git status, including staged and partly staged changes. The file tree and tabs mark modified files with **M**, untracked files with **U**, added files with **A**, renames with **R**, copies with **C**, deletions with **D** and conflicts with **!**. A colored dot on a folder summarizes changes inside it, including deleted paths. The file tree shows ignored files and folders in muted grey and other untracked entries in green. Tracked files keep their normal Git colors even when they match an ignore rule.
+When Git is installed, Quack shows the current branch and the file's Git status, including staged and partly staged changes. The file tree and tabs mark modified files with **M**, untracked files with **U**, added files with **A**, renames with **R**, copies with **C**, deletions with **D** and conflicts with **!**. A colored dot on a folder summarizes changes inside it, including deleted paths. The file tree shows ignored files and folders in muted grey and other untracked entries in green. Tracked files keep their normal Git colors even when they match an ignore rule.
 
 Click the **branch name** to browse [Git history](#browse-git-history). Click the **diff icon and file count beside it** or press **Ctrl+Shift+G** to open [Git Changes](#stage-and-commit-changes). The count includes each changed file once. Use **↑** and **↓** to preview files and **Enter** to focus the preview. Click the icon again or press **Esc** in the tree to restore the previous folders and scroll position.
 
 **F8** and **Shift+F8** visit the next and previous changed files with the filter on or off. In Git Changes they visit both sections, including deleted files. In the normal tree they skip missing files. Use **F7** and **Shift+F7** to step through changes within a file.
 
-The tree and status bar reflect files on disk. The dot on an editor tab marks unsaved edits. QuEdit checks Git in the background on open, after saving or renaming, when the window regains focus and periodically while editing. Press **Ctrl+R** to refresh immediately.
+The tree and status bar reflect files on disk. The dot on an editor tab marks unsaved edits. Quack checks Git in the background on open, after saving or renaming, when the window regains focus and periodically while editing. Press **Ctrl+R** to refresh immediately.
 
 Click **Tabs** or **Spaces** to select what Tab inserts and choose a width of 1–8 cells. The choice applies immediately to that file and stays with it across sessions. Changing the setting leaves existing text untouched. **Auto-detect** clears the override and checks the first 32 KiB of the current buffer, including any restored edits. Hard tabs default to four cells because their display width isn't stored in the file.
 
@@ -448,10 +448,10 @@ Click **Search history** above the graph. The search covers the current revision
 | `sidebar` | Text in a commit subject, message body or author name |
 | `author:"Alex Lee"` | Commits by a matching author |
 | `a3f19c` | Commit IDs starting with these characters |
-| `file:cmd/qe/scroll.go` | Commits touching this path, relative to the repository root |
+| `file:cmd/quack/scroll.go` | Commits touching this path, relative to the repository root |
 | `author:alex file:"old folder/file.go" scroll` | A combination of filters and text |
 
-Paths are literal, even when QuEdit has a subfolder open. You can search either name of a renamed file. To follow the file through earlier names, use **Git history** on the file itself.
+Paths are literal, even when Quack has a subfolder open. You can search either name of a renamed file. To follow the file through earlier names, use **Git history** on the file itself.
 
 ### Compare commits or branches
 
@@ -475,9 +475,9 @@ Right-click a file in the local file tree and choose **Git history**. The sideba
 
 Git comparisons open **Side by side** by default. In file history, the selected revision is read-only on the left and your editable draft is on the right. You can select text, **Find** and **Copy** in either pane. The panes scroll together and differences update as you type. Switching revisions keeps you near the same code. Use **F7** and **Shift+F7** to move between changes. Press **Esc** to return to the file tree.
 
-To compare two historical versions, right-click one revision and choose **Select for Comparison**, then right-click another and choose **Compare with Selected**. Both versions are read-only. QuEdit shows both paths if the file moved.
+To compare two historical versions, right-click one revision and choose **Select for Comparison**, then right-click another and choose **Compare with Selected**. Both versions are read-only. Quack shows both paths if the file moved.
 
-QuEdit remembers your last choice of **Side by side** or **Gutter view** across Git comparisons and restarts. The normal editor keeps its usual change markers. In file history's **Gutter view**, click a marker to see the corresponding lines from your draft.
+Quack remembers your last choice of **Side by side** or **Gutter view** across Git comparisons and restarts. The normal editor keeps its usual change markers. In file history's **Gutter view**, click a marker to see the corresponding lines from your draft.
 
 The minimap on the right marks changes across the file. In **Gutter view** it includes expanded changes. In **Side by side** it shows both versions in aligned columns. Click or drag the minimap to scroll without moving the caret or losing focus in the history list.
 
@@ -505,7 +505,7 @@ Open a local Git project and click the branch name for **History**, or press **C
 | **Push** | Review commits and the destination, then confirm publication. |
 | **More** | Manage local branches, remotes, tracking, publishing and remote deletion. |
 
-The counts use locally known commits. A dash means QuEdit cannot calculate a count yet. **Git auto-fetch** starts off. Enable it in Settings and set **Fetch interval** in minutes. The default is five minutes. Automatic fetches run while the project has focus. If a background fetch fails, check the connection and use a manual Fetch to retry.
+The counts use locally known commits. A dash means Quack cannot calculate a count yet. **Git auto-fetch** starts off. Enable it in Settings and set **Fetch interval** in minutes. The default is five minutes. Automatic fetches run while the project has focus. If a background fetch fails, check the connection and use a manual Fetch to retry.
 
 ### Manage branches
 
@@ -517,28 +517,28 @@ Deleting an unmerged branch can leave commits without a branch name. Review the 
 
 Use **More → Manage Remotes** to add, edit, rename or remove a remote. Removing a remote disconnects this repository from it. The server repository remains intact. Keep tokens and passwords out of URLs.
 
-Fetch the branches first. Use **Set Pull Upstream** to choose where updates come from. Use **Set Push Destination** to send work elsewhere. For example, pull from `upstream/main` and push to `origin/topic`. QuEdit stores the Push remote in Git's branch configuration and the destination branch in `branch.<name>.queditPushBranch`. Other clients may use a different Push branch.
+Fetch the branches first. Use **Set Pull Upstream** to choose where updates come from. Use **Set Push Destination** to send work elsewhere. For example, pull from `upstream/main` and push to `origin/topic`. Quack stores the Push remote in Git's branch configuration and the destination branch in `branch.<name>.quackPushBranch`. Other clients may use a different Push branch.
 
-For a new branch, choose **Publish Branch**, select the destination and choose whether to set an upstream. Confirm the outgoing preview. If another client updates the destination after review, fetch and compare again. **Force Push with Lease** can remove commits from the server branch. Review both sides and type the destination branch name. QuEdit checks the server against the exact commit you reviewed, even if a background fetch ran afterward.
+For a new branch, choose **Publish Branch**, select the destination and choose whether to set an upstream. Confirm the outgoing preview. If another client updates the destination after review, fetch and compare again. **Force Push with Lease** can remove commits from the server branch. Review both sides and type the destination branch name. Quack checks the server against the exact commit you reviewed, even if a background fetch ran afterward.
 
-Manual transfers use your Git credential helper and SSH agent. QuEdit can also ask for a username, token or key passphrase. Secret input is masked and excluded from project sessions. Use **Escape** to cancel a prompt. Verify new SSH hosts using your usual SSH client. If Push stops before confirmation, choose **More → Check Push** to read the server branch without resending the update. QuEdit compares it with the original and requested commits. Fetch the destination to refresh local counts and inspect its history. If publishing was interrupted, check the upstream setting too.
+Manual transfers use your Git credential helper and SSH agent. Quack can also ask for a username, token or key passphrase. Secret input is masked and excluded from project sessions. Use **Escape** to cancel a prompt. Verify new SSH hosts using your usual SSH client. If Push stops before confirmation, choose **More → Check Push** to read the server branch without resending the update. Quack compares it with the original and requested commits. Fetch the destination to refresh local counts and inspect its history. If publishing was interrupted, check the upstream setting too.
 
 ### Pull and protect local work
 
 Pull advances the branch immediately when a fast-forward is safe. Unrelated edits remain in place. When both sides have new commits, choose **Merge** to join the histories or **Rebase** to replay your local commits with new IDs. A clean merge commits automatically. Select **Review before committing merge** to inspect the staged result and edit the merge message first.
 
-**Stash & Pull** sets local work aside when needed. Choose whether to keep affected drafts unsaved or save them first. Save drafts over 64 MiB before stashing. Select the untracked files to include. QuEdit preselects paths the update would overwrite. An unchecked collision stops the update. Move any blocking ignored files yourself. If a second QuEdit window has unsaved work in the same working tree, protect that work there before retrying.
+**Stash & Pull** sets local work aside when needed. Choose whether to keep affected drafts unsaved or save them first. Save drafts over 64 MiB before stashing. Select the untracked files to include. Quack preselects paths the update would overwrite. An unchecked collision stops the update. Move any blocking ignored files yourself. If a second Quack window has unsaved work in the same working tree, protect that work there before retrying.
 
 ### Resolve and resume
 
-Choose **Resolve / Resume** in the sidebar. QuEdit lists conflicts across the repository. Files outside an open subfolder appear in the same window. Choose a file to see both sources above the editable result. **Use left**, **Use right** and **Both** replace a marked block. Edit the result directly or use **Next** to find another block.
+Choose **Resolve / Resume** in the sidebar. Quack lists conflicts across the repository. Files outside an open subfolder appear in the same window. Choose a file to see both sources above the editable result. **Use left**, **Use right** and **Both** replace a marked block. Edit the result directly or use **Next** to find another block.
 
 - **Save** writes a merge result without staging it. **Mark resolved** or **Ctrl+Enter** saves and stages it. **Back** preserves unfinished work.
 - Choose a whole version for a binary file, accept a deletion or keep the edited file. For a conflicting rename, choose the destination or keep both paths. Resolve submodule revisions externally and refresh.
 - Choose **Continue** after resolving every file. The sidebar shows which rebase step is active. A later commit may need another decision. **Abort** abandons the current integration and its conflict resolutions.
-- After integration or abort, QuEdit restores staged changes, saved edits and unsaved drafts separately. A file can need more than one decision. If an incoming tracked file occupies a stashed untracked path, restore your copy beside it or merge the text as an unstaged edit.
+- After integration or abort, Quack restores staged changes, saved edits and unsaved drafts separately. A file can need more than one decision. If an incoming tracked file occupies a stashed untracked path, restore your copy beside it or merge the text as an unstaged edit.
 
-After closing the editor, reopen the same project and use the sidebar to resume. QuEdit checks the operation against Git. It stores the original file versions and unfinished results privately under `qe/git-sync` in the [state directory](#drafts-and-recovery). Recovery files can contain source text and unsaved edits. If you finished the merge or rebase in a terminal, use **Save a copy** to keep an unfinished result before restoring local work. If a restored file or staged version has changed since the last checkpoint, QuEdit stops. Keep the backup and stash while reviewing those changes. If you made a newer stash during the operation, QuEdit leaves both stashes in place. A conflict during restoration can occur after the branch has already updated. Resume the local work instead of repeating Pull.
+After closing the editor, reopen the same project and use the sidebar to resume. Quack checks the operation against Git. It stores the original file versions and unfinished results privately under `quack/git-sync` in the [state directory](#drafts-and-recovery). Recovery files can contain source text and unsaved edits. If you finished the merge or rebase in a terminal, use **Save a copy** to keep an unfinished result before restoring local work. If a restored file or staged version has changed since the last checkpoint, Quack stops. Keep the backup and stash while reviewing those changes. If you made a newer stash during the operation, Quack leaves both stashes in place. A conflict during restoration can occur after the branch has already updated. Resume the local work instead of repeating Pull.
 
 ## Stage and commit changes
 
@@ -553,7 +553,7 @@ A partly staged file appears in both sections. For example, if the last commit h
 
 - Right-click a file in the sidebar and choose **Stage File** or **Unstage File**. Use these actions for binary files or files beyond the text preview limits.
 - Select changed lines and right-click **Stage Selection** or **Unstage Selection**. **Ctrl+click** combines separate red and green lines across the panes. For a replacement, include both the old lines to remove and the new lines to add. Selecting only a green line keeps the old text.
-- If the file has unsaved edits, QuEdit asks before saving the whole file. Only the chosen changes enter the staging area. Restoring a block edits the draft without saving or staging it.
+- If the file has unsaved edits, Quack asks before saving the whole file. Only the chosen changes enter the staging area. Restoring a block edits the draft without saving or staging it.
 - In **Gutter view**, click a marker in the working file to see removed lines. Drag over the red lines to select individual deletions, or right-click a deletion marker and choose **Stage Deletion**.
 
 Type a message at the bottom of the tree. **Enter** adds a line. Click the **✓** button or press **Ctrl+Enter** in the message field to commit the staged changes. If Git rejects the commit, the message stays in the field.
@@ -566,23 +566,23 @@ Click a marker to see that change inline. Red rows show the old text and green r
 
 Choose **Restore from Last Commit** or **Restore from Staged** in the palette, or click **Restore HEAD** or **Restore staged** in the expanded header. This replaces one change in the draft. The saved file and staging area stay untouched. Undo reverses the restore. If the staged version has multiple changes in that range, close the header and put the cursor on the one to restore.
 
-QuEdit runs comparisons in the background. For tracked files larger than 32 MiB, save to refresh the gutter. QuEdit skips previews with more than 32 MiB of removed text or 250,000 changes.
+Quack runs comparisons in the background. For tracked files larger than 32 MiB, save to refresh the gutter. Quack skips previews with more than 32 MiB of removed text or 250,000 changes.
 
 ## Settings
 
 **[Keyboard mode](#keyboard-mode)** switches between Regular, Vim and Emacs.
 
-Click the gear beside Minimize or press `Ctrl+,` to open Settings. Pick QuEdit, Monokai, Nord or Daylight and preview the font, size and line height. You can also toggle line numbers and the current line highlight. Press `Esc` or click **Back to editor** to resume editing.
+Click the gear beside Minimize or press `Ctrl+,` to open Settings. Pick Quack, Monokai, Nord or Daylight and preview the font, size and line height. You can also toggle line numbers and the current line highlight. Press `Esc` or click **Back to editor** to resume editing.
 
 **[Enable LSP](#language-servers)** checks supported files for errors and warnings, shows details on hover and adds navigation and rename actions to the right-click menu. It’s off by default.
 
 **[Semantic Highlighting](#language-servers)** lets the active language server refine the colors of functions, methods and types. It defaults to on and has no effect while LSP is off.
 
-**Indent guides** draw a vertical line for each indentation level using the file's tab size. They follow spaces and tabs and continue across short gaps. QuEdit estimates nesting from whitespace and looks at most eight lines and 512 bytes in either direction to bridge empty lines.
+**Indent guides** draw a vertical line for each indentation level using the file's tab size. They follow spaces and tabs and continue across short gaps. Quack estimates nesting from whitespace and looks at most eight lines and 512 bytes in either direction to bridge empty lines.
 
 **Minimap** shows an overview of the file and its Git changes along the right edge. Click to jump or drag the highlighted area to scroll without moving the caret. It's on by default. The editor shows a scrollbar instead when the minimap is off or the window gets too narrow. Adjust **Minimap width** from 64 to 176 pixels in Settings.
 
-QuEdit samples up to 1,024 lines and the first 100 columns of each line in the background. Colors are approximate. Scrolling reuses the cached overview.
+Quack samples up to 1,024 lines and the first 100 columns of each line in the background. Colors are approximate. Scrolling reuses the cached overview.
 
 **Smooth caret blinking** fades the 1.5 px text caret in and out over a 1.2 second cycle. Turn it off for a sharp blink. In either mode, the caret stays visible while you type or scroll and rests fully visible after 10 seconds of inactivity.
 
@@ -590,7 +590,7 @@ QuEdit samples up to 1,024 lines and the first 100 columns of each line in the b
 
 **Smooth factor** sets how quickly the view reaches its target. Lower values ease in more gradually. The default is **0.30**. Set it to **1.00** for immediate movement at your chosen speed.
 
-**Adaptive power** appears after QuEdit receives whole wheel steps. At **1.00**, the first step moves at 0.10× speed. Steps 30 ms apart move at normal speed. Quicker swipes can reach 3×. Higher powers make the difference between slow and fast swipes more pronounced. Set power to **0.00** for fixed speed. Fractional wheel input and native pixel gestures bypass this adjustment automatically.
+**Adaptive power** appears after Quack receives whole wheel steps. At **1.00**, the first step moves at 0.10× speed. Steps 30 ms apart move at normal speed. Quicker swipes can reach 3×. Higher powers make the difference between slow and fast swipes more pronounced. Set power to **0.00** for fixed speed. Fractional wheel input and native pixel gestures bypass this adjustment automatically.
 
 Drag a slider or use the minus and plus buttons for 0.01 increments. Speed ranges from 0 to 10, smoothing from 0.01 to 1 and power from 0 to 2.
 
@@ -598,13 +598,13 @@ Drag a slider or use the minus and plus buttons for 0.01 increments. Speed range
 
 **Scroll past last line** lets you scroll until the last line sits at the top of the editor. It's on by default. Turn it off to stop when the last line reaches the bottom of the window.
 
-**Font size** applies to code, tab titles, the file tree, search results and every text field. Buttons and menus stay compact. **Line height** and project zoom affect only the code. Changes apply immediately and are saved across projects in `qe/settings.json` under the system config folder (usually `~/.config` on Linux and the BSDs, `~/Library/Application Support` on macOS and `%AppData%` on Windows). Set `XDG_CONFIG_HOME` to an absolute path to override it. **Reset defaults** restores QuEdit's original appearance and scrolling. Code zoom is saved separately per project until the default size changes. `Ctrl+0` returns to the configured size.
+**Font size** applies to code, tab titles, the file tree, search results and every text field. Buttons and menus stay compact. **Line height** and project zoom affect only the code. Changes apply immediately and are saved across projects in `quack/settings.json` under the system config folder (usually `~/.config` on Linux and the BSDs, `~/Library/Application Support` on macOS and `%AppData%` on Windows). Set `XDG_CONFIG_HOME` to an absolute path to override it. **Reset defaults** restores Quack's original appearance and scrolling. Code zoom is saved separately per project until the default size changes. `Ctrl+0` returns to the configured size.
 
 ## Scaling and fonts
 
-QuEdit uses the desktop's Xft DPI on X11, including GNOME text scaling. It also accounts for the ratio between SDL window units and OpenGL pixels. Glyphs are rasterized at the target resolution. Restart after changing desktop DPI, or set a scale for one launch with `QE_SCALE=1.5 ./qe .`.
+Quack uses the desktop's Xft DPI on X11, including GNOME text scaling. It also accounts for the ratio between SDL window units and OpenGL pixels. Glyphs are rasterized at the target resolution. Restart after changing desktop DPI, or set a scale for one launch with `QUACK_SCALE=1.5 ./quack .`.
 
-QuEdit uses system fonts. Settings lists installed monospace fonts from system font folders on macOS and Windows or via `fc-list` on Linux and the BSDs. A saved font takes precedence. On Linux and the BSDs, **Default** tries `QE_FONT`, the older `QC_FONT`, JetBrains Mono in your user font directory, Fira Code, DejaVu Sans Mono and finally the Fontconfig monospace match. Set `QE_FONT` to a monospace TTF file if your font lives elsewhere. Older Go Mono selections use an installed copy or fall back to **Default**. The interface uses DejaVu Sans, the system sans-serif match or the editor font.
+Quack uses system fonts. Settings lists installed monospace fonts from system font folders on macOS and Windows or via `fc-list` on Linux and the BSDs. A saved font takes precedence. On Linux and the BSDs, **Default** tries `QUACK_FONT`, earlier font overrides, JetBrains Mono in your user font directory, Fira Code, DejaVu Sans Mono and finally the Fontconfig monospace match. Set `QUACK_FONT` to a monospace TTF file if your font lives elsewhere. Older Go Mono selections use an installed copy or fall back to **Default**. The interface uses DejaVu Sans, the system sans-serif match or the editor font.
 
 **Code ligatures** lets fonts such as JetBrains Mono and Fira Code draw operators like `->`, `=>` and `!=` as joined symbols. You can still select and edit each character. Turn this off in Settings to see the individual characters.
 
@@ -612,7 +612,7 @@ Install **Noto Color Emoji** for color emoji in code, tabs, search and the file 
 
 ## Syntax highlighting
 
-QuEdit detects the language when you open or rename a file. Check the status bar to see what it picked. QuEdit covers the languages in the [2026 Stack Overflow Developer Survey](https://survey.stackoverflow.co/2026/technology/data) with lightweight rules for keywords, types, literals, comments and calls.
+Quack detects the language when you open or rename a file. Check the status bar to see what it picked. Quack covers the languages in the [2026 Stack Overflow Developer Survey](https://survey.stackoverflow.co/2026/technology/data) with lightweight rules for keywords, types, literals, comments and calls.
 
 | Area | Languages and formats |
 | --- | --- |
@@ -624,23 +624,23 @@ QuEdit detects the language when you open or rename a file. Check the status bar
 | Other languages | Clojure, COBOL, Elixir, Elm, Erlang, Gleam, Haskell, Lisp, OCaml, Prolog, Solidity, GLSL |
 | Configuration | JSON, YAML, TOML, Dockerfile, Makefile |
 
-Scripts without a recognized extension can use a shebang such as `#!/usr/bin/env python3`. MicroPython uses Python rules. For ambiguous extensions, QuEdit checks the first 512 bytes for Objective-C markers in `.m` files and Prolog rules in `.pl` files. The defaults are MATLAB and Perl.
+Scripts without a recognized extension can use a shebang such as `#!/usr/bin/env python3`. MicroPython uses Python rules. For ambiguous extensions, Quack checks the first 512 bytes for Objective-C markers in `.m` files and Prolog rules in `.pl` files. The defaults are MATLAB and Perl.
 
 HTML and SVG support embedded CSS and JavaScript. Markdown highlights headings, lists, emphasis, links and code. Give a fenced block a language tag such as `rust`, `go`, `python`, `cpp`, `c#`, `swift` or `tsx` to highlight the code inside.
 
-Highlighting is approximate. QuEdit looks back at most 8 KiB for context, so a jump into a long comment or code block can miss its opening marker. Lines over 1 KiB are highlighted near the visible columns only. Unknown file types keep general code highlighting.
+Highlighting is approximate. Quack looks back at most 8 KiB for context, so a jump into a long comment or code block can miss its opening marker. Lines over 1 KiB are highlighted near the visible columns only. Unknown file types keep general code highlighting.
 
 ## Drafts and recovery
 
-Project state lives under `$XDG_STATE_HOME/qe` (by default `~/.local/state/qe`). It contains tab paths, selections, scroll positions, expanded folders and a compact record of outstanding edits. It can contain private code. QuEdit checkpoints edits periodically and writes the session again on normal exit.
+Project state lives under `$XDG_STATE_HOME/quack` (by default `~/.local/state/quack`). It contains tab paths, selections, scroll positions, expanded folders and a compact record of outstanding edits. It can contain private code. Quack checkpoints edits periodically and writes the session again on normal exit.
 
-QuEdit reads existing QC settings until you save new preferences. Previously opened projects keep their state and lock under `$XDG_STATE_HOME/qc` so their drafts stay available.
+Quack reads existing settings and reuses earlier project folders so your drafts and session locks stay available after an upgrade.
 
-When an original changes, QuEdit tries to relocate each edit using the surrounding text. Ambiguous changes stay in the log and block saving that file. Review them with Ctrl+Shift+R. You can copy the inserted text, insert it at the current selection or discard that pending change.
+When an original changes, Quack tries to relocate each edit using the surrounding text. Ambiguous changes stay in the log and block saving that file. Review them with Ctrl+Shift+R. You can copy the inserted text, insert it at the current selection or discard that pending change.
 
 If a file moves or disappears, its tab title turns red with a strikethrough. The draft log cannot restore an entire deleted original. Restore the file at its old path and press `Ctrl+R` to refresh the tab.
 
-Save writes to a temporary file in the same directory, flushes it and replaces the original after checking for external changes. This requires free space for the new contents. Replacement preserves ordinary permission bits but can break hard links and does not preserve extended attributes. File writes run in the background. Edits made during a save stay in the draft until the next save. QuEdit waits for outstanding writes when you quit.
+Save writes to a temporary file in the same directory, flushes it and replaces the original after checking for external changes. This requires free space for the new contents. Replacement preserves ordinary permission bits but can break hard links and does not preserve extended attributes. File writes run in the background. Edits made during a save stay in the draft until the next save. Quack waits for outstanding writes when you quit.
 
 ## Verification
 
@@ -649,21 +649,21 @@ Run `make test` for race-checked unit and integration tests plus Go vet.
 To measure editing with 1, 128, 129, 1,000, 10,000 and 50,000 cursors, run the following command. It reports splitting, typing, Undo, looking up cursors for 40 visible rows and reopening a draft in microseconds. The viewport measurement excludes drawing. Bytes allocated cover the entire workflow.
 
 ```sh
-go test ./cmd/qe -run '^$' -bench '^BenchmarkCursorWorkflow$' -benchmem -benchtime=5x
+go test ./cmd/quack -run '^$' -bench '^BenchmarkCursorWorkflow$' -benchmem -benchtime=5x
 ```
 
 The optional GPU test creates a visible fullscreen window. It needs a hardware-accelerated desktop and approximately 1 GiB of scratch space on a filesystem that supports sparse files. The project includes 10,000 small files, a normal source file, seven million lines of code, a separate single-line file and a sparse 5 GiB binary.
 
 ```sh
 scratch=$(mktemp -d)
-QE_GENERATE_FIXTURE="$scratch/project" go test ./cmd/qe -run '^TestGenerateFixture$' -count=1
-QE_BENCH="$scratch/project" go test ./cmd/qe -run '^TestGPU$' -count=1 -v
+QUACK_GENERATE_FIXTURE="$scratch/project" go test ./cmd/quack -run '^TestGenerateFixture$' -count=1
+QUACK_BENCH="$scratch/project" go test ./cmd/quack -run '^TestGPU$' -count=1 -v
 ```
 
 The benchmark reports startup and click-to-view times through buffer swap. It scrolls, types and undoes edits during indexing, then measures 20 keystrokes and 180 scrolling frames during project search for each file. A zero overlap count means no background indexing was observed. Slow frames exceed 25 ms. Resident memory is measured on Linux. Check the renderer name to distinguish hardware from software rendering. The benchmark leaves the generated project in the scratch directory for repeat runs.
 
 ## Releases
 
-Linux and BSD archives include a `quedit/share` tree for packagers. Install it under the same prefix as `bin/qe` so the desktop can find `qe.desktop` and the hicolor SVG and PNG icons. The packaged launcher runs `qe` from the desktop’s `PATH`. Windows builds embed a multi-size icon in `qe.exe` for Explorer and shortcuts. The macOS bundle includes the layered icon and a legacy `.icns` file.
+Linux and BSD archives include a `quack/share` tree for packagers. Install it under the same prefix as `bin/quack` so the desktop can find `quack.desktop` and the hicolor SVG and PNG icons. The packaged launcher runs `quack` from the desktop’s `PATH`. Windows builds embed a multi-size icon in `quack.exe` for Explorer and shortcuts. The macOS bundle includes the layered icon and a legacy `.icns` file.
 
 The [build workflow](../.github/workflows/release.yml) runs the Linux test suite on x86-64 and ARM64 for pull requests and pushes to `main`. A version tag such as `v0.9.0` builds native archives for Linux, macOS, Windows, FreeBSD, NetBSD and OpenBSD. The [desktop tests](gui-testing.md) check the unpacked applications and report any limits on native input or capture. The workflow collects all eleven archives and their SHA-256 checksums in a draft release. Review the results, check the downloads and edit the notes before publishing.

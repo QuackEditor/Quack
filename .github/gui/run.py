@@ -16,23 +16,23 @@ OUT = Path("evidence")
 OUT.mkdir(exist_ok=True)
 target = sys.argv[1]
 system = target.split("-")[0]
-archive, = Path("dist").glob("quedit-" + target + ".*")
+archive, = Path("dist").glob("quack-" + target + ".*")
 digest = hashlib.sha256(archive.read_bytes()).hexdigest()
 (OUT/"SHA256SUMS").write_text(f"{digest}  {archive.name}\n")
 stage = Path("unpacked")
 stage.mkdir()
 if system == "darwin":
     sp.check_call(["ditto", "-xk", archive, stage])
-    exe = stage/"QuEdit.app/Contents/MacOS/qe"
-    sp.check_call(["codesign", "--verify", "--deep", "--strict", stage/"QuEdit.app"])
+    exe = stage/"Quack.app/Contents/MacOS/quack"
+    sp.check_call(["codesign", "--verify", "--deep", "--strict", stage/"Quack.app"])
     sp.check_call(["swiftc", HERE/"mac.swift", "-o", "mac-input"])
 elif system == "windows":
     shutil.unpack_archive(archive, stage)
-    exe = stage/"quedit/qe.exe"
+    exe = stage/"quack/quack.exe"
 else:
     with tarfile.open(archive) as tar:
         tar.extractall(stage, filter="data")
-    exe = stage/"quedit/qe"
+    exe = stage/"quack/quack"
 
 # Never launch a binary for a different CPU via a transparent emulator.
 info = sp.check_output(["go", "version", "-m", exe], text=True)
@@ -54,7 +54,7 @@ elif system == "darwin":
 
 version = sp.check_output([exe, "-version"], env=env, timeout=30, text=True).strip()
 print("Package version:", version, flush=True)
-if os.getenv("QE_VERSION") and version != "QuEdit " + os.environ["QE_VERSION"]:
+if os.getenv("QUACK_VERSION") and version != "Quack " + os.environ["QUACK_VERSION"]:
     raise ValueError(f"Incorrect package version: {version!r}")
 (OUT / "version.txt").write_text(version + "\n")
 
@@ -77,7 +77,7 @@ native = OUT / "native/result.json"
 if code == 2 and native.exists() and json.loads(native.read_text())["status"] == "blocked":
     print("::warning::Partial coverage. Running internal diagnostics.", flush=True)
     diagnostic = exe.with_name("diagnostic"+exe.suffix)
-    sp.check_call(["go", "build", "-tags", "qediag", "-o", diagnostic, "./cmd/qe"])
+    sp.check_call(["go", "build", "-tags", "quackdiag", "-o", diagnostic, "./cmd/quack"])
     if system == "darwin":
         env["DYLD_LIBRARY_PATH"] = str(Path(".mac-deps/lib").resolve())
     code = sp.call([sys.executable, HERE/"suite.py", "--internal", diagnostic, OUT/"internal"], env=env, timeout=220)

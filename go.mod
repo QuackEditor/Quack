@@ -1,4 +1,4 @@
-module qe
+module github.com/QuackEditor/Quack
 
 go 1.21
 

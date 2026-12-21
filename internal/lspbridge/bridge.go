@@ -1,5 +1,5 @@
 // Package lspbridge describes the line-delimited JSON exchanged between
-// qe and qe-lsp. Names are relative to the project, the helper's cwd.
+// quack and quack-lsp. Names are relative to the project, the helper's cwd.
 package lspbridge
 
 import (

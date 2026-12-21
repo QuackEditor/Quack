@@ -1,0 +1,340 @@
+package main
+
+import "time"
+
+const (
+	logoWidth       = 50
+	fullSearchWidth = 210
+)
+
+type frameStyle uint8
+
+const (
+	systemFrame frameStyle = iota // SDL fallback with separate system decorations
+	customFrame
+	macFrame // AppKit controls over the left side of the tab row
+)
+
+func (a *app) frameStyle() frameStyle {
+	if a.painter == nil || a.win == nil {
+		return systemFrame
+	}
+	return a.win.style
+}
+
+func (a *app) logoArea() box {
+	x := 0
+	if a.frameStyle() == macFrame {
+		x = a.w - logoWidth
+	}
+	return box{x, 0, logoWidth, a.barHeight()}
+}
+
+func (a *app) drawLogo() {
+	b := a.logoArea()
+	duck, divider := iconDuck, b.w-1
+	if a.frameStyle() == macFrame {
+		duck, divider = iconMacDuck, b.x
+	}
+	a.logo(duck, b.x+b.w/2, b.h/2)
+	a.fill(divider, 11, 1, b.h-22, a.border)
+}
+
+func (a *app) titleInset() int {
+	if a.frameStyle() == macFrame {
+		// Native controls use points even when QUACK_SCALE changes.
+		return a.win.layoutScale.logical(90)
+	}
+	return logoWidth
+}
+
+func (a *app) backBox() box {
+	return box{a.titleInset(), 0, 155, a.barHeight()}
+}
+
+func (a *app) searchRow() box {
+	if a.frameStyle() == macFrame {
+		return box{0, a.barHeight(), a.Width, max(36, a.fieldLine()+6)}
+	}
+	return box{logoWidth, 0, a.Width - logoWidth, a.barHeight()}
+}
+
+func (a *app) showSearchIcon() bool {
+	return a.frameStyle() == macFrame || a.Width >= fullSearchWidth
+}
+
+// Keep room for the query on narrow sidebars. Mouse selection and
+// drawing must use the same text origin, including inputBox's inset.
+func (a *app) searchBox() box {
+	row := a.searchRow()
+	left := row.x + 34
+	if !a.showSearchIcon() {
+		left = row.x + 11
+	}
+	right := a.Width - 10
+	if a.searchMode() {
+		right = a.Width - 32
+	}
+	return box{left, row.y, right - left, row.h}
+}
+
+func (a *app) clearBox() box {
+	if !a.searchMode() {
+		return box{}
+	}
+	row := a.searchRow()
+	return box{a.Width - 32, row.y, 32 - splitGrab, row.h}
+}
+
+// While a popup owns clicks, the controls behind it should not highlight.
+func (a *app) popupOpen() bool {
+	if a.settings != nil {
+		return a.settings.open || a.treeMenu != nil
+	}
+	return a.treeMenu != nil || a.picker != nil || a.status.menu || a.naming != nil || a.gotoOpen()
+}
+
+// Handle logo drags ourselves so SDL also delivers right and middle clicks.
+func (a *app) setDragArea(area box) {
+	var side, arrow box
+	if a.frameStyle() == macFrame && a.settings == nil {
+		left := a.titleInset()
+		side = box{left, 0, max(0, a.Width-left-splitGrab), area.h}
+	}
+	if a.popupOpen() {
+		area, side = box{}, box{}
+	}
+	if a.settings != nil && a.pageScroll().limit() > 0 {
+		// Keep the Settings arrow clickable inside the diagonal grip.
+		// The outer three pixels still resize the window.
+		arrow = box{a.w - scrollW, a.h - scrollArrowH, scrollW - 3, scrollArrowH - 3}
+	}
+	a.win.setFrameAreas(area, side, arrow)
+}
+
+func (a *app) logoMouse(e event) {
+	distance := max(abs(e.x-a.logoX), abs(e.y-a.logoY))
+	switch e.kind {
+	case evMouse:
+		if a.drag == "logo" {
+			if distance >= 4 {
+				a.drag = ""
+			}
+			return
+		}
+		if distance > 0 && a.win.moveWithPointer(a.logoX, a.logoY) {
+			// The window manager takes the release as well.
+			a.drag = ""
+		}
+	case evUp:
+		if e.button != a.dragButton {
+			return
+		}
+		if a.drag == "logo" && distance < 4 && a.logoArea().has(e.x, e.y) && !a.popupOpen() && !a.confirming() {
+			a.newWindow = true
+		}
+		a.drag = ""
+	}
+}
+
+type barButton int
+
+const (
+	noButton barButton = iota
+	saveButton
+	saveAllButton
+	settingsButton
+	minimizeButton
+	maximizeButton
+	closeButton
+	buttonCount
+)
+
+type barLayout struct {
+	buttons [buttonCount]box
+	drag    box
+}
+
+// Lay out actions from the right. Keep a grip even when the tabs overflow.
+func layoutBar(width, sidebar, bar int, dirty bool, style frameStyle) (barLayout, int) {
+	var b barLayout
+	end := width
+	add := func(id barButton, w int) {
+		end -= w
+		b.buttons[id] = box{end, 0, w, bar}
+	}
+	size := clamp((width-sidebar-188)/4, 28, 40)
+	if style == macFrame {
+		end -= logoWidth
+	} else if style == customFrame {
+		add(closeButton, size)
+		add(maximizeButton, size)
+		add(minimizeButton, size)
+	}
+	add(settingsButton, size)
+	if dirty {
+		add(saveAllButton, size)
+		add(saveButton, size)
+	}
+	grip := 0
+	if style != systemFrame {
+		grip = min(44, max(24, end-sidebar-96))
+	}
+	b.drag = box{end - grip, 0, grip, bar}
+	return b, max(0, end-sidebar-grip)
+}
+
+func (b barLayout) hit(x, y int) barButton {
+	for id, area := range b.buttons {
+		if area.has(x, y) {
+			return barButton(id)
+		}
+	}
+	return noButton
+}
+
+func (a *app) drawButtons() {
+	topBar := a.barHeight()
+	if a.welcome == nil {
+		a.drawLogo()
+	}
+	hover := noButton
+	for id, b := range a.strip.buttons {
+		if b.w == 0 {
+			continue
+		}
+		button := barButton(id)
+		x := b.x + b.w/2
+		color := a.dim
+		over := a.tabRow.drag == nil && a.drag == "" && !a.popupOpen() && b.has(a.mx, a.my) && (!a.confirming() || button >= minimizeButton)
+		save := button == saveButton || button == saveAllButton
+		if save && over && a.focused && a.pressed == noButton {
+			hover = button
+		}
+		if over {
+			fill := a.hover
+			color = a.fg
+			if a.pressed == button {
+				fill = a.active
+			}
+			if button == closeButton {
+				fill, color = 0xc13e50, 0xffffff
+				if a.pressed == button {
+					fill = 0x9c3040
+				}
+			}
+			if save {
+				a.rounded(box{b.x + 2, topBar/2 - 14, b.w - 4, 28}, 5, fill)
+			} else {
+				a.fill(b.x, b.y, b.w, b.h, fill)
+			}
+		} else if button == settingsButton && a.settings != nil {
+			color = a.blue
+		}
+		switch button {
+		case saveButton:
+			a.icon(iconSave, x, topBar/2, color)
+		case saveAllButton:
+			a.icon(iconSaveAll, x, topBar/2, color)
+		case settingsButton:
+			a.icon(iconGear, x, topBar/2, color)
+		case minimizeButton:
+			a.icon(iconMinimize, x, topBar/2, color)
+		case maximizeButton:
+			icon := iconMaximize
+			if a.win.maximized() {
+				icon = iconRestore
+			}
+			a.icon(icon, x, topBar/2, color)
+		case closeButton:
+			a.icon(iconClose, x, topBar/2, color)
+		}
+	}
+	a.saveHover = hover
+}
+
+func (a *app) drawButtonHint() {
+	label, shortcut := "", ""
+	var commit *historyCommit
+	button := a.strip.buttons[a.saveHover]
+	y := a.barHeight() + 4
+	switch {
+	case a.saveHover == saveButton:
+		label, shortcut = "Save", "Ctrl+S"
+	case a.saveHover == saveAllButton:
+		label, shortcut = "Save all", "Ctrl+Shift+S"
+	case a.gitView != nil && a.settings == nil && a.sidebarResults() == nil && a.focused && !a.popupOpen() && !a.confirming() && a.commitLayout().button.has(a.mx, a.my):
+		label, shortcut = "Commit staged changes", "Ctrl+Enter"
+		button = a.commitLayout().button
+		y = button.y - 34
+		if a.git.conflicts {
+			label, shortcut = "Resolve conflicts before committing", ""
+		}
+	case a.hoverStatusButton(a.status.keyboard):
+		label, shortcut = "Keyboard mode · "+a.prefs.KeyboardMode, "Ctrl+Shift+M"
+		button = a.status.keyboard
+		y = button.y - 34
+	case a.hoverStatusButton(a.status.branch):
+		label = "Show Git history"
+		if a.history != nil {
+			label = "Show all files"
+		}
+		button = a.status.branch
+		y = button.y - 34
+	case a.hoverStatusButton(a.status.git):
+		label, shortcut = "Show Git changes", "Ctrl+Shift+G"
+		if a.gitView != nil {
+			label = "Show all files"
+		}
+		button = a.status.git
+		y = button.y - 34
+	case a.history != nil && a.focused && !a.popupOpen() && a.dialog == "" && a.drag == "":
+		if i := a.historyAt(a.mx, a.my); i >= 0 {
+			commit = &a.history.rows[i]
+			label = commit.id
+		}
+	}
+	// Arm one repaint on entry. Moving within a button keeps its deadline.
+	if label != a.buttonHint {
+		a.buttonHint, a.buttonHintAt = label, time.Time{}
+		if label != "" {
+			a.buttonHintAt = time.Now().Add(400 * time.Millisecond)
+		}
+	}
+	if label == "" || !a.buttonHintAt.IsZero() {
+		return
+	}
+	if commit != nil {
+		a.historyHint(commit)
+		return
+	}
+	shortcut = profileShortcut(a.prefs.KeyboardMode, shortcut)
+	w := a.width(&a.small, label) + a.width(&a.small, shortcut) + 42
+	x := clamp(button.x+button.w/2-w/2, 8, a.w-w-8)
+	a.panel(box{x, y, w, 30}, 7)
+	a.note(x+10, y+19, label, a.fg)
+	if shortcut != "" {
+		a.keycap(x+w-8, y+15, shortcut, a.dim)
+	}
+}
+
+func (a *app) releaseButton(x, y int) {
+	id := a.pressed
+	a.pressed = noButton
+	a.paint = true
+	if id != a.strip.hit(x, y) {
+		return
+	}
+	switch id {
+	case settingsButton:
+		a.toggleSettings()
+	case minimizeButton:
+		a.win.minimize()
+	case maximizeButton:
+		a.win.toggleMaximize()
+	case closeButton:
+		a.quit = true
+	case saveButton, saveAllButton:
+		a.saveFiles(id == saveAllButton)
+	}
+}

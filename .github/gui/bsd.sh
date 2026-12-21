@@ -13,7 +13,7 @@ case $(uname -s) in
 esac
 target=$(go env GOOS)-$(go env GOARCH)
 case "$target" in
-    *-arm64) export QE_EMULATED=1 GOCACHE="$PWD/.go-cache" ;;
+    *-arm64) export QUACK_EMULATED=1 GOCACHE="$PWD/.go-cache" ;;
 esac
 export GOFLAGS=-trimpath
 if [ "$1" = build ]; then
@@ -26,12 +26,12 @@ fi
 test "$1" = desktop
 "$python" -c 'from PIL import Image,ImageGrab; print(Image.core.HAVE_XCB)'
 mkdir -p evidence
-# Keep the display alive between glxinfo, QuEdit and the restart check.
+# Keep the display alive between glxinfo, Quack and the restart check.
 # SDL's offscreen fallback can draw a frame without creating an X11 window.
-export DISPLAY=:77 SDL_VIDEODRIVER=x11 LIBGL_ALWAYS_SOFTWARE=1 QE_X11_TESTS=1
+export DISPLAY=:77 SDL_VIDEODRIVER=x11 LIBGL_ALWAYS_SOFTWARE=1 QUACK_X11_TESTS=1
 Xvfb "$DISPLAY" -screen 0 1280x900x24 -noreset -nolisten tcp >evidence/xvfb.log 2>&1 &
 display_pid=$!
-trap 'kill "$display_pid" 2>/dev/null || true; cat evidence/*.log evidence/native/qe.log || true' EXIT
+trap 'kill "$display_pid" 2>/dev/null || true; cat evidence/*.log evidence/native/quack.log || true' EXIT
 attempts=0
 until xdotool getdisplaygeometry 2>/dev/null; do
     kill -0 "$display_pid"

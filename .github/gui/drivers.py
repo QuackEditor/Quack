@@ -1,4 +1,4 @@
-"""Platform drivers for a disposable QuEdit project. Coordinates are window-relative."""
+"""Platform drivers for a disposable Quack project. Coordinates are window-relative."""
 import ctypes as c
 import os
 import signal
@@ -19,7 +19,7 @@ class Process:
     def __init__(self, project, *, exe=None, log=None, parent=None):
         self.project = project
         self.parent = parent
-        self.title = "QuEdit" if parent else project.name
+        self.title = "Quack" if parent else project.name
         if parent:
             # Only attach to a welcome window launched by our fixture.
             for _ in range(150):
@@ -29,14 +29,14 @@ class Process:
                     self.pid, = children
                     return
                 time.sleep(.1)
-            raise RuntimeError("QuEdit did not start a second window process")
+            raise RuntimeError("Quack did not start a second window process")
         self.proc = sp.Popen([str(exe), "-trace", str(project)], stderr=log,
                              stdout=sp.PIPE, stdin=sp.PIPE, text=True)
         self.pid = self.proc.pid
 
     def children(self):
         # NetBSD matches argv[0], which includes the install directory.
-        result = sp.run(["pgrep", "-P", str(self.pid), "-x", "(.*/)?(qe|QuEdit)"],
+        result = sp.run(["pgrep", "-P", str(self.pid), "-x", "(.*/)?(quack|Quack)"],
                         text=True, stdout=sp.PIPE, timeout=5)
         if result.returncode not in (0, 1):
             result.check_returncode()
@@ -46,9 +46,9 @@ class Process:
         if self.parent:
             self.parent.check()
             if self.pid not in self.parent.children():
-                raise RuntimeError("Second QuEdit window exited unexpectedly")
+                raise RuntimeError("Second Quack window exited unexpectedly")
         elif self.proc.poll() is not None:
-            raise RuntimeError(f"QuEdit exited unexpectedly ({self.proc.returncode})")
+            raise RuntimeError(f"Quack exited unexpectedly ({self.proc.returncode})")
 
     def wait(self):
         if self.parent:
@@ -56,9 +56,9 @@ class Process:
                 if self.pid not in self.parent.children():
                     return
                 time.sleep(.1)
-            raise RuntimeError("Second QuEdit window did not close")
+            raise RuntimeError("Second Quack window did not close")
         if self.proc.wait(timeout=15):
-            raise RuntimeError("QuEdit failed during shutdown")
+            raise RuntimeError("Quack failed during shutdown")
 
     def stop(self):
         if self.parent:
@@ -92,14 +92,14 @@ class X11(Process):
                 return
             except (sp.CalledProcessError, IndexError):
                 time.sleep(.1)
-        raise RuntimeError("No visible QuEdit window")
+        raise RuntimeError("No visible Quack window")
 
     def focus(self):
         self.command("windowfocus", "--sync", self.window)
 
     def wait_for_welcome(self):
         editor = self.window
-        self.title = "QuEdit"
+        self.title = "Quack"
         self.ready()
         if editor in self.command("search", "--pid", self.pid).splitlines():
             raise AssertionError("Switch project kept the editor window")
@@ -160,7 +160,7 @@ class Windows(Process):
             if not kernel.Process32FirstW(snapshot, c.byref(entry)):
                 raise c.WinError()
             while True:
-                if entry.parent == self.pid and entry.exe.lower() == "qe.exe":
+                if entry.parent == self.pid and entry.exe.lower() == "quack.exe":
                     children.append(entry.pid)
                 if not kernel.Process32NextW(snapshot, c.byref(entry)):
                     return children
@@ -189,7 +189,7 @@ class Windows(Process):
                     self.geometry()
                     return
             time.sleep(.1)
-        raise RuntimeError("No visible QuEdit window")
+        raise RuntimeError("No visible Quack window")
 
     def focus(self):
         for _ in range(10):
@@ -201,7 +201,7 @@ class Windows(Process):
 
     def wait_for_welcome(self):
         editor = self.handle
-        self.title = "QuEdit"
+        self.title = "Quack"
         self.ready()
         if self.user.IsWindow(c.c_void_p(editor)):
             raise AssertionError("Switch project kept the editor window")
@@ -216,10 +216,10 @@ class Windows(Process):
 
     def foreground(self):
         if self.user.GetForegroundWindow() != self.handle:
-            raise Blocked("QuEdit does not own the foreground window")
+            raise Blocked("Quack does not own the foreground window")
 
     def send(self, sequence):
-        # Windows must queue the complete chord before Ctrl+Q closes QuEdit.
+        # Windows must queue the complete chord before Ctrl+Q closes Quack.
         # Otherwise a modifier release could reach the next foreground window.
         from ctypes import wintypes as w
 
@@ -284,7 +284,7 @@ class Windows(Process):
 
 
 class Internal(Process):
-    # A separate build with the qediag tag. The distributable has no control port.
+    # A separate build with the quackdiag tag. The distributable has no control port.
     def command(self, cmd):
         self.check()
         self.proc.stdin.write(cmd + "\n")
@@ -374,7 +374,7 @@ class Mac(Process):
     def capture(self):
         path = self.project.parent / "window.png"
         if sp.call(["screencapture", "-x", "-o", "-l", str(self.window), str(path)]):
-            raise Blocked("macOS could not record the QuEdit window")
+            raise Blocked("macOS could not record the Quack window")
         with Image.open(path) as frame:
             return frame.convert("RGB")
 

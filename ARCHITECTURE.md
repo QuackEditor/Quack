@@ -1,12 +1,12 @@
-# QuEdit task map
+# Quack task map
 
-Paths default to `cmd/qe/`, one Go package (`main`). Each row starts at the owner of the behavior and follows its dependencies. Read the matching row and its named functions first. Tests usually sit beside the owner as `<stem>_test.go`. Paths beginning with `cmd/`, `internal/`, `docs/` or `.github/` are repository-relative.
+Paths default to `cmd/quack/`, one Go package (`main`). Each row starts at the owner of the behavior and follows its dependencies. Read the matching row and its named functions first. Tests usually sit beside the owner as `<stem>_test.go`. Paths beginning with `cmd/`, `internal/`, `docs/` or `.github/` are repository-relative.
 
 ```sh
 # From the repo root, find a row, then print just one Go method.
 rg -in 'paste|clipboard' ARCHITECTURE.md
-sed -n '/^func .* paste(/,/^}/p' cmd/qe/clipboard.go
-rg '^func Test' cmd/qe/clipboard_test.go
+sed -n '/^func .* paste(/,/^}/p' cmd/quack/clipboard.go
+rg '^func Test' cmd/quack/clipboard_test.go
 ```
 
 | Task | Start here |
@@ -27,7 +27,7 @@ rg '^func Test' cmd/qe/clipboard_test.go
 
 | Symptom or change | Read in this order |
 |---|---|
-| CLI, startup, first frame | `start.go` locks the OS thread → `main.go` `run` parses flags → `newApp` → `ui.go` `render`. `launch.go` handles detached launches and readiness with `launch_posix.go` or `desktop_windows.go`. Use `./qe -trace .` for foreground timing. |
+| CLI, startup, first frame | `start.go` locks the OS thread → `main.go` `run` parses flags → `newApp` → `ui.go` `render`. `launch.go` handles detached launches and readiness with `launch_posix.go` or `desktop_windows.go`. Use `./quack -trace .` for foreground timing. |
 | Folder/file opened twice, wrong tab | `main.go` `openProjectContext` → `activation.go` `forwardFile` probes ancestor session locks for files. `state.go` `openSession` handles project ownership. `listenForRaise` → `native.go` `postRaise` → `main.go` `evRaise` and `openRequestedFile`. Check `activation_test.go` and `reopen_test.go`. |
 | Welcome, switch project, recents | `main.go` `loadWelcome`, `loadProject`, `returnToWelcome` manage transitions. `welcome.go` owns chooser events and async opening, `welcome_remote.go` the SSH form, `recent.go` recent locations and draft discovery. `pond.go` emits welcome shapes, `pond_motion.go` computes motion, `native.go` draws them. |
 | Stalls, stale results, idle wakeups | `main.go` `runProject` calls `app.go` `tick` to poll workers and advance animations, gates `paintFrame` on the scroll clock, then drains up to 64 events. Check `wait`, `scrollClock.timeout` and `inputTimeout` for the next wakeup. A completed job may also need `a.paint` set. |
@@ -91,7 +91,7 @@ rg '^func Test' cmd/qe/clipboard_test.go
 
 **Local syntax** — `languages.go` chooses a profile shared by editor, minimap, status and Markdown fences. `syntax.go` caches multiline state and handles HTML/CSS. `lexer.go` classifies words and spans. Follow `javascript.go` for JS/TS context, `jsx.go` for tags versus type arguments and `markdown.go` for fences. Test in `languages_test.go`, `syntax_test.go` or `javascript_test.go`.
 
-**Optional LSP** — `lsp.go` lazily launches `cmd/qe-lsp/` in the project directory. The editor and helper exchange newline-delimited JSON over stdio using `internal/lspbridge/bridge.go`. The helper speaks JSON-RPC to an external language server. Helper filenames below are relative to `cmd/qe-lsp/`.
+**Optional LSP** — `lsp.go` lazily launches `cmd/quack-lsp/` in the project directory. The editor and helper exchange newline-delimited JSON over stdio using `internal/lspbridge/bridge.go`. The helper speaks JSON-RPC to an external language server. Helper filenames below are relative to `cmd/quack-lsp/`.
 
 | Task | Editor | Helper |
 |---|---|---|
@@ -114,7 +114,7 @@ rg '^func Test' cmd/qe/clipboard_test.go
 | Push, publish and remote deletion | `git_push.go` holds the review, pins the destination and checks ancestry for ordinary pushes. `git_push_receipt.go` records the intended ref change in the common repository's state directory. A read of the server ref resolves an interrupted Push. |
 | Pull, merge or rebase | `git_pull.go` `planPull` checks the whole worktree and affected drafts. `integrate`, `advanceIntegration` and `recordOutcome` follow the actual operation state. `git_conflicts.go` reads index stages, `git_renames.go` groups competing names and `git_merge_editor.go` owns the independent result, caret and scroll. |
 | Stash & Pull | `git_stash.go` captures selected files and affected drafts before stashing. `git_restore_layers.go` verifies each pending write and restores the index, disk and unsaved buffers in order. `git_stash_test.go` covers the separate versions and interrupted writes. |
-| Write coordination and restart | `git_recovery.go` `withRepo` serializes writers by common Git directory. Worktree changes contact overlapping project windows through `activation.go`. Per-worktree recovery records live under `qe/git-sync` in the state directory. `main.go` protects the UI during writes. Run `go test ./cmd/qe -run TestSync` for disposable-repository tests. |
+| Write coordination and restart | `git_recovery.go` `withRepo` serializes writers by common Git directory. Worktree changes contact overlapping project windows through `activation.go`. Per-worktree recovery records live under `quack/git-sync` in the state directory. `main.go` protects the UI during writes. Run `go test ./cmd/quack -run TestSync` for disposable-repository tests. |
 | Shared Git diff | `git_revision.go` owns the preview, pane names and document lifetime. `git_review.go` `snapshotComparison` builds two read-only documents outside the session. `git_revision_rows.go` aligns rows independently of source offsets. `git_revision_view.go`, `code.go` and the minimap draw both panes. `GitGutter` stores the explicit compact view preference. |
 | File history and restore | `tree_menu.go` → `git_file_history.go` `streamFileHistory` follows a path from HEAD. `git_revision.go` compares a revision with the live draft and restores files or blocks. See `git_file_history_test.go`. |
 | Blame | `git_blame.go` `tickBlame` debounces the caret or visible range and keys Git's incremental results by path, HEAD and draft root. `code.go` draws annotations and records click targets. `mouse.go` rechecks them on release before opening the original commit, path and line. |
@@ -125,7 +125,7 @@ rg '^func Test' cmd/qe/clipboard_test.go
 
 ## Delivery
 
-- **Build and install** — Root `Makefile` builds both binaries with `make`. `go.mod` and `go.sum` pin Go dependencies. See [README](README.md) for native prerequisites and [guide](docs/guide.md) for user behavior. `make install-desktop` invokes `desktop.go` with embedded `share/applications/qe.desktop` and `share/icons/hicolor/` assets (`qe.png`, `qe.svg`). Root `qe.png` feeds the README and desktop packaging.
+- **Build and install** — Root `Makefile` builds both binaries with `make`. `go.mod` and `go.sum` pin Go dependencies. See [README](README.md) for native prerequisites and [guide](docs/guide.md) for user behavior. `make install-desktop` invokes `desktop.go` with embedded `share/applications/quack.desktop` and hicolor artwork. `assets/icons/quack/` contains the platform exports and embedded app images. `logo.go` uses the color glyph atlas for the title bar and welcome screen.
 - **OS services** — `desktop_xdg.go`, `desktop_darwin.go`, `desktop_windows.go` supply folder picker, external open, trash and ripgrep discovery. Native helpers include `picker_windows.c`, `trash_windows.c`, `trash_darwin.m`. For SDL/GL integration start in `native.go`, then `window_corners.h`, `window_x11.h`, `window_wayland.h`, `titlebar_darwin.m`, `corners_windows.c`, `gl_windows.c` or `touchpad_windows.c`.
-- **Tests** — From root run `go test ./cmd/qe -run TestWorkflow` for project behavior or `go test ./cmd/qe-lsp` for helper tests. `make test` runs race tests, vet and Linux's `testdata/scroll_x11.c` check. Windows scroll simulation uses `testdata/scroll_windows.c`. For performance see `perf_test.go` benchmarks and opt-in `TestGPU` with a disposable `QE_BENCH` fixture.
-- **Release and desktop tests** — `.github/workflows/` contains `release.yml`, `bsd.yml` and `interactive-debug.yml`. Under `.github/gui/`, `package.py` builds archives, `resolve.py` selects artifacts (tests in `test_resolve.py`), `run.py` unpacks and runs, `suite.py` defines scenarios, `drivers.py` drives input and capture, `summary.py` reports results. See `bsd.sh`, `freebsd.sh`, `mac-libs.sh`, `mac-icon.json` and `mac.swift` for platform details. [GUI testing](docs/gui-testing.md) distinguishes native coverage from the `qediag` fallback (`diagnostic.go` replaces `start.go`).
+- **Tests** — From root run `go test ./cmd/quack -run TestWorkflow` for project behavior or `go test ./cmd/quack-lsp` for helper tests. `make test` runs race tests, vet and Linux's `testdata/scroll_x11.c` check. Windows scroll simulation uses `testdata/scroll_windows.c`. For performance see `perf_test.go` benchmarks and opt-in `TestGPU` with a disposable `QUACK_BENCH` fixture.
+- **Release and desktop tests** — `.github/workflows/` contains `release.yml`, `bsd.yml` and `interactive-debug.yml`. Under `.github/gui/`, `package.py` builds archives, `resolve.py` selects artifacts (tests in `test_resolve.py`), `run.py` unpacks and runs, `suite.py` defines scenarios, `drivers.py` drives input and capture, `summary.py` reports results. See `bsd.sh`, `freebsd.sh`, `mac-libs.sh`, `mac-icon.json` and `mac.swift` for platform details. [GUI testing](docs/gui-testing.md) distinguishes native coverage from the `quackdiag` fallback (`diagnostic.go` replaces `start.go`).

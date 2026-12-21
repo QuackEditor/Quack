@@ -1,0 +1,277 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"io"
+	"math"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+)
+
+type preferences struct {
+	AutoFetch                                     bool
+	FetchMinutes                                  int
+	FileBlame, LineBlame                          bool `json:",omitempty"`
+	Theme, FontFile, KeyboardMode                 string
+	FontSize, LineHeight                          int
+	LineNumbers, HighlightLine                    bool
+	FontLigatures, IndentGuides, SmoothCaretBlink bool
+	Minimap                                       bool
+	GitGutter                                     bool `json:",omitempty"`
+	MinimapWidth                                  int
+	ScrollSpeed, SmoothFactor, AdaptivePower      float64
+	OverscrollBounce, ScrollPastEnd               bool
+	EnableLSP                                     bool `json:",omitempty"`
+	SemanticHighlighting                          bool
+}
+
+func defaults() preferences {
+	return preferences{
+		FetchMinutes: 5, SemanticHighlighting: true,
+		KeyboardMode: regularMode, Theme: themes[0].name, FontSize: 16, LineHeight: 150, LineNumbers: true, HighlightLine: true,
+		FontLigatures: true, IndentGuides: true, SmoothCaretBlink: true, Minimap: true, MinimapWidth: 104,
+		ScrollSpeed: 1, SmoothFactor: 0.30, AdaptivePower: 1, OverscrollBounce: true, ScrollPastEnd: true,
+	}
+}
+
+const maxScrollSpeed = 10
+
+func (p preferences) instantScroll() bool { return p.ScrollSpeed == 0 || p.SmoothFactor == 1 }
+
+type scrollControl struct {
+	slider    setting
+	value     *float64
+	low, high float64
+}
+
+func (p *preferences) scrollControl(id setting) scrollControl {
+	switch id {
+	case speedSlider, speedDown, speedUp:
+		return scrollControl{speedSlider, &p.ScrollSpeed, 0, maxScrollSpeed}
+	case smoothSlider, smoothDown, smoothUp:
+		return scrollControl{smoothSlider, &p.SmoothFactor, 0.01, 1}
+	case powerSlider, powerDown, powerUp:
+		return scrollControl{powerSlider, &p.AdaptivePower, 0, 2}
+	}
+	panic("unknown scroll control")
+}
+
+func (c scrollControl) clamp(v float64) float64 {
+	return math.Round(max(c.low, min(c.high, v))*100) / 100
+}
+
+func settingsPath() (string, error) {
+	if dir := os.Getenv("XDG_CONFIG_HOME"); filepath.IsAbs(dir) {
+		return filepath.Join(dir, "quack", "settings.json"), nil
+	}
+	dir, err := os.UserConfigDir()
+	return filepath.Join(dir, "quack", "settings.json"), err
+}
+
+func readSettingsFile(path string) ([]byte, error) {
+	data, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		data, err = os.ReadFile(filepath.Join(filepath.Dir(path), "..", "qe", filepath.Base(path)))
+	}
+	return data, err
+}
+
+func loadPreferences() (preferences, error) {
+	p := defaults()
+	path, err := settingsPath()
+	if err != nil {
+		return p, err
+	}
+	data, err := readSettingsFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		// Read previous preferences until the first save under the new name.
+		data, err = os.ReadFile(filepath.Join(filepath.Dir(path), "..", "qc", "settings.json"))
+	}
+	if errors.Is(err, os.ErrNotExist) {
+		return p, nil
+	}
+	if err != nil {
+		return p, err
+	}
+	// Older releases used ScrollFactor for smoothing and a separate toggle.
+	// Keep those choices when no replacement values are present.
+	cfg := struct {
+		*preferences
+		SmoothScroll *bool
+		ScrollSpeed  *float64
+		ScrollFactor *float64
+		SmoothFactor *float64
+	}{preferences: &p}
+	if err = json.Unmarshal(data, &cfg); err != nil {
+		return defaults(), err
+	}
+	if cfg.ScrollSpeed != nil {
+		p.ScrollSpeed = *cfg.ScrollSpeed
+	} else if cfg.SmoothScroll != nil && !*cfg.SmoothScroll {
+		p.ScrollSpeed = 0
+	}
+	if cfg.SmoothFactor != nil {
+		p.SmoothFactor = *cfg.SmoothFactor
+	} else if cfg.ScrollFactor != nil {
+		p.SmoothFactor = *cfg.ScrollFactor
+	}
+	for _, id := range []setting{speedSlider, smoothSlider, powerSlider} {
+		c := p.scrollControl(id)
+		*c.value = c.clamp(*c.value)
+	}
+	if p.FontFile == builtInMono {
+		p.FontFile = matchFont("Go Mono")
+	}
+	if p.KeyboardMode != vimMode && p.KeyboardMode != emacsMode {
+		p.KeyboardMode = regularMode
+	}
+	p.Theme = themeFor(p.Theme).name
+	p.FontSize = clamp(p.FontSize, 10, 36)
+	p.LineHeight = clamp(p.LineHeight, 120, 200)
+	p.MinimapWidth = clamp(p.MinimapWidth, minMapWidth, maxMapWidth)
+	return p, nil
+}
+
+func (p preferences) save() error {
+	path, err := settingsPath()
+	if err != nil {
+		return err
+	}
+	if err = os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		return err
+	}
+	return atomicWrite(path, 0600, func(w io.Writer) error {
+		enc := json.NewEncoder(w)
+		enc.SetIndent("", "  ")
+		return enc.Encode(p)
+	}, nil)
+}
+
+// The project keeps its zoom until the shared default changes. Older
+// sessions used a fixed default of 16.
+func (s *session) setFontBase(size int) {
+	if s.FontBase == 0 {
+		s.FontBase = 16
+	}
+	if s.FontBase != size || s.Font == 0 {
+		s.Font = size
+	}
+	s.FontBase = size
+}
+
+func (a *app) applyPreferences(p preferences, reset bool) {
+	old := a.prefs
+	if p.FontFile != old.FontFile {
+		fonts, err := editorFonts(p.FontFile)
+		if err != nil || p.FontFile != "" && fonts.path != p.FontFile {
+			a.settings.problem = "Could not load that font · keeping the current font"
+			a.paint = true
+			return
+		}
+		a.systemFonts = fonts
+	}
+	if p.ScrollSpeed != old.ScrollSpeed || p.SmoothFactor != old.SmoothFactor || p.AdaptivePower != old.AdaptivePower {
+		a.stopScroll()
+	}
+	if old.KeyboardMode != p.KeyboardMode || reset {
+		a.keys = keyboard{}
+		a.hexHigh = 0
+		a.suppressText = false
+	}
+	if old.EnableLSP && !p.EnableLSP {
+		a.stopLSP()
+	} else if c := a.lsp; c != nil && old.SemanticHighlighting != p.SemanticHighlighting {
+		a.clearSemantic()
+		if p.SemanticHighlighting && c.diagnostics.doc != nil {
+			// An idle helper may have exited while colors were off.
+			if c.ctx.Err() != nil {
+				a.stopLSP()
+			} else {
+				c.diagnostics.due = time.Now()
+			}
+		}
+	}
+	a.prefs = p
+	a.palette = themeFor(p.Theme)
+	a.setFontBase(p.FontSize)
+	if reset {
+		a.Font = p.FontSize
+	}
+	if reset || p.FontFile != old.FontFile || p.FontSize != old.FontSize || p.LineHeight != old.LineHeight {
+		a.fonts()
+	}
+	var problem string
+	if err := p.save(); err != nil {
+		problem = "Could not save settings · " + err.Error()
+	}
+	if a.settings != nil {
+		a.settings.problem = problem
+	} else if problem != "" {
+		a.message(problem)
+	}
+	a.paint = true
+}
+
+type fontChoice struct{ name, path string }
+
+// Only enumerate families when opening Settings.
+func installedFonts(selected string) []fontChoice {
+	list := []fontChoice{{"Default", ""}}
+	seen := map[string]bool{}
+	add := func(name, path string) {
+		if name != "" && path != "" && !seen[name] {
+			list = append(list, fontChoice{name, path})
+			seen[name] = true
+		}
+	}
+	if dirs := nativeFontDirs(); dirs != nil {
+		for _, dir := range dirs {
+			files, _ := os.ReadDir(dir)
+			for _, file := range files {
+				ext := strings.ToLower(filepath.Ext(file.Name()))
+				if ext != ".ttf" && ext != ".otf" && ext != ".ttc" {
+					continue
+				}
+				path := filepath.Join(dir, file.Name())
+				if nativeMonospace(path) {
+					add(strings.TrimSuffix(file.Name(), filepath.Ext(file.Name())), path)
+				}
+			}
+		}
+	} else if cmd := exec.Command("fc-list", ":spacing=100:slant=0:weight=80:charset=41", "--format", "%{family[0]}\t%{file}\n"); cmd.Err == nil {
+		out, _ := cmd.Output()
+		for _, line := range strings.Split(string(out), "\n") {
+			name, path, ok := strings.Cut(line, "\t")
+			ext := strings.ToLower(filepath.Ext(path))
+			if ok && (ext == ".ttf" || ext == ".otf") {
+				add(name, path)
+			}
+		}
+	}
+	if len(list) == 1 {
+		for _, f := range []fontChoice{{"JetBrains Mono", jetBrainsPath()}, {"Fira Code", firaCodePath}, {"DejaVu Sans Mono", dejavuMonoPath}} {
+			if _, err := os.Stat(f.path); err == nil {
+				add(f.name, f.path)
+			}
+		}
+	}
+	if selected != "" && selected != builtInMono {
+		found := false
+		for _, f := range list {
+			if f.path == selected {
+				found = true
+				break
+			}
+		}
+		if !found {
+			add(filepath.Base(selected), selected)
+		}
+	}
+	sort.Slice(list[1:], func(i, j int) bool { return list[i+1].name < list[j+1].name })
+	return list
+}

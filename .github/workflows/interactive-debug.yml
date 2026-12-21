@@ -1,5 +1,5 @@
-name: QuEdit GUI tests
-run-name: QuEdit GUI · ${{ inputs.os }} ${{ inputs.architecture }} · ${{ inputs.build }}
+name: Quack GUI tests
+run-name: Quack GUI · ${{ inputs.os }} ${{ inputs.architecture }} · ${{ inputs.build }}
 on:
   workflow_call:
     inputs:
@@ -80,7 +80,7 @@ jobs:
     env:
       TARGET: ${{ needs.select.outputs.target }}
       PACKAGE_SHA: ${{ needs.select.outputs.sha }}
-      QE_VERSION: ${{ needs.select.outputs.version }}
+      QUACK_VERSION: ${{ needs.select.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -122,8 +122,8 @@ jobs:
         if: runner.os == 'Windows' && inputs.build == 'source'
         shell: msys2 {0}
         run: |
-          clang cmd/qe/testdata/scroll_windows.c -o /tmp/qe-scroll.exe $(pkgconf --cflags sdl2) -lSDL2 -lcomctl32 -lole32 -luuid -lninput
-          /tmp/qe-scroll.exe
+          clang cmd/quack/testdata/scroll_windows.c -o /tmp/quack-scroll.exe $(pkgconf --cflags sdl2) -lSDL2 -lcomctl32 -lole32 -luuid -lninput
+          /tmp/quack-scroll.exe
       - if: runner.os == 'macOS'
         id: libs
         uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
@@ -147,7 +147,7 @@ jobs:
             libharfbuzz-dev libfreetype-dev fonts-noto-color-emoji fonts-firacode fonts-dejavu-core fontconfig \
             xvfb xauth xdotool python3-pil libgl1-mesa-dri
       - name: Run Linux release tests and vet
-        if: env.QE_VERSION != '' && startsWith(env.TARGET, 'linux-')
+        if: env.QUACK_VERSION != '' && startsWith(env.TARGET, 'linux-')
         run: make test
       - name: Package
         if: env.TARGET != 'freebsd-amd64' && inputs.build == 'source'
@@ -169,7 +169,7 @@ jobs:
         uses: vmactions/freebsd-vm@ce0e1b31d546d0c27ad43c9ec18f10bca2487915
         with:
           release: '15.2'
-          envs: 'QE_VERSION PACKAGE_SHA'
+          envs: 'QUACK_VERSION PACKAGE_SHA'
           cache-after-prepare: true
           prepare: |
             pkg install -y go pkgconf sdl2 harfbuzz freetype2 mesa-libs mesa-dri libglvnd ripgrep dejavu fontconfig xorg-vfbserver xdotool python3 graphics/py-pillow

@@ -1,0 +1,422 @@
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	_ "embed"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/url"
+	"os"
+	"os/exec"
+	"path"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+)
+
+// SSH owns authentication, host keys and ~/.ssh/config. Nothing from the URL,
+// including the project path, is interpolated into the remote shell command.
+//
+//go:embed ssh.py
+var sshHelper string
+
+type sshProject struct {
+	url        string
+	title      string
+	root       string
+	args       []string
+	controlDir string
+	initial    []entry
+
+	mu   sync.Mutex
+	conn *sshConn
+}
+
+func parseSSH(arg string) (*sshProject, error) {
+	invalid := errors.New("expected ssh://[user@]host[:port]/absolute/folder (use SSH keys, no passwords)")
+	rest, ok := strings.CutPrefix(arg, "ssh:")
+	if !ok {
+		return nil, invalid
+	}
+	u, err := url.Parse("ssh://" + strings.TrimPrefix(rest, "//"))
+	if err != nil || u.Hostname() == "" || !path.IsAbs(u.Path) || strings.ContainsAny(rest, "?#") ||
+		!utf8.ValidString(u.Path) || strings.ContainsAny(u.Path, "\x00\r\n") {
+		return nil, invalid
+	}
+	valid := func(s string, ipv6 bool) bool {
+		if s == "" || s[0] == '-' {
+			return false
+		}
+		for _, c := range s {
+			if c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.ContainsRune("._-", c) || ipv6 && c == ':' {
+				continue
+			}
+			return false
+		}
+		return true
+	}
+	host := u.Hostname()
+	if !valid(host, strings.HasPrefix(u.Host, "[")) {
+		return nil, invalid
+	}
+	args := []string{
+		"-T", "-a", "-x", "-oBatchMode=yes", "-oStrictHostKeyChecking=yes", "-oClearAllForwardings=yes",
+		"-oConnectTimeout=12", "-oServerAliveInterval=10", "-oServerAliveCountMax=3",
+	}
+	if u.User != nil {
+		if _, pass := u.User.Password(); pass || !valid(u.User.Username(), false) {
+			return nil, invalid
+		}
+		args = append(args, "-l", u.User.Username())
+	}
+	if port := u.Port(); port != "" {
+		n, e := strconv.ParseUint(port, 10, 16)
+		if e != nil || n == 0 {
+			return nil, invalid
+		}
+		args = append(args, "-p", port)
+	}
+	u.Host = strings.TrimSuffix(u.Host, ":") // also accept ssh:user@host:/path
+	u.Path = path.Clean(u.Path)
+	u.RawPath = ""
+	label := u.Host
+	if u.User != nil {
+		label = u.User.String() + "@" + label
+	}
+	return &sshProject{url: u.String(), title: path.Base(u.Path) + " · SSH · " + label, root: u.Path, args: append(args, "--", host)}, nil
+}
+
+type sshConn struct {
+	cmd    *exec.Cmd
+	in     io.WriteCloser
+	out    *bufio.Reader
+	stderr bytes.Buffer
+}
+
+// On Unix a private OpenSSH control socket lets cancellable searches share
+// the authenticated transport. The primary connection owns its lifetime.
+func (r *sshProject) multiplex() {
+	if runtime.GOOS == "windows" {
+		return
+	}
+	dir, err := os.MkdirTemp("/tmp", "quack-ssh-")
+	if err != nil {
+		return
+	}
+	r.controlDir = dir
+	r.args = append([]string{"-oControlMaster=auto", "-oControlPersist=no", "-S", filepath.Join(dir, "c")}, r.args...)
+}
+
+func (r *sshProject) connect(ctx context.Context) (*sshConn, error) {
+	script := fmt.Sprintf("python3 -I -S -c 'import sys; exec(sys.stdin.buffer.read(%d))'", len(sshHelper))
+	args := append(append([]string(nil), r.args...), script)
+	c := &sshConn{cmd: backgroundCommand(ctx, "ssh", args...)}
+	c.cmd.Stderr = &c.stderr
+	var err error
+	if c.in, err = c.cmd.StdinPipe(); err != nil {
+		return nil, err
+	}
+	out, err := c.cmd.StdoutPipe()
+	if err != nil {
+		return nil, err
+	}
+	c.out = bufio.NewReader(out)
+	if err = c.cmd.Start(); err != nil {
+		return nil, err
+	}
+	if _, err := io.WriteString(c.in, sshHelper); err != nil {
+		c.close()
+		return nil, c.failure(err)
+	}
+	return c, nil
+}
+
+func (c *sshConn) failure(err error) error {
+	if msg := strings.TrimSpace(c.stderr.String()); msg != "" {
+		return fmt.Errorf("SSH: %.400s", msg)
+	}
+	return fmt.Errorf("SSH connection lost: %w", err)
+}
+
+func (c *sshConn) close() error {
+	c.in.Close()
+	timer := time.AfterFunc(time.Second, func() { c.cmd.Process.Kill() })
+	defer timer.Stop()
+	return c.cmd.Wait()
+}
+
+func (r *sshProject) close() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.conn != nil {
+		r.conn.close()
+		r.conn = nil
+	}
+	if r.controlDir != "" {
+		os.Remove(filepath.Join(r.controlDir, "c"))
+		os.Remove(r.controlDir)
+	}
+}
+
+type sshRequest struct {
+	Options  *matchOptions `json:",omitempty"`
+	Op       string
+	Root     string
+	Name     string   `json:",omitempty"`
+	To       string   `json:",omitempty"`
+	Rev      string   `json:",omitempty"`
+	Size     int      `json:",omitempty"`
+	Expanded []string `json:",omitempty"`
+	Files    []string `json:",omitempty"`
+	Query    string   `json:",omitempty"`
+}
+type sshReply struct {
+	Files   map[string]sshReply
+	Error   string
+	Missing bool
+	Rev     string
+	OldRev  string
+	Size    int64
+	Mtime   int64
+	Rows    []struct {
+		Name  string
+		Dir   bool
+		Depth int
+	}
+	Name           string
+	Offset, Length int
+	Preview        string
+	Done           bool
+}
+
+func (c *sshConn) reply() (sshReply, error) {
+	var v sshReply
+	line, err := c.out.ReadBytes('\n')
+	if err == nil {
+		err = json.Unmarshal(line, &v)
+	}
+	return v, err
+}
+
+func (v sshReply) problem() error {
+	if v.Missing {
+		return os.ErrNotExist
+	}
+	if v.Error != "" {
+		return errors.New(v.Error)
+	}
+	return nil
+}
+
+// One persistent connection per window. Requests and their optional raw file
+// payloads are serialized. A lost connection invalidates the stream. Never
+// replay a write automatically, since the server may already have committed it.
+func (r *sshProject) call(q sshRequest, dst io.Writer, src *tree) (sshReply, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var err error
+	if r.conn == nil {
+		r.conn, err = r.connect(context.Background())
+		if err != nil {
+			return sshReply{}, err
+		}
+	}
+	c := r.conn
+	q.Root = r.root
+	var v sshReply
+	err = json.NewEncoder(c.in).Encode(q)
+	if err == nil {
+		v, err = c.reply()
+	}
+	if err == nil && v.problem() == nil {
+		switch q.Op {
+		case "read":
+			if v.Size < 0 {
+				err = os.ErrInvalid
+			} else {
+				_, err = io.CopyN(dst, c.out, v.Size)
+			}
+		case "save", "newContent":
+			w := bufio.NewWriterSize(c.in, 64<<10)
+			if err = src.stream(w); err == nil {
+				err = w.Flush()
+			}
+		}
+		if err == nil && (q.Op == "read" || q.Op == "save" || q.Op == "newContent") {
+			v, err = c.reply()
+		}
+	}
+	if err != nil {
+		r.conn = nil
+		c.close()
+		return v, c.failure(err)
+	}
+	return v, v.problem()
+}
+
+func (r *sshProject) list(expanded map[string]bool) ([]entry, error) {
+	q := sshRequest{Op: "list"}
+	for name, yes := range expanded {
+		if yes {
+			q.Expanded = append(q.Expanded, filepath.ToSlash(name))
+		}
+	}
+	v, err := r.call(q, nil, nil)
+	if err != nil {
+		return nil, err
+	}
+	entries := make([]entry, 0, len(v.Rows))
+	for _, row := range v.Rows {
+		if name, ok := sshName(row.Name); ok {
+			entries = append(entries, entry{name: name, dir: row.Dir, depth: row.Depth})
+		}
+	}
+	return entries, nil
+}
+
+// Do not reinterpret a literal backslash in a Unix filename as a separator
+// on Windows, or accept an absolute path or a parent directory from a server.
+func sshName(raw string) (string, bool) {
+	name := filepath.FromSlash(raw)
+	return name, name != "." && filepath.IsLocal(name) && filepath.ToSlash(filepath.Clean(name)) == raw
+}
+
+// Remote identity belongs to the saved revision, independent of the private
+// local file backing the immutable piece tree and its undo history.
+type sshFile struct {
+	project     *sshProject
+	name        string
+	rev         string
+	size, mtime int64
+}
+
+func (f *sshFile) Name() string       { return filepath.Base(f.name) }
+func (f *sshFile) Mode() os.FileMode  { return 0600 }
+func (f *sshFile) IsDir() bool        { return false }
+func (f *sshFile) Size() int64        { return f.size }
+func (f *sshFile) ModTime() time.Time { return time.Unix(0, f.mtime) }
+func (f *sshFile) Sys() any           { return nil }
+
+func (r *sshProject) file(name string, v sshReply) *sshFile {
+	return &sshFile{r, name, v.Rev, v.Size, v.Mtime}
+}
+
+// Refresh all open tabs in a single round trip when the window regains focus.
+func (r *sshProject) tabStats(tabs []*tab) (func(string) (os.FileInfo, error), error) {
+	q := sshRequest{Op: "stats"}
+	for _, t := range tabs {
+		if t.doc != nil || t.missing {
+			q.Files = append(q.Files, filepath.ToSlash(t.Name))
+		}
+	}
+	v, err := r.call(q, nil, nil)
+	if err != nil {
+		return nil, err
+	}
+	return func(name string) (os.FileInfo, error) {
+		st, ok := v.Files[filepath.ToSlash(name)]
+		if !ok {
+			return nil, os.ErrInvalid
+		}
+		return r.file(name, st), st.problem()
+	}, nil
+}
+
+func (s *session) stat(name string) (os.FileInfo, error) {
+	if s.remote == nil {
+		return os.Stat(filepath.Join(s.root, name))
+	}
+	v, err := s.remote.call(sshRequest{Op: "stat", Name: filepath.ToSlash(name)}, nil, nil)
+	if err != nil {
+		return nil, err
+	}
+	return s.remote.file(name, v), nil
+}
+
+func (r *sshProject) load(name string, binary bool) (*document, error) {
+	f, err := os.CreateTemp("", "quack-ssh-*")
+	if err != nil {
+		return nil, err
+	}
+	defer os.Remove(f.Name())
+	v, err := r.call(sshRequest{Op: "read", Name: filepath.ToSlash(name)}, f, nil)
+	if e := f.Close(); err == nil {
+		err = e
+	}
+	if err != nil {
+		return nil, err
+	}
+	d, err := loadNamedDocument(f.Name(), name, binary)
+	if err != nil {
+		return nil, err
+	}
+	d.disk = r.file(name, v)
+	return d, nil
+}
+
+func (f *sshFile) save(d *document) error {
+	if err := d.src.err(); err != nil {
+		return err
+	}
+	v, err := f.project.call(sshRequest{Op: "save", Name: filepath.ToSlash(d.path), Rev: f.rev, Size: d.root.len()}, nil, d.root)
+	if err != nil {
+		return err
+	}
+	d.disk = f.project.file(d.path, v)
+	d.saved = d.root
+	d.lastType = time.Time{}
+	return nil
+}
+
+func (r *sshProject) fileURL(name string) string {
+	u, _ := url.Parse(r.url)
+	u.Path = path.Join(u.Path, filepath.ToSlash(name))
+	return u.String()
+}
+
+// Searches have their own cancellable SSH channel so a large walk never
+// occupies the connection used for opening and saving files.
+func (r *sshProject) search(ctx context.Context, query string, emit func(sshReply) bool, opts ...matchOptions) error {
+	var o *matchOptions
+	if len(opts) > 0 {
+		copy := opts[0]
+		copy.Folder = filepath.ToSlash(copy.Folder)
+		o = &copy
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	c, err := r.connect(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { cancel(); c.close() }()
+	if err = json.NewEncoder(c.in).Encode(sshRequest{Op: "search", Root: r.root, Query: query, Options: o}); err != nil {
+		return err
+	}
+	c.in.Close()
+	for {
+		v, err := c.reply()
+		if err != nil {
+			return fmt.Errorf("SSH search: %w", err)
+		}
+		if v.Done || v.problem() != nil {
+			return v.problem()
+		}
+		name, ok := sshName(v.Name)
+		if !ok {
+			continue
+		}
+		v.Name = name
+		if !emit(v) {
+			return nil
+		}
+	}
+}

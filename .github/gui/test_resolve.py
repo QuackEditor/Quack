@@ -9,7 +9,7 @@ from resolve import GUI, RELEASE, resolve, validate
 
 class SelectionTest(unittest.TestCase):
     def setUp(self):
-        self.repo = "quedit/quedit"
+        self.repo = "QuackEditor/Quack"
         self.run = dict(path=GUI, head_repository=dict(full_name=self.repo),
                         event="workflow_dispatch", head_branch="main",
                         status="completed", conclusion="success")
@@ -28,7 +28,7 @@ class SelectionTest(unittest.TestCase):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 validate(dict(self.run, **change), self.repo, "linux-amd64")
 
-    @patch.dict(os.environ, GITHUB_SHA="current", GITHUB_REPOSITORY="quedit/quedit")
+    @patch.dict(os.environ, GITHUB_SHA="current", GITHUB_REPOSITORY="QuackEditor/Quack")
     @patch("resolve.subprocess.check_output")
     def test_artifact_identity(self, fetch):
         run = json.dumps(dict(self.run, head_sha="built"))

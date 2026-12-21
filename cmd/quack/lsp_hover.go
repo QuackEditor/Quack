@@ -1,0 +1,479 @@
+package main
+
+import (
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/QuackEditor/Quack/internal/lspbridge"
+)
+
+const hoverDelay = 350 * time.Millisecond
+
+// There is at most one hover in flight. Moving away drops its result
+// without interrupting the shared server, even during cold startup.
+type hoverState struct {
+	doc             *document
+	version, ticket uint64
+	due, leave      time.Time
+	anchor          box
+	pending         chan hoverResult
+	card            *hoverCard
+	content         lspbridge.HoverContent
+	refresh         bool
+	issues          []*lspbridge.Diagnostic
+}
+
+type hoverResult struct {
+	ticket  uint64
+	content lspbridge.HoverContent
+}
+
+type hoverCard struct {
+	text              string
+	runs              []lspbridge.HoverRun
+	diagnostics       []hoverDiagnostic
+	panel             box
+	lines             []hoverLine
+	row               position
+	rows              int
+	step, baseline    int
+	selection         cursor
+	copyDown          bool
+	copiedUntil       time.Time
+	pressedLink, over string
+}
+
+type hoverDiagnostic struct {
+	end, severity int
+}
+
+func (h *hoverState) busy() bool {
+	return h.doc != nil && (!h.due.IsZero() || !h.leave.IsZero() || h.pending != nil)
+}
+
+func (a *app) hoverDrag() bool {
+	return a.drag == "hoverSelect" || a.drag == "hoverScroll"
+}
+
+func (a *app) dismissHover() {
+	if a.lsp == nil {
+		return
+	}
+	h := &a.lsp.hover
+	if h.doc == nil {
+		return
+	}
+	if c := h.card; c != nil {
+		if a.hoverDrag() {
+			a.drag = ""
+			a.selectionFrame = time.Time{}
+		}
+		if a.arrow.pos == &c.row {
+			a.arrow = arrowMotion{}
+		}
+		if a.cadence.pos == &c.row {
+			a.stopWheel()
+		}
+		if a.wheel.pos == &c.row {
+			a.wheel = wheelMotion{}
+		}
+		a.paint = true
+	}
+	*h = hoverState{ticket: h.ticket + 1, pending: h.pending}
+}
+
+const maxSymbolBytes = 1024
+
+func symbolPart(t *tree, i int) bool {
+	return i >= 0 && i < t.len() && (t.kind(i) == 1 || t.at(i) == '$')
+}
+
+// For a menu click on selected punctuation or whitespace, look on either
+// side of the insertion point, staying inside the selection.
+func selectedSymbol(t *tree, selection cursor, at int) cursor {
+	at = clamp(at, selection.lo(), selection.hi())
+	lo, hi := max(selection.lo(), at-maxSymbolBytes), min(selection.hi(), at+maxSymbolBytes)
+	for left, right := at, at; left > lo || right < hi; {
+		if left > lo {
+			left = t.prev(left)
+			if symbolPart(t, left) {
+				return symbolSpan(t, left, false)
+			}
+		}
+		if right < hi {
+			if symbolPart(t, right) {
+				return symbolSpan(t, right, false)
+			}
+			right = t.next(right)
+		}
+	}
+	return cursor{}
+}
+
+// Avoid walking an arbitrarily long generated identifier on the UI thread.
+func symbolSpan(t *tree, at int, allowPrevious bool) cursor {
+	if !symbolPart(t, at) && allowPrevious && at > 0 {
+		at = t.prev(at)
+	}
+	if !symbolPart(t, at) {
+		return cursor{}
+	}
+	lo, hi := at, at
+	for lo > 0 && symbolPart(t, t.prev(lo)) {
+		lo = t.prev(lo)
+		if at-lo > maxSymbolBytes {
+			return cursor{}
+		}
+	}
+	for symbolPart(t, hi) {
+		hi = t.next(hi)
+		if hi-lo > maxSymbolBytes {
+			return cursor{}
+		}
+	}
+	return cursor{lo, hi}
+}
+
+// A click uses the nearest insertion point. Hover needs the character
+// under the whole pixel cell, including the right side of the final letter.
+func (a *app) symbolAt(x, y int) (cursor, box, bool) {
+	line, top, ok := a.textLineAt(x, y)
+	if !ok {
+		return cursor{}, box{}, false
+	}
+	d := a.doc()
+	left := a.codeX() - a.horizontal.pixels(&d.col, a.cw)
+	if x < left {
+		return cursor{}, box{}, false
+	}
+	col := (x - left) / a.cw
+	at := d.root.offset(line, col, d.indent.size())
+	span := symbolSpan(d.root, at, false)
+	if span.empty() {
+		return cursor{}, box{}, false
+	}
+	start, _ := d.root.xy(span.lo(), d.indent.size())
+	end, _ := d.root.xy(span.hi(), d.indent.size())
+	anchor := box{left + start*a.cw, top, (end - start) * a.cw, a.lh}
+	return span, anchor, anchor.has(x, y)
+}
+
+func (a *app) canHover() bool {
+	var row *position
+	if a.lsp != nil && a.lsp.hover.card != nil {
+		row = &a.lsp.hover.card.row
+	}
+	return a.focused && (a.drag == "" || a.hoverDrag()) && a.settings == nil && a.dialog == "" && !a.popupOpen() &&
+		a.scanning == nil && !a.movingExcept(row) && a.lspAvailable() && a.doc().root.len() <= lspbridge.MaxDocument
+}
+
+func (a *app) scheduleHover(x, y int) {
+	if !a.canHover() || x < a.codeX() {
+		return
+	}
+	h := &a.languageClient().hover
+	if h.anchor.has(x, y) {
+		return
+	}
+	h.doc, h.version = a.doc(), a.doc().version
+	h.due = time.Now().Add(hoverDelay)
+}
+
+func (a *app) tickHover(now time.Time) {
+	c := a.lsp
+	h := &c.hover
+	if h.doc == nil {
+		return
+	}
+	if h.doc != a.doc() || h.doc.version != h.version || !a.canHover() {
+		a.dismissHover()
+		return
+	}
+	if c := h.card; c != nil {
+		if !c.copiedUntil.IsZero() && !now.Before(c.copiedUntil) {
+			c.copiedUntil = time.Time{}
+			a.paint = true
+		}
+		if a.paint && !a.hoverDrag() && c.panel.has(a.mx, a.my) {
+			a.hoverPointer(c)
+		}
+	}
+	if !h.leave.IsZero() && !now.Before(h.leave) {
+		a.dismissHover()
+		if a.editorRegion(a.mx, a.my) == editorText {
+			a.scheduleHover(a.mx, a.my)
+		}
+		return
+	}
+	if h.pending != nil {
+		select {
+		case res := <-h.pending:
+			h.pending = nil
+			if res.ticket == h.ticket && strings.TrimSpace(res.content.Hover) != "" {
+				h.content = res.content
+				a.updateHoverCard()
+				a.paint = true
+			}
+		default:
+			return
+		}
+	}
+	if h.due.IsZero() || now.Before(h.due) {
+		return
+	}
+	h.due = time.Time{}
+	span, anchor, ok := a.symbolAt(a.mx, a.my)
+	a.hoverDiagnostics(anchor)
+	if !ok {
+		return
+	}
+	s, err := a.lspSnapshot(lspbridge.Hover, span.lo(), "")
+	if err != nil {
+		return
+	}
+	done := make(chan hoverResult, 1)
+	h.pending = done
+	ticket := h.ticket
+	go func() {
+		reply, _ := s.run(c.ctx, c)
+		done <- hoverResult{ticket, reply.HoverContent}
+	}()
+}
+
+// The same boxes that draw the waves and the end-of-line message are
+// their hover targets, including punctuation and empty diagnostic ranges.
+func (a *app) hoverDiagnostics(symbol box) {
+	h := &a.lsp.hover
+	h.refresh = false
+	h.anchor, h.issues = symbol, nil
+	x, y := a.mx, a.my
+	line := a.sourceLine(a.editorList().index(y))
+	row := a.lsp.diagnostics.rows[line]
+	if row != nil && a.editorRegion(x, y) == editorText {
+		lens := row.lens.has(x, y)
+		if lens {
+			h.anchor = row.lens
+		}
+		for _, span := range row.spans {
+			b := span.hit
+			if lens || b.has(x, y) || symbol.w > 0 && b.y == symbol.y && b.x < symbol.x+symbol.w && b.x+b.w > symbol.x {
+				h.issues = append(h.issues, span.item)
+				if h.anchor.w == 0 {
+					h.anchor = b
+				}
+			}
+		}
+	}
+	a.updateHoverCard()
+	if h.card != nil {
+		a.paint = true
+	}
+}
+
+func (a *app) updateHoverCard() {
+	h := &a.lsp.hover
+	// A late reply must not replace the text being selected or scrolled.
+	if c := h.card; c != nil && (a.hoverDrag() || c.copyDown || !c.selection.empty() || c.over != "" ||
+		c.row != 0 || a.wheel.pos == &c.row || a.arrow.pos == &c.row) {
+		return
+	}
+	if h.content.Hover == "" && len(h.issues) == 0 {
+		h.card = nil
+		return
+	}
+	c := &hoverCard{text: h.content.Hover}
+	var prefix strings.Builder
+	for _, issue := range h.issues {
+		label := "Error"
+		if issue.Severity == lspbridge.Warning {
+			label = "Warning"
+		}
+		if issue.Source != "" {
+			label += " · " + issue.Source
+		}
+		if issue.Code != "" {
+			label += " (" + issue.Code + ")"
+		}
+		prefix.WriteString(label + "  " + strings.ReplaceAll(strings.ReplaceAll(issue.Message, "\r", ""), "\t", "    ") + "\n")
+		c.diagnostics = append(c.diagnostics, hoverDiagnostic{prefix.Len(), issue.Severity})
+	}
+	if prefix.Len() != 0 {
+		c.text = strings.TrimSuffix(prefix.String()+c.text, "\n")
+	}
+	for _, run := range h.content.Runs {
+		run.Start += prefix.Len()
+		run.End += prefix.Len()
+		c.runs = append(c.runs, run)
+	}
+	h.card = c
+}
+
+// Treat data received over the helper pipe as untrusted. Only explicit
+// clicks on web URLs can open another application.
+func (a *app) openHoverLink(link string) {
+	u, err := url.Parse(link)
+	if err == nil && u.Hostname() != "" && u.User == nil && (u.Scheme == "http" || u.Scheme == "https") {
+		a.openExternal(link)
+	}
+}
+
+func (c *hoverCard) copy(text string) {
+	if text != "" && copyText(text) {
+		c.copiedUntil = time.Now().Add(time.Second)
+	}
+}
+
+func (a *app) hoverHit(c *hoverCard, x, y int) (int, string) {
+	s := a.hoverList(c)
+	row := min(s.count-1, s.index(clamp(y, s.top(), s.top()+s.height-1)))
+	line := c.lines[row]
+	x -= c.panel.x + hoverPadX + line.indent
+	at := line.start
+	for _, cell := range line.cells {
+		if x < 0 {
+			return at, ""
+		}
+		if x < cell.width {
+			if x >= cell.width/2 {
+				at = cell.end
+			}
+			return at, cell.link
+		}
+		at = cell.end
+		x -= cell.width
+	}
+	return at, ""
+}
+
+// Use the painted row for both the link preview and the selection endpoint.
+// The content can move under a stationary pointer during a wheel gesture.
+func (a *app) hoverPointer(c *hoverCard) (at int, body, button bool) {
+	x, y := a.mx, a.my
+	s := a.hoverList(c)
+	button = c.copyButton().has(x, y)
+	body = !button && !c.track().has(x, y) && y >= s.top() && y < s.top()+s.height &&
+		y >= s.origin() && s.index(y) < s.count
+	at, c.over = a.hoverHit(c, x, y)
+	if !body {
+		c.over = ""
+	}
+	if a.win != nil {
+		icon := cursorArrow
+		if body {
+			icon = cursorText
+		}
+		if c.over != "" || button {
+			icon = cursorHand
+		}
+		a.win.pointer(icon)
+	}
+	if a.drag == "hoverSelect" {
+		c.selection.Head = at
+	}
+	return
+}
+
+func (a *app) hoverMouse(e event) bool {
+	h := &a.lsp.hover
+	if h.doc == nil {
+		return false
+	}
+	c := h.card
+	if c != nil && c.rows > 0 && (c.panel.has(e.x, e.y) || a.hoverDrag() || c.copyDown) {
+		h.leave = time.Time{}
+		if (e.kind == evUp || e.kind == evDown) && e.button != 1 {
+			return true
+		}
+		// Captured wheel coordinates can be stale during a selection.
+		if e.kind != evWheel || a.drag != "hoverSelect" {
+			a.mx, a.my = e.x, e.y
+		}
+		if e.kind == evWheel && c.rows < len(c.lines) {
+			a.scroll(e)
+		}
+		at, body, button := a.hoverPointer(c)
+		switch e.kind {
+		case evDown:
+			a.stopScroll()
+			c.copyDown, c.pressedLink = button, c.over
+			if track := c.track(); track.has(e.x, e.y) {
+				a.dragButton = e.button
+				a.startDrag(a.hoverList(c).withTrack(track), e.y, "hoverScroll")
+			} else if body {
+				if e.clicks == 2 && c.over == "" {
+					c.selection = wordAt(&input{text: c.text}, at)
+					c.copy(c.text[c.selection.lo():c.selection.hi()])
+				} else {
+					c.selection = point(at)
+					a.drag = "hoverSelect"
+				}
+			}
+		case evUp:
+			if a.drag == "hoverSelect" {
+				a.drag = ""
+				a.selectionFrame = time.Time{}
+				if !c.selection.empty() {
+					c.copy(c.text[c.selection.lo():c.selection.hi()])
+				} else if c.over != "" && c.pressedLink == c.over {
+					a.openHoverLink(c.over)
+				}
+			} else if c.copyDown && button {
+				c.copy(c.text)
+			}
+			c.copyDown, c.pressedLink = false, ""
+		}
+		a.paint = true
+		return true
+	}
+	if e.kind == evMouse && h.anchor.has(e.x, e.y) {
+		h.leave = time.Time{}
+		if c != nil && c.over != "" {
+			c.over = ""
+			a.paint = true
+		}
+		return false
+	}
+	if e.kind == evMouse && c != nil {
+		// Allow a short diagonal crossing between the word and panel.
+		if h.leave.IsZero() {
+			h.leave = time.Now().Add(180 * time.Millisecond)
+		}
+		a.mx, a.my = e.x, e.y
+		return true
+	}
+	a.dismissHover()
+	return false
+}
+
+func (a *app) drawHover() {
+	h := &a.lsp.hover
+	if h.refresh && h.doc != nil && h.due.IsZero() && (h.anchor.w == 0 || h.anchor.has(a.mx, a.my)) {
+		_, anchor, _ := a.symbolAt(a.mx, a.my)
+		a.hoverDiagnostics(anchor)
+	}
+	c := h.card
+	if c == nil || !a.canHover() {
+		return
+	}
+	if c.lines == nil {
+		a.layoutHover(c, h.anchor)
+		if c.rows == 0 {
+			a.dismissHover()
+			return
+		}
+	}
+	a.full()
+	a.panel(c.panel, 7)
+	a.drawHoverLines(c)
+	button := c.copyButton()
+	icon, color := iconDuplicate, a.dim
+	if button.has(a.mx, a.my) {
+		a.rounded(button, 5, a.blue.opacity(32))
+		color = a.blue
+	}
+	if !c.copiedUntil.IsZero() {
+		icon, color = iconCheck, a.green
+	}
+	a.iconAt(icon, c.codeRight(a.scale)-a.px(button.w/2), a.px(button.y+button.h/2), color)
+}

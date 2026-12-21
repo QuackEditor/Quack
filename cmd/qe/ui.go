@@ -194,6 +194,20 @@ func (a *app) drawGitHeader(p sidebarPane, hover bool) {
 	a.icon(chevron, a.Width-17, mid, a.dim)
 }
 
+func (a *app) treeColors(e entry, kind gitKind) (label, marker ink) {
+	if a.gitView == nil && kind == gitUntracked {
+		if e.dir && !a.git.untrackedDir(e.name) {
+			return a.fg, a.muted
+		}
+		return a.muted, a.muted
+	}
+	marker = a.gitColor(kind)
+	if kind == gitIgnored || !e.dir && kind != gitClean {
+		return marker, marker
+	}
+	return a.fg, marker
+}
+
 func (a *app) drawSidebarPane(p sidebarPane) {
 	s := p.scrollList
 	topBar := s.top()
@@ -291,7 +305,6 @@ func (a *app) drawSidebarPane(p sidebarPane) {
 			} else {
 				a.fileIcon(x, mid, e.name)
 			}
-			color := a.fg
 			kind := a.git.mark(e.name).kind
 			if a.gitView != nil {
 				if e.dir {
@@ -304,19 +317,17 @@ func (a *app) drawSidebarPane(p sidebarPane) {
 			} else if e.dir {
 				kind = max(kind, a.git.folders[e.name])
 			}
-			if kind == gitIgnored || !e.dir && kind != gitClean {
-				color = a.gitColor(kind)
-			}
+			color, marker := a.treeColors(e, kind)
 			clip := a.clip
 			name := filepath.Base(e.name)
 			if kind > gitIgnored {
 				// Reserve the right gutter for the marker, even on long names.
 				cx := a.Width - 21
 				if e.dir {
-					a.icon(iconDot, cx, mid, a.gitColor(kind))
+					a.icon(iconDot, cx, mid, marker)
 				} else {
 					badge := kind.badge()
-					a.note(cx-a.width(&a.small, badge)/2, mid+4, badge, color)
+					a.note(cx-a.width(&a.small, badge)/2, mid+4, badge, marker)
 				}
 				a.clip.w = cx - 11
 				name = a.fitName(&a.files, name, a.clip.w-x-24)

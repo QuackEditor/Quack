@@ -61,6 +61,12 @@ func TestGitStatus(t *testing.T) {
 	if g := read("app"); g.dirty || g.folders["deps"] != gitClean || g.mark("build/out.txt").kind != gitIgnored {
 		t.Fatal("ignored files must not mark the project or their ancestors as changed")
 	}
+	write("app/lib/other.go", "new")
+	write("app/extra files/nested/π.txt", "new")
+	g := read("app")
+	if g.folders["lib"] != gitUntracked || g.untrackedDir("lib") || !g.untrackedDir("extra files") || !g.untrackedDir(filepath.Join("extra files", "nested")) {
+		t.Fatal("only entirely untracked folders should be muted", g.untrackedDirs)
+	}
 	write("outside.go", "changed")
 	write("app/lib/a file.go", "staged")
 	write("app/new file.txt", "new")
@@ -68,13 +74,11 @@ func TestGitStatus(t *testing.T) {
 	write("app/lib/a file.go", "more")
 	run("mv", "app/lib/old\nname.go", "app/lib/new name.go")
 	must(t, os.Remove(filepath.Join(root, "app/removed/old.txt")))
-	write("app/extra files/nested/π.txt", "new")
 	write("app/extra files/second.txt", "another")
 	write("app/extra files/e.tmp", "ignored")
-	write("app/lib/other.go", "new")
 	before, err := os.ReadFile(filepath.Join(root, ".git", "index"))
 	must(t, err)
-	g := read("app")
+	g = read("app")
 	if g.count != 7 || g.paths[filepath.Join("extra files", "nested", "π.txt")].kind != gitUntracked || g.paths[filepath.Join("extra files", "second.txt")].kind != gitUntracked {
 		t.Fatal("expected one change per file, including both untracked files and one rename", g.count, g.paths)
 	}
@@ -99,7 +103,7 @@ func TestGitStatus(t *testing.T) {
 		t.Fatal("included paths outside the open folder")
 	}
 	newDir, ignoredDir := read("app/extra files"), read("app/build")
-	if newDir.mark("nested/π.txt").kind != gitUntracked || ignoredDir.mark("out.txt").kind != gitIgnored {
+	if !newDir.untrackedDir("nested") || newDir.mark("nested/π.txt").kind != gitUntracked || ignoredDir.mark("out.txt").kind != gitIgnored {
 		t.Fatal("Git collapsed the project root and lost its status")
 	}
 }

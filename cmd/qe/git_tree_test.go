@@ -19,6 +19,29 @@ func gitTreeApp(t *testing.T) *app {
 	return a
 }
 
+func TestFileTreeUntrackedColors(t *testing.T) {
+	a := &app{painter: &painter{}}
+	a.git.folders = map[string]gitKind{"new": gitUntracked, "existing": gitUntracked}
+	a.git.untrackedDirs = map[string]bool{"new": true}
+	for i := range themes {
+		a.palette = &themes[i]
+		check := func(e entry, kind gitKind, label, marker ink) {
+			t.Helper()
+			if l, m := a.treeColors(e, kind); l != label || m != marker {
+				t.Errorf("%s %q: got %x, %x, want %x, %x", a.palette.name, e.name, l, m, label, marker)
+			}
+		}
+		file := entry{name: "new.go"}
+		check(file, gitUntracked, a.muted, a.muted)
+		check(entry{name: "new", dir: true}, gitUntracked, a.muted, a.muted)
+		check(entry{name: "existing", dir: true}, gitUntracked, a.fg, a.muted)
+		check(file, gitAdded, a.gitNew, a.gitNew)
+		a.gitView = &gitView{}
+		check(file, gitUntracked, a.gitNew, a.gitNew)
+		a.gitView = nil
+	}
+}
+
 func TestGitTreePanes(t *testing.T) {
 	a := gitTreeApp(t)
 	a.h = 600

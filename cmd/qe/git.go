@@ -84,6 +84,8 @@ type gitStatus struct {
 	paths     map[string]gitMark
 	folders   map[string]gitKind
 	digest    [sha256.Size]byte
+
+	untrackedDirs map[string]bool // roots of entirely untracked subtrees
 }
 
 // Names are already clean paths relative to the project root.
@@ -251,6 +253,36 @@ func gitCommand(ctx context.Context, root string, args ...string) *exec.Cmd {
 	return cmd
 }
 
+// Status lists individual untracked files for Git Changes. Its folder dots
+// alone can't distinguish a new directory from a tracked one with a new file.
+func readUntrackedDirs(ctx context.Context, root string) map[string]bool {
+	data, err := gitCommand(ctx, root, "ls-files", "-z", "--others", "--directory", "--exclude-standard", "--", ".").Output()
+	if err != nil {
+		return nil
+	}
+	dirs := make(map[string]bool)
+	for rest := string(data); rest != ""; {
+		var name string
+		name, rest, _ = strings.Cut(rest, "\x00")
+		if dir, ok := strings.CutSuffix(name, "/"); ok {
+			dirs[filepath.FromSlash(dir)] = true
+		}
+	}
+	return dirs
+}
+
+func (g *gitStatus) untrackedDir(name string) bool {
+	if g.folders[name] != gitUntracked {
+		return g.mark(name).kind == gitUntracked
+	}
+	for dir := name; dir != ""; dir = gitParent(dir) {
+		if g.untrackedDirs[dir] {
+			return true
+		}
+	}
+	return g.untrackedDirs["."] // The project itself can be untracked.
+}
+
 // Read the entire index without walking working files outside a nested
 // project. Raw -z emits one metadata record followed by one or two paths.
 func (g *gitStatus) readStaged(data string) bool {
@@ -308,6 +340,12 @@ func readGitStatus(ctx context.Context, root string, previous gitStatus) gitStat
 		return previous
 	}
 	g := parseGitStatus(string(data), sub)
+	for _, kind := range g.folders {
+		if kind == gitUntracked {
+			g.untrackedDirs = readUntrackedDirs(ctx, root)
+			break
+		}
+	}
 	if sub != "" {
 		if !g.readStaged(string(all)) {
 			return gitStatus{}

@@ -79,6 +79,7 @@ type historyBatch struct {
 }
 
 type gitHistory struct {
+	base              *historyTarget
 	inspect           *commitInspector
 	head, branch      string
 	file              string

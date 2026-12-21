@@ -1,0 +1,113 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"path/filepath"
+)
+
+// IDs are captured at selection time, so moving a branch in another
+// process cannot change the comparison partway through a review.
+type historyTarget struct {
+	id, branch string
+	file       *fileVersion
+}
+
+func (t historyTarget) label() string {
+	if t.branch != "" {
+		return t.branch
+	}
+	return t.id[:7]
+}
+
+type historyRange struct {
+	base, target historyTarget
+	tips         bool
+}
+
+func (r historyRange) branches() bool { return r.base.branch != "" && r.target.branch != "" }
+func (r historyRange) mode() string {
+	if r.tips {
+		return "Compare tips"
+	}
+	return "Changes since split"
+}
+
+func (a *app) compareActions(h *gitHistory, t historyTarget) []revisionAction {
+	sel := h.base
+	actions := []revisionAction{{"Select for Comparison", func() {
+		if a.history != h || h.refresh {
+			return
+		}
+		h.base = &t
+		a.message("Selected " + t.label() + " for comparison")
+	}}}
+	if sel != nil {
+		actions = append(actions, revisionAction{"Compare with Selected", func() {
+			if a.history == h && !h.refresh {
+				a.compareHistory(historyRange{base: *sel, target: t}, "")
+			}
+		}}, revisionAction{"Clear Comparison Selection", func() { h.base = nil }})
+	}
+	return actions
+}
+
+func (a *app) compareHistory(r historyRange, path string) {
+	a.beginInspection(path, 0, func(ctx context.Context, root string) (commitDetails, error) {
+		return r.load(ctx, root)
+	})
+}
+
+func (r historyRange) load(ctx context.Context, root string) (commitDetails, error) {
+	b, t := r.base, r.target
+	title := b.label() + " → " + t.label()
+	c := commitDetails{id: t.id, message: title, left: b.label(), right: t.label(), byline: "Compare revisions", comparison: &r}
+	if b.file != nil && t.file != nil {
+		name := filepath.FromSlash(t.file.path)
+		f := stagedFile{before: b.file.blob, after: t.file.blob, kind: gitModified}
+		if b.file.path != t.file.path {
+			f.from = filepath.FromSlash(b.file.path)
+			f.kind = gitRenamed
+		}
+		if f.before == "" && f.after == "" {
+			return c, errors.New("No file at either revision")
+		}
+		if f.before == "" {
+			f.kind = gitAdded
+		}
+		if f.after == "" {
+			f.kind = gitDeleted
+		}
+		c.files = map[string]stagedFile{name: f}
+		c.paths = []string{name}
+		return c, nil
+	}
+	from := b.id
+	if r.branches() {
+		c.byline = r.mode()
+		if !r.tips {
+			base, err := gitRun(ctx, root, "", "merge-base", b.id, t.id)
+			if err != nil || len(base) < 7 {
+				return c, errors.New("No common ancestor available · choose Compare tips")
+			}
+			from, c.left = base, "Base "+base[:7]
+		}
+	}
+	err := c.loadChanges(ctx, root, []string{from, t.id})
+	return c, err
+}
+
+func (a *app) comparisonPicker(v *commitInspector) {
+	r := *v.comparison
+	a.choices("Branch comparison", []string{"Changes since split", "Compare tips"}, func(i int) {
+		if a.inspection() != v || (i == 1) == r.tips {
+			return
+		}
+		r.tips = i == 1
+		path := ""
+		if v.selected >= 0 {
+			path = v.paths[v.selected]
+		}
+		a.compareHistory(r, path)
+	})
+}

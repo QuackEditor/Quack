@@ -245,6 +245,9 @@ func (a *app) drawHistory(s scrollList) {
 	if h.file != "" {
 		title = h.file
 	}
+	if h.base != nil {
+		title = "Base · " + h.base.label()
+	}
 	label := "COMMITS"
 	if h.total == 1 {
 		label = "1 COMMIT"
@@ -253,7 +256,7 @@ func (a *app) drawHistory(s scrollList) {
 	}
 	end := a.note(10, s.header+15, label, a.dim)
 	if space := right - end - 10; a.width(&a.small, title) > space {
-		if h.file == "" {
+		if h.file == "" && h.base == nil {
 			title = strings.TrimPrefix(h.branch, "HEAD ")
 		}
 		title = a.fitName(&a.small, title, space)

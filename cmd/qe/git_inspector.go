@@ -13,6 +13,7 @@ import (
 // Keep the graph (including its pending page) intact while the inspector
 // owns the sidebar. Only the selected file is materialized in the editor.
 type commitDetails struct {
+	comparison          *historyRange
 	id, message, byline string
 	parents             []string
 	parent              int
@@ -151,12 +152,12 @@ func (a *app) pollInspection(v *commitInspector) {
 	select {
 	case r := <-v.loading:
 		v.loading = nil
+		v.commitDetails = r.details
 		a.paint = true
 		if r.err != nil {
 			v.note = r.err.Error()
 			return
 		}
-		v.commitDetails = r.details
 		if len(v.paths) == 0 {
 			v.note = "No files changed"
 			return
@@ -299,6 +300,25 @@ func (a *app) historyMenu(e event, i int, hit historyHit) {
 		}
 		a.checkoutHistory(i, hit.ref, hit.ref < 0 && !hit.more)
 	}}, a.copyID(c.id)}
+	t := historyTarget{id: c.id}
+	if hit.ref >= 0 && hit.ref < len(c.refs) {
+		t.branch = c.refs[hit.ref].name
+	}
+	if hit.more {
+		actions = append(actions, revisionAction{"Choose Branch to Compare", func() {
+			names := make([]string, len(c.refs))
+			for i, ref := range c.refs {
+				names[i] = ref.name
+			}
+			a.choices("Compare branch", names, func(i int) {
+				if a.history == h {
+					a.showRevisionMenu(e, a.compareActions(h, historyTarget{id: c.id, branch: names[i]})...)
+				}
+			})
+		}})
+	} else {
+		actions = append(actions, a.compareActions(h, t)...)
+	}
 	a.showRevisionMenu(e, actions...)
 }
 
@@ -307,7 +327,10 @@ func (a *app) drawInspector(v *commitInspector, s scrollList) {
 	a.fill(0, s.header, a.Width-1, s.inset, a.top)
 	right := a.Width - 12
 	a.note(10, s.header+16, "‹ Back", a.blue)
-	if v.id != "" {
+	if v.comparison != nil && v.comparison.branches() {
+		title := a.fitName(&a.small, v.comparison.mode()+" ▾", right-76)
+		a.note(right-a.width(&a.small, title), s.header+16, title, a.blue)
+	} else if v.id != "" {
 		a.note(78, s.header+16, v.id[:7], a.fg)
 		if len(v.parents) > 1 {
 			title := fmt.Sprintf("Parent %d ▾", v.parent+1)
@@ -399,6 +422,10 @@ func (a *app) inspectorPress(e event, s scrollList, v *commitInspector) {
 	if e.y < s.top() {
 		if e.x < 72 {
 			a.leaveInspection()
+			return
+		}
+		if v.comparison != nil && v.comparison.branches() {
+			a.comparisonPicker(v)
 			return
 		}
 		if len(v.parents) > 1 && e.x >= a.Width-100 {

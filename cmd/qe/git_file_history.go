@@ -95,14 +95,16 @@ type revisionAction struct {
 func (a *app) revisionMenu(e event, i int) {
 	h := a.history
 	c := h.rows[i]
-	if c.file.blob == "" {
-		a.showRevisionMenu(e, a.copyID(c.id))
-		return
-	}
 	h.selected = i
-	a.showRevisionMenu(e, revisionAction{"Restore File to This Revision", func() {
-		if a.history == h && !h.refresh {
-			a.previewRevision(c, true)
-		}
-	}}, a.copyID(c.id))
+	var actions []revisionAction
+	if c.file.blob != "" {
+		actions = append(actions, revisionAction{"Restore File to This Revision", func() {
+			if a.history == h && !h.refresh {
+				a.previewRevision(c, true)
+			}
+		}})
+	}
+	actions = append(actions, a.copyID(c.id))
+	actions = append(actions, a.compareActions(h, historyTarget{id: c.id, file: c.file})...)
+	a.showRevisionMenu(e, actions...)
 }

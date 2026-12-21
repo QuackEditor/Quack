@@ -65,7 +65,7 @@ func TestGitStatus(t *testing.T) {
 	write("app/extra files/nested/π.txt", "new")
 	g := read("app")
 	if g.folders["lib"] != gitUntracked || g.untrackedDir("lib") || !g.untrackedDir("extra files") || !g.untrackedDir(filepath.Join("extra files", "nested")) {
-		t.Fatal("only entirely untracked folders should be muted", g.untrackedDirs)
+		t.Fatal("only entirely untracked folders should have green names", g.untrackedDirs)
 	}
 	write("outside.go", "changed")
 	write("app/lib/a file.go", "staged")
@@ -105,6 +105,28 @@ func TestGitStatus(t *testing.T) {
 	newDir, ignoredDir := read("app/extra files"), read("app/build")
 	if !newDir.untrackedDir("nested") || newDir.mark("nested/π.txt").kind != gitUntracked || ignoredDir.mark("out.txt").kind != gitIgnored {
 		t.Fatal("Git collapsed the project root and lost its status")
+	}
+}
+
+func TestGitIgnoreRulesPreserveTrackedEntries(t *testing.T) {
+	root, run := gitFixture(t)
+	dir := filepath.Join("after", "plugin")
+	tracked := filepath.Join(dir, "toggleterm.lua")
+	ignored := filepath.Join(dir, "local.lua")
+	must(t, os.MkdirAll(filepath.Join(root, dir), 0700))
+	must(t, os.WriteFile(filepath.Join(root, tracked), []byte("return {}"), 0600))
+	run("add", "after")
+	run("commit", "-qm", "track plugin")
+	must(t, os.WriteFile(filepath.Join(root, ".gitignore"), []byte("plugin/\n"), 0600))
+	must(t, os.WriteFile(filepath.Join(root, ignored), []byte("return {}"), 0600))
+	g := readGitStatus(context.Background(), root, gitStatus{})
+	if g.mark(tracked).kind != gitClean || g.mark(dir).kind != gitClean || g.mark(ignored).kind != gitIgnored {
+		t.Fatal("only the untracked plugin should be ignored", g.paths)
+	}
+	must(t, os.WriteFile(filepath.Join(root, tracked), []byte("return true"), 0600))
+	g = readGitStatus(context.Background(), root, g)
+	if g.mark(tracked).kind != gitModified || g.mark(ignored).kind != gitIgnored {
+		t.Fatal("ignore rule hid a tracked change", g.paths)
 	}
 }
 

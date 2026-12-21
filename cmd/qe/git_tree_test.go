@@ -19,7 +19,7 @@ func gitTreeApp(t *testing.T) *app {
 	return a
 }
 
-func TestFileTreeUntrackedColors(t *testing.T) {
+func TestFileTreeGitColors(t *testing.T) {
 	a := &app{painter: &painter{}}
 	a.git.folders = map[string]gitKind{"new": gitUntracked, "existing": gitUntracked}
 	a.git.untrackedDirs = map[string]bool{"new": true}
@@ -32,9 +32,12 @@ func TestFileTreeUntrackedColors(t *testing.T) {
 			}
 		}
 		file := entry{name: "new.go"}
-		check(file, gitUntracked, a.muted, a.muted)
-		check(entry{name: "new", dir: true}, gitUntracked, a.muted, a.muted)
-		check(entry{name: "existing", dir: true}, gitUntracked, a.fg, a.muted)
+		check(file, gitClean, a.fg, a.dim)
+		check(file, gitIgnored, a.muted, a.muted)
+		check(entry{name: "cache", dir: true}, gitIgnored, a.muted, a.muted)
+		check(file, gitUntracked, a.gitNew, a.gitNew)
+		check(entry{name: "new", dir: true}, gitUntracked, a.gitNew, a.gitNew)
+		check(entry{name: "existing", dir: true}, gitUntracked, a.fg, a.gitNew)
 		check(file, gitAdded, a.gitNew, a.gitNew)
 		a.gitView = &gitView{}
 		check(file, gitUntracked, a.gitNew, a.gitNew)

@@ -195,14 +195,8 @@ func (a *app) drawGitHeader(p sidebarPane, hover bool) {
 }
 
 func (a *app) treeColors(e entry, kind gitKind) (label, marker ink) {
-	if a.gitView == nil && kind == gitUntracked {
-		if e.dir && !a.git.untrackedDir(e.name) {
-			return a.fg, a.muted
-		}
-		return a.muted, a.muted
-	}
 	marker = a.gitColor(kind)
-	if kind == gitIgnored || !e.dir && kind != gitClean {
+	if kind == gitIgnored || !e.dir && kind != gitClean || kind == gitUntracked && a.git.untrackedDir(e.name) {
 		return marker, marker
 	}
 	return a.fg, marker

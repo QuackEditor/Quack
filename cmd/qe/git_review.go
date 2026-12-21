@@ -16,9 +16,10 @@ type reviewLine struct {
 }
 
 type reviewData struct {
-	lines []reviewLine
-	info  string
-	width int
+	lines   []reviewLine
+	info    string
+	width   int
+	preview *revisionPreview
 }
 
 type gitReview struct {
@@ -75,11 +76,14 @@ func makeReview(d gitDelta) reviewData {
 
 // Hide the underlying document from editor commands while the diff owns the pane.
 func (a *app) doc() *document {
+	if p := a.revision; p != nil {
+		if p.right {
+			return p.draft
+		}
+		return p.old
+	}
 	if a.review != nil {
 		return nil
-	}
-	if p := a.revision; p != nil && !p.right {
-		return p.old
 	}
 	return a.session.doc()
 }
@@ -96,9 +100,10 @@ func (a *app) reviewFile(e entry) (stagedFile, bool) {
 func (a *app) closeReview() {
 	if r := a.review; r != nil {
 		r.cancel()
+		a.closeRevision()
 		a.review = nil
 		a.stopScroll()
-		if a.focus == "review" {
+		if a.focus == "review" || a.focus == "code" {
 			a.focus = "tree"
 		}
 		if a.drag == "reviewSelect" || a.drag == "reviewScroll" {
@@ -120,7 +125,10 @@ func (a *app) refreshReview() {
 
 func (a *app) openReview(e entry) {
 	a.closeReview()
+	a.closeRevision()
 	a.endComparison()
+	a.changes.stop()
+	a.changes = diffTracker{}
 	a.closeHunk()
 	if a.lsp != nil {
 		a.dismissHover()
@@ -133,6 +141,7 @@ func (a *app) openReview(e entry) {
 	ch := make(chan reviewData, 1)
 	a.review = &gitReview{item: e, file: f, loading: ch, cancel: cancel, diffPick: diffPick{anchor: -1, head: -1}}
 	a.paint = true
+	split := !a.prefs.GitGutter
 	go func(root string) {
 		defer cancel()
 		d, err := stagedDelta(ctx, root, f)
@@ -140,15 +149,66 @@ func (a *app) openReview(e entry) {
 			ch <- reviewData{info: err.Error()}
 			return
 		}
-		ch <- makeReview(d)
+		if !split || len(d.hunks) == 0 {
+			ch <- makeReview(d)
+			return
+		}
+		left, right := "HEAD", "Staged"
+		if !e.staged {
+			left, right = "Staged", "Deleted"
+		}
+		p, err := snapshotComparison(f, d, e.name, left, right)
+		if err != nil {
+			ch <- reviewData{info: err.Error()}
+			return
+		}
+		ch <- reviewData{preview: p}
 	}(a.root)
 }
+
+// Both snapshots stay outside the session. Use Git's hunk boundaries so the
+// exact same lines can be selected here and in the compact staged view.
+func snapshotComparison(f stagedFile, d gitDelta, name, left, right string) (*revisionPreview, error) {
+	old, err := revisionDocument([]byte(strings.Join(d.before, "")))
+	if err != nil {
+		return nil, err
+	}
+	next, err := revisionDocument([]byte(strings.Join(d.after, "")))
+	if err != nil {
+		return nil, err
+	}
+	from := f.from
+	if from == "" {
+		from = name
+	}
+	p := &revisionPreview{draft: next, snapshot: next.root, split: true, leftTitle: left + " · " + from, rightTitle: right + " · " + name, leftPath: from, rightPath: name}
+	p.install(revisionResult{old: old, hunks: d.hunks})
+	if len(d.hunks) > 0 {
+		p.row = position(max(0, p.changeRow(&p.hunks[0])-3))
+	}
+	return p, nil
+}
+
+func (a *app) reviewFocus() string {
+	if a.revision != nil {
+		return "code"
+	}
+	return "review"
+}
+
+func (a *app) compactReview() bool { return a.review != nil && a.revision == nil }
 
 func (a *app) pollReview() {
 	if r := a.review; r != nil {
 		select {
 		case data := <-r.loading:
 			r.reviewData, r.loading = data, nil
+			if data.preview != nil {
+				a.revision = data.preview
+				if a.focus == "review" {
+					a.focus = "code"
+				}
+			}
 			a.paint = true
 		default:
 		}
@@ -200,7 +260,10 @@ func (a *app) drawReview() {
 	}
 	a.icon(iconGitDiff, x+18, mid, a.dim)
 	right := a.note(x+34, mid+4, label, a.blue) + 14
-	a.note(right, mid+4, a.fitName(&a.small, path, max(0, a.w-right-42)), a.fg)
+	a.note(right, mid+4, a.fitName(&a.small, path, max(0, a.w-right-152)), a.fg)
+	if len(r.lines) > 0 {
+		a.note(a.revisionToggle().x+8, mid+4, "Side by side", a.blue)
+	}
 	a.icon(iconClose, a.w-18, mid, a.dim)
 	a.clip = box{x, s.header, w, s.height}
 	if r.loading != nil {
@@ -258,7 +321,7 @@ func (a *app) drawReview() {
 
 func (a *app) reviewMouse(e event) bool {
 	r := a.review
-	if r == nil || a.drag != "" && a.drag != "reviewSelect" {
+	if !a.compactReview() || a.drag != "" && a.drag != "reviewSelect" {
 		return false
 	}
 	s := a.reviewList()
@@ -289,7 +352,9 @@ func (a *app) reviewMouse(e event) bool {
 	}
 	a.focus, a.paint = "review", true
 	if e.y < s.header {
-		if e.x >= a.w-36 && e.button == 1 {
+		if e.button == 1 && len(r.lines) > 0 && a.revisionToggle().has(e.x, e.y) {
+			a.setGitGutter(false)
+		} else if e.x >= a.w-36 && e.button == 1 {
 			a.closeReview()
 		}
 		return true
@@ -323,7 +388,7 @@ func (a *app) reviewMouse(e event) bool {
 
 func (a *app) reviewKey(e event) bool {
 	r := a.review
-	if r == nil || a.focus != "review" && a.focus != "code" {
+	if !a.compactReview() || a.focus != "review" && a.focus != "code" {
 		return false
 	}
 	if e.ctrl && (e.key == "Q" || e.key == "Tab" || e.key == "G" && e.shift || e.key == "P" && !e.shift) || e.key == "F8" {

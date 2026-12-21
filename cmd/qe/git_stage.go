@@ -21,6 +21,17 @@ func newGitSelection() *gitSelection {
 	return &gitSelection{make(map[int]bool), make(map[int]bool)}
 }
 
+func gitBlock(h *gitHunk) *gitSelection {
+	s := newGitSelection()
+	for i := 0; i < h.added; i++ {
+		s.added[h.line+i] = true
+	}
+	for i := 0; i < h.removed; i++ {
+		s.removed[h.old+i] = true
+	}
+	return s
+}
+
 type gitDelta struct {
 	before, after []string
 	hunks         []gitHunk

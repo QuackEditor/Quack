@@ -40,7 +40,7 @@ func (a *app) mapDocument() *document {
 }
 
 func (a *app) mapKey(d *document) mapKey {
-	kind, _ := d.languageFor(a.activeName())
+	kind, _ := d.languageFor(a.paneName(d))
 	k := mapKey{root: d.root, palette: a.palette, kind: kind, size: d.indent.size(), count: d.root.lines()}
 	if p := a.revision; p != nil {
 		k.count = p.rowCount()

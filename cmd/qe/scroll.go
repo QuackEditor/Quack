@@ -402,7 +402,7 @@ func (a *app) scrollTarget(mode string) scrollList {
 			return a.editorList()
 		}
 	case "reviewScroll":
-		if a.review != nil {
+		if a.compactReview() {
 			return a.reviewList()
 		}
 	case "sideScroll":
@@ -785,7 +785,7 @@ func (a *app) scrollAt(e event, now time.Time) {
 			return
 		}
 		a.tabRow.follow = false
-	case a.review != nil:
+	case a.compactReview():
 		s = a.reviewList()
 	default:
 		d = a.doc()
@@ -795,7 +795,7 @@ func (a *app) scrollAt(e event, now time.Time) {
 		s = a.editorList()
 	}
 	horizontal, delta := false, -e.dy
-	if d != nil && !d.binary() || a.review != nil && s.pos == &a.review.row {
+	if d != nil && !d.binary() || a.compactReview() && s.pos == &a.review.row {
 		horizontal, delta = a.gesture.axis(s.pos, e, now)
 	} else if s.pos == &a.tabRow.offset {
 		// Both wheel axes move the same strip. Count a diagonal sample once.
@@ -815,7 +815,7 @@ func (a *app) scrollAt(e event, now time.Time) {
 		return
 	}
 	if horizontal {
-		if a.review != nil {
+		if a.compactReview() {
 			s = a.reviewColumns()
 		} else {
 			s = a.editorColumns()

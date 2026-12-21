@@ -78,13 +78,13 @@ func (p *revisionPreview) install(r revisionResult) {
 	extra := 0
 	for i := range p.hunks {
 		h := &p.hunks[i]
-		h.offset = h.old + extra // first aligned screen row
+		row := h.old + extra // keep Git offsets in source coordinates
 		if h.added > h.removed {
 			n := h.added - h.removed
-			rows.leftRows = append(rows.leftRows, lineGap{h.old + h.removed, h.offset + h.removed, n})
+			rows.leftRows = append(rows.leftRows, lineGap{h.old + h.removed, row + h.removed, n})
 			extra += n
 		} else if h.removed > h.added {
-			rows.rightRows = append(rows.rightRows, lineGap{h.line + h.added, h.offset + h.added, h.removed - h.added})
+			rows.rightRows = append(rows.rightRows, lineGap{h.line + h.added, row + h.added, h.removed - h.added})
 		}
 	}
 	if p.revisionAlignment == nil || !slices.Equal(p.leftRows, rows.leftRows) || !slices.Equal(p.rightRows, rows.rightRows) {
@@ -122,7 +122,10 @@ func (p *revisionPreview) toggleSplit() {
 
 func (p *revisionPreview) changeRow(h *gitHunk) int {
 	if p.split {
-		return h.offset
+		if h.removed == 0 {
+			return p.rightRows.view(h.line)
+		}
+		return p.leftRows.view(h.old)
 	}
 	if h == p.open {
 		return h.old

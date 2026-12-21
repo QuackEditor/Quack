@@ -258,7 +258,7 @@ func (c command) available(d *document) bool {
 				return true
 			}
 			return false
-		case nextChange, prevChange, nextFind, prevFind, matchCase, wholeWord, copyPath, copyLocation, swapEnds, growSelection, shrinkSelection, allMatches, toggleGitView, tabNumber, toggleLastTab, pickKeyboardMode:
+		case nextChangedFile, prevChangedFile, nextChange, prevChange, nextFind, prevFind, matchCase, wholeWord, copyPath, copyLocation, swapEnds, growSelection, shrinkSelection, allMatches, toggleGitView, tabNumber, toggleLastTab, pickKeyboardMode:
 			return true
 		default:
 			return false

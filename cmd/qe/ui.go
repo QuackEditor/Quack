@@ -542,7 +542,7 @@ func (a *app) render() {
 	} else {
 		a.sidebar()
 		a.tabBar()
-		if a.review != nil {
+		if a.compactReview() {
 			a.drawReview()
 		} else {
 			a.codeView()

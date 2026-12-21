@@ -279,6 +279,7 @@ func TestGitDirtySelection(t *testing.T) {
 	d.set(point(d.root.len()))
 	d.typeText("new draft\n", false)
 	before, caret := d.root, d.main()
+	a.prefs.GitGutter = true // Exercise the compact patch selector.
 	a.openReview(entry{name: "test.txt", staged: true})
 	deadline := time.Now().Add(5 * time.Second)
 	for a.review.loading != nil {
@@ -366,5 +367,79 @@ func TestGitChangeScopeAndExternalRefresh(t *testing.T) {
 	next := readGitStatus(ctx, dir, now)
 	if now.staged["external"].after == next.staged["external"].after || next.count != 2 {
 		t.Fatal("missed terminal update")
+	}
+}
+
+func waitReview(t *testing.T, a *app) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for a.review != nil && a.review.loading != nil {
+		a.pollReview()
+		if time.Now().After(deadline) {
+			t.Fatal("review timeout")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	if a.review == nil {
+		t.Fatal("missing review")
+	}
+}
+
+func TestGitStagedSplit(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	root, run := gitFixture(t)
+	write := func(s string) { must(t, os.WriteFile(filepath.Join(root, "size.go"), []byte(s), 0644)) }
+	write("height=100\nkeep\n")
+	run("add", ".")
+	run("commit", "-qm", "initial")
+	write("height=120\nextra\nkeep\n")
+	run("add", ".")
+	a := historyApp(t, root)
+	a.toggleGitView()
+	e := entry{name: "size.go", staged: true}
+	a.openReview(e)
+	waitReview(t, a)
+	p := a.revision
+	if p == nil || !p.split || !p.old.readOnly || !p.draft.readOnly || a.current() != nil || contents(p.old.root) != "height=100\nkeep\n" || contents(p.draft.root) != "height=120\nextra\nkeep\n" {
+		t.Fatal("expected independent snapshots", a.review.info)
+	}
+	if p.leftRows.view(1) != 2 || p.hunks[0].offset != 0 {
+		t.Fatal("alignment", p.hunks)
+	}
+	a.open("size.go")
+	d := a.doc()
+	a.focus = "code"
+	a.typed("draft")
+	start, caret := d.root, d.main()
+	a.openReview(e)
+	waitReview(t, a)
+	p = a.revision
+	a.focus = "code"
+	for _, mode := range keyboardModes {
+		a.prefs.KeyboardMode = mode
+		for _, p.right = range []bool{false, true} {
+			a.typed("X")
+			press(a, "Backspace", 0)
+			press(a, "Z", ctrl)
+			if a.doc().dirty() || a.doc() == d || d.root != start || d.main() != caret {
+				t.Fatal("leaked edit", mode, p.right)
+			}
+		}
+	}
+	a.setGitGutter(true)
+	waitReview(t, a)
+	prefs, err := loadPreferences()
+	must(t, err)
+	if !prefs.GitGutter || !a.compactReview() || len(a.review.lines) == 0 {
+		t.Fatal("view toggle")
+	}
+	a.setGitGutter(false)
+	waitReview(t, a)
+	if a.revision == nil || !a.revision.split {
+		t.Fatal("lost split preference")
+	}
+	a.closeGitView()
+	if a.doc() != d || d.root != start || d.main() != caret || !d.dirty() {
+		t.Fatal("lost draft")
 	}
 }

@@ -19,11 +19,11 @@ func (a *app) drawRevisionBar(p *revisionPreview) {
 	if p.split {
 		label = "Gutter view"
 		if space := end - a.revisionDivider() - 12; space > 50 {
-			a.note(a.revisionDivider()+10, mid+4, a.fitName(&a.small, "Current draft", space), a.fg)
+			a.note(a.revisionDivider()+10, mid+4, a.fitName(&a.small, p.rightTitle, space), a.fg)
 		}
 		end = min(end, a.revisionDivider()-6)
 	}
-	title := p.commit.id[:7] + " · Read-only"
+	title := a.fitName(&a.small, p.leftTitle, max(0, end-a.Width-18))
 	x := a.note(a.Width+12, mid+4, title, a.blue) + 14
 	message := strconv.Itoa(len(p.hunks)) + " changes"
 	switch {
@@ -143,6 +143,23 @@ func (a *app) revisionHover(x, y int) bool {
 	return h != nil
 }
 
+func (a *app) setGitGutter(gutter bool) {
+	a.prefs.GitGutter = gutter
+	if err := a.prefs.save(); err != nil {
+		a.message("Could not save diff view · " + err.Error())
+	}
+	if a.review != nil {
+		focused := a.focus == "tree"
+		a.openReview(a.review.item)
+		if !focused {
+			a.focus = "review"
+		}
+	} else if p := a.revision; p != nil && p.split == gutter {
+		p.toggleSplit()
+	}
+	a.paint = true
+}
+
 func (a *app) revisionPress(e event) bool {
 	p := a.revision
 	if a.findOpen() && (e.y < a.barHeight()+revisionBar || p.split && p.right != (e.x >= a.revisionDivider())) {
@@ -154,8 +171,8 @@ func (a *app) revisionPress(e event) bool {
 				a.exitHistory()
 			}
 			if a.revisionToggle().has(e.x, e.y) {
-				p.toggleSplit()
-				if a.focus != "tree" {
+				a.setGitGutter(p.split)
+				if a.focus != "tree" && a.review == nil {
 					a.focus = "code"
 				}
 			}
@@ -169,6 +186,13 @@ func (a *app) revisionPress(e event) bool {
 		return a.viewRow(a.sourceLine(a.editorList().index(e.y))) != a.editorList().index(e.y)
 	}
 	if e.button == 3 || p.split && e.button == 1 {
+		if a.review != nil {
+			a.gitMenu(e, a.review.item, gitBlock(h), "This Change")
+			return true
+		}
+		if p.draft.readOnly {
+			return true
+		}
 		a.treeMenu = &treeMenu{x: e.x, y: e.y, selected: -1, revisionAction: &revisionAction{"Restore This Change", func() { a.restoreRevisionChange(p, h) }}}
 		return true
 	}

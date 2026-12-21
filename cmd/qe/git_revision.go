@@ -12,15 +12,17 @@ import (
 // The historical document never enters the session. The real tab retains
 // its draft, undo stack, and ordinary editor position while browsing.
 type revisionPreview struct {
-	commit        historyCommit
-	returnTo      *tab
-	caret         int // draft line to locate on the first comparison
-	old, draft    *document
-	snapshot      *tree
-	split, right  bool
-	row           position
-	hunks         []gitHunk
-	comparedLines int
+	commit                historyCommit
+	returnTo              *tab
+	caret                 int       // draft line to locate on the first comparison
+	old, draft            *document // right side can also be a read-only snapshot
+	leftTitle, rightTitle string
+	leftPath, rightPath   string
+	snapshot              *tree
+	split, right          bool
+	row                   position
+	hunks                 []gitHunk
+	comparedLines         int
 	*revisionAlignment
 	open    *gitHunk
 	cancel  context.CancelFunc
@@ -34,6 +36,18 @@ type revisionResult struct {
 	old   *document
 	hunks []gitHunk
 	err   error
+}
+
+func (a *app) paneName(d *document) string {
+	if p := a.revision; p != nil {
+		if d == p.old {
+			return p.leftPath
+		}
+		if d == p.draft {
+			return p.rightPath
+		}
+	}
+	return a.activeName()
 }
 
 func (a *app) closeRevision() {
@@ -57,6 +71,11 @@ func (a *app) closeRevision() {
 // An explicit exit returns to the tab that was active before browsing.
 // Switching tabs or refreshing history must never redirect focus.
 func (a *app) exitHistory() {
+	if a.review != nil {
+		a.closeReview()
+		a.focus = "tree"
+		return
+	}
 	p := a.revision
 	a.closeHistory()
 	a.focus = "code"
@@ -98,7 +117,8 @@ func (a *app) previewRevision(c historyCommit, restore bool) {
 	a.endComparison()
 	a.changes.stop()
 	a.changes = diffTracker{}
-	p := &revisionPreview{commit: c, draft: d, row: d.row, restore: restore, returnTo: prior}
+	p := &revisionPreview{commit: c, draft: d, row: d.row, restore: restore, returnTo: prior,
+		split: !a.prefs.GitGutter, leftPath: c.file.path, rightPath: name, leftTitle: c.id[:7] + " · Read-only", rightTitle: "Current draft"}
 	if d.src.ready == nil {
 		p.caret = d.root.prefix(d.main().Head).lines
 	}
@@ -134,7 +154,10 @@ func readRevision(ctx context.Context, root, blob string) (*document, error) {
 		}
 		return nil, errors.New("Revision unavailable")
 	}
-	data := b.Bytes()
+	return revisionDocument(b.Bytes())
+}
+
+func revisionDocument(data []byte) (*document, error) {
 	if binarySample(data, false) {
 		return nil, errors.New("Cannot preview a binary revision")
 	}
@@ -174,6 +197,9 @@ func (p *revisionPreview) busy() bool {
 
 func (a *app) pollRevision(now time.Time) {
 	p := a.revision
+	if p.draft.readOnly {
+		return
+	}
 	if a.session.doc() != p.draft || a.history == nil || a.history.file != a.activeName() {
 		a.closeRevision()
 		return

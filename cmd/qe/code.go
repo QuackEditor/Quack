@@ -169,7 +169,7 @@ func (a *app) drawCodePane(s scrollList, d *document, edge, right int) {
 			colors = semantic.rows
 		}
 	}
-	kind, _ := d.languageFor(a.activeName())
+	kind, _ := d.languageFor(a.paneName(d))
 	state := d.syntaxAt(kind, sourceLine(firstRow), a.palette)
 	var guides guideRun
 	var selection selectionRun

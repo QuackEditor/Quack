@@ -26,6 +26,27 @@ func (r *stageRequest) action(label string) treeAction {
 }
 
 func (a *app) stageEditorMenu(m *treeMenu) {
+	if a.review != nil && a.revision != nil {
+		p := a.revision
+		sel := newGitSelection()
+		for _, c := range m.doc.carets {
+			if c.empty() {
+				continue
+			}
+			lo, hi := m.doc.root.touchedLines(c)
+			for i := lo; i <= hi; i++ {
+				if p.right {
+					sel.added[i] = true
+				} else {
+					sel.removed[i] = true
+				}
+			}
+		}
+		if len(sel.removed)+len(sel.added) > 0 {
+			m.git = &stageRequest{status: a.git.gitStatus, item: a.review.item, selection: sel}
+		}
+		return
+	}
 	if a.gitView == nil || a.comparison != nil || m.doc.binary() {
 		return
 	}

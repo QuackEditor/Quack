@@ -211,7 +211,7 @@ func (a *app) browseChanges(reverse, arrows bool) {
 			if keepFocus {
 				a.focus = "tree"
 			} else if a.review != nil {
-				a.focus = "review"
+				a.focus = a.reviewFocus()
 			} else {
 				a.focus = "code"
 			}

@@ -575,7 +575,7 @@ func (a *app) shortcutAction(e event) {
 		return
 	}
 	if k == "F2" {
-		if a.revision != nil && !a.revision.right {
+		if a.revision != nil && (d == nil || d.readOnly) {
 			return
 		}
 		name := a.activeName()
@@ -639,7 +639,7 @@ func (a *app) shortcutAction(e event) {
 					i = a.treeSelect
 				}
 				if i >= 0 && a.review != nil && a.entries[i] == a.review.item {
-					a.focus = "review"
+					a.focus = a.reviewFocus()
 					return
 				}
 				if i >= 0 && !a.entries[i].dir && !a.entries[i].staged && a.review == nil && a.entries[i].name == a.activeName() && a.doc() != nil {

@@ -408,7 +408,7 @@ func (a *app) checkTab(t *tab, refresh bool, stat func(string) (os.FileInfo, err
 	if err != nil || sameFile(old.disk, info) {
 		return
 	}
-	if t == a.current() {
+	if t == a.current() && a.review == nil {
 		a.closeRevision()
 		a.closeHunk()
 	}

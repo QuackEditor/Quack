@@ -146,12 +146,16 @@ func TestFileHistoryArrowPreviews(t *testing.T) {
 	if a.historyAt(a.mx, a.my) >= 0 {
 		t.Fatal("hovered commit still covers the keyboard preview")
 	}
+	if !a.revision.split {
+		t.Fatal("expected side by side by default")
+	}
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	b := a.revisionToggle()
 	a.mouse(event{kind: evDown, button: 1, x: b.x + 5, y: b.y + 5})
 	press(a, "Up", 0)
 	p := check(0)
-	if !p.split {
-		t.Fatal("lost split view during navigation")
+	if p.split || !a.prefs.GitGutter {
+		t.Fatal("lost gutter view during navigation")
 	}
 	press(a, "Return", 0)
 	press(a, "Down", 0)
@@ -182,6 +186,7 @@ func TestRevisionLiveComparisonAndRestore(t *testing.T) {
 	run("mv", "note.txt", "renamed.txt")
 	path = filepath.Join(root, "renamed.txt")
 	a := historyApp(t, root)
+	a.prefs.GitGutter = true
 	a.h = 660
 	a.open("renamed.txt")
 	d := a.doc()
@@ -349,6 +354,7 @@ func TestRevisionSwitchAndExit(t *testing.T) {
 	run("commit", "-qam", "insert")
 	must(t, os.WriteFile(filepath.Join(root, "first.txt"), []byte("first"), 0644))
 	a := historyApp(t, root)
+	a.prefs.GitGutter = true
 	a.h = 600
 	a.open("first.txt")
 	original := a.doc()

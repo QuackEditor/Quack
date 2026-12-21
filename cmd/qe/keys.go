@@ -8,6 +8,8 @@ import (
 
 func (a *app) form() *input {
 	switch a.focus {
+	case "historyQuery":
+		return a.historyField()
 	case "commit":
 		return &a.commit.input
 	case "search":
@@ -56,7 +58,9 @@ func (a *app) regularText(s string) {
 		if a.focus == "dialog" {
 			a.finder.index = 0
 		}
-		if a.focus == "search" {
+		if a.focus == "historyQuery" {
+			a.fieldChanged(f, before)
+		} else if a.focus == "search" {
 			a.searchChanged(before)
 		}
 		return
@@ -442,7 +446,7 @@ func (a *app) regularKey(e event) {
 		a.settingsKey(e)
 		return
 	}
-	if a.modalKey(e) || a.commitKey(e) || a.reviewKey(e) || a.commandKey(e) {
+	if a.modalKey(e) || a.historyFieldKey(e) || a.commitKey(e) || a.reviewKey(e) || a.commandKey(e) {
 		return
 	}
 	a.shortcutAction(e)

@@ -93,6 +93,10 @@ func (a *app) fileIcon(x, y int, name string) {
 }
 func (a *app) drawSearch() {
 	row := a.searchRow()
+	if f := a.historyField(); f != nil {
+		a.drawHistorySearch(row, f)
+		return
+	}
 	mid := row.y + row.h/2
 	field := a.searchBox()
 	ph, short, icon, tint := "Search project", "Search", iconSearch, a.dim

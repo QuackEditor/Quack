@@ -254,6 +254,16 @@ func (a *app) drawHistory(s scrollList) {
 	} else if h.total >= 0 {
 		label = strconv.Itoa(h.total) + " COMMITS"
 	}
+	if h.graph != nil {
+		if h.loading {
+			label = "SEARCHING…"
+		} else {
+			label = strconv.Itoa(len(h.rows)) + " MATCHES"
+			if h.next != nil {
+				label = strconv.Itoa(len(h.rows)) + "+ MATCHES"
+			}
+		}
+	}
 	end := a.note(10, s.header+15, label, a.dim)
 	if space := right - end - 10; a.width(&a.small, title) > space {
 		if h.file == "" && h.base == nil {
@@ -273,6 +283,9 @@ func (a *app) drawHistory(s scrollList) {
 	}
 	if len(h.rows) == 0 {
 		label := "No commits yet"
+		if h.graph != nil {
+			label = "No matching commits"
+		}
 		if h.loading {
 			label = "Loading history…"
 		} else if h.err != nil {
@@ -297,7 +310,7 @@ func (a *app) drawHistory(s scrollList) {
 		bg := a.pane
 		if current {
 			bg = a.active
-		} else if hover == i || a.focus == "tree" && h.selected == i {
+		} else if hover == i || (a.focus == "tree" || a.focus == "historyQuery") && h.selected == i {
 			bg = a.hover
 		}
 		if bg != a.pane {
@@ -330,7 +343,7 @@ func (a *app) drawHistory(s scrollList) {
 	}
 	// Edges span two row backgrounds. Include the preceding center even
 	// when it is offscreen so the curve enters cleanly at the clip edge.
-	for i := max(0, first-1); i < last; i++ {
+	for i := max(0, first-1); h.graph == nil && i < last; i++ {
 		a.drawHistoryGraph(i, s.origin()+i*s.stride+s.stride/2, s.stride)
 	}
 	a.shiftY = scrollShift{}

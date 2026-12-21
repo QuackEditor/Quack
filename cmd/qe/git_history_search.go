@@ -1,0 +1,151 @@
+package main
+
+import (
+	"context"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+// All queries use the graph's tip snapshot, even if a fetch completes
+// between pages. The loader publishes it once before it starts the walk.
+type historySource struct {
+	ready chan struct{}
+	refs  map[string][]historyRef
+	err   error
+}
+
+type historyQuery struct{ author, path, text string }
+
+func parseHistoryQuery(s string) historyQuery {
+	var q historyQuery
+	var words []string
+	for len(s) > 0 {
+		quoted := false
+		end := len(s)
+		for i, r := range s {
+			if r == '"' {
+				quoted = !quoted
+			}
+			if !quoted && (r == ' ' || r == '\t' || r == '\n') {
+				end = i
+				break
+			}
+		}
+		part := s[:end]
+		s = strings.TrimSpace(s[end:])
+		if part == "" {
+			continue
+		}
+		value := strings.ReplaceAll(part, "\"", "")
+		switch {
+		case strings.HasPrefix(value, "author:"):
+			q.author = strings.ToLower(value[7:])
+		case strings.HasPrefix(value, "file:"):
+			q.path = filepath.ToSlash(value[5:])
+		default:
+			words = append(words, value)
+		}
+	}
+	q.text = strings.ToLower(strings.Join(words, " "))
+	return q
+}
+func (q historyQuery) matches(c historyCommit, message string) bool {
+	author := strings.ToLower(c.author)
+	return strings.Contains(author, q.author) && (q.text == "" || strings.HasPrefix(c.id, q.text) || strings.Contains(author, q.text) || strings.Contains(strings.ToLower(message), q.text))
+}
+
+func (a *app) historyField() *input {
+	h := a.history
+	if h == nil || h.file != "" || h.inspect != nil || a.searchMode() || a.focus == "search" {
+		return nil
+	}
+	return h.query
+}
+
+func (a *app) updateHistoryQuery() {
+	h := a.history
+	field := h.query
+	if h.graph != nil {
+		h.cancel()
+		h.graph.base = h.base
+		h = h.graph
+		a.history = h
+	}
+	a.stopScroll()
+	a.paint = true
+	query := strings.TrimSpace(field.text)
+	if query == "" {
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	ch := make(chan historyBatch)
+	next := make(chan struct{}, 1)
+	a.history = &gitHistory{graph: h, source: h.source, query: field, base: h.base, branch: h.branch, head: h.head,
+		selected: -1, total: -1, cancel: cancel, loading: true, result: ch, next: next}
+	go func(root string) {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(100 * time.Millisecond):
+		}
+		last, err := streamHistory(ctx, root, h.head, next, ch, nil, h.source, query)
+		last.err, last.done = err, true
+		select {
+		case ch <- last:
+		case <-ctx.Done():
+		}
+	}(a.root)
+}
+
+func (a *app) historyFieldKey(e event) bool {
+	f := a.historyField()
+	if f == nil {
+		return false
+	}
+	if e.ctrl && !e.shift && e.key == "F" && (a.focus == "tree" || a.focus == "historyQuery") {
+		a.focus = "historyQuery"
+		f.selectAll()
+		return true
+	}
+	if e.key == "Escape" && (a.focus == "historyQuery" || a.focus == "tree" && a.history.graph != nil) {
+		f.set("")
+		a.updateHistoryQuery()
+		a.focus = "tree"
+		return true
+	}
+	if a.focus != "historyQuery" {
+		return false
+	}
+	if e.ctrl && (e.key == "Q" || e.key == "P" || e.key == "Tab" || e.key == "R" || e.shift && (e.key == "G" || e.key == "F")) {
+		return false
+	}
+	switch e.key {
+	case "Up", "Down", "PageDown", "PageUp", "Return", "Keypad Enter":
+		a.historyKey(e)
+	case "Tab":
+		a.focus = "tree"
+	default:
+		before := f.text
+		f.key(e)
+		a.fieldChanged(f, before)
+	}
+	return true
+}
+
+func (a *app) drawHistorySearch(row box, f *input) {
+	field := a.searchBox()
+	mid := row.y + row.h/2
+	if a.showSearchIcon() {
+		a.icon(iconSearch, row.x+18, mid, a.blue)
+	}
+	if f.text != "" {
+		field.w -= 22
+		a.icon(iconClose, a.Width-18, mid, a.dim)
+	}
+	a.inputBox(f, field, "Search history", a.focus == "historyQuery")
+	a.fill(0, row.y+row.h-1, a.Width, 1, a.border)
+	if a.focus == "historyQuery" {
+		a.fill(row.x, row.y+row.h-2, row.w, 2, a.blue)
+	}
+}

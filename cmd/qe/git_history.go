@@ -79,6 +79,9 @@ type historyBatch struct {
 }
 
 type gitHistory struct {
+	graph             *gitHistory // preserved while filtering
+	source            *historySource
+	query             *input
 	base              *historyTarget
 	inspect           *commitInspector
 	head, branch      string
@@ -138,11 +141,16 @@ const historyPage = 200
 
 // Backpressure keeps a single topological walk alive without rereading
 // earlier pages or buffering the entire history in the editor.
-func streamHistory(ctx context.Context, root, head string, next <-chan struct{}, result chan<- historyBatch, count chan<- int) (batch historyBatch, err error) {
-	refs, err := historyRefs(ctx, root)
-	if err != nil {
-		return batch, err
+func streamHistory(ctx context.Context, root, head string, next <-chan struct{}, result chan<- historyBatch, count chan<- int, source *historySource, query string) (batch historyBatch, err error) {
+	select {
+	case <-ctx.Done():
+		return batch, ctx.Err()
+	case <-source.ready:
 	}
+	if source.err != nil {
+		return batch, source.err
+	}
+	refs := source.refs
 	var tips []string
 	if head != "" && head != "(initial)" {
 		tips = append(tips, head)
@@ -157,7 +165,16 @@ func streamHistory(ctx context.Context, root, head string, next <-chan struct{},
 	}
 	slices.Sort(tips)
 	revisions := strings.Join(tips, "\n") + "\n"
-	cmd := gitCommand(ctx, root, "log", "--topo-order", "--no-show-signature", "--no-notes", "--no-decorate", "--no-color", "-z", "--format=%H%x00%P%x00%ct%x00%an%x00%s", "--stdin")
+	q := parseHistoryQuery(query)
+	format := "--format=%H%x00%P%x00%ct%x00%an%x00%s"
+	if query != "" {
+		format += "%x00%B"
+	}
+	args := []string{"log", "--topo-order", "--no-show-signature", "--no-notes", "--no-decorate", "--no-color", "-z", format, "--stdin"}
+	if q.path != "" {
+		args = append(args, "--full-history", "--", ":(top,literal)"+q.path)
+	}
+	cmd := gitCommand(ctx, root, args...)
 	cmd.Stdin = strings.NewReader(revisions)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -192,7 +209,18 @@ func streamHistory(ctx context.Context, root, head string, next <-chan struct{},
 		}
 		c := historyCommit{id: fields[0], author: fields[3], subject: fields[4], refs: refs[fields[0]]}
 		c.when, _ = strconv.ParseInt(fields[2], 10, 64)
-		graph.connect(&c, fields[1])
+		if query != "" {
+			message, e := r.ReadString(0)
+			if e != nil {
+				err = e
+				break
+			}
+			if !q.matches(c, message) {
+				continue
+			}
+		} else {
+			graph.connect(&c, fields[1])
+		}
 		batch.rows = append(batch.rows, c)
 		batch.columns = len(graph)
 		if len(batch.rows) == historyPage {
@@ -227,6 +255,12 @@ func streamHistory(ctx context.Context, root, head string, next <-chan struct{},
 func (a *app) closeHistory() {
 	if h := a.history; h != nil {
 		h.cancel()
+		if h.graph != nil {
+			h.graph.cancel()
+		}
+		if a.focus == "historyQuery" {
+			a.focus = "tree"
+		}
 		h.inspect.stop()
 		a.closeRevision()
 		a.history = nil
@@ -258,7 +292,7 @@ func (a *app) loadHistory(file string) {
 	ctx, cancel := context.WithCancel(context.Background())
 	count := make(chan int, 1)
 	h := &gitHistory{
-		file: file, head: a.git.head, branch: a.git.branch, selected: -1, restore: restore,
+		query: &input{}, source: &historySource{ready: make(chan struct{})}, file: file, head: a.git.head, branch: a.git.branch, selected: -1, restore: restore,
 		total: -1, count: count,
 		cancel: cancel, loading: true, next: make(chan struct{}, 1), result: make(chan historyBatch),
 	}
@@ -274,7 +308,9 @@ func (a *app) loadHistory(file string) {
 		if file != "" {
 			last, err = streamFileHistory(ctx, root, h.head, path, h.result)
 		} else {
-			last, err = streamHistory(ctx, root, h.head, h.next, h.result, count)
+			h.source.refs, h.source.err = historyRefs(ctx, root)
+			close(h.source.ready)
+			last, err = streamHistory(ctx, root, h.head, h.next, h.result, count, h.source, "")
 		}
 		last.done, last.err = true, err
 		select {
@@ -302,7 +338,9 @@ func (a *app) pollHistory() {
 		select {
 		case b := <-h.result:
 			h.loading = h.file != "" && !b.done
-			if h.file == "" && h.selected < 0 {
+			if h.graph != nil && h.selected < 0 && len(b.rows) > 0 {
+				h.selected = 0
+			} else if h.file == "" && h.selected < 0 {
 				for i := range b.rows {
 					if b.rows[i].id == h.head {
 						h.selected = len(h.rows) + i

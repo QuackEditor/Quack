@@ -304,6 +304,8 @@ func (a *app) fieldChanged(f *input, before string) {
 		a.naming.problem = ""
 	case a.welcome != nil:
 		a.welcome.message = ""
+	case a.history != nil && f == a.history.query:
+		a.updateHistoryQuery()
 	case f == &a.search:
 		a.searchChanged(before)
 	case a.keys.emacs.search != nil:

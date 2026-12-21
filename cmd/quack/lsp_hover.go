@@ -148,13 +148,19 @@ func (a *app) symbolAt(x, y int) (cursor, box, bool) {
 		return cursor{}, box{}, false
 	}
 	col := (x - left) / a.cw
-	at := d.root.offset(line, col, d.indent.size())
+	rtl := d.root.lineDirections(line, d.indent.size())
+	at := d.root.offset(line, rtl.cell(col), d.indent.size())
 	span := symbolSpan(d.root, at, false)
 	if span.empty() {
 		return cursor{}, box{}, false
 	}
 	start, _ := d.root.xy(span.lo(), d.indent.size())
 	end, _ := d.root.xy(span.hi(), d.indent.size())
+	rtl.spans(selectionSpan{start, end}, func(part selectionSpan) {
+		if col >= part.left && col < part.right {
+			start, end = part.left, part.right
+		}
+	})
 	anchor := box{left + start*a.cw, top, (end - start) * a.cw, a.lh}
 	return span, anchor, anchor.has(x, y)
 }
@@ -258,7 +264,9 @@ func (a *app) hoverDiagnostics(symbol box) {
 		for _, span := range row.spans {
 			b := span.hit
 			if lens || b.has(x, y) || symbol.w > 0 && b.y == symbol.y && b.x < symbol.x+symbol.w && b.x+b.w > symbol.x {
-				h.issues = append(h.issues, span.item)
+				if len(h.issues) == 0 || h.issues[len(h.issues)-1] != span.item {
+					h.issues = append(h.issues, span.item)
+				}
 				if h.anchor.w == 0 {
 					h.anchor = b
 				}

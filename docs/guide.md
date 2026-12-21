@@ -608,7 +608,9 @@ Quack uses system fonts. Settings lists installed monospace fonts from system fo
 
 **Code ligatures** lets fonts such as JetBrains Mono and Fira Code draw operators like `->`, `=>` and `!=` as joined symbols. You can still select and edit each character. Turn this off in Settings to see the individual characters.
 
-Install **Noto Color Emoji** for color emoji in code, tabs, search and the file tree. In the editor, emoji and wide East Asian characters occupy two cells. A letter and its combining accents move and delete together. Quack tries installed fallback fonts for missing glyphs. Install a font covering the scripts you use, such as Noto Sans CJK. Text follows a left-to-right grid. Scripts that need bidirectional layout or shaping across characters may still display incorrectly.
+Install **Noto Color Emoji** for color emoji in code, tabs, search and the file tree. In the editor, emoji and wide East Asian characters occupy two cells. A letter and its combining accents move and delete together. Quack tries installed fallback fonts for missing glyphs. Install a font covering the scripts you use, such as Noto Sans CJK or Noto Sans Hebrew.
+
+The editor displays Hebrew words and phrases right to left within the code grid. Numbers and code punctuation keep their positions. Copying, saving and keyboard navigation follow the original text order. Lines longer than 16 KiB stay in source order so scrolling can read just the visible text. Full bidirectional paragraph layout and shaping across letters are unsupported.
 
 ## Syntax highlighting
 
@@ -652,7 +654,7 @@ Quack writes and flushes a temporary file in the same directory and checks for e
 
 Run `make test` for race-checked unit and integration tests plus Go vet.
 
-To measure editing with 1, 128, 129, 1,000, 10,000 and 50,000 cursors, run the following command. It reports splitting, typing, Undo, looking up cursors for 40 visible rows and reopening a draft in microseconds. The viewport measurement excludes drawing. Bytes allocated cover the entire workflow.
+To measure editing with 1 to 262,144 cursors, run the following command. It reports splitting, typing, Undo, looking up cursors for 40 visible rows and reopening a draft in microseconds. The viewport measurement excludes drawing. Bytes allocated cover the entire workflow.
 
 ```sh
 go test ./cmd/quack -run '^$' -bench '^BenchmarkCursorWorkflow$' -benchmem -benchtime=5x

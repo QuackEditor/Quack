@@ -246,7 +246,7 @@ func TestSemanticRendering(t *testing.T) {
 	var s semanticState
 	paint := func(line int, src string, offset int, syntax syntax) []quad {
 		a.list = nil
-		a.drawCodeRow(line, []byte(src), 0, 0, 30, 4, syntax, offset, s.rows[line])
+		a.drawCodeRow(line, []byte(src), 0, 0, 30, 4, syntax, offset, s.rows[line], nil)
 		return slices.Clone(a.list)
 	}
 	for i := range themes {
@@ -318,7 +318,7 @@ func TestSemanticFunctionUse(t *testing.T) {
 		// TypeScript reports the same function token for all three uses.
 		line := &semanticLine{spans: []lspbridge.ColorSpan{{Start: at, End: at + len("light"), Function: true}}}
 		a.list = nil
-		a.drawCodeRow(0, []byte(tc.text), 0, 0, 30, 4, syntax{kind: tc.kind}, 0, line)
+		a.drawCodeRow(0, []byte(tc.text), 0, 0, 30, 4, syntax{kind: tc.kind}, 0, line, nil)
 		i := at - strings.Count(tc.text[:at], " ")
 		if got := a.list[i].color; got != tc.want {
 			t.Errorf("%s: got %x want %x", tc.text, got, tc.want)

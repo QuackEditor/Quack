@@ -240,8 +240,10 @@ func (a *app) drawCodePane(s scrollList, d *document, edge, right int) {
 		context := d.syntax != nil && end-left <= syntaxLineLimit
 		from := left
 		var b []byte
-		if context {
+		var rtl hebrewRuns
+		if context || t != nil && t.widths.mayHaveUnicode && end-left <= maxDirectionalLine {
 			b = t.read(left, end)
+			rtl = hebrewLayout(b, size)
 		} else {
 			from, b = t.visibleText(line, left, end, leftCol, cols, size)
 		}
@@ -251,7 +253,9 @@ func (a *app) drawCodePane(s scrollList, d *document, edge, right int) {
 				continue
 			}
 			above, span, below := selection.spans(t, h, c, line, left, end, size)
-			a.drawSelection(x0-scrollX, y, above, span, below)
+			rtl.spans(span, func(part selectionSpan) {
+				a.drawSelection(x0-scrollX, y, above, part, below)
+			})
 		}
 		if showGuides {
 			depth := guides.levels(t, left, from, size, b)
@@ -264,7 +268,7 @@ func (a *app) drawCodePane(s scrollList, d *document, edge, right int) {
 				j = max(0, d.main().lo()-from)
 				limit = min(limit, d.main().hi()-from)
 			}
-			measured, first := 0, x
+			measured, first := 0, 0
 			for j < limit {
 				k, after := m.next(b, j)
 				if k < 0 || after > limit {
@@ -274,17 +278,20 @@ func (a *app) drawCodePane(s scrollList, d *document, edge, right int) {
 					j = after
 					continue
 				}
-				first += measure(b[measured:k]).cells(size) * a.cw
-				width := measure(b[k:after]).cells(size) * a.cw
-				a.fill(first, y, width, a.lh, a.match)
-				if find && from+k == d.main().lo() && from+after == d.main().hi() {
-					a.fill(first, y+a.lh-2, width, 2, a.blue)
-				}
+				first += measure(b[measured:k]).cells(size)
+				width := measure(b[k:after]).cells(size)
+				rtl.spans(selectionSpan{first, first + width}, func(part selectionSpan) {
+					start, w := x+part.left*a.cw, (part.right-part.left)*a.cw
+					a.fill(start, y, w, a.lh, a.match)
+					if find && from+k == d.main().lo() && from+after == d.main().hi() {
+						a.fill(start, y+a.lh-2, w, 2, a.blue)
+					}
+				})
 				first += width
 				measured, j = after, after
 			}
 		}
-		next := a.drawCodeRow(line, b, x, x0, baseline, size, state, from-left, colors[line])
+		next := a.drawCodeRow(line, b, x, x0, baseline, size, state, from-left, colors[line], rtl)
 		if issues != nil {
 			a.drawDiagnostics(issues, line, x0-scrollX, right, y, t.prefix(end).cells(size)-startCol)
 		}
@@ -297,7 +304,7 @@ func (a *app) drawCodePane(s scrollList, d *document, edge, right int) {
 		if active && a.focus == "code" && a.caretFocused() {
 			for _, c := range cs {
 				if c.Head >= left && c.Head <= end {
-					a.drawCaret(x0+(t.prefix(c.Head).cells(size)-startCol)*a.cw-scrollX, y)
+					a.drawCaret(x0+rtl.edge(t.prefix(c.Head).cells(size)-startCol)*a.cw-scrollX, y)
 				}
 			}
 		}
@@ -371,16 +378,23 @@ func (a *app) lineNumberAt(x0, line, baseline int, color ink, indexing bool) {
 }
 
 func (a *app) codeText(b []byte, x, x0, baseline, size int, state syntax, lineStart bool) syntax {
-	return a.styledCodeText(b, x, x0, baseline, size, state, lineStart, 0, nil)
+	return a.styledCodeText(b, x, x0, baseline, size, state, lineStart, 0, nil, hebrewLayout(b, size))
 }
 
-func (a *app) styledCodeText(b []byte, x, x0, baseline, size int, state syntax, lineStart bool, offset int, colors *semanticLine) syntax {
+func (a *app) styledCodeText(b []byte, x, x0, baseline, size int, state syntax, lineStart bool, offset int, colors *semanticLine, rtl hebrewRuns) syntax {
 	// Shape across token boundaries (for example '-' and '>') without
 	// skipping any lexer transitions. Only drawing consumes the extra bytes.
 	i := 0
 	span := 0
 	end := offset + len(b)
-	right := a.clip.x + a.clip.w
+	origin, right := x, a.clip.x+a.clip.w
+	// A phrase can start offscreen. Draw through its logical end when
+	// the last letters are visible at the left of the phrase.
+	for _, run := range rtl {
+		if origin+run.left*a.cw < right {
+			right = max(right, origin+run.right*a.cw)
+		}
+	}
 	for len(b) > 0 && (x < right || state.kind != plainCode || state.fence != 0) {
 		n, color := state.next(a.palette, b, lineStart)
 		if colors != nil {
@@ -427,9 +441,17 @@ func (a *app) styledCodeText(b []byte, x, x0, baseline, size int, state syntax, 
 				x += size * a.cw
 				continue
 			}
-			if (r > 32 || r == 32 && l > 1) && x >= x0-cells*a.cw {
-				if l == runeLen && cells == 1 || !a.drawCluster(rest[:l], cells, x, baseline, color) {
-					a.char(&a.code, r, x, baseline, color)
+			glyphX := x
+			if len(rtl) > 0 {
+				col := (x - origin) / a.cw
+				for len(rtl) > 0 && rtl[0].right <= col {
+					rtl = rtl[1:]
+				}
+				glyphX = origin + rtl.cell(col)*a.cw
+			}
+			if (r > 32 || r == 32 && l > 1) && glyphX >= x0-cells*a.cw {
+				if l == runeLen && cells == 1 || !a.drawCluster(rest[:l], cells, glyphX, baseline, color) {
+					a.char(&a.code, r, glyphX, baseline, color)
 				}
 			}
 			x += cells * a.cw

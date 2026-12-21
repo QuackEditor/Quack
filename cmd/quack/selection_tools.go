@@ -272,7 +272,8 @@ func (a *app) rectangle(row, col int) {
 	}
 	for i := 0; i < n; i++ {
 		r := b.row + step*i
-		cs = append(cs, cursor{d.root.offset(r, b.col, size), d.root.offset(r, col, size)})
+		rtl := d.root.lineDirections(r, size)
+		cs = append(cs, cursor{d.root.offset(r, rtl.edge(b.col), size), d.root.offset(r, rtl.edge(col), size)})
 	}
 	d.carets = cs
 	d.lastType = time.Time{}

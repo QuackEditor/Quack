@@ -151,7 +151,8 @@ func (a *app) at(x, y int) int {
 	}
 	line := min(a.sourceLine(a.editorList().index(y)), d.root.lines()-1)
 	col := max(0, x-a.codeX()+a.horizontal.pixels(&d.col, a.cw)+a.cw/2) / a.cw
-	return d.root.offset(line, col, d.indent.size())
+	size := d.indent.size()
+	return d.root.offset(line, d.root.lineDirections(line, size).edge(col), size)
 }
 
 // Unlike at, hit tests must ignore space below the file and virtual diff rows.
@@ -182,7 +183,7 @@ func (a *app) selectionAt(x, y int) cursor {
 	}
 	d := a.doc()
 	start, end := d.root.start(line), d.root.end(line)
-	col := a.columnAt(x)
+	col := d.root.lineDirections(line, d.indent.size()).edge(a.columnAt(x))
 	for _, c := range d.visibleCursors(start, end) {
 		span := d.root.selectedCells(c, start, end, d.indent.size())
 		if span.left < span.right && (x < left || col >= span.left && col <= span.right) {
@@ -217,7 +218,7 @@ func (a *app) dragSpan(s scrollList, x, y int) cursor {
 	}
 	// Target the painted character, even on the right half of a glyph
 	// or inside a tab. A whitespace run stops at the line boundary.
-	col := a.columnAt(x - a.cw/2)
+	col := t.lineDirections(line, d.indent.size()).cell(a.columnAt(x - a.cw/2))
 	at := t.prev(t.offset(line, col+1, d.indent.size()))
 	return cursor{runStart(t, at, start), runEnd(t, at, end)}
 }

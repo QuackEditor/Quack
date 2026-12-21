@@ -178,6 +178,16 @@ func TestDiagnosticRanges(t *testing.T) {
 	}
 }
 
+func TestHebrewDiagnostic(t *testing.T) {
+	d := diagnosticState{doc: &document{root: tiny("xשלום")}, items: []lspbridge.Diagnostic{
+		issue(lspbridge.Error, "mixed", lspbridge.Position{}, lspbridge.Position{Character: 2}),
+	}}
+	row := d.visible(0, 0, 4)[0]
+	if row == nil || row.count != 1 || len(row.spans) != 2 || row.spans[0].start != 0 || row.spans[0].end != 1 || row.spans[1].start != 4 || row.spans[1].end != 5 {
+		t.Fatal("diagnostic failed to follow the selected cells", row)
+	}
+}
+
 func TestDiagnosticHover(t *testing.T) {
 	a := scrollApp()
 	a.prefs.EnableLSP = true

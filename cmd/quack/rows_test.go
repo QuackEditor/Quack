@@ -27,7 +27,7 @@ func TestCachedRowsMatchDirectDrawing(t *testing.T) {
 	check := func(text string, baseline int) {
 		t.Helper()
 		a.list = nil
-		got := a.drawCodeRow(0, []byte(text), 30, 30, baseline, 4, state, 0, nil)
+		got := a.drawCodeRow(0, []byte(text), 30, 30, baseline, 4, state, 0, nil, nil)
 		list := a.list
 		a.list = nil
 		want := a.codeText([]byte(text), 30, 30, baseline, 4, state, true)

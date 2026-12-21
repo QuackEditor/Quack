@@ -515,6 +515,7 @@ func (a *app) reveal() {
 		a.revealRow(s, d.hexOffset()/d.hexCols, 1)
 	} else {
 		x, y := d.root.xy(d.main().Head, d.indent.size())
+		x = d.root.lineDirections(y, d.indent.size()).edge(x)
 		a.revealRow(s, a.viewRow(y), 1)
 		a.revealRow(a.editorColumns(), x, 2)
 	}

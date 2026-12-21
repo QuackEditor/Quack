@@ -34,6 +34,7 @@ type diagnosticState struct {
 
 type diagnosticRow struct {
 	spans []diagnosticSpan
+	count int // a single diagnostic can span two writing directions
 	lens  box
 }
 
@@ -154,7 +155,10 @@ func (d *diagnosticState) visible(first, last, size int) map[int]*diagnosticRow 
 					row = &diagnosticRow{}
 					d.rows[line] = row
 				}
-				row.spans = append(row.spans, diagnosticSpan{item: item, start: left, end: max(left+1, right)})
+				row.count++
+				t.lineDirections(line, size).spans(selectionSpan{left, max(left+1, right)}, func(part selectionSpan) {
+					row.spans = append(row.spans, diagnosticSpan{item: item, start: part.left, end: part.right})
+				})
 			}
 		}
 	}
@@ -245,8 +249,8 @@ func (a *app) drawDiagnostics(row *diagnosticRow, line, left, right, y, end int)
 	msg, _, _ := strings.Cut(primary.Message, "\n")
 	msg = strings.TrimSpace(strings.ReplaceAll(msg, "\t", " "))
 	suffix := ""
-	if len(row.spans) > 1 {
-		suffix = fmt.Sprintf("  +%d", len(row.spans)-1)
+	if row.count > 1 {
+		suffix = fmt.Sprintf("  +%d", row.count-1)
 	}
 	width := right - x - 30 - a.width(&a.small, suffix)
 	ellipsis := a.width(&a.small, "…")

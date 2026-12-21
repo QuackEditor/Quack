@@ -1,0 +1,100 @@
+package main
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestGitInspectWithoutCheckout(t *testing.T) {
+	root, run := gitFixture(t)
+	write := func(name, body string) { must(t, os.WriteFile(filepath.Join(root, name), []byte(body), 0644)) }
+	write("a.go", "first\n")
+	run("add", ".")
+	run("commit", "-qm", "root")
+	run("branch", "topic")
+	run("branch", "second")
+	write("a.go", "second\n")
+	write("b.go", "file\n")
+	run("add", ".")
+	run("commit", "-qm", "change", "-m", "details")
+	a := historyApp(t, root)
+	a.h = 600
+	a.open("a.go")
+	a.focus = "code"
+	a.typed("draft")
+	d := a.doc()
+	before, caret := d.root, d.main()
+	a.toggleHistory()
+	waitHistory(t, a)
+	head := a.git.head
+	h := a.history
+	idx := historyIndex(t, a, "root")
+	for _, ref := range []int{-1, 0, 1} {
+		a.chooseHistory(idx, ref, ref < 0)
+		waitHistory(t, a)
+		v := a.inspection()
+		if v == nil || v.id != h.rows[idx].id || len(v.paths) != 1 || a.revision == nil || a.revision.old.root.len() != 0 || contents(a.revision.draft.root) != "first\n" {
+			t.Fatal("root inspection", v)
+		}
+		if a.gitJob != nil || a.checkout != nil || a.git.head != head || a.git.branch != "test/main" || a.picker != nil {
+			t.Fatal("unexpected checkout")
+		}
+		press(a, "Escape", 0)
+		if a.history != h || a.inspection() != nil || a.doc() != d || d.root != before || d.main() != caret {
+			t.Fatal("lost draft")
+		}
+	}
+	h.selected = 0
+	press(a, "Return", 0)
+	waitHistory(t, a)
+	v := a.inspection()
+	if v == nil || v.message != "change\n\ndetails" || len(v.paths) != 2 || v.selected != 0 || !a.doc().readOnly || a.revision.draft == d {
+		t.Fatal("expected a file list", v)
+	}
+	press(a, "F8", 0)
+	waitHistory(t, a)
+	if v.selected != 1 || a.revision == nil || contents(a.revision.draft.root) != "file\n" {
+		t.Fatal("next file", v)
+	}
+	press(a, "Escape", 0)
+	a.historyMenu(event{}, idx, historyHit{ref: 1})
+	if a.treeMenu.action(0).label != "Checkout" || a.treeMenu.action(1).label != "Copy Commit ID" {
+		t.Fatal("menu")
+	}
+	press(a, "Escape", 0)
+	if a.gitJob != nil || a.checkout != nil || d.root != before {
+		t.Fatal("menu dismissal")
+	}
+	actual, err := gitObject(context.Background(), root, "HEAD")
+	must(t, err)
+	if actual != head {
+		t.Fatal("inspection moved HEAD")
+	}
+}
+
+func TestGitInspectMerge(t *testing.T) {
+	root, run := gitFixture(t)
+	run("commit", "-qm", "base", "--allow-empty")
+	add := func(name string) {
+		must(t, os.WriteFile(filepath.Join(root, name), []byte(name), 0644))
+		run("add", ".")
+		run("commit", "-qm", name)
+	}
+	run("switch", "-qc", "topic")
+	add("topic.txt")
+	run("switch", "-q", "test/main")
+	add("base.txt")
+	run("merge", "--no-ff", "-qm", "merge", "topic")
+	ctx := context.Background()
+	id, err := gitObject(ctx, root, "HEAD")
+	must(t, err)
+	for i, want := range []string{"topic.txt", "base.txt"} {
+		c, err := readCommit(ctx, root, id, i)
+		must(t, err)
+		if len(c.parents) != 2 || len(c.paths) != 1 || c.paths[0] != want {
+			t.Fatal(c)
+		}
+	}
+}

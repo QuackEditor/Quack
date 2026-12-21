@@ -11,7 +11,7 @@ import (
 )
 
 func (a *app) historyAt(x, y int) int {
-	if a.history == nil || x < 0 || x >= a.Width-splitGrab || a.searchMode() {
+	if a.history == nil || a.inspection() != nil || x < 0 || x >= a.Width-splitGrab || a.searchMode() {
 		return -1
 	}
 	s := a.sidebarList()
@@ -25,6 +25,10 @@ func (a *app) historyAt(x, y int) int {
 }
 
 func (a *app) historyKey(e event) {
+	if v := a.inspection(); v != nil {
+		a.inspectorKey(v, e)
+		return
+	}
 	h := a.history
 	if len(h.rows) == 0 {
 		return
@@ -118,9 +122,9 @@ func (a *app) historyLayout(c *historyCommit) historyLayout {
 }
 
 type historyHit struct {
-	commit *historyCommit
-	ref    int
-	hash   bool
+	commit     *historyCommit
+	ref        int
+	hash, more bool
 }
 
 func (a *app) historyTarget(i, x int) historyHit {
@@ -132,7 +136,7 @@ func (a *app) historyTarget(i, x int) historyHit {
 			ref = j
 		}
 	}
-	return historyHit{c, ref, x >= l.hash-2 && x < l.hash+58}
+	return historyHit{c, ref, x >= l.hash-2 && x < l.hash+58, l.more > 0 && x >= l.subject-24 && x < l.subject}
 }
 
 func (a *app) laneColor(i int) ink {
@@ -226,6 +230,10 @@ func (a *app) drawHistoryGraph(i, mid, stride int) {
 }
 
 func (a *app) drawHistory(s scrollList) {
+	if v := a.inspection(); v != nil {
+		a.drawInspector(v, s)
+		return
+	}
 	h := a.history
 	s.bound()
 	a.fill(0, s.header, a.Width-1, s.inset, a.top)

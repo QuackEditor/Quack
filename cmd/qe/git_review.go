@@ -82,7 +82,7 @@ func (a *app) doc() *document {
 		}
 		return p.old
 	}
-	if a.review != nil {
+	if a.review != nil || a.inspection() != nil {
 		return nil
 	}
 	return a.session.doc()

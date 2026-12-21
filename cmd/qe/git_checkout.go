@@ -98,6 +98,12 @@ func (a *app) chooseHistory(i, ref int, hash bool) {
 		}
 		return
 	}
+	a.inspectCommit(c.id, 0, "", 0)
+}
+
+func (a *app) checkoutHistory(i, ref int, hash bool) {
+	h := a.history
+	c := h.rows[i]
 	r := checkoutRequest{head: h.head, branch: h.branch, id: c.id}
 	if !hash && len(c.refs) > 0 {
 		if ref < 0 && len(c.refs) > 1 {

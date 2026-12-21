@@ -76,6 +76,10 @@ func (a *app) closeRevision() {
 // An explicit exit returns to the tab that was active before browsing.
 // Switching tabs or refreshing history must never redirect focus.
 func (a *app) exitHistory() {
+	if a.inspection() != nil {
+		a.leaveInspection()
+		return
+	}
 	if a.revision != nil && a.revision.working {
 		a.closeGitView()
 		return

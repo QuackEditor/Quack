@@ -190,6 +190,8 @@ func (a *app) sidebarPanes() (sidebarPane, sidebarPane) {
 		if view.searchInfo != "" || a.searchBusy() && a.searchBar.footer {
 			s.height -= max(32, entryH)
 		}
+	} else if v := a.inspection(); v != nil {
+		s = a.inspectorList(v, s)
 	} else if h := a.history; h != nil {
 		s.pos, s.count = &h.row, len(h.rows)
 		s.stride, s.inset = max(22, a.fieldLine()+1), gitHeaderHeight

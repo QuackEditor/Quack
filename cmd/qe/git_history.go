@@ -79,6 +79,7 @@ type historyBatch struct {
 }
 
 type gitHistory struct {
+	inspect           *commitInspector
 	head, branch      string
 	file              string
 	rows              []historyCommit
@@ -94,7 +95,7 @@ type gitHistory struct {
 }
 
 func (h *gitHistory) busy() bool {
-	return h != nil && (h.loading || h.count != nil)
+	return h != nil && (h.loading || h.count != nil || h.inspect.busy())
 }
 
 // Snapshot the tips once so the labels, graph and click targets refer to
@@ -225,6 +226,7 @@ func streamHistory(ctx context.Context, root, head string, next <-chan struct{},
 func (a *app) closeHistory() {
 	if h := a.history; h != nil {
 		h.cancel()
+		h.inspect.stop()
 		a.closeRevision()
 		a.history = nil
 		a.sideMotion = wheelMotion{}
@@ -330,6 +332,10 @@ func (a *app) pollHistory() {
 		default:
 			return
 		}
+	}
+	if h.inspect != nil {
+		a.pollInspection(h.inspect)
+		return
 	}
 	if h.file == "" && h.next != nil && a.sidebarResults() == nil {
 		s := a.sidebarList()

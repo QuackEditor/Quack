@@ -66,6 +66,10 @@ func (a *palette) token(b []byte) (int, ink) {
 	return 1, a.dim
 }
 func (a *app) codeView() {
+	if v := a.inspection(); v != nil && a.revision == nil {
+		a.note(a.Width+14, a.barHeight()+28, a.fitName(&a.small, v.note, a.w-a.Width-25), a.dim)
+		return
+	}
 	topBar := a.barHeight()
 	d := a.doc()
 	if p := a.revision; p != nil && p.old == nil {

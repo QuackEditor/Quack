@@ -101,7 +101,8 @@ func TestGitHistoryGraph(t *testing.T) {
 	if !slices.Equal(rows[idx].refs, []historyRef{{name: "also"}, {name: "topic"}}) {
 		t.Fatal(rows[idx])
 	}
-	a.chooseHistory(idx, -1, false)
+	a.historyMenu(event{}, idx, historyHit{ref: -1, more: true})
+	a.chooseTreeAction(0)
 	if a.picker == nil || len(a.picker.matches) != 2 || a.gitJob != nil {
 		t.Fatal("expected picker")
 	}
@@ -111,7 +112,8 @@ func TestGitHistoryGraph(t *testing.T) {
 	if a.git.branch != "topic" || a.git.head != rows[idx].id {
 		t.Fatal(a.git.branch, a.notice)
 	}
-	a.chooseHistory(historyIndex(t, a, "right · 日本語"), -1, true)
+	a.historyMenu(event{}, historyIndex(t, a, "right · 日本語"), historyHit{ref: -1, hash: true})
+	a.chooseTreeAction(0)
 	waitHistory(t, a)
 	if !strings.HasPrefix(a.git.branch, "HEAD ") || a.git.head != rows[idx].id {
 		t.Fatal("hash didn't detach", a.notice)
@@ -171,7 +173,8 @@ func TestGitHistoryRemoteAndDetached(t *testing.T) {
 	local := a.git.head
 	switchTo := func(subject string) {
 		t.Helper()
-		a.chooseHistory(historyIndex(t, a, subject), -1, false)
+		a.historyMenu(event{}, historyIndex(t, a, subject), historyHit{ref: 0})
+		a.chooseTreeAction(0)
 		waitHistory(t, a)
 	}
 	switchTo("feature")
@@ -241,7 +244,8 @@ func TestGitHistorySaveAndSwitch(t *testing.T) {
 	prev := historyIndex(t, a, "old")
 	save := func() {
 		t.Helper()
-		a.chooseHistory(prev, -1, false)
+		a.historyMenu(event{}, prev, historyHit{ref: 0})
+		a.chooseTreeAction(0)
 		if a.dialog != "switch" {
 			t.Fatal("missing Save All prompt", a.notice)
 		}
@@ -251,7 +255,8 @@ func TestGitHistorySaveAndSwitch(t *testing.T) {
 		}
 	}
 	a.doc().typeText("A", false)
-	a.chooseHistory(prev, -1, false)
+	a.historyMenu(event{}, prev, historyHit{ref: 0})
+	a.chooseTreeAction(0)
 	press(a, "Escape", 0)
 	if !a.hasDrafts() || a.gitJob != nil || a.saving != nil {
 		t.Fatal("cancel lost draft")

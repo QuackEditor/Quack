@@ -161,5 +161,16 @@ func (g *gitStatus) changedNames() []string {
 }
 
 func (a *app) stepChangedFile(reverse bool) {
+	if v := a.inspection(); v != nil {
+		if n := len(v.paths); n > 1 {
+			step := 1
+			if reverse {
+				step = -1
+			}
+			a.inspectFile(v, (v.selected+step+n)%n)
+			a.revealRow(a.sidebarList(), v.fileRow(v.selected), 0)
+		}
+		return
+	}
 	a.browseChanges(reverse, false)
 }

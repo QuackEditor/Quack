@@ -153,11 +153,13 @@ func (a *app) drawStatus() {
 	a.icon(keyboardModeIcons[a.prefs.KeyboardMode], s.keyboard.x+s.keyboard.w/2, mid, color)
 	right := s.keyboard.x - 4
 	a.fill(right, mid-6, 1, 12, a.border)
-	if d == nil || a.review != nil {
+	if d == nil || a.review != nil || a.inspection() != nil {
 		*s = statusBar{pressed: s.pressed, keyboard: s.keyboard}
 		x := a.drawBranch(mid, right-190)
 		if a.review != nil {
 			a.note(x+10, mid+4, a.fitName(&a.small, a.review.item.name, right-x-24), a.dim)
+		} else if v := a.inspection(); v != nil && v.selected >= 0 {
+			a.note(x+10, mid+4, a.fitName(&a.small, v.paths[v.selected], right-x-24), a.dim)
 		} else if a.git.dirty {
 			a.note(x+10, mid+4, "Changes in project", a.gitChanged)
 		} else {

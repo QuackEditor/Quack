@@ -264,6 +264,10 @@ func (a *app) activate(i int) {
 }
 
 func (a *app) showTab(i int) {
+	if v := a.inspection(); v != nil {
+		v.stop()
+		a.history.inspect = nil
+	}
 	a.closeRevision()
 	a.closeReview()
 	a.endComparison()
@@ -408,7 +412,7 @@ func (a *app) checkTab(t *tab, refresh bool, stat func(string) (os.FileInfo, err
 	if err != nil || sameFile(old.disk, info) {
 		return
 	}
-	if t == a.current() && a.review == nil {
+	if t == a.current() && a.review == nil && a.inspection() == nil {
 		a.closeRevision()
 		a.closeHunk()
 	}

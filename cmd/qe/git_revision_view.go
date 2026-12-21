@@ -78,8 +78,10 @@ func (a *app) drawRevisionGap(p *revisionPreview, row, y, baseline int, pane box
 	i := row - h.old - h.removed
 	if i == 0 {
 		a.fill(pane.x, y, pane.w, a.lh, a.top)
-		a.note(pane.x+10, y+a.lh/2+4, "Current draft", a.dim)
-		a.note(pane.x+pane.w-164, y+a.lh/2+4, "Restore This Change", a.blue)
+		a.note(pane.x+10, y+a.lh/2+4, a.fitName(&a.small, p.rightTitle, pane.w-44), a.dim)
+		if !p.draft.readOnly {
+			a.note(pane.x+pane.w-164, y+a.lh/2+4, "Restore This Change", a.blue)
+		}
 		a.icon(iconClose, pane.x+pane.w-14, y+a.lh/2, a.dim)
 		return
 	}
@@ -202,6 +204,9 @@ func (a *app) revisionPress(e event) bool {
 			return true
 		}
 		if p.draft.readOnly {
+			if e.button == 3 && a.inspection() != nil {
+				a.showRevisionMenu(e, a.copyID(a.inspection().id))
+			}
 			return true
 		}
 		a.showRevisionMenu(e, revisionAction{"Restore This Change", func() { a.restoreRevisionChange(p, h) }})
@@ -212,7 +217,7 @@ func (a *app) revisionPress(e event) bool {
 	}
 	if inline {
 		if a.editorList().index(e.y) == h.old+h.removed {
-			if e.x >= a.codeRight()-174 && e.x < a.codeRight()-30 {
+			if !p.draft.readOnly && e.x >= a.codeRight()-174 && e.x < a.codeRight()-30 {
 				a.restoreRevisionChange(p, h)
 			} else {
 				p.open = nil

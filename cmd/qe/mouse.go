@@ -591,6 +591,10 @@ func (a *app) mouse(e event) {
 			afterHit = func() { a.startDrag(s, y, p.scrollMode()) }
 			return
 		}
+		if v := a.inspection(); v != nil && !a.searchMode() && y >= s.header && y < s.top()+s.height {
+			a.inspectorPress(e, s, v)
+			return
+		}
 		if y >= s.top()+s.height || y < s.top()-s.visualOffset() {
 			return
 		}
@@ -615,8 +619,8 @@ func (a *app) mouse(e event) {
 		if a.history != nil {
 			if e.button == 1 && a.historyAt(x, y) >= 0 {
 				a.link.history = a.historyTarget(i, x)
-			} else if e.button == 3 && a.history.file != "" && a.historyAt(x, y) >= 0 {
-				a.revisionMenu(e, i)
+			} else if e.button == 3 && a.historyAt(x, y) >= 0 {
+				a.historyMenu(e, i, a.historyTarget(i, x))
 			}
 			return
 		}

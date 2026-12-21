@@ -96,7 +96,7 @@ func (a *app) revisionMenu(e event, i int) {
 	h := a.history
 	c := h.rows[i]
 	if c.file.blob == "" {
-		a.message("No regular file at this revision")
+		a.showRevisionMenu(e, a.copyID(c.id))
 		return
 	}
 	h.selected = i
@@ -104,5 +104,5 @@ func (a *app) revisionMenu(e event, i int) {
 		if a.history == h && !h.refresh {
 			a.previewRevision(c, true)
 		}
-	}})
+	}}, a.copyID(c.id))
 }

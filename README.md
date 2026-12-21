@@ -39,7 +39,7 @@ Run `quack .` to open the current folder. For Windows or manual installation, se
 [Watch the Quack tour](https://quackeditor.github.io/Quack/#tour)
 
 <p align="center">
-  36-second tour · 1080p · 60 fps · Unmute for sound
+  72-second tour · 1080p · 60 fps · Unmute for sound
 </p>
 
 Run `quack` to open a local folder, connect over SSH or pick up one of your **30 most recent projects**.

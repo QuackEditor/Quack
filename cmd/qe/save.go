@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"time"
 )
@@ -45,7 +46,8 @@ func (a *app) saveFiles(all bool) bool {
 }
 
 // A nil target saves all dirty tabs. Staging can save a specific background tab.
-func (a *app) saveTab(target *tab) bool {
+func (a *app) saveTab(target *tab) bool { return a.saveSelected(target, nil) }
+func (a *app) saveSelected(target *tab, include func(*tab) bool) bool {
 	if a.moving != nil {
 		a.message(waitForRename)
 		return false
@@ -56,7 +58,7 @@ func (a *app) saveTab(target *tab) bool {
 	}
 	batch := &saveBatch{done: make(chan struct{})}
 	for _, t := range a.Tabs {
-		if (target != nil && target != t) || !t.dirty() {
+		if (target != nil && target != t) || !t.dirty() || include != nil && !include(t) {
 			continue
 		}
 		item := saveItem{tab: t, err: a.loadTab(t)}
@@ -145,7 +147,7 @@ func (a *app) finishSave(wait bool) bool {
 	}
 	ok := a.store() && len(failures) == 0
 	if p := batch.pull; ok && p != nil && !a.quit && !a.closeProject {
-		if a.hasDrafts() {
+		if slices.ContainsFunc(a.Tabs, func(t *tab) bool { return t.dirty() && p.draftAffected(a, t) }) {
 			a.message("New edits arrived · Pull canceled")
 		} else {
 			a.prepareStash(*p)

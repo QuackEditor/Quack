@@ -96,6 +96,10 @@ func (r *syncRecord) restoreLayer(ctx context.Context, item *restoreItem, resolu
 		if item.Untracked {
 			left = before
 			layer = "untracked"
+			if err != nil && resolution == nil {
+				r.Conflict = &conflictDraft{Name: name, Stage: layer, Right: right}
+				return r.save()
+			}
 		}
 	case 2:
 		if !item.HasDraft {

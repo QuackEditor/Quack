@@ -56,7 +56,8 @@ func syncRead(ctx context.Context, root string, prev syncSnapshot) (syncSnapshot
 			break
 		}
 	}
-	s.Branch, _ = gitRun(ctx, root, "", "symbolic-ref", "-q", "--short", "HEAD")
+	s.Branch, _ = gitRun(ctx, root, "", "symbolic-ref", "-q", "HEAD")
+	s.Branch = strings.TrimPrefix(s.Branch, "refs/heads/")
 	out, err = gitRun(ctx, root, "", "for-each-ref", "--format=%(objectname) %(refname) %(symref)", "refs/heads", "refs/remotes")
 	if err != nil {
 		return s, err
@@ -146,10 +147,11 @@ func (a *app) syncVisible() bool {
 }
 func (a *app) syncHeight() int {
 	if a.syncVisible() && a.syncUI.snap.Root != "" {
+		height := 68
 		if a.syncUI.recovery || a.git.conflicts || a.syncUI.snap.Operation != "" {
-			return 72
+			height += 24
 		}
-		return 48
+		return height
 	}
 	return 0
 }
@@ -198,6 +200,9 @@ func (a *app) pollSync(now time.Time) {
 		return
 	}
 	due := a.autoFetch(now)
+	if u.snap.Root != "" && a.git.head != u.snap.Head && len(a.git.head) >= 7 && a.git.result == nil && !a.git.requested {
+		u.next = time.Time{}
+	}
 	if !due && (!a.syncVisible() || !u.next.IsZero() && (!a.focused || now.Before(u.next))) || a.gitJob != nil || a.saving != nil {
 		return
 	}
@@ -205,10 +210,22 @@ func (a *app) pollSync(now time.Time) {
 	u.next = now.Add(10 * time.Second)
 	a.syncTask("", func(ctx context.Context) (func(), error) {
 		next, err := syncRead(ctx, root, old)
-		r, _ := loadSyncRecord(next.Root)
+		hasRecovery := false
+		fetched := map[string]time.Time{}
+		if home, e := stateHome(); e == nil {
+			base := filepath.Join(home, "qe", "git-sync")
+			_, e = os.Stat(filepath.Join(base, sessionID(next.Root), "recovery.json"))
+			hasRecovery = e == nil
+			for _, remote := range next.Remotes {
+				if st, e := os.Stat(filepath.Join(base, sessionID(next.Common), "fetch-"+sessionID(remote))); e == nil {
+					fetched[remote] = st.ModTime()
+				}
+			}
+		}
 		return func() {
 			u.snap = next
-			u.recovery = r != nil
+			u.recovery = hasRecovery
+			u.fetched = fetched
 			if due {
 				u.auto = now.Add(time.Duration(clamp(a.prefs.FetchMinutes, 1, 120)) * time.Minute)
 				if len(next.Remotes) > 0 {
@@ -262,8 +279,30 @@ func (a *app) syncBar(x, y int, click bool) bool {
 		}
 		return true
 	}
-	if h > 48 {
-		button(box{3, top + 47, a.Width - 6, 23}, s.Operation+" · Resolve / Resume…", func() { a.recoverMenu(s) })
+	if !click {
+		label := "Local refs · Fetch to refresh"
+		if stamp := u.fetched[s.Pull.Remote]; !stamp.IsZero() {
+			label = "Fetched " + stamp.Format("Jan 2 15:04")
+		}
+		if u.paused {
+			label = "Auto-fetch paused · Retry Fetch"
+		}
+		if s.Branch == "" {
+			label = "Detached HEAD"
+		} else if s.Pull.Remote == "" {
+			label = "No upstream · " + s.Branch
+		}
+		a.note(8, top+60, a.fitName(&a.small, label, a.Width-16), a.dim)
+	}
+	if h > 68 {
+		label := "Resume local work…"
+		if a.git.conflicts {
+			label = "Resolve conflicts…"
+		}
+		if s.Operation != "" {
+			label = s.Operation + " · Resolve / Resume…"
+		}
+		button(box{3, top + 66, a.Width - 6, 23}, label, func() { a.recoverMenu(s) })
 	}
 	w := (a.Width - 4) / 2
 	for i, t := range []syncTarget{s.Push, s.Pull} {
@@ -274,6 +313,15 @@ func (a *app) syncBar(x, y int, click bool) bool {
 		}
 		label := []string{"↑", "↓"}[i] + n + "  " + t.name()
 		button(box{2 + w*i, top, w, 23}, label, func() { a.previewSync(s, t, i == 1, nil) })
+	}
+	if a.Width < 215 {
+		button(box{3, top + 23, w, 23}, "Fetch ▾", func() { a.syncMenu("Fetch", a.fetchOptions(s)...) })
+		button(box{3 + w, top + 23, w, 23}, "More…", func() {
+			actions := []revisionAction{{"Pull", func() { a.pullCurrent(s) }}, {"Push…", func() { a.pushCurrent(s) }}}
+			actions = append(actions, a.branchMenu(s)...)
+			a.syncMenu("Git · "+s.Branch, append(actions, a.pushActions(s)...)...)
+		})
+		return true
 	}
 	w = (a.Width - 4) / 4
 	button(box{3, top + 23, w, 23}, "Fetch ▾", func() { a.syncMenu("Fetch", a.fetchOptions(s)...) })

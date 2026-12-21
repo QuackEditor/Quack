@@ -393,6 +393,10 @@ func (a *app) pollGitJob() {
 }
 
 func (a *app) startStage(r *stageRequest) {
+	if a.syncUI.busy != nil && a.syncUI.label != "" {
+		a.message("Wait for Git sync to finish")
+		return
+	}
 	if a.gitJob != nil || a.saving != nil || a.moving != nil || a.pendingStage != nil {
 		a.message("Wait for the current operation to finish")
 		return

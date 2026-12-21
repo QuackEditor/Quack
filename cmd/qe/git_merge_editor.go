@@ -308,7 +308,12 @@ func (a *app) drawMergeEditor(c *mergeEditor) {
 	a.mergeButtons(c, nil)
 	pane(box{0, middle + 28, a.w, a.h - middle - 52}, c.field.text, true)
 	a.fill(0, a.h-24, a.w, 24, a.top)
-	note := fmt.Sprintf("%s · %d conflicts remaining   ·   Ctrl+Enter to resolve", d.Name, len(mergeBlocks(c.field.text)))
+	n := len(mergeBlocks(c.field.text))
+	word := "conflicts"
+	if n == 1 {
+		word = "conflict"
+	}
+	note := fmt.Sprintf("%s · %d %s remaining   ·   Ctrl+Enter to resolve", d.Name, n, word)
 	if c.problem != "" {
 		note = c.problem
 	} else if a.notice != "" {

@@ -124,6 +124,10 @@ func (a *app) checkoutHistory(i, ref int, hash bool) {
 }
 
 func (a *app) requestCheckout(r checkoutRequest) {
+	if a.syncUI.busy != nil || a.syncUI.recovery || a.syncUI.snap.Operation != "" {
+		a.message("Finish Git sync or recovery before switching")
+		return
+	}
 	if a.gitJob != nil || a.saving != nil || a.moving != nil || a.trash != nil || a.copying != nil || a.pendingStage != nil || a.macros.replay != nil {
 		a.message("Wait for the current operation to finish")
 		return

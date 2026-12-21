@@ -82,7 +82,7 @@ func planPull(ctx context.Context, s syncSnapshot, drafts map[string]*tab) (pull
 		}
 	}
 	for path := range drafts {
-		if touches(incoming, path) || p.strategy != "ff" {
+		if touches(incoming, path) {
 			p.blocked = append(p.blocked, path)
 		}
 	}
@@ -187,9 +187,9 @@ func integrate(ctx context.Context, s syncSnapshot, r *syncRecord) error {
 	case "ff":
 		args = append(args, "--ff-only")
 	case "merge":
-		args = append(args, "--no-ff")
+		args = append(args, "--no-ff", "-m", "Merge "+s.Pull.name()+" into "+s.Branch)
 	case "review":
-		args = append(args, "--no-ff", "--no-commit")
+		args = append(args, "--no-ff", "--no-commit", "-m", "Merge "+s.Pull.name()+" into "+s.Branch)
 	case "rebase":
 		args = []string{"-c", "rebase.updateRefs=false", "rebase", "--no-autostash"}
 	default:

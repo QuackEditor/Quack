@@ -114,6 +114,9 @@ func readConflict(ctx context.Context, s syncSnapshot, name string, stages confl
 	return d, nil
 }
 func stagedConflict(ctx context.Context, root string, d *conflictDraft, stage bool) error {
+	if d.Rename != nil {
+		return d.Rename.resolve(ctx, root, d, stage)
+	}
 	entries, err := indexEntries(ctx, root, true, d.Name)
 	if err != nil {
 		return err
@@ -134,6 +137,7 @@ func stagedConflict(ctx context.Context, root string, d *conflictDraft, stage bo
 func (a *app) conflictList(s syncSnapshot) {
 	a.syncTask("Reading conflicts", func(ctx context.Context) (func(), error) {
 		m, e := indexEntries(ctx, s.Root, true)
+		groups := renameGroups(ctx, s, m)
 		return func() {
 			names := make([]string, 0, len(m))
 			for k := range m {
@@ -145,7 +149,9 @@ func (a *app) conflictList(s syncSnapshot) {
 				if !strings.HasPrefix(name, a.git.prefix) {
 					labels[i] += " · Outside project"
 				}
-				if m[name][2].id == "" || m[name][3].id == "" {
+				if g := groups[name]; g != nil {
+					labels[i] += " · renamed from " + g.Original
+				} else if m[name][2].id == "" || m[name][3].id == "" {
 					labels[i] += " · added or deleted"
 				}
 			}
@@ -155,6 +161,10 @@ func (a *app) conflictList(s syncSnapshot) {
 			}
 			a.choices("Conflicts · "+s.Operation, labels, func(i int) {
 				name := names[i]
+				if g := groups[name]; g != nil {
+					a.chooseRename(s, g, m)
+					return
+				}
 				a.syncTask("Reading versions", func(ctx context.Context) (func(), error) {
 					d, e := readConflict(ctx, s, name, m[name])
 					return func() { a.openConflict(s, d) }, e
@@ -194,6 +204,10 @@ func (a *app) openConflict(s syncSnapshot, d *conflictDraft) {
 }
 func (a *app) resumeConflict(s syncSnapshot, r *syncRecord) {
 	d := r.Conflict
+	if d.Rename != nil && d.Rename.KeepBoth {
+		a.resolveFile(s, r, true)
+		return
+	}
 	if d.Left.text() && d.Right.text() {
 		c := &mergeEditor{snap: s, record: r}
 		c.field.set(string(d.Result.Data))

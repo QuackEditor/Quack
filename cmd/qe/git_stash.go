@@ -35,7 +35,7 @@ func (a *app) stashMenu(p pullPlan) {
 				return
 			}
 			if save && len(p.drafts) > 0 {
-				if a.saveTab(nil) {
+				if a.saveSelected(nil, func(t *tab) bool { return p.draftAffected(a, t) }) {
 					a.saving.pull = &p
 				}
 				return
@@ -58,10 +58,20 @@ func (a *app) stashMenu(p pullPlan) {
 	}
 	show()
 }
+func (p pullPlan) draftAffected(a *app, t *tab) bool {
+	path, e := filepath.Rel(p.s.Root, filepath.Join(a.root, t.Name))
+	if e != nil {
+		return false
+	}
+	if slices.Contains(p.untracked, path) {
+		return p.selected[path]
+	}
+	return slices.Contains(p.tracked, path) || slices.Contains(p.blocked, path)
+}
 func (a *app) prepareStash(p pullPlan) {
 	r := &syncRecord{Root: p.s.Root, Project: a.root, Head: p.s.Head, Target: p.s.Pull.ID, Branch: p.s.Branch, Strategy: p.strategy, Phase: "preparing"}
 	for path, t := range a.currentDrafts(p.s) {
-		if !slices.Contains(p.blocked, path) && !slices.Contains(p.tracked, path) && !p.selected[path] {
+		if !p.draftAffected(a, t) {
 			continue
 		}
 		if err := a.loadTab(t); err != nil || len(t.doc.conflict) > 0 {
@@ -171,12 +181,23 @@ func stashBeforePull(ctx context.Context, s syncSnapshot, r *syncRecord, p pullP
 	}
 	if len(paths) > 0 {
 		var input strings.Builder
-		for _, path := range paths {
-			if !filepath.IsLocal(path) || filepath.Clean(path) != path {
-				return errors.New("Unsafe stash path")
+		args := []string{"stash", "push"}
+		// A pathspec naming a staged deletion cannot match the working tree.
+		// Push all tracked changes without a pathspec when no new file was selected.
+		selected := len(paths) > len(p.tracked)
+		if selected {
+			args = append(args, "--include-untracked", "--pathspec-from-file=-", "--pathspec-file-nul")
+			input.WriteString(".\x00")
+			for _, path := range p.untracked {
+				if r.Selected[path] {
+					continue
+				}
+				if !filepath.IsLocal(path) || filepath.Clean(path) != path {
+					return errors.New("Unsafe stash path")
+				}
+				input.WriteString(":(exclude,literal)" + filepath.ToSlash(path))
+				input.WriteByte(0)
 			}
-			input.WriteString(filepath.ToSlash(path))
-			input.WriteByte(0)
 		}
 		old, _ := gitRun(ctx, s.Root, "", "rev-parse", "--verify", "refs/stash")
 		label := fmt.Sprintf("QuEdit Pull %d", time.Now().UnixNano())
@@ -184,7 +205,24 @@ func stashBeforePull(ctx context.Context, s syncSnapshot, r *syncRecord, p pullP
 		if e := r.save(); e != nil {
 			return e
 		}
-		_, e := gitRun(ctx, s.Root, input.String(), "--literal-pathspecs", "stash", "push", "--include-untracked", "--message", label, "--pathspec-from-file=-", "--pathspec-file-nul")
+		latest, e := planPull(ctx, s, p.drafts)
+		if e != nil {
+			return e
+		}
+		if !slices.Equal(latest.tracked, p.tracked) || !slices.Equal(latest.untracked, p.untracked) {
+			return errors.New("Paths changed before stashing · review again")
+		}
+		for _, v := range r.Items {
+			current, e := diskVersion(s.Root, v.Path)
+			if e != nil || !current.same(v.Disk) {
+				return fmt.Errorf("File changed before stash · %s", v.Path)
+			}
+			current, e = indexVersion(ctx, s.Root, v.Path)
+			if e != nil || !current.same(v.Index) {
+				return fmt.Errorf("Index changed before stash · %s", v.Path)
+			}
+		}
+		_, e = gitRun(ctx, s.Root, input.String(), append(args, "--message", label)...)
 		if e != nil {
 			return e
 		}
@@ -197,6 +235,18 @@ func stashBeforePull(ctx context.Context, s syncSnapshot, r *syncRecord, p pullP
 			return errors.New("Stash changed · review local recovery")
 		}
 		r.Stash = id
+		if err := r.save(); err != nil {
+			return err
+		}
+		for _, v := range r.Items {
+			if !v.Untracked {
+				continue
+			}
+			got, e := treeVersion(ctx, s.Root, id+"^3", v.Path)
+			if e != nil || !v.Disk.same(got) {
+				return fmt.Errorf("Stashed file changed · check backup of %s", v.Path)
+			}
+		}
 	}
 	r.Phase = "stashed"
 	return r.save()

@@ -72,3 +72,68 @@ func TestSyncMergeBlocks(t *testing.T) {
 		t.Fatal(c.field.text)
 	}
 }
+func TestSyncRenames(t *testing.T) {
+	for _, both := range []bool{false, true} {
+		ctx := context.Background()
+		root, run := syncFixture(t)
+		run("switch", "-c", "rename")
+		run("mv", "a", "b")
+		run("commit", "-qm", "theirs")
+		run("switch", "test/main")
+		run("mv", "a", "c")
+		run("commit", "-qm", "mine")
+		if _, e := gitRun(ctx, root, "", "merge", "rename"); e == nil {
+			t.Fatal("no rename conflict")
+		}
+		s := snapshotFor(t, root)
+		files, e := indexEntries(ctx, root, true)
+		must(t, e)
+		g := renameGroups(ctx, s, files)["a"]
+		if g == nil || g.Left != "c" || g.Right != "b" {
+			t.Fatal(files, g)
+		}
+		d, e := g.draft(ctx, s, "b", files)
+		must(t, e)
+		g.KeepBoth = both
+		must(t, stagedConflict(ctx, root, d, true))
+		v, e := indexEntries(ctx, root, false)
+		must(t, e)
+		if (v["c"][0].id != "") != both || v["b"][0].id == "" || len(v) > 2 {
+			t.Fatal(v)
+		}
+	}
+}
+func TestSyncDeleteAndBinary(t *testing.T) {
+	for _, binary := range []bool{false, true} {
+		ctx := context.Background()
+		root, run := syncFixture(t)
+		run("switch", "-c", "topic")
+		if binary {
+			must(t, os.WriteFile(filepath.Join(root, "a"), []byte{0, 3}, 0644))
+		} else {
+			run("rm", "a")
+		}
+		run("commit", "-qam", "topic")
+		run("switch", "test/main")
+		must(t, os.WriteFile(filepath.Join(root, "a"), []byte{0, 5}, 0644))
+		run("commit", "-qam", "mine")
+		if _, e := gitRun(ctx, root, "", "merge", "topic"); e == nil {
+			t.Fatal("missing conflict")
+		}
+		s := snapshotFor(t, root)
+		m, e := indexEntries(ctx, root, true)
+		must(t, e)
+		d, e := readConflict(ctx, s, "a", m["a"])
+		must(t, e)
+		if d.Left.text() || d.Right.text() {
+			t.Fatal("unexpected text")
+		}
+		d.Result = d.Right
+		must(t, stagedConflict(ctx, root, d, true))
+		v, e := diskVersion(root, "a")
+		must(t, e)
+		if !v.same(d.Right) {
+			t.Fatal(v)
+		}
+	}
+}

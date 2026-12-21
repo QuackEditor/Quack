@@ -72,6 +72,44 @@ func TestKeyboardMode(t *testing.T) {
 	checkText(t, a, "iabc")
 }
 
+func TestKeyboardModePalette(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	a := previewApp(t)
+	a.focus = "tree"
+	choose(t, a, "keyboard mode", pickKeyboardMode)
+	if a.picker == nil || len(a.picker.matches) != len(keyboardModes) {
+		t.Fatal("expected keyboard modes without an open file")
+	}
+	for i, mode := range keyboardModes {
+		if a.picker.matches[i].name != mode {
+			t.Fatal(a.picker.matches)
+		}
+	}
+	press(a, "Down", 0)
+	press(a, "Escape", 0)
+	if a.picker != nil || a.prefs.KeyboardMode != regularMode {
+		t.Fatal("cancel changed the keyboard mode")
+	}
+
+	a.open("a.go")
+	for i, mode := range keyboardModes {
+		press(a, "M", ctrl|shift)
+		a.typed("M")
+		if p := a.picker; p == nil || p.field.text != "" || p.selected != i {
+			t.Fatalf("shortcut should open with %s selected and an empty filter", mode)
+		}
+		want := keyboardModes[(i+1)%len(keyboardModes)]
+		typeKeys(a, strings.ToLower(want))
+		press(a, "Return", 0)
+		p, err := loadPreferences()
+		must(t, err)
+		if a.picker != nil || a.focus != "code" || a.prefs.KeyboardMode != want || p != a.prefs {
+			t.Fatalf("switching from %s to %s left mode %s, saved %s", mode, want, a.prefs.KeyboardMode, p.KeyboardMode)
+		}
+	}
+	checkText(t, a, "hello world\n")
+}
+
 func TestVimChangeAndRepeat(t *testing.T) {
 	a := keyApp(t, vimMode, "foo + bar\nred + blue")
 	d := a.doc()

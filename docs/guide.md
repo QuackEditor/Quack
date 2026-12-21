@@ -108,7 +108,7 @@ Quick Open and project search run on the server. They skip hidden entries, symbo
 
 ## Editing
 
-The shortcuts below describe **Regular**, the default [Keyboard mode](#keyboard-mode). Choose Vim or Emacs in Settings to use that mode throughout QuEdit.
+The shortcuts below describe **Regular**, the default [keyboard mode](#keyboard-mode). Press `Ctrl+Shift+M` to switch to Vim or Emacs throughout QuEdit.
 
 Press `Ctrl+Shift+P` to open the command palette. Type part of a name, such as `dup` for Duplicate Line, or a shortcut such as `Ctrl+/` to see what it does. Then use the arrow keys and Enter or click a result. Press Esc to return to your selection and sidebar search. The palette ranks frequently chosen commands higher. **Recent Commands** searches your palette history for this window.
 
@@ -156,6 +156,7 @@ Closing an edited tab prompts you to save, discard or cancel. Enter saves by def
 | --- | --- |
 | Open or close Settings | Ctrl+, |
 | Command palette | Ctrl+Shift+P |
+| Choose keyboard mode | Ctrl+Shift+M |
 | Open by file name, optionally with a position such as `main.go:27:5` | Ctrl+P, arrows, Enter |
 | Find a declaration in this draft | Ctrl+P, type `@name`, Enter |
 | Complete an identifier from nearby words | Ctrl+Space |
@@ -228,7 +229,9 @@ Enter `75%` in Go to Line to move three quarters of the way through the current 
 
 ### Keyboard mode
 
-Press `Ctrl+,` and choose **Regular**, **Vim** or **Emacs** under **Keyboard mode**. The change takes effect immediately and applies across projects. **Reset defaults** restores Regular.
+Press `Ctrl+Shift+M` or run **Keyboard Mode** from the command palette. The current mode is highlighted. Choose **Regular**, **Vim** or **Emacs** with the arrow keys and Enter, or click a mode.
+
+The change takes effect immediately and applies across projects. You can also change the mode in **Settings** (`Ctrl+,`). **Reset defaults** restores Regular.
 
 Vim and Emacs take priority when a shortcut has two meanings. Press `Ctrl+Shift+P` to look up a command by name or by its current shortcut. For example, in Emacs, `Ctrl+S` searches and `Ctrl+X Ctrl+S` saves. You can also run **Save File** or **Refresh Files** from the palette.
 

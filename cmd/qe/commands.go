@@ -114,6 +114,7 @@ const (
 	lspRename
 	toggleSemantic
 	toggleGitView
+	pickKeyboardMode
 )
 
 type modifiers uint8
@@ -205,6 +206,7 @@ var commands = []command{
 	{"Close Other Saved Tabs", "", 0, closeSaved},
 	{"Close Tab", "W", ctrl, existingKey},
 	{"Open Settings", ",", ctrl, existingKey},
+	{"Keyboard Mode", "M", ctrl | shift, pickKeyboardMode},
 	{"Select All Occurrences", "D", ctrl | alt, allMatches},
 	{"Expand Selection", "Right", alt | shift, growSelection},
 	{"Shrink Selection", "Left", alt | shift, shrinkSelection},
@@ -256,7 +258,7 @@ func (c command) available(d *document) bool {
 				return true
 			}
 			return false
-		case nextChange, prevChange, nextFind, prevFind, matchCase, wholeWord, copyPath, copyLocation, swapEnds, growSelection, shrinkSelection, allMatches, toggleGitView, tabNumber, toggleLastTab:
+		case nextChange, prevChange, nextFind, prevFind, matchCase, wholeWord, copyPath, copyLocation, swapEnds, growSelection, shrinkSelection, allMatches, toggleGitView, tabNumber, toggleLastTab, pickKeyboardMode:
 			return true
 		default:
 			return false
@@ -276,7 +278,7 @@ func (c command) available(d *document) bool {
 		}
 		return d != nil
 	case toggleLSP, toggleSemantic, matchCase, wholeWord, recentCommands, toggleLastTab, jumpHistory, lastEdit, unsavedTabs, changedFiles, pickGitFile, reopenTab, goBack, goForward, nextResult, prevResult, tabNumber, openCopied,
-		newFile, newFolder, nextMatchingFile, prevMatchingFile, copyMatches, nextChangedFile, prevChangedFile, toggleGitView:
+		newFile, newFolder, nextMatchingFile, prevMatchingFile, copyMatches, nextChangedFile, prevChangedFile, toggleGitView, pickKeyboardMode:
 		return true
 	case pinTab, nextFind, prevFind, keepTab, revealFile, copyLocation, swapEnds, openFolder, copyPath, closeSaved:
 		return d != nil
@@ -318,7 +320,7 @@ func (a *app) commandKey(e event) bool {
 		b := c.event()
 		if a.focus == "search" || a.focus == "tree" {
 			switch c.id {
-			case nextResult, prevResult, reopenTab, revealFile, replaceSelection, findHex, toggleGitView, nextChangedFile, prevChangedFile:
+			case nextResult, prevResult, reopenTab, revealFile, replaceSelection, findHex, toggleGitView, nextChangedFile, prevChangedFile, pickKeyboardMode:
 			case nextChange, prevChange:
 				if a.focus != "tree" || a.gitView == nil && a.revision == nil {
 					continue
@@ -329,7 +331,7 @@ func (a *app) commandKey(e event) bool {
 		}
 		if e.ctrl == b.ctrl && e.shift == b.shift && e.alt == b.alt && c.available(a.doc()) {
 			a.runCommand(c)
-			if c.id == toggleLastTab || c.id == completeWord {
+			if c.id == toggleLastTab || c.id == completeWord || c.id == pickKeyboardMode {
 				a.keys.skipText = e.key
 			}
 			return true
@@ -346,6 +348,15 @@ func (a *app) runCommand(c command) {
 		return
 	}
 	switch c.id {
+	case pickKeyboardMode:
+		a.choices("Keyboard mode", keyboardModes[:], func(i int) {
+			p := a.prefs
+			p.KeyboardMode = keyboardModes[i]
+			if p.KeyboardMode != a.prefs.KeyboardMode {
+				a.applyPreferences(p, false)
+			}
+		})
+		a.picker.selected = max(0, slices.Index(keyboardModes[:], a.prefs.KeyboardMode))
 	case toggleSemantic:
 		p := a.prefs
 		p.SemanticHighlighting = !p.SemanticHighlighting

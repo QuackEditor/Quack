@@ -56,7 +56,8 @@ Close the window whenever you like. Your tabs, scroll positions and unsaved edit
 
 ## ⌨️ Vim and Emacs modes
 
-Press `Ctrl+,` and choose **Vim** or **Emacs** under **Settings → Keyboard mode**.
+Press `Ctrl+Shift+M` or run **Keyboard Mode** from the command palette to choose **Regular**, **Vim** or **Emacs**.
+You can also change the mode in **Settings** (`Ctrl+,`).
 Your choice applies immediately across projects, including search fields, menus and lists.
 **Regular** is the default.
 

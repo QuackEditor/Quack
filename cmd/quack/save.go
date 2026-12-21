@@ -15,10 +15,14 @@ type saveItem struct {
 	tab      *tab
 	snapshot document
 	err      error
+	indexing bool
 }
 type saveBatch struct {
 	pull       *pullPlan
 	items      []saveItem
+	pending    map[*tab]saveItem
+	failures   []string
+	count      int
 	closeAfter *tab
 	stage      *stageRequest
 	checkout   *checkoutRequest
@@ -27,6 +31,9 @@ type saveBatch struct {
 
 func (a *app) busy(t *tab) bool {
 	if a.saving != nil {
+		if _, ok := a.saving.pending[t]; ok {
+			return true
+		}
 		for i := range a.saving.items {
 			if a.saving.items[i].tab == t {
 				return true
@@ -52,27 +59,46 @@ func (a *app) saveSelected(target *tab, include func(*tab) bool) bool {
 		a.message(waitForRename)
 		return false
 	}
-	if a.saving != nil {
-		a.message("Save in progress · new edits remain in drafts")
-		return false
+	batch := a.saving
+	if batch == nil {
+		batch = &saveBatch{}
 	}
-	batch := &saveBatch{done: make(chan struct{})}
+	requested := false
 	for _, t := range a.Tabs {
-		if (target != nil && target != t) || !t.dirty() || include != nil && !include(t) {
+		if target != nil && target != t || include != nil && !include(t) || !t.dirty() && !a.busy(t) {
 			continue
 		}
 		item := saveItem{tab: t, err: a.loadTab(t)}
 		if item.err == nil {
 			item.snapshot = *t.doc
+			item.indexing = t.doc.src.ready != nil
 			t.doc.lastType = time.Time{}
 		}
-		batch.items = append(batch.items, item)
+		requested = true
+		if a.saving == nil {
+			batch.items = append(batch.items, item)
+		} else {
+			// Freeze the revision at the keypress. A newer request for the
+			// same tab supersedes any write that hasn't started yet.
+			if batch.pending == nil {
+				batch.pending = make(map[*tab]saveItem)
+			}
+			batch.pending[t] = item
+		}
 	}
-	if len(batch.items) == 0 {
+	if !requested {
 		return false
 	}
-	a.saving = batch
+	if a.saving == nil {
+		a.saving = batch
+		batch.start()
+	}
 	a.notice = ""
+	return true
+}
+
+func (batch *saveBatch) start() {
+	batch.done = make(chan struct{})
 	go func() {
 		defer close(batch.done)
 		for i := range batch.items {
@@ -82,56 +108,43 @@ func (a *app) saveSelected(target *tab, include func(*tab) bool) bool {
 			}
 		}
 	}()
-	return true
 }
 
 func (a *app) finishSave(wait bool) bool {
 	batch := a.saving
-	if wait {
-		<-batch.done
-	} else {
-		select {
-		case <-batch.done:
-		default:
-			return false
+	for {
+		if wait {
+			<-batch.done
+		} else {
+			select {
+			case <-batch.done:
+			default:
+				return false
+			}
 		}
+		batch.reconcile(a)
+		if len(batch.pending) == 0 {
+			break
+		}
+		batch.items = batch.items[:0]
+		for _, t := range a.Tabs {
+			if item, ok := batch.pending[t]; ok {
+				batch.items = append(batch.items, item)
+			}
+		}
+		batch.pending = nil
+		batch.start()
 	}
 	a.saving = nil
 	a.git.requested = true
-	var failures []string
-	for _, item := range batch.items {
-		t := item.tab
-		if item.err != nil {
-			if errors.Is(item.err, os.ErrNotExist) {
-				t.setFileError(item.err)
-				failures = append(failures, t.Name+" · "+missingFileTitle)
-			} else {
-				failures = append(failures, fmt.Sprintf("%s · %v", t.Name, item.err))
-			}
-			continue
-		}
-		t.setFileError(nil)
-		d := t.doc
-		d.disk = item.snapshot.disk
-		if d.version == item.snapshot.version {
-			d.saved = d.root
-			if a.lsp != nil && a.lsp.diagnostics.doc == d {
-				a.lsp.diagnostics.saved = true
-				a.lsp.diagnostics.due = time.Now()
-			}
-		} else {
-			// Line indexing may have completed while the snapshot was on disk.
-			d.saved = item.snapshot.root.reindex()
-		}
-		t.logged = nil
-	}
+	failures := batch.failures
 	a.scheduleSearch()
 	if len(failures) != 0 {
 		a.notify(iconWarning, strings.Join(failures, " · "))
-	} else if len(batch.items) == 1 {
+	} else if batch.count == 1 {
 		a.notify(iconCheck, "Saved")
 	} else {
-		a.notify(iconCheck, fmt.Sprintf("Saved %d files", len(batch.items)))
+		a.notify(iconCheck, fmt.Sprintf("Saved %d files", batch.count))
 	}
 	if r := batch.stage; r != nil && len(failures) == 0 {
 		if r.tab.doc != nil && r.tab.doc.root == r.snapshot && r.tab.Name == r.item.name && !r.tab.dirty() {
@@ -161,4 +174,44 @@ func (a *app) finishSave(wait bool) bool {
 		}
 	}
 	return ok
+}
+
+func (batch *saveBatch) reconcile(a *app) {
+	for _, item := range batch.items {
+		t := item.tab
+		if item.err != nil {
+			delete(batch.pending, t) // Never retry an ambiguous or failed write automatically.
+			if errors.Is(item.err, os.ErrNotExist) {
+				t.setFileError(item.err)
+				batch.failures = append(batch.failures, t.Name+" · "+missingFileTitle)
+			} else {
+				batch.failures = append(batch.failures, fmt.Sprintf("%s · %v", t.Name, item.err))
+			}
+			continue
+		}
+		t.setFileError(nil)
+		d := t.doc
+		d.disk = item.snapshot.disk
+		if d.version == item.snapshot.version {
+			d.saved = d.root
+			if a.lsp != nil && a.lsp.diagnostics.doc == d {
+				a.lsp.diagnostics.saved = true
+				a.lsp.diagnostics.due = time.Now()
+			}
+		} else if item.indexing && d.src.ready == nil {
+			// Line indexing may have completed while the snapshot was on disk.
+			d.saved = item.snapshot.root.reindex()
+		} else {
+			d.saved = item.snapshot.root
+		}
+		if next, ok := batch.pending[t]; ok {
+			// Rebase only against our own successful write. The next worker
+			// must still reject any intervening external change.
+			next.snapshot.disk, next.snapshot.saved = d.disk, d.saved
+			batch.pending[t] = next
+		} else {
+			batch.count++
+		}
+		t.logged = nil
+	}
 }

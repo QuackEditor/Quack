@@ -113,3 +113,29 @@ func replaceFile(src, dst string) error {
 	}
 	return nil
 }
+
+func multipleLinks(f *os.File, _ os.FileInfo) (bool, error) {
+	var st windows.ByHandleFileInformation
+	err := windows.GetFileInformationByHandle(windows.Handle(f.Fd()), &st)
+	return st.NumberOfLinks > 1, err
+}
+
+func copyMetadata(_, stage *os.File, info os.FileInfo) error { return stage.Chmod(info.Mode()) }
+
+// ReplaceFile preserves the destination ACL and named data streams.
+func replaceDocument(src, dst string) error {
+	from, err := windows.UTF16PtrFromString(src)
+	if err != nil {
+		return err
+	}
+	to, err := windows.UTF16PtrFromString(dst)
+	if err != nil {
+		return err
+	}
+	proc := windows.NewLazySystemDLL("kernel32.dll").NewProc("ReplaceFileW")
+	ok, _, err := proc.Call(uintptr(unsafe.Pointer(to)), uintptr(unsafe.Pointer(from)), 0, 0, 0, 0)
+	if ok == 0 {
+		return err
+	}
+	return nil
+}

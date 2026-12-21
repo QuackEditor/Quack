@@ -1,0 +1,185 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"sync"
+)
+
+// Linked names may be open in separate tabs. Before changing an inode in
+// place, redirect all of its readers (including undo roots) to the backup.
+var openReaders sync.Map // *diskReader -> os.FileInfo at open
+
+type diskReader struct {
+	*os.File
+	mu sync.RWMutex
+}
+
+func (f *diskReader) close() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	openReaders.Delete(f)
+	f.File.Close()
+}
+
+func freezeReaders(info os.FileInfo, backup string) error {
+	var err error
+	openReaders.Range(func(key, value any) bool {
+		if !os.SameFile(info, value.(os.FileInfo)) {
+			return true
+		}
+		f := key.(*diskReader)
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		if _, open := openReaders.Load(f); open {
+			var frozen *os.File
+			frozen, err = openShared(backup)
+			if err == nil {
+				openReaders.Delete(f)
+				f.File.Close()
+				f.File = frozen
+			}
+		}
+		return err == nil
+	})
+	return err
+}
+
+func (f *diskReader) ReadAt(buf []byte, at int64) (int, error) {
+	f.mu.RLock()
+	defer f.mu.RUnlock()
+	return f.File.ReadAt(buf, at)
+}
+
+var errFileChanged = errors.New("file changed on disk · reload to recover edits")
+
+func (d *document) writeFile(path string) error {
+	old, err := openShared(path)
+	if err != nil {
+		return err
+	}
+	defer old.Close()
+	info, err := old.Stat()
+	if err != nil {
+		return err
+	}
+	if !sameFile(d.disk, info) {
+		return errFileChanged
+	}
+	linked, err := multipleLinks(old, info)
+	if err != nil {
+		return err
+	}
+	check := func() error {
+		current, err := os.Stat(d.path)
+		if err != nil {
+			return err
+		}
+		multi, err := multipleLinks(old, current)
+		if err != nil {
+			return err
+		}
+		if !sameFile(info, current) || current.Mode() != info.Mode() || multi != linked {
+			return errFileChanged
+		}
+		return d.src.err()
+	}
+	if err = check(); err != nil {
+		return err
+	}
+	return stagedWrite(path, func(stage *os.File) error {
+		if err := d.root.fileTree(d.hasBOM()).stream(stage); err != nil || linked {
+			return err
+		}
+		return copyMetadata(old, stage, info)
+	}, func(tmp string) error {
+		if linked {
+			return writeLinked(path, old, info, tmp, check)
+		}
+		if err := check(); err != nil {
+			return err
+		}
+		return replaceDocument(tmp, path)
+	})
+}
+
+// Renaming would detach this name from its siblings. Finish and sync the
+// new contents and a rollback copy before touching the original bytes.
+func writeLinked(path string, old *os.File, info os.FileInfo, stage string, check func() error) error {
+	next, err := os.Open(stage)
+	if err != nil {
+		return err
+	}
+	defer next.Close()
+	dst, err := os.OpenFile(path, os.O_WRONLY, 0)
+	if err != nil {
+		return err
+	}
+	defer dst.Close()
+	current, err := dst.Stat()
+	if err != nil {
+		return err
+	}
+	if !sameFile(current, info) {
+		return errFileChanged
+	}
+	backup, err := os.CreateTemp(filepath.Dir(path), ".quack-original-*")
+	if err != nil {
+		return err
+	}
+	name := backup.Name()
+	defer func() {
+		if name != "" {
+			os.Remove(name)
+		}
+	}()
+	if _, err = io.CopyN(backup, old, info.Size()); err == nil {
+		err = backup.Sync()
+	}
+	if e := backup.Close(); err == nil {
+		err = e
+	}
+	if err != nil {
+		return err
+	}
+	original, err := openShared(name)
+	if err != nil {
+		return err
+	}
+	defer original.Close()
+	if err = check(); err != nil {
+		return err
+	}
+	if err = freezeReaders(info, name); err != nil {
+		return err
+	}
+	overwrite := func(src *os.File) error {
+		if _, err := dst.Seek(0, io.SeekStart); err != nil {
+			return err
+		}
+		n, err := io.Copy(dst, src)
+		if err != nil {
+			return err
+		}
+		if err = dst.Truncate(n); err != nil {
+			return err
+		}
+		if info.Mode()&(os.ModeSetuid|os.ModeSetgid) != 0 {
+			if err = dst.Chmod(info.Mode()); err != nil {
+				return err
+			}
+		}
+		return dst.Sync()
+	}
+	if err = overwrite(next); err != nil {
+		if rollback := overwrite(original); rollback != nil {
+			name = ""
+			return fmt.Errorf("%w · rollback failed (%v) · original kept at %s", err, rollback, original.Name())
+		}
+		return err
+	}
+	return nil
+}

@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -86,5 +87,86 @@ func TestQueuedSaveExternalChange(t *testing.T) {
 	must(t, err)
 	if string(b) != "external\n" {
 		t.Fatalf("overwrote %q", b)
+	}
+}
+
+func TestHardLinkSaveAndUndo(t *testing.T) {
+	body := strings.Repeat("original\n", 100000)
+	path := fixture(t, "main", body)
+	alias := path + ".alias"
+	before, err := os.Stat(path)
+	must(t, err)
+	d, err := loadDoc(path)
+	must(t, err)
+	defer d.close()
+	must(t, os.Link(path, alias))
+	other, err := loadDoc(alias)
+	must(t, err)
+	defer other.close()
+	d.src.indexResults()
+	other.src.indexResults()
+	d.set(cursor{0, len(body) - 9})
+	d.typeText("short\n", false)
+	check := func(want string) {
+		t.Helper()
+		must(t, d.save())
+		for _, name := range []string{path, alias} {
+			info, err := os.Stat(name)
+			must(t, err)
+			data, err := os.ReadFile(name)
+			must(t, err)
+			if !os.SameFile(info, before) || string(data) != want {
+				t.Fatalf("%s changed inode or content (%d bytes)", name, len(data))
+			}
+		}
+	}
+	check("short\noriginal\n")
+	waitForIndex(t, d)
+	waitForIndex(t, other)
+	if contents(other.root) != body || contents(d.root) != "short\noriginal\n" {
+		t.Fatal("in-place save mutated readers")
+	}
+	other.typeText("stale", false)
+	if other.save() == nil {
+		t.Fatal("stale alias overwrote save")
+	}
+	d.history(false)
+	if contents(d.root) != body || d.root.lines() != 100001 {
+		t.Fatal("undo lost source bytes")
+	}
+	check(body)
+	d.history(true)
+	check("short\noriginal\n")
+	files, err := os.ReadDir(filepath.Dir(path))
+	must(t, err)
+	if len(files) != 2 {
+		t.Fatal("left temporary files", files)
+	}
+}
+
+func TestSSHHardLinkSave(t *testing.T) {
+	dir, url := sshFixture(t)
+	path := filepath.Join(dir, "main")
+	alias := path + ".alias"
+	must(t, os.WriteFile(path, []byte("original"), 0750))
+	must(t, os.Link(path, alias))
+	s := sshOpen(t, url)
+	d, err := s.remote.load("main", false)
+	must(t, err)
+	defer d.close()
+	d.set(cursor{0, 8})
+	d.typeText("new", false)
+	must(t, d.save())
+	b, err := os.ReadFile(alias)
+	must(t, err)
+	if string(b) != "new" {
+		t.Fatalf("alias %q", b)
+	}
+	d.history(false)
+	must(t, d.save())
+	b, err = os.ReadFile(alias)
+	must(t, err)
+	if string(b) != "original" {
+		t.Fatalf("undo %q", b)
 	}
 }

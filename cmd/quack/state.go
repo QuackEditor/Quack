@@ -167,22 +167,7 @@ func (d *document) save() error {
 	if err != nil {
 		return err
 	}
-	check := func() error {
-		info, err := os.Stat(d.path)
-		if err != nil {
-			return err
-		}
-		if !sameFile(d.disk, info) {
-			return errors.New("file changed on disk · reload to recover edits")
-		}
-		return d.src.err()
-	}
-	if err = check(); err != nil {
-		return err
-	}
-	if err = atomicWrite(path, d.disk.Mode().Perm(), func(w io.Writer) error {
-		return d.root.fileTree(d.hasBOM()).stream(w)
-	}, check); err != nil {
+	if err = d.writeFile(path); err != nil {
 		return err
 	}
 	d.disk, err = os.Stat(path)
@@ -194,14 +179,28 @@ func (d *document) save() error {
 	return nil
 }
 func atomicWrite(path string, mode os.FileMode, write func(io.Writer) error, beforeRename func() error) error {
+	return stagedWrite(path, func(f *os.File) error {
+		if err := write(f); err != nil {
+			return err
+		}
+		return f.Chmod(mode)
+	}, func(tmp string) error {
+		if beforeRename != nil {
+			if err := beforeRename(); err != nil {
+				return err
+			}
+		}
+		return replaceFile(tmp, path)
+	})
+}
+
+func stagedWrite(path string, prepare func(*os.File) error, publish func(string) error) error {
 	f, err := os.CreateTemp(filepath.Dir(path), ".quack-*")
 	if err != nil {
 		return err
 	}
 	defer os.Remove(f.Name())
-	if err = write(f); err == nil {
-		err = f.Chmod(mode)
-	}
+	err = prepare(f)
 	if err == nil {
 		err = f.Sync()
 	}
@@ -211,12 +210,7 @@ func atomicWrite(path string, mode os.FileMode, write func(io.Writer) error, bef
 	if err != nil {
 		return err
 	}
-	if beforeRename != nil {
-		if err := beforeRename(); err != nil {
-			return err
-		}
-	}
-	return replaceFile(f.Name(), path)
+	return publish(f.Name())
 }
 
 type tab struct {

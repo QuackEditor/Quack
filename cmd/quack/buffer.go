@@ -274,7 +274,7 @@ type indexResult struct {
 }
 type source struct {
 	pageIndex    // installed on the UI thread, never read by search workers
-	file         *os.File
+	file         *diskReader
 	memory       []byte
 	size         int
 	skip         int // leading UTF-8 signature, outside editable byte offsets
@@ -317,7 +317,7 @@ func openSource(path string, forceBinary bool) (*source, os.FileInfo, error) {
 		f.Close()
 		return nil, nil, err
 	}
-	s := &source{file: f, size: int(st.Size())}
+	s := &source{file: &diskReader{File: f}, size: int(st.Size())}
 	// Detect binary data before allocating a text index. A hex view can
 	// address even the last row directly from the file size.
 	sample := make([]byte, min(s.size, 8192))
@@ -367,7 +367,7 @@ func bomSize(sample []byte) int {
 }
 
 func (s *source) readAt(b []byte, at int) (int, error) {
-	return s.file.ReadAt(b, int64(s.skip+at))
+	return s.file.ReadAt(b, int64(at+s.skip))
 }
 
 func binarySample(b []byte, more bool) bool {

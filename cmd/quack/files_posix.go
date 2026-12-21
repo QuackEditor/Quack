@@ -6,6 +6,7 @@ import (
 	"context"
 	"os"
 	"os/exec"
+	"syscall"
 
 	"golang.org/x/sys/unix"
 )
@@ -34,3 +35,25 @@ func backgroundCommand(ctx context.Context, name string, args ...string) *exec.C
 	return exec.CommandContext(ctx, name, args...)
 }
 func replaceFile(src, dst string) error { return os.Rename(src, dst) }
+
+func multipleLinks(_ *os.File, info os.FileInfo) (bool, error) {
+	return info.Sys().(*syscall.Stat_t).Nlink > 1, nil
+}
+
+func copyMetadata(old, stage *os.File, info os.FileInfo) error {
+	tmp, err := stage.Stat()
+	if err != nil {
+		return err
+	}
+	from, to := info.Sys().(*syscall.Stat_t), tmp.Sys().(*syscall.Stat_t)
+	if from.Uid != to.Uid || from.Gid != to.Gid {
+		if err = stage.Chown(int(from.Uid), int(from.Gid)); err != nil {
+			return err
+		}
+	}
+	if err = stage.Chmod(info.Mode()); err != nil {
+		return err
+	}
+	return copyAttributes(int(old.Fd()), int(stage.Fd()))
+}
+func replaceDocument(src, dst string) error { return replaceFile(src, dst) }

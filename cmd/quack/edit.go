@@ -75,8 +75,8 @@ func (d *document) fileBytes(t *tree) []byte {
 func (d *document) dirty() bool  { return d.root != d.saved || len(d.conflict) > 0 }
 func (d *document) binary() bool { return d != nil && d.hexCols != 0 }
 func (d *document) close() {
-	if d.src != nil {
-		d.src.file.Close()
+	if d.src != nil && d.src.file != nil {
+		d.src.file.close()
 	}
 }
 func loadDoc(path string) (*document, error) {
@@ -90,6 +90,7 @@ func loadNamedDocument(path, name string, forceBinary bool) (*document, error) {
 	if e != nil {
 		return nil, e
 	}
+	openReaders.Store(s.file, info)
 	d := &document{path: name, src: s, disk: info, carets: []cursor{point(0)}, pending: -1}
 	if s.binary {
 		// A single raw piece supports byte reads and Find without line metadata.

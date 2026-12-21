@@ -640,7 +640,13 @@ When an original changes, Quack tries to relocate each edit using the surroundin
 
 If a file moves or disappears, its tab title turns red with a strikethrough. The draft log cannot restore an entire deleted original. Restore the file at its old path and press `Ctrl+R` to refresh the tab.
 
-Save writes to a temporary file in the same directory, flushes it and replaces the original after checking for external changes. This requires free space for the new contents. Replacement preserves ordinary permission bits but can break hard links and does not preserve extended attributes. File writes run in the background. Edits made during a save stay in the draft until the next save. Quack waits for outstanding writes when you quit.
+Save runs in the background. You can save again while a write is in progress. Quack queues the latest requested revision of each tab. Later edits stay in the draft until you save again. Quack waits for outstanding writes when you quit.
+
+Quack keeps a leading UTF-8 byte order mark outside the editable text and writes it back on save. Copying the first line or editing a CSV header leaves the mark in place. Binary mode exposes the original bytes.
+
+Quack writes and flushes a temporary file in the same directory and checks for external changes before replacing the original. This requires free space for the new contents. Local Unix saves preserve ownership and permissions. Quack copies extended attributes on Linux and macOS and user attributes on FreeBSD and NetBSD. Windows uses the system file replacement API.
+
+**Hard-linked files** keep their shared inode so every name sees the edit. Quack also stages a backup of the original before writing in place. Allow space for both copies. This write is not atomic. Other processes may see a partial write, and a system interruption can leave an incomplete file. If both writing and rollback fail, Quack keeps the backup and reports its location.
 
 ## Verification
 

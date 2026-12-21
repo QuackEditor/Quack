@@ -77,8 +77,65 @@ def transfer(source, dest, size):
         data = source.read(min(size, 256 * 1024))
         if not data:
             raise EOFError("Interrupted file transfer")
-        dest.write(data)
+        if dest.write(data) != len(data):
+            raise OSError("Short file write")
         size -= len(data)
+
+
+def preserve(parent, base, old, fd):
+    st = os.fstat(fd)
+    if (st.st_uid, st.st_gid) != (old.st_uid, old.st_gid):
+        os.fchown(fd, old.st_uid, old.st_gid)
+    os.fchmod(fd, stat.S_IMODE(old.st_mode))
+    if hasattr(os, "listxattr"):
+        with reader(parent, base) as original:
+            source = original.fileno()
+            names = os.listxattr(source)
+            inherited = os.listxattr(fd)
+            if "system.posix_acl_access" in inherited and "system.posix_acl_access" not in names:
+                os.removexattr(fd, "system.posix_acl_access")
+            for name in names:
+                data = os.getxattr(source, name)
+                if name not in inherited or os.getxattr(fd, name) != data:
+                    os.setxattr(fd, name, data)
+
+
+def write_linked(parent, base, old, staged, check):
+    backup = ".quack-original-" + os.urandom(12).hex()
+    fd = os.open(backup, os.O_RDWR | os.O_EXCL | os.O_CREAT, 0o600, dir_fd=parent)
+    try:
+        with os.fdopen(fd, "w+b") as original:
+            with reader(parent, base) as f:
+                transfer(f, original, old.st_size)
+            original.flush()
+            os.fsync(fd)
+            check()
+            out = os.open(base, os.O_WRONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
+            with os.fdopen(out, "wb", buffering=0) as dest:
+                if metadata(os.fstat(out)) != metadata(old):
+                    raise ValueError("Remote file changed before saving")
+
+                def overwrite(source):
+                    source.seek(0)
+                    dest.seek(0)
+                    transfer(source, dest, os.fstat(source.fileno()).st_size)
+                    dest.truncate()
+                    if old.st_mode & (stat.S_ISUID | stat.S_ISGID):
+                        os.fchmod(out, stat.S_IMODE(old.st_mode))
+                    os.fsync(out)
+
+                try:
+                    overwrite(staged)
+                except OSError:
+                    try:
+                        overwrite(original)
+                    except OSError as error:
+                        path, backup = backup, None
+                        raise ValueError("Rollback failed, original kept in " + path) from error
+                    raise
+    finally:
+        if backup:
+            os.unlink(backup, dir_fd=parent)
 
 
 def save(parent, base, q):
@@ -90,9 +147,9 @@ def save(parent, base, q):
 
     old = None if q["Op"] == "newContent" else check()
     tmp = ".quack-" + os.urandom(12).hex()
-    fd = os.open(tmp, os.O_WRONLY | os.O_EXCL | os.O_CREAT, 0o600, dir_fd=parent)
+    fd = os.open(tmp, os.O_RDWR | os.O_EXCL | os.O_CREAT, 0o600, dir_fd=parent)
     try:
-        with os.fdopen(fd, "wb") as f:
+        with os.fdopen(fd, "w+b") as f:
             send()
             try:
                 transfer(src, f, q.get("Size", 0))
@@ -100,12 +157,15 @@ def save(parent, base, q):
                 # The remaining upload is binary data, never another request.
                 raise EOFError(str(e)) from e
             f.flush()
-            if old and os.geteuid() == 0:
-                os.fchown(fd, old.st_uid, old.st_gid)
-            if old:
-                os.fchmod(fd, old.st_mode & 0o777)
+            linked = old and old.st_nlink > 1
+            if old and not linked:
+                preserve(parent, base, old, fd)
             os.fsync(fd)
-        if old:
+            if linked:
+                write_linked(parent, base, old, f, check)
+        if linked:
+            os.unlink(tmp, dir_fd=parent)
+        elif old:
             check()
             os.replace(tmp, base, src_dir_fd=parent, dst_dir_fd=parent)
         else:

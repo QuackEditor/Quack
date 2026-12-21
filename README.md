@@ -36,11 +36,15 @@ Run `quack .` to open the current folder. For Windows or manual installation, se
 
 ---
 
-[Watch the Quack tour](https://quackeditor.github.io/Quack/#tour)
-
 <p align="center">
-  72-second tour · 1080p · 60 fps · Unmute for sound
+  <a href="https://quackeditor.github.io/Quack/#tour">
+    <img src="https://quackeditor.github.io/Quack/assets/tour.webp?v=night-swim" width="720" alt="Play Night Swim, a tour of Quack showing four Git branches beside the editor">
+  </a><br>
+  <a href="https://quackeditor.github.io/Quack/#tour"><strong>▶ Watch Night Swim</strong></a> · 72 seconds · 1080p · 60 fps ·
+  <a href="https://github.com/QuackEditor/Quack/releases/download/v0.10.0/quack-night-swim.mp4">Download MP4</a>
 </p>
+
+Edit with multiple cursors, try all four themes, then follow a change from the branch graph to a three-pane merge.
 
 Run `quack` to open a local folder, connect over SSH or pick up one of your **30 most recent projects**.
 A dot marks projects with unsaved edits. Choose **Reopen edited** to bring them back, including older projects with drafts.

@@ -328,6 +328,13 @@ func (a *app) historyMenu(e event, i int, hit historyHit) {
 	} else {
 		actions = append(actions, a.compareActions(h, t)...)
 	}
+	if s := a.syncUI.snap; s.Root != "" {
+		name := t.branch
+		if s.Refs["refs/heads/"+name] != c.id {
+			name = ""
+		}
+		actions = append(actions, a.localActions(s, c.id, name)...)
+	}
 	a.showRevisionMenu(e, actions...)
 }
 

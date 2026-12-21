@@ -51,3 +51,22 @@ func TestSyncTargets(t *testing.T) {
 		t.Fatal(next)
 	}
 }
+func TestSyncBranchProtection(t *testing.T) {
+	root, run := syncFixture(t)
+	s := snapshotFor(t, root)
+	run("branch", "draft")
+	must(t, branchCheck(context.Background(), s, "draft", s.Head))
+	run("commit", "--allow-empty", "-qm", "advance")
+	run("branch", "-f", "draft", "HEAD")
+	if branchCheck(context.Background(), s, "draft", s.Head) == nil {
+		t.Fatal("moved branch accepted")
+	}
+	for _, addr := range []string{"-o", "ext::bad", "https://user:token@example.org/repo", "https://example.org/repo?secret=token"} {
+		if checkRemoteURL(addr) == nil {
+			t.Fatal(addr)
+		}
+	}
+	for _, addr := range []string{"git@example.org:repo", "ssh://git@example.org/repo", "https://example.org/repo"} {
+		must(t, checkRemoteURL(addr))
+	}
+}

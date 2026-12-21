@@ -239,9 +239,7 @@ func (a *app) syncBar(x, y int, click bool) bool {
 		label := []string{"↑", "↓"}[i] + n + "  " + t.name()
 		button(box{2 + w*i, top, w, 23}, label, func() { a.previewSync(s, t, i == 1, nil) })
 	}
-	if !click {
-		a.note(8, top+39, a.fitName(&a.small, s.Branch, a.Width-18), a.dim)
-	}
+	button(box{3, top + 23, a.Width - 6, 23}, s.Branch+"  ·  Branches and remotes…", func() { a.syncMenu("Git", a.branchMenu(s)...) })
 	return true
 }
 

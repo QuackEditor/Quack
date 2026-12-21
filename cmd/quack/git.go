@@ -366,6 +366,7 @@ func readGitStatus(ctx context.Context, root string, previous gitStatus) gitStat
 // and discard an outdated result if a save or rename overtook it.
 type gitTracker struct {
 	gitStatus
+	watch     *gitWatch
 	rows      []entry
 	requested bool
 	periodic  bool
@@ -379,6 +380,7 @@ func (g *gitTracker) stop() {
 	if g.cancel != nil {
 		g.cancel()
 	}
+	g.watch.close()
 }
 
 func (a *app) pollGit(now time.Time) {
@@ -389,7 +391,9 @@ func (a *app) pollGit(now time.Time) {
 	if g.result != nil {
 		select {
 		case status := <-g.result:
-			g.stop()
+			if g.cancel != nil {
+				g.cancel()
+			}
 			g.cancel, g.result = nil, nil
 			if !g.requested {
 				if g.digest != status.digest {
@@ -427,10 +431,24 @@ func (a *app) pollGit(now time.Time) {
 	if !g.requested && (!a.focused || a.settings != nil || g.next.IsZero() || now.Before(g.next)) {
 		return
 	}
+	if !g.requested && g.watch.quiet(now) {
+		g.next = now.Add(5 * time.Second)
+		return
+	}
 	g.started, g.periodic, g.requested = now, !g.requested, false
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	result := make(chan gitStatus, 1)
 	g.cancel, g.result = cancel, result
 	root, previous := a.root, g.gitStatus
-	go func() { result <- readGitStatus(ctx, root, previous) }()
+	if g.periodic && g.watch == nil {
+		g.watch = newGitWatch()
+	}
+	watch := g.watch
+	periodic := g.periodic
+	go func() {
+		if periodic && watch != nil {
+			watch.arm(ctx, root, previous.prefix)
+		}
+		result <- readGitStatus(ctx, root, previous)
+	}()
 }

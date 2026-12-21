@@ -8,11 +8,12 @@ import (
 // The normal tree's scroll position and expanded folders stay in the
 // session. Filtered rows, scrolling and collapsed folders are temporary.
 type gitView struct {
-	normal    []entry
-	selected  int
-	stale     bool
-	row       position
-	collapsed map[entry]bool
+	normal         []entry
+	selected       int
+	stale          bool
+	split          int // index of the Staged header after folding
+	row, stagedRow position
+	collapsed      map[entry]bool
 }
 
 // The two trees have independent expansion and selection, even when the
@@ -95,6 +96,7 @@ func (a *app) listGit(selected entry) {
 			}
 		}
 	}
+	a.gitView.split = slices.Index(a.entries, entry{dir: true, staged: true})
 	a.treeSelect = slices.Index(a.entries, selected)
 	a.paint = true
 }
@@ -111,7 +113,7 @@ func (a *app) gitEntry(name string) entry {
 	return entry{name: name}
 }
 
-func (a *app) revealGit(e entry) {
+func (a *app) selectGit(e entry) {
 	v := a.gitView
 	for dir := gitParent(e.name); ; dir = gitParent(dir) {
 		delete(v.collapsed, entry{name: dir, dir: true, depth: gitDepth(dir), staged: e.staged})
@@ -121,8 +123,12 @@ func (a *app) revealGit(e entry) {
 	}
 	e.depth = gitDepth(e.name)
 	a.listGit(e)
+}
+
+func (a *app) revealGit(e entry) {
+	a.selectGit(e)
 	if a.treeSelect >= 0 {
-		a.revealRow(a.sidebarList(), a.treeSelect, 1)
+		a.revealTreeRow(a.treeSelect)
 	}
 }
 
@@ -194,12 +200,13 @@ func (a *app) browseChanges(reverse, arrows bool) {
 		if a.gitView != nil {
 			if !arrows {
 				a.clearSearch()
-				a.revealGit(e)
+				a.selectGit(e)
 			} else {
 				a.treeSelect = i
-				a.revealRow(a.sidebarList(), i, 1)
 			}
+			// Opening a preview stops any existing scroll animation.
 			a.openEntry(a.treeSelect)
+			a.revealTreeRow(a.treeSelect)
 			if keepFocus {
 				a.focus = "tree"
 			} else if a.review != nil {

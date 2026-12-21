@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -16,6 +17,101 @@ func gitTreeApp(t *testing.T) *app {
 	a.git.gitStatus = parseGitStatus("# branch.head main\x00? src/lib/x.go\x00! b.go\x001 .D N... 1 1 0 h i gone/y.go\x001 M. N... 1 1 1 h i a.go\x00", "")
 	a.rebuild()
 	return a
+}
+
+func TestGitTreePanes(t *testing.T) {
+	a := gitTreeApp(t)
+	a.h = 600
+	a.toggleGitView()
+	click := func(y, button int) {
+		a.mouse(event{kind: evDown, x: 65, y: y, button: button})
+		a.mouse(event{kind: evUp, x: 65, y: y, button: button})
+	}
+	work, staged := a.sidebarPanes()
+	bottom := a.contentBottom() - a.commitLayout().height
+	if work.count != 5 || staged.count != 1 || work.top()+work.height != staged.header ||
+		staged.height != staged.stride+2*treePad || staged.top()+staged.height != bottom {
+		t.Fatal("short staged tree should fit its rows above the commit field", work, staged)
+	}
+	click(work.origin()+work.count*work.stride+1, 1)
+	if a.treeSelect != -1 {
+		t.Fatal("blank space in Unstaged hit a staged row")
+	}
+	click(staged.origin()+3, 3)
+	if a.treeMenu == nil || !a.treeMenu.item.staged || a.treeMenu.action(0).label != "Unstage File" {
+		t.Fatal("wrong context menu for staged row")
+	}
+	press(a, "Escape", 0)
+	click(staged.header+1, 1)
+	work, staged = a.sidebarPanes()
+	if staged.count != 0 || staged.height != 0 || staged.top() != bottom || work.count != 5 {
+		t.Fatal("collapsed Staged should reduce to its header")
+	}
+	click(staged.header+1, 1)
+	click(work.header+1, 1)
+	work, staged = a.sidebarPanes()
+	if work.count != 0 || staged.count != 1 || a.entries[staged.first].name != "a.go" {
+		t.Fatal("collapsing Unstaged broke the staged tree")
+	}
+	click(staged.origin()+3, 1)
+	defer a.closeReview()
+	if a.review == nil || a.review.item != a.entries[staged.first] {
+		t.Fatal("staged click did not open the review")
+	}
+}
+
+func TestGitTreeScroll(t *testing.T) {
+	a := previewApp(t)
+	a.h = 520
+	data := "# branch.head main\x00"
+	for i := 0; i < 24; i++ {
+		data += fmt.Sprintf("1 MM N... 1 1 1 h i %02d.go\x00", i)
+	}
+	a.git.gitStatus = parseGitStatus(data+"1 MM N... 1 1 1 h i a.go\x00", "")
+	a.toggleGitView()
+	defer a.closeReview()
+	a.commit.set("\n\n\n\n\n")
+	for _, h := range []int{520, 300} {
+		a.h = h
+		work, staged := a.sidebarPanes()
+		bottom := a.commitLayout().field.y - 13
+		if staged.top()+staged.height != bottom || bottom-staged.header != (bottom-work.header)/2 ||
+			staged.height < staged.stride || work.height < work.stride || work.top()+work.height != staged.header {
+			t.Fatal("overflowing trees should share the remaining space", h, work, staged)
+		}
+	}
+	a.h = 520
+	work, staged := a.sidebarPanes()
+	a.prefs.ScrollSpeed = 0
+	for _, p := range []sidebarPane{staged, work} {
+		a.mouse(event{kind: evWheel, x: 24, y: p.top() + 5, dy: -2})
+		if p.offset() != 2*p.stride || p == staged && work.offset() != 0 {
+			t.Fatal("wheel moved the wrong tree", work.offset(), staged.offset())
+		}
+	}
+	x := a.Width - scrollW/2
+	start, height := staged.thumb()
+	a.mouse(event{kind: evDown, button: 1, x: x, y: start + height/2})
+	a.mouse(event{kind: evMouse, x: x, y: work.top()})
+	a.mouse(event{kind: evUp, button: 1, x: x, y: work.top()})
+	if work.offset() != 2*work.stride || staged.offset() != 0 {
+		t.Fatal("drag across divider switched trees")
+	}
+	a.prefs = defaults()
+	press(a, "F8", shift)
+	if a.review == nil || staged.destination() != float64(staged.limit()) {
+		t.Fatal("Shift+F8 did not reveal the last staged row")
+	}
+	a.treeSelect = staged.first
+	press(a, "Up", 0)
+	if a.activeName() != "a.go" || a.review != nil || work.destination() != float64(work.limit()) {
+		t.Fatal("Up did not reveal the last unstaged row across the divider")
+	}
+	a.search.set("file")
+	results, extra := a.sidebarPanes()
+	if results.pos != &a.resultRow || extra.pos != nil {
+		t.Fatal("search should replace both trees")
+	}
 }
 
 func TestGitTreeReview(t *testing.T) {

@@ -479,7 +479,7 @@ func (a *app) mouse(e event) {
 			icon = cursorHand
 		case searchRow.has(x, y):
 			icon = cursorText
-		case region == editorMinimap || region == editorScrollbar || x < a.Width && a.sidebarTrack(a.sidebarList()).has(x, y):
+		case region == editorMinimap || region == editorScrollbar || x < a.Width && a.sidebarTrack(a.sidebarAt(y).scrollList).has(x, y):
 			icon = cursorArrow
 		case hit != nil || region == editorHexOpen:
 			icon = cursorHand
@@ -561,15 +561,22 @@ func (a *app) mouse(e event) {
 			a.clickInput(&a.search, a.searchBox(), e)
 			return
 		}
-		s := a.sidebarList()
+		p := a.sidebarAt(y)
+		s := p.scrollList
+		if p.first > 0 && y >= s.header && y < s.top() {
+			if e.button == 1 && !a.searchMode() {
+				a.openEntry(p.first - 1)
+			}
+			return
+		}
 		if a.sidebarTrack(s).has(x, y) {
 			if s.limit() > 0 {
 				a.searchBar.hold = false
 			}
-			afterHit = func() { a.startDrag(s, y, "sideScroll") }
+			afterHit = func() { a.startDrag(s, y, p.scrollMode()) }
 			return
 		}
-		if y >= treeTop+s.height || y < treeTop-s.visualOffset() {
+		if y >= s.top()+s.height || y < s.top()-s.visualOffset() {
 			return
 		}
 		i := s.index(y)
@@ -589,6 +596,12 @@ func (a *app) mouse(e event) {
 				}
 			}
 			return
+		}
+		if p.first > 0 {
+			if y < s.origin() || i >= s.count {
+				return
+			}
+			i += p.first
 		}
 		if e.button == 3 {
 			m := &treeMenu{x: x, y: y, selected: -1, remote: a.remote != nil}

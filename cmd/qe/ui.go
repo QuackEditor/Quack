@@ -133,14 +133,55 @@ func (a *app) drawSearch() {
 }
 
 func (a *app) sidebar() {
-	s := a.sidebarList()
-	topBar := s.top()
+	p, staged := a.sidebarPanes()
 	a.fill(0, 0, a.Width, a.h, a.pane)
-	a.fill(0, 0, a.Width, topBar, a.top)
+	a.fill(0, 0, a.Width, p.header, a.top)
 	if a.frameStyle() == macFrame {
 		a.fill(0, a.barHeight()-1, a.Width, 1, a.border)
 	}
 	a.drawSearch()
+	a.drawSidebarPane(p)
+	if staged.pos != nil {
+		a.drawSidebarPane(staged)
+		a.drawCommit()
+	}
+	a.drawSearchOptions()
+	start := a.searchRow().y
+	a.fill(a.Width-1, start, 1, a.h-start, a.border)
+}
+
+func (a *app) drawGitHeader(p sidebarPane, hover bool) {
+	e := a.entries[p.first-1]
+	title, count, tint := "UNSTAGED", a.git.workCount, a.gitChanged
+	if e.staged {
+		title, count, tint = "STAGED", len(a.git.staged), a.gitNew
+	}
+	a.clip = box{0, p.header, a.Width - 1, p.inset}
+	bg := a.pane.mix(tint, 25)
+	if hover && a.clip.has(a.mx, a.my) {
+		bg = bg.mix(a.fg, 14)
+	}
+	a.fill(0, p.header, a.Width, p.inset, bg)
+	if e.staged {
+		a.fill(0, p.header, a.Width, 1, a.border.mix(a.fg, 32))
+	}
+	if a.focus == "tree" && a.treeSelect == p.first-1 {
+		a.fill(0, p.header, 2, p.inset, a.blue)
+	}
+	mid := p.header + p.inset/2
+	icon := iconRight
+	if a.expanded(e) {
+		icon = iconDown
+	}
+	a.icon(icon, 19, mid, a.dim)
+	a.note(34, mid+4, title, a.fg)
+	n := strconv.Itoa(count)
+	a.note(a.Width-21-a.width(&a.small, n)/2, mid+4, n, a.dim)
+}
+
+func (a *app) drawSidebarPane(p sidebarPane) {
+	s := p.scrollList
+	topBar := s.top()
 	s.bound()
 	if a.naming != nil {
 		a.revealRow(s, a.naming.row, 0)
@@ -148,6 +189,9 @@ func (a *app) sidebar() {
 	track := a.sidebarTrack(s)
 	onTrack := track.has(a.mx, a.my)
 	onRows := !a.popupOpen() && a.drag == "" && !a.confirming() && a.mx >= 0 && a.mx < a.Width-splitGrab && !onTrack
+	if p.first > 0 {
+		a.drawGitHeader(p, onRows)
+	}
 	a.clip = box{0, topBar, a.Width - 1, s.height}
 	if track.w > 0 {
 		a.clip.w = track.x
@@ -164,7 +208,7 @@ func (a *app) sidebar() {
 		}
 		mid := y + entryH/2
 		baseline := mid + a.fileBaseline
-		idx := i
+		idx := p.first + i
 		if n := a.naming; n != nil {
 			if i == n.row {
 				a.drawNaming()
@@ -183,7 +227,7 @@ func (a *app) sidebar() {
 		case a.trash != nil:
 			selected = a.entries[idx].name == a.trash.name
 		case a.focus == "tree":
-			selected = i == a.treeSelect
+			selected = idx == a.treeSelect
 		case a.review != nil:
 			selected = a.entries[idx] == a.review.item
 		case a.naming == nil:
@@ -220,6 +264,9 @@ func (a *app) sidebar() {
 		} else {
 			e := a.entries[idx]
 			x := 12 + e.depth*16
+			if p.first > 0 {
+				x -= 16 // The section heading is outside the tree.
+			}
 			if e.dir {
 				icon := iconRight
 				if a.expanded(e) {
@@ -232,16 +279,6 @@ func (a *app) sidebar() {
 			color := a.fg
 			kind := a.git.mark(e.name).kind
 			if a.gitView != nil {
-				if e.name == "" {
-					title, n := "Unstaged", a.git.workCount
-					if e.staged {
-						title, n = "Staged", len(a.git.staged)
-					}
-					a.label(&a.files, x+22, baseline, title, a.fg)
-					count := strconv.Itoa(n)
-					a.note(a.Width-21-a.width(&a.small, count)/2, mid+4, count, a.dim)
-					continue
-				}
 				if e.dir {
 					kind = gitClean
 				} else if e.staged {
@@ -277,18 +314,16 @@ func (a *app) sidebar() {
 		}
 	}
 	a.shiftY = scrollShift{}
-	if s.count == 0 {
+	if s.count == 0 && p.first == 0 {
 		label := "Empty folder"
 		if searching {
 			label = "No matches"
-		} else if a.gitView != nil {
-			label = "No Git changes"
 		}
 		mid := topBar + treePad + entryH/2
 		a.label(&a.files, 15, mid+a.fileBaseline, a.fitName(&a.files, label, a.Width-24), a.dim)
 	}
 	a.clip.w = a.Width - 1
-	a.drawScrollbar(a.sidebarScrollbar(s), a.Width, a.drag == "sideScroll" || onTrack)
+	a.drawScrollbar(a.sidebarScrollbar(s), a.Width, a.drag == p.scrollMode() || onTrack)
 	if searching && view.searchInfo != "" {
 		top := topBar + s.height
 		bottom := a.contentBottom() - a.searchOptionHeight()
@@ -298,12 +333,6 @@ func (a *app) sidebar() {
 		a.label(&a.files, 12, mid+a.fileBaseline, a.fitName(&a.files, view.searchInfo, a.Width-24), a.gold)
 	}
 	a.full()
-	if a.gitView != nil && !searching {
-		a.drawCommit()
-	}
-	a.drawSearchOptions()
-	start := a.searchRow().y
-	a.fill(a.Width-1, start, 1, a.h-start, a.border)
 }
 func (a *app) hasDrafts() bool {
 	for _, t := range a.Tabs {

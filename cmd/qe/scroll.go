@@ -107,7 +107,7 @@ type scrollList struct {
 	pos                        *position
 	stride, pad, height, count int
 	header                     int // top of the list in window coordinates
-	inset                      int // optional hex headings
+	inset                      int // fixed heading above the scrolling rows
 	motion                     *wheelMotion
 	scrollPastEnd              bool
 	minimap                    bool
@@ -148,11 +148,25 @@ func (a *app) editorColumns() scrollList {
 	}
 	return scrollList{pos: &d.col, stride: a.cw, height: a.codeRight() - a.codeX(), count: width + 3, motion: &a.horizontal}
 }
-func (a *app) sidebarList() scrollList {
+
+// File navigation uses one ordered slice. Each Git tree scrolls just its
+// own rows, with the collapsible header at entries[first-1] pinned above.
+type sidebarPane struct {
+	scrollList
+	first int
+}
+
+const gitHeaderHeight = 28
+
+func (a *app) sidebarStride() int {
+	size := a.prefs.FontSize
+	return max(20, size+size/4+7, a.fieldLine()+4)
+}
+
+func (a *app) sidebarPanes() (sidebarPane, sidebarPane) {
 	row := a.searchRow()
 	topBar := row.y + row.h
-	size := a.prefs.FontSize
-	entryH := max(20, size+size/4+7, a.fieldLine()+4)
+	entryH := a.sidebarStride()
 	s := scrollList{header: topBar, pos: &a.TreeRow, stride: entryH, pad: treePad, height: a.contentBottom() - topBar - a.searchOptionHeight(), count: len(a.entries), motion: &a.sideMotion}
 	if view := a.sidebarResults(); view != nil {
 		s.pos = &view.resultRow
@@ -160,13 +174,51 @@ func (a *app) sidebarList() scrollList {
 		if view.searchInfo != "" || a.searchBusy() && a.searchBar.footer {
 			s.height -= max(32, entryH)
 		}
-	} else if a.gitView != nil {
-		s.pos = &a.gitView.row
-		s.height = max(0, s.height-a.commitLayout().height)
+	} else if v := a.gitView; v != nil {
+		height := max(0, s.height-a.commitLayout().height)
+		s.inset = min(gitHeaderHeight, height/2)
+		staged := s
+		staged.pos, staged.count = &v.stagedRow, len(a.entries)-v.split-1
+		if staged.count == 0 {
+			staged.pad = 0
+		}
+		staged.height = min(height/2-staged.inset, staged.count*entryH+2*staged.pad)
+		staged.header = topBar + height - staged.inset - staged.height
+		s.pos, s.count = &v.row, v.split-1
+		s.height = staged.header - s.top()
+		return sidebarPane{s, 1}, sidebarPane{staged, v.split + 1}
 	} else if a.naming != nil && a.dialog != "rename" {
 		s.count++ // temporary row for the new name
 	}
-	return s
+	return sidebarPane{scrollList: s}, sidebarPane{}
+}
+
+func (a *app) sidebarList() scrollList {
+	p, _ := a.sidebarPanes()
+	return p.scrollList
+}
+
+func (a *app) sidebarAt(y int) sidebarPane {
+	p, staged := a.sidebarPanes()
+	if staged.pos != nil && y >= staged.header {
+		return staged
+	}
+	return p
+}
+
+func (p sidebarPane) scrollMode() string {
+	if p.first > 1 {
+		return "stagedScroll"
+	}
+	return "sideScroll"
+}
+
+func (a *app) revealTreeRow(i int) {
+	p, staged := a.sidebarPanes()
+	if staged.pos != nil && i >= staged.first {
+		p = staged
+	}
+	a.revealRow(p.scrollList, i-p.first, 1)
 }
 func (s scrollList) limit() int {
 	// Scroll the last row to the top without adding virtual lines to the document.
@@ -339,6 +391,9 @@ func (a *app) scrollTarget(mode string) scrollList {
 		}
 	case "sideScroll":
 		return a.sidebarList()
+	case "stagedScroll":
+		_, staged := a.sidebarPanes()
+		return staged.scrollList
 	case "commands":
 		if a.picker != nil {
 			return a.commandLayout().scrollbar()
@@ -703,7 +758,10 @@ func (a *app) scrollAt(e event, now time.Time) {
 			s = a.fontList()
 		}
 	case a.drag != "select" && e.x < a.Width:
-		s = a.sidebarList()
+		s = a.sidebarAt(e.y).scrollList
+		if s.height <= 0 {
+			return
+		}
 		a.searchBar.hold = false
 	case a.drag != "select" && e.y < a.barHeight() && a.tabRow.view.w > 0:
 		s = a.tabList()

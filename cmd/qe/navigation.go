@@ -161,7 +161,7 @@ func (a *app) selectEntry(name string) bool {
 	for i, e := range a.entries {
 		if e.name == name {
 			a.treeSelect = i
-			a.revealRow(a.sidebarList(), i, 1)
+			a.revealTreeRow(i)
 			a.focus = "tree"
 			return true
 		}

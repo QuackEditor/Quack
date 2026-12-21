@@ -9,12 +9,12 @@ import (
 // The message belongs to the project, not the temporary filtered tree.
 type commitField struct {
 	input
-	top         int
-	lastText    string
-	lastAt      int
-	width, font int
-	lines       []cursor // byte ranges, including soft wraps
-	submitted   string
+	top                  int
+	lastText             string
+	lastAt               int
+	width, font, visible int
+	lines                []cursor // byte ranges, including soft wraps
+	submitted            string
 }
 
 type commitLayout struct {
@@ -58,12 +58,15 @@ func (a *app) commitLayout() commitLayout {
 		row++
 	}
 	bottom := a.contentBottom() - a.searchOptionHeight()
-	visible := min(len(f.lines), 6, max(1, (bottom-a.barHeight()-48)/line))
-	if f.at != f.lastAt || f.lastText != f.text || f.width != width || f.font != line {
+	// Leave room for both headers and at least one file in each tree.
+	search := a.searchRow()
+	room := bottom - search.y - search.h - 2*(gitHeaderHeight+a.sidebarStride()+2*treePad)
+	visible := min(len(f.lines), 6, max(1, (room-26)/line))
+	if f.at != f.lastAt || f.lastText != f.text || f.width != width || f.font != line || f.visible != visible {
 		f.top = clamp(f.top, row-visible+1, row)
 	}
 	f.top = clamp(f.top, 0, len(f.lines)-visible)
-	f.lastAt, f.lastText, f.width, f.font = f.at, f.text, width, line
+	f.lastAt, f.lastText, f.width, f.font, f.visible = f.at, f.text, width, line, visible
 	height := visible*line + 26
 	return commitLayout{height, line, visible, row, box{16, bottom - height + 13, width, visible * line}, box{a.Width - 39, bottom - 39, 32, 32}}
 }

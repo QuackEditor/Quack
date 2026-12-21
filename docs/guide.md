@@ -421,7 +421,9 @@ Click **Tabs** or **Spaces** to select what Tab inserts and choose a width of 1â
 
 ## Stage and commit changes
 
-**Unstaged** shows changes in the open folder. **Staged** shows everything ready to commit in the repository, including changes staged in a terminal or outside the open folder. A partly staged file appears in both sections. Open its upper entry to edit the working file. Open its lower entry to review a read-only diff from the last commit to the staged version.
+**UNSTAGED** shows changes in the open folder. **STAGED** shows everything ready to commit in the repository, including changes staged in a terminal or outside the open folder. Each tree scrolls independently. Click its heading to collapse or expand it. The staged tree grows upward from the commit field to at most half the available height.
+
+A partly staged file appears in both trees. Open its upper entry to edit the working file. Open its lower entry to review a read-only diff from the last commit to the staged version.
 
 - Right-click a file and choose **Stage File** or **Unstage File**.
 - Select code in the working file, right-click and choose **Stage Selection**. If the file has unsaved edits, QuEdit asks before saving the whole file. Only selected changes are staged.

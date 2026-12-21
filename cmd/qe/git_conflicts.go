@@ -233,9 +233,7 @@ func (a *app) resumeConflict(s syncSnapshot, r *syncRecord) {
 func (a *app) resolveFile(s syncSnapshot, r *syncRecord, stage bool) {
 	d := r.Conflict
 	if d.Stage != "merge" {
-		if a.syncUI.applyResult != nil {
-			a.syncUI.applyResult(s, r)
-		}
+		a.runRestore(s, r, true)
 		return
 	}
 	if err := r.save(); err != nil {
@@ -272,6 +270,24 @@ func (a *app) recoverMenu(s syncSnapshot) {
 		return
 	}
 	var list []revisionAction
+	if r != nil && len(r.Items) > 0 && s.Operation == "" {
+		a.syncMenu("Resume local work", revisionAction{"Cancel", nil}, revisionAction{"Restore preserved work on " + s.Branch, func() {
+			if r.Branch != s.Branch || r.Updated != "" && r.Updated != s.Head {
+				a.message("Branch changed · backup retained")
+				return
+			}
+			if r.Updated == "" {
+				r.Updated = s.Head
+				r.Phase = "restore"
+				if e := r.save(); e != nil {
+					a.message(e.Error())
+					return
+				}
+			}
+			a.restoreSync(r)
+		}})
+		return
+	}
 	if r != nil && r.Conflict != nil {
 		list = append(list, revisionAction{"Resume " + r.Conflict.Name, func() { a.resumeConflict(s, r) }})
 	}

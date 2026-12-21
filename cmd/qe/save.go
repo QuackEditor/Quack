@@ -16,6 +16,7 @@ type saveItem struct {
 	err      error
 }
 type saveBatch struct {
+	pull       *pullPlan
 	items      []saveItem
 	closeAfter *tab
 	stage      *stageRequest
@@ -143,6 +144,13 @@ func (a *app) finishSave(wait bool) bool {
 		return true
 	}
 	ok := a.store() && len(failures) == 0
+	if p := batch.pull; ok && p != nil && !a.quit && !a.closeProject {
+		if a.hasDrafts() {
+			a.message("New edits arrived · Pull canceled")
+		} else {
+			a.prepareStash(*p)
+		}
+	}
 	if r := batch.checkout; ok && r != nil && !a.quit && !a.closeProject {
 		if a.hasDrafts() {
 			a.message("New edits remain in drafts · Switch cancelled")

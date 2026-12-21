@@ -126,20 +126,19 @@ func syncRead(ctx context.Context, root string, prev syncSnapshot) (syncSnapshot
 }
 
 type syncState struct {
-	applyResult func(syncSnapshot, *syncRecord)
-	editor      *mergeEditor
-	recovery    bool
-	prompts     chan authPrompt
-	auto        time.Time
-	paused      bool
-	fetched     map[string]time.Time
-	peer        <-chan struct{}
-	writing     bool
-	snap        syncSnapshot
-	next        time.Time
-	busy        chan func()
-	cancel      context.CancelFunc
-	label       string
+	editor   *mergeEditor
+	recovery bool
+	prompts  chan authPrompt
+	auto     time.Time
+	paused   bool
+	fetched  map[string]time.Time
+	peer     <-chan struct{}
+	writing  bool
+	snap     syncSnapshot
+	next     time.Time
+	busy     chan func()
+	cancel   context.CancelFunc
+	label    string
 }
 
 func (a *app) syncVisible() bool {

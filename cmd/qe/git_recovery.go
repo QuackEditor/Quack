@@ -129,6 +129,7 @@ func putVersion(root, name string, before, after syncFile) error {
 }
 
 type restoreItem struct {
+	Staged, Saved, NewDraft  syncFile
 	Path, Destination        string
 	Base, Index, Disk, Draft syncFile
 	Untracked, HasDraft      bool
@@ -150,6 +151,8 @@ func (i syncIntent) check(actual syncFile) (bool, error) {
 }
 
 type syncRecord struct {
+	Selected                                                             map[string]bool
+	Note                                                                 string
 	Unfinished                                                           map[string]*conflictDraft
 	Root, Project, Branch, Head, Target, Strategy, Phase, Stash, Updated string
 	Items                                                                []restoreItem

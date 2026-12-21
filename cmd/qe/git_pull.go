@@ -146,7 +146,7 @@ func (a *app) choosePull(p pullPlan) {
 	apply := func(strategy string) {
 		p.strategy = strategy
 		if len(p.blocked) > 0 {
-			a.message("Local work blocks Pull · " + p.blocked[0])
+			a.stashMenu(p)
 			return
 		}
 		a.startPull(p, nil)
@@ -252,12 +252,24 @@ func (a *app) startPull(p pullPlan, r *syncRecord) {
 		if e != nil {
 			return e
 		}
-		if len(r.Items) == 0 && len(recheck.blocked) > 0 {
+		if r.Phase == "preparing" {
+			if e := stashBeforePull(ctx, next, r, recheck); e != nil {
+				return e
+			}
+		} else if len(recheck.blocked) > 0 {
 			return errors.New("Local work changed · review Pull again")
 		}
 
 		return integrate(ctx, s, r)
-	}, func(err error) { a.afterIntegration(s, r, err) })
+	}, func(err error) {
+		if len(r.Items) > 0 && (r.Stash != "" || r.Phase == "restore" || r.Phase == "conflicts") {
+			if e := a.parkDrafts(r); e != nil {
+				a.message(e.Error())
+				return
+			}
+		}
+		a.afterIntegration(s, r, err)
+	})
 }
 func (a *app) afterIntegration(s syncSnapshot, r *syncRecord, err error) {
 	a.syncUI.next = time.Time{}
@@ -266,6 +278,10 @@ func (a *app) afterIntegration(s syncSnapshot, r *syncRecord, err error) {
 		return
 	}
 
+	if r.Phase == "restore" {
+		a.restoreSync(r)
+		return
+	}
 	if r.Phase == "conflicts" {
 		if a.gitView == nil {
 			a.toggleGitView()

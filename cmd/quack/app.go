@@ -140,6 +140,9 @@ func (a *app) rebuild() {
 				return
 			}
 		}
+		if a.saving != nil {
+			list = slices.DeleteFunc(list, uploading)
+		}
 		a.entries = list
 		for i, item := range list {
 			if item.name == selected {

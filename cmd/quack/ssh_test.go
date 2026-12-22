@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestSSHURLs(t *testing.T) {
@@ -280,5 +281,87 @@ func TestSSHSaveWithoutAttributes(t *testing.T) {
 	must(t, err)
 	if string(got) != "1hello" || info.Mode().Perm() != 0640 {
 		t.Fatalf("%q %v", got, info.Mode())
+	}
+}
+
+func TestSSHWindowDuringSave(t *testing.T) {
+	root, raw := sshFixture(t)
+	gate := filepath.Join(t.TempDir(), "finish")
+	t.Setenv("QUACK_TEST_GATE", gate)
+	// Hold every save just before it is flushed.
+	patchHelper(t, "import os, time\ndef fsync(fd):\n    while not os.path.exists(os.environ['QUACK_TEST_GATE']): time.sleep(0.01)\nos.fsync = fsync\n")
+	for _, name := range []string{"saved.txt", "other.txt"} {
+		must(t, os.WriteFile(filepath.Join(root, name), []byte("old\n"), 0600))
+	}
+	a := scrollApp()
+	a.session = sshOpen(t, raw)
+	a.rebuild()
+	a.open("saved.txt")
+	a.keepPreview()
+	d := a.doc()
+	d.typeText("new ", false)
+	if !a.saveFiles(false) {
+		t.Fatal("no save started")
+	}
+	finish := func() { must(t, os.WriteFile(gate, nil, 0600)) }
+	defer finish()
+	for end := time.Now().Add(10 * time.Second); ; time.Sleep(time.Millisecond) {
+		if files, err := os.ReadDir(root); err == nil && len(files) == 3 {
+			break
+		}
+		if time.Now().After(end) {
+			finish()
+			t.Fatal("upload did not start")
+		}
+	}
+	used := make(chan struct{})
+	go func() {
+		defer close(used)
+		a.checkDisk()
+		a.rebuild()
+		a.open("other.txt")
+	}()
+	select {
+	case <-used:
+	case <-time.After(10 * time.Second):
+		finish()
+		<-used
+		a.finishSave(true)
+		t.Fatal("window waited for the save")
+	}
+	if a.saving == nil || a.activeName() != "other.txt" || contents(a.doc().root) != "old\n" {
+		t.Fatal("could not open a file during the save", a.activeName(), a.notice)
+	}
+	if len(a.entries) != 2 {
+		t.Fatal("listed the temporary file", a.entries)
+	}
+	finish()
+	if !a.finishSave(true) || d.dirty() {
+		t.Fatal(a.notice)
+	}
+	got, err := os.ReadFile(filepath.Join(root, "saved.txt"))
+	must(t, err)
+	if string(got) != "new old\n" {
+		t.Fatalf("%q", got)
+	}
+}
+
+func TestSSHSaveAfterLostConnection(t *testing.T) {
+	root, raw := sshFixture(t)
+	path := filepath.Join(root, "file")
+	must(t, os.WriteFile(path, []byte("old"), 0600))
+	s := sshOpen(t, raw)
+	d, err := s.remote.load("file", false)
+	must(t, err)
+	defer d.close()
+	d.typeText("1", false)
+	must(t, d.save())
+	must(t, s.remote.saves.conn.in.Close())
+	d.typeText("2", false)
+	must(t, d.save())
+	got, err := os.ReadFile(path)
+	must(t, err)
+	if string(got) != "12old" {
+		t.Fatalf("%q", got)
 	}
 }

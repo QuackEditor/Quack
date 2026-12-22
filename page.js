@@ -136,6 +136,9 @@ $('#tour').addEventListener('close', () => {
 })
 
 const platform = $('#platform')
+const downloads = $('#release').href.replace('/tag/', '/download/')
+$('#checksums').href = downloads + '/SHA256SUMS'
+
 const instructions = {
   linux: 'Follow the Linux setup guide to install the libraries, then unpack the download and run ./quack.',
   darwin: 'Unzip the file, drag Quack into Applications and open it there. See the instructions below if macOS asks you to verify the app.',
@@ -146,12 +149,14 @@ const instructions = {
 function updateBuilds() {
   const os = platform.value
   const ext = os === 'windows' || os === 'darwin' ? 'zip' : 'tar.gz'
-  const url = 'https://github.com/QuackEditor/Quack/releases/download/v0.10.0/quack-' + os
+  const url = downloads + '/quack-' + os
   $('#x64').href = url + '-amd64.' + ext
   $('#x64').textContent = os === 'darwin' ? 'Intel' : 'Intel / AMD'
-  $('#arm').hidden = os === 'freebsd'
-  $('#arm').href = url + '-arm64.' + ext
-  $('#arm').textContent = os === 'darwin' ? 'Apple Silicon' : 'ARM64'
+  const arm = $('#arm')
+  arm.hidden = os === 'freebsd'
+  if (arm.hidden) arm.removeAttribute('href')
+  else arm.href = url + '-arm64.' + ext
+  arm.textContent = os === 'darwin' ? 'Apple Silicon' : 'ARM64'
   $('#package').hidden = os === 'windows'
   $('#steps').textContent = instructions[os] || instructions.bsd
   $('#guide').href = 'https://github.com/QuackEditor/Quack#' + (os === 'darwin' ? 'macos' : os)

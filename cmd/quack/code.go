@@ -177,7 +177,7 @@ func (a *app) plainDrawCodePane(s scrollList, d *document, edge, right int) {
 		}
 	}
 	kind, _ := d.languageFor(a.paneName(d))
-	state := d.syntaxAt(kind, sourceLine(firstRow), a.palette)
+	state := a.codeSyntax(d, kind, sourceLine(firstRow))
 	var guides guideRun
 	var selection selectionRun
 	showGuides := a.prefs.IndentGuides && leftCol < guideLevels*size

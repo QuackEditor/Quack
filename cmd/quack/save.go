@@ -136,6 +136,7 @@ func (a *app) finishSave(wait bool) bool {
 		batch.start()
 	}
 	a.saving = nil
+	a.indexGoTypes(true)
 	a.git.requested = true
 	failures := batch.failures
 	a.scheduleSearch()

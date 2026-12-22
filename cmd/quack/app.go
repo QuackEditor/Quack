@@ -113,6 +113,7 @@ type app struct {
 	lastHex                    bool
 	finder                     findState
 	scanning                   *fileScan
+	goTypes                    goTypeIndex
 	lsp                        *lspClient
 	nav                        navigation
 	picker                     *commandPalette
@@ -323,6 +324,7 @@ func (a *app) showTab(i int) {
 	t := a.Tabs[i]
 	err := a.loadTab(t)
 	a.bindEditor()
+	a.indexGoTypes(false)
 	if t.missing {
 		a.message(missingFileTitle)
 	} else if err != nil {
@@ -377,6 +379,7 @@ func (a *app) store() bool {
 
 // Retry a missing session tab on refresh without loading inactive buffers.
 func (a *app) checkDisk() {
+	a.indexGoTypes(true)
 	a.git.requested = true
 	if a.history != nil {
 		a.history.refresh = true
@@ -859,6 +862,9 @@ func (a *app) tick() {
 	a.pollReview()
 	a.pollDiff(now)
 	a.animateScroll(now)
+	if a.goTypes.pending != nil {
+		a.pollGoTypes()
+	}
 	if a.prefs.FileBlame || a.prefs.LineBlame || a.blame.key.root != nil {
 		a.tickBlame(now)
 	}
@@ -947,7 +953,7 @@ func (a *app) wait() int {
 			return 32
 		}
 	}
-	if a.scanning != nil || a.saving != nil || a.copying != nil || a.moving != nil || a.trashing() || a.output != nil || !a.startSearch.IsZero() || a.minimap.result != nil {
+	if a.goTypes.pending != nil || a.scanning != nil || a.saving != nil || a.copying != nil || a.moving != nil || a.trashing() || a.output != nil || !a.startSearch.IsZero() || a.minimap.result != nil {
 		return 8
 	}
 	for _, t := range a.Tabs {

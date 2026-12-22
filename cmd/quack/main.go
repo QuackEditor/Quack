@@ -160,6 +160,7 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 	defer a.closeReview()
 	defer a.changes.stop()
 	defer a.minimap.stop()
+	defer a.goTypes.stop()
 	defer a.stopLSP()
 	defer a.cancelScan()
 	a.git.requested = true

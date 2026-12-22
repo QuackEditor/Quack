@@ -20,6 +20,7 @@ type syntax struct {
 	kind                          syntaxKind
 	fence, linkEnd                byte
 	lex                           lexState
+	goTypes                       *goTypeNames
 	fenceLen                      int
 	inTag, attrValue, htmlComment bool
 	quote                         byte
@@ -141,7 +142,14 @@ func (s *syntax) next(p *palette, b []byte, first bool) (int, ink) {
 	case plainCode:
 		return p.token(b)
 	}
-	return s.lex.next(p, b, s.kind, first)
+	want := s.lex.want
+	n, color := s.lex.next(p, b, s.kind, first)
+	if s.goTypes != nil && (color == p.function || want == goMethodExpr && ident(b[0])) && (*s.goTypes)[string(b[:n])] {
+		if want == goMethodExpr || (first || want == 0) && goConversion(p, b[n:]) {
+			color = p.teal
+		}
+	}
+	return n, color
 }
 
 func space(c byte) bool { return c == ' ' || c == '\t' || c == '\r' }

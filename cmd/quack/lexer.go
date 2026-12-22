@@ -17,6 +17,12 @@ const (
 	goField
 	goType
 	goMapKey
+	goSignature
+	goResult
+	goSelector
+	goTypeSelector
+	goBuiltin
+	goMethodExpr
 )
 
 func (l *language) buildWords() {
@@ -54,10 +60,11 @@ func (l *language) classify(word []byte) wordClass {
 // Keep only small, comparable fields in the rendered row cache. Never retain
 // a subslice of the source text or an unbounded stack for unfinished input.
 type lexState struct {
-	span    spanKind
-	marks   byte // Rust raw string hashes or Go type bracket depth
-	want    wordClass
-	goDepth byte // brace depth within the outermost Go struct
+	span     spanKind
+	marks    byte // Rust raw string hashes or Go type bracket depth
+	want     wordClass
+	goDepth  byte // brace depth within the outermost Go struct
+	goParams byte // nested parameter and result lists
 }
 type spanKind uint8
 
@@ -168,7 +175,7 @@ func (s *lexState) next(p *palette, b []byte, kind syntaxKind, first bool) (int,
 	if first && s.want != goStruct {
 		s.want = 0
 		if kind == goCode {
-			s.marks = 0
+			s.marks, s.goParams = 0, 0
 		}
 		if s.goDepth != 0 {
 			s.want = goField
@@ -253,8 +260,12 @@ func (s *lexState) next(p *palette, b []byte, kind syntaxKind, first bool) (int,
 		}
 		return len(b), p.muted
 	}
-	if kind == goCode && (want != 0 || s.goDepth != 0 || s.marks != 0) {
-		s.goPunctuation(c, want)
+	if kind == goCode {
+		if c == '.' && (want == goType || want == goField) && bytes.HasPrefix(b, []byte("...")) {
+			s.want = goType
+			return 3, p.dim
+		}
+		s.goPunctuation(b, want)
 	}
 	switch c {
 	case '#':
@@ -387,17 +398,37 @@ func (s *lexState) word(p *palette, b []byte, kind syntaxKind, l *language, want
 		}
 	}
 	if want == wordFunction {
+		if kind == goCode {
+			s.want = goSignature
+		}
 		return n, p.function
 	}
 	if want == wordType {
+		if kind == goCode {
+			s.want = goType
+		}
 		return n, p.teal
 	}
 	if l.flags&dataKeys != 0 && isDataKey(b[n:]) {
 		return n, p.teal
 	}
 	class := l.classify(b[:n])
-	if kind == goCode && (class == wordKeyword || want == goField || want == goType) {
-		return n, s.goWord(p, b[:n], b[n:], class, want)
+	if kind == goCode {
+		if class == wordKeyword || want == goField || want == goType || want == goResult {
+			return n, s.goWord(p, b[:n], b[n:], class, want)
+		}
+		if n < len(b) && b[n] == '{' {
+			return n, p.teal
+		}
+		if n < len(b) && b[n] == '.' && want != goSelector && goQualifiedType(b, n) {
+			s.want = goTypeSelector
+		}
+		if want != goSelector && (string(b[:n]) == "new" || string(b[:n]) == "make") {
+			s.want = goBuiltin
+		}
+		if n < len(b) && space(b[n]) && goTypedConstant(b[n:]) {
+			s.want = goType
+		}
 	}
 	switch class {
 	case wordKeyword:

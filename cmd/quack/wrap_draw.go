@@ -108,7 +108,7 @@ func (a *app) wrappedDrawCodePane(list scrollList, d *document, edge, right int)
 		}
 		if previousLine != line {
 			previousLine = line
-			state = d.syntaxAt(kind, line, a.palette)
+			state = a.codeSyntax(d, kind, line)
 			full = nil
 			if s.end-s.left <= syntaxLineLimit {
 				full = t.read(s.left, s.end)

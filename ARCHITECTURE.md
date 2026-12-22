@@ -90,7 +90,9 @@ rg '^func Test' cmd/quack/clipboard_test.go
 
 ## Languages
 
-**Local syntax** — `languages.go` chooses a profile shared by editor, minimap, status and Markdown fences. `syntax.go` caches multiline state and handles HTML/CSS. `lexer.go` classifies words and spans. Follow `go_syntax.go` for Go type highlighting, `javascript.go` for JS/TS context, `jsx.go` for tags versus type arguments and `markdown.go` for fences. Test in `languages_test.go`, `syntax_test.go` or `javascript_test.go`.
+**Local syntax** — `languages.go` chooses a profile shared by editor, minimap, status and Markdown fences. `syntax.go` caches multiline state and handles HTML/CSS. `lexer.go` classifies words and spans. Follow `go_syntax.go` for Go type positions, `javascript.go` for JS/TS context, `jsx.go` for tags versus type arguments and `markdown.go` for fences. Test in `languages_test.go`, `syntax_test.go`, `go_syntax_test.go` or `javascript_test.go`.
+
+**Go conversions** — `go_types.go` scans a bounded set of local sibling files for package type names in the background. `app.go` schedules the scan on tab activation and disk refresh, and `save.go` refreshes it after saves. `codeSyntax` supplies the immutable names to both plain and wrapped rows so `syntax.next` can distinguish conversions from calls. The scan runs independently of LSP.
 
 **Optional LSP** — `lsp.go` lazily launches `cmd/quack-lsp/` in the project directory. The editor and helper exchange newline-delimited JSON over stdio using `internal/lspbridge/bridge.go`. The helper speaks JSON-RPC to an external language server. Helper filenames below are relative to `cmd/quack-lsp/`.
 

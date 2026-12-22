@@ -108,6 +108,7 @@ func (a *app) closeReview() {
 		r.cancel()
 		a.closeRevision()
 		a.review = nil
+		a.bindEditor()
 		a.stopScroll()
 		if a.focus == "review" || a.focus == "code" {
 			a.focus = "tree"
@@ -211,6 +212,7 @@ func (a *app) pollReview() {
 			r.reviewData, r.loading = data, nil
 			if data.preview != nil {
 				a.revision = data.preview
+				a.bindEditor()
 				if a.focus == "review" {
 					a.focus = "code"
 				}

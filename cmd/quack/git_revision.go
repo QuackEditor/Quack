@@ -67,6 +67,7 @@ func (a *app) closeRevision() {
 			p.draft.row = p.draftPosition()
 		}
 		a.revision = nil
+		a.bindEditor()
 		if a.dialog == "restoreRevision" || a.findOpen() || a.gotoOpen() {
 			a.dialog, a.focus = "", "code"
 		}
@@ -259,6 +260,7 @@ func (a *app) pollRevision(now time.Time) {
 			return
 		}
 		p.install(r)
+		a.bindEditor()
 		if r.err != nil {
 			p.problem = r.err.Error()
 			a.notify(iconWarning, p.problem)

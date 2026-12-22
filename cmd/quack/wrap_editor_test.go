@@ -135,6 +135,10 @@ func TestWrapSplitAlignment(t *testing.T) {
 	if p.draft.main().Head != 6 {
 		t.Fatal(p.draft.main())
 	}
+	a.navigate(event{key: "Up"})
+	if p.draft.main().Head != 0 {
+		t.Fatal("skipped short side", p.draft.main())
+	}
 }
 
 func TestWrapCompactPatch(t *testing.T) {

@@ -314,6 +314,16 @@ func (w *wrapLayout) edited(old, next *tree, ops []change) {
 	}
 	w.roots[0] = next
 	w.previous, w.goals = nil, nil
+	// A change outside the visited ranges needs no measurement yet.
+	if w.breaks(base, 0) == nil {
+		for _, span := range w.measured {
+			if span.lo <= base && base < span.hi {
+				w.measure(base)
+				break
+			}
+		}
+		return
+	}
 	left, end := next.start(base), next.end(base)
 	l := w.breaks(base, 0)
 	if l != nil && l.stride > 1 && op.a-left > w.rules[0].cols {

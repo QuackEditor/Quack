@@ -116,6 +116,10 @@ func (a *app) closeSavedFrom(first int, except *tab) {
 	}
 	a.activate(a.Active)
 	a.scheduleSearch()
+	a.checkpointSoon()
+}
+
+func (a *app) checkpointSoon() {
 	// Reuse the draft writer. If an older checkpoint is in flight,
 	// tick will start this one as soon as the writer is available.
 	if a.writing != nil {

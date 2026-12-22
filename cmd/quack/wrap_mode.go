@@ -4,11 +4,19 @@ var wrappedEditor editorHandlers
 
 func init() {
 	wrappedEditor = editorHandlers{
-		typeText: (*app).wrappedTypeText, navigate: (*app).wrappedNavigate,
-		reveal: (*app).wrappedReveal, editorList: (*app).wrappedEditorList, editorColumns: (*app).wrappedEditorColumns,
-		at: (*app).wrappedAt, textLineAt: (*app).wrappedTextLineAt, selectionAt: (*app).wrappedSelectionAt,
-		dragSpan: (*app).wrappedDragSpan, drawCodePane: (*app).wrappedDrawCodePane,
-		viewRow: (*app).wrappedViewRow, sourceLine: (*app).wrappedSourceLine, symbolAt: (*app).wrappedSymbolAt,
+		typeText:      (*app).wrappedTypeText,
+		navigate:      (*app).wrappedNavigate,
+		reveal:        (*app).wrappedReveal,
+		editorList:    (*app).wrappedEditorList,
+		editorColumns: (*app).wrappedEditorColumns,
+		at:            (*app).wrappedAt,
+		textLineAt:    (*app).wrappedTextLineAt,
+		selectionAt:   (*app).wrappedSelectionAt,
+		dragSpan:      (*app).wrappedDragSpan,
+		drawCodePane:  (*app).wrappedDrawCodePane,
+		viewRow:       (*app).wrappedViewRow,
+		sourceLine:    (*app).wrappedSourceLine,
+		symbolAt:      (*app).wrappedSymbolAt,
 	}
 }
 func (a *app) wrapPath() string {
@@ -72,6 +80,17 @@ func (a *app) setWrap(name string, reset bool) {
 	if name == "" {
 		return
 	}
+	// Keep the reader's viewport when the caret was offscreen.
+	follow := false
+	if d := a.doc(); a.syncUI.editor == nil && d != nil && !d.binary() && name == a.wrapPath() {
+		s := a.editorList()
+		row := a.viewRow(d.root.prefix(d.main().Head).lines)
+		ready := true
+		if a.handlers == &wrappedEditor {
+			row, ready = a.wrapPosition(a.wrapGrid(), d.main().Head)
+		}
+		follow = ready && row >= s.index(s.top()) && row <= s.index(s.top()+s.height-1)
+	}
 	if reset {
 		delete(a.Wraps, name)
 	} else {
@@ -81,12 +100,10 @@ func (a *app) setWrap(name string, reset bool) {
 		a.Wraps[name] = !a.wrapEnabled(name)
 	}
 	a.changedWrap()
-	if a.syncUI.editor == nil && a.doc() != nil && !a.doc().binary() {
+	if follow {
 		a.reveal()
 	}
 	if a.state != "" {
-		if err := a.persist(); err != nil {
-			a.message(err.Error())
-		}
+		a.checkpointSoon()
 	}
 }

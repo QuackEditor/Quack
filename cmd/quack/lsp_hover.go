@@ -138,7 +138,7 @@ func symbolSpan(t *tree, at int, allowPrevious bool) cursor {
 // A click uses the nearest insertion point. Hover needs the character
 // under the whole pixel cell, including the right side of the final letter.
 func (a *app) plainSymbolAt(x, y int) (cursor, box, bool) {
-	line, top, ok := a.textLineAt(x, y)
+	line, top, ok := a.plainTextLineAt(x, y)
 	if !ok {
 		return cursor{}, box{}, false
 	}

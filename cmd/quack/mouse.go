@@ -146,10 +146,10 @@ func (a *app) plainAt(x, y int) int {
 	d := a.doc()
 	if d.binary() {
 		grid := a.hexGrid()
-		row := a.editorList().index(y)
+		row := a.plainEditorList().index(y)
 		return min(d.root.len()-1, row*grid.cols+grid.column(x))
 	}
-	line := min(a.sourceLine(a.editorList().index(y)), d.root.lines()-1)
+	line := min(a.plainSourceLine(a.plainEditorList().index(y)), d.root.lines()-1)
 	col := max(0, x-a.codeX()+a.horizontal.pixels(&d.col, a.cw)+a.cw/2) / a.cw
 	size := d.indent.size()
 	return d.root.offset(line, d.root.lineDirections(line, size).edge(col), size)
@@ -161,10 +161,10 @@ func (a *app) plainTextLineAt(x, y int) (line, top int, ok bool) {
 	if d == nil || d.binary() || x < a.codeX() || x >= a.codeRight() || a.editorRegion(x, y) != editorText {
 		return 0, 0, false
 	}
-	s := a.editorList()
+	s := a.plainEditorList()
 	row := s.index(y)
-	line = a.sourceLine(row)
-	if y < s.origin() || line >= d.root.lines() || a.viewRow(line) != row {
+	line = a.plainSourceLine(row)
+	if y < s.origin() || line >= d.root.lines() || a.plainViewRow(line) != row {
 		return 0, 0, false
 	}
 	return line, s.origin() + row*a.lh, true
@@ -177,7 +177,7 @@ func (a *app) plainSelectionAt(x, y int) cursor {
 		return cursor{}
 	}
 	left := a.codeX()
-	line, _, ok := a.textLineAt(max(x, left), y)
+	line, _, ok := a.plainTextLineAt(max(x, left), y)
 	if !ok {
 		return cursor{}
 	}

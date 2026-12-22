@@ -6,13 +6,14 @@ import "time"
 // the old selection until the exact destination is available. Replacing the
 // tree, changing tabs or moving again invalidates the request.
 type wrapRequest struct {
-	doc      *document
-	version  uint64
-	at       int
-	jump     *jumpTarget
-	key      *event
-	restore  bool
-	fraction position
+	doc       *document
+	version   uint64
+	at        int
+	jump      *jumpTarget
+	key       *event
+	restore   bool
+	selection *cursor
+	fraction  position
 }
 
 func (a *app) deferWrap(at int, jump *jumpTarget, key *event) bool {
@@ -52,6 +53,10 @@ func (a *app) advanceWrap() {
 	}
 	a.wrapWork = nil
 	switch {
+	case q.selection != nil:
+		q.doc.rememberSelection()
+		q.doc.set(*q.selection)
+		a.revealJump(q.doc.root.prefix(q.selection.Head).lines)
 	case q.restore:
 		row, _ := a.wrapPosition(w, q.at)
 		w.saved = *a.plainEditorList().pos
@@ -187,6 +192,16 @@ func (a *app) moveWrapped(cs []cursor, key string, n int, extend bool) {
 				}
 				// Skip a whole block of alignment padding at once.
 				if dir < 0 {
+					// In a split, the other pane can be taller than this pane.
+					// Moving up from the next line lands on our last real segment.
+					if w.split && w.source(dst.base, side).valid {
+						last := 0
+						if l := w.breaks(dst.base, side); l != nil {
+							last = l.rows - 1
+						}
+						next = w.index.view(dst.base) + last
+						continue
+					}
 					next = w.index.view(dst.base) - 1
 				} else {
 					next = w.index.view(dst.base + 1)

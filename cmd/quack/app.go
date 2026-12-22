@@ -523,14 +523,14 @@ func (a *app) plainReveal() {
 		return
 	}
 	d.cursorView = cursorIndex{}
-	s := a.editorList()
+	s := a.plainEditorList()
 	if d.binary() {
 		a.revealRow(s, d.hexOffset()/d.hexCols, 1)
 	} else {
 		x, y := d.root.xy(d.main().Head, d.indent.size())
 		x = d.root.lineDirections(y, d.indent.size()).edge(x)
-		a.revealRow(s, a.viewRow(y), 1)
-		a.revealRow(a.editorColumns(), x, 2)
+		a.revealRow(s, a.plainViewRow(y), 1)
+		a.revealRow(a.plainEditorColumns(), x, 2)
 	}
 	a.paint = true
 }
@@ -701,6 +701,10 @@ func (a *app) jump(i int) {
 	if !a.textMatcher(a.search.text).matches(d.root, selection) {
 		a.scheduleSearch()
 		a.message("Match changed · refreshing")
+		return
+	}
+	if a.handlers == &wrappedEditor && a.deferWrap(selection.Head, nil, nil) {
+		a.wrapWork.selection = &selection
 		return
 	}
 	d.rememberSelection()

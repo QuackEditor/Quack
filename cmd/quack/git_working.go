@@ -23,6 +23,7 @@ func (a *app) installWorking(old *document) {
 	}
 	p.snapshot = d.root
 	p.install(revisionResult{old: old, hunks: g.hunks})
+	a.bindEditor()
 	a.paint = true
 }
 

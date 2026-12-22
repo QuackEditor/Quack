@@ -408,7 +408,7 @@ func (a *app) styledCodeText(b []byte, x, x0, baseline, size int, state syntax, 
 				if s.Start == at && s.End == at+n && ident(b[0]) && (color == a.fg || color == a.teal || color == a.function) {
 					if !s.Function {
 						color = a.teal
-					} else if color != a.function && semanticCall(state.kind, b[n:]) {
+					} else if color != a.function && state.semanticCall(b[n:]) {
 						color = a.function
 					}
 				}

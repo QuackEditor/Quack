@@ -97,6 +97,12 @@ func (d *document) syntaxAt(kind syntaxKind, line int, p *palette) syntax {
 	end := d.root.start(line)
 	start := max(0, end-8192)
 	b := d.root.read(start, end)
+	// A jump into a long template needs its opening backtick and any
+	// enclosing interpolations. Replay a bounded prefix with the lexer.
+	if start > 0 && kind >= jsCode && kind <= tsxCode && jsMultilineTemplate(b) {
+		start = max(0, end-96*1024)
+		b = d.root.read(start, end)
+	}
 	if start > 0 {
 		_, b, _ = bytes.Cut(b, []byte{'\n'})
 	}

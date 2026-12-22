@@ -21,18 +21,16 @@ type semanticLine struct {
 }
 
 // Servers can mark every use of a callback as a function. Keep the
-// lexer's color for values and let it handle declarations and simple
-// calls. A semantic token can also identify calls with type arguments.
-func semanticCall(kind syntaxKind, tail []byte) bool {
+// lexer's color for bindings, references and constructor expressions.
+func (s *syntax) semanticCall(tail []byte) bool {
 	tail = tail[skipSpace(tail):]
-	switch kind {
+	switch s.kind {
 	case jsCode, jsxCode, tsCode, tsxCode:
-		tail = bytes.TrimPrefix(tail, []byte("!"))
-		tail = bytes.TrimPrefix(tail, []byte("?."))
+		return s.js.prev != jsConstructor && jsCall(tail, true)
 	case rustCode:
 		tail = bytes.TrimPrefix(tail, []byte("::"))
 	}
-	if len(tail) > 0 && (tail[0] == '<' || kind == goCode && tail[0] == '[') {
+	if len(tail) > 0 && (tail[0] == '<' || s.kind == goCode && tail[0] == '[') {
 		tail = tail[typeArguments(tail):]
 	}
 	i := skipSpace(tail)

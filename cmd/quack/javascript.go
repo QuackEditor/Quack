@@ -20,7 +20,28 @@ const (
 	jsMember
 	jsFunctionName
 	jsTypeName
+	jsNew
+	jsConstructor
+	jsNewMember
+	jsBinding
 )
+
+// Most template strings fit on one line. Look farther back only for a
+// split pair of backticks or an interpolation without its opening quote.
+func jsMultilineTemplate(b []byte) bool {
+	if bytes.IndexByte(b, 96) < 0 && !bytes.Contains(b, []byte("${")) {
+		return false
+	}
+	for len(b) > 0 {
+		var line []byte
+		line, b, _ = bytes.Cut(b, []byte{'\n'})
+		n := bytes.Count(line, []byte{96})
+		if n%2 != 0 || n == 0 && bytes.Contains(line, []byte("${")) {
+			return true
+		}
+	}
+	return false
+}
 
 // Cache by value along with the other line state. A fixed stack bounds
 // the cost of incomplete or very deeply nested expressions.
@@ -129,7 +150,11 @@ func (j *jsState) next(p *palette, b []byte, kind syntaxKind) (int, ink) {
 			j.prev = jsStart
 			return 3, p.teal
 		}
-		j.prev = jsMember
+		if j.prev == jsConstructor {
+			j.prev = jsNewMember
+		} else {
+			j.prev = jsMember
+		}
 	default:
 		if (c == '+' || c == '-') && len(b) > 1 && b[1] == c {
 			return 2, p.teal
@@ -162,22 +187,56 @@ func (j *jsState) word(p *palette, b []byte, typed bool) (int, ink) {
 	if prev == jsTypeName {
 		return n, p.teal
 	}
-	if prev != jsMember {
+	tail := b[n+skipSpace(b[n:]):]
+	// A binding can reuse a contextual keyword or a primitive type name.
+	if prev == jsBinding && len(tail) > 0 && (tail[0] == '=' || tail[0] == ':') && b[0] >= 'a' && b[0] <= 'z' {
+		return n, p.fg
+	}
+	member := prev == jsMember || prev == jsNewMember
+	if !member {
 		switch string(b[:n]) {
-		case "true", "false", "null", "undefined", "NaN", "Infinity":
-			return n, p.gold
-		case "this", "super":
-			return n, p.purple
 		case "function":
 			j.prev = jsFunctionName
 			return n, p.purple
 		case "class":
 			j.prev = jsTypeName
 			return n, p.purple
-		case "as", "async", "await", "break", "case", "catch", "const", "continue", "debugger",
-			"default", "delete", "do", "else", "export", "extends", "finally", "for", "from", "if",
-			"import", "in", "instanceof", "let", "new", "of", "return", "static", "switch", "throw",
-			"try", "typeof", "var", "void", "while", "with", "yield":
+		case "new":
+			j.prev = jsNew
+			return n, p.purple
+		}
+	}
+	// Follow a constructor through its qualifiers, including new this.C().
+	if prev == jsNew || prev == jsNewMember {
+		j.prev = jsConstructor
+		if len(tail) == 0 || tail[0] != '.' {
+			return n, p.teal
+		}
+		if !member && string(b[:n]) == "this" {
+			return n, p.purple
+		}
+	} else if !member {
+		switch string(b[:n]) {
+		case "true", "false", "null", "undefined", "NaN", "Infinity":
+			return n, p.gold
+		case "this", "super":
+			return n, p.purple
+		case "const", "let", "var":
+			j.prev = jsBinding
+			return n, p.purple
+		case "Number", "String", "Boolean", "Object", "Array", "Date", "RegExp", "Error", "Function":
+			// These global constructors can also be called without new.
+			return n, p.teal
+		case "from":
+			// Outside an import or export, from is an ordinary identifier.
+			if len(tail) == 0 || tail[0] == '\'' || tail[0] == '"' {
+				j.prev = jsStart
+				return n, p.purple
+			}
+		case "as", "async", "await", "break", "case", "catch", "continue", "debugger",
+			"default", "delete", "do", "else", "export", "extends", "finally", "for", "if",
+			"import", "in", "instanceof", "of", "return", "static", "switch", "throw",
+			"try", "typeof", "void", "while", "with", "yield":
 			j.prev = jsStart
 			return n, p.purple
 		}
@@ -191,44 +250,34 @@ func (j *jsState) word(p *palette, b []byte, typed bool) (int, ink) {
 				j.prev = jsStart
 				return n, p.purple
 			case "any", "bigint", "boolean", "never", "number", "object", "string", "symbol", "unknown":
+				if jsCall(tail, true) {
+					return n, p.function
+				}
 				return n, p.teal
 			}
 		}
 	}
-	tail := b[n+skipSpace(b[n:]):]
-	if typed && n < len(b) && b[n] == '<' {
-		tail = tail[typeArguments(tail):]
-	}
-	if len(tail) > 0 && tail[0] == '(' || bytes.HasPrefix(tail, []byte("?.(")) || arrowAssignment(tail) {
+	// Assigning an arrow does not turn its binding or annotation into a call.
+	if jsCall(tail, typed && n < len(b) && !space(b[n])) {
 		return n, p.function
 	}
-	if prev == jsMember || b[0] >= 'A' && b[0] <= 'Z' {
+	if member || b[0] >= 'A' && b[0] <= 'Z' {
 		return n, p.teal
 	}
 	return n, p.fg
 }
 
-// Color assigned arrow functions like named functions. Only inspect the
-// start of the right-hand side so callbacks in arr.map(...) don't qualify.
-func arrowAssignment(b []byte) bool {
-	if len(b) < 4 || b[0] != '=' || b[1] == '=' || b[1] == '>' {
-		return false
+// Both the lexer and the semantic overlay recognize fn!?.<T>(arg).
+func jsCall(tail []byte, typed bool) bool {
+	if typed {
+		tail = bytes.TrimPrefix(tail, []byte("!"))
 	}
-	b = b[1+skipSpace(b[1:]):]
-	if bytes.HasPrefix(b, []byte("async ")) {
-		b = b[5+skipSpace(b[5:]):]
+	tail = bytes.TrimPrefix(tail, []byte("?."))
+	if typed && len(tail) > 0 && tail[0] == '<' {
+		tail = tail[typeArguments(tail):]
 	}
-	if len(b) > 0 && b[0] == '<' {
-		b = b[typeArguments(b):]
-	}
-	if len(b) == 0 {
-		return false
-	}
-	n := jsIdent(b)
-	if b[0] == '(' {
-		n = bytes.IndexByte(b, ')') + 1
-	}
-	return n > 0 && bytes.HasPrefix(b[n+skipSpace(b[n:]):], []byte("=>"))
+	i := skipSpace(tail)
+	return i < len(tail) && tail[i] == '('
 }
 
 // Stop at the matching slash, ignoring escaped slashes and character classes.

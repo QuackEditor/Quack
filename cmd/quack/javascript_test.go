@@ -14,7 +14,7 @@ class Timer {
   elapsed() { return this.#start / 100 / 2; }
 }
 const pattern = /a[/>]b\/c/giu;
-const trim = value => value?.trim();
+const clean = value => value?.trim();
 const data = names.map(name => name.length);
 export async function fetchAll() {
   /* await
@@ -23,7 +23,7 @@ export async function fetchAll() {
 }`, map[string]ink{
 		"#!/usr/bin/env node": p.muted, "import": p.purple, `"lib"`: p.green,
 		"Timer": p.teal, "#start": p.teal, "1_000.5e-2": p.gold, "elapsed": p.function, "this": p.purple,
-		"/a[/>]b\\/c/giu": p.green, "100": p.gold, "trim": p.function, "data": p.fg, "map": p.function, "length": p.teal,
+		"/a[/>]b\\/c/giu": p.green, "100": p.gold, "clean": p.fg, "trim": p.function, "data": p.fg, "map": p.function, "length": p.teal,
 		"async": p.purple, "fetchAll": p.function, "pending */": p.muted, "0xffn": p.gold, "0b101": p.gold,
 		".25": p.gold, "false": p.gold, "null": p.gold, "catch": p.function, "// done": p.muted,
 	})
@@ -49,6 +49,48 @@ class Store { private items = new Map<string, record<boolean>>(); }`, map[string
 		"lookup": p.function, "Record": p.teal, "number": p.teal, "satisfies": p.purple,
 		"unknown": p.teal, "private": p.purple, "boolean": p.teal,
 	})
+}
+
+func TestScriptBindingsAndCalls(t *testing.T) {
+	p := &themes[0]
+	for _, file := range []string{"view.js", "view.ts", "view.jsx", "view.tsx"} {
+		checkTokens(t, file, `const foo = () => {}
+let read = async value => value
+button.onclick = () => foo()
+function run() { return read?.(String(1)) }`, map[string]ink{
+			"foo": p.fg, "read": p.fg, "onclick": p.teal, "run": p.function, "String": p.teal,
+		})
+		checkTokens(t, file, "foo(); read?.(value); obj.String(value)", map[string]ink{
+			"foo": p.function, "read": p.function, "String": p.function,
+		})
+	}
+	checkTokens(t, "photo.ts", `const number = (key: string) => Number(params.get(key))
+const from: Path = t => t * scale
+const work: Handler = async () => {}
+const values = Array<Vec3>(2)
+const cache = new Map<string, Vec3>()
+const target = new ui.widgets.Panel().open()
+const data = new this.ArrayType(10)`, map[string]ink{
+		"number": p.fg, "Number": p.teal, "from": p.fg, "Path": p.teal, "work": p.fg, "Handler": p.teal,
+		"Array": p.teal, "Map": p.teal, "ui": p.fg, "Panel": p.teal, "open": p.function, "this": p.purple, "ArrayType": p.teal,
+	})
+	checkTokens(t, "photo.ts", "number('lat'); object(fields); from(t); apply!?.<Vec3>(v)", map[string]ink{
+		"number": p.function, "object": p.function, "from": p.function, "apply": p.function,
+	})
+}
+
+func TestScriptLongTemplateJump(t *testing.T) {
+	p := &themes[0]
+	const shader = "const source = `${enabled ? `\n"
+	const body = "  vec3 value = normalize(direction);\n"
+	d := document{root: tiny(shader + strings.Repeat(body, 300) + "${render()}\n` : ''}\n`\nconst draw = () => {}")}
+	if s := d.syntaxAt(tsCode, 304, p); s.js.mode != jsBody {
+		t.Fatal("jump past template left following code in a string")
+	}
+	d.syntax = nil
+	if s := d.syntaxAt(tsCode, 302, p); s.js.mode != templateText || s.js.depth != 1 {
+		t.Fatal("jump into nested template lost its enclosing interpolation")
+	}
 }
 
 func TestJSXSyntax(t *testing.T) {
@@ -81,7 +123,7 @@ const view = <List<Item> items={rows}>
   {small ? <Header title={`+"`Count ${count + 1}`"+`} /> : null}
 </List>;
 export default view;`, map[string]ink{
-		"id": p.function, "arg": p.fg, "fn": p.function, "extends": p.purple, "useState": p.function, "number": p.teal,
+		"id": p.fg, "arg": p.fg, "fn": p.fg, "extends": p.purple, "useState": p.function, "number": p.teal,
 		"limit": p.fg, "<List": p.function, "<Item>": p.teal, "items": p.teal, "<Header": p.function,
 		"title": p.teal, "Count": p.green, "1": p.gold, "null": p.gold, "default": p.purple,
 	})

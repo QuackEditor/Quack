@@ -373,7 +373,7 @@ Open a trusted local project folder, click the language name in the status bar a
 
 The language name turns amber while the server starts or the project isn't trusted yet, blue with an underline when it’s running, and red if it fails. Hover over it for a short status. Click it to see the server name, executable path, launch arguments and process ID when available. If startup fails, the panel shows the reason and a **Retry** button. After five minutes without a request the server goes **Idle**. Click **Start** in the panel or keep editing to start it again.
 
-**Semantic Highlighting** is on by default when LSP is enabled. Quack draws built-in colors immediately, then uses the server to refine the colors of types and function or method calls. In `array.map(light)`, `light` keeps its normal identifier color. In `light(color)`, it gets the function color. Function declarations keep their built-in highlighting.
+**Semantic Highlighting** is on by default when LSP is enabled. Quack draws built-in colors immediately, then uses the server to refine the colors of types and function or method calls. In JavaScript and TypeScript, `light` keeps its variable color in both `const light = x => x` and `array.map(light)`. It gets the function color in `light(color)` and `function light(color) {}`. Constructors such as `Map` in `new Map()` use the type color.
 
 Quack asks for visible lines after you pause. For servers that only color whole files, such as clangd, it reuses results while scrolling and requests incremental updates when available. If a file repeatedly takes too long to color, Quack refreshes it on save until the server responds quickly again. Files without server support keep their built-in highlighting.
 

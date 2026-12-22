@@ -233,6 +233,18 @@ Line and column numbers start at one. Columns follow the displayed tab width. Br
 
 Enter `75%` in Go to Line to move three quarters of the way through the current buffer, measured in bytes. Quack snaps to a character boundary. If the destination is still being indexed, you can keep working. Editing, moving the cursor, pressing Esc or switching tabs cancels the jump.
 
+### Word wrap
+
+Press **Alt+Z**, click **Wrap** in the status bar, or choose **Toggle Word Wrap** in the command palette. The underline shows when wrapping is on. Quack remembers your choice for that file in the project, even after you close its tab. **Use Default Word Wrap** clears the override. Set the default for all projects under **Settings → Word wrap**. It starts off.
+
+Wrapping fits text to the pane without adding line breaks to saved or copied text. Markdown and plain text continue at the left edge. Code can also break after punctuation. Continuations use the line’s leading whitespace plus one indentation level, capped at half the available width. A long word can break between characters.
+
+Use the arrow keys, Page Up and Page Down to move through screen rows. Shift extends your selection. Home and End stay on the current row. On the first row, Home still switches between the first nonblank character and the start. Ctrl+Home and Ctrl+End go to the ends of the file. Vim `j` and `k` and Emacs Ctrl+N and Ctrl+P follow screen rows. Line commands, adding a cursor above or below, and rectangular selection use source lines. The status bar reports source positions.
+
+Both sides of a Git comparison share the file setting. Clicking a continuation in a patch selects the source line for Git actions. In a merge, the upper panes line up with one another and Result skips alignment gaps. Clicking **Wrap** in the merge footer changes the setting for the file being resolved.
+
+For very large files the scrollbar adjusts as Quack measures more rows. A jump far into a long line waits for the exact breaks. You can keep editing or move elsewhere to cancel it. Binary views keep their byte grid.
+
 ### Keyboard mode
 
 Click the current mode’s icon at the right end of the status bar, press `Ctrl+Shift+M` or run **Keyboard Mode** from the command palette. The current mode is highlighted. Choose **Regular**, **Vim** or **Emacs** with the arrow keys and Enter, or click a mode.
@@ -422,7 +434,7 @@ Ctrl+F finds literal text across rows, including unsaved edits. Searching for `.
 
 ## Status bar
 
-Click the file path to copy its project-relative path, or click the line and column to jump to a line. The bar shows the buffer size, line count, selected characters, cursor count, indentation, encoding, line endings and file type as space allows.
+Click **Wrap** to toggle [word wrap](#word-wrap). Click the file path to copy its project-relative path, or click the line and column to jump to a line. The bar shows the buffer size, line count, selected characters, cursor count, indentation, encoding, line endings and file type as space allows.
 
 When Git is installed, Quack shows the current branch and the file's Git status, including staged and partly staged changes. The file tree and tabs mark modified files with **M**, untracked files with **U**, added files with **A**, renames with **R**, copies with **C**, deletions with **D** and conflicts with **!**. A colored dot on a folder summarizes changes inside it, including deleted paths. The file tree shows ignored files and folders in muted grey and other untracked entries in green. Tracked files keep their normal Git colors even when they match an ignore rule.
 
@@ -674,6 +686,13 @@ QUACK_BENCH="$scratch/project" go test ./cmd/quack -run '^TestGPU$' -count=1 -v
 ```
 
 The benchmark reports startup and click-to-view times through buffer swap. It scrolls, types and undoes edits during indexing, then measures 20 keystrokes and 180 scrolling frames during project search for each file. A zero overlap count means no background indexing was observed. Slow frames exceed 25 ms. Resident memory is measured on Linux. Check the renderer name to distinguish hardware from software rendering. The benchmark leaves the generated project in the scratch directory for repeat runs.
+
+To measure word wrap, reuse the fixture above. The first test measures typing, movement, selection, resizing, zoom, tab switching and Git views in an isolated project. Set `QUACK_EDITOR_BENCH` to `plain`, `wrapped` or `toggled` (on and then off). The second test measures vertical scrolling during search and exact jumps into the 500 MiB line.
+
+```sh
+QUACK_EDITOR_BENCH=wrapped go test ./cmd/quack -run '^TestEditorPerformance$' -count=1 -v
+QUACK_BENCH="$scratch/project" QUACK_WRAP_BENCH=1 go test ./cmd/quack -run '^TestWrapPerformance$' -count=1 -v
+```
 
 For a fresh window, see [Linux memory measurements](linux-memory.md) for a breakdown of resident, shared and private memory and a way to repeat the measurement.
 

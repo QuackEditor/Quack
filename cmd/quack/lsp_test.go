@@ -355,6 +355,38 @@ func TestRenameAcrossDrafts(t *testing.T) {
 	}
 }
 
+func TestRenameAfterOutsideChange(t *testing.T) {
+	a := previewApp(t)
+	a.open("a.go")
+	path := filepath.Join(a.root, "b.go")
+	edit := lspbridge.TextEdit{NewText: "answer"}
+	edit.Range.End.Character = 5
+	edits := map[string][]lspbridge.TextEdit{"b.go": {edit}}
+	s := lspSnapshot{dir: a.root, query: lspbridge.Request{NewName: "answer"}, asked: time.Now()}
+	a.reviewRename(s, edits)
+	if a.picker == nil {
+		t.Fatal(a.notice)
+	}
+	for _, keepTime := range []bool{false, true} {
+		if keepTime && runtime.GOOS == "windows" {
+			continue
+		}
+		info, err := os.Stat(path)
+		must(t, err)
+		a.picker, a.notice = nil, ""
+		s.asked = time.Now()
+		time.Sleep(50 * time.Millisecond) // file times can be coarse
+		must(t, os.WriteFile(path, []byte("other hello\n"), 0600))
+		if keepTime {
+			must(t, os.Chtimes(path, info.ModTime(), info.ModTime()))
+		}
+		a.reviewRename(s, edits)
+		if a.picker != nil || !strings.Contains(a.notice, "b.go changed") {
+			t.Fatalf("time kept %v: %q", keepTime, a.notice)
+		}
+	}
+}
+
 func TestHoverFontZoom(t *testing.T) {
 	a := scrollApp()
 	a.palette = &themes[0]

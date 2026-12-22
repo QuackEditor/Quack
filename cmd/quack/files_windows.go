@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"syscall"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -66,6 +67,9 @@ func openCopySource(path string, dir bool) (*os.File, error) {
 	}
 	return f, nil
 }
+
+func changeTime(_ string, info os.FileInfo) time.Time { return info.ModTime() }
+
 func backgroundCommand(ctx context.Context, name string, args ...string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}

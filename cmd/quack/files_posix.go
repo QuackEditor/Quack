@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"syscall"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -24,6 +25,16 @@ func openCopySource(src string, dir bool) (*os.File, error) {
 	}
 	return os.OpenFile(src, os.O_RDONLY|flags, 0)
 }
+
+// Unlike the modification time, tools that copy files cannot preserve this.
+func changeTime(path string, info os.FileInfo) time.Time {
+	var s unix.Stat_t
+	if unix.Stat(path, &s) != nil {
+		return info.ModTime()
+	}
+	return time.Unix(s.Ctim.Unix())
+}
+
 func regularSize(path string) int64 {
 	var s unix.Stat_t
 	if unix.Stat(path, &s) != nil || s.Mode&unix.S_IFMT != unix.S_IFREG {

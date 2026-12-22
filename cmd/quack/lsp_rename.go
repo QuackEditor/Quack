@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/QuackEditor/Quack/internal/lspbridge"
 )
@@ -32,6 +33,13 @@ func (a *app) reviewRename(s lspSnapshot, edits map[string][]lspbridge.TextEdit)
 		info, err := os.Stat(filepath.Join(a.root, name))
 		if err != nil || info.Size() > lspbridge.MaxDocument {
 			a.message("Cannot rename in " + name)
+			return
+		}
+		// The server read this file itself, perhaps before another program
+		// changed it. Ignore times in the future, which say nothing.
+		changed := changeTime(filepath.Join(a.root, name), info)
+		if s.roots[name] == nil && !changed.Before(s.asked) && !changed.After(time.Now()) {
+			a.message("Rename stopped · " + name + " changed meanwhile")
 			return
 		}
 		total += len(list)

@@ -152,7 +152,7 @@ func TestServerDisconnect(t *testing.T) {
 
 func TestServerPopupFitsMinimumWindow(t *testing.T) {
 	a := keyApp(t, regularMode, "package main")
-	a.w, a.h, a.prefs.EnableLSP = 540, 300, true
+	a.w, a.h, a.prefs.EnableLSP, a.TrustLSP = 540, 300, true, true
 	prepareStatusPainter(a)
 	c := a.languageClient()
 	defer a.stopLSP()

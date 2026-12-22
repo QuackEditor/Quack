@@ -90,13 +90,20 @@ func (d *document) writeFile(path string) error {
 	if err = check(); err != nil {
 		return err
 	}
+	inPlace := linked
 	return stagedWrite(path, func(stage *os.File) error {
-		if err := d.root.fileTree(d.hasBOM()).stream(stage); err != nil || linked {
+		if err := d.root.fileTree(d.hasBOM()).stream(stage); err != nil || inPlace {
 			return err
 		}
-		return copyMetadata(old, stage, info)
+		err := copyMetadata(old, stage, info)
+		// Only the owner or root can recreate the file with its metadata.
+		// Anyone else allowed to write to it can still keep the file itself.
+		if errors.Is(err, os.ErrPermission) {
+			inPlace, err = true, nil
+		}
+		return err
 	}, func(tmp string) error {
-		if linked {
+		if inPlace {
 			return writeLinked(path, old, info, tmp, check)
 		}
 		if err := check(); err != nil {

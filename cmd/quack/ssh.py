@@ -1,4 +1,5 @@
 """Quack's stdio helper. Executed by python3 -I -S over SSH, never installed."""
+import errno
 import json
 import os
 import stat
@@ -94,7 +95,12 @@ def preserve(parent, base, old, fd):
     if hasattr(os, "listxattr"):
         with reader(parent, base) as original:
             source = original.fileno()
-            names = os.listxattr(source)
+            try:
+                names = os.listxattr(source)
+            except OSError as e:
+                if e.errno == errno.ENOTSUP:
+                    return
+                raise
             inherited = os.listxattr(fd)
             if "system.posix_acl_access" in inherited and "system.posix_acl_access" not in names:
                 os.removexattr(fd, "system.posix_acl_access")
@@ -163,7 +169,11 @@ def save(parent, base, q):
             f.flush()
             linked = old and old.st_nlink > 1
             if old and not linked:
-                preserve(parent, base, old, fd)
+                try:
+                    preserve(parent, base, old, fd)
+                except PermissionError:
+                    # Only the owner can recreate the file with its metadata.
+                    linked = True
             os.fsync(fd)
             if linked:
                 write_linked(parent, base, old, f, check)

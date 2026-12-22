@@ -2,7 +2,6 @@ package main
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	_ "embed"
 	"encoding/hex"
@@ -105,7 +104,16 @@ type sshConn struct {
 	cmd    *exec.Cmd
 	in     io.WriteCloser
 	out    *bufio.Reader
-	stderr bytes.Buffer
+	stderr sshErrors
+}
+
+// Keep draining stderr for the lifetime of the connection, but retain
+// only the beginning of the diagnostic used by failure.
+type sshErrors []byte
+
+func (b *sshErrors) Write(p []byte) (int, error) {
+	*b = append(*b, p[:min(len(p), 4096-len(*b))]...)
+	return len(p), nil
 }
 
 // On Unix a private OpenSSH control socket lets cancellable searches share
@@ -152,7 +160,7 @@ func (r *sshProject) connect(ctx context.Context, own bool) (*sshConn, error) {
 }
 
 func (c *sshConn) failure(err error) error {
-	if msg := strings.TrimSpace(c.stderr.String()); msg != "" {
+	if msg := strings.TrimSpace(string(c.stderr)); msg != "" {
 		return fmt.Errorf("SSH: %.400s", msg)
 	}
 	return fmt.Errorf("SSH connection lost: %w", err)

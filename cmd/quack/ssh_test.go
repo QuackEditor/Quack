@@ -365,3 +365,18 @@ func TestSSHSaveAfterLostConnection(t *testing.T) {
 		t.Fatalf("%q", got)
 	}
 }
+
+func TestSSHBoundedErrors(t *testing.T) {
+	c := &sshConn{}
+	data := bytes.Repeat([]byte("connection failed\n"), 4096)
+	for i := 0; i < 10; i++ {
+		n, err := c.stderr.Write(data)
+		must(t, err)
+		if n != len(data) || len(c.stderr) > 4096 {
+			t.Fatal("stderr should be drained with bounded storage", n, len(c.stderr))
+		}
+	}
+	if !strings.HasPrefix(c.failure(errors.New("EOF")).Error(), "SSH: connection failed") {
+		t.Fatal("lost SSH diagnostic")
+	}
+}

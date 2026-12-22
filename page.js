@@ -159,7 +159,7 @@ function updateBuilds() {
   arm.textContent = os === 'darwin' ? 'Apple Silicon' : 'ARM64'
   $('#package').hidden = os === 'windows'
   $('#steps').textContent = instructions[os] || instructions.bsd
-  $('#guide').href = 'https://github.com/QuackEditor/Quack#' + (os === 'darwin' ? 'macos' : os)
+  $('#guide').hash = os === 'darwin' ? 'macos' : os
 }
 
 const system = navigator.userAgent.toLowerCase()

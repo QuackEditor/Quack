@@ -275,3 +275,29 @@ func TestScanRareByteAcrossWindows(t *testing.T) {
 		}
 	}
 }
+
+func TestDraftOfUnusualFileName(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	root := t.TempDir()
+	const name = "caf\xe9.txt" // Latin-1, not valid UTF-8
+	if err := os.WriteFile(filepath.Join(root, name), []byte("old\n"), 0600); err != nil {
+		t.Skip("filesystem needs UTF-8 names")
+	}
+	if _, err := os.Stat(filepath.Join(root, "caf\ufffd.txt")); err == nil {
+		t.Skip("filesystem changes the name")
+	}
+	s, err := openSession(root)
+	must(t, err)
+	s.Tabs = []*tab{{Name: name}}
+	must(t, s.loadTab(s.current()))
+	s.doc().typeText("draft ", false)
+	must(t, s.persist())
+	s.close()
+	s, err = openSession(root)
+	must(t, err)
+	defer s.close()
+	must(t, s.loadTab(s.current()))
+	if s.current().Name != name || contents(s.doc().root) != "draft old\n" || !s.doc().dirty() {
+		t.Fatalf("%q %q", s.current().Name, contents(s.doc().root))
+	}
+}

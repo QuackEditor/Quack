@@ -378,7 +378,7 @@ func openProjectContext(ctx context.Context, arg string, allowFile bool) project
 	if remote != nil {
 		s.remote = remote
 		remote.multiplex()
-		remote.conn, err = remote.connect(ctx)
+		remote.conn, err = remote.connect(ctx, false)
 		if err == nil {
 			remote.initial, err = remote.list(s.Expanded)
 		}

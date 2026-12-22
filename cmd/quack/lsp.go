@@ -239,12 +239,13 @@ type lspSnapshot struct {
 	dir   string
 	query lspbridge.Request
 	roots map[string]*tree
+	asked time.Time
 }
 
 func (a *app) lspSnapshot(action string, offset int, newName string) (lspSnapshot, error) {
 	name := a.activeName()
 	_, group := lspbridge.Language(name)
-	s := lspSnapshot{a.root, lspbridge.Request{Action: action, Name: name, Offset: offset, NewName: newName}, map[string]*tree{}}
+	s := lspSnapshot{a.root, lspbridge.Request{Action: action, Name: name, Offset: offset, NewName: newName}, map[string]*tree{}, time.Now()}
 	total := 0
 	for _, t := range a.Tabs {
 		if t.Name != name && !t.dirty() {
@@ -254,10 +255,18 @@ func (a *app) lspSnapshot(action string, offset int, newName string) (lspSnapsho
 			continue
 		}
 		if t.doc == nil {
+			// Only Rename needs every draft. Recovering edits of a file that
+			// has changed can be slow, so leave that until the tab is opened.
 			if action != lspbridge.Rename {
-				continue
+				info, err := a.stat(t.Name)
+				if err != nil || t.Size > lspbridge.MaxDocument || info.Size() != t.Size || info.ModTime().UnixNano() != t.Stamp {
+					continue
+				}
 			}
 			if err := a.loadTab(t); err != nil {
+				if action != lspbridge.Rename {
+					continue
+				}
 				return s, err
 			}
 		}
@@ -265,6 +274,9 @@ func (a *app) lspSnapshot(action string, offset int, newName string) (lspSnapsho
 			continue
 		}
 		if t.doc.root.len() > lspbridge.MaxDocument {
+			if action != lspbridge.Rename && t.Name != name {
+				continue
+			}
 			return s, errors.New("LSP supports drafts up to 8 MiB each")
 		}
 		total += t.doc.root.len()

@@ -228,10 +228,11 @@ func stagedWrite(path string, prepare func(*os.File) error, publish func(string)
 type tab struct {
 	Pinned           bool `json:",omitempty"`
 	Name             string
-	Preview          bool `json:",omitempty"`
-	BOM              bool `json:",omitempty"`
-	Binary           bool `json:",omitempty"`
-	ASCII            bool `json:",omitempty"`
+	RawName          []byte `json:",omitempty"` // when JSON cannot hold the name
+	Preview          bool   `json:",omitempty"`
+	BOM              bool   `json:",omitempty"`
+	Binary           bool   `json:",omitempty"`
+	ASCII            bool   `json:",omitempty"`
 	Row, Col         position
 	Carets           []cursor
 	CursorDeltas     []byte  `json:",omitempty"`
@@ -449,6 +450,11 @@ func openSession(root string) (*session, error) {
 		lock.Close()
 		return nil, fmt.Errorf("read session: %w", e)
 	}
+	for _, t := range s.Tabs {
+		if len(t.RawName) > 0 {
+			t.Name = string(t.RawName)
+		}
+	}
 	if s.Expanded == nil {
 		s.Expanded = map[string]bool{}
 	}
@@ -463,6 +469,10 @@ func (s *session) startCheckpoint() {
 	var draftRoot string
 	for _, t := range s.Tabs {
 		t.capture()
+		t.RawName = nil
+		if !utf8.ValidString(t.Name) {
+			t.RawName = []byte(t.Name)
+		}
 		if len(t.Edits)+len(t.Conflicts) > 0 {
 			draftRoot = s.root
 		}

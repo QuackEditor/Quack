@@ -239,12 +239,13 @@ type lspSnapshot struct {
 	dir   string
 	query lspbridge.Request
 	roots map[string]*tree
+	asked time.Time
 }
 
 func (a *app) lspSnapshot(action string, offset int, newName string) (lspSnapshot, error) {
 	name := a.activeName()
 	_, group := lspbridge.Language(name)
-	s := lspSnapshot{a.root, lspbridge.Request{Action: action, Name: name, Offset: offset, NewName: newName}, map[string]*tree{}}
+	s := lspSnapshot{a.root, lspbridge.Request{Action: action, Name: name, Offset: offset, NewName: newName}, map[string]*tree{}, time.Now()}
 	total := 0
 	for _, t := range a.Tabs {
 		if t.Name != name && !t.dirty() {

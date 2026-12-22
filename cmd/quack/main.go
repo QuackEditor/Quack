@@ -94,7 +94,7 @@ func run(ready *os.File) error {
 		return e
 	}
 	win := a.win
-	defer func() { win.close() }()
+	defer win.close()
 	defer a.textRuns.close()
 	a.trace = *trace
 	a.render()
@@ -116,11 +116,7 @@ func run(ready *os.File) error {
 		if a.quit {
 			return nil
 		}
-		win, e = win.replaceWithWelcome()
-		if e != nil {
-			return e
-		}
-		a = a.returnToWelcome(win)
+		a = a.returnToWelcome()
 		a.render()
 	}
 }
@@ -182,10 +178,6 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 	go func() { recentSaved <- rememberProject(s.root) }()
 	for {
 		a.tick()
-		now := time.Now()
-		if win.scrollClock.ready(now, a.scrolling()) {
-			a.paintFrame(now)
-		}
 		select {
 		case <-stop:
 			a.quit = true
@@ -216,6 +208,10 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 				return
 			}
 			a.quit, a.closeProject = false, false
+		}
+		now := time.Now()
+		if win.scrollClock.ready(now, a.scrolling()) {
+			a.paintFrame(now)
 		}
 		now = time.Now()
 		wait := a.wait()
@@ -438,15 +434,15 @@ func (a *app) loadWelcome() {
 	a.welcome = newWelcome()
 }
 
-func (a *app) returnToWelcome(win *window) *app {
+func (a *app) returnToWelcome() *app {
 	next := initialApp(&session{})
-	next.painter, next.prefs, next.trace = a.painter, a.prefs, a.trace
-	next.win = win
-	next.w, next.h = win.size()
+	next.painter, next.prefs, next.trace, next.focused = a.painter, a.prefs, a.trace, a.focused
 	next.loadWelcome()
 	next.rows = nil
-	// Glyphs and icons in the old atlas belonged to the editor's GL context.
-	next.fonts()
+	if a.settings == nil && next.Font != a.Font {
+		next.fonts()
+	}
+	next.win.showWelcome()
 	return next
 }
 

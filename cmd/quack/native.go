@@ -673,7 +673,27 @@ func (w *window) showProject(s *session) {
 			factor = scale(content)
 		}
 	}
-	frame := s.Window.bounds(factor, displayBounds(display))
+	w.restoreFrame(s.Window.bounds(factor, displayBounds(display)))
+}
+
+func (w *window) showWelcome() {
+	w.pointer(cursorArrow)
+	w.setTitle(appName)
+	w.initWelcome()
+	// Restoring a maximized or fullscreen editor can move it to another display.
+	display := projectDisplay(windowGeometry{}, C.SDL_GetDisplayForWindow(w.handle))
+	if C.SDL_GetWindowFlags(w.handle)&C.SDL_WINDOW_FULLSCREEN != 0 {
+		C.SDL_SetWindowFullscreen(w.handle, false)
+		C.SDL_SyncWindow(w.handle)
+	}
+	if w.maximized() {
+		C.SDL_RestoreWindow(w.handle)
+		C.SDL_SyncWindow(w.handle)
+	}
+	w.restoreFrame(welcomeBounds(w.layoutScale, displayBounds(display)))
+}
+
+func (w *window) restoreFrame(frame box) {
 	C.beginProjectX11(w.x11)
 	C.restoreProjectFrame(w.handle, C.SDL_Rect{x: C.int(frame.x), y: C.int(frame.y), w: C.int(frame.w), h: C.int(frame.h)})
 	if w.followMonitor {
@@ -682,24 +702,12 @@ func (w *window) showProject(s *session) {
 	w.updateCorners()
 }
 
-// Give the desktop a real close and open transition. Keep SDL running so
-// the new window uses the same display connection and monitor.
-func (w *window) replaceWithWelcome() (*window, error) {
-	display := projectDisplay(windowGeometry{}, C.SDL_GetDisplayForWindow(w.handle))
-	w.destroy()
-	time.Sleep(250 * time.Millisecond) // Let the desktop finish the close animation.
-	return createWindow(appName, windowGeometry{}, false, false, true, display)
-}
-
 func newWindow(title string, saved windowGeometry, maximized, fullscreen, welcome bool) (*window, error) {
 	if !C.initVideo() {
 		return nil, sdlError()
 	}
 	startup("SDL")
-	return createWindow(title, saved, maximized, fullscreen, welcome, projectDisplay(saved, 0))
-}
-
-func createWindow(title string, saved windowGeometry, maximized, fullscreen, welcome bool, display C.SDL_DisplayID) (*window, error) {
+	display := projectDisplay(saved, 0)
 	C.SDL_GL_SetAttribute(C.SDL_GL_CONTEXT_MAJOR_VERSION, 3)
 	C.SDL_GL_SetAttribute(C.SDL_GL_CONTEXT_MINOR_VERSION, 3)
 	C.SDL_GL_SetAttribute(C.SDL_GL_CONTEXT_PROFILE_MASK, C.SDL_GL_CONTEXT_PROFILE_CORE)
@@ -723,9 +731,11 @@ func createWindow(title string, saved windowGeometry, maximized, fullscreen, wel
 		flags &^= C.SDL_WINDOW_BORDERLESS
 		flags |= C.SDL_WINDOW_HIDDEN
 	}
-	if fullscreen {
+	// On X11, create the borderless frame before entering fullscreen so
+	// the window manager keeps it undecorated when returning to welcome.
+	if fullscreen && driver != "x11" {
 		flags |= C.SDL_WINDOW_FULLSCREEN
-	} else if maximized {
+	} else if maximized && !fullscreen {
 		flags |= C.SDL_WINDOW_MAXIMIZED
 	}
 	label := C.CString(title)
@@ -781,11 +791,14 @@ func createWindow(title string, saved windowGeometry, maximized, fullscreen, wel
 		w.touchpadSource = C.GoString(C.touchpadSource(w.touchpad))
 		startup(w.touchpadSource)
 	}
-	w.x11 = C.installX11(win, C._Bool(welcome))
+	w.x11 = C.installX11(win)
 	if driver == "wayland" {
 		w.wayland = C.observeWayland(win, w.frame)
 	}
 	w.updateCorners()
+	if fullscreen && driver == "x11" {
+		C.SDL_SetWindowFullscreen(win, true)
+	}
 	if flags&C.SDL_WINDOW_HIDDEN != 0 && !C.SDL_ShowWindow(win) {
 		err := sdlError()
 		w.destroy()

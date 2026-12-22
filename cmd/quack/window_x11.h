@@ -90,8 +90,8 @@ static void raiseProjectWindow(SDL_Window *win) {
     SDL_RaiseWindow(win);
 }
 
-// Restore the project in one configure request. Separate move and resize
-// requests can leave the WM waiting for a frame at the welcome window size.
+// Switch between the editor and welcome screen in one configure request.
+// Separate moves and resizes can leave the WM waiting for the old size.
 static void restoreProjectFrame(SDL_Window *win, SDL_Rect b) {
 #ifdef QUACK_X11
     Display *d = x11Display(win);
@@ -147,14 +147,14 @@ typedef struct {
 
 // EWMH synchronized resize. The WM sends a serial before ConfigureNotify.
 // Let it display the new geometry only after the corresponding buffer swap.
-static void installResizeSync(QuackX11 *s, int welcome) {
+static void installResizeSync(QuackX11 *s) {
     Display *d = s->display;
     int major, minor;
     if (!XSyncInitialize(d, &major, &minor)) return;
     XSyncValue zero;
     XSyncIntToValue(&zero, 0);
     s->counter = XSyncCreateCounter(d, zero);
-    if (welcome) s->extended = XSyncCreateCounter(d, zero);
+    s->extended = XSyncCreateCounter(d, zero);
     XSyncCounter counters[] = {s->counter, s->extended};
     s->protocols = XInternAtom(d, "WM_PROTOCOLS", False);
     s->syncRequest = XInternAtom(d, "_NET_WM_SYNC_REQUEST", False);
@@ -341,7 +341,7 @@ static void installScroll(QuackX11 *s) {
     readScrollDevices(s);
 }
 
-static QuackX11 *installX11(SDL_Window *window, _Bool welcome) {
+static QuackX11 *installX11(SDL_Window *window) {
     Display *display = x11Display(window);
     if (!display) return NULL;
     QuackX11 *s = calloc(1,sizeof(*s));
@@ -349,7 +349,7 @@ static QuackX11 *installX11(SDL_Window *window, _Bool welcome) {
     s->display = display;
     s->window = x11WindowID(window);
     s->id = SDL_GetWindowID(window);
-    installResizeSync(s, welcome);
+    installResizeSync(s);
     installScroll(s);
     SDL_SetX11EventHook(hookX11, s);
     return s;
@@ -365,7 +365,7 @@ static void removeX11(QuackX11 *s) {
 }
 #else
 typedef struct { int opcode; } QuackX11;
-static QuackX11 *installX11(SDL_Window *window, _Bool welcome) {return NULL;}
+static QuackX11 *installX11(SDL_Window *window) {return NULL;}
 static void beginProjectX11(QuackX11 *s) {}
 static void presentedX11(QuackX11 *s) {}
 static void removeX11(QuackX11 *s) {}

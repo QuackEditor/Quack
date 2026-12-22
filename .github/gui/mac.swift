@@ -3,18 +3,16 @@
 import AppKit
 
 let pid = pid_t(CommandLine.arguments[1])!
-func window(replacing old: CGWindowID? = nil) -> (CGWindowID, CGRect)? {
+func window() -> (CGWindowID, CGRect)? {
     guard let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String:Any]] else {return nil}
-    var found: (CGWindowID, CGRect)?
     for item in windows {
         guard item[kCGWindowOwnerPID as String] as? Int32 == pid,
               let id = item[kCGWindowNumber as String] as? CGWindowID,
               let bounds = item[kCGWindowBounds as String] as? NSDictionary,
               let rect = CGRect(dictionaryRepresentation: bounds), rect.width >= 500 else {continue}
-        if id == old {return nil}
-        if found == nil {found = (id, rect)}
+        return (id, rect)
     }
-    return found
+    return nil
 }
 
 func reply(_ message: String) {
@@ -49,15 +47,15 @@ func key(_ code: CGKeyCode, _ flags: CGEventFlags, _ text: String = "") {
     }
 }
 
-func waitForWindow(replacing old: CGWindowID? = nil) -> (CGWindowID, CGRect) {
+func waitForWindow() -> (CGWindowID, CGRect) {
     for _ in 0..<150 {
-        if let current = window(replacing: old) {return current}
+        if let current = window() {return current}
         usleep(100000)
     }
     reply("missing window")
     exit(1)
 }
-var (id, rect) = waitForWindow()
+let (id, rect) = waitForWindow()
 guard CGPreflightPostEventAccess(), CGPreflightScreenCaptureAccess() else {
     reply("blocked macOS input or screen capture permission")
     exit(2)
@@ -75,12 +73,6 @@ func activate() {
 activate()
 reply("ready \(id) \(bounds(rect))")
 while let line = readLine() {
-    if line == "replacement" {
-        (id, rect) = waitForWindow(replacing: id)
-        activate()
-        reply("ready \(id) \(bounds(rect))")
-        continue
-    }
     if line == "focus" {
         activate()
     }

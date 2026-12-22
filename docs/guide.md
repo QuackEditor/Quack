@@ -54,14 +54,16 @@ Use the amd64 or arm64 system compiler and Go with cgo. Install the OS developme
 On **NetBSD 11.1**, install the X sets `xbase`, `xcomp`, `xetc`, `xfont` and `xserver`. With pkgsrc binary packages configured for amd64 or aarch64, run as root
 
 ```sh
-pkg_add go pkgconf SDL3 harfbuzz ripgrep dejavu-ttf xdg-utils glib2 git
+pkg_add go pkgconf cmake gmake curl harfbuzz ripgrep dejavu-ttf xdg-utils glib2 git
 ```
 
-Set these paths in your regular user’s shell.
+The SDL3 binary package for NetBSD 11 lacks OpenGL support. From the repository root, build a local copy with GLX and set the library paths in your regular user’s shell.
 
 ```sh
 export PATH=/usr/pkg/bin:/usr/X11R7/bin:$PATH
 export PKG_CONFIG_PATH=/usr/pkg/lib/pkgconfig:/usr/X11R7/lib/pkgconfig
+sh scripts/build-sdl3.sh
+export PKG_CONFIG_PATH="$PWD/.sdl3/lib/pkgconfig:$PKG_CONFIG_PATH"
 ```
 
 On **OpenBSD 8.0**, include Xenocara and the compiler sets during installation. Run as root

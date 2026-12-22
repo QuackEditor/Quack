@@ -9,7 +9,7 @@ ifeq ($(shell uname -s),Linux)
 .PHONY: sdl3
 sdl3: .sdl3/lib/pkgconfig/sdl3.pc
 
-.sdl3/lib/pkgconfig/sdl3.pc: scripts/linux-sdl3.sh
+.sdl3/lib/pkgconfig/sdl3.pc: scripts/build-sdl3.sh
 	sh $<
 
 ifeq ($(shell pkg-config --exists sdl3 && echo yes),)

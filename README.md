@@ -185,10 +185,10 @@ pkg install sdl3 harfbuzz freetype2 mesa-libs mesa-dri libglvnd ripgrep dejavu f
 
 ### NetBSD
 
-On NetBSD 11.1, install the [X11 sets](docs/guide.md#netbsd-and-openbsd) and configure the pkgsrc binary repository for your CPU. Run this as root, then [install the archive](#unix-install) as your regular user.
+NetBSD releases include SDL3. On NetBSD 11.1, install the [X11 sets](docs/guide.md#netbsd-and-openbsd) and configure the pkgsrc binary repository for your CPU. Run this as root, then [install the archive](#unix-install) as your regular user.
 
 ```sh
-pkg_add SDL3 harfbuzz ripgrep dejavu-ttf xdg-utils glib2
+pkg_add harfbuzz ripgrep dejavu-ttf xdg-utils glib2
 ```
 
 Make sure `/usr/pkg/bin` and `/usr/X11R7/bin` are on your `PATH` for ripgrep, desktop helpers and fonts.

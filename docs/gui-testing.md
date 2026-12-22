@@ -65,6 +65,6 @@ Extract the Actions download, then extract the archive inside it. Use a graphica
 - **Windows** includes the matching DLLs and ripgrep. Keep them alongside the unsigned executable and run `.\quack\quack.exe .` from PowerShell.
 - **Ubuntu** links SDL3 statically and uses system graphics and font libraries. Follow the [Linux installation instructions](../README.md#linux) with the archive from Actions.
 - **FreeBSD** uses system libraries. Install them with `pkg install sdl3 harfbuzz freetype2 mesa-libs mesa-dri libglvnd ripgrep dejavu fontconfig glib xdg-utils`, then run `./quack/quack .` in an X session.
-- **NetBSD and OpenBSD** use system libraries in an X11 session. Follow the [NetBSD](../README.md#netbsd) or [OpenBSD](../README.md#openbsd) setup instructions.
+- **NetBSD and OpenBSD** use X11. The NetBSD archive includes SDL3 with OpenGL support. OpenBSD uses system SDL3. Follow the [NetBSD](../README.md#netbsd) or [OpenBSD](../README.md#openbsd) setup instructions.
 
 Manual runs produce temporary CI builds. [Build and release](https://github.com/QuackEditor/Quack/actions/workflows/release.yml) runs the same suite on all eleven versioned packages before creating a release draft. [GitHub’s Actions terms](https://docs.github.com/en/site-policy/github-terms/github-terms-for-additional-products-and-features#actions) prohibit remote desktops. This workflow provides automated tests with read-only repository access. It exposes no network service and needs no user-provided secrets.

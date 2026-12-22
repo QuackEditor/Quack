@@ -1,0 +1,71 @@
+package main
+
+import (
+	"strings"
+	"testing"
+	"unicode/utf8"
+)
+
+func TestWrapLineBreaks(t *testing.T) {
+	for _, c := range []struct {
+		text   string
+		cols   int
+		code   bool
+		first  string
+		indent int
+	}{
+		{"hello world", 8, false, "hello ", 0}, {"render(a,b,c)", 10, true, "render(a,", 2},
+		{"  abc def ghi", 8, true, "  abc ", 4}, {"\tfoo bar baz", 8, true, "\tfoo ", 4},
+		{"ab👨‍👩‍👧‍👦x", 3, false, "ab", 0}, {"a\u0301bcd", 1, false, "a\u0301", 0}, {"a界c", 2, false, "a", 0},
+	} {
+		r := wrapRules{c.cols, 2, c.code}
+		tr := tiny(c.text)
+		l := measureWrap(tr, 0, tr.len(), r)
+		if l == nil || l.indent != c.indent || l.at(tr, 0, 1) != len(c.first) {
+			t.Fatalf("%q %#v", c.text, l)
+		}
+		for i := 0; i < l.rows; i++ {
+			from, to := l.at(tr, 0, i), l.at(tr, 0, i+1)
+			if from >= to || !utf8.Valid(tr.read(from, to)) || l.locate(tr, 0, from, false) != i || l.locate(tr, 0, to, true) != i {
+				t.Fatalf("%q %d %d %d", c.text, i, from, to)
+			}
+		}
+	}
+}
+func TestWrapCheckpoints(t *testing.T) {
+	b := []byte(strings.Repeat("ab cd.界\t👩‍🚀xyz(a,b) ", 16000))
+	tr := tiny(string(b))
+	l := measureWrap(tr, 0, tr.len(), wrapRules{31, 4, true})
+	if l.complete() {
+		t.Fatal("measured the entire line in one pass")
+	}
+	for !l.complete() {
+		l.advance(tr, 0)
+	}
+	if len(l.marks) > l.rows/wrapStride+1 {
+		t.Fatal("dense long line")
+	}
+	pos := 0
+	for i := 0; i < l.rows; i++ {
+		pos += l.rules.cut(b[pos:], l.pad(i))
+		if l.at(tr, 0, i+1) != pos || l.locate(tr, 0, pos, true) != i {
+			t.Fatalf("row %d at %d", i, pos)
+		}
+	}
+	if pos != len(b) {
+		t.Fatal(pos)
+	}
+}
+func TestWrapIndex(t *testing.T) {
+	var w wrapIndex
+	for _, i := range []int{8, 1, 3, 7, 5} {
+		w.put(wrapBand{base: i, side: [2]*wrapBreaks{{rows: 2}, {rows: 4}}})
+	}
+	w.put(wrapBand{base: 3})
+	for i := 0; i < 25; i++ {
+		base, sub := w.source(i)
+		if w.view(base)+sub != i {
+			t.Fatal(i, base, sub)
+		}
+	}
+}

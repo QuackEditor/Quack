@@ -22,6 +22,8 @@ func (d *document) rememberSelection() {
 	if d == nil || d.binary() || len(d.carets) == 0 {
 		return
 	}
+	// Explicit cursor moves and selection changes end the current undo step.
+	d.lastType = time.Time{}
 	steps := d.movements
 	if n := len(steps); n > 0 {
 		if steps[n-1].version != d.version {
@@ -211,7 +213,6 @@ func (a *app) expandSelection() {
 			}
 			d.rememberSelection()
 			d.carets = cs
-			d.lastType = time.Time{}
 			a.reveal()
 		}
 	})
@@ -239,7 +240,6 @@ func (a *app) allOccurrences() {
 			if len(cs) > 0 {
 				d.rememberSelection()
 				d.carets = cs
-				d.lastType = time.Time{}
 				a.reveal()
 			}
 		}

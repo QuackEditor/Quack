@@ -819,7 +819,6 @@ func (a *app) mouse(e event) {
 		return
 	}
 	if e.alt {
-		d.lastType = time.Time{}
 		for i, c := range d.carets {
 			if c.Head == pos {
 				if len(d.carets) > 1 {

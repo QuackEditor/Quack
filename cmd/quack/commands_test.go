@@ -34,9 +34,12 @@ func TestCtrlDeleteWhitespace(t *testing.T) {
 				t.Fatalf("second press got %q", got)
 			}
 			press(a, "Z", ctrl)
-			if got := contents(d.root); got != tc.first {
-				t.Fatalf("undo got %q, want %q", got, tc.first)
-			}
+			checkText(t, a, tc.before+tc.after)
+			press(a, tc.key, ctrl)
+			d.lastType = time.Now().Add(-undoDebounce)
+			press(a, tc.key, ctrl)
+			press(a, "Z", ctrl)
+			checkText(t, a, tc.first)
 		})
 	}
 }

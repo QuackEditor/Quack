@@ -322,7 +322,6 @@ func (a *app) plainNavigate(e event) {
 	}
 	d.rememberSelection()
 	t := d.root
-	d.lastType = time.Time{}
 	var page int
 	if dir := e.pageDirection(); dir != 0 {
 		page = dir * a.editorList().pageStep()
@@ -743,7 +742,7 @@ func (a *app) shortcutAction(e event) {
 	} else {
 		switch k {
 		case "Return", "Keypad Enter":
-			d.typeText("\n", false)
+			d.typeText("\n", true)
 		case "Tab":
 			d.lineEdit(e.shift, false)
 		case "Backspace", "Delete":

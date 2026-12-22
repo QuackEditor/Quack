@@ -146,6 +146,7 @@ func (a *app) mergeButtons(c *mergeEditor, hit *event) {
 						break
 					}
 				}
+				c.field.lastType = time.Time{}
 				c.field.at = k
 				c.field.anchor = k
 			}
@@ -237,6 +238,7 @@ func (a *app) mergeEvent(e event) bool {
 				return true
 			}
 		} else {
+			f.lastType = time.Time{}
 			if w != nil {
 				w.goal = -1
 				a.hitMerge(c, a.stepMerge(w, 2, mergePoint{c.row, w.sub}, (e.y-top)/line), e.x-12)
@@ -273,6 +275,7 @@ func (a *app) mergeEvent(e event) bool {
 		case "Tab":
 			f.insert("\t")
 		case "Up", "Down", "PageDown", "PageUp", "Home", "End":
+			f.lastType = time.Time{}
 			if w != nil {
 				a.moveMerge(c, e, rows)
 				break

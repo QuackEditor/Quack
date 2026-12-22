@@ -305,6 +305,7 @@ func (a *app) showTab(i int) {
 	if old := a.current(); old != nil && old != a.Tabs[i] {
 		a.nav.previous = old.Name
 		if old.doc != nil {
+			old.doc.lastType = time.Time{}
 			old.doc.snippet = nil
 		}
 	}

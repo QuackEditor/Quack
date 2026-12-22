@@ -171,6 +171,23 @@ func (d *document) snapshot() revision {
 	}
 	return revision{root: d.root, carets: append([]cursor(nil), d.carets...)}
 }
+
+const undoDebounce = 500 * time.Millisecond
+
+// History stores the state before each step. The live document holds the
+// end of the current step until the next edit or undo snapshots it. Check
+// the rolling deadline on edits so idle editors never need a timer.
+func debounceUndo(last *time.Time, local bool) bool {
+	if !local {
+		*last = time.Time{}
+		return false
+	}
+	now := time.Now()
+	join := now.Sub(*last) < undoDebounce
+	*last = now
+	return join
+}
+
 func (d *document) history(redo bool) {
 	if d.readOnly {
 		return
@@ -233,16 +250,12 @@ func (d *document) apply(ops []change, typing bool) {
 	if len(valid) == 0 {
 		return
 	}
-	continuing := typing && time.Since(d.lastType) <= 500*time.Millisecond && len(valid) == len(d.carets)
+	continuing := debounceUndo(&d.lastType, typing) && len(valid) == len(d.carets)
 	if !d.joinUndo && !continuing {
 		d.undo = append(d.undo, d.snapshot())
 		if len(d.undo) > 1500 {
 			d.undo = slices.Delete(d.undo, 0, 200)
 		}
-	}
-	d.lastType = time.Time{}
-	if typing {
-		d.lastType = time.Now()
 	}
 	d.redo = nil
 	next := make([]cursor, len(valid))
@@ -332,7 +345,7 @@ func (d *document) typeText(s string, typing bool) {
 			for _, c := range d.carets {
 				ops = append(ops, change{c.lo(), c.hi(), s + string(t.read(c.lo(), c.hi())) + end})
 			}
-			d.applyCarets(ops, false)
+			d.applyCarets(ops, true)
 			for j, c := range d.carets {
 				d.carets[j] = point(c.Head - 1)
 			}
@@ -342,7 +355,8 @@ func (d *document) typeText(s string, typing bool) {
 	if pair && len(d.carets) == 1 {
 		c := d.main()
 		if c.empty() && strings.Contains(closers, s) && t.at(c.Head) == s[0] {
-			d.set(point(c.Head + 1))
+			d.cursorView = cursorIndex{}
+			d.carets[0] = point(c.Head + 1)
 			return
 		}
 		if i := strings.Index(openers, s); i >= 0 {
@@ -372,9 +386,9 @@ func (d *document) typeText(s string, typing bool) {
 		}
 		ops = append(ops, change{c.lo(), c.hi(), text})
 	}
-	d.applyCarets(ops, typing && back == 0 && s != "\n")
+	d.applyCarets(ops, typing)
 	if back > 0 {
-		d.set(point(d.main().Head - back))
+		d.carets[0] = point(d.main().Head - back)
 		if auto {
 			d.autoPair = d.main().Head
 		}
@@ -469,7 +483,7 @@ func (d *document) erase(back, byWord bool) {
 			ops = append(ops, change{a, b, ""})
 		}
 	}
-	d.applyCarets(ops, false)
+	d.applyCarets(ops, true)
 }
 func (d *document) selection() string {
 	var ss []string
@@ -518,7 +532,7 @@ func (d *document) lineEdit(unindent, comment bool) error {
 			selected = selected || !c.empty()
 		}
 		if !selected {
-			d.typeText(d.indent.unit(), false)
+			d.typeText(d.indent.unit(), true)
 			return nil
 		}
 	}

@@ -306,6 +306,7 @@ func (a *app) editTarget(edit func(*document)) {
 	} else if d.version != version {
 		a.editDone()
 	} else {
+		d.lastType = time.Time{}
 		a.reveal()
 	}
 }

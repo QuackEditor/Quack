@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 )
 
 type commandID int
@@ -427,7 +426,6 @@ func (a *app) runCommand(c command) {
 			}
 			d.carets[i] = cursor
 		}
-		d.lastType = time.Time{}
 		a.reveal()
 	case recentCommands:
 		a.recentCommands()

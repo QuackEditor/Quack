@@ -119,7 +119,6 @@ func (a *app) wrappedNavigate(e event) {
 		d.capture.steps = append(d.capture.steps, macroStep{Kind: "navigate", Key: e.key, Ctrl: e.ctrl, Shift: e.shift})
 	}
 	d.rememberSelection()
-	d.lastType = time.Time{}
 	d.pending = -1
 	n := 1
 	if e.pageDirection() != 0 {

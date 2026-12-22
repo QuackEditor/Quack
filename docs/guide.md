@@ -217,6 +217,8 @@ Closing an edited tab prompts you to save, discard or cancel. Enter saves by def
 | Zoom code or reset | Ctrl+=, Ctrl+-, Ctrl+0 |
 | Quit and keep drafts | Ctrl+Q or close the window |
 
+Undo groups typing, corrections, line breaks and tab insertion until you pause for half a second. You can undo immediately. Moving the cursor, switching tabs or saving starts a new group. A paste has its own undo step.
+
 Right-click a selection in the text editor to **Copy**, **Cut** or **Paste** over it. If you right-click outside the selection, Copy and Cut use the clicked line and Paste inserts at the click.
 
 With several empty cursors, Copy and Cut take each distinct line once in cursor order, up to 8 MiB in total. Cut removes text only after the clipboard accepts it. Multiline paste aligns the block to each destination and keeps relative indentation. Both paste shortcuts follow the file’s line endings.

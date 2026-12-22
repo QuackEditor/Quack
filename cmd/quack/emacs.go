@@ -176,10 +176,14 @@ func (a *app) emacsKey(e *event) bool {
 			})
 			return true
 		case "D", "H":
+			m.mark = false
+			if f.field != nil {
+				*e = event{kind: e.kind, key: map[string]string{"D": "Delete", "H": "Backspace"}[e.key]}
+				return false
+			}
 			if !d.binary() {
 				a.editTarget(func(d *document) { d.erase(e.key == "H", false) })
 			}
-			m.mark = false
 			return true
 		case "K", "W":
 			a.emacsKill(e.key, false)

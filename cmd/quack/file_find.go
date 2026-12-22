@@ -7,7 +7,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 )
 
 // Keep the raw hex string in the input and the actual bytes in the search
@@ -249,7 +248,6 @@ func (a *app) selectOccurrence(skip bool) {
 			} else {
 				d.carets = append(d.carets, hit)
 			}
-			d.lastType = time.Time{}
 			a.reveal()
 		}
 	})

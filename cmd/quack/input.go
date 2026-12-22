@@ -54,6 +54,7 @@ func (i *input) push(stack *[]inputState) {
 }
 
 func (i *input) history(redo bool) {
+	i.lastType = time.Time{}
 	from, to := &i.undo, &i.redo
 	if redo {
 		from, to = to, from
@@ -88,14 +89,10 @@ func (i *input) replace(a, b int, s string, typing bool) {
 	if a == b && s == "" {
 		return
 	}
-	if !typing || time.Since(i.lastType) > 500*time.Millisecond || a != b {
+	if !debounceUndo(&i.lastType, typing) || i.anchor != i.at {
 		i.push(&i.undo)
 	}
 	i.redo = nil
-	i.lastType = time.Time{}
-	if typing {
-		i.lastType = time.Now()
-	}
 	i.text = i.text[:a] + s + i.text[b:]
 	i.at = a + len(s)
 	i.anchor = i.at
@@ -104,7 +101,6 @@ func (i *input) replace(a, b int, s string, typing bool) {
 func (i *input) key(e event) {
 	a, b := min(i.at, i.anchor), max(i.at, i.anchor)
 	if e.ctrl {
-		i.lastType = time.Time{}
 		switch e.key {
 		case "A":
 			i.selectAll()
@@ -115,6 +111,7 @@ func (i *input) key(e event) {
 				i.replace(a, b, s, false)
 			}
 		case "X", "C":
+			i.lastType = time.Time{}
 			if a != b {
 				copyText(i.text[a:b])
 				if e.key == "X" {
@@ -158,7 +155,7 @@ func (i *input) key(e event) {
 				b = i.next(b)
 			}
 		}
-		i.replace(a, b, "", false)
+		i.replace(a, b, "", true)
 		return
 	default:
 		return

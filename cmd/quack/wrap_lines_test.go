@@ -69,3 +69,19 @@ func TestWrapIndex(t *testing.T) {
 		}
 	}
 }
+
+func TestWrapASCIICheckpoints(t *testing.T) {
+	for _, text := range []string{"  abc     ", "abc,def ghi.", "x()/y[] { z; ", "longword", "     "} {
+		for _, code := range []bool{false, true} {
+			b := []byte(strings.Repeat(text, 30))
+			for n := 1; n < 60; n++ {
+				r := wrapRules{n, 4, code}
+				for i := 0; i < len(text); i++ {
+					if r.asciiCut(b[i:], n/3) != r.cut(b[i:], n/3) {
+						t.Fatalf("mismatch at %d in %q, width %d", i, text, n)
+					}
+				}
+			}
+		}
+	}
+}

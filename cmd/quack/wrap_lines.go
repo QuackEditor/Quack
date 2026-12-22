@@ -40,18 +40,22 @@ func (r wrapRules) continuation(b []byte) int {
 	return min(n, cap)
 }
 
-func wrapOpportunity(b []byte, code bool) bool {
-	switch b[0] {
+func asciiOpportunity(c byte, code bool) bool {
+	switch c {
 	case ' ', '\t':
 		return true
 	case ',', '(', '.', '[', '{', ';', '/':
 		return code
 	}
-	if b[0] >= utf8.RuneSelf {
-		c, _ := utf8.DecodeRune(b)
-		return c != 0xa0 && unicode.IsSpace(c)
-	}
 	return false
+}
+
+func wrapOpportunity(b []byte, code bool) bool {
+	if b[0] < utf8.RuneSelf {
+		return asciiOpportunity(b[0], code)
+	}
+	c, _ := utf8.DecodeRune(b)
+	return c != 0xa0 && unicode.IsSpace(c)
 }
 
 // Prefer the last break that fits. Whitespace at the start of a line
@@ -85,6 +89,25 @@ func (r wrapRules) cut(b []byte, indent int) int {
 	return i
 }
 
+// Indexed ASCII without tabs has a byte per cell. On a giant line, looking
+// back from each candidate edge avoids decoding every character between
+// checkpoints. An indented row still needs cut's leading whitespace rule.
+func (r wrapRules) asciiCut(b []byte, indent int) int {
+	n := max(1, r.cols-indent)
+	if n >= len(b) {
+		return len(b)
+	}
+	if b[0] == ' ' {
+		return r.cut(b, indent)
+	}
+	for i := n; i > 0; i-- {
+		if asciiOpportunity(b[i-1], r.code) {
+			return i
+		}
+	}
+	return n
+}
+
 type wrapBreaks struct {
 	rules                         wrapRules
 	indent, rows, through, length int
@@ -110,13 +133,23 @@ func (l *wrapBreaks) advance(t *tree, left int) {
 		return
 	}
 	stop := min(l.length, l.through+wrapChunk)
-	end := min(l.length, stop+(l.rules.cols+1)*maxEmojiBytes)
+	ascii := l.stride > 1 && !t.widths.mayHaveUnicode && t.stats().tabs == 0
+	lookahead := (l.rules.cols + 1) * maxEmojiBytes
+	if ascii {
+		lookahead = l.rules.cols + 1
+	}
+	end := min(l.length, stop+lookahead)
 	b := t.read(left+l.through, left+end)
 	for l.through < stop {
 		if l.rows%l.stride == 0 {
 			l.marks = append(l.marks, l.through)
 		}
-		n := l.rules.cut(b, l.pad(l.rows))
+		var n int
+		if ascii {
+			n = l.rules.asciiCut(b, l.pad(l.rows))
+		} else {
+			n = l.rules.cut(b, l.pad(l.rows))
+		}
 		l.through += n
 		l.rows++
 		b = b[n:]

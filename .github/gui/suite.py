@@ -162,11 +162,16 @@ def test_duck(d, rec, edited, line, session, recent, other_project):
     screen(d, "14a-duck-click", expect=same_draft, reason="left-click left the editor")
     d.geometry()
     require(d.bounds == before and not d.children(), "left-click changed windows")
-    d.drag(*duck, 24, 12)
+    dx, dy = 24, 12
+    d.drag(*duck, dx, dy)
 
     def moved():
         d.geometry()
-        return d.bounds[0] >= before[0]+12 and d.bounds[1] >= before[1]+6
+        # Xvfb has no window manager. Wait for the final XMoveWindow before
+        # cropping the screen, even if the midpoint has already been painted.
+        if isinstance(d, X11):
+            return d.bounds[:2] == (before[0]+dx, before[1]+dy)
+        return d.bounds[0] >= before[0]+dx//2 and d.bounds[1] >= before[1]+dy//2
 
     wait_for(moved, "duck drag did not move the editor window")
     require((d.w, d.h) == edited.size, "duck drag resized the editor")

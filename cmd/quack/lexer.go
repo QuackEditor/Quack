@@ -15,7 +15,7 @@ const (
 	includePath
 	goStruct
 	goField
-	goFieldType
+	goType
 	goMapKey
 )
 
@@ -55,7 +55,7 @@ func (l *language) classify(word []byte) wordClass {
 // a subslice of the source text or an unbounded stack for unfinished input.
 type lexState struct {
 	span    spanKind
-	marks   byte
+	marks   byte // Rust raw string hashes or Go type bracket depth
 	want    wordClass
 	goDepth byte // brace depth within the outermost Go struct
 }
@@ -167,6 +167,9 @@ func (s *lexState) next(p *palette, b []byte, kind syntaxKind, first bool) (int,
 	l := &languages[kind]
 	if first && s.want != goStruct {
 		s.want = 0
+		if kind == goCode {
+			s.marks = 0
+		}
 		if s.goDepth != 0 {
 			s.want = goField
 		}
@@ -250,7 +253,7 @@ func (s *lexState) next(p *palette, b []byte, kind syntaxKind, first bool) (int,
 		}
 		return len(b), p.muted
 	}
-	if kind == goCode && (want != 0 || s.goDepth != 0) {
+	if kind == goCode && (want != 0 || s.goDepth != 0 || s.marks != 0) {
 		s.goPunctuation(c, want)
 	}
 	switch c {
@@ -393,7 +396,7 @@ func (s *lexState) word(p *palette, b []byte, kind syntaxKind, l *language, want
 		return n, p.teal
 	}
 	class := l.classify(b[:n])
-	if kind == goCode && (class == wordKeyword || want == goField || want == goFieldType) {
+	if kind == goCode && (class == wordKeyword || want == goField || want == goType) {
 		return n, s.goWord(p, b[:n], b[n:], class, want)
 	}
 	switch class {

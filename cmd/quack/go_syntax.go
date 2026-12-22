@@ -2,8 +2,7 @@ package main
 
 import "bytes"
 
-// A method receiver and a struct field both have an optional name
-// followed by a type. Only struct bodies need context across lines.
+// Receivers, struct fields and var declarations share the same type syntax.
 func (s *lexState) goPunctuation(c byte, want wordClass) {
 	switch c {
 	case '{':
@@ -26,20 +25,25 @@ func (s *lexState) goPunctuation(c byte, want wordClass) {
 			s.want = goField
 		}
 	case ',':
-		if want == goFieldType {
+		if want == goType {
 			s.want = goField
 		}
 	case '*', '<', '-':
-		if want == goField || want == goFieldType {
-			s.want = goFieldType
+		if want == goField || want == goType {
+			s.want = goType
 		}
 	case '[':
+		// Track type brackets so rows[i] * scale stays an expression.
+		if (want == goMapKey || want == goType || s.marks != 0) && s.marks < 255 {
+			s.marks++
+		}
 		if want == goMapKey {
-			s.want = goFieldType
+			s.want = goType
 		}
 	case ']':
-		if s.goDepth != 0 {
-			s.want = goFieldType
+		if s.marks != 0 {
+			s.marks--
+			s.want = goType
 		}
 	}
 }
@@ -51,15 +55,15 @@ func (s *lexState) goWord(p *palette, word, tail []byte, class, want wordClass) 
 			s.want = wordFunction
 		case "type":
 			s.want = wordType
+		case "var":
+			s.want = goField
 		case "struct":
 			s.want = goStruct
 		case "map":
-			if want == goFieldType {
-				s.want = goMapKey
-			}
+			s.want = goMapKey
 		case "chan":
-			if want == goFieldType {
-				s.want = goFieldType
+			if want == goType {
+				s.want = goType
 			}
 		}
 		return p.purple
@@ -77,7 +81,7 @@ func (s *lexState) goWord(p *palette, word, tail []byte, class, want wordClass) 
 	if len(tail) > 0 && tail[0] == '.' {
 		return p.fg // package qualifier
 	}
-	if want == goFieldType {
+	if want == goType {
 		return p.teal
 	}
 	// Distinguish an embedded cache[key] from a named items []entry.
@@ -99,6 +103,6 @@ func (s *lexState) goWord(p *palette, word, tail []byte, class, want wordClass) 
 	case '(':
 		return p.function
 	}
-	s.want = goFieldType
+	s.want = goType
 	return p.fg
 }

@@ -107,6 +107,24 @@ func TestGoReceiverSyntax(t *testing.T) {
 	})
 }
 
+func TestGoMapSyntax(t *testing.T) {
+	p := &themes[0]
+	checkTokens(t, "code.go", `var problems map[int]*diagnosticRow
+var colors map[int]*semanticLine
+var guides guideRun`, map[string]ink{
+		"problems": p.fg, "colors": p.fg, "map": p.purple, "int": p.teal,
+		"*diagnosticRow": p.teal, "*semanticLine": p.teal, "guides": p.fg, "guideRun": p.teal,
+	})
+	checkTokens(t, "code.go", `rows := make(map[index]map[[size]key][]*entry)
+lookup := map[*node]time.Time{}
+var product = values[i] * scale
+value := counts[ptr] * factor`, map[string]ink{
+		"index": p.teal, "size": p.fg, "key": p.teal, "*entry": p.teal,
+		"*node": p.teal, "time": p.fg, "Time": p.teal,
+		"product": p.fg, "scale": p.fg, "ptr": p.fg, "factor": p.fg,
+	})
+}
+
 func TestGoStructSyntax(t *testing.T) {
 	p := &themes[0]
 	checkTokens(t, "app.go", `type app struct {

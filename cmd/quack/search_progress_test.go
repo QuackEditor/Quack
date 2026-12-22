@@ -76,6 +76,7 @@ func TestScrollDuringSearchUsesLiveBounds(t *testing.T) {
 		a := scrollApp()
 		a.h = 800
 		a.quick = true
+		a.search.set("a")
 		a.scheduleSearch()
 		a.startSearch = time.Time{}
 		a.output = make(chan result, 60)
@@ -92,6 +93,60 @@ func TestScrollDuringSearchUsesLiveBounds(t *testing.T) {
 		if a.sidebarScrollbar(s).count != 60 || !a.searchBusy() {
 			t.Fatal("scrolling did not release the held thumb", drag)
 		}
+	}
+}
+
+func TestEmptyQuickOpenKeepsTree(t *testing.T) {
+	a := scrollApp()
+	a.TreeRow, a.treeSelect = 12.5, 14
+	press(a, "P", ctrl)
+	checkTree := func() {
+		t.Helper()
+		if !a.quick || a.focus != "search" || a.search.text != "" || a.clearBox().w == 0 {
+			t.Fatal("lost Quick Open input")
+		}
+		if a.searchBusy() || a.sidebarResults() != nil || a.previousResults.hasView() || len(a.results) != 0 {
+			t.Fatal("empty Quick Open retained a search")
+		}
+		if s := a.sidebarList(); s.pos != &a.TreeRow || s.count != len(a.entries) || a.TreeRow != 12.5 || a.treeSelect != 14 {
+			t.Fatal("tree position or selection changed")
+		}
+	}
+	checkTree()
+	a.typed("f")
+	if !a.searchBusy() {
+		t.Fatal("typing did not start Quick Open")
+	}
+	a.startSearch = time.Time{}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	pending := make(chan result, 1)
+	a.cancel, a.output = cancel, pending
+	pending <- result{path: "file", pos: -1}
+	a.drain()
+	if a.sidebarResults() != &a.resultList {
+		t.Fatal("first match did not replace the tree")
+	}
+	press(a, "Backspace", 0)
+	if ctx.Err() == nil {
+		t.Fatal("clearing the query left the file listing running")
+	}
+	pending <- result{path: "late", pos: -1}
+	a.drain()
+	checkTree()
+	press(a, "Escape", 0)
+	if a.quick || a.focus != "code" {
+		t.Fatal("Escape did not dismiss empty Quick Open")
+	}
+}
+
+func TestEmptyQuickOpenTreeClick(t *testing.T) {
+	a := previewApp(t)
+	press(a, "P", ctrl)
+	s := a.sidebarList()
+	a.mouse(event{kind: evDown, button: 1, x: 65, y: s.origin() + s.stride/2})
+	if a.activeName() != "a.go" || a.quick {
+		t.Fatal("click did not open the first tree entry")
 	}
 }
 
@@ -193,6 +248,7 @@ func TestSearchSpinnerFrames(t *testing.T) {
 	a := previewApp(t)
 	a.focused = true
 	a.quick = true
+	a.search.set("a")
 	a.scheduleSearch()
 	a.paint = false
 	a.animateSearch(a.startSearch.Add(time.Second))

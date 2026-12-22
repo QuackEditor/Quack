@@ -11,7 +11,7 @@ import (
 )
 
 func (a *app) historyAt(x, y int) int {
-	if a.history == nil || a.inspection() != nil || x < 0 || x >= a.Width-splitGrab || a.searchMode() {
+	if a.history == nil || a.inspection() != nil || x < 0 || x >= a.Width-splitGrab || a.wantsResults() {
 		return -1
 	}
 	s := a.sidebarList()

@@ -599,7 +599,7 @@ func (a *app) mouse(e event) {
 		p := a.sidebarAt(y)
 		s := p.scrollList
 		if p.first > 0 && y >= s.header && y < s.top() {
-			if e.button == 1 && !a.searchMode() {
+			if e.button == 1 && !a.wantsResults() {
 				a.openEntry(p.first - 1)
 			}
 			return
@@ -611,7 +611,7 @@ func (a *app) mouse(e event) {
 			afterHit = func() { a.startDrag(s, y, p.scrollMode()) }
 			return
 		}
-		if v := a.inspection(); v != nil && !a.searchMode() && y >= s.header && y < s.top()+s.height {
+		if v := a.inspection(); v != nil && !a.wantsResults() && y >= s.header && y < s.top()+s.height {
 			a.inspectorPress(e, s, v)
 			return
 		}
@@ -619,7 +619,7 @@ func (a *app) mouse(e event) {
 			return
 		}
 		i := s.index(y)
-		if a.searchMode() {
+		if a.wantsResults() {
 			if i >= len(a.results) {
 				return
 			}

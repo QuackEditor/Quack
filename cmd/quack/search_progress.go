@@ -41,7 +41,7 @@ func (a *app) searchRunning() bool {
 // While waiting for the first hit, keep the old scroll position and
 // selection on screen. A nil view means the ordinary file tree.
 func (a *app) sidebarResults() *resultList {
-	if !a.searchMode() {
+	if !a.wantsResults() {
 		return nil
 	}
 	if len(a.results) == 0 && a.searchBusy() {

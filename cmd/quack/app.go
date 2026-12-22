@@ -541,6 +541,11 @@ func (a *app) plainReveal() {
 	a.paint = true
 }
 func (a *app) searchMode() bool { return a.quick || a.search.text != "" }
+
+// Empty Quick Open keeps its input and close button, but leaves the tree
+// in place. Compare with File still lists candidates immediately.
+func (a *app) wantsResults() bool { return a.quickCompare || a.search.text != "" }
+
 func (a *app) stopSearch() {
 	if a.cancel != nil {
 		a.cancel()
@@ -567,11 +572,14 @@ func (a *app) clearSearch() {
 	a.focus = "code"
 }
 func (a *app) scheduleSearch() {
+	if !a.wantsResults() {
+		a.previousResults = resultList{}
+		a.stopSearch()
+		return
+	}
 	// Keep the last visible rows across successive keystrokes, but take
 	// them out of the live results used by Enter, F4 and mouse clicks.
-	if !a.searchMode() {
-		a.previousResults = resultList{}
-	} else if a.resultList.hasView() {
+	if a.resultList.hasView() {
 		a.previousResults = a.resultList
 	}
 	if !a.searchBusy() || !a.searchBar.hold {
@@ -582,13 +590,11 @@ func (a *app) scheduleSearch() {
 		}
 	}
 	a.stopSearch()
-	if a.searchMode() {
-		delay := 35 * time.Millisecond
-		if a.remote != nil {
-			delay = 250 * time.Millisecond
-		}
-		a.startSearch = time.Now().Add(delay)
+	delay := 35 * time.Millisecond
+	if a.remote != nil {
+		delay = 250 * time.Millisecond
 	}
+	a.startSearch = time.Now().Add(delay)
 }
 func (a *app) runSearch() {
 	// Count only the search itself, excluding the local or SSH typing delay.

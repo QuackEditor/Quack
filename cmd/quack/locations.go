@@ -149,7 +149,7 @@ func quickPattern(text string) string {
 }
 
 func (a *app) searchChanged(before string) {
-	if a.quick && quickPattern(before) == quickPattern(a.search.text) {
+	if a.quick && before != "" && a.search.text != "" && quickPattern(before) == quickPattern(a.search.text) {
 		a.paint = true
 		return
 	}

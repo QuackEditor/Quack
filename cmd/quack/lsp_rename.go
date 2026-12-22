@@ -38,7 +38,7 @@ func (a *app) reviewRename(s lspSnapshot, edits map[string][]lspbridge.TextEdit)
 		// The server read this file itself, perhaps before another program
 		// changed it. Ignore times in the future, which say nothing.
 		changed := changeTime(filepath.Join(a.root, name), info)
-		if s.roots[name] == nil && !changed.Before(s.asked) && !changed.After(time.Now()) {
+		if _, draft := s.roots[name]; !draft && !changed.Before(s.asked) && !changed.After(time.Now()) {
 			a.message("Rename stopped · " + name + " changed meanwhile")
 			return
 		}
@@ -103,6 +103,17 @@ func renameChanges(d *document, edits []lspbridge.TextEdit) ([]change, error) {
 	return ops, nil
 }
 
+// Installing a completed line index rebuilds nodes without changing their
+// source ranges. A rename can still use the positions from that snapshot.
+func sameRenameText(a, b *tree) bool {
+	if a == b {
+		return true
+	}
+	return a != nil && b != nil && a.size == b.size &&
+		a.p.src == b.p.src && a.p.lo == b.p.lo && a.p.hi == b.p.hi &&
+		sameRenameText(a.left, b.left) && sameRenameText(a.right, b.right)
+}
+
 // Stage every file before changing any document. Never write to disk or
 // turn each replacement into a new cursor. Each tab gets one undo step.
 func (a *app) applyRename(s lspSnapshot, files []renameFile) error {
@@ -114,7 +125,7 @@ func (a *app) applyRename(s lspSnapshot, files []renameFile) error {
 		tabs[t.Name] = t
 	}
 	for name, root := range s.roots {
-		if t := tabs[name]; t == nil || t.doc == nil || t.doc.root != root {
+		if t := tabs[name]; t == nil || t.doc == nil || !sameRenameText(t.doc.root, root) {
 			return fmt.Errorf("%s changed", name)
 		}
 	}
@@ -150,7 +161,7 @@ func (a *app) applyRename(s lspSnapshot, files []renameFile) error {
 		if err := a.loadTab(t); err != nil {
 			return err
 		}
-		if a.busy(t) || !sameFile(t.doc.disk, info) || t.dirty() && t.doc.root != s.roots[f.name] {
+		if _, included := s.roots[f.name]; a.busy(t) || !sameFile(t.doc.disk, info) || t.dirty() && !included {
 			return fmt.Errorf("%s changed", f.name)
 		}
 		changes[i], err = renameChanges(t.doc, f.edits)

@@ -273,7 +273,11 @@ func (a *app) hoverDiagnostics(symbol box) {
 				left := a.codeX() + s.indent*a.cw
 				origin := left + s.cells(s.left)*a.cw
 				start := max(left, origin+span.start*a.cw)
-				end := min(left+s.cells(s.to)*a.cw, origin+span.end*a.cw)
+				right := a.codeRight()
+				if s.to < s.end {
+					right = min(right, left+s.cells(s.to)*a.cw)
+				}
+				end := min(right, origin+span.end*a.cw)
 				if start >= end && !lens {
 					continue
 				}

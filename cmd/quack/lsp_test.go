@@ -734,3 +734,28 @@ func TestLSPUsesUnopenedDrafts(t *testing.T) {
 		t.Fatal("rename ignored a draft it cannot open")
 	}
 }
+
+func TestRenameDuringIndexing(t *testing.T) {
+	a := previewApp(t)
+	a.prefs.EnableLSP, a.TrustLSP = true, true
+	path := filepath.Join(a.root, "a.go")
+	must(t, os.WriteFile(path, []byte("name\n"+strings.Repeat("x\n", initialPages*pageSize)), 0600))
+	a.open("a.go")
+	d := a.doc()
+	d.apply([]change{{4, 4, " "}}, false)
+	s, err := a.lspSnapshot(lspbridge.Rename, 0, "other")
+	must(t, err)
+	must(t, d.installIndex(<-d.src.indexResults()))
+	if d.root == s.roots["a.go"] {
+		t.Fatal("index did not rebuild the root")
+	}
+	info, err := os.Stat(path)
+	must(t, err)
+	edit := lspbridge.TextEdit{NewText: "other"}
+	edit.Range.End.Character = 4
+	files := []renameFile{{"a.go", info, []lspbridge.TextEdit{edit}}}
+	must(t, a.applyRename(s, files))
+	if string(d.root.read(0, 5)) != "other" || a.applyRename(s, files) == nil {
+		t.Fatal("expected rename to accept reindexing but reject edited text")
+	}
+}

@@ -188,3 +188,15 @@ func TestWrapMergeScroll(t *testing.T) {
 		t.Fatal(p)
 	}
 }
+
+func TestWrapUpAcrossOpenHunk(t *testing.T) {
+	a := wrapApp("a.md", "hello world again\nend", 8)
+	a.changes.open = &gitHunk{line: 1, removed: 1}
+	a.changes.before = tiny("removed")
+	d := a.doc()
+	d.set(point(d.root.start(1)))
+	a.moveWrapped(d.carets, "Up", 1, false)
+	if d.main() != point(12) {
+		t.Fatal("expected to land on the last wrapped segment", d.main())
+	}
+}

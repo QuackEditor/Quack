@@ -232,3 +232,25 @@ func TestDiagnosticHover(t *testing.T) {
 		t.Fatal("diagnostic broke link offsets")
 	}
 }
+
+func TestWrappedDiagnosticAtLineEnd(t *testing.T) {
+	a := wrapApp("file.ts", "1234567890", 8)
+	a.prefs.EnableLSP = true
+	c := a.languageClient()
+	defer a.stopLSP()
+	l := a.editorList()
+	w := a.wrapGrid()
+	row, ok := a.wrapPosition(w, a.doc().root.len())
+	if !ok || row == 0 {
+		t.Fatal("expected a wrapped line")
+	}
+	s := w.segment(row, a.wrapSide())
+	item := &lspbridge.Diagnostic{Severity: lspbridge.Error, Message: "Expected semicolon"}
+	c.diagnostics.rows = map[int]*diagnosticRow{0: {spans: []diagnosticSpan{{item: item, start: 10, end: 11}}}}
+	a.mx = a.codeX() + (s.indent+s.cells(s.to))*a.cw + 1
+	a.my = l.origin() + row*a.lh + 1
+	a.hoverDiagnostics(box{})
+	if len(c.hover.issues) != 1 || c.hover.issues[0] != item {
+		t.Fatal("missed the final diagnostic cell", s, a.mx)
+	}
+}

@@ -201,8 +201,12 @@ func (a *app) moveWrapped(cs []cursor, key string, n int, extend bool) {
 						next = w.index.view(dst.base) + last
 						continue
 					}
+					// The row before an expanded hunk may be outside the
+					// measured range. Land on its last wrapped segment.
+					w.ensure(dst.base-1, dst.base)
 					next = w.index.view(dst.base) - 1
 				} else {
+					w.ensure(dst.base+1, min(count, dst.base+2))
 					next = w.index.view(dst.base + 1)
 				}
 			}

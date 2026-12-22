@@ -325,10 +325,22 @@ func (a *app) restoreDraft(r *syncRecord, item *restoreItem) error {
 			return fmt.Errorf("Saved file changed · review %s", name)
 		}
 		data := item.NewDraft.Data
+		if d.binary() && d.root.len() != len(data) {
+			// The tab kept its hex view from an earlier version of the file.
+			d.close()
+			t.doc, t.Binary = nil, false
+			if err := a.loadTab(t); err != nil {
+				return err
+			}
+			d = t.doc
+		}
 		if d.hasBOM() {
 			data = data[bomSize(data):]
 		}
 		d.apply([]change{{0, d.root.len(), string(data)}}, false)
+		if !slices.Equal(d.root.read(0, d.root.len()), data) {
+			return fmt.Errorf("Could not restore draft · backup kept for %s", name)
+		}
 	}
 	if e := a.persist(); e != nil {
 		return e

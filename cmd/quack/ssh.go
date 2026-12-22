@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	_ "embed"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -33,9 +34,15 @@ type sshProject struct {
 	title      string
 	root       string
 	args       []string
+	shared     []string
 	controlDir string
 	initial    []entry
 
+	sshChannel            // file list, checks and opening files
+	saves      sshChannel // uploads, so a large save never blocks the window
+}
+
+type sshChannel struct {
 	mu   sync.Mutex
 	conn *sshConn
 }
@@ -103,6 +110,7 @@ type sshConn struct {
 
 // On Unix a private OpenSSH control socket lets cancellable searches share
 // the authenticated transport. The primary connection owns its lifetime.
+// Saves use a transport of their own, so nothing waits behind an upload.
 func (r *sshProject) multiplex() {
 	if runtime.GOOS == "windows" {
 		return
@@ -112,12 +120,16 @@ func (r *sshProject) multiplex() {
 		return
 	}
 	r.controlDir = dir
-	r.args = append([]string{"-oControlMaster=auto", "-oControlPersist=no", "-S", filepath.Join(dir, "c")}, r.args...)
+	r.shared = []string{"-oControlMaster=auto", "-oControlPersist=no", "-S", filepath.Join(dir, "c")}
 }
 
-func (r *sshProject) connect(ctx context.Context) (*sshConn, error) {
+func (r *sshProject) connect(ctx context.Context, own bool) (*sshConn, error) {
 	script := fmt.Sprintf("python3 -I -S -c 'import sys; exec(sys.stdin.buffer.read(%d))'", len(sshHelper))
-	args := append(append([]string(nil), r.args...), script)
+	args := append([]string(nil), r.shared...)
+	if own && len(args) > 0 {
+		args = []string{"-S", "none"}
+	}
+	args = append(append(args, r.args...), script)
 	c := &sshConn{cmd: backgroundCommand(ctx, "ssh", args...)}
 	c.cmd.Stderr = &c.stderr
 	var err error
@@ -154,11 +166,13 @@ func (c *sshConn) close() error {
 }
 
 func (r *sshProject) close() {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.conn != nil {
-		r.conn.close()
-		r.conn = nil
+	for _, ch := range []*sshChannel{&r.saves, &r.sshChannel} {
+		ch.mu.Lock()
+		if ch.conn != nil {
+			ch.conn.close()
+			ch.conn = nil
+		}
+		ch.mu.Unlock()
 	}
 	if r.controlDir != "" {
 		os.Remove(filepath.Join(r.controlDir, "c"))
@@ -216,25 +230,41 @@ func (v sshReply) problem() error {
 	return nil
 }
 
-// One persistent connection per window. Requests and their optional raw file
-// payloads are serialized. A lost connection invalidates the stream. Never
-// replay a write automatically, since the server may already have committed it.
+// Two persistent connections per window, one of them only for saves. Requests
+// and their optional raw file payloads are serialized on each. A lost
+// connection invalidates the stream. Never replay a write automatically once
+// its contents were sent, since the server may already have committed it.
 func (r *sshProject) call(q sshRequest, dst io.Writer, src *tree) (sshReply, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	var err error
-	if r.conn == nil {
-		r.conn, err = r.connect(context.Background())
-		if err != nil {
-			return sshReply{}, err
-		}
+	ch := &r.sshChannel
+	if q.Op == "save" {
+		ch = &r.saves
 	}
-	c := r.conn
+	ch.mu.Lock()
+	defer ch.mu.Unlock()
 	q.Root = r.root
+	var c *sshConn
 	var v sshReply
-	err = json.NewEncoder(c.in).Encode(q)
-	if err == nil {
-		v, err = c.reply()
+	var err error
+	for {
+		idle := ch.conn != nil
+		if !idle {
+			if ch.conn, err = r.connect(context.Background(), ch == &r.saves); err != nil {
+				ch.conn = nil
+				return sshReply{}, err
+			}
+		}
+		c = ch.conn
+		if err = json.NewEncoder(c.in).Encode(q); err == nil {
+			v, err = c.reply()
+		}
+		// The save connection can die unnoticed between two saves. Without
+		// its contents the server cannot have saved anything yet, so it is
+		// safe to ask again. An empty file has no contents to wait for.
+		if err == nil || !idle || q.Op != "save" || q.Size == 0 {
+			break
+		}
+		ch.conn = nil
+		c.close()
 	}
 	if err == nil && v.problem() == nil {
 		switch q.Op {
@@ -255,7 +285,7 @@ func (r *sshProject) call(q sshRequest, dst io.Writer, src *tree) (sshReply, err
 		}
 	}
 	if err != nil {
-		r.conn = nil
+		ch.conn = nil
 		c.close()
 		return v, c.failure(err)
 	}
@@ -280,6 +310,13 @@ func (r *sshProject) list(expanded map[string]bool) ([]entry, error) {
 		}
 	}
 	return entries, nil
+}
+
+// Report the temporary file of an upload that is still running.
+func uploading(e entry) bool {
+	id, ok := strings.CutPrefix(filepath.Base(e.name), ".quack-")
+	raw, err := hex.DecodeString(id)
+	return ok && !e.dir && err == nil && len(raw) == 12
 }
 
 // Do not reinterpret a literal backslash in a Unix filename as a separator
@@ -394,7 +431,7 @@ func (r *sshProject) search(ctx context.Context, query string, emit func(sshRepl
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	c, err := r.connect(ctx)
+	c, err := r.connect(ctx, false)
 	if err != nil {
 		return err
 	}

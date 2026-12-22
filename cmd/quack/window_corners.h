@@ -1,6 +1,6 @@
 // Only X11 needs a new shape when the window changes size. The native
 // compositors on macOS and Windows track the window bounds themselves.
-typedef struct { int width, height, radius, mask; } Corners;
+typedef struct { int width, height, radius, mask, bounding; } Corners;
 
 #ifdef _WIN32
 void setNativeCorners(SDL_Window *win, int radius);
@@ -26,7 +26,7 @@ static void updateCorners(SDL_Window *win, Corners *c, int radius, _Bool alpha) 
     int w, h;
     SDL_GetWindowSize(win, &w, &h);
     if (c->width == w && c->height == h && c->radius == radius) return;
-    *c = (Corners){w, h, radius, 0};
+    *c = (Corners){.width = w, .height = h, .radius = radius};
 
     // A window manager can enter fullscreen without changing SDL's flags.
     SDL_Rect screen;
@@ -68,9 +68,20 @@ static void updateCorners(SDL_Window *win, Corners *c, int radius, _Bool alpha) 
     rows[radius] = (XRectangle){0, radius, w, h-2*radius};
     XShapeCombineRectangles(display, window, kind, 0, 0,
                             rows, 2*radius+1, ShapeSet, YXBanded);
+    c->bounding = kind == ShapeBounding;
 #endif
 }
 #endif
+
+// On bare X11 the old rounded outline clips the visible window as it grows.
+// Drop it before the move and let updateCorners rebuild it at the actual size.
+static void prepareCornerResize(SDL_Window *win, Corners *c, int w, int h) {
+#ifdef QUACK_X11
+    if (!c->bounding || (w <= c->width && h <= c->height)) return;
+    XShapeCombineMask(x11Display(win), x11WindowID(win), ShapeBounding, 0, 0, None, ShapeSet);
+    *c = (Corners){0};
+#endif
+}
 
 static SDL_Window *createDesktopWindow(const char *title, SDL_Rect b, SDL_WindowFlags flags) {
     SDL_PropertiesID props = SDL_CreateProperties();

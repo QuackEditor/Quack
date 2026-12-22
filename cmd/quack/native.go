@@ -695,6 +695,9 @@ func (w *window) showWelcome() {
 
 func (w *window) restoreFrame(frame box) {
 	C.beginProjectX11(w.x11)
+	if w.frame != nil {
+		C.prepareCornerResize(w.handle, &w.frame.corners, C.int(frame.w), C.int(frame.h))
+	}
 	C.restoreProjectFrame(w.handle, C.SDL_Rect{x: C.int(frame.x), y: C.int(frame.y), w: C.int(frame.w), h: C.int(frame.h)})
 	if w.followMonitor {
 		w.updateDPI()

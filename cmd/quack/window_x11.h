@@ -124,6 +124,7 @@ static void restoreProjectFrame(SDL_Window *win, SDL_Rect b) {
 
 #define QUACK_XI_SCROLL 0x51455849u
 #ifdef __linux__
+#include <GL/glx.h>
 #include <X11/Xatom.h>
 #include <X11/extensions/XInput2.h>
 #include <X11/extensions/sync.h>
@@ -179,8 +180,24 @@ static void beginProjectX11(QuackX11 *s) {
     s->restoring = 1;
 }
 
+// GLX can queue a swap for the next refresh. Releasing the resize counter
+// immediately would let the compositor show the old buffer at the new origin.
+static void finishProjectSwap(void) {
+#ifdef GLX_OML_sync_control
+    Display *d = glXGetCurrentDisplay();
+    if (!d || !glXIsDirect(d, glXGetCurrentContext())) return;
+    const char *extensions = glXQueryExtensionsString(d, DefaultScreen(d));
+    if (!extensions || !SDL_strstr(extensions, "GLX_OML_sync_control")) return;
+    PFNGLXWAITFORSBCOMLPROC wait = (PFNGLXWAITFORSBCOMLPROC)
+        glXGetProcAddress((const GLubyte *)"glXWaitForSbcOML");
+    int64_t ust, msc, sbc;
+    if (wait) wait(d, glXGetCurrentDrawable(), 0, &ust, &msc, &sbc);
+#endif
+}
+
 static void presentedX11(QuackX11 *s) {
     if (!s || (!s->ack && !s->restoring)) return;
+    if (s->restoring) finishProjectSwap();
     if (s->restoring && s->ack != s->extended) advanceProjectFrame(s);
     if (s->ack) XSyncSetCounter(s->display, s->ack, s->ready);
     XFlush(s->display);

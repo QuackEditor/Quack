@@ -5,6 +5,7 @@
 
 #include <X11/Xlib.h>
 #include <X11/extensions/sync.h>
+#include <GL/glx.h>
 
 static Uint64 counters[3];
 static Uint64 serial(XSyncValue v) {
@@ -14,10 +15,26 @@ static Uint64 serial(XSyncValue v) {
 #define XSyncSetCounter(d, id, v) (counters[id] = serial(v))
 #define XFlush(d) ((void)0)
 
+// A queued GLX swap must finish while the compositor still holds the old frame.
+static int projectSwaps;
+static Bool waitForSwap(Display *d, GLXDrawable drawable, int64_t target,
+                        int64_t *ust, int64_t *msc, int64_t *sbc) {
+    assert(drawable == 7 && target == 0 && (counters[2] & 1));
+    projectSwaps++;
+    return True;
+}
+#define glXGetCurrentDisplay() ((Display *)1)
+#define glXIsDirect(d, ctx) True
+#define glXQueryExtensionsString(d, screen) "GLX_OML_sync_control"
+#define glXGetProcAddress(name) waitForSwap
+#define glXGetCurrentDrawable() 7
+
 static Uint32 buttons;
 #define SDL_GetMouseState(x, y) (*(x) = 300, *(y) = 100, buttons)
 #define SDL_GetMouseFocus() 1
 #include "../window_x11.h"
+#undef glXGetProcAddress
+#undef glXQueryExtensionsString
 
 typedef void Frame;
 typedef void QuackTouchpad;
@@ -55,12 +72,20 @@ static void testCorners(void) {
     width = 2021; height = 1191;
     updateCorners(NULL, &c, 15, 1);
     assert(c.mask && shape == ShapeInput && !reset);
+    prepareCornerResize(NULL, &c, 2400, 1300);
+    assert(!reset);
 
     // An opaque window may use a bounding shape only on bare X11.
     updateCorners(NULL, &(Corners){0}, 15, 0);
     assert(reset);
     composited = 0;
-    updateCorners(NULL, &(Corners){0}, 15, 0);
+    c = (Corners){0};
+    updateCorners(NULL, &c, 15, 0);
+    assert(shape == ShapeBounding && !reset);
+    prepareCornerResize(NULL, &c, 2400, 1300);
+    assert(shape == ShapeBounding && reset);
+    // A window manager may reject the resize and keep the original bounds.
+    updateCorners(NULL, &c, 15, 0);
     assert(shape == ShapeBounding && !reset);
 }
 
@@ -90,6 +115,10 @@ static void testProjectFrame(void) {
         assert(counters[1] == 0xffffffffu);
         assert(counters[2] == (extended ? 0x100000000ULL : 2));
     }
+#ifdef GLX_OML_sync_control
+    // Neither an ordinary redraw nor a WM-only resize should wait for GLX.
+    assert(projectSwaps == 2);
+#endif
 }
 
 static void testSDLInput(void) {

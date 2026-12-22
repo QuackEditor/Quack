@@ -27,6 +27,7 @@ type Request struct {
 	Revision           uint64            `json:",omitempty"`
 	Saved              bool              `json:",omitempty"`
 	Highlight          bool              `json:",omitempty"`
+	WatchServer        bool              `json:",omitempty"`
 	View               *TokenView        `json:",omitempty"`
 }
 
@@ -37,9 +38,24 @@ type Reply struct {
 	Edits       map[string][]TextEdit `json:",omitempty"`
 	// Reports are asynchronous and do not consume a request's reply.
 	Report    *DiagnosticReport `json:",omitempty"`
+	Server    *ServerStatus     `json:",omitempty"`
 	TokenMode string            `json:",omitempty"`
 	Colors    *TokenReport      `json:",omitempty"`
 }
+
+// Server notifications are independent of request results. A failed symbol
+// lookup, for example, does not mean the language server failed to start.
+type ServerStatus struct {
+	Group, Name, State string
+	Reason             string `json:",omitempty"`
+}
+
+const (
+	Starting = "starting"
+	Running  = "running"
+	Failed   = "failed"
+	Idle     = "idle"
+)
 
 // Semantic requests refer to a previously synchronized diagnostic revision.
 // View lines are inclusive. A nil view cancels work. Turning highlighting

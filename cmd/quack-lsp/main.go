@@ -99,6 +99,15 @@ func localTypeScript(root string) string {
 type project struct {
 	root   string
 	active *server
+	events *json.Encoder
+	status lspbridge.ServerStatus
+}
+
+func (p *project) report(state, reason string) {
+	p.status.State, p.status.Reason = state, reason
+	if p.events != nil {
+		p.events.Encode(lspbridge.Reply{Server: &p.status})
+	}
 }
 
 func (p *project) close() {
@@ -106,6 +115,27 @@ func (p *project) close() {
 		p.active.close()
 		p.active = nil
 	}
+}
+
+func (p *project) failed(err error) error {
+	reason := err.Error()
+	if s := p.active; s != nil {
+		p.close()
+		if exit := s.cmd.ProcessState; exit != nil && exit.ExitCode() > 0 {
+			reason += " · " + exit.String()
+		}
+		if p.status.State == lspbridge.Starting {
+			// Wait has finished draining the child's stderr.
+			if detail := strings.TrimSpace(string(s.stderr)); detail != "" {
+				reason += " · " + detail
+			}
+		}
+	}
+	if len(reason) > 2048 {
+		reason = reason[:2048] + "…"
+	}
+	p.report(lspbridge.Failed, reason)
+	return err
 }
 
 func (p *project) query(ctx context.Context, q lspbridge.Request) (r lspbridge.Reply, err error) {
@@ -127,14 +157,28 @@ func (p *project) query(ctx context.Context, q lspbridge.Request) (r lspbridge.R
 	}
 	starting := p.active == nil || p.active.cmd.Args[0] != command
 	if starting {
+		_, group := lspbridge.Language(q.Name)
+		name := command
+		if command == "node" {
+			name = "tsc"
+		}
+		p.status = lspbridge.ServerStatus{Group: group, Name: name}
+		p.report(lspbridge.Starting, "")
 		p.close()
 		folder := map[string]string{"uri": fileURI(p.root), "name": filepath.Base(p.root)}
 		p.active, err = startServer(command, args, folder)
 		if err != nil {
-			if command == "typescript-language-server" && errors.Is(err, exec.ErrNotFound) {
-				return r, errors.New("install TypeScript 7 in the project or add typescript-language-server to PATH")
+			if errors.Is(err, exec.ErrNotFound) {
+				switch command {
+				case "typescript-language-server":
+					err = errors.New("install TypeScript 7 in the project or add typescript-language-server to PATH")
+				case "gopls":
+					err = errors.New("gopls was not found on PATH or in Go’s bin directory")
+				default:
+					err = fmt.Errorf("%s was not found on PATH", command)
+				}
 			}
-			return r, fmt.Errorf("cannot start %s · check PATH", command)
+			return r, p.failed(err)
 		}
 	}
 	// A stalled server may block a write, even before we start waiting
@@ -144,17 +188,16 @@ func (p *project) query(ctx context.Context, q lspbridge.Request) (r lspbridge.R
 	defer stop()
 	if starting {
 		if err = p.active.initialize(ctx); err != nil {
-			p.close()
 			if command == "tsc" {
-				return r, errors.New("install typescript-language-server or TypeScript 7+")
+				err = fmt.Errorf("install typescript-language-server or TypeScript 7+ · %w", err)
 			}
-			return r, err
+			return r, p.failed(err)
 		}
+		p.report(lspbridge.Running, "")
 	}
 	uri := fileURI(filepath.Join(p.root, q.Name))
 	if err = p.active.syncWorkspace(p.root, q); err != nil {
-		p.close()
-		return r, err
+		return r, p.failed(err)
 	}
 	if q.Action == lspbridge.Diagnostics {
 		p.active.diagnosticURI = uri
@@ -181,8 +224,11 @@ func (p *project) query(ctx context.Context, q lspbridge.Request) (r lspbridge.R
 	}
 	result, err := p.active.lookup(ctx, "textDocument/"+q.Action, params, starting && language == "rust" && q.Action != lspbridge.Rename)
 	if err != nil {
-		p.close()
-		return r, err
+		var rpcErr *responseError
+		if errors.As(err, &rpcErr) {
+			return r, err
+		}
+		return r, p.failed(err)
 	}
 	switch q.Action {
 	case lspbridge.Hover:
@@ -221,9 +267,10 @@ func (p *project) serve(in io.Reader, out io.Writer, idle time.Duration) {
 	timer := time.NewTimer(idle)
 	defer func() { timer.Stop() }()
 	for {
-		var changed, refresh, colorRefresh <-chan struct{}
+		var changed, refresh, colorRefresh, disconnected <-chan struct{}
 		var colors <-chan tokenResult
 		if p.active != nil {
+			disconnected = p.active.disconnected
 			changed, refresh = p.active.diagnostics.changed, p.active.diagnostics.refresh
 			colors, colorRefresh = p.active.tokens.result, p.active.tokens.refresh
 		}
@@ -231,7 +278,12 @@ func (p *project) serve(in io.Reader, out io.Writer, idle time.Duration) {
 		case <-ctx.Done():
 			return
 		case <-timer.C:
+			if p.active != nil {
+				p.report(lspbridge.Idle, "")
+			}
 			return
+		case <-disconnected:
+			p.failed(errors.New("Language server disconnected unexpectedly"))
 		case result := <-colors:
 			t := &p.active.tokens
 			t.stop()
@@ -277,6 +329,10 @@ func (p *project) serve(in io.Reader, out io.Writer, idle time.Duration) {
 				if q.Action != lspbridge.Diagnostics && enc.Encode(lspbridge.Reply{Colors: &lspbridge.TokenReport{ID: t.id, Retry: true}}) != nil {
 					return
 				}
+			}
+			// Older editors expect exactly one reply per request.
+			if q.WatchServer {
+				p.events = enc
 			}
 			r, err := p.query(ctx, q)
 			if err != nil {

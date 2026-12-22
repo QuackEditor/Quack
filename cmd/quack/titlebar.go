@@ -274,6 +274,11 @@ func (a *app) drawButtonHint() {
 		label, shortcut = "Keyboard mode · "+a.prefs.KeyboardMode, "Ctrl+Shift+M"
 		button = a.status.keyboard
 		y = button.y - 34
+	case a.hoverStatusButton(a.status.server):
+		button = a.status.server
+		if s := a.currentServer(); s != nil {
+			label = s.Name + " · " + s.State
+		}
 	case a.hoverStatusButton(a.status.branch):
 		label = "Show Git history"
 		if a.history != nil {
@@ -306,6 +311,10 @@ func (a *app) drawButtonHint() {
 	}
 	if commit != nil {
 		a.historyHint(commit)
+		return
+	}
+	if button.w > 0 && button == a.status.server {
+		a.drawServerHint(button, label)
 		return
 	}
 	shortcut = profileShortcut(a.prefs.KeyboardMode, shortcut)

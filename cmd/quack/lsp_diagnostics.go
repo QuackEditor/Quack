@@ -48,6 +48,15 @@ type diagnosticSpan struct {
 // work behind a slow server or wake an idle helper for an unchanged tab.
 func (a *app) tickDiagnostics(now time.Time) {
 	c := a.lsp
+	if c != nil {
+		if status := c.latest.Load(); status != c.status {
+			c.status = status
+			if status != nil && status.State == lspbridge.Failed {
+				a.clearSemantic()
+			}
+			a.paint = true
+		}
+	}
 	if !a.lspAvailable() || a.doc().root.len() > lspbridge.MaxDocument {
 		if c != nil && c.diagnostics.doc != nil {
 			a.clearSemantic()

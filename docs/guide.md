@@ -368,6 +368,8 @@ For TypeScript 7 or later, Quack uses Node.js to run the project's own `node_mod
 
 Open a trusted local project folder, then choose **Enable LSP** in Settings or the command palette (`Ctrl+Shift+P`). While enabled, Quack automatically starts the helper and the language server when you open a supported file. Allow time for the server to index the project.
 
+The status bar shows the server beside the language name. **Starting…** means Quack is waiting for the server to initialize. A blue underline means it’s running. Hover over **Failed** to see why, then click to retry. After five minutes without a request, the server goes **Idle**. Click to start it again or keep editing to start it automatically.
+
 **Semantic Highlighting** is on by default when LSP is enabled. Quack draws built-in colors immediately, then uses the server to refine the colors of types and function or method calls. In `array.map(light)`, `light` keeps its normal identifier color. In `light(color)`, it gets the function color. Function declarations keep their built-in highlighting.
 
 Quack asks for visible lines after you pause. For servers that only color whole files, such as clangd, it reuses results while scrolling and requests incremental updates when available. If a file repeatedly takes too long to color, Quack refreshes it on save until the server responds quickly again. Files without server support keep their built-in highlighting.
@@ -442,7 +444,7 @@ Click **Wrap** to toggle [word wrap](#word-wrap). Click the file path to copy it
 
 When Git is installed, Quack shows the current branch and the file's Git status, including staged and partly staged changes. The file tree and tabs mark modified files with **M**, untracked files with **U**, added files with **A**, renames with **R**, copies with **C**, deletions with **D** and conflicts with **!**. A colored dot on a folder summarizes changes inside it, including deleted paths. The file tree shows ignored files and folders in muted grey and other untracked entries in green. Tracked files keep their normal Git colors even when they match an ignore rule.
 
-Click the **branch name** to browse [Git history](#browse-git-history). Click the **diff icon and file count beside it** or press **Ctrl+Shift+G** to open [Git Changes](#stage-and-commit-changes). The count includes each changed file once. Use **↑** and **↓** to preview files and **Enter** to focus the preview. Click the icon again or press **Esc** in the tree to restore the previous folders and scroll position.
+Click the **branch name** to browse [Git history](#browse-git-history). Click the **diff icon and file count beside it** or press **Ctrl+Shift+G** to open [Git Changes](#stage-and-commit-changes). A blue underline marks the active view. The count includes each changed file once. Use **↑** and **↓** to preview files and **Enter** to focus the preview. Click the icon again or press **Esc** in the tree to restore the previous folders and scroll position.
 
 **F8** and **Shift+F8** visit the next and previous changed files with the filter on or off. In Git Changes they visit both sections, including deleted files. In the normal tree they skip missing files. Use **F7** and **Shift+F7** to step through changes within a file.
 

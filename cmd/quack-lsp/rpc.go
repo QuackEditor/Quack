@@ -62,6 +62,7 @@ func readMessage(r *bufio.Reader) (message, error) {
 // The reader also drains notifications and answers server requests.
 type server struct {
 	cmd            *exec.Cmd
+	stderr         startupLog
 	in             io.WriteCloser
 	write          sync.Mutex
 	pendingMu      sync.Mutex
@@ -80,6 +81,14 @@ type server struct {
 	tokens         tokenSession
 }
 
+// Keep a bounded excerpt for startup errors while always draining the pipe.
+type startupLog []byte
+
+func (log *startupLog) Write(data []byte) (int, error) {
+	*log = append(*log, data[:min(len(data), 1024-len(*log))]...)
+	return len(data), nil
+}
+
 func startServer(name string, args []string, folder map[string]string) (*server, error) {
 	cmd := serverCommand(name, args)
 	configure(cmd)
@@ -92,10 +101,12 @@ func startServer(name string, args []string, folder map[string]string) (*server,
 		in.Close()
 		return nil, err
 	}
+	s := &server{cmd: cmd, in: in, folder: folder, pending: make(map[int]chan message), disconnected: make(chan struct{}), done: make(chan struct{})}
+	cmd.Stderr = &s.stderr
+	cmd.WaitDelay = time.Second
 	if err = cmd.Start(); err != nil {
 		return nil, err
 	}
-	s := &server{cmd: cmd, in: in, folder: folder, pending: make(map[int]chan message), disconnected: make(chan struct{}), done: make(chan struct{})}
 	s.tokens.refresh = make(chan struct{}, 1)
 	s.diagnostics.changed = make(chan struct{}, 1)
 	s.diagnostics.refresh = make(chan struct{}, 1)

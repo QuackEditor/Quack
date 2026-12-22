@@ -33,6 +33,8 @@ type lspClient struct {
 	colors      chan *lspbridge.TokenReport
 	semantic    *semanticState
 	tokenID     atomic.Uint64
+	latest      atomic.Pointer[lspbridge.ServerStatus]
+	status      *lspbridge.ServerStatus // last state consumed by the UI
 }
 
 func (a *app) stopLSP() {
@@ -93,6 +95,7 @@ func (c *lspClient) start(dir string) error {
 	c.replies = make(chan lspbridge.Reply, 1)
 	go func() {
 		c.receive(out)
+		c.helperClosed()
 		c.stop()
 		cmd.Wait()
 		out.Close()
@@ -109,6 +112,10 @@ func (c *lspClient) receive(out io.Reader) {
 		var r lspbridge.Reply
 		if dec.Decode(&r) != nil {
 			return
+		}
+		if r.Server != nil {
+			c.latest.Store(r.Server)
+			continue
 		}
 		if r.Colors != nil {
 			if r.Colors.ID != c.tokenID.Load() {
@@ -159,6 +166,7 @@ func (c *lspClient) exchange(ctx context.Context, dir string, q lspbridge.Reques
 			err = ctx.Err()
 		}
 		if err != nil {
+			c.helperError(q.Name, err)
 			c.stop()
 		}
 	}()
@@ -167,6 +175,7 @@ func (c *lspClient) exchange(ctx context.Context, dir string, q lspbridge.Reques
 			return
 		}
 	}
+	q.WatchServer = true
 	if err = c.input.Encode(q); err != nil {
 		return
 	}

@@ -19,6 +19,7 @@ type macroStep struct {
 	Text          string
 	Left, Right   int
 	Rows, Columns int
+	Selection     int `json:",omitempty"`
 }
 type macroState struct {
 	recording *document
@@ -63,10 +64,12 @@ func (a *app) captureMacro() func() {
 			return
 		}
 		if len(m.steps) > n {
-			// Pair insertion can leave the cursor inside the inserted text.
+			// Store both endpoints relative to the edit, even when a
+			// command leaves the replacement selected.
 			step := &m.steps[len(m.steps)-1]
-			if step.Kind == "edit" && d.main().empty() {
-				step.Columns = step.Columns - d.main().Head
+			if step.Kind == "edit" {
+				step.Columns -= d.main().Head
+				step.Selection = d.main().Anchor - d.main().Head
 			}
 			return
 		}
@@ -173,8 +176,9 @@ func (a *app) advanceMacro() {
 				d.undo[len(d.undo)-1] = m.start
 				m.changed = true
 			}
-			if step.Columns > 0 {
-				d.set(point(d.boundary(max(lo, d.main().Head-step.Columns))))
+			if step.Columns != 0 || step.Selection != 0 {
+				head := d.boundary(max(lo, d.main().Head-step.Columns))
+				d.set(cursor{d.boundary(head + step.Selection), head})
 			}
 		}
 	}

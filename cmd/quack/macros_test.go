@@ -56,3 +56,22 @@ func TestMacroRecordReplay(t *testing.T) {
 		t.Fatal("partial undo")
 	}
 }
+
+func TestMacroRetainsSelection(t *testing.T) {
+	for _, sel := range []cursor{{6, 11}, {11, 6}} {
+		a := previewApp(t)
+		a.open("a.go")
+		d := a.doc()
+		d.set(sel)
+		a.recordMacro()
+		finish := a.captureMacro()
+		must(t, d.lineCommand(uppercase))
+		finish()
+		a.stopMacro()
+		d.set(cursor{0, 5})
+		a.playMacro(a.macros.steps)
+		if got := d.main(); got != (cursor{sel.Anchor - 6, sel.Head - 6}) {
+			t.Fatal("expected selection relative to the replayed edit", got, a.macros.steps)
+		}
+	}
+}

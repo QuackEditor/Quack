@@ -544,3 +544,21 @@ func TestProfilePaletteDisplaced(t *testing.T) {
 		t.Fatal("palette remained open")
 	}
 }
+
+func TestVimEmptyInnerObjectAndReadOnlyOpen(t *testing.T) {
+	for _, pair := range []string{"()", "\"\""} {
+		a := keyApp(t, vimMode, pair)
+		typeKeys(a, "vi"+pair[:1])
+		if a.doc().main() != point(1) {
+			t.Fatal("selected delimiters", pair, a.doc().main())
+		}
+		typeKeys(a, "cx")
+		checkText(t, a, pair[:1]+"x"+pair[1:])
+	}
+	a := keyApp(t, vimMode, "read only")
+	a.doc().readOnly = true
+	typeKeys(a, "O")
+	if a.doc().main() != point(0) || a.keys.vim.mode != normal {
+		t.Fatal("opened a line in a read-only document", a.doc().main())
+	}
+}

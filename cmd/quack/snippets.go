@@ -87,7 +87,7 @@ func (a *app) insertSnippet() {
 }
 
 type placeholder struct {
-	number int
+	number, order int
 	cursor
 }
 type snippetSession struct {
@@ -124,7 +124,7 @@ func (a *app) expandSnippet(template string) {
 		if p[4] >= 0 {
 			b.WriteString(template[p[4]:p[5]])
 		}
-		fields = append(fields, placeholder{number, cursor{lo, at + b.Len()}})
+		fields = append(fields, placeholder{number, len(fields), cursor{lo, at + b.Len()}})
 		last = p[1]
 	}
 	b.WriteString(template[last:])
@@ -166,7 +166,9 @@ func (s *snippetSession) update(ops []change) bool {
 	s.fields[s.index].Head += delta
 	for i := range s.fields {
 		other := &s.fields[i]
-		if i != s.index && (other.Anchor > f.Anchor || other.Anchor == f.Anchor && i > s.index) {
+		// Adjacent empty fields can share an offset. Tab order need not
+		// match the order in which the placeholders occur in the template.
+		if other.order > f.order {
 			other.Anchor += delta
 			other.Head += delta
 		}

@@ -47,3 +47,16 @@ func TestSnippetStops(t *testing.T) {
 		}
 	}
 }
+
+func TestAdjacentSnippetFields(t *testing.T) {
+	for template, want := range map[string]int{"$0$1": 0, "$1$0": 1, "$0${1:old}": 0} {
+		a := previewApp(t)
+		a.open("a.go")
+		a.expandSnippet(template)
+		a.typed("x")
+		press(a, "Tab", 0)
+		if a.doc().main() != point(want) || a.doc().snippet != nil {
+			t.Fatal(template, a.doc().main())
+		}
+	}
+}

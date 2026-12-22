@@ -366,6 +366,9 @@ func (a *app) vimText(key string) {
 }
 
 func (v *vimState) beginInsert(d *document, key string) {
+	if d.readOnly {
+		return
+	}
 	v.mode, v.selection = insert, nil
 	t := d.root
 	var ops []change
@@ -411,6 +414,11 @@ func (v *vimState) move(d *document, c vimCommand) {
 	for i, cur := range cs {
 		if v.mode >= visual && len(c.motion) == 2 && (c.motion[0] == 'i' || c.motion[0] == 'a') {
 			if r, ok := c.textObject(d.root, cur.Head); ok {
+				// An empty inner object has no inclusive last character.
+				if r.empty() {
+					cs[i], d.carets[i] = r, r
+					continue
+				}
 				cs[i] = cursor{r.lo(), d.root.prev(r.hi())}
 			}
 		} else if p, ok := c.move(d, cur.Head); ok {
@@ -420,24 +428,24 @@ func (v *vimState) move(d *document, c vimCommand) {
 				cs[i] = point(p)
 			}
 		}
-	}
-	if v.mode >= visual {
-		v.showSelection(d)
+		if v.mode >= visual {
+			d.carets[i] = v.visualRange(d.root, cs[i])
+		}
 	}
 }
 
 func (v *vimState) showSelection(d *document) {
-	t := d.root
 	for i, c := range v.selection {
-		lo, hi := c.lo(), t.next(c.hi())
-		if v.mode == visualLine {
-			lo, hi = t.start(t.prefix(c.lo()).lines), t.start(t.prefix(c.hi()).lines+1)
-		}
-		if c.Head < c.Anchor {
-			lo, hi = hi, lo
-		}
-		d.carets[i] = cursor{lo, hi}
+		d.carets[i] = v.visualRange(d.root, c)
 	}
+}
+
+func (v *vimState) visualRange(t *tree, c cursor) cursor {
+	lo, hi := c.lo(), t.next(c.hi())
+	if v.mode == visualLine {
+		lo, hi = t.start(t.prefix(c.lo()).lines), t.start(t.prefix(c.hi()).lines+1)
+	}
+	return oriented(c, lo, hi)
 }
 
 func (a *app) vimOperator(d *document, c vimCommand) {

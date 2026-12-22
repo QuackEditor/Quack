@@ -630,3 +630,31 @@ func TestHoverCopyFeedback(t *testing.T) {
 		t.Fatal("feedback should expire without clearing selection or dismissing the hover")
 	}
 }
+
+func TestLSPDefinitionDuringIndex(t *testing.T) {
+	a := previewApp(t)
+	a.prefs.Minimap = false
+	a.open("a.go")
+	must(t, os.WriteFile(filepath.Join(a.root, "large.go"), []byte(strings.Repeat("rows\n", 100000)), 0600))
+	a.lspLocations(lspbridge.Definition, []lspbridge.Location{{Name: "large.go", Line: 99000, Character: 2}})
+	if a.target == nil {
+		t.Fatal("did not wait for the index", a.notice)
+	}
+	d := a.doc()
+	res := <-d.src.indexResults()
+	d.src.ready <- res
+	a.tick()
+	if a.activeName() != "large.go" || a.doc().main() != point(99000*5+2) {
+		t.Fatal(a.activeName(), a.doc().main(), a.notice)
+	}
+}
+
+func TestRenameSymbolKeyWithoutLSP(t *testing.T) {
+	a := previewApp(t)
+	a.open("a.go")
+	a.focus = "code"
+	press(a, "F2", ctrl)
+	if a.naming != nil {
+		t.Fatal("renamed the file instead of the symbol")
+	}
+}

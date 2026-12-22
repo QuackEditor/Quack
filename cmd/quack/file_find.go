@@ -186,12 +186,17 @@ func (a *app) selectOccurrence(skip bool) {
 	d := a.doc()
 	c := d.main()
 	if !skip && (c.empty() || d.root.len() <= 1<<20 && !a.options.WholeWord && !a.options.IgnoreCase) {
+		count := len(d.carets)
 		d.rememberSelection()
-		if err := d.nextOccurrence(); err != nil {
+		err := d.nextOccurrence()
+		if err != nil {
 			a.notify(iconWarning, err.Error())
 		}
-		a.reveal()
-		return
+		if c.empty() || err != nil || len(d.carets) > count {
+			a.reveal()
+			return
+		}
+		// The nearest match is already selected. Look for a free one below.
 	}
 	if c.empty() {
 		if a.prefs.customKeys() {

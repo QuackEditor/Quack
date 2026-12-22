@@ -160,3 +160,23 @@ func TestRemoveLatestAfterTyping(t *testing.T) {
 		t.Fatal(a.doc().carets)
 	}
 }
+
+func TestIndentDuringIndex(t *testing.T) {
+	text := strings.Repeat("rows\n", initialPages*pageSize/5+1024) + "last"
+	d, err := loadDoc(fixture(t, "large.go", text))
+	must(t, err)
+	defer d.close()
+	rows := strings.Count(text, "\n") + 1
+	for _, comment := range []bool{false, true} {
+		prefix := d.indent.unit()
+		if comment {
+			prefix, _ = d.commentMarkers()
+		}
+		d.set(cursor{0, d.root.len()})
+		must(t, d.lineEdit(false, comment))
+		if got := strings.Count("\n"+contents(d.root), "\n"+prefix); got != rows {
+			t.Fatalf("%q on %d of %d lines", prefix, got, rows)
+		}
+		d.history(false)
+	}
+}

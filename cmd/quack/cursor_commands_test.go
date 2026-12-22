@@ -85,3 +85,28 @@ func TestVerticalCursorsAndDistributedPaste(t *testing.T) {
 		t.Fatal("swap")
 	}
 }
+
+func TestDeleteAtFileEdgeKeepsCursors(t *testing.T) {
+	a := previewApp(t)
+	a.open("a.go")
+	d := a.doc()
+	for _, key := range []string{"Backspace", "Delete"} {
+		d.root = tiny("abc\ndef")
+		want, text := []cursor{point(0), point(3)}, "abcdef"
+		d.carets = []cursor{point(0), point(4)}
+		if key == "Delete" {
+			d.carets = []cursor{point(3), point(7)}
+			want = []cursor{point(3), point(6)}
+		}
+		press(a, key, 0)
+		if contents(d.root) != text || !reflect.DeepEqual(d.carets, want) {
+			t.Fatalf("%s: %q %v", key, contents(d.root), d.carets)
+		}
+	}
+	d.set(point(0))
+	undo := len(d.undo)
+	press(a, "Backspace", 0)
+	if len(d.undo) != undo {
+		t.Fatal("deleting nothing added an undo step")
+	}
+}

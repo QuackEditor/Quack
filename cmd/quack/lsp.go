@@ -406,7 +406,12 @@ func (a *app) lspLocations(method string, defs []lspbridge.Location) {
 		if d == nil || loc.Name != a.activeName() || d.binary() {
 			return
 		}
-		at, ok := lspOffset(d.root, lspbridge.Position{Line: loc.Line, Character: loc.Character})
+		p := lspbridge.Position{Line: loc.Line, Character: loc.Character}
+		at, ok := lspOffset(d.root, p)
+		if !ok && d.src != nil && d.src.ready != nil && p.Line >= d.root.lines()-1 {
+			a.goTo(jumpTarget{line: p.Line + 1, column: 1, symbol: &p}, from)
+			return
+		}
 		if !ok {
 			a.message("Invalid symbol position")
 			return

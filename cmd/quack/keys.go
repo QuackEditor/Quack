@@ -582,7 +582,7 @@ func (a *app) shortcutAction(e event) {
 		a.historyKey(e)
 		return
 	}
-	if k == "F2" {
+	if k == "F2" && !e.ctrl {
 		if a.revision != nil && (d == nil || d.readOnly) {
 			return
 		}

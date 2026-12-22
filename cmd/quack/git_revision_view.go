@@ -198,7 +198,7 @@ func (a *app) revisionPress(e event) bool {
 	if h == nil {
 		row := a.editorList().index(e.y)
 		if a.handlers == &wrappedEditor {
-			return a.wrapGrid().segment(row, a.wrapSide()).t == nil
+			return !a.wrapGrid().segment(row, a.wrapSide()).valid
 		}
 		return a.viewRow(a.sourceLine(row)) != row
 	}

@@ -71,7 +71,7 @@ func (a *app) pickGitLine(e event, p *revisionPreview) bool {
 		return false
 	}
 	visual := a.editorList().index(e.y)
-	if a.handlers == &wrappedEditor && a.wrapGrid().segment(visual, a.wrapSide()).t == nil {
+	if a.handlers == &wrappedEditor && !a.wrapGrid().segment(visual, a.wrapSide()).valid {
 		return true
 	}
 	row := a.baseRow(visual)

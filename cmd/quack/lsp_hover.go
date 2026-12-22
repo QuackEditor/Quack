@@ -254,7 +254,9 @@ func (a *app) hoverDiagnostics(symbol box) {
 	h.refresh = false
 	h.anchor, h.issues = symbol, nil
 	x, y := a.mx, a.my
-	line := a.sourceLine(a.editorList().index(y))
+	list := a.editorList()
+	visual := list.index(y)
+	line := a.sourceLine(visual)
 	row := a.lsp.diagnostics.rows[line]
 	if row != nil && a.editorRegion(x, y) == editorText {
 		lens := row.lens.has(x, y)
@@ -263,6 +265,20 @@ func (a *app) hoverDiagnostics(symbol box) {
 		}
 		for _, span := range row.spans {
 			b := span.hit
+			if a.handlers == &wrappedEditor {
+				s := a.wrapGrid().segment(visual, a.wrapSide())
+				if !s.valid || s.virtual {
+					continue
+				}
+				left := a.codeX() + s.indent*a.cw
+				origin := left + s.cells(s.left)*a.cw
+				start := max(left, origin+span.start*a.cw)
+				end := min(left+s.cells(s.to)*a.cw, origin+span.end*a.cw)
+				if start >= end && !lens {
+					continue
+				}
+				b = box{start, list.origin() + visual*a.lh, end - start, a.lh}
+			}
 			if lens || b.has(x, y) || symbol.w > 0 && b.y == symbol.y && b.x < symbol.x+symbol.w && b.x+b.w > symbol.x {
 				if len(h.issues) == 0 || h.issues[len(h.issues)-1] != span.item {
 					h.issues = append(h.issues, span.item)

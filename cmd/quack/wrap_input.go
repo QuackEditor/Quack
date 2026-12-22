@@ -6,11 +6,13 @@ import "time"
 // the old selection until the exact destination is available. Replacing the
 // tree, changing tabs or moving again invalidates the request.
 type wrapRequest struct {
-	doc     *document
-	version uint64
-	at      int
-	jump    *jumpTarget
-	key     *event
+	doc      *document
+	version  uint64
+	at       int
+	jump     *jumpTarget
+	key      *event
+	restore  bool
+	fraction position
 }
 
 func (a *app) deferWrap(at int, jump *jumpTarget, key *event) bool {
@@ -20,7 +22,7 @@ func (a *app) deferWrap(at int, jump *jumpTarget, key *event) bool {
 			return false
 		}
 	}
-	a.wrapWork = &wrapRequest{d, d.version, at, jump, key}
+	a.wrapWork = &wrapRequest{doc: d, version: d.version, at: at, jump: jump, key: key}
 	return true
 }
 
@@ -50,6 +52,11 @@ func (a *app) advanceWrap() {
 	}
 	a.wrapWork = nil
 	switch {
+	case q.restore:
+		row, _ := a.wrapPosition(w, q.at)
+		w.saved = *a.plainEditorList().pos
+		w.pos = position(row) + q.fraction
+		a.paint = true
 	case q.jump != nil:
 		a.land(*q.jump)
 	case q.key != nil:
@@ -146,12 +153,20 @@ func (a *app) moveWrapped(cs []cursor, key string, n int, extend bool) {
 			w.extend(base, sub+n+1)
 		}
 		s := w.segment(row, side)
-		if s.t == nil {
+		if !s.valid {
 			continue
 		}
 		switch key {
 		case "Home":
 			at = s.from
+			if s.sub == 0 {
+				for at < s.to && at < s.left+4096 && (s.t.at(at) == ' ' || s.t.at(at) == '\t') {
+					at++
+				}
+				if at == c.Head {
+					at = s.from
+				}
+			}
 		case "End":
 			at = s.to
 		default:
@@ -166,7 +181,7 @@ func (a *app) moveWrapped(cs []cursor, key string, n int, extend bool) {
 			}
 			for next >= 0 && next < w.index.view(count) {
 				dst := w.segment(next, side)
-				if dst.t != nil && !dst.virtual {
+				if dst.valid && !dst.virtual {
 					s = dst
 					break
 				}
@@ -198,7 +213,7 @@ func (a *app) wrappedAt(x, y int) int {
 	seg, col := a.wrappedHit(x, y)
 	w := a.wrapGrid()
 	w.goals = nil
-	if seg.t == nil || seg.virtual {
+	if !seg.valid || seg.virtual {
 		return a.doc().root.start(a.plainSourceLine(seg.base))
 	}
 	at := seg.hit(col)
@@ -208,7 +223,7 @@ func (a *app) wrappedAt(x, y int) int {
 func (a *app) sourceColumnAt(x, y int) int {
 	if a.handlers == &wrappedEditor {
 		s, col := a.wrappedHit(x, y)
-		if s.t != nil && !s.virtual {
+		if s.valid && !s.virtual {
 			return s.column(col)
 		}
 	}
@@ -221,7 +236,7 @@ func (a *app) wrappedTextLineAt(x, y int) (int, int, bool) {
 	s := a.wrappedEditorList()
 	row := s.index(y)
 	seg := a.wrapGrid().segment(row, a.wrapSide())
-	return seg.line, s.origin() + row*a.lh, y >= s.origin() && row < s.count && seg.t != nil && !seg.virtual
+	return seg.line, s.origin() + row*a.lh, y >= s.origin() && row < s.count && seg.valid && !seg.virtual
 }
 func (a *app) wrappedSelectionAt(x, y int) cursor {
 	left := a.codeX()
@@ -245,7 +260,7 @@ func (a *app) wrappedDragSpan(list scrollList, x, y int) cursor {
 		return a.plainDragSpan(list, x, y)
 	}
 	s, col := a.wrappedHit(x-a.cw/2, y)
-	if s.t == nil || s.virtual || s.from == s.to {
+	if !s.valid || s.virtual || s.from == s.to {
 		return point(a.wrappedAt(x, y))
 	}
 	t := s.t

@@ -46,7 +46,7 @@ func (a *app) wrappedDrawCodePane(list scrollList, d *document, edge, right int)
 		y := origin + row*a.lh
 		baseline := y + (a.lh+a.Font)/2 - 2
 		a.clip = pane
-		if s.t == nil {
+		if !s.valid {
 			if p != nil {
 				a.drawRevisionGap(p, s.base, y, baseline, pane, x0, scrollShift{})
 			} else if w.open != nil {
@@ -182,7 +182,12 @@ func (a *app) wrappedDrawCodePane(list scrollList, d *document, edge, right int)
 			d.syntax.remember(line+1, next)
 		}
 		if issues != nil {
-			a.drawDiagnostics(issues, line, x-shift*a.cw, right, y, s.cells(s.end)+shift)
+			endX := right
+			if s.to < s.end {
+				endX = min(right, x+width*a.cw)
+			}
+			a.clip.w = max(0, endX-x)
+			a.drawDiagnostics(issues, line, x-shift*a.cw, endX, y, s.cells(s.end)+shift)
 		}
 		a.clip = pane
 		if active && a.focus == "code" && a.caretFocused() {

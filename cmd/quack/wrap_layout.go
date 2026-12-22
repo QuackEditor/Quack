@@ -18,6 +18,7 @@ type wrapLayout struct {
 	measured   []wrapRange
 	previous   map[int]bool
 	goals      []wrapGoal
+	focus      int
 }
 
 type wrapRange struct{ lo, hi int }
@@ -57,7 +58,28 @@ func (a *app) wrapGrid() *wrapLayout {
 		pane(0, d, a.editorRight()-a.Width)
 	}
 	if *ref == nil || (*ref).wrapKey != k {
-		*ref = &wrapLayout{wrapKey: k, saved: -1}
+		old := *ref
+		w := &wrapLayout{wrapKey: k, saved: -1}
+		*ref = w
+		if old != nil && old.roots == k.roots && old.alignment == k.alignment && old.open == k.open && old.split == k.split {
+			// Pin the first visible byte during a resize, including the fractional
+			// row offset. Invalidated layouts in other tabs stay untouched.
+			side := a.wrapSide()
+			anchor := old.segment(int(old.pos), side)
+			if anchor.valid && !anchor.virtual {
+				row, ready := a.wrapPosition(w, anchor.from)
+				if ready {
+					w.saved = old.saved
+					w.pos = position(row) + old.pos - position(int(old.pos))
+				} else if a.wrapWork == nil {
+					a.wrapWork = &wrapRequest{doc: d, version: d.version, at: anchor.from, restore: true, fraction: old.pos - position(int(old.pos))}
+				}
+			}
+		}
+	}
+	if (*ref).focus != a.wrapSide() {
+		(*ref).focus = a.wrapSide()
+		(*ref).previous, (*ref).goals = nil, nil
 	}
 	return *ref
 }
@@ -65,9 +87,9 @@ func (a *app) wrapGrid() *wrapLayout {
 // A source can be an ordinary row, a virtual row of removed/added text,
 // or an alignment gap (nil tree). Only ordinary rows are editable.
 type wrapSource struct {
-	t       *tree
-	line    int
-	virtual bool
+	t              *tree
+	line           int
+	virtual, valid bool
 }
 
 func (k *wrapKey) source(base, side int) wrapSource {
@@ -91,7 +113,7 @@ func (k *wrapKey) source(base, side int) wrapSource {
 		}
 		if base > header {
 			if base <= header+extra {
-				return wrapSource{k.roots[1], start + base - header - 1, true}
+				return wrapSource{k.roots[1], start + base - header - 1, true, true}
 			}
 			line -= extra + 1
 		}
@@ -99,7 +121,7 @@ func (k *wrapKey) source(base, side int) wrapSource {
 	if line < 0 || line >= k.roots[side].lines() {
 		return wrapSource{}
 	}
-	return wrapSource{k.roots[side], line, false}
+	return wrapSource{k.roots[side], line, false, true}
 }
 
 func (w *wrapLayout) measure(base int) {
@@ -221,7 +243,7 @@ type wrapSegment struct {
 func (w *wrapLayout) segment(row, side int) wrapSegment {
 	base, sub := w.index.source(row)
 	s := wrapSegment{wrapSource: w.source(base, side), base: base, sub: sub, size: w.rules[side].tab}
-	if s.t == nil {
+	if !s.valid {
 		return s
 	}
 	s.left, s.end = s.t.start(s.line), s.t.end(s.line)
@@ -235,7 +257,7 @@ func (w *wrapLayout) segment(row, side int) wrapSegment {
 	} else if sub == 0 {
 		return s
 	}
-	s.t = nil // padding beside a taller row in the other pane
+	s.t, s.valid = nil, false // padding beside a taller row in the other pane
 	return s
 }
 

@@ -134,6 +134,26 @@ func indexVersion(ctx context.Context, root, path string) (syncFile, error) {
 	}
 	return entries[path][0].read(ctx, root)
 }
+
+func checkStashFiles(ctx context.Context, r *syncRecord) error {
+	for _, v := range r.Items {
+		current, err := diskVersion(r.Root, v.Path)
+		if err != nil || !current.same(v.Disk) {
+			return fmt.Errorf("File changed before stash · %s", v.Path)
+		}
+		current, err = indexVersion(ctx, r.Root, v.Path)
+		if err != nil || !current.same(v.Index) {
+			return fmt.Errorf("Index changed before stash · %s", v.Path)
+		}
+	}
+	return nil
+}
+
+func stashTip(ctx context.Context, root string) (string, error) {
+	// No output means there has never been a stash. A read error is distinct.
+	return gitRun(ctx, root, "", "for-each-ref", "--format=%(objectname)", "refs/stash")
+}
+
 func stashBeforePull(ctx context.Context, s syncSnapshot, r *syncRecord, p pullPlan) error {
 	items := map[string]restoreItem{}
 	for _, v := range r.Items {
@@ -189,10 +209,6 @@ func stashBeforePull(ctx context.Context, s syncSnapshot, r *syncRecord, p pullP
 		}
 		r.Items = append(r.Items, item)
 	}
-	r.Phase = "stashing"
-	if err := r.save(); err != nil {
-		return err
-	}
 	if len(paths) > 0 {
 		var input strings.Builder
 		args := []string{"stash", "push"}
@@ -213,10 +229,8 @@ func stashBeforePull(ctx context.Context, s syncSnapshot, r *syncRecord, p pullP
 				input.WriteByte(0)
 			}
 		}
-		old, _ := gitRun(ctx, s.Root, "", "rev-parse", "--verify", "refs/stash")
-		label := fmt.Sprintf("Quack Pull %d", time.Now().UnixNano())
-		r.Note = label
-		if e := r.save(); e != nil {
+		old, e := stashTip(ctx, s.Root)
+		if e != nil {
 			return e
 		}
 		latest, e := planPull(ctx, s, p.drafts)
@@ -226,26 +240,29 @@ func stashBeforePull(ctx context.Context, s syncSnapshot, r *syncRecord, p pullP
 		if !slices.Equal(latest.tracked, p.tracked) || !slices.Equal(latest.untracked, p.untracked) {
 			return errors.New("Paths changed before stashing · review again")
 		}
-		for _, v := range r.Items {
-			current, e := diskVersion(s.Root, v.Path)
-			if e != nil || !current.same(v.Disk) {
-				return fmt.Errorf("File changed before stash · %s", v.Path)
-			}
-			current, e = indexVersion(ctx, s.Root, v.Path)
-			if e != nil || !current.same(v.Index) {
-				return fmt.Errorf("Index changed before stash · %s", v.Path)
-			}
-		}
-		_, e = gitRun(ctx, s.Root, input.String(), append(args, "--message", label)...)
-		if e != nil {
+		r.Phase = "stashing"
+		r.Note = fmt.Sprintf("Quack Pull %d", time.Now().UnixNano())
+		if e := r.save(); e != nil {
 			return e
 		}
-		id, e := gitRun(ctx, s.Root, "", "rev-parse", "--verify", "refs/stash")
-		if e != nil || id == old {
-			return errors.New("Could not verify stash · inspect local changes")
+		if e := checkStashFiles(ctx, r); e != nil {
+			return errors.Join(e, r.clear())
+		}
+		_, e = gitRun(ctx, s.Root, input.String(), append(args, "--message", r.Note)...)
+		id, readErr := stashTip(ctx, s.Root)
+		if e != nil || readErr != nil || id == "" || id == old {
+			if e == nil {
+				e = errors.New("Could not verify stash · inspect local changes")
+			}
+			// Git can fail after creating a stash or changing files. Only
+			// drop the backup when all original versions are still in place.
+			if readErr == nil && id == old && checkStashFiles(ctx, r) == nil {
+				return errors.Join(e, r.clear())
+			}
+			return e
 		}
 		msg, e := gitRun(ctx, s.Root, "", "show", "-s", "--format=%s", id)
-		if e != nil || !strings.HasSuffix(msg, label) {
+		if e != nil || !strings.HasSuffix(msg, r.Note) {
 			return errors.New("Stash changed · review local recovery")
 		}
 		r.Stash = id

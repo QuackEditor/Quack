@@ -252,3 +252,38 @@ func TestSyncRestoreDraftKeepsText(t *testing.T) {
 		}
 	}
 }
+
+func TestSyncFailedStashAllowsRetry(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	ctx := context.Background()
+	root, run := syncFixture(t)
+	s := snapshotFor(t, root)
+	id, err := gitRun(ctx, root, "", "commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "incoming")
+	must(t, err)
+	s.Pull.ID = id
+	path := filepath.Join(root, "a")
+	must(t, os.WriteFile(path, []byte("staged\n"), 0644))
+	run("add", "a")
+	must(t, os.WriteFile(path, []byte("working\n"), 0644))
+	p, err := planPull(ctx, s, nil)
+	must(t, err)
+	lock := filepath.Join(s.Dir, "index.lock")
+	must(t, os.WriteFile(lock, nil, 0600))
+	r := &syncRecord{Root: root, Project: root}
+	if err := stashBeforePull(ctx, s, r, p); err == nil || r.Note == "" {
+		t.Fatal("expected Git to fail while writing the stash", err)
+	}
+	saved, err := loadSyncRecord(root)
+	must(t, err)
+	if saved != nil {
+		t.Fatal("failed stash left a recovery record despite unchanged files")
+	}
+	must(t, os.Remove(lock))
+	r = &syncRecord{Root: root, Project: root}
+	must(t, stashBeforePull(ctx, s, r, p))
+	saved, err = loadSyncRecord(root)
+	must(t, err)
+	if saved == nil || saved.Stash == "" || len(saved.Items) != 1 || string(saved.Items[0].Index.Data) != "staged\n" || string(saved.Items[0].Disk.Data) != "working\n" {
+		t.Fatal("retry lost the staged or working version")
+	}
+}

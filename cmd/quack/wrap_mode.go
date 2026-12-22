@@ -59,6 +59,12 @@ func (a *app) changedWrap() {
 	if p := a.revision; p != nil && !a.wrapEnabled(a.wrapPath()) {
 		p.wrap = nil
 	}
+	if r := a.review; r != nil && !a.wrapEnabled(r.item.name) {
+		r.wrap, r.sub = nil, 0
+	}
+	if c := a.syncUI.editor; c != nil && !a.wrapEnabled(c.wrapName()) {
+		c.wrap = nil
+	}
 	a.bindEditor()
 	a.paint = true
 }

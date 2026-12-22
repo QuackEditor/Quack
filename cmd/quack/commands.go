@@ -354,6 +354,10 @@ func (a *app) commandKey(e event) bool {
 func isTabNumber(key string) bool { return len(key) == 1 && key[0] >= '1' && key[0] <= '9' }
 
 func (a *app) runCommand(c command) {
+	if m := a.syncUI.editor; m != nil && (c.id == toggleWordWrap || c.id == defaultWordWrap) {
+		a.setWrap(m.wrapName(), c.id == defaultWordWrap)
+		return
+	}
 	d := a.doc()
 	if !c.available(d) {
 		return

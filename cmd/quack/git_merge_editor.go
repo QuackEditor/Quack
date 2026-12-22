@@ -10,6 +10,8 @@ import (
 // Result storage is independent of the tab underneath and never shares the
 // ordinary editor's save or stage commands.
 type mergeEditor struct {
+	wrap      *mergeWrap
+	skipZ     bool
 	snap      syncSnapshot
 	record    *syncRecord
 	field     input
@@ -174,9 +176,42 @@ func (a *app) mergeEvent(e event) bool {
 	line := max(18, a.fieldLine()+2)
 	rows := max(1, (a.h-top-24)/line)
 	a.paint = true
+	if e.kind == evKey {
+		c.skipZ = false
+		if e.alt && !e.altGr && !e.shift && !e.ctrl && e.key == "Z" {
+			c.skipZ = true
+			a.setWrap(c.wrapName(), false)
+			return true
+		}
+		if e.ctrl && e.shift && e.key == "P" {
+			a.showPicker(&commandPalette{focus: a.focus, hint: "Type a command", all: []command{{"Toggle Word Wrap", "Z", alt, toggleWordWrap}, {"Use Default Word Wrap", "", 0, defaultWordWrap}}})
+			return true
+		}
+	}
+	if e.kind == evText && c.skipZ {
+		c.skipZ = false
+		if strings.EqualFold(e.key, "Z") {
+			return true
+		}
+	}
+	if e.kind == evDown && e.button == 1 && a.mergeWrapBox().has(e.x, e.y) {
+		a.setWrap(c.wrapName(), false)
+		return true
+	}
+	w := a.mergeLayout(c)
 	switch e.kind {
 	case evWheel:
-		if e.shift || e.dx != 0 {
+		if w != nil {
+			if e.shift || e.dy == 0 {
+				return true
+			}
+			side := 2
+			if e.y < top {
+				side = 0
+			}
+			pos := a.stepMerge(w, side, mergePoint{c.row, w.sub}, -int(e.dy*3))
+			c.row, w.sub = pos.line, pos.sub
+		} else if e.shift || e.dx != 0 {
 			c.x = max(0, c.x+int((e.dx-e.dy)*42))
 		} else {
 			c.row = clamp(c.row-int(e.dy*3), 0, strings.Count(f.text, "\n"))
@@ -198,9 +233,14 @@ func (a *app) mergeEvent(e event) bool {
 				return true
 			}
 		} else {
-			start, body := mergeLine(f.text, max(0, c.row+(e.y-top)/line))
-			col := a.inputHit(&input{text: body}, e.x-12+c.x)
-			f.at = start + col.Head
+			if w != nil {
+				w.goal = -1
+				a.hitMerge(c, a.stepMerge(w, 2, mergePoint{c.row, w.sub}, (e.y-top)/line), e.x-12)
+			} else {
+				start, body := mergeLine(f.text, max(0, c.row+(e.y-top)/line))
+				col := a.inputHit(&input{text: body}, e.x-12+c.x)
+				f.at = start + col.Head
+			}
 			if e.kind == evDown {
 				c.selecting = true
 				if !e.shift {
@@ -229,6 +269,10 @@ func (a *app) mergeEvent(e event) bool {
 		case "Tab":
 			f.insert("\t")
 		case "Up", "Down", "PageDown", "PageUp", "Home", "End":
+			if w != nil {
+				a.moveMerge(c, e, rows)
+				break
+			}
 			row, col := mergePosition(f)
 			row += map[string]int{"Up": -1, "Down": 1, "PageUp": -rows, "PageDown": rows}[e.key]
 			start, l := mergeLine(f.text, max(0, row))
@@ -246,13 +290,21 @@ func (a *app) mergeEvent(e event) bool {
 				f.anchor = f.at
 			}
 		default:
+			if w != nil {
+				w.previous = false
+				w.goal = -1
+			}
 			f.key(e)
 		}
 	}
-	row, col := mergePosition(f)
-	c.row = clamp(c.row, max(0, row-rows+1), row)
-	px := a.width(&a.files, f.text[f.at-col:f.at])
-	c.x = clamp(c.x, max(0, px-a.w+36), px)
+	if w != nil {
+		a.revealMerge(c, rows)
+	} else {
+		row, col := mergePosition(f)
+		c.row = clamp(c.row, max(0, row-rows+1), row)
+		px := a.width(&a.files, f.text[f.at-col:f.at])
+		c.x = clamp(c.x, max(0, px-a.w+36), px)
+	}
 	if c.problem == "" || e.kind == evText || e.kind == evKey {
 		c.save()
 	}
@@ -266,7 +318,21 @@ func (a *app) drawMergeEditor(c *mergeEditor) {
 	middle := bar + (a.h-bar)/2
 	a.full()
 	a.fill(0, bar, a.w, a.h-bar, a.bg)
-	pane := func(b box, value string, editable bool) {
+	w := a.mergeLayout(c)
+	pane := func(b box, side int) {
+		editable := side == 2
+		if w != nil {
+			a.clip = b
+			a.drawMergeRows(c, side, b, height)
+			a.full()
+			return
+		}
+		value := c.field.text
+		if side == 0 {
+			value = string(d.Left.Data)
+		} else if side == 1 {
+			value = string(d.Right.Data)
+		}
 		a.clip = b
 		pos, _ := mergeLine(value, c.row)
 		for y := b.y; y < b.y+b.h && pos <= len(value); y += height {
@@ -300,15 +366,15 @@ func (a *app) drawMergeEditor(c *mergeEditor) {
 	}
 	a.fill(0, bar, a.w, 26, a.top)
 	half := a.w / 2
-	for i, v := range []syncFile{d.Left, d.Right} {
+	for i := range labels {
 		a.note(i*half+12, bar+17, a.fitName(&a.small, labels[i]+"   "+d.Name, half-22), a.blue)
-		pane(box{i * half, bar + 26, half, middle - bar - 27}, string(v.Data), false)
+		pane(box{i * half, bar + 26, half, middle - bar - 27}, i)
 	}
 	a.fill(half, bar, 1, middle-bar, a.border)
 	a.fill(0, middle, a.w, 28, a.top)
 	a.note(10, middle+18, "RESULT", a.dim)
 	a.mergeButtons(c, nil)
-	pane(box{0, middle + 28, a.w, a.h - middle - 52}, c.field.text, true)
+	pane(box{0, middle + 28, a.w, a.h - middle - 52}, 2)
 	a.fill(0, a.h-24, a.w, 24, a.top)
 	n := len(mergeBlocks(c.field.text))
 	word := "conflicts"
@@ -321,5 +387,6 @@ func (a *app) drawMergeEditor(c *mergeEditor) {
 	} else if a.notice != "" {
 		note = a.notice
 	}
-	a.note(10, a.h-8, a.fitName(&a.small, note, a.w-18), a.fg)
+	a.note(10, a.h-8, a.fitName(&a.small, note, a.w-76), a.fg)
+	a.drawWrapButton(a.mergeWrapBox(), c.wrapName())
 }

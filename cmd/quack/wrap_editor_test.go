@@ -136,3 +136,51 @@ func TestWrapSplitAlignment(t *testing.T) {
 		t.Fatal(p.draft.main())
 	}
 }
+
+func TestWrapCompactPatch(t *testing.T) {
+	a := wrapApp("draft.go", "untouched", 16)
+	a.review = &gitReview{item: entry{name: "docs.md"}, reviewData: reviewData{lines: []reviewLine{{'-', 42, "hello world one two three four five"}, {'+', 43, "short"}}}}
+	a.focus = "review"
+	a.key(event{key: "Z", alt: true})
+	r := a.review
+	s := a.reviewList()
+	if r.wrap == nil || s.count < 3 {
+		t.Fatal(s)
+	}
+	a.reviewMouse(event{kind: evDown, button: 1, x: a.Width + 100, y: s.origin() + a.lh + 1})
+	if r.head != 0 || r.sub != 1 || !r.selection().removed[42] {
+		t.Fatal(r.head, r.sub)
+	}
+	a.reviewKey(event{key: "Up"})
+	if r.head != 0 || r.sub != 0 {
+		t.Fatal("visual up")
+	}
+	a.setWrap("docs.md", true)
+	if r.wrap != nil || !a.Wraps["draft.go"] {
+		t.Fatal("review toggle affected underlying tab")
+	}
+}
+
+func TestWrapMergeScroll(t *testing.T) {
+	// Empty source rows don't need a font. Inject measured fragments to test
+	// asymmetric alignment and compact Result movement independently of DPI.
+	a := scrollApp()
+	w := &mergeWrap{}
+	for i := range w.panes {
+		w.panes[i].set("abc\ndef")
+		w.panes[i].parts[0] = []mergeFragment{{0, 3, 0}}
+		w.panes[i].parts[1] = []mergeFragment{{4, 7, 0}}
+	}
+	w.panes[0].parts[0] = []mergeFragment{{0, 1, 0}, {1, 2, 0}, {2, 3, 0}}
+	for _, side := range []int{0, 1} {
+		if p := a.stepMerge(w, side, mergePoint{}, 2); p != (mergePoint{0, 2}) {
+			t.Fatal(p)
+		}
+		if p := a.stepMerge(w, side, mergePoint{1, 0}, -1); p != (mergePoint{0, 2}) {
+			t.Fatal(p)
+		}
+	}
+	if p := a.stepMerge(w, 2, mergePoint{0, 2}, 1); p != (mergePoint{1, 0}) {
+		t.Fatal(p)
+	}
+}

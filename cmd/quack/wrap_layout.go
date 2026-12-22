@@ -13,6 +13,7 @@ type wrapKey struct {
 type wrapLayout struct {
 	wrapKey
 	index      wrapIndex
+	patch      []reviewLine
 	pos, saved position
 	measured   []wrapRange
 	previous   map[int]bool
@@ -102,6 +103,10 @@ func (k *wrapKey) source(base, side int) wrapSource {
 }
 
 func (w *wrapLayout) measure(base int) {
+	if w.patch != nil {
+		w.measurePatch(base)
+		return
+	}
 	b := wrapBand{base: base}
 	for side, r := range w.rules {
 		if side == 1 && !w.split {

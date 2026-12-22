@@ -23,6 +23,8 @@ type reviewData struct {
 }
 
 type gitReview struct {
+	wrap    *wrapLayout
+	sub     int
 	item    entry
 	file    stagedFile
 	loading chan reviewData
@@ -221,7 +223,11 @@ func (a *app) pollReview() {
 
 func (a *app) reviewList() scrollList {
 	top := a.barHeight() + max(32, a.fieldLine()+10)
-	return scrollList{header: top, pos: &a.review.row, stride: a.lh, height: a.contentBottom() - top, count: len(a.review.lines), pad: codePad, motion: &a.wheel}
+	s := scrollList{header: top, pos: &a.review.row, stride: a.lh, height: a.contentBottom() - top, count: len(a.review.lines), pad: codePad, motion: &a.wheel}
+	if a.wrapEnabled(a.review.item.name) {
+		return a.wrapPatch(s)
+	}
+	return s
 }
 func (a *app) reviewColumns() scrollList {
 	return scrollList{pos: &a.review.col, stride: a.cw, height: a.w - a.Width - 100, count: a.review.width, motion: &a.horizontal}
@@ -283,8 +289,12 @@ func (a *app) drawReview() {
 	horizontal := a.reviewColumns()
 	horizontal.bound()
 	shift := horizontal.shift(a.scale)
-	for i := s.index(s.header - 1); i < len(r.lines); i++ {
-		y := s.origin() + i*s.stride
+	if r.wrap != nil {
+		shift = scrollShift{}
+	}
+	for row := s.index(s.header - 1); row < s.count; row++ {
+		y := s.origin() + row*s.stride
+		i, sub := r.source(row)
 		if y >= a.contentBottom() {
 			break
 		}
@@ -306,12 +316,20 @@ func (a *app) drawReview() {
 			a.note(x+38, y+a.lh/2+4, "⋯", a.dim)
 			continue
 		}
-		num := strconv.Itoa(line.line + 1)
-		a.note(x+54-a.width(&a.small, num), y+a.lh/2+4, num, color)
-		if line.sign != ' ' {
-			a.note(x+63, y+a.lh/2+4, string(line.sign), color)
+		if sub == 0 {
+			num := strconv.Itoa(line.line + 1)
+			a.note(x+54-a.width(&a.small, num), y+a.lh/2+4, num, color)
+			if line.sign != ' ' {
+				a.note(x+63, y+a.lh/2+4, string(line.sign), color)
+			}
 		}
 		left := x + 82
+		if r.wrap != nil {
+			if l := r.wrap.breaks(i, 0); l != nil {
+				line.text = line.text[l.at(nil, 0, sub):l.at(nil, 0, sub+1)]
+				left += l.pad(sub) * a.cw
+			}
+		}
 		a.clip.x, a.clip.w = left, a.w-left-scrollW
 		a.shiftX = shift
 		a.codeText([]byte(line.text), left-shift.logical, left, y+(a.lh+a.Font)/2-2, 4, syntax{}, true)
@@ -329,14 +347,15 @@ func (a *app) reviewMouse(e event) bool {
 		return false
 	}
 	s := a.reviewList()
-	i := min(s.index(e.y), len(r.lines)-1)
+	row := min(s.index(e.y), s.count-1)
+	i, sub := r.source(row)
 	if a.drag == "reviewSelect" {
 		if e.kind == evUp {
 			a.drag = ""
 		}
 		if e.kind == evMouse && i >= 0 {
-			r.head = i
-			a.revealRow(s, i, 0)
+			r.head, r.sub = i, sub
+			a.revealRow(s, row, 0)
 			a.paint = true
 		}
 		return e.kind != evWheel
@@ -367,7 +386,7 @@ func (a *app) reviewMouse(e event) bool {
 		a.startDrag(s, e.y, "reviewScroll")
 		return true
 	}
-	if s.index(e.y) >= len(r.lines) || e.y < s.origin() {
+	if s.index(e.y) >= s.count || e.y < s.origin() {
 		return true
 	}
 	if e.ctrl && e.button == 1 {
@@ -379,7 +398,7 @@ func (a *app) reviewMouse(e event) bool {
 	}
 	if e.button == 1 {
 		a.drag = "reviewSelect"
-		r.head = i
+		r.head, r.sub = i, sub
 	}
 	if e.button == 3 {
 		sel := r.selection()
@@ -407,6 +426,9 @@ func (a *app) reviewKey(e event) bool {
 	}
 	s := a.reviewList()
 	i := r.head
+	if r.wrap != nil && i >= 0 {
+		i = r.wrap.index.view(i) + r.sub
+	}
 	switch e.key {
 	case "A":
 		if e.ctrl {
@@ -431,12 +453,15 @@ func (a *app) reviewKey(e event) bool {
 	case "Home":
 		i = 0
 	case "End":
-		i = len(r.lines) - 1
+		i = s.count - 1
 	case "PageUp":
 		i -= max(1, s.height/s.stride)
 	case "PageDown":
 		i += max(1, s.height/s.stride)
 	case "Left", "Right":
+		if r.wrap != nil {
+			return true
+		}
 		step := 8
 		if e.key == "Left" {
 			step = -step
@@ -447,11 +472,12 @@ func (a *app) reviewKey(e event) bool {
 	default:
 		return true
 	}
-	r.head = clamp(i, 0, len(r.lines)-1)
+	i = clamp(i, 0, s.count-1)
+	r.head, r.sub = r.source(i)
 	if !e.shift || r.anchor < 0 {
 		r.extra = nil
 		r.anchor = r.head
 	}
-	a.revealRow(s, r.head, 1)
+	a.revealRow(s, i, 1)
 	return true
 }

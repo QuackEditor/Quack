@@ -256,4 +256,4 @@ func (a *app) drawMergeRows(c *mergeEditor, side int, b box, height int) {
 		}
 	}
 }
-func (a *app) mergeWrapBox() box { return box{a.w - 56, a.h - 24, 50, 24} }
+func (a *app) mergeWrapBox() box { return box{a.w - 39, a.h - 24, 32, 24} }

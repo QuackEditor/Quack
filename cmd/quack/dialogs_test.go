@@ -230,19 +230,19 @@ func TestGoToLinePanel(t *testing.T) {
 	}
 	click(s.cursor)
 	click(s.indent)
-	if a.dialog != "" || s.menu {
+	if a.dialog != "" || s.menu != 0 {
 		t.Fatal("click passed through Go to line")
 	}
 	click(s.indent)
-	if a.dialog != "" || !s.menu {
+	if a.dialog != "" || s.menu != statusIndent {
 		t.Fatal("overlapping status panels")
 	}
 	click(s.cursor)
-	if a.dialog != "" || s.menu {
+	if a.dialog != "" || s.menu != 0 {
 		t.Fatal("click passed through indentation menu")
 	}
 	click(s.cursor)
-	if a.dialog != "goto" || s.menu {
+	if a.dialog != "goto" || s.menu != 0 {
 		t.Fatal("could not switch back from indentation")
 	}
 	a.typed("58")

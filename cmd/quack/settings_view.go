@@ -279,6 +279,11 @@ func (a *app) toggleRow(b box, id setting, label string, on bool) {
 		c = a.blue
 	}
 	track := box{b.x, b.y + 10, 36, 20}
+	a.toggleSwitch(track, on, over, a.settings.pressed == id)
+	a.text(b.x+46, b.y+25, label, c)
+}
+
+func (a *app) toggleSwitch(track box, on, over, pressed bool) {
 	fill, knob := a.thumb, a.fg
 	if on {
 		fill, knob = a.blue, a.bg
@@ -292,8 +297,7 @@ func (a *app) toggleRow(b box, id setting, label string, on bool) {
 	if on {
 		dot.x += 16
 	}
-	a.buttonFace(dot, 8, knob, a.settings.pressed == id)
-	a.text(b.x+46, b.y+25, label, c)
+	a.buttonFace(dot, 8, knob, pressed)
 }
 
 func (a *app) preview(b box) {

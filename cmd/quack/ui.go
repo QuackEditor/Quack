@@ -21,7 +21,7 @@ func (a *app) barHeight() int {
 }
 
 func (a *app) caretFocused() bool {
-	return a.focused && a.treeMenu == nil && !a.status.menu
+	return a.focused && a.treeMenu == nil && a.status.menu == 0
 }
 
 func (a *app) inputBox(f *input, r box, placeholder string, focused bool) {
@@ -484,8 +484,8 @@ func (a *app) drawNotice() {
 	if a.gotoOpen() || a.findOpen() && a.findBottom {
 		bottom = a.dialogLayout().panel.y
 	}
-	if a.status.menu {
-		bottom = min(bottom, a.indentLayout().panel.y)
+	if a.status.menu != 0 {
+		bottom = min(bottom, a.statusLayout().panel.y)
 	}
 	if s == missingFileTitle {
 		if t != nil && t.missing && t.doc != nil {
@@ -563,8 +563,11 @@ func (a *app) render() {
 		if a.lsp != nil {
 			a.drawHover()
 		}
-		if a.status.menu {
+		switch a.status.menu {
+		case statusIndent:
 			a.drawIndentMenu()
+		case statusLanguage:
+			a.drawServerMenu()
 		}
 		if a.picker != nil {
 			a.drawCommands()

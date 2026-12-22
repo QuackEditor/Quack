@@ -466,10 +466,10 @@ func TestProfileMenus(t *testing.T) {
 				press(a, "N", ctrl)
 			}
 		}
-		a.status.menu = true
+		a.status.menu = statusIndent
 		a.status.focus = indentFirst
 		down()
-		if !a.status.menu || a.status.focus != indentFirst+1 {
+		if a.status.menu != statusIndent || a.status.focus != indentFirst+1 {
 			t.Fatal("indent nav", mode)
 		}
 		press(a, "Escape", 0)

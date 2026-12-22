@@ -53,6 +53,7 @@ const (
 	iconRegular
 	iconVim
 	iconEmacs
+	iconWrap
 	iconCount
 )
 
@@ -89,7 +90,7 @@ func (p *painter) iconMask(id symbol) *image.Alpha {
 	pen := 1.45 * s
 	center := float64(size / 2)
 	switch id {
-	case iconBranch, iconGitDiff, iconFile, iconMaximize, iconMinimize, iconRestore, iconNewFile, iconNewFolder, iconFolder, iconDuplicate, iconClipboard, iconTrash, iconSave, iconSaveAll:
+	case iconBranch, iconGitDiff, iconFile, iconWrap, iconMaximize, iconMinimize, iconRestore, iconNewFile, iconNewFolder, iconFolder, iconDuplicate, iconClipboard, iconTrash, iconSave, iconSaveAll:
 		// Align the edges of straight strokes to whole device pixels.
 		pen = math.Max(1, math.Round(1.15*s))
 		center += math.Mod(pen, 2) / 2
@@ -238,6 +239,19 @@ func (p *painter) iconMask(id symbol) *image.Alpha {
 	case iconClock:
 		cover(func(x, y float64) float64 { return math.Abs(math.Hypot(x-center, y-center)-6*s) - pen/2 })
 		stroke(0, -3, 0, 0, 3, 2)
+	case iconWrap:
+		stroke(-7, -6, 6, -6)
+		stroke(-7, -1, 4, -1)
+		stroke(-7, 4, -4, 4)
+		stroke(4, 4, 0, 4)
+		stroke(2.5, 1.5, 0, 4, 2.5, 6.5)
+		x0, y0 := coord(4), (coord(-1)+coord(4))/2
+		cover(func(x, y float64) float64 {
+			if x < x0 {
+				return 1
+			}
+			return math.Abs(math.Hypot(x-x0, y-y0)-(coord(4)-y0)) - pen/2
+		})
 	case iconBranch:
 		stroke(-4, -3, -4, 3)
 		r := coord(3) - center

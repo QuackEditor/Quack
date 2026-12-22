@@ -34,7 +34,7 @@ func TestDetectIndent(t *testing.T) {
 func prepareStatusPainter(a *app) {
 	a.scale, a.palette = 1, &themes[0]
 	a.full()
-	for _, id := range []symbol{iconBranch, iconGitDiff, iconFile, iconDown, iconRegular, iconVim, iconEmacs} {
+	for _, id := range []symbol{iconBranch, iconGitDiff, iconFile, iconDown, iconRegular, iconVim, iconEmacs, iconWrap} {
 		a.icons[id] = box{x: int(id), w: 20, h: 20}
 	}
 	a.disks[4], a.disks[5] = box{w: 8, h: 8}, box{w: 10, h: 10}
@@ -99,6 +99,37 @@ func TestStatusKeyboardMode(t *testing.T) {
 	checkText(t, a, "hello")
 }
 
+func TestStatusGroupLayout(t *testing.T) {
+	a := keyApp(t, emacsMode, strings.Repeat("x", 123456))
+	prepareStatusPainter(a)
+	a.git.branch, a.git.count = "feature/long-branch-name", 1234
+	a.focus, a.keys.emacs.mark = "code", true
+	a.current().Name = "long/file/name.ts"
+	a.doc().set(point(a.doc().root.len()))
+	a.h = 300
+	for _, width := range []int{540, 600, 720, 990, 1240} {
+		a.w, a.list = width, nil
+		a.full()
+		a.drawStatus()
+		s := a.status
+		right := 0
+		for i, b := range []box{s.branch, s.git, s.path, s.cursor, s.indent, s.wrap, s.language, s.keyboard} {
+			if i == 2 && b.w == 0 {
+				continue
+			}
+			if b.w <= 0 || b.x < right || b.x+b.w > width {
+				t.Fatal("overlapping or missing controls", width, b, s)
+			}
+			right = b.x + b.w
+		}
+		if s.wrap.w != s.keyboard.w || !slices.ContainsFunc(a.list, func(q quad) bool {
+			return int(q.u) == a.icons[iconWrap].x && int(q.x)+int(q.w)/2 == s.wrap.x+s.wrap.w/2
+		}) {
+			t.Fatal("expected the wrap icon beside text formatting", s)
+		}
+	}
+}
+
 func TestStatusIndentationAndSession(t *testing.T) {
 	a := previewApp(t)
 	a.h = 400
@@ -120,7 +151,7 @@ func TestStatusIndentationAndSession(t *testing.T) {
 	l := a.indentLayout()
 	click(l.buttons[indentSpaces])
 	click(l.buttons[indentFirst+2])
-	if !a.status.menu || d.indent != (indentation{3, false}) || d.dirty() || !a.current().Preview {
+	if a.status.menu != statusIndent || d.indent != (indentation{3, false}) || d.dirty() || !a.current().Preview {
 		t.Fatal("size/type must change independently without editing the buffer")
 	}
 	a.key(event{key: "Escape"})

@@ -237,13 +237,13 @@ Enter `75%` in Go to Line to move three quarters of the way through the current 
 
 ### Word wrap
 
-Press **Alt+Z**, click **Wrap** in the status bar, or choose **Toggle Word Wrap** in the command palette. The underline shows when wrapping is on. Quack remembers your choice for that file in the project, even after you close its tab. **Use Default Word Wrap** clears the override. Set the default for all projects under **Settings → Word wrap**. It starts off.
+Press **Alt+Z**, click the wrap icon beside the line ending in the status bar, or choose **Toggle Word Wrap** in the command palette. The underline shows when wrapping is on. Quack remembers your choice for that file in the project, even after you close its tab. **Use Default Word Wrap** clears the override. Set the default for all projects under **Settings → Word wrap**. It starts off.
 
 Wrapping fits text to the pane without adding line breaks to saved or copied text. Markdown and plain text continue at the left edge. Code can also break after punctuation. Continuations use the line’s leading whitespace plus one indentation level, capped at half the available width. A long word can break between characters.
 
 Use the arrow keys, Page Up and Page Down to move through screen rows. Shift extends your selection. Home and End stay on the current row. On the first row, Home still switches between the first nonblank character and the start. Ctrl+Home and Ctrl+End go to the ends of the file. Vim `j` and `k` and Emacs Ctrl+N and Ctrl+P follow screen rows. Line commands, adding a cursor above or below, and rectangular selection use source lines. The status bar reports source positions.
 
-Both sides of a Git comparison share the file setting. Clicking a continuation in a patch selects the source line for Git actions. In a merge, the upper panes line up with one another and Result skips alignment gaps. Clicking **Wrap** in the merge footer changes the setting for the file being resolved.
+Both sides of a Git comparison share the file setting. Clicking a continuation in a patch selects the source line for Git actions. In a merge, the upper panes line up with one another and Result skips alignment gaps. Clicking the wrap icon in the merge footer changes the setting for the file being resolved.
 
 The minimap shows wrapped rows, including continuation indents. Quack calculates the overview in the background. On very large files the scrollbar adjusts as Quack measures more rows. A jump far into a long line waits for the exact breaks. You can keep editing or move elsewhere to cancel it. Binary views keep their byte grid.
 
@@ -366,9 +366,9 @@ For Go, Quack looks for `gopls` on `PATH` first. If your desktop launcher can fi
 
 For TypeScript 7 or later, Quack uses Node.js to run the project's own `node_modules/typescript/bin/tsc --lsp --stdio`. Open the folder containing `node_modules` as the project. Without that local installation, Quack looks for `typescript-language-server` and then `tsc` on `PATH`. The latter needs TypeScript 7 or later. Make sure Node.js and any external servers you use are on the editor's `PATH`, which can differ from your shell's when launched from the desktop.
 
-Open a trusted local project folder, then choose **Enable LSP** in Settings or the command palette (`Ctrl+Shift+P`). While enabled, Quack automatically starts the helper and the language server when you open a supported file. Allow time for the server to index the project.
+Open a trusted local project folder and click the language name in the status bar. Turn on **LSP for all languages**. This saves the same preference as **Enable LSP** in Settings or the command palette (`Ctrl+Shift+P`). While enabled, Quack automatically starts the helper and the language server when you open a supported file. Allow time for the server to index the project.
 
-The status bar shows the server beside the language name. **Starting…** means Quack is waiting for the server to initialize. A blue underline means it’s running. Hover over **Failed** to see why, then click to retry. After five minutes without a request, the server goes **Idle**. Click to start it again or keep editing to start it automatically.
+The language name turns amber while the server starts, blue with an underline when it’s running, and red if it fails. Hover over it for a short status. Click it to see the server name, executable path, launch arguments and process ID when available. If startup fails, the panel shows the reason and a **Retry** button. After five minutes without a request the server goes **Idle**. Click **Start** in the panel or keep editing to start it again.
 
 **Semantic Highlighting** is on by default when LSP is enabled. Quack draws built-in colors immediately, then uses the server to refine the colors of types and function or method calls. In `array.map(light)`, `light` keeps its normal identifier color. In `light(color)`, it gets the function color. Function declarations keep their built-in highlighting.
 
@@ -440,7 +440,9 @@ Ctrl+F finds literal text across rows, including unsaved edits. Searching for `.
 
 ## Status bar
 
-Click **Wrap** to toggle [word wrap](#word-wrap). Click the file path to copy its project-relative path, or click the line and column to jump to a line. The bar shows the buffer size, line count, selected characters, cursor count, indentation, encoding, line endings and file type as space allows.
+The left side groups Git controls with the current file. Click the file path to copy its project-relative path. Buffer size and line count appear beside it when space allows.
+
+On the right, click the line and column to jump to a line or click the indentation to change it. The wrap icon beside the encoding and line ending toggles [word wrap](#word-wrap). Click the language name to manage [language servers](#language-servers) and the keyboard icon to switch modes. Selection and cursor counts appear beside the position when space allows.
 
 When Git is installed, Quack shows the current branch and the file's Git status, including staged and partly staged changes. The file tree and tabs mark modified files with **M**, untracked files with **U**, added files with **A**, renames with **R**, copies with **C**, deletions with **D** and conflicts with **!**. A colored dot on a folder summarizes changes inside it, including deleted paths. The file tree shows ignored files and folders in muted grey and other untracked entries in green. Tracked files keep their normal Git colors even when they match an ignore rule.
 

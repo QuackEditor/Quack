@@ -42,7 +42,7 @@ func (a *app) regularText(s string) {
 		a.filterCommands()
 		return
 	}
-	if a.settings != nil || a.status.menu {
+	if a.settings != nil || a.status.menu != 0 {
 		return
 	}
 	if a.suppressText {
@@ -424,12 +424,12 @@ func (a *app) regularKey(e event) {
 	if e.ctrl || e.key == "Escape" || e.key == "F2" {
 		a.hexHigh = 0
 	}
-	if a.status.menu {
+	if a.status.menu != 0 {
 		if !e.ctrl && !e.alt {
 			a.statusKey(e)
 			return
 		}
-		a.status.menu = false
+		a.status.menu = 0
 	}
 	if a.tabRow.drag != nil {
 		a.endTabDrag(false)

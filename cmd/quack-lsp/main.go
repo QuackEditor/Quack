@@ -105,6 +105,9 @@ type project struct {
 
 func (p *project) report(state, reason string) {
 	p.status.State, p.status.Reason = state, reason
+	if state == lspbridge.Idle || state == lspbridge.Failed {
+		p.status.PID = 0
+	}
 	if p.events != nil {
 		p.events.Encode(lspbridge.Reply{Server: &p.status})
 	}
@@ -163,10 +166,14 @@ func (p *project) query(ctx context.Context, q lspbridge.Request) (r lspbridge.R
 			name = "tsc"
 		}
 		p.status = lspbridge.ServerStatus{Group: group, Name: name}
-		p.report(lspbridge.Starting, "")
 		p.close()
 		folder := map[string]string{"uri": fileURI(p.root), "name": filepath.Base(p.root)}
 		p.active, err = startServer(command, args, folder)
+		if err == nil {
+			cmd := p.active.cmd
+			p.status.Path, p.status.Args, p.status.PID = cmd.Path, cmd.Args[1:], cmd.Process.Pid
+		}
+		p.report(lspbridge.Starting, "")
 		if err != nil {
 			if errors.Is(err, exec.ErrNotFound) {
 				switch command {

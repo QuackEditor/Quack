@@ -267,7 +267,7 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 					a.focused = false
 					a.treeMenu = nil
 					a.endTabDrag(false)
-					a.status.menu, a.status.pressed = false, 0
+					a.status.menu, a.status.pressed = 0, 0
 					if a.picker != nil {
 						a.picker.pressed = 0
 					}

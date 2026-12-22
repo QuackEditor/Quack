@@ -55,7 +55,7 @@ func (a *app) syncKeyboard() {
 	switch {
 	case a.settings != nil:
 		f.area = "settings"
-	case a.treeMenu != nil || a.status.menu:
+	case a.treeMenu != nil || a.status.menu != 0:
 		f.area = "menu"
 	case a.confirming() || a.dialog == "conflict":
 		f.area = "confirm"

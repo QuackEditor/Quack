@@ -91,7 +91,7 @@ func (a *app) popupOpen() bool {
 	if a.settings != nil {
 		return a.settings.open || a.treeMenu != nil
 	}
-	return a.treeMenu != nil || a.picker != nil || a.status.menu || a.naming != nil || a.gotoOpen()
+	return a.treeMenu != nil || a.picker != nil || a.status.menu != 0 || a.naming != nil || a.gotoOpen()
 }
 
 // Handle logo drags ourselves so SDL also delivers right and middle clicks.
@@ -258,7 +258,24 @@ func (a *app) drawButtonHint() {
 	var commit *historyCommit
 	button := a.strip.buttons[a.saveHover]
 	y := a.barHeight() + 4
+	wrap := a.status.wrap
+	if a.syncUI.editor != nil {
+		wrap = a.mergeWrapBox()
+	}
 	switch {
+	case a.hoverStatusButton(wrap):
+		button = wrap
+		y = button.y - 34
+		label, shortcut = "Turn on word wrap", "Alt+Z"
+		name := a.wrapPath()
+		if c := a.syncUI.editor; c != nil {
+			name = c.wrapName()
+		}
+		if a.wrapEnabled(name) {
+			label = "Turn off word wrap"
+		}
+	case a.syncUI.editor != nil:
+		// The merge editor covers the project status bar.
 	case a.saveHover == saveButton:
 		label, shortcut = "Save", "Ctrl+S"
 	case a.saveHover == saveAllButton:
@@ -274,17 +291,25 @@ func (a *app) drawButtonHint() {
 		label, shortcut = "Keyboard mode · "+a.prefs.KeyboardMode, "Ctrl+Shift+M"
 		button = a.status.keyboard
 		y = button.y - 34
-	case a.hoverStatusButton(a.status.server):
-		button = a.status.server
-		if s := a.currentServer(); s != nil {
-			label = s.Name + " · " + s.State
+	case a.hoverStatusButton(a.status.language):
+		button = a.status.language
+		y = button.y - 34
+		name := "Language server"
+		s := a.currentServer()
+		if s != nil {
+			name = s.Name
 		}
+		state, _ := a.serverState(s)
+		label = name + " · " + state
 	case a.hoverStatusButton(a.status.branch):
 		label = "Show Git history"
 		if a.history != nil {
 			label = "Show all files"
 		}
 		button = a.status.branch
+		if button.w == 30 {
+			label += " · " + a.fitName(&a.small, a.git.branch, a.w/2)
+		}
 		y = button.y - 34
 	case a.hoverStatusButton(a.status.git):
 		label, shortcut = "Show Git changes", "Ctrl+Shift+G"
@@ -311,10 +336,6 @@ func (a *app) drawButtonHint() {
 	}
 	if commit != nil {
 		a.historyHint(commit)
-		return
-	}
-	if button.w > 0 && button == a.status.server {
-		a.drawServerHint(button, label)
 		return
 	}
 	shortcut = profileShortcut(a.prefs.KeyboardMode, shortcut)

@@ -47,7 +47,10 @@ type Reply struct {
 // lookup, for example, does not mean the language server failed to start.
 type ServerStatus struct {
 	Group, Name, State string
-	Reason             string `json:",omitempty"`
+	Path               string   `json:",omitempty"`
+	Args               []string `json:",omitempty"`
+	PID                int      `json:",omitempty"`
+	Reason             string   `json:",omitempty"`
 }
 
 const (

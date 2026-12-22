@@ -197,14 +197,14 @@ func TestMenuPressAndDismissal(t *testing.T) {
 
 	a.status.indent = box{500, a.contentBottom(), 80, statusHeight}
 	cancel(a.status.indent, code)
-	if a.status.menu {
+	if a.status.menu != 0 {
 		t.Fatal("activated status control after dragging off")
 	}
 	click(a.status.indent)
 	buttons := a.indentLayout().buttons
 	before := a.doc().indent
 	cancel(buttons[indentFirst], buttons[indentFirst+1])
-	if a.doc().indent != before || !a.status.menu {
+	if a.doc().indent != before || a.status.menu != statusIndent {
 		t.Fatal("drag applied indentation")
 	}
 	a.status.focus = indentLast
@@ -213,7 +213,7 @@ func TestMenuPressAndDismissal(t *testing.T) {
 		t.Fatal("indentation did not wrap")
 	}
 	click(code)
-	if a.status.menu || a.doc().main() != point(7) || a.drag != "" {
+	if a.status.menu != 0 || a.doc().main() != point(7) || a.drag != "" {
 		t.Fatal("indent click-through")
 	}
 

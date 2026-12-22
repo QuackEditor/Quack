@@ -69,12 +69,13 @@ func TestServerLifecycle(t *testing.T) {
 		}
 		return r
 	}
-	status := func(state, reason string) {
+	status := func(state, reason string) *lspbridge.ServerStatus {
 		t.Helper()
 		s := read().Server
 		if s == nil || s.Name != "pyright-langserver" || s.Group != "python" || s.State != state || !strings.Contains(s.Reason, reason) {
 			t.Fatalf("want %s %q, got %+v", state, reason, s)
 		}
+		return s
 	}
 	for _, tc := range []struct{ script, reason string }{
 		{"", "PATH"},
@@ -87,11 +88,18 @@ func TestServerLifecycle(t *testing.T) {
 			}
 		}
 		request()
-		status(lspbridge.Starting, "")
+		start := status(lspbridge.Starting, "")
+		if tc.script != "" && (start.Path != filepath.Join(dir, "pyright-langserver") || start.PID <= 0 || strings.Join(start.Args, " ") != "--stdio") {
+			t.Fatalf("missing launch details: %+v", start)
+		}
 		if tc.reason == "" {
-			status(lspbridge.Running, "")
+			if s := status(lspbridge.Running, ""); s.PID != start.PID || s.Path != start.Path {
+				t.Fatal("lost running process details", s)
+			}
 		} else {
-			status(lspbridge.Failed, tc.reason)
+			if s := status(lspbridge.Failed, tc.reason); s.PID != 0 || s.Path != start.Path {
+				t.Fatal("incorrect failed process details", s)
+			}
 		}
 		if r := read(); r.Server != nil || (r.Error == "") != (tc.reason == "") {
 			t.Fatal(r)

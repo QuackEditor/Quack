@@ -8,13 +8,13 @@ import (
 const statusHeight = 28
 
 type statusBar struct {
-	branch, git, path, cursor, indent, keyboard, wrap, server box
-	copied, menu                                              bool
-	focus                                                     int
-	pressed                                                   menuPress
-	root                                                      *tree
-	bom                                                       bool
-	info, encoding                                            string
+	branch, git, path, cursor, indent, wrap, language, keyboard box
+	copied                                                      bool
+	menu, focus                                                 int
+	pressed                                                     menuPress
+	root                                                        *tree
+	bom                                                         bool
+	info, encoding                                              string
 }
 
 func (a *app) contentBottom() int {
@@ -122,18 +122,22 @@ func (a *app) drawBranch(mid, space int) int {
 	count := strconv.Itoa(a.git.count)
 	width := 36 + a.width(&a.small, count)
 	x := 6
-	if space >= width+78 {
-		name := a.fitName(&a.small, a.git.branch, min(150, space-width-56))
-		a.status.branch = box{x, mid - statusHeight/2, 36 + a.width(&a.small, name), statusHeight}
-		fg := a.drawStatusButton(a.status.branch, a.history != nil)
-		if a.history != nil {
-			a.statusUnderline(a.status.branch, fg)
-		}
-		a.icon(iconBranch, 20, mid, a.dim)
-		x = a.note(34, mid+4, name, fg) + 8
+	// Keep both Git actions accessible even when the branch name won't fit.
+	name, branchW := "", 30
+	if space >= width+90 {
+		name = a.fitName(&a.small, a.git.branch, min(150, space-width-56))
+		branchW = 36 + a.width(&a.small, name)
 	}
+	a.status.branch = box{x, mid - statusHeight/2, branchW, statusHeight}
+	fg := a.drawStatusButton(a.status.branch, a.history != nil)
+	if a.history != nil {
+		a.statusUnderline(a.status.branch, fg)
+	}
+	a.icon(iconBranch, x+14, mid, a.dim)
+	a.note(x+28, mid+4, name, fg)
+	x += branchW
 	a.status.git = box{x, mid - statusHeight/2, width, statusHeight}
-	fg := a.drawStatusButton(a.status.git, a.gitView != nil)
+	fg = a.drawStatusButton(a.status.git, a.gitView != nil)
 	if a.gitView != nil {
 		a.statusUnderline(a.status.git, fg)
 	}
@@ -150,7 +154,7 @@ func (a *app) hoverStatusButton(b box) bool {
 
 func (a *app) drawStatus() {
 	s, d := &a.status, a.doc()
-	s.git, s.branch, s.server = box{}, box{}, box{}
+	s.git, s.branch, s.wrap, s.language = box{}, box{}, box{}, box{}
 	if d == nil && a.git.branch == "" && a.review == nil {
 		*s = statusBar{}
 		return
@@ -160,16 +164,29 @@ func (a *app) drawStatus() {
 	a.fill(0, top, a.w, statusHeight, a.top)
 	a.fill(0, top, a.w, 1, a.border)
 	s.keyboard = box{a.w - 39, top, 32, statusHeight}
-	color := a.drawStatusButton(s.keyboard, false)
-	a.icon(keyboardModeIcons[a.prefs.KeyboardMode], s.keyboard.x+s.keyboard.w/2, mid, color)
-	right := s.keyboard.x - 4
-	s.wrap = box{}
-	if name := a.wrapPath(); name != "" {
-		s.wrap = box{right - 48, top, 48, statusHeight}
-		a.drawWrapButton(s.wrap, name)
-		right -= 50
+	a.drawStatusButton(s.keyboard, false)
+	a.icon(keyboardModeIcons[a.prefs.KeyboardMode], s.keyboard.x+s.keyboard.w/2, mid, a.dim)
+	right := s.keyboard.x
+	if d != nil && a.prefs.customKeys() && a.focus == "code" {
+		right -= a.keycap(right-3, mid, a.modeLabel(), a.blue) + 8
 	}
+	// Keep the language and keyboard together. Server transitions only
+	// change the label's color, never the positions of adjacent controls.
+	if d != nil && !d.binary() {
+		_, language := d.languageFor(a.activeName())
+		w := a.width(&a.small, language) + 20
+		right -= w
+		s.language = box{right, top, w, statusHeight}
+		a.drawLanguage(s.language, language)
+	}
+	right -= 5
 	a.fill(right, mid-6, 1, 12, a.border)
+	right -= 5
+	if name := a.wrapPath(); name != "" {
+		right -= 32
+		s.wrap = box{right, top, 32, statusHeight}
+		a.drawWrapButton(s.wrap, name)
+	}
 	if d == nil || a.review != nil || a.inspection() != nil {
 		*s = statusBar{pressed: s.pressed, keyboard: s.keyboard, wrap: s.wrap}
 		x := a.drawBranch(mid, right-190)
@@ -188,35 +205,26 @@ func (a *app) drawStatus() {
 	s.fileInfo(d)
 	measure := func(text string) int { return a.width(&a.small, text) }
 	pos, detail := d.cursorStatus()
-	width := measure(pos) + 20
-	indentW := measure("Spaces 8") + 39
-	mode := ""
-	if a.prefs.customKeys() && a.focus == "code" {
-		mode = a.modeLabel()
-	}
-	modeWidth := 0
-	if mode != "" {
-		modeWidth = measure(mode) + 22
-	}
-	reserve := min(150, a.w/4) + width + indentW + modeWidth
-	minLeft := 58
+	width := measure(pos) + 18
+	minLeft := 116
 	if a.git.branch != "" {
-		minLeft = 150
-		reserve += minLeft
+		minLeft += 124
 	}
+	// Make room for the selection and file before optional format fields.
+	indentW := measure("Spaces 8") + 32
+	reserve := minLeft + width + indentW
 	if detail != "" {
-		reserve += measure(detail) + 16
+		reserve += measure(detail) + 12
 	}
-	// Keep the cursor and indentation controls visible as the window shrinks.
 	field := func(text string) {
-		w := measure(text) + 20
+		w := measure(text) + 16
 		if right-w >= reserve {
 			right -= w
-			a.note(right+10, mid+4, text, a.dim)
+			a.note(right+8, mid+4, text, a.dim)
 		}
 	}
 	if d.binary() {
-		s.indent, s.menu = box{}, false
+		s.indent, s.menu = box{}, 0
 		text := "Hex  ·  Overwrite"
 		if d.asciiColumn {
 			text = "ASCII  ·  Overwrite"
@@ -232,31 +240,38 @@ func (a *app) drawStatus() {
 		right -= measure(text) + 20
 		a.note(right+10, mid+4, text, a.blue)
 	} else {
-		_, languageName := d.languageFor(t.Name)
-		if server := a.currentServer(); server != nil {
-			// Collapse optional metadata before dropping the server indicator.
-			room := right - width - indentW - modeWidth - minLeft - 16
-			right -= a.drawServerStatus(server, right, top, room)
-		}
-		field(languageName)
 		if d.eol == "\r\n" {
 			field("CRLF")
 		} else {
 			field("LF")
 		}
 		field(s.encoding)
+		label := d.indent.kind() + " " + strconv.Itoa(d.indent.size())
+		compact := right-width-indentW < minLeft
+		if compact {
+			indentW = measure(label) + 16
+		}
 		right -= indentW
 		s.indent = box{right, top, indentW, statusHeight}
-		fg := a.drawStatusButton(s.indent, s.menu)
-		a.note(right+10, mid+4, d.indent.kind()+" "+strconv.Itoa(d.indent.size()), fg)
-		a.icon(iconDown, right+indentW-15, mid, a.dim)
+		fg := a.drawStatusButton(s.indent, s.menu == statusIndent)
+		a.note(right+8, mid+4, label, fg)
+		if !compact {
+			a.icon(iconDown, right+indentW-13, mid, a.dim)
+		}
 	}
-	a.fill(right-1, mid-6, 1, 12, a.border)
-	right -= width + 3
+	// With a long position and a keyboard mode label, leave the two Git
+	// buttons clear even at the minimum window width.
+	if a.git.branch != "" {
+		if room := right - 94 - measure(strconv.Itoa(a.git.count)); room < width {
+			pos = a.fitName(&a.small, pos, room-18)
+			width = measure(pos) + 18
+		}
+	}
+	right -= width
 	s.cursor = box{right, top, width, statusHeight}
 	fg := a.drawStatusButton(s.cursor, a.dialog == "goto")
 	a.note(right+10, mid+4, pos, fg)
-	if detail != "" && right-measure(detail) > minLeft+modeWidth {
+	if detail != "" && right-measure(detail) > minLeft {
 		right -= measure(detail) + 10
 		a.note(right, mid+4, detail, a.blue)
 	}
@@ -270,9 +285,9 @@ func (a *app) drawStatus() {
 	}
 	mark := a.git.mark(t.Name)
 	gitLabel := ""
-	if a.git.branch != "" {
+	if mark.kind != gitClean {
 		gitLabel = mark.label()
-		if right-measure(gitLabel)-modeWidth < 220 {
+		if right-measure(gitLabel) < 220 {
 			gitLabel = mark.kind.badge()
 		}
 	}
@@ -280,18 +295,18 @@ func (a *app) drawStatus() {
 	if gitLabel != "" {
 		markWidth = measure(gitLabel) + 12
 	}
-	left := a.drawBranch(mid, right-markWidth-100-modeWidth)
-	if mode != "" {
-		a.keycap(left+modeWidth-6, mid, mode, a.blue)
-		left += modeWidth
+	left := a.drawBranch(mid, right-markWidth-86)
+	if right-left < 34+markWidth {
+		s.path = box{}
+		return
 	}
 	space := right - left - markWidth
 	info := s.info
-	if space-measure(info) < 162 {
+	if space-measure(info) < 146 {
 		info = ""
 	}
-	name := a.fitName(&a.small, t.Name, max(0, space-measure(info)-64))
-	s.path = box{left, top, max(measure(name), measure("Copied")) + 40, statusHeight}
+	name := a.fitName(&a.small, t.Name, max(0, space-measure(info)-48))
+	s.path = box{left, top, min(space, max(measure(name), measure("Copied"))+40), statusHeight}
 	a.clip = box{0, top, right, statusHeight}
 	if !a.popupOpen() && s.path.has(a.mx, a.my) && !a.confirming() {
 		a.rounded(s.path.inset(2), 5, a.hover)
@@ -305,7 +320,9 @@ func (a *app) drawStatus() {
 		} else {
 			a.icon(iconFile, left+17, mid, a.dim)
 		}
-		a.note(left+32, mid+4, name, a.fg)
+		if space >= 48 {
+			a.note(left+32, mid+4, name, a.fg)
+		}
 	}
 	x := s.path.x + s.path.w
 	if gitLabel != "" {
@@ -313,9 +330,7 @@ func (a *app) drawStatus() {
 		x += markWidth
 	}
 	if info != "" {
-		x += 9
-		a.fill(x, mid-6, 1, 12, a.border)
-		a.note(x+15, mid+4, info, a.dim)
+		a.note(x+9, mid+4, info, a.dim)
 	}
 	a.full()
 }
@@ -333,12 +348,19 @@ const (
 	statusBranch   = indentLast + 5
 	statusKeyboard = indentLast + 6
 	statusWrap     = indentLast + 7
-	statusServer   = indentLast + 8
+	statusLanguage = indentLast + 8
 )
 
-type indentPopup struct {
+type statusMenuLayout struct {
 	panel   box
 	buttons [indentLast + 1]box
+}
+
+func (a *app) statusLayout() statusMenuLayout {
+	if a.status.menu == statusLanguage {
+		return a.serverLayout().statusMenuLayout
+	}
+	return a.indentLayout()
 }
 
 func (a *app) statusPopup(anchor box, height int) box {
@@ -347,8 +369,8 @@ func (a *app) statusPopup(anchor box, height int) box {
 	return box{x, a.contentBottom() - height - 8, width, height}
 }
 
-func (a *app) indentLayout() indentPopup {
-	l := indentPopup{panel: a.statusPopup(a.status.indent, 174)}
+func (a *app) indentLayout() statusMenuLayout {
+	l := statusMenuLayout{panel: a.statusPopup(a.status.indent, 174)}
 	x, y := l.panel.x, l.panel.y
 	l.buttons[indentAuto] = box{x + 156, y + 9, 118, 28}
 	l.buttons[indentSpaces] = box{x + 14, y + 47, 128, 34}
@@ -359,7 +381,7 @@ func (a *app) indentLayout() indentPopup {
 	return l
 }
 
-func (l indentPopup) hit(x, y int) int {
+func (l statusMenuLayout) hit(x, y int) int {
 	for id, b := range l.buttons {
 		if b.has(x, y) {
 			return id
@@ -441,25 +463,37 @@ func (a *app) statusKey(e event) {
 	s.pressed = 0
 	switch e.key {
 	case "Escape":
-		s.menu = false
+		s.menu = 0
 	case "Left", "Up", "Right", "Down", "Tab":
 		step := 1
 		if e.key == "Left" || e.key == "Up" || e.key == "Tab" && e.shift {
 			step = -1
+		}
+		if s.menu == statusLanguage {
+			if a.canRetryServer() && (s.focus == serverToggle || s.focus == 0 && step < 0) {
+				s.focus = serverRetry
+			} else {
+				s.focus = serverToggle
+			}
+			break
 		}
 		if s.focus == 0 {
 			s.focus = indentFirst + a.doc().indent.size() - 1
 		}
 		s.focus = (s.focus-1+step+indentLast)%indentLast + 1
 	case "Return", "Keypad Enter", "Space":
+		if s.menu == statusLanguage {
+			a.chooseServerAction(s.focus)
+			break
+		}
 		if s.focus != 0 {
 			a.chooseIndent(s.focus)
 		}
 		if e.key != "Space" {
-			s.menu = false
+			s.menu = 0
 		}
 	default:
-		if len(e.key) == 1 && e.key[0] >= '1' && e.key[0] <= '8' {
+		if s.menu == statusIndent && len(e.key) == 1 && e.key[0] >= '1' && e.key[0] <= '8' {
 			s.focus = indentFirst + int(e.key[0]-'1')
 			a.chooseIndent(s.focus)
 		}
@@ -476,7 +510,7 @@ func (a *app) statusMouse(e event, wasY int) bool {
 	if e.kind == evMouse && !s.path.has(x, y) {
 		s.copied = false
 	}
-	if !s.menu && y < a.contentBottom() && s.pressed == 0 {
+	if s.menu == 0 && y < a.contentBottom() && s.pressed == 0 {
 		if wasY >= a.contentBottom() {
 			a.paint = true
 		}
@@ -484,10 +518,10 @@ func (a *app) statusMouse(e event, wasY int) bool {
 	}
 	a.paint = true
 	id := 0
-	if s.menu {
-		l := a.indentLayout()
+	if s.menu != 0 {
+		l := a.statusLayout()
 		if e.kind == evDown && !l.panel.has(x, y) {
-			s.menu, s.pressed = false, 0
+			s.menu, s.pressed = 0, 0
 			return true
 		}
 		id = l.hit(x, y)
@@ -495,10 +529,8 @@ func (a *app) statusMouse(e event, wasY int) bool {
 		switch {
 		case s.wrap.has(x, y):
 			id = statusWrap
-		case s.server.has(x, y):
-			if a.canRetryServer() {
-				id = statusServer
-			}
+		case s.language.has(x, y):
+			id = statusLanguage
 		case s.keyboard.has(x, y):
 			id = statusKeyboard
 		case s.branch.has(x, y):
@@ -531,8 +563,6 @@ func (a *app) statusMouse(e event, wasY int) bool {
 		switch id {
 		case statusWrap:
 			a.setWrap(a.wrapPath(), false)
-		case statusServer:
-			a.stopLSP()
 		case statusGit, statusBranch, statusKeyboard:
 			if a.findOpen() {
 				a.dialogAction(dismissPanel)
@@ -545,16 +575,20 @@ func (a *app) statusMouse(e event, wasY int) bool {
 			case statusGit:
 				a.toggleGitView()
 			}
-		case statusIndent:
+		case statusIndent, statusLanguage:
 			a.dialog, a.focus = "", "code"
-			s.menu, s.focus = true, 0
+			s.menu, s.focus = id, 0
 		case statusCursor:
 			a.prompt("goto")
 		case statusPath:
 			copyText(a.activeName())
 			s.copied = true
 		default:
-			a.chooseIndent(id)
+			if s.menu == statusLanguage {
+				a.chooseServerAction(id)
+			} else {
+				a.chooseIndent(id)
+			}
 		}
 	}
 	return true
@@ -566,7 +600,7 @@ func (a *app) drawWrapButton(b box, name string) {
 	if !on {
 		fg = a.muted
 	}
-	a.note(b.x+(b.w-a.width(&a.small, "Wrap"))/2, b.y+b.h/2+4, "Wrap", fg)
+	a.icon(iconWrap, b.x+b.w/2, b.y+b.h/2, fg)
 	if on {
 		a.statusUnderline(b, fg)
 	}

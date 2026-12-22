@@ -13,9 +13,9 @@ case $(uname -s) in
 esac
 target=$(go env GOOS)-$(go env GOARCH)
 case "$target" in
-    *-arm64) export QUACK_EMULATED=1 GOCACHE="$PWD/.go-cache" ;;
+    *-arm64) export QUACK_EMULATED=1 ;;
 esac
-export GOFLAGS=-trimpath
+export GOFLAGS=-trimpath GOCACHE="$PWD/.go-cache"
 if [ "$1" = build ]; then
     go version
     if [ "$(uname -s)" = NetBSD ]; then

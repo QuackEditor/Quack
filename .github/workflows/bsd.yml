@@ -7,12 +7,30 @@ on:
   # Seed the guest images on main whenever their definition changes.
   push:
     branches: [main]
-    paths: ['.github/workflows/bsd.yml', '.github/gui/bsd.sh', 'scripts/build-sdl3.sh', 'go.mod', 'go.sum']
+    paths:
+      - .github/workflows/bsd.yml
+      - .github/workflows/interactive-debug.yml
+      - .github/gui/bsd.sh
+      - scripts/build-sdl3.sh
+      - go.mod
+      - go.sum
 
 permissions:
   contents: read
 
 jobs:
+  # Warm the same FreeBSD guest on main that release tags use. Each guest
+  # gets a separate runner so none of the ARM builds has to wait for another.
+  freebsd:
+    name: FreeBSD x64
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/interactive-debug.yml
+    with:
+      os: FreeBSD
+      architecture: x64
+
   desktop:
     strategy:
       fail-fast: false
@@ -85,7 +103,6 @@ jobs:
             uname -a
             pkg_add go sdl3 harfbuzz ripgrep xdotool xclip xdg-utils py3-Pillow shared-mime-info desktop-file-utils
       - name: Identify the guest toolchain and native libraries
-        if: matrix.os == 'netbsd' || matrix.arch == 'aarch64'
         id: sdk
         shell: bash
         run: |
@@ -98,13 +115,13 @@ jobs:
         with:
           path: .sdl3
           key: bsd-sdl3-${{ env.TARGET }}-${{ steps.sdk.outputs.id }}-${{ hashFiles('scripts/build-sdl3.sh') }}
-      - name: Reuse the ARM64 guest Go build cache
-        if: matrix.arch == 'aarch64'
+      - name: Reuse the guest Go build cache
         id: compiled
         uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
         with:
           path: .go-cache
-          key: bsd-go-${{ env.TARGET }}-${{ steps.sdk.outputs.id }}-${{ hashFiles('go.mod', 'go.sum') }}
+          # cgo doesn't track changes to headers outside the Go package.
+          key: bsd-go-${{ env.TARGET }}-${{ steps.sdl.outputs.cache-primary-key || steps.sdk.outputs.id }}-${{ hashFiles('go.mod', 'go.sum') }}
       - name: Seed a cold ARM64 build cache with pure Go dependencies
         if: matrix.arch == 'aarch64' && steps.compiled.outputs.cache-hit != 'true'
         shell: bash
@@ -130,12 +147,12 @@ jobs:
         with:
           path: .sdl3
           key: ${{ steps.sdl.outputs.cache-primary-key }}
-      - name: Collect native Go build outputs for subsequent ARM64 runs
-        if: matrix.arch == 'aarch64' && steps.compiled.outputs.cache-hit != 'true' && github.ref_type != 'tag'
+      - name: Collect native Go build outputs
+        if: steps.compiled.outputs.cache-hit != 'true' && github.ref_type != 'tag'
         shell: bash
         run: ssh "${TARGET%-*}" 'cd quack-build && tar cf - .go-cache' | tar xf -
-      - name: Cache ARM64 compilation for the next run
-        if: matrix.arch == 'aarch64' && steps.compiled.outputs.cache-hit != 'true' && github.ref_type != 'tag'
+      - name: Cache Go compilation for the next run
+        if: steps.compiled.outputs.cache-hit != 'true' && github.ref_type != 'tag'
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
         with:
           path: .go-cache

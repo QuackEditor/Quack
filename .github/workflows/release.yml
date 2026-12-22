@@ -60,11 +60,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [Ubuntu, macOS, Windows, FreeBSD]
+        os: [Ubuntu, macOS, Windows]
         architecture: [x64, ARM64]
-        exclude:
-          - os: FreeBSD
-            architecture: ARM64
     uses: ./.github/workflows/interactive-debug.yml
     with:
       os: ${{ matrix.os }}
@@ -72,6 +69,9 @@ jobs:
 
   bsd:
     if: github.ref_type == 'tag'
+    permissions:
+      contents: read
+      actions: read
     uses: ./.github/workflows/bsd.yml
 
   release:

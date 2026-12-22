@@ -1,0 +1,215 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"math"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+func wrappedMapApp(name, text string) *app {
+	a := wrapApp(name, text, 40)
+	a.palette = &themes[0]
+	a.scale = 163.0 / 96
+	a.prefs.Minimap = true
+	a.w += a.prefs.MinimapWidth - scrollW
+	a.h = bar + statusHeight + 450
+	a.full()
+	return a
+}
+
+func waitWrappedMap(t *testing.T, a *app) {
+	t.Helper()
+	m := &a.minimap
+	t.Cleanup(m.stop)
+	for until := time.Now().Add(5 * time.Second); time.Now().Before(until); {
+		a.pollMinimap(time.Now().Add(time.Second))
+		if m.result == nil && m.have == a.mapKey(a.mapDocument()) {
+			return
+		}
+		time.Sleep(time.Millisecond)
+	}
+	t.Fatal("no map result")
+}
+
+func TestWrappedMinimapStableTrack(t *testing.T) {
+	// The long paragraph sits beyond the editor's initial measured range.
+	a := wrappedMapApp("example.txt", strings.Repeat("short\n", 70)+strings.Repeat("word ", 960)+"\n"+strings.Repeat("short\n", 54))
+	d := a.doc()
+	a.editorList()
+	if d.wrap.breaks(70, 0) != nil {
+		t.Fatal("expected initially unmeasured paragraph")
+	}
+	waitWrappedMap(t, a)
+	m := &a.minimap
+	for _, past := range []bool{false, true} {
+		a.prefs.ScrollPastEnd = past
+		s := a.editorList()
+		if s.count != 70+120+55 || m.samples != s.count {
+			t.Fatal("visual row count", s.count, m.samples)
+		}
+		var first quad
+		lastTop, height := 0, 0
+		for i := 0; i <= 100; i++ {
+			s.moveTo(i * s.limit() / 100)
+			s = a.editorList()
+			top, thumb := s.thumb()
+			a.list = a.list[:0]
+			a.drawMinimap(s, top, thumb)
+			_, texture, _ := minimapLayers(t, a.list)
+			if i == 0 {
+				first, height = texture, thumb
+			}
+			if top < lastTop || thumb != height || first != texture || s.count != m.samples {
+				t.Fatalf("track moved at step %d, thumb %d -> %d, texture %v -> %v", i, height, thumb, first, texture)
+			}
+			lastTop = top
+			a.pollMinimap(time.Now())
+			if m.result != nil || !m.due.IsZero() {
+				t.Fatal("scroll caused reraster")
+			}
+		}
+		a.prefs.SmoothFactor = 1
+		a.startDrag(s, lastTop+2, "minimap")
+		a.dragList(s, s.top()+2+(s.height-height)/2)
+		base, sub := d.wrap.index.source(int(*s.pos))
+		if base != 70 || sub <= 0 || math.Abs(float64(s.offset()-s.limit()/2)) > float64(a.lh) {
+			t.Fatal("missed visual midpoint", base, sub, s.offset())
+		}
+		a.dragList(s, s.top()+s.height)
+		if s.offset() != s.limit() {
+			t.Fatal("cannot reach bottom")
+		}
+		a.drag = ""
+	}
+}
+
+func TestWrappedMinimapSegments(t *testing.T) {
+	a := wrappedMapApp("a.go", "  "+strings.Repeat("x", 40)+" end\nshort")
+	d := a.doc()
+	k := a.mapKey(d)
+	job := k.wrap.mapLayout()
+	pixels := k.rasterWrapped(context.Background(), job, 0, mapRows, nil)
+	if len(pixels) != 3*mapStride {
+		t.Fatal("missing continuation", len(pixels))
+	}
+	s := job.segment(1, 0)
+	row := pixels[mapStride : 2*mapStride]
+	if s.indent <= 0 || !bytes.Equal(row[:4*s.indent], make([]byte, 4*s.indent)) || row[4*s.indent+3] == 0 || row[4*(s.indent+s.to-s.from)+3] != 0 || pixels[2*mapStride+3] == 0 {
+		t.Fatal("wrong continuation placement", s)
+	}
+	waitWrappedMap(t, a)
+	before := a.minimap.have
+	d.set(point(d.root.len()))
+	d.typeText("!", false)
+	first, end := a.mapKey(d).dirtyRows(before, d.mapEdits)
+	if first != 2 || end != 3 {
+		t.Fatal("expected just the edited visual row", first, end)
+	}
+	waitWrappedMap(t, a)
+	if a.minimap.first != 2 || a.minimap.samples != 3 {
+		t.Fatal("incremental sample changed the map height")
+	}
+	d.set(point(0))
+	d.typeText(strings.Repeat("x", 90), false)
+	waitWrappedMap(t, a)
+	if a.minimap.samples <= 3 || before == a.minimap.have {
+		t.Fatal("edit left old breaks")
+	}
+	a.w += 2000
+	waitWrappedMap(t, a)
+	if a.minimap.samples != 2 || a.editorList().count != 2 {
+		t.Fatal("resize left old breaks")
+	}
+	a.setWrap(a.wrapPath(), false)
+	waitWrappedMap(t, a)
+	if a.minimap.have.wrap != nil || d.wrap != nil {
+		t.Fatal("stale wrapped map")
+	}
+}
+
+func TestWrappedMinimapSplitAndInline(t *testing.T) {
+	a := wrappedMapApp("example.txt", "short\nend")
+	a.w = 1230
+	d := a.doc()
+	p := &revisionPreview{draft: d, snapshot: d.root, split: true}
+	a.revision = p
+	p.install(revisionResult{old: &document{root: tiny(strings.Repeat("x", 110) + "\nend"), readOnly: true}, hunks: []gitHunk{{added: 1, removed: 1}}})
+	a.bindEditor()
+	k := a.mapKey(d)
+	job := k.wrap.mapLayout()
+	pixels := k.rasterWrapped(context.Background(), job, 0, mapRows, nil)
+	count := job.index.view(k.count)
+	if count < 4 || len(pixels) != count*mapStride {
+		t.Fatal("missing split rows", count)
+	}
+	for i := 0; i < count; i++ {
+		row := pixels[i*mapStride : (i+1)*mapStride]
+		if row[3] == 0 || (row[mapStride-mapPaneBytes+3] != 0) != (i == 0 || i == count-1) {
+			t.Fatal("bad split padding", i)
+		}
+	}
+	var marks mapMarks
+	marks.update(&a.changes, p, count, job.index.rows)
+	if !slices.Equal(marks.runs, []mapMark{{0, count - 1, 2}}) {
+		t.Fatal("marker missed continuations", marks.runs)
+	}
+	p.right = true
+	if k != a.mapKey(a.mapDocument()) {
+		t.Fatal("focus changed split map")
+	}
+	p.toggleSplit()
+	p.open = &p.hunks[0]
+	k = a.mapKey(a.mapDocument())
+	job = k.wrap.mapLayout()
+	pixels = k.rasterWrapped(context.Background(), job, 0, mapRows, nil)
+	count = job.index.view(k.count)
+	if count < 5 || pixels[(count-3)*mapStride+3] != 0 || pixels[(count-2)*mapStride+3] == 0 {
+		t.Fatal("bad inline header or replacement", count)
+	}
+}
+
+func TestWrappedMinimapLongLines(t *testing.T) {
+	text := strings.Repeat("a\t😀. é\r\n", 8500) + strings.Repeat("word ", 48000) + "\nend"
+	a := wrappedMapApp("example.txt", text)
+	k := a.mapKey(a.doc())
+	job := k.wrap.mapLayout()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if k.rasterWrapped(ctx, job, 0, mapRows, nil) != nil {
+		t.Fatal("ignored cancellation")
+	}
+	waitWrappedMap(t, a)
+	w := a.doc().wrap
+	s := a.editorList()
+	if len(w.index.rows.runs) > 4 || !w.breaks(8500, 0).complete() || s.count != 8500+6000+1 || a.minimap.samples != mapRows {
+		t.Fatal("incomplete giant layout", s.count)
+	}
+	s.moveTo((8500 + 5500) * s.stride)
+	s = a.editorList()
+	if seg := w.segment(int(*s.pos), 0); !seg.valid || seg.sub != 5500 || seg.from != len(text)-len("\nend")-500*40 {
+		t.Fatal("missing visual target", seg)
+	}
+}
+
+func TestWrappedMinimapAnchor(t *testing.T) {
+	a := wrappedMapApp("example.txt", strings.Repeat(strings.Repeat("abcd ", 16)+"\n", 500))
+	s := a.editorList()
+	w := a.doc().wrap
+	s.moveTo(241*s.stride + s.stride/4)
+	s = a.editorList()
+	before := w.segment(int(w.pos), 0)
+	fraction := w.pos - position(int(w.pos))
+	a.scrollPage(s, 6)
+	goal := w.segment(int(s.destination()/float64(s.stride)), 0)
+	waitWrappedMap(t, a)
+	s = a.editorList()
+	after := w.segment(int(w.pos), 0)
+	target := w.segment(int(s.destination()/float64(s.stride)), 0)
+	if after.from != before.from || fraction != w.pos-position(int(w.pos)) || goal.from != target.from || int(a.wheel.limit) != s.limit() {
+		t.Fatal("lost scroll anchors", before.from, after.from, goal.from, target.from, s.limit(), a.wheel.limit)
+	}
+}

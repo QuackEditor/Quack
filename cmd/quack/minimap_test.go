@@ -309,12 +309,12 @@ func TestMinimapWorker(t *testing.T) {
 func TestMinimapGitMarkers(t *testing.T) {
 	g := diffTracker{gitDiff: gitDiff{hunks: []gitHunk{{line: 2, added: 3}, {line: 8, added: 1, removed: 2}, {line: 20, removed: 1}}}}
 	var m mapMarks
-	m.update(&g, nil, 20)
+	m.update(&g, nil, 20, nil)
 	if len(m.runs) != 3 || m.runs[0] != (mapMark{2, 5, 1}) || m.runs[1] != (mapMark{8, 9, 2}) || m.runs[2] != (mapMark{19, 20, 3}) {
 		t.Fatal(m.runs)
 	}
 	g.open = &g.hunks[1]
-	m.update(&g, nil, 23)
+	m.update(&g, nil, 23, nil)
 	if m.runs[1] != (mapMark{8, 12, 2}) {
 		t.Fatal("diff rows", m.runs)
 	}
@@ -323,7 +323,7 @@ func TestMinimapGitMarkers(t *testing.T) {
 	for i := range g.hunks {
 		g.hunks[i] = gitHunk{line: i * 2, added: 1}
 	}
-	m.update(&g, nil, 40000)
+	m.update(&g, nil, 40000, nil)
 	if len(m.runs) == 0 || len(m.runs) > mapRows {
 		t.Fatal("unbounded Git markers")
 	}
@@ -349,7 +349,7 @@ func TestMinimapRevisionRows(t *testing.T) {
 		if k.count != a.editorList().count {
 			t.Fatal("track length differs from editor", k.count)
 		}
-		marks.update(&a.changes, p, k.count)
+		marks.update(&a.changes, p, k.count, nil)
 		if !slices.Equal(marks.runs, want) {
 			t.Fatalf("markers %v, want %v", marks.runs, want)
 		}

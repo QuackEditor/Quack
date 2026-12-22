@@ -13,6 +13,7 @@ type wrapKey struct {
 type wrapLayout struct {
 	wrapKey
 	index      wrapIndex
+	giant      bool
 	patch      []reviewLine
 	pos, saved position
 	measured   []wrapRange
@@ -133,6 +134,14 @@ func (w *wrapLayout) measure(base int) {
 	for side, r := range w.rules {
 		if side == 1 && !w.split {
 			break
+		}
+		// A mapped giant line already has complete checkpoints, even if
+		// none of its rows were sampled for the texture.
+		if w.giant {
+			if l := w.breaks(base, side); l != nil && l.stride > 1 && l.complete() {
+				b.side[side] = l
+				continue
+			}
 		}
 		src := w.source(base, side)
 		if t := src.t; t != nil {
@@ -311,6 +320,20 @@ func (w *wrapLayout) edited(old, next *tree, ops []change) {
 	base := old.prefix(op.a).lines
 	if op.a != op.b && old.prefix(op.b).lines != base {
 		return
+	}
+	if w.index.rows != nil {
+		// An offscreen edit may not yet have a local break cache.
+		w.ensure(base, base+1)
+		anchor, sub := w.index.source(int(w.pos))
+		height := w.index.view(base+1) - w.index.view(base)
+		defer func() {
+			l := w.breaks(base, 0)
+			if l == nil && height == 1 || l != nil && l.complete() && l.rows == height {
+				return
+			}
+			w.index.rows = nil
+			w.pos += position(w.index.view(anchor) + sub - int(w.pos))
+		}()
 	}
 	w.roots[0] = next
 	w.previous, w.goals = nil, nil

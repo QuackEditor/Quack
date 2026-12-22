@@ -50,12 +50,13 @@ type mapMarks struct {
 	first, open *gitHunk
 	split       bool
 	count       int
+	rows        *visualRows
 	runs        []mapMark
 }
 
 // Collapse nearby changes once per Git result. The draw path never walks
 // the full patch, even for files with hundreds of thousands of hunks.
-func (m *mapMarks) update(g *diffTracker, p *revisionPreview, count int) {
+func (m *mapMarks) update(g *diffTracker, p *revisionPreview, count int, rows *visualRows) {
 	hunks, open := g.hunks, g.open
 	split := p != nil && p.split
 	if p != nil {
@@ -68,9 +69,10 @@ func (m *mapMarks) update(g *diffTracker, p *revisionPreview, count int) {
 		*m = mapMarks{}
 		return
 	}
-	if m.first == &hunks[0] && m.open == open && m.count == count && m.split == split {
+	if m.first == &hunks[0] && m.open == open && m.count == count && m.split == split && m.rows == rows {
 		return
 	}
+	m.rows = rows
 	m.first, m.open, m.count, m.split = &hunks[0], open, count, split
 	startRow := func(h *gitHunk) int {
 		if p != nil {
@@ -95,7 +97,7 @@ func (m *mapMarks) update(g *diffTracker, p *revisionPreview, count int) {
 		case p != nil:
 			height = h.removed
 		}
-		end := start + height
+		start, end := rows.view(start), rows.view(start+height)
 		lo := min(n-1, start*n/count)
 		hi := min(n, max(lo+1, (end*n+count-1)/count))
 		kind := byte(1)
@@ -109,7 +111,7 @@ func (m *mapMarks) update(g *diffTracker, p *revisionPreview, count int) {
 		}
 		i++
 		if len(hunks) > mapRows {
-			i += sort.Search(len(hunks)-i, func(j int) bool { return startRow(&hunks[i+j])*n/count > lo })
+			i += sort.Search(len(hunks)-i, func(j int) bool { return rows.view(startRow(&hunks[i+j]))*n/count > lo })
 		}
 	}
 	m.runs = m.runs[:0]
@@ -152,11 +154,15 @@ func (a *app) drawMinimap(s scrollList, top, thumb int) {
 		span -= thumb
 	}
 	split := a.revision != nil && a.revision.split
-	if m.doc == a.mapDocument() && m.have.palette != nil && (m.have.split != nil) == split {
+	wrapped := a.handlers == &wrappedEditor
+	if m.doc == a.mapDocument() && m.have.palette != nil && (m.have.split != nil) == split && (m.have.wrap != nil) == wrapped {
 		b := a.rect(box{p.x + 6, p.y, p.w - 12, span})
 		// Pack the maximum stroke height and cell grid into the tint.
 		// Short files keep thin strokes even with widely spaced rows.
 		samples := min(m.have.count, mapRows)
+		if wrapped {
+			samples = m.samples
+		}
 		cols := clamp(b.w, 1, mapCols)
 		if split {
 			// Scale the entire pair, even at the narrowest minimap width.
@@ -187,10 +193,14 @@ func (a *app) drawMinimap(s scrollList, top, thumb int) {
 		a.fill(p.x, p.y, p.w, top-p.y, fade)
 		a.fill(p.x, bottom, p.w, p.y+p.h-bottom, fade)
 	}
-	if a.handlers == &wrappedEditor {
-		s.count = a.plainEditorList().count
+	var rows *visualRows
+	if wrapped {
+		rows = a.wrapGrid().index.rows
+		if rows == nil {
+			return // the worker is still measuring Git alignment
+		}
 	}
-	m.marks.update(&a.changes, a.revision, s.count)
+	m.marks.update(&a.changes, a.revision, s.count, rows)
 	n := min(s.count, mapRows)
 	if past {
 		n--

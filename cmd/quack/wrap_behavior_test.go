@@ -151,16 +151,10 @@ func TestWrapCacheAndReadingAnchor(t *testing.T) {
 	}
 }
 
-func TestWrapProjectionAndBoundaries(t *testing.T) {
+func TestWrapHitBoundaries(t *testing.T) {
 	a := wrapApp("paragraph.txt", "one two three four five\nshort\nword word word", 8)
 	w := a.doc().wrap
 	s := a.editorList()
-	for row := 0; row < s.count; row++ {
-		f := float64(row) + .33
-		if delta := w.index.unproject(w.index.project(f)) - f; delta > 1e-8 || delta < -1e-8 {
-			t.Fatal(row, delta)
-		}
-	}
 	y := s.origin() + 1
 	if col := a.sourceColumnAt(a.codeX()+15*a.cw, y); col != 8 {
 		t.Fatal("rectangle crossed a soft edge", col)

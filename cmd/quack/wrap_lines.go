@@ -222,12 +222,12 @@ type wrapBand struct {
 	base, visual, height int
 	side                 [2]*wrapBreaks
 }
-type wrapIndex []wrapBand
+type wrapBands []wrapBand
 
-func (w wrapIndex) search(base int) int {
+func (w wrapBands) search(base int) int {
 	return sort.Search(len(w), func(i int) bool { return w[i].base >= base })
 }
-func (w wrapIndex) view(base int) int {
+func (w wrapBands) view(base int) int {
 	i := w.search(base)
 	if i == 0 {
 		return base
@@ -235,7 +235,7 @@ func (w wrapIndex) view(base int) int {
 	p := &w[i-1]
 	return base + p.visual - p.base + p.height - 1
 }
-func (w wrapIndex) source(row int) (int, int) {
+func (w wrapBands) source(row int) (int, int) {
 	i := sort.Search(len(w), func(i int) bool { return w[i].visual > row })
 	if i == 0 {
 		return row, 0
@@ -247,28 +247,28 @@ func (w wrapIndex) source(row int) (int, int) {
 	sub := row - p.visual
 	return p.base, sub
 }
-func (w wrapIndex) get(base int) *wrapBand {
+func (w wrapBands) get(base int) *wrapBand {
 	i := w.search(base)
 	if i < len(w) && w[i].base == base {
 		return &w[i]
 	}
 	return nil
 }
-func (w wrapIndex) rebase(i int) {
+func (w wrapBands) rebase(i int) {
 	first := w.viewAt(i)
 	for ; i < len(w); i++ {
 		w[i].visual = w[i].base + first
 		first += w[i].height - 1
 	}
 }
-func (w wrapIndex) viewAt(i int) int {
+func (w wrapBands) viewAt(i int) int {
 	if i == 0 {
 		return 0
 	}
 	p := w[i-1]
 	return p.visual - p.base + p.height - 1
 }
-func (w *wrapIndex) put(b wrapBand) {
+func (w *wrapBands) put(b wrapBand) {
 	b.height = 1
 	for _, l := range b.side {
 		if l != nil {

@@ -243,7 +243,7 @@ Use the arrow keys, Page Up and Page Down to move through screen rows. Shift ext
 
 Both sides of a Git comparison share the file setting. Clicking a continuation in a patch selects the source line for Git actions. In a merge, the upper panes line up with one another and Result skips alignment gaps. Clicking **Wrap** in the merge footer changes the setting for the file being resolved.
 
-For very large files the scrollbar adjusts as Quack measures more rows. A jump far into a long line waits for the exact breaks. You can keep editing or move elsewhere to cancel it. Binary views keep their byte grid.
+The minimap shows wrapped rows, including continuation indents. Quack calculates the overview in the background. On very large files the scrollbar adjusts as Quack measures more rows. A jump far into a long line waits for the exact breaks. You can keep editing or move elsewhere to cancel it. Binary views keep their byte grid.
 
 ### Keyboard mode
 

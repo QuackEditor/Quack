@@ -18,8 +18,8 @@ const (
 	mapPrefix    = 192
 )
 
-// A key describes the immutable inputs only. Neither scrolling nor resizing
-// changes the texture. Inline diffs insert rows into the same vertical grid.
+// A key describes immutable inputs only. Wrapped maps depend on pane
+// widths, but never on the viewport or which lines have been visited.
 type mapKey struct {
 	root, before *tree
 	hunk         gitHunk
@@ -28,6 +28,7 @@ type mapKey struct {
 	palette      *palette
 	kind         syntaxKind
 	size, count  int
+	wrap         *wrapLayout // identity only, the worker gets a private layout
 }
 
 // In split view the draft owns edit tracking for the shared overview.
@@ -55,6 +56,9 @@ func (a *app) mapKey(d *document) mapKey {
 		k.hunk, k.before = *h, a.changes.before
 		k.beforeSize = k.size
 		k.count += h.removed + 1
+	}
+	if a.handlers == &wrappedEditor {
+		k.wrap = a.wrapGrid()
 	}
 	return k
 }
@@ -90,14 +94,26 @@ func (k mapKey) sample(y int) int {
 }
 
 func (k mapKey) dirtyRows(previous mapKey, edits *mapEdits) (int, int) {
-	n := min(k.count, mapRows)
 	previous.root = k.root
-	if k != previous || edits == nil || edits.end == 0 || k.hunk != (gitHunk{}) {
+	full := k != previous || edits == nil || edits.end == 0 || k.hunk != (gitHunk{})
+	if k.wrap != nil {
+		// If a break shifted the following rows, the worker must finish
+		// counting before it knows how many samples to draw.
+		if full || k.wrap.index.rows == nil || k.wrap.giant {
+			return 0, mapRows
+		}
+		k.count = k.wrap.index.view(k.count)
+	}
+	n := min(k.count, mapRows)
+	if full {
 		return 0, n
 	}
 	lo, hi := edits.first, edits.end
 	if k.split != nil {
 		lo, hi = k.split.rightRows.view(lo), k.split.rightRows.view(hi)
+	}
+	if k.wrap != nil {
+		lo, hi = k.wrap.index.view(lo), k.wrap.index.view(hi)
 	}
 	first := sort.Search(n, func(y int) bool { return k.sample(y) >= lo })
 	end := sort.Search(n, func(y int) bool { return k.sample(y) >= hi })
@@ -125,14 +141,19 @@ func (s *lineSamples) add(at int) {
 	s.starts = append(s.starts, at)
 }
 
-func (k mapKey) raster(ctx context.Context, first, end int, pixels []byte) []byte {
-	n := (end - first) * mapStride
+func mapBuffer(rows int, pixels []byte) []byte {
+	n := rows * mapStride
 	if cap(pixels) < n {
 		pixels = make([]byte, n)
 	} else {
 		pixels = pixels[:n]
 		clear(pixels)
 	}
+	return pixels
+}
+
+func (k mapKey) raster(ctx context.Context, first, end int, pixels []byte) []byte {
+	pixels = mapBuffer(end-first, pixels)
 	var buf [mapPrefix]byte
 	for y := first; y < end; y++ {
 		if ctx.Err() != nil {
@@ -224,15 +245,21 @@ func (k *mapKey) paintLine(row, b []byte, size int) {
 	}
 }
 
+type mapResult struct {
+	pixels []byte
+	layout *wrapLayout
+}
+
 type minimap struct {
 	marks      mapMarks
 	doc        *document
 	want, have mapKey
 	due        time.Time
 	cancel     context.CancelFunc
-	result     chan []byte
+	result     chan mapResult
 	spare      []byte
 	first      int
+	samples    int // visual samples in a wrapped texture
 }
 
 func (m *minimap) stop() {
@@ -274,7 +301,8 @@ func (a *app) pollMinimap(now time.Time) {
 	}
 	if m.result != nil {
 		select {
-		case pixels := <-m.result:
+		case out := <-m.result:
+			pixels := out.pixels
 			m.result = nil
 			m.spare = pixels[:0]
 			if m.cancel != nil {
@@ -282,6 +310,10 @@ func (a *app) pollMinimap(now time.Time) {
 				if len(pixels) > 0 {
 					if a.win != nil && a.win.handle != nil {
 						a.win.uploadMap(m.first, pixels)
+					}
+					if out.layout != nil {
+						m.samples = min(out.layout.index.view(k.count), mapRows)
+						a.installMapLayout(out.layout)
 					}
 					m.have = k
 					d.mapEdits = &mapEdits{}
@@ -300,11 +332,22 @@ func (a *app) pollMinimap(now time.Time) {
 			d.mapEdits = &mapEdits{}
 			return
 		}
+		var layout *wrapLayout
+		if k.wrap != nil {
+			layout = k.wrap.mapLayout()
+		}
 		ctx, cancel := context.WithCancel(context.Background())
-		result := make(chan []byte, 1)
+		result := make(chan mapResult, 1)
 		m.cancel, m.result, m.first = cancel, result, first
 		buf := m.spare
 		m.spare = nil
-		go func() { result <- k.raster(ctx, first, end, buf) }()
+		go func() {
+			if layout != nil {
+				buf = k.rasterWrapped(ctx, layout, first, end, buf)
+			} else {
+				buf = k.raster(ctx, first, end, buf)
+			}
+			result <- mapResult{buf, layout}
+		}()
 	}
 }

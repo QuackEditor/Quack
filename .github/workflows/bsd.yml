@@ -7,7 +7,7 @@ on:
   # Seed the guest images on main whenever their definition changes.
   push:
     branches: [main]
-    paths: ['.github/workflows/bsd.yml']
+    paths: ['.github/workflows/bsd.yml', '.github/gui/bsd.sh', 'scripts/build-sdl3.sh', 'go.mod', 'go.sum']
 
 permissions:
   contents: read
@@ -84,13 +84,20 @@ jobs:
             set -ex
             uname -a
             pkg_add go sdl3 harfbuzz ripgrep xdotool xclip xdg-utils py3-Pillow shared-mime-info desktop-file-utils
-      - name: Identify the ARM64 guest toolchain and native libraries
-        if: matrix.arch == 'aarch64'
+      - name: Identify the guest toolchain and native libraries
+        if: matrix.os == 'netbsd' || matrix.arch == 'aarch64'
         id: sdk
         shell: bash
         run: |
           sdk=$(ssh "${TARGET%-*}" 'uname -mrs && pkg_info' | sort | sha256sum)
           echo "id=${sdk%% *}" >> "$GITHUB_OUTPUT"
+      - name: Restore NetBSD SDL3 with OpenGL support
+        if: matrix.os == 'netbsd'
+        id: sdl
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: .sdl3
+          key: bsd-sdl3-${{ env.TARGET }}-${{ steps.sdk.outputs.id }}-${{ hashFiles('scripts/build-sdl3.sh') }}
       - name: Reuse the ARM64 guest Go build cache
         if: matrix.arch == 'aarch64'
         id: compiled
@@ -113,6 +120,16 @@ jobs:
           # Send one compressed stream, avoiding a recursive sync of ~/work.
           tar czf - . | ssh "$guest" 'mkdir quack-build && cd quack-build && tar xzf -'
           ssh "$guest" 'cd quack-build && sh .github/gui/bsd.sh build'
+      - name: Collect the NetBSD SDL3 installation
+        if: matrix.os == 'netbsd' && steps.sdl.outputs.cache-hit != 'true' && github.ref_type != 'tag'
+        shell: bash
+        run: ssh netbsd 'cd quack-build && tar cf - .sdl3' | tar xf -
+      - name: Cache NetBSD SDL3 for future builds
+        if: matrix.os == 'netbsd' && steps.sdl.outputs.cache-hit != 'true' && github.ref_type != 'tag'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: .sdl3
+          key: ${{ steps.sdl.outputs.cache-primary-key }}
       - name: Collect native Go build outputs for subsequent ARM64 runs
         if: matrix.arch == 'aarch64' && steps.compiled.outputs.cache-hit != 'true' && github.ref_type != 'tag'
         shell: bash

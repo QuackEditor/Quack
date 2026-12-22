@@ -19,7 +19,9 @@ export GOFLAGS=-trimpath
 if [ "$1" = build ]; then
     go version
     if [ "$(uname -s)" = NetBSD ]; then
-        sh scripts/build-sdl3.sh
+        if [ ! -f .sdl3/lib/libSDL3.so.0 ]; then
+            sh scripts/build-sdl3.sh
+        fi
         export PKG_CONFIG_PATH="$PWD/.sdl3/lib/pkgconfig:$PKG_CONFIG_PATH"
     fi
     pkg-config --modversion gl sdl3 harfbuzz freetype2 x11

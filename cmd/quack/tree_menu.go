@@ -45,7 +45,7 @@ var treeActions = [...]treeAction{
 }
 
 var logoActions = [...]treeAction{
-	{"switchProject", "Switch project", iconFolder},
+	{"switchProject", switchProjectLabel, iconFolder},
 	{"newWindow", "Open new window", iconRestore},
 }
 
@@ -328,9 +328,9 @@ func (a *app) chooseTreeAction(i int) {
 		a.focus = "tree"
 		a.loadHistory(m.item.name)
 	case "switchProject":
-		a.closeProject = true
+		a.runCommand(command{id: switchProject})
 	case "newWindow":
-		a.newWindow = true
+		a.runCommand(command{id: openNewWindow})
 	case "copyPath":
 		a.copyEntryPath(m.item.name)
 	case "search":

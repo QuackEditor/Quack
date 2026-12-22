@@ -118,6 +118,8 @@ const (
 	pickKeyboardMode
 	toggleWordWrap
 	defaultWordWrap
+	switchProject
+	openNewWindow
 )
 
 type modifiers uint8
@@ -134,11 +136,15 @@ type command struct {
 	id        commandID
 }
 
+const switchProjectLabel = "Switch project"
+
 // Entries without a key are palette-only. Existing shortcuts are routed
 // through key so they retain the same dialog, focus and binary-file rules.
 var commands = []command{
 	{"New File", "", 0, newFile},
 	{"New Folder", "", 0, newFolder},
+	{"New window", "", 0, openNewWindow},
+	{switchProjectLabel, "", 0, switchProject},
 	{"Quick Open", "P", ctrl, existingKey},
 	{"Find in File", "F", ctrl, existingKey},
 	{"Find in Project", "F", ctrl | shift, existingKey},
@@ -257,6 +263,9 @@ func (c command) event() event {
 }
 
 func (c command) available(d *document) bool {
+	if c.id == switchProject || c.id == openNewWindow {
+		return true
+	}
 	if c.id == toggleWordWrap || c.id == defaultWordWrap {
 		return !d.binary()
 	}
@@ -362,6 +371,10 @@ func (a *app) runCommand(c command) {
 		return
 	}
 	switch c.id {
+	case switchProject:
+		a.closeProject = true
+	case openNewWindow:
+		a.newWindow = true
 	case toggleWordWrap, defaultWordWrap:
 		a.setWrap(a.wrapPath(), c.id == defaultWordWrap)
 	case pickKeyboardMode:

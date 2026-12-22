@@ -131,7 +131,7 @@ func (a *app) logoMouse(e event) {
 			return
 		}
 		if a.drag == "logo" && distance < 4 && a.logoArea().has(e.x, e.y) && !a.popupOpen() && !a.confirming() {
-			a.newWindow = true
+			a.runCommand(command{id: openNewWindow})
 		}
 		a.drag = ""
 	}
@@ -280,6 +280,10 @@ func (a *app) drawButtonHint() {
 		label, shortcut = "Save", "Ctrl+S"
 	case a.saveHover == saveAllButton:
 		label, shortcut = "Save all", "Ctrl+Shift+S"
+	case a.current() == nil && a.focused && a.drag == "" && a.editorRegion(a.mx, a.my) == editorDuck:
+		label = switchProjectLabel
+		button = a.projectDuckArea()
+		y = button.y - 34
 	case a.gitView != nil && a.settings == nil && a.sidebarResults() == nil && a.focused && !a.popupOpen() && !a.confirming() && a.commitLayout().button.has(a.mx, a.my):
 		label, shortcut = "Commit staged changes", "Ctrl+Enter"
 		button = a.commitLayout().button
@@ -341,7 +345,10 @@ func (a *app) drawButtonHint() {
 		return
 	}
 	shortcut = profileShortcut(a.prefs.KeyboardMode, shortcut)
-	w := a.width(&a.small, label) + a.width(&a.small, shortcut) + 42
+	w := a.width(&a.small, label) + 20
+	if shortcut != "" {
+		w += a.width(&a.small, shortcut) + 22
+	}
 	x := clamp(button.x+button.w/2-w/2, 8, a.w-w-8)
 	a.panel(box{x, y, w, 30}, 7)
 	a.note(x+10, y+19, label, a.fg)

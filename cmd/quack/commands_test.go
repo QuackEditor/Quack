@@ -79,6 +79,37 @@ func TestPaletteIsolation(t *testing.T) {
 	}
 }
 
+func TestPaletteProjectActions(t *testing.T) {
+	for _, name := range []string{"Switch project", "New window"} {
+		t.Run(name, func(t *testing.T) {
+			a := previewApp(t)
+			run := func() {
+				t.Helper()
+				press(a, "P", ctrl|shift)
+				a.typed(name)
+				if len(a.picker.matches) == 0 || a.picker.matches[0].name != name {
+					t.Fatal("command missing from palette")
+				}
+				press(a, "Return", 0)
+				if a.picker != nil || a.quit || a.closeProject != (name == "Switch project") || a.newWindow != (name == "New window") {
+					t.Fatal("wrong window action")
+				}
+				a.closeProject, a.newWindow = false, false
+			}
+			run()
+			a.open("a.go")
+			a.typed("draft")
+			d := a.doc()
+			run()
+			if a.doc() != d || !a.current().dirty() {
+				t.Fatal("command disturbed the draft")
+			}
+			d.readOnly = true
+			run()
+		})
+	}
+}
+
 func TestPaletteScrollHit(t *testing.T) {
 	a := scrollApp()
 	a.h = 560

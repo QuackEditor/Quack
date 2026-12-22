@@ -109,6 +109,29 @@ func TestLogoClickAndDrag(t *testing.T) {
 	}
 }
 
+func TestProjectDuckHint(t *testing.T) {
+	a := scrollApp()
+	a.Tabs, a.h, a.focused = nil, 600, true
+	duck := a.projectDuckArea()
+	a.mx, a.my = duck.x+duck.w/2, duck.y+duck.h/2
+	a.drawButtonHint()
+	if a.buttonHint != "Switch project" || a.buttonHintAt.IsZero() {
+		t.Fatal("expected a delayed hint on the center duck")
+	}
+	a.openCommands()
+	a.drawButtonHint()
+	if a.buttonHint != "" || !a.buttonHintAt.IsZero() {
+		t.Fatal("palette should hide the duck hint")
+	}
+	a.finishCommands(false)
+	a.drawButtonHint()
+	a.mx = duck.x - 1
+	a.drawButtonHint()
+	if a.buttonHint != "" || !a.buttonHintAt.IsZero() {
+		t.Fatal("leaving the duck should clear its hint")
+	}
+}
+
 func TestLogoMenu(t *testing.T) {
 	for _, style := range []frameStyle{customFrame, macFrame, systemFrame} {
 		a := scrollApp()

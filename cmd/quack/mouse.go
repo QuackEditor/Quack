@@ -75,7 +75,7 @@ func (a *app) releaseLink(x, y int) {
 		}
 	case link.projectDuck:
 		if a.editorRegion(x, y) == editorDuck {
-			a.closeProject = true
+			a.runCommand(command{id: switchProject})
 		}
 	case link.close != nil:
 		if b, ok := a.tabAt(x, y); ok && b.closeBox().has(x, y) && b.idx < len(a.Tabs) && a.Tabs[b.idx] == link.close {

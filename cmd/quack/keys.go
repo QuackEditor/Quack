@@ -73,13 +73,7 @@ func (a *app) regularText(s string) {
 		if d.binary() {
 			a.typeBytes(s)
 		} else {
-			version := d.version
-			d.typeText(s, true)
-			if d.version != version {
-				a.editDone()
-			} else {
-				a.reveal()
-			}
+			a.editor().typeText(a, d, s)
 		}
 	}
 }
@@ -321,7 +315,7 @@ func (e event) pageDirection() int {
 	return 0
 }
 
-func (a *app) navigate(e event) {
+func (a *app) plainNavigate(e event) {
 	d := a.doc()
 	if d.capture != nil {
 		d.capture.steps = append(d.capture.steps, macroStep{Kind: "navigate", Key: e.key, Ctrl: e.ctrl, Shift: e.shift})

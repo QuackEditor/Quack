@@ -113,7 +113,7 @@ type scrollList struct {
 	minimap                    bool
 }
 
-func (a *app) editorList() scrollList {
+func (a *app) plainEditorList() scrollList {
 	topBar := a.barHeight()
 	d := a.doc()
 	s := scrollList{
@@ -151,7 +151,7 @@ func (a *app) editorList() scrollList {
 	}
 	return s
 }
-func (a *app) editorColumns() scrollList {
+func (a *app) plainEditorColumns() scrollList {
 	return a.documentColumns(a.doc(), a.codeRight()-a.codeX())
 }
 func (a *app) documentColumns(d *document, space int) scrollList {

@@ -192,13 +192,13 @@ func (a *app) stepRevision(reverse bool) {
 	a.paint = true
 }
 
-func (a *app) sourceLine(row int) int {
+func (a *app) plainSourceLine(row int) int {
 	if p := a.revision; p != nil {
 		return p.gaps(p.right).source(row)
 	}
 	return a.changes.open.sourceLine(row)
 }
-func (a *app) viewRow(line int) int {
+func (a *app) plainViewRow(line int) int {
 	if p := a.revision; p != nil {
 		return p.gaps(p.right).view(line)
 	}

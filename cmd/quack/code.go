@@ -128,7 +128,7 @@ func (a *app) codeView() {
 	a.finishEditor(s)
 }
 
-func (a *app) drawCodePane(s scrollList, d *document, edge, right int) {
+func (a *app) plainDrawCodePane(s scrollList, d *document, edge, right int) {
 	t := d.root
 	size := d.indent.size()
 	topBar := s.top()

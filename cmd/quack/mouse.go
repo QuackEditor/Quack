@@ -142,7 +142,7 @@ func (a *app) inGutter(x int) bool {
 	return x < a.codeX()
 }
 
-func (a *app) at(x, y int) int {
+func (a *app) plainAt(x, y int) int {
 	d := a.doc()
 	if d.binary() {
 		grid := a.hexGrid()
@@ -156,7 +156,7 @@ func (a *app) at(x, y int) int {
 }
 
 // Unlike at, hit tests must ignore space below the file and virtual diff rows.
-func (a *app) textLineAt(x, y int) (line, top int, ok bool) {
+func (a *app) plainTextLineAt(x, y int) (line, top int, ok bool) {
 	d := a.doc()
 	if d == nil || d.binary() || x < a.codeX() || x >= a.codeRight() || a.editorRegion(x, y) != editorText {
 		return 0, 0, false
@@ -172,7 +172,7 @@ func (a *app) textLineAt(x, y int) (line, top int, ok bool) {
 
 // In the gutter the whole row targets the selection beside it. In the
 // text pane only the painted columns and drag endpoints are hits.
-func (a *app) selectionAt(x, y int) cursor {
+func (a *app) plainSelectionAt(x, y int) cursor {
 	if x <= a.Width+splitGrab {
 		return cursor{}
 	}
@@ -199,7 +199,7 @@ func (a *app) startSpanDrag(unit selectionUnit, x, y int) {
 	a.doc().set(a.dragStart)
 }
 
-func (a *app) dragSpan(s scrollList, x, y int) cursor {
+func (a *app) plainDragSpan(s scrollList, x, y int) cursor {
 	d := a.doc()
 	t := d.root
 	row := s.index(y)

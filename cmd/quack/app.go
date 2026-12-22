@@ -24,6 +24,7 @@ type entry struct {
 }
 
 type app struct {
+	handlers       *editorHandlers
 	syncUI         syncState
 	comparison     *comparison
 	lastComparison compareSpec
@@ -503,7 +504,7 @@ func (a *app) scrollViewport(row, col position) {
 	}
 }
 
-func (a *app) reveal() {
+func (a *app) plainReveal() {
 	a.target = nil
 	a.stopWheel()
 	d := a.doc()

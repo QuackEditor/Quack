@@ -88,10 +88,14 @@ func (a *app) codeView() {
 		// in the same space before and after the branch bar appears.
 		x, y := a.Width+(a.w-a.Width)/2, (topBar+a.h-statusHeight)/2
 		a.logo(iconProjectDuck, x, y-52)
-		for i, s := range []string{"Open file", "Search project", "Find in file"} {
+		for i, hint := range [...]struct{ label, key string }{
+			{"Open file", "Ctrl+P"},
+			{"Search project", "Ctrl+Shift+F"},
+			{"Command palette", "Ctrl+Shift+P"},
+		} {
 			baseline := y + 28 + i*30
-			a.text(x-106, baseline, s, a.dim)
-			a.keycap(x+106, baseline-5, profileShortcut(a.prefs.KeyboardMode, []string{"Ctrl+P", "Ctrl+Shift+F", "Ctrl+F"}[i]), a.dim)
+			a.text(x-120, baseline, hint.label, a.dim)
+			a.keycap(x+120, baseline-5, profileShortcut(a.prefs.KeyboardMode, hint.key), a.dim)
 		}
 		return
 	}

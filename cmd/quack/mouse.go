@@ -107,6 +107,7 @@ type editorRegion uint8
 
 const (
 	outsideEditor editorRegion = iota
+	editorEmpty
 	editorText
 	editorMinimap
 	editorScrollbar
@@ -121,6 +122,8 @@ func (a *app) editorRegion(x, y int) editorRegion {
 		return outsideEditor
 	case (a.revision != nil || a.workBar()) && y < topBar+revisionBar:
 		return outsideEditor
+	case a.doc() == nil:
+		return editorEmpty
 	case x >= a.w-a.mapWidth():
 		return editorMinimap
 	case x >= a.w-scrollW:

@@ -87,6 +87,28 @@ func TestFastHoverTransitions(t *testing.T) {
 	move(code, y, cursorText, true)
 }
 
+func TestEmptyEditorCursor(t *testing.T) {
+	a := previewApp(t)
+	a.win = &window{}
+	move := func(x, y, want int) {
+		t.Helper()
+		a.mouse(event{kind: evMouse, x: x, y: y})
+		if a.win.cursor != want {
+			t.Fatalf("at (%d,%d) cursor=%d, want %d", x, y, a.win.cursor, want)
+		}
+	}
+	x, y := a.Width+180, bar+50
+	move(90, bar/2, cursorText)
+	move(x, y, cursorArrow)
+	a.open("a.go")
+	move(x, y, cursorText)
+	press(a, "W", ctrl)
+	if a.current() != nil || a.win.cursor != cursorArrow {
+		t.Fatal("closing the last tab left a text cursor over the empty editor")
+	}
+	move(x+1, y, cursorArrow)
+}
+
 func TestGutterCursor(t *testing.T) {
 	a := scrollApp()
 	a.win = &window{}

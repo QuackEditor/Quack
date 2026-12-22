@@ -687,7 +687,7 @@ QUACK_BENCH="$scratch/project" go test ./cmd/quack -run '^TestGPU$' -count=1 -v
 
 The benchmark reports startup and click-to-view times through buffer swap. It scrolls, types and undoes edits during indexing, then measures 20 keystrokes and 180 scrolling frames during project search for each file. A zero overlap count means no background indexing was observed. Slow frames exceed 25 ms. Resident memory is measured on Linux. Check the renderer name to distinguish hardware from software rendering. The benchmark leaves the generated project in the scratch directory for repeat runs.
 
-To measure word wrap, reuse the fixture above. The first test measures typing, movement, selection, resizing, zoom, tab switching and Git views in an isolated project. Set `QUACK_EDITOR_BENCH` to `plain`, `wrapped` or `toggled` (on and then off). The second test measures vertical scrolling during search and exact jumps into the 500 MiB line.
+See the [word wrap measurements](word-wrap-benchmarks.md) for before-and-after results. To repeat them, reuse the fixture above. The first test measures typing, movement, selection, resizing, zoom, tab switching and Git views in an isolated project. Set `QUACK_EDITOR_BENCH` to `plain`, `wrapped` or `toggled` (on and then off). The second test measures vertical scrolling during search and exact jumps into the 500 MiB line.
 
 ```sh
 QUACK_EDITOR_BENCH=wrapped go test ./cmd/quack -run '^TestEditorPerformance$' -count=1 -v

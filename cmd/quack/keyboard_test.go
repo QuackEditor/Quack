@@ -149,6 +149,7 @@ func TestVimMotions(t *testing.T) {
 		{"one\ntwo\nthree", "Vjd", "three"},
 		{"hello", "vlld", "lo"},
 		{"hello world", "viwd", " world"},
+		{"() ()", "vi(d3l.", "() ()"},
 		{"aπc", "lx", "ac"},
 		{"foo+bar", "dt+", "+bar"},
 		{"aπb", "dfπ", "b"},
@@ -547,13 +548,19 @@ func TestProfilePaletteDisplaced(t *testing.T) {
 
 func TestVimEmptyInnerObjectAndReadOnlyOpen(t *testing.T) {
 	for _, pair := range []string{"()", "\"\""} {
-		a := keyApp(t, vimMode, pair)
+		a := keyApp(t, vimMode, pair+" "+pair)
 		typeKeys(a, "vi"+pair[:1])
 		if a.doc().main() != point(1) {
 			t.Fatal("selected delimiters", pair, a.doc().main())
 		}
 		typeKeys(a, "cx")
-		checkText(t, a, pair[:1]+"x"+pair[1:])
+		press(a, "Escape", 0)
+		filled := pair[:1] + "x" + pair[1:]
+		checkText(t, a, filled+" "+pair)
+		typeKeys(a, "4l.")
+		checkText(t, a, filled+" "+filled)
+		typeKeys(a, "u")
+		checkText(t, a, filled+" "+pair)
 	}
 	a := keyApp(t, vimMode, "read only")
 	a.doc().readOnly = true

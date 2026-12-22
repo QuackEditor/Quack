@@ -286,9 +286,15 @@ func (a *app) vimText(key string) {
 				if v.mode == visualLine {
 					first, last := t.touchedLines(cur)
 					keys = strconv.Itoa(last-first+1) + c.op + c.op
+				} else if cur.empty() {
+					// An empty inner object has nothing to delete. Only replay the insertion.
+					keys = ""
+					if c.op == "c" {
+						keys = "i"
+					}
 				} else {
 					length := t.prefix(cur.hi()).chars - t.prefix(cur.lo()).chars
-					keys = strconv.Itoa(max(1, length)) + c.op + "l"
+					keys = strconv.Itoa(length) + c.op + "l"
 				}
 			}
 			a.vimOperator(d, c)

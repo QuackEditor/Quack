@@ -38,10 +38,12 @@ Pan slowly over the editor and open Settings. **Last input** below the scroll co
 | Ubuntu 26.04 x64 and ARM64 (24.04 for release builds) | XTEST on Xvfb | `.tar.gz` |
 | macOS 26 Apple Silicon and Intel | CoreGraphics events and window capture | `.zip` containing Quack.app |
 | Windows Server 2025 x64 | SendInput and client-area capture | `.zip` containing quack.exe |
-| Windows 11 ARM64 | Same driver, subject to foreground restrictions | `.zip` containing quack.exe |
+| Windows 11 ARM64 | SendInput and client-area capture on a temporary desktop | `.zip` containing quack.exe |
 | FreeBSD 15.2 x64 | FreeBSD VM on Ubuntu, XTEST on Xvfb | `.tar.gz` |
 
-On Windows 11 ARM64 the initial system setup screen has prevented Quack from gaining focus. The test stops native input if Quack loses focus. On macOS the runner must already allow event posting and screen recording. The workflow leaves host privacy settings alone.
+Windows 11 setup can hold foreground focus on the runner. The ARM64 job switches to a temporary Win32 desktop, launches the test driver and Quack there, then restores the original desktop. The driver stops sending input if Quack loses focus. A blocked manual run can still collect diagnostics. A Windows ARM64 release requires a native pass.
+
+On macOS the runner must already allow event posting and screen recording. The workflow leaves host privacy settings alone.
 
 The hosted machines can use software OpenGL. The summary names the renderer. These runs check desktop functionality. They cannot establish hardware acceleration, frame rates, or behavior on every display. The Windows test adds a software GL driver only to its temporary test directory after checking the unpacked executable. The downloadable archive uses your system driver.
 

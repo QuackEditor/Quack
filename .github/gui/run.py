@@ -29,7 +29,7 @@ def windows_desktop(command, env, timeout):
                                         flags.DESKTOP_CREATEWINDOW | flags.DESKTOP_SWITCHDESKTOP, None)
     desktop.SwitchDesktop()
     try:
-        process, thread, _, _ = win32process.CreateProcess(
+        process, _, _, _ = win32process.CreateProcess(
             sys.executable, sp.list2cmdline(command), None, None, False, 0, env, None, startup)
         if win32event.WaitForSingleObject(process, timeout * 1000) == win32event.WAIT_TIMEOUT:
             win32process.TerminateProcess(process, 1)
@@ -113,4 +113,6 @@ if code == 2 and native.exists() and json.loads(native.read_text())["status"] ==
     if system == "darwin":
         env["DYLD_LIBRARY_PATH"] = str(Path(".mac-deps/lib").resolve())
     code = sp.call([sys.executable, HERE/"suite.py", "--internal", diagnostic, OUT/"internal"], env=env, timeout=220)
+    if target == "windows-arm64" and os.getenv("QUACK_VERSION"):
+        sys.exit("Windows ARM64 releases require native desktop input and capture")
 sys.exit(code)

@@ -77,6 +77,10 @@ class Recording:
             deadline = time.monotonic() + 10
             while not expect(frame) and time.monotonic() < deadline:
                 time.sleep(.1)
+                # A delayed X11 move can leave the crop at the drag midpoint.
+                # Retrying the same screen coordinates would miss the window.
+                if isinstance(driver, X11):
+                    driver.geometry()
                 frame = self.frame(driver)
         frame.save(self.output / (name + ".png"), compress_level=1 if emulated else 6)
         self.checks.append(name)
@@ -162,20 +166,15 @@ def test_duck(d, rec, edited, line, session, recent, other_project):
     screen(d, "14a-duck-click", expect=same_draft, reason="left-click left the editor")
     d.geometry()
     require(d.bounds == before and not d.children(), "left-click changed windows")
-    dx, dy = 24, 12
-    d.drag(*duck, dx, dy)
+    d.drag(*duck, 24, 12)
 
     def moved():
         d.geometry()
-        # Xvfb has no window manager. Wait for the final XMoveWindow before
-        # cropping the screen, even if the midpoint has already been painted.
-        if isinstance(d, X11):
-            return d.bounds[:2] == (before[0]+dx, before[1]+dy)
-        return d.bounds[0] >= before[0]+dx//2 and d.bounds[1] >= before[1]+dy//2
+        return d.bounds[0] >= before[0]+12 and d.bounds[1] >= before[1]+6
 
     wait_for(moved, "duck drag did not move the editor window")
+    screen(d, "14b-duck-drag", retry=True, expect=same_draft, reason="drag left the editor")
     require((d.w, d.h) == edited.size, "duck drag resized the editor")
-    screen(d, "14b-duck-drag", expect=same_draft, reason="drag left the editor")
     require(not d.children(), "drag opened another window")
 
     # The context menu opens towards the center on either title bar.

@@ -173,8 +173,16 @@ func (a *app) wrappedDrawCodePane(list scrollList, d *document, edge, right int)
 		}
 		shift := -s.cells(s.left)
 		start, buf, offset := x, b, s.from-s.left
-		if full != nil && len(rtl) == 0 {
+		originCol := 0
+		if full != nil {
+			// Lex from the start of the source line, but reflect only
+			// the visible fragment of a phrase crossing a soft edge.
 			start, buf, offset = x-shift*a.cw, full, 0
+			originCol = shift
+			for i := range rtl {
+				rtl[i].left += shift
+				rtl[i].right += shift
+			}
 		}
 		a.clip = box{x, pane.y, max(0, min(right-x, width*a.cw)), pane.h}
 		next := a.drawCodeRow(row*2+side, buf, start, x, baseline, s.size, state, offset, colors[line], rtl)
@@ -193,7 +201,7 @@ func (a *app) wrappedDrawCodePane(list scrollList, d *document, edge, right int)
 		if active && a.focus == "code" && a.caretFocused() {
 			for _, c := range cs {
 				if s.contains(c.Head, w.previous[c.Head]) {
-					a.drawCaret(x+rtl.edge(s.cells(c.Head))*a.cw, y, a.lh, c == d.main())
+					a.drawCaret(x+(rtl.edge(originCol+s.cells(c.Head))-originCol)*a.cw, y, a.lh, c == d.main())
 				}
 			}
 		}

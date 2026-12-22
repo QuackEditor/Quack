@@ -22,6 +22,43 @@ func previewApp(t *testing.T) *app {
 	return a
 }
 
+func TestReloadKeepsCursorOnCharacter(t *testing.T) {
+	a := previewApp(t)
+	a.open("a.go")
+	for _, tc := range []struct{ text, want string }{{"éclair\n", "Xéclair\n"}, {"\r\nend\r\n", "X\r\nend\r\n"}} {
+		a.doc().set(point(1))
+		// Replace the file, so the new size and time are always noticed.
+		path := filepath.Join(a.root, "a.go")
+		must(t, os.WriteFile(path+".new", []byte(tc.text), 0600))
+		must(t, os.Rename(path+".new", path))
+		a.checkDisk()
+		checkText(t, a, tc.text)
+		a.typed("X")
+		checkText(t, a, tc.want)
+		must(t, a.doc().save())
+	}
+
+	// Some tools replace a file and keep its time. Valid offsets stay as they
+	// are, even between a letter and its combining accent.
+	path := filepath.Join(a.root, "b.go")
+	must(t, os.WriteFile(path, []byte("ab"), 0600))
+	info, err := os.Stat(path)
+	must(t, err)
+	for _, tc := range []struct {
+		text string
+		want cursor
+	}{{"é", cursor{0, 0}}, {"e\u0301", cursor{0, 1}}} {
+		must(t, os.WriteFile(path, []byte(tc.text), 0600))
+		must(t, os.Chtimes(path, info.ModTime(), info.ModTime()))
+		saved := &tab{Name: "b.go", Size: int64(len(tc.text)), Stamp: info.ModTime().UnixNano(), Carets: []cursor{{0, 1}}}
+		must(t, saved.load(a.root))
+		if got := saved.doc.main(); got != tc.want {
+			t.Fatalf("%q: %v", tc.text, got)
+		}
+		saved.doc.close()
+	}
+}
+
 func TestPreviewReplacement(t *testing.T) {
 	a := previewApp(t)
 	a.open("a.go")

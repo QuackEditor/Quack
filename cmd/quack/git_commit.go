@@ -114,7 +114,14 @@ func (a *app) drawCommit() {
 			a.rounded(l.button, 6, a.hover)
 		}
 	}
-	a.icon(iconCheck, l.button.x+16, l.button.y+16, color)
+	icon := iconCheck
+	if a.canCancelGit() {
+		icon, color = iconClose, a.red
+		if l.button.has(a.mx, a.my) && !a.popupOpen() {
+			a.rounded(l.button, 6, a.hover)
+		}
+	}
+	a.icon(icon, l.button.x+16, l.button.y+16, color)
 	a.clip = l.field
 	for i := 0; i < l.visible; i++ {
 		row := i + f.top
@@ -158,17 +165,19 @@ func (a *app) commitHit(row, x int) int {
 }
 
 func (a *app) commitMouse(e event) bool {
-	if a.sidebarResults() != nil || a.drag != "" && a.drag != "commitText" && a.drag != "commitButton" {
+	if a.sidebarResults() != nil || a.drag != "" && a.drag != "commitText" && a.drag != "commitButton" && a.drag != "commitCancel" {
 		return false
 	}
 	l, f := a.commitLayout(), &a.commit
 	button := l.button.has(e.x, e.y)
-	if a.drag == "commitButton" {
+	if a.drag == "commitButton" || a.drag == "commitCancel" {
 		if e.kind == evUp {
-			a.drag = ""
-			if button {
+			if button && a.drag == "commitCancel" {
+				a.cancelGit()
+			} else if button {
 				a.submitCommit()
 			}
+			a.drag = ""
 		}
 		a.paint = true
 		return true
@@ -199,7 +208,7 @@ func (a *app) commitMouse(e event) bool {
 			icon := cursorText
 			if button {
 				icon = cursorArrow
-				if a.canCommit() {
+				if a.canCommit() || a.canCancelGit() {
 					icon = cursorHand
 				}
 			}
@@ -212,7 +221,12 @@ func (a *app) commitMouse(e event) bool {
 		a.stopScroll()
 		if button {
 			if a.canCommit() {
-				a.drag = "commitButton"
+				// The second click on Cancel must not start a new commit.
+				if e.clicks <= 1 {
+					a.drag = "commitButton"
+				}
+			} else if a.canCancelGit() {
+				a.drag = "commitCancel"
 			}
 			return true
 		}

@@ -82,6 +82,8 @@ type app struct {
 	review                     *gitReview
 	commit                     commitField
 	gitJob                     chan gitResult
+	gitCancel                  context.CancelFunc
+	gitCancelAt                time.Time
 	pendingStage               *stageRequest
 	changes                    diffTracker
 	minimap                    minimap

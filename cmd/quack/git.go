@@ -250,6 +250,9 @@ func gitCommand(ctx context.Context, root string, args ...string) *exec.Cmd {
 	cmd := backgroundCommand(ctx, "git", append([]string{"--no-optional-locks", "-c", "core.fsmonitor=false"}, args...)...)
 	cmd.Dir = root
 	cmd.WaitDelay = time.Second
+	if ctx.Value(gitJobKey{}) != nil {
+		stopGitJob(cmd)
+	}
 	return cmd
 }
 

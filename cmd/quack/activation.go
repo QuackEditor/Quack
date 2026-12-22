@@ -85,7 +85,7 @@ func (owner projectInUse) raise(ctx context.Context, file string) bool {
 	return err == nil && ack[0] == activationAck(file)
 }
 
-func (s *session) handleActivation(conn net.Conn, post func(string) bool) {
+func (s *session) handleActivation(ctx context.Context, conn net.Conn, post func(string) bool) {
 	defer conn.Close()
 	conn.SetDeadline(time.Now().Add(time.Second))
 	request, err := bufio.NewReader(io.LimitReader(conn, 64<<10)).ReadString(0)
@@ -94,7 +94,7 @@ func (s *session) handleActivation(conn net.Conn, post func(string) bool) {
 	}
 	file := request[:len(request)-1]
 	if file == syncHandshake && s.peers != nil {
-		s.holdWindow(conn)
+		s.holdWindow(ctx, conn)
 		return
 	}
 	if file != "" && (s.remote != nil || filepath.Clean(file) != file || !s.projectFile(file)) {
@@ -129,6 +129,7 @@ func (s *session) listenForRaise(post func(string) bool) (func(), error) {
 		os.Remove(dir)
 		return nil, err
 	}
+	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -137,12 +138,13 @@ func (s *session) listenForRaise(post func(string) bool) (func(), error) {
 			if err != nil {
 				return
 			}
-			s.handleActivation(conn, post)
+			s.handleActivation(ctx, conn, post)
 		}
 	}()
 	return func() {
 		s.lock.Truncate(1)
 		listener.Close()
+		cancel()
 		<-done // No SDL events may be posted after window teardown.
 		os.Remove(dir)
 	}, nil

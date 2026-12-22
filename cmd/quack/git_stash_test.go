@@ -168,3 +168,87 @@ func TestSyncStashDeletion(t *testing.T) {
 		t.Fatal("moved unselected file")
 	}
 }
+
+func TestSyncRestoreDraftWithoutMatchingFile(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct{ name, incoming, draft string }{
+		{"deleted", "", "edited"},
+		{"binary length", "\x00BC", "\x00D"},
+	} {
+		for _, keep := range []bool{false, true} {
+			t.Run(tc.name, func(t *testing.T) {
+				a := previewApp(t)
+				path := filepath.Join(a.root, "file.bin")
+				var saved syncFile
+				if tc.incoming != "" {
+					must(t, os.WriteFile(path, []byte(tc.incoming), 0644))
+					saved = syncFile{"100644", []byte(tc.incoming)}
+				}
+				old, draft := syncFile{"100644", []byte("\x00A")}, syncFile{"100644", []byte(tc.draft)}
+				r := &syncRecord{Root: a.root, Project: a.root, Items: []restoreItem{{Path: "file.bin", HasDraft: true, Disk: old, Draft: draft, Saved: saved, Step: 2}}}
+				item := &r.Items[0]
+				must(t, r.restoreLayer(ctx, item, nil))
+				if r.Conflict == nil {
+					t.Fatal("no conflict")
+				}
+				want := r.Conflict.Left
+				if keep {
+					want = r.Conflict.Right
+				}
+				r.Conflict.Result = want
+				for item.Step < 3 {
+					must(t, r.restoreLayer(ctx, item, r.Conflict))
+				}
+				if item.Step == 3 {
+					must(t, a.restoreDraft(r, item))
+				}
+				got, err := diskVersion(a.root, "file.bin")
+				must(t, err)
+				if item.Step != 4 || !got.same(want) || !got.same(item.Saved) {
+					t.Fatalf("keep=%v step=%d disk=%q want=%q", keep, item.Step, got.Data, want.Data)
+				}
+			})
+		}
+	}
+}
+
+func TestSyncResumeDraftWrite(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	for _, written := range []bool{false, true} {
+		root, _ := syncFixture(t)
+		ctx := context.Background()
+		index, e := indexVersion(ctx, root, "a")
+		must(t, e)
+		before, e := diskVersion(root, "a")
+		must(t, e)
+		after := syncFile{"100644", []byte("\x00draft")}
+		r := &syncRecord{Root: root, Items: []restoreItem{{Path: "a", Step: 2, Staged: index, Saved: before, HasDraft: true, Draft: after}}, Pending: &syncIntent{"draft", "a", before, after}}
+		if written {
+			must(t, putVersion(root, "a", before, after))
+		}
+		must(t, r.restoreFiles(ctx, false))
+		must(t, r.checkLayers(ctx))
+		if r.Pending != nil || r.Items[0].Step != 4 {
+			t.Fatal("interrupted draft write did not finish", r.Items[0].Step)
+		}
+	}
+}
+
+func TestSyncRestoreDraftKeepsText(t *testing.T) {
+	for _, tc := range []struct {
+		saved, draft, want string
+		binary             bool
+	}{
+		{utf8BOM + "incoming", "my draft", "my draft", false},
+		{"ab", "abc", "abc", true},
+	} {
+		a := previewApp(t)
+		must(t, os.WriteFile(filepath.Join(a.root, "f"), []byte(tc.saved), 0644))
+		a.Tabs = []*tab{{Name: "f", Binary: tc.binary}}
+		r := &syncRecord{Root: a.root, Items: []restoreItem{{Path: "f", Step: 3, Saved: syncFile{"100644", []byte(tc.saved)}, NewDraft: syncFile{"100644", []byte(tc.draft)}}}}
+		must(t, a.restoreDraft(r, &r.Items[0]))
+		if d := a.Tabs[0].doc; r.Items[0].Step != 4 || !d.dirty() || contents(d.root) != tc.want {
+			t.Fatalf("step=%d text=%q", r.Items[0].Step, contents(d.root))
+		}
+	}
+}

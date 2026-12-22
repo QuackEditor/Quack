@@ -559,7 +559,7 @@ Pull advances the branch immediately when a fast-forward is safe. Unrelated edit
 Choose **Resolve / Resume** in the sidebar. Quack lists conflicts across the repository. Files outside an open subfolder appear in the same window. Choose a file to see both sources above the editable result. **Use left**, **Use right** and **Both** replace a marked block. Edit the result directly or use **Next** to find another block.
 
 - **Save** writes a merge result without staging it. **Mark resolved** or **Ctrl+Enter** saves and stages it. **Back** preserves unfinished work.
-- Choose a whole version for a binary file, accept a deletion or keep the edited file. For a conflicting rename, choose the destination or keep both paths. Resolve submodule revisions externally and refresh.
+- Choose a whole version for a binary file, accept a deletion or keep the edited file. When restoring an unsaved draft, Quack saves the kept version to disk if the incoming file was deleted or a binary file changed length. For a conflicting rename, choose the destination or keep both paths. Resolve submodule revisions externally and refresh.
 - Choose **Continue** after resolving every file. The sidebar shows which rebase step is active. A later commit may need another decision. **Abort** abandons the current integration and its conflict resolutions.
 - After integration or abort, Quack restores staged changes, saved edits and unsaved drafts separately. A file can need more than one decision. If an incoming tracked file occupies a stashed untracked path, restore your copy beside it or merge the text as an unstaged edit.
 

@@ -65,6 +65,9 @@ func (r *syncRecord) pendingWrite(ctx context.Context, item *restoreItem) error 
 	} else {
 		item.Saved = actual
 		item.Step = 2
+		if intent.Layer == "draft" {
+			item.Step = 4
+		}
 	}
 	r.Pending = nil
 	r.Conflict = nil
@@ -159,16 +162,30 @@ func (r *syncRecord) restoreLayer(ctx context.Context, item *restoreItem, resolu
 		}
 	}
 	if layer == "draft" {
-		item.NewDraft = value
-		item.Step = 3
 		r.Conflict = nil
-		return r.save()
+		if value.Mode == "" {
+			item.Step = 4
+			return r.save()
+		}
+		// An unsaved edit needs a file on disk, and the hex view cannot change
+		// its length. Write the chosen version to disk if a tab cannot hold it.
+		if value.same(left) || left.Mode != "" && (len(left.Data) == len(value.Data) || !left.hex() && !value.hex()) {
+			item.NewDraft = value
+			item.Step = 3
+			return r.save()
+		}
 	}
 	r.Pending = &syncIntent{Layer: layer, Path: name, Before: before, After: value}
 	if e := r.save(); e != nil {
 		return e
 	}
 	return r.pendingWrite(ctx, item)
+}
+
+// Match the check that opens a file in the hex view.
+func (v syncFile) hex() bool {
+	n := min(len(v.Data), 8192)
+	return binarySample(v.Data[:n], n < len(v.Data))
 }
 func (r *syncRecord) nextItem() *restoreItem {
 	// Finish the index for all paths before writing any working files.
@@ -204,6 +221,10 @@ func (r *syncRecord) checkLayers(ctx context.Context) error {
 			actual, e := diskVersion(r.Root, name)
 			if e != nil {
 				return e
+			}
+			// The last write may have finished just before an interruption.
+			if p := r.Pending; p != nil && p.Layer == "draft" && p.Path == name && actual.same(p.After) {
+				continue
 			}
 			if !actual.same(v.Saved) {
 				return fmt.Errorf("Saved version changed · backup retained for %s", name)

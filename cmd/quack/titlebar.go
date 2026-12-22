@@ -284,7 +284,9 @@ func (a *app) drawButtonHint() {
 		label, shortcut = "Commit staged changes", "Ctrl+Enter"
 		button = a.commitLayout().button
 		y = button.y - 34
-		if a.git.conflicts {
+		if a.canCancelGit() {
+			label, shortcut = "Cancel Git operation", ""
+		} else if a.git.conflicts {
 			label, shortcut = "Resolve conflicts before committing", ""
 		}
 	case a.hoverStatusButton(a.status.keyboard):

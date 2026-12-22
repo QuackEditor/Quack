@@ -355,13 +355,34 @@ type gitResult struct {
 	commit  bool
 }
 
+// Marks commands that can change the repository, so that cancelling them
+// lets Git clean up.
+type gitJobKey struct{}
+
+// Hooks and filters can take any amount of time. Offer Cancel instead of a
+// time limit, but not so early that a double-click on Commit hits it.
+const gitCancelDelay = 2 * time.Second
+
+func (a *app) canCancelGit() bool {
+	return a.gitJob != nil && a.gitCancel != nil && a.gitCancelAt.IsZero()
+}
+
+func (a *app) cancelGit() {
+	if a.canCancelGit() {
+		a.gitCancel()
+		a.gitCancel = nil
+		a.paint = true
+	}
+}
+
 func (a *app) runGitJob(message string, commit bool, work func(context.Context, string) error) {
 	done := make(chan gitResult, 1)
 	a.gitJob = done
 	a.paint = true
 	checkout := a.checkout != nil
+	ctx, cancel := context.WithCancel(context.WithValue(context.Background(), gitJobKey{}, true))
+	a.gitCancel, a.gitCancelAt = cancel, time.Now().Add(gitCancelDelay)
 	go func(root string) {
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		defer cancel()
 		s, err := syncRead(ctx, root, syncSnapshot{})
 		if err == nil {
@@ -380,6 +401,14 @@ func (a *app) runGitJob(message string, commit bool, work func(context.Context, 
 				return work(ctx, root)
 			})
 		}
+		if errors.Is(err, errHooksCancelled) {
+			message, err = "Committed · remaining hooks cancelled", nil
+		} else if err != nil && ctx.Err() != nil {
+			err = errors.New("Git operation cancelled")
+			if checkout {
+				err = errors.New("Checkout cancelled · some files may already be switched")
+			}
+		}
 		done <- gitResult{message, err, commit}
 	}(a.root)
 }
@@ -387,7 +416,7 @@ func (a *app) runGitJob(message string, commit bool, work func(context.Context, 
 func (a *app) pollGitJob() {
 	select {
 	case result := <-a.gitJob:
-		a.gitJob = nil
+		a.gitJob, a.gitCancel, a.gitCancelAt = nil, nil, time.Time{}
 		a.git.requested = true
 		if a.checkout != nil {
 			a.finishCheckout(result.err)
@@ -407,6 +436,10 @@ func (a *app) pollGitJob() {
 		}
 		a.notify(iconCheck, result.message)
 	default:
+		if !a.gitCancelAt.IsZero() && !time.Now().Before(a.gitCancelAt) {
+			a.gitCancelAt = time.Time{}
+			a.paint = true
+		}
 	}
 }
 
@@ -470,6 +503,8 @@ func (a *app) confirmStage(save bool) {
 	}
 }
 
+var errHooksCancelled = errors.New("hooks cancelled after commit")
+
 func commitStaged(ctx context.Context, root string, expected gitStatus, message string) error {
 	now := readGitStatus(ctx, root, gitStatus{})
 	if now.branch == "" || now.branch != expected.branch || now.head != expected.head || now.conflicts || !maps.Equal(now.staged, expected.staged) {
@@ -479,6 +514,12 @@ func commitStaged(ctx context.Context, root string, expected gitStatus, message 
 		return errors.New("Stage changes and enter a commit message")
 	}
 	_, err := gitRun(ctx, root, message, "commit", "-F", "-")
+	if err != nil && ctx.Err() != nil {
+		// A post-commit hook runs after the commit exists.
+		if head, e := gitRun(context.Background(), root, "", "rev-parse", "--verify", "HEAD"); e == nil && head != now.head {
+			return errHooksCancelled
+		}
+	}
 	if err != nil {
 		return fmt.Errorf("Commit failed · %w", err)
 	}

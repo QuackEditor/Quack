@@ -1,0 +1,134 @@
+//go:build !windows
+
+package main
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+)
+
+func TestCancelGitJob(t *testing.T) {
+	for _, kind := range []string{"pre-commit", "post-commit", "checkout"} {
+		checkout := kind == "checkout"
+		root, run := gitFixture(t)
+		run("config", "user.name", "Test")
+		run("config", "user.email", "test@example.com")
+		// Hold a commit in its hook and a checkout in its filter.
+		pidFile := filepath.Join(t.TempDir(), "pid")
+		slow := "#!/bin/sh\nsleep 60 &\necho $! > '" + pidFile + ".new'\nmv '" + pidFile + ".new' '" + pidFile + "'\nwait\n"
+		script := filepath.Join(root, ".git", "hooks", kind)
+		must(t, os.MkdirAll(filepath.Dir(script), 0700))
+		must(t, os.WriteFile(filepath.Join(root, "file"), []byte("one"), 0600))
+		run("add", ".")
+		run("commit", "-qm", "base")
+		if checkout {
+			run("branch", "next")
+			must(t, os.WriteFile(filepath.Join(root, "file"), []byte("two"), 0600))
+			must(t, os.WriteFile(filepath.Join(root, ".git", "info", "attributes"), []byte("file filter=slow\n"), 0600))
+			run("commit", "-qam", "two")
+			run("config", "filter.slow.smudge", "'"+script+"'")
+		} else {
+			must(t, os.WriteFile(filepath.Join(root, "new"), []byte("data"), 0600))
+			run("add", ".")
+		}
+		must(t, os.WriteFile(script, []byte(slow), 0700))
+
+		a := historyApp(t, root)
+		a.w, a.h = 800, 600
+		a.files.glyphs = map[rune]glyph{}
+		for _, r := range "slow" {
+			a.files.glyphs[r] = glyph{advance: 8}
+		}
+		before := a.git.head
+		if checkout {
+			a.toggleHistory()
+			waitHistory(t, a)
+			a.checkoutHistory(historyIndex(t, a, "base"), 0, false)
+		} else {
+			a.toggleGitView()
+			a.commit.text = "slow"
+			a.submitCommit()
+		}
+		if a.gitJob == nil {
+			t.Fatal("job did not start", a.notice)
+		}
+		clicks := 0
+		cancel := func() {
+			if checkout {
+				press(a, "Escape", 0)
+				return
+			}
+			b := a.commitLayout().button
+			clicks++
+			for _, kind := range []int{evDown, evUp} {
+				a.mouse(event{kind: kind, button: 1, clicks: clicks, x: b.x + b.w/2, y: b.y + b.h/2})
+			}
+		}
+		cancel()
+		if a.gitCancel == nil {
+			t.Fatal("cancelled before the delay")
+		}
+		deadline := time.Now().Add(10 * time.Second)
+		var child string
+		for child == "" {
+			data, _ := os.ReadFile(pidFile)
+			child = strings.TrimSpace(string(data))
+			if time.Now().After(deadline) {
+				t.Fatal("slow command did not start", a.notice)
+			}
+			time.Sleep(time.Millisecond)
+		}
+		if _, err := os.Stat(filepath.Join(root, ".git", "index.lock")); checkout && err != nil {
+			t.Fatal("expected Git to hold its lock", err)
+		}
+		a.gitCancelAt = time.Now()
+		a.pollGitJob()
+		if !a.canCancelGit() {
+			t.Fatal("cancel not offered")
+		}
+		cancel()
+		waitGitAction(t, a)
+		if kind == "post-commit" {
+			if g := readGitStatus(context.Background(), root, gitStatus{}); g.head == before || a.commit.text != "" || !strings.HasPrefix(a.notice, "Committed") {
+				t.Fatal("finished commit was reported as cancelled", a.notice)
+			}
+			before = readGitStatus(context.Background(), root, gitStatus{}).head
+		} else if !strings.Contains(a.notice, "cancelled") || strings.Contains(a.notice, "some files") != checkout {
+			t.Fatal(a.notice)
+		}
+		if g := readGitStatus(context.Background(), root, gitStatus{}); g.head != before || g.branch != "test/main" {
+			t.Fatal("cancelled job moved HEAD", g.branch, g.head)
+		}
+		if _, err := os.Stat(filepath.Join(root, ".git", "index.lock")); !os.IsNotExist(err) {
+			t.Fatal("index.lock was left behind", err)
+		}
+		pid, err := strconv.Atoi(child)
+		must(t, err)
+		for syscall.Kill(pid, 0) == nil {
+			if time.Now().After(deadline) {
+				t.Fatal("child process is still running")
+			}
+			time.Sleep(time.Millisecond)
+		}
+		if kind == "pre-commit" {
+			if a.commit.text != "slow" {
+				t.Fatal("cancel lost the commit message")
+			}
+			a.git.gitStatus = readGitStatus(context.Background(), root, gitStatus{})
+			if !a.canCommit() {
+				t.Fatal("expected Commit to be available again")
+			}
+			clicks = 1
+			cancel()
+			if a.gitJob != nil {
+				t.Fatal("double-click on Cancel started a commit")
+			}
+		}
+	}
+}

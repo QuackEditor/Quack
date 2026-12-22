@@ -490,7 +490,7 @@ To switch, **right-click the exact branch label or commit and choose Checkout**.
 
 Choosing Checkout on a remote-only branch such as `origin/dev` creates a local tracking branch named `dev`. If both names point to the same commit, they share one label. If they differ, choosing Checkout on `origin/dev` checks out its exact commit and leaves `dev` unchanged.
 
-Switching affects the whole repository. If you have unsaved edits, choose **Save All and Switch** or **Cancel**. Git carries compatible changes across and stops if switching would overwrite work. Files already saved remain saved. If switching would leave a detached commit behind, **Create Branch and Switch** lets you name a branch for it before continuing.
+Switching affects the whole repository. If you have unsaved edits, choose **Save All and Switch** or **Cancel**. Git carries compatible changes across and stops if switching would overwrite work. Press **Esc** to cancel a switch that takes too long. Some files may already have changed by then. Files already saved remain saved. If switching would leave a detached commit behind, **Create Branch and Switch** lets you name a branch for it before continuing.
 
 History stays open after a switch. Click the branch name or detached HEAD in the status bar again, or press **Esc** in history, to restore the file tree.
 
@@ -581,7 +581,7 @@ A partly staged file appears in both sections. For example, if the last commit h
 - If the file has unsaved edits, Quack asks before saving the whole file. Only the chosen changes enter the staging area. Restoring a block edits the draft without saving or staging it.
 - In **Gutter view**, click a marker in the working file to see removed lines. Drag over the red lines to select individual deletions, or right-click a deletion marker and choose **Stage Deletion**.
 
-Type a message at the bottom of the tree. **Enter** adds a line. Click the **✓** button or press **Ctrl+Enter** in the message field to commit the staged changes. If Git rejects the commit, the message stays in the field.
+Type a message at the bottom of the tree. **Enter** adds a line. Click the **✓** button or press **Ctrl+Enter** in the message field to commit the staged changes. If Git rejects the commit, the message stays in the field. If a hook or filter takes longer than two seconds, the button becomes a red **×** that cancels the running commit or staging operation. A commit that Git has already created stays.
 
 ## Git changes in the gutter
 

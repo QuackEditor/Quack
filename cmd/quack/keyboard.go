@@ -89,6 +89,12 @@ func (a *app) key(e event) {
 		}
 		return
 	}
+	// Vim users press Escape all the time. Only use it while the window
+	// is waiting for Git.
+	if e.key == "Escape" && a.canCancelGit() && (a.checkout != nil || a.quit || a.closeProject) {
+		a.cancelGit()
+		return
+	}
 	if a.checkout != nil && a.gitJob != nil {
 		return
 	}

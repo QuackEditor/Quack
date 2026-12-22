@@ -264,7 +264,7 @@ func (a *app) pollPeer() {
 	default:
 	}
 }
-func (s *session) holdWindow(conn net.Conn) {
+func (s *session) holdWindow(ctx context.Context, conn net.Conn) {
 	p := syncPeer{make(chan bool, 1), make(chan struct{})}
 	defer close(p.released)
 	select {
@@ -281,7 +281,11 @@ func (s *session) holdWindow(conn net.Conn) {
 	case <-time.After(time.Second):
 		return
 	}
-	conn.SetDeadline(time.Now().Add(5 * time.Minute))
+	// A checkout can take any amount of time. The connection closes when the
+	// other window finishes or exits, or when this window closes.
+	conn.SetDeadline(time.Time{})
+	stop := context.AfterFunc(ctx, func() { conn.Close() })
+	defer stop()
 	if _, err := conn.Write([]byte{3}); err == nil {
 		var b [1]byte
 		conn.Read(b[:])

@@ -461,6 +461,12 @@ func (a *app) drawNotice() {
 	}
 	if s == "" && a.checkout != nil && a.gitJob != nil {
 		s, id = "Switching to "+a.checkout.target()+"…", iconClock
+		if a.canCancelGit() {
+			s += "  Esc to cancel"
+		}
+	}
+	if s == "" && (a.quit || a.closeProject) && a.canCancelGit() {
+		s, id = "Waiting for Git…  Esc to cancel", iconClock
 	}
 	if s == "" && a.moving != nil {
 		s, id = "Renaming folder…", iconClock

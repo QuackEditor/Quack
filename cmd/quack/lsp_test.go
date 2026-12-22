@@ -658,3 +658,47 @@ func TestRenameSymbolKeyWithoutLSP(t *testing.T) {
 		t.Fatal("renamed the file instead of the symbol")
 	}
 }
+
+func TestLSPUsesUnopenedDrafts(t *testing.T) {
+	a := scrollApp()
+	a.root = t.TempDir()
+	a.prefs.EnableLSP = true
+	for _, name := range []string{"open.ts", "draft.ts", "clean.ts", "large.ts", "changed.ts", "missing.ts"} {
+		must(t, os.WriteFile(filepath.Join(a.root, name), []byte("let a = 1\n"), 0600))
+	}
+	draft := []delta{{Add: []byte("// draft\n")}}
+	a.Tabs = []*tab{{Name: "open.ts"}, {Name: "draft.ts"}, {Name: "large.ts"}, {Name: "clean.ts"}, {Name: "changed.ts", Edits: draft}, {Name: "missing.ts", Edits: draft}}
+	must(t, os.Remove(filepath.Join(a.root, "missing.ts")))
+	must(t, a.loadTab(a.Tabs[0]))
+	defer func() {
+		for _, tab := range a.Tabs {
+			if tab.doc != nil {
+				tab.doc.close()
+			}
+		}
+	}()
+	// Leave tabs as they are after a restart.
+	restart := func(tab *tab, text string) {
+		must(t, a.loadTab(tab))
+		tab.doc.apply([]change{{0, 0, text}}, false)
+		tab.capture()
+		tab.doc.close()
+		tab.doc = nil
+	}
+	restart(a.Tabs[2], strings.Repeat("/", lspbridge.MaxDocument))
+	for _, action := range []string{lspbridge.Definition, lspbridge.Diagnostics} {
+		restart(a.Tabs[1], "// draft\n")
+		a.Tabs[1].Edits = draft
+		s, err := a.lspSnapshot(action, 0, "")
+		must(t, err)
+		if len(s.roots) != 2 || contents(s.roots["draft.ts"]) != "// draft\nlet a = 1\n" {
+			t.Fatal(action, s.roots)
+		}
+	}
+	if a.Tabs[3].doc != nil || a.Tabs[4].doc != nil {
+		t.Fatal("loaded a clean tab or recovered a changed file")
+	}
+	if _, err := a.lspSnapshot(lspbridge.Rename, 0, "b"); err == nil {
+		t.Fatal("rename ignored a draft it cannot open")
+	}
+}

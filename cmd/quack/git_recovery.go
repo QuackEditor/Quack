@@ -164,6 +164,7 @@ type conflictDraft struct {
 	Name, Stage, Signature             string
 	Left, Right, Result, Before        syncFile
 	Cursor, Anchor, Scroll, Horizontal int
+	WrapSub                            int `json:",omitempty"`
 }
 
 // Keep pending recovery records and repository locks together across upgrades.

@@ -27,6 +27,10 @@ func (c *mergeEditor) save() bool {
 	d.Anchor = c.field.anchor
 	d.Scroll = c.row
 	d.Horizontal = c.x
+	d.WrapSub = 0
+	if c.wrap != nil {
+		d.WrapSub = c.wrap.sub
+	}
 	if e := c.record.save(); e != nil {
 		c.problem = e.Error()
 		return false

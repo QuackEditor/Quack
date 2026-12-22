@@ -162,6 +162,9 @@ func TestWrapProjectionAndBoundaries(t *testing.T) {
 		}
 	}
 	y := s.origin() + 1
+	if col := a.sourceColumnAt(a.codeX()+15*a.cw, y); col != 8 {
+		t.Fatal("rectangle crossed a soft edge", col)
+	}
 	p := a.at(a.codeX()+8*a.cw, y)
 	if row, _ := a.wrapPosition(w, p); row != 0 {
 		t.Fatal(row)
@@ -176,5 +179,28 @@ func TestWrapProjectionAndBoundaries(t *testing.T) {
 	a.navigate(event{key: "PageDown"})
 	if row, _ := a.wrapPosition(w, a.doc().main().Head); row != min(s.count-1, 1+s.pageStep()) {
 		t.Fatal(row, s.pageStep())
+	}
+}
+
+func TestWrapMergeRecovery(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	a := scrollApp()
+	a.prefs.WordWrap = true
+	root := t.TempDir()
+	body := strings.Repeat("words ", 100)
+	f := syncFile{Mode: "100644", Data: []byte(body)}
+	c := &mergeEditor{record: &syncRecord{Root: root, Conflict: &conflictDraft{Name: "notes.md", Left: f, Right: f, Result: f}}}
+	c.field.set(body)
+	c.field.at, c.field.anchor = 115, 43
+	a.mergeLayout(c).sub = 3
+	if !c.save() {
+		t.Fatal(c.problem)
+	}
+	r, err := loadSyncRecord(root)
+	must(t, err)
+	a.resumeConflict(syncSnapshot{}, r)
+	restored := a.syncUI.editor
+	if restored == nil || a.mergeLayout(restored).sub != 3 || restored.field.at != 115 || restored.field.anchor != 43 || restored.field.text != body {
+		t.Fatal("merge draft lost its scroll position or selection")
 	}
 }

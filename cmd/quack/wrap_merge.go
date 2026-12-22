@@ -40,10 +40,10 @@ type mergeWrap struct {
 type mergePoint struct{ line, sub int }
 
 func (c *mergeEditor) wrapName() string {
-	name := c.record.Conflict.Name
+	name := filepath.FromSlash(c.record.Conflict.Name)
 	if c.record.Project != "" && c.record.Root != "" && c.record.Project != c.record.Root {
 		if rel, err := filepath.Rel(c.record.Project, filepath.Join(c.record.Root, name)); err == nil {
-			return filepath.ToSlash(rel)
+			return rel
 		}
 	}
 	return name
@@ -62,7 +62,7 @@ func (a *app) mergeLayout(c *mergeEditor) *mergeWrap {
 	if w == nil || w.width != a.w || w.font != a.Font || w.scale != a.scale || w.tab != tab {
 		d := c.record.Conflict
 		kind, _ := languageByName(name)
-		w = &mergeWrap{width: a.w, font: a.Font, tab: tab, scale: a.scale, code: kind != plainCode && kind != markdown, goal: -1}
+		w = &mergeWrap{sub: max(0, d.WrapSub), width: a.w, font: a.Font, tab: tab, scale: a.scale, code: kind != plainCode && kind != markdown, goal: -1}
 		w.panes[0].set(string(d.Left.Data))
 		w.panes[1].set(string(d.Right.Data))
 		w.panes[2].set(c.field.text)

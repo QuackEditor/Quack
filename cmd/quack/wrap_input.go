@@ -239,6 +239,11 @@ func (a *app) sourceColumnAt(x, y int) int {
 	if a.handlers == &wrappedEditor {
 		s, col := a.wrappedHit(x, y)
 		if s.valid && !s.virtual {
+			// A click in the unused tail of a soft row must not reach
+			// invisible text on the next one. At EOL keep virtual columns.
+			if s.to < s.end {
+				col = min(col, s.indent+s.cells(s.to))
+			}
 			return s.column(col)
 		}
 	}

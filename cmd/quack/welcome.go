@@ -197,6 +197,7 @@ func (a *app) drawWelcome() {
 	if len(w.projects) > 0 {
 		a.drawRecent(l, hit)
 	}
+	a.note(a.w-12-a.width(&a.small, appVersion), a.h-12, appVersion, a.bg)
 	if a.dialog == "ssh" {
 		a.drawRemoteDialog()
 		return

@@ -5,12 +5,15 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/QuackEditor/Quack/internal/lspbridge"
 )
 
 // A positive line denotes a one-based text position. Otherwise at is a
 // zero-based byte position, including in the hex editor.
 type jumpTarget struct {
 	line, column, at int
+	symbol           *lspbridge.Position // found once its line is indexed
 }
 
 type pendingJump struct {
@@ -120,6 +123,11 @@ func (a *app) land(target jumpTarget) {
 		if target.line > 0 {
 			row := clamp(target.line-1, 0, d.root.lines()-1)
 			at = d.root.offset(row, target.column-1, d.indent.size())
+		}
+		if target.symbol != nil {
+			if pos, ok := lspOffset(d.root, *target.symbol); ok {
+				at = pos
+			}
 		}
 		if a.handlers == &wrappedEditor && a.deferWrap(at, &target, nil) {
 			return

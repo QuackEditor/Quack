@@ -184,3 +184,35 @@ func TestSelectEnclosingBrackets(t *testing.T) {
 		t.Fatal(d.selection())
 	}
 }
+
+func TestNextOccurrencePassesSelected(t *testing.T) {
+	a := previewApp(t)
+	a.open("a.go")
+	d := a.doc()
+	d.root = tiny("x x x x")
+	d.carets = []cursor{{4, 5}, {0, 1}, {2, 3}}
+	for i := 0; i < 2; i++ {
+		// The second press finds every match selected.
+		press(a, "D", ctrl)
+		if !reflect.DeepEqual(d.carets, []cursor{{4, 5}, {0, 1}, {2, 3}, {6, 7}}) {
+			t.Fatal(d.carets)
+		}
+	}
+	// A match that overlaps a selection is not free either.
+	d.root = tiny("100\n000")
+	d.carets = []cursor{{1, 3}, {5, 7}}
+	press(a, "D", ctrl)
+	if !reflect.DeepEqual(d.carets, []cursor{{1, 3}, {5, 7}}) {
+		t.Fatal("overlap", d.carets)
+	}
+	d.root = tiny(strings.Repeat("x\n", 1<<18))
+	d.carets = nil
+	for i := 0; i < 1<<18; i++ {
+		d.carets = append(d.carets, cursor{2 * i, 2*i + 1})
+	}
+	start := time.Now()
+	press(a, "D", ctrl)
+	if len(d.carets) != 1<<18 || time.Since(start) > 10*time.Second {
+		t.Fatal("slow with many selections", len(d.carets), time.Since(start))
+	}
+}

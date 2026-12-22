@@ -460,6 +460,7 @@ func wordAt(t wordText, i int) cursor {
 }
 func (d *document) erase(back, byWord bool) {
 	var ops []change
+	changed := false
 	t := d.root
 	for _, c := range d.carets {
 		a, b := c.lo(), c.hi()
@@ -479,11 +480,13 @@ func (d *document) erase(back, byWord bool) {
 				b = t.next(b)
 			}
 		}
-		if a != b {
-			ops = append(ops, change{a, b, ""})
-		}
+		changed = changed || a != b
+		// Keep a cursor with nothing to delete next to the ones that have.
+		ops = append(ops, change{a, b, ""})
 	}
-	d.applyCarets(ops, true)
+	if changed && !d.binary() {
+		d.applyCarets(ops, true)
+	}
 }
 func (d *document) selection() string {
 	var ss []string
@@ -541,6 +544,18 @@ func (d *document) lineEdit(unindent, comment bool) error {
 		prefix, suffix = d.commentMarkers()
 		if prefix == "" {
 			return errors.New("No comment syntax for this file")
+		}
+	}
+	// Line commands wait for the index too when they reach its open end.
+	if d.src != nil && d.src.ready != nil {
+		for _, c := range d.carets {
+			if _, last := t.touchedLines(c); last >= t.lines()-1 {
+				if err := d.installIndex(<-d.src.indexResults()); err != nil {
+					return err
+				}
+				t = d.root
+				break
+			}
 		}
 	}
 	var starts, ends []int

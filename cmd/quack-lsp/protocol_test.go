@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -16,6 +17,39 @@ import (
 
 	"github.com/QuackEditor/Quack/internal/lspbridge"
 )
+
+func TestGoServerDiscovery(t *testing.T) {
+	root := t.TempDir()
+	goBin := filepath.Join(runtime.GOROOT(), "bin")
+	t.Setenv("PATH", goBin)
+	t.Setenv("GOENV", "off")
+	t.Setenv("GOBIN", "")
+	t.Setenv("GOPATH", root+string(os.PathListSeparator)+t.TempDir())
+	name := "gopls"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	install := func(dir string) {
+		t.Helper()
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		want := filepath.Join(dir, name)
+		if err := os.WriteFile(want, nil, 0755); err != nil {
+			t.Fatal(err)
+		}
+		cmd := serverCommand("gopls", nil)
+		if cmd.Err != nil || cmd.Path != want || cmd.Args[0] != "gopls" {
+			t.Fatalf("want %s, got %s %v %v", want, cmd.Path, cmd.Args, cmd.Err)
+		}
+	}
+	install(filepath.Join(root, "bin"))
+	t.Setenv("GOBIN", filepath.Join(root, "custom bin"))
+	install(os.Getenv("GOBIN"))
+	first := filepath.Join(root, "first")
+	t.Setenv("PATH", first+string(os.PathListSeparator)+goBin)
+	install(first)
+}
 
 func TestProjectTypeScript(t *testing.T) {
 	p := project{root: t.TempDir()}

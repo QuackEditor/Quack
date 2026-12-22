@@ -6,7 +6,7 @@ Quack is a small Go code editor for [Linux, macOS, Windows, FreeBSD, NetBSD and 
 
 The editor and its tests live in [cmd/quack](../cmd/quack). On Linux, run `make` to build `./quack` and the optional [language server helper](#language-servers) `./quack-lsp`. Use `make quack` to build just the editor.
 
-If pkg-config cannot find `sdl3`, Make downloads and verifies SDL 3.4.22 and builds it under `.sdl3/` on the first run. Linux releases link this copy statically. To run Go commands directly with this build, use `export PKG_CONFIG_PATH="$PWD/.sdl3/lib/pkgconfig:${PKG_CONFIG_PATH:-}"` first.
+If pkg-config cannot find `sdl3`, Make downloads and verifies SDL 3.4.22 and builds it under `.sdl3/` on the first run. Linux releases link this copy statically. On Linux, run `make` once before opening the checkout in an editor. Go commands and `gopls` look in `.sdl3/` and then the standard compiler paths. For a custom SDL3 installation, Make uses pkg-config automatically. Pass `-tags=sdl3pkgconfig` to direct Go commands or set it in the language server’s build flags to use pkg-config too.
 
 For a Linux build, use Go 1.21 or newer with cgo, a C compiler, pkg-config, SDL3, Wayland client, X11, Xext, XInput, HarfBuzz and FreeType development headers, OpenGL 3.3 and ripgrep. On Ubuntu with Go already installed, the build and run commands are
 
@@ -361,6 +361,8 @@ LSP is off by default. Put `quack-lsp` beside `quack` or on your `PATH`. Install
 | Rust | `rust-analyzer` |
 | Python | `pyright-langserver --stdio` |
 | C and C++ | `clangd` |
+
+For Go, Quack looks for `gopls` on `PATH` first. If your desktop launcher can find `go` but misses `gopls`, Quack also checks Go’s installation directory (`GOBIN` or the first `GOPATH` entry’s `bin` directory).
 
 For TypeScript 7 or later, Quack uses Node.js to run the project's own `node_modules/typescript/bin/tsc --lsp --stdio`. Open the folder containing `node_modules` as the project. Without that local installation, Quack looks for `typescript-language-server` and then `tsc` on `PATH`. The latter needs TypeScript 7 or later. Make sure Node.js and any external servers you use are on the editor's `PATH`, which can differ from your shell's when launched from the desktop.
 

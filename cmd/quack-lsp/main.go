@@ -46,6 +46,36 @@ func (p *project) languageFor(name string) (language, command string, args []str
 	return language, "typescript-language-server", []string{"--stdio"}
 }
 
+// Desktop launchers often see Go but omit the directory used by go install.
+// Ask Go only on a PATH miss at server startup, including settings from go env -w.
+func serverCommand(name string, args []string) *exec.Cmd {
+	cmd := exec.Command(name, args...)
+	if name != "gopls" || !errors.Is(cmd.Err, exec.ErrNotFound) {
+		return cmd
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	goEnv := exec.CommandContext(ctx, "go", "env", "-json", "GOBIN", "GOPATH")
+	goEnv.Env = append(os.Environ(), "GOTOOLCHAIN=local")
+	configure(goEnv)
+	data, err := goEnv.Output()
+	var env struct{ GOBIN, GOPATH string }
+	if err != nil || json.Unmarshal(data, &env) != nil {
+		return cmd
+	}
+	bin := env.GOBIN
+	if paths := filepath.SplitList(env.GOPATH); bin == "" && len(paths) > 0 {
+		bin = filepath.Join(paths[0], "bin")
+	}
+	if filepath.IsAbs(bin) {
+		if path, err := exec.LookPath(filepath.Join(bin, name)); err == nil {
+			// Keep Args[0] stable for session reuse and protocol options.
+			cmd.Path, cmd.Err = path, nil
+		}
+	}
+	return cmd
+}
+
 func localTypeScript(root string) string {
 	dir := filepath.Join(root, "node_modules", "typescript")
 	data, err := os.ReadFile(filepath.Join(dir, "package.json"))

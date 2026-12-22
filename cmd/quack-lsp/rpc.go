@@ -81,7 +81,7 @@ type server struct {
 }
 
 func startServer(name string, args []string, folder map[string]string) (*server, error) {
-	cmd := exec.Command(name, args...)
+	cmd := serverCommand(name, args)
 	configure(cmd)
 	in, err := cmd.StdinPipe()
 	if err != nil {

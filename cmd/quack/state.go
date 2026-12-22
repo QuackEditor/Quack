@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // Compact the log against the last successful save. Shared pieces retain
@@ -345,8 +346,17 @@ func (t *tab) loadFrom(root string, remote *sshProject) error {
 			d.carets = cs
 		}
 	}
+	restored := func(at int) int {
+		at = clamp(at-skip, 0, d.root.len())
+		// The file may have changed since the offset was saved, even if its
+		// size and time match.
+		if !same || at < d.root.len() && !utf8.RuneStart(d.root.at(at)) {
+			return d.boundary(at)
+		}
+		return at
+	}
 	for i, c := range d.carets {
-		d.carets[i] = cursor{clamp(c.Anchor-skip, 0, d.root.len()), clamp(c.Head-skip, 0, d.root.len())}
+		d.carets[i] = cursor{restored(c.Anchor), restored(c.Head)}
 	}
 	d.row = max(0, t.Row)
 	d.col = max(0, t.Col)

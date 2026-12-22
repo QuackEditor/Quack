@@ -142,7 +142,7 @@ $('#checksums').href = downloads + '/SHA256SUMS'
 const instructions = {
   linux: 'Follow the Linux setup guide to install the libraries, then unpack the download and run ./quack.',
   darwin: 'Unzip the file, drag Quack into Applications and open it there. See the instructions below if macOS asks you to verify the app.',
-  windows: 'Extract the whole folder and open quack.exe. Keep the other files beside it. The ARM64 build is experimental.',
+  windows: 'Extract the whole folder and open quack.exe. Keep the other files beside it.',
   bsd: 'Install the packages listed for your system, unpack the archive and run ./quack in the unpacked folder.',
 }
 

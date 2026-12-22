@@ -95,7 +95,7 @@ Both modes apply edits at every cursor. Press `Ctrl+Shift+P` to find a command b
 
 ## 🔍 Language servers
 
-Quack 0.10.1 includes `quack-lsp`, an optional helper for Go, TypeScript, JavaScript, Rust, Python, C and C++.
+Quack includes `quack-lsp`, an optional helper for Go, TypeScript, JavaScript, Rust, Python, C and C++.
 [Install the language server you need](docs/guide.md#language-servers), open a trusted local project and turn on **Enable LSP** in Settings or the command palette. It’s off by default.
 
 - See errors and warnings as you type. Hover over a symbol for its signature, documentation and examples.
@@ -124,18 +124,20 @@ These shortcuts use **Regular** mode.
 
 <a name="downloads"></a>
 
-## 📥 Download Quack 0.10.1
+## 📥 Download Quack 0.11.0
+
+Quack now uses SDL3 for desktop windows and input. Trackpads and high-resolution wheels keep fractional movement on both axes, including while you drag a selection on Linux X11. Quack also tells your input method where the primary caret is so it can position its candidate window.
 
 | Platform | x64 | ARM64 | Setup |
 | --- | --- | --- | --- |
-| 🐧 Linux | [Intel / AMD](https://github.com/QuackEditor/Quack/releases/download/v0.10.1/quack-linux-amd64.tar.gz) | [ARM64](https://github.com/QuackEditor/Quack/releases/download/v0.10.1/quack-linux-arm64.tar.gz) | [Install](#linux) |
-| 🍎 macOS | [Intel](https://github.com/QuackEditor/Quack/releases/download/v0.10.1/quack-darwin-amd64.zip) | [Apple Silicon](https://github.com/QuackEditor/Quack/releases/download/v0.10.1/quack-darwin-arm64.zip) | [Install](#macos) |
-| 🪟 Windows | [Intel / AMD](https://github.com/QuackEditor/Quack/releases/download/v0.10.1/quack-windows-amd64.zip) | [ARM64 · experimental](https://github.com/QuackEditor/Quack/releases/download/v0.10.1/quack-windows-arm64.zip) | [Install](#windows) |
-| 😈 FreeBSD | [Intel / AMD](https://github.com/QuackEditor/Quack/releases/download/v0.10.1/quack-freebsd-amd64.tar.gz) | — | [Install](#freebsd) |
-| 🚩 NetBSD | [Intel / AMD](https://github.com/QuackEditor/Quack/releases/download/v0.10.1/quack-netbsd-amd64.tar.gz) | [ARM64](https://github.com/QuackEditor/Quack/releases/download/v0.10.1/quack-netbsd-arm64.tar.gz) | [Install](#netbsd) |
-| 🐡 OpenBSD | [Intel / AMD](https://github.com/QuackEditor/Quack/releases/download/v0.10.1/quack-openbsd-amd64.tar.gz) | [ARM64](https://github.com/QuackEditor/Quack/releases/download/v0.10.1/quack-openbsd-arm64.tar.gz) | [Install](#openbsd) |
+| 🐧 Linux | [Intel / AMD](https://github.com/QuackEditor/Quack/releases/download/v0.11.0/quack-linux-amd64.tar.gz) | [ARM64](https://github.com/QuackEditor/Quack/releases/download/v0.11.0/quack-linux-arm64.tar.gz) | [Install](#linux) |
+| 🍎 macOS | [Intel](https://github.com/QuackEditor/Quack/releases/download/v0.11.0/quack-darwin-amd64.zip) | [Apple Silicon](https://github.com/QuackEditor/Quack/releases/download/v0.11.0/quack-darwin-arm64.zip) | [Install](#macos) |
+| 🪟 Windows | [Intel / AMD](https://github.com/QuackEditor/Quack/releases/download/v0.11.0/quack-windows-amd64.zip) | [ARM64 · experimental](https://github.com/QuackEditor/Quack/releases/download/v0.11.0/quack-windows-arm64.zip) | [Install](#windows) |
+| 😈 FreeBSD | [Intel / AMD](https://github.com/QuackEditor/Quack/releases/download/v0.11.0/quack-freebsd-amd64.tar.gz) | — | [Install](#freebsd) |
+| 🚩 NetBSD | [Intel / AMD](https://github.com/QuackEditor/Quack/releases/download/v0.11.0/quack-netbsd-amd64.tar.gz) | [ARM64](https://github.com/QuackEditor/Quack/releases/download/v0.11.0/quack-netbsd-arm64.tar.gz) | [Install](#netbsd) |
+| 🐡 OpenBSD | [Intel / AMD](https://github.com/QuackEditor/Quack/releases/download/v0.11.0/quack-openbsd-amd64.tar.gz) | [ARM64](https://github.com/QuackEditor/Quack/releases/download/v0.11.0/quack-openbsd-arm64.tar.gz) | [Install](#openbsd) |
 
-[What’s new in v0.10.1](https://github.com/QuackEditor/Quack/releases/tag/v0.10.1) · [SHA-256 checksums](https://github.com/QuackEditor/Quack/releases/download/v0.10.1/SHA256SUMS)
+[What’s new in v0.11.0](https://github.com/QuackEditor/Quack/releases/tag/v0.11.0) · [SHA-256 checksums](https://github.com/QuackEditor/Quack/releases/download/v0.11.0/SHA256SUMS)
 
 Quack needs OpenGL 3.3 and a [system monospace font](docs/guide.md#scaling-and-fonts). Install Git for change markers, diffs, history and remote sync.
 
@@ -232,7 +234,7 @@ On Linux and BSD, run `quack -install-desktop` to add Quack and its duck icon to
 On a Linux RAM disk, Quack applied **262,144 simultaneous edits and saved the file in 120 ms**.
 Sublime Text took 647 ms. VSCodium stopped at its default limit of 10,000 cursors.
 
-We tested development builds of Quack with generated files and fresh editor profiles.
+This comparison used earlier development builds of Quack with generated files and fresh editor profiles.
 Timing started with the first keystroke after the file opened and ended when the editor closed
 or renamed the output file. We checked the saved bytes before calculating speedups.
 The chart shows the median of three runs on a RAM disk and a single run on an SSD.
@@ -243,20 +245,27 @@ The chart shows the median of three runs on a RAM disk and a single run on an SS
 
 ### 📏 Footprint
 
-| Linux x86-64 | Executable | Warm startup | Private RAM | Resident RAM | Idle CPU (one core) |
+| Quack on Linux x86-64 | Executable | Warm startup | Private RAM | Resident RAM | Idle CPU (one core) |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Quack 0.10.0 | 7.58 MiB | 344 ms | 74.1 MiB | 134.2 MiB | 0.38% |
+| 0.10.1 | 7.73 MiB | 182 ms | 72.5 MiB | 134.8 MiB | 0.50% |
+| Before SDL3 ([`7cb7100`](https://github.com/QuackEditor/Quack/commit/7cb7100d09ebdac5238fbead026290259ffae989)) | 7.65 MiB | 176 ms | 63.5 MiB | 125.8 MiB | 0.05% |
+| **0.11.0** | 10.11 MiB | 157 ms | 62.2 MiB | 123.2 MiB | 0.03% |
 
-We measured a local release build of Quack with Go 1.27.5 on Ubuntu 24.04,
-using Xvfb and software OpenGL on a Core i7-6500U. The editor opened
-`cmd/quack/main.go` in a focused 1190 × 790 window with default settings.
+Most of the idle savings came from [releasing unused memory](docs/linux-memory.md)
+and skipping repeated Git scans in quiet Linux projects. The middle row shows
+those changes with SDL2. Bundling SDL3 adds 2.46 MiB to the Linux executable
+and removes the need to install SDL separately.
 
-Startup is the median of ten warm launches (305–1429 ms), timed from running
-`quack cmd/quack/main.go` until the first frame and return of the shell prompt.
-Other builds and tests were running during the measurement. After 12 seconds
-idle, we sampled RAM once a second for a minute and measured average CPU
-including child processes. The table shows median RAM. The renderer and system
-load affect these figures.
+We built all three versions locally with Go 1.27.5 and release flags on
+Ubuntu 24.04, using Xvfb and software OpenGL on a Core i7-6500U. Each opened
+`cmd/quack/main.go` from the same clean 0.10.1 checkout in a focused 1190 × 790 window.
+
+Warm startup is the median of 30 launches per build, rotating the order and
+timing from invocation until the shell prompt returned after the first frame.
+For each build, we let a separate window settle for 12 seconds, then sampled
+memory once a second for a minute. RAM figures are medians. CPU is the average
+over that minute, including child processes. Results vary with the graphics driver
+and system load.
 
 See the [benchmark commands](docs/guide.md#verification) for multi-cursor editing and large files.
 

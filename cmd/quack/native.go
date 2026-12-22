@@ -21,6 +21,8 @@ package main
 #include <OpenGL/gl3.h>
 int hasMacBundleIcon(void);
 void layoutMacTitleBar(SDL_Window *win, int height);
+bool beginMacProjectFrame(SDL_Window *win, SDL_Rect b);
+void endMacProjectFrame(void);
 #define QUACK_CONTROL (SDL_KMOD_CTRL | SDL_KMOD_GUI)
 #else
 #ifdef _WIN32
@@ -32,6 +34,8 @@ void layoutMacTitleBar(SDL_Window *win, int height);
 #endif
 static int hasMacBundleIcon(void) { return 0; }
 static void layoutMacTitleBar(SDL_Window *win, int height) {}
+static bool beginMacProjectFrame(SDL_Window *win, SDL_Rect b) { return false; }
+static void endMacProjectFrame(void) {}
 #define QUACK_CONTROL SDL_KMOD_CTRL
 #endif
 typedef struct QuackTouchpad QuackTouchpad;
@@ -54,6 +58,7 @@ static void removeTouchpad(QuackTouchpad *p) {}
 #endif
 #include "window_x11.h"
 #include "window_corners.h"
+#include "window_windows.h"
 
 // A GL 3.3 context may have the ES2 compatibility extension. A non-null
 // proc address alone does not guarantee that the current driver supports it.
@@ -194,6 +199,7 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"runtime"
 	"runtime/cgo"
 	"strings"
 	"time"
@@ -205,6 +211,9 @@ type window struct {
 	frame                   *C.Frame
 	style                   frameStyle
 	titleHeight             int
+	macFramePending         bool
+	windowsFrame            C.WindowsFrame
+	previousScale           scale
 	touchpad                *C.QuackTouchpad
 	touchpadSource          string
 	lastScroll              string
@@ -475,7 +484,7 @@ func (w *window) moveWithPointer(x, y int) bool {
 }
 
 func (w *window) maximized() bool {
-	return C.SDL_GetWindowFlags(w.handle)&(C.SDL_WINDOW_MAXIMIZED|C.SDL_WINDOW_FULLSCREEN) != 0
+	return w.windowsFrame.framebuffer == 0 && C.SDL_GetWindowFlags(w.handle)&(C.SDL_WINDOW_MAXIMIZED|C.SDL_WINDOW_FULLSCREEN) != 0
 }
 
 const windowRadius = 9
@@ -561,10 +570,14 @@ func (w *window) rememberWindow(s *session) {
 }
 
 func (w *window) size() (int, int) {
-	var x, y C.int
-	C.SDL_GetWindowSize(w.handle, &x, &y)
-	var dw, dh C.int
-	C.SDL_GetWindowSizeInPixels(w.handle, &dw, &dh)
+	var x, y, dw, dh C.int
+	if w.windowsFrame.framebuffer != 0 {
+		b := w.windowsFrame.bounds
+		x, y, dw, dh = b.w, b.h, b.w, b.h
+	} else {
+		C.SDL_GetWindowSize(w.handle, &x, &y)
+		C.SDL_GetWindowSizeInPixels(w.handle, &dw, &dh)
+	}
 	w.pixelW, w.pixelH = int(dw), int(dh)
 	if x > 0 && dw > 0 {
 		w.pixelScale = w.layoutScale * (scale(dw) / scale(x))
@@ -666,14 +679,19 @@ func (w *window) showProject(s *session) {
 	if w.maximized() {
 		return
 	}
-	display := projectDisplay(s.Window, C.SDL_GetDisplayForWindow(w.handle))
+	// Wayland reports a synthetic position. Size for the actual output
+	// instead of choosing a monitor from another session's coordinates.
+	display := C.SDL_GetDisplayForWindow(w.handle)
+	if w.wayland == nil {
+		display = projectDisplay(s.Window, display)
+	}
 	factor := w.layoutScale
 	if w.followMonitor {
 		if content := C.SDL_GetDisplayContentScale(display); content > 0 {
 			factor = scale(content)
 		}
 	}
-	w.restoreFrame(s.Window.bounds(factor, displayBounds(display)))
+	w.restoreFrame(s.Window.bounds(factor, displayBounds(display)), factor)
 }
 
 func (w *window) showWelcome() {
@@ -682,27 +700,55 @@ func (w *window) showWelcome() {
 	w.initWelcome()
 	// Restoring a maximized or fullscreen editor can move it to another display.
 	display := projectDisplay(windowGeometry{}, C.SDL_GetDisplayForWindow(w.handle))
+	w.restoreFrame(welcomeBounds(w.layoutScale, displayBounds(display)), w.layoutScale)
+}
+
+func (w *window) restoreFrame(frame box, factor scale) {
+	b := C.SDL_Rect{x: C.int(frame.x), y: C.int(frame.y), w: C.int(frame.w), h: C.int(frame.h)}
+	if runtime.GOOS == "windows" && w.style == customFrame {
+		if C.stageWindowsFrame(&w.windowsFrame, b) {
+			w.previousScale, w.layoutScale = w.layoutScale, factor
+			return
+		}
+		C.restoreWindowsFrame(w.handle, b)
+	} else {
+		w.restoreSDLFrame(b)
+	}
+	w.frameRestored()
+}
+
+func (w *window) frameRestored() {
+	if w.followMonitor {
+		w.updateDPI()
+	}
+	w.updateCorners()
+}
+
+func (w *window) restoreSDLFrame(b C.SDL_Rect) {
 	if C.SDL_GetWindowFlags(w.handle)&C.SDL_WINDOW_FULLSCREEN != 0 {
 		C.SDL_SetWindowFullscreen(w.handle, false)
 		C.SDL_SyncWindow(w.handle)
+	}
+	if w.style == macFrame && C.beginMacProjectFrame(w.handle, b) {
+		w.macFramePending = true
+		w.titleHeight = 0
+		return
 	}
 	if w.maximized() {
 		C.SDL_RestoreWindow(w.handle)
 		C.SDL_SyncWindow(w.handle)
 	}
-	w.restoreFrame(welcomeBounds(w.layoutScale, displayBounds(display)))
-}
-
-func (w *window) restoreFrame(frame box) {
+	if w.wayland != nil {
+		// SDL stages the surface geometry with the next buffer. Leave placement
+		// to the compositor and present before pumping more configure events.
+		C.SDL_SetWindowSize(w.handle, b.w, b.h)
+		return
+	}
 	C.beginProjectX11(w.x11)
 	if w.frame != nil {
-		C.prepareCornerResize(w.handle, &w.frame.corners, C.int(frame.w), C.int(frame.h))
+		C.prepareCornerResize(w.handle, &w.frame.corners, b.w, b.h)
 	}
-	C.restoreProjectFrame(w.handle, C.SDL_Rect{x: C.int(frame.x), y: C.int(frame.y), w: C.int(frame.w), h: C.int(frame.h)})
-	if w.followMonitor {
-		w.updateDPI()
-	}
-	w.updateCorners()
+	C.restoreProjectFrame(w.handle, b)
 }
 
 func newWindow(title string, saved windowGeometry, maximized, fullscreen, welcome bool) (*window, error) {
@@ -1039,6 +1085,16 @@ func (w *window) drawBatch(fade float32) {
 	}
 }
 func (w *window) present() {
+	if w.windowsFrame.framebuffer != 0 {
+		C.finishWindowsFrame(w.handle, &w.windowsFrame)
+		w.layoutScale = w.previousScale
+		w.frameRestored()
+		return
+	}
 	C.SDL_GL_SwapWindow(w.handle)
+	if w.macFramePending {
+		C.endMacProjectFrame()
+		w.macFramePending = false
+	}
 	C.presentedX11(w.x11)
 }

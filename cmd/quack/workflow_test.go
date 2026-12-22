@@ -245,6 +245,21 @@ func TestProjectWindowGeometry(t *testing.T) {
 	}
 }
 
+func TestProjectWindowStagedFrame(t *testing.T) {
+	// The Win32 drawable still has the old size while the first frame is
+	// laid out for the destination monitor. No SDL window is needed yet.
+	w := window{layoutScale: 1.5}
+	w.windowsFrame.framebuffer = 1
+	w.windowsFrame.bounds.w, w.windowsFrame.bounds.h = 1423, 991
+	width, height := w.size()
+	if width != 949 || height != 661 || w.pixelW != 1423 || w.pixelH != 991 || w.pixelScale != 1.5 {
+		t.Fatalf("staged frame %dx%d in %dx%d pixels at %.2fx", width, height, w.pixelW, w.pixelH, w.pixelScale)
+	}
+	if w.maximized() {
+		t.Fatal("staged welcome inherited the maximized editor's controls")
+	}
+}
+
 func TestProjectPreviewWindows(t *testing.T) {
 	// Later excerpts cross the first 8 KiB preview window.
 	text := "needle initial\n" + strings.Repeat("x", 7920) + "needle\tfirst\n" + strings.Repeat("y", 160) + "needle second\n" + strings.Repeat("z", 100) + "needle third 🦆\n"

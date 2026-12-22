@@ -329,13 +329,18 @@ class Mac(Process):
         self.helper.stdin.flush()
         self.set_bounds(*map(int, self.reply().split()))
 
-    def welcome_size(self):
+    def welcome_geometry(self):
         # On the single-display Mac runners the Dock can change the work
         # area after launch. Use the same current limits as welcomeBounds.
         self.helper.stdin.write("workarea\n")
         self.helper.stdin.flush()
-        _, _, width, height = map(int, self.reply().split())
-        return min(860, width*92//100), min(620, height*90//100)
+        x, y, width, height = map(int, self.reply().split())
+        w, h = min(1190, width*92//100), min(790, height*90//100)
+        ww, wh = min(860, w), min(620, h)
+        return x+(width-w)//2+(w-ww)//2, y+(height-h)//2+(h-wh)//2, ww, wh
+
+    def welcome_size(self):
+        return self.welcome_geometry()[2:]
 
     def click(self, x, y, button=1):
         self.send(f"click {x} {y} {button}")

@@ -208,10 +208,11 @@ def test_duck(d, rec, edited, line, session, recent, other_project):
     choose(0, "14e-switch-project")
     # Keep querying the original native window handle through both transitions.
     wait_for_size(d, welcome_size, "Switch project did not resize the editor window", welcome=True)
-    if isinstance(d, X11):
-        # On Xvfb the initial editor frame is centered before the drag.
-        origin = tuple(before[i] + (edited.size[i] - welcome_size[i])//2 for i in range(2))
-        require(d.bounds[:2] == origin, f"welcome position {d.bounds[:2]} differs from {origin}")
+    # The initial editor was centered before the drag. On macOS account
+    # for the Dock changing the usable area since the first launch.
+    origin = (d.welcome_geometry()[:2] if isinstance(d, Mac) else
+              tuple(before[i] + (edited.size[i] - welcome_size[i])//2 for i in range(2)))
+    require(d.bounds[:2] == origin, f"welcome position {d.bounds[:2]} differs from {origin}")
     screen(d, "14f-duck-welcome", retry=True, expect=welcome_visible,
            reason="Switch project did not return to welcome")
     require(not d.children(), "Switch project left another Quack process running")
@@ -219,8 +220,7 @@ def test_duck(d, rec, edited, line, session, recent, other_project):
     # Reopen the first Recent row immediately in the same window.
     d.click(d.w//2+75, d.h//2-45)
     wait_for_size(d, edited.size, "reopening the project lost its saved size")
-    if isinstance(d, X11):
-        require(d.bounds == project_bounds, "reopening the project lost its saved position")
+    require(d.bounds == project_bounds, f"reopened bounds {d.bounds} differ from {project_bounds}")
     screen(d, "14g-duck-reopened", retry=True, expect=same_draft,
            reason="the same window could not reopen the project with its draft")
 

@@ -9,6 +9,28 @@ int hasMacBundleIcon(void) {
     }
 }
 
+// Keep AppKit's frame, title bar and the first GL swap in one transaction.
+// SDL uses the top left of the primary display, AppKit the bottom left.
+bool beginMacProjectFrame(SDL_Window *win, SDL_Rect b) {
+    @autoreleasepool {
+        NSWindow *window = SDL_GetPointerProperty(SDL_GetWindowProperties(win), SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, NULL);
+        NSScreen *primary = NSScreen.screens.firstObject;
+        if (!window || !primary || (window.styleMask & NSWindowStyleMaskFullScreen)) return false;
+        NSRect content = NSMakeRect(b.x, NSMaxY(primary.frame) - b.y - b.h, b.w, b.h);
+        [NSAnimationContext beginGrouping];
+        NSAnimationContext.currentContext.duration = 0;
+        NSAnimationContext.currentContext.allowsImplicitAnimation = NO;
+        [window setFrame:[window frameRectForContentRect:content] display:NO animate:NO];
+        return true;
+    }
+}
+
+void endMacProjectFrame(void) {
+    @autoreleasepool {
+        [NSAnimationContext endGrouping];
+    }
+}
+
 void layoutMacTitleBar(SDL_Window *win, int height) {
     @autoreleasepool {
         NSWindow *window = SDL_GetPointerProperty(SDL_GetWindowProperties(win), SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, NULL);

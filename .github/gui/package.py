@@ -157,7 +157,7 @@ def build(target, dest):
     # Keep gesture and recovery checks on every target, even on runners
     # where the desktop blocks native mouse events.
     cases = ("NativeFileOperations|DesktopIcons|DesktopExec|Logo.*|MacTitleBar|MacSidebar|"
-             "AutomaticRecovery|RecentDrafts|RaiseOpenFolder|RaiseOpenRemote|ProjectWindowGeometry|"
+             "AutomaticRecovery|RecentDrafts|RaiseOpenFolder|RaiseOpenRemote|ProjectWindow(Geometry|StagedFrame)|"
              "WelcomeOpenFolder|WelcomeSSH|WelcomeRemoteDialog")
     check = ["go", "test", *tags, "-count=1"]
     if system in ("netbsd", "openbsd"):

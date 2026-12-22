@@ -33,6 +33,16 @@
  X(void, EnableVertexAttribArray, (GLuint i), (i)) \
  X(void, VertexAttribDivisor, (GLuint i, GLuint d), (i,d)) \
  X(void, ActiveTexture, (GLenum t), (t)) \
+ X(void, GenFramebuffers, (GLsizei n, GLuint *a), (n,a)) \
+ X(void, BindFramebuffer, (GLenum t, GLuint f), (t,f)) \
+ X(void, DeleteFramebuffers, (GLsizei n, const GLuint *a), (n,a)) \
+ X(GLenum, CheckFramebufferStatus, (GLenum t), (t)) \
+ X(void, GenRenderbuffers, (GLsizei n, GLuint *a), (n,a)) \
+ X(void, BindRenderbuffer, (GLenum t, GLuint r), (t,r)) \
+ X(void, DeleteRenderbuffers, (GLsizei n, const GLuint *a), (n,a)) \
+ X(void, RenderbufferStorage, (GLenum t, GLenum f, GLsizei w, GLsizei h), (t,f,w,h)) \
+ X(void, FramebufferRenderbuffer, (GLenum t, GLenum a, GLenum rt, GLuint r), (t,a,rt,r)) \
+ X(void, BlitFramebuffer, (GLint x, GLint y, GLint w, GLint h, GLint u, GLint v, GLint a, GLint b, GLbitfield m, GLenum f), (x,y,w,h,u,v,a,b,m,f)) \
  X(void, DrawArraysInstanced, (GLenum m, GLint f, GLsizei n, GLsizei c), (m,f,n,c))
 
 #define WRAP(result, name, args, call) \

@@ -85,7 +85,10 @@ while let line = readLine() {
     case "focus":
         break
     case "workarea":
-        reply(bounds(NSScreen.screens[0].visibleFrame))
+        let screen = NSScreen.screens[0]
+        var area = screen.visibleFrame
+        area.origin.y = screen.frame.maxY - area.maxY
+        reply(bounds(area))
         continue
     case "geometry", "click", "drag":
         guard let (current, rect) = window(), current == id else {reply("missing window"); exit(1)}

@@ -16,7 +16,7 @@ if [ "$(uname -s)" = NetBSD ]; then
     set -- -DCMAKE_MAKE_PROGRAM=/usr/pkg/bin/gmake -DCMAKE_PREFIX_PATH=/usr/X11R7 \
         -DCMAKE_C_FLAGS=-I/usr/X11R7/include -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON \
         -DSDL_DEPS_SHARED=OFF -DSDL_WAYLAND=OFF -DSDL_X11_XTEST=OFF \
-        -DSDL_OPENGL=ON -DSDL_OPENGLES=OFF -DSDL_HIDAPI=OFF
+        -DSDL_OPENGL=ON -DSDL_OPENGLES=OFF -DSDL_HIDAPI=OFF -DSDL_FRIBIDI=OFF -DSDL_LIBTHAI=OFF
 fi
 cmake -S "$work/SDL-release-$version" -B "$work/build" \
     -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$PWD/.sdl3" -DCMAKE_INSTALL_LIBDIR=lib \
@@ -25,3 +25,8 @@ cmake -S "$work/SDL-release-$version" -B "$work/build" \
     -DSDL_GPU=OFF -DSDL_RENDER=OFF -DSDL_VULKAN=OFF -DSDL_KMSDRM=OFF "$@"
 grep -q '^#define SDL_VIDEO_OPENGL_GLX 1' "$work/build/include-config-release/build_config/SDL_build_config.h"
 cmake --build "$work/build" --parallel "${CMAKE_BUILD_PARALLEL_LEVEL:-4}" --target install
+# Only the static SDL library is installed. Expose its link dependencies
+# to cgo, which calls pkg-config without --static for the whole package.
+pc="$PWD/.sdl3/lib/pkgconfig/sdl3.pc"
+sed 's/^Requires\.private:/Requires:/' "$pc" > "$pc.tmp"
+mv "$pc.tmp" "$pc"

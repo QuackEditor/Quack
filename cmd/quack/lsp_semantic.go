@@ -192,9 +192,8 @@ func (a *app) tickSemantic(now time.Time) {
 	first, last := 0, d.doc.root.lines()-1
 	if s.mode == lspbridge.TokenRange {
 		list := a.editorList()
-		h := a.changes.open
-		first = min(last, h.sourceLine(list.index(list.header-1)))
-		last = min(last, h.sourceLine(list.index(list.header+list.height)))
+		first = min(last, a.sourceLine(list.index(list.header-1)))
+		last = min(last, a.sourceLine(list.index(list.header+list.height)))
 		if (s.ready || s.pending) && (first < s.view.First || last > s.view.Last) {
 			// A five-minute idle exit leaves valid colors on screen.
 			// Only resynchronize if the user moves beyond those lines.

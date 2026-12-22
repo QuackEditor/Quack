@@ -81,6 +81,8 @@ func (a *app) syncKeyboard() {
 }
 
 func (a *app) key(e event) {
+	a.bindEditor()
+	a.wrapWork = nil
 	if a.picker != nil && a.picker.auth != nil {
 		if !e.ctrl || e.key == "V" || e.key == "A" {
 			a.paletteKey(e)
@@ -98,6 +100,11 @@ func (a *app) key(e event) {
 		}
 	}
 	a.keys.skipText = ""
+	if e.alt && !e.altGr && !e.ctrl && !e.shift && e.key == "Z" && a.session != nil && a.settings == nil && a.dialog == "" && a.picker == nil && a.wrapPath() != "" {
+		a.keys.skipText = e.key
+		a.runCommand(command{id: toggleWordWrap})
+		return
+	}
 	if a.macros.replay != nil {
 		if e.key == "Escape" {
 			a.macros.replay = nil

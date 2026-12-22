@@ -395,7 +395,7 @@ func (a *app) reviewKey(e event) bool {
 	if !a.compactReview() || a.focus != "review" && a.focus != "code" {
 		return false
 	}
-	if e.ctrl && (e.key == "Q" || e.key == "Tab" || e.key == "G" && e.shift || e.key == "P" && !e.shift) || e.key == "F8" {
+	if e.ctrl && (e.key == "Q" || e.key == "Tab" || e.key == "G" && e.shift || e.key == "P") || e.key == "F8" {
 		return false
 	}
 	if e.key == "Escape" || e.ctrl && e.key == "W" {

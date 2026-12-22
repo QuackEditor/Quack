@@ -188,7 +188,7 @@ func (a *app) stepRevision(reverse bool) {
 	}
 	d.set(point(d.root.start(target)))
 	a.focus = "code"
-	a.revealRow(a.editorList(), p.changeRow(h), 2)
+	a.revealRow(a.editorList(), a.visualRow(p.changeRow(h)), 2)
 	a.paint = true
 }
 

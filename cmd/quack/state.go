@@ -363,6 +363,7 @@ func (t *tab) loadFrom(root string, remote *sshProject) error {
 type session struct {
 	peers       chan syncPeer
 	Window      windowGeometry
+	Wraps       map[string]bool        `json:",omitempty"`
 	Indents     map[string]indentation `json:",omitempty"`
 	Tabs        []*tab
 	Active      int
@@ -578,6 +579,12 @@ func (s *session) renamed(old, next string) error {
 		dirs[changePath(k)] = v
 	}
 	s.Expanded = dirs
+	for k, value := range s.Wraps {
+		if next := changePath(k); next != k {
+			delete(s.Wraps, k)
+			s.Wraps[next] = value
+		}
+	}
 	for k, value := range s.Indents {
 		if next := changePath(k); next != k {
 			delete(s.Indents, k)

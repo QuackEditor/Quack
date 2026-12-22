@@ -114,7 +114,7 @@ func (a *app) revisionHit(x, y int) (*gitHunk, bool) {
 	if p.busy() || p.working && !a.liveComparison(p) || p.snapshot != p.draft.root || y < s.top() || y >= s.top()+s.height || x < a.Width+splitGrab || x >= a.editorRight() {
 		return nil, false
 	}
-	row := s.index(y)
+	row := a.baseRow(s.index(y))
 	if h := p.open; h != nil && row >= h.old+h.removed && row <= h.old+h.removed+h.added {
 		return h, true
 	}
@@ -124,7 +124,7 @@ func (a *app) revisionHit(x, y int) (*gitHunk, bool) {
 	}
 	if abs(x-edge-a.documentGutter(d)+8) <= 8 {
 		if !p.split {
-			if h := p.hunkAt(s.index(y + a.lh/2)); h != nil && h.removed == 0 {
+			if h := p.hunkAt(a.baseRow(s.index(y + a.lh/2))); h != nil && h.removed == 0 {
 				return h, false
 			}
 		}
@@ -196,7 +196,11 @@ func (a *app) revisionPress(e event) bool {
 	}
 	h, inline := a.revisionHit(e.x, e.y)
 	if h == nil {
-		return a.viewRow(a.sourceLine(a.editorList().index(e.y))) != a.editorList().index(e.y)
+		row := a.editorList().index(e.y)
+		if a.handlers == &wrappedEditor {
+			return a.wrapGrid().segment(row, a.wrapSide()).t == nil
+		}
+		return a.viewRow(a.sourceLine(row)) != row
 	}
 	if e.button == 3 || p.split && e.button == 1 {
 		if a.review != nil || p.working {
@@ -216,7 +220,7 @@ func (a *app) revisionPress(e event) bool {
 		return true
 	}
 	if inline {
-		if a.editorList().index(e.y) == h.old+h.removed {
+		if a.baseRow(a.editorList().index(e.y)) == h.old+h.removed {
 			if !p.draft.readOnly && e.x >= a.codeRight()-174 && e.x < a.codeRight()-30 {
 				a.restoreRevisionChange(p, h)
 			} else {

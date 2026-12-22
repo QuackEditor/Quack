@@ -93,8 +93,8 @@ func (a *app) diffMouse(e event) bool {
 		}
 		if e.kind == evMouse {
 			s := a.editorList()
-			g.pick.head = clamp(s.index(e.y), h.line+1, h.line+h.removed+h.added)
-			a.revealRow(s, g.pick.head, 0)
+			g.pick.head = clamp(a.baseRow(s.index(e.y)), h.line+1, h.line+h.removed+h.added)
+			a.revealRow(s, a.visualRow(g.pick.head), 0)
 			a.paint = true
 		}
 		return e.kind != evWheel
@@ -104,7 +104,7 @@ func (a *app) diffMouse(e event) bool {
 	}
 	item := entry{name: g.name}
 	hit, virtual := a.gutterPress(e)
-	row := a.editorList().index(e.y)
+	row := a.baseRow(a.editorList().index(e.y))
 	if e.button == 3 && hit != nil && hit.added == 0 && hit.removed > 0 {
 		sel := newGitSelection()
 		for i := 0; i < hit.removed; i++ {

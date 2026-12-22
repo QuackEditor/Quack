@@ -187,6 +187,9 @@ func (a *app) drawMinimap(s scrollList, top, thumb int) {
 		a.fill(p.x, p.y, p.w, top-p.y, fade)
 		a.fill(p.x, bottom, p.w, p.y+p.h-bottom, fade)
 	}
+	if a.handlers == &wrappedEditor {
+		s.count = a.plainEditorList().count
+	}
 	m.marks.update(&a.changes, a.revision, s.count)
 	n := min(s.count, mapRows)
 	if past {

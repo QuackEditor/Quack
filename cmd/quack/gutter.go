@@ -55,12 +55,12 @@ func (a *app) toggleHunk(h *gitHunk) {
 	s := a.editorList()
 	// Keep the context still if the whole change already fits. For a
 	// long replacement bring the start into view and scroll normally.
-	height := (1 + h.removed + h.added) * a.lh
-	top := h.line * a.lh
+	top := a.visualRow(h.line) * a.lh
+	height := a.visualRow(h.line+1+h.removed+h.added)*a.lh - top
 	if height+2*s.pad > s.height {
 		if h.added > 0 && top < s.offset() {
 			// Keep the clicked line in view deep inside a large addition.
-			s.moveTo(s.offset() + (1+h.removed)*a.lh)
+			s.moveTo(s.offset() + a.visualRow(h.line+1+h.removed)*a.lh - top)
 		} else {
 			s.moveTo(top)
 		}
@@ -95,7 +95,7 @@ func (a *app) gutterHit(x, y int) (*gitHunk, bool) {
 		return nil, false
 	}
 	s := a.editorList()
-	row := s.index(y)
+	row := a.baseRow(s.index(y))
 	h := g.open
 	gutter := abs(x-a.markerX()) <= 6
 	if h != nil && row >= h.line && row < h.viewRow(h.line) && y >= s.origin() {
@@ -108,7 +108,7 @@ func (a *app) gutterHit(x, y int) (*gitHunk, bool) {
 		return nil, false
 	}
 	gap := s.index(y + a.lh/2)
-	if hit := g.at(h.sourceLine(gap)); hit != nil && hit != h && hit.added == 0 && abs(y-s.origin()-gap*a.lh) <= 6 {
+	if hit := g.at(a.sourceLine(gap)); hit != nil && hit != h && hit.added == 0 && a.visualRow(a.baseRow(gap)) == gap && abs(y-s.origin()-gap*a.lh) <= 6 {
 		return hit, true
 	}
 	if hit := g.at(h.sourceLine(row)); hit != nil && hit.added > 0 && y >= s.origin() && row < s.count {
@@ -125,7 +125,7 @@ func (a *app) drawMarkers(s scrollList) {
 	hover, _ := a.gutterHit(a.mx, a.my)
 	x := a.markerX()
 	for row := s.index(a.barHeight() - 6); row <= min(s.count, s.index(a.contentBottom()+6)); row++ {
-		line := g.open.sourceLine(row)
+		line := a.sourceLine(row)
 		h := g.at(line)
 		if h == nil || g.open == h {
 			continue
@@ -136,6 +136,9 @@ func (a *app) drawMarkers(s scrollList) {
 			w = 8
 		}
 		if h.added == 0 {
+			if a.visualRow(a.baseRow(row)) != row {
+				continue
+			}
 			a.icon(iconDeletion, x, y, a.red)
 			if h == hover {
 				a.fill(x-6, y-1, 12, 2, a.red)

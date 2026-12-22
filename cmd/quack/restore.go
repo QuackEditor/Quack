@@ -159,7 +159,7 @@ func (a *app) restoreChange(staged bool) {
 
 func (a *app) restoreButton(x, y int) commandID {
 	h := a.changes.open
-	if h == nil || a.comparison != nil || a.codeRight()-a.Width < 430 || a.editorList().index(y) != h.line {
+	if h == nil || a.comparison != nil || a.codeRight()-a.Width < 430 || a.baseRow(a.editorList().index(y)) != h.line {
 		return 0
 	}
 	right := a.codeRight()

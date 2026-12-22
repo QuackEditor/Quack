@@ -86,7 +86,7 @@ func (a *app) tickBlame(now time.Time) {
 		start := s.index(s.top())
 		first, end = a.sourceLine(start), a.sourceLine(start+s.pageRows()+2)+1
 		if a.revision != nil {
-			first, end = a.revision.rightRows.source(start), a.revision.rightRows.source(start+s.pageRows()+2)+1
+			first, end = a.revision.rightRows.source(a.baseRow(start)), a.revision.rightRows.source(a.baseRow(start+s.pageRows()+2))+1
 		}
 	}
 	count := key.root.lines()

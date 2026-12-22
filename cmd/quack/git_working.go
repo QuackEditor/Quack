@@ -70,7 +70,11 @@ func (a *app) pickGitLine(e event, p *revisionPreview) bool {
 	if !a.liveComparison(p) {
 		return false
 	}
-	row := a.editorList().index(e.y)
+	visual := a.editorList().index(e.y)
+	if a.handlers == &wrappedEditor && a.wrapGrid().segment(visual, a.wrapSide()).t == nil {
+		return true
+	}
+	row := a.baseRow(visual)
 	gaps := p.gaps(p.right)
 	line := gaps.source(row)
 	if gaps.view(line) != row {

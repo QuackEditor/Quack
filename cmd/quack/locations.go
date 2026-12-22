@@ -121,6 +121,9 @@ func (a *app) land(target jumpTarget) {
 			row := clamp(target.line-1, 0, d.root.lines()-1)
 			at = d.root.offset(row, target.column-1, d.indent.size())
 		}
+		if a.handlers == &wrappedEditor && a.deferWrap(at, &target, nil) {
+			return
+		}
 		d.rememberSelection()
 		d.set(point(d.boundary(at)))
 		a.revealJump(d.root.prefix(d.main().Head).lines)

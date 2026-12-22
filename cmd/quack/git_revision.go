@@ -12,6 +12,7 @@ import (
 // The historical document never enters the session. The real tab retains
 // its draft, undo stack, and ordinary editor position while browsing.
 type revisionPreview struct {
+	wrap                  *wrapLayout
 	commit                historyCommit
 	returnTo              *tab
 	caret                 int       // draft line to locate on the first comparison

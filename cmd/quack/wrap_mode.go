@@ -1,0 +1,86 @@
+package main
+
+var wrappedEditor editorHandlers
+
+func init() {
+	wrappedEditor = editorHandlers{
+		typeText: (*app).wrappedTypeText, navigate: (*app).wrappedNavigate,
+		reveal: (*app).wrappedReveal, editorList: (*app).wrappedEditorList, editorColumns: (*app).wrappedEditorColumns,
+		at: (*app).wrappedAt, textLineAt: (*app).wrappedTextLineAt, selectionAt: (*app).wrappedSelectionAt,
+		dragSpan: (*app).wrappedDragSpan, drawCodePane: (*app).wrappedDrawCodePane,
+		viewRow: (*app).wrappedViewRow, sourceLine: (*app).wrappedSourceLine, symbolAt: (*app).wrappedSymbolAt,
+	}
+}
+func (a *app) wrapPath() string {
+	if a.review != nil {
+		return a.review.item.name
+	}
+	if p := a.revision; p != nil && p.rightPath != "" {
+		return p.rightPath
+	}
+	if d := a.doc(); d != nil && !d.binary() {
+		return a.activeName()
+	}
+	return ""
+}
+
+func (a *app) wrapEnabled(name string) bool {
+	if name == "" || a.session == nil {
+		return false
+	}
+	if on, ok := a.Wraps[name]; ok {
+		return on
+	}
+	return a.prefs.WordWrap
+}
+
+func (a *app) bindEditor() {
+	if a.session == nil {
+		return
+	}
+	if !a.prefs.WordWrap && len(a.Wraps) == 0 && a.handlers == nil {
+		return
+	}
+	if d := a.doc(); d != nil && !d.binary() && a.wrapEnabled(a.wrapPath()) {
+		a.handlers = &wrappedEditor
+	} else {
+		a.handlers = nil
+	}
+}
+
+func (a *app) changedWrap() {
+	a.stopScroll()
+	a.wrapWork = nil
+	for _, t := range a.Tabs {
+		if t.doc != nil && !a.wrapEnabled(t.Name) {
+			t.doc.wrap = nil
+		}
+	}
+	if p := a.revision; p != nil && !a.wrapEnabled(a.wrapPath()) {
+		p.wrap = nil
+	}
+	a.bindEditor()
+	a.paint = true
+}
+func (a *app) setWrap(name string, reset bool) {
+	if name == "" {
+		return
+	}
+	if reset {
+		delete(a.Wraps, name)
+	} else {
+		if a.Wraps == nil {
+			a.Wraps = make(map[string]bool)
+		}
+		a.Wraps[name] = !a.wrapEnabled(name)
+	}
+	a.changedWrap()
+	if a.syncUI.editor == nil && a.doc() != nil && !a.doc().binary() {
+		a.reveal()
+	}
+	if a.state != "" {
+		if err := a.persist(); err != nil {
+			a.message(err.Error())
+		}
+	}
+}

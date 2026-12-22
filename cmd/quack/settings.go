@@ -18,6 +18,7 @@ const (
 	showCurrent
 	fontLigatures
 	indentGuides
+	wordWrapSetting
 	smoothCaretBlink
 	enableLSP
 	semanticHighlighting
@@ -176,6 +177,8 @@ func (a *app) changeSetting(id setting) {
 		p.HighlightLine = !p.HighlightLine
 	case id == fontLigatures:
 		p.FontLigatures = !p.FontLigatures
+	case id == wordWrapSetting:
+		p.WordWrap = !p.WordWrap
 	case id == indentGuides:
 		p.IndentGuides = !p.IndentGuides
 	case id == smoothCaretBlink:

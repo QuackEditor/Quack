@@ -383,7 +383,7 @@ func (p *painter) drawScrollbarAt(s scrollList, right int, active bool, upPx, do
 }
 
 func (a *app) startDrag(s scrollList, y int, mode string) {
-	start, h := s.thumb()
+	start, h := a.editorThumb(s, s.offset())
 	if h == 0 || y < s.top() || y >= s.top()+s.height {
 		return
 	}
@@ -442,7 +442,7 @@ func (a *app) scrollTarget(mode string) scrollList {
 }
 
 func (a *app) dragList(s scrollList, y int) {
-	start, h := s.thumbAt(int(math.Round(s.destination())))
+	start, h := a.editorThumb(s, int(math.Round(s.destination())))
 	// A single thumb pixel can represent thousands of lines. Moving
 	// sideways must preserve the exact destination, even mid-animation.
 	if h == 0 || y-a.grab == start {
@@ -451,6 +451,12 @@ func (a *app) dragList(s scrollList, y int) {
 	arrow := s.arrowHeight()
 	track := max(1, s.height-2*arrow-h)
 	at := clamp(y-s.top()-arrow-a.grab, 0, track)
+	if a.handlers == &wrappedEditor && s.minimap {
+		idx := a.wrapGrid().index
+		stride := float64(s.stride)
+		a.scrollTo(s, stride*idx.unproject(idx.project(float64(s.limit())/stride)*float64(at)/float64(track)))
+		return
+	}
 	a.scrollTo(s, float64((at*s.limit()+track-1)/track))
 }
 
@@ -764,6 +770,7 @@ func (a *app) scroll(e event) {
 }
 
 func (a *app) scrollAt(e event, now time.Time) {
+	a.wrapWork = nil
 	if e.dx == 0 && e.dy == 0 {
 		return
 	}
@@ -821,6 +828,9 @@ func (a *app) scrollAt(e event, now time.Time) {
 		return
 	}
 	if horizontal {
+		if a.handlers == &wrappedEditor || a.compactReview() && a.wrapEnabled(a.wrapPath()) {
+			return
+		}
 		if a.compactReview() {
 			s = a.reviewColumns()
 		} else {

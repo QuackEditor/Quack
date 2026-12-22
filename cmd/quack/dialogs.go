@@ -174,6 +174,15 @@ func (a *app) uncoverMatch() {
 	var right, line int
 	if d.binary() {
 		right, line = a.codeRight(), d.hexOffset()/d.hexCols
+	} else if a.handlers == &wrappedEditor {
+		w := a.wrapGrid()
+		at := d.main().hi()
+		row, ready := a.wrapPosition(w, at)
+		if !ready {
+			return
+		}
+		seg := w.segment(row, a.wrapSide())
+		right, line = a.codeX()+(seg.indent+seg.cells(at))*a.cw, row
 	} else {
 		x, y := d.root.xy(d.main().hi(), d.indent.size())
 		right, line = a.codeX()+x*a.cw-int(a.editorColumns().destination()), a.viewRow(y)

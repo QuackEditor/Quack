@@ -117,6 +117,8 @@ const (
 	toggleLineBlame
 	toggleFileBlame
 	pickKeyboardMode
+	toggleWordWrap
+	defaultWordWrap
 )
 
 type modifiers uint8
@@ -174,6 +176,8 @@ var commands = []command{
 	{"Undo", "Z", ctrl, existingKey},
 	{"Redo", "Z", ctrl | shift, existingKey},
 	{"Select All", "A", ctrl, existingKey},
+	{"Toggle Word Wrap", "Z", alt, toggleWordWrap},
+	{"Use Default Word Wrap", "", 0, defaultWordWrap},
 	{"Toggle Line Comment", "/", ctrl, existingKey},
 	{"Select Next Occurrence", "D", ctrl, existingKey},
 	{"Paste and Indent", "V", ctrl, existingKey},
@@ -254,6 +258,9 @@ func (c command) event() event {
 }
 
 func (c command) available(d *document) bool {
+	if c.id == toggleWordWrap || c.id == defaultWordWrap {
+		return !d.binary()
+	}
 	if d != nil && d.readOnly {
 		switch c.id {
 		case existingKey:
@@ -352,6 +359,8 @@ func (a *app) runCommand(c command) {
 		return
 	}
 	switch c.id {
+	case toggleWordWrap, defaultWordWrap:
+		a.setWrap(a.wrapPath(), c.id == defaultWordWrap)
 	case pickKeyboardMode:
 		a.choices("Keyboard mode", keyboardModes[:], func(i int) {
 			p := a.prefs

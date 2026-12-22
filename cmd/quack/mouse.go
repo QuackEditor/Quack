@@ -234,7 +234,7 @@ func (a *app) extendSelection(s scrollList) {
 	} else if d.binary() {
 		d.selectBytes(a.grab, a.at(a.mx, y))
 	} else if a.block.active {
-		a.rectangle(min(d.root.lines()-1, a.sourceLine(s.index(y))), a.columnAt(a.mx))
+		a.rectangle(min(d.root.lines()-1, a.sourceLine(s.index(y))), a.sourceColumnAt(a.mx, y))
 	} else {
 		d.cursorView = cursorIndex{}
 		d.carets[len(d.carets)-1].Head = a.at(a.mx, y)
@@ -279,6 +279,7 @@ func (a *app) blurSearch() {
 }
 
 func (a *app) mouse(e event) {
+	a.bindEditor()
 	if a.checkout != nil && a.gitJob != nil {
 		return
 	}
@@ -803,7 +804,7 @@ func (a *app) mouse(e event) {
 	d.cursorView = cursorIndex{}
 	a.block = boxSelection{}
 	if e.alt && e.shift && e.button == 1 {
-		row, col := d.root.prefix(pos).lines, a.columnAt(x)
+		row, col := d.root.prefix(pos).lines, a.sourceColumnAt(x, y)
 		a.block = boxSelection{true, row, col, -1, -1}
 		a.rectangle(row, col)
 		a.drag = "select"

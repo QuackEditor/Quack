@@ -8,17 +8,17 @@ import (
 const statusHeight = 28
 
 type statusBar struct {
-	branch, git, path, cursor, indent, keyboard box
-	copied, menu                                bool
-	focus                                       int
-	pressed                                     menuPress
-	root                                        *tree
-	bom                                         bool
-	info, encoding                              string
+	branch, git, path, cursor, indent, keyboard, wrap box
+	copied, menu                                      bool
+	focus                                             int
+	pressed                                           menuPress
+	root                                              *tree
+	bom                                               bool
+	info, encoding                                    string
 }
 
 func (a *app) contentBottom() int {
-	if a.settings == nil && (a.doc() != nil || a.git.branch != "") {
+	if a.settings == nil && (a.doc() != nil || a.git.branch != "" || a.review != nil) {
 		return a.h - statusHeight
 	}
 	return a.h
@@ -145,7 +145,7 @@ func (a *app) hoverStatusButton(b box) bool {
 func (a *app) drawStatus() {
 	s, d := &a.status, a.doc()
 	s.git, s.branch = box{}, box{}
-	if d == nil && a.git.branch == "" {
+	if d == nil && a.git.branch == "" && a.review == nil {
 		*s = statusBar{}
 		return
 	}
@@ -157,9 +157,15 @@ func (a *app) drawStatus() {
 	color := a.drawStatusButton(s.keyboard, false)
 	a.icon(keyboardModeIcons[a.prefs.KeyboardMode], s.keyboard.x+s.keyboard.w/2, mid, color)
 	right := s.keyboard.x - 4
+	s.wrap = box{}
+	if name := a.wrapPath(); name != "" {
+		s.wrap = box{right - 48, top, 48, statusHeight}
+		a.drawWrapButton(s.wrap, name)
+		right -= 50
+	}
 	a.fill(right, mid-6, 1, 12, a.border)
 	if d == nil || a.review != nil || a.inspection() != nil {
-		*s = statusBar{pressed: s.pressed, keyboard: s.keyboard}
+		*s = statusBar{pressed: s.pressed, keyboard: s.keyboard, wrap: s.wrap}
 		x := a.drawBranch(mid, right-190)
 		if a.review != nil {
 			a.note(x+10, mid+4, a.fitName(&a.small, a.review.item.name, right-x-24), a.dim)
@@ -315,6 +321,7 @@ const (
 	statusGit      = indentLast + 4
 	statusBranch   = indentLast + 5
 	statusKeyboard = indentLast + 6
+	statusWrap     = indentLast + 7
 )
 
 type indentPopup struct {
@@ -450,7 +457,7 @@ func (a *app) statusKey(e event) {
 
 func (a *app) statusMouse(e event, wasY int) bool {
 	s := &a.status
-	if a.drag != "" || a.pressed != noButton || a.dialogPressed != noPart || a.confirming() || a.dialog == "conflict" || s.cursor.w == 0 && s.indent.w == 0 && a.git.branch == "" {
+	if a.drag != "" || a.pressed != noButton || a.dialogPressed != noPart || a.confirming() || a.dialog == "conflict" || s.cursor.w == 0 && s.indent.w == 0 && s.wrap.w == 0 && a.git.branch == "" {
 		return false
 	}
 	x, y := e.x, e.y
@@ -474,6 +481,8 @@ func (a *app) statusMouse(e event, wasY int) bool {
 		id = l.hit(x, y)
 	} else {
 		switch {
+		case s.wrap.has(x, y):
+			id = statusWrap
 		case s.keyboard.has(x, y):
 			id = statusKeyboard
 		case s.branch.has(x, y):
@@ -504,6 +513,8 @@ func (a *app) statusMouse(e event, wasY int) bool {
 	if s.pressed.clicked(e, id) {
 		a.stopScroll()
 		switch id {
+		case statusWrap:
+			a.setWrap(a.wrapPath(), false)
 		case statusGit, statusBranch, statusKeyboard:
 			if a.findOpen() {
 				a.dialogAction(dismissPanel)
@@ -529,4 +540,16 @@ func (a *app) statusMouse(e event, wasY int) bool {
 		}
 	}
 	return true
+}
+
+func (a *app) drawWrapButton(b box, name string) {
+	on := a.wrapEnabled(name)
+	fg := a.drawStatusButton(b, on)
+	if !on {
+		fg = a.muted
+	}
+	a.note(b.x+(b.w-a.width(&a.small, "Wrap"))/2, b.y+b.h/2+4, "Wrap", fg)
+	if on {
+		a.fill(b.x+7, b.y+b.h-3, b.w-14, 2, fg)
+	}
 }

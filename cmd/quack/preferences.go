@@ -14,6 +14,7 @@ import (
 )
 
 type preferences struct {
+	WordWrap                                      bool
 	AutoFetch                                     bool
 	FetchMinutes                                  int
 	FileBlame, LineBlame                          bool `json:",omitempty"`
@@ -197,6 +198,9 @@ func (a *app) applyPreferences(p preferences, reset bool) {
 		}
 	}
 	a.prefs = p
+	if old.WordWrap != p.WordWrap && a.session != nil {
+		a.changedWrap()
+	}
 	a.palette = themeFor(p.Theme)
 	a.setFontBase(p.FontSize)
 	if reset {

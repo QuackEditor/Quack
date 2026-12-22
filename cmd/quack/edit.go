@@ -29,6 +29,7 @@ type revision struct {
 	carets []cursor
 }
 type document struct {
+	wrap        *wrapLayout
 	readOnly    bool // temporary Git revision, never a session tab
 	capture     *macroState
 	snippet     *snippetSession
@@ -265,6 +266,9 @@ func (d *document) apply(ops []change, typing bool) {
 	}
 	d.cursorView = cursorIndex{}
 	d.trackMapEdit(old, valid)
+	if d.wrap != nil {
+		d.wrap.edited(old, d.root, valid)
+	}
 	d.carets = next
 	d.autoPair = 0
 	d.movements = nil

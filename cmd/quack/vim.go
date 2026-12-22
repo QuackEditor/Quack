@@ -340,6 +340,18 @@ func (a *app) vimText(key string) {
 			for i, cur := range d.carets {
 				d.carets[i] = point(d.root.prev(cur.Head))
 			}
+		case d == a.doc() && a.handlers == &wrappedEditor && (c.motion == "j" || c.motion == "k" || c.motion == "0" || c.motion == "$"):
+			cs := d.carets
+			if v.mode >= visual {
+				if len(v.selection) != len(cs) {
+					v.selection = slices.Clone(cs)
+				}
+				cs = v.selection
+			}
+			a.moveWrapped(cs, map[string]string{"j": "Down", "k": "Up", "0": "Home", "$": "End"}[c.motion], c.count, v.mode >= visual)
+			if v.mode >= visual {
+				v.showSelection(d)
+			}
 		default:
 			v.move(d, c)
 		}

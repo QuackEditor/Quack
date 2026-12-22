@@ -25,6 +25,7 @@ type entry struct {
 
 type app struct {
 	handlers       *editorHandlers
+	wrapWork       *wrapRequest
 	syncUI         syncState
 	comparison     *comparison
 	lastComparison compareSpec
@@ -318,6 +319,7 @@ func (a *app) showTab(i int) {
 	}
 	t := a.Tabs[i]
 	err := a.loadTab(t)
+	a.bindEditor()
 	if t.missing {
 		a.message(missingFileTitle)
 	} else if err != nil {
@@ -492,12 +494,21 @@ func (a *app) columns() int     { return max(1, (a.codeRight()-a.codeX())/a.cw) 
 
 func (a *app) revealJump(row int) {
 	s := a.editorList()
-	a.scrollTo(s, float64((a.viewRow(row)-s.pageRows()/3)*s.stride))
+	visual := a.viewRow(row)
+	if a.handlers == &wrappedEditor {
+		if r, ok := a.wrapPosition(a.wrapGrid(), a.doc().main().Head); ok {
+			visual = r
+		}
+	}
+	a.scrollTo(s, float64((visual-s.pageRows()/3)*s.stride))
 	a.reveal()
 }
 
 func (a *app) scrollViewport(row, col position) {
 	s := a.editorList()
+	if a.handlers == &wrappedEditor {
+		row += position(a.visualRow(int(row)) - int(row))
+	}
 	a.scrollTo(s, float64(row)*float64(s.stride))
 	if !a.doc().binary() {
 		a.scrollTo(a.editorColumns(), float64(col)*float64(a.cw))
@@ -909,13 +920,16 @@ func (a *app) tick() {
 			a.finishJump(d, e)
 		}
 	}
+	if a.wrapWork != nil {
+		a.advanceWrap()
+	}
 	a.pollMinimap(now)
 }
 func (a *app) wait() int {
 	if a.paint || a.macros.replay != nil {
 		return 0
 	}
-	if a.scrolling() || !a.tabRow.last.IsZero() {
+	if a.wrapWork != nil || a.scrolling() || !a.tabRow.last.IsZero() {
 		return 1
 	}
 	if a.lsp != nil {

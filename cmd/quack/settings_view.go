@@ -57,6 +57,7 @@ func (a *app) settingsView() {
 		{showNumbers, "Line numbers", a.prefs.LineNumbers},
 		{showCurrent, "Highlight current line", a.prefs.HighlightLine},
 		{fontLigatures, "Code ligatures", a.prefs.FontLigatures},
+		{wordWrapSetting, "Word wrap", a.prefs.WordWrap},
 		{indentGuides, "Indent guides", a.prefs.IndentGuides},
 		{bounceEdges, "Overscroll bounce", a.prefs.OverscrollBounce},
 		{scrollPastEnd, "Scroll past last line", a.prefs.ScrollPastEnd},

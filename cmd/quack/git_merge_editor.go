@@ -88,7 +88,7 @@ func (c *mergeEditor) accept(which int) {
 		}
 	}
 	value := []string{block.left, block.right, block.left + block.right}[which]
-	f.replace(block.from, block.to, value, false)
+	f.splice(block.from, block.to, value, false)
 }
 func mergeLine(text string, row int) (int, string) {
 	start := 0
@@ -99,7 +99,10 @@ func mergeLine(text string, row int) (int, string) {
 		}
 		start += n + 1
 	}
-	line, _, _ := strings.Cut(text[start:], "\n")
+	line, _, ended := strings.Cut(text[start:], "\n")
+	if ended {
+		line = strings.TrimSuffix(line, "\r")
+	}
 	return start, line
 }
 func mergePosition(f *input) (int, int) {

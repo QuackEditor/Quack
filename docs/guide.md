@@ -673,7 +673,7 @@ Quack keeps a leading UTF-8 byte order mark outside the editable text and writes
 
 Quack writes and flushes a temporary file in the same directory and checks for external changes before replacing the original. This requires free space for the new contents. Local Unix saves preserve ownership and permissions. Quack copies extended attributes on Linux and macOS and user attributes on FreeBSD and NetBSD. Windows uses the system file replacement API.
 
-**Hard-linked files** keep their shared inode so every name sees the edit. Quack also stages a backup of the original before writing in place. Allow space for both copies. This write is not atomic. Other processes may see a partial write, and a system interruption can leave an incomplete file. If both writing and rollback fail, Quack keeps the backup and reports its location.
+**Hard-linked files** keep their shared inode so every name sees the edit. Files you may write but not recreate with the same owner and metadata, such as another user's file shared through a group, are also written in place. Quack stages a backup of the original before writing in place. Allow space for both copies. This write is not atomic. Other processes may see a partial write, and a system interruption can leave an incomplete file. If both writing and rollback fail, Quack keeps the backup and reports its location.
 
 ## Verification
 

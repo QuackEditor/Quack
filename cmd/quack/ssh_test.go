@@ -256,3 +256,29 @@ func TestSSHUnreadableFolder(t *testing.T) {
 		t.Fatal("expanded folder was not restored")
 	}
 }
+
+// Run Python code before the remote helper to imitate another system.
+func patchHelper(t *testing.T, code string) {
+	old := sshHelper
+	sshHelper = code + old
+	t.Cleanup(func() { sshHelper = old })
+}
+
+func TestSSHSaveWithoutAttributes(t *testing.T) {
+	root, raw := sshFixture(t)
+	patchHelper(t, "import errno, os\ndef listxattr(*_): raise OSError(errno.ENOTSUP, 'xattr')\nos.listxattr = listxattr\n")
+	path := filepath.Join(root, "file")
+	must(t, os.WriteFile(path, []byte("hello"), 0640))
+	d, err := sshOpen(t, raw).remote.load("file", false)
+	must(t, err)
+	defer d.close()
+	d.typeText("1", false)
+	must(t, d.save())
+	got, err := os.ReadFile(path)
+	must(t, err)
+	info, err := os.Stat(path)
+	must(t, err)
+	if string(got) != "1hello" || info.Mode().Perm() != 0640 {
+		t.Fatalf("%q %v", got, info.Mode())
+	}
+}

@@ -330,8 +330,7 @@ func (a *app) finishEditor(s scrollList) {
 	a.shiftY = scrollShift{}
 	a.full()
 	if s.minimap {
-		y, thumb := s.thumb()
-		a.drawMinimap(s, y, thumb)
+		a.drawMinimap(s)
 	} else {
 		active := a.editorRegion(a.mx, a.my) == editorScrollbar || a.drag == "scroll"
 		a.drawScrollbar(s, a.w, active)

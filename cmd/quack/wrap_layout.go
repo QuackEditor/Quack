@@ -62,6 +62,16 @@ func (a *app) wrapGrid() *wrapLayout {
 		old := *ref
 		w := &wrapLayout{wrapKey: k, saved: -1}
 		*ref = w
+		if old != nil && old.roots != k.roots && !k.revision && old.open == nil && k.open == nil && old.saved == d.row {
+			// The persisted source position omits the continuation number.
+			// Keep it across undo/redo when the restored line is still tall.
+			base, sub := old.index.source(int(old.pos))
+			if sub > 0 && base == int(d.row) && base < d.root.lines() {
+				w.ensure(base, base+1)
+				w.saved = d.row
+				w.pos = d.row + position(min(sub, w.index.view(base+1)-base-1))
+			}
+		}
 		if old != nil && old.roots == k.roots && old.alignment == k.alignment && old.open == k.open && old.split == k.split {
 			// Pin the first visible byte during a resize, including the fractional
 			// row offset. Invalidated layouts in other tabs stay untouched.

@@ -199,7 +199,7 @@ func TestMinimapTrack(t *testing.T) {
 				s.moveTo(offset)
 				top, thumb := s.thumb()
 				a.list = a.list[:0]
-				a.drawMinimap(s, top, thumb)
+				a.drawMinimap(s)
 				handle, texture, fades := minimapLayers(t, a.list)
 				if texture.y != uint16(a.px(bar)) || texture.y+texture.h != uint16(a.px(a.contentBottom())) {
 					t.Fatal("minimap does not fill the track", texture)
@@ -243,9 +243,8 @@ func TestMinimapScrollPastEnd(t *testing.T) {
 			a.minimap.have = mapKey{palette: a.palette, count: lines}
 			a.changes.hunks = []gitHunk{{line: lines - 1, added: 1}}
 			s.moveTo(s.limit())
-			top, thumb := s.thumb()
 			a.list = a.list[:0]
-			a.drawMinimap(s, top, thumb)
+			a.drawMinimap(s)
 			handle, texture, overlays := minimapLayers(t, a.list)
 			mark := overlays[len(overlays)-1]
 			rows := float32(texture.color & 0xffff)

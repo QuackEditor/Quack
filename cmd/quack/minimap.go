@@ -259,7 +259,8 @@ type minimap struct {
 	result     chan mapResult
 	spare      []byte
 	first      int
-	samples    int // visual samples in a wrapped texture
+	rows       *visualRows // immutable geometry of the uploaded texture
+	samples    int         // visual samples in a wrapped texture
 }
 
 func (m *minimap) stop() {
@@ -311,8 +312,10 @@ func (a *app) pollMinimap(now time.Time) {
 					if a.win != nil && a.win.handle != nil {
 						a.win.uploadMap(m.first, pixels)
 					}
+					m.rows = nil
 					if out.layout != nil {
-						m.samples = min(out.layout.index.view(k.count), mapRows)
+						m.rows = out.layout.index.rows
+						m.samples = min(m.rows.view(k.count), mapRows)
 						a.installMapLayout(out.layout)
 					}
 					m.have = k

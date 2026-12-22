@@ -383,7 +383,8 @@ func (p *painter) drawScrollbarAt(s scrollList, right int, active bool, upPx, do
 }
 
 func (a *app) startDrag(s scrollList, y int, mode string) {
-	start, h := s.thumb()
+	shown, offset, _ := a.displayedTrack(s, s.offset())
+	start, h := shown.thumbAt(offset)
 	if h == 0 || y < s.top() || y >= s.top()+s.height {
 		return
 	}
@@ -442,7 +443,8 @@ func (a *app) scrollTarget(mode string) scrollList {
 }
 
 func (a *app) dragList(s scrollList, y int) {
-	start, h := s.thumbAt(int(math.Round(s.destination())))
+	shown, offset, live := a.displayedTrack(s, int(math.Round(s.destination())))
+	start, h := shown.thumbAt(offset)
 	// A single thumb pixel can represent thousands of lines. Moving
 	// sideways must preserve the exact destination, even mid-animation.
 	if h == 0 || y-a.grab == start {
@@ -451,7 +453,15 @@ func (a *app) dragList(s scrollList, y int) {
 	arrow := s.arrowHeight()
 	track := max(1, s.height-2*arrow-h)
 	at := clamp(y-s.top()-arrow-a.grab, 0, track)
-	a.scrollTo(s, float64((at*s.limit()+track-1)/track))
+	px := (at*shown.limit() + track - 1) / track
+	if live != nil {
+		if at == track {
+			px = s.limit()
+		} else {
+			px = (wrapIndex{rows: a.minimap.rows}).mapOffset(px, s.stride, *live)
+		}
+	}
+	a.scrollTo(s, float64(px))
 }
 
 // The session holds a bounded row/column. Only rendering and pointer hit

@@ -127,7 +127,33 @@ func (m *mapMarks) update(g *diffTracker, p *revisionPreview, count int, rows *v
 	}
 }
 
-func (a *app) drawMinimap(s scrollList, top, thumb int) {
+// The editor may have only a few measured rows after undo or reflow.
+// Until the replacement texture arrives, paint and hit-test the existing
+// one in its original coordinates. Never install old breaks in the editor.
+func (a *app) displayedTrack(s scrollList, offset int) (scrollList, int, *wrapIndex) {
+	m := &a.minimap
+	if !s.minimap || a.handlers != &wrappedEditor || m.rows == nil || m.doc != a.mapDocument() ||
+		(m.have.split != nil) != (a.revision != nil && a.revision.split) {
+		return s, offset, nil
+	}
+	live := &a.wrapGrid().index
+	if live.rows == m.rows {
+		return s, offset, nil
+	}
+	s.count = m.rows.view(m.have.count)
+	return s, live.mapOffset(offset, s.stride, wrapIndex{rows: m.rows}), live
+}
+
+// Preserve the source line, continuation and partial row in either direction.
+func (w wrapIndex) mapOffset(px, stride int, dst wrapIndex) int {
+	base, sub := w.source(px / stride)
+	first := dst.view(base)
+	return min(first+sub, dst.view(base+1)-1)*stride + px%stride
+}
+
+func (a *app) drawMinimap(s scrollList) {
+	s, offset, pending := a.displayedTrack(s, s.offset())
+	top, thumb := s.thumbAt(offset)
 	p := a.mapPanel(s)
 	if p.w == 0 || p.h < 10 {
 		return
@@ -155,7 +181,8 @@ func (a *app) drawMinimap(s scrollList, top, thumb int) {
 	}
 	split := a.revision != nil && a.revision.split
 	wrapped := a.handlers == &wrappedEditor
-	if m.doc == a.mapDocument() && m.have.palette != nil && (m.have.split != nil) == split && (m.have.wrap != nil) == wrapped {
+	ready := m.doc == a.mapDocument() && m.have.palette != nil && (m.have.split != nil) == split && (m.have.wrap != nil) == wrapped
+	if ready {
 		b := a.rect(box{p.x + 6, p.y, p.w - 12, span})
 		// Pack the maximum stroke height and cell grid into the tint.
 		// Short files keep thin strokes even with widely spaced rows.
@@ -193,14 +220,17 @@ func (a *app) drawMinimap(s scrollList, top, thumb int) {
 		a.fill(p.x, p.y, p.w, top-p.y, fade)
 		a.fill(p.x, bottom, p.w, p.y+p.h-bottom, fade)
 	}
-	var rows *visualRows
-	if wrapped {
-		rows = a.wrapGrid().index.rows
-		if rows == nil {
-			return // the worker is still measuring Git alignment
-		}
+	// Keep the last marks with their texture during a layout change.
+	if wrapped && !ready {
+		return
 	}
-	m.marks.update(&a.changes, a.revision, s.count, rows)
+	if pending == nil {
+		var rows *visualRows
+		if wrapped {
+			rows = m.rows
+		}
+		m.marks.update(&a.changes, a.revision, s.count, rows)
+	}
 	n := min(s.count, mapRows)
 	if past {
 		n--

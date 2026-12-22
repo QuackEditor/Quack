@@ -58,7 +58,7 @@ func TestWrappedMinimapStableTrack(t *testing.T) {
 			s = a.editorList()
 			top, thumb := s.thumb()
 			a.list = a.list[:0]
-			a.drawMinimap(s, top, thumb)
+			a.drawMinimap(s)
 			_, texture, _ := minimapLayers(t, a.list)
 			if i == 0 {
 				first, height = texture, thumb
@@ -211,5 +211,99 @@ func TestWrappedMinimapAnchor(t *testing.T) {
 	target := w.segment(int(s.destination()/float64(s.stride)), 0)
 	if after.from != before.from || fraction != w.pos-position(int(w.pos)) || goal.from != target.from || int(a.wheel.limit) != s.limit() {
 		t.Fatal("lost scroll anchors", before.from, after.from, goal.from, target.from, s.limit(), a.wheel.limit)
+	}
+}
+
+// An undo restores an immutable tree. Before the worker has finished,
+// the editor only knows the wraps near its viewport. The uploaded map
+// must keep its own scale, scroll position and Git marks in that frame.
+func TestWrappedMinimapUndo(t *testing.T) {
+	text := strings.Repeat("short\n", 60) + strings.Repeat(strings.Repeat("abcd ", 159)+"\n", 20) + strings.Repeat("short\n", 60)
+	for _, where := range []string{"top", "inside", "bottom"} {
+		a := wrappedMapApp("example.txt", text)
+		a.changes.hunks = []gitHunk{{line: 68, added: 1}}
+		d := a.doc()
+		switch where {
+		case "inside":
+			d.set(point(d.root.start(70) + 320))
+		case "bottom":
+			d.set(point(d.root.len()))
+		}
+		d.typeText("x", false)
+		waitWrappedMap(t, a)
+		s := a.editorList()
+		switch where {
+		case "inside":
+			s.moveTo((d.wrap.index.view(70)+4)*s.stride + s.stride/4)
+		case "bottom":
+			s.moveTo((s.count - s.pageRows() + 1) * s.stride)
+		}
+		frame := func() []quad {
+			v := a.editorList()
+			a.list = a.list[:0]
+			a.drawMinimap(v)
+			return slices.Clone(a.list)
+		}
+		want := frame()
+		for _, redo := range []bool{false, true, false} {
+			d.history(redo)
+			a.wrappedReveal()
+			a.pollMinimap(time.Now())
+			if a.minimap.due.IsZero() {
+				t.Fatal("expected deferred map refresh")
+			}
+			if got := frame(); !slices.Equal(got, want) {
+				h1, tex1, _ := minimapLayers(t, want)
+				h2, tex2, _ := minimapLayers(t, got)
+				t.Fatalf("%s redo=%t: handle %v -> %v, texture %v -> %v, quads %d -> %d", where, redo, h1, h2, tex1, tex2, len(want), len(got))
+			}
+			waitWrappedMap(t, a)
+			if !slices.Equal(frame(), want) {
+				t.Fatal("map changed after equal-height refresh")
+			}
+		}
+	}
+}
+
+func TestWrappedMinimapChangesHeightOnPublish(t *testing.T) {
+	a := wrappedMapApp("example.txt", strings.Repeat("short\n", 140))
+	d := a.doc()
+	waitWrappedMap(t, a)
+	initial := a.minimap.rows
+	s := a.editorList()
+	_, height := s.thumb()
+	d.typeText(strings.Repeat("abcd ", 800), false)
+	a.editorList()
+	a.pollMinimap(time.Now())
+	if d.wrap.index.rows != nil || a.minimap.rows != initial {
+		t.Fatal("discarded published geometry while recomputing")
+	}
+	shown, at, live := a.displayedTrack(a.editorList(), 0)
+	if _, h := shown.thumbAt(at); live == nil || h != height {
+		t.Fatal("rescaled old map")
+	}
+	waitWrappedMap(t, a)
+	s = a.editorList()
+	_, taller := s.thumb()
+	if height <= taller || a.minimap.rows == initial {
+		t.Fatal("did not update height with new texture")
+	}
+	d.history(false)
+	a.wrappedReveal()
+	a.pollMinimap(time.Now())
+	shown, at, live = a.displayedTrack(a.editorList(), 0)
+	if _, h := shown.thumbAt(at); live == nil || h != taller {
+		t.Fatal("undo rescaled old map")
+	}
+	a.prefs.SmoothFactor = 1
+	s = a.editorList()
+	a.startDrag(s, s.top()+1, "minimap")
+	a.dragList(s, s.top()+s.height)
+	if s.offset() != s.limit() {
+		t.Fatal("cannot drag to bottom during refresh", s.offset(), s.limit())
+	}
+	waitWrappedMap(t, a)
+	if _, h := a.editorList().thumb(); h != height {
+		t.Fatal("did not restore thumb after undo")
 	}
 }

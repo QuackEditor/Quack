@@ -42,7 +42,15 @@ func TestSyncPullBehaviors(t *testing.T) {
 				if after.Operation != "Merge" || after.Head != s.Head {
 					t.Fatal("committed before review")
 				}
-				run("merge", "--abort")
+				reviewed := readGitStatus(ctx, root, gitStatus{})
+				must(t, os.WriteFile(filepath.Join(root, "b"), []byte("not reviewed\n"), 0644))
+				run("add", "b")
+				for _, msg := range []string{"merge", ""} {
+					if err := advanceIntegration(ctx, after, r, false, msg, reviewed); err == nil || snapshotFor(t, root).Head != s.Head {
+						t.Fatal("committed changes staged after review")
+					}
+				}
+				must(t, advanceIntegration(ctx, after, r, false, "reviewed merge", readGitStatus(ctx, root, gitStatus{})))
 				return
 			}
 			if after.Head == s.Head || after.Pull.Count != 0 {
@@ -83,7 +91,7 @@ func TestSyncRebaseStops(t *testing.T) {
 				d, e := readConflict(ctx, current, "a", files["a"])
 				must(t, e)
 				if i == 1 && outcome == "abort" {
-					must(t, advanceIntegration(ctx, current, r, true, ""))
+					must(t, advanceIntegration(ctx, current, r, true, "", gitStatus{}))
 					break
 				}
 				d.Result = syncFile{"100644", []byte(value)}
@@ -91,7 +99,7 @@ func TestSyncRebaseStops(t *testing.T) {
 				if snapshotFor(t, root).Head != current.Head {
 					t.Fatal("resolving advanced HEAD")
 				}
-				must(t, advanceIntegration(ctx, current, r, false, ""))
+				must(t, advanceIntegration(ctx, current, r, false, "", gitStatus{}))
 			}
 			after := snapshotFor(t, root)
 			if after.Branch != s.Branch || after.Operation != "" || (after.Head == s.Head) != (outcome == "abort") {

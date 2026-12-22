@@ -162,10 +162,10 @@ func (a *app) setSyncTarget(s syncSnapshot, push bool) {
 					return e
 				}
 				key := "branch." + s.Branch + "."
-				if _, e := gitRun(ctx, s.Root, "", "config", "--local", key+"pushRemote", remote); e != nil {
+				if _, e := gitRun(ctx, s.Root, "", "config", "--local", "--", key+"pushRemote", remote); e != nil {
 					return e
 				}
-				_, e := gitRun(ctx, s.Root, "", "config", "--local", key+"quackPushBranch", branch)
+				_, e := gitRun(ctx, s.Root, "", "config", "--local", "--", key+"quackPushBranch", branch)
 				return e
 			}, nil)
 		})

@@ -541,18 +541,25 @@ func (a *app) confirmStage(save bool) {
 
 var errHooksCancelled = errors.New("hooks cancelled after commit")
 
-func commitStaged(ctx context.Context, root string, expected gitStatus, message string) error {
+func checkStaged(ctx context.Context, root string, expected gitStatus) error {
 	now := readGitStatus(ctx, root, gitStatus{})
 	if now.branch == "" || now.branch != expected.branch || now.head != expected.head || now.conflicts || !maps.Equal(now.staged, expected.staged) {
 		return errors.New("Staging area changed · review before committing")
 	}
-	if len(now.staged) == 0 || strings.TrimSpace(message) == "" {
+	return nil
+}
+
+func commitStaged(ctx context.Context, root string, expected gitStatus, message string) error {
+	if err := checkStaged(ctx, root, expected); err != nil {
+		return err
+	}
+	if len(expected.staged) == 0 || strings.TrimSpace(message) == "" {
 		return errors.New("Stage changes and enter a commit message")
 	}
 	_, err := gitRun(ctx, root, message, "commit", "-F", "-")
 	if err != nil && ctx.Err() != nil {
 		// A post-commit hook runs after the commit exists.
-		if head, e := gitRun(context.Background(), root, "", "rev-parse", "--verify", "HEAD"); e == nil && head != now.head {
+		if head, e := gitRun(context.Background(), root, "", "rev-parse", "--verify", "HEAD"); e == nil && head != expected.head {
 			return errHooksCancelled
 		}
 	}

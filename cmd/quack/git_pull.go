@@ -302,9 +302,9 @@ func (a *app) finishIntegration(s syncSnapshot, r *syncRecord, abort bool) {
 	if r == nil {
 		r = &syncRecord{Root: s.Root, Project: a.root, Head: s.Head, Branch: s.Branch}
 	}
-	msg := a.commit.text
+	msg, reviewed := a.commit.text, a.git.gitStatus
 	a.syncChange(s, s.Operation, true, func(ctx context.Context) error {
-		return advanceIntegration(ctx, s, r, abort, msg)
+		return advanceIntegration(ctx, s, r, abort, msg, reviewed)
 	}, func(err error) {
 		if err == nil && r.Strategy == "review" && a.commit.text == msg {
 			a.commit = commitField{}
@@ -313,7 +313,7 @@ func (a *app) finishIntegration(s syncSnapshot, r *syncRecord, abort bool) {
 	})
 }
 
-func advanceIntegration(ctx context.Context, s syncSnapshot, r *syncRecord, abort bool, msg string) error {
+func advanceIntegration(ctx context.Context, s syncSnapshot, r *syncRecord, abort bool, msg string, reviewed gitStatus) error {
 	if !abort {
 		m, e := indexEntries(ctx, s.Root, true)
 		if e != nil {
@@ -326,8 +326,13 @@ func advanceIntegration(ctx context.Context, s syncSnapshot, r *syncRecord, abor
 	args := []string{"-c", "core.editor=true", strings.ToLower(s.Operation), "--continue"}
 	if abort {
 		args = []string{strings.ToLower(s.Operation), "--abort"}
-	} else if s.Operation == "Merge" && r.Strategy == "review" && strings.TrimSpace(msg) != "" {
-		args = []string{"commit", "-F", "-"}
+	} else if s.Operation == "Merge" && r.Strategy == "review" {
+		if err := checkStaged(ctx, s.Root, reviewed); err != nil {
+			return err
+		}
+		if strings.TrimSpace(msg) != "" {
+			args = []string{"commit", "-F", "-"}
+		}
 	}
 	_, err := gitRun(ctx, s.Root, msg, args...)
 	if err == nil {

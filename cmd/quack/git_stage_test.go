@@ -443,3 +443,56 @@ func TestGitStagedSplit(t *testing.T) {
 		t.Fatal("lost draft")
 	}
 }
+
+func TestGitStageBOM(t *testing.T) {
+	const bom = utf8BOM
+	pick := func(removed, added bool) *gitSelection {
+		s := newGitSelection()
+		s.removed[0], s.added[0] = removed, added
+		return s
+	}
+	for _, c := range []struct {
+		before, after  string
+		removed, added bool
+		staged         string
+	}{
+		{bom + "a\nz\n", bom + "b\nz\n", false, true, bom + "a\nb\nz\n"},
+		{bom + "a\nz\n", bom + "b\nz\n", true, false, bom + "z\n"},
+		{bom + "a\nz\n", bom + "b\nz\n", true, true, bom + "b\nz\n"},
+		{bom + "a\nz\n", "a\nz\n", true, true, "a\nz\n"},
+		{bom + "a\nz\n", "b\nz\n", false, true, bom + "a\nb\nz\n"},
+		{"a\nz\n", bom + "b\nz\n", false, true, "a\nb\nz\n"},
+		{"a\nz\n", bom + "a\nz\n", true, true, bom + "a\nz\n"},
+		{bom + "a\nz\n", "z\n", true, false, "z\n"},
+		{bom + "a\n", "", true, false, ""},
+	} {
+		d := gitDelta{}
+		var err error
+		d.before, err = gitLines([]byte(c.before))
+		must(t, err)
+		d.after, err = gitLines([]byte(c.after))
+		must(t, err)
+		d.hunks = []gitHunk{{removed: 1, added: len(d.after) - len(d.before) + 1}}
+		got, err := d.selected(pick(c.removed, c.added), false)
+		must(t, err)
+		if got != c.staged {
+			t.Errorf("stage %q to %q: got %q, want %q", c.before, c.after, got, c.staged)
+		}
+		// Restoring only the removed row puts it back on top.
+		if c.removed && c.added {
+			got, err := d.selected(pick(true, false), true)
+			must(t, err)
+			if want := c.before[:strings.Index(c.before, "z")] + strings.TrimPrefix(c.after, bom); got != want {
+				t.Errorf("restore: got %q, want %q", got, want)
+			}
+		}
+		// Unstaging the same rows starts from the other side.
+		if got == c.after {
+			got, err = d.selected(pick(c.removed, c.added), true)
+			must(t, err)
+			if got != c.before {
+				t.Errorf("unstage: got %q, want %q", got, c.before)
+			}
+		}
+	}
+}

@@ -103,7 +103,16 @@ func stagedDelta(ctx context.Context, root string, f stagedFile) (gitDelta, erro
 // blob, including its exact line endings and any unterminated final line.
 func (d gitDelta) selected(sel *gitSelection, reverse bool) (string, error) {
 	var out strings.Builder
+	// The BOM belongs to the file, not to its first line. Follow the side
+	// that provides the new first line, and never leave a BOM further down.
+	before, old := cutBOM(d.before)
+	after, bom := cutBOM(d.after)
+	if len(after) == 0 || !d.newStart(sel, reverse) {
+		bom = old
+	}
+	empty := true
 	emit := func(line string) {
+		empty = false
 		// If the former final line is retained ahead of an added line,
 		// keep the two lines separate even in an unterminated file.
 		if out.Len() > 0 && !strings.HasSuffix(out.String(), "\n") {
@@ -117,7 +126,7 @@ func (d gitDelta) selected(sel *gitSelection, reverse bool) (string, error) {
 		if h.old < at || h.old+h.removed > len(d.before) || h.line+h.added > len(d.after) {
 			return "", errChangeMoved
 		}
-		for _, s := range d.before[at:h.old] {
+		for _, s := range before[at:h.old] {
 			emit(s)
 		}
 		// Keep the relative positions of retained rows even if the two
@@ -127,14 +136,14 @@ func (d gitDelta) selected(sel *gitSelection, reverse bool) (string, error) {
 				picked := sel.removed[h.old+i]
 				changed = changed || picked
 				if picked == reverse {
-					emit(d.before[h.old+i])
+					emit(before[h.old+i])
 				}
 			}
 			if i < h.added {
 				picked := sel.added[h.line+i]
 				changed = changed || picked
 				if picked != reverse {
-					emit(d.after[h.line+i])
+					emit(after[h.line+i])
 				}
 			}
 		}
@@ -143,10 +152,37 @@ func (d gitDelta) selected(sel *gitSelection, reverse bool) (string, error) {
 	if !changed {
 		return "", errors.New("Select changed lines first")
 	}
-	for _, s := range d.before[at:] {
+	for _, s := range before[at:] {
 		emit(s)
 	}
-	return out.String(), nil
+	if empty {
+		return "", nil
+	}
+	return bom + out.String(), nil
+}
+
+func cutBOM(lines []string) ([]string, string) {
+	if len(lines) == 0 || !strings.HasPrefix(lines[0], utf8BOM) {
+		return lines, ""
+	}
+	lines = slices.Clone(lines)
+	lines[0] = lines[0][len(utf8BOM):]
+	return lines, utf8BOM
+}
+
+// Report whether the result starts like the after side.
+func (d gitDelta) newStart(sel *gitSelection, reverse bool) bool {
+	if len(d.hunks) == 0 {
+		return false
+	}
+	h := d.hunks[0]
+	if h.removed > 0 && h.old == 0 && sel.removed[0] == reverse {
+		return false // the old first line stays on top
+	}
+	if h.added > 0 && h.line == 0 {
+		return sel.added[0] != reverse
+	}
+	return h.removed > 0 && h.old == 0
 }
 
 type stageRequest struct {

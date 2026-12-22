@@ -254,10 +254,18 @@ func (a *app) lspSnapshot(action string, offset int, newName string) (lspSnapsho
 			continue
 		}
 		if t.doc == nil {
+			// Only Rename needs every draft. Recovering edits of a file that
+			// has changed can be slow, so leave that until the tab is opened.
 			if action != lspbridge.Rename {
-				continue
+				info, err := a.stat(t.Name)
+				if err != nil || t.Size > lspbridge.MaxDocument || info.Size() != t.Size || info.ModTime().UnixNano() != t.Stamp {
+					continue
+				}
 			}
 			if err := a.loadTab(t); err != nil {
+				if action != lspbridge.Rename {
+					continue
+				}
 				return s, err
 			}
 		}
@@ -265,6 +273,9 @@ func (a *app) lspSnapshot(action string, offset int, newName string) (lspSnapsho
 			continue
 		}
 		if t.doc.root.len() > lspbridge.MaxDocument {
+			if action != lspbridge.Rename && t.Name != name {
+				continue
+			}
 			return s, errors.New("LSP supports drafts up to 8 MiB each")
 		}
 		total += t.doc.root.len()

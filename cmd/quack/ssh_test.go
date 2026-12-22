@@ -232,3 +232,27 @@ func TestSSHInterruptedSave(t *testing.T) {
 		t.Fatal("interrupted upload replaced file")
 	}
 }
+
+func TestSSHUnreadableFolder(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root can read every folder")
+	}
+	root, raw := sshFixture(t)
+	private := filepath.Join(root, "private")
+	must(t, os.WriteFile(filepath.Join(root, "a.txt"), []byte("a\n"), 0600))
+	must(t, os.Mkdir(private, 0))
+	t.Cleanup(func() { os.Chmod(private, 0700) })
+	s := sshOpen(t, raw)
+	a := &app{session: s}
+	a.rebuild()
+	a.openEntry(0)
+	if !a.Expanded["private"] || len(a.entries) != 2 {
+		t.Fatal(a.Expanded, a.entries)
+	}
+	must(t, a.persist())
+	s.close()
+	s.lock = nil
+	if s = sshOpen(t, raw); !s.Expanded["private"] {
+		t.Fatal("expanded folder was not restored")
+	}
+}

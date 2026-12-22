@@ -55,7 +55,11 @@ def entries(fd, prefix, expanded):
         name = prefix + base
         yield dict(Name=name, Dir=not file, Depth=prefix.count("/"))
         if not file and name in expanded:
-            child = os.open(base, directory, dir_fd=fd)
+            try:
+                child = os.open(base, directory, dir_fd=fd)
+            except OSError:
+                # One unreadable folder must not hide the rest of the project.
+                continue
             try:
                 yield from entries(child, name + "/", expanded)
             finally:

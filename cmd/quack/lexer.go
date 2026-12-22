@@ -13,8 +13,10 @@ const (
 	wordLiteral
 	wordFunction
 	includePath
-	goReceiver
-	goReceiverType
+	goStruct
+	goField
+	goFieldType
+	goMapKey
 )
 
 func (l *language) buildWords() {
@@ -52,9 +54,10 @@ func (l *language) classify(word []byte) wordClass {
 // Keep only small, comparable fields in the rendered row cache. Never retain
 // a subslice of the source text or an unbounded stack for unfinished input.
 type lexState struct {
-	span  spanKind
-	marks byte
-	want  wordClass
+	span    spanKind
+	marks   byte
+	want    wordClass
+	goDepth byte // brace depth within the outermost Go struct
 }
 type spanKind uint8
 
@@ -70,9 +73,12 @@ const (
 	nixSpan
 )
 
-// A false positive just runs the regular lexer. Every multiline opener
-// must be included, even if it is inside a string or a line comment.
-func (kind syntaxKind) mayOpenSpan(row []byte) bool {
+// A false positive just runs the regular lexer. Include every token
+// that could change the next line's state, even in a string or comment.
+func (s lexState) mayChange(kind syntaxKind, row []byte) bool {
+	if s.span != 0 || s.want == goStruct {
+		return true
+	}
 	l := &languages[kind]
 	if open := l.comments.open; open != "" && bytes.Contains(row, []byte(open)) {
 		return true
@@ -83,6 +89,11 @@ func (kind syntaxKind) mayOpenSpan(row []byte) bool {
 		return true
 	}
 	switch kind {
+	case goCode:
+		if s.goDepth != 0 {
+			return bytes.IndexAny(row, "{}") >= 0
+		}
+		return bytes.Contains(row, []byte("struct"))
 	case rustCode:
 		return bytes.Contains(row, []byte(`r"`)) || bytes.Contains(row, []byte("r#"))
 	case csharpCode:
@@ -154,8 +165,11 @@ func (s *lexState) begin(span spanKind, b []byte, n int, l *language) int {
 
 func (s *lexState) next(p *palette, b []byte, kind syntaxKind, first bool) (int, ink) {
 	l := &languages[kind]
-	if first {
+	if first && s.want != goStruct {
 		s.want = 0
+		if s.goDepth != 0 {
+			s.want = goField
+		}
 	}
 	if s.span != 0 {
 		color := p.green
@@ -225,20 +239,21 @@ func (s *lexState) next(p *palette, b []byte, kind syntaxKind, first bool) (int,
 
 	// Check the longer opener first for Lua --[[, Julia #= and MATLAB %{.
 	if open := l.comments.open; open != "" && c == open[0] && bytes.HasPrefix(b, []byte(open)) {
+		if kind == goCode {
+			s.want = want
+		}
 		return s.begin(blockSpan, b, len(open), l), p.muted
 	}
 	if line := l.comments.line; line != "" && c == line[0] && bytes.HasPrefix(b, []byte(line)) {
+		if want == goStruct {
+			s.want = goStruct
+		}
 		return len(b), p.muted
 	}
+	if kind == goCode && (want != 0 || s.goDepth != 0) {
+		s.goPunctuation(c, want)
+	}
 	switch c {
-	case '(':
-		if kind == goCode && want == wordFunction {
-			s.want = goReceiver
-		}
-	case '*':
-		if want == goReceiver || want == goReceiverType {
-			s.want = goReceiverType
-		}
 	case '#':
 		if l.flags&directive != 0 {
 			i := 1 + skipSpace(b[1:])
@@ -377,7 +392,11 @@ func (s *lexState) word(p *palette, b []byte, kind syntaxKind, l *language, want
 	if l.flags&dataKeys != 0 && isDataKey(b[n:]) {
 		return n, p.teal
 	}
-	switch l.classify(b[:n]) {
+	class := l.classify(b[:n])
+	if kind == goCode && (class == wordKeyword || want == goField || want == goFieldType) {
+		return n, s.goWord(p, b[:n], b[n:], class, want)
+	}
+	switch class {
 	case wordKeyword:
 		switch string(b[:n]) {
 		case "fn", "func", "def", "fun", "function", "defn", "defun", "proc", "sub", "defp":
@@ -390,18 +409,6 @@ func (s *lexState) word(p *palette, b []byte, kind syntaxKind, l *language, want
 		return n, p.teal
 	case wordLiteral:
 		return n, p.gold
-	}
-	if want == goReceiver || want == goReceiverType {
-		// In func (a *app), the name and star are both optional.
-		// A function literal can start the same way, as in func(r *http.Request).
-		j := n + skipSpace(b[n:])
-		if j < len(b) && b[j] == '.' {
-			return n, p.fg
-		}
-		if want == goReceiverType || j < len(b) && b[j] == ')' {
-			return n, p.teal
-		}
-		s.want = goReceiverType
 	}
 	if b[0] == '$' && l.flags&dollar != 0 {
 		if n == 1 && n < len(b) {

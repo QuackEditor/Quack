@@ -112,7 +112,7 @@ func (d *document) syntaxAt(kind syntaxKind, line int, p *palette) syntax {
 		}
 		// During lookback we need only the state at the next newline.
 		// Markdown and web lexers have their own cross-line transitions.
-		if kind >= goCode && s.lex.span == 0 && !kind.mayOpenSpan(row) {
+		if kind >= goCode && !s.lex.mayChange(kind, row) {
 			continue
 		}
 		first := true

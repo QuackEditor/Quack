@@ -107,6 +107,57 @@ func TestGoReceiverSyntax(t *testing.T) {
 	})
 }
 
+func TestGoStructSyntax(t *testing.T) {
+	p := &themes[0]
+	checkTokens(t, "app.go", `type app struct {
+	handlers       *editorHandlers
+	syncUI         syncState
+	comparison     *comparison
+	resultList
+	*session
+	*painter
+	openResult     chan response
+	entries        []entry
+	search, field, replacement input
+	deadline       time.Time
+}
+func read() int { return *ptr * scale }`, map[string]ink{
+		"handlers": p.fg, "*editorHandlers": p.teal, "syncUI": p.fg, "syncState": p.teal,
+		"comparison": p.fg, "*comparison": p.teal, "resultList": p.teal, "*session": p.teal, "*painter": p.teal,
+		"openResult": p.fg, "chan": p.purple, "response": p.teal, "entries": p.fg, "entry": p.teal,
+		"search": p.fg, "field": p.fg, "replacement": p.fg, "input": p.teal, "time": p.fg, "Time": p.teal,
+		"read": p.function, "ptr": p.fg, "scale": p.fg,
+	})
+	checkTokens(t, "app.go", "var cfg struct {\n"+
+		"  nested struct { key token; *delegate } `json:\"}\"`\n"+
+		"  // }\n  table map[index][]*record\n  Flags [count]flag\n  widget // embedded\n"+
+		"  next /* link */ *node\n  hook func(string, int)\n}\n"+
+		"var text = `struct {`\n*ptr = value", map[string]ink{
+		"nested": p.fg, "key": p.fg, "token": p.teal, "*delegate": p.teal, "`json:\"}\"`": p.green,
+		"// }": p.muted, "table": p.fg, "index": p.teal, "record": p.teal, "Flags": p.fg,
+		"count": p.fg, "flag": p.teal, "widget": p.teal, "next": p.fg, "*node": p.teal,
+		"hook": p.fg, "func": p.purple, "string": p.teal, "ptr": p.fg,
+	})
+}
+
+func TestGoStructLookback(t *testing.T) {
+	p := &themes[0]
+	d := document{root: tiny("type app struct {\n\tvalue struct { child item }\n\t// }\nresultList\n}\nresultList\n")}
+	check := func(line int, want ink) {
+		t.Helper()
+		s := d.syntaxAt(goCode, line, p)
+		_, got := s.next(p, []byte("resultList"), true)
+		if got != want {
+			t.Errorf("line %d: got %x, want %x", line, got, want)
+		}
+	}
+	check(3, p.teal)
+	check(5, p.fg)
+	check(3, p.teal)
+	d.root = d.root.replace(0, d.root.start(1), "// struct {\n")
+	check(3, p.fg)
+}
+
 func TestLanguageProfiles(t *testing.T) {
 	p := &themes[0]
 	for _, test := range []struct{ file, keyword string }{

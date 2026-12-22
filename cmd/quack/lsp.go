@@ -199,7 +199,24 @@ var symbolActions = [...]editorAction{
 	{command{"Rename Symbol", "F2", ctrl, lspRename}, lspbridge.Rename, iconRename},
 }
 
+// Language servers can run code from the project, so the shared preference
+// is not enough to start one. The answer is stored outside the project.
 func (a *app) lspAvailable() bool {
+	return a.lspSupported() && a.TrustLSP
+}
+
+func (a *app) needsTrust() bool {
+	return a.lspSupported() && !a.TrustLSP && a.doc().root.len() <= lspbridge.MaxDocument
+}
+
+func (a *app) trustProject() {
+	if a.remote == nil && !a.TrustLSP {
+		a.TrustLSP = true
+		a.checkpoint = time.Now()
+	}
+}
+
+func (a *app) lspSupported() bool {
 	if !a.prefs.EnableLSP || a.remote != nil || a.doc() == nil || a.doc().readOnly || a.doc().binary() {
 		return false
 	}

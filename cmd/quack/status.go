@@ -470,7 +470,7 @@ func (a *app) statusKey(e event) {
 			step = -1
 		}
 		if s.menu == statusLanguage {
-			if a.canRetryServer() && (s.focus == serverToggle || s.focus == 0 && step < 0) {
+			if (a.canRetryServer() || a.needsTrust()) && (s.focus == serverToggle || s.focus == 0 && step < 0) {
 				s.focus = serverRetry
 			} else {
 				s.focus = serverToggle

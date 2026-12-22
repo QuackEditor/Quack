@@ -76,6 +76,8 @@ func (a *app) serverState(s *lspbridge.ServerStatus) (string, ink) {
 		}
 	} else if !a.prefs.EnableLSP {
 		return "Off", a.dim
+	} else if a.needsTrust() {
+		return "Not trusted", a.gold
 	} else if !a.lspAvailable() || a.doc().root.len() > lspbridge.MaxDocument {
 		return "Unavailable", a.dim
 	} else if c := a.lsp; c != nil && c.diagnostics.doc == a.doc() && c.diagnostics.pending == nil && c.diagnostics.due.IsZero() {
@@ -137,6 +139,8 @@ func (a *app) serverLayout() serverPopup {
 			reason = "Language servers are off for read-only files."
 		case a.doc().root.len() > lspbridge.MaxDocument:
 			reason = "Language servers support files up to " + fileSize(lspbridge.MaxDocument) + "."
+		case a.needsTrust():
+			l.action, reason = "Trust", "Language servers can run code from this project. Only trust projects whose source you trust."
 		case !a.lspAvailable():
 			reason = "No language server is configured for this file type."
 		}
@@ -219,7 +223,10 @@ func (a *app) chooseServerAction(id int) {
 		p.EnableLSP = !p.EnableLSP
 		a.applyPreferences(p, false)
 	case serverRetry:
-		if a.canRetryServer() {
+		if a.needsTrust() {
+			a.status.focus = 0
+			a.trustProject()
+		} else if a.canRetryServer() {
 			a.status.focus = 0
 			a.stopLSP()
 		}

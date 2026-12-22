@@ -197,6 +197,9 @@ func (a *app) applyPreferences(p preferences, reset bool) {
 			}
 		}
 	}
+	if !old.EnableLSP && p.EnableLSP {
+		a.trustProject()
+	}
 	a.prefs = p
 	if old.WordWrap != p.WordWrap && a.session != nil {
 		a.changedWrap()

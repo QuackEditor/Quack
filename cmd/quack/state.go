@@ -372,6 +372,7 @@ type session struct {
 	Width       int
 	Font        int
 	FontBase    int
+	TrustLSP    bool `json:",omitempty"`
 	root, state string
 	remote      *sshProject
 	lock        *os.File

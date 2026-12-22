@@ -92,6 +92,21 @@ struct ContentView {
 }`, map[string]ink{"@MainActor": p.gold, "struct": p.purple, "ContentView": p.teal, "load": p.function, "async": p.purple, "throws": p.purple, "String": p.teal, "guard": p.purple, "nil": p.gold})
 }
 
+func TestGoReceiverSyntax(t *testing.T) {
+	p := &themes[0]
+	checkTokens(t, "app.go", "func (a *app) listLocal(selected string) {", map[string]ink{
+		"a": p.fg, "*app": p.teal, "listLocal": p.function, "selected": p.fg, "string": p.teal,
+	})
+	checkTokens(t, "app.go", "func (*worker) run() int { return *ptr * scale }", map[string]ink{
+		"*worker": p.teal, "run": p.function, "ptr": p.fg, "scale": p.fg,
+	})
+	checkTokens(t, "app.go", "func (q queue) size() int", map[string]ink{"q": p.fg, "queue": p.teal})
+	checkTokens(t, "app.go", "func (s *stack[T]) pop() T", map[string]ink{"s": p.fg, "*stack": p.teal})
+	checkTokens(t, "app.go", "f := func(r *http.Request, count int) {}", map[string]ink{
+		"r": p.fg, "http": p.fg, "Request": p.teal, "count": p.fg,
+	})
+}
+
 func TestLanguageProfiles(t *testing.T) {
 	p := &themes[0]
 	for _, test := range []struct{ file, keyword string }{

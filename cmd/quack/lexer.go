@@ -13,6 +13,8 @@ const (
 	wordLiteral
 	wordFunction
 	includePath
+	goReceiver
+	goReceiverType
 )
 
 func (l *language) buildWords() {
@@ -229,6 +231,14 @@ func (s *lexState) next(p *palette, b []byte, kind syntaxKind, first bool) (int,
 		return len(b), p.muted
 	}
 	switch c {
+	case '(':
+		if kind == goCode && want == wordFunction {
+			s.want = goReceiver
+		}
+	case '*':
+		if want == goReceiver || want == goReceiverType {
+			s.want = goReceiverType
+		}
 	case '#':
 		if l.flags&directive != 0 {
 			i := 1 + skipSpace(b[1:])
@@ -380,6 +390,18 @@ func (s *lexState) word(p *palette, b []byte, kind syntaxKind, l *language, want
 		return n, p.teal
 	case wordLiteral:
 		return n, p.gold
+	}
+	if want == goReceiver || want == goReceiverType {
+		// In func (a *app), the name and star are both optional.
+		// A function literal can start the same way, as in func(r *http.Request).
+		j := n + skipSpace(b[n:])
+		if j < len(b) && b[j] == '.' {
+			return n, p.fg
+		}
+		if want == goReceiverType || j < len(b) && b[j] == ')' {
+			return n, p.teal
+		}
+		s.want = goReceiverType
 	}
 	if b[0] == '$' && l.flags&dollar != 0 {
 		if n == 1 && n < len(b) {

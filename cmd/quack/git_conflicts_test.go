@@ -172,3 +172,30 @@ func TestMergeCursorStaysOutsideCRLF(t *testing.T) {
 		t.Fatal(parts)
 	}
 }
+
+func TestSyncConflictMarkers(t *testing.T) {
+	for text, want := range map[string]bool{
+		"<<<<<<< left\nL\n=======\nR\n>>>>>>> right\n": true,
+		"L\n=======\nR\n>>>>>>> right\n":               true,
+		"L\n||||||| base\nb\n":                         true,
+		"a\r\n<<<<<<< left\r\nL\r\n":                   true,
+		"<<<<<<<<<< left\nL\n":                         true,
+		"Title\n=======\n<<<<<< six\n>> quote\n":       false,
+		"a <<<<<<< b\n<<<<<<<\n":                       false,
+	} {
+		if hasConflictMarker(text) != want {
+			t.Errorf("%q: want %v", text, want)
+		}
+	}
+	c := &mergeEditor{record: &syncRecord{Conflict: &conflictDraft{Stage: "merge"}}}
+	c.field.set("L\n>>>>>>> right\n")
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	(&app{session: &session{}}).finishMergeEdit(c, 5)
+	if c.problem != "Resolve the remaining conflict markers first" {
+		t.Fatalf("staged a leftover marker: %q", c.problem)
+	}
+	c.record.Conflict.Stage = "draft"
+	if c.unresolved() {
+		t.Fatal("blocked restoring local work that quotes a marker")
+	}
+}

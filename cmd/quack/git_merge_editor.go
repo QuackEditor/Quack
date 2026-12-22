@@ -73,6 +73,25 @@ func mergeBlocks(text string) []mergeBlock {
 	}
 	return list
 }
+
+// Accepting a side needs a complete block. Before staging, also catch what
+// is left of a half-edited one and the longer markers Git can be set to use.
+func hasConflictMarker(text string) bool {
+	for _, line := range strings.Split(text, "\n") {
+		for _, c := range "<|>" {
+			rest := strings.TrimLeft(line, string(c))
+			if len(line)-len(rest) >= 7 && strings.HasPrefix(rest, " ") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// Restored local work is not staged and may contain such lines on purpose.
+func (c *mergeEditor) unresolved() bool {
+	return len(mergeBlocks(c.field.text)) > 0 || c.record.Conflict.Stage == "merge" && hasConflictMarker(c.field.text)
+}
 func (c *mergeEditor) accept(which int) {
 	f := &c.field
 	blocks := mergeBlocks(f.text)
@@ -168,7 +187,7 @@ func (a *app) finishMergeEdit(c *mergeEditor, action int) {
 		a.syncUI.next = time.Time{}
 		return
 	}
-	if action == 5 && len(mergeBlocks(c.field.text)) > 0 {
+	if action == 5 && c.unresolved() {
 		c.problem = "Resolve the remaining conflict markers first"
 		return
 	}

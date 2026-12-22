@@ -1,0 +1,180 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+func TestWrapProfilesAndSourceCommands(t *testing.T) {
+	line := strings.Repeat("word ", 40)
+	for _, profile := range []string{regularMode, vimMode, emacsMode} {
+		t.Run(profile, func(t *testing.T) {
+			a := keyApp(t, profile, line+"\n"+line+"\nend")
+			press(a, "Z", alt)
+			d := a.doc()
+			if d.wrap == nil {
+				t.Fatal("not wrapped")
+			}
+			first := d.wrap.segment(0, 0)
+			switch profile {
+			case vimMode:
+				typeKeys(a, "j")
+			case emacsMode:
+				press(a, "N", ctrl)
+			default:
+				press(a, "Down", 0)
+			}
+			if d.main().Head != first.to {
+				t.Fatalf("expected byte %d, got %v", first.to, d.main())
+			}
+			switch profile {
+			case vimMode:
+				typeKeys(a, "dj")
+				checkText(t, a, "end")
+			case emacsMode:
+				press(a, "E", ctrl)
+				if d.main().Head != len(line) {
+					t.Fatal("Ctrl+E must reach source end")
+				}
+				press(a, "A", ctrl)
+				if d.main().Head != 0 {
+					t.Fatal("Ctrl+A must reach source start")
+				}
+			default:
+				a.runCommand(command{id: addBelow})
+				if len(d.carets) != 2 || d.carets[1].Head != first.to+len(line)+1 {
+					t.Fatal(d.carets)
+				}
+			}
+		})
+	}
+}
+
+func TestWrapSaveUndoAndMultipleCursors(t *testing.T) {
+	input := strings.Repeat("hello\tworld 🌍 ", 20) + "\r\n"
+	var baseline string
+	for _, wrapped := range []bool{false, true} {
+		a := keyApp(t, regularMode, input+input)
+		d := a.doc()
+		if wrapped {
+			press(a, "Z", alt)
+		}
+		d.carets = []cursor{{5, 10}, {len(input) + 5, len(input) + 10}}
+		before := slices.Clone(d.carets)
+		a.typed("alpha")
+		a.w -= 120
+		a.editorList()
+		must(t, d.paste("more long lines\nagain", true))
+		a.editDone()
+		if !a.saveFiles(false) || !a.finishSave(true) {
+			t.Fatal(a.notice)
+		}
+		data, err := os.ReadFile(d.path)
+		must(t, err)
+		if !wrapped {
+			baseline = string(data)
+		} else if string(data) != baseline {
+			t.Fatal("wrap changed saved bytes")
+		}
+		press(a, "Z", ctrl)
+		press(a, "Z", ctrl)
+		checkText(t, a, input+input)
+		if !slices.Equal(d.carets, before) {
+			t.Fatal(d.carets)
+		}
+		if !wrapped && (d.wrap != nil || a.wrapWork != nil) {
+			t.Fatal("plain mode retained layout")
+		}
+	}
+}
+
+func TestWrapOverrideRenameAndRestart(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	root := t.TempDir()
+	s, err := openSession(root)
+	must(t, err)
+	a := scrollApp()
+	a.session = s
+	a.setWrap(filepath.Join("src", "a.go"), false)
+	a.prefs.WordWrap = true
+	a.setWrap("b.txt", false)
+	must(t, s.renamed("src", "lib"))
+	s.close()
+	s, err = openSession(root)
+	must(t, err)
+	defer s.close()
+	a.session = s
+	if v, ok := s.Wraps["b.txt"]; !ok || v {
+		t.Fatal("lost explicit off", s.Wraps)
+	}
+	if !s.Wraps[filepath.Join("lib", "a.go")] || len(s.Wraps) != 2 {
+		t.Fatal(s.Wraps)
+	}
+	a.setWrap("b.txt", true)
+	if !a.wrapEnabled("b.txt") {
+		t.Fatal("global default")
+	}
+}
+
+func TestWrapCacheAndReadingAnchor(t *testing.T) {
+	a := keyApp(t, regularMode, strings.Repeat("abcd ", 180)+"\nend")
+	a.keepPreview()
+	press(a, "Z", alt)
+	d := a.doc()
+	first := d.wrap
+	a.stopScroll()
+	*a.editorList().pos = 5.25
+	a.editorList()
+	offset := first.segment(5, 0).from
+	a.openMode("b.go", false)
+	if a.editor() != &plainEditor || a.doc().wrap != nil || d.wrap != first {
+		t.Fatal("inactive layout")
+	}
+	a.switchTab(0)
+	if a.editor() != &wrappedEditor || d.wrap != first {
+		t.Fatal("reuse")
+	}
+	a.w -= 100
+	s := a.editorList()
+	top := d.wrap.segment(int(*s.pos), 0)
+	if top.from > offset || top.to <= offset || *s.pos-position(int(*s.pos)) != .25 {
+		t.Fatal(top, *s.pos, offset)
+	}
+	a.switchTab(1)
+	d.root = tiny("changed")
+	a.switchTab(0)
+	if a.editorList().count != 1 || d.wrap == first {
+		t.Fatal("stale tree after inactive edit")
+	}
+}
+
+func TestWrapProjectionAndBoundaries(t *testing.T) {
+	a := wrapApp("paragraph.txt", "one two three four five\nshort\nword word word", 8)
+	w := a.doc().wrap
+	s := a.editorList()
+	for row := 0; row < s.count; row++ {
+		f := float64(row) + .33
+		if delta := w.index.unproject(w.index.project(f)) - f; delta > 1e-8 || delta < -1e-8 {
+			t.Fatal(row, delta)
+		}
+	}
+	y := s.origin() + 1
+	p := a.at(a.codeX()+8*a.cw, y)
+	if row, _ := a.wrapPosition(w, p); row != 0 {
+		t.Fatal(row)
+	}
+	if at := a.at(a.codeX(), y+a.lh); at != p {
+		t.Fatal(at, p)
+	}
+	if row, _ := a.wrapPosition(w, p); row != 1 {
+		t.Fatal(row)
+	}
+	a.doc().set(point(p))
+	a.navigate(event{key: "PageDown"})
+	if row, _ := a.wrapPosition(w, a.doc().main().Head); row != min(s.count-1, 1+s.pageStep()) {
+		t.Fatal(row, s.pageStep())
+	}
+}

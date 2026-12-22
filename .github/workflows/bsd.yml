@@ -37,7 +37,7 @@ jobs:
       matrix:
         os: [netbsd, openbsd]
         arch: [x86_64, aarch64]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 90
     env:
       TARGET: ${{ matrix.os }}-${{ matrix.arch == 'aarch64' && 'arm64' || 'amd64' }}

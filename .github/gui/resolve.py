@@ -9,7 +9,7 @@ RUNNERS = {
     "linux-amd64": "ubuntu-26.04", "linux-arm64": "ubuntu-26.04-arm",
     "darwin-amd64": "macos-26-intel", "darwin-arm64": "macos-26",
     "windows-amd64": "windows-2025", "windows-arm64": "windows-11-arm",
-    "freebsd-amd64": "ubuntu-24.04",
+    "freebsd-amd64": "ubuntu-26.04",
 }
 GUI = ".github/workflows/interactive-debug.yml"
 RELEASE = ".github/workflows/release.yml"

@@ -309,17 +309,25 @@ def test(driver, exe, root, rec, log):
                     d.key("ctrl+c")
                     clip = ["xclip", "-selection", "clipboard"]
 
-                    def copied():
+                    def clipboard_matches(expected):
                         data = sp.run(clip + ["-o"], capture_output=True, timeout=15)
-                        return data.returncode == 0 and data.stdout == body.encode()
+                        return data.returncode == 0 and data.stdout == expected.encode()
 
-                    wait_for(copied, "clipboard copy did not match the document")
-                    d.key("ctrl+Home")
-                    sp.run(clip + ["-i"], input=marker[:5].encode(), check=True,
+                    wait_for(lambda: clipboard_matches(body), "clipboard copy did not match the document")
+                    prefix = marker[:5]
+                    sp.run(clip + ["-i"], input=prefix.encode(), check=True,
                            stdout=sp.DEVNULL, stderr=sp.DEVNULL, timeout=8)
-                    time.sleep(.25)
+                    # xclip serves the selection in a background process. Under
+                    # emulation, wait for both sides of the transfer before typing.
+                    wait_for(lambda: clipboard_matches(prefix), "xclip did not take ownership of the clipboard")
+                    d.key("ctrl+Home")
+                    wait_for(lambda: not changed(opened, d.capture(), code, 500),
+                             "selection did not clear before paste")
                     d.key("ctrl+v")
-                    d.type(marker[5:])
+                    wait_for(lambda: any(checkpointed(path, original.name, prefix)
+                                         for path in recent.parent.glob("*/session.json")),
+                             "Quack did not checkpoint the pasted text")
+                    d.type(marker[len(prefix):])
                 else:
                     d.type(marker)
                 typed = screen(d, "03-typed", expect=lambda f: changed(opened, f, line),

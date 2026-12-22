@@ -304,8 +304,13 @@ func (a *app) showTab(i int) {
 	a.drag = ""
 	if i < 0 || i >= len(a.Tabs) {
 		// Ctrl+W can close the last tab without moving the pointer.
-		if a.painter != nil && a.win != nil && a.win.cursor == cursorText && a.editorRegion(a.mx, a.my) == editorEmpty {
-			a.win.pointer(cursorArrow)
+		if a.painter != nil && a.win != nil && a.win.cursor == cursorText {
+			switch a.editorRegion(a.mx, a.my) {
+			case editorEmpty:
+				a.win.pointer(cursorArrow)
+			case editorDuck:
+				a.win.pointer(cursorHand)
+			}
 		}
 		return
 	}

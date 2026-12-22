@@ -48,12 +48,12 @@ func (a *app) sidebarTrack(s scrollList) box {
 // Retain the actual tab or hunk so a layout or document change between
 // press and release cannot accidentally activate a different target.
 type editorLink struct {
-	blame       attribution
-	history     historyHit
-	restore     commandID
-	close, open *tab
-	hunk        *gitHunk
-	clear       bool
+	blame              attribution
+	history            historyHit
+	restore            commandID
+	close, open        *tab
+	hunk               *gitHunk
+	clear, projectDuck bool
 }
 
 func (a *app) releaseLink(x, y int) {
@@ -72,6 +72,10 @@ func (a *app) releaseLink(x, y int) {
 	case link.clear:
 		if a.clearBox().has(x, y) {
 			a.clearSearch()
+		}
+	case link.projectDuck:
+		if a.editorRegion(x, y) == editorDuck {
+			a.closeProject = true
 		}
 	case link.close != nil:
 		if b, ok := a.tabAt(x, y); ok && b.closeBox().has(x, y) && b.idx < len(a.Tabs) && a.Tabs[b.idx] == link.close {
@@ -108,6 +112,7 @@ type editorRegion uint8
 const (
 	outsideEditor editorRegion = iota
 	editorEmpty
+	editorDuck
 	editorText
 	editorMinimap
 	editorScrollbar
@@ -123,6 +128,9 @@ func (a *app) editorRegion(x, y int) editorRegion {
 	case (a.revision != nil || a.workBar()) && y < topBar+revisionBar:
 		return outsideEditor
 	case a.doc() == nil:
+		if a.current() == nil && !a.gitPreviewOpen() && !a.popupOpen() && a.dialog == "" && a.projectDuckArea().has(x, y) {
+			return editorDuck
+		}
 		return editorEmpty
 	case x >= a.w-a.mapWidth():
 		return editorMinimap
@@ -503,7 +511,7 @@ func (a *app) mouse(e event) {
 			icon = cursorArrow
 		case a.history != nil && a.historyAt(x, y) >= 0:
 			icon = cursorHand
-		case a.blameAt(x, y).id != "" || hit != nil || region == editorHexOpen || a.revisionHover(x, y):
+		case region == editorDuck || a.blameAt(x, y).id != "" || hit != nil || region == editorHexOpen || a.revisionHover(x, y):
 			icon = cursorHand
 		case virtual:
 			icon = cursorArrow
@@ -710,6 +718,10 @@ func (a *app) mouse(e event) {
 		return
 	}
 	region := a.editorRegion(x, y)
+	if e.button == 1 && region == editorDuck {
+		a.link.projectDuck = true
+		return
+	}
 	if e.button == 1 && region == editorText {
 		if hit := a.blameAt(x, y); hit.id != "" {
 			a.link.blame = hit

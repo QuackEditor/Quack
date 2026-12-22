@@ -109,6 +109,46 @@ func TestEmptyEditorCursor(t *testing.T) {
 	move(x+1, y, cursorArrow)
 }
 
+func TestEmptyEditorDuckSwitchesProject(t *testing.T) {
+	a := previewApp(t)
+	a.win = &window{}
+	a.w, a.h = 1190, 790
+	duck := a.projectDuckArea()
+	x, y := duck.x+duck.w/2, duck.y+duck.h/2
+	a.mouse(event{kind: evMouse, x: x, y: y})
+	if a.win.cursor != cursorHand {
+		t.Fatal("expected a hand over the duck")
+	}
+	down := event{kind: evDown, button: 1, x: x, y: y}
+	up := event{kind: evUp, button: 1, x: x, y: y}
+	a.mouse(down)
+	a.mouse(event{kind: evMouse, x: duck.x - 1, y: y})
+	a.mouse(event{kind: evUp, button: 1, x: duck.x - 1, y: y})
+	if a.closeProject || a.win.cursor != cursorArrow {
+		t.Fatal("releasing outside the duck should cancel the click and restore the arrow")
+	}
+
+	a.open("a.go")
+	a.mouse(event{kind: evMouse, x: x, y: y})
+	a.mouse(down)
+	a.mouse(up)
+	if a.closeProject || a.win.cursor != cursorText {
+		t.Fatal("the duck intercepted a click in an open file")
+	}
+	press(a, "W", ctrl)
+	if a.win.cursor != cursorHand {
+		t.Fatal("closing the last file should restore the hand over the duck")
+	}
+	a.mouse(down)
+	if a.closeProject {
+		t.Fatal("switched projects before release")
+	}
+	a.mouse(up)
+	if !a.closeProject || a.newWindow || a.quit {
+		t.Fatal("expected the Switch project action")
+	}
+}
+
 func TestGutterCursor(t *testing.T) {
 	a := scrollApp()
 	a.win = &window{}

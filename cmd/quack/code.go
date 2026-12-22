@@ -65,6 +65,15 @@ func (a *palette) token(b []byte) (int, ink) {
 	}
 	return 1, a.dim
 }
+
+// Keep the duck and its click target centered even when the Git status
+// bar appears after the first frame.
+func (a *app) projectDuckArea() box {
+	x := a.Width + (a.w-a.Width)/2
+	y := (a.barHeight()+a.h-statusHeight)/2 - 52
+	return box{x - projectDuckSize/2, y - projectDuckSize/2, projectDuckSize, projectDuckSize}
+}
+
 func (a *app) codeView() {
 	a.blame.hits = a.blame.hits[:0]
 	if v := a.inspection(); v != nil && a.revision == nil {
@@ -84,16 +93,15 @@ func (a *app) codeView() {
 			}
 			return
 		}
-		// Git status arrives asynchronously. Keep the empty editor centered
-		// in the same space before and after the branch bar appears.
-		x, y := a.Width+(a.w-a.Width)/2, (topBar+a.h-statusHeight)/2
-		a.logo(iconProjectDuck, x, y-52)
+		duck := a.projectDuckArea()
+		x := duck.x + duck.w/2
+		a.logo(iconProjectDuck, x, duck.y+duck.h/2)
 		for i, hint := range [...]struct{ label, key string }{
 			{"Open file", "Ctrl+P"},
 			{"Search project", "Ctrl+Shift+F"},
 			{"Command palette", "Ctrl+Shift+P"},
 		} {
-			baseline := y + 28 + i*30
+			baseline := duck.y + duck.h + 36 + i*30
 			a.text(x-120, baseline, hint.label, a.dim)
 			a.keycap(x+120, baseline-5, profileShortcut(a.prefs.KeyboardMode, hint.key), a.dim)
 		}

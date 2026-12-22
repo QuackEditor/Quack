@@ -2,9 +2,8 @@
   <a href="https://quackeditor.github.io/Quack/"><img src="assets/icons/quack/in-app/wordmark.svg" width="296" alt="Quack"></a><br>
   <strong>A tiny, lightning-fast code editor.</strong><br>
   Free and open source for Linux, macOS, Windows and BSD.<br>
-  ⚡ <a name="install-with-orz"></a><code>orz install quack</code> ·
-  <a href="#downloads">Downloads</a> ·
-  <a href="docs/guide.md#editing">Guide</a>
+  ⚡ <a name="install-with-orz"></a><code>orz install quack</code>&ensp;
+  <a href="https://quackeditor.github.io/Quack/">Website</a>&nbsp;·&nbsp;<a href="#downloads">Downloads</a>&nbsp;·&nbsp;<a href="docs/guide.md#editing">Guide</a>
 </p>
 
 https://github.com/user-attachments/assets/598b0748-849c-42f3-90b4-2097f669cb30
@@ -32,7 +31,7 @@ To install [Quack](https://superarch.org/packages/quack) without root access on 
 orz install quack
 ```
 
-Or pick your system to download the latest release.
+Or pick your system to download the [latest release](https://github.com/QuackEditor/Quack/releases/latest).
 
 - 🍎 <a name="macos" href="docs/install.md#macos">macOS</a> — Unzip the download and drag **Quack.app** into **Applications**.
 - 🪟 <a name="windows" href="docs/install.md#windows">Windows</a> — Extract the whole folder and open **quack.exe**. Keep the files together.
@@ -62,6 +61,12 @@ Most editor code and tests live in [cmd/quack](cmd/quack). The [code map](ARCHIT
 - **Found a bug?** [Open an issue](https://github.com/QuackEditor/Quack/issues/new) with your OS, Quack version, steps to reproduce and the expected and actual results.
 - **Have a fix?** Work on a branch in your fork, add a regression test and run `make test`. [Open a pull request](https://github.com/QuackEditor/Quack/compare) explaining the fix and how you tested it.
 
----
+<a name="support"></a>
 
-[Website](https://quackeditor.github.io/Quack/) · [Release notes](https://github.com/QuackEditor/Quack/releases/latest) · [☕ Buy me a coffee](https://www.buymeacoffee.com/stagas) · [MIT](LICENSE)
+## ☕ Support
+
+<a href="https://www.buymeacoffee.com/stagas"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy me a coffee" width="181" height="50"></a>
+
+## 📄 License
+
+[MIT](LICENSE) © stagas

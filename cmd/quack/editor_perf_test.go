@@ -147,20 +147,75 @@ func TestEditorPerformance(t *testing.T) {
 	}
 	a.changes.gitDiff = gitDiff{hunks: g.hunks, before: tiny(strings.Join(g.before, ""))}
 	a.changes.name = a.activeName()
-	a.toggleHunk(&g.hunks[0])
+	// Include first presentation and pointer selection as separate
+	// measurements. Use the same prepared Git data in both builds.
+	measure("inlineOpen", 1, func(int) { a.toggleHunk(&g.hunks[0]) })
+	a.stopScroll()
+	a.editorList().moveTo(0)
+	measure("inlinePick", 4, func(i int) {
+		a.gitView = &gitView{}
+		a.git.branch = "main"
+		a.changes.diffKey = a.diffKey()
+		list := a.editorList()
+		e := event{kind: evDown, button: 1, ctrl: true, x: a.codeX() + a.cw, y: list.origin() + a.lh + 1}
+		if !a.diffMouse(e) || a.changes.pick.selected(1) != (i%2 == 0) {
+			t.Fatal("inline selection", i, a.changes.pick)
+		}
+		a.gitView = nil
+		a.git.branch = ""
+	})
 	measure("inline", 20, func(i int) { a.changes.row = position(i) })
 	a.closeHunk()
 	p, err := snapshotComparison(stagedFile{}, g, name(0), "Before", "After")
 	must(t, err)
-	a.revision = p
+	measure("splitOpen", 1, func(int) { a.revision = p })
+	measure("splitPick", 4, func(i int) {
+		e := event{kind: evDown, button: 1, clicks: 1, x: a.Width + a.documentGutter(p.old) + a.cw, y: a.editorList().origin() + 1}
+		a.mouse(e)
+		e.kind = evMouse
+		e.x += 5 * a.cw
+		e.y += a.lh
+		a.mouse(e)
+		e.kind = evUp
+		a.mouse(e)
+		if p.old.main().empty() {
+			t.Fatal("split selection", i)
+		}
+	})
 	measure("split", 20, func(i int) { p.row = position(i) })
 	a.revision = nil
-	a.review = &gitReview{item: entry{name: name(0)}, reviewData: makeReview(g), cancel: func() {}}
+	measure("compactOpen", 1, func(int) {
+		a.review = &gitReview{item: entry{name: name(0)}, reviewData: makeReview(g), cancel: func() {}}
+	})
+	measure("compactPick", 4, func(i int) {
+		e := event{kind: evDown, x: a.Width + 114, y: a.reviewList().origin() + a.lh + 1, button: 1}
+		a.reviewMouse(e)
+		e.kind = evUp
+		a.reviewMouse(e)
+		if sel := a.review.selection(); sel == nil || len(sel.removed) != 1 {
+			t.Fatal("compact selection", i)
+		}
+	})
 	measure("compact", 20, func(i int) { a.review.row = position(i); a.review.head = i })
 	a.review = nil
 	c := &mergeEditor{record: &syncRecord{Conflict: &conflictDraft{Name: name(0), Stage: "merge", Left: syncFile{Data: []byte(strings.Join(g.before, ""))}, Right: syncFile{Data: []byte(strings.Join(g.after, ""))}}}}
 	c.field.text = strings.Join(g.before, "")
-	a.syncUI.editor = c
+	c.record.Root = root
+	measure("mergeOpen", 1, func(int) { a.syncUI.editor = c })
+	measure("mergePick", 4, func(i int) {
+		y := a.barHeight() + (a.h-a.barHeight())/2 + 30
+		e := event{kind: evDown, button: 1, x: 24, y: y}
+		a.mergeEvent(e)
+		e.kind = evMouse
+		e.x += 100
+		e.y += max(18, a.fieldLine()+2)
+		a.mergeEvent(e)
+		e.kind = evUp
+		a.mergeEvent(e)
+		if c.field.anchor == c.field.at || c.problem != "" {
+			t.Fatal("result selection", i, c.problem)
+		}
+	})
 	measure("merge", 20, func(i int) { c.row = i })
 	a.syncUI.editor = nil
 }

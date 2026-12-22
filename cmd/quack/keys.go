@@ -94,7 +94,8 @@ func (a *app) find(replace, all bool) {
 		}
 		c := d.main()
 		if a.textMatcher(q).matches(d.root, c) {
-			d.typeText(a.replacement.text, false)
+			// Other selections may not match the query.
+			d.apply([]change{{c.lo(), c.hi(), a.replacement.text}}, false)
 			a.editDone()
 		}
 	}

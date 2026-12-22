@@ -111,3 +111,14 @@ func TestKeepPreviewOnDoubleClick(t *testing.T) {
 		})
 	}
 }
+
+func TestReplaceKeepsOtherSelections(t *testing.T) {
+	a := previewApp(t)
+	a.open("a.go")
+	a.doc().carets = []cursor{{0, 5}, {6, 11}}
+	press(a, "H", ctrl)
+	press(a, "Tab", 0)
+	a.typed("Earth")
+	press(a, "Return", 0)
+	checkText(t, a, "hello Earth\n")
+}

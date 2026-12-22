@@ -63,7 +63,7 @@ Extract the Actions download, then extract the archive inside it. Use a graphica
 
 - **macOS** includes native libraries and ripgrep. The app is ad hoc signed for testing and has no distribution signature or notarization. To specify a folder, run `./Quack.app/Contents/MacOS/quack .` in Terminal.
 - **Windows** includes the matching DLLs and ripgrep. Keep them alongside the unsigned executable and run `.\quack\quack.exe .` from PowerShell.
-- **Ubuntu** links SDL3 statically and uses system graphics and font libraries. Follow the [Linux installation instructions](../README.md#linux) with the archive from Actions.
+- **Ubuntu** uses system graphics and font libraries. The archive includes a shared SDL3 library for systems without one. Follow the [Linux installation instructions](../README.md#linux) with the archive from Actions.
 - **FreeBSD** uses system libraries. Install them with `pkg install sdl3 harfbuzz freetype2 mesa-libs mesa-dri libglvnd ripgrep dejavu fontconfig glib xdg-utils`, then run `./quack/quack .` in an X session.
 - **NetBSD and OpenBSD** use X11. The NetBSD archive includes SDL3 with OpenGL support. OpenBSD uses system SDL3. Follow the [NetBSD](../README.md#netbsd) or [OpenBSD](../README.md#openbsd) setup instructions.
 

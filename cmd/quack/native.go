@@ -4,7 +4,7 @@ package main
 // Linux editors run go list outside Make. Look in the checkout first,
 // then the usual compiler paths. Make can also select a custom prefix.
 #cgo linux,!sdl3pkgconfig CFLAGS: -I${SRCDIR}/../../.sdl3/include
-#cgo linux,!sdl3pkgconfig LDFLAGS: -L${SRCDIR}/../../.sdl3/lib -lSDL3 -pthread -lm
+#cgo linux,!sdl3pkgconfig LDFLAGS: -L${SRCDIR}/../../.sdl3/lib -Wl,-rpath,${SRCDIR}/../../.sdl3/lib -lSDL3
 #cgo !linux sdl3pkgconfig pkg-config: sdl3
 #cgo linux freebsd netbsd openbsd pkg-config: gl xext
 #cgo freebsd netbsd openbsd pkg-config: x11

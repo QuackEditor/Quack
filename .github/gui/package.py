@@ -140,14 +140,26 @@ def build(target, dest):
     if actual != [system, arch]:
         raise ValueError(f"expected {target}, got {actual}")
     env = os.environ.copy()
+    bundle_sdl = system in ("linux", "netbsd")
+    tags = ["-tags=sdl3pkgconfig"] if system == "linux" else []
     if system == "darwin":
         env["DYLD_LIBRARY_PATH"] = str(Path(".mac-deps/lib").resolve())
+    elif bundle_sdl:
+        # Test executables run in Go's temporary build directory. The
+        # packaged editor instead finds SDL relative to its own location.
+        lib = Path(".sdl3/lib").resolve()
+        if system == "linux":
+            env["PKG_CONFIG_PATH"] = str(lib / "pkgconfig")
+        # Go caches pkg-config output across checkouts. Include this prefix
+        # in the cache key without embedding it in the runtime search path.
+        env["CGO_LDFLAGS"] = f'{env.get("CGO_LDFLAGS", "")} "-L{lib}"'
+        env["LD_LIBRARY_PATH"] = str(lib)
     # Keep gesture and recovery checks on every target, even on runners
     # where the desktop blocks native mouse events.
     cases = ("NativeFileOperations|DesktopIcons|DesktopExec|Logo.*|MacTitleBar|MacSidebar|"
              "AutomaticRecovery|RecentDrafts|RaiseOpenFolder|RaiseOpenRemote|ProjectWindowGeometry|"
              "WelcomeOpenFolder|WelcomeSSH|WelcomeRemoteDialog")
-    check = ["go", "test", "-count=1"]
+    check = ["go", "test", *tags, "-count=1"]
     if system in ("netbsd", "openbsd"):
         check += ["-v"]
         cases += ("|(Rename|Move|InlineRename|Duplicate|CopyDoesNotOverwrite|CommandNavigation|"
@@ -159,6 +171,8 @@ def build(target, dest):
     exe = base / ("quack.exe" if system == "windows" else "quack")
     version = os.getenv("QUACK_VERSION")
     flags = "-s -w"
+    if bundle_sdl:
+        flags += " -r=$ORIGIN/quack-libs"
     if system == "windows":
         icon = windows_icon(root.parent, arch)
         flags += f" -H windowsgui -linkmode=external -extldflags={icon.as_posix()}"
@@ -166,7 +180,16 @@ def build(target, dest):
         if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
             raise ValueError("Invalid release version")
         flags += " -X main.appVersion=" + version
-    sp.check_call(["go", "build", "-trimpath", "-ldflags", flags, "-o", exe, "./cmd/quack"])
+    sp.check_call(["go", "build", *tags, "-trimpath", "-ldflags", flags, "-o", exe, "./cmd/quack"],
+                  env=env if bundle_sdl else None)
+    if bundle_sdl:
+        runtime = base / "quack-libs"
+        runtime.mkdir()
+        # Copy the real file under its SONAME, without the development symlinks.
+        shutil.copy(lib / "libSDL3.so.0", runtime)
+        linked = sp.check_output(["ldd", exe.resolve()], text=True)
+        if str(runtime.resolve() / "libSDL3.so.0") not in linked:
+            raise ValueError(f"{exe} did not load the packaged SDL3:\n{linked}")
     helper = base / ("quack-lsp.exe" if system == "windows" else "quack-lsp")
     sp.check_call(["go", "build", "-trimpath", "-ldflags", "-s -w", "-o", helper, "./cmd/quack-lsp"])
     docs = root

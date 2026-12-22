@@ -4,19 +4,23 @@ VERSION ?= dev
 all: quack quack-lsp
 
 ifeq ($(shell uname -s),Linux)
-# Use the distribution SDL3 when available. Ubuntu 24.04 and release
-# builders can use a pinned, statically linked copy local to this checkout.
+# Prefer the distribution SDL3. Ubuntu 24.04 and release builders can
+# use a pinned shared library local to this checkout.
 .PHONY: sdl3
-sdl3: .sdl3/lib/pkgconfig/sdl3.pc
+sdl3: .sdl3/lib/libSDL3.so.0
 
-.sdl3/lib/pkgconfig/sdl3.pc: scripts/build-sdl3.sh
+.sdl3/lib/libSDL3.so.0: scripts/build-sdl3.sh
 	sh $<
 
 ifeq ($(shell pkg-config --exists sdl3 && echo yes),)
 export PKG_CONFIG_PATH := $(CURDIR)/.sdl3/lib/pkgconfig:$(PKG_CONFIG_PATH)
-quack test: .sdl3/lib/pkgconfig/sdl3.pc
+quack test: .sdl3/lib/libSDL3.so.0
 else
 SDL3_FLAGS := -tags=sdl3pkgconfig
+# Include nonstandard prefixes in both the runtime path and cgo's cache key.
+ifneq ($(shell pkg-config --libs-only-L sdl3),)
+quack test: export CGO_LDFLAGS := $(shell go env CGO_LDFLAGS) -Wl,-rpath,$(shell pkg-config --variable=libdir sdl3)
+endif
 endif
 endif
 
@@ -36,6 +40,7 @@ test:
 	go vet $(SDL3_FLAGS) ./...
 ifeq ($(shell uname -s),Linux)
 	@set -e; check=$$(mktemp); trap 'rm -f "$$check"' EXIT; \
-		$(CC) -o "$$check" cmd/quack/testdata/scroll_x11.c $$(pkg-config --cflags --libs sdl3 gl xi xext x11); \
+		$(CC) -o "$$check" cmd/quack/testdata/scroll_x11.c -Wl,-rpath,"$$(pkg-config --variable=libdir sdl3)" \
+			$$(pkg-config --cflags --libs sdl3 gl xi xext x11); \
 		"$$check"
 endif

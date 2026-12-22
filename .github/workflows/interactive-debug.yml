@@ -147,11 +147,9 @@ jobs:
             libxfixes-dev libxss-dev libxtst-dev libwayland-dev libxkbcommon-dev libdbus-1-dev libibus-1.0-dev ripgrep \
             libharfbuzz-dev libfreetype-dev fonts-noto-color-emoji fonts-firacode fonts-dejavu-core fontconfig \
             xvfb xauth xdotool python3-pil libgl1-mesa-dri
-      - name: Build static SDL3 for Linux
+      - name: Build shared SDL3 for Linux
         if: startsWith(env.TARGET, 'linux-') && inputs.build == 'source'
-        run: |
-          make sdl3
-          echo "PKG_CONFIG_PATH=$PWD/.sdl3/lib/pkgconfig" >> "$GITHUB_ENV"
+        run: make sdl3
       - name: Run Linux release tests and vet
         if: env.QUACK_VERSION != '' && startsWith(env.TARGET, 'linux-')
         run: make test

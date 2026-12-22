@@ -169,7 +169,7 @@ Windows may warn about the unsigned executable. The ARM64 build is experimental 
 
 ### Linux
 
-Linux releases include SDL3. On Ubuntu 24.04 or newer, install the remaining dependencies, then [install the downloaded archive](#unix-install).
+On Ubuntu 26.04 or newer, add `libsdl3-0` to the command below to use system SDL3. On Ubuntu 24.04, run it as written and use the shared library in the [downloaded archive](#unix-install).
 
 ```sh
 sudo apt install libgl1 libegl1 libx11-6 libxext6 libxi6 libxrandr2 libxcursor1 libxfixes3 \
@@ -187,7 +187,7 @@ pkg install sdl3 harfbuzz freetype2 mesa-libs mesa-dri libglvnd ripgrep dejavu f
 
 ### NetBSD
 
-NetBSD releases include SDL3. On NetBSD 11.1, install the [X11 sets](docs/guide.md#netbsd-and-openbsd) and configure the pkgsrc binary repository for your CPU. Run this as root, then [install the archive](#unix-install) as your regular user.
+NetBSD releases include an SDL3 build with OpenGL support. On NetBSD 11.1, install the [X11 sets](docs/guide.md#netbsd-and-openbsd) and configure the pkgsrc binary repository for your CPU. Run this as root, then [install the archive](#unix-install) as your regular user.
 
 ```sh
 pkg_add harfbuzz ripgrep dejavu-ttf xdg-utils glib2
@@ -218,6 +218,13 @@ install -m 755 quack/quack quack/quack-lsp "$HOME/.local/bin/"
 ```
 
 You can omit `quack/quack-lsp` if you don’t use [language servers](docs/guide.md#language-servers).
+
+**On NetBSD**, install the bundled SDL3 library for OpenGL support. **On Linux**, do this only if you don’t have system SDL3. Skip this step for older archives without a `quack-libs` folder.
+
+```sh
+mkdir -p "$HOME/.local/bin/quack-libs"
+install -m 644 quack/quack-libs/libSDL3.so.0 "$HOME/.local/bin/quack-libs/"
+```
 
 To run `quack` from any folder, add this line to `~/.profile` for sh or ksh, `~/.bashrc` for Bash, or `~/.zshrc` for Zsh.
 
@@ -255,8 +262,8 @@ The chart shows the median of three runs on a RAM disk and a single run on an SS
 
 Most of the idle savings came from [releasing unused memory](docs/linux-memory.md)
 and skipping repeated Git scans in quiet Linux projects. The middle row shows
-those changes with SDL2. Bundling SDL3 adds 2.46 MiB to the Linux executable
-and removes the need to install SDL separately.
+those changes with SDL2. Statically linking SDL3 in 0.11.0 added 2.46 MiB
+to the Linux executable.
 
 We built all three versions locally with Go 1.27.5 and release flags on
 Ubuntu 24.04, using Xvfb and software OpenGL on a Core i7-6500U. Each opened

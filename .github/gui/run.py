@@ -11,6 +11,34 @@ from pathlib import Path
 
 from package import windows_dlls
 
+
+def windows_desktop(command, env, timeout):
+    # Windows 11 setup owns the runner's default desktop. Give the driver and
+    # all of its Quack children their own input desktop for this test only.
+    import win32con as flags
+    import win32event
+    import win32process
+    import win32service
+
+    original = win32service.OpenInputDesktop(0, False, flags.DESKTOP_READOBJECTS | flags.DESKTOP_SWITCHDESKTOP)
+    if win32service.GetUserObjectInformation(original, flags.UOI_NAME).lower() != "default":
+        raise RuntimeError("Expected the runner's default input desktop")
+    startup = win32process.STARTUPINFO()
+    startup.lpDesktop = f"QuackTest-{os.getpid()}"
+    desktop = win32service.CreateDesktop(startup.lpDesktop, 0,
+                                        flags.DESKTOP_CREATEWINDOW | flags.DESKTOP_SWITCHDESKTOP, None)
+    desktop.SwitchDesktop()
+    try:
+        process, thread, _, _ = win32process.CreateProcess(
+            sys.executable, sp.list2cmdline(command), None, None, False, 0, env, None, startup)
+        if win32event.WaitForSingleObject(process, timeout * 1000) == win32event.WAIT_TIMEOUT:
+            win32process.TerminateProcess(process, 1)
+            raise sp.TimeoutExpired(command, timeout)
+        return win32process.GetExitCodeProcess(process)
+    finally:
+        original.SwitchDesktop()
+
+
 HERE = Path(__file__).parent
 OUT = Path("evidence")
 OUT.mkdir(exist_ok=True)
@@ -72,7 +100,11 @@ if system == "windows":
 
 # QEMU's ARM guests also emulate the software GL driver and PNG/GIF encoding.
 timeout = 1200 if target in ("netbsd-arm64", "openbsd-arm64") else 220
-code = sp.call([sys.executable, HERE/"suite.py", exe, OUT/"native"], env=env, timeout=timeout)
+native_suite = [sys.executable, HERE/"suite.py", exe, OUT/"native"]
+if target == "windows-arm64":
+    code = windows_desktop(native_suite, env, timeout)
+else:
+    code = sp.call(native_suite, env=env, timeout=timeout)
 native = OUT / "native/result.json"
 if code == 2 and native.exists() and json.loads(native.read_text())["status"] == "blocked":
     print("::warning::Partial coverage. Running internal diagnostics.", flush=True)

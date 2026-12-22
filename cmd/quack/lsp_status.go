@@ -204,7 +204,7 @@ func (a *app) drawServerMenu() {
 	}
 	b := l.buttons[serverToggle]
 	a.toggleSwitch(box{b.x + 4, b.y + 5, 36, 20}, a.prefs.EnableLSP, hover == serverToggle, a.status.pressed == serverToggle)
-	a.text(b.x+50, b.y+20, "LSP for all languages", a.fg)
+	a.text(b.x+50, b.y+20, "Enable LSP", a.fg)
 	if l.action != "" {
 		b = l.buttons[serverRetry]
 		a.buttonFace(b, 6, a.buttonBase(hover == serverRetry), a.status.pressed == serverRetry)

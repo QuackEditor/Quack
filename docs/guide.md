@@ -366,7 +366,7 @@ For Go, Quack looks for `gopls` on `PATH` first. If your desktop launcher can fi
 
 For TypeScript 7 or later, Quack uses Node.js to run the project's own `node_modules/typescript/bin/tsc --lsp --stdio`. Open the folder containing `node_modules` as the project. Without that local installation, Quack looks for `typescript-language-server` and then `tsc` on `PATH`. The latter needs TypeScript 7 or later. Make sure Node.js and any external servers you use are on the editor's `PATH`, which can differ from your shell's when launched from the desktop.
 
-Open a trusted local project folder and click the language name in the status bar. Turn on **LSP for all languages**. This saves the same preference as **Enable LSP** in Settings or the command palette (`Ctrl+Shift+P`). While enabled, Quack automatically starts the helper and the language server when you open a supported file. Allow time for the server to index the project.
+Open a trusted local project folder, click the language name in the status bar and turn on **Enable LSP**. This preference applies to all supported languages. You can also change it in Settings or the command palette (`Ctrl+Shift+P`). While enabled, Quack automatically starts the helper and the language server when you open a supported file. Allow time for the server to index the project.
 
 The language name turns amber while the server starts, blue with an underline when it’s running, and red if it fails. Hover over it for a short status. Click it to see the server name, executable path, launch arguments and process ID when available. If startup fails, the panel shows the reason and a **Retry** button. After five minutes without a request the server goes **Idle**. Click **Start** in the panel or keep editing to start it again.
 

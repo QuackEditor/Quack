@@ -137,3 +137,38 @@ func TestSyncDeleteAndBinary(t *testing.T) {
 		}
 	}
 }
+
+func TestSyncMergeKeepsLineEndings(t *testing.T) {
+	for which, want := range []string{"L\r\n", "R\r\n", "L\r\nR\r\n"} {
+		c := &mergeEditor{}
+		c.field.set("a\r\n<<<<<<< left\r\nL\r\n=======\r\nR\r\n>>>>>>> right\r\nz\r\n")
+		c.field.multiline = true
+		c.accept(which)
+		if c.field.text != "a\r\n"+want+"z\r\n" {
+			t.Fatalf("choice %d: %q", which, c.field.text)
+		}
+		c.field.key(event{key: "Backspace"})
+		if c.field.text != "a\r\n"+strings.TrimSuffix(want, "\r\n")+"z\r\n" {
+			t.Fatalf("choice %d after Backspace: %q", which, c.field.text)
+		}
+	}
+}
+
+func TestMergeCursorStaysOutsideCRLF(t *testing.T) {
+	a := scrollApp()
+	a.files.glyphs = map[rune]glyph{'L': {advance: 8}, '\r': {}, 'z': {advance: 8}}
+	c := &mergeEditor{}
+	c.field.set("L\r\nz")
+	c.field.multiline = true
+	if _, line := mergeLine(c.field.text, 0); line != "L" {
+		t.Fatalf("line %q", line)
+	}
+	w := &mergeWrap{tab: 4}
+	w.panes[2].set(c.field.text)
+	if parts := a.mergeParts(w, 2, 0); len(parts) != 1 || parts[0].hi != 1 {
+		t.Fatal(parts)
+	}
+	if parts := a.mergeParts(w, 2, 1); len(parts) != 1 || parts[0].hi != 4 {
+		t.Fatal(parts)
+	}
+}

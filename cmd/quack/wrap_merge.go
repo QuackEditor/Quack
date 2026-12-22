@@ -89,6 +89,9 @@ func (a *app) mergeParts(w *mergeWrap, side, line int) []mergeFragment {
 	left, end := m.starts[line], len(m.value)
 	if line+1 < len(m.starts) {
 		end = m.starts[line+1] - 1
+		if end > left && m.value[end-1] == '\r' {
+			end--
+		}
 	}
 	text := m.value
 	indent := 0

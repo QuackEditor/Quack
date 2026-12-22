@@ -26,9 +26,21 @@ func (i *input) selectAll() {
 	i.lastType = time.Time{}
 }
 
-func (i *input) len() int        { return len(i.text) }
-func (i *input) prev(at int) int { return at - previousUnit(i.text[:at]) }
-func (i *input) next(at int) int { return at + nextUnit(i.text[at:]) }
+func (i *input) len() int { return len(i.text) }
+
+// Conflict results keep the file's line endings. Never stop inside a CRLF.
+func (i *input) prev(at int) int {
+	if strings.HasSuffix(i.text[:at], "\r\n") {
+		return at - 2
+	}
+	return at - previousUnit(i.text[:at])
+}
+func (i *input) next(at int) int {
+	if strings.HasPrefix(i.text[at:], "\r\n") {
+		return at + 2
+	}
+	return at + nextUnit(i.text[at:])
+}
 func (i *input) kind(at int) int {
 	r, _ := utf8.DecodeRuneInString(i.text[at:])
 	return wordKind(r)
@@ -86,6 +98,11 @@ func (i *input) replace(a, b int, s string, typing bool) {
 			return
 		}
 	}
+	i.splice(a, b, s, typing)
+}
+
+// splice keeps the line endings of text that comes from the file itself.
+func (i *input) splice(a, b int, s string, typing bool) {
 	if a == b && s == "" {
 		return
 	}

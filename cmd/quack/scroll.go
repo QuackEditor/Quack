@@ -374,7 +374,7 @@ func (p *painter) drawScrollbarAt(s scrollList, right int, active bool, upPx, do
 	}
 	d := p.scrollCap
 	x := p.px(right - scrollCenterInset)
-	left, top, bottom := x-d.w/2, p.px(y), p.px(y+h)
+	left, top, bottom := x-d.w/2, p.drawY(y), p.drawY(y+h)
 	r := min(d.w/2, (bottom-top)/2)
 	p.emit(left, top, d.w, r, d.x, d.y, color)
 	p.emit(left, top+r, d.w, bottom-top-2*r, -1, 0, color)
@@ -425,8 +425,7 @@ func (a *app) scrollTarget(mode string) scrollList {
 			return a.commandLayout().scrollbar()
 		}
 	case "hoverScroll":
-		if a.lsp != nil && a.lsp.hover.card != nil {
-			c := a.lsp.hover.card
+		if c := a.activeHoverCard(); c != nil {
 			return a.hoverList(c).withTrack(c.track())
 		}
 	case "settings":
@@ -739,7 +738,7 @@ func (a *app) animateScroll(now time.Time) {
 	var s scrollList
 	switch {
 	case a.drag == "hoverSelect":
-		s = a.hoverList(a.lsp.hover.card)
+		s = a.hoverList(a.activeHoverCard())
 	case a.drag == "select" && a.doc() != nil:
 		s = a.editorList()
 	default:
@@ -765,7 +764,7 @@ func (a *app) animateScroll(now time.Time) {
 	}
 	if wheel || !last.IsZero() {
 		if a.drag == "hoverSelect" {
-			a.hoverPointer(a.lsp.hover.card)
+			a.hoverPointer(a.activeHoverCard())
 		} else {
 			a.extendSelection(s)
 		}
@@ -783,9 +782,10 @@ func (a *app) scrollAt(e event, now time.Time) {
 	}
 	var s scrollList
 	var d *document
+	card := a.activeHoverCard()
 	switch {
-	case a.lsp != nil && a.lsp.hover.card != nil:
-		s = a.hoverList(a.lsp.hover.card)
+	case card != nil:
+		s = a.hoverList(card)
 	case a.picker != nil:
 		s = a.commandLayout().scroll
 	case a.settings != nil:

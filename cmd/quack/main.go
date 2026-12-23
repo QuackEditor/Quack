@@ -241,7 +241,8 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 			case evQuit:
 				a.quit = true
 			case evWindow:
-				if a.lsp != nil && !(a.hoverDrag() && (ev.button == mouseLeave || ev.button == mouseEnter)) {
+				if !(a.hoverDrag() && (ev.button == mouseLeave || ev.button == mouseEnter)) {
+					a.dismissCommitHint()
 					a.dismissHover()
 				}
 				a.arrow.input(ev)

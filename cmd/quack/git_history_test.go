@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"golang.org/x/image/font/basicfont"
 )
 
 func waitHistory(t *testing.T, a *app) {
@@ -344,21 +346,130 @@ func TestGitHistoryStaleTip(t *testing.T) {
 	}
 }
 
+func historyHintApp(c historyCommit, dpi scale) *app {
+	a := scrollApp()
+	a.h, a.focused = 560, true
+	a.git.branch, a.syncUI.snap.Root = "main", "/project"
+	a.history = &gitHistory{rows: []historyCommit{c}, query: &input{}}
+	a.buttonHint = c.id // the hover delay has elapsed
+	prepareStatusPainter(a)
+	a.scale, a.ui = dpi, a.small
+	for r, g := range a.small.glyphs {
+		g.dy = -10
+		a.small.glyphs[r] = g
+	}
+	a.avatarFace = a.small
+	a.avatarFace.Face = basicfont.Face7x13
+	a.disks[avatarSize/2] = box{w: dpi.px(avatarSize), h: dpi.px(avatarSize)}
+	for _, id := range []symbol{iconDuplicate, iconCheck, iconScrollUp, iconScrollDown} {
+		a.icons[id] = box{w: dpi.px(20), h: dpi.px(20)}
+	}
+	a.scrollCap = box{w: dpi.thumbWidth(), h: dpi.thumbWidth()}
+	// Preload the panel masks so the whole hint can be drawn without GL.
+	for _, r := range []int{6, 7} {
+		a.disks[r] = box{w: 2 * dpi.px(r), h: 2 * dpi.px(r)}
+	}
+	a.panelShadow = box{w: 256, h: 256}
+	a.lights = map[lightProfile]box{{dpi.px(6), dpi.px(56)}: {w: 128, h: dpi.px(56)}}
+	return a
+}
+
+func TestHistoryHintInteraction(t *testing.T) {
+	c := historyCommit{id: strings.Repeat("a", 40), subject: "Fix scrolling", author: "Test Author", email: "Test@example.org",
+		lane: 2, refs: []historyRef{{name: "main"}, {name: "other"}}}
+	a := historyHintApp(c, 1.25)
+	a.history.rows = append(a.history.rows, historyCommit{id: strings.Repeat("b", 40)})
+	y := a.sidebarList().origin() + 10
+	a.mouse(event{kind: evMouse, x: 100, y: y})
+	a.drawButtonHint()
+	h := a.commitHint
+	if h == nil || h.rows != 3 || h.text != "Fix scrolling\nTest Author <Test@example.org>\nmain, other  ·  "+c.id {
+		t.Fatal("expected a complete, selectable commit card")
+	}
+	if who := h.lines[1].avatar; who == nil || *who != (avatarAuthor{c.author, c.email}) || h.lines[1].indent <= avatarSize || a.avatars.ctx != nil {
+		t.Fatal("expected the local author avatar beside the text")
+	}
+	if h.lines[0].cells[0].color != a.fg || slices.ContainsFunc(h.lines[1].cells, func(c hoverCell) bool { return c.color != a.dim }) {
+		t.Fatal("the message should stand out above the muted name and email")
+	}
+	info := h.lines[2].cells
+	if info[0].color != a.purple || info[len("main, ")].color != a.purple || info[len(info)-1].color != a.purple {
+		t.Fatal("branch names and full ID should match the lane")
+	}
+	panel := h.panel
+	a.mouse(event{kind: evMouse, x: 140, y: y + 18})
+	a.mouse(event{kind: evMouse, x: a.Width + 2, y: y + 18})
+	a.tickCommitHint(time.Now().Add(time.Second))
+	b := h.copyButton()
+	x := b.x + b.w/2
+	for i, want := range []string{c.subject, c.email, c.id} {
+		cy := b.y + i*h.step + h.step/2
+		a.mouse(event{kind: evMouse, x: x, y: cy})
+		a.drawButtonHint()
+		if a.commitHint != h || !h.leave.IsZero() || h.panel != panel {
+			t.Fatal("card moved or disappeared while entering it")
+		}
+		a.mouse(event{kind: evDown, x: x, y: cy, button: 1})
+		if h.copyDown != i+1 || h.copyValue(h.copyDown) != want || a.drag != "" {
+			t.Fatalf("wrong copy target for %q", want)
+		}
+		a.mouse(event{kind: evUp, x: x, y: cy, button: 1})
+	}
+	left, top := panel.x+hoverPadX, b.y+h.step/2
+	a.mouse(event{kind: evDown, button: 1, x: b.x - 1, y: top + h.step})
+	a.mouse(event{kind: evMouse, x: left, y: top})
+	a.mouse(event{kind: evUp, button: 1, x: left, y: top})
+	if got := h.text[h.selection.lo():h.selection.hi()]; got != "Fix scrolling\nTest Author <Test@example.org>" || a.drag != "" {
+		t.Fatal("reverse selection included visual padding or controls", got)
+	}
+	a.mouse(event{kind: evDown, button: 1, clicks: 2, x: left + 8, y: top})
+	a.mouse(event{kind: evUp, button: 1, x: left + 8, y: top})
+	if got := h.text[h.selection.lo():h.selection.hi()]; got != "Fix" || a.doc().main() != point(0) {
+		t.Fatal("double click should select only the word in the tooltip", got)
+	}
+	a.key(event{key: "Escape"})
+	if a.commitHint != nil || a.history == nil || a.history.inspect != nil {
+		t.Fatal("Escape should only close the card")
+	}
+}
+
+func TestHistoryHintWrapAndScroll(t *testing.T) {
+	c := historyCommit{id: strings.Repeat("b", 40), subject: strings.Repeat("word ", 160),
+		author: "Test", file: &fileVersion{path: "folder/older-name.txt"}}
+	a := historyHintApp(c, 1.5)
+	a.w, a.prefs.GitAvatars, a.prefs.ScrollSpeed = 560, avatarOff, 0
+	a.mouse(event{kind: evMouse, x: 100, y: a.sidebarList().origin() + 10})
+	a.drawButtonHint()
+	h := a.commitHint
+	if h == nil || h.track().w == 0 || h.panel.x+h.panel.w > a.w || h.lines[0].copyValue != c.subject || h.lines[1].copyValue != "" {
+		t.Fatal("wrapped subject should have one copy button and fit the window")
+	}
+	s := a.hoverList(&h.hoverCard)
+	a.mouse(event{kind: evWheel, x: h.panel.x + hoverPadX, y: s.top() + 2, dy: -1})
+	if s.offset() != h.step || a.sidebarList().offset() != 0 || a.doc().row != 0 {
+		t.Fatal("wheel escaped the card")
+	}
+	s.moveTo(s.limit())
+	a.drawButtonHint()
+	last := len(h.lines) - 1
+	if who := h.lines[last-2]; who.avatar != nil || who.indent != 0 || who.copyValue != "" || who.start != len(c.subject)+1 {
+		t.Fatal("disabled avatar or missing email left a redundant control")
+	}
+	b := h.copyButton()
+	if id := h.copyButtonAt(s, b.x+1, s.top()+s.height-1); id != last+1 || h.copyValue(id) != c.id || h.lines[last].start != len(h.text)-len(c.id) {
+		t.Fatal("copy button should follow the wrapped hash")
+	}
+	a.mouse(event{kind: evMouse, x: a.w - 1, y: a.h - 1})
+	a.tickCommitHint(time.Now().Add(time.Second))
+	if a.commitHint != nil || a.activeHoverCard() != nil {
+		t.Fatal("card stayed open after leaving")
+	}
+}
+
 func TestHistoryHintMovesAsOneSurface(t *testing.T) {
 	c := historyCommit{id: strings.Repeat("a", 40), subject: "Fix scrolling", author: "Test", email: "test@example.org"}
 	for _, dpi := range []scale{1, 1.25, 1.5, 163.0 / 96, 2} {
-		a := scrollApp()
-		a.h, a.focused = 560, true
-		a.history = &gitHistory{rows: []historyCommit{c}, query: &input{}}
-		a.buttonHint = c.id // the hover delay has elapsed
-		prepareStatusPainter(a)
-		a.scale, a.ui = dpi, a.small
-		// Preload the panel masks so the whole hint can be drawn without GL.
-		for _, r := range []int{6, 7} {
-			a.disks[r] = box{w: 2 * dpi.px(r), h: 2 * dpi.px(r)}
-		}
-		a.panelShadow = box{w: 256, h: 256}
-		a.lights = map[lightProfile]box{{dpi.px(6), dpi.px(56)}: {w: 128, h: dpi.px(56)}}
+		a := historyHintApp(c, dpi)
 		row := a.sidebarList()
 		start := dpi.px(row.origin() + 1)
 		var first []quad

@@ -98,6 +98,13 @@ func (a *app) key(e event) {
 	if a.checkout != nil && a.gitJob != nil {
 		return
 	}
+	if a.commitHint != nil {
+		a.dismissCommitHint()
+		if e.key == "Escape" {
+			a.mx, a.my = -1, -1
+			return
+		}
+	}
 	if a.lsp != nil {
 		visible := a.lsp.hover.card != nil
 		a.dismissHover()
@@ -154,6 +161,7 @@ func (a *app) typed(s string) {
 	if a.checkout != nil && a.gitJob != nil {
 		return
 	}
+	a.dismissCommitHint()
 	if a.lsp != nil {
 		a.dismissHover()
 	}

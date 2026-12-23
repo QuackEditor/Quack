@@ -33,6 +33,32 @@ func (c *hoverCard) copyButton() box {
 	return box{right - hoverCopyWidth, c.panel.y + hoverPadY, hoverCopyWidth, c.step}
 }
 
+// Button numbers are one-based so zero means no button. LSP has a single
+// fixed button. Git's buttons travel with the first line of each field.
+func (c *hoverCard) copyButtonAt(s scrollList, x, y int) int {
+	b := c.copyButton()
+	if c.commitID == "" {
+		if b.has(x, y) {
+			return 1
+		}
+		return 0
+	}
+	if x < b.x || x >= b.x+b.w || y < max(s.top(), s.origin()) || y >= s.top()+s.height {
+		return 0
+	}
+	if i := s.index(y); i < s.count && c.lines[i].copyValue != "" {
+		return i + 1
+	}
+	return 0
+}
+
+func (c *hoverCard) copyValue(button int) string {
+	if c.commitID == "" {
+		return c.text
+	}
+	return c.lines[button-1].copyValue
+}
+
 func (c *hoverCard) codeRight(dpi scale) int {
 	right := c.panel.x + c.panel.w
 	if c.track().w == 0 {
@@ -55,6 +81,9 @@ type hoverCell struct {
 type hoverLine struct {
 	start, indent int
 	cells         []hoverCell
+	face          *face // optional fixed face for a whole line
+	avatar        *avatarAuthor
+	copyValue     string
 }
 
 // Most hovers reuse the sidebar faces. Only a separate editor zoom needs
@@ -153,7 +182,7 @@ func (c *hoverCard) wrap(lines []hoverLine, maxW, continuation int, scroll bool)
 	width := 0
 	for _, line := range lines {
 		start, cells := line.start, line.cells
-		indent := 0
+		indent := line.indent
 		for {
 			if len(c.lines) == hoverLineLimit {
 				return width
@@ -177,7 +206,9 @@ func (c *hoverCard) wrap(lines []hoverLine, maxW, continuation int, scroll bool)
 				}
 			}
 			width = max(width, w+margin)
-			c.lines = append(c.lines, hoverLine{start, indent, cells[:n:n]})
+			line.start, line.indent, line.cells = start, indent, cells[:n:n]
+			c.lines = append(c.lines, line)
+			line.avatar, line.copyValue = nil, ""
 			if n == len(cells) {
 				break
 			}
@@ -226,7 +257,9 @@ func (a *app) drawHoverLines(c *hoverCard) {
 	b.w -= track.w
 	a.clip = box{b.x, s.top(), c.panel.w, s.height}
 	codeLeft, codeRight := a.px(b.x+5), c.codeRight(a.scale)
-	a.shiftY = s.shift(a.scale)
+	parent := a.shiftY
+	scroll := s.shift(a.scale)
+	a.shiftY = scrollShift{parent.logical + scroll.logical, parent.physical + scroll.physical}
 	origin := s.origin()
 	for i := s.index(s.top() - 1); i < s.count; i++ {
 		y := origin + i*step
@@ -235,6 +268,14 @@ func (a *app) drawHoverLines(c *hoverCard) {
 		}
 		line := c.lines[i]
 		x := b.x + hoverPadX + line.indent
+		if line.copyValue != "" {
+			button := c.copyButton()
+			button.y = y
+			a.drawHoverCopy(c, button, i+1)
+		}
+		if who := line.avatar; who != nil {
+			a.drawAvatar(b.x+hoverPadX, y+step/2, step, who.name, who.email, c.commitID)
+		}
 		if len(line.cells) == 0 {
 			continue
 		}
@@ -269,7 +310,10 @@ func (a *app) drawHoverLines(c *hoverCard) {
 			} else if cell.style&lspbridge.InlineCode != 0 {
 				a.fill(x, y+2, cell.width, step-4, a.teal.opacity(22))
 			}
-			f := a.hoverFace(cell.style)
+			f := line.face
+			if f == nil {
+				f = a.hoverFace(cell.style)
+			}
 			s := c.text[at:cell.end]
 			a.label(f, x, baseline, s, color)
 			if cell.style&lspbridge.Strong != 0 {
@@ -284,12 +328,12 @@ func (a *app) drawHoverLines(c *hoverCard) {
 			at, x = cell.end, x+cell.width
 		}
 	}
-	a.shiftY = scrollShift{}
+	a.shiftY = parent
 	a.full()
 	if track.w > 0 {
 		// Snap the visible arrow tips to the same pixels as the code background.
 		tip := (a.scrollArrowSize() + a.thumbWidth()%2) / 2
 		active := a.drag == "hoverScroll" || track.has(a.mx, a.my)
-		a.drawScrollbarAt(s.withTrack(track), track.x+track.w, active, a.px(s.top())+tip, a.px(s.top()+s.height)-tip)
+		a.drawScrollbarAt(s.withTrack(track), track.x+track.w, active, a.drawY(s.top())+tip, a.drawY(s.top()+s.height)-tip)
 	}
 }

@@ -340,6 +340,9 @@ func (a *app) mouse(e event) {
 			}
 		}
 	}
+	if a.commitHint != nil && a.commitHintMouse(e) {
+		return
+	}
 	if a.lsp != nil && a.hoverMouse(e) {
 		return
 	}

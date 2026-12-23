@@ -254,8 +254,12 @@ func (a *app) drawButtons() {
 }
 
 func (a *app) drawButtonHint() {
+	if h := a.commitHint; h != nil {
+		a.drawCommitHint(h)
+		return
+	}
 	label, shortcut := "", ""
-	var commit *historyCommit
+	commit := -1
 	button := a.strip.buttons[a.saveHover]
 	y := a.barHeight() + 4
 	wrap := a.status.wrap
@@ -334,8 +338,8 @@ func (a *app) drawButtonHint() {
 		label = a.fitName(&a.small, label, a.w-36)
 	case a.history != nil && a.focused && !a.popupOpen() && a.dialog == "" && a.drag == "":
 		if i := a.historyAt(a.mx, a.my); i >= 0 {
-			commit = &a.history.rows[i]
-			label = commit.id
+			commit = i
+			label = a.history.rows[i].id
 		}
 	}
 	// Arm one repaint on entry. Moving within a button keeps its deadline.
@@ -348,8 +352,8 @@ func (a *app) drawButtonHint() {
 	if label == "" || !a.buttonHintAt.IsZero() {
 		return
 	}
-	if commit != nil {
-		a.historyHint(commit)
+	if commit >= 0 {
+		a.showCommitHint(commit)
 		return
 	}
 	shortcut = profileShortcut(a.prefs.KeyboardMode, shortcut)

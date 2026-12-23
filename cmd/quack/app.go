@@ -70,6 +70,7 @@ type app struct {
 	symbolHeld                 bool
 	linkedSymbol               cursor
 	saveHover                  barButton
+	commitHint                 *commitHint
 	buttonHint                 string
 	buttonHintAt               time.Time
 	dialogPressed, closeFocus  dialogPart
@@ -939,6 +940,9 @@ func (a *app) tick() {
 	if a.prefs.EnableLSP {
 		a.tickDiagnostics(now)
 	}
+	if a.commitHint != nil {
+		a.tickCommitHint(now)
+	}
 	if a.lsp != nil {
 		a.tickHover(now)
 		if a.lsp.semantic != nil {
@@ -1012,6 +1016,9 @@ func (a *app) wait() int {
 	}
 	if a.wrapWork != nil || a.scrolling() || !a.tabRow.last.IsZero() {
 		return 1
+	}
+	if h := a.commitHint; h != nil && (!h.leave.IsZero() || !h.copiedUntil.IsZero()) {
+		return 16
 	}
 	if a.lsp != nil {
 		if a.lsp.hover.busy() {

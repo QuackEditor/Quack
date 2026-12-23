@@ -282,6 +282,7 @@ func streamHistory(ctx context.Context, root, head string, next <-chan struct{},
 }
 
 func (a *app) closeHistory() {
+	a.dismissCommitHint()
 	if h := a.history; h != nil {
 		if a.horizontal.pos == &h.col {
 			a.horizontal = wheelMotion{}

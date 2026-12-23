@@ -332,7 +332,9 @@ func (a *app) drawHistory(s scrollList) {
 		a.clip.w = track.x
 	}
 	hover := -1
-	if a.sidebarHover() {
+	if a.commitHint != nil {
+		hover = a.commitHint.index
+	} else if a.sidebarHover() {
 		hover = a.historyAt(a.mx, a.my)
 	}
 	if len(h.rows) == 0 {
@@ -442,31 +444,4 @@ func (a *app) historySubject(x, y int, subject string) {
 		}
 	}
 	a.note(x, y, subject, a.fg)
-}
-
-func (a *app) historyHint(c *historyCommit) {
-	author := authorLabel(c.author, c.email)
-	info := c.id
-	if c.file != nil {
-		info = c.file.path + "  ·  " + info
-	}
-	if len(c.refs) > 0 {
-		var names []string
-		for _, ref := range c.refs {
-			names = append(names, ref.name)
-		}
-		info = strings.Join(names, ", ") + "  ·  " + info
-	}
-	w := min(a.w-16, max(a.width(&a.ui, c.subject), a.width(&a.small, info), a.width(&a.small, author))+24)
-	x := min(a.Width+5, a.w-w-8)
-	// Snap the whole panel once. Rounding each moving baseline separately
-	// changes the gaps between lines at fractional display scales.
-	top := clamp(a.px(a.my)+a.myOffsetPx-a.px(37), a.px(8), a.px(a.h-85))
-	prev := a.shiftY
-	a.shiftY = scrollShift{physical: -top}
-	a.panel(box{x, 0, w, 76}, 7)
-	a.text(x+12, 22, a.fitName(&a.ui, c.subject, w-24), a.fg)
-	a.note(x+12, 43, a.fitName(&a.small, author, w-24), a.fg)
-	a.note(x+12, 62, a.fitName(&a.small, info, w-24), a.dim)
-	a.shiftY = prev
 }

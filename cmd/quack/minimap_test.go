@@ -77,6 +77,11 @@ func TestMinimapTextAndEdits(t *testing.T) {
 	d := a.doc()
 	d.root = tiny("func x() {\n\treturn 10\n}\n")
 	d.indent.Size = 4
+	plain := a.mapKey(d).raster(context.Background(), 0, 1, nil)
+	if !bytes.Equal(plain[:3], []byte{byte(a.fg >> 16), byte(a.fg >> 8), byte(a.fg)}) {
+		t.Fatal("highlighted a keyword in an extensionless file")
+	}
+	a.current().Name = "main.go"
 	k := a.mapKey(d)
 	pixels := k.raster(context.Background(), 0, k.count, nil)
 	row := pixels[mapStride : 2*mapStride]

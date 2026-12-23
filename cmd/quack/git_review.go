@@ -294,6 +294,7 @@ func (a *app) drawReview() {
 	if r.wrap != nil {
 		shift = scrollShift{}
 	}
+	kind := syntaxFor(r.item.name)
 	for row := s.index(s.header - 1); row < s.count; row++ {
 		y := s.origin() + row*s.stride
 		i, sub := r.source(row)
@@ -334,7 +335,7 @@ func (a *app) drawReview() {
 		}
 		a.clip.x, a.clip.w = left, a.w-left-scrollW
 		a.shiftX = shift
-		a.codeText([]byte(line.text), left-shift.logical, left, y+(a.lh+a.Font)/2-2, 4, syntax{}, true)
+		a.codeText([]byte(line.text), left-shift.logical, left, y+(a.lh+a.Font)/2-2, 4, syntax{kind: kind}, true)
 		a.shiftX = scrollShift{}
 		a.clip.x, a.clip.w = x, w
 	}

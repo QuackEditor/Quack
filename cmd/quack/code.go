@@ -432,7 +432,7 @@ func (a *app) styledCodeText(b []byte, x, x0, baseline, size int, state syntax, 
 	}
 	for len(b) > 0 && (x < right || state.kind != plainCode || state.fence != 0) {
 		n, color := state.next(a.palette, b, lineStart)
-		if colors != nil {
+		if colors != nil && state.kind != plainCode {
 			at := end - len(b)
 			for span < len(colors.spans) && colors.spans[span].Start < at {
 				span++

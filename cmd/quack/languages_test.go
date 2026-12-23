@@ -271,6 +271,13 @@ func TestLanguageDetection(t *testing.T) {
 	}
 }
 
+func TestPlainTextHighlighting(t *testing.T) {
+	const line = `func Hello() { return "123" + 42 } // comment`
+	for _, name := range []string{"README", ".unknown", "notes.unknown", "notes.txt"} {
+		checkTokens(t, name, line+"\n# heading", map[string]ink{line: themes[0].fg, "# heading": themes[0].fg})
+	}
+}
+
 func TestLiteralQuotesInProse(t *testing.T) {
 	for _, path := range []string{"README.md", "notes.markdown", "article.mdx", "notes.txt", "log.unknown", "README"} {
 		t.Run(path, func(t *testing.T) {

@@ -670,7 +670,7 @@ Scripts without a recognized extension can use a shebang such as `#!/usr/bin/env
 
 HTML and SVG support embedded CSS and JavaScript. Markdown highlights headings, lists, emphasis, links and code. Give a fenced block a language tag such as `rust`, `go`, `python`, `cpp`, `c#`, `swift` or `tsx` to highlight the code inside.
 
-Highlighting is approximate. Quack looks back at most 8 KiB for context, so a jump into a long comment or code block can miss its opening marker. Lines over 1 KiB are highlighted near the visible columns only. Unknown file types keep general code highlighting.
+Highlighting is approximate. Quack looks back at most 8 KiB for context, so a jump into a long comment or code block can miss its opening marker. Lines over 1 KiB are highlighted near the visible columns only. If Quack can't identify a language by filename, extension or shebang, it displays the file as plain text without syntax highlighting.
 
 ## Drafts and recovery
 

@@ -71,7 +71,11 @@ func (a *app) wrappedDrawCodePane(list scrollList, d *document, edge, right int)
 					a.lineNumberAt(x0, num, baseline, color, false)
 				}
 			}
-			a.codeText(s.t.read(s.from, s.to), x, x, baseline, s.size, syntax{}, s.sub == 0)
+			rowKind := kind
+			if p != nil {
+				rowKind, _ = p.draft.languageFor(p.rightPath)
+			}
+			a.codeText(s.t.read(s.from, s.to), x, x, baseline, s.size, syntax{kind: rowKind}, s.sub == 0)
 			continue
 		}
 		line := s.line

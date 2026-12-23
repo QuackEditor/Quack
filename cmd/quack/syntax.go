@@ -154,7 +154,10 @@ func (s *syntax) next(p *palette, b []byte, first bool) (int, ink) {
 	case jsCode, tsCode, jsxCode, tsxCode:
 		return s.js.next(p, b, s.kind)
 	case plainCode:
-		return p.token(b)
+		if s.fence != 0 {
+			return p.token(b)
+		}
+		return len(b), p.fg
 	}
 	want := s.lex.want
 	n, color := s.lex.next(p, b, s.kind, first)

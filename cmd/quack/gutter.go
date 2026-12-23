@@ -212,7 +212,8 @@ func (a *app) hunkRow(row, y, baseline int, horizontal scrollShift) {
 		// Only use each row's own indentation here.
 		a.drawGuides(x0-horizontal.logical, y, size, t.lineIndent(left, from, size, b))
 	}
-	a.codeText(b, x0+start-horizontal.logical, x0, baseline, size, syntax{}, from == left)
+	kind, _ := a.doc().languageFor(a.activeName())
+	a.codeText(b, x0+start-horizontal.logical, x0, baseline, size, syntax{kind: kind}, from == left)
 	a.shiftX = scrollShift{}
 	a.clip = clip
 }

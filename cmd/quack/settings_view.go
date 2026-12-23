@@ -324,7 +324,7 @@ func (a *app) preview(b box) {
 		if a.prefs.IndentGuides {
 			a.drawGuides(x, y, 4, indentDepth([]byte(line), 4))
 		}
-		a.codeText([]byte(line), x, x, baseline, 4, syntax{}, true)
+		a.codeText([]byte(line), x, x, baseline, 4, syntax{kind: jsCode}, true)
 	}
 	a.clip = old
 }

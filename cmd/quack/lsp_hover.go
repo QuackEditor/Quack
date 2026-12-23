@@ -61,6 +61,13 @@ func (a *app) hoverDrag() bool {
 	return a.drag == "hoverSelect" || a.drag == "hoverScroll"
 }
 
+// Selecting in a hover card copies on release. Don't let a habitual copy
+// shortcut close the card and replace its text with the editor's line.
+func (a *app) keepHover() bool {
+	c := a.activeHoverCard()
+	return c != nil && (a.hoverDrag() || c.copied != 0)
+}
+
 func (a *app) dismissHover() {
 	if a.lsp == nil {
 		return
@@ -189,7 +196,7 @@ func (a *app) canHover() bool {
 	if a.lsp != nil && a.lsp.hover.card != nil {
 		row = &a.lsp.hover.card.row
 	}
-	return a.commitHint == nil && a.focused && !a.symbolHeld && (a.drag == "" || a.hoverDrag()) && a.settings == nil && a.dialog == "" && !a.popupOpen() &&
+	return a.commitHint == nil && a.focused && (!a.symbolHeld || a.keepHover()) && (a.drag == "" || a.hoverDrag()) && a.settings == nil && a.dialog == "" && !a.popupOpen() &&
 		a.scanning == nil && !a.movingExcept(row) && a.lspAvailable() && a.doc().root.len() <= lspbridge.MaxDocument
 }
 

@@ -18,7 +18,7 @@ func (a *app) setSymbolModifier(e event) {
 		return
 	}
 	a.symbolHeld = held
-	if held && !a.hoverDrag() {
+	if held && !a.keepHover() {
 		a.dismissHover()
 	}
 	a.refreshSymbolLink()
@@ -45,6 +45,9 @@ func (a *app) refreshSymbolLink() {
 func (a *app) symbolLinkAt(x, y int) cursor {
 	if a.drag != "" || a.tabRow.drag != nil || a.settings != nil || a.welcome != nil || a.dialog != "" ||
 		a.popupOpen() || a.syncUI.editor != nil || a.editorRegion(x, y) != editorText {
+		return cursor{}
+	}
+	if c := a.activeHoverCard(); c != nil && c.panel.has(x, y) {
 		return cursor{}
 	}
 	d := a.doc()

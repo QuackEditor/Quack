@@ -68,7 +68,11 @@ func (a *app) settingsView() {
 		{semanticHighlighting, "Semantic Highlighting", a.prefs.SemanticHighlighting},
 	}
 	toggleRows := (len(toggles) + columns - 1) / columns
-	s.height = 48 + 344 + 58 + previewH + toggleRows*44 + 96 + 52 + 68
+	avatarH := 68
+	if w < 580 {
+		avatarH += 30
+	}
+	s.height = avatarH + 48 + 344 + 58 + previewH + toggleRows*44 + 96 + 52 + 68
 	if a.cadence.discrete {
 		s.height += 68
 	} else if s.focus >= powerSlider && s.focus <= powerUp {
@@ -151,6 +155,25 @@ func (a *app) settingsView() {
 	minutes := a.prefs.FetchMinutes
 	a.stepper(box{x + w - 136, widthY, 136, 38}, fetchLess, "", strconv.Itoa(minutes)+" min", minutes > 1, minutes < 120)
 	widthY += 48
+	a.text(x, widthY+24, "Git avatars", a.fg)
+	buttonY := widthY + avatarH - 68
+	avatarW := min(170, (w-2*gap)/3)
+	if buttonY == widthY {
+		avatarW = min(170, (w-110-2*gap)/3)
+	}
+	for i, mode := range avatarModes {
+		b := box{x + w - 3*avatarW - 2*gap + i*(avatarW+gap), buttonY, avatarW, 38}
+		id := firstAvatar + setting(i)
+		bg, fg := a.buttonBase(a.control(id, b)), a.fg
+		if mode == a.prefs.GitAvatars {
+			bg, fg = a.blue, a.bg
+		}
+		a.buttonFace(b, 7, bg, s.pressed == id)
+		label := a.fitName(&a.ui, mode, b.w-8)
+		a.text(b.x+(b.w-a.width(&a.ui, label))/2, b.y+24, label, fg)
+	}
+	a.note(x, buttonY+56, a.fitName(&a.small, "Remote avatars use GitHub and send email hashes to Gravatar.", w), a.dim)
+	widthY += avatarH
 	a.text(x, widthY+24, "Minimap width", a.fg)
 	mw := a.prefs.MinimapWidth
 	a.stepper(box{x + w - 136, widthY, 136, 38}, mapNarrower, "", strconv.Itoa(mw)+" px", mw > minMapWidth, mw < maxMapWidth)

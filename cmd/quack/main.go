@@ -152,6 +152,7 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 	defer s.close()
 	defer a.git.stop()
 	defer a.blame.stop()
+	defer a.avatars.stop()
 	defer a.closeHistory()
 	defer a.closeReview()
 	defer a.changes.stop()

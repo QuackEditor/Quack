@@ -544,6 +544,8 @@ func (a *app) replayFrame() {
 func (a *app) render() {
 	a.bindEditor()
 	a.hasCaret, a.splitFrame = false, false
+	a.authorHint = ""
+	a.avatars.frame++
 	a.inputArea = box{}
 	a.win.layoutTitleBar(a.barHeight())
 	a.w, a.h = a.win.size()

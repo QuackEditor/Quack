@@ -23,13 +23,13 @@ type historyPaths struct{ through, joins uint32 }
 
 type historyCommit struct {
 	historyPaths
-	extra               []historyPaths
-	id, subject, author string
-	file                *fileVersion
-	when                int64
-	refs                []historyRef
-	lane                int
-	parents             []int
+	extra                      []historyPaths
+	id, subject, author, email string
+	file                       *fileVersion
+	when                       int64
+	refs                       []historyRef
+	lane                       int
+	parents                    []int
 }
 
 func (c *historyCommit) paths(word int) historyPaths {
@@ -195,7 +195,7 @@ func streamHistory(ctx context.Context, root, head string, next <-chan struct{},
 	slices.Sort(tips)
 	revisions := strings.Join(tips, "\n") + "\n"
 	q := parseHistoryQuery(query)
-	format := "--format=%H%x00%P%x00%ct%x00%an%x00%s"
+	format := "--format=%H%x00%P%x00%ct%x00%an%x00%ae%x00%s"
 	if query != "" {
 		format += "%x00%B"
 	}
@@ -217,7 +217,7 @@ func streamHistory(ctx context.Context, root, head string, next <-chan struct{},
 	r := bufio.NewReader(out)
 	var graph historyGraph
 	for ctx.Err() == nil {
-		var fields [5]string
+		var fields [6]string
 		for i := range fields {
 			var s string
 			s, err = r.ReadString(0)
@@ -236,7 +236,7 @@ func streamHistory(ctx context.Context, root, head string, next <-chan struct{},
 			err = fmt.Errorf("Invalid Git history record")
 			break
 		}
-		c := historyCommit{id: fields[0], author: fields[3], subject: fields[4], refs: refs[fields[0]]}
+		c := historyCommit{id: fields[0], author: fields[3], email: fields[4], subject: fields[5], refs: refs[fields[0]]}
 		c.when, _ = strconv.ParseInt(fields[2], 10, 64)
 		if query != "" {
 			message, e := r.ReadString(0)

@@ -77,6 +77,8 @@ type app struct {
 	status                     statusBar
 	git                        gitTracker
 	blame                      blameTracker
+	avatars                    avatarStore
+	authorHint                 string
 	gitView                    *gitView
 	history                    *gitHistory
 	revision                   *revisionPreview
@@ -919,6 +921,7 @@ func (a *app) tick() {
 	a.pollGit(now)
 	a.pollSync(now)
 	a.pollHistory()
+	a.pollAvatars()
 	a.pollReview()
 	a.pollDiff(now)
 	a.animateScroll(now)
@@ -1021,7 +1024,7 @@ func (a *app) wait() int {
 			return 12
 		}
 	}
-	if a.syncUI.busy != nil || a.blame.pending != nil || !a.blame.due.IsZero() || a.revision.busy() || a.history.busy() || a.gitJob != nil || a.review != nil && a.review.loading != nil || a.git.result != nil || a.changes.result != nil || !a.changes.due.IsZero() || !a.minimap.due.IsZero() {
+	if a.avatars.pending > 0 || a.syncUI.busy != nil || a.blame.pending != nil || !a.blame.due.IsZero() || a.revision.busy() || a.history.busy() || a.gitJob != nil || a.review != nil && a.review.loading != nil || a.git.result != nil || a.changes.result != nil || !a.changes.due.IsZero() || !a.minimap.due.IsZero() {
 		return 32
 	}
 	if !a.checkpoint.IsZero() || a.notice != "" {

@@ -58,7 +58,7 @@ func TestFileHistoryMenuAndRenames(t *testing.T) {
 	a.chooseTreeAction(2)
 	waitHistory(t, a)
 	h := a.history
-	if h.file != name || h.total != 2 || h.rows[1].file.path != "old.go" || h.rows[0].file.path != "nested/second.go" {
+	if h.file != name || h.total != 2 || h.rows[0].email != "test@example.com" || h.rows[1].file.path != "old.go" || h.rows[0].file.path != "nested/second.go" {
 		t.Fatalf("%+v", h)
 	}
 	// Selecting the hash in file mode cannot check out a commit.

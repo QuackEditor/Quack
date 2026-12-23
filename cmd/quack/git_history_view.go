@@ -88,15 +88,22 @@ type historyLabel struct {
 }
 
 type historyLayout struct {
-	hash, subject int
-	labels        [2]historyLabel
-	more          historyLabel
+	avatar, hash, subject int
+	labels                [2]historyLabel
+	more                  historyLabel
 }
 
 // Share label geometry between painting and hit testing. Overflow goes
 // through the same branch picker as the rest of a shared commit row.
 func (a *app) historyLayout(c *historyCommit) historyLayout {
 	l := historyLayout{hash: historyGraphX + a.historyColumns()*historyStride}
+	if a.prefs.GitAvatars != avatarOff {
+		l.avatar = 7
+		if a.Width >= 215 {
+			l.avatar = l.hash
+			l.hash += avatarSize + 5
+		}
+	}
 	x := l.hash + 61
 	end := a.Width - scrollW - 3
 	n := len(c.refs)
@@ -115,7 +122,11 @@ func (a *app) historyLayout(c *historyCommit) historyLayout {
 		if space < 24 {
 			break
 		}
-		name := a.fitName(&a.small, ref.name, min(124, max(24, space-30))-8)
+		available := min(124, max(24, space-30))
+		if l.avatar != 0 && space < 96 {
+			available = space - 4
+		}
+		name := a.fitName(&a.small, ref.name, available-8)
 		w := a.width(&a.small, name) + 8
 		l.labels[i] = historyLabel{x, w, name}
 		x += w + 4
@@ -363,9 +374,14 @@ func (a *app) drawHistory(s scrollList) {
 			a.fill(0, y, 2, s.stride, a.blue)
 		}
 		mid := y + s.stride/2
-		age := historyAge(now - c.when)
-		a.note(max(5, historyGraphX-10-a.width(&a.small, age)), mid+4, age, a.dim)
 		l := a.historyLayout(c)
+		if l.avatar == 0 || l.avatar >= historyGraphX {
+			age := historyAge(now - c.when)
+			a.note(max(5, historyGraphX-10-a.width(&a.small, age)), mid+4, age, a.dim)
+		}
+		if l.avatar != 0 {
+			a.drawAvatar(l.avatar, mid, s.stride, c.author, c.email, c.id)
+		}
 		tint := a.laneColor(c.lane)
 		a.note(l.hash, mid+4, c.id[:7], tint)
 		for j, b := range l.labels {
@@ -429,7 +445,8 @@ func (a *app) historySubject(x, y int, subject string) {
 }
 
 func (a *app) historyHint(c *historyCommit) {
-	info := c.id + "  ·  " + c.author
+	author := authorLabel(c.author, c.email)
+	info := c.id
 	if c.file != nil {
 		info = c.file.path + "  ·  " + info
 	}
@@ -440,9 +457,10 @@ func (a *app) historyHint(c *historyCommit) {
 		}
 		info = strings.Join(names, ", ") + "  ·  " + info
 	}
-	w := min(a.w-16, max(a.width(&a.ui, c.subject), a.width(&a.small, info))+24)
-	x, y := min(a.Width+5, a.w-w-8), clamp(a.my-27, 8, a.h-65)
-	a.panel(box{x, y, w, 56}, 7)
+	w := min(a.w-16, max(a.width(&a.ui, c.subject), a.width(&a.small, info), a.width(&a.small, author))+24)
+	x, y := min(a.Width+5, a.w-w-8), clamp(a.my-37, 8, a.h-85)
+	a.panel(box{x, y, w, 76}, 7)
 	a.text(x+12, y+22, a.fitName(&a.ui, c.subject, w-24), a.fg)
-	a.note(x+12, y+42, a.fitName(&a.small, info, w-24), a.dim)
+	a.note(x+12, y+43, a.fitName(&a.small, author, w-24), a.fg)
+	a.note(x+12, y+62, a.fitName(&a.small, info, w-24), a.dim)
 }

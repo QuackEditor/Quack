@@ -473,7 +473,7 @@ Click **Tabs** or **Spaces** to select what Tab inserts and choose a width of 1�
 
 ## Browse Git history
 
-Click the branch name in the status bar to replace the file tree with a graph of local branches and remote branches already known to Git. The graph and search results show recent commits across branches first, keeping each parent below its children. The header counts each commit in the graph once, including rows that load as you scroll. The ring marks the current commit. Ages use short units such as **2h**, **2d** and **3w**. Hover over a row to see its subject, author and full commit ID.
+Click the branch name in the status bar to replace the file tree with a graph of local branches and remote branches already known to Git. The graph and search results show recent commits across branches first, keeping each parent below its children. The header counts each commit in the graph once, including rows that load as you scroll. The ring marks the current commit. Ages use short units such as **2h**, **2d** and **3w**. Hover over a row to see its subject, author, email and full commit ID.
 
 When the paths are wider than the sidebar, drag the bottom scrollbar, swipe sideways or use **Shift+wheel**. Only the graph moves. The range beside the scrollbar shows the visible columns, with **+** if later pages could add more. With the graph focused, **←** and **→** pan one column at a time. **↑** and **↓** bring the selected commit's dot into view.
 
@@ -482,6 +482,16 @@ Click a commit message, hash or branch label to **inspect** the commit. **Enter*
 - Use **↑** and **↓** to preview a changed file, then **Enter** to focus its diff. **F7** moves to the next change and **F8** to the next file in this comparison. Add **Shift** to go backwards.
 - Both panes are read-only. The left shows the parent and the right shows the selected commit. The first commit has an empty left pane. For a merge, use **Parent 1** above the message to choose another parent.
 - Press **Esc** or click **‹ Back** to return to the same graph row or search result.
+
+### Author avatars
+
+**Settings → Git avatars** controls the graph, search results, file history, commit details and blame. Hover over an author to see the name and email recorded in Git.
+
+- **Local initials only** is the default. Quack draws initials in a consistent color without contacting an avatar service.
+- **Disabled** hides avatars and makes no avatar requests.
+- **Remote avatars** shows initials while Quack looks up visible authors. GitHub noreply addresses provide an account ID or username. For GitHub repositories, Quack can also send the repository name and commit ID to the [GitHub commits API](https://docs.github.com/en/rest/commits/commits#get-a-commit). It uses an existing GitHub token, GitHub CLI login or noninteractive Git credential when available. If GitHub has no image, Quack sends a [SHA-256 hash of the normalized email](https://docs.gravatar.com/rest/hash/) to Gravatar.
+
+Remote mode stores image URLs and thumbnails in `quack/git-avatars` under the operating system's cache directory. Cached pictures work offline. Quack refreshes them after seven days and remembers missing pictures for six hours. Temporary errors get a shorter retry interval. Switching to either local mode cancels pending requests and leaves the disk cache in place.
 
 ### Search history
 

@@ -41,6 +41,7 @@ const (
 	fetchMore
 	firstTheme
 	firstKeyboard setting = 50
+	firstAvatar   setting = 60
 	firstFont     setting = 100
 )
 
@@ -148,6 +149,8 @@ func (a *app) changeSetting(id setting) {
 		return
 	case id >= firstFont:
 		p.FontFile = s.fonts[id-firstFont].path
+	case id >= firstAvatar:
+		p.GitAvatars = avatarModes[id-firstAvatar]
 	case id >= firstKeyboard:
 		p.KeyboardMode = keyboardModes[id-firstKeyboard]
 	case id >= firstTheme:

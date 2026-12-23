@@ -5,18 +5,20 @@ package main
 
 extern void redrawMacWindow(uintptr_t handle, SDL_WindowID id, bool live);
 
-static bool SDLCALL macExpose(void *data, SDL_Event *event) {
-    if (event->type == SDL_EVENT_WINDOW_EXPOSED && SDL_IsMainThread()) {
-        redrawMacWindow((uintptr_t)data, event->window.windowID, event->window.data1 != 0);
+static bool SDLCALL macRedraw(void *data, SDL_Event *event) {
+    bool expose = event->type == SDL_EVENT_WINDOW_EXPOSED;
+    if ((expose || event->type == SDL_EVENT_WINDOW_FOCUS_LOST ||
+         event->type == SDL_EVENT_WINDOW_FOCUS_GAINED) && SDL_IsMainThread()) {
+        redrawMacWindow((uintptr_t)data, event->window.windowID, expose && event->window.data1 != 0);
     }
     return true;
 }
 
-static bool watchExpose(uintptr_t handle) {
-    return SDL_AddEventWatch(macExpose, (void *)handle);
+static bool watchMacRedraw(uintptr_t handle) {
+    return SDL_AddEventWatch(macRedraw, (void *)handle);
 }
-static void unwatchExpose(uintptr_t handle) {
-    SDL_RemoveEventWatch(macExpose, (void *)handle);
+static void unwatchMacRedraw(uintptr_t handle) {
+    SDL_RemoveEventWatch(macRedraw, (void *)handle);
 }
 */
 import "C"
@@ -26,12 +28,12 @@ import "runtime/cgo"
 // Each project gets its own app, even though it reuses the welcome window.
 func (a *app) watchRedraw() func() {
 	h := cgo.NewHandle(a)
-	if !C.watchExpose(C.uintptr_t(h)) {
+	if !C.watchMacRedraw(C.uintptr_t(h)) {
 		h.Delete()
 		return func() {}
 	}
 	return func() {
-		C.unwatchExpose(C.uintptr_t(h))
+		C.unwatchMacRedraw(C.uintptr_t(h))
 		h.Delete()
 	}
 }
@@ -47,6 +49,9 @@ func redrawMacWindow(handle C.uintptr_t, id C.SDL_WindowID, live C.bool) {
 	if !w.inEventWait || id != C.SDL_GetWindowID(w.handle) || C.SDL_GL_GetCurrentContext() != w.context {
 		return
 	}
+	if C.SDL_GetWindowFlags(w.handle)&(C.SDL_WINDOW_HIDDEN|C.SDL_WINDOW_MINIMIZED) != 0 {
+		return
+	}
 	w.inEventWait = false
 	defer func() { w.inEventWait = true }()
 
@@ -58,8 +63,9 @@ func redrawMacWindow(handle C.uintptr_t, id C.SDL_WindowID, live C.bool) {
 		w.titleHeight = 0
 		a.render()
 	} else if !live {
-		// Restore the last frame on exposure before refocus checks disk.
-		// Ignore unchanged ticks of SDL's move/resize timer.
+		// Either key-window transition can arrive without an expose.
+		// Restore the frame before the queued focus event checks disk.
+		// Unchanged ticks of SDL's move/resize timer need no swap.
 		if a.splitFrame {
 			a.render()
 		} else {

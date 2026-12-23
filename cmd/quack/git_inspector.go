@@ -355,6 +355,8 @@ func (a *app) drawInspector(v *commitInspector, s scrollList) {
 	}
 	a.clip = box{0, s.top(), a.Width - 1, s.height}
 	track := a.sidebarTrack(s)
+	hover := a.sidebarHover()
+	onTrack := hover && track.has(a.mx, a.my)
 	if track.w > 0 {
 		a.clip.w = track.x
 	}
@@ -384,7 +386,7 @@ func (a *app) drawInspector(v *commitInspector, s scrollList) {
 			if v.selected == n {
 				a.fill(0, y, a.Width-1, s.stride, a.active)
 				a.fill(0, y, 2, s.stride, a.blue)
-			} else if a.mx < a.Width && a.my >= y && a.my < y+s.stride {
+			} else if hover && !onTrack && a.my >= y && a.my < y+s.stride {
 				a.fill(0, y, a.Width-1, s.stride, a.hover)
 			}
 			a.note(10, mid+4, file.kind.badge(), a.gitColor(file.kind))
@@ -396,7 +398,7 @@ func (a *app) drawInspector(v *commitInspector, s scrollList) {
 	}
 	a.shiftY = scrollShift{}
 	a.clip.w = a.Width - 1
-	a.drawScrollbar(s, a.Width, a.drag == "sideScroll" || track.has(a.mx, a.my))
+	a.drawScrollbar(s, a.Width, a.drag == "sideScroll" || onTrack)
 	a.full()
 }
 

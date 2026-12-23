@@ -207,6 +207,12 @@ func (a *app) treeColors(e entry, kind gitKind) (label, marker ink) {
 	return a.fg, marker
 }
 
+// A picker owns the pointer over the entire sidebar, including scrollbars
+// and the file list inside a Git commit.
+func (a *app) sidebarHover() bool {
+	return a.mx >= 0 && a.mx < a.Width-splitGrab && a.drag == "" && !a.popupOpen() && !a.confirming()
+}
+
 func (a *app) drawSidebarPane(p sidebarPane) {
 	s := p.scrollList
 	topBar := s.top()
@@ -215,8 +221,9 @@ func (a *app) drawSidebarPane(p sidebarPane) {
 		a.revealRow(s, a.naming.row, 0)
 	}
 	track := a.sidebarTrack(s)
-	onTrack := track.has(a.mx, a.my)
-	onRows := !a.popupOpen() && a.drag == "" && !a.confirming() && a.mx >= 0 && a.mx < a.Width-splitGrab && !onTrack
+	hover := a.sidebarHover()
+	onTrack := hover && track.has(a.mx, a.my)
+	onRows := hover && !onTrack
 	if p.first > 0 {
 		a.drawGitHeader(p, onRows)
 	}

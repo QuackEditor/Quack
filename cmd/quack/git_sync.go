@@ -286,7 +286,7 @@ func (a *app) syncBar(x, y int, click bool) bool {
 			return
 		}
 		fg := a.blue
-		if b.has(a.mx, a.my) {
+		if a.sidebarHover() && b.has(a.mx, a.my) {
 			a.fill(b.x, b.y, b.w, b.h, a.border)
 			fg = a.fg
 		}

@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -41,6 +42,36 @@ func TestCtrlDeleteWhitespace(t *testing.T) {
 			press(a, "Z", ctrl)
 			checkText(t, a, tc.first)
 		})
+	}
+}
+
+func TestPaletteCapturesSidebarHover(t *testing.T) {
+	a := scrollApp()
+	a.h = 560
+	prepareStatusPainter(a)
+	a.files = a.small
+	a.scrollCap = box{w: 5, h: 5}
+	a.icons[iconScrollUp], a.icons[iconScrollDown] = a.icons[iconDown], a.icons[iconDown]
+	p, _ := a.sidebarPanes()
+	draw := func() []quad {
+		a.list = a.list[:0]
+		a.drawSidebarPane(p)
+		return a.list
+	}
+	a.mx, a.my = -1, -1
+	idle := slices.Clone(draw())
+	for _, x := range []int{a.Width - 40, a.Width - scrollCenterInset} {
+		a.openCommands()
+		l := a.commandLayout()
+		y := l.list.y + commandHeight + 1
+		a.mouse(event{kind: evMouse, x: x, y: y})
+		if a.picker.selected != 1 || !slices.Equal(idle, draw()) {
+			t.Fatalf("palette did not capture hover at (%d, %d)", x, y)
+		}
+		a.finishCommands(false)
+		if slices.Equal(idle, draw()) {
+			t.Fatalf("sidebar hover missing after dismissal at (%d, %d)", x, y)
+		}
 	}
 }
 

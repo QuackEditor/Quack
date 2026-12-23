@@ -280,7 +280,7 @@ func (a *app) drawHistory(s scrollList) {
 		a.clip.w = track.x
 	}
 	hover := -1
-	if a.drag == "" && !a.popupOpen() && !a.confirming() {
+	if a.sidebarHover() {
 		hover = a.historyAt(a.mx, a.my)
 	}
 	if len(h.rows) == 0 {
@@ -350,7 +350,7 @@ func (a *app) drawHistory(s scrollList) {
 	}
 	a.shiftY = scrollShift{}
 	a.clip.w = a.Width - 1
-	a.drawScrollbar(s, a.Width, a.drag == "sideScroll" || track.has(a.mx, a.my))
+	a.drawScrollbar(s, a.Width, a.drag == "sideScroll" || a.sidebarHover() && track.has(a.mx, a.my))
 	a.full()
 }
 

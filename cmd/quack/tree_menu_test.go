@@ -41,15 +41,15 @@ func clickTreeAction(t *testing.T, a *app, i int) {
 	if r.w == 0 {
 		t.Fatal("missing action", i)
 	}
-	a.mouse(event{kind: evMouse, x: r.x + 6, y: r.y + 12})
+	a.mouse(event{kind: evMouse, x: r.x + 6, y: r.y + r.h/2})
 	if a.treeMenu.selected != i {
 		t.Fatal("hovered wrong action")
 	}
-	a.mouse(event{kind: evDown, button: 1, x: r.x + 6, y: r.y + 12})
+	a.mouse(event{kind: evDown, button: 1, x: r.x + 6, y: r.y + r.h/2})
 	if a.treeMenu == nil {
 		t.Fatal("tree action ran before release")
 	}
-	a.mouse(event{kind: evUp, button: 1, x: r.x + 6, y: r.y + 12})
+	a.mouse(event{kind: evUp, button: 1, x: r.x + 6, y: r.y + r.h/2})
 	if a.treeMenu != nil || a.naming == nil || a.dialog != treeActions[i].mode {
 		t.Fatal("did not start naming", a.dialog, a.notice)
 	}
@@ -124,7 +124,7 @@ func TestTreeMenuTargetAndDismissal(t *testing.T) {
 		t.Fatal("menu affected the editor")
 	}
 	press(a, "Up", 0)
-	if a.treeMenu.selected != len(treeActions)-1 {
+	if m := a.treeMenu; m.selected != m.count()-1 || m.action(m.selected).mode != "collapseAll" {
 		t.Fatal("up did not wrap")
 	}
 	press(a, "Escape", 0)
@@ -134,8 +134,8 @@ func TestTreeMenuTargetAndDismissal(t *testing.T) {
 		t.Fatal("dismissal click opened a file")
 	}
 	a.mouse(event{kind: evDown, x: 75, y: a.contentBottom() - 2, button: 3})
-	if a.treeMenu == nil || a.treeMenu.count() != 2 {
-		t.Fatal("empty space should only offer creation")
+	if a.treeMenu == nil || a.treeMenu.count() != 3 || a.treeMenu.action(2).mode != "collapseAll" {
+		t.Fatal("empty space should offer creation and Collapse all")
 	}
 	if b := a.treeMenuLayout().panel; b.y+b.h > a.h {
 		t.Fatal("popup exceeded window", b)
@@ -162,6 +162,63 @@ func TestTreeMenuTargetAndDismissal(t *testing.T) {
 	}
 }
 
+func TestTreeCollapseAll(t *testing.T) {
+	a := previewApp(t)
+	a.h = 520
+	a.open("a.go")
+	a.typed("draft")
+	d := a.doc()
+	root, caret := d.root, d.main()
+	a.git.branch = "main"
+	sub := filepath.Join("second", "sub")
+	deep := filepath.Join(sub, "deep")
+	must(t, os.MkdirAll(filepath.Join(a.root, deep), 0700))
+	must(t, os.MkdirAll(filepath.Join(a.root, "first", "child"), 0700))
+	a.rebuild()
+	top := slices.Clone(a.entries)
+	for _, target := range []string{"", "a.go", sub} {
+		for _, name := range []string{"first", "second", sub, filepath.Join("first", "hidden", "sub")} {
+			a.Expanded[name] = true
+		}
+		a.rebuild()
+		a.treeSelect = slices.IndexFunc(a.entries, func(e entry) bool { return e.name == deep })
+		treeContext(t, a, target)
+		m := a.treeMenu
+		last := m.count() - 1
+		if m.action(last).label != "Collapse all" || !m.divider(last) {
+			t.Fatal("missing Collapse all", target)
+		}
+		switch target {
+		case "":
+			press(a, "F2", 0)
+			if a.treeMenu != m || len(a.Expanded) == 0 {
+				t.Fatal("F2 on empty space changed the tree")
+			}
+		case "a.go":
+			if m.action(2).mode != "fileHistory" {
+				t.Fatal("missing file history")
+			}
+		case sub:
+			if m.action(last-1).mode != "search" {
+				t.Fatal("missing folder search")
+			}
+		}
+		r := a.treeMenuLayout().rows[last]
+		a.mouse(event{kind: evDown, button: 1, x: r.x + 10, y: r.y + 10})
+		a.mouse(event{kind: evUp, button: 1, x: r.x + 10, y: r.y + 10})
+		if a.treeMenu != nil || len(a.Expanded) != 0 || !slices.Equal(a.entries, top) || a.treeSelect != 1 {
+			t.Fatal("did not collapse to the selected root folder", target, a.entries, a.treeSelect)
+		}
+		if a.doc() != d || d.root != root || d.main() != caret || !d.dirty() {
+			t.Fatal("collapse changed the draft", target)
+		}
+	}
+	a.openEntry(a.treeSelect)
+	if len(a.entries) != len(top)+1 || a.entries[2].name != sub {
+		t.Fatal("reopening a folder also expanded its children", a.entries)
+	}
+}
+
 func TestTreeCopyPath(t *testing.T) {
 	a := previewApp(t)
 	a.open("a.go")
@@ -185,8 +242,8 @@ func TestTreeCopyPath(t *testing.T) {
 	remote, err := parseSSH("ssh://dev@host/work")
 	must(t, err)
 	s := session{remote: remote}
-	m := treeMenu{item: entry{name: folder, dir: true}, remote: true}
-	if m.action(3).mode != "copyPath" || m.action(m.count()-1).mode != "search" ||
+	m := treeMenu{item: entry{name: folder, dir: true}, fileTree: true, remote: true}
+	if m.action(3).mode != "copyPath" || m.action(m.count()-2).mode != "search" || m.action(m.count()-1).mode != "collapseAll" ||
 		s.absolutePath(file) != "ssh://dev@host/work/sub%20dir/file%20%231.go" {
 		t.Fatal("remote tree path or menu")
 	}
@@ -297,7 +354,7 @@ func TestInlineCreationAndCancel(t *testing.T) {
 	a := previewApp(t)
 	a.open("a.go")
 	treeContext(t, a, "")
-	if a.treeMenu.count() != 2 {
+	if a.treeMenu.count() != 3 || a.treeMenu.item.name != "" {
 		t.Fatal("padding selected first file")
 	}
 	clickTreeAction(t, a, 1)
@@ -347,6 +404,7 @@ func TestDuplicateSavedFile(t *testing.T) {
 	a.typed("draft")
 	must(t, os.WriteFile(filepath.Join(a.root, "a copy.go"), nil, 0600))
 	treeContext(t, a, "a.go")
+	press(a, "Up", 0)
 	press(a, "Up", 0)
 	press(a, "Up", 0)
 	press(a, "Return", 0)

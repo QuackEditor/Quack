@@ -161,6 +161,26 @@ func (a *app) rebuild() {
 	a.paint = true
 }
 
+func (a *app) collapseTree() {
+	clear(a.Expanded)
+	// Both local and SSH listings already contain every root entry in order.
+	// Keep the selected row's top-level ancestor without another directory read.
+	top := a.entries[:0]
+	selected := -1
+	for i, e := range a.entries {
+		if e.depth == 0 {
+			top = append(top, e)
+			if i <= a.treeSelect {
+				selected = len(top) - 1
+			}
+		}
+	}
+	clear(a.entries[len(top):])
+	a.entries, a.treeSelect = top, selected
+	a.TreeRow, a.sideMotion = 0, wheelMotion{}
+	a.paint = true
+}
+
 func (a *app) listLocal(selected string) {
 	clear(a.entries)
 	a.entries = a.entries[:0]

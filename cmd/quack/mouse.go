@@ -683,10 +683,10 @@ func (a *app) mouse(e event) {
 			i += p.first
 		}
 		if e.button == 3 {
-			m := &treeMenu{x: x, y: y, selected: -1, remote: a.remote != nil}
+			m := &treeMenu{x: x, y: y, selected: -1, fileTree: a.gitView == nil, remote: a.remote != nil}
 			if y >= s.origin() && i < len(a.entries) {
 				m.item = a.entries[i]
-				m.fileHistory = a.gitView == nil && a.git.branch != "" && !m.remote && !m.item.dir && m.item.name != ""
+				m.fileHistory = m.fileTree && a.git.branch != "" && !m.remote && !m.item.dir && m.item.name != ""
 				if a.gitView != nil {
 					if m.item.name == "" || m.item.staged && m.item.dir {
 						return

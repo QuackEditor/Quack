@@ -6,6 +6,7 @@ type treeMenu struct {
 	preview      *revisionPreview
 	gitOnly      bool
 	blame        bool
+	fileTree     bool
 	fileHistory  bool
 	actions      []revisionAction
 	gitLabel     string
@@ -100,6 +101,9 @@ func (m *treeMenu) gitOffset() int {
 	return 0
 }
 func (m *treeMenu) count() int {
+	if m.fileTree {
+		return m.standardCount() + 1
+	}
 	if m.gitOnly {
 		return 1
 	}
@@ -143,6 +147,9 @@ func (m *treeMenu) standardCount() int {
 	return len(treeActions) + n
 }
 func (m *treeMenu) action(i int) treeAction {
+	if m.fileTree && i == m.standardCount() {
+		return treeAction{"collapseAll", "Collapse all", iconCollapseAll}
+	}
 	if m.actions != nil {
 		return treeAction{"revision", m.actions[i].label, iconRestore}
 	}
@@ -172,7 +179,7 @@ func (m *treeMenu) action(i int) treeAction {
 		action := editorMenuAction(i)
 		return treeAction{action.method, action.name, action.icon}
 	}
-	if m.item.dir && i == m.count()-1 {
+	if m.item.dir && i == m.standardCount()-1 {
 		return treeAction{"search", "Search in Folder", iconSearch}
 	}
 	return treeActions[i]
@@ -238,7 +245,8 @@ func (m *treeMenu) divider(i int) bool {
 	if m.doc != nil {
 		return m.blame && i == m.standardCount() || m.symbolOffset >= 0 && (i == len(clipboardActions) || i == m.standardCount()-1)
 	}
-	return i == 2 || m.action(i+m.gitOffset()).mode == "delete"
+	mode := m.action(i + m.gitOffset()).mode
+	return i == 2 || mode == "delete" || mode == "collapseAll"
 }
 
 func (a *app) drawTreeMenu() {
@@ -333,6 +341,8 @@ func (a *app) chooseTreeAction(i int) {
 		a.runCommand(command{id: openNewWindow})
 	case "copyPath":
 		a.copyEntryPath(m.item.name)
+	case "collapseAll":
+		a.collapseTree()
 	case "search":
 		a.clearSearch()
 		a.options.Folder = m.item.name
@@ -391,7 +401,7 @@ func (a *app) treeMenuKey(e event) {
 			a.chooseTreeAction(m.selected)
 		}
 	case "F2":
-		if !m.logo && m.doc == nil && m.tabs == nil && m.actions == nil {
+		if m.item.name != "" {
 			i := 2 + m.gitOffset()
 			if m.fileHistory {
 				i++

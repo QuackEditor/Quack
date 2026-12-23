@@ -140,6 +140,8 @@ Right-click a tab or empty space on the tab bar and choose **Reopen closed tab**
 
 Right-click a file or folder and choose **Copy path** to copy its absolute path or SSH URL.
 
+Right-click anywhere in the file tree and choose **Collapse all** to close every folder. When you reopen a folder, its subfolders stay collapsed.
+
 The same menu offers **New file**, **New folder**, **Rename** and **Duplicate**. New items go inside the folder you clicked or beside the file you clicked. Right-click empty space to create an item at the project root. Type the name in the tree and press Enter to confirm or Esc to cancel.
 
 **Duplicate** suggests an unused name and copies the saved contents in the background. Unsaved edits stay with the original. Folder copies include hidden files, skip `.git` and preserve symbolic links without following them.

@@ -55,6 +55,7 @@ const (
 	iconVim
 	iconEmacs
 	iconWrap
+	iconCollapseAll
 	iconCount
 )
 
@@ -91,7 +92,7 @@ func (p *painter) iconMask(id symbol) *image.Alpha {
 	pen := 1.45 * s
 	center := float64(size / 2)
 	switch id {
-	case iconBranch, iconGitDiff, iconFile, iconWrap, iconMaximize, iconMinimize, iconRestore, iconNewFile, iconNewFolder, iconFolder, iconDuplicate, iconClipboard, iconTrash, iconSave, iconSaveAll:
+	case iconBranch, iconGitDiff, iconFile, iconWrap, iconMaximize, iconMinimize, iconRestore, iconCollapseAll, iconNewFile, iconNewFolder, iconFolder, iconDuplicate, iconClipboard, iconTrash, iconSave, iconSaveAll:
 		// Align the edges of straight strokes to whole device pixels.
 		pen = math.Max(1, math.Round(1.15*s))
 		center += math.Mod(pen, 2) / 2
@@ -172,9 +173,12 @@ func (p *painter) iconMask(id symbol) *image.Alpha {
 		stroke(-5, 3, 5, 3)
 	case iconMaximize:
 		stroke(-5, -5, 5, -5, 5, 5, -5, 5, -5, -5)
-	case iconRestore:
+	case iconRestore, iconCollapseAll:
 		stroke(-6, -3, 3, -3, 3, 6, -6, 6, -6, -3)
 		stroke(-3, -3, -3, -6, 6, -6, 6, 3, 3, 3)
+		if id == iconCollapseAll {
+			stroke(-4, 1.5, 1, 1.5)
+		}
 	case iconGear:
 		cover(func(x, y float64) float64 {
 			x, y = x-center, y-center

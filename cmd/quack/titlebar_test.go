@@ -115,7 +115,7 @@ func TestProjectDuckHint(t *testing.T) {
 	duck := a.projectDuckArea()
 	a.mx, a.my = duck.x+duck.w/2, duck.y+duck.h/2
 	a.drawButtonHint()
-	if a.buttonHint != "Switch project" || a.buttonHintAt.IsZero() {
+	if a.buttonHint != "Switch Project" || a.buttonHintAt.IsZero() {
 		t.Fatal("expected a delayed hint on the center duck")
 	}
 	a.openCommands()
@@ -143,7 +143,7 @@ func TestLogoMenu(t *testing.T) {
 				a.mouse(event{kind: kind, button: 3, x: b.x + b.w/2, y: b.h / 2})
 			}
 			m := a.treeMenu
-			if m == nil || !m.logo || m.count() != 2 || m.action(0).label != "Switch project" || m.action(1).label != "Open new window" {
+			if m == nil || !m.logo || m.count() != 2 || m.action(0).label != "Switch Project" || m.action(1).label != "New Window" {
 				t.Fatal("wrong duck menu", style, m)
 			}
 			l := a.treeMenuLayout()

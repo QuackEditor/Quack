@@ -37,17 +37,17 @@ type treeAction struct {
 }
 
 var treeActions = [...]treeAction{
-	{"newFile", "New file", iconNewFile},
-	{"newFolder", "New folder", iconNewFolder},
+	{"newFile", "New File", iconNewFile},
+	{"newFolder", "New Folder", iconNewFolder},
 	{"rename", "Rename", iconRename},
-	{"copyPath", "Copy path", iconClipboard},
+	{"copyPath", "Copy Path", iconClipboard},
 	{"duplicate", "Duplicate", iconDuplicate},
 	{"delete", "Delete", iconTrash},
 }
 
 var logoActions = [...]treeAction{
 	{"switchProject", switchProjectLabel, iconFolder},
-	{"newWindow", "Open new window", iconRestore},
+	{"newWindow", "New Window", iconRestore},
 }
 
 type editorAction struct {
@@ -148,14 +148,14 @@ func (m *treeMenu) standardCount() int {
 }
 func (m *treeMenu) action(i int) treeAction {
 	if m.fileTree && i == m.standardCount() {
-		return treeAction{"collapseAll", "Collapse all", iconCollapseAll}
+		return treeAction{"collapseAll", "Collapse All", iconCollapseAll}
 	}
 	if m.actions != nil {
 		return treeAction{"revision", m.actions[i].label, iconRestore}
 	}
 	if m.fileHistory && i >= 2 {
 		if i == 2 {
-			return treeAction{"fileHistory", "Git history", iconBranch}
+			return treeAction{"fileHistory", "Git History", iconBranch}
 		}
 		i--
 	}
@@ -279,11 +279,16 @@ func (a *app) drawTreeMenu() {
 		} else if action.mode == "rename" {
 			key = "F2"
 		}
+		width := r.w - 46
 		if key := profileShortcut(a.prefs.KeyboardMode, key); key != "" {
-			a.keycap(r.x+r.w-9, r.y+r.h/2, key, hint)
+			width -= a.keycap(r.x+r.w-9, r.y+r.h/2, key, hint) + 8
 		}
 		a.icon(action.icon, r.x+18, r.y+r.h/2, glyph)
-		a.text(r.x+37, r.y+r.h/2+5, action.label, fg)
+		font := &a.ui
+		if i == m.selected && !m.disabled(i) && a.width(&a.strong, action.label) <= width {
+			font = &a.strong
+		}
+		a.label(font, r.x+37, r.y+r.h/2+5, a.fitName(font, action.label, width), fg)
 	}
 }
 

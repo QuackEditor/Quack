@@ -47,7 +47,7 @@ func TestCtrlDeleteWhitespace(t *testing.T) {
 
 func TestPaletteCapturesSidebarHover(t *testing.T) {
 	a := scrollApp()
-	a.h = 560
+	a.w, a.h = 800, 560
 	prepareStatusPainter(a)
 	a.files = a.small
 	a.scrollCap = box{w: 5, h: 5}
@@ -111,7 +111,7 @@ func TestPaletteIsolation(t *testing.T) {
 }
 
 func TestPaletteProjectActions(t *testing.T) {
-	for _, name := range []string{"Switch project", "New window"} {
+	for _, name := range []string{"Switch Project", "New Window"} {
 		t.Run(name, func(t *testing.T) {
 			a := previewApp(t)
 			run := func() {
@@ -122,7 +122,7 @@ func TestPaletteProjectActions(t *testing.T) {
 					t.Fatal("command missing from palette")
 				}
 				press(a, "Return", 0)
-				if a.picker != nil || a.quit || a.closeProject != (name == "Switch project") || a.newWindow != (name == "New window") {
+				if a.picker != nil || a.quit || a.closeProject != (name == "Switch Project") || a.newWindow != (name == "New Window") {
 					t.Fatal("wrong window action")
 				}
 				a.closeProject, a.newWindow = false, false

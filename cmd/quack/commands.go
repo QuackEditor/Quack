@@ -137,14 +137,14 @@ type command struct {
 	id        commandID
 }
 
-const switchProjectLabel = "Switch project"
+const switchProjectLabel = "Switch Project"
 
 // Entries without a key are palette-only. Existing shortcuts are routed
 // through key so they retain the same dialog, focus and binary-file rules.
 var commands = []command{
 	{"New File", "", 0, newFile},
 	{"New Folder", "", 0, newFolder},
-	{"New window", "", 0, openNewWindow},
+	{"New Window", "", 0, openNewWindow},
 	{switchProjectLabel, "", 0, switchProject},
 	{"Quick Open", "P", ctrl, existingKey},
 	{"Find in File", "F", ctrl, existingKey},

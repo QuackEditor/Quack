@@ -307,11 +307,11 @@ func TestGitHistoryHighlights(t *testing.T) {
 	painted := func(subject, query string, width int) string {
 		a.list, a.clip.w = a.list[:0], width
 		q := parseHistoryQuery(query)
-		a.historySubject(0, 20, subject, matchOptions{IgnoreCase: true}.compile(q.text))
+		a.historySubject(&a.small, 0, 20, subject, matchOptions{IgnoreCase: true}.compile(q.text))
 		var s strings.Builder
 		gold := false
 		for _, q := range a.list {
-			if on := q.color == a.gold; on != gold {
+			if on := q.color == a.searchHit; on != gold {
 				gold = on
 				s.WriteByte("]["[map[bool]int{true: 1}[on]])
 			}

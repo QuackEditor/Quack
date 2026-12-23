@@ -2,20 +2,38 @@ package main
 
 import "sort"
 
+// Each side of a comparison fits at least this much code. VS Code also
+// switches to one column when two would be cramped.
+const splitMinColumns = 48
+
+// Leave a standard 80-column line on each side before showing two thumbnails.
+const splitMapColumns = 80
+
+// Below this many columns, long lines need the overview's space more.
+const mapMinColumns = 60
+
 // Keep room for editing when the window or the split gets narrow.
 func (a *app) mapWidth() int {
 	if d := a.doc(); !a.prefs.Minimap || d == nil || d.binary() {
 		return 0
 	}
 	// Reserve the same editing space on both sides, independent of focus.
-	const minText = 280
 	var need int
 	if p := a.revision; p != nil && p.split {
-		need = 2 * (minText + max(a.documentGutter(p.old), a.documentGutter(p.draft)))
+		need = 2 * (max(280, splitMapColumns*a.cw) + max(a.documentGutter(p.old), a.documentGutter(p.draft)))
 	} else {
-		need = minText + a.gutter()
+		need = 280
+		if a.handlers != &wrappedEditor { // wrapped lines never run off the edge
+			need = max(need, mapMinColumns*a.cw)
+		}
+		need += a.gutter()
 	}
-	w := min(a.prefs.MinimapWidth, a.w-a.Width-need)
+	// Collapse toward the minimum before squeezing a narrow code pane.
+	available := a.w - a.Width
+	if a.revision != nil && a.revision.split {
+		available /= 2
+	}
+	w := min(a.prefs.MinimapWidth, a.w-a.Width-need, max(minMapWidth, available-496))
 	if w < minMapWidth {
 		return 0
 	}
@@ -35,17 +53,38 @@ type mapMark struct {
 type mapMarks struct {
 	first, open *gitHunk
 	split       bool
+	alignment   *revisionAlignment
 	count       int
-	rows        *visualRows
+	wrap        wrapState
 	runs        []mapMark
+}
+
+// Until the whole file is counted, rows below a wrapped line move as more
+// lines are measured. The first band tells one layout from the next.
+type wrapState struct {
+	rows    *visualRows
+	first   *wrapBand
+	version int
+}
+
+func (w *wrapIndex) state() wrapState {
+	if w.rows != nil {
+		return wrapState{rows: w.rows}
+	}
+	if len(w.wrapBands) == 0 {
+		return wrapState{}
+	}
+	return wrapState{first: &w.wrapBands[0], version: w.version}
 }
 
 // Collapse nearby changes once per Git result. The draw path never walks
 // the full patch, even for files with hundreds of thousands of hunks.
-func (m *mapMarks) update(g *diffTracker, p *revisionPreview, count int, rows *visualRows) {
+func (m *mapMarks) update(g *diffTracker, p *revisionPreview, count int, rows wrapIndex) {
 	hunks, open := g.hunks, g.open
 	split := p != nil && p.split
+	var alignment *revisionAlignment
 	if p != nil {
+		alignment = p.revisionAlignment
 		hunks, open = p.hunks, p.open
 		if p.comparedLines != p.draft.root.lines() {
 			hunks = nil
@@ -55,11 +94,12 @@ func (m *mapMarks) update(g *diffTracker, p *revisionPreview, count int, rows *v
 		*m = mapMarks{}
 		return
 	}
-	if m.first == &hunks[0] && m.open == open && m.count == count && m.split == split && m.rows == rows {
+	wrap := rows.state()
+	if m.first == &hunks[0] && m.open == open && m.count == count && m.split == split && m.alignment == alignment && m.wrap == wrap {
 		return
 	}
-	m.rows = rows
-	m.first, m.open, m.count, m.split = &hunks[0], open, count, split
+	m.wrap = wrap
+	m.first, m.open, m.count, m.split, m.alignment = &hunks[0], open, count, split, alignment
 	startRow := func(h *gitHunk) int {
 		if p != nil {
 			return p.changeRow(h)
@@ -79,7 +119,7 @@ func (m *mapMarks) update(g *diffTracker, p *revisionPreview, count int, rows *v
 		case h == open:
 			height = h.removed + 1 + h.added
 		case split:
-			height = max(h.removed, h.added)
+			height = p.changeHeight(h)
 		case p != nil:
 			height = h.removed
 		}
@@ -211,9 +251,9 @@ func (a *app) drawMinimap(s scrollList) {
 		return
 	}
 	if pending == nil {
-		var rows *visualRows
+		var rows wrapIndex
 		if wrapped {
-			rows = m.rows
+			rows.rows = m.rows
 		}
 		m.marks.update(&a.changes, a.revision, s.count, rows)
 	}
@@ -221,7 +261,34 @@ func (a *app) drawMinimap(s scrollList) {
 	if past {
 		n--
 	}
-	for _, mark := range m.marks.runs {
+	a.drawChangeMarks(p, m.marks.runs, n, span)
+}
+
+// Keep change locations beside the narrow scrollbar when the overview
+// collapses. Its texture and cache are released, so use live row geometry.
+func (a *app) drawSplitMarks(s scrollList, p *revisionPreview) {
+	var rows wrapIndex
+	if a.handlers == &wrappedEditor {
+		// Drawing the text can measure more lines.
+		s, rows = a.editorList(), a.wrapGrid().index
+	}
+	_, thumb := s.thumb()
+	if thumb == 0 || s.count < 2 {
+		return
+	}
+	inset := s.arrowHeight()
+	track := box{a.w - scrollW, s.top() + inset, scrollW, s.height - 2*inset}
+	n, span := min(s.count, mapRows), track.h
+	if s.scrollPastEnd {
+		n--
+		span -= thumb
+	}
+	p.scrollMarks.update(&a.changes, p, s.count, rows)
+	a.drawChangeMarks(track, p.scrollMarks.runs, n, span)
+}
+
+func (a *app) drawChangeMarks(p box, marks []mapMark, n, span int) {
+	for _, mark := range marks {
 		color := a.gitNew
 		if mark.kind == 3 {
 			color = a.red

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"math"
 	"slices"
 	"testing"
 	"unsafe"
@@ -68,4 +69,58 @@ func TestClippedSyntaxContinuation(t *testing.T) {
 	if len(list) != 1 || !slices.Equal(a.list, list) {
 		t.Fatal("partial line drew different glyphs")
 	}
+}
+
+// Matches recolor the frame, never the cached row they were drawn from.
+func TestMatchColorsLeaveRowCacheAlone(t *testing.T) {
+	a := scrollApp()
+	a.palette = &themes[0]
+	a.full()
+	a.list = []quad{{x: 10, w: 8, color: a.muted}, {x: 20, w: 8, color: a.muted}, {x: 30, w: 8, color: a.muted}, {x: 40, w: 8, color: a.muted}}
+	// Find paints over a changed word. The visible fill determines the ink.
+	a.matchInks = []matchInk{{20, 30, a.fg}, {20, 30, a.bg}, {40, 50, a.fg}}
+	a.colorMatches(1)
+	want := []ink{a.muted, a.bg, a.muted, a.fg}
+	for i, q := range a.list {
+		if q.color != want[i] {
+			t.Errorf("glyph %d: got %x, want %x", i, q.color, want[i])
+		}
+	}
+	if len(a.matchInks) != 0 {
+		t.Fatal("match colors leaked into the next row")
+	}
+	// A full atlas flushes the frame, so the mark can be past its end.
+	a.list = a.list[:1]
+	a.matchInks = append(a.matchInks, matchInk{0, 100, a.bg})
+	a.colorMatches(4)
+	if a.list[0].color != a.muted {
+		t.Fatal("recolored a glyph from another row")
+	}
+	for i := range themes {
+		p := &themes[i]
+		if contrast(p.fg, p.match) < 4.5 || contrast(p.bg, p.blue) < 4.5 || contrast(p.fg, p.previewFill()) < 4.5 {
+			t.Errorf("%s: match text is hard to read", p.name)
+		}
+		if ratio := contrast(p.filterText(), p.active); ratio < 4.5 {
+			t.Errorf("%s: active search filter contrast %.2f", p.name, ratio)
+		}
+	}
+}
+
+// WCAG contrast ratio.
+func contrast(a, b ink) float64 {
+	light := func(c ink) (sum float64) {
+		for i, weight := range [...]float64{0.2126, 0.7152, 0.0722} {
+			v := float64(c>>(16-8*i)&255) / 255
+			if v <= 0.04045 {
+				v /= 12.92
+			} else {
+				v = math.Pow((v+0.055)/1.055, 2.4)
+			}
+			sum += v * weight
+		}
+		return
+	}
+	x, y := light(a), light(b)
+	return (max(x, y) + 0.05) / (min(x, y) + 0.05)
 }

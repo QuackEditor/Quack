@@ -18,6 +18,7 @@ type findState struct {
 	history, byteHistory []string
 	index                int
 	pending              string
+	summary              findSummary
 }
 
 func (a *app) findQuery() string {
@@ -306,4 +307,98 @@ func (a *app) replaceMatches(query string) {
 			a.notify(iconCheck, strconv.Itoa(len(ops))+" replacements")
 		}
 	})
+}
+
+// Cache the bounded count across repaints. Larger searches stay on the
+// existing cancellable worker path, without a second full-file scan.
+type findScope struct {
+	doc       *document
+	version   uint64
+	selection cursor
+	scoped    bool
+	query     string
+	word      bool
+	fold      bool
+}
+type findSummary struct {
+	findScope
+	label     string
+	target    cursor
+	noMatches bool // true only for a completed count
+}
+
+// A preview points to the next hit without moving the document's caret.
+func (f findSummary) preview() bool {
+	return !f.target.empty() && f.target != (cursor{f.selection.lo(), f.selection.hi()})
+}
+
+// Use the replacement operation's test even when a file is too large to
+// count matches, or the selection overlaps a previous match.
+func (a *app) replaceOneLabel() string {
+	d, q := a.doc(), a.findQuery()
+	if q != "" && !a.textMatcher(q).matches(d.root, d.main()) {
+		return "Find next"
+	}
+	return "Replace"
+}
+
+func (a *app) matchSummary() findSummary {
+	d, q := a.doc(), a.findQuery()
+	if d == nil || q == "" || d.binary() {
+		return findSummary{}
+	}
+	c := d.main()
+	lo, hi := 0, d.root.len()
+	if a.finder.selection {
+		lo, hi = c.lo(), c.hi()
+	}
+	if hi-lo > 1<<20 {
+		return findSummary{}
+	}
+	scope := findScope{doc: d, version: d.version, selection: c, scoped: a.finder.selection, query: q, word: a.options.WholeWord, fold: a.options.IgnoreCase}
+	if prev := a.finder.summary; scope == prev.findScope {
+		return prev
+	}
+	result := findSummary{findScope: scope}
+	m := a.textMatcher(q)
+	if !result.scoped {
+		// Overlapping matches make this differ from the numbered list. Always
+		// point to the one that Find next selects.
+		result.target = m.find(context.Background(), d.root, c, false)
+		if result.target.Anchor < 0 {
+			result.target = cursor{}
+		}
+	}
+	total, current, next := 0, 0, 0
+	err := m.scan(context.Background(), d.root, lo, hi, func(i, j int) bool {
+		total++
+		if result.target == (cursor{i, j}) {
+			next = total
+		}
+		if !result.scoped && c.lo() == i && c.hi() == j {
+			current = total
+		}
+		return total <= 10000
+	})
+	switch {
+	case err != nil:
+		result.label, result.target = "", cursor{}
+	case total > 10000:
+		result.label = "10,000+ matches"
+	case current > 0:
+		result.target = cursor{c.lo(), c.hi()}
+		result.label = strconv.Itoa(current) + " of " + strconv.Itoa(total)
+	case !result.scoped && m.matches(d.root, c):
+		// A manually selected overlapping match has no ordinal in the
+		// non-overlapping scan used by Replace all.
+		result.target = cursor{c.lo(), c.hi()}
+		result.label = matchLabel(total)
+	case next > 0 && total > 1:
+		result.label = strconv.Itoa(next) + " of " + strconv.Itoa(total)
+	default:
+		result.label = matchLabel(total)
+	}
+	result.noMatches = err == nil && total == 0
+	a.finder.summary = result
+	return result
 }

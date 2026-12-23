@@ -43,6 +43,7 @@ func prepareStatusPainter(a *app) {
 		a.small.glyphs[r] = glyph{at: box{w: 7, h: 12}, advance: 7}
 	}
 	a.small.glyphs['·'], a.small.glyphs['…'] = a.small.glyphs['.'], a.small.glyphs['.']
+	a.caption.glyphs = a.small.glyphs
 }
 
 func TestStatusIconColors(t *testing.T) {

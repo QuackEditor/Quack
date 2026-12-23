@@ -54,7 +54,7 @@ func TestGitLoadingMessages(t *testing.T) {
 	if a.history.pending.labelAt.Before(before.Add(200 * time.Millisecond)) {
 		t.Fatal("typing debounce counted toward search progress")
 	}
-	check(a.history.pending.labelAt, drawHistory, "SEARCHING…")
+	check(a.history.pending.labelAt, drawHistory, "Searching…")
 	waitHistory(t, a)
 	if got := painted(drawHistory); !strings.Contains(got, "No matching commits") {
 		t.Fatal(got)

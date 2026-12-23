@@ -42,18 +42,23 @@ func (a *app) wrapGrid() *wrapLayout {
 	pane := func(side int, d *document, width int) {
 		kind, _ := d.languageFor(a.paneName(d))
 		k.roots[side] = d.root
-		k.rules[side] = wrapRules{max(1, (width-a.documentGutter(d)-2)/max(1, a.cw)), d.indent.size(), kind != plainCode && kind != markdown}
+		cols := max(1, (width-a.documentGutter(d)-2)/max(1, a.cw))
+		k.rules[side] = wrapRules{cols: cols, tab: d.indent.size(), code: kind != plainCode && kind != markdown}
 	}
 	if p := a.revision; p != nil {
 		ref = &p.wrap
 		k.revision, k.split, k.alignment, k.open = true, p.split, p.revisionAlignment, p.open
-		mid := a.editorRight()
-		if p.split {
-			mid = a.revisionDivider()
-		}
-		pane(0, p.old, mid-a.Width)
+		edge, right := a.revisionPane(false)
+		pane(0, p.old, right-edge)
 		if p.split || p.open != nil {
-			pane(1, p.draft, a.editorRight()-mid)
+			edge, right = a.revisionPane(true)
+			pane(1, p.draft, right-edge)
+			if p.split && !p.stacked {
+				// Leave a cell by the divider and break unchanged text at
+				// the same column even when line-number gutters differ.
+				cols := max(1, min(k.rules[0].cols, k.rules[1].cols)-1)
+				k.rules[0].cols, k.rules[1].cols = cols, cols
+			}
 		}
 	} else {
 		pane(0, d, a.editorRight()-a.Width)

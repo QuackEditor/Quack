@@ -185,7 +185,7 @@ func TestTreeCollapseAll(t *testing.T) {
 		treeContext(t, a, target)
 		m := a.treeMenu
 		last := m.count() - 1
-		if m.action(last).label != "Collapse all" || !m.divider(last) {
+		if m.action(last).label != "Collapse All" || !m.divider(last) {
 			t.Fatal("missing Collapse all", target)
 		}
 		switch target {
@@ -231,7 +231,7 @@ func TestTreeCopyPath(t *testing.T) {
 	for _, name := range []string{folder, file} {
 		treeContext(t, a, name)
 		m := a.treeMenu
-		if m.action(3).mode != "copyPath" || m.action(3).label != "Copy path" || a.absolutePath(m.item.name) != filepath.Join(a.root, name) {
+		if m.action(3).mode != "copyPath" || m.action(3).label != "Copy Path" || a.absolutePath(m.item.name) != filepath.Join(a.root, name) {
 			t.Fatal("wrong path target", m.item)
 		}
 		if a.activeName() != "a.go" || !a.Expanded[folder] {

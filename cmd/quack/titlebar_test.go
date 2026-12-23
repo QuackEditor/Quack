@@ -48,7 +48,7 @@ func TestMacSidebar(t *testing.T) {
 		t.Fatal("title bar entered search or pressed a button")
 	}
 	for _, size := range []int{16, 36} {
-		a.prefs.FontSize = size
+		a.prefs.InterfaceSize = size
 		row, list := a.searchRow(), a.sidebarList()
 		if row.y != a.barHeight() || row.x != 0 || row.w != a.Width || row.h < a.fieldLine() ||
 			list.top() != row.y+row.h || list.top()+list.height != a.contentBottom() ||
@@ -56,7 +56,7 @@ func TestMacSidebar(t *testing.T) {
 			t.Fatal("misaligned Mac sidebar", row, list)
 		}
 	}
-	a.prefs.FontSize = 16
+	a.prefs.InterfaceSize = 16
 	a.search.set("xxxx")
 	f := a.searchBox()
 	a.mouse(event{kind: evDown, x: f.x + 17, y: 60, button: 1})
@@ -115,7 +115,7 @@ func TestProjectDuckHint(t *testing.T) {
 	duck := a.projectDuckArea()
 	a.mx, a.my = duck.x+duck.w/2, duck.y+duck.h/2
 	a.drawButtonHint()
-	if a.buttonHint != "Switch project" || a.buttonHintAt.IsZero() {
+	if a.buttonHint != "Switch Project" || a.buttonHintAt.IsZero() {
 		t.Fatal("expected a delayed hint on the center duck")
 	}
 	a.openCommands()
@@ -143,7 +143,7 @@ func TestLogoMenu(t *testing.T) {
 				a.mouse(event{kind: kind, button: 3, x: b.x + b.w/2, y: b.h / 2})
 			}
 			m := a.treeMenu
-			if m == nil || !m.logo || m.count() != 2 || m.action(0).label != "Switch project" || m.action(1).label != "Open new window" {
+			if m == nil || !m.logo || m.count() != 2 || m.action(0).label != "Switch Project" || m.action(1).label != "New Window" {
 				t.Fatal("wrong duck menu", style, m)
 			}
 			l := a.treeMenuLayout()

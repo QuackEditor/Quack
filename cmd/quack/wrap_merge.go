@@ -105,11 +105,11 @@ func (a *app) mergeParts(w *mergeWrap, side, line int) []mergeFragment {
 	pad := 0
 	var parts []mergeFragment
 	for {
-		i, x, cut := left, pad, left
+		i, x, cut := left, pad*64, left
 		seen := false
 		for i < end {
 			n, px := a.labelUnit(&a.files, text[i:end])
-			if x+px > width && i > left {
+			if x+px > width*64 && i > left {
 				if cut > left {
 					i = cut
 				}

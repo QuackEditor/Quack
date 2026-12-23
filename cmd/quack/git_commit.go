@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -22,10 +23,29 @@ type commitLayout struct {
 	field, button              box
 }
 
+// Give the message the full width with the button below. Short windows and
+// narrow sidebars keep both on one row.
 func (a *app) commitLayout() commitLayout {
 	f := &a.commit
-	width := max(30, a.Width-62)
 	line := max(18, a.fieldLine())
+	bottom := a.contentBottom() - a.searchFooterHeight()
+	// Leave room for both headers and at least one file in each tree.
+	search := a.searchRow()
+	room := bottom - a.syncHeight() - search.y - search.h - a.searchFilters().h - 2*(gitHeaderHeight+a.sidebarStride()+2*treePad) - 26
+	const buttonRow = 40
+	stacked := a.Width >= 215 && room >= buttonRow+4*line
+	button := box{10, bottom - 42, a.Width - 21, 32}
+	width, least := a.Width-33, 2
+	if stacked {
+		room -= buttonRow
+	} else {
+		w := 32
+		if a.Width >= 260 {
+			w = 80
+		}
+		button = box{a.Width - w - 7, bottom - 39, w, 32}
+		width, least = max(30, a.Width-w-36), 1
+	}
 	if f.lines == nil || f.lastText != f.text || f.width != width || f.font != line {
 		f.lines = f.lines[:0]
 		start, x, word := 0, 0, 0
@@ -37,7 +57,7 @@ func (a *app) commitLayout() commitLayout {
 				continue
 			}
 			n, w := a.labelUnit(&a.files, f.text[i:])
-			if x+w > width-4 && i > start {
+			if x+w > (width-4)*64 && i > start {
 				if word > start {
 					i = word
 				}
@@ -57,18 +77,29 @@ func (a *app) commitLayout() commitLayout {
 	for row+1 < len(f.lines) && f.lines[row+1].Anchor <= f.at {
 		row++
 	}
-	bottom := a.contentBottom() - a.searchOptionHeight()
-	// Leave room for both headers and at least one file in each tree.
-	search := a.searchRow()
-	room := bottom - a.syncHeight() - search.y - search.h - 2*(gitHeaderHeight+a.sidebarStride()+2*treePad)
-	visible := min(len(f.lines), 6, max(1, (room-26)/line))
+	visible := min(max(least, len(f.lines)), 6, max(1, room/line))
 	if f.at != f.lastAt || f.lastText != f.text || f.width != width || f.font != line || f.visible != visible {
 		f.top = clamp(f.top, row-visible+1, row)
 	}
-	f.top = clamp(f.top, 0, len(f.lines)-visible)
+	f.top = clamp(f.top, 0, max(0, len(f.lines)-visible))
 	f.lastAt, f.lastText, f.width, f.font, f.visible = f.at, f.text, width, line, visible
 	height := visible*line + 26
-	return commitLayout{height, line, visible, row, box{16, bottom - height + 13, width, visible * line}, box{a.Width - 39, bottom - 39, 32, 32}}
+	if stacked {
+		height += buttonRow
+	}
+	return commitLayout{height, line, visible, row, box{16, bottom - height + 13, width, visible * line}, button}
+}
+
+// Say how much the commit would hold.
+func (a *app) commitCount() string {
+	n := len(a.git.staged)
+	if n == 0 {
+		return ""
+	}
+	if n == 1 {
+		return " 1 file"
+	}
+	return " " + strconv.Itoa(n) + " files"
 }
 
 func (a *app) canCommit() bool {
@@ -107,23 +138,36 @@ func (a *app) drawCommit() {
 	}
 	a.rounded(b, 6, edge)
 	a.rounded(b.inset(1), 5, a.bg)
-	color := a.muted
-	if a.canCommit() {
-		color = a.blue
-		if l.button.has(a.mx, a.my) && !a.popupOpen() {
-			a.rounded(l.button, 6, a.hover)
-		}
+	button := l.button
+	label, icon := "Commit", iconCheck
+	if button.w > 80 {
+		label += a.commitCount()
 	}
-	icon := iconCheck
+	bg, fg := a.pane, a.muted
 	if a.canCancelGit() {
-		icon, color = iconClose, a.red
-		if l.button.has(a.mx, a.my) && !a.popupOpen() {
-			a.rounded(l.button, 6, a.hover)
-		}
+		label, icon, bg, fg = "Cancel", iconClose, a.bg.mix(a.red, 35), a.red
+	} else if a.canCommit() {
+		bg, fg = a.blue, a.bg
 	}
-	a.icon(icon, l.button.x+16, l.button.y+16, color)
+	if a.syncUI.snap.Operation != "" && icon == iconCheck {
+		label = "Continue"
+	}
+	if (a.canCommit() || icon == iconClose) && button.has(a.mx, a.my) && !a.popupOpen() {
+		bg = bg.mix(a.fg, 42)
+	}
+	if bg == a.pane {
+		a.rounded(button, 6, a.border)
+		a.rounded(button.inset(1), 5, bg)
+	} else {
+		a.rounded(button, 6, bg)
+	}
+	if button.w > 32 {
+		a.text(button.x+(button.w-a.width(&a.ui, label))/2, button.y+21, label, fg)
+	} else {
+		a.icon(icon, button.x+16, button.y+16, fg)
+	}
 	a.clip = l.field
-	for i := 0; i < l.visible; i++ {
+	for i := 0; i < min(l.visible, len(f.lines)); i++ {
 		row := i + f.top
 		c := f.lines[row]
 		y := l.field.y + i*l.line
@@ -153,6 +197,7 @@ func (a *app) drawCommit() {
 func (a *app) commitHit(row, x int) int {
 	f := &a.commit
 	c := f.lines[clamp(row, 0, len(f.lines)-1)]
+	x *= 64
 	for i := c.Anchor; i < c.Head; {
 		n, w := a.labelUnit(&a.files, f.text[i:])
 		if x < w/2 {
@@ -196,13 +241,13 @@ func (a *app) commitMouse(e event) bool {
 		}
 		return true
 	}
-	if e.x >= a.Width-splitGrab || e.y < l.field.y-13 || e.y >= l.field.y+l.field.h+13 {
+	if e.x >= a.Width-splitGrab || e.y < l.field.y-13 || e.y >= l.field.y-13+l.height {
 		return false
 	}
 	a.paint = true
 	switch e.kind {
 	case evWheel:
-		f.top = clamp(f.top-int(e.dy), 0, len(f.lines)-l.visible)
+		f.top = clamp(f.top-int(e.dy), 0, max(0, len(f.lines)-l.visible))
 	case evMouse:
 		if a.win != nil {
 			icon := cursorText

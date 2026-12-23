@@ -261,8 +261,8 @@ func (a *app) drawDiagnostics(row *diagnosticRow, line, left, right, y, end int)
 	if row.count > 1 {
 		suffix = fmt.Sprintf("  +%d", row.count-1)
 	}
-	width := right - x - 30 - a.width(&a.small, suffix)
-	ellipsis := a.width(&a.small, "…")
+	width := (right-x-30)*64 - a.exactWidth(&a.small, suffix)
+	ellipsis := a.exactWidth(&a.small, "…")
 	for at, used, cut := 0, 0, 0; at < len(msg); {
 		n, w := a.labelUnit(&a.small, msg[at:])
 		if used+w > width {

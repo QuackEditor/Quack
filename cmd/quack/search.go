@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -136,22 +137,30 @@ func nextFileMatch(ctx context.Context, t *tree, q []byte, start int, skip []cur
 }
 
 type result struct {
-	path, preview string
-	pos, length   int
-	group         bool
-	problem       string
+	path, preview     string
+	pos, length, line int
+	previewAt         int
+	group, clipped    bool
+	continues         bool
+	problem           string
 }
 
 const maxResults = 3000
 const rgLimit = 8 << 20
 
 // Read past both edges of the preview so clipping preserves whole emoji.
-const excerptBefore = 18
+const excerptBefore = 48
 const excerptSize = 180
 const excerptWindow = excerptSize + 2*maxEmojiBytes
 
 func excerpt(b []byte, off int) string {
-	off = min(off, len(b))
+	return strings.TrimSpace(matchExcerpt(b, off, 0).preview)
+}
+
+// Preserve the exact hit inside the displayed line. Searching the excerpt
+// again would highlight the first occurrence on every row of a repeated hit.
+func matchExcerpt(b []byte, off, length int) result {
+	off = clamp(off, 0, len(b))
 	start := bytes.LastIndexByte(b[:off], 10) + 1
 	end := bytes.IndexByte(b[off:], 10)
 	if end < 0 {
@@ -159,13 +168,11 @@ func excerpt(b []byte, off int) string {
 	}
 	data := b[start : off+end]
 	off -= start
+	lo, hi := max(0, off-excerptBefore), len(data)
 	if asciiOnly(data) {
-		lo := max(0, off-excerptBefore)
-		return strings.ReplaceAll(string(bytes.TrimSpace(data[lo:min(len(data), lo+excerptSize)])), "\t", " ")
-	}
-	line := string(data)
-	lo, hi := max(0, off-excerptBefore), len(line)
-	if lo > 0 || hi > excerptSize {
+		hi = min(hi, lo+excerptSize)
+	} else if lo > 0 || hi > excerptSize {
+		line := string(data)
 		i := 0
 		for i < lo {
 			n := nextUnit(line[i:])
@@ -186,7 +193,23 @@ func excerpt(b []byte, off int) string {
 			hi = i
 		}
 	}
-	return strings.TrimSpace(strings.ReplaceAll(strings.ToValidUTF8(line[lo:hi], "?"), "\t", " "))
+	// The preview can fit the entire buffer and still end mid-word.
+	// Trim only the partial word after the hit, never the hit itself.
+	more := len(bytes.TrimSpace(data[hi:])) > 0
+	if more && length > 0 && hi > off+length && data[hi] != ' ' && data[hi] != '\t' {
+		tail := data[off+length : hi]
+		if space := bytes.LastIndexAny(tail, " \t"); space > len(tail)/2 {
+			hi = off + length + space
+		}
+	}
+	before := strings.TrimLeftFunc(strings.ToValidUTF8(string(data[lo:off]), "?"), unicode.IsSpace)
+	rest := strings.ToValidUTF8(string(data[off:hi]), "?")
+	trimmed := strings.TrimRightFunc(rest, unicode.IsSpace)
+	rest = rest[:min(len(rest), max(len(trimmed), length))]
+	return result{
+		preview: strings.ReplaceAll(before+rest, "\t", " "), previewAt: len(before), length: length,
+		clipped: len(bytes.TrimSpace(data[:lo])) > 0, continues: more,
+	}
 }
 
 // rg prefixes names with ./ or .\ depending on the host. Keep ordinary Unix
@@ -301,9 +324,11 @@ func searchProject(ctx context.Context, root, query string, dirty map[string]*tr
 		}
 	}
 	count := 0
-	emit := func(name string, pos, length int, line string) bool {
+	emit := func(name string, pos, length, number int, b []byte, off int) bool {
+		r := matchExcerpt(b, off, length)
+		r.path, r.pos, r.line = name, pos, number
 		count++
-		if !send(result{path: name, pos: pos, length: length, preview: line}) {
+		if !send(r) {
 			return false
 		}
 		if count >= maxResults {
@@ -315,13 +340,14 @@ func searchProject(ctx context.Context, root, query string, dirty map[string]*tr
 	}
 	m := o.compile(query)
 	searchOne := func(name string, t *tree) {
-		err := m.scan(ctx, t, 0, t.len(), func(i, j int) bool {
+		line := 1
+		err := m.scanWindows(ctx, t, 0, t.len(), &line, func(i, j int) bool {
 			start := max(0, i-excerptBefore-maxEmojiBytes)
 			b := make([]byte, min(excerptWindow, t.len()-start))
 			if readWindow(t, start, b) != nil {
 				return false
 			}
-			return emit(name, i, j-i, excerpt(b, i-start))
+			return emit(name, i, j-i, line, b, i-start)
 		})
 		if err != nil && ctx.Err() == nil {
 			send(result{problem: name + ": " + err.Error()})
@@ -343,7 +369,7 @@ func searchProject(ctx context.Context, root, query string, dirty map[string]*tr
 			if _, ok := dirty[v.Name]; ok {
 				return true
 			}
-			return emit(v.Name, v.Offset, v.Length, v.Preview)
+			return emit(v.Name, v.Offset, v.Length, v.Line, v.Preview, v.PreviewAt)
 		}, o)
 		if err != nil && ctx.Err() == nil {
 			send(result{problem: err.Error()})
@@ -359,7 +385,7 @@ func searchProject(ctx context.Context, root, query string, dirty map[string]*tr
 	}
 	// Sorting keeps the order the same each time. It also decides which files
 	// fit within maxResults, so the rows can't just be sorted on arrival.
-	args := []string{"--no-config", "--sort=path", "--null", "--line-buffered", "-H", "-b", "-o", "-F", "--max-filesize", "8M"}
+	args := []string{"--no-config", "--sort=path", "--null", "--line-buffered", "-H", "-n", "-b", "-o", "-F", "--max-filesize", "8M"}
 	if o.IgnoreCase {
 		args = append(args, "-i")
 	}
@@ -414,7 +440,12 @@ func searchProject(ctx context.Context, root, query string, dirty map[string]*tr
 		if _, ok := dirty[name]; ok {
 			continue
 		}
-		off, matched, ok := strings.Cut(strings.TrimSuffix(line, "\n"), ":")
+		num, rest, _ := strings.Cut(strings.TrimSuffix(line, "\n"), ":")
+		number, err := strconv.Atoi(num)
+		if err != nil {
+			continue
+		}
+		off, matched, ok := strings.Cut(rest, ":")
 		if !ok {
 			continue
 		}
@@ -441,7 +472,7 @@ func searchProject(ctx context.Context, root, query string, dirty map[string]*tr
 			l, _ := f.ReadAt(data[:], int64(skip+a))
 			base, end = a, a+l
 		}
-		if !emit(last, n, len(matched), excerpt(data[a-base:min(a+excerptWindow, end)-base], n-a)) {
+		if !emit(last, n, len(matched), number, data[a-base:min(a+excerptWindow, end)-base], n-a) {
 			break
 		}
 	}
@@ -504,6 +535,22 @@ func subsequence(name, query string) bool {
 		name = name[i+size:]
 	}
 	return true
+}
+
+// Closer matches have a lower rank: the start of a file name, then text
+// inside the name, then inside the path, then letters across gaps.
+func quickRank(path, query string) int {
+	path = strings.ToLower(path)
+	name := path[strings.LastIndexAny(path, `/\`)+1:]
+	switch {
+	case strings.HasPrefix(name, query):
+		return 0
+	case strings.Contains(name, query):
+		return 1
+	case strings.Contains(path, query):
+		return 2
+	}
+	return 3
 }
 
 func quickSearch(ctx context.Context, root, query string, out chan<- result, remote *sshProject) {

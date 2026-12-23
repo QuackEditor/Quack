@@ -123,7 +123,7 @@ const (
 func (a *app) editorRegion(x, y int) editorRegion {
 	topBar := a.barHeight()
 	switch {
-	case x < a.Width || x >= a.w || y < topBar || y >= a.contentBottom():
+	case x < a.Width || x >= a.w || y < topBar || y >= a.contentBottom()-a.findBarHeight():
 		return outsideEditor
 	case (a.revision != nil || a.workBar()) && y < topBar+revisionBar:
 		return outsideEditor
@@ -161,7 +161,7 @@ func (a *app) plainAt(x, y int) int {
 		return min(d.root.len()-1, row*grid.cols+grid.column(x))
 	}
 	line := min(a.plainSourceLine(a.plainEditorList().index(y)), d.root.lines()-1)
-	col := max(0, x-a.codeX()+a.horizontal.pixels(&d.col, a.cw)+a.cw/2) / a.cw
+	col := max(0, x-a.codeX()+a.horizontal.pixels(a.columnPos(d), a.cw)+a.cw/2) / a.cw
 	size := d.indent.size()
 	return d.root.offset(line, d.root.lineDirections(line, size).edge(col), size)
 }
@@ -254,7 +254,7 @@ func (a *app) extendSelection(s scrollList) {
 
 func (a *app) inputHit(f *input, x int) cursor {
 	pos := 0
-	x += f.scroll.pixels(1)
+	x = (x + f.scroll.pixels(1)) * 64
 	face := &a.files
 	for pos < len(f.text) {
 		n, w := a.labelUnit(face, f.text[pos:])
@@ -359,12 +359,20 @@ func (a *app) mouse(e event) {
 	topBar := a.barHeight()
 	searchRow := a.searchRow()
 	treeTop := searchRow.y + searchRow.h
-	if e.kind == evDown && e.button == 1 && e.x < a.Width && e.y >= a.contentBottom()-a.searchOptionHeight() && e.y < a.contentBottom() && !a.popupOpen() && !a.confirming() {
-		if e.x < 122 {
-			a.toggleSearch(e.x < 56)
+	if e.kind == evDown && e.button == 1 && e.x < a.Width-splitGrab && !a.popupOpen() && !a.confirming() {
+		if a.searchFilters().has(e.x, e.y) {
+			if e.x >= 6 && e.x < 110 {
+				a.toggleSearch(e.x < 58)
+			}
+			a.focus = "search"
+			return
 		}
-		a.focus = "search"
-		return
+		if e.y >= a.contentBottom()-a.searchFooterHeight() && e.y < a.contentBottom() {
+			if a.sidebarResults() == &a.resultList {
+				a.jump(a.resultSelect)
+			}
+			return
+		}
 	}
 	if e.kind == evDown && (!searchRow.has(e.x, e.y) || e.x >= a.Width-splitGrab) {
 		// Dismissing a popup can restore the previously focused search field.
@@ -541,7 +549,7 @@ func (a *app) mouse(e event) {
 		case y < topBar && a.strip.hit(x, y) != noButton:
 			icon = cursorHand
 		case y < topBar:
-			if _, ok := a.tabAt(x, y); ok {
+			if _, ok := a.tabAt(x, y); ok || tabContains(a.guest, x, y) {
 				icon = cursorHand
 			}
 		}
@@ -550,7 +558,7 @@ func (a *app) mouse(e event) {
 		}
 		switch a.drag {
 		case "split":
-			a.Width = clamp(x, minSidebarWidth, a.maxSidebarWidth())
+			a.resizeSidebar(x)
 		case "select":
 			if d != nil {
 				a.extendSelection(a.editorList())
@@ -605,9 +613,10 @@ func (a *app) mouse(e event) {
 		if doubleClick {
 			full := a.maxSidebarWidth()
 			if a.Width >= full {
-				a.Width = min(defaultSidebarWidth, full)
+				a.SidebarShare = defaultSidebarShare
+				a.fitSidebar()
 			} else {
-				a.Width = full
+				a.resizeSidebar(full)
 			}
 		} else {
 			a.drag = "split"
@@ -720,6 +729,13 @@ func (a *app) mouse(e event) {
 			return
 		}
 		item := a.entries[i]
+		if e.button == 1 && a.canStageRow(item) && a.stageBox(s, i-p.first).has(x, y) {
+			// The row moves away at once. Don't stage whatever replaces it.
+			if !doubleClick {
+				a.startStage(&stageRequest{status: a.git.gitStatus, item: item})
+			}
+			return
+		}
 		a.openEntry(i)
 		if doubleClick && !item.dir && !item.staged && a.review == nil && a.activeName() == item.name {
 			a.keepPreview()
@@ -729,6 +745,10 @@ func (a *app) mouse(e event) {
 		return
 	}
 	if y < topBar {
+		if tabContains(a.guest, x, y) {
+			a.guestPress(e)
+			return
+		}
 		if e.button == 3 && button == noButton {
 			a.openTabMenu(x, y)
 			return
@@ -766,9 +786,9 @@ func (a *app) mouse(e event) {
 		}
 	}
 	if a.workBar() && y < topBar+revisionBar && x >= a.Width {
-		if e.button == 1 && a.revisionToggle().has(x, y) {
+		if view, ok := a.diffViewAt(x, y); ok && view != gutterView && e.button == 1 {
 			a.closeHunk()
-			a.setGitGutter(false)
+			a.setDiffView(view)
 		}
 		if e.button == 1 && a.revisionClose().has(x, y) {
 			a.closeGitView()
@@ -776,6 +796,10 @@ func (a *app) mouse(e event) {
 		return
 	}
 	if p := a.revision; p != nil && p.old != nil && (region == editorText || y < topBar+revisionBar && x >= a.Width) {
+		if steps := a.revisionSteps(p); e.button == 1 && steps.has(x, y) {
+			afterHit = func() { a.stepRevision(x < steps.x+steps.w/2) }
+			return
+		}
 		if a.revisionPress(e) {
 			return
 		}
@@ -927,9 +951,11 @@ func (a *app) dialogMouse(e event, oldX, oldY int, action func(dialogPart)) bool
 		a.stopScroll()
 		a.paint = true
 		if id == queryField || id == replaceField {
-			a.focus = "dialog"
 			if id == replaceField {
 				a.focus = "replacement"
+				a.uncoverMatch()
+			} else {
+				a.focus = "dialog"
 			}
 			a.clickInput(a.form(), l.textBox(id), e)
 		} else {

@@ -21,10 +21,13 @@ type preferences struct {
 	FileBlame, LineBlame                          bool `json:",omitempty"`
 	Theme, FontFile, KeyboardMode                 string
 	FontSize, LineHeight                          int
+	InterfaceFont                                 string `json:",omitempty"`
+	InterfaceSize                                 int
 	LineNumbers, HighlightLine                    bool
 	FontLigatures, IndentGuides, SmoothCaretBlink bool
 	Minimap                                       bool
-	GitGutter                                     bool `json:",omitempty"`
+	GitGutter                                     bool   `json:",omitempty"`
+	DiffLayout                                    string `json:",omitempty"` // empty follows the window
 	MinimapWidth                                  int
 	ScrollSpeed, SmoothFactor, AdaptivePower      float64
 	OverscrollBounce, ScrollPastEnd               bool
@@ -35,7 +38,7 @@ type preferences struct {
 func defaults() preferences {
 	return preferences{
 		FetchMinutes: 5, GitAvatars: avatarLocal, SemanticHighlighting: true,
-		KeyboardMode: regularMode, Theme: themes[0].name, FontSize: 16, LineHeight: 150, LineNumbers: true, HighlightLine: true,
+		KeyboardMode: regularMode, Theme: themes[0].name, FontSize: 16, InterfaceSize: 16, LineHeight: 150, LineNumbers: true, HighlightLine: true,
 		FontLigatures: true, IndentGuides: true, SmoothCaretBlink: true, Minimap: true, MinimapWidth: 104,
 		ScrollSpeed: 1, SmoothFactor: 0.30, AdaptivePower: 1, OverscrollBounce: true, ScrollPastEnd: true,
 	}
@@ -108,6 +111,8 @@ func loadPreferences() (preferences, error) {
 		ScrollSpeed  *float64
 		ScrollFactor *float64
 		SmoothFactor *float64
+		// Older releases sized the interface with FontSize.
+		InterfaceSize *int
 	}{preferences: &p}
 	if err = json.Unmarshal(data, &cfg); err != nil {
 		return defaults(), err
@@ -137,6 +142,10 @@ func loadPreferences() (preferences, error) {
 	}
 	p.Theme = themeFor(p.Theme).name
 	p.FontSize = clamp(p.FontSize, 10, 36)
+	p.InterfaceSize = p.FontSize
+	if cfg.InterfaceSize != nil {
+		p.InterfaceSize = clamp(*cfg.InterfaceSize, 10, 36)
+	}
 	p.LineHeight = clamp(p.LineHeight, 120, 200)
 	p.MinimapWidth = clamp(p.MinimapWidth, minMapWidth, maxMapWidth)
 	return p, nil
@@ -171,9 +180,9 @@ func (s *session) setFontBase(size int) {
 
 func (a *app) applyPreferences(p preferences, reset bool) {
 	old := a.prefs
-	if p.FontFile != old.FontFile {
-		fonts, err := editorFonts(p.FontFile)
-		if err != nil || p.FontFile != "" && fonts.path != p.FontFile {
+	if p.FontFile != old.FontFile || p.InterfaceFont != old.InterfaceFont {
+		fonts, err := editorFonts(p.FontFile, p.InterfaceFont)
+		if err != nil || p.FontFile != "" && fonts.path != p.FontFile || fonts.sansPath != p.InterfaceFont {
 			a.settings.problem = "Could not load that font · keeping the current font"
 			a.paint = true
 			return
@@ -217,7 +226,8 @@ func (a *app) applyPreferences(p preferences, reset bool) {
 	if reset {
 		a.Font = p.FontSize
 	}
-	if reset || p.FontFile != old.FontFile || p.FontSize != old.FontSize || p.LineHeight != old.LineHeight {
+	if reset || p.FontFile != old.FontFile || p.FontSize != old.FontSize || p.LineHeight != old.LineHeight ||
+		p.InterfaceFont != old.InterfaceFont || p.InterfaceSize != old.InterfaceSize {
 		a.fonts()
 	}
 	var problem string
@@ -234,8 +244,9 @@ func (a *app) applyPreferences(p preferences, reset bool) {
 
 type fontChoice struct{ name, path string }
 
-// Only enumerate families when opening Settings.
-func installedFonts(selected string) []fontChoice {
+// Only enumerate families when opening a font menu. The interface can use
+// any upright font, the code only monospace ones.
+func installedFonts(selected string, code bool) []fontChoice {
 	list := []fontChoice{{"Default", ""}}
 	seen := map[string]bool{}
 	add := func(name, path string) {
@@ -253,13 +264,20 @@ func installedFonts(selected string) []fontChoice {
 					continue
 				}
 				path := filepath.Join(dir, file.Name())
-				if nativeMonospace(path) {
+				if !code {
+					add(nativeInterfaceFont(path), path)
+				} else if nativeMonospace(path) {
 					add(strings.TrimSuffix(file.Name(), filepath.Ext(file.Name())), path)
 				}
 			}
 		}
-	} else if cmd := exec.Command("fc-list", ":spacing=100:slant=0:weight=80:charset=41", "--format", "%{family[0]}\t%{file}\n"); cmd.Err == nil {
-		out, _ := cmd.Output()
+	} else {
+		// Without an index, a variable font opens at its default weight.
+		pattern := ":slant=0:weight=80:charset=41:index=0"
+		if code {
+			pattern = ":spacing=100:slant=0:weight=80:charset=41"
+		}
+		out, _ := exec.Command("fc-list", pattern, "--format", "%{family[0]}\t%{file}\n").Output()
 		for _, line := range strings.Split(string(out), "\n") {
 			name, path, ok := strings.Cut(line, "\t")
 			ext := strings.ToLower(filepath.Ext(path))
@@ -268,7 +286,7 @@ func installedFonts(selected string) []fontChoice {
 			}
 		}
 	}
-	if len(list) == 1 {
+	if len(list) == 1 && code {
 		for _, f := range []fontChoice{{"JetBrains Mono", jetBrainsPath()}, {"Fira Code", firaCodePath}, {"DejaVu Sans Mono", dejavuMonoPath}} {
 			if _, err := os.Stat(f.path); err == nil {
 				add(f.name, f.path)

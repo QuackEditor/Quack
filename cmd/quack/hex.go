@@ -17,7 +17,7 @@ func (a *app) hexOpenBox() box {
 	if a.remote != nil {
 		return box{x: a.codeRight()}
 	}
-	const width = 52
+	width := 64
 	return box{a.codeRight() - width, a.barHeight(), width, a.hexHeaderHeight() - 1}
 }
 
@@ -40,7 +40,8 @@ func (a *app) hexGrid() hexGrid {
 		if g.cols > 4 {
 			g.cols /= 2
 		} else if g.digits > 0 {
-			g.digits, g.hex = 0, g.offset
+			// Keep a row selection gutter when the offsets no longer fit.
+			g.digits, g.hex = 0, g.offset+2*g.cw
 		} else if g.cols > 1 {
 			g.cols /= 2
 		} else {
@@ -139,23 +140,24 @@ func (a *app) hexView(d *document) {
 	a.fill(a.Width+1, s.top()-1, a.w-a.Width, 1, a.border)
 	baseline := topBar + s.inset/2 + 4
 	if g.digits != 0 {
-		a.note(g.offset, baseline, "OFFSET", a.dim)
+		a.label(&a.caption, g.offset, baseline, "OFFSET", a.dim)
 	}
 	open := a.hexOpenBox()
 	// In a narrow pane, keep the full byte grid even if its label won't fit.
-	if g.ascii+a.width(&a.small, "ASCII") <= open.x {
+	if g.ascii+a.width(&a.caption, "ASCII") <= open.x {
 		color := a.dim
 		if d.asciiColumn {
 			color = a.blue
 		}
-		a.note(g.ascii, baseline, "ASCII", color)
+		a.label(&a.caption, g.ascii, baseline, "ASCII", color)
 	}
 	if open.w > 0 {
 		width := a.width(&a.small, "Open")
-		x := open.x + (open.w-width)/2
+		x := open.x + (open.w-width-16)/2
 		a.note(x, baseline, "Open", a.blue)
+		a.icon(iconExternal, x+width+11, topBar+s.inset/2, a.blue)
 		if a.drag == "" && open.has(a.mx, a.my) {
-			a.fill(x, baseline+3, width, 1, a.blue)
+			a.fill(x, baseline+3, width+18, 1, a.blue)
 		}
 	}
 	for i := 0; i < g.cols; i++ {

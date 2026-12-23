@@ -14,6 +14,58 @@ type lineGaps []lineGap
 // the previous comparison while the editor installs a new one.
 type revisionAlignment struct {
 	leftRows, rightRows lineGaps
+	stacked             bool // removed lines above added lines in one pane
+}
+
+// Whether the row holds a line instead of padding for the other version.
+func (g lineGaps) has(row int) bool { return g.view(g.source(row)) == row }
+
+// Measure without the minimap so showing it can't switch the layout back.
+func (a *app) fitRevision() {
+	p := a.revision
+	if p == nil || p.old == nil || a.cw == 0 {
+		return
+	}
+	if stacked := p.split && a.wantsUnified(p); stacked != p.stacked {
+		pos := p.draftPosition()
+		p.align(stacked)
+		p.showDraft(pos)
+	}
+}
+
+// The gutter each version needs on its own, whichever layout is showing.
+func (a *app) revisionGutter(p *revisionPreview) int {
+	return max(a.gutterWidth(p.old), a.gutterWidth(p.draft))
+}
+
+// The horizontal space for one version. Stacked versions share it.
+func (a *app) revisionPane(right bool) (int, int) {
+	p := a.revision
+	switch {
+	case !p.split || p.stacked:
+		return a.Width, a.editorRight()
+	case right:
+		return a.revisionDivider(), a.editorRight()
+	}
+	return a.Width, a.revisionDivider()
+}
+
+// Which version a click lands on. Unchanged stacked lines are the draft's.
+func (a *app) revisionSide(x, y int) bool {
+	p := a.revision
+	if !p.split {
+		return false
+	}
+	if p.stacked {
+		return p.rightRows.has(a.baseRow(a.editorList().index(y)))
+	}
+	return x >= a.revisionDivider()
+}
+
+// In a stacked comparison the focused version draws all of its lines so
+// a selection never disappears. The other adds only what it alone has.
+func (p *revisionPreview) hides(right bool, row int) bool {
+	return p.split && p.stacked && right != p.right && p.gaps(!right).has(row)
 }
 
 func (g lineGaps) view(line int) int {
@@ -75,26 +127,39 @@ func (p *revisionPreview) install(r revisionResult) {
 	pos := p.draftPosition()
 	p.old, p.hunks, p.open = r.old, r.hunks, nil
 	p.comparedLines = p.draft.root.lines()
-	var rows revisionAlignment
-	extra := 0
-	for i := range p.hunks {
-		h := &p.hunks[i]
-		row := h.old + extra // keep Git offsets in source coordinates
-		if h.added > h.removed {
-			n := h.added - h.removed
-			rows.leftRows = append(rows.leftRows, lineGap{h.old + h.removed, row + h.removed, n})
-			extra += n
-		} else if h.removed > h.added {
-			rows.rightRows = append(rows.rightRows, lineGap{h.line + h.added, row + h.added, h.removed - h.added})
-		}
-	}
-	if p.revisionAlignment == nil || !slices.Equal(p.leftRows, rows.leftRows) || !slices.Equal(p.rightRows, rows.rightRows) {
-		p.revisionAlignment = &rows
-	}
+	p.align(p.revisionAlignment != nil && p.stacked)
 	if first {
 		line := p.leftRows.source(p.rightRows.view(p.caret))
 		p.old.set(point(p.old.root.start(line)))
 	}
+	p.showDraft(pos)
+}
+
+func (p *revisionPreview) align(stacked bool) {
+	rows := revisionAlignment{stacked: stacked}
+	extra := 0
+	for i := range p.hunks {
+		h := &p.hunks[i]
+		row := h.old + extra // keep Git offsets in source coordinates
+		left, right, at := h.added-h.removed, h.removed-h.added, h.added
+		if stacked {
+			left, right, at = h.added, h.removed, 0
+		}
+		if left > 0 {
+			rows.leftRows = append(rows.leftRows, lineGap{h.old + h.removed, row + h.removed, left})
+			extra += left
+		}
+		if right > 0 {
+			rows.rightRows = append(rows.rightRows, lineGap{h.line + at, row + at, right})
+		}
+	}
+	if p.revisionAlignment == nil || p.stacked != stacked || !slices.Equal(p.leftRows, rows.leftRows) || !slices.Equal(p.rightRows, rows.rightRows) {
+		p.revisionAlignment = &rows
+	}
+}
+
+// Scroll to a line of the draft, keeping the fraction of a row.
+func (p *revisionPreview) showDraft(pos position) {
 	if pos == 0 {
 		p.row = 0
 		return
@@ -134,6 +199,13 @@ func (p *revisionPreview) changeRow(h *gitHunk) int {
 	return p.gaps(false).view(h.old)
 }
 
+func (p *revisionPreview) changeHeight(h *gitHunk) int {
+	if p.stacked {
+		return h.removed + h.added
+	}
+	return max(h.removed, h.added)
+}
+
 func (p *revisionPreview) hunkAt(row int) *gitHunk {
 	// Keep marks steady while typing until the line layout changes.
 	if p.comparedLines != p.draft.root.lines() {
@@ -149,7 +221,7 @@ func (p *revisionPreview) hunkAt(row int) *gitHunk {
 	h := &p.hunks[i]
 	height := max(1, h.removed)
 	if p.split {
-		height = max(height, h.added)
+		height = p.changeHeight(h)
 	}
 	if row < p.changeRow(h)+height {
 		return h
@@ -181,6 +253,12 @@ func (a *app) stepRevision(reverse bool) {
 	h := &p.hunks[(at+len(p.hunks))%len(p.hunks)]
 	if !p.split {
 		p.open = h
+	} else if p.stacked {
+		p.right = h.added > 0 || !p.draft.readOnly
+		d = a.doc()
+	} else if p.draft.readOnly && (h.removed == 0 || h.added == 0) {
+		p.right = h.removed == 0
+		d = a.doc()
 	}
 	target := h.old
 	if p.right {
@@ -188,7 +266,14 @@ func (a *app) stepRevision(reverse bool) {
 	}
 	d.set(point(d.root.start(target)))
 	a.focus = "code"
-	a.revealRow(a.editorList(), a.visualRow(p.changeRow(h)), 2)
+	s := a.editorList()
+	row := a.visualRow(p.changeRow(h))
+	if p.split && a.handlers == &wrappedEditor {
+		// The first source line may fill the rest of the viewport.
+		a.scrollTo(s, float64((row-2)*s.stride))
+	} else {
+		a.revealRow(s, row, 2)
+	}
 	a.paint = true
 }
 

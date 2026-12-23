@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"math"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -11,7 +12,26 @@ import (
 const (
 	minSidebarWidth     = 150
 	defaultSidebarWidth = 260
+	defaultSidebarShare = 260. / 1190 // the width above in a new window
 )
+
+// Follow the window at the chosen share. Limits only affect the width on
+// screen, so a small window doesn't change the share for a larger one.
+func (a *app) fitSidebar() {
+	if a.SidebarShare <= 0 || a.SidebarShare >= 1 {
+		a.SidebarShare = defaultSidebarShare
+		// Projects saved before this setting have a width in pixels.
+		if a.Width != defaultSidebarWidth && a.w > 0 {
+			a.SidebarShare = min(.9, float64(a.Width)/float64(a.w))
+		}
+	}
+	a.Width = clamp(int(math.Round(a.SidebarShare*float64(a.w))), minSidebarWidth, a.maxSidebarWidth())
+}
+
+func (a *app) resizeSidebar(width int) {
+	a.Width = clamp(width, minSidebarWidth, a.maxSidebarWidth())
+	a.SidebarShare = float64(a.Width) / float64(max(1, a.w))
+}
 
 func (a *app) maxSidebarWidth() int {
 	return max(minSidebarWidth, a.w-300)
@@ -20,9 +40,9 @@ func (a *app) maxSidebarWidth() int {
 // Field lines follow the UI font, independent of document zoom and leading.
 func (a *app) fieldLine() int {
 	if a.painter == nil {
-		return a.prefs.FontSize + 6
+		return a.prefs.InterfaceSize + 6
 	}
-	return max(a.fileLine, a.prefs.FontSize+6)
+	return max(a.fileLine, a.prefs.InterfaceSize+6)
 }
 
 func (a *app) barHeight() int {
@@ -119,6 +139,10 @@ func (a *app) drawSearch() {
 	if showIcon {
 		a.icon(icon, row.x+18, mid, tint)
 	}
+	if scope := a.quickScope(); scope != "" {
+		a.note(row.x+34, mid+4, scope, a.blue)
+		a.fill(field.x-8, mid-9, 1, 18, a.border)
+	}
 	if a.search.text == "" && a.width(&a.files, ph)+3 > field.w {
 		ph = short
 		if a.width(&a.files, ph)+3 > field.w {
@@ -170,9 +194,9 @@ func (a *app) sidebar() {
 
 func (a *app) drawGitHeader(p sidebarPane, hover bool) {
 	e := a.entries[p.first-1]
-	title, count, color, icon := "UNSTAGED", a.git.workCount, a.gitChanged, iconGitDiff
+	title, count, color, icon := "Unstaged", a.git.workCount, a.gitChanged, iconGitDiff
 	if e.staged {
-		title, count, color, icon = "STAGED", len(a.git.staged), a.gitNew, iconBranch
+		title, count, color, icon = "Staged", len(a.git.staged), a.gitNew, iconCheck
 	}
 	a.clip = box{0, p.header, a.Width - 1, p.inset}
 	bg := a.top
@@ -187,10 +211,7 @@ func (a *app) drawGitHeader(p sidebarPane, hover bool) {
 		a.fill(0, p.header, 2, p.inset, a.blue)
 	}
 	mid := p.header + p.inset/2
-	if a.gitHeader.Face == nil {
-		a.gitHeader = newFace(a.systemFonts.sans, a.px(11))
-	}
-	font := &a.gitHeader
+	font := &a.caption
 	n := strconv.Itoa(count)
 	x, right := 34, a.Width-30-a.width(font, n)
 	// Give the label and count priority on narrow sidebars.
@@ -246,7 +267,7 @@ func (a *app) drawSidebarPane(p sidebarPane) {
 	origin := s.origin()
 	entryH := s.stride
 	for i := s.index(topBar - 1); i < s.count; i++ {
-		y := origin + i*entryH
+		y, height := origin+s.rowTop(i), s.rowHeight(i)
 		if y > topBar+s.height {
 			break
 		}
@@ -262,6 +283,7 @@ func (a *app) drawSidebarPane(p sidebarPane) {
 				idx--
 			}
 		}
+		over := onRows && a.my >= max(topBar, y) && a.my < min(topBar+s.height, y+height)
 		selected := false
 		switch {
 		case searching:
@@ -278,37 +300,15 @@ func (a *app) drawSidebarPane(p sidebarPane) {
 			selected = !a.entries[idx].staged && a.entries[idx].name != "" && a.entries[idx].name == a.activeName()
 		}
 		if selected {
-			a.fill(0, y, a.Width, entryH, a.active)
-			a.fill(0, y, 2, entryH, a.blue)
-		} else if onRows && a.my >= max(topBar, y) && a.my < min(topBar+s.height, y+entryH) {
-			a.fill(0, y, a.Width, entryH, a.hover)
+			a.fill(0, y, a.Width, height, a.active)
+			a.fill(0, y, 2, height, a.blue)
+		} else if over {
+			a.fill(0, y, a.Width, height, a.hover)
+		} else if searching && view.results[i].group {
+			a.fill(0, y, a.Width, entryH, a.pane.mix(a.fg, 13))
 		}
 		if searching {
-			v := view.results[i]
-			if view.quickResults && v.preview != "" {
-				a.label(&a.files, 14, baseline, v.preview, a.fg)
-			} else if view.quickResults || v.group {
-				a.fileIcon(12, mid, v.path)
-				color := a.fg
-				if view.quickResults {
-					color, _ = a.treeColors(entry{name: v.path}, a.git.mark(v.path).kind)
-				}
-				end := a.label(&a.files, 36, baseline, filepath.Base(v.path), color)
-				if dir := filepath.Dir(v.path); dir != "." {
-					a.label(&a.files, end+8, baseline, dir, a.muted)
-				}
-			} else {
-				a.fill(19, y, 1, entryH, a.border)
-				s := v.preview
-				idx, after := view.resultMatch.next([]byte(s), 0)
-				if idx < 0 {
-					a.label(&a.files, 36, baseline, s, a.dim)
-				} else {
-					x := a.label(&a.files, 36, baseline, s[:idx], a.dim)
-					x = a.label(&a.files, x, baseline, s[idx:after], a.gold)
-					a.label(&a.files, x, baseline, s[after:], a.dim)
-				}
-			}
+			a.drawSearchResult(view, i, mid, height > entryH)
 		} else {
 			e := a.entries[idx]
 			x := 12 + e.depth*16
@@ -349,6 +349,14 @@ func (a *app) drawSidebarPane(p sidebarPane) {
 					a.note(cx-a.width(&a.small, badge)/2, mid+4, badge, marker)
 				}
 				a.clip.w = cx - 11
+				if a.canStageRow(e) {
+					// In a narrow sidebar the name comes first, except under
+					// the pointer or on the selected row.
+					if b := a.stageBox(s, i); selected || over || b.x-2-x-24 >= 40 {
+						a.drawStageButton(b, e, selected || over)
+						a.clip.w = b.x - 2
+					}
+				}
 				name = a.fitName(&a.files, name, a.clip.w-x-24)
 			}
 			end := a.label(&a.files, x+24, baseline, name, color)
@@ -371,7 +379,7 @@ func (a *app) drawSidebarPane(p sidebarPane) {
 	a.drawScrollbar(a.sidebarScrollbar(s), a.Width, a.drag == p.scrollMode() || onTrack)
 	if searching && view.searchInfo != "" {
 		top := topBar + s.height
-		bottom := a.contentBottom() - a.searchOptionHeight()
+		bottom := a.contentBottom() - a.searchFooterHeight()
 		a.clip = box{0, top, a.Width, bottom - top}
 		mid := (bottom + top) / 2
 		a.fill(0, top, a.Width, a.contentBottom()-top, a.top)
@@ -559,7 +567,6 @@ func (a *app) replayFrame() {
 }
 
 func (a *app) render() {
-	a.bindEditor()
 	a.hasCaret, a.splitFrame = false, false
 	a.authorHint = ""
 	a.avatars.frame++
@@ -569,7 +576,8 @@ func (a *app) render() {
 	if a.scale != a.win.pixelScale {
 		a.fonts()
 	}
-	a.Width = clamp(a.Width, minSidebarWidth, a.maxSidebarWidth())
+	a.fitSidebar()
+	a.bindEditor()
 	a.full()
 	if a.welcome == nil || a.win.pondProgram == 0 {
 		a.fill(0, 0, a.w, a.h, a.bg)

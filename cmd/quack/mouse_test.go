@@ -1,9 +1,13 @@
 package main
 
-import "testing"
+import (
+	"math"
+	"testing"
+)
 
 func TestSidebarDividerDoubleClick(t *testing.T) {
 	a := scrollApp()
+	a.w = 800
 	y := bar + 30
 	doubleClick := func(offset, want int) {
 		t.Helper()
@@ -18,8 +22,9 @@ func TestSidebarDividerDoubleClick(t *testing.T) {
 		}
 	}
 	a.Width = 325
+	standard := func() int { return max(minSidebarWidth, int(math.Round(defaultSidebarShare*float64(a.w)))) }
 	doubleClick(-splitGrab, 500)
-	doubleClick(splitGrab, 260)
+	doubleClick(splitGrab, standard())
 
 	// A manual drag to the limit must count as fully expanded too.
 	a.w = 1100
@@ -29,11 +34,33 @@ func TestSidebarDividerDoubleClick(t *testing.T) {
 	if a.Width != 800 {
 		t.Fatal("drag limit", a.Width)
 	}
-	doubleClick(0, 260)
+	doubleClick(0, standard())
 
 	a.w, a.Width = 540, 180
 	doubleClick(0, 240)
-	doubleClick(0, 240) // The default must still leave room for the editor.
+	doubleClick(0, minSidebarWidth)
+}
+
+func TestSidebarFollowsWindow(t *testing.T) {
+	a := scrollApp()
+	fit := func(w, want int) {
+		t.Helper()
+		a.w = w
+		if a.fitSidebar(); a.Width != want {
+			t.Fatalf("window %d: sidebar %d, want %d", w, a.Width, want)
+		}
+	}
+	// Projects saved before the share existed keep their width.
+	a.SidebarShare, a.Width = 0, 300
+	fit(1000, 300)
+	fit(1500, 450)
+	// A small window limits the width without changing the share.
+	fit(400, minSidebarWidth)
+	fit(1000, 300)
+	a.resizeSidebar(200)
+	fit(2000, 400)
+	a.SidebarShare, a.Width = 0, defaultSidebarWidth
+	fit(1190, defaultSidebarWidth)
 }
 
 func TestSearchBlursOnOutsidePress(t *testing.T) {
@@ -179,7 +206,7 @@ func TestEmptyEditorDuckSwitchesProject(t *testing.T) {
 	}
 	a.mouse(up)
 	if !a.closeProject || a.newWindow || a.quit {
-		t.Fatal("expected the Switch project action")
+		t.Fatal("expected the Switch Project action")
 	}
 }
 

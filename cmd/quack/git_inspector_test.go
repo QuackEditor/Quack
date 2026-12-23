@@ -167,3 +167,22 @@ func TestGitInspectSpecialChanges(t *testing.T) {
 		t.Fatal("missing deletion", v.note)
 	}
 }
+
+func TestInspectorSubjectReflowsOnResize(t *testing.T) {
+	a := scrollApp()
+	const subject = "Clarify commit details"
+	v := &commitInspector{commitDetails: commitDetails{message: subject + "\n\nBody text", paths: []string{"README.md"}}}
+	for _, width := range []int{200, 320, 200} {
+		a.Width = width
+		s := a.inspectorList(v, scrollList{height: 600})
+		if (v.subjectLines > 1) != (width == 200) {
+			t.Fatalf("width %d: unexpected wrapping %q", width, v.lines)
+		}
+		if got := strings.Join(v.lines[:v.subjectLines], " "); got != subject {
+			t.Fatalf("width %d: subject %q", width, got)
+		}
+		if !slices.Equal(v.lines[v.subjectLines:], []string{"", "Body text"}) || s.count != v.fileRow(0)+1 {
+			t.Fatalf("width %d: unexpected message or file rows %q, %d", width, v.lines, s.count)
+		}
+	}
+}

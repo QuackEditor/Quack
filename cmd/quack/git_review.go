@@ -196,7 +196,12 @@ func snapshotComparison(f stagedFile, d gitDelta, name, left, right string) (*re
 	p := &revisionPreview{draft: next, snapshot: next.root, split: true, leftTitle: left + " · " + from, rightTitle: right + " · " + name, leftPath: from, rightPath: name}
 	p.install(revisionResult{old: old, hunks: d.hunks})
 	if len(d.hunks) > 0 {
-		p.row = position(max(0, p.changeRow(&p.hunks[0])-3))
+		// Start navigation at the change already shown in the viewport.
+		h := &p.hunks[0]
+		p.row = position(max(0, p.changeRow(h)-3))
+		p.right = h.removed == 0
+		old.set(point(old.root.start(h.old)))
+		next.set(point(next.root.start(h.line)))
 	}
 	return p, nil
 }
@@ -277,9 +282,9 @@ func (a *app) drawReview() {
 	}
 	a.icon(iconGitDiff, x+18, mid, a.dim)
 	right := a.note(x+34, mid+4, label, a.blue) + 14
-	a.note(right, mid+4, a.fitName(&a.small, path, max(0, a.w-right-152)), a.fg)
+	a.note(right, mid+4, a.fitName(&a.small, path, max(0, a.diffViewBar().x-right-8)), a.fg)
 	if len(r.lines) > 0 {
-		a.note(a.revisionToggle().x+8, mid+4, "Side by side", a.blue)
+		a.drawDiffViews()
 	}
 	a.icon(iconClose, a.w-18, mid, a.dim)
 	a.clip = box{x, s.header, w, s.height}
@@ -383,8 +388,8 @@ func (a *app) reviewMouse(e event) bool {
 	}
 	a.focus, a.paint = "review", true
 	if e.y < s.header {
-		if e.button == 1 && len(r.lines) > 0 && a.revisionToggle().has(e.x, e.y) {
-			a.setGitGutter(false)
+		if view, ok := a.diffViewAt(e.x, e.y); ok && e.button == 1 && len(r.lines) > 0 {
+			a.setDiffView(view)
 		} else if e.x >= a.w-36 && e.button == 1 {
 			a.closeReview()
 		}

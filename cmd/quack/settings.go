@@ -15,6 +15,9 @@ const (
 	sizeUp
 	heightDown
 	heightUp
+	interfaceFamily
+	interfaceDown
+	interfaceUp
 	showNumbers
 	showCurrent
 	fontLigatures
@@ -52,7 +55,8 @@ type settingControl struct {
 }
 
 type settingsPage struct {
-	fonts          []fontChoice
+	fonts          []fontChoice // for the open menu
+	family         setting      // the control that opened it
 	controls       []settingControl
 	focus, pressed setting
 	scroll         position
@@ -75,7 +79,7 @@ func (a *app) toggleSettings() {
 	if a.settings != nil {
 		a.settings = nil
 	} else {
-		a.settings = &settingsPage{fonts: installedFonts(a.prefs.FontFile)}
+		a.settings = &settingsPage{}
 	}
 	if a.Font != a.prefs.FontSize {
 		a.fonts()
@@ -133,6 +137,13 @@ func (s *settingsPage) currentFont(path string) int {
 	return 0
 }
 
+func (p *preferences) fontPath(family setting) *string {
+	if family == interfaceFamily {
+		return &p.InterfaceFont
+	}
+	return &p.FontFile
+}
+
 func (a *app) changeSetting(id setting) {
 	s, p := a.settings, a.prefs
 	s.open = false
@@ -145,16 +156,14 @@ func (a *app) changeSetting(id setting) {
 		return
 	case id == resetDefaults:
 		p = defaults()
-	case id == fontFamily:
-		if len(s.fonts) == 0 {
-			return
-		}
-		s.open = true
-		s.fontIndex = s.currentFont(p.FontFile)
+	case id == fontFamily || id == interfaceFamily:
+		s.open, s.family = true, id
+		s.fonts = installedFonts(*p.fontPath(id), id == fontFamily)
+		s.fontIndex = s.currentFont(*p.fontPath(id))
 		s.fontScroll = position(max(0, s.fontIndex-2))
 		return
 	case id >= firstFont:
-		p.FontFile = s.fonts[id-firstFont].path
+		*p.fontPath(s.family) = s.fonts[id-firstFont].path
 	case id >= firstAvatar:
 		p.GitAvatars = avatarModes[id-firstAvatar]
 	case id >= firstKeyboard:
@@ -167,6 +176,8 @@ func (a *app) changeSetting(id setting) {
 			step = -1
 		}
 		p.FontSize = clamp(p.FontSize+step, 10, 36)
+	case id == interfaceDown || id == interfaceUp:
+		p.InterfaceSize = clamp(p.InterfaceSize+int(id-interfaceDown)*2-1, 10, 36)
 	case id == heightDown || id == heightUp:
 		step := 10
 		if id == heightDown {
@@ -336,7 +347,7 @@ func (a *app) settingsKey(e event) {
 			} else {
 				a.revealRow(list, s.fontIndex, 0)
 			}
-			s.focus = fontFamily
+			s.focus = s.family
 		}
 		return
 	}

@@ -166,8 +166,8 @@ func TestMinimapInteractions(t *testing.T) {
 			t.Fatal("hidden map reserved space")
 		}
 		a.prefs.Minimap = true
-		a.w = a.codeX() + 280 + minMapWidth
-		if a.mapWidth() != minMapWidth || a.editorColumns().height != 280 {
+		a.w = a.codeX() + mapMinColumns*a.cw + minMapWidth
+		if a.mapWidth() != minMapWidth || a.editorColumns().height != mapMinColumns*a.cw {
 			t.Fatal("minimap reserved extra space for the scrollbar")
 		}
 		a.w--
@@ -313,12 +313,12 @@ func TestMinimapWorker(t *testing.T) {
 func TestMinimapGitMarkers(t *testing.T) {
 	g := diffTracker{gitDiff: gitDiff{hunks: []gitHunk{{line: 2, added: 3}, {line: 8, added: 1, removed: 2}, {line: 20, removed: 1}}}}
 	var m mapMarks
-	m.update(&g, nil, 20, nil)
+	m.update(&g, nil, 20, wrapIndex{})
 	if len(m.runs) != 3 || m.runs[0] != (mapMark{2, 5, 1}) || m.runs[1] != (mapMark{8, 9, 2}) || m.runs[2] != (mapMark{19, 20, 3}) {
 		t.Fatal(m.runs)
 	}
 	g.open = &g.hunks[1]
-	m.update(&g, nil, 23, nil)
+	m.update(&g, nil, 23, wrapIndex{})
 	if m.runs[1] != (mapMark{8, 12, 2}) {
 		t.Fatal("diff rows", m.runs)
 	}
@@ -327,7 +327,7 @@ func TestMinimapGitMarkers(t *testing.T) {
 	for i := range g.hunks {
 		g.hunks[i] = gitHunk{line: i * 2, added: 1}
 	}
-	m.update(&g, nil, 40000, nil)
+	m.update(&g, nil, 40000, wrapIndex{})
 	if len(m.runs) == 0 || len(m.runs) > mapRows {
 		t.Fatal("unbounded Git markers")
 	}
@@ -353,7 +353,7 @@ func TestMinimapRevisionRows(t *testing.T) {
 		if k.count != a.editorList().count {
 			t.Fatal("track length differs from editor", k.count)
 		}
-		marks.update(&a.changes, p, k.count, nil)
+		marks.update(&a.changes, p, k.count, wrapIndex{})
 		if !slices.Equal(marks.runs, want) {
 			t.Fatalf("markers %v, want %v", marks.runs, want)
 		}
@@ -403,7 +403,7 @@ func TestMinimapRevisionRows(t *testing.T) {
 
 func TestMinimapRevisionScroll(t *testing.T) {
 	a := scrollApp()
-	a.w, a.h, a.win = 1200, 620, &window{}
+	a.w, a.h, a.win = 2100, 620, &window{}
 	a.palette, a.focus = &themes[0], "tree"
 	d := a.doc()
 	p := &revisionPreview{draft: d, snapshot: d.root}
@@ -411,6 +411,11 @@ func TestMinimapRevisionScroll(t *testing.T) {
 	a.revision = p
 	for _, split := range []bool{false, true} {
 		p.split, p.row = split, 0
+		// Measure the same layout the mouse will hit after changing views.
+		a.bindEditor()
+		if split {
+			waitWrappedMap(t, a)
+		}
 		s := a.editorList()
 		panel := a.mapPanel(s)
 		if !s.minimap || panel.y != a.barHeight()+revisionBar || panel.y+panel.h != a.contentBottom() || panel.x != a.editorRight() {
@@ -432,10 +437,10 @@ func TestMinimapRevisionScroll(t *testing.T) {
 		a.mouse(event{kind: evUp, x: x, y: a.h, button: 1})
 		a.animateScroll(a.wheel.input.Add(time.Second))
 		if s.offset() != s.limit() || a.focus != "tree" || p.right || d.row != 0 || p.old.main().Head != 0 || d.main().Head != 0 {
-			t.Fatal("drag changed focus, moved a caret or missed the bottom")
+			t.Fatalf("drag changed focus, moved a caret or missed the bottom (split=%t, offset=%d, limit=%d)", split, s.offset(), s.limit())
 		}
 	}
-	a.w = a.Width + 2*(280+a.gutter()) + minMapWidth
+	a.w = a.Width + 2*(splitMapColumns*a.cw+a.gutter()) + minMapWidth
 	if a.mapWidth() != minMapWidth {
 		t.Fatal("missing narrow split overview")
 	}
@@ -447,5 +452,36 @@ func TestMinimapRevisionScroll(t *testing.T) {
 	a.prefs.Minimap = false
 	if a.editorList().minimap || a.revisionDivider() != (a.Width+a.w-scrollW)/2 {
 		t.Fatal("disabled minimap reserved space")
+	}
+}
+
+func TestNarrowSplitChangeMarkers(t *testing.T) {
+	a := scrollApp()
+	a.scale, a.palette = 1, &themes[0]
+	a.full()
+	d := a.doc()
+	last := d.root.lines() - 1
+	p := &revisionPreview{draft: d, snapshot: d.root}
+	p.install(revisionResult{old: &document{root: d.root, readOnly: true}, hunks: []gitHunk{
+		{old: 0, line: 0, removed: 1, added: 1},
+		{old: last, line: last, removed: 1, added: 1},
+	}})
+	p.split, a.revision = true, p
+	for _, past := range []bool{false, true} {
+		a.prefs.ScrollPastEnd = past
+		s := a.editorList()
+		if s.minimap {
+			t.Fatal("expected a narrow diff")
+		}
+		a.list = nil
+		a.drawSplitMarks(s, p)
+		if len(a.list) != 2 {
+			t.Fatal("missing change markers", a.list)
+		}
+		first, final := a.list[0], a.list[1]
+		bottom, thumb := s.thumbAt(s.limit())
+		if int(first.y) != s.top()+s.arrowHeight() || int(final.y) < bottom-2 || int(final.y+final.h) > bottom+thumb || int(final.x) < a.editorRight() {
+			t.Fatal("markers must stay inside the scrollbar track", first, final)
+		}
 	}
 }

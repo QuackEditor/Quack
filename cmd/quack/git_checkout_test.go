@@ -75,6 +75,7 @@ func TestBranchPickerSidebars(t *testing.T) {
 	a := historyApp(t, root)
 	a.h = 560
 	prepareStatusPainter(a)
+	a.strong = a.small
 	a.toggleHistory()
 	waitHistory(t, a)
 	open := func(query string) {
@@ -82,7 +83,7 @@ func TestBranchPickerSidebars(t *testing.T) {
 		a.syncUI.snap = snapshotFor(t, root)
 		row := a.searchRow()
 		for _, kind := range []int{evDown, evUp} {
-			a.mouse(event{kind: kind, button: 1, x: 25, y: row.y + row.h + 56})
+			a.mouse(event{kind: kind, button: 1, x: 25, y: row.y + row.h + 14})
 		}
 		if a.picker == nil {
 			t.Fatal("missing Checkout button", a.Width)

@@ -88,7 +88,7 @@ func TestDenseEmojiViewport(t *testing.T) {
 func TestSearchExcerptEmoji(t *testing.T) {
 	const family = "👨‍👩‍👧‍👦"
 	const flag = "🏳️‍🌈"
-	const line = "👩‍💻 👍🏽 " + flag + " 🇩🇪 " + family
+	line := "👩‍💻 👍🏽 " + flag + strings.Repeat(" ", excerptBefore-len(" 🇩🇪 ")-1) + " 🇩🇪 " + family
 	if got := excerpt([]byte(line), strings.Index(line, family)); got != "🇩🇪 "+family {
 		t.Fatal("broken emoji at start of search result", got)
 	}

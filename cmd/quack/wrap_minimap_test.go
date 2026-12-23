@@ -133,7 +133,7 @@ func TestWrappedMinimapSegments(t *testing.T) {
 
 func TestWrappedMinimapSplitAndInline(t *testing.T) {
 	a := wrappedMapApp("example.txt", "short\nend")
-	a.w = 1230
+	a.w = 1400
 	d := a.doc()
 	p := &revisionPreview{draft: d, snapshot: d.root, split: true}
 	a.revision = p
@@ -153,7 +153,7 @@ func TestWrappedMinimapSplitAndInline(t *testing.T) {
 		}
 	}
 	var marks mapMarks
-	marks.update(&a.changes, p, count, job.index.rows)
+	marks.update(&a.changes, p, count, job.index)
 	if !slices.Equal(marks.runs, []mapMark{{0, count - 1, 2}}) {
 		t.Fatal("marker missed continuations", marks.runs)
 	}

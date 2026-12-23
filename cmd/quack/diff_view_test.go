@@ -1,0 +1,140 @@
+package main
+
+import "testing"
+
+func TestDiffViews(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	a, p := stackedApp()
+	pick := func(view diffView) {
+		t.Helper()
+		b := a.diffViewBox(view)
+		a.mouse(event{kind: evDown, button: 1, x: b.x + b.w/2, y: b.y + b.h/2})
+		a.mouse(event{kind: evUp, button: 1, x: b.x + b.w/2, y: b.y + b.h/2})
+		a.bindEditor()
+		if got := a.currentDiffView(); got != view {
+			t.Fatal("picked", view, "got", got)
+		}
+	}
+	// A choice the window wouldn't make sticks at every size.
+	pick(splitView)
+	if p.stacked || a.prefs.DiffLayout != splitLayout {
+		t.Fatal("narrow window ignored Split", a.prefs.DiffLayout)
+	}
+	// Picking its default hands the layout back to the window.
+	pick(unifiedView)
+	if a.prefs.DiffLayout != "" {
+		t.Fatal("default stayed pinned", a.prefs.DiffLayout)
+	}
+	a.w = 1700
+	a.bindEditor()
+	if a.currentDiffView() != splitView {
+		t.Fatal("wide window kept one column")
+	}
+	pick(unifiedView)
+	pick(gutterView)
+	if !a.prefs.GitGutter || a.prefs.DiffLayout != unifiedLayout {
+		t.Fatal("Gutter forgot the layout", a.prefs.DiffLayout)
+	}
+	pick(splitView)
+	if a.prefs.GitGutter || a.prefs.DiffLayout != "" {
+		t.Fatal("Split left Gutter on", a.prefs.DiffLayout)
+	}
+}
+
+func TestStageButton(t *testing.T) {
+	a := gitTreeApp(t)
+	a.h = 600
+	a.toggleGitView()
+	work, staged := a.sidebarPanes()
+	for _, pane := range []sidebarPane{work, staged} {
+		buttons := 0
+		for i := 0; i < pane.count; i++ {
+			e := a.entries[pane.first+i]
+			b := a.stageBox(pane.scrollList, i)
+			if pane.index(b.y) != i || pane.index(b.y+b.h-1) != i {
+				t.Fatal("button leaves its row", i, b)
+			}
+			if a.canStageRow(e) {
+				buttons++
+			} else if !e.dir {
+				t.Fatal("no button for", e.name)
+			}
+		}
+		if buttons == 0 {
+			t.Fatal("no files to stage or unstage")
+		}
+	}
+	// The second half of a double-click lands on the next file.
+	for i := 0; i < work.count; i++ {
+		if a.canStageRow(a.entries[work.first+i]) {
+			b := a.stageBox(work.scrollList, i)
+			a.mouse(event{kind: evDown, button: 1, clicks: 2, x: b.x + 4, y: b.y + 4})
+			if a.gitJob != nil || a.pendingStage != nil {
+				t.Fatal("double-click staged another file")
+			}
+			break
+		}
+	}
+	a.git.paths["conflict"] = gitMark{kind: gitConflict}
+	if a.canStageRow(entry{name: "conflict"}) {
+		t.Fatal("offered to stage a conflict")
+	}
+}
+
+func TestGuestTab(t *testing.T) {
+	a := scrollApp()
+	prepareStatusPainter(a)
+	a.files, a.italic = a.small, a.small
+	for _, w := range []int{520, 960, 1600} {
+		a.w = w
+		space := a.w - a.Width - 150
+		a.review = nil
+		if a.layoutGuest(space); a.guest.w != 0 {
+			t.Fatal("guest tab over an open file", a.guest)
+		}
+		a.review = &gitReview{item: entry{name: "docs/guide.md", staged: true}, cancel: func() {}}
+		end := a.layoutGuest(space)
+		if a.guest.w == 0 || a.guest.x < a.Width || a.guest.x+a.guest.w != a.Width+end || end > space {
+			t.Fatal("guest tab out of place", w, a.guest, end, space)
+		}
+	}
+	b := a.guestClose()
+	a.guestPress(event{kind: evDown, button: 1, x: b.x + 4, y: b.y + 4})
+	if a.review != nil || len(a.Tabs) != 1 {
+		t.Fatal("closing the guest left it open or closed a real tab")
+	}
+}
+
+func TestCommitLayout(t *testing.T) {
+	a := gitTreeApp(t)
+	prepareStatusPainter(a)
+	a.files = a.small
+	a.toggleGitView()
+	for _, w := range []int{180, 240, 280, 320} {
+		for h := 260; h < 900; h += 40 {
+			a.Width, a.h = w, h
+			for _, text := range []string{"", "one line", "a\nb\nc\nd\ne\nf\ng\nh"} {
+				a.commit.set(text)
+				l := a.commitLayout()
+				bottom := a.contentBottom()
+				if l.field.y-13+l.height != bottom || l.button.y+l.button.h > bottom || l.button.x+l.button.w > w {
+					t.Fatal("commit controls leave the sidebar", w, h, l)
+				}
+				inline := l.button.x >= l.field.x+l.field.w+6
+				if !inline && l.button.y < l.field.y+l.field.h+6 {
+					t.Fatal("button covers the message", w, h, l)
+				}
+				if h == 860 && w >= 280 && (inline || l.visible < 2) {
+					t.Fatal("tall window kept the message on one line", w, h, l)
+				}
+			}
+		}
+	}
+	// Scrolling a message shorter than its field stays put.
+	a.commit.set("short")
+	l := a.commitLayout()
+	a.mouse(event{kind: evWheel, x: l.field.x + 4, y: l.field.y + 4, dy: -3})
+	if a.commit.top != 0 {
+		t.Fatal("scrolled past a short message", a.commit.top)
+	}
+}

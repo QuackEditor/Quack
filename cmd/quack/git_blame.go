@@ -223,7 +223,7 @@ func (a *app) blameWidth(d *document) int {
 		return 0
 	}
 	w := a.w - a.Width
-	if a.revision != nil && a.revision.split {
+	if p := a.revision; p != nil && p.split && !p.stacked {
 		w /= 2
 	}
 	return min(156, max(66, w/4))

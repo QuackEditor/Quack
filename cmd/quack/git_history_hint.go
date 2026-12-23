@@ -33,13 +33,15 @@ func (a *app) showCommitHint(index int) {
 		at := text.Len()
 		text.WriteString(value)
 		for len(value) > 0 && len(line.cells) < hoverLineLimit*128 {
-			n, width := a.labelUnit(line.face, value)
-			w += width
+			// Whole cells that add up to the exact width of the line.
+			n, exact := a.labelUnit(line.face, value)
+			width := (w+exact+32)/64 - (w+32)/64
+			w += exact
 			at += n
 			line.cells = append(line.cells, hoverCell{end: at, width: width, color: color})
 			value = value[n:]
 		}
-		return w
+		return (w + 32) / 64
 	}
 	author := hoverLine{face: &a.small, field: &hoverCopyField{value: strings.TrimSpace(row.email)}}
 	if a.prefs.GitAvatars != avatarOff {

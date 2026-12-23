@@ -34,7 +34,7 @@ func TestTabMenuBackgroundTab(t *testing.T) {
 	target.Preview = true
 	x := a.tabs[1].closeBox().x + 10
 	m := tabContext(t, a, x)
-	want := []string{"Pin tab", "Reveal file in tree", "Close tab", "Close tabs to the right", "Close all other tabs", "Reopen closed tab"}
+	want := []string{"Pin Tab", "Reveal File in Tree", "Close Tab", "Close Tabs to the Right", "Close All Other Tabs", "Reopen Closed Tab"}
 	if m.tab != target || a.current() != active || m.count() != len(want) {
 		t.Fatal("right click changed selection or targeted the wrong tab")
 	}
@@ -51,7 +51,7 @@ func TestTabMenuBackgroundTab(t *testing.T) {
 	if !target.Pinned || target.Preview || a.current() != active || a.checkpoint.IsZero() {
 		t.Fatal("pinning the preview should keep it without switching tabs")
 	}
-	if tabContext(t, a, x).action(0).label != "Unpin tab" {
+	if tabContext(t, a, x).action(0).label != "Unpin Tab" {
 		t.Fatal("missing unpin action")
 	}
 	a.key(event{key: "Down"})
@@ -67,7 +67,7 @@ func TestTabMenuBackgroundTab(t *testing.T) {
 	}
 	a.layoutTabs(500)
 	m = tabContext(t, a, a.Width+480)
-	if m.tab != nil || m.count() != 1 || m.action(0).label != "Reopen closed tab" || m.divider(0) {
+	if m.tab != nil || m.count() != 1 || m.action(0).label != "Reopen Closed Tab" || m.divider(0) {
 		t.Fatal("empty space should only offer reopen")
 	}
 	clickTabAction(t, a, 0)

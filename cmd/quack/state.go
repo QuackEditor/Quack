@@ -385,22 +385,24 @@ func (t *tab) loadFrom(root string, remote *sshProject) error {
 }
 
 type session struct {
-	peers       chan syncPeer
-	Window      windowGeometry
-	Wraps       map[string]bool        `json:",omitempty"`
-	Indents     map[string]indentation `json:",omitempty"`
-	Tabs        []*tab
-	Active      int
-	Expanded    map[string]bool
-	TreeRow     position
-	Width       int
-	Font        int
-	FontBase    int
-	TrustLSP    bool `json:",omitempty"`
-	root, state string
-	remote      *sshProject
-	lock        *os.File
-	writing     chan error
+	peers    chan syncPeer
+	Window   windowGeometry
+	Wraps    map[string]bool        `json:",omitempty"`
+	Indents  map[string]indentation `json:",omitempty"`
+	Tabs     []*tab
+	Active   int
+	Expanded map[string]bool
+	TreeRow  position
+	Width    int
+	// The sidebar keeps this part of the window when its size changes.
+	SidebarShare float64 `json:",omitempty"`
+	Font         int
+	FontBase     int
+	TrustLSP     bool `json:",omitempty"`
+	root, state  string
+	remote       *sshProject
+	lock         *os.File
+	writing      chan error
 }
 
 func stateHome() (string, error) {

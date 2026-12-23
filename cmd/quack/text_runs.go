@@ -177,12 +177,13 @@ func previousUnit(s string) int {
 // must all advance over the same cluster as keyboard navigation.
 func (p *painter) labelUnit(f *face, s string) (int, int) {
 	if n := emojiText(s); n > 0 {
-		return n, p.logical(f.Metrics().Height.Round())
+		return n, p.logical(f.Metrics().Height.Round()) * 64
 	}
 	n := nextUnit(s)
 	width := 0
 	for _, r := range s[:n] {
-		width += p.glyph(f, r).advance
+		g := p.glyph(f, r)
+		width += g.advance*64 + g.sub
 	}
 	return n, width
 }

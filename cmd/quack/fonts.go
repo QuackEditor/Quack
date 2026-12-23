@@ -2,6 +2,8 @@ package main
 
 import (
 	"errors"
+	"image"
+	"image/draw"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -10,6 +12,7 @@ import (
 
 	"golang.org/x/image/font"
 	"golang.org/x/image/font/opentype"
+	"golang.org/x/image/font/sfnt"
 	"golang.org/x/image/math/fixed"
 )
 
@@ -18,6 +21,7 @@ const (
 	dejavuMonoPath = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"
 	firaCodePath   = "/usr/share/fonts/truetype/firacode/FiraCode-Regular.ttf"
 	dejavuSansPath = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+	dejavuBoldPath = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 )
 
 func jetBrainsPath() string {
@@ -38,10 +42,11 @@ func nativeFontDirs() []string {
 func matchFont(family string) string {
 	if dirs := nativeFontDirs(); dirs != nil {
 		names := map[string][]string{
-			"Go Mono":    {"Go-Mono.ttf", "GoMono-Regular.ttf"},
-			"monospace":  {"JetBrainsMono-Regular.ttf", "FiraCode-Regular.ttf", "consola.ttf", "Menlo.ttc", "Courier New.ttf", "lucon.ttf"},
-			"sans-serif": {"segoeui.ttf", "Arial.ttf", "Helvetica.ttc"},
-			"emoji":      {"seguiemj.ttf", "Apple Color Emoji.ttc"},
+			"Go Mono":                    {"Go-Mono.ttf", "GoMono-Regular.ttf"},
+			"monospace":                  {"JetBrainsMono-Regular.ttf", "FiraCode-Regular.ttf", "consola.ttf", "Menlo.ttc", "Courier New.ttf", "lucon.ttf"},
+			"sans-serif":                 {"segoeui.ttf", "Arial.ttf", "Helvetica.ttc"},
+			"sans-serif:weight=semibold": {"seguisb.ttf", "Arial Bold.ttf", "segoeuib.ttf"},
+			"emoji":                      {"seguiemj.ttf", "Apple Color Emoji.ttc"},
 		}
 		for _, name := range names[family] {
 			for _, dir := range dirs {
@@ -104,41 +109,126 @@ func readMono(path string) *opentype.Font {
 }
 
 type systemFonts struct {
-	mono, sans *opentype.Font
-	path       string
+	mono, sans, strong *opentype.Font // strong is nil when no bold file exists
+	path, sansPath     string         // sansPath is empty for the default
 }
 
-func loadFonts(paths ...string) (systemFonts, error) {
-	var fonts systemFonts
+func loadFonts(selected string, paths ...string) (systemFonts, error) {
+	mono, path := codeFont(paths)
+	if mono == nil {
+		return systemFonts{path: path}, errors.New("install a monospace font such as DejaVu Sans Mono or set QUACK_FONT to a monospace TTF file")
+	}
+	if sans := readFont(selected); sans != nil {
+		return systemFonts{mono, sans, readFont(boldPath(sans, selected)), path, selected}, nil
+	}
+	sans, strong := interfaceFonts(mono)
+	return systemFonts{mono, sans, strong, path, ""}, nil
+}
+
+func codeFont(paths []string) (*opentype.Font, string) {
 	for _, path := range paths {
 		if f := readMono(path); f != nil {
-			fonts.mono, fonts.path = f, path
-			break
+			return f, path
 		}
 	}
-	if fonts.mono == nil {
-		fonts.path = matchFont("monospace")
-		fonts.mono = readMono(fonts.path)
-		if fonts.mono == nil {
-			return fonts, errors.New("install a monospace font such as DejaVu Sans Mono or set QUACK_FONT to a monospace TTF file")
+	path := matchFont("monospace")
+	return readMono(path), path
+}
+
+// The interface uses DejaVu Sans where it is installed, then the system's
+// sans-serif font, then the code font.
+func interfaceFonts(mono *opentype.Font) (sans, strong *opentype.Font) {
+	if sans = readFont(dejavuSansPath); sans != nil {
+		strong = readFont(dejavuBoldPath)
+	} else if sans = readFont(matchFont("sans-serif")); sans != nil {
+		strong = readFont(matchFont("sans-serif:weight=semibold"))
+	} else {
+		sans = mono
+	}
+	return sans, strong
+}
+
+// Find the bold file that belongs to a chosen interface font.
+func boldPath(f *opentype.Font, path string) string {
+	if nativeFontDirs() == nil {
+		family, err := f.Name(nil, sfnt.NameIDFamily)
+		if err != nil {
+			return ""
+		}
+		pattern := strings.NewReplacer(`\`, `\\`, "-", `\-`, ":", `\:`, ",", `\,`).Replace(family)
+		out, err := exec.Command("fc-match", "-f", "%{family[0]}\t%{index}\t%{weight}\t%{file}", pattern+":weight=bold:slant=0").Output()
+		match := strings.SplitN(string(out), "\t", 4)
+		// Skip a lone regular file and the instances of a variable font,
+		// which have their own index that the Go rasterizer can't select.
+		if err != nil || len(match) != 4 || match[1] != "0" || match[2] != "200" && match[2] != "180" {
+			return ""
+		}
+		if bold := readFont(match[3]); bold != nil {
+			if name, _ := bold.Name(nil, sfnt.NameIDFamily); strings.EqualFold(name, family) {
+				return match[3]
+			}
+		}
+		return ""
+	}
+	ext := filepath.Ext(path)
+	stem := strings.TrimSuffix(path, ext)
+	for _, name := range []string{strings.TrimSuffix(stem, "-Regular") + "-Bold", stem + " Bold", stem + "bd", stem + "b"} {
+		if regularSize(name+ext) > 0 {
+			return name + ext
 		}
 	}
-	fonts.sans = sansFont(dejavuSansPath, fonts.mono)
-	return fonts, nil
+	return ""
 }
 
-func sansFont(path string, mono *opentype.Font) *opentype.Font {
-	if f := readFont(path); f != nil {
-		return f
+func (f *systemFonts) strongFace(px int) face {
+	if f.strong != nil {
+		return newFace(f.strong, px)
 	}
-	if f := readFont(matchFont("sans-serif")); f != nil {
-		return f
-	}
-	return mono
+	v := newFace(f.sans, px)
+	v.Face = boldFace{v.Face, max(16, px*64/18)}
+	return v
 }
 
-func editorFonts(selected string) (systemFonts, error) {
-	return loadFonts(selected, os.Getenv("QUACK_FONT"), os.Getenv("QE_FONT"), os.Getenv("QC_FONT"), jetBrainsPath(), firaCodePath, dejavuMonoPath)
+// boldFace thickens a font that has no bold file, such as a variable font.
+type boldFace struct {
+	font.Face
+	extra int // in 64ths of a pixel
+}
+
+func (f boldFace) Glyph(dot fixed.Point26_6, r rune) (image.Rectangle, image.Image, image.Point, fixed.Int26_6, bool) {
+	at, mask, from, advance, ok := f.Face.Glyph(dot, r)
+	if !ok || at.Empty() {
+		return at, mask, from, advance + fixed.Int26_6(f.extra), ok
+	}
+	whole, part := f.extra/64, f.extra%64
+	at.Max.X += whole + 1
+	out := image.NewAlpha(image.Rect(0, 0, at.Dx(), at.Dy()))
+	src := image.NewAlpha(out.Rect)
+	draw.Draw(src, image.Rect(0, 0, at.Dx()-whole-1, at.Dy()), mask, from, draw.Src)
+	for y := 0; y < at.Dy(); y++ {
+		row, to := src.Pix[y*src.Stride:][:at.Dx()], out.Pix[y*out.Stride:]
+		for x := range row {
+			ink := 0
+			for i := 0; i <= min(whole+1, x); i++ {
+				v := int(row[x-i])
+				if i > whole {
+					v = v * part / 64
+				}
+				ink = max(ink, v)
+			}
+			to[x] = uint8(ink)
+		}
+	}
+	return at, out, image.Point{}, advance + fixed.Int26_6(f.extra), true
+}
+
+func (f boldFace) GlyphAdvance(r rune) (fixed.Int26_6, bool) {
+	advance, ok := f.Face.GlyphAdvance(r)
+	return advance + fixed.Int26_6(f.extra), ok
+}
+
+func editorFonts(selected, ui string) (systemFonts, error) {
+	return loadFonts(ui, selected, os.Getenv("QUACK_FONT"), os.Getenv("QE_FONT"), os.Getenv("QC_FONT"), jetBrainsPath(), firaCodePath, dejavuMonoPath)
 }
 
 func nativeFallbackPaths() []string {

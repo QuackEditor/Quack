@@ -162,7 +162,7 @@ func (a *app) plainSymbolAt(x, y int) (cursor, box, bool) {
 		return cursor{}, box{}, false
 	}
 	d := a.doc()
-	left := a.codeX() - a.horizontal.pixels(&d.col, a.cw)
+	left := a.codeX() - a.horizontal.pixels(a.columnPos(d), a.cw)
 	if x < left {
 		return cursor{}, box{}, false
 	}

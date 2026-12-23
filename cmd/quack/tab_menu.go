@@ -10,21 +10,21 @@ type tabMenuAction struct {
 
 func (a *app) openTabMenu(x, y int) {
 	m := &treeMenu{x: x, y: y, selected: -1}
-	reopen := tabMenuAction{treeAction{"reopenTab", "Reopen closed tab", iconClock}, "Ctrl+Shift+T", len(a.nav.closed) == 0}
+	reopen := tabMenuAction{treeAction{"reopenTab", "Reopen Closed Tab", iconClock}, "Ctrl+Shift+T", len(a.nav.closed) == 0}
 	if area, ok := a.tabAt(x, y); ok && area.idx < len(a.Tabs) {
 		m.tab = a.Tabs[area.idx]
-		pin := "Pin tab"
+		pin := "Pin Tab"
 		if m.tab.Pinned {
-			pin = "Unpin tab"
+			pin = "Unpin Tab"
 		}
 		right := slices.ContainsFunc(a.Tabs[area.idx+1:], a.canCloseSaved)
 		others := right || slices.ContainsFunc(a.Tabs[:area.idx], a.canCloseSaved)
 		m.tabs = []tabMenuAction{
 			{treeAction{"pinTab", pin, iconPin}, "", false},
-			{treeAction{"revealFile", "Reveal file in tree", iconFolder}, "Ctrl+Shift+E", false},
-			{treeAction{"closeTab", "Close tab", iconClose}, "Ctrl+W", a.busy(m.tab)},
-			{treeAction{"closeRight", "Close tabs to the right", iconCloseRight}, "", !right},
-			{treeAction{"closeOthers", "Close all other tabs", iconCloseOthers}, "", !others},
+			{treeAction{"revealFile", "Reveal File in Tree", iconFolder}, "Ctrl+Shift+E", false},
+			{treeAction{"closeTab", "Close Tab", iconClose}, "Ctrl+W", a.busy(m.tab)},
+			{treeAction{"closeRight", "Close Tabs to the Right", iconCloseRight}, "", !right},
+			{treeAction{"closeOthers", "Close All Other Tabs", iconCloseOthers}, "", !others},
 			reopen,
 		}
 	} else {

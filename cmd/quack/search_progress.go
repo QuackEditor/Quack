@@ -5,6 +5,7 @@ import (
 	"os"
 	"slices"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -13,7 +14,8 @@ type resultList struct {
 	resultSelect int
 	resultRow    position
 	quickResults bool
-	resultMatch  matcher
+	resultQuery  string
+	matchCount   int
 	searchInfo   string
 }
 
@@ -33,7 +35,7 @@ func (a *app) sidebarScrollbar(s scrollList) scrollList {
 
 // A completed query with no matches is still a view worth keeping.
 func (r *resultList) hasView() bool {
-	return r.quickResults || r.resultMatch.query != ""
+	return r.quickResults || r.resultQuery != ""
 }
 
 func (a *app) searchBusy() bool {
@@ -60,15 +62,17 @@ func (a *app) sidebarResults() *resultList {
 }
 
 // Switch on the first hit, or on completion for an empty search. Keep
-// the matcher with the rows so the next keystroke doesn't recolor them.
+// the query with the rows so the next keystroke doesn't recolor them.
 func (a *app) showCurrentResults() {
 	if a.sideMotion.pos == &a.previousResults.resultRow {
 		a.sideMotion = wheelMotion{}
 	}
 	a.previousResults = resultList{}
 	a.quickResults = a.quick
-	if !a.quick {
-		a.resultMatch = a.textMatcher(a.search.text)
+	if a.quick {
+		a.resultQuery = strings.ToLower(quickPattern(a.search.text))
+	} else {
+		a.resultQuery = a.search.text
 	}
 }
 
@@ -98,8 +102,16 @@ func (a *app) addResult(v result) {
 		first = 0
 	}
 	at := len(a.results)
-	if at > 0 && comparePaths(a.results[at-1].path, v.path) > 0 {
-		at = sort.Search(at, func(i int) bool { return comparePaths(a.results[i].path, v.path) > 0 })
+	after := func(i int) bool { return comparePaths(a.results[i].path, v.path) > 0 }
+	if a.quick {
+		rank := quickRank(v.path, a.resultQuery)
+		after = func(i int) bool {
+			d := quickRank(a.results[i].path, a.resultQuery) - rank
+			return d > 0 || d == 0 && comparePaths(a.results[i].path, v.path) > 0
+		}
+	}
+	if at > 0 && after(at-1) {
+		at = sort.Search(at, after)
 	}
 	rows := []result{v}
 	if !a.quick && (at == 0 || a.results[at-1].path != v.path) {

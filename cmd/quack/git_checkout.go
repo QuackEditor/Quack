@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Keep full object IDs through the picker, save and confirmation steps.
@@ -144,7 +145,7 @@ func (a *app) pickBranch() {
 		return
 	}
 	root, head, branch := a.root, a.git.head, a.git.branch
-	p := &commandPalette{focus: a.focus, hint: "Checkout branch", empty: "Reading branches…"}
+	p := &commandPalette{focus: a.focus, hint: "Checkout branch", loadingSync: true}
 	started := a.syncTask("Reading branches", func(ctx context.Context) (func(), error) {
 		refs, err := historyRefs(ctx, root)
 		var targets []checkoutRequest
@@ -168,6 +169,7 @@ func (a *app) pickBranch() {
 				a.notify(iconWarning, err.Error())
 				return
 			}
+			p.loadingSync = false
 			p.empty = "No matching branches"
 			if len(targets) == 0 {
 				p.empty = "No branches available"
@@ -190,6 +192,7 @@ func (a *app) pickBranch() {
 		}, nil
 	})
 	if started {
+		a.syncUI.labelAt = time.Now().Add(100 * time.Millisecond)
 		a.showPicker(p)
 	}
 }

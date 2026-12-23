@@ -154,6 +154,14 @@ type syncState struct {
 	busy     chan func()
 	cancel   context.CancelFunc
 	label    string
+	labelAt  time.Time
+}
+
+func (u *syncState) visibleLabel() string {
+	if !u.labelAt.IsZero() {
+		return ""
+	}
+	return u.label
 }
 
 func (a *app) syncVisible() bool {
@@ -215,8 +223,13 @@ func (a *app) pollSync(now time.Time) {
 			u.cancel = nil
 			a.paint = a.paint || u.label != "" || a.canCommit()
 			u.label = ""
+			u.labelAt = time.Time{}
 			done()
 		default:
+			if !u.labelAt.IsZero() && !now.Before(u.labelAt) {
+				u.labelAt = time.Time{}
+				a.paint = true
+			}
 		}
 		return
 	}
@@ -297,13 +310,13 @@ func (a *app) syncBar(x, y int, click bool) bool {
 		a.fill(0, top, a.Width-1, h, a.top)
 		a.fill(0, top+h-1, a.Width-1, 1, a.border)
 	}
-	if u.busy != nil && u.label != "" {
+	if label := u.visibleLabel(); u.busy != nil && label != "" {
 		if click {
 			if !u.writing && x > a.Width-66 && u.cancel != nil {
 				u.cancel()
 			}
 		} else {
-			a.note(8, top+17, a.fitName(&a.small, u.label, a.Width-78), a.fg)
+			a.note(8, top+17, a.fitName(&a.small, label, a.Width-78), a.fg)
 			if !u.writing {
 				a.note(a.Width-57, top+17, "Cancel", a.red)
 			}

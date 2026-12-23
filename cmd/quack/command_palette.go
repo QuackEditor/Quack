@@ -13,6 +13,7 @@ type commandPalette struct {
 	field        input
 	hint         string
 	empty        string
+	loadingSync  bool
 	profile      string
 	focus        string
 	all, matches []command
@@ -344,6 +345,25 @@ func (c command) shortcut() string {
 	return s + c.key
 }
 
+func (a *app) emptyPickerMessage() string {
+	p := a.picker
+	switch {
+	case p.loadingSync:
+		if label := a.syncUI.visibleLabel(); label != "" {
+			return label + "…"
+		}
+		return ""
+	case p.empty != "":
+		return p.empty
+	case p.gitNames != nil:
+		return "No matching files"
+	case p.submit != nil:
+		return p.hint + " · Enter to confirm"
+	default:
+		return "No matching commands"
+	}
+}
+
 func (a *app) drawCommands() {
 	p := a.picker
 	l := a.commandLayout()
@@ -381,17 +401,7 @@ func (a *app) drawCommands() {
 	a.note(b.x+b.w-18-a.width(&a.small, count), mid+4, count, a.dim)
 	a.divider(b.x+12, l.list.y-7, b.w-24)
 	if n == 0 {
-		message := "No matching commands"
-		if p.submit != nil {
-			message = p.hint + " · Enter to confirm"
-		}
-		if p.gitNames != nil {
-			message = "No matching files"
-		}
-		if p.empty != "" {
-			message = p.empty
-		}
-		a.text(l.list.x+12, l.list.y+21, message, a.dim)
+		a.text(l.list.x+12, l.list.y+21, a.emptyPickerMessage(), a.dim)
 		return
 	}
 	a.clip = l.list

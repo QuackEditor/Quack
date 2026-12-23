@@ -19,6 +19,49 @@ func waitBranchPicker(t *testing.T, a *app) {
 	}
 }
 
+func TestBranchPickerLoadingDelay(t *testing.T) {
+	root, _ := syncFixture(t)
+	a := historyApp(t, root)
+	u := &a.syncUI
+	for _, slow := range []bool{false, true} {
+		start := time.Now()
+		a.pickBranch()
+		at := u.labelAt
+		if at.Before(start.Add(100*time.Millisecond)) || at.After(time.Now().Add(100*time.Millisecond)) {
+			t.Fatal("expected a 100 ms delay from branch lookup")
+		}
+		a.typed("missing")
+		// Hold the result so the timing checks don't depend on Git's speed.
+		var done func()
+		select {
+		case done = <-u.busy:
+		case <-time.After(5 * time.Second):
+			t.Fatal("timed out reading branches")
+		}
+		a.paint = false
+		a.pollSync(at.Add(-time.Millisecond))
+		if a.paint || u.visibleLabel() != "" || a.emptyPickerMessage() != "" {
+			t.Fatal("showed progress before 100 ms")
+		}
+		if wait := a.inputTimeout(32, at.Add(-time.Millisecond)); wait != 1 {
+			t.Fatal("expected to wake at the progress deadline, got wait", wait)
+		}
+		if slow {
+			a.pollSync(at)
+			if !a.paint || u.visibleLabel() != "Reading branches" || a.emptyPickerMessage() != "Reading branches…" {
+				t.Fatal("missing progress at 100 ms")
+			}
+			a.paint = false
+		}
+		u.busy <- done
+		a.pollSync(at.Add(time.Millisecond))
+		if !a.paint || !u.labelAt.IsZero() || u.visibleLabel() != "" || a.emptyPickerMessage() != "No matching branches" {
+			t.Fatal("completed lookup did not show the filtered result")
+		}
+		press(a, "Escape", 0)
+	}
+}
+
 func TestBranchPickerSidebars(t *testing.T) {
 	root, git := syncFixture(t)
 	git("branch", "gh-pages")

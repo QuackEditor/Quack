@@ -565,7 +565,7 @@ New or modified draft lines show **Uncommitted**. Click a committed annotation t
 
 ## Sync branches and remotes
 
-Open a local Git project and click the branch name for **History**, or press **Ctrl+Shift+G** for **Git Changes**. Both sidebars show sync controls. On narrow sidebars, open **More** for Pull and Push. Projects opened as SSH folders use a separate file service. For Git sync, open a local clone, which can use an SSH or HTTPS remote.
+Open a local Git project and click the branch name for **History**, or press **Ctrl+Shift+G** for **Git Changes**. Both sidebars show sync controls. On narrow sidebars, open **More** for Pull and Push. A branch without a remote shows **Local only** and keeps every remote action in the **Actions** menu. Projects opened as SSH folders use a separate file service. For Git sync, open a local clone, which can use an SSH or HTTPS remote.
 
 | Control | What it does |
 | --- | --- |
@@ -575,7 +575,7 @@ Open a local Git project and click the branch name for **History**, or press **C
 | **Pull** | Fetch the selected upstream and integrate its commits into the current branch. |
 | **Push** | Review commits and the destination, then confirm publication. |
 | **More** | Manage local branches, remotes, tracking, publishing and remote deletion. |
-| **Checkout branch…** | Search for and [switch to a branch](#check-out-a-branch-or-commit). |
+| **Branch name** | Search for and [switch to a branch](#check-out-a-branch-or-commit). |
 
 The counts use locally known commits. A dash means Quack cannot calculate a count yet. **Git auto-fetch** starts off. Enable it in Settings and set **Fetch interval** in minutes. The default is five minutes. Automatic fetches run while the project has focus. If a background fetch fails, check the connection and use a manual Fetch to retry.
 

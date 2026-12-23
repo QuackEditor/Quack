@@ -8,8 +8,8 @@
     <title>Quack - A tiny, lightning-fast code editor</title>
     <link rel="icon" href="assets/icons/quack/web/favicon.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" href="assets/icons/quack/web/apple-touch-icon.png">
-    <link rel="stylesheet" href="style.css">
-    <script type="module" src="page.js?v=0.13.3"></script>
+    <link rel="stylesheet" href="style.css?v=0.13.3-1">
+    <script type="module" src="page.js?v=0.13.3-1"></script>
   </head>
   <body>
     <main>
@@ -145,6 +145,47 @@
       </div>
       <p id="steps"></p>
       <a id="guide" href="https://github.com/QuackEditor/Quack/blob/v0.13.3/docs/install.md">Full install instructions ↗</a>
+    </dialog>
+
+    <dialog id="setup" aria-labelledby="setup-title">
+      <form method="dialog"><button class="close" aria-label="Close installation instructions">×</button></form>
+      <h2 id="setup-title"></h2>
+      <div id="darwin-setup" hidden>
+        <p>Quack is ad-hoc signed but not yet notarized by Apple. Without a Developer ID signature, Gatekeeper may require manual approval on first launch.</p>
+        <ol>
+          <li>Unzip the download and move <strong>Quack.app</strong> to <strong>Applications</strong>.</li>
+          <li>Try to open Quack.</li>
+          <li>If macOS can’t verify the developer, go to <strong>System Settings → Privacy &amp; Security</strong>.</li>
+          <li>Click <strong>Open Anyway</strong> and confirm.</li>
+        </ol>
+        <h3>Terminal alternative</h3>
+        <p>This removes Quack’s quarantine flag. Use it only for downloads from <a href="https://github.com/QuackEditor/Quack/releases">official Quack releases</a>.</p>
+        <div class="command">
+          <code>xattr -dr com.apple.quarantine /Applications/Quack.app</code>
+          <button aria-live="polite">Copy</button>
+        </div>
+      </div>
+      <div id="windows-setup" hidden>
+        <p>Quack doesn’t yet have a trusted Windows code-signing certificate, so Microsoft SmartScreen may display a warning.</p>
+        <ol>
+          <li>Choose <strong>Extract All</strong> on the ZIP, then run <strong>quack.exe</strong>. Keep the extracted files together.</li>
+          <li>If “Windows protected your PC” appears, click <strong>More info</strong>.</li>
+          <li>Click <strong>Run anyway</strong> if available.</li>
+        </ol>
+        <p>These steps apply only to an unrecognized app from an <a href="https://github.com/QuackEditor/Quack/releases">official Quack release</a>. If Windows detects malware, don’t run the app.</p>
+      </div>
+      <div id="unix-setup" hidden>
+        <p>Install the <a id="requirements"></a> first. <span id="system-note"></span></p>
+        <ol>
+          <li>Open a terminal in your downloads folder.</li>
+          <li>Unpack the archive and start Quack.</li>
+        </ol>
+        <div class="command">
+          <code id="unpack"></code>
+          <button aria-live="polite">Copy</button>
+        </div>
+        <a id="unix-guide">Add Quack to your PATH and app menu ↗</a>
+      </div>
     </dialog>
   </body>
 </html>

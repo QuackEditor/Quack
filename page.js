@@ -172,16 +172,50 @@ $('#download').addEventListener('click', () => {
   $('#install').showModal()
   syncPond()
 })
-$('#copy').addEventListener('click', async () => {
-  const command = $('.command code')
-  try {
-    await navigator.clipboard.writeText(command.textContent)
-    $('#copy').textContent = 'Copied'
-  } catch {
-    const range = new Range()
-    range.selectNodeContents(command)
-    getSelection().removeAllRanges()
-    getSelection().addRange(range)
-    $('#copy').textContent = 'Selected'
-  }
-})
+
+const systemNotes = {
+  linux: 'Keep the quack-libs folder beside the executable for systems without SDL3.',
+  freebsd: 'Use pkg as root, then run Quack as your regular user in an X session.',
+  netbsd: 'Include the X11 sets and keep the bundled SDL3 library in quack-libs.',
+  openbsd: 'Include the X11 sets and use pkg_add for SDL3 and the other packages.',
+}
+
+// Let the browser follow the release link normally while we show the next steps.
+for (const link of document.querySelectorAll('.builds a')) {
+  link.addEventListener('click', () => {
+    const os = platform.value
+    const name = platform.selectedOptions[0].textContent
+    $('#setup-title').textContent = 'Install on ' + name
+    $('#darwin-setup').hidden = os !== 'darwin'
+    $('#windows-setup').hidden = os !== 'windows'
+    $('#unix-setup').hidden = !systemNotes[os]
+    if (systemNotes[os]) {
+      $('#requirements').textContent = name + ' dependencies'
+      $('#requirements').href = $('#guide').href
+      $('#system-note').textContent = systemNotes[os]
+      $('#unix-guide').href = $('#guide').href
+      $('#unix-guide').hash = 'unix-install'
+      const file = link.pathname.split('/').pop()
+      $('#unpack').textContent = `tar -xzf ${file}\ncd quack\n./quack`
+      $('#unix-setup button').textContent = 'Copy'
+    }
+    $('#install').close()
+    $('#setup').showModal()
+  })
+}
+
+for (const button of document.querySelectorAll('.command button')) {
+  button.addEventListener('click', async () => {
+    const command = button.parentElement.querySelector('code')
+    try {
+      await navigator.clipboard.writeText(command.textContent)
+      button.textContent = 'Copied'
+    } catch {
+      const range = new Range()
+      range.selectNodeContents(command)
+      getSelection().removeAllRanges()
+      getSelection().addRange(range)
+      button.textContent = 'Selected'
+    }
+  })
+}

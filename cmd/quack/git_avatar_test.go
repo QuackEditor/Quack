@@ -307,8 +307,18 @@ func TestAvatarCache(t *testing.T) {
 		t.Fatal("lost cached image while offline")
 	}
 	expire(offline)
+	status, data = 200, data[:len(data)/2]
+	if damaged := load(nil); damaged.image() == nil || time.Until(damaged.Expires) > 6*time.Minute {
+		t.Fatal("damaged picture replaced the cached one")
+	}
+	expire(offline)
+	data = nil
+	if empty := load(nil); empty.image() == nil {
+		t.Fatal("empty picture replaced the cached one")
+	}
+	expire(offline)
 	status = 404
-	if deleted := load(nil); deleted.image() != nil || calls != 4 {
+	if deleted := load(nil); deleted.image() != nil || calls != 6 {
 		t.Fatal("deleted profile persisted after confirmed miss")
 	}
 }
@@ -489,4 +499,42 @@ func BenchmarkGitAvatarScroll(b *testing.B) {
 	for i := 0; i < b.N; i++ {
 		draw(i)
 	}
+}
+
+func TestAvatarRemoteChange(t *testing.T) {
+	root, git := syncFixture(t)
+	a := historyApp(t, root)
+	a.focused = true
+	a.toggleHistory()
+	waitHistory(t, a)
+	a.syncUI.snap = snapshotFor(t, root)
+	defer a.avatars.stop()
+	check := func(want string) {
+		t.Helper()
+		for deadline := time.Now().Add(5 * time.Second); a.avatars.ctx != nil && time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+			a.pollSync(time.Now())
+		}
+		if a.avatars.ctx != nil {
+			t.Fatal("avatar lookups kept the old remote", a.notice)
+		}
+		a.avatars.start(root)
+		if a.avatars.resolver.hasGitHub(context.Background()); a.avatars.resolver.repo != want {
+			t.Fatal("wrong GitHub repository", a.avatars.resolver.repo)
+		}
+	}
+	check("")
+	a.manageRemotes(a.syncUI.snap)
+	for _, text := range []string{"Add Remote", "hub", "https://github.com/example/project.git"} {
+		a.typed(text)
+		press(a, "Return", 0)
+	}
+	check("example/project")
+	git("remote", "set-url", "hub", "https://github.com/example/moved.git")
+	a.syncUI.next = time.Time{}
+	check("example/moved")
+	// Pull and Restore replace the snapshot between refreshes.
+	git("remote", "set-url", "hub", "https://github.com/example/again.git")
+	a.syncUI.snap = snapshotFor(t, root)
+	a.syncUI.next = time.Time{}
+	check("example/again")
 }

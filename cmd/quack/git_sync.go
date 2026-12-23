@@ -32,6 +32,7 @@ type syncSnapshot struct {
 	Remotes                                    []string
 	Refs                                       map[string]string
 	Config                                     map[string]string
+	URLs                                       string
 }
 
 func (s syncSnapshot) target(remote, name string) syncTarget {
@@ -92,10 +93,12 @@ func syncRead(ctx context.Context, root string, prev syncSnapshot) (syncSnapshot
 	}
 	s.Remotes = strings.Fields(out)
 	s.Config = map[string]string{}
-	cfg, _ := gitRun(ctx, root, "", "config", "-z", "--get-regexp", `^(branch\..*\.(merge|remote|pushremote|quackpushbranch)|remote\.pushdefault|push\.default)$`)
+	cfg, _ := gitRun(ctx, root, "", "config", "-z", "--get-regexp", `^(branch\..*\.(merge|remote|pushremote|quackpushbranch)|remote\.pushdefault|push\.default|remote\..*\.url)$`)
 	for _, rec := range strings.Split(cfg, "\x00") {
 		k, v, ok := strings.Cut(rec, "\n")
-		if ok {
+		if strings.HasSuffix(k, ".url") {
+			s.URLs += rec + "\x00"
+		} else if ok {
 			s.Config[k] = v
 		}
 	}
@@ -147,6 +150,7 @@ type syncState struct {
 	auto     time.Time
 	paused   bool
 	fetched  map[string]time.Time
+	urls     string // remotes at the last refresh
 	peer     <-chan struct{}
 	writing  bool
 	snap     syncSnapshot
@@ -253,6 +257,15 @@ func (a *app) pollSync(now time.Time) {
 				old.Pull != next.Pull || old.Push != next.Push || u.recovery != hasRecovery ||
 				!maps.Equal(u.fetched, fetched) || !maps.Equal(old.Refs, next.Refs) {
 				a.paint = true
+			}
+			// Avatar lookups remember the GitHub repository they started with.
+			if err == nil && u.urls != next.URLs {
+				u.urls = next.URLs
+				if a.avatars.ctx != nil {
+					a.avatars.stop()
+					clear(a.avatarTiles)
+					a.paint = true
+				}
 			}
 			u.snap = next
 			u.recovery = hasRecovery

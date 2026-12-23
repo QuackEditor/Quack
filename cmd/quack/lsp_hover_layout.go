@@ -249,6 +249,9 @@ func (c *hoverCard) wrap(lines []hoverLine, maxW, continuation int, scroll bool)
 			n, w, cut, cutWidth := 0, indent, 0, 0
 			for i, cell := range cells {
 				advance := cell.width
+				if c.clockAfter(cell.end) {
+					advance += hintClockWidth
+				}
 				if cell.branch != 0 && (i == 0 || cells[i-1].branch == 0) {
 					advance += 2 * historyBadgePad
 				}
@@ -388,6 +391,9 @@ func (a *app) drawHoverLines(c *hoverCard) {
 				a.fill(x, y+step/2, cell.width, 1, color)
 			}
 			at, x = cell.end, x+cell.width+right
+		}
+		if c.clockAfter(at) {
+			a.icon(iconClock, x+hintClockWidth-7, y+step/2, a.muted)
 		}
 	}
 	a.shiftY = parent

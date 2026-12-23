@@ -5,6 +5,13 @@ import (
 	"time"
 )
 
+const hintClockWidth = 5 + 14 // gap and visible diameter of iconClock
+
+// The timestamp ends the card. Keep its icon outside the selectable text.
+func (c *hoverCard) clockAfter(end int) bool {
+	return c.commitID != "" && end == len(c.text)
+}
+
 // History can append pages and reallocate its rows while the card is open.
 type commitHint struct {
 	hoverCard
@@ -69,7 +76,7 @@ func (a *app) showCommitHint(index int) {
 	authorW := author.indent + add(&author, authorLabel(row.author, row.email), a.dim)
 	text.WriteByte(' ')
 	stamp := hoverLine{face: &a.small, start: text.Len()}
-	stampW := add(&stamp, localDateTime(row.when), a.muted)
+	stampW := add(&stamp, localDateTime(row.when), a.muted) + hintClockWidth
 	c.text = text.String()
 
 	left := a.Width + 5
@@ -103,6 +110,9 @@ func (a *app) showCommitHint(index int) {
 		if line.start >= stamp.start {
 			// The separate date line puts selection feedback on its left.
 			line.indent = width - 2*hoverPadX
+			if i == len(c.lines)-1 {
+				line.indent -= hintClockWidth
+			}
 			for _, cell := range line.cells {
 				line.indent -= cell.width
 			}

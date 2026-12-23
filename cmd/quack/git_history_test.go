@@ -365,8 +365,8 @@ func historyHintApp(c historyCommit, dpi scale) *app {
 	a.avatarFace = a.small
 	a.avatarFace.Face = basicfont.Face7x13
 	a.disks[avatarSize/2] = box{w: dpi.px(avatarSize), h: dpi.px(avatarSize)}
-	for _, id := range []symbol{iconDuplicate, iconCheck, iconScrollUp, iconScrollDown} {
-		a.icons[id] = box{w: dpi.px(20), h: dpi.px(20)}
+	for _, id := range []symbol{iconDuplicate, iconCheck, iconClock, iconScrollUp, iconScrollDown} {
+		a.icons[id] = box{x: int(id), w: dpi.px(20), h: dpi.px(20)}
 	}
 	a.scrollCap = box{w: dpi.thumbWidth(), h: dpi.thumbWidth()}
 	// Preload the panel masks so the whole hint can be drawn without GL.
@@ -462,7 +462,17 @@ func TestHistoryHintDateTime(t *testing.T) {
 	if id != 3 || h.copyButtonAt(s, button.x+button.w/2, y) != 3 {
 		t.Fatal("expected the email copy button between the author and date")
 	}
-	x := h.panel.x + h.panel.w - hoverPadX - a.width(&a.small, localDateTime(c.when))
+	checkClock := func(y int) {
+		t.Helper()
+		if !slices.ContainsFunc(a.list, func(q quad) bool {
+			return int(q.u) == a.icons[iconClock].x && q.color == a.muted &&
+				int(q.x+q.w/2) == h.panel.x+h.panel.w-hoverPadX-7 && int(q.y+q.h/2) == y
+		}) {
+			t.Fatal("expected a muted clock to the right of the timestamp")
+		}
+	}
+	checkClock(y)
+	x := h.panel.x + h.panel.w - hoverPadX - hintClockWidth - a.width(&a.small, localDateTime(c.when))
 	if at, _ := a.hoverHit(&h.hoverCard, x, y); at != strings.Index(h.text, localDateTime(c.when)) || x <= button.x+button.w {
 		t.Fatal("timestamp should align to the bottom right when the subject is wider")
 	}
@@ -490,11 +500,12 @@ func TestHistoryHintDateTime(t *testing.T) {
 	if h.rows != 4 || h.lines[2].field.buttonX != 0 || h.lines[3].field != nil || h.lines[3].start != strings.Index(h.text, localDateTime(c.when)) {
 		t.Fatal("narrow tooltip should wrap the timestamp independently of the copy targets")
 	}
-	if h.lines[3].indent+a.width(&a.small, localDateTime(c.when)) != h.panel.w-2*hoverPadX {
+	if h.lines[3].indent+a.width(&a.small, localDateTime(c.when))+hintClockWidth != h.panel.w-2*hoverPadX {
 		t.Fatal("wrapped timestamp should align to the right")
 	}
 	s = a.hoverList(&h.hoverCard)
 	x, y = h.panel.x+hoverPadX+h.lines[3].indent, s.top()+3*h.step+h.step/2
+	checkClock(y)
 	h.copiedText(4, false)
 	if check, id := h.hoveredCopyButton(s, x, y); id != 4 || check.x+check.w > x || h.copyButtonAt(s, check.x+1, y) != 0 {
 		t.Fatal("selection check should sit before the date without covering it or acting as a button")

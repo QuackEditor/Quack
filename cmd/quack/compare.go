@@ -109,7 +109,11 @@ func (a *app) startCompare(spec compareSpec) {
 		if spec.kind == compareFile {
 			if remote != nil {
 				var buf bytes.Buffer
-				_, err = remote.call(sshRequest{Op: "read", Name: filepath.ToSlash(spec.name)}, limitedBuffer{&buf}, nil)
+				_, err = remote.receive(ctx, spec.name, maxDiffBytes, limitedBuffer{&buf})
+				var large largeDownload
+				if errors.As(err, &large) {
+					err = errPreviewLarge
+				}
 				ref = buf.Bytes()
 			} else {
 				if path, ok := resolveProjectPath(root, spec.name); ok {

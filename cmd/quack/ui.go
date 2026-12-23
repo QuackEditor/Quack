@@ -463,6 +463,9 @@ func (a *app) drawNotice() {
 	if a.naming != nil && a.naming.problem != "" {
 		s, id = a.naming.problem, iconWarning
 	}
+	if a.waiting {
+		s, id = "Waiting for the server…  Esc to cancel", iconClock
+	}
 	if s == "" && a.macros.recording != nil {
 		s, id = "Recording macro", iconClock
 	}
@@ -474,6 +477,9 @@ func (a *app) drawNotice() {
 	}
 	if s == "" && a.saving != nil && a.saving.labelAt.IsZero() {
 		s, id = "Saving…", iconClock
+		if a.saving.slow {
+			s += "  Esc to stop"
+		}
 	}
 	if s == "" && a.checkout != nil && a.gitJob != nil && a.checkoutLabelAt.IsZero() {
 		s, id = "Switching to "+a.checkout.target()+"…", iconClock
@@ -526,7 +532,7 @@ func (a *app) drawNotice() {
 	}
 	// If there is no document to draw, show its load error in the
 	// empty editor instead of duplicating it in a corner notification.
-	center := t != nil && t.doc == nil && (s == t.problem || t.download != nil && a.notice == "")
+	center := t != nil && t.doc == nil && (s == t.problem || t.download != nil && a.notice == "" && !a.waiting)
 	space := a.w
 	if center {
 		space -= a.Width

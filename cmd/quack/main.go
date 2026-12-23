@@ -203,7 +203,15 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 	var launching chan error
 	recentSaved := make(chan error, 1)
 	go func() { recentSaved <- rememberProject(s.root) }()
+	if r := s.remote; r != nil {
+		defer a.stopRefresh()
+		defer func() { r.wait = nil }()
+		r.wait = func(done <-chan struct{}, cancel func()) { a.waitRemote(done, cancel, stop, win.next) }
+	}
 	for {
+		if s.remote != nil {
+			s.remote.stopped = false
+		}
 		a.tick()
 		select {
 		case sig := <-stop:
@@ -246,8 +254,11 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 			wait = min(wait, 500)
 		}
 		timeout := a.inputTimeout(win.scrollClock.timeout(wait, now), now)
+		if len(a.queued) > 0 {
+			timeout = 0
+		}
 		for i := 0; i < 64; i++ {
-			ev, ok := win.next(timeout)
+			ev, ok := a.nextEvent(timeout)
 			if !ok {
 				break
 			}
@@ -283,8 +294,12 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 					a.syncUI.next = time.Time{}
 					a.blink.restart()
 					if !a.focused && a.checkout == nil && a.syncUI.peer == nil && !a.syncUI.writing {
-						a.checkDisk()
-						a.rebuild()
+						if a.remote != nil {
+							a.refreshRemote()
+						} else {
+							a.checkDisk()
+							a.rebuild()
+						}
 					}
 					a.focused = true
 				case focusLost:
@@ -406,10 +421,12 @@ func openProjectContext(ctx context.Context, arg string, allowFile bool) project
 	if remote != nil {
 		s.remote = remote
 		remote.multiplex()
-		remote.conn, err = remote.connect(ctx, false)
-		if err == nil {
-			remote.initial, err = remote.list(s.Expanded)
-		}
+		// Without a window yet, there is nobody to cancel.
+		limit, cancel := context.WithTimeout(ctx, 2*time.Minute)
+		defer cancel()
+		var v sshReply
+		v, err = remote.exchange(limit, &remote.sshChannel, listRequest(s.Expanded), nil, nil)
+		remote.initial = v.entries()
 		if err != nil {
 			s.close()
 			return projectResult{err: &os.PathError{Op: "open", Path: root, Err: err}}

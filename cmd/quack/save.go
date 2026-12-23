@@ -28,6 +28,8 @@ type saveBatch struct {
 	stage      *stageRequest
 	checkout   *checkoutRequest
 	done       chan struct{}
+	started    time.Time
+	slow       bool // offers to stop
 }
 
 func (a *app) busy(t *tab) bool {
@@ -92,6 +94,9 @@ func (a *app) saveSelected(target *tab, include func(*tab) bool) bool {
 	}
 	if a.saving == nil {
 		a.saving = batch
+		if a.remote != nil {
+			a.remote.allowSaves()
+		}
 		batch.start()
 	}
 	a.notice = ""
@@ -100,6 +105,7 @@ func (a *app) saveSelected(target *tab, include func(*tab) bool) bool {
 
 func (batch *saveBatch) start() {
 	batch.done = make(chan struct{})
+	batch.started, batch.slow = time.Now(), false
 	go func() {
 		defer close(batch.done)
 		for i := range batch.items {

@@ -48,6 +48,9 @@ type app struct {
 	moving                     *moveJob
 	trash                      *trashRequest
 	download                   *downloadRequest
+	refreshing                 *remoteRefresh
+	waiting                    bool    // for a remote answer, with a notice
+	queued                     []event // input that arrived during such a wait
 	openResult                 chan error
 	entries                    []entry
 	treeSelect                 int
@@ -461,9 +464,18 @@ func (a *app) checkDisk() {
 			return
 		}
 	}
+	a.checkTabs(stat, func(*tab) bool { return true })
+}
+
+func (a *app) checkTabs(stat func(string) (os.FileInfo, error), include func(*tab) bool) {
 	for _, t := range a.Tabs {
+		if !include(t) {
+			continue
+		}
 		if t.doc != nil {
 			a.checkTab(t, true, stat)
+		} else if t.problem != "" && !t.missing && t.large == 0 && t.download == nil && t == a.current() {
+			a.loadTab(t)
 		} else if t.missing && !a.busy(t) {
 			if t == a.current() {
 				a.loadTab(t)
@@ -510,11 +522,15 @@ func (a *app) reloadTab(t *tab) {
 		a.closeHunk()
 	}
 	t.capture()
-	t.doc = nil
-	if e := a.loadTab(t); e != nil {
-		t.doc = old
+	// The window can repaint while a remote file loads. Keep showing the old
+	// version until the new one is ready.
+	next := *t
+	t.fetched, next.doc = nil, nil
+	if a.loadTab(&next) != nil {
+		t.problem, t.missing, t.large = next.problem, next.missing, next.large
 		return
 	}
+	*t = next
 	old.close()
 	if t == a.current() {
 		a.target = nil
@@ -932,6 +948,10 @@ func (a *app) tick() {
 		a.paint = true
 	}
 	a.pollDownloads()
+	a.pollRefresh()
+	if a.slowSaving() && !a.saving.slow {
+		a.saving.slow, a.paint = true, true
+	}
 	a.pollGitJob()
 	a.pollGit(now)
 	a.pollSync(now)
@@ -1052,7 +1072,7 @@ func (a *app) wait() int {
 	if a.avatars.pending > 0 || a.syncUI.busy != nil || a.blame.pending != nil || !a.blame.due.IsZero() || a.revision.busy() || a.history.busy() || a.gitJob != nil || a.review != nil && a.review.loading != nil || a.git.result != nil || a.changes.result != nil || !a.changes.due.IsZero() || !a.minimap.due.IsZero() {
 		return 32
 	}
-	if !a.checkpoint.IsZero() || a.notice != "" || a.downloading() {
+	if !a.checkpoint.IsZero() || a.notice != "" || a.downloading() || a.refreshing != nil {
 		return 80
 	}
 	// Keep checking asynchronous completions that don't post SDL events.

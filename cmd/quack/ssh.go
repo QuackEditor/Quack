@@ -19,7 +19,9 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -40,6 +42,18 @@ type sshProject struct {
 
 	sshChannel            // file list, checks and opening files
 	saves      sshChannel // uploads, so a large save never blocks the window
+	checks     sshChannel // background refresh
+
+	// Set while a window can handle input during a request.
+	wait    func(done <-chan struct{}, cancel func())
+	stopped bool // the user gave up, until the next pass of the main loop
+	listed  int  // file lists requested by the window
+
+	uploads struct {
+		sync.Mutex
+		stopped bool
+		cancel  context.CancelFunc
+	}
 }
 
 type sshChannel struct {
@@ -106,6 +120,7 @@ type sshConn struct {
 	in     io.WriteCloser
 	out    *bufio.Reader
 	stderr sshErrors
+	cancel context.CancelFunc
 }
 
 // Keep draining stderr for the lifetime of the connection, but retain
@@ -162,9 +177,34 @@ func (r *sshProject) connect(ctx context.Context, own bool) (*sshConn, error) {
 	return c, nil
 }
 
+// Connect for longer than one request. The context only limits connecting.
+func (r *sshProject) dial(ctx context.Context, own bool) (*sshConn, error) {
+	life, cancel := context.WithCancel(context.Background())
+	stop := context.AfterFunc(ctx, cancel)
+	defer stop()
+	c, err := r.connect(life, own)
+	if err != nil {
+		cancel()
+		return nil, err
+	}
+	c.cancel = cancel
+	return c, nil
+}
+
+// Text from the server ends up in a one-line notice.
+func serverText(s string) string {
+	s = strings.ToValidUTF8(s[:min(len(s), 400)], "")
+	return strings.TrimSpace(strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return ' '
+		}
+		return r
+	}, s))
+}
+
 func (c *sshConn) failure(err error) error {
-	if msg := strings.TrimSpace(string(c.stderr)); msg != "" {
-		return fmt.Errorf("SSH: %.400s", msg)
+	if msg := serverText(string(c.stderr)); msg != "" {
+		return errors.New("SSH: " + msg)
 	}
 	return fmt.Errorf("SSH connection lost: %w", err)
 }
@@ -173,11 +213,14 @@ func (c *sshConn) close() error {
 	c.in.Close()
 	timer := time.AfterFunc(time.Second, func() { c.cmd.Process.Kill() })
 	defer timer.Stop()
+	if c.cancel != nil {
+		defer c.cancel()
+	}
 	return c.cmd.Wait()
 }
 
 func (r *sshProject) close() {
-	for _, ch := range []*sshChannel{&r.saves, &r.sshChannel} {
+	for _, ch := range []*sshChannel{&r.checks, &r.saves, &r.sshChannel} {
 		ch.mu.Lock()
 		if ch.conn != nil {
 			ch.conn.close()
@@ -239,6 +282,9 @@ func (c *sshConn) reply() (sshReply, error) {
 		line = append(line, part...)
 		if err == nil {
 			err = json.Unmarshal(line, &v)
+			if err == nil && max(len(v.Rev), len(v.OldRev)) > 256 {
+				err = errSSHTooMuch // these are kept in the session
+			}
 			return v, err
 		}
 		if !errors.Is(err, bufio.ErrBufferFull) {
@@ -252,35 +298,71 @@ func (v sshReply) problem() error {
 		return os.ErrNotExist
 	}
 	if v.Error != "" {
-		return errors.New(v.Error)
+		return errors.New(serverText(v.Error))
 	}
 	return nil
 }
 
-// Two persistent connections per window, one of them only for saves. Requests
-// and their optional raw file payloads are serialized on each. A lost
-// connection invalidates the stream. Never replay a write automatically once
-// its contents were sent, since the server may already have committed it.
-func (r *sshProject) call(q sshRequest, dst io.Writer, src *tree) (sshReply, error) {
-	ch := &r.sshChannel
-	if q.Op == "save" {
-		ch = &r.saves
+// Ask from the window thread. The window stays responsive, and the user can
+// give up on a server that does not answer.
+func (r *sshProject) call(q sshRequest, dst io.Writer, src *tree) (v sshReply, err error) {
+	if r.wait == nil {
+		return r.exchange(context.Background(), &r.sshChannel, q, dst, src)
 	}
+	if r.stopped {
+		return v, errRemoteStopped
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan struct{})
+	go func() {
+		v, err = r.exchange(ctx, &r.sshChannel, q, dst, src)
+		close(done)
+		postWake()
+	}()
+	r.wait(done, func() {
+		r.stopped = true
+		cancel()
+	})
+	<-done
+	return v, err
+}
+
+// Three persistent connections per window, for the window itself, saves and
+// background checks. Requests and their optional raw file payloads are
+// serialized on each. A lost or cancelled connection invalidates the stream.
+// Never replay a write automatically once its contents were sent, since the
+// server may already have committed it.
+func (r *sshProject) exchange(ctx context.Context, ch *sshChannel, q sshRequest, dst io.Writer, src *tree) (sshReply, error) {
 	ch.mu.Lock()
 	defer ch.mu.Unlock()
+	gaveUp := func() error {
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return errRemoteTimeout
+		}
+		return errRemoteStopped
+	}
 	q.Root = r.root
 	var c *sshConn
 	var v sshReply
 	var err error
 	for {
+		if ctx.Err() != nil {
+			return sshReply{}, gaveUp()
+		}
 		idle := ch.conn != nil
 		if !idle {
-			if ch.conn, err = r.connect(context.Background(), ch == &r.saves); err != nil {
+			if ch.conn, err = r.dial(ctx, ch == &r.saves); err != nil {
 				ch.conn = nil
+				if ctx.Err() != nil {
+					err = gaveUp()
+				}
 				return sshReply{}, err
 			}
 		}
 		c = ch.conn
+		stop := context.AfterFunc(ctx, c.cancel)
+		defer stop()
 		if err = json.NewEncoder(c.in).Encode(q); err == nil {
 			v, err = c.reply()
 		}
@@ -317,29 +399,31 @@ func (r *sshProject) call(q sshRequest, dst io.Writer, src *tree) (sshReply, err
 	if err != nil {
 		ch.conn = nil
 		c.close()
+		if ctx.Err() != nil {
+			return v, gaveUp()
+		}
 		return v, c.failure(err)
 	}
 	return v, v.problem()
 }
 
 func (r *sshProject) list(expanded map[string]bool) ([]entry, error) {
-	q := sshRequest{Op: "list"}
-	for name, yes := range expanded {
-		if yes {
-			q.Expanded = append(q.Expanded, filepath.ToSlash(name))
-		}
-	}
-	v, err := r.call(q, nil, nil)
+	r.listed++
+	v, err := r.call(listRequest(expanded), nil, nil)
 	if err != nil {
 		return nil, err
 	}
+	return v.entries(), nil
+}
+
+func (v sshReply) entries() []entry {
 	entries := make([]entry, 0, len(v.Rows))
 	for _, row := range v.Rows {
 		if name, ok := sshName(row.Name); ok {
-			entries = append(entries, entry{name: name, dir: row.Dir, depth: row.Depth})
+			entries = append(entries, entry{name: name, dir: row.Dir, depth: strings.Count(row.Name, "/")})
 		}
 	}
-	return entries, nil
+	return entries
 }
 
 // Report the temporary file of an upload that is still running.
@@ -376,25 +460,23 @@ func (r *sshProject) file(name string, v sshReply) *sshFile {
 	return &sshFile{r, name, v.Rev, v.Size, v.Mtime}
 }
 
-// Refresh all open tabs in a single round trip when the window regains focus.
+// Refresh all open tabs in a single round trip.
 func (r *sshProject) tabStats(tabs []*tab) (func(string) (os.FileInfo, error), error) {
-	q := sshRequest{Op: "stats"}
-	for _, t := range tabs {
-		if t.doc != nil || t.missing {
-			q.Files = append(q.Files, filepath.ToSlash(t.Name))
-		}
-	}
-	v, err := r.call(q, nil, nil)
+	v, err := r.call(statsRequest(tabs), nil, nil)
 	if err != nil {
 		return nil, err
 	}
+	return r.tabInfo(v), nil
+}
+
+func (r *sshProject) tabInfo(v sshReply) func(string) (os.FileInfo, error) {
 	return func(name string) (os.FileInfo, error) {
 		st, ok := v.Files[filepath.ToSlash(name)]
 		if !ok {
 			return nil, os.ErrInvalid
 		}
 		return r.file(name, st), st.problem()
-	}, nil
+	}
 }
 
 func (s *session) stat(name string) (os.FileInfo, error) {
@@ -454,13 +536,6 @@ func (r *sshProject) loadDownload(f *sshDownload, name string, binary bool) (*do
 // Download on a cancellable connection of its own, so neither a slow transfer
 // nor a server that stops sending can hold up other files.
 func (r *sshProject) fetch(ctx context.Context, name string, limit int64, got *atomic.Int64) (_ *sshDownload, err error) {
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	c, err := r.connect(ctx, false)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { cancel(); c.close() }()
 	f, err := os.CreateTemp("", "quack-ssh-*")
 	if err != nil {
 		return nil, err
@@ -473,33 +548,56 @@ func (r *sshProject) fetch(ctx context.Context, name string, limit int64, got *a
 			os.Remove(f.Name())
 		}
 	}()
-	if err = json.NewEncoder(c.in).Encode(sshRequest{Op: "read", Root: r.root, Name: filepath.ToSlash(name), Limit: limit}); err != nil {
+	v, err := r.receive(ctx, name, limit, io.MultiWriter(f, byteCounter{got}))
+	if err != nil {
 		return nil, err
+	}
+	return &sshDownload{f.Name(), v}, nil
+}
+
+func (r *sshProject) receive(ctx context.Context, name string, limit int64, dst io.Writer) (sshReply, error) {
+	var none sshReply
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	c, err := r.connect(ctx, false)
+	if err != nil {
+		return none, err
+	}
+	defer func() { cancel(); c.close() }()
+	if err = json.NewEncoder(c.in).Encode(sshRequest{Op: "read", Root: r.root, Name: filepath.ToSlash(name), Limit: limit}); err != nil {
+		return none, c.lost(err)
 	}
 	c.in.Close()
 	v, err := c.reply()
 	if err != nil {
-		return nil, fmt.Errorf("Download failed: %w", err)
+		return none, c.lost(err)
 	}
 	if err = v.problem(); err != nil {
-		return nil, err
+		return none, err
 	}
 	if v.Size < 0 {
-		return nil, os.ErrInvalid
+		return none, os.ErrInvalid
 	}
 	if v.Size > limit {
-		return nil, largeDownload(v.Size)
+		return none, largeDownload(v.Size)
 	}
-	if _, err = io.CopyN(io.MultiWriter(f, byteCounter{got}), c.out, v.Size); err == nil {
+	if _, err = io.CopyN(dst, c.out, v.Size); err == nil {
 		v, err = c.reply()
 	}
 	if err != nil {
-		return nil, fmt.Errorf("Download failed: %w", err)
+		return none, c.lost(err)
 	}
-	if err = v.problem(); err != nil {
-		return nil, err
+	return v, v.problem()
+}
+
+// Explain an unexpected end with whatever ssh printed. Other errors, such as
+// a full local disk, already say what went wrong.
+func (c *sshConn) lost(err error) error {
+	if !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) && !errors.Is(err, syscall.EPIPE) {
+		return err
 	}
-	return &sshDownload{f.Name(), v}, nil
+	c.close()
+	return c.failure(err)
 }
 
 type byteCounter struct{ n *atomic.Int64 }
@@ -509,12 +607,51 @@ func (c byteCounter) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+var errSaveStopped = errors.New("save stopped · it may not have reached the server")
+
+func (r *sshProject) saveContext() (context.Context, func(), error) {
+	u := &r.uploads
+	u.Lock()
+	defer u.Unlock()
+	if u.stopped {
+		return nil, nil, errSaveStopped
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	u.cancel = cancel
+	return ctx, cancel, nil
+}
+
+// Stop this save and the rest of its batch.
+func (r *sshProject) stopSaves() {
+	u := &r.uploads
+	u.Lock()
+	defer u.Unlock()
+	u.stopped = true
+	if u.cancel != nil {
+		u.cancel()
+	}
+}
+
+func (r *sshProject) allowSaves() {
+	r.uploads.Lock()
+	r.uploads.stopped = false
+	r.uploads.Unlock()
+}
+
 func (f *sshFile) save(d *document) error {
 	if err := d.src.err(); err != nil {
 		return err
 	}
 	data := d.root.fileTree(d.hasBOM())
-	v, err := f.project.call(sshRequest{Op: "save", Name: filepath.ToSlash(d.path), Rev: f.rev, Size: data.len()}, nil, data)
+	ctx, done, err := f.project.saveContext()
+	if err != nil {
+		return err
+	}
+	defer done()
+	v, err := f.project.exchange(ctx, &f.project.saves, sshRequest{Op: "save", Name: filepath.ToSlash(d.path), Rev: f.rev, Size: data.len()}, nil, data)
+	if errors.Is(err, errRemoteStopped) {
+		return errSaveStopped
+	}
 	if err != nil {
 		return err
 	}
@@ -569,6 +706,9 @@ func (r *sshProject) search(ctx context.Context, query string, emit func(sshRepl
 			err = json.Unmarshal(line, &v)
 		}
 		if err != nil {
+			if ctx.Err() == nil {
+				err = c.lost(err)
+			}
 			return fmt.Errorf("SSH search: %w", err)
 		}
 		if v.Done || v.problem() != nil {

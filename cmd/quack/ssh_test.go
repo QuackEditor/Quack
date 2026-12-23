@@ -688,3 +688,204 @@ while True: sys.stdout.buffer.write(b'x' * 65536)
 		t.Fatal("left a partial download", left)
 	}
 }
+
+// Stall every request that reads a file or lists a folder while the gate exists.
+func stallHelper(t *testing.T, ops string) string {
+	t.Helper()
+	gate := filepath.Join(t.TempDir(), "stall")
+	t.Setenv("QUACK_TEST_GATE", gate)
+	old := sshHelper
+	t.Cleanup(func() { sshHelper = old })
+	const start = "def handle(q):\n    op = q[\"Op\"]\n"
+	if strings.Count(sshHelper, start) != 1 {
+		t.Fatal("helper changed")
+	}
+	sshHelper = strings.Replace(sshHelper, start, start+"    import time\n    while op in ("+ops+") and os.path.exists(os.environ[\"QUACK_TEST_GATE\"]): time.sleep(0.01)\n", 1)
+	return gate
+}
+
+func TestSSHWaitKeepsInput(t *testing.T) {
+	gate := stallHelper(t, `"read", "stat", "list"`)
+	_, a := largeFixture(t)
+	a.rebuild() // use up the list from opening the project
+	var events []event
+	var stop chan os.Signal
+	waits := 0
+	a.remote.wait = func(done <-chan struct{}, cancel func()) {
+		a.waitRemote(done, cancel, stop, func(ms int) (event, bool) {
+			waits++
+			if len(events) == 0 || events[0].key == "Escape" && !a.waiting {
+				select {
+				case <-done:
+				case <-time.After(time.Millisecond):
+				}
+				return event{}, false
+			}
+			e := events[0]
+			events = events[1:]
+			return e, true
+		})
+	}
+
+	// An answer that arrives in time leaves typing for the main loop.
+	events = []event{{kind: evText, key: "x"}, {kind: evMouse, x: 1}, {kind: evMouse, x: 2}, {kind: evKey, key: "Return"}}
+	must(t, os.WriteFile(gate, nil, 0600))
+	time.AfterFunc(100*time.Millisecond, func() { os.Remove(gate) })
+	a.open("small")
+	if a.doc() == nil || a.waiting || waits == 0 {
+		t.Fatal("file did not open", a.notice)
+	}
+	if len(a.queued) != 3 || a.queued[0].key != "x" || a.queued[1].x != 2 || a.queued[2].key != "Return" {
+		t.Fatalf("lost input: %+v", a.queued)
+	}
+	if e, ok := a.nextEvent(0); !ok || e.key != "x" {
+		t.Fatal("input was not replayed")
+	}
+
+	// A stalled server is given up once, for everything the action needs.
+	must(t, os.WriteFile(gate, nil, 0600))
+	events = []event{{kind: evText, key: "y"}, {kind: evKey, key: "Escape"}}
+	d := a.doc()
+	begin := time.Now()
+	a.checkDisk()
+	a.rebuild()
+	if time.Since(begin) > 8*time.Second || a.waiting || a.doc() != d || len(a.queued) != 0 {
+		t.Fatal("stalled refresh", time.Since(begin), a.queued)
+	}
+	if !strings.Contains(a.notice, "Stopped waiting") {
+		t.Fatal(a.notice)
+	}
+
+	// The next action connects again. Closing the window also ends a wait.
+	a.remote.stopped = false
+	must(t, os.Remove(gate))
+	a.checkDisk()
+	if a.current().problem != "" {
+		t.Fatal("did not recover", a.current().problem)
+	}
+	for _, how := range []string{"button", "signal"} {
+		must(t, os.WriteFile(gate, nil, 0600))
+		a.quit, a.remote.stopped = false, false
+		if how == "button" {
+			events = []event{{kind: evQuit}}
+		} else {
+			stop = make(chan os.Signal, 1)
+			stop <- os.Interrupt
+		}
+		a.rebuild()
+		if !a.quit {
+			t.Fatal("could not close the window by", how)
+		}
+	}
+}
+
+func TestSSHBackgroundRefresh(t *testing.T) {
+	gate := stallHelper(t, `"stats", "list"`)
+	path, a := largeFixture(t)
+	small := filepath.Join(filepath.Dir(path), "small")
+	a.rebuild()
+	a.open("small")
+	finish := func() {
+		t.Helper()
+		for i := 0; a.refreshing != nil; i++ {
+			if i > 10000 {
+				t.Fatal("refresh timed out")
+			}
+			time.Sleep(time.Millisecond)
+			a.pollRefresh()
+		}
+	}
+	must(t, os.WriteFile(small, []byte("new"), 0600))
+	must(t, os.WriteFile(filepath.Join(filepath.Dir(path), "added"), nil, 0600))
+	must(t, os.WriteFile(gate, nil, 0600))
+	a.refreshRemote()
+	// The stalled refresh has its own connection.
+	a.open("small")
+	a.typed("edit ")
+	if a.refreshing == nil {
+		t.Fatal("refresh was not in the background")
+	}
+	must(t, os.Remove(gate))
+	finish()
+	if len(a.entries) != 3 || a.doc().disk.Size() != 3 || !a.current().dirty() && len(a.doc().conflict) == 0 {
+		t.Fatal("stale after refresh", a.entries, contents(a.doc().root), a.notice)
+	}
+
+	// A save during the refresh is newer than its answer.
+	a.doc().conflict = nil
+	a.typed("z")
+	must(t, os.WriteFile(gate, nil, 0600))
+	a.refreshRemote()
+	if !a.saveFiles(false) || !a.finishSave(true) {
+		t.Fatal(a.notice)
+	}
+	d := a.doc()
+	must(t, os.Remove(gate))
+	finish()
+	if a.doc() != d || d.dirty() || a.current().problem != "" {
+		t.Fatal("refresh replaced a saved file")
+	}
+
+	// Closing does not wait for a stalled refresh.
+	must(t, os.WriteFile(gate, nil, 0600))
+	a.refreshRemote()
+	begin := time.Now()
+	a.stopRefresh()
+	a.session.close()
+	a.session.lock = nil
+	if time.Since(begin) > 8*time.Second {
+		t.Fatal("slow close")
+	}
+}
+
+func TestSSHStopSave(t *testing.T) {
+	gate := stallHelper(t, `"save",`)
+	path, a := largeFixture(t)
+	small := filepath.Join(filepath.Dir(path), "small")
+	a.open("small")
+	a.typed("draft ")
+	must(t, os.WriteFile(gate, nil, 0600))
+	if !a.saveFiles(false) {
+		t.Fatal(a.notice)
+	}
+	escape := event{kind: evKey, key: "Escape"}
+	a.key(escape)
+	time.Sleep(20 * time.Millisecond)
+	if a.finishSave(false) || a.saving == nil {
+		t.Fatal("a quick Escape stopped the save")
+	}
+	a.saving.started = time.Now().Add(-slowSave)
+	a.quit = true
+	a.key(escape)
+	if a.finishSave(true) || !strings.Contains(a.notice, "save stopped") || !a.current().dirty() {
+		t.Fatal("save was not stopped", a.notice)
+	}
+	must(t, os.Remove(gate))
+	if !a.saveFiles(false) || !a.finishSave(true) {
+		t.Fatal("could not save again", a.notice)
+	}
+	body, err := os.ReadFile(small)
+	must(t, err)
+	if string(body) != "draft 12345678" {
+		t.Fatalf("%q", body)
+	}
+}
+
+func TestSSHHostileText(t *testing.T) {
+	v := sshReply{Error: "bad\n\x1b[31m\x00" + strings.Repeat("é", 1000)}
+	if s := v.problem().Error(); len(s) > 400 || strings.ContainsAny(s, "\n\x1b\x00") || !strings.HasPrefix(s, "bad") {
+		t.Fatalf("%q", s)
+	}
+	must(t, json.Unmarshal([]byte(`{"Rows":[{"Name":"a/b","Depth":99999999},{"Name":"../c"},{"Name":"d","Depth":-5}]}`), &v))
+	if got := v.entries(); len(got) != 2 || got[0].depth != 1 || got[1].depth != 0 {
+		t.Fatal(got)
+	}
+	_, raw := sshFixture(t)
+	patchHelper(t, "import sys\nprint('{\"Rev\":\"' + 'x' * 100000 + '\"}', flush=True)\nsys.stdin.read()\n")
+	r, err := parseSSH(raw)
+	must(t, err)
+	t.Cleanup(r.close)
+	if _, err := r.call(sshRequest{Op: "stat", Name: "x"}, nil, nil); !errors.Is(err, errSSHTooMuch) {
+		t.Fatal(err)
+	}
+}

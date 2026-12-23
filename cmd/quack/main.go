@@ -440,7 +440,7 @@ func (a *app) loadWelcome() {
 
 func (a *app) returnToWelcome() *app {
 	next := initialApp(&session{})
-	next.painter, next.prefs, next.trace, next.focused = a.painter, a.prefs, a.trace, a.focused
+	next.painter, next.prefs, next.trace = a.painter, a.prefs, a.trace
 	next.loadWelcome()
 	next.rows = nil
 	if a.settings == nil && next.Font != a.Font {

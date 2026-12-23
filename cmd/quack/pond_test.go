@@ -19,14 +19,28 @@ func TestPondClock(t *testing.T) {
 	if p.advance(now.Add(time.Second*2), true) || p.elapsed != pondStep {
 		t.Fatal("animation jumped on resume")
 	}
-	p.hidden = true
-	if p.advance(now.Add(time.Second*3), true) || !p.next.IsZero() {
-		t.Fatal("hidden pond still running")
-	}
-	p.hidden = false
-	p.advance(now.Add(time.Second*4), true)
-	if p.advance(p.until, true) || !p.next.IsZero() {
+	idle := p.until
+	if p.advance(idle, true) || p.advance(idle.Add(time.Second), true) || !p.next.IsZero() {
 		t.Fatal("idle animation still running")
+	}
+}
+
+func TestPondResumesAfterLongAbsence(t *testing.T) {
+	now := time.Unix(42, 0)
+	a := scrollApp()
+	a.welcome = &welcomeScreen{}
+	p := &a.welcome.pond
+	p.advance(now, true)
+	p.advance(now.Add(pondStep), true)
+	a.welcomeEvent(event{kind: evWindow, button: windowMini})
+	p.advance(now.Add(time.Second), false)
+	// SDL reports a visible, focused window again without a restore event.
+	back := now.Add(time.Hour)
+	if p.advance(back, true) || p.elapsed != pondStep || !p.until.Equal(back.Add(pondIdle)) {
+		t.Fatal("returning to welcome should start a fresh activity interval without jumping")
+	}
+	if !p.advance(back.Add(pondStep), true) || p.elapsed != 2*pondStep {
+		t.Fatal("pond stayed frozen after returning to welcome")
 	}
 }
 

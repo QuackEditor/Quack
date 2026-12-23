@@ -61,7 +61,6 @@ type pond struct {
 	scale        float64
 	next, until  time.Time
 	elapsed      time.Duration
-	hidden       bool
 	mouse        pondPointer
 	upper, lower pondBank
 	corner       [3]pondOffset
@@ -78,7 +77,16 @@ const (
 // Animate only while the launcher is in use. Pause the clock as well as
 // the redraws, so focus changes and slow frames don't make the water jump.
 func (p *pond) advance(now time.Time, active bool) bool {
-	if !active || p.hidden || !now.Before(p.until) {
+	if !active {
+		p.next, p.until = time.Time{}, time.Time{}
+		return false
+	}
+	// Start the idle interval on the first active frame, including after
+	// a long pause. Keep an expired deadline until there is new activity.
+	if p.until.IsZero() {
+		p.until = now.Add(pondIdle)
+	}
+	if !now.Before(p.until) {
 		p.next = time.Time{}
 		return false
 	}

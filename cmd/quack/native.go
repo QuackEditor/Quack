@@ -488,6 +488,11 @@ func (w *window) maximized() bool {
 	return w.windowsFrame.framebuffer == 0 && C.SDL_GetWindowFlags(w.handle)&(C.SDL_WINDOW_MAXIMIZED|C.SDL_WINDOW_FULLSCREEN) != 0
 }
 
+func (w *window) foreground() bool {
+	flags := C.SDL_GetWindowFlags(w.handle)
+	return flags&C.SDL_WINDOW_INPUT_FOCUS != 0 && flags&(C.SDL_WINDOW_HIDDEN|C.SDL_WINDOW_MINIMIZED) == 0
+}
+
 const windowRadius = 9
 
 func (w *window) updateCorners() {
@@ -696,6 +701,11 @@ func (w *window) showProject(s *session) {
 }
 
 func (w *window) showWelcome() {
+	// A mouse click can switch projects without giving the editor keyboard
+	// focus. Request it before the smaller frame moves away from the pointer.
+	if C.SDL_GetMouseFocus() == w.handle && C.SDL_GetKeyboardFocus() != w.handle {
+		w.raise()
+	}
 	w.pointer(cursorArrow)
 	w.setTitle(appName)
 	w.initWelcome()

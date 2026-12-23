@@ -115,7 +115,7 @@ type gitHistory struct {
 	base                     *historyTarget
 	inspect                  *commitInspector
 	head, branch             string
-	file                     string
+	file, keep               string // keep is the commit to select after a refresh
 	rows                     []historyCommit
 	total                    int // -1 until the count or the last page arrives
 	count                    <-chan int
@@ -360,6 +360,59 @@ func (a *app) loadHistory(file string) {
 	}(a.root)
 }
 
+// Git refreshes whenever the window regains focus. Load the commits again
+// without moving the keyboard focus, query, selection or scroll position.
+func (a *app) refreshHistory() {
+	old, focus := a.history, a.focus
+	a.loadHistory(old.file)
+	h := a.history
+	if h == nil || h.file != "" {
+		return
+	}
+	a.focus = focus
+	h.query, h.base = old.query, old.base
+	if old.graph == nil {
+		h.resume(old)
+		return
+	}
+	h.resume(old.graph)
+	a.updateHistoryQuery()
+	a.history.resume(old)
+}
+
+func (h *gitHistory) resume(old *gitHistory) {
+	// The previous refresh may still be waiting for its first page.
+	h.restore, h.keep = max(old.row, old.restore), old.keep
+	if old.selected >= 0 && old.selected < len(old.rows) {
+		h.keep = old.rows[old.selected].id
+	}
+}
+
+// Select the commit from before a refresh. It can be on a later page, or
+// gone after a rebase. Otherwise start from HEAD or the first result.
+func (h *gitHistory) selectLoaded(first int, done bool) {
+	find := func(id string, first int) {
+		for i := first; i < len(h.rows); i++ {
+			if h.rows[i].id == id {
+				h.selected = i
+				return
+			}
+		}
+	}
+	if h.keep != "" {
+		find(h.keep, first)
+		if h.selected >= 0 || !done {
+			return
+		}
+		first = 0
+	}
+	if h.graph == nil {
+		find(h.head, first)
+	} else if len(h.rows) > 0 {
+		h.selected = 0
+	}
+}
+
 func (a *app) pollHistory() {
 	h := a.history
 	if h == nil {
@@ -383,17 +436,11 @@ func (a *app) pollHistory() {
 		select {
 		case b := <-h.result:
 			h.loading = h.file != "" && !b.done
-			if h.graph != nil && h.selected < 0 && len(b.rows) > 0 {
-				h.selected = 0
-			} else if h.file == "" && h.selected < 0 {
-				for i := range b.rows {
-					if b.rows[i].id == h.head {
-						h.selected = len(h.rows) + i
-						break
-					}
-				}
-			}
+			first := len(h.rows)
 			h.rows = append(h.rows, b.rows...)
+			if h.file == "" && h.selected < 0 {
+				h.selectLoaded(first, b.done)
+			}
 			if h.restore > 0 {
 				h.row = h.restore
 				if b.done || int(h.restore) < len(h.rows) {

@@ -25,6 +25,33 @@ func (a *app) form() *input {
 	}
 	return nil
 }
+
+// The focused pane can be empty, for example after closing the last tab
+// or leaving the search. No caret or selected row is visible then.
+func (a *app) unfocused() bool {
+	switch a.focus {
+	case "code":
+		return a.doc() == nil
+	case "tree":
+		if h := a.history; h != nil {
+			return h.inspect == nil && h.selected < 0
+		}
+		return a.treeSelect < 0 || a.treeSelect >= len(a.entries)
+	}
+	return false
+}
+
+// Focus whichever search the sidebar is showing.
+func (a *app) focusSearch() {
+	f := a.historyField()
+	if f != nil {
+		a.focus = "historyQuery"
+	} else {
+		a.focus, f = "search", &a.search
+	}
+	f.selectAll()
+}
+
 func (a *app) regularText(s string) {
 	if a.scanning != nil {
 		a.cancelScan()
@@ -576,6 +603,10 @@ func (a *app) shortcutAction(e event) {
 				d.set(point(d.main().Head))
 			}
 		}
+		return
+	}
+	if k == "Tab" && !e.alt && !e.shift && a.unfocused() {
+		a.focusSearch()
 		return
 	}
 	if a.history != nil && a.focus == "tree" {

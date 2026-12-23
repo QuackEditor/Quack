@@ -126,7 +126,11 @@ func (a *app) refreshReview() {
 		if f, ok := a.reviewFile(r.item); !ok {
 			a.closeReview()
 		} else if f != r.file {
+			reading := a.focus == "review" || a.focus == "code"
 			a.openReview(r.item)
+			if reading {
+				a.focus = "review"
+			}
 		}
 	}
 }

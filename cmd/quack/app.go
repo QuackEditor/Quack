@@ -321,12 +321,11 @@ func (a *app) activate(i int) {
 }
 
 func (a *app) showTab(i int) {
-	if v := a.inspection(); v != nil {
+	if a.inspection() != nil {
 		if a.history.fromBlame {
 			a.closeHistory()
 		} else {
-			v.stop()
-			a.history.inspect = nil
+			a.endInspection()
 		}
 	}
 	a.closeRevision()

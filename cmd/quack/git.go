@@ -415,10 +415,12 @@ func (a *app) pollGit(now time.Time) {
 					}
 				}
 				if h := a.history; h != nil && (h.refresh || h.head != status.head || h.branch != status.branch) {
-					if h.file == "" || h.head != status.head || h.branch != status.branch {
-						a.loadHistory(h.file)
-					} else {
+					if h.file != "" && h.head == status.head && h.branch == status.branch {
 						h.refresh = false
+					} else if h.inspect != nil {
+						h.refresh = true // endInspection asks again
+					} else {
+						a.refreshHistory()
 					}
 				}
 				g.next = time.Time{}

@@ -262,3 +262,60 @@ func TestFieldCaretAndSelection(t *testing.T) {
 		}
 	}
 }
+
+func TestTabFocusesSearch(t *testing.T) {
+	for _, mode := range keyboardModes {
+		t.Run(mode, func(t *testing.T) {
+			empty := func() *app {
+				a := scrollApp()
+				a.prefs.KeyboardMode = mode
+				a.Tabs, a.entries, a.treeSelect, a.focus = nil, nil, -1, "code"
+				return a
+			}
+			a := empty()
+			a.search.set("query")
+			press(a, "Tab", 0)
+			if a.focus != "search" || a.search.at == a.search.anchor {
+				t.Fatal("search isn't focused and selected", a.focus)
+			}
+			a.typed("x")
+			if a.search.text != "x" {
+				t.Fatal("typing went elsewhere", a.search.text)
+			}
+			press(a, "Tab", 0)
+			if a.focus != "search" || a.search.text != "x" {
+				t.Fatal("tab changed the search", a.focus, a.search.text)
+			}
+
+			for _, mod := range []modifiers{alt, shift} {
+				a = empty()
+				if press(a, "Tab", mod); a.focus != "code" {
+					t.Fatal("focused by a modified tab", mod)
+				}
+			}
+
+			a = empty()
+			a.focus = "tree"
+			if press(a, "Tab", 0); a.focus != "search" {
+				t.Fatal("empty tree kept focus")
+			}
+			a = empty()
+			a.focus, a.entries, a.treeSelect = "tree", []entry{{name: "a"}}, 0
+			if press(a, "Tab", 0); a.focus != "tree" {
+				t.Fatal("took focus from a selected file", a.focus)
+			}
+
+			a = empty()
+			a.history = &gitHistory{query: &input{}, selected: -1, cancel: func() {}}
+			if press(a, "Tab", 0); a.focus != "historyQuery" {
+				t.Fatal("focused a hidden search", a.focus)
+			}
+
+			a = scrollApp()
+			a.prefs.KeyboardMode, a.focus = mode, "code"
+			if press(a, "Tab", 0); a.focus != "code" {
+				t.Fatal("took tab from the editor", a.focus)
+			}
+		})
+	}
+}

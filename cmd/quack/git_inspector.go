@@ -138,6 +138,16 @@ func (a *app) beginInspection(path string, line int, load func(context.Context, 
 	}(a.root)
 }
 
+// The commit list doesn't reload while one of its commits is open.
+func (a *app) endInspection() {
+	h := a.history
+	h.inspect.stop()
+	h.inspect = nil
+	if h.refresh {
+		a.git.requested = true
+	}
+}
+
 func (a *app) leaveInspection() {
 	h := a.history
 	if h.fromBlame {
@@ -149,8 +159,7 @@ func (a *app) leaveInspection() {
 		a.paint = true
 		return
 	}
-	h.inspect.stop()
-	h.inspect = nil
+	a.endInspection()
 	a.closeRevision()
 	a.stopScroll()
 	a.paint = true

@@ -274,7 +274,7 @@ func (a *app) pollSync(now time.Time) {
 				}
 			}
 			if old.Root != "" && !maps.Equal(old.Refs, next.Refs) && a.history != nil && a.inspection() == nil && a.history.graph == nil && a.history.file == "" {
-				a.loadHistory("")
+				a.refreshHistory()
 			}
 		}, err
 	})

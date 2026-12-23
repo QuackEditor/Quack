@@ -175,6 +175,7 @@ Closing an edited tab prompts you to save, discard or cancel. Enter saves by def
 | Find a declaration in this draft | Ctrl+P, type `@name`, Enter |
 | Complete an identifier from nearby words | Ctrl+Space |
 | Search the project using a short, single-line selection | Ctrl+Shift+F, arrows, Enter |
+| Focus the search when no file or list has focus | Tab |
 | Find in file | Ctrl+F, Enter for the next match |
 | Repeat the last Find, even after closing it | F3 or Shift+F3 |
 | Next or previous project result | F4 or Shift+F4 |

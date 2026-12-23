@@ -1,7 +1,14 @@
-VERSION ?= dev
+VERSION ?= $(or $(shell git rev-parse --short HEAD 2>/dev/null),dev)
+VERSION := $(VERSION)
 
-.PHONY: all
-all: quack quack-lsp
+# Building quack restarts open windows, so build the helper they start first.
+.PHONY: all FORCE
+all: quack-lsp quack
+
+# Relink after a commit even when no source file changed.
+ifneq ($(shell ./quack -version 2>/dev/null),Quack $(VERSION))
+quack: FORCE
+endif
 
 ifeq ($(shell uname -s),Linux)
 # Prefer the distribution SDL3. Ubuntu 24.04 and release builders can
@@ -30,6 +37,7 @@ quack-lsp: $(wildcard cmd/quack-lsp/*.go internal/lspbridge/*.go) go.mod Makefil
 quack: $(wildcard internal/lspbridge/*.go cmd/quack/*.go cmd/quack/*.h cmd/quack/*.c cmd/quack/*.m) cmd/quack/ssh.py go.mod go.sum Makefile \
 		cmd/quack/share/applications/quack.desktop assets/icons/quack/icons.go assets/icons/quack/in-app/welcome.png $(wildcard assets/icons/quack/linux/hicolor/*/apps/quack.*)
 	go build $(SDL3_FLAGS) -trimpath -ldflags="-s -w -X main.appVersion=$(VERSION)" -o quack ./cmd/quack
+	-@./quack -restart
 
 .PHONY: install-desktop test
 install-desktop: quack

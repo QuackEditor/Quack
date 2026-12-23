@@ -106,12 +106,26 @@ func (s *session) handleActivation(ctx context.Context, conn net.Conn, post func
 }
 
 func (s *session) listenForRaise(post func(string) bool) (func(), error) {
+	return listenLocal("quack-window-", func(path string) error {
+		if err := s.lock.Truncate(1); err != nil {
+			return err
+		}
+		_, err := s.lock.WriteAt([]byte(path), 1)
+		return err
+	}, func() { s.lock.Truncate(1) }, func(ctx context.Context, conn net.Conn) {
+		s.handleActivation(ctx, conn, post)
+	})
+}
+
+// Publish the socket path once it accepts connections and withdraw it
+// before closing. The returned stop function waits for the last handler.
+func listenLocal(prefix string, publish func(string) error, withdraw func(), handle func(context.Context, net.Conn)) (func(), error) {
 	// Keep the socket private and short even with a long state directory.
 	base := "/tmp"
 	if runtime.GOOS == "windows" {
 		base = os.TempDir()
 	}
-	dir, err := os.MkdirTemp(base, "quack-window-")
+	dir, err := os.MkdirTemp(base, prefix)
 	if err != nil {
 		return nil, err
 	}
@@ -121,10 +135,7 @@ func (s *session) listenForRaise(post func(string) bool) (func(), error) {
 		os.Remove(dir)
 		return nil, err
 	}
-	if err = s.lock.Truncate(1); err == nil {
-		_, err = s.lock.WriteAt([]byte(path), 1)
-	}
-	if err != nil {
+	if err = publish(path); err != nil {
 		listener.Close()
 		os.Remove(dir)
 		return nil, err
@@ -138,11 +149,11 @@ func (s *session) listenForRaise(post func(string) bool) (func(), error) {
 			if err != nil {
 				return
 			}
-			s.handleActivation(ctx, conn, post)
+			handle(ctx, conn)
 		}
 	}()
 	return func() {
-		s.lock.Truncate(1)
+		withdraw()
 		listener.Close()
 		cancel()
 		<-done // No SDL events may be posted after window teardown.

@@ -18,6 +18,11 @@ func startupPipe() *os.File {
 	return os.NewFile(3, "quack-startup")
 }
 
+// Keep the process of a foreground window so its caller continues waiting.
+func replaceProcess(exe string, args []string) error {
+	return syscall.Exec(exe, append([]string{exe}, args...), os.Environ())
+}
+
 func attachStartupPipe(cmd *exec.Cmd, w *os.File) {
 	// Keep the editor independent of the launching terminal.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}

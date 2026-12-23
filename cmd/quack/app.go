@@ -113,6 +113,7 @@ type app struct {
 	until, checkpoint          time.Time
 	paint, quit, focused       bool
 	closeProject, newWindow    bool
+	restart                    string // executable to start after quitting
 	trace                      bool
 	suppressText               bool
 	hexHigh                    byte // first hex digit, waiting for its pair

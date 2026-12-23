@@ -47,7 +47,9 @@ Opening a local or SSH folder that's already open brings its window to the front
 
 Run `quack path/to/file.go` to open a file in the closest open project that contains it. Quack brings that window forward and opens a new tab or focuses the existing tab. The tab stays open when you preview other files. If no open project contains the file, its parent folder becomes the project.
 
-Run `./quack -version` to check the release version. Local builds report `dev` by default.
+Run `./quack -version` to check the release version. Local builds made with `make` report the short commit hash, which also appears on the welcome screen. Plain `go build` reports `dev`.
+
+Run `quack -restart` to restart every open window with the executable you run it from. Each window saves its session and returns with the same project, tabs, drafts and window state. A window that is saving or running a Git operation finishes first. `make` does this after it builds a new `./quack`.
 
 On Linux and BSD, run `./quack -install-desktop` to add Quack to your applications menu and the **Open With** list for text files. The launcher points to this executable and opens the welcome screen when launched without a file. Run the command again if you move the binary. The launcher and [duck icons](../assets/icons/quack/linux/hicolor) go under `$XDG_DATA_HOME`, which defaults to `~/.local/share`.
 

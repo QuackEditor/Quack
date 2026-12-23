@@ -500,6 +500,11 @@ func (w *window) maximized() bool {
 	return w.windowsFrame.framebuffer == 0 && C.SDL_GetWindowFlags(w.handle)&(C.SDL_WINDOW_MAXIMIZED|C.SDL_WINDOW_FULLSCREEN) != 0
 }
 
+func (w *window) placement() (maximized, fullscreen, minimized bool) {
+	flags := C.SDL_GetWindowFlags(w.handle)
+	return flags&C.SDL_WINDOW_MAXIMIZED != 0, flags&C.SDL_WINDOW_FULLSCREEN != 0, flags&C.SDL_WINDOW_MINIMIZED != 0
+}
+
 func (w *window) foreground() bool {
 	flags := C.SDL_GetWindowFlags(w.handle)
 	return flags&C.SDL_WINDOW_INPUT_FOCUS != 0 && flags&(C.SDL_WINDOW_HIDDEN|C.SDL_WINDOW_MINIMIZED) == 0

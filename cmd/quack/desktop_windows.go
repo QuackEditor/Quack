@@ -27,6 +27,11 @@ func attachStartupPipe(cmd *exec.Cmd, w *os.File) {
 	cmd.Stdout = w
 }
 
+// Windows cannot replace a running process.
+func replaceProcess(exe string, args []string) error {
+	return launchProgram(context.Background(), exe, args)
+}
+
 func startupPipe() *os.File {
 	if os.Getenv(startupEnv) != "1" {
 		return nil

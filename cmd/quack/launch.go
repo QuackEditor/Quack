@@ -22,6 +22,10 @@ func launchWindow(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	return launchProgram(ctx, exe, args)
+}
+
+func launchProgram(ctx context.Context, exe string, args []string) error {
 	r, w, err := os.Pipe()
 	if err != nil {
 		return err

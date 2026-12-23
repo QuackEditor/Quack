@@ -543,8 +543,8 @@ func (a *app) waitForProject(ctx context.Context, cancel context.CancelFunc, sto
 	w := a.welcome
 	for !a.quit {
 		select {
-		case <-stop:
-			a.quit = true
+		case sig := <-stop:
+			a.quitFor(sig)
 			continue
 		case list := <-w.refresh:
 			w.refresh = nil

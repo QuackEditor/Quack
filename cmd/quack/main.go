@@ -15,14 +15,15 @@ import (
 
 const appName = "Quack"
 
-// Release builds set this with the Go linker's -X flag.
+// Make sets this to the commit and release builds to the version with the Go linker's -X flag.
 var appVersion = "dev"
 
 var traceOut = os.Stderr
 
-func run(ready *os.File) error {
+func run(ready *os.File) (err error) {
 	begin := time.Now()
 	version := flag.Bool("version", false, "print the Quack version and exit")
+	restart := flag.Bool("restart", false, "restart every open window with this executable and exit")
 	wait := flag.Bool("wait", false, "stay in the foreground until the window closes")
 	trace := flag.Bool("trace", false, "stay in the foreground and report renderer and first-frame timings")
 	traceFile := flag.String("trace-file", "", "append trace output to a file and run in the foreground")
@@ -41,6 +42,9 @@ func run(ready *os.File) error {
 	if *version {
 		fmt.Println(appName, appVersion)
 		return nil
+	}
+	if *restart {
+		return restartWindows()
 	}
 	if desktop {
 		return installLauncher()
@@ -64,6 +68,7 @@ func run(ready *os.File) error {
 	if runtime.GOOS != "windows" && ready == nil && !*wait && !*trace {
 		return launchDetached(os.Args[1:])
 	}
+	detached, restored := ready != nil, restartedView()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	reportReady := func() {
@@ -81,10 +86,14 @@ func run(ready *os.File) error {
 			reportReady()
 			return nil
 		}
-		if result.err != nil {
+		if result.err == nil {
+			s, file = result.session, result.file
+		} else if restored == nil {
 			return result.err
+		} else {
+			// The old window is gone. Report a lost SSH connection in a new one.
+			restored.failed = result.err
 		}
-		s, file = result.session, result.file
 	}
 	a, e := newApp(s, file, *maximized, *fullscreen)
 	if e != nil {
@@ -94,26 +103,41 @@ func run(ready *os.File) error {
 		return e
 	}
 	win := a.win
+	var next *relaunch
+	defer func() {
+		if next != nil {
+			err = next.start()
+		}
+	}()
 	defer win.close()
 	defer a.textRuns.close()
 	a.trace = *trace
+	a.restoreView(restored)
 	a.render()
+	restored.minimize(win)
 	traceStart = time.Time{}
 	if *trace {
 		fmt.Fprintf(traceOut, "%s · %s · %dx%d · %.2fx scale · first frame %s\n", appName, win.renderer, win.pixelW, win.pixelH, win.pixelScale, time.Since(begin))
 	}
-	stop, stopListening := quitSignals()
+	stop, restarts, stopListening := quitSignals()
 	defer stopListening()
+	if stopRestarts, err := listenForRestart(restarts); err == nil {
+		defer stopRestarts()
+	} else {
+		fmt.Fprintln(os.Stderr, "quack: window restart:", err)
+	}
 	for {
 		if a.welcome != nil {
 			reportReady()
 			if !a.waitForProject(ctx, cancel, stop) {
+				next = a.relaunch(detached)
 				return nil
 			}
 			a.render()
 		}
 		a.runProject(stop, reportReady)
 		if a.quit {
+			next = a.relaunch(detached)
 			return nil
 		}
 		a = a.returnToWelcome()
@@ -123,7 +147,8 @@ func run(ready *os.File) error {
 
 // Queue the signal before waking SDL so the UI cannot go back to sleep
 // between the notification and delivery. Stop posting before teardown.
-func quitSignals() (<-chan os.Signal, func()) {
+// Restart requests share the signal queue.
+func quitSignals() (<-chan os.Signal, chan<- os.Signal, func()) {
 	signals := make(chan os.Signal, 1)
 	stop := make(chan os.Signal, 1)
 	done := make(chan struct{})
@@ -138,7 +163,7 @@ func quitSignals() (<-chan os.Signal, func()) {
 			}
 		}
 	}()
-	return stop, func() {
+	return stop, signals, func() {
 		signal.Stop(signals)
 		close(signals)
 		<-done
@@ -181,8 +206,8 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 	for {
 		a.tick()
 		select {
-		case <-stop:
-			a.quit = true
+		case sig := <-stop:
+			a.quitFor(sig)
 		case err := <-launching:
 			launching = nil
 			if err != nil {
@@ -209,7 +234,7 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 				}
 				return
 			}
-			a.quit, a.closeProject = false, false
+			a.quit, a.closeProject, a.restart = false, false, ""
 		}
 		now := time.Now()
 		if win.scrollClock.ready(now, a.scrolling() || !a.tabRow.last.IsZero()) {

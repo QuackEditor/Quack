@@ -293,3 +293,55 @@ func TestGitHistoryHoldsRows(t *testing.T) {
 		t.Fatal("didn't return to the refreshed graph", len(a.history.rows))
 	}
 }
+
+func TestGitHistoryHighlights(t *testing.T) {
+	a := scrollApp()
+	a.scale = 1
+	a.clip = box{0, 0, 1000, 100}
+	a.small.glyphs = map[rune]glyph{}
+	for r := rune(' '); r < 127; r++ {
+		a.small.glyphs[r] = glyph{advance: 6, at: box{x: 1000 + int(r), w: 1, h: 1}}
+	}
+	a.small.glyphs['…'] = glyph{advance: 6, at: box{x: 1000 + '…', w: 1, h: 1}}
+	// Put brackets around the characters painted in the match color.
+	painted := func(subject, query string, width int) string {
+		a.list, a.clip.w = a.list[:0], width
+		q := parseHistoryQuery(query)
+		a.historySubject(0, 20, subject, matchOptions{IgnoreCase: true}.compile(q.text))
+		var s strings.Builder
+		gold := false
+		for _, q := range a.list {
+			if on := q.color == a.gold; on != gold {
+				gold = on
+				s.WriteByte("]["[map[bool]int{true: 1}[on]])
+			}
+			s.WriteRune(rune(q.u - 1000))
+		}
+		if gold {
+			s.WriteByte(']')
+		}
+		return s.String()
+	}
+	a.palette = &palette{gold: 1, fg: 2, dim: 3}
+	for _, tc := range []struct {
+		subject, query, want string
+		width                int
+	}{
+		{"Fix fixture", "fix", "[Fix] [fix]ture", 1000},
+		{"Fix fixture", "author:me fixture", "Fix [fixture]", 1000},
+		{"Fix fixture", "author:fix", "Fix fixture", 1000},
+		{"Fix fixture", "body only", "Fix fixture", 1000},
+		{"Fix fixture", "fixture", "Fix [fi]…", 6 * 8},
+	} {
+		if got := painted(tc.subject, tc.query, tc.width); got != tc.want {
+			t.Errorf("%q in %q: got %q, want %q", tc.query, tc.subject, got, tc.want)
+		}
+	}
+	id := strings.Repeat("abc123", 7)
+	for query, want := range map[string]int{"": 0, "ABC": 3, "bc": 0, id[:20]: 7} {
+		h := &gitHistory{match: matchOptions{IgnoreCase: true}.compile(query)}
+		if got := h.matchedHash(id); got != want {
+			t.Errorf("%q matched %d hash digits, want %d", query, got, want)
+		}
+	}
+}

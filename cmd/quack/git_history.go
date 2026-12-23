@@ -113,6 +113,7 @@ type gitHistory struct {
 	pending                  *gitHistory // replaces this view once it has rows
 	source                   *historySource
 	query                    *input
+	match                    matcher // the text that found these rows
 	base                     *historyTarget
 	inspect                  *commitInspector
 	head, branch             string

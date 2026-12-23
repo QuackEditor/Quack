@@ -107,7 +107,7 @@ func (a *app) searchHistory(graph *gitHistory) *gitHistory {
 		case <-ctx.Done():
 		}
 	}(a.root)
-	return &gitHistory{graph: graph, source: graph.source, query: graph.query, base: graph.base, branch: graph.branch, head: graph.head,
+	return &gitHistory{match: matchOptions{IgnoreCase: true}.compile(parseHistoryQuery(query).text), graph: graph, source: graph.source, query: graph.query, base: graph.base, branch: graph.branch, head: graph.head,
 		selected: -1, total: -1, cancel: cancel, loading: true, labelAt: time.Now().Add(historyHold), result: ch, next: next}
 }
 

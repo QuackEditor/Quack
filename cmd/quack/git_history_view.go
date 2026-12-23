@@ -403,7 +403,13 @@ func (a *app) drawHistory(s scrollList) {
 			a.drawAvatar(l.avatar, mid, s.stride, c.author, c.email, c.id)
 		}
 		tint := a.laneColor(c.lane)
-		a.note(l.hash, mid+4, c.id[:7], tint)
+		x := l.hash
+		if n := h.matchedHash(c.id); n > 0 {
+			x = a.note(x, mid+4, c.id[:n], a.gold)
+			a.note(x, mid+4, c.id[n:7], tint)
+		} else {
+			a.note(x, mid+4, c.id[:7], tint)
+		}
 		for j, b := range l.labels {
 			if b.w == 0 {
 				break
@@ -415,7 +421,7 @@ func (a *app) drawHistory(s scrollList) {
 		if l.more.w > 0 {
 			a.note(l.more.x, mid+4, l.more.text, a.dim)
 		}
-		a.historySubject(l.subject, mid+4, c.subject)
+		a.historySubject(l.subject, mid+4, c.subject, h.match)
 	}
 	// Edges span two row backgrounds. Include the preceding center even
 	// when it is offscreen so the curve enters cleanly at the clip edge.
@@ -438,7 +444,30 @@ func (a *app) drawHistory(s scrollList) {
 	}
 }
 
-func (a *app) historySubject(x, y int, subject string) {
+// Return how much of the short hash a commit ID search matched.
+func (h *gitHistory) matchedHash(id string) int {
+	q := strings.ToLower(h.match.query)
+	if q == "" || !strings.HasPrefix(id, q) {
+		return 0
+	}
+	return min(len(q), 7)
+}
+
+func (a *app) historySubject(x, y int, subject string, match matcher) {
+	// Color the visible part of each match, even if it runs into the dots.
+	draw := func(end int) int {
+		at := 0
+		for at < end {
+			lo, hi := match.next([]byte(subject), at)
+			if lo < 0 || lo >= end {
+				break
+			}
+			x = a.note(x, y, subject[at:lo], a.fg)
+			at = min(hi, end)
+			x = a.note(x, y, subject[lo:at], a.gold)
+		}
+		return a.note(x, y, subject[at:end], a.fg)
+	}
 	available := a.clip.w - x - 6
 	dots := a.width(&a.small, "…")
 	if available < dots {
@@ -449,8 +478,7 @@ func (a *app) historySubject(x, y int, subject string) {
 		n, w := a.labelUnit(&a.small, subject[i:])
 		available -= w
 		if available < 0 {
-			x = a.note(x, y, subject[:cut], a.fg)
-			a.note(x, y, "…", a.dim)
+			a.note(draw(cut), y, "…", a.dim)
 			return
 		}
 		i += n
@@ -458,5 +486,5 @@ func (a *app) historySubject(x, y int, subject string) {
 			cut = i
 		}
 	}
-	a.note(x, y, subject, a.fg)
+	draw(len(subject))
 }

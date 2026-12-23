@@ -140,6 +140,8 @@ func (r *sshProject) connect(ctx context.Context, own bool) (*sshConn, error) {
 	args = append(append(args, r.args...), script)
 	c := &sshConn{cmd: backgroundCommand(ctx, "ssh", args...)}
 	c.cmd.Stderr = &c.stderr
+	// A proxy or other child can keep stderr open after ssh itself is gone.
+	c.cmd.WaitDelay = time.Second
 	var err error
 	if c.in, err = c.cmd.StdinPipe(); err != nil {
 		return nil, err
@@ -428,6 +430,13 @@ func (r *sshProject) fileURL(name string) string {
 	return u.String()
 }
 
+// A row holds one path and a short preview, so a longer line is not an answer
+// from our helper. Rows that are skipped never count towards maxResults, so the
+// whole answer needs a limit too, with room for listing millions of files.
+const sshSearchLine = 64 << 10
+
+var sshSearchTotal = 1 << 30
+
 // Searches have their own cancellable SSH channel so a large walk never
 // occupies the connection used for opening and saving files.
 func (r *sshProject) search(ctx context.Context, query string, emit func(sshReply) bool, opts ...matchOptions) error {
@@ -448,8 +457,17 @@ func (r *sshProject) search(ctx context.Context, query string, emit func(sshRepl
 		return err
 	}
 	c.in.Close()
-	for {
-		v, err := c.reply()
+	out := bufio.NewReaderSize(c.out, sshSearchLine)
+	for left := sshSearchTotal; ; {
+		line, err := out.ReadSlice('\n')
+		left -= len(line)
+		if errors.Is(err, bufio.ErrBufferFull) || left < 0 {
+			return errors.New("SSH search: the server sent too much data")
+		}
+		var v sshReply
+		if err == nil {
+			err = json.Unmarshal(line, &v)
+		}
 		if err != nil {
 			return fmt.Errorf("SSH search: %w", err)
 		}

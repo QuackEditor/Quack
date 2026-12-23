@@ -380,3 +380,51 @@ func TestSSHBoundedErrors(t *testing.T) {
 		t.Fatal("lost SSH diagnostic")
 	}
 }
+
+// A hostile server can ignore the request and never stop answering.
+func TestSSHEndlessSearch(t *testing.T) {
+	old := sshSearchTotal
+	sshSearchTotal = 1 << 20
+	t.Cleanup(func() { sshSearchTotal = old })
+	for name, chunk := range map[string]string{
+		"line":    `b"x" * 4096`,
+		"skipped": `b'{"Name":"../x"}\n' * 256`,
+		"drafts":  `b'{"Name":"draft"}\n' * 256`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, raw := sshFixture(t)
+			patchHelper(t, "import sys\nwhile True: sys.stdout.buffer.write("+chunk+")\n")
+			r, err := parseSSH(raw)
+			must(t, err)
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			defer cancel()
+			out := make(chan result, 8)
+			go searchProject(ctx, raw, "needle", map[string]*tree{"draft": tiny("")}, out, r)
+			var got []result
+			for v := range out {
+				got = append(got, v)
+			}
+			if len(got) != 1 || !strings.Contains(got[0].problem, "too much data") {
+				t.Fatalf("%+v", got)
+			}
+		})
+	}
+}
+
+// The longest path the server can open still fits when JSON escapes it.
+func TestSSHSearchLongPath(t *testing.T) {
+	root, raw := sshFixture(t)
+	name := strings.Repeat(strings.Repeat("é", 120)+"/", 14) + "file"
+	must(t, os.MkdirAll(filepath.Join(root, filepath.Dir(name)), 0700))
+	must(t, os.WriteFile(filepath.Join(root, name), []byte("needle"+strings.Repeat("\xff", 200)), 0600))
+	r, err := parseSSH(raw)
+	must(t, err)
+	var got []string
+	must(t, r.search(context.Background(), "needle", func(v sshReply) bool {
+		got = append(got, v.Name)
+		return true
+	}))
+	if len(got) != 1 || got[0] != name {
+		t.Fatalf("%q", got)
+	}
+}

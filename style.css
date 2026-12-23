@@ -212,11 +212,21 @@ p { margin: 0 }
   padding: 0 26px;
   box-shadow: 0 3px 0 #0002;
 }
-.actions .primary, .builds .primary, #play-tour {
+.actions button, .builds .primary, #play-tour {
   background: linear-gradient(#ffe658, #ffbd24);
   border-color: #ffdb49;
   color: #281e0b;
   box-shadow: 0 3px 0 #d58010, 0 6px 18px #ffa30015;
+}
+#download { display: none }
+@media (width > 740px) and (not (pointer: coarse)) {
+  #download { display: inline-flex }
+  #watch {
+    background: var(--surface);
+    border-color: var(--line);
+    color: inherit;
+    box-shadow: 0 3px 0 #0002;
+  }
 }
 .actions svg { stroke-width: 2.4 }
 #watch svg { fill: currentColor; width: 17px }
@@ -355,13 +365,11 @@ code { font: 500 15px ui-monospace, monospace; color: var(--text) }
   .features { grid-template-columns: auto auto; column-gap: 14px; margin-top: 34px }
   .features button { font-size: 15px; padding: 9px 5px }
   .features svg { width: 19px; height: 19px }
-  .actions { gap: 12px }
-  .actions button { padding: 0 18px; font-size: 16px; height: 50px }
+  .actions button { font-size: 16px; height: 50px }
 }
 @media (max-width: 375px) {
   .features { column-gap: 6px }
   .features button { font-size: 14px; gap: 6px; padding-inline: 1px }
-  .actions button { padding: 0 12px; gap: 6px }
 }
 @media (max-width: 740px) and (max-height: 800px) {
   main { padding-block: clamp(88px, 15svh, 120px) 76px }

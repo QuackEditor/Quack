@@ -27,9 +27,12 @@ func declarations(root *tree, kind syntaxKind, previous *draftNames) *draftNames
 		if len(row) > syntaxLineLimit {
 			return
 		}
-		if kind == rustCode {
+		switch kind {
+		case rustCode:
 			names.rustLine(&state, row)
-		} else {
+		case pythonCode:
+			names.pythonLine(&state, row)
+		default:
 			names.cLine(&state, kind, row, &decl)
 		}
 	}
@@ -70,5 +73,6 @@ func declarations(root *tree, kind syntaxKind, previous *draftNames) *draftNames
 	if previous != nil && maps.Equal(*previous, names) {
 		return previous
 	}
-	return &names
+	table := names
+	return &table
 }

@@ -34,6 +34,11 @@ const (
 	cInitializer
 	cAccess
 	cMacro
+	pyStart
+	pyMember
+	pyAnnotation
+	pyBinding
+	pyFrom
 )
 
 func (l *language) buildWords() {
@@ -76,6 +81,7 @@ type lexState struct {
 	want     wordClass
 	goDepth  byte // brace depth within the outermost Go struct
 	goParams byte // nested parameter and result lists
+	py       pythonString
 }
 type spanKind uint8
 
@@ -95,7 +101,7 @@ const (
 // A false positive just runs the regular lexer. Include every token
 // that could change the next line's state, even in a string or comment.
 func (s lexState) mayChange(kind syntaxKind, row []byte) bool {
-	if s.span != 0 || s.want == goStruct {
+	if s.span != 0 || s.want == goStruct || s.py.quote != 0 {
 		return true
 	}
 	l := &languages[kind]
@@ -206,12 +212,24 @@ func (s *lexState) next(p *palette, b []byte, kind syntaxKind, first bool) (int,
 			s.want = goField
 		}
 	}
+	if kind == pythonCode && first {
+		s.want = pyStart
+		if s.py.quote != 0 && s.py.flags&pyTriple == 0 {
+			s.py = pythonString{}
+		}
+	}
 	if s.span != 0 {
 		color := p.green
 		if s.span == blockSpan {
 			color = p.muted
 		}
 		return s.spanEnd(b, l), color
+	}
+	if kind == pythonCode && s.py.quote != 0 {
+		if n, c := s.py.next(p, b); n != 0 {
+			s.want = 0
+			return n, c
+		}
 	}
 	c := b[0]
 	if space(c) {
@@ -228,7 +246,13 @@ func (s *lexState) next(p *palette, b []byte, kind syntaxKind, first bool) (int,
 				n++
 			}
 			if n < len(b) && (b[n] == '"' || b[n] == '\'') {
+				if kind == pythonCode && s.py.quote == 0 && bytes.IndexAny(b[:n], "fFtT") >= 0 {
+					return s.py.begin(b, n), p.green
+				}
 				return n + s.quoted(b[n:], l), p.green
+			}
+			if kind == pythonCode {
+				return s.pythonWord(p, b, want)
 			}
 		case rustCode:
 			off := 0
@@ -306,6 +330,17 @@ func (s *lexState) next(p *palette, b []byte, kind syntaxKind, first bool) (int,
 		}
 		s.goPunctuation(b, want)
 	}
+	if kind == pythonCode {
+		switch c {
+		case '.':
+			s.want = pyMember
+			if want >= pyLibrary {
+				s.want = want
+			}
+		case ':':
+			s.want = pyAnnotation
+		}
+	}
 	if kind == cCode || kind == cppCode {
 		switch c {
 		case '.':
@@ -372,6 +407,9 @@ func (s *lexState) next(p *palette, b []byte, kind syntaxKind, first bool) (int,
 				return 1 + s.quoted(b[1:], l), p.green
 			}
 			return 1 + jsIdent(b[1:]), p.purple
+		}
+		if kind == pythonCode && want != pyStart {
+			return 1, p.teal
 		}
 		if l.flags&annotation != 0 {
 			return 1 + jsIdent(b[1:]), p.gold

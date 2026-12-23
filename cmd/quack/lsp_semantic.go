@@ -29,6 +29,8 @@ func (s *syntax) semanticCall(tail []byte, typeName bool) bool {
 	switch s.kind {
 	case jsCode, jsxCode, tsCode, tsxCode:
 		return s.js.prev != jsConstructor && jsCall(tail, true)
+	case pythonCode:
+		return len(tail) > 0 && tail[0] == '('
 	case rustCode:
 		// During indexing rust-analyzer can report tuple constructors as
 		// functions. Known local functions already have their call color.

@@ -135,7 +135,7 @@ var languages = [...]language{
 		types:    "bool char str f32 f64 i8 i16 i32 i64 i128 isize u8 u16 u32 u64 u128 usize String Vec Option Result Box",
 		literals: "true false None"},
 	pythonCode: {name: "Python", ext: "py pyw pyi pyx", comments: hash, flags: annotation | tripleSingle | tripleDouble,
-		keywords: pythonKeywords, types: pythonTypes, literals: pyValues},
+		keywords: pythonKeywords, types: pythonTypes + "classmethod enumerate filter map property reversed staticmethod super zip", literals: pyValues},
 	cCode: {name: "C", ext: "c", comments: slash, flags: directive,
 		keywords: cKeywords + "alignas alignof constexpr static_assert thread_local typeof _Alignas _Alignof _Atomic _Generic _Noreturn _Static_assert _Thread_local",
 		types:    nativeTypes + "_Bool _Complex", literals: "true false NULL nullptr"},

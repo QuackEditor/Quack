@@ -77,7 +77,7 @@ func (d *document) syntaxAt(kind syntaxKind, line int, p *palette) syntax {
 	if c.kind != kind || c.root != d.root {
 		clear(c.lines[:])
 		c.root, c.kind = d.root, kind
-		if kind == rustCode || kind == cCode || kind == cppCode {
+		if kind == rustCode || kind == cCode || kind == cppCode || kind == pythonCode {
 			c.names = declarations(d.root, kind, c.names)
 		} else {
 			c.names = nil
@@ -104,9 +104,10 @@ func (d *document) syntaxAt(kind syntaxKind, line int, p *palette) syntax {
 	end := d.root.start(line)
 	start := max(0, end-8192)
 	b := d.root.read(start, end)
-	// A jump into a long template needs its opening backtick and any
-	// enclosing interpolations. Replay a bounded prefix with the lexer.
-	if start > 0 && kind >= jsCode && kind <= tsxCode && jsMultilineTemplate(b) {
+	// Replay a longer, still bounded prefix if a template or docstring
+	// could have started before the lookback window.
+	if start > 0 && (kind >= jsCode && kind <= tsxCode && jsMultilineTemplate(b) ||
+		kind == pythonCode && pythonLongString(b)) {
 		start = max(0, end-96*1024)
 		b = d.root.read(start, end)
 	}
@@ -161,12 +162,19 @@ func (s *syntax) next(p *palette, b []byte, first bool) (int, ink) {
 		if first {
 			want = 0
 		}
-		if s.kind == rustCode {
+		switch s.kind {
+		case pythonCode:
+			if want != pyMember && want < pyLibrary && want != pyFrom {
+				color = s.lex.pythonColor(p, *s.names, b[:n], b[n:], color)
+			}
+		case rustCode:
 			if want != rustMember {
 				color = s.names.rustColor(p, b[:n], b[n:], color, want)
 			}
-		} else if want != cMember {
-			color = s.names.cColor(p, b[:n], b[n:], color, s.kind)
+		default:
+			if want != cMember {
+				color = s.names.cColor(p, b[:n], b[n:], color, s.kind)
+			}
 		}
 	}
 	if s.goTypes != nil && (color == p.function || want == goMethodExpr && ident(b[0])) && (*s.goTypes)[string(b[:n])] {

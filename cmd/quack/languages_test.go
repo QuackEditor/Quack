@@ -58,7 +58,7 @@ async def café(n: int):
     # still docs"""
     half = n // 2 # division
     return f"{half}" if n else None`, map[string]ink{
-		"@cache": p.gold, "async": p.purple, "café": p.function, "int": p.teal, "# still docs": p.green, "//": p.teal, "2": p.gold, "# division": p.muted, "return": p.purple, `f"{half}"`: p.green, "None": p.gold})
+		"@cache": p.gold, "async": p.purple, "café": p.function, "int": p.teal, "# still docs": p.green, "//": p.teal, "2": p.gold, "# division": p.muted, "return": p.purple, `f"`: p.green, "{": p.dim, "half": p.fg, "None": p.gold})
 	checkTokens(t, "main.c", `#include <stdio.h>
 #define LIMIT 0x2a
 static int run(void) { /* block

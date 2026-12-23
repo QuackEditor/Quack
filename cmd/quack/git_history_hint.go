@@ -7,11 +7,6 @@ import (
 
 const hintClockWidth = 5 + 14 // gap and visible diameter of iconClock
 
-// The timestamp ends the card. Keep its icon outside the selectable text.
-func (c *hoverCard) clockAfter(end int) bool {
-	return c.commitID != "" && end == len(c.text)
-}
-
 // History can append pages and reallocate its rows while the card is open.
 type commitHint struct {
 	hoverCard
@@ -75,17 +70,17 @@ func (a *app) showCommitHint(index int) {
 	}
 	authorW := author.indent + add(&author, authorLabel(row.author, row.email), a.dim)
 	text.WriteByte(' ')
-	stamp := hoverLine{face: &a.small, start: text.Len()}
-	stampW := add(&stamp, localDateTime(row.when), a.muted) + hintClockWidth
+	stamp := hoverLine{face: &a.small, start: text.Len(), indent: hintClockWidth}
+	stampW := add(&stamp, localDateTime(row.when), a.muted)
 	c.text = text.String()
 
 	left := a.Width + 5
 	available := a.w - left - 8
 	capacity := clamp((a.h-a.barHeight()-2*hoverPadY-9)/c.step, 1, 12)
 	wrap := func(maxW int) int {
-		// The space after the email reserves its copy button. Stretch it
+		// The space after the email holds its copy button and the clock. Stretch it
 		// to right-align the timestamp after measuring the other lines.
-		const gap = hoverCopyWidth + 8
+		const gap = hoverCopyWidth + 8 + hintClockWidth
 		footerW := authorW + gap + stampW + 2*hoverPadX
 		if footerW <= maxW {
 			author.field.buttonX = left + hoverPadX + authorW + 4
@@ -110,14 +105,17 @@ func (a *app) showCommitHint(index int) {
 		if line.start >= stamp.start {
 			// The separate date line puts selection feedback on its left.
 			line.indent = width - 2*hoverPadX
-			if i == len(c.lines)-1 {
-				line.indent -= hintClockWidth
-			}
 			for _, cell := range line.cells {
 				line.indent -= cell.width
 			}
 			line.indent = max(0, line.indent)
+			if line.start == stamp.start {
+				line.clockX = left + hoverPadX + line.indent - hintClockWidth
+			}
 			continue
+		}
+		if line.field == author.field && author.field.buttonX != 0 {
+			line.clockX = left + width - hoverPadX - stampW - hintClockWidth
 		}
 		if line.field == hash.field {
 			if len(line.cells) == 0 || line.cells[len(line.cells)-1].end <= hashStart || line.start >= hashEnd {

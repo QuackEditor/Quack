@@ -80,7 +80,9 @@ func (c *hoverCard) hoveredCopyButton(s scrollList, x, y int) (box, int) {
 	}
 	// A selection on a badge or timestamp has feedback but no copy action.
 	if c.copied == i+1 && !c.copiedUntil.IsZero() {
-		if indent := c.lines[i].indent; f == nil && indent >= b.w {
+		if f == nil && c.lines[i].clockX != 0 {
+			b.x = c.lines[i].clockX - b.w
+		} else if indent := c.lines[i].indent; f == nil && indent >= b.w {
 			b.x = c.panel.x + hoverPadX + indent - b.w
 		}
 		b.y = s.origin() + i*c.step
@@ -139,6 +141,7 @@ type hoverLine struct {
 	face          *face // optional fixed face for a whole line
 	avatar        *avatarAuthor
 	field         *hoverCopyField
+	clockX        int // left edge of the clock before a Git timestamp
 }
 
 // Most hovers reuse the sidebar faces. Only a separate editor zoom needs
@@ -249,9 +252,6 @@ func (c *hoverCard) wrap(lines []hoverLine, maxW, continuation int, scroll bool)
 			n, w, cut, cutWidth := 0, indent, 0, 0
 			for i, cell := range cells {
 				advance := cell.width
-				if c.clockAfter(cell.end) {
-					advance += hintClockWidth
-				}
 				if cell.branch != 0 && (i == 0 || cells[i-1].branch == 0) {
 					advance += 2 * historyBadgePad
 				}
@@ -392,8 +392,8 @@ func (a *app) drawHoverLines(c *hoverCard) {
 			}
 			at, x = cell.end, x+cell.width+right
 		}
-		if c.clockAfter(at) {
-			a.icon(iconClock, x+hintClockWidth-7, y+step/2, a.muted)
+		if line.clockX != 0 {
+			a.icon(iconClock, line.clockX+7, y+step/2, a.muted)
 		}
 	}
 	a.shiftY = parent

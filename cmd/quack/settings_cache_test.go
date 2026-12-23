@@ -67,7 +67,7 @@ func TestSettingsClearCaches(t *testing.T) {
 	writeAvatarFixture(t, resolver.cachePath(email), avatarRecord{URL: githubAvatar(email), Pixels: old.Pix, Expires: expires})
 	writeAvatarFixture(t, resolver.cachePath("miss"), avatarRecord{Expires: expires})
 	a.avatars.entries[email] = &avatarEntry{img: old, expires: expires}
-	a.avatarTiles = map[avatarTile]box{{old, 20}: {w: 20}}
+	a.avatarTiles = map[avatarTile]box{{old, avatarSize}: {w: avatarSize}}
 	a.avatars.badges = map[avatarAuthor]avatarBadge{{"Test", email}: {}}
 
 	// Finish a cancelled request after the cache is gone.
@@ -117,7 +117,7 @@ func TestSettingsClearCaches(t *testing.T) {
 	// The next visible row must fetch the author again without reopening history.
 	a.toggleSettings()
 	prepareStatusPainter(a)
-	a.disks[10] = box{w: 20, h: 20}
+	a.disks[avatarSize/2] = box{w: avatarSize, h: avatarSize}
 	a.avatarFace = face{basicfont.Face7x13, a.small.glyphs}
 	a.avatars.start(a.root)
 	calls := 0
@@ -145,7 +145,7 @@ func TestSettingsClearCachesReturnEarly(t *testing.T) {
 	a.changeSetting(clearCaches)
 	a.toggleSettings()
 	prepareStatusPainter(a)
-	a.disks[10] = box{w: 20, h: 20}
+	a.disks[avatarSize/2] = box{w: avatarSize, h: avatarSize}
 	a.avatarFace = face{basicfont.Face7x13, a.small.glyphs}
 	draw := func() { a.drawAvatar(30, 60, 22, "Test", "42+test@users.noreply.github.com", strings.Repeat("a", 40)) }
 	draw()

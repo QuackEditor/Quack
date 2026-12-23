@@ -139,8 +139,8 @@ func TestAvatarResolution(t *testing.T) {
 			if !slices.Equal(urls, test.want) || rec.URL != test.want[len(test.want)-1] || rec.image() == nil {
 				t.Fatal(urls, rec.URL)
 			}
-			tile := circleAvatar(rec.image(), 20)
-			if tile.NRGBAAt(0, 0).A != 0 || tile.NRGBAAt(10, 10) != (color.NRGBA{20, 120, 240, 255}) {
+			tile := circleAvatar(rec.image(), avatarSize)
+			if tile.NRGBAAt(0, 0).A != 0 || tile.NRGBAAt(avatarSize/2, avatarSize/2) != (color.NRGBA{20, 120, 240, 255}) {
 				t.Fatal("circle mask or color damaged")
 			}
 		})
@@ -340,13 +340,33 @@ func TestAvatarRateLimitAndBadImage(t *testing.T) {
 	}
 }
 
+func TestAvatarRowSpacing(t *testing.T) {
+	a := scrollApp()
+	prepareStatusPainter(a)
+	a.prefs.GitAvatars = avatarRemote
+	a.avatars.start(a.root)
+	defer a.avatars.stop()
+	const email = "author@example.org"
+	img := image.NewNRGBA(image.Rect(0, 0, avatarPixels, avatarPixels))
+	a.avatars.entries[email] = &avatarEntry{img: img, expires: time.Now().Add(time.Hour)}
+	a.avatarTiles = make(map[avatarTile]box)
+	for _, row := range []struct{ height, size int }{{13, 10}, {20, 16}, {22, 18}, {23, 18}, {25, 18}} {
+		a.list = a.list[:0]
+		a.avatarTiles[avatarTile{img, row.size}] = box{w: row.size, h: row.size}
+		next := a.drawAvatar(30, row.height/2, row.height, "Test", email, "commit")
+		if len(a.list) != 1 || int(a.list[0].y) != (row.height-row.size)/2 || int(a.list[0].h) != row.size || next != 30+row.size+5 {
+			t.Fatal("avatar spacing", row, a.list, next)
+		}
+	}
+}
+
 func TestAvatarLazyLoadingAndPrivacy(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	a := scrollApp()
 	a.settings = &settingsPage{}
 	prepareStatusPainter(a)
-	a.disks[10] = box{w: 20, h: 20}
+	a.disks[avatarSize/2] = box{w: avatarSize, h: avatarSize}
 	a.avatarFace = face{basicfont.Face7x13, a.small.glyphs}
 	a.Width = 260
 	a.history = &gitHistory{columns: 2}
@@ -396,7 +416,7 @@ func TestAvatarLazyLoadingAndPrivacy(t *testing.T) {
 	a.changeSetting(firstAvatar + 2)
 	wait(done)
 	off := a.historyLayout(&c)
-	if off.avatar != 0 || draw(22, c.email) != local.avatar || a.avatars.ctx != nil || off.hash+25 != local.hash {
+	if off.avatar != 0 || draw(22, c.email) != local.avatar || a.avatars.ctx != nil || off.hash+avatarSize+5 != local.hash {
 		t.Fatal("disabled avatar", off)
 	}
 	for i, mode := range avatarModes {
@@ -448,7 +468,7 @@ func BenchmarkGitAvatarScroll(b *testing.B) {
 	a := scrollApp()
 	a.h = 1100
 	prepareStatusPainter(a)
-	a.disks[10] = box{w: 20, h: 20}
+	a.disks[avatarSize/2] = box{w: avatarSize, h: avatarSize}
 	a.avatarFace = face{basicfont.Face7x13, a.small.glyphs}
 	commits := make([]historyCommit, 10000)
 	for i := range commits {

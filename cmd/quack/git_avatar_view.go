@@ -10,7 +10,7 @@ import (
 	"golang.org/x/image/draw"
 )
 
-const avatarSize = 20
+const avatarSize = 18
 
 type avatarAuthor struct{ name, email string }
 type avatarBadge struct {
@@ -60,13 +60,11 @@ func circleAvatar(img *image.NRGBA, size int) *image.NRGBA {
 // Both representations occupy the same fixed slot. Atlas invalidation
 // discards only the GPU coordinates, not the decoded thumbnails.
 func (a *app) drawAvatar(x, mid, height int, name, email, id string) int {
-	if a.prefs.GitAvatars == avatarOff || id == "" {
+	if a.prefs.GitAvatars == avatarOff || id == "" || height < 12 {
 		return x
 	}
-	size := min(avatarSize, height-2) &^ 1
-	if size < 10 {
-		return x
-	}
+	// Leave two pixels above and below, keeping initials legible in short blame rows.
+	size := clamp(height-4, 10, avatarSize) &^ 1
 	next := x + size + 5
 	if mid+size/2 <= a.clip.y || mid-size/2 >= a.clip.y+a.clip.h || x >= a.clip.x+a.clip.w {
 		return next

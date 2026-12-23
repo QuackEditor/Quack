@@ -8,6 +8,15 @@ import (
 	"time"
 )
 
+const (
+	minSidebarWidth     = 150
+	defaultSidebarWidth = 260
+)
+
+func (a *app) maxSidebarWidth() int {
+	return max(minSidebarWidth, a.w-300)
+}
+
 // Field lines follow the UI font, independent of document zoom and leading.
 func (a *app) fieldLine() int {
 	if a.painter == nil {
@@ -552,7 +561,7 @@ func (a *app) render() {
 	if a.scale != a.win.pixelScale {
 		a.fonts()
 	}
-	a.Width = clamp(a.Width, 150, max(150, a.w-300))
+	a.Width = clamp(a.Width, minSidebarWidth, a.maxSidebarWidth())
 	a.full()
 	if a.welcome == nil || a.win.pondProgram == 0 {
 		a.fill(0, 0, a.w, a.h, a.bg)

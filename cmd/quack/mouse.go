@@ -548,7 +548,7 @@ func (a *app) mouse(e event) {
 		}
 		switch a.drag {
 		case "split":
-			a.Width = clamp(x, 150, a.w-280)
+			a.Width = clamp(x, minSidebarWidth, a.maxSidebarWidth())
 		case "select":
 			if d != nil {
 				a.extendSelection(a.editorList())
@@ -600,7 +600,16 @@ func (a *app) mouse(e event) {
 		a.dialogAction(dismissPanel)
 	}
 	if abs(x-a.Width) <= splitGrab {
-		a.drag = "split"
+		if doubleClick {
+			full := a.maxSidebarWidth()
+			if a.Width >= full {
+				a.Width = min(defaultSidebarWidth, full)
+			} else {
+				a.Width = full
+			}
+		} else {
+			a.drag = "split"
+		}
 		return
 	}
 	if x < a.Width {

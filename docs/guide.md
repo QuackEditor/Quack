@@ -353,7 +353,7 @@ Quack uses XInput2 on X11 and the Windows Precision Touchpad APIs where availabl
 
 Horizontal scrolling uses the widest line in the document, even when that line is offscreen. For large files, Quack indexes the first 256 KiB immediately and the rest in the background. The horizontal range updates when indexing finishes and as you edit, undo or redo.
 
-Drag the divider to resize the sidebar. A blue dot marks an unsaved tab.
+Drag the divider to resize the sidebar. Double-click it to expand the sidebar as far as the editor allows. Double-click it again at full width to restore the default width. A blue dot marks an unsaved tab.
 
 In local projects, Quick Open (`Ctrl+P`) and project search follow ripgrep's default ignore rules. Both include non-hidden files that Git tracks even when they match a Git ignore rule. Quick Open matches characters in order anywhere in the file path and uses the file tree's Git colors for file names.
 

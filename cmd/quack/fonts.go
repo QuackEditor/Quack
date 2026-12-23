@@ -6,7 +6,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"strconv"
 	"strings"
 
 	"golang.org/x/image/font"
@@ -107,47 +106,17 @@ func readMono(path string) *opentype.Font {
 }
 
 type systemFonts struct {
-	mono         *opentype.Font
-	sans, strong uiFont
-	path         string
-}
-
-// uiFont is either a FreeType instance or an outline for the Go rasterizer.
-type uiFont struct {
-	outline *opentype.Font
-	native  *labelFont
-}
-
-func (f uiFont) ok() bool { return f.outline != nil || f.native != nil }
-
-func (f uiFont) face(px int) face {
-	if f.native != nil {
-		if v := f.native.sized(px); v != nil {
-			return face{v, make(map[rune]glyph)}
-		}
-	}
-	return newFace(f.outline, px)
+	mono, sans, strong *opentype.Font
+	path               string
 }
 
 func loadFonts(paths ...string) (systemFonts, error) {
-	// Each Fontconfig query takes a few milliseconds of the launch, so look
-	// up the interface and code fonts side by side.
-	labels := make(chan [2]uiFont, 1)
-	go func() {
-		sans, strong := interfaceFonts()
-		labels <- [2]uiFont{sans, strong}
-	}()
 	mono, path := codeFont(paths)
-	found := <-labels
 	if mono == nil {
 		return systemFonts{path: path}, errors.New("install a monospace font such as DejaVu Sans Mono or set QUACK_FONT to a monospace TTF file")
 	}
-	for i := range found {
-		if found[i].outline == nil {
-			found[i].outline = mono
-		}
-	}
-	return systemFonts{mono, found[0], found[1], path}, nil
+	sans, strong := interfaceFonts(mono)
+	return systemFonts{mono, sans, strong, path}, nil
 }
 
 func codeFont(paths []string) (*opentype.Font, string) {
@@ -160,56 +129,20 @@ func codeFont(paths []string) (*opentype.Font, string) {
 	return readMono(path), path
 }
 
-// Follow the desktop's interface font before falling back to a generic face.
-// A zero result leaves the code font to stand in.
-func interfaceFonts() (sans, strong uiFont) {
-	if nativeFontDirs() != nil {
-		sans.outline = readFont(matchFont("sans-serif"))
-		strong.outline = readFont(matchFont("sans-serif:weight=semibold"))
-	} else if found, family := desktopFont(); found.ok() {
-		sans = found
-		strong, _ = fontInstance(family + ":weight=semibold")
-	} else if sans.outline = readFont(dejavuSansPath); sans.ok() {
-		strong.outline = readFont(dejavuBoldPath)
+// The interface uses DejaVu Sans where it is installed, then the system's
+// sans-serif font, then the code font.
+func interfaceFonts(mono *opentype.Font) (sans, strong *opentype.Font) {
+	if sans = readFont(dejavuSansPath); sans != nil {
+		strong = readFont(dejavuBoldPath)
+	} else if sans = readFont(matchFont("sans-serif")); sans != nil {
+		strong = readFont(matchFont("sans-serif:weight=semibold"))
 	} else {
-		sans, _ = fontInstance("sans-serif")
-		strong, _ = fontInstance("sans-serif:weight=semibold")
+		sans = mono
 	}
-	if !strong.ok() {
+	if strong == nil {
 		strong = sans
 	}
 	return sans, strong
-}
-
-// The setting is a Pango description such as 'Noto Sans Medium 11'. Drop the
-// size, then any trailing style, until Fontconfig finds the family itself.
-// The second result names that family in a Fontconfig pattern.
-func desktopFont() (uiFont, string) {
-	out, err := exec.Command("gsettings", "get", "org.gnome.desktop.interface", "font-name").Output()
-	if err != nil {
-		return uiFont{}, ""
-	}
-	name := strings.Trim(strings.TrimSpace(string(out)), `'"`)
-	name = strings.TrimRight(name, "0123456789. ,")
-	for name != "" {
-		pattern := strings.NewReplacer(`\`, `\\`, "-", `\-`, ":", `\:`, ",", `\,`).Replace(name)
-		if f, family := fontInstance(pattern); f.ok() && strings.EqualFold(family, name) {
-			return f, pattern
-		}
-		name = strings.TrimRight(name[:max(0, strings.LastIndexByte(name, ' '))], " ,")
-	}
-	return uiFont{}, ""
-}
-
-// Named instances of a variable font share a file and differ by index.
-func fontInstance(pattern string) (uiFont, string) {
-	out, err := exec.Command("fc-match", "-f", "%{family[0]}\t%{index}\t%{file}", pattern).Output()
-	fields := strings.SplitN(string(out), "\t", 3)
-	if err != nil || len(fields) != 3 {
-		return uiFont{}, ""
-	}
-	index, _ := strconv.Atoi(fields[1])
-	return uiFont{native: openLabelFont(fields[2], index)}, fields[0]
 }
 
 func editorFonts(selected string) (systemFonts, error) {

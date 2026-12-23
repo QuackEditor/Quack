@@ -121,18 +121,18 @@ func (a *app) fonts() {
 	p.scale = p.win.pixelScale
 	p.textRuns = textRuns{monoPath: path, fontPx: p.px(size), operators: make(map[string]glyph), emojis: make(map[emojiKey]box)}
 	p.code = newFace(mono, p.px(size))
-	p.ui = sans.face(p.px(14))
-	p.files = sans.face(p.px(a.prefs.FontSize))
+	p.ui = newFace(sans, p.px(14))
+	p.files = newFace(sans, p.px(a.prefs.FontSize))
 	a.tabRow.titles = nil
 	a.tabRow.transition = nil
 	a.tabRow.view = box{}
 	p.fileLine, p.fileBaseline = p.lineMetrics(&p.files)
 	// Reuse the file face and advances so pinning never moves adjacent tabs.
 	p.italic = face{p.files.Face, make(map[rune]glyph)}
-	p.small = sans.face(p.px(12))
-	p.heading = p.systemFonts.strong.face(p.px(25))
-	p.strong = p.systemFonts.strong.face(p.px(14))
-	p.caption = p.systemFonts.strong.face(p.px(12))
+	p.small = newFace(sans, p.px(12))
+	p.heading = newFace(p.systemFonts.strong, p.px(25))
+	p.strong = newFace(p.systemFonts.strong, p.px(14))
+	p.caption = newFace(p.systemFonts.strong, p.px(12))
 	advance, _ := p.code.GlyphAdvance('M')
 	p.cw = max(1, p.logical(advance.Round()))
 	p.lh = size*a.prefs.LineHeight/100 + 1
@@ -173,19 +173,14 @@ func (p *painter) resetAtlas() {
 	clear(p.avatarTiles)
 	clear(p.avatarFace.glyphs)
 }
-func (p *painter) glyph(f *face, r rune) glyph { return p.glyphAt(f, r, 0) }
-
-// A label glyph has a variant for each fraction of a pixel it can start on.
-func (p *painter) glyphAt(f *face, r rune, fraction int) glyph {
+func (p *painter) glyph(f *face, r rune) glyph {
 	if f == &p.code && uint32(r) < 128 && p.ascii[r].at.w != 0 {
 		return p.ascii[r]
 	}
-	key := r | rune(fraction)<<24
-	if g, ok := f.glyphs[key]; ok {
+	if g, ok := f.glyphs[r]; ok {
 		return g
 	}
-	dot := fixed.Point26_6{X: fixed.Int26_6(fraction)}
-	dr, mask, pt, adv, ok := f.Glyph(dot, r)
+	dr, mask, pt, adv, ok := f.Glyph(fixed.Point26_6{}, r)
 	if !ok {
 		if r >= 128 {
 			px := p.fontPx
@@ -196,11 +191,11 @@ func (p *painter) glyphAt(f *face, r rune, fraction int) glyph {
 			}
 			if b, dy := p.fallbackMask(string(r), width, px); b != nil {
 				g := glyph{at: p.cacheMask(b), dy: dy, advance: p.logical(width)}
-				f.glyphs[key] = g
+				f.glyphs[r] = g
 				return g
 			}
 		}
-		dr, mask, pt, adv, _ = f.Glyph(dot, '�')
+		dr, mask, pt, adv, _ = f.Glyph(fixed.Point26_6{}, '�')
 	}
 	g := glyph{left: dr.Min.X, dy: dr.Min.Y, advance: p.logical(adv.Round())}
 	g.sub = int(math.Round(float64(adv)/float64(p.scale))) - g.advance*64
@@ -213,7 +208,7 @@ func (p *painter) glyphAt(f *face, r rune, fraction int) glyph {
 		}
 		g.at = p.cacheMask(b)
 	}
-	f.glyphs[key] = g
+	f.glyphs[r] = g
 	if f == &p.code && uint32(r) < 128 {
 		p.ascii[r] = g
 	}
@@ -365,25 +360,10 @@ func (p *painter) label(f *face, x, baseline int, s string, c ink) int {
 	return p.labelAt(f, x, p.drawY(baseline), s, c)
 }
 
-// The fractions of a pixel, in 64ths, where label glyphs may start. Dense
-// screens need fewer, which also keeps every variant within the atlas.
-func (p *painter) labelStep(f *face) int {
-	_, native := f.Face.(*labelFace)
-	switch {
-	case !native:
-		return 64 // Hinted for whole pixels.
-	case p.scale < 1.5:
-		return 16
-	case p.scale < 2:
-		return 32
-	}
-	return 64
-}
-
 // Add up exact advances so rounding can't close a space or spread a word.
 // The pen counts 64ths of a layout unit. Snap the baseline just once.
 func (p *painter) labelAt(f *face, x, baselinePx int, s string, c ink) int {
-	origin, pen, step := p.drawX(x)*64, 0, p.labelStep(f)
+	origin, pen := p.drawX(x), 0
 	for len(s) > 0 && x+pen/64 < p.clip.x+p.clip.w {
 		r, l := utf8.DecodeRuneInString(s)
 		if n := emojiText(s); n > 0 {
@@ -394,10 +374,10 @@ func (p *painter) labelAt(f *face, x, baselinePx int, s string, c ink) int {
 			pen += p.logical(px) * 64
 			s = s[n:]
 		} else {
-			at := (origin + int(math.Round(float64(pen)*float64(p.scale))) + step/2) &^ (step - 1)
-			g := p.glyphAt(f, r, at&63)
+			at := origin + int(math.Round(float64(pen)*float64(p.scale)/64))
+			g := p.glyph(f, r)
 			if b := g.at; b.w != 0 {
-				p.emit(at>>6+g.left, baselinePx+g.dy, b.w, b.h, b.x, b.y, c)
+				p.emit(at+g.left, baselinePx+g.dy, b.w, b.h, b.x, b.y, c)
 			}
 			pen += g.advance*64 + g.sub
 			s = s[l:]

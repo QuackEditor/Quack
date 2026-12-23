@@ -281,7 +281,7 @@ func (a *app) layoutHover(c *hoverCard, anchor box) {
 	line, baseline := a.fileLine, a.fileBaseline
 	if a.Font != a.prefs.FontSize {
 		if a.hoverFonts == nil {
-			body := a.systemFonts.sans.face(a.fontPx)
+			body := newFace(a.systemFonts.sans, a.fontPx)
 			a.hoverFonts = &hoverFonts{body, face{body.Face, make(map[rune]glyph)}}
 		}
 		line, baseline = a.lineMetrics(&a.hoverFonts.body)

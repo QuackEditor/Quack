@@ -8,8 +8,8 @@
     <title>Quack - A tiny, lightning-fast code editor</title>
     <link rel="icon" href="assets/icons/quack/web/favicon.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" href="assets/icons/quack/web/apple-touch-icon.png">
-    <link rel="stylesheet" href="style.css?v=0.14.0-mise">
-    <script type="module" src="page.js?v=0.14.0-mise"></script>
+    <link rel="stylesheet" href="style.css?v=0.14.0-copy">
+    <script type="module" src="page.js?v=0.14.0-copy"></script>
   </head>
   <body>
     <main>
@@ -134,12 +134,14 @@
         <div class="command">
           <code id="orz-command">orz install quack</code>
           <button aria-describedby="orz-command">Copy</button>
+          <span role="status"></span>
         </div>
       </div>
       <p>Install with <a href="https://mise.jdx.dev/getting-started.html">mise</a><span id="mise-amd64"> (amd64 only)</span></p>
       <div class="command">
         <code id="mise-command"></code>
         <button id="copy-mise" aria-describedby="mise-command">Copy</button>
+        <span role="status"></span>
       </div>
       <p>Then run <code>quack .</code> in your project folder.</p>
       <h3>Or download <a id="release" href="https://github.com/QuackEditor/Quack/releases/tag/v0.14.0">Quack 0.14.0</a> · <a id="checksums" title="SHA-256 checksums">Checksums</a></h3>
@@ -167,6 +169,7 @@
         <div class="command">
           <code>xattr -dr com.apple.quarantine /Applications/Quack.app</code>
           <button>Copy</button>
+          <span role="status"></span>
         </div>
       </div>
       <div id="windows-setup" hidden>
@@ -187,6 +190,7 @@
         <div class="command">
           <code id="unpack"></code>
           <button>Copy</button>
+          <span role="status"></span>
         </div>
         <a id="unix-guide">Add Quack to your PATH and app menu ↗</a>
       </div>

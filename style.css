@@ -336,7 +336,7 @@ code { font: 500 15px ui-monospace, monospace; color: var(--text) }
 }
 .command button:hover { background: var(--wash); color: var(--text) }
 .command svg { width: 17px; height: 17px }
-.command svg + span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+.command [role=status] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
 #install { width: min(548px, 94vw) }
 #install .command code { font-size: 14px; line-height: 1.45; overflow-wrap: anywhere }
 .builds { margin: 12px 0 18px }

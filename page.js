@@ -139,12 +139,11 @@ const copyIcon = '<rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5
 const checkIcon = '<path d="m5 12.5 4.5 4.5L19 7.5"/>'
 
 function setCopyLabel(button, label) {
-  button.title = label
-  // Announce the result of a click, but not the reset after it.
-  button.setAttribute('aria-live', label === 'Copy' ? 'off' : 'polite')
+  button.title = button.ariaLabel = label
+  button.nextElementSibling.textContent = label === 'Copy' ? '' : label
   // "Selected" stays a word: the visitor still has to copy by hand.
   button.innerHTML = label === 'Selected' ? label
-    : `<svg viewBox="0 0 24 24" aria-hidden="true">${label === 'Copied' ? checkIcon : copyIcon}</svg><span>${label}</span>`
+    : `<svg viewBox="0 0 24 24" aria-hidden="true">${label === 'Copied' ? checkIcon : copyIcon}</svg>`
 }
 
 const platform = $('#platform')
@@ -221,7 +220,6 @@ for (const link of document.querySelectorAll('.builds a')) {
       $('#unix-guide').hash = 'unix-install'
       const file = link.pathname.split('/').pop()
       $('#unpack').textContent = `tar -xzf ${file}\ncd quack\n./quack`
-      setCopyLabel($('#unix-setup button'), 'Copy')
     }
     $('#install').close()
     $('#setup').showModal()
@@ -231,19 +229,21 @@ for (const link of document.querySelectorAll('.builds a')) {
 for (const button of document.querySelectorAll('.command button')) {
   let reset
   setCopyLabel(button, 'Copy')
+  button.closest('dialog').addEventListener('close', () => setCopyLabel(button, 'Copy'))
   button.addEventListener('click', async () => {
-    clearTimeout(reset)
     const command = button.parentElement.querySelector('code')
+    let label = 'Copied'
     try {
       await navigator.clipboard.writeText(command.textContent)
-      setCopyLabel(button, 'Copied')
-      reset = setTimeout(setCopyLabel, 2000, button, 'Copy')
     } catch {
       const range = new Range()
       range.selectNodeContents(command)
       getSelection().removeAllRanges()
       getSelection().addRange(range)
-      setCopyLabel(button, 'Selected')
+      label = 'Selected'
     }
+    clearTimeout(reset)
+    setCopyLabel(button, label)
+    if (label === 'Copied') reset = setTimeout(setCopyLabel, 2000, button, 'Copy')
   })
 }

@@ -129,6 +129,39 @@ func TestGitHistoryGraph(t *testing.T) {
 	}
 }
 
+func TestGitHistoryDateOrder(t *testing.T) {
+	root, run := gitFixture(t)
+	commit := func(subject, date string) {
+		t.Setenv("GIT_COMMITTER_DATE", date+" +0000")
+		run("commit", "--allow-empty", "-qm", subject)
+	}
+	commit("update main base", "1700000000")
+	commit("update main tip", "1700000003")
+	run("switch", "--orphan", "gh-pages")
+	commit("update site base", "1700000001")
+	commit("update site tip", "1700000002")
+	run("switch", "test/main")
+
+	a := historyApp(t, root)
+	a.toggleHistory()
+	checkOrder := func() {
+		t.Helper()
+		waitHistory(t, a)
+		var got []string
+		for _, row := range a.history.rows {
+			got = append(got, row.subject)
+		}
+		want := []string{"update main tip", "update site tip", "update site base", "update main base"}
+		if !slices.Equal(got, want) {
+			t.Fatal(got)
+		}
+	}
+	checkOrder()
+	press(a, "F", ctrl)
+	a.typed("update")
+	checkOrder()
+}
+
 func TestGitHistoryPaging(t *testing.T) {
 	root, run := gitFixture(t)
 	var input strings.Builder

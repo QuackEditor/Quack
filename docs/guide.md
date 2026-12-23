@@ -473,7 +473,7 @@ Click **Tabs** or **Spaces** to select what Tab inserts and choose a width of 1�
 
 ## Browse Git history
 
-Click the branch name in the status bar to replace the file tree with a graph of local branches and remote branches already known to Git. The header counts each commit in the graph once, including rows that load as you scroll. The ring marks the current commit. Ages use short units such as **2h**, **2d** and **3w**. Hover over a row to see its subject, author and full commit ID.
+Click the branch name in the status bar to replace the file tree with a graph of local branches and remote branches already known to Git. The graph and search results show recent commits across branches first, keeping each parent below its children. The header counts each commit in the graph once, including rows that load as you scroll. The ring marks the current commit. Ages use short units such as **2h**, **2d** and **3w**. Hover over a row to see its subject, author and full commit ID.
 
 When the paths are wider than the sidebar, drag the bottom scrollbar, swipe sideways or use **Shift+wheel**. Only the graph moves. The range beside the scrollbar shows the visible columns, with **+** if later pages could add more. With the graph focused, **←** and **→** pan one column at a time. **↑** and **↓** bring the selected commit's dot into view.
 

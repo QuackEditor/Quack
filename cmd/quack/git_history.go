@@ -168,7 +168,7 @@ func historyRefs(ctx context.Context, root string) (map[string][]historyRef, err
 
 const historyPage = 200
 
-// Backpressure keeps a single topological walk alive without rereading
+// Backpressure keeps a single date-ordered walk alive without rereading
 // earlier pages or buffering the entire history in the editor.
 func streamHistory(ctx context.Context, root, head string, next <-chan struct{}, result chan<- historyBatch, count chan<- int, source *historySource, query string) (batch historyBatch, err error) {
 	select {
@@ -199,7 +199,7 @@ func streamHistory(ctx context.Context, root, head string, next <-chan struct{},
 	if query != "" {
 		format += "%x00%B"
 	}
-	args := []string{"log", "--topo-order", "--no-show-signature", "--no-notes", "--no-decorate", "--no-color", "-z", format, "--stdin"}
+	args := []string{"log", "--date-order", "--no-show-signature", "--no-notes", "--no-decorate", "--no-color", "-z", format, "--stdin"}
 	if q.path != "" {
 		args = append(args, "--full-history", "--", ":(top,literal)"+q.path)
 	}

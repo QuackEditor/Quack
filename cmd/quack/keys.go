@@ -203,7 +203,7 @@ func (a *app) modalKey(e event) bool {
 		case "Return", "Keypad Enter", "Space":
 			a.dialogAction(a.closeFocus)
 		case "Tab", "Left", "Right", "Up", "Down":
-			if a.dialog == "stage" || a.dialog == "switch" || a.dialog == "restoreRevision" {
+			if a.dialog == "download" || a.dialog == "stage" || a.dialog == "switch" || a.dialog == "restoreRevision" {
 				if a.closeFocus == closeSave {
 					a.closeFocus = closeCancel
 				} else {
@@ -547,6 +547,7 @@ func (a *app) shortcutAction(e event) {
 				a.checkDisk()
 				a.rebuild()
 				a.scheduleSearch()
+				a.retryDownload()
 			}
 			return
 		case "Tab":

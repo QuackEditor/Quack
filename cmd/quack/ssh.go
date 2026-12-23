@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/url"
 	"os"
 	"os/exec"
@@ -198,6 +199,7 @@ type sshRequest struct {
 	To       string   `json:",omitempty"`
 	Rev      string   `json:",omitempty"`
 	Size     int      `json:",omitempty"`
+	Limit    int64    `json:",omitempty"`
 	Expanded []string `json:",omitempty"`
 	Files    []string `json:",omitempty"`
 	Query    string   `json:",omitempty"`
@@ -296,6 +298,9 @@ func (r *sshProject) call(q sshRequest, dst io.Writer, src *tree) (sshReply, err
 		case "read":
 			if v.Size < 0 {
 				err = os.ErrInvalid
+			} else if v.Size > q.Limit {
+				// The helper sends no contents, so the connection stays usable.
+				return v, largeDownload(v.Size)
 			} else {
 				_, err = io.CopyN(dst, c.out, v.Size)
 			}
@@ -403,13 +408,25 @@ func (s *session) stat(name string) (os.FileInfo, error) {
 	return s.remote.file(name, v), nil
 }
 
-func (r *sshProject) load(name string, binary bool) (*document, error) {
+// The size comes from the server, and the contents land in a local temporary
+// file. Ask before a download could fill the disk.
+var askDownloadSize int64 = 100 << 20
+
+type largeDownload int64
+
+func (n largeDownload) Error() string {
+	return "Large remote file · " + fileSize(int(n)) + " · refresh to download"
+}
+
+// Accepted is the size the user last agreed to, or zero. Leave room for the
+// file to grow, so that a busy log does not ask every time.
+func (r *sshProject) load(name string, binary bool, accepted int64) (*document, error) {
 	f, err := os.CreateTemp("", "quack-ssh-*")
 	if err != nil {
 		return nil, err
 	}
 	defer os.Remove(f.Name())
-	v, err := r.call(sshRequest{Op: "read", Name: filepath.ToSlash(name)}, f, nil)
+	v, err := r.call(sshRequest{Op: "read", Name: filepath.ToSlash(name), Limit: min(accepted, math.MaxInt64-askDownloadSize) + askDownloadSize}, f, nil)
 	if e := f.Close(); err == nil {
 		err = e
 	}

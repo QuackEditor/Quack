@@ -47,6 +47,7 @@ type app struct {
 	copying                    *copyJob
 	moving                     *moveJob
 	trash                      *trashRequest
+	download                   *downloadRequest
 	openResult                 chan error
 	entries                    []entry
 	treeSelect                 int
@@ -256,6 +257,10 @@ func (a *app) insertTabs(tabs ...*tab) int {
 }
 
 func (a *app) openMode(name string, preview bool) {
+	a.openAccepted(name, preview, 0)
+}
+
+func (a *app) openAccepted(name string, preview bool, accepted int64) {
 	if a.moving != nil && (withinEntry(name, a.moving.next) || withinEntry(name, a.moving.old)) {
 		a.message(waitForRename)
 		return
@@ -275,10 +280,12 @@ func (a *app) openMode(name string, preview bool) {
 		}
 	}
 	// Tabs and navigation outlive the Git status output a path may slice.
-	t := &tab{Name: strings.Clone(name), Preview: preview}
+	t := &tab{Name: strings.Clone(name), Preview: preview, Accepted: accepted}
 	a.opened = time.Now()
 	if e := a.loadTab(t); e != nil {
-		if t.missing {
+		if t.large > 0 {
+			a.askDownload(t.Name, t.large, preview)
+		} else if t.missing {
 			a.notify(iconWarning, name+" · "+missingFileTitle)
 		} else {
 			a.notify(iconWarning, e.Error())
@@ -388,6 +395,8 @@ func (a *app) showTab(i int) {
 	a.indexGoTypes(false)
 	if t.missing {
 		a.message(missingFileTitle)
+	} else if t.large > 0 && a.trash == nil {
+		a.askDownload(t.Name, t.large, t.Preview)
 	} else if err != nil {
 		a.notify(iconWarning, err.Error())
 	} else if len(t.doc.conflict) > 0 {

@@ -71,7 +71,7 @@ func (a *app) dialogLayout() dialogLayout {
 		} else if a.dialog == "switch" {
 			l.parts[closeCancel] = box{x + w - 302, y + 102, 88, 36}
 			l.parts[closeSave] = box{x + w - 204, y + 102, 182, 36}
-		} else if a.dialog == "stage" || a.dialog == "restoreRevision" {
+		} else if a.dialog == "stage" || a.dialog == "restoreRevision" || a.dialog == "download" {
 			l.parts[closeCancel] = box{x + w - 260, y + 102, 88, 36}
 			l.parts[closeSave] = box{x + w - 162, y + 102, 140, 36}
 		} else if a.dialog == "trash" {
@@ -160,7 +160,7 @@ func (l *dialogLayout) textBox(id dialogPart) box {
 func (a *app) gotoOpen() bool { return a.dialog == "goto" || a.dialog == "ex" }
 func (a *app) findOpen() bool { return a.dialog == "find" || a.dialog == "replace" }
 func (a *app) confirming() bool {
-	return a.dialog == "restoreRevision" || a.dialog == "stage" || a.dialog == "close" || a.dialog == "trash" || a.dialog == "switch" || a.dialog == "keepBranch"
+	return a.dialog == "restoreRevision" || a.dialog == "download" || a.dialog == "stage" || a.dialog == "close" || a.dialog == "trash" || a.dialog == "switch" || a.dialog == "keepBranch"
 }
 
 // Keep the panel in place while stepping through matches. Only move it
@@ -203,6 +203,10 @@ func (a *app) dialogAction(id dialogPart) {
 	}
 	if a.dialog == "switch" || a.dialog == "keepBranch" {
 		a.confirmCheckout(id)
+		return
+	}
+	if a.dialog == "download" {
+		a.confirmDownload(id == closeSave)
 		return
 	}
 	if a.dialog == "stage" {
@@ -480,6 +484,11 @@ func (a *app) drawConfirmation(l dialogLayout) {
 		prefix, name, suffix = "Keep commit ", a.checkout.head[:7], " on a new branch?"
 		hint = "Switching now would leave this commit without a branch."
 	}
+	if a.dialog == "download" {
+		id, accent = iconDown, a.gold
+		prefix, name = "Download “", filepath.Base(a.download.name)
+		hint = "This file is " + fileSize(int(a.download.size)) + ". It needs that much free disk space."
+	}
 	if a.dialog == "stage" {
 		name = filepath.Base(a.pendingStage.item.name)
 		hint = "Save the file and stage all its changes."
@@ -524,6 +533,10 @@ func (a *app) drawConfirmation(l dialogLayout) {
 			label = "Moving…"
 		}
 		a.dialogButton(moveToTrash, l.parts[moveToTrash], label)
+		return
+	}
+	if a.dialog == "download" {
+		a.dialogButton(closeSave, l.parts[closeSave], "Download")
 		return
 	}
 	if a.dialog == "stage" {

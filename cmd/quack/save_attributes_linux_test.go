@@ -51,7 +51,7 @@ func TestSaveMetadata(t *testing.T) {
 			var d *document
 			if url != "" {
 				s := sshOpen(t, url)
-				d, err = s.remote.load("file", false)
+				d, err = s.remote.load("file", false, 0)
 			} else {
 				d, err = loadDoc(path)
 			}
@@ -86,7 +86,7 @@ func TestSaveSharedFile(t *testing.T) {
 			must(t, err)
 			var d *document
 			if url != "" {
-				d, err = sshOpen(t, url).remote.load("file", false)
+				d, err = sshOpen(t, url).remote.load("file", false, 0)
 			} else {
 				d, err = loadDoc(path)
 			}

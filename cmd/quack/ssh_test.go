@@ -92,7 +92,7 @@ func TestSSHProject(t *testing.T) {
 		t.Fatal(a.entries)
 	}
 	for _, path := range []string{"link/alpha.go", "../alpha.go", "/alpha.go", ".git/config"} {
-		if d, err := s.remote.load(path, false); err == nil {
+		if d, err := s.remote.load(path, false, 0); err == nil {
 			d.close()
 			t.Fatal("opened unsafe path", path)
 		}
@@ -226,7 +226,7 @@ func TestSSHInterruptedSave(t *testing.T) {
 	if len(entries) != 1 {
 		t.Fatal("abandoned temporary file", entries)
 	}
-	d, err := s.remote.load("safe", false)
+	d, err := s.remote.load("safe", false, 0)
 	must(t, err)
 	defer d.close()
 	if contents(d.root) != "original" {
@@ -270,7 +270,7 @@ func TestSSHSaveWithoutAttributes(t *testing.T) {
 	patchHelper(t, "import errno, os\ndef listxattr(*_): raise OSError(errno.ENOTSUP, 'xattr')\nos.listxattr = listxattr\n")
 	path := filepath.Join(root, "file")
 	must(t, os.WriteFile(path, []byte("hello"), 0640))
-	d, err := sshOpen(t, raw).remote.load("file", false)
+	d, err := sshOpen(t, raw).remote.load("file", false, 0)
 	must(t, err)
 	defer d.close()
 	d.typeText("1", false)
@@ -351,7 +351,7 @@ func TestSSHSaveAfterLostConnection(t *testing.T) {
 	path := filepath.Join(root, "file")
 	must(t, os.WriteFile(path, []byte("old"), 0600))
 	s := sshOpen(t, raw)
-	d, err := s.remote.load("file", false)
+	d, err := s.remote.load("file", false, 0)
 	must(t, err)
 	defer d.close()
 	d.typeText("1", false)
@@ -440,5 +440,88 @@ func TestSSHEndlessReply(t *testing.T) {
 	}
 	if r.conn != nil {
 		t.Fatal("kept a connection with an unread reply")
+	}
+}
+
+func TestSSHLargeDownload(t *testing.T) {
+	root, raw := sshFixture(t)
+	old := askDownloadSize
+	askDownloadSize = 8
+	t.Cleanup(func() { askDownloadSize = old })
+	path := filepath.Join(root, "big")
+	must(t, os.WriteFile(path, []byte("0123456789"), 0600))
+	must(t, os.WriteFile(filepath.Join(root, "small"), []byte("12345678"), 0600))
+	s := sshOpen(t, raw)
+	a := scrollApp()
+	a.session, a.w, a.h = s, 900, 500
+	asked := func(size int64) {
+		t.Helper()
+		if a.dialog != "download" || a.download == nil || a.download.size != size || a.closeFocus != closeCancel {
+			t.Fatal("expected a confirmation", a.dialog, a.download, a.notice)
+		}
+	}
+
+	a.open("small")
+	if a.dialog != "" || a.doc() == nil {
+		t.Fatal("asked about a small file", a.notice)
+	}
+	conn := s.remote.conn
+	a.open("big")
+	asked(10)
+	a.key(event{key: "Escape"})
+	if a.dialog != "" || a.activeName() != "small" || len(a.Tabs) != 1 {
+		t.Fatal("cancel opened the file")
+	}
+	a.open("big")
+	asked(10)
+	a.key(event{key: "Tab"})
+	a.key(event{key: "Return"})
+	if a.dialog != "" || a.activeName() != "big" || contents(a.doc().root) != "0123456789" {
+		t.Fatal("download failed", a.notice)
+	}
+	if s.remote.conn != conn {
+		t.Fatal("asking dropped the connection")
+	}
+
+	// A little growth is fine. A much larger file asks again, but only after
+	// an explicit refresh, and keeps the open contents until then.
+	must(t, os.WriteFile(path, []byte("0123456789abc"), 0600))
+	a.checkDisk()
+	if contents(a.doc().root) != "0123456789abc" {
+		t.Fatal("did not reload", a.notice)
+	}
+	must(t, os.WriteFile(path, bytes.Repeat([]byte("x"), 30), 0600))
+	a.checkDisk()
+	if a.dialog != "" || contents(a.doc().root) != "0123456789abc" {
+		t.Fatal("focus should not ask or download")
+	}
+	a.key(event{ctrl: true, key: "R"})
+	asked(30)
+	clickPart(a, closeSave)
+	if a.dialog != "" || a.doc().root.len() != 30 || a.current().problem != "" {
+		t.Fatal("refresh failed", a.notice)
+	}
+
+	// Consent survives a restart. Without it, the restored tab asks.
+	must(t, s.persist())
+	for _, accepted := range []int64{30, 0} {
+		tab := a.current()
+		tab.doc.close()
+		tab.doc, tab.Accepted = nil, accepted
+		a.loadProject("")
+		if accepted > 0 {
+			if a.dialog != "" || a.doc() == nil {
+				t.Fatal("asked twice", a.notice)
+			}
+			continue
+		}
+		asked(30)
+		if a.focus != "dialog" {
+			t.Fatal("lost dialog focus")
+		}
+	}
+	a.dialogAction(closeSave)
+	if a.doc() == nil || a.doc().root.len() != 30 {
+		t.Fatal("restored tab did not load", a.notice)
 	}
 }

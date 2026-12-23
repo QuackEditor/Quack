@@ -239,9 +239,11 @@ type tab struct {
 	Edits, Conflicts []delta `json:",omitempty"`
 	Stamp, Size      int64
 	SSHRevision      string `json:",omitempty"`
+	Accepted         int64  `json:",omitempty"` // download size the user agreed to
 	doc              *document
 	problem          string
 	missing          bool
+	large            int64 // size of a download waiting for the user's consent
 	logged           *tree
 }
 
@@ -249,6 +251,9 @@ const missingFileTitle = "File moved or deleted"
 
 func (t *tab) setFileError(err error) {
 	t.missing = errors.Is(err, os.ErrNotExist)
+	var large largeDownload
+	errors.As(err, &large)
+	t.large = int64(large)
 	switch {
 	case t.missing:
 		t.problem = missingFileTitle
@@ -313,7 +318,7 @@ func (t *tab) loadFrom(root string, remote *sshProject) error {
 	var d *document
 	var e error
 	if remote != nil {
-		d, e = remote.load(t.Name, t.Binary)
+		d, e = remote.load(t.Name, t.Binary, t.Accepted)
 	} else {
 		d, e = loadDocument(filepath.Join(root, t.Name), t.Binary)
 	}

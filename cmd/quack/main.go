@@ -451,7 +451,9 @@ func (a *app) loadProject(file string) {
 		a.open(file)
 	} else {
 		a.activate(a.Active)
-		a.focus = "search"
+		if a.dialog == "" {
+			a.focus = "search"
+		}
 	}
 	a.opened = time.Time{}
 }

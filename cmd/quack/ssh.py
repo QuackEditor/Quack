@@ -316,6 +316,8 @@ def handle(q):
             with reader(parent, base) as f:
                 before = metadata(os.fstat(f.fileno()))
                 send(**before)
+                if before["Size"] > q["Limit"]:
+                    return
                 try:
                     transfer(f, dst, before["Size"])
                 except OSError as e:

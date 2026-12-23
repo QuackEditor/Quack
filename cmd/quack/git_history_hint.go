@@ -41,15 +41,17 @@ func (a *app) showCommitHint(index int) {
 	}
 	tint := a.laneColor(row.lane)
 	hash := hoverLine{face: &a.small, field: &hoverCopyField{value: row.id}}
-	add(&hash, row.id, tint)
 	for i, ref := range row.refs {
-		add(&hash, " ", a.dim)
 		first := len(hash.cells)
 		add(&hash, ref.name, tint)
 		for j := first; j < len(hash.cells); j++ {
 			hash.cells[j].branch = uint16(i + 1)
 		}
+		add(&hash, " ", a.dim)
 	}
+	hashStart := text.Len()
+	add(&hash, row.id, tint)
+	hashEnd := text.Len()
 	if row.file != nil {
 		add(&hash, "  "+row.file.path, a.dim)
 	}
@@ -107,8 +109,27 @@ func (a *app) showCommitHint(index int) {
 			line.indent = max(0, line.indent)
 			continue
 		}
-		if line.field == hash.field && line.start >= len(row.id) {
-			line.field = nil
+		if line.field == hash.field {
+			if len(line.cells) == 0 || line.cells[len(line.cells)-1].end <= hashStart || line.start >= hashEnd {
+				line.field = nil
+				continue
+			}
+			// Locate the last hash digit after wrapping, including any
+			// badge padding on this line. The button uses the same inset
+			// as the email button and the space reserved by wrap.
+			x := left + hoverPadX
+			for j, cell := range line.cells {
+				before, after := line.badgeInsets(j)
+				x += before + cell.width + after
+				if cell.end == hashEnd {
+					hash.field.buttonX = x + 4
+					if j+1 < len(line.cells) {
+						// Move the reserved space in front of the file path.
+						line.cells[j+1].width += hoverCopyWidth
+					}
+					break
+				}
+			}
 		}
 		if f := line.field; f != nil {
 			if f.end == 0 {

@@ -157,7 +157,19 @@ function updateBuilds() {
   if (arm.hidden) arm.removeAttribute('href')
   else arm.href = url + '-arm64.' + ext
   arm.textContent = os === 'darwin' ? 'Apple Silicon' : 'ARM64'
-  $('#package').hidden = os === 'windows'
+  $('#orz').hidden = os === 'windows'
+
+  // Without a filter, mise can pick another BSD's archive for the same CPU.
+  const bsd = os.endsWith('bsd')
+  const command = $('#mise-command')
+  const install = bsd ? `mise use -g 'github:QuackEditor/Quack[matching=${os}]'`
+                      : 'mise use -g github:QuackEditor/Quack'
+  if (command.textContent !== install) {
+    command.textContent = install
+    $('#copy-mise').textContent = 'Copy'
+  }
+  $('#mise-note').textContent = os === 'freebsd' ? ' (amd64 only)' : bsd ? ' (no official mise build)' : ''
+
   $('#steps').textContent = instructions[os] || instructions.bsd
   $('#guide').hash = os === 'darwin' ? 'macos' : os
 }

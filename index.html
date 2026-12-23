@@ -8,8 +8,8 @@
     <title>Quack - A tiny, lightning-fast code editor</title>
     <link rel="icon" href="assets/icons/quack/web/favicon.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" href="assets/icons/quack/web/apple-touch-icon.png">
-    <link rel="stylesheet" href="style.css?v=0.14.0">
-    <script type="module" src="page.js?v=0.14.0"></script>
+    <link rel="stylesheet" href="style.css?v=0.14.0-mise">
+    <script type="module" src="page.js?v=0.14.0-mise"></script>
   </head>
   <body>
     <main>
@@ -119,7 +119,6 @@
     <dialog id="install" aria-labelledby="install-title">
       <form method="dialog"><button class="close" aria-label="Close downloads">×</button></form>
       <h2 id="install-title">Get Quack</h2>
-      <p><a id="release" href="https://github.com/QuackEditor/Quack/releases/tag/v0.14.0">Quack 0.14.0</a> · <a id="checksums" title="SHA-256 checksums">Checksums</a></p>
       <label class="picker">Choose your system
         <select id="platform">
           <option value="linux">Linux</option>
@@ -130,15 +129,20 @@
           <option value="openbsd">OpenBSD</option>
         </select>
       </label>
-      <div id="package">
-        <p>With <a href="https://superarch.org/orz">orz</a>, run this in your terminal.</p>
+      <div id="orz">
+        <p>Install with <a href="https://superarch.org/orz">orz</a></p>
         <div class="command">
-          <code>orz install quack</code>
-          <button id="copy" aria-live="polite">Copy</button>
+          <code id="orz-command">orz install quack</code>
+          <button aria-describedby="orz-command" aria-live="polite">Copy</button>
         </div>
-        <p>Then run <code>quack .</code> in your project folder.</p>
-        <h3>Or download it directly</h3>
       </div>
+      <p>Install with <a href="https://mise.jdx.dev/getting-started.html">mise</a><span id="mise-note"></span></p>
+      <div class="command">
+        <code id="mise-command"></code>
+        <button id="copy-mise" aria-describedby="mise-command" aria-live="polite">Copy</button>
+      </div>
+      <p>Then run <code>quack .</code> in your project folder.</p>
+      <h3>Or download <a id="release" href="https://github.com/QuackEditor/Quack/releases/tag/v0.14.0">Quack 0.14.0</a> · <a id="checksums" title="SHA-256 checksums">Checksums</a></h3>
       <div class="builds">
         <a class="primary" id="x64">Intel / AMD</a>
         <a id="arm">ARM64</a>

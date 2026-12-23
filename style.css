@@ -314,6 +314,8 @@ select { padding: 8px; min-width: 35% }
 code { font: 500 15px ui-monospace, monospace; color: var(--text) }
 .command button { background: var(--wash); font-weight: 800; border-radius: 8px; padding: 6px 12px; font-size: 14px }
 .command button:hover { background: var(--line) }
+#install { width: min(548px, 94vw) }
+#install .command code { font-size: 14px; line-height: 1.45; overflow-wrap: anywhere }
 .builds { margin: 12px 0 18px }
 .builds a {
   font-size: 16px;

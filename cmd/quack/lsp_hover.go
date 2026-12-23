@@ -45,6 +45,7 @@ type hoverCard struct {
 	selection         cursor
 	copyDown, copied  int
 	copiedUntil       time.Time
+	wordUntil         time.Time
 	pressedLink, over string
 }
 
@@ -206,6 +207,11 @@ func (a *app) scheduleHover(x, y int) {
 
 func (a *app) tickHoverCard(c *hoverCard, now time.Time) {
 	if c != nil {
+		if !c.wordUntil.IsZero() && !now.Before(c.wordUntil) {
+			c.selection = cursor{}
+			c.wordUntil = time.Time{}
+			a.paint = true
+		}
 		if !c.copiedUntil.IsZero() && !now.Before(c.copiedUntil) {
 			c.copiedUntil = time.Time{}
 			a.paint = true
@@ -368,11 +374,16 @@ func (a *app) openHoverLink(link string) {
 	}
 }
 
-func (c *hoverCard) copiedText(row int) {
+func (c *hoverCard) copiedText(row int, word bool) {
+	now := time.Now()
 	c.copied = row
-	c.copiedUntil = time.Now().Add(time.Second)
+	c.copiedUntil = now.Add(time.Second)
 	if c.commitID != "" {
-		c.selection = cursor{}
+		if word {
+			c.wordUntil = now.Add(50 * time.Millisecond)
+		} else {
+			c.selection = cursor{}
+		}
 	}
 }
 
@@ -380,9 +391,9 @@ func hoverRow(s scrollList, y int) int {
 	return min(s.count-1, s.index(clamp(y, s.top(), s.top()+s.height-1)))
 }
 
-func (a *app) copyHoverSelection(c *hoverCard) {
+func (a *app) copyHoverSelection(c *hoverCard, word bool) {
 	if !c.selection.empty() && copyText(c.text[c.selection.lo():c.selection.hi()]) {
-		c.copiedText(hoverRow(a.hoverList(c), a.my) + 1)
+		c.copiedText(c.copyRow(hoverRow(a.hoverList(c), a.my)), word)
 	}
 }
 
@@ -453,6 +464,11 @@ func (a *app) hoverCardMouse(c *hoverCard, e event) bool {
 		switch e.kind {
 		case evDown:
 			a.stopScroll()
+			// A pending word highlight must never clear a new drag.
+			if !c.wordUntil.IsZero() {
+				c.wordUntil = time.Time{}
+				c.selection = cursor{}
+			}
 			c.copyDown, c.pressedLink = button, c.over
 			if track := c.track(); track.has(e.x, e.y) {
 				a.dragButton = e.button
@@ -460,7 +476,7 @@ func (a *app) hoverCardMouse(c *hoverCard, e event) bool {
 			} else if body {
 				if e.clicks == 2 && c.over == "" {
 					c.selection = wordAt(&input{text: c.text}, at)
-					a.copyHoverSelection(c)
+					a.copyHoverSelection(c, true)
 				} else {
 					c.selection = point(at)
 					a.drag = "hoverSelect"
@@ -471,12 +487,12 @@ func (a *app) hoverCardMouse(c *hoverCard, e event) bool {
 				a.drag = ""
 				a.selectionFrame = time.Time{}
 				if !c.selection.empty() {
-					a.copyHoverSelection(c)
+					a.copyHoverSelection(c, false)
 				} else if c.over != "" && c.pressedLink == c.over {
 					a.openHoverLink(c.over)
 				}
 			} else if button != 0 && c.copyDown == button && copyText(c.copyValue(button)) {
-				c.copiedText(button)
+				c.copiedText(button, false)
 			}
 			c.copyDown, c.pressedLink = 0, ""
 		}

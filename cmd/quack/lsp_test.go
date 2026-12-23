@@ -652,8 +652,8 @@ func TestHoverCopyFeedback(t *testing.T) {
 	defer a.stopLSP()
 	now := time.Now()
 	card := &hoverCard{text: "value", selection: cursor{0, 5}, panel: box{260, 80, 120, 34}, step: 22, rows: 1, lines: []hoverLine{{}}}
-	card.copiedText(1)
-	if card.selection.empty() || card.hoveredCopyRow(a.hoverList(card), card.panel.x+hoverPadX, card.panel.y+hoverPadY) != 0 {
+	card.copiedText(1, true)
+	if _, id := card.hoveredCopyButton(a.hoverList(card), card.panel.x+hoverPadX, card.panel.y+hoverPadY); card.selection.empty() || !card.wordUntil.IsZero() || id != 0 {
 		t.Fatal("LSP should keep its selection and use only its fixed copy icon")
 	}
 	c.hover = hoverState{doc: a.doc(), version: a.doc().version, card: card}

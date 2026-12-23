@@ -36,10 +36,10 @@ func (a *app) showCommitHint(index int) {
 			value = value[n:]
 		}
 	}
-	message := hoverLine{face: &a.ui, copyValue: row.subject}
+	message := hoverLine{face: &a.ui, field: &hoverCopyField{value: row.subject}}
 	add(&message, row.subject, a.fg)
 	text.WriteByte('\n')
-	author := hoverLine{face: &a.small, start: text.Len(), copyValue: strings.TrimSpace(row.email)}
+	author := hoverLine{face: &a.small, start: text.Len(), field: &hoverCopyField{value: strings.TrimSpace(row.email)}}
 	if a.prefs.GitAvatars != avatarOff {
 		author.indent = avatarSize + 5
 		author.avatar = &avatarAuthor{row.author, row.email}
@@ -76,10 +76,19 @@ func (a *app) showCommitHint(index int) {
 	if len(c.lines) > capacity {
 		width = c.wrap(lines, available-scrollW, 0, true) + scrollW
 	}
-	// Each visible portion of a wrapped hash copies the full ID.
-	for i, line := range c.lines {
+	// All soft wraps of a field share one copy target. The hash may
+	// start below the branch badges or file path.
+	hash := &hoverCopyField{value: row.id}
+	for i := range c.lines {
+		line := &c.lines[i]
 		if len(line.cells) > 0 && line.cells[len(line.cells)-1].end > hashStart {
-			c.lines[i].copyValue = row.id
+			line.field = hash
+		}
+		if f := line.field; f != nil {
+			if f.end == 0 {
+				f.first = i
+			}
+			f.end = i + 1
 		}
 	}
 	c.rows = min(len(c.lines), capacity)

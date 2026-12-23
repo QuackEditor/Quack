@@ -33,32 +33,55 @@ func (c *hoverCard) copyButton() box {
 	return box{right - hoverCopyWidth, c.panel.y + hoverPadY, hoverCopyWidth, c.step}
 }
 
-// Button numbers are one-based so zero means no button. LSP has a single
-// fixed button. Git reveals one button on the hovered display row.
-func (c *hoverCard) copyButtonAt(s scrollList, x, y int) int {
+// A Git field occupies [first, end) display rows after wrapping. Its
+// first row is the stable button ID, plus one to reserve zero for no hit.
+type hoverCopyField struct {
+	value      string
+	first, end int
+}
+
+func (c *hoverCard) copyRow(i int) int {
+	if f := c.lines[i].field; f != nil && f.value != "" {
+		return f.first + 1
+	}
+	return i + 1
+}
+
+func (c *hoverCard) hoveredCopyButton(s scrollList, x, y int) (box, int) {
+	if c.commitID == "" || !c.panel.has(x, y) || c.track().has(x, y) || y < max(s.top(), s.origin()) || y >= s.top()+s.height {
+		return box{}, 0
+	}
+	i := s.index(y)
+	if i >= s.count {
+		return box{}, 0
+	}
 	b := c.copyButton()
+	if f := c.lines[i].field; f != nil && f.value != "" {
+		// Center over the visible part so even a message taller than the
+		// viewport has one reachable button. Stay within the field at edges.
+		top, bottom := s.origin()+f.first*c.step, s.origin()+f.end*c.step
+		mid := (max(top, s.top()) + min(bottom, s.top()+s.height)) / 2
+		b.y = clamp(mid-b.h/2, top, bottom-b.h)
+		return b, f.first + 1
+	}
+	// A selection on a branch-only line has feedback but no copy action.
+	if c.copied == i+1 && !c.copiedUntil.IsZero() {
+		b.y = s.origin() + i*c.step
+		return b, i + 1
+	}
+	return box{}, 0
+}
+
+func (c *hoverCard) copyButtonAt(s scrollList, x, y int) int {
 	if c.commitID == "" {
-		if b.has(x, y) {
+		if c.copyButton().has(x, y) {
 			return 1
 		}
 		return 0
 	}
-	if x < b.x || x >= b.x+b.w {
-		return 0
-	}
-	if row := c.hoveredCopyRow(s, x, y); row != 0 && c.lines[row-1].copyValue != "" {
-		return row
-	}
-	return 0
-}
-
-func (c *hoverCard) hoveredCopyRow(s scrollList, x, y int) int {
-	if c.commitID == "" || !c.panel.has(x, y) || c.track().has(x, y) || y < max(s.top(), s.origin()) || y >= s.top()+s.height {
-		return 0
-	}
-	// A selection can also be copied from a line without a field button.
-	if i := s.index(y); i < s.count && (c.lines[i].copyValue != "" || c.copied == i+1 && !c.copiedUntil.IsZero()) {
-		return i + 1
+	b, id := c.hoveredCopyButton(s, x, y)
+	if id != 0 && b.has(x, y) && c.copyValue(id) != "" {
+		return id
 	}
 	return 0
 }
@@ -67,7 +90,10 @@ func (c *hoverCard) copyValue(button int) string {
 	if c.commitID == "" {
 		return c.text
 	}
-	return c.lines[button-1].copyValue
+	if f := c.lines[button-1].field; f != nil {
+		return f.value
+	}
+	return ""
 }
 
 func (c *hoverCard) codeRight(dpi scale) int {
@@ -95,7 +121,7 @@ type hoverLine struct {
 	cells         []hoverCell
 	face          *face // optional fixed face for a whole line
 	avatar        *avatarAuthor
-	copyValue     string
+	field         *hoverCopyField
 }
 
 // Most hovers reuse the sidebar faces. Only a separate editor zoom needs
@@ -277,7 +303,9 @@ func (a *app) drawHoverLines(c *hoverCard) {
 	scroll := s.shift(a.scale)
 	a.shiftY = scrollShift{parent.logical + scroll.logical, parent.physical + scroll.physical}
 	origin := s.origin()
-	copyRow := c.hoveredCopyRow(s, a.mx, a.my)
+	if button, id := c.hoveredCopyButton(s, a.mx, a.my); id != 0 {
+		a.drawHoverCopy(c, button, id)
+	}
 	for i := s.index(s.top() - 1); i < s.count; i++ {
 		y := origin + i*step
 		if y > s.top()+s.height {
@@ -285,11 +313,6 @@ func (a *app) drawHoverLines(c *hoverCard) {
 		}
 		line := c.lines[i]
 		x := b.x + hoverPadX + line.indent
-		if i+1 == copyRow {
-			button := c.copyButton()
-			button.y = y
-			a.drawHoverCopy(c, button, i+1)
-		}
 		if who := line.avatar; who != nil {
 			a.drawAvatar(b.x+hoverPadX, y+step/2, step, who.name, who.email, c.commitID)
 		}

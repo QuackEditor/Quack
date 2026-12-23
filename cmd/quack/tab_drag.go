@@ -115,7 +115,7 @@ func (a *app) animateTabs(now time.Time) {
 	d := r.drag
 	dragging := d != nil && d.moving && a.Active < len(r.titles)
 	if m := r.transition; m != nil {
-		m.progress = tabProgress(now, m.start)
+		m.progress = tabProgress(now, m.start, tabResizeTime)
 		if m.progress < 1 {
 			r.last = now
 		} else {
@@ -135,7 +135,7 @@ func (a *app) animateTabs(now time.Time) {
 	} else if drop := r.landing; drop != nil && a.Active < len(r.titles) {
 		// Ease the released tab and any final viewport adjustment together,
 		// starting at the pointer position and stopping exactly in the slot.
-		progress := tabProgress(now, drop.start)
+		progress := tabProgress(now, drop.start, tabDropTime)
 		r.titles[a.Active].shift = drop.shift * (1 - progress)
 		if r.follow {
 			r.offset = drop.from + (drop.to-drop.from)*position(progress)

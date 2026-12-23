@@ -261,6 +261,7 @@ func (a *app) openMode(name string, preview bool) {
 		if d := a.Tabs[slot].doc; d != nil {
 			d.close()
 		}
+		a.tabRow.swapPreview = true
 		// Reuse the active preview in place. An inactive preview may
 		// be anywhere in the strip, including before the current tab.
 		if slot == a.Active {

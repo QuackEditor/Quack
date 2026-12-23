@@ -85,7 +85,7 @@ func TestTabMenuRevealFile(t *testing.T) {
 	a.openMode(name, false)
 	a.activate(0)
 	a.layoutTabs(520)
-	a.animateTabs(a.tabRow.last.Add(tabDropTime))
+	a.animateTabs(a.tabRow.last.Add(tabResizeTime))
 	a.layoutTabs(520)
 	a.search.set("query")
 	tabContext(t, a, a.tabs[1].x+40)

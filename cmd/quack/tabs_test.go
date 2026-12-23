@@ -244,7 +244,7 @@ func TestTabExpansionAndCollapse(t *testing.T) {
 		t.Fatal("closing a tab moved its neighbor before the animation")
 	}
 	step := func(start time.Time, fraction float64) {
-		a.animateTabs(start.Add(time.Duration(float64(tabDropTime) * fraction)))
+		a.animateTabs(start.Add(time.Duration(float64(tabResizeTime) * fraction)))
 		a.layoutTabs(500)
 	}
 	start := r.last
@@ -286,13 +286,13 @@ func TestTabOpenRevealAndInterrupt(t *testing.T) {
 	a.removeTab(3, false)
 	a.activate(2)
 	a.layoutTabs(space)
-	a.animateTabs(r.last.Add(tabDropTime))
+	a.animateTabs(r.last.Add(tabResizeTime))
 	a.layoutTabs(space)
 	before := r.offset
 	a.open("d.go")
 	a.layoutTabs(space)
 	start := r.last
-	a.animateTabs(start.Add(tabDropTime / 2))
+	a.animateTabs(start.Add(tabResizeTime / 2))
 	a.layoutTabs(space)
 	part := a.tabs[len(a.tabs)-1]
 	if r.offset <= before || r.offset >= before+position(r.titles[3].w-tabOverlap) || part.idx != 3 || part.x+part.w > a.Width+space+1 {
@@ -303,9 +303,80 @@ func TestTabOpenRevealAndInterrupt(t *testing.T) {
 	if last := a.tabs[len(a.tabs)-1]; last.box != part.box || last.idx >= 0 {
 		t.Fatal("interrupted expansion jumped to full size", part, last)
 	}
-	a.animateTabs(r.last.Add(tabDropTime))
+	a.animateTabs(r.last.Add(tabResizeTime))
 	a.layoutTabs(space)
 	if r.offset != before || r.transition != nil || !r.last.IsZero() {
 		t.Fatal("strip did not return to the original position", before, r.offset)
+	}
+}
+
+func TestTabCloseAtRightEdge(t *testing.T) {
+	const space = 270
+	for _, follow := range []bool{true, false} {
+		a := tabApp(t, space)
+		a.activate(3)
+		r := &a.tabRow
+		r.follow = follow
+		a.tabList().moveTo(a.tabList().limit())
+		a.layoutTabs(space)
+		// Track the tab silhouettes and label origins in device pixels.
+		type sample struct {
+			area  box
+			label int
+		}
+		right := func() [2]sample {
+			a.shiftX = a.tabShift()
+			last := a.tabs[len(a.tabs)-2:]
+			var out [2]sample
+			for i, b := range last {
+				out[i] = sample{a.drawRect(b.box), a.drawX(b.x + tabLabel)}
+			}
+			return out
+		}
+		want := right()
+		a.removeTab(1, false)
+		a.layoutTabs(space)
+		start := r.last
+		for elapsed := time.Duration(0); elapsed <= tabResizeTime; elapsed += time.Millisecond {
+			a.animateTabs(start.Add(elapsed))
+			a.layoutTabs(space)
+			if got := right(); got != want || r.offset != position(a.tabList().limit()) {
+				t.Fatalf("right tabs moved at %s (follow=%t): got %v want %v", elapsed, follow, got, want)
+			}
+		}
+	}
+}
+
+func TestPreviewSwapIsImmediate(t *testing.T) {
+	const space = 180
+	for _, elapsed := range []time.Duration{tabResizeTime / 3, tabResizeTime} {
+		a := tabApp(t, space)
+		r := &a.tabRow
+		a.closeSavedFrom(2, a.current())
+		a.layoutTabs(space)
+		a.animateTabs(r.last.Add(tabResizeTime))
+		a.layoutTabs(space)
+		a.activate(1)
+		a.open("c.go")
+		a.layoutTabs(space)
+		if r.transition == nil {
+			t.Fatal("opening the first preview should still animate")
+		}
+		a.animateTabs(r.last.Add(elapsed))
+		a.layoutTabs(space)
+		check := func(name string, index int) {
+			t.Helper()
+			a.open(name)
+			a.layoutTabs(space)
+			if r.transition != nil || !r.last.IsZero() || a.activeName() != name || a.Active != index || !a.current().Preview {
+				t.Fatal("preview was not replaced immediately", name, elapsed)
+			}
+			if r.offset.pixels(1) != r.revealOffset(index) || r.titles[index].owner != a.current() {
+				t.Fatal("preview was not fully visible", name)
+			}
+		}
+		check("d.go", 2)
+		a.activate(0)
+		check("c.go", 1)
 	}
 }

@@ -9,6 +9,7 @@ import (
 // duration of the animation, including tabs that are no longer clickable.
 type tabTransition struct {
 	start    time.Time
+	atEnd    bool
 	active   int
 	progress float64
 	offset   position
@@ -24,8 +25,21 @@ type tabSlot struct {
 // Insertions and removals preserve the order of surviving tabs. A drag
 // commits its reorder to both slices, so it never starts a second animation.
 func (r *tabStrip) syncTitles(tabs []*tab, active int) {
-	if r.view.h == 0 {
-		r.titles = make([]tabTitle, len(tabs))
+	if r.view.h == 0 || r.swapPreview {
+		// Swapping previews is a single frame, even if the first
+		// preview was still expanding when the next file was picked.
+		r.swapPreview = false
+		r.transition, r.last = nil, time.Time{}
+		if len(r.titles) != len(tabs) {
+			r.titles = make([]tabTitle, len(tabs))
+		} else {
+			for i, t := range tabs {
+				r.titles[i].shift = 0
+				if r.titles[i].owner != t {
+					r.titles[i] = tabTitle{}
+				}
+			}
+		}
 		return
 	}
 	if len(tabs) == len(r.titles) && (r.transition == nil || r.transition.active == active) {
@@ -44,6 +58,7 @@ func (r *tabStrip) syncTitles(tabs []*tab, active int) {
 	titles := make([]tabTitle, len(tabs))
 	m := &tabTransition{
 		start: time.Now(), active: active, offset: r.offset,
+		atEnd: r.offset == position(r.extent-r.view.w),
 		slots: make([]tabSlot, 0, max(len(tabs), len(r.titles))),
 	}
 	next := 0
@@ -85,8 +100,10 @@ func (r *tabStrip) syncTitles(tabs []*tab, active int) {
 	r.titles, r.transition, r.last = titles, m, m.start
 }
 
-func tabProgress(now, start time.Time) float64 {
-	t := min(1.0, max(0.0, float64(now.Sub(start))/float64(tabDropTime)))
+const tabResizeTime = 140 * time.Millisecond
+
+func tabProgress(now, start time.Time, duration time.Duration) float64 {
+	t := min(1.0, max(0.0, float64(now.Sub(start))/float64(duration)))
 	return t * t * (3 - 2*t)
 }
 
@@ -95,10 +112,12 @@ func tabProgress(now, start time.Time) float64 {
 func (a *app) layoutTransition(m *tabTransition) {
 	r := &a.tabRow
 	follow := r.follow && r.drag == nil && len(r.titles) > 0
+	pinRight := false
 	if follow {
 		// Scroll throughout the expansion, even before the growing
 		// strip reaches the edge of the viewport.
 		to := position(r.revealOffset(a.Active))
+		pinRight = m.atEnd && to == position(r.extent-r.view.w)
 		r.offset = m.offset + (to-m.offset)*position(m.progress)
 	}
 	r.extent = 0
@@ -117,7 +136,10 @@ func (a *app) layoutTransition(m *tabTransition) {
 	if edge > 0 {
 		r.extent = edge + tabOverlap
 	}
-	if !follow {
+	if pinRight {
+		// Use the same rounded edge for the strip and its scroll limit.
+		r.offset = position(a.tabList().limit())
+	} else if !follow {
 		a.tabList().bound()
 	}
 	start := a.tabList().visualOffset()

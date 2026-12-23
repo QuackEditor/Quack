@@ -64,16 +64,17 @@ func (a *app) measureTab(title *tabTitle, t *tab, space int) {
 }
 
 type tabStrip struct {
-	view       box
-	gitDigest  [32]byte
-	extent     int
-	offset     position
-	follow     bool // Reveal the selection until the user scrolls away.
-	titles     []tabTitle
-	drag       *tabDrag
-	landing    *tabLanding
-	transition *tabTransition
-	last       time.Time
+	view        box
+	gitDigest   [32]byte
+	extent      int
+	offset      position
+	follow      bool // Reveal the selection until the user scrolls away.
+	titles      []tabTitle
+	drag        *tabDrag
+	landing     *tabLanding
+	transition  *tabTransition
+	swapPreview bool
+	last        time.Time
 }
 
 func (a *app) tabList() scrollList {
@@ -178,7 +179,7 @@ func (a *app) tabBar() {
 	view.h--
 	a.clip = view
 	s := a.tabList()
-	a.shiftX = s.shift(a.scale)
+	a.shiftX = a.tabShift()
 	hover, on := a.tabAt(a.mx, a.my)
 	on = on && !a.popupOpen() && !a.confirming() && a.tabRow.drag == nil && a.drag == ""
 	var active *tabArea
@@ -203,6 +204,16 @@ func (a *app) tabBar() {
 	a.strip = layout
 	a.setDragArea(layout.drag)
 	a.drawButtons()
+}
+
+// At the right stop, snap in window coordinates so fractional DPI cannot
+// move a fixed tab by a pixel as the content origin changes.
+func (a *app) tabShift() scrollShift {
+	s := a.tabList()
+	if s.motion.distance(s.pos, 1) == float64(s.limit()) {
+		return scrollShift{}
+	}
+	return s.shift(a.scale)
 }
 
 func (a *app) drawTab(b tabArea, hover bool) {

@@ -137,18 +137,40 @@ def welcome_visible(frame):
             visible_text(frame, (w//2, y-74, w//2+240, y+20), 250))
 
 
-def test_mac_redraw(d, rec, opened):
-    # Exclude the blinking caret, native traffic lights and dynamic minimap.
-    region = (310, 100, 630, 340)
-    samples = list(d.refocus())
-    require(len(samples) >= 6, f"only {len(samples)} frames across three focus cycles")
-    samples[0].save(rec.output / "02a-focus-start.png")
-    require(visible_text(samples[0], (0, 0, 320, 240), 1500), "focus capture missing code")
-    diffs = [sum(ImageChops.difference(samples[0], f).convert("L").histogram()[12:]) for f in samples]
-    samples[diffs.index(max(diffs))].save(rec.output / "02b-focus-worst.png")
-    print(f"Refocus: {len(samples)} frames, peak {max(diffs)} changed code pixels", flush=True)
-    rec.checks.append("02b-focus-worst")
+def test_mac_focus(d, rec, name, peer=None):
+    # Keep the caret on the first line for both keyboard and mouse activation.
+    d.click(314, 58)
+    time.sleep(.4)
+    baseline = None
+    counts = [0, 0, 0]
+    worst = [None, None, None]
+    peaks = [-1, -1, -1]
+    for phase, frame in d.refocus(peer):
+        if baseline is None:
+            require(phase == 0 and visible_text(frame, (0, 0, *frame.size), 300),
+                    "missing initial editor frame")
+            baseline = frame
+            baseline.save(rec.output / f"{name}-focused.png")
+        # Ignore the native traffic lights and the outer two-point window rim.
+        diff = ImageChops.difference(baseline, frame).convert("L")
+        diff.paste(0, (0, 0, 44, 21))
+        diff = diff.crop((1, 1, frame.width-1, frame.height-1))
+        score = sum(diff.histogram()[10:])
+        counts[phase] += 1
+        if score > peaks[phase]:
+            peaks[phase], worst[phase] = score, frame
+    for phase, label in ((1, "unfocus"), (2, "refocus")):
+        require(counts[phase] >= 3, f"{name} missing frames on {label}")
+        key = f"{name}-{label}"
+        worst[phase].save(rec.output / (key + ".png"))
+        rec.checks.append(key)
+        print(f"{key}: {counts[phase]} frames, peak {peaks[phase]} changed pixels", flush=True)
+    require(max(peaks[1:]) < 600, f"{name} flash on focus loss/return: {peaks[1:]}")
 
+
+def test_mac_redraw(d, rec, opened):
+    test_mac_focus(d, rec, "02")
+    region = (310, 100, 630, 340)
     before = d.bounds
     stretched = []
 
@@ -167,8 +189,7 @@ def test_mac_redraw(d, rec, opened):
         finally:
             d.send(f"resize {edge} end")
         wait_for(lambda: at_size(*opened.size), f"resize did not restore {before}")
-    require(max(diffs) < 300 and not stretched,
-            f"refocus changed up to {max(diffs)} code pixels, distorted during resize at {stretched}")
+    require(not stretched, f"distorted during resize at {stretched}")
 
 
 def test_duck(d, rec, edited, line, session, recent, other_project):
@@ -279,6 +300,17 @@ def test_duck(d, rec, edited, line, session, recent, other_project):
                 screen(child, "14j-second-project", retry=True,
                        expect=lambda f: not welcome_visible(f) and visible_text(f, (30, 45, 205, 132), 100),
                        reason="second project tree did not appear")
+                if isinstance(d, Mac):
+                    # Leave the child's left edge and the parent's first row
+                    # exposed so both clicks reach the intended editor.
+                    child.drag(child.w-25, 21, -110, 110)
+                    child.geometry()
+                    d.focus()
+                    d.geometry()
+                    require(child.bounds[0]+15 < d.bounds[0] and child.bounds[1] > d.bounds[1]+58,
+                            f"overlapping click targets: {child.bounds} and {d.bounds}")
+                    test_mac_focus(d, rec, "14j", child)
+                    child.focus()
             child.key("ctrl+q")
             child.wait()
         finally:

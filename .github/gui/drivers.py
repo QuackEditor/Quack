@@ -325,11 +325,17 @@ class Mac(Process):
     def focus(self):
         self.send("focus")
 
-    def refocus(self):
-        self.send("refocus")
+    def refocus(self, peer):
+        command = "refocus"
+        if peer:
+            x, y = peer.bounds[:2]
+            command += f" {peer.pid} {x+15} {y+120}"
+        self.send(command)
+        size = self.w//2, self.h//2
         with self.samples.open("rb") as stream:
-            while pixels := stream.read(320*240*4):
-                yield Image.frombytes("RGB", (320, 240), pixels, "raw", "BGRX")
+            while phase := stream.read(1):
+                pixels = stream.read(size[0]*size[1]*4)
+                yield phase[0], Image.frombytes("RGB", size, pixels, "raw", "BGRX")
 
     def geometry(self):
         self.helper.stdin.write("geometry\n")

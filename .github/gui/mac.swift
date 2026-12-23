@@ -74,30 +74,36 @@ func activate(_ target: pid_t = pid) {
     exit(2)
 }
 
-// A single screencapture invocation can miss a one-frame flash. Stream just
-// Quack's window and retain the same 320x240 patch of code across activations.
+// Keep recording while the main thread posts mouse events and waits for
+// AppKit. Label each frame before the action that can change key windows.
 final class FocusFrames: NSObject, SCStreamOutput {
+    let queue = DispatchQueue(label: "quack.focus")
+    var phase: UInt8 = 0
     var pixels = Data()
+
     func stream(_ stream: SCStream, didOutputSampleBuffer sample: CMSampleBuffer, of type: SCStreamOutputType) {
         guard let buffer = sample.imageBuffer,
               CVPixelBufferLockBaseAddress(buffer, .readOnly) == kCVReturnSuccess else {return}
         defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
         let base = CVPixelBufferGetBaseAddress(buffer)!.assumingMemoryBound(to: UInt8.self)
         let stride = CVPixelBufferGetBytesPerRow(buffer)
-        for y in 100..<340 {
-            pixels.append(base + y*stride + 310*4, count: 320*4)
+        let width = CVPixelBufferGetWidth(buffer)
+        pixels.append(phase)
+        for y in 0..<CVPixelBufferGetHeight(buffer) {
+            pixels.append(base + y*stride, count: width*4)
         }
     }
 }
 
-@MainActor func recordFocus() async throws {
+@MainActor func recordFocus(_ parts: [String]) async throws {
     let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
     guard let target = content.windows.first(where: { $0.windowID == id }),
           let finder = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first
     else { reply("missing focus target"); exit(1) }
+    let peer = parts.count > 1 ? pid_t(parts[1])! : finder.processIdentifier
     let config = SCStreamConfiguration()
-    config.width = Int(rect.width)
-    config.height = Int(rect.height)
+    config.width = Int(target.frame.width)/2
+    config.height = Int(target.frame.height)/2
     config.pixelFormat = kCVPixelFormatType_32BGRA
     config.showsCursor = false
     config.ignoreShadowsSingleWindow = true
@@ -105,17 +111,40 @@ final class FocusFrames: NSObject, SCStreamOutput {
     let stream = SCStream(filter: SCContentFilter(desktopIndependentWindow: target),
                           configuration: config, delegate: nil)
     let frames = FocusFrames()
-    try stream.addStreamOutput(frames, type: .screen, sampleHandlerQueue: .main)
+    try stream.addStreamOutput(frames, type: .screen, sampleHandlerQueue: frames.queue)
     try await stream.startCapture()
     try await Task.sleep(nanoseconds: 300_000_000)
-    for _ in 0..<3 {
-        activate(finder.processIdentifier)
-        try await Task.sleep(nanoseconds: 250_000_000)
-        activate()
+    func click(_ point: CGPoint, _ expected: pid_t) async throws {
+        mouse(.mouseMoved, point)
+        mouse(.leftMouseDown, point)
+        mouse(.leftMouseUp, point)
+        for _ in 0..<40 {
+            try await Task.sleep(nanoseconds: 50_000_000)
+            if NSWorkspace.shared.frontmostApplication?.processIdentifier == expected {return}
+        }
+        reply("click did not switch applications")
+        exit(1)
+    }
+    for cycle in 0..<3 {
+        frames.queue.sync { frames.phase = 1 }
+        if parts.count > 1 {
+            try await click(CGPoint(x:Double(parts[2])!, y:Double(parts[3])!), peer)
+        } else {
+            activate(peer)
+        }
+        try await Task.sleep(nanoseconds: 350_000_000)
+        frames.queue.sync { frames.phase = 2 }
+        if parts.count == 1 && cycle == 0 {
+            activate()
+        } else {
+            try await click(CGPoint(x:target.frame.minX+314, y:target.frame.minY+58), pid)
+        }
         try await Task.sleep(nanoseconds: 350_000_000)
     }
     try await stream.stopCapture()
-    try frames.pixels.write(to: URL(fileURLWithPath: CommandLine.arguments[2]))
+    try frames.queue.sync {
+        try frames.pixels.write(to: URL(fileURLWithPath: CommandLine.arguments[2]))
+    }
 }
 
 activate()
@@ -133,7 +162,7 @@ while let line = readLine() {
     case "focus":
         break
     case "refocus":
-        try await recordFocus()
+        try await recordFocus(parts)
     case "resize":
         // The transparent corner of a rounded window can miss the resize grip.
         let right = parts[1] == "right"

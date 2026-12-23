@@ -76,8 +76,8 @@ func activate(_ target: pid_t = pid) {
 
 // Keep recording while the main thread posts mouse events and waits for
 // AppKit. Label each frame before the action that can change key windows.
-final class FocusFrames: NSObject, SCStreamOutput {
-    let queue = DispatchQueue(label: "quack.focus")
+final class WindowFrames: NSObject, SCStreamOutput {
+    let queue = DispatchQueue(label: "quack.capture")
     var phase: UInt8 = 0
     var pixels = Data()
 
@@ -95,12 +95,11 @@ final class FocusFrames: NSObject, SCStreamOutput {
     }
 }
 
-@MainActor func recordFocus(_ parts: [String]) async throws {
+@MainActor func recordWindow(resizing: Bool, action: (WindowFrames, SCWindow) async throws -> Void) async throws {
     let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
-    guard let target = content.windows.first(where: { $0.windowID == id }),
-          let finder = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first
-    else { reply("missing focus target"); exit(1) }
-    let peer = parts.count > 1 ? pid_t(parts[1])! : finder.processIdentifier
+    guard let target = content.windows.first(where: { $0.windowID == id }) else {
+        reply("missing capture target"); exit(1)
+    }
     let config = SCStreamConfiguration()
     config.width = Int(target.frame.width)/2
     config.height = Int(target.frame.height)/2
@@ -108,12 +107,34 @@ final class FocusFrames: NSObject, SCStreamOutput {
     config.showsCursor = false
     config.ignoreShadowsSingleWindow = true
     config.minimumFrameInterval = CMTime(value: 1, timescale: 120)
-    let stream = SCStream(filter: SCContentFilter(desktopIndependentWindow: target),
-                          configuration: config, delegate: nil)
-    let frames = FocusFrames()
+    let filter: SCContentFilter
+    if resizing {
+        // A window stream would itself scale the content during a drag.
+        // Keep the display crop fixed and include only the editor window.
+        guard let display = content.displays.first(where: { $0.frame.contains(target.frame) }) else {
+            reply("missing editor display"); exit(1)
+        }
+        filter = SCContentFilter(display: display, including: [target])
+        config.sourceRect = target.frame.offsetBy(dx: -display.frame.minX, dy: -display.frame.minY)
+    } else {
+        filter = SCContentFilter(desktopIndependentWindow: target)
+    }
+    let stream = SCStream(filter: filter, configuration: config, delegate: nil)
+    let frames = WindowFrames()
     try stream.addStreamOutput(frames, type: .screen, sampleHandlerQueue: frames.queue)
     try await stream.startCapture()
     try await Task.sleep(nanoseconds: 300_000_000)
+    try await action(frames, target)
+    try await stream.stopCapture()
+    try frames.queue.sync {
+        try frames.pixels.write(to: URL(fileURLWithPath: CommandLine.arguments[2]))
+    }
+}
+
+@MainActor func recordFocus(_ parts: [String], _ frames: WindowFrames, _ target: SCWindow) async throws {
+    guard let finder = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first
+    else { reply("missing focus target"); exit(1) }
+    let peer = parts.count > 1 ? pid_t(parts[1])! : finder.processIdentifier
     func click(_ point: CGPoint, _ expected: pid_t) async throws {
         mouse(.mouseMoved, point)
         mouse(.leftMouseDown, point)
@@ -141,10 +162,6 @@ final class FocusFrames: NSObject, SCStreamOutput {
         }
         try await Task.sleep(nanoseconds: 350_000_000)
     }
-    try await stream.stopCapture()
-    try frames.queue.sync {
-        try frames.pixels.write(to: URL(fileURLWithPath: CommandLine.arguments[2]))
-    }
 }
 
 activate()
@@ -162,17 +179,33 @@ while let line = readLine() {
     case "focus":
         break
     case "refocus":
-        try await recordFocus(parts)
+        try await recordWindow(resizing: false) { frames, target in
+            try await recordFocus(parts, frames, target)
+        }
     case "resize":
         // The transparent corner of a rounded window can miss the resize grip.
         let right = parts[1] == "right"
         let edge = right ? CGPoint(x:rect.maxX-1, y:rect.midY) : CGPoint(x:rect.midX, y:rect.maxY-1)
         if parts[2] == "start" {
-            mouse(.mouseMoved, edge)
-            mouse(.leftMouseDown, edge)
-            for delta in [8, 24, 48, 80] {
-                mouse(.leftMouseDragged, CGPoint(x:edge.x-(right ? CGFloat(delta) : 0),
-                                                 y:edge.y-(right ? 0 : CGFloat(delta))))
+            try await recordWindow(resizing: true) { frames, _ in
+                mouse(.mouseMoved, edge)
+                mouse(.leftMouseDown, edge)
+                frames.queue.sync { frames.phase = 1 }
+                for delta in [8, 24, 48, 64, 80, 60, 40, 20, 0, 20, 40, 60, 80] {
+                    mouse(.leftMouseDragged, CGPoint(x:edge.x-(right ? CGFloat(delta) : 0),
+                                                     y:edge.y-(right ? 0 : CGFloat(delta))))
+                    // The software renderer on a busy runner can coalesce
+                    // a whole drag. Confirm a few stops between fast moves.
+                    if [24, 48, 80, 0].contains(delta) {
+                        let size = (right ? rect.width : rect.height) - CGFloat(delta)
+                        for _ in 0..<40 {
+                            if let (_, r) = window(), (right ? r.width : r.height) == size {break}
+                            try await Task.sleep(nanoseconds: 50_000_000)
+                        }
+                        try await Task.sleep(nanoseconds: 100_000_000)
+                    }
+                }
+                try await Task.sleep(nanoseconds: 300_000_000)
             }
         } else {
             mouse(.leftMouseDragged, edge)

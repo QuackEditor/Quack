@@ -300,7 +300,7 @@ class Internal(Process):
 
 class Mac(Process):
     def ready(self):
-        self.samples = self.project.parent / "focus.bgra"
+        self.samples = self.project.parent / "window.bgra"
         self.helper = sp.Popen([str(Path("mac-input").resolve()), str(self.pid), str(self.samples)],
                                stdin=sp.PIPE, stdout=sp.PIPE, text=True)
         status = self.reply().split()
@@ -330,6 +330,9 @@ class Mac(Process):
         if peer:
             x, y = peer.bounds[:2]
             command += f" {peer.pid} {x+15} {y+120}"
+        return self.record(command)
+
+    def record(self, command):
         self.send(command)
         size = self.w//2, self.h//2
         with self.samples.open("rb") as stream:

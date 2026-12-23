@@ -9,7 +9,7 @@ package main
 #cgo linux freebsd netbsd openbsd pkg-config: gl xext
 #cgo freebsd netbsd openbsd pkg-config: x11
 #cgo linux pkg-config: xi wayland-client
-#cgo darwin LDFLAGS: -framework OpenGL -framework AppKit
+#cgo darwin LDFLAGS: -framework OpenGL -framework AppKit -framework QuartzCore -framework IOSurface
 #cgo windows LDFLAGS: -lopengl32 -lcomctl32 -ldwmapi -lninput
 #define SDL_MAIN_HANDLED
 #define GL_GLEXT_PROTOTYPES 1
@@ -23,6 +23,7 @@ int hasMacBundleIcon(void);
 void layoutMacTitleBar(SDL_Window *win, int height);
 bool beginMacProjectFrame(SDL_Window *win, SDL_Rect b);
 void endMacProjectFrame(void);
+void swapWindow(SDL_Window *win, int width, int height);
 #define QUACK_CONTROL (SDL_KMOD_CTRL | SDL_KMOD_GUI)
 #else
 #ifdef _WIN32
@@ -36,6 +37,7 @@ static int hasMacBundleIcon(void) { return 0; }
 static void layoutMacTitleBar(SDL_Window *win, int height) {}
 static bool beginMacProjectFrame(SDL_Window *win, SDL_Rect b) { return false; }
 static void endMacProjectFrame(void) {}
+static void swapWindow(SDL_Window *win, int width, int height) { SDL_GL_SwapWindow(win); }
 #define QUACK_CONTROL SDL_KMOD_CTRL
 #endif
 typedef struct QuackTouchpad QuackTouchpad;
@@ -179,7 +181,7 @@ static void pondAttributes(void){
  glVertexAttribIPointer(2,1,GL_UNSIGNED_INT,28,(void*)24);
 }
 static void surfaceBlend(void) {
-#ifdef QUACK_X11
+#if defined(QUACK_X11) || defined(__APPLE__)
  // Translucent glyphs and overlays must not punch holes in the window.
  glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
 #endif
@@ -1037,7 +1039,7 @@ func (w *window) initGL() error {
 	C.glTexParameteri(C.GL_TEXTURE_2D, C.GL_TEXTURE_MAG_FILTER, C.GL_NEAREST)
 	C.glPixelStorei(C.GL_UNPACK_ALIGNMENT, 1)
 	C.glEnable(C.GL_BLEND)
-	if w.alpha {
+	if w.alpha || w.style == macFrame {
 		C.surfaceBlend()
 	} else {
 		C.glBlendFunc(C.GL_SRC_ALPHA, C.GL_ONE_MINUS_SRC_ALPHA)
@@ -1112,7 +1114,7 @@ func (w *window) present() {
 		w.frameRestored()
 		return
 	}
-	C.SDL_GL_SwapWindow(w.handle)
+	C.swapWindow(w.handle, C.int(w.pixelW), C.int(w.pixelH))
 	if w.macFramePending {
 		C.endMacProjectFrame()
 		w.macFramePending = false

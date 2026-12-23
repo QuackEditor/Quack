@@ -3,13 +3,17 @@ package main
 /*
 #include <SDL3/SDL.h>
 
+bool macResizeCovered(SDL_Window *win);
 extern void redrawMacWindow(uintptr_t handle, SDL_WindowID id, bool live);
 
 static bool SDLCALL macRedraw(void *data, SDL_Event *event) {
+    // Cocoa has updated the GL drawable here. Waiting for SDL's next
+    // live-resize timer tick can leave a stretched frame on screen.
+    bool resize = event->type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED;
     bool expose = event->type == SDL_EVENT_WINDOW_EXPOSED;
-    if ((expose || event->type == SDL_EVENT_WINDOW_FOCUS_LOST ||
+    if ((resize || expose || event->type == SDL_EVENT_WINDOW_FOCUS_LOST ||
          event->type == SDL_EVENT_WINDOW_FOCUS_GAINED) && SDL_IsMainThread()) {
-        redrawMacWindow((uintptr_t)data, event->window.windowID, expose && event->window.data1 != 0);
+        redrawMacWindow((uintptr_t)data, event->window.windowID, resize || (expose && event->window.data1 != 0));
     }
     return true;
 }
@@ -62,7 +66,7 @@ func redrawMacWindow(handle C.uintptr_t, id C.SDL_WindowID, live C.bool) {
 	if int(width) != w.pixelW || int(height) != w.pixelH {
 		w.titleHeight = 0
 		a.render()
-	} else if !live {
+	} else if !live && !C.macResizeCovered(w.handle) {
 		// Either key-window transition can arrive without an expose.
 		// Restore the frame before the queued focus event checks disk.
 		// Unchanged ticks of SDL's move/resize timer need no swap.

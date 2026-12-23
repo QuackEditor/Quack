@@ -168,6 +168,46 @@ def test_mac_focus(d, rec, name, peer=None):
     require(max(peaks[1:]) < 600, f"{name} flash on focus loss/return: {peaks[1:]}")
 
 
+def record_mac_drag(d, rec, edge, region):
+    # Compare stationary text and a control anchored to the moving
+    # edge (the duck on the right, file status on the bottom).
+    area = tuple(n//2 for n in region)
+    baseline = worst = None
+    peak = count = 0
+    sizes = set()
+    for moving, sample in d.record(f"resize {edge} start"):
+        crop = sample.crop(area)
+        # The display around the isolated window is black. Ignore
+        # the faint ringing just outside the half-size image.
+        w, h = sample.size
+        strip = (0, h//2, w, h//2+1) if edge == "right" else (w//2, 0, w//2+1, h)
+        bounds = sample.crop(strip).convert("L").point(lambda x: 255 if x >= 18 else 0).getbbox()
+        require(bounds is not None, f"blank frame during {edge} drag")
+        if edge == "right":
+            w = bounds[2]
+        else:
+            h = bounds[3]
+        control = sample.crop((w-45, 3, w-3, 18) if edge == "right" else (6, h-12, 112, h-2))
+        if not moving:
+            baseline, anchor = crop, control
+            continue
+        require(baseline is not None, "missing pre-drag frame")
+        sizes.add((w, h))
+        count += 1
+        score = sum(sum(ImageChops.difference(a, b).convert("L").histogram()[12:])
+                    for a, b in ((baseline, crop), (anchor, control)))
+        if worst is None or score > peak:
+            worst, peak = sample, score
+    require(worst is not None and visible_text(baseline, (0, 0, *baseline.size), 300),
+            f"missing frames or source text during {edge} drag")
+    name = f"02-moving-{edge}"
+    worst.save(rec.output / (name + ".png"))
+    rec.checks.append(name)
+    print(f"Moving {edge}: {count} frames, {len(sizes)} sizes, peak {peak} changed pixels", flush=True)
+    require(len(sizes) >= 3, f"missing intermediate sizes during {edge} drag: {sizes}")
+    return peak
+
+
 def test_mac_redraw(d, rec, opened):
     test_mac_focus(d, rec, "02")
     region = (310, 100, 630, 340)
@@ -180,7 +220,8 @@ def test_mac_redraw(d, rec, opened):
 
     for edge, dx, dy in (("right", 80, 0), ("bottom", 0, 80)):
         try:
-            d.send(f"resize {edge} start")
+            if record_mac_drag(d, rec, edge, region) >= 75:
+                stretched.append(edge)
             wait_for(lambda: at_size(opened.width-dx, opened.height-dy),
                      f"dragging the {edge} edge did not resize the window by 80 points")
             frame = rec.snapshot(d, "02-resize-" + edge, .3)
@@ -413,7 +454,7 @@ def test(driver, exe, root, rec, log):
                     d.type(marker[len(prefix):])
                 else:
                     d.type(marker)
-                typed = screen(d, "03-typed", expect=lambda f: changed(opened, f, line),
+                typed = screen(d, "03-typed", expect=lambda f: changed(opened, f, line), retry=mac,
                                reason="no visible typing")
                 d.key("ctrl+s")
                 saved = (marker + body).encode()
@@ -424,7 +465,7 @@ def test(driver, exe, root, rec, log):
                 if x11:
                     print("Verified X11 clipboard copy and paste", flush=True)
                 d.key("ctrl+w")
-                screen(d, "04-close", expect=lambda f: changed(f, typed, code, 1500),
+                screen(d, "04-close", expect=lambda f: changed(f, typed, code, 1500), retry=mac,
                        reason="tab did not close")
                 d.click(91, 60+offset)
                 reopened = screen(d, "05-reopen", expect=lambda f: not changed(saved_frame, f, line, 160),

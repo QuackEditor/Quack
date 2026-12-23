@@ -268,6 +268,7 @@ const (
 
 type event struct {
 	kind, x, y, button, clicks       int
+	yOffsetPx                        int
 	resizeCursor                     int
 	ctrl, shift, alt, command, altGr bool
 	continuous                       bool
@@ -346,6 +347,11 @@ func (w *window) next(ms int) (event, bool) {
 		x: w.layoutScale.logical(int(r.x)), y: w.layoutScale.logical(int(r.y)),
 		ctrl: r.mod&C.QUACK_CONTROL != 0, shift: r.mod&C.SDL_KMOD_SHIFT != 0, alt: r.mod&C.SDL_KMOD_ALT != 0,
 		dx: float64(r.scrollX), dy: float64(r.scrollY),
+	}
+	// Hit tests use logical coordinates. Keep the pixels lost to rounding
+	// for overlays that follow the pointer between logical positions.
+	if r.y != 0 && w.layoutScale != 1 {
+		e.yOffsetPx = scale(w.pixelScale/w.layoutScale).px(int(r.y)) - w.pixelScale.px(e.y)
 	}
 	e.altGr = r.mod&C.SDL_KMOD_MODE != 0 || r.mod&C.SDL_KMOD_RALT != 0 && e.ctrl
 	if w.style == macFrame && r.mod&C.SDL_KMOD_GUI != 0 {

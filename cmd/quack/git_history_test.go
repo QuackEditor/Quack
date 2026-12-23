@@ -344,6 +344,46 @@ func TestGitHistoryStaleTip(t *testing.T) {
 	}
 }
 
+func TestHistoryHintMovesAsOneSurface(t *testing.T) {
+	c := historyCommit{id: strings.Repeat("a", 40), subject: "Fix scrolling", author: "Test", email: "test@example.org"}
+	for _, dpi := range []scale{1, 1.25, 1.5, 163.0 / 96, 2} {
+		a := scrollApp()
+		a.h, a.focused = 560, true
+		a.history = &gitHistory{rows: []historyCommit{c}, query: &input{}}
+		a.buttonHint = c.id // the hover delay has elapsed
+		prepareStatusPainter(a)
+		a.scale, a.ui = dpi, a.small
+		// Preload the panel masks so the whole hint can be drawn without GL.
+		for _, r := range []int{6, 7} {
+			a.disks[r] = box{w: 2 * dpi.px(r), h: 2 * dpi.px(r)}
+		}
+		a.panelShadow = box{w: 256, h: 256}
+		a.lights = map[lightProfile]box{{dpi.px(6), dpi.px(56)}: {w: 128, h: dpi.px(56)}}
+		row := a.sidebarList()
+		start := dpi.px(row.origin() + 1)
+		var first []quad
+		for px := start; px < dpi.px(row.origin()+row.stride-1); px++ {
+			y := dpi.logical(px)
+			a.mouse(event{kind: evMouse, x: 100, y: y, yOffsetPx: px - dpi.px(y)})
+			a.list = a.list[:0]
+			a.drawButtonHint()
+			if len(a.list) == 0 || a.shiftY != (scrollShift{}) {
+				t.Fatalf("missing hint or leaked translation at %gx, pixel %d", dpi, px)
+			}
+			// Remove only the pointer translation. Every glyph, panel edge
+			// and shadow must retain identical dimensions and relative position.
+			for i := range a.list {
+				a.list[i].y -= uint16(px - start)
+			}
+			if first == nil {
+				first = slices.Clone(a.list)
+			} else if !slices.Equal(first, a.list) {
+				t.Fatalf("commit hint shifted internally at %gx, pixel %d", dpi, px)
+			}
+		}
+	}
+}
+
 func TestHistoryCurve(t *testing.T) {
 	for _, dpi := range []scale{.75, 1, 1.25, 1.5, 2, 4} {
 		pen := dpi.historyPen()

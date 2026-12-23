@@ -421,8 +421,7 @@ func (a *app) mouse(e event) {
 	}
 	x, y := e.x, e.y
 	wasX, wasY := a.mx, a.my
-	a.mx = x
-	a.my = y
+	a.mx, a.my, a.myOffsetPx = x, y, e.yOffsetPx
 	if a.tabRow.drag != nil {
 		switch {
 		case e.kind == evMouse:

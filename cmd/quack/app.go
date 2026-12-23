@@ -93,6 +93,7 @@ type app struct {
 	changes                    diffTracker
 	minimap                    minimap
 	mx, my                     int
+	myOffsetPx                 int
 	drag                       string
 	dragUnit                   selectionUnit
 	dragStart                  cursor

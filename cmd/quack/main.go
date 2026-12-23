@@ -149,6 +149,7 @@ func quitSignals() (<-chan os.Signal, func()) {
 // offer the same folder again.
 func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 	s, win := a.session, a.win
+	defer a.watchRedraw()()
 	defer s.close()
 	defer a.git.stop()
 	defer a.blame.stop()

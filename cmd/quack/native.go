@@ -212,6 +212,7 @@ type window struct {
 	style                   frameStyle
 	titleHeight             int
 	macFramePending         bool
+	inEventWait             bool
 	windowsFrame            C.WindowsFrame
 	previousScale           scale
 	touchpad                *C.QuackTouchpad
@@ -331,7 +332,9 @@ func (w *window) next(ms int) (event, bool) {
 	if !w.compiler.done {
 		ms = w.compiler.timeout(ms, time.Now())
 	}
+	w.inEventWait = true
 	r := C.pollInput(C.int(ms), w.handle, w.frame, w.touchpad)
+	w.inEventWait = false
 	if !w.compiler.done && w.compiler.finish(ms, r.kind == 0, time.Now()) {
 		// GL calls belong on the window thread. Returning glibc's freed
 		// pages needs no GL state and can finish while we service input.

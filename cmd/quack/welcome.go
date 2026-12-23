@@ -539,6 +539,7 @@ func (a *app) finishWelcomeOpen(result projectResult) *session {
 
 // The welcome screen owns no project, file watcher, draft log or search.
 func (a *app) waitForProject(ctx context.Context, cancel context.CancelFunc, stop <-chan os.Signal) bool {
+	defer a.watchRedraw()()
 	w := a.welcome
 	for !a.quit {
 		select {

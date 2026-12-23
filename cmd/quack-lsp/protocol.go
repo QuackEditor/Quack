@@ -81,6 +81,7 @@ func (s *server) initialize(ctx context.Context) error {
 		return err
 	}
 	var init struct {
+		ServerInfo   struct{ Name string }
 		Capabilities struct {
 			TextDocumentSync       json.RawMessage
 			DiagnosticProvider     *struct{ Identifier string }
@@ -114,7 +115,7 @@ func (s *server) initialize(ctx context.Context) error {
 		s.save = string(sync.Save) == "true"
 	}
 	s.provider = init.Capabilities.DiagnosticProvider
-	s.tokens.provider = parseTokenProvider(init.Capabilities.SemanticTokensProvider)
+	s.tokens.provider = parseTokenProvider(init.Capabilities.SemanticTokensProvider, init.ServerInfo.Name)
 	return s.notify("initialized", struct{}{})
 }
 

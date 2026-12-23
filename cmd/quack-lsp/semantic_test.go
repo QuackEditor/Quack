@@ -24,13 +24,13 @@ func TestSemanticProvider(t *testing.T) {
 		{`"range":true`, "range", false},
 		{`"full":false,"range":false`, "", false},
 	} {
-		p := parseTokenProvider([]byte(`{"legend":{"tokenTypes":["method"]},` + tc.options + "}"))
+		p := parseTokenProvider([]byte(`{"legend":{"tokenTypes":["method"]},`+tc.options+"}"), "")
 		if p.mode != tc.mode || p.delta != tc.delta {
 			t.Fatal(tc, p)
 		}
 	}
 	for _, raw := range []string{"null", "{}", `{"range":true}`} {
-		if parseTokenProvider([]byte(raw)).mode != "" {
+		if parseTokenProvider([]byte(raw), "").mode != "" {
 			t.Fatal(raw)
 		}
 	}
@@ -43,7 +43,7 @@ func TestSemanticProvider(t *testing.T) {
 }
 
 func TestSemanticSpans(t *testing.T) {
-	p := parseTokenProvider([]byte(`{"range":true,"legend":{"tokenTypes":["parameter","property","method","type","function","comment","class"]}}`))
+	p := parseTokenProvider([]byte(`{"range":true,"legend":{"tokenTypes":["parameter","property","method","type","function","comment","class"]}}`), "")
 	text := "a.b()\r\n\n\t😀é cat dog\nFoo"
 	data := []uint32{
 		0, 0, 1, 0, 0, 0, 2, 1, 1, 0,
@@ -68,8 +68,22 @@ func TestSemanticSpans(t *testing.T) {
 	}
 }
 
+func TestClangdTemplateParameters(t *testing.T) {
+	legend := []byte(`{"full":true,"legend":{"tokenTypes":["typeParameter","class"],"tokenModifiers":["declaration","readonly"]}}`)
+	text := "T size Box size"
+	data := []uint32{0, 0, 1, 0, 1, 0, 2, 4, 0, 3, 0, 5, 3, 1, 2, 0, 4, 4, 0, 2}
+	spans, ok := parseTokenProvider(legend, "clangd").spans(text, data, lspbridge.TokenView{})
+	want := []lspbridge.ColorSpan{{Start: 0, End: 1}, {Start: 7, End: 10}}
+	if !ok || !slices.Equal(spans, want) {
+		t.Fatalf("clangd type spans %+v", spans)
+	}
+	if other, ok := parseTokenProvider(legend, "other").spans(text, data, lspbridge.TokenView{}); !ok || len(other) != 4 {
+		t.Fatalf("other server type spans %+v", other)
+	}
+}
+
 func TestRustAnalyzerTypeSpans(t *testing.T) {
-	p := parseTokenProvider([]byte(`{"range":true,"legend":{"tokenTypes":["union","typeAlias","builtinType","variable","enumMember"]}}`))
+	p := parseTokenProvider([]byte(`{"range":true,"legend":{"tokenTypes":["union","typeAlias","builtinType","variable","enumMember"]}}`), "")
 	spans, ok := p.spans("Word Id u8 id Some", []uint32{
 		0, 0, 4, 0, 0, 0, 5, 2, 1, 0, 0, 3, 2, 2, 0, 0, 3, 2, 3, 0, 0, 3, 4, 4, 0,
 	}, lspbridge.TokenView{})

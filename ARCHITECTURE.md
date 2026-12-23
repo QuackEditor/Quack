@@ -91,7 +91,9 @@ rg '^func Test' cmd/quack/clipboard_test.go
 
 ## Languages
 
-**Local syntax** — `languages.go` chooses a profile shared by editor, minimap, status and Markdown fences. `syntax.go` caches multiline state and handles HTML/CSS. `lexer.go` classifies words and spans. Follow `go_syntax.go` for Go type positions, `rust_syntax.go` for Rust calls, `rust_names.go` for local declarations, `javascript.go` for JS/TS context, `jsx.go` for tags versus type arguments and `markdown.go` for fences. Test in `languages_test.go`, `syntax_test.go` or the corresponding language's test file.
+**Local syntax** — `languages.go` chooses a profile shared by editor, minimap, status and Markdown fences. `syntax.go` caches multiline state and handles HTML/CSS. `lexer.go` classifies words and spans. Follow `go_syntax.go` for Go type positions, `rust_syntax.go` for Rust calls, `c_syntax.go` for C and C++ declarators and template calls, `javascript.go` for JS/TS context, `jsx.go` for tags versus type arguments and `markdown.go` for fences. Test in `languages_test.go`, `syntax_test.go` or the corresponding language's test file.
+
+**Draft declarations** — `draft_names.go` scans up to 64 KiB of the current draft once per revision. `c_names.go` and `rust_names.go` collect language-specific hints. Equal name tables keep their identity so cached glyph rows survive unrelated edits.
 
 **Go conversions** — `go_types.go` scans a bounded set of local sibling files for package type names in the background. `app.go` schedules the scan on tab activation and disk refresh, and `save.go` refreshes it after saves. `codeSyntax` supplies the immutable names to both plain and wrapped rows so `syntax.next` can distinguish conversions from calls. The scan runs independently of LSP.
 

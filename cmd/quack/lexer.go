@@ -26,6 +26,14 @@ const (
 	rustType
 	rustAnnotation
 	rustMember
+	cMember
+	cScope
+	cUsing
+	cQualifier
+	cType // evidence for a draft-local type name
+	cInitializer
+	cAccess
+	cMacro
 )
 
 func (l *language) buildWords() {
@@ -245,6 +253,9 @@ func (s *lexState) next(p *palette, b []byte, kind syntaxKind, first bool) (int,
 			if bytes.HasPrefix(b, []byte(`R"(`)) {
 				return s.begin(cppSpan, b, 3, l), p.green
 			}
+			fallthrough
+		case cCode:
+			return s.cWord(p, b, kind, want)
 		case csharpCode:
 			if c == '$' && len(b) > 1 {
 				if b[1] == '"' {
@@ -277,7 +288,7 @@ func (s *lexState) next(p *palette, b []byte, kind syntaxKind, first bool) (int,
 
 	// Check the longer opener first for Lua --[[, Julia #= and MATLAB %{.
 	if open := l.comments.open; open != "" && c == open[0] && bytes.HasPrefix(b, []byte(open)) {
-		if kind == goCode || kind == rustCode {
+		if kind == goCode || kind == rustCode || kind == cCode || kind == cppCode {
 			s.want = want
 		}
 		return s.begin(blockSpan, b, len(open), l), p.muted
@@ -295,6 +306,25 @@ func (s *lexState) next(p *palette, b []byte, kind syntaxKind, first bool) (int,
 		}
 		s.goPunctuation(b, want)
 	}
+	if kind == cCode || kind == cppCode {
+		switch c {
+		case '.':
+			s.want = cMember
+		case '-':
+			if len(b) > 1 && b[1] == '>' {
+				s.want = cMember
+				return 2, p.teal
+			}
+		case ':':
+			if kind == cppCode && len(b) > 1 && b[1] == ':' {
+				s.want = cScope
+				return 2, p.teal
+			}
+			if kind == cppCode {
+				s.want = cInitializer
+			}
+		}
+	}
 	if kind == rustCode {
 		if n := s.rustPunctuation(b, want); n > 0 {
 			return n, p.teal
@@ -307,6 +337,8 @@ func (s *lexState) next(p *palette, b []byte, kind syntaxKind, first bool) (int,
 			n := i + jsIdent(b[i:])
 			if string(b[i:n]) == "include" || string(b[i:n]) == "import" {
 				s.want = includePath
+			} else if (kind == cCode || kind == cppCode) && string(b[i:n]) == "define" {
+				s.want = cMacro
 			}
 			return n, p.purple
 		}

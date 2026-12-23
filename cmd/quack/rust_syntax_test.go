@@ -68,10 +68,10 @@ fn C(n: i32) -> X { X(n) }
 	d := document{root: tiny(head + strings.Repeat("// filler\n", 1000) + body)}
 	line := d.root.lines() - 1
 	state := d.syntaxAt(rustCode, line, p)
-	if state.rustNames == nil || len(*state.rustNames) != 3 {
-		t.Fatalf("rust names %v", state.rustNames)
+	if state.names == nil || len(*state.names) != 3 {
+		t.Fatalf("rust names %v", state.names)
 	}
-	names := state.rustNames
+	names := state.names
 	wants := []ink{p.function, p.fg}
 	for b := []byte(body); len(b) > 0; {
 		n, c := state.next(p, b, len(b) == len(body))
@@ -95,12 +95,12 @@ fn C(n: i32) -> X { X(n) }
 		t.Fatal("missing C")
 	}
 	d.root = d.root.replace(d.root.len(), d.root.len(), " ")
-	if d.syntaxAt(rustCode, line, p).rustNames != names {
+	if d.syntaxAt(rustCode, line, p).names != names {
 		t.Fatal("unrelated edit discarded name cache")
 	}
 	at := strings.Index(head, "fn C")
 	d.root = d.root.replace(at, at+len("fn C"), "fn callback")
-	if got := d.syntaxAt(rustCode, line, p).rustNames; got == nil || (*got)["C"] != 0 || (*names)["C"] != wordFunction {
+	if got := d.syntaxAt(rustCode, line, p).names; got == nil || (*got)["C"] != 0 || (*names)["C"] != wordFunction {
 		t.Fatal("stale or mutated Rust declarations")
 	}
 }
@@ -110,7 +110,7 @@ func TestRustNamesAcrossPiecesAndPages(t *testing.T) {
 	// another character in the middle to exercise both kinds of fragment.
 	root := tiny(strings.Repeat(" ", pageSize-5) + "\nfn Capital() {}\n")
 	root = root.replace(pageSize, pageSize, "X")
-	names := rustDeclarations(root, nil)
+	names := declarations(root, rustCode, nil)
 	if names == nil || (*names)["CXapital"] != wordFunction {
 		t.Fatalf("lost split declaration: %v", names)
 	}

@@ -22,6 +22,9 @@ type semanticLine struct {
 // Servers can mark every use of a callback as a function. Keep the
 // lexer's color for bindings, references and constructor expressions.
 func (s *syntax) semanticCall(tail []byte, typeName bool) bool {
+	if s.kind == cCode || s.kind == cppCode {
+		return cCall(tail, s.kind)
+	}
 	tail = tail[skipSpace(tail):]
 	switch s.kind {
 	case jsCode, jsxCode, tsCode, tsxCode:

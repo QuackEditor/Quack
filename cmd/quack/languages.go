@@ -98,10 +98,13 @@ type language struct {
 }
 
 const (
-	cKeywords      = "auto break case const continue default do else enum extern for goto if inline register restrict return sizeof static struct switch typedef union volatile while "
-	cTypes         = "bool char double float int long short signed unsigned void int8_t int16_t int32_t int64_t uint8_t uint16_t uint32_t uint64_t size_t ptrdiff_t FILE "
-	cppKeywords    = cKeywords + "alignas alignof and and_eq asm bitand bitor catch class compl concept consteval constexpr constinit const_cast co_await co_return co_yield decltype delete dynamic_cast explicit export friend mutable namespace new noexcept not not_eq operator or or_eq private protected public reinterpret_cast requires static_assert static_cast template this thread_local throw try typeid typename using virtual xor xor_eq override final"
-	cppTypes       = cTypes + "char8_t char16_t char32_t wchar_t string string_view vector array map unordered_map set pair tuple optional variant unique_ptr shared_ptr weak_ptr span"
+	cKeywords   = "auto break case const continue default do else enum extern for goto if inline register restrict return sizeof static struct switch typedef union volatile while "
+	cTypes      = "bool char double float int long short signed unsigned void int8_t int16_t int32_t int64_t uint8_t uint16_t uint32_t uint64_t size_t ptrdiff_t FILE "
+	cppKeywords = cKeywords + "alignas alignof and and_eq asm bitand bitor catch class compl concept consteval constexpr constinit const_cast co_await co_return co_yield decltype delete dynamic_cast explicit export friend mutable namespace new noexcept not not_eq operator or or_eq private protected public reinterpret_cast requires static_assert static_cast template this thread_local throw try typeid typename using virtual xor xor_eq override final"
+	nativeTypes = cTypes + "wchar_t va_list jmp_buf uchar ushort uint ulong int8 int16 int32 int64 uint8 uint16 uint32 uint64 " +
+		"gchar guchar gboolean gint guint glong gulong gshort gushort gfloat gdouble gint8 gint16 gint32 gint64 guint8 guint16 guint32 guint64 gsize gssize gpointer gconstpointer "
+	cppTypes       = nativeTypes + "char8_t char16_t char32_t"
+	objcTypes      = cTypes + "char8_t char16_t char32_t wchar_t string string_view vector array map unordered_map set pair tuple optional variant unique_ptr shared_ptr weak_ptr span"
 	pythonKeywords = "and as assert async await break case class continue def del elif else except finally for from global if import in is lambda match nonlocal not or pass raise return try while with yield self cls "
 	pythonTypes    = "bool bytearray bytes complex dict float frozenset int list memoryview object range set slice str tuple type "
 	pyValues       = "True False None NotImplemented Ellipsis"
@@ -135,7 +138,7 @@ var languages = [...]language{
 		keywords: pythonKeywords, types: pythonTypes, literals: pyValues},
 	cCode: {name: "C", ext: "c", comments: slash, flags: directive,
 		keywords: cKeywords + "alignas alignof constexpr static_assert thread_local typeof _Alignas _Alignof _Atomic _Generic _Noreturn _Static_assert _Thread_local",
-		types:    cTypes + "_Bool _Complex", literals: "true false NULL nullptr"},
+		types:    nativeTypes + "_Bool _Complex", literals: "true false NULL nullptr"},
 	cppCode: {name: "C++", ext: "cpp cc cxx c++ h hh hpp hxx h++ ipp tpp inl ixx cppm cu cuh", comments: slash, flags: directive,
 		keywords: cppKeywords, types: cppTypes, literals: "true false nullptr NULL"},
 	csharpCode: {name: "C#", ext: "cs csx", comments: slash, flags: directive | tripleDouble,
@@ -198,7 +201,7 @@ var languages = [...]language{
 	elixirCode: {name: "Elixir", ext: "ex exs", comments: hash, flags: annotation | tripleDouble | tripleSingle,
 		keywords: "after alias and case catch cond def defdelegate defguard defimpl defmacro defmodule defp defprotocol defstruct do else end fn for if import in not or quote raise receive require rescue try unless unquote use when with", literals: nilValues},
 	objcCode: {name: "Objective-C", ext: "mm objc", comments: slash, flags: directive,
-		keywords: cppKeywords + " id instancetype self super", types: cppTypes + " BOOL NSInteger NSUInteger NSString", literals: "YES NO nil NULL true false"},
+		keywords: cppKeywords + " id instancetype self super", types: objcTypes + " BOOL NSInteger NSUInteger NSString", literals: "YES NO nil NULL true false"},
 	haskellCode: {name: "Haskell", ext: "hs lhs", comments: dash,
 		keywords: "case class data default deriving do else family forall foreign hiding if import in infix infixl infixr instance let module newtype of qualified then type where", types: "Bool Char Double Float IO Int Integer String", literals: "True False Nothing"},
 	scalaCode: {name: "Scala", ext: "scala sc", comments: slash, flags: annotation | tripleDouble,

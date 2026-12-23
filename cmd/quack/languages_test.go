@@ -350,6 +350,8 @@ func BenchmarkLanguageContext(b *testing.B) {
 	for _, sample := range []struct{ name, line string }{
 		{"main.go", "func sum(x, y int) int { return x + y } // total\n"},
 		{"data.py", "    return [get_value(key) for key in mapping if key != 'name']\n"},
+		{"main.c", "    result = callback(value, count * stride);\n"},
+		{"main.cpp", "    auto item = node.as<std::vector<int>>();\n"},
 		{"main.rs", "    let item = collection.get(id).unwrap_or_default();\n"},
 	} {
 		b.Run(sample.name, func(b *testing.B) {

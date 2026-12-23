@@ -39,28 +39,37 @@ const (
 	noColor tokenKind = iota
 	typeColor
 	functionColor
+	typeParameterColor
 )
 
 type tokenProvider struct {
-	mode  string
-	delta bool
-	kinds []tokenKind
+	mode      string
+	delta     bool
+	kinds     []tokenKind
+	valueMask uint32
 }
 
-func parseTokenProvider(raw json.RawMessage) tokenProvider {
+func parseTokenProvider(raw json.RawMessage, server string) tokenProvider {
 	var cap struct {
-		Legend      struct{ TokenTypes []string }
+		Legend      struct{ TokenTypes, TokenModifiers []string }
 		Range, Full json.RawMessage
 	}
 	var p tokenProvider
 	if json.Unmarshal(raw, &cap) != nil || len(cap.Legend.TokenTypes) == 0 {
 		return p
 	}
+	for i, modifier := range cap.Legend.TokenModifiers {
+		if server == "clangd" && modifier == "readonly" {
+			p.valueMask = 1 << i
+		}
+	}
 	for _, name := range cap.Legend.TokenTypes {
 		kind := noColor
 		switch name {
-		case "type", "class", "enum", "interface", "struct", "typeParameter", "typeAlias", "union", "builtinType":
+		case "type", "class", "enum", "interface", "struct", "typeAlias", "union", "builtinType":
 			kind = typeColor
+		case "typeParameter":
+			kind = typeParameterColor
 		case "function", "method":
 			kind = functionColor
 		}
@@ -162,6 +171,7 @@ func (p tokenProvider) spans(text string, data []uint32, view lspbridge.TokenVie
 	line, start, at, width := 0, 0, 0, 0
 	for len(data) >= 5 {
 		dl, dc, n, kind := int(data[0]), int(data[1]), int(data[2]), int(data[3])
+		modifiers := data[4]
 		data = data[5:]
 		if dl < 0 || dc < 0 || n < 0 || kind < 0 || kind >= len(p.kinds) {
 			return nil, false
@@ -185,6 +195,11 @@ func (p tokenProvider) spans(text string, data []uint32, view lspbridge.TokenVie
 		}
 		width = n
 		role := p.kinds[kind]
+		// clangd calls both T and N in template<class T, int N> type
+		// parameters. Only the value parameter is marked readonly.
+		if role == typeParameterColor && modifiers&p.valueMask != 0 {
+			continue
+		}
 		// clangd emits zero-width comments for blank inactive lines.
 		if n == 0 || role == noColor || p.mode == lspbridge.TokenRange && (line < view.First || line > view.Last) {
 			continue

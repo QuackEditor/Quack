@@ -889,3 +889,33 @@ func TestSSHHostileText(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestSSHHostileResults(t *testing.T) {
+	_, raw := sshFixture(t)
+	patchHelper(t, `import sys
+def row(offset, length, at): print('{"Name":"f","Offset":%d,"Length":%d,"Line":-3,"PreviewAt":%d,"Preview":"%s"}' % (offset, length, at, "bmVlZGxl" * 1000))
+for n in (9223372036854775807, -9223372036854775808, 1000000, 0): row(0, n, 3)
+row(-5, 6, 0)
+for at in (9223372036854775807, -9223372036854775808): row(9223372036854775807, 6, at)
+print('{"Done":true}', flush=True)
+sys.exit()
+`)
+	r, err := parseSSH(raw)
+	must(t, err)
+	out := make(chan result, 16)
+	go searchProject(context.Background(), raw, "needle", nil, out, r)
+	n := 0
+	for v := range out {
+		if v.problem != "" || v.length != 6 || len(v.preview) > 2*excerptWindow {
+			t.Fatalf("%+v", v)
+		}
+		v.excerptParts()
+		if (matchOptions{}).compile("needle").matches(tiny("a needle"), v.selection("needle")) {
+			t.Fatal("matched outside the file")
+		}
+		n++
+	}
+	if n != 2 {
+		t.Fatal("kept", n)
+	}
+}

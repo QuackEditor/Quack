@@ -369,7 +369,11 @@ func searchProject(ctx context.Context, root, query string, dirty map[string]*tr
 			if _, ok := dirty[v.Name]; ok {
 				return true
 			}
-			return emit(v.Name, v.Offset, v.Length, v.Line, v.Preview, v.PreviewAt)
+			// These numbers come from the server. A real match fits the query.
+			if v.Offset < 0 || v.Length <= 0 || v.Length > m.span() {
+				return true
+			}
+			return emit(v.Name, v.Offset, v.Length, v.Line, v.Preview[:min(len(v.Preview), excerptWindow)], v.PreviewAt)
 		}, o)
 		if err != nil && ctx.Err() == nil {
 			send(result{problem: err.Error()})

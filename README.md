@@ -33,11 +33,35 @@ orz install quack
 
 Or pick your system to download the [latest release](https://github.com/QuackEditor/Quack/releases/latest).
 
-- 🍎 <a name="macos" href="docs/install.md#macos">macOS</a> — Unzip the download and drag **Quack.app** into **Applications**.
-- 🪟 <a name="windows" href="docs/install.md#windows">Windows</a> — Extract the whole folder and open **quack.exe**. Keep the files together.
+- 🍎 [macOS](#macos) · 🪟 [Windows](#windows) — See the first-launch steps below.
 - 🐧 <a name="linux" href="docs/install.md#linux">Linux</a> · <a name="freebsd" href="docs/install.md#freebsd">FreeBSD</a> · <a name="netbsd" href="docs/install.md#netbsd">NetBSD</a> · <a name="openbsd" href="docs/install.md#openbsd">OpenBSD</a> — Install the listed packages, unpack the archive and run `./quack` inside the extracted folder.
 
 Launch Quack and choose **Open folder**. If you installed with orz, you can also run `quack .` in your project.
+
+### macOS
+
+Quack is ad-hoc signed but not yet notarized by Apple. Without a Developer ID signature, Gatekeeper may require manual approval on first launch.
+
+1. Unzip the [Mac download](docs/install.md#macos) and move **Quack.app** to **Applications**.
+2. Try to open Quack.
+3. If macOS can’t verify the developer, go to **System Settings → Privacy & Security**.
+4. Click **Open Anyway** and confirm.
+
+**Terminal alternative** — This removes Quack’s quarantine flag. Use it only for downloads from [official Quack releases](https://github.com/QuackEditor/Quack/releases).
+
+```sh
+xattr -dr com.apple.quarantine /Applications/Quack.app
+```
+
+### Windows
+
+Quack doesn’t yet have a trusted Windows code-signing certificate, so Microsoft SmartScreen may display a warning.
+
+1. Choose **Extract All** on the [Windows ZIP](docs/install.md#windows), then run **quack.exe**. Keep the extracted files together.
+2. If “Windows protected your PC” appears, click **More info**.
+3. Click **Run anyway** if available.
+
+These steps apply only to an unrecognized app from an [official Quack release](https://github.com/QuackEditor/Quack/releases). If Windows detects malware, don’t run the app.
 
 <a name="performance"></a>
 

@@ -315,12 +315,18 @@ func TestSemanticFunctionUse(t *testing.T) {
 		{goCode, "light[[]Vec3](points)", a.function},
 		{cppCode, "light<Vec3>(point)", a.function},
 		{rustCode, "light::<Vec3>(point)", a.function},
+		{rustCode, "let light = |x| x;", a.fg},
+		{rustCode, "iter.map(light)", a.fg},
+		{rustCode, "let callback = light::<Vec<u8>>;", a.fg},
+		{rustCode, "light < limit && total > (point)", a.fg},
+		{rustCode, "light::<fn(u8) -> Vec<u8>>(f)", a.function},
+		{rustCode, "let point = Light(1, 2);", a.teal},
 	} {
 		for _, r := range tc.text {
 			a.code.glyphs[r] = glyph{at: box{0, 0, 8, 11}}
 		}
-		at := strings.Index(tc.text, "light")
-		// TypeScript reports the same function token for all three uses.
+		at := strings.Index(strings.ToLower(tc.text), "light")
+		// A server can report the same function token for bindings, references and calls.
 		line := &semanticLine{spans: []lspbridge.ColorSpan{{Start: at, End: at + len("light"), Function: true}}}
 		a.list = nil
 		a.drawCodeRow(0, []byte(tc.text), 0, 0, 30, 4, syntax{kind: tc.kind}, 0, line, nil)

@@ -59,7 +59,7 @@ func parseTokenProvider(raw json.RawMessage) tokenProvider {
 	for _, name := range cap.Legend.TokenTypes {
 		kind := noColor
 		switch name {
-		case "type", "class", "enum", "interface", "struct", "typeParameter":
+		case "type", "class", "enum", "interface", "struct", "typeParameter", "typeAlias", "union", "builtinType":
 			kind = typeColor
 		case "function", "method":
 			kind = functionColor

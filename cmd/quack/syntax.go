@@ -21,6 +21,7 @@ type syntax struct {
 	fence, linkEnd                byte
 	lex                           lexState
 	goTypes                       *goTypeNames
+	rustNames                     *rustNames
 	fenceLen                      int
 	inTag, attrValue, htmlComment bool
 	quote                         byte
@@ -38,11 +39,12 @@ const syntaxLineLimit = 1024
 const syntaxRows = 128
 
 type syntaxCache struct {
-	root  *tree
-	kind  syntaxKind
-	lines [syntaxRows]int
-	lex   [syntaxRows]lexState
-	web   *[syntaxRows]syntax
+	root      *tree
+	kind      syntaxKind
+	lines     [syntaxRows]int
+	lex       [syntaxRows]lexState
+	web       *[syntaxRows]syntax
+	rustNames *rustNames
 }
 
 func (c *syntaxCache) remember(line int, s syntax) {
@@ -75,13 +77,18 @@ func (d *document) syntaxAt(kind syntaxKind, line int, p *palette) syntax {
 	if c.kind != kind || c.root != d.root {
 		clear(c.lines[:])
 		c.root, c.kind = d.root, kind
+		if kind == rustCode {
+			c.rustNames = rustDeclarations(d.root, c.rustNames)
+		} else {
+			c.rustNames = nil
+		}
 		if kind >= goCode {
 			c.web = nil
 		} else if c.web == nil {
 			c.web = new([syntaxRows]syntax)
 		}
 	}
-	s := syntax{kind: kind}
+	s := syntax{kind: kind, rustNames: c.rustNames}
 	if line <= 0 || line >= d.root.lines() {
 		return s
 	}
@@ -150,6 +157,14 @@ func (s *syntax) next(p *palette, b []byte, first bool) (int, ink) {
 	}
 	want := s.lex.want
 	n, color := s.lex.next(p, b, s.kind, first)
+	if s.rustNames != nil && ident(b[0]) {
+		if first {
+			want = 0
+		}
+		if want != rustMember {
+			color = s.rustNames.refine(p, b[:n], b[n:], color, want)
+		}
+	}
 	if s.goTypes != nil && (color == p.function || want == goMethodExpr && ident(b[0])) && (*s.goTypes)[string(b[:n])] {
 		if want == goMethodExpr || (first || want == 0) && goConversion(p, b[n:]) {
 			color = p.teal

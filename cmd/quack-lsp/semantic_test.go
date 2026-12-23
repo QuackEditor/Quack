@@ -68,6 +68,17 @@ func TestSemanticSpans(t *testing.T) {
 	}
 }
 
+func TestRustAnalyzerTypeSpans(t *testing.T) {
+	p := parseTokenProvider([]byte(`{"range":true,"legend":{"tokenTypes":["union","typeAlias","builtinType","variable","enumMember"]}}`))
+	spans, ok := p.spans("Word Id u8 id Some", []uint32{
+		0, 0, 4, 0, 0, 0, 5, 2, 1, 0, 0, 3, 2, 2, 0, 0, 3, 2, 3, 0, 0, 3, 4, 4, 0,
+	}, lspbridge.TokenView{})
+	want := []lspbridge.ColorSpan{{Start: 0, End: 4}, {Start: 5, End: 7}, {Start: 8, End: 10}}
+	if !ok || !slices.Equal(spans, want) {
+		t.Fatalf("Rust type spans %+v", spans)
+	}
+}
+
 func TestSemanticDelta(t *testing.T) {
 	old := tokenBase{ResultID: "x", Data: []uint32{0, 0, 1, 1, 0, 1, 0, 3, 4, 0}}
 	b, ok := decodeTokens([]byte(`{"resultId":"y","edits":[{"start":7,"deleteCount":1,"data":[5]},{"start":2,"deleteCount":2,"data":[2,0]}]}`), old)

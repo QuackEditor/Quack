@@ -23,6 +23,9 @@ const (
 	goTypeSelector
 	goBuiltin
 	goMethodExpr
+	rustType
+	rustAnnotation
+	rustMember
 )
 
 func (l *language) buildWords() {
@@ -61,7 +64,7 @@ func (l *language) classify(word []byte) wordClass {
 // a subslice of the source text or an unbounded stack for unfinished input.
 type lexState struct {
 	span     spanKind
-	marks    byte // Rust raw string hashes or Go type bracket depth
+	marks    byte // Rust raw string hashes/comment nesting or Go type bracket depth
 	want     wordClass
 	goDepth  byte // brace depth within the outermost Go struct
 	goParams byte // nested parameter and result lists
@@ -75,6 +78,7 @@ const (
 	singleSpan
 	luaSpan
 	rustSpan
+	rustStringSpan
 	verbatimSpan
 	cppSpan
 	nixSpan
@@ -102,7 +106,7 @@ func (s lexState) mayChange(kind syntaxKind, row []byte) bool {
 		}
 		return bytes.Contains(row, []byte("struct"))
 	case rustCode:
-		return bytes.Contains(row, []byte(`r"`)) || bytes.Contains(row, []byte("r#"))
+		return bytes.IndexByte(row, '"') >= 0
 	case csharpCode:
 		return bytes.Contains(row, []byte(`@"`))
 	case cppCode:
@@ -119,7 +123,20 @@ func (s *lexState) spanEnd(b []byte, l *language) int {
 	var end string
 	switch s.span {
 	case blockSpan:
+		if l == &languages[rustCode] {
+			return s.rustCommentEnd(b)
+		}
 		end = l.comments.close
+	case rustStringSpan:
+		for i := 0; i < len(b); i++ {
+			if b[i] == '\\' {
+				i++
+			} else if b[i] == '"' {
+				s.span = 0
+				return i + 1
+			}
+		}
+		return len(b)
 	case backtickSpan:
 		end = "`"
 	case doubleSpan:
@@ -207,9 +224,9 @@ func (s *lexState) next(p *palette, b []byte, kind syntaxKind, first bool) (int,
 			}
 		case rustCode:
 			off := 0
-			if c == 'b' && len(b) > 1 {
+			if (c == 'b' || c == 'c') && len(b) > 1 {
 				off = 1
-				if b[1] == '"' || b[1] == '\'' {
+				if b[1] == '"' || c == 'b' && b[1] == '\'' {
 					return 1 + s.quoted(b[1:], l), p.green
 				}
 			}
@@ -223,6 +240,7 @@ func (s *lexState) next(p *palette, b []byte, kind syntaxKind, first bool) (int,
 					return s.begin(rustSpan, b, n+1, l), p.green
 				}
 			}
+			return s.rustWord(p, b, want)
 		case cppCode:
 			if bytes.HasPrefix(b, []byte(`R"(`)) {
 				return s.begin(cppSpan, b, 3, l), p.green
@@ -240,6 +258,16 @@ func (s *lexState) next(p *palette, b []byte, kind syntaxKind, first bool) (int,
 		return s.word(p, b, kind, l, want)
 	}
 	if digit(c) || c == '.' && len(b) > 1 && digit(b[1]) {
+		if kind == rustCode && digit(c) {
+			// A range or method after an integer starts a new token.
+			i := 1
+			for i < len(b) && (digit(b[i]) || b[i] == '_') {
+				i++
+			}
+			if i+1 < len(b) && b[i] == '.' && (b[i+1] == '.' || ident(b[i+1])) {
+				return i, p.gold
+			}
+		}
 		n := jsNumber(b)
 		for n < len(b) && (ident(b[n]) || digit(b[n])) {
 			n++
@@ -249,7 +277,7 @@ func (s *lexState) next(p *palette, b []byte, kind syntaxKind, first bool) (int,
 
 	// Check the longer opener first for Lua --[[, Julia #= and MATLAB %{.
 	if open := l.comments.open; open != "" && c == open[0] && bytes.HasPrefix(b, []byte(open)) {
-		if kind == goCode {
+		if kind == goCode || kind == rustCode {
 			s.want = want
 		}
 		return s.begin(blockSpan, b, len(open), l), p.muted
@@ -266,6 +294,11 @@ func (s *lexState) next(p *palette, b []byte, kind syntaxKind, first bool) (int,
 			return 3, p.dim
 		}
 		s.goPunctuation(b, want)
+	}
+	if kind == rustCode {
+		if n := s.rustPunctuation(b, want); n > 0 {
+			return n, p.teal
+		}
 	}
 	switch c {
 	case '#':
@@ -361,6 +394,9 @@ func (s *lexState) next(p *palette, b []byte, kind syntaxKind, first bool) (int,
 
 func (s *lexState) quoted(b []byte, l *language) int {
 	q := b[0]
+	if q == '"' && l == &languages[rustCode] {
+		return s.begin(rustStringSpan, b, 1, l)
+	}
 	if len(b) >= 3 && b[1] == q && b[2] == q {
 		if q == '"' && l.flags&tripleDouble != 0 {
 			return s.begin(doubleSpan, b, 3, l)
@@ -456,9 +492,6 @@ func (s *lexState) word(p *palette, b []byte, kind syntaxKind, l *language, want
 			}
 		}
 		return n, p.teal
-	}
-	if kind == rustCode && n < len(b) && b[n] == '!' {
-		return n + 1, p.function
 	}
 	if kind == powershellCode && bytes.IndexByte(b[:n], '-') >= 0 {
 		return n, p.function

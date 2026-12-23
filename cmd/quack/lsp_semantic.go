@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"slices"
 	"time"
 
@@ -22,13 +21,15 @@ type semanticLine struct {
 
 // Servers can mark every use of a callback as a function. Keep the
 // lexer's color for bindings, references and constructor expressions.
-func (s *syntax) semanticCall(tail []byte) bool {
+func (s *syntax) semanticCall(tail []byte, typeName bool) bool {
 	tail = tail[skipSpace(tail):]
 	switch s.kind {
 	case jsCode, jsxCode, tsCode, tsxCode:
 		return s.js.prev != jsConstructor && jsCall(tail, true)
 	case rustCode:
-		tail = bytes.TrimPrefix(tail, []byte("::"))
+		// During indexing rust-analyzer can report tuple constructors as
+		// functions. Known local functions already have their call color.
+		return !typeName && rustCall(tail)
 	}
 	if len(tail) > 0 && (tail[0] == '<' || s.kind == goCode && tail[0] == '[') {
 		tail = tail[typeArguments(tail):]

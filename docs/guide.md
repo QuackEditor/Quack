@@ -25,15 +25,15 @@ make
 
 Run `quack` to see the welcome screen. Click **Open folder** or press `Ctrl+O` (`⌘O` on macOS) to choose a folder. On Linux and the BSDs, Quack uses Zenity or KDialog when available and falls back to the system picker through the XDG desktop portal. Windows and macOS use their built-in dialogs. Use `quack .` to open the current folder directly.
 
-Open the command palette with `Ctrl+Shift+P` and choose **Switch project** to close the current project and return to the welcome screen. Quack keeps your tabs and unsaved edits for next time. Choose **New window** to keep the current project open. In either case, you can open a local folder or an SSH project from the welcome screen.
+Open the command palette with `Ctrl+Shift+P` and choose **Switch Project** to close the current project and return to the welcome screen. Quack keeps your tabs and unsaved edits for next time. Choose **New Window** to keep the current project open. In either case, you can open a local folder or an SSH project from the welcome screen.
 
-With no file open, click the duck in the center of the editor to switch projects. You can also right-click the title bar duck and choose **Switch project** or **Open new window**. Middle-click the title bar duck to open a new window, or drag it to move the current window.
+With no file open, click the duck in the center of the editor to switch projects. You can also right-click the title bar duck and choose **Switch Project** or **New Window**. Middle-click the title bar duck to open a new window, or drag it to move the current window.
 
 The welcome pond uses your theme and keeps moving while the window has focus, even without mouse or keyboard input. It pauses when Quack loses focus, a dialog opens or a project is opening. On detected software renderers, the pond stays still. Opening a file or folder directly skips the pond entirely.
 
 Choose **Open remote** to enter an [SSH URL](#remote-folders-over-ssh). Press Enter to connect or Esc to cancel. Once a local or remote folder opens, start typing to search the project. Press Esc to return to the editor. Opening a file directly puts the cursor in the file.
 
-**Recent** lists the last 30 projects, including [SSH folders](#remote-folders-over-ssh), plus older projects with saved drafts. It shows up to five at a time. Scroll and click a project, or use the arrow keys and Enter to reopen it.
+**Recent** lists the last 30 projects, including [SSH folders](#remote-folders-over-ssh), plus older projects with saved drafts. It shows up to five at a time. SSH folders show their host and as much of the folder as fits. Scroll and click a project, or use the arrow keys and Enter to reopen it.
 
 A dot on a project icon marks unsaved edits or unresolved conflicts. **Reopen edited** opens each marked project in its own window, bringing existing windows to the front. Quack checks drafts locally and only connects to an SSH host when you open that project.
 
@@ -134,17 +134,17 @@ Clicking a file in the tree or search results uses a single preview tab with an 
 
 Right-click a tab to pin, unpin or close it. The palette also offers **Pin or Unpin Tab**. Pinned tabs stay open when you preview another file. A pin replaces the × on each pinned tab. Click the pin to unpin the tab and restore the close button.
 
-Choose **Reveal file in tree** to expand the folders and select the file for the tab you right-clicked. The active tab stays open and selected.
+Choose **Reveal File in Tree** to expand the folders and select the file for the tab you right-clicked. The active tab stays open and selected.
 
-**Close tabs to the right** and **Close all other tabs** work from the tab you right-clicked. Both keep pinned tabs, drafts, conflicts and files still saving.
+**Close Tabs to the Right** and **Close All Other Tabs** work from the tab you right-clicked. Both keep pinned tabs, drafts, conflicts and files still saving.
 
-Right-click a tab or empty space on the tab bar and choose **Reopen closed tab** to return to the last tab you closed.
+Right-click a tab or empty space on the tab bar and choose **Reopen Closed Tab** to return to the last tab you closed.
 
-Right-click a file or folder and choose **Copy path** to copy its absolute path or SSH URL.
+Right-click a file or folder and choose **Copy Path** to copy its absolute path or SSH URL.
 
-Right-click anywhere in the file tree and choose **Collapse all** to close every folder. When you reopen a folder, its subfolders stay collapsed.
+Right-click anywhere in the file tree and choose **Collapse All** to close every folder. When you reopen a folder, its subfolders stay collapsed.
 
-The same menu offers **New file**, **New folder**, **Rename** and **Duplicate**. New items go inside the folder you clicked or beside the file you clicked. Right-click empty space to create an item at the project root. Type the name in the tree and press Enter to confirm or Esc to cancel.
+The same menu offers **New File**, **New Folder**, **Rename** and **Duplicate**. New items go inside the folder you clicked or beside the file you clicked. Right-click empty space to create an item at the project root. Type the name in the tree and press Enter to confirm or Esc to cancel.
 
 **Duplicate** suggests an unused name and copies the saved contents in the background. Unsaved edits stay with the original. Folder copies include hidden files, skip `.git` and preserve symbolic links without following them.
 
@@ -154,13 +154,13 @@ Scroll over the tabs with either wheel axis or a trackpad. Down or right moves t
 
 Drag a tab to reorder it. Hold it near either edge to scroll through hidden tabs. Moving farther past the edge speeds up scrolling, up to 800 logical pixels per second. Release to place the tab or press Esc to cancel.
 
-Right-click a folder and choose **Search in Folder**. The sidebar shows the scope below the results. Clear the query with the × button or press Esc to return to the project. Local and SSH searches both use unsaved drafts in place of saved files.
+Right-click a folder and choose **Search in Folder**. The sidebar shows the folder above the results. Clear the query with the × button or press Esc to return to the project. Local and SSH searches both use unsaved drafts in place of saved files.
 
-**Match Case** and **Whole Word** apply to Find, Replace, highlighting, repeat searches, project and folder searches, and line filters. Use the Find buttons or click **Case** or **Word** below project results. In text search fields, Alt+C and Alt+W toggle these options. With Whole Word on and Match Case off, `user` finds `User` but skips `user_id` and `username`. Hex searches stay exact.
+**Match case** and **Whole word** apply to Find, Replace, highlighting, repeat searches, project and folder searches, and line filters. Use the Find buttons or click **Case** or **Word** above project results. In text search fields, Alt+C and Alt+W toggle these options. With Whole word on and Match case off, `user` finds `User` but skips `user_id` and `username`. Hex searches stay exact.
 
-In Find, click the arrow buttons or press Enter and Shift+Enter to move between matches. Use ↑ and ↓ in the search field to recall recent searches. Quack keeps up to 32 submitted queries of at most 4 KiB per search mode in memory for this window. Press Esc to cancel a long search.
+Find sits below the code and floats over it in small windows. It shows which match you are on, such as **2 of 14**. Counting stops after 10,000 matches and skips files over 1 MiB. The next match has an outline until you select it. Click the arrow buttons or press Enter and Shift+Enter to move between matches. Use ↑ and ↓ in the search field to recall recent searches. Quack keeps up to 32 submitted queries of at most 4 KiB per search mode in memory for this window. Press Esc to cancel a long search.
 
-Expand the chevron for Replace. Tab switches fields and Ctrl+Enter replaces all matches. To limit changes to one block, select it and press `Ctrl+Shift+H`. The **Selection** panel replaces matches only in that block. Undo reverses the whole operation. Whole-file Replace All leaves one cursor. Use Select All Occurrences to keep a selection at each match instead.
+Expand the chevron for Replace. Its first button selects the next match as **Find next**, then becomes **Replace**. Tab switches fields and Ctrl+Enter replaces all matches. To limit changes to one block, select it and press `Ctrl+Shift+H`. The **Selection** panel replaces matches only in that block. Undo reverses the whole operation. Whole-file Replace All leaves one cursor. Use Select All Occurrences to keep a selection at each match instead.
 
 In any text field, double-click to select a word or triple-click to select the whole value. Hold Ctrl to move or delete by word and Shift to extend a selection. Each field has its own undo and redo history. For example, Ctrl+Z while renaming a file restores the previous name without undoing a code edit.
 
@@ -255,7 +255,7 @@ Wrapping fits text to the pane without adding line breaks to saved or copied tex
 
 Use the arrow keys, Page Up and Page Down to move through screen rows. Shift extends your selection. Home and End stay on the current row. On the first row, Home still switches between the first nonblank character and the start. Ctrl+Home and Ctrl+End go to the ends of the file. Vim `j` and `k` and Emacs Ctrl+N and Ctrl+P follow screen rows. Line commands, adding a cursor above or below, and rectangular selection use source lines. The status bar reports source positions.
 
-Both sides of a Git comparison share the file setting. Clicking a continuation in a patch selects the source line for Git actions. In a merge, the upper panes line up with one another and Result skips alignment gaps. Clicking the wrap icon in the merge footer changes the setting for the file being resolved.
+**Split** and **Unified** comparisons wrap long lines by default so you can see edits at the ends of lines. Both sides honor the same per-file override. Opening a comparison leaves your editor settings unchanged. Clicking a continuation in a patch selects the source line for Git actions. In a merge, the upper panes line up with one another and Result skips alignment gaps. Clicking the wrap icon in the merge footer changes the setting for the file being resolved.
 
 The minimap shows wrapped rows, including continuation indents. Quack calculates the overview in the background. On very large files the scrollbar adjusts as Quack measures more rows. A jump far into a long line waits for the exact breaks. You can keep editing or move elsewhere to cancel it. Binary views keep their byte grid.
 
@@ -356,9 +356,11 @@ Quack uses XInput2 on X11 and the Windows Precision Touchpad APIs where availabl
 
 Horizontal scrolling uses the widest line in the document, even when that line is offscreen. For large files, Quack indexes the first 256 KiB immediately and the rest in the background. The horizontal range updates when indexing finishes and as you edit, undo or redo.
 
-Drag the divider to resize the sidebar. Double-click it to expand the sidebar as far as the editor allows. Double-click it again at full width to restore the default width. A blue dot marks an unsaved tab.
+Drag the divider to resize the sidebar. It keeps its share of the window when the window changes size. Double-click it to expand the sidebar as far as the editor allows. Double-click it again at full width to restore the default width. A blue dot marks an unsaved tab.
 
-In local projects, Quick Open (`Ctrl+P`) and project search follow ripgrep's default ignore rules. Both include non-hidden files that Git tracks even when they match a Git ignore rule. Quick Open matches characters in order anywhere in the file path and uses the file tree's Git colors for file names.
+In local projects, Quick Open (`Ctrl+P`) and project search follow ripgrep's default ignore rules. Both include non-hidden files that Git tracks even when they match a Git ignore rule. Quick Open matches characters in order anywhere in the file path. File names that start with your text come first, then names and paths containing it. File names use the file tree's Git colors, with the matching letters highlighted. The label in the field shows whether you are searching **Files**, **Symbols** or a file to **Compare**. A row you select stays selected while more results arrive.
+
+Project search groups matches by file and shows how many each file has. The total is beside **Case** and **Word**. Every row opens the match it highlights. Matches on the same line share one line number and are joined by a vertical line. In a tall enough sidebar, the panel below the results shows the selected match with its file, line and surrounding text. Click it to open the match. In short windows, the selected row grows to two lines instead.
 
 Project search starts with case-sensitive literal text. Open text drafts take precedence over disk files, including in ignored folders. Refine the query if it reaches 3,000 matches.
 
@@ -392,7 +394,7 @@ In Python, Quack colors class names, aliases and expressions inside f-strings lo
 
 Quack asks for visible lines after you pause. For servers that only color whole files, such as clangd, it reuses results while scrolling and requests incremental updates when available. If a file repeatedly takes too long to color, Quack refreshes it on save until the server responds quickly again. Files without server support keep their built-in highlighting.
 
-Switch off **Semantic Highlighting** in Settings or run **Disable Semantic Highlighting** in the command palette to keep diagnostics, hover and navigation without the extra coloring. Quack remembers your choice when you restart or toggle LSP.
+Switch off **Semantic highlighting** in Settings or run **Disable Semantic Highlighting** in the command palette to keep diagnostics, hover and navigation without the extra coloring. Quack remembers your choice when you restart or toggle LSP.
 
 Red squiggles mark errors and amber squiggles mark warnings. Quack shows a short message after the code where space permits. A `+N` count means there are more problems on that line. Hover over the message to see all of them, or over an underline to see that problem alongside any symbol documentation. Diagnostics update when you pause typing, even before you save.
 
@@ -448,7 +450,7 @@ Choose **Compare with Last Save** for the active file’s saved contents, **Comp
 
 Quack checks the first 8 KiB for binary data. The left column shows hex bytes, and the right column shows printable ASCII. Dim dots stand for nonprintable bytes. A literal period (`2E`) stays bright.
 
-Click **Open** at the right of the header to view the saved file in your desktop’s default app. Unsaved edits stay in Quack.
+Click **Open ↗** at the right of the header to view the saved file in your desktop’s default app. Unsaved edits stay in Quack.
 
 Click a byte and type two hex digits, or click on the right and type printable characters. Tab switches columns. Each edit overwrites bytes in place and keeps the file length fixed. Escape cancels an unfinished hex pair. Undo, draft recovery and Save work in both columns.
 
@@ -470,21 +472,23 @@ Click the **branch name** to browse [Git history](#browse-git-history). Click th
 
 **F8** and **Shift+F8** visit the next and previous changed files with the filter on or off. In Git Changes they visit both sections, including deleted files. In the normal tree they skip missing files. Use **F7** and **Shift+F7** to step through changes within a file.
 
+When reviewing unstaged edits, **Staging area** shows the Git index and **Working tree** shows the file on disk. **Unsaved draft** means the comparison includes edits that have not been saved.
+
 The tree and status bar reflect files on disk. The dot on an editor tab marks unsaved edits. Quack checks Git in the background on open, after saving or renaming, when the window regains focus and periodically while editing. Press **Ctrl+R** to refresh immediately.
 
 Click **Tabs** or **Spaces** to select what Tab inserts and choose a width of 1–8 cells. The choice applies immediately to that file and stays with it across sessions. Changing the setting leaves existing text untouched. **Auto-detect** clears the override and checks the first 32 KiB of the current buffer, including any restored edits. Hard tabs default to four cells because their display width isn't stored in the file.
 
 ## Browse Git history
 
-Click the branch name in the status bar to replace the file tree with a graph of local branches and remote branches already known to Git. The graph and search results show recent commits across branches first, keeping each parent below its children. The header counts each commit in the graph once, including rows that load as you scroll. The ring marks the current commit. Ages use short units such as **2h**, **2d** and **3w**.
+Click the branch name in the status bar to replace the file tree with a graph of local branches and remote branches already known to Git. The graph and search results show recent commits across branches first, keeping each parent below its children. The header counts each commit in the graph once, including rows that load as you scroll. The ring marks the current commit. Ages use short units such as **2h**, **2d** and **3w**. The current commit is also in bold.
 
 Hover over a commit to see the author, email and local date and time at the top. The subject appears below, followed by the branch labels and full commit ID. Hover over the author, subject or ID to reveal a button that copies the email address, subject or full ID.
 
 Drag across any text, including the timestamp, to copy it on release. Double-click a word to copy it immediately and briefly highlight it. A checkmark confirms the copy. Long tooltips scroll as you drag past the top or bottom. Press **Esc** to dismiss the tooltip.
 
-When the paths are wider than the sidebar, drag the bottom scrollbar, swipe sideways or use **Shift+wheel**. Only the graph moves. The range beside the scrollbar shows the visible columns, with **+** if later pages could add more. With the graph focused, **←** and **→** pan one column at a time. **↑** and **↓** bring the selected commit's dot into view.
+When a path in view runs past the graph's edge, a scrollbar appears below the list. Drag it, swipe sideways or use **Shift+wheel**. Only the graph moves. The label beside the scrollbar shows the visible lanes, with **+** if later pages could add more. With the graph focused, **←** and **→** pan one column at a time. **↑** and **↓** bring the selected commit's dot into view.
 
-Click a commit message, hash or branch label to **inspect** the commit. **Enter** inspects the selected row. Double-clicking also leaves your branch and files in place. The sidebar shows the full message, author, date and changed files. Right-click a commit and choose **Copy Commit ID** to copy its full hash.
+Click a commit message, hash or branch label to **inspect** the commit. **Enter** inspects the selected row. Double-clicking also leaves your branch and files in place. The commit's file opens in a tab of its own after your open files. Close it to return to them. The sidebar shows the full message, author, date and changed files. Right-click a commit and choose **Copy Commit ID** to copy its full hash.
 
 - Use **↑** and **↓** to preview a changed file, then **Enter** to focus its diff. **F7** moves to the next change and **F8** to the next file in this comparison. Add **Shift** to go backwards.
 - Both panes are read-only. The left shows the parent and the right shows the selected commit. The first commit has an empty left pane. For a merge, use **Parent 1** above the message to choose another parent.
@@ -514,7 +518,7 @@ Click **Search history** above the graph. The search covers the current revision
 | `file:cmd/quack/scroll.go` | Commits touching this path, relative to the repository root |
 | `author:alex file:"old folder/file.go" scroll` | A combination of filters and text |
 
-Paths are literal, even when Quack has a subfolder open. You can search either name of a renamed file. To follow the file through earlier names, use **Git history** on the file itself.
+Paths are literal, even when Quack has a subfolder open. You can search either name of a renamed file. To follow the file through earlier names, use **Git History** on the file itself.
 
 ### Compare commits or branches
 
@@ -524,7 +528,7 @@ For two branch labels, **Changes since split** compares the common ancestor with
 
 ### Check out a branch or commit
 
-Click **Checkout branch…** in History or Git Changes (**Checkout…** in a narrow sidebar), or press **Ctrl+Shift+P** and choose **Git: Checkout Branch…**. Type part of a branch name, then click a result or press **Enter** to switch. **Esc** cancels. The picker lists local and known remote branches even when their commits are outside the loaded graph. Use **Fetch** to update remote branches.
+Click the branch name at the top of History or Git Changes, or press **Ctrl+Shift+P** and choose **Git: Checkout Branch…**. Type part of a branch name, then click a result or press **Enter** to switch. **Esc** cancels. The picker lists local and known remote branches even when their commits are outside the loaded graph. Use **Fetch** to update remote branches.
 
 **Track remote** next to `origin/dev` means Quack will create a local tracking branch named `dev`. If both names point to the same commit, Quack shows just `dev`. If they differ, the picker marks `origin/dev` as **Detached HEAD**. Choosing it checks out its exact commit and leaves `dev` unchanged.
 
@@ -536,15 +540,17 @@ History stays open after a switch. Click the branch name or detached HEAD in the
 
 ### Compare and restore a file
 
-Right-click a file in the local file tree and choose **Git history**. The sidebar lists the commits that changed that file on the current branch, following renames Git detects. Use **↑** and **↓** to preview each revision or click anywhere on a commit, including its hash. Press **Enter** to move focus into the preview. Your branch stays checked out.
+Right-click a file in the local file tree and choose **Git History**. The sidebar lists the commits that changed that file on the current branch, following renames Git detects. Use **↑** and **↓** to preview each revision or click anywhere on a commit, including its hash. Press **Enter** to move focus into the preview. Your branch stays checked out.
 
-Git comparisons open **Side by side** by default. In file history, the selected revision is read-only on the left and your editable draft is on the right. You can select text, **Find** and **Copy** in either pane. The panes scroll together and differences update as you type. Switching revisions keeps you near the same code. Use **F7** and **Shift+F7** to move between changes. Press **Esc** to return to the file tree.
+Git comparisons open in one of three views. Pick **Unified**, **Split** or **Gutter** in the bar above the text. In file history, the selected revision is read-only and your editable draft sits beside or below it. You can select text, **Find** and **Copy** in either version. The panes scroll together and differences update as you type. Switching revisions keeps you near the same code. Use **F7** and **Shift+F7** to move between changes. Press **Esc** to return to the file tree.
+
+**Split** shows one version in each pane. **Unified** stacks them in one column. Removed lines are marked **−** and sit above their replacements, marked **+**. The gutter shows the old line number, then the new one. Editing, selecting, staging and restoring work the same way. Until you choose, Quack uses **Split** when each pane fits about 48 characters and **Unified** otherwise.
 
 To compare two historical versions, right-click one revision and choose **Select for Comparison**, then right-click another and choose **Compare with Selected**. Both versions are read-only. Quack shows both paths if the file moved.
 
-Quack remembers your last choice of **Side by side** or **Gutter view** across Git comparisons and restarts. The normal editor keeps its usual change markers. In file history's **Gutter view**, click a marker to see the corresponding lines from your draft.
+Quack remembers your choice across Git comparisons and restarts. Picking the view the window would use anyway makes it automatic again. The normal editor keeps its usual change markers. In file history's **Gutter** view, click a marker to see the corresponding lines from your draft.
 
-The minimap on the right marks changes across the file. In **Gutter view** it includes expanded changes. In **Side by side** it shows both versions in aligned columns. Click or drag the minimap to scroll without moving the caret or losing focus in the history list.
+The minimap on the right marks changes across the file. In **Gutter** it includes expanded changes. In **Split** it shows both versions in aligned columns when each pane has room for 80 characters. Otherwise, colored markers appear beside the scrollbar. Click or drag the minimap to scroll without moving the caret or losing focus in the history list.
 
 - **Restore This Change** replaces one block in the draft. Click it in the expanded change or right-click a gutter marker. Undo works immediately. Save when ready.
 - **Restore File to This Revision** is in the commit's right-click menu. Confirm **Restore and Save** to replace the entire file at its current path and save immediately. **Undo** brings back your previous draft. Save again to put that draft on disk.
@@ -608,21 +614,21 @@ After closing the editor, reopen the same project and use the sidebar to resume.
 
 ## Stage and commit changes
 
-**UNSTAGED** shows changes in the open folder. **STAGED** shows everything ready to commit in the repository, including changes staged in a terminal or outside the open folder. Each tree scrolls independently. Click its heading to collapse or expand it. The staged tree grows upward from the commit field to at most half the available height.
+**Unstaged** shows changes in the open folder. **Staged** shows everything ready to commit in the repository, including changes staged in a terminal or outside the open folder. Short lists sit together. Long ones share the space and scroll separately. Click a heading to collapse or expand its list.
 
 A partly staged file appears in both sections. For example, if the last commit has `height=100`, the staging area has `height=120` and your draft has `height=140`, the two entries show different comparisons.
 
-| Section | Left | Right | Click a change marker in Side by side |
+| Section | Left | Right | Click a change marker in Unified or Split |
 | --- | --- | --- | --- |
-| **UNSTAGED** | Staged version, `120` | Editable draft, `140` | **Stage This Change** includes the full replacement. **Restore This Change** puts `120` back in the draft. Undo returns it to `140`. |
-| **STAGED** | Last commit, `100` | Staged version, `120` | **Unstage This Change** returns the staged value to `100`. Both panes are read-only and the draft stays at `140`. |
+| **Unstaged** | Staged version, `120` | Editable draft, `140` | **Stage This Change** includes the full replacement. **Restore This Change** puts `120` back in the draft. Undo returns it to `140`. |
+| **Staged** | Last commit, `100` | Staged version, `120` | **Unstage This Change** returns the staged value to `100`. Both panes are read-only and the draft stays at `140`. |
 
-- Right-click a file in the sidebar and choose **Stage File** or **Unstage File**. Use these actions for binary files or files beyond the text preview limits.
+- Click **+** beside a file in the sidebar to stage it or **−** to unstage it. You can also right-click and choose **Stage File** or **Unstage File**. Use these actions for binary files or files beyond the text preview limits.
 - Select changed lines and right-click **Stage Selection** or **Unstage Selection**. **Ctrl+click** combines separate red and green lines across the panes. For a replacement, include both the old lines to remove and the new lines to add. Selecting only a green line keeps the old text.
 - If the file has unsaved edits, Quack asks before saving the whole file. Only the chosen changes enter the staging area. Restoring a block edits the draft without saving or staging it.
-- In **Gutter view**, click a marker in the working file to see removed lines. Drag over the red lines to select individual deletions, or right-click a deletion marker and choose **Stage Deletion**.
+- In **Gutter**, click a marker in the working file to see removed lines. Drag over the red lines to select individual deletions, or right-click a deletion marker and choose **Stage Deletion**.
 
-Type a message at the bottom of the tree. **Enter** adds a line. Click the **✓** button or press **Ctrl+Enter** in the message field to commit the staged changes. If Git rejects the commit, the message stays in the field. If a hook or filter takes longer than two seconds, the button becomes a red **×** that cancels the running commit or staging operation. A commit that Git has already created stays.
+Type a message at the bottom of the tree. **Enter** adds a line. Click **Commit** or press **Ctrl+Enter** in the message field to commit the staged changes. The button shows how many files it includes, and reads **Continue** during a merge or rebase. If Git rejects the commit, the message stays in the field. If a hook or filter takes longer than two seconds, the button becomes **Cancel**, which stops the running commit or staging operation. A commit that Git has already created stays.
 
 ## Git changes in the gutter
 
@@ -642,13 +648,13 @@ Click the gear beside Minimize or press `Ctrl+,` to open Settings. Pick Quack, M
 
 **Clear caches** resets the window's display caches and deletes saved Git avatars and failed lookups across projects. Quack rebuilds the caches as needed. Your preferences, open tabs, drafts and undo history stay intact.
 
-**[Enable LSP](#language-servers)** checks supported files for errors and warnings, shows details on hover and adds navigation and rename actions to the right-click menu. It’s off by default.
+**[Language servers (LSP)](#language-servers)** checks supported files for errors and warnings, shows details on hover and adds navigation and rename actions to the right-click menu. It’s off by default.
 
-**[Semantic Highlighting](#language-servers)** lets the active language server refine the colors of functions, methods and types. It defaults to on and has no effect while LSP is off.
+**[Semantic highlighting](#language-servers)** lets the active language server refine the colors of functions, methods and types. It defaults to on. While LSP is off, the switch is inactive and shows whether your choice is saved for later.
 
 **Indent guides** draw a vertical line for each indentation level using the file's tab size. They follow spaces and tabs and continue across short gaps. Quack estimates nesting from whitespace and looks at most eight lines and 512 bytes in either direction to bridge empty lines.
 
-**Minimap** shows an overview of the file and its Git changes along the right edge. Click to jump or drag the highlighted area to scroll without moving the caret. It's on by default. The editor shows a scrollbar instead when the minimap is off or the window gets too narrow. Adjust **Minimap width** from 64 to 176 pixels in Settings.
+**Minimap** shows an overview of the file and its Git changes along the right edge. Click to jump or drag the highlighted area to scroll without moving the caret. It's on by default. The editor shows a scrollbar instead when the minimap is off or would leave less than about 60 columns for unwrapped lines. Adjust **Minimap width** from 64 to 176 pixels in Settings.
 
 Quack samples up to 1,024 lines and the first 100 columns of each line in the background. Colors are approximate. Scrolling reuses the cached overview.
 
@@ -672,7 +678,7 @@ Drag a slider or use the minus and plus buttons for 0.01 increments. Speed range
 
 Quack uses the desktop's Xft DPI on X11, including GNOME text scaling. It also accounts for the ratio between SDL window units and OpenGL pixels. Glyphs are rasterized at the target resolution. Restart after changing desktop DPI, or set a scale for one launch with `QUACK_SCALE=1.5 ./quack .`.
 
-Quack uses system fonts. Settings lists installed monospace fonts from system font folders on macOS and Windows or via `fc-list` on Linux and the BSDs. A saved font takes precedence. On Linux and the BSDs, **Default** tries `QUACK_FONT`, earlier font overrides, JetBrains Mono in your user font directory, Fira Code, DejaVu Sans Mono and finally the Fontconfig monospace match. Set `QUACK_FONT` to a monospace TTF file if your font lives elsewhere. Older Go Mono selections use an installed copy or fall back to **Default**. The interface uses DejaVu Sans, the system sans-serif match or the editor font.
+Quack uses system fonts. Settings lists installed monospace fonts from system font folders on macOS and Windows or via `fc-list` on Linux and the BSDs. A saved font takes precedence. On Linux and the BSDs, **Default** tries `QUACK_FONT`, earlier font overrides, JetBrains Mono in your user font directory, Fira Code, DejaVu Sans Mono and finally the Fontconfig monospace match. Set `QUACK_FONT` to a monospace TTF file if your font lives elsewhere. Older Go Mono selections use an installed copy or fall back to **Default**. On Linux and the BSDs the interface uses the font chosen in your desktop's settings, such as Adwaita Sans on GNOME. Without one it uses DejaVu Sans, the system sans-serif match or the editor font.
 
 **Code ligatures** lets fonts such as JetBrains Mono and Fira Code draw operators like `->`, `=>` and `!=` as joined symbols. You can still select and edit each character. Turn this off in Settings to see the individual characters.
 

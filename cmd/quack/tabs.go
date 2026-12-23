@@ -218,7 +218,7 @@ func (a *app) drawTab(b tabArea, hover bool) {
 	cx := close.x + close.w/2
 	hot := hover && close.has(a.mx, a.my)
 	if hot {
-		a.rounded(close, 5, a.fg.opacity(35))
+		a.rounded(close.inset(1), 10, a.fg.opacity(35))
 	}
 	if t.Pinned {
 		color := a.blue
@@ -230,11 +230,11 @@ func (a *app) drawTab(b tabArea, hover bool) {
 			a.icon(iconDot, cx+7, tabMid+7, a.blue)
 		}
 	} else if hot {
-		a.icon(iconClose, cx, tabMid, a.fg)
+		a.icon(iconSmallClose, cx, tabMid, a.fg)
 	} else if t.dirty() {
 		a.icon(iconDot, cx, tabMid, a.blue)
 	} else if hover || selected {
-		a.icon(iconClose, cx, tabMid, a.dim)
+		a.icon(iconSmallClose, cx, tabMid, a.dim)
 	}
 	if title.inset == tabLabel {
 		a.fileIcon(b.x+19, tabMid, t.Name)

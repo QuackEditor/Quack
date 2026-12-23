@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -21,6 +22,28 @@ const (
 )
 
 var avatarModes = [...]string{avatarRemote, avatarLocal, avatarOff}
+
+// Workers can read and write different thumbnails concurrently. Clearing
+// waits for any open files and excludes writes from cancelled lookups.
+var avatarDisk sync.RWMutex
+
+func avatarCacheDir() (string, error) {
+	dir, err := os.UserCacheDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "quack", "git-avatars"), nil
+}
+
+func clearAvatarCache() error {
+	dir, err := avatarCacheDir()
+	if err != nil {
+		return err
+	}
+	avatarDisk.Lock()
+	defer avatarDisk.Unlock()
+	return os.RemoveAll(dir)
+}
 
 // Store one bounded, already decoded thumbnail with its source. Empty
 // pixels cache a miss. Never write credentials or raw commit metadata.
@@ -51,6 +74,8 @@ func readAvatar(path string) avatarRecord {
 	if path == "" {
 		return rec
 	}
+	avatarDisk.RLock()
+	defer avatarDisk.RUnlock()
 	f, err := os.Open(path)
 	if err != nil {
 		return rec
@@ -77,6 +102,8 @@ func (r *avatarResolver) load(ctx context.Context, key, email, id string, stale 
 		stale(old)
 	}
 	rec := r.resolve(ctx, email, id, old)
+	avatarDisk.RLock()
+	defer avatarDisk.RUnlock()
 	if ctx.Err() != nil {
 		return old
 	}
@@ -128,9 +155,7 @@ func (s *avatarStore) start(root string) {
 	s.entries = make(map[string]*avatarEntry)
 	s.results = make(chan avatarResult, 2*avatarWorkers)
 	s.resolver = &avatarResolver{root: root, client: avatarClient()}
-	if dir, err := os.UserCacheDir(); err == nil {
-		s.resolver.dir = filepath.Join(dir, "quack", "git-avatars")
-	}
+	s.resolver.dir, _ = avatarCacheDir()
 }
 
 func (s *avatarStore) lookup(root, email, id string) *image.NRGBA {

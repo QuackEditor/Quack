@@ -11,7 +11,7 @@ func (a *app) control(id setting, b box) bool {
 	s := a.settings
 	s.controls = append(s.controls, settingControl{b, id})
 	if !s.open && id == s.focus {
-		if id == fontFamily || id == resetDefaults || id >= firstTheme {
+		if id == fontFamily || id == clearCaches || id == resetDefaults || id >= firstTheme {
 			a.focusRing(b, 7)
 		}
 		return true
@@ -88,12 +88,26 @@ func (a *app) settingsView() {
 	y := view.origin()
 	a.clip = box{0, topBar, a.w, a.h - topBar}
 	a.label(&a.heading, x, y+51, "Settings", a.fg)
-	r := box{x + w - 124, y + 25, 124, 34}
-	a.buttonFace(r, 7, a.buttonBase(a.control(resetDefaults, r)), s.pressed == resetDefaults)
-	a.text(r.x+(r.w-a.width(&a.ui, "Reset defaults"))/2, r.y+22, "Reset defaults", a.fg)
-	if s.problem != "" {
+	action := func(id setting, left int, label string) {
+		r := box{left, y + 25, 124, 34}
+		a.buttonFace(r, 7, a.buttonBase(a.control(id, r)), s.pressed == id)
+		a.text(r.x+(r.w-a.width(&a.ui, label))/2, r.y+22, label, a.fg)
+	}
+	label := "Clear caches"
+	if a.clearingCaches != nil {
+		label = "Clearing…"
+	} else if s.cachesCleared {
+		label = "Caches cleared"
+	}
+	action(clearCaches, x+w-260, label)
+	action(resetDefaults, x+w-124, "Reset defaults")
+	problem := s.problem
+	if s.cacheProblem != "" {
+		problem = s.cacheProblem
+	}
+	if problem != "" {
 		a.badge(x+11, y+71, 11, iconWarning, a.red)
-		a.note(x+29, y+76, a.fitName(&a.small, s.problem, w-29), a.red)
+		a.note(x+29, y+76, a.fitName(&a.small, problem, w-29), a.red)
 	}
 	a.text(x, y+98, "Color theme", a.fg)
 	gap := 12

@@ -42,6 +42,7 @@ type app struct {
 	keys                       keyboard
 	welcome                    *welcomeScreen
 	settings                   *settingsPage
+	clearingCaches             <-chan error
 	saving                     *saveBatch
 	copying                    *copyJob
 	moving                     *moveJob
@@ -921,6 +922,9 @@ func (a *app) tick() {
 	a.pollGit(now)
 	a.pollSync(now)
 	a.pollHistory()
+	if a.clearingCaches != nil {
+		a.pollClearCaches()
+	}
 	a.pollAvatars()
 	a.pollReview()
 	a.pollDiff(now)
@@ -1016,7 +1020,7 @@ func (a *app) wait() int {
 			return 32
 		}
 	}
-	if a.goTypes.pending != nil || a.scanning != nil || a.saving != nil || a.copying != nil || a.moving != nil || a.trashing() || a.output != nil || !a.startSearch.IsZero() || a.minimap.result != nil {
+	if a.clearingCaches != nil || a.goTypes.pending != nil || a.scanning != nil || a.saving != nil || a.copying != nil || a.moving != nil || a.trashing() || a.output != nil || !a.startSearch.IsZero() || a.minimap.result != nil {
 		return 8
 	}
 	for _, t := range a.Tabs {

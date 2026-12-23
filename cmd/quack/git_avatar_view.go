@@ -80,7 +80,7 @@ func (a *app) drawAvatar(x, mid, height int, name, email, id string) int {
 		badge = makeAvatarBadge(name, email)
 		a.avatars.badges[key] = badge
 	}
-	if a.prefs.GitAvatars == avatarRemote && a.remote == nil {
+	if a.prefs.GitAvatars == avatarRemote && a.remote == nil && a.clearingCaches == nil {
 		if img := a.avatars.lookup(a.root, badge.email, id); img != nil {
 			tile := avatarTile{img, a.px(size)}
 			b := a.avatarTiles[tile]

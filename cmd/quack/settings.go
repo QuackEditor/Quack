@@ -8,6 +8,7 @@ const settingsScrollStep = 32
 
 const (
 	backToEditor setting = iota + 1
+	clearCaches
 	resetDefaults
 	fontFamily
 	sizeDown
@@ -63,6 +64,8 @@ type settingsPage struct {
 	fontIndex      int
 	fontScroll     position
 	problem        string
+	cacheProblem   string
+	cachesCleared  bool
 }
 
 func (a *app) toggleSettings() {
@@ -136,6 +139,9 @@ func (a *app) changeSetting(id setting) {
 	switch {
 	case id == backToEditor:
 		a.toggleSettings()
+		return
+	case id == clearCaches:
+		a.clearCaches()
 		return
 	case id == resetDefaults:
 		p = defaults()

@@ -197,7 +197,7 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 		if (a.quit || a.closeProject) && a.syncUI.cancel != nil {
 			a.syncUI.cancel()
 		}
-		if (a.quit || a.closeProject) && a.syncUI.busy == nil && a.saving == nil && a.copying == nil && a.moving == nil && !a.trashing() && a.gitJob == nil {
+		if (a.quit || a.closeProject) && a.syncUI.busy == nil && a.saving == nil && a.copying == nil && a.moving == nil && !a.trashing() && a.gitJob == nil && a.clearingCaches == nil {
 			if a.cancel != nil {
 				a.cancel()
 			}

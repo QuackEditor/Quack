@@ -493,6 +493,8 @@ Click a commit message, hash or branch label to **inspect** the commit. **Enter*
 
 Remote mode stores image URLs and thumbnails in `quack/git-avatars` under the operating system's cache directory. Cached pictures work offline. Quack refreshes them after seven days and remembers missing pictures for six hours. Temporary errors get a shorter retry interval. Switching to either local mode cancels pending requests and leaves the disk cache in place.
 
+To refresh an outdated picture, open **Settings** (`Ctrl+,`), click **Clear caches** and press `Esc` to return to Git. With **Remote avatars** enabled, Quack looks up visible authors again without losing your place in history.
+
 ### Search history
 
 Click **Search history** above the graph. The search covers the current revision and every known local and remote branch, including commits beyond the loaded graph. Select a result to inspect it. Clear the field or press **Esc** in the results to return to the graph.
@@ -630,6 +632,8 @@ Quack runs comparisons in the background. For tracked files larger than 32 MiB, 
 **[Keyboard mode](#keyboard-mode)** switches between Regular, Vim and Emacs.
 
 Click the gear beside Minimize or press `Ctrl+,` to open Settings. Pick Quack, Monokai, Nord or Daylight and preview the font, size and line height. You can also toggle line numbers and the current line highlight. Press `Esc` or click **Back to editor** to resume editing.
+
+**Clear caches** resets the window's display caches and deletes saved Git avatars and failed lookups across projects. Quack rebuilds the caches as needed. Your preferences, open tabs, drafts and undo history stay intact.
 
 **[Enable LSP](#language-servers)** checks supported files for errors and warnings, shows details on hover and adds navigation and rename actions to the right-click menu. It’s off by default.
 

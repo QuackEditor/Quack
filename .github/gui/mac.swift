@@ -135,14 +135,20 @@ while let line = readLine() {
     case "refocus":
         try await recordFocus()
     case "resize":
-        let corner = CGPoint(x:rect.maxX-2, y:rect.maxY-2)
-        let pos = CGPoint(x:corner.x+Double(parts[1])!, y:corner.y+Double(parts[2])!)
-        if parts[3] == "start" {
-            mouse(.mouseMoved, corner)
-            mouse(.leftMouseDown, corner)
+        // The transparent corner of a rounded window can miss the resize grip.
+        let right = parts[1] == "right"
+        let edge = right ? CGPoint(x:rect.maxX-1, y:rect.midY) : CGPoint(x:rect.midX, y:rect.maxY-1)
+        if parts[2] == "start" {
+            mouse(.mouseMoved, edge)
+            mouse(.leftMouseDown, edge)
+            for delta in [8, 24, 48, 80] {
+                mouse(.leftMouseDragged, CGPoint(x:edge.x-(right ? CGFloat(delta) : 0),
+                                                 y:edge.y-(right ? 0 : CGFloat(delta))))
+            }
+        } else {
+            mouse(.leftMouseDragged, edge)
+            mouse(.leftMouseUp, edge)
         }
-        mouse(.leftMouseDragged, pos)
-        if parts[3] == "end" {mouse(.leftMouseUp, pos)}
     case "workarea":
         let screen = NSScreen.screens[0]
         var area = screen.visibleFrame

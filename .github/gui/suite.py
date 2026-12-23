@@ -151,21 +151,22 @@ def test_mac_redraw(d, rec, opened):
 
     before = d.bounds
     stretched = []
-    try:
-        for step, dx, dy in (("start", -64, -32), ("continue", -120, -64)):
-            d.send(f"resize {dx} {dy} {step}")
-            time.sleep(.25)
-            d.geometry()
-            require((d.w, d.h) == (opened.width+dx, opened.height+dy),
-                    f"live drag {dx},{dy} reached {d.bounds} from {before}")
-            frame = rec.snapshot(d, "02-resize-" + step, .15)
+
+    def at_size(width, height):
+        d.geometry()
+        return d.bounds[:2] == before[:2] and (d.w, d.h) == (width, height)
+
+    for edge, dx, dy in (("right", 80, 0), ("bottom", 0, 80)):
+        try:
+            d.send(f"resize {edge} start")
+            wait_for(lambda: at_size(opened.width-dx, opened.height-dy),
+                     f"dragging the {edge} edge did not resize the window by 80 points")
+            frame = rec.snapshot(d, "02-resize-" + edge, .3)
             if changed(opened, frame, region, 300):
                 stretched.append(frame.size)
-    finally:
-        d.send("resize 0 0 end")
-    time.sleep(.25)
-    d.geometry()
-    require(d.bounds == before, f"resize did not restore {before}, got {d.bounds}")
+        finally:
+            d.send(f"resize {edge} end")
+        wait_for(lambda: at_size(*opened.size), f"resize did not restore {before}")
     require(max(diffs) < 300 and not stretched,
             f"refocus changed up to {max(diffs)} code pixels, distorted during resize at {stretched}")
 

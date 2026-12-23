@@ -2,6 +2,11 @@ package main
 
 import (
 	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -320,5 +325,88 @@ func TestCancelSidebarSymbolScan(t *testing.T) {
 	a.clearSearch()
 	if ctx.Err() == nil || a.scanning != nil || a.searchBusy() {
 		t.Fatal("symbol scan still running")
+	}
+}
+
+func TestResultsKeepPathOrder(t *testing.T) {
+	want := []string{"a.go", "a/b.go", "a/c/d.go", "a-b.go", "b.go", "z.go"}
+	want = sortedPaths(map[string]int{want[0]: 0, want[1]: 0, want[2]: 0, want[3]: 0, want[4]: 0, want[5]: 0})
+	if !slices.Equal(want, []string{"a/b.go", "a/c/d.go", "a-b.go", "a.go", "b.go", "z.go"}) {
+		t.Fatal("folder split by a longer sibling name", want)
+	}
+	for _, quick := range []bool{false, true} {
+		a := scrollApp()
+		a.quick, a.resultSelect = quick, -1
+		a.search.set("a")
+		add := func(names ...string) {
+			for _, name := range names {
+				a.addResult(result{path: name, pos: 1})
+				a.addResult(result{path: name, pos: 2})
+			}
+		}
+		add("b.go")
+		top := a.resultSelect
+		add("a/c/d.go")
+		if v := a.results[a.resultSelect]; a.resultSelect != top || v.group || v.path != "a/c/d.go" {
+			t.Fatal("top result isn't selected", quick, a.resultSelect)
+		}
+		a.resultSelect = len(a.results) - 1
+		add("z.go", "a.go", "a/b.go", "a-b.go")
+		if v := a.results[a.resultSelect]; v.path != "b.go" || v.pos != 2 {
+			t.Fatal("selection moved to another result", quick, v)
+		}
+		var got []string
+		for i, v := range a.results {
+			if v.group {
+				if quick || a.results[i+1].path != v.path || a.results[i+1].group {
+					t.Fatal("misplaced heading", a.results)
+				}
+				got = append(got, v.path)
+			} else if v.pos == 1 {
+				if quick {
+					got = append(got, v.path)
+				}
+				if a.results[i+1].path != v.path || a.results[i+1].pos != 2 {
+					t.Fatal("matches in a file changed order", a.results)
+				}
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Fatal(quick, got)
+		}
+	}
+}
+
+func TestProjectSearchOrderIsStable(t *testing.T) {
+	root := t.TempDir()
+	var names []string
+	for i := 0; i < 80; i++ {
+		name := filepath.Join(fmt.Sprintf("dir%d", i%9), fmt.Sprintf("file%d.txt", i))
+		must(t, os.MkdirAll(filepath.Join(root, filepath.Dir(name)), 0755))
+		// More than maxResults in total, so the limit has to pick files.
+		must(t, os.WriteFile(filepath.Join(root, name), []byte(strings.Repeat("needle\n", 60)), 0644))
+		names = append(names, name)
+	}
+	slices.SortFunc(names, comparePaths)
+	paths := func(search func(chan<- result)) []string {
+		out := make(chan result)
+		go search(out)
+		var got []string
+		for v := range out {
+			if v.path != "" && (len(got) == 0 || got[len(got)-1] != v.path) {
+				got = append(got, v.path)
+			}
+		}
+		return got
+	}
+	for i := 0; i < 5; i++ {
+		got := paths(func(out chan<- result) { projectSearch(context.Background(), root, "needle", nil, out) })
+		if !slices.Equal(got, names[:maxResults/60]) {
+			t.Fatal("project search", got)
+		}
+		got = paths(func(out chan<- result) { quickSearch(context.Background(), root, "file", out, nil) })
+		if !slices.Equal(got, names) {
+			t.Fatal("quick open", got)
+		}
 	}
 }

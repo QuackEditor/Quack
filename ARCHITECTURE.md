@@ -72,7 +72,7 @@ rg '^func Test' cmd/quack/clipboard_test.go
 | Task | Owner and handoff |
 |---|---|
 | Find/replace within file | `keys.go` `find` → `file_find.go` query/history, scan cancellation and `pollScan`. `matching.go` compiles matching options and returns original byte spans. `search.go` scans tree windows, including boundary matches. Check `file_find_test.go` and `matching_test.go`. |
-| Project results, stale hits, quick open | `locations.go` `searchChanged` → `app.go` `scheduleSearch`, `runSearch` → `search.go` `searchProject` (ripgrep plus dirty trees) or `quickSearch` (filename subsequence) → `app.go` `drain`, `jump`. `search_progress.go` controls visible batches, scrollbar and spinner, `ui.go` draws the sidebar. |
+| Project results, stale hits, quick open | `locations.go` `searchChanged` → `app.go` `scheduleSearch`, `runSearch` → `search.go` `searchProject` (ripgrep plus dirty trees) or `quickSearch` (filename subsequence) → `app.go` `drain`, `jump`. `addResult` keeps files in `comparePaths` order, whichever search finds them. `search_progress.go` controls visible batches, scrollbar and spinner, `ui.go` draws the sidebar. |
 | Go to line/path, back/forward | `locations.go` parses paths and positions, defers unindexed targets through `goTo`, `finishJump`, `land`. `navigation.go` stores lightweight locations and switches tabs. `commands.go` steps results and matches brackets. `project_commands.go` steps across files and builds file pickers. |
 | Local outline | `symbols.go` `symbolRules`, `scanSymbols`, `showSymbols` scan declarations for the picker independently of LSP. |
 

@@ -1,6 +1,12 @@
 package main
 
-import "time"
+import (
+	"cmp"
+	"os"
+	"slices"
+	"sort"
+	"time"
+)
 
 type resultList struct {
 	results      []result
@@ -63,6 +69,48 @@ func (a *app) showCurrentResults() {
 	a.quickResults = a.quick
 	if !a.quick {
 		a.resultMatch = a.textMatcher(a.search.text)
+	}
+}
+
+// Order paths like a sorted folder walk: a folder's contents stay together,
+// before any longer sibling name such as a-b after a.
+func comparePaths(a, b string) int {
+	for i := 0; i < len(a) && i < len(b); i++ {
+		if a[i] == b[i] {
+			continue
+		}
+		if os.IsPathSeparator(a[i]) {
+			return -1
+		}
+		if os.IsPathSeparator(b[i]) {
+			return 1
+		}
+		return cmp.Compare(a[i], b[i])
+	}
+	return cmp.Compare(len(a), len(b))
+}
+
+// Files on disk arrive in order. Drafts, very large files and tracked files
+// in ignored folders are searched separately and need to be moved in place.
+func (a *app) addResult(v result) {
+	first := 1
+	if a.quick {
+		first = 0
+	}
+	at := len(a.results)
+	if at > 0 && comparePaths(a.results[at-1].path, v.path) > 0 {
+		at = sort.Search(at, func(i int) bool { return comparePaths(a.results[i].path, v.path) > 0 })
+	}
+	rows := []result{v}
+	if !a.quick && (at == 0 || a.results[at-1].path != v.path) {
+		rows = []result{{group: true, path: v.path}, v}
+	}
+	a.results = slices.Insert(a.results, at, rows...)
+	// Enter opens the top result, unless another one was selected.
+	if a.resultSelect < 0 {
+		a.resultSelect = first
+	} else if a.resultSelect >= at && a.resultSelect != first {
+		a.resultSelect += len(rows)
 	}
 }
 

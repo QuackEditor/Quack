@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -195,7 +196,7 @@ func rgName(s string) string {
 }
 
 func rgFiles(ctx context.Context, root string, each func(string) bool) error {
-	cmd := backgroundCommand(ctx, rgPath(), "--no-config", "--files", "-0", "--", ".")
+	cmd := backgroundCommand(ctx, rgPath(), "--no-config", "--files", "--sort=path", "-0", "--", ".")
 	cmd.Dir = root
 	rd, err := cmd.StdoutPipe()
 	if err != nil {
@@ -239,6 +240,15 @@ func ignoredTrackedFiles(ctx context.Context, folder string) map[string]bool {
 	return files
 }
 
+func sortedPaths[T any](files map[string]T) []string {
+	names := make([]string, 0, len(files))
+	for name := range files {
+		names = append(names, name)
+	}
+	slices.SortFunc(names, comparePaths)
+	return names
+}
+
 // An index entry can be missing, a submodule, or behind a symlink in the
 // working tree. Only visit regular files that rg could have listed.
 func visitTrackedFiles(ctx context.Context, folder string, files map[string]bool, each func(string) bool) {
@@ -249,7 +259,7 @@ func visitTrackedFiles(ctx context.Context, folder string, files map[string]bool
 	if err != nil {
 		return
 	}
-	for name := range files {
+	for _, name := range sortedPaths(files) {
 		if ctx.Err() != nil {
 			return
 		}
@@ -319,11 +329,11 @@ func searchProject(ctx context.Context, root, query string, dirty map[string]*tr
 	}
 	// Snapshots are immutable. Never show a stale disk result for these paths,
 	// even if the draft has no matches.
-	for name, t := range dirty {
+	for _, name := range sortedPaths(dirty) {
 		if !o.scoped(name) {
 			continue
 		}
-		searchOne(name, t)
+		searchOne(name, dirty[name])
 		if ctx.Err() != nil {
 			return
 		}
@@ -347,7 +357,9 @@ func searchProject(ctx context.Context, root, query string, dirty map[string]*tr
 		}
 		folder = filepath.Join(root, o.Folder)
 	}
-	args := []string{"--no-config", "--null", "--line-buffered", "-H", "-b", "-o", "-F", "--max-filesize", "8M"}
+	// Sorting keeps the order the same each time. It also decides which files
+	// fit within maxResults, so the rows can't just be sorted on arrival.
+	args := []string{"--no-config", "--sort=path", "--null", "--line-buffered", "-H", "-b", "-o", "-F", "--max-filesize", "8M"}
 	if o.IgnoreCase {
 		args = append(args, "-i")
 	}

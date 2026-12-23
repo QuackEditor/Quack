@@ -253,11 +253,11 @@ def search(q):
 
     for folder, dirs, names, fd in os.fwalk("."):
         path = folder[2:]
-        dirs[:] = [d for d in dirs if not d.startswith(".") and d != "node_modules" and valid_name(d)]
+        dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d != "node_modules" and valid_name(d))
         if scope and path != scope and not path.startswith(scope + "/"):
             dirs[:] = [d for d in dirs if (scope + "/").startswith(os.path.join(path, d) + "/")]
             continue
-        for base in names:
+        for base in sorted(names):
             if base.startswith(".") or not valid_name(base):
                 continue
             name = os.path.join(folder, base)[2:]

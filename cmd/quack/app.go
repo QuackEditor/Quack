@@ -706,17 +706,10 @@ func (a *app) drain() {
 				a.searchInfo = v.problem
 				continue
 			}
-			n := len(a.results)
-			if n == 0 {
+			if len(a.results) == 0 {
 				a.showCurrentResults()
 			}
-			if !a.quick && (n == 0 || a.results[n-1].path != v.path) {
-				a.results = append(a.results, result{group: true, path: v.path})
-			}
-			if a.resultSelect < 0 {
-				a.resultSelect = len(a.results)
-			}
-			a.results = append(a.results, v)
+			a.addResult(v)
 		default:
 			return
 		}

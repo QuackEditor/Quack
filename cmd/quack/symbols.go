@@ -38,7 +38,7 @@ func symbolRules(kind syntaxKind) []*regexp.Regexp {
 	case markdown:
 		patterns = []string{"#{1,6}\\s+(.+)"}
 	default:
-		patterns = []string{"(?:(?:public|private|protected|static|abstract|export|async|final|open|local|internal|inline|virtual|override)\\s+)*(?:class|interface|struct|trait|enum|type|module|def|sub|fn|func|fun|function|record|namespace)\\s+&?" + id,
+		patterns = []string{"(?:(?:public|private|protected|static|abstract|export|async|final|open|local|internal|inline|virtual|override|annotation)\\s+)*(?:class|@?interface|struct|trait|enum|type|module|def|sub|fn|func|fun|function|record|namespace)\\s+&?" + id,
 			"(?:[\\w:*<>\\[\\]]+\\s+)+" + id + "\\s*\\([^;]*\\)\\s*(?:const\\s*)?(?:\\{|$)", id + "\\s*\\(\\)\\s*\\{"}
 	}
 	rules := make([]*regexp.Regexp, len(patterns))

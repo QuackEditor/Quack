@@ -125,6 +125,9 @@ func (a *app) key(e event) {
 		}
 		return
 	}
+	if a.downloadKey(e) {
+		return
+	}
 	if a.macros.recording != nil {
 		defer a.captureMacro()()
 	}

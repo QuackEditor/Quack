@@ -547,7 +547,9 @@ func (a *app) shortcutAction(e event) {
 				a.checkDisk()
 				a.rebuild()
 				a.scheduleSearch()
-				a.retryDownload()
+				if t := a.current(); t != nil {
+					a.wantDownload(t, true)
+				}
 			}
 			return
 		case "Tab":

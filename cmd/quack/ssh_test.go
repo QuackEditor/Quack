@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -92,7 +93,7 @@ func TestSSHProject(t *testing.T) {
 		t.Fatal(a.entries)
 	}
 	for _, path := range []string{"link/alpha.go", "../alpha.go", "/alpha.go", ".git/config"} {
-		if d, err := s.remote.load(path, false, 0); err == nil {
+		if d, err := s.remote.load(path, false); err == nil {
 			d.close()
 			t.Fatal("opened unsafe path", path)
 		}
@@ -226,7 +227,7 @@ func TestSSHInterruptedSave(t *testing.T) {
 	if len(entries) != 1 {
 		t.Fatal("abandoned temporary file", entries)
 	}
-	d, err := s.remote.load("safe", false, 0)
+	d, err := s.remote.load("safe", false)
 	must(t, err)
 	defer d.close()
 	if contents(d.root) != "original" {
@@ -270,7 +271,7 @@ func TestSSHSaveWithoutAttributes(t *testing.T) {
 	patchHelper(t, "import errno, os\ndef listxattr(*_): raise OSError(errno.ENOTSUP, 'xattr')\nos.listxattr = listxattr\n")
 	path := filepath.Join(root, "file")
 	must(t, os.WriteFile(path, []byte("hello"), 0640))
-	d, err := sshOpen(t, raw).remote.load("file", false, 0)
+	d, err := sshOpen(t, raw).remote.load("file", false)
 	must(t, err)
 	defer d.close()
 	d.typeText("1", false)
@@ -351,7 +352,7 @@ func TestSSHSaveAfterLostConnection(t *testing.T) {
 	path := filepath.Join(root, "file")
 	must(t, os.WriteFile(path, []byte("old"), 0600))
 	s := sshOpen(t, raw)
-	d, err := s.remote.load("file", false, 0)
+	d, err := s.remote.load("file", false)
 	must(t, err)
 	defer d.close()
 	d.typeText("1", false)
@@ -443,85 +444,247 @@ func TestSSHEndlessReply(t *testing.T) {
 	}
 }
 
-func TestSSHLargeDownload(t *testing.T) {
+func waitForDownload(t *testing.T, a *app) {
+	t.Helper()
+	if !a.downloading() || a.dialog != "" {
+		t.Fatal("download did not start", a.dialog, a.notice)
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for a.downloading() {
+		if time.Now().After(deadline) {
+			t.Fatal("download timed out")
+		}
+		time.Sleep(time.Millisecond)
+		a.pollDownloads()
+	}
+}
+
+func largeFixture(t *testing.T) (string, *app) {
+	t.Helper()
 	root, raw := sshFixture(t)
+	t.Setenv("TMPDIR", t.TempDir())
 	old := askDownloadSize
 	askDownloadSize = 8
 	t.Cleanup(func() { askDownloadSize = old })
-	path := filepath.Join(root, "big")
-	must(t, os.WriteFile(path, []byte("0123456789"), 0600))
+	must(t, os.WriteFile(filepath.Join(root, "big"), []byte("0123456789"), 0600))
 	must(t, os.WriteFile(filepath.Join(root, "small"), []byte("12345678"), 0600))
-	s := sshOpen(t, raw)
 	a := scrollApp()
-	a.session, a.w, a.h = s, 900, 500
-	asked := func(size int64) {
-		t.Helper()
-		if a.dialog != "download" || a.download == nil || a.download.size != size || a.closeFocus != closeCancel {
-			t.Fatal("expected a confirmation", a.dialog, a.download, a.notice)
-		}
-	}
+	a.session, a.w, a.h = sshOpen(t, raw), 900, 500
+	return filepath.Join(root, "big"), a
+}
 
+func wantDownloadDialog(t *testing.T, a *app, size int64) {
+	t.Helper()
+	if a.downloading() || a.dialog != "download" || a.download == nil || a.download.size != size || a.closeFocus != closeCancel {
+		t.Fatal("expected a confirmation", a.dialog, a.download, a.notice)
+	}
+}
+
+func TestSSHLargeDownload(t *testing.T) {
+	path, a := largeFixture(t)
 	a.open("small")
 	if a.dialog != "" || a.doc() == nil {
 		t.Fatal("asked about a small file", a.notice)
 	}
-	conn := s.remote.conn
+	conn := a.remote.conn
 	a.open("big")
-	asked(10)
+	wantDownloadDialog(t, a, 10)
 	a.key(event{key: "Escape"})
 	if a.dialog != "" || a.activeName() != "small" || len(a.Tabs) != 1 {
 		t.Fatal("cancel opened the file")
 	}
 	a.open("big")
-	asked(10)
+	wantDownloadDialog(t, a, 10)
 	a.key(event{key: "Tab"})
 	a.key(event{key: "Return"})
-	if a.dialog != "" || a.activeName() != "big" || contents(a.doc().root) != "0123456789" {
-		t.Fatal("download failed", a.notice)
+	if a.activeName() != "big" || a.doc() != nil {
+		t.Fatal("expected a tab waiting for its contents")
 	}
-	if s.remote.conn != conn {
+	waitForDownload(t, a)
+	if contents(a.doc().root) != "0123456789" || a.current().problem != "" {
+		t.Fatal("download failed", a.current().problem)
+	}
+	if a.remote.conn != conn {
 		t.Fatal("asking dropped the connection")
 	}
 
 	// A little growth is fine. A much larger file asks again, but only after
-	// an explicit refresh, and keeps the open contents until then.
+	// an explicit refresh, and keeps the open contents and draft until then.
+	a.typed("\r") // the text event of the Return key that closed the dialog
+	a.typed("draft ")
+	if contents(a.doc().root) != "draft 0123456789" {
+		t.Fatal("could not type", contents(a.doc().root))
+	}
 	must(t, os.WriteFile(path, []byte("0123456789abc"), 0600))
 	a.checkDisk()
-	if contents(a.doc().root) != "0123456789abc" {
-		t.Fatal("did not reload", a.notice)
+	if a.doc() == nil {
+		t.Fatal("closed the old version while downloading")
+	}
+	waitForDownload(t, a)
+	if d := a.doc(); contents(d.root) != "draft 0123456789abc" || len(d.conflict) != 0 {
+		t.Fatalf("lost the draft: %q %+v", contents(d.root), d.conflict)
 	}
 	must(t, os.WriteFile(path, bytes.Repeat([]byte("x"), 30), 0600))
 	a.checkDisk()
-	if a.dialog != "" || contents(a.doc().root) != "0123456789abc" {
+	if a.dialog != "" || a.downloading() || a.doc() == nil {
 		t.Fatal("focus should not ask or download")
 	}
 	a.key(event{ctrl: true, key: "R"})
-	asked(30)
+	wantDownloadDialog(t, a, 30)
 	clickPart(a, closeSave)
-	if a.dialog != "" || a.doc().root.len() != 30 || a.current().problem != "" {
-		t.Fatal("refresh failed", a.notice)
+	waitForDownload(t, a)
+	if a.doc().disk.Size() != 30 {
+		t.Fatal("refresh failed", a.current().problem)
 	}
 
 	// Consent survives a restart. Without it, the restored tab asks.
-	must(t, s.persist())
 	for _, accepted := range []int64{30, 0} {
 		tab := a.current()
 		tab.doc.close()
 		tab.doc, tab.Accepted = nil, accepted
 		a.loadProject("")
-		if accepted > 0 {
-			if a.dialog != "" || a.doc() == nil {
-				t.Fatal("asked twice", a.notice)
+		if accepted == 0 {
+			wantDownloadDialog(t, a, 30)
+			if a.focus != "dialog" {
+				t.Fatal("lost dialog focus")
 			}
-			continue
+			a.dialogAction(closeSave)
 		}
-		asked(30)
-		if a.focus != "dialog" {
-			t.Fatal("lost dialog focus")
+		waitForDownload(t, a)
+		if a.doc() == nil {
+			t.Fatal("restored tab did not load", a.current().problem)
 		}
 	}
+}
+
+// A server that stops sending must not hold up the window or other files.
+func TestSSHCancelDownload(t *testing.T) {
+	gate := filepath.Join(t.TempDir(), "stall")
+	must(t, os.WriteFile(gate, nil, 0600))
+	t.Setenv("QUACK_TEST_GATE", gate)
+	old := sshHelper
+	t.Cleanup(func() { sshHelper = old })
+	send := `transfer(f, dst, before["Size"])`
+	stall := `(dst.write(f.read(4)), dst.flush(), [__import__("time").sleep(0.01) for _ in iter(lambda: os.path.exists(os.environ["QUACK_TEST_GATE"]), False)], transfer(f, dst, before["Size"] - 4))`
+	if strings.Count(sshHelper, send) != 1 {
+		t.Fatal("helper changed")
+	}
+	sshHelper = strings.Replace(sshHelper, send, "("+send+") if before['Size'] <= 8 else "+stall, 1)
+	_, a := largeFixture(t)
+	start := func() *download {
+		t.Helper()
+		a.open("big")
+		wantDownloadDialog(t, a, 10)
+		a.dialogAction(closeSave)
+		d := a.current().download
+		if d == nil {
+			t.Fatal("not downloading")
+		}
+		for i := 0; d.got.Load() < 4; i++ {
+			if i > 5000 {
+				t.Fatal("no progress")
+			}
+			time.Sleep(time.Millisecond)
+		}
+		return d
+	}
+	gone := func() {
+		t.Helper()
+		for i := 0; ; i++ {
+			left, err := filepath.Glob(filepath.Join(os.Getenv("TMPDIR"), "quack-ssh-*"))
+			must(t, err)
+			if len(left) == 0 {
+				return
+			}
+			if i > 5000 {
+				t.Fatal("left a partial download", left)
+			}
+			time.Sleep(time.Millisecond)
+		}
+	}
+
+	d := start()
+	if s := d.progress(); !strings.Contains(s, "4 B of 10 B") {
+		t.Fatal(s)
+	}
+	// Other files still open, and the download keeps going behind them.
+	a.open("small")
+	if a.doc() == nil || !a.downloading() {
+		t.Fatal("stalled download blocked another file", a.notice)
+	}
+	a.key(event{key: "Escape"})
+	if !a.downloading() {
+		t.Fatal("Escape stopped a download in another tab")
+	}
+	a.open("big")
+	a.key(event{key: "Escape"})
+	if a.downloading() || a.current().Accepted != 0 || !strings.Contains(a.current().problem, "cancelled") {
+		t.Fatal("Escape did not cancel", a.current().problem)
+	}
+	gone()
+
+	// Refresh asks again. Closing the tab stops the new download.
+	a.key(event{ctrl: true, key: "R"})
+	wantDownloadDialog(t, a, 10)
 	a.dialogAction(closeSave)
-	if a.doc() == nil || a.doc().root.len() != 30 {
-		t.Fatal("restored tab did not load", a.notice)
+	if !a.downloading() {
+		t.Fatal("did not restart")
+	}
+	a.removeTab(a.Active, false)
+	if a.downloading() || len(a.Tabs) != 1 {
+		t.Fatal("closing the tab kept downloading")
+	}
+	gone()
+
+	// Released, the same file finishes in the background without taking over.
+	start()
+	a.open("small")
+	must(t, os.Remove(gate))
+	waitForDownload(t, a)
+	if a.activeName() != "small" {
+		t.Fatal("finished download changed tabs")
+	}
+	a.open("big")
+	if a.doc() == nil || contents(a.doc().root) != "0123456789" {
+		t.Fatal("missing contents", a.notice)
+	}
+
+	// Closing the project ends a stalled download too.
+	a.removeTab(a.Active, true)
+	must(t, os.WriteFile(gate, nil, 0600))
+	start()
+	before := time.Now()
+	a.session.close()
+	a.session.lock = nil
+	if time.Since(before) > 8*time.Second {
+		t.Fatal("slow close")
+	}
+	gone()
+}
+
+// The announced size is a promise. Never store more, however much arrives.
+func TestSSHDownloadOversend(t *testing.T) {
+	_, a := largeFixture(t)
+	patchHelper(t, `import sys
+sys.stdout.buffer.write(b'{"Size":10}\n')
+while True: sys.stdout.buffer.write(b'x' * 65536)
+`)
+	var got atomic.Int64
+	f, err := a.remote.fetch(context.Background(), "big", 100, &got)
+	if f != nil || !errors.Is(err, errSSHTooMuch) || got.Load() != 10 {
+		t.Fatal(f, err, got.Load())
+	}
+	// The same server on the connection used for small files.
+	r, err := parseSSH(a.remote.url)
+	must(t, err)
+	t.Cleanup(r.close)
+	askDownloadSize = 100
+	if d, err := r.load("big", false); d != nil || !errors.Is(err, errSSHTooMuch) || r.conn != nil {
+		t.Fatal(d, err, r.conn)
+	}
+	left, err := filepath.Glob(filepath.Join(os.Getenv("TMPDIR"), "quack-ssh-*"))
+	must(t, err)
+	if len(left) != 0 {
+		t.Fatal("left a partial download", left)
 	}
 }

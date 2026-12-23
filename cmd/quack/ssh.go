@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math"
 	"net/url"
 	"os"
 	"os/exec"
@@ -19,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 )
@@ -418,27 +418,95 @@ func (n largeDownload) Error() string {
 	return "Large remote file · " + fileSize(int(n)) + " · refresh to download"
 }
 
-// Accepted is the size the user last agreed to, or zero. Leave room for the
-// file to grow, so that a busy log does not ask every time.
-func (r *sshProject) load(name string, binary bool, accepted int64) (*document, error) {
+// Contents received from the server, not opened yet.
+type sshDownload struct {
+	path  string
+	reply sshReply
+}
+
+// Small files load on the UI thread. Anything larger goes through fetch.
+func (r *sshProject) load(name string, binary bool) (*document, error) {
 	f, err := os.CreateTemp("", "quack-ssh-*")
 	if err != nil {
 		return nil, err
 	}
-	defer os.Remove(f.Name())
-	v, err := r.call(sshRequest{Op: "read", Name: filepath.ToSlash(name), Limit: min(accepted, math.MaxInt64-askDownloadSize) + askDownloadSize}, f, nil)
+	v, err := r.call(sshRequest{Op: "read", Name: filepath.ToSlash(name), Limit: askDownloadSize}, f, nil)
 	if e := f.Close(); err == nil {
 		err = e
 	}
 	if err != nil {
+		os.Remove(f.Name())
 		return nil, err
 	}
-	d, err := loadNamedDocument(f.Name(), name, binary)
+	return r.loadDownload(&sshDownload{f.Name(), v}, name, binary)
+}
+
+func (r *sshProject) loadDownload(f *sshDownload, name string, binary bool) (*document, error) {
+	defer os.Remove(f.path)
+	d, err := loadNamedDocument(f.path, name, binary)
 	if err != nil {
 		return nil, err
 	}
-	d.disk = r.file(name, v)
+	d.disk = r.file(name, f.reply)
 	return d, nil
+}
+
+// Download on a cancellable connection of its own, so neither a slow transfer
+// nor a server that stops sending can hold up other files.
+func (r *sshProject) fetch(ctx context.Context, name string, limit int64, got *atomic.Int64) (_ *sshDownload, err error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	c, err := r.connect(ctx, false)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { cancel(); c.close() }()
+	f, err := os.CreateTemp("", "quack-ssh-*")
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		if e := f.Close(); err == nil {
+			err = e
+		}
+		if err != nil {
+			os.Remove(f.Name())
+		}
+	}()
+	if err = json.NewEncoder(c.in).Encode(sshRequest{Op: "read", Root: r.root, Name: filepath.ToSlash(name), Limit: limit}); err != nil {
+		return nil, err
+	}
+	c.in.Close()
+	v, err := c.reply()
+	if err != nil {
+		return nil, fmt.Errorf("Download failed: %w", err)
+	}
+	if err = v.problem(); err != nil {
+		return nil, err
+	}
+	if v.Size < 0 {
+		return nil, os.ErrInvalid
+	}
+	if v.Size > limit {
+		return nil, largeDownload(v.Size)
+	}
+	if _, err = io.CopyN(io.MultiWriter(f, byteCounter{got}), c.out, v.Size); err == nil {
+		v, err = c.reply()
+	}
+	if err != nil {
+		return nil, fmt.Errorf("Download failed: %w", err)
+	}
+	if err = v.problem(); err != nil {
+		return nil, err
+	}
+	return &sshDownload{f.Name(), v}, nil
+}
+
+type byteCounter struct{ n *atomic.Int64 }
+
+func (c byteCounter) Write(p []byte) (int, error) {
+	c.n.Add(int64(len(p)))
+	return len(p), nil
 }
 
 func (f *sshFile) save(d *document) error {

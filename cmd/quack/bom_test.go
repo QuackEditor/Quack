@@ -108,7 +108,7 @@ func TestSSHBOM(t *testing.T) {
 	path := filepath.Join(dir, "x.csv")
 	must(t, os.WriteFile(path, []byte("\ufeffid,name\n"), 0600))
 	s := sshOpen(t, raw)
-	d, err := s.remote.load("x.csv", false, 0)
+	d, err := s.remote.load("x.csv", false)
 	must(t, err)
 	defer d.close()
 	d.typeText("new_", false)

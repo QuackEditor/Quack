@@ -243,7 +243,9 @@ type tab struct {
 	doc              *document
 	problem          string
 	missing          bool
-	large            int64 // size of a download waiting for the user's consent
+	large            int64 // size of a remote file too large to load directly
+	download         *download
+	fetched          *sshDownload // finished, ready for load
 	logged           *tree
 }
 
@@ -313,12 +315,18 @@ func (t *tab) loadFrom(root string, remote *sshProject) error {
 	if !filepath.IsLocal(t.Name) {
 		return errors.New("invalid session path")
 	}
+	if t.download != nil {
+		return errors.New("Still downloading")
+	}
 	// Overwriting the last nonprintable byte must not turn a binary
 	// session (or its pending byte edits) into a text document.
 	var d *document
 	var e error
-	if remote != nil {
-		d, e = remote.load(t.Name, t.Binary, t.Accepted)
+	if f := t.fetched; f != nil {
+		t.fetched = nil
+		d, e = remote.loadDownload(f, t.Name, t.Binary)
+	} else if remote != nil {
+		d, e = remote.load(t.Name, t.Binary)
 	} else {
 		d, e = loadDocument(filepath.Join(root, t.Name), t.Binary)
 	}
@@ -512,6 +520,15 @@ func (s *session) close() {
 		<-s.writing
 	}
 	for _, t := range s.Tabs {
+		if t.download != nil {
+			t.download.cancel()
+		}
+	}
+	for _, t := range s.Tabs {
+		if t.download != nil {
+			t.download.discard()
+			t.download = nil
+		}
 		if t.doc != nil {
 			t.doc.close()
 		}

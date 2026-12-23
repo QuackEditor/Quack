@@ -257,10 +257,6 @@ func (a *app) insertTabs(tabs ...*tab) int {
 }
 
 func (a *app) openMode(name string, preview bool) {
-	a.openAccepted(name, preview, 0)
-}
-
-func (a *app) openAccepted(name string, preview bool, accepted int64) {
 	if a.moving != nil && (withinEntry(name, a.moving.next) || withinEntry(name, a.moving.old)) {
 		a.message(waitForRename)
 		return
@@ -280,11 +276,11 @@ func (a *app) openAccepted(name string, preview bool, accepted int64) {
 		}
 	}
 	// Tabs and navigation outlive the Git status output a path may slice.
-	t := &tab{Name: strings.Clone(name), Preview: preview, Accepted: accepted}
+	t := &tab{Name: strings.Clone(name), Preview: preview}
 	a.opened = time.Now()
 	if e := a.loadTab(t); e != nil {
 		if t.large > 0 {
-			a.askDownload(t.Name, t.large, preview)
+			a.askDownload(t.Name, t.large)
 		} else if t.missing {
 			a.notify(iconWarning, name+" · "+missingFileTitle)
 		} else {
@@ -295,6 +291,7 @@ func (a *app) openAccepted(name string, preview bool, accepted int64) {
 	}
 	// Load first so an unreadable file never displaces a working preview.
 	if slot < len(a.Tabs) {
+		a.Tabs[slot].stopDownload()
 		if d := a.Tabs[slot].doc; d != nil {
 			d.close()
 		}
@@ -395,11 +392,11 @@ func (a *app) showTab(i int) {
 	a.indexGoTypes(false)
 	if t.missing {
 		a.message(missingFileTitle)
-	} else if t.large > 0 && a.trash == nil {
-		a.askDownload(t.Name, t.large, t.Preview)
-	} else if err != nil {
+	} else if t.large > 0 {
+		a.wantDownload(t, t.doc == nil)
+	} else if err != nil && t.download == nil {
 		a.notify(iconWarning, err.Error())
-	} else if len(t.doc.conflict) > 0 {
+	} else if t.doc != nil && len(t.doc.conflict) > 0 {
 		a.notify(iconWarning, "Unresolved edits · Ctrl+Shift+R to review")
 	}
 	a.paint = true
@@ -420,6 +417,7 @@ func (a *app) removeTab(i int, discard bool) {
 		return
 	}
 	a.nav.closed.push(a.Tabs[i].location())
+	a.Tabs[i].stopDownload()
 	if d := a.Tabs[i].doc; d != nil {
 		d.close()
 	}
@@ -484,7 +482,7 @@ func (a *app) checkDisk() {
 }
 
 func (a *app) checkTab(t *tab, refresh bool, stat func(string) (os.FileInfo, error)) {
-	if a.busy(t) || a.moving != nil && withinEntry(t.Name, a.moving.old) {
+	if a.busy(t) || t.download != nil || a.moving != nil && withinEntry(t.Name, a.moving.old) {
 		return
 	}
 	old := t.doc
@@ -498,6 +496,15 @@ func (a *app) checkTab(t *tab, refresh bool, stat func(string) (os.FileInfo, err
 	if err != nil || sameFile(old.disk, info) {
 		return
 	}
+	a.reloadTab(t)
+	if t == a.current() {
+		a.wantDownload(t, false)
+	}
+}
+
+// Replace an open document with its new version, keeping edits.
+func (a *app) reloadTab(t *tab) {
+	old := t.doc
 	if t == a.current() && a.review == nil && a.inspection() == nil {
 		a.closeRevision()
 		a.closeHunk()
@@ -924,6 +931,7 @@ func (a *app) tick() {
 		a.buttonHintAt = time.Time{}
 		a.paint = true
 	}
+	a.pollDownloads()
 	a.pollGitJob()
 	a.pollGit(now)
 	a.pollSync(now)
@@ -1044,7 +1052,7 @@ func (a *app) wait() int {
 	if a.avatars.pending > 0 || a.syncUI.busy != nil || a.blame.pending != nil || !a.blame.due.IsZero() || a.revision.busy() || a.history.busy() || a.gitJob != nil || a.review != nil && a.review.loading != nil || a.git.result != nil || a.changes.result != nil || !a.changes.due.IsZero() || !a.minimap.due.IsZero() {
 		return 32
 	}
-	if !a.checkpoint.IsZero() || a.notice != "" {
+	if !a.checkpoint.IsZero() || a.notice != "" || a.downloading() {
 		return 80
 	}
 	// Keep checking asynchronous completions that don't post SDL events.

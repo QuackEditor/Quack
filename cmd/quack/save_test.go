@@ -151,7 +151,7 @@ func TestSSHHardLinkSave(t *testing.T) {
 	must(t, os.WriteFile(path, []byte("original"), 0750))
 	must(t, os.Link(path, alias))
 	s := sshOpen(t, url)
-	d, err := s.remote.load("main", false, 0)
+	d, err := s.remote.load("main", false)
 	must(t, err)
 	defer d.close()
 	d.set(cursor{0, 8})

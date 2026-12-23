@@ -491,7 +491,9 @@ func (a *app) drawNotice() {
 		s, id = "Copying…", iconClock
 	}
 	if t != nil && s == "" {
-		if t.problem != "" && !t.missing {
+		if t.download != nil {
+			s, id = t.download.progress(), iconClock
+		} else if t.problem != "" && !t.missing {
 			s, id = t.problem, iconWarning
 		} else if t.doc != nil && len(t.doc.conflict) > 0 {
 			s, id = "Unresolved edits   Ctrl+Shift+R", iconWarning
@@ -524,7 +526,7 @@ func (a *app) drawNotice() {
 	}
 	// If there is no document to draw, show its load error in the
 	// empty editor instead of duplicating it in a corner notification.
-	center := t != nil && t.doc == nil && s == t.problem
+	center := t != nil && t.doc == nil && (s == t.problem || t.download != nil && a.notice == "")
 	space := a.w
 	if center {
 		space -= a.Width

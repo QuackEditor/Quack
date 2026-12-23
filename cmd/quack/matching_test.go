@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -183,6 +184,23 @@ func TestSearchShortcutTextEvents(t *testing.T) {
 		a.typed("w")
 		if a.field.text != "userw" {
 			t.Fatal(mode, a.field.text)
+		}
+	}
+}
+
+func TestRemoteResultLength(t *testing.T) {
+	root := tiny("hello world hello")
+	for _, o := range []matchOptions{{}, {IgnoreCase: true}, {WholeWord: true}} {
+		m := o.compile("world")
+		for _, n := range []int{0, 5} {
+			if c := (result{pos: 6, length: n}).selection("world"); !m.matches(root, c) {
+				t.Error("lost a real match", o, c)
+			}
+		}
+		for _, n := range []int{1000, math.MaxInt, -20} {
+			if c := (result{pos: 6, length: n}).selection("world"); m.matches(root, c) {
+				t.Error("matched outside the file", o, c)
+			}
 		}
 	}
 }

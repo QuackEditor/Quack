@@ -79,7 +79,8 @@ func (m matcher) next(b []byte, from int) (int, int) {
 	return -1, -1
 }
 func (m matcher) matches(t *tree, c cursor) bool {
-	if c.empty() || c.hi() > t.len() || c.hi()-c.lo() > m.span() {
+	// Offsets of remote results come from the server. Don't trust them.
+	if c.empty() || c.lo() < 0 || c.hi() > t.len() || c.hi()-c.lo() > m.span() {
 		return false
 	}
 	start := max(0, c.lo()-utf8.UTFMax)

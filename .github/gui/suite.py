@@ -137,9 +137,19 @@ def welcome_visible(frame):
             visible_text(frame, (w//2, y-74, w//2+240, y+20), 250))
 
 
+def sidebar_width(w):
+    # The default share and limits from cmd/quack/ui.go at QUACK_SCALE=1.
+    return min(max(150, round(w*260/1190)), max(150, w-300))
+
+
+def text_left(w):
+    # First column for the fixture's three-digit gutter.
+    return sidebar_width(w) + 54
+
+
 def test_mac_focus(d, rec, name, peer=None):
     # Keep the caret on the first line for both keyboard and mouse activation.
-    d.click(314, 58)
+    d.click(text_left(d.w), 58)
     time.sleep(.4)
     baseline = None
     counts = [0, 0, 0]
@@ -210,7 +220,14 @@ def record_mac_drag(d, rec, edge, region):
 
 def test_mac_redraw(d, rec, opened):
     test_mac_focus(d, rec, "02")
-    region = (310, 100, 630, 340)
+    # The sidebar keeps its share of the window. Hold it at its minimum
+    # width so that the text stays in place while the window shrinks.
+    side = sidebar_width(d.w)
+    d.drag(side, 400, 140-side, 0)
+    opened = rec.snapshot(d, "02-narrow-sidebar", .5, retry=True,
+                          expect=lambda f: changed(opened, f, (150, 100, side, 340), 300),
+                          reason="dragging the divider did not narrow the sidebar")
+    region = (200, 100, 520, 340)
     before = d.bounds
     stretched = []
 
@@ -231,6 +248,7 @@ def test_mac_redraw(d, rec, opened):
             d.send(f"resize {edge} end")
         wait_for(lambda: at_size(*opened.size), f"resize did not restore {before}")
     require(not stretched, f"distorted during resize at {stretched}")
+    d.drag(150, 400, side-150, 0)
 
 
 def test_duck(d, rec, edited, line, session, recent, other_project):
@@ -403,8 +421,9 @@ def test(driver, exe, root, rec, log):
         try:
             d.ready()
             w, h = d.w, d.h
-            code = (295, 45, w-110, h-90)
-            line = (310, 45, w-110, 82)
+            left = text_left(w)
+            code = (left-19, 45, w-110, h-90)
+            line = (left-4, 45, w-110, 82)
             screen = rec.snapshot
             # A mapped X11 window can precede the first GL swap on either launch.
             if driver is X11:
@@ -420,7 +439,7 @@ def test(driver, exe, root, rec, log):
 
                 def source_visible(frame):
                     return (changed(start, frame, code, 1500) and
-                            visible_text(frame, (310, 50, 700, 390), 1500))
+                            visible_text(frame, (left-4, 50, left+386, 390), 1500))
 
                 if x11:
                     wait_for(lambda: source_visible(d.capture()), "tree click did not reveal source text")
@@ -428,6 +447,9 @@ def test(driver, exe, root, rec, log):
                 require(source_visible(opened), "tree click did not reveal source text")
                 if driver is Mac:
                     test_mac_redraw(d, rec, opened)
+                    screen(d, "02-restored-sidebar", .5, retry=True,
+                           expect=lambda f: not changed(opened, f, code, 500),
+                           reason="dragging the divider back did not restore the sidebar")
                 if x11:
                     d.key("ctrl+a")
                     d.key("ctrl+c")
@@ -477,7 +499,7 @@ def test(driver, exe, root, rec, log):
                 beta = screen(d, "06-second-tab", expect=lambda f: changed(f, reopened, code, 1500),
                               reason="second tab did not open")
                 if mac:
-                    d.click(314, 21)  # tab under the transparent title bar
+                    d.click(left, 21)  # tab under the transparent title bar
                 else:
                     d.key("ctrl+Tab")
                 first = screen(d, "07-switch-tab", reason="tab switch failed",
@@ -527,8 +549,7 @@ def test(driver, exe, root, rec, log):
                 d.key("Escape")
                 theme = screen(d, "13-monokai", reason="theme did not render",
                                expect=lambda f: f.getpixel((w-145,h//2)) != hit.getpixel((w-145,h//2)))
-                # First column at QUACK_SCALE=1 for the fixture's three-digit gutter.
-                d.click(314, 58)
+                d.click(left, 58)
                 d.type(draft)
                 edited = screen(d, "14-unsaved", 1 if os.getenv("QUACK_EMULATED") else .5,
                                 expect=lambda f: changed(f, theme, line),
@@ -541,7 +562,7 @@ def test(driver, exe, root, rec, log):
                     require(renamed.read_bytes() == other, "changing projects saved the draft to disk")
                     # Quit with a new edit that the earlier project switch
                     # could not have stored.
-                    d.click(314, 58)
+                    d.click(left, 58)
                     d.type("z")
                     draft = "z" + draft
                     edited = screen(d, "14m-before-close", 0, retry=True,
@@ -556,7 +577,7 @@ def test(driver, exe, root, rec, log):
                 screen(d, "16-saved")
                 # Kill only after a fresh automatic checkpoint. No clean
                 # shutdown path can supply the bytes checked on restart.
-                d.click(314, 58)
+                d.click(left, 58)
                 d.type(crash)
                 wait_for(lambda: checkpointed(session, renamed.name, crash),
                          "the running editor did not checkpoint the new edit")

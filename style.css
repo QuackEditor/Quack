@@ -280,14 +280,15 @@ body:has(dialog[open]) { overflow: hidden }
   right: 16px;
   width: 36px;
   height: 36px;
-  font: 26px/1 system-ui;
   border-radius: 50%;
   background: var(--wash);
 }
+.close svg { stroke-width: 2.4 }
 .close:hover { background: var(--line) }
 #tour {
   background: #000;
-  width: min(94vw, 154svh, 1440px);
+  /* Leave 54px above the video for the close button. */
+  width: min(94vw, 154svh, (100svh - 108px) * 16 / 9, 1440px);
   padding: 0;
   overflow: visible;
   border: 0;
@@ -320,10 +321,22 @@ dialog a { color: var(--blue); text-underline-offset: 3px }
 .picker { margin: 25px 0 14px; font-weight: 800 }
 select, .command { border: 1px solid var(--line); background: var(--water); border-radius: 12px }
 select { padding: 8px; min-width: 35% }
-.command { padding: 6px 6px 6px 12px; margin: 10px 0 }
+.command { position: relative; padding: 6px 6px 6px 12px; margin: 10px 0 }
 code { font: 500 15px ui-monospace, monospace; color: var(--text) }
-.command button { background: var(--wash); font-weight: 800; border-radius: 8px; padding: 6px 12px; font-size: 14px }
-.command button:hover { background: var(--line) }
+/* Concentric corners: 12px outside, less the 1px border and 6px gap. */
+.command button {
+  align-self: flex-start;
+  flex: none;
+  height: 33px;
+  padding: 0 8px;
+  border-radius: 5px;
+  color: var(--muted);
+  font-weight: 800;
+  font-size: 14px;
+}
+.command button:hover { background: var(--wash); color: var(--text) }
+.command svg { width: 17px; height: 17px }
+.command [role=status] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
 #install { width: min(548px, 94vw) }
 #install .command code { font-size: 14px; line-height: 1.45; overflow-wrap: anywhere }
 .builds { margin: 12px 0 18px }
@@ -346,12 +359,7 @@ code { font: 500 15px ui-monospace, monospace; color: var(--text) }
 #setup strong { font-weight: 850 }
 #setup .command { margin-bottom: 0 }
 #setup code { font-size: 14px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere }
-#unix-setup .command { position: relative }
-#unix-setup button { position: absolute; right: 6px; bottom: 6px }
 #unix-guide { display: inline-block; margin-top: 18px }
-@media (max-width: 375px) {
-  #darwin-setup .command { flex-direction: column; align-items: stretch; padding: 10px }
-}
 [hidden] { display: none !important }
 
 @media (max-width: 740px) {
@@ -383,9 +391,6 @@ code { font: 500 15px ui-monospace, monospace; color: var(--text) }
   .tagline { font-size: clamp(19px, 5.9vw, 26px) }
   .platforms { font-size: 15px }
   .logo { width: min(76vw, 280px) }
-}
-@media (max-height: 500px) {
-  #tour { width: min(88vw, 130svh) }
 }
 @media (prefers-reduced-motion: no-preference) {
   .actions button, .builds a, .logo img, .features svg { transition: transform .18s ease-out }

@@ -8,8 +8,8 @@
     <title>Quack - A tiny, lightning-fast code editor</title>
     <link rel="icon" href="assets/icons/quack/web/favicon.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" href="assets/icons/quack/web/apple-touch-icon.png">
-    <link rel="stylesheet" href="style.css?v=0.14.0-mise">
-    <script type="module" src="page.js?v=0.14.0-mise"></script>
+    <link rel="stylesheet" href="style.css?v=0.14.0-copy">
+    <script type="module" src="page.js?v=0.14.0-copy"></script>
   </head>
   <body>
     <main>
@@ -109,7 +109,7 @@
     <div id="feature" role="tooltip" hidden></div>
 
     <dialog id="tour" aria-label="Night Swim, a 72-second Quack tour">
-      <form method="dialog"><button class="close" aria-label="Close tour">×</button></form>
+      <form method="dialog"><button class="close" aria-label="Close tour"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></form>
       <video data-src="https://github.com/QuackEditor/Quack/releases/download/v0.10.0/quack-night-swim.mp4" data-poster="assets/tour.webp?v=night-swim" controls playsinline preload="none" aria-label="Night Swim — editing, themes, Git history and a three-pane merge in Quack"></video>
       <button id="play-tour" class="primary" aria-label="Play Night Swim" hidden>
         <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 4.8c0-1.2 1.3-2 2.4-1.4l12 7.2c1 .6 1 2.2 0 2.8l-12 7.2c-1.1.6-2.4-.2-2.4-1.4Z"/></svg>
@@ -117,7 +117,7 @@
     </dialog>
 
     <dialog id="install" aria-labelledby="install-title">
-      <form method="dialog"><button class="close" aria-label="Close downloads">×</button></form>
+      <form method="dialog"><button class="close" aria-label="Close downloads"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></form>
       <h2 id="install-title">Get Quack</h2>
       <label class="picker">Choose your system
         <select id="platform">
@@ -133,13 +133,15 @@
         <p>Install with <a href="https://superarch.org/orz">orz</a></p>
         <div class="command">
           <code id="orz-command">orz install quack</code>
-          <button aria-describedby="orz-command" aria-live="polite">Copy</button>
+          <button aria-describedby="orz-command">Copy</button>
+          <span role="status"></span>
         </div>
       </div>
       <p>Install with <a href="https://mise.jdx.dev/getting-started.html">mise</a><span id="mise-amd64"> (amd64 only)</span></p>
       <div class="command">
         <code id="mise-command"></code>
-        <button id="copy-mise" aria-describedby="mise-command" aria-live="polite">Copy</button>
+        <button id="copy-mise" aria-describedby="mise-command">Copy</button>
+        <span role="status"></span>
       </div>
       <p>Then run <code>quack .</code> in your project folder.</p>
       <h3>Or download <a id="release" href="https://github.com/QuackEditor/Quack/releases/tag/v0.14.0">Quack 0.14.0</a> · <a id="checksums" title="SHA-256 checksums">Checksums</a></h3>
@@ -152,7 +154,7 @@
     </dialog>
 
     <dialog id="setup" aria-labelledby="setup-title">
-      <form method="dialog"><button class="close" aria-label="Close installation instructions">×</button></form>
+      <form method="dialog"><button class="close" aria-label="Close installation instructions"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></form>
       <h2 id="setup-title"></h2>
       <div id="darwin-setup" hidden>
         <p>Quack is ad-hoc signed but not yet notarized by Apple. Without a Developer ID signature, Gatekeeper may require manual approval on first launch.</p>
@@ -166,7 +168,8 @@
         <p>This removes Quack’s quarantine flag. Use it only for downloads from <a href="https://github.com/QuackEditor/Quack/releases">official Quack releases</a>.</p>
         <div class="command">
           <code>xattr -dr com.apple.quarantine /Applications/Quack.app</code>
-          <button aria-live="polite">Copy</button>
+          <button>Copy</button>
+          <span role="status"></span>
         </div>
       </div>
       <div id="windows-setup" hidden>
@@ -186,7 +189,8 @@
         </ol>
         <div class="command">
           <code id="unpack"></code>
-          <button aria-live="polite">Copy</button>
+          <button>Copy</button>
+          <span role="status"></span>
         </div>
         <a id="unix-guide">Add Quack to your PATH and app menu ↗</a>
       </div>

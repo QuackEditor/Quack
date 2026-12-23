@@ -230,11 +230,11 @@ func (a *app) drawTab(b tabArea, hover bool) {
 			a.icon(iconDot, cx+7, tabMid+7, a.blue)
 		}
 	} else if hot {
-		a.icon(iconSmallClose, cx, tabMid, a.fg)
+		a.icon(iconTabClose, cx, tabMid, a.fg)
 	} else if t.dirty() {
 		a.icon(iconDot, cx, tabMid, a.blue)
 	} else if hover || selected {
-		a.icon(iconSmallClose, cx, tabMid, a.dim)
+		a.icon(iconTabClose, cx, tabMid, a.dim)
 	}
 	if title.inset == tabLabel {
 		a.fileIcon(b.x+19, tabMid, t.Name)

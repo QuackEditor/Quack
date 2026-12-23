@@ -18,6 +18,7 @@ const (
 	iconFile
 	iconDot
 	iconClose
+	iconTabClose
 	iconSmallClose
 	iconPin
 	iconCloseRight
@@ -147,6 +148,9 @@ func (p *painter) iconMask(id symbol) *image.Alpha {
 	case iconClose:
 		stroke(-4.5, -4.5, 4.5, 4.5)
 		stroke(-4.5, 4.5, 4.5, -4.5)
+	case iconTabClose:
+		stroke(-3.5, -3.5, 3.5, 3.5)
+		stroke(-3.5, 3.5, 3.5, -3.5)
 	case iconSmallClose:
 		stroke(-2.5, -2.5, 2.5, 2.5)
 		stroke(-2.5, 2.5, 2.5, -2.5)

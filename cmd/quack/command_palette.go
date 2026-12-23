@@ -12,10 +12,12 @@ type commandPalette struct {
 	choose       func(int)
 	field        input
 	hint         string
+	empty        string
 	profile      string
 	focus        string
 	all, matches []command
 	choiceIcons  map[string]symbol
+	choiceNotes  []string
 	gitNames     []string
 	selected     int
 	row          position
@@ -55,6 +57,9 @@ func (a *app) openCommands() {
 			}
 			p.all = append(p.all, c)
 		}
+	}
+	if a.remote == nil && a.git.branch != "" {
+		p.all = append(p.all, command{name: "Git: Checkout Branch…", id: checkoutBranch})
 	}
 	if a.prefs.EnableLSP {
 		p.all = append(p.all, command{name: "Disable LSP", id: toggleLSP})
@@ -384,6 +389,9 @@ func (a *app) drawCommands() {
 		if p.gitNames != nil {
 			message = "No matching files"
 		}
+		if p.empty != "" {
+			message = p.empty
+		}
 		a.text(l.list.x+12, l.list.y+21, message, a.dim)
 		return
 	}
@@ -410,7 +418,13 @@ func (a *app) drawCommands() {
 			a.icon(iconCheck, r.x+r.w-20, r.y+r.h/2, a.blue)
 			width -= 24
 		}
-		if key := profileShortcut(p.profile, c.shortcut()); key != "" {
+		if p.choiceNotes != nil {
+			index, _ := strconv.Atoi(c.key)
+			note := p.choiceNotes[index]
+			w := a.width(&a.small, note)
+			a.note(r.x+r.w-12-w, r.y+r.h/2+4, note, keyColor)
+			width -= w + 10
+		} else if key := profileShortcut(p.profile, c.shortcut()); key != "" {
 			w := a.keycap(r.x+r.w-10, r.y+r.h/2, key, keyColor)
 			width -= w + 10
 		}

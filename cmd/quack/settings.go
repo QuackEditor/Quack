@@ -8,6 +8,7 @@ const settingsScrollStep = 32
 
 const (
 	backToEditor setting = iota + 1
+	clearCaches
 	resetDefaults
 	fontFamily
 	sizeDown
@@ -41,6 +42,7 @@ const (
 	fetchMore
 	firstTheme
 	firstKeyboard setting = 50
+	firstAvatar   setting = 60
 	firstFont     setting = 100
 )
 
@@ -62,6 +64,8 @@ type settingsPage struct {
 	fontIndex      int
 	fontScroll     position
 	problem        string
+	cacheProblem   string
+	cachesCleared  bool
 }
 
 func (a *app) toggleSettings() {
@@ -136,6 +140,9 @@ func (a *app) changeSetting(id setting) {
 	case id == backToEditor:
 		a.toggleSettings()
 		return
+	case id == clearCaches:
+		a.clearCaches()
+		return
 	case id == resetDefaults:
 		p = defaults()
 	case id == fontFamily:
@@ -148,6 +155,8 @@ func (a *app) changeSetting(id setting) {
 		return
 	case id >= firstFont:
 		p.FontFile = s.fonts[id-firstFont].path
+	case id >= firstAvatar:
+		p.GitAvatars = avatarModes[id-firstAvatar]
 	case id >= firstKeyboard:
 		p.KeyboardMode = keyboardModes[id-firstKeyboard]
 	case id >= firstTheme:

@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"golang.org/x/image/font/basicfont"
 )
 
 func waitHistory(t *testing.T, a *app) {
@@ -127,6 +129,39 @@ func TestGitHistoryGraph(t *testing.T) {
 	if a.gitView == nil || a.history != nil {
 		t.Fatal("Git Changes did not replace history")
 	}
+}
+
+func TestGitHistoryDateOrder(t *testing.T) {
+	root, run := gitFixture(t)
+	commit := func(subject, date string) {
+		t.Setenv("GIT_COMMITTER_DATE", date+" +0000")
+		run("commit", "--allow-empty", "-qm", subject)
+	}
+	commit("update main base", "1700000000")
+	commit("update main tip", "1700000003")
+	run("switch", "--orphan", "gh-pages")
+	commit("update site base", "1700000001")
+	commit("update site tip", "1700000002")
+	run("switch", "test/main")
+
+	a := historyApp(t, root)
+	a.toggleHistory()
+	checkOrder := func() {
+		t.Helper()
+		waitHistory(t, a)
+		var got []string
+		for _, row := range a.history.rows {
+			got = append(got, row.subject)
+		}
+		want := []string{"update main tip", "update site tip", "update site base", "update main base"}
+		if !slices.Equal(got, want) {
+			t.Fatal(got)
+		}
+	}
+	checkOrder()
+	press(a, "F", ctrl)
+	a.typed("update")
+	checkOrder()
 }
 
 func TestGitHistoryPaging(t *testing.T) {
@@ -308,6 +343,297 @@ func TestGitHistoryStaleTip(t *testing.T) {
 	run("branch", "-f", "topic", "HEAD")
 	if err := r.run(context.Background(), root); !errors.Is(err, errCheckoutMoved) {
 		t.Fatal("stale tip", err)
+	}
+}
+
+func historyHintApp(c historyCommit, dpi scale) *app {
+	a := scrollApp()
+	a.h, a.focused = 560, true
+	a.git.branch, a.syncUI.snap.Root = "main", "/project"
+	a.history = &gitHistory{rows: []historyCommit{c}, query: &input{}}
+	a.buttonHint = c.id // the hover delay has elapsed
+	prepareStatusPainter(a)
+	a.scale, a.ui = dpi, a.small
+	for r, g := range a.small.glyphs {
+		g.dy = -10
+		a.small.glyphs[r] = g
+	}
+	a.avatarFace = a.small
+	a.avatarFace.Face = basicfont.Face7x13
+	a.disks[avatarSize/2] = box{w: dpi.px(avatarSize), h: dpi.px(avatarSize)}
+	for _, id := range []symbol{iconDuplicate, iconCheck, iconScrollUp, iconScrollDown} {
+		a.icons[id] = box{w: dpi.px(20), h: dpi.px(20)}
+	}
+	a.scrollCap = box{w: dpi.thumbWidth(), h: dpi.thumbWidth()}
+	// Preload the panel masks so the whole hint can be drawn without GL.
+	for _, r := range []int{6, 7} {
+		a.disks[r] = box{w: 2 * dpi.px(r), h: 2 * dpi.px(r)}
+	}
+	a.panelShadow = box{w: 256, h: 256}
+	a.lights = map[lightProfile]box{{dpi.px(6), dpi.px(56)}: {w: 128, h: dpi.px(56)}}
+	return a
+}
+
+func TestHistoryHintInteraction(t *testing.T) {
+	c := historyCommit{id: strings.Repeat("a", 40), subject: "Fix scrolling", author: "Test Author", email: "Test@example.org",
+		lane: 2, refs: []historyRef{{name: "main"}, {name: "other"}}}
+	a := historyHintApp(c, 1.25)
+	a.history.rows = append(a.history.rows, historyCommit{id: strings.Repeat("b", 40)})
+	y := a.sidebarList().origin() + 10
+	a.mouse(event{kind: evMouse, x: 100, y: y})
+	a.drawButtonHint()
+	h := a.commitHint
+	if h == nil || h.rows != 3 || h.text != "Fix scrolling\nTest Author <Test@example.org>\nmain, other  ·  "+c.id {
+		t.Fatal("expected a complete, selectable commit card")
+	}
+	if who := h.lines[1].avatar; who == nil || *who != (avatarAuthor{c.author, c.email}) || h.lines[1].indent <= avatarSize || a.avatars.ctx != nil {
+		t.Fatal("expected the local author avatar beside the text")
+	}
+	if h.lines[0].cells[0].color != a.fg || slices.ContainsFunc(h.lines[1].cells, func(c hoverCell) bool { return c.color != a.dim }) {
+		t.Fatal("the message should stand out above the muted name and email")
+	}
+	info := h.lines[2].cells
+	if info[0].color != a.purple || info[len("main, ")].color != a.purple || info[len(info)-1].color != a.purple {
+		t.Fatal("branch names and full ID should match the lane")
+	}
+	panel := h.panel
+	a.mouse(event{kind: evMouse, x: 140, y: y + 18})
+	a.mouse(event{kind: evMouse, x: a.Width + 2, y: y + 18})
+	a.tickCommitHint(time.Now().Add(time.Second))
+	b := h.copyButton()
+	x := b.x + b.w/2
+	for i, want := range []string{c.subject, c.email, c.id} {
+		cy := b.y + i*h.step + h.step/2
+		a.mouse(event{kind: evMouse, x: x, y: cy})
+		a.drawButtonHint()
+		if a.commitHint != h || !h.leave.IsZero() || h.panel != panel {
+			t.Fatal("card moved or disappeared while entering it")
+		}
+		a.mouse(event{kind: evDown, x: x, y: cy, button: 1})
+		if h.copyDown != i+1 || h.copyValue(h.copyDown) != want || a.drag != "" {
+			t.Fatalf("wrong copy target for %q", want)
+		}
+		a.mouse(event{kind: evUp, x: x, y: cy, button: 1})
+	}
+	left, top := panel.x+hoverPadX, b.y+h.step/2
+	a.mouse(event{kind: evDown, button: 1, x: b.x - 1, y: top + h.step})
+	a.mouse(event{kind: evMouse, x: left, y: top})
+	if got := h.text[h.selection.lo():h.selection.hi()]; got != "Fix scrolling\nTest Author <Test@example.org>" {
+		t.Fatal("reverse selection included visual padding or controls", got)
+	}
+	a.mouse(event{kind: evUp, button: 1, x: left, y: top})
+	if a.drag != "" || h.selection.empty() && h.copied != 1 {
+		t.Fatal("reverse selection should finish on the subject")
+	}
+	a.mouse(event{kind: evDown, button: 1, clicks: 2, x: left + 8, y: top})
+	a.mouse(event{kind: evUp, button: 1, x: left + 8, y: top})
+	// A successful double-click leaves the word visible briefly, too.
+	if got := h.text[h.selection.lo():h.selection.hi()]; got != "Fix" || a.doc().main() != point(0) {
+		t.Fatal("double click should select only the word in the tooltip", got)
+	}
+	a.key(event{key: "Escape"})
+	if a.commitHint != nil || a.history == nil || a.history.inspect != nil {
+		t.Fatal("Escape should only close the card")
+	}
+}
+
+func TestHistoryHintBranchSelection(t *testing.T) {
+	c := historyCommit{id: strings.Repeat("a", 40), subject: "Change", author: "Test", refs: []historyRef{{name: "main"}, {name: "other"}}}
+	a := historyHintApp(c, 1)
+	a.history.branch, a.history.head = "main", c.id
+	a.w = 570 // Wrap the hash onto its own row.
+	a.icons[iconCheck] = box{x: 1234, w: 20, h: 20}
+	a.mouse(event{kind: evMouse, x: 90, y: a.sidebarList().origin() + 10})
+	a.drawButtonHint()
+	h := a.commitHint
+	if h == nil || h.copyValue(3) != "" || h.copyValue(4) != c.id {
+		t.Fatal("expected a separate row for the branch badges")
+	}
+	s := a.hoverList(&h.hoverCard)
+	x, y := h.panel.x+hoverPadX, s.origin()+2*h.step+h.step/2
+	for i, ref := range c.refs {
+		tint := a.active.mix(a.blue, 35)
+		if i == 0 {
+			tint = a.active.mix(a.blue, 65)
+		}
+		w := a.width(&a.small, ref.name)
+		if !slices.ContainsFunc(a.list, func(q quad) bool {
+			return q.color == tint && int(q.x) == x+4 && int(q.y) == y-9 && int(q.w) == w && q.h == 18
+		}) {
+			t.Fatal("missing log-style badge", ref.name)
+		}
+		lo, _ := a.hoverHit(&h.hoverCard, x+4, y)
+		hi, _ := a.hoverHit(&h.hoverCard, x+4+w, y)
+		if got := h.text[lo:hi]; got != ref.name {
+			t.Fatal("branch padding shifted selection", got)
+		}
+		x += w + 8 + a.width(&a.small, ", ")
+	}
+	a.mouse(event{kind: evMouse, x: x, y: y})
+	h.selection = cursor{h.lines[2].start, h.lines[2].start + 4}
+	h.copiedText(hoverRow(s, y)+1, false)
+	a.list = nil
+	a.drawButtonHint()
+	if !h.selection.empty() || !slices.ContainsFunc(a.list, func(q quad) bool {
+		return q.u == 1234 && int(q.y+q.h/2) == y && q.color == a.green
+	}) {
+		t.Fatal("successful selection copy should replace the highlight with a check on its row")
+	}
+	if h.copyButtonAt(s, h.copyButton().x+2, y) != 0 {
+		t.Fatal("a temporary check should not create a button on a branch-only row")
+	}
+	a.tickCommitHint(h.copiedUntil)
+	if _, id := h.hoveredCopyButton(s, x, y); id != 0 {
+		t.Fatal("selection check did not expire")
+	}
+}
+
+func TestHistoryHintCopyButtonFollowsHover(t *testing.T) {
+	c := historyCommit{id: strings.Repeat("a", 40), subject: strings.Repeat("x", 100), author: "Test", email: "test@example.org"}
+	a := historyHintApp(c, 1)
+	a.icons[iconDuplicate] = box{x: 1234, w: 20, h: 20}
+	check := func(x, y, wantY int) {
+		t.Helper()
+		a.mouse(event{kind: evMouse, x: x, y: y})
+		a.list = nil
+		a.drawButtonHint()
+		gotY := -1
+		for _, q := range a.list {
+			if int(q.u) == a.icons[iconDuplicate].x {
+				if gotY != -1 {
+					t.Fatal("more than one copy button visible")
+				}
+				gotY = int(q.y + q.h/2)
+			}
+		}
+		if gotY != wantY {
+			t.Fatalf("pointer (%d, %d): copy icon center at %d, want %d", x, y, gotY, wantY)
+		}
+	}
+	check(100, a.sidebarList().origin()+10, -1)
+	h := a.commitHint
+	if h.rows != 4 {
+		t.Fatal("expected a two-line subject, author and hash")
+	}
+	b := h.copyButton()
+	s := a.hoverList(&h.hoverCard)
+	middle := b.y + h.step
+	for i := 0; i < h.rows; i++ {
+		y := b.y + i*h.step + h.step/2
+		want := y
+		if i < 2 {
+			want = middle
+		}
+		check(h.panel.x+hoverPadX, y, want)
+		check(b.x+b.w/2, y, want)
+	}
+	for y := b.y; y < b.y+2*h.step; y++ {
+		hit := h.copyButtonAt(s, b.x+b.w/2, y)
+		if (hit != 0) != (y >= middle-b.h/2 && y < middle+b.h/2) || hit != 0 && (hit != 1 || h.copyValue(hit) != c.subject) {
+			t.Fatalf("wrong hit area or copy target at %d", y)
+		}
+	}
+	check(b.x, h.panel.y+1, -1)
+	check(a.Width+2, b.y+h.step, -1)
+}
+
+func TestHistoryHintWordHighlight(t *testing.T) {
+	c := historyCommit{id: strings.Repeat("a", 40), subject: "Fix scrolling", author: "Test"}
+	a := historyHintApp(c, 1)
+	a.mouse(event{kind: evMouse, x: 100, y: a.sidebarList().origin() + 10})
+	a.drawButtonHint()
+	h := a.commitHint
+	left, top := h.panel.x+hoverPadX, h.panel.y+hoverPadY+h.step/2
+	a.mouse(event{kind: evMouse, x: left + 7, y: top})
+	h.selection = cursor{0, 3}
+	h.copiedText(1, true)
+	start := h.copiedUntil.Add(-time.Second)
+	a.paint = false
+	a.tickCommitHint(start.Add(49 * time.Millisecond))
+	if h.selection != (cursor{0, 3}) || a.paint {
+		t.Fatal("word should stay highlighted briefly after copying")
+	}
+	a.tickCommitHint(start.Add(50 * time.Millisecond))
+	if !h.selection.empty() || !a.paint || h.copied != 1 || h.copiedUntil.IsZero() {
+		t.Fatal("word highlight should clear while the checkmark stays")
+	}
+	h.selection = cursor{0, 3}
+	h.copiedText(1, true)
+	deadline := h.wordUntil
+	a.mouse(event{kind: evDown, x: left, y: top, button: 1})
+	a.mouse(event{kind: evMouse, x: left + 28, y: top})
+	a.tickCommitHint(deadline)
+	if h.selection != (cursor{0, 4}) || a.drag != "hoverSelect" {
+		t.Fatal("an old highlight timer cleared a new drag")
+	}
+}
+
+func TestHistoryHintWrapAndScroll(t *testing.T) {
+	c := historyCommit{id: strings.Repeat("b", 40), subject: strings.Repeat("word ", 160),
+		author: "Test", file: &fileVersion{path: "folder/older-name.txt"}}
+	a := historyHintApp(c, 1.5)
+	a.w, a.prefs.GitAvatars, a.prefs.ScrollSpeed = 560, avatarOff, 0
+	a.mouse(event{kind: evMouse, x: 100, y: a.sidebarList().origin() + 10})
+	a.drawButtonHint()
+	h := a.commitHint
+	if h == nil || h.track().w == 0 || h.panel.x+h.panel.w > a.w || h.copyValue(1) != c.subject {
+		t.Fatal("wrapped subject should fit the window")
+	}
+	s := a.hoverList(&h.hoverCard)
+	a.mouse(event{kind: evWheel, x: h.panel.x + hoverPadX, y: s.top() + 2, dy: -1})
+	if s.offset() != h.step || a.sidebarList().offset() != 0 || a.doc().row != 0 {
+		t.Fatal("wheel escaped the card")
+	}
+	button, id := h.hoveredCopyButton(s, a.mx, a.my)
+	if id != 1 || h.copyValue(id) != c.subject || button.y+button.h/2 != s.top()+s.height/2 {
+		t.Fatal("expected one centered button when the message fills the viewport")
+	}
+	if _, id := h.hoveredCopyButton(s, h.track().x, a.my); id != 0 {
+		t.Fatal("hovering a wrapped line should reveal its field's button, hovering the scrollbar should hide it")
+	}
+	s.moveTo(s.limit())
+	a.drawButtonHint()
+	last := len(h.lines) - 1
+	if who := h.lines[last-2]; who.avatar != nil || who.indent != 0 || h.copyValue(last-1) != "" || who.start != len(c.subject)+1 {
+		t.Fatal("disabled avatar or missing email left a redundant control")
+	}
+	b := h.copyButton()
+	if id := h.copyButtonAt(s, b.x+1, s.top()+s.height-1); id != last+1 || h.copyValue(id) != c.id || h.lines[last].start != len(h.text)-len(c.id) {
+		t.Fatal("copy button should follow the wrapped hash")
+	}
+	a.mouse(event{kind: evMouse, x: a.w - 1, y: a.h - 1})
+	a.tickCommitHint(time.Now().Add(time.Second))
+	if a.commitHint != nil || a.activeHoverCard() != nil {
+		t.Fatal("card stayed open after leaving")
+	}
+}
+
+func TestHistoryHintMovesAsOneSurface(t *testing.T) {
+	c := historyCommit{id: strings.Repeat("a", 40), subject: "Fix scrolling", author: "Test", email: "test@example.org", refs: []historyRef{{name: "main"}}}
+	for _, dpi := range []scale{1, 1.25, 1.5, 163.0 / 96, 2} {
+		a := historyHintApp(c, dpi)
+		row := a.sidebarList()
+		start := dpi.px(row.origin() + 1)
+		var first []quad
+		for px := start; px < dpi.px(row.origin()+row.stride-1); px++ {
+			y := dpi.logical(px)
+			a.mouse(event{kind: evMouse, x: 100, y: y, yOffsetPx: px - dpi.px(y)})
+			a.list = a.list[:0]
+			a.drawButtonHint()
+			if len(a.list) == 0 || a.shiftY != (scrollShift{}) {
+				t.Fatalf("missing hint or leaked translation at %gx, pixel %d", dpi, px)
+			}
+			// Remove only the pointer translation. Every glyph, panel edge
+			// and shadow must retain identical dimensions and relative position.
+			for i := range a.list {
+				a.list[i].y -= uint16(px - start)
+			}
+			if first == nil {
+				first = slices.Clone(a.list)
+			} else if !slices.Equal(first, a.list) {
+				t.Fatalf("commit hint shifted internally at %gx, pixel %d", dpi, px)
+			}
+		}
 	}
 }
 

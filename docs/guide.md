@@ -29,7 +29,7 @@ Open the command palette with `Ctrl+Shift+P` and choose **Switch project** to cl
 
 With no file open, click the duck in the center of the editor to switch projects. You can also right-click the title bar duck and choose **Switch project** or **Open new window**. Middle-click the title bar duck to open a new window, or drag it to move the current window.
 
-The welcome pond uses your theme. It pauses when Quack loses focus, a dialog opens or you leave it idle for 15 seconds. Move the pointer or press a key to resume. On detected software renderers, the pond stays still. Opening a file or folder directly skips the pond entirely.
+The welcome pond uses your theme and keeps moving while the window has focus, even without mouse or keyboard input. It pauses when Quack loses focus, a dialog opens or a project is opening. On detected software renderers, the pond stays still. Opening a file or folder directly skips the pond entirely.
 
 Choose **Open remote** to enter an [SSH URL](#remote-folders-over-ssh). Press Enter to connect or Esc to cancel. Once a local or remote folder opens, start typing to search the project. Press Esc to return to the editor. Opening a file directly puts the cursor in the file.
 
@@ -353,7 +353,7 @@ Quack uses XInput2 on X11 and the Windows Precision Touchpad APIs where availabl
 
 Horizontal scrolling uses the widest line in the document, even when that line is offscreen. For large files, Quack indexes the first 256 KiB immediately and the rest in the background. The horizontal range updates when indexing finishes and as you edit, undo or redo.
 
-Drag the divider to resize the sidebar. A blue dot marks an unsaved tab.
+Drag the divider to resize the sidebar. Double-click it to expand the sidebar as far as the editor allows. Double-click it again at full width to restore the default width. A blue dot marks an unsaved tab.
 
 In local projects, Quick Open (`Ctrl+P`) and project search follow ripgrep's default ignore rules. Both include non-hidden files that Git tracks even when they match a Git ignore rule. Quick Open matches characters in order anywhere in the file path and uses the file tree's Git colors for file names.
 
@@ -473,7 +473,9 @@ Click **Tabs** or **Spaces** to select what Tab inserts and choose a width of 1�
 
 ## Browse Git history
 
-Click the branch name in the status bar to replace the file tree with a graph of local branches and remote branches already known to Git. The header counts each commit in the graph once, including rows that load as you scroll. The ring marks the current commit. Ages use short units such as **2h**, **2d** and **3w**. Hover over a row to see its subject, author and full commit ID.
+Click the branch name in the status bar to replace the file tree with a graph of local branches and remote branches already known to Git. The graph and search results show recent commits across branches first, keeping each parent below its children. The header counts each commit in the graph once, including rows that load as you scroll. The ring marks the current commit. Ages use short units such as **2h**, **2d** and **3w**.
+
+Hover over a commit, then move over its subject, author or hash in the tooltip to reveal a copy button. Each field has one button, centered beside the visible lines. It copies the full subject, the author's email address or the full commit ID. Drag across any text to copy it on release, or double-click a word to copy it immediately and briefly highlight it. A checkmark confirms the copy. Long tooltips scroll as you drag past the top or bottom. Press **Esc** to dismiss the tooltip.
 
 When the paths are wider than the sidebar, drag the bottom scrollbar, swipe sideways or use **Shift+wheel**. Only the graph moves. The range beside the scrollbar shows the visible columns, with **+** if later pages could add more. With the graph focused, **←** and **→** pan one column at a time. **↑** and **↓** bring the selected commit's dot into view.
 
@@ -482,6 +484,18 @@ Click a commit message, hash or branch label to **inspect** the commit. **Enter*
 - Use **↑** and **↓** to preview a changed file, then **Enter** to focus its diff. **F7** moves to the next change and **F8** to the next file in this comparison. Add **Shift** to go backwards.
 - Both panes are read-only. The left shows the parent and the right shows the selected commit. The first commit has an empty left pane. For a merge, use **Parent 1** above the message to choose another parent.
 - Press **Esc** or click **‹ Back** to return to the same graph row or search result.
+
+### Author avatars
+
+**Settings → Git avatars** controls the graph, search results, file history, commit details and blame. Hover over an author to see the name and email recorded in Git.
+
+- **Local initials only** is the default. Quack draws initials in a consistent color without contacting an avatar service.
+- **Disabled** hides avatars and makes no avatar requests.
+- **Remote avatars** shows initials while Quack looks up visible authors. GitHub noreply addresses provide an account ID or username. For GitHub repositories, Quack can also send the repository name and commit ID to the [GitHub commits API](https://docs.github.com/en/rest/commits/commits#get-a-commit). It uses an existing GitHub token, GitHub CLI login or noninteractive Git credential when available. If GitHub can't identify the author of a local commit, Quack checks the remote-tracking branches for a published commit with the same author email and tries its ID. If GitHub has no image, Quack sends a [SHA-256 hash of the normalized email](https://docs.gravatar.com/rest/hash/) to Gravatar.
+
+Remote mode stores image URLs and thumbnails in `quack/git-avatars` under the operating system's cache directory. Cached pictures work offline. Quack refreshes them after seven days and remembers missing pictures for six hours. Temporary errors get a shorter retry interval. Switching to either local mode cancels pending requests and leaves the disk cache in place.
+
+To refresh an outdated picture, open **Settings** (`Ctrl+,`), click **Clear caches** and press `Esc` to return to Git. With **Remote avatars** enabled, Quack looks up visible authors again without losing your place in history.
 
 ### Search history
 
@@ -505,9 +519,11 @@ For two branch labels, **Changes since split** compares the common ancestor with
 
 ### Check out a branch or commit
 
-To switch, **right-click the exact branch label or commit and choose Checkout**. Choosing Checkout on a commit message or hash detaches HEAD, even when that row also has a branch label. Commits you make with a detached HEAD won't advance a branch.
+Click **Checkout branch…** in History or Git Changes (**Checkout…** in a narrow sidebar), or press **Ctrl+Shift+P** and choose **Git: Checkout Branch…**. Type part of a branch name, then click a result or press **Enter** to switch. **Esc** cancels. The picker lists local and known remote branches even when their commits are outside the loaded graph. Use **Fetch** to update remote branches.
 
-Choosing Checkout on a remote-only branch such as `origin/dev` creates a local tracking branch named `dev`. If both names point to the same commit, they share one label. If they differ, choosing Checkout on `origin/dev` checks out its exact commit and leaves `dev` unchanged.
+**Track remote** next to `origin/dev` means Quack will create a local tracking branch named `dev`. If both names point to the same commit, Quack shows just `dev`. If they differ, the picker marks `origin/dev` as **Detached HEAD**. Choosing it checks out its exact commit and leaves `dev` unchanged.
+
+You can also right-click a branch label in the graph and choose **Checkout**. Choosing Checkout on a commit message or hash detaches HEAD, even when that row also has a branch label. Commits you make with a detached HEAD won't advance a branch.
 
 Switching affects the whole repository. If you have unsaved edits, choose **Save All and Switch** or **Cancel**. Git carries compatible changes across and stops if switching would overwrite work. Press **Esc** to cancel a switch that takes too long. Some files may already have changed by then. Files already saved remain saved. If switching would leave a detached commit behind, **Create Branch and Switch** lets you name a branch for it before continuing.
 
@@ -548,6 +564,7 @@ Open a local Git project and click the branch name for **History**, or press **C
 | **Pull** | Fetch the selected upstream and integrate its commits into the current branch. |
 | **Push** | Review commits and the destination, then confirm publication. |
 | **More** | Manage local branches, remotes, tracking, publishing and remote deletion. |
+| **Checkout branch…** | Search for and [switch to a branch](#check-out-a-branch-or-commit). |
 
 The counts use locally known commits. A dash means Quack cannot calculate a count yet. **Git auto-fetch** starts off. Enable it in Settings and set **Fetch interval** in minutes. The default is five minutes. Automatic fetches run while the project has focus. If a background fetch fails, check the connection and use a manual Fetch to retry.
 
@@ -617,6 +634,8 @@ Quack runs comparisons in the background. For tracked files larger than 32 MiB, 
 **[Keyboard mode](#keyboard-mode)** switches between Regular, Vim and Emacs.
 
 Click the gear beside Minimize or press `Ctrl+,` to open Settings. Pick Quack, Monokai, Nord or Daylight and preview the font, size and line height. You can also toggle line numbers and the current line highlight. Press `Esc` or click **Back to editor** to resume editing.
+
+**Clear caches** resets the window's display caches and deletes saved Git avatars and failed lookups across projects. Quack rebuilds the caches as needed. Your preferences, open tabs, drafts and undo history stay intact.
 
 **[Enable LSP](#language-servers)** checks supported files for errors and warnings, shows details on hover and adds navigation and rename actions to the right-click menu. It’s off by default.
 

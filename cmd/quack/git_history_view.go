@@ -87,16 +87,35 @@ type historyLabel struct {
 	text string
 }
 
+const historyBadgePad = 4
+
+func (a *app) historyBadge(x, mid, width int, bg, tint ink, highlighted bool) {
+	fill := bg.mix(tint, 35)
+	if highlighted {
+		fill = bg.mix(tint, 65)
+	}
+	a.rounded(box{x, mid - 9, width, 18}, 4, fill)
+}
+
+func (h *gitHistory) currentBranch(ref historyRef) bool {
+	return ref.name == h.branch && !ref.remote
+}
+
 type historyLayout struct {
-	hash, subject int
-	labels        [2]historyLabel
-	more          historyLabel
+	start, avatar, hash, subject int
+	labels                       [2]historyLabel
+	more                         historyLabel
 }
 
 // Share label geometry between painting and hit testing. Overflow goes
 // through the same branch picker as the rest of a shared commit row.
 func (a *app) historyLayout(c *historyCommit) historyLayout {
 	l := historyLayout{hash: historyGraphX + a.historyColumns()*historyStride}
+	l.start = l.hash
+	if a.prefs.GitAvatars != avatarOff {
+		l.avatar = l.hash
+		l.hash += avatarSize + 5
+	}
 	x := l.hash + 61
 	end := a.Width - scrollW - 3
 	n := len(c.refs)
@@ -115,8 +134,8 @@ func (a *app) historyLayout(c *historyCommit) historyLayout {
 		if space < 24 {
 			break
 		}
-		name := a.fitName(&a.small, ref.name, min(124, max(24, space-38))-8)
-		w := a.width(&a.small, name) + 8
+		name := a.fitName(&a.small, ref.name, min(124, max(24, space-38))-2*historyBadgePad)
+		w := a.width(&a.small, name) + 2*historyBadgePad
 		l.labels[i] = historyLabel{x, w, name}
 		x += w + 4
 		n--
@@ -330,7 +349,9 @@ func (a *app) drawHistory(s scrollList) {
 		a.clip.w = track.x
 	}
 	hover := -1
-	if a.sidebarHover() {
+	if a.commitHint != nil {
+		hover = a.commitHint.index
+	} else if a.sidebarHover() {
 		hover = a.historyAt(a.mx, a.my)
 	}
 	if len(h.rows) == 0 {
@@ -376,19 +397,19 @@ func (a *app) drawHistory(s scrollList) {
 		a.note(max(5, historyGraphX-10-a.width(&a.small, age)), mid+4, age, a.dim)
 		l := a.historyLayout(c)
 		tint := a.laneColor(c.lane)
-		a.historySubject(l.hash, mid, c.subject)
+		a.historySubject(l.start, mid, c.subject)
 		mid += 18
+		if l.avatar != 0 {
+			a.drawAvatar(l.avatar, mid, 22, c.author, c.email, c.id)
+		}
 		a.note(l.hash, mid+4, c.id[:7], tint)
 		for j, b := range l.labels {
 			if b.w == 0 {
 				break
 			}
-			fill := bg.mix(tint, 35)
-			if c.refs[j].name == h.branch && !c.refs[j].remote || i == hover && a.mx >= b.x && a.mx < b.x+b.w && abs(a.my-mid) <= 9 {
-				fill = bg.mix(tint, 65)
-			}
-			a.rounded(box{b.x, mid - 9, b.w, 18}, 4, fill)
-			a.note(b.x+4, mid+4, b.text, tint)
+			over := i == hover && a.mx >= b.x && a.mx < b.x+b.w && abs(a.my-mid) <= 9
+			a.historyBadge(b.x, mid, b.w, bg, tint, h.currentBranch(c.refs[j]) || over)
+			a.note(b.x+historyBadgePad, mid+4, b.text, tint)
 		}
 		if l.more.w > 0 {
 			a.note(l.more.x, mid+4, l.more.text, a.dim)
@@ -435,23 +456,4 @@ func (a *app) historySubject(x, mid int, subject string) {
 		second = a.fitLabel(&a.ui, second+"…", room, ellipsisEnd)
 	}
 	a.text(x, mid+4, second, a.fg)
-}
-
-func (a *app) historyHint(c *historyCommit) {
-	info := c.id + "  ·  " + c.author
-	if c.file != nil {
-		info = c.file.path + "  ·  " + info
-	}
-	if len(c.refs) > 0 {
-		var names []string
-		for _, ref := range c.refs {
-			names = append(names, ref.name)
-		}
-		info = strings.Join(names, ", ") + "  ·  " + info
-	}
-	w := min(a.w-16, max(a.width(&a.ui, c.subject), a.width(&a.small, info))+24)
-	x, y := min(a.Width+5, a.w-w-8), clamp(a.my-27, 8, a.h-65)
-	a.panel(box{x, y, w, 56}, 7)
-	a.text(x+12, y+22, a.fitName(&a.ui, c.subject, w-24), a.fg)
-	a.note(x+12, y+42, a.fitName(&a.small, info, w-24), a.dim)
 }

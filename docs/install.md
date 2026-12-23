@@ -1,6 +1,6 @@
 # Install Quack
 
-[Linux](#linux) · [macOS](#macos) · [Windows](#windows) · [FreeBSD](#freebsd) · [NetBSD](#netbsd) · [OpenBSD](#openbsd)
+[orz and mise](../README.md#downloads) · [Linux](#linux) · [macOS](#macos) · [Windows](#windows) · [FreeBSD](#freebsd) · [NetBSD](#netbsd) · [OpenBSD](#openbsd)
 
 The downloads below point to the [latest release](https://github.com/QuackEditor/Quack/releases/latest).
 You can [check the download](https://github.com/QuackEditor/Quack/releases/latest/download/SHA256SUMS) or [build from source](guide.md#build-and-run).
@@ -82,6 +82,16 @@ pkg_add sdl3 harfbuzz ripgrep xdg-utils glib2
 ```
 
 On NetBSD and OpenBSD, folder renames are non-atomic. If a move stops partway through, follow the [recovery instructions](guide.md#renames-and-recovery).
+
+## mise on BSD
+
+If you already have mise, install the system packages listed above, then run the command for your BSD. The [`matching` option](https://mise.jdx.dev/dev-tools/backends/github.html#matching) keeps mise from choosing another BSD’s archive.
+
+- **FreeBSD (amd64)** — `mise use -g 'github:QuackEditor/Quack[matching=freebsd]'`
+- **NetBSD** — `mise use -g 'github:QuackEditor/Quack[matching=netbsd]'`
+- **OpenBSD** — `mise use -g 'github:QuackEditor/Quack[matching=openbsd]'`
+
+Run `quack .` in your project folder.
 
 <a name="unix-install"></a>
 

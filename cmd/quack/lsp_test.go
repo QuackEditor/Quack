@@ -651,13 +651,17 @@ func TestHoverCopyFeedback(t *testing.T) {
 	c := a.languageClient()
 	defer a.stopLSP()
 	now := time.Now()
-	card := &hoverCard{text: "value", selection: cursor{0, 5}, copiedUntil: now.Add(time.Second)}
+	card := &hoverCard{text: "value", selection: cursor{0, 5}, panel: box{260, 80, 120, 34}, step: 22, rows: 1, lines: []hoverLine{{}}}
+	card.copiedText(1, true)
+	if _, id := card.hoveredCopyButton(a.hoverList(card), card.panel.x+hoverPadX, card.panel.y+hoverPadY); card.selection.empty() || !card.wordUntil.IsZero() || id != 0 {
+		t.Fatal("LSP should keep its selection and use only its fixed copy icon")
+	}
 	c.hover = hoverState{doc: a.doc(), version: a.doc().version, card: card}
 	a.tickHover(now)
 	if card.copiedUntil.IsZero() || a.paint {
 		t.Fatal("copy feedback expired early")
 	}
-	a.tickHover(now.Add(time.Second))
+	a.tickHover(card.copiedUntil)
 	if !card.copiedUntil.IsZero() || !a.paint || c.hover.card != card || card.selection.empty() {
 		t.Fatal("feedback should expire without clearing selection or dismissing the hover")
 	}

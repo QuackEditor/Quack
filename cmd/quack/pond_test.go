@@ -9,7 +9,7 @@ import (
 
 func TestPondClock(t *testing.T) {
 	now := time.Unix(42, 0)
-	p := pond{until: now.Add(pondIdle)}
+	var p pond
 	if p.advance(now, true) || p.advance(now.Add(pondStep-1), true) || !p.advance(now.Add(pondStep), true) {
 		t.Fatal("unexpected frame cadence")
 	}
@@ -19,14 +19,24 @@ func TestPondClock(t *testing.T) {
 	if p.advance(now.Add(time.Second*2), true) || p.elapsed != pondStep {
 		t.Fatal("animation jumped on resume")
 	}
-	p.hidden = true
-	if p.advance(now.Add(time.Second*3), true) || !p.next.IsZero() {
-		t.Fatal("hidden pond still running")
+}
+
+func TestPondResumesAfterLongAbsence(t *testing.T) {
+	now := time.Unix(42, 0)
+	a := scrollApp()
+	a.welcome = &welcomeScreen{}
+	p := &a.welcome.pond
+	p.advance(now, true)
+	p.advance(now.Add(pondStep), true)
+	a.welcomeEvent(event{kind: evWindow, button: windowMini})
+	p.advance(now.Add(time.Second), false)
+	// SDL reports a visible, focused window again without a restore event.
+	back := now.Add(time.Hour)
+	if p.advance(back, true) || p.elapsed != pondStep {
+		t.Fatal("animation jumped after a long pause")
 	}
-	p.hidden = false
-	p.advance(now.Add(time.Second*4), true)
-	if p.advance(p.until, true) || !p.next.IsZero() {
-		t.Fatal("idle animation still running")
+	if !p.advance(back.Add(pondStep), true) || p.elapsed != 2*pondStep {
+		t.Fatal("pond stayed frozen after returning to welcome")
 	}
 }
 
@@ -103,7 +113,6 @@ func TestPondFrameAllocations(t *testing.T) {
 	a.w, a.h, a.scale, a.palette = 860, 620, 1.7, &themes[0]
 	p := &a.welcome.pond
 	now := time.Now()
-	p.until = now.Add(pondIdle)
 	p.advance(now, true)
 	if n := testing.AllocsPerRun(100, func() {
 		now = now.Add(pondStep)
@@ -121,7 +130,6 @@ func TestFireflyChase(t *testing.T) {
 	a.w, a.h, a.scale, a.palette = 860, 620, 1.7, &themes[0]
 	p, l := &a.welcome.pond, a.welcomeLayout()
 	now := time.Now()
-	p.until = now.Add(pondIdle)
 	p.advance(now, true)
 	p.scene(a, l)
 	// Target the previous frame's center, even when the insect reaches a wall.
@@ -218,20 +226,22 @@ func TestDragonflyReturns(t *testing.T) {
 	for _, y := range []float64{-.12, 1.12} {
 		for _, x := range []float64{.3, .7} {
 			now := time.Unix(42, 0)
-			p := pond{until: now.Add(4 * time.Second)}
+			var p pond
 			f := &p.dragon
 			f.x, f.y, f.speed = x, y, 34
 			f.heading = math.Copysign(math.Pi/2, y-.5)
 			p.advance(now, true)
 			// Start beyond the edge flying outwards, with a pointer in
-			// the way. The power-saving pause must leave the insect visible.
-			for now = now.Add(pondStep); p.advance(now, true); now = now.Add(pondStep) {
+			// the way. Once back inside the banks, flight is random again.
+			for frame := 0; f.y < .21 || f.y > .79 || f.x < .20 || f.x > .85; frame++ {
+				if frame == 4*60 {
+					t.Fatal("dragonfly did not return to open water", x, y, f.x, f.y)
+				}
+				now = now.Add(pondStep)
+				p.advance(now, true)
 				p.mouse.inside, p.mouse.x, p.mouse.y = true, x*540, 25
 				p.mouse.driftGain = 1 - math.Exp(-7*p.mouse.dt)
 				f.glide(&p.mouse, 540, 50, .44, p.elapsed.Seconds()*pondSpeed)
-			}
-			if f.y < .28 || f.y > .72 || f.x < .1 || f.x > .9 {
-				t.Fatal("dragonfly did not return before idle", x, y, f.x, f.y)
 			}
 		}
 	}
@@ -320,12 +330,12 @@ func TestWelcomeDuckShadow(t *testing.T) {
 
 func TestPondFramePacing(t *testing.T) {
 	// Model SDL waking on whole milliseconds and a swap that consumes
-	// part of each frame. Rounding must not compound across frames.
+	// part of each frame. Stay focused for a full minute without input.
 	start := time.Unix(60, 0)
-	p := pond{until: start.Add(pondIdle)}
+	var p pond
 	now := start
 	p.advance(now, true)
-	for i := 0; i < 600; i++ {
+	for i := 0; i < 60*60; i++ {
 		now = now.Add(4 * time.Millisecond)
 		wait := p.next.Sub(now)
 		now = now.Add((wait + time.Millisecond - 1) / time.Millisecond * time.Millisecond)
@@ -333,7 +343,7 @@ func TestPondFramePacing(t *testing.T) {
 			t.Fatal("missed frame", i)
 		}
 	}
-	if now.Sub(start) != 10*time.Second {
+	if now.Sub(start) != time.Minute {
 		t.Fatal("60 Hz clock drifted", now.Sub(start))
 	}
 	now = now.Add(time.Second)

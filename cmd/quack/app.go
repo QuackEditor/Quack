@@ -42,6 +42,7 @@ type app struct {
 	keys                       keyboard
 	welcome                    *welcomeScreen
 	settings                   *settingsPage
+	clearingCaches             <-chan error
 	saving                     *saveBatch
 	copying                    *copyJob
 	moving                     *moveJob
@@ -69,6 +70,7 @@ type app struct {
 	symbolHeld                 bool
 	linkedSymbol               cursor
 	saveHover                  barButton
+	commitHint                 *commitHint
 	buttonHint                 string
 	buttonHintAt               time.Time
 	dialogPressed, closeFocus  dialogPart
@@ -77,6 +79,8 @@ type app struct {
 	status                     statusBar
 	git                        gitTracker
 	blame                      blameTracker
+	avatars                    avatarStore
+	authorHint                 string
 	gitView                    *gitView
 	history                    *gitHistory
 	revision                   *revisionPreview
@@ -90,6 +94,7 @@ type app struct {
 	changes                    diffTracker
 	minimap                    minimap
 	mx, my                     int
+	myOffsetPx                 int
 	drag                       string
 	dragUnit                   selectionUnit
 	dragStart                  cursor
@@ -920,6 +925,10 @@ func (a *app) tick() {
 	a.pollGit(now)
 	a.pollSync(now)
 	a.pollHistory()
+	if a.clearingCaches != nil {
+		a.pollClearCaches()
+	}
+	a.pollAvatars()
 	a.pollReview()
 	a.pollDiff(now)
 	a.animateScroll(now)
@@ -931,6 +940,9 @@ func (a *app) tick() {
 	}
 	if a.prefs.EnableLSP {
 		a.tickDiagnostics(now)
+	}
+	if a.commitHint != nil {
+		a.tickCommitHint(now)
 	}
 	if a.lsp != nil {
 		a.tickHover(now)
@@ -1006,6 +1018,9 @@ func (a *app) wait() int {
 	if a.wrapWork != nil || a.scrolling() || !a.tabRow.last.IsZero() {
 		return 1
 	}
+	if h := a.commitHint; h != nil && (!h.leave.IsZero() || !h.copiedUntil.IsZero()) {
+		return 16
+	}
 	if a.lsp != nil {
 		if a.lsp.hover.busy() {
 			return 16
@@ -1014,7 +1029,7 @@ func (a *app) wait() int {
 			return 32
 		}
 	}
-	if a.goTypes.pending != nil || a.scanning != nil || a.saving != nil || a.copying != nil || a.moving != nil || a.trashing() || a.output != nil || !a.startSearch.IsZero() || a.minimap.result != nil {
+	if a.clearingCaches != nil || a.goTypes.pending != nil || a.scanning != nil || a.saving != nil || a.copying != nil || a.moving != nil || a.trashing() || a.output != nil || !a.startSearch.IsZero() || a.minimap.result != nil {
 		return 8
 	}
 	for _, t := range a.Tabs {
@@ -1022,7 +1037,7 @@ func (a *app) wait() int {
 			return 12
 		}
 	}
-	if a.syncUI.busy != nil || a.blame.pending != nil || !a.blame.due.IsZero() || a.revision.busy() || a.history.busy() || a.gitJob != nil || a.review != nil && a.review.loading != nil || a.git.result != nil || a.changes.result != nil || !a.changes.due.IsZero() || !a.minimap.due.IsZero() {
+	if a.avatars.pending > 0 || a.syncUI.busy != nil || a.blame.pending != nil || !a.blame.due.IsZero() || a.revision.busy() || a.history.busy() || a.gitJob != nil || a.review != nil && a.review.loading != nil || a.git.result != nil || a.changes.result != nil || !a.changes.due.IsZero() || !a.minimap.due.IsZero() {
 		return 32
 	}
 	if !a.checkpoint.IsZero() || a.notice != "" {

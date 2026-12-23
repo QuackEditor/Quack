@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -123,6 +124,76 @@ func (a *app) checkoutHistory(i, ref int, hash bool) {
 	a.requestCheckout(r)
 }
 
+// Put the current branch first so accepting the unfiltered list is a no-op.
+func (r checkoutRequest) branchGroup() int {
+	if r.ref.remote {
+		return 2
+	}
+	if r.ref.name == r.branch {
+		return 0
+	}
+	return 1
+}
+
+// Read the same checkout targets as the graph without waiting for any
+// history pages. The picker takes focus immediately so typing during the
+// read filters branches, and Escape can dismiss it before the refs arrive.
+func (a *app) pickBranch() {
+	if a.remote != nil || a.git.branch == "" {
+		a.message("Git status unavailable")
+		return
+	}
+	root, head, branch := a.root, a.git.head, a.git.branch
+	p := &commandPalette{focus: a.focus, hint: "Checkout branch", empty: "Reading branches…"}
+	started := a.syncTask("Reading branches", func(ctx context.Context) (func(), error) {
+		refs, err := historyRefs(ctx, root)
+		var targets []checkoutRequest
+		for id, names := range refs {
+			for _, ref := range names {
+				targets = append(targets, checkoutRequest{head: head, branch: branch, id: id, ref: ref})
+			}
+		}
+		slices.SortFunc(targets, func(a, b checkoutRequest) int {
+			if d := a.branchGroup() - b.branchGroup(); d != 0 {
+				return d
+			}
+			return strings.Compare(a.ref.name, b.ref.name)
+		})
+		return func() {
+			if a.picker != p {
+				return
+			}
+			if err != nil {
+				a.finishCommands(false)
+				a.notify(iconWarning, err.Error())
+				return
+			}
+			p.empty = "No matching branches"
+			if len(targets) == 0 {
+				p.empty = "No branches available"
+			}
+			for i, t := range targets {
+				note := "Local"
+				switch {
+				case t.ref.track != "":
+					note = "Track remote"
+				case t.ref.remote:
+					note = "Detached HEAD"
+				case t.ref.name == branch:
+					note = "Current"
+				}
+				p.all = append(p.all, command{name: t.ref.name, key: strconv.Itoa(i), id: pickerChoice})
+				p.choiceNotes = append(p.choiceNotes, note)
+			}
+			p.choose = func(i int) { a.requestCheckout(targets[i]) }
+			a.filterCommands()
+		}, nil
+	})
+	if started {
+		a.showPicker(p)
+	}
+}
+
 func (a *app) requestCheckout(r checkoutRequest) {
 	if a.syncUI.busy != nil || a.syncUI.recovery || a.syncUI.snap.Operation != "" {
 		a.message("Finish Git sync or recovery before switching")
@@ -132,7 +203,7 @@ func (a *app) requestCheckout(r checkoutRequest) {
 		a.message("Wait for the current operation to finish")
 		return
 	}
-	if a.history == nil || r.head != a.git.head || r.branch != a.git.branch {
+	if a.remote != nil || a.git.branch == "" || r.head != a.git.head || r.branch != a.git.branch {
 		a.notify(iconWarning, errCheckoutMoved.Error())
 		return
 	}

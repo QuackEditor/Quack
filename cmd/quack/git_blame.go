@@ -14,9 +14,9 @@ import (
 // Git's incremental records identify both the original and the current
 // line. Never use a draft line number to navigate a historical file.
 type attribution struct {
-	id, author, subject, path string
-	when                      int64
-	original                  int
+	id, author, email, subject, path string
+	when                             int64
+	original                         int
 }
 type blameKey struct {
 	name, path, head string
@@ -188,6 +188,8 @@ func (r *blameResult) read(ctx context.Context, repo string, k blameKey) error {
 			switch name {
 			case "author":
 				entry.author = value
+			case "author-mail":
+				entry.email = strings.Trim(value, "<>")
 			case "summary":
 				entry.subject = value
 			case "author-time":
@@ -238,7 +240,7 @@ func (a *app) drawBlame(d *document, line, y, edge, end, right int, inline bool)
 	}
 	label, age := "Uncommitted", ""
 	if entry.id != "" {
-		label = entry.author
+		label = authorName(entry.author, entry.email)
 		age = historyAge(time.Now().Unix() - entry.when)
 	}
 	if width := a.blameWidth(d); width > 0 {
@@ -250,7 +252,10 @@ func (a *app) drawBlame(d *document, line, y, edge, end, right int, inline bool)
 			size -= w + 6
 			a.note(x+size+6, y+a.lh/2+4, age, a.dim)
 		}
-		a.note(x, y+a.lh/2+4, a.fitName(&a.small, label, size), a.dim)
+		textX := a.drawAvatar(x, y+a.lh/2, a.lh, entry.author, entry.email, entry.id)
+		if size > textX-x {
+			a.note(textX, y+a.lh/2+4, a.fitName(&a.small, label, size-(textX-x)), a.dim)
+		}
 		if entry.id != "" {
 			b.hits = append(b.hits, blameHit{box{x, y, width - 14, a.lh}, entry})
 		}
@@ -265,7 +270,8 @@ func (a *app) drawBlame(d *document, line, y, edge, end, right int, inline bool)
 	if entry.id != "" {
 		label += " · " + age + " · " + entry.subject
 	}
-	x1 := a.note(x, y+a.lh/2+4, a.fitName(&a.small, label, right-x-4), a.dim)
+	textX := a.drawAvatar(x, y+a.lh/2, a.lh, entry.author, entry.email, entry.id)
+	x1 := a.note(textX, y+a.lh/2+4, a.fitName(&a.small, label, right-textX-4), a.dim)
 	if entry.id != "" && x1 > x {
 		b.hits = append(b.hits, blameHit{box{x, y, x1 - x, a.lh}, entry})
 	}

@@ -2,6 +2,41 @@ package main
 
 import "testing"
 
+func TestSidebarDividerDoubleClick(t *testing.T) {
+	a := scrollApp()
+	a.w = 800
+	y := bar + 30
+	doubleClick := func(offset, want int) {
+		t.Helper()
+		x := a.Width + offset
+		for clicks := 1; clicks <= 2; clicks++ {
+			a.paint = false
+			a.mouse(event{kind: evDown, x: x, y: y, button: 1, clicks: clicks})
+			if clicks == 2 && (a.drag != "" || !a.paint || a.Width != want) {
+				t.Fatalf("width %d, want %d, drag %q, paint %t", a.Width, want, a.drag, a.paint)
+			}
+			a.mouse(event{kind: evUp, x: x, y: y, button: 1, clicks: clicks})
+		}
+	}
+	a.Width = 325
+	doubleClick(-splitGrab, 500)
+	doubleClick(splitGrab, defaultSidebarWidth)
+
+	// A manual drag to the limit must count as fully expanded too.
+	a.w = 1100
+	a.mouse(event{kind: evDown, x: a.Width, y: y, button: 1, clicks: 1})
+	a.mouse(event{kind: evMouse, x: 1000, y: y})
+	a.mouse(event{kind: evUp, x: 1000, y: y, button: 1})
+	if a.Width != 800 {
+		t.Fatal("drag limit", a.Width)
+	}
+	doubleClick(0, defaultSidebarWidth)
+
+	a.w, a.Width = 540, 180
+	doubleClick(0, 240)
+	doubleClick(0, 240) // The default must still leave room for the editor.
+}
+
 func TestSearchBlursOnOutsidePress(t *testing.T) {
 	for _, tc := range []struct {
 		name string

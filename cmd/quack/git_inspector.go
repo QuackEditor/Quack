@@ -15,6 +15,7 @@ import (
 type commitDetails struct {
 	comparison          *historyRange
 	id, message, byline string
+	identity            *avatarAuthor
 	parents             []string
 	parent              int
 	left, right         string
@@ -62,15 +63,16 @@ func readCommit(ctx context.Context, root, id string, parent int) (commitDetails
 	c := commitDetails{id: id, parent: parent}
 	// Graph parent numbers are drawing lanes. Resolve the real parent IDs,
 	// including parents beyond the last downloaded page.
-	out, err := gitRun(ctx, root, "", "show", "-s", "--no-show-signature", "--no-notes", "--no-color", "--format=%P%x00%an · %as%x00%B", id, "--")
+	out, err := gitRun(ctx, root, "", "show", "-s", "--no-show-signature", "--no-notes", "--no-color", "--format=%P%x00%an%x00%ae%x00%as%x00%B", id, "--")
 	if err != nil {
 		return c, err
 	}
-	parts := strings.SplitN(out, "\x00", 3)
-	if len(parts) != 3 {
+	parts := strings.SplitN(out, "\x00", 5)
+	if len(parts) != 5 {
 		return c, errors.New("Invalid Git commit")
 	}
-	c.parents, c.byline, c.message = strings.Fields(parts[0]), parts[1], parts[2]
+	c.parents, c.identity, c.message = strings.Fields(parts[0]), &avatarAuthor{parts[1], parts[2]}, parts[4]
+	c.byline = authorName(c.identity.name, c.identity.email) + " · " + parts[3]
 	c.right = id[:7]
 	ids := []string{id}
 	c.left = "Empty tree"
@@ -375,7 +377,14 @@ func (a *app) drawInspector(v *commitInspector, s scrollList) {
 		case i < len(v.lines):
 			a.text(12, mid+5, v.lines[i], a.fg)
 		case i == len(v.lines):
-			a.note(11, mid+4, a.fitName(&a.small, v.byline, a.clip.w-22), a.dim)
+			x := 11
+			if who := v.identity; who != nil {
+				x = a.drawAvatar(x, mid, s.stride, who.name, who.email, v.id)
+				if hover && !onTrack && a.my >= max(y, s.top()) && a.my < y+s.stride {
+					a.authorHint = authorLabel(who.name, who.email)
+				}
+			}
+			a.note(x, mid+4, a.fitName(&a.small, v.byline, a.clip.w-x-11), a.dim)
 		case i == len(v.lines)+1:
 			a.fill(0, y, a.Width-1, s.stride, a.pane.mix(a.fg, 13))
 			label := fmt.Sprintf("%d files changed", len(v.paths))

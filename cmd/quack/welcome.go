@@ -34,10 +34,8 @@ type welcomeScreen struct {
 func newWelcome() *welcomeScreen {
 	list, err := loadRecent()
 	w := &welcomeScreen{projects: list}
-	now := time.Now()
 	// Start at a different point in the drift on each launch.
-	w.pond.elapsed = time.Duration(now.UnixNano()) % time.Minute
-	w.pond.until = now.Add(pondIdle)
+	w.pond.elapsed = time.Duration(time.Now().UnixNano()) % time.Minute
 	if err != nil {
 		w.message = "Could not read recent projects"
 	}
@@ -282,10 +280,6 @@ func (a *app) welcomeEvent(e event) int {
 		a.stopWheel()
 	}
 	w := a.welcome
-	if e.kind == evMouse && (e.x != a.mx || e.y != a.my) ||
-		e.kind == evKey || e.kind == evDown || e.kind == evWheel || e.kind == evText {
-		w.pond.until = time.Now().Add(pondIdle)
-	}
 	l := a.welcomeLayout()
 	n := len(w.projects)
 	if e.kind != evMouse {
@@ -319,11 +313,6 @@ func (a *app) welcomeEvent(e event) int {
 		switch e.button {
 		case windowClose:
 			a.quit = true
-		case windowHidden, windowMini:
-			w.pond.hidden = true
-		case windowShown, windowRestore:
-			w.pond.hidden = false
-			w.pond.until = time.Now().Add(pondIdle)
 		case focusGained:
 			if !a.focused && w.pending == nil && w.refresh == nil {
 				// Another window may have saved or edited a project.
@@ -335,7 +324,6 @@ func (a *app) welcomeEvent(e event) int {
 				}()
 			}
 			a.focused = true
-			w.pond.until = time.Now().Add(pondIdle)
 			a.blink.restart()
 		case focusLost:
 			a.focused = false
@@ -605,6 +593,9 @@ func (a *app) waitForProject(ctx context.Context, cancel context.CancelFunc, sto
 		}
 		now := time.Now()
 		a.animateScroll(now)
+		// The same window spans both event loops. A missed focus or restore
+		// event must not leave the visible pond paused until the next switch.
+		a.focused = a.win.foreground()
 		active := a.win.pondProgram != 0 && !a.win.softwareGL && a.focused && a.dialog == "" && w.pending == nil
 		animate := w.pond.advance(now, active)
 		if animate && !a.paint && !a.splitFrame {

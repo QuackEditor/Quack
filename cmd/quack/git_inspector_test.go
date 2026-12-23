@@ -40,6 +40,9 @@ func TestGitInspectWithoutCheckout(t *testing.T) {
 		if v == nil || v.id != h.rows[idx].id || len(v.paths) != 1 || a.revision == nil || a.revision.old.root.len() != 0 || contents(a.revision.draft.root) != "first\n" {
 			t.Fatal("root inspection", v)
 		}
+		if author := v.identity; author == nil || author.name != h.rows[idx].author || author.email != "test@example.com" || author.email != h.rows[idx].email {
+			t.Fatal("missing or inconsistent author", author)
+		}
 		if a.gitJob != nil || a.checkout != nil || a.git.head != head || a.git.branch != "test/main" || a.picker != nil {
 			t.Fatal("unexpected checkout")
 		}

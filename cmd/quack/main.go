@@ -152,6 +152,7 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 	defer s.close()
 	defer a.git.stop()
 	defer a.blame.stop()
+	defer a.avatars.stop()
 	defer a.closeHistory()
 	defer a.closeReview()
 	defer a.changes.stop()
@@ -196,7 +197,7 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 		if (a.quit || a.closeProject) && a.syncUI.cancel != nil {
 			a.syncUI.cancel()
 		}
-		if (a.quit || a.closeProject) && a.syncUI.busy == nil && a.saving == nil && a.copying == nil && a.moving == nil && !a.trashing() && a.gitJob == nil {
+		if (a.quit || a.closeProject) && a.syncUI.busy == nil && a.saving == nil && a.copying == nil && a.moving == nil && !a.trashing() && a.gitJob == nil && a.clearingCaches == nil {
 			if a.cancel != nil {
 				a.cancel()
 			}
@@ -240,7 +241,8 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 			case evQuit:
 				a.quit = true
 			case evWindow:
-				if a.lsp != nil && !(a.hoverDrag() && (ev.button == mouseLeave || ev.button == mouseEnter)) {
+				if !(a.hoverDrag() && (ev.button == mouseLeave || ev.button == mouseEnter)) {
+					a.dismissCommitHint()
 					a.dismissHover()
 				}
 				a.arrow.input(ev)
@@ -440,7 +442,7 @@ func (a *app) loadWelcome() {
 
 func (a *app) returnToWelcome() *app {
 	next := initialApp(&session{})
-	next.painter, next.prefs, next.trace, next.focused = a.painter, a.prefs, a.trace, a.focused
+	next.painter, next.prefs, next.trace = a.painter, a.prefs, a.trace
 	next.loadWelcome()
 	next.rows = nil
 	if a.settings == nil && next.Font != a.Font {

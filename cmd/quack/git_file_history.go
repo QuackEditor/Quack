@@ -25,7 +25,7 @@ func streamFileHistory(ctx context.Context, root, head, path string, result chan
 	}
 	cmd := gitCommand(ctx, root, "log", "--follow", "--raw", "--no-abbrev", "--no-relative",
 		"--no-show-signature", "--no-notes", "--no-decorate", "--no-color", "-z",
-		"--format=%H%x00%ct%x00%an%x00%s", head, "--", ":(top,literal)"+filepath.ToSlash(path))
+		"--format=%H%x00%ct%x00%an%x00%ae%x00%s", head, "--", ":(top,literal)"+filepath.ToSlash(path))
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.StdoutPipe()
@@ -56,7 +56,7 @@ func streamFileHistory(ctx context.Context, root, head, path string, result chan
 			return batch, nil
 		}
 		when, _ := strconv.ParseInt(field(), 10, 64)
-		c := historyCommit{id: id, when: when, author: field(), subject: field()}
+		c := historyCommit{id: id, when: when, author: field(), email: field(), subject: field()}
 		raw := strings.Fields(field())
 		if len(raw) != 5 || len(id) < 7 || !strings.HasPrefix(raw[0], ":") {
 			return batch, fmt.Errorf("Invalid file history record")

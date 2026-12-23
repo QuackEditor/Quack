@@ -120,6 +120,7 @@ const (
 	defaultWordWrap
 	switchProject
 	openNewWindow
+	checkoutBranch
 )
 
 type modifiers uint8
@@ -263,7 +264,7 @@ func (c command) event() event {
 }
 
 func (c command) available(d *document) bool {
-	if c.id == switchProject || c.id == openNewWindow {
+	if c.id == switchProject || c.id == openNewWindow || c.id == checkoutBranch {
 		return true
 	}
 	if c.id == toggleWordWrap || c.id == defaultWordWrap {
@@ -375,6 +376,8 @@ func (a *app) runCommand(c command) {
 		a.closeProject = true
 	case openNewWindow:
 		a.newWindow = true
+	case checkoutBranch:
+		a.pickBranch()
 	case toggleWordWrap, defaultWordWrap:
 		a.setWrap(a.wrapPath(), c.id == defaultWordWrap)
 	case pickKeyboardMode:

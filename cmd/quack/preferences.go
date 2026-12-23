@@ -16,6 +16,7 @@ import (
 type preferences struct {
 	WordWrap                                      bool
 	AutoFetch                                     bool
+	GitAvatars                                    string
 	FetchMinutes                                  int
 	FileBlame, LineBlame                          bool `json:",omitempty"`
 	Theme, FontFile, KeyboardMode                 string
@@ -33,7 +34,7 @@ type preferences struct {
 
 func defaults() preferences {
 	return preferences{
-		FetchMinutes: 5, SemanticHighlighting: true,
+		FetchMinutes: 5, GitAvatars: avatarLocal, SemanticHighlighting: true,
 		KeyboardMode: regularMode, Theme: themes[0].name, FontSize: 16, LineHeight: 150, LineNumbers: true, HighlightLine: true,
 		FontLigatures: true, IndentGuides: true, SmoothCaretBlink: true, Minimap: true, MinimapWidth: 104,
 		ScrollSpeed: 1, SmoothFactor: 0.30, AdaptivePower: 1, OverscrollBounce: true, ScrollPastEnd: true,
@@ -131,6 +132,9 @@ func loadPreferences() (preferences, error) {
 	if p.KeyboardMode != vimMode && p.KeyboardMode != emacsMode {
 		p.KeyboardMode = regularMode
 	}
+	if p.GitAvatars != avatarRemote && p.GitAvatars != avatarOff {
+		p.GitAvatars = avatarLocal
+	}
 	p.Theme = themeFor(p.Theme).name
 	p.FontSize = clamp(p.FontSize, 10, 36)
 	p.LineHeight = clamp(p.LineHeight, 120, 200)
@@ -199,6 +203,10 @@ func (a *app) applyPreferences(p preferences, reset bool) {
 	}
 	if !old.EnableLSP && p.EnableLSP {
 		a.trustProject()
+	}
+	if old.GitAvatars != p.GitAvatars {
+		a.avatars.stop()
+		clear(a.avatarTiles)
 	}
 	a.prefs = p
 	if old.WordWrap != p.WordWrap && a.session != nil {

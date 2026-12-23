@@ -263,13 +263,12 @@ const (
 	windowResized = C.SDL_EVENT_WINDOW_RESIZED
 	windowMoved   = C.SDL_EVENT_WINDOW_MOVED
 	windowHidden  = C.SDL_EVENT_WINDOW_HIDDEN
-	windowShown   = C.SDL_EVENT_WINDOW_SHOWN
 	windowMini    = C.SDL_EVENT_WINDOW_MINIMIZED
-	windowRestore = C.SDL_EVENT_WINDOW_RESTORED
 )
 
 type event struct {
 	kind, x, y, button, clicks       int
+	yOffsetPx                        int
 	resizeCursor                     int
 	ctrl, shift, alt, command, altGr bool
 	continuous                       bool
@@ -348,6 +347,11 @@ func (w *window) next(ms int) (event, bool) {
 		x: w.layoutScale.logical(int(r.x)), y: w.layoutScale.logical(int(r.y)),
 		ctrl: r.mod&C.QUACK_CONTROL != 0, shift: r.mod&C.SDL_KMOD_SHIFT != 0, alt: r.mod&C.SDL_KMOD_ALT != 0,
 		dx: float64(r.scrollX), dy: float64(r.scrollY),
+	}
+	// Hit tests use logical coordinates. Keep the pixels lost to rounding
+	// for overlays that follow the pointer between logical positions.
+	if r.y != 0 && w.layoutScale != 1 {
+		e.yOffsetPx = scale(w.pixelScale/w.layoutScale).px(int(r.y)) - w.pixelScale.px(e.y)
 	}
 	e.altGr = r.mod&C.SDL_KMOD_MODE != 0 || r.mod&C.SDL_KMOD_RALT != 0 && e.ctrl
 	if w.style == macFrame && r.mod&C.SDL_KMOD_GUI != 0 {
@@ -486,6 +490,11 @@ func (w *window) moveWithPointer(x, y int) bool {
 
 func (w *window) maximized() bool {
 	return w.windowsFrame.framebuffer == 0 && C.SDL_GetWindowFlags(w.handle)&(C.SDL_WINDOW_MAXIMIZED|C.SDL_WINDOW_FULLSCREEN) != 0
+}
+
+func (w *window) foreground() bool {
+	flags := C.SDL_GetWindowFlags(w.handle)
+	return flags&C.SDL_WINDOW_INPUT_FOCUS != 0 && flags&(C.SDL_WINDOW_HIDDEN|C.SDL_WINDOW_MINIMIZED) == 0
 }
 
 const windowRadius = 9
@@ -696,6 +705,11 @@ func (w *window) showProject(s *session) {
 }
 
 func (w *window) showWelcome() {
+	// A mouse click can switch projects without giving the editor keyboard
+	// focus. Request it before the smaller frame moves away from the pointer.
+	if C.SDL_GetMouseFocus() == w.handle && C.SDL_GetKeyboardFocus() != w.handle {
+		w.raise()
+	}
 	w.pointer(cursorArrow)
 	w.setTitle(appName)
 	w.initWelcome()

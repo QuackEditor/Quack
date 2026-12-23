@@ -11,7 +11,7 @@ func (a *app) control(id setting, b box) bool {
 	s := a.settings
 	s.controls = append(s.controls, settingControl{b, id})
 	if !s.open && id == s.focus {
-		if id == fontFamily || id == resetDefaults || id >= firstTheme {
+		if id == fontFamily || id == clearCaches || id == resetDefaults || id >= firstTheme {
 			a.focusRing(b, 7)
 		}
 		return true
@@ -72,7 +72,11 @@ func (a *app) settingsView() {
 	}
 	const sectionH = 50
 	rows := (len(editor) + len(tools) + len(scrolling) + 4) / columns
-	s.height = 382 + previewH + 3*sectionH + rows*44 + 2*68 + 28
+	avatarH := 68
+	if w < 580 {
+		avatarH += 30
+	}
+	s.height = avatarH + 382 + previewH + 3*sectionH + rows*44 + 2*68 + 28
 	if a.cadence.discrete {
 		s.height += 68
 	} else if s.focus >= powerSlider && s.focus <= powerUp {
@@ -88,12 +92,26 @@ func (a *app) settingsView() {
 	y := view.origin()
 	a.clip = box{0, topBar, a.w, a.h - topBar}
 	a.label(&a.heading, x, y+51, "Settings", a.fg)
-	r := box{x + w - 124, y + 25, 124, 34}
-	a.buttonFace(r, 7, a.buttonBase(a.control(resetDefaults, r)), s.pressed == resetDefaults)
-	a.text(r.x+(r.w-a.width(&a.ui, "Reset defaults"))/2, r.y+22, "Reset defaults", a.fg)
-	if s.problem != "" {
+	action := func(id setting, left int, label string) {
+		r := box{left, y + 25, 124, 34}
+		a.buttonFace(r, 7, a.buttonBase(a.control(id, r)), s.pressed == id)
+		a.text(r.x+(r.w-a.width(&a.ui, label))/2, r.y+22, label, a.fg)
+	}
+	label := "Clear caches"
+	if a.clearingCaches != nil {
+		label = "Clearing…"
+	} else if s.cachesCleared {
+		label = "Caches cleared"
+	}
+	action(clearCaches, x+w-260, label)
+	action(resetDefaults, x+w-124, "Reset defaults")
+	problem := s.problem
+	if s.cacheProblem != "" {
+		problem = s.cacheProblem
+	}
+	if problem != "" {
 		a.badge(x+11, y+71, 11, iconWarning, a.red)
-		a.note(x+29, y+76, a.fitName(&a.small, s.problem, w-29), a.red)
+		a.note(x+29, y+76, a.fitName(&a.small, problem, w-29), a.red)
 	}
 	a.text(x, y+98, "Color theme", a.fg)
 	gap := 12
@@ -182,6 +200,25 @@ func (a *app) settingsView() {
 	minutes := a.prefs.FetchMinutes
 	fetch := paired(autoFetchSetting, "Git auto-fetch", a.prefs.AutoFetch, "Fetch interval")
 	a.stepper(fetch, fetchLess, "", strconv.Itoa(minutes)+" min", a.prefs.AutoFetch && minutes > 1, a.prefs.AutoFetch && minutes < 120)
+	a.text(x, nextY+24, "Git avatars", a.fg)
+	buttonY := nextY + avatarH - 68
+	avatarW := min(170, (w-2*gap)/3)
+	if buttonY == nextY {
+		avatarW = min(170, (w-110-2*gap)/3)
+	}
+	for i, mode := range avatarModes {
+		b := box{x + w - 3*avatarW - 2*gap + i*(avatarW+gap), buttonY, avatarW, 38}
+		id := firstAvatar + setting(i)
+		bg, fg := a.buttonBase(a.control(id, b)), a.fg
+		if mode == a.prefs.GitAvatars {
+			bg, fg = a.blue, a.bg
+		}
+		a.buttonFace(b, 7, bg, s.pressed == id)
+		label := a.fitName(&a.ui, mode, b.w-8)
+		a.text(b.x+(b.w-a.width(&a.ui, label))/2, b.y+24, label, fg)
+	}
+	a.note(x, buttonY+56, a.fitName(&a.small, "Remote avatars use GitHub and send email hashes to Gravatar.", w), a.dim)
+	nextY += avatarH
 	section("Scrolling", scrolling)
 	row := box{x, nextY, w, 38}
 	a.scrollSlider(row, speedSlider, "Scroll speed", "0 for instant scrolling   ·   1 for normal speed   ·   2 for double speed")

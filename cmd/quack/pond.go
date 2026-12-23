@@ -59,9 +59,8 @@ const (
 type pond struct {
 	shapes       []pondShape
 	scale        float64
-	next, until  time.Time
+	next         time.Time
 	elapsed      time.Duration
-	hidden       bool
 	mouse        pondPointer
 	upper, lower pondBank
 	corner       [3]pondOffset
@@ -71,14 +70,12 @@ type pond struct {
 
 const (
 	pondStep  = time.Second / 60
-	pondIdle  = 15 * time.Second
 	pondSpeed = 0.6
 )
 
-// Animate only while the launcher is in use. Pause the clock as well as
-// the redraws, so focus changes and slow frames don't make the water jump.
+// Pause the clock with the redraws so regaining focus doesn't make the water jump.
 func (p *pond) advance(now time.Time, active bool) bool {
-	if !active || p.hidden || !now.Before(p.until) {
+	if !active {
 		p.next = time.Time{}
 		return false
 	}
@@ -97,7 +94,6 @@ func (p *pond) advance(now time.Time, active bool) bool {
 	delta := min(steps*pondStep, 100*time.Millisecond)
 	p.elapsed += delta
 	p.mouse.dt = delta.Seconds()
-	p.dragon.settling = p.until.Sub(now) < 4*time.Second
 	return true
 }
 

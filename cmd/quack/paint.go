@@ -64,6 +64,8 @@ type painter struct {
 	squiggleMask               box
 	panelShadow, scrollCap     box
 	historyBends               map[historyCurve]box
+	avatarTiles                map[avatarTile]box
+	avatarFace                 face
 	cw, lh                     int
 	list                       []quad
 	blink                      caretBlink
@@ -101,9 +103,11 @@ func (a *app) fonts() {
 		p.small.Close()
 		p.heading.Close()
 		p.releaseHoverFonts()
-		if p.dialogTitle.Face != nil {
-			p.dialogTitle.Close()
-			p.dialogTitle = face{}
+		for _, f := range []*face{&p.dialogTitle, &p.avatarFace} {
+			if f.Face != nil {
+				f.Close()
+				*f = face{}
+			}
 		}
 	}
 	p.textRuns.close()
@@ -157,6 +161,8 @@ func (p *painter) resetAtlas() {
 	p.panelShadow = box{}
 	p.scrollCap = box{}
 	clear(p.historyBends)
+	clear(p.avatarTiles)
+	clear(p.avatarFace.glyphs)
 }
 func (p *painter) glyph(f *face, r rune) glyph {
 	if f == &p.code && uint32(r) < 128 && p.ascii[r].at.w != 0 {

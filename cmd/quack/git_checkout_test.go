@@ -1,0 +1,120 @@
+package main
+
+import (
+	"context"
+	"slices"
+	"testing"
+	"time"
+)
+
+func waitBranchPicker(t *testing.T, a *app) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for a.syncUI.busy != nil && time.Now().Before(deadline) {
+		a.pollSync(time.Now())
+		time.Sleep(time.Millisecond)
+	}
+	if a.syncUI.busy != nil || a.picker == nil {
+		t.Fatal("branch picker unavailable", a.notice)
+	}
+}
+
+func TestBranchPickerSidebars(t *testing.T) {
+	root, git := syncFixture(t)
+	git("branch", "gh-pages")
+	git("update-ref", "refs/remotes/origin/gh-pages", "gh-pages")
+	git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/test/main")
+	git("commit", "--allow-empty", "-qm", "advance main")
+	git("update-ref", "refs/remotes/origin/new/topic", "HEAD")
+	a := historyApp(t, root)
+	a.h = 560
+	prepareStatusPainter(a)
+	a.ui = a.small
+	a.toggleHistory()
+	waitHistory(t, a)
+	open := func(query string) {
+		t.Helper()
+		a.syncUI.snap = snapshotFor(t, root)
+		row := a.searchRow()
+		for _, kind := range []int{evDown, evUp} {
+			a.mouse(event{kind: kind, button: 1, x: 25, y: row.y + row.h + 14})
+		}
+		if a.picker == nil {
+			t.Fatal("missing Checkout button", a.Width)
+		}
+		a.typed(query) // typing before the worker returns must filter the results
+		waitBranchPicker(t, a)
+	}
+	open("")
+	var names []string
+	for _, c := range a.picker.matches {
+		names = append(names, c.name)
+	}
+	if !slices.Equal(names, []string{"test/main", "gh-pages", "origin/new/topic", "origin/test/main"}) ||
+		!slices.Equal(a.picker.choiceNotes, []string{"Current", "Local", "Track remote", "Detached HEAD"}) {
+		t.Fatal(names, a.picker.choiceNotes)
+	}
+	a.typed("missing")
+	press(a, "Return", 0)
+	if a.picker == nil || len(a.picker.matches) != 0 || a.gitJob != nil {
+		t.Fatal("empty search started a checkout")
+	}
+	press(a, "Escape", 0)
+	if a.picker != nil || a.focus != "tree" || a.gitJob != nil {
+		t.Fatal("cancel did not restore the graph")
+	}
+	open("GHP")
+	press(a, "Return", 0)
+	waitHistory(t, a)
+	if a.git.branch != "gh-pages" || a.history.branch != "gh-pages" {
+		t.Fatal(a.git.branch, a.notice)
+	}
+
+	a.toggleGitView()
+	a.Width = 150
+	open("new/topic")
+	press(a, "Return", 0)
+	waitGitAction(t, a)
+	upstream, err := gitRun(context.Background(), root, "", "rev-parse", "--abbrev-ref", "@{upstream}")
+	must(t, err)
+	if upstream != "origin/new/topic" || a.gitView == nil || a.history != nil {
+		t.Fatal("tracking checkout from Changes", upstream, a.notice)
+	}
+}
+
+func TestBranchPickerCommand(t *testing.T) {
+	root, git := syncFixture(t)
+	git("branch", "gh-pages")
+	git("commit", "--allow-empty", "-qm", "advance main")
+	a := historyApp(t, root)
+	a.open("a")
+	open := func() {
+		t.Helper()
+		press(a, "P", ctrl|shift)
+		a.typed("checkout branch")
+		press(a, "Return", 0)
+		a.typed("gh-pages")
+		waitBranchPicker(t, a)
+	}
+	a.typed("draft")
+	d := a.doc()
+	before := d.root
+	open()
+	press(a, "Return", 0)
+	if a.dialog != "switch" || a.gitJob != nil {
+		t.Fatal("checkout skipped draft confirmation")
+	}
+	press(a, "Escape", 0)
+	if !a.hasDrafts() || d.root != before || a.checkout != nil {
+		t.Fatal("cancel lost draft")
+	}
+	open()
+	git("branch", "-f", "gh-pages", "HEAD")
+	press(a, "Return", 0)
+	press(a, "Return", 0)
+	a.finishSave(true)
+	waitGitAction(t, a)
+	if a.notice != errCheckoutMoved.Error() {
+		t.Fatal("expected stale branch to be rejected", a.notice)
+	}
+}

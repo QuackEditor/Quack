@@ -172,11 +172,11 @@ func (a *app) syncHeight() int {
 	}
 	return 0
 }
-func (a *app) syncTask(label string, work func(context.Context) (func(), error)) {
+func (a *app) syncTask(label string, work func(context.Context) (func(), error)) bool {
 	u := &a.syncUI
 	if u.busy != nil || a.gitJob != nil || a.saving != nil {
 		a.message("Wait for the current operation to finish")
-		return
+		return false
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	ch := make(chan func(), 1)
@@ -194,6 +194,7 @@ func (a *app) syncTask(label string, work func(context.Context) (func(), error))
 			}
 		}
 	}()
+	return true
 }
 func (a *app) pollSync(now time.Time) {
 	a.pollPeer()
@@ -324,36 +325,61 @@ func (a *app) syncBar(x, y int, click bool) bool {
 		}
 		return true
 	}
-	if !click {
-		label := "Local refs · Fetch to refresh"
-		if stamp := u.fetched[s.Pull.Remote]; !stamp.IsZero() {
-			format := "Jan 2 15:04"
-			if a.Width < 215 {
-				format = "15:04"
-			}
-			label = "Fetched " + stamp.Format(format)
+	right := a.Width - 12
+	branch := s.Branch
+	if branch == "" {
+		branch = "HEAD"
+	}
+	branchFont := &a.ui
+	name := a.fitName(branchFont, branch, max(28, (right-45)/2))
+	checkout := box{4, top + 1, 50 + a.width(branchFont, name), 26}
+	if click {
+		if checkout.has(x, y) && u.busy == nil {
+			a.pickBranch()
 		}
-		if u.paused {
-			label = "Auto-fetch paused · Retry Fetch"
-		}
-		if s.RebaseStep != "" {
-			label = "Rebase " + s.RebaseStep
-		} else if s.Branch == "" {
-			label = "Detached HEAD"
-		} else if s.Pull.Remote == "" {
-			label = "No upstream"
-			if s.Push.Remote == "" {
-				label = "Local only"
-			}
-		}
-		branch := s.Branch
-		if branch == "" {
-			branch = "HEAD"
+	} else {
+		color := a.fg
+		if a.sidebarHover() && checkout.has(a.mx, a.my) {
+			a.rounded(checkout, 5, a.hover)
+			color = a.blue
 		}
 		a.icon(iconBranch, 19, top+14, a.dim)
-		end := a.text(36, top+19, a.fitName(&a.ui, branch, (a.Width-45)/2), a.fg)
-		label = a.fitLabel(&a.small, label, a.Width-end-22, ellipsisEnd)
-		a.note(a.Width-12-a.width(&a.small, label), top+18, label, a.dim)
+		a.label(branchFont, 34, top+19, name, color)
+		a.icon(iconDown, checkout.x+checkout.w-10, top+14, a.dim)
+		space := right - checkout.x - checkout.w - 6
+		if space > 24 {
+			fit := func(labels ...string) string {
+				for _, label := range labels {
+					if a.width(&a.small, label) <= space {
+						return label
+					}
+				}
+				return a.fitName(&a.small, labels[len(labels)-1], space)
+			}
+			var label string
+			switch stamp := u.fetched[s.Pull.Remote]; {
+			case s.RebaseStep != "":
+				label = fit("Rebase " + s.RebaseStep)
+			case s.Branch == "":
+				label = fit("Detached HEAD", "Detached")
+			case s.Pull.Remote == "":
+				label = "No upstream"
+				if s.Push.Remote == "" {
+					label = "Local only"
+				}
+			case u.paused:
+				label = fit("Auto-fetch paused · Retry Fetch", "Auto-fetch paused", "Paused")
+			case !stamp.IsZero():
+				clock := stamp.Format("15:04")
+				label = fit("Fetched "+stamp.Format("Jan 2 15:04"), "Fetched "+clock, clock)
+			default:
+				label = fit("Local refs · Fetch to refresh", "Local refs", "Local")
+			}
+
+			if a.width(&a.small, label) <= space {
+				a.note(right-a.width(&a.small, label), top+18, label, a.dim)
+			}
+		}
 	}
 	if u.recovery || a.git.conflicts || s.Operation != "" {
 		label := "Resume local work…"

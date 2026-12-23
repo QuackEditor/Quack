@@ -13,7 +13,9 @@ Each figure is the median of three launches per build, comparing `7041950` with 
 
 After three seconds without input or explicit wakeups, [the window event loop](../cmd/quack/native.go) releases the shader compiler on the GL thread if the driver supports it. Cleanup runs once per context, only on an idle timeout of at least 100 ms. It uses the existing SDL wait. On glibc, a worker calls `malloc_trim(0)` to return free pages. The project’s native heap fell from 12.29 to 3.86 MiB. The driver decides how much memory it can release.
 
-The [welcome logo](../cmd/quack/logo.go) now uses a 512 × 512 export of the same SVG. The atlas can display up to 511 pixels. The shadow and color layers share one scaled image, which the editor drops when opening a project. Before compiler cleanup, welcome RSS at the first half-second sample fell from 105.56 to 98.93 MiB. A focused welcome window can animate for 15 seconds before the idle interval begins.
+The [welcome logo](../cmd/quack/logo.go) now uses a 512 × 512 export of the same SVG. The atlas can display up to 511 pixels. The shadow and color layers share one scaled image, which the editor drops when opening a project. Before compiler cleanup, welcome RSS at the first half-second sample fell from 105.56 to 98.93 MiB.
+
+The measured builds paused the pond after 15 seconds without input. The pond now keeps moving while the welcome window has focus, so compiler cleanup can wait until the window loses focus or a project opens.
 
 ## Original memory breakdown
 

@@ -52,7 +52,7 @@ func TestGitBlameDraft(t *testing.T) {
 	a.runCommand(command{id: toggleLineBlame})
 	waitBlame(t, a)
 	entry := a.blame.rows[1]
-	if entry.id == "" || entry.author != "Quack" || entry.path != name || entry.original != 1 || entry.subject != "first" || len(a.blame.rows) != 1 {
+	if entry.id == "" || entry.author != "Quack" || entry.email != "test@example.com" || entry.path != name || entry.original != 1 || entry.subject != "first" || len(a.blame.rows) != 1 {
 		t.Fatal("shifted blame", entry, a.blame.rows)
 	}
 	gutter := a.gutter()

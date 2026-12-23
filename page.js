@@ -168,7 +168,7 @@ function updateBuilds() {
     command.textContent = install
     $('#copy-mise').textContent = 'Copy'
   }
-  $('#mise-note').textContent = os === 'freebsd' ? ' (amd64 only)' : bsd ? ' (no official mise build)' : ''
+  $('#mise-amd64').hidden = os !== 'freebsd'
 
   $('#steps').textContent = instructions[os] || instructions.bsd
   $('#guide').hash = os === 'darwin' ? 'macos' : os

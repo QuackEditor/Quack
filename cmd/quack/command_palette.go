@@ -433,7 +433,11 @@ func (a *app) drawCommands() {
 			w := a.keycap(r.x+r.w-10, r.y+16, key, keyColor)
 			width -= w + 10
 		}
-		a.text(x, r.y+21, a.fitName(&a.ui, c.name, width), a.fg)
+		font := &a.ui
+		if i == p.selected && a.width(&a.strong, c.name) <= width {
+			font = &a.strong
+		}
+		a.label(font, x, r.y+21, a.fitName(font, c.name, width), a.fg)
 	}
 	a.shiftY = scrollShift{}
 	a.full()

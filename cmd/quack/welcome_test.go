@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -389,5 +390,20 @@ func TestDesktopFolderPicker(t *testing.T) {
 	t.Setenv("XDG_CURRENT_DESKTOP", "KDE")
 	if name, err := w.pickFolder(ctx); name != "/tmp/My Folder" || err != nil {
 		t.Fatal(name, err)
+	}
+}
+
+func TestRecentRemoteKeepsHost(t *testing.T) {
+	a := scrollApp()
+	a.small.glyphs = make(map[rune]glyph)
+	for _, r := range "sh:/devbox.example.com/home/me/work/projects/quack…" {
+		a.small.glyphs[r] = glyph{advance: 7}
+	}
+	item := recentProject{root: "ssh://devbox.example.com/home/me/work/projects/quack", remote: true}
+	if got := a.recentPath(item, 1000); got != "devbox.example.com:/home/me/work/projects/quack" {
+		t.Fatal(got)
+	}
+	if got := a.recentPath(item, 230); !strings.HasPrefix(got, "devbox.example.com:/…") || !strings.HasSuffix(got, "/quack") {
+		t.Fatal(got)
 	}
 }

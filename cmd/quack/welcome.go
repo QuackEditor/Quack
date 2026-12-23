@@ -210,6 +210,17 @@ func (a *app) drawWelcome() {
 	}
 }
 
+// Shorten a remote folder from its start so the host stays visible.
+func (a *app) recentPath(item recentProject, width int) string {
+	if host, folder, ok := strings.Cut(strings.TrimPrefix(item.root, "ssh://"), "/"); item.remote && ok {
+		host += ":/"
+		if room := width - a.width(&a.small, host); room > 40 {
+			return host + a.fitLabel(&a.small, folder, room, ellipsisStart)
+		}
+	}
+	return a.fitName(&a.small, item.root, width)
+}
+
 func (a *app) drawRecent(l welcomeLayout, hit int) {
 	w := a.welcome
 	d := l.divider
@@ -250,8 +261,8 @@ func (a *app) drawRecent(l welcomeLayout, hit int) {
 			a.icon(iconDot, cx+8, cy-6, a.blue)
 		}
 		x, width := row.x+42, row.w-56
-		a.text(x, row.y+20, a.fitName(&a.ui, item.name, width), a.fg)
-		a.note(x, row.y+37, a.fitName(&a.small, item.root, width), a.dim)
+		a.label(&a.strong, x, row.y+20, a.fitName(&a.strong, item.name, width), a.fg)
+		a.note(x, row.y+37, a.recentPath(item, width), a.dim)
 	}
 	a.full()
 	active := a.drag == "recent" || w.pending == nil && a.dialog == "" && l.track.has(a.mx, a.my)

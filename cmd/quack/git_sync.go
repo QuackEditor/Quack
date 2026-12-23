@@ -225,7 +225,9 @@ func (a *app) pollSync(now time.Time) {
 	}
 	due := a.autoFetch(now)
 
-	if !due && (!a.syncVisible() || !u.next.IsZero() && (!a.focused || now.Before(u.next))) || a.gitJob != nil || a.saving != nil {
+	// A refresh would make requestCheckout refuse a branch picked meanwhile.
+	confirming := a.dialog == "switch" || a.dialog == "keepBranch"
+	if !due && (!a.syncVisible() || a.picker != nil || !u.next.IsZero() && (!a.focused || now.Before(u.next))) || confirming || a.gitJob != nil || a.saving != nil {
 		return
 	}
 	root, old := a.root, u.snap

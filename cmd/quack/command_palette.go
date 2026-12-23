@@ -10,6 +10,7 @@ type commandPalette struct {
 	auth         *authPrompt
 	submit       func(string)
 	choose       func(int)
+	cancel       func() // stops the read that fills the list
 	field        input
 	hint         string
 	empty        string
@@ -169,6 +170,9 @@ func (a *app) finishCommands(run bool) {
 		if a.syncUI.cancel != nil {
 			a.syncUI.cancel()
 		}
+	}
+	if !run && p.cancel != nil {
+		p.cancel()
 	}
 	if run && p.submit != nil {
 		a.focus = "code"

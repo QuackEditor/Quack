@@ -58,16 +58,14 @@ func (c *hoverCard) hoveredCopyButton(s scrollList, x, y int) (box, int) {
 	}
 	b := c.copyButton()
 	f := c.lines[i].field
-	if f != nil && f.buttonX != 0 && s.origin()+(f.end-1)*c.step < s.top()+s.height {
-		// An inline button follows the last character, even when the
-		// pointer is over an earlier fragment of the same field.
+	if f != nil && f.buttonX != 0 {
 		b.x = f.buttonX
-		b.y = s.origin() + (f.end-1)*c.step
-		if i == f.end-1 && x >= b.x+b.w && (c.copied != f.first+1 || c.copiedUntil.IsZero()) {
+		b.y = s.origin() + i*c.step
+		if x >= b.x+b.w && (c.copied != i+1 || c.copiedUntil.IsZero()) {
 			return box{}, 0
 		}
 		if f.value != "" {
-			return b, f.first + 1
+			return b, i + 1
 		}
 	}
 	if f != nil && f.value != "" {
@@ -78,13 +76,8 @@ func (c *hoverCard) hoveredCopyButton(s scrollList, x, y int) (box, int) {
 		b.y = clamp(mid-b.h/2, top, bottom-b.h)
 		return b, f.first + 1
 	}
-	// A selection on a badge or timestamp has feedback but no copy action.
+	// A selection on a row without a copy action still gets feedback.
 	if c.copied == i+1 && !c.copiedUntil.IsZero() {
-		if f == nil && c.lines[i].clockX != 0 {
-			b.x = c.lines[i].clockX - b.w
-		} else if indent := c.lines[i].indent; f == nil && indent >= b.w {
-			b.x = c.panel.x + hoverPadX + indent - b.w
-		}
 		b.y = s.origin() + i*c.step
 		return b, i + 1
 	}
@@ -130,6 +123,7 @@ func (c *hoverCard) codeRight(dpi scale) int {
 type hoverCell struct {
 	end, width int
 	style      lspbridge.HoverStyle
+	ellipsis   bool
 	branch     uint16 // one-based ref index, zero outside a Git badge
 	color      ink
 	link       string
@@ -246,22 +240,18 @@ func (c *hoverCard) wrap(lines []hoverLine, maxW, continuation int, scroll bool)
 				return width
 			}
 			margin := 2 * hoverPadX
-			if (len(c.lines) == 0 || scroll) && (line.field == nil || line.field.buttonX == 0) {
+			if len(c.lines) == 0 || scroll {
 				margin += hoverCopyWidth
 			}
 			n, w, cut, cutWidth := 0, indent, 0, 0
 			for i, cell := range cells {
-				advance := cell.width
-				if cell.branch != 0 && (i == 0 || cells[i-1].branch == 0) {
-					advance += 2 * historyBadgePad
-				}
-				if i > 0 && w+advance > maxW-margin {
+				if i > 0 && w+cell.width > maxW-margin {
 					if cut > 0 {
 						n, w = cut, cutWidth
 					}
 					break
 				}
-				n, w = i+1, w+advance
+				n, w = i+1, w+cell.width
 				ch := c.text[cell.end-1]
 				if ch == ' ' || cell.style&lspbridge.CodeBlock != 0 && (ch == ',' || ch == '(' || ch == '.') {
 					cut, cutWidth = n, w
@@ -270,7 +260,6 @@ func (c *hoverCard) wrap(lines []hoverLine, maxW, continuation int, scroll bool)
 			width = max(width, w+margin)
 			line.start, line.indent, line.cells = start, indent, cells[:n:n]
 			c.lines = append(c.lines, line)
-			line.avatar = nil
 			if n == len(cells) {
 				break
 			}
@@ -380,6 +369,9 @@ func (a *app) drawHoverLines(c *hoverCard) {
 				f = a.hoverFace(cell.style)
 			}
 			s := c.text[at:cell.end]
+			if cell.ellipsis {
+				s = "…"
+			}
 			a.label(f, x, baseline, s, color)
 			if cell.style&lspbridge.Strong != 0 {
 				a.label(f, x+1, baseline, s, color.opacity(145))

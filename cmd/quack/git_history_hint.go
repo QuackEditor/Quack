@@ -47,9 +47,12 @@ func (a *app) showCommitHint(index int) {
 		author.avatar = &avatarAuthor{row.author, row.email}
 	}
 	authorW := author.indent + add(&author, authorLabel(row.author, row.email), a.dim)
+	// The space between the author and date holds the copy button and clock.
+	const gap = hoverCopyWidth + 8 + hintClockWidth
 	text.WriteByte(' ')
-	stamp := hoverLine{face: &a.small, start: text.Len(), indent: hintClockWidth}
+	stamp := hoverLine{face: &a.small, start: text.Len()}
 	stampW := add(&stamp, localDateTime(row.when), a.muted)
+	headerW := 2*hoverPadX + authorW + gap + stampW
 
 	text.WriteByte('\n')
 	message := hoverLine{face: &a.ui, start: text.Len(), field: &hoverCopyField{value: row.subject}}
@@ -58,105 +61,99 @@ func (a *app) showCommitHint(index int) {
 	text.WriteByte('\n')
 	tint := a.laneColor(row.lane)
 	hash := hoverLine{face: &a.small, start: text.Len(), field: &hoverCopyField{value: row.id}}
+	hashW := 0
 	for i, ref := range row.refs {
 		first := len(hash.cells)
-		add(&hash, ref.name, tint)
+		hashW += 2*historyBadgePad + add(&hash, ref.name, tint)
 		for j := first; j < len(hash.cells); j++ {
 			hash.cells[j].branch = uint16(i + 1)
 		}
-		add(&hash, " ", a.dim)
+		hashW += add(&hash, " ", a.dim)
 	}
-	hashStart := text.Len()
-	add(&hash, row.id, tint)
-	hashEnd := text.Len()
+	refsEnd := len(hash.cells) - 1 // Keep the space before the ID.
+	hashW += add(&hash, row.id, tint)
+	footerW := 2*hoverPadX + hashW + hoverCopyWidth
+	path := hoverLine{face: &a.small}
 	if row.file != nil {
-		add(&hash, "  "+row.file.path, a.dim)
+		footerW += add(&path, "  "+row.file.path, a.dim)
+		path.cells[0].width += hoverCopyWidth
 	}
 	c.text = text.String()
 
+	// Only the message wraps. Keep the card beside the sidebar when possible,
+	// borrowing space over the sidebar for the two fixed rows when necessary.
+	const edge = 8
 	left := a.Width + 5
-	available := a.w - left - 8
+	fixed := max(headerW, footerW)
 	capacity := clamp((a.h-a.barHeight()-2*hoverPadY-9)/c.step, 1, 12)
-	wrap := func(maxW int) int {
-		// The space after the email holds its copy button and the clock. Stretch it
-		// to right-align the timestamp after measuring the other lines.
-		const gap = hoverCopyWidth + 8 + hintClockWidth
-		headerW := authorW + gap + stampW + 2*hoverPadX
-		if headerW <= maxW {
-			author.field.buttonX = left + hoverPadX + authorW + 4
-			combined := author
-			combined.cells = append(combined.cells, hoverCell{end: stamp.start, width: gap, color: a.dim})
-			combined.cells = append(combined.cells, stamp.cells...)
-			w := c.wrap([]hoverLine{combined, message, hash}, maxW, 0, true)
-			combined.cells[len(author.cells)].width += w - headerW
-			return w
-		}
-		author.field.buttonX = 0
-		return c.wrap([]hoverLine{author, stamp, message, hash}, maxW, 0, true)
+	wrap := func(track int) int {
+		limit := min(a.w-2*edge-track, max(fixed, a.w-left-edge-track))
+		w := c.wrap([]hoverLine{message}, limit, 0, true)
+		return min(limit, max(fixed, w))
 	}
-	width := wrap(available)
-	if len(c.lines) > capacity {
-		width = wrap(available - scrollW)
+	width := wrap(0)
+	track := 0
+	if len(c.lines)+2 > capacity {
+		track = scrollW
+		width = wrap(track)
 	}
-	// All soft wraps of a field share one copy target. A line containing
-	// only branch badges or a file path is selectable but has no button.
-	for i := range c.lines {
-		line := &c.lines[i]
-		if line.start >= stamp.start && line.start < message.start {
-			// The separate date line puts selection feedback on its left.
-			line.indent = width - 2*hoverPadX
-			for _, cell := range line.cells {
-				line.indent -= cell.width
-			}
-			line.indent = max(0, line.indent)
-			if line.start == stamp.start {
-				line.clockX = left + hoverPadX + line.indent - hintClockWidth
-			}
-			continue
-		}
-		if line.field == author.field && author.field.buttonX != 0 {
-			line.clockX = left + width - hoverPadX - stampW - hintClockWidth
-		}
-		if line.field == hash.field {
-			if len(line.cells) == 0 || line.cells[len(line.cells)-1].end <= hashStart || line.start >= hashEnd {
-				line.field = nil
-				continue
-			}
-			// Locate the last hash digit after wrapping, including any
-			// badge padding on this line. The button uses the same inset
-			// as the email button and the space reserved by wrap.
-			x := left + hoverPadX
-			for j, cell := range line.cells {
-				before, after := line.badgeInsets(j)
-				x += before + cell.width + after
-				if cell.end == hashEnd {
-					hash.field.buttonX = x + 4
-					if j+1 < len(line.cells) {
-						// Move the reserved space in front of the file path.
-						line.cells[j+1].width += hoverCopyWidth
-					}
-					break
-				}
-			}
-		}
-		if f := line.field; f != nil {
-			if f.end == 0 {
-				f.first = i
-			}
-			f.end = i + 1
-		}
+	left = min(left, a.w-edge-width-track)
+
+	// If even the whole window is too narrow, keep the date and hash visible
+	// in preference to a long author, path or list of branch names.
+	if fixed > width {
+		dots := a.width(&a.small, "…")
+		authorW -= author.elide(0, len(author.cells), headerW-width, dots)
+		footerW -= path.elide(2, len(path.cells), footerW-width, dots)
+		saved := hash.elide(0, refsEnd, footerW-width, dots)
+		hashW -= saved
+		hashW -= hash.elide(0, len(hash.cells), footerW-width-saved, dots)
 	}
-	c.rows = min(len(c.lines), capacity)
-	if c.rows < len(c.lines) {
-		width += scrollW
-	}
-	c.panel = box{x: left, w: width, h: c.rows*c.step + 2*hoverPadY}
+	space := width - 2*hoverPadX - authorW - stampW
+	author.cells = append(author.cells, hoverCell{end: stamp.start, width: space, color: a.dim})
+	author.cells = append(author.cells, stamp.cells...)
+	author.clockX = left + width - hoverPadX - stampW - hintClockWidth
+	author.field.buttonX = left + hoverPadX + authorW + 4
+	hash.cells = append(hash.cells, path.cells...)
+	hash.field.buttonX = left + hoverPadX + hashW + 4
+
+	last := min(len(c.lines), hoverLineLimit-2) + 1
+	author.field.end = 1
+	message.field.first, message.field.end = 1, last
+	hash.field.first, hash.field.end = last, last+1
+	lines := make([]hoverLine, last+1)
+	lines[0], lines[last] = author, hash
+	copy(lines[1:last], c.lines)
+	c.lines = lines
+	c.rows = min(len(lines), capacity)
+	c.panel = box{x: left, w: width + track, h: c.rows*c.step + 2*hoverPadY}
 	a.commitHint = h
 	a.drawCommitHint(h)
 }
 
-// Badge insets are visual only. Reapply them at a soft wrap so each
-// fragment has rounded ends and the selected text stays contiguous.
+// Replace the end of a field with one selectable ellipsis. Keep the original
+// byte offsets so selecting across it still copies the complete text.
+func (line *hoverLine) elide(first, end, excess, dots int) int {
+	if excess <= 0 || first >= end {
+		return 0
+	}
+	i, saved := end, -dots
+	for i > first && saved < excess {
+		i--
+		saved += line.cells[i].width
+		if line.cells[i].branch != 0 && (i == 0 || line.cells[i-1].branch == 0) {
+			saved += 2 * historyBadgePad
+		}
+	}
+	if saved <= 0 {
+		return 0
+	}
+	line.cells[i] = hoverCell{end: line.cells[end-1].end, width: dots, color: line.cells[i].color, ellipsis: true}
+	line.cells = append(line.cells[:i+1], line.cells[end:]...)
+	return saved
+}
+
+// Badge insets are visual only, so the selected text stays contiguous.
 func (line hoverLine) badgeInsets(i int) (left, right int) {
 	if line.cells[i].branch != 0 {
 		if i == 0 || line.cells[i-1].branch == 0 {
@@ -188,13 +185,14 @@ func (a *app) drawHintBadge(cells []hoverCell, x, mid int) {
 }
 
 func (a *app) drawCommitHint(h *commitHint) {
+	overCard := h.topPx != 0 && h.panel.has(a.mx, a.my)
 	h.overRef = -1
-	if a.mx < a.Width && len(h.history.rows[h.index].refs) > 0 {
+	if !overCard && a.mx < a.Width && len(h.history.rows[h.index].refs) > 0 {
 		h.overRef = a.historyTarget(h.index, a.mx).ref
 	}
 	// Follow the pointer on the source row, then freeze the card while
 	// crossing the gap, hovering its contents or dragging a selection.
-	if !a.hoverDrag() && h.copyDown == 0 && a.historyAt(a.mx, a.my) == h.index {
+	if !overCard && !a.hoverDrag() && h.copyDown == 0 && a.historyAt(a.mx, a.my) == h.index {
 		h.topPx = clamp(a.px(a.my)+a.myOffsetPx-a.px(h.panel.h/2-1), a.px(a.barHeight()), a.px(a.h-h.panel.h-9))
 		h.panel.y = a.logical(h.topPx)
 	}

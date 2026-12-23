@@ -135,6 +135,18 @@ $('#tour').addEventListener('close', () => {
   if (location.hash === '#tour') history.replaceState(null, '', location.pathname + location.search)
 })
 
+const copyIcon = '<rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5 15h-.5A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5V5"/>'
+const checkIcon = '<path d="m5 12.5 4.5 4.5L19 7.5"/>'
+
+function setCopyLabel(button, label) {
+  button.title = label
+  // Announce the result of a click, but not the reset after it.
+  button.setAttribute('aria-live', label === 'Copy' ? 'off' : 'polite')
+  // "Selected" stays a word: the visitor still has to copy by hand.
+  button.innerHTML = label === 'Selected' ? label
+    : `<svg viewBox="0 0 24 24" aria-hidden="true">${label === 'Copied' ? checkIcon : copyIcon}</svg><span>${label}</span>`
+}
+
 const platform = $('#platform')
 const downloads = $('#release').href.replace('/tag/', '/download/')
 $('#checksums').href = downloads + '/SHA256SUMS'
@@ -166,7 +178,7 @@ function updateBuilds() {
                       : 'mise use -g github:QuackEditor/Quack'
   if (command.textContent !== install) {
     command.textContent = install
-    $('#copy-mise').textContent = 'Copy'
+    setCopyLabel($('#copy-mise'), 'Copy')
   }
   $('#mise-amd64').hidden = os !== 'freebsd'
 
@@ -209,7 +221,7 @@ for (const link of document.querySelectorAll('.builds a')) {
       $('#unix-guide').hash = 'unix-install'
       const file = link.pathname.split('/').pop()
       $('#unpack').textContent = `tar -xzf ${file}\ncd quack\n./quack`
-      $('#unix-setup button').textContent = 'Copy'
+      setCopyLabel($('#unix-setup button'), 'Copy')
     }
     $('#install').close()
     $('#setup').showModal()
@@ -217,17 +229,21 @@ for (const link of document.querySelectorAll('.builds a')) {
 }
 
 for (const button of document.querySelectorAll('.command button')) {
+  let reset
+  setCopyLabel(button, 'Copy')
   button.addEventListener('click', async () => {
+    clearTimeout(reset)
     const command = button.parentElement.querySelector('code')
     try {
       await navigator.clipboard.writeText(command.textContent)
-      button.textContent = 'Copied'
+      setCopyLabel(button, 'Copied')
+      reset = setTimeout(setCopyLabel, 2000, button, 'Copy')
     } catch {
       const range = new Range()
       range.selectNodeContents(command)
       getSelection().removeAllRanges()
       getSelection().addRange(range)
-      button.textContent = 'Selected'
+      setCopyLabel(button, 'Selected')
     }
   })
 }

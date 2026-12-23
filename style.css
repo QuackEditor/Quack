@@ -321,11 +321,22 @@ dialog a { color: var(--blue); text-underline-offset: 3px }
 .picker { margin: 25px 0 14px; font-weight: 800 }
 select, .command { border: 1px solid var(--line); background: var(--water); border-radius: 12px }
 select { padding: 8px; min-width: 35% }
-.command { padding: 6px 6px 6px 12px; margin: 10px 0 }
+.command { position: relative; padding: 6px 6px 6px 12px; margin: 10px 0 }
 code { font: 500 15px ui-monospace, monospace; color: var(--text) }
 /* Concentric corners: 12px outside, less the 1px border and 6px gap. */
-.command button { align-self: stretch; background: var(--wash); font-weight: 800; border-radius: 5px; padding: 6px 12px; font-size: 14px }
-.command button:hover { background: var(--line) }
+.command button {
+  align-self: flex-start;
+  flex: none;
+  height: 33px;
+  padding: 0 8px;
+  border-radius: 5px;
+  color: var(--muted);
+  font-weight: 800;
+  font-size: 14px;
+}
+.command button:hover { background: var(--wash); color: var(--text) }
+.command svg { width: 17px; height: 17px }
+.command svg + span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
 #install { width: min(548px, 94vw) }
 #install .command code { font-size: 14px; line-height: 1.45; overflow-wrap: anywhere }
 .builds { margin: 12px 0 18px }
@@ -348,13 +359,7 @@ code { font: 500 15px ui-monospace, monospace; color: var(--text) }
 #setup strong { font-weight: 850 }
 #setup .command { margin-bottom: 0 }
 #setup code { font-size: 14px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere }
-#unix-setup .command { position: relative }
-#unix-setup button { position: absolute; right: 6px; bottom: 6px }
 #unix-guide { display: inline-block; margin-top: 18px }
-@media (max-width: 375px) {
-  #darwin-setup .command { flex-direction: column; align-items: stretch; padding: 6px }
-  #darwin-setup code { padding: 4px 6px 0 }
-}
 [hidden] { display: none !important }
 
 @media (max-width: 740px) {

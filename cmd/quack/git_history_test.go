@@ -433,6 +433,40 @@ func TestHistoryHintInteraction(t *testing.T) {
 	}
 }
 
+func TestHistoryHintCopyButtonFollowsHover(t *testing.T) {
+	c := historyCommit{id: strings.Repeat("a", 40), subject: "Fix scrolling", author: "Test", email: "test@example.org"}
+	a := historyHintApp(c, 1)
+	a.icons[iconDuplicate] = box{x: 1234, w: 20, h: 20}
+	check := func(x, y, wantY int) {
+		t.Helper()
+		a.mouse(event{kind: evMouse, x: x, y: y})
+		a.list = nil
+		a.drawButtonHint()
+		gotY := -1
+		for _, q := range a.list {
+			if int(q.u) == a.icons[iconDuplicate].x {
+				if gotY != -1 {
+					t.Fatal("more than one copy button visible")
+				}
+				gotY = int(q.y + q.h/2)
+			}
+		}
+		if gotY != wantY {
+			t.Fatalf("pointer (%d, %d): copy icon center at %d, want %d", x, y, gotY, wantY)
+		}
+	}
+	check(100, a.sidebarList().origin()+10, -1)
+	h := a.commitHint
+	b := h.copyButton()
+	for i := 0; i < h.rows; i++ {
+		y := b.y + i*h.step + h.step/2
+		check(h.panel.x+hoverPadX, y, y)
+		check(b.x+b.w/2, y, y)
+	}
+	check(b.x, h.panel.y+1, -1)
+	check(a.Width+2, b.y+h.step, -1)
+}
+
 func TestHistoryHintWrapAndScroll(t *testing.T) {
 	c := historyCommit{id: strings.Repeat("b", 40), subject: strings.Repeat("word ", 160),
 		author: "Test", file: &fileVersion{path: "folder/older-name.txt"}}
@@ -441,13 +475,16 @@ func TestHistoryHintWrapAndScroll(t *testing.T) {
 	a.mouse(event{kind: evMouse, x: 100, y: a.sidebarList().origin() + 10})
 	a.drawButtonHint()
 	h := a.commitHint
-	if h == nil || h.track().w == 0 || h.panel.x+h.panel.w > a.w || h.lines[0].copyValue != c.subject || h.lines[1].copyValue != "" {
-		t.Fatal("wrapped subject should have one copy button and fit the window")
+	if h == nil || h.track().w == 0 || h.panel.x+h.panel.w > a.w || h.lines[0].copyValue != c.subject {
+		t.Fatal("wrapped subject should fit the window")
 	}
 	s := a.hoverList(&h.hoverCard)
 	a.mouse(event{kind: evWheel, x: h.panel.x + hoverPadX, y: s.top() + 2, dy: -1})
 	if s.offset() != h.step || a.sidebarList().offset() != 0 || a.doc().row != 0 {
 		t.Fatal("wheel escaped the card")
+	}
+	if id := h.hoveredCopyRow(s, a.mx, a.my); id != 2 || h.copyValue(id) != c.subject || h.hoveredCopyRow(s, h.track().x, a.my) != 0 {
+		t.Fatal("hovering a wrapped line should reveal its field's button, hovering the scrollbar should hide it")
 	}
 	s.moveTo(s.limit())
 	a.drawButtonHint()

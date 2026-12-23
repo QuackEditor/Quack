@@ -34,7 +34,7 @@ func (c *hoverCard) copyButton() box {
 }
 
 // Button numbers are one-based so zero means no button. LSP has a single
-// fixed button. Git's buttons travel with the first line of each field.
+// fixed button. Git reveals one button on the hovered display row.
 func (c *hoverCard) copyButtonAt(s scrollList, x, y int) int {
 	b := c.copyButton()
 	if c.commitID == "" {
@@ -43,7 +43,14 @@ func (c *hoverCard) copyButtonAt(s scrollList, x, y int) int {
 		}
 		return 0
 	}
-	if x < b.x || x >= b.x+b.w || y < max(s.top(), s.origin()) || y >= s.top()+s.height {
+	if x < b.x || x >= b.x+b.w {
+		return 0
+	}
+	return c.hoveredCopyRow(s, x, y)
+}
+
+func (c *hoverCard) hoveredCopyRow(s scrollList, x, y int) int {
+	if !c.panel.has(x, y) || c.track().has(x, y) || y < max(s.top(), s.origin()) || y >= s.top()+s.height {
 		return 0
 	}
 	if i := s.index(y); i < s.count && c.lines[i].copyValue != "" {
@@ -208,7 +215,7 @@ func (c *hoverCard) wrap(lines []hoverLine, maxW, continuation int, scroll bool)
 			width = max(width, w+margin)
 			line.start, line.indent, line.cells = start, indent, cells[:n:n]
 			c.lines = append(c.lines, line)
-			line.avatar, line.copyValue = nil, ""
+			line.avatar = nil
 			if n == len(cells) {
 				break
 			}
@@ -261,6 +268,7 @@ func (a *app) drawHoverLines(c *hoverCard) {
 	scroll := s.shift(a.scale)
 	a.shiftY = scrollShift{parent.logical + scroll.logical, parent.physical + scroll.physical}
 	origin := s.origin()
+	copyRow := c.hoveredCopyRow(s, a.mx, a.my)
 	for i := s.index(s.top() - 1); i < s.count; i++ {
 		y := origin + i*step
 		if y > s.top()+s.height {
@@ -268,7 +276,7 @@ func (a *app) drawHoverLines(c *hoverCard) {
 		}
 		line := c.lines[i]
 		x := b.x + hoverPadX + line.indent
-		if line.copyValue != "" {
+		if i+1 == copyRow {
 			button := c.copyButton()
 			button.y = y
 			a.drawHoverCopy(c, button, i+1)

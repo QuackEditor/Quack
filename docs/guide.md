@@ -475,7 +475,7 @@ Click **Tabs** or **Spaces** to select what Tab inserts and choose a width of 1�
 
 Click the branch name in the status bar to replace the file tree with a graph of local branches and remote branches already known to Git. The graph and search results show recent commits across branches first, keeping each parent below its children. The header counts each commit in the graph once, including rows that load as you scroll. The ring marks the current commit. Ages use short units such as **2h**, **2d** and **3w**.
 
-Hover over a commit and move into the tooltip to copy its subject, the author's email address or the full commit ID using the button beside each field. Drag across any text to copy it on release, or double-click a word to copy it immediately. Long tooltips scroll as you drag past the top or bottom. Press **Esc** to dismiss the tooltip.
+Hover over a commit, then move over a row in the tooltip to reveal its copy button. The buttons copy the subject, the author's email address or the full commit ID. Drag across any text to copy it on release, or double-click a word to copy it immediately. Long tooltips scroll as you drag past the top or bottom. Press **Esc** to dismiss the tooltip.
 
 When the paths are wider than the sidebar, drag the bottom scrollbar, swipe sideways or use **Shift+wheel**. Only the graph moves. The range beside the scrollbar shows the visible columns, with **+** if later pages could add more. With the graph focused, **←** and **→** pan one column at a time. **↑** and **↓** bring the selected commit's dot into view.
 

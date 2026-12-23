@@ -71,11 +71,10 @@ func (a *app) showCommitHint(index int) {
 	if len(c.lines) > capacity {
 		width = c.wrap(lines, available-scrollW, 0, true) + scrollW
 	}
-	// Long branch names or paths can wrap the hash onto a separate row.
+	// Each visible portion of a wrapped hash copies the full ID.
 	for i, line := range c.lines {
 		if len(line.cells) > 0 && line.cells[len(line.cells)-1].end > hashStart {
 			c.lines[i].copyValue = row.id
-			break
 		}
 	}
 	c.rows = min(len(c.lines), capacity)
@@ -135,6 +134,9 @@ func (a *app) commitHintMouse(e event) bool {
 		return true
 	}
 	if e.kind == evMouse {
+		if h.panel.has(a.mx, a.my) {
+			a.paint = true // Hide the button during the leave delay.
+		}
 		i := a.historyAt(e.x, e.y)
 		if i == h.index {
 			h.leave = time.Time{}

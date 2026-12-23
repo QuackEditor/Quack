@@ -266,10 +266,6 @@ func (a *app) welcomeEvent(e event) int {
 		a.stopWheel()
 	}
 	w := a.welcome
-	if e.kind == evMouse && (e.x != a.mx || e.y != a.my) ||
-		e.kind == evKey || e.kind == evDown || e.kind == evWheel || e.kind == evText {
-		w.pond.until = time.Now().Add(pondIdle)
-	}
 	l := a.welcomeLayout()
 	n := len(w.projects)
 	if e.kind != evMouse {
@@ -303,8 +299,6 @@ func (a *app) welcomeEvent(e event) int {
 		switch e.button {
 		case windowClose:
 			a.quit = true
-		case windowShown, windowRestore:
-			w.pond.until = time.Now().Add(pondIdle)
 		case focusGained:
 			if !a.focused && w.pending == nil && w.refresh == nil {
 				// Another window may have saved or edited a project.
@@ -316,7 +310,6 @@ func (a *app) welcomeEvent(e event) int {
 				}()
 			}
 			a.focused = true
-			w.pond.until = time.Now().Add(pondIdle)
 			a.blink.restart()
 		case focusLost:
 			a.focused = false

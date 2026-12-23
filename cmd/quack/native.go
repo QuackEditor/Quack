@@ -263,9 +263,7 @@ const (
 	windowResized = C.SDL_EVENT_WINDOW_RESIZED
 	windowMoved   = C.SDL_EVENT_WINDOW_MOVED
 	windowHidden  = C.SDL_EVENT_WINDOW_HIDDEN
-	windowShown   = C.SDL_EVENT_WINDOW_SHOWN
 	windowMini    = C.SDL_EVENT_WINDOW_MINIMIZED
-	windowRestore = C.SDL_EVENT_WINDOW_RESTORED
 )
 
 type event struct {

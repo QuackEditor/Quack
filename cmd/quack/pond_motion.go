@@ -63,7 +63,6 @@ type dragonFlight struct {
 	x, y, heading         float64 // position relative to the open water, heading in radians
 	speed, turn, boost    float64
 	pace, bank, remaining float64
-	settling              bool
 }
 
 // Pick a new arc every few seconds. Favor changing direction, with occasional
@@ -89,7 +88,7 @@ func (f *dragonFlight) glide(m *pondPointer, w, air, s, t float64) (x, y, angle 
 
 	// Speed up the whole maneuver so an escape still follows a smooth arc.
 	var near, dodge float64
-	if m.inside && !f.settling {
+	if m.inside {
 		dx, dy := (x-m.x)/s, (y-m.y)/s
 		near = max(0, min(1, (120-math.Hypot(dx, dy))/95))
 		sn, cs := math.Sincos(f.heading)
@@ -104,18 +103,10 @@ func (f *dragonFlight) glide(m *pondPointer, w, air, s, t float64) (x, y, angle 
 	bank, pace := f.bank+dodge, f.pace
 	// Turn back toward open water before reaching an edge. A wide turn
 	// can carry the dragonfly past it for a moment.
-	if f.x < .20 || f.x > .85 || f.y < .21 || f.y > .79 || f.settling {
+	if f.x < .20 || f.x > .85 || f.y < .21 || f.y > .79 {
 		dx := max(-80*s, min(80*s, .54*w-x))
 		dy := .5*air - y
 		pace = 34
-		if f.settling {
-			// Level out over the water and slow down before the idle pause.
-			dx = math.Copysign(32*s, math.Cos(f.heading))
-			if f.x < .16 || f.x > .87 {
-				dx = math.Copysign(dx, .5-f.x)
-			}
-			pace = min(45, 13+.65*math.Abs(dy)/s)
-		}
 		bank = 2.5 * math.Remainder(math.Atan2(dy, dx)-f.heading, 2*math.Pi)
 	}
 	f.turn += (max(-1.85, min(1.85, bank)) - f.turn) * (1 - math.Exp(-5*step))

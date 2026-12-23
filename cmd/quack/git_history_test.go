@@ -602,11 +602,11 @@ func TestHistoryHintWordHighlight(t *testing.T) {
 	h.copiedText(1, true)
 	start := h.copiedUntil.Add(-time.Second)
 	a.paint = false
-	a.tickCommitHint(start.Add(49 * time.Millisecond))
+	a.tickCommitHint(start.Add(199 * time.Millisecond))
 	if h.selection != (cursor{0, 3}) || a.paint {
 		t.Fatal("word should stay highlighted briefly after copying")
 	}
-	a.tickCommitHint(start.Add(50 * time.Millisecond))
+	a.tickCommitHint(start.Add(200 * time.Millisecond))
 	if !h.selection.empty() || !a.paint || h.copied != 1 || h.copiedUntil.IsZero() {
 		t.Fatal("word highlight should clear while the checkmark stays")
 	}

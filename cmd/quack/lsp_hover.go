@@ -380,7 +380,7 @@ func (c *hoverCard) copiedText(row int, word bool) {
 	c.copiedUntil = now.Add(time.Second)
 	if c.commitID != "" {
 		if word {
-			c.wordUntil = now.Add(50 * time.Millisecond)
+			c.wordUntil = now.Add(200 * time.Millisecond)
 		} else {
 			c.selection = cursor{}
 		}

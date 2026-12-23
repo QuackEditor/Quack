@@ -455,6 +455,41 @@ func TestHorizontalScrollDuringIndexing(t *testing.T) {
 	}
 }
 
+func TestGutterShadow(t *testing.T) {
+	a := scrollApp()
+	a.scale = 163.0 / 96
+	a.prefs.LineNumbers, a.prefs.HighlightLine = false, false
+	d := a.doc()
+	d.src = &source{}
+	// Empty glyphs leave only the shadow in the pane's draw list.
+	a.code.glyphs = map[rune]glyph{'x': {}}
+	s := a.editorList()
+	draw := func(offset float64) []quad {
+		d.col = position(offset / float64(a.cw))
+		a.list = nil
+		a.drawCodePane(s, d, a.Width, a.codeRight())
+		return a.list
+	}
+	for _, theme := range []string{"Monokai", "Daylight"} {
+		a.palette = themeFor(theme)
+		full, partial := draw(100), draw(8)
+		if len(full) != a.px(12) || len(partial) != len(full) || len(draw(0)) != 0 {
+			t.Fatal("unexpected gutter shadow width", len(full), len(partial))
+		}
+		if partial[0].color>>24 <= full[0].color>>24 || partial[0].color>>24 == 255 {
+			t.Fatal("shadow did not fade with horizontal scroll", full[0], partial[0])
+		}
+		a.drawMinimap(s)
+		panel := a.rect(a.mapPanel(s))
+		for i, q := range full {
+			if int(q.x) != a.px(a.codeX()-2)+i || int(q.y) != panel.y || int(q.h) != panel.h ||
+				int(a.list[i].x) != panel.x-1-i || q.color != a.list[i].color {
+				t.Fatal("gutter shadow did not mirror the minimap", theme, q, a.list[i])
+			}
+		}
+	}
+}
+
 func TestFractionalScaleScroll(t *testing.T) {
 	a := scrollApp()
 	a.Font, a.lh = 12, 15
@@ -489,9 +524,9 @@ func TestFractionalScaleScroll(t *testing.T) {
 				if want.y >= uint16(dpi.px(a.contentBottom()-20)) || want.x >= uint16(dpi.px(a.codeRight())) {
 					continue
 				}
-				// The full-height minimap shadow stays fixed over the code.
+				// The gutter shadow can add quads before the fixed minimap.
 				if want.h == uint16(dpi.px(a.contentBottom())-dpi.px(bar)) {
-					if a.list[j] != want {
+					if a.list[len(a.list)-len(base)+j] != want {
 						t.Fatal("minimap shadow moved with text")
 					}
 					continue

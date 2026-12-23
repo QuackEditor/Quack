@@ -27,20 +27,6 @@ func (a *app) mapPanel(s scrollList) box {
 	return box{a.w - w, s.top(), w, s.height}
 }
 
-// Fade into the code pane in physical pixels so the shadow stays smooth
-// at fractional scales. Light backgrounds need less darkening.
-func (p *painter) mapShadow(panel box) {
-	b := p.rect(panel)
-	w, strength := p.px(12), 108
-	if p.bg > 0x808080 {
-		strength = 40
-	}
-	for i := 1; i <= w; i++ {
-		alpha := uint8((strength*i*i + w*w/2) / (w * w))
-		p.emit(b.x-w+i-1, b.y, 1, b.h, -1, 0, ink(0).opacity(alpha))
-	}
-}
-
 type mapMark struct {
 	start, end int
 	kind       byte
@@ -159,7 +145,7 @@ func (a *app) drawMinimap(s scrollList) {
 		return
 	}
 	m := &a.minimap
-	a.mapShadow(p)
+	a.editorShadow(p, -1, 1)
 	a.fill(p.x, p.y, p.w, p.h, a.bg)
 	// Draw the handle behind the code so visible lines keep their full color.
 	if thumb > 0 {

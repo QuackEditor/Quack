@@ -162,6 +162,7 @@ func (a *app) plainDrawCodePane(s scrollList, d *document, edge, right int) {
 	leftCol := max(0, scrollX/a.cw)
 	cols := (right-x0)/a.cw + 2
 	pane := box{edge + 1, topBar, right - edge - 1, s.height}
+	textPane := box{x0 - 2, topBar, right - x0 + 2, s.height}
 	a.clip = pane
 	q := a.search.text
 	if a.quick {
@@ -246,7 +247,7 @@ func (a *app) plainDrawCodePane(s scrollList, d *document, edge, right int) {
 		end := t.end(line)
 		startCol := t.prefix(left).cells(size)
 		a.shiftX = horizontal
-		a.clip = box{x0 - 2, topBar, right - x0 + 2, s.height}
+		a.clip = textPane
 		// Finish short lines even when partially hidden, so horizontal
 		// scrolling cannot change the syntax of the next row.
 		context := d.syntax != nil && end-left <= syntaxLineLimit
@@ -335,7 +336,30 @@ func (a *app) plainDrawCodePane(s scrollList, d *document, edge, right int) {
 		a.drawMarkers(s)
 	}
 	a.shiftY = scrollShift{}
+	if horizontal.physical > 0 {
+		fade := min(1, float64(horizontal.physical)/float64(a.px(24)))
+		a.editorShadow(textPane, 1, fade)
+	}
 	a.full()
+}
+
+// Cast a shadow from the text clip to the right or from the minimap to
+// the left. Work in physical pixels for a smooth falloff at fractional DPI.
+func (p *painter) editorShadow(edge box, dx int, fade float64) {
+	b := p.rect(edge)
+	if dx < 0 {
+		b.x--
+	}
+	w, strength := p.px(12), 108
+	if p.bg > 0x808080 {
+		strength = 40
+	}
+	strength = int(float64(strength)*fade + 0.5)
+	for i := w; i > 0; i-- {
+		alpha := uint8((strength*i*i + w*w/2) / (w * w))
+		p.emit(b.x, b.y, 1, b.h, -1, 0, ink(0).opacity(alpha))
+		b.x += dx
+	}
 }
 
 func (a *app) finishEditor(s scrollList) {

@@ -40,26 +40,23 @@ func (a *app) showCommitHint(index int) {
 		return w
 	}
 	tint := a.laneColor(row.lane)
-	message := hoverLine{face: &a.small, field: &hoverCopyField{value: row.subject}}
+	hash := hoverLine{face: &a.small, field: &hoverCopyField{value: row.id}}
+	add(&hash, row.id, tint)
 	for i, ref := range row.refs {
-		first := len(message.cells)
-		add(&message, ref.name, tint)
-		for j := first; j < len(message.cells); j++ {
-			message.cells[j].branch = uint16(i + 1)
+		add(&hash, " ", a.dim)
+		first := len(hash.cells)
+		add(&hash, ref.name, tint)
+		for j := first; j < len(hash.cells); j++ {
+			hash.cells[j].branch = uint16(i + 1)
 		}
-		add(&message, " ", a.dim)
 	}
-	message.face = &a.ui
-	subjectStart := text.Len()
-	add(&message, row.subject, a.fg)
+	if row.file != nil {
+		add(&hash, "  "+row.file.path, a.dim)
+	}
 
 	text.WriteByte('\n')
-	hash := hoverLine{face: &a.small, start: text.Len(), field: &hoverCopyField{value: row.id}}
-	if row.file != nil {
-		add(&hash, row.file.path+"  ", a.dim)
-	}
-	hashStart := text.Len()
-	add(&hash, row.id, tint)
+	message := hoverLine{face: &a.ui, start: text.Len(), field: &hoverCopyField{value: row.subject}}
+	add(&message, row.subject, a.fg)
 
 	text.WriteByte('\n')
 	author := hoverLine{face: &a.small, start: text.Len(), field: &hoverCopyField{value: strings.TrimSpace(row.email)}}
@@ -86,12 +83,12 @@ func (a *app) showCommitHint(index int) {
 			combined := author
 			combined.cells = append(combined.cells, hoverCell{end: stamp.start, width: gap, color: a.dim})
 			combined.cells = append(combined.cells, stamp.cells...)
-			w := c.wrap([]hoverLine{message, hash, combined}, maxW, 0, true)
+			w := c.wrap([]hoverLine{hash, message, combined}, maxW, 0, true)
 			combined.cells[len(author.cells)].width += w - footerW
 			return w
 		}
 		author.field.buttonX = 0
-		return c.wrap([]hoverLine{message, hash, author, stamp}, maxW, 0, true)
+		return c.wrap([]hoverLine{hash, message, author, stamp}, maxW, 0, true)
 	}
 	width := wrap(available)
 	if len(c.lines) > capacity {
@@ -110,11 +107,8 @@ func (a *app) showCommitHint(index int) {
 			line.indent = max(0, line.indent)
 			continue
 		}
-		if len(line.cells) > 0 {
-			end := line.cells[len(line.cells)-1].end
-			if (line.field == message.field && end <= subjectStart) || (line.field == hash.field && end <= hashStart) {
-				line.field = nil
-			}
+		if line.field == hash.field && line.start >= len(row.id) {
+			line.field = nil
 		}
 		if f := line.field; f != nil {
 			if f.end == 0 {

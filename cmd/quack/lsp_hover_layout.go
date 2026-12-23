@@ -367,9 +367,7 @@ func (a *app) drawHoverLines(c *hoverCard) {
 				a.fill(x, y+2, cell.width, step-4, a.teal.opacity(22))
 			}
 			f := line.face
-			if cell.branch != 0 {
-				f = &a.small
-			} else if f == nil {
+			if f == nil {
 				f = a.hoverFace(cell.style)
 			}
 			s := c.text[at:cell.end]

@@ -35,7 +35,7 @@ func TestResultFileCommands(t *testing.T) {
 	}
 	a.drain()
 	paths, msg := a.matchingPaths()
-	if paths != "c.go\na.go\nb.go" || !strings.Contains(msg, "in progress") {
+	if paths != "a.go\nb.go\nc.go" || !strings.Contains(msg, "in progress") {
 		t.Fatal(paths, msg)
 	}
 	a.output <- result{problem: "First 3,000 matches · refine search"}
@@ -45,7 +45,7 @@ func TestResultFileCommands(t *testing.T) {
 		t.Fatal(msg)
 	}
 	choose(t, a, "next matching file", nextMatchingFile)
-	if a.activeName() != "c.go" || a.resultSelect != 1 {
+	if a.activeName() != "a.go" || a.resultSelect != 1 {
 		t.Fatal("initial result")
 	}
 	press(a, "F4", 0)
@@ -53,20 +53,20 @@ func TestResultFileCommands(t *testing.T) {
 		t.Fatal("step within file")
 	}
 	choose(t, a, "next matching file", nextMatchingFile)
-	if a.activeName() != "a.go" || a.resultSelect != 4 {
+	if a.activeName() != "b.go" || a.resultSelect != 6 {
 		t.Fatal("skip file")
 	}
 	choose(t, a, "previous matching file", prevMatchingFile)
-	if a.activeName() != "c.go" || a.resultSelect != 1 {
+	if a.activeName() != "a.go" || a.resultSelect != 1 {
 		t.Fatal("previous file")
 	}
 	a.stepResultFile(true)
-	if a.activeName() != "a.go" || a.resultSelect != 10 {
+	if a.activeName() != "c.go" || a.resultSelect != 9 {
 		t.Fatal("wrap")
 	}
 	a.stepResultFile(false)
-	if a.activeName() != "c.go" || a.resultSelect != 1 {
-		t.Fatal("second a.go group")
+	if a.activeName() != "a.go" || a.resultSelect != 1 {
+		t.Fatal("wrap forward")
 	}
 }
 

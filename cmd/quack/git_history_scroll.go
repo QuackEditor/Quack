@@ -8,10 +8,13 @@ const (
 	historyTrackHeight = 19
 )
 
-func (a *app) historyColumns() int {
-	// Reserve room for the hash, branch name and subject even in a deep graph.
-	return clamp(a.history.columns, 1, max(1, (a.Width-150)/26))
+// Grow the graph's share of the row a pixel at a time. Rounding the label
+// position to whole lanes would shrink the badge each time a new lane fits.
+func (a *app) historyGraphWidth() int {
+	return clamp((a.Width-150)*historyStride/26, historyStride, max(1, a.history.columns)*historyStride)
 }
+
+func (a *app) historyColumns() int { return a.historyGraphWidth() / historyStride }
 
 func (a *app) historyScroll() scrollList {
 	h := a.history

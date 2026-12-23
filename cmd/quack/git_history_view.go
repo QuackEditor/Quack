@@ -110,7 +110,7 @@ type historyLayout struct {
 // Share label geometry between painting and hit testing. Overflow goes
 // through the same branch picker as the rest of a shared commit row.
 func (a *app) historyLayout(c *historyCommit) historyLayout {
-	l := historyLayout{hash: historyGraphX + a.historyColumns()*historyStride}
+	l := historyLayout{hash: historyGraphX + a.historyGraphWidth()}
 	if a.prefs.GitAvatars != avatarOff {
 		l.avatar = 7
 		if a.Width >= 215 {
@@ -136,9 +136,11 @@ func (a *app) historyLayout(c *historyCommit) historyLayout {
 		if space < 24 {
 			break
 		}
-		available := min(124, max(24, space-30))
-		if l.avatar != 0 && space < 96 {
-			available = space - 4
+		available := max(24, space-30)
+		if l.avatar != 0 {
+			// Give the subject its margin gradually so widening a narrow
+			// row with an avatar never takes space back from the badge.
+			available = space - min(30, 4+max(0, space-96)/2)
 		}
 		name := a.fitName(&a.small, ref.name, available-2*historyBadgePad)
 		w := a.width(&a.small, name) + 2*historyBadgePad

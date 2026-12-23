@@ -110,6 +110,30 @@ func TestHistoryGraphScroll(t *testing.T) {
 	}
 }
 
+func TestHistoryBranchExpandsWithSidebar(t *testing.T) {
+	a := scrollApp()
+	prepareStatusPainter(a)
+	for _, name := range []string{"codex/mac-live-resize", "codex/mac-window-redraw"} {
+		c := historyCommit{refs: []historyRef{{name: name}}}
+		a.history = &gitHistory{columns: 7, rows: []historyCommit{c}}
+		previous := 0
+		for width := 240; width <= 440; width++ {
+			a.Width = width
+			l := a.historyLayout(&c)
+			b := l.labels[0]
+			if b.w < previous || b.x+b.w >= l.subject || l.subject > a.Width-scrollW {
+				t.Fatalf("sidebar %d: badge %v after width %d, subject at %d", a.Width, b, previous, l.subject)
+			}
+			previous = b.w
+		}
+		l := a.historyLayout(&c)
+		b := l.labels[0]
+		if b.text != name || a.historyTarget(0, b.x+b.w-1).ref != 0 || a.historyTarget(0, l.subject).ref != -1 {
+			t.Fatal("expected the full branch name and matching hit area", l)
+		}
+	}
+}
+
 func TestHistorySharedRefWidth(t *testing.T) {
 	a := scrollApp()
 	prepareStatusPainter(a)

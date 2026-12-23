@@ -488,7 +488,7 @@ func (a *app) checkTabs(stat func(string) (os.FileInfo, error), include func(*ta
 	}
 	if t := a.current(); t != nil && t.missing {
 		a.message(missingFileTitle)
-	} else if a.notice == missingFileTitle {
+	} else if a.notice == missingFileTitle || a.notice == errRemoteStopped.Error() && (a.remote == nil || !a.remote.stopped) {
 		a.notice = ""
 	}
 	a.paint = true

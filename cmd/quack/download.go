@@ -118,7 +118,7 @@ func (a *app) downloadKey(e event) bool {
 	if e.key != "Escape" || a.session == nil || a.settings != nil || a.dialog != "" || a.naming != nil || a.scanning != nil || a.popupOpen() {
 		return false
 	}
-	if a.focus != "code" && a.focus != "tree" && (a.focus != "search" || a.search.text != "") {
+	if a.focus != "code" && a.focus != "tree" && (a.focus != "search" || a.quick || a.search.text != "") {
 		return false
 	}
 	t := a.current()

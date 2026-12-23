@@ -617,6 +617,11 @@ func TestSSHCancelDownload(t *testing.T) {
 		t.Fatal("Escape stopped a download in another tab")
 	}
 	a.open("big")
+	a.focus, a.quick = "search", true
+	a.key(event{key: "Escape"})
+	if !a.downloading() || a.quick {
+		t.Fatal("Escape in Quick Open should only close it")
+	}
 	a.key(event{key: "Escape"})
 	if a.downloading() || a.current().Accepted != 0 || !strings.Contains(a.current().problem, "cancelled") {
 		t.Fatal("Escape did not cancel", a.current().problem)
@@ -760,8 +765,8 @@ func TestSSHWaitKeepsInput(t *testing.T) {
 	a.remote.stopped = false
 	must(t, os.Remove(gate))
 	a.checkDisk()
-	if a.current().problem != "" {
-		t.Fatal("did not recover", a.current().problem)
+	if a.current().problem != "" || a.notice != "" {
+		t.Fatal("did not recover", a.current().problem, a.notice)
 	}
 	for _, how := range []string{"button", "signal"} {
 		must(t, os.WriteFile(gate, nil, 0600))

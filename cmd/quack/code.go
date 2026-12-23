@@ -75,6 +75,7 @@ func (a *app) projectDuckArea() box {
 }
 
 func (a *app) codeView() {
+	a.refreshSymbolLink()
 	a.blame.hits = a.blame.hits[:0]
 	if v := a.inspection(); v != nil && a.revision == nil {
 		a.note(a.Width+14, a.barHeight()+28, a.fitName(&a.small, v.note, a.w-a.Width-25), a.dim)
@@ -303,6 +304,9 @@ func (a *app) plainDrawCodePane(s scrollList, d *document, edge, right int) {
 				first += width
 				measured, j = after, after
 			}
+		}
+		if active && !a.linkedSymbol.empty() {
+			a.underlineSymbol(x0-scrollX, baseline, t.selectedCells(a.linkedSymbol, left, end, size), rtl)
 		}
 		next := a.drawCodeRow(line, b, x, x0, baseline, size, state, from-left, colors[line], rtl)
 		if issues != nil {

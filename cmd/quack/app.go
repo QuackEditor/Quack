@@ -66,6 +66,8 @@ type app struct {
 	strip                      barLayout
 	pressed                    barButton
 	link                       editorLink
+	symbolHeld                 bool
+	linkedSymbol               cursor
 	saveHover                  barButton
 	buttonHint                 string
 	buttonHintAt               time.Time

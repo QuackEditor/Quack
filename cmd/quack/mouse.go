@@ -291,6 +291,7 @@ func (a *app) blurSearch() {
 
 func (a *app) mouse(e event) {
 	a.bindEditor()
+	a.setSymbolModifier(e)
 	if a.checkout != nil && a.gitJob != nil {
 		return
 	}
@@ -503,6 +504,7 @@ func (a *app) mouse(e event) {
 	}
 	d := a.doc()
 	if e.kind == evMouse {
+		a.refreshSymbolLink()
 		icon := cursorArrow
 		hit, virtual := a.gutterHit(x, y)
 		region := a.editorRegion(x, y)
@@ -528,7 +530,7 @@ func (a *app) mouse(e event) {
 			icon = cursorArrow
 		case a.history != nil && a.historyAt(x, y) >= 0:
 			icon = cursorHand
-		case region == editorDuck || a.blameAt(x, y).id != "" || hit != nil || region == editorHexOpen || a.revisionHover(x, y):
+		case !a.linkedSymbol.empty() || region == editorDuck || a.blameAt(x, y).id != "" || hit != nil || region == editorHexOpen || a.revisionHover(x, y):
 			icon = cursorHand
 		case virtual:
 			icon = cursorArrow
@@ -826,12 +828,13 @@ func (a *app) mouse(e event) {
 		a.openEditorMenu(x, y)
 		return
 	}
-	if e.button == 1 && e.ctrl && !e.shift && !e.alt && a.lspAvailable() {
-		if token, _, hit := a.symbolAt(x, y); hit {
+	if e.button == 1 && a.symbolHeld {
+		if token := a.symbolLinkAt(x, y); !token.empty() {
 			d.rememberSelection()
 			d.set(point(token.lo()))
 			a.block = boxSelection{}
-			a.askLSP(lspDefinition)
+			// A cached local match can start scrolling immediately.
+			afterHit = func() { a.followSymbol(token) }
 			return
 		}
 	}

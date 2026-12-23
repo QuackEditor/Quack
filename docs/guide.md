@@ -399,11 +399,13 @@ Drag across text to copy the selection on release. To select beyond the visible 
 
 Hover over an underlined link to preview its destination in the status bar. Click it to open it in your browser. For JavaScript and TypeScript, Quack adds an **MDN Reference** link for recognized standard built-ins such as `Array.map` and `Math.sin` when the server omits one. Press `Esc` to dismiss the panel.
 
+Hold `Ctrl` (`Cmd` on macOS) and hover over a symbol to underline it and show the hand pointer. Click while holding the key to try **Go to Definition**, then **Go to Symbol** for an exact name in the current draft, then **Go to Type Definition**. Quack skips the location you clicked. The local symbol lookup also works with LSP disabled.
+
 Right-click a symbol or search for `LSP` in the palette to use these actions. Availability depends on the language server.
 
 | Action | Shortcut |
 | --- | --- |
-| Go to Definition | `F12` or `Ctrl+click` |
+| Go to Definition | `F12` |
 | Go to Type Definition | `Alt+F12` |
 | Go to Implementation | `Ctrl+F12` |
 | Find References | `Shift+F12` |

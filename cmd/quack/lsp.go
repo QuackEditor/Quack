@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -333,7 +334,7 @@ func (a *app) askLSPAt(id commandID, at int) {
 			if next == "" || strings.ContainsAny(next, "\n\r\x00") || next == name || a.doc() != d || d.version != version {
 				return
 			}
-			a.queryLSP(lspbridge.Rename, span.lo(), next)
+			a.queryLSP(lspbridge.Rename, span.lo(), next, nil)
 		})
 		return
 	}
@@ -342,16 +343,20 @@ func (a *app) askLSPAt(id commandID, at int) {
 			if at > 0 && (at == d.root.len() || d.root.kind(at) != 1) && d.root.kind(d.root.prev(at)) == 1 {
 				at = d.root.prev(at)
 			}
-			a.queryLSP(action.method, at, "")
+			a.queryLSP(action.method, at, "", nil)
 			return
 		}
 	}
 }
 
-func (a *app) queryLSP(method string, at int, newName string) {
+func (a *app) queryLSP(method string, at int, newName string, fallback func()) {
 	s, err := a.lspSnapshot(method, at, newName)
 	if err != nil {
-		a.message(err.Error())
+		if fallback != nil {
+			fallback()
+		} else {
+			a.message(err.Error())
+		}
 		return
 	}
 	c := a.languageClient()
@@ -360,6 +365,20 @@ func (a *app) queryLSP(method string, at int, newName string) {
 		return func() {
 			if a.lsp != c {
 				return
+			}
+			if fallback != nil {
+				// A definition on the clicked declaration itself isn't a jump.
+				r.Definitions = slices.DeleteFunc(r.Definitions, func(loc lspbridge.Location) bool {
+					if loc.Name != s.query.Name {
+						return !a.projectFile(loc.Name)
+					}
+					pos, ok := lspOffset(a.doc().root, lspbridge.Position{Line: loc.Line, Character: loc.Character})
+					return !ok || pos == at
+				})
+				if err != nil || r.Error != "" || len(r.Definitions) == 0 {
+					fallback()
+					return
+				}
 			}
 			switch {
 			case err != nil:

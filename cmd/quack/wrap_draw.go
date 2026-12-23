@@ -176,6 +176,9 @@ func (a *app) wrappedDrawCodePane(list scrollList, d *document, edge, right int)
 				})
 			}
 		}
+		if active && !a.linkedSymbol.empty() {
+			a.underlineSymbol(x, baseline, s.selection(a.linkedSymbol).shifted(-s.indent), rtl)
+		}
 		shift := -s.cells(s.left)
 		start, buf, offset := x, b, s.from-s.left
 		originCol := 0

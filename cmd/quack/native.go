@@ -248,6 +248,7 @@ const (
 	evQuit        = C.SDL_EVENT_QUIT
 	evWindow      = C.QUACK_WINDOW
 	evKey         = C.SDL_EVENT_KEY_DOWN
+	evKeyUp       = C.SDL_EVENT_KEY_UP
 	evText        = C.SDL_EVENT_TEXT_INPUT
 	evMouse       = C.SDL_EVENT_MOUSE_MOTION
 	evDown        = C.SDL_EVENT_MOUSE_BUTTON_DOWN

@@ -262,6 +262,7 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 				case focusLost:
 					a.keys.cancelPending()
 					a.focused = false
+					a.setSymbolModifier(event{})
 					a.treeMenu = nil
 					a.endTabDrag(false)
 					a.status.menu, a.status.pressed = 0, 0
@@ -283,10 +284,13 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 				case windowClose:
 					a.quit = true
 				}
-			case evKey:
-				a.blink.restart()
-				a.paint = true
-				a.key(ev)
+			case evKey, evKeyUp:
+				a.setSymbolModifier(ev)
+				if ev.kind == evKey {
+					a.blink.restart()
+					a.paint = true
+					a.key(ev)
+				}
 			case evText:
 				a.blink.restart()
 				a.paint = true

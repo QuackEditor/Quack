@@ -110,9 +110,12 @@ func (a *app) showSymbols() {
 		return
 	}
 	query := strings.ToLower(strings.TrimSpace(a.search.text[1:]))
-	kind, _ := d.languageFor(a.activeName())
-	show := func(list []declaration) {
+	a.withSymbols(func(list []declaration, err error) {
 		a.showCurrentResults()
+		if err != nil {
+			a.message(err.Error())
+			return
+		}
 		for _, s := range list {
 			if subsequence(strings.ToLower(s.name), query) {
 				a.results = append(a.results, result{path: a.activeName(), pos: s.pos, preview: fmt.Sprintf("%s  ·  %d", s.name, s.row)})
@@ -125,25 +128,27 @@ func (a *app) showSymbols() {
 			a.resultSelect = 0
 		}
 		a.paint = true
+	})
+	if a.scanning != nil {
+		a.scanning.sidebar = true
 	}
+}
+
+func (a *app) withSymbols(show func([]declaration, error)) {
+	d := a.doc()
+	kind, _ := d.languageFor(a.activeName())
 	if cache := d.symbols; cache != nil && cache.version == d.version && cache.kind == kind {
-		show(cache.list)
+		show(cache.list, nil)
 		return
 	}
 	t := d.root
 	a.scanFile(t.len(), func(ctx context.Context) func() {
 		list, err := scanSymbols(ctx, t, kind)
 		return func() {
-			if err != nil {
-				a.showCurrentResults()
-				a.message(err.Error())
-				return
+			if err == nil {
+				d.symbols = &symbolCache{d.version, kind, list}
 			}
-			d.symbols = &symbolCache{d.version, kind, list}
-			show(list)
+			show(list, err)
 		}
 	})
-	if a.scanning != nil {
-		a.scanning.sidebar = true
-	}
 }

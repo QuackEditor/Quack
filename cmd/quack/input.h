@@ -39,6 +39,9 @@ static Input pollInput(int timeout, SDL_Window *win, Frame *frame, QuackTouchpad
         r.text = SDL_GetKeyName(e.key.key);
         r.mod = e.key.mod;
         break;
+    case SDL_EVENT_KEY_UP:
+        r.mod = e.key.mod;
+        break;
     case SDL_EVENT_TEXT_INPUT:
         r.text = e.text.text;
         break;

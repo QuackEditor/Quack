@@ -49,30 +49,36 @@ func (a *app) settingsView() {
 	if w < 540 {
 		columns = 1
 	}
-	toggles := []struct {
+	type option struct {
 		id    setting
 		label string
 		on    bool
-	}{
+	}
+	editor := []option{
 		{showNumbers, "Line numbers", a.prefs.LineNumbers},
 		{showCurrent, "Highlight current line", a.prefs.HighlightLine},
 		{fontLigatures, "Code ligatures", a.prefs.FontLigatures},
 		{wordWrapSetting, "Word wrap", a.prefs.WordWrap},
 		{indentGuides, "Indent guides", a.prefs.IndentGuides},
+		{smoothCaretBlink, "Smooth caret blinking", a.prefs.SmoothCaretBlink},
+	}
+	tools := []option{
+		{enableLSP, "Language servers (LSP)", a.prefs.EnableLSP},
+		{semanticHighlighting, "Semantic highlighting", a.prefs.SemanticHighlighting},
+	}
+	scrolling := []option{
 		{bounceEdges, "Overscroll bounce", a.prefs.OverscrollBounce},
 		{scrollPastEnd, "Scroll past last line", a.prefs.ScrollPastEnd},
-		{showMinimap, "Minimap", a.prefs.Minimap},
-		{smoothCaretBlink, "Smooth caret blinking", a.prefs.SmoothCaretBlink},
-		{autoFetchSetting, "Git auto-fetch", a.prefs.AutoFetch},
-		{enableLSP, "Enable LSP", a.prefs.EnableLSP},
-		{semanticHighlighting, "Semantic Highlighting", a.prefs.SemanticHighlighting},
 	}
-	toggleRows := (len(toggles) + columns - 1) / columns
+	const sectionH, toggleH = 50, 44
+	// A toggle and the value it controls share a row when they fit.
+	pairH := 2 * toggleH / columns
+	toggleRows := (len(editor) + len(tools) + len(scrolling)) / columns
 	avatarH := 68
 	if w < 580 {
 		avatarH += 30
 	}
-	s.height = avatarH + 48 + 344 + 58 + previewH + toggleRows*44 + 96 + 52 + 68
+	s.height = 382 + previewH + 3*sectionH + toggleRows*toggleH + 2*pairH + avatarH + 2*68 + 24
 	if a.cadence.discrete {
 		s.height += 68
 	} else if s.focus >= powerSlider && s.focus <= powerUp {
@@ -109,7 +115,7 @@ func (a *app) settingsView() {
 		a.badge(x+11, y+71, 11, iconWarning, a.red)
 		a.note(x+29, y+76, a.fitName(&a.small, problem, w-29), a.red)
 	}
-	a.text(x, y+98, "Color theme", a.fg)
+	a.label(&a.strong, x, y+98, "Color theme", a.fg)
 	gap := 12
 	if w < 580 {
 		gap = 8
@@ -119,7 +125,7 @@ func (a *app) settingsView() {
 		right := x + (i+1)*(w+gap)/len(themes) - gap
 		a.themeTile(i, box{left, y + 111, right - left, 103})
 	}
-	a.text(x, y+259, "Keyboard mode", a.fg)
+	a.label(&a.strong, x, y+259, "Keyboard mode", a.fg)
 	bw := min(128, (w-128-2*gap)/3)
 	for i, name := range keyboardModes {
 		id := firstKeyboard + setting(i)
@@ -157,18 +163,44 @@ func (a *app) settingsView() {
 
 	preview := box{x, y + 324, w, previewH}
 	a.preview(preview)
-	toggle := box{x, preview.y + preview.h + 20, w / columns, 40}
-	for i, item := range toggles {
-		b := toggle
-		b.x += i % columns * b.w
-		b.y += i / columns * 44
-		a.toggleRow(b, item.id, item.label, item.on)
+	nextY := preview.y + preview.h
+	section := func(label string, items []option) {
+		a.fill(x, nextY+10, w, 1, a.border)
+		a.label(&a.strong, x, nextY+38, label, a.fg)
+		nextY += sectionH
+		for i, item := range items {
+			b := box{x + i%columns*(w/columns), nextY + i/columns*toggleH, w / columns, 40}
+			if item.id == semanticHighlighting && !a.prefs.EnableLSP {
+				a.inactiveToggle(b, item.label, item.on)
+			} else {
+				a.toggleRow(b, item.id, item.label, item.on)
+			}
+		}
+		nextY += (len(items) + columns - 1) / columns * toggleH
 	}
-	widthY := toggle.y + toggleRows*44 + 8
-	a.text(x, widthY+24, "Fetch interval", a.fg)
+	paired := func(id, less setting, label, detail, value string, on, lower, higher bool) {
+		a.toggleRow(box{x, nextY, w / columns, 40}, id, label, on)
+		b := box{x + w - 136, nextY + 1, 136, 38}
+		left := max(x+w/2, b.x-16-a.width(&a.ui, detail))
+		if columns == 1 {
+			b.y += toggleH
+			left = x + 46
+		}
+		color := a.fg
+		if !on {
+			color = a.muted
+		}
+		a.text(left, b.y+24, detail, color)
+		a.stepper(b, less, "", value, on && lower, on && higher)
+		nextY += pairH
+	}
+	section("Editor", editor)
+	mw := a.prefs.MinimapWidth
+	paired(showMinimap, mapNarrower, "Minimap", "Minimap width", strconv.Itoa(mw)+" px", a.prefs.Minimap, mw > minMapWidth, mw < maxMapWidth)
+	section("Project tools", tools)
 	minutes := a.prefs.FetchMinutes
-	a.stepper(box{x + w - 136, widthY, 136, 38}, fetchLess, "", strconv.Itoa(minutes)+" min", minutes > 1, minutes < 120)
-	widthY += 48
+	paired(autoFetchSetting, fetchLess, "Git auto-fetch", "Fetch interval", strconv.Itoa(minutes)+" min", a.prefs.AutoFetch, minutes > 1, minutes < 120)
+	widthY := nextY + 4
 	a.text(x, widthY+24, "Git avatars", a.fg)
 	buttonY := widthY + avatarH - 68
 	avatarW := min(170, (w-2*gap)/3)
@@ -187,11 +219,9 @@ func (a *app) settingsView() {
 		a.text(b.x+(b.w-a.width(&a.ui, label))/2, b.y+24, label, fg)
 	}
 	a.note(x, buttonY+56, a.fitName(&a.small, "Remote avatars use GitHub and send email hashes to Gravatar.", w), a.dim)
-	widthY += avatarH
-	a.text(x, widthY+24, "Minimap width", a.fg)
-	mw := a.prefs.MinimapWidth
-	a.stepper(box{x + w - 136, widthY, 136, 38}, mapNarrower, "", strconv.Itoa(mw)+" px", mw > minMapWidth, mw < maxMapWidth)
-	row := box{x, widthY + 48, w, 38}
+	nextY += avatarH
+	section("Scrolling", scrolling)
+	row := box{x, nextY, w, 38}
 	a.scrollSlider(row, speedSlider, "Scroll speed", "0 = instant, one line per step    ·    1 = normal    ·    2 = double")
 	row.y += 68
 	a.scrollSlider(row, smoothSlider, "Smooth factor", "Higher values reach the target faster. At 1, scrolling is immediate.")
@@ -294,7 +324,7 @@ func (a *app) stepper(b box, id setting, label, value string, lower, higher bool
 	a.well(b, 7, a.border, false)
 	for i, icon := range []symbol{iconMinus, iconPlus} {
 		k := box{b.x + i*(b.w-36), b.y, 36, b.h}
-		on := a.control(id+setting(i), k)
+		on := (lower || higher) && a.control(id+setting(i), k)
 		c := a.fg
 		if i == 0 && !lower || i == 1 && !higher {
 			c = a.thumb
@@ -306,7 +336,11 @@ func (a *app) stepper(b box, id setting, label, value string, lower, higher bool
 		}
 		a.icon(icon, k.x+18, b.y+19, c)
 	}
-	a.text(b.x+(b.w-a.width(&a.ui, value))/2, b.y+24, value, a.fg)
+	color := a.fg
+	if !lower && !higher {
+		color = a.muted
+	}
+	a.text(b.x+(b.w-a.width(&a.ui, value))/2, b.y+24, value, color)
 }
 
 func (a *app) toggleRow(b box, id setting, label string, on bool) {
@@ -320,6 +354,23 @@ func (a *app) toggleRow(b box, id setting, label string, on bool) {
 	a.text(b.x+46, b.y+25, label, c)
 }
 
+// Semantic highlighting comes from a language server. Without one, show
+// what it needs. The knob keeps the saved choice.
+func (a *app) inactiveToggle(b box, label string, on bool) {
+	a.switchFace(box{b.x, b.y + 10, 36, 20}, on, false, a.border, a.muted)
+	x := a.text(b.x+46, b.y+25, label, a.dim) + 12
+	hints := []string{"Requires LSP"}
+	if on {
+		hints = []string{"Saved on · LSP off", "Requires LSP"}
+	}
+	for _, hint := range hints {
+		if x+a.width(&a.small, hint) < b.x+b.w {
+			a.note(x, b.y+24, hint, a.muted)
+			return
+		}
+	}
+}
+
 func (a *app) toggleSwitch(track box, on, over, pressed bool) {
 	fill, knob := a.thumb, a.fg
 	if on {
@@ -328,6 +379,10 @@ func (a *app) toggleSwitch(track box, on, over, pressed bool) {
 	if over {
 		a.rounded(track.inset(-2), 12, a.blue.opacity(53))
 	}
+	a.switchFace(track, on, pressed, fill, knob)
+}
+
+func (a *app) switchFace(track box, on, pressed bool, fill, knob ink) {
 	a.rounded(track, 10, fill)
 	a.light(track, 10, ink(0).opacity(95))
 	dot := box{track.x + 2, track.y + 2, 16, 16}

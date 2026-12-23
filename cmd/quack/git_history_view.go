@@ -115,7 +115,7 @@ func (a *app) historyLayout(c *historyCommit) historyLayout {
 		if space < 24 {
 			break
 		}
-		name := a.fitName(&a.small, ref.name, min(124, max(24, space-38))-8)
+		name := a.fitName(&a.small, ref.name, min(124, max(24, space-30))-8)
 		w := a.width(&a.small, name) + 8
 		l.labels[i] = historyLabel{x, w, name}
 		x += w + 4

@@ -505,9 +505,11 @@ For two branch labels, **Changes since split** compares the common ancestor with
 
 ### Check out a branch or commit
 
-To switch, **right-click the exact branch label or commit and choose Checkout**. Choosing Checkout on a commit message or hash detaches HEAD, even when that row also has a branch label. Commits you make with a detached HEAD won't advance a branch.
+Click **Checkout branch…** in History or Git Changes (**Checkout…** in a narrow sidebar), or press **Ctrl+Shift+P** and choose **Git: Checkout Branch…**. Type part of a branch name, then click a result or press **Enter** to switch. **Esc** cancels. The picker lists local and known remote branches even when their commits are outside the loaded graph. Use **Fetch** to update remote branches.
 
-Choosing Checkout on a remote-only branch such as `origin/dev` creates a local tracking branch named `dev`. If both names point to the same commit, they share one label. If they differ, choosing Checkout on `origin/dev` checks out its exact commit and leaves `dev` unchanged.
+**Track remote** next to `origin/dev` means Quack will create a local tracking branch named `dev`. If both names point to the same commit, Quack shows just `dev`. If they differ, the picker marks `origin/dev` as **Detached HEAD**. Choosing it checks out its exact commit and leaves `dev` unchanged.
+
+You can also right-click a branch label in the graph and choose **Checkout**. Choosing Checkout on a commit message or hash detaches HEAD, even when that row also has a branch label. Commits you make with a detached HEAD won't advance a branch.
 
 Switching affects the whole repository. If you have unsaved edits, choose **Save All and Switch** or **Cancel**. Git carries compatible changes across and stops if switching would overwrite work. Press **Esc** to cancel a switch that takes too long. Some files may already have changed by then. Files already saved remain saved. If switching would leave a detached commit behind, **Create Branch and Switch** lets you name a branch for it before continuing.
 
@@ -548,6 +550,7 @@ Open a local Git project and click the branch name for **History**, or press **C
 | **Pull** | Fetch the selected upstream and integrate its commits into the current branch. |
 | **Push** | Review commits and the destination, then confirm publication. |
 | **More** | Manage local branches, remotes, tracking, publishing and remote deletion. |
+| **Checkout branch…** | Search for and [switch to a branch](#check-out-a-branch-or-commit). |
 
 The counts use locally known commits. A dash means Quack cannot calculate a count yet. **Git auto-fetch** starts off. Enable it in Settings and set **Fetch interval** in minutes. The default is five minutes. Automatic fetches run while the project has focus. If a background fetch fails, check the connection and use a manual Fetch to retry.
 

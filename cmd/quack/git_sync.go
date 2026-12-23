@@ -169,11 +169,11 @@ func (a *app) syncHeight() int {
 	}
 	return 0
 }
-func (a *app) syncTask(label string, work func(context.Context) (func(), error)) {
+func (a *app) syncTask(label string, work func(context.Context) (func(), error)) bool {
 	u := &a.syncUI
 	if u.busy != nil || a.gitJob != nil || a.saving != nil {
 		a.message("Wait for the current operation to finish")
-		return
+		return false
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	ch := make(chan func(), 1)
@@ -191,6 +191,7 @@ func (a *app) syncTask(label string, work func(context.Context) (func(), error))
 			}
 		}
 	}()
+	return true
 }
 func (a *app) pollSync(now time.Time) {
 	a.pollPeer()
@@ -309,26 +310,43 @@ func (a *app) syncBar(x, y int, click bool) bool {
 		}
 		return true
 	}
+	left := 8
+	if h == 68 {
+		checkout := "Checkout branch…"
+		if a.Width < 235 {
+			checkout = "Checkout…"
+		}
+		btn := box{3, top + 46, a.width(&a.small, checkout) + 10, 20}
+		button(btn, checkout, a.pickBranch)
+		left = btn.x + btn.w + 6
+	}
 	if !click {
-		label := "Local refs · Fetch to refresh"
-		if stamp := u.fetched[s.Pull.Remote]; !stamp.IsZero() {
-			format := "Jan 2 15:04"
-			if a.Width < 215 {
-				format = "15:04"
+		space := a.Width - left - 8
+		fit := func(labels ...string) string {
+			for _, label := range labels {
+				if a.width(&a.small, label) <= space {
+					return label
+				}
 			}
-			label = "Fetched " + stamp.Format(format)
+			return a.fitName(&a.small, labels[len(labels)-1], space)
 		}
-		if u.paused {
-			label = "Auto-fetch paused · Retry Fetch"
+		var label string
+		switch stamp := u.fetched[s.Pull.Remote]; {
+		case s.RebaseStep != "":
+			label = fit("Rebase " + s.RebaseStep)
+		case s.Branch == "":
+			label = fit("Detached HEAD", "Detached")
+		case s.Pull.Remote == "":
+			label = fit("No upstream · "+s.Branch, "No upstream", s.Branch)
+		case u.paused:
+			label = fit("Auto-fetch paused · Retry Fetch", "Auto-fetch paused", "Paused")
+		case !stamp.IsZero():
+			clock := stamp.Format("15:04")
+			label = fit("Fetched "+stamp.Format("Jan 2 15:04"), "Fetched "+clock, clock)
+		default:
+			label = fit("Local refs · Fetch to refresh", "Local refs", "Local")
 		}
-		if s.RebaseStep != "" {
-			label = "Rebase " + s.RebaseStep
-		} else if s.Branch == "" {
-			label = "Detached HEAD"
-		} else if s.Pull.Remote == "" {
-			label = "No upstream · " + s.Branch
-		}
-		a.note(8, top+60, a.fitName(&a.small, label, a.Width-16), a.dim)
+		a.note(left, top+62, label, a.dim)
 	}
 	if h > 68 {
 		label := "Resume local work…"

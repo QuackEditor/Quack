@@ -72,8 +72,11 @@ func (c *hoverCard) hoveredCopyButton(s scrollList, x, y int) (box, int) {
 		b.y = clamp(mid-b.h/2, top, bottom-b.h)
 		return b, f.first + 1
 	}
-	// A selection on a branch-only line has feedback but no copy action.
+	// A selection on a badge or timestamp has feedback but no copy action.
 	if c.copied == i+1 && !c.copiedUntil.IsZero() {
+		if indent := c.lines[i].indent; f == nil && indent >= b.w {
+			b.x = c.panel.x + hoverPadX + indent - b.w
+		}
 		b.y = s.origin() + i*c.step
 		return b, i + 1
 	}
@@ -364,7 +367,9 @@ func (a *app) drawHoverLines(c *hoverCard) {
 				a.fill(x, y+2, cell.width, step-4, a.teal.opacity(22))
 			}
 			f := line.face
-			if f == nil {
+			if cell.branch != 0 {
+				f = &a.small
+			} else if f == nil {
 				f = a.hoverFace(cell.style)
 			}
 			s := c.text[at:cell.end]

@@ -39,8 +39,28 @@ func (a *app) showCommitHint(index int) {
 		}
 		return w
 	}
-	message := hoverLine{face: &a.ui, field: &hoverCopyField{value: row.subject}}
+	tint := a.laneColor(row.lane)
+	message := hoverLine{face: &a.small, field: &hoverCopyField{value: row.subject}}
+	for i, ref := range row.refs {
+		first := len(message.cells)
+		add(&message, ref.name, tint)
+		for j := first; j < len(message.cells); j++ {
+			message.cells[j].branch = uint16(i + 1)
+		}
+		add(&message, " ", a.dim)
+	}
+	message.face = &a.ui
+	subjectStart := text.Len()
 	add(&message, row.subject, a.fg)
+
+	text.WriteByte('\n')
+	hash := hoverLine{face: &a.small, start: text.Len(), field: &hoverCopyField{value: row.id}}
+	if row.file != nil {
+		add(&hash, row.file.path+"  ", a.dim)
+	}
+	hashStart := text.Len()
+	add(&hash, row.id, tint)
+
 	text.WriteByte('\n')
 	author := hoverLine{face: &a.small, start: text.Len(), field: &hoverCopyField{value: strings.TrimSpace(row.email)}}
 	if a.prefs.GitAvatars != avatarOff {
@@ -51,57 +71,50 @@ func (a *app) showCommitHint(index int) {
 	text.WriteByte(' ')
 	stamp := hoverLine{face: &a.small, start: text.Len()}
 	stampW := add(&stamp, localDateTime(row.when), a.muted)
-	text.WriteByte('\n')
-	info := hoverLine{face: &a.small, start: text.Len()}
-	tint := a.laneColor(row.lane)
-	for i, ref := range row.refs {
-		if i > 0 {
-			add(&info, ", ", a.dim)
-		}
-		first := len(info.cells)
-		add(&info, ref.name, tint)
-		for j := first; j < len(info.cells); j++ {
-			info.cells[j].branch = uint16(i + 1)
-		}
-	}
-	if len(row.refs) > 0 {
-		add(&info, "  ·  ", a.dim)
-	}
-	if row.file != nil {
-		add(&info, row.file.path+"  ·  ", a.dim)
-	}
-	hashStart := text.Len()
-	add(&info, row.id, tint)
 	c.text = text.String()
 
 	left := a.Width + 5
 	available := a.w - left - 8
 	capacity := clamp((a.h-a.barHeight()-2*hoverPadY-9)/c.step, 1, 12)
 	wrap := func(maxW int) int {
-		// Keep the date together. The space after the email doubles as
-		// its copy button, so showing it never moves the timestamp.
+		// The space after the email reserves its copy button. Stretch it
+		// to right-align the timestamp after measuring the other lines.
 		const gap = hoverCopyWidth + 8
-		if authorW+gap+stampW+2*hoverPadX <= maxW {
+		footerW := authorW + gap + stampW + 2*hoverPadX
+		if footerW <= maxW {
 			author.field.buttonX = left + hoverPadX + authorW + 4
 			combined := author
 			combined.cells = append(combined.cells, hoverCell{end: stamp.start, width: gap, color: a.dim})
 			combined.cells = append(combined.cells, stamp.cells...)
-			return c.wrap([]hoverLine{message, combined, info}, maxW, 0, true)
+			w := c.wrap([]hoverLine{message, hash, combined}, maxW, 0, true)
+			combined.cells[len(author.cells)].width += w - footerW
+			return w
 		}
 		author.field.buttonX = 0
-		return c.wrap([]hoverLine{message, author, stamp, info}, maxW, 0, true)
+		return c.wrap([]hoverLine{message, hash, author, stamp}, maxW, 0, true)
 	}
 	width := wrap(available)
 	if len(c.lines) > capacity {
-		width = wrap(available-scrollW) + scrollW
+		width = wrap(available - scrollW)
 	}
-	// All soft wraps of a field share one copy target. The hash may
-	// start below the branch badges or file path.
-	hash := &hoverCopyField{value: row.id}
+	// All soft wraps of a field share one copy target. A line containing
+	// only branch badges or a file path is selectable but has no button.
 	for i := range c.lines {
 		line := &c.lines[i]
-		if len(line.cells) > 0 && line.cells[len(line.cells)-1].end > hashStart {
-			line.field = hash
+		if line.start >= stamp.start {
+			// The separate date line puts selection feedback on its left.
+			line.indent = width - 2*hoverPadX
+			for _, cell := range line.cells {
+				line.indent -= cell.width
+			}
+			line.indent = max(0, line.indent)
+			continue
+		}
+		if len(line.cells) > 0 {
+			end := line.cells[len(line.cells)-1].end
+			if (line.field == message.field && end <= subjectStart) || (line.field == hash.field && end <= hashStart) {
+				line.field = nil
+			}
 		}
 		if f := line.field; f != nil {
 			if f.end == 0 {
@@ -111,6 +124,9 @@ func (a *app) showCommitHint(index int) {
 		}
 	}
 	c.rows = min(len(c.lines), capacity)
+	if c.rows < len(c.lines) {
+		width += scrollW
+	}
 	c.panel = box{x: left, w: width, h: c.rows*c.step + 2*hoverPadY}
 	a.commitHint = h
 	a.drawCommitHint(h)

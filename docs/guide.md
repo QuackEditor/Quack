@@ -475,7 +475,7 @@ Click **Tabs** or **Spaces** to select what Tab inserts and choose a width of 1â
 
 Click the branch name in the status bar to replace the file tree with a graph of local branches and remote branches already known to Git. The graph and search results show recent commits across branches first, keeping each parent below its children. The header counts each commit in the graph once, including rows that load as you scroll. The ring marks the current commit. Ages use short units such as **2h**, **2d** and **3w**.
 
-Hover over a commit to see its date and time beside the author, in your local time zone and regional format. Move over the subject, author or hash to reveal a copy button centered beside the visible lines. It copies only the full subject, the author's email address or the full commit ID.
+Hover over a commit to see its branch labels and subject, the full commit ID, then the author and email. The bottom right shows the date and time in your local time zone and regional format. Hover over the subject, commit ID or author to reveal a button that copies the subject, the full ID or the email address.
 
 Drag across any text, including the timestamp, to copy it on release. Double-click a word to copy it immediately and briefly highlight it. A checkmark confirms the copy. Long tooltips scroll as you drag past the top or bottom. Press **Esc** to dismiss the tooltip.
 

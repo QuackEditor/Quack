@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -211,5 +212,22 @@ func TestQuickOrder(t *testing.T) {
 	a.drain()
 	if a.results[a.resultSelect].path != want[3] {
 		t.Fatal("selection moved to another file")
+	}
+}
+
+func TestRemoteResultLength(t *testing.T) {
+	root := tiny("hello world hello")
+	for _, o := range []matchOptions{{}, {IgnoreCase: true}, {WholeWord: true}} {
+		m := o.compile("world")
+		for _, n := range []int{0, 5} {
+			if c := (result{pos: 6, length: n}).selection("world"); !m.matches(root, c) {
+				t.Error("lost a real match", o, c)
+			}
+		}
+		for _, n := range []int{1000, math.MaxInt, -20} {
+			if c := (result{pos: 6, length: n}).selection("world"); m.matches(root, c) {
+				t.Error("matched outside the file", o, c)
+			}
+		}
 	}
 }

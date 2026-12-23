@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -130,5 +131,33 @@ func TestSymbolLinkPriority(t *testing.T) {
 				t.Fatal("requests", got)
 			}
 		})
+	}
+}
+
+func TestSymbolLinkAnnotation(t *testing.T) {
+	for _, tc := range []struct {
+		name, text string
+		want       cursor
+	}{
+		{"a.py", "@cache", cursor{1, 6}},
+		{"a.java", "@Logged", cursor{1, 7}},
+		{"a.kt", "@Logged", cursor{1, 7}},
+		{"a.ts", "@Logged", cursor{1, 7}},
+		{"b.py", "True", cursor{}},
+		{"b.java", "true", cursor{}},
+	} {
+		a := scrollApp()
+		a.current().Name = tc.name
+		a.doc().root = tiny(tc.text)
+		a.mouse(event{kind: evMouse, x: a.codeX() + 3*a.cw, y: a.editorList().origin() + a.lh/2, ctrl: true})
+		if a.linkedSymbol != tc.want {
+			t.Error(tc.name, tc.text, a.linkedSymbol)
+		}
+	}
+	for _, text := range []string{"public @interface Logged {", "annotation class Logged"} {
+		list, err := scanSymbols(context.Background(), tiny(text), plainCode)
+		if err != nil || len(list) != 1 || list[0].name != "Logged" {
+			t.Error(text, list, err)
+		}
 	}
 }

@@ -307,6 +307,8 @@ func (r *avatarResolver) resolve(ctx context.Context, email, id string, cached a
 			}
 			return true
 		}
+		// A damaged picture is an outage, not a missing profile.
+		result.transient = result.transient || data != nil
 		return false
 	}
 	if try(githubAvatar(email)) || ctx.Err() != nil {

@@ -2,6 +2,9 @@ package main
 
 import (
 	"context"
+	"os"
+	"path/filepath"
+	"runtime"
 	"slices"
 	"testing"
 	"time"
@@ -162,5 +165,56 @@ func TestBranchPickerCommand(t *testing.T) {
 	waitGitAction(t, a)
 	if a.notice != errCheckoutMoved.Error() {
 		t.Fatal("expected stale branch to be rejected", a.notice)
+	}
+}
+
+func TestBranchPickerDefersRefresh(t *testing.T) {
+	root, git := syncFixture(t)
+	git("branch", "gh-pages")
+	git("commit", "--allow-empty", "-qm", "advance main")
+	a := historyApp(t, root)
+	a.focused = true
+	a.toggleHistory()
+	waitHistory(t, a)
+	a.syncUI.snap = snapshotFor(t, root)
+	a.pickBranch()
+	a.typed("gh-pages")
+	waitBranchPicker(t, a)
+	a.syncUI.next = time.Now().Add(-time.Second)
+	a.pollSync(time.Now())
+	picker := a.picker
+	for _, dialog := range []string{"switch", "keepBranch"} {
+		a.dialog, a.picker = dialog, nil
+		a.pollSync(time.Now())
+	}
+	a.dialog, a.picker = "", picker
+	press(a, "Return", 0)
+	if a.gitJob == nil {
+		t.Fatal("background refresh blocked the checkout", a.notice)
+	}
+	waitGitAction(t, a)
+	a.checkout = &checkoutRequest{} // opening a file closes the question but keeps this
+	if a.pollSync(time.Now()); a.syncUI.busy == nil {
+		t.Fatal("refresh did not resume")
+	}
+	<-a.syncUI.busy
+}
+
+func TestBranchPickerEscapeStopsRead(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("needs a shell script")
+	}
+	root, _ := syncFixture(t)
+	a := historyApp(t, root)
+	bin := t.TempDir()
+	must(t, os.WriteFile(filepath.Join(bin, "git"), []byte("#!/bin/sh\nexec sleep 30\n"), 0755))
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	a.pickBranch()
+	press(a, "Escape", 0)
+	for deadline := time.Now().Add(5 * time.Second); a.syncUI.busy != nil && time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+		a.pollSync(time.Now())
+	}
+	if a.syncUI.busy != nil || a.picker != nil || a.notice != "" {
+		t.Fatal("dismissed picker kept reading branches", a.notice)
 	}
 }

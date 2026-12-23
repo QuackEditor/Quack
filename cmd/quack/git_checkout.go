@@ -191,6 +191,7 @@ func (a *app) pickBranch() {
 		}, nil
 	})
 	if started {
+		p.cancel = a.syncUI.cancel
 		a.showPicker(p)
 	}
 }

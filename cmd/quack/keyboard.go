@@ -98,6 +98,9 @@ func (a *app) key(e event) {
 	if a.checkout != nil && a.gitJob != nil {
 		return
 	}
+	if a.activeHoverCard() != nil && modifierKey(e.key) || a.keepHover() && e.key == "C" && e.ctrl && !e.shift && !e.alt {
+		return
+	}
 	if a.commitHint != nil {
 		a.dismissCommitHint()
 		if e.key == "Escape" {
@@ -225,11 +228,19 @@ func (a *app) profileText(s string) bool {
 	return true
 }
 
+func modifierKey(key string) bool {
+	switch key {
+	case "Left Shift", "Right Shift", "Left Ctrl", "Right Ctrl", "Left Alt", "Right Alt", "Left GUI", "Right GUI",
+		"Left Command", "Right Command", "Left Option", "Right Option", "Left Windows", "Right Windows": // SDL's names on macOS and Windows
+		return true
+	}
+	return false
+}
+
 func (a *app) profileKey(e *event) bool {
 	k := &a.keys
 	k.skipText = ""
-	switch e.key {
-	case "Left Shift", "Right Shift", "Left Ctrl", "Right Ctrl", "Left Alt", "Right Alt", "Left GUI", "Right GUI":
+	if modifierKey(e.key) {
 		return true
 	}
 	a.arrow = arrowMotion{}

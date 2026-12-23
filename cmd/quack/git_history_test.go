@@ -681,6 +681,70 @@ func TestHistoryHintWordHighlight(t *testing.T) {
 	}
 }
 
+func TestHoverCopyShortcut(t *testing.T) {
+	c := historyCommit{id: strings.Repeat("a", 40), subject: "Fix scrolling", author: "Test"}
+	a := historyHintApp(c, 1)
+	a.focus, a.prefs.EnableLSP, a.TrustLSP = "code", true, true
+	a.current().Name = "file.go"
+	a.doc().root = tiny("func greet() {}")
+	client := a.languageClient()
+	defer a.stopLSP()
+	press := func(key string) {
+		e := event{kind: evKey, key: key, ctrl: true}
+		a.setSymbolModifier(e)
+		a.key(e)
+		a.tickHover(time.Now())
+	}
+	for _, git := range []bool{true, false} {
+		show := func() *hoverCard {
+			a.setSymbolModifier(event{kind: evKeyUp})
+			a.drag, a.commitHint = "", nil
+			if git {
+				a.buttonHint = c.id
+				a.mouse(event{kind: evMouse, x: 100, y: a.sidebarList().origin() + 10})
+				a.drawButtonHint()
+			} else {
+				client.hover = hoverState{doc: a.doc(), version: a.doc().version, card: &hoverCard{text: "value",
+					panel: box{a.codeX(), a.barHeight(), 120, 34}, step: 22, rows: 1, lines: []hoverLine{{}}}}
+			}
+			return a.activeHoverCard()
+		}
+		card := show()
+		card.selection, a.drag = cursor{0, 3}, "hoverSelect"
+		for _, key := range []string{"Left Ctrl", "Left Command", "Left Windows"} {
+			press(key)
+		}
+		press("C")
+		if a.activeHoverCard() != card || a.drag != "hoverSelect" || card.selection != (cursor{0, 3}) {
+			t.Fatal("copy shortcut interrupted a selection", git)
+		}
+		a.drag = ""
+		card.copiedText(1, false)
+		a.setSymbolModifier(event{kind: evKeyUp})
+		press("Left Ctrl")
+		press("C")
+		if a.activeHoverCard() != card {
+			t.Fatal("copy shortcut reached the editor after copying", git)
+		}
+		if !git {
+			card.panel.y = a.editorList().origin()
+			if a.symbolLinkAt(card.panel.x+6*a.cw, card.panel.y+a.lh/2) != (cursor{}) {
+				t.Fatal("linked a symbol behind the card")
+			}
+		}
+		press("Right")
+		if a.activeHoverCard() != nil {
+			t.Fatal("other shortcuts should dismiss the card", git)
+		}
+		show()
+		press("Left Ctrl")
+		press("C")
+		if a.activeHoverCard() != nil {
+			t.Fatal("copying should reach the editor when the card has no copied text", git)
+		}
+	}
+}
+
 func TestHistoryHintWrapAndScroll(t *testing.T) {
 	c := historyCommit{id: strings.Repeat("b", 40), subject: strings.Repeat("word ", 160),
 		author: "Test", file: &fileVersion{path: "folder/older-name.txt"}}

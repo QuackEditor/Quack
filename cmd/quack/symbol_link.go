@@ -18,7 +18,7 @@ func (a *app) setSymbolModifier(e event) {
 		return
 	}
 	a.symbolHeld = held
-	if held && !a.hoverDrag() {
+	if held && !a.keepHover() {
 		a.dismissHover()
 	}
 	a.refreshSymbolLink()
@@ -47,6 +47,9 @@ func (a *app) symbolLinkAt(x, y int) cursor {
 		a.popupOpen() || a.syncUI.editor != nil || a.editorRegion(x, y) != editorText {
 		return cursor{}
 	}
+	if c := a.activeHoverCard(); c != nil && c.panel.has(x, y) {
+		return cursor{}
+	}
 	d := a.doc()
 	if d.readOnly || d.binary() {
 		return cursor{}
@@ -66,6 +69,7 @@ func (a *app) symbolLinkAt(x, y int) cursor {
 		return cursor{}
 	}
 	// Reuse the line's lexer state to exclude comments, strings and keywords.
+	// Annotations share the color of literals but name a symbol.
 	// Keep hit testing bounded on generated lines, just like syntax rendering.
 	kind, _ := d.languageFor(a.activeName())
 	line := d.root.prefix(span.lo()).lines
@@ -76,7 +80,7 @@ func (a *app) symbolLinkAt(x, y int) cursor {
 		b := d.root.read(start, end)
 		for at := start; at <= span.lo(); {
 			n, color := state.next(p, b, at == start)
-			if at+n > span.lo() && (color == p.muted || color == p.green || color == p.purple || color == p.gold) {
+			if at+n > span.lo() && (color == p.muted || color == p.green || color == p.purple || color == p.gold && b[0] != '@') {
 				return cursor{}
 			}
 			at, b = at+n, b[n:]

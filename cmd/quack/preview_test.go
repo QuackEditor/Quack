@@ -159,3 +159,28 @@ func TestReplaceKeepsOtherSelections(t *testing.T) {
 	press(a, "Return", 0)
 	checkText(t, a, "hello Earth\n")
 }
+
+func TestPreviewFollowsCurrentTab(t *testing.T) {
+	a := previewApp(t)
+	a.open("a.go")
+	a.openMode("b.go", false)
+	a.openMode("c.go", false)
+	a.activate(1)
+	current := a.current()
+	a.open("d.go")
+	if len(a.Tabs) != 3 || a.Active != 1 || a.Tabs[0] != current || a.Tabs[2].Name != "c.go" || !a.current().Preview || a.activeName() != "d.go" {
+		t.Fatal("the inactive preview was not replaced on the right of the active tab")
+	}
+	if a.nav.previous != current.Name {
+		t.Fatal("moving an earlier preview lost the previous tab")
+	}
+	a.open("a.go")
+	if len(a.Tabs) != 3 || a.Active != 1 || a.activeName() != "a.go" {
+		t.Fatal("replacing the active preview moved it")
+	}
+	a.activate(0)
+	a.openMode("d.go", false)
+	if a.Active != 1 || a.Tabs[2].Name != "a.go" || !a.Tabs[2].Preview {
+		t.Fatal("a permanent tab should open after the active tab and preserve the preview")
+	}
+}

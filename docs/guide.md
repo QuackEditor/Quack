@@ -126,7 +126,9 @@ Drag the Quack logo or the empty space beside the tabs to move the window. Drag 
 
 On macOS, the standard window controls sit above the sidebar search field. You can drag the empty space beside them. The duck sits to the right of the settings gear. On other platforms, look for the duck beside search and the window controls at the far right.
 
-Clicking a file in the tree or search results uses a single preview tab with an italic title. Clicking another file replaces that preview. Edit the file or double-click its tab, editor text, file tree entry or search result to keep it open. It stays open even if you undo your edit or save the file.
+New tabs open just to the right of the current tab. The tab bar scrolls to bring the new tab fully into view. Selecting a file that is already open takes you to its existing tab.
+
+Clicking a file in the tree or search results uses a single preview tab with an italic title. Clicking another file replaces the active preview in place. If you switched away from the preview, the new preview opens beside your current tab. Edit the file or double-click its tab, editor text, file tree entry or search result to keep it open. It stays open even if you undo your edit or save the file.
 
 Right-click a tab to pin, unpin or close it. The palette also offers **Pin or Unpin Tab**. Pinned tabs stay open when you preview another file. A pin replaces the × on each pinned tab. Click the pin to unpin the tab and restore the close button.
 

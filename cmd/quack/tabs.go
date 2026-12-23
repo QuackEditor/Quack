@@ -18,12 +18,18 @@ const (
 
 type tabArea struct {
 	box
-	idx int
+	idx int // live tab index, or the complemented slot index while closing
 }
 
-func (t tabArea) closeBox() box { return box{t.x + t.w - 35, t.y + t.h/2 - 11, 22, 22} }
+func (t tabArea) closeBox() box {
+	if t.w < tabLabel+tabEnd {
+		return box{}
+	}
+	return box{t.x + t.w - 35, t.y + t.h/2 - 11, 22, 22}
+}
 
 type tabTitle struct {
+	owner        *tab
 	path, label  string
 	width, inset int
 	x, w         int
@@ -31,10 +37,11 @@ type tabTitle struct {
 	kind         gitKind
 }
 
-func (a *app) measureTab(title *tabTitle, path string, space int) {
+func (a *app) measureTab(title *tabTitle, t *tab, space int) {
+	path := t.Name
 	name := filepath.Base(path)
 	if title.path != path {
-		*title = tabTitle{path: path, width: a.width(&a.files, name)}
+		*title = tabTitle{owner: t, path: path, width: a.width(&a.files, name)}
 	}
 	kind := a.git.mark(path).kind
 	end := tabEnd
@@ -57,15 +64,16 @@ func (a *app) measureTab(title *tabTitle, path string, space int) {
 }
 
 type tabStrip struct {
-	view      box
-	gitDigest [32]byte
-	extent    int
-	offset    position
-	follow    bool // Reveal the selection until the user scrolls away.
-	titles    []tabTitle
-	drag      *tabDrag
-	landing   *tabLanding
-	last      time.Time
+	view       box
+	gitDigest  [32]byte
+	extent     int
+	offset     position
+	follow     bool // Reveal the selection until the user scrolls away.
+	titles     []tabTitle
+	drag       *tabDrag
+	landing    *tabLanding
+	transition *tabTransition
+	last       time.Time
 }
 
 func (a *app) tabList() scrollList {
@@ -81,19 +89,21 @@ func (a *app) layoutTabs(space int) {
 	// Avoid looking up every open path and its ancestors on each frame.
 	refresh := r.view.w != space || r.gitDigest != a.git.digest
 	r.gitDigest = a.git.digest
+	r.syncTitles(a.Tabs, a.Active)
 	r.view = box{a.Width, 0, space, topBar}
-	r.titles = r.titles[:min(len(r.titles), len(a.Tabs))]
 	r.extent = 0
 	for i, t := range a.Tabs {
-		if i == len(r.titles) {
-			r.titles = append(r.titles, tabTitle{})
-		}
 		title := &r.titles[i]
 		if refresh || title.path != t.Name {
-			a.measureTab(title, t.Name, space)
+			a.measureTab(title, t, space)
 		}
 		title.x = max(0, r.extent-tabOverlap)
 		r.extent = title.x + title.w
+	}
+	a.tabs = a.tabs[:0]
+	if r.transition != nil {
+		a.layoutTransition(r.transition)
+		return
 	}
 	s := a.tabList()
 	s.bound()
@@ -102,7 +112,6 @@ func (a *app) layoutTabs(space int) {
 	}
 
 	start := s.visualOffset()
-	a.tabs = a.tabs[:0]
 	for i, t := range r.titles {
 		x := t.x + int(math.Round(t.shift))
 		if x >= start+space && r.last.IsZero() && r.drag == nil {
@@ -134,7 +143,11 @@ func (a *app) tabAt(x, y int) (tabArea, bool) {
 	var hit tabArea
 	found := false
 	for _, t := range a.tabs {
-		if !t.box.has(x, y) || y < tabTop {
+		if t.idx < 0 || !t.box.has(x, y) || y < tabTop {
+			continue
+		}
+		// Several input events can arrive before the next layout.
+		if t.idx >= len(a.Tabs) || t.idx < len(a.tabRow.titles) && a.tabRow.titles[t.idx].owner != a.Tabs[t.idx] {
 			continue
 		}
 		inset := tabInset(float64(y-t.y)+0.5, float64(t.h))
@@ -194,8 +207,13 @@ func (a *app) tabBar() {
 
 func (a *app) drawTab(b tabArea, hover bool) {
 	tabMid := b.y + b.h/2
-	t := a.Tabs[b.idx]
-	title := a.tabRow.titles[b.idx]
+	var title tabTitle
+	if b.idx < 0 {
+		title = *a.tabRow.transition.slots[^b.idx].closing
+	} else {
+		title = a.tabRow.titles[b.idx]
+	}
+	t := title.owner
 	// Snap the combined translation once. During auto-scroll the dragged
 	// tab moves exactly against the strip and stays fixed under the mouse.
 	if title.shift != 0 {
@@ -215,6 +233,17 @@ func (a *app) drawTab(b tabArea, hover bool) {
 	}
 	a.tabShape(b.box, base, tint, selected)
 	close := b.closeBox()
+	if title.inset == tabLabel {
+		clip := a.clip
+		if close.w == 0 {
+			a.clip.w = min(clip.w, b.x+b.w-16-clip.x)
+		}
+		a.fileIcon(b.x+19, tabMid, t.Name)
+		a.clip = clip
+	}
+	if close.w == 0 {
+		return
+	}
 	cx := close.x + close.w/2
 	hot := hover && close.has(a.mx, a.my)
 	if hot {
@@ -236,9 +265,6 @@ func (a *app) drawTab(b tabArea, hover bool) {
 	} else if hover || selected {
 		a.icon(iconTabClose, cx, tabMid, a.dim)
 	}
-	if title.inset == tabLabel {
-		a.fileIcon(b.x+19, tabMid, t.Name)
-	}
 	font := &a.files
 	if t.Preview && !t.dirty() {
 		font = &a.italic
@@ -247,7 +273,7 @@ func (a *app) drawTab(b tabArea, hover bool) {
 		text = a.gitColor(title.kind)
 	}
 	right := close.x
-	if badge := title.kind.badge(); badge != "" {
+	if badge := title.kind.badge(); badge != "" && b.w >= title.inset+tabEnd+tabBadge {
 		a.note(right-tabBadge/2-a.width(&a.small, badge)/2, tabMid+4, badge, text)
 		right -= tabBadge
 	}
@@ -304,16 +330,17 @@ func (p *painter) tabShape(b box, base, tint ink, selected bool) {
 	}
 	m := p.tabMask
 	d := p.drawRect(b)
-	cap := p.px(20)
+	cap := min(p.px(20), d.w/2)
+	right := min(p.px(20), d.w-cap)
 	layer := func(row, h int, c ink) {
 		v := m.y + row*d.h
 		p.emit(d.x, d.y, cap, h, m.x, v, c)
-		for x := cap; x < d.w-cap; {
-			w := min(m.w-2*cap, d.w-cap-x)
+		for x := cap; x < d.w-right; {
+			w := min(m.w-2*cap, d.w-right-x)
 			p.emit(d.x+x, d.y, w, h, m.x+cap, v, c)
 			x += w
 		}
-		p.emit(d.x+d.w-cap, d.y, cap, h, m.x+m.w-cap, v, c)
+		p.emit(d.x+d.w-right, d.y, right, h, m.x+m.w-right, v, c)
 	}
 	layer(0, d.h, base)
 	layer(1, d.h, tint)

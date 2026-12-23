@@ -85,8 +85,10 @@ func TestTabMenuRevealFile(t *testing.T) {
 	a.openMode(name, false)
 	a.activate(0)
 	a.layoutTabs(520)
+	a.animateTabs(a.tabRow.last.Add(tabDropTime))
+	a.layoutTabs(520)
 	a.search.set("query")
-	tabContext(t, a, a.tabs[4].x+40)
+	tabContext(t, a, a.tabs[1].x+40)
 	clickTabAction(t, a, 1)
 	if a.treeMenu != nil || a.current() != active || a.searchMode() || a.focus != "tree" {
 		t.Fatal("revealing a background tab should focus the tree without changing the active file")

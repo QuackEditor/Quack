@@ -170,7 +170,7 @@ func (a *app) applyRename(s lspSnapshot, files []renameFile) error {
 		}
 	}
 	committed = true
-	a.Tabs = append(a.Tabs, added...)
+	a.insertTabs(added...)
 	for i, f := range files {
 		t := tabs[f.name]
 		d := t.doc

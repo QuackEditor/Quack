@@ -210,7 +210,7 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 			a.quit, a.closeProject = false, false
 		}
 		now := time.Now()
-		if win.scrollClock.ready(now, a.scrolling()) {
+		if win.scrollClock.ready(now, a.scrolling() || !a.tabRow.last.IsZero()) {
 			a.paintFrame(now)
 		}
 		now = time.Now()

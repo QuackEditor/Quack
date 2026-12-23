@@ -217,6 +217,14 @@ func (a *app) open(name string) {
 	defer a.remember(a.location())
 	a.openMode(name, true)
 }
+
+// Keep a batch of new tabs together, immediately after the current tab.
+func (a *app) insertTabs(tabs ...*tab) int {
+	at := min(a.Active+1, len(a.Tabs))
+	a.Tabs = slices.Insert(a.Tabs, at, tabs...)
+	return at
+}
+
 func (a *app) openMode(name string, preview bool) {
 	if a.moving != nil && (withinEntry(name, a.moving.next) || withinEntry(name, a.moving.old)) {
 		a.message(waitForRename)
@@ -249,15 +257,23 @@ func (a *app) openMode(name string, preview bool) {
 		return
 	}
 	// Load first so an unreadable file never displaces a working preview.
-	if slot == len(a.Tabs) {
-		a.Tabs = append(a.Tabs, t)
-	} else {
+	if slot < len(a.Tabs) {
 		if d := a.Tabs[slot].doc; d != nil {
 			d.close()
 		}
-		a.Tabs[slot] = t
+		// Reuse the active preview in place. An inactive preview may
+		// be anywhere in the strip, including before the current tab.
+		if slot == a.Active {
+			a.Tabs[slot] = t
+			a.showTab(slot)
+			return
+		}
+		if slot < a.Active {
+			a.Active--
+		}
+		a.Tabs = slices.Delete(a.Tabs, slot, slot+1)
 	}
-	a.showTab(slot)
+	a.showTab(a.insertTabs(t))
 }
 func (a *app) keepPreview() {
 	if t := a.current(); t != nil && t.Preview {
@@ -326,6 +342,9 @@ func (a *app) showTab(i int) {
 	}
 	a.Active = i
 	a.tabRow.follow = true
+	if r := &a.tabRow; i < len(r.titles) && r.titles[i].owner == a.Tabs[i] && r.revealOffset(i) != r.offset.pixels(1) {
+		r.last = time.Now()
+	}
 	if a.trash == nil {
 		a.dialog = ""
 		a.focus = "code"

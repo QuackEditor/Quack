@@ -165,6 +165,13 @@ func TestTabSmoothScrollAndReveal(t *testing.T) {
 		t.Fatal("manual scrolling snapped back to the active tab")
 	}
 	a.key(event{ctrl: true, shift: true, key: "Tab"})
+	a.animateTabs(a.tabRow.last.Add(time.Second / 60))
+	if a.tabRow.offset <= 128 || a.tabRow.offset >= position(a.tabList().limit()) {
+		t.Fatal("keyboard navigation did not scroll toward the last tab", a.tabRow.offset)
+	}
+	for i := 0; i < 10 && !a.tabRow.last.IsZero(); i++ {
+		a.animateTabs(a.tabRow.last.Add(50 * time.Millisecond))
+	}
 	a.layoutTabs(200)
 	last := a.tabs[len(a.tabs)-1]
 	if last.idx != a.Active || last.x+last.w != a.Width+200 {
@@ -224,5 +231,81 @@ func TestTabMasks(t *testing.T) {
 		if !partial || gradient[w/2] < 250 || gradient[len(gradient)-w/2] > 5 {
 			t.Fatal("missing antialiasing or gradient", dpi)
 		}
+	}
+}
+
+func TestTabExpansionAndCollapse(t *testing.T) {
+	a := tabApp(t, 500)
+	r := &a.tabRow
+	left, center, right := a.tabs[0], a.tabs[1], a.tabs[2]
+	a.removeTab(1, false)
+	a.layoutTabs(500)
+	if len(a.Tabs) != 3 || a.Tabs[1].Name != "c.go" || a.tabs[2].x != right.x {
+		t.Fatal("closing a tab moved its neighbor before the animation")
+	}
+	step := func(start time.Time, fraction float64) {
+		a.animateTabs(start.Add(time.Duration(float64(tabDropTime) * fraction)))
+		a.layoutTabs(500)
+	}
+	start := r.last
+	step(start, 0.5)
+	mid := a.tabs[1]
+	if mid.idx >= 0 || mid.w <= tabOverlap || mid.w >= center.w || a.tabs[0] != left || a.tabs[2].x != mid.x+mid.w-tabOverlap {
+		t.Fatal("neighbor did not follow the closing tab", a.tabs)
+	}
+	if _, ok := a.tabAt(mid.x+mid.w/2, tabMid); ok {
+		t.Fatal("closing tab still accepted clicks")
+	}
+	step(start, 1)
+	if r.transition != nil || !r.last.IsZero() || a.tabs[1].x != center.x {
+		t.Fatal("closing did not settle", a.tabs)
+	}
+	a.reopenTab()
+	a.layoutTabs(500)
+	if a.Active != 1 || a.activeName() != "b.go" || a.Tabs[2].Name != "c.go" {
+		t.Fatal("reopen did not insert after the current tab")
+	}
+	start = r.last
+	step(start, 0.5)
+	if abs(a.tabs[1].w-mid.w) > 1 || a.tabs[0] != left || a.tabs[2].x != a.tabs[1].x+a.tabs[1].w-tabOverlap {
+		t.Fatal("neighbor did not follow the opening tab", a.tabs)
+	}
+	if b, ok := a.tabAt(mid.x+mid.w/2, tabMid); !ok || b.idx != 1 {
+		t.Fatal("could not select the expanding tab")
+	}
+	step(start, 1)
+	if r.transition != nil || !r.last.IsZero() || a.tabs[1] != center || a.tabs[2] != right {
+		t.Fatal("reopen did not restore the strip", a.tabs)
+	}
+}
+
+func TestTabOpenRevealAndInterrupt(t *testing.T) {
+	const space = 200
+	a := tabApp(t, space)
+	r := &a.tabRow
+	a.removeTab(3, false)
+	a.activate(2)
+	a.layoutTabs(space)
+	a.animateTabs(r.last.Add(tabDropTime))
+	a.layoutTabs(space)
+	before := r.offset
+	a.open("d.go")
+	a.layoutTabs(space)
+	start := r.last
+	a.animateTabs(start.Add(tabDropTime / 2))
+	a.layoutTabs(space)
+	part := a.tabs[len(a.tabs)-1]
+	if r.offset <= before || r.offset >= before+position(r.titles[3].w-tabOverlap) || part.idx != 3 || part.x+part.w > a.Width+space+1 {
+		t.Fatal("opening tab was not revealed smoothly", before, r.offset, part)
+	}
+	a.removeTab(3, false)
+	a.layoutTabs(space)
+	if last := a.tabs[len(a.tabs)-1]; last.box != part.box || last.idx >= 0 {
+		t.Fatal("interrupted expansion jumped to full size", part, last)
+	}
+	a.animateTabs(r.last.Add(tabDropTime))
+	a.layoutTabs(space)
+	if r.offset != before || r.transition != nil || !r.last.IsZero() {
+		t.Fatal("strip did not return to the original position", before, r.offset)
 	}
 }

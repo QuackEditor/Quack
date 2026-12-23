@@ -47,6 +47,19 @@ func (a *app) moveTabDrag(now time.Time) {
 	if !d.moving && abs(a.mx-d.press) < 4 {
 		return
 	}
+	if r.transition != nil {
+		// Dragging takes over the strip. Start the neighbors at their
+		// visible positions, then use the stable slots for crossings.
+		for _, b := range a.tabs {
+			if b.idx >= 0 {
+				t := &r.titles[b.idx]
+				t.shift = float64(b.x-r.view.x-t.x) + float64(r.offset)
+			}
+		}
+		last := r.titles[len(r.titles)-1]
+		r.extent = last.x + last.w
+		r.transition = nil
+	}
 	d.moving = true
 	if r.last.IsZero() {
 		r.last = now
@@ -101,6 +114,16 @@ func (a *app) animateTabs(now time.Time) {
 	}
 	d := r.drag
 	dragging := d != nil && d.moving && a.Active < len(r.titles)
+	if m := r.transition; m != nil {
+		m.progress = tabProgress(now, m.start)
+		if m.progress < 1 {
+			r.last = now
+		} else {
+			// Let layoutTabs settle the reveal using the final extent.
+			r.transition = nil
+		}
+		return
+	}
 	if dragging {
 		speed := r.dragSpeed(a.mx)
 		limit := position(a.tabList().limit())
@@ -112,13 +135,12 @@ func (a *app) animateTabs(now time.Time) {
 	} else if drop := r.landing; drop != nil && a.Active < len(r.titles) {
 		// Ease the released tab and any final viewport adjustment together,
 		// starting at the pointer position and stopping exactly in the slot.
-		t := min(1.0, max(0.0, float64(now.Sub(drop.start))/float64(tabDropTime)))
-		progress := t * t * (3 - 2*t)
+		progress := tabProgress(now, drop.start)
 		r.titles[a.Active].shift = drop.shift * (1 - progress)
 		if r.follow {
 			r.offset = drop.from + (drop.to-drop.from)*position(progress)
 		}
-		if t < 1 {
+		if progress < 1 {
 			r.last = now
 		} else {
 			r.landing = nil

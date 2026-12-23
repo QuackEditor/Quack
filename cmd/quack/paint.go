@@ -118,6 +118,8 @@ func (a *app) fonts() {
 	p.ui = newFace(sans, p.px(14))
 	p.files = newFace(sans, p.px(a.prefs.FontSize))
 	a.tabRow.titles = nil
+	a.tabRow.transition = nil
+	a.tabRow.view = box{}
 	p.fileLine, p.fileBaseline = p.lineMetrics(&p.files)
 	// Reuse the file face and advances so pinning never moves adjacent tabs.
 	p.italic = face{p.files.Face, make(map[rune]glyph)}

@@ -325,7 +325,7 @@ func (a *app) restoreDraft(r *syncRecord, item *restoreItem) error {
 	}
 	if t == nil {
 		t = &tab{Name: rel}
-		a.Tabs = append(a.Tabs, t)
+		a.insertTabs(t)
 	}
 	if t.doc != nil {
 		a.checkTab(t, true, a.stat)

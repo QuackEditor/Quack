@@ -300,7 +300,8 @@ class Internal(Process):
 
 class Mac(Process):
     def ready(self):
-        self.helper = sp.Popen([str(Path("mac-input").resolve()), str(self.pid)],
+        self.samples = self.project.parent / "focus.bgra"
+        self.helper = sp.Popen([str(Path("mac-input").resolve()), str(self.pid), str(self.samples)],
                                stdin=sp.PIPE, stdout=sp.PIPE, text=True)
         status = self.reply().split()
         if len(status) != 6 or status[0] != "ready":
@@ -323,6 +324,12 @@ class Mac(Process):
 
     def focus(self):
         self.send("focus")
+
+    def refocus(self):
+        self.send("refocus")
+        with self.samples.open("rb") as stream:
+            while pixels := stream.read(320*240*4):
+                yield Image.frombytes("RGB", (320, 240), pixels, "raw", "BGRX")
 
     def geometry(self):
         self.helper.stdin.write("geometry\n")

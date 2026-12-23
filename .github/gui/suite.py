@@ -137,6 +137,39 @@ def welcome_visible(frame):
             visible_text(frame, (w//2, y-74, w//2+240, y+20), 250))
 
 
+def test_mac_redraw(d, rec, opened):
+    # Exclude the blinking caret, native traffic lights and dynamic minimap.
+    region = (310, 100, 630, 340)
+    samples = list(d.refocus())
+    require(len(samples) >= 6, f"only {len(samples)} frames across three focus cycles")
+    samples[0].save(rec.output / "02a-focus-start.png")
+    require(visible_text(samples[0], (0, 0, 320, 240), 1500), "focus capture missing code")
+    diffs = [sum(ImageChops.difference(samples[0], f).convert("L").histogram()[12:]) for f in samples]
+    samples[diffs.index(max(diffs))].save(rec.output / "02b-focus-worst.png")
+    print(f"Refocus: {len(samples)} frames, peak {max(diffs)} changed code pixels", flush=True)
+    rec.checks.append("02b-focus-worst")
+
+    before = d.bounds
+    stretched = []
+    try:
+        for step, dx, dy in (("start", -64, -32), ("continue", -120, -64)):
+            d.send(f"resize {dx} {dy} {step}")
+            time.sleep(.25)
+            d.geometry()
+            require((d.w, d.h) == (opened.width+dx, opened.height+dy),
+                    f"live drag {dx},{dy} reached {d.bounds} from {before}")
+            frame = rec.snapshot(d, "02-resize-" + step, .15)
+            if changed(opened, frame, region, 300):
+                stretched.append(frame.size)
+    finally:
+        d.send("resize 0 0 end")
+    time.sleep(.25)
+    d.geometry()
+    require(d.bounds == before, f"resize did not restore {before}, got {d.bounds}")
+    require(max(diffs) < 300 and not stretched,
+            f"refocus changed up to {max(diffs)} code pixels, distorted during resize at {stretched}")
+
+
 def test_duck(d, rec, edited, line, session, recent, other_project):
     screen = rec.snapshot
     duck = (d.w-25 if isinstance(d, Mac) else 25, 21)
@@ -315,6 +348,8 @@ def test(driver, exe, root, rec, log):
                     wait_for(lambda: source_visible(d.capture()), "tree click did not reveal source text")
                 opened = screen(d, "02-open")
                 require(source_visible(opened), "tree click did not reveal source text")
+                if driver is Mac:
+                    test_mac_redraw(d, rec, opened)
                 if x11:
                     d.key("ctrl+a")
                     d.key("ctrl+c")

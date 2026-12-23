@@ -1,6 +1,7 @@
 // Drive the same window that supplies the captured frames. The hosted runner
 // must already grant event posting and screen recording. Never change TCC.
 import AppKit
+import ScreenCaptureKit
 
 let pid = pid_t(CommandLine.arguments[1])!
 func window() -> (CGWindowID, CGRect)? {
@@ -60,16 +61,63 @@ guard CGPreflightPostEventAccess(), CGPreflightScreenCaptureAccess() else {
     reply("blocked macOS input or screen capture permission")
     exit(2)
 }
-func activate() {
+func activate(_ target: pid_t = pid) {
     // Let AppKit deliver activation changes while the SDL window starts up.
     for attempt in 0..<40 {
         if attempt % 10 == 0 {
-            NSRunningApplication(processIdentifier: pid)?.activate(options: [])
+            NSRunningApplication(processIdentifier: target)?.activate(options: [])
         }
         RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
-        if NSWorkspace.shared.frontmostApplication?.processIdentifier == pid {return}
+        if NSWorkspace.shared.frontmostApplication?.processIdentifier == target {return}
+    }
+    reply("blocked could not switch foreground application")
+    exit(2)
+}
+
+// A single screencapture invocation can miss a one-frame flash. Stream just
+// Quack's window and retain the same 320x240 patch of code across activations.
+final class FocusFrames: NSObject, SCStreamOutput {
+    var pixels = Data()
+    func stream(_ stream: SCStream, didOutputSampleBuffer sample: CMSampleBuffer, of type: SCStreamOutputType) {
+        guard let buffer = sample.imageBuffer,
+              CVPixelBufferLockBaseAddress(buffer, .readOnly) == kCVReturnSuccess else {return}
+        defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
+        let base = CVPixelBufferGetBaseAddress(buffer)!.assumingMemoryBound(to: UInt8.self)
+        let stride = CVPixelBufferGetBytesPerRow(buffer)
+        for y in 100..<340 {
+            pixels.append(base + y*stride + 310*4, count: 320*4)
+        }
     }
 }
+
+@MainActor func recordFocus() async throws {
+    let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
+    guard let target = content.windows.first(where: { $0.windowID == id }),
+          let finder = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first
+    else { reply("missing focus target"); exit(1) }
+    let config = SCStreamConfiguration()
+    config.width = Int(rect.width)
+    config.height = Int(rect.height)
+    config.pixelFormat = kCVPixelFormatType_32BGRA
+    config.showsCursor = false
+    config.ignoreShadowsSingleWindow = true
+    config.minimumFrameInterval = CMTime(value: 1, timescale: 120)
+    let stream = SCStream(filter: SCContentFilter(desktopIndependentWindow: target),
+                          configuration: config, delegate: nil)
+    let frames = FocusFrames()
+    try stream.addStreamOutput(frames, type: .screen, sampleHandlerQueue: .main)
+    try await stream.startCapture()
+    try await Task.sleep(nanoseconds: 300_000_000)
+    for _ in 0..<3 {
+        activate(finder.processIdentifier)
+        try await Task.sleep(nanoseconds: 250_000_000)
+        activate()
+        try await Task.sleep(nanoseconds: 350_000_000)
+    }
+    try await stream.stopCapture()
+    try frames.pixels.write(to: URL(fileURLWithPath: CommandLine.arguments[2]))
+}
+
 activate()
 reply("ready \(id) \(bounds(rect))")
 while let line = readLine() {
@@ -84,6 +132,17 @@ while let line = readLine() {
     switch parts[0] {
     case "focus":
         break
+    case "refocus":
+        try await recordFocus()
+    case "resize":
+        let corner = CGPoint(x:rect.maxX-2, y:rect.maxY-2)
+        let pos = CGPoint(x:corner.x+Double(parts[1])!, y:corner.y+Double(parts[2])!)
+        if parts[3] == "start" {
+            mouse(.mouseMoved, corner)
+            mouse(.leftMouseDown, corner)
+        }
+        mouse(.leftMouseDragged, pos)
+        if parts[3] == "end" {mouse(.leftMouseUp, pos)}
     case "workarea":
         let screen = NSScreen.screens[0]
         var area = screen.visibleFrame

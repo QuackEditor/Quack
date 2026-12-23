@@ -17,15 +17,29 @@ type historyRef struct {
 	track  string // new local name for a remote-only branch
 }
 
+// Most histories fit in the inline word. Wider rows use more words
+// without changing the lane numbers assigned by the Git walk.
+type historyPaths struct{ through, joins uint32 }
+
 type historyCommit struct {
+	historyPaths
+	extra               []historyPaths
 	id, subject, author string
 	file                *fileVersion
 	when                int64
 	refs                []historyRef
 	lane                int
-	joins               uint32
-	through             uint32
 	parents             []int
+}
+
+func (c *historyCommit) paths(word int) historyPaths {
+	if word == 0 {
+		return c.historyPaths
+	}
+	if word <= len(c.extra) {
+		return c.extra[word-1]
+	}
+	return historyPaths{}
 }
 
 // Keep each path in its column until it reaches its parent. When several
@@ -48,15 +62,24 @@ func (g *historyGraph) connect(c *historyCommit, parents string) {
 		c.lane = g.column(c.id)
 	}
 	for i, id := range *g {
+		if id == "" || i == c.lane {
+			continue
+		}
+		paths := &c.historyPaths
+		if i >= 32 {
+			if c.extra == nil {
+				c.extra = make([]historyPaths, (len(*g)-1)/32)
+			}
+			paths = &c.extra[i/32-1]
+		}
 		if id == c.id {
 			(*g)[i] = ""
-			if i != c.lane {
-				c.joins |= 1 << i
-			}
-		} else if id != "" {
-			c.through |= 1 << i
+			paths.joins |= 1 << (i % 32)
+		} else {
+			paths.through |= 1 << (i % 32)
 		}
 	}
+	(*g)[c.lane] = ""
 	for i, id := range strings.Fields(parents) {
 		lane := c.lane
 		if i == 0 {
@@ -68,6 +91,11 @@ func (g *historyGraph) connect(c *historyCommit, parents string) {
 			lane = g.column(id)
 		}
 		c.parents = append(c.parents, lane)
+	}
+	// A wide merge can be followed by years of linear history. Drop
+	// unused trailing slots without renumbering any pending paths.
+	for len(*g) > 0 && (*g)[len(*g)-1] == "" {
+		*g = (*g)[:len(*g)-1]
 	}
 }
 
@@ -91,7 +119,7 @@ type gitHistory struct {
 	total                    int // -1 until the count or the last page arrives
 	count                    <-chan int
 	columns, selected        int
-	row, restore             position
+	row, col, restore        position
 	cancel                   context.CancelFunc
 	next                     chan struct{}
 	result                   chan historyBatch
@@ -221,9 +249,9 @@ func streamHistory(ctx context.Context, root, head string, next <-chan struct{},
 			}
 		} else {
 			graph.connect(&c, fields[1])
+			batch.columns = max(batch.columns, len(graph), c.lane+1)
 		}
 		batch.rows = append(batch.rows, c)
-		batch.columns = len(graph)
 		if len(batch.rows) == historyPage {
 			// Short histories already have an exact count at EOF. For paged
 			// histories count the same tips once without blocking scrolling.
@@ -255,6 +283,12 @@ func streamHistory(ctx context.Context, root, head string, next <-chan struct{},
 
 func (a *app) closeHistory() {
 	if h := a.history; h != nil {
+		if a.horizontal.pos == &h.col {
+			a.horizontal = wheelMotion{}
+		}
+		if a.drag == "historyScroll" {
+			a.drag = ""
+		}
 		if h.cancel != nil {
 			h.cancel()
 		}

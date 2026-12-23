@@ -299,6 +299,23 @@ func (a *app) mouse(e event) {
 		return
 	}
 	a.arrow.input(e)
+	if a.drag == "historyScroll" {
+		switch e.kind {
+		case evMouse:
+			a.mx, a.my = e.x, e.y
+			a.dragHistoryTrack(e.x)
+			return
+		case evUp:
+			if e.button != a.dragButton {
+				return
+			}
+			a.drag = ""
+			a.paint = true
+			e.kind = evMouse
+		default:
+			return
+		}
+	}
 	// A scrollbar owns motion until its button is released. Skip hover
 	// hit tests even when crossing a dialog, the split or a window edge.
 	if a.drag != "" {
@@ -609,6 +626,10 @@ func (a *app) mouse(e event) {
 		}
 		p := a.sidebarAt(y)
 		s := p.scrollList
+		if h := a.history; h != nil && s.pos == &h.row && e.button == 1 && y >= s.top()+s.height {
+			afterHit = func() { a.pressHistoryTrack(s, x, y) }
+			return
+		}
 		if p.first > 0 && y >= s.header && y < s.top() {
 			if e.button == 1 && !a.wantsResults() {
 				a.openEntry(p.first - 1)

@@ -196,6 +196,9 @@ func (a *app) sidebarPanes() (sidebarPane, sidebarPane) {
 		s.pos, s.count = &h.row, len(h.rows)
 		s.stride, s.inset = max(22, a.fieldLine()+1), gitHeaderHeight
 		s.height -= s.inset
+		if a.historyScroll().limit() > 0 {
+			s.height -= historyTrackHeight
+		}
 	} else if v := a.gitView; v != nil {
 		height := max(0, s.height-a.commitLayout().height)
 		s.inset = min(gitHeaderHeight, height/2)
@@ -812,7 +815,8 @@ func (a *app) scrollAt(e event, now time.Time) {
 		s = a.editorList()
 	}
 	horizontal, delta := false, -e.dy
-	if d != nil && !d.binary() || a.compactReview() && s.pos == &a.review.row {
+	graph := a.history != nil && s.pos == &a.history.row && a.historyScroll().limit() > 0
+	if graph || d != nil && !d.binary() || a.compactReview() && s.pos == &a.review.row {
 		horizontal, delta = a.gesture.axis(s.pos, e, now)
 	} else if s.pos == &a.tabRow.offset {
 		// Both wheel axes move the same strip. Count a diagonal sample once.
@@ -832,10 +836,11 @@ func (a *app) scrollAt(e event, now time.Time) {
 		return
 	}
 	if horizontal {
-		if a.handlers == &wrappedEditor || a.compactReview() && a.wrapEnabled(a.wrapPath()) {
+		if graph {
+			s = a.historyScroll()
+		} else if a.handlers == &wrappedEditor || a.compactReview() && a.wrapEnabled(a.wrapPath()) {
 			return
-		}
-		if a.compactReview() {
+		} else if a.compactReview() {
 			s = a.reviewColumns()
 		} else {
 			s = a.editorColumns()

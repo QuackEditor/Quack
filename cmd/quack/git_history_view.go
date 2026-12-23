@@ -3,6 +3,7 @@ package main
 import (
 	"image"
 	"math"
+	"math/bits"
 	"strconv"
 	"strings"
 	"time"
@@ -36,6 +37,16 @@ func (a *app) historyKey(e event) {
 	s := a.sidebarList()
 	previous := h.selected
 	switch e.key {
+	case "Left", "Right":
+		x := a.historyScroll()
+		if x.limit() > 0 {
+			step := 1
+			if e.key == "Left" {
+				step = -1
+			}
+			a.scrollPage(x, step)
+		}
+		return
 	case "Up":
 		h.selected--
 	case "Down":
@@ -66,6 +77,9 @@ func (a *app) historyKey(e event) {
 		a.chooseHistory(h.selected, -1, false)
 	}
 	a.revealRow(s, h.selected, 0)
+	if x := a.historyScroll(); x.limit() > 0 {
+		a.revealRow(x, h.rows[h.selected].lane, 0)
+	}
 }
 
 type historyLabel struct {
@@ -76,28 +90,27 @@ type historyLabel struct {
 type historyLayout struct {
 	hash, subject int
 	labels        [2]historyLabel
-	more          int
-}
-
-const historyGraphX = 43
-
-func (a *app) historyColumns() int {
-	return clamp(a.history.columns, 1, min(23, max(1, (a.Width-138)/11)))
+	more          historyLabel
 }
 
 // Share label geometry between painting and hit testing. Overflow goes
 // through the same branch picker as the rest of a shared commit row.
 func (a *app) historyLayout(c *historyCommit) historyLayout {
-	l := historyLayout{hash: historyGraphX + a.historyColumns()*11}
+	l := historyLayout{hash: historyGraphX + a.historyColumns()*historyStride}
 	x := l.hash + 61
 	end := a.Width - scrollW - 3
+	n := len(c.refs)
+	more := func(count int) historyLabel {
+		text := "+" + strconv.Itoa(count)
+		return historyLabel{x, a.width(&a.small, text) + 6, text}
+	}
 	for i, ref := range c.refs {
 		space := end - x
 		if i >= len(l.labels) || space < 26 {
 			break
 		}
 		if i+1 < len(c.refs) {
-			space -= 25
+			space -= more(n - 1).w
 		}
 		if space < 24 {
 			break
@@ -106,16 +119,11 @@ func (a *app) historyLayout(c *historyCommit) historyLayout {
 		w := a.width(&a.small, name) + 8
 		l.labels[i] = historyLabel{x, w, name}
 		x += w + 4
-	}
-	n := len(c.refs)
-	for _, label := range l.labels {
-		if label.w > 0 {
-			n--
-		}
+		n--
 	}
 	if n > 0 {
-		l.more = n
-		x += 24
+		l.more = more(n)
+		x += l.more.w
 	}
 	l.subject = x
 	return l
@@ -136,7 +144,7 @@ func (a *app) historyTarget(i, x int) historyHit {
 			ref = j
 		}
 	}
-	return historyHit{c, ref, x >= l.hash-2 && x < l.hash+58, l.more > 0 && x >= l.subject-24 && x < l.subject}
+	return historyHit{c, ref, x >= l.hash-2 && x < l.hash+58, l.more.w > 0 && x >= l.more.x && x < l.subject}
 }
 
 func (a *app) laneColor(i int) ink {
@@ -188,7 +196,11 @@ func (p *painter) historyEdge(from, to, top, bottom int, tint ink) {
 		p.emit(from-pen/2, top, pen, bottom-top, -1, 0, tint)
 		return
 	}
-	c := historyCurve{to - from, bottom - top}
+	// A merge may span thousands of pixels. Keep the two bends at
+	// the commit centers and extend only the horizontal middle so no
+	// mask depends on the full width of a large repository graph.
+	limit := 2 * p.px(4*historyStride)
+	c := historyCurve{clamp(to-from, -limit, limit), bottom - top}
 	b, ok := p.historyBends[c]
 	if !ok {
 		if p.historyBends == nil {
@@ -197,29 +209,58 @@ func (p *painter) historyEdge(from, to, top, bottom int, tint ink) {
 		b = p.cacheMask(c.mask(pen))
 		p.historyBends[c] = b
 	}
-	p.emit(min(from, to)-pen/2, top, b.w, b.h, b.x, b.y, tint)
+	left := min(from, to) - pen/2
+	if extra := abs(to-from) - limit; extra > 0 {
+		half := b.w / 2
+		p.emit(left, top, half, b.h, b.x, b.y, tint)
+		p.emit(left+half, top+(b.h-pen)/2, extra, pen, -1, 0, tint)
+		p.emit(left+half+extra, top, b.w-half, b.h, b.x+half, b.y, tint)
+		return
+	}
+	p.emit(left, top, b.w, b.h, b.x, b.y, tint)
 }
 
 func (a *app) drawHistoryGraph(i, mid, stride int) {
 	h := a.history
 	c := &h.rows[i]
-	columns := a.historyColumns()
-	x := func(lane int) int { return historyGraphX + min(lane, columns-1)*11 }
+	x := func(lane int) int { return historyGraphX + lane*historyStride - a.shiftX.logical }
+	first := max(0, a.shiftX.logical/historyStride-1)
+	last := first + a.historyColumns() + 3
 	top, bottom := a.drawY(mid), a.drawY(mid+stride)
+	var next *historyCommit
+	if i+1 < len(h.rows) {
+		next = &h.rows[i+1]
+	}
 	edge := func(from, lane int) {
 		to := lane
-		if i+1 < len(h.rows) && h.rows[i+1].joins&(1<<lane) != 0 {
-			to = h.rows[i+1].lane
+		if next != nil && next.paths(lane/32).joins&(1<<(lane%32)) != 0 {
+			to = next.lane
+		}
+		if max(from, to) < first || min(from, to) > last {
+			return
 		}
 		a.historyEdge(a.drawX(x(from)), a.drawX(x(to)), top, bottom, a.laneColor(lane))
 	}
-	for j := 0; j < columns; j++ {
-		if c.through&(1<<j) != 0 {
-			edge(j, j)
+	// Include joins from outside the viewport. Ordinary vertical lines
+	// can only contribute inside the visible range.
+	for word := 0; word <= len(c.extra); word++ {
+		through := c.paths(word).through
+		if word < first/32 || word > last/32 {
+			if next == nil {
+				continue
+			}
+			through &= next.paths(word).joins
+		}
+		for ; through != 0; through &= through - 1 {
+			lane := word*32 + bits.TrailingZeros32(through)
+			edge(lane, lane)
 		}
 	}
 	for _, lane := range c.parents {
 		edge(c.lane, lane)
+	}
+	if c.lane < first || c.lane > last {
+		return
 	}
 	cx, color := x(c.lane), a.laneColor(c.lane)
 	if c.id == h.head {
@@ -338,20 +379,30 @@ func (a *app) drawHistory(s scrollList) {
 			a.rounded(box{b.x, mid - 9, b.w, 18}, 4, fill)
 			a.note(b.x+4, mid+4, b.text, tint)
 		}
-		if l.more > 0 {
-			a.note(l.subject-24, mid+4, "+"+strconv.Itoa(l.more), a.dim)
+		if l.more.w > 0 {
+			a.note(l.more.x, mid+4, l.more.text, a.dim)
 		}
 		a.historySubject(l.subject, mid+4, c.subject)
 	}
 	// Edges span two row backgrounds. Include the preceding center even
 	// when it is offscreen so the curve enters cleanly at the clip edge.
-	for i := max(0, first-1); h.graph == nil && i < last; i++ {
-		a.drawHistoryGraph(i, s.origin()+i*s.stride+s.stride/2, s.stride)
+	columns := a.historyScroll()
+	if h.graph == nil {
+		columns.bound()
+		a.shiftX = columns.shift(a.scale)
+		a.clip.x, a.clip.w = historyGraphX-7, columns.height+3
+		for i := max(0, first-1); i < last; i++ {
+			a.drawHistoryGraph(i, s.origin()+i*s.stride+s.stride/2, s.stride)
+		}
+		a.shiftX = scrollShift{}
 	}
 	a.shiftY = scrollShift{}
-	a.clip.w = a.Width - 1
+	a.clip.x, a.clip.w = 0, a.Width-1
 	a.drawScrollbar(s, a.Width, a.drag == "sideScroll" || a.sidebarHover() && track.has(a.mx, a.my))
 	a.full()
+	if columns.limit() > 0 {
+		a.drawHistoryTrack(s, columns)
+	}
 }
 
 func (a *app) historySubject(x, y int, subject string) {

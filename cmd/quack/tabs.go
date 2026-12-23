@@ -50,13 +50,13 @@ func (a *app) measureTab(title *tabTitle, t *tab, space int) {
 	if kind.badge() != "" {
 		end += tabBadge
 	}
-	w := min(space, clamp(title.width+tabLabel+end, tabMin, max(220, a.prefs.FontSize*14)))
+	w := min(space, clamp(title.width+tabLabel+end, tabMin, max(220, a.prefs.InterfaceSize*14)))
 	if title.w == w && title.kind == kind {
 		return
 	}
 	title.w, title.inset, title.kind = w, tabLabel, kind
 	// On narrow windows, give the filename priority over the icon.
-	if w < tabLabel+end+min(title.width, 3*a.prefs.FontSize) {
+	if w < tabLabel+end+min(title.width, 3*a.prefs.InterfaceSize) {
 		title.inset = 16
 	}
 	title.label = name

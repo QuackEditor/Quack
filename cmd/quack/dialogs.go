@@ -601,7 +601,7 @@ func (a *app) drawModal(l dialogLayout) {
 	a.fill(0, 0, a.w, a.h, ink(0).opacity(102))
 	a.panel(b, 13)
 	if a.dialogTitle.Face == nil {
-		a.dialogTitle = newFace(a.systemFonts.strong, a.px(18))
+		a.dialogTitle = a.systemFonts.strongFace(a.px(18))
 	}
 }
 

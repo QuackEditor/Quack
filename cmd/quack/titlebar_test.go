@@ -48,7 +48,7 @@ func TestMacSidebar(t *testing.T) {
 		t.Fatal("title bar entered search or pressed a button")
 	}
 	for _, size := range []int{16, 36} {
-		a.prefs.FontSize = size
+		a.prefs.InterfaceSize = size
 		row, list := a.searchRow(), a.sidebarList()
 		if row.y != a.barHeight() || row.x != 0 || row.w != a.Width || row.h < a.fieldLine() ||
 			list.top() != row.y+row.h || list.top()+list.height != a.contentBottom() ||
@@ -56,7 +56,7 @@ func TestMacSidebar(t *testing.T) {
 			t.Fatal("misaligned Mac sidebar", row, list)
 		}
 	}
-	a.prefs.FontSize = 16
+	a.prefs.InterfaceSize = 16
 	a.search.set("xxxx")
 	f := a.searchBox()
 	a.mouse(event{kind: evDown, x: f.x + 17, y: 60, button: 1})

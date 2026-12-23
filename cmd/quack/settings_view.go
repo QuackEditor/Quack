@@ -11,7 +11,7 @@ func (a *app) control(id setting, b box) bool {
 	s := a.settings
 	s.controls = append(s.controls, settingControl{b, id})
 	if !s.open && id == s.focus {
-		if id == fontFamily || id == clearCaches || id == resetDefaults || id >= firstTheme {
+		if id == fontFamily || id == interfaceFamily || id == clearCaches || id == resetDefaults || id >= firstTheme {
 			a.focusRing(b, 7)
 		}
 		return true
@@ -78,7 +78,7 @@ func (a *app) settingsView() {
 	if w < 580 {
 		avatarH += 30
 	}
-	s.height = 382 + previewH + 3*sectionH + toggleRows*toggleH + 2*pairH + avatarH + 2*68 + 24
+	s.height = 458 + previewH + 3*sectionH + toggleRows*toggleH + 2*pairH + avatarH + 2*68 + 24
 	if a.cadence.discrete {
 		s.height += 68
 	} else if s.focus >= powerSlider && s.focus <= powerUp {
@@ -140,24 +140,31 @@ func (a *app) settingsView() {
 	y += 58
 	stepW := clamp(w/4, 132, 180)
 	field := box{x, y + 264, w - 2*(stepW+gap), 38}
-	a.text(x, y+251, "Font family", a.fg)
-	over := a.control(fontFamily, field)
-	if s.open {
-		a.well(field, 7, a.blue, true)
-	} else {
-		a.buttonFace(field, 7, a.buttonBase(over), s.pressed == fontFamily)
+	menu := field
+	family := func(id setting, label, name string) {
+		a.text(field.x, field.y-13, label, a.fg)
+		over := a.control(id, field)
+		if s.open && s.family == id {
+			a.well(field, 7, a.blue, true)
+			menu = field
+		} else {
+			a.buttonFace(field, 7, a.buttonBase(over), s.pressed == id)
+		}
+		if name == "" {
+			name = "Default"
+		}
+		a.text(field.x+12, field.y+24, a.fitName(&a.ui, name, field.w-42), a.fg)
+		a.icon(iconDown, field.x+field.w-18, field.y+19, a.dim)
 	}
-	name := a.monoName
-	if name == "" {
-		name = "Default"
-	}
-	old := a.clip
-	a.clip.w = field.x + field.w - 30
-	a.text(field.x+12, field.y+24, name, a.fg)
-	a.clip = old
-	a.icon(iconDown, field.x+field.w-18, field.y+19, a.dim)
+	family(interfaceFamily, "Interface font", a.sansName)
 	step := box{field.x + field.w + gap, field.y, stepW, 38}
-	a.stepper(step, sizeDown, "Font size", strconv.Itoa(a.prefs.FontSize)+" px", a.prefs.FontSize > 10, a.prefs.FontSize < 36)
+	size := a.prefs.InterfaceSize
+	a.stepper(step, interfaceDown, "Interface size", strconv.Itoa(size)+" px", size > 10, size < 36)
+	y += 76
+	field.y += 76
+	step.y += 76
+	family(fontFamily, "Code font", a.monoName)
+	a.stepper(step, sizeDown, "Code size", strconv.Itoa(a.prefs.FontSize)+" px", a.prefs.FontSize > 10, a.prefs.FontSize < 36)
 	step.x += stepW + gap
 	a.stepper(step, heightDown, "Line height", strconv.Itoa(a.prefs.LineHeight)+"%", a.prefs.LineHeight > 120, a.prefs.LineHeight < 200)
 
@@ -236,7 +243,7 @@ func (a *app) settingsView() {
 	track := box{a.w - scrollW, topBar, scrollW, view.height}
 	a.drawScrollbar(view, a.w, a.drag == "settings" || !s.open && track.has(a.mx, a.my))
 	if s.open {
-		a.fontMenu(field)
+		a.fontMenu(menu)
 	}
 	a.full()
 }
@@ -434,7 +441,7 @@ func (a *app) fontMenu(field box) {
 	list := a.fontList()
 	list.bound()
 	a.panel(b.inset(-4), 9)
-	current := s.currentFont(a.prefs.FontFile)
+	current := s.currentFont(*a.prefs.fontPath(s.family))
 	old := a.clip
 	a.clip = b
 	if list.limit() > 0 {

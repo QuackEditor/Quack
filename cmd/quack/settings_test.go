@@ -88,7 +88,7 @@ func TestSettingsDefaultsAndZoom(t *testing.T) {
 	must(t, os.WriteFile(path, []byte("{\"FontSize\":500,\"Theme\":\"missing\",\"LineHeight\":0}"), 0600))
 	p, err = loadPreferences()
 	must(t, err)
-	if p.FontSize != 36 || p.LineHeight != 120 || p.Theme != "Quack" || !p.LineNumbers || !p.FontLigatures || !p.IndentGuides || !p.SmoothCaretBlink || p.ScrollSpeed != 1 || !p.OverscrollBounce || !p.ScrollPastEnd {
+	if p.FontSize != 36 || p.InterfaceSize != 36 || p.LineHeight != 120 || p.Theme != "Quack" || !p.LineNumbers || !p.FontLigatures || !p.IndentGuides || !p.SmoothCaretBlink || p.ScrollSpeed != 1 || !p.OverscrollBounce || !p.ScrollPastEnd {
 		t.Fatal(p)
 	}
 }
@@ -225,7 +225,7 @@ func TestFileFontSize(t *testing.T) {
 	a.Font = 20 // A project's code zoom is independent of the preference.
 	prevHeight, prevAdvance := 0, 0
 	for _, size := range []int{10, 12, 16, 24, 36} {
-		a.prefs.FontSize = size
+		a.prefs.InterfaceSize = size
 		a.fonts()
 		if a.searchBox().h < a.fieldLine() || a.sidebarList().stride < a.fieldLine()+4 {
 			t.Fatal("field text clipped", size)
@@ -296,7 +296,7 @@ func TestCompactInputLayouts(t *testing.T) {
 	a.w, a.h, a.Width = 540, 300, 240
 	a.Font = 20
 	for _, size := range []int{10, 16, 24, 30, 36} {
-		a.prefs.FontSize = size
+		a.prefs.InterfaceSize = size
 		a.fonts()
 		h := a.barHeight()
 		if size <= 24 && h != bar || a.editorList().top() != h || a.sidebarList().top() != h {
@@ -353,5 +353,61 @@ func TestUpgradeConfigAndRecents(t *testing.T) {
 	must(t, err)
 	if len(list) != 2 || list[0].root != base || list[1].name != "project" {
 		t.Fatal(list)
+	}
+}
+
+func TestInterfaceFontSettings(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	a := scrollApp()
+	a.win = &window{pixelScale: 1}
+	a.settings = &settingsPage{}
+	a.Font = a.prefs.FontSize
+	a.fonts()
+	lh, code := a.lh, a.monoName
+	a.changeSetting(interfaceFamily)
+	i := a.settings.currentFont(dejavuMonoPath)
+	if !a.settings.open || i == 0 {
+		t.Skip("DejaVu Sans Mono isn't listed")
+	}
+	a.changeSetting(firstFont + setting(i))
+	a.changeSetting(interfaceUp)
+	p, err := loadPreferences()
+	must(t, err)
+	if p != a.prefs || p.InterfaceFont != dejavuMonoPath || p.InterfaceSize != 17 || p.FontFile != "" || p.FontSize != 16 {
+		t.Fatal("saved interface font", p)
+	}
+	if a.sansName != "DejaVu Sans Mono" || a.monoName != code || a.lh != lh || a.Font != 16 {
+		t.Fatal("the interface changed the code font", a.sansName, a.monoName, a.lh)
+	}
+	files := a.files.Metrics()
+	a.changeSetting(sizeUp)
+	if a.files.Metrics() != files || a.Font != 17 || a.prefs.InterfaceSize != 17 {
+		t.Fatal("the code size changed the interface")
+	}
+	a.prefs.InterfaceSize = 36
+	a.changeSetting(interfaceUp)
+	if a.prefs.InterfaceSize != 36 {
+		t.Fatal("maximum size")
+	}
+	path, err := settingsPath()
+	must(t, err)
+	bad := filepath.Join(t.TempDir(), "missing.ttf")
+	p.InterfaceFont = bad
+	a.applyPreferences(p, false)
+	if a.prefs.InterfaceFont == bad || a.settings.problem == "" {
+		t.Fatal("applied a missing interface font")
+	}
+	// Settings saved before the sizes were split keep their appearance.
+	must(t, os.WriteFile(path, []byte(`{"FontSize":20}`), 0600))
+	p, err = loadPreferences()
+	must(t, err)
+	if p.InterfaceSize != 20 {
+		t.Fatal("upgraded size", p.InterfaceSize)
+	}
+	must(t, os.WriteFile(path, []byte(`{"FontSize":20,"InterfaceSize":5}`), 0600))
+	p, err = loadPreferences()
+	must(t, err)
+	if p.InterfaceSize != 10 || p.FontSize != 20 {
+		t.Fatal("separate sizes", p)
 	}
 }

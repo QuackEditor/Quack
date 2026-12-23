@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"golang.org/x/image/math/fixed"
 )
 
 func TestSystemFontOrder(t *testing.T) {
@@ -14,7 +16,7 @@ func TestSystemFontOrder(t *testing.T) {
 	t.Setenv("QUACK_FONT", firaCodePath)
 	t.Setenv("QC_FONT", dejavuMonoPath)
 	for _, pair := range [][2]string{{dejavuMonoPath, dejavuMonoPath}, {"", firaCodePath}} {
-		f, err := editorFonts(pair[0])
+		f, err := editorFonts(pair[0], "")
 		must(t, err)
 		if f.path != pair[1] || f.sans == nil || f.strong == nil {
 			t.Fatal("font preference", pair, f.path)
@@ -22,7 +24,7 @@ func TestSystemFontOrder(t *testing.T) {
 	}
 	bad := fixture(t, "broken.ttf", "invalid")
 	t.Setenv("QUACK_FONT", bad)
-	f, err := editorFonts(filepath.Join(dir, "missing.ttf"))
+	f, err := editorFonts(filepath.Join(dir, "missing.ttf"), "")
 	must(t, err)
 	if f.sans == nil || f.sans == f.mono || f.strong == f.sans {
 		t.Fatal("DejaVu Sans needs no font lookup")
@@ -30,10 +32,10 @@ func TestSystemFontOrder(t *testing.T) {
 	if f.path != dejavuMonoPath {
 		t.Fatal("legacy QC_FONT ignored", f.path)
 	}
-	if _, err := loadFonts(bad, dejavuSansPath); err == nil || !strings.Contains(err.Error(), "QUACK_FONT") {
+	if _, err := loadFonts("", bad, dejavuSansPath); err == nil || !strings.Contains(err.Error(), "QUACK_FONT") {
 		t.Fatal("missing mono guidance", err)
 	}
-	for _, f := range installedFonts("") {
+	for _, f := range installedFonts("", true) {
 		if f.path == builtInMono {
 			t.Fatal("uninstalled font in picker")
 		}
@@ -52,7 +54,7 @@ func TestLegacyFont(t *testing.T) {
 		if family != "" {
 			script := "#!/bin/sh\nprintf '%s\\t%s' '" + family + "' '" + dejavuMonoPath + "'\n"
 			must(t, os.WriteFile(filepath.Join(dir, "fc-match"), []byte(script), 0700))
-			f, err := loadFonts("")
+			f, err := loadFonts("", "")
 			must(t, err)
 			if f.path != dejavuMonoPath {
 				t.Fatal("monospace fallback", f.path)
@@ -126,5 +128,42 @@ func TestLabelSpacing(t *testing.T) {
 			advance, _ := f.GlyphAdvance(r)
 			pen, i = pen+float64(advance)/64, i+1
 		}
+	}
+}
+
+func TestInterfaceFontBold(t *testing.T) {
+	if nativeFontDirs() != nil {
+		t.Skip("uses Linux font paths")
+	}
+	f, err := editorFonts("", dejavuSansPath)
+	must(t, err)
+	if f.sansPath != dejavuSansPath || f.strong == nil {
+		t.Fatal("no bold file", f.sansPath)
+	}
+	// A font without a bold file is thickened instead.
+	f.strong = nil
+	plain, bold := newFace(f.sans, 14), f.strongFace(14)
+	defer plain.Close()
+	defer bold.Close()
+	ink := func(v face) (n int) {
+		at, mask, from, _, ok := v.Glyph(fixed.Point26_6{}, 'l')
+		if !ok {
+			t.Fatal("no glyph")
+		}
+		for y := 0; y < at.Dy(); y++ {
+			for x := 0; x < at.Dx(); x++ {
+				_, _, _, a := mask.At(from.X+x, from.Y+y).RGBA()
+				n += int(a >> 8)
+			}
+		}
+		return n
+	}
+	if p, b := ink(plain), ink(bold); b <= p || b > 2*p {
+		t.Fatal("bold ink", p, b)
+	}
+	p, _ := plain.GlyphAdvance('l')
+	b, _ := bold.GlyphAdvance('l')
+	if _, _, _, drawn, _ := bold.Glyph(fixed.Point26_6{}, 'l'); b <= p || drawn != b {
+		t.Fatal("bold advance", p, b, drawn)
 	}
 }

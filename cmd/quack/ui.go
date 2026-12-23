@@ -40,9 +40,9 @@ func (a *app) maxSidebarWidth() int {
 // Field lines follow the UI font, independent of document zoom and leading.
 func (a *app) fieldLine() int {
 	if a.painter == nil {
-		return a.prefs.FontSize + 6
+		return a.prefs.InterfaceSize + 6
 	}
-	return max(a.fileLine, a.prefs.FontSize+6)
+	return max(a.fileLine, a.prefs.InterfaceSize+6)
 }
 
 func (a *app) barHeight() int {

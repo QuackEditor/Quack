@@ -56,7 +56,7 @@ type painter struct {
 	strong, caption            face
 	hoverFonts                 *hoverFonts
 	fileBaseline, fileLine     int
-	monoName                   string
+	monoName, sansName         string
 	icons                      [iconCount]box
 	logos                      [len(logoSize)][2]box
 	welcomeDuck                *image.NRGBA
@@ -90,7 +90,7 @@ func (a *app) fonts() {
 	p := a.painter
 	if p.systemFonts.mono == nil {
 		var err error
-		p.systemFonts, err = editorFonts(a.prefs.FontFile)
+		p.systemFonts, err = editorFonts(a.prefs.FontFile, a.prefs.InterfaceFont)
 		if err != nil {
 			return
 		}
@@ -118,11 +118,12 @@ func (a *app) fonts() {
 	p.textRuns.close()
 	mono, sans, path := p.systemFonts.mono, p.systemFonts.sans, p.systemFonts.path
 	p.monoName, _ = mono.Name(nil, sfnt.NameIDFamily)
+	p.sansName, _ = sans.Name(nil, sfnt.NameIDFamily)
 	p.scale = p.win.pixelScale
 	p.textRuns = textRuns{monoPath: path, fontPx: p.px(size), operators: make(map[string]glyph), emojis: make(map[emojiKey]box)}
 	p.code = newFace(mono, p.px(size))
 	p.ui = newFace(sans, p.px(14))
-	p.files = newFace(sans, p.px(a.prefs.FontSize))
+	p.files = newFace(sans, p.px(a.prefs.InterfaceSize))
 	a.tabRow.titles = nil
 	a.tabRow.transition = nil
 	a.tabRow.view = box{}
@@ -130,9 +131,9 @@ func (a *app) fonts() {
 	// Reuse the file face and advances so pinning never moves adjacent tabs.
 	p.italic = face{p.files.Face, make(map[rune]glyph)}
 	p.small = newFace(sans, p.px(12))
-	p.heading = newFace(p.systemFonts.strong, p.px(25))
-	p.strong = newFace(p.systemFonts.strong, p.px(14))
-	p.caption = newFace(p.systemFonts.strong, p.px(12))
+	p.heading = p.systemFonts.strongFace(p.px(25))
+	p.strong = p.systemFonts.strongFace(p.px(14))
+	p.caption = p.systemFonts.strongFace(p.px(12))
 	advance, _ := p.code.GlyphAdvance('M')
 	p.cw = max(1, p.logical(advance.Round()))
 	p.lh = size*a.prefs.LineHeight/100 + 1

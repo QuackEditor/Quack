@@ -3,6 +3,7 @@ package main
 /*
 #cgo pkg-config: harfbuzz freetype2
 #include <stdlib.h>
+#include <string.h>
 #include <hb-ft.h>
 
 typedef struct {
@@ -24,6 +25,23 @@ static int monoFace(const char *path) {
  }
  FT_Done_FreeType(lib);
  return mono;
+}
+
+// The family name of an upright, regular text font. Free the result.
+static char *regularFamily(const char *path) {
+ FT_Library lib;
+ FT_Face face;
+ if (FT_Init_FreeType(&lib)) return NULL;
+ char *name=NULL;
+ if (!FT_New_Face(lib,path,0,&face)) {
+  const char *style=face->style_name;
+  if (FT_IS_SCALABLE(face) && face->family_name && FT_Get_Char_Index(face,'A') &&
+   (!style || !strcmp(style,"Regular") || !strcmp(style,"Book") || !strcmp(style,"Roman")))
+   name=strdup(face->family_name);
+  FT_Done_Face(face);
+ }
+ FT_Done_FreeType(lib);
+ return name;
 }
 
 static void freeRun(FontRun *r) {
@@ -87,6 +105,7 @@ import (
 	"image"
 	"image/draw"
 	"os"
+	"strings"
 	"unsafe"
 
 	xdraw "golang.org/x/image/draw"
@@ -195,6 +214,18 @@ func nativeMonospace(path string) bool {
 	name := C.CString(path)
 	defer C.free(unsafe.Pointer(name))
 	return C.monoFace(name) != 0
+}
+
+// Hidden system families, such as the parts of San Francisco, start with a dot.
+func nativeInterfaceFont(path string) string {
+	name := C.CString(path)
+	defer C.free(unsafe.Pointer(name))
+	family := C.regularFamily(name)
+	defer C.free(unsafe.Pointer(family))
+	if s := C.GoString(family); !strings.HasPrefix(s, ".") {
+		return s
+	}
+	return ""
 }
 
 func emojiPath() string {

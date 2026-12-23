@@ -420,7 +420,7 @@ func TestHoverFontZoom(t *testing.T) {
 				c.panel.w != int(math.Round(2*float64(advance)/64/float64(dpi)))+2*hoverPadX+hoverCopyWidth {
 				t.Fatalf("wrong hover geometry at size %d, scale %g: %+v", size, dpi, c)
 			}
-			if size == a.prefs.FontSize && (body != &a.files || italic != &a.italic) {
+			if size == a.prefs.InterfaceSize && (body != &a.files || italic != &a.italic) {
 				t.Fatal("duplicated fonts at base zoom")
 			}
 			a.resetAtlas()

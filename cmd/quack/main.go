@@ -491,10 +491,11 @@ func newApp(s *session, file string, maximized, fullscreen bool) (*app, error) {
 		if err != nil {
 			a.notify(iconWarning, "Could not read settings · "+err.Error())
 		}
-		fonts, fontErr = editorFonts(a.prefs.FontFile)
+		fonts, fontErr = editorFonts(a.prefs.FontFile, a.prefs.InterfaceFont)
 		if a.prefs.FontFile != fonts.path {
 			a.prefs.FontFile = ""
 		}
+		a.prefs.InterfaceFont = fonts.sansPath
 		if s.root == "" {
 			a.loadWelcome()
 		} else {

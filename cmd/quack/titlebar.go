@@ -74,7 +74,7 @@ func (a *app) searchBox() box {
 	if !a.showSearchIcon() {
 		left = row.x + 11
 	} else if scope := a.quickScope(); scope != "" {
-		left = row.x + 26 + a.width(&a.small, scope)
+		left = row.x + 50 + a.width(&a.small, scope)
 	}
 	right := a.Width - 10
 	if a.searchMode() {
@@ -83,7 +83,7 @@ func (a *app) searchBox() box {
 	return box{left, row.y, right - left, row.h}
 }
 
-// Name what Quick Open filters, next to the query.
+// Name what Quick Open filters when it isn't files.
 func (a *app) quickScope() string {
 	switch {
 	case !a.quick || !a.showSearchIcon():
@@ -93,7 +93,7 @@ func (a *app) quickScope() string {
 	case strings.HasPrefix(a.search.text, "@"):
 		return "Symbols"
 	}
-	return "Files"
+	return ""
 }
 
 func (a *app) clearBox() box {

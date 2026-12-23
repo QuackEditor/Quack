@@ -136,11 +136,12 @@ func (a *app) drawSearch() {
 		}
 	}
 	showIcon := a.showSearchIcon()
-	if scope := a.quickScope(); scope != "" {
-		a.note(row.x+10, mid+4, scope, a.blue)
-		a.fill(field.x-8, mid-9, 1, 18, a.border)
-	} else if showIcon {
+	if showIcon {
 		a.icon(icon, row.x+18, mid, tint)
+	}
+	if scope := a.quickScope(); scope != "" {
+		a.note(row.x+34, mid+4, scope, a.blue)
+		a.fill(field.x-8, mid-9, 1, 18, a.border)
 	}
 	if a.search.text == "" && a.width(&a.files, ph)+3 > field.w {
 		ph = short

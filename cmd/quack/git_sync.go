@@ -167,11 +167,26 @@ func (u *syncState) visibleLabel() string {
 func (a *app) syncVisible() bool {
 	return a.remote == nil && a.git.branch != "" && (a.gitView != nil || a.history != nil && a.history.file == "") && a.sidebarResults() == nil
 }
+
+// Group remote actions when neither direction has a
+// configured target. Keep sync progress and recovery controls visible.
+func (a *app) compactGitActions() bool {
+	s := a.syncUI.snap
+	return s.Push.Remote == "" && s.Pull.Remote == "" &&
+		!a.syncUI.recovery && !a.git.conflicts && s.Operation == ""
+}
+
 func (a *app) syncHeight() int {
-	if a.syncVisible() && a.syncUI.snap.Root != "" {
-		height := 68
+	if a.syncVisible() && a.syncUI.snap.Root != "" && a.inspection() == nil {
+		if a.compactGitActions() {
+			return 30
+		}
+		height := 52
+		if a.syncUI.snap.Push.Remote != "" || a.syncUI.snap.Pull.Remote != "" {
+			height += 23
+		}
 		if a.syncUI.recovery || a.git.conflicts || a.syncUI.snap.Operation != "" {
-			height += 24
+			height += 23
 		}
 		return height
 	}
@@ -299,7 +314,8 @@ func (a *app) syncBar(x, y int, click bool) bool {
 			return
 		}
 		fg := a.blue
-		if a.sidebarHover() && b.has(a.mx, a.my) {
+		over := a.sidebarHover() && b.has(a.mx, a.my)
+		if over {
 			a.fill(b.x, b.y, b.w, b.h, a.border)
 			fg = a.fg
 		}
@@ -322,45 +338,83 @@ func (a *app) syncBar(x, y int, click bool) bool {
 		}
 		return true
 	}
-	left := 8
-	if h == 68 {
-		checkout := "Checkout branch…"
-		if a.Width < 235 {
-			checkout = "Checkout…"
-		}
-		btn := box{3, top + 46, a.width(&a.small, checkout) + 10, 20}
-		button(btn, checkout, a.pickBranch)
-		left = btn.x + btn.w + 6
+	menu := a.compactGitActions()
+	right := a.Width - 12
+	if menu {
+		right -= 84
 	}
-	if !click {
-		space := a.Width - left - 8
-		fit := func(labels ...string) string {
-			for _, label := range labels {
-				if a.width(&a.small, label) <= space {
-					return label
+	branch := s.Branch
+	if branch == "" {
+		branch = "HEAD"
+	}
+	branchFont := &a.strong
+	name := a.fitName(branchFont, branch, max(28, (right-45)/2))
+	checkout := box{4, top + 1, 50 + a.width(branchFont, name), 26}
+	if click {
+		if checkout.has(x, y) && u.busy == nil {
+			a.pickBranch()
+		}
+	} else {
+		color := a.fg
+		if a.sidebarHover() && checkout.has(a.mx, a.my) {
+			a.rounded(checkout, 5, a.hover)
+			color = a.blue
+		}
+		a.icon(iconBranch, 19, top+14, a.dim)
+		a.label(branchFont, 34, top+19, name, color)
+		a.icon(iconDown, checkout.x+checkout.w-10, top+14, a.dim)
+		space := right - checkout.x - checkout.w - 6
+		if space > 24 {
+			fit := func(labels ...string) string {
+				for _, label := range labels {
+					if a.width(&a.small, label) <= space {
+						return label
+					}
 				}
+				return a.fitName(&a.small, labels[len(labels)-1], space)
 			}
-			return a.fitName(&a.small, labels[len(labels)-1], space)
+			var label string
+			switch stamp := u.fetched[s.Pull.Remote]; {
+			case s.RebaseStep != "":
+				label = fit("Rebase " + s.RebaseStep)
+			case s.Branch == "":
+				label = fit("Detached HEAD", "Detached")
+			case s.Pull.Remote == "":
+				label = "No upstream"
+				if s.Push.Remote == "" {
+					label = fit("Local only", "Local")
+				}
+			case u.paused:
+				label = fit("Auto-fetch paused · Retry Fetch", "Auto-fetch paused", "Paused")
+			case !stamp.IsZero():
+				clock := stamp.Format("15:04")
+				label = fit("Fetched "+stamp.Format("Jan 2 15:04"), "Fetched "+clock, clock)
+			default:
+				label = fit("Local refs · Fetch to refresh", "Local refs", "Local")
+			}
+
+			if a.width(&a.small, label) <= space {
+				a.note(right-a.width(&a.small, label), top+18, label, a.dim)
+			}
 		}
-		var label string
-		switch stamp := u.fetched[s.Pull.Remote]; {
-		case s.RebaseStep != "":
-			label = fit("Rebase " + s.RebaseStep)
-		case s.Branch == "":
-			label = fit("Detached HEAD", "Detached")
-		case s.Pull.Remote == "":
-			label = fit("No upstream · "+s.Branch, "No upstream", s.Branch)
-		case u.paused:
-			label = fit("Auto-fetch paused · Retry Fetch", "Auto-fetch paused", "Paused")
-		case !stamp.IsZero():
-			clock := stamp.Format("15:04")
-			label = fit("Fetched "+stamp.Format("Jan 2 15:04"), "Fetched "+clock, clock)
-		default:
-			label = fit("Local refs · Fetch to refresh", "Local refs", "Local")
-		}
-		a.note(left, top+62, label, a.dim)
 	}
-	if h > 68 {
+	if menu {
+		b := box{a.Width - 80, 2 + top, 74, 26}
+		if !click {
+			tint := a.fg.opacity(16)
+			if a.sidebarHover() && b.has(a.mx, a.my) {
+				tint = a.active
+			}
+			a.rounded(b, 5, tint)
+			b.x += 3 // center the label
+		}
+		button(b, "Actions ▾", func() {
+			actions := []revisionAction{{"Fetch…", func() { a.syncMenu("Fetch", a.fetchOptions(s)...) }}}
+			a.moreGitActions(s, actions)
+		})
+		return true
+	}
+	if u.recovery || a.git.conflicts || s.Operation != "" {
 		label := "Resume local work…"
 		if a.git.conflicts {
 			label = "Resolve conflicts…"
@@ -368,37 +422,57 @@ func (a *app) syncBar(x, y int, click bool) bool {
 		if s.Operation != "" {
 			label = s.Operation + " · Resolve / Resume…"
 		}
-		button(box{3, top + 66, a.Width - 6, 23}, label, func() { a.recoverMenu(s) })
+		button(box{3, top + h - 23, a.Width - 6, 23}, label, func() { a.recoverMenu(s) })
 	}
 	w := (a.Width - 4) / 2
-	for i, t := range []syncTarget{s.Push, s.Pull} {
-		i, t := i, t
-		n := "–"
-		if t.Count >= 0 {
-			n = strconv.Itoa(t.Count)
+	if s.Push.Remote != "" || s.Pull.Remote != "" {
+		for i, t := range []syncTarget{s.Push, s.Pull} {
+			i, t := i, t
+			n := "–"
+			if t.Count >= 0 {
+				n = strconv.Itoa(t.Count)
+			}
+			target := t.name()
+			if a.Width < 215 && t.Branch != "" && s.Pull.Remote == s.Push.Remote {
+				target = t.Branch
+			}
+			label := []string{"↑", "↓"}[i] + n + "  " + target
+			if t.Remote == "" {
+				label = []string{"↑  No push target", "↓  No upstream"}[i]
+			}
+			button(box{2 + w*i, top + 51, w, 23}, label, func() { a.previewSync(s, t, i == 1) })
 		}
-		target := t.name()
-		if a.Width < 215 && t.Branch != "" && s.Pull.Remote == s.Push.Remote {
-			target = t.Branch
-		}
-		label := []string{"↑", "↓"}[i] + n + "  " + target
-		button(box{2 + w*i, top, w, 23}, label, func() { a.previewSync(s, t, i == 1) })
 	}
 	if a.Width < 215 {
-		button(box{3, top + 23, w, 23}, "Fetch ▾", func() { a.syncMenu("Fetch", a.fetchOptions(s)...) })
-		button(box{3 + w, top + 23, w, 23}, "More…", func() {
-			actions := []revisionAction{{"Pull", func() { a.pullCurrent(s) }}, {"Push…", func() { a.pushCurrent(s) }}}
-			actions = append(actions, a.branchMenu(s)...)
-			a.syncMenu("Git · "+s.Branch, append(actions, a.pushActions(s)...)...)
+		button(box{3, top + 28, w, 23}, "Fetch ▾", func() { a.syncMenu("Fetch", a.fetchOptions(s)...) })
+		button(box{3 + w, top + 28, w, 23}, "More…", func() {
+			a.moreGitActions(s, nil)
 		})
 		return true
 	}
-	w = (a.Width - 4) / 4
-	button(box{3, top + 23, w, 23}, "Fetch ▾", func() { a.syncMenu("Fetch", a.fetchOptions(s)...) })
-	button(box{3 + w, top + 23, w, 23}, "Pull", func() { a.pullCurrent(s) })
-	button(box{3 + 2*w, top + 23, w, 23}, "Push", func() { a.pushCurrent(s) })
-	button(box{3 + 3*w, top + 23, w, 23}, "More…", func() { a.syncMenu("Git · "+s.Branch, append(a.branchMenu(s), a.pushActions(s)...)...) })
+	w = (a.Width - 8) / 4
+	button(box{3, top + 28, w, 23}, "Fetch ▾", func() { a.syncMenu("Fetch", a.fetchOptions(s)...) })
+	pull, push := "Pull", "Push"
+	if s.Pull.Remote == "" {
+		pull += "…"
+	}
+	if s.Push.Remote == "" {
+		push += "…"
+	}
+	button(box{3 + w, top + 28, w, 23}, pull, func() { a.pullCurrent(s) })
+	button(box{3 + 2*w, top + 28, w, 23}, push, func() { a.pushCurrent(s) })
+	button(box{3 + 3*w, top + 28, w, 23}, "More…", func() { a.syncMenu("Git · "+s.Branch, append(a.branchMenu(s), a.pushActions(s)...)...) })
 	return true
+}
+
+func (a *app) moreGitActions(s syncSnapshot, actions []revisionAction) {
+	pull := "Pull"
+	if s.Pull.Remote == "" {
+		pull += "…"
+	}
+	actions = append(actions, revisionAction{pull, func() { a.pullCurrent(s) }}, revisionAction{"Push…", func() { a.pushCurrent(s) }})
+	actions = append(actions, a.branchMenu(s)...)
+	a.syncMenu("Git · "+s.Branch, append(actions, a.pushActions(s)...)...)
 }
 
 func (a *app) syncHistory(s syncSnapshot) {

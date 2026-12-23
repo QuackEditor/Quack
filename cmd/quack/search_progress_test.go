@@ -191,7 +191,7 @@ func TestSearchKeepsSidebarUntilFirstHit(t *testing.T) {
 		if view == nil || view.resultRow != 1 || view.results[0].path != "a.go" || len(a.results) != 0 {
 			t.Fatal("lost preview or exposed stale results")
 		}
-		if view.quickResults != quick || !quick && view.resultMatch.query != "a" {
+		if view.quickResults != quick || view.resultQuery != "a" {
 			t.Fatal("changed the previous results' formatting")
 		}
 		press(a, "Return", 0)
@@ -377,6 +377,26 @@ func TestResultsKeepPathOrder(t *testing.T) {
 	}
 }
 
+func TestSearchExcerptKeepsMatchInNarrowSidebar(t *testing.T) {
+	p := painter{palette: &themes[0], scale: 1, clip: box{w: 200, h: 24}}
+	p.ui.glyphs = make(map[rune]glyph)
+	for _, r := range "beforeHITafter…" {
+		p.ui.glyphs[r] = glyph{at: box{x: int(r), w: 8, h: 10}, advance: 8}
+	}
+	p.strong.glyphs = p.ui.glyphs
+	for columns, want := range map[int]string{3: "HIT", 7: "…HITaf…", 9: "…eHITaft…", 14: "beforeHITafter"} {
+		p.list = nil
+		p.drawExcerpt(result{preview: "beforeHITafter", previewAt: 6, length: 3}, 0, 8, columns*8)
+		var got []rune
+		for _, q := range p.list {
+			got = append(got, rune(q.u))
+		}
+		if string(got) != want {
+			t.Errorf("%d columns: got %q, want %q", columns, string(got), want)
+		}
+	}
+}
+
 func TestProjectSearchOrderIsStable(t *testing.T) {
 	root := t.TempDir()
 	var names []string
@@ -408,5 +428,24 @@ func TestProjectSearchOrderIsStable(t *testing.T) {
 		if !slices.Equal(got, names) {
 			t.Fatal("quick open", got)
 		}
+	}
+}
+
+func TestProjectSearchRepeatedMatch(t *testing.T) {
+	const line = "   🦆 hit\thit"
+	root := t.TempDir()
+	must(t, os.WriteFile(filepath.Join(root, "saved"), []byte(line), 0600))
+	out := make(chan result)
+	go projectSearch(context.Background(), root, "hit", map[string]*tree{"draft": tiny(line)}, out)
+	seen := make(map[string]int)
+	for r := range out {
+		before, hit, after := r.excerptParts()
+		if hit != "hit" || before+hit+after != "🦆 hit hit" || len(before) != len("🦆 ")+seen[r.path]*4 {
+			t.Fatalf("incorrect repeated match: %+v", r)
+		}
+		seen[r.path]++
+	}
+	if seen["draft"] != 2 || seen["saved"] != 2 {
+		t.Fatal(seen)
 	}
 }

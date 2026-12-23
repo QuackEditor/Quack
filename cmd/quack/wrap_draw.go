@@ -33,7 +33,13 @@ func (a *app) wrappedDrawCodePane(list scrollList, d *document, edge, right int)
 		q = ""
 	}
 	find := a.findOpen() && active
+	var target, selected cursor
 	if find {
+		target = a.matchSummary().target
+		selected = cursor{d.main().lo(), d.main().hi()}
+		if !target.empty() {
+			act = t.prefix(target.lo()).lines
+		}
 		q = a.field.text
 	}
 	m := a.textMatcher(q)
@@ -47,6 +53,9 @@ func (a *app) wrappedDrawCodePane(list scrollList, d *document, edge, right int)
 		y := origin + row*a.lh
 		baseline := y + (a.lh+a.Font)/2 - 2
 		a.clip = pane
+		if p != nil && p.hides(side == 1, s.base) {
+			continue
+		}
 		if !s.valid {
 			if p != nil {
 				a.drawRevisionGap(p, s.base, y, baseline, pane, x0, scrollShift{})
@@ -82,13 +91,15 @@ func (a *app) wrappedDrawCodePane(list scrollList, d *document, edge, right int)
 		num := a.muted
 		if active && line == act {
 			num = a.fg
-			if a.prefs.HighlightLine {
+			if a.prefs.HighlightLine && !find && (p == nil || p.hunkAt(s.base) == nil) {
 				a.fill(pane.x, y, pane.w, a.lh, a.lineBG)
 			}
 		}
+		var replacement cursor
 		if p != nil {
 			if h := p.hunkAt(s.base); h != nil {
-				num = a.drawRevisionMark(p, h, side == 1, y, pane, x0)
+				num = a.drawRevisionMark(p, h, side == 1, y, pane, x0, s.sub == 0)
+				replacement = p.replacement(h, side == 1)
 				if p.picked != nil && p.picked.side(side == 1)[line] {
 					a.fill(pane.x, y, pane.w, a.lh, a.selection)
 				}
@@ -109,7 +120,11 @@ func (a *app) wrappedDrawCodePane(list scrollList, d *document, edge, right int)
 			a.fill(pane.x, y, pane.w, a.lh, num.opacity(20))
 		}
 		if s.sub == 0 && a.prefs.LineNumbers {
-			a.lineNumberAt(x0, line, baseline, num, line == t.lines()-1 && d.src != nil && d.src.ready != nil)
+			if p != nil && p.split && p.stacked {
+				a.drawStackedNumbers(p, x0, s.base, baseline, num)
+			} else {
+				a.lineNumberAt(x0, line, baseline, num, line == t.lines()-1 && d.src != nil && d.src.ready != nil)
+			}
 		}
 		if previousLine != line {
 			previousLine = line
@@ -129,6 +144,9 @@ func (a *app) wrappedDrawCodePane(list scrollList, d *document, edge, right int)
 		cs := d.visibleCursors(s.from, s.to)
 		width := s.cells(s.to)
 		a.clip = box{x0 - 2, pane.y, right - x0 + 2, pane.h}
+		if !replacement.empty() {
+			a.drawReplacement(s.selection(replacement).shifted(-s.indent), rtl, x, y, num)
+		}
 		for _, c := range cs {
 			if c.empty() || c.hi() <= s.from || c.lo() > s.to {
 				continue
@@ -169,10 +187,7 @@ func (a *app) wrappedDrawCodePane(list scrollList, d *document, edge, right int)
 				}
 				rtl.spans(selectionSpan{s.cells(max(s.from, hit.lo())), s.cells(min(s.to, hit.hi()))}, func(part selectionSpan) {
 					start, length := x+part.left*a.cw, (part.right-part.left)*a.cw
-					a.fill(start, y, length, a.lh, a.match)
-					if find && hit.lo() == d.main().lo() && hit.hi() == d.main().hi() {
-						a.fill(start, y+a.lh-2, length, 2, a.blue)
-					}
+					a.drawMatch(start, y, length, hit == selected, hit == target)
 				})
 			}
 		}
@@ -193,7 +208,9 @@ func (a *app) wrappedDrawCodePane(list scrollList, d *document, edge, right int)
 			}
 		}
 		a.clip = box{x, pane.y, max(0, min(right-x, width*a.cw)), pane.h}
+		glyphs := len(a.list)
 		next := a.drawCodeRow(row*2+side, buf, start, x, baseline, s.size, state, offset, colors[line], rtl)
+		a.colorMatches(glyphs)
 		if d.syntax != nil && full != nil && s.to == s.end {
 			d.syntax.remember(line+1, next)
 		}

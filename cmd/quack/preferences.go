@@ -24,7 +24,8 @@ type preferences struct {
 	LineNumbers, HighlightLine                    bool
 	FontLigatures, IndentGuides, SmoothCaretBlink bool
 	Minimap                                       bool
-	GitGutter                                     bool `json:",omitempty"`
+	GitGutter                                     bool   `json:",omitempty"`
+	DiffLayout                                    string `json:",omitempty"` // empty follows the window
 	MinimapWidth                                  int
 	ScrollSpeed, SmoothFactor, AdaptivePower      float64
 	OverscrollBounce, ScrollPastEnd               bool

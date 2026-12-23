@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"math"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -407,7 +408,7 @@ func TestHoverFontZoom(t *testing.T) {
 			}}
 			a.layoutHover(c, box{})
 			body, italic := a.hoverFace(0), a.hoverFace(lspbridge.Emphasis)
-			want := newFace(a.systemFonts.sans, dpi.px(size))
+			want := a.systemFonts.sans.face(dpi.px(size))
 			line, baseline := a.lineMetrics(&want)
 			advance, _ := want.GlyphAdvance(' ')
 			if body.Metrics() != want.Metrics() || italic.Face != body.Face || italic == body ||
@@ -416,7 +417,7 @@ func TestHoverFontZoom(t *testing.T) {
 			}
 			want.Close()
 			if c.step != max(line, size+6) || c.baseline != c.step/2+baseline ||
-				c.panel.w != 2*dpi.logical(advance.Round())+2*hoverPadX+hoverCopyWidth {
+				c.panel.w != int(math.Round(2*float64(advance)/64/float64(dpi)))+2*hoverPadX+hoverCopyWidth {
 				t.Fatalf("wrong hover geometry at size %d, scale %g: %+v", size, dpi, c)
 			}
 			if size == a.prefs.FontSize && (body != &a.files || italic != &a.italic) {

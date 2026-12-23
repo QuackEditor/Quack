@@ -1,6 +1,9 @@
 package main
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 const (
 	logoWidth       = 50
@@ -70,12 +73,27 @@ func (a *app) searchBox() box {
 	left := row.x + 34
 	if !a.showSearchIcon() {
 		left = row.x + 11
+	} else if scope := a.quickScope(); scope != "" {
+		left = row.x + 26 + a.width(&a.small, scope)
 	}
 	right := a.Width - 10
 	if a.searchMode() {
 		right = a.Width - 32
 	}
 	return box{left, row.y, right - left, row.h}
+}
+
+// Name what Quick Open filters, next to the query.
+func (a *app) quickScope() string {
+	switch {
+	case !a.quick || !a.showSearchIcon():
+		return ""
+	case a.quickCompare:
+		return "Compare"
+	case strings.HasPrefix(a.search.text, "@"):
+		return "Symbols"
+	}
+	return "Files"
 }
 
 func (a *app) clearBox() box {

@@ -109,6 +109,7 @@ type scrollList struct {
 	header                     int // top of the list in window coordinates
 	inset                      int // fixed heading above the scrolling rows
 	motion                     *wheelMotion
+	tall, extra                int // one row with this much added height
 	scrollPastEnd              bool
 	minimap                    bool
 }
@@ -117,7 +118,7 @@ func (a *app) plainEditorList() scrollList {
 	topBar := a.barHeight()
 	d := a.doc()
 	s := scrollList{
-		header: topBar, pos: &d.row, stride: a.lh, pad: codePad, height: a.contentBottom() - topBar,
+		header: topBar, pos: &d.row, stride: a.lh, pad: codePad, height: a.contentBottom() - topBar - a.findBarHeight(),
 		count: d.root.lines(), motion: &a.wheel, scrollPastEnd: a.prefs.ScrollPastEnd,
 		minimap: a.mapWidth() > 0,
 	}
@@ -154,6 +155,20 @@ func (a *app) plainEditorList() scrollList {
 func (a *app) plainEditorColumns() scrollList {
 	return a.documentColumns(a.doc(), a.codeRight()-a.codeX())
 }
+
+// A unified comparison scrolls sideways as a whole. Drawing and hit
+// testing must agree on its position for removed lines too.
+func (p *revisionPreview) oneColumn() bool {
+	return p != nil && p.old != nil && p.split && p.stacked
+}
+
+func (a *app) columnPos(d *document) *position {
+	if p := a.revision; p.oneColumn() {
+		return &p.draft.col
+	}
+	return &d.col
+}
+
 func (a *app) documentColumns(d *document, space int) scrollList {
 	width := d.root.widestLine(d.indent.size())
 	if p := a.revision; p != nil && p.open != nil {
@@ -162,7 +177,10 @@ func (a *app) documentColumns(d *document, space int) scrollList {
 	if h := a.changes.open; h != nil && h.removed > 0 {
 		width = max(width, a.changes.before.widestLine(d.indent.size()))
 	}
-	return scrollList{pos: &d.col, stride: a.cw, height: space, count: width + 3, motion: &a.horizontal}
+	if p := a.revision; p.oneColumn() {
+		width = max(p.old.root.widestLine(p.old.indent.size()), p.draft.root.widestLine(p.draft.indent.size()))
+	}
+	return scrollList{pos: a.columnPos(d), stride: a.cw, height: space, count: width + 3, motion: &a.horizontal}
 }
 
 // File navigation uses one ordered slice. Each Git tree scrolls just its
@@ -181,12 +199,13 @@ func (a *app) sidebarStride() int {
 
 func (a *app) sidebarPanes() (sidebarPane, sidebarPane) {
 	row := a.searchRow()
-	topBar := row.y + row.h + a.syncHeight()
+	topBar := row.y + row.h + a.syncHeight() + a.searchFilters().h
 	entryH := a.sidebarStride()
-	s := scrollList{header: topBar, pos: &a.TreeRow, stride: entryH, pad: treePad, height: a.contentBottom() - topBar - a.searchOptionHeight(), count: len(a.entries), motion: &a.sideMotion}
+	s := scrollList{header: topBar, pos: &a.TreeRow, stride: entryH, pad: treePad, height: a.contentBottom() - topBar - a.searchFooterHeight(), count: len(a.entries), motion: &a.sideMotion}
 	if view := a.sidebarResults(); view != nil {
 		s.pos = &view.resultRow
 		s.count = len(view.results)
+		s.tall, s.extra = view.resultSelect, a.searchExtra(view)
 		if view.searchInfo != "" || a.searchBusy() && a.searchBar.footer {
 			s.height -= max(32, entryH)
 		}
@@ -196,7 +215,7 @@ func (a *app) sidebarPanes() (sidebarPane, sidebarPane) {
 		s.pos, s.count = &h.row, len(h.rows)
 		s.stride, s.inset = max(22, a.fieldLine()+1), gitHeaderHeight
 		s.height -= s.inset
-		if a.historyScroll().limit() > 0 {
+		if a.historyLanes(s) {
 			s.height -= historyTrackHeight
 		}
 	} else if v := a.gitView; v != nil {
@@ -207,10 +226,17 @@ func (a *app) sidebarPanes() (sidebarPane, sidebarPane) {
 		if staged.count == 0 {
 			staged.pad = 0
 		}
-		staged.height = min(height/2-staged.inset, staged.count*entryH+2*staged.pad)
-		staged.header = topBar + height - staged.inset - staged.height
 		s.pos, s.count = &v.row, v.split-1
-		s.height = staged.header - s.top()
+		if s.count == 0 {
+			s.pad = 0
+		}
+		// Keep short lists together. When both overflow, reserve half the
+		// available rows for each and let either use the other's spare room.
+		room := height - 2*s.inset
+		stagedRows := staged.count*entryH + 2*staged.pad
+		s.height = min(s.count*entryH+2*s.pad, room-min(room/2, stagedRows))
+		staged.header = s.top() + s.height
+		staged.height = min(stagedRows, room-s.height)
 		return sidebarPane{s, 1}, sidebarPane{staged, v.split + 1}
 	} else if a.naming != nil && a.dialog != "rename" {
 		s.count++ // temporary row for the new name
@@ -250,16 +276,34 @@ func (s scrollList) limit() int {
 	if s.scrollPastEnd && s.count > 1 {
 		return s.pad + (s.count-1)*s.stride
 	}
-	return max(0, s.count*s.stride+2*s.pad-s.height)
+	return max(0, s.count*s.stride+s.extra+2*s.pad-s.height)
 }
 func (s scrollList) offset() int       { return s.pos.pixels(s.stride) }
 func (s scrollList) visualOffset() int { return s.motion.pixels(s.pos, s.stride) }
 func (s scrollList) top() int          { return max(bar, s.header) + s.inset }
 func (s scrollList) origin() int       { return s.top() + s.pad - s.visualOffset() }
-func (s scrollList) index(y int) int   { return max(0, y-s.origin()) / s.stride }
 func (s scrollList) moveTo(px int)     { *s.pos = position(clamp(px, 0, s.limit())) / position(s.stride) }
 func (s scrollList) pageRows() int     { return max(1, (s.height-s.pad)/s.stride) }
 func (s scrollList) pageStep() int     { return max(1, s.pageRows()-1) }
+
+func (s scrollList) index(y int) int {
+	y = max(0, y-s.origin())
+	if s.extra > 0 && y >= (s.tall+1)*s.stride {
+		y = max(s.tall*s.stride, y-s.extra)
+	}
+	return y / s.stride
+}
+
+// The distance from the first row to this one.
+func (s scrollList) rowTop(i int) int {
+	top := i * s.stride
+	if i > s.tall {
+		top += s.extra
+	}
+	return top
+}
+
+func (s scrollList) rowHeight(i int) int { return s.rowTop(i+1) - s.rowTop(i) }
 
 // Input can arrive faster than the animation advances. Use the pending
 // destination for page repeats and the rendered offset for hit testing.
@@ -298,8 +342,8 @@ func (s scrollList) bound() {
 // Test against the destination, not an intermediate animation frame.
 // Retarget only when the item would be clipped at that destination.
 func (a *app) revealRow(s scrollList, index, margin int) {
-	start := index*s.stride + s.pad
-	a.revealRange(s, start, start+s.stride, margin*s.stride+s.pad)
+	start := s.rowTop(index) + s.pad
+	a.revealRange(s, start, start+s.rowHeight(index), margin*s.stride+s.pad)
 }
 
 func (a *app) revealRange(s scrollList, start, end, margin int) {
@@ -846,10 +890,12 @@ func (a *app) scrollAt(e event, now time.Time) {
 			s = a.editorColumns()
 			if p := a.revision; p != nil && p.split {
 				d = p.old
-				if e.x >= a.revisionDivider() {
+				side := a.revisionSide(e.x, e.y)
+				if side {
 					d = p.draft
 				}
-				s = a.documentColumns(d, a.revisionDivider()-a.Width-a.documentGutter(d))
+				edge, right := a.revisionPane(side)
+				s = a.documentColumns(d, right-edge-a.documentGutter(d))
 			}
 		}
 	}

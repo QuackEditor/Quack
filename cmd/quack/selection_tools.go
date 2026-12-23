@@ -252,7 +252,7 @@ type boxSelection struct {
 }
 
 func (a *app) columnAt(x int) int {
-	return max(0, x-a.codeX()+a.horizontal.pixels(&a.doc().col, a.cw)+a.cw/2) / a.cw
+	return max(0, x-a.codeX()+a.horizontal.pixels(a.columnPos(a.doc()), a.cw)+a.cw/2) / a.cw
 }
 func (a *app) rectangle(row, col int) {
 	d, b := a.doc(), &a.block

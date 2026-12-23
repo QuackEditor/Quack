@@ -30,6 +30,7 @@ type quad struct {
 type glyph struct {
 	at                box
 	left, dy, advance int
+	sub               int // what rounding advance left out, in 64ths
 }
 type face struct {
 	font.Face
@@ -52,7 +53,7 @@ type painter struct {
 	penX, penY, nextY          int
 	code, ui, small, heading   face
 	files, italic, dialogTitle face
-	gitHeader                  face
+	strong, caption            face
 	hoverFonts                 *hoverFonts
 	fileBaseline, fileLine     int
 	monoName                   string
@@ -69,6 +70,7 @@ type painter struct {
 	avatarFace                 face
 	cw, lh                     int
 	list                       []quad
+	matchInks                  []matchInk
 	blink                      caretBlink
 	inputArea                  box
 	hasCaret, splitFrame       bool
@@ -103,8 +105,10 @@ func (a *app) fonts() {
 		p.files.Close()
 		p.small.Close()
 		p.heading.Close()
+		p.strong.Close()
+		p.caption.Close()
 		p.releaseHoverFonts()
-		for _, f := range []*face{&p.dialogTitle, &p.gitHeader, &p.avatarFace} {
+		for _, f := range []*face{&p.dialogTitle, &p.avatarFace} {
 			if f.Face != nil {
 				f.Close()
 				*f = face{}
@@ -117,16 +121,18 @@ func (a *app) fonts() {
 	p.scale = p.win.pixelScale
 	p.textRuns = textRuns{monoPath: path, fontPx: p.px(size), operators: make(map[string]glyph), emojis: make(map[emojiKey]box)}
 	p.code = newFace(mono, p.px(size))
-	p.ui = newFace(sans, p.px(14))
-	p.files = newFace(sans, p.px(a.prefs.FontSize))
+	p.ui = sans.face(p.px(14))
+	p.files = sans.face(p.px(a.prefs.FontSize))
 	a.tabRow.titles = nil
 	a.tabRow.transition = nil
 	a.tabRow.view = box{}
 	p.fileLine, p.fileBaseline = p.lineMetrics(&p.files)
 	// Reuse the file face and advances so pinning never moves adjacent tabs.
 	p.italic = face{p.files.Face, make(map[rune]glyph)}
-	p.small = newFace(sans, p.px(12))
-	p.heading = newFace(sans, p.px(25))
+	p.small = sans.face(p.px(12))
+	p.heading = p.systemFonts.strong.face(p.px(25))
+	p.strong = p.systemFonts.strong.face(p.px(14))
+	p.caption = p.systemFonts.strong.face(p.px(12))
 	advance, _ := p.code.GlyphAdvance('M')
 	p.cw = max(1, p.logical(advance.Round()))
 	p.lh = size*a.prefs.LineHeight/100 + 1
@@ -148,8 +154,9 @@ func (p *painter) resetAtlas() {
 	}
 	clear(p.small.glyphs)
 	clear(p.heading.glyphs)
+	clear(p.strong.glyphs)
+	clear(p.caption.glyphs)
 	clear(p.dialogTitle.glyphs)
-	clear(p.gitHeader.glyphs)
 	clear(p.operators)
 	clear(p.emojis)
 	clear(p.clusters)
@@ -166,14 +173,19 @@ func (p *painter) resetAtlas() {
 	clear(p.avatarTiles)
 	clear(p.avatarFace.glyphs)
 }
-func (p *painter) glyph(f *face, r rune) glyph {
+func (p *painter) glyph(f *face, r rune) glyph { return p.glyphAt(f, r, 0) }
+
+// A label glyph has a variant for each fraction of a pixel it can start on.
+func (p *painter) glyphAt(f *face, r rune, fraction int) glyph {
 	if f == &p.code && uint32(r) < 128 && p.ascii[r].at.w != 0 {
 		return p.ascii[r]
 	}
-	if g, ok := f.glyphs[r]; ok {
+	key := r | rune(fraction)<<24
+	if g, ok := f.glyphs[key]; ok {
 		return g
 	}
-	dr, mask, pt, adv, ok := f.Glyph(fixed.Point26_6{}, r)
+	dot := fixed.Point26_6{X: fixed.Int26_6(fraction)}
+	dr, mask, pt, adv, ok := f.Glyph(dot, r)
 	if !ok {
 		if r >= 128 {
 			px := p.fontPx
@@ -184,13 +196,14 @@ func (p *painter) glyph(f *face, r rune) glyph {
 			}
 			if b, dy := p.fallbackMask(string(r), width, px); b != nil {
 				g := glyph{at: p.cacheMask(b), dy: dy, advance: p.logical(width)}
-				f.glyphs[r] = g
+				f.glyphs[key] = g
 				return g
 			}
 		}
-		dr, mask, pt, adv, _ = f.Glyph(fixed.Point26_6{}, '�')
+		dr, mask, pt, adv, _ = f.Glyph(dot, '�')
 	}
 	g := glyph{left: dr.Min.X, dy: dr.Min.Y, advance: p.logical(adv.Round())}
+	g.sub = int(math.Round(float64(adv)/float64(p.scale))) - g.advance*64
 	if !dr.Empty() {
 		b := image.NewAlpha(image.Rect(0, 0, dr.Dx(), dr.Dy()))
 		draw.Draw(b, b.Bounds(), mask, pt, draw.Src)
@@ -200,7 +213,7 @@ func (p *painter) glyph(f *face, r rune) glyph {
 		}
 		g.at = p.cacheMask(b)
 	}
-	f.glyphs[r] = g
+	f.glyphs[key] = g
 	if f == &p.code && uint32(r) < 128 {
 		p.ascii[r] = g
 	}
@@ -352,27 +365,52 @@ func (p *painter) label(f *face, x, baseline int, s string, c ink) int {
 	return p.labelAt(f, x, p.drawY(baseline), s, c)
 }
 
-// Keep horizontal advances in layout units, but snap the baseline just once.
+// The fractions of a pixel, in 64ths, where label glyphs may start. Dense
+// screens need fewer, which also keeps every variant within the atlas.
+func (p *painter) labelStep(f *face) int {
+	_, native := f.Face.(*labelFace)
+	switch {
+	case !native:
+		return 64 // Hinted for whole pixels.
+	case p.scale < 1.5:
+		return 16
+	case p.scale < 2:
+		return 32
+	}
+	return 64
+}
+
+// Add up exact advances so rounding can't close a space or spread a word.
+// The pen counts 64ths of a layout unit. Snap the baseline just once.
 func (p *painter) labelAt(f *face, x, baselinePx int, s string, c ink) int {
-	for len(s) > 0 && x < p.clip.x+p.clip.w {
+	origin, pen, step := p.drawX(x)*64, 0, p.labelStep(f)
+	for len(s) > 0 && x+pen/64 < p.clip.x+p.clip.w {
 		r, l := utf8.DecodeRuneInString(s)
 		if n := emojiText(s); n > 0 {
 			px := f.Metrics().Height.Round()
-			if !p.drawEmoji(s[:n], x, baselinePx, px, px, c) {
-				p.charAt(f, r, x, baselinePx, c)
+			if at := x + (pen+32)/64; !p.drawEmoji(s[:n], at, baselinePx, px, px, c) {
+				p.charAt(f, r, at, baselinePx, c)
 			}
-			x += p.logical(px)
+			pen += p.logical(px) * 64
 			s = s[n:]
 		} else {
-			x += p.charAt(f, r, x, baselinePx, c)
+			at := (origin + int(math.Round(float64(pen)*float64(p.scale))) + step/2) &^ (step - 1)
+			g := p.glyphAt(f, r, at&63)
+			if b := g.at; b.w != 0 {
+				p.emit(at>>6+g.left, baselinePx+g.dy, b.w, b.h, b.x, b.y, c)
+			}
+			pen += g.advance*64 + g.sub
 			s = s[l:]
 		}
 	}
-	return x
+	return x + (pen+32)/64
 }
 func (p *painter) text(x, y int, s string, c ink) int { return p.label(&p.ui, x, y, s, c) }
 func (p *painter) note(x, y int, s string, c ink) int { return p.label(&p.small, x, y, s, c) }
-func (p *painter) width(f *face, s string) int {
+func (p *painter) width(f *face, s string) int        { return (p.exactWidth(f, s) + 32) / 64 }
+
+// In 64ths, so callers fitting a line can add up its parts without drift.
+func (p *painter) exactWidth(f *face, s string) int {
 	n := 0
 	for len(s) > 0 {
 		l, w := p.labelUnit(f, s)

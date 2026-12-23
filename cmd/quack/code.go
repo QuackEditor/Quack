@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -101,13 +102,24 @@ func (a *app) codeView() {
 		duck := a.projectDuckArea()
 		x := duck.x + duck.w/2
 		a.logo(iconProjectDuck, x, duck.y+duck.h/2)
+		y := duck.y + duck.h
+		if a.root != "" && a.h-topBar > 330 {
+			name := a.fitName(&a.heading, filepath.Base(a.root), min(380, a.w-a.Width-40))
+			a.label(&a.heading, x-a.width(&a.heading, name)/2, y+34, name, a.fg)
+			y += 37
+			if a.h-topBar > 410 {
+				path := a.fitName(&a.ui, a.root, min(480, a.w-a.Width-40))
+				a.text(x-a.width(&a.ui, path)/2, y+20, path, a.dim)
+				y += 32
+			}
+		}
 		for i, hint := range [...]struct{ label, key string }{
 			{"Open file", "Ctrl+P"},
 			{"Search project", "Ctrl+Shift+F"},
 			{"Command palette", "Ctrl+Shift+P"},
 		} {
-			baseline := duck.y + duck.h + 36 + i*30
-			a.text(x-120, baseline, hint.label, a.dim)
+			baseline := y + 32 + i*30
+			a.text(x-120, baseline, hint.label, a.fg)
 			a.keycap(x+120, baseline-5, profileShortcut(a.prefs.KeyboardMode, hint.key), a.dim)
 		}
 		return
@@ -122,14 +134,14 @@ func (a *app) codeView() {
 	}
 	if p := a.revision; p != nil {
 		a.drawRevisionBar(p)
-		right := a.editorRight()
-		mid := right
+		edge, right := a.revisionPane(false)
+		a.drawCodePane(s, p.old, edge, right)
 		if p.split {
-			mid = a.revisionDivider()
+			edge, right = a.revisionPane(true)
+			a.drawCodePane(s, p.draft, edge, right)
 		}
-		a.drawCodePane(s, p.old, a.Width, mid)
-		if p.split {
-			a.drawCodePane(s, p.draft, mid, right)
+		if p.split && !p.stacked {
+			mid := edge
 			a.full()
 			a.fill(mid, topBar, 1, a.contentBottom()-topBar, a.border)
 		}
@@ -174,11 +186,18 @@ func (a *app) plainDrawCodePane(s scrollList, d *document, edge, right int) {
 		q = ""
 	}
 	find := a.findOpen() && active
+	var target, selected cursor
+	at := d.main().Head
 	if find {
+		target = a.matchSummary().target
+		selected = cursor{d.main().lo(), d.main().hi()}
+		if !target.empty() {
+			at = target.lo()
+		}
 		q = a.field.text
 	}
 	m := a.textMatcher(q)
-	act := t.prefix(d.main().Head).lines
+	act := t.prefix(at).lines
 	// Allow one pixel either side for fractional scroll at the clip edge.
 	h := a.changes.open
 	sourceLine := h.sourceLine
@@ -206,6 +225,9 @@ func (a *app) plainDrawCodePane(s scrollList, d *document, edge, right int) {
 		}
 		baseline := y + (a.lh+a.Font)/2 - 2
 		line := sourceLine(row)
+		if p != nil && p.hides(d == p.draft, row) {
+			continue
+		}
 		if p != nil && (gaps.view(line) != row || line >= t.lines()) {
 			a.drawRevisionGap(p, row, y, baseline, pane, x0, horizontal)
 			continue
@@ -217,7 +239,9 @@ func (a *app) plainDrawCodePane(s scrollList, d *document, edge, right int) {
 		num := a.muted
 		if active && line == act {
 			num = a.fg
-			if a.prefs.HighlightLine {
+			// While Find is open the target is the place to look.
+			// Changed lines keep one fill per kind of change.
+			if a.prefs.HighlightLine && !find && (p == nil || p.hunkAt(row) == nil) {
 				a.fill(pane.x, y, pane.w, a.lh, a.lineBG)
 			}
 		}
@@ -229,9 +253,11 @@ func (a *app) plainDrawCodePane(s scrollList, d *document, edge, right int) {
 			a.icon(iconPlus, a.markerX(), y+a.lh/2, a.gitNew)
 			num = a.gitNew
 		}
+		var replacement cursor
 		if p != nil {
 			if change := p.hunkAt(row); change != nil {
-				num = a.drawRevisionMark(p, change, d == p.draft, y, pane, x0)
+				num = a.drawRevisionMark(p, change, d == p.draft, y, pane, x0, true)
+				replacement = p.replacement(change, d == p.draft)
 				if p.picked != nil && p.picked.side(d == p.draft)[line] {
 					a.fill(pane.x, y, pane.w, a.lh, a.selection)
 				}
@@ -246,7 +272,11 @@ func (a *app) plainDrawCodePane(s scrollList, d *document, edge, right int) {
 			a.fill(a.Width+1, y, right-a.Width-1, a.lh, num.opacity(20))
 		}
 		if a.prefs.LineNumbers {
-			a.lineNumberAt(x0, line, baseline, num, line == t.lines()-1 && d.src.ready != nil)
+			if p != nil && p.split && p.stacked {
+				a.drawStackedNumbers(p, x0, row, baseline, num)
+			} else {
+				a.lineNumberAt(x0, line, baseline, num, line == t.lines()-1 && d.src.ready != nil)
+			}
 		}
 		left := t.start(line)
 		end := t.end(line)
@@ -264,6 +294,9 @@ func (a *app) plainDrawCodePane(s scrollList, d *document, edge, right int) {
 			rtl = hebrewLayout(b, size)
 		} else {
 			from, b = t.visibleText(line, left, end, leftCol, cols, size)
+		}
+		if !replacement.empty() {
+			a.drawReplacement(t.selectedCells(replacement, left, end, size), rtl, x0-scrollX, y, num)
 		}
 		cs := d.visibleCursors(from, from+len(b))
 		for _, c := range cs {
@@ -300,10 +333,8 @@ func (a *app) plainDrawCodePane(s scrollList, d *document, edge, right int) {
 				width := measure(b[k:after]).cells(size)
 				rtl.spans(selectionSpan{first, first + width}, func(part selectionSpan) {
 					start, w := x+part.left*a.cw, (part.right-part.left)*a.cw
-					a.fill(start, y, w, a.lh, a.match)
-					if find && from+k == d.main().lo() && from+after == d.main().hi() {
-						a.fill(start, y+a.lh-2, w, 2, a.blue)
-					}
+					hit := cursor{from + k, from + after}
+					a.drawMatch(start, y, w, hit == selected, hit == target)
 				})
 				first += width
 				measured, j = after, after
@@ -312,7 +343,9 @@ func (a *app) plainDrawCodePane(s scrollList, d *document, edge, right int) {
 		if active && !a.linkedSymbol.empty() {
 			a.underlineSymbol(x0-scrollX, baseline, t.selectedCells(a.linkedSymbol, left, end, size), rtl)
 		}
+		glyphs := len(a.list)
 		next := a.drawCodeRow(line, b, x, x0, baseline, size, state, from-left, colors[line], rtl)
+		a.colorMatches(glyphs)
 		if issues != nil {
 			a.drawDiagnostics(issues, line, x0-scrollX, right, y, t.prefix(end).cells(size)-startCol)
 		}
@@ -378,6 +411,9 @@ func (a *app) finishEditor(s scrollList) {
 	} else {
 		active := a.editorRegion(a.mx, a.my) == editorScrollbar || a.drag == "scroll"
 		a.drawScrollbar(s, a.w, active)
+		if p := a.revision; p != nil && p.split && a.prefs.Minimap {
+			a.drawSplitMarks(s, p)
+		}
 	}
 }
 
@@ -503,4 +539,54 @@ func (a *app) styledCodeText(b []byte, x, x0, baseline, size int, state syntax, 
 		b = b[n:]
 	}
 	return state
+}
+
+// matchInk recolors the text over a match once its row is drawn. Syntax
+// colors, muted comments above all, cannot stay legible on a strong fill.
+type matchInk struct {
+	left, right int // physical pixels
+	color       ink
+}
+
+// The outlined preview is where Find will land. Only the solid selection
+// can be replaced immediately. Other hits keep their underline.
+func (a *app) drawMatch(x, y, w int, selected, target bool) {
+	if w <= 0 {
+		return
+	}
+	text := a.fg
+	switch {
+	case selected:
+		a.fill(x, y, w, a.lh, a.blue)
+		text = a.bg
+	case target:
+		a.fill(x-2, y, w+4, a.lh, a.blue)
+		a.fill(x, y+2, w, a.lh-4, a.previewFill())
+	default:
+		a.fill(x, y, w, a.lh, a.match)
+		a.fill(x, y+a.lh-2, w, 2, a.gold)
+	}
+	a.matchInks = append(a.matchInks, matchInk{a.drawX(x), a.drawX(x + w), text})
+}
+
+// Work on the frame's glyphs, not the row cache, which keeps its syntax
+// colors for when Find closes. Ligatures take the color under their center.
+func (a *app) colorMatches(from int) {
+	if len(a.matchInks) == 0 {
+		return
+	}
+	// Filling the atlas can flush the frame partway through a row.
+	for i := min(from, len(a.list)); i < len(a.list); i++ {
+		q := &a.list[i]
+		mid := int(q.x) + int(q.w)/2
+		// The last fill is on top. A Find hit can cover a changed word.
+		for j := len(a.matchInks) - 1; j >= 0; j-- {
+			m := a.matchInks[j]
+			if mid >= m.left && mid < m.right {
+				q.color = m.color
+				break
+			}
+		}
+	}
+	a.matchInks = a.matchInks[:0]
 }

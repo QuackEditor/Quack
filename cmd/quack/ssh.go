@@ -199,6 +199,8 @@ type sshRequest struct {
 	Expanded []string `json:",omitempty"`
 	Files    []string `json:",omitempty"`
 	Query    string   `json:",omitempty"`
+	Before   int      `json:",omitempty"`
+	Window   int      `json:",omitempty"`
 }
 type sshReply struct {
 	Files   map[string]sshReply
@@ -213,10 +215,11 @@ type sshReply struct {
 		Dir   bool
 		Depth int
 	}
-	Name           string
-	Offset, Length int
-	Preview        string
-	Done           bool
+	Name                 string
+	Offset, Length, Line int
+	Preview              []byte
+	PreviewAt            int
+	Done                 bool
 }
 
 func (c *sshConn) reply() (sshReply, error) {
@@ -444,7 +447,7 @@ func (r *sshProject) search(ctx context.Context, query string, emit func(sshRepl
 		return err
 	}
 	defer func() { cancel(); c.close() }()
-	if err = json.NewEncoder(c.in).Encode(sshRequest{Op: "search", Root: r.root, Query: query, Options: o}); err != nil {
+	if err = json.NewEncoder(c.in).Encode(sshRequest{Op: "search", Root: r.root, Query: query, Options: o, Before: excerptBefore + maxEmojiBytes, Window: excerptWindow}); err != nil {
 		return err
 	}
 	c.in.Close()

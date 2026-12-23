@@ -1,4 +1,5 @@
 """Quack's stdio helper. Executed by python3 -I -S over SSH, never installed."""
+import base64
 import errno
 import json
 import os
@@ -276,11 +277,12 @@ def search(q):
                     if f.peek(3).startswith(b"\xef\xbb\xbf"):
                         f.read(3)
                     offset = 0
-                    for line in f:
+                    for number, line in enumerate(f, 1):
                         for i, size in matches(line):
-                            start = max(0, i - 18)
-                            send(Name=name, Offset=offset + i, Length=size,
-                                 Preview=line[start:start+180].strip().decode("utf8", "replace"))
+                            start = max(0, i - q["Before"])
+                            preview = line[start:start + q["Window"]]
+                            send(Name=name, Offset=offset + i, Length=size, Line=number,
+                                 PreviewAt=i - start, Preview=base64.b64encode(preview).decode("ascii"))
                         offset += len(line)
             except (FileNotFoundError, PermissionError):
                 continue

@@ -11,7 +11,13 @@ import (
 // the texture, even in areas the editor has never visited.
 type wrapIndex struct {
 	wrapBands
-	rows *visualRows
+	rows    *visualRows
+	version int // changes with each measured line
+}
+
+func (w *wrapIndex) put(b wrapBand) {
+	w.version++
+	w.wrapBands.put(b)
 }
 
 // Adjacent lines of equal height share one run. A file with millions of

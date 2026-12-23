@@ -178,7 +178,7 @@ func (a *app) measureHover(c *hoverCard) []hoverLine {
 			end += start
 		}
 		var cells []hoverCell
-		var tokenEnd int
+		var tokenEnd, pen int
 		color := a.fg
 		for at := start; at < end; {
 			if at >= run.End {
@@ -212,8 +212,11 @@ func (a *app) measureHover(c *hoverCard) []hoverLine {
 					color = a.dim
 				}
 			}
-			n, w := a.labelUnit(a.hoverFace(run.Style), c.text[at:end])
+			n, exact := a.labelUnit(a.hoverFace(run.Style), c.text[at:end])
 			at += n
+			// Whole cells that add up to the exact width of the line.
+			w := (pen+exact+32)/64 - (pen+32)/64
+			pen += exact
 			cells = append(cells, hoverCell{end: at, width: w, style: run.Style, color: color, link: run.URL})
 			// A single generated signature can be many megabytes long.
 			remaining--
@@ -278,7 +281,7 @@ func (a *app) layoutHover(c *hoverCard, anchor box) {
 	line, baseline := a.fileLine, a.fileBaseline
 	if a.Font != a.prefs.FontSize {
 		if a.hoverFonts == nil {
-			body := newFace(a.systemFonts.sans, a.fontPx)
+			body := a.systemFonts.sans.face(a.fontPx)
 			a.hoverFonts = &hoverFonts{body, face{body.Face, make(map[rune]glyph)}}
 		}
 		line, baseline = a.lineMetrics(&a.hoverFonts.body)

@@ -56,8 +56,8 @@ func TestGitTreePanes(t *testing.T) {
 	work, staged := a.sidebarPanes()
 	bottom := a.contentBottom() - a.commitLayout().height
 	if work.count != 5 || staged.count != 1 || work.top()+work.height != staged.header ||
-		staged.height != staged.stride+2*treePad || staged.top()+staged.height != bottom {
-		t.Fatal("short staged tree should fit its rows above the commit field", work, staged)
+		work.height != work.count*work.stride+2*treePad || staged.height != staged.stride+2*treePad || staged.top()+staged.height >= bottom {
+		t.Fatal("short trees should group their rows above the free space", work, staged)
 	}
 	click(work.origin()+work.count*work.stride+1, 1)
 	if a.treeSelect != -1 {
@@ -70,13 +70,13 @@ func TestGitTreePanes(t *testing.T) {
 	press(a, "Escape", 0)
 	click(staged.header+1, 1)
 	work, staged = a.sidebarPanes()
-	if staged.count != 0 || staged.height != 0 || staged.top() != bottom || work.count != 5 {
+	if staged.count != 0 || staged.height != 0 || staged.header != work.top()+work.height || work.count != 5 {
 		t.Fatal("collapsed Staged should reduce to its header")
 	}
 	click(staged.header+1, 1)
 	click(work.header+1, 1)
 	work, staged = a.sidebarPanes()
-	if work.count != 0 || staged.count != 1 || a.entries[staged.first].name != "a.go" {
+	if work.count != 0 || work.top() != staged.header || staged.count != 1 || a.entries[staged.first].name != "a.go" {
 		t.Fatal("collapsing Unstaged broke the staged tree")
 	}
 	click(staged.origin()+3, 1)

@@ -106,7 +106,7 @@ func TestPreviewReplacement(t *testing.T) {
 }
 
 func TestKeepPreviewOnDoubleClick(t *testing.T) {
-	for _, target := range []string{"tree", "tab", "editor", "results", "quick"} {
+	for _, target := range []string{"tree", "tab", "editor", "results", "short results", "quick"} {
 		t.Run(target, func(t *testing.T) {
 			a := previewApp(t)
 			e := event{kind: evDown, button: 1, x: 65, y: bar + treePad + 4}
@@ -118,10 +118,14 @@ func TestKeepPreviewOnDoubleClick(t *testing.T) {
 			case "editor":
 				a.open("a.go")
 				e.x, e.y = a.codeX()+2, bar+codePad+2
-			case "results", "quick":
+			case "results", "short results", "quick":
+				if target == "results" {
+					a.h = 900
+				}
 				a.quick = target == "quick"
 				a.search.set("hello")
 				a.results = []result{{path: "c.go"}}
+				e.y = a.sidebarList().origin() + 4
 				if a.quick {
 					a.results[0].pos = -1
 				}

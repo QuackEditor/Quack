@@ -172,7 +172,7 @@ func (a *app) serverLines(text string, limit, rows int) []string {
 		end, word, w := 0, 0, 0
 		for end < len(text) {
 			n, advance := a.labelUnit(&a.small, text[end:])
-			if end > 0 && w+advance > limit {
+			if end > 0 && w+advance > limit*64 {
 				if word > 0 {
 					end = word
 				}

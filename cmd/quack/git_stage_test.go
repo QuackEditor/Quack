@@ -395,6 +395,7 @@ func TestGitStagedSplit(t *testing.T) {
 	write("height=120\nextra\nkeep\n")
 	run("add", ".")
 	a := historyApp(t, root)
+	a.w = 1500
 	a.toggleGitView()
 	e := entry{name: "size.go", staged: true}
 	a.openReview(e)

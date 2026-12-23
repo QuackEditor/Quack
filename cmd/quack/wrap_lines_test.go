@@ -15,10 +15,12 @@ func TestWrapLineBreaks(t *testing.T) {
 		indent int
 	}{
 		{"hello world", 8, false, "hello ", 0}, {"render(a,b,c)", 10, true, "render(a,", 2},
+		{"https://example.org/releases/latest", 30, false, "https://example.org/releases/", 0},
 		{"  abc def ghi", 8, true, "  abc ", 4}, {"\tfoo bar baz", 8, true, "\tfoo ", 4},
+		{"hello world", 5, false, "hello ", 0}, {"call(a, b)", 7, true, "call(a, ", 2}, {"é界 x", 3, false, "é界 ", 0},
 		{"ab👨‍👩‍👧‍👦x", 3, false, "ab", 0}, {"a\u0301bcd", 1, false, "a\u0301", 0}, {"a界c", 2, false, "a", 0},
 	} {
-		r := wrapRules{c.cols, 2, c.code}
+		r := wrapRules{cols: c.cols, tab: 2, code: c.code}
 		tr := tiny(c.text)
 		l := measureWrap(tr, 0, tr.len(), r)
 		if l == nil || l.indent != c.indent || l.at(tr, 0, 1) != len(c.first) {
@@ -32,10 +34,11 @@ func TestWrapLineBreaks(t *testing.T) {
 		}
 	}
 }
+
 func TestWrapCheckpoints(t *testing.T) {
 	b := []byte(strings.Repeat("ab cd.界\t👩‍🚀xyz(a,b) ", 16000))
 	tr := tiny(string(b))
-	l := measureWrap(tr, 0, tr.len(), wrapRules{31, 4, true})
+	l := measureWrap(tr, 0, tr.len(), wrapRules{cols: 31, tab: 4, code: true})
 	if l.complete() {
 		t.Fatal("measured the entire line in one pass")
 	}
@@ -75,7 +78,7 @@ func TestWrapASCIICheckpoints(t *testing.T) {
 		for _, code := range []bool{false, true} {
 			b := []byte(strings.Repeat(text, 30))
 			for n := 1; n < 60; n++ {
-				r := wrapRules{n, 4, code}
+				r := wrapRules{cols: n, tab: 4, code: code}
 				for i := 0; i < len(text); i++ {
 					if r.asciiCut(b[i:], n/3) != r.cut(b[i:], n/3) {
 						t.Fatalf("mismatch at %d in %q, width %d", i, text, n)

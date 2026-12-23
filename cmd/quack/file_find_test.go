@@ -216,3 +216,96 @@ func TestNextOccurrencePassesSelected(t *testing.T) {
 		t.Fatal("slow with many selections", len(d.carets), time.Since(start))
 	}
 }
+
+func TestFindSummaryTracksScopeAndSelection(t *testing.T) {
+	a := previewApp(t)
+	a.open("a.go")
+	d := a.doc()
+	d.root = tiny("cat Cat cat")
+	a.field.set("cat")
+	check := func(want string) {
+		t.Helper()
+		if got := a.matchSummary().label; got != want {
+			t.Fatalf("got %q, want %q", got, want)
+		}
+	}
+	check("1 of 2")
+	if got := a.matchSummary().target; got != (cursor{0, 3}) {
+		t.Fatal(got)
+	}
+	d.set(cursor{11, 8})
+	check("2 of 2")
+	a.options.IgnoreCase = true
+	check("3 of 3")
+	a.finder.selection = true
+	check("1 match")
+	d.set(cursor{0, 7})
+	check("2 matches")
+	a.finder.selection = false
+	d.apply([]change{{4, 7, "dog"}}, false)
+	d.set(cursor{0, 7})
+	check("2 of 2")
+	if got := a.matchSummary().target; got != (cursor{8, 11}) {
+		t.Fatal(got)
+	}
+}
+
+// The outlined match is always the one Find next selects.
+func TestFindTargetMatchesFindNext(t *testing.T) {
+	a := previewApp(t)
+	a.open("a.go")
+	d := a.doc()
+	for _, tc := range []struct{ text, query string }{{"aaaaaa b aa", "aa"}, {"banana banana", "ana"}, {"AAaaA", "aa"}} {
+		d.root = tiny(tc.text)
+		d.version++
+		a.field.set(tc.query)
+		a.dialog = "find"
+		for _, fold := range []bool{false, true} {
+			a.options.IgnoreCase = fold
+			for at := 0; at <= len(tc.text); at++ {
+				d.set(point(at))
+				want := a.matchSummary().target
+				a.find(false, false)
+				if d.main() != want {
+					t.Fatalf("%q from %d: outlined %v, selected %v", tc.query, at, want, d.main())
+				}
+			}
+		}
+	}
+}
+
+// Project search highlights another query beside Find in a comparison.
+func TestFindCountSurvivesProjectSearch(t *testing.T) {
+	a := previewApp(t)
+	a.open("a.go")
+	a.options.IgnoreCase = true
+	a.field.set("hello")
+	first, other := a.matchSummary(), a.textMatcher("world")
+	a.finder.summary.label = "kept"
+	for i := 0; i < 3; i++ {
+		if a.matchSummary().label != "kept" {
+			t.Fatal("recounted an unchanged file", first.label)
+		}
+		if a.textMatcher("hello").folded == nil || a.textMatcher("world") != other {
+			t.Fatal("compiled the same search again")
+		}
+	}
+}
+
+func TestReplaceLabelWithoutOrdinal(t *testing.T) {
+	a := scrollApp()
+	d := a.doc()
+	a.field.set("ana")
+	for _, text := range []string{"banana", "banana" + strings.Repeat(" ", 1<<20)} {
+		d.root = tiny(text)
+		d.version++
+		d.set(cursor{3, 6})
+		if a.replaceOneLabel() != "Replace" || a.matchSummary().preview() {
+			t.Fatal("an overlapping match can be replaced even without an ordinal")
+		}
+		d.set(point(3))
+		if a.replaceOneLabel() != "Find next" {
+			t.Fatal("an empty selection cannot be replaced")
+		}
+	}
+}

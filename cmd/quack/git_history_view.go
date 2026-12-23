@@ -34,7 +34,6 @@ func (a *app) historyKey(e event) {
 	if len(h.rows) == 0 {
 		return
 	}
-	s := a.sidebarList()
 	previous := h.selected
 	switch e.key {
 	case "Left", "Right":
@@ -52,7 +51,7 @@ func (a *app) historyKey(e event) {
 	case "Down":
 		h.selected++
 	case "PageUp", "PageDown":
-		h.selected += e.pageDirection() * s.pageStep()
+		h.selected += e.pageDirection() * a.sidebarList().pageStep()
 	case "Home":
 		h.selected = 0
 	case "End":
@@ -75,6 +74,11 @@ func (a *app) historyKey(e event) {
 			a.mx, a.my = -1, -1
 		}
 		a.chooseHistory(h.selected, -1, false)
+	}
+	// The lane scrollbar can appear with the row that needs it.
+	s := a.sidebarList()
+	if h.rows[h.selected].lanes() > a.historyColumns() && !a.historyLanes(s) {
+		s.height -= historyTrackHeight
 	}
 	a.revealRow(s, h.selected, 0)
 	if x := a.historyScroll(); x.limit() > 0 {
@@ -316,23 +320,23 @@ func (a *app) drawHistory(s scrollList) {
 	if h.base != nil {
 		title = "Base · " + h.base.label()
 	}
-	label := "COMMITS"
+	label := "Commits"
 	if h.total == 1 {
-		label = "1 COMMIT"
+		label = "1 commit"
 	} else if h.total >= 0 {
-		label = strconv.Itoa(h.total) + " COMMITS"
+		label = strconv.Itoa(h.total) + " commits"
 	}
 	if h.graph != nil {
 		if h.loading && h.labelAt.IsZero() {
-			label = "SEARCHING…"
+			label = "Searching…"
 		} else if h.loading && len(h.rows) == 0 {
-			label = "MATCHES"
+			label = "Matches"
 		} else if len(h.rows) == 1 && h.next == nil {
-			label = "1 MATCH"
+			label = "1 match"
 		} else {
-			label = strconv.Itoa(len(h.rows)) + " MATCHES"
+			label = strconv.Itoa(len(h.rows)) + " matches"
 			if h.next != nil {
-				label = strconv.Itoa(len(h.rows)) + "+ MATCHES"
+				label = strconv.Itoa(len(h.rows)) + "+ matches"
 			}
 		}
 	}
@@ -405,7 +409,7 @@ func (a *app) drawHistory(s scrollList) {
 		tint := a.laneColor(c.lane)
 		x := l.hash
 		if n := h.matchedHash(c.id); n > 0 {
-			x = a.note(x, mid+4, c.id[:n], a.gold)
+			x = a.note(x, mid+4, c.id[:n], a.searchHit)
 			a.note(x, mid+4, c.id[n:7], tint)
 		} else {
 			a.note(x, mid+4, c.id[:7], tint)
@@ -421,7 +425,11 @@ func (a *app) drawHistory(s scrollList) {
 		if l.more.w > 0 {
 			a.note(l.more.x, mid+4, l.more.text, a.dim)
 		}
-		a.historySubject(l.subject, mid+4, c.subject, h.match)
+		font := &a.small
+		if current {
+			font = &a.caption
+		}
+		a.historySubject(font, l.subject, mid+4, c.subject, h.match)
 	}
 	// Edges span two row backgrounds. Include the preceding center even
 	// when it is offscreen so the curve enters cleanly at the clip edge.
@@ -439,7 +447,7 @@ func (a *app) drawHistory(s scrollList) {
 	a.clip.x, a.clip.w = 0, a.Width-1
 	a.drawScrollbar(s, a.Width, a.drag == "sideScroll" || a.sidebarHover() && track.has(a.mx, a.my))
 	a.full()
-	if columns.limit() > 0 {
+	if a.historyLanes(s) {
 		a.drawHistoryTrack(s, columns)
 	}
 }
@@ -453,7 +461,7 @@ func (h *gitHistory) matchedHash(id string) int {
 	return min(len(q), 7)
 }
 
-func (a *app) historySubject(x, y int, subject string, match matcher) {
+func (a *app) historySubject(font *face, x, y int, subject string, match matcher) {
 	// Color the visible part of each match, even if it runs into the dots.
 	draw := func(end int) int {
 		at := 0
@@ -462,23 +470,23 @@ func (a *app) historySubject(x, y int, subject string, match matcher) {
 			if lo < 0 || lo >= end {
 				break
 			}
-			x = a.note(x, y, subject[at:lo], a.fg)
+			x = a.label(font, x, y, subject[at:lo], a.fg)
 			at = min(hi, end)
-			x = a.note(x, y, subject[lo:at], a.gold)
+			x = a.label(font, x, y, subject[lo:at], a.searchHit)
 		}
-		return a.note(x, y, subject[at:end], a.fg)
+		return a.label(font, x, y, subject[at:end], a.fg)
 	}
-	available := a.clip.w - x - 6
-	dots := a.width(&a.small, "…")
+	available := (a.clip.w - x - 6) * 64
+	dots := a.exactWidth(font, "…")
 	if available < dots {
 		return
 	}
 	cut := 0
 	for i := 0; i < len(subject); {
-		n, w := a.labelUnit(&a.small, subject[i:])
+		n, w := a.labelUnit(font, subject[i:])
 		available -= w
 		if available < 0 {
-			a.note(draw(cut), y, "…", a.dim)
+			a.label(font, draw(cut), y, "…", a.dim)
 			return
 		}
 		i += n

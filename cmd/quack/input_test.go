@@ -87,6 +87,10 @@ func TestFieldEditingAcrossHosts(t *testing.T) {
 				b = namingTextBox(a.namingBox())
 			case "search", "quick":
 				if mode == "quick" {
+					a.small.glyphs = make(map[rune]glyph)
+					for _, r := range "Files" {
+						a.small.glyphs[r] = glyph{advance: 6}
+					}
 					press(a, "P", ctrl)
 				} else {
 					press(a, "F", ctrl|shift)

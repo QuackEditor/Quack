@@ -162,6 +162,71 @@ func TestFindPanelActions(t *testing.T) {
 	}
 }
 
+func TestReplacePreviewAndSelection(t *testing.T) {
+	a := previewApp(t)
+	a.w, a.h = 1100, 720
+	a.open("a.go")
+	d := a.doc()
+	d.root = tiny("one two one")
+	d.set(point(4))
+	a.prompt("replace")
+	a.typed("one")
+	a.key(event{key: "Tab"})
+	a.typed("new")
+	if d.main() != point(4) || a.replaceOneLabel() != "Find next" || a.matchSummary().label != "2 of 2" {
+		t.Fatal("preview must describe the next hit without selecting it")
+	}
+	clickPart(a, replaceOne)
+	if contents(d.root) != "one two one" || d.main() != (cursor{8, 11}) || a.matchSummary().label != "2 of 2" {
+		t.Fatal("first press should only select the preview")
+	}
+	d.set(cursor{11, 8})
+	if a.replaceOneLabel() != "Replace" || a.matchSummary().preview() {
+		t.Fatal("reversed selection should still be replaceable")
+	}
+	clickPart(a, replaceOne)
+	if contents(d.root) != "one two new" || d.main() != (cursor{0, 3}) {
+		t.Fatal("second press should replace and advance")
+	}
+}
+
+func TestReplacePreviewRevealsClippedHit(t *testing.T) {
+	a := scrollApp()
+	a.w, a.h, a.Width = 880, 580, 280
+	d := a.doc()
+	d.root = tiny(strings.Repeat("x", 90) + "flag")
+	a.prompt("replace")
+	if a.findBarHeight() == 0 {
+		t.Fatal("the editor is wide enough to dock the panel")
+	}
+	a.typed("flag")
+	a.key(event{key: "Tab"})
+	columns := a.editorColumns()
+	if d.main() != point(0) || int(columns.destination())+columns.height < 94*a.cw {
+		t.Fatal("preview clipped the hit or moved the caret")
+	}
+}
+
+func TestFindWithNoHits(t *testing.T) {
+	a := scrollApp()
+	a.prompt("replace")
+	a.typed("absent")
+	for _, id := range []dialogPart{prevMatch, nextMatch, replaceOne, replaceEvery} {
+		if !a.disabledPart(id) {
+			t.Fatal("enabled action with zero matches", id)
+		}
+	}
+	a.field.set("xx")
+	if a.disabledPart(nextMatch) {
+		t.Fatal("matching query did not restore navigation")
+	}
+	// A large file with no synchronous count is not a zero-match result.
+	a.doc().root = tiny(strings.Repeat(" ", 1<<20) + "xx")
+	if a.disabledPart(replaceOne) {
+		t.Fatal("uncounted search must remain available")
+	}
+}
+
 func TestPreviousAcrossWindow(t *testing.T) {
 	root := tiny("prefix token" + strings.Repeat("x", 128*1024+2))
 	root = root.replace(10, 11, "e")
@@ -249,5 +314,43 @@ func TestGoToLinePanel(t *testing.T) {
 	a.key(event{key: "Escape"})
 	if a.dialog != "" || d.main() != point(d.root.start(6)) || d.dirty() {
 		t.Fatal("Escape should cancel without moving the caret")
+	}
+}
+
+func TestFindBarReservesEditorSpace(t *testing.T) {
+	a := scrollApp()
+	a.w, a.h = 1100, 720
+	d := a.doc()
+	full := a.editorList()
+	line := full.pageRows() - 1
+	at := d.root.start(line)
+	d.set(cursor{at, at + 2})
+	a.prefs.ScrollSpeed = 0
+	for _, mode := range []string{"find", "replace"} {
+		a.prompt(mode)
+		s, l := a.editorList(), a.dialogLayout()
+		if s.top()+s.height != l.panel.y || l.panel.y+l.panel.h != a.contentBottom() || a.editorRegion(a.w-4, l.panel.y+2) != outsideEditor {
+			t.Fatal("find controls overlap document or minimap", mode, s, l.panel)
+		}
+		if s.pad+(line+1)*s.stride-int(s.destination()) > s.height {
+			t.Fatal("bar covered the selected text", mode)
+		}
+	}
+	clickPart(a, caseOption)
+	if !a.options.IgnoreCase {
+		t.Fatal("case button missed")
+	}
+	clickPart(a, toggleReplace)
+	if a.dialog != "find" || a.editorList().height >= full.height {
+		t.Fatal("collapsing Replace closed the bar")
+	}
+	a.w = 630
+	if a.findBarHeight() != 0 || a.editorList().height != full.height {
+		t.Fatal("compact panel reserved space")
+	}
+	a.w = 1100
+	clickPart(a, dismissPanel)
+	if a.editorList().height != full.height {
+		t.Fatal("closing Find did not restore editor height")
 	}
 }

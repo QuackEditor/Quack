@@ -15,16 +15,33 @@ func (a *app) installWorking(old *document) {
 		return
 	}
 	p := a.revision
-	if p == nil {
+	opening := p == nil
+	if opening {
 		p = &revisionPreview{working: true, split: true, right: true, draft: d, row: d.row, caret: d.root.prefix(d.main().Head).lines,
-			leftPath: g.name, rightPath: g.name, leftTitle: "Staged · " + g.name, rightTitle: "Current draft"}
+			leftPath: g.name, rightPath: g.name, leftTitle: "Staging area · " + g.name}
 		a.revision = p
 		a.stopScroll()
 	}
 	p.snapshot = d.root
 	p.install(revisionResult{old: old, hunks: g.hunks})
+	// A fresh file can start hundreds of lines before its first change.
+	// Leave selections, restored positions and live diff refreshes alone.
+	if opening && a.focus == "tree" && d.row == 0 && len(d.carets) == 1 && d.main().empty() && len(p.hunks) > 0 {
+		h := &p.hunks[0]
+		p.row = position(max(0, p.changeRow(h)-3))
+		if d.main() == point(0) {
+			d.set(point(d.root.start(h.line)))
+		}
+	}
 	a.bindEditor()
 	a.paint = true
+}
+
+func (d *document) workingTitle() string {
+	if d.dirty() {
+		return "Unsaved draft"
+	}
+	return "Working tree"
 }
 
 func (a *app) workBar() bool {
@@ -38,8 +55,8 @@ func (a *app) workBar() bool {
 func (a *app) drawWorkBar() {
 	y := a.barHeight()
 	a.fill(a.Width+1, y, a.w-a.Width-1, revisionBar, a.top)
-	a.note(a.Width+12, y+18, "Staged → Current draft", a.blue)
-	a.note(a.revisionToggle().x+8, y+18, "Side by side", a.blue)
+	a.note(a.Width+12, y+18, "Staging area → "+a.doc().workingTitle(), a.blue)
+	a.drawDiffViews()
 	a.icon(iconClose, a.w-18, y+revisionBar/2, a.dim)
 }
 

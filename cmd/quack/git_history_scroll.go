@@ -1,6 +1,9 @@
 package main
 
-import "strconv"
+import (
+	"math/bits"
+	"strconv"
+)
 
 const (
 	historyGraphX      = 43
@@ -22,11 +25,50 @@ func (a *app) historyScroll() scrollList {
 		height: a.historyColumns() * historyStride, motion: &a.horizontal}
 }
 
+// Show the lane scrollbar once the graph is scrolled sideways or a row in
+// view has a path past its edge. Test the full height, including what the
+// bar covers, so showing the bar can't hide its own reason.
+func (a *app) historyLanes(s scrollList) bool {
+	columns := a.historyScroll()
+	if columns.limit() == 0 {
+		return false
+	}
+	if a.history.col > 0 || a.drag == "historyScroll" {
+		return true
+	}
+	edge := a.historyColumns()
+	// s.height may already exclude the track during drawing and hit testing.
+	bottom := a.contentBottom() - a.searchFooterHeight()
+	last := min(len(a.history.rows)-1, s.index(bottom-1))
+	for i := s.index(s.top()); i <= last; i++ {
+		if a.history.rows[i].lanes() > edge {
+			return true
+		}
+	}
+	return false
+}
+
+// How many lanes this row draws in.
+func (c *historyCommit) lanes() int {
+	n := c.lane + 1
+	for _, lane := range c.parents {
+		n = max(n, lane+1)
+	}
+	for word := 0; word <= len(c.extra); word++ {
+		p := c.paths(word)
+		n = max(n, word*32+bits.Len32(p.through|p.joins))
+	}
+	return n
+}
+
 // Give the thumb most of the sidebar width even when only a few lanes
 // fit. This makes it possible to drag across hundreds of branches.
 func (a *app) historyTrack(rows, columns scrollList) (track, thumb box) {
 	// Reserve three lane numbers plus their separators at the UI font size.
 	label := 24 + 24*len(strconv.Itoa(columns.count))
+	if a.Width >= 260 {
+		label += 96
+	}
 	track = box{8, rows.top() + rows.height, max(a.Width/3, a.Width-label-16), historyTrackHeight}
 	width := max(minThumbH, track.w*columns.height/(columns.count*columns.stride))
 	x := (track.w - width) * min(columns.offset(), columns.limit()) / columns.limit()
@@ -35,7 +77,7 @@ func (a *app) historyTrack(rows, columns scrollList) (track, thumb box) {
 
 func (a *app) pressHistoryTrack(rows scrollList, x, y int) {
 	columns := a.historyScroll()
-	if columns.limit() == 0 {
+	if !a.historyLanes(rows) {
 		return
 	}
 	track, thumb := a.historyTrack(rows, columns)
@@ -77,8 +119,11 @@ func (a *app) drawHistoryTrack(rows, s scrollList) {
 	}
 	a.rounded(box{thumb.x, mid - 3, thumb.w, 6}, 3, color)
 	first := s.offset() / s.stride
-	last := (s.offset() + s.height + s.stride - 1) / s.stride
-	label := strconv.Itoa(first+1) + "–" + strconv.Itoa(last) + " / " + strconv.Itoa(s.count)
+	end := (s.offset() + s.height + s.stride - 1) / s.stride
+	label := strconv.Itoa(first+1) + "–" + strconv.Itoa(end) + " of " + strconv.Itoa(s.count)
+	if a.Width >= 260 {
+		label = "Graph lanes " + label
+	}
 	if a.history.next != nil {
 		label += "+" // Further pages can introduce more lanes.
 	}

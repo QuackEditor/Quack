@@ -78,7 +78,7 @@ func TestSSHProject(t *testing.T) {
 	alpha := filepath.Join(root, "alpha.go")
 	must(t, os.WriteFile(alpha, []byte("package main\n"), 0700))
 	must(t, os.Mkdir(filepath.Join(root, "src"), 0700))
-	must(t, os.WriteFile(filepath.Join(root, "src/b.txt"), []byte("π needle\n"), 0600))
+	must(t, os.WriteFile(filepath.Join(root, "src/b.txt"), []byte("π needle needle\n"), 0600))
 	must(t, os.Symlink(root, filepath.Join(root, "link")))
 	s := sshOpen(t, raw)
 	a := &app{session: s}
@@ -122,7 +122,7 @@ func TestSSHProject(t *testing.T) {
 	for v := range out {
 		hits = append(hits, v)
 	}
-	if len(hits) != 2 || hits[0].path != "alpha.go" || hits[1].path != "src/b.txt" || hits[1].pos != 3 {
+	if len(hits) != 3 || hits[0].path != "alpha.go" || hits[1].path != "src/b.txt" || hits[1].pos != 3 || hits[1].previewAt != 3 || hits[2].previewAt != 10 {
 		t.Fatal(hits)
 	}
 	out = make(chan result)

@@ -39,6 +39,11 @@ func (a *app) wrapEnabled(name string) bool {
 	if on, ok := a.Wraps[name]; ok {
 		return on
 	}
+	// Even on a large display the changed words can fall beyond both
+	// pane edges. Wrap comparisons unless this file has an override.
+	if p := a.revision; p != nil && p.old != nil && p.split && name == a.wrapPath() {
+		return true
+	}
 	return a.prefs.WordWrap
 }
 
@@ -46,7 +51,8 @@ func (a *app) bindEditor() {
 	if a.session == nil {
 		return
 	}
-	if !a.prefs.WordWrap && len(a.Wraps) == 0 && a.handlers == nil {
+	a.fitRevision()
+	if !a.prefs.WordWrap && len(a.Wraps) == 0 && a.handlers == nil && a.revision == nil {
 		return
 	}
 	if d := a.doc(); d != nil && !d.binary() && a.wrapEnabled(a.wrapPath()) {

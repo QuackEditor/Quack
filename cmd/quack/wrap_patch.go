@@ -11,7 +11,7 @@ func (r *gitReview) source(row int) (int, int) {
 func (a *app) wrapPatch(s scrollList) scrollList {
 	r := a.review
 	kind, _ := languageByName(r.item.name)
-	rules := wrapRules{max(1, (a.w-a.Width-83-scrollW)/max(1, a.cw)), 4, kind != plainCode && kind != markdown}
+	rules := wrapRules{cols: max(1, (a.w-a.Width-83-scrollW)/max(1, a.cw)), tab: 4, code: kind != plainCode && kind != markdown}
 	if r.wrap == nil || r.wrap.rules[0] != rules || len(r.wrap.patch) != len(r.lines) {
 		r.wrap = &wrapLayout{patch: r.lines, saved: -1}
 		r.wrap.rules[0] = rules

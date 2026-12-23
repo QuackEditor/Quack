@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"regexp"
+	"strconv"
 	"unicode/utf8"
 )
 
@@ -28,15 +29,20 @@ func (o matchOptions) compile(query string) matcher {
 	}
 	return m
 }
+
+// A comparison can highlight the project search in one pane and Find in
+// the other. Keep both compiled across frames.
 func (a *app) textMatcher(query string) matcher {
 	if query == "" {
 		return matcher{}
 	}
-	m := a.highlight
-	if m.query != query || m.word != a.options.WholeWord || (m.folded != nil) != a.options.IgnoreCase {
-		m = a.options.compile(query)
-		a.highlight = m
+	for _, m := range a.highlight {
+		if m.query == query && m.word == a.options.WholeWord && (m.folded != nil) == a.options.IgnoreCase {
+			return m
+		}
 	}
+	m := a.options.compile(query)
+	a.highlight = [2]matcher{m, a.highlight[0]}
 	return m
 }
 func (m matcher) plain() bool { return !m.word && m.folded == nil }
@@ -90,6 +96,12 @@ func (m matcher) scan(ctx context.Context, t *tree, from, to int, hit func(int, 
 	if m.plain() {
 		return scan(ctx, t, []byte(m.query), from, to, func(i int) bool { return hit(i, i+len(m.query)) })
 	}
+	return m.scanWindows(ctx, t, from, to, nil, hit)
+}
+
+// Project searches can read unindexed snapshots. Count newlines in the
+// windows already being scanned, excluding overlap from adjacent windows.
+func (m matcher) scanWindows(ctx context.Context, t *tree, from, to int, line *int, hit func(int, int) bool) error {
 	const block = 128 << 10
 	extra := m.span() + utf8.UTFMax
 	buf := make([]byte, min(t.len(), block+extra+utf8.UTFMax))
@@ -102,10 +114,15 @@ func (m matcher) scan(ctx context.Context, t *tree, from, to int, hit func(int, 
 		if err := readWindow(t, left, b); err != nil {
 			return err
 		}
+		counted := at - left
 		for at < end {
 			lo, hi := m.next(b, at-left)
 			if lo < 0 || left+lo >= end || left+hi > to {
 				break
+			}
+			if line != nil {
+				*line += bytes.Count(b[counted:lo], []byte{'\n'})
+				counted = lo
 			}
 			if !hit(left+lo, left+hi) {
 				return nil
@@ -113,6 +130,9 @@ func (m matcher) scan(ctx context.Context, t *tree, from, to int, hit func(int, 
 			at = left + hi
 		}
 		at = max(at, end)
+		if line != nil {
+			*line += bytes.Count(b[counted:at-left], []byte{'\n'})
+		}
 	}
 	return nil
 }
@@ -170,29 +190,60 @@ func (a *app) toggleSearch(changeCase bool) {
 	a.paint = true
 }
 
-func (a *app) searchOptionHeight() int {
-	if a.quick || a.options.Folder == "" && (a.search.text == "" || a.contentBottom()-a.barHeight() < 135) {
-		return 0
+const searchControlsHeight = 29
+
+func (a *app) searchFilters() box {
+	// Opening the first preview adds a status bar. Keep the results under the pointer.
+	if a.quick || a.options.Folder == "" && (a.search.text == "" || a.h-statusHeight-a.barHeight() < 135) {
+		return box{}
 	}
-	return 29
+	row := a.searchRow()
+	return box{0, row.y + row.h + a.syncHeight(), a.Width - 1, searchControlsHeight}
+}
+
+func (a *app) searchFooterHeight() int {
+	_, detail := a.searchDetail()
+	return detail
 }
 func (a *app) drawSearchOptions() {
-	if a.searchOptionHeight() == 0 {
+	row := a.searchFilters()
+	if row.h == 0 {
 		return
 	}
-	y := a.contentBottom() - a.searchOptionHeight()
-	a.clip = box{0, y, a.Width - 1, 29}
-	a.fill(0, y, a.Width-1, 29, a.top)
+	y := row.y
+	if v, h := a.searchDetail(); h > 0 {
+		a.drawSearchDetail(v, a.contentBottom()-h, h)
+	}
+	a.clip = row
+	a.fill(0, y, a.Width-1, searchControlsHeight, a.top)
+	a.fill(0, y+row.h-1, a.Width-1, 1, a.border)
 	for i, s := range []string{"Case", "Word"} {
 		c := a.dim
+		b := box{6 + i*54, y + 3, 50, 23}
+		a.rounded(b, 5, a.border)
 		if i == 0 && !a.options.IgnoreCase || i == 1 && a.options.WholeWord {
-			c = a.blue
-			a.rounded(box{6 + i*54, y + 3, 50, 23}, 5, a.active)
+			c = a.filterText()
+			a.rounded(b, 5, a.active)
+		} else {
+			a.rounded(b.inset(1), 4, a.top)
 		}
 		a.note(14+i*54, y+19, s, c)
 	}
 	if folder := a.options.Folder; folder != "" {
 		a.note(120, y+19, a.fitName(&a.small, folder, max(0, a.Width-125)), a.fg)
+	} else if view := a.sidebarResults(); view != nil && !view.quickResults && !a.searchBusy() {
+		total := matchLabel(view.matchCount)
+		x := a.Width - 12 - a.width(&a.small, total)
+		if x > 120 {
+			a.note(x, y+19, total, a.dim)
+		}
 	}
 	a.full()
+}
+
+func matchLabel(n int) string {
+	if n == 1 {
+		return "1 match"
+	}
+	return strconv.Itoa(n) + " matches"
 }

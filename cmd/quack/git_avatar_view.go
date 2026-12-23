@@ -97,7 +97,7 @@ func (a *app) drawAvatar(x, mid, height int, name, email, id string) int {
 	a.rounded(box{x, mid - size/2, size, size}, size/2, bg)
 	f := &a.avatarFace
 	if f.Face == nil {
-		*f = newFace(a.systemFonts.sans, a.px(10))
+		*f = a.systemFonts.sans.face(a.px(10))
 	}
 	s := badge.initials
 	w := a.width(f, s)

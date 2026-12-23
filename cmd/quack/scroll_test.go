@@ -13,7 +13,7 @@ func scrollApp() *app {
 	return &app{
 		prefs:   defaults(),
 		session: &session{Width: 200, TrustLSP: true, Tabs: []*tab{{Name: "file", doc: d}}},
-		painter: &painter{w: 800, h: bar + 147, cw: 10, lh: 25},
+		painter: &painter{w: 960, h: bar + 147, cw: 10, lh: 25},
 		entries: make([]entry, 100),
 	}
 }

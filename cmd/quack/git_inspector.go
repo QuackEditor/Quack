@@ -34,6 +34,7 @@ type commitInspector struct {
 	preview            <-chan reviewData
 	width              int
 	lines              []string
+	subjectLines       int
 	path               string
 	line               int
 }
@@ -355,7 +356,7 @@ func (a *app) drawInspector(v *commitInspector, s scrollList) {
 	s.bound()
 	a.fill(0, s.header, a.Width-1, s.inset, a.top)
 	right := a.Width - 12
-	a.note(10, s.header+16, "‹ Back", a.blue)
+	a.text(12, s.header+19, "‹ Back", a.blue)
 	if v.loading != nil {
 		return
 	}
@@ -363,7 +364,11 @@ func (a *app) drawInspector(v *commitInspector, s scrollList) {
 		title := a.fitName(&a.small, v.comparison.mode()+" ▾", right-76)
 		a.note(right-a.width(&a.small, title), s.header+16, title, a.blue)
 	} else if v.id != "" {
-		a.note(78, s.header+16, v.id[:7], a.fg)
+		space := right - 76
+		if len(v.parents) > 1 {
+			space -= 96
+		}
+		a.text(76, s.header+19, a.fitName(&a.ui, v.id[:7], space), a.fg)
 		if len(v.parents) > 1 {
 			title := fmt.Sprintf("Parent %d ▾", v.parent+1)
 			a.note(right-a.width(&a.small, title), s.header+16, title, a.blue)
@@ -385,7 +390,19 @@ func (a *app) drawInspector(v *commitInspector, s scrollList) {
 		mid := y + s.stride/2
 		switch {
 		case i < len(v.lines):
-			a.note(11, mid+4, v.lines[i], a.fg)
+			font := &a.ui
+			if i < v.subjectLines {
+				font = &a.strong
+				// Tighten multi-line titles without moving the file hit areas.
+				if v.subjectLines > 1 {
+					if i == 0 {
+						mid += 3
+					} else if i == v.subjectLines-1 {
+						mid -= 3
+					}
+				}
+			}
+			a.label(font, 12, mid+5, v.lines[i], a.fg)
 		case i == len(v.lines):
 			x := 11
 			if who := v.identity; who != nil {
@@ -396,12 +413,12 @@ func (a *app) drawInspector(v *commitInspector, s scrollList) {
 			}
 			a.note(x, mid+4, a.fitName(&a.small, v.byline, a.clip.w-x-11), a.dim)
 		case i == len(v.lines)+1:
-			a.fill(0, y, a.Width-1, s.stride, a.top)
-			label := fmt.Sprintf("%d FILES CHANGED", len(v.paths))
+			a.fill(12, y, a.Width-24, 1, a.border)
+			label := fmt.Sprintf("%d files changed", len(v.paths))
 			if len(v.paths) == 1 {
-				label = "1 FILE CHANGED"
+				label = "1 file changed"
 			}
-			a.note(10, mid+4, label, a.dim)
+			a.label(&a.caption, 12, mid+5, label, a.dim)
 		default:
 			n := i - v.fileRow(0)
 			name := v.paths[n]
@@ -412,11 +429,12 @@ func (a *app) drawInspector(v *commitInspector, s scrollList) {
 			} else if hover && !onTrack && a.my >= y && a.my < y+s.stride {
 				a.fill(0, y, a.Width-1, s.stride, a.hover)
 			}
-			a.note(10, mid+4, file.kind.badge(), a.gitColor(file.kind))
+			a.fileIcon(12, mid, name)
+			a.note(a.clip.w-23, mid+4, file.kind.badge(), a.gitColor(file.kind))
 			if file.from != "" {
 				name = file.from + " → " + name
 			}
-			a.text(31, mid+5, a.fitName(&a.ui, filepath.ToSlash(name), a.clip.w-40), a.fg)
+			a.label(&a.files, 36, mid+a.fileBaseline, a.fitName(&a.files, filepath.ToSlash(name), a.clip.w-68), a.fg)
 		}
 	}
 	a.shiftY = scrollShift{}
@@ -425,29 +443,52 @@ func (a *app) drawInspector(v *commitInspector, s scrollList) {
 	a.full()
 }
 
+// Wrap at word boundaries, falling back to whole display units for long tokens.
+func (a *app) commitLine(line string, room int, face *face) (string, string) {
+	space := -1
+	room *= 64
+	for i := 0; i < len(line); {
+		n, w := nextUnit(line[i:]), a.cw*64
+		if a.win != nil {
+			n, w = a.labelUnit(face, line[i:])
+		}
+		if line[i] == ' ' {
+			space = i
+		}
+		if room < w && i > 0 {
+			if space > 0 {
+				return line[:space], strings.TrimLeft(line[space:], " ")
+			}
+			return line[:i], line[i:]
+		}
+		room -= w
+		i += n
+	}
+	return line, ""
+}
+
 func (a *app) inspectorList(v *commitInspector, s scrollList) scrollList {
 	if v.width != a.Width && v.message != "" {
 		v.width = a.Width
 		v.lines = nil
-		for _, line := range strings.Split(v.message, "\n") {
-			// Wrap even long unbroken commit subjects in a narrow sidebar.
-			start, used := 0, 0
-			for i, r := range line {
-				w := a.cw
-				if a.win != nil {
-					w = a.width(&a.small, string(r))
+		font := &a.strong
+		for i, line := range strings.Split(v.message, "\n") {
+			for {
+				part, rest := a.commitLine(line, a.Width-42, font)
+				v.lines = append(v.lines, part)
+				if rest == "" {
+					break
 				}
-				if used+w > a.Width-42 && i > start {
-					v.lines = append(v.lines, line[start:i])
-					start, used = i, 0
-				}
-				used += w
+				line = rest
 			}
-			v.lines = append(v.lines, line[start:])
+			if i == 0 {
+				v.subjectLines = len(v.lines)
+				font = &a.ui
+			}
 		}
 	}
 	s.pos, s.count = &v.row, v.fileRow(len(v.paths))
-	s.stride, s.inset = max(22, a.fieldLine()+1), 26
+	s.stride, s.inset = max(24, a.fieldLine()+1), 28
 	s.height -= s.inset
 	return s
 }

@@ -9,6 +9,8 @@ import (
 
 const (
 	tabTop     = 5
+	tabMin     = 112
+	tabIcon    = 19 // center of the file icon
 	tabOverlap = 19
 	tabFade    = 30
 	tabLabel   = 44 // left inset with a file icon
@@ -48,7 +50,7 @@ func (a *app) measureTab(title *tabTitle, t *tab, space int) {
 	if kind.badge() != "" {
 		end += tabBadge
 	}
-	w := min(space, clamp(title.width+tabLabel+end, 112, max(220, a.prefs.FontSize*14)))
+	w := min(space, clamp(title.width+tabLabel+end, tabMin, max(220, a.prefs.FontSize*14)))
 	if title.w == w && title.kind == kind {
 		return
 	}
@@ -137,22 +139,26 @@ func tabInset(y, h float64) float64 {
 	return 3 + 10*(1-y/h) + corner(y) - 0.5*corner(h-y)
 }
 
+func tabContains(b box, x, y int) bool {
+	if !b.has(x, y) || y < tabTop {
+		return false
+	}
+	inset := tabInset(float64(y-b.y)+0.5, float64(b.h))
+	return float64(min(x-b.x, b.x+b.w-1-x))+0.5 >= inset
+}
+
 func (a *app) tabAt(x, y int) (tabArea, bool) {
-	if view := a.tabRow.view; view.w > 0 && !view.has(x, y) {
+	if view := a.tabRow.view; view.w > 0 && !view.has(x, y) || tabContains(a.guest, x, y) {
 		return tabArea{}, false
 	}
 	var hit tabArea
 	found := false
 	for _, t := range a.tabs {
-		if t.idx < 0 || !t.box.has(x, y) || y < tabTop {
+		if t.idx < 0 || !tabContains(t.box, x, y) {
 			continue
 		}
 		// Several input events can arrive before the next layout.
 		if t.idx >= len(a.Tabs) || t.idx < len(a.tabRow.titles) && a.tabRow.titles[t.idx].owner != a.Tabs[t.idx] {
-			continue
-		}
-		inset := tabInset(float64(y-t.y)+0.5, float64(t.h))
-		if float64(min(x-t.x, t.x+t.w-1-x))+0.5 < inset {
 			continue
 		}
 		// The selected tab is in front. Otherwise the left tab overlaps
@@ -172,7 +178,7 @@ func (a *app) tabBar() {
 	a.fill(a.Width, 0, a.w-a.Width, topBar, a.top)
 	a.fill(a.Width, topBar-1, a.w-a.Width, 1, a.border)
 	layout, space := layoutBar(a.w, a.Width, topBar, a.hasDrafts(), a.frameStyle())
-	a.layoutTabs(space)
+	extent := a.layoutGuest(space)
 	// Inactive tabs and fades stop above the divider. Only the active
 	// tab's curved base extends through it to meet the document.
 	view := a.tabRow.view
@@ -198,7 +204,8 @@ func (a *app) tabBar() {
 	a.shiftX = scrollShift{}
 	a.tabFades(view, s.visualOffset(), s.limit())
 	a.full()
-	left := a.Width + max(4, min(space, a.tabRow.extent))
+	a.drawGuest()
+	left := a.Width + max(4, min(space, extent))
 	layout.drag.w += layout.drag.x - left
 	layout.drag.x = left
 	a.strip = layout
@@ -235,7 +242,8 @@ func (a *app) drawTab(b tabArea, hover bool) {
 		a.shiftX.physical = a.px(origin) - int(math.Round((float64(origin)-distance)*float64(a.scale)))
 		defer func() { a.shiftX = scroll }()
 	}
-	selected := b.idx == a.Active
+	// A file from a commit has its own tab while it fills the editor.
+	selected := b.idx == a.Active && a.inspection() == nil && a.review == nil
 	base, tint, text := a.pane, a.fg.opacity(19), a.dim
 	if selected {
 		base, tint, text = a.bg, a.blue.opacity(45), a.fg

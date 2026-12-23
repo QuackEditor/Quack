@@ -38,6 +38,7 @@ func (a *app) wrappedDrawCodePane(list scrollList, d *document, edge, right int)
 	}
 	m := a.textMatcher(q)
 	var guides guideRun
+	var selection selectionRun
 	var state syntax
 	var full []byte
 	previousLine := -1
@@ -125,11 +126,11 @@ func (a *app) wrappedDrawCodePane(list scrollList, d *document, edge, right int)
 		width := s.cells(s.to)
 		a.clip = box{x0 - 2, pane.y, right - x0 + 2, pane.h}
 		for _, c := range cs {
-			span := t.selectedCells(c, s.from, s.to, s.size)
-			if s.to < s.end {
-				span.right = min(span.right, width)
+			if c.empty() || c.hi() <= s.from || c.lo() > s.to {
+				continue
 			}
-			rtl.spans(span, func(part selectionSpan) { a.drawSelection(x, y, selectionSpan{}, part, selectionSpan{}) })
+			above, span, below := selection.wrappedSpans(w, side, row, s, c)
+			rtl.spans(span, func(part selectionSpan) { a.drawSelection(x, y, above, part, below) })
 		}
 		if a.prefs.IndentGuides {
 			if s.sub == 0 {

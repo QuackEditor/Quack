@@ -31,6 +31,57 @@ func TestSelectionSpans(t *testing.T) {
 	}
 }
 
+func TestWrappedSelectionSpans(t *testing.T) {
+	root := tiny("ab🦆cdefghijklmnop\r\n\r\n\tok")
+	w := new(wrapLayout)
+	w.roots[0], w.rules[0] = root, wrapRules{cols: 10, tab: 4, code: true}
+	w.ensure(0, root.lines())
+	end := root.start(2) + 2
+	// Each row sees its neighbors relative to its own indent. The first
+	// two breaks are soft, then a selected CRLF ends the third segment.
+	want := [][3]selectionSpan{
+		{{}, {2, 10}, {4, 10}},
+		{{-2, 6}, {0, 6}, {0, 3}},
+		{{0, 6}, {0, 3}, {-4, -3}},
+		{{4, 7}, {0, 1}, {0, 5}},
+		{{0, 1}, {0, 5}, {}},
+	}
+	for _, c := range []cursor{{2, end}, {end, 2}} {
+		var run selectionRun
+		for row, expected := range want {
+			s := w.segment(row, 0)
+			for _, r := range []*selectionRun{&run, {}} {
+				a, b, d := r.wrappedSpans(w, 0, row, s, c)
+				if got := [3]selectionSpan{a, b, d}; got != expected {
+					t.Fatalf("row %d: got %v, want %v", row, got, expected)
+				}
+			}
+		}
+	}
+	s := w.segment(1, 0)
+	var run selectionRun
+	above, span, below := run.wrappedSpans(w, 0, 1, s, cursor{s.from, s.to})
+	if above != (selectionSpan{}) || span != (selectionSpan{0, 6}) || below != (selectionSpan{}) {
+		t.Fatal("selection leaked across a soft break", above, span, below)
+	}
+}
+
+func TestWrappedSelectionSkipsDiffPadding(t *testing.T) {
+	w := &wrapLayout{wrapKey: wrapKey{
+		roots:    [2]*tree{tiny("one\ntwo"), tiny("one two\ntwo")},
+		rules:    [2]wrapRules{{cols: 4, tab: 4}, {cols: 4, tab: 4}},
+		revision: true, split: true, alignment: &revisionAlignment{},
+	}}
+	w.ensure(0, 2)
+	var run selectionRun
+	c := cursor{0, w.roots[0].len()}
+	_, first, below := run.wrappedSpans(w, 0, 0, w.segment(0, 0), c)
+	above, last, _ := run.wrappedSpans(w, 0, 2, w.segment(2, 0), c)
+	if first.right != 4 || last.right != 3 || above != (selectionSpan{}) || below != (selectionSpan{}) {
+		t.Fatal("selection joined across diff padding", first, below, above, last)
+	}
+}
+
 func TestSelectionCorners(t *testing.T) {
 	p := painter{palette: &themes[0], scale: 1, cw: 10, lh: 25, clip: box{0, 0, 60, 25}}
 	r := p.selectionRadius()

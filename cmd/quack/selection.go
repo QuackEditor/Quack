@@ -4,6 +4,13 @@ package main
 // including on empty lines and for CRLF.
 type selectionSpan struct{ left, right int }
 
+func (s selectionSpan) shifted(cells int) selectionSpan {
+	if s.left == s.right {
+		return selectionSpan{}
+	}
+	return selectionSpan{s.left + cells, s.right + cells}
+}
+
 func (t *tree) selectedCells(c cursor, start, end, size int) selectionSpan {
 	if c.hi() <= start || c.lo() > end || c.empty() {
 		return selectionSpan{}
@@ -51,6 +58,36 @@ func (r *selectionRun) spans(t *tree, h *gitHunk, c cursor, line, start, end, si
 		}
 	}
 	return
+}
+
+func (s wrapSegment) selection(c cursor) selectionSpan {
+	if !s.valid || s.virtual {
+		return selectionSpan{}
+	}
+	// Only a real line break contributes an extra selected cell.
+	if s.to < s.end {
+		c.Anchor = min(c.Anchor, s.to)
+		c.Head = min(c.Head, s.to)
+	}
+	return s.t.selectedCells(c, s.from, s.to, s.size).shifted(s.indent)
+}
+
+// Cache spans in pane columns, since each visual row can have a different
+// indent. Return them relative to the current segment's text origin.
+func (r *selectionRun) wrappedSpans(w *wrapLayout, side, row int, s wrapSegment, c cursor) (above, current, below selectionSpan) {
+	if r.c == c && r.line+1 == row {
+		above, current = r.current, r.next
+	} else {
+		current = s.selection(c)
+		if c.lo() < s.from {
+			above = w.segment(row-1, side).selection(c)
+		}
+	}
+	if c.hi() > s.to {
+		below = w.segment(row+1, side).selection(c)
+	}
+	*r = selectionRun{c, row, current, below}
+	return above.shifted(-s.indent), current.shifted(-s.indent), below.shifted(-s.indent)
 }
 
 func (p *painter) selectionRadius() int {

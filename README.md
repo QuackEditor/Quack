@@ -2,7 +2,8 @@
   <a href="https://quackeditor.github.io/Quack/"><img src="assets/icons/quack/in-app/wordmark.svg" width="296" alt="Quack"></a><br>
   <strong>A tiny, lightning-fast code editor.</strong><br>
   Free and open source for Linux, macOS, Windows and BSD.<br>
-  ⚡ <a name="install-with-orz"></a><code>orz install quack</code>&ensp;
+  ⚡ <a name="install-with-orz"></a><code>orz install quack</code>&ensp;or&ensp;
+  <a name="install-with-mise"></a><code>mise use -g github:QuackEditor/Quack</code> (<a href="docs/install.md#mise-on-bsd">mise on BSD</a>)<br>
   <a href="https://quackeditor.github.io/Quack/">Website</a>&nbsp;·&nbsp;<a href="#downloads">Downloads</a>&nbsp;·&nbsp;<a href="docs/guide.md#editing">Guide</a>
 </p>
 
@@ -31,12 +32,22 @@ To install [Quack](https://superarch.org/packages/quack) without root access on 
 orz install quack
 ```
 
-Or pick your system to download the [latest release](https://github.com/QuackEditor/Quack/releases/latest).
+On Linux, macOS or Windows, [install and activate mise](https://mise.jdx.dev/getting-started.html) and run the command below. On BSD, use the [mise command for your system](docs/install.md#mise-on-bsd).
+
+```sh
+mise use -g github:QuackEditor/Quack
+```
+
+mise [waits 24 hours](https://mise.jdx.dev/configuration/settings.html#minimum_release_age) by default before picking up a new release.
+
+With either package manager, run `quack .` in your project folder. On Linux and BSD, check the [system dependencies](docs/install.md) first.
+
+For a direct download, pick your system below to get the [latest release](https://github.com/QuackEditor/Quack/releases/latest).
 
 - 🍎 [macOS](#macos) · 🪟 [Windows](#windows) — See the first-launch steps below.
 - 🐧 <a name="linux" href="docs/install.md#linux">Linux</a> · <a name="freebsd" href="docs/install.md#freebsd">FreeBSD</a> · <a name="netbsd" href="docs/install.md#netbsd">NetBSD</a> · <a name="openbsd" href="docs/install.md#openbsd">OpenBSD</a> — Install the listed packages, unpack the archive and run `./quack` inside the extracted folder.
 
-Launch Quack and choose **Open folder**. If you installed with orz, you can also run `quack .` in your project.
+Launch Quack and choose **Open folder**.
 
 ### macOS
 

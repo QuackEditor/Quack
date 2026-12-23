@@ -535,6 +535,9 @@ def test(driver, exe, root, rec, log):
                              (root / "opened").read_text() == str(picture), "external PNG handler")
                     print("Verified xdg-open and the PNG handler", flush=True)
             if driver is Mac and phase == "first":
+                red, green, blue = edited.getpixel((23, 21))
+                require(red > green+70 and red > blue+70,
+                        "native close button moved out of the tab row after refocusing")
                 d.click(23, 21)  # close with the native red button and restore the draft
             elif driver is X11 and phase == "first":
                 d.proc.terminate()  # SIGTERM should flush the last edit during shutdown.

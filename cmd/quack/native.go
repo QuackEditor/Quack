@@ -369,11 +369,14 @@ func (w *window) next(ms int) (event, bool) {
 		if w.followMonitor && (e.button == C.SDL_EVENT_WINDOW_DISPLAY_CHANGED || e.button == C.SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED) {
 			w.updateDPI()
 		}
-		if w.style == macFrame && (e.button == windowResized || e.button == C.SDL_EVENT_WINDOW_RESTORED ||
-			e.button == C.SDL_EVENT_WINDOW_MAXIMIZED || e.button == C.SDL_EVENT_WINDOW_SHOWN || e.button == C.SDL_EVENT_WINDOW_LEAVE_FULLSCREEN) {
-			// AppKit repositions the buttons on resize and SDL replaces
-			// the window style when leaving a fullscreen Space.
-			w.titleHeight = 0
+		if w.style == macFrame {
+			switch e.button {
+			case focusLost, focusGained, windowResized, C.SDL_EVENT_WINDOW_RESTORED,
+				C.SDL_EVENT_WINDOW_MAXIMIZED, C.SDL_EVENT_WINDOW_SHOWN, C.SDL_EVENT_WINDOW_LEAVE_FULLSCREEN:
+				// AppKit can reposition the controls on a key-window change
+				// or resize. SDL also replaces the style on leaving fullscreen.
+				w.titleHeight = 0
+			}
 		}
 		w.updateCorners()
 	} else if e.kind == evWheel {

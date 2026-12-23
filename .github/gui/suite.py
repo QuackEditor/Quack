@@ -303,7 +303,7 @@ def test_duck(d, rec, edited, line, session, recent, other_project):
                 if isinstance(d, Mac):
                     # Leave the child's left edge and the parent's first row
                     # exposed so both clicks reach the intended editor.
-                    child.drag(child.w-25, 21, -110, 110)
+                    child.drag(child.w-25, 21, -min(110, child.bounds[0]), 110)
                     child.geometry()
                     d.focus()
                     d.geometry()
@@ -317,8 +317,12 @@ def test_duck(d, rec, edited, line, session, recent, other_project):
             child.stop()
         d.focus()
         d.geometry()
-    screen(d, "14l-original-project", retry=True, expect=same_draft,
-           reason="opening another window lost the original project or its draft")
+    restored = screen(d, "14l-original-project", retry=True, expect=same_draft,
+                      reason="opening another window lost the original project or its draft")
+    if isinstance(d, Mac):
+        red, green, blue = restored.getpixel((23, 21))
+        require(red > green+70 and red > blue+70,
+                "native close button moved out of the tab row after refocusing")
 
 
 def test(driver, exe, root, rec, log):
@@ -535,9 +539,6 @@ def test(driver, exe, root, rec, log):
                              (root / "opened").read_text() == str(picture), "external PNG handler")
                     print("Verified xdg-open and the PNG handler", flush=True)
             if driver is Mac and phase == "first":
-                red, green, blue = edited.getpixel((23, 21))
-                require(red > green+70 and red > blue+70,
-                        "native close button moved out of the tab row after refocusing")
                 d.click(23, 21)  # close with the native red button and restore the draft
             elif driver is X11 and phase == "first":
                 d.proc.terminate()  # SIGTERM should flush the last edit during shutdown.

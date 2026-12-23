@@ -28,6 +28,7 @@ type gitReview struct {
 	item    entry
 	file    stagedFile
 	loading chan reviewData
+	labelAt time.Time
 	cancel  context.CancelFunc
 	reviewData
 	row, col position
@@ -146,7 +147,7 @@ func (a *app) openReview(e entry) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	ch := make(chan reviewData, 1)
-	a.review = &gitReview{item: e, file: f, loading: ch, cancel: cancel, diffPick: diffPick{anchor: -1, head: -1}}
+	a.review = &gitReview{item: e, file: f, loading: ch, labelAt: gitProgressDeadline(), cancel: cancel, diffPick: diffPick{anchor: -1, head: -1}}
 	a.paint = true
 	split := !a.prefs.GitGutter
 	go func(root string) {
@@ -278,7 +279,7 @@ func (a *app) drawReview() {
 	}
 	a.icon(iconClose, a.w-18, mid, a.dim)
 	a.clip = box{x, s.header, w, s.height}
-	if r.loading != nil {
+	if r.loading != nil && r.labelAt.IsZero() {
 		a.note(x+18, s.header+26, "Loading diff…", a.dim)
 	} else if r.info != "" {
 		info := r.info

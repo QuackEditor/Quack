@@ -143,7 +143,7 @@ func (a *app) restoreWorking(p *revisionPreview, h *gitHunk) {
 	disk, path := p.draft.disk, p.draft.path
 	p.right = true
 	a.focus = "code"
-	a.asyncScan(func(ctx context.Context) func() {
+	a.gitScan(func(ctx context.Context) func() {
 		info, err := os.Stat(path)
 		status := readGitStatus(ctx, root, gitStatus{})
 		mark := status.mark(key.name)

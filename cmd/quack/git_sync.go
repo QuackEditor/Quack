@@ -188,6 +188,9 @@ func (a *app) syncTask(label string, work func(context.Context) (func(), error))
 	// A silent refresh only affects the display if it disables Commit.
 	a.paint = a.paint || label != "" || a.canCommit()
 	u.busy, u.cancel, u.label = ch, cancel, label
+	if label != "" {
+		u.labelAt = gitProgressDeadline()
+	}
 	go func() {
 		defer cancel()
 		done, err := work(ctx)
@@ -212,7 +215,7 @@ func (a *app) pollSync(now time.Time) {
 		select {
 		case progress := <-u.progress:
 			u.label = progress
-			a.paint = true
+			a.paint = a.paint || u.labelAt.IsZero()
 		default:
 		}
 		select {
@@ -226,10 +229,6 @@ func (a *app) pollSync(now time.Time) {
 			u.labelAt = time.Time{}
 			done()
 		default:
-			if !u.labelAt.IsZero() && !now.Before(u.labelAt) {
-				u.labelAt = time.Time{}
-				a.paint = true
-			}
 		}
 		return
 	}

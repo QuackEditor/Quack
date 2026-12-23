@@ -78,13 +78,17 @@ func (a *app) codeView() {
 	a.refreshSymbolLink()
 	a.blame.hits = a.blame.hits[:0]
 	if v := a.inspection(); v != nil && a.revision == nil {
-		a.note(a.Width+14, a.barHeight()+28, a.fitName(&a.small, v.note, a.w-a.Width-25), a.dim)
+		if !v.busy() || v.labelAt.IsZero() {
+			a.note(a.Width+14, a.barHeight()+28, a.fitName(&a.small, v.note, a.w-a.Width-25), a.dim)
+		}
 		return
 	}
 	topBar := a.barHeight()
 	d := a.doc()
 	if p := a.revision; p != nil && p.old == nil {
-		a.note(a.Width+14, topBar+20, "Loading revision…", a.dim)
+		if p.labelAt.IsZero() {
+			a.note(a.Width+14, topBar+20, "Loading revision…", a.dim)
+		}
 		return
 	}
 	if d == nil {

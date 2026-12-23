@@ -469,13 +469,13 @@ func (a *app) drawNotice() {
 	if s == "" && a.macros.replay != nil {
 		s, id = "Replaying macro · Esc to stop", iconClock
 	}
-	if s == "" && a.scanning != nil && !a.scanning.sidebar {
+	if s == "" && a.scanning != nil && !a.scanning.sidebar && a.scanning.labelAt.IsZero() {
 		s, id = "Searching…  Esc to cancel", iconClock
 	}
-	if s == "" && a.saving != nil {
+	if s == "" && a.saving != nil && a.saving.labelAt.IsZero() {
 		s, id = "Saving…", iconClock
 	}
-	if s == "" && a.checkout != nil && a.gitJob != nil {
+	if s == "" && a.checkout != nil && a.gitJob != nil && a.checkoutLabelAt.IsZero() {
 		s, id = "Switching to "+a.checkout.target()+"…", iconClock
 		if a.canCancelGit() {
 			s += "  Esc to cancel"

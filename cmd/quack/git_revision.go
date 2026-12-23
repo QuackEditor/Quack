@@ -31,6 +31,7 @@ type revisionPreview struct {
 	cancel  context.CancelFunc
 	result  <-chan revisionResult
 	due     time.Time
+	labelAt time.Time
 	restore bool
 	problem string
 }
@@ -132,7 +133,7 @@ func (a *app) previewRevision(c historyCommit, restore bool) {
 	a.endComparison()
 	a.changes.stop()
 	a.changes = diffTracker{}
-	p := &revisionPreview{commit: c, draft: d, row: d.row, restore: restore, returnTo: prior,
+	p := &revisionPreview{commit: c, draft: d, row: d.row, restore: restore, returnTo: prior, labelAt: gitProgressDeadline(),
 		split: !a.prefs.GitGutter, leftPath: c.file.path, rightPath: name, leftTitle: c.id[:7] + " · Read-only", rightTitle: "Current draft"}
 	if d.src.ready == nil {
 		p.caret = d.root.prefix(d.main().Head).lines
@@ -190,6 +191,11 @@ func revisionDocument(data []byte) (*document, error) {
 }
 
 func (p *revisionPreview) start(root string) {
+	// Recomparisons start after the typing debounce. Initial loads already
+	// have a deadline that includes waiting for the draft's line index.
+	if p.old != nil {
+		p.labelAt = gitProgressDeadline()
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	ch := make(chan revisionResult, 1)
 	p.cancel, p.result, p.due = cancel, ch, time.Time{}
@@ -308,7 +314,7 @@ func (a *app) confirmRevision(accept bool) {
 		d.set(point(0))
 		a.editDone()
 	}
-	a.saveTab(t)
+	a.saveForGit(t, nil)
 }
 
 func (a *app) restoreRevisionChange(p *revisionPreview, h *gitHunk) {

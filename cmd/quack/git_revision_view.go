@@ -28,7 +28,10 @@ func (a *app) drawRevisionBar(p *revisionPreview) {
 	message := strconv.Itoa(len(p.hunks)) + " changes"
 	switch {
 	case p.busy():
-		message = "Comparing…"
+		message = ""
+		if p.due.IsZero() && p.labelAt.IsZero() {
+			message = "Comparing…"
+		}
 	case p.problem != "":
 		message = p.problem
 	case len(p.hunks) == 0:

@@ -18,6 +18,7 @@ type saveItem struct {
 	indexing bool
 }
 type saveBatch struct {
+	labelAt    time.Time
 	pull       *pullPlan
 	items      []saveItem
 	pending    map[*tab]saveItem

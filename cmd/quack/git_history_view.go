@@ -321,8 +321,10 @@ func (a *app) drawHistory(s scrollList) {
 		label = strconv.Itoa(h.total) + " COMMITS"
 	}
 	if h.graph != nil {
-		if h.loading {
+		if h.loading && h.labelAt.IsZero() {
 			label = "SEARCHING…"
+		} else if h.loading && len(h.rows) == 0 {
+			label = "MATCHES"
 		} else if len(h.rows) == 1 && h.next == nil {
 			label = "1 MATCH"
 		} else {
@@ -351,7 +353,7 @@ func (a *app) drawHistory(s scrollList) {
 	} else if a.sidebarHover() {
 		hover = a.historyAt(a.mx, a.my)
 	}
-	if len(h.rows) == 0 {
+	if len(h.rows) == 0 && (!h.loading || h.labelAt.IsZero()) {
 		label := "No commits yet"
 		if h.graph != nil {
 			label = "No matching commits"

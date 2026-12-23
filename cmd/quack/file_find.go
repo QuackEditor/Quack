@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Keep the raw hex string in the input and the actual bytes in the search
@@ -88,6 +89,7 @@ func (a *app) recallFind(older bool) {
 // changes to the document, selection and UI stay on the event thread.
 type fileScan struct {
 	sidebar bool
+	labelAt time.Time
 	cancel  context.CancelFunc
 	done    chan func()
 	doc     *document

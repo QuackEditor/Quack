@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 )
 
 // Keep full object IDs through the picker, save and confirmation steps.
@@ -192,7 +191,6 @@ func (a *app) pickBranch() {
 		}, nil
 	})
 	if started {
-		a.syncUI.labelAt = time.Now().Add(100 * time.Millisecond)
 		a.showPicker(p)
 	}
 }
@@ -229,7 +227,7 @@ func (a *app) confirmCheckout(id dialogPart) {
 	save := a.dialog == "switch"
 	a.checkout, a.dialog, a.focus = nil, "", "tree"
 	if save {
-		if id == closeSave && a.saveTab(nil) {
+		if id == closeSave && a.saveForGit(nil, nil) {
 			a.saving.checkout = r
 		}
 		return

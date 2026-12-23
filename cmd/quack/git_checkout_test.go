@@ -40,6 +40,7 @@ func TestBranchPickerLoadingDelay(t *testing.T) {
 		}
 		a.paint = false
 		a.pollSync(at.Add(-time.Millisecond))
+		a.pollGitProgress(at.Add(-time.Millisecond))
 		if a.paint || u.visibleLabel() != "" || a.emptyPickerMessage() != "" {
 			t.Fatal("showed progress before 100 ms")
 		}
@@ -48,6 +49,7 @@ func TestBranchPickerLoadingDelay(t *testing.T) {
 		}
 		if slow {
 			a.pollSync(at)
+			a.pollGitProgress(at)
 			if !a.paint || u.visibleLabel() != "Reading branches" || a.emptyPickerMessage() != "Reading branches…" {
 				t.Fatal("missing progress at 100 ms")
 			}
@@ -55,6 +57,7 @@ func TestBranchPickerLoadingDelay(t *testing.T) {
 		}
 		u.busy <- done
 		a.pollSync(at.Add(time.Millisecond))
+		a.pollGitProgress(at.Add(time.Millisecond))
 		if !a.paint || !u.labelAt.IsZero() || u.visibleLabel() != "" || a.emptyPickerMessage() != "No matching branches" {
 			t.Fatal("completed lookup did not show the filtered result")
 		}

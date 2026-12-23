@@ -112,7 +112,7 @@ func (a *app) restoreChange(staged bool) {
 	if staged {
 		ref = ":./" + filepath.ToSlash(name)
 	}
-	a.asyncScan(func(ctx context.Context) func() {
+	a.gitScan(func(ctx context.Context) func() {
 		failed := func(err error) func() { return func() { a.git.requested = true; a.message(err.Error()) } }
 		check := func() (string, error) {
 			info, err := os.Stat(filepath.Join(root, name))

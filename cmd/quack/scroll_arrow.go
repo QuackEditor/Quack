@@ -131,7 +131,7 @@ func (a *app) animateArrow(now time.Time) {
 
 func (a *app) inputTimeout(ms int, now time.Time) int {
 	ms = a.blink.timeout(ms, now)
-	if due := a.syncUI.labelAt; !due.IsZero() {
+	if due := a.nextGitProgress; !due.IsZero() {
 		ms = clamp(int((due.Sub(now)+time.Millisecond-1)/time.Millisecond), 0, ms)
 	}
 	if m := &a.arrow; m.pos != nil {

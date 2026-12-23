@@ -42,7 +42,7 @@ func (a *app) stashMenu(p pullPlan) {
 				return
 			}
 			if save && len(affected) > 0 {
-				if a.saveSelected(nil, func(t *tab) bool { return p.draftAffected(a, t) }) {
+				if a.saveForGit(nil, func(t *tab) bool { return p.draftAffected(a, t) }) {
 					a.saving.pull = &p
 				}
 				return

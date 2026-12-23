@@ -88,6 +88,8 @@ type app struct {
 	review                     *gitReview
 	commit                     commitField
 	gitJob                     chan gitResult
+	checkoutLabelAt            time.Time
+	nextGitProgress            time.Time
 	gitCancel                  context.CancelFunc
 	gitCancelAt                time.Time
 	pendingStage               *stageRequest
@@ -930,6 +932,7 @@ func (a *app) tick() {
 	a.pollAvatars()
 	a.pollReview()
 	a.pollDiff(now)
+	a.pollGitProgress(now)
 	a.animateScroll(now)
 	if a.goTypes.pending != nil {
 		a.pollGoTypes()

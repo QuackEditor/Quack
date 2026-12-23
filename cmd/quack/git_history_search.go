@@ -81,13 +81,14 @@ func (a *app) updateHistoryQuery() {
 	ctx, cancel := context.WithCancel(context.Background())
 	ch := make(chan historyBatch)
 	next := make(chan struct{}, 1)
+	start := time.Now().Add(100 * time.Millisecond) // debounce typing before the search
 	a.history = &gitHistory{graph: h, source: h.source, query: field, base: h.base, branch: h.branch, head: h.head,
-		selected: -1, total: -1, cancel: cancel, loading: true, result: ch, next: next}
+		selected: -1, total: -1, cancel: cancel, loading: true, labelAt: start.Add(gitProgressDelay), result: ch, next: next}
 	go func(root string) {
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(100 * time.Millisecond):
+		case <-time.After(time.Until(start)):
 		}
 		last, err := streamHistory(ctx, root, h.head, next, ch, nil, h.source, query)
 		last.err, last.done = err, true

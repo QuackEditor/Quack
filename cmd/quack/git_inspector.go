@@ -28,6 +28,7 @@ type commitInspector struct {
 	selected           int
 	row                position
 	note               string
+	labelAt            time.Time
 	cancel, cancelFile context.CancelFunc
 	loading            <-chan inspectionResult
 	preview            <-chan reviewData
@@ -128,7 +129,7 @@ func (a *app) beginInspection(path string, line int, load func(context.Context, 
 	a.keys.resetFocus()
 	ctx, cancel := context.WithCancel(context.Background())
 	ch := make(chan inspectionResult, 1)
-	h.inspect = &commitInspector{loading: ch, cancel: cancel, selected: -1, note: "Loading changes…", path: path, line: line}
+	h.inspect = &commitInspector{loading: ch, cancel: cancel, selected: -1, note: "Loading changes…", labelAt: gitProgressDeadline(), path: path, line: line}
 	a.focus, a.paint = "tree", true
 	go func(root string) {
 		defer cancel()
@@ -234,6 +235,7 @@ func (a *app) inspectFile(v *commitInspector, i int) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	ch := make(chan reviewData, 1)
 	v.selected, v.preview, v.cancelFile, v.note = i, ch, cancel, "Loading diff…"
+	v.labelAt = gitProgressDeadline()
 	name := v.paths[i]
 	f, left, right := v.files[name], v.left, v.right
 	a.revealRow(a.sidebarList(), v.fileRow(i), 0)
@@ -345,6 +347,9 @@ func (a *app) drawInspector(v *commitInspector, s scrollList) {
 	a.fill(0, s.header, a.Width-1, s.inset, a.top)
 	right := a.Width - 12
 	a.note(10, s.header+16, "‹ Back", a.blue)
+	if v.loading != nil {
+		return
+	}
 	if v.comparison != nil && v.comparison.branches() {
 		title := a.fitName(&a.small, v.comparison.mode()+" ▾", right-76)
 		a.note(right-a.width(&a.small, title), s.header+16, title, a.blue)

@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 type historyRef struct {
@@ -124,6 +125,7 @@ type gitHistory struct {
 	next                     chan struct{}
 	result                   chan historyBatch
 	loading, refresh         bool
+	labelAt                  time.Time
 	err                      error
 }
 
@@ -331,7 +333,7 @@ func (a *app) loadHistory(file string) {
 	count := make(chan int, 1)
 	h := &gitHistory{
 		query: &input{}, source: &historySource{ready: make(chan struct{})}, file: file, head: a.git.head, branch: a.git.branch, selected: -1, restore: restore,
-		total: -1, count: count,
+		total: -1, count: count, labelAt: gitProgressDeadline(),
 		cancel: cancel, loading: true, next: make(chan struct{}, 1), result: make(chan historyBatch),
 	}
 	a.history = h
@@ -419,6 +421,7 @@ func (a *app) pollHistory() {
 		s := a.sidebarList()
 		if s.index(s.top()+s.height)+24 >= len(h.rows) {
 			h.loading = true
+			h.labelAt = gitProgressDeadline()
 			h.next <- struct{}{}
 		}
 	}

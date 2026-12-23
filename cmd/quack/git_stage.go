@@ -416,6 +416,9 @@ func (a *app) runGitJob(message string, commit bool, work func(context.Context, 
 	a.gitJob = done
 	a.paint = true
 	checkout := a.checkout != nil
+	if checkout {
+		a.checkoutLabelAt = gitProgressDeadline()
+	}
 	ctx, cancel := context.WithCancel(context.WithValue(context.Background(), gitJobKey{}, true))
 	a.gitCancel, a.gitCancelAt = cancel, time.Now().Add(gitCancelDelay)
 	go func(root string) {
@@ -534,7 +537,7 @@ func (a *app) confirmStage(save bool) {
 		a.message(errChangeMoved.Error())
 		return
 	}
-	if a.saveTab(r.tab) {
+	if a.saveForGit(r.tab, nil) {
 		a.saving.stage = r
 	}
 }

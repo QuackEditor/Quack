@@ -428,3 +428,17 @@ func TestSSHSearchLongPath(t *testing.T) {
 		t.Fatalf("%q", got)
 	}
 }
+
+func TestSSHEndlessReply(t *testing.T) {
+	_, raw := sshFixture(t)
+	patchHelper(t, "import sys\nwhile True: sys.stdout.buffer.write(b'x' * 65536)\n")
+	r, err := parseSSH(raw)
+	must(t, err)
+	t.Cleanup(r.close)
+	if _, err = r.list(nil); !errors.Is(err, errSSHTooMuch) {
+		t.Fatal(err)
+	}
+	if r.conn != nil {
+		t.Fatal("kept a connection with an unread reply")
+	}
+}

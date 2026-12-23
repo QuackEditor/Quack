@@ -221,13 +221,28 @@ type sshReply struct {
 	Done           bool
 }
 
+var errSSHTooMuch = errors.New("the server sent too much data")
+
+// The file list arrives as a single line. Leave room for about a million rows.
+const sshReplyLimit = 64 << 20
+
 func (c *sshConn) reply() (sshReply, error) {
 	var v sshReply
-	line, err := c.out.ReadBytes('\n')
-	if err == nil {
-		err = json.Unmarshal(line, &v)
+	var line []byte
+	for {
+		part, err := c.out.ReadSlice('\n')
+		if len(line)+len(part) > sshReplyLimit {
+			return v, errSSHTooMuch
+		}
+		line = append(line, part...)
+		if err == nil {
+			err = json.Unmarshal(line, &v)
+			return v, err
+		}
+		if !errors.Is(err, bufio.ErrBufferFull) {
+			return v, err
+		}
 	}
-	return v, err
 }
 
 func (v sshReply) problem() error {
@@ -462,7 +477,7 @@ func (r *sshProject) search(ctx context.Context, query string, emit func(sshRepl
 		line, err := out.ReadSlice('\n')
 		left -= len(line)
 		if errors.Is(err, bufio.ErrBufferFull) || left < 0 {
-			return errors.New("SSH search: the server sent too much data")
+			return fmt.Errorf("SSH search: %w", errSSHTooMuch)
 		}
 		var v sshReply
 		if err == nil {

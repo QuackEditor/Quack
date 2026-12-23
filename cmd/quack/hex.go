@@ -151,9 +151,9 @@ func (a *app) hexView(d *document) {
 		a.note(g.ascii, baseline, "ASCII", color)
 	}
 	if open.w > 0 {
-		width := a.width(&a.ui, "Open")
+		width := a.width(&a.small, "Open")
 		x := open.x + (open.w-width)/2
-		a.text(x, baseline, "Open", a.blue)
+		a.note(x, baseline, "Open", a.blue)
 		if a.drag == "" && open.has(a.mx, a.my) {
 			a.fill(x, baseline+3, width, 1, a.blue)
 		}

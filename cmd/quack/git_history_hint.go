@@ -26,15 +26,18 @@ func (a *app) showCommitHint(index int) {
 	// Use a single selection buffer. Soft wraps, the avatar and the copy
 	// buttons occupy screen space but never introduce clipboard characters.
 	var text strings.Builder
-	add := func(line *hoverLine, value string, color ink) {
+	add := func(line *hoverLine, value string, color ink) int {
+		w := 0
 		at := text.Len()
 		text.WriteString(value)
 		for len(value) > 0 && len(line.cells) < hoverLineLimit*128 {
 			n, width := a.labelUnit(line.face, value)
+			w += width
 			at += n
 			line.cells = append(line.cells, hoverCell{end: at, width: width, color: color})
 			value = value[n:]
 		}
+		return w
 	}
 	message := hoverLine{face: &a.ui, field: &hoverCopyField{value: row.subject}}
 	add(&message, row.subject, a.fg)
@@ -44,7 +47,10 @@ func (a *app) showCommitHint(index int) {
 		author.indent = avatarSize + 5
 		author.avatar = &avatarAuthor{row.author, row.email}
 	}
-	add(&author, authorLabel(row.author, row.email), a.dim)
+	authorW := author.indent + add(&author, authorLabel(row.author, row.email), a.dim)
+	text.WriteByte(' ')
+	stamp := hoverLine{face: &a.small, start: text.Len()}
+	stampW := add(&stamp, localDateTime(row.when), a.muted)
 	text.WriteByte('\n')
 	info := hoverLine{face: &a.small, start: text.Len()}
 	tint := a.laneColor(row.lane)
@@ -68,13 +74,26 @@ func (a *app) showCommitHint(index int) {
 	add(&info, row.id, tint)
 	c.text = text.String()
 
-	lines := []hoverLine{message, author, info}
 	left := a.Width + 5
 	available := a.w - left - 8
 	capacity := clamp((a.h-a.barHeight()-2*hoverPadY-9)/c.step, 1, 12)
-	width := c.wrap(lines, available, 0, true)
+	wrap := func(maxW int) int {
+		// Keep the date together. The space after the email doubles as
+		// its copy button, so showing it never moves the timestamp.
+		const gap = hoverCopyWidth + 8
+		if authorW+gap+stampW+2*hoverPadX <= maxW {
+			author.field.buttonX = left + hoverPadX + authorW + 4
+			combined := author
+			combined.cells = append(combined.cells, hoverCell{end: stamp.start, width: gap, color: a.dim})
+			combined.cells = append(combined.cells, stamp.cells...)
+			return c.wrap([]hoverLine{message, combined, info}, maxW, 0, true)
+		}
+		author.field.buttonX = 0
+		return c.wrap([]hoverLine{message, author, stamp, info}, maxW, 0, true)
+	}
+	width := wrap(available)
 	if len(c.lines) > capacity {
-		width = c.wrap(lines, available-scrollW, 0, true) + scrollW
+		width = wrap(available-scrollW) + scrollW
 	}
 	// All soft wraps of a field share one copy target. The hash may
 	// start below the branch badges or file path.

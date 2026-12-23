@@ -354,6 +354,10 @@ func historyHintApp(c historyCommit, dpi scale) *app {
 	a.buttonHint = c.id // the hover delay has elapsed
 	prepareStatusPainter(a)
 	a.scale, a.ui = dpi, a.small
+	// Localized month names and time markers can include non-ASCII glyphs.
+	for _, r := range localDateTime(c.when) {
+		a.small.glyphs[r] = a.small.glyphs['0']
+	}
 	for r, g := range a.small.glyphs {
 		g.dy = -10
 		a.small.glyphs[r] = g
@@ -383,13 +387,13 @@ func TestHistoryHintInteraction(t *testing.T) {
 	a.mouse(event{kind: evMouse, x: 100, y: y})
 	a.drawButtonHint()
 	h := a.commitHint
-	if h == nil || h.rows != 3 || h.text != "Fix scrolling\nTest Author <Test@example.org>\nmain, other  ·  "+c.id {
+	if h == nil || h.rows != 3 || h.text != "Fix scrolling\nTest Author <Test@example.org> "+localDateTime(c.when)+"\nmain, other  ·  "+c.id {
 		t.Fatal("expected a complete, selectable commit card")
 	}
 	if who := h.lines[1].avatar; who == nil || *who != (avatarAuthor{c.author, c.email}) || h.lines[1].indent <= avatarSize || a.avatars.ctx != nil {
 		t.Fatal("expected the local author avatar beside the text")
 	}
-	if h.lines[0].cells[0].color != a.fg || slices.ContainsFunc(h.lines[1].cells, func(c hoverCell) bool { return c.color != a.dim }) {
+	if h.lines[0].cells[0].color != a.fg || h.lines[1].cells[0].color != a.dim {
 		t.Fatal("the message should stand out above the muted name and email")
 	}
 	info := h.lines[2].cells
@@ -401,9 +405,10 @@ func TestHistoryHintInteraction(t *testing.T) {
 	a.mouse(event{kind: evMouse, x: a.Width + 2, y: y + 18})
 	a.tickCommitHint(time.Now().Add(time.Second))
 	b := h.copyButton()
-	x := b.x + b.w/2
 	for i, want := range []string{c.subject, c.email, c.id} {
 		cy := b.y + i*h.step + h.step/2
+		button, _ := h.hoveredCopyButton(a.hoverList(&h.hoverCard), panel.x+hoverPadX, cy)
+		x := button.x + button.w/2
 		a.mouse(event{kind: evMouse, x: x, y: cy})
 		a.drawButtonHint()
 		if a.commitHint != h || !h.leave.IsZero() || h.panel != panel {
@@ -416,7 +421,7 @@ func TestHistoryHintInteraction(t *testing.T) {
 		a.mouse(event{kind: evUp, x: x, y: cy, button: 1})
 	}
 	left, top := panel.x+hoverPadX, b.y+h.step/2
-	a.mouse(event{kind: evDown, button: 1, x: b.x - 1, y: top + h.step})
+	a.mouse(event{kind: evDown, button: 1, x: h.lines[1].field.buttonX - 1, y: top + h.step})
 	a.mouse(event{kind: evMouse, x: left, y: top})
 	if got := h.text[h.selection.lo():h.selection.hi()]; got != "Fix scrolling\nTest Author <Test@example.org>" {
 		t.Fatal("reverse selection included visual padding or controls", got)
@@ -434,6 +439,49 @@ func TestHistoryHintInteraction(t *testing.T) {
 	a.key(event{key: "Escape"})
 	if a.commitHint != nil || a.history == nil || a.history.inspect != nil {
 		t.Fatal("Escape should only close the card")
+	}
+}
+
+func TestHistoryHintDateTime(t *testing.T) {
+	when := time.Date(2026, time.August, 12, 14, 23, 12, 0, time.Local)
+	c := historyCommit{id: strings.Repeat("a", 40), subject: "Summary", author: "Test", email: "test@example.org", when: when.Unix()}
+	a := historyHintApp(c, 1)
+	a.mouse(event{kind: evMouse, x: 100, y: a.sidebarList().origin() + 10})
+	a.drawButtonHint()
+	h := a.commitHint
+	s := a.hoverList(&h.hoverCard)
+	line := h.lines[1]
+	if h.rows != 3 || line.face != &a.small || line.cells[len(line.cells)-1].color != a.muted {
+		t.Fatal("expected a small, muted timestamp beside the author")
+	}
+	y := s.top() + h.step + h.step/2
+	button, id := h.hoveredCopyButton(s, h.panel.x+hoverPadX, y)
+	if id != 2 || h.copyButtonAt(s, button.x+button.w/2, y) != 2 {
+		t.Fatal("expected the email copy button between the author and date")
+	}
+	x := button.x + button.w + 4
+	if _, id := h.hoveredCopyButton(s, x, y); id != 0 || h.copyButtonAt(s, x, y) != 0 {
+		t.Fatal("the timestamp should have no copy button")
+	}
+	a.mouse(event{kind: evDown, button: 1, x: x, y: y})
+	a.mouse(event{kind: evMouse, x: h.panel.x + h.panel.w - 1, y: y})
+	if got := h.text[h.selection.lo():h.selection.hi()]; got != localDateTime(c.when) || got == localDateTime(c.when+1) {
+		t.Fatal("expected manually selectable local time with seconds", got)
+	}
+	for i, want := range []string{c.subject, c.email, c.id} {
+		if got := h.copyValue(i + 1); got != want {
+			t.Fatalf("field %d copied %q, want %q", i, got, want)
+		}
+	}
+
+	// With less room, keep the date together just below the email.
+	a = historyHintApp(c, 1)
+	a.w = 560
+	a.mouse(event{kind: evMouse, x: 100, y: a.sidebarList().origin() + 10})
+	a.drawButtonHint()
+	h = a.commitHint
+	if h.rows != 4 || h.lines[1].field.buttonX != 0 || h.lines[2].field != nil || h.lines[2].start != strings.Index(h.text, localDateTime(c.when)) {
+		t.Fatal("narrow tooltip should wrap the timestamp independently of the copy targets")
 	}
 }
 
@@ -513,7 +561,7 @@ func TestHistoryHintCopyButtonFollowsHover(t *testing.T) {
 	check(100, a.sidebarList().origin()+10, -1)
 	h := a.commitHint
 	if h.rows != 4 {
-		t.Fatal("expected a two-line subject, author and hash")
+		t.Fatal("expected a two-line subject, author with time, and hash")
 	}
 	b := h.copyButton()
 	s := a.hoverList(&h.hoverCard)
@@ -525,7 +573,12 @@ func TestHistoryHintCopyButtonFollowsHover(t *testing.T) {
 			want = middle
 		}
 		check(h.panel.x+hoverPadX, y, want)
-		check(b.x+b.w/2, y, want)
+		if i == 2 {
+			check(h.lines[i].field.buttonX+b.w/2, y, want)
+			check(b.x+b.w/2, y, -1)
+		} else {
+			check(b.x+b.w/2, y, want)
+		}
 	}
 	for y := b.y; y < b.y+2*h.step; y++ {
 		hit := h.copyButtonAt(s, b.x+b.w/2, y)
@@ -593,12 +646,12 @@ func TestHistoryHintWrapAndScroll(t *testing.T) {
 	}
 	s.moveTo(s.limit())
 	a.drawButtonHint()
-	last := len(h.lines) - 1
-	if who := h.lines[last-2]; who.avatar != nil || who.indent != 0 || h.copyValue(last-1) != "" || who.start != len(c.subject)+1 {
+	hash := len(h.lines) - 1
+	if who := h.lines[hash-2]; who.avatar != nil || who.indent != 0 || h.copyValue(hash-1) != "" || who.start != len(c.subject)+1 {
 		t.Fatal("disabled avatar or missing email left a redundant control")
 	}
 	b := h.copyButton()
-	if id := h.copyButtonAt(s, b.x+1, s.top()+s.height-1); id != last+1 || h.copyValue(id) != c.id || h.lines[last].start != len(h.text)-len(c.id) {
+	if id := h.copyButtonAt(s, b.x+1, s.origin()+hash*h.step+1); id != hash+1 || h.copyValue(id) != c.id || h.lines[hash].start != strings.Index(h.text, c.id) {
 		t.Fatal("copy button should follow the wrapped hash")
 	}
 	a.mouse(event{kind: evMouse, x: a.w - 1, y: a.h - 1})

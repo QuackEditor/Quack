@@ -564,5 +564,9 @@ func (a *app) drawHoverCopy(c *hoverCard, button box, id int) {
 	if !c.copiedUntil.IsZero() && (c.commitID == "" || c.copied == id) {
 		icon, color = iconCheck, a.green
 	}
-	a.iconAt(icon, c.codeRight(a.scale)-a.px(button.w/2), a.drawY(button.y+button.h/2), color)
+	x := c.codeRight(a.scale) - a.px(button.w/2)
+	if button.x != c.copyButton().x {
+		x = a.px(button.x + button.w/2)
+	}
+	a.iconAt(icon, x, a.drawY(button.y+button.h/2), color)
 }

@@ -38,6 +38,7 @@ func (c *hoverCard) copyButton() box {
 type hoverCopyField struct {
 	value      string
 	first, end int
+	buttonX    int // optional inline position, otherwise use the right edge
 }
 
 func (c *hoverCard) copyRow(i int) int {
@@ -56,7 +57,14 @@ func (c *hoverCard) hoveredCopyButton(s scrollList, x, y int) (box, int) {
 		return box{}, 0
 	}
 	b := c.copyButton()
-	if f := c.lines[i].field; f != nil && f.value != "" {
+	f := c.lines[i].field
+	if f != nil && f.buttonX != 0 {
+		b.x = f.buttonX
+		if x >= b.x+b.w && (c.copied != i+1 || c.copiedUntil.IsZero()) {
+			return box{}, 0
+		}
+	}
+	if f != nil && f.value != "" {
 		// Center over the visible part so even a message taller than the
 		// viewport has one reachable button. Stay within the field at edges.
 		top, bottom := s.origin()+f.first*c.step, s.origin()+f.end*c.step
@@ -226,7 +234,7 @@ func (c *hoverCard) wrap(lines []hoverLine, maxW, continuation int, scroll bool)
 				return width
 			}
 			margin := 2 * hoverPadX
-			if len(c.lines) == 0 || scroll {
+			if (len(c.lines) == 0 || scroll) && (line.field == nil || line.field.buttonX == 0) {
 				margin += hoverCopyWidth
 			}
 			n, w, cut, cutWidth := 0, indent, 0, 0

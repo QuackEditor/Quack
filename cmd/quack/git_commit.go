@@ -24,7 +24,11 @@ type commitLayout struct {
 
 func (a *app) commitLayout() commitLayout {
 	f := &a.commit
-	width := max(30, a.Width-62)
+	button := 32
+	if a.Width >= 260 {
+		button = 80
+	}
+	width := max(30, a.Width-button-36)
 	line := max(18, a.fieldLine())
 	if f.lines == nil || f.lastText != f.text || f.width != width || f.font != line {
 		f.lines = f.lines[:0]
@@ -68,7 +72,7 @@ func (a *app) commitLayout() commitLayout {
 	f.top = clamp(f.top, 0, len(f.lines)-visible)
 	f.lastAt, f.lastText, f.width, f.font, f.visible = f.at, f.text, width, line, visible
 	height := visible*line + 26
-	return commitLayout{height, line, visible, row, box{16, bottom - height + 13, width, visible * line}, box{a.Width - 39, bottom - 39, 32, 32}}
+	return commitLayout{height, line, visible, row, box{16, bottom - height + 13, width, visible * line}, box{a.Width - button - 7, bottom - 39, button, 32}}
 }
 
 func (a *app) canCommit() bool {
@@ -107,21 +111,26 @@ func (a *app) drawCommit() {
 	}
 	a.rounded(b, 6, edge)
 	a.rounded(b.inset(1), 5, a.bg)
-	color := a.muted
-	if a.canCommit() {
-		color = a.blue
-		if l.button.has(a.mx, a.my) && !a.popupOpen() {
-			a.rounded(l.button, 6, a.hover)
-		}
-	}
-	icon := iconCheck
+	button := l.button
+	label, icon := "Commit", iconCheck
+	bg, fg := a.pane.mix(a.fg, 16), a.dim
 	if a.canCancelGit() {
-		icon, color = iconClose, a.red
-		if l.button.has(a.mx, a.my) && !a.popupOpen() {
-			a.rounded(l.button, 6, a.hover)
-		}
+		label, icon, bg, fg = "Cancel", iconClose, a.bg.mix(a.red, 35), a.red
+	} else if a.canCommit() {
+		bg, fg = a.blue, a.bg
 	}
-	a.icon(icon, l.button.x+16, l.button.y+16, color)
+	if a.syncUI.snap.Operation != "" && icon == iconCheck {
+		label = "Continue"
+	}
+	if (a.canCommit() || icon == iconClose) && button.has(a.mx, a.my) && !a.popupOpen() {
+		bg = bg.mix(a.fg, 42)
+	}
+	a.rounded(button, 6, bg)
+	if button.w > 32 {
+		a.text(button.x+(button.w-a.width(&a.ui, label))/2, button.y+21, label, fg)
+	} else {
+		a.icon(icon, button.x+16, button.y+16, fg)
+	}
 	a.clip = l.field
 	for i := 0; i < l.visible; i++ {
 		row := i + f.top

@@ -31,7 +31,7 @@ func (a *app) settingsView() {
 	backEnd := back.x + back.w
 	right := a.strip.buttons[settingsButton].x
 	a.strip.drag = box{backEnd, 0, right - backEnd, topBar}
-	col := a.dim
+	col := a.fg
 	if a.settingsHit(a.mx, a.my) == backToEditor {
 		col = a.blue
 		if s.pressed == backToEditor {
@@ -49,26 +49,30 @@ func (a *app) settingsView() {
 	if w < 540 {
 		columns = 1
 	}
-	toggles := []struct {
+	type option struct {
 		id    setting
 		label string
 		on    bool
-	}{
+	}
+	editor := []option{
 		{showNumbers, "Line numbers", a.prefs.LineNumbers},
 		{showCurrent, "Highlight current line", a.prefs.HighlightLine},
 		{fontLigatures, "Code ligatures", a.prefs.FontLigatures},
 		{wordWrapSetting, "Word wrap", a.prefs.WordWrap},
 		{indentGuides, "Indent guides", a.prefs.IndentGuides},
+		{smoothCaretBlink, "Smooth caret blinking", a.prefs.SmoothCaretBlink},
+	}
+	tools := []option{
+		{enableLSP, "Language servers (LSP)", a.prefs.EnableLSP},
+		{semanticHighlighting, "Semantic highlighting", a.prefs.SemanticHighlighting},
+	}
+	scrolling := []option{
 		{bounceEdges, "Overscroll bounce", a.prefs.OverscrollBounce},
 		{scrollPastEnd, "Scroll past last line", a.prefs.ScrollPastEnd},
-		{showMinimap, "Minimap", a.prefs.Minimap},
-		{smoothCaretBlink, "Smooth caret blinking", a.prefs.SmoothCaretBlink},
-		{autoFetchSetting, "Git auto-fetch", a.prefs.AutoFetch},
-		{enableLSP, "Enable LSP", a.prefs.EnableLSP},
-		{semanticHighlighting, "Semantic Highlighting", a.prefs.SemanticHighlighting},
 	}
-	toggleRows := (len(toggles) + columns - 1) / columns
-	s.height = 48 + 344 + 58 + previewH + toggleRows*44 + 96 + 52 + 68
+	const sectionH = 50
+	rows := (len(editor) + len(tools) + len(scrolling) + 4) / columns
+	s.height = 382 + previewH + 3*sectionH + rows*44 + 2*68 + 28
 	if a.cadence.discrete {
 		s.height += 68
 	} else if s.focus >= powerSlider && s.focus <= powerUp {
@@ -139,23 +143,48 @@ func (a *app) settingsView() {
 
 	preview := box{x, y + 324, w, previewH}
 	a.preview(preview)
-	toggle := box{x, preview.y + preview.h + 20, w / columns, 40}
-	for i, item := range toggles {
-		b := toggle
-		b.x += i % columns * b.w
-		b.y += i / columns * 44
-		a.toggleRow(b, item.id, item.label, item.on)
+	nextY := preview.y + preview.h
+	section := func(label string, items []option) {
+		end := a.text(x, nextY+34, label, a.blue)
+		a.fill(end+14, nextY+29, x+w-end-14, 1, a.border)
+		nextY += sectionH
+		for i, item := range items {
+			b := box{x + i%columns*(w/columns), nextY + i/columns*44, w / columns, 40}
+			if item.id == semanticHighlighting && !a.prefs.EnableLSP {
+				a.toggleSwitch(box{b.x, b.y + 10, 36, 20}, item.on, false, false)
+				a.rounded(box{b.x, b.y + 10, 36, 20}, 10, a.pane.opacity(117))
+				a.text(b.x+46, b.y+25, item.label, a.dim)
+			} else {
+				a.toggleRow(b, item.id, item.label, item.on)
+			}
+		}
+		nextY += (len(items) + columns - 1) / columns * 44
 	}
-	widthY := toggle.y + toggleRows*44 + 8
-	a.text(x, widthY+24, "Fetch interval", a.fg)
-	minutes := a.prefs.FetchMinutes
-	a.stepper(box{x + w - 136, widthY, 136, 38}, fetchLess, "", strconv.Itoa(minutes)+" min", minutes > 1, minutes < 120)
-	widthY += 48
-	a.text(x, widthY+24, "Minimap width", a.fg)
+	paired := func(id setting, label string, enabled bool, detail string) box {
+		a.toggleRow(box{x, nextY, w / columns, 40}, id, label, enabled)
+		right := box{x + w - 136, nextY + 1, 136, 38}
+		if columns == 1 {
+			right.y += 44
+		}
+		ink := a.fg
+		if !enabled {
+			ink = a.dim
+		}
+		a.text(max(x+(columns-1)*(w/columns), right.x-16-a.width(&a.ui, detail)), right.y+24, detail, ink)
+		nextY += 88 / columns
+		return right
+	}
+	section("Editor", editor)
 	mw := a.prefs.MinimapWidth
-	a.stepper(box{x + w - 136, widthY, 136, 38}, mapNarrower, "", strconv.Itoa(mw)+" px", mw > minMapWidth, mw < maxMapWidth)
-	row := box{x, widthY + 48, w, 38}
-	a.scrollSlider(row, speedSlider, "Scroll speed", "0 = instant, one line per step    ·    1 = normal    ·    2 = double")
+	width := paired(showMinimap, "Minimap", a.prefs.Minimap, "Minimap width")
+	a.stepper(width, mapNarrower, "", strconv.Itoa(mw)+" px", a.prefs.Minimap && mw > minMapWidth, a.prefs.Minimap && mw < maxMapWidth)
+	section("Project tools", tools)
+	minutes := a.prefs.FetchMinutes
+	fetch := paired(autoFetchSetting, "Git auto-fetch", a.prefs.AutoFetch, "Fetch interval")
+	a.stepper(fetch, fetchLess, "", strconv.Itoa(minutes)+" min", a.prefs.AutoFetch && minutes > 1, a.prefs.AutoFetch && minutes < 120)
+	section("Scrolling", scrolling)
+	row := box{x, nextY, w, 38}
+	a.scrollSlider(row, speedSlider, "Scroll speed", "0 for instant scrolling   ·   1 for normal speed   ·   2 for double speed")
 	row.y += 68
 	a.scrollSlider(row, smoothSlider, "Smooth factor", "Higher values reach the target faster. At 1, scrolling is immediate.")
 	if a.cadence.discrete {
@@ -183,7 +212,7 @@ func (a *app) scrollSlider(b box, id setting, label, hint string) {
 	}
 	c := a.blue
 	a.text(b.x, b.y+24, label, a.fg)
-	a.note(b.x, b.y+56, hint, a.dim)
+	a.note(b.x, b.y+46, a.fitLabel(&a.small, hint, b.w, ellipsisEnd), a.dim)
 	steps := box{b.x + b.w - 136, b.y, 136, b.h}
 	track := box{b.x + 152, b.y, steps.x - b.x - 180, b.h}
 	s.factorTrack = track
@@ -257,7 +286,7 @@ func (a *app) stepper(b box, id setting, label, value string, lower, higher bool
 	a.well(b, 7, a.border, false)
 	for i, icon := range []symbol{iconMinus, iconPlus} {
 		k := box{b.x + i*(b.w-36), b.y, 36, b.h}
-		on := a.control(id+setting(i), k)
+		on := (lower || higher) && a.control(id+setting(i), k)
 		c := a.fg
 		if i == 0 && !lower || i == 1 && !higher {
 			c = a.thumb
@@ -269,7 +298,11 @@ func (a *app) stepper(b box, id setting, label, value string, lower, higher bool
 		}
 		a.icon(icon, k.x+18, b.y+19, c)
 	}
-	a.text(b.x+(b.w-a.width(&a.ui, value))/2, b.y+24, value, a.fg)
+	color := a.fg
+	if !lower && !higher {
+		color = a.dim
+	}
+	a.text(b.x+(b.w-a.width(&a.ui, value))/2, b.y+24, value, color)
 }
 
 func (a *app) toggleRow(b box, id setting, label string, on bool) {
@@ -284,15 +317,15 @@ func (a *app) toggleRow(b box, id setting, label string, on bool) {
 }
 
 func (a *app) toggleSwitch(track box, on, over, pressed bool) {
-	fill, knob := a.thumb, a.fg
+	fill, knob := a.thumb, ink(0xffffff)
 	if on {
-		fill, knob = a.blue, a.bg
+		fill = a.blue.mix(a.top, 45)
 	}
 	if over {
 		a.rounded(track.inset(-2), 12, a.blue.opacity(53))
 	}
 	a.rounded(track, 10, fill)
-	a.light(track, 10, ink(0).opacity(95))
+	a.light(track, 10, ink(0).opacity(48))
 	dot := box{track.x + 2, track.y + 2, 16, 16}
 	if on {
 		dot.x += 16

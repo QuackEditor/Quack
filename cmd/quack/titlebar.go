@@ -350,6 +350,9 @@ func (a *app) drawButtonHint() {
 		w += a.width(&a.small, shortcut) + 22
 	}
 	x := clamp(button.x+button.w/2-w/2, 8, a.w-w-8)
+	if a.history != nil && button == a.status.branch {
+		x = min(a.Width+8, a.w-w-8)
+	}
 	a.panel(box{x, y, w, 30}, 7)
 	a.note(x+10, y+19, label, a.fg)
 	if shortcut != "" {

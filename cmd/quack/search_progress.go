@@ -1,12 +1,17 @@
 package main
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 type resultList struct {
 	results      []result
 	resultSelect int
 	resultRow    position
 	quickResults bool
+	quickQuery   string
+	matchCount   int
 	resultMatch  matcher
 	searchInfo   string
 }
@@ -61,7 +66,9 @@ func (a *app) showCurrentResults() {
 	}
 	a.previousResults = resultList{}
 	a.quickResults = a.quick
-	if !a.quick {
+	if a.quick {
+		a.quickQuery = strings.ToLower(quickPattern(a.search.text))
+	} else {
 		a.resultMatch = a.textMatcher(a.search.text)
 	}
 }

@@ -46,7 +46,7 @@ func newWelcome() *welcomeScreen {
 
 const (
 	recentTitle   = "Recent"
-	recentHeight  = 48
+	recentHeight  = 52
 	visibleRecent = 5
 )
 
@@ -65,7 +65,7 @@ func (a *app) welcomeLayout() welcomeLayout {
 	center := a.w / 2
 	l := welcomeLayout{compact: a.h-bar < 306}
 	if n := len(w.projects); n > 0 {
-		width := min(768, a.w-48)
+		width := min(832, a.w-48)
 		left := (a.w - width) / 2
 		split := left + width*42/100
 		gap := min(50, width/16)
@@ -93,7 +93,7 @@ func (a *app) welcomeLayout() welcomeLayout {
 		l.list.w -= scrollW
 		l.track = box{l.list.x + l.list.w, l.list.y, scrollW, l.list.h}
 	}
-	l.button = box{center - 83, middle + 26, 166, 42}
+	l.button = box{center - 100, middle + 26, 200, 44}
 	if l.compact {
 		l.button.y -= 24
 	}
@@ -245,15 +245,29 @@ func (a *app) drawRecent(l welcomeLayout, hit int) {
 		if active {
 			color = a.blue
 		}
-		cx, cy := row.x+21, row.y+24
+		cx, cy := row.x+21, row.y+recentHeight/2
 		a.icon(icon, cx, cy, color)
 		if item.edited {
 			a.rounded(box{cx + 3, cy - 11, 10, 10}, 5, a.bg)
 			a.icon(iconDot, cx+8, cy-6, a.blue)
 		}
 		x, width := row.x+42, row.w-56
-		a.text(x, row.y+20, a.fitName(&a.ui, item.name, width), a.fg)
-		a.note(x, row.y+37, a.fitName(&a.small, item.root, width), a.dim)
+		title := &a.files
+		if a.prefs.FontSize < 14 || a.prefs.FontSize > 18 {
+			title = &a.ui
+		}
+		a.label(title, x, cy-5, a.fitName(title, item.name, width), a.fg)
+		path := item.root
+		if item.remote {
+			path = strings.TrimPrefix(path, "ssh://")
+			if host, rest, found := strings.Cut(path, "/"); found {
+				prefix := host + "/"
+				if room := width - a.width(&a.ui, prefix); room > 40 {
+					path = prefix + a.fitLabel(&a.ui, rest, room, ellipsisStart)
+				}
+			}
+		}
+		a.text(x, cy+15, a.fitName(&a.ui, path, width), a.dim)
 	}
 	a.full()
 	active := a.drag == "recent" || w.pending == nil && a.dialog == "" && l.track.has(a.mx, a.my)

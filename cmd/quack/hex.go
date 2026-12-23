@@ -17,7 +17,10 @@ func (a *app) hexOpenBox() box {
 	if a.remote != nil {
 		return box{x: a.codeRight()}
 	}
-	const width = 52
+	width := 52
+	if g := a.hexGrid(); a.codeRight()-g.ascii >= 160 {
+		width = 118
+	}
 	return box{a.codeRight() - width, a.barHeight(), width, a.hexHeaderHeight() - 1}
 }
 
@@ -40,7 +43,8 @@ func (a *app) hexGrid() hexGrid {
 		if g.cols > 4 {
 			g.cols /= 2
 		} else if g.digits > 0 {
-			g.digits, g.hex = 0, g.offset
+			// Keep a row selection gutter when the offsets no longer fit.
+			g.digits, g.hex = 0, g.offset+2*g.cw
 		} else if g.cols > 1 {
 			g.cols /= 2
 		} else {
@@ -151,9 +155,13 @@ func (a *app) hexView(d *document) {
 		a.note(g.ascii, baseline, "ASCII", color)
 	}
 	if open.w > 0 {
-		width := a.width(&a.small, "Open")
+		label := "Open"
+		if open.w > 52 {
+			label = "Open externally"
+		}
+		width := a.width(&a.small, label)
 		x := open.x + (open.w-width)/2
-		a.note(x, baseline, "Open", a.blue)
+		a.note(x, baseline, label, a.blue)
 		if a.drag == "" && open.has(a.mx, a.my) {
 			a.fill(x, baseline+3, width, 1, a.blue)
 		}

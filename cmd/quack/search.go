@@ -135,10 +135,10 @@ func nextFileMatch(ctx context.Context, t *tree, q []byte, start int, skip []cur
 }
 
 type result struct {
-	path, preview string
-	pos, length   int
-	group         bool
-	problem       string
+	path, preview     string
+	pos, length, line int
+	group, clipped    bool
+	problem           string
 }
 
 const maxResults = 3000
@@ -291,9 +291,9 @@ func searchProject(ctx context.Context, root, query string, dirty map[string]*tr
 		}
 	}
 	count := 0
-	emit := func(name string, pos, length int, line string) bool {
+	emit := func(name string, pos, length, number int, line string, clipped bool) bool {
 		count++
-		if !send(result{path: name, pos: pos, length: length, preview: line}) {
+		if !send(result{path: name, pos: pos, length: length, line: number, preview: line, clipped: clipped}) {
 			return false
 		}
 		if count >= maxResults {
@@ -303,15 +303,21 @@ func searchProject(ctx context.Context, root, query string, dirty map[string]*tr
 		}
 		return true
 	}
+	localHit := func(name string, pos, length, number int, b []byte, off int) bool {
+		off = min(off, len(b))
+		start := bytes.LastIndexByte(b[:off], '\n') + 1
+		return emit(name, pos, length, number, excerpt(b, off), off-start > excerptBefore && len(bytes.TrimSpace(b[start:off-excerptBefore])) > 0)
+	}
 	m := o.compile(query)
 	searchOne := func(name string, t *tree) {
-		err := m.scan(ctx, t, 0, t.len(), func(i, j int) bool {
+		line := 1
+		err := m.scanWindows(ctx, t, 0, t.len(), &line, func(i, j int) bool {
 			start := max(0, i-excerptBefore-maxEmojiBytes)
 			b := make([]byte, min(excerptWindow, t.len()-start))
 			if readWindow(t, start, b) != nil {
 				return false
 			}
-			return emit(name, i, j-i, excerpt(b, i-start))
+			return localHit(name, i, j-i, line, b, i-start)
 		})
 		if err != nil && ctx.Err() == nil {
 			send(result{problem: name + ": " + err.Error()})
@@ -333,7 +339,7 @@ func searchProject(ctx context.Context, root, query string, dirty map[string]*tr
 			if _, ok := dirty[v.Name]; ok {
 				return true
 			}
-			return emit(v.Name, v.Offset, v.Length, v.Preview)
+			return emit(v.Name, v.Offset, v.Length, v.Line, v.Preview, v.Clipped)
 		}, o)
 		if err != nil && ctx.Err() == nil {
 			send(result{problem: err.Error()})
@@ -347,7 +353,7 @@ func searchProject(ctx context.Context, root, query string, dirty map[string]*tr
 		}
 		folder = filepath.Join(root, o.Folder)
 	}
-	args := []string{"--no-config", "--null", "--line-buffered", "-H", "-b", "-o", "-F", "--max-filesize", "8M"}
+	args := []string{"--no-config", "--null", "--line-buffered", "-H", "-n", "-b", "-o", "-F", "--max-filesize", "8M"}
 	if o.IgnoreCase {
 		args = append(args, "-i")
 	}
@@ -402,7 +408,12 @@ func searchProject(ctx context.Context, root, query string, dirty map[string]*tr
 		if _, ok := dirty[name]; ok {
 			continue
 		}
-		off, matched, ok := strings.Cut(strings.TrimSuffix(line, "\n"), ":")
+		num, rest, _ := strings.Cut(strings.TrimSuffix(line, "\n"), ":")
+		number, err := strconv.Atoi(num)
+		if err != nil {
+			continue
+		}
+		off, matched, ok := strings.Cut(rest, ":")
 		if !ok {
 			continue
 		}
@@ -429,7 +440,7 @@ func searchProject(ctx context.Context, root, query string, dirty map[string]*tr
 			l, _ := f.ReadAt(data[:], int64(skip+a))
 			base, end = a, a+l
 		}
-		if !emit(last, n, len(matched), excerpt(data[a-base:min(a+excerptWindow, end)-base], n-a)) {
+		if !localHit(last, n, len(matched), number, data[a-base:min(a+excerptWindow, end)-base], n-a) {
 			break
 		}
 	}

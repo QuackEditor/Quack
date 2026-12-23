@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"regexp"
+	"strconv"
 	"unicode/utf8"
 )
 
@@ -90,6 +91,12 @@ func (m matcher) scan(ctx context.Context, t *tree, from, to int, hit func(int, 
 	if m.plain() {
 		return scan(ctx, t, []byte(m.query), from, to, func(i int) bool { return hit(i, i+len(m.query)) })
 	}
+	return m.scanWindows(ctx, t, from, to, nil, hit)
+}
+
+// Project searches can read unindexed snapshots. Count newlines in the
+// windows already being scanned, excluding overlap from adjacent windows.
+func (m matcher) scanWindows(ctx context.Context, t *tree, from, to int, line *int, hit func(int, int) bool) error {
 	const block = 128 << 10
 	extra := m.span() + utf8.UTFMax
 	buf := make([]byte, min(t.len(), block+extra+utf8.UTFMax))
@@ -102,10 +109,15 @@ func (m matcher) scan(ctx context.Context, t *tree, from, to int, hit func(int, 
 		if err := readWindow(t, left, b); err != nil {
 			return err
 		}
+		counted := at - left
 		for at < end {
 			lo, hi := m.next(b, at-left)
 			if lo < 0 || left+lo >= end || left+hi > to {
 				break
+			}
+			if line != nil {
+				*line += bytes.Count(b[counted:lo], []byte{'\n'})
+				counted = lo
 			}
 			if !hit(left+lo, left+hi) {
 				return nil
@@ -113,6 +125,9 @@ func (m matcher) scan(ctx context.Context, t *tree, from, to int, hit func(int, 
 			at = left + hi
 		}
 		at = max(at, end)
+		if line != nil {
+			*line += bytes.Count(b[counted:at-left], []byte{'\n'})
+		}
 	}
 	return nil
 }
@@ -183,6 +198,7 @@ func (a *app) drawSearchOptions() {
 	y := a.contentBottom() - a.searchOptionHeight()
 	a.clip = box{0, y, a.Width - 1, 29}
 	a.fill(0, y, a.Width-1, 29, a.top)
+	a.fill(0, y, a.Width-1, 1, a.border)
 	for i, s := range []string{"Case", "Word"} {
 		c := a.dim
 		if i == 0 && !a.options.IgnoreCase || i == 1 && a.options.WholeWord {
@@ -193,6 +209,19 @@ func (a *app) drawSearchOptions() {
 	}
 	if folder := a.options.Folder; folder != "" {
 		a.note(120, y+19, a.fitName(&a.small, folder, max(0, a.Width-125)), a.fg)
+	} else if view := a.sidebarResults(); view != nil && !view.quickResults && !a.searchBusy() {
+		total := matchLabel(view.matchCount)
+		x := a.Width - 12 - a.width(&a.small, total)
+		if x > 120 {
+			a.note(x, y+19, total, a.dim)
+		}
 	}
 	a.full()
+}
+
+func matchLabel(n int) string {
+	if n == 1 {
+		return "1 match"
+	}
+	return strconv.Itoa(n) + " matches"
 }

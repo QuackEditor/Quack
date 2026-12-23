@@ -66,7 +66,7 @@ func (a *app) releaseLink(x, y int) {
 			a.openAttribution(link.blame)
 		}
 	case link.history.commit != nil:
-		if i := a.historyAt(x, y); i >= 0 && link.history == a.historyTarget(i, x) {
+		if i := a.historyAt(x, y); i >= 0 && link.history == a.historyHitAt(i, x, y) {
 			a.chooseHistory(i, link.history.ref, link.history.hash)
 		}
 	case link.clear:
@@ -672,9 +672,9 @@ func (a *app) mouse(e event) {
 		}
 		if a.history != nil {
 			if e.button == 1 && a.historyAt(x, y) >= 0 {
-				a.link.history = a.historyTarget(i, x)
+				a.link.history = a.historyHitAt(i, x, y)
 			} else if e.button == 3 && a.historyAt(x, y) >= 0 {
-				a.historyMenu(e, i, a.historyTarget(i, x))
+				a.historyMenu(e, i, a.historyHitAt(i, x, y))
 			}
 			return
 		}

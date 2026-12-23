@@ -201,6 +201,7 @@ type sshRequest struct {
 	Query    string   `json:",omitempty"`
 }
 type sshReply struct {
+	Clipped bool
 	Files   map[string]sshReply
 	Error   string
 	Missing bool
@@ -213,10 +214,10 @@ type sshReply struct {
 		Dir   bool
 		Depth int
 	}
-	Name           string
-	Offset, Length int
-	Preview        string
-	Done           bool
+	Name                 string
+	Offset, Length, Line int
+	Preview              string
+	Done                 bool
 }
 
 func (c *sshConn) reply() (sshReply, error) {

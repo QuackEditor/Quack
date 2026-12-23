@@ -135,6 +135,15 @@ type historyHit struct {
 	hash, more bool
 }
 
+// Only the metadata line contains branch and hash targets.
+func (a *app) historyHitAt(i, x, y int) historyHit {
+	s := a.sidebarList()
+	if abs(y-(s.origin()+i*s.stride+s.stride/2+18)) > 9 {
+		return historyHit{commit: &a.history.rows[i], ref: -1}
+	}
+	return a.historyTarget(i, x)
+}
+
 func (a *app) historyTarget(i, x int) historyHit {
 	c := &a.history.rows[i]
 	l := a.historyLayout(c)
@@ -277,7 +286,7 @@ func (a *app) drawHistory(s scrollList) {
 	}
 	h := a.history
 	s.bound()
-	a.fill(0, s.header, a.Width-1, s.inset, a.top)
+	a.fill(0, s.header, a.Width-1, s.inset, a.pane.mix(a.fg, 13))
 	right := a.Width - 10
 	title := "HEAD → " + h.branch
 	if strings.HasPrefix(h.branch, "HEAD ") {
@@ -289,32 +298,32 @@ func (a *app) drawHistory(s scrollList) {
 	if h.base != nil {
 		title = "Base · " + h.base.label()
 	}
-	label := "COMMITS"
+	label := "Commits"
 	if h.total == 1 {
-		label = "1 COMMIT"
+		label = "1 commit"
 	} else if h.total >= 0 {
-		label = strconv.Itoa(h.total) + " COMMITS"
+		label = strconv.Itoa(h.total) + " commits"
 	}
 	if h.graph != nil {
 		if h.loading {
-			label = "SEARCHING…"
+			label = "Searching…"
 		} else if len(h.rows) == 1 && h.next == nil {
-			label = "1 MATCH"
+			label = "1 match"
 		} else {
-			label = strconv.Itoa(len(h.rows)) + " MATCHES"
+			label = strconv.Itoa(len(h.rows)) + " matches"
 			if h.next != nil {
-				label = strconv.Itoa(len(h.rows)) + "+ MATCHES"
+				label = strconv.Itoa(len(h.rows)) + "+ matches"
 			}
 		}
 	}
-	end := a.note(10, s.header+15, label, a.dim)
+	end := a.text(12, s.header+19, label, a.fg)
 	if space := right - end - 10; a.width(&a.small, title) > space {
 		if h.file == "" && h.base == nil {
 			title = strings.TrimPrefix(h.branch, "HEAD ")
 		}
 		title = a.fitName(&a.small, title, space)
 	}
-	a.note(right-a.width(&a.small, title), s.header+15, title, a.fg)
+	a.note(right-a.width(&a.small, title), s.header+18, title, a.dim)
 	a.clip = box{0, s.top(), a.Width - 1, s.height}
 	track := a.sidebarTrack(s)
 	if track.w > 0 {
@@ -367,13 +376,15 @@ func (a *app) drawHistory(s scrollList) {
 		a.note(max(5, historyGraphX-10-a.width(&a.small, age)), mid+4, age, a.dim)
 		l := a.historyLayout(c)
 		tint := a.laneColor(c.lane)
+		a.historySubject(l.hash, mid, c.subject)
+		mid += 18
 		a.note(l.hash, mid+4, c.id[:7], tint)
 		for j, b := range l.labels {
 			if b.w == 0 {
 				break
 			}
 			fill := bg.mix(tint, 35)
-			if c.refs[j].name == h.branch && !c.refs[j].remote || i == hover && a.mx >= b.x && a.mx < b.x+b.w {
+			if c.refs[j].name == h.branch && !c.refs[j].remote || i == hover && a.mx >= b.x && a.mx < b.x+b.w && abs(a.my-mid) <= 9 {
 				fill = bg.mix(tint, 65)
 			}
 			a.rounded(box{b.x, mid - 9, b.w, 18}, 4, fill)
@@ -382,7 +393,9 @@ func (a *app) drawHistory(s scrollList) {
 		if l.more.w > 0 {
 			a.note(l.more.x, mid+4, l.more.text, a.dim)
 		}
-		a.historySubject(l.subject, mid+4, c.subject)
+		if l.subject < a.clip.w-18 {
+			a.note(l.subject, mid+4, a.fitLabel(&a.small, c.author, a.clip.w-l.subject-6, ellipsisEnd), a.dim)
+		}
 	}
 	// Edges span two row backgrounds. Include the preceding center even
 	// when it is offscreen so the curve enters cleanly at the clip edge.
@@ -405,27 +418,23 @@ func (a *app) drawHistory(s scrollList) {
 	}
 }
 
-func (a *app) historySubject(x, y int, subject string) {
-	available := a.clip.w - x - 6
-	dots := a.width(&a.small, "…")
-	if available < dots {
+// Prefer two complete lines over an ellipsis in the middle of the subject.
+func (a *app) historySubject(x, mid int, subject string) {
+	room := a.clip.w - x - 6
+	if room <= 0 {
 		return
 	}
-	cut := 0
-	for i := 0; i < len(subject); {
-		n, w := a.labelUnit(&a.small, subject[i:])
-		available -= w
-		if available < 0 {
-			x = a.note(x, y, subject[:cut], a.fg)
-			a.note(x, y, "…", a.dim)
-			return
-		}
-		i += n
-		if available >= dots {
-			cut = i
-		}
+	first, rest := a.commitLine(subject, room, &a.ui)
+	if rest == "" {
+		a.text(x, mid-4, first, a.fg)
+		return
 	}
-	a.note(x, y, subject, a.fg)
+	a.text(x, mid-13, first, a.fg)
+	second, tail := a.commitLine(rest, room, &a.ui)
+	if tail != "" {
+		second = a.fitLabel(&a.ui, second+"…", room, ellipsisEnd)
+	}
+	a.text(x, mid+4, second, a.fg)
 }
 
 func (a *app) historyHint(c *historyCommit) {

@@ -17,6 +17,7 @@ type findState struct {
 	history, byteHistory []string
 	index                int
 	pending              string
+	summary              findSummary
 }
 
 func (a *app) findQuery() string {
@@ -304,4 +305,72 @@ func (a *app) replaceMatches(query string) {
 			a.notify(iconCheck, strconv.Itoa(len(ops))+" replacements")
 		}
 	})
+}
+
+// Cache the bounded count across repaints. Larger searches stay on the
+// existing cancellable worker path, without a second full-file scan.
+type findScope struct {
+	doc       *document
+	version   uint64
+	selection cursor
+	scoped    bool
+	matcher   matcher
+}
+type findSummary struct {
+	findScope
+	label  string
+	target cursor
+}
+
+func (a *app) matchSummary() findSummary {
+	d, q := a.doc(), a.findQuery()
+	if d == nil || q == "" || d.binary() {
+		return findSummary{}
+	}
+	c := d.main()
+	lo, hi := 0, d.root.len()
+	if a.finder.selection {
+		lo, hi = c.lo(), c.hi()
+	}
+	if hi-lo > 1<<20 {
+		return findSummary{}
+	}
+	scope := findScope{doc: d, version: d.version, selection: c, scoped: a.finder.selection, matcher: a.textMatcher(q)}
+	if prev := a.finder.summary; scope == prev.findScope {
+		return prev
+	}
+	result := findSummary{findScope: scope}
+	total, current, next := 0, 0, 0
+	err := result.matcher.scan(context.Background(), d.root, lo, hi, func(i, j int) bool {
+		total++
+		if total == 1 {
+			result.target = cursor{i, j}
+		}
+		if next == 0 && i >= c.hi() {
+			result.target = cursor{i, j}
+			next = total
+		}
+		if !result.scoped && c.lo() == i && c.hi() == j {
+			current = total
+		}
+		return total <= 10000
+	})
+	switch {
+	case err != nil:
+		result.label, result.target = "", cursor{}
+	case total > 10000:
+		result.label, result.target = "10,000+ matches", cursor{}
+	case current > 0:
+		result.target = cursor{c.lo(), c.hi()}
+		result.label = strconv.Itoa(current) + " of " + strconv.Itoa(total)
+	case !result.scoped && total > 1:
+		result.label = "Next " + strconv.Itoa(max(1, next)) + " of " + strconv.Itoa(total)
+	default:
+		result.label = matchLabel(total)
+	}
+	if result.scoped {
+		result.target = cursor{}
+	}
+	a.finder.summary = result
+	return result
 }

@@ -710,6 +710,7 @@ func (a *app) drain() {
 			if a.resultSelect < 0 {
 				a.resultSelect = len(a.results)
 			}
+			a.matchCount++
 			a.results = append(a.results, v)
 		default:
 			return

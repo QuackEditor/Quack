@@ -276,10 +276,10 @@ def search(q):
                     if f.peek(3).startswith(b"\xef\xbb\xbf"):
                         f.read(3)
                     offset = 0
-                    for line in f:
+                    for number, line in enumerate(f, 1):
                         for i, size in matches(line):
                             start = max(0, i - 18)
-                            send(Name=name, Offset=offset + i, Length=size,
+                            send(Name=name, Offset=offset + i, Length=size, Line=number, Clipped=bool(line[max(0, start-64):start].strip()),
                                  Preview=line[start:start+180].strip().decode("utf8", "replace"))
                         offset += len(line)
             except (FileNotFoundError, PermissionError):

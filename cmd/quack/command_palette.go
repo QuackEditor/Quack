@@ -355,6 +355,7 @@ func (a *app) drawCommands() {
 	}
 	b := l.panel
 	a.full()
+	a.fill(0, 0, a.w, a.h, ink(0).opacity(86))
 	a.panel(b, 12)
 	mid := l.field.y + l.field.h/2
 	a.well(box{b.x + 10, b.y + 9, b.w - 20, l.field.h + 2}, 7, a.blue, true)
@@ -373,7 +374,7 @@ func (a *app) drawCommands() {
 	if n > 0 {
 		count = strconv.Itoa(p.selected+1) + " / " + count
 	}
-	a.note(b.x+b.w-18-a.width(&a.small, count), mid+4, count, a.dim)
+	a.keycap(b.x+b.w-18, mid, count, a.dim)
 	a.divider(b.x+12, l.list.y-7, b.w-24)
 	if n == 0 {
 		message := "No matching commands"
@@ -405,11 +406,22 @@ func (a *app) drawCommands() {
 			x += 28
 			width -= 28
 		}
+		if p.choiceIcons != nil && c.name == a.prefs.KeyboardMode {
+			a.icon(iconCheck, r.x+r.w-20, r.y+r.h/2, a.blue)
+			width -= 24
+		}
 		if key := profileShortcut(p.profile, c.shortcut()); key != "" {
-			w := a.keycap(r.x+r.w-10, r.y+16, key, keyColor)
+			w := a.keycap(r.x+r.w-10, r.y+r.h/2, key, keyColor)
 			width -= w + 10
 		}
-		a.text(x, r.y+21, a.fitName(&a.ui, c.name, width), a.fg)
+		label := c.name
+		switch c.id {
+		case openNewWindow:
+			label = "New Window"
+		case switchProject:
+			label = "Switch Project"
+		}
+		a.text(x, r.y+r.h/2+5, a.fitName(&a.ui, label, width), a.fg)
 	}
 	a.shiftY = scrollShift{}
 	a.full()

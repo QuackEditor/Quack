@@ -238,6 +238,12 @@ func (p *pond) scene(a *app, l welcomeLayout) ink {
 	}
 	limit := float64(x - 7)
 	if l.list.w > 0 {
+		for i := range leaf {
+			leaf[i] = leaf[i].mix(a.bg, 66)
+		}
+		for i := range bloom {
+			bloom[i] = bloom[i].mix(a.bg, 54)
+		}
 		air = min(air, float64(l.divider.y))
 		right = min(right, float64(a.h-l.list.y-l.list.h-3))
 		limit = min(limit, float64(l.divider.x-x-9))

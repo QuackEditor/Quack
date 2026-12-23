@@ -186,7 +186,7 @@ func TestSearchKeepsSidebarUntilFirstHit(t *testing.T) {
 		if view == nil || view.resultRow != 1 || view.results[0].path != "a.go" || len(a.results) != 0 {
 			t.Fatal("lost preview or exposed stale results")
 		}
-		if view.quickResults != quick || !quick && view.resultMatch.query != "a" {
+		if view.quickResults != quick || quick && view.quickQuery != "a" || !quick && view.resultMatch.query != "a" {
 			t.Fatal("changed the previous results' formatting")
 		}
 		press(a, "Return", 0)
@@ -320,5 +320,24 @@ func TestCancelSidebarSymbolScan(t *testing.T) {
 	a.clearSearch()
 	if ctx.Err() == nil || a.scanning != nil || a.searchBusy() {
 		t.Fatal("symbol scan still running")
+	}
+}
+
+func TestSearchExcerptKeepsMatchInNarrowSidebar(t *testing.T) {
+	p := painter{palette: &themes[0], scale: 1, clip: box{w: 200, h: 24}}
+	p.ui.glyphs = make(map[rune]glyph)
+	for _, r := range "beforeHITafter…" {
+		p.ui.glyphs[r] = glyph{at: box{x: int(r), w: 8, h: 10}, advance: 8}
+	}
+	for columns, want := range map[int]string{3: "HIT", 7: "…eHITa…", 14: "beforeHITafter"} {
+		p.list = nil
+		p.drawExcerpt(matcher{query: "HIT"}, "beforeHITafter", 0, 8, columns*8)
+		var got []rune
+		for _, q := range p.list {
+			got = append(got, rune(q.u))
+		}
+		if string(got) != want {
+			t.Errorf("%d columns: got %q, want %q", columns, string(got), want)
+		}
 	}
 }

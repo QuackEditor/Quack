@@ -15,7 +15,12 @@ func (a *app) mapWidth() int {
 	} else {
 		need = minText + a.gutter()
 	}
-	w := min(a.prefs.MinimapWidth, a.w-a.Width-need)
+	// Collapse toward the minimum before squeezing a narrow code pane.
+	available := a.w - a.Width
+	if a.revision != nil && a.revision.split {
+		available /= 2
+	}
+	w := min(a.prefs.MinimapWidth, a.w-a.Width-need, max(minMapWidth, available-496))
 	if w < minMapWidth {
 		return 0
 	}

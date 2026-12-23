@@ -172,7 +172,7 @@ func (a *app) drawStatus() {
 	}
 	// Keep the language and keyboard together. Server transitions only
 	// change the label's color, never the positions of adjacent controls.
-	if d != nil && !d.binary() {
+	if d != nil && !d.binary() && a.inspection() == nil && a.review == nil {
 		_, language := d.languageFor(a.activeName())
 		w := a.width(&a.small, language) + 20
 		right -= w

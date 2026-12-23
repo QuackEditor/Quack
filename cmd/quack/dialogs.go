@@ -232,6 +232,7 @@ func (a *app) dialogAction(id dialogPart) {
 				a.lastFind, a.lastHex = a.findQuery(), a.finder.hex
 			}
 			a.finder.selection, a.finder.hex = false, false
+			a.finder.summary = findSummary{}
 		}
 		a.dialog, a.focus = "", "code"
 	case jumpLine:
@@ -294,7 +295,7 @@ func (a *app) dialogButton(id dialogPart, b box, label string) {
 	switch id {
 	case caseOption, wordOption:
 		if id == caseOption && !a.options.IgnoreCase || id == wordOption && a.options.WholeWord {
-			bg, fg = a.blue, a.bg
+			bg, fg = a.active, a.blue
 		}
 	case closeSave, jumpLine, replaceOne, connectRemote:
 		bg, fg = a.blue, a.bg
@@ -311,10 +312,13 @@ func (a *app) dialogButton(id dialogPart, b box, label string) {
 		a.focusRing(b, 6)
 	}
 	if disabled {
-		a.well(b, 6, a.border, false)
+		a.rounded(b, 6, a.bg.mix(a.fg, 12))
 		fg = a.muted
 	} else {
 		a.buttonFace(b, 6, bg, over && a.dialogPressed == id)
+		if (id == caseOption || id == wordOption) && fg == a.blue {
+			a.fill(b.x+9, b.y+b.h-3, b.w-18, 2, a.blue)
+		}
 	}
 	a.text(b.x+(b.w-a.width(&a.ui, label))/2, b.y+b.h/2+5, label, fg)
 }
@@ -385,8 +389,13 @@ func (a *app) gotoPanel(l dialogLayout) {
 func (a *app) findPanel(l dialogLayout) {
 	a.panel(l.panel, 10)
 	if l.parts[caseOption].w != 0 {
-		a.dialogButton(caseOption, l.parts[caseOption], "Match Case")
-		a.dialogButton(wordOption, l.parts[wordOption], "Whole Word")
+		a.dialogButton(caseOption, l.parts[caseOption], "Match case")
+		a.dialogButton(wordOption, l.parts[wordOption], "Whole word")
+		label := a.matchSummary().label
+		x := l.panel.x + l.panel.w - 14 - a.width(&a.ui, label)
+		if b := l.parts[wordOption]; x > b.x+b.w+8 {
+			a.text(x, b.y+b.h/2+5, label, a.dim)
+		}
 	}
 	hint := "Find in file"
 	if a.finder.selection {
@@ -419,12 +428,27 @@ func (a *app) findPanel(l dialogLayout) {
 
 // Preserve both ends of a long filename, including its extension.
 func (p *painter) fitName(f *face, name string, width int) string {
+	return p.fitLabel(f, name, width, ellipsisMiddle)
+}
+
+type ellipsisPosition int
+
+const (
+	ellipsisStart ellipsisPosition = iota
+	ellipsisMiddle
+	ellipsisEnd
+)
+
+func (p *painter) fitLabel(f *face, name string, width int, at ellipsisPosition) string {
 	if p.width(f, name) <= width {
 		return name
 	}
 	width -= p.width(f, "…")
+	if width < 0 {
+		return ""
+	}
 	left, right := 0, len(name)
-	front := true
+	front := at != ellipsisStart
 	for left < right {
 		i := left
 		if !front {
@@ -440,14 +464,16 @@ func (p *painter) fitName(f *face, name string, width int) string {
 		} else {
 			right = i
 		}
-		front = !front
+		if at == ellipsisMiddle {
+			front = !front
+		}
 	}
 	return name[:left] + "…" + name[right:]
 }
 
 func (a *app) drawModal(l dialogLayout) {
 	b := l.panel
-	a.fill(0, 0, a.w, a.h, ink(0).opacity(102))
+	a.fill(0, 0, a.w, a.h, ink(0).opacity(135))
 	a.panel(b, 13)
 	if a.dialogTitle.Face == nil {
 		bold := readFont("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf")

@@ -172,7 +172,7 @@ type sidebarPane struct {
 	first int
 }
 
-const gitHeaderHeight = 22
+const gitHeaderHeight = 28
 
 func (a *app) sidebarStride() int {
 	size := a.prefs.FontSize
@@ -194,7 +194,7 @@ func (a *app) sidebarPanes() (sidebarPane, sidebarPane) {
 		s = a.inspectorList(v, s)
 	} else if h := a.history; h != nil {
 		s.pos, s.count = &h.row, len(h.rows)
-		s.stride, s.inset = max(22, a.fieldLine()+1), gitHeaderHeight
+		s.stride, s.inset = max(58, a.fieldLine()+35), gitHeaderHeight
 		s.height -= s.inset
 		if a.historyScroll().limit() > 0 {
 			s.height -= historyTrackHeight

@@ -161,12 +161,12 @@ func (a *app) sidebar() {
 
 func (a *app) drawGitHeader(p sidebarPane, hover bool) {
 	e := a.entries[p.first-1]
-	title, count, color, icon := "UNSTAGED", a.git.workCount, a.gitChanged, iconGitDiff
+	title, count, color, icon := "Unstaged", a.git.workCount, a.gitChanged, iconGitDiff
 	if e.staged {
-		title, count, color, icon = "STAGED", len(a.git.staged), a.gitNew, iconBranch
+		title, count, color, icon = "Staged", len(a.git.staged), a.gitNew, iconCheck
 	}
 	a.clip = box{0, p.header, a.Width - 1, p.inset}
-	bg := a.top
+	bg := a.pane.mix(a.fg, 13)
 	if hover && a.clip.has(a.mx, a.my) {
 		bg = bg.mix(a.fg, 14)
 	}
@@ -178,10 +178,7 @@ func (a *app) drawGitHeader(p sidebarPane, hover bool) {
 		a.fill(0, p.header, 2, p.inset, a.blue)
 	}
 	mid := p.header + p.inset/2
-	if a.gitHeader.Face == nil {
-		a.gitHeader = newFace(a.systemFonts.sans, a.px(11))
-	}
-	font := &a.gitHeader
+	font := &a.ui
 	n := strconv.Itoa(count)
 	x, right := 34, a.Width-30-a.width(font, n)
 	// Give the label and count priority on narrow sidebars.
@@ -190,8 +187,8 @@ func (a *app) drawGitHeader(p sidebarPane, hover bool) {
 	} else {
 		x = 12
 	}
-	end := a.label(font, x, mid+4, title, a.fg)
-	a.label(font, min(end+12, right), mid+4, n, color)
+	a.label(font, x, mid+5, title, a.fg)
+	a.label(font, right, mid+5, n, color)
 	chevron := iconRight
 	if a.expanded(e) {
 		chevron = iconDown
@@ -273,45 +270,28 @@ func (a *app) drawSidebarPane(p sidebarPane) {
 			a.fill(0, y, 2, entryH, a.blue)
 		} else if onRows && a.my >= max(topBar, y) && a.my < min(topBar+s.height, y+entryH) {
 			a.fill(0, y, a.Width, entryH, a.hover)
+		} else if searching && view.results[i].group {
+			a.fill(0, y, a.Width, entryH, a.pane.mix(a.fg, 13))
 		}
 		if searching {
-			v := view.results[i]
-			if view.quickResults && v.preview != "" {
-				a.label(&a.files, 14, baseline, v.preview, a.fg)
-			} else if view.quickResults || v.group {
-				a.fileIcon(12, mid, v.path)
-				color := a.fg
-				if view.quickResults {
-					color, _ = a.treeColors(entry{name: v.path}, a.git.mark(v.path).kind)
-				}
-				end := a.label(&a.files, 36, baseline, filepath.Base(v.path), color)
-				if dir := filepath.Dir(v.path); dir != "." {
-					a.label(&a.files, end+8, baseline, dir, a.muted)
-				}
-			} else {
-				a.fill(19, y, 1, entryH, a.border)
-				s := v.preview
-				idx, after := view.resultMatch.next([]byte(s), 0)
-				if idx < 0 {
-					a.label(&a.files, 36, baseline, s, a.dim)
-				} else {
-					x := a.label(&a.files, 36, baseline, s[:idx], a.dim)
-					x = a.label(&a.files, x, baseline, s[idx:after], a.gold)
-					a.label(&a.files, x, baseline, s[after:], a.dim)
-				}
-			}
+			a.drawSearchResult(view, i, mid)
 		} else {
 			e := a.entries[idx]
 			x := 12 + e.depth*16
 			if p.first > 0 {
 				x -= 16 // The section heading is outside the tree.
 			}
+			ancestor := e.dir && a.gitView == nil && withinEntry(a.activeName(), e.name)
 			if e.dir {
 				icon := iconRight
 				if a.expanded(e) {
 					icon = iconDown
 				}
-				a.icon(icon, x+7, mid, a.dim)
+				tint := a.dim
+				if ancestor {
+					tint = a.blue
+				}
+				a.icon(icon, x+7, mid, tint)
 			} else {
 				a.fileIcon(x, mid, e.name)
 			}
@@ -328,6 +308,9 @@ func (a *app) drawSidebarPane(p sidebarPane) {
 				kind = max(kind, a.git.folders[e.name])
 			}
 			color, marker := a.treeColors(e, kind)
+			if ancestor && kind == gitClean {
+				color = a.blue
+			}
 			clip := a.clip
 			name := filepath.Base(e.name)
 			if kind > gitIgnored {
@@ -340,8 +323,10 @@ func (a *app) drawSidebarPane(p sidebarPane) {
 					a.note(cx-a.width(&a.small, badge)/2, mid+4, badge, marker)
 				}
 				a.clip.w = cx - 11
-				name = a.fitName(&a.files, name, a.clip.w-x-24)
+			} else {
+				a.clip.w -= 6
 			}
+			name = a.fitName(&a.files, name, a.clip.w-x-24)
 			end := a.label(&a.files, x+24, baseline, name, color)
 			if !e.dir && kind == gitDeleted {
 				a.fill(x+24, mid, end-x-24, 1, color)

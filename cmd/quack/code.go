@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -97,13 +98,24 @@ func (a *app) codeView() {
 		duck := a.projectDuckArea()
 		x := duck.x + duck.w/2
 		a.logo(iconProjectDuck, x, duck.y+duck.h/2)
+		y := duck.y + duck.h
+		if a.root != "" && a.h-topBar > 330 {
+			name := a.fitName(&a.heading, filepath.Base(a.root), min(380, a.w-a.Width-40))
+			a.label(&a.heading, x-a.width(&a.heading, name)/2, y+34, name, a.fg)
+			y += 37
+			if a.h-topBar > 410 {
+				path := a.fitName(&a.ui, a.root, min(480, a.w-a.Width-40))
+				a.text(x-a.width(&a.ui, path)/2, y+20, path, a.dim)
+				y += 32
+			}
+		}
 		for i, hint := range [...]struct{ label, key string }{
 			{"Open file", "Ctrl+P"},
 			{"Search project", "Ctrl+Shift+F"},
 			{"Command palette", "Ctrl+Shift+P"},
 		} {
-			baseline := duck.y + duck.h + 36 + i*30
-			a.text(x-120, baseline, hint.label, a.dim)
+			baseline := y + 32 + i*30
+			a.text(x-120, baseline, hint.label, a.fg)
 			a.keycap(x+120, baseline-5, profileShortcut(a.prefs.KeyboardMode, hint.key), a.dim)
 		}
 		return
@@ -170,7 +182,9 @@ func (a *app) plainDrawCodePane(s scrollList, d *document, edge, right int) {
 		q = ""
 	}
 	find := a.findOpen() && active
+	var target cursor
 	if find {
+		target = a.matchSummary().target
 		q = a.field.text
 	}
 	m := a.textMatcher(q)
@@ -296,10 +310,9 @@ func (a *app) plainDrawCodePane(s scrollList, d *document, edge, right int) {
 				width := measure(b[k:after]).cells(size)
 				rtl.spans(selectionSpan{first, first + width}, func(part selectionSpan) {
 					start, w := x+part.left*a.cw, (part.right-part.left)*a.cw
-					a.fill(start, y, w, a.lh, a.match)
-					if find && from+k == d.main().lo() && from+after == d.main().hi() {
-						a.fill(start, y+a.lh-2, w, 2, a.blue)
-					}
+					hit := cursor{from + k, from + after}
+					activeHit := find && (target == hit || hit.lo() == d.main().lo() && hit.hi() == d.main().hi())
+					a.drawMatch(start, y, w, activeHit)
 				})
 				first += width
 				measured, j = after, after
@@ -499,4 +512,21 @@ func (a *app) styledCodeText(b []byte, x, x0, baseline, size int, state syntax, 
 		b = b[n:]
 	}
 	return state
+}
+
+// Keep the syntax legible on the tinted fill, even for muted comments.
+// A solid edge identifies the match without depending on its background.
+func (a *app) drawMatch(x, y, w int, active bool) {
+	if w <= 0 {
+		return
+	}
+	a.fill(x, y, w, a.lh, a.bg.mix(a.match, 64))
+	if active {
+		a.fill(x, y, w, 2, a.blue)
+		a.fill(x, y+a.lh-2, w, 2, a.blue)
+		a.fill(x, y+2, 1, a.lh-4, a.blue)
+		a.fill(x+w-1, y+2, 1, a.lh-4, a.blue)
+	} else {
+		a.fill(x, y+a.lh-2, w, 2, a.gold)
+	}
 }

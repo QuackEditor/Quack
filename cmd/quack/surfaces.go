@@ -161,9 +161,9 @@ func (p *painter) shadow(b box) {
 
 func (p *painter) panel(b box, r int) {
 	p.shadow(b)
-	p.rounded(b, r, p.bg.mix(p.fg, 46))
+	p.rounded(b, r, p.bg.mix(p.fg, 64))
 	p.rounded(b.inset(1), r-1, p.bg.mix(p.fg, 5))
-	p.light(b.inset(1), r-1, ink(0xffffff).mix(p.blue, 120).opacity(35))
+	p.light(b.inset(1), r-1, ink(0xffffff).mix(p.blue, 120).opacity(18))
 }
 
 // A raised face casts a short shadow. Reverse the light when pressed.
@@ -179,7 +179,7 @@ func (p *painter) buttonFace(b box, r int, base ink, pressed bool) {
 	p.rounded(shadow, r, ink(0).opacity(58))
 	p.rounded(b, r, base.mix(0, 52))
 	p.rounded(b.inset(1), r-1, base)
-	p.light(b.inset(1), r-1, ink(0xffffff).opacity(62))
+	p.light(b.inset(1), r-1, ink(0xffffff).opacity(34))
 }
 
 func (p *painter) iconLabel(b box, icon symbol, label string, fg ink) {
@@ -219,7 +219,8 @@ func (p *painter) highlight(b box, r int, accent ink) {
 func (p *painter) menuHighlight(b box, accent ink, keyboard, pressed bool) {
 	switch {
 	case keyboard:
-		p.highlight(b, 6, accent)
+		p.rounded(b, 5, p.active)
+		p.fill(b.x, b.y+4, 2, b.h-8, accent)
 	case pressed:
 		p.rounded(b, 6, p.active)
 	default:
@@ -235,7 +236,7 @@ func (p *painter) badge(x, y, r int, id symbol, accent ink) {
 func (p *painter) keycap(right, mid int, label string, fg ink) int {
 	w := p.width(&p.small, label) + 12
 	b := box{right - w, mid - 10, w, 20}
-	p.rounded(b, 4, p.fg.opacity(15))
+	p.rounded(b, 4, p.fg.opacity(24))
 	p.note(b.x+6, mid+4, label, fg)
 	return w
 }

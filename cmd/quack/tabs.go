@@ -48,7 +48,7 @@ func (a *app) measureTab(title *tabTitle, t *tab, space int) {
 	if kind.badge() != "" {
 		end += tabBadge
 	}
-	w := min(space, clamp(title.width+tabLabel+end, 112, max(220, a.prefs.FontSize*14)))
+	w := min(space, clamp(title.width+tabLabel+end, 112, max(260, a.prefs.FontSize*16)))
 	if title.w == w && title.kind == kind {
 		return
 	}
@@ -235,7 +235,7 @@ func (a *app) drawTab(b tabArea, hover bool) {
 		a.shiftX.physical = a.px(origin) - int(math.Round((float64(origin)-distance)*float64(a.scale)))
 		defer func() { a.shiftX = scroll }()
 	}
-	selected := b.idx == a.Active
+	selected := b.idx == a.Active && a.inspection() == nil && a.review == nil
 	base, tint, text := a.pane, a.fg.opacity(19), a.dim
 	if selected {
 		base, tint, text = a.bg, a.blue.opacity(45), a.fg
@@ -280,12 +280,12 @@ func (a *app) drawTab(b tabArea, hover bool) {
 	if t.Preview && !t.dirty() {
 		font = &a.italic
 	}
-	if title.kind != gitClean {
+	if title.kind != gitClean && a.inspection() == nil && a.review == nil {
 		text = a.gitColor(title.kind)
 	}
 	right := close.x
 	if badge := title.kind.badge(); badge != "" && b.w >= title.inset+tabEnd+tabBadge {
-		a.note(right-tabBadge/2-a.width(&a.small, badge)/2, tabMid+4, badge, text)
+		a.note(right-tabBadge/2-a.width(&a.small, badge)/2, tabMid+4, badge, a.gitColor(title.kind))
 		right -= tabBadge
 	}
 	clip := a.clip
@@ -356,10 +356,10 @@ func (p *painter) tabShape(b box, base, tint ink, selected bool) {
 	layer(0, d.h, base)
 	layer(1, d.h, tint)
 	if selected {
-		layer(2, d.h, p.blue.opacity(100))
+		layer(2, d.h, p.blue.opacity(53))
 		layer(0, p.px(2), p.blue)
 	} else {
-		layer(2, d.h, p.fg.opacity(35))
+		layer(2, d.h, p.fg.opacity(16))
 	}
 }
 

@@ -87,7 +87,7 @@ func (r checkoutRequest) run(ctx context.Context, root string) error {
 
 func (a *app) chooseHistory(i, ref int, hash bool) {
 	h := a.history
-	if h == nil || i < 0 || i >= len(h.rows) || h.refresh {
+	if h == nil || i < 0 || i >= len(h.rows) || h.stale() {
 		return
 	}
 	c := h.rows[i]

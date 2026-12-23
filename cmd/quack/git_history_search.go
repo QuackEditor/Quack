@@ -65,38 +65,50 @@ func (a *app) historyField() *input {
 
 func (a *app) updateHistoryQuery() {
 	h := a.history
-	field := h.query
-	if h.graph != nil {
+	graph := h.root()
+	graph.base = h.base
+	if h != graph {
 		h.cancel()
-		h.graph.base = h.base
-		h = h.graph
-		a.history = h
 	}
+	if p := h.pending; p != nil && p != graph {
+		p.cancel()
+	}
+	h.pending = nil
 	a.stopScroll()
 	a.paint = true
-	query := strings.TrimSpace(field.text)
-	if query == "" {
-		return
+	next := graph
+	if strings.TrimSpace(h.query.text) != "" {
+		next = a.searchHistory(graph)
 	}
+	if !next.loading || len(next.rows) > 0 {
+		a.showHistory(next)
+	} else if next != h {
+		next.labelAt = time.Now().Add(historyHold)
+		h.pending = next
+	}
+}
+
+func (a *app) searchHistory(graph *gitHistory) *gitHistory {
+	query := strings.TrimSpace(graph.query.text)
 	ctx, cancel := context.WithCancel(context.Background())
 	ch := make(chan historyBatch)
 	next := make(chan struct{}, 1)
 	start := time.Now().Add(100 * time.Millisecond) // debounce typing before the search
-	a.history = &gitHistory{graph: h, source: h.source, query: field, base: h.base, branch: h.branch, head: h.head,
-		selected: -1, total: -1, cancel: cancel, loading: true, labelAt: start.Add(gitProgressDelay), result: ch, next: next}
 	go func(root string) {
 		select {
 		case <-ctx.Done():
 			return
 		case <-time.After(time.Until(start)):
 		}
-		last, err := streamHistory(ctx, root, h.head, next, ch, nil, h.source, query)
+		last, err := streamHistory(ctx, root, graph.head, next, ch, nil, graph.source, query)
 		last.err, last.done = err, true
 		select {
 		case ch <- last:
 		case <-ctx.Done():
 		}
 	}(a.root)
+	return &gitHistory{graph: graph, source: graph.source, query: graph.query, base: graph.base, branch: graph.branch, head: graph.head,
+		selected: -1, total: -1, cancel: cancel, loading: true, labelAt: time.Now().Add(historyHold), result: ch, next: next}
 }
 
 func (a *app) historyFieldKey(e event) bool {
@@ -109,7 +121,7 @@ func (a *app) historyFieldKey(e event) bool {
 		f.selectAll()
 		return true
 	}
-	if e.key == "Escape" && (a.focus == "historyQuery" || a.focus == "tree" && a.history.graph != nil) {
+	if e.key == "Escape" && (a.focus == "historyQuery" || a.focus == "tree" && (a.history.graph != nil || a.history.pending != nil)) {
 		f.set("")
 		a.updateHistoryQuery()
 		a.focus = "tree"

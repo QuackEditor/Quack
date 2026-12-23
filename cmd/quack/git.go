@@ -414,8 +414,12 @@ func (a *app) pollGit(now time.Time) {
 						a.rebuild()
 					}
 				}
-				if h := a.history; h != nil && (h.refresh || h.head != status.head || h.branch != status.branch) {
-					if h.file != "" && h.head == status.head && h.branch == status.branch {
+				if h := a.history; h != nil {
+					latest := h.root()
+					moved := latest.head != status.head || latest.branch != status.branch
+					if !h.refresh && !moved {
+						// Already up to date.
+					} else if h.file != "" && !moved {
 						h.refresh = false
 					} else if h.inspect != nil {
 						h.refresh = true // endInspection asks again

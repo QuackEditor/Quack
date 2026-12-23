@@ -227,3 +227,69 @@ func TestReviewRefreshKeepsFocus(t *testing.T) {
 		a.closeReview()
 	}
 }
+
+func TestGitHistoryHoldsRows(t *testing.T) {
+	root, run := gitFixture(t)
+	for _, s := range []string{"apple", "banana", "apple banana"} {
+		run("commit", "--allow-empty", "-qm", s)
+	}
+	a := historyApp(t, root)
+	a.toggleHistory()
+	waitHistory(t, a)
+	graph := a.history
+	press(a, "F", ctrl)
+	a.typed("apple")
+	if a.history != graph || len(a.history.rows) == 0 {
+		t.Fatal("cleared the graph before the results arrived")
+	}
+	a.chooseHistory(0, -1, false)
+	if a.inspection() != nil {
+		t.Fatal("opened a stale row")
+	}
+	waitHistory(t, a)
+	first := a.history
+	if first.graph != graph || len(first.rows) != 2 {
+		t.Fatal(first.rows)
+	}
+
+	// Each keystroke restarts the pause and replaces the waiting search.
+	a.typed("x")
+	waiting := a.history.pending
+	deadline := waiting.labelAt
+	a.typed("y")
+	next := a.history.pending
+	if a.history != first || len(a.history.rows) != 2 || next == waiting || next.labelAt.Before(deadline) {
+		t.Fatal("lost results between keystrokes")
+	}
+	a.pollGitProgress(next.labelAt.Add(-time.Millisecond))
+	if a.history != first {
+		t.Fatal("cleared results too early")
+	}
+	a.pollGitProgress(next.labelAt)
+	if a.history != next || len(a.history.rows) != 0 || a.history.pending != nil {
+		t.Fatal("old results stayed after the pause")
+	}
+	waitHistory(t, a)
+	if len(a.history.rows) != 0 {
+		t.Fatal(a.history.rows)
+	}
+
+	press(a, "A", ctrl)
+	a.typed("banana")
+	waitHistory(t, a)
+	shown := a.history
+	a.checkDisk()
+	for a.git.requested || a.git.result != nil {
+		a.pollGit(time.Now())
+	}
+	if a.history != shown || a.history.pending == nil || len(a.history.rows) != 2 {
+		t.Fatal("refresh cleared the results")
+	}
+	// Leave the search while the refreshed graph is still loading.
+	press(a, "Escape", 0)
+	press(a, "Escape", 0)
+	waitHistory(t, a)
+	if a.history.graph != nil || a.history == graph || len(a.history.rows) < 3 {
+		t.Fatal("didn't return to the refreshed graph", len(a.history.rows))
+	}
+}

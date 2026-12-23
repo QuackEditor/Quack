@@ -306,7 +306,7 @@ func (a *app) copyID(id string) revisionAction {
 
 func (a *app) historyMenu(e event, i int, hit historyHit) {
 	h := a.history
-	if h.refresh || i < 0 || i >= len(h.rows) {
+	if h.stale() || i < 0 || i >= len(h.rows) {
 		return
 	}
 	if h.file != "" {
@@ -316,7 +316,7 @@ func (a *app) historyMenu(e event, i int, hit historyHit) {
 	h.selected, a.focus = i, "tree"
 	c := h.rows[i]
 	actions := []revisionAction{{"Checkout", func() {
-		if a.history != h || h.refresh || i >= len(h.rows) || h.rows[i].id != c.id {
+		if a.history != h || h.stale() || i >= len(h.rows) || h.rows[i].id != c.id {
 			a.message(errCheckoutMoved.Error())
 			return
 		}

@@ -54,6 +54,10 @@ func (a *app) pollGitProgress(now time.Time) {
 			if v.busy() {
 				check(&v.labelAt)
 			}
+		} else if p := h.pending; p != nil {
+			if check(&p.labelAt); p.labelAt.IsZero() {
+				a.showHistory(p)
+			}
 		} else if h.loading && (h.graph != nil || len(h.rows) == 0) {
 			check(&h.labelAt)
 		}

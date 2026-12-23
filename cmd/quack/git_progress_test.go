@@ -47,13 +47,14 @@ func TestGitLoadingMessages(t *testing.T) {
 	drawHistory := func() { a.drawHistory(a.sidebarList()) }
 	check(a.history.labelAt, drawHistory, "Loading history…")
 	waitHistory(t, a)
+	a.prefs.GitAvatars = avatarOff
 	a.history.query.set("missing")
 	before := time.Now()
 	a.updateHistoryQuery()
-	if a.history.labelAt.Before(before.Add(200 * time.Millisecond)) {
+	if a.history.pending.labelAt.Before(before.Add(200 * time.Millisecond)) {
 		t.Fatal("typing debounce counted toward search progress")
 	}
-	check(a.history.labelAt, drawHistory, "SEARCHING…")
+	check(a.history.pending.labelAt, drawHistory, "SEARCHING…")
 	waitHistory(t, a)
 	if got := painted(drawHistory); !strings.Contains(got, "No matching commits") {
 		t.Fatal(got)

@@ -110,6 +110,7 @@ type historyBatch struct {
 type gitHistory struct {
 	fromBlame, returnChanges bool
 	graph                    *gitHistory // preserved while filtering
+	pending                  *gitHistory // replaces this view once it has rows
 	source                   *historySource
 	query                    *input
 	base                     *historyTarget
@@ -125,12 +126,13 @@ type gitHistory struct {
 	next                     chan struct{}
 	result                   chan historyBatch
 	loading, refresh         bool
+	again                    bool // the same list, loaded again by a refresh
 	labelAt                  time.Time
 	err                      error
 }
 
 func (h *gitHistory) busy() bool {
-	return h != nil && (h.loading || h.count != nil || h.inspect.busy())
+	return h != nil && (h.loading || h.pending != nil || h.count != nil || h.inspect.busy())
 }
 
 // Snapshot the tips once so the labels, graph and click targets refer to
@@ -292,12 +294,7 @@ func (a *app) closeHistory() {
 		if a.drag == "historyScroll" {
 			a.drag = ""
 		}
-		if h.cancel != nil {
-			h.cancel()
-		}
-		if h.graph != nil {
-			h.graph.cancel()
-		}
+		h.stop()
 		if a.focus == "historyQuery" {
 			a.focus = "tree"
 		}
@@ -329,15 +326,19 @@ func (a *app) loadHistory(file string) {
 	if a.git.branch == "" {
 		return
 	}
+	a.history = a.startHistory(file)
+	a.history.restore = restore
+	a.paint = true
+}
+
+func (a *app) startHistory(file string) *gitHistory {
 	ctx, cancel := context.WithCancel(context.Background())
 	count := make(chan int, 1)
 	h := &gitHistory{
-		query: &input{}, source: &historySource{ready: make(chan struct{})}, file: file, head: a.git.head, branch: a.git.branch, selected: -1, restore: restore,
+		query: &input{}, source: &historySource{ready: make(chan struct{})}, file: file, head: a.git.head, branch: a.git.branch, selected: -1,
 		total: -1, count: count, labelAt: gitProgressDeadline(),
 		cancel: cancel, loading: true, next: make(chan struct{}, 1), result: make(chan historyBatch),
 	}
-	a.history = h
-	a.paint = true
 	path := a.git.prefix + file
 	if staged := a.git.staged[path]; staged.kind == gitRenamed && staged.from != "" {
 		path = staged.from
@@ -358,26 +359,80 @@ func (a *app) loadHistory(file string) {
 		case <-ctx.Done():
 		}
 	}(a.root)
+	return h
+}
+
+// Leave the previous rows up while a search or refresh loads. Clear them
+// only if nothing arrives within this pause.
+const historyHold = 200 * time.Millisecond
+
+// A stale row can still be selected, but not opened or changed.
+func (h *gitHistory) stale() bool { return h.refresh || h.pending != nil }
+
+// A pending search usually filters the graph it is about to replace.
+func (h *gitHistory) stop() {
+	views := []*gitHistory{h, h.graph, h.pending}
+	if h.pending != nil {
+		views = append(views, h.pending.graph)
+	}
+	for _, v := range views {
+		if v != nil && v.cancel != nil {
+			v.cancel()
+		}
+	}
+}
+
+// Return the newest unfiltered list, even if it hasn't been shown yet.
+func (h *gitHistory) root() *gitHistory {
+	if h.pending != nil {
+		h = h.pending
+	}
+	if h.graph != nil {
+		return h.graph
+	}
+	return h
 }
 
 // Git refreshes whenever the window regains focus. Load the commits again
 // without moving the keyboard focus, query, selection or scroll position.
 func (a *app) refreshHistory() {
-	old, focus := a.history, a.focus
-	a.loadHistory(old.file)
 	h := a.history
-	if h == nil || h.file != "" {
+	if h.file != "" || a.git.branch == "" {
+		a.loadHistory(h.file)
 		return
 	}
-	a.focus = focus
-	h.query, h.base = old.query, old.base
-	if old.graph == nil {
-		h.resume(old)
+	root, again := h.root(), h.pending == nil || h.pending.again
+	h.stop()
+	next := a.startHistory("")
+	next.query, next.base, next.again = h.query, h.base, true
+	next.resume(root)
+	next.labelAt = time.Now().Add(historyHold)
+	if strings.TrimSpace(h.query.text) != "" {
+		next = a.searchHistory(next)
+		next.again = again
+	}
+	h.pending, h.refresh = next, false
+}
+
+func (a *app) showHistory(next *gitHistory) {
+	h := a.history
+	if next == h {
 		return
 	}
-	h.resume(old.graph)
-	a.updateHistoryQuery()
-	a.history.resume(old)
+	a.dismissCommitHint()
+	if a.sideMotion.pos == &h.row {
+		a.sideMotion = wheelMotion{}
+	}
+	if a.horizontal.pos == &h.col {
+		a.horizontal = wheelMotion{}
+	}
+	if next.again {
+		next.col = h.col
+	}
+	next.base, next.refresh = h.base, next.refresh || h.refresh
+	h.pending = nil
+	a.history = next
+	a.paint = true
 }
 
 func (h *gitHistory) resume(old *gitHistory) {
@@ -418,6 +473,16 @@ func (a *app) pollHistory() {
 	if h == nil {
 		return
 	}
+	if p := h.pending; p != nil {
+		// The user can keep scrolling and selecting in the old rows.
+		if p.again && (p.graph == nil) == (h.graph == nil) {
+			p.resume(h)
+		}
+		if a.readHistory(p) {
+			a.showHistory(p)
+		}
+		return
+	}
 	select {
 	case n := <-h.count:
 		h.count = nil
@@ -432,37 +497,8 @@ func (a *app) pollHistory() {
 	if h.inspect != nil {
 		a.pollInspection(h.inspect)
 	}
-	if h.loading {
-		select {
-		case b := <-h.result:
-			h.loading = h.file != "" && !b.done
-			first := len(h.rows)
-			h.rows = append(h.rows, b.rows...)
-			if h.file == "" && h.selected < 0 {
-				h.selectLoaded(first, b.done)
-			}
-			if h.restore > 0 {
-				h.row = h.restore
-				if b.done || int(h.restore) < len(h.rows) {
-					h.restore = 0
-				}
-			}
-			h.columns = max(h.columns, b.columns)
-			a.paint = true
-			if b.done {
-				h.cancel()
-				h.err = b.err
-				h.next = nil
-				h.count = nil
-				if b.err != nil {
-					a.notify(iconWarning, b.err.Error())
-				} else {
-					h.total = len(h.rows)
-				}
-			}
-		default:
-			return
-		}
+	if h.loading && !a.readHistory(h) {
+		return
 	}
 	if h.inspect == nil && h.file == "" && h.next != nil && a.sidebarResults() == nil {
 		s := a.sidebarList()
@@ -471,6 +507,40 @@ func (a *app) pollHistory() {
 			h.labelAt = gitProgressDeadline()
 			h.next <- struct{}{}
 		}
+	}
+}
+
+func (a *app) readHistory(h *gitHistory) bool {
+	select {
+	case b := <-h.result:
+		h.loading = h.file != "" && !b.done
+		first := len(h.rows)
+		h.rows = append(h.rows, b.rows...)
+		if h.file == "" && h.selected < 0 {
+			h.selectLoaded(first, b.done)
+		}
+		if h.restore > 0 {
+			h.row = h.restore
+			if b.done || int(h.restore) < len(h.rows) {
+				h.restore = 0
+			}
+		}
+		h.columns = max(h.columns, b.columns)
+		a.paint = true
+		if b.done {
+			h.cancel()
+			h.err = b.err
+			h.next = nil
+			h.count = nil
+			if b.err != nil {
+				a.notify(iconWarning, b.err.Error())
+			} else {
+				h.total = len(h.rows)
+			}
+		}
+		return true
+	default:
+		return false
 	}
 }
 

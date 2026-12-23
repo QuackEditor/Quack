@@ -42,6 +42,13 @@ func avatarFixture(t *testing.T) []byte {
 	return out.Bytes()
 }
 
+func writeAvatarFixture(t *testing.T, path string, rec avatarRecord) {
+	t.Helper()
+	b, err := json.Marshal(rec)
+	must(t, err)
+	must(t, os.WriteFile(path, b, 0600))
+}
+
 func TestAvatarIdentity(t *testing.T) {
 	for email, want := range map[string]string{
 		"123456+username@users.noreply.github.com": "https://avatars.githubusercontent.com/u/123456?s=64",
@@ -128,7 +135,7 @@ func TestAvatarResolution(t *testing.T) {
 				}
 				return avatarReply(200, data), nil
 			})
-			rec := r.resolve(ctx, test.email, id)
+			rec := r.resolve(ctx, test.email, id, avatarRecord{})
 			if !slices.Equal(urls, test.want) || rec.URL != test.want[len(test.want)-1] || rec.image() == nil {
 				t.Fatal(urls, rec.URL)
 			}
@@ -137,6 +144,119 @@ func TestAvatarResolution(t *testing.T) {
 				t.Fatal("circle mask or color damaged")
 			}
 		})
+	}
+}
+
+func TestAvatarUnpushedCommit(t *testing.T) {
+	root, git := gitFixture(t)
+	t.Setenv("GH_TOKEN", "fixture-token")
+	git("remote", "add", "origin", "https://other.invalid/example/project")
+	git("remote", "add", "upstream", "git@github.com:example/project.git")
+	ctx := context.Background()
+	head := func() string {
+		id, err := gitRun(ctx, root, "", "rev-parse", "HEAD")
+		must(t, err)
+		return id
+	}
+	git("commit", "--allow-empty", "--author=Test <Test@Example.org>", "-qm", "published")
+	published := head()
+	git("commit", "--allow-empty", "--author=Other <other-test@example.org>", "-qm", "someone else")
+	git("update-ref", "refs/remotes/upstream/gh-pages", "HEAD")
+	git("commit", "--allow-empty", "--author=Test <test@example.org>", "-qm", "local")
+	local := head()
+	git("update-ref", "refs/remotes/origin/main", "HEAD")
+	const email = "test@example.org"
+	const api = "https://api.github.com/repos/example/project/commits/"
+	const photo = "https://avatars.githubusercontent.com/u/88?v=4"
+	data := avatarFixture(t)
+	for _, tc := range []struct {
+		name   string
+		status int
+		cached bool
+	}{
+		{"unpublished", 422, false},
+		{"not found", 404, false},
+		{"unlinked", 200, false},
+		{"cached Gravatar", 422, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			client := avatarClient()
+			var urls []string
+			client.Transport = avatarTransport(func(req *http.Request) (*http.Response, error) {
+				urls = append(urls, req.URL.String())
+				switch req.URL.String() {
+				case api + local:
+					return avatarReply(tc.status, []byte(`{"author":null}`)), nil
+				case api + published:
+					return avatarReply(200, []byte(`{"author":{"avatar_url":"`+photo+`"}}`)), nil
+				case photo:
+					return avatarReply(200, data), nil
+				}
+				t.Fatal("unexpected request", req.URL)
+				return nil, nil
+			})
+			r := avatarResolver{root: root, dir: dir, client: client}
+			if tc.cached {
+				old := avatarRecord{URL: gravatarURL(email), Pixels: avatarImage(data).Pix, Expires: time.Now().Add(24 * time.Hour)}
+				writeAvatarFixture(t, r.cachePath(email), old)
+			}
+			served := false
+			got := r.load(ctx, email, email, local, func(old avatarRecord) {
+				served = len(urls) == 0 && old.URL == gravatarURL(email) && old.image() != nil
+			})
+			restarted := avatarResolver{root: root, dir: dir, client: client}
+			cached := restarted.load(ctx, email, email, local, nil)
+			if served != tc.cached || got.URL != photo || got.image() == nil || cached.URL != photo || cached.image() == nil ||
+				!slices.Equal(urls, []string{api + local, api + published, photo}) {
+				t.Fatal("missing GitHub upgrade", served, got.URL, cached.URL, urls)
+			}
+			cached.Expires = time.Now().Add(-time.Hour)
+			writeAvatarFixture(t, r.cachePath(email), cached)
+			client.Transport = avatarTransport(func(req *http.Request) (*http.Response, error) {
+				if req.URL.String() != api+local {
+					t.Fatal("unexpected retry during outage", req.URL)
+				}
+				return avatarReply(503, nil), nil
+			})
+			retry := restarted.load(ctx, email, email, local, nil)
+			if retry.URL != photo || retry.image() == nil || !retry.transient || time.Until(retry.Expires) > 6*time.Minute {
+				t.Fatal("lost cached GitHub photo during outage")
+			}
+		})
+	}
+}
+
+func TestAvatarCachedFallback(t *testing.T) {
+	root, git := gitFixture(t)
+	t.Setenv("GH_TOKEN", "fixture-token")
+	git("commit", "--allow-empty", "--author=Other <other@example.org>", "-qm", "published")
+	git("update-ref", "refs/remotes/origin/main", "HEAD")
+	dir := t.TempDir()
+	const email = "test@example.org"
+	id := strings.Repeat("a", 40)
+	client := avatarClient()
+	data := avatarFixture(t)
+	var urls []string
+	client.Transport = avatarTransport(func(req *http.Request) (*http.Response, error) {
+		urls = append(urls, req.URL.String())
+		if req.URL.Host == "api.github.com" {
+			return avatarReply(422, nil), nil
+		}
+		return avatarReply(200, data), nil
+	})
+	load := func() {
+		r := avatarResolver{root: root, dir: dir, client: client}
+		if got := r.load(context.Background(), email, email, id, nil); got.URL != gravatarURL(email) || got.image() == nil {
+			t.Fatal("lost fallback for unpublished author")
+		}
+	}
+	load()
+	git("remote", "add", "origin", "git@github.com:example/project.git")
+	load()
+	load()
+	if !slices.Equal(urls, []string{gravatarURL(email), "https://api.github.com/repos/example/project/commits/" + id}) {
+		t.Fatal("retried a cached miss or used an unrelated author", urls)
 	}
 }
 
@@ -165,10 +285,8 @@ func TestAvatarCache(t *testing.T) {
 	}
 	expire := func(rec avatarRecord) {
 		rec.Expires = time.Now().Add(-time.Hour)
-		b, err := json.Marshal(rec)
-		must(t, err)
 		r := avatarResolver{dir: dir}
-		must(t, os.WriteFile(r.cachePath(email), b, 0600))
+		writeAvatarFixture(t, r.cachePath(email), rec)
 	}
 	miss := load(nil)
 	if miss.image() != nil || !miss.Expires.After(time.Now()) || load(nil).image() != nil || calls != 1 {
@@ -212,7 +330,7 @@ func TestAvatarRateLimitAndBadImage(t *testing.T) {
 		return avatarReply(200, []byte("not an image")), nil
 	})
 	for _, email := range []string{"a@example.org", "b@example.org"} {
-		rec := r.resolve(context.Background(), email, strings.Repeat("1", 40))
+		rec := r.resolve(context.Background(), email, strings.Repeat("1", 40), avatarRecord{})
 		if rec.image() != nil || time.Until(rec.Expires) > 6*time.Minute {
 			t.Fatal("expected transient miss")
 		}

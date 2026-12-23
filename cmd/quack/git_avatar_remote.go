@@ -25,7 +25,10 @@ import (
 	_ "golang.org/x/image/webp"
 )
 
-const avatarPixels = 64
+const (
+	avatarPixels   = 64
+	gravatarPrefix = "https://www.gravatar.com/avatar/"
+)
 
 var (
 	noreplyAddress = regexp.MustCompile(`^(?:([0-9]+)\+)?([a-z0-9][a-z0-9-]{0,38})(?:\[bot\])?@users\.noreply\.github\.com$`)
@@ -53,7 +56,7 @@ func gravatarURL(email string) string {
 	if err != nil || addr.Address != email {
 		return ""
 	}
-	return fmt.Sprintf("https://www.gravatar.com/avatar/%x?s=64&d=404", sha256.Sum256([]byte(email)))
+	return fmt.Sprintf(gravatarPrefix+"%x?s=64&d=404", sha256.Sum256([]byte(email)))
 }
 
 // Use only the owner and repository, never a remote's credentials or host
@@ -79,21 +82,21 @@ func githubRepo(remote string) string {
 	return path
 }
 
-func avatarRepo(ctx context.Context, root string) string {
+func avatarRepo(ctx context.Context, root string) (repo, name string) {
 	out, _ := gitRun(ctx, root, "", "config", "-z", "--get-regexp", `^remote\..*\.url$`)
-	var repo string
 	for _, line := range strings.Split(out, "\x00") {
 		key, remote, _ := strings.Cut(line, "\n")
 		if path := githubRepo(remote); path != "" {
 			if key == "remote.origin.url" {
-				return path
+				return path, "origin"
 			}
 			if repo == "" {
 				repo = path
+				name = strings.TrimSuffix(strings.TrimPrefix(key, "remote."), ".url")
 			}
 		}
 	}
-	return repo
+	return repo, name
 }
 
 // No prompts, including from Git credential managers. Run outside the
@@ -150,12 +153,35 @@ func avatarClient() *http.Client {
 }
 
 type avatarResolver struct {
-	root, dir          string
-	client             *http.Client
-	repoOnce, authOnce sync.Once
-	repo, token        string
-	mu                 sync.Mutex
-	paused             map[string]time.Time
+	root, dir           string
+	client              *http.Client
+	repoOnce, authOnce  sync.Once
+	repo, remote, token string
+	mu                  sync.Mutex
+	paused              map[string]time.Time
+}
+
+func (r *avatarResolver) hasGitHub(ctx context.Context) bool {
+	r.repoOnce.Do(func() { r.repo, r.remote = avatarRepo(ctx, r.root) })
+	return r.repo != ""
+}
+
+// An unpushed commit has no GitHub author yet. Look for an exact match
+// in this remote's local tracking refs, without fetching or checking out.
+func (r *avatarResolver) publishedCommit(ctx context.Context, email string) string {
+	if email == "" || r.remote == "" || ctx.Err() != nil {
+		return ""
+	}
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	out, err := gitRun(ctx, r.root, "", "log", "-1", "--format=%H%x00%ae",
+		"--no-show-signature", "--fixed-strings", "--regexp-ignore-case",
+		"--author=<"+email+">", "--remotes="+r.remote, "--")
+	id, author, _ := strings.Cut(out, "\x00")
+	if err != nil || !commitHex.MatchString(id) || !strings.EqualFold(author, email) {
+		return ""
+	}
+	return id
 }
 
 func (r *avatarResolver) pause(host string, until time.Time) {
@@ -249,7 +275,20 @@ func avatarImage(data []byte) *image.NRGBA {
 	return out
 }
 
-func (r *avatarResolver) resolve(ctx context.Context, email, id string) avatarRecord {
+func (r *avatarResolver) commitAvatar(ctx context.Context, id string) (string, bool) {
+	data, ok := r.get(ctx, "https://api.github.com/repos/"+r.repo+"/commits/"+id, true)
+	var commit struct {
+		Author struct {
+			URL string `json:"avatar_url"`
+		} `json:"author"`
+	}
+	if len(data) != 0 && json.Unmarshal(data, &commit) != nil {
+		return "", false
+	}
+	return commit.Author.URL, ok
+}
+
+func (r *avatarResolver) resolve(ctx context.Context, email, id string, cached avatarRecord) avatarRecord {
 	var result avatarRecord
 	tried := ""
 	try := func(raw string) bool {
@@ -273,18 +312,27 @@ func (r *avatarResolver) resolve(ctx context.Context, email, id string) avatarRe
 	if try(githubAvatar(email)) || ctx.Err() != nil {
 		return result
 	}
-	r.repoOnce.Do(func() { r.repo = avatarRepo(ctx, r.root) })
-	if r.repo != "" && commitHex.MatchString(id) {
-		data, ok := r.get(ctx, "https://api.github.com/repos/"+r.repo+"/commits/"+id, true)
-		result.transient = result.transient || !ok
-		var commit struct {
-			Author struct {
-				URL string `json:"avatar_url"`
-			} `json:"author"`
+	if commitHex.MatchString(id) && r.hasGitHub(ctx) {
+		raw, ok := r.commitAvatar(ctx, id)
+		if ok && raw == "" {
+			if published := r.publishedCommit(ctx, email); published != "" && published != id {
+				raw, ok = r.commitAvatar(ctx, published)
+			}
 		}
-		if json.Unmarshal(data, &commit) == nil && try(commit.Author.URL) {
+		result.transient = result.transient || !ok
+		if try(raw) {
 			return result
 		}
+		result.CheckedRepo = sessionID(r.repo)
+	}
+	// Rechecking GitHub should neither refetch a fresh Gravatar nor
+	// downgrade a cached photo during a temporary GitHub outage.
+	if time.Now().Before(cached.Expires) || result.transient && cached.image() != nil {
+		result.URL, result.Pixels, result.Expires = cached.URL, cached.Pixels, cached.Expires
+		if result.transient {
+			result.Expires = time.Now().Add(5 * time.Minute)
+		}
+		return result
 	}
 	if try(gravatarURL(email)) {
 		return result

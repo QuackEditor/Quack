@@ -25,10 +25,11 @@ var avatarModes = [...]string{avatarRemote, avatarLocal, avatarOff}
 // Store one bounded, already decoded thumbnail with its source. Empty
 // pixels cache a miss. Never write credentials or raw commit metadata.
 type avatarRecord struct {
-	URL       string `json:",omitempty"`
-	Pixels    []byte `json:",omitempty"`
-	Expires   time.Time
-	transient bool // keep stale pixels on outages, discard confirmed misses
+	URL         string `json:",omitempty"`
+	Pixels      []byte `json:",omitempty"`
+	CheckedRepo string `json:",omitempty"` // hashed GitHub repository for fallback results
+	Expires     time.Time
+	transient   bool // keep stale pixels on outages, discard confirmed misses
 }
 
 func (rec avatarRecord) image() *image.NRGBA {
@@ -65,12 +66,17 @@ func (r *avatarResolver) load(ctx context.Context, key, email, id string, stale 
 	path := r.cachePath(key)
 	old := readAvatar(path)
 	if time.Now().Before(old.Expires) {
-		return old
+		// The cache is shared across projects. A fallback from an older
+		// version or a different repo hasn't tried this GitHub history.
+		fallback := old.URL == "" || strings.HasPrefix(old.URL, gravatarPrefix)
+		if !fallback || !commitHex.MatchString(id) || !r.hasGitHub(ctx) || old.CheckedRepo == sessionID(r.repo) {
+			return old
+		}
 	}
 	if old.image() != nil && stale != nil {
 		stale(old)
 	}
-	rec := r.resolve(ctx, email, id)
+	rec := r.resolve(ctx, email, id, old)
 	if ctx.Err() != nil {
 		return old
 	}

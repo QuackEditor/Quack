@@ -9,6 +9,7 @@ import sys
 import tarfile
 from pathlib import Path
 
+from mac_sign import verify_app
 from package import windows_dlls
 
 
@@ -52,7 +53,7 @@ stage.mkdir()
 if system == "darwin":
     sp.check_call(["ditto", "-xk", archive, stage])
     exe = stage/"Quack.app/Contents/MacOS/quack"
-    sp.check_call(["codesign", "--verify", "--deep", "--strict", stage/"Quack.app"])
+    verify_app(stage/"Quack.app")
     sp.check_call(["swiftc", HERE/"mac.swift", "-o", "mac-input"])
 elif system == "windows":
     shutil.unpack_archive(archive, stage)
@@ -109,9 +110,12 @@ native = OUT / "native/result.json"
 if code == 2 and native.exists() and json.loads(native.read_text())["status"] == "blocked":
     print("::warning::Partial coverage. Running internal diagnostics.", flush=True)
     diagnostic = exe.with_name("diagnostic"+exe.suffix)
-    sp.check_call(["go", "build", "-tags", "quackdiag", "-o", diagnostic, "./cmd/quack"])
     if system == "darwin":
+        # Keep the diagnostic build outside the sealed app, with its bundled rg on PATH.
+        diagnostic = stage/"diagnostic"
+        env["PATH"] = str(exe.parent.resolve()) + os.pathsep + env["PATH"]
         env["DYLD_LIBRARY_PATH"] = str(Path(".mac-deps/lib").resolve())
+    sp.check_call(["go", "build", "-tags", "quackdiag", "-o", diagnostic, "./cmd/quack"])
     code = sp.call([sys.executable, HERE/"suite.py", "--internal", diagnostic, OUT/"internal"], env=env, timeout=220)
     if target == "windows-arm64" and os.getenv("QUACK_VERSION"):
         sys.exit("Windows ARM64 releases require native desktop input and capture")

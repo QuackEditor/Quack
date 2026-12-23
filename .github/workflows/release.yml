@@ -66,6 +66,8 @@ jobs:
     with:
       os: ${{ matrix.os }}
       architecture: ${{ matrix.architecture }}
+      mac_sign_identity: ${{ vars.QUACK_MAC_SIGN_IDENTITY || '-' }}
+      mac_notary_profile: ${{ vars.QUACK_MAC_NOTARY_PROFILE }}
 
   bsd:
     if: github.ref_type == 'tag'

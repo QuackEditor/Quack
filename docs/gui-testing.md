@@ -45,6 +45,10 @@ Windows 11 setup can hold foreground focus on the runner. The ARM64 job switches
 
 On macOS the runner must already allow event posting and screen recording. The workflow leaves host privacy settings alone.
 
+Both Mac runners sign the assembled app from the inside out with `codesign --sign -`. They verify the signature and display its details before creating the ZIP and again after extraction. A failed Mac test prevents the package upload. Ad-hoc signing needs no developer account, certificate or notarization.
+
+For a future Developer ID release, provision the signing identity on both runners and set the repository variable `QUACK_MAC_SIGN_IDENTITY` to its name. This enables timestamps and the hardened runtime for executables. To also notarize, provision a `notarytool` keychain profile and set `QUACK_MAC_NOTARY_PROFILE` to its name. The packager submits a temporary ZIP, staples the accepted ticket to the app and creates the final ZIP. The same names work as environment variables for local packaging. Leave both unset for ad-hoc signing.
+
 The hosted machines can use software OpenGL. The summary names the renderer. These runs check desktop functionality. They cannot establish hardware acceleration, frame rates, or behavior on every display. The Windows test adds a software GL driver only to its temporary test directory after checking the unpacked executable. The downloadable archive uses your system driver.
 
 ## BSD desktop tests
@@ -63,7 +67,7 @@ Linux developers can exercise the fallback with `go test -race -tags bsdrename .
 
 Extract the Actions download, then extract the archive inside it. Use a graphical session with OpenGL 3.3 and a system monospace font. Install Git for repository status and diffs.
 
-- **macOS** includes native libraries and ripgrep. The app is ad hoc signed for testing and has no distribution signature or notarization. To specify a folder, run `./Quack.app/Contents/MacOS/quack .` in Terminal.
+- **macOS** includes native libraries and ripgrep. Gatekeeper may require [first-launch approval](install.md#macos). To specify a folder, run `./Quack.app/Contents/MacOS/quack .` in Terminal.
 - **Windows** includes the matching DLLs and ripgrep. Keep them alongside the unsigned executable and run `.\quack\quack.exe .` from PowerShell.
 - **Ubuntu** uses system graphics and font libraries. The archive includes a shared SDL3 library for systems without one. Follow the [Linux installation instructions](install.md#linux) with the archive from Actions.
 - **FreeBSD** uses system libraries. Install them with `pkg install sdl3 harfbuzz freetype2 mesa-libs mesa-dri libglvnd ripgrep dejavu fontconfig glib xdg-utils`, then run `./quack/quack .` in an X session.

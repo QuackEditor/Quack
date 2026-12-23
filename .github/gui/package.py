@@ -13,6 +13,8 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
+from mac_sign import package_app
+
 RG = {
     "aarch64-pc-windows-msvc": "3302ede09745d33ca2b287bf3c6434c54cb35c3b408a7d3a265939961add5a1a",
     "x86_64-pc-windows-msvc": "f418ae83e63046a94a7b5f3a44bf3a169f66e689164856ecee02547131c73931",
@@ -116,7 +118,6 @@ def mac_app(root, version):
             shutil.copy(f, frameworks)
     # Resolve each versioned install name to the real file without leaving
     # symlinks or references to a runner's build directory in the zip.
-    # Signing the main executable also checks nested code in the app.
     for path in [*frameworks.glob("*"), contents/"MacOS/quack-lsp", contents/"MacOS/quack"]:
         path.chmod(0o755)
         for line in sp.check_output(["otool", "-L", path], text=True).splitlines()[1:]:
@@ -130,7 +131,6 @@ def mac_app(root, version):
             new = "@executable_path/../Frameworks/" + actual
             if actual != path.name and name != new:
                 sp.check_call(["install_name_tool", "-change", name, new, path])
-        sp.check_call(["codesign", "--force", "--sign", "-", path])
     return resources
 
 
@@ -207,13 +207,10 @@ def build(target, dest):
         ripgrep(base, arch)
     for doc in ("LICENSE", "THIRD_PARTY_NOTICES"):
         shutil.copy(doc, docs)
-    if system == "darwin":
-        sp.check_call(["codesign", "--force", "--deep", "--sign", "-", root])
-        sp.check_call(["codesign", "--verify", "--deep", "--strict", root])
     dest.mkdir(exist_ok=True)
     name = dest / ("quack-" + target)
     if system == "darwin":
-        sp.check_call(["ditto", "-ck", "--keepParent", root, str(name)+".zip"])
+        package_app(root, name.with_suffix(".zip"))
     else:
         shutil.make_archive(str(name), "zip" if system == "windows" else "gztar", root.parent, root.name)
 

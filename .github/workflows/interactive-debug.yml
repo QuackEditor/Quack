@@ -12,6 +12,12 @@ on:
       build:
         type: string
         default: source
+      mac_sign_identity:
+        type: string
+        default: '-'
+      mac_notary_profile:
+        type: string
+        default: ''
       timeout:
         type: number
         default: 30
@@ -60,7 +66,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Check selection rules
+      - name: Check package selection and signing rules
         run: python3 -m unittest discover -s .github/gui
       - name: Validate target and package origin
         id: select
@@ -158,6 +164,9 @@ jobs:
       - name: Package
         if: env.TARGET != 'freebsd-amd64' && inputs.build == 'source'
         shell: bash
+        env:
+          QUACK_MAC_SIGN_IDENTITY: ${{ inputs.mac_sign_identity || '-' }}
+          QUACK_MAC_NOTARY_PROFILE: ${{ inputs.mac_notary_profile }}
         run: python3 .github/gui/package.py "$TARGET"
       - name: Test the unpacked application
         if: env.TARGET != 'freebsd-amd64'
@@ -181,7 +190,7 @@ jobs:
             pkg install -y go pkgconf sdl3 harfbuzz freetype2 mesa-libs mesa-dri libglvnd ripgrep dejavu fontconfig xorg-vfbserver xdotool python3 graphics/py-pillow
           run: sh .github/gui/freebsd.sh
       - name: Upload package
-        if: always() && !cancelled() && inputs.build == 'source'
+        if: always() && !cancelled() && inputs.build == 'source' && (runner.os != 'macOS' || steps.host.outcome == 'success')
         id: package
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:

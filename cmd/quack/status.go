@@ -125,7 +125,7 @@ func (a *app) drawBranch(mid, space int) int {
 	// Keep both Git actions accessible even when the branch name won't fit.
 	name, branchW := "", 30
 	if space >= width+90 {
-		name = a.fitName(&a.small, a.git.branch, min(150, space-width-56))
+		name = a.fitName(&a.small, a.git.branch, space-width-56)
 		branchW = 36 + a.width(&a.small, name)
 	}
 	a.status.branch = box{x, mid - statusHeight/2, branchW, statusHeight}
@@ -216,11 +216,16 @@ func (a *app) drawStatus() {
 	if detail != "" {
 		reserve += measure(detail) + 12
 	}
+	// Give the path any room saved by compact controls. Otherwise the
+	// branch shrinks each time another field fits as the window grows.
+	saved := 0
 	field := func(text string) {
 		w := measure(text) + 16
 		if right-w >= reserve {
 			right -= w
 			a.note(right+8, mid+4, text, a.dim)
+		} else {
+			saved += w
 		}
 	}
 	if d.binary() {
@@ -249,7 +254,9 @@ func (a *app) drawStatus() {
 		label := d.indent.kind() + " " + strconv.Itoa(d.indent.size())
 		compact := right-width-indentW < minLeft
 		if compact {
-			indentW = measure(label) + 16
+			w := measure(label) + 16
+			saved += indentW - w
+			indentW = w
 		}
 		right -= indentW
 		s.indent = box{right, top, indentW, statusHeight}
@@ -271,9 +278,14 @@ func (a *app) drawStatus() {
 	s.cursor = box{right, top, width, statusHeight}
 	fg := a.drawStatusButton(s.cursor, a.dialog == "goto")
 	a.note(right+10, mid+4, pos, fg)
-	if detail != "" && right-measure(detail) > minLeft {
-		right -= measure(detail) + 10
-		a.note(right, mid+4, detail, a.blue)
+	if detail != "" {
+		w := measure(detail)
+		if right-w > minLeft {
+			right -= w + 10
+			a.note(right, mid+4, detail, a.blue)
+		} else {
+			saved += w + 10
+		}
 	}
 	right -= 10
 	if a.lsp != nil {
@@ -284,18 +296,23 @@ func (a *app) drawStatus() {
 		}
 	}
 	mark := a.git.mark(t.Name)
-	gitLabel := ""
+	gitLabel, markWidth := "", 0
 	if mark.kind != gitClean {
 		gitLabel = mark.label()
-		if right-measure(gitLabel) < 220 {
-			gitLabel = mark.kind.badge()
-		}
-	}
-	markWidth := 0
-	if gitLabel != "" {
 		markWidth = measure(gitLabel) + 12
 	}
-	left := a.drawBranch(mid, right-markWidth-86)
+	// Reserve a short path and keep a compact branch beside the change
+	// count. Expand the Git file status only when it fits alongside both.
+	const pathRoom, compactGit = 86, 144
+	room := right - pathRoom
+	left := a.drawBranch(mid, min(room, max(compactGit, room-saved-markWidth)))
+	if markWidth > 0 && right-left-markWidth < pathRoom {
+		gitLabel = mark.kind.badge()
+		markWidth = 0
+		if gitLabel != "" {
+			markWidth = measure(gitLabel) + 12
+		}
+	}
 	if right-left < 34+markWidth {
 		s.path = box{}
 		return

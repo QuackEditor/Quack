@@ -99,6 +99,29 @@ func TestStatusKeyboardMode(t *testing.T) {
 	checkText(t, a, "hello")
 }
 
+func TestStatusBranchExpandsWithWindow(t *testing.T) {
+	a := keyApp(t, regularMode, "hello")
+	a.git.branch = "codex/expand-the-branch-name-in-the-bottom-status-bar"
+	a.git.count, a.h = 1, 400
+	a.git.paths = map[string]gitMark{"a.go": {kind: gitModified}}
+	prepareStatusPainter(a)
+	full := 36 + a.width(&a.small, a.git.branch)
+	previous := 0
+	for width := 540; width <= 1200; width++ {
+		a.w, a.list = width, a.list[:0]
+		a.full()
+		a.drawStatus()
+		s := a.status
+		if s.branch.w < previous || s.branch.x+s.branch.w != s.git.x || s.git.x+s.git.w > s.path.x || s.path.x+s.path.w > s.cursor.x {
+			t.Fatalf("window %d, previous branch width %d, status %+v", width, previous, s)
+		}
+		previous = s.branch.w
+	}
+	if previous != full {
+		t.Fatalf("wide branch button has width %d, want %d", previous, full)
+	}
+}
+
 func TestStatusGroupLayout(t *testing.T) {
 	a := keyApp(t, emacsMode, strings.Repeat("x", 123456))
 	prepareStatusPainter(a)

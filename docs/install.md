@@ -91,7 +91,7 @@ If you already have mise, install the system packages listed above, then run the
 - **NetBSD** — `mise use -g 'github:QuackEditor/Quack[matching=netbsd]'`
 - **OpenBSD** — `mise use -g 'github:QuackEditor/Quack[matching=openbsd]'`
 
-Run `quack .` in your project folder. [mise’s own BSD builds](https://mise.jdx.dev/installing-mise.html#supported-platforms) are limited to FreeBSD amd64 when available. You can also use [orz](../README.md#install-with-orz) or the direct downloads above.
+Run `quack .` in your project folder.
 
 <a name="unix-install"></a>
 

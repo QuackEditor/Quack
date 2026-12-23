@@ -368,20 +368,32 @@ func (a *app) openHoverLink(link string) {
 	}
 }
 
-func (c *hoverCard) copy(text string, button int) {
-	if text != "" && copyText(text) {
-		c.copied = button
-		c.copiedUntil = time.Now().Add(time.Second)
+func (c *hoverCard) copiedText(row int) {
+	c.copied = row
+	c.copiedUntil = time.Now().Add(time.Second)
+	if c.commitID != "" {
+		c.selection = cursor{}
+	}
+}
+
+func hoverRow(s scrollList, y int) int {
+	return min(s.count-1, s.index(clamp(y, s.top(), s.top()+s.height-1)))
+}
+
+func (a *app) copyHoverSelection(c *hoverCard) {
+	if !c.selection.empty() && copyText(c.text[c.selection.lo():c.selection.hi()]) {
+		c.copiedText(hoverRow(a.hoverList(c), a.my) + 1)
 	}
 }
 
 func (a *app) hoverHit(c *hoverCard, x, y int) (int, string) {
 	s := a.hoverList(c)
-	row := min(s.count-1, s.index(clamp(y, s.top(), s.top()+s.height-1)))
-	line := c.lines[row]
+	line := c.lines[hoverRow(s, y)]
 	x -= c.panel.x + hoverPadX + line.indent
 	at := line.start
-	for _, cell := range line.cells {
+	for i, cell := range line.cells {
+		left, right := line.badgeInsets(i)
+		x -= left
 		if x < 0 {
 			return at, ""
 		}
@@ -392,7 +404,7 @@ func (a *app) hoverHit(c *hoverCard, x, y int) (int, string) {
 			return at, cell.link
 		}
 		at = cell.end
-		x -= cell.width
+		x -= cell.width + right
 	}
 	return at, ""
 }
@@ -448,7 +460,7 @@ func (a *app) hoverCardMouse(c *hoverCard, e event) bool {
 			} else if body {
 				if e.clicks == 2 && c.over == "" {
 					c.selection = wordAt(&input{text: c.text}, at)
-					c.copy(c.text[c.selection.lo():c.selection.hi()], 0)
+					a.copyHoverSelection(c)
 				} else {
 					c.selection = point(at)
 					a.drag = "hoverSelect"
@@ -459,12 +471,12 @@ func (a *app) hoverCardMouse(c *hoverCard, e event) bool {
 				a.drag = ""
 				a.selectionFrame = time.Time{}
 				if !c.selection.empty() {
-					c.copy(c.text[c.selection.lo():c.selection.hi()], 0)
+					a.copyHoverSelection(c)
 				} else if c.over != "" && c.pressedLink == c.over {
 					a.openHoverLink(c.over)
 				}
-			} else if button != 0 && c.copyDown == button {
-				c.copy(c.copyValue(button), button)
+			} else if button != 0 && c.copyDown == button && copyText(c.copyValue(button)) {
+				c.copiedText(button)
 			}
 			c.copyDown, c.pressedLink = 0, ""
 		}

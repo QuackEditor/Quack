@@ -87,6 +87,20 @@ type historyLabel struct {
 	text string
 }
 
+const historyBadgePad = 4
+
+func (a *app) historyBadge(x, mid, width int, bg, tint ink, highlighted bool) {
+	fill := bg.mix(tint, 35)
+	if highlighted {
+		fill = bg.mix(tint, 65)
+	}
+	a.rounded(box{x, mid - 9, width, 18}, 4, fill)
+}
+
+func (h *gitHistory) currentBranch(ref historyRef) bool {
+	return ref.name == h.branch && !ref.remote
+}
+
 type historyLayout struct {
 	avatar, hash, subject int
 	labels                [2]historyLabel
@@ -126,8 +140,8 @@ func (a *app) historyLayout(c *historyCommit) historyLayout {
 		if l.avatar != 0 && space < 96 {
 			available = space - 4
 		}
-		name := a.fitName(&a.small, ref.name, available-8)
-		w := a.width(&a.small, name) + 8
+		name := a.fitName(&a.small, ref.name, available-2*historyBadgePad)
+		w := a.width(&a.small, name) + 2*historyBadgePad
 		l.labels[i] = historyLabel{x, w, name}
 		x += w + 4
 		n--
@@ -390,12 +404,9 @@ func (a *app) drawHistory(s scrollList) {
 			if b.w == 0 {
 				break
 			}
-			fill := bg.mix(tint, 35)
-			if c.refs[j].name == h.branch && !c.refs[j].remote || i == hover && a.mx >= b.x && a.mx < b.x+b.w {
-				fill = bg.mix(tint, 65)
-			}
-			a.rounded(box{b.x, mid - 9, b.w, 18}, 4, fill)
-			a.note(b.x+4, mid+4, b.text, tint)
+			over := i == hover && a.mx >= b.x && a.mx < b.x+b.w
+			a.historyBadge(b.x, mid, b.w, bg, tint, h.currentBranch(c.refs[j]) || over)
+			a.note(b.x+historyBadgePad, mid+4, b.text, tint)
 		}
 		if l.more.w > 0 {
 			a.note(l.more.x, mid+4, l.more.text, a.dim)

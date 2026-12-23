@@ -10,6 +10,7 @@ type commitHint struct {
 	hoverCard
 	history *gitHistory
 	index   int
+	overRef int
 	topPx   int
 	leave   time.Time
 }
@@ -51,7 +52,11 @@ func (a *app) showCommitHint(index int) {
 		if i > 0 {
 			add(&info, ", ", a.dim)
 		}
+		first := len(info.cells)
 		add(&info, ref.name, tint)
+		for j := first; j < len(info.cells); j++ {
+			info.cells[j].branch = uint16(i + 1)
+		}
 	}
 	if len(row.refs) > 0 {
 		add(&info, "  ·  ", a.dim)
@@ -83,7 +88,43 @@ func (a *app) showCommitHint(index int) {
 	a.drawCommitHint(h)
 }
 
+// Badge insets are visual only. Reapply them at a soft wrap so each
+// fragment has rounded ends and the selected text stays contiguous.
+func (line hoverLine) badgeInsets(i int) (left, right int) {
+	if line.cells[i].branch != 0 {
+		if i == 0 || line.cells[i-1].branch == 0 {
+			left = historyBadgePad
+		}
+		if i+1 == len(line.cells) || line.cells[i+1].branch == 0 {
+			right = historyBadgePad
+		}
+	}
+	return
+}
+
+func (a *app) drawHintBadge(cells []hoverCell, x, mid int) {
+	h := a.commitHint
+	ref := int(cells[0].branch) - 1
+	width := 2 * historyBadgePad
+	for _, cell := range cells {
+		if cell.branch == 0 {
+			break
+		}
+		width += cell.width
+	}
+	bg := a.hover
+	if h.commitID == h.history.head {
+		bg = a.active
+	}
+	highlight := h.overRef == ref || h.history.currentBranch(h.history.rows[h.index].refs[ref])
+	a.historyBadge(x, mid, width, bg, cells[0].color, highlight)
+}
+
 func (a *app) drawCommitHint(h *commitHint) {
+	h.overRef = -1
+	if a.mx < a.Width && len(h.history.rows[h.index].refs) > 0 {
+		h.overRef = a.historyTarget(h.index, a.mx).ref
+	}
 	// Follow the pointer on the source row, then freeze the card while
 	// crossing the gap, hovering its contents or dragging a selection.
 	if !a.hoverDrag() && h.copyDown == 0 && a.historyAt(a.mx, a.my) == h.index {

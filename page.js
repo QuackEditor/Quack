@@ -150,6 +150,23 @@ const platform = $('#platform')
 const downloads = $('#release').href.replace('/tag/', '/download/')
 $('#checksums').href = downloads + '/SHA256SUMS'
 
+// Linux packages by the value of their option. Other choices use the archive.
+const linuxPackages = {
+  deb: {
+    command: 'sudo apt install ./',
+    steps: 'For Ubuntu 24.04, Debian 13 and newer. It installs everything Quack needs.',
+  },
+  rpm: {
+    command: 'sudo dnf install ./',
+    steps: 'For Fedora. It installs everything Quack needs.',
+  },
+  zypper: {
+    command: 'sudo zypper install --allow-unsigned-rpm ./',
+    steps: 'For openSUSE Tumbleweed. It installs everything Quack needs.',
+  },
+}
+const linuxPackage = () => platform.value === 'linux' ? linuxPackages[$('#package').value] : undefined
+
 const instructions = {
   linux: 'Follow the Linux setup guide to install the libraries, then unpack the download and run ./quack.',
   darwin: 'Unzip the file, drag Quack into Applications and open it there. See the instructions below if macOS asks you to verify the app.',
@@ -159,7 +176,10 @@ const instructions = {
 
 function updateBuilds() {
   const os = platform.value
-  const ext = os === 'windows' || os === 'darwin' ? 'zip' : 'tar.gz'
+  const pack = linuxPackage()
+  const ext = pack ? $('#package').value === 'deb' ? 'deb' : 'rpm'
+    : os === 'windows' || os === 'darwin' ? 'zip' : 'tar.gz'
+  $('#packages').hidden = os !== 'linux'
   const url = downloads + '/quack-' + os
   $('#x64').href = url + '-amd64.' + ext
   $('#x64').textContent = os === 'darwin' ? 'Intel' : 'Intel / AMD'
@@ -169,6 +189,7 @@ function updateBuilds() {
   else arm.href = url + '-arm64.' + ext
   arm.textContent = os === 'darwin' ? 'Apple Silicon' : 'ARM64'
   $('#orz').hidden = os === 'windows'
+  $('#scoop').hidden = os !== 'windows'
 
   // Without a filter, mise can pick another BSD's archive for the same CPU.
   const bsd = os.endsWith('bsd')
@@ -181,7 +202,7 @@ function updateBuilds() {
   }
   $('#mise-amd64').hidden = os !== 'freebsd'
 
-  $('#steps').textContent = instructions[os] || instructions.bsd
+  $('#steps').textContent = pack?.steps || instructions[os] || instructions.bsd
   $('#guide').hash = os === 'darwin' ? 'macos' : os
 }
 
@@ -189,6 +210,7 @@ const system = navigator.userAgent.toLowerCase()
 platform.value = system.includes('windows') ? 'windows' : system.includes('mac os') ? 'darwin'
   : system.match(/(free|net|open)bsd/)?.[0] || 'linux'
 platform.addEventListener('change', updateBuilds)
+$('#package').addEventListener('change', updateBuilds)
 updateBuilds()
 
 $('#download').addEventListener('click', () => {
@@ -211,14 +233,17 @@ for (const link of document.querySelectorAll('.builds a')) {
     $('#setup-title').textContent = 'Install on ' + name
     $('#darwin-setup').hidden = os !== 'darwin'
     $('#windows-setup').hidden = os !== 'windows'
-    $('#unix-setup').hidden = !systemNotes[os]
-    if (systemNotes[os]) {
+    const pack = linuxPackage()
+    const file = link.pathname.split('/').pop()
+    $('#package-setup').hidden = !pack
+    if (pack) $('#package-command').textContent = pack.command + file
+    $('#unix-setup').hidden = !!pack || !systemNotes[os]
+    if (!pack && systemNotes[os]) {
       $('#requirements').textContent = name + ' dependencies'
       $('#requirements').href = $('#guide').href
       $('#system-note').textContent = systemNotes[os]
       $('#unix-guide').href = $('#guide').href
       $('#unix-guide').hash = 'unix-install'
-      const file = link.pathname.split('/').pop()
       $('#unpack').textContent = `tar -xzf ${file}\ncd quack\n./quack`
     }
     $('#install').close()

@@ -338,7 +338,8 @@ code { font: 500 15px ui-monospace, monospace; color: var(--text) }
 .command svg { width: 17px; height: 17px }
 .command [role=status] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
 #install { width: min(548px, 94vw) }
-#install .command code { font-size: 14px; line-height: 1.45; overflow-wrap: anywhere }
+#install .command code { font-size: 14px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere }
+#packages { margin: 12px 0 0 }
 .builds { margin: 12px 0 18px }
 .builds a {
   font-size: 16px;
@@ -358,6 +359,7 @@ code { font: 500 15px ui-monospace, monospace; color: var(--text) }
 #setup li::marker { font-weight: 900; color: var(--spark) }
 #setup strong { font-weight: 850 }
 #setup .command { margin-bottom: 0 }
+#package-setup p:last-child { margin-top: 14px }
 #setup code { font-size: 14px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere }
 #unix-guide { display: inline-block; margin-top: 18px }
 [hidden] { display: none !important }

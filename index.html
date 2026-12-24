@@ -8,8 +8,8 @@
     <title>Quack - A tiny, lightning-fast code editor</title>
     <link rel="icon" href="assets/icons/quack/web/favicon.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" href="assets/icons/quack/web/apple-touch-icon.png">
-    <link rel="stylesheet" href="style.css?v=0.14.0-copy">
-    <script type="module" src="page.js?v=0.14.0-copy"></script>
+    <link rel="stylesheet" href="style.css?v=0.16.0">
+    <script type="module" src="page.js?v=0.16.0"></script>
   </head>
   <body>
     <main>
@@ -137,6 +137,15 @@
           <span role="status"></span>
         </div>
       </div>
+      <div id="scoop" hidden>
+        <p>Install with <a href="https://scoop.sh">Scoop</a></p>
+        <div class="command">
+          <code id="scoop-command">scoop bucket add quack https://github.com/QuackEditor/scoop-bucket
+scoop install quack/quack</code>
+          <button aria-describedby="scoop-command">Copy</button>
+          <span role="status"></span>
+        </div>
+      </div>
       <p>Install with <a href="https://mise.jdx.dev/getting-started.html">mise</a><span id="mise-amd64"> (amd64 only)</span></p>
       <div class="command">
         <code id="mise-command"></code>
@@ -144,13 +153,21 @@
         <span role="status"></span>
       </div>
       <p>Then run <code>quack .</code> in your project folder.</p>
-      <h3>Or download <a id="release" href="https://github.com/QuackEditor/Quack/releases/tag/v0.14.0">Quack 0.14.0</a> · <a id="checksums" title="SHA-256 checksums">Checksums</a></h3>
+      <h3>Or download <a id="release" href="https://github.com/QuackEditor/Quack/releases/tag/v0.16.0">Quack 0.16.0</a> · <a id="checksums" title="SHA-256 checksums">Checksums</a></h3>
+      <label class="picker" id="packages">Package
+        <select id="package">
+          <option value="deb">Ubuntu, Debian (.deb)</option>
+          <option value="rpm">Fedora (.rpm)</option>
+          <option value="zypper">openSUSE (.rpm)</option>
+          <option value="tar.gz">Other Linux (.tar.gz)</option>
+        </select>
+      </label>
       <div class="builds">
         <a class="primary" id="x64">Intel / AMD</a>
         <a id="arm">ARM64</a>
       </div>
       <p id="steps"></p>
-      <a id="guide" href="https://github.com/QuackEditor/Quack/blob/v0.14.0/docs/install.md">Full install instructions ↗</a>
+      <a id="guide" href="https://github.com/QuackEditor/Quack/blob/v0.16.0/docs/install.md">Full install instructions ↗</a>
     </dialog>
 
     <dialog id="setup" aria-labelledby="setup-title">
@@ -180,6 +197,15 @@
           <li>Click <strong>Run anyway</strong> if available.</li>
         </ol>
         <p>These steps apply only to an unrecognized app from an <a href="https://github.com/QuackEditor/Quack/releases">official Quack release</a>. If Windows detects malware, don’t run the app.</p>
+      </div>
+      <div id="package-setup" hidden>
+        <p>Run this in your downloads folder. It installs everything Quack needs, with the <code>quack</code> command and a menu entry.</p>
+        <div class="command">
+          <code id="package-command"></code>
+          <button>Copy</button>
+          <span role="status"></span>
+        </div>
+        <p>Then run <code>quack .</code> in your project folder. To upgrade, install the newer package the same way.</p>
       </div>
       <div id="unix-setup" hidden>
         <p>Install the <a id="requirements"></a> first. <span id="system-note"></span></p>

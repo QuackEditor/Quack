@@ -5,7 +5,9 @@ package main
 import (
 	"bufio"
 	"context"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -13,7 +15,7 @@ import (
 	"github.com/godbus/dbus/v5"
 )
 
-func TestPortalFolderFallback(t *testing.T) {
+func TestPortalFolder(t *testing.T) {
 	// Use a private session so the test never opens a real desktop dialog.
 	if _, err := exec.LookPath("dbus-daemon"); err != nil {
 		t.Skip("requires dbus-daemon")
@@ -29,7 +31,10 @@ func TestPortalFolderFallback(t *testing.T) {
 	address, err := bufio.NewReader(out).ReadString('\n')
 	must(t, err)
 	t.Setenv("DBUS_SESSION_BUS_ADDRESS", strings.TrimSpace(address))
-	t.Setenv("PATH", t.TempDir())
+	// The portal comes first, because Zenity can open behind the window.
+	bin := t.TempDir()
+	must(t, os.WriteFile(filepath.Join(bin, "zenity"), []byte("#!/bin/sh\necho /tmp/zenity\n"), 0700))
+	t.Setenv("PATH", bin)
 	server, err := dbus.ConnectSessionBus()
 	must(t, err)
 	defer server.Close()
@@ -54,6 +59,18 @@ func TestPortalFolderFallback(t *testing.T) {
 	w := &window{portalParent: "x11:abc"}
 	if path, err := w.pickFolder(ctx); err != nil || path != "/tmp/Project A #1" {
 		t.Fatal(path, err)
+	}
+
+	defer func(d time.Duration) { portalTimeout = d }(portalTimeout)
+	portalTimeout = 50 * time.Millisecond
+	hang := func(string, string, map[string]dbus.Variant) (dbus.ObjectPath, *dbus.Error) {
+		<-ctx.Done()
+		return "", dbus.MakeFailedError(ctx.Err())
+	}
+	must(t, server.ExportMethodTable(map[string]any{"OpenFile": hang},
+		"/org/freedesktop/portal/desktop", "org.freedesktop.portal.FileChooser"))
+	if path, err := w.pickFolder(ctx); err != nil || path != "/tmp/zenity" {
+		t.Fatal("portal without an answer", path, err)
 	}
 }
 

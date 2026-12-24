@@ -60,6 +60,18 @@ func TestPortalFolder(t *testing.T) {
 	if path, err := w.pickFolder(ctx); err != nil || path != "/tmp/Project A #1" {
 		t.Fatal(path, err)
 	}
+
+	defer func(d time.Duration) { portalTimeout = d }(portalTimeout)
+	portalTimeout = 50 * time.Millisecond
+	hang := func(string, string, map[string]dbus.Variant) (dbus.ObjectPath, *dbus.Error) {
+		<-ctx.Done()
+		return "", dbus.MakeFailedError(ctx.Err())
+	}
+	must(t, server.ExportMethodTable(map[string]any{"OpenFile": hang},
+		"/org/freedesktop/portal/desktop", "org.freedesktop.portal.FileChooser"))
+	if path, err := w.pickFolder(ctx); err != nil || path != "/tmp/zenity" {
+		t.Fatal("portal without an answer", path, err)
+	}
 }
 
 func TestPortalFolderResponse(t *testing.T) {

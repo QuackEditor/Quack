@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/godbus/dbus/v5"
 )
@@ -56,6 +57,10 @@ func (w *window) pickFolder(ctx context.Context) (string, error) {
 	return "", portalErr
 }
 
+// This only limits how long the portal takes to accept the request, not the
+// time to choose a folder.
+var portalTimeout = 10 * time.Second
+
 // shown tells a failure to open the dialog from one after it opened.
 func portalFolder(ctx context.Context, parent string) (path string, shown bool, err error) {
 	const desktop = "org.freedesktop.portal.Desktop"
@@ -77,7 +82,9 @@ func portalFolder(ctx context.Context, parent string) (path string, shown bool, 
 	chooser := conn.Object(desktop, "/org/freedesktop/portal/desktop")
 	options := map[string]dbus.Variant{"directory": dbus.MakeVariant(true)}
 	var handle dbus.ObjectPath
-	err = chooser.CallWithContext(ctx, "org.freedesktop.portal.FileChooser.OpenFile", 0,
+	accept, cancel := context.WithTimeout(ctx, portalTimeout)
+	defer cancel()
+	err = chooser.CallWithContext(accept, "org.freedesktop.portal.FileChooser.OpenFile", 0,
 		parent, "Open folder", options).Store(&handle)
 	if err != nil {
 		return "", false, fmt.Errorf("Could not open the desktop folder picker · %w", err)

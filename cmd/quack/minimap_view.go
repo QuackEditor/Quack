@@ -6,8 +6,9 @@ import "sort"
 // switches to one column when two would be cramped.
 const splitMinColumns = 48
 
-// Leave a standard 80-column line on each side before showing two thumbnails.
-const splitMapColumns = 80
+// A comparison keeps its overview until each side is this narrow. It stays
+// below splitMinColumns so the automatic split always has room for both.
+const splitMapColumns = 32
 
 // Below this many columns, long lines need the overview's space more.
 const mapMinColumns = 60
@@ -19,7 +20,10 @@ func (a *app) mapWidth() int {
 	}
 	// Reserve the same editing space on both sides, independent of focus.
 	var need int
-	if p := a.revision; p != nil && p.split {
+	p := a.revision
+	// Stacked versions share one pane, so they need the space only once.
+	panes := p != nil && p.split && !p.stacked
+	if panes {
 		need = 2 * (max(280, splitMapColumns*a.cw) + max(a.documentGutter(p.old), a.documentGutter(p.draft)))
 	} else {
 		need = 280
@@ -30,7 +34,7 @@ func (a *app) mapWidth() int {
 	}
 	// Collapse toward the minimum before squeezing a narrow code pane.
 	available := a.w - a.Width
-	if a.revision != nil && a.revision.split {
+	if panes {
 		available /= 2
 	}
 	w := min(a.prefs.MinimapWidth, a.w-a.Width-need, max(minMapWidth, available-496))

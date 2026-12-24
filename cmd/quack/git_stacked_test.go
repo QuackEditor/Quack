@@ -94,10 +94,12 @@ func TestStackedResize(t *testing.T) {
 		if a.bindEditor(); p.revisionAlignment != rows {
 			t.Fatal("layout flickered between one and two panes", a.w)
 		}
-		if p.stacked && a.mapWidth() > 0 {
-			t.Fatal("overview took space from one column", a.w)
+		if a.mapWidth() < minMapWidth {
+			t.Fatal("lost the overview", a.w, p.stacked)
 		}
-		if edge, right := a.revisionPane(true); !p.stacked && (right-edge-a.documentGutter(p.draft))/a.cw < splitMinColumns-2 {
+		// Each side gives up half of the overview.
+		least := splitMinColumns - 2 - a.mapWidth()/2/a.cw
+		if edge, right := a.revisionPane(true); !p.stacked && (right-edge-a.documentGutter(p.draft))/a.cw < least {
 			t.Fatal("cramped pane", a.w, right-edge)
 		}
 	}

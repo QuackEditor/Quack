@@ -94,6 +94,7 @@ type remoteRefresh struct {
 	expanded map[string]bool
 	listed   int
 	saving   bool
+	live     bool // started by the server
 }
 
 type tabRevision struct {
@@ -105,6 +106,9 @@ type remoteState struct {
 	stat func(string) (os.FileInfo, error)
 	list []entry
 	err  error
+
+	files    map[*tab]liveFile
+	outdated []*tab // kept as they are, for one notice
 }
 
 func (t *tab) revision() tabRevision {
@@ -117,22 +121,29 @@ func (t *tab) revision() tabRevision {
 
 func (a *app) refreshRemote() {
 	if a.refreshing != nil {
+		a.refreshing.live = false // the user is back
 		return
 	}
+	a.startRefresh(false)
+}
+
+func (a *app) startRefresh(live bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	r := a.remote
 	w := &remoteRefresh{
 		cancel: cancel, done: make(chan remoteState, 1), tabs: map[*tab]tabRevision{},
-		expanded: maps.Clone(a.Expanded), listed: r.listed, saving: a.saving != nil,
+		expanded: maps.Clone(a.Expanded), listed: r.listed, saving: a.saving != nil, live: live,
 	}
+	reload := map[*tab]tabRevision{}
 	for _, t := range a.Tabs {
 		w.tabs[t] = t.revision()
+		if live && !t.Untitled && t.doc != nil && !t.dirty() && t.download == nil {
+			reload[t] = w.tabs[t]
+		}
 	}
 	stats, list := statsRequest(a.Tabs), listRequest(a.Expanded)
 	a.refreshing = w
-	go func() {
-		defer cancel()
-		var s remoteState
+	load := func() (s remoteState) {
 		if len(stats.Files) > 0 {
 			v, err := r.exchange(ctx, &r.checks, stats, nil, nil)
 			s.stat, s.err = r.tabInfo(v), err
@@ -141,6 +152,18 @@ func (a *app) refreshRemote() {
 			v, err := r.exchange(ctx, &r.checks, list, nil, nil)
 			s.list, s.err = v.entries(), err
 		}
+		return s
+	}
+	go func() {
+		defer cancel()
+		s := load()
+		if live && s.err != nil {
+			// The connection can die unnoticed while nothing uses it.
+			s = load()
+		}
+		if s.err == nil {
+			s.files = r.readChanged(ctx, s.stat, reload)
+		}
 		w.done <- s
 		postWake()
 	}()
@@ -148,7 +171,8 @@ func (a *app) refreshRemote() {
 
 func (a *app) pollRefresh() {
 	w := a.refreshing
-	if w == nil {
+	// A drag or a moving view holds on to offsets in the current text.
+	if w == nil || w.live && (a.drag != "" || a.scrolling()) {
 		return
 	}
 	var s remoteState
@@ -158,19 +182,24 @@ func (a *app) pollRefresh() {
 		return
 	}
 	a.refreshing = nil
+	a.remote.watch.refreshed(s.err)
 	if s.err != nil {
-		a.notify(iconWarning, s.err.Error())
+		if !w.live {
+			a.notify(iconWarning, s.err.Error())
+		}
 		return
 	}
 	if s.stat != nil {
 		// Skip a tab that was saved, renamed or reloaded meanwhile.
 		a.checkTabs(s.stat, func(t *tab) bool {
 			old, ok := w.tabs[t]
-			return ok && old == t.revision()
-		})
+			return ok && old == t.revision() && (!w.live || a.checkLive(t, &s))
+		}, w.live)
+		a.announce(s.outdated)
 	}
 	if a.remote.listed == w.listed && maps.Equal(a.Expanded, w.expanded) {
-		if w.saving {
+		// Uploads of other people come and go.
+		if w.saving || w.live {
 			s.list = slices.DeleteFunc(s.list, uploading)
 		}
 		a.remote.initial = s.list

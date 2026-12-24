@@ -3,8 +3,10 @@ import base64
 import errno
 import json
 import os
+import select
 import stat
 import sys
+import time
 from contextlib import contextmanager
 
 src, dst = sys.stdin.buffer, sys.stdout.buffer
@@ -312,8 +314,79 @@ def search(q):
     send(Done=True)
 
 
+seen = {}  # what the client was last told about
+poll = 2  # seconds between checks without help from inotify
+
+
+def mark(name, arm=None):
+    # Any name inside a folder pins that folder.
+    try:
+        with target(name) as (fd, base):
+            if arm:
+                arm(fd)
+            st = os.fstat(fd) if arm else info(fd, base)
+    except (OSError, ValueError):
+        return None
+    return st.st_dev, st.st_ino, st.st_mtime_ns, st.st_ctime_ns, st.st_nlink, st.st_size
+
+
+def watch(q):
+    """Report changes in these folders and files until the next request."""
+    files = q.get("Files", [])[:4096]
+    folders = list(dict.fromkeys(["", *map(os.path.dirname, files), *q.get("Expanded", [])]))[:4096]
+    # The next request may already be in the buffer, where select cannot see it.
+    os.set_blocking(src.fileno(), False)
+    try:
+        if src.peek(1):
+            return
+    finally:
+        os.set_blocking(src.fileno(), True)
+    inputs = [src]
+    try:
+        import ctypes
+        libc = ctypes.CDLL(None)
+        wake = libc.inotify_init1(os.O_NONBLOCK | os.O_CLOEXEC)
+        if wake >= 0:
+            inputs.append(wake)
+    except Exception:
+        pass  # polling also works on its own
+
+    def arm(fd):
+        # Everything but reads and unfinished writes. inotify only wakes the
+        # loop, so a folder it cannot watch is still polled.
+        if len(inputs) > 1:
+            libc.inotify_add_watch(wake, b"/proc/self/fd/%d" % fd, 0x1000fcc)
+
+    try:
+        while True:
+            os.chdir(q["Root"])  # it may have been replaced
+            # Arm before reading, so no change falls in between.
+            now = {name + "/": mark(os.path.join(name, "x"), arm) for name in folders}
+            now.update((name, mark(name)) for name in files)
+            changed = any(seen.get(name, 0) != value for name, value in now.items())
+            seen.clear()
+            seen.update(now)
+            if changed:
+                send(Changed=True)
+                # A busy folder must not keep the client refreshing.
+                if select.select([src], [], [], 0.8)[0]:
+                    return
+            ready = select.select(inputs, [], [], poll)[0]
+            if src in ready:
+                return  # a request, or the client is gone
+            if ready:
+                time.sleep(0.2)  # merge a burst
+                os.read(wake, 1 << 16)
+    finally:
+        for fd in inputs[1:]:
+            os.close(fd)
+
+
 def handle(q):
     op = q["Op"]
+    if op == "watch":
+        watch(q)
+        return
     if op == "list":
         fd = os.open(".", directory)
         try:

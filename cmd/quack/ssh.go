@@ -40,9 +40,10 @@ type sshProject struct {
 	controlDir string
 	initial    []entry
 
-	sshChannel            // file list, checks and opening files
-	saves      sshChannel // uploads, so a large save never blocks the window
-	checks     sshChannel // background refresh
+	sshChannel              // file list, checks and opening files
+	saves      sshChannel   // uploads, so a large save never blocks the window
+	checks     sshChannel   // background refresh
+	watch      *remoteWatch // reports changes on a connection of its own
 
 	// Set while a window can handle input during a request.
 	wait    func(done <-chan struct{}, cancel func())
@@ -220,6 +221,9 @@ func (c *sshConn) close() error {
 }
 
 func (r *sshProject) close() {
+	if r.watch != nil {
+		r.watch.stop()
+	}
 	for _, ch := range []*sshChannel{&r.checks, &r.saves, &r.sshChannel} {
 		ch.mu.Lock()
 		if ch.conn != nil {
@@ -268,6 +272,7 @@ type sshReply struct {
 	Preview              []byte
 	PreviewAt            int
 	Done                 bool
+	Changed              bool
 }
 
 var errSSHTooMuch = errors.New("the server sent too much data")
@@ -333,10 +338,10 @@ func (r *sshProject) call(q sshRequest, dst io.Writer, src *tree) (v sshReply, e
 }
 
 // Three persistent connections per window, for the window itself, saves and
-// background checks. Requests and their optional raw file payloads are
-// serialized on each. A lost or cancelled connection invalidates the stream.
-// Never replay a write automatically once its contents were sent, since the
-// server may already have committed it.
+// background checks. The watch has another one. Requests and their optional
+// raw file payloads are serialized on each. A lost or cancelled connection
+// invalidates the stream. Never replay a write automatically once its contents
+// were sent, since the server may already have committed it.
 func (r *sshProject) exchange(ctx context.Context, ch *sshChannel, q sshRequest, dst io.Writer, src *tree) (sshReply, error) {
 	ch.mu.Lock()
 	defer ch.mu.Unlock()

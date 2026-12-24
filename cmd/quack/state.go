@@ -248,7 +248,8 @@ type tab struct {
 	doc              *document
 	problem          string
 	missing          bool
-	large            int64 // size of a remote file too large to load directly
+	large            int64       // size of a remote file too large to load directly
+	noticed          os.FileInfo // the open version, once its change on the server was announced
 	download         *download
 	fetched          *sshDownload // finished, ready for load
 	logged           *tree

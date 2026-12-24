@@ -78,3 +78,33 @@ func TestSurfaceTiling(t *testing.T) {
 		t.Fatal("stale surface masks after atlas reset")
 	}
 }
+
+func TestOutlineIsEven(t *testing.T) {
+	for _, dpi := range []scale{1, 1.1, 1.25, 1.5, 163.0 / 96, 1.75, 2, 2.25, 3} {
+		p := painter{scale: dpi, w: 1000, h: 1000, sizedDisks: make(map[int]box)}
+		p.clip = box{0, 0, 1000, 1000}
+		for size := 1; size < 60; size++ {
+			p.sizedDisks[size] = box{w: size, h: size}
+		}
+		bounds := func(c ink) (x, y, right, bottom int) {
+			x, y = 9999, 9999
+			for _, q := range p.list {
+				if q.color == c {
+					x, y = min(x, int(q.x)), min(y, int(q.y))
+					right, bottom = max(right, int(q.x+q.w)), max(bottom, int(q.y+q.h))
+				}
+			}
+			return
+		}
+		pen := max(1, p.px(1))
+		for at := 5; at < 40; at++ {
+			p.list = nil
+			p.outlined(box{at, at + 3, 200 + at, 47}, 6, 1, 2)
+			x, y, right, bottom := bounds(1)
+			l, u, r, b := bounds(2)
+			if l-x != pen || u-y != pen || right-r != pen || bottom-b != pen {
+				t.Fatal("uneven outline", dpi, at, l-x, u-y, right-r, bottom-b)
+			}
+		}
+	}
+}

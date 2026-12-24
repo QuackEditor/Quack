@@ -928,10 +928,10 @@ func TestHistoryOpensOnPress(t *testing.T) {
 // Every ring of a node shares its center with the lane at any scale.
 func TestHistoryDotsStayConcentric(t *testing.T) {
 	for _, dpi := range []scale{1, 1.1, 1.25, 1.5, 163.0 / 96, 1.75, 2, 2.25, 3} {
-		p := painter{scale: dpi, w: 1000, h: 1000, historyDots: make(map[int]box)}
+		p := painter{scale: dpi, w: 1000, h: 1000, sizedDisks: make(map[int]box)}
 		p.clip = box{0, 0, 1000, 1000}
 		for size := 1; size < 40; size++ {
-			p.historyDots[size] = box{w: size, h: size}
+			p.sizedDisks[size] = box{w: size, h: size}
 		}
 		for at := 20; at < 60; at++ {
 			p.list = nil

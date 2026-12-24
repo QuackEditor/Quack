@@ -113,8 +113,7 @@ func (p *painter) actionFace(b box, r int, kind actionKind, over, pressed bool) 
 		p.buttonFace(b, r, base, pressed)
 		return fg
 	case disabledAction:
-		p.rounded(b, r, p.border)
-		p.rounded(b.inset(1), r-1, p.pane)
+		p.outlined(b, r, p.border, p.pane)
 		return p.muted
 	}
 	p.buttonFace(b, r, p.buttonBase(over), pressed)

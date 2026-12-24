@@ -194,8 +194,7 @@ func (a *app) drawNaming() {
 	if a.naming.problem != "" {
 		border = a.red
 	}
-	a.rounded(b, 4, border)
-	a.rounded(b.inset(1), 3, a.bg)
+	a.outlined(b, 4, border, a.bg)
 	a.inputBox(&a.field, namingTextBox(b), "", true)
 }
 

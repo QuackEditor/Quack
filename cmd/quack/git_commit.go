@@ -136,8 +136,7 @@ func (a *app) drawCommit() {
 	if focused {
 		edge = a.blue
 	}
-	a.rounded(b, 6, edge)
-	a.rounded(b.inset(1), 5, a.bg)
+	a.outlined(b, 6, edge, a.bg)
 	button := l.button
 	label, icon := "Commit", iconCheck
 	if button.w > 80 {

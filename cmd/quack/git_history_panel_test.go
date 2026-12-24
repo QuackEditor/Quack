@@ -319,9 +319,9 @@ func TestGraphPanelDrawing(t *testing.T) {
 	a, _ := graphPanelApp(t)
 	a.prefs.GitAvatars = avatarOff
 	a.icons[iconRight] = a.icons[iconDown]
-	a.historyDots = make(map[int]box)
+	a.sizedDisks = make(map[int]box)
 	for size := 1; size <= 14; size++ {
-		a.historyDots[size] = box{w: size, h: size}
+		a.sizedDisks[size] = box{w: size, h: size}
 	}
 	a.small.glyphs['→'] = a.small.glyphs['-']
 	for r, g := range a.small.glyphs {

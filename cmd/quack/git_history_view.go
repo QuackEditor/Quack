@@ -309,14 +309,7 @@ func (a *app) drawHistoryGraph(i, mid, stride int) {
 func (p *painter) historyDot(x, y, width int, tint ink) {
 	size := p.px(width)
 	size += (size ^ p.historyPen()) & 1
-	b, ok := p.historyDots[size]
-	if !ok {
-		if p.historyDots == nil {
-			p.historyDots = make(map[int]box)
-		}
-		b = p.cacheMask(diskMaskSize(size, false))
-		p.historyDots[size] = b
-	}
+	b := p.sizedDisk(size)
 	p.emit(x-size/2, y-size/2, size, size, b.x, b.y, tint)
 }
 

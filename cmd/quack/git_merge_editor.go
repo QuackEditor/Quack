@@ -142,14 +142,12 @@ func (a *app) mergeButtons(c *mergeEditor, hit *event) {
 		right -= width
 		b := box{right, y, width - 2, 26}
 		if hit == nil {
-			fg := a.fg
-			if i == 5 {
-				fg = a.blue
+			face := box{b.x, y + 3, b.w, toolHeight}
+			if over := a.overTool(b); i == 5 {
+				a.toolText(face, label, false, a.actionFace(face, toolRadius, primaryAction, over, false))
+			} else {
+				a.toolButton(face, label, false, over)
 			}
-			if b.has(a.mx, a.my) {
-				a.fill(b.x, b.y, b.w, b.h, a.border)
-			}
-			a.note(right+6, y+17, label, fg)
 			continue
 		}
 		if !b.has(hit.x, hit.y) {

@@ -286,7 +286,7 @@ func (a *app) drawReview() {
 	if len(r.lines) > 0 {
 		a.drawDiffViews()
 	}
-	a.icon(iconClose, a.w-18, mid, a.dim)
+	a.drawRevisionClose()
 	a.clip = box{x, s.header, w, s.height}
 	if r.loading != nil && r.labelAt.IsZero() {
 		a.note(x+18, s.header+26, "Loading diff…", a.dim)
@@ -390,7 +390,7 @@ func (a *app) reviewMouse(e event) bool {
 	if e.y < s.header {
 		if view, ok := a.diffViewAt(e.x, e.y); ok && e.button == 1 && len(r.lines) > 0 {
 			a.setDiffView(view)
-		} else if e.x >= a.w-36 && e.button == 1 {
+		} else if a.revisionClose().has(e.x, e.y) && e.button == 1 {
 			a.closeReview()
 		}
 		return true

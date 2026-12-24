@@ -161,19 +161,20 @@ func (a *app) drawSearch() {
 	}
 	a.inputBox(&a.search, field, ph, a.focus == "search")
 	if a.searchOpen() {
-		if a.hoverSearchClear() {
-			a.rounded(box{a.Width - 30, mid - 12, 24, 24}, 5, a.hover)
-			a.icon(iconClose, a.Width-18, mid, a.fg)
-		} else if a.searchRunning() && a.spinnerFrame > 0 {
+		if over := a.hoverSearchClear(); !over && a.searchRunning() && a.spinnerFrame > 0 {
 			a.drawSearchSpinner(a.Width-18, mid)
 		} else {
-			a.icon(iconClose, a.Width-18, mid, a.dim)
+			a.drawSearchClear(mid, over)
 		}
 	}
 	a.fill(0, row.y+row.h-1, a.Width, 1, a.border)
 	if a.focus == "search" {
 		a.fill(row.x, row.y+row.h-2, row.w, 2, a.blue)
 	}
+}
+
+func (a *app) drawSearchClear(mid int, over bool) {
+	a.toolIcon(box{a.Width - 30, mid - 12, 24, 24}, iconClose, over, false)
 }
 
 func (a *app) sidebar() {

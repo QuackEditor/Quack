@@ -204,15 +204,15 @@ func (a *app) drawServerMenu() {
 	a.divider(p.x+16, p.y+p.h-52, p.w-32)
 	hover := l.hit(a.mx, a.my)
 	if i := a.status.focus; i != 0 && l.buttons[i].w > 0 {
-		a.focusRing(l.buttons[i], 6)
+		a.focusRing(l.buttons[i], actionRadius)
 	}
 	b := l.buttons[serverToggle]
 	a.toggleSwitch(box{b.x + 4, b.y + 5, 36, 20}, a.prefs.EnableLSP, hover == serverToggle, a.status.pressed == serverToggle)
 	a.text(b.x+50, b.y+20, "Enable LSP", a.fg)
 	if l.action != "" {
 		b = l.buttons[serverRetry]
-		a.buttonFace(b, 6, a.buttonBase(hover == serverRetry), a.status.pressed == serverRetry)
-		a.text(b.x+(b.w-a.width(&a.ui, l.action))/2, b.y+20, l.action, a.fg)
+		fg := a.actionFace(b, actionRadius, plainAction, hover == serverRetry, a.status.pressed == serverRetry)
+		a.text(b.x+(b.w-a.width(&a.ui, l.action))/2, b.y+20, l.action, fg)
 	}
 }
 

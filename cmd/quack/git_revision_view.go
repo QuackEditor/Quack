@@ -107,10 +107,7 @@ func (a *app) drawRevisionBar(p *revisionPreview) {
 		end = steps.x - 4
 		for i, symbol := range []symbol{iconUp, iconDown} {
 			btn := box{steps.x + i*steps.w/2, steps.y, steps.w / 2, steps.h}
-			if btn.has(a.mx, a.my) {
-				a.rounded(btn, 5, a.hover)
-			}
-			a.icon(symbol, btn.x+btn.w/2, mid, a.blue)
+			a.toolIcon(btn.toolSquare(), symbol, a.overTool(btn), false)
 		}
 	}
 	message := strconv.Itoa(len(p.hunks)) + " changes"
@@ -141,11 +138,23 @@ func (a *app) drawRevisionBar(p *revisionPreview) {
 		a.note(x, mid+4, message, a.dim)
 	}
 	a.drawDiffViews()
+	a.drawRevisionClose()
+}
+
+func (a *app) drawRevisionClose() {
 	c := a.revisionClose()
-	if c.has(a.mx, a.my) {
-		a.rounded(c.inset(2), 5, a.hover)
-	}
-	a.icon(iconClose, c.x+c.w/2, mid, a.dim)
+	a.toolIcon(c.toolSquare(), iconClose, a.overTool(c), false)
+}
+
+// The inline action on the heading of an expanded change.
+func (a *app) revisionRestore(y int) box {
+	return box{a.codeRight() - 174, y, 144, a.lh}
+}
+
+// Fit a control into a row of code at any line height.
+func (b box) toolRow() box {
+	h := min(toolHeight, b.h-2)
+	return box{b.x + 2, b.y + (b.h-h)/2, b.w - 4, h}
 }
 
 // In a one-line replacement, emphasize the text between the unchanged
@@ -242,9 +251,11 @@ func (a *app) drawRevisionGap(p *revisionPreview, row, y, baseline int, pane box
 		a.fill(pane.x, y, pane.w, a.lh, a.top)
 		a.note(pane.x+10, y+a.lh/2+4, a.fitName(&a.small, p.rightTitle, pane.w-44), a.dim)
 		if !p.draft.readOnly {
-			a.note(pane.x+pane.w-164, y+a.lh/2+4, "Restore This Change", a.blue)
+			b := a.revisionRestore(y)
+			a.toolButton(b.toolRow(), "Restore This Change", false, a.overTool(b))
 		}
-		a.icon(iconClose, pane.x+pane.w-14, y+a.lh/2, a.dim)
+		c := box{pane.x + pane.w - 28, y, 28, a.lh}
+		a.toolIcon(c.toolSquare(), iconClose, a.overTool(c), false)
 		return
 	}
 	if i < 1 || i > h.added {
@@ -385,7 +396,7 @@ func (a *app) revisionPress(e event) bool {
 	}
 	if inline {
 		if a.baseRow(a.editorList().index(e.y)) == h.old+h.removed {
-			if !p.draft.readOnly && e.x >= a.codeRight()-174 && e.x < a.codeRight()-30 {
+			if !p.draft.readOnly && a.revisionRestore(e.y).has(e.x, e.y) {
 				a.restoreRevisionChange(p, h)
 			} else {
 				p.open = nil

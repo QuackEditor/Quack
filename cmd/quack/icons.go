@@ -60,6 +60,8 @@ const (
 	iconMatchCase
 	iconWholeWord
 	iconRegexp
+	iconArrowUp
+	iconArrowDown
 	iconCount
 )
 
@@ -218,6 +220,12 @@ func (p *painter) iconMask(id symbol) *image.Alpha {
 	case iconBack:
 		stroke(-6, 0, 6, 0)
 		stroke(-1, -5, -6, 0, -1, 5)
+	case iconArrowUp:
+		stroke(0, 5, 0, -5)
+		stroke(-4, -1, 0, -5, 4, -1)
+	case iconArrowDown:
+		stroke(0, -5, 0, 5)
+		stroke(-4, 1, 0, 5, 4, 1)
 	case iconCheck:
 		stroke(-5, 0, -1, 4, 5, -4)
 	case iconExternal:

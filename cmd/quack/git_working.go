@@ -57,7 +57,7 @@ func (a *app) drawWorkBar() {
 	a.fill(a.Width+1, y, a.w-a.Width-1, revisionBar, a.top)
 	a.note(a.Width+12, y+18, "Staging area → "+a.doc().workingTitle(), a.blue)
 	a.drawDiffViews()
-	a.icon(iconClose, a.w-18, y+revisionBar/2, a.dim)
+	a.drawRevisionClose()
 }
 
 func (a *app) liveComparison(p *revisionPreview) bool {

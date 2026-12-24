@@ -394,45 +394,47 @@ func (a *app) disabledPart(id dialogPart) bool {
 func (a *app) dialogButton(id dialogPart, b box, label string) {
 	disabled := a.disabledPart(id)
 	over := !disabled && b.has(a.mx, a.my)
-	bg, fg := a.buttonBase(over), a.fg
-	font, face := &a.ui, a.buttonFace
+	font, kind := &a.ui, plainAction
 	switch id {
 	case caseOption, wordOption:
-		if id == caseOption && !a.options.IgnoreCase || id == wordOption && a.options.WholeWord {
-			bg, fg, face = a.blue, a.bg, a.accentFace
-		}
+		a.dialogToggle(id, b, label, over)
+		return
 	case closeSave, jumpLine, replaceOne, connectRemote:
-		bg, fg, face = a.blue, a.bg, a.accentFace
+		kind = primaryAction
 		if !disabled && a.width(&a.strong, label) <= b.w-10 {
 			font = &a.strong
 		}
-		if over {
-			bg = bg.mix(a.fg, 42)
-		}
 	case closeDiscard, moveToTrash:
-		bg, fg = a.bg.mix(a.red, 35), a.red
-		if over {
-			bg, fg = a.red, a.bg
-		}
+		kind = dangerAction
+	}
+	if disabled {
+		kind = disabledAction
 	}
 	if (a.confirming() || a.dialog == "ssh" && a.focus == "button") && a.closeFocus == id && id != closeSave && !disabled {
-		a.focusRing(b, 6)
+		a.focusRing(b, actionRadius)
 	}
-	if a.dialog == "ssh" && id == closeCancel && !over {
-		a.rounded(b, 6, a.border)
-		a.rounded(b.inset(1), 5, a.top)
-	} else if disabled && id == connectRemote {
-		a.rounded(b, 6, a.pane.mix(a.fg, 24))
-		fg = a.muted
-	} else if disabled {
-		// An outline, like Commit before there is anything to commit.
-		a.rounded(b, 6, a.border)
-		a.rounded(b.inset(1), 5, a.pane)
-		fg = a.muted
-	} else {
-		face(b, 6, bg, over && a.dialogPressed == id)
-	}
+	fg := a.actionFace(b, actionRadius, kind, over, over && a.dialogPressed == id)
 	a.label(font, b.x+(b.w-a.width(font, label))/2, b.y+b.h/2+5, label, fg)
+}
+
+// The same options and icons as project search.
+func (a *app) dialogToggle(id dialogPart, b box, label string, over bool) {
+	icon, on := iconMatchCase, !a.options.IgnoreCase
+	if id == wordOption {
+		icon, on = iconWholeWord, a.options.WholeWord
+	}
+	if !over && !on {
+		a.rounded(b, toolRadius, a.toolRest())
+	}
+	a.toolFace(b, over, on)
+	fg := a.toolInk(over, on)
+	w := a.width(&a.small, label)
+	x, mid := b.x+(b.w-w)/2, b.y+b.h/2
+	if w+30 <= b.w {
+		x += 11
+		a.icon(icon, x-13, mid, fg)
+	}
+	a.note(x, mid+4, label, fg)
 }
 
 func (a *app) dialogField(l dialogLayout, id dialogPart, placeholder string) {
@@ -457,18 +459,12 @@ func (a *app) dialogField(l dialogLayout, id dialogPart, placeholder string) {
 }
 
 func (a *app) dialogIcon(id dialogPart, b box, icon symbol) {
-	color := a.dim
+	b = b.toolSquare()
 	if a.disabledPart(id) {
-		color = a.muted.opacity(155)
-	} else {
-		over := b.has(a.mx, a.my)
-		step := id == prevMatch || id == nextMatch
-		if over || step {
-			color = a.fg
-			a.buttonFace(b.inset(1), 6, a.buttonBase(over), over && a.dialogPressed == id)
-		}
+		a.icon(icon, b.x+b.w/2, b.y+b.h/2, a.muted.opacity(155))
+		return
 	}
-	a.icon(icon, b.x+b.w/2, b.y+b.h/2, color)
+	a.toolIcon(b, icon, b.has(a.mx, a.my), false)
 }
 
 func (a *app) gotoPanel(l dialogLayout) {

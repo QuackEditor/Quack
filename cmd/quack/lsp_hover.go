@@ -565,8 +565,8 @@ func (a *app) drawHover() {
 func (a *app) drawHoverCopy(c *hoverCard, button box, id int) {
 	icon, color := iconDuplicate, a.dim
 	if button.has(a.mx, a.my) {
-		a.rounded(button, 5, a.blue.opacity(32))
-		color = a.blue
+		a.toolFace(button, true, false)
+		color = a.fg
 	}
 	if !c.copiedUntil.IsZero() && (c.commitID == "" || c.copied == id) {
 		icon, color = iconCheck, a.green

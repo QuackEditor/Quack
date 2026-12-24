@@ -60,24 +60,13 @@ func (a *app) currentDiffView() diffView {
 
 func (a *app) drawDiffViews() {
 	bar := a.diffViewBar()
-	a.rounded(bar, 5, a.border)
-	a.rounded(bar.inset(1), 4, a.top)
+	a.rounded(bar, toolRadius, a.toolRest())
 	current := a.currentDiffView()
 	for i, v := range diffViews {
 		b := a.diffViewBox(diffView(i))
-		tint := a.dim
-		if diffView(i) == current {
-			a.rounded(b, 5, a.active)
-			tint = a.fg
-		} else if b.has(a.mx, a.my) && !a.popupOpen() {
-			a.rounded(b.inset(1), 4, a.hover)
-			tint = a.fg
-		}
-		x := b.x + (b.w-a.width(&a.small, v.label))/2
-		a.note(x, b.y+b.h/2+4, v.label, tint)
-		if diffView(i) == current {
-			a.fill(b.x+6, b.y+b.h-2, b.w-12, 2, a.blue)
-		}
+		over, on := a.overTool(b), diffView(i) == current
+		a.toolFace(b, over, on)
+		a.toolText(b, v.label, false, a.toolInk(over, on))
 	}
 }
 
@@ -155,12 +144,7 @@ func (a *app) drawGuest() {
 	a.tabShape(b, a.bg, a.blue.opacity(45), true)
 	a.fileIcon(b.x+tabIcon, mid, path)
 	close := a.guestClose()
-	tint := a.dim
-	if close.has(a.mx, a.my) && !a.popupOpen() {
-		a.rounded(close.inset(1), 10, a.fg.opacity(35))
-		tint = a.fg
-	}
-	a.icon(iconTabClose, close.x+close.w/2, mid, tint)
+	a.toolIcon(close.inset(1), iconTabClose, a.overTool(close), false)
 	x := b.x + tabLabel
 	a.label(&a.italic, x, mid+a.fileBaseline, a.fitName(&a.italic, filepath.Base(path), close.x-x), a.fg)
 }
@@ -191,11 +175,8 @@ func (a *app) drawStageButton(b box, e entry, raised bool) {
 	}
 	tint := a.muted
 	if raised {
-		fill := uint8(28)
-		if b.has(a.mx, a.my) && a.sidebarHover() {
-			fill = 60
-		}
-		a.rounded(b, 5, a.fg.opacity(fill))
+		a.rounded(b, toolRadius, a.toolRest())
+		a.toolFace(b, a.sidebarHover() && b.has(a.mx, a.my), false)
 		tint = a.fg
 	}
 	a.icon(icon, b.x+b.w/2, b.y+b.h/2, tint)

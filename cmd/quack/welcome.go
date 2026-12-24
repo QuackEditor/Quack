@@ -176,17 +176,10 @@ func (a *app) drawWelcome() {
 	a.logo(duck, x, y)
 	button := func(id int, b box, icon symbol, label string) {
 		over := hit == id
-		base, fg, face := a.buttonBase(over), a.fg, a.buttonFace
-		if id == welcomeFolder {
-			base, fg, face = a.blue, a.bg, a.accentFace
-			if over {
-				base = base.mix(a.fg, 42)
-			}
-		}
 		if w.selected == id {
 			a.focusRing(b, 9)
 		}
-		face(b, 9, base, over && w.pressed == id)
+		fg := a.actionFace(b, 9, chosenAction(id == welcomeFolder), over, over && w.pressed == id)
 		a.iconLabel(b, icon, label, fg)
 	}
 	button(welcomeFolder, l.button, iconFolder, "Open folder")
@@ -230,11 +223,11 @@ func (a *app) drawRecent(l welcomeLayout, hit int) {
 	if b := l.reopen; b.w > 0 {
 		over := hit == welcomeEdited
 		if w.selected == welcomeEdited {
-			a.focusRing(b, 7)
+			a.focusRing(b, actionRadius)
 		}
-		a.buttonFace(b, 7, a.buttonBase(over), over && w.pressed == welcomeEdited)
+		fg := a.actionFace(b, actionRadius, plainAction, over, over && w.pressed == welcomeEdited)
 		const label = "Reopen edited"
-		a.text(b.x+(b.w-a.width(&a.ui, label))/2, b.y+b.h/2+5, label, a.fg)
+		a.text(b.x+(b.w-a.width(&a.ui, label))/2, b.y+b.h/2+5, label, fg)
 	}
 	a.clip = list
 	for i, item := range w.projects {

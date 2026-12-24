@@ -105,14 +105,22 @@ func (s *statusBar) fileInfo(d *document) {
 	s.info = fileSize(size) + "   ·   " + lines
 }
 
-func (a *app) drawStatusButton(b box, active bool) ink {
-	if !a.popupOpen() && b.has(a.mx, a.my) && !a.confirming() {
-		a.rounded(b.inset(2), 5, a.hover)
+// The face stops short of the bar's top border.
+func statusFace(b box) box { return box{b.x + 2, b.y + 2, b.w - 4, b.h - 3} }
+
+func (a *app) overStatus(b box) bool {
+	return !a.popupOpen() && b.has(a.mx, a.my) && !a.confirming()
+}
+
+// Return the colors for a label and for the icon beside it.
+func (a *app) drawStatusButton(b box, on bool) (label, glyph ink) {
+	over := a.overStatus(b)
+	a.toolFace(statusFace(b), over, on)
+	label, glyph = a.fg, a.toolInk(over, on)
+	if on {
+		label = glyph
 	}
-	if active {
-		return a.blue
-	}
-	return a.fg
+	return label, glyph
 }
 
 func (a *app) drawBranch(mid, space int) int {
@@ -129,19 +137,13 @@ func (a *app) drawBranch(mid, space int) int {
 		branchW = 36 + a.width(&a.small, name)
 	}
 	a.status.branch = box{x, mid - statusHeight/2, branchW, statusHeight}
-	fg := a.drawStatusButton(a.status.branch, a.history != nil)
-	if a.history != nil {
-		a.statusUnderline(a.status.branch, fg)
-	}
-	a.icon(iconBranch, x+14, mid, a.dim)
+	fg, glyph := a.drawStatusButton(a.status.branch, a.history != nil)
+	a.icon(iconBranch, x+14, mid, glyph)
 	a.note(x+28, mid+4, name, fg)
 	x += branchW
 	a.status.git = box{x, mid - statusHeight/2, width, statusHeight}
-	fg = a.drawStatusButton(a.status.git, a.gitView != nil)
-	if a.gitView != nil {
-		a.statusUnderline(a.status.git, fg)
-	}
-	a.icon(iconGitDiff, x+14, mid, a.dim)
+	fg, glyph = a.drawStatusButton(a.status.git, a.gitView != nil)
+	a.icon(iconGitDiff, x+14, mid, glyph)
 	a.note(x+26, mid+4, count, fg)
 	x += width + 7
 	a.fill(x, mid-6, 1, 12, a.border)
@@ -164,8 +166,8 @@ func (a *app) drawStatus() {
 	a.fill(0, top, a.w, statusHeight, a.top)
 	a.fill(0, top, a.w, 1, a.border)
 	s.keyboard = box{a.w - 39, top, 32, statusHeight}
-	a.drawStatusButton(s.keyboard, false)
-	a.icon(keyboardModeIcons[a.prefs.KeyboardMode], s.keyboard.x+s.keyboard.w/2, mid, a.dim)
+	_, glyph := a.drawStatusButton(s.keyboard, false)
+	a.icon(keyboardModeIcons[a.prefs.KeyboardMode], s.keyboard.x+s.keyboard.w/2, mid, glyph)
 	right := s.keyboard.x
 	if d != nil && a.prefs.customKeys() && a.focus == "code" {
 		right -= a.keycap(right-3, mid, a.modeLabel(), a.blue) + 8
@@ -216,7 +218,7 @@ func (a *app) drawStatus() {
 		minLeft += 124
 	}
 	// Make room for the selection and file before optional format fields.
-	indentW := measure("Spaces 8") + 32
+	indentW := measure("Spaces 8") + 16
 	reserve := minLeft + width + indentW
 	if detail != "" {
 		reserve += measure(detail) + 12
@@ -231,7 +233,7 @@ func (a *app) drawStatus() {
 			fg := a.dim
 			if button != nil {
 				*button = box{right, top, w, statusHeight}
-				fg = a.drawStatusButton(*button, false)
+				fg, _ = a.drawStatusButton(*button, false)
 			}
 			a.note(right+8, mid+4, text, fg)
 		} else {
@@ -266,19 +268,14 @@ func (a *app) drawStatus() {
 			field(s.encoding, &s.format)
 		}
 		label := d.indent.kind() + " " + strconv.Itoa(d.indent.size())
-		compact := right-width-indentW < minLeft
-		if compact {
-			w := measure(label) + 16
-			saved += indentW - w
-			indentW = w
-		}
+		// The gap left by a shorter label goes back to the path.
+		w := measure(label) + 16
+		saved += indentW - w
+		indentW = w
 		right -= indentW
 		s.indent = box{right, top, indentW, statusHeight}
-		fg := a.drawStatusButton(s.indent, s.menu == statusIndent)
+		fg, _ := a.drawStatusButton(s.indent, s.menu == statusIndent)
 		a.note(right+8, mid+4, label, fg)
-		if !compact {
-			a.icon(iconDown, right+indentW-13, mid, a.dim)
-		}
 	}
 	// With a long position and a keyboard mode label, leave the two Git
 	// buttons clear even at the minimum window width.
@@ -290,7 +287,7 @@ func (a *app) drawStatus() {
 	}
 	right -= width
 	s.cursor = box{right, top, width, statusHeight}
-	fg := a.drawStatusButton(s.cursor, a.dialog == "goto")
+	fg, _ := a.drawStatusButton(s.cursor, a.dialog == "goto")
 	a.note(right+10, mid+4, pos, fg)
 	if detail != "" {
 		w := measure(detail)
@@ -339,9 +336,7 @@ func (a *app) drawStatus() {
 	name := a.fitName(&a.small, t.Name, max(0, space-measure(info)-48))
 	s.path = box{left, top, min(space, max(measure(name), measure("Copied"))+40), statusHeight}
 	a.clip = box{0, top, right, statusHeight}
-	if !a.popupOpen() && s.path.has(a.mx, a.my) && !a.confirming() {
-		a.rounded(s.path.inset(2), 5, a.hover)
-	}
+	_, glyph = a.drawStatusButton(s.path, false)
 	if s.copied {
 		a.icon(iconCheck, left+17, mid, a.blue)
 		a.note(left+32, mid+4, "Copied", a.blue)
@@ -349,7 +344,7 @@ func (a *app) drawStatus() {
 		if t.dirty() {
 			a.icon(iconDot, left+17, mid, a.blue)
 		} else {
-			a.icon(iconFile, left+17, mid, a.dim)
+			a.icon(iconFile, left+17, mid, glyph)
 		}
 		if space >= 48 {
 			a.note(left+32, mid+4, name, a.fg)
@@ -449,19 +444,9 @@ func (a *app) drawIndentMenu() {
 		over := hover == i
 		pressed := over && int(a.status.pressed) == i
 		if a.status.focus == i {
-			a.focusRing(b, 6)
+			a.focusRing(b, actionRadius)
 		}
-		fg := a.fg
-		if active {
-			bg := a.blue
-			if over {
-				bg = bg.mix(a.fg, 42)
-			}
-			a.accentFace(b, 6, bg, pressed)
-			fg = a.bg
-		} else {
-			a.buttonFace(b, 6, a.buttonBase(over), pressed)
-		}
+		fg := a.actionFace(b, actionRadius, chosenAction(active), over, pressed)
 		cx, cy := b.x+b.w/2, b.y+b.h/2
 		if i == indentAuto {
 			if active {
@@ -631,15 +616,8 @@ func (a *app) statusMouse(e event, wasY int) bool {
 }
 
 func (a *app) drawWrapButton(b box, name string) {
-	on := a.wrapEnabled(name)
-	fg := a.drawStatusButton(b, on)
-	if !on {
-		fg = a.muted
-	}
-	a.icon(iconWrap, b.x+b.w/2, b.y+b.h/2, fg)
-	if on {
-		a.statusUnderline(b, fg)
-	}
+	_, glyph := a.drawStatusButton(b, a.wrapEnabled(name))
+	a.icon(iconWrap, b.x+b.w/2, b.y+b.h/2, glyph)
 }
 
 func (a *app) statusUnderline(b box, fg ink) {

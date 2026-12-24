@@ -12,7 +12,7 @@ func (a *app) control(id setting, b box) bool {
 	s.controls = append(s.controls, settingControl{b, id})
 	if !s.open && id == s.focus {
 		if id == fontFamily || id == interfaceFamily || id == clearCaches || id == resetDefaults || id >= firstTheme {
-			a.focusRing(b, 7)
+			a.focusRing(b, actionRadius)
 		}
 		return true
 	}
@@ -96,8 +96,8 @@ func (a *app) settingsView() {
 	a.label(&a.heading, x, y+51, "Settings", a.fg)
 	action := func(id setting, left int, label string) {
 		r := box{left, y + 25, 124, 34}
-		a.buttonFace(r, 7, a.buttonBase(a.control(id, r)), s.pressed == id)
-		a.text(r.x+(r.w-a.width(&a.ui, label))/2, r.y+22, label, a.fg)
+		fg := a.actionFace(r, actionRadius, plainAction, a.control(id, r), s.pressed == id)
+		a.text(r.x+(r.w-a.width(&a.ui, label))/2, r.y+22, label, fg)
 	}
 	label := "Clear caches"
 	if a.clearingCaches != nil {
@@ -130,12 +130,7 @@ func (a *app) settingsView() {
 	for i, name := range keyboardModes {
 		id := firstKeyboard + setting(i)
 		b := box{x + w - 3*bw - 2*gap + i*(bw+gap), y + 235, bw, 38}
-		bg, fg := a.buttonBase(a.control(id, b)), a.fg
-		face := a.buttonFace
-		if name == a.prefs.KeyboardMode {
-			bg, fg, face = a.blue, a.bg, a.accentFace
-		}
-		face(b, 7, bg, s.pressed == id)
+		fg := a.actionFace(b, actionRadius, chosenAction(name == a.prefs.KeyboardMode), a.control(id, b), s.pressed == id)
 		a.iconLabel(b, keyboardModeIcons[name], name, fg)
 	}
 	y += 58
@@ -146,10 +141,10 @@ func (a *app) settingsView() {
 		a.text(field.x, field.y-13, label, a.fg)
 		over := a.control(id, field)
 		if s.open && s.family == id {
-			a.well(field, 7, a.blue, true)
+			a.well(field, actionRadius, a.blue, true)
 			menu = field
 		} else {
-			a.buttonFace(field, 7, a.buttonBase(over), s.pressed == id)
+			a.actionFace(field, actionRadius, plainAction, over, s.pressed == id)
 		}
 		if name == "" {
 			name = "Default"
@@ -218,12 +213,7 @@ func (a *app) settingsView() {
 	for i, mode := range avatarModes {
 		b := box{x + w - 3*avatarW - 2*gap + i*(avatarW+gap), buttonY, avatarW, 38}
 		id := firstAvatar + setting(i)
-		bg, fg := a.buttonBase(a.control(id, b)), a.fg
-		face := a.buttonFace
-		if mode == a.prefs.GitAvatars {
-			bg, fg, face = a.blue, a.bg, a.accentFace
-		}
-		face(b, 7, bg, s.pressed == id)
+		fg := a.actionFace(b, actionRadius, chosenAction(mode == a.prefs.GitAvatars), a.control(id, b), s.pressed == id)
 		label := a.fitName(&a.ui, mode, b.w-8)
 		a.text(b.x+(b.w-a.width(&a.ui, label))/2, b.y+24, label, fg)
 	}
@@ -330,7 +320,7 @@ func (a *app) themeTile(i int, b box) {
 
 func (a *app) stepper(b box, id setting, label, value string, lower, higher bool) {
 	a.text(b.x, b.y-13, label, a.fg)
-	a.well(b, 7, a.border, false)
+	a.well(b, actionRadius, a.border, false)
 	for i, icon := range []symbol{iconMinus, iconPlus} {
 		k := box{b.x + i*(b.w-36), b.y, 36, b.h}
 		on := (lower || higher) && a.control(id+setting(i), k)

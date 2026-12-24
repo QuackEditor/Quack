@@ -143,26 +143,18 @@ func (a *app) drawCommit() {
 	if button.w > 80 {
 		label += a.commitCount()
 	}
-	bg, fg := a.pane, a.muted
+	kind := disabledAction
 	if a.canCancelGit() {
-		label, icon, bg, fg = "Cancel", iconClose, a.bg.mix(a.red, 35), a.red
+		label, icon, kind = "Cancel", iconClose, dangerAction
 	} else if a.canCommit() {
-		bg, fg = a.blue, a.bg
+		kind = primaryAction
 	}
 	if a.syncUI.snap.Operation != "" && icon == iconCheck {
 		label = "Continue"
 	}
-	if (a.canCommit() || icon == iconClose) && button.has(a.mx, a.my) && !a.popupOpen() {
-		bg = bg.mix(a.fg, 42)
-	}
-	if bg == a.pane {
-		a.rounded(button, 6, a.border)
-		a.rounded(button.inset(1), 5, bg)
-	} else if icon == iconCheck {
-		a.accentFace(button, 6, bg, false)
-	} else {
-		a.rounded(button, 6, bg)
-	}
+	over := button.has(a.mx, a.my) && !a.popupOpen()
+	pressed := over && (a.drag == "commitButton" || a.drag == "commitCancel")
+	fg := a.actionFace(button, actionRadius, kind, over, pressed)
 	if button.w > 32 {
 		a.text(button.x+(button.w-a.width(&a.ui, label))/2, button.y+21, label, fg)
 	} else {

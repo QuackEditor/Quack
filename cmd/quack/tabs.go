@@ -266,7 +266,7 @@ func (a *app) drawTab(b tabArea, hover bool) {
 	cx := close.x + close.w/2
 	hot := hover && close.has(a.mx, a.my)
 	if hot {
-		a.rounded(close.inset(1), 10, a.fg.opacity(35))
+		a.toolFace(close.inset(1), true, false)
 	}
 	if t.Pinned {
 		color := a.blue

@@ -162,12 +162,17 @@ func (a *app) restoreButton(x, y int) commandID {
 	if h == nil || a.comparison != nil || a.codeRight()-a.Width < 430 || a.baseRow(a.editorList().index(y)) != h.line {
 		return 0
 	}
-	right := a.codeRight()
-	if x >= right-238 && x < right-132 {
-		return restoreHead
-	}
-	if x >= right-132 && x < right-30 {
-		return restoreIndex
+	for _, id := range []commandID{restoreHead, restoreIndex} {
+		if a.restoreBox(id, y).has(x, y) {
+			return id
+		}
 	}
 	return 0
+}
+
+func (a *app) restoreBox(id commandID, y int) box {
+	if id == restoreHead {
+		return box{a.codeRight() - 238, y, 106, a.lh}
+	}
+	return box{a.codeRight() - 132, y, 102, a.lh}
 }

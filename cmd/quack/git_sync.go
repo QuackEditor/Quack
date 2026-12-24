@@ -321,34 +321,31 @@ func (a *app) syncBar(x, y int, click bool) bool {
 	}
 	u := &a.syncUI
 	s := u.snap
-	button := func(b box, label string, fn func()) {
+	button := func(b box, label string, menu bool, fn func()) {
 		if click {
 			if b.has(x, y) && u.busy == nil {
 				fn()
 			}
 			return
 		}
-		fg := a.blue
-		over := a.sidebarHover() && b.has(a.mx, a.my)
-		if over {
-			a.fill(b.x, b.y, b.w, b.h, a.border)
-			fg = a.fg
-		}
-		a.note(b.x+5, b.y+16, a.fitName(&a.small, label, b.w-7), fg)
+		// Clicks reach the gaps between buttons.
+		face := box{b.x + 2, b.y + 1, b.w - 4, b.h - 2}
+		a.toolButton(face, label, menu, a.sidebarHover() && b.has(a.mx, a.my))
 	}
 	if !click {
 		a.fill(0, top, a.Width-1, h, a.top)
 		a.fill(0, top+h-1, a.Width-1, 1, a.border)
 	}
 	if label := u.visibleLabel(); u.busy != nil && label != "" {
+		cancel := box{a.Width - 66, top + 1, 62, 26}
 		if click {
-			if !u.writing && x > a.Width-66 && u.cancel != nil {
+			if !u.writing && cancel.has(x, y) && u.cancel != nil {
 				u.cancel()
 			}
 		} else {
 			a.note(8, top+17, a.fitName(&a.small, label, a.Width-78), a.fg)
 			if !u.writing {
-				a.note(a.Width-57, top+17, "Cancel", a.red)
+				a.toolButton(cancel.inset(2), "Cancel", false, a.sidebarHover() && cancel.has(a.mx, a.my))
 			}
 		}
 		return true
@@ -370,14 +367,12 @@ func (a *app) syncBar(x, y int, click bool) bool {
 			a.pickBranch()
 		}
 	} else {
-		color := a.fg
-		if a.sidebarHover() && checkout.has(a.mx, a.my) {
-			a.rounded(checkout, 5, a.hover)
-			color = a.blue
-		}
-		a.icon(iconBranch, 19, top+14, a.dim)
-		a.label(branchFont, 34, top+19, name, color)
-		a.icon(iconDown, checkout.x+checkout.w-10, top+14, a.dim)
+		over := a.sidebarHover() && checkout.has(a.mx, a.my)
+		a.toolFace(checkout.inset(1), over, false)
+		glyph := a.toolInk(over, false)
+		a.icon(iconBranch, 19, top+14, glyph)
+		a.label(branchFont, 34, top+19, name, a.fg)
+		a.icon(iconDown, checkout.x+checkout.w-10, top+14, glyph)
 		space := right - checkout.x - checkout.w - 6
 		if space > 24 {
 			fit := func(labels ...string) string {
@@ -414,16 +409,7 @@ func (a *app) syncBar(x, y int, click bool) bool {
 		}
 	}
 	if menu {
-		b := box{a.Width - 80, 2 + top, 74, 26}
-		if !click {
-			tint := a.fg.opacity(16)
-			if a.sidebarHover() && b.has(a.mx, a.my) {
-				tint = a.active
-			}
-			a.rounded(b, 5, tint)
-			b.x += 3 // center the label
-		}
-		button(b, "Actions ▾", func() {
+		button(box{a.Width - 80, top + 2, 76, 24}, "Actions", true, func() {
 			actions := []revisionAction{{"Fetch…", func() { a.syncMenu("Fetch", a.fetchOptions(s)...) }}}
 			a.moreGitActions(s, actions)
 		})
@@ -437,7 +423,7 @@ func (a *app) syncBar(x, y int, click bool) bool {
 		if s.Operation != "" {
 			label = s.Operation + " · Resolve / Resume…"
 		}
-		button(box{3, top + h - 23, a.Width - 6, 23}, label, func() { a.recoverMenu(s) })
+		button(box{3, top + h - 24, a.Width - 6, 23}, label, false, func() { a.recoverMenu(s) })
 	}
 	w := (a.Width - 4) / 2
 	if s.Push.Remote != "" || s.Pull.Remote != "" {
@@ -451,22 +437,31 @@ func (a *app) syncBar(x, y int, click bool) bool {
 			if a.Width < 215 && t.Branch != "" && s.Pull.Remote == s.Push.Remote {
 				target = t.Branch
 			}
-			label := []string{"↑", "↓"}[i] + n + "  " + target
+			label := n + "  " + target
 			if t.Remote == "" {
-				label = []string{"↑  No push target", "↓  No upstream"}[i]
+				label = []string{"No push target", "No upstream"}[i]
 			}
-			button(box{2 + w*i, top + 51, w, 23}, label, func() { a.previewSync(s, t, i == 1) })
+			b := box{2 + w*i, top + 51, w, 23}
+			if click {
+				button(b, label, false, func() { a.previewSync(s, t, i == 1) })
+				continue
+			}
+			// These report how far the branches are apart, so stay flat.
+			over := a.sidebarHover() && b.has(a.mx, a.my)
+			a.toolFace(box{b.x + 2, b.y, b.w - 4, b.h - 2}, over, false)
+			a.icon([]symbol{iconArrowUp, iconArrowDown}[i], b.x+13, b.y+11, a.toolInk(over, false))
+			a.note(b.x+24, b.y+15, a.fitName(&a.small, label, b.w-29), a.toolInk(over || t.Count > 0, false))
 		}
 	}
 	if a.Width < 215 {
-		button(box{3, top + 28, w, 23}, "Fetch ▾", func() { a.syncMenu("Fetch", a.fetchOptions(s)...) })
-		button(box{3 + w, top + 28, w, 23}, "More…", func() {
+		button(box{3, top + 28, w, 23}, "Fetch", true, func() { a.syncMenu("Fetch", a.fetchOptions(s)...) })
+		button(box{3 + w, top + 28, w, 23}, "More", true, func() {
 			a.moreGitActions(s, nil)
 		})
 		return true
 	}
 	w = (a.Width - 8) / 4
-	button(box{3, top + 28, w, 23}, "Fetch ▾", func() { a.syncMenu("Fetch", a.fetchOptions(s)...) })
+	button(box{3, top + 28, w, 23}, "Fetch", true, func() { a.syncMenu("Fetch", a.fetchOptions(s)...) })
 	pull, push := "Pull", "Push"
 	if s.Pull.Remote == "" {
 		pull += "…"
@@ -474,9 +469,9 @@ func (a *app) syncBar(x, y int, click bool) bool {
 	if s.Push.Remote == "" {
 		push += "…"
 	}
-	button(box{3 + w, top + 28, w, 23}, pull, func() { a.pullCurrent(s) })
-	button(box{3 + 2*w, top + 28, w, 23}, push, func() { a.pushCurrent(s) })
-	button(box{3 + 3*w, top + 28, w, 23}, "More…", func() { a.syncMenu("Git · "+s.Branch, append(a.branchMenu(s), a.pushActions(s)...)...) })
+	button(box{3 + w, top + 28, w, 23}, pull, false, func() { a.pullCurrent(s) })
+	button(box{3 + 2*w, top + 28, w, 23}, push, false, func() { a.pushCurrent(s) })
+	button(box{3 + 3*w, top + 28, w, 23}, "More", true, func() { a.syncMenu("Git · "+s.Branch, append(a.branchMenu(s), a.pushActions(s)...)...) })
 	return true
 }
 

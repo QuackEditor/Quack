@@ -384,8 +384,8 @@ func (a *app) drawCommitHash(v *commitInspector, header int) {
 	icon, color := iconDuplicate, a.dim
 	target := box{commitHashX, header, button.x + button.w - commitHashX, 28}
 	if a.sidebarHover() && target.has(a.mx, a.my) {
-		a.rounded(button, 5, a.blue.opacity(32))
-		color = a.blue
+		a.toolFace(button, true, false)
+		color = a.fg
 	}
 	if !v.copiedUntil.IsZero() {
 		icon, color = iconCheck, a.green
@@ -426,22 +426,30 @@ func (a *app) drawCommitByline(v *commitInspector, x, mid int) {
 	a.note(x, mid+4, a.fitName(&a.small, v.byline, right-x), a.dim)
 }
 
+// A dropdown at the right of the heading, clear of whatever is before left.
+func (a *app) inspectorMenu(label string, y, left int) {
+	w := min(a.width(&a.small, label)+chevronWidth+16, a.Width-6-left)
+	b := box{a.Width - 6 - w, y + 3, w, toolHeight}
+	a.toolButton(b, label, true, a.sidebarHover() && a.mx >= left && a.my >= y && a.my < y+28)
+}
+
 func (a *app) drawInspector(v *commitInspector, s scrollList) {
 	s.bound()
 	a.fill(0, s.header, a.Width-1, s.inset, a.top)
-	right := a.Width - 12
-	a.text(12, s.header+19, "‹ Back", a.blue)
+	back := box{4, s.header + 3, 64, toolHeight}
+	over := a.sidebarHover() && a.my < s.top() && a.my >= s.header && a.mx < 72
+	a.toolFace(back, over, false)
+	a.icon(iconBack, back.x+14, back.y+back.h/2, a.toolInk(over, false))
+	a.note(back.x+28, back.y+back.h/2+4, "Back", a.toolInk(over, false))
 	if v.loading != nil {
 		return
 	}
 	if v.comparison != nil && v.comparison.branches() {
-		title := a.fitName(&a.small, v.comparison.mode()+" ▾", right-76)
-		a.note(right-a.width(&a.small, title), s.header+18, title, a.blue)
+		a.inspectorMenu(v.comparison.mode(), s.header, 72)
 	} else if v.id != "" {
 		a.drawCommitHash(v, s.header)
 		if len(v.parents) > 1 {
-			title := fmt.Sprintf("Parent %d ▾", v.parent+1)
-			a.note(right-a.width(&a.small, title), s.header+18, title, a.blue)
+			a.inspectorMenu(fmt.Sprintf("Parent %d", v.parent+1), s.header, a.Width-100)
 		}
 	}
 	a.clip = box{0, s.top(), a.Width - 1, s.height}

@@ -512,6 +512,10 @@ func (a *app) mouse(e event) {
 			icon = e.resizeCursor
 		case a.drag == "split" || abs(x-a.Width) <= splitGrab:
 			icon = cursorWE
+		case a.drag == "graphSplit" || a.drag == "" && a.graphHandle().has(x, y):
+			icon = cursorNS
+		case a.graphSearchButton().has(x, y):
+			icon = cursorHand
 		case a.strip.drag.has(x, y):
 			icon = cursorArrow
 		case a.clearBox().has(x, y):
@@ -541,6 +545,8 @@ func (a *app) mouse(e event) {
 		switch a.drag {
 		case "split":
 			a.resizeSidebar(x)
+		case "graphSplit":
+			a.resizeGraphPanel(a.contentBottom() - y + a.grab)
 		case "select":
 			if d != nil {
 				a.extendSelection(a.editorList())
@@ -608,6 +614,17 @@ func (a *app) mouse(e event) {
 		return
 	}
 	if x < a.Width {
+		// The first click of a double-click can put the panel under the pointer.
+		a.graphMoved = a.graphMoved && e.clicks > 1
+		again := e.button == 1 && a.graphMoved
+		if e.button == 1 && !again && a.graphHandle().has(x, y) {
+			if doubleClick {
+				a.GraphShare = defaultGraphShare
+			} else {
+				a.drag, a.grab = "graphSplit", y-a.graphBar().y
+			}
+			return
+		}
 		if e.button == 1 && a.syncBar(x, y, true) {
 			return
 		}
@@ -633,12 +650,9 @@ func (a *app) mouse(e event) {
 			a.clickInput(&a.search, a.searchBox(), e)
 			return
 		}
-		// The first click of a double-click can put the panel under the pointer.
-		a.graphMoved = a.graphMoved && e.clicks > 1
-		again := e.button == 1 && a.graphMoved
 		if a.graphBar().has(x, y) {
-			if e.button == 1 && !again {
-				a.toggleGraphPanel()
+			if e.button == 1 && !again && a.graphSearchButton().has(x, y) {
+				a.openHistorySearch()
 			}
 			return
 		}

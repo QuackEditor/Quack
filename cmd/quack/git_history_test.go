@@ -90,10 +90,7 @@ func TestGitHistoryGraph(t *testing.T) {
 	run("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/topic")
 	a.git.gitStatus = readGitStatus(context.Background(), root, gitStatus{})
 	a.TreeRow = 5
-	a.status.branch = box{6, a.contentBottom(), 60, statusHeight}
-	for _, kind := range []int{evDown, evUp} {
-		a.statusMouse(event{kind: kind, button: 1, x: 32, y: a.contentBottom() + 5}, 0)
-	}
+	a.toggleHistory()
 	waitHistory(t, a)
 	rows := a.history.rows
 	if len(rows) != 4 || a.history.total != 4 || rows[0].id != a.git.head || !slices.Equal(rows[0].parents, []int{0, 1}) || len(rows[3].parents) != 0 || rows[3].joins != 2 {
@@ -842,10 +839,17 @@ func TestHistoryHintMovesAsOneSurface(t *testing.T) {
 	c := historyCommit{id: strings.Repeat("a", 40), subject: "Fix scrolling", author: "Test", email: "test@example.org", refs: []historyRef{{name: "main"}}}
 	for _, dpi := range []scale{1, 1.25, 1.5, 163.0 / 96, 2} {
 		a := historyHintApp(c, dpi)
+		// Start low enough that the window's edge can't hold the card back.
+		const lower = 4
+		a.history.rows = make([]historyCommit, lower+1)
+		for i := range a.history.rows {
+			a.history.rows[i] = c
+		}
 		row := a.sidebarList()
-		start := dpi.px(row.origin() + 1)
+		top := row.origin() + lower*row.stride
+		start := dpi.px(top + 1)
 		var first []quad
-		for px := start; px < dpi.px(row.origin()+row.stride-1); px++ {
+		for px := start; px < dpi.px(top+row.stride-1); px++ {
 			y := dpi.logical(px)
 			a.mouse(event{kind: evMouse, x: 100, y: y, yOffsetPx: px - dpi.px(y)})
 			a.list = a.list[:0]

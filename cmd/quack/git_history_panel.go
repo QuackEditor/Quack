@@ -1,8 +1,10 @@
 package main
 
-// The commit graph can stay open below the file tree. Folded, the panel is
-// just a bar. Only its bar and its command change the preference, so a
-// branch switch or a restart never opens or folds it.
+import "math"
+
+// The branch panel keeps the commit graph and the Git controls below the
+// file tree. Only the branch name and its command change the preference, so
+// a branch switch or a restart never opens or closes it.
 
 // graphRows marks the panel among the sidebar panes. It has no tree entries.
 const graphRows = -1
@@ -45,21 +47,54 @@ func (a *app) commitFocus() string {
 	return "tree"
 }
 
-// Leave at least half of the sidebar to the file tree.
-func (a *app) graphPanelHeight() int {
-	if !a.graphPanelShown() {
-		return 0
-	}
-	if !a.prefs.GraphPanel {
-		return gitHeaderHeight
-	}
+const defaultGraphShare = .5
+
+// Keep the header, the Git controls and a few commits in the panel, and at
+// least one row of the file tree above it.
+func (a *app) graphPanelLimits() (space, least, most int) {
 	row := a.searchRow()
-	return max(gitHeaderHeight, (a.contentBottom()-row.y-row.h)/2)
+	space = a.contentBottom() - row.y - row.h
+	fixed := gitHeaderHeight + a.syncHeight()
+	most = max(fixed+1, space-a.sidebarStride()-2*treePad)
+	return space, min(most, fixed+3*a.commitStride()), most
 }
 
+func (a *app) graphPanelHeight() int {
+	if !a.graphPanelOpen() {
+		return 0
+	}
+	share := a.GraphShare
+	if share <= 0 || share >= 1 {
+		share = defaultGraphShare
+	}
+	space, least, most := a.graphPanelLimits()
+	return clamp(int(math.Round(share*float64(space))), least, most)
+}
+
+func (a *app) resizeGraphPanel(height int) {
+	space, least, most := a.graphPanelLimits()
+	a.GraphShare = float64(clamp(height, least, most)) / float64(max(1, space))
+}
+
+// The panel's header, with the search button at its right end.
 func (a *app) graphBar() box {
 	if h := a.graphPanelHeight(); h > 0 {
 		return box{0, a.contentBottom() - h, a.Width - 1, gitHeaderHeight}
+	}
+	return box{}
+}
+
+func (a *app) graphSearchButton() box {
+	if b := a.graphBar(); b.h > 0 {
+		return box{a.Width - 28, b.y + 1, 24, b.h - 1}
+	}
+	return box{}
+}
+
+// Drag the panel's top edge to resize it.
+func (a *app) graphHandle() box {
+	if b := a.graphBar(); b.h > 0 {
+		return box{0, b.y - splitGrab, a.Width - splitGrab, 2*splitGrab + 1}
 	}
 	return box{}
 }
@@ -70,7 +105,7 @@ func (a *app) graphPane() sidebarPane {
 		return sidebarPane{}
 	}
 	height := a.graphPanelHeight()
-	s := scrollList{header: a.contentBottom() - height, pad: treePad, height: height, motion: &a.sideMotion}
+	s := scrollList{header: a.contentBottom() - height, pad: treePad, height: height - a.syncHeight(), motion: &a.sideMotion}
 	return sidebarPane{a.commitRows(h, s), graphRows}
 }
 
@@ -89,9 +124,48 @@ func (a *app) toggleGraphPanel() {
 	a.applyPreferences(p, false)
 	if h := a.commits(); h != nil {
 		a.keepSelected(h)
-		// A graph behind an inspected commit isn't refreshed while folded.
+		// A graph behind an inspected commit isn't refreshed while the panel is closed.
 		a.git.requested = a.git.requested || h.refresh
 	}
+}
+
+// The branch name shows the panel in place of whatever covers it. With the
+// panel already on screen it closes it.
+func (a *app) toggleBranchPanel() {
+	if a.graphPanelOpen() {
+		a.toggleGraphPanel()
+		return
+	}
+	a.clearSearch()
+	a.closeGitView()
+	if !a.listInPanel() {
+		a.closeHistory()
+	}
+	if !a.prefs.GraphPanel {
+		a.toggleGraphPanel()
+	}
+	if a.graphPanelOpen() {
+		a.focus = "graph"
+	}
+	a.paint = true
+}
+
+// Search needs the full sidebar for its field and results.
+func (a *app) openHistorySearch() {
+	a.clearSearch()
+	a.closeGitView()
+	if h := a.history; h != nil && h.file == "" && !h.fromBlame {
+		if h.inspect != nil {
+			a.leaveInspection()
+		}
+	} else {
+		a.loadHistory("")
+	}
+	if f := a.historyField(); f != nil {
+		a.focus = "historyQuery"
+		f.selectAll()
+	}
+	a.paint = true
 }
 
 // The panel is shorter than the full sidebar. Moving a graph there must
@@ -102,7 +176,7 @@ func (a *app) keepSelected(h *gitHistory) {
 	}
 }
 
-// A folded panel keeps no commits and no Git process.
+// A closed panel keeps no commits and no Git process.
 func (a *app) closeGraph() {
 	if a.focus == "graph" {
 		a.focus = "code"
@@ -135,20 +209,15 @@ func (a *app) drawGraphPanel() {
 	if b.h == 0 {
 		return
 	}
-	bg := a.top
-	if a.sidebarHover() && b.has(a.mx, a.my) {
-		bg = bg.mix(a.fg, 14)
+	a.fill(b.x, b.y, b.w, b.h, a.top)
+	if a.drag == "graphSplit" || a.sidebarHover() && a.graphHandle().has(a.mx, a.my) {
+		a.fill(b.x, b.y, b.w, 2, a.blue)
+	} else {
+		a.fill(b.x, b.y, b.w, 1, a.thumb)
 	}
-	a.fill(b.x, b.y, b.w, b.h, bg)
-	a.fill(b.x, b.y, b.w, 1, a.thumb)
-	chevron := iconRight
-	if a.prefs.GraphPanel {
-		chevron = iconDown
-	}
-	a.icon(chevron, a.Width-17, b.y+b.h/2, a.dim)
+	search := a.graphSearchButton()
+	a.toolIcon(search, iconSearch, a.sidebarHover() && search.has(a.mx, a.my), false)
 	if p := a.graphPane(); p.pos != nil {
 		a.drawCommits(p.scrollList)
-		return
 	}
-	a.note(10, b.y+15, "Git graph", a.dim)
 }

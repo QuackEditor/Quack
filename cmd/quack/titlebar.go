@@ -362,14 +362,18 @@ func (a *app) drawButtonHint() {
 		state, _ := a.serverState(s)
 		label = name + " · " + state
 	case a.hoverStatusButton(a.status.branch):
-		label = "Show Git history"
-		if a.history != nil {
-			label = "Show all files"
+		label = "Show branch panel"
+		if a.graphPanelOpen() {
+			label = "Hide branch panel"
 		}
 		button = a.status.branch
 		if button.w == 30 {
 			label += " · " + a.fitName(&a.small, a.git.branch, a.w/2)
 		}
+		y = button.y - 34
+	case a.hoverStatusButton(a.status.branches):
+		label = "Switch branch"
+		button = a.status.branches
 		y = button.y - 34
 	case a.hoverStatusButton(a.status.git):
 		label, shortcut = "Show Git changes", "Ctrl+Shift+G"

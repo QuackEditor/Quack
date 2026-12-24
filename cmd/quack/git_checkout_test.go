@@ -84,12 +84,10 @@ func TestBranchPickerSidebars(t *testing.T) {
 	open := func(query string) {
 		t.Helper()
 		a.syncUI.snap = snapshotFor(t, root)
-		row := a.searchRow()
-		for _, kind := range []int{evDown, evUp} {
-			a.mouse(event{kind: kind, button: 1, x: 25, y: row.y + row.h + 14})
-		}
+		a.drawStatus()
+		clickAt(a, a.status.branches.x+5, a.status.branches.y+10)
 		if a.picker == nil {
-			t.Fatal("missing Checkout button", a.Width)
+			t.Fatal("missing branch caret", a.Width)
 		}
 		a.typed(query) // typing before the worker returns must filter the results
 		waitBranchPicker(t, a)

@@ -53,24 +53,26 @@ func clickAt(a *app, x, y int) {
 	a.mouse(event{kind: evUp, button: 1, x: x, y: y})
 }
 
-func clickGraphBar(a *app) { clickAt(a, 60, a.graphBar().y+5) }
+func clickBranch(a *app) {
+	a.drawStatus()
+	clickAt(a, a.status.branch.x+10, a.status.branch.y+10)
+}
 
-func TestGraphPanelRemembersFold(t *testing.T) {
+func TestGraphPanelRemembersChoice(t *testing.T) {
 	a, run := graphPanelApp(t)
 	waitGraph(t, a)
-	s, bar := a.sidebarList(), a.graphBar()
-	if a.prefs.GraphPanel || bar.h != gitHeaderHeight || bar.y+bar.h != a.contentBottom() || s.top()+s.height != bar.y {
-		t.Fatal("expected just a bar below the file tree", bar)
+	if s := a.sidebarList(); a.prefs.GraphPanel || a.graphBar().h != 0 || s.top()+s.height != a.contentBottom() {
+		t.Fatal("expected the file tree to fill the sidebar")
 	}
 	a.pollHistory()
 	if a.graph != nil {
-		t.Fatal("loaded the graph while folded")
+		t.Fatal("loaded the graph while closed")
 	}
 
-	clickGraphBar(a)
+	clickBranch(a)
 	waitGraph(t, a)
 	if !a.graphPanelOpen() || a.history != nil || len(a.graph.rows) != 2 {
-		t.Fatal("the bar did not open the graph")
+		t.Fatal("the branch name did not open the panel")
 	}
 	run("switch", "-q", "topic")
 	a.git.requested = true
@@ -87,17 +89,17 @@ func TestGraphPanelRemembersFold(t *testing.T) {
 	next.h, next.prefs = 600, saved
 	waitGraph(t, next)
 	if next.graph == nil || len(next.graph.rows) != 2 {
-		t.Fatal("restart folded the panel")
+		t.Fatal("restart closed the panel")
 	}
 
-	clickGraphBar(a)
+	clickBranch(a)
 	run("switch", "-q", "other")
 	a.git.requested = true
 	waitGraph(t, a)
 	saved, err = loadPreferences()
 	must(t, err)
-	if a.git.branch != "other" || a.graph != nil || a.graphBar().h != gitHeaderHeight || a.graphPanelOpen() || saved.GraphPanel {
-		t.Fatal("a branch switch opened the folded panel")
+	if a.git.branch != "other" || a.graph != nil || a.graphBar().h != 0 || a.graphPanelOpen() || saved.GraphPanel {
+		t.Fatal("a branch switch opened the closed panel")
 	}
 }
 
@@ -105,7 +107,7 @@ func TestGraphPanelInspect(t *testing.T) {
 	a, _ := graphPanelApp(t)
 	a.open("a.go")
 	d := a.doc()
-	clickGraphBar(a)
+	clickBranch(a)
 	waitGraph(t, a)
 	g := a.graph
 	check := func(h *gitHistory, i int) {
@@ -158,19 +160,19 @@ func TestGraphPanelInspect(t *testing.T) {
 		t.Fatal("Escape did not restore the full history")
 	}
 
-	// Folding while a commit is open leaves the commit alone.
+	// Closing the panel while a commit is open leaves the commit alone.
 	a.chooseHistory(1, -1, false)
 	check(full, 1)
-	clickGraphBar(a)
-	if a.inspection() == nil || a.commits() != nil || a.graph != nil || a.graphBar().h != gitHeaderHeight {
-		t.Fatal("folding the panel closed the commit")
+	clickBranch(a)
+	if a.inspection() == nil || a.commits() != nil || a.graph != nil || a.graphBar().h != 0 {
+		t.Fatal("closing the panel closed the commit")
 	}
 }
 
 // Actions that start in the panel or move the graph into it.
 func TestGraphPanelActions(t *testing.T) {
 	a, run := graphPanelApp(t)
-	clickGraphBar(a)
+	clickBranch(a)
 	waitGraph(t, a)
 
 	// Nothing is selected in the new tree yet.
@@ -213,7 +215,7 @@ func TestGraphPanelActions(t *testing.T) {
 	a.chooseHistory(1, -1, false)
 	waitGraph(t, a)
 	s = a.graphPane()
-	for _, y := range []int{s.origin() + s.stride/2, a.graphBar().y + 5} {
+	for _, y := range []int{s.origin() + s.stride/2, a.graphBar().y, a.graphBar().y + 10} {
 		a.mouse(event{kind: evDown, button: 1, clicks: 2, x: a.historyLayout(&full.rows[0]).hash + 2, y: y})
 		a.mouse(event{kind: evUp, button: 1, clicks: 2, x: a.historyLayout(&full.rows[0]).hash + 2, y: y})
 		if !a.graphPanelOpen() || a.inspection().id != full.rows[1].id {
@@ -280,9 +282,11 @@ func TestGraphPanelKeepsFileTree(t *testing.T) {
 
 	for _, style := range []*window{nil, {style: macFrame, layoutScale: 1}} {
 		for _, size := range []box{{w: 540, h: 300}, {w: 1100, h: 700}} {
-			for _, font := range []int{10, 16, 36} {
+			for i, share := range []float64{0, .01, .99, 0, .01, .99, 0, .01, .99} {
+				font := []int{10, 16, 36}[i/3]
 				a.win, a.w, a.h, a.prefs.InterfaceSize = style, size.w, size.h, font
 				a.Width = max(minSidebarWidth, size.w/4)
+				a.GraphShare = share
 				tree, bar, g := a.sidebarList(), a.graphBar(), a.graphPane()
 				if tree.height <= 0 || g.height <= 0 || tree.top()+tree.height != bar.y || g.top() != bar.y+bar.h || g.top()+g.height != a.contentBottom() {
 					t.Fatal("misaligned panel", size, font, tree, bar, g)
@@ -293,7 +297,7 @@ func TestGraphPanelKeepsFileTree(t *testing.T) {
 			}
 		}
 	}
-	a.win = nil
+	a.win, a.GraphShare = nil, 0
 
 	a.runCommand(command{id: toggleGraph})
 	a.prefs.GraphPanel = true
@@ -334,12 +338,107 @@ func TestGraphPanelDrawing(t *testing.T) {
 		}
 		return text.String()
 	}
-	if got := painted(); got != "Git graph" {
-		t.Fatalf("folded bar: %q", got)
+	if got := painted(); got != "" {
+		t.Fatalf("closed panel: %q", got)
 	}
-	clickGraphBar(a)
+	clickBranch(a)
 	waitGraph(t, a)
 	if got := painted(); !strings.Contains(got, "2 commits") || !strings.Contains(got, a.graph.rows[1].id[:7]) {
 		t.Fatalf("open panel: %q", got)
+	}
+}
+
+func TestGraphPanelResize(t *testing.T) {
+	a, _ := graphPanelApp(t)
+	clickBranch(a)
+	waitGraph(t, a)
+	middle := a.graphBar().y
+	drag := func(from, to int) {
+		a.mouse(event{kind: evDown, button: 1, x: 60, y: from})
+		a.mouse(event{kind: evMouse, x: 60, y: to})
+		a.mouse(event{kind: evUp, button: 1, x: 60, y: to})
+	}
+	// Grabbing the edge a pixel off must not make it jump.
+	drag(middle+1, middle-79)
+	if got := a.graphBar().y; got != middle-80 || a.drag != "" {
+		t.Fatal("the edge did not follow the pointer", middle, got)
+	}
+	// The panel keeps its share of the sidebar when the window grows.
+	h, share := a.graphPanelHeight(), a.GraphShare
+	a.h += 200
+	if a.graphPanelHeight() <= h || a.GraphShare != share {
+		t.Fatal("the panel did not grow with the window")
+	}
+	a.h -= 200
+	drag(a.graphBar().y, a.h)
+	if p := a.graphPane(); p.height < p.stride {
+		t.Fatal("no room for commits", p.height)
+	}
+	drag(a.graphBar().y, 0)
+	if s := a.sidebarList(); s.height < s.stride {
+		t.Fatal("no room for files", s.height)
+	}
+	a.mouse(event{kind: evDown, button: 1, clicks: 2, x: 60, y: a.graphBar().y})
+	a.mouse(event{kind: evUp, button: 1, clicks: 2, x: 60, y: a.graphBar().y})
+	if a.graphBar().y != middle {
+		t.Fatal("double-click did not reset the height")
+	}
+}
+
+func TestBranchPanelControls(t *testing.T) {
+	a, _ := graphPanelApp(t)
+	a.strong = a.small
+	clickBranch(a)
+	waitGraph(t, a)
+	snap, err := syncRead(context.Background(), a.root, syncSnapshot{})
+	must(t, err)
+	a.syncUI.snap = snap
+	pane := a.graphPane()
+	if a.syncHeight() == 0 || a.syncTop() != 0 || pane.top()+pane.height != a.contentBottom()-a.syncHeight() {
+		t.Fatal("the Git controls are not below the commits", pane)
+	}
+	clickAt(a, a.Width-40, a.contentBottom()-a.syncHeight()+12)
+	if a.picker == nil {
+		t.Fatal("missing Git actions")
+	}
+	press(a, "Escape", 0)
+
+	// The caret picks a branch and leaves the panel alone.
+	a.drawStatus()
+	clickAt(a, a.status.branches.x+5, a.status.branches.y+10)
+	if a.picker == nil || !a.graphPanelOpen() {
+		t.Fatal("the caret did not open the branch picker")
+	}
+	waitBranchPicker(t, a)
+	if len(a.picker.matches) != 3 {
+		t.Fatal("missing branches", a.picker.matches)
+	}
+	press(a, "Escape", 0)
+
+	// Git Changes keeps the controls above its files. The branch name goes
+	// back to the panel from there and from the full history.
+	a.toggleGitView()
+	if a.syncTop() == 0 || a.syncBottom() != 0 {
+		t.Fatal("the controls cover the commit box")
+	}
+	clickBranch(a)
+	if a.gitView != nil || !a.graphPanelOpen() || a.focus != "graph" {
+		t.Fatal("the branch name did not replace Git Changes")
+	}
+	waitGraph(t, a)
+	b := a.graphSearchButton()
+	clickAt(a, b.x+b.w/2, b.y+b.h/2)
+	waitGraph(t, a)
+	if s := a.sidebarList(); a.focus != "historyQuery" || a.listInPanel() || s.top()+s.height != a.contentBottom()-a.syncHeight() {
+		t.Fatal("the search button did not open the full history", a.focus)
+	}
+	clickBranch(a)
+	waitGraph(t, a)
+	if a.history != nil || !a.graphPanelOpen() {
+		t.Fatal("the branch name did not return to the panel")
+	}
+	press(a, "F", ctrl)
+	if a.focus != "historyQuery" {
+		t.Fatal("Ctrl+F did not search the history", a.focus)
 	}
 }

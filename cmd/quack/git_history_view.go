@@ -315,7 +315,7 @@ func (a *app) drawCommits(s scrollList) {
 	s.bound()
 	right := a.Width - 10
 	if a.listInPanel() {
-		right = a.Width - 30 // The panel's bar has its arrow here.
+		right = a.Width - 30 // The panel's search button is here.
 		if v := a.inspection(); v != nil {
 			inspected = v.id
 		}

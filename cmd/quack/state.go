@@ -409,6 +409,7 @@ type session struct {
 	Width    int
 	// The sidebar keeps this part of the window when its size changes.
 	SidebarShare float64 `json:",omitempty"`
+	GraphShare   float64 `json:",omitempty"` // of the sidebar below its search field
 	Font         int
 	FontBase     int
 	TrustLSP     bool `json:",omitempty"`

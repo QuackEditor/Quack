@@ -124,6 +124,7 @@ const (
 	checkoutBranch
 	pickEncoding
 	toggleGraph
+	searchCommits
 )
 
 type modifiers uint8
@@ -269,7 +270,7 @@ func (c command) event() event {
 }
 
 func (c command) available(d *document) bool {
-	if c.id == switchProject || c.id == openNewWindow || c.id == checkoutBranch || c.id == toggleGraph {
+	if c.id == switchProject || c.id == openNewWindow || c.id == checkoutBranch || c.id == toggleGraph || c.id == searchCommits {
 		return true
 	}
 	if c.id == toggleWordWrap || c.id == defaultWordWrap {
@@ -388,10 +389,9 @@ func (a *app) runCommand(c command) {
 	case checkoutBranch:
 		a.pickBranch()
 	case toggleGraph:
-		a.toggleGraphPanel()
-		if a.graphPanelOpen() {
-			a.focus = "graph"
-		}
+		a.toggleBranchPanel()
+	case searchCommits:
+		a.openHistorySearch()
 	case toggleWordWrap, defaultWordWrap:
 		a.setWrap(a.wrapPath(), c.id == defaultWordWrap)
 	case pickKeyboardMode:

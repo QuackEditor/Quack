@@ -112,6 +112,10 @@ func (a *app) searchHistory(graph *gitHistory) *gitHistory {
 }
 
 func (a *app) historyFieldKey(e event) bool {
+	if e.ctrl && !e.shift && !e.alt && e.key == "F" && a.focus == "graph" {
+		a.openHistorySearch()
+		return true
+	}
 	f := a.historyField()
 	if f == nil {
 		return false

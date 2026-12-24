@@ -169,7 +169,7 @@ func (u *syncState) visibleLabel() string {
 }
 
 func (a *app) syncVisible() bool {
-	return a.remote == nil && a.git.branch != "" && (a.gitView != nil || a.history != nil && a.history.file == "") && a.sidebarResults() == nil
+	return a.remote == nil && a.git.branch != "" && (a.gitView != nil || a.history != nil && a.history.file == "" || a.graphPanelOpen()) && a.sidebarResults() == nil
 }
 
 // Group remote actions when neither direction has a
@@ -181,7 +181,7 @@ func (a *app) compactGitActions() bool {
 }
 
 func (a *app) syncHeight() int {
-	if a.syncVisible() && a.syncUI.snap.Root != "" && a.inspection() == nil {
+	if a.syncVisible() && a.syncUI.snap.Root != "" && (a.inspection() == nil || a.graphPanelOpen()) {
 		if a.compactGitActions() {
 			return 30
 		}
@@ -196,6 +196,18 @@ func (a *app) syncHeight() int {
 	}
 	return 0
 }
+
+// Git Changes has its commit box at the bottom, so the controls stay above
+// its files. Everywhere else they sit below the commits.
+func (a *app) syncTop() int {
+	if a.gitView != nil {
+		return a.syncHeight()
+	}
+	return 0
+}
+
+func (a *app) syncBottom() int { return a.syncHeight() - a.syncTop() }
+
 func (a *app) syncTask(label string, work func(context.Context) (func(), error)) bool {
 	u := &a.syncUI
 	if u.busy != nil || a.gitJob != nil || a.saving != nil {
@@ -258,7 +270,7 @@ func (a *app) pollSync(now time.Time) {
 
 	// A refresh would make requestCheckout refuse a branch picked meanwhile.
 	confirming := a.dialog == "switch" || a.dialog == "keepBranch"
-	if !due && (!a.syncVisible() && !a.graphPanelOpen() || a.picker != nil || !u.next.IsZero() && (!a.focused || now.Before(u.next))) || confirming || a.gitJob != nil || a.saving != nil {
+	if !due && (!a.syncVisible() || a.picker != nil || !u.next.IsZero() && (!a.focused || now.Before(u.next))) || confirming || a.gitJob != nil || a.saving != nil {
 		return
 	}
 	root, old := a.root, u.snap
@@ -320,7 +332,10 @@ func (a *app) syncBar(x, y int, click bool) bool {
 		return false
 	}
 	row := a.searchRow()
-	top := row.y + row.h
+	top, edge := row.y+row.h, h-1
+	if a.syncBottom() > 0 {
+		top, edge = a.contentBottom()-h, 0
+	}
 	if click && (y < top || y >= top+h) {
 		return false
 	}
@@ -339,7 +354,7 @@ func (a *app) syncBar(x, y int, click bool) bool {
 	}
 	if !click {
 		a.fill(0, top, a.Width-1, h, a.top)
-		a.fill(0, top+h-1, a.Width-1, 1, a.border)
+		a.fill(0, top+edge, a.Width-1, 1, a.border)
 	}
 	if label := u.visibleLabel(); u.busy != nil && label != "" {
 		cancel := box{a.Width - 66, top + 1, 62, 26}
@@ -360,25 +375,8 @@ func (a *app) syncBar(x, y int, click bool) bool {
 	if menu {
 		right -= 84
 	}
-	branch := s.Branch
-	if branch == "" {
-		branch = "HEAD"
-	}
-	branchFont := &a.strong
-	name := a.fitName(branchFont, branch, max(28, (right-45)/2))
-	checkout := box{4, top + 1, 50 + a.width(branchFont, name), 26}
-	if click {
-		if checkout.has(x, y) && u.busy == nil {
-			a.pickBranch()
-		}
-	} else {
-		over := a.sidebarHover() && checkout.has(a.mx, a.my)
-		a.toolFace(checkout.inset(1), over, false)
-		glyph := a.toolInk(over, false)
-		a.icon(iconBranch, 19, top+14, glyph)
-		a.label(branchFont, 34, top+19, name, a.fg)
-		a.icon(iconDown, checkout.x+checkout.w-10, top+14, glyph)
-		space := right - checkout.x - checkout.w - 6
+	if !click {
+		space := right - 10
 		if space > 24 {
 			fit := func(labels ...string) string {
 				for _, label := range labels {
@@ -409,7 +407,7 @@ func (a *app) syncBar(x, y int, click bool) bool {
 			}
 
 			if a.width(&a.small, label) <= space {
-				a.note(right-a.width(&a.small, label), top+18, label, a.dim)
+				a.note(10, top+18, label, a.dim)
 			}
 		}
 	}

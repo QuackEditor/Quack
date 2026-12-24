@@ -185,7 +185,6 @@ func (a *app) sidebar() {
 		a.fill(0, a.barHeight()-1, a.Width, 1, a.border)
 	}
 	a.drawSearch()
-	a.syncBar(0, 0, false)
 	if a.history != nil && a.sidebarResults() == nil {
 		a.drawHistory(p.scrollList)
 	} else {
@@ -196,6 +195,7 @@ func (a *app) sidebar() {
 		a.drawCommit()
 	}
 	a.drawGraphPanel()
+	a.syncBar(0, 0, false)
 	a.drawSearchOptions()
 	start := a.searchRow().y
 	a.fill(a.Width-1, start, 1, a.h-start, a.border)

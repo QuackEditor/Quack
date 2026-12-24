@@ -199,7 +199,7 @@ func (a *app) sidebarStride() int {
 
 func (a *app) sidebarPanes() (sidebarPane, sidebarPane) {
 	row := a.searchRow()
-	topBar := row.y + row.h + a.syncHeight() + a.searchFilters().h
+	topBar := row.y + row.h + a.syncTop() + a.searchFilters().h
 	entryH := a.sidebarStride()
 	s := scrollList{header: topBar, pos: &a.TreeRow, stride: entryH, pad: treePad, height: a.contentBottom() - topBar - a.searchFooterHeight(), count: len(a.entries), motion: &a.sideMotion}
 	if view := a.sidebarResults(); view != nil {
@@ -213,6 +213,7 @@ func (a *app) sidebarPanes() (sidebarPane, sidebarPane) {
 		s.height -= a.graphPanelHeight()
 		s = a.inspectorList(v, s)
 	} else if h := a.history; h != nil {
+		s.height -= a.syncBottom()
 		s = a.commitRows(h, s)
 	} else if v := a.gitView; v != nil {
 		height := max(0, s.height-a.commitLayout().height)
@@ -243,9 +244,11 @@ func (a *app) sidebarPanes() (sidebarPane, sidebarPane) {
 	return sidebarPane{scrollList: s}, sidebarPane{}
 }
 
+func (a *app) commitStride() int { return max(22, a.fieldLine()+1) }
+
 func (a *app) commitRows(h *gitHistory, s scrollList) scrollList {
 	s.pos, s.count = &h.row, len(h.rows)
-	s.stride, s.inset = max(22, a.fieldLine()+1), gitHeaderHeight
+	s.stride, s.inset = a.commitStride(), gitHeaderHeight
 	s.height -= s.inset
 	if a.historyLanes(s) {
 		s.height -= historyTrackHeight

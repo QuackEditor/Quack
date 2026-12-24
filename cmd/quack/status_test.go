@@ -111,7 +111,7 @@ func TestStatusBranchExpandsWithWindow(t *testing.T) {
 		a.full()
 		a.drawStatus()
 		s := a.status
-		if s.branch.w < previous || s.branch.x+s.branch.w != s.git.x || s.git.x+s.git.w > s.path.x || s.path.x+s.path.w > s.cursor.x {
+		if s.branch.w < previous || s.branch.x+s.branch.w != s.branches.x || s.branches.x+s.branches.w != s.git.x || s.git.x+s.git.w > s.path.x || s.path.x+s.path.w > s.cursor.x {
 			t.Fatalf("window %d, previous branch width %d, status %+v", width, previous, s)
 		}
 		previous = s.branch.w

@@ -471,7 +471,7 @@ On the right, click the line and column to jump to a line or click the indentati
 
 When Git is installed, Quack shows the current branch and the file's Git status, including staged and partly staged changes. The file tree and tabs mark modified files with **M**, untracked files with **U**, added files with **A**, renames with **R**, copies with **C**, deletions with **D** and conflicts with **!**. A colored dot on a folder summarizes changes inside it, including deleted paths. The file tree shows ignored files and folders in muted grey and other untracked entries in green. Tracked files keep their normal Git colors even when they match an ignore rule.
 
-Click the **branch name** to browse [Git history](#browse-git-history). Click the **diff icon and file count beside it** or press **Ctrl+Shift+G** to open [Git Changes](#stage-and-commit-changes). A blue underline marks the active view. The count includes each changed file once. Use **↑** and **↓** to preview files and **Enter** to focus the preview. Click the icon again or press **Esc** in the tree to restore the previous folders and scroll position.
+Click the **branch name** to show or hide the [branch panel](#browse-git-history) with the commit graph and Git controls. Click the **down arrow** beside it to [switch branches](#check-out-a-branch-or-commit). Click the **diff icon and file count beside it** or press **Ctrl+Shift+G** to open [Git Changes](#stage-and-commit-changes). A blue underline marks the active view. The count includes each changed file once. Use **↑** and **↓** to preview files and **Enter** to focus the preview. Click the icon again or press **Esc** in the tree to restore the previous folders and scroll position.
 
 **F8** and **Shift+F8** visit the next and previous changed files with the filter on or off. In Git Changes they visit both sections, including deleted files. In the normal tree they skip missing files. Use **F7** and **Shift+F7** to step through changes within a file.
 
@@ -483,7 +483,7 @@ Click **Tabs** or **Spaces** to select what Tab inserts and choose a width of 1�
 
 ## Browse Git history
 
-Click the branch name in the status bar to replace the file tree with a graph of local branches and remote branches already known to Git. The graph and search results show recent commits across branches first, keeping each parent below its children. The header counts each commit in the graph once, including rows that load as you scroll. The ring marks the current commit. Ages use short units such as **2h**, **2d** and **3w**. The current commit is also in bold.
+Click the branch name in the status bar to open the **branch panel** below the file tree. Click it again to close the panel. It shows a graph of local branches and remote branches already known to Git. The graph and search results show recent commits across branches first, keeping each parent below its children. The header counts each commit in the graph once, including rows that load as you scroll. The ring marks the current commit. Ages use short units such as **2h**, **2d** and **3w**. The current commit is also in bold.
 
 Hover over a commit to see the author, email and local date and time at the top. The subject appears below, followed by the branch labels and full commit ID. Hover over the author, subject or ID to reveal a button that copies the email address, subject or full ID.
 
@@ -497,13 +497,17 @@ Click a commit message, hash or branch label to **inspect** the commit. **Enter*
 - Both panes are read-only. The left shows the parent and the right shows the selected commit. The first commit has an empty left pane. For a merge, use **Parent 1** above the message to choose another parent.
 - Press **Esc** or click **‹ Back** to return to the same graph row or search result.
 
-### Keep the graph beside your files
+### Use the branch panel
 
-Click the **Git graph** bar at the bottom of the sidebar to open the graph below the file tree. Click the bar again to fold it. It starts folded. Quack remembers your choice for all projects, across branch switches and restarts. You can also run **Git: Toggle Graph Panel** from the command palette.
+The panel starts closed. Quack remembers whether it is open for all projects, across branch switches and restarts. You can also run **Git: Toggle Branch Panel** from the command palette.
 
-The panel has the same mouse actions and right-click menu as the full graph. A commit you click opens above it in place of the file tree, and the graph stays visible. Press **Esc** to get the tree back. **Tab** moves between the tree and the graph, and **Esc** returns to the editor. To search history, click the branch name for the full graph.
+Drag the panel's top edge to resize it. Double-click the edge to reset it to half of the sidebar. Each project keeps its own height. The [Git controls](#sync-branches-and-remotes) sit below the commits.
 
-The bar and panel are hidden in Git Changes, search results, a file's list of commits and SSH projects.
+A commit you click opens above the panel in place of the file tree, and the graph stays visible. Press **Esc** to get the tree back. **Tab** moves between the tree and the graph, and **Esc** returns to the editor.
+
+To search history, click the search icon in the panel's header, press **Ctrl+F** with the graph focused or run **Git: Search History**. The graph then fills the sidebar. Click the branch name to return to the panel, or press **Esc** in the list.
+
+The panel is hidden in Git Changes, search results, a file's list of commits and SSH projects. From any of these in a local project, click the branch name to return to it.
 
 ### Author avatars
 
@@ -519,7 +523,7 @@ To refresh an outdated picture, open **Settings** (`Ctrl+,`), click **Clear cach
 
 ### Search history
 
-Click **Search history** above the graph. The search covers the current revision and every known local and remote branch, including commits beyond the loaded graph. Matching text in commit subjects and IDs is highlighted. Select a result to inspect it. Clear the field or press **Esc** in the results to return to the graph.
+Click the search icon in the branch panel to open **Search history**. The search covers the current revision and every known local and remote branch, including commits beyond the loaded graph. Matching text in commit subjects and IDs is highlighted. Select a result to inspect it. Clear the field or press **Esc** in the results to return to the graph.
 
 | Query | Finds |
 | --- | --- |
@@ -539,7 +543,7 @@ For two branch labels, **Changes since split** compares the common ancestor with
 
 ### Check out a branch or commit
 
-Click the branch name at the top of History or Git Changes, or press **Ctrl+Shift+P** and choose **Git: Checkout Branch…**. Type part of a branch name, then click a result or press **Enter** to switch. **Esc** cancels. The picker lists local and known remote branches even when their commits are outside the loaded graph. Use **Fetch** to update remote branches.
+Click the down arrow beside the branch name in the status bar, or press **Ctrl+Shift+P** and choose **Git: Checkout Branch…**. Type part of a branch name, then click a result or press **Enter** to switch. **Esc** cancels. The picker lists local and known remote branches even when their commits are outside the loaded graph. Use **Fetch** to update remote branches.
 
 **Track remote** next to `origin/dev` means Quack will create a local tracking branch named `dev`. If both names point to the same commit, Quack shows just `dev`. If they differ, the picker marks `origin/dev` as **Detached HEAD**. Choosing it checks out its exact commit and leaves `dev` unchanged.
 
@@ -547,7 +551,7 @@ You can also right-click a branch label in the graph and choose **Checkout**. Ch
 
 Switching affects the whole repository. If you have unsaved edits, choose **Save All and Switch** or **Cancel**. Git carries compatible changes across and stops if switching would overwrite work. Press **Esc** to cancel a switch that takes too long. Some files may already have changed by then. Files already saved remain saved. If switching would leave a detached commit behind, **Create Branch and Switch** lets you name a branch for it before continuing.
 
-History stays open after a switch. Click the branch name or detached HEAD in the status bar again, or press **Esc** in history, to restore the file tree.
+The branch panel stays open after a switch.
 
 ### Compare and restore a file
 
@@ -576,7 +580,7 @@ New or modified draft lines show **Uncommitted**. Click a committed annotation t
 
 ## Sync branches and remotes
 
-Open a local Git project and click the branch name for **History**, or press **Ctrl+Shift+G** for **Git Changes**. Both sidebars show sync controls. On narrow sidebars, open **More** for Pull and Push. A branch without a remote shows **Local only** and keeps every remote action in the **Actions** menu. Projects opened as SSH folders use a separate file service. For Git sync, open a local clone, which can use an SSH or HTTPS remote.
+Open a local Git project and click the branch name for the **branch panel**, or press **Ctrl+Shift+G** for **Git Changes**. Both show sync controls, below the commits in the panel and above the files in Git Changes. On narrow sidebars, open **More** for Pull and Push. A branch without a remote shows **Local only** and keeps every remote action in the **Actions** menu. Projects opened as SSH folders use a separate file service. For Git sync, open a local clone, which can use an SSH or HTTPS remote.
 
 | Control | What it does |
 | --- | --- |
@@ -586,7 +590,6 @@ Open a local Git project and click the branch name for **History**, or press **C
 | **Pull** | Fetch the selected upstream and integrate its commits into the current branch. |
 | **Push** | Review commits and the destination, then confirm publication. |
 | **More** | Manage local branches, remotes, tracking, publishing and remote deletion. |
-| **Branch name** | Search for and [switch to a branch](#check-out-a-branch-or-commit). |
 
 The counts use locally known commits. A dash means Quack cannot calculate a count yet. **Git auto-fetch** starts off. Enable it in Settings and set **Fetch interval** in minutes. The default is five minutes. Automatic fetches run while the project has focus. If a background fetch fails, check the connection and use a manual Fetch to retry.
 

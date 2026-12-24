@@ -8,13 +8,13 @@ import (
 const statusHeight = 28
 
 type statusBar struct {
-	branch, git, path, cursor, indent, format, wrap, language, keyboard box
-	copied                                                              bool
-	menu, focus                                                         int
-	pressed                                                             menuPress
-	root                                                                *tree
-	bom                                                                 bool
-	info, encoding                                                      string
+	branch, branches, git, path, cursor, indent, format, wrap, language, keyboard box
+	copied                                                                        bool
+	menu, focus                                                                   int
+	pressed                                                                       menuPress
+	root                                                                          *tree
+	bom                                                                           bool
+	info, encoding                                                                string
 }
 
 func (a *app) contentBottom() int {
@@ -123,6 +123,9 @@ func (a *app) drawStatusButton(b box, on bool) (label, glyph ink) {
 	return label, glyph
 }
 
+// The caret beside the branch name opens the branch picker.
+const branchCaret = 20
+
 func (a *app) drawBranch(mid, space int) int {
 	if a.git.branch == "" {
 		return 6
@@ -132,15 +135,19 @@ func (a *app) drawBranch(mid, space int) int {
 	x := 6
 	// Keep both Git actions accessible even when the branch name won't fit.
 	name, branchW := "", 30
-	if space >= width+90 {
-		name = a.fitName(&a.small, a.git.branch, space-width-56)
+	if space >= width+90+branchCaret {
+		name = a.fitName(&a.small, a.git.branch, space-width-56-branchCaret)
 		branchW = 36 + a.width(&a.small, name)
 	}
 	a.status.branch = box{x, mid - statusHeight/2, branchW, statusHeight}
-	fg, glyph := a.drawStatusButton(a.status.branch, a.history != nil)
+	fg, glyph := a.drawStatusButton(a.status.branch, a.history != nil || a.graphPanelOpen())
 	a.icon(iconBranch, x+14, mid, glyph)
 	a.note(x+28, mid+4, name, fg)
 	x += branchW
+	a.status.branches = box{x, mid - statusHeight/2, branchCaret, statusHeight}
+	_, glyph = a.drawStatusButton(a.status.branches, false)
+	a.icon(iconDown, x+branchCaret/2, mid, glyph)
+	x += branchCaret
 	a.status.git = box{x, mid - statusHeight/2, width, statusHeight}
 	fg, glyph = a.drawStatusButton(a.status.git, a.gitView != nil)
 	a.icon(iconGitDiff, x+14, mid, glyph)
@@ -156,7 +163,7 @@ func (a *app) hoverStatusButton(b box) bool {
 
 func (a *app) drawStatus() {
 	s, d := &a.status, a.doc()
-	s.git, s.branch, s.wrap, s.language, s.format = box{}, box{}, box{}, box{}, box{}
+	s.git, s.branch, s.branches, s.wrap, s.language, s.format = box{}, box{}, box{}, box{}, box{}, box{}
 	if d == nil && a.git.branch == "" && a.review == nil {
 		*s = statusBar{}
 		return
@@ -215,7 +222,7 @@ func (a *app) drawStatus() {
 	width := measure(pos) + 18
 	minLeft := 116
 	if a.git.branch != "" {
-		minLeft += 124
+		minLeft += 124 + branchCaret
 	}
 	// Make room for the selection and file before optional format fields.
 	indentW := measure("Spaces 8") + 16
@@ -277,10 +284,10 @@ func (a *app) drawStatus() {
 		fg, _ := a.drawStatusButton(s.indent, s.menu == statusIndent)
 		a.note(right+8, mid+4, label, fg)
 	}
-	// With a long position and a keyboard mode label, leave the two Git
+	// With a long position and a keyboard mode label, leave the Git
 	// buttons clear even at the minimum window width.
 	if a.git.branch != "" {
-		if room := right - 94 - measure(strconv.Itoa(a.git.count)); room < width {
+		if room := right - 94 - branchCaret - measure(strconv.Itoa(a.git.count)); room < width {
 			pos = a.fitName(&a.small, pos, room-18)
 			width = measure(pos) + 18
 		}
@@ -314,7 +321,7 @@ func (a *app) drawStatus() {
 	}
 	// Reserve a short path and keep a compact branch beside the change
 	// count. Expand the Git file status only when it fits alongside both.
-	const pathRoom, compactGit = 86, 144
+	const pathRoom, compactGit = 86, 144 + branchCaret
 	room := right - pathRoom
 	left := a.drawBranch(mid, min(room, max(compactGit, room-saved-markWidth)))
 	if markWidth > 0 && right-left-markWidth < pathRoom {
@@ -376,6 +383,7 @@ const (
 	statusWrap     = indentLast + 7
 	statusLanguage = indentLast + 8
 	statusFormat   = indentLast + 9
+	statusBranches = indentLast + 10
 )
 
 type statusMenuLayout struct {
@@ -552,6 +560,8 @@ func (a *app) statusMouse(e event, wasY int) bool {
 			id = statusKeyboard
 		case s.branch.has(x, y):
 			id = statusBranch
+		case s.branches.has(x, y):
+			id = statusBranches
 		case s.git.has(x, y):
 			id = statusGit
 		case s.cursor.has(x, y):
@@ -587,7 +597,7 @@ func (a *app) statusMouse(e event, wasY int) bool {
 		switch id {
 		case statusWrap:
 			a.setWrap(a.wrapPath(), false)
-		case statusGit, statusBranch, statusKeyboard, statusFormat:
+		case statusGit, statusBranch, statusBranches, statusKeyboard, statusFormat:
 			if a.findOpen() {
 				a.dialogAction(dismissPanel)
 			}
@@ -597,7 +607,9 @@ func (a *app) statusMouse(e event, wasY int) bool {
 			case statusFormat:
 				a.runCommand(command{id: pickEncoding})
 			case statusBranch:
-				a.toggleHistory()
+				a.toggleBranchPanel()
+			case statusBranches:
+				a.pickBranch()
 			case statusGit:
 				a.toggleGitView()
 			}

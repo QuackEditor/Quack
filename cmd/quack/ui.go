@@ -586,7 +586,7 @@ func (a *app) replayFrame() {
 }
 
 func (a *app) render() {
-	held := a.heldEditor()
+	chrome, held := a.heldChrome(), a.heldEditor()
 	a.hasCaret, a.splitFrame = false, false
 	a.authorHint = ""
 	a.avatars.frame++
@@ -607,8 +607,7 @@ func (a *app) render() {
 	} else if a.settings != nil {
 		a.settingsView()
 	} else {
-		a.sidebar()
-		a.tabBar()
+		a.drawChrome(chrome)
 		a.drawEditor(held)
 		a.overlay()
 		if c := a.syncUI.editor; c != nil {

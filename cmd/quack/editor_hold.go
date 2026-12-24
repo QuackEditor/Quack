@@ -6,8 +6,10 @@ import (
 )
 
 // The editor and its status bar stay as painted while something else loads, so
-// quick loads replace it directly instead of flashing an empty pane first.
+// quick loads replace it directly instead of flashing an empty pane first. The
+// sidebar and tabs do the same until a commit's message and files arrive.
 type editorHold struct {
+	chrome     int // the first quad of the sidebar and tabs, which end at start
 	start, end int // the quads of the editor and status bar within the last frame
 	frame      heldFrame
 	at         time.Time // when newly opened content stops waiting
@@ -116,9 +118,33 @@ func (a *app) heldEditor() []quad {
 	if h.end == 0 || h.end > cap(a.list) || !a.editorHeld() {
 		return nil
 	}
-	return slices.DeleteFunc(slices.Clone(a.list[:h.end][h.start:]), func(q quad) bool {
-		return q.u == -3 // the caret belongs to the previous document
-	})
+	return withoutCaret(a.list[:h.end][h.start:])
+}
+
+// Only a commit that is still being read leaves the sidebar and its tab empty.
+func (a *app) heldChrome() []quad {
+	h, v := &a.hold, a.inspection()
+	if h.end == 0 || h.end > cap(a.list) || v == nil || v.loading == nil || v.labelAt.IsZero() {
+		return nil
+	}
+	return withoutCaret(a.list[:h.start][h.chrome:])
+}
+
+// The caret belongs to the previous document or field.
+func withoutCaret(list []quad) []quad {
+	return slices.DeleteFunc(slices.Clone(list), func(q quad) bool { return q.u == -3 })
+}
+
+// Call this before drawEditor, which records the frame both parts belong to.
+// Hit areas stay as they were too, matching what is on screen.
+func (a *app) drawChrome(held []quad) {
+	a.hold.chrome = len(a.list)
+	if len(held) > 0 && a.hold.frame == a.heldFrame() {
+		a.list = append(a.list, held...)
+		return
+	}
+	a.sidebar()
+	a.tabBar()
 }
 
 func (a *app) drawEditor(held []quad) {

@@ -209,6 +209,66 @@ func TestEditorHoldStatus(t *testing.T) {
 	}
 }
 
+// The message, file list and tab of a commit stay until the next one is read.
+func TestEditorHoldCommit(t *testing.T) {
+	root, run := syncFixture(t)
+	must(t, os.WriteFile(filepath.Join(root, "a"), []byte("changed\n"), 0644))
+	run("add", "a")
+	run("commit", "-m", "second")
+	a := historyApp(t, root)
+	a.w, a.h, a.Width = 1100, 600, 320
+	prepareStatusPainter(a)
+	a.prefs.Minimap = false
+	a.toggleHistory()
+	waitHistory(t, a)
+
+	side := quad{x: 20, y: 100, w: 1, h: 1, u: -1, color: 0x123456}
+	page := quad{x: 400, y: 200, w: 1, h: 1, u: -1, color: 0x654321}
+	caret := quad{x: 20, y: 20, w: 1, h: 1, u: -3}
+	shown := func() {
+		a.list = append(a.list[:0], quad{}, caret, side, page, quad{})
+		a.hold.chrome, a.hold.start, a.hold.end, a.hold.frame = 1, 3, 4, a.heldFrame()
+		a.list = a.list[:0] // as flush leaves it
+	}
+	shown()
+	if a.heldChrome() != nil {
+		t.Fatal("held an idle sidebar")
+	}
+	// From the list, then from one commit to another.
+	for _, subject := range []string{"second", "first"} {
+		if subject == "second" {
+			a.chooseHistory(0, -1, false)
+		} else {
+			a.inspectCommit(a.history.rows[len(a.history.rows)-1].id, 0, "", 0)
+		}
+		shown()
+		for frame := 0; frame < 2; frame++ { // a second frame during the load repeats the first
+			chrome, held := a.heldChrome(), a.heldEditor()
+			if !slices.Equal(chrome, []quad{side}) || !slices.Equal(held, []quad{page}) {
+				t.Fatalf("%s: held %v and %v", subject, chrome, held)
+			}
+			a.drawChrome(chrome)
+			a.drawEditor(held)
+			a.list = a.list[:0]
+		}
+		at := a.inspection().labelAt
+		a.pollGitProgress(at.Add(-time.Millisecond))
+		if a.heldChrome() == nil {
+			t.Fatal("gave up before the deadline")
+		}
+		if subject == "first" {
+			a.pollGitProgress(at)
+			if a.heldChrome() != nil {
+				t.Fatal("held past the deadline")
+			}
+		}
+		waitHistory(t, a)
+		if a.heldChrome() != nil || a.inspection().message == "" || a.guestFile() == "" {
+			t.Fatal("the loaded commit is not shown")
+		}
+	}
+}
+
 // The window sleeps between events. Every way of opening a file has to
 // finish its overview without waiting for one, such as the mouse release.
 func TestMinimapWithoutInput(t *testing.T) {

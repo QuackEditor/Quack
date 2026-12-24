@@ -253,7 +253,7 @@ func (a *app) pressSyncGear() {
 		a.GitControls = !a.GitControls
 	case u.busy == nil:
 		s := u.snap
-		actions := []revisionAction{{"Fetch…", func() { a.syncMenu("Fetch", a.fetchOptions(s)...) }}}
+		actions := []revisionAction{{"Fetch", func() { a.syncMenu("Fetch", a.fetchOptions(s)...) }}}
 		a.moreGitActions(s, actions)
 	}
 	a.paint = true

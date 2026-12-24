@@ -61,7 +61,7 @@ func (a *app) openCommands() {
 		}
 	}
 	if a.remote == nil && a.git.branch != "" {
-		p.all = append(p.all, command{name: "Git: Checkout Branch…", id: checkoutBranch})
+		p.all = append(p.all, command{name: "Git: Checkout Branch", id: checkoutBranch})
 		p.all = append(p.all, command{name: "Git: Toggle Branch Panel", id: toggleGraph})
 		p.all = append(p.all, command{name: "Git: Search History", id: searchCommits})
 	}

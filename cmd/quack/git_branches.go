@@ -79,13 +79,13 @@ func (a *app) localActions(s syncSnapshot, id, name string) []revisionAction {
 			}, nil)
 		})
 	}
-	actions := []revisionAction{{"Create Branch Here…", func() { edit("Create branch", false) }}}
+	actions := []revisionAction{{"Create Branch Here", func() { edit("Create branch", false) }}}
 	if name == "" {
 		return actions
 	}
-	actions = append(actions, revisionAction{"Rename " + name + "…", func() { edit("Rename "+name, true) }})
+	actions = append(actions, revisionAction{"Rename " + name, func() { edit("Rename "+name, true) }})
 	if name != s.Branch {
-		actions = append(actions, revisionAction{"Delete local " + name + "…", func() {
+		actions = append(actions, revisionAction{"Delete local " + name, func() {
 			a.syncTask("Checking branch", func(ctx context.Context) (func(), error) {
 				out, e := gitRun(ctx, s.Root, "", "log", "--no-show-signature", "--format=%H %s", s.Head+".."+id, "--")
 				return func() {
@@ -111,7 +111,7 @@ func (a *app) localActions(s syncSnapshot, id, name string) []revisionAction {
 							list[i] = id[:7] + "  " + title
 						}
 					}
-					list = append(list, "Force Delete "+name+"…")
+					list = append(list, "Force Delete "+name)
 					a.choices("Unmerged into "+s.Branch, list, func(i int) {
 						if i == len(list)-1 {
 							a.confirmName("Force delete", name, del)
@@ -212,7 +212,7 @@ func (a *app) manageRemotes(s syncSnapshot) {
 			return nil
 		}, nil)
 	}
-	names := append([]string{"Add Remote…"}, s.Remotes...)
+	names := append([]string{"Add Remote"}, s.Remotes...)
 	a.choices("Manage remotes", names, func(i int) {
 		if i == 0 {
 			a.syncInput("Remote name", "", func(name string) { a.syncInput("Remote URL", "", func(addr string) { change("add", name, addr) }) })
@@ -226,14 +226,14 @@ func (a *app) manageRemotes(s syncSnapshot) {
 				deps = append(deps, key[:strings.LastIndexByte(key, '.')])
 			}
 		}
-		a.syncMenu(remote, revisionAction{"Edit URL…", func() { a.syncInput("New URL for "+remote, "", func(addr string) { change("set-url", remote, addr) }) }},
-			revisionAction{"Rename Remote…", func() { a.syncInput("Rename "+remote, remote, func(name string) { change("rename", remote, name) }) }},
-			revisionAction{"Remove Remote…", func() {
+		a.syncMenu(remote, revisionAction{"Edit URL", func() { a.syncInput("New URL for "+remote, "", func(addr string) { change("set-url", remote, addr) }) }},
+			revisionAction{"Rename Remote", func() { a.syncInput("Rename "+remote, remote, func(name string) { change("rename", remote, name) }) }},
+			revisionAction{"Remove Remote", func() {
 				a.syncConfirm("Remove "+remote+" locally · "+strings.Join(deps, ", "), func() { change("remove", remote) })
 			}})
 	})
 }
 func (a *app) branchMenu(s syncSnapshot) []revisionAction {
-	items := []revisionAction{{"Manage Remotes…", func() { a.manageRemotes(s) }}, {"Set Pull Upstream…", func() { a.setSyncTarget(s, false) }}, {"Set Push Destination…", func() { a.setSyncTarget(s, true) }}}
+	items := []revisionAction{{"Manage Remotes", func() { a.manageRemotes(s) }}, {"Set Pull Upstream", func() { a.setSyncTarget(s, false) }}, {"Set Push Destination", func() { a.setSyncTarget(s, true) }}}
 	return append(items, a.localActions(s, s.Head, s.Branch)...)
 }

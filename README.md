@@ -42,6 +42,20 @@ orz install quack
 mise use -g github:QuackEditor/Quack
 ```
 
+On Ubuntu 24.04, Debian 13 or newer, download the `.deb` for [Intel / AMD](https://github.com/QuackEditor/Quack/releases/latest/download/quack-linux-amd64.deb) or [ARM64](https://github.com/QuackEditor/Quack/releases/latest/download/quack-linux-arm64.deb):
+
+```sh
+sudo apt install ./quack-linux-*.deb
+```
+
+On Fedora, download the `.rpm` for [Intel / AMD](https://github.com/QuackEditor/Quack/releases/latest/download/quack-linux-amd64.rpm) or [ARM64](https://github.com/QuackEditor/Quack/releases/latest/download/quack-linux-arm64.rpm):
+
+```sh
+sudo dnf install ./quack-linux-*.rpm
+```
+
+Both install everything the duck needs, with a menu entry. On openSUSE, use [zypper](docs/install.md#linux).
+
 **Or download it:**
 
 | System | Download | First launch |
@@ -53,7 +67,7 @@ mise use -g github:QuackEditor/Quack
 | 🚩 NetBSD | [Intel / AMD](https://github.com/QuackEditor/Quack/releases/latest/download/quack-netbsd-amd64.tar.gz) · [ARM64](https://github.com/QuackEditor/Quack/releases/latest/download/quack-netbsd-arm64.tar.gz) | Install the <a name="netbsd" href="docs/install.md#netbsd">packages</a>, unpack, run `./quack` in the `quack` folder |
 | 🐡 OpenBSD | [Intel / AMD](https://github.com/QuackEditor/Quack/releases/latest/download/quack-openbsd-amd64.tar.gz) · [ARM64](https://github.com/QuackEditor/Quack/releases/latest/download/quack-openbsd-arm64.tar.gz) | Install the <a name="openbsd" href="docs/install.md#openbsd">packages</a>, unpack, run `./quack` in the `quack` folder |
 
-Then choose **Open folder**. The [install page](docs/install.md) shows how to get the `quack` command in your terminal. Linux and BSD need the packages with orz and mise too.
+Then choose **Open folder**. The [install page](docs/install.md) shows how to get the `quack` command in your terminal. Linux and BSD need the packages with orz and mise too, but not with the `.deb` or `.rpm`.
 
 ### macOS
 
@@ -100,6 +114,10 @@ Most editor code and tests live in [cmd/quack](cmd/quack). The [code map](ARCHIT
 
 ## 🍞 Bread for the duck
 
+```
+bitcoin:bc1qjs7af45y6cea5c7dq0w2et0yjlp3dy5rxclzps?message=quack
+```
+<a href="bitcoin:bc1qjs7af45y6cea5c7dq0w2et0yjlp3dy5rxclzps?message=quack"><img src="assets/btc.png" width="220" alt="Bitcoin Quack Address"></a>
 <a href="https://www.buymeacoffee.com/stagas"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy me a coffee" width="181" height="50"></a>
 
 ## 📄 License

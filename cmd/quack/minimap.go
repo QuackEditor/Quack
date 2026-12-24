@@ -161,6 +161,16 @@ func (k mapKey) raster(ctx context.Context, first, end int, pixels []byte) []byt
 		}
 		row := pixels[(y-first)*mapStride : (y-first+1)*mapStride]
 		line := k.sample(y)
+		if k.split != nil && k.split.stacked {
+			t, gaps, size := k.root, k.split.rightRows, k.size
+			if !gaps.has(line) {
+				t, gaps, size = k.before, k.split.leftRows, k.beforeSize
+			}
+			if !k.paintSample(row, t, gaps, line, size, buf[:]) {
+				return nil
+			}
+			continue
+		}
 		if k.split != nil {
 			if !k.paintSample(row[:mapPaneBytes], k.before, k.split.leftRows, line, k.beforeSize, buf[:]) ||
 				!k.paintSample(row[mapStride-mapPaneBytes:], k.root, k.split.rightRows, line, k.size, buf[:]) {

@@ -61,6 +61,7 @@ type mapMarks struct {
 	count       int
 	wrap        wrapState
 	runs        []mapMark
+	tints       [2][]mapMark // line backgrounds per column of a comparison
 }
 
 // Until the whole file is counted, rows below a wrapped line move as more
@@ -114,7 +115,17 @@ func (m *mapMarks) update(g *diffTracker, p *revisionPreview, count int, rows wr
 		return open.viewRow(h.line)
 	}
 	var marks [mapRows]byte
+	var tints [2][mapRows]byte
 	n := min(count, mapRows)
+	fill := func(row []byte, start, height int, kind byte) (int, int) {
+		start, end := rows.view(start), rows.view(start+height)
+		lo := min(n-1, start*n/count)
+		hi := min(n, max(lo+1, (end*n+count-1)/count))
+		for j := lo; j < hi; j++ {
+			row[j] = kind
+		}
+		return lo, hi
+	}
 	for i := 0; i < len(hunks); {
 		h := &hunks[i]
 		start := startRow(h)
@@ -127,34 +138,48 @@ func (m *mapMarks) update(g *diffTracker, p *revisionPreview, count int, rows wr
 		case p != nil:
 			height = h.removed
 		}
-		start, end := rows.view(start), rows.view(start+height)
-		lo := min(n-1, start*n/count)
-		hi := min(n, max(lo+1, (end*n+count-1)/count))
 		kind := byte(1)
 		if h.added == 0 {
 			kind = 3
 		} else if h.removed > 0 {
 			kind = 2
 		}
-		for j := lo; j < hi; j++ {
-			marks[j] = kind
+		lo, _ := fill(marks[:], start, height, kind)
+		if split {
+			added, side := start, 1
+			if p.stacked {
+				added, side = start+h.removed, 0
+			}
+			if h.removed > 0 {
+				fill(tints[0][:], start, h.removed, 3)
+			}
+			if h.added > 0 {
+				fill(tints[side][:], added, h.added, 1)
+			}
 		}
 		i++
 		if len(hunks) > mapRows {
 			i += sort.Search(len(hunks)-i, func(j int) bool { return rows.view(startRow(&hunks[i+j]))*n/count > lo })
 		}
 	}
-	m.runs = m.runs[:0]
-	for i := 0; i < n; {
+	m.runs = markRuns(m.runs[:0], marks[:n])
+	for side := range tints {
+		m.tints[side] = markRuns(m.tints[side][:0], tints[side][:n])
+	}
+}
+
+func markRuns(runs []mapMark, marks []byte) []mapMark {
+	for i := 0; i < len(marks); {
 		j := i + 1
-		for j < n && marks[j] == marks[i] {
+		for j < len(marks) && marks[j] == marks[i] {
 			j++
 		}
 		if marks[i] != 0 {
-			m.runs = append(m.runs, mapMark{i, j, marks[i]})
+			runs = append(runs, mapMark{i, j, marks[i]})
 		}
 		i = j
 	}
+	return runs
 }
 
 // The editor may have only a few measured rows after undo or reflow.
@@ -210,8 +235,34 @@ func (a *app) drawMinimap(s scrollList) {
 		span -= thumb
 	}
 	split := a.revision != nil && a.revision.split
+	// Stacked versions are drawn as one column, like the editor.
+	panes := split && !a.revision.stacked
 	wrapped := a.handlers == &wrappedEditor
-	ready := m.doc == a.mapDocument() && m.have.palette != nil && (m.have.split != nil) == split && (m.have.wrap != nil) == wrapped
+	ready := m.doc == a.mapDocument() && m.have.palette != nil && (m.have.split != nil) == split &&
+		(!split || m.have.split.stacked == a.revision.stacked) && (m.have.wrap != nil) == wrapped
+	// Keep the last marks with their texture during a layout change.
+	marked := !wrapped || ready
+	if marked && pending == nil {
+		var rows wrapIndex
+		if wrapped {
+			rows.rows = m.rows
+		}
+		m.marks.update(&a.changes, a.revision, s.count, rows)
+	}
+	n := min(s.count, mapRows)
+	if past {
+		n--
+	}
+	if split && marked {
+		// Tint changed lines behind their text, like the editor.
+		if panes {
+			half := p.w / 2
+			a.drawMapTints(box{p.x, p.y, half, p.h}, m.marks.tints[0], n, span)
+			a.drawMapTints(box{p.x + half, p.y, p.w - half, p.h}, m.marks.tints[1], n, span)
+		} else {
+			a.drawMapTints(p, m.marks.tints[0], n, span)
+		}
+	}
 	if ready {
 		b := a.rect(box{p.x + 6, p.y, p.w - 12, span})
 		// Pack the maximum stroke height and cell grid into the tint.
@@ -221,7 +272,7 @@ func (a *app) drawMinimap(s scrollList) {
 			samples = m.samples
 		}
 		cols := clamp(b.w, 1, mapCols)
-		if split {
+		if panes {
 			// Scale the entire pair, even at the narrowest minimap width.
 			cols = mapCols
 			a.fill(p.x+p.w/2, p.y, 1, p.h, a.border)
@@ -250,22 +301,9 @@ func (a *app) drawMinimap(s scrollList) {
 		a.fill(p.x, p.y, p.w, top-p.y, fade)
 		a.fill(p.x, bottom, p.w, p.y+p.h-bottom, fade)
 	}
-	// Keep the last marks with their texture during a layout change.
-	if wrapped && !ready {
-		return
+	if marked {
+		a.drawChangeMarks(p, m.marks.runs, n, span)
 	}
-	if pending == nil {
-		var rows wrapIndex
-		if wrapped {
-			rows.rows = m.rows
-		}
-		m.marks.update(&a.changes, a.revision, s.count, rows)
-	}
-	n := min(s.count, mapRows)
-	if past {
-		n--
-	}
-	a.drawChangeMarks(p, m.marks.runs, n, span)
 }
 
 // Keep change locations beside the narrow scrollbar when the overview
@@ -289,6 +327,18 @@ func (a *app) drawSplitMarks(s scrollList, p *revisionPreview) {
 	}
 	p.scrollMarks.update(&a.changes, p, s.count, rows)
 	a.drawChangeMarks(track, p.scrollMarks.runs, n, span)
+}
+
+func (a *app) drawMapTints(p box, tints []mapMark, n, span int) {
+	for _, tint := range tints {
+		color := a.gitNew
+		if tint.kind == 3 {
+			color = a.red
+		}
+		y := min(p.h-1, tint.start*span/n)
+		end := min(p.h, tint.end*span/n)
+		a.fill(p.x, p.y+y, p.w, max(1, end-y), color.opacity(80))
+	}
 }
 
 func (a *app) drawChangeMarks(p box, marks []mapMark, n, span int) {

@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bytes"
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -239,4 +241,87 @@ func TestSplitMarksFollowMeasuredWraps(t *testing.T) {
 	if a.editorList().count < 100 {
 		t.Fatal("lines did not wrap", a.editorList().count)
 	}
+}
+
+func TestStackedMinimap(t *testing.T) {
+	a, p := stackedApp()
+	// Removed lines come from the old version, everything else from the draft.
+	want := "start\nremoved\ncommon\nold\nnew\nmore\nanchor\nadded\nend"
+	check := func() {
+		t.Helper()
+		ctx := context.Background()
+		k := a.mapKey(a.mapDocument())
+		job := k.wrap.mapLayout()
+		got := k.rasterWrapped(ctx, job, 0, mapRows, nil)
+		wrap := newMapReference(t, k, want, job)
+		if !bytes.Equal(got, wrap) {
+			t.Fatal("overview differs from one column of text")
+		}
+	}
+	check()
+	// A wrapped removal takes the other raster path.
+	long := strings.Repeat("word ", 60)
+	p.old.root = tiny("start\n" + long + "\ncommon\nold\nanchor\nend")
+	want = strings.Replace(want, "removed", long, 1)
+	a.bindEditor()
+	check()
+
+	// Only separate panes get a divider. Changed lines are tinted across
+	// their own column.
+	a.scale = 1
+	for _, w := range []int{a.w, 1500} {
+		a.w = w
+		a.full()
+		a.bindEditor()
+		waitWrappedMap(t, a)
+		a.list = nil
+		s := a.editorList()
+		a.drawMinimap(s)
+		panel, divider := a.mapPanel(s), false
+		for _, q := range a.list {
+			divider = divider || int(q.x) == a.px(panel.x+panel.w/2) && int(q.w) == a.px(1)
+		}
+		if panel.w == 0 || divider == p.stacked {
+			t.Fatal("wrong overview divider", w, panel.w, divider, p.stacked)
+		}
+		red, green := 0, 0
+		for _, q := range a.list {
+			x, width := panel.x, panel.w
+			switch q.color {
+			case a.red.opacity(80):
+				red++
+				if !p.stacked {
+					width /= 2
+				}
+			case a.gitNew.opacity(80):
+				green++
+				if !p.stacked {
+					x, width = x+width/2, width-width/2
+				}
+			default:
+				continue
+			}
+			if int(q.x) != x || int(q.w) != width {
+				t.Fatal("tint in the wrong column", w, q)
+			}
+		}
+		if red != 2 || green != 2 {
+			t.Fatal("missing line backgrounds", w, red, green)
+		}
+	}
+}
+
+// Raster the same rows as one plain wrapped document.
+func newMapReference(t *testing.T, k mapKey, text string, job *wrapLayout) []byte {
+	t.Helper()
+	root := tiny(text)
+	if job.index.view(k.count) == k.count {
+		ref := mapKey{root: root, palette: k.palette, kind: k.kind, size: k.size, count: root.lines()}
+		return ref.raster(context.Background(), 0, ref.count, nil)
+	}
+	ref := mapKey{root: root, palette: k.palette, kind: k.kind, size: k.size, count: root.lines()}
+	one := &wrapLayout{wrapKey: job.wrapKey}
+	one.revision, one.split, one.open, one.alignment = false, false, nil, nil
+	one.roots[0], one.roots[1] = root, nil
+	return ref.rasterWrapped(context.Background(), one, 0, mapRows, nil)
 }

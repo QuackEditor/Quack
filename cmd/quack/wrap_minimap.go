@@ -229,7 +229,13 @@ func (k mapKey) rasterWrapped(ctx context.Context, w *wrapLayout, first, end int
 		visual := k.sample(y)
 		base, _ := w.index.source(visual)
 		w.ensure(base, base+1)
-		if w.split {
+		if w.split && k.split.stacked {
+			side := 0
+			if k.split.rightRows.has(base) {
+				side = 1
+			}
+			k.paintSegment(row, w.segment(visual, side))
+		} else if w.split {
 			k.paintSegment(row[:mapPaneBytes], w.segment(visual, 0))
 			k.paintSegment(row[mapStride-mapPaneBytes:], w.segment(visual, 1))
 		} else {

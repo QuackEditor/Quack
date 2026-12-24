@@ -603,7 +603,6 @@ func (a *app) render() {
 		a.sidebar()
 		a.tabBar()
 		a.drawEditor(held)
-		a.drawStatus()
 		a.overlay()
 		if c := a.syncUI.editor; c != nil {
 			a.drawMergeEditor(c)

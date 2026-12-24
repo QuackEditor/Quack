@@ -161,3 +161,50 @@ func TestEditorHoldMinimap(t *testing.T) {
 		}
 	}
 }
+
+// Going between comparisons must not flick the wrap button off and on.
+func TestEditorHoldStatus(t *testing.T) {
+	root, run := syncFixture(t)
+	must(t, os.WriteFile(filepath.Join(root, "a"), []byte("changed\n"), 0644))
+	run("add", "a")
+	a := historyApp(t, root)
+	a.w, a.h, a.Width = 1500, 600, 320
+	prepareStatusPainter(a)
+	a.code.glyphs, a.caption.glyphs = a.small.glyphs, a.small.glyphs
+	a.small.glyphs['→'] = a.small.glyphs['-']
+	for i := range a.icons {
+		a.icons[i] = box{x: i, w: 20, h: 20}
+	}
+	a.prefs.Minimap, a.prefs.WordWrap = false, false
+	a.toggleGitView()
+	t.Cleanup(func() { a.closeReview() })
+	e := entry{name: "a", staged: true}
+	a.openReview(e)
+	if a.review.loading == nil || !a.wrapEnabled(a.wrapPath()) {
+		t.Fatal("wrap is off while the comparison loads")
+	}
+	waitReview(t, a)
+	if a.revision == nil || !a.wrapEnabled(a.wrapPath()) {
+		t.Fatal("wrap is off in the comparison")
+	}
+
+	// The status bar is part of the held frame.
+	a.list = a.list[:0]
+	a.drawEditor(nil)
+	bar := func(list []quad) (n int) {
+		for _, q := range list {
+			if q.u != -3 && int(q.y) >= a.h-statusHeight {
+				n++
+			}
+		}
+		return n
+	}
+	want := bar(a.list)
+	a.list = a.list[:0]
+	a.openReview(e)
+	held := a.heldEditor()
+	a.drawEditor(held)
+	if want == 0 || bar(a.list) != want || len(a.list) != len(held) {
+		t.Fatalf("status bar was redrawn: %d quads, want %d", bar(a.list), want)
+	}
+}

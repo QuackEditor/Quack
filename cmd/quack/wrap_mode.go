@@ -26,10 +26,26 @@ func (a *app) wrapPath() string {
 	if p := a.revision; p != nil && p.rightPath != "" {
 		return p.rightPath
 	}
+	if v := a.inspection(); v != nil && v.preview != nil && v.selected < len(v.paths) {
+		return v.paths[v.selected]
+	}
 	if d := a.doc(); d != nil && !d.binary() {
 		return a.activeName()
 	}
 	return ""
+}
+
+// Count a comparison that is still loading, so the wrap button doesn't
+// switch off and on again on the way to the next file.
+func (a *app) comparing() bool {
+	if p := a.revision; p != nil {
+		return p.split
+	}
+	loading := a.review != nil && a.review.loading != nil
+	if v := a.inspection(); v != nil {
+		loading = loading || v.preview != nil
+	}
+	return loading && !a.prefs.GitGutter
 }
 
 func (a *app) wrapEnabled(name string) bool {
@@ -41,7 +57,7 @@ func (a *app) wrapEnabled(name string) bool {
 	}
 	// Even on a large display the changed words can fall beyond both
 	// pane edges. Wrap comparisons unless this file has an override.
-	if p := a.revision; p != nil && p.old != nil && p.split && name == a.wrapPath() {
+	if a.comparing() && name == a.wrapPath() {
 		return true
 	}
 	return a.prefs.WordWrap

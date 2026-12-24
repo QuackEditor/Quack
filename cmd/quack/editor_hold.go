@@ -5,10 +5,10 @@ import (
 	"time"
 )
 
-// The editor keeps its last painted content while something else loads, so
+// The editor and its status bar stay as painted while something else loads, so
 // quick loads replace it directly instead of flashing an empty pane first.
 type editorHold struct {
-	start, end int // the editor's quads within the last frame
+	start, end int // the quads of the editor and status bar within the last frame
 	frame      heldFrame
 	at         time.Time // when newly opened content stops waiting
 	mapAt      time.Time // when its overview does
@@ -113,8 +113,10 @@ func (a *app) drawEditor(held []quad) {
 		a.list = append(a.list, held...)
 	} else if a.compactReview() {
 		a.drawReview()
+		a.drawStatus()
 	} else {
 		a.codeView()
+		a.drawStatus()
 	}
 	h.start, h.end, h.frame = start, len(a.list), frame
 }

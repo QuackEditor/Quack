@@ -504,7 +504,7 @@ Click a commit message, hash or branch label to **inspect** the commit. **Enter*
 
 The panel starts closed. Quack remembers whether it is open for all projects, across branch switches and restarts. You can also run **Git: Toggle Branch Panel** from the command palette.
 
-Drag the panel's top edge to resize it. Double-click the edge to reset it to half of the sidebar. Each project keeps its own height. The [Git controls](#sync-branches-and-remotes) sit below the commits.
+Drag the panel's top edge to resize it. Double-click the edge to reset it to half of the sidebar. Each project keeps its own height. Click the gear in the panel's header for the [Git controls](#sync-branches-and-remotes).
 
 A commit you click opens above the panel in place of the file tree, and the graph stays visible. Press **Esc** to get the tree back. **Tab** moves between the tree and the graph, and **Esc** returns to the editor.
 
@@ -583,7 +583,7 @@ New or modified draft lines show **Uncommitted**. Click a committed annotation t
 
 ## Sync branches and remotes
 
-Open a local Git project and click the branch name for the **branch panel**, or press **Ctrl+Shift+G** for **Git Changes**. Both show sync controls at the bottom of the sidebar. On narrow sidebars, open **More** for Pull and Push. A branch without a remote shows **Local only** and keeps every remote action in the **Actions** menu. Projects opened as SSH folders use a separate file service. For Git sync, open a local clone, which can use an SSH or HTTPS remote.
+Open a local Git project and click the branch name for the **branch panel**, or press **Ctrl+Shift+G** for **Git Changes**. In either one, click the gear at the top to show or hide the sync controls. The last fetch appears beside the commit count when there is room. Progress appears there too, and the gear becomes a **Cancel** button while an operation can still stop. The controls also appear when a merge, a rebase or saved local work needs your attention. On narrow sidebars, open **More** for Pull and Push. A branch without a remote shows **Local only**, and its gear opens a menu with every remote action. Projects opened as SSH folders use a separate file service. For Git sync, open a local clone, which can use an SSH or HTTPS remote.
 
 | Control | What it does |
 | --- | --- |

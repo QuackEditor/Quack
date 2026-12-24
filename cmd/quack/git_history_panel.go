@@ -105,7 +105,7 @@ func (a *app) graphPane() sidebarPane {
 		return sidebarPane{}
 	}
 	height := a.graphPanelHeight()
-	s := scrollList{header: a.contentBottom() - height, pad: treePad, height: height - a.syncHeight(), motion: &a.sideMotion}
+	s := scrollList{header: a.contentBottom() - height, pad: treePad, height: height, motion: &a.sideMotion}
 	return sidebarPane{a.commitRows(h, s), graphRows}
 }
 

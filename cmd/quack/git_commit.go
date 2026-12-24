@@ -28,10 +28,10 @@ type commitLayout struct {
 func (a *app) commitLayout() commitLayout {
 	f := &a.commit
 	line := max(18, a.fieldLine())
-	bottom := a.contentBottom() - a.searchFooterHeight() - a.syncHeight()
+	bottom := a.contentBottom() - a.searchFooterHeight()
 	// Leave room for both headers and at least one file in each tree.
 	search := a.searchRow()
-	room := bottom - search.y - search.h - a.searchFilters().h - 2*(gitHeaderHeight+a.sidebarStride()+2*treePad) - 26
+	room := bottom - a.changesHeader() - search.y - search.h - a.searchFilters().h - 2*(gitHeaderHeight+a.sidebarStride()+2*treePad) - 26
 	const buttonRow = 40
 	stacked := a.Width >= 215 && room >= buttonRow+4*line
 	button := box{10, bottom - 42, a.Width - 21, 32}

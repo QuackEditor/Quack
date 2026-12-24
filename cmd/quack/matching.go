@@ -249,7 +249,7 @@ func (a *app) searchFilters() box {
 		return box{}
 	}
 	row := a.searchRow()
-	return box{0, row.y + row.h, a.Width - 1, searchControlsHeight}
+	return box{0, row.y + row.h + a.changesHeader(), a.Width - 1, searchControlsHeight}
 }
 
 type searchFilter struct {

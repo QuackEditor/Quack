@@ -393,15 +393,57 @@ func TestBranchPanelControls(t *testing.T) {
 	snap, err := syncRead(context.Background(), a.root, syncSnapshot{})
 	must(t, err)
 	a.syncUI.snap = snap
-	pane := a.graphPane()
-	if a.syncHeight() == 0 || pane.top()+pane.height != a.contentBottom()-a.syncHeight() {
-		t.Fatal("the Git controls are not below the commits", pane)
-	}
-	clickAt(a, a.Width-40, a.contentBottom()-a.syncHeight()+12)
-	if a.picker == nil {
+	gear := func() { b := a.syncGear(); clickAt(a, b.x+b.w/2, b.y+b.h/2) }
+
+	// Without a remote the gear is just a menu.
+	gear()
+	if a.picker == nil || a.syncHeight() != 0 {
 		t.Fatal("missing Git actions")
 	}
 	press(a, "Escape", 0)
+
+	remote := syncTarget{Remote: "origin", Branch: "main"}
+	a.syncUI.snap.Pull, a.syncUI.snap.Push = remote, remote
+	folded, bar := a.graphPane(), a.graphBar()
+	if folded.top() != bar.y+bar.h || a.syncHeight() != 0 {
+		t.Fatal("the controls did not start folded")
+	}
+	gear()
+	open := a.graphPane()
+	if a.syncHeight() == 0 || a.graphBar() != bar || open.top() != folded.top()+a.syncHeight() || open.top()+open.height != folded.top()+folded.height {
+		t.Fatal("the gear did not unfold the controls above the commits", open)
+	}
+	clickAt(a, a.Width-20, a.graphBar().y+gitHeaderHeight+12)
+	if a.picker == nil {
+		t.Fatal("missing the More menu")
+	}
+	press(a, "Escape", 0)
+
+	// Progress is in the header, where the gear cancels it.
+	cancelled := false
+	a.syncUI.busy, a.syncUI.label, a.syncUI.cancel = make(chan func()), "Fetching origin", func() { cancelled = true }
+	if label, _ := a.syncStatus(500); label != "Fetching origin" {
+		t.Fatal("missing progress", label)
+	}
+	if gear(); !cancelled || a.syncHeight() == 0 {
+		t.Fatal("the gear did not cancel")
+	}
+	a.syncUI.busy, a.syncUI.label, a.syncUI.cancel = nil, "", nil
+	a.syncUI.fetched = map[string]time.Time{"origin": time.Date(2020, 12, 23, 12, 25, 0, 0, time.Local)}
+	for _, want := range []string{"Fetched Dec 23 12:25", "Fetched Dec 23", "Dec 23"} {
+		if got, _ := a.syncStatus(a.width(&a.small, want)); got != want {
+			t.Fatal("wrong status", got, want)
+		}
+	}
+	gear()
+	if a.syncHeight() != 0 {
+		t.Fatal("the gear did not fold the controls")
+	}
+	a.syncUI.recovery = true
+	if a.syncHeight() == 0 {
+		t.Fatal("folded away the button to resume local work")
+	}
+	a.syncUI.recovery = false
 
 	// The caret picks a branch and leaves the panel alone.
 	a.drawStatus()
@@ -415,20 +457,18 @@ func TestBranchPanelControls(t *testing.T) {
 	}
 	press(a, "Escape", 0)
 
-	// Git Changes has the same controls below its commit box. The branch name
-	// goes back to the panel from there and from the full history.
+	// Git Changes has a header for the same controls. The branch name goes
+	// back to the panel from there and from the full history.
 	a.toggleGitView()
-	row, l := a.searchRow(), a.commitLayout()
-	files, staged := a.sidebarPanes()
-	controls := a.contentBottom() - a.syncHeight()
-	if files.header != row.y+row.h || staged.top()+staged.height > l.field.y-13 || l.field.y-13+l.height != controls || l.button.y+l.button.h > controls {
-		t.Fatal("the controls are not below the commit box", l, controls)
+	row := a.searchRow()
+	for _, open := range []bool{false, true} {
+		files, _ := a.sidebarPanes()
+		l := a.commitLayout()
+		if (a.syncHeight() > 0) != open || files.header != row.y+row.h+gitHeaderHeight+a.syncHeight() || l.field.y-13+l.height != a.contentBottom() {
+			t.Fatal("misplaced controls in Git Changes", open, files.header)
+		}
+		gear()
 	}
-	clickAt(a, a.Width-40, controls+12)
-	if a.picker == nil {
-		t.Fatal("missing Git actions in Git Changes")
-	}
-	press(a, "Escape", 0)
 	clickBranch(a)
 	if a.gitView != nil || !a.graphPanelOpen() || a.focus != "graph" {
 		t.Fatal("the branch name did not replace Git Changes")
@@ -437,7 +477,7 @@ func TestBranchPanelControls(t *testing.T) {
 	b := a.graphSearchButton()
 	clickAt(a, b.x+b.w/2, b.y+b.h/2)
 	waitGraph(t, a)
-	if s := a.sidebarList(); a.focus != "historyQuery" || a.listInPanel() || s.top()+s.height != a.contentBottom()-a.syncHeight() {
+	if s := a.sidebarList(); a.focus != "historyQuery" || a.listInPanel() || s.top()+s.height != a.contentBottom() || a.syncGear().y != row.y+row.h+1 {
 		t.Fatal("the search button did not open the full history", a.focus)
 	}
 	clickBranch(a)

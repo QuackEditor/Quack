@@ -514,7 +514,7 @@ func (a *app) mouse(e event) {
 			icon = cursorWE
 		case a.drag == "graphSplit" || a.drag == "" && a.graphHandle().has(x, y):
 			icon = cursorNS
-		case a.graphSearchButton().has(x, y):
+		case a.graphSearchButton().has(x, y), a.syncGear().has(x, y):
 			icon = cursorHand
 		case a.strip.drag.has(x, y):
 			icon = cursorArrow
@@ -624,6 +624,12 @@ func (a *app) mouse(e event) {
 				a.GraphShare = defaultGraphShare
 			} else {
 				a.drag, a.grab = "graphSplit", y-a.graphBar().y
+			}
+			return
+		}
+		if a.syncGear().has(x, y) {
+			if e.button == 1 && !again {
+				a.pressSyncGear()
 			}
 			return
 		}

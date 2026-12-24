@@ -386,6 +386,17 @@ func (a *app) drawButtonHint() {
 			label += " · " + a.fitName(&a.small, a.git.branch, a.w/2)
 		}
 		y = button.y - 34
+	case a.hoverStatusButton(a.syncGear()):
+		label = "Git controls"
+		if a.syncCanCancel() {
+			label = "Cancel Git operation"
+		}
+		button = a.syncGear()
+		y = button.y - 34
+	case a.hoverStatusButton(a.graphSearchButton()):
+		label = "Search history"
+		button = a.graphSearchButton()
+		y = button.y - 34
 	case a.hoverStatusButton(a.status.branches):
 		label = "Switch branch"
 		button = a.status.branches

@@ -180,21 +180,137 @@ func (a *app) compactGitActions() bool {
 		!a.syncUI.recovery && !a.git.conflicts && s.Operation == ""
 }
 
+func (a *app) syncReady() bool {
+	return a.syncVisible() && a.syncUI.snap.Root != "" && (a.inspection() == nil || a.graphPanelOpen())
+}
+
+// The controls stay folded behind the gear in the header above them, except
+// when local work needs attention. A project without a remote has just a menu.
 func (a *app) syncHeight() int {
-	if a.syncVisible() && a.syncUI.snap.Root != "" && (a.inspection() == nil || a.graphPanelOpen()) {
-		if a.compactGitActions() {
-			return 30
-		}
-		height := 52
-		if a.syncUI.snap.Push.Remote != "" || a.syncUI.snap.Pull.Remote != "" {
-			height += 23
-		}
-		if a.syncUI.recovery || a.git.conflicts || a.syncUI.snap.Operation != "" {
-			height += 23
-		}
-		return height
+	u := &a.syncUI
+	resume := u.recovery || a.git.conflicts || u.snap.Operation != ""
+	if !a.syncReady() || a.compactGitActions() || !a.GitControls && !resume {
+		return 0
 	}
-	return 0
+	height := 29
+	if u.snap.Push.Remote != "" || u.snap.Pull.Remote != "" {
+		height += 23
+	}
+	if resume {
+		height += 23
+	}
+	return height
+}
+
+// Git Changes has no commit list, so it gets a header of its own.
+func (a *app) changesHeader() int {
+	if a.gitView == nil || !a.syncReady() {
+		return 0
+	}
+	return gitHeaderHeight + a.syncHeight()
+}
+
+// The header with the gear is the panel's or the first row of the sidebar.
+func (a *app) syncHeader() int {
+	if b := a.graphBar(); b.h > 0 {
+		return b.y
+	}
+	row := a.searchRow()
+	return row.y + row.h
+}
+
+func (a *app) syncGear() box {
+	if !a.syncReady() {
+		return box{}
+	}
+	x := a.Width - 28
+	if a.graphBar().h > 0 {
+		x -= 26 // beside the search button
+	}
+	return box{x, a.syncHeader() + 1, 24, gitHeaderHeight - 1}
+}
+
+// The gear turns into a Cancel button once an operation shows its progress.
+func (a *app) syncCanCancel() bool {
+	u := &a.syncUI
+	return u.busy != nil && u.visibleLabel() != "" && !u.writing && u.cancel != nil
+}
+
+func (a *app) pressSyncGear() {
+	u := &a.syncUI
+	switch {
+	case a.syncCanCancel():
+		u.cancel()
+	case !a.compactGitActions():
+		a.GitControls = !a.GitControls
+	case u.busy == nil:
+		s := u.snap
+		actions := []revisionAction{{"Fetch…", func() { a.syncMenu("Fetch", a.fetchOptions(s)...) }}}
+		a.moreGitActions(s, actions)
+	}
+	a.paint = true
+}
+
+func (a *app) drawSyncGear() {
+	b := a.syncGear()
+	if b.w == 0 {
+		return
+	}
+	icon := iconGear
+	if a.syncCanCancel() {
+		icon = iconClose
+	}
+	a.toolIcon(b, icon, a.sidebarHover() && b.has(a.mx, a.my), a.syncHeight() > 0)
+}
+
+// Say what the header has room for, or nothing at all.
+func (a *app) syncStatus(space int) (string, ink) {
+	if !a.syncReady() || space < 24 {
+		return "", a.dim
+	}
+	u := &a.syncUI
+	s := u.snap
+	if label := u.visibleLabel(); u.busy != nil && label != "" {
+		return a.fitName(&a.small, label, space), a.fg
+	}
+	var labels []string
+	switch stamp := u.fetched[s.Pull.Remote]; {
+	case s.RebaseStep != "":
+		labels = []string{"Rebase " + s.RebaseStep}
+	case s.Branch == "":
+		labels = []string{"Detached HEAD", "Detached"}
+	case s.Pull.Remote == "" && s.Push.Remote == "":
+		labels = []string{"Local only", "Local"}
+	case s.Pull.Remote == "":
+		labels = []string{"No upstream"}
+	case u.paused:
+		labels = []string{"Auto-fetch paused · Retry Fetch", "Auto-fetch paused", "Paused"}
+	case !stamp.IsZero():
+		short := stamp.Format("Jan 2")
+		if short == time.Now().Format("Jan 2") {
+			short = stamp.Format("15:04")
+		}
+		labels = []string{"Fetched " + stamp.Format("Jan 2 15:04"), "Fetched " + short, short}
+	default:
+		labels = []string{"Local refs · Fetch to refresh", "Local refs", "Local"}
+	}
+	for _, label := range labels {
+		if a.width(&a.small, label) <= space {
+			return label, a.dim
+		}
+	}
+	return "", a.dim
+}
+
+func (a *app) drawChangesHeader() {
+	if a.changesHeader() == 0 {
+		return
+	}
+	y := a.syncHeader()
+	a.fill(0, y, a.Width-1, gitHeaderHeight, a.top)
+	status, tint := a.syncStatus(a.syncGear().x - 16)
+	a.note(10, y+15, status, tint)
+	a.drawSyncGear()
 }
 
 func (a *app) syncTask(label string, work func(context.Context) (func(), error)) bool {
@@ -320,7 +436,7 @@ func (a *app) syncBar(x, y int, click bool) bool {
 	if h == 0 {
 		return false
 	}
-	top := a.contentBottom() - h // below the commits or the commit box
+	top := a.syncHeader() + gitHeaderHeight
 	if click && (y < top || y >= top+h) {
 		return false
 	}
@@ -339,69 +455,7 @@ func (a *app) syncBar(x, y int, click bool) bool {
 	}
 	if !click {
 		a.fill(0, top, a.Width-1, h, a.top)
-		a.fill(0, top, a.Width-1, 1, a.border)
-	}
-	if label := u.visibleLabel(); u.busy != nil && label != "" {
-		cancel := box{a.Width - 66, top + 1, 62, 26}
-		if click {
-			if !u.writing && cancel.has(x, y) && u.cancel != nil {
-				u.cancel()
-			}
-		} else {
-			a.note(8, top+17, a.fitName(&a.small, label, a.Width-78), a.fg)
-			if !u.writing {
-				a.toolButton(cancel.inset(2), "Cancel", false, a.sidebarHover() && cancel.has(a.mx, a.my))
-			}
-		}
-		return true
-	}
-	menu := a.compactGitActions()
-	right := a.Width - 12
-	if menu {
-		right -= 84
-	}
-	if !click {
-		space := right - 10
-		if space > 24 {
-			fit := func(labels ...string) string {
-				for _, label := range labels {
-					if a.width(&a.small, label) <= space {
-						return label
-					}
-				}
-				return a.fitName(&a.small, labels[len(labels)-1], space)
-			}
-			var label string
-			switch stamp := u.fetched[s.Pull.Remote]; {
-			case s.RebaseStep != "":
-				label = fit("Rebase " + s.RebaseStep)
-			case s.Branch == "":
-				label = fit("Detached HEAD", "Detached")
-			case s.Pull.Remote == "":
-				label = "No upstream"
-				if s.Push.Remote == "" {
-					label = fit("Local only", "Local")
-				}
-			case u.paused:
-				label = fit("Auto-fetch paused · Retry Fetch", "Auto-fetch paused", "Paused")
-			case !stamp.IsZero():
-				clock := stamp.Format("15:04")
-				label = fit("Fetched "+stamp.Format("Jan 2 15:04"), "Fetched "+clock, clock)
-			default:
-				label = fit("Local refs · Fetch to refresh", "Local refs", "Local")
-			}
-
-			if a.width(&a.small, label) <= space {
-				a.note(10, top+18, label, a.dim)
-			}
-		}
-	}
-	if menu {
-		button(box{a.Width - 80, top + 2, 76, 24}, "Actions", true, func() {
-			actions := []revisionAction{{"Fetch…", func() { a.syncMenu("Fetch", a.fetchOptions(s)...) }}}
-			a.moreGitActions(s, actions)
-		})
-		return true
+		a.fill(0, top+h-1, a.Width-1, 1, a.border)
 	}
 	if u.recovery || a.git.conflicts || s.Operation != "" {
 		label := "Resume local work…"
@@ -429,7 +483,7 @@ func (a *app) syncBar(x, y int, click bool) bool {
 			if t.Remote == "" {
 				label = []string{"No push target", "No upstream"}[i]
 			}
-			b := box{2 + w*i, top + 51, w, 23}
+			b := box{2 + w*i, top + 26, w, 23}
 			if click {
 				button(b, label, false, func() { a.previewSync(s, t, i == 1) })
 				continue
@@ -442,14 +496,14 @@ func (a *app) syncBar(x, y int, click bool) bool {
 		}
 	}
 	if a.Width < 215 {
-		button(box{3, top + 28, w, 23}, "Fetch", true, func() { a.syncMenu("Fetch", a.fetchOptions(s)...) })
-		button(box{3 + w, top + 28, w, 23}, "More", true, func() {
+		button(box{3, top + 3, w, 23}, "Fetch", true, func() { a.syncMenu("Fetch", a.fetchOptions(s)...) })
+		button(box{3 + w, top + 3, w, 23}, "More", true, func() {
 			a.moreGitActions(s, nil)
 		})
 		return true
 	}
 	w = (a.Width - 8) / 4
-	button(box{3, top + 28, w, 23}, "Fetch", true, func() { a.syncMenu("Fetch", a.fetchOptions(s)...) })
+	button(box{3, top + 3, w, 23}, "Fetch", true, func() { a.syncMenu("Fetch", a.fetchOptions(s)...) })
 	pull, push := "Pull", "Push"
 	if s.Pull.Remote == "" {
 		pull += "…"
@@ -457,9 +511,9 @@ func (a *app) syncBar(x, y int, click bool) bool {
 	if s.Push.Remote == "" {
 		push += "…"
 	}
-	button(box{3 + w, top + 28, w, 23}, pull, false, func() { a.pullCurrent(s) })
-	button(box{3 + 2*w, top + 28, w, 23}, push, false, func() { a.pushCurrent(s) })
-	button(box{3 + 3*w, top + 28, w, 23}, "More", true, func() { a.syncMenu("Git · "+s.Branch, append(a.branchMenu(s), a.pushActions(s)...)...) })
+	button(box{3 + w, top + 3, w, 23}, pull, false, func() { a.pullCurrent(s) })
+	button(box{3 + 2*w, top + 3, w, 23}, push, false, func() { a.pushCurrent(s) })
+	button(box{3 + 3*w, top + 3, w, 23}, "More", true, func() { a.syncMenu("Git · "+s.Branch, append(a.branchMenu(s), a.pushActions(s)...)...) })
 	return true
 }
 

@@ -121,10 +121,10 @@ Most editor code and tests live in [cmd/quack](cmd/quack). The [code map](ARCHIT
 
 ## 🍞 Bread for the duck
 
-**Our goal: introduce the duck to Apple.** 🍎 The Apple Developer Program costs $99 a year. Joining lets us sign and notarize Quack, so Macs can welcome it without a fuss.
+**Goal met: the duck is going to meet Apple!** 🍎 You raised the $99 for a year of the Apple Developer Program, so we can sign and notarize Quack and Macs can welcome it without a fuss. Thank you!
 
-<img src="assets/goal.svg" width="616" alt="$10.28 raised of the $99 goal"><br>
-**$10.28** raised of **$99**. Every crumb helps!
+<img src="assets/goal.svg" width="616" alt="Goal met: $99 of $99 raised"><br>
+**$99** raised of **$99**. ✅ Every crumb still helps!
 
 ```
 bitcoin:bc1qjs7af45y6cea5c7dq0w2et0yjlp3dy5rxclzps?message=quack

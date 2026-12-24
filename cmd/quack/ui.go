@@ -197,15 +197,19 @@ func (a *app) sidebar() {
 	a.drawGraphPanel()
 	a.syncBar(0, 0, false)
 	a.drawSearchOptions()
-	a.drawSidebarEdge()
+	start := a.searchRow().y
+	a.fill(a.Width-1, start, 1, a.h-start, a.border)
 }
 
-func (a *app) drawSidebarEdge() {
-	start := a.searchRow().y
+// Highlight a resize handle above everything in the window except popups.
+// Draw this after the parts that a loading file keeps from the last frame.
+func (a *app) drawHandles() {
+	if b := a.graphBar(); b.h > 0 && (a.drag == "graphSplit" || a.sidebarHover() && a.graphHandle().has(a.mx, a.my)) {
+		a.fill(b.x, b.y, b.w, 2, a.blue)
+	}
 	if a.drag == "split" || a.drag == "" && a.onSplit(a.mx) && !a.popupOpen() && !a.confirming() {
-		a.fill(a.Width-2, start, 2, a.h-start, a.blue)
-	} else {
-		a.fill(a.Width-1, start, 1, a.h-start, a.border)
+		start := a.searchRow().y
+		a.fill(a.Width-2, start, 2, a.contentBottom()-start, a.blue)
 	}
 }
 
@@ -616,6 +620,7 @@ func (a *app) render() {
 	} else {
 		a.drawChrome(chrome)
 		a.drawEditor(held)
+		a.drawHandles()
 		a.overlay()
 		if c := a.syncUI.editor; c != nil {
 			a.drawMergeEditor(c)

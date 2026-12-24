@@ -70,7 +70,7 @@ func TestSidebarDividerHighlight(t *testing.T) {
 	check := func(want bool) {
 		t.Helper()
 		a.list = nil
-		a.drawSidebarEdge()
+		a.drawHandles()
 		got := false
 		for _, q := range a.list {
 			got = got || int(q.x) == a.Width-2 && q.w == 2 && q.color&0xffffff == a.blue

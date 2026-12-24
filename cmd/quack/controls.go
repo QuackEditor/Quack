@@ -2,7 +2,7 @@ package main
 
 // Controls come in two families. Tool controls are flat, square and compact,
 // for bars, headings and rows: status bar, sidebar, comparisons, Find. Only the
-// new tab and close buttons are round. Action buttons are raised, for dialogs
+// new tab button and closeButton are round. Action buttons are raised, for dialogs
 // and panels.
 
 const (
@@ -49,7 +49,8 @@ func (p *painter) roundFace(b box) {
 	p.rounded(box{b.x + (b.w-n)/2, b.y + (b.h-n)/2, n, n}, n/2, p.toolHover())
 }
 
-// A close button looks the same on a tab, a field, a heading or a panel.
+// A close button looks the same on a tab, a field, a panel or an
+// expanded change.
 func (p *painter) closeButton(b box, over bool) {
 	x, y := b.x+b.w/2, b.y+b.h/2
 	if over {

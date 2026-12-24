@@ -20,7 +20,9 @@ func (p *revisionPreview) markInset() int {
 }
 
 func (a *app) revisionDivider() int { return (a.Width + a.editorRight()) / 2 }
-func (a *app) revisionClose() box   { return box{a.w - 32, a.barHeight(), 30, revisionBar} }
+func (a *app) revisionClose() box {
+	return box{a.w - revisionBar, a.barHeight(), revisionBar, revisionBar - 1}
+}
 
 // Keep navigation beside the change count without taking space from
 // the view toggle or close button in narrow windows.
@@ -201,8 +203,9 @@ func (a *app) drawRevisionBar(p *revisionPreview) {
 }
 
 func (a *app) drawRevisionClose() {
+	// Square like the view buttons it touches.
 	c := a.revisionClose()
-	a.closeButton(c, a.overTool(c))
+	a.toolIcon(c, iconTabClose, a.overTool(c), false)
 }
 
 // The inline action on the heading of an expanded change.

@@ -224,7 +224,7 @@ func TestDiffViewsFillHeading(t *testing.T) {
 		}
 		x += b.w
 	}
-	if x != a.revisionClose().x {
+	if c := a.revisionClose(); x != c.x || c.x+c.w != a.w || c.h != revisionBar-1 {
 		t.Fatal("margin before the close button", x)
 	}
 }

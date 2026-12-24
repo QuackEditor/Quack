@@ -2,8 +2,14 @@
   <title id="goal-title">Goal met: $99 of $99 raised</title>
   <defs>
     <linearGradient id="gold" gradientUnits="userSpaceOnUse" x1="0" y1="6" x2="0" y2="34"><stop stop-color="#FFE454"/><stop offset="1" stop-color="#FF9921"/></linearGradient>
+    <radialGradient id="badge" cx=".35" cy=".25" r=".85"><stop stop-color="#8CF5A6"/><stop offset=".45" stop-color="#2EBD59"/><stop offset="1" stop-color="#0B7A38"/></radialGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#D2FFDC"/><stop offset="1" stop-color="#0A6B31"/></linearGradient>
+    <linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff" stop-opacity=".85"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
   </defs>
   <path stroke="url(#gold)" d="M12 20q18.5-20 37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0"/>
-  <circle cx="594" cy="20" r="18" fill="#2DA44E"/>
+  <circle cx="594" cy="20" r="17" fill="url(#badge)" stroke="url(#rim)" stroke-width="2"/>
+  <ellipse cx="594" cy="12" rx="12.5" ry="7.5" fill="url(#gloss)"/>
+  <path stroke="#0A5C2B" stroke-opacity=".45" stroke-width="5" d="M586 22l6 6 10.5-12"/>
   <path stroke="#fff" stroke-width="5" d="M586 20.5l6 6 10.5-12"/>
+  <path fill="#FFF6B8" stroke="#FFB52E" stroke-width=".8" d="M607 1q1 6 7 7-6 1-7 7-1-6-7-7 6-1 7-7zM580 27q.7 4.3 5 5-4.3.7-5 5-.7-4.3-5-5 4.3-.7 5-5z"/>
 </svg>

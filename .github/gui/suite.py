@@ -443,8 +443,9 @@ def test(driver, exe, root, rec, log):
 
                 if x11:
                     wait_for(lambda: source_visible(d.capture()), "tree click did not reveal source text")
-                opened = screen(d, "02-open")
-                require(source_visible(opened), "tree click did not reveal source text")
+                # A slow Mac runner can take over a second to paint the first file.
+                opened = screen(d, "02-open", expect=source_visible, retry=mac,
+                                reason="tree click did not reveal source text")
                 if driver is Mac:
                     test_mac_redraw(d, rec, opened)
                     screen(d, "02-restored-sidebar", .5, retry=True,
@@ -514,9 +515,10 @@ def test(driver, exe, root, rec, log):
                     d.key("ctrl+shift+f")
                 d.type("searchtoken")
 
+                # Cover the file heading and the match below it.
                 def has_result(frame):
                     return (changed(scrolled, frame, (8, 47+offset, 244, 145+offset)) and
-                            visible_text(frame, (10, 78+offset, 228, 108+offset), 200))
+                            visible_text(frame, (10, 78+offset, 228, 128+offset), 300))
 
                 # Emulated guests can still show "Searching…" after a second.
                 if x11:

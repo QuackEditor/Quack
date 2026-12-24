@@ -138,6 +138,7 @@ func (a *app) beginInspection(path string, line int, load func(context.Context, 
 	ctx, cancel := context.WithCancel(context.Background())
 	ch := make(chan inspectionResult, 1)
 	h.inspect = &commitInspector{loading: ch, cancel: cancel, selected: -1, note: "Loading changes…", labelAt: gitProgressDeadline(), path: path, line: line}
+	a.hold.wait(h.inspect.labelAt)
 	a.focus, a.paint = "tree", true
 	go func(root string) {
 		defer cancel()
@@ -253,6 +254,7 @@ func (a *app) inspectFile(v *commitInspector, i int) {
 	ch := make(chan reviewData, 1)
 	v.selected, v.preview, v.cancelFile, v.note = i, ch, cancel, "Loading diff…"
 	v.labelAt = gitProgressDeadline()
+	a.hold.wait(v.labelAt)
 	name := v.paths[i]
 	f, left, right := v.files[name], v.left, v.right
 	a.revealRow(a.sidebarList(), v.fileRow(i), 0)

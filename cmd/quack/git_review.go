@@ -152,6 +152,7 @@ func (a *app) openReview(e entry) {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	ch := make(chan reviewData, 1)
 	a.review = &gitReview{item: e, file: f, loading: ch, labelAt: gitProgressDeadline(), cancel: cancel, diffPick: diffPick{anchor: -1, head: -1}}
+	a.hold.wait(a.review.labelAt)
 	a.paint = true
 	split := !a.prefs.GitGutter
 	go func(root string) {

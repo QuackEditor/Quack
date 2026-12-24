@@ -154,6 +154,7 @@ func (a *app) previewRevision(c historyCommit, restore bool) {
 	a.cancelScan()
 	a.stopScroll()
 	a.revision = p
+	a.hold.wait(p.labelAt)
 	a.focus = "code"
 	a.paint = true
 	if d.src.ready == nil {

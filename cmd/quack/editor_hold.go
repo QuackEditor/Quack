@@ -10,7 +10,19 @@ import (
 type editorHold struct {
 	start, end int // the editor's quads within the last frame
 	frame      heldFrame
-	at         time.Time // when a newly shown tab stops waiting
+	at         time.Time // when newly opened content stops waiting
+	mapAt      time.Time // when its overview does
+}
+
+// The overview can only start once the content is there, so it gets a bit more.
+const mapHoldDelay = 50 * time.Millisecond
+
+// A zero time stops waiting for both.
+func (h *editorHold) wait(at time.Time) {
+	h.at, h.mapAt = at, time.Time{}
+	if !at.IsZero() {
+		h.mapAt = at.Add(mapHoldDelay)
+	}
 }
 
 // Glyph coordinates and positions only stay valid while all of this does.
@@ -24,8 +36,18 @@ func (a *app) heldFrame() heldFrame {
 	return heldFrame{a.atlas, a.w, a.h, a.Width, a.barHeight(), a.scale, a.palette}
 }
 
-// Each Git preview has its own deadline, cleared by pollGitProgress.
+// Show the code and its overview together. The overview is rasterized on a
+// worker, usually within a few milliseconds.
 func (a *app) editorHeld() bool {
+	return a.contentPending() || !a.hold.mapAt.IsZero() && a.mapPending()
+}
+
+func (a *app) mapPending() bool {
+	return a.session != nil && a.mapDocument() != nil && a.mapWidth() > 0 && !a.mapReady()
+}
+
+// Each Git preview has its own deadline, cleared by pollGitProgress.
+func (a *app) contentPending() bool {
 	if a.session == nil {
 		return false
 	}
@@ -69,7 +91,7 @@ func (a *app) tabLoading() bool {
 		return false
 	}
 	t := a.current()
-	return t != nil && t.doc != nil && t.doc.src.ready != nil || a.editorHeld()
+	return t != nil && t.doc != nil && t.doc.src.ready != nil || a.contentPending()
 }
 
 // The list still has the last frame until something is painted over it.

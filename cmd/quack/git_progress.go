@@ -73,5 +73,10 @@ func (a *app) pollGitProgress(now time.Time) {
 	} else {
 		a.hold.at = time.Time{}
 	}
+	if a.editorHeld() {
+		check(&a.hold.mapAt)
+	} else {
+		a.hold.mapAt = time.Time{}
+	}
 	a.nextGitProgress = next
 }

@@ -280,7 +280,19 @@ func (m *minimap) stop() {
 	m.cancel, m.result, m.due = nil, nil, time.Time{}
 }
 
+// The texture matches the document and layout on screen, though it can lag
+// behind the latest edits.
+func (a *app) mapReady() bool {
+	m := &a.minimap
+	split := a.revision != nil && a.revision.split
+	return m.doc == a.mapDocument() && m.have.palette != nil && (m.have.split != nil) == split &&
+		(!split || m.have.split.stacked == a.revision.stacked) && (m.have.wrap != nil) == (a.handlers == &wrappedEditor)
+}
+
 func (a *app) pollMinimap(now time.Time) {
+	if a.contentPending() {
+		return // the previous content is still on screen with this texture
+	}
 	m, d := &a.minimap, a.mapDocument()
 	disabled := d == nil || a.mapWidth() == 0 || d.src != nil && d.src.ready != nil
 	if disabled || m.doc != d {

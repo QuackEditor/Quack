@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"slices"
@@ -14,6 +15,7 @@ func TestEditorHold(t *testing.T) {
 	a := historyApp(t, root)
 	a.w, a.h, a.Width = 1100, 600, 320
 	prepareStatusPainter(a)
+	a.prefs.Minimap = false // see TestEditorHoldMinimap
 	a.toggleGitView()
 	t.Cleanup(func() { a.closeReview() })
 
@@ -84,5 +86,78 @@ func TestEditorHold(t *testing.T) {
 	a.Width++
 	if before == a.heldFrame() {
 		t.Fatal("resize kept the old frame")
+	}
+}
+
+// Opening a file waits for its overview, with and without word wrap.
+func TestEditorHoldMinimap(t *testing.T) {
+	for _, wrap := range []bool{false, true} {
+		root, run := syncFixture(t)
+		must(t, os.WriteFile(filepath.Join(root, "a"), []byte("changed\n"), 0644))
+		a := historyApp(t, root)
+		a.w, a.h, a.Width = 1500, 600, 320
+		prepareStatusPainter(a)
+		a.prefs.Minimap, a.prefs.MinimapWidth, a.prefs.WordWrap = true, 100, wrap
+		t.Cleanup(func() { a.closeReview(); a.minimap.stop() })
+
+		finish := func(name string) {
+			t.Helper()
+			// Leave the deadline alone so only a finished overview ends this.
+			for end := time.Now().Add(5 * time.Second); a.editorHeld(); time.Sleep(time.Millisecond) {
+				if time.Now().After(end) {
+					t.Fatalf("wrap %v, %s: the overview never arrived", wrap, name)
+				}
+				a.paint = false
+				a.pollReview()
+				a.pollDiff(time.Now())
+				a.pollMinimap(time.Now())
+			}
+			if !a.mapReady() || !a.paint {
+				t.Fatalf("wrap %v, %s: revealed without its overview", wrap, name)
+			}
+			a.pollGitProgress(time.Now())
+			if !a.hold.at.IsZero() || !a.hold.mapAt.IsZero() {
+				t.Fatalf("wrap %v, %s: still waiting after the load", wrap, name)
+			}
+		}
+		a.open("a")
+		if a.mapWidth() == 0 || !a.editorHeld() {
+			t.Fatalf("wrap %v: did not wait for the overview", wrap)
+		}
+		finish("file")
+
+		// A slow overview gives up at the deadline.
+		a.minimap.stop()
+		a.minimap = minimap{}
+		at := time.Now()
+		a.hold.wait(at)
+		a.pollGitProgress(at.Add(mapHoldDelay - time.Millisecond))
+		if !a.editorHeld() || a.nextGitProgress != at.Add(mapHoldDelay) {
+			t.Fatalf("wrap %v: the overview lost its extra time", wrap)
+		}
+		a.paint = false
+		a.pollGitProgress(at.Add(mapHoldDelay))
+		if a.editorHeld() || !a.paint {
+			t.Fatalf("wrap %v: waited past the deadline", wrap)
+		}
+
+		// The texture on screen stays until the comparison is ready.
+		a.toggleGitView()
+		a.open("a")
+		if a.pollMinimap(time.Now()); a.minimap.doc != nil {
+			t.Fatalf("wrap %v: replaced the overview of held content", wrap)
+		}
+		finish("comparison")
+		if a.revision == nil {
+			t.Fatal("no working comparison")
+		}
+
+		run("add", "a")
+		a.git.gitStatus = readGitStatus(context.Background(), root, gitStatus{})
+		a.openReview(entry{name: "a", staged: true})
+		finish("staged")
+		if a.revision == nil {
+			t.Fatal("no staged comparison")
+		}
 	}
 }

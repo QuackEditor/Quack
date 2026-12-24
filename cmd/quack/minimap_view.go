@@ -238,8 +238,7 @@ func (a *app) drawMinimap(s scrollList) {
 	// Stacked versions are drawn as one column, like the editor.
 	panes := split && !a.revision.stacked
 	wrapped := a.handlers == &wrappedEditor
-	ready := m.doc == a.mapDocument() && m.have.palette != nil && (m.have.split != nil) == split &&
-		(!split || m.have.split.stacked == a.revision.stacked) && (m.have.wrap != nil) == wrapped
+	ready := a.mapReady()
 	// Keep the last marks with their texture during a layout change.
 	marked := !wrapped || ready
 	if marked && pending == nil {

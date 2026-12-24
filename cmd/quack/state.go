@@ -179,13 +179,11 @@ func (d *document) save() error {
 	if err != nil {
 		return err
 	}
-	if err = d.writeFile(path); err != nil {
-		return err
-	}
-	d.disk, err = os.Stat(path)
+	saved, err := d.writeFile(path)
 	if err != nil {
 		return err
 	}
+	d.disk = saved
 	d.saved, d.savedBOM = d.root, d.bom
 	d.lastType = time.Time{}
 	return nil
@@ -206,12 +204,17 @@ func atomicWrite(path string, mode os.FileMode, write func(io.Writer) error, bef
 	})
 }
 
-func stagedWrite(path string, prepare func(*os.File) error, publish func(string) error) error {
+func stagedWrite(path string, prepare func(*os.File) error, publish func(string) error) (err error) {
 	f, err := os.CreateTemp(filepath.Dir(path), ".quack-*")
 	if err != nil {
 		return err
 	}
-	defer os.Remove(f.Name())
+	defer func() {
+		var kept *originalKept
+		if !errors.As(err, &kept) {
+			os.Remove(f.Name())
+		}
+	}()
 	err = prepare(f)
 	if err == nil {
 		err = f.Sync()
@@ -421,6 +424,7 @@ type session struct {
 	remote       *sshProject
 	lock         *os.File
 	writing      chan error
+	recovered    []string // saves a crash interrupted
 }
 
 func stateHome() (string, error) {
@@ -461,6 +465,7 @@ func openSession(root string) (*session, error) {
 	if err != nil {
 		return nil, err
 	}
+	recovered := recoverSaves() // before any tab reads its file
 	dir := sessionDir(base, root)
 	if e := os.MkdirAll(dir, 0700); e != nil {
 		return nil, e
@@ -474,7 +479,7 @@ func openSession(root string) (*session, error) {
 		lock.Close()
 		return nil, owner
 	}
-	s := &session{root: root, state: filepath.Join(dir, "session.json"), lock: lock, Expanded: map[string]bool{}, Width: defaultSidebarWidth, Font: 16}
+	s := &session{root: root, state: filepath.Join(dir, "session.json"), lock: lock, Expanded: map[string]bool{}, Width: defaultSidebarWidth, Font: 16, recovered: recovered}
 	data, e := os.ReadFile(s.state)
 	if e == nil {
 		e = json.Unmarshal(data, s)

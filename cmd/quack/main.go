@@ -485,6 +485,10 @@ func (a *app) loadProject(file string) {
 			a.focus = "search"
 		}
 	}
+	if a.session != nil && len(a.recovered) != 0 {
+		a.notify(iconWarning, strings.Join(a.recovered, " · "))
+		a.recovered = nil
+	}
 	a.opened = time.Time{}
 }
 

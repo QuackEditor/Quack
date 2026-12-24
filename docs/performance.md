@@ -14,6 +14,12 @@ The chart shows the median of three runs on a RAM disk and three on an SSD.
 - **Zed was faster on the SSD for both 128 MiB files.** A system call trace showed that Zed does not
   flush the saved file to disk. Quack, Sublime Text and VSCodium do, which takes longer
   and protects the save if the power fails.
+- **Quack has since become faster than Zed there.** On ext4 it now puts the new file in place before flushing it
+  and keeps the original beside it until the flush finishes. If the power fails in between, Quack checks the file
+  the next time it opens a project and restores the original if the new one is incomplete. "Saved" still appears
+  only after the flush. In a later three-run comparison on a busier machine, the 128 MiB file with 128-byte lines took
+  202 ms in Quack and 1,179 ms in Zed. With 8-byte lines it took 152 ms and 6,556 ms. Zed swapped memory in some of
+  those runs. The chart shows the earlier results.
 - Zed has no default Linux shortcut for splitting a selection into lines, so we bound one. We also turned off
   its updates, telemetry and project trust prompt. It adds a missing final newline on save, which we accepted in the
   single-line test.

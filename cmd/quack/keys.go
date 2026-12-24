@@ -520,7 +520,7 @@ func (a *app) shortcutAction(e event) {
 			}
 			a.quickCompare = false
 			a.quick = k == "P"
-			a.options.Folder = ""
+			a.setSearchFolder("")
 			query := a.search.text
 			if !a.quick && a.focus == "code" {
 				if selected := a.querySelection(); selected != "" {
@@ -586,7 +586,7 @@ func (a *app) shortcutAction(e event) {
 			a.closeHunk()
 			return
 		}
-		if a.searchMode() || a.focus == "search" {
+		if a.searchOpen() || a.focus == "search" {
 			a.clearSearch()
 			return
 		}

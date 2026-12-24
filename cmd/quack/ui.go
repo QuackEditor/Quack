@@ -129,6 +129,13 @@ func (a *app) drawSearch() {
 	mid := row.y + row.h/2
 	field := a.searchBox()
 	ph, short, icon, tint := "Search project", "Search", iconSearch, a.dim
+	if folder := a.options.Folder; folder != "" {
+		slash := string(filepath.Separator)
+		ph = "Search " + folder + slash
+		if a.width(&a.files, ph)+3 > field.w {
+			ph = "Search " + filepath.Base(folder) + slash
+		}
+	}
 	if a.quick {
 		ph, short, icon, tint = "Quick open", "Open", iconQuickOpen, a.blue
 		if a.quickCompare {
@@ -153,7 +160,7 @@ func (a *app) drawSearch() {
 		}
 	}
 	a.inputBox(&a.search, field, ph, a.focus == "search")
-	if a.searchMode() {
+	if a.searchOpen() {
 		if a.hoverSearchClear() {
 			a.rounded(box{a.Width - 30, mid - 12, 24, 24}, 5, a.hover)
 			a.icon(iconClose, a.Width-18, mid, a.fg)

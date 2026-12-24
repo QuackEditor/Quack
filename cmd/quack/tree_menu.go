@@ -346,12 +346,17 @@ func (a *app) chooseTreeAction(i int) {
 		a.collapseTree()
 	case "search":
 		a.clearSearch()
-		a.options.Folder = m.item.name
+		a.closeGitView()
+		a.setSearchFolder(m.item.name)
 		a.focus = "search"
 	case "delete":
 		a.promptTrash(m.item)
 	default:
-		a.beginNaming(mode, m.item)
+		item := m.item
+		if item.name == "" && a.options.Folder != "" {
+			item = entry{name: a.options.Folder, dir: true}
+		}
+		a.beginNaming(mode, item)
 	}
 }
 

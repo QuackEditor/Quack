@@ -195,7 +195,7 @@ const searchControlsHeight = 29
 
 func (a *app) searchFilters() box {
 	// Opening the first preview adds a status bar. Keep the results under the pointer.
-	if a.quick || a.options.Folder == "" && (a.search.text == "" || a.h-statusHeight-a.barHeight() < 135) {
+	if a.quick || a.search.text == "" || a.h-statusHeight-a.barHeight() < 135 {
 		return box{}
 	}
 	row := a.searchRow()
@@ -230,9 +230,7 @@ func (a *app) drawSearchOptions() {
 		}
 		a.note(14+i*54, y+19, s, c)
 	}
-	if folder := a.options.Folder; folder != "" {
-		a.note(120, y+19, a.fitName(&a.small, folder, max(0, a.Width-125)), a.fg)
-	} else if view := a.sidebarResults(); view != nil && !view.quickResults && !a.searchBusy() {
+	if view := a.sidebarResults(); view != nil && !view.quickResults && !a.searchBusy() {
 		total := matchLabel(view.matchCount)
 		x := a.Width - 12 - a.width(&a.small, total)
 		if x > 120 {

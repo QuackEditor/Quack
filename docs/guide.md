@@ -154,7 +154,7 @@ Scroll over the tabs with either wheel axis or a trackpad. Down or right moves t
 
 Drag a tab to reorder it. Hold it near either edge to scroll through hidden tabs. Moving farther past the edge speeds up scrolling, up to 800 logical pixels per second. Release to place the tab or press Esc to cancel.
 
-Right-click a folder and choose **Search in Folder**. The sidebar shows the folder above the results. Clear the query with the × button or press Esc to return to the project. Local and SSH searches both use unsaved drafts in place of saved files.
+Right-click a folder and choose **Search in Folder**. The file tree shows only that folder, and the search field names it until you type. Click the × button or press Esc to return to the project. Local and SSH searches both use unsaved drafts in place of saved files.
 
 **Match case** and **Whole word** apply to Find, Replace, highlighting, repeat searches, project and folder searches, and line filters. Use the Find buttons or click **Case** or **Word** above project results. In text search fields, Alt+C and Alt+W toggle these options. With Whole word on and Match case off, `user` finds `User` but skips `user_id` and `username`. Hex searches stay exact.
 

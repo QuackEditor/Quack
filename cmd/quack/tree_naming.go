@@ -136,7 +136,7 @@ func (a *app) endNaming(cancel bool) {
 		a.win.pointer(cursorArrow)
 	}
 	if cancel {
-		a.options.Folder = n.scope
+		a.setSearchFolder(n.scope)
 		a.focus, a.search, a.quick = n.focus, n.search, n.quick
 		if a.searchMode() {
 			a.scheduleSearch()

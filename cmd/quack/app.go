@@ -54,6 +54,7 @@ type app struct {
 	openResult                 chan error
 	entries                    []entry
 	treeSelect                 int
+	folderTree                 *folderTree
 	treeMenu                   *treeMenu
 	naming                     *treeNaming
 	search, field, replacement input
@@ -170,6 +171,9 @@ func (a *app) rebuild() {
 		a.listLocal(selected)
 	}
 	a.treeSelect = min(a.treeSelect, len(a.entries)-1)
+	if a.options.Folder != "" {
+		a.filterTree(selected)
+	}
 	if a.naming != nil {
 		a.locateNaming()
 	}
@@ -177,6 +181,16 @@ func (a *app) rebuild() {
 }
 
 func (a *app) collapseTree() {
+	if folder := a.options.Folder; folder != "" {
+		for name := range a.Expanded {
+			if name != folder && withinEntry(name, folder) {
+				delete(a.Expanded, name)
+			}
+		}
+		a.TreeRow, a.sideMotion = 0, wheelMotion{}
+		a.rebuild()
+		return
+	}
 	clear(a.Expanded)
 	// Both local and SSH listings already contain every root entry in order.
 	// Keep the selected row's top-level ancestor without another directory read.
@@ -672,7 +686,7 @@ func (a *app) clearSearch() {
 	a.stopSearch()
 	a.previousResults = resultList{}
 	a.search = input{}
-	a.options.Folder = ""
+	a.setSearchFolder("")
 	a.quick = false
 	a.quickCompare = false
 	a.focus = "code"

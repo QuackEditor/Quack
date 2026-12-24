@@ -14,6 +14,8 @@ type tabTransition struct {
 	progress float64
 	offset   position
 	slots    []tabSlot
+	before   [2]bool // sides with hidden tabs at the start
+	hidden   [2]int  // see tabsHidden
 }
 
 type tabSlot struct {
@@ -58,8 +60,9 @@ func (r *tabStrip) syncTitles(tabs []*tab, active int) {
 	titles := make([]tabTitle, len(tabs))
 	m := &tabTransition{
 		start: time.Now(), active: active, offset: r.offset,
-		atEnd: r.offset == position(r.extent-r.view.w),
-		slots: make([]tabSlot, 0, max(len(tabs), len(r.titles))),
+		atEnd:  r.offset == position(r.extent-r.view.w),
+		slots:  make([]tabSlot, 0, max(len(tabs), len(r.titles))),
+		before: [2]bool{r.offset > 0, r.offset < position(r.extent-r.view.w)},
 	}
 	next := 0
 	insert := func(end int) {
@@ -119,6 +122,18 @@ func (a *app) layoutTransition(m *tabTransition) {
 		to := position(r.revealOffset(a.Active))
 		pinRight = m.atEnd && to == position(r.extent-r.view.w)
 		r.offset = m.offset + (to-m.offset)*position(m.progress)
+	}
+	// Keep a fade only if it was there before and stays afterwards.
+	limit := max(0, r.extent-r.view.w)
+	end := clamp(r.offset.pixels(1), 0, limit)
+	if follow {
+		end = r.revealOffset(a.Active)
+	}
+	m.hidden = [2]int{end, limit - end}
+	for side, before := range m.before {
+		if !before {
+			m.hidden[side] = 0
+		}
 	}
 	r.extent = 0
 	from, to, edge := 0, 0, 0

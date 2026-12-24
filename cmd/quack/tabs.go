@@ -191,7 +191,6 @@ func (a *app) tabBar() {
 	view.h--
 	a.drawClosingGuest()
 	a.clip = view
-	s := a.tabList()
 	a.shiftX = a.tabShift()
 	hover, on := a.tabAt(a.mx, a.my)
 	on = on && !a.popupOpen() && !a.confirming() && a.tabRow.drag == nil && a.drag == ""
@@ -209,7 +208,7 @@ func (a *app) tabBar() {
 		a.drawTab(*active, on && hover.idx == active.idx)
 	}
 	a.shiftX = scrollShift{}
-	a.tabFades(view, s.visualOffset(), s.limit())
+	a.tabFades(view, a.tabsHidden(space))
 	a.full()
 	a.drawGuest()
 	left := a.Width + max(4, min(space, extent))
@@ -380,9 +379,26 @@ func (p *painter) tabShape(b box, base, tint ink, selected bool) {
 	}
 }
 
-func (p *painter) tabFades(view box, offset, limit int) {
+// Measure how much is hidden past each end. While tabs expand or shrink, use
+// the final layout so that the fades never grow or dissolve along with them.
+func (a *app) tabsHidden(space int) [2]int {
+	r := &a.tabRow
+	if m := r.transition; m != nil {
+		return m.hidden
+	}
+	s := a.tabList()
+	limit := s.limit()
+	if !r.guest.start.IsZero() {
+		// A closing guest is still giving its room back to the strip.
+		limit = max(0, r.extent-space)
+	}
+	offset := s.visualOffset()
+	return [2]int{offset, limit - offset}
+}
+
+func (p *painter) tabFades(view box, sides [2]int) {
 	b := p.rect(view)
-	for side, hidden := range [2]int{offset, limit - offset} {
+	for side, hidden := range sides {
 		if hidden <= 0 {
 			continue
 		}

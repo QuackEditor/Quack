@@ -402,3 +402,43 @@ func TestPreviewCloseAnimates(t *testing.T) {
 		t.Fatal("closing a preview did not animate")
 	}
 }
+
+// Expanding and shrinking tabs must not fade the ends of the strip.
+func TestTabFadesHoldDuringTransition(t *testing.T) {
+	const space = 200
+	a := tabApp(t, space)
+	r := &a.tabRow
+	settle := func() {
+		a.layoutTabs(space)
+		if !r.last.IsZero() {
+			a.animateTabs(r.last.Add(tabResizeTime))
+			a.layoutTabs(space)
+		}
+	}
+	a.removeTab(3, false)
+	a.activate(2)
+	settle()
+	steady := func(change func()) {
+		t.Helper()
+		change()
+		a.layoutTabs(space)
+		start, first := r.last, a.tabsHidden(space)
+		for _, part := range []float64{0.2, 0.5, 0.9} {
+			a.animateTabs(start.Add(time.Duration(float64(tabResizeTime) * part)))
+			a.layoutTabs(space)
+			if got := a.tabsHidden(space); r.transition == nil || got != first {
+				t.Fatal("fade changed during the animation", part, first, got)
+			}
+		}
+		a.animateTabs(start.Add(tabResizeTime))
+		a.layoutTabs(space)
+		for side, hidden := range a.tabsHidden(space) {
+			if first[side] > 0 && hidden != first[side] {
+				t.Fatal("fade jumped when the animation ended", side, first, hidden)
+			}
+		}
+	}
+	steady(func() { a.open("d.go") })
+	steady(func() { a.removeTab(3, false) })
+	steady(func() { a.removeTab(0, false) })
+}

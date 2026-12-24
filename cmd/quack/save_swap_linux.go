@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,13 +18,15 @@ import (
 // Renaming over a file on ext4 waits until the new contents are written.
 // Exchanging the two names does not, so readers see the save at once while
 // the original stays beside it until the sync finishes. A record in the state
-// directory, synced before the exchange, lets the next launch undo it if the
-// power failed in between.
+// directory, synced before the exchange, lets the next launch finish the save
+// from the original and the edits if the power failed in between. Without the
+// edits, it restores the original.
 type saveRecord struct {
 	Path, Temp []byte // JSON strings cannot hold every file name
 	Boot       string
 	New, Old   savedFile
 	Sum        uint32
+	Edits      []saveEdit `json:",omitempty"`
 }
 type savedFile struct {
 	Inode       uint64
@@ -47,6 +50,13 @@ func bootID() (string, error) {
 func saveRecords() (string, error) {
 	base, err := stateHome()
 	return filepath.Join(base, stateNames[0], "saves"), err
+}
+
+// Records of finished recoveries stay here until their file changes, because
+// a session may still hold a draft based on the original.
+func recoveredSaves() (string, error) {
+	base, err := stateHome()
+	return filepath.Join(base, stateNames[0], "recovered"), err
 }
 
 func canSwap(stage *os.File) bool {
@@ -111,7 +121,7 @@ func writeSaveRecord(r saveRecord) (*os.File, error) {
 
 // swapSave reports false when the caller should sync and rename instead. The
 // returned info describes our own bytes, so a later external edit is noticed.
-func swapSave(path string, stage *os.File, info os.FileInfo, sum uint32, check func() error) (os.FileInfo, bool, error) {
+func swapSave(path string, stage *os.File, info os.FileInfo, sum uint32, edits []saveEdit, check func() error) (os.FileInfo, bool, error) {
 	saved, err := stage.Stat()
 	if err != nil {
 		return nil, false, err
@@ -121,12 +131,17 @@ func swapSave(path string, stage *os.File, info os.FileInfo, sum uint32, check f
 		return nil, false, nil
 	}
 	tmp := stage.Name()
-	record, err := writeSaveRecord(saveRecord{[]byte(path), []byte(tmp), boot, savedInfo(saved), savedInfo(info), sum})
+	record, err := writeSaveRecord(saveRecord{[]byte(path), []byte(tmp), boot, savedInfo(saved), savedInfo(info), sum, edits})
 	if err != nil {
 		return nil, false, nil
 	}
+	finished := false
 	defer func() {
 		os.Remove(record.Name())
+		if !finished {
+			// A failed save must not come back after a crash.
+			flushDir(filepath.Dir(record.Name()))
+		}
 		record.Close()
 	}()
 	if err = check(); err != nil {
@@ -143,6 +158,7 @@ func swapSave(path string, stage *os.File, info os.FileInfo, sum uint32, check f
 		err = syncSaved(stage)
 	}
 	if err == nil {
+		finished = true
 		os.Remove(tmp) // before its record
 		return saved, true, nil
 	}
@@ -162,6 +178,7 @@ func swapSave(path string, stage *os.File, info os.FileInfo, sum uint32, check f
 // recoverSaves finishes or undoes saves that a crash interrupted and returns
 // a message for each one that needs the user's attention.
 func recoverSaves() []string {
+	pruneRecovered()
 	dir, err := saveRecords()
 	if err != nil {
 		return nil
@@ -201,27 +218,39 @@ func recoverSaves() []string {
 
 func (r saveRecord) recover(boot string) (note string, done bool) {
 	path, tmp := string(r.Path), string(r.Temp)
-	old, err := os.Lstat(tmp)
-	if err != nil {
-		// Both are missing when the drive isn't mounted. Try again later.
-		_, e := os.Lstat(path)
-		return "", errors.Is(err, os.ErrNotExist) && e == nil
-	}
+	name := filepath.Base(path)
 	now, err := os.Lstat(path)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return "", false
 	}
-	kept := fmt.Sprintf("Interrupted save of %s · original kept at %s", filepath.Base(path), tmp)
+	found := err == nil
+	old, err := os.Lstat(tmp)
+	if err != nil {
+		if !errors.Is(err, os.ErrNotExist) || !found {
+			// Both are missing when the drive isn't mounted. Try again later.
+			return "", false
+		}
+		switch savedInfo(now) {
+		case r.New:
+			r.remember(now)
+		case r.Old:
+			// The new file never reached the disk, but its edits did.
+			return r.finish(path, name), true
+		}
+		return "", true
+	}
+	kept := fmt.Sprintf("Interrupted save of %s · original kept at %s", name, tmp)
 	switch {
 	case savedInfo(old).Inode == r.New.Inode:
 		// Never exchanged, so the original is still in place.
-		if err == nil && savedInfo(now) == r.Old {
+		if found && savedInfo(now) == r.Old {
+			note = r.finish(path, name)
 			os.Remove(tmp)
 		}
-		return "", true
+		return note, true
 	case savedInfo(old) != r.Old:
 		return "", true // not a file we know
-	case err != nil || savedInfo(now).Inode != r.New.Inode:
+	case !found || savedInfo(now).Inode != r.New.Inode:
 		return kept, true
 	}
 	f, err := os.Open(path)
@@ -236,17 +265,141 @@ func (r saveRecord) recover(boot string) (note string, done bool) {
 		sum := crc32.New(saveTable)
 		n, err := io.Copy(sum, f)
 		if err != nil || n != r.New.Size || sum.Sum32() != r.Sum {
+			if r.rebuild(tmp) == nil {
+				os.Remove(tmp)
+				return "Finished saving " + name + " after an interruption", true
+			}
 			if exchangeFiles(tmp, path) != nil || flushDir(filepath.Dir(path)) != nil {
 				return "", false
 			}
 			os.Remove(tmp)
-			return "Restored " + filepath.Base(path) + " after an interrupted save", true
+			return "Restored " + name + " after an interrupted save", true
 		}
 	}
 	// Only Quack stopped, or everything reached the disk before the crash.
 	if f.Sync() != nil {
 		return "", false
 	}
+	if savedInfo(now) == r.New {
+		r.remember(now)
+	}
 	os.Remove(tmp)
 	return "", true
+}
+
+// finish repeats a save that left the original in place.
+func (r saveRecord) finish(path, name string) string {
+	if len(r.Edits) == 0 {
+		return ""
+	}
+	if err := r.rebuild(path); err != nil {
+		return fmt.Sprintf("Could not finish the interrupted save of %s · %v", name, err)
+	}
+	return "Finished saving " + name + " after an interruption"
+}
+
+// rebuild applies the edits to the original and puts the result in place. It
+// changes nothing unless the result is exactly what was being saved.
+func (r saveRecord) rebuild(original string) error {
+	if len(r.Edits) == 0 {
+		return errors.New("save has no recorded edits")
+	}
+	old, err := os.Open(original)
+	if err != nil {
+		return err
+	}
+	defer old.Close()
+	info, err := old.Stat()
+	if err != nil {
+		return err
+	}
+	var parts []io.Reader
+	at := int64(0)
+	for _, e := range r.Edits {
+		if int64(e.At) < at || int64(e.At+len(e.Old)) > info.Size() {
+			return errors.New("save record does not match the original")
+		}
+		parts = append(parts, io.NewSectionReader(old, at, int64(e.At)-at), bytes.NewReader(e.New))
+		at = int64(e.At + len(e.Old))
+	}
+	parts = append(parts, io.NewSectionReader(old, at, info.Size()-at))
+	path := string(r.Path)
+	err = stagedWrite(path, func(stage *os.File) error {
+		sum := crc32.New(saveTable)
+		n, err := io.Copy(io.MultiWriter(stage, sum), io.MultiReader(parts...))
+		if err != nil {
+			return err
+		}
+		if n != r.New.Size || sum.Sum32() != r.Sum {
+			return errors.New("save record does not match the original")
+		}
+		return copyMetadata(old, stage, info)
+	}, func(tmp string) error { return replaceFile(tmp, path) })
+	if err != nil {
+		return err
+	}
+	if err = flushDir(filepath.Dir(path)); err != nil {
+		return err
+	}
+	now, err := os.Lstat(path)
+	if err == nil {
+		r.remember(now)
+	}
+	return err
+}
+
+// remember lets recoveredSave find the edits that are now in the file. If it
+// fails, the draft is relocated like after any other external change.
+func (r saveRecord) remember(now os.FileInfo) {
+	dir, err := recoveredSaves()
+	if err != nil || len(r.Edits) == 0 || os.MkdirAll(dir, 0700) != nil {
+		return
+	}
+	r.New = savedInfo(now)
+	atomicWrite(filepath.Join(dir, sessionID(string(r.Path))), 0600, func(w io.Writer) error {
+		return json.NewEncoder(w).Encode(r)
+	}, nil)
+}
+
+func readRecovered(file string) (r saveRecord, err error) {
+	data, err := os.ReadFile(file)
+	if err == nil {
+		err = json.Unmarshal(data, &r)
+	}
+	return r, err
+}
+
+// recoveredSave returns the edits that recovery left in the file at path, if
+// a draft was based on its earlier size and time.
+func recoveredSave(path string, size, mtime int64, disk os.FileInfo) []saveEdit {
+	dir, err := recoveredSaves()
+	if err != nil {
+		return nil
+	}
+	if path, err = filepath.EvalSymlinks(path); err != nil {
+		return nil
+	}
+	r, err := readRecovered(filepath.Join(dir, sessionID(path)))
+	if err != nil || string(r.Path) != path || r.Old.Size != size || r.Old.Mtime != mtime || r.New != savedInfo(disk) {
+		return nil
+	}
+	return r.Edits
+}
+
+func pruneRecovered() {
+	dir, err := recoveredSaves()
+	if err != nil {
+		return
+	}
+	files, _ := os.ReadDir(dir)
+	for _, file := range files {
+		name := filepath.Join(dir, file.Name())
+		r, err := readRecovered(name)
+		if err != nil {
+			continue
+		}
+		if now, err := os.Lstat(string(r.Path)); err == nil && savedInfo(now) != r.New {
+			os.Remove(name)
+		}
+	}
 }

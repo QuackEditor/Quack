@@ -76,6 +76,7 @@ type tabStrip struct {
 	landing     *tabLanding
 	transition  *tabTransition
 	swapPreview bool
+	guest       closingGuest
 	last        time.Time
 }
 
@@ -188,6 +189,7 @@ func (a *app) tabBar() {
 	// tab's curved base extends through it to meet the document.
 	view := a.tabRow.view
 	view.h--
+	a.drawClosingGuest()
 	a.clip = view
 	s := a.tabList()
 	a.shiftX = a.tabShift()

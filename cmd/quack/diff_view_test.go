@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestDiffViews(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
@@ -102,6 +105,47 @@ func TestGuestTab(t *testing.T) {
 	a.guestPress(event{kind: evDown, button: 1, x: b.x + 4, y: b.y + 4})
 	if a.review != nil || len(a.Tabs) != 1 {
 		t.Fatal("closing the guest left it open or closed a real tab")
+	}
+}
+
+func TestGuestTabCollapse(t *testing.T) {
+	const space = 500
+	a := tabApp(t, space)
+	prepareStatusPainter(a)
+	a.files, a.italic = a.small, a.small
+	a.w = a.Width + 700
+	r := &a.tabRow
+	for _, reopen := range []bool{false, true} {
+		a.review = &gitReview{item: entry{name: "docs/guide.md", staged: true}, cancel: func() {}}
+		a.layoutGuest(space)
+		open := a.guest
+		b := a.guestClose()
+		a.guestPress(event{kind: evDown, button: 1, x: b.x + 4, y: b.y + 4})
+		a.layoutGuest(space)
+		if a.guest.w != 0 || r.guest.box != open || r.last.IsZero() {
+			t.Fatal("guest did not start collapsing in place", open, r.guest)
+		}
+		start := r.guest.start
+		a.animateTabs(start.Add(tabResizeTime / 2))
+		end := a.layoutGuest(space)
+		if g := r.guest; g.w <= tabOverlap || g.w >= open.w || g.x+g.w != a.Width+end || r.last.IsZero() {
+			t.Fatal("guest did not collapse smoothly", open, g)
+		}
+		a.drawClosingGuest()
+		if reopen {
+			a.review = &gitReview{item: entry{name: "docs/guide.md", staged: true}, cancel: func() {}}
+			if a.layoutGuest(space); a.guest != open || !r.guest.start.IsZero() {
+				t.Fatal("reopened guest kept collapsing", a.guest)
+			}
+			continue
+		}
+		for i := 0; i < 20 && !r.last.IsZero(); i++ {
+			a.animateTabs(r.last.Add(50 * time.Millisecond))
+			end = a.layoutGuest(space)
+		}
+		if r.guest != (closingGuest{}) || !r.last.IsZero() || end != r.extent {
+			t.Fatal("collapse did not settle", r.guest)
+		}
 	}
 }
 

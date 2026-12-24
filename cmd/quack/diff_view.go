@@ -1,6 +1,10 @@
 package main
 
-import "path/filepath"
+import (
+	"math"
+	"path/filepath"
+	"time"
+)
 
 // The three ways to read a Git comparison, in toolbar order.
 type diffView int
@@ -119,17 +123,74 @@ func (a *app) guestFile() string {
 
 // Lay out the guest after the open tabs. It stays in view when they scroll.
 func (a *app) layoutGuest(space int) int {
-	path := a.guestFile()
+	r, path := &a.tabRow, a.guestFile()
+	if path != "" {
+		r.guest = closingGuest{path: path}
+	} else if a.guest.w > 0 {
+		r.guest.start, r.guest.from = time.Now(), a.guest.w
+	}
 	a.guest = box{}
 	if path == "" {
-		a.layoutTabs(space)
-		return a.tabRow.extent
+		return a.layoutClosingGuest(space)
 	}
 	w := clamp(a.width(&a.italic, filepath.Base(path))+tabLabel+tabEnd, tabMin, min(260, max(tabMin, space/2)))
 	a.layoutTabs(max(0, space-w+tabOverlap))
 	x := max(0, min(a.tabRow.view.w, a.tabRow.extent)-tabOverlap)
 	a.guest = box{a.Width + x, tabTop, w, a.barHeight() - tabTop}
 	return x + w
+}
+
+// The guest that just closed. It keeps its place after the open tabs while it
+// collapses, but no longer accepts clicks.
+type closingGuest struct {
+	box
+	path     string
+	start    time.Time // zero unless closing
+	from     int
+	progress float64
+}
+
+func (a *app) layoutClosingGuest(space int) int {
+	r := &a.tabRow
+	g := &r.guest
+	w := 0
+	if !g.start.IsZero() {
+		w = g.from - int(math.Round(float64(g.from-tabOverlap)*g.progress))
+	}
+	if w <= tabOverlap {
+		*g = closingGuest{}
+		a.layoutTabs(space)
+		return r.extent
+	}
+	a.layoutTabs(max(0, space-w+tabOverlap))
+	// Swapping a preview stops the strip's own animation, but not this one.
+	if r.last.IsZero() {
+		r.last = g.start
+	}
+	x := max(0, min(r.view.w, r.extent)-tabOverlap)
+	g.box = box{a.Width + x, tabTop, w, a.barHeight() - tabTop}
+	return x + w
+}
+
+// Draw this before the open tabs, which overlap its left edge.
+func (a *app) drawClosingGuest() {
+	g := &a.tabRow.guest
+	if g.start.IsZero() {
+		return
+	}
+	clip := a.clip
+	a.clip = g.box
+	a.clip.h-- // stay above the divider like other inactive tabs
+	a.tabShape(g.box, a.pane, a.fg.opacity(19), false)
+	mid := g.y + g.h/2
+	a.clip.w = max(0, g.w-16)
+	a.fileIcon(g.x+tabIcon, mid, g.path)
+	x := g.x + tabLabel
+	a.clip.w = max(0, g.w-tabEnd)
+	if a.clip.w > tabLabel {
+		a.label(&a.italic, x, mid+a.fileBaseline, a.fitName(&a.italic, filepath.Base(g.path), g.from-35-tabLabel), a.dim)
+	}
+	a.clip = clip
 }
 
 func (a *app) guestClose() box { return tabArea{box: a.guest}.closeBox() }

@@ -119,6 +119,11 @@ bitcoin:bc1qjs7af45y6cea5c7dq0w2et0yjlp3dy5rxclzps?message=quack
 ```
 <a href="bitcoin:bc1qjs7af45y6cea5c7dq0w2et0yjlp3dy5rxclzps?message=quack"><img src="assets/btc.png" width="300" alt="Bitcoin Quack Address"></a>
 
+```
+litecoin:ltc1q6x0fag0pmlm9tgaw06fhkqm6ykhkktmx26m83n?message=quack
+```
+<a href="litecoin:ltc1q6x0fag0pmlm9tgaw06fhkqm6ykhkktmx26m83n?message=quack"><img src="assets/ltc.png" width="300" alt="Litecoin Quack Address"></a>
+
 <br />
 
 <a href="https://www.buymeacoffee.com/stagas"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy me a coffee" width="181" height="50"></a>

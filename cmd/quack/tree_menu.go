@@ -284,11 +284,7 @@ func (a *app) drawTreeMenu() {
 			width -= a.keycap(r.x+r.w-9, r.y+r.h/2, key, hint) + 8
 		}
 		a.icon(action.icon, r.x+18, r.y+r.h/2, glyph)
-		font := &a.ui
-		if i == m.selected && !m.disabled(i) && a.width(&a.strong, action.label) <= width {
-			font = &a.strong
-		}
-		a.label(font, r.x+37, r.y+r.h/2+5, a.fitName(font, action.label, width), fg)
+		a.label(&a.ui, r.x+37, r.y+r.h/2+5, a.fitName(&a.ui, action.label, width), fg)
 	}
 }
 

@@ -905,26 +905,6 @@ func TestHistoryCurve(t *testing.T) {
 	}
 }
 
-func TestHistoryOpensOnPress(t *testing.T) {
-	root, run := gitFixture(t)
-	run("commit", "--allow-empty", "-qm", "root")
-	a := historyApp(t, root)
-	a.toggleHistory()
-	waitHistory(t, a)
-	s := a.sidebarList()
-	e := event{kind: evDown, button: 1, clicks: 1, x: a.Width - 20, y: s.origin() + s.stride/2}
-	a.mouse(e)
-	v := a.inspection()
-	if v == nil {
-		t.Fatal("press did not open the commit")
-	}
-	e.kind = evUp
-	a.mouse(e)
-	if a.inspection() != v {
-		t.Fatal("release changed the selection")
-	}
-}
-
 // Every ring of a node shares its center with the lane at any scale.
 func TestHistoryDotsStayConcentric(t *testing.T) {
 	for _, dpi := range []scale{1, 1.1, 1.25, 1.5, 163.0 / 96, 1.75, 2, 2.25, 3} {
@@ -947,5 +927,25 @@ func TestHistoryDotsStayConcentric(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestHistoryOpensOnPress(t *testing.T) {
+	root, run := gitFixture(t)
+	run("commit", "--allow-empty", "-qm", "root")
+	a := historyApp(t, root)
+	a.toggleHistory()
+	waitHistory(t, a)
+	s := a.sidebarList()
+	e := event{kind: evDown, button: 1, clicks: 1, x: a.Width - 20, y: s.origin() + s.stride/2}
+	a.mouse(e)
+	v := a.inspection()
+	if v == nil {
+		t.Fatal("press did not open the commit")
+	}
+	e.kind = evUp
+	a.mouse(e)
+	if a.inspection() != v {
+		t.Fatal("release changed the selection")
 	}
 }

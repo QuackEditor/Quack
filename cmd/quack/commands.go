@@ -403,7 +403,7 @@ func (a *app) runCommand(c command) {
 	case toggleWordWrap, defaultWordWrap:
 		a.setWrap(a.wrapPath(), c.id == defaultWordWrap)
 	case pickKeyboardMode:
-		a.choices("Keyboard mode", keyboardModes[:], func(i int) {
+		a.choices(keyboardPicker, keyboardModes[:], func(i int) {
 			p := a.prefs
 			p.KeyboardMode = keyboardModes[i]
 			if p.KeyboardMode != a.prefs.KeyboardMode {

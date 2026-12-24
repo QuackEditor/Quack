@@ -144,7 +144,7 @@ func (a *app) pickBranch() {
 		return
 	}
 	root, head, branch := a.root, a.git.head, a.git.branch
-	p := &commandPalette{focus: a.focus, hint: "Checkout branch", loadingSync: true}
+	p := &commandPalette{focus: a.focus, hint: branchPicker, loadingSync: true}
 	started := a.syncTask("Reading branches", func(ctx context.Context) (func(), error) {
 		refs, err := historyRefs(ctx, root)
 		var targets []checkoutRequest

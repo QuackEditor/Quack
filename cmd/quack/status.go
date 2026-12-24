@@ -112,16 +112,27 @@ func (a *app) overStatus(b box) bool {
 	return !a.popupOpen() && b.has(a.mx, a.my) && !a.confirming()
 }
 
-// Return the colors for a label and for the icon beside it.
+// Only the pointer fills a button. Anything switched on or open gets just a
+// blue underline. Return the colors for a label and for the icon beside it.
 func (a *app) drawStatusButton(b box, on bool) (label, glyph ink) {
 	over := a.overStatus(b)
-	a.toolFace(statusFace(b), over, on)
-	label, glyph = a.fg, a.toolInk(over, on)
-	if on {
-		label = glyph
+	if over {
+		f := statusFace(b)
+		a.fill(f.x, f.y, f.w, f.h, a.toolHover())
 	}
-	return label, glyph
+	if on {
+		a.statusUnderline(b, a.blue)
+	}
+	return a.fg, a.toolInk(over, false)
 }
+
+const (
+	branchPicker   = "Checkout branch"
+	encodingPicker = "File encoding"
+	keyboardPicker = "Keyboard mode"
+)
+
+func (a *app) picking(hint string) bool { return a.picker != nil && a.picker.hint == hint }
 
 // The caret beside the branch name opens the branch picker.
 const branchCaret = 20
@@ -145,7 +156,7 @@ func (a *app) drawBranch(mid, space int) int {
 	a.note(x+28, mid+4, name, fg)
 	x += branchW
 	a.status.branches = box{x, mid - statusHeight/2, branchCaret, statusHeight}
-	_, glyph = a.drawStatusButton(a.status.branches, false)
+	_, glyph = a.drawStatusButton(a.status.branches, a.picking(branchPicker))
 	a.icon(iconDown, x+branchCaret/2, mid, glyph)
 	x += branchCaret
 	a.status.git = box{x, mid - statusHeight/2, width, statusHeight}
@@ -173,7 +184,7 @@ func (a *app) drawStatus() {
 	a.fill(0, top, a.w, statusHeight, a.top)
 	a.fill(0, top, a.w, 1, a.border)
 	s.keyboard = box{a.w - 39, top, 32, statusHeight}
-	_, glyph := a.drawStatusButton(s.keyboard, false)
+	_, glyph := a.drawStatusButton(s.keyboard, a.picking(keyboardPicker))
 	a.icon(keyboardModeIcons[a.prefs.KeyboardMode], s.keyboard.x+s.keyboard.w/2, mid, glyph)
 	right := s.keyboard.x
 	if d != nil && a.prefs.customKeys() && a.focus == "code" {
@@ -240,7 +251,7 @@ func (a *app) drawStatus() {
 			fg := a.dim
 			if button != nil {
 				*button = box{right, top, w, statusHeight}
-				fg, _ = a.drawStatusButton(*button, false)
+				fg, _ = a.drawStatusButton(*button, a.picking(encodingPicker))
 			}
 			a.note(right+8, mid+4, text, fg)
 		} else {

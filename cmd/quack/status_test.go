@@ -278,3 +278,34 @@ func TestStatusTracksWorkingBuffer(t *testing.T) {
 		t.Fatal(s)
 	}
 }
+
+func TestStatusButtonFill(t *testing.T) {
+	a := keyApp(t, regularMode, "hello")
+	a.w, a.h = 1000, 400
+	a.git.branch = "main"
+	a.gitView = &gitView{}
+	prepareStatusPainter(a)
+	a.mx, a.my = -1, -1
+	a.drawStatus()
+	face := statusFace(a.status.git)
+	filled := func() bool {
+		a.list = nil
+		a.drawStatus()
+		return slices.Contains(a.list, quad{uint16(face.x), uint16(face.y), uint16(face.w), uint16(face.h), -1, 0, a.toolHover()})
+	}
+	if filled() || !statusUnderlined(a, a.status.git) || slices.ContainsFunc(a.list, func(q quad) bool { return q.color == a.active }) {
+		t.Fatal("an open view should only underline its button")
+	}
+	a.mx, a.my = face.x+1, face.y+1
+	if !filled() || !statusUnderlined(a, a.status.git) {
+		t.Fatal("expected a square fill under the pointer")
+	}
+	a.mx, a.my = -1, -1
+	a.gitView = nil
+	a.runCommand(command{id: pickKeyboardMode})
+	a.list = nil
+	a.drawStatus()
+	if !statusUnderlined(a, a.status.keyboard) || statusUnderlined(a, a.status.branches) {
+		t.Fatal("expected an underline for the open picker only")
+	}
+}

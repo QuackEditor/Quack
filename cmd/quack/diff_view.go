@@ -30,7 +30,8 @@ func (a *app) diffViewBar() box {
 	for _, v := range diffViews {
 		w += v.width
 	}
-	return box{a.w - 36 - w, a.barHeight() + 3, w, revisionBar - 7}
+	// Fill the heading down to the line below it, right up to Close.
+	return box{a.revisionClose().x - w, a.barHeight(), w, revisionBar - 1}
 }
 
 func (a *app) diffViewBox(view diffView) box {
@@ -79,7 +80,7 @@ func (a *app) drawDiffViews() {
 			a.fillBox(b, a.toolHover())
 		}
 		if on {
-			a.fill(b.x+5, b.y+b.h-2, b.w-10, 2, a.blue)
+			a.fill(b.x, b.y+b.h-2, b.w, 2, a.blue)
 		}
 		a.toolText(b, v.label, false, a.toolInk(over, on))
 	}
@@ -221,11 +222,7 @@ func (a *app) drawGuest() {
 	a.tabShape(b, a.bg, a.blue.opacity(45), true)
 	a.fileIcon(b.x+tabIcon, mid, path)
 	close := a.guestClose()
-	over := a.overTool(close)
-	if over {
-		a.roundFace(close.inset(1))
-	}
-	a.icon(iconTabClose, close.x+close.w/2, close.y+close.h/2, a.toolInk(over, false))
+	a.closeButton(close, a.overTool(close))
 	x := b.x + tabLabel
 	a.label(&a.italic, x, mid+a.fileBaseline, a.fitName(&a.italic, filepath.Base(path), close.x-x), a.fg)
 }

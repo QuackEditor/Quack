@@ -30,12 +30,12 @@ func (a *app) revisionSteps(p *revisionPreview) box {
 	}
 	right := a.revisionDivider()
 	if p.stacked {
-		right = a.diffViewBar().x - 4
+		right = a.diffViewBar().x
 	}
 	if right-a.Width < 240 {
 		return box{}
 	}
-	return box{right - 56, a.barHeight() + 2, 52, revisionBar - 4}
+	return box{right - 56, a.barHeight(), 56, revisionBar - 1}
 }
 
 // One heading for both versions. Name the path once unless it changed.
@@ -166,7 +166,7 @@ func (a *app) drawRevisionBar(p *revisionPreview) {
 		end = steps.x - 4
 		for i, symbol := range []symbol{iconUp, iconDown} {
 			btn := box{steps.x + i*steps.w/2, steps.y, steps.w / 2, steps.h}
-			a.toolIcon(btn.toolSquare(), symbol, a.overTool(btn), false)
+			a.toolIcon(btn, symbol, a.overTool(btn), false)
 		}
 	}
 	message := strconv.Itoa(len(p.hunks)) + " changes"
@@ -202,7 +202,7 @@ func (a *app) drawRevisionBar(p *revisionPreview) {
 
 func (a *app) drawRevisionClose() {
 	c := a.revisionClose()
-	a.toolIcon(c.toolSquare(), iconClose, a.overTool(c), false)
+	a.closeButton(c, a.overTool(c))
 }
 
 // The inline action on the heading of an expanded change.
@@ -314,7 +314,7 @@ func (a *app) drawRevisionGap(p *revisionPreview, row, y, baseline int, pane box
 			a.toolButton(b.toolRow(), "Restore This Change", false, a.overTool(b))
 		}
 		c := box{pane.x + pane.w - 28, y, 28, a.lh}
-		a.toolIcon(c.toolSquare(), iconClose, a.overTool(c), false)
+		a.closeButton(c, a.overTool(c))
 		return
 	}
 	if i < 1 || i > h.added {

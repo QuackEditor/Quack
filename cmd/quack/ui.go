@@ -174,7 +174,7 @@ func (a *app) drawSearch() {
 }
 
 func (a *app) drawSearchClear(mid int, over bool) {
-	a.toolIcon(box{a.Width - 30, mid - 12, 24, 24}, iconClose, over, false)
+	a.closeButton(box{a.Width - 30, mid - 12, 24, 24}, over)
 }
 
 func (a *app) sidebar() {

@@ -473,7 +473,12 @@ func (a *app) dialogIcon(id dialogPart, b box, icon symbol) {
 		a.icon(icon, b.x+b.w/2, b.y+b.h/2, a.muted.opacity(155))
 		return
 	}
-	a.toolIcon(b, icon, b.has(a.mx, a.my), false)
+	over := b.has(a.mx, a.my)
+	if icon == iconClose {
+		a.closeButton(b, over)
+		return
+	}
+	a.toolIcon(b, icon, over, false)
 }
 
 func (a *app) gotoPanel(l dialogLayout) {

@@ -213,3 +213,18 @@ func TestComparisonHeadings(t *testing.T) {
 		t.Fatal("pointer over hidden buttons")
 	}
 }
+
+func TestDiffViewsFillHeading(t *testing.T) {
+	a := scrollApp()
+	x := a.diffViewBar().x
+	for view := range diffViews {
+		b := a.diffViewBox(diffView(view))
+		if b.x != x || b.y != a.barHeight() || b.h != revisionBar-1 {
+			t.Fatal("margin around a view button", view, b)
+		}
+		x += b.w
+	}
+	if x != a.revisionClose().x {
+		t.Fatal("margin before the close button", x)
+	}
+}

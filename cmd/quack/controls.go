@@ -2,7 +2,7 @@ package main
 
 // Controls come in two families. Tool controls are flat, square and compact,
 // for bars, headings and rows: status bar, sidebar, comparisons, Find. Only the
-// buttons in the tab strip are round. Action buttons are raised, for dialogs
+// new tab and close buttons are round. Action buttons are raised, for dialogs
 // and panels.
 
 const (
@@ -43,10 +43,19 @@ func (p *painter) toolFace(b box, over, on bool) {
 	}
 }
 
-// The round hover of the small buttons in the tab strip.
+// The round hover of the new tab button and of every small close button.
 func (p *painter) roundFace(b box) {
 	n := min(b.w, b.h) &^ 1
 	p.rounded(box{b.x + (b.w-n)/2, b.y + (b.h-n)/2, n, n}, n/2, p.toolHover())
+}
+
+// A close button looks the same on a tab, a field, a heading or a panel.
+func (p *painter) closeButton(b box, over bool) {
+	x, y := b.x+b.w/2, b.y+b.h/2
+	if over {
+		p.roundFace(box{x - 10, y - 10, 20, 20})
+	}
+	p.icon(iconTabClose, x, y, p.toolInk(over, false))
 }
 
 // An icon alone needs no fill until the pointer reaches it.

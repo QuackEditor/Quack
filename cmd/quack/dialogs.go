@@ -406,16 +406,13 @@ func (a *app) disabledPart(id dialogPart) bool {
 func (a *app) dialogButton(id dialogPart, b box, label string) {
 	disabled := a.disabledPart(id)
 	over := !disabled && b.has(a.mx, a.my)
-	font, kind := &a.ui, plainAction
+	kind := plainAction
 	switch id {
 	case caseOption, wordOption:
 		a.dialogToggle(id, b, label, over)
 		return
 	case closeSave, jumpLine, replaceOne, connectRemote:
 		kind = primaryAction
-		if !disabled && a.width(&a.strong, label) <= b.w-10 {
-			font = &a.strong
-		}
 	case closeDiscard, moveToTrash:
 		kind = dangerAction
 	}
@@ -426,7 +423,7 @@ func (a *app) dialogButton(id dialogPart, b box, label string) {
 		a.focusRing(b, actionRadius)
 	}
 	fg := a.actionFace(b, actionRadius, kind, over, over && a.dialogPressed == id)
-	a.label(font, b.x+(b.w-a.width(font, label))/2, b.y+b.h/2+5, label, fg)
+	a.text(b.x+(b.w-a.width(&a.ui, label))/2, b.y+b.h/2+5, label, fg)
 }
 
 // The same options and icons as project search.

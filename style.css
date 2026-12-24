@@ -347,6 +347,7 @@ code { font: 500 15px ui-monospace, monospace; color: var(--text) }
 .goal svg { display: block; width: 100%; height: auto; stroke: var(--line); stroke-width: 8; stroke-linecap: round }
 .goal path + path { stroke: var(--spark) }
 .raised { display: flex; justify-content: space-between; margin-top: 4px; font-size: 15px; color: var(--muted) }
+.previous { display: inline-block; margin-top: 8px; font-size: 15px }
 .raised strong { color: var(--text); font-weight: 900 }
 .coins { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin: 20px 0 }
 .coins a { display: grid; gap: 8px; color: var(--text); font-weight: 800; text-decoration: none; border-radius: 12px }

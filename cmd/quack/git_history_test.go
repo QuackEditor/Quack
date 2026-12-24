@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -922,5 +923,64 @@ func TestHistoryOpensOnPress(t *testing.T) {
 	a.mouse(e)
 	if a.inspection() != v {
 		t.Fatal("release changed the selection")
+	}
+}
+
+func TestHistoryTextFollowsInterfaceSize(t *testing.T) {
+	a := scrollApp()
+	a.win = &window{pixelScale: 1.7}
+	a.Width, a.prefs.GitAvatars = 600, avatarOff
+	c := historyCommit{id: strings.Repeat("d", 40), refs: []historyRef{{name: "main"}}}
+	a.history = &gitHistory{columns: 1, rows: []historyCommit{c}}
+	widths := map[int]int{}
+	for _, size := range []int{10, 16, 24, 36} {
+		a.prefs.InterfaceSize = size
+		a.fonts()
+		l, s := a.historyLayout(&c), a.sidebarList()
+		hash := a.width(a.graphFont(), c.id[:7])
+		if widths[size] = hash; l.hash+hash >= l.labels[0].x || l.labels[0].text != "main" {
+			t.Fatal("the hash runs into the branch", size, hash, l)
+		}
+		if line, _ := a.lineMetrics(a.graphFont()); a.graphPx(18) > s.stride || line > a.graphPx(18) {
+			t.Fatal("clipped text", size, line, s.stride)
+		}
+		if hit := a.historyTarget(0, l.hash+hash-1); !hit.hash || a.historyTarget(0, l.labels[0].x+1).ref != 0 {
+			t.Fatal("wrong click target", size)
+		}
+	}
+	// Something of each commit stays visible beside large text.
+	for _, mode := range []string{avatarOff, avatarLocal} {
+		for _, width := range []int{150, 200, 260, 400} {
+			for _, size := range []int{17, 20, 24, 28, 36} {
+				a.prefs.GitAvatars, a.Width, a.prefs.InterfaceSize = mode, width, size
+				a.fonts()
+				l := a.historyLayout(&c)
+				if l.labels[0].text == "" && l.more.text == "" || l.labels[0].w > 0 && l.labels[0].text == "" || max(l.labels[0].x+l.labels[0].w, l.more.x+a.width(a.graphFont(), l.more.text)) > a.Width {
+					t.Fatal("nothing visible", mode, width, size, l)
+				}
+				if l.hideHash && a.historyTarget(0, l.hash+1).hash {
+					t.Fatal("clicked a hidden hash", mode, width, size)
+				}
+			}
+		}
+	}
+	// Without room for the lane scrollbar, arrow keys still reveal the row.
+	a.prefs.InterfaceSize, a.Width, a.focus = 36, 150, "tree"
+	a.fonts()
+	a.history.columns, a.history.rows = 40, make([]historyCommit, 6)
+	for i := range a.history.rows {
+		a.history.rows[i] = historyCommit{id: c.id, lane: 39}
+	}
+	s := a.sidebarList()
+	a.h -= a.contentBottom() - a.searchFooterHeight() - s.top() - s.stride - 2
+	for range a.history.rows[1:] {
+		a.historyKey(event{key: "Down"})
+		s = a.sidebarList()
+		if top := s.rowTop(a.history.selected) + s.pad - int(math.Round(s.destination())); top < 0 || top+s.stride > s.height {
+			t.Fatal("the selected row is hidden", a.history.selected, top, s.stride, s.height)
+		}
+	}
+	if widths[10] != widths[16] || widths[24] <= widths[16] || widths[36] <= widths[24] {
+		t.Fatal("the text ignored the interface size", widths)
 	}
 }

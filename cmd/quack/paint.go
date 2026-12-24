@@ -54,6 +54,7 @@ type painter struct {
 	atlas                      int // changes when cached glyphs move
 	code, ui, small, heading   face
 	files, italic, dialogTitle face
+	graphText, graphStrong     face // above the default interface size
 	strong, caption            face
 	hoverFonts                 *hoverFonts
 	fileBaseline, fileLine     int
@@ -109,7 +110,7 @@ func (a *app) fonts() {
 		p.strong.Close()
 		p.caption.Close()
 		p.releaseHoverFonts()
-		for _, f := range []*face{&p.dialogTitle, &p.avatarFace} {
+		for _, f := range []*face{&p.dialogTitle, &p.avatarFace, &p.graphText, &p.graphStrong} {
 			if f.Face != nil {
 				f.Close()
 				*f = face{}
@@ -135,6 +136,10 @@ func (a *app) fonts() {
 	p.heading = p.systemFonts.strongFace(p.px(25))
 	p.strong = p.systemFonts.strongFace(p.px(14))
 	p.caption = p.systemFonts.strongFace(p.px(12))
+	if n := a.graphPx(12); n > 12 {
+		p.graphText = newFace(sans, p.px(n))
+		p.graphStrong = p.systemFonts.strongFace(p.px(n))
+	}
 	advance, _ := p.code.GlyphAdvance('M')
 	p.cw = max(1, p.logical(advance.Round()))
 	p.lh = size*a.prefs.LineHeight/100 + 1
@@ -159,6 +164,8 @@ func (p *painter) resetAtlas() {
 	clear(p.heading.glyphs)
 	clear(p.strong.glyphs)
 	clear(p.caption.glyphs)
+	clear(p.graphText.glyphs)
+	clear(p.graphStrong.glyphs)
 	clear(p.dialogTitle.glyphs)
 	clear(p.operators)
 	clear(p.emojis)

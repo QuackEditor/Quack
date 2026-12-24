@@ -14,7 +14,7 @@ const (
 // Grow the graph's share of the row a pixel at a time. Rounding the label
 // position to whole lanes would shrink the badge each time a new lane fits.
 func (a *app) historyGraphWidth() int {
-	return clamp((a.Width-150)*historyStride/26, historyStride, max(1, a.commits().columns)*historyStride)
+	return clamp((a.Width-a.graphPx(150))*historyStride/26, historyStride, max(1, a.commits().columns)*historyStride)
 }
 
 func (a *app) historyColumns() int { return a.historyGraphWidth() / historyStride }
@@ -33,12 +33,15 @@ func (a *app) historyLanes(s scrollList) bool {
 	if columns.limit() == 0 {
 		return false
 	}
+	// s.height may already exclude the track during drawing and hit testing.
+	bottom := a.contentBottom() - a.searchFooterHeight()
+	if bottom-s.top() < s.stride+a.graphPx(historyTrackHeight) {
+		return false // A commit needs the room more.
+	}
 	if h.col > 0 || a.drag == "historyScroll" {
 		return true
 	}
 	edge := a.historyColumns()
-	// s.height may already exclude the track during drawing and hit testing.
-	bottom := a.contentBottom() - a.searchFooterHeight()
 	last := min(len(h.rows)-1, s.index(bottom-1))
 	for i := s.index(s.top()); i <= last; i++ {
 		if h.rows[i].lanes() > edge {
@@ -65,11 +68,11 @@ func (c *historyCommit) lanes() int {
 // fit. This makes it possible to drag across hundreds of branches.
 func (a *app) historyTrack(rows, columns scrollList) (track, thumb box) {
 	// Reserve three lane numbers plus their separators at the UI font size.
-	label := 24 + 24*len(strconv.Itoa(columns.count))
+	label := a.graphPx(24 + 24*len(strconv.Itoa(columns.count)))
 	if a.Width >= 260 {
-		label += 96
+		label += a.graphPx(96)
 	}
-	track = box{8, rows.top() + rows.height, max(a.Width/3, a.Width-label-16), historyTrackHeight}
+	track = box{8, rows.top() + rows.height, max(a.Width/3, a.Width-label-16), a.graphPx(historyTrackHeight)}
 	width := max(minThumbH, track.w*columns.height/(columns.count*columns.stride))
 	x := (track.w - width) * min(columns.offset(), columns.limit()) / columns.limit()
 	return track, box{track.x + x, track.y, width, track.h}
@@ -120,7 +123,8 @@ func (a *app) drawHistoryTrack(rows, s scrollList) {
 	a.rounded(box{thumb.x, mid - 3, thumb.w, 6}, 3, color)
 	first := s.offset() / s.stride
 	end := (s.offset() + s.height + s.stride - 1) / s.stride
-	label := strconv.Itoa(first+1) + "–" + strconv.Itoa(end) + " of " + strconv.Itoa(s.count)
+	shown := strconv.Itoa(first+1) + "–" + strconv.Itoa(end)
+	label := shown + " of " + strconv.Itoa(s.count)
 	if a.Width >= 260 {
 		label = "Graph lanes " + label
 	}
@@ -128,6 +132,9 @@ func (a *app) drawHistoryTrack(rows, s scrollList) {
 		label += "+" // Further pages can introduce more lanes.
 	}
 	a.clip = box{track.x + track.w + 4, track.y, a.Width - track.x - track.w - 9, track.h}
-	a.note(a.Width-8-a.width(&a.small, label), mid+4, label, a.dim)
+	if a.width(a.graphFont(), label) > a.clip.w-3 {
+		label = shown
+	}
+	a.graphNote(a.Width-8-a.width(a.graphFont(), label), mid+a.graphPx(4), label, a.dim)
 	a.full()
 }

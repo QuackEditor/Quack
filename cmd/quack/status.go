@@ -8,13 +8,13 @@ import (
 const statusHeight = 28
 
 type statusBar struct {
-	branch, branches, git, path, cursor, indent, format, wrap, language, keyboard box
-	copied                                                                        bool
-	menu, focus                                                                   int
-	pressed                                                                       menuPress
-	root                                                                          *tree
-	bom                                                                           bool
-	info, encoding                                                                string
+	branch, branches, git, path, cursor, indent, format, wrap, language, keyboard, hash box
+	copied                                                                              int // the button that just copied its text
+	menu, focus                                                                         int
+	pressed                                                                             menuPress
+	root                                                                                *tree
+	bom                                                                                 bool
+	info, encoding                                                                      string
 }
 
 func (a *app) contentBottom() int {
@@ -171,9 +171,48 @@ func (a *app) hoverStatusButton(b box) bool {
 	return b.has(a.mx, a.my) && a.focused && a.status.pressed == 0 && a.drag == "" && !a.popupOpen() && a.dialog == ""
 }
 
+// Name a file from a commit or the index like the open file. Both the path
+// and the hash beside it can be copied.
+func (a *app) drawStatusFile(x, right int, name, hash string) {
+	s, top := &a.status, a.contentBottom()
+	mid := top + statusHeight/2
+	copied := a.width(&a.small, "Copied")
+	hashW := 0
+	if hash != "" {
+		hashW = max(a.width(&a.small, hash), copied) + 16
+		if right-x < hashW+100 {
+			hashW = 0 // the path matters more
+		}
+	}
+	if right-x < 34 {
+		return
+	}
+	name = a.fitName(&a.small, name, max(0, right-x-hashW-46))
+	s.path = box{x, top, min(right-x-hashW, max(a.width(&a.small, name), copied)+40), statusHeight}
+	a.clip = box{0, top, right, statusHeight}
+	a.drawStatusButton(s.path, false)
+	if s.copied == statusPath {
+		a.icon(iconCheck, x+17, mid, a.blue)
+		a.note(x+32, mid+4, "Copied", a.blue)
+	} else {
+		a.fileIcon(x+10, mid, a.guestFile())
+		a.note(x+32, mid+4, name, a.fg)
+	}
+	if hashW > 0 {
+		s.hash = box{s.path.x + s.path.w, top, hashW, statusHeight}
+		a.drawStatusButton(s.hash, false)
+		tint := a.hashColor(hash)
+		if s.copied == statusHash {
+			hash, tint = "Copied", a.blue
+		}
+		a.note(s.hash.x+8, mid+4, hash, tint)
+	}
+	a.full()
+}
+
 func (a *app) drawStatus() {
 	s, d := &a.status, a.doc()
-	s.git, s.branch, s.branches, s.wrap, s.language, s.format = box{}, box{}, box{}, box{}, box{}, box{}
+	s.git, s.branch, s.branches, s.wrap, s.language, s.format, s.hash = box{}, box{}, box{}, box{}, box{}, box{}, box{}
 	if d == nil && a.git.branch == "" && a.review == nil {
 		*s = statusBar{}
 		return
@@ -207,16 +246,12 @@ func (a *app) drawStatus() {
 		a.drawWrapButton(s.wrap, name)
 	}
 	if d == nil || a.review != nil || a.inspection() != nil {
-		*s = statusBar{pressed: s.pressed, keyboard: s.keyboard, wrap: s.wrap}
+		*s = statusBar{pressed: s.pressed, keyboard: s.keyboard, wrap: s.wrap, copied: s.copied}
 		x := a.drawBranch(mid, right-190)
 		if a.review != nil {
-			a.note(x+10, mid+4, a.fitName(&a.small, a.review.item.name, right-x-24), a.dim)
+			a.drawStatusFile(x, right-10, a.review.item.name, "")
 		} else if v := a.inspection(); v != nil && v.selected >= 0 {
-			name := v.paths[v.selected]
-			if len(v.id) >= 7 {
-				name += " @ " + v.id[:7]
-			}
-			a.note(x+10, mid+4, a.fitName(&a.small, name, right-x-24), a.dim)
+			a.drawStatusFile(x, right-10, v.paths[v.selected], v.id[:min(7, len(v.id))])
 		} else if a.git.dirty {
 			a.note(x+10, mid+4, "Changes in project", a.gitChanged)
 		} else {
@@ -350,21 +385,24 @@ func (a *app) drawStatus() {
 	if space-measure(info) < 146 {
 		info = ""
 	}
-	name := a.fitName(&a.small, t.Name, max(0, space-measure(info)-48))
-	s.path = box{left, top, min(space, max(measure(name), measure("Copied"))+40), statusHeight}
+	unsaved := 0 // room for the dot after the name
+	if t.dirty() {
+		unsaved = 14
+	}
+	name := a.fitName(&a.small, t.Name, max(0, space-measure(info)-48-unsaved))
+	s.path = box{left, top, min(space, max(measure(name)+unsaved, measure("Copied"))+40), statusHeight}
 	a.clip = box{0, top, right, statusHeight}
-	_, glyph = a.drawStatusButton(s.path, false)
-	if s.copied {
+	a.drawStatusButton(s.path, false)
+	if s.copied == statusPath {
 		a.icon(iconCheck, left+17, mid, a.blue)
 		a.note(left+32, mid+4, "Copied", a.blue)
 	} else {
-		if t.dirty() {
-			a.icon(iconDot, left+17, mid, a.blue)
-		} else {
-			a.icon(iconFile, left+17, mid, glyph)
-		}
-		if space >= 48 {
-			a.note(left+32, mid+4, name, a.fg)
+		a.fileIcon(left+10, mid, t.Name)
+		if space >= 48+unsaved {
+			end := a.note(left+32, mid+4, name, a.fg)
+			if unsaved > 0 {
+				a.icon(iconDot, end+9, mid, a.blue)
+			}
 		}
 	}
 	x := s.path.x + s.path.w
@@ -394,6 +432,7 @@ const (
 	statusLanguage = indentLast + 8
 	statusFormat   = indentLast + 9
 	statusBranches = indentLast + 10
+	statusHash     = indentLast + 11
 )
 
 type statusMenuLayout struct {
@@ -542,8 +581,8 @@ func (a *app) statusMouse(e event, wasY int) bool {
 		return false
 	}
 	x, y := e.x, e.y
-	if e.kind == evMouse && !s.path.has(x, y) {
-		s.copied = false
+	if e.kind == evMouse && (s.copied == statusPath && !s.path.has(x, y) || s.copied == statusHash && !s.hash.has(x, y)) {
+		s.copied = 0
 	}
 	if s.menu == 0 && y < a.contentBottom() && s.pressed == 0 {
 		if wasY >= a.contentBottom() {
@@ -582,6 +621,8 @@ func (a *app) statusMouse(e event, wasY int) bool {
 			id = statusFormat
 		case s.path.has(x, y):
 			id = statusPath
+		case s.hash.has(x, y):
+			id = statusHash
 		}
 	}
 	if e.kind == evMouse {
@@ -629,8 +670,18 @@ func (a *app) statusMouse(e event, wasY int) bool {
 		case statusCursor:
 			a.prompt("goto")
 		case statusPath:
-			copyText(a.activeName())
-			s.copied = true
+			name := a.guestFile()
+			if name == "" {
+				name = a.activeName()
+			}
+			copyText(name)
+			s.copied = id
+		case statusHash:
+			// The bar has room for the start only.
+			if v := a.inspection(); v != nil {
+				copyText(v.id)
+				s.copied = id
+			}
 		default:
 			if s.menu == statusLanguage {
 				a.chooseServerAction(id)

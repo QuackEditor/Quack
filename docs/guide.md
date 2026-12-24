@@ -468,7 +468,7 @@ Ctrl+F finds literal text across rows, including unsaved edits. Searching for `.
 
 ## Status bar
 
-The left side groups Git controls with the current file. Click the file path to copy its project-relative path. Buffer size and line count appear beside it when space allows.
+The left side groups Git controls with the current file. Click the file path to copy its project-relative path. For a file from a commit, click the hash beside it to copy the full hash. Buffer size and line count appear beside it when space allows.
 
 On the right, click the line and column to jump to a line or click the indentation to change it. The wrap icon beside the encoding and line ending toggles [word wrap](#word-wrap). Click the language name to manage [language servers](#language-servers) and the keyboard icon to switch modes. Selection and cursor counts appear beside the position when space allows.
 

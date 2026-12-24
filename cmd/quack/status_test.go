@@ -34,7 +34,7 @@ func TestDetectIndent(t *testing.T) {
 func prepareStatusPainter(a *app) {
 	a.scale, a.palette = 1, &themes[0]
 	a.full()
-	for _, id := range []symbol{iconBranch, iconGitDiff, iconFile, iconDown, iconRegular, iconVim, iconEmacs, iconWrap} {
+	for _, id := range []symbol{iconBranch, iconGitDiff, iconFile, iconDown, iconRegular, iconVim, iconEmacs, iconWrap, iconDot} {
 		a.icons[id] = box{x: int(id), w: 20, h: 20}
 	}
 	a.disks[4], a.disks[5] = box{w: 8, h: 8}, box{w: 10, h: 10}
@@ -50,6 +50,7 @@ func TestStatusIconColors(t *testing.T) {
 	a := keyApp(t, regularMode, "hello")
 	a.w, a.h = 1000, 400
 	a.git.branch, a.git.count = "main", 5
+	a.current().Name = "plain" // a type without an extension has the page icon
 	prepareStatusPainter(a)
 	a.drawStatus()
 	for _, id := range []symbol{iconBranch, iconGitDiff, iconFile} {
@@ -307,5 +308,57 @@ func TestStatusButtonFill(t *testing.T) {
 	a.drawStatus()
 	if !statusUnderlined(a, a.status.keyboard) || statusUnderlined(a, a.status.branches) {
 		t.Fatal("expected an underline for the open picker only")
+	}
+}
+
+func TestStatusFileType(t *testing.T) {
+	a := keyApp(t, regularMode, "hello")
+	a.w, a.h = 1200, 400
+	prepareStatusPainter(a)
+	typed := func() bool {
+		a.list = nil
+		a.full()
+		a.drawStatus()
+		return slices.ContainsFunc(a.list, func(q quad) bool { return q.color == a.teal })
+	}
+	if a.current().Name = "a"; typed() {
+		t.Fatal("type for a plain file")
+	}
+	if a.current().Name = "a.go"; !typed() {
+		t.Fatal("missing file type")
+	}
+	a.typed("x")
+
+	if !typed() || !slices.ContainsFunc(a.list, func(q quad) bool { return int(q.u) == a.icons[iconDot].x && q.color == a.blue }) {
+		t.Fatal("an unsaved file needs both its type and the dot")
+	}
+	a.review = &gitReview{item: entry{name: "b.go", staged: true}}
+	if !typed() {
+		t.Fatal("missing file type in a review")
+	}
+	a.review = nil
+	id := strings.Repeat("a", 40)
+	a.history = &gitHistory{inspect: &commitInspector{commitDetails: commitDetails{id: id, paths: []string{"c.go"}}}}
+	if a.git.branch = "main"; !typed() {
+		t.Fatal("missing file type in a commit")
+	}
+	// The path and the hash are separate buttons.
+	path, hash := a.status.path, a.status.hash
+	if path.w == 0 || hash.w == 0 || hash.x < path.x+path.w || path.x < a.status.git.x+a.status.git.w {
+		t.Fatal("missing buttons to copy the path and hash", path, hash)
+	}
+	for _, b := range []box{path, hash} {
+		want := statusPath
+		if b == hash {
+			want = statusHash
+		}
+		clickAt(a, b.x+b.w/2, b.y+b.h/2)
+		if typed(); a.status.copied != want {
+			t.Fatal("did not copy", want, a.status.copied)
+		}
+	}
+	a.mouse(event{kind: evMouse, x: path.x + 5, y: path.y + 5})
+	if a.status.copied != 0 {
+		t.Fatal("confirmation outlived the hover")
 	}
 }

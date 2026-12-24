@@ -226,6 +226,10 @@ func TestInspectorMatchesCommitCard(t *testing.T) {
 			t.Fatal("expected one button for the hash and its icon", x, b)
 		}
 	}
+	// It lines up with the heading over the comparison, separator included.
+	if list.top() != list.header+revisionBar || b.y != list.header || b.y+b.h != list.top()-1 || !slices.Contains(a.list, quad{0, uint16(list.top() - 1), uint16(a.Width - 1), 1, -1, 0, a.border}) {
+		t.Fatal("expected full-height buttons above a separator", b, list.top())
+	}
 	if !a.overInspectorHeading(20, b.y+4) || a.overInspectorHeading(b.x+b.w+3, b.y+4) || a.overInspectorHeading(20, list.top()+4) {
 		t.Fatal("wrong pointer in the heading")
 	}

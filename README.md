@@ -117,7 +117,10 @@ Most editor code and tests live in [cmd/quack](cmd/quack). The [code map](ARCHIT
 ```
 bitcoin:bc1qjs7af45y6cea5c7dq0w2et0yjlp3dy5rxclzps?message=quack
 ```
-<a href="bitcoin:bc1qjs7af45y6cea5c7dq0w2et0yjlp3dy5rxclzps?message=quack"><img src="assets/btc.png" width="220" alt="Bitcoin Quack Address"></a>
+<a href="bitcoin:bc1qjs7af45y6cea5c7dq0w2et0yjlp3dy5rxclzps?message=quack"><img src="assets/btc.png" width="300" alt="Bitcoin Quack Address"></a>
+
+<br />
+
 <a href="https://www.buymeacoffee.com/stagas"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy me a coffee" width="181" height="50"></a>
 
 ## 📄 License

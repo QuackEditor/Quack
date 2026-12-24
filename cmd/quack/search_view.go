@@ -42,10 +42,10 @@ func (a *app) drawSearchResult(view *resultList, i, mid int, wrap bool) {
 			}
 		}
 		if wrap {
-			a.drawExcerptLines(v, left, mid+5, right-left, 2)
+			a.drawExcerptLines(v, left, mid+4, right-left, 2)
 			return
 		}
-		a.drawExcerpt(v, left, mid+5, right)
+		a.drawExcerpt(v, left, mid+4, right)
 		return
 	}
 
@@ -67,7 +67,7 @@ func (a *app) drawSearchResult(view *resultList, i, mid int, wrap bool) {
 	const left = 36
 	font := &a.files
 	if v.group {
-		font, baseline = &a.strong, mid+5
+		font, baseline = &a.small, mid+4
 	}
 	name := a.fitName(font, filepath.Base(v.path), right-left)
 	// A repeated directory must never hide the distinguishing part of a filename.
@@ -140,29 +140,29 @@ func (p *painter) drawQuickName(name, query string, x, baseline int, color ink) 
 
 func (p *painter) drawExcerpt(v result, x, baseline, right int) {
 	before, hit, after := v.excerptParts()
-	hit = p.fitName(&p.strong, hit, right-x)
-	room := right - x - p.width(&p.strong, hit)
+	hit = p.fitName(&p.small, hit, right-x)
+	room := right - x - p.width(&p.small, hit)
 	// Keep one end intact when the other still gets a third of the space.
 	// If both ends are long, keep the words leading into the match and
 	// leave room for the rest of its identifier, e.g. welcome_remote.go.
-	head, tail := p.width(&p.ui, before), p.width(&p.ui, after)
+	head, tail := p.width(&p.small, before), p.width(&p.small, after)
 	left := room * 2 / 3
 	if tail > left {
 		suffix, _, _ := strings.Cut(after, " ")
-		left = clamp(room-p.width(&p.ui, suffix+"…"), room*2/5, left)
+		left = clamp(room-p.width(&p.small, suffix+"…"), room*2/5, left)
 	} else if v.clipped || head > left {
 		left = room - tail
 	}
 	if v.clipped || head > left {
 		before = p.excerptPrefix(before, left)
 	}
-	x = p.label(&p.ui, x, baseline, before, p.dim)
-	x = p.label(&p.strong, x, baseline, hit, p.searchHit)
-	p.label(&p.ui, x, baseline, p.fitLabel(&p.ui, after, right-x, ellipsisEnd), p.dim)
+	x = p.label(&p.small, x, baseline, before, p.dim)
+	x = p.label(&p.small, x, baseline, hit, p.searchHit)
+	p.label(&p.small, x, baseline, p.fitLabel(&p.small, after, right-x, ellipsisEnd), p.dim)
 }
 
 func (p *painter) excerptPrefix(before string, left int) string {
-	before = p.fitLabel(&p.ui, before, left, ellipsisStart)
+	before = p.fitLabel(&p.small, before, left, ellipsisStart)
 	// Start a clipped edge on a complete word when the row holds one.
 	if strings.HasPrefix(before, "…") {
 		if word := strings.IndexByte(before, ' '); word >= 0 && strings.TrimSpace(before[word:]) != "" {
@@ -220,7 +220,7 @@ func (a *app) searchExtra(view *resultList) int {
 		return 0
 	}
 	before, hit, after := v.excerptParts()
-	if a.width(&a.ui, before)+a.width(&a.strong, hit)+a.width(&a.ui, after) <= a.Width-scrollW-8-a.excerptLeft(v) {
+	if a.width(&a.small, before)+a.width(&a.small, hit)+a.width(&a.small, after) <= a.Width-scrollW-8-a.excerptLeft(v) {
 		return 0
 	}
 	return searchDetailLine
@@ -272,26 +272,26 @@ func (a *app) drawSearchDetail(v result, y, height int) {
 // Wrap a match over a few lines, with some of what leads up to it.
 func (a *app) drawExcerptLines(v result, left, baseline, room, lines int) {
 	before, hit, after := v.excerptParts()
-	hit = a.fitName(&a.strong, hit, room)
+	hit = a.fitName(&a.small, hit, room)
 	// Try to keep the rest of a matched identifier on the same line.
 	suffix, _, _ := strings.Cut(after, " ")
-	space := room - a.width(&a.strong, hit)
-	before = a.excerptPrefix(before, max(space/2, space-a.width(&a.ui, suffix)))
-	x := a.text(left, baseline, before, a.fg)
-	x = a.label(&a.strong, x, baseline, hit, a.searchHit)
+	space := room - a.width(&a.small, hit)
+	before = a.excerptPrefix(before, max(space/2, space-a.width(&a.small, suffix)))
+	x := a.note(left, baseline, before, a.fg)
+	x = a.label(&a.small, x, baseline, hit, a.searchHit)
 	// Move a word to the next line rather than split it.
 	next, _, _ := strings.Cut(strings.TrimLeft(after, " "), " ")
-	split := strings.HasPrefix(after, " ") && a.width(&a.ui, " "+next) > left+room-x
+	split := strings.HasPrefix(after, " ") && a.width(&a.small, " "+next) > left+room-x
 	if x < left+room-18 && !split {
 		var first string
-		first, after = a.commitLine(after, left+room-x, &a.ui)
-		a.text(x, baseline, first, a.fg)
+		first, after = a.commitLine(after, left+room-x, &a.small)
+		a.note(x, baseline, first, a.fg)
 	}
 	for ; lines > 2 && after != ""; lines-- {
 		var line string
-		line, after = a.commitLine(after, room, &a.ui)
+		line, after = a.commitLine(after, room, &a.small)
 		baseline += searchDetailLine
-		a.text(left, baseline, line, a.fg)
+		a.note(left, baseline, line, a.fg)
 	}
-	a.text(left, baseline+searchDetailLine, a.fitLabel(&a.ui, strings.TrimLeft(after, " "), room, ellipsisEnd), a.fg)
+	a.note(left, baseline+searchDetailLine, a.fitLabel(&a.small, strings.TrimLeft(after, " "), room, ellipsisEnd), a.fg)
 }

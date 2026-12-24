@@ -48,11 +48,10 @@ func TestSearchExcerptContext(t *testing.T) {
 	} {
 		p := painter{palette: &themes[0], scale: 1, clip: box{w: 240, h: 24}}
 		v := result{preview: strings.ToLower(tc.line), previewAt: strings.Index(tc.line, "HIT"), length: 3}
-		p.ui.glyphs = make(map[rune]glyph)
+		p.small.glyphs = make(map[rune]glyph)
 		for _, r := range v.preview + "…" {
-			p.ui.glyphs[r] = glyph{at: box{x: int(r), w: 8, h: 10}, advance: 8}
+			p.small.glyphs[r] = glyph{at: box{x: int(r), w: 8, h: 10}, advance: 8}
 		}
-		p.strong.glyphs = p.ui.glyphs
 		p.drawExcerpt(v, 0, 8, 24*8)
 		var got []rune
 		for _, q := range p.list {

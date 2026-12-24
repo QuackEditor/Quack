@@ -379,11 +379,10 @@ func TestResultsKeepPathOrder(t *testing.T) {
 
 func TestSearchExcerptKeepsMatchInNarrowSidebar(t *testing.T) {
 	p := painter{palette: &themes[0], scale: 1, clip: box{w: 200, h: 24}}
-	p.ui.glyphs = make(map[rune]glyph)
+	p.small.glyphs = make(map[rune]glyph)
 	for _, r := range "beforeHITafter…" {
-		p.ui.glyphs[r] = glyph{at: box{x: int(r), w: 8, h: 10}, advance: 8}
+		p.small.glyphs[r] = glyph{at: box{x: int(r), w: 8, h: 10}, advance: 8}
 	}
-	p.strong.glyphs = p.ui.glyphs
 	for columns, want := range map[int]string{3: "HIT", 7: "…HITaf…", 9: "…eHITaft…", 14: "beforeHITafter"} {
 		p.list = nil
 		p.drawExcerpt(result{preview: "beforeHITafter", previewAt: 6, length: 3}, 0, 8, columns*8)

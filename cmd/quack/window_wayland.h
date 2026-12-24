@@ -10,7 +10,7 @@ typedef struct {
     struct wl_registry *registry;
     struct wl_seat *seat;
     struct wl_pointer *pointer;
-    uint32_t serial;
+    uint32_t serial, pressed;
     int moving;
 } QuackWayland;
 
@@ -27,6 +27,12 @@ static int observePointer(const void *data, void *target, uint32_t opcode,
         wl_proxy_add_dispatcher((struct wl_proxy *)w->pointer, observePointer, w, NULL);
     } else if (target == w->pointer && !strcmp(msg->name, "button") && args[2].u == BTN_LEFT) {
         w->serial = args[3].u == WL_POINTER_BUTTON_STATE_PRESSED ? args[0].u : 0;
+        // Keep double clicks when the first press moved by a pixel or two.
+        int clicks = 1;
+        if (w->serial) {
+            if (w->moving && args[1].u - w->pressed < 500) clicks = 2;
+            w->pressed = args[1].u;
+        }
         // A compositor move can consume the release. SDL then still has
         // the button down and drops the next press as a duplicate.
         if (w->moving && w->serial && SDL_GetMouseFocus() == w->win) {
@@ -37,7 +43,7 @@ static int observePointer(const void *data, void *target, uint32_t opcode,
                 (!w->frame || frameHit(w->win, &p, w->frame) == SDL_HITTEST_NORMAL) &&
                 !SDL_HasEvent(SDL_EVENT_MOUSE_BUTTON_DOWN)) {
                 SDL_Event e = {.button = {.type = SDL_EVENT_MOUSE_BUTTON_DOWN, .windowID = SDL_GetWindowID(w->win),
-                    .x = p.x, .y = p.y, .down = true, .button = SDL_BUTTON_LEFT, .clicks = 1}};
+                    .x = p.x, .y = p.y, .down = true, .button = SDL_BUTTON_LEFT, .clicks = clicks}};
                 SDL_PushEvent(&e);
             }
         }

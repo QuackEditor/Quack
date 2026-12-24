@@ -292,6 +292,9 @@ func (a *app) blurSearch() {
 func (a *app) mouse(e event) {
 	a.bindEditor()
 	a.setSymbolModifier(e)
+	if a.titleBarMouse(e) {
+		return
+	}
 	if a.checkout != nil && a.gitJob != nil {
 		return
 	}
@@ -474,7 +477,7 @@ func (a *app) mouse(e event) {
 		if a.logoArea().has(x, y) && !a.popupOpen() && !a.confirming() {
 			switch e.button {
 			case 1:
-				a.drag, a.logoX, a.logoY = "window", x, y
+				a.pressTitleBar(e)
 			case 2:
 				a.drag, a.logoX, a.logoY = "logo", x, y
 			case 3:

@@ -133,6 +133,32 @@ func (a *app) setDragArea(area box) {
 	a.win.setFrameAreas(area, side, arrow)
 }
 
+// Take left presses in the empty parts of the title bar, where the platform
+// doesn't. Dragging moves the window, a double click maximizes or restores it.
+func (a *app) titleBarMouse(e event) bool {
+	if a.drag == "window" && (e.kind == evMouse || e.kind == evUp) {
+		a.logoMouse(e)
+		return true
+	}
+	if e.kind != evDown || e.button != 1 || a.drag != "" || a.win == nil ||
+		!a.win.dragAreas[0].has(e.x, e.y) && !a.win.dragAreas[1].has(e.x, e.y) {
+		return false
+	}
+	a.dismissCommitHint()
+	a.dismissHover()
+	a.blurSearch()
+	a.pressTitleBar(e)
+	return true
+}
+
+func (a *app) pressTitleBar(e event) {
+	if e.clicks > 0 && e.clicks%2 == 0 {
+		a.win.toggleMaximize()
+		return
+	}
+	a.drag, a.dragButton, a.logoX, a.logoY = "window", e.button, e.x, e.y
+}
+
 func (a *app) logoMouse(e event) {
 	distance := max(abs(e.x-a.logoX), abs(e.y-a.logoY))
 	switch e.kind {

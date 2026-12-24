@@ -270,6 +270,9 @@ func (a *app) drawRecent(l welcomeLayout, hit int) {
 }
 
 func (a *app) welcomeEvent(e event) int {
+	if a.titleBarMouse(e) {
+		return 0
+	}
 	a.arrow.input(e)
 	if e.kind == evDown {
 		a.stopScroll()

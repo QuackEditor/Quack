@@ -330,3 +330,34 @@ func TestIconCoverage(t *testing.T) {
 		}
 	}
 }
+
+func TestTitleBarDoubleClick(t *testing.T) {
+	a := scrollApp()
+	a.win = &window{style: customFrame, layoutScale: 1}
+	a.strip, _ = layoutBar(a.w, a.Width, bar, false, customFrame)
+	a.setDragArea(a.strip.drag)
+	for _, b := range []box{a.strip.drag, a.logoArea()} {
+		press := event{kind: evDown, button: 1, clicks: 1, x: b.x + b.w/2, y: b.h / 2}
+		release := press
+		release.kind = evUp
+		a.focus = "search"
+		a.mouse(press)
+		if a.drag != "window" || a.focus == "search" {
+			t.Fatal("press should prepare a window move and leave search", b)
+		}
+		a.mouse(release)
+		press.clicks = 2
+		a.mouse(press)
+		if a.drag != "" {
+			t.Fatal("double click should not start a window move", b)
+		}
+		a.mouse(release)
+	}
+	a.treeMenu = &treeMenu{logo: true}
+	a.setDragArea(a.strip.drag)
+	b := a.strip.drag
+	a.mouse(event{kind: evDown, button: 1, clicks: 1, x: b.x + b.w/2, y: b.h / 2})
+	if a.drag != "" {
+		t.Fatal("a press outside a menu should only dismiss it")
+	}
+}

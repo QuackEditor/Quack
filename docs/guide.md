@@ -124,7 +124,7 @@ The shortcuts below describe **Regular**, the default [keyboard mode](#keyboard-
 
 Press `Ctrl+Shift+P` to open the command palette. Type part of a name, such as `dup` for Duplicate Line, or a shortcut such as `Ctrl+/` to see what it does. Then use the arrow keys and Enter or click a result. Press Esc to return to your selection and sidebar search. The palette ranks frequently chosen commands higher. **Recent Commands** searches your palette history for this window.
 
-Drag the Quack logo or the empty space beside the tabs to move the window. Drag an edge or corner to resize it. Closing the window keeps unsaved edits in the project session.
+Drag the Quack logo or the empty space beside the tabs to move the window. Double-click either to maximize or restore it. Drag an edge or corner to resize it. Closing the window keeps unsaved edits in the project session.
 
 On macOS, the standard window controls sit above the sidebar search field. You can drag the empty space beside them. The duck sits to the right of the settings gear. On other platforms, look for the duck beside search and the window controls at the far right.
 

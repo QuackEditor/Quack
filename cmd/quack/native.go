@@ -139,8 +139,19 @@ static SDL_HitTestResult SDLCALL frameHit(SDL_Window *win, const SDL_Point *p, v
      (GetAsyncKeyState(GetSystemMetrics(SM_SWAPBUTTON) ? VK_LBUTTON : VK_RBUTTON) & 0x8000))
   return SDL_HITTEST_NORMAL;
 #endif
- return SDL_PointInRect(p, &f->drag) || SDL_PointInRect(p, &f->side)
-     ? SDL_HITTEST_DRAGGABLE : SDL_HITTEST_NORMAL;
+ bool drag = SDL_PointInRect(p, &f->drag) || SDL_PointInRect(p, &f->side);
+#if !defined(_WIN32) && !defined(__APPLE__)
+ // SDL would hand the first press to the window manager and hide double
+ // clicks. The editor starts these moves itself, once the pointer moves.
+ // Accept the press that focuses the window, as a native title bar does.
+ static bool through;
+ if (drag != through) {
+  through = drag;
+  SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, drag ? "1" : "0");
+ }
+ drag = false;
+#endif
+ return drag ? SDL_HITTEST_DRAGGABLE : SDL_HITTEST_NORMAL;
 }
 static Frame *installFrame(SDL_Window *win, int edge) {
  Frame *f = calloc(1,sizeof(Frame));
@@ -228,6 +239,7 @@ type window struct {
 	wayland                 *C.QuackWayland
 	portalParent            string
 	textArea                box
+	dragAreas               [2]box
 	context                 C.SDL_GLContext
 	program, pondProgram    C.GLuint
 	buffer, pondBuffer      C.GLuint
@@ -460,6 +472,7 @@ func (w *window) layoutTitleBar(height int) {
 }
 
 func (w *window) setFrameAreas(area, side, arrow box) {
+	w.dragAreas = [2]box{area, side}
 	if w.frame != nil {
 		rect := func(b box) C.SDL_Rect {
 			b = w.layoutScale.rect(b)

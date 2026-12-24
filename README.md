@@ -124,7 +124,12 @@ Most editor code and tests live in [cmd/quack](cmd/quack). The [code map](ARCHIT
 **Goal met: the duck is going to meet Apple!** 🍎 You raised the $99 for a year of the Apple Developer Program, so we can sign and notarize Quack and Macs can welcome it without a fuss. Thank you!
 
 <img src="assets/goal.svg" width="616" alt="Goal met: $99 of $99 raised"><br>
-**$99** raised of **$99**. ✅ Every crumb still helps!
+**$99** raised of **$99**. ✅
+
+**Next goal: introduce the duck to Windows.** 🪟 An [open source code-signing certificate](https://shop.certum.eu/open-source-code-signing-on-simplysign.html) costs €49. It puts a verified name on Quack, so Windows can start getting to know it. SmartScreen may still ask questions until the duck has built up a reputation.
+
+<img src="assets/goal-windows.svg" width="616" alt="€0 raised of the €49 goal"><br>
+**€0** raised of **€49**. Every crumb helps!
 
 ```
 bitcoin:bc1qjs7af45y6cea5c7dq0w2et0yjlp3dy5rxclzps?message=quack

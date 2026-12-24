@@ -199,3 +199,29 @@ func TestTabBarWindowGrip(t *testing.T) {
 		}
 	}
 }
+
+func TestTabMenuFitsLabels(t *testing.T) {
+	a := tabApp(t, 500)
+	a.w = 1000
+	// Wide enough that the longest labels overflow the default panel.
+	for _, f := range []*face{&a.ui, &a.small} {
+		f.glyphs = make(map[rune]glyph)
+		for r := ' '; r <= '~'; r++ {
+			f.glyphs[r] = glyph{advance: 12}
+		}
+	}
+	m := tabContext(t, a, a.tabs[1].closeBox().x+10)
+	l := a.treeMenuLayout()
+	if l.panel.w <= 288 || l.panel.x < 6 || l.panel.x+l.panel.w > a.w-6 {
+		t.Fatal("menu did not grow within the window", l.panel)
+	}
+	for i := range m.tabs {
+		space := l.rows[i].w - 46
+		if key := a.menuShortcut(i); key != "" {
+			space -= a.width(&a.small, key) + 20
+		}
+		if label := m.action(i).label; a.fitName(&a.ui, label, space) != label {
+			t.Fatal("truncated menu label", label)
+		}
+	}
+}

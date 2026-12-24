@@ -10,12 +10,21 @@ import (
 func scrollApp() *app {
 	root := tiny(strings.Repeat(strings.Repeat("x", 130)+"\n", 100))
 	d := &document{root: root, saved: root, carets: []cursor{point(0)}}
-	return &app{
+	a := &app{
 		prefs:   defaults(),
 		session: &session{Width: 200, TrustLSP: true, Tabs: []*tab{{Name: "file", doc: d}}},
 		painter: &painter{w: 960, h: bar + 147, cw: 10, lh: 25},
 		entries: make([]entry, 100),
 	}
+	// Context menus measure their labels, even without loaded fonts.
+	a.ui.glyphs, a.small.glyphs = map[rune]glyph{}, map[rune]glyph{}
+	for _, f := range []*face{&a.ui, &a.small} {
+		for r := ' '; r <= '~'; r++ {
+			f.glyphs[r] = glyph{advance: 6}
+		}
+		f.glyphs['…'] = glyph{advance: 6}
+	}
+	return a
 }
 
 func TestScrollClock(t *testing.T) {

@@ -217,8 +217,17 @@ func (a *app) treeMenuLayout() treeMenuLayout {
 	h := m.count()*rowH + gaps
 	width := 200
 	if m.blame || m.actions != nil || m.tabs != nil || m.doc != nil && m.symbolOffset >= 0 {
-		width = min(288, a.w-12)
+		width = 288
 	}
+	// Grow to show every label and shortcut in full. Only the window limits it.
+	for i := 0; i < m.count(); i++ {
+		row := 58 + a.width(&a.ui, m.action(i).label)
+		if key := a.menuShortcut(i); key != "" {
+			row += a.width(&a.small, key) + 20
+		}
+		width = max(width, row)
+	}
+	width = min(width, a.w-12)
 	b := box{menuOrigin(m.x, width, 6, a.w-6), menuOrigin(m.y, h, topBar, a.h-6), width, h}
 	l := treeMenuLayout{panel: b}
 	y := b.y + 6
@@ -249,6 +258,19 @@ func (m *treeMenu) divider(i int) bool {
 	return i == 2 || mode == "delete" || mode == "collapseAll"
 }
 
+func (a *app) menuShortcut(i int) string {
+	m, mode := a.treeMenu, a.treeMenu.action(i).mode
+	var key string
+	if m.tabs != nil {
+		key = m.tabs[i].shortcut
+	} else if m.doc != nil && mode != "git" && i-m.gitOffset() < m.standardCount() {
+		key = editorMenuAction(i - m.gitOffset()).shortcut()
+	} else if mode == "rename" {
+		key = "F2"
+	}
+	return profileShortcut(a.prefs.KeyboardMode, key)
+}
+
 func (a *app) drawTreeMenu() {
 	m, l := a.treeMenu, a.treeMenuLayout()
 	a.full()
@@ -271,16 +293,8 @@ func (a *app) drawTreeMenu() {
 		if m.divider(i) {
 			a.divider(r.x+6, r.y-5, r.w-12)
 		}
-		var key string
-		if m.tabs != nil {
-			key = m.tabs[i].shortcut
-		} else if m.doc != nil && action.mode != "git" && i-m.gitOffset() < m.standardCount() {
-			key = editorMenuAction(i - m.gitOffset()).shortcut()
-		} else if action.mode == "rename" {
-			key = "F2"
-		}
 		width := r.w - 46
-		if key := profileShortcut(a.prefs.KeyboardMode, key); key != "" {
+		if key := a.menuShortcut(i); key != "" {
 			width -= a.keycap(r.x+r.w-9, r.y+r.h/2, key, hint) + 8
 		}
 		a.icon(action.icon, r.x+18, r.y+r.h/2, glyph)

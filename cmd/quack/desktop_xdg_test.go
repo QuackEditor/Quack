@@ -5,7 +5,9 @@ package main
 import (
 	"bufio"
 	"context"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -13,7 +15,7 @@ import (
 	"github.com/godbus/dbus/v5"
 )
 
-func TestPortalFolderFallback(t *testing.T) {
+func TestPortalFolder(t *testing.T) {
 	// Use a private session so the test never opens a real desktop dialog.
 	if _, err := exec.LookPath("dbus-daemon"); err != nil {
 		t.Skip("requires dbus-daemon")
@@ -29,7 +31,10 @@ func TestPortalFolderFallback(t *testing.T) {
 	address, err := bufio.NewReader(out).ReadString('\n')
 	must(t, err)
 	t.Setenv("DBUS_SESSION_BUS_ADDRESS", strings.TrimSpace(address))
-	t.Setenv("PATH", t.TempDir())
+	// The portal comes first, because Zenity can open behind the window.
+	bin := t.TempDir()
+	must(t, os.WriteFile(filepath.Join(bin, "zenity"), []byte("#!/bin/sh\necho /tmp/zenity\n"), 0700))
+	t.Setenv("PATH", bin)
 	server, err := dbus.ConnectSessionBus()
 	must(t, err)
 	defer server.Close()

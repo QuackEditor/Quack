@@ -19,7 +19,7 @@ func TestDuplicateFolderAndLinks(t *testing.T) {
 	must(t, os.Symlink("../missing", p("src.v1/link")))
 	a.rebuild()
 	treeContext(t, a, "src.v1")
-	clickTreeAction(t, a, 4)
+	clickTreeAction(t, a, 5)
 	if a.field.at != len("src.v1 copy") || a.Expanded["src.v1"] {
 		t.Fatal("folder treated as file")
 	}
@@ -41,7 +41,7 @@ func TestDuplicateFolderAndLinks(t *testing.T) {
 	}
 	must(t, unix.Mkfifo(p("src.v1/pipe"), 0600))
 	treeContext(t, a, "src.v1")
-	clickTreeAction(t, a, 4)
+	clickTreeAction(t, a, 5)
 	press(a, "Return", 0)
 	waitForCopy(t, a)
 	if !strings.Contains(a.notice, "special file") {

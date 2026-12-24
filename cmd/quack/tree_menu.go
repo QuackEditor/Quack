@@ -1,5 +1,7 @@
 package main
 
+import "slices"
+
 // The file tree, editor, tabs and title bar duck share an anchored menu.
 type treeMenu struct {
 	git          *stageRequest
@@ -36,13 +38,39 @@ type treeAction struct {
 	icon        symbol
 }
 
-var treeActions = [...]treeAction{
+var treeActions = []treeAction{
 	{"newFile", "New File", iconNewFile},
 	{"newFolder", "New Folder", iconNewFolder},
 	{"rename", "Rename", iconRename},
 	{"copyPath", "Copy Path", iconClipboard},
 	{"duplicate", "Duplicate", iconDuplicate},
 	{"delete", "Delete", iconTrash},
+}
+
+// treeItems lists the file tree actions for the clicked item. Search and
+// history follow the creation actions, Delete always comes last.
+func (m *treeMenu) treeItems() []treeAction {
+	items := slices.Clone(treeActions[:2])
+	if m.item.name != "" {
+		if m.item.dir {
+			items = append(items, treeAction{"search", "Search in Folder", iconSearch})
+		} else if m.fileHistory {
+			items = append(items, treeAction{"fileHistory", "Git History", iconBranch})
+		}
+		for _, action := range treeActions[2:] {
+			// Duplicate and Delete require a local filesystem.
+			if action.mode != "delete" && (action.mode != "duplicate" || !m.remote) {
+				items = append(items, action)
+			}
+		}
+	}
+	if m.fileTree {
+		items = append(items, treeAction{"collapseAll", "Collapse All", iconCollapseAll})
+	}
+	if m.item.name != "" && !m.remote {
+		items = append(items, treeActions[len(treeActions)-1])
+	}
+	return items
 }
 
 var logoActions = [...]treeAction{
@@ -101,9 +129,6 @@ func (m *treeMenu) gitOffset() int {
 	return 0
 }
 func (m *treeMenu) count() int {
-	if m.fileTree {
-		return m.standardCount() + 1
-	}
 	if m.gitOnly {
 		return 1
 	}
@@ -115,9 +140,6 @@ func (m *treeMenu) count() int {
 func (m *treeMenu) standardCount() int {
 	if m.actions != nil {
 		return len(m.actions)
-	}
-	if m.fileHistory {
-		return len(treeActions) + 1
 	}
 	if m.tabs != nil {
 		return len(m.tabs)
@@ -134,30 +156,11 @@ func (m *treeMenu) standardCount() int {
 		}
 		return len(clipboardActions)
 	}
-	if m.item.name == "" {
-		return 2
-	}
-	n := 0
-	if m.item.dir {
-		n++
-	}
-	if m.remote {
-		return len(treeActions) - 2 + n // Duplicate and Delete require a local filesystem.
-	}
-	return len(treeActions) + n
+	return len(m.treeItems())
 }
 func (m *treeMenu) action(i int) treeAction {
-	if m.fileTree && i == m.standardCount() {
-		return treeAction{"collapseAll", "Collapse All", iconCollapseAll}
-	}
 	if m.actions != nil {
 		return treeAction{"revision", m.actions[i].label, iconRestore}
-	}
-	if m.fileHistory && i >= 2 {
-		if i == 2 {
-			return treeAction{"fileHistory", "Git History", iconBranch}
-		}
-		i--
 	}
 	if m.git != nil && i == 0 {
 		return m.git.action(m.gitLabel)
@@ -179,10 +182,7 @@ func (m *treeMenu) action(i int) treeAction {
 		action := editorMenuAction(i)
 		return treeAction{action.method, action.name, action.icon}
 	}
-	if m.item.dir && i == m.standardCount()-1 {
-		return treeAction{"search", "Search in Folder", iconSearch}
-	}
-	return treeActions[i]
+	return m.treeItems()[i]
 }
 
 func (m *treeMenu) disabled(i int) bool {
@@ -191,7 +191,7 @@ func (m *treeMenu) disabled(i int) bool {
 
 type treeMenuLayout struct {
 	panel box
-	rows  [3 + max(len(treeActions)+1, len(clipboardActions)+len(symbolActions))]box
+	rows  [3 + len(clipboardActions) + len(symbolActions)]box
 }
 
 // Prefer below and to the right. Flip each axis independently when the
@@ -403,9 +403,9 @@ func (a *app) treeMenuKey(e event) {
 		}
 	case "F2":
 		if m.item.name != "" {
-			i := 2 + m.gitOffset()
-			if m.fileHistory {
-				i++
+			i := m.count() - 1
+			for i >= 0 && m.action(i).mode != "rename" {
+				i--
 			}
 			a.chooseTreeAction(i)
 		} else if m.doc != nil && m.symbolOffset >= 0 {

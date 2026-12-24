@@ -12,7 +12,7 @@ import (
 func requestTrash(t *testing.T, a *app, name string) {
 	t.Helper()
 	treeContext(t, a, name)
-	row := a.treeMenuLayout().rows[len(treeActions)-1]
+	row := a.treeMenuLayout().rows[a.treeMenu.count()-1]
 	for _, kind := range []int{evDown, evUp} {
 		a.mouse(event{kind: kind, button: 1, x: row.x + 8, y: row.y + 8})
 	}

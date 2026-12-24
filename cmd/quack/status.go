@@ -577,7 +577,12 @@ func (a *app) statusMouse(e event, wasY int) bool {
 			a.win.pointer(icon)
 		}
 	}
-	if s.pressed.clicked(e, id) {
+	// The bar acts on press. Popup controls wait for release.
+	chosen := e.kind == evDown && e.button == 1 && id != 0
+	if s.menu != 0 {
+		chosen = s.pressed.clicked(e, id)
+	}
+	if chosen {
 		a.stopScroll()
 		switch id {
 		case statusWrap:

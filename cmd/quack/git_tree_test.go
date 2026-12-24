@@ -243,11 +243,9 @@ func TestGitTreeStatusButtonAndRefresh(t *testing.T) {
 		a.drawStatus()
 	}
 	mouse(evDown, b.x+8)
-	mouse(evUp, b.x-1)
-	if a.gitView != nil {
-		t.Fatal("release outside the button toggled the filter")
+	if a.gitView == nil {
+		t.Fatal("press did not open the filter")
 	}
-	mouse(evDown, b.x+8)
 	mouse(evUp, b.x+8)
 	if a.gitView == nil || a.current() != nil {
 		t.Fatal("button requires an open tab")

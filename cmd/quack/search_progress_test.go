@@ -234,13 +234,10 @@ func TestClearRunningSearch(t *testing.T) {
 			t.Fatal("missing hover")
 		}
 		a.mouse(event{kind: evDown, x: x, y: y, button: 1})
-		if !a.searchBusy() {
-			t.Fatal("press alone cancelled search")
-		}
-		a.mouse(event{kind: evUp, x: x, y: y, button: 1})
 		if ctx.Err() == nil || a.searchBusy() || a.searchMode() || a.options.Folder != "" || a.previousResults.results != nil {
 			t.Fatal("clear did not cancel and reset", quick)
 		}
+		a.mouse(event{kind: evUp, x: x, y: y, button: 1})
 		pending <- result{path: "stale.go"}
 		a.drain()
 		if len(a.results) != 0 || a.sidebarList().pos != &a.TreeRow {

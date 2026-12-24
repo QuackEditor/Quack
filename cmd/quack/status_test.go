@@ -84,11 +84,9 @@ func TestStatusKeyboardMode(t *testing.T) {
 			t.Fatalf("missing %s icon in the keyboard button", mode)
 		}
 		a.mouse(event{kind: evDown, x: x, y: y, button: 1})
-		a.mouse(event{kind: evUp, x: b.x - 1, y: y, button: 1})
-		if a.picker != nil {
-			t.Fatal("dragging off the icon opened the picker")
+		if a.picker == nil {
+			t.Fatal("press did not open the picker")
 		}
-		a.mouse(event{kind: evDown, x: x, y: y, button: 1})
 		a.drawStatus()
 		a.mouse(event{kind: evUp, x: x, y: y, button: 1})
 		if p := a.picker; p == nil || len(p.matches) != len(keyboardModes) || p.selected != i || p.matches[i].name != mode {

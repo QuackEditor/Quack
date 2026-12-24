@@ -319,11 +319,11 @@ func TestMenuPressAndDismissal(t *testing.T) {
 	}
 
 	a.status.indent = box{500, a.contentBottom(), 80, statusHeight}
-	cancel(a.status.indent, code)
-	if a.status.menu != 0 {
-		t.Fatal("activated status control after dragging off")
+	action(evDown, a.status.indent)
+	if a.status.menu != statusIndent {
+		t.Fatal("press did not open the status menu")
 	}
-	click(a.status.indent)
+	action(evUp, a.status.indent)
 	buttons := a.indentLayout().buttons
 	before := a.doc().indent
 	cancel(buttons[indentFirst], buttons[indentFirst+1])
@@ -389,10 +389,12 @@ func TestCancelEditorLinks(t *testing.T) {
 	a.search.set("a")
 	b = a.clearBox()
 	a.mouse(event{kind: evDown, button: 1, x: b.x + 4, y: b.y + 4})
-	a.mouse(event{kind: evUp, button: 1, x: 10, y: 100})
-	if a.search.text != "a" {
-		t.Fatal("cancel cleared query")
+	if a.search.text != "" {
+		t.Fatal("press did not clear the query")
 	}
+	a.mouse(event{kind: evUp, button: 1, x: 10, y: 100})
+	a.focus = "search"
+	a.search.set("a")
 	a.results = []result{{group: true}, {}, {group: true}, {}}
 	a.resultSelect = 1
 	press(a, "Up", 0)

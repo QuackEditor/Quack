@@ -900,3 +900,23 @@ func TestHistoryCurve(t *testing.T) {
 		}
 	}
 }
+
+func TestHistoryOpensOnPress(t *testing.T) {
+	root, run := gitFixture(t)
+	run("commit", "--allow-empty", "-qm", "root")
+	a := historyApp(t, root)
+	a.toggleHistory()
+	waitHistory(t, a)
+	s := a.sidebarList()
+	e := event{kind: evDown, button: 1, clicks: 1, x: a.Width - 20, y: s.origin() + s.stride/2}
+	a.mouse(e)
+	v := a.inspection()
+	if v == nil {
+		t.Fatal("press did not open the commit")
+	}
+	e.kind = evUp
+	a.mouse(e)
+	if a.inspection() != v {
+		t.Fatal("release changed the selection")
+	}
+}

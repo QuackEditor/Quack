@@ -280,7 +280,9 @@ func (a *app) settingsMouse(e event) {
 		}
 		a.stopScroll()
 		s.focus = 0
-		if button != noButton {
+		if button == settingsButton {
+			a.toggleSettings()
+		} else if button != noButton {
 			a.pressed = button
 		} else if id.slider() {
 			s.pressed, s.focus = id, id

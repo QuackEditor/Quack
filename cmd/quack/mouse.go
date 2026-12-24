@@ -45,15 +45,15 @@ func (a *app) sidebarTrack(s scrollList) box {
 	return box{a.Width - scrollW, s.top(), scrollW - splitGrab, s.height}
 }
 
-// Retain the actual tab or hunk so a layout or document change between
-// press and release cannot accidentally activate a different target.
+// Anything that opens, toggles or navigates acts on press, like the file tree.
+// These wait for release so moving off cancels them: they close, restore or
+// leave the window. Retain the actual tab or hunk so a layout or document
+// change in between cannot accidentally activate a different target.
 type editorLink struct {
-	blame              attribution
-	history            historyHit
-	restore            commandID
-	close, open        *tab
-	hunk               *gitHunk
-	clear, projectDuck bool
+	restore     commandID
+	close, open *tab
+	hunk        *gitHunk
+	projectDuck bool
 }
 
 func (a *app) releaseLink(x, y int) {
@@ -61,18 +61,6 @@ func (a *app) releaseLink(x, y int) {
 	a.link = editorLink{}
 	a.paint = true
 	switch {
-	case link.blame.id != "":
-		if link.blame == a.blameAt(x, y) {
-			a.openAttribution(link.blame)
-		}
-	case link.history.commit != nil:
-		if i := a.historyAt(x, y); i >= 0 && link.history == a.historyTarget(i, x) {
-			a.chooseHistory(i, link.history.ref, link.history.hash)
-		}
-	case link.clear:
-		if a.clearBox().has(x, y) {
-			a.clearSearch()
-		}
 	case link.projectDuck:
 		if a.editorRegion(x, y) == editorDuck {
 			a.runCommand(command{id: switchProject})
@@ -90,19 +78,8 @@ func (a *app) releaseLink(x, y int) {
 			a.openExternal(a.doc().path)
 		}
 	case link.hunk != nil:
-		if h, _ := a.gutterHit(x, y); h == link.hunk {
-			if link.restore != a.restoreButton(x, y) {
-				return
-			}
-			if link.restore != 0 {
-				a.restoreChange(link.restore == restoreIndex)
-				return
-			}
-			if a.comparison != nil && a.changes.open == h && x >= a.codeRight()-30 {
-				a.endComparison()
-				return
-			}
-			a.toggleHunk(h)
+		if h, _ := a.gutterHit(x, y); h == link.hunk && link.restore == a.restoreButton(x, y) {
+			a.restoreChange(link.restore == restoreIndex)
 		}
 	}
 }
@@ -603,7 +580,9 @@ func (a *app) mouse(e event) {
 	a.paint = true
 	button := a.strip.hit(x, y)
 	if button >= settingsButton {
-		if e.button == 1 {
+		if e.button == 1 && button == settingsButton {
+			afterHit = a.toggleSettings
+		} else if e.button == 1 {
 			a.pressed = button
 		}
 		return
@@ -647,7 +626,7 @@ func (a *app) mouse(e event) {
 				return
 			}
 			if a.clearBox().has(x, y) {
-				a.link.clear = true
+				a.clearSearch()
 				return
 			}
 			a.focus = "search"
@@ -700,7 +679,8 @@ func (a *app) mouse(e event) {
 		}
 		if a.history != nil {
 			if e.button == 1 && a.historyAt(x, y) >= 0 {
-				a.link.history = a.historyTarget(i, x)
+				hit := a.historyTarget(i, x)
+				afterHit = func() { a.chooseHistory(i, hit.ref, hit.hash) }
 			} else if e.button == 3 && a.historyAt(x, y) >= 0 {
 				a.historyMenu(e, i, a.historyTarget(i, x))
 			}
@@ -786,7 +766,7 @@ func (a *app) mouse(e event) {
 	}
 	if e.button == 1 && region == editorText {
 		if hit := a.blameAt(x, y); hit.id != "" {
-			a.link.blame = hit
+			afterHit = func() { a.openAttribution(hit) }
 			return
 		}
 	}
@@ -837,8 +817,13 @@ func (a *app) mouse(e event) {
 	}
 	if h, handled := a.gutterPress(e); handled {
 		if e.button == 1 && h != nil {
-			a.link.hunk = h
-			a.link.restore = a.restoreButton(x, y)
+			if id := a.restoreButton(x, y); id != 0 {
+				a.link.hunk, a.link.restore = h, id
+			} else if a.comparison != nil && a.changes.open == h && x >= a.codeRight()-30 {
+				afterHit = a.endComparison
+			} else {
+				afterHit = func() { a.toggleHunk(h) }
+			}
 		}
 		return
 	}

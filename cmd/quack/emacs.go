@@ -96,11 +96,11 @@ func (a *app) emacsKey(e *event) bool {
 		m.yank = nil
 		return false
 	}
-	if !e.shift && e.alt && e.key == "X" && (f.area == "code" || f.area == "tree" || f.area == "search") {
+	if !e.shift && e.alt && e.key == "X" && (f.area == "code" || f.area == "tree" || f.area == "graph" || f.area == "search") {
 		a.openCommands()
 		return true
 	}
-	if e.ctrl && !e.shift && e.key == "X" && (f.area == "code" || f.area == "tree" || f.area == "search") {
+	if e.ctrl && !e.shift && e.key == "X" && (f.area == "code" || f.area == "tree" || f.area == "graph" || f.area == "search") {
 		m.prefix = true
 		return true
 	}

@@ -415,17 +415,19 @@ func (a *app) pollGit(now time.Time) {
 					}
 				}
 				if h := a.history; h != nil {
-					latest := h.root()
-					moved := latest.head != status.head || latest.branch != status.branch
+					moved := h.moved(status)
 					if !h.refresh && !moved {
 						// Already up to date.
 					} else if h.file != "" && !moved {
 						h.refresh = false
-					} else if h.inspect != nil {
+					} else if h.inspect != nil && a.commits() != h {
 						h.refresh = true // endInspection asks again
 					} else {
-						a.refreshHistory()
+						a.refreshHistory(h)
 					}
+				}
+				if g := a.graph; g != nil && g.moved(status) {
+					g.refresh = true
 				}
 				g.next = time.Time{}
 				if status.branch != "" {

@@ -19,8 +19,9 @@ type commitHint struct {
 
 func (a *app) showCommitHint(index int) {
 	a.dismissHover()
-	row := &a.history.rows[index]
-	h := &commitHint{history: a.history, index: index}
+	list := a.commits()
+	row := &list.rows[index]
+	h := &commitHint{history: list, index: index}
 	c := &h.hoverCard
 	c.commitID = row.id
 	c.step, c.baseline = 22, 15
@@ -223,8 +224,8 @@ func (a *app) tickCommitHint(now time.Time) {
 		}
 		return
 	}
-	if a.history != h.history || a.history.inspect != nil || h.index >= len(a.history.rows) ||
-		a.history.rows[h.index].id != h.commitID || !a.focused || a.settings != nil || a.dialog != "" ||
+	if a.commits() != h.history || h.index >= len(h.history.rows) ||
+		h.history.rows[h.index].id != h.commitID || !a.focused || a.settings != nil || a.dialog != "" ||
 		a.popupOpen() || a.wantsResults() || a.movingExcept(&h.row) {
 		a.dismissCommitHint()
 		return

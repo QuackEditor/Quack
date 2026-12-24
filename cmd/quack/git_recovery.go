@@ -419,8 +419,11 @@ func (a *app) syncChange(s syncSnapshot, label string, files bool, work func(con
 			u.writing = false
 			u.next = time.Time{}
 			a.git.requested = true
-			if a.history != nil && a.inspection() == nil {
-				a.history.refresh = true
+			if h := a.history; h != nil && a.commits() == h {
+				h.refresh = true
+			}
+			if a.graph != nil {
+				a.graph.refresh = true
 			}
 			if finish != nil {
 				finish(err)

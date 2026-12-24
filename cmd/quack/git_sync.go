@@ -258,7 +258,7 @@ func (a *app) pollSync(now time.Time) {
 
 	// A refresh would make requestCheckout refuse a branch picked meanwhile.
 	confirming := a.dialog == "switch" || a.dialog == "keepBranch"
-	if !due && (!a.syncVisible() || a.picker != nil || !u.next.IsZero() && (!a.focused || now.Before(u.next))) || confirming || a.gitJob != nil || a.saving != nil {
+	if !due && (!a.syncVisible() && !a.graphPanelOpen() || a.picker != nil || !u.next.IsZero() && (!a.focused || now.Before(u.next))) || confirming || a.gitJob != nil || a.saving != nil {
 		return
 	}
 	root, old := a.root, u.snap
@@ -303,8 +303,13 @@ func (a *app) pollSync(now time.Time) {
 					a.fetchSync(next, next.Remotes, true, nil)
 				}
 			}
-			if old.Root != "" && !maps.Equal(old.Refs, next.Refs) && a.history != nil && a.inspection() == nil && a.history.graph == nil && a.history.file == "" {
-				a.refreshHistory()
+			if old.Root != "" && !maps.Equal(old.Refs, next.Refs) {
+				if h := a.history; h != nil && a.commits() == h && h.graph == nil && h.file == "" {
+					a.refreshHistory(h)
+				}
+				if a.graph != nil {
+					a.graph.refresh = true
+				}
 			}
 		}, err
 	})
@@ -492,8 +497,9 @@ func (a *app) moreGitActions(s syncSnapshot, actions []revisionAction) {
 
 func (a *app) syncHistory(s syncSnapshot) {
 	if a.history == nil {
+		changes := a.gitView != nil // otherwise from the graph panel's menu
 		a.closeGitView()
-		a.history = &gitHistory{head: s.Head, branch: s.Branch, fromBlame: true, returnChanges: true}
+		a.history = &gitHistory{head: s.Head, branch: s.Branch, fromBlame: true, fromPanel: !changes, returnChanges: changes}
 	}
 }
 

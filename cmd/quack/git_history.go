@@ -109,6 +109,7 @@ type historyBatch struct {
 
 type gitHistory struct {
 	fromBlame, returnChanges bool
+	fromPanel                bool        // an inspected commit that returns to the panel
 	graph                    *gitHistory // preserved while filtering
 	pending                  *gitHistory // replaces this view once it has rows
 	source                   *historySource
@@ -289,13 +290,7 @@ func streamHistory(ctx context.Context, root, head string, next <-chan struct{},
 func (a *app) closeHistory() {
 	a.dismissCommitHint()
 	if h := a.history; h != nil {
-		if a.horizontal.pos == &h.col {
-			a.horizontal = wheelMotion{}
-		}
-		if a.drag == "historyScroll" {
-			a.drag = ""
-		}
-		h.stop()
+		a.releaseHistory(h)
 		if a.focus == "historyQuery" {
 			a.focus = "tree"
 		}
@@ -305,6 +300,17 @@ func (a *app) closeHistory() {
 		a.sideMotion = wheelMotion{}
 		a.paint = true
 	}
+}
+
+// Stop a list's Git processes and any scrolling that points into it.
+func (a *app) releaseHistory(h *gitHistory) {
+	if a.horizontal.pos == &h.col {
+		a.horizontal = wheelMotion{}
+	}
+	if a.drag == "historyScroll" {
+		a.drag = ""
+	}
+	h.stop()
 }
 
 func (a *app) toggleHistory() {
@@ -370,6 +376,11 @@ const historyHold = 200 * time.Millisecond
 // A stale row can still be selected, but not opened or changed.
 func (h *gitHistory) stale() bool { return h.refresh || h.pending != nil }
 
+func (h *gitHistory) moved(status gitStatus) bool {
+	latest := h.root()
+	return latest.head != status.head || latest.branch != status.branch
+}
+
 // A pending search usually filters the graph it is about to replace.
 func (h *gitHistory) stop() {
 	views := []*gitHistory{h, h.graph, h.pending}
@@ -396,8 +407,7 @@ func (h *gitHistory) root() *gitHistory {
 
 // Git refreshes whenever the window regains focus. Load the commits again
 // without moving the keyboard focus, query, selection or scroll position.
-func (a *app) refreshHistory() {
-	h := a.history
+func (a *app) refreshHistory(h *gitHistory) {
 	if h.file != "" || a.git.branch == "" {
 		a.loadHistory(h.file)
 		return
@@ -415,8 +425,7 @@ func (a *app) refreshHistory() {
 	h.pending, h.refresh = next, false
 }
 
-func (a *app) showHistory(next *gitHistory) {
-	h := a.history
+func (a *app) showHistory(h, next *gitHistory) {
 	if next == h {
 		return
 	}
@@ -431,8 +440,13 @@ func (a *app) showHistory(next *gitHistory) {
 		next.col = h.col
 	}
 	next.base, next.refresh = h.base, next.refresh || h.refresh
+	next.inspect = h.inspect // open above the panel
 	h.pending = nil
-	a.history = next
+	if h == a.graph {
+		a.graph = next
+	} else {
+		a.history = next
+	}
 	a.paint = true
 }
 
@@ -470,9 +484,19 @@ func (h *gitHistory) selectLoaded(first int, done bool) {
 }
 
 func (a *app) pollHistory() {
-	h := a.history
-	if h == nil {
-		return
+	a.pollGraph()
+	for _, h := range [...]*gitHistory{a.history, a.graph} {
+		if h != nil {
+			a.pollCommits(h)
+		}
+	}
+}
+
+func (a *app) pollCommits(h *gitHistory) {
+	// A search for the next page can still be walking a long history.
+	// Never make opening a result wait for that unrelated work.
+	if h.inspect != nil {
+		a.pollInspection(h.inspect)
 	}
 	if p := h.pending; p != nil {
 		// The user can keep scrolling and selecting in the old rows.
@@ -480,7 +504,7 @@ func (a *app) pollHistory() {
 			p.resume(h)
 		}
 		if a.readHistory(p) {
-			a.showHistory(p)
+			a.showHistory(h, p)
 		}
 		return
 	}
@@ -493,16 +517,11 @@ func (a *app) pollHistory() {
 		}
 	default:
 	}
-	// A search for the next page can still be walking a long history.
-	// Never make opening a result wait for that unrelated work.
-	if h.inspect != nil {
-		a.pollInspection(h.inspect)
-	}
 	if h.loading && !a.readHistory(h) {
 		return
 	}
-	if h.inspect == nil && h.file == "" && h.next != nil && a.sidebarResults() == nil {
-		s := a.sidebarList()
+	if a.commits() == h && h.file == "" && h.next != nil && a.sidebarResults() == nil {
+		s := a.commitPane().scrollList
 		if s.index(s.top()+s.height)+24 >= len(h.rows) {
 			h.loading = true
 			h.labelAt = gitProgressDeadline()

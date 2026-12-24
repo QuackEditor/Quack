@@ -538,7 +538,7 @@ func (a *app) mouse(e event) {
 			icon = cursorText
 		case region == editorMinimap || region == editorScrollbar || x < a.Width && a.sidebarTrack(a.sidebarAt(y).scrollList).has(x, y):
 			icon = cursorArrow
-		case a.history != nil && a.historyAt(x, y) >= 0:
+		case a.historyAt(x, y) >= 0:
 			icon = cursorHand
 		case !a.linkedSymbol.empty() || region == editorDuck || a.blameAt(x, y).id != "" || hit != nil || region == editorHexOpen || a.revisionHover(x, y):
 			icon = cursorHand
@@ -649,9 +649,18 @@ func (a *app) mouse(e event) {
 			a.clickInput(&a.search, a.searchBox(), e)
 			return
 		}
+		// The first click of a double-click can put the panel under the pointer.
+		a.graphMoved = a.graphMoved && e.clicks > 1
+		again := e.button == 1 && a.graphMoved
+		if a.graphBar().has(x, y) {
+			if e.button == 1 && !again {
+				a.toggleGraphPanel()
+			}
+			return
+		}
 		p := a.sidebarAt(y)
 		s := p.scrollList
-		if h := a.history; h != nil && s.pos == &h.row && e.button == 1 && y >= s.top()+s.height {
+		if h := a.commits(); h != nil && s.pos == &h.row && e.button == 1 && y >= s.top()+s.height {
 			afterHit = func() { a.pressHistoryTrack(s, x, y) }
 			return
 		}
@@ -668,7 +677,7 @@ func (a *app) mouse(e event) {
 			afterHit = func() { a.startDrag(s, y, p.scrollMode()) }
 			return
 		}
-		if v := a.inspection(); v != nil && !a.wantsResults() && y >= s.header && y < s.top()+s.height {
+		if v := a.inspection(); v != nil && p.first != graphRows && !a.wantsResults() && y >= s.header && y < s.top()+s.height {
 			a.inspectorPress(e, s, v)
 			return
 		}
@@ -693,7 +702,10 @@ func (a *app) mouse(e event) {
 			}
 			return
 		}
-		if a.history != nil {
+		if a.history != nil || p.first == graphRows {
+			if again && p.first == graphRows {
+				return
+			}
 			if e.button == 1 && a.historyAt(x, y) >= 0 {
 				a.link.history = a.historyTarget(i, x)
 			} else if e.button == 3 && a.historyAt(x, y) >= 0 {

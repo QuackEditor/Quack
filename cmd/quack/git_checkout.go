@@ -86,7 +86,7 @@ func (r checkoutRequest) run(ctx context.Context, root string) error {
 }
 
 func (a *app) chooseHistory(i, ref int, hash bool) {
-	h := a.history
+	h := a.commits()
 	if h == nil || i < 0 || i >= len(h.rows) || h.stale() {
 		return
 	}
@@ -103,7 +103,7 @@ func (a *app) chooseHistory(i, ref int, hash bool) {
 }
 
 func (a *app) checkoutHistory(i, ref int, hash bool) {
-	h := a.history
+	h := a.commits()
 	c := h.rows[i]
 	r := checkoutRequest{head: h.head, branch: h.branch, id: c.id}
 	if !hash && len(c.refs) > 0 {

@@ -63,6 +63,9 @@ func (a *app) openCommands() {
 	if a.remote == nil && a.git.branch != "" {
 		p.all = append(p.all, command{name: "Git: Checkout Branch…", id: checkoutBranch})
 	}
+	if a.graphPanelShown() {
+		p.all = append(p.all, command{name: "Git: Toggle Graph Panel", id: toggleGraph})
+	}
 	if a.prefs.EnableLSP {
 		p.all = append(p.all, command{name: "Disable LSP", id: toggleLSP})
 		label := "Enable Semantic Highlighting"

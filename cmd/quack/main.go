@@ -180,6 +180,7 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 	defer a.blame.stop()
 	defer a.avatars.stop()
 	defer a.closeHistory()
+	defer a.closeGraph()
 	defer a.closeReview()
 	defer a.changes.stop()
 	defer a.minimap.stop()

@@ -49,14 +49,16 @@ func (a *app) pollGitProgress(now time.Time) {
 	if a.gitJob != nil && a.checkout != nil {
 		check(&a.checkoutLabelAt)
 	}
-	if h := a.history; h != nil {
-		if v := h.inspect; v != nil {
-			if v.busy() {
-				check(&v.labelAt)
-			}
-		} else if p := h.pending; p != nil {
+	for _, h := range [...]*gitHistory{a.history, a.graph} {
+		if h == nil {
+			continue
+		}
+		if v := h.inspect; v.busy() {
+			check(&v.labelAt)
+		}
+		if p := h.pending; p != nil {
 			if check(&p.labelAt); p.labelAt.IsZero() {
-				a.showHistory(p)
+				a.showHistory(h, p)
 			}
 		} else if h.loading && (h.graph != nil || len(h.rows) == 0) {
 			check(&h.labelAt)

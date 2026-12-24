@@ -12,10 +12,11 @@ import (
 )
 
 func (a *app) historyAt(x, y int) int {
-	if a.history == nil || a.inspection() != nil || x < 0 || x >= a.Width-splitGrab || a.wantsResults() {
+	h := a.commits()
+	if h == nil || x < 0 || x >= a.Width-splitGrab || a.wantsResults() {
 		return -1
 	}
-	s := a.sidebarList()
+	s := a.commitPane().scrollList
 	if y < max(s.top(), s.origin()) || y >= s.top()+s.height || a.sidebarTrack(s).has(x, y) {
 		return -1
 	}
@@ -26,12 +27,12 @@ func (a *app) historyAt(x, y int) int {
 }
 
 func (a *app) historyKey(e event) {
-	if v := a.inspection(); v != nil {
+	if v := a.inspection(); v != nil && a.focus != "graph" {
 		a.inspectorKey(v, e)
 		return
 	}
-	h := a.history
-	if len(h.rows) == 0 {
+	h := a.commits()
+	if h == nil || len(h.rows) == 0 {
 		return
 	}
 	previous := h.selected
@@ -51,7 +52,7 @@ func (a *app) historyKey(e event) {
 	case "Down":
 		h.selected++
 	case "PageUp", "PageDown":
-		h.selected += e.pageDirection() * a.sidebarList().pageStep()
+		h.selected += e.pageDirection() * a.commitPane().pageStep()
 	case "Home":
 		h.selected = 0
 	case "End":
@@ -76,7 +77,7 @@ func (a *app) historyKey(e event) {
 		a.chooseHistory(h.selected, -1, false)
 	}
 	// The lane scrollbar can appear with the row that needs it.
-	s := a.sidebarList()
+	s := a.commitPane().scrollList
 	if h.rows[h.selected].lanes() > a.historyColumns() && !a.historyLanes(s) {
 		s.height -= historyTrackHeight
 	}
@@ -167,7 +168,7 @@ type historyHit struct {
 }
 
 func (a *app) historyTarget(i, x int) historyHit {
-	c := &a.history.rows[i]
+	c := &a.commits().rows[i]
 	l := a.historyLayout(c)
 	ref := -1
 	for j, label := range l.labels {
@@ -252,7 +253,7 @@ func (p *painter) historyEdge(from, to, top, bottom int, tint ink) {
 }
 
 func (a *app) drawHistoryGraph(i, mid, stride int) {
-	h := a.history
+	h := a.commits()
 	c := &h.rows[i]
 	x := func(lane int) int { return historyGraphX + lane*historyStride - a.shiftX.logical }
 	first := max(0, a.shiftX.logical/historyStride-1)
@@ -306,10 +307,21 @@ func (a *app) drawHistory(s scrollList) {
 		a.drawInspector(v, s)
 		return
 	}
-	h := a.history
+	a.drawCommits(s)
+}
+
+func (a *app) drawCommits(s scrollList) {
+	h, inspected := a.commits(), ""
 	s.bound()
-	a.fill(0, s.header, a.Width-1, s.inset, a.top)
 	right := a.Width - 10
+	if a.listInPanel() {
+		right = a.Width - 30 // The panel's bar has its arrow here.
+		if v := a.inspection(); v != nil {
+			inspected = v.id
+		}
+	} else {
+		a.fill(0, s.header, a.Width-1, s.inset, a.top)
+	}
 	title := "HEAD → " + h.branch
 	if strings.HasPrefix(h.branch, "HEAD ") {
 		title = h.branch
@@ -388,7 +400,7 @@ func (a *app) drawHistory(s scrollList) {
 		bg := a.pane
 		if current {
 			bg = a.active
-		} else if hover == i || (a.focus == "tree" || a.focus == "historyQuery") && h.selected == i {
+		} else if hover == i || (a.focus == a.commitFocus() || a.focus == "historyQuery") && h.selected == i || c.id == inspected {
 			bg = a.hover
 		}
 		if bg != a.pane {
@@ -445,7 +457,7 @@ func (a *app) drawHistory(s scrollList) {
 	}
 	a.shiftY = scrollShift{}
 	a.clip.x, a.clip.w = 0, a.Width-1
-	a.drawScrollbar(s, a.Width, a.drag == "sideScroll" || a.sidebarHover() && track.has(a.mx, a.my))
+	a.drawScrollbar(s, a.Width, a.drag == a.commitPane().scrollMode() || a.sidebarHover() && track.has(a.mx, a.my))
 	a.full()
 	if a.historyLanes(s) {
 		a.drawHistoryTrack(s, columns)

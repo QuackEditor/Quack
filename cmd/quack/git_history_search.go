@@ -81,7 +81,7 @@ func (a *app) updateHistoryQuery() {
 		next = a.searchHistory(graph)
 	}
 	if !next.loading || len(next.rows) > 0 {
-		a.showHistory(next)
+		a.showHistory(h, next)
 	} else if next != h {
 		next.labelAt = time.Now().Add(historyHold)
 		h.pending = next

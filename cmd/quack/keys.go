@@ -37,9 +37,14 @@ func (a *app) unfocused() bool {
 			return h.inspect == nil && h.selected < 0
 		}
 		return a.treeSelect < 0 || a.treeSelect >= len(a.entries)
+	case "graph":
+		h := a.commits()
+		return h == nil || h.selected < 0
 	}
 	return false
 }
+
+func (a *app) sidebarFocused() bool { return a.focus == "tree" || a.focus == "graph" }
 
 // Focus whichever search the sidebar is showing.
 func (a *app) focusSearch() {
@@ -609,11 +614,20 @@ func (a *app) shortcutAction(e event) {
 		}
 		return
 	}
+	if k == "Tab" && !e.alt && a.sidebarFocused() && a.graphPanelOpen() {
+		if a.focus == "tree" {
+			a.focus = "graph"
+		} else {
+			a.focus = "tree"
+		}
+		a.paint = true
+		return
+	}
 	if k == "Tab" && !e.alt && !e.shift && a.unfocused() {
 		a.focusSearch()
 		return
 	}
-	if a.history != nil && a.focus == "tree" {
+	if a.history != nil && a.focus == "tree" || a.focus == "graph" {
 		a.historyKey(e)
 		return
 	}

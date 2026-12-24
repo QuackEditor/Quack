@@ -494,6 +494,14 @@ Click a commit message, hash or branch label to **inspect** the commit. **Enter*
 - Both panes are read-only. The left shows the parent and the right shows the selected commit. The first commit has an empty left pane. For a merge, use **Parent 1** above the message to choose another parent.
 - Press **Esc** or click **‹ Back** to return to the same graph row or search result.
 
+### Keep the graph beside your files
+
+Click the **Git graph** bar at the bottom of the sidebar to open the graph below the file tree. Click the bar again to fold it. It starts folded. Quack remembers your choice for all projects, across branch switches and restarts. You can also run **Git: Toggle Graph Panel** from the command palette.
+
+The panel has the same mouse actions and right-click menu as the full graph. A commit you click opens above it in place of the file tree, and the graph stays visible. Press **Esc** to get the tree back. **Tab** moves between the tree and the graph, and **Esc** returns to the editor. To search history, click the branch name for the full graph.
+
+The bar and panel are hidden in Git Changes, search results, a file's list of commits and SSH projects.
+
 ### Author avatars
 
 **Settings → Git avatars** controls the graph, search results, file history, commit details and blame. Hover over an author to see the name and email recorded in Git.

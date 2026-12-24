@@ -14,13 +14,13 @@ const (
 // Grow the graph's share of the row a pixel at a time. Rounding the label
 // position to whole lanes would shrink the badge each time a new lane fits.
 func (a *app) historyGraphWidth() int {
-	return clamp((a.Width-150)*historyStride/26, historyStride, max(1, a.history.columns)*historyStride)
+	return clamp((a.Width-150)*historyStride/26, historyStride, max(1, a.commits().columns)*historyStride)
 }
 
 func (a *app) historyColumns() int { return a.historyGraphWidth() / historyStride }
 
 func (a *app) historyScroll() scrollList {
-	h := a.history
+	h := a.commits()
 	return scrollList{pos: &h.col, stride: historyStride, count: h.columns,
 		height: a.historyColumns() * historyStride, motion: &a.horizontal}
 }
@@ -29,19 +29,19 @@ func (a *app) historyScroll() scrollList {
 // view has a path past its edge. Test the full height, including what the
 // bar covers, so showing the bar can't hide its own reason.
 func (a *app) historyLanes(s scrollList) bool {
-	columns := a.historyScroll()
+	h, columns := a.commits(), a.historyScroll()
 	if columns.limit() == 0 {
 		return false
 	}
-	if a.history.col > 0 || a.drag == "historyScroll" {
+	if h.col > 0 || a.drag == "historyScroll" {
 		return true
 	}
 	edge := a.historyColumns()
 	// s.height may already exclude the track during drawing and hit testing.
 	bottom := a.contentBottom() - a.searchFooterHeight()
-	last := min(len(a.history.rows)-1, s.index(bottom-1))
+	last := min(len(h.rows)-1, s.index(bottom-1))
 	for i := s.index(s.top()); i <= last; i++ {
-		if a.history.rows[i].lanes() > edge {
+		if h.rows[i].lanes() > edge {
 			return true
 		}
 	}
@@ -84,7 +84,7 @@ func (a *app) pressHistoryTrack(rows scrollList, x, y int) {
 	if !track.has(x, y) {
 		return
 	}
-	a.focus, a.drag, a.grab = "tree", "historyScroll", x-thumb.x
+	a.focus, a.drag, a.grab = a.commitFocus(), "historyScroll", x-thumb.x
 	if !thumb.has(x, y) {
 		a.grab = thumb.w / 2
 		a.dragHistoryTrack(x)
@@ -92,14 +92,14 @@ func (a *app) pressHistoryTrack(rows scrollList, x, y int) {
 }
 
 func (a *app) dragHistoryTrack(x int) {
-	if a.history == nil {
+	if a.commits() == nil {
 		return
 	}
 	s := a.historyScroll()
 	if s.limit() == 0 {
 		return
 	}
-	track, thumb := a.historyTrack(a.sidebarList(), s)
+	track, thumb := a.historyTrack(a.commitPane().scrollList, s)
 	if x-a.grab != thumb.x {
 		travel := track.w - thumb.w
 		at := clamp(x-a.grab-track.x, 0, travel)
@@ -124,7 +124,7 @@ func (a *app) drawHistoryTrack(rows, s scrollList) {
 	if a.Width >= 260 {
 		label = "Graph lanes " + label
 	}
-	if a.history.next != nil {
+	if a.commits().next != nil {
 		label += "+" // Further pages can introduce more lanes.
 	}
 	a.clip = box{track.x + track.w + 4, track.y, a.Width - track.x - track.w - 9, track.h}

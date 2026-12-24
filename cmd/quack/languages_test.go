@@ -278,6 +278,28 @@ func TestPlainTextHighlighting(t *testing.T) {
 	}
 }
 
+func TestGoModuleFiles(t *testing.T) {
+	p := &themes[0]
+	checkTokens(t, "sub/go.mod", `module example.com/func/type
+go 1.24
+require (
+	github.com/go/tool/v2 v2.0.1-rc.1 // indirect
+)
+replace a.b/c => ../range
+retract [v1.0.0, v1.1.0]`, map[string]ink{
+		"module": p.purple, "example.com/func/type": p.fg, "1.24": p.gold, "require": p.purple,
+		"github.com/go/tool/v2": p.fg, "v2.0.1-rc.1": p.gold, "// indirect": p.muted,
+		"replace": p.purple, "=>": p.teal, "../range": p.fg, "retract": p.purple, "v1.0.0": p.gold, "v1.1.0": p.gold})
+	checkTokens(t, "go.work", "use ./cmd", map[string]ink{"use": p.purple, "./cmd": p.fg})
+	const sum = "github.com/go/type v1.2.3/go.mod h1:ab//func+12="
+	checkTokens(t, "go.sum", sum, map[string]ink{sum: p.fg})
+	for name, label := range map[string]string{"go.mod": "Go module", "go.work": "Go workspace", "go.sum": "Go checksums"} {
+		if got := fileType(name); got != label {
+			t.Errorf("%s has label %q, want %q", name, got, label)
+		}
+	}
+}
+
 func TestLiteralQuotesInProse(t *testing.T) {
 	for _, path := range []string{"README.md", "notes.markdown", "article.mdx", "notes.txt", "log.unknown", "README"} {
 		t.Run(path, func(t *testing.T) {

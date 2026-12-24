@@ -62,6 +62,7 @@ const (
 	dockerCode
 	makeCode
 	glslCode
+	modCode
 )
 
 type comments struct{ line, open, close string }
@@ -252,13 +253,15 @@ var languages = [...]language{
 	glslCode: {name: "GLSL", ext: "glsl vert frag geom comp tesc tese", comments: slash, flags: directive,
 		keywords: cKeywords + "uniform attribute varying in out inout layout precision highp mediump lowp discard smooth flat buffer shared",
 		types:    cTypes + "vec2 vec3 vec4 ivec2 ivec3 ivec4 mat2 mat3 mat4 sampler2D samplerCube", literals: booleanValues},
+	modCode: {name: "Go module", ext: "mod", comments: comments{line: "//"},
+		keywords: "module go toolchain godebug require exclude replace retract tool ignore use"},
 }
 
 // Resolve extensions once. Avoid building keyword maps for unused languages.
 var extensions, fences = func() (map[string]syntaxKind, map[string]syntaxKind) {
 	exts := make(map[string]syntaxKind)
 	tags := map[string]syntaxKind{
-		"golang": goCode, "py3": pythonCode, "python3": pythonCode, "micropython": pythonCode,
+		"golang": goCode, "go.mod": modCode, "go.work": modCode, "py3": pythonCode, "python3": pythonCode, "micropython": pythonCode,
 		"csharp": csharpCode, "csharp-script": csharpCode, "fsharp": fsharpCode, "objc": objcCode,
 		"objectivec": objcCode, "cplusplus": cppCode, "shellscript": shellCode, "pwsh": powershellCode,
 		"vbnet": vbCode, "visualbasic": vbCode, "postgresql": sqlCode, "mysql": sqlCode, "sqlite": sqlCode,
@@ -276,8 +279,13 @@ var extensions, fences = func() (map[string]syntaxKind, map[string]syntaxKind) {
 
 func languageByName(name string) (syntaxKind, string) {
 	switch filepath.Base(name) {
-	case "go.mod", "go.sum", "go.work":
-		return goCode, "Go"
+	case "go.mod":
+		return modCode, "Go module"
+	case "go.work":
+		return modCode, "Go workspace"
+	case "go.sum":
+		// Checksums have no comments, and their base64 may contain //.
+		return plainCode, "Go checksums"
 	case "Makefile", "GNUmakefile", "makefile":
 		return makeCode, "Makefile"
 	case "Dockerfile", "Containerfile":

@@ -235,6 +235,9 @@ func (s *lexState) next(p *palette, b []byte, kind syntaxKind, first bool) (int,
 	if space(c) {
 		return skipSpace(b), p.dim
 	}
+	if kind == modCode {
+		return l.modToken(p, b, first)
+	}
 	want := s.want
 	s.want = 0
 	if ident(c) {
@@ -460,6 +463,33 @@ func (s *lexState) next(p *palette, b []byte, kind syntaxKind, first bool) (int,
 		return 1, p.teal
 	}
 	return 1, p.dim
+}
+
+// Module paths are single tokens, even when they contain Go keywords, dots
+// or digits. Directives are recognized only at the start of a line.
+func (l *language) modToken(p *palette, b []byte, first bool) (int, ink) {
+	if bytes.HasPrefix(b, []byte("//")) {
+		return len(b), p.muted
+	}
+	if strings.IndexByte("()[],", b[0]) >= 0 {
+		return 1, p.dim
+	}
+	n := 1
+	for n < len(b) && !space(b[n]) && strings.IndexByte("()[],", b[n]) < 0 && !bytes.HasPrefix(b[n:], []byte("//")) {
+		n++
+	}
+	word := b[:n]
+	switch {
+	case first && l.classify(word) == wordKeyword:
+		return n, p.purple
+	case string(word) == "=>":
+		return n, p.teal
+	case word[0] == '"' || word[0] == '`':
+		return n, p.green
+	case bytes.IndexByte(word, '/') < 0 && (digit(word[0]) || n > 1 && word[0] == 'v' && digit(word[1])):
+		return n, p.gold
+	}
+	return n, p.fg
 }
 
 func (s *lexState) quoted(b []byte, l *language) int {

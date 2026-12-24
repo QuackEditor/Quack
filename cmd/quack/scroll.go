@@ -250,7 +250,7 @@ func (a *app) commitRows(h *gitHistory, s scrollList) scrollList {
 	s.stride, s.inset = a.commitStride(), gitHeaderHeight+a.syncHeight()
 	s.height -= s.inset
 	if a.historyLanes(s) {
-		s.height -= historyTrackHeight
+		s.height -= a.graphPx(historyTrackHeight)
 	}
 	return s
 }

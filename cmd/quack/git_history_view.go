@@ -78,13 +78,32 @@ func (a *app) historyKey(e event) {
 	}
 	// The lane scrollbar can appear with the row that needs it.
 	s := a.commitPane().scrollList
-	if h.rows[h.selected].lanes() > a.historyColumns() && !a.historyLanes(s) {
-		s.height -= historyTrackHeight
+	track := a.graphPx(historyTrackHeight)
+	if s.height >= s.stride+track && h.rows[h.selected].lanes() > a.historyColumns() && !a.historyLanes(s) {
+		s.height -= track
 	}
 	a.revealRow(s, h.selected, 0)
 	if x := a.historyScroll(); x.limit() > 0 {
 		a.revealRow(x, h.rows[h.selected].lane, 0)
 	}
+}
+
+// The graph's text is 12 px at the default interface size and grows with it.
+// Scale the space around it to match. Smaller sizes keep it readable.
+func (a *app) graphPx(n int) int {
+	size := max(16, a.prefs.InterfaceSize)
+	return (n*size + 8) / 16
+}
+
+func (a *app) graphFont() *face {
+	if a.graphText.Face != nil {
+		return &a.graphText
+	}
+	return &a.small
+}
+
+func (a *app) graphNote(x, baseline int, s string, c ink) int {
+	return a.label(a.graphFont(), x, baseline, s, c)
 }
 
 type historyLabel struct {
@@ -94,12 +113,12 @@ type historyLabel struct {
 
 const historyBadgePad = 4
 
-func (a *app) historyBadge(x, mid, width int, bg, tint ink, highlighted bool) {
+func (a *app) historyBadge(x, mid, width, height int, bg, tint ink, highlighted bool) {
 	fill := bg.mix(tint, 35)
 	if highlighted {
 		fill = bg.mix(tint, 65)
 	}
-	a.rounded(box{x, mid - 9, width, 18}, 4, fill)
+	a.rounded(box{x, mid - height/2, width, height}, 4, fill)
 }
 
 func (h *gitHistory) currentBranch(ref historyRef) bool {
@@ -108,6 +127,7 @@ func (h *gitHistory) currentBranch(ref historyRef) bool {
 
 type historyLayout struct {
 	avatar, hash, subject int
+	hideHash              bool // larger text in a narrow sidebar
 	labels                [2]historyLabel
 	more                  historyLabel
 }
@@ -115,7 +135,8 @@ type historyLayout struct {
 // Share label geometry between painting and hit testing. Overflow goes
 // through the same branch picker as the rest of a shared commit row.
 func (a *app) historyLayout(c *historyCommit) historyLayout {
-	l := historyLayout{hash: historyGraphX + a.historyGraphWidth()}
+	font := a.graphFont()
+	l := historyLayout{hash: a.graphPx(historyGraphX) + a.historyGraphWidth()}
 	if a.prefs.GitAvatars != avatarOff {
 		l.avatar = 7
 		if a.Width >= 215 {
@@ -123,12 +144,15 @@ func (a *app) historyLayout(c *historyCommit) historyLayout {
 			l.hash += avatarSize + 5
 		}
 	}
-	x := l.hash + 61
+	x := l.hash + a.graphPx(61)
 	end := a.Width - scrollW - 3
+	if a.graphPx(16) > 16 && end-x < a.graphPx(60) {
+		x, l.hideHash = l.hash, true // The branch and message say more.
+	}
 	n := len(c.refs)
 	more := func(count int) historyLabel {
 		text := "+" + strconv.Itoa(count)
-		return historyLabel{x, a.width(&a.small, text) + 6, text}
+		return historyLabel{x, a.width(font, text) + 6, text}
 	}
 	for i, ref := range c.refs {
 		space := end - x
@@ -147,8 +171,11 @@ func (a *app) historyLayout(c *historyCommit) historyLayout {
 			// row with an avatar never takes space back from the badge.
 			available = space - min(30, 4+max(0, space-96)/2)
 		}
-		name := a.fitName(&a.small, ref.name, available-2*historyBadgePad)
-		w := a.width(&a.small, name) + 2*historyBadgePad
+		name := a.fitName(font, ref.name, available-2*historyBadgePad)
+		if name == "" {
+			break
+		}
+		w := a.width(font, name) + 2*historyBadgePad
 		l.labels[i] = historyLabel{x, w, name}
 		x += w + 4
 		n--
@@ -176,7 +203,7 @@ func (a *app) historyTarget(i, x int) historyHit {
 			ref = j
 		}
 	}
-	return historyHit{c, ref, x >= l.hash-2 && x < l.hash+58, l.more.w > 0 && x >= l.more.x && x < l.subject}
+	return historyHit{c, ref, !l.hideHash && x >= l.hash-2 && x < l.hash+a.graphPx(58), l.more.w > 0 && x >= l.more.x && x < l.subject}
 }
 
 func (a *app) laneColor(i int) ink {
@@ -255,7 +282,8 @@ func (p *painter) historyEdge(from, to, top, bottom int, tint ink) {
 func (a *app) drawHistoryGraph(i, mid, stride int) {
 	h := a.commits()
 	c := &h.rows[i]
-	x := func(lane int) int { return historyGraphX + lane*historyStride - a.shiftX.logical }
+	left := a.graphPx(historyGraphX)
+	x := func(lane int) int { return left + lane*historyStride - a.shiftX.logical }
 	first := max(0, a.shiftX.logical/historyStride-1)
 	last := first + a.historyColumns() + 3
 	top, bottom := a.drawY(mid), a.drawY(mid+stride)
@@ -324,6 +352,7 @@ func (a *app) drawHistory(s scrollList) {
 func (a *app) drawCommits(s scrollList) {
 	h, inspected := a.commits(), ""
 	s.bound()
+	text, graphX := a.graphFont(), a.graphPx(historyGraphX)
 	right := a.Width - 10
 	if a.listInPanel() {
 		right = a.graphSearchButton().x - 4
@@ -404,7 +433,7 @@ func (a *app) drawCommits(s scrollList) {
 		} else if h.err != nil {
 			label = "History unavailable"
 		}
-		a.note(10, s.top()+20, label, a.dim)
+		a.graphNote(10, s.top()+a.graphPx(20), label, a.dim)
 	}
 	now := time.Now().Unix()
 	a.shiftY = s.shift(a.scale)
@@ -434,37 +463,41 @@ func (a *app) drawCommits(s scrollList) {
 		}
 		mid := y + s.stride/2
 		l := a.historyLayout(c)
-		if l.avatar == 0 || l.avatar >= historyGraphX {
+		if l.avatar == 0 || l.avatar >= graphX {
 			age := historyAge(now - c.when)
-			a.note(max(5, historyGraphX-10-a.width(&a.small, age)), mid+4, age, a.dim)
+			a.graphNote(max(5, graphX-10-a.width(text, age)), mid+a.graphPx(4), age, a.dim)
 		}
 		if l.avatar != 0 {
 			a.drawAvatar(l.avatar, mid, s.stride, c.author, c.email, c.id)
 		}
 		tint := a.laneColor(c.lane)
 		x := l.hash
-		if n := h.matchedHash(c.id); n > 0 {
-			x = a.note(x, mid+4, c.id[:n], a.searchHit)
-			a.note(x, mid+4, c.id[n:7], tint)
+		if l.hideHash {
+			// The hover card has it.
+		} else if n := h.matchedHash(c.id); n > 0 {
+			x = a.graphNote(x, mid+a.graphPx(4), c.id[:n], a.searchHit)
+			a.graphNote(x, mid+a.graphPx(4), c.id[n:7], tint)
 		} else {
-			a.note(x, mid+4, c.id[:7], tint)
+			a.graphNote(x, mid+a.graphPx(4), c.id[:7], tint)
 		}
 		for j, b := range l.labels {
 			if b.w == 0 {
 				break
 			}
 			over := i == hover && a.mx >= b.x && a.mx < b.x+b.w
-			a.historyBadge(b.x, mid, b.w, bg, tint, h.currentBranch(c.refs[j]) || over)
-			a.note(b.x+historyBadgePad, mid+4, b.text, tint)
+			a.historyBadge(b.x, mid, b.w, a.graphPx(18), bg, tint, h.currentBranch(c.refs[j]) || over)
+			a.graphNote(b.x+historyBadgePad, mid+a.graphPx(4), b.text, tint)
 		}
 		if l.more.w > 0 {
-			a.note(l.more.x, mid+4, l.more.text, a.dim)
+			a.graphNote(l.more.x, mid+a.graphPx(4), l.more.text, a.dim)
 		}
-		font := &a.small
-		if current {
+		font := text
+		if current && font == &a.small {
 			font = &a.caption
+		} else if current {
+			font = &a.graphStrong
 		}
-		a.historySubject(font, l.subject, mid+4, c.subject, h.match)
+		a.historySubject(font, l.subject, mid+a.graphPx(4), c.subject, h.match)
 	}
 	// Edges span two row backgrounds. Include the preceding center even
 	// when it is offscreen so the curve enters cleanly at the clip edge.
@@ -472,7 +505,7 @@ func (a *app) drawCommits(s scrollList) {
 	if h.graph == nil {
 		columns.bound()
 		a.shiftX = columns.shift(a.scale)
-		a.clip.x, a.clip.w = historyGraphX-7, columns.height+3
+		a.clip.x, a.clip.w = graphX-7, columns.height+3
 		for i := max(0, first-1); i < last; i++ {
 			a.drawHistoryGraph(i, s.origin()+i*s.stride+s.stride/2, s.stride)
 		}

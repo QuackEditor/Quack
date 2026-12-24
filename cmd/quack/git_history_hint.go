@@ -184,7 +184,7 @@ func (a *app) drawHintBadge(cells []hoverCell, x, mid int) {
 		bg = a.active
 	}
 	highlight := h.overRef == ref || h.history.currentBranch(h.history.rows[h.index].refs[ref])
-	a.historyBadge(x, mid, width, bg, cells[0].color, highlight)
+	a.historyBadge(x, mid, width, 18, bg, cells[0].color, highlight)
 }
 
 func (a *app) drawCommitHint(h *commitHint) {

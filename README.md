@@ -99,9 +99,9 @@ Choose **Extract All** on the [**Windows** ZIP](docs/install.md#windows), keep t
 
 ## ⚡ Fast little feet
 
-We gave a development build **262,144 edits at once**, on a Linux RAM disk. It made them all and saved the file in **97 ms**. [How we tested](docs/performance.md)
+Across 14 Linux benchmarks, a development build was **3× as fast as Sublime Text** and **14× as fast as Zed and VSCodium** on average. It went from launch to a saved first edit in **106 ms**. We also gave it **262,144 edits at once** on a RAM disk, and it made them all and saved the file in **104 ms**. [How we tested](docs/performance.md)
 
-[![Edit and save times for Quack, Sublime Text, Zed and VSCodium on a Linux RAM disk and SSD](docs/quack-benchmark.png)](docs/quack-benchmark.png)
+[![Startup, edit and save times for Quack, Sublime Text, Zed and VSCodium on a Linux RAM disk and SSD](docs/quack-benchmark.png)](docs/quack-benchmark.png)
 
 ## 🛠️ Build it, fix it, feed it
 

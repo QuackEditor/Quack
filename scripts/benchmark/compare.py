@@ -41,7 +41,7 @@ SPLIT = {'quack': ('ctrl+a', 'ctrl+shift+l'), 'subl': ('ctrl+a', 'ctrl+shift+l',
          'codium': ('ctrl+a', 'alt+shift+i'), 'zed': ('ctrl+a', 'alt+shift+i')}
 
 
-def launch(editor, home, path):
+def spawn(editor, home, path):
     log = open(home / 'log', 'wb')
     env = os.environ.copy()
     for key in ['HOME', 'XDG_CONFIG_HOME', 'XDG_STATE_HOME', 'XDG_CACHE_HOME', 'XDG_DATA_HOME']:
@@ -52,12 +52,16 @@ def launch(editor, home, path):
         (cfg / 'settings.json').write_text(json.dumps(ZED))
         # Zed ships this action without a default Linux shortcut.
         (cfg / 'keymap.json').write_text(json.dumps([{'context': 'Editor', 'bindings': {'alt-shift-i': 'editor::SplitSelectionIntoLines'}}]))
-    p = sp.Popen({
+    return sp.Popen({
         'quack': [str(quack), '-trace'],
         'subl': ['subl', '--detached', '-n'],
         'codium': [CODIUM_BIN, '--user-data-dir', str(home / 'profile'), '--extensions-dir', str(home / 'extensions'), '--new-window'],
         'zed': [ZED_BIN],
     }[editor] + [str(path)], stdout=log, stderr=sp.STDOUT, env=env, start_new_session=True)
+
+
+def launch(editor, home, path):
+    p = spawn(editor, home, path)
     for _ in range(500):
         if p.poll() is not None:
             raise Exception((p.returncode, (home / 'log').read_text()[-500:]))
@@ -104,6 +108,10 @@ def swaps():
     return int(v['pswpin']), int(v['pswpout'])
 
 
+# One-based lines, evenly spaced through the 1,048,576 lines of a 128 MiB file.
+SPREAD = [(1 << 20) * k // 10 + 1 for k in range(10)]
+
+
 def timer(file, keysToSend, timeout=18):
     lib = ctypes.CDLL(None)
     fd = lib.inotify_init()
@@ -111,7 +119,7 @@ def timer(file, keysToSend, timeout=18):
         os.close(fd)
         raise OSError('inotify watch failed')
     start = time.perf_counter()
-    keys(*keysToSend)
+    keysToSend() if callable(keysToSend) else keys(*keysToSend)
     try:
         while time.perf_counter() - start < timeout:
             if not select.select([fd], [], [], 0.3)[0]:
@@ -128,7 +136,16 @@ def timer(file, keysToSend, timeout=18):
 
 
 def prepare(case, path):
-    if case.startswith('m') and case[1:].isdigit():
+    if case == 'spread':
+        n = (128 << 20) // 128
+        line = b'a' * 127 + b'\n'
+        parts, last = [], 0
+        for at in SPREAD:
+            parts += [line * (at - 1 - last), b'x']
+            last = at - 1
+        src, result = line * n, b''.join(parts + [line * (n - last)])
+        seq = 'spread'
+    elif case.startswith('m') and case[1:].isdigit():
         n = int(case[1:])
         line = b'abc ' + b't' * 26 + b'!'
         src = (line + b'\n') * n
@@ -182,7 +199,7 @@ def case_run(editor, case, extra=''):
         old = file.stat()
         p, w = launch(editor, h, file)
         try:
-            time.sleep(4 if case in ('single', 'dense', 'line') else 2.4)
+            time.sleep(4 if case in ('single', 'dense', 'line', 'spread') else 2.4)
             if not wait_ready(case):
                 shot(tag + '-unready')
                 print(json.dumps(dict(editor=editor, case=case, storage=storage, ready=False, alive=p.poll() is None)), flush=True)
@@ -196,8 +213,22 @@ def case_run(editor, case, extra=''):
                 print('unexpected title', x('getwindowname', w))
             if seq is None:
                 seq = SPLIT[editor] + ('x', 'ctrl+s')
-            before = swaps()
-            ms = timer(file, seq, timeout=45)
+            typist = Typist() if seq == 'spread' else None
+            before, began = swaps(), time.perf_counter()
+            ms = timer(file, typist.spread if typist else seq, timeout=45)
+            if typist:
+                typist.close()
+            flushed = None
+            if editor == 'quack' and ms is not None:
+                # On ext4 Quack keeps the original beside a large save until the new file is flushed.
+                while any(file.parent.glob('.quack-*')) and time.perf_counter() - began < 60:
+                    time.sleep(0.005)
+                flushed = round((time.perf_counter() - began) * 1000, 1)
+            elif editor == 'zed' and ms is not None:
+                # Zed leaves flushing to the kernel, so force it to see when the save is on disk.
+                with file.open('rb') as f:
+                    os.fsync(f.fileno())
+                flushed = round((time.perf_counter() - began) * 1000, 1)
             after = swaps()
             time.sleep(0.12)
             data = hashlib.sha256()
@@ -211,6 +242,8 @@ def case_run(editor, case, extra=''):
                 newline = body[-1:] == b'\n' and hashlib.sha256(body[:-1]).hexdigest() == digest
                 del body
             result = dict(editor=editor, case=case, storage=storage, ms=ms, ok=data.hexdigest() == digest or newline, final_newline=newline, swap_in=after[0] - before[0], swap_out=after[1] - before[1], load=os.getloadavg()[0], size=file.stat().st_size, expected=size, alive=p.poll() is None)
+            if flushed is not None:
+                result['flushed_ms'] = flushed
             if case in ('hard', 'meta'):
                 st = file.stat()
                 result.update(inode=old.st_ino == st.st_ino, mode=st.st_mode == old.st_mode, owner=(st.st_uid, st.st_gid) == (old.st_uid, old.st_gid), xattr='user.quack_test' in os.listxattr(file) and os.getxattr(file, 'user.quack_test') == b'preserved')
@@ -227,6 +260,143 @@ def case_run(editor, case, extra=''):
             return result['ok'] and result['alive'] and (ms is not None)
         finally:
             stop(p, w)
+
+
+class Typist:
+    """Type through XTest without the cost of starting xdotool for each key."""
+    def __init__(self):
+        self.x, self.t = ctypes.CDLL('libX11.so.6'), ctypes.CDLL('libXtst.so.6')
+        self.x.XOpenDisplay.restype = ctypes.c_void_p
+        self.x.XDefaultRootWindow.restype = ctypes.c_ulong
+        self.x.XStringToKeysym.restype = ctypes.c_ulong
+        # Windows can vanish between listing and use while an editor starts.
+        self.ignore = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p)(lambda d, e: 0)
+        self.x.XSetErrorHandler(self.ignore)
+        self.d = ctypes.c_void_p(self.x.XOpenDisplay(None))
+        self.root = ctypes.c_ulong(self.x.XDefaultRootWindow(self.d))
+        self.code = {k: self.x.XKeysymToKeycode(self.d, ctypes.c_ulong(self.x.XStringToKeysym(k))) for k in (b'x', b's', b'g', b'Return', b'Control_L', *(b'%d' % n for n in range(10)))}
+
+    def window(self):
+        """Return the topmost visible window that is large enough to be an editor."""
+        r, parent, kids, n = ctypes.c_ulong(), ctypes.c_ulong(), ctypes.POINTER(ctypes.c_ulong)(), ctypes.c_uint()
+        self.x.XQueryTree(self.d, self.root, ctypes.byref(r), ctypes.byref(parent), ctypes.byref(kids), ctypes.byref(n))
+        found = None
+        for w in reversed(kids[:n.value]):
+            a = (ctypes.c_int * 64)()  # XWindowAttributes: width is int 2, map_state is int 23 on 64-bit
+            if self.x.XGetWindowAttributes(self.d, ctypes.c_ulong(w), a) and a[2] > 650 and a[23] == 2:
+                found = w
+                break
+        if kids:
+            self.x.XFree(kids)
+        return found
+
+    def focus(self, w):
+        self.x.XSetInputFocus(self.d, ctypes.c_ulong(w), 1, ctypes.c_ulong(0))
+
+    def edit_and_save(self):
+        self.press(b'x')
+        self.press(b's', ctrl=True)
+
+    def press(self, key, ctrl=False):
+        for k, down in ([(b'Control_L', 1)] if ctrl else []) + [(key, 1), (key, 0)] + ([(b'Control_L', 0)] if ctrl else []):
+            self.t.XTestFakeKeyEvent(self.d, self.code[k], down, ctypes.c_ulong(0))
+        self.x.XFlush(self.d)
+
+    def spread(self):
+        """Jump to each line, insert a character, then save."""
+        for at in SPREAD:
+            self.press(b'g', ctrl=True)
+            for digit in str(at):
+                self.press(digit.encode())
+            self.press(b'Return')
+            self.press(b'x')
+        self.press(b's', ctrl=True)
+
+    def close(self):
+        self.x.XCloseDisplay(self.d)
+
+
+def settle(file, quiet=3, timeout=60):
+    """Wait until the file has stopped changing for a few seconds."""
+    last, since, end = None, time.monotonic(), time.monotonic() + timeout
+    while time.monotonic() < end:
+        try:
+            st = file.stat()
+            now = (st.st_ino, st.st_size, st.st_mtime_ns)
+        except FileNotFoundError:
+            now = None
+        if now is None or now != last:
+            last, since = now, time.monotonic()
+        elif time.monotonic() - since > quiet:
+            return
+        time.sleep(0.1)
+
+
+def startup_run(editor, case, timeout=45):
+    """Time a warm launch until the first typed character is saved in the file."""
+    line = b'abc ' + b't' * 26 + b'!\n' if case == 'startup' else b'a' * 127 + b'\n'
+    src = line * (240 if case == 'startup' else (128 << 20) // 128)
+    with tempfile.TemporaryDirectory(dir=fixtures) as tmp:
+        h = Path(tmp)
+        (h / 'fixture').mkdir()
+        file = h / 'fixture' / 'test.txt'
+        file.write_bytes(src)
+        # The first launch creates the profile and fills the disk cache.
+        p, w = launch(editor, h, file)
+        try:
+            time.sleep(4)
+            ready = wait_ready('single')
+        finally:
+            stop(p, w)
+        if not ready or file.stat().st_size != len(src):
+            print(json.dumps(dict(editor=editor, case=case, storage=storage, ready=False)), flush=True)
+            return
+        time.sleep(1)
+        lib = ctypes.CDLL(None)
+        fd = lib.inotify_init()
+        if lib.inotify_add_watch(fd, os.fsencode(file.parent), 0x08 | 0x80) < 0:
+            raise OSError('inotify watch failed')
+        typist, w, shown, ms, presses, due = Typist(), None, None, None, 0, 0
+        before = swaps()
+        start = time.perf_counter()
+        p = spawn(editor, h, file)
+        try:
+            while ms is None and time.perf_counter() - start < timeout and p.poll() is None:
+                if (top := typist.window()) and top != w:
+                    w = top
+                    typist.focus(w)
+                    shown = shown or round((time.perf_counter() - start) * 1000, 1)
+                now = time.perf_counter()
+                if w and now >= due:
+                    typist.edit_and_save()
+                    presses += 1
+                    # Back off so that a slow start does not queue hundreds of saves.
+                    due = now + max(0.02, (now - start) * 0.05)
+                if select.select([fd], [], [], 0.01)[0]:
+                    os.read(fd, 65536)
+                    now = time.perf_counter()
+                    try:
+                        with file.open('rb') as f:
+                            if f.read(1) == b'x':
+                                ms = round((now - start) * 1000, 1)
+                    except FileNotFoundError:
+                        pass
+            after = swaps()
+            settle(file)  # Queued saves are still running.
+            data = file.read_bytes()
+            typed = len(data) - len(data.lstrip(b'x'))
+            ok = 0 < typed <= presses and data[typed:] == src
+            result = dict(editor=editor, case=case, storage=storage, ms=ms, window_ms=shown, ok=ok, typed=typed, sent=presses,
+                          swap_in=after[0] - before[0], swap_out=after[1] - before[1], load=os.getloadavg()[0],
+                          size=len(data), expected=len(src) + typed, alive=p.poll() is None)
+            print(json.dumps(result), flush=True)
+            if not ok:
+                shot(editor + '-' + case + '-end')
+            return ok and result['alive'] and ms is not None
+        finally:
+            os.close(fd)
+            typist.close()
+            stop(p, str(w))
 
 
 def selected():
@@ -283,8 +453,8 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('quack', type=Path, help='Quack executable')
     parser.add_argument('--rounds', type=int, default=3)
-    parser.add_argument('--cases', nargs='+', default=['single', 'dense', 'm65536', 'm262144', 'line'],
-                        choices=['single', 'dense', 'm5', 'm65536', 'm262144', 'line', 'hard', 'meta', 'bom', 'mixed', 'languages', 'conflict'])
+    parser.add_argument('--cases', nargs='+', default=['single', 'spread', 'dense', 'm65536', 'm262144', 'line'],
+                        choices=['single', 'dense', 'm5', 'm65536', 'm262144', 'line', 'hard', 'meta', 'bom', 'mixed', 'languages', 'conflict', 'startup', 'startup128', 'spread'])
     parser.add_argument('--editors', nargs='+', default=['quack', 'subl', 'zed', 'codium'])
     parser.add_argument('--dir', type=Path, default=Path('/dev/shm'), help='where the edited files live')
     parser.add_argument('--storage', default='tmpfs', choices=['tmpfs', 'SSD'], help='label for --dir in the results')
@@ -331,7 +501,7 @@ if __name__ == '__main__':
                         continue
                     if (editor, case) in failed:
                         continue
-                    if not case_run(editor, case):
+                    if not (startup_run if case.startswith('startup') else case_run)(editor, case):
                         passed = False
                         failed.add((editor, case))
         sys.exit(0 if passed else 1)

@@ -15,6 +15,7 @@ From the repository root:
 
 ```sh
 make
+python3 scripts/benchmark/compare.py ./quack --rounds 5 --cases startup startup128 > startup.jsonl
 python3 scripts/benchmark/compare.py ./quack > ram.jsonl
 python3 scripts/benchmark/compare.py ./quack --dir /path/on/ssd --storage SSD > ssd.jsonl
 python3 scripts/benchmark/compare.py ./quack --rounds 1 --cases hard meta bom mixed
@@ -25,16 +26,18 @@ Run timing trials one at a time on a quiet machine. A case that an editor fails 
 
 `swap_in` and `swap_out` count memory pages swapped during a trial, and `load` is the one-minute load average. Rerun trials with heavy swapping when memory allows.
 
+`startup` and `startup128` launch each editor once to prepare its profile, then time a second launch. `spread` makes 10 edits through a 128 MiB file. `flushed_ms` is when a save by Quack or Zed was on disk. The script flushes Zed's files itself.
+
 ## Draw the image
 
-Put the new trials in `results.jsonl` and update `checks.json`. The renderer expects three completed trials per editor, case and storage. Editor versions and notes are written in `render.cjs`.
+Put the new trials in `results.jsonl` and update `checks.json`. The renderer expects three completed trials per editor, case and storage, and five for the startup cases. The large numbers are geometric means of all completed cases. Editor versions and notes are written in `render.cjs`.
 
 Install [sharp](https://sharp.pixelplumbing.com/) where Node can find it, plus the Inter and JetBrains Mono fonts. Pass the Quack version to print:
 
 ```sh
-node scripts/benchmark/render.cjs 6ad6135
+node scripts/benchmark/render.cjs 6109fea
 ```
 
 ## About the published results
 
-Trials marked `superseded` are not in the image. The first VSCodium single-line trials swapped heavily, so we repeated them. The first two Zed single-line trials ran before the script accepted the final newline that Zed adds on save.
+Trials marked `superseded` are not in the image. The first 128 MiB startup trials queued a save every 20 ms, which made Zed swap and Sublime Text fall behind, so we spaced out the saves and repeated them. In one later Zed trial, two of those repeated saves overlapped and Zed asked whether to overwrite the file, so we replaced it.

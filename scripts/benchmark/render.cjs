@@ -2,10 +2,10 @@ const fs=require("fs"),sharp=require("sharp"),path=require('path'),assert=requir
 // Run node render.cjs <quack version>. Needs sharp, Inter and JetBrains Mono.
 const root=__dirname,repo=path.join(root,'../..')
 function read(n){return fs.readFileSync(path.join(root,n),"utf8").trim()}
-const ids=["single","dense","m65536","m262144","line"]
-const sizes=[134217729,134217729,2162688,8650752,33554433]
+const ids=["single","spread","dense","m65536","m262144","line"]
+const sizes=[134217729,134217738,134217729,2162688,8650752,33554433]
 const E=[['subl','Sublime Text','ST'],['zed','Zed','Z'],['codium','VSCodium','VC']]
-const labels=[["128 MiB","128-byte lines"],["128 MiB dense","8-byte lines"],["65,536 edits","2 MiB file"],["262,144 edits","8 MiB file"],["32 MiB","Single line"]]
+const labels=[["128 MiB","One edit, 128-byte lines"],["128 MiB, 10 edits","Spread through the file"],["128 MiB dense","One edit, 8-byte lines"],["65,536 edits","2 MiB file"],["262,144 edits","8 MiB file"],["32 MiB","Single line"]]
 const rows=n=>read(n).split(/\r?\n/).map(x=>JSON.parse(x))
 const trials=rows('results.jsonl').filter(t=>!t.superseded)
 const median=l=>{l=[...l].sort((a,b)=>a-b);return l[(l.length-1)/2]}
@@ -19,15 +19,34 @@ const cell=(disk,id,editor)=>{
 }
 const tests=['tmpfs','SSD'].map(disk=>labels.map((label,i)=>{
  const q=cell(disk,i,'quack').ms
- return {label,q,o:E.map(([e])=>{const c=cell(disk,i,e);return c.ms?{ms:c.ms,x:c.ms/q}:c})}
+ const flushed=['quack','zed'].map(e=>disk=='SSD'?median(trials.filter(t=>t.storage==disk&&t.case==ids[i]&&t.editor==e).map(t=>{assert(t.flushed_ms>=t.ms);return t.flushed_ms})):0)
+ // On the SSD, compare the times at which the save was on disk.
+ return {label,q,flushed,o:E.map(([e])=>{const c=cell(disk,i,e);return c.ms?{ms:c.ms,x:disk=='SSD'?(e=='zed'?flushed[1]:c.ms)/flushed[0]:c.ms/q}:c})}
 }))
+const startup=[['startup','Small file','8 KB of text'],['startup128','128 MiB file','128-byte lines']].map(([id,...label])=>{
+ const time=editor=>{
+  const list=trials.filter(t=>t.case==id&&t.editor==editor)
+  assert.equal(list.length,5)
+  for(const t of list)assert(t.ok&&t.alive&&t.ms&&t.size==t.expected)
+  return median(list.map(t=>t.ms))
+ }
+ const q=time('quack')
+ return {label,q,o:E.map(([e])=>({ms:time(e),x:time(e)/q}))}
+})
 const why=(t,short)=>t.changed==10000?(short?'10,000-cursor cap':'hit its default 10,000-cursor cap'):t.ready===false?(short?'Not ready':'never became ready to edit'):t.ms==null?(short?'Over 45 s':'did not finish saving within 45 s'):(short?'Wrong bytes':'saved the wrong bytes')
-const [ram,ssd]=tests,fmt=x=>x.toLocaleString('en-US',{maximumFractionDigits:1,minimumFractionDigits:1})+' ms',ratio=x=>x.toFixed(2)+'×'
-console.table([...ram,...ssd].map(({label,q,o})=>[label[0],fmt(q),...o.flatMap(c=>c.ms?[fmt(c.ms),ratio(c.x)]:[why(c.fail,1),''])]))
+const [ram,ssd]=tests,fmt=x=>x.toLocaleString('en-US',{maximumFractionDigits:1,minimumFractionDigits:1})+' ms',whole=x=>Math.round(x).toLocaleString('en-US')+' ms',ratio=x=>x.toFixed(2)+'×'
+console.table([...startup,...ram,...ssd].map(({label,q,o})=>[label[0],fmt(q),...o.flatMap(c=>c.ms?[fmt(c.ms),ratio(c.x)]:[why(c.fail,1),''])]))
+// Geometric mean of every completed benchmark.
+const overall=E.map((_,j)=>{
+ const xs=[...startup,...ram,...ssd].map(t=>t.o[j].x).filter(Boolean)
+ return {x:Math.exp(xs.reduce((a,x)=>a+Math.log(x),0)/xs.length),n:xs.length}
+})
+const total=startup.length+ram.length+ssd.length
+console.log('Overall',overall,'of',total)
 const QV=process.argv[2]
 assert(QV,'Pass the Quack version to print')
 let els=[]
-const W=1560,H=2370,M=68,R=W-M
+const W=1560,SH=330,H=2370+36+SH+150+55,M=68,R=W-M
 let bg='#10141d',fg='#f7f8fb',light='#d1d9e7',sub='#a5b3c9',grid='#304053',gold='#ffd356',blue='#6bd9f4',purple='#c0a3ff',pink='#ff9cc8',green='#62e0b0',red='#ff9387'
 const font='Inter',display='Inter Display',mono='JetBrains Mono'
 function out(s){els.push(s)}
@@ -58,26 +77,48 @@ for(let i=0;i<13;i++){
 }
 out('<g transform="translate('+(M-2)+' 38) scale(.076) translate(0 -16)">'+wordmark+'</g>')
 over(R,85,"LINUX   /   EDITOR STRESS TEST",light,'end',23)
-text(M,208,'Edit + save speed',73,fg,790,'start',display,-2)
-text(M,266,'One edit in a 128 MiB file on a RAM disk',29,light,500,'start',display,-.2)
-text(M,306,'128 bytes per line    •    '+fmt(ram[0].q)+' in Quack',24,light,500,'start',display)
+text(M,208,'Overall speedup',73,fg,790,'start',display,-2)
+text(M,266,'Average of '+total+' benchmarks: startup, RAM and SSD',27,light,500,'start',display,-.2)
+text(M,306,'Geometric mean of completed tests  •  SSD times include the flush',19.5,light,500,'start',display)
 line(690,149,690,299,'#425168',1.8)
 E.forEach(([,name],i)=>{const x=[832,1100,1366][i]
- text(x,226,ratio(ram[0].o[i].x),72,cols[i],780,'middle',display,-2.4)
+ text(x,226,ratio(overall[i].x),72,cols[i],780,'middle',display,-2.4)
  text(x,266,'as fast as',23,light,500,'middle',display,-.2)
  text(x,298,name,27,fg,600,'middle',display,-.3)
+ if(overall[i].n<total)text(x,326,overall[i].n+' of '+total+' completed',19,sub,500,'middle',display)
 })
 line(0,342,W,342,'#3b495d',1.6)
-heading(414,'01','RAM disk','Median of 3 runs per completed test')
+// Startup sits between the header and the sections below, which shift down by SH.
+rect(0,342,W,SH,'url(#water)')
+heading(414,'01','Startup → edit','Median of 5 warm starts   •   RAM disk')
+over(M,473,'WORKLOAD')
+over(530,473,'QUACK',gold,'end')
+const tx=[562,872,1182]
+E.forEach(([,name],j)=>label(tx[j]+22,473,name,cols[j],26))
+rule(494)
+startup.forEach(({label:[t1],q,o},i)=>{
+ const y=537+i*55
+ text(M,y,t1,29,fg,600,'start',display,-.1)
+ text(530,y,fmt(q),25,gold,630,'end',mono,-.95)
+ o.forEach((c,j)=>{
+  text(tx[j]+185,y,fmt(c.ms),24,light,530,'end',mono,-.95)
+  text(tx[j]+298,y,ratio(c.x),29,c.x<1?sub:cols[j],700,'end',display,-.4)
+ })
+ if(!i)rule(y+17)
+})
+for(const x of tx)line(x,450,x,611,'#364357',1.6)
+text(M,648,'From launching the app with a file to the first typed character being saved. × is the other editor’s time ÷ Quack’s time.',24,sub,470,'start',display)
+out('<g transform="translate(0 '+SH+')">')
+heading(414,'02','RAM disk','Median of 3 runs per completed test')
 text(M,460,'Quack speedup',27,light,600,'start',display)
 text(M+211,460,'=',26,sub,500)
 text(M+245,460,'other editor’s time ÷ Quack’s time',27,light,450,'start',display)
 E.forEach(([,name],i)=>label([866,1140,1280][i],460,(i?'':'vs ')+name,cols[i],26))
 const FOOT='Each tick doubles the speedup. Zed’s split-into-lines action has no default Linux shortcut, so we bound one.'
-const base=530,pitch=87,X=r=>base+pitch*Math.log2(r)
+const base=530,pitch=85,X=r=>base+pitch*Math.log2(r)
 over(M,524,'WORKLOAD')
 over(488,524,'QUACK',gold,'end')
-const top=546,rowH=150,bottom=top+rowH*5
+const top=546,rowH=150,bottom=top+rowH*6
 for(let pow=0;pow<=8;pow++){
  const x=X(2**pow)
  text(x,524,2**pow+'×',22,pow?sub:gold,600,'middle',mono)
@@ -106,33 +147,38 @@ ram.forEach(({label:[t1,t2],q,o},i)=>{
    text(tx,b+11,ratio(c.x),32,col,720,'start',display,-.55)
    text(tx+(c.x>=100?134:c.x>=10?116:100),b+9,fmt(c.ms),24,light,530,'start',display,-.2)
  })
- if(i<4) rule(top+rowH*(i+1))
+ if(i<5) rule(top+rowH*(i+1))
 })
 rule(bottom)
 text(M,bottom+40,FOOT,24,sub,470,'start',display)
-const dy=1372-1192
+const dy=1372-1192+150
 out('<g transform="translate(0 '+dy+')">')
-rect(0,1192,W,500,'url(#water)')
-heading(1259,'02','SSD','Median of 3 runs per completed test   •   Disk times vary')
+rect(0,1192,W,591,'url(#water)')
+heading(1259,'03','SSD','Median of 3 runs per completed test   •   Disk times vary')
 over(M,1318,'WORKLOAD')
-over(530,1318,'QUACK',gold,'end')
-const sx=[562,872,1182]
-E.forEach(([,name],j)=>label(sx[j]+22,1318,name,cols[j],26))
+over(438,1318,'QUACK',gold,'end')
+over(582,1318,'FLUSHED',sub,'end')
+const sx=[594,846,1240],tw=[160,138,160],rx=[244,386,246]
+E.forEach(([,name],j)=>label(sx[j]+16,1318,name,cols[j],26))
+over(sx[1]+280,1318,'FLUSHED',sub,'end')
 rule(1339)
-ssd.forEach(({label:[t1],q,o},i)=>{
+ssd.forEach(({label:[t1],q,flushed,o},i)=>{
  let y=1382+i*55
- text(M,y,i==4?'32 MiB single line':t1,29,fg,600,'start',display,-.1)
- text(530,y,fmt(q),25,gold,630,'end',mono,-.95)
+ text(M,y,i==5?'32 MiB single line':t1,29,fg,600,'start',display,-.1)
+ text(438,y,whole(q),23,gold,630,'end',mono,-.95)
+ text(582,y,whole(flushed[0]),22,sub,530,'end',mono,-.95)
  o.forEach((c,j)=>{
-  if(c.ms){text(sx[j]+185,y,fmt(c.ms),24,light,530,'end',mono,-.95);text(sx[j]+298,y,ratio(c.x),29,c.x<1?sub:cols[j],700,'end',display,-.4)}
-  else text(sx[j]+155,y-1,why(c.fail,1),23,sub,480,'middle',display)
+  if(c.ms){text(sx[j]+tw[j],y,whole(c.ms),22,light,530,'end',mono,-.95);text(sx[j]+rx[j],y,ratio(c.x),27,c.x<1?sub:cols[j],700,'end',display,-.4)}
+  else text(sx[j]+130,y-1,why(c.fail,1),23,sub,480,'middle',display)
  })
- if(i<4) rule(y+17)
+ text(sx[1]+280,y,whole(flushed[1]),22,sub,530,'end',mono,-.95)
+ if(i<5) rule(y+17)
 })
-for(const x of sx)line(x,1295,x,1611,'#364357',1.6)
-text(M,1658,'Below 1× the other editor was faster. Zed didn’t flush saves to disk. The other three did, which takes longer.',24,sub,470,'start',display)
-out('<g transform="translate(0 44)">')
-heading(1710,'03','File and display checks','No editor crashes observed')
+for(const x of sx)line(x,1295,x,1666,'#364357',1.6)
+text(M,1713,'Ratios compare when the save was on disk. Sublime Text and VSCodium flush before their time stops, so they need no extra column.',24,sub,470,'start',display)
+text(M,1747,'Quack puts large files in place, then flushes them. Zed doesn’t flush, so we did it right after each of its saves.',24,sub,470,'start',display)
+out('<g transform="translate(0 135)">')
+heading(1710,'04','File and display checks','No editor crashes observed')
 const checks=JSON.parse(read('checks.json'))
 for(let part=0;part<2;part++){
  const x=M+part*745
@@ -145,16 +191,16 @@ for(let part=0;part<2;part++){
   vals.forEach((v,j)=>icon(x+430+j*72,y-6,v))
  }
 }
-rect(0,1970,W,H-dy-44-1970,'#1b2432')
+rect(0,1970,W,H-dy-135-SH-1970,'#1b2432')
 text(M,2018,'Q  Quack '+QV,24,gold,650,'start',display)
 text(330,2018,'ST  Sublime Text 4215',24,blue,650,'start',display)
 text(610,2018,'Z  Zed 1.33.0',24,pink,650,'start',display)
 text(800,2018,'VC  VSCodium 1.143.17232',24,purple,650,'start',display)
 text(R,2018,'Core i7-6500U / Linux / Xvfb',23,light,530,'end',display)
-text(M,2064,'Fresh profiles and generated files. Timing ran from the first keystroke to file close or rename, excluding file opening.',24,light,450,'start',display)
+text(M,2064,'Fresh profiles and generated files. Edit times run from the first keystroke to file close or rename, excluding file opening.',24,light,450,'start',display)
 text(M,2104,'Only byte-verified saves count toward speedups. Trials alternated between editors.',24,light,450,'start',display)
 text(R,2104,'github.com/QuackEditor/Quack',24,gold,630,'end',display)
-out('</g></g>')
+out('</g></g></g>')
 const svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'"><title>Quack, Sublime Text, Zed and VSCodium on Linux</title>'+els.join('\n')+'</svg>'
 ;(async()=>{
  const png=await sharp(Buffer.from(svg),{density:144}).png().toBuffer()

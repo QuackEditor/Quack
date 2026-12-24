@@ -176,9 +176,9 @@ func (a *app) drawWelcome() {
 	a.logo(duck, x, y)
 	button := func(id int, b box, icon symbol, label string) {
 		over := hit == id
-		base, fg := a.buttonBase(over), a.fg
+		base, fg, face := a.buttonBase(over), a.fg, a.buttonFace
 		if id == welcomeFolder {
-			base, fg = a.blue, a.bg
+			base, fg, face = a.blue, a.bg, a.accentFace
 			if over {
 				base = base.mix(a.fg, 42)
 			}
@@ -186,7 +186,7 @@ func (a *app) drawWelcome() {
 		if w.selected == id {
 			a.focusRing(b, 9)
 		}
-		a.buttonFace(b, 9, base, over && w.pressed == id)
+		face(b, 9, base, over && w.pressed == id)
 		a.iconLabel(b, icon, label, fg)
 	}
 	button(welcomeFolder, l.button, iconFolder, "Open folder")

@@ -395,14 +395,14 @@ func (a *app) dialogButton(id dialogPart, b box, label string) {
 	disabled := a.disabledPart(id)
 	over := !disabled && b.has(a.mx, a.my)
 	bg, fg := a.buttonBase(over), a.fg
-	font := &a.ui
+	font, face := &a.ui, a.buttonFace
 	switch id {
 	case caseOption, wordOption:
 		if id == caseOption && !a.options.IgnoreCase || id == wordOption && a.options.WholeWord {
-			bg, fg = a.blue, a.bg
+			bg, fg, face = a.blue, a.bg, a.accentFace
 		}
 	case closeSave, jumpLine, replaceOne, connectRemote:
-		bg, fg = a.blue, a.bg
+		bg, fg, face = a.blue, a.bg, a.accentFace
 		if !disabled && a.width(&a.strong, label) <= b.w-10 {
 			font = &a.strong
 		}
@@ -430,7 +430,7 @@ func (a *app) dialogButton(id dialogPart, b box, label string) {
 		a.rounded(b.inset(1), 5, a.pane)
 		fg = a.muted
 	} else {
-		a.buttonFace(b, 6, bg, over && a.dialogPressed == id)
+		face(b, 6, bg, over && a.dialogPressed == id)
 	}
 	a.label(font, b.x+(b.w-a.width(font, label))/2, b.y+b.h/2+5, label, fg)
 }

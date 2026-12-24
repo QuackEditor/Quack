@@ -158,6 +158,8 @@ func (a *app) drawCommit() {
 	if bg == a.pane {
 		a.rounded(button, 6, a.border)
 		a.rounded(button.inset(1), 5, bg)
+	} else if icon == iconCheck {
+		a.accentFace(button, 6, bg, false)
 	} else {
 		a.rounded(button, 6, bg)
 	}

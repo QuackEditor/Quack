@@ -182,6 +182,27 @@ func (p *painter) buttonFace(b box, r int, base ink, pressed bool) {
 	p.light(b.inset(1), r-1, ink(0xffffff).opacity(62))
 }
 
+// Primary controls look like glossy keys: a dark lower lip, a lit upper edge
+// and a sheen over the top half. Pressing one drops it onto its shadow.
+func (p *painter) accentFace(b box, r int, base ink, pressed bool) {
+	if pressed {
+		p.buttonFace(b, r, base.mix(0, 22), true)
+		return
+	}
+	shadow := b
+	shadow.y += 2
+	p.rounded(shadow, r, ink(0).opacity(80))
+	p.rounded(b, r, base.mix(0, 115))
+	face := b.inset(1)
+	p.rounded(face, r-1, base.mix(0, 48))
+	face.h -= 2
+	p.rounded(face, r-1, base)
+	p.light(face, r-1, ink(0xffffff).opacity(135))
+	sheen := face.inset(1)
+	sheen.h /= 2
+	p.rounded(sheen, r-2, ink(0xffffff).opacity(38))
+}
+
 func (p *painter) iconLabel(b box, icon symbol, label string, fg ink) {
 	x := b.x + b.w/2 - (p.width(&p.ui, label)+28)/2
 	y := b.y + b.h/2

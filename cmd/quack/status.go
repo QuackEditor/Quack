@@ -447,7 +447,7 @@ func (a *app) drawIndentMenu() {
 			if over {
 				bg = bg.mix(a.fg, 42)
 			}
-			a.buttonFace(b, 6, bg, pressed)
+			a.accentFace(b, 6, bg, pressed)
 			fg = a.bg
 		} else {
 			a.buttonFace(b, 6, a.buttonBase(over), pressed)

@@ -131,10 +131,11 @@ func (a *app) settingsView() {
 		id := firstKeyboard + setting(i)
 		b := box{x + w - 3*bw - 2*gap + i*(bw+gap), y + 235, bw, 38}
 		bg, fg := a.buttonBase(a.control(id, b)), a.fg
+		face := a.buttonFace
 		if name == a.prefs.KeyboardMode {
-			bg, fg = a.blue, a.bg
+			bg, fg, face = a.blue, a.bg, a.accentFace
 		}
-		a.buttonFace(b, 7, bg, s.pressed == id)
+		face(b, 7, bg, s.pressed == id)
 		a.iconLabel(b, keyboardModeIcons[name], name, fg)
 	}
 	y += 58
@@ -218,10 +219,11 @@ func (a *app) settingsView() {
 		b := box{x + w - 3*avatarW - 2*gap + i*(avatarW+gap), buttonY, avatarW, 38}
 		id := firstAvatar + setting(i)
 		bg, fg := a.buttonBase(a.control(id, b)), a.fg
+		face := a.buttonFace
 		if mode == a.prefs.GitAvatars {
-			bg, fg = a.blue, a.bg
+			bg, fg, face = a.blue, a.bg, a.accentFace
 		}
-		a.buttonFace(b, 7, bg, s.pressed == id)
+		face(b, 7, bg, s.pressed == id)
 		label := a.fitName(&a.ui, mode, b.w-8)
 		a.text(b.x+(b.w-a.width(&a.ui, label))/2, b.y+24, label, fg)
 	}
@@ -276,7 +278,7 @@ func (a *app) scrollSlider(b box, id setting, label, hint string) {
 	if active || s.pressed == id {
 		a.rounded(box{x - 12, y - 12, 24, 24}, 12, c.opacity(75))
 	}
-	a.buttonFace(box{x - 9, y - 9, 18, 18}, 9, c, s.pressed == id)
+	a.accentFace(box{x - 9, y - 9, 18, 18}, 9, c, s.pressed == id)
 	a.stepper(steps, id+1, "", strconv.FormatFloat(value, 'f', 2, 64), value > control.low, value < control.high)
 }
 
@@ -316,7 +318,7 @@ func (a *app) themeTile(i int, b box) {
 	a.fill(b.x+n, b.y+66, b.w-2*n, 8, t.pane)
 	a.fill(b.x+n, b.y+66, b.w-2*n, 1, t.border)
 	if selected {
-		a.buttonFace(box{b.x + b.w - 29, b.y + 73, 21, 21}, 10, t.blue, false)
+		a.accentFace(box{b.x + b.w - 29, b.y + 73, 21, 21}, 10, t.blue, false)
 		a.icon(iconCheck, b.x+b.w-19, b.y+83, t.bg)
 	}
 	if b.w < 132 {

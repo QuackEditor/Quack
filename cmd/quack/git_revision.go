@@ -183,7 +183,7 @@ func revisionDocument(data []byte) (*document, error) {
 	s := inserted(data)
 	s.skip = skip
 	t := leaf(region(s, 0, len(data)))
-	d := &document{readOnly: true, src: s, root: t, saved: t, pending: -1, carets: []cursor{point(0)}, eol: "\n"}
+	d := &document{readOnly: true, src: s, root: t, saved: t, pending: -1, carets: []cursor{point(0)}, eol: "\n", bom: skip != 0, savedBOM: skip != 0}
 	if t.lines() > 1 && t.at(t.start(1)-2) == '\r' {
 		d.eol = "\r\n"
 	}

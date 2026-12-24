@@ -199,7 +199,7 @@ func (batch *saveBatch) reconcile(a *app) {
 		}
 		t.setFileError(nil)
 		d := t.doc
-		d.disk = item.snapshot.disk
+		d.disk, d.savedBOM = item.snapshot.disk, item.snapshot.bom
 		if d.version == item.snapshot.version {
 			d.saved = d.root
 			if a.lsp != nil && a.lsp.diagnostics.doc == d {
@@ -215,7 +215,7 @@ func (batch *saveBatch) reconcile(a *app) {
 		if next, ok := batch.pending[t]; ok {
 			// Rebase only against our own successful write. The next worker
 			// must still reject any intervening external change.
-			next.snapshot.disk, next.snapshot.saved = d.disk, d.saved
+			next.snapshot.disk, next.snapshot.saved, next.snapshot.savedBOM = d.disk, d.saved, d.savedBOM
 			batch.pending[t] = next
 		} else {
 			batch.count++

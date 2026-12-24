@@ -8,13 +8,13 @@ import (
 const statusHeight = 28
 
 type statusBar struct {
-	branch, git, path, cursor, indent, wrap, language, keyboard box
-	copied                                                      bool
-	menu, focus                                                 int
-	pressed                                                     menuPress
-	root                                                        *tree
-	bom                                                         bool
-	info, encoding                                              string
+	branch, git, path, cursor, indent, format, wrap, language, keyboard box
+	copied                                                              bool
+	menu, focus                                                         int
+	pressed                                                             menuPress
+	root                                                                *tree
+	bom                                                                 bool
+	info, encoding                                                      string
 }
 
 func (a *app) contentBottom() int {
@@ -154,7 +154,7 @@ func (a *app) hoverStatusButton(b box) bool {
 
 func (a *app) drawStatus() {
 	s, d := &a.status, a.doc()
-	s.git, s.branch, s.wrap, s.language = box{}, box{}, box{}, box{}
+	s.git, s.branch, s.wrap, s.language, s.format = box{}, box{}, box{}, box{}, box{}
 	if d == nil && a.git.branch == "" && a.review == nil {
 		*s = statusBar{}
 		return
@@ -224,11 +224,16 @@ func (a *app) drawStatus() {
 	// Give the path any room saved by compact controls. Otherwise the
 	// branch shrinks each time another field fits as the window grows.
 	saved := 0
-	field := func(text string) {
+	field := func(text string, button *box) {
 		w := measure(text) + 16
 		if right-w >= reserve {
 			right -= w
-			a.note(right+8, mid+4, text, a.dim)
+			fg := a.dim
+			if button != nil {
+				*button = box{right, top, w, statusHeight}
+				fg = a.drawStatusButton(*button, false)
+			}
+			a.note(right+8, mid+4, text, fg)
 		} else {
 			saved += w
 		}
@@ -251,11 +256,15 @@ func (a *app) drawStatus() {
 		a.note(right+10, mid+4, text, a.blue)
 	} else {
 		if d.eol == "\r\n" {
-			field("CRLF")
+			field("CRLF", nil)
 		} else {
-			field("LF")
+			field("LF", nil)
 		}
-		field(s.encoding)
+		if d.readOnly {
+			field(s.encoding, nil)
+		} else {
+			field(s.encoding, &s.format)
+		}
 		label := d.indent.kind() + " " + strconv.Itoa(d.indent.size())
 		compact := right-width-indentW < minLeft
 		if compact {
@@ -371,6 +380,7 @@ const (
 	statusKeyboard = indentLast + 6
 	statusWrap     = indentLast + 7
 	statusLanguage = indentLast + 8
+	statusFormat   = indentLast + 9
 )
 
 type statusMenuLayout struct {
@@ -563,6 +573,8 @@ func (a *app) statusMouse(e event, wasY int) bool {
 			id = statusCursor
 		case s.indent.has(x, y):
 			id = statusIndent
+		case s.format.has(x, y):
+			id = statusFormat
 		case s.path.has(x, y):
 			id = statusPath
 		}
@@ -585,13 +597,15 @@ func (a *app) statusMouse(e event, wasY int) bool {
 		switch id {
 		case statusWrap:
 			a.setWrap(a.wrapPath(), false)
-		case statusGit, statusBranch, statusKeyboard:
+		case statusGit, statusBranch, statusKeyboard, statusFormat:
 			if a.findOpen() {
 				a.dialogAction(dismissPanel)
 			}
 			switch id {
 			case statusKeyboard:
 				a.runCommand(command{id: pickKeyboardMode})
+			case statusFormat:
+				a.runCommand(command{id: pickEncoding})
 			case statusBranch:
 				a.toggleHistory()
 			case statusGit:

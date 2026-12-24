@@ -659,7 +659,7 @@ func (f *sshFile) save(d *document) error {
 		return err
 	}
 	d.disk = f.project.file(d.path, v)
-	d.saved = d.root
+	d.saved, d.savedBOM = d.root, d.bom
 	d.lastType = time.Time{}
 	return nil
 }

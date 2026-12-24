@@ -186,7 +186,7 @@ func (d *document) save() error {
 	if err != nil {
 		return err
 	}
-	d.saved = d.root
+	d.saved, d.savedBOM = d.root, d.bom
 	d.lastType = time.Time{}
 	return nil
 }
@@ -231,6 +231,7 @@ type tab struct {
 	RawName          []byte `json:",omitempty"` // when JSON cannot hold the name
 	Preview          bool   `json:",omitempty"`
 	BOM              bool   `json:",omitempty"`
+	NewBOM           *bool  `json:",omitempty"` // unsaved encoding choice
 	Binary           bool   `json:",omitempty"`
 	ASCII            bool   `json:",omitempty"`
 	Row, Col         position
@@ -270,8 +271,12 @@ func (t *tab) dirty() bool {
 	if t.doc != nil {
 		return t.doc.dirty()
 	}
-	return len(t.Edits)+len(t.Conflicts) > 0
+	return t.drafted()
 }
+
+// Report whether the captured session state holds unsaved work.
+func (t *tab) drafted() bool { return len(t.Edits)+len(t.Conflicts) > 0 || t.NewBOM != nil }
+
 func (t *tab) capture() {
 	d := t.doc
 	if d == nil {
@@ -285,7 +290,12 @@ func (t *tab) capture() {
 	t.logged = d.root
 	t.Conflicts = d.conflict
 	t.Row = d.row
-	t.BOM = d.hasBOM()
+	t.BOM = d.savedBOM
+	t.NewBOM = nil
+	if d.bom != d.savedBOM {
+		bom := d.bom
+		t.NewBOM = &bom
+	}
 	t.Binary, t.ASCII = d.binary(), d.asciiColumn
 	if d.binary() {
 		// Store the viewport in 16-byte rows independently of window width.
@@ -334,7 +344,7 @@ func (t *tab) loadFrom(root string, remote *sshProject) error {
 	if e != nil {
 		return e
 	}
-	if d.binary() != t.Binary && (len(t.Edits) != 0 || len(t.Conflicts) != 0) {
+	if d.binary() != t.Binary && t.drafted() {
 		// Never replay (or discard) a text draft over a binary replacement.
 		d.close()
 		t.problem = "File type changed · draft kept"
@@ -350,6 +360,9 @@ func (t *tab) loadFrom(root string, remote *sshProject) error {
 		skip = len(utf8BOM)
 	}
 	d.recoverFrom(t.Edits, same, d.root.fileTree(skip != 0), skip)
+	if t.NewBOM != nil && !d.binary() {
+		d.bom = *t.NewBOM
+	}
 	if len(t.Edits) > 0 && !d.binary() {
 		d.indent = d.detectIndent()
 	}
@@ -488,7 +501,7 @@ func (s *session) startCheckpoint() {
 		if !utf8.ValidString(t.Name) {
 			t.RawName = []byte(t.Name)
 		}
-		if len(t.Edits)+len(t.Conflicts) > 0 {
+		if t.drafted() {
 			draftRoot = s.root
 		}
 	}

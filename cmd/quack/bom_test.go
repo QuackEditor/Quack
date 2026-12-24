@@ -154,3 +154,86 @@ func TestBOMGitDraft(t *testing.T) {
 		t.Fatal("revision lost encoding")
 	}
 }
+
+func TestChangeEncoding(t *testing.T) {
+	const body = "l_english:\n key:0 \"Zoë\"\n"
+	a := previewApp(t)
+	path := filepath.Join(a.root, "text.yml")
+	must(t, os.WriteFile(path, []byte(body), 0600))
+	a.open("text.yml")
+	pick := func(query string) {
+		t.Helper()
+		choose(t, a, "change file encoding", pickEncoding)
+		a.typed(query)
+		press(a, "Return", 0)
+	}
+	save := func(want string) {
+		t.Helper()
+		if !a.saveFiles(false) || !a.finishSave(true) {
+			t.Fatal("not saved")
+		}
+		b, err := os.ReadFile(path)
+		must(t, err)
+		if string(b) != want || a.current().dirty() {
+			t.Fatalf("saved %q, dirty %v", b, a.current().dirty())
+		}
+	}
+	pick("UTF-8 with BOM")
+	if !a.current().dirty() || contents(a.doc().root) != body {
+		t.Fatal("expected an unsaved encoding change with the same text")
+	}
+	save(utf8BOM + body)
+	a.typed("# ")
+	save(utf8BOM + "# " + body)
+	pick("UTF-8")
+	save("# " + body)
+	a.doc().history(false)
+	save(body)
+}
+
+func TestEncodingDraft(t *testing.T) {
+	for _, bom := range []bool{false, true} {
+		body := "a: 1\n"
+		disk := body
+		if bom {
+			disk = utf8BOM + body
+		}
+		path := fixture(t, "x.yml", disk)
+		f := tab{Name: "x.yml"}
+		must(t, f.load(filepath.Dir(path)))
+		f.doc.bom = !bom
+		f.capture()
+		f.doc.close()
+		f.doc = nil
+		if !f.dirty() {
+			t.Fatal("unloaded draft looks saved")
+		}
+		must(t, f.load(filepath.Dir(path)))
+		if d := f.doc; d.bom == bom || !d.dirty() || contents(d.root) != body {
+			t.Fatal("lost the encoding choice")
+		}
+		must(t, f.doc.save())
+		f.capture()
+		if f.dirty() || f.NewBOM != nil || f.BOM == bom {
+			t.Fatal("encoding still unsaved")
+		}
+		f.doc.close()
+	}
+}
+
+func TestStatusEncodingButton(t *testing.T) {
+	a := keyApp(t, regularMode, "hello")
+	a.w, a.h = 1000, 400
+	prepareStatusPainter(a)
+	a.drawStatus()
+	b := a.status.format
+	if b.w == 0 {
+		t.Fatal("no encoding button")
+	}
+	for _, kind := range []int{evDown, evUp} {
+		a.statusMouse(event{kind: kind, button: 1, x: b.x + b.w/2, y: b.y + b.h/2}, 0)
+	}
+	if a.picker == nil || a.picker.hint != "File encoding" {
+		t.Fatal("encoding picker did not open")
+	}
+}

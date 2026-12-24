@@ -41,6 +41,8 @@ type document struct {
 	src         *source
 	disk        os.FileInfo
 	root, saved *tree
+	bom         bool // write a UTF-8 signature on the next save
+	savedBOM    bool // the file on disk starts with one
 	syntax      *syntaxCache
 	language    detectedLanguage
 	mapEdits    *mapEdits
@@ -59,7 +61,12 @@ type document struct {
 	pending     int
 }
 
-func (d *document) hasBOM() bool { return d.src != nil && d.src.skip != 0 }
+// The source keeps skipping the signature it was opened with, whatever
+// the next save writes.
+func (d *document) hasBOM() bool { return d.bom }
+
+// Report whether the draft would write different bytes than the last save.
+func (d *document) modified() bool { return d.root != d.saved || d.bom != d.savedBOM }
 
 // Only whole-file operations include the signature. Selection, search and
 // language-server offsets all start at the first editable byte.
@@ -70,12 +77,12 @@ func (t *tree) fileTree(bom bool) *tree {
 	return join(leaf(region(inserted([]byte(utf8BOM)), 0, len(utf8BOM))), t)
 }
 
-func (d *document) fileBytes(t *tree) []byte {
-	data := t.fileTree(d.hasBOM())
+func fileBytes(t *tree, bom bool) []byte {
+	data := t.fileTree(bom)
 	return data.read(0, data.len())
 }
 
-func (d *document) dirty() bool  { return d.root != d.saved || len(d.conflict) > 0 }
+func (d *document) dirty() bool  { return d.modified() || len(d.conflict) > 0 }
 func (d *document) binary() bool { return d != nil && d.hexCols != 0 }
 func (d *document) close() {
 	if d.src != nil && d.src.file != nil {
@@ -103,6 +110,7 @@ func loadNamedDocument(path, name string, forceBinary bool) (*document, error) {
 	}
 	t := leaf(region(s, 0, s.size))
 	d.root, d.saved, d.eol = t, t, "\n"
+	d.bom, d.savedBOM = s.skip != 0, s.skip != 0
 	if t.lines() > 1 && t.at(t.start(1)-2) == '\r' {
 		d.eol = "\r\n"
 	}

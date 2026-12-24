@@ -122,6 +122,7 @@ const (
 	switchProject
 	openNewWindow
 	checkoutBranch
+	pickEncoding
 )
 
 type modifiers uint8
@@ -232,6 +233,7 @@ var commands = []command{
 	{"Select to Next Subword", "Right", ctrl | alt | shift, subSelectRight},
 	{"Convert Indentation to Tabs", "", 0, toTabs},
 	{"Convert Indentation to Spaces", "", 0, toSpaces},
+	{"Change File Encoding", "", 0, pickEncoding},
 	{"Recent Commands", "", 0, recentCommands},
 	{"Switch to Last Used Tab", "Q", alt, toggleLastTab},
 	{"Pin or Unpin Tab", "", 0, pinTab},
@@ -396,6 +398,8 @@ func (a *app) runCommand(c command) {
 		})
 		a.picker.choiceIcons = keyboardModeIcons
 		a.picker.selected = max(0, slices.Index(keyboardModes[:], a.prefs.KeyboardMode))
+	case pickEncoding:
+		a.pickEncoding()
 	case toggleLineBlame, toggleFileBlame:
 		p := a.prefs
 		if c.id == toggleLineBlame {

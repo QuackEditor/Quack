@@ -120,7 +120,7 @@ func (a *app) diffKey() diffKey {
 	}
 	name := a.activeName()
 	m := a.git.mark(name)
-	if m.kind == gitIgnored || m.kind == gitClean && d.root == d.saved {
+	if m.kind == gitIgnored || m.kind == gitClean && !d.modified() {
 		return diffKey{}
 	}
 	key := diffKey{name: name, snapshot: d.root, bom: d.hasBOM()}
@@ -133,7 +133,7 @@ func (a *app) diffKey() diffKey {
 		if key.base == "" {
 			key.base = ":./" + filepath.ToSlash(name)
 		}
-		key.draft = d.root != d.saved
+		key.draft = d.modified()
 		if key.draft && d.root.len() > maxDiffBytes {
 			return diffKey{}
 		}
@@ -143,7 +143,7 @@ func (a *app) diffKey() diffKey {
 	if m.kind == gitAdded || m.kind == gitUntracked {
 		return key
 	}
-	key.draft = d.root != d.saved
+	key.draft = d.modified()
 	if key.draft && d.root.len() > maxDiffBytes {
 		return diffKey{}
 	}

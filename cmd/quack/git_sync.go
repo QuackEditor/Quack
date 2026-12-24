@@ -466,6 +466,21 @@ func (a *app) syncBar(x, y int, click bool) bool {
 		face := box{b.x + 2, b.y + 1, b.w - 4, b.h - 2}
 		a.toolButton(face, label, menu, a.sidebarHover() && b.has(a.mx, a.my))
 	}
+	arrow := func(b box, icon symbol, label string, fn func()) {
+		button(b, "", false, fn)
+		if click {
+			return
+		}
+		// Center the icon and label together. Drop the icon first.
+		const gap = 14
+		width := a.width(&a.small, label)
+		x, mid := b.x+(b.w-width)/2, b.y+b.h/2
+		if width+gap+8 <= b.w {
+			x += gap / 2
+			a.icon(icon, x-gap/2-2, mid, a.fg)
+		}
+		a.note(x, mid+4, label, a.fg)
+	}
 	if !click {
 		a.fill(0, top, a.Width-1, h, a.top)
 		a.fill(0, top+h-1, a.Width-1, 1, a.border)
@@ -520,25 +535,14 @@ func (a *app) syncBar(x, y int, click bool) bool {
 	}
 	w = (a.Width - 8) / 4
 	button(box{3, top + 3, w, 23}, "Fetch", true, func() { a.syncMenu("Fetch", a.fetchOptions(s)...) })
-	pull, push := "Pull", "Push"
-	if s.Pull.Remote == "" {
-		pull += "…"
-	}
-	if s.Push.Remote == "" {
-		push += "…"
-	}
-	button(box{3 + w, top + 3, w, 23}, pull, false, func() { a.pullCurrent(s) })
-	button(box{3 + 2*w, top + 3, w, 23}, push, false, func() { a.pushCurrent(s) })
+	arrow(box{3 + w, top + 3, w, 23}, iconArrowDown, "Pull", func() { a.pullCurrent(s) })
+	arrow(box{3 + 2*w, top + 3, w, 23}, iconArrowUp, "Push", func() { a.pushCurrent(s) })
 	button(box{3 + 3*w, top + 3, w, 23}, "More", true, func() { a.syncMenu("Git · "+s.Branch, append(a.branchMenu(s), a.pushActions(s)...)...) })
 	return true
 }
 
 func (a *app) moreGitActions(s syncSnapshot, actions []revisionAction) {
-	pull := "Pull"
-	if s.Pull.Remote == "" {
-		pull += "…"
-	}
-	actions = append(actions, revisionAction{pull, func() { a.pullCurrent(s) }}, revisionAction{"Push…", func() { a.pushCurrent(s) }})
+	actions = append(actions, revisionAction{"Pull", func() { a.pullCurrent(s) }}, revisionAction{"Push", func() { a.pushCurrent(s) }})
 	actions = append(actions, a.branchMenu(s)...)
 	a.syncMenu("Git · "+s.Branch, append(actions, a.pushActions(s)...)...)
 }

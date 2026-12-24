@@ -54,7 +54,7 @@ func (a *app) workBar() bool {
 
 func (a *app) drawWorkBar() {
 	y := a.barHeight()
-	a.fill(a.Width+1, y, a.w-a.Width-1, revisionBar, a.top)
+	a.drawComparisonHeading()
 	a.note(a.Width+12, y+18, "Staging area → "+a.doc().workingTitle(), a.blue)
 	a.drawDiffViews()
 	a.drawRevisionClose()

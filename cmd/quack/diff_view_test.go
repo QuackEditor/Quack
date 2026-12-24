@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"testing"
 	"time"
 )
@@ -182,5 +183,33 @@ func TestCommitLayout(t *testing.T) {
 	a.mouse(event{kind: evWheel, x: l.field.x + 4, y: l.field.y + 4, dy: -3})
 	if a.commit.top != 0 {
 		t.Fatal("scrolled past a short message", a.commit.top)
+	}
+}
+
+// Switching views must not change the heading or its buttons.
+func TestComparisonHeadings(t *testing.T) {
+	a := gitTreeApp(t)
+	prepareStatusPainter(a)
+	a.w, a.h = 1000, 500
+	lined := func(draw func()) bool {
+		a.list = nil
+		a.full()
+		draw()
+		y := a.barHeight() + revisionBar - 1
+		return slices.Contains(a.list, quad{uint16(a.Width + 1), uint16(y), uint16(a.w - a.Width - 1), 1, -1, 0, a.border})
+	}
+	a.review = &gitReview{item: entry{name: "a.go", staged: true}, reviewData: reviewData{lines: make([]reviewLine, 1)}}
+	if s := a.reviewList(); s.header != a.barHeight()+revisionBar || !lined(a.drawComparisonHeading) {
+		t.Fatal("review heading differs", s.header)
+	}
+	for view := range diffViews {
+		b := a.diffViewBox(diffView(view))
+		if !a.overHeadingButton(b.x+3, b.y+3) || a.overHeadingButton(a.Width+20, b.y+3) {
+			t.Fatal("wrong pointer over the view buttons", view)
+		}
+	}
+	a.review.lines = nil
+	if b := a.diffViewBar(); a.overHeadingButton(b.x+3, b.y+3) {
+		t.Fatal("pointer over hidden buttons")
 	}
 }

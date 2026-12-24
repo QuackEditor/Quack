@@ -531,7 +531,7 @@ func (a *app) mouse(e event) {
 			icon = cursorArrow
 		case a.historyAt(x, y) >= 0:
 			icon = cursorHand
-		case !a.linkedSymbol.empty() || region == editorDuck || a.blameAt(x, y).id != "" || hit != nil || region == editorHexOpen || a.revisionHover(x, y):
+		case !a.linkedSymbol.empty() || region == editorDuck || a.blameAt(x, y).id != "" || hit != nil || region == editorHexOpen || a.revisionHover(x, y) || a.overHeadingButton(x, y):
 			icon = cursorHand
 		case virtual:
 			icon = cursorArrow

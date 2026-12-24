@@ -140,6 +140,13 @@ func (a *app) revisionChange(p *revisionPreview) int {
 	return -1
 }
 
+// Every way to read a comparison shares this heading and the line below it.
+func (a *app) drawComparisonHeading() {
+	x, y := a.Width+1, a.barHeight()
+	a.fill(x, y, a.w-x, revisionBar, a.top)
+	a.fill(x, y+revisionBar-1, a.w-x, 1, a.border)
+}
+
 func (a *app) drawRevisionBar(p *revisionPreview) {
 	if p.working {
 		// Saving can change the label without changing the diff.
@@ -147,8 +154,7 @@ func (a *app) drawRevisionBar(p *revisionPreview) {
 	}
 	y := a.barHeight()
 	mid := y + revisionBar/2
-	a.fill(a.Width+1, y, a.w-a.Width-1, revisionBar, a.top)
-	a.fill(a.Width+1, y+revisionBar-1, a.w-a.Width-1, 1, a.border)
+	a.drawComparisonHeading()
 	end := a.diffViewBar().x - 8
 	if p.split && !p.stacked {
 		if space := end - a.revisionDivider() - 12; space > 50 {

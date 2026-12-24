@@ -51,6 +51,13 @@ func (a *app) diffViewAt(x, y int) (diffView, bool) {
 	return 0, false
 }
 
+// Whether the pointer is over a button in the heading of the Gutter view or
+// of a review. Split and unified comparisons use revisionHover.
+func (a *app) overHeadingButton(x, y int) bool {
+	views := a.workBar() || a.compactReview() && len(a.review.lines) > 0
+	return views && a.diffViewBar().has(x, y) || (a.workBar() || a.compactReview()) && a.revisionClose().has(x, y)
+}
+
 func (a *app) currentDiffView() diffView {
 	p := a.revision
 	switch {

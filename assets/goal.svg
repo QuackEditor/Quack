@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="616" height="40" viewBox="0 0 616 40" fill="none" stroke-width="14" stroke-linecap="round" role="img" aria-labelledby="goal-title">
+  <title id="goal-title">$10.28 raised of $99</title>
+  <defs>
+    <linearGradient id="gold" gradientUnits="userSpaceOnUse" x1="0" y1="6" x2="0" y2="34"><stop stop-color="#FFE454"/><stop offset="1" stop-color="#FF9921"/></linearGradient>
+  </defs>
+  <!-- The path is 99 units long, one per dollar. The first dash is the amount raised. -->
+  <path stroke="#8b95a7" stroke-opacity=".3" d="M12 20q9.25-14 18.5 0t18.5 0t18.5 0t18.5 0t18.5 0t18.5 0t18.5 0t18.5 0t18.5 0t18.5 0t18.5 0t18.5 0t18.5 0t18.5 0t18.5 0t18.5 0t18.5 0t18.5 0t18.5 0t18.5 0t18.5 0t18.5 0t18.5 0t18.5 0t18.5 0t18.5 0t18.5 0t18.5 0t18.5 0t18.5 0t18.5 0t18.5 0"/>
+  <path stroke="url(#gold)" pathLength="99" stroke-dasharray="10.28 99" d="M12 20q9.25-14 18.5 0t18.5 0t18.5 0t18.5 0t18.5 0t18.5 0t18.5 0t18.5 0t18.5 0t18.5 0t18.5 0t18.5 0t18.5 0t18.5 0t18.5 0t18.5 0t18.5 0t18.5 0t18.5 0t18.5 0t18.5 0t18.5 0t18.5 0t18.5 0t18.5 0t18.5 0t18.5 0t18.5 0t18.5 0t18.5 0t18.5 0t18.5 0"/>
+</svg>

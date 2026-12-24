@@ -199,6 +199,16 @@ func TestTabOverlapAndClipping(t *testing.T) {
 			t.Fatal("overlap must pick the front tab")
 		}
 	}
+	// Away from the selected tab, the right one is in front.
+	a.activate(0)
+	a.w, a.tabRow.view = a.Width+900, box{}
+	a.layoutTabs(900)
+	left, right = a.tabs[1], a.tabs[2]
+	if hit, ok := a.tabAt((left.x+left.w+right.x)/2, bar-4); !ok || hit.idx != 2 {
+		t.Fatal("expected the rightmost tab in front", hit)
+	}
+	a.w = a.Width + 200
+	a.layoutTabs(200)
 	if _, ok := a.tabAt(a.Width+201, tabMid); ok {
 		t.Fatal("clipped tab accepted a click in the window grip")
 	}

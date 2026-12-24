@@ -166,14 +166,12 @@ func (a *app) tabAt(x, y int) (tabArea, bool) {
 		if t.idx >= len(a.Tabs) || t.idx < len(a.tabRow.titles) && a.tabRow.titles[t.idx].owner != a.Tabs[t.idx] {
 			continue
 		}
-		// The selected tab is in front. Otherwise the left tab overlaps
-		// the right, matching the back-to-front order in tabBar.
+		// The selected tab is in front. Otherwise the right tab overlaps
+		// the left, matching the back-to-front order in tabBar.
 		if t.idx == a.Active {
 			return t, true
 		}
-		if !found {
-			hit, found = t, true
-		}
+		hit, found = t, true
 	}
 	return hit, found
 }
@@ -193,13 +191,12 @@ func (a *app) tabBar() {
 	// tab's curved base extends through it to meet the document.
 	view := a.tabRow.view
 	view.h--
-	a.drawClosingGuest()
 	a.clip = view
 	a.shiftX = a.tabShift()
 	hover, on := a.tabAt(a.mx, a.my)
 	on = on && !a.popupOpen() && !a.confirming() && a.tabRow.drag == nil && a.drag == ""
 	var active *tabArea
-	for i := len(a.tabs) - 1; i >= 0; i-- {
+	for i := range a.tabs {
 		b := &a.tabs[i]
 		if b.idx == a.Active {
 			active = b
@@ -207,6 +204,11 @@ func (a *app) tabBar() {
 			a.drawTab(*b, on && hover.idx == b.idx)
 		}
 	}
+	// The tab a commit's file is closing is the last in the strip.
+	shift := a.shiftX
+	a.shiftX = scrollShift{}
+	a.drawClosingGuest()
+	a.shiftX = shift
 	if active != nil {
 		a.clip = a.tabRow.view
 		a.drawTab(*active, on && hover.idx == active.idx)

@@ -296,6 +296,7 @@ func (a *app) pollMinimap(now time.Time) {
 	// A comparison that just arrived has yet to choose Unified or Split.
 	// Drawing would choose too late, with nothing left to wake the window.
 	a.bindEditor()
+	a.waitForMap(now)
 	m, d := &a.minimap, a.mapDocument()
 	disabled := d == nil || a.mapWidth() == 0 || d.src != nil && d.src.ready != nil
 	if disabled || m.doc != d {

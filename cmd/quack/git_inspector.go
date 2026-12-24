@@ -232,6 +232,7 @@ func (a *app) pollInspection(v *commitInspector) {
 		}
 		v.line = 0
 		a.revision = p
+		a.bindEditor()
 		v.note = ""
 	default:
 	}

@@ -213,15 +213,26 @@ func TestEditorHoldStatus(t *testing.T) {
 // finish its overview without waiting for one, such as the mouse release.
 func TestMinimapWithoutInput(t *testing.T) {
 	root, run := syncFixture(t)
-	must(t, os.WriteFile(filepath.Join(root, "a"), []byte("staged\n"), 0644))
-	run("add", "a")
-	must(t, os.WriteFile(filepath.Join(root, "a"), []byte("changed\n"), 0644))
+	write := func(text string) {
+		for _, name := range []string{"a", "z"} {
+			must(t, os.WriteFile(filepath.Join(root, name), []byte(name+text), 0644))
+		}
+	}
+	write("one\n")
+	run("add", "a", "z")
+	run("commit", "-m", "both files")
+	write("staged\n")
+	run("add", "a", "z")
+	write("changed\n")
 	for _, wrap := range []bool{false, true} {
 		for _, width := range []int{900, 1000, 1100, 1300, 1500, 2000} {
 			a := historyApp(t, root)
 			a.w, a.h, a.Width = width, 600, 260
 			prepareStatusPainter(a)
-			a.code.glyphs, a.caption.glyphs = a.small.glyphs, a.small.glyphs
+			for _, f := range []*face{&a.code, &a.caption, &a.heading, &a.ui, &a.strong} {
+				f.glyphs = a.small.glyphs
+			}
+			a.logos[iconProjectDuck] = [2]box{{w: 1, h: 1}, {w: 1, h: 1}}
 			a.small.glyphs['→'] = a.small.glyphs['-']
 			for i := range a.icons {
 				a.icons[i] = box{x: i, w: 20, h: 20}
@@ -233,6 +244,7 @@ func TestMinimapWithoutInput(t *testing.T) {
 			settle := func(name string) {
 				t.Helper()
 				a.paint = true
+				began := time.Now()
 				for end := time.Now().Add(5 * time.Second); ; {
 					now := time.Now()
 					a.pollHistory()
@@ -245,6 +257,9 @@ func TestMinimapWithoutInput(t *testing.T) {
 						a.bindEditor()
 						a.list = a.list[:0]
 						a.drawEditor(held)
+						if len(held) == 0 && a.mapPending() && time.Since(began) < gitProgressDelay {
+							t.Errorf("wrap %v, width %d, %s: flashed without an overview", wrap, width, name)
+						}
 						a.list, a.paint = a.list[:0], false
 					}
 					// Only what is still loading wakes the window soon.
@@ -260,23 +275,39 @@ func TestMinimapWithoutInput(t *testing.T) {
 					t.Errorf("wrap %v, width %d, %s: asleep without an overview", wrap, width, name)
 				}
 			}
-			a.open("a")
-			settle("file")
+			a.drawEditor(nil) // something to hold
+			a.list = a.list[:0]
+			for _, name := range []string{"a", "z"} {
+				a.open(name)
+				settle("file " + name)
+			}
 			a.toggleGitView()
-			a.open("a")
-			settle("working")
-			a.openReview(entry{name: "a", staged: true})
-			settle("staged")
-			a.closeReview()
+			settle("changes")
+			for _, name := range []string{"a", "z", "a"} {
+				a.open(name)
+				settle("working " + name)
+			}
+			for _, layout := range []string{unifiedLayout, splitLayout, unifiedLayout, ""} {
+				a.prefs.DiffLayout = layout
+				settle("layout " + layout)
+			}
+			for _, name := range []string{"a", "z"} {
+				a.openReview(entry{name: name, staged: true})
+				settle("staged " + name)
+			}
+			a.open("z")
+			settle("working after staged")
 			a.toggleHistory()
 			settle("history")
-			a.chooseHistory(0, -1, false)
+			a.chooseHistory(historyIndex(t, a, "both files"), -1, false)
 			settle("commit")
-			if v := a.inspection(); v == nil || a.revision == nil {
+			if v := a.inspection(); v == nil || a.revision == nil || len(v.paths) != 2 {
 				t.Fatal("no commit comparison")
 			}
-			a.inspectFile(a.inspection(), 0)
-			settle("commit file")
+			for _, i := range []int{1, 0} {
+				a.inspectFile(a.inspection(), i)
+				settle("commit file")
+			}
 		}
 	}
 }

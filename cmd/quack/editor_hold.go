@@ -12,6 +12,7 @@ type editorHold struct {
 	frame      heldFrame
 	at         time.Time // when newly opened content stops waiting
 	mapAt      time.Time // when its overview does
+	mapWaited  bool      // for the overview now being drawn
 }
 
 // The overview can only start once the content is there, so it gets a bit more.
@@ -40,6 +41,21 @@ func (a *app) heldFrame() heldFrame {
 // worker, usually within a few milliseconds.
 func (a *app) editorHeld() bool {
 	return a.contentPending() || !a.hold.mapAt.IsZero() && a.mapPending()
+}
+
+// Some layouts replace the overview without opening anything, such as
+// switching between Unified and Split. Wait once for each, but never while
+// typing, which can end a comparison.
+func (a *app) waitForMap(now time.Time) {
+	h := &a.hold
+	if !a.mapPending() {
+		h.mapWaited = false
+		return
+	}
+	if !h.mapWaited && h.mapAt.IsZero() && now.Sub(a.mapDocument().lastType) > time.Second {
+		h.mapAt = now.Add(mapHoldDelay)
+	}
+	h.mapWaited = true
 }
 
 func (a *app) mapPending() bool {

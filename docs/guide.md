@@ -491,7 +491,7 @@ Drag across any text, including the timestamp, to copy it on release. Double-cli
 
 When a path in view runs past the graph's edge, a scrollbar appears below the list. Drag it, swipe sideways or use **Shift+wheel**. Only the graph moves. The label beside the scrollbar shows the visible lanes, with **+** if later pages could add more. With the graph focused, **←** and **→** pan one column at a time. **↑** and **↓** bring the selected commit's dot into view.
 
-Click a commit message, hash or branch label to **inspect** the commit. **Enter** inspects the selected row. Double-clicking also leaves your branch and files in place. The commit's file opens in a tab of its own after your open files. Close it to return to them. The sidebar shows the full message, author, date and changed files. Right-click a commit and choose **Copy Commit ID** to copy its full hash.
+Click a commit message, hash or branch label to **inspect** the commit. **Enter** inspects the selected row. Double-clicking also leaves your branch and files in place. The commit's file opens in a tab of its own after your open files. Close it to return to them. The sidebar shows the full message, author, date and changed files. Click the hash at the top to copy it in full. Right-click a commit and choose **Copy Commit ID** to copy its full hash.
 
 - Use **↑** and **↓** to preview a changed file, then **Enter** to focus its diff. **F7** moves to the next change and **F8** to the next file in this comparison. Add **Shift** to go backwards.
 - Both panes are read-only. The left shows the parent and the right shows the selected commit. The first commit has an empty left pane. For a merge, use **Parent 1** above the message to choose another parent.

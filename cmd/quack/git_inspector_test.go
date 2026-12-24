@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestGitInspectWithoutCheckout(t *testing.T) {
@@ -184,5 +185,35 @@ func TestInspectorSubjectReflowsOnResize(t *testing.T) {
 		if !slices.Equal(v.lines[v.subjectLines:], []string{"", "Body text"}) || s.count != v.fileRow(0)+1 {
 			t.Fatalf("width %d: unexpected message or file rows %q, %d", width, v.lines, s.count)
 		}
+	}
+}
+
+func TestInspectorMatchesCommitCard(t *testing.T) {
+	c := historyCommit{id: strings.Repeat("a", 40), lane: 2}
+	a := historyHintApp(c, 1)
+	when := time.Date(2026, time.August, 12, 14, 23, 12, 0, time.Local).Unix()
+	for _, r := range localDateTime(when) {
+		a.small.glyphs[r] = a.small.glyphs['0']
+	}
+	a.small.glyphs['‹'] = a.small.glyphs['0']
+	v := &commitInspector{commitDetails: commitDetails{id: c.id, message: "Subject\n\nBody", byline: "Test", when: when}}
+	a.history.inspect = v
+	drawn := func(id symbol, color ink) bool {
+		a.list = nil
+		a.drawInspector(v, a.sidebarList())
+		return slices.ContainsFunc(a.list, func(q quad) bool {
+			return int(q.u) == a.icons[id].x && q.color == color
+		})
+	}
+	if !drawn(iconClock, a.muted) || !drawn(iconDuplicate, a.dim) {
+		t.Fatal("expected a clock beside the date and a copy button beside the hash")
+	}
+	v.copiedUntil = time.Now()
+	if !drawn(iconCheck, a.green) {
+		t.Fatal("expected a check after copying")
+	}
+	a.tickInspector(v, v.copiedUntil)
+	if !v.copiedUntil.IsZero() || !drawn(iconDuplicate, a.dim) {
+		t.Fatal("the copy button should return")
 	}
 }

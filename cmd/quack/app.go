@@ -1006,6 +1006,7 @@ func (a *app) tick() {
 	if a.commitHint != nil {
 		a.tickCommitHint(now)
 	}
+	a.tickInspector(a.inspection(), now)
 	if a.lsp != nil {
 		a.tickHover(now)
 		if a.lsp.semantic != nil {
@@ -1081,6 +1082,9 @@ func (a *app) wait() int {
 		return 1
 	}
 	if h := a.commitHint; h != nil && (!h.leave.IsZero() || !h.copiedUntil.IsZero()) {
+		return 16
+	}
+	if v := a.inspection(); v != nil && !v.copiedUntil.IsZero() {
 		return 16
 	}
 	if a.lsp != nil {

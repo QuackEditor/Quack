@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -16,6 +17,7 @@ type commitDetails struct {
 	comparison          *historyRange
 	id, message, byline string
 	identity            *avatarAuthor
+	when                int64
 	parents             []string
 	parent              int
 	left, right         string
@@ -35,6 +37,8 @@ type commitInspector struct {
 	width              int
 	lines              []string
 	subjectLines       int
+	messageRows        int // list rows reserved for the tighter message lines
+	copiedUntil        time.Time
 	path               string
 	line               int
 }
@@ -65,7 +69,7 @@ func readCommit(ctx context.Context, root, id string, parent int) (commitDetails
 	c := commitDetails{id: id, parent: parent}
 	// Graph parent numbers are drawing lanes. Resolve the real parent IDs,
 	// including parents beyond the last downloaded page.
-	out, err := gitRun(ctx, root, "", "show", "-s", "--no-show-signature", "--no-notes", "--no-color", "--format=%P%x00%an%x00%ae%x00%as%x00%B", id, "--")
+	out, err := gitRun(ctx, root, "", "show", "-s", "--no-show-signature", "--no-notes", "--no-color", "--format=%P%x00%an%x00%ae%x00%ct%x00%B", id, "--")
 	if err != nil {
 		return c, err
 	}
@@ -74,7 +78,10 @@ func readCommit(ctx context.Context, root, id string, parent int) (commitDetails
 		return c, errors.New("Invalid Git commit")
 	}
 	c.parents, c.identity, c.message = strings.Fields(parts[0]), &avatarAuthor{parts[1], parts[2]}, parts[4]
-	c.byline = authorName(c.identity.name, c.identity.email) + " · " + parts[3]
+	c.byline = authorName(c.identity.name, c.identity.email)
+	if c.when, err = strconv.ParseInt(parts[3], 10, 64); err != nil {
+		return c, errors.New("Invalid Git commit")
+	}
 	c.right = id[:7]
 	ids := []string{id}
 	c.left = "Empty tree"
@@ -268,7 +275,7 @@ func (a *app) inspectFile(v *commitInspector, i int) {
 	}(a.root)
 }
 
-func (v *commitInspector) fileRow(i int) int { return len(v.lines) + 2 + i }
+func (v *commitInspector) fileRow(i int) int { return v.messageRows + 2 + i }
 func (a *app) inspectorKey(v *commitInspector, e event) {
 	i := v.selected
 	switch e.key {
@@ -352,6 +359,73 @@ func (a *app) historyMenu(e event, i int, hit historyHit) {
 	a.showRevisionMenu(e, actions...)
 }
 
+const (
+	commitMessageStep = 18
+	commitHashX       = 76
+)
+
+func (a *app) commitHashSpace(v *commitInspector) int {
+	space := a.Width - 12 - commitHashX - hoverCopyWidth - 4
+	if len(v.parents) > 1 {
+		space -= 96
+	}
+	return space
+}
+
+// Match the commit card: the hash takes its lane's color and a copy button.
+func (a *app) drawCommitHash(v *commitInspector, header int) {
+	h, tint := a.history, a.blue
+	if h.selected >= 0 && h.selected < len(h.rows) && h.rows[h.selected].id == v.id {
+		tint = a.laneColor(h.rows[h.selected].lane)
+	}
+	id := a.fitName(&a.small, v.id[:7], a.commitHashSpace(v))
+	a.note(commitHashX, header+18, id, tint)
+	button := box{commitHashX + a.width(&a.small, id) + 4, header + 3, hoverCopyWidth, 22}
+	icon, color := iconDuplicate, a.dim
+	target := box{commitHashX, header, button.x + button.w - commitHashX, 28}
+	if a.sidebarHover() && target.has(a.mx, a.my) {
+		a.rounded(button, 5, a.blue.opacity(32))
+		color = a.blue
+	}
+	if !v.copiedUntil.IsZero() {
+		icon, color = iconCheck, a.green
+	}
+	a.icon(icon, button.x+button.w/2, button.y+button.h/2, color)
+}
+
+func (a *app) copyCommitHash(v *commitInspector) {
+	if !copyText(v.id) {
+		a.message("Could not copy commit ID")
+		return
+	}
+	v.copiedUntil = time.Now().Add(time.Second)
+	a.paint = true
+}
+
+func (a *app) tickInspector(v *commitInspector, now time.Time) {
+	if v != nil && !v.copiedUntil.IsZero() && !now.Before(v.copiedUntil) {
+		v.copiedUntil = time.Time{}
+		a.paint = true
+	}
+}
+
+// Keep the author beside the avatar and the date at the right, as in the
+// commit card. A narrow sidebar gives up the name before the date.
+func (a *app) drawCommitByline(v *commitInspector, x, mid int) {
+	right := a.clip.w - 11
+	if v.when != 0 {
+		stamp := a.fitName(&a.small, localDateTime(v.when), right-x-hintClockWidth)
+		left := right - a.width(&a.small, stamp)
+		a.note(left, mid+4, stamp, a.muted)
+		a.icon(iconClock, left-hintClockWidth+7, mid, a.muted)
+		right = left - hintClockWidth - 8
+		if right-x < 24 {
+			return
+		}
+	}
+	a.note(x, mid+4, a.fitName(&a.small, v.byline, right-x), a.dim)
+}
+
 func (a *app) drawInspector(v *commitInspector, s scrollList) {
 	s.bound()
 	a.fill(0, s.header, a.Width-1, s.inset, a.top)
@@ -362,16 +436,12 @@ func (a *app) drawInspector(v *commitInspector, s scrollList) {
 	}
 	if v.comparison != nil && v.comparison.branches() {
 		title := a.fitName(&a.small, v.comparison.mode()+" ▾", right-76)
-		a.note(right-a.width(&a.small, title), s.header+16, title, a.blue)
+		a.note(right-a.width(&a.small, title), s.header+18, title, a.blue)
 	} else if v.id != "" {
-		space := right - 76
-		if len(v.parents) > 1 {
-			space -= 96
-		}
-		a.text(76, s.header+19, a.fitName(&a.ui, v.id[:7], space), a.fg)
+		a.drawCommitHash(v, s.header)
 		if len(v.parents) > 1 {
 			title := fmt.Sprintf("Parent %d ▾", v.parent+1)
-			a.note(right-a.width(&a.small, title), s.header+16, title, a.blue)
+			a.note(right-a.width(&a.small, title), s.header+18, title, a.blue)
 		}
 	}
 	a.clip = box{0, s.top(), a.Width - 1, s.height}
@@ -382,28 +452,24 @@ func (a *app) drawInspector(v *commitInspector, s scrollList) {
 		a.clip.w = track.x
 	}
 	a.shiftY = s.shift(a.scale)
-	for i := s.index(s.top() - 1); i < s.count; i++ {
+	for i, line := range v.lines {
+		color := a.dim
+		if i < v.subjectLines {
+			color = a.fg
+		}
+		baseline := s.origin() + 18 + i*commitMessageStep
+		if baseline > s.top()-commitMessageStep && baseline < s.top()+s.height+commitMessageStep {
+			a.note(12, baseline, line, color)
+		}
+	}
+	for i := max(v.messageRows, s.index(s.top()-1)); i < s.count; i++ {
 		y := s.origin() + i*s.stride
 		if y >= s.top()+s.height {
 			break
 		}
 		mid := y + s.stride/2
 		switch {
-		case i < len(v.lines):
-			font := &a.ui
-			if i < v.subjectLines {
-				font = &a.strong
-				// Tighten multi-line titles without moving the file hit areas.
-				if v.subjectLines > 1 {
-					if i == 0 {
-						mid += 3
-					} else if i == v.subjectLines-1 {
-						mid -= 3
-					}
-				}
-			}
-			a.label(font, 12, mid+5, v.lines[i], a.fg)
-		case i == len(v.lines):
+		case i == v.messageRows:
 			x := 11
 			if who := v.identity; who != nil {
 				x = a.drawAvatar(x, mid, s.stride, who.name, who.email, v.id)
@@ -411,8 +477,8 @@ func (a *app) drawInspector(v *commitInspector, s scrollList) {
 					a.authorHint = authorLabel(who.name, who.email)
 				}
 			}
-			a.note(x, mid+4, a.fitName(&a.small, v.byline, a.clip.w-x-11), a.dim)
-		case i == len(v.lines)+1:
+			a.drawCommitByline(v, x, mid)
+		case i == v.messageRows+1:
 			a.fill(12, y, a.Width-24, 1, a.border)
 			label := fmt.Sprintf("%d files changed", len(v.paths))
 			if len(v.paths) == 1 {
@@ -471,10 +537,9 @@ func (a *app) inspectorList(v *commitInspector, s scrollList) scrollList {
 	if v.width != a.Width && v.message != "" {
 		v.width = a.Width
 		v.lines = nil
-		font := &a.strong
 		for i, line := range strings.Split(v.message, "\n") {
 			for {
-				part, rest := a.commitLine(line, a.Width-42, font)
+				part, rest := a.commitLine(line, a.Width-42, &a.small)
 				v.lines = append(v.lines, part)
 				if rest == "" {
 					break
@@ -483,12 +548,15 @@ func (a *app) inspectorList(v *commitInspector, s scrollList) scrollList {
 			}
 			if i == 0 {
 				v.subjectLines = len(v.lines)
-				font = &a.ui
 			}
 		}
 	}
-	s.pos, s.count = &v.row, v.fileRow(len(v.paths))
 	s.stride, s.inset = max(24, a.fieldLine()+1), 28
+	v.messageRows = 0
+	if len(v.lines) > 0 {
+		v.messageRows = (len(v.lines)*commitMessageStep + 8 + s.stride - 1) / s.stride
+	}
+	s.pos, s.count = &v.row, v.fileRow(len(v.paths))
 	s.height -= s.inset
 	return s
 }
@@ -521,7 +589,7 @@ func (a *app) inspectorPress(e event, s scrollList, v *commitInspector) {
 				}
 			})
 		} else if v.id != "" {
-			a.copyID(v.id).run()
+			a.copyCommitHash(v)
 		}
 		return
 	}

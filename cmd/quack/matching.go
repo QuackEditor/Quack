@@ -269,7 +269,7 @@ func (a *app) searchFilterButtons() [3]searchFilter {
 	}
 	if row.h > 0 {
 		for i := range filters {
-			filters[i].box = box{6 + i*32, row.y + 3, 30, 23}
+			filters[i].box = box{row.w - 5 - (len(filters)-i)*32 + 2, row.y + 3, 30, 23}
 		}
 	}
 	return filters
@@ -291,8 +291,8 @@ func (a *app) drawSearchOptions() {
 	a.clip = row
 	a.fill(0, y, a.Width-1, searchControlsHeight, a.top)
 	a.fill(0, y+row.h-1, a.Width-1, 1, a.border)
-	edge := 0
-	for _, f := range a.searchFilterButtons() {
+	filters := a.searchFilterButtons()
+	for _, f := range filters {
 		color := a.dim
 		over := a.sidebarHover() && f.has(a.mx, a.my)
 		if f.on {
@@ -305,13 +305,11 @@ func (a *app) drawSearchOptions() {
 			color = a.fg
 		}
 		a.icon(f.icon, f.x+f.w/2, f.y+f.h/2, color)
-		edge = f.x + f.w
 	}
 	if view := a.sidebarResults(); view != nil && !view.quickResults && !a.searchBusy() {
 		total := matchLabel(view.matchCount)
-		x := a.Width - 12 - a.width(&a.small, total)
-		if x > edge+10 {
-			a.note(x, y+19, total, a.dim)
+		if 12+a.width(&a.small, total)+10 <= filters[0].x {
+			a.note(12, y+19, total, a.dim)
 		}
 	}
 	a.full()

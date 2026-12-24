@@ -327,8 +327,10 @@ func TestStatusFileType(t *testing.T) {
 	if a.current().Name = "a.go"; !typed() {
 		t.Fatal("missing file type")
 	}
+	if s := a.status.path; s.w != statusFileLabel+a.width(&a.small, "a.go")+statusFileIcon {
+		t.Fatal("uneven padding around the file", s)
+	}
 	a.typed("x")
-
 	if !typed() || !slices.ContainsFunc(a.list, func(q quad) bool { return int(q.u) == a.icons[iconDot].x && q.color == a.blue }) {
 		t.Fatal("an unsaved file needs both its type and the dot")
 	}
@@ -337,28 +339,50 @@ func TestStatusFileType(t *testing.T) {
 		t.Fatal("missing file type in a review")
 	}
 	a.review = nil
-	id := strings.Repeat("a", 40)
-	a.history = &gitHistory{inspect: &commitInspector{commitDetails: commitDetails{id: id, paths: []string{"c.go"}}}}
+	a.history = &gitHistory{inspect: &commitInspector{commitDetails: commitDetails{paths: []string{"c.go"}}}}
 	if a.git.branch = "main"; !typed() {
 		t.Fatal("missing file type in a commit")
 	}
-	// The path and the hash are separate buttons.
-	path, hash := a.status.path, a.status.hash
-	if path.w == 0 || hash.w == 0 || hash.x < path.x+path.w || path.x < a.status.git.x+a.status.git.w {
-		t.Fatal("missing buttons to copy the path and hash", path, hash)
+	path := a.status.path
+	clickAt(a, path.x+path.w/2, path.y+path.h/2)
+	if typed(); !a.status.copied {
+		t.Fatal("could not copy the path")
 	}
-	for _, b := range []box{path, hash} {
-		want := statusPath
-		if b == hash {
-			want = statusHash
-		}
-		clickAt(a, b.x+b.w/2, b.y+b.h/2)
-		if typed(); a.status.copied != want {
-			t.Fatal("did not copy", want, a.status.copied)
-		}
-	}
-	a.mouse(event{kind: evMouse, x: path.x + 5, y: path.y + 5})
-	if a.status.copied != 0 {
+	a.mouse(event{kind: evMouse, x: a.status.git.x + 5, y: path.y + 5})
+	if a.status.copied {
 		t.Fatal("confirmation outlived the hover")
+	}
+}
+
+func TestStatusLineChanges(t *testing.T) {
+	a := keyApp(t, regularMode, "hello")
+	a.w, a.h = 1200, 400
+	a.git.branch = "main"
+	prepareStatusPainter(a)
+	colored := func() (green, red bool) {
+		a.list = nil
+		a.full()
+		a.drawStatus()
+		for _, q := range a.list {
+			green, red = green || q.color == a.gitNew, red || q.color == a.red
+		}
+		return green, red
+	}
+	if green, red := colored(); green || red {
+		t.Fatal("counts outside a comparison")
+	}
+	a.review = &gitReview{item: entry{name: "b.go", staged: true}, reviewData: makeReview(gitDelta{
+		before: []string{"a", "b"}, after: []string{"x", "y", "z", "b"}, hunks: []gitHunk{{removed: 1, added: 3}},
+	})}
+	if added, removed, _ := a.lineChangeLabels(); added != "+3 " || removed != "-1" {
+		t.Fatal("wrong counts in a review", added, removed)
+	}
+	if green, red := colored(); !green || !red {
+		t.Fatal("missing colored counts", green, red)
+	}
+	a.review = nil
+	a.revision = &revisionPreview{old: a.doc(), draft: a.doc(), hunks: []gitHunk{{added: 30}, {added: 4}}}
+	if added, removed, _ := a.lineChangeLabels(); added != "+34" || removed != "" {
+		t.Fatal("wrong counts in a comparison", added, removed)
 	}
 }

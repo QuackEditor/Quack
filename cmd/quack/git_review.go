@@ -19,6 +19,8 @@ type reviewData struct {
 	lines   []reviewLine
 	info    string
 	width   int
+	added   int
+	removed int
 	preview *revisionPreview
 }
 
@@ -40,6 +42,12 @@ func makeReview(d gitDelta) reviewData {
 	appendRow := func(sign byte, line int, s string) {
 		s = strings.TrimSuffix(strings.TrimSuffix(s, "\n"), "\r")
 		data.lines = append(data.lines, reviewLine{sign, line, s})
+		switch sign {
+		case '+':
+			data.added++
+		case '-':
+			data.removed++
+		}
 		data.width = max(data.width, len(s)+3*strings.Count(s, "\t"))
 	}
 	// Keep three context lines on each side, joining overlapping ranges.

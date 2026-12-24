@@ -8,13 +8,13 @@ import (
 const statusHeight = 28
 
 type statusBar struct {
-	branch, branches, git, path, cursor, indent, format, wrap, language, keyboard, hash box
-	copied                                                                              int // the button that just copied its text
-	menu, focus                                                                         int
-	pressed                                                                             menuPress
-	root                                                                                *tree
-	bom                                                                                 bool
-	info, encoding                                                                      string
+	branch, branches, git, path, cursor, indent, format, wrap, language, keyboard box
+	copied                                                                        bool
+	menu, focus                                                                   int
+	pressed                                                                       menuPress
+	root                                                                          *tree
+	bom                                                                           bool
+	info, encoding                                                                string
 }
 
 func (a *app) contentBottom() int {
@@ -181,53 +181,87 @@ const (
 // A short name only makes room for the confirmation while it shows.
 func (a *app) statusFileWidth(name string) int {
 	w := a.width(&a.small, name)
-	if a.status.copied == statusPath {
+	if a.status.copied {
 		w = max(w, a.width(&a.small, "Copied"))
 	}
 	return w
 }
 
-// Name a file from a commit or the index like the open file. Both the path
-// and the hash beside it can be copied.
-func (a *app) drawStatusFile(x, right int, name, hash string) {
+// Count the lines added and removed by the comparison on screen.
+func (a *app) lineChanges() (added, removed int) {
+	hunks := []gitHunk(nil)
+	if p := a.revision; p != nil {
+		if p.old != nil && p.problem == "" {
+			hunks = p.hunks
+		}
+	} else if a.review != nil {
+		return a.review.added, a.review.removed
+	} else if a.workBar() && a.changes.name == a.activeName() {
+		hunks = a.changes.hunks
+	}
+	for i := range hunks {
+		added += hunks[i].added
+		removed += hunks[i].removed
+	}
+	return added, removed
+}
+
+// Label the counts, leaving out a side without changes.
+func (a *app) lineChangeLabels() (added, removed string, width int) {
+	n, m := a.lineChanges()
+	if n > 0 {
+		added = "+" + strconv.Itoa(n)
+	}
+	if m > 0 {
+		removed = "-" + strconv.Itoa(m)
+	}
+	if n > 0 && m > 0 {
+		added += " "
+	}
+	return added, removed, a.width(&a.small, added+removed)
+}
+
+func (a *app) drawLineChanges(x, y int) {
+	added, removed, _ := a.lineChangeLabels()
+	x = a.note(x, y, added, a.gitNew)
+	a.note(x, y, removed, a.red)
+}
+
+// Name a file from a commit or the index like the open file, followed by
+// how many lines changed.
+func (a *app) drawStatusFile(x, right int, name string) {
 	s, top := &a.status, a.contentBottom()
 	mid := top + statusHeight/2
-	hashW := 0
-	if hash != "" {
-		hashW = max(a.width(&a.small, hash), a.width(&a.small, "Copied")) + 16
-		if right-x < hashW+100 {
-			hashW = 0 // the path matters more
+	_, _, changes := a.lineChangeLabels()
+	if changes > 0 {
+		changes += 14
+		if right-x < changes+100 {
+			changes = 0 // the path matters more
 		}
 	}
 	if right-x < 34 {
 		return
 	}
-	name = a.fitName(&a.small, name, max(0, right-x-hashW-statusFileRoom-6))
-	s.path = box{x, top, min(right-x-hashW, a.statusFileWidth(name)+statusFileRoom), statusHeight}
+	name = a.fitName(&a.small, name, max(0, right-x-changes-statusFileRoom-6))
+	s.path = box{x, top, min(right-x-changes, a.statusFileWidth(name)+statusFileRoom), statusHeight}
 	a.clip = box{0, top, right, statusHeight}
 	a.drawStatusButton(s.path, false)
-	if s.copied == statusPath {
+	if s.copied {
 		a.icon(iconCheck, x+statusFileIcon+7, mid, a.blue)
 		a.note(x+statusFileLabel, mid+4, "Copied", a.blue)
 	} else {
 		a.fileIcon(x+statusFileIcon, mid, a.guestFile())
 		a.note(x+statusFileLabel, mid+4, name, a.fg)
 	}
-	if hashW > 0 {
-		s.hash = box{s.path.x + s.path.w, top, hashW, statusHeight}
-		a.drawStatusButton(s.hash, false)
-		tint := a.hashColor(hash)
-		if s.copied == statusHash {
-			hash, tint = "Copied", a.blue
-		}
-		a.note(s.hash.x+8, mid+4, hash, tint)
+	if changes > 0 {
+		a.drawLineChanges(s.path.x+s.path.w+9, mid+4)
 	}
 	a.full()
 }
 
 func (a *app) drawStatus() {
 	s, d := &a.status, a.doc()
-	s.git, s.branch, s.branches, s.wrap, s.language, s.format, s.hash = box{}, box{}, box{}, box{}, box{}, box{}, box{}
+	s.git, s.branch, s.branches, s.wrap, s.language, s.format = box{}, box{}, box{}, box{}, box{}, box{}
 	if d == nil && a.git.branch == "" && a.review == nil {
 		*s = statusBar{}
 		return
@@ -264,9 +298,9 @@ func (a *app) drawStatus() {
 		*s = statusBar{pressed: s.pressed, keyboard: s.keyboard, wrap: s.wrap, copied: s.copied}
 		x := a.drawBranch(mid, right-190)
 		if a.review != nil {
-			a.drawStatusFile(x, right-10, a.review.item.name, "")
+			a.drawStatusFile(x, right-10, a.review.item.name)
 		} else if v := a.inspection(); v != nil && v.selected >= 0 {
-			a.drawStatusFile(x, right-10, v.paths[v.selected], v.id[:min(7, len(v.id))])
+			a.drawStatusFile(x, right-10, v.paths[v.selected])
 		} else if a.git.dirty {
 			a.note(x+10, mid+4, "Changes in project", a.gitChanged)
 		} else {
@@ -397,6 +431,11 @@ func (a *app) drawStatus() {
 	}
 	space := right - left - markWidth
 	info := s.info
+	added, removed, _ := a.lineChangeLabels()
+	changed := added+removed != ""
+	if changed {
+		info = added + removed // a comparison is about these
+	}
 	if space-measure(info) < 146 {
 		info = ""
 	}
@@ -408,7 +447,7 @@ func (a *app) drawStatus() {
 	s.path = box{left, top, min(space, a.statusFileWidth(name)+unsaved+statusFileRoom), statusHeight}
 	a.clip = box{0, top, right, statusHeight}
 	a.drawStatusButton(s.path, false)
-	if s.copied == statusPath {
+	if s.copied {
 		a.icon(iconCheck, left+statusFileIcon+7, mid, a.blue)
 		a.note(left+statusFileLabel, mid+4, "Copied", a.blue)
 	} else {
@@ -425,7 +464,9 @@ func (a *app) drawStatus() {
 		a.note(x+5, mid+4, gitLabel, a.gitColor(mark.kind))
 		x += markWidth
 	}
-	if info != "" {
+	if info != "" && changed {
+		a.drawLineChanges(x+9, mid+4)
+	} else if info != "" {
 		a.note(x+9, mid+4, info, a.dim)
 	}
 	a.full()
@@ -447,7 +488,6 @@ const (
 	statusLanguage = indentLast + 8
 	statusFormat   = indentLast + 9
 	statusBranches = indentLast + 10
-	statusHash     = indentLast + 11
 )
 
 type statusMenuLayout struct {
@@ -596,8 +636,8 @@ func (a *app) statusMouse(e event, wasY int) bool {
 		return false
 	}
 	x, y := e.x, e.y
-	if e.kind == evMouse && (s.copied == statusPath && !s.path.has(x, y) || s.copied == statusHash && !s.hash.has(x, y)) {
-		s.copied = 0
+	if e.kind == evMouse && !s.path.has(x, y) {
+		s.copied = false
 	}
 	if s.menu == 0 && y < a.contentBottom() && s.pressed == 0 {
 		if wasY >= a.contentBottom() {
@@ -636,8 +676,6 @@ func (a *app) statusMouse(e event, wasY int) bool {
 			id = statusFormat
 		case s.path.has(x, y):
 			id = statusPath
-		case s.hash.has(x, y):
-			id = statusHash
 		}
 	}
 	if e.kind == evMouse {
@@ -690,13 +728,7 @@ func (a *app) statusMouse(e event, wasY int) bool {
 				name = a.activeName()
 			}
 			copyText(name)
-			s.copied = id
-		case statusHash:
-			// The bar has room for the start only.
-			if v := a.inspection(); v != nil {
-				copyText(v.id)
-				s.copied = id
-			}
+			s.copied = true
 		default:
 			if s.menu == statusLanguage {
 				a.chooseServerAction(id)

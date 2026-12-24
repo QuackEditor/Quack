@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/godbus/dbus/v5"
 )
@@ -19,8 +20,14 @@ func openWithSystem(path string) error { return exec.Command("xdg-open", path).R
 func systemTrash(path string) error    { return exec.Command("gio", "trash", "--", path).Run() }
 func rgPath() string                   { return "rg" }
 
-// Prefer the desktop's own folder chooser when both helpers are installed.
+// The portal can attach its dialog to our window. Zenity 4 can't, so some
+// window managers open its dialog behind Quack. Without a portal, prefer the
+// desktop's own folder chooser when both helpers are installed.
 func (w *window) pickFolder(ctx context.Context) (string, error) {
+	path, shown, portalErr := portalFolder(ctx, w.portalParent)
+	if shown || portalErr == nil {
+		return path, portalErr
+	}
 	names := []string{"zenity", "kdialog"}
 	if strings.Contains(strings.ToLower(os.Getenv("XDG_CURRENT_DESKTOP")), "kde") {
 		names[0], names[1] = names[1], names[0]
@@ -47,15 +54,20 @@ func (w *window) pickFolder(ctx context.Context) (string, error) {
 			return "", ctx.Err()
 		}
 	}
-	return portalFolder(ctx, w.portalParent)
+	return "", portalErr
 }
 
-func portalFolder(ctx context.Context, parent string) (string, error) {
+// This only limits how long the portal takes to accept the request, not the
+// time to choose a folder.
+var portalTimeout = 10 * time.Second
+
+// shown tells a failure to open the dialog from one after it opened.
+func portalFolder(ctx context.Context, parent string) (path string, shown bool, err error) {
 	const desktop = "org.freedesktop.portal.Desktop"
 	const request = "org.freedesktop.portal.Request"
 	conn, err := dbus.ConnectSessionBus()
 	if err != nil {
-		return "", fmt.Errorf("Could not reach the desktop folder picker · %w", err)
+		return "", false, fmt.Errorf("Could not reach the desktop folder picker · %w", err)
 	}
 	defer conn.Close()
 
@@ -65,27 +77,30 @@ func portalFolder(ctx context.Context, parent string) (string, error) {
 	err = conn.AddMatchSignalContext(ctx, dbus.WithMatchSender(desktop),
 		dbus.WithMatchInterface(request), dbus.WithMatchMember("Response"))
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	chooser := conn.Object(desktop, "/org/freedesktop/portal/desktop")
 	options := map[string]dbus.Variant{"directory": dbus.MakeVariant(true)}
 	var handle dbus.ObjectPath
-	err = chooser.CallWithContext(ctx, "org.freedesktop.portal.FileChooser.OpenFile", 0,
+	accept, cancel := context.WithTimeout(ctx, portalTimeout)
+	defer cancel()
+	err = chooser.CallWithContext(accept, "org.freedesktop.portal.FileChooser.OpenFile", 0,
 		parent, "Open folder", options).Store(&handle)
 	if err != nil {
-		return "", fmt.Errorf("Could not open the desktop folder picker · %w", err)
+		return "", false, fmt.Errorf("Could not open the desktop folder picker · %w", err)
 	}
 	for {
 		select {
 		case <-ctx.Done():
 			conn.Object(desktop, handle).Call(request+".Close", dbus.FlagNoReplyExpected)
-			return "", ctx.Err()
+			return "", true, ctx.Err()
 		case signal, ok := <-signals:
 			if !ok {
-				return "", errors.New("Lost connection to the desktop folder picker")
+				return "", true, errors.New("Lost connection to the desktop folder picker")
 			}
 			if signal.Path == handle && signal.Name == request+".Response" {
-				return portalFolderResponse(signal.Body)
+				path, err := portalFolderResponse(signal.Body)
+				return path, true, err
 			}
 		}
 	}

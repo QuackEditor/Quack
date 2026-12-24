@@ -1,0 +1,32 @@
+# Maintainer: stagas <https://github.com/stagas>
+pkgname=quack-editor-bin
+pkgver=0.15.0
+pkgrel=1
+pkgdesc='A tiny, lightning-fast code editor'
+arch=('x86_64' 'aarch64')
+url='https://github.com/QuackEditor/Quack'
+license=('MIT')
+depends=('fontconfig' 'freetype2' 'glib2' 'glibc' 'harfbuzz' 'hicolor-icon-theme' 'libglvnd' 'libx11'
+         'libxext' 'libxi' 'ripgrep' 'sdl3' 'ttf-font' 'wayland' 'xdg-utils')
+optdepends=('git: change markers, diffs, history and sync'
+            'noto-fonts-emoji: color emoji'
+            'openssh: remote folders'
+            'xdg-desktop-portal: system folder picker'
+            'zenity: fallback folder picker'
+            'kdialog: fallback folder picker')
+provides=("quack-editor=$pkgver")
+conflicts=('quack-editor')
+options=('!strip' '!debug')
+source_x86_64=("quack-$pkgver-amd64.tar.gz::$url/releases/download/v$pkgver/quack-linux-amd64.tar.gz")
+source_aarch64=("quack-$pkgver-arm64.tar.gz::$url/releases/download/v$pkgver/quack-linux-arm64.tar.gz")
+sha256sums_x86_64=('585ce86e3029f1d75c798bece2e4df4c29c17d5f8c5c48cb0c7a6e2af3bf5b50')
+sha256sums_aarch64=('8018ea2fdfc479619525ca07dae0e674ba570cfb9506b07d934f80b42c8fa535')
+
+package() {
+  cd quack
+  # Leave out quack-libs. Arch provides SDL3.
+  install -Dm755 -t "$pkgdir/usr/bin" quack quack-lsp
+  install -Dm644 -t "$pkgdir/usr/share/applications" share/applications/quack.desktop
+  cp -r --no-preserve=ownership share/icons "$pkgdir/usr/share/"
+  install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" LICENSE THIRD_PARTY_NOTICES
+}

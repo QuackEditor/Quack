@@ -57,6 +57,9 @@ const (
 	iconWrap
 	iconCollapseAll
 	iconExternal
+	iconMatchCase
+	iconWholeWord
+	iconRegexp
 	iconCount
 )
 
@@ -119,6 +122,30 @@ func (p *painter) iconMask(id symbol) *image.Alpha {
 		}
 	}
 	switch id {
+	case iconMatchCase, iconWholeWord:
+		// Lowercase a as a bowl and a stem, shared by Aa and the
+		// bracketed ab.
+		ring := func(x0, y0 float64) {
+			cx, cy := center+x0*s, center+y0*s
+			cover(func(x, y float64) float64 { return math.Abs(math.Hypot(x-cx, y-cy)-2.2*s) - pen/2 })
+		}
+		if id == iconMatchCase {
+			stroke(-8, 4, -4.5, -5, -1, 4)
+			stroke(-6.8, 1, -2.2, 1)
+			ring(4, 1.8)
+			stroke(6.5, -1, 6.5, 4)
+			break
+		}
+		ring(-3.6, -.7)
+		stroke(-1.2, -3.2, -1.2, 1.5)
+		stroke(1.6, -6, 1.6, 1.5)
+		ring(4, -.7)
+		stroke(-7, 3, -7, 6, 7, 6, 7, 3)
+	case iconRegexp:
+		cover(func(x, y float64) float64 { return math.Hypot(x-center+5*s, y-center-4*s) - 1.5*s })
+		stroke(2.5, -6, 2.5, 3)
+		stroke(-1.4, -3.75, 6.4, .75)
+		stroke(-1.4, .75, 6.4, -3.75)
 	case iconSearch:
 		c := coord(-1.5)
 		cover(func(x, y float64) float64 {

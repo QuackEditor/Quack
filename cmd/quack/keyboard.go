@@ -137,10 +137,13 @@ func (a *app) key(e event) {
 	if (e.key == "Tab" || e.key == "Escape") && a.focus == "code" && a.dialog == "" && !a.popupOpen() && a.session != nil && a.doc() != nil && a.doc().snippet != nil && a.snippetKey(e) {
 		return
 	}
-	if e.alt && !e.altGr && !e.ctrl && !e.shift && (e.key == "C" || e.key == "W") && (a.findOpen() && !a.doc().binary() || a.focus == "search" && !a.quick) {
-		a.keys.skipText = e.key
-		a.toggleSearch(e.key == "C")
-		return
+	if e.alt && !e.altGr && !e.ctrl && !e.shift && (a.findOpen() && !a.doc().binary() || a.focus == "search" && !a.quick) {
+		id, ok := map[string]commandID{"C": matchCase, "W": wholeWord, "R": regularExpression}[e.key]
+		if ok && (id != regularExpression || !a.findOpen()) {
+			a.keys.skipText = e.key
+			a.toggleSearch(id)
+			return
+		}
 	}
 	if !a.prefs.customKeys() {
 		a.regularKey(e)

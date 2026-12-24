@@ -826,7 +826,7 @@ func (a *app) jump(i int) {
 		return
 	}
 	selection := v.selection(a.search.text)
-	if !a.textMatcher(a.search.text).matches(d.root, selection) {
+	if !a.searchMatcher().matches(d.root, selection) {
 		a.scheduleSearch()
 		a.message("Match changed · refreshing")
 		return

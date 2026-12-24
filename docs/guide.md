@@ -156,7 +156,9 @@ Drag a tab to reorder it. Hold it near either edge to scroll through hidden tabs
 
 Right-click a folder and choose **Search in Folder**. The file tree shows only that folder, and the search field names it until you type. Click the × button or press Esc to return to the project. Local and SSH searches both use unsaved drafts in place of saved files.
 
-**Match case** and **Whole word** apply to Find, Replace, highlighting, repeat searches, project and folder searches, and line filters. Use the Find buttons or click **Case** or **Word** above project results. In text search fields, Alt+C and Alt+W toggle these options. With Whole word on and Match case off, `user` finds `User` but skips `user_id` and `username`. Hex searches stay exact.
+**Match case** and **Whole word** apply to Find, Replace, highlighting, repeat searches, project and folder searches, and line filters. Use the Find buttons or click the **Aa** or underlined **ab** icon above project results. In text search fields, Alt+C and Alt+W toggle these options. With Whole word on and Match case off, `user` finds `User` but skips `user_id` and `username`. Hex searches stay exact.
+
+The **.\*** icon beside them, or Alt+R in the project search field, reads the project search as a regular expression in [Go syntax](https://pkg.go.dev/regexp/syntax). Each match stays within one line, so `^` and `$` mean the start and end of a line. Find, Replace and line filters always look for plain text.
 
 Find sits below the code and floats over it in small windows. It shows which match you are on, such as **2 of 14**. Counting stops after 10,000 matches and skips files over 1 MiB. The next match has an outline until you select it. Click the arrow buttons or press Enter and Shift+Enter to move between matches. Use ↑ and ↓ in the search field to recall recent searches. Quack keeps up to 32 submitted queries of at most 4 KiB per search mode in memory for this window. Press Esc to cancel a long search.
 
@@ -360,7 +362,7 @@ Drag the divider to resize the sidebar. It keeps its share of the window when th
 
 In local projects, Quick Open (`Ctrl+P`) and project search follow ripgrep's default ignore rules. Both include non-hidden files that Git tracks even when they match a Git ignore rule. Quick Open matches characters in order anywhere in the file path. File names that start with your text come first, then names and paths containing it. File names use the file tree's Git colors, with the matching letters highlighted. The **>_** icon marks Quick Open. A label beside it shows when you are searching **Symbols** or picking a file to **Compare**. A row you select stays selected while more results arrive.
 
-Project search groups matches by file and shows how many each file has. The total is beside **Case** and **Word**. Every row opens the match it highlights. Matches on the same line share one line number and are joined by a vertical line. In a tall enough sidebar, the panel below the results shows the selected match with its file, line and surrounding text. Click it to open the match. In short windows, the selected row grows to two lines instead.
+Project search groups matches by file and shows how many each file has. The total is beside the search option icons. Every row opens the match it highlights. Matches on the same line share one line number and are joined by a vertical line. In a tall enough sidebar, the panel below the results shows the selected match with its file, line and surrounding text. Click it to open the match. In short windows, the selected row grows to two lines instead.
 
 Project search starts with case-sensitive literal text. Open text drafts take precedence over disk files, including in ignored folders. Refine the query if it reaches 3,000 matches.
 

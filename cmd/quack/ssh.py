@@ -220,7 +220,13 @@ def search(q):
     query = q.get("Query", "")
     needle = query.encode()
     whole, fold = opts.get("WholeWord"), opts.get("IgnoreCase")
-    if whole or fold:
+    regex = opts.get("Regexp")
+    if regex:
+        import re
+        # Go's word classes and boundaries are ASCII, too.
+        flags = 0 if any(ord(c) > 127 for c in query) else re.A
+        pattern = re.compile("(?:%s)%s" % (query, r"(?=$|[^\w]|[^\x00-\x7f])" if whole else ""), flags)
+    elif whole or fold:
         import re
         pattern = re.compile(re.escape(query), re.I if fold else 0)
 
@@ -228,12 +234,14 @@ def search(q):
         return c == "_" or c.isalpha() or c.isdecimal()
 
     def matches(line):
-        if not (whole or fold):
+        if not (whole or fold or regex):
             at = line.find(needle)
             while at >= 0:
                 yield at, len(needle)
                 at = line.find(needle, at + len(needle))
             return
+        if regex:
+            line = line.rstrip(b"\r\n")
         text = line.decode("utf8", "surrogateescape")
         pos = byte = last = 0
         while True:
@@ -241,9 +249,14 @@ def search(q):
             if hit is None:
                 return
             a, b = hit.span()
+            if a == b:
+                if a == len(text):
+                    return
+                pos = a + 1
+                continue
             # Python re.I also folds Turkish dotted and dotless i into I.
             if (whole and ((a and word(text[a-1])) or (b < len(text) and word(text[b])))) or (
-                    fold and hit[0].casefold() != query.casefold()):
+                    fold and not regex and hit[0].casefold() != query.casefold()):
                 pos = a + 1
                 continue
             byte += len(text[last:a].encode("utf8", "surrogateescape"))

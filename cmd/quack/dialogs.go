@@ -321,8 +321,10 @@ func (a *app) dialogAction(id dialogPart) {
 		return
 	}
 	switch id {
-	case caseOption, wordOption:
-		a.toggleSearch(id == caseOption)
+	case caseOption:
+		a.toggleSearch(matchCase)
+	case wordOption:
+		a.toggleSearch(wholeWord)
 	case dismissPanel, closeCancel:
 		if a.findOpen() {
 			if a.findQuery() != "" {

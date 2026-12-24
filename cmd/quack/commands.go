@@ -85,6 +85,7 @@ const (
 	goSymbol
 	matchCase
 	wholeWord
+	regularExpression
 	filterIn
 	filterOut
 	copyToFile
@@ -241,6 +242,7 @@ var commands = []command{
 	{"Move Selection to New File", "", 0, moveToFile},
 	{"Toggle Match Case", "", 0, matchCase},
 	{"Toggle Whole Word", "", 0, wholeWord},
+	{"Toggle Regular Expressions in Project Search", "", 0, regularExpression},
 	{"Filter Lines Containing", "", 0, filterIn},
 	{"Filter Lines Excluding", "", 0, filterOut},
 	{"Go to Symbol", "", 0, goSymbol},
@@ -278,7 +280,7 @@ func (c command) available(d *document) bool {
 				return true
 			}
 			return false
-		case nextChangedFile, prevChangedFile, nextChange, prevChange, nextFind, prevFind, matchCase, wholeWord, copyPath, copyLocation, swapEnds, growSelection, shrinkSelection, allMatches, toggleGitView, tabNumber, toggleLastTab, pickKeyboardMode:
+		case nextChangedFile, prevChangedFile, nextChange, prevChange, nextFind, prevFind, matchCase, wholeWord, regularExpression, copyPath, copyLocation, swapEnds, growSelection, shrinkSelection, allMatches, toggleGitView, tabNumber, toggleLastTab, pickKeyboardMode:
 			return true
 		default:
 			return false
@@ -297,7 +299,7 @@ func (c command) available(d *document) bool {
 			return d != nil && !d.binary()
 		}
 		return d != nil
-	case toggleLSP, toggleSemantic, matchCase, wholeWord, recentCommands, toggleLastTab, jumpHistory, lastEdit, unsavedTabs, changedFiles, pickGitFile, reopenTab, goBack, goForward, nextResult, prevResult, tabNumber, openCopied,
+	case toggleLSP, toggleSemantic, matchCase, wholeWord, regularExpression, recentCommands, toggleLastTab, jumpHistory, lastEdit, unsavedTabs, changedFiles, pickGitFile, reopenTab, goBack, goForward, nextResult, prevResult, tabNumber, openCopied,
 		newFile, newFolder, nextMatchingFile, prevMatchingFile, copyMatches, nextChangedFile, prevChangedFile, toggleGitView, pickKeyboardMode:
 		return true
 	case pinTab, nextFind, prevFind, keepTab, revealFile, copyLocation, swapEnds, openFolder, copyPath, closeSaved:
@@ -461,8 +463,8 @@ func (a *app) runCommand(c command) {
 		a.completeWord()
 	case copyToFile, moveToFile:
 		a.selectionToFile(c.id == moveToFile)
-	case matchCase, wholeWord:
-		a.toggleSearch(c.id == matchCase)
+	case matchCase, wholeWord, regularExpression:
+		a.toggleSearch(c.id)
 	case filterIn, filterOut:
 		a.askText(c.name, a.querySelection(), func(q string) { a.filterLines(q, c.id == filterOut) })
 	case goSymbol:

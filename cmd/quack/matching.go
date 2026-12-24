@@ -11,6 +11,7 @@ import (
 type matchOptions struct {
 	IgnoreCase bool
 	WholeWord  bool
+	Regexp     bool // project search only
 	Folder     string
 }
 
@@ -20,10 +21,19 @@ type matcher struct {
 	query  string
 	word   bool
 	folded *regexp.Regexp
+	lines  *linePattern
+	err    error
+	// The options it was compiled with, without the folder.
+	options matchOptions
 }
 
 func (o matchOptions) compile(query string) matcher {
-	m := matcher{query: query, word: o.WholeWord}
+	o.Folder = ""
+	m := matcher{query: query, word: o.WholeWord, options: o}
+	if o.Regexp {
+		m.lines, m.err = compilePattern(query, o)
+		return m
+	}
 	if o.IgnoreCase && query != "" && utf8.ValidString(query) {
 		m.folded, _ = regexp.Compile("(?i)" + regexp.QuoteMeta(query))
 	}
@@ -33,20 +43,38 @@ func (o matchOptions) compile(query string) matcher {
 // A comparison can highlight the project search in one pane and Find in
 // the other. Keep both compiled across frames.
 func (a *app) textMatcher(query string) matcher {
+	o := a.options
+	o.Regexp = false
+	return a.matcherFor(query, o)
+}
+
+// Only the project search reads its query as a regular expression.
+func (a *app) searchMatcher() matcher {
+	if a.quick {
+		return matcher{}
+	}
+	return a.matcherFor(a.search.text, a.options)
+}
+
+func (a *app) matcherFor(query string, o matchOptions) matcher {
+	o.Folder = ""
 	if query == "" {
 		return matcher{}
 	}
 	for _, m := range a.highlight {
-		if m.query == query && m.word == a.options.WholeWord && (m.folded != nil) == a.options.IgnoreCase {
+		if m.query == query && m.options == o {
 			return m
 		}
 	}
-	m := a.options.compile(query)
+	m := o.compile(query)
 	a.highlight = [2]matcher{m, a.highlight[0]}
 	return m
 }
-func (m matcher) plain() bool { return !m.word && m.folded == nil }
+func (m matcher) plain() bool { return !m.word && m.folded == nil && !m.options.Regexp }
 func (m matcher) span() int {
+	if m.options.Regexp {
+		return regexpLine
+	}
 	if m.folded != nil {
 		return len(m.query) * utf8.UTFMax
 	}
@@ -56,9 +84,19 @@ func (m matcher) span() int {
 // Return byte coordinates in the original text. Unicode simple folding can
 // change the UTF-8 width of a match, for example K and the Kelvin sign.
 func (m matcher) next(b []byte, from int) (int, int) {
+	if m.options.Regexp {
+		if m.lines == nil {
+			return -1, -1
+		}
+		b = bytes.TrimRight(b, "\r\n")
+	}
 	for from < len(b) && m.query != "" {
 		var lo, hi int
-		if m.folded != nil {
+		if m.lines != nil {
+			if lo, hi = m.lines.next(b, from); lo < 0 {
+				break
+			}
+		} else if m.folded != nil {
 			x := m.folded.FindIndex(b[from:])
 			if x == nil {
 				break
@@ -88,6 +126,9 @@ func (m matcher) matches(t *tree, c cursor) bool {
 	// Offsets of remote results come from the server. Don't trust them.
 	if c.empty() || c.lo() < 0 || c.hi() > t.len() || c.hi()-c.lo() > m.span() {
 		return false
+	}
+	if m.options.Regexp {
+		return m.matchesLine(t, c)
 	}
 	start := max(0, c.lo()-utf8.UTFMax)
 	i, j := m.next(t.read(start, min(t.len(), c.hi()+utf8.UTFMax)), c.lo()-start)
@@ -168,12 +209,15 @@ func (v result) selection(query string) cursor {
 	return cursor{v.pos, v.pos + n}
 }
 
-func (a *app) toggleSearch(changeCase bool) {
+func (a *app) toggleSearch(id commandID) {
 	a.cancelScan()
-	if changeCase {
+	switch id {
+	case matchCase:
 		a.options.IgnoreCase = !a.options.IgnoreCase
-	} else {
+	case wholeWord:
 		a.options.WholeWord = !a.options.WholeWord
+	case regularExpression:
+		a.options.Regexp = !a.options.Regexp
 	}
 	if !a.quick {
 		a.scheduleSearch()
@@ -185,6 +229,12 @@ func (a *app) toggleSearch(changeCase bool) {
 		}
 		if a.options.WholeWord {
 			label += " · Whole words"
+		}
+		if id == regularExpression {
+			label = "Project search: plain text"
+			if a.options.Regexp {
+				label = "Project search: regular expressions"
+			}
 		}
 		a.message(label)
 	}
@@ -200,6 +250,29 @@ func (a *app) searchFilters() box {
 	}
 	row := a.searchRow()
 	return box{0, row.y + row.h + a.syncHeight(), a.Width - 1, searchControlsHeight}
+}
+
+type searchFilter struct {
+	box
+	id   commandID
+	icon symbol
+	on   bool
+}
+
+// Use the same boxes for drawing, hover and clicks.
+func (a *app) searchFilterButtons() [3]searchFilter {
+	row := a.searchFilters()
+	filters := [3]searchFilter{
+		{id: matchCase, icon: iconMatchCase, on: !a.options.IgnoreCase},
+		{id: wholeWord, icon: iconWholeWord, on: a.options.WholeWord},
+		{id: regularExpression, icon: iconRegexp, on: a.options.Regexp},
+	}
+	if row.h > 0 {
+		for i := range filters {
+			filters[i].box = box{6 + i*32, row.y + 3, 30, 23}
+		}
+	}
+	return filters
 }
 
 func (a *app) searchFooterHeight() int {
@@ -218,22 +291,26 @@ func (a *app) drawSearchOptions() {
 	a.clip = row
 	a.fill(0, y, a.Width-1, searchControlsHeight, a.top)
 	a.fill(0, y+row.h-1, a.Width-1, 1, a.border)
-	for i, s := range []string{"Case", "Word"} {
-		c := a.dim
-		b := box{6 + i*54, y + 3, 50, 23}
-		a.rounded(b, 5, a.border)
-		if i == 0 && !a.options.IgnoreCase || i == 1 && a.options.WholeWord {
-			c = a.filterText()
-			a.rounded(b, 5, a.active)
-		} else {
-			a.rounded(b.inset(1), 4, a.top)
+	edge := 0
+	for _, f := range a.searchFilterButtons() {
+		color := a.dim
+		over := a.sidebarHover() && f.has(a.mx, a.my)
+		if f.on {
+			color = a.filterText()
+			a.rounded(f.box, 5, a.active)
+		} else if over {
+			a.rounded(f.box, 5, a.border)
 		}
-		a.note(14+i*54, y+19, s, c)
+		if over {
+			color = a.fg
+		}
+		a.icon(f.icon, f.x+f.w/2, f.y+f.h/2, color)
+		edge = f.x + f.w
 	}
 	if view := a.sidebarResults(); view != nil && !view.quickResults && !a.searchBusy() {
 		total := matchLabel(view.matchCount)
 		x := a.Width - 12 - a.width(&a.small, total)
-		if x > 120 {
+		if x > edge+10 {
 			a.note(x, y+19, total, a.dim)
 		}
 	}

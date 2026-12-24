@@ -197,6 +197,9 @@ func (a *app) plainDrawCodePane(s scrollList, d *document, edge, right int) {
 		q = a.field.text
 	}
 	m := a.textMatcher(q)
+	if !find {
+		m = a.searchMatcher()
+	}
 	act := t.prefix(at).lines
 	// Allow one pixel either side for fractional scroll at the clip edge.
 	h := a.changes.open
@@ -324,6 +327,10 @@ func (a *app) plainDrawCodePane(s scrollList, d *document, edge, right int) {
 				k, after := m.next(b, j)
 				if k < 0 || after > limit {
 					break
+				}
+				if m.options.Regexp && (from > left || from+len(b) < end) && !m.matches(t, cursor{from + k, from + after}) {
+					j = after
+					continue
 				}
 				if m.word && (k == 0 && from > left || after == len(b) && from+after < end) && !m.matches(t, cursor{from + k, from + after}) {
 					j = after

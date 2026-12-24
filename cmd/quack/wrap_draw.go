@@ -43,6 +43,9 @@ func (a *app) wrappedDrawCodePane(list scrollList, d *document, edge, right int)
 		q = a.field.text
 	}
 	m := a.textMatcher(q)
+	if !find {
+		m = a.searchMatcher()
+	}
 	var guides guideRun
 	var selection selectionRun
 	var state syntax
@@ -164,8 +167,10 @@ func (a *app) wrappedDrawCodePane(list scrollList, d *document, edge, right int)
 		if q != "" {
 			from, buf := s.left, full
 			if buf == nil {
-				from = max(s.left, s.from-len(q))
-				buf = t.read(from, min(s.end, s.to+len(q)))
+				// A hit can begin or end on another row.
+				reach := min(m.span(), 4<<10)
+				from = max(s.left, s.from-reach)
+				buf = t.read(from, min(s.end, s.to+reach))
 			}
 			j, limit := 0, len(buf)
 			if find && a.finder.selection {
@@ -182,7 +187,7 @@ func (a *app) wrappedDrawCodePane(list scrollList, d *document, edge, right int)
 				if hit.lo() >= s.to {
 					break
 				}
-				if hit.hi() <= s.from || m.word && !m.matches(t, hit) {
+				if hit.hi() <= s.from || (m.word || m.options.Regexp && full == nil) && !m.matches(t, hit) {
 					continue
 				}
 				rtl.spans(selectionSpan{s.cells(max(s.from, hit.lo())), s.cells(min(s.to, hit.hi()))}, func(part selectionSpan) {

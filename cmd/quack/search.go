@@ -339,16 +339,26 @@ func searchProject(ctx context.Context, root, query string, dirty map[string]*tr
 		return true
 	}
 	m := o.compile(query)
+	if m.err != nil {
+		send(result{problem: m.err.Error()})
+		return
+	}
 	searchOne := func(name string, t *tree) {
 		line := 1
-		err := m.scanWindows(ctx, t, 0, t.len(), &line, func(i, j int) bool {
+		hit := func(i, j int) bool {
 			start := max(0, i-excerptBefore-maxEmojiBytes)
 			b := make([]byte, min(excerptWindow, t.len()-start))
 			if readWindow(t, start, b) != nil {
 				return false
 			}
 			return emit(name, i, j-i, line, b, i-start)
-		})
+		}
+		var err error
+		if o.Regexp {
+			err = m.scanLines(ctx, t, &line, hit)
+		} else {
+			err = m.scanWindows(ctx, t, 0, t.len(), &line, hit)
+		}
 		if err != nil && ctx.Err() == nil {
 			send(result{problem: name + ": " + err.Error()})
 		}
@@ -365,7 +375,11 @@ func searchProject(ctx context.Context, root, query string, dirty map[string]*tr
 		}
 	}
 	if remote != nil {
-		err := remote.search(ctx, query, func(v sshReply) bool {
+		pattern := query
+		if o.Regexp {
+			pattern = m.lines.python()
+		}
+		err := remote.search(ctx, pattern, func(v sshReply) bool {
 			if _, ok := dirty[v.Name]; ok {
 				return true
 			}
@@ -389,16 +403,23 @@ func searchProject(ctx context.Context, root, query string, dirty map[string]*tr
 	}
 	// Sorting keeps the order the same each time. It also decides which files
 	// fit within maxResults, so the rows can't just be sorted on arrival.
-	args := []string{"--no-config", "--sort=path", "--null", "--line-buffered", "-H", "-n", "-b", "-o", "-F", "--max-filesize", "8M"}
+	args := []string{"--no-config", "--sort=path", "--null", "--line-buffered", "-H", "-n", "-b", "-o", "--max-filesize", "8M"}
 	if o.IgnoreCase {
 		args = append(args, "-i")
 	}
 	// Let rg shortlist files. Apply precisely the same word boundaries as
 	// Find, including combining marks and punctuation at either edge.
-	if o.WholeWord {
+	shortlist := o.WholeWord || o.Regexp
+	if shortlist {
 		args = append(args, "-l")
 	}
-	cmd := backgroundCommand(ctx, rgPath(), append(args, "-e", query, "--", ".")...)
+	pattern := query
+	if o.Regexp {
+		pattern = m.lines.shortlist()
+	} else {
+		args = append(args, "-F")
+	}
+	cmd := backgroundCommand(ctx, rgPath(), append(args, "-e", pattern, "--", ".")...)
 	cmd.Dir = folder
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -423,7 +444,7 @@ func searchProject(ctx context.Context, root, query string, dirty map[string]*tr
 			break
 		}
 		name := filepath.Join(o.Folder, rgName(s[:len(s)-1]))
-		if o.WholeWord {
+		if shortlist {
 			if _, ok := dirty[name]; !ok {
 				file, e := openShared(filepath.Join(root, name))
 				if e == nil {

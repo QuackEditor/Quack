@@ -361,8 +361,10 @@ func (a *app) mouse(e event) {
 	treeTop := searchRow.y + searchRow.h
 	if e.kind == evDown && e.button == 1 && e.x < a.Width-splitGrab && !a.popupOpen() && !a.confirming() {
 		if a.searchFilters().has(e.x, e.y) {
-			if e.x >= 6 && e.x < 110 {
-				a.toggleSearch(e.x < 58)
+			for _, f := range a.searchFilterButtons() {
+				if f.has(e.x, e.y) {
+					a.toggleSearch(f.id)
+				}
 			}
 			a.focus = "search"
 			return

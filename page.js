@@ -218,6 +218,11 @@ $('#download').addEventListener('click', () => {
   syncPond()
 })
 
+$('#support-open').addEventListener('click', () => {
+  $('#support').showModal()
+  syncPond()
+})
+
 const systemNotes = {
   linux: 'Keep the quack-libs folder beside the executable for systems without SDL3.',
   freebsd: 'Use pkg as root, then run Quack as your regular user in an X session.',

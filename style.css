@@ -116,8 +116,10 @@ nav {
   gap: 20px;
   font-weight: 800;
 }
-nav a { height: 40px }
+nav a, #support-open { height: 40px }
 nav a:hover { color: var(--blue) }
+#support-open svg { color: var(--pink); fill: currentColor }
+#support-open:hover { color: var(--pink) }
 nav [popovertarget] {
   border-radius: 30px;
   border: 1px solid var(--line);
@@ -337,6 +339,14 @@ code { font: 500 15px ui-monospace, monospace; color: var(--text) }
 .command button:hover { background: var(--wash); color: var(--text) }
 .command svg { width: 17px; height: 17px }
 .command [role=status] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+#support { width: min(548px, 94vw); text-align: center }
+#support h2 { padding: 0 36px }
+.coins { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin: 20px 0 }
+.coins a { display: grid; gap: 8px; color: var(--text); font-weight: 800; text-decoration: none; border-radius: 12px }
+.coins a:hover { color: var(--blue) }
+.coins img { display: block; width: 100%; height: auto }
+.coffee { display: inline-block; border-radius: 8px }
+.coffee img { display: block }
 #install { width: min(548px, 94vw) }
 #install .command code { font-size: 14px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere }
 #packages { margin: 12px 0 0 }
@@ -367,8 +377,8 @@ code { font: 500 15px ui-monospace, monospace; color: var(--text) }
 @media (max-width: 740px) {
   main { padding: clamp(124px, 18svh, 175px) 14px 100px }
   nav { gap: 14px }
-  nav a span { display: none }
-  nav a svg { width: 24px; height: 24px }
+  nav a span, #support-open span { display: none }
+  nav a svg, #support-open svg { width: 24px; height: 24px }
   .logo { width: min(76vw, 420px) }
   .tagline { font-size: clamp(21px, 6.2vw, 29px) }
   .platforms { max-width: 360px; margin: 10px auto 0 }
@@ -376,6 +386,9 @@ code { font: 500 15px ui-monospace, monospace; color: var(--text) }
   .features button { font-size: 15px; padding: 9px 5px }
   .features svg { width: 19px; height: 19px }
   .actions button { font-size: 16px; height: 50px }
+  #support h2 { font-size: 24px }
+  /* Fit all three rows on a phone's screen. */
+  .coins { grid-template-columns: min(240px, 100%, 26svh); justify-content: center; gap: 14px; margin: 14px 0 }
 }
 @media (max-width: 375px) {
   .features { column-gap: 6px }

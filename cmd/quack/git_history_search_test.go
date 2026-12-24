@@ -345,3 +345,44 @@ func TestGitHistoryHighlights(t *testing.T) {
 		}
 	}
 }
+
+func TestGitHistorySearchClose(t *testing.T) {
+	root, run := gitFixture(t)
+	run("commit", "--allow-empty", "-qm", "topic")
+	a := historyApp(t, root)
+	clickX := func() {
+		t.Helper()
+		b := a.clearBox()
+		if b.w == 0 {
+			t.Fatal("no close button")
+		}
+		clickAt(a, b.x+b.w/2, b.y+b.h/2)
+	}
+	for _, view := range []string{"files", "panel", "changes"} {
+		switch view {
+		case "panel":
+			a.toggleGraphPanel()
+			waitGraph(t, a)
+		case "changes":
+			a.toggleGitView()
+		}
+		a.openHistorySearch()
+		waitHistory(t, a)
+		a.typed("topic")
+		waitHistory(t, a)
+		clickX()
+		waitHistory(t, a)
+		if a.history == nil || a.history.query.text != "" || a.focus != "historyQuery" {
+			t.Fatal(view, "the first click did not just clear the text", a.focus)
+		}
+		a.checkDisk() // a refresh keeps the way back
+		waitHistory(t, a)
+		clickX()
+		if a.history != nil || (a.gitView != nil) != (view == "changes") || a.graphPanelOpen() != (view == "panel") {
+			t.Fatal(view, "the second click did not return to the previous view", a.focus)
+		}
+		if want := map[string]string{"files": "code", "panel": "graph", "changes": "tree"}[view]; a.focus != want {
+			t.Fatal(view, a.focus)
+		}
+	}
+}

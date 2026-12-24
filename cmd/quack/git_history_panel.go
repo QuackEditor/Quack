@@ -153,6 +153,7 @@ func (a *app) toggleBranchPanel() {
 // Search needs the full sidebar for its field and results.
 func (a *app) openHistorySearch() {
 	a.clearSearch()
+	changes := a.gitView != nil || a.history != nil && a.history.fromBlame && a.history.returnChanges
 	a.closeGitView()
 	if h := a.history; h != nil && h.file == "" && !h.fromBlame {
 		if h.inspect != nil {
@@ -160,6 +161,9 @@ func (a *app) openHistorySearch() {
 		}
 	} else {
 		a.loadHistory("")
+		if a.history != nil {
+			a.history.returnChanges = changes
+		}
 	}
 	if f := a.historyField(); f != nil {
 		a.focus = "historyQuery"

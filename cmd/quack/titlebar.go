@@ -77,7 +77,7 @@ func (a *app) searchBox() box {
 		left = row.x + 50 + a.width(&a.small, scope)
 	}
 	right := a.Width - 10
-	if a.searchOpen() {
+	if a.searchOpen() || a.historyField() != nil {
 		right = a.Width - 32
 	}
 	return box{left, row.y, right - left, row.h}
@@ -100,7 +100,7 @@ func (a *app) quickScope() string {
 func (a *app) searchOpen() bool { return a.searchMode() || a.options.Folder != "" }
 
 func (a *app) clearBox() box {
-	if !a.searchOpen() {
+	if !a.searchOpen() && a.historyField() == nil {
 		return box{}
 	}
 	row := a.searchRow()

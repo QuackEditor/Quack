@@ -88,6 +88,26 @@ func (a *app) updateHistoryQuery() {
 	}
 }
 
+// The X clears the text first. With nothing to clear it closes the history
+// and returns to the view the search covered.
+func (a *app) clearHistorySearch() {
+	h := a.history
+	if h.query.text != "" {
+		h.query.set("")
+		a.updateHistoryQuery()
+		return
+	}
+	a.closeHistory()
+	if h.returnChanges {
+		a.toggleGitView()
+		return
+	}
+	a.focus = "code"
+	if a.graphPanelOpen() {
+		a.focus = "graph"
+	}
+}
+
 func (a *app) searchHistory(graph *gitHistory) *gitHistory {
 	query := strings.TrimSpace(graph.query.text)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -156,10 +176,7 @@ func (a *app) drawHistorySearch(row box, f *input) {
 	if a.showSearchIcon() {
 		a.icon(iconSearch, row.x+18, mid, a.blue)
 	}
-	if f.text != "" {
-		field.w -= 22
-		a.drawSearchClear(mid, a.sidebarHover() && a.mx >= a.Width-32 && a.my >= row.y && a.my < row.y+row.h)
-	}
+	a.drawSearchClear(mid, a.hoverSearchClear())
 	a.inputBox(f, field, "Search history", a.focus == "historyQuery")
 	a.fill(0, row.y+row.h-1, a.Width, 1, a.border)
 	if a.focus == "historyQuery" {

@@ -526,7 +526,7 @@ To refresh an outdated picture, open **Settings** (`Ctrl+,`), click **Clear cach
 
 ### Search history
 
-Click the search icon in the branch panel to open **Search history**. The search covers the current revision and every known local and remote branch, including commits beyond the loaded graph. Matching text in commit subjects and IDs is highlighted. Select a result to inspect it. Clear the field or press **Esc** in the results to return to the graph.
+Click the search icon in the branch panel to open **Search history**. The search covers the current revision and every known local and remote branch, including commits beyond the loaded graph. Matching text in commit subjects and IDs is highlighted. Select a result to inspect it. Click **X** or press **Esc** to clear the field and return to the graph. With the field empty, click **X** to close the history and return to the previous view.
 
 | Query | Finds |
 | --- | --- |

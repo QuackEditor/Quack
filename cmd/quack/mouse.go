@@ -642,9 +642,8 @@ func (a *app) mouse(e event) {
 			}
 			if f := a.historyField(); f != nil {
 				a.focus = "historyQuery"
-				if f.text != "" && x >= a.Width-32 {
-					f.set("")
-					a.updateHistoryQuery()
+				if a.clearBox().has(x, y) {
+					a.clearHistorySearch()
 					return
 				}
 				a.clickInput(f, a.searchBox(), e)

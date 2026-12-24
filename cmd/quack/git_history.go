@@ -441,6 +441,7 @@ func (a *app) showHistory(h, next *gitHistory) {
 	}
 	next.base, next.refresh = h.base, next.refresh || h.refresh
 	next.inspect = h.inspect // open above the panel
+	next.returnChanges = h.returnChanges
 	h.pending = nil
 	if h == a.graph {
 		a.graph = next

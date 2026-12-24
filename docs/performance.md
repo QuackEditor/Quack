@@ -1,14 +1,15 @@
 # Performance
 
-Across 14 Linux benchmarks, Quack was on average **3.05× as fast as Sublime Text**, **14.39× as fast as Zed**
-and **13.69× as fast as VSCodium**. VSCodium completed 10 of them, because it stops at 10,000 cursors by default.
+Across 14 Linux benchmarks, Quack was on average **3.07× as fast as Sublime Text**, **14.77× as fast as Zed**
+and **13.83× as fast as VSCodium**. VSCodium completed 10 of them, because it stops at 10,000 cursors by default.
 These are geometric means, so no single result dominates.
 
-This comparison used Quack [`6109fea`](https://github.com/QuackEditor/Quack/commit/6109fea), Sublime Text 4215,
+This comparison used Quack [`6109fea`](https://github.com/QuackEditor/Quack/commit/6109fea)
+(and [`c63f560`](https://github.com/QuackEditor/Quack/commit/c63f560) for one edit in the 128 MiB file on the SSD, where we reran every editor), Sublime Text 4215,
 Zed 1.33.0 and VSCodium 1.143.17232 with generated files and fresh editor profiles. We checked the saved bytes
 before calculating speedups.
 
-[![Quack, Sublime Text, Zed and VSCodium on Linux. Overall, Quack was 3.05× as fast as Sublime Text, 14.39× as fast as Zed and 13.69× as fast as VSCodium. From launch to a saved first edit in a small file, Quack took 105.6 ms, Sublime Text 519.7 ms, Zed 550.2 ms and VSCodium 2,132.9 ms.](quack-benchmark.png)](quack-benchmark.png)
+[![Quack, Sublime Text, Zed and VSCodium on Linux. Overall, Quack was 3.07× as fast as Sublime Text, 14.77× as fast as Zed and 13.83× as fast as VSCodium. From launch to a saved first edit in a small file, Quack took 105.6 ms, Sublime Text 519.7 ms, Zed 550.2 ms and VSCodium 2,132.9 ms.](quack-benchmark.png)](quack-benchmark.png)
 
 - **Startup → edit** runs from launching the app with a file until the first typed character is saved. We typed and
   saved repeatedly from the moment the window appeared, less often as time passed. Each editor had already
@@ -21,7 +22,9 @@ before calculating speedups.
   flush finishes. If the power fails in between, Quack checks the file the next time it opens a project and restores
   the original if the new one is incomplete. "Saved" still appears only after the flush. Zed does not flush the file,
   so we flushed it right after each save.
-- **On the SSD, Sublime Text was slightly faster** for one edit in the 128 MiB file with 128-byte lines: 4,967 ms against 5,399 ms.
+- **On the SSD, Quack and Sublime Text tied** for one edit in the 128 MiB file with 128-byte lines: 4,063 ms against 4,067 ms until the
+  file was on disk. The drive sets this time, and single runs varied by more than a second. Quack's save appeared after 139 ms.
+  It flushes a record of small edits before that, so it can finish the save if the power fails.
 - Zed has no default Linux shortcut for splitting a selection into lines, so we bound one. We also turned off
   its updates, telemetry and project trust prompt. It adds a missing final newline on save, which we accepted in the
   single-line test.

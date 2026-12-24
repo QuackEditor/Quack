@@ -123,7 +123,11 @@ func (d *document) writeFile(path string) (saved os.FileInfo, err error) {
 			inPlace, err = true, nil
 		}
 		if err == nil && swap && !inPlace {
-			saved, swapped, err = swapSave(path, stage, info, sum.Sum32(), check)
+			var edits []saveEdit
+			if !d.bom && !d.savedBOM { // offsets exclude the mark
+				edits = saveEdits(d.saved, d.root)
+			}
+			saved, swapped, err = swapSave(path, stage, info, sum.Sum32(), edits, check)
 		}
 		return err
 	}, func(tmp string) error {

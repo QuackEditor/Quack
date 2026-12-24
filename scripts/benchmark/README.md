@@ -41,3 +41,5 @@ node scripts/benchmark/render.cjs 6109fea
 ## About the published results
 
 Trials marked `superseded` are not in the image. The first 128 MiB startup trials queued a save every 20 ms, which made Zed swap and Sublime Text fall behind, so we spaced out the saves and repeated them. In one later Zed trial, two of those repeated saves overlapped and Zed asked whether to overwrite the file, so we replaced it.
+
+We later reran the single-edit SSD case in all four editors with Quack `c63f560`, three rounds each, and marked the 12 earlier trials `superseded`.

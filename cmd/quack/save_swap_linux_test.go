@@ -3,6 +3,8 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
+	"hash/crc32"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -169,6 +171,21 @@ func TestSwapSaveChild(t *testing.T) {
 	d.save()
 }
 
+func truncate(t *testing.T, path, _ string) {
+	info, err := os.Stat(path)
+	must(t, err)
+	must(t, os.Truncate(path, 100))
+	must(t, os.Chtimes(path, time.Time{}, info.ModTime()))
+}
+
+func zero(t *testing.T, path, _ string) {
+	info, err := os.Stat(path)
+	must(t, err)
+	must(t, os.Truncate(path, 0))
+	must(t, os.Truncate(path, info.Size()))
+	must(t, os.Chtimes(path, time.Time{}, info.ModTime()))
+}
+
 func TestRecoverSave(t *testing.T) {
 	old := strings.Repeat(swapBody, 20000)
 	probe := fixture(t, "probe", "")
@@ -177,23 +194,15 @@ func TestRecoverSave(t *testing.T) {
 		name, want, note string
 		reboot           bool
 		damage           func(t *testing.T, path, tmp string)
+		record           func(*saveRecord)
 		files            int
 	}{
 		{name: "killed", want: "new " + old, files: 1},
 		{name: "complete", want: "new " + old, files: 1, reboot: true},
-		{name: "truncated", want: old, note: "Restored", files: 1, reboot: true, damage: func(t *testing.T, path, _ string) {
-			info, err := os.Stat(path)
-			must(t, err)
-			must(t, os.Truncate(path, 100))
-			must(t, os.Chtimes(path, time.Time{}, info.ModTime()))
-		}},
-		{name: "zeroed", want: old, note: "Restored", files: 1, reboot: true, damage: func(t *testing.T, path, _ string) {
-			info, err := os.Stat(path)
-			must(t, err)
-			must(t, os.Truncate(path, 0))
-			must(t, os.Truncate(path, info.Size()))
-			must(t, os.Chtimes(path, time.Time{}, info.ModTime()))
-		}},
+		{name: "truncated", want: "new " + old, note: "Finished", files: 1, reboot: true, damage: truncate},
+		{name: "zeroed", want: "new " + old, note: "Finished", files: 1, reboot: true, damage: zero},
+		{name: "no edits", want: old, note: "Restored", files: 1, reboot: true, damage: truncate, record: func(r *saveRecord) { r.Edits = nil }},
+		{name: "wrong edits", want: old, note: "Restored", files: 1, reboot: true, damage: zero, record: func(r *saveRecord) { r.Edits[0].New = []byte("bad ") }},
 		{name: "edited since", want: "later", note: "original kept", files: 2, reboot: true, damage: func(t *testing.T, path, _ string) {
 			must(t, os.WriteFile(path, []byte("later"), 0600))
 		}},
@@ -201,8 +210,14 @@ func TestRecoverSave(t *testing.T) {
 			must(t, os.WriteFile(path+".new", []byte("later"), 0600))
 			must(t, os.Rename(path+".new", path))
 		}},
-		{name: "never exchanged", want: old, files: 1, reboot: true, damage: func(t *testing.T, path, tmp string) {
+		{name: "never exchanged", want: "new " + old, note: "Finished", files: 1, reboot: true, damage: func(t *testing.T, path, tmp string) {
 			must(t, exchangeFiles(path, tmp))
+		}},
+		{name: "never exchanged without edits", want: old, files: 1, reboot: true, record: func(r *saveRecord) { r.Edits = nil }, damage: func(t *testing.T, path, tmp string) {
+			must(t, exchangeFiles(path, tmp))
+		}},
+		{name: "new file lost", want: "new " + old, note: "Finished", files: 1, reboot: true, damage: func(t *testing.T, path, tmp string) {
+			must(t, os.Rename(tmp, path))
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -226,6 +241,9 @@ func TestRecoverSave(t *testing.T) {
 			must(t, json.Unmarshal(data, &r))
 			if b, _ := os.ReadFile(string(r.Temp)); string(b) != old {
 				t.Fatal("original is not beside the save")
+			}
+			if tc.record != nil {
+				tc.record(&r)
 			}
 			if tc.reboot {
 				r.Boot = "earlier"
@@ -281,5 +299,96 @@ func TestSwapSaveSize(t *testing.T) {
 		if swaps != want {
 			t.Fatalf("%d bytes swapped %d times", d.root.len(), swaps)
 		}
+	}
+}
+
+// A session can still hold a draft based on the original when recovery puts
+// the save in place. Its edits must not be applied twice.
+func TestRecoverSaveDraft(t *testing.T) {
+	var lines strings.Builder
+	for i := 0; i < 2000; i++ {
+		fmt.Fprintf(&lines, "line %d\n", i)
+	}
+	old := lines.String()
+	for _, tc := range []struct {
+		name, more string
+		damage     func(t *testing.T, path, tmp string)
+	}{{"complete", "", nil}, {"typed on", "more ", nil}, {"rebuilt", "", truncate}, {"rebuilt, typed on", "more ", truncate}} {
+		t.Run(tc.name, func(t *testing.T) {
+			swapAll(t)
+			t.Setenv("XDG_STATE_HOME", t.TempDir())
+			path := fixture(t, "main", old)
+			requireSwap(t, path)
+			d, err := loadDoc(path)
+			must(t, err)
+			defer d.close()
+			d.apply([]change{{0, 0, "new "}, {700, 720, ""}, {900, 905, "other"}}, false)
+			edits := saveEdits(d.saved, d.root)
+			if len(edits) != 3 {
+				t.Fatal("edits", edits)
+			}
+			saved := contents(d.root)
+			before := d.disk
+			draft := tab{Name: "main"}
+			must(t, d.save())
+			// Recreate what a crash during the sync leaves behind.
+			after, err := os.Stat(path)
+			must(t, err)
+			tmp := filepath.Join(filepath.Dir(path), ".quack-1")
+			must(t, os.WriteFile(tmp, []byte(old), 0640))
+			must(t, os.Chtimes(tmp, time.Time{}, before.ModTime()))
+			original, err := os.Stat(tmp)
+			must(t, err)
+			f, err := writeSaveRecord(saveRecord{[]byte(path), []byte(tmp), "earlier", savedInfo(after), savedInfo(original), crc32.Checksum([]byte(saved), saveTable), edits})
+			must(t, err)
+			f.Close()
+			if tc.damage != nil {
+				tc.damage(t, path, tmp)
+			}
+			want := saved
+			if tc.more != "" {
+				d.apply([]change{{300, 300, tc.more}}, false)
+				want = contents(d.root)
+			}
+			clean, err := loadDoc(tmp)
+			must(t, err)
+			defer clean.close()
+			clean.apply([]change{{0, 0, "new "}, {700, 720, ""}, {900, 905, "other"}}, false)
+			if tc.more != "" {
+				clean.apply([]change{{300, 300, tc.more}}, false)
+			}
+			draft.Edits = diff(clean.saved, clean.root)
+			draft.Stamp, draft.Size = before.ModTime().UnixNano(), before.Size()
+
+			recoverSaves()
+			recoverSaves() // keeps the note while the file is unchanged
+			must(t, draft.load(filepath.Dir(path)))
+			defer draft.doc.close()
+			if got := contents(draft.doc.root); got != want || contents(draft.doc.saved) != saved {
+				t.Fatalf("%d bytes instead of %d, starts %q", len(got), len(want), got[:20])
+			}
+			if len(draft.doc.conflict) != 0 || draft.doc.dirty() != (tc.more != "") {
+				t.Fatal("conflicts", draft.doc.conflict, "dirty", draft.doc.dirty())
+			}
+			must(t, os.WriteFile(path, []byte("later"), 0600))
+			recoverSaves()
+			dir, _ := recoveredSaves()
+			if notes, _ := os.ReadDir(dir); len(notes) != 0 {
+				t.Fatal("left a note", notes)
+			}
+		})
+	}
+}
+
+func TestSaveEditLimits(t *testing.T) {
+	base := tiny(strings.Repeat("x", maxSaveEditBytes+10))
+	if saveEdits(base, base.replace(0, maxSaveEditBytes+1, "")) != nil {
+		t.Fatal("recorded a large deletion")
+	}
+	if saveEdits(base, base.replace(0, 0, strings.Repeat("y", maxSaveEditBytes+1))) != nil {
+		t.Fatal("recorded a large insertion")
+	}
+	if e := saveEdits(base, base.replace(5, 6, "y")); len(e) != 1 || e[0].At != 5 {
+		t.Fatal(e)
 	}
 }

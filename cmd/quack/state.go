@@ -24,28 +24,9 @@ type delta struct {
 }
 
 func diff(base, now *tree) []delta {
-	if base == now {
-		return nil
-	}
-	type ref struct{ i, j, at int }
-	old := map[*source][]ref{}
-	pos := 0
-	base.walk(0, base.len(), func(s *source, i, j int) bool {
-		old[s] = append(old[s], ref{i, j, pos})
-		pos += j - i
-		return true
-	})
 	var edits []delta
-	var prev []byte
-	a, b := 0, 0
-	gap := func(x, y int) {
-		if a == x && b == y {
-			return
-		}
-		// If the gap is exactly the preceding memory piece, we already
-		// have its immutable bytes. Avoid another walk from the root.
-		add := prev
-		if y != pos || len(add) != y-b {
+	compare(base, now, func(a, x, b, y int, add []byte) bool {
+		if add == nil {
 			add = now.read(b, y)
 		}
 		d := delta{At: a, Remove: x - a, Add: add, Before: base.read(a-24, a), Old: base.read(a, min(x, a+64)), After: base.read(x, x+24)}
@@ -55,9 +36,41 @@ func diff(base, now *tree) []delta {
 		if !bytes.Equal(d.Old, d.Add) || d.Remove > 64 {
 			edits = append(edits, d)
 		}
+		return true
+	})
+	return edits
+}
+
+// compare visits each range [a, x) of base replaced by [b, y) of now, and
+// passes the new bytes when it has them at hand. Returning false stops it.
+func compare(base, now *tree, visit func(a, x, b, y int, add []byte) bool) bool {
+	if base == now {
+		return true
+	}
+	type ref struct{ i, j, at int }
+	old := map[*source][]ref{}
+	pos := 0
+	base.walk(0, base.len(), func(s *source, i, j int) bool {
+		old[s] = append(old[s], ref{i, j, pos})
+		pos += j - i
+		return true
+	})
+	var prev []byte
+	a, b := 0, 0
+	gap := func(x, y int) bool {
+		if a == x && b == y {
+			return true
+		}
+		// If the gap is exactly the preceding memory piece, we already
+		// have its immutable bytes. Avoid another walk from the root.
+		add := prev
+		if y != pos || len(add) != y-b {
+			add = nil
+		}
+		return visit(a, x, b, y, add)
 	}
 	pos = 0
-	now.walk(0, now.len(), func(s *source, i, j int) bool {
+	return now.walk(0, now.len(), func(s *source, i, j int) bool {
 		spans := old[s]
 		for len(spans) > 0 && spans[0].j <= i {
 			spans = spans[1:]
@@ -69,7 +82,9 @@ func diff(base, now *tree) []delta {
 			}
 			lo, hi := max(i, o.i), min(j, o.j)
 			x, y := o.at+lo-o.i, pos+lo-i
-			gap(x, y)
+			if !gap(x, y) {
+				return false
+			}
 			a = x + hi - lo
 			b = y + hi - lo
 		}
@@ -79,9 +94,7 @@ func diff(base, now *tree) []delta {
 		}
 		pos += j - i
 		return true
-	})
-	gap(base.len(), now.len())
-	return edits
+	}) && gap(base.len(), now.len())
 }
 func digest(t *tree, a, b int) []byte {
 	h := sha256.New()
@@ -365,7 +378,15 @@ func (t *tab) loadFrom(root string, remote *sshProject) error {
 	if !t.BOM && d.hasBOM() && same {
 		skip = len(utf8BOM)
 	}
-	d.recoverFrom(t.Edits, same, d.root.fileTree(skip != 0), skip)
+	var saved []saveEdit
+	if !same && len(t.Edits) > 0 && remote == nil && !t.Untitled {
+		saved = recoveredSave(d.path, t.Size, t.Stamp, d.disk)
+	}
+	if saved != nil && d.replaySaved(saved, t.Edits) {
+		same = true // the draft's positions still hold
+	} else {
+		d.recoverFrom(t.Edits, same, d.root.fileTree(skip != 0), skip)
+	}
 	if t.NewBOM != nil && !d.binary() {
 		d.bom = *t.NewBOM
 	}

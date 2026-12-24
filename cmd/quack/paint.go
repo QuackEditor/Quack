@@ -51,6 +51,7 @@ type painter struct {
 	ascii                      [128]glyph
 	shiftX, shiftY             scrollShift
 	penX, penY, nextY          int
+	atlas                      int // changes when cached glyphs move
 	code, ui, small, heading   face
 	files, italic, dialogTitle face
 	strong, caption            face
@@ -140,6 +141,7 @@ func (a *app) fonts() {
 	p.resetAtlas()
 }
 func (p *painter) resetAtlas() {
+	p.atlas++
 	p.penX = 0
 	p.penY = 0
 	p.nextY = 0

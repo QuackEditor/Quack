@@ -96,6 +96,7 @@ type app struct {
 	gitJob                     chan gitResult
 	checkoutLabelAt            time.Time
 	nextGitProgress            time.Time
+	hold                       editorHold
 	gitCancel                  context.CancelFunc
 	gitCancelAt                time.Time
 	pendingStage               *stageRequest
@@ -393,6 +394,7 @@ func (a *app) showTab(i int) {
 		}
 	}
 	a.Active = i
+	a.hold.at = gitProgressDeadline()
 	a.tabRow.follow = true
 	if r := &a.tabRow; i < len(r.titles) && r.titles[i].owner == a.Tabs[i] && r.revealOffset(i) != r.offset.pixels(1) {
 		r.last = time.Now()
@@ -560,6 +562,7 @@ func (a *app) reloadTab(t *tab) {
 	}
 }
 func (a *app) editDone() {
+	a.hold.at = time.Time{} // typing must show up at once
 	if a.comparison != nil {
 		a.endComparison()
 		a.message("Draft changed · Refresh Comparison")

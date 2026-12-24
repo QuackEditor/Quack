@@ -68,5 +68,10 @@ func (a *app) pollGitProgress(now time.Time) {
 	if p := a.revision; p != nil && (p.old == nil || p.result != nil) {
 		check(&p.labelAt)
 	}
+	if a.tabLoading() {
+		check(&a.hold.at)
+	} else {
+		a.hold.at = time.Time{}
+	}
 	a.nextGitProgress = next
 }

@@ -517,13 +517,13 @@ func (a *app) drawNotice() {
 		s, id = "Copying…", iconClock
 	}
 	if t != nil && s == "" {
-		if t.download != nil {
+		if t.download != nil && a.hold.at.IsZero() {
 			s, id = t.download.progress(), iconClock
 		} else if t.problem != "" && !t.missing {
 			s, id = t.problem, iconWarning
 		} else if t.doc != nil && len(t.doc.conflict) > 0 {
 			s, id = "Unresolved edits   Ctrl+Shift+R", iconWarning
-		} else if t.doc != nil && t.doc.src.ready != nil {
+		} else if t.doc != nil && t.doc.src.ready != nil && a.hold.at.IsZero() {
 			s, id = "Indexing…", iconClock
 		}
 	}
@@ -579,6 +579,7 @@ func (a *app) replayFrame() {
 }
 
 func (a *app) render() {
+	held := a.heldEditor()
 	a.hasCaret, a.splitFrame = false, false
 	a.authorHint = ""
 	a.avatars.frame++
@@ -601,11 +602,7 @@ func (a *app) render() {
 	} else {
 		a.sidebar()
 		a.tabBar()
-		if a.compactReview() {
-			a.drawReview()
-		} else {
-			a.codeView()
-		}
+		a.drawEditor(held)
 		a.drawStatus()
 		a.overlay()
 		if c := a.syncUI.editor; c != nil {
@@ -627,6 +624,9 @@ func (a *app) render() {
 	}
 	if a.treeMenu != nil {
 		a.drawTreeMenu()
+	}
+	if a.splitFrame || a.welcome != nil || a.settings != nil {
+		a.hold.end = 0
 	}
 	a.flush(true)
 	a.win.setTextArea(a.inputArea)

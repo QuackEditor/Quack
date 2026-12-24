@@ -67,6 +67,7 @@ type painter struct {
 	squiggleMask               box
 	panelShadow, scrollCap     box
 	historyBends               map[historyCurve]box
+	sizedDisks                 map[int]box // by physical size
 	avatarTiles                map[avatarTile]box
 	avatarFace                 face
 	cw, lh                     int
@@ -173,6 +174,7 @@ func (p *painter) resetAtlas() {
 	p.panelShadow = box{}
 	p.scrollCap = box{}
 	clear(p.historyBends)
+	clear(p.sizedDisks)
 	clear(p.avatarTiles)
 	clear(p.avatarFace.glyphs)
 }
@@ -348,6 +350,7 @@ func (p *painter) fill(x, y, w, h int, c ink) {
 	b := p.drawRect(box{x, y, w, h})
 	p.emit(b.x, b.y, b.w, b.h, -1, 0, c)
 }
+func (p *painter) fillBox(b box, c ink) { p.fill(b.x, b.y, b.w, b.h, c) }
 func (p *painter) char(f *face, r rune, x, y int, c ink) int {
 	return p.charAt(f, r, x, p.drawY(y), c)
 }

@@ -189,7 +189,7 @@ func (a *app) showPush(p pushReview) {
 	if len(p.removed) > 0 && !p.force && !p.delete {
 		actions = append(actions, revisionAction{"Remote has other commits · Fetch " + t.Remote, func() { a.fetchSync(s, []string{t.Remote}, false, nil) }})
 	} else if p.delete || p.force {
-		actions = append(actions, revisionAction{label + "…", func() { a.confirmName(label, t.Branch, run) }})
+		actions = append(actions, revisionAction{label, func() { a.confirmName(label, t.Branch, run) }})
 	} else if t.ID != s.Head {
 		actions = append(actions, revisionAction{label, func() { a.syncConfirm(label, run) }})
 	}
@@ -218,14 +218,14 @@ func (a *app) verifyAction(s syncSnapshot, r pushReceipt) revisionAction {
 	return revisionAction{"Check Push to " + r.Remote + "/" + r.Branch, func() { a.checkPush(s, r) }}
 }
 func (a *app) pushActions(s syncSnapshot) []revisionAction {
-	result := []revisionAction{{"Publish Branch…", func() { a.publishBranch(s) }}}
+	result := []revisionAction{{"Publish Branch", func() { a.publishBranch(s) }}}
 	if r, e := readReceipt(s); e == nil && r != nil {
 		result = append(result, a.verifyAction(s, *r))
 	}
 	if s.Push.ID != "" {
-		result = append(result, revisionAction{"Force Push with Lease…", func() { a.reviewPush(pushReview{snapshot: s, target: s.Push, force: true}) }})
+		result = append(result, revisionAction{"Force Push with Lease", func() { a.reviewPush(pushReview{snapshot: s, target: s.Push, force: true}) }})
 	}
-	result = append(result, revisionAction{"Delete Remote Branch…", func() {
+	result = append(result, revisionAction{"Delete Remote Branch", func() {
 		a.chooseRemote(s, "Delete on remote", func(remote string) {
 			prefix := "refs/remotes/" + remote + "/"
 			var names []string

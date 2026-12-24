@@ -44,6 +44,43 @@ func (p *painter) disk(r int) box {
 	return p.disks[r]
 }
 
+// Cache a disk by its width in physical pixels.
+func (p *painter) sizedDisk(size int) box {
+	b, ok := p.sizedDisks[size]
+	if !ok {
+		if p.sizedDisks == nil {
+			p.sizedDisks = make(map[int]box)
+		}
+		b = p.cacheMask(diskMaskSize(size, false))
+		p.sizedDisks[size] = b
+	}
+	return b
+}
+
+// Fill a box inside a border. Insetting the logical box would round each
+// edge on its own and leave some sides thinner at fractional scales, so
+// take one physical width off every side and corner.
+func (p *painter) outlined(b box, r int, edge, fill ink) {
+	d, n, pen := p.drawRect(b), p.px(r), max(1, p.px(1))
+	p.roundedPixels(d, n, edge)
+	p.roundedPixels(d.inset(pen), n-pen, fill)
+}
+
+func (p *painter) roundedPixels(d box, r int, c ink) {
+	r = max(0, min(r, d.w/2, d.h/2))
+	p.emit(d.x+r, d.y, d.w-2*r, d.h, -1, 0, c)
+	if r == 0 {
+		return
+	}
+	disk := p.sizedDisk(2 * r)
+	for i := 0; i <= 1; i++ {
+		x, u := d.x+i*(d.w-r), disk.x+i*r
+		p.emit(x, d.y+r, r, d.h-2*r, -1, 0, c)
+		p.emit(x, d.y, r, r, u, disk.y, c)
+		p.emit(x, d.y+d.h-r, r, r, u, disk.y+r, c)
+	}
+}
+
 // These four quads multiply the final framebuffer by the disk's coverage.
 // Use physical bounds so fractional scaling can't leave a one-pixel seam.
 func (p *painter) windowCorners() {

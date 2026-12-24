@@ -174,7 +174,7 @@ func (a *app) drawSearch() {
 }
 
 func (a *app) drawSearchClear(mid int, over bool) {
-	a.toolIcon(box{a.Width - 30, mid - 12, 24, 24}, iconClose, over, false)
+	a.closeButton(box{a.Width - 30, mid - 12, 24, 24}, over)
 }
 
 func (a *app) sidebar() {
@@ -195,16 +195,27 @@ func (a *app) sidebar() {
 		a.drawCommit()
 	}
 	a.drawGraphPanel()
-	a.drawChangesHeader()
 	a.syncBar(0, 0, false)
 	a.drawSearchOptions()
 	start := a.searchRow().y
 	a.fill(a.Width-1, start, 1, a.h-start, a.border)
 }
 
+// Highlight a resize handle above everything in the window except popups.
+// Draw this after the parts that a loading file keeps from the last frame.
+func (a *app) drawHandles() {
+	if b := a.graphBar(); b.h > 0 && (a.drag == "graphSplit" || a.sidebarHover() && a.graphHandle().has(a.mx, a.my)) {
+		a.fill(b.x, b.y, b.w, 2, a.blue)
+	}
+	if a.drag == "split" || a.drag == "" && a.onSplit(a.mx) && !a.popupOpen() && !a.confirming() {
+		start := a.searchRow().y
+		a.fill(a.Width-2, start, 2, a.contentBottom()-start, a.blue)
+	}
+}
+
 func (a *app) drawGitHeader(p sidebarPane, hover bool) {
 	e := a.entries[p.first-1]
-	title, count, color, icon := "Unstaged", a.git.workCount, a.gitChanged, iconGitDiff
+	title, count, color, icon := "Unstaged", a.git.workCount, a.gitChanged, iconPencil
 	if e.staged {
 		title, count, color, icon = "Staged", len(a.git.staged), a.gitNew, iconCheck
 	}
@@ -221,7 +232,7 @@ func (a *app) drawGitHeader(p sidebarPane, hover bool) {
 		a.fill(0, p.header, 2, p.inset, a.blue)
 	}
 	mid := p.header + p.inset/2
-	font := &a.caption
+	font := &a.small
 	n := strconv.Itoa(count)
 	x, right := 34, a.Width-30-a.width(font, n)
 	// Give the label and count priority on narrow sidebars.
@@ -609,6 +620,7 @@ func (a *app) render() {
 	} else {
 		a.drawChrome(chrome)
 		a.drawEditor(held)
+		a.drawHandles()
 		a.overlay()
 		if c := a.syncUI.editor; c != nil {
 			a.drawMergeEditor(c)

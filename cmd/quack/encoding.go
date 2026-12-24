@@ -4,7 +4,7 @@ package main
 // file as unsaved and leaves offsets and undo alone.
 func (a *app) pickEncoding() {
 	d := a.doc()
-	a.choices("File encoding", []string{"UTF-8", "UTF-8 with BOM"}, func(i int) {
+	a.choices(encodingPicker, []string{"UTF-8", "UTF-8 with BOM"}, func(i int) {
 		bom := i == 1
 		if a.doc() != d || d.bom == bom {
 			return

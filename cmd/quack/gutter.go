@@ -185,7 +185,7 @@ func (a *app) hunkRow(row, y, baseline int, horizontal scrollShift) {
 			a.toolButton(a.restoreBox(restoreIndex, y).toolRow(), "Restore staged", false, over == restoreIndex)
 		}
 		c := box{x + w - 29, y, 28, a.lh}
-		a.toolIcon(c.toolSquare(), iconClose, a.overTool(c), false)
+		a.closeButton(c, a.overTool(c))
 		return
 	}
 	a.fill(x, y, w, a.lh, a.red.opacity(33))

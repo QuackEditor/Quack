@@ -285,7 +285,7 @@ func (a *app) drawButtons() {
 			if save {
 				a.toolFace(face, true, a.pressed == button)
 			} else if button == newTabButton {
-				a.rounded(box{x - 14, topBar/2 - 14, 28, 28}, 14, a.toolHover())
+				a.roundFace(box{x - 14, topBar/2 - 14, 28, 28})
 			} else {
 				a.fill(b.x, b.y, b.w, b.h, fill)
 			}
@@ -356,7 +356,10 @@ func (a *app) drawButtonHint() {
 		button = a.projectDuckArea()
 		y = button.y - 34
 	case a.gitView != nil && a.settings == nil && a.sidebarResults() == nil && a.focused && !a.popupOpen() && !a.confirming() && a.commitLayout().button.has(a.mx, a.my):
-		label, shortcut = "Commit staged changes", "Ctrl+Enter"
+		label, shortcut = "Commit"+a.commitCount(), "Ctrl+Enter"
+		if op := a.syncUI.snap.Operation; op != "" {
+			label = "Continue · " + op
+		}
 		button = a.commitLayout().button
 		y = button.y - 34
 		if a.canCancelGit() {

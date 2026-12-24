@@ -19,6 +19,8 @@ type reviewData struct {
 	lines   []reviewLine
 	info    string
 	width   int
+	added   int
+	removed int
 	preview *revisionPreview
 }
 
@@ -40,6 +42,12 @@ func makeReview(d gitDelta) reviewData {
 	appendRow := func(sign byte, line int, s string) {
 		s = strings.TrimSuffix(strings.TrimSuffix(s, "\n"), "\r")
 		data.lines = append(data.lines, reviewLine{sign, line, s})
+		switch sign {
+		case '+':
+			data.added++
+		case '-':
+			data.removed++
+		}
 		data.width = max(data.width, len(s)+3*strings.Count(s, "\t"))
 	}
 	// Keep three context lines on each side, joining overlapping ranges.
@@ -235,7 +243,7 @@ func (a *app) pollReview() {
 }
 
 func (a *app) reviewList() scrollList {
-	top := a.barHeight() + max(32, a.fieldLine()+10)
+	top := a.barHeight() + revisionBar
 	s := scrollList{header: top, pos: &a.review.row, stride: a.lh, height: a.contentBottom() - top, count: len(a.review.lines), pad: codePad, motion: &a.wheel}
 	if a.wrapEnabled(a.review.item.name) {
 		return a.wrapPatch(s)
@@ -272,7 +280,7 @@ func (a *app) drawReview() {
 	x := a.Width + 1
 	w := a.w - x
 	mid := (top + s.header) / 2
-	a.fill(x, top, w, s.header-top, a.top)
+	a.drawComparisonHeading()
 	label := "Staged · HEAD → Index"
 	if !r.item.staged {
 		label = "Unstaged · Deleted"
@@ -379,7 +387,11 @@ func (a *app) reviewMouse(e event) bool {
 	}
 	if e.kind == evMouse {
 		if a.win != nil {
-			a.win.pointer(cursorArrow)
+			icon := cursorArrow
+			if a.overHeadingButton(e.x, e.y) {
+				icon = cursorHand
+			}
+			a.win.pointer(icon)
 		}
 		a.paint = true
 		return true

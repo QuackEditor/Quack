@@ -295,11 +295,22 @@ func (a *app) drawHistoryGraph(i, mid, stride int) {
 		return
 	}
 	cx, color := x(c.lane), a.laneColor(c.lane)
+	px := a.drawX(cx)
 	if c.id == h.head {
-		a.rounded(box{cx - 6, mid - 6, 12, 12}, 6, color)
-		a.rounded(box{cx - 4, mid - 4, 8, 8}, 4, a.active)
+		a.historyDot(px, top, 12, color)
+		a.historyDot(px, top, 8, a.active)
 	}
-	a.rounded(box{cx - 3, mid - 3, 6, 6}, 3, color)
+	a.historyDot(px, top, 6, color)
+}
+
+// Center a disk on the lane in physical pixels. Rounding the edges of each
+// ring on their own would push them apart at fractional scales. An odd pen is
+// centered half a pixel further, so match its parity.
+func (p *painter) historyDot(x, y, width int, tint ink) {
+	size := p.px(width)
+	size += (size ^ p.historyPen()) & 1
+	b := p.sizedDisk(size)
+	p.emit(x-size/2, y-size/2, size, size, b.x, b.y, tint)
 }
 
 func (a *app) drawHistory(s scrollList) {

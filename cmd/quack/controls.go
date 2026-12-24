@@ -1,11 +1,11 @@
 package main
 
-// Controls come in two families. Tool controls are flat and compact, for
-// bars, headings and rows: status bar, sidebar, comparisons, Find. Action
-// buttons are raised, for dialogs, panels and Commit.
+// Controls come in two families. Tool controls are flat, square and compact,
+// for bars, headings and rows: status bar, sidebar, comparisons, Find. Only the
+// new tab button and closeButton are round. Action buttons are raised, for dialogs
+// and panels.
 
 const (
-	toolRadius   = 5
 	actionRadius = 6
 	toolHeight   = 22
 	chevronWidth = 14
@@ -33,14 +33,30 @@ func (p *painter) toolInk(over, on bool) ink {
 // Something switched on or open gets a fill and a blue underline.
 func (p *painter) toolFace(b box, over, on bool) {
 	if on {
-		p.rounded(b, toolRadius, p.active)
+		p.fillBox(b, p.active)
 	}
 	if over {
-		p.rounded(b, toolRadius, p.toolHover())
+		p.fillBox(b, p.toolHover())
 	}
 	if on {
 		p.fill(b.x+5, b.y+b.h-2, b.w-10, 2, p.blue)
 	}
+}
+
+// The round hover of the new tab button and of every small close button.
+func (p *painter) roundFace(b box) {
+	n := min(b.w, b.h) &^ 1
+	p.rounded(box{b.x + (b.w-n)/2, b.y + (b.h-n)/2, n, n}, n/2, p.toolHover())
+}
+
+// A close button looks the same on a tab, a field, a panel or an
+// expanded change.
+func (p *painter) closeButton(b box, over bool) {
+	x, y := b.x+b.w/2, b.y+b.h/2
+	if over {
+		p.roundFace(box{x - 10, y - 10, 20, 20})
+	}
+	p.icon(iconTabClose, x, y, p.toolInk(over, false))
 }
 
 // An icon alone needs no fill until the pointer reaches it.
@@ -73,7 +89,7 @@ func (p *painter) toolText(b box, label string, menu bool, c ink) {
 // open a list end in a chevron.
 func (p *painter) toolButton(b box, label string, menu, over bool) {
 	if !over {
-		p.rounded(b, toolRadius, p.toolRest())
+		p.fillBox(b, p.toolRest())
 	}
 	p.toolFace(b, over, false)
 	p.toolText(b, label, menu, p.fg)
@@ -113,8 +129,7 @@ func (p *painter) actionFace(b box, r int, kind actionKind, over, pressed bool) 
 		p.buttonFace(b, r, base, pressed)
 		return fg
 	case disabledAction:
-		p.rounded(b, r, p.border)
-		p.rounded(b.inset(1), r-1, p.pane)
+		p.outlined(b, r, p.border, p.pane)
 		return p.muted
 	}
 	p.buttonFace(b, r, p.buttonBase(over), pressed)

@@ -28,6 +28,7 @@ type commitDetails struct {
 type commitInspector struct {
 	commitDetails
 	selected           int
+	keep               bool // keep the comparison in a tab once it loads
 	row                position
 	note               string
 	labelAt            time.Time
@@ -173,6 +174,7 @@ func (a *app) leaveInspection() {
 		if h.returnChanges {
 			a.toggleGitView()
 		}
+		a.restoreKept()
 		a.focus = "code"
 		if h.fromPanel && a.graphPanelOpen() {
 			a.focus = "graph"
@@ -188,6 +190,7 @@ func (a *app) leaveInspection() {
 	if h.file != "" && h.selected >= 0 && h.selected < len(h.rows) {
 		a.chooseHistory(h.selected, -1, false)
 	}
+	a.restoreKept()
 }
 
 func (a *app) pollInspection(v *commitInspector) {
@@ -246,6 +249,9 @@ func (a *app) pollInspection(v *commitInspector) {
 		a.revision = p
 		a.bindEditor()
 		v.note = ""
+		if v.keep {
+			a.keepDiff()
+		}
 	default:
 	}
 }
@@ -260,9 +266,19 @@ func (a *app) inspectFile(v *commitInspector, i int) {
 	if v.selected >= 0 {
 		v.line = 0
 	}
+	v.keep = false
 	a.closeRevision()
 	a.stopScroll()
 	a.paint = true
+	if _, commit := v.diffLabel(); commit != "" && v.line == 0 {
+		if n := a.keptTab(v, v.paths[i]); n >= 0 {
+			v.selected, v.preview, v.cancelFile, v.note = i, nil, nil, ""
+			a.selectKept(n)
+			a.showKept(a.Tabs[n])
+			a.revealRow(a.sidebarList(), v.fileRow(i), 0)
+			return
+		}
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	ch := make(chan reviewData, 1)
 	v.selected, v.preview, v.cancelFile, v.note = i, ch, cancel, "Loading diff…"
@@ -376,7 +392,9 @@ func (a *app) historyMenu(e event, i int, hit historyHit) {
 
 const (
 	commitMessageStep = 18
-	commitHashX       = 76
+	commitSubjectStep = 21
+	inspectorBack     = 72 // where Back ends
+	commitHashX       = 80
 )
 
 func (a *app) commitHashSpace(v *commitInspector) int {
@@ -387,21 +405,59 @@ func (a *app) commitHashSpace(v *commitInspector) int {
 	return space
 }
 
-// Match the commit card: the hash takes its lane's color and a copy button.
-func (a *app) drawCommitHash(v *commitInspector, header int) {
-	id := a.fitName(&a.small, v.id[:7], a.commitHashSpace(v))
-	a.note(commitHashX, header+18, id, a.hashColor(v.id))
-	button := box{commitHashX + a.width(&a.small, id) + 4, header + 3, hoverCopyWidth, 22}
-	icon, color := iconDuplicate, a.dim
-	target := box{commitHashX, header, button.x + button.w - commitHashX, 28}
-	if a.sidebarHover() && target.has(a.mx, a.my) {
-		a.toolFace(button, true, false)
-		color = a.fg
+// The heading lines up with the one over the comparison beside it. Its
+// buttons fill it down to the line below.
+func (a *app) inspectorButton(x, w, header int) box { return box{x, header, w, revisionBar - 1} }
+
+// The hash and its copy icon are one button.
+func (a *app) commitHashButton(v *commitInspector, header int) box {
+	if v.loading != nil || v.id == "" || v.comparison != nil && v.comparison.branches() {
+		return box{}
 	}
+	id := a.fitName(&a.small, v.id[:7], a.commitHashSpace(v))
+	return a.inspectorButton(inspectorBack, commitHashX-inspectorBack+a.width(&a.small, id)+2+hoverCopyWidth, header)
+}
+
+// A merge picks a parent and a branch comparison picks its mode.
+func (a *app) inspectorMenu(v *commitInspector, header int) (box, string) {
+	label, left := "", inspectorBack
+	switch {
+	case v.loading != nil:
+	case v.comparison != nil && v.comparison.branches():
+		label = v.comparison.mode()
+	case v.id != "" && len(v.parents) > 1:
+		label, left = fmt.Sprintf("Parent %d", v.parent+1), a.Width-100
+	}
+	if label == "" {
+		return box{}, ""
+	}
+	w := min(a.width(&a.small, label)+chevronWidth+20, a.Width-1-left)
+	return a.inspectorButton(a.Width-1-w, w, header), label
+}
+
+// Whether the pointer is over something to press in the heading of a commit.
+func (a *app) overInspectorHeading(x, y int) bool {
+	v := a.inspection()
+	if v == nil || a.sidebarResults() != nil || x < 0 || x >= a.Width-splitGrab {
+		return false
+	}
+	s, _ := a.sidebarPanes()
+	menu, _ := a.inspectorMenu(v, s.header)
+	return a.inspectorButton(0, inspectorBack, s.header).has(x, y) || menu.has(x, y) || a.commitHashButton(v, s.header).has(x, y)
+}
+
+// Match the commit card: the hash takes its lane's color.
+func (a *app) drawCommitHash(v *commitInspector, b box, over bool) {
+	icon, color := iconDuplicate, a.toolInk(over, false)
+	if over {
+		a.fillBox(b, a.toolHover())
+	}
+	id := a.fitName(&a.small, v.id[:7], a.commitHashSpace(v))
+	a.note(commitHashX, b.y+revisionBar/2+4, id, a.hashColor(v.id))
 	if !v.copiedUntil.IsZero() {
 		icon, color = iconCheck, a.green
 	}
-	a.icon(icon, button.x+button.w/2, button.y+button.h/2, color)
+	a.icon(icon, b.x+b.w-hoverCopyWidth/2, b.y+revisionBar/2, color)
 }
 
 func (a *app) copyCommitHash(v *commitInspector) {
@@ -437,31 +493,29 @@ func (a *app) drawCommitByline(v *commitInspector, x, mid int) {
 	a.note(x, mid+4, a.fitName(&a.small, v.byline, right-x), a.dim)
 }
 
-// A dropdown at the right of the heading, clear of whatever is before left.
-func (a *app) inspectorMenu(label string, y, left int) {
-	w := min(a.width(&a.small, label)+chevronWidth+16, a.Width-6-left)
-	b := box{a.Width - 6 - w, y + 3, w, toolHeight}
-	a.toolButton(b, label, true, a.sidebarHover() && a.mx >= left && a.my >= y && a.my < y+28)
-}
-
 func (a *app) drawInspector(v *commitInspector, s scrollList) {
 	s.bound()
-	a.fill(0, s.header, a.Width-1, s.inset, a.top)
-	back := box{4, s.header + 3, 64, toolHeight}
-	over := a.sidebarHover() && a.my < s.top() && a.my >= s.header && a.mx < 72
-	a.toolFace(back, over, false)
-	a.icon(iconBack, back.x+14, back.y+back.h/2, a.toolInk(over, false))
-	a.note(back.x+28, back.y+back.h/2+4, "Back", a.toolInk(over, false))
+	a.fill(0, s.header, a.Width-1, revisionBar, a.top)
+	a.fill(0, s.header+revisionBar-1, a.Width-1, 1, a.border)
+	button := func(b box) bool {
+		over := b.has(a.mx, a.my) && a.sidebarHover()
+		if over {
+			a.fillBox(b, a.toolHover())
+		}
+		return over
+	}
+	mid := s.header + revisionBar/2
+	tint := a.toolInk(button(a.inspectorButton(0, inspectorBack, s.header)), false)
+	a.icon(iconBack, 18, mid, tint)
+	a.note(32, mid+4, "Back", tint)
+	if b := a.commitHashButton(v, s.header); b.w > 0 {
+		a.drawCommitHash(v, b, b.has(a.mx, a.my) && a.sidebarHover())
+	}
+	if b, label := a.inspectorMenu(v, s.header); b.w > 0 {
+		a.toolText(b, label, true, a.toolInk(button(b), false))
+	}
 	if v.loading != nil {
 		return
-	}
-	if v.comparison != nil && v.comparison.branches() {
-		a.inspectorMenu(v.comparison.mode(), s.header, 72)
-	} else if v.id != "" {
-		a.drawCommitHash(v, s.header)
-		if len(v.parents) > 1 {
-			a.inspectorMenu(fmt.Sprintf("Parent %d", v.parent+1), s.header, a.Width-100)
-		}
 	}
 	a.clip = box{0, s.top(), a.Width - 1, s.height}
 	track := a.sidebarTrack(s)
@@ -472,13 +526,13 @@ func (a *app) drawInspector(v *commitInspector, s scrollList) {
 	}
 	a.shiftY = s.shift(a.scale)
 	for i, line := range v.lines {
-		color := a.dim
+		face, color := &a.small, a.dim
 		if i < v.subjectLines {
-			color = a.fg
+			face, color = &a.ui, a.fg
 		}
-		baseline := s.origin() + 18 + i*commitMessageStep
+		baseline := s.origin() + v.messageLine(i)
 		if baseline > s.top()-commitMessageStep && baseline < s.top()+s.height+commitMessageStep {
-			a.note(12, baseline, line, color)
+			a.label(face, 12, baseline, line, color)
 		}
 	}
 	for i := max(v.messageRows, s.index(s.top()-1)); i < s.count; i++ {
@@ -528,6 +582,11 @@ func (a *app) drawInspector(v *commitInspector, s scrollList) {
 	a.full()
 }
 
+// The baseline of a message line. The subject is a little larger.
+func (v *commitInspector) messageLine(i int) int {
+	return 18 + i*commitMessageStep + min(i, v.subjectLines)*(commitSubjectStep-commitMessageStep)
+}
+
 // Wrap at word boundaries, falling back to whole display units for long tokens.
 func (a *app) commitLine(line string, room int, face *face) (string, string) {
 	space := -1
@@ -557,8 +616,12 @@ func (a *app) inspectorList(v *commitInspector, s scrollList) scrollList {
 		v.width = a.Width
 		v.lines = nil
 		for i, line := range strings.Split(v.message, "\n") {
+			face := &a.small
+			if i == 0 {
+				face = &a.ui
+			}
 			for {
-				part, rest := a.commitLine(line, a.Width-42, &a.small)
+				part, rest := a.commitLine(line, a.Width-42, face)
 				v.lines = append(v.lines, part)
 				if rest == "" {
 					break
@@ -570,10 +633,10 @@ func (a *app) inspectorList(v *commitInspector, s scrollList) scrollList {
 			}
 		}
 	}
-	s.stride, s.inset = max(24, a.fieldLine()+1), 28
+	s.stride, s.inset = max(24, a.fieldLine()+1), revisionBar
 	v.messageRows = 0
 	if len(v.lines) > 0 {
-		v.messageRows = (len(v.lines)*commitMessageStep + 8 + s.stride - 1) / s.stride
+		v.messageRows = (v.messageLine(len(v.lines)) - 10 + s.stride - 1) / s.stride
 	}
 	s.pos, s.count = &v.row, v.fileRow(len(v.paths))
 	s.height -= s.inset
@@ -589,15 +652,20 @@ func (a *app) inspectorPress(e event, s scrollList, v *commitInspector) {
 		return
 	}
 	if e.y < s.top() {
-		if e.x < 72 {
+		if e.x < inspectorBack {
 			a.leaveInspection()
+			return
+		}
+		menu, _ := a.inspectorMenu(v, s.header)
+		if !menu.has(e.x, e.y) {
+			if a.commitHashButton(v, s.header).has(e.x, e.y) {
+				a.copyCommitHash(v)
+			}
 			return
 		}
 		if v.comparison != nil && v.comparison.branches() {
 			a.comparisonPicker(v)
-			return
-		}
-		if len(v.parents) > 1 && e.x >= a.Width-100 {
+		} else {
 			labels := make([]string, len(v.parents))
 			for i, id := range v.parents {
 				labels[i] = fmt.Sprintf("Parent %d · %s", i+1, id[:7])
@@ -607,8 +675,6 @@ func (a *app) inspectorPress(e event, s scrollList, v *commitInspector) {
 					a.inspectCommit(v.id, i, "", 0)
 				}
 			})
-		} else if v.id != "" {
-			a.copyCommitHash(v)
 		}
 		return
 	}
@@ -617,6 +683,9 @@ func (a *app) inspectorPress(e event, s scrollList, v *commitInspector) {
 		a.focus = "tree"
 		if i != v.selected {
 			a.inspectFile(v, i)
+		}
+		if e.clicks == 2 {
+			a.keepDiff()
 		}
 	}
 }

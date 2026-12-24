@@ -214,11 +214,7 @@ func (a *app) drawGraphPanel() {
 		return
 	}
 	a.fill(b.x, b.y, b.w, b.h, a.top)
-	if a.drag == "graphSplit" || a.sidebarHover() && a.graphHandle().has(a.mx, a.my) {
-		a.fill(b.x, b.y, b.w, 2, a.blue)
-	} else {
-		a.fill(b.x, b.y, b.w, 1, a.thumb)
-	}
+	a.fill(b.x, b.y, b.w, 1, a.thumb)
 	search := a.graphSearchButton()
 	a.toolIcon(search, iconSearch, a.sidebarHover() && search.has(a.mx, a.my), false)
 	if p := a.graphPane(); p.pos != nil {

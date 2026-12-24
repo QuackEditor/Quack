@@ -3,7 +3,6 @@ package main
 import (
 	"image"
 	"math"
-	"path/filepath"
 	"time"
 )
 
@@ -31,6 +30,10 @@ func (t tabArea) closeBox() box {
 }
 
 type tabTitle struct {
+	// The look last painted. A closing tab keeps it while it shrinks, since
+	// falling back to the dim colors reads as a fade.
+	selected, hover bool
+
 	owner        *tab
 	path, label  string
 	width, inset int
@@ -41,7 +44,7 @@ type tabTitle struct {
 
 func (a *app) measureTab(title *tabTitle, t *tab, space int) {
 	path := t.Name
-	name := filepath.Base(path)
+	name := t.title()
 	if title.path != path {
 		*title = tabTitle{owner: t, path: path, width: a.width(&a.files, name)}
 	}
@@ -162,14 +165,12 @@ func (a *app) tabAt(x, y int) (tabArea, bool) {
 		if t.idx >= len(a.Tabs) || t.idx < len(a.tabRow.titles) && a.tabRow.titles[t.idx].owner != a.Tabs[t.idx] {
 			continue
 		}
-		// The selected tab is in front. Otherwise the left tab overlaps
-		// the right, matching the back-to-front order in tabBar.
+		// The selected tab is in front. Otherwise the right tab overlaps
+		// the left, matching the back-to-front order in tabBar.
 		if t.idx == a.Active {
 			return t, true
 		}
-		if !found {
-			hit, found = t, true
-		}
+		hit, found = t, true
 	}
 	return hit, found
 }
@@ -189,14 +190,12 @@ func (a *app) tabBar() {
 	// tab's curved base extends through it to meet the document.
 	view := a.tabRow.view
 	view.h--
-	a.drawClosingGuest()
 	a.clip = view
-	s := a.tabList()
 	a.shiftX = a.tabShift()
 	hover, on := a.tabAt(a.mx, a.my)
 	on = on && !a.popupOpen() && !a.confirming() && a.tabRow.drag == nil && a.drag == ""
 	var active *tabArea
-	for i := len(a.tabs) - 1; i >= 0; i-- {
+	for i := range a.tabs {
 		b := &a.tabs[i]
 		if b.idx == a.Active {
 			active = b
@@ -204,12 +203,17 @@ func (a *app) tabBar() {
 			a.drawTab(*b, on && hover.idx == b.idx)
 		}
 	}
+	// The tab a commit's file is closing is the last in the strip.
+	shift := a.shiftX
+	a.shiftX = scrollShift{}
+	a.drawClosingGuest()
+	a.shiftX = shift
 	if active != nil {
 		a.clip = a.tabRow.view
 		a.drawTab(*active, on && hover.idx == active.idx)
 	}
 	a.shiftX = scrollShift{}
-	a.tabFades(view, s.visualOffset(), s.limit())
+	a.tabFades(view, a.tabsHidden(space))
 	a.full()
 	a.drawGuest()
 	left := a.Width + max(4, min(space, extent))
@@ -252,7 +256,12 @@ func (a *app) drawTab(b tabArea, hover bool) {
 		defer func() { a.shiftX = scroll }()
 	}
 	// A file from a commit has its own tab while it fills the editor.
-	selected := b.idx == a.Active && a.inspection() == nil && a.review == nil
+	selected := b.idx == a.Active && (a.inspection() == nil && a.review == nil || a.showingKept())
+	if b.idx < 0 {
+		selected, hover = title.selected, title.hover
+	} else {
+		a.tabRow.titles[b.idx].selected, a.tabRow.titles[b.idx].hover = selected, hover
+	}
 	base, tint, text := a.pane, a.fg.opacity(19), a.dim
 	if selected {
 		base, tint, text = a.bg, a.blue.opacity(45), a.fg
@@ -266,16 +275,16 @@ func (a *app) drawTab(b tabArea, hover bool) {
 		if close.w == 0 {
 			a.clip.w = min(clip.w, b.x+b.w-16-clip.x)
 		}
-		a.fileIcon(b.x+19, tabMid, t.Name)
+		a.fileIcon(b.x+19, tabMid, t.path())
 		a.clip = clip
 	}
 	if close.w == 0 {
 		return
 	}
 	cx := close.x + close.w/2
-	hot := hover && close.has(a.mx, a.my)
+	hot := hover && b.idx >= 0 && close.has(a.mx, a.my)
 	if hot {
-		a.toolFace(close.inset(1), true, false)
+		a.roundFace(close.inset(1))
 	}
 	if t.Pinned {
 		color := a.blue
@@ -380,9 +389,26 @@ func (p *painter) tabShape(b box, base, tint ink, selected bool) {
 	}
 }
 
-func (p *painter) tabFades(view box, offset, limit int) {
+// Measure how much is hidden past each end. While tabs expand or shrink, use
+// the final layout so that the fades never grow or dissolve along with them.
+func (a *app) tabsHidden(space int) [2]int {
+	r := &a.tabRow
+	if m := r.transition; m != nil {
+		return m.hidden
+	}
+	s := a.tabList()
+	limit := s.limit()
+	if !r.guest.start.IsZero() {
+		// A closing guest is still giving its room back to the strip.
+		limit = max(0, r.extent-space)
+	}
+	offset := s.visualOffset()
+	return [2]int{offset, limit - offset}
+}
+
+func (p *painter) tabFades(view box, sides [2]int) {
 	b := p.rect(view)
-	for side, hidden := range [2]int{offset, limit - offset} {
+	for side, hidden := range sides {
 		if hidden <= 0 {
 			continue
 		}

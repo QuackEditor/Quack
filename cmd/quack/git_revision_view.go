@@ -20,7 +20,9 @@ func (p *revisionPreview) markInset() int {
 }
 
 func (a *app) revisionDivider() int { return (a.Width + a.editorRight()) / 2 }
-func (a *app) revisionClose() box   { return box{a.w - 32, a.barHeight(), 30, revisionBar} }
+func (a *app) revisionClose() box {
+	return box{a.w - revisionBar, a.barHeight(), revisionBar, revisionBar - 1}
+}
 
 // Keep navigation beside the change count without taking space from
 // the view toggle or close button in narrow windows.
@@ -30,12 +32,12 @@ func (a *app) revisionSteps(p *revisionPreview) box {
 	}
 	right := a.revisionDivider()
 	if p.stacked {
-		right = a.diffViewBar().x - 4
+		right = a.diffViewBar().x
 	}
 	if right-a.Width < 240 {
 		return box{}
 	}
-	return box{right - 56, a.barHeight() + 2, 52, revisionBar - 4}
+	return box{right - 56, a.barHeight(), 56, revisionBar - 1}
 }
 
 // One heading for both versions. Name the path once unless it changed.
@@ -140,6 +142,13 @@ func (a *app) revisionChange(p *revisionPreview) int {
 	return -1
 }
 
+// Every way to read a comparison shares this heading and the line below it.
+func (a *app) drawComparisonHeading() {
+	x, y := a.Width+1, a.barHeight()
+	a.fill(x, y, a.w-x, revisionBar, a.top)
+	a.fill(x, y+revisionBar-1, a.w-x, 1, a.border)
+}
+
 func (a *app) drawRevisionBar(p *revisionPreview) {
 	if p.working {
 		// Saving can change the label without changing the diff.
@@ -147,8 +156,7 @@ func (a *app) drawRevisionBar(p *revisionPreview) {
 	}
 	y := a.barHeight()
 	mid := y + revisionBar/2
-	a.fill(a.Width+1, y, a.w-a.Width-1, revisionBar, a.top)
-	a.fill(a.Width+1, y+revisionBar-1, a.w-a.Width-1, 1, a.border)
+	a.drawComparisonHeading()
 	end := a.diffViewBar().x - 8
 	if p.split && !p.stacked {
 		if space := end - a.revisionDivider() - 12; space > 50 {
@@ -160,7 +168,7 @@ func (a *app) drawRevisionBar(p *revisionPreview) {
 		end = steps.x - 4
 		for i, symbol := range []symbol{iconUp, iconDown} {
 			btn := box{steps.x + i*steps.w/2, steps.y, steps.w / 2, steps.h}
-			a.toolIcon(btn.toolSquare(), symbol, a.overTool(btn), false)
+			a.toolIcon(btn, symbol, a.overTool(btn), false)
 		}
 	}
 	message := strconv.Itoa(len(p.hunks)) + " changes"
@@ -195,8 +203,9 @@ func (a *app) drawRevisionBar(p *revisionPreview) {
 }
 
 func (a *app) drawRevisionClose() {
+	// Square like the view buttons it touches.
 	c := a.revisionClose()
-	a.toolIcon(c.toolSquare(), iconClose, a.overTool(c), false)
+	a.toolIcon(c, iconTabClose, a.overTool(c), false)
 }
 
 // The inline action on the heading of an expanded change.
@@ -308,7 +317,7 @@ func (a *app) drawRevisionGap(p *revisionPreview, row, y, baseline int, pane box
 			a.toolButton(b.toolRow(), "Restore This Change", false, a.overTool(b))
 		}
 		c := box{pane.x + pane.w - 28, y, 28, a.lh}
-		a.toolIcon(c.toolSquare(), iconClose, a.overTool(c), false)
+		a.closeButton(c, a.overTool(c))
 		return
 	}
 	if i < 1 || i > h.added {
@@ -406,7 +415,7 @@ func (a *app) revisionPress(e event) bool {
 	if e.y < a.barHeight()+revisionBar {
 		if e.button == 1 {
 			if a.revisionClose().has(e.x, e.y) {
-				a.exitHistory()
+				a.closePreview()
 			}
 			if view, ok := a.diffViewAt(e.x, e.y); ok {
 				a.setDiffView(view)

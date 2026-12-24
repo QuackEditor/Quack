@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"testing"
 	"time"
 )
@@ -164,11 +165,13 @@ func TestCommitLayout(t *testing.T) {
 				if l.field.y-13+l.height != bottom || l.button.y+l.button.h > bottom || l.button.x+l.button.w > w {
 					t.Fatal("commit controls leave the sidebar", w, h, l)
 				}
-				inline := l.button.x >= l.field.x+l.field.w+6
-				if !inline && l.button.y < l.field.y+l.field.h+6 {
+				if l.button.x < l.field.x+l.field.w {
 					t.Fatal("button covers the message", w, h, l)
 				}
-				if h == 860 && w >= 280 && (inline || l.visible < 2) {
+				if f, b := l.frame, l.button; b.x < f.x || b.y < f.y || b.x+b.w >= f.x+f.w || b.y+b.h >= f.y+f.h {
+					t.Fatal("button leaves the frame", w, h, l)
+				}
+				if h == 860 && l.visible < 2 {
 					t.Fatal("tall window kept the message on one line", w, h, l)
 				}
 			}
@@ -180,5 +183,48 @@ func TestCommitLayout(t *testing.T) {
 	a.mouse(event{kind: evWheel, x: l.field.x + 4, y: l.field.y + 4, dy: -3})
 	if a.commit.top != 0 {
 		t.Fatal("scrolled past a short message", a.commit.top)
+	}
+}
+
+// Switching views must not change the heading or its buttons.
+func TestComparisonHeadings(t *testing.T) {
+	a := gitTreeApp(t)
+	prepareStatusPainter(a)
+	a.w, a.h = 1000, 500
+	lined := func(draw func()) bool {
+		a.list = nil
+		a.full()
+		draw()
+		y := a.barHeight() + revisionBar - 1
+		return slices.Contains(a.list, quad{uint16(a.Width + 1), uint16(y), uint16(a.w - a.Width - 1), 1, -1, 0, a.border})
+	}
+	a.review = &gitReview{item: entry{name: "a.go", staged: true}, reviewData: reviewData{lines: make([]reviewLine, 1)}}
+	if s := a.reviewList(); s.header != a.barHeight()+revisionBar || !lined(a.drawComparisonHeading) {
+		t.Fatal("review heading differs", s.header)
+	}
+	for view := range diffViews {
+		b := a.diffViewBox(diffView(view))
+		if !a.overHeadingButton(b.x+3, b.y+3) || a.overHeadingButton(a.Width+20, b.y+3) {
+			t.Fatal("wrong pointer over the view buttons", view)
+		}
+	}
+	a.review.lines = nil
+	if b := a.diffViewBar(); a.overHeadingButton(b.x+3, b.y+3) {
+		t.Fatal("pointer over hidden buttons")
+	}
+}
+
+func TestDiffViewsFillHeading(t *testing.T) {
+	a := scrollApp()
+	x := a.diffViewBar().x
+	for view := range diffViews {
+		b := a.diffViewBox(diffView(view))
+		if b.x != x || b.y != a.barHeight() || b.h != revisionBar-1 {
+			t.Fatal("margin around a view button", view, b)
+		}
+		x += b.w
+	}
+	if c := a.revisionClose(); x != c.x || c.x+c.w != a.w || c.h != revisionBar-1 {
+		t.Fatal("margin before the close button", x)
 	}
 }

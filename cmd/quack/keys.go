@@ -511,7 +511,7 @@ func (a *app) shortcutAction(e event) {
 			return
 		case "W":
 			if a.gitPreviewOpen() {
-				a.exitHistory()
+				a.closePreview()
 			} else if a.current() == nil {
 				a.quit = true
 			} else {

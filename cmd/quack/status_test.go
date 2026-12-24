@@ -34,7 +34,7 @@ func TestDetectIndent(t *testing.T) {
 func prepareStatusPainter(a *app) {
 	a.scale, a.palette = 1, &themes[0]
 	a.full()
-	for _, id := range []symbol{iconBranch, iconGitDiff, iconFile, iconDown, iconRegular, iconVim, iconEmacs, iconWrap} {
+	for _, id := range []symbol{iconBranch, iconGitDiff, iconFile, iconDown, iconRegular, iconVim, iconEmacs, iconWrap, iconDot} {
 		a.icons[id] = box{x: int(id), w: 20, h: 20}
 	}
 	a.disks[4], a.disks[5] = box{w: 8, h: 8}, box{w: 10, h: 10}
@@ -50,6 +50,7 @@ func TestStatusIconColors(t *testing.T) {
 	a := keyApp(t, regularMode, "hello")
 	a.w, a.h = 1000, 400
 	a.git.branch, a.git.count = "main", 5
+	a.current().Name = "plain" // a type without an extension has the page icon
 	prepareStatusPainter(a)
 	a.drawStatus()
 	for _, id := range []symbol{iconBranch, iconGitDiff, iconFile} {
@@ -276,5 +277,112 @@ func TestStatusTracksWorkingBuffer(t *testing.T) {
 	s.fileInfo(d)
 	if s.encoding != "UTF-8" || !strings.HasPrefix(s.info, "2 B") || !strings.HasSuffix(s.info, "1 line") {
 		t.Fatal(s)
+	}
+}
+
+func TestStatusButtonFill(t *testing.T) {
+	a := keyApp(t, regularMode, "hello")
+	a.w, a.h = 1000, 400
+	a.git.branch = "main"
+	a.gitView = &gitView{}
+	prepareStatusPainter(a)
+	a.mx, a.my = -1, -1
+	a.drawStatus()
+	face := statusFace(a.status.git)
+	filled := func() bool {
+		a.list = nil
+		a.drawStatus()
+		return slices.Contains(a.list, quad{uint16(face.x), uint16(face.y), uint16(face.w), uint16(face.h), -1, 0, a.toolHover()})
+	}
+	if filled() || !statusUnderlined(a, a.status.git) || slices.ContainsFunc(a.list, func(q quad) bool { return q.color == a.active }) {
+		t.Fatal("an open view should only underline its button")
+	}
+	a.mx, a.my = face.x+1, face.y+1
+	if !filled() || !statusUnderlined(a, a.status.git) {
+		t.Fatal("expected a square fill under the pointer")
+	}
+	a.mx, a.my = -1, -1
+	a.gitView = nil
+	a.runCommand(command{id: pickKeyboardMode})
+	a.list = nil
+	a.drawStatus()
+	if !statusUnderlined(a, a.status.keyboard) || statusUnderlined(a, a.status.branches) {
+		t.Fatal("expected an underline for the open picker only")
+	}
+}
+
+func TestStatusFileType(t *testing.T) {
+	a := keyApp(t, regularMode, "hello")
+	a.w, a.h = 1200, 400
+	prepareStatusPainter(a)
+	typed := func() bool {
+		a.list = nil
+		a.full()
+		a.drawStatus()
+		return slices.ContainsFunc(a.list, func(q quad) bool { return q.color == a.teal })
+	}
+	if a.current().Name = "a"; typed() {
+		t.Fatal("type for a plain file")
+	}
+	if a.current().Name = "a.go"; !typed() {
+		t.Fatal("missing file type")
+	}
+	if s := a.status.path; s.w != statusFileLabel+a.width(&a.small, "a.go")+statusFileIcon {
+		t.Fatal("uneven padding around the file", s)
+	}
+	a.typed("x")
+	if !typed() || !slices.ContainsFunc(a.list, func(q quad) bool { return int(q.u) == a.icons[iconDot].x && q.color == a.blue }) {
+		t.Fatal("an unsaved file needs both its type and the dot")
+	}
+	a.review = &gitReview{item: entry{name: "b.go", staged: true}}
+	if !typed() {
+		t.Fatal("missing file type in a review")
+	}
+	a.review = nil
+	a.history = &gitHistory{inspect: &commitInspector{commitDetails: commitDetails{paths: []string{"c.go"}}}}
+	if a.git.branch = "main"; !typed() {
+		t.Fatal("missing file type in a commit")
+	}
+	path := a.status.path
+	clickAt(a, path.x+path.w/2, path.y+path.h/2)
+	if typed(); !a.status.copied {
+		t.Fatal("could not copy the path")
+	}
+	a.mouse(event{kind: evMouse, x: a.status.git.x + 5, y: path.y + 5})
+	if a.status.copied {
+		t.Fatal("confirmation outlived the hover")
+	}
+}
+
+func TestStatusLineChanges(t *testing.T) {
+	a := keyApp(t, regularMode, "hello")
+	a.w, a.h = 1200, 400
+	a.git.branch = "main"
+	prepareStatusPainter(a)
+	colored := func() (green, red bool) {
+		a.list = nil
+		a.full()
+		a.drawStatus()
+		for _, q := range a.list {
+			green, red = green || q.color == a.gitNew, red || q.color == a.red
+		}
+		return green, red
+	}
+	if green, red := colored(); green || red {
+		t.Fatal("counts outside a comparison")
+	}
+	a.review = &gitReview{item: entry{name: "b.go", staged: true}, reviewData: makeReview(gitDelta{
+		before: []string{"a", "b"}, after: []string{"x", "y", "z", "b"}, hunks: []gitHunk{{removed: 1, added: 3}},
+	})}
+	if added, removed, _ := a.lineChangeLabels(); added != "+3 " || removed != "-1" {
+		t.Fatal("wrong counts in a review", added, removed)
+	}
+	if green, red := colored(); !green || !red {
+		t.Fatal("missing colored counts", green, red)
+	}
+	a.review = nil
+	a.revision = &revisionPreview{old: a.doc(), draft: a.doc(), hunks: []gitHunk{{added: 30}, {added: 4}}}
+	if added, removed, _ := a.lineChangeLabels(); added != "+34" || removed != "" {
+		t.Fatal("wrong counts in a comparison", added, removed)
 	}
 }

@@ -410,6 +410,10 @@ func (a *app) showTab(i int) {
 		a.clearSearch()
 	}
 	t := a.Tabs[i]
+	if t.diff != nil {
+		a.showKept(t)
+		return
+	}
 	err := a.loadTab(t)
 	a.bindEditor()
 	a.indexGoTypes(false)
@@ -1004,6 +1008,7 @@ func (a *app) tick() {
 	}
 	a.pollAvatars()
 	a.pollReview()
+	a.restoreKept()
 	a.pollDiff(now)
 	a.pollGitProgress(now)
 	a.animateScroll(now)

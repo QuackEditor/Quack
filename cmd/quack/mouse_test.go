@@ -63,6 +63,46 @@ func TestSidebarFollowsWindow(t *testing.T) {
 	fit(1190, defaultSidebarWidth)
 }
 
+func TestSidebarDividerHighlight(t *testing.T) {
+	a := scrollApp()
+	a.scale, a.palette = 1, &themes[0]
+	a.clip = box{0, 0, a.w, a.h}
+	check := func(want bool) {
+		t.Helper()
+		a.list = nil
+		a.drawHandles()
+		got := false
+		for _, q := range a.list {
+			got = got || int(q.x) == a.Width-2 && q.w == 2 && q.color&0xffffff == a.blue
+		}
+		if got != want {
+			t.Fatal("wrong divider highlight", got, a.mx, a.Width, a.drag)
+		}
+	}
+	move := func(x int, want bool) {
+		t.Helper()
+		a.paint = false
+		a.mouse(event{kind: evMouse, x: x, y: bar + 50})
+		if !a.paint {
+			t.Fatal("divider did not repaint", x)
+		}
+		check(want)
+	}
+	a.mx, a.my = a.Width+40, bar+50
+	check(false)
+	move(a.Width+1, true)
+	move(a.Width+40, false)
+	move(a.Width-1, true)
+	a.mouse(event{kind: evDown, button: 1, x: a.Width - 1, y: bar + 50})
+	move(a.w-10, true) // past the widest sidebar
+	a.paint = false
+	a.mouse(event{kind: evUp, button: 1, x: a.w - 10, y: bar + 50})
+	if !a.paint {
+		t.Fatal("release did not repaint")
+	}
+	check(false)
+}
+
 func TestSearchBlursOnOutsidePress(t *testing.T) {
 	for _, tc := range []struct {
 		name string

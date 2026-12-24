@@ -112,16 +112,26 @@ func (a *app) overStatus(b box) bool {
 	return !a.popupOpen() && b.has(a.mx, a.my) && !a.confirming()
 }
 
-// Return the colors for a label and for the icon beside it.
+// Only the pointer fills a button. Anything switched on or open gets just a
+// blue underline. Return the colors for a label and for the icon beside it.
 func (a *app) drawStatusButton(b box, on bool) (label, glyph ink) {
 	over := a.overStatus(b)
-	a.toolFace(statusFace(b), over, on)
-	label, glyph = a.fg, a.toolInk(over, on)
-	if on {
-		label = glyph
+	if over {
+		a.fillBox(statusFace(b), a.toolHover())
 	}
-	return label, glyph
+	if on {
+		a.statusUnderline(b, a.blue)
+	}
+	return a.fg, a.toolInk(over, false)
 }
+
+const (
+	branchPicker   = "Checkout branch"
+	encodingPicker = "File encoding"
+	keyboardPicker = "Keyboard mode"
+)
+
+func (a *app) picking(hint string) bool { return a.picker != nil && a.picker.hint == hint }
 
 // The caret beside the branch name opens the branch picker.
 const branchCaret = 20
@@ -145,7 +155,7 @@ func (a *app) drawBranch(mid, space int) int {
 	a.note(x+28, mid+4, name, fg)
 	x += branchW
 	a.status.branches = box{x, mid - statusHeight/2, branchCaret, statusHeight}
-	_, glyph = a.drawStatusButton(a.status.branches, false)
+	_, glyph = a.drawStatusButton(a.status.branches, a.picking(branchPicker))
 	a.icon(iconDown, x+branchCaret/2, mid, glyph)
 	x += branchCaret
 	a.status.git = box{x, mid - statusHeight/2, width, statusHeight}
@@ -161,6 +171,94 @@ func (a *app) hoverStatusButton(b box) bool {
 	return b.has(a.mx, a.my) && a.focused && a.status.pressed == 0 && a.drag == "" && !a.popupOpen() && a.dialog == ""
 }
 
+// The icon and label are as far apart as on a tab, with even padding.
+const (
+	statusFileIcon  = 10
+	statusFileLabel = statusFileIcon + tabLabel - tabIcon
+	statusFileRoom  = statusFileLabel + statusFileIcon
+)
+
+// A short name only makes room for the confirmation while it shows.
+func (a *app) statusFileWidth(name string) int {
+	w := a.width(&a.small, name)
+	if a.status.copied {
+		w = max(w, a.width(&a.small, "Copied"))
+	}
+	return w
+}
+
+// Count the lines added and removed by the comparison on screen.
+func (a *app) lineChanges() (added, removed int) {
+	hunks := []gitHunk(nil)
+	if p := a.revision; p != nil {
+		if p.old != nil && p.problem == "" {
+			hunks = p.hunks
+		}
+	} else if a.review != nil {
+		return a.review.added, a.review.removed
+	} else if a.workBar() && a.changes.name == a.activeName() {
+		hunks = a.changes.hunks
+	}
+	for i := range hunks {
+		added += hunks[i].added
+		removed += hunks[i].removed
+	}
+	return added, removed
+}
+
+// Label the counts, leaving out a side without changes.
+func (a *app) lineChangeLabels() (added, removed string, width int) {
+	n, m := a.lineChanges()
+	if n > 0 {
+		added = "+" + strconv.Itoa(n)
+	}
+	if m > 0 {
+		removed = "-" + strconv.Itoa(m)
+	}
+	if n > 0 && m > 0 {
+		added += " "
+	}
+	return added, removed, a.width(&a.small, added+removed)
+}
+
+func (a *app) drawLineChanges(x, y int) {
+	added, removed, _ := a.lineChangeLabels()
+	x = a.note(x, y, added, a.gitNew)
+	a.note(x, y, removed, a.red)
+}
+
+// Name a file from a commit or the index like the open file, followed by
+// how many lines changed.
+func (a *app) drawStatusFile(x, right int, name string) {
+	s, top := &a.status, a.contentBottom()
+	mid := top + statusHeight/2
+	_, _, changes := a.lineChangeLabels()
+	if changes > 0 {
+		changes += 14
+		if right-x < changes+100 {
+			changes = 0 // the path matters more
+		}
+	}
+	if right-x < 34 {
+		return
+	}
+	name = a.fitName(&a.small, name, max(0, right-x-changes-statusFileRoom-6))
+	s.path = box{x, top, min(right-x-changes, a.statusFileWidth(name)+statusFileRoom), statusHeight}
+	a.clip = box{0, top, right, statusHeight}
+	a.drawStatusButton(s.path, false)
+	if s.copied {
+		a.icon(iconCheck, x+statusFileIcon+7, mid, a.blue)
+		a.note(x+statusFileLabel, mid+4, "Copied", a.blue)
+	} else {
+		a.fileIcon(x+statusFileIcon, mid, a.comparedFile())
+		a.note(x+statusFileLabel, mid+4, name, a.fg)
+	}
+	if changes > 0 {
+		a.drawLineChanges(s.path.x+s.path.w+9, mid+4)
+	}
+	a.full()
+}
+
 func (a *app) drawStatus() {
 	s, d := &a.status, a.doc()
 	s.git, s.branch, s.branches, s.wrap, s.language, s.format = box{}, box{}, box{}, box{}, box{}, box{}
@@ -173,7 +271,7 @@ func (a *app) drawStatus() {
 	a.fill(0, top, a.w, statusHeight, a.top)
 	a.fill(0, top, a.w, 1, a.border)
 	s.keyboard = box{a.w - 39, top, 32, statusHeight}
-	_, glyph := a.drawStatusButton(s.keyboard, false)
+	_, glyph := a.drawStatusButton(s.keyboard, a.picking(keyboardPicker))
 	a.icon(keyboardModeIcons[a.prefs.KeyboardMode], s.keyboard.x+s.keyboard.w/2, mid, glyph)
 	right := s.keyboard.x
 	if d != nil && a.prefs.customKeys() && a.focus == "code" {
@@ -181,7 +279,7 @@ func (a *app) drawStatus() {
 	}
 	// Keep the language and keyboard together. Server transitions only
 	// change the label's color, never the positions of adjacent controls.
-	if d != nil && !d.binary() && a.inspection() == nil && a.review == nil {
+	if d != nil && !d.binary() && a.comparedFile() == "" {
 		_, language := d.languageFor(a.activeName())
 		w := a.width(&a.small, language) + 20
 		right -= w
@@ -196,17 +294,13 @@ func (a *app) drawStatus() {
 		s.wrap = box{right, top, 32, statusHeight}
 		a.drawWrapButton(s.wrap, name)
 	}
-	if d == nil || a.review != nil || a.inspection() != nil {
-		*s = statusBar{pressed: s.pressed, keyboard: s.keyboard, wrap: s.wrap}
+	if d == nil || a.review != nil || a.inspection() != nil || a.showingKept() {
+		*s = statusBar{pressed: s.pressed, keyboard: s.keyboard, wrap: s.wrap, copied: s.copied}
 		x := a.drawBranch(mid, right-190)
 		if a.review != nil {
-			a.note(x+10, mid+4, a.fitName(&a.small, a.review.item.name, right-x-24), a.dim)
-		} else if v := a.inspection(); v != nil && v.selected >= 0 {
-			name := v.paths[v.selected]
-			if len(v.id) >= 7 {
-				name += " @ " + v.id[:7]
-			}
-			a.note(x+10, mid+4, a.fitName(&a.small, name, right-x-24), a.dim)
+			a.drawStatusFile(x, right-10, a.review.item.name)
+		} else if name := a.comparedFile(); name != "" {
+			a.drawStatusFile(x, right-10, name)
 		} else if a.git.dirty {
 			a.note(x+10, mid+4, "Changes in project", a.gitChanged)
 		} else {
@@ -240,7 +334,7 @@ func (a *app) drawStatus() {
 			fg := a.dim
 			if button != nil {
 				*button = box{right, top, w, statusHeight}
-				fg, _ = a.drawStatusButton(*button, false)
+				fg, _ = a.drawStatusButton(*button, a.picking(encodingPicker))
 			}
 			a.note(right+8, mid+4, text, fg)
 		} else {
@@ -337,24 +431,32 @@ func (a *app) drawStatus() {
 	}
 	space := right - left - markWidth
 	info := s.info
+	added, removed, _ := a.lineChangeLabels()
+	changed := added+removed != ""
+	if changed {
+		info = added + removed // a comparison is about these
+	}
 	if space-measure(info) < 146 {
 		info = ""
 	}
-	name := a.fitName(&a.small, t.Name, max(0, space-measure(info)-48))
-	s.path = box{left, top, min(space, max(measure(name), measure("Copied"))+40), statusHeight}
+	unsaved := 0 // room for the dot after the name
+	if t.dirty() {
+		unsaved = 14
+	}
+	name := a.fitName(&a.small, t.Name, max(0, space-measure(info)-statusFileRoom-8-unsaved))
+	s.path = box{left, top, min(space, a.statusFileWidth(name)+unsaved+statusFileRoom), statusHeight}
 	a.clip = box{0, top, right, statusHeight}
-	_, glyph = a.drawStatusButton(s.path, false)
+	a.drawStatusButton(s.path, false)
 	if s.copied {
-		a.icon(iconCheck, left+17, mid, a.blue)
-		a.note(left+32, mid+4, "Copied", a.blue)
+		a.icon(iconCheck, left+statusFileIcon+7, mid, a.blue)
+		a.note(left+statusFileLabel, mid+4, "Copied", a.blue)
 	} else {
-		if t.dirty() {
-			a.icon(iconDot, left+17, mid, a.blue)
-		} else {
-			a.icon(iconFile, left+17, mid, glyph)
-		}
-		if space >= 48 {
-			a.note(left+32, mid+4, name, a.fg)
+		a.fileIcon(left+statusFileIcon, mid, t.Name)
+		if space >= statusFileRoom+8+unsaved {
+			end := a.note(left+statusFileLabel, mid+4, name, a.fg)
+			if unsaved > 0 {
+				a.icon(iconDot, end+9, mid, a.blue)
+			}
 		}
 	}
 	x := s.path.x + s.path.w
@@ -362,7 +464,9 @@ func (a *app) drawStatus() {
 		a.note(x+5, mid+4, gitLabel, a.gitColor(mark.kind))
 		x += markWidth
 	}
-	if info != "" {
+	if info != "" && changed {
+		a.drawLineChanges(x+9, mid+4)
+	} else if info != "" {
 		a.note(x+9, mid+4, info, a.dim)
 	}
 	a.full()
@@ -619,7 +723,11 @@ func (a *app) statusMouse(e event, wasY int) bool {
 		case statusCursor:
 			a.prompt("goto")
 		case statusPath:
-			copyText(a.activeName())
+			name := a.comparedFile()
+			if name == "" {
+				name = a.activeName()
+			}
+			copyText(name)
 			s.copied = true
 		default:
 			if s.menu == statusLanguage {

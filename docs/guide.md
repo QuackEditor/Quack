@@ -468,13 +468,13 @@ Ctrl+F finds literal text across rows, including unsaved edits. Searching for `.
 
 ## Status bar
 
-The left side groups Git controls with the current file. Click the file path to copy its project-relative path. Buffer size and line count appear beside it when space allows.
+The left side groups Git controls with the current file. Click the file path to copy its project-relative path. Buffer size and line count appear beside it when space allows. In a comparison, the numbers of added and removed lines take their place.
 
 On the right, click the line and column to jump to a line or click the indentation to change it. The wrap icon beside the encoding and line ending toggles [word wrap](#word-wrap). Click the language name to manage [language servers](#language-servers) and the keyboard icon to switch modes. Selection and cursor counts appear beside the position when space allows.
 
 When Git is installed, Quack shows the current branch and the file's Git status, including staged and partly staged changes. The file tree and tabs mark modified files with **M**, untracked files with **U**, added files with **A**, renames with **R**, copies with **C**, deletions with **D** and conflicts with **!**. A colored dot on a folder summarizes changes inside it, including deleted paths. The file tree shows ignored files and folders in muted grey and other untracked entries in green. Tracked files keep their normal Git colors even when they match an ignore rule.
 
-Click the **branch name** to show or hide the [branch panel](#browse-git-history) with the commit graph and Git controls. Click the **down arrow** beside it to [switch branches](#check-out-a-branch-or-commit). Click the **diff icon and file count beside it** or press **Ctrl+Shift+G** to open [Git Changes](#stage-and-commit-changes). A blue underline marks the active view. The count includes each changed file once. Use **↑** and **↓** to preview files and **Enter** to focus the preview. Click the icon again or press **Esc** in the tree to restore the previous folders and scroll position.
+Click the **branch name** to show or hide the [branch panel](#browse-git-history) with the commit graph and Git controls. Click the **down arrow** beside it to [switch branches](#check-out-a-branch-or-commit). Click the **plus and minus icon with the file count beside it** or press **Ctrl+Shift+G** to open [Git Changes](#stage-and-commit-changes). A blue underline marks whatever is switched on or open. The count includes each changed file once. Use **↑** and **↓** to preview files and **Enter** to focus the preview. Click the icon again or press **Esc** in the tree to restore the previous folders and scroll position.
 
 **F8** and **Shift+F8** visit the next and previous changed files with the filter on or off. In Git Changes they visit both sections, including deleted files. In the normal tree they skip missing files. Use **F7** and **Shift+F7** to step through changes within a file.
 
@@ -494,7 +494,7 @@ Drag across any text, including the timestamp, to copy it on release. Double-cli
 
 When a path in view runs past the graph's edge, a scrollbar appears below the list. Drag it, swipe sideways or use **Shift+wheel**. Only the graph moves. The label beside the scrollbar shows the visible lanes, with **+** if later pages could add more. With the graph focused, **←** and **→** pan one column at a time. **↑** and **↓** bring the selected commit's dot into view.
 
-Click a commit message, hash or branch label to **inspect** the commit. **Enter** inspects the selected row. Double-clicking also leaves your branch and files in place. The commit's file opens in a tab of its own after your open files. Close it to return to them. The sidebar shows the full message, author, date and changed files. Click the hash at the top to copy it in full. Right-click a commit and choose **Copy Commit ID** to copy its full hash.
+Click a commit message, hash or branch label to **inspect** the commit. **Enter** inspects the selected row. Double-clicking also leaves your branch and files in place. The commit's file opens in a tab of its own after your open files. Close it to return to them. Double-click the file in the list or its tab to keep the comparison in a tab, which stays when you go **Back** and until you close it or the project. The sidebar shows the full message, author, date and changed files. Click the hash at the top to copy it in full. Right-click a commit and choose **Copy Commit ID** to copy its full hash.
 
 - Use **↑** and **↓** to preview a changed file, then **Enter** to focus its diff. **F7** moves to the next change and **F8** to the next file in this comparison. Add **Shift** to go backwards.
 - Both panes are read-only. The left shows the parent and the right shows the selected commit. The first commit has an empty left pane. For a merge, use **Parent 1** above the message to choose another parent.
@@ -546,7 +546,7 @@ For two branch labels, **Changes since split** compares the common ancestor with
 
 ### Check out a branch or commit
 
-Click the down arrow beside the branch name in the status bar, or press **Ctrl+Shift+P** and choose **Git: Checkout Branch…**. Type part of a branch name, then click a result or press **Enter** to switch. **Esc** cancels. The picker lists local and known remote branches even when their commits are outside the loaded graph. Use **Fetch** to update remote branches.
+Click the down arrow beside the branch name in the status bar, or press **Ctrl+Shift+P** and choose **Git: Checkout Branch**. Type part of a branch name, then click a result or press **Enter** to switch. **Esc** cancels. The picker lists local and known remote branches even when their commits are outside the loaded graph. Use **Fetch** to update remote branches.
 
 **Track remote** next to `origin/dev` means Quack will create a local tracking branch named `dev`. If both names point to the same commit, Quack shows just `dev`. If they differ, the picker marks `origin/dev` as **Detached HEAD**. Choosing it checks out its exact commit and leaves `dev` unchanged.
 
@@ -583,7 +583,7 @@ New or modified draft lines show **Uncommitted**. Click a committed annotation t
 
 ## Sync branches and remotes
 
-Open a local Git project and click the branch name for the **branch panel**, or press **Ctrl+Shift+G** for **Git Changes**. In either one, click the gear at the top left to show or hide the sync controls. The time of the last fetch appears beside the commit count, after a download icon, when there is room. Progress appears there too, and the gear becomes a **Cancel** button while an operation can still stop. The controls also appear when a merge, a rebase or saved local work needs your attention. On narrow sidebars, open **More** for Pull and Push. A branch without a remote shows **Local only**, and its gear opens a menu with every remote action. Projects opened as SSH folders use a separate file service. For Git sync, open a local clone, which can use an SSH or HTTPS remote.
+Open a local Git project and click the branch name for the **branch panel**. Click the gear at the top left to show or hide the sync controls. The time of the last fetch appears beside the commit count, after a download icon, when there is room. Progress appears there too, and the gear becomes a **Cancel** button while an operation can still stop. The controls also appear when a merge, a rebase or saved local work needs your attention. **Git Changes** then shows a button to resolve or resume it. On narrow sidebars, open **More** for Pull and Push. A branch that was never pushed shows **Local only**. In a project without any remote, the gear opens a menu instead. Projects opened as SSH folders use a separate file service. For Git sync, open a local clone, which can use an SSH or HTTPS remote.
 
 | Control | What it does |
 | --- | --- |
@@ -645,7 +645,7 @@ A partly staged file appears in both sections. For example, if the last commit h
 - If the file has unsaved edits, Quack asks before saving the whole file. Only the chosen changes enter the staging area. Restoring a block edits the draft without saving or staging it.
 - In **Gutter**, click a marker in the working file to see removed lines. Drag over the red lines to select individual deletions, or right-click a deletion marker and choose **Stage Deletion**.
 
-Type a message at the bottom of the tree. **Enter** adds a line. Click **Commit** or press **Ctrl+Enter** in the message field to commit the staged changes. The button shows how many files it includes, and reads **Continue** during a merge or rebase. If Git rejects the commit, the message stays in the field. If a hook or filter takes longer than two seconds, the button becomes **Cancel**, which stops the running commit or staging operation. A commit that Git has already created stays.
+Type a message at the bottom of the tree. **Enter** adds a line. Click the **checkmark** in the corner of the message field or press **Ctrl+Enter** in it to commit the staged changes. The checkmark lights up when there is something to commit. Point at it to see how many files it includes. During a merge or rebase it continues the operation. If Git rejects the commit, the message stays in the field. If a hook or filter takes longer than two seconds, the checkmark becomes a red **×**, which stops the running commit or staging operation. A commit that Git has already created stays.
 
 ## Git changes in the gutter
 

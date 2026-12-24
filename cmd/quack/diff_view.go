@@ -30,7 +30,8 @@ func (a *app) diffViewBar() box {
 	for _, v := range diffViews {
 		w += v.width
 	}
-	return box{a.w - 36 - w, a.barHeight() + 3, w, revisionBar - 7}
+	// Fill the heading down to the line below it, right up to Close.
+	return box{a.revisionClose().x - w, a.barHeight(), w, revisionBar - 1}
 }
 
 func (a *app) diffViewBox(view diffView) box {
@@ -51,6 +52,13 @@ func (a *app) diffViewAt(x, y int) (diffView, bool) {
 	return 0, false
 }
 
+// Whether the pointer is over a button in the heading of the Gutter view or
+// of a review. Split and unified comparisons use revisionHover.
+func (a *app) overHeadingButton(x, y int) bool {
+	views := a.workBar() || a.compactReview() && len(a.review.lines) > 0
+	return views && a.diffViewBar().has(x, y) || (a.workBar() || a.compactReview()) && a.revisionClose().has(x, y)
+}
+
 func (a *app) currentDiffView() diffView {
 	p := a.revision
 	switch {
@@ -63,13 +71,17 @@ func (a *app) currentDiffView() diffView {
 }
 
 func (a *app) drawDiffViews() {
-	bar := a.diffViewBar()
-	a.rounded(bar, toolRadius, a.toolRest())
 	current := a.currentDiffView()
 	for i, v := range diffViews {
 		b := a.diffViewBox(diffView(i))
 		over, on := a.overTool(b), diffView(i) == current
-		a.toolFace(b, over, on)
+		// Only the pointer fills a view. The underline marks the current one.
+		if over {
+			a.fillBox(b, a.toolHover())
+		}
+		if on {
+			a.fill(b.x, b.y+b.h-2, b.w, 2, a.blue)
+		}
 		a.toolText(b, v.label, false, a.toolInk(over, on))
 	}
 }
@@ -109,6 +121,9 @@ func (a *app) setDiffView(view diffView) {
 // A file shown from a commit or the index isn't one of the open tabs. Give
 // it a tab of its own while it fills the editor.
 func (a *app) guestFile() string {
+	if a.showingKept() {
+		return ""
+	}
 	if v := a.inspection(); v != nil {
 		if v.selected >= 0 && v.selected < len(v.paths) {
 			return v.paths[v.selected]
@@ -172,7 +187,7 @@ func (a *app) layoutClosingGuest(space int) int {
 	return x + w
 }
 
-// Draw this before the open tabs, which overlap its left edge.
+// Draw this after the open tabs, except the selected one.
 func (a *app) drawClosingGuest() {
 	g := &a.tabRow.guest
 	if g.start.IsZero() {
@@ -181,16 +196,29 @@ func (a *app) drawClosingGuest() {
 	clip := a.clip
 	a.clip = g.box
 	a.clip.h-- // stay above the divider like other inactive tabs
-	a.tabShape(g.box, a.pane, a.fg.opacity(19), false)
+	// Keep the open tab's colors, so that it only shrinks.
+	a.tabShape(g.box, a.bg, a.blue.opacity(45), true)
 	mid := g.y + g.h/2
 	a.clip.w = max(0, g.w-16)
 	a.fileIcon(g.x+tabIcon, mid, g.path)
 	x := g.x + tabLabel
 	a.clip.w = max(0, g.w-tabEnd)
 	if a.clip.w > tabLabel {
-		a.label(&a.italic, x, mid+a.fileBaseline, a.fitName(&a.italic, filepath.Base(g.path), g.from-35-tabLabel), a.dim)
+		a.label(&a.italic, x, mid+a.fileBaseline, a.fitName(&a.italic, filepath.Base(g.path), g.from-35-tabLabel), a.fg)
+	}
+	a.clip.w = g.w
+	if close := (tabArea{box: g.box}).closeBox(); close.w > 0 {
+		a.icon(iconTabClose, close.x+close.w/2, close.y+close.h/2, a.dim)
 	}
 	a.clip = clip
+}
+
+// The file whose comparison fills the editor, in either kind of tab.
+func (a *app) comparedFile() string {
+	if a.showingKept() {
+		return a.current().path()
+	}
+	return a.guestFile()
 }
 
 func (a *app) guestClose() box { return tabArea{box: a.guest}.closeBox() }
@@ -205,7 +233,7 @@ func (a *app) drawGuest() {
 	a.tabShape(b, a.bg, a.blue.opacity(45), true)
 	a.fileIcon(b.x+tabIcon, mid, path)
 	close := a.guestClose()
-	a.toolIcon(close.inset(1), iconTabClose, a.overTool(close), false)
+	a.closeButton(close, a.overTool(close))
 	x := b.x + tabLabel
 	a.label(&a.italic, x, mid+a.fileBaseline, a.fitName(&a.italic, filepath.Base(path), close.x-x), a.fg)
 }
@@ -213,8 +241,13 @@ func (a *app) drawGuest() {
 func (a *app) guestPress(e event) {
 	if e.button == 2 || e.button == 1 && a.guestClose().has(e.x, e.y) {
 		a.exitHistory()
-	} else if e.button == 1 && a.revision != nil {
-		a.focus = "code"
+	} else if e.button == 1 {
+		if a.revision != nil {
+			a.focus = "code"
+		}
+		if e.clicks == 2 {
+			a.keepDiff()
+		}
 	}
 }
 
@@ -236,7 +269,7 @@ func (a *app) drawStageButton(b box, e entry, raised bool) {
 	}
 	tint := a.muted
 	if raised {
-		a.rounded(b, toolRadius, a.toolRest())
+		a.fillBox(b, a.toolRest())
 		a.toolFace(b, a.sidebarHover() && b.has(a.mx, a.my), false)
 		tint = a.fg
 	}

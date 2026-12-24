@@ -3,6 +3,7 @@ package main
 import (
 	"math"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 )
@@ -198,6 +199,16 @@ func TestTabOverlapAndClipping(t *testing.T) {
 			t.Fatal("overlap must pick the front tab")
 		}
 	}
+	// Away from the selected tab, the right one is in front.
+	a.activate(0)
+	a.w, a.tabRow.view = a.Width+900, box{}
+	a.layoutTabs(900)
+	left, right = a.tabs[1], a.tabs[2]
+	if hit, ok := a.tabAt((left.x+left.w+right.x)/2, bar-4); !ok || hit.idx != 2 {
+		t.Fatal("expected the rightmost tab in front", hit)
+	}
+	a.w = a.Width + 200
+	a.layoutTabs(200)
 	if _, ok := a.tabAt(a.Width+201, tabMid); ok {
 		t.Fatal("clipped tab accepted a click in the window grip")
 	}
@@ -400,5 +411,85 @@ func TestPreviewCloseAnimates(t *testing.T) {
 	a.layoutTabs(space)
 	if r.transition == nil || r.last.IsZero() {
 		t.Fatal("closing a preview did not animate")
+	}
+}
+
+// Expanding and shrinking tabs must not fade the ends of the strip.
+func TestTabFadesHoldDuringTransition(t *testing.T) {
+	const space = 200
+	a := tabApp(t, space)
+	r := &a.tabRow
+	settle := func() {
+		a.layoutTabs(space)
+		if !r.last.IsZero() {
+			a.animateTabs(r.last.Add(tabResizeTime))
+			a.layoutTabs(space)
+		}
+	}
+	a.removeTab(3, false)
+	a.activate(2)
+	settle()
+	steady := func(change func()) {
+		t.Helper()
+		change()
+		a.layoutTabs(space)
+		start, first := r.last, a.tabsHidden(space)
+		for _, part := range []float64{0.2, 0.5, 0.9} {
+			a.animateTabs(start.Add(time.Duration(float64(tabResizeTime) * part)))
+			a.layoutTabs(space)
+			if got := a.tabsHidden(space); r.transition == nil || got != first {
+				t.Fatal("fade changed during the animation", part, first, got)
+			}
+		}
+		a.animateTabs(start.Add(tabResizeTime))
+		a.layoutTabs(space)
+		for side, hidden := range a.tabsHidden(space) {
+			if first[side] > 0 && hidden != first[side] {
+				t.Fatal("fade jumped when the animation ended", side, first, hidden)
+			}
+		}
+	}
+	steady(func() { a.open("d.go") })
+	steady(func() { a.removeTab(3, false) })
+	steady(func() { a.removeTab(0, false) })
+}
+
+// A closing tab only shrinks. Its colors must not fall back to a dim tab's.
+func TestClosingTabKeepsItsLook(t *testing.T) {
+	a := tabApp(t, 500)
+	a.palette = &themes[0]
+	prepareStatusPainter(a)
+	a.files, a.italic = a.small, a.small
+	a.tabMask = box{w: a.px(112), h: 3 * a.px(40)}
+	a.clip = box{0, 0, 2000, 500}
+	for _, active := range []bool{true, false} {
+		a.activate(1)
+		a.layoutTabs(500)
+		index := 1
+		if !active {
+			index = 2
+		}
+		colors := func(b tabArea, hover bool) (seen []ink) {
+			a.list = nil
+			a.drawTab(b, hover)
+			for _, q := range a.list {
+				if !slices.Contains(seen, q.color) {
+					seen = append(seen, q.color)
+				}
+			}
+			return seen
+		}
+		a.mx, a.my = -1, -1
+		before := colors(a.tabs[index], !active)
+		a.removeTab(index, false)
+		a.layoutTabs(500)
+		if a.tabs[index].idx >= 0 {
+			t.Fatal("tab is not closing", a.tabs)
+		}
+		if after := colors(a.tabs[index], false); !slices.Equal(before, after) {
+			t.Fatal("closing tab changed color", active, before, after)
+		}
+		a.animateTabs(a.tabRow.last.Add(tabResizeTime))
+		a.layoutTabs(500)
 	}
 }

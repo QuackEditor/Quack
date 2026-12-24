@@ -384,6 +384,10 @@ func (a *app) runCommand(c command) {
 		return
 	}
 	if t := a.current(); t != nil && t.Untitled && (c.id == revealFile || c.id == openFolder || c.id == copyPath) {
+		if t.diff != nil {
+			a.message("This tab is a comparison, not a file")
+			return
+		}
 		a.message("Save this tab to a file first")
 		return
 	}
@@ -403,7 +407,7 @@ func (a *app) runCommand(c command) {
 	case toggleWordWrap, defaultWordWrap:
 		a.setWrap(a.wrapPath(), c.id == defaultWordWrap)
 	case pickKeyboardMode:
-		a.choices("Keyboard mode", keyboardModes[:], func(i int) {
+		a.choices(keyboardPicker, keyboardModes[:], func(i int) {
 			p := a.prefs
 			p.KeyboardMode = keyboardModes[i]
 			if p.KeyboardMode != a.prefs.KeyboardMode {

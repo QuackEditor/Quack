@@ -89,7 +89,7 @@ func (a *app) serverState(s *lspbridge.ServerStatus) (string, ink) {
 }
 
 func (a *app) drawLanguage(b box, language string) {
-	a.drawStatusButton(b, false)
+	a.drawStatusButton(b, a.status.menu == statusLanguage)
 	s := a.currentServer()
 	_, color := a.serverState(s)
 	if s != nil && s.State == lspbridge.Running {

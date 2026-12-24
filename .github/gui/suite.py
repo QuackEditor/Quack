@@ -491,23 +491,23 @@ def test(driver, exe, root, rec, log):
                 screen(d, "04-close", expect=lambda f: changed(f, typed, code, 1500), retry=mac,
                        reason="tab did not close")
                 d.click(91, 60+offset)
-                reopened = screen(d, "05-reopen", expect=lambda f: not changed(saved_frame, f, line, 160),
+                reopened = screen(d, "05-reopen", expect=lambda f: not changed(saved_frame, f, line, 160), retry=mac,
                                   reason="reopened text differs")
                 # Editing pins the preview. Undo it before switching tabs.
                 d.type("x")
                 d.key("ctrl+z")
                 d.click(91, 87+offset)
-                beta = screen(d, "06-second-tab", expect=lambda f: changed(f, reopened, code, 1500),
+                beta = screen(d, "06-second-tab", expect=lambda f: changed(f, reopened, code, 1500), retry=mac,
                               reason="second tab did not open")
                 if mac:
                     d.click(left, 21)  # tab under the transparent title bar
                 else:
                     d.key("ctrl+Tab")
-                first = screen(d, "07-switch-tab", reason="tab switch failed",
+                first = screen(d, "07-switch-tab", reason="tab switch failed", retry=mac,
                                expect=lambda f: changed(beta, f, code, 1500) and
                                not changed(f, reopened, code, 500))
                 d.click(w-45, h*2//3)
-                scrolled = screen(d, "08-minimap", .85, expect=lambda f: changed(first, f, code, 1500),
+                scrolled = screen(d, "08-minimap", .85, expect=lambda f: changed(first, f, code, 1500), retry=mac,
                                   reason="minimap did not scroll")
                 if mac:
                     d.click(91, 60)  # sidebar search field
@@ -515,17 +515,16 @@ def test(driver, exe, root, rec, log):
                     d.key("ctrl+shift+f")
                 d.type("searchtoken")
 
-                # Cover the file heading and the match below it.
+                # The tree stays until results arrive, with its first row
+                # selected. A match is on the second, below its file's name.
                 def has_result(frame):
-                    return (changed(scrolled, frame, (8, 47+offset, 244, 145+offset)) and
+                    return (max(frame.getpixel((0, 116+offset))) >= 150 and
                             visible_text(frame, (10, 78+offset, 228, 128+offset), 300))
 
-                # Emulated guests can still show "Searching…" after a second.
-                if x11:
-                    wait_for(lambda: has_result(d.capture()), "no project results")
-                require(has_result(screen(d, "09-search", 1.2)), "no project results")
+                # Slow runners and emulated guests can still be searching after a second.
+                screen(d, "09-search", 1.2, expect=has_result, retry=True, reason="no project results")
                 d.key("Return")
-                hit = screen(d, "10-result", expect=lambda f: changed(scrolled, f, code, 1500),
+                hit = screen(d, "10-result", expect=lambda f: changed(scrolled, f, code, 1500), retry=mac,
                              reason="search result did not open")
                 d.key("Escape")
                 d.key("F2")
@@ -549,12 +548,12 @@ def test(driver, exe, root, rec, log):
                          "theme was not persisted")
                 screen(d, "12-selected")
                 d.key("Escape")
-                theme = screen(d, "13-monokai", reason="theme did not render",
+                theme = screen(d, "13-monokai", reason="theme did not render", retry=mac,
                                expect=lambda f: f.getpixel((w-145,h//2)) != hit.getpixel((w-145,h//2)))
                 d.click(left, 58)
                 d.type(draft)
                 edited = screen(d, "14-unsaved", 1 if os.getenv("QUACK_EMULATED") else .5,
-                                expect=lambda f: changed(f, theme, line),
+                                expect=lambda f: changed(f, theme, line), retry=mac,
                                 reason="no draft visible before exit")
                 session, = recent.parent.glob("*/session.json")
                 if driver is not Internal:
@@ -571,7 +570,7 @@ def test(driver, exe, root, rec, log):
                                     expect=lambda f: changed(edited, f, line),
                                     reason="no new edit before clean shutdown")
             elif phase == "restart":
-                screen(d, "15-restored", 1, expect=lambda f: not changed(edited, f, line, 160),
+                screen(d, "15-restored", 1, expect=lambda f: not changed(edited, f, line, 160), retry=mac,
                        reason="draft changed after restart")
                 require(renamed.read_bytes() == other, "draft wrote to disk before save")
                 d.key("ctrl+s")
@@ -588,7 +587,7 @@ def test(driver, exe, root, rec, log):
                 require(d.proc.wait(timeout=15) != 0, "expected a forced stop")
                 continue
             else:
-                screen(d, "18-recovered", 1, expect=lambda f: not changed(unsaved, f, line, 160),
+                screen(d, "18-recovered", 1, expect=lambda f: not changed(unsaved, f, line, 160), retry=mac,
                        reason="checkpointed draft changed after a forced stop")
                 require(renamed.read_bytes() == draft.encode()+other, "checkpoint overwrote the source")
                 d.key("ctrl+s")

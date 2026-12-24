@@ -344,7 +344,7 @@ code { font: 500 15px ui-monospace, monospace; color: var(--text) }
 .goal { margin: 14px 0 20px; padding: 16px; border-radius: 16px; background: var(--wash) }
 .goal h3 { margin: 0; text-wrap: balance }
 .goal p { margin: 4px 0 10px; font-size: 15px; text-wrap: balance }
-.goal svg { display: block; width: 100%; height: auto; stroke: var(--line); stroke-width: 14; stroke-linecap: round }
+.goal svg { display: block; width: 100%; height: auto; stroke: var(--line); stroke-width: 8; stroke-linecap: round }
 .goal path + path { stroke: var(--spark) }
 .raised { display: flex; justify-content: space-between; margin-top: 4px; font-size: 15px; color: var(--muted) }
 .raised strong { color: var(--text); font-weight: 900 }

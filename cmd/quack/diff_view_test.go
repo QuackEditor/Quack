@@ -164,11 +164,13 @@ func TestCommitLayout(t *testing.T) {
 				if l.field.y-13+l.height != bottom || l.button.y+l.button.h > bottom || l.button.x+l.button.w > w {
 					t.Fatal("commit controls leave the sidebar", w, h, l)
 				}
-				inline := l.button.x >= l.field.x+l.field.w+6
-				if !inline && l.button.y < l.field.y+l.field.h+6 {
+				if l.button.x < l.field.x+l.field.w {
 					t.Fatal("button covers the message", w, h, l)
 				}
-				if h == 860 && w >= 280 && (inline || l.visible < 2) {
+				if f, b := l.frame, l.button; b.x < f.x || b.y < f.y || b.x+b.w >= f.x+f.w || b.y+b.h >= f.y+f.h {
+					t.Fatal("button leaves the frame", w, h, l)
+				}
+				if h == 860 && l.visible < 2 {
 					t.Fatal("tall window kept the message on one line", w, h, l)
 				}
 			}

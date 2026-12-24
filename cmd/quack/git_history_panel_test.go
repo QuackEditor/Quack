@@ -458,18 +458,26 @@ func TestBranchPanelControls(t *testing.T) {
 	}
 	press(a, "Escape", 0)
 
-	// Git Changes has a header for the same controls. The branch name goes
-	// back to the panel from there and from the full history.
+	// Git Changes leaves the controls to the panel, even when they are
+	// unfolded, except for the button to resume local work. The branch name
+	// goes back to the panel from there and from the full history.
+	a.GitControls = true
 	a.toggleGitView()
 	row := a.searchRow()
-	for _, open := range []bool{false, true} {
+	for _, resume := range []bool{false, true} {
+		a.syncUI.recovery = resume
 		files, _ := a.sidebarPanes()
 		l := a.commitLayout()
-		if (a.syncHeight() > 0) != open || files.header != row.y+row.h+gitHeaderHeight+a.syncHeight() || l.field.y-13+l.height != a.contentBottom() {
-			t.Fatal("misplaced controls in Git Changes", open, files.header)
+		if (a.syncHeight() > 0) != resume || a.syncGear().w != 0 || files.header != row.y+row.h+a.syncHeight() || l.field.y-13+l.height != a.contentBottom() {
+			t.Fatal("misplaced controls in Git Changes", resume, files.header)
 		}
-		gear()
 	}
+	clickAt(a, 40, row.y+row.h+14)
+	if a.picker == nil {
+		t.Fatal("could not resume local work from Git Changes")
+	}
+	press(a, "Escape", 0)
+	a.syncUI.recovery, a.GitControls = false, false
 	clickBranch(a)
 	if a.gitView != nil || !a.graphPanelOpen() || a.focus != "graph" {
 		t.Fatal("the branch name did not replace Git Changes")

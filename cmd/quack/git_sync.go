@@ -189,8 +189,11 @@ func (a *app) syncReady() bool {
 func (a *app) syncHeight() int {
 	u := &a.syncUI
 	resume := u.recovery || a.git.conflicts || u.snap.Operation != ""
-	if !a.syncReady() || a.compactGitActions() || !a.GitControls && !resume {
+	if !a.syncReady() || a.compactGitActions() || !resume && (a.gitView != nil || !a.GitControls) {
 		return 0
+	}
+	if a.gitView != nil {
+		return 28
 	}
 	height := 29
 	if u.snap.Push.Remote != "" || u.snap.Pull.Remote != "" {
@@ -202,12 +205,13 @@ func (a *app) syncHeight() int {
 	return height
 }
 
-// Git Changes has no commit list, so it gets a header of its own.
+// Git Changes leaves the Git controls to the branch panel. It gets a single
+// button, only while local work needs attention.
 func (a *app) changesHeader() int {
-	if a.gitView == nil || !a.syncReady() {
+	if a.gitView == nil {
 		return 0
 	}
-	return gitHeaderHeight + a.syncHeight()
+	return a.syncHeight()
 }
 
 // The header with the gear is the panel's or the first row of the sidebar.
@@ -220,7 +224,7 @@ func (a *app) syncHeader() int {
 }
 
 func (a *app) syncGear() box {
-	if !a.syncReady() {
+	if a.gitView != nil || !a.syncReady() {
 		return box{}
 	}
 	return box{4, a.syncHeader() + 1, 24, gitHeaderHeight - 1}
@@ -317,18 +321,6 @@ func (a *app) drawSyncStatus(x, y int, label string, tint ink, fetched bool) int
 		x += fetchedIcon
 	}
 	return a.note(x, y, label, tint)
-}
-
-func (a *app) drawChangesHeader() {
-	if a.changesHeader() == 0 {
-		return
-	}
-	y := a.syncHeader()
-	a.fill(0, y, a.Width-1, gitHeaderHeight, a.top)
-	x := a.syncTextX()
-	label, tint, fetched := a.syncStatus(a.Width - 10 - x)
-	a.drawSyncStatus(x, y+15, label, tint, fetched)
-	a.drawSyncGear()
 }
 
 func (a *app) syncTask(label string, work func(context.Context) (func(), error)) bool {
@@ -454,7 +446,10 @@ func (a *app) syncBar(x, y int, click bool) bool {
 	if h == 0 {
 		return false
 	}
-	top := a.syncHeader() + gitHeaderHeight
+	top := a.syncHeader()
+	if a.gitView == nil {
+		top += gitHeaderHeight
+	}
 	if click && (y < top || y >= top+h) {
 		return false
 	}
@@ -484,6 +479,9 @@ func (a *app) syncBar(x, y int, click bool) bool {
 			label = s.Operation + " · Resolve / Resume…"
 		}
 		button(box{3, top + h - 24, a.Width - 6, 23}, label, false, func() { a.recoverMenu(s) })
+	}
+	if a.gitView != nil {
+		return true
 	}
 	w := (a.Width - 4) / 2
 	if s.Push.Remote != "" || s.Pull.Remote != "" {

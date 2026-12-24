@@ -195,7 +195,6 @@ func (a *app) sidebar() {
 		a.drawCommit()
 	}
 	a.drawGraphPanel()
-	a.drawChangesHeader()
 	a.syncBar(0, 0, false)
 	a.drawSearchOptions()
 	a.drawSidebarEdge()
@@ -212,7 +211,7 @@ func (a *app) drawSidebarEdge() {
 
 func (a *app) drawGitHeader(p sidebarPane, hover bool) {
 	e := a.entries[p.first-1]
-	title, count, color, icon := "Unstaged", a.git.workCount, a.gitChanged, iconGitDiff
+	title, count, color, icon := "Unstaged", a.git.workCount, a.gitChanged, iconPencil
 	if e.staged {
 		title, count, color, icon = "Staged", len(a.git.staged), a.gitNew, iconCheck
 	}
@@ -229,7 +228,7 @@ func (a *app) drawGitHeader(p sidebarPane, hover bool) {
 		a.fill(0, p.header, 2, p.inset, a.blue)
 	}
 	mid := p.header + p.inset/2
-	font := &a.caption
+	font := &a.small
 	n := strconv.Itoa(count)
 	x, right := 34, a.Width-30-a.width(font, n)
 	// Give the label and count priority on narrow sidebars.

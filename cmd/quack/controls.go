@@ -1,8 +1,9 @@
 package main
 
 // Controls come in two families. Tool controls are flat, square and compact,
-// for bars, headings and rows: status bar, sidebar, comparisons, Find. Action
-// buttons are raised, for dialogs, panels and Commit.
+// for bars, headings and rows: status bar, sidebar, comparisons, Find. Only the
+// buttons in the tab strip are round. Action buttons are raised, for dialogs
+// and panels.
 
 const (
 	actionRadius = 6
@@ -40,6 +41,12 @@ func (p *painter) toolFace(b box, over, on bool) {
 	if on {
 		p.fill(b.x+5, b.y+b.h-2, b.w-10, 2, p.blue)
 	}
+}
+
+// The round hover of the small buttons in the tab strip.
+func (p *painter) roundFace(b box) {
+	n := min(b.w, b.h) &^ 1
+	p.rounded(box{b.x + (b.w-n)/2, b.y + (b.h-n)/2, n, n}, n/2, p.toolHover())
 }
 
 // An icon alone needs no fill until the pointer reaches it.

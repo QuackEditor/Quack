@@ -34,6 +34,7 @@ const (
 	iconDeletion
 	iconBranch
 	iconGitDiff
+	iconPencil
 	iconNewFile
 	iconNewFolder
 	iconRename
@@ -99,7 +100,7 @@ func (p *painter) iconMask(id symbol) *image.Alpha {
 	pen := 1.45 * s
 	center := float64(size / 2)
 	switch id {
-	case iconBranch, iconGitDiff, iconFile, iconWrap, iconMaximize, iconMinimize, iconRestore, iconCollapseAll, iconExternal, iconNewFile, iconNewFolder, iconFolder, iconDuplicate, iconClipboard, iconTrash, iconSave, iconSaveAll, iconDownload:
+	case iconBranch, iconGitDiff, iconPencil, iconFile, iconWrap, iconMaximize, iconMinimize, iconRestore, iconCollapseAll, iconExternal, iconNewFile, iconNewFolder, iconFolder, iconDuplicate, iconClipboard, iconTrash, iconSave, iconSaveAll, iconDownload:
 		// Align the edges of straight strokes to whole device pixels.
 		pen = math.Max(1, math.Round(1.15*s))
 		center += math.Mod(pen, 2) / 2
@@ -330,26 +331,28 @@ func (p *painter) iconMask(id symbol) *image.Alpha {
 				return math.Abs(math.Hypot(x-x0, y-y0)-2*s) - pen/2
 			})
 		}
-	case iconGitDiff, iconFile:
-		// Share a rounded page outline, leaving room for the file's folded corner.
+	case iconGitDiff:
+		// A plus over a minus, as large as the branch beside it.
+		stroke(-4, -2, 4, -2)
+		stroke(0, -6, 0, 2)
+		stroke(-4, 6, 4, 6)
+	case iconPencil:
+		stroke(-6, 6, -5, 2, 3, -6, 6, -3, -2, 5, -6, 6)
+		stroke(1, -4, 4, -1)
+	case iconFile:
+		// A rounded page outline with room for the folded corner.
 		r := 2 * s
 		w, h := coord(6)-center-r, coord(7)-center-r
 		cover(func(x, y float64) float64 {
-			if id == iconFile && x > coord(1) && y < coord(-2) {
+			if x > coord(1) && y < coord(-2) {
 				return 1
 			}
 			dx, dy := math.Abs(x-center)-w, math.Abs(y-center)-h
 			return math.Abs(math.Hypot(max(0, dx), max(0, dy))-r) - pen/2
 		})
-		if id == iconFile {
-			stroke(1, -7, 6, -2, 1, -2, 1, -7)
-			stroke(-3, 1, 3, 1)
-			stroke(-3, 4, 1, 4)
-		} else {
-			stroke(-2.5, -2, 2.5, -2)
-			stroke(0, -4.5, 0, 0.5)
-			stroke(-2.5, 3.5, 2.5, 3.5)
-		}
+		stroke(1, -7, 6, -2, 1, -2, 1, -7)
+		stroke(-3, 1, 3, 1)
+		stroke(-3, 4, 1, 4)
 	case iconPlus, iconMinus:
 		stroke(-5, 0, 5, 0)
 		if id == iconPlus {

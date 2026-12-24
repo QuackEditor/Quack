@@ -171,15 +171,30 @@ func (a *app) hoverStatusButton(b box) bool {
 	return b.has(a.mx, a.my) && a.focused && a.status.pressed == 0 && a.drag == "" && !a.popupOpen() && a.dialog == ""
 }
 
+// The icon and label are as far apart as on a tab, with even padding.
+const (
+	statusFileIcon  = 10
+	statusFileLabel = statusFileIcon + tabLabel - tabIcon
+	statusFileRoom  = statusFileLabel + statusFileIcon
+)
+
+// A short name only makes room for the confirmation while it shows.
+func (a *app) statusFileWidth(name string) int {
+	w := a.width(&a.small, name)
+	if a.status.copied == statusPath {
+		w = max(w, a.width(&a.small, "Copied"))
+	}
+	return w
+}
+
 // Name a file from a commit or the index like the open file. Both the path
 // and the hash beside it can be copied.
 func (a *app) drawStatusFile(x, right int, name, hash string) {
 	s, top := &a.status, a.contentBottom()
 	mid := top + statusHeight/2
-	copied := a.width(&a.small, "Copied")
 	hashW := 0
 	if hash != "" {
-		hashW = max(a.width(&a.small, hash), copied) + 16
+		hashW = max(a.width(&a.small, hash), a.width(&a.small, "Copied")) + 16
 		if right-x < hashW+100 {
 			hashW = 0 // the path matters more
 		}
@@ -187,16 +202,16 @@ func (a *app) drawStatusFile(x, right int, name, hash string) {
 	if right-x < 34 {
 		return
 	}
-	name = a.fitName(&a.small, name, max(0, right-x-hashW-46))
-	s.path = box{x, top, min(right-x-hashW, max(a.width(&a.small, name), copied)+40), statusHeight}
+	name = a.fitName(&a.small, name, max(0, right-x-hashW-statusFileRoom-6))
+	s.path = box{x, top, min(right-x-hashW, a.statusFileWidth(name)+statusFileRoom), statusHeight}
 	a.clip = box{0, top, right, statusHeight}
 	a.drawStatusButton(s.path, false)
 	if s.copied == statusPath {
-		a.icon(iconCheck, x+17, mid, a.blue)
-		a.note(x+32, mid+4, "Copied", a.blue)
+		a.icon(iconCheck, x+statusFileIcon+7, mid, a.blue)
+		a.note(x+statusFileLabel, mid+4, "Copied", a.blue)
 	} else {
-		a.fileIcon(x+10, mid, a.guestFile())
-		a.note(x+32, mid+4, name, a.fg)
+		a.fileIcon(x+statusFileIcon, mid, a.guestFile())
+		a.note(x+statusFileLabel, mid+4, name, a.fg)
 	}
 	if hashW > 0 {
 		s.hash = box{s.path.x + s.path.w, top, hashW, statusHeight}
@@ -389,17 +404,17 @@ func (a *app) drawStatus() {
 	if t.dirty() {
 		unsaved = 14
 	}
-	name := a.fitName(&a.small, t.Name, max(0, space-measure(info)-48-unsaved))
-	s.path = box{left, top, min(space, max(measure(name)+unsaved, measure("Copied"))+40), statusHeight}
+	name := a.fitName(&a.small, t.Name, max(0, space-measure(info)-statusFileRoom-8-unsaved))
+	s.path = box{left, top, min(space, a.statusFileWidth(name)+unsaved+statusFileRoom), statusHeight}
 	a.clip = box{0, top, right, statusHeight}
 	a.drawStatusButton(s.path, false)
 	if s.copied == statusPath {
-		a.icon(iconCheck, left+17, mid, a.blue)
-		a.note(left+32, mid+4, "Copied", a.blue)
+		a.icon(iconCheck, left+statusFileIcon+7, mid, a.blue)
+		a.note(left+statusFileLabel, mid+4, "Copied", a.blue)
 	} else {
-		a.fileIcon(left+10, mid, t.Name)
-		if space >= 48+unsaved {
-			end := a.note(left+32, mid+4, name, a.fg)
+		a.fileIcon(left+statusFileIcon, mid, t.Name)
+		if space >= statusFileRoom+8+unsaved {
+			end := a.note(left+statusFileLabel, mid+4, name, a.fg)
 			if unsaved > 0 {
 				a.icon(iconDot, end+9, mid, a.blue)
 			}

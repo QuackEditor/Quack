@@ -123,6 +123,7 @@ const (
 	openNewWindow
 	checkoutBranch
 	pickEncoding
+	toggleGraph
 )
 
 type modifiers uint8
@@ -268,7 +269,7 @@ func (c command) event() event {
 }
 
 func (c command) available(d *document) bool {
-	if c.id == switchProject || c.id == openNewWindow || c.id == checkoutBranch {
+	if c.id == switchProject || c.id == openNewWindow || c.id == checkoutBranch || c.id == toggleGraph {
 		return true
 	}
 	if c.id == toggleWordWrap || c.id == defaultWordWrap {
@@ -346,11 +347,11 @@ func (a *app) commandKey(e event) bool {
 			continue
 		}
 		b := c.event()
-		if a.focus == "search" || a.focus == "tree" {
+		if a.focus == "search" || a.sidebarFocused() {
 			switch c.id {
 			case nextResult, prevResult, reopenTab, revealFile, replaceSelection, findHex, toggleGitView, nextChangedFile, prevChangedFile, pickKeyboardMode:
 			case nextChange, prevChange:
-				if a.focus != "tree" || a.gitView == nil && a.revision == nil {
+				if !a.sidebarFocused() || a.gitView == nil && a.revision == nil {
 					continue
 				}
 			default:
@@ -386,6 +387,11 @@ func (a *app) runCommand(c command) {
 		a.newWindow = true
 	case checkoutBranch:
 		a.pickBranch()
+	case toggleGraph:
+		a.toggleGraphPanel()
+		if a.graphPanelOpen() {
+			a.focus = "graph"
+		}
 	case toggleWordWrap, defaultWordWrap:
 		a.setWrap(a.wrapPath(), c.id == defaultWordWrap)
 	case pickKeyboardMode:

@@ -122,9 +122,14 @@ func (a *app) inspectCommit(id string, parent int, path string, line int) {
 }
 
 func (a *app) beginInspection(path string, line int, load func(context.Context, string) (commitDetails, error)) {
-	h := a.history
+	h, full := a.history, !a.listInPanel()
 	if h == nil {
-		return
+		if a.graph == nil {
+			return
+		}
+		// A commit from the panel only replaces the file tree above it.
+		h = &gitHistory{head: a.git.head, branch: a.git.branch, fromBlame: true, fromPanel: true}
+		a.history = h
 	}
 	h.inspect.stop()
 	a.closeRevision()
@@ -140,6 +145,10 @@ func (a *app) beginInspection(path string, line int, load func(context.Context, 
 	h.inspect = &commitInspector{loading: ch, cancel: cancel, selected: -1, note: "Loading changes…", labelAt: gitProgressDeadline(), path: path, line: line}
 	a.hold.wait(h.inspect.labelAt)
 	a.focus, a.paint = "tree", true
+	if full {
+		a.graphMoved = true
+		a.keepSelected(h)
+	}
 	go func(root string) {
 		defer cancel()
 		c, err := load(ctx, root)
@@ -165,6 +174,9 @@ func (a *app) leaveInspection() {
 			a.toggleGitView()
 		}
 		a.focus = "code"
+		if h.fromPanel && a.graphPanelOpen() {
+			a.focus = "graph"
+		}
 		a.paint = true
 		return
 	}
@@ -316,18 +328,18 @@ func (a *app) copyID(id string) revisionAction {
 }
 
 func (a *app) historyMenu(e event, i int, hit historyHit) {
-	h := a.history
-	if h.stale() || i < 0 || i >= len(h.rows) {
+	h := a.commits()
+	if h == nil || h.stale() || i < 0 || i >= len(h.rows) {
 		return
 	}
 	if h.file != "" {
 		a.revisionMenu(e, i)
 		return
 	}
-	h.selected, a.focus = i, "tree"
+	h.selected, a.focus = i, a.commitFocus()
 	c := h.rows[i]
 	actions := []revisionAction{{"Checkout", func() {
-		if a.history != h || h.stale() || i >= len(h.rows) || h.rows[i].id != c.id {
+		if a.commits() != h || h.stale() || i >= len(h.rows) || h.rows[i].id != c.id {
 			a.message(errCheckoutMoved.Error())
 			return
 		}
@@ -344,7 +356,7 @@ func (a *app) historyMenu(e event, i int, hit historyHit) {
 				names[i] = ref.name
 			}
 			a.choices("Compare branch", names, func(i int) {
-				if a.history == h {
+				if a.commits() == h {
 					a.showRevisionMenu(e, a.compareActions(h, historyTarget{id: c.id, branch: names[i]})...)
 				}
 			})

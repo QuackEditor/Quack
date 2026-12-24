@@ -88,7 +88,9 @@ type app struct {
 	avatars                    avatarStore
 	authorHint                 string
 	gitView                    *gitView
-	history                    *gitHistory
+	history                    *gitHistory // owns the sidebar, or the part above the panel
+	graph                      *gitHistory // in the panel below the file tree
+	graphMoved                 bool        // into the panel since the last single click
 	revision                   *revisionPreview
 	checkout                   *checkoutRequest
 	review                     *gitReview
@@ -471,6 +473,9 @@ func (a *app) checkDisk() {
 	a.git.requested = true
 	if a.history != nil {
 		a.history.refresh = true
+	}
+	if a.graph != nil {
+		a.graph.refresh = true
 	}
 	stat := a.stat
 	if a.remote != nil && len(a.Tabs) > 1 {
@@ -1106,7 +1111,7 @@ func (a *app) wait() int {
 			return 12
 		}
 	}
-	if a.avatars.pending > 0 || a.syncUI.busy != nil || a.blame.pending != nil || !a.blame.due.IsZero() || a.revision.busy() || a.history.busy() || a.gitJob != nil || a.review != nil && a.review.loading != nil || a.git.result != nil || a.changes.result != nil || !a.changes.due.IsZero() || !a.minimap.due.IsZero() {
+	if a.avatars.pending > 0 || a.syncUI.busy != nil || a.blame.pending != nil || !a.blame.due.IsZero() || a.revision.busy() || a.history.busy() || a.graph.busy() || a.gitJob != nil || a.review != nil && a.review.loading != nil || a.git.result != nil || a.changes.result != nil || !a.changes.due.IsZero() || !a.minimap.due.IsZero() {
 		return 32
 	}
 	if !a.checkpoint.IsZero() || a.notice != "" || a.downloading() || a.refreshing != nil {

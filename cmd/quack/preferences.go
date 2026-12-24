@@ -27,6 +27,7 @@ type preferences struct {
 	FontLigatures, IndentGuides, SmoothCaretBlink bool
 	Minimap                                       bool
 	GitGutter                                     bool   `json:",omitempty"`
+	GraphPanel                                    bool   `json:",omitempty"`
 	DiffLayout                                    string `json:",omitempty"` // empty follows the window
 	MinimapWidth                                  int
 	ScrollSpeed, SmoothFactor, AdaptivePower      float64
@@ -218,6 +219,9 @@ func (a *app) applyPreferences(p preferences, reset bool) {
 		clear(a.avatarTiles)
 	}
 	a.prefs = p
+	if !p.GraphPanel {
+		a.closeGraph()
+	}
 	if old.WordWrap != p.WordWrap && a.session != nil {
 		a.changedWrap()
 	}

@@ -22,7 +22,7 @@ func (a *app) startArrow(s scrollList, mode string, up bool, now time.Time) {
 	hit := box{a.w - scrollW, s.top(), scrollW, s.arrowHeight()}
 	step := position(1)
 	switch mode {
-	case "sideScroll", "stagedScroll":
+	case "sideScroll", "stagedScroll", "graphScroll":
 		hit.x, hit.w = a.Width-scrollW, scrollW-splitGrab
 	case "settings":
 		step = settingsScrollStep // Settings uses pixel offsets.

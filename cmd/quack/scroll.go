@@ -210,14 +210,10 @@ func (a *app) sidebarPanes() (sidebarPane, sidebarPane) {
 			s.height -= max(32, entryH)
 		}
 	} else if v := a.inspection(); v != nil {
+		s.height -= a.graphPanelHeight()
 		s = a.inspectorList(v, s)
 	} else if h := a.history; h != nil {
-		s.pos, s.count = &h.row, len(h.rows)
-		s.stride, s.inset = max(22, a.fieldLine()+1), gitHeaderHeight
-		s.height -= s.inset
-		if a.historyLanes(s) {
-			s.height -= historyTrackHeight
-		}
+		s = a.commitRows(h, s)
 	} else if v := a.gitView; v != nil {
 		height := max(0, s.height-a.commitLayout().height)
 		s.inset = min(gitHeaderHeight, height/2)
@@ -238,10 +234,23 @@ func (a *app) sidebarPanes() (sidebarPane, sidebarPane) {
 		staged.header = s.top() + s.height
 		staged.height = min(stagedRows, room-s.height)
 		return sidebarPane{s, 1}, sidebarPane{staged, v.split + 1}
-	} else if a.naming != nil && a.dialog != "rename" {
-		s.count++ // temporary row for the new name
+	} else {
+		s.height -= a.graphPanelHeight()
+		if a.naming != nil && a.dialog != "rename" {
+			s.count++ // temporary row for the new name
+		}
 	}
 	return sidebarPane{scrollList: s}, sidebarPane{}
+}
+
+func (a *app) commitRows(h *gitHistory, s scrollList) scrollList {
+	s.pos, s.count = &h.row, len(h.rows)
+	s.stride, s.inset = max(22, a.fieldLine()+1), gitHeaderHeight
+	s.height -= s.inset
+	if a.historyLanes(s) {
+		s.height -= historyTrackHeight
+	}
+	return s
 }
 
 func (a *app) sidebarList() scrollList {
@@ -250,6 +259,9 @@ func (a *app) sidebarList() scrollList {
 }
 
 func (a *app) sidebarAt(y int) sidebarPane {
+	if g := a.graphPane(); g.pos != nil && y >= g.header {
+		return g
+	}
 	p, staged := a.sidebarPanes()
 	if staged.pos != nil && y >= staged.header {
 		return staged
@@ -258,6 +270,9 @@ func (a *app) sidebarAt(y int) sidebarPane {
 }
 
 func (p sidebarPane) scrollMode() string {
+	if p.first == graphRows {
+		return "graphScroll"
+	}
 	if p.first > 1 {
 		return "stagedScroll"
 	}
@@ -461,6 +476,8 @@ func (a *app) scrollTarget(mode string) scrollList {
 		}
 	case "sideScroll":
 		return a.sidebarList()
+	case "graphScroll":
+		return a.graphPane().scrollList
 	case "stagedScroll":
 		_, staged := a.sidebarPanes()
 		return staged.scrollList
@@ -859,7 +876,8 @@ func (a *app) scrollAt(e event, now time.Time) {
 		s = a.editorList()
 	}
 	horizontal, delta := false, -e.dy
-	graph := a.history != nil && s.pos == &a.history.row && a.historyScroll().limit() > 0
+	commits := a.commits()
+	graph := commits != nil && s.pos == &commits.row && a.historyScroll().limit() > 0
 	if graph || d != nil && !d.binary() || a.compactReview() && s.pos == &a.review.row {
 		horizontal, delta = a.gesture.axis(s.pos, e, now)
 	} else if s.pos == &a.tabRow.offset {

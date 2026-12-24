@@ -195,6 +195,7 @@ func (a *app) sidebar() {
 		a.drawSidebarPane(staged)
 		a.drawCommit()
 	}
+	a.drawGraphPanel()
 	a.drawSearchOptions()
 	start := a.searchRow().y
 	a.fill(a.Width-1, start, 1, a.h-start, a.border)

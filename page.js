@@ -22,16 +22,22 @@ requestAnimationFrame(async function loadPond() {
 })
 
 const themes = [...document.querySelectorAll('#themes button')]
+function setTheme(theme) {
+  $('#themes [aria-pressed=true]').setAttribute('aria-pressed', 'false')
+  theme.setAttribute('aria-pressed', 'true')
+  document.documentElement.dataset.theme = theme.dataset.theme
+  $('meta[name=theme-color]').content = getComputedStyle(logo).getPropertyValue('--water').trim()
+  pond?.repaint()
+}
 for (const theme of themes) {
   theme.addEventListener('click', () => {
-    $('#themes [aria-pressed=true]').setAttribute('aria-pressed', 'false')
-    theme.setAttribute('aria-pressed', 'true')
-    document.documentElement.dataset.theme = theme.dataset.theme
-    $('meta[name=theme-color]').content = getComputedStyle(logo).getPropertyValue('--water').trim()
-    pond?.repaint()
+    setTheme(theme)
+    try { localStorage.setItem('quack-theme', theme.dataset.theme) } catch {}
     $('#themes').hidePopover()
   })
 }
+// The page's head already applied the saved theme. An unknown one falls back to the first.
+setTheme(themes.find(theme => theme.dataset.theme === document.documentElement.dataset.theme) || themes[0])
 
 document.addEventListener('keydown', e => {
   if (e.key.toLowerCase() !== 't' || e.repeat || e.isComposing || e.defaultPrevented ||

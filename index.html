@@ -8,8 +8,12 @@
     <title>Quack - A tiny, lightning-fast code editor</title>
     <link rel="icon" href="assets/icons/quack/web/favicon.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" href="assets/icons/quack/web/apple-touch-icon.png">
-    <link rel="stylesheet" href="style.css?v=0.16.0-support">
-    <script type="module" src="page.js?v=0.16.0-support"></script>
+    <script>
+      // Apply the saved theme before the first paint. Storage can be blocked.
+      try { document.documentElement.dataset.theme = localStorage.getItem('quack-theme') || 'quack' } catch {}
+    </script>
+    <link rel="stylesheet" href="style.css?v=0.16.0-theme">
+    <script type="module" src="page.js?v=0.16.0-theme"></script>
   </head>
   <body>
     <main>

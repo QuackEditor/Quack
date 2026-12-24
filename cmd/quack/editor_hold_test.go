@@ -208,3 +208,75 @@ func TestEditorHoldStatus(t *testing.T) {
 		t.Fatalf("status bar was redrawn: %d quads, want %d", bar(a.list), want)
 	}
 }
+
+// The window sleeps between events. Every way of opening a file has to
+// finish its overview without waiting for one, such as the mouse release.
+func TestMinimapWithoutInput(t *testing.T) {
+	root, run := syncFixture(t)
+	must(t, os.WriteFile(filepath.Join(root, "a"), []byte("staged\n"), 0644))
+	run("add", "a")
+	must(t, os.WriteFile(filepath.Join(root, "a"), []byte("changed\n"), 0644))
+	for _, wrap := range []bool{false, true} {
+		for _, width := range []int{900, 1000, 1100, 1300, 1500, 2000} {
+			a := historyApp(t, root)
+			a.w, a.h, a.Width = width, 600, 260
+			prepareStatusPainter(a)
+			a.code.glyphs, a.caption.glyphs = a.small.glyphs, a.small.glyphs
+			a.small.glyphs['→'] = a.small.glyphs['-']
+			for i := range a.icons {
+				a.icons[i] = box{x: i, w: 20, h: 20}
+			}
+			a.prefs.Minimap, a.prefs.MinimapWidth, a.prefs.WordWrap = true, 100, wrap
+			a.prefs.EnableLSP, a.prefs.GitAvatars = false, avatarOff
+			t.Cleanup(func() { a.closeReview(); a.minimap.stop() })
+			// Like runProject, but input never arrives.
+			settle := func(name string) {
+				t.Helper()
+				a.paint = true
+				for end := time.Now().Add(5 * time.Second); ; {
+					now := time.Now()
+					a.pollHistory()
+					a.pollReview()
+					a.pollDiff(now)
+					a.pollGitProgress(now)
+					a.pollMinimap(now)
+					if a.paint {
+						held := a.heldEditor()
+						a.bindEditor()
+						a.list = a.list[:0]
+						a.drawEditor(held)
+						a.list, a.paint = a.list[:0], false
+					}
+					// Only what is still loading wakes the window soon.
+					if a.minimap.result == nil && a.minimap.due.IsZero() && a.nextGitProgress.IsZero() && !a.history.busy() && !a.revision.busy() && (a.review == nil || a.review.loading == nil) && a.changes.result == nil && a.changes.due.IsZero() {
+						break
+					}
+					if time.Now().After(end) {
+						t.Fatal("timeout", name)
+					}
+					time.Sleep(time.Millisecond)
+				}
+				if a.mapPending() {
+					t.Errorf("wrap %v, width %d, %s: asleep without an overview", wrap, width, name)
+				}
+			}
+			a.open("a")
+			settle("file")
+			a.toggleGitView()
+			a.open("a")
+			settle("working")
+			a.openReview(entry{name: "a", staged: true})
+			settle("staged")
+			a.closeReview()
+			a.toggleHistory()
+			settle("history")
+			a.chooseHistory(0, -1, false)
+			settle("commit")
+			if v := a.inspection(); v == nil || a.revision == nil {
+				t.Fatal("no commit comparison")
+			}
+			a.inspectFile(a.inspection(), 0)
+			settle("commit file")
+		}
+	}
+}

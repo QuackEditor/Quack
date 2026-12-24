@@ -341,6 +341,13 @@ code { font: 500 15px ui-monospace, monospace; color: var(--text) }
 .command [role=status] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
 #support { width: min(548px, 94vw); text-align: center }
 #support h2 { padding: 0 36px }
+.goal { margin: 14px 0 20px; padding: 16px; border-radius: 16px; background: var(--wash) }
+.goal h3 { margin: 0; text-wrap: balance }
+.goal p { margin: 4px 0 10px; font-size: 15px; text-wrap: balance }
+.goal svg { display: block; width: 100%; height: auto; stroke: var(--line); stroke-width: 14; stroke-linecap: round }
+.goal path + path { stroke: var(--spark) }
+.raised { display: flex; justify-content: space-between; margin-top: 4px; font-size: 15px; color: var(--muted) }
+.raised strong { color: var(--text); font-weight: 900 }
 .coins { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin: 20px 0 }
 .coins a { display: grid; gap: 8px; color: var(--text); font-weight: 800; text-decoration: none; border-radius: 12px }
 .coins a:hover { color: var(--blue) }
@@ -387,8 +394,8 @@ code { font: 500 15px ui-monospace, monospace; color: var(--text) }
   .features svg { width: 19px; height: 19px }
   .actions button { font-size: 16px; height: 50px }
   #support h2 { font-size: 24px }
-  /* Fit all three rows on a phone's screen. */
-  .coins { grid-template-columns: min(240px, 100%, 26svh); justify-content: center; gap: 14px; margin: 14px 0 }
+  /* Keep the codes side by side so the goal and every option fit on a phone's screen. */
+  .coins { gap: 14px; margin: 14px 0 }
 }
 @media (max-width: 375px) {
   .features { column-gap: 6px }

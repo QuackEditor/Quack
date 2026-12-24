@@ -292,17 +292,7 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 					// SDL consumes presses on native title bar and resize regions.
 					a.blurSearch()
 				case focusGained:
-					a.syncUI.next = time.Time{}
-					a.blink.restart()
-					if !a.focused && a.checkout == nil && a.syncUI.peer == nil && !a.syncUI.writing {
-						if a.remote != nil {
-							a.refreshRemote()
-						} else {
-							a.checkDisk()
-							a.rebuild()
-						}
-					}
-					a.focused = true
+					a.gainFocus()
 				case focusLost:
 					a.keys.cancelPending()
 					a.focused = false
@@ -331,13 +321,11 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 			case evKey, evKeyUp:
 				a.setSymbolModifier(ev)
 				if ev.kind == evKey {
-					a.blink.restart()
-					a.paint = true
+					a.keyboardInput()
 					a.key(ev)
 				}
 			case evText:
-				a.blink.restart()
-				a.paint = true
+				a.keyboardInput()
 				a.typed(ev.key)
 			case evMouse, evDown, evUp, evWheel:
 				if ev.kind != evMouse {
@@ -359,6 +347,30 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 			}
 		}
 	}
+}
+
+func (a *app) gainFocus() {
+	a.syncUI.next = time.Time{}
+	a.blink.restart()
+	if !a.focused && a.checkout == nil && a.syncUI.peer == nil && !a.syncUI.writing {
+		if a.remote != nil {
+			a.refreshRemote()
+		} else {
+			a.checkDisk()
+			a.rebuild()
+		}
+	}
+	a.focused = true
+}
+
+// SDL ignores some X11 focus changes but still delivers the keys. Getting
+// one means the window has focus, or the caret would stay hidden.
+func (a *app) keyboardInput() {
+	if !a.focused {
+		a.gainFocus()
+	}
+	a.blink.restart()
+	a.paint = true
 }
 
 type projectResult struct {

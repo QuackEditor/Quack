@@ -206,3 +206,17 @@ func TestCaretAnimationPaused(t *testing.T) {
 		t.Fatal("animated while unfocused")
 	}
 }
+
+func TestKeyboardInputRestoresCaret(t *testing.T) {
+	a := scrollApp()
+	a.root = t.TempDir()
+	a.focus, a.focused = "code", false
+	a.blink.fade = 1
+	a.keyboardInput()
+	if !a.caretFocused() || !a.paint {
+		t.Fatal("caret stayed hidden after a missed focus event")
+	}
+	if a.blink.advance(time.Unix(100, 0), false); a.blink.fade != 0 {
+		t.Fatal("caret did not restart visible")
+	}
+}

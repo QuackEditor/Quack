@@ -285,6 +285,36 @@ func TestSSHSaveWithoutAttributes(t *testing.T) {
 	}
 }
 
+// After a full disk, the helper must not read the rest of the upload as requests.
+func TestSSHSaveFullDisk(t *testing.T) {
+	root, raw := sshFixture(t)
+	// Some filesystems, such as ZFS, ask for a buffer of this size.
+	patchHelper(t, "import os, resource\nfdopen = os.fdopen\nos.fdopen = lambda fd, mode: fdopen(fd, mode, 1 << 17)\nresource.setrlimit(resource.RLIMIT_FSIZE, (1000000, 1000000))\n")
+	path := filepath.Join(root, "file")
+	// The write fails in the fifth chunk of 256 KiB. The request follows it
+	// closely, since a helper that reads on would block on its many replies.
+	text := strings.Repeat(strings.Repeat("x", 99)+"\n", 13110) + `{"Op":"newFolder","Root":".","Name":"made"}` + "\n"
+	must(t, os.WriteFile(path, []byte(text), 0600))
+	s := sshOpen(t, raw)
+	d, err := s.remote.load("file", false)
+	must(t, err)
+	defer d.close()
+	d.typeText("1", false)
+	if d.save() == nil {
+		t.Fatal("saved without space")
+	}
+	if s.remote.saves.conn != nil {
+		t.Fatal("helper still reads the upload")
+	}
+	got, err := os.ReadFile(path)
+	must(t, err)
+	files, err := os.ReadDir(root)
+	must(t, err)
+	if string(got) != text || len(files) != 1 {
+		t.Fatal("changed the project", len(got), files)
+	}
+}
+
 func TestSSHWindowDuringSave(t *testing.T) {
 	root, raw := sshFixture(t)
 	gate := filepath.Join(t.TempDir(), "finish")

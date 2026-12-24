@@ -15,7 +15,7 @@ type editorHold struct {
 }
 
 // The overview can only start once the content is there, so it gets a bit more.
-const mapHoldDelay = 50 * time.Millisecond
+const mapHoldDelay = 100 * time.Millisecond
 
 // A zero time stops waiting for both.
 func (h *editorHold) wait(at time.Time) {

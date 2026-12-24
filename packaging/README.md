@@ -37,11 +37,6 @@ Arch users can then install it with an AUR helper, such as `yay -S quack-editor-
 
 ## Scoop
 
-Create a public `QuackEditor/scoop-bucket` repository from the [bucket template](https://github.com/ScoopInstaller/BucketTemplate) and copy `scoop/quack.json` into its `bucket` folder. The template's Excavator workflow can then follow new releases by itself.
-
-```powershell
-scoop bucket add quack https://github.com/QuackEditor/scoop-bucket
-scoop install quack/quack
-```
+[QuackEditor/scoop-bucket](https://github.com/QuackEditor/scoop-bucket) serves `scoop/quack.json`. Its Excavator workflow looks for new releases every four hours and updates the version and checksums there. If you change anything else in the manifest, copy it to the bucket's `bucket/quack.json` and push. The bucket's Install workflow then installs it on x64 and ARM64 Windows.
 
 To test the recipe on Windows before publishing it, run `scoop install .\packaging\scoop\quack.json` from this repository.

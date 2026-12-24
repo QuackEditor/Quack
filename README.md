@@ -42,6 +42,13 @@ orz install quack
 mise use -g github:QuackEditor/Quack
 ```
 
+[Scoop](https://scoop.sh) on Windows:
+
+```powershell
+scoop bucket add quack https://github.com/QuackEditor/scoop-bucket
+scoop install quack/quack
+```
+
 On Ubuntu 24.04, Debian 13 or newer, download the `.deb` for [Intel / AMD](https://github.com/QuackEditor/Quack/releases/latest/download/quack-linux-amd64.deb) or [ARM64](https://github.com/QuackEditor/Quack/releases/latest/download/quack-linux-arm64.deb):
 
 ```sh

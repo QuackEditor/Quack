@@ -31,6 +31,15 @@ Open a new terminal tab and run `quack -version`, then `quack .` in your project
 
 **Download** · [Intel / AMD](https://github.com/QuackEditor/Quack/releases/latest/download/quack-windows-amd64.zip) · [ARM64](https://github.com/QuackEditor/Quack/releases/latest/download/quack-windows-arm64.zip)
 
+With [Scoop](https://scoop.sh), run these commands. They add the `quack` command and a Start menu shortcut. To upgrade, run `scoop update quack`.
+
+```powershell
+scoop bucket add quack https://github.com/QuackEditor/scoop-bucket
+scoop install quack/quack
+```
+
+To use the ZIP instead:
+
 1. Choose **Extract All**. Move the extracted `quack` folder somewhere permanent, such as `%LOCALAPPDATA%\Quack`. Keep `quack.exe`, `quack-lsp.exe`, `rg.exe` and the DLLs together.
 2. Search Start for **Edit environment variables for your account**. Under **User variables**, select **Path → Edit → New** and paste the full path of the folder containing `quack.exe`. Confirm with **OK**.
 3. Open a new PowerShell or Command Prompt window. Run `where.exe quack` to check the path, then `quack .` from any project.

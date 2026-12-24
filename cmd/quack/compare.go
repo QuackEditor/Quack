@@ -25,7 +25,7 @@ type comparison struct {
 func (a *app) compareTab() {
 	var names []string
 	for _, t := range a.Tabs {
-		if t != a.current() {
+		if t != a.current() && t.diff == nil {
 			names = append(names, t.Name)
 		}
 	}

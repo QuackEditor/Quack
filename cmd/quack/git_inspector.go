@@ -28,6 +28,7 @@ type commitDetails struct {
 type commitInspector struct {
 	commitDetails
 	selected           int
+	keep               bool // keep the comparison in a tab once it loads
 	row                position
 	note               string
 	labelAt            time.Time
@@ -173,6 +174,7 @@ func (a *app) leaveInspection() {
 		if h.returnChanges {
 			a.toggleGitView()
 		}
+		a.restoreKept()
 		a.focus = "code"
 		if h.fromPanel && a.graphPanelOpen() {
 			a.focus = "graph"
@@ -188,6 +190,7 @@ func (a *app) leaveInspection() {
 	if h.file != "" && h.selected >= 0 && h.selected < len(h.rows) {
 		a.chooseHistory(h.selected, -1, false)
 	}
+	a.restoreKept()
 }
 
 func (a *app) pollInspection(v *commitInspector) {
@@ -246,6 +249,9 @@ func (a *app) pollInspection(v *commitInspector) {
 		a.revision = p
 		a.bindEditor()
 		v.note = ""
+		if v.keep {
+			a.keepDiff()
+		}
 	default:
 	}
 }
@@ -260,9 +266,19 @@ func (a *app) inspectFile(v *commitInspector, i int) {
 	if v.selected >= 0 {
 		v.line = 0
 	}
+	v.keep = false
 	a.closeRevision()
 	a.stopScroll()
 	a.paint = true
+	if _, commit := v.diffLabel(); commit != "" && v.line == 0 {
+		if n := a.keptTab(v, v.paths[i]); n >= 0 {
+			v.selected, v.preview, v.cancelFile, v.note = i, nil, nil, ""
+			a.selectKept(n)
+			a.showKept(a.Tabs[n])
+			a.revealRow(a.sidebarList(), v.fileRow(i), 0)
+			return
+		}
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	ch := make(chan reviewData, 1)
 	v.selected, v.preview, v.cancelFile, v.note = i, ch, cancel, "Loading diff…"
@@ -667,6 +683,9 @@ func (a *app) inspectorPress(e event, s scrollList, v *commitInspector) {
 		a.focus = "tree"
 		if i != v.selected {
 			a.inspectFile(v, i)
+		}
+		if e.clicks == 2 {
+			a.keepDiff()
 		}
 	}
 }

@@ -121,6 +121,9 @@ func (a *app) setDiffView(view diffView) {
 // A file shown from a commit or the index isn't one of the open tabs. Give
 // it a tab of its own while it fills the editor.
 func (a *app) guestFile() string {
+	if a.showingKept() {
+		return ""
+	}
 	if v := a.inspection(); v != nil {
 		if v.selected >= 0 && v.selected < len(v.paths) {
 			return v.paths[v.selected]
@@ -184,7 +187,7 @@ func (a *app) layoutClosingGuest(space int) int {
 	return x + w
 }
 
-// Draw this before the open tabs, which overlap its left edge.
+// Draw this after the open tabs, except the selected one.
 func (a *app) drawClosingGuest() {
 	g := &a.tabRow.guest
 	if g.start.IsZero() {
@@ -210,6 +213,14 @@ func (a *app) drawClosingGuest() {
 	a.clip = clip
 }
 
+// The file whose comparison fills the editor, in either kind of tab.
+func (a *app) comparedFile() string {
+	if a.showingKept() {
+		return a.current().path()
+	}
+	return a.guestFile()
+}
+
 func (a *app) guestClose() box { return tabArea{box: a.guest}.closeBox() }
 
 func (a *app) drawGuest() {
@@ -230,8 +241,13 @@ func (a *app) drawGuest() {
 func (a *app) guestPress(e event) {
 	if e.button == 2 || e.button == 1 && a.guestClose().has(e.x, e.y) {
 		a.exitHistory()
-	} else if e.button == 1 && a.revision != nil {
-		a.focus = "code"
+	} else if e.button == 1 {
+		if a.revision != nil {
+			a.focus = "code"
+		}
+		if e.clicks == 2 {
+			a.keepDiff()
+		}
 	}
 }
 

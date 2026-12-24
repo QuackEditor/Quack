@@ -384,6 +384,10 @@ func (a *app) runCommand(c command) {
 		return
 	}
 	if t := a.current(); t != nil && t.Untitled && (c.id == revealFile || c.id == openFolder || c.id == copyPath) {
+		if t.diff != nil {
+			a.message("This tab is a comparison, not a file")
+			return
+		}
 		a.message("Save this tab to a file first")
 		return
 	}

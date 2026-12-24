@@ -250,7 +250,7 @@ func (a *app) drawStatusFile(x, right int, name string) {
 		a.icon(iconCheck, x+statusFileIcon+7, mid, a.blue)
 		a.note(x+statusFileLabel, mid+4, "Copied", a.blue)
 	} else {
-		a.fileIcon(x+statusFileIcon, mid, a.guestFile())
+		a.fileIcon(x+statusFileIcon, mid, a.comparedFile())
 		a.note(x+statusFileLabel, mid+4, name, a.fg)
 	}
 	if changes > 0 {
@@ -279,7 +279,7 @@ func (a *app) drawStatus() {
 	}
 	// Keep the language and keyboard together. Server transitions only
 	// change the label's color, never the positions of adjacent controls.
-	if d != nil && !d.binary() && a.inspection() == nil && a.review == nil {
+	if d != nil && !d.binary() && a.comparedFile() == "" {
 		_, language := d.languageFor(a.activeName())
 		w := a.width(&a.small, language) + 20
 		right -= w
@@ -294,13 +294,13 @@ func (a *app) drawStatus() {
 		s.wrap = box{right, top, 32, statusHeight}
 		a.drawWrapButton(s.wrap, name)
 	}
-	if d == nil || a.review != nil || a.inspection() != nil {
+	if d == nil || a.review != nil || a.inspection() != nil || a.showingKept() {
 		*s = statusBar{pressed: s.pressed, keyboard: s.keyboard, wrap: s.wrap, copied: s.copied}
 		x := a.drawBranch(mid, right-190)
 		if a.review != nil {
 			a.drawStatusFile(x, right-10, a.review.item.name)
-		} else if v := a.inspection(); v != nil && v.selected >= 0 {
-			a.drawStatusFile(x, right-10, v.paths[v.selected])
+		} else if name := a.comparedFile(); name != "" {
+			a.drawStatusFile(x, right-10, name)
 		} else if a.git.dirty {
 			a.note(x+10, mid+4, "Changes in project", a.gitChanged)
 		} else {
@@ -723,7 +723,7 @@ func (a *app) statusMouse(e event, wasY int) bool {
 		case statusCursor:
 			a.prompt("goto")
 		case statusPath:
-			name := a.guestFile()
+			name := a.comparedFile()
 			if name == "" {
 				name = a.activeName()
 			}

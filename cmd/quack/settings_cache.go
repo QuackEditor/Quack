@@ -18,6 +18,10 @@ func (a *app) clearCaches() {
 	a.indexGoTypes(false)
 	for _, tab := range a.Tabs {
 		tab.doc.clearCaches()
+		if p := tab.diff; p != nil {
+			p.old.clearCaches()
+			p.draft.clearCaches()
+		}
 	}
 	if p := a.revision; p != nil {
 		p.old.clearCaches()

@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -265,6 +266,7 @@ type tab struct {
 	download         *download
 	fetched          *sshDownload // finished, ready for load
 	logged           *tree
+	diff             *keptDiff // a comparison instead of a file
 }
 
 const missingFileTitle = "File moved or deleted"
@@ -338,6 +340,9 @@ func (t *tab) load(root string) error {
 func (t *tab) loadFrom(root string, remote *sshProject) error {
 	if t.doc != nil {
 		return nil
+	}
+	if t.diff != nil {
+		return errors.New("This tab is a comparison")
 	}
 	if !filepath.IsLocal(t.Name) {
 		return errors.New("invalid session path")
@@ -538,10 +543,26 @@ func (s *session) startCheckpoint() {
 	}
 	// Keep the first field cheap to read even for large drafts. The path
 	// stays discoverable after the project drops out of recent.json.
+	// Kept comparisons only last until the project closes.
+	tabs, active := s.Tabs, s.Active
+	if kept := func(t *tab) bool { return t.diff != nil }; slices.ContainsFunc(tabs, kept) {
+		active = 0
+		tabs = make([]*tab, 0, len(s.Tabs))
+		for i, t := range s.Tabs {
+			if !kept(t) {
+				if i <= s.Active {
+					active = len(tabs)
+				}
+				tabs = append(tabs, t)
+			}
+		}
+	}
 	data, e := json.Marshal(struct {
 		DraftRoot string
 		*session
-	}{draftRoot, s})
+		Tabs   []*tab
+		Active int
+	}{draftRoot, s, tabs, active})
 	done := make(chan error, 1)
 	s.writing = done
 	if e != nil {

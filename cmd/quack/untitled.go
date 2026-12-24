@@ -56,7 +56,7 @@ func (a *app) newUntitled() {
 
 // A file created later can take an unnamed tab's label. The file keeps it.
 func (a *app) yieldName(t *tab) bool {
-	if !t.Untitled {
+	if !t.Untitled || t.diff != nil {
 		return false
 	}
 	if _, err := a.stat(t.Name); err != nil {
@@ -104,6 +104,10 @@ type saveAsRequest struct {
 func (r *saveAsRequest) failed(text string) bool { return r.problem != "" && r.text == text }
 
 func (a *app) promptSaveAs(closeAfter bool) {
+	if t := a.current(); t != nil && t.diff != nil {
+		a.message("Read-only revision")
+		return
+	}
 	if a.moving != nil {
 		a.message(waitForRename)
 		return

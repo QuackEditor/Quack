@@ -415,7 +415,7 @@ func (a *app) revisionPress(e event) bool {
 	if e.y < a.barHeight()+revisionBar {
 		if e.button == 1 {
 			if a.revisionClose().has(e.x, e.y) {
-				a.exitHistory()
+				a.closePreview()
 			}
 			if view, ok := a.diffViewAt(e.x, e.y); ok {
 				a.setDiffView(view)

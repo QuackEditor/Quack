@@ -83,6 +83,10 @@ func (a *app) remember(from location) {
 
 func (a *app) switchTab(i int) {
 	if i >= 0 && i < len(a.Tabs) {
+		if i == a.Active && a.showingKept() {
+			a.focus = "code" // the commit beside it stays open
+			return
+		}
 		defer a.remember(a.location())
 		a.activate(i)
 	}
@@ -90,6 +94,9 @@ func (a *app) switchTab(i int) {
 
 func (a *app) restoreLocation(p location, permanent bool) bool {
 	a.openMode(p.name, !permanent)
+	if a.showingKept() {
+		return a.activeName() == p.name
+	}
 	d := a.doc()
 	if d == nil || a.activeName() != p.name {
 		return false

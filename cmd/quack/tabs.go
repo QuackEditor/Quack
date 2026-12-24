@@ -3,7 +3,6 @@ package main
 import (
 	"image"
 	"math"
-	"path/filepath"
 	"time"
 )
 
@@ -45,7 +44,7 @@ type tabTitle struct {
 
 func (a *app) measureTab(title *tabTitle, t *tab, space int) {
 	path := t.Name
-	name := filepath.Base(path)
+	name := t.title()
 	if title.path != path {
 		*title = tabTitle{owner: t, path: path, width: a.width(&a.files, name)}
 	}
@@ -257,7 +256,7 @@ func (a *app) drawTab(b tabArea, hover bool) {
 		defer func() { a.shiftX = scroll }()
 	}
 	// A file from a commit has its own tab while it fills the editor.
-	selected := b.idx == a.Active && a.inspection() == nil && a.review == nil
+	selected := b.idx == a.Active && (a.inspection() == nil && a.review == nil || a.showingKept())
 	if b.idx < 0 {
 		selected, hover = title.selected, title.hover
 	} else {
@@ -276,7 +275,7 @@ func (a *app) drawTab(b tabArea, hover bool) {
 		if close.w == 0 {
 			a.clip.w = min(clip.w, b.x+b.w-16-clip.x)
 		}
-		a.fileIcon(b.x+19, tabMid, t.Name)
+		a.fileIcon(b.x+19, tabMid, t.path())
 		a.clip = clip
 	}
 	if close.w == 0 {

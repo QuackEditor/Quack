@@ -172,11 +172,11 @@ func (a *app) syncVisible() bool {
 	return a.remote == nil && a.git.branch != "" && (a.gitView != nil || a.history != nil && a.history.file == "" || a.graphPanelOpen()) && a.sidebarResults() == nil
 }
 
-// Group remote actions when neither direction has a
-// configured target. Keep sync progress and recovery controls visible.
+// Group remote actions when there is no remote to sync with. A branch that
+// was never pushed still gets the controls. Keep sync progress and recovery controls visible.
 func (a *app) compactGitActions() bool {
 	s := a.syncUI.snap
-	return s.Push.Remote == "" && s.Pull.Remote == "" &&
+	return len(s.Remotes) == 0 && s.Push.Remote == "" && s.Pull.Remote == "" &&
 		!a.syncUI.recovery && !a.git.conflicts && s.Operation == ""
 }
 

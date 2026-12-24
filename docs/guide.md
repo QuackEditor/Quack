@@ -583,7 +583,7 @@ New or modified draft lines show **Uncommitted**. Click a committed annotation t
 
 ## Sync branches and remotes
 
-Open a local Git project and click the branch name for the **branch panel**. Click the gear at the top left to show or hide the sync controls. The time of the last fetch appears beside the commit count, after a download icon, when there is room. Progress appears there too, and the gear becomes a **Cancel** button while an operation can still stop. The controls also appear when a merge, a rebase or saved local work needs your attention. **Git Changes** then shows a button to resolve or resume it. On narrow sidebars, open **More** for Pull and Push. A branch without a remote shows **Local only**, and its gear opens a menu with every remote action. Projects opened as SSH folders use a separate file service. For Git sync, open a local clone, which can use an SSH or HTTPS remote.
+Open a local Git project and click the branch name for the **branch panel**. Click the gear at the top left to show or hide the sync controls. The time of the last fetch appears beside the commit count, after a download icon, when there is room. Progress appears there too, and the gear becomes a **Cancel** button while an operation can still stop. The controls also appear when a merge, a rebase or saved local work needs your attention. **Git Changes** then shows a button to resolve or resume it. On narrow sidebars, open **More** for Pull and Push. A branch that was never pushed shows **Local only**. In a project without any remote, the gear opens a menu instead. Projects opened as SSH folders use a separate file service. For Git sync, open a local clone, which can use an SSH or HTTPS remote.
 
 | Control | What it does |
 | --- | --- |

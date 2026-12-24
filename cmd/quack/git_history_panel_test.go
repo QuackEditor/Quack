@@ -403,6 +403,14 @@ func TestBranchPanelControls(t *testing.T) {
 	}
 	press(a, "Escape", 0)
 
+	// A branch that was never pushed has the controls without the counts.
+	a.syncUI.snap.Remotes = []string{"origin"}
+	gear()
+	if a.picker != nil || a.syncHeight() != 29 {
+		t.Fatal("missing controls for an unpublished branch", a.syncHeight())
+	}
+	gear()
+
 	remote := syncTarget{Remote: "origin", Branch: "main"}
 	a.syncUI.snap.Pull, a.syncUI.snap.Push = remote, remote
 	folded, bar := a.graphPane(), a.graphBar()

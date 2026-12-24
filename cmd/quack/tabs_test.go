@@ -380,3 +380,25 @@ func TestPreviewSwapIsImmediate(t *testing.T) {
 		check("c.go", 1)
 	}
 }
+
+func TestPreviewCloseAnimates(t *testing.T) {
+	const space = 500
+	a := tabApp(t, space)
+	r := &a.tabRow
+	a.closeSavedFrom(2, a.current())
+	a.layoutTabs(space)
+	a.animateTabs(r.last.Add(tabResizeTime))
+	a.layoutTabs(space)
+	a.open("c.go")
+	a.layoutTabs(space)
+	a.open("d.go") // swaps the preview
+	a.layoutTabs(space)
+	if !a.current().Preview {
+		t.Fatal("no preview to close")
+	}
+	a.removeTab(a.Active, false)
+	a.layoutTabs(space)
+	if r.transition == nil || r.last.IsZero() {
+		t.Fatal("closing a preview did not animate")
+	}
+}

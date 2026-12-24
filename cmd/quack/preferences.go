@@ -23,6 +23,7 @@ type preferences struct {
 	FontSize, LineHeight                          int
 	InterfaceFont                                 string `json:",omitempty"`
 	InterfaceSize                                 int
+	Scale                                         int `json:",omitempty"` // percent, 0 follows the desktop
 	LineNumbers, HighlightLine                    bool
 	FontLigatures, IndentGuides, SmoothCaretBlink bool
 	Minimap                                       bool
@@ -146,6 +147,9 @@ func loadPreferences() (preferences, error) {
 	if cfg.InterfaceSize != nil {
 		p.InterfaceSize = clamp(*cfg.InterfaceSize, 10, 36)
 	}
+	if p.Scale != 0 {
+		p.Scale = clamp(p.Scale, minScale, maxScale)
+	}
 	p.LineHeight = clamp(p.LineHeight, 120, 200)
 	p.MinimapWidth = clamp(p.MinimapWidth, minMapWidth, maxMapWidth)
 	return p, nil
@@ -220,6 +224,12 @@ func (a *app) applyPreferences(p preferences, reset bool) {
 	a.prefs = p
 	if old.WordWrap != p.WordWrap && a.session != nil {
 		a.changedWrap()
+	}
+	if old.Scale != p.Scale && a.win != nil {
+		before := a.win.layoutScale
+		a.win.setScale(p.Scale)
+		// The pointer didn't move on screen.
+		a.mx, a.my = a.win.layoutScale.logical(before.px(a.mx)), a.win.layoutScale.logical(before.px(a.my))
 	}
 	a.palette = themeFor(p.Theme)
 	a.setFontBase(p.FontSize)

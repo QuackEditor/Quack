@@ -297,6 +297,73 @@ func TestWindowsDPI(t *testing.T) {
 	}
 }
 
+func TestScaleSetting(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	for _, key := range []string{"QUACK_SCALE", "QE_SCALE", "QC_SCALE"} {
+		t.Setenv(key, "")
+	}
+	for _, tt := range []struct {
+		percent, auto int
+		up            bool
+		want          int
+	}{
+		{0, 100, true, 125}, {125, 100, false, 0}, {0, 100, false, 75}, {75, 100, true, 0},
+		{150, 170, true, 0}, {0, 170, true, 175}, {175, 170, false, 0}, {0, 170, false, 150},
+		{75, 100, false, 75}, {400, 100, true, 400}, {375, 400, true, 0}, {110, 200, true, 125},
+	} {
+		if got := stepScale(tt.percent, tt.auto, tt.up); got != tt.want {
+			t.Fatal(tt, got)
+		}
+	}
+	if s, follow := windowScale("windows", 1.5, 200, box{}); s != 2 || follow {
+		t.Fatal("the setting should replace the desktop scale", s, follow)
+	}
+	if s, follow := windowScale("windows", 1.5, 0, box{}); s != 1.5 || !follow {
+		t.Fatal("automatic scale", s, follow)
+	}
+	for _, tt := range []struct {
+		area box
+		want scale
+	}{{box{w: 1280, h: 720}, 2.37}, {box{w: 1920, h: 1040}, 3.46}, {box{w: 3840, h: 2100}, 4}, {box{w: 300, h: 200}, .75}} {
+		if s, _ := windowScale("x11", 1, 400, tt.area); s != tt.want {
+			t.Fatal("does not fit the display", tt.area, s)
+		}
+	}
+
+	a := scrollApp()
+	a.win = &window{layoutScale: 1, pixelScale: 1}
+	a.settings = &settingsPage{}
+	a.mx, a.my = 250, 500
+	a.changeSetting(scaleUp)
+	p, err := loadPreferences()
+	must(t, err)
+	if p != a.prefs || p.Scale != 125 || a.win.layoutScale != 1.25 || a.mx != 200 || a.my != 400 {
+		t.Fatal("not applied", p.Scale, a.win.layoutScale, a.mx, a.my)
+	}
+	a.win.layoutScale, a.prefs.Scale = 2.37, 400 // on a smaller display
+	if next, ok := a.nextScale(false); next != 225 || !ok {
+		t.Fatal("stepped from a scale that isn't in use", next, ok)
+	}
+	a.win.layoutScale, a.prefs.Scale = 4, 400
+	if _, ok := a.nextScale(true); ok {
+		t.Fatal("no step above the maximum")
+	}
+	a.changeSetting(resetDefaults)
+	if a.prefs.Scale != 0 || a.win.layoutScale != 1 {
+		t.Fatal("not reset", a.prefs.Scale, a.win.layoutScale)
+	}
+	path, err := settingsPath()
+	must(t, err)
+	must(t, os.WriteFile(path, []byte(`{"Scale":1000}`), 0600))
+	if p, err = loadPreferences(); err != nil || p.Scale != maxScale {
+		t.Fatal("unusable scale", p.Scale, err)
+	}
+	t.Setenv("QUACK_SCALE", "1.5")
+	if s, _ := windowScale("x11", 1, 200, box{}); s != 1.5 {
+		t.Fatal("the environment should win for one launch", s)
+	}
+}
+
 func TestPlainPageMatchesGeneralIndex(t *testing.T) {
 	for _, line := range []string{"\n", "\r\n", "xyz\r\n", "a\n\nb\nc\n", strings.Repeat("x", pageSize) + "\n"} {
 		b := []byte(strings.Repeat(line, pageSize/len(line)+1))[:pageSize]

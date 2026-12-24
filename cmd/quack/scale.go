@@ -7,13 +7,7 @@ import (
 )
 
 func desktopScale(driver string, contentScale float64) (factor scale, followMonitor bool) {
-	if v := envScale("QUACK_SCALE"); v > 0 {
-		return scale(v), false
-	}
-	if v := envScale("QE_SCALE"); v > 0 {
-		return scale(v), false
-	}
-	if v := envScale("QC_SCALE"); v > 0 {
+	if v := scaleOverride(); v > 0 {
 		return scale(v), false
 	}
 	// DPI-aware Windows reports both window and drawable sizes in pixels.
@@ -35,6 +29,53 @@ func desktopScale(driver string, contentScale float64) (factor scale, followMoni
 	// SDL_GetWindowSizeInPixels. Don't apply the same scale a second time.
 	return 1, false
 }
+
+// The Scale setting replaces the desktop's scale. An override in the
+// environment still wins for that launch.
+func windowScale(driver string, contentScale float64, percent int, area box) (factor scale, followMonitor bool) {
+	if percent > 0 && scaleOverride() == 0 {
+		return (scale(percent) / 100).fit(area), false
+	}
+	return desktopScale(driver, contentScale)
+}
+
+// Keep the smallest window inside the display. A scale saved on a large
+// monitor could otherwise leave no room for the controls that change it.
+func (s scale) fit(area box) scale {
+	if area.w <= 0 || area.h <= 0 {
+		return s
+	}
+	return min(s, max(minScale/100.0, scale(min(area.w*100/540, area.h*100/300))/100))
+}
+
+func scaleOverride() float64 {
+	for _, key := range []string{"QUACK_SCALE", "QE_SCALE", "QC_SCALE"} {
+		if v := envScale(key); v > 0 {
+			return v
+		}
+	}
+	return 0
+}
+
+const minScale, maxScale, scaleStep = 75, 400, 25
+
+// The desktop's own scale is one of the steps. It returns 0, which keeps
+// following the desktop.
+func stepScale(percent, auto int, up bool) int {
+	if percent == 0 {
+		percent = auto
+	}
+	next := (percent - 1) / scaleStep * scaleStep
+	if up {
+		next = (percent/scaleStep + 1) * scaleStep
+	}
+	next = clamp(next, minScale, maxScale)
+	if up && percent < auto && auto <= next || !up && next <= auto && auto < percent {
+		return 0
+	}
+	return next
+}
+
 func envScale(key string) float64 {
 	v, _ := strconv.ParseFloat(os.Getenv(key), 64)
 	if v >= 0.75 && v <= 4 {
@@ -45,6 +86,7 @@ func envScale(key string) float64 {
 
 type scale float64
 
+func (s scale) percent() int      { return int(math.Round(float64(s) * 100)) }
 func (s scale) px(n int) int      { return int(math.Round(float64(n) * float64(s))) }
 func (s scale) logical(n int) int { return int(math.Round(float64(n) / float64(s))) }
 func (s scale) rect(b box) box {

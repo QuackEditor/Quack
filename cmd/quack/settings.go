@@ -18,6 +18,8 @@ const (
 	interfaceFamily
 	interfaceDown
 	interfaceUp
+	scaleDown
+	scaleUp
 	showNumbers
 	showCurrent
 	fontLigatures
@@ -64,6 +66,7 @@ type settingsPage struct {
 	menu           box
 	factorTrack    box
 	dragFactor     float64
+	autoScale      int // percent, read once from the desktop
 	open           bool
 	fontIndex      int
 	fontScroll     position
@@ -178,6 +181,10 @@ func (a *app) changeSetting(id setting) {
 		p.FontSize = clamp(p.FontSize+step, 10, 36)
 	case id == interfaceDown || id == interfaceUp:
 		p.InterfaceSize = clamp(p.InterfaceSize+int(id-interfaceDown)*2-1, 10, 36)
+	case id == scaleDown || id == scaleUp:
+		if next, ok := a.nextScale(id == scaleUp); ok {
+			p.Scale = next
+		}
 	case id == heightDown || id == heightUp:
 		step := 10
 		if id == heightDown {

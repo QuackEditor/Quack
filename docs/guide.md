@@ -676,7 +676,9 @@ Drag a slider or use the minus and plus buttons for 0.01 increments. Speed range
 
 ## Scaling and fonts
 
-Quack uses the desktop's Xft DPI on X11, including GNOME text scaling. It also accounts for the ratio between SDL window units and OpenGL pixels. Glyphs are rasterized at the target resolution. Restart after changing desktop DPI, or set a scale for one launch with `QUACK_SCALE=1.5 ./quack .`.
+Quack uses the desktop's Xft DPI on X11, including GNOME text scaling. It also accounts for the ratio between SDL window units and OpenGL pixels. Glyphs are rasterized at the target resolution. Restart after changing desktop DPI.
+
+**Settings → Scale** makes everything larger or smaller, from 75% to 400%. It applies immediately to this window and to windows you open later, as far as the display has room. **Auto** follows the desktop and is one of the steps: at 100% on macOS and Wayland, which already scale the window themselves, otherwise at the desktop's scale. `QUACK_SCALE=1.5 ./quack .` overrides the setting for one launch and the windows opened from it.
 
 Quack uses system fonts. Settings lists installed fonts from system font folders on macOS and Windows or via `fc-list` on Linux and the BSDs. **Code font** lists only monospace fonts. A saved font takes precedence. On Linux and the BSDs, the default code font tries `QUACK_FONT`, earlier font overrides, JetBrains Mono in your user font directory, Fira Code, DejaVu Sans Mono and finally the Fontconfig monospace match. Set `QUACK_FONT` to a monospace TTF file if your font lives elsewhere. Older Go Mono selections use an installed copy or fall back to **Default**. The default interface font is DejaVu Sans, the system sans-serif match or the code font. Titles use the bold file of the interface font. Quack thickens fonts that have none, including variable fonts.
 

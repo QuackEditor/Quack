@@ -160,6 +160,9 @@ func (a *app) settingsView() {
 	step := box{field.x + field.w + gap, field.y, stepW, 38}
 	size := a.prefs.InterfaceSize
 	a.stepper(step, interfaceDown, "Interface size", strconv.Itoa(size)+" px", size > 10, size < 36)
+	step.x += stepW + gap
+	a.scaleStepper(step)
+	step.x -= stepW + gap
 	y += 76
 	field.y += 76
 	step.y += 76
@@ -348,6 +351,39 @@ func (a *app) stepper(b box, id setting, label, value string, lower, higher bool
 		color = a.muted
 	}
 	a.text(b.x+(b.w-a.width(&a.ui, value))/2, b.y+24, value, color)
+}
+
+// The next step, and whether the window can use it.
+func (a *app) nextScale(up bool) (int, bool) {
+	if a.win == nil || scaleOverride() > 0 {
+		return a.prefs.Scale, false
+	}
+	s, now := a.settings, a.win.layoutScale.percent()
+	if s.autoScale == 0 {
+		s.autoScale = a.win.autoScale()
+	}
+	from := a.prefs.Scale
+	if from > 0 {
+		from = now // smaller than the setting when the display is
+	}
+	next := stepScale(from, s.autoScale, up)
+	if next == 0 {
+		return 0, true
+	}
+	want := scale(next) / 100
+	return next, next != now && (!up || want.fit(a.win.displayArea()) == want)
+}
+
+func (a *app) scaleStepper(b box) {
+	value := "Auto"
+	if v := scaleOverride(); v > 0 {
+		value = strconv.Itoa(scale(v).percent()) + "%"
+	} else if a.prefs.Scale > 0 && a.win != nil {
+		value = strconv.Itoa(a.win.layoutScale.percent()) + "%"
+	}
+	_, lower := a.nextScale(false)
+	_, higher := a.nextScale(true)
+	a.stepper(b, scaleDown, "Scale", value, lower, higher)
 }
 
 func (a *app) toggleRow(b box, id setting, label string, on bool) {

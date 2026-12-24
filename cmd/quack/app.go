@@ -495,10 +495,12 @@ func (a *app) checkDisk() {
 			return
 		}
 	}
-	a.checkTabs(stat, func(*tab) bool { return true })
+	a.checkTabs(stat, func(*tab) bool { return true }, false)
 }
 
-func (a *app) checkTabs(stat func(string) (os.FileInfo, error), include func(*tab) bool) {
+func (a *app) checkTabs(stat func(string) (os.FileInfo, error), include func(*tab) bool, live bool) {
+	// A live refresh does not repeat what the user already knows.
+	known := live && a.current() != nil && a.current().missing
 	for _, t := range a.Tabs {
 		if !include(t) {
 			continue
@@ -517,7 +519,9 @@ func (a *app) checkTabs(stat func(string) (os.FileInfo, error), include func(*ta
 		}
 	}
 	if t := a.current(); t != nil && t.missing {
-		a.message(missingFileTitle)
+		if !known {
+			a.message(missingFileTitle)
+		}
 	} else if a.notice == missingFileTitle || a.notice == errRemoteStopped.Error() && (a.remote == nil || !a.remote.stopped) {
 		a.notice = ""
 	}
@@ -1091,6 +1095,7 @@ func (a *app) tick() {
 		a.advanceWrap()
 	}
 	a.pollMinimap(now)
+	a.pollWatch()
 }
 func (a *app) wait() int {
 	if a.paint || a.macros.replay != nil {

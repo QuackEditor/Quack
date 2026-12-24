@@ -208,6 +208,7 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 		defer a.stopRefresh()
 		defer func() { r.wait = nil }()
 		r.wait = func(done <-chan struct{}, cancel func()) { a.waitRemote(done, cancel, stop, win.next) }
+		r.startWatch()
 	}
 	for {
 		if s.remote != nil {

@@ -51,6 +51,43 @@ func (p *revisionPreview) title() string {
 	return left + " → " + right + " · " + path
 }
 
+// Commit hashes keep the color of their lane in the Git history.
+func (a *app) revisionTitle(x, y int, title string) int {
+	previous := ""
+	for title != "" {
+		n := strings.IndexByte(title, ' ') + 1
+		if n == 0 {
+			n = len(title)
+		}
+		word := strings.TrimSuffix(title[:n], " ")
+		tint := a.fg
+		if (previous == "" || previous == "→" || previous == "Base") && shortHash(word) {
+			tint = a.hashColor(word)
+		}
+		x = a.note(x, y, title[:n], tint)
+		previous, title = word, title[n:]
+	}
+	return x
+}
+
+func shortHash(s string) bool {
+	return len(s) == 7 && strings.Trim(s, "0123456789abcdef") == ""
+}
+
+// Parents sit below the inspected commit. Bound the scan, since this runs
+// on every frame and a repository can have a million commits.
+func (a *app) hashColor(hash string) ink {
+	if h := a.history; h != nil {
+		first := clamp(h.selected, 0, len(h.rows))
+		for _, c := range h.rows[first:min(len(h.rows), first+4096)] {
+			if strings.HasPrefix(c.id, hash) {
+				return a.laneColor(c.lane)
+			}
+		}
+	}
+	return a.blue
+}
+
 // Room for the old line numbers beside the new ones.
 func (a *app) stackedNumbers(p *revisionPreview) int {
 	if !a.prefs.LineNumbers {
@@ -99,7 +136,7 @@ func (a *app) drawRevisionBar(p *revisionPreview) {
 	end := a.diffViewBar().x - 8
 	if p.split && !p.stacked {
 		if space := end - a.revisionDivider() - 12; space > 50 {
-			a.label(&a.caption, a.revisionDivider()+10, mid+4, a.fitName(&a.caption, p.rightTitle, space), a.fg)
+			a.revisionTitle(a.revisionDivider()+10, mid+4, a.fitName(&a.small, p.rightTitle, space))
 		}
 		end = min(end, a.revisionDivider()-6)
 	}
@@ -132,8 +169,8 @@ func (a *app) drawRevisionBar(p *revisionPreview) {
 	if w := a.width(&a.small, message) + 14; space-w >= 100 {
 		space -= w
 	}
-	title := a.fitName(&a.caption, p.title(), space)
-	x := a.label(&a.caption, a.Width+12, mid+4, title, a.fg) + 14
+	title := a.fitName(&a.small, p.title(), space)
+	x := a.revisionTitle(a.Width+12, mid+4, title) + 14
 	if x+a.width(&a.small, message) <= end {
 		a.note(x, mid+4, message, a.dim)
 	}

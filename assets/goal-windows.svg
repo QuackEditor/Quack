@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="616" height="40" viewBox="0 0 616 40" fill="none" stroke-width="8" stroke-linecap="round" role="img" aria-labelledby="goal-title">
+  <title id="goal-title">€29.11 raised of €49</title>
+  <defs>
+    <linearGradient id="gold" gradientUnits="userSpaceOnUse" x1="0" y1="6" x2="0" y2="34"><stop stop-color="#FFE454"/><stop offset="1" stop-color="#FF9921"/></linearGradient>
+  </defs>
+  <!-- The path is 49 units long, one per euro. The first dash is the amount raised. -->
+  <path stroke="#8b95a7" stroke-opacity=".3" d="M12 20q18.5-20 37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0"/>
+  <path stroke="url(#gold)" pathLength="49" stroke-dasharray="29.11 49" d="M12 20q18.5-20 37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0"/>
+</svg>

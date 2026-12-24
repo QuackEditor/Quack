@@ -285,7 +285,7 @@ func (a *app) drawButtons() {
 			if save {
 				a.toolFace(face, true, a.pressed == button)
 			} else if button == newTabButton {
-				a.rounded(box{x - 14, topBar/2 - 14, 28, 28}, 14, a.toolHover())
+				a.fillBox(box{x - 14, topBar/2 - 14, 28, 28}, a.toolHover())
 			} else {
 				a.fill(b.x, b.y, b.w, b.h, fill)
 			}

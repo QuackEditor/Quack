@@ -350,6 +350,7 @@ func (p *painter) fill(x, y, w, h int, c ink) {
 	b := p.drawRect(box{x, y, w, h})
 	p.emit(b.x, b.y, b.w, b.h, -1, 0, c)
 }
+func (p *painter) fillBox(b box, c ink) { p.fill(b.x, b.y, b.w, b.h, c) }
 func (p *painter) char(f *face, r rune, x, y int, c ink) int {
 	return p.charAt(f, r, x, p.drawY(y), c)
 }

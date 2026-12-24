@@ -64,7 +64,7 @@ func (a *app) currentDiffView() diffView {
 
 func (a *app) drawDiffViews() {
 	bar := a.diffViewBar()
-	a.rounded(bar, toolRadius, a.toolRest())
+	a.fillBox(bar, a.toolRest())
 	current := a.currentDiffView()
 	for i, v := range diffViews {
 		b := a.diffViewBox(diffView(i))
@@ -236,7 +236,7 @@ func (a *app) drawStageButton(b box, e entry, raised bool) {
 	}
 	tint := a.muted
 	if raised {
-		a.rounded(b, toolRadius, a.toolRest())
+		a.fillBox(b, a.toolRest())
 		a.toolFace(b, a.sidebarHover() && b.has(a.mx, a.my), false)
 		tint = a.fg
 	}

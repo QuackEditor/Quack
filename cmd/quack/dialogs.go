@@ -433,7 +433,7 @@ func (a *app) dialogToggle(id dialogPart, b box, label string, over bool) {
 		icon, on = iconWholeWord, a.options.WholeWord
 	}
 	if !over && !on {
-		a.rounded(b, toolRadius, a.toolRest())
+		a.fillBox(b, a.toolRest())
 	}
 	a.toolFace(b, over, on)
 	fg := a.toolInk(over, on)

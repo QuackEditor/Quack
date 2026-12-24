@@ -117,8 +117,7 @@ func (a *app) overStatus(b box) bool {
 func (a *app) drawStatusButton(b box, on bool) (label, glyph ink) {
 	over := a.overStatus(b)
 	if over {
-		f := statusFace(b)
-		a.fill(f.x, f.y, f.w, f.h, a.toolHover())
+		a.fillBox(statusFace(b), a.toolHover())
 	}
 	if on {
 		a.statusUnderline(b, a.blue)

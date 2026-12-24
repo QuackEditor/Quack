@@ -1,11 +1,10 @@
 package main
 
-// Controls come in two families. Tool controls are flat and compact, for
-// bars, headings and rows: status bar, sidebar, comparisons, Find. Action
+// Controls come in two families. Tool controls are flat, square and compact,
+// for bars, headings and rows: status bar, sidebar, comparisons, Find. Action
 // buttons are raised, for dialogs, panels and Commit.
 
 const (
-	toolRadius   = 5
 	actionRadius = 6
 	toolHeight   = 22
 	chevronWidth = 14
@@ -33,10 +32,10 @@ func (p *painter) toolInk(over, on bool) ink {
 // Something switched on or open gets a fill and a blue underline.
 func (p *painter) toolFace(b box, over, on bool) {
 	if on {
-		p.rounded(b, toolRadius, p.active)
+		p.fillBox(b, p.active)
 	}
 	if over {
-		p.rounded(b, toolRadius, p.toolHover())
+		p.fillBox(b, p.toolHover())
 	}
 	if on {
 		p.fill(b.x+5, b.y+b.h-2, b.w-10, 2, p.blue)
@@ -73,7 +72,7 @@ func (p *painter) toolText(b box, label string, menu bool, c ink) {
 // open a list end in a chevron.
 func (p *painter) toolButton(b box, label string, menu, over bool) {
 	if !over {
-		p.rounded(b, toolRadius, p.toolRest())
+		p.fillBox(b, p.toolRest())
 	}
 	p.toolFace(b, over, false)
 	p.toolText(b, label, menu, p.fg)

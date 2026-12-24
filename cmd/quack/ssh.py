@@ -173,6 +173,11 @@ def save(parent, base, q):
                 transfer(src, f, q.get("Size", 0))
             except OSError as e:
                 # The remaining upload is binary data, never another request.
+                # Close now, or writing out the buffer raises OSError again.
+                try:
+                    f.close()
+                except OSError:
+                    pass
                 raise EOFError(str(e)) from e
             f.flush()
             linked = old and old.st_nlink > 1

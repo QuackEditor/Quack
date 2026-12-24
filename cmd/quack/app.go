@@ -131,6 +131,7 @@ type app struct {
 	lastFind                   string
 	lastHex                    bool
 	finder                     findState
+	saveAs                     saveAsRequest
 	scanning                   *fileScan
 	goTypes                    goTypeIndex
 	lsp                        *lspClient
@@ -288,7 +289,7 @@ func (a *app) openMode(name string, preview bool) {
 	}
 	slot := len(a.Tabs)
 	for i, t := range a.Tabs {
-		if t.Name == name {
+		if t.Name == name && !a.yieldName(t) {
 			a.activate(i)
 			return
 		}
@@ -438,7 +439,11 @@ func (a *app) removeTab(i int, discard bool) {
 		a.focus = "dialog"
 		return
 	}
-	a.nav.closed.push(a.Tabs[i].location())
+	if t := a.Tabs[i]; t.Untitled {
+		a.forgetUntitled(t)
+	} else {
+		a.nav.closed.push(t.location())
+	}
 	a.Tabs[i].stopDownload()
 	if d := a.Tabs[i].doc; d != nil {
 		d.close()
@@ -516,7 +521,7 @@ func (a *app) checkTabs(stat func(string) (os.FileInfo, error), include func(*ta
 }
 
 func (a *app) checkTab(t *tab, refresh bool, stat func(string) (os.FileInfo, error)) {
-	if a.busy(t) || t.download != nil || a.moving != nil && withinEntry(t.Name, a.moving.old) {
+	if t.Untitled || a.busy(t) || t.download != nil || a.moving != nil && withinEntry(t.Name, a.moving.old) {
 		return
 	}
 	old := t.doc

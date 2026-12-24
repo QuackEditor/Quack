@@ -192,6 +192,7 @@ func TestTabBarWindowGrip(t *testing.T) {
 		t.Fatal("right click started a window drag")
 	}
 	a.key(event{key: "Escape"})
+	a.strip.buttons[newTabButton] = box{a.strip.drag.x - newTabWidth, 0, newTabWidth, bar}
 	for _, b := range a.strip.buttons[saveButton:] {
 		a.mouse(event{kind: evDown, button: 3, x: b.x + b.w/2, y: tabMid})
 		if a.treeMenu != nil {

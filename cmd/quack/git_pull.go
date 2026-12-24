@@ -112,7 +112,7 @@ func (a *app) currentDrafts(s syncSnapshot) map[string]*tab {
 	result := map[string]*tab{}
 	prefix, _ := filepath.Rel(s.Root, a.root)
 	for _, t := range a.Tabs {
-		if t.dirty() {
+		if !t.Untitled && t.dirty() {
 			result[filepath.Join(prefix, t.Name)] = t
 		}
 	}

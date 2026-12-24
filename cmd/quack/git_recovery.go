@@ -252,7 +252,7 @@ func (a *app) pollPeer() {
 	case p := <-a.peers:
 		ok := u.busy == nil && a.gitJob == nil && a.saving == nil && a.moving == nil && a.copying == nil && !a.trashing()
 		for _, t := range a.Tabs {
-			if t.dirty() {
+			if !t.Untitled && t.dirty() {
 				ok = false
 				break
 			}

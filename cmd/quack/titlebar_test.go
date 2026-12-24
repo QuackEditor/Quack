@@ -236,6 +236,9 @@ func TestTitleBarLayout(t *testing.T) {
 			right := width
 			for id := closeButton; id > noButton; id-- {
 				r := b.buttons[id]
+				if id == newTabButton {
+					continue // placed after the tabs
+				}
 				if !dirty && id <= saveAllButton {
 					if r.w != 0 {
 						t.Fatal("save controls with clean tabs")

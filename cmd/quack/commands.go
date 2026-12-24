@@ -125,6 +125,7 @@ const (
 	pickEncoding
 	toggleGraph
 	searchCommits
+	newTab
 )
 
 type modifiers uint8
@@ -146,6 +147,7 @@ const switchProjectLabel = "Switch Project"
 // Entries without a key are palette-only. Existing shortcuts are routed
 // through key so they retain the same dialog, focus and binary-file rules.
 var commands = []command{
+	{"New Tab", "N", ctrl, newTab},
 	{"New File", "", 0, newFile},
 	{"New Folder", "", 0, newFolder},
 	{"New Window", "", 0, openNewWindow},
@@ -270,7 +272,7 @@ func (c command) event() event {
 }
 
 func (c command) available(d *document) bool {
-	if c.id == switchProject || c.id == openNewWindow || c.id == checkoutBranch || c.id == toggleGraph || c.id == searchCommits {
+	if c.id == newTab || c.id == switchProject || c.id == openNewWindow || c.id == checkoutBranch || c.id == toggleGraph || c.id == searchCommits {
 		return true
 	}
 	if c.id == toggleWordWrap || c.id == defaultWordWrap {
@@ -350,7 +352,7 @@ func (a *app) commandKey(e event) bool {
 		b := c.event()
 		if a.focus == "search" || a.sidebarFocused() {
 			switch c.id {
-			case nextResult, prevResult, reopenTab, revealFile, replaceSelection, findHex, toggleGitView, nextChangedFile, prevChangedFile, pickKeyboardMode:
+			case newTab, nextResult, prevResult, reopenTab, revealFile, replaceSelection, findHex, toggleGitView, nextChangedFile, prevChangedFile, pickKeyboardMode:
 			case nextChange, prevChange:
 				if !a.sidebarFocused() || a.gitView == nil && a.revision == nil {
 					continue
@@ -381,7 +383,13 @@ func (a *app) runCommand(c command) {
 	if !c.available(d) {
 		return
 	}
+	if t := a.current(); t != nil && t.Untitled && (c.id == revealFile || c.id == openFolder || c.id == copyPath) {
+		a.message("Save this tab to a file first")
+		return
+	}
 	switch c.id {
+	case newTab:
+		a.newUntitled()
 	case switchProject:
 		a.closeProject = true
 	case openNewWindow:

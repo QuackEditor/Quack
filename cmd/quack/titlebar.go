@@ -191,6 +191,7 @@ const (
 	saveButton
 	saveAllButton
 	settingsButton
+	newTabButton // follows the last tab
 	minimizeButton
 	maximizeButton
 	closeButton
@@ -231,6 +232,16 @@ func layoutBar(width, sidebar, bar int, dirty bool, style frameStyle) (barLayout
 	return b, max(0, end-sidebar-grip)
 }
 
+const newTabWidth = 32
+
+// Offer Save alone when only the unnamed tab in view has edits.
+func (b *barLayout) dropSaveAll() int {
+	all := b.buttons[saveAllButton]
+	b.buttons[saveButton], b.buttons[saveAllButton] = all, box{}
+	b.drag.x += all.w
+	return all.w
+}
+
 func (b barLayout) hit(x, y int) barButton {
 	for id, area := range b.buttons {
 		if area.has(x, y) {
@@ -255,9 +266,9 @@ func (a *app) drawButtons() {
 		color := a.dim
 		over := a.tabRow.drag == nil && a.drag == "" && !a.popupOpen() && b.has(a.mx, a.my) && (!a.confirming() || button >= minimizeButton)
 		save := button == saveButton || button == saveAllButton
-		tool := save || button == settingsButton
+		tool := save || button == settingsButton || button == newTabButton
 		face := box{b.x + 2, topBar/2 - 14, b.w - 4, 28}
-		if save && over && a.focused && a.pressed == noButton {
+		if (save || button == newTabButton) && over && a.focused && a.pressed == noButton {
 			hover = button
 		}
 		if over {
@@ -286,6 +297,8 @@ func (a *app) drawButtons() {
 			a.icon(iconSave, x, topBar/2, color)
 		case saveAllButton:
 			a.icon(iconSaveAll, x, topBar/2, color)
+		case newTabButton:
+			a.icon(iconPlus, x, topBar/2, color)
 		case settingsButton:
 			a.icon(iconGear, x, topBar/2, color)
 		case minimizeButton:
@@ -332,6 +345,8 @@ func (a *app) drawButtonHint() {
 		// The merge editor covers the project status bar.
 	case a.saveHover == saveButton:
 		label, shortcut = "Save", "Ctrl+S"
+	case a.saveHover == newTabButton:
+		label, shortcut = "New tab", "Ctrl+N"
 	case a.saveHover == saveAllButton:
 		label, shortcut = "Save all", "Ctrl+Shift+S"
 	case a.current() == nil && a.focused && a.drag == "" && a.editorRegion(a.mx, a.my) == editorDuck:

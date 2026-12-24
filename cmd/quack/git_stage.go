@@ -493,7 +493,7 @@ func (a *app) startStage(r *stageRequest) {
 	}
 	if !r.item.staged {
 		for _, t := range a.Tabs {
-			if t.Name != r.item.name {
+			if t.Untitled || t.Name != r.item.name {
 				continue
 			}
 			if t.dirty() {

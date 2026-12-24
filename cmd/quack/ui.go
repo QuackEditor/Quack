@@ -400,9 +400,12 @@ func (a *app) drawSidebarPane(p sidebarPane) {
 	}
 	a.full()
 }
+
+// Report unsaved edits to files. Unnamed tabs stay in the session until
+// the user picks a name, so nothing else waits for them.
 func (a *app) hasDrafts() bool {
 	for _, t := range a.Tabs {
-		if t.dirty() {
+		if !t.Untitled && t.dirty() {
 			return true
 		}
 	}
@@ -441,6 +444,8 @@ func (a *app) overlay() {
 	}
 	if a.findOpen() {
 		a.findPanel(a.dialogLayout())
+	} else if a.dialog == "saveAs" {
+		a.saveAsPanel(a.dialogLayout())
 	} else if a.gotoOpen() {
 		a.gotoPanel(a.dialogLayout())
 	} else if a.dialog == "conflict" {
@@ -532,7 +537,7 @@ func (a *app) drawNotice() {
 		return
 	}
 	bottom := a.contentBottom()
-	if a.gotoOpen() || a.findOpen() && a.findBottom {
+	if a.gotoOpen() && a.dialog != "saveAs" || a.findOpen() && a.findBottom {
 		bottom = a.dialogLayout().panel.y
 	}
 	if a.status.menu != 0 {

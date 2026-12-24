@@ -205,7 +205,7 @@ var errRemoteTimeout = errors.New("The server did not answer in time")
 func statsRequest(tabs []*tab) sshRequest {
 	q := sshRequest{Op: "stats"}
 	for _, t := range tabs {
-		if t.doc != nil || t.missing {
+		if !t.Untitled && (t.doc != nil || t.missing) {
 			q.Files = append(q.Files, filepath.ToSlash(t.Name))
 		}
 	}

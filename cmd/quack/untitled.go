@@ -1,0 +1,272 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// An unnamed tab has no file. Its whole text is a draft over an empty
+// base, so the session log restores it like any other unsaved edit.
+type blankFile struct{}
+
+func (blankFile) Name() string       { return "" }
+func (blankFile) Size() int64        { return 0 }
+func (blankFile) Mode() os.FileMode  { return 0666 }
+func (blankFile) ModTime() time.Time { return time.Unix(0, 0) }
+func (blankFile) IsDir() bool        { return false }
+func (blankFile) Sys() any           { return nil }
+
+func blankDocument(name string) *document {
+	s := inserted([]byte{})
+	t := leaf(region(s, 0, 0))
+	d := &document{path: name, src: s, disk: blankFile{}, root: t, saved: t, eol: "\n", carets: []cursor{point(0)}, pending: -1}
+	d.indent = d.detectIndent()
+	return d
+}
+
+// The label doubles as the tab's name. Keep it apart from other tabs and
+// from files at the project root.
+func (a *app) untitledName() string {
+	for i := 1; ; i++ {
+		name := "Untitled-" + strconv.Itoa(i)
+		if slices.ContainsFunc(a.Tabs, func(t *tab) bool { return t.Name == name }) {
+			continue
+		}
+		if a.remote == nil {
+			if _, err := os.Lstat(filepath.Join(a.root, name)); err == nil {
+				continue
+			}
+		}
+		return name
+	}
+}
+
+func (a *app) newUntitled() {
+	defer a.remember(a.location())
+	a.Tabs = append(a.Tabs, &tab{Name: a.untitledName(), Untitled: true})
+	a.showTab(len(a.Tabs) - 1)
+	a.checkpointSoon()
+}
+
+// A file created later can take an unnamed tab's label. The file keeps it.
+func (a *app) yieldName(t *tab) bool {
+	if !t.Untitled {
+		return false
+	}
+	if _, err := a.stat(t.Name); err != nil {
+		return false
+	}
+	a.renameUntitled(t, a.untitledName())
+	return true
+}
+
+func (a *app) renameUntitled(t *tab, name string) {
+	old := t.Name
+	t.Name = name
+	if t.doc != nil {
+		t.doc.path = name
+	}
+	a.nav.rename(old, name)
+	if v, ok := a.Wraps[old]; ok {
+		delete(a.Wraps, old)
+		a.Wraps[name] = v
+	}
+	if v, ok := a.Indents[old]; ok {
+		delete(a.Indents, old)
+		a.Indents[name] = v
+	}
+}
+
+// There is no file to return to once an unnamed tab closes.
+func (a *app) forgetUntitled(t *tab) {
+	delete(a.Wraps, t.Name)
+	delete(a.Indents, t.Name)
+	gone := func(p location) bool { return p.name == t.Name }
+	a.nav.back = slices.DeleteFunc(a.nav.back, gone)
+	a.nav.forward = slices.DeleteFunc(a.nav.forward, gone)
+	if gone(a.nav.lastEdit) {
+		a.nav.lastEdit = location{}
+	}
+}
+
+type saveAsRequest struct {
+	tab           *tab
+	close         bool // close the tab after saving it
+	problem, text string
+}
+
+func (r *saveAsRequest) failed(text string) bool { return r.problem != "" && r.text == text }
+
+func (a *app) promptSaveAs(closeAfter bool) {
+	if a.moving != nil {
+		a.message(waitForRename)
+		return
+	}
+	a.closeHunk()
+	a.saveAs = saveAsRequest{tab: a.current(), close: closeAfter}
+	a.field.set("")
+	a.dialog, a.focus = "saveAs", "dialog"
+	a.paint = true
+}
+
+func (a *app) finishSaveAs() {
+	r := a.saveAs
+	if r.tab == nil || r.tab != a.current() || !r.tab.Untitled {
+		a.dialog, a.focus = "", "code"
+		return
+	}
+	name, err := a.newFilePath(a.field.text)
+	if err == nil {
+		err = a.nameTab(r.tab, name)
+	}
+	if err != nil {
+		var path *os.PathError
+		if errors.Is(err, os.ErrExist) {
+			err = errors.New("That name is already in use")
+		} else if errors.As(err, &path) {
+			err = path.Err
+		}
+		a.saveAs.problem, a.saveAs.text = err.Error(), a.field.text
+		return
+	}
+	a.saveAs = saveAsRequest{}
+	a.dialog = ""
+	a.git.requested = true
+	a.revealEntry(name)
+	a.focus = "code"
+	a.indexGoTypes(true)
+	a.scheduleSearch()
+	if a.store() {
+		a.notify(iconCheck, "Saved "+name)
+	}
+	if r.close {
+		a.removeTab(a.Active, true)
+	}
+}
+
+// Resolve a typed path from the project root. Its folders may not exist yet.
+func (a *app) newFilePath(text string) (string, error) {
+	text = strings.TrimSpace(text)
+	if text == "" || os.IsPathSeparator(text[len(text)-1]) || text[len(text)-1] == '/' {
+		return "", errors.New("Enter a file name")
+	}
+	name := filepath.Clean(filepath.FromSlash(text))
+	if name == "." || !filepath.IsLocal(name) || slices.Contains(strings.Split(name, string(filepath.Separator)), ".git") {
+		return "", errors.New("Enter a path inside the project")
+	}
+	// A tab can outlive its file and still hold a draft.
+	if slices.ContainsFunc(a.Tabs, func(t *tab) bool { return t.Name == name && !t.Untitled }) {
+		return "", os.ErrExist
+	}
+	if a.remote != nil {
+		if _, err := a.stat(name); err == nil {
+			return "", os.ErrExist
+		}
+		return name, nil // the server checks the folders
+	}
+	for dir := filepath.Dir(name); ; dir = filepath.Dir(dir) {
+		// Follow no link out of the project before creating anything.
+		if _, err := os.Lstat(filepath.Join(a.root, dir)); err != nil && dir != "." {
+			continue
+		}
+		path, ok := a.resolveProjectPath(dir)
+		if !ok {
+			return "", errors.New("Enter a path inside the project")
+		}
+		if info, err := os.Stat(path); err != nil {
+			return "", err
+		} else if !info.IsDir() {
+			return "", fmt.Errorf("%s is not a folder", filepath.Base(dir))
+		}
+		return name, nil
+	}
+}
+
+// Create the file and turn the unnamed tab into an ordinary one. Undo
+// history and cursors stay with the document.
+func (a *app) nameTab(t *tab, name string) error {
+	if err := a.loadTab(t); err != nil {
+		return err
+	}
+	d := t.doc
+	if len(d.conflict) > 0 {
+		return errors.New("unresolved edits · save skipped")
+	}
+	data := d.root.fileTree(d.hasBOM())
+	path, disk := name, os.FileInfo(nil)
+	if a.remote != nil {
+		v, err := a.remote.call(sshRequest{Op: "newContent", Name: filepath.ToSlash(name), Size: data.len(), Parents: true}, nil, data)
+		if err != nil {
+			return err
+		}
+		disk = a.remote.file(name, v)
+	} else {
+		path = filepath.Join(a.root, name)
+		var err error
+		if disk, err = createFile(path, data); err != nil {
+			return err
+		}
+	}
+	a.renameUntitled(t, name)
+	t.Untitled, t.logged = false, nil
+	d.path, d.disk = path, disk
+	d.saved, d.savedBOM = d.root, d.bom
+	d.lastType = time.Time{}
+	return nil
+}
+
+// Never replace an existing file, even one that appeared just now.
+func createFile(path string, data *tree) (os.FileInfo, error) {
+	if err := os.MkdirAll(filepath.Dir(path), 0777); err != nil {
+		return nil, err
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0666)
+	if err != nil {
+		return nil, err
+	}
+	if err = data.stream(f); err == nil {
+		err = f.Sync()
+	}
+	if e := f.Close(); err == nil {
+		err = e
+	}
+	if err != nil {
+		os.Remove(path)
+		return nil, err
+	}
+	return os.Stat(path)
+}
+
+func (a *app) saveAsLayout(field int) dialogLayout {
+	w, h := min(460, a.w-20), field+58
+	x := clamp(a.Width+(a.w-a.Width-w)/2, 10, a.w-w-10)
+	y := a.barHeight() + 12
+	var l dialogLayout
+	l.panel = box{x, y, w, h}
+	l.parts[dismissPanel] = box{x + w - 37, y + 7, 28, 28}
+	l.parts[queryField] = box{x + 14, y + 44, w - 108, field}
+	l.parts[jumpLine] = box{x + w - 84, y + 44 + (field-36)/2, 70, 36}
+	return l
+}
+
+func (a *app) saveAsPanel(l dialogLayout) {
+	p, close := l.panel, l.parts[dismissPanel]
+	a.panel(p, 10)
+	title := "Save as"
+	a.text(p.x+16, p.y+26, title, a.fg)
+	hint, color := "Relative to the project folder", a.dim
+	if a.saveAs.failed(a.field.text) {
+		hint, color = a.saveAs.problem, a.red
+	}
+	hint = a.fitLabel(&a.small, hint, close.x-p.x-40-a.width(&a.ui, title), ellipsisEnd)
+	a.note(close.x-8-a.width(&a.small, hint), p.y+25, hint, color)
+	a.dialogIcon(dismissPanel, close, iconClose)
+	a.dialogField(l, queryField, "folder/name.md")
+	a.dialogButton(jumpLine, l.parts[jumpLine], "Save")
+}

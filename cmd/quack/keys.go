@@ -304,7 +304,7 @@ func (a *app) modalKey(e event) bool {
 	}
 	if e.key == "Return" || e.key == "Keypad Enter" {
 		switch a.dialog {
-		case "goto", "ex":
+		case "goto", "ex", "saveAs":
 			a.dialogAction(jumpLine)
 		case "find", "replace":
 			if a.prefs.KeyboardMode == vimMode && a.dialog == "find" && !a.finder.selection {

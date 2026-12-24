@@ -52,10 +52,14 @@ func (a *app) saveFiles(all bool) bool {
 	if a.current() == nil {
 		return false
 	}
+	if a.current().Untitled {
+		a.promptSaveAs(false)
+		return false
+	}
 	return a.saveTab(a.current())
 }
 
-// A nil target saves all dirty tabs. Staging can save a specific background tab.
+// A nil target saves all dirty tabs that have a file. Staging can save a specific background tab.
 func (a *app) saveTab(target *tab) bool { return a.saveSelected(target, nil) }
 func (a *app) saveSelected(target *tab, include func(*tab) bool) bool {
 	if a.moving != nil {
@@ -68,7 +72,7 @@ func (a *app) saveSelected(target *tab, include func(*tab) bool) bool {
 	}
 	requested := false
 	for _, t := range a.Tabs {
-		if target != nil && target != t || include != nil && !include(t) || !t.dirty() && !a.busy(t) {
+		if t.Untitled || target != nil && target != t || include != nil && !include(t) || !t.dirty() && !a.busy(t) {
 			continue
 		}
 		item := saveItem{tab: t, err: a.loadTab(t)}

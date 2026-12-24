@@ -230,6 +230,7 @@ type tab struct {
 	Name             string
 	RawName          []byte `json:",omitempty"` // when JSON cannot hold the name
 	Preview          bool   `json:",omitempty"`
+	Untitled         bool   `json:",omitempty"` // never saved, Name is only a label
 	BOM              bool   `json:",omitempty"`
 	NewBOM           *bool  `json:",omitempty"` // unsaved encoding choice
 	Binary           bool   `json:",omitempty"`
@@ -332,7 +333,9 @@ func (t *tab) loadFrom(root string, remote *sshProject) error {
 	// session (or its pending byte edits) into a text document.
 	var d *document
 	var e error
-	if f := t.fetched; f != nil {
+	if t.Untitled {
+		d = blankDocument(t.Name)
+	} else if f := t.fetched; f != nil {
 		t.fetched = nil
 		d, e = remote.loadDownload(f, t.Name, t.Binary)
 	} else if remote != nil {
@@ -601,7 +604,7 @@ func (s *session) rename(old, name string) error {
 		}
 		// Renaming changes ctime. Only advance a matching base revision.
 		for _, t := range s.Tabs {
-			if t.Name != old || v.OldRev == "" {
+			if t.Untitled || t.Name != old || v.OldRev == "" {
 				continue
 			}
 			if t.doc == nil && t.SSHRevision == v.OldRev {
@@ -624,6 +627,9 @@ func (s *session) renamed(old, next string) error {
 		return p
 	}
 	for _, t := range s.Tabs {
+		if t.Untitled {
+			continue
+		}
 		t.Name = changePath(t.Name)
 		if t.doc != nil {
 			if s.remote != nil {

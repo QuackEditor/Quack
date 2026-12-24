@@ -545,6 +545,8 @@ func (a *app) exCommand() {
 		if t := a.current(); t != nil {
 			if !t.dirty() {
 				a.removeTab(a.Active, false)
+			} else if t.Untitled {
+				a.promptSaveAs(true)
 			} else if a.saveFiles(false) {
 				a.saving.closeAfter = t
 			}

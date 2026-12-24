@@ -241,6 +241,7 @@ type sshRequest struct {
 	Name     string   `json:",omitempty"`
 	To       string   `json:",omitempty"`
 	Rev      string   `json:",omitempty"`
+	Parents  bool     `json:",omitempty"` // create missing folders
 	Size     int      `json:",omitempty"`
 	Limit    int64    `json:",omitempty"`
 	Expanded []string `json:",omitempty"`

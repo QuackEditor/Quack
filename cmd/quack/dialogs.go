@@ -108,6 +108,9 @@ func (a *app) dialogLayout() dialogLayout {
 		l.parts[connectRemote] = box{x + w - 128, y + h - 57, 106, 36}
 		return l
 	}
+	if a.dialog == "saveAs" {
+		return a.saveAsLayout(fieldH)
+	}
 	if a.gotoOpen() {
 		p := a.statusPopup(a.status.cursor, 94+extra)
 		l.panel = p
@@ -222,7 +225,7 @@ func (l *dialogLayout) textBox(id dialogPart) box {
 	return box{b.x + pad, b.y + 2, b.w - pad - 9, b.h - 4}
 }
 
-func (a *app) gotoOpen() bool { return a.dialog == "goto" || a.dialog == "ex" }
+func (a *app) gotoOpen() bool { return a.dialog == "goto" || a.dialog == "ex" || a.dialog == "saveAs" }
 func (a *app) findOpen() bool { return a.dialog == "find" || a.dialog == "replace" }
 func (a *app) confirming() bool {
 	return a.dialog == "restoreRevision" || a.dialog == "download" || a.dialog == "stage" || a.dialog == "close" || a.dialog == "trash" || a.dialog == "switch" || a.dialog == "keepBranch"
@@ -335,6 +338,10 @@ func (a *app) dialogAction(id dialogPart) {
 		}
 		a.dialog, a.focus = "", "code"
 	case jumpLine:
+		if a.dialog == "saveAs" {
+			a.finishSaveAs()
+			return
+		}
 		if a.dialog == "ex" {
 			a.exCommand()
 			return
@@ -345,7 +352,9 @@ func (a *app) dialogAction(id dialogPart) {
 		}
 	case closeSave:
 		a.dialog, a.focus = "", "code"
-		if a.saveFiles(false) {
+		if t := a.current(); t != nil && t.Untitled {
+			a.promptSaveAs(true)
+		} else if a.saveFiles(false) {
 			a.saving.closeAfter = a.current()
 		}
 	case closeDiscard:
@@ -379,6 +388,9 @@ func (a *app) disabledPart(id dialogPart) bool {
 	}
 	if id == jumpLine && a.dialog == "ex" {
 		return false
+	}
+	if id == jumpLine && a.dialog == "saveAs" {
+		return strings.TrimSpace(a.field.text) == ""
 	}
 	if id == jumpLine {
 		_, ok := a.lineTarget()
@@ -446,7 +458,7 @@ func (a *app) dialogField(l dialogLayout, id dialogPart, placeholder string) {
 	edge := a.thumb
 	if focused {
 		edge = a.blue
-		if a.dialog == "goto" && f.text != "" && a.disabledPart(jumpLine) || a.findOpen() && a.finder.hex && f.text != "" && a.findQuery() == "" {
+		if a.dialog == "saveAs" && a.saveAs.failed(f.text) || a.dialog == "goto" && f.text != "" && a.disabledPart(jumpLine) || a.findOpen() && a.finder.hex && f.text != "" && a.findQuery() == "" {
 			edge = a.red
 		}
 	}

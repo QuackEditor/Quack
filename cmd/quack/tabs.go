@@ -177,7 +177,12 @@ func (a *app) tabBar() {
 	topBar := a.barHeight()
 	a.fill(a.Width, 0, a.w-a.Width, topBar, a.top)
 	a.fill(a.Width, topBar-1, a.w-a.Width, 1, a.border)
-	layout, space := layoutBar(a.w, a.Width, topBar, a.hasDrafts(), a.frameStyle())
+	drafts, t := a.hasDrafts(), a.current()
+	layout, space := layoutBar(a.w, a.Width, topBar, drafts || t != nil && t.Untitled && t.dirty(), a.frameStyle())
+	if !drafts && layout.buttons[saveAllButton].w > 0 {
+		space += layout.dropSaveAll()
+	}
+	space = max(0, space-newTabWidth)
 	extent := a.layoutGuest(space)
 	// Inactive tabs and fades stop above the divider. Only the active
 	// tab's curved base extends through it to meet the document.
@@ -206,6 +211,8 @@ func (a *app) tabBar() {
 	a.full()
 	a.drawGuest()
 	left := a.Width + max(4, min(space, extent))
+	layout.buttons[newTabButton] = box{left, 0, newTabWidth, topBar}
+	left += newTabWidth
 	layout.drag.w += layout.drag.x - left
 	layout.drag.x = left
 	a.strip = layout

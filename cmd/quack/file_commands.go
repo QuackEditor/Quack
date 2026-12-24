@@ -99,7 +99,11 @@ func (a *app) closeSavedFrom(first int, except *tab) {
 			keep = append(keep, t)
 			continue
 		}
-		a.nav.closed.push(t.location())
+		if t.Untitled {
+			a.forgetUntitled(t)
+		} else {
+			a.nav.closed.push(t.location())
+		}
 		t.stopDownload()
 		if t.doc != nil {
 			t.doc.close()

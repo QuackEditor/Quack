@@ -28,7 +28,7 @@ def info(parent, name):
 
 
 @contextmanager
-def target(name):
+def target(name, create=False):
     parts = name.split("/")
     if any(p in ("", ".", "..", ".git") for p in parts):
         raise ValueError("Invalid project path")
@@ -36,6 +36,11 @@ def target(name):
     try:
         # Keep each directory pinned. A symlink swap cannot redirect a write.
         for part in parts[:-1]:
+            if create:
+                try:
+                    os.mkdir(part, dir_fd=fd)
+                except FileExistsError:
+                    pass
             child = os.open(part, directory, dir_fd=fd)
             os.close(fd)
             fd = child
@@ -175,6 +180,11 @@ def save(parent, base, q):
                 except PermissionError:
                     # Only the owner can recreate the file with its metadata.
                     linked = True
+            if q.get("Parents"):
+                # A named draft gets the permissions of any new file.
+                mask = os.umask(0)
+                os.umask(mask)
+                os.fchmod(fd, 0o666 & ~mask)
             os.fsync(fd)
             if linked:
                 write_linked(parent, base, old, f, check)
@@ -324,7 +334,7 @@ def handle(q):
                 files[name] = dict(Error=str(error), Missing=isinstance(error, FileNotFoundError))
         send(Files=files)
         return
-    with target(q["Name"]) as (parent, base):
+    with target(q["Name"], q.get("Parents", False)) as (parent, base):
         if op == "stat":
             send(**metadata(info(parent, base)))
         elif op == "read":

@@ -588,6 +588,8 @@ func (a *app) mouse(e event) {
 	if button >= settingsButton {
 		if e.button == 1 && button == settingsButton {
 			afterHit = a.toggleSettings
+		} else if e.button == 1 && button == newTabButton {
+			afterHit = a.newUntitled
 		} else if e.button == 1 {
 			a.pressed = button
 		}

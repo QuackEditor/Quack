@@ -128,7 +128,9 @@ Drag the Quack logo or the empty space beside the tabs to move the window. Doubl
 
 On macOS, the standard window controls sit above the sidebar search field. You can drag the empty space beside them. The duck sits to the right of the settings gear. On other platforms, look for the duck beside search and the window controls at the far right.
 
-New tabs open just to the right of the current tab. The tab bar scrolls to bring the new tab fully into view. Selecting a file that is already open takes you to its existing tab.
+Click **+** after the last tab or press `Ctrl+N` to start writing without a file. The unnamed tab and its text stay in the project session across restarts. **Save All** skips it. `Ctrl+S` asks for a path relative to the project folder, such as `foo/bar/notes.md`, creates any missing folders and reveals the new file in the tree. It never replaces an existing file.
+
+Files open just to the right of the current tab. The tab bar scrolls to bring the new tab fully into view. Selecting a file that is already open takes you to its existing tab.
 
 Clicking a file in the tree or search results uses a single preview tab with an italic title. Clicking another file replaces the active preview in place. If you switched away from the preview, the new preview opens beside your current tab. Edit the file or double-click its tab, editor text, file tree entry or search result to keep it open. It stays open even if you undo your edit or save the file.
 
@@ -220,6 +222,7 @@ Closing an edited tab prompts you to save, discard or cancel. Enter saves by def
 | Switch between the last two open tabs | Alt+Q |
 | Switch to a tab by position | Ctrl+1 through Ctrl+9 |
 | Keep the preview tab open | Ctrl+Enter |
+| New unnamed tab | Ctrl+N |
 | Reopen a closed tab | Ctrl+Shift+T |
 | Save one or all | Ctrl+S, Ctrl+Shift+S |
 | Close tab | Ctrl+W or middle-click |

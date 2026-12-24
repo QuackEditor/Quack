@@ -270,6 +270,10 @@ func (a *app) drawSidebarPane(p sidebarPane) {
 	}
 	view := a.sidebarResults()
 	searching := view != nil
+	maxLine := 0
+	if searching {
+		maxLine = view.maxLine()
+	}
 	a.shiftY = s.shift(a.scale)
 	origin := s.origin()
 	entryH := s.stride
@@ -315,7 +319,7 @@ func (a *app) drawSidebarPane(p sidebarPane) {
 			a.fill(0, y, a.Width, entryH, a.pane.mix(a.fg, 13))
 		}
 		if searching {
-			a.drawSearchResult(view, i, mid, height > entryH)
+			a.drawSearchResult(view, i, mid, maxLine, height > entryH)
 		} else {
 			e := a.entries[idx]
 			x := 12 + e.depth*16

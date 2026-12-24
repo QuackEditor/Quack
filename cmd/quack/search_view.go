@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-func (a *app) drawSearchResult(view *resultList, i, mid int, wrap bool) {
+func (a *app) drawSearchResult(view *resultList, i, mid, maxLine int, wrap bool) {
 	v := view.results[i]
 	right := a.clip.w - 8
 	baseline := mid + a.fileBaseline
@@ -15,7 +15,7 @@ func (a *app) drawSearchResult(view *resultList, i, mid int, wrap bool) {
 		return
 	}
 	if !view.quickResults && !v.group {
-		left := a.excerptLeft(v)
+		left := a.excerptLeft(v, maxLine)
 		if v.line > 0 {
 			// Connect hits on one source line without merging their jump
 			// targets. Repeat the number when the first row scrolls away.
@@ -23,7 +23,7 @@ func (a *app) drawSearchResult(view *resultList, i, mid int, wrap bool) {
 			step := a.sidebarStride()
 			if !prev || mid-step < a.clip.y {
 				number := strconv.Itoa(v.line)
-				a.note(left-15-a.width(&a.small, number), mid+4, number, a.dim)
+				a.note(left-15-a.width(&a.small, number), mid+4, number, a.muted)
 			}
 			if prev || next {
 				x, top := left-10, mid-step/2
@@ -199,12 +199,21 @@ const (
 	searchDetailLine   = 18
 )
 
-// Where a match's text starts, after its line number.
-func (a *app) excerptLeft(v result) int {
+func (v *resultList) maxLine() int {
+	line := 0
+	for i := range v.results {
+		line = max(line, v.results[i].line)
+	}
+	return line
+}
+
+// Where a match's text starts. Every row leaves room for the longest line
+// number, so the numbers share a right edge and the matches a left one.
+func (a *app) excerptLeft(v result, maxLine int) int {
 	if v.line == 0 {
 		return 36
 	}
-	return max(41, a.width(&a.small, strconv.Itoa(v.line))+22)
+	return max(41, a.width(&a.small, strconv.Itoa(maxLine))+22)
 }
 
 // Without room for the detail, the selected match takes a second line.
@@ -220,7 +229,7 @@ func (a *app) searchExtra(view *resultList) int {
 		return 0
 	}
 	before, hit, after := v.excerptParts()
-	if a.width(&a.small, before)+a.width(&a.small, hit)+a.width(&a.small, after) <= a.Width-scrollW-8-a.excerptLeft(v) {
+	if a.width(&a.small, before)+a.width(&a.small, hit)+a.width(&a.small, after) <= a.Width-scrollW-8-a.excerptLeft(v, view.maxLine()) {
 		return 0
 	}
 	return searchDetailLine

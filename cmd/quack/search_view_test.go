@@ -66,3 +66,18 @@ func TestSearchExcerptContext(t *testing.T) {
 		}
 	}
 }
+
+func TestSearchNumberColumn(t *testing.T) {
+	a := &app{painter: &painter{scale: 1}}
+	a.small.glyphs = make(map[rune]glyph)
+	for _, r := range "0123456789" {
+		a.small.glyphs[r] = glyph{advance: 8}
+	}
+	v := resultList{results: []result{{group: true}, {line: 7}, {line: 12345}, {line: 109}}}
+	want := 5*8 + 22
+	for _, r := range v.results[1:] {
+		if got := a.excerptLeft(r, v.maxLine()); got != want {
+			t.Errorf("line %d: text starts at %d, want %d", r.line, got, want)
+		}
+	}
+}

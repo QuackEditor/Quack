@@ -569,16 +569,39 @@ func postRaise(file string) bool {
 // Only Windows uses physical pixels for both layout and rendering while
 // following monitor changes. Logical desktops scale via the drawable size.
 func (w *window) updateDPI() {
-	factor := scale(C.SDL_GetWindowDisplayScale(w.handle))
+	w.applyScale(scale(C.SDL_GetWindowDisplayScale(w.handle)))
+}
+
+func (w *window) applyScale(factor scale) {
 	if factor <= 0 || factor == w.layoutScale {
 		return
 	}
 	w.layoutScale = factor
+	w.titleHeight = 0 // scaled for AppKit
 	if w.frame != nil {
 		w.frame.edge = C.int(factor.px(4))
 	}
 	C.SDL_SetWindowMinimumSize(w.handle, C.int(factor.px(540)), C.int(factor.px(300)))
 }
+
+func (w *window) scaleFor(percent int) (scale, bool) {
+	return windowScale(C.GoString(C.SDL_GetCurrentVideoDriver()), float64(C.SDL_GetWindowDisplayScale(w.handle)), percent, w.displayArea())
+}
+
+func (w *window) autoScale() int {
+	factor, _ := w.scaleFor(0)
+	return factor.percent()
+}
+
+// Apply the Scale setting to the open window. Its size on screen stays.
+func (w *window) setScale(percent int) {
+	factor, follow := w.scaleFor(percent)
+	w.followMonitor = follow
+	w.applyScale(factor)
+	w.updateCorners()
+}
+
+func (w *window) displayArea() box { return displayBounds(C.SDL_GetDisplayForWindow(w.handle)) }
 
 func (w *window) updateRefreshRate() {
 	if w.x11 == nil {
@@ -792,7 +815,7 @@ func (w *window) restoreSDLFrame(b C.SDL_Rect) {
 	C.restoreProjectFrame(w.handle, b)
 }
 
-func newWindow(title string, saved windowGeometry, maximized, fullscreen, welcome bool) (*window, error) {
+func newWindow(title string, saved windowGeometry, percent int, maximized, fullscreen, welcome bool) (*window, error) {
 	if !C.initVideo() {
 		return nil, sdlError()
 	}
@@ -803,8 +826,8 @@ func newWindow(title string, saved windowGeometry, maximized, fullscreen, welcom
 	C.SDL_GL_SetAttribute(C.SDL_GL_CONTEXT_PROFILE_MASK, C.SDL_GL_CONTEXT_PROFILE_CORE)
 	C.SDL_GL_SetAttribute(C.SDL_GL_DOUBLEBUFFER, 1)
 	driver := C.GoString(C.SDL_GetCurrentVideoDriver())
-	factor, followMonitor := desktopScale(driver, float64(C.SDL_GetDisplayContentScale(display)))
 	area := displayBounds(display)
+	factor, followMonitor := windowScale(driver, float64(C.SDL_GetDisplayContentScale(display)), percent, area)
 	var frame box
 	if welcome {
 		frame = welcomeBounds(factor, area)

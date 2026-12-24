@@ -504,12 +504,12 @@ func newApp(s *session, file string, maximized, fullscreen bool) (*app, error) {
 	var fonts systemFonts
 	var fontErr error
 	loaded := make(chan *app, 1)
+	prefs, prefsErr := loadPreferences() // the window needs its scale
 	go func() {
 		a := initialApp(s)
-		var err error
-		a.prefs, err = loadPreferences()
-		if err != nil {
-			a.notify(iconWarning, "Could not read settings · "+err.Error())
+		a.prefs = prefs
+		if prefsErr != nil {
+			a.notify(iconWarning, "Could not read settings · "+prefsErr.Error())
 		}
 		fonts, fontErr = editorFonts(a.prefs.FontFile, a.prefs.InterfaceFont)
 		if a.prefs.FontFile != fonts.path {
@@ -523,7 +523,7 @@ func newApp(s *session, file string, maximized, fullscreen bool) (*app, error) {
 		}
 		loaded <- a
 	}()
-	win, err := newWindow(s.title(), s.Window, maximized, fullscreen, s.root == "")
+	win, err := newWindow(s.title(), s.Window, prefs.Scale, maximized, fullscreen, s.root == "")
 	a := <-loaded
 	if err != nil {
 		return nil, err

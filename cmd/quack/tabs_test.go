@@ -3,6 +3,7 @@ package main
 import (
 	"math"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 )
@@ -441,4 +442,44 @@ func TestTabFadesHoldDuringTransition(t *testing.T) {
 	steady(func() { a.open("d.go") })
 	steady(func() { a.removeTab(3, false) })
 	steady(func() { a.removeTab(0, false) })
+}
+
+// A closing tab only shrinks. Its colors must not fall back to a dim tab's.
+func TestClosingTabKeepsItsLook(t *testing.T) {
+	a := tabApp(t, 500)
+	a.palette = &themes[0]
+	prepareStatusPainter(a)
+	a.files, a.italic = a.small, a.small
+	a.tabMask = box{w: a.px(112), h: 3 * a.px(40)}
+	a.clip = box{0, 0, 2000, 500}
+	for _, active := range []bool{true, false} {
+		a.activate(1)
+		a.layoutTabs(500)
+		index := 1
+		if !active {
+			index = 2
+		}
+		colors := func(b tabArea, hover bool) (seen []ink) {
+			a.list = nil
+			a.drawTab(b, hover)
+			for _, q := range a.list {
+				if !slices.Contains(seen, q.color) {
+					seen = append(seen, q.color)
+				}
+			}
+			return seen
+		}
+		a.mx, a.my = -1, -1
+		before := colors(a.tabs[index], !active)
+		a.removeTab(index, false)
+		a.layoutTabs(500)
+		if a.tabs[index].idx >= 0 {
+			t.Fatal("tab is not closing", a.tabs)
+		}
+		if after := colors(a.tabs[index], false); !slices.Equal(before, after) {
+			t.Fatal("closing tab changed color", active, before, after)
+		}
+		a.animateTabs(a.tabRow.last.Add(tabResizeTime))
+		a.layoutTabs(500)
+	}
 }

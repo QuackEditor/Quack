@@ -31,6 +31,10 @@ func (t tabArea) closeBox() box {
 }
 
 type tabTitle struct {
+	// The look last painted. A closing tab keeps it while it shrinks, since
+	// falling back to the dim colors reads as a fade.
+	selected, hover bool
+
 	owner        *tab
 	path, label  string
 	width, inset int
@@ -252,6 +256,11 @@ func (a *app) drawTab(b tabArea, hover bool) {
 	}
 	// A file from a commit has its own tab while it fills the editor.
 	selected := b.idx == a.Active && a.inspection() == nil && a.review == nil
+	if b.idx < 0 {
+		selected, hover = title.selected, title.hover
+	} else {
+		a.tabRow.titles[b.idx].selected, a.tabRow.titles[b.idx].hover = selected, hover
+	}
 	base, tint, text := a.pane, a.fg.opacity(19), a.dim
 	if selected {
 		base, tint, text = a.bg, a.blue.opacity(45), a.fg
@@ -272,9 +281,9 @@ func (a *app) drawTab(b tabArea, hover bool) {
 		return
 	}
 	cx := close.x + close.w/2
-	hot := hover && close.has(a.mx, a.my)
+	hot := hover && b.idx >= 0 && close.has(a.mx, a.my)
 	if hot {
-		a.toolFace(close.inset(1), true, false)
+		a.roundFace(close.inset(1))
 	}
 	if t.Pinned {
 		color := a.blue

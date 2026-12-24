@@ -63,13 +63,17 @@ func (a *app) currentDiffView() diffView {
 }
 
 func (a *app) drawDiffViews() {
-	bar := a.diffViewBar()
-	a.fillBox(bar, a.toolRest())
 	current := a.currentDiffView()
 	for i, v := range diffViews {
 		b := a.diffViewBox(diffView(i))
 		over, on := a.overTool(b), diffView(i) == current
-		a.toolFace(b, over, on)
+		// Only the pointer fills a view. The underline marks the current one.
+		if over {
+			a.fillBox(b, a.toolHover())
+		}
+		if on {
+			a.fill(b.x+5, b.y+b.h-2, b.w-10, 2, a.blue)
+		}
 		a.toolText(b, v.label, false, a.toolInk(over, on))
 	}
 }
@@ -181,14 +185,19 @@ func (a *app) drawClosingGuest() {
 	clip := a.clip
 	a.clip = g.box
 	a.clip.h-- // stay above the divider like other inactive tabs
-	a.tabShape(g.box, a.pane, a.fg.opacity(19), false)
+	// Keep the open tab's colors, so that it only shrinks.
+	a.tabShape(g.box, a.bg, a.blue.opacity(45), true)
 	mid := g.y + g.h/2
 	a.clip.w = max(0, g.w-16)
 	a.fileIcon(g.x+tabIcon, mid, g.path)
 	x := g.x + tabLabel
 	a.clip.w = max(0, g.w-tabEnd)
 	if a.clip.w > tabLabel {
-		a.label(&a.italic, x, mid+a.fileBaseline, a.fitName(&a.italic, filepath.Base(g.path), g.from-35-tabLabel), a.dim)
+		a.label(&a.italic, x, mid+a.fileBaseline, a.fitName(&a.italic, filepath.Base(g.path), g.from-35-tabLabel), a.fg)
+	}
+	a.clip.w = g.w
+	if close := (tabArea{box: g.box}).closeBox(); close.w > 0 {
+		a.icon(iconTabClose, close.x+close.w/2, close.y+close.h/2, a.dim)
 	}
 	a.clip = clip
 }
@@ -205,7 +214,11 @@ func (a *app) drawGuest() {
 	a.tabShape(b, a.bg, a.blue.opacity(45), true)
 	a.fileIcon(b.x+tabIcon, mid, path)
 	close := a.guestClose()
-	a.toolIcon(close.inset(1), iconTabClose, a.overTool(close), false)
+	over := a.overTool(close)
+	if over {
+		a.roundFace(close.inset(1))
+	}
+	a.icon(iconTabClose, close.x+close.w/2, close.y+close.h/2, a.toolInk(over, false))
 	x := b.x + tabLabel
 	a.label(&a.italic, x, mid+a.fileBaseline, a.fitName(&a.italic, filepath.Base(path), close.x-x), a.fg)
 }

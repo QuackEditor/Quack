@@ -93,7 +93,7 @@ rg '^func Test' cmd/quack/clipboard_test.go
 
 ## Languages
 
-**Local syntax** — `languages.go` chooses a profile shared by editor, minimap, status and Markdown fences. `syntax.go` caches multiline state and handles HTML/CSS. `lexer.go` classifies words and spans. Follow `go_syntax.go` for Go type positions, `rust_syntax.go` for Rust calls, `c_syntax.go` for C and C++ declarators and template calls, `python_syntax.go` for Python names and calls, `python_string.go` for formatted strings, `javascript.go` for JS/TS context, `jsx.go` for tags versus type arguments and `markdown.go` for fences. `lexer.go` `modToken` handles go.mod and go.work, while go.sum is plain text. Test in `languages_test.go`, `syntax_test.go` or the corresponding language's test file.
+**Local syntax** — `languages.go` chooses a profile shared by editor, minimap, status and Markdown fences. `syntax.go` caches multiline state and handles HTML/CSS. `lexer.go` classifies words and spans. Follow `go_syntax.go` for Go type positions, `rust_syntax.go` for Rust calls, `c_syntax.go` for C and C++ declarators and template calls, `python_syntax.go` for Python names and calls, `python_string.go` for formatted strings, `javascript.go` for JS/TS context, `jsx.go` for tags versus type arguments and `markdown.go` for fences. `lexer.go` `modToken` handles go.mod and go.work, and `sumToken` handles go.sum. Test in `languages_test.go`, `syntax_test.go` or the corresponding language's test file.
 
 **Draft declarations** — `draft_names.go` scans up to 64 KiB of the current draft once per revision. `c_names.go`, `python_names.go` and `rust_names.go` collect language-specific hints. Equal name tables keep their identity so cached glyph rows survive unrelated edits.
 

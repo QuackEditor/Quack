@@ -292,8 +292,9 @@ retract [v1.0.0, v1.1.0]`, map[string]ink{
 		"replace": p.purple, "=>": p.teal, "../range": p.fg, "retract": p.purple, "v1.0.0": p.gold, "v1.1.0": p.gold})
 	checkTokens(t, "go.work", "use ./cmd", map[string]ink{"use": p.purple, "./cmd": p.fg})
 	const sum = "github.com/go/type v1.2.3/go.mod h1:ab//func+12="
-	checkTokens(t, "go.sum", sum, map[string]ink{sum: p.fg})
-	for name, label := range map[string]string{"go.mod": "Go module", "go.work": "Go workspace", "go.sum": "Go checksums"} {
+	checkTokens(t, "go.sum", sum, map[string]ink{
+		"github.com/go/type": p.fg, "v1.2.3": p.gold, "/go.mod": p.dim, "h1:ab//func+12=": p.green})
+	for name, label := range map[string]string{"go.mod": "Go module", "go.work": "Go workspace", "go.sum": "Go checksums", "go.work.sum": "Go checksums"} {
 		if got := fileType(name); got != label {
 			t.Errorf("%s has label %q, want %q", name, got, label)
 		}

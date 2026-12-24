@@ -63,6 +63,7 @@ const (
 	makeCode
 	glslCode
 	modCode
+	sumCode
 )
 
 type comments struct{ line, open, close string }
@@ -255,13 +256,15 @@ var languages = [...]language{
 		types:    cTypes + "vec2 vec3 vec4 ivec2 ivec3 ivec4 mat2 mat3 mat4 sampler2D samplerCube", literals: booleanValues},
 	modCode: {name: "Go module", ext: "mod", comments: comments{line: "//"},
 		keywords: "module go toolchain godebug require exclude replace retract tool ignore use"},
+	// Checksums have no comments, and their base64 may contain //.
+	sumCode: {name: "Go checksums", ext: "sum"},
 }
 
 // Resolve extensions once. Avoid building keyword maps for unused languages.
 var extensions, fences = func() (map[string]syntaxKind, map[string]syntaxKind) {
 	exts := make(map[string]syntaxKind)
 	tags := map[string]syntaxKind{
-		"golang": goCode, "go.mod": modCode, "go.work": modCode, "py3": pythonCode, "python3": pythonCode, "micropython": pythonCode,
+		"golang": goCode, "go.mod": modCode, "go.work": modCode, "go.sum": sumCode, "py3": pythonCode, "python3": pythonCode, "micropython": pythonCode,
 		"csharp": csharpCode, "csharp-script": csharpCode, "fsharp": fsharpCode, "objc": objcCode,
 		"objectivec": objcCode, "cplusplus": cppCode, "shellscript": shellCode, "pwsh": powershellCode,
 		"vbnet": vbCode, "visualbasic": vbCode, "postgresql": sqlCode, "mysql": sqlCode, "sqlite": sqlCode,
@@ -284,8 +287,7 @@ func languageByName(name string) (syntaxKind, string) {
 	case "go.work":
 		return modCode, "Go workspace"
 	case "go.sum":
-		// Checksums have no comments, and their base64 may contain //.
-		return plainCode, "Go checksums"
+		return sumCode, "Go checksums"
 	case "Makefile", "GNUmakefile", "makefile":
 		return makeCode, "Makefile"
 	case "Dockerfile", "Containerfile":

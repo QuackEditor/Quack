@@ -238,6 +238,9 @@ func (s *lexState) next(p *palette, b []byte, kind syntaxKind, first bool) (int,
 	if kind == modCode {
 		return l.modToken(p, b, first)
 	}
+	if kind == sumCode {
+		return sumToken(p, b, first)
+	}
 	want := s.want
 	s.want = 0
 	if ident(c) {
@@ -487,6 +490,29 @@ func (l *language) modToken(p *palette, b []byte, first bool) (int, ink) {
 	case word[0] == '"' || word[0] == '`':
 		return n, p.green
 	case bytes.IndexByte(word, '/') < 0 && (digit(word[0]) || n > 1 && word[0] == 'v' && digit(word[1])):
+		return n, p.gold
+	}
+	return n, p.fg
+}
+
+// Each go.sum line holds a module path, a version and a hash. The version
+// ends in /go.mod when the hash covers only that file.
+func sumToken(p *palette, b []byte, first bool) (int, ink) {
+	n := 1
+	for n < len(b) && !space(b[n]) {
+		n++
+	}
+	switch {
+	case first:
+		return n, p.fg
+	case b[0] == '/':
+		return n, p.dim
+	case bytes.HasPrefix(b, []byte("h1:")):
+		return n, p.green
+	case n > 1 && b[0] == 'v' && digit(b[1]):
+		if i := bytes.IndexByte(b[:n], '/'); i >= 0 {
+			n = i
+		}
 		return n, p.gold
 	}
 	return n, p.fg

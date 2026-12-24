@@ -198,8 +198,16 @@ func (a *app) sidebar() {
 	a.drawChangesHeader()
 	a.syncBar(0, 0, false)
 	a.drawSearchOptions()
+	a.drawSidebarEdge()
+}
+
+func (a *app) drawSidebarEdge() {
 	start := a.searchRow().y
-	a.fill(a.Width-1, start, 1, a.h-start, a.border)
+	if a.drag == "split" || a.drag == "" && a.onSplit(a.mx) && !a.popupOpen() && !a.confirming() {
+		a.fill(a.Width-2, start, 2, a.h-start, a.blue)
+	} else {
+		a.fill(a.Width-1, start, 1, a.h-start, a.border)
+	}
 }
 
 func (a *app) drawGitHeader(p sidebarPane, hover bool) {

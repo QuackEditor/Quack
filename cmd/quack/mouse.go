@@ -4,6 +4,9 @@ import "time"
 
 const splitGrab = 3
 
+// Drag the sidebar's right edge to resize it.
+func (a *app) onSplit(x int) bool { return abs(x-a.Width) <= splitGrab }
+
 type selectionUnit uint8
 
 const (
@@ -488,6 +491,8 @@ func (a *app) mouse(e event) {
 		return
 	}
 	if e.kind == evUp {
+		// The edge can stop short of the pointer. Clear its highlight.
+		a.paint = a.paint || a.drag == "split"
 		a.drag = ""
 		if e.button == 1 && a.pressed != noButton {
 			a.releaseButton(x, y)
@@ -510,7 +515,7 @@ func (a *app) mouse(e event) {
 			}
 		case a.drag == "" && e.resizeCursor != 0:
 			icon = e.resizeCursor
-		case a.drag == "split" || abs(x-a.Width) <= splitGrab:
+		case a.drag == "split" || a.onSplit(x):
 			icon = cursorWE
 		case a.drag == "graphSplit" || a.drag == "" && a.graphHandle().has(x, y):
 			icon = cursorNS
@@ -555,6 +560,7 @@ func (a *app) mouse(e event) {
 			// A single motion event can cross the entire tree or minimap.
 			// Skip repainting only when both endpoints share a region.
 			if region != outsideEditor && region == a.editorRegion(wasX, wasY) {
+				a.paint = a.paint || a.onSplit(x) != a.onSplit(wasX)
 				if len(a.blame.hits) > 0 && a.blameAt(x, y) != a.blameAt(wasX, wasY) {
 					a.paint = true
 				}
@@ -601,7 +607,7 @@ func (a *app) mouse(e event) {
 		}
 		a.dialogAction(dismissPanel)
 	}
-	if abs(x-a.Width) <= splitGrab {
+	if a.onSplit(x) {
 		if doubleClick {
 			full := a.maxSidebarWidth()
 			if a.Width >= full {

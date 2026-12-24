@@ -76,13 +76,29 @@ func shortHash(s string) bool {
 
 // Parents sit below the inspected commit. Bound the scan, since this runs
 // on every frame and a repository can have a million commits.
+const hashScan = 4096
+
 func (a *app) hashColor(hash string) ink {
-	if h := a.history; h != nil {
-		first := clamp(h.selected, 0, len(h.rows))
-		for _, c := range h.rows[first:min(len(h.rows), first+4096)] {
-			if strings.HasPrefix(c.id, hash) {
-				return a.laneColor(c.lane)
+	h := a.history
+	if h != nil && h.inspect != nil && len(h.rows) == 0 {
+		h = a.graph // opened from the panel or blame
+	}
+	if h == nil {
+		return a.blue
+	}
+	first := clamp(h.selected, 0, len(h.rows))
+	// The selection can move in the panel while the commit stays open.
+	if v := a.inspection(); v != nil && (first == len(h.rows) || h.rows[first].id != v.id) {
+		for i := 0; i < min(len(h.rows), hashScan); i++ {
+			if h.rows[i].id == v.id {
+				first = i
+				break
 			}
+		}
+	}
+	for _, c := range h.rows[first:min(len(h.rows), first+hashScan)] {
+		if strings.HasPrefix(c.id, hash) {
+			return a.laneColor(c.lane)
 		}
 	}
 	return a.blue

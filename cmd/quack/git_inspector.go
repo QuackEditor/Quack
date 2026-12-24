@@ -389,12 +389,8 @@ func (a *app) commitHashSpace(v *commitInspector) int {
 
 // Match the commit card: the hash takes its lane's color and a copy button.
 func (a *app) drawCommitHash(v *commitInspector, header int) {
-	h, tint := a.history, a.blue
-	if h.selected >= 0 && h.selected < len(h.rows) && h.rows[h.selected].id == v.id {
-		tint = a.laneColor(h.rows[h.selected].lane)
-	}
 	id := a.fitName(&a.small, v.id[:7], a.commitHashSpace(v))
-	a.note(commitHashX, header+18, id, tint)
+	a.note(commitHashX, header+18, id, a.hashColor(v.id))
 	button := box{commitHashX + a.width(&a.small, id) + 4, header + 3, hoverCopyWidth, 22}
 	icon, color := iconDuplicate, a.dim
 	target := box{commitHashX, header, button.x + button.w - commitHashX, 28}

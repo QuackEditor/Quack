@@ -64,6 +64,11 @@ type originalKept struct {
 func (e *originalKept) Error() string { return fmt.Sprintf("%v · original kept at %s", e.err, e.path) }
 func (e *originalKept) Unwrap() error { return e.err }
 
+// Swapping first syncs a recovery record, which takes as long as syncing a
+// small file. On a SATA SSD the two methods tied at 1 MiB. At 4 MiB a swapped
+// file appeared in 37 ms instead of 144.
+var swapSize = 4 << 20
+
 var errFileChanged = errors.New("file changed on disk · reload to recover edits")
 
 func (d *document) writeFile(path string) (saved os.FileInfo, err error) {
@@ -102,12 +107,13 @@ func (d *document) writeFile(path string) (saved os.FileInfo, err error) {
 	}
 	inPlace, swapped := linked, false
 	err = stagedWrite(path, func(stage *os.File) error {
-		swap := !inPlace && canSwap(stage)
+		text := d.root.fileTree(d.hasBOM())
+		swap := !inPlace && text.len() >= swapSize && canSwap(stage)
 		sum, out := crc32.New(saveTable), io.Writer(stage)
 		if swap {
 			out = io.MultiWriter(stage, sum)
 		}
-		if err := d.root.fileTree(d.hasBOM()).stream(out); err != nil || inPlace {
+		if err := text.stream(out); err != nil || inPlace {
 			return err
 		}
 		err := copyMetadata(old, stage, info)

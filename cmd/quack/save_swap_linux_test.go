@@ -22,6 +22,12 @@ func requireSwap(t *testing.T, path string) {
 	}
 }
 
+func swapAll(t *testing.T) {
+	before := swapSize
+	swapSize = 0
+	t.Cleanup(func() { swapSize = before })
+}
+
 func onlyFile(t *testing.T, path, want string) {
 	t.Helper()
 	b, err := os.ReadFile(path)
@@ -44,6 +50,7 @@ func onSaveSync(t *testing.T, f func(*os.File) error) {
 }
 
 func TestSwapSave(t *testing.T) {
+	swapAll(t)
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	path := fixture(t, "main", "old\n")
 	requireSwap(t, path)
@@ -78,6 +85,7 @@ func TestSwapSave(t *testing.T) {
 }
 
 func TestSwapSaveFailedSync(t *testing.T) {
+	swapAll(t)
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	path := fixture(t, "main", "old\n")
 	requireSwap(t, path)
@@ -107,6 +115,7 @@ func TestSwapSaveFailedSync(t *testing.T) {
 }
 
 func TestSwapSaveExternalEdit(t *testing.T) {
+	swapAll(t)
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	path := fixture(t, "main", "old\n")
 	requireSwap(t, path)
@@ -126,6 +135,7 @@ func TestSwapSaveExternalEdit(t *testing.T) {
 }
 
 func TestSwapSaveWithoutState(t *testing.T) {
+	swapAll(t)
 	path := fixture(t, "main", "old\n")
 	t.Setenv("XDG_STATE_HOME", path) // not a folder
 	d, err := loadDoc(path)
@@ -148,6 +158,7 @@ func TestSwapSaveChild(t *testing.T) {
 	if path == "" {
 		t.Skip("run by TestRecoverSave")
 	}
+	swapAll(t)
 	d, err := loadDoc(path)
 	must(t, err)
 	d.typeText("new ", false)
@@ -252,5 +263,23 @@ func TestRecoverSaveMissingDrive(t *testing.T) {
 	recoverSaves()
 	if _, err := os.Stat(f.Name()); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestSwapSaveSize(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	path := fixture(t, "main", strings.Repeat("x", swapSize-2))
+	requireSwap(t, path)
+	d, err := loadDoc(path)
+	must(t, err)
+	defer d.close()
+	swaps := 0
+	onSaveSync(t, func(f *os.File) error { swaps++; return f.Sync() })
+	for want := range [2]int{} {
+		d.typeText("x", false) // the second one reaches the limit
+		must(t, d.save())
+		if swaps != want {
+			t.Fatalf("%d bytes swapped %d times", d.root.len(), swaps)
+		}
 	}
 }

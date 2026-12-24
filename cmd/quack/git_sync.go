@@ -197,17 +197,6 @@ func (a *app) syncHeight() int {
 	return 0
 }
 
-// Git Changes has its commit box at the bottom, so the controls stay above
-// its files. Everywhere else they sit below the commits.
-func (a *app) syncTop() int {
-	if a.gitView != nil {
-		return a.syncHeight()
-	}
-	return 0
-}
-
-func (a *app) syncBottom() int { return a.syncHeight() - a.syncTop() }
-
 func (a *app) syncTask(label string, work func(context.Context) (func(), error)) bool {
 	u := &a.syncUI
 	if u.busy != nil || a.gitJob != nil || a.saving != nil {
@@ -331,11 +320,7 @@ func (a *app) syncBar(x, y int, click bool) bool {
 	if h == 0 {
 		return false
 	}
-	row := a.searchRow()
-	top, edge := row.y+row.h, h-1
-	if a.syncBottom() > 0 {
-		top, edge = a.contentBottom()-h, 0
-	}
+	top := a.contentBottom() - h // below the commits or the commit box
 	if click && (y < top || y >= top+h) {
 		return false
 	}
@@ -354,7 +339,7 @@ func (a *app) syncBar(x, y int, click bool) bool {
 	}
 	if !click {
 		a.fill(0, top, a.Width-1, h, a.top)
-		a.fill(0, top+edge, a.Width-1, 1, a.border)
+		a.fill(0, top, a.Width-1, 1, a.border)
 	}
 	if label := u.visibleLabel(); u.busy != nil && label != "" {
 		cancel := box{a.Width - 66, top + 1, 62, 26}

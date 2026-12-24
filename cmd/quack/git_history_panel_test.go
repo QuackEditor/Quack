@@ -394,7 +394,7 @@ func TestBranchPanelControls(t *testing.T) {
 	must(t, err)
 	a.syncUI.snap = snap
 	pane := a.graphPane()
-	if a.syncHeight() == 0 || a.syncTop() != 0 || pane.top()+pane.height != a.contentBottom()-a.syncHeight() {
+	if a.syncHeight() == 0 || pane.top()+pane.height != a.contentBottom()-a.syncHeight() {
 		t.Fatal("the Git controls are not below the commits", pane)
 	}
 	clickAt(a, a.Width-40, a.contentBottom()-a.syncHeight()+12)
@@ -415,12 +415,20 @@ func TestBranchPanelControls(t *testing.T) {
 	}
 	press(a, "Escape", 0)
 
-	// Git Changes keeps the controls above its files. The branch name goes
-	// back to the panel from there and from the full history.
+	// Git Changes has the same controls below its commit box. The branch name
+	// goes back to the panel from there and from the full history.
 	a.toggleGitView()
-	if a.syncTop() == 0 || a.syncBottom() != 0 {
-		t.Fatal("the controls cover the commit box")
+	row, l := a.searchRow(), a.commitLayout()
+	files, staged := a.sidebarPanes()
+	controls := a.contentBottom() - a.syncHeight()
+	if files.header != row.y+row.h || staged.top()+staged.height > l.field.y-13 || l.field.y-13+l.height != controls || l.button.y+l.button.h > controls {
+		t.Fatal("the controls are not below the commit box", l, controls)
 	}
+	clickAt(a, a.Width-40, controls+12)
+	if a.picker == nil {
+		t.Fatal("missing Git actions in Git Changes")
+	}
+	press(a, "Escape", 0)
 	clickBranch(a)
 	if a.gitView != nil || !a.graphPanelOpen() || a.focus != "graph" {
 		t.Fatal("the branch name did not replace Git Changes")

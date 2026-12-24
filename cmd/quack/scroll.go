@@ -199,7 +199,7 @@ func (a *app) sidebarStride() int {
 
 func (a *app) sidebarPanes() (sidebarPane, sidebarPane) {
 	row := a.searchRow()
-	topBar := row.y + row.h + a.syncTop() + a.searchFilters().h
+	topBar := row.y + row.h + a.searchFilters().h
 	entryH := a.sidebarStride()
 	s := scrollList{header: topBar, pos: &a.TreeRow, stride: entryH, pad: treePad, height: a.contentBottom() - topBar - a.searchFooterHeight(), count: len(a.entries), motion: &a.sideMotion}
 	if view := a.sidebarResults(); view != nil {
@@ -213,10 +213,10 @@ func (a *app) sidebarPanes() (sidebarPane, sidebarPane) {
 		s.height -= a.graphPanelHeight()
 		s = a.inspectorList(v, s)
 	} else if h := a.history; h != nil {
-		s.height -= a.syncBottom()
+		s.height -= a.syncHeight()
 		s = a.commitRows(h, s)
 	} else if v := a.gitView; v != nil {
-		height := max(0, s.height-a.commitLayout().height)
+		height := max(0, s.height-a.syncHeight()-a.commitLayout().height)
 		s.inset = min(gitHeaderHeight, height/2)
 		staged := s
 		staged.pos, staged.count = &v.stagedRow, len(a.entries)-v.split-1

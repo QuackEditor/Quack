@@ -583,7 +583,7 @@ New or modified draft lines show **Uncommitted**. Click a committed annotation t
 
 ## Sync branches and remotes
 
-Open a local Git project and click the branch name for the **branch panel**, or press **Ctrl+Shift+G** for **Git Changes**. Both show sync controls, below the commits in the panel and above the files in Git Changes. On narrow sidebars, open **More** for Pull and Push. A branch without a remote shows **Local only** and keeps every remote action in the **Actions** menu. Projects opened as SSH folders use a separate file service. For Git sync, open a local clone, which can use an SSH or HTTPS remote.
+Open a local Git project and click the branch name for the **branch panel**, or press **Ctrl+Shift+G** for **Git Changes**. Both show sync controls at the bottom of the sidebar. On narrow sidebars, open **More** for Pull and Push. A branch without a remote shows **Local only** and keeps every remote action in the **Actions** menu. Projects opened as SSH folders use a separate file service. For Git sync, open a local clone, which can use an SSH or HTTPS remote.
 
 | Control | What it does |
 | --- | --- |

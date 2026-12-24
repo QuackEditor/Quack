@@ -198,7 +198,7 @@ text(610,2018,'Z  Zed 1.33.0',24,pink,650,'start',display)
 text(800,2018,'VC  VSCodium 1.143.17232',24,purple,650,'start',display)
 text(R,2018,'Core i7-6500U / Linux / Xvfb',23,light,530,'end',display)
 text(M,2064,'Fresh profiles and generated files. Edit times run from the first keystroke to file close or rename, excluding file opening.',24,light,450,'start',display)
-text(M,2104,'Only byte-verified saves count toward speedups. Trials alternated between editors.',24,light,450,'start',display)
+text(M,2104,'Only byte-verified saves count. All editors reran the first SSD row, with Quack c63f560.',24,light,450,'start',display)
 text(R,2104,'github.com/QuackEditor/Quack',24,gold,630,'end',display)
 out('</g></g></g>')
 const svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'"><title>Quack, Sublime Text, Zed and VSCodium on Linux</title>'+els.join('\n')+'</svg>'

@@ -223,7 +223,9 @@ func (p *painter) menuHighlight(b box, accent ink, keyboard, pressed bool) {
 	case pressed:
 		p.rounded(b, 6, p.active)
 	default:
-		p.rounded(b, 6, p.hover)
+		// Panels are lighter than the sidebar. Lift the fill so the row
+		// stands out as much as a hovered file.
+		p.rounded(b, 6, p.hover.mix(p.fg, 13))
 	}
 }
 

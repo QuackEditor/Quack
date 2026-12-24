@@ -327,6 +327,10 @@ func (a *app) commandKey(e event) bool {
 		a.switchTab(int(e.key[0] - '1'))
 		return true
 	}
+	// Shift+Delete is a second binding for Delete Line.
+	if a.focus == "code" && e.key == "Delete" && e.shift && !e.ctrl && !e.alt && !a.doc().binary() {
+		e.key, e.ctrl = "K", true
+	}
 	if !e.ctrl && !e.alt && e.key != "F3" && e.key != "F4" && e.key != "F7" && e.key != "F8" {
 		return false
 	}

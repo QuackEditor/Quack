@@ -180,3 +180,22 @@ func TestIndentDuringIndex(t *testing.T) {
 		d.history(false)
 	}
 }
+
+func TestShiftDeleteLine(t *testing.T) {
+	a := keyApp(t, regularMode, "one\ntwo\nthree")
+	a.doc().set(point(5))
+	press(a, "Delete", shift)
+	checkText(t, a, "one\nthree")
+	press(a, "Z", ctrl)
+	checkText(t, a, "one\ntwo\nthree")
+
+	// Text fields keep their own Delete behavior.
+	press(a, "F", ctrl)
+	press(a, "Delete", shift)
+	checkText(t, a, "one\ntwo\nthree")
+
+	a = keyApp(t, regularMode, "one\ntwo")
+	a.doc().readOnly = true
+	press(a, "Delete", shift)
+	checkText(t, a, "one\ntwo")
+}

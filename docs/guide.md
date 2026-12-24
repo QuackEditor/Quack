@@ -206,7 +206,7 @@ Closing an edited tab prompts you to save, discard or cancel. Enter saves by def
 | Skip a match by moving only the newest selection | Ctrl+Shift+D |
 | Split the selection into cursors at the end of each selected line | Ctrl+Shift+L |
 | Replace all in one selected block | Ctrl+Shift+H |
-| Select, delete or join lines | Ctrl+L, Ctrl+Shift+K, Ctrl+J |
+| Select, delete or join lines | Ctrl+L, Ctrl+Shift+K or Shift+Delete, Ctrl+J |
 | Move lines up or down | Alt+Up or Alt+Down |
 | Duplicate lines above or below | Alt+Shift+Up or Alt+Shift+Down |
 | Copy or cut selected text, or whole lines when nothing is selected | Ctrl+C, Ctrl+X |

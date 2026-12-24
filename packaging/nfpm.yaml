@@ -1,0 +1,95 @@
+# Built by .github/gui/package.py from the staged Linux archive.
+name: quack
+arch: ${PACKAGE_ARCH}
+platform: linux
+version: ${PACKAGE_VERSION}
+release: 1
+section: editors
+priority: optional
+maintainer: stagas <stagas@users.noreply.github.com>
+description: A tiny, lightning-fast code editor
+homepage: https://github.com/QuackEditor/Quack
+license: MIT
+
+# Keep the bundled SDL3 private. Quack finds it and quack-lsp beside itself.
+contents:
+  - src: stage/quack/quack
+    dst: /usr/lib/quack/quack
+  - src: stage/quack/quack-lsp
+    dst: /usr/lib/quack/quack-lsp
+  - src: stage/quack/quack-libs/libSDL3.so.0
+    dst: /usr/lib/quack/quack-libs/libSDL3.so.0
+  - src: /usr/lib/quack/quack
+    dst: /usr/bin/quack
+    type: symlink
+  - src: stage/quack/share/applications/quack.desktop
+    dst: /usr/share/applications/quack.desktop
+  - src: stage/quack/share/icons/hicolor
+    dst: /usr/share/icons/hicolor
+    type: tree
+  - src: stage/quack/LICENSE
+    dst: /usr/share/doc/quack/copyright
+    packager: deb
+  - src: stage/quack/LICENSE
+    dst: /usr/share/licenses/quack/LICENSE
+    packager: rpm
+  - src: stage/quack/THIRD_PARTY_NOTICES
+    dst: /usr/share/doc/quack/THIRD_PARTY_NOTICES
+
+# SDL3 loads the cursor, EGL, xkbcommon, Xfixes and Xrandr libraries at run time.
+overrides:
+  deb:
+    depends:
+      - libc6 (>= 2.38)
+      - fontconfig
+      - fonts-dejavu-core
+      - libegl1
+      - libfreetype6
+      - libgl1
+      - libglib2.0-bin
+      - libharfbuzz0b
+      - libwayland-client0
+      - libwayland-cursor0
+      - libwayland-egl1
+      - libx11-6
+      - libxcursor1
+      - libxext6
+      - libxfixes3
+      - libxi6
+      - libxkbcommon0
+      - libxrandr2
+      - ripgrep
+      - xdg-utils
+    recommends:
+      - fonts-firacode
+      - fonts-noto-color-emoji
+      - git
+      - openssh-client
+      - zenity
+  # Library and file names work on both Fedora and openSUSE.
+  rpm:
+    depends:
+      - libc.so.6(GLIBC_2.38)(64bit)
+      - libEGL.so.1()(64bit)
+      - libGL.so.1()(64bit)
+      - libX11.so.6()(64bit)
+      - libXcursor.so.1()(64bit)
+      - libXext.so.6()(64bit)
+      - libXfixes.so.3()(64bit)
+      - libXi.so.6()(64bit)
+      - libXrandr.so.2()(64bit)
+      - libfreetype.so.6()(64bit)
+      - libharfbuzz.so.0()(64bit)
+      - libwayland-client.so.0()(64bit)
+      - libwayland-cursor.so.0()(64bit)
+      - libwayland-egl.so.1()(64bit)
+      - libxkbcommon.so.0()(64bit)
+      - font(dejavusansmono)
+      - /usr/bin/fc-match
+      - /usr/bin/gio
+      - /usr/bin/rg
+      - /usr/bin/xdg-open
+    recommends:
+      - git
+      - openssh-clients
+      - zenity

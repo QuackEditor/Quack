@@ -8,6 +8,16 @@ packaging/update.py 0.15.0
 
 This sets the version and checksums in every recipe. If you change anything else in `PKGBUILD`, regenerate `.SRCINFO` on Arch with `makepkg --printsrcinfo > .SRCINFO` and raise `pkgrel`.
 
+## deb and rpm
+
+Every release includes these for x86-64 and ARM64, so there is nothing to publish by hand. `.github/gui/package.py` builds them from `nfpm.yaml` using the same files as the Linux archive. The packages aren't signed.
+
+`test.sh` installs them in clean Ubuntu, Debian, Fedora and openSUSE containers. CI leaves out openSUSE because its mirrors can be slow, so test it by hand after changing `nfpm.yaml`. Name one or more to test only those. Each needs up to 1 GB of disk space while it runs.
+
+```sh
+packaging/test.sh dist/quack-linux-amd64 debian-13 fedora
+```
+
 ## AUR
 
 The package is `quack-editor-bin`, because `quack` on the AUR is an Emacs package. It uses Arch's SDL3 instead of the bundled copy.

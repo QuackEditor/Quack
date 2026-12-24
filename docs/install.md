@@ -41,7 +41,13 @@ Quack doesn’t yet have a trusted Windows code-signing certificate. If SmartScr
 
 **Download** · [Intel / AMD](https://github.com/QuackEditor/Quack/releases/latest/download/quack-linux-amd64.tar.gz) · [ARM64](https://github.com/QuackEditor/Quack/releases/latest/download/quack-linux-arm64.tar.gz)
 
-On Ubuntu 26.04 or newer, add `libsdl3-0` to the command below to use system SDL3. On Ubuntu 24.04, run it as written and use the shared library in the [downloaded archive](#unix-install).
+Releases after 0.15.0 also have `.deb` and `.rpm` packages on the [release page](https://github.com/QuackEditor/Quack/releases/latest) for Intel / AMD (`amd64`) and ARM64. They install everything Quack needs, including the `quack` command and menu entry. Run the command for your system in your downloads folder. To upgrade, install the newer package the same way.
+
+- **Ubuntu 24.04 or Debian 13, and newer** — `sudo apt install ./quack-linux-amd64.deb`
+- **Fedora** — `sudo dnf install ./quack-linux-amd64.rpm`
+- **openSUSE Tumbleweed** — `sudo zypper install --allow-unsigned-rpm ./quack-linux-amd64.rpm`
+
+To use the archive instead, install these packages first. On Ubuntu 26.04 or newer, add `libsdl3-0` to the command below to use system SDL3. On Ubuntu 24.04, run it as written and use the shared library in the [downloaded archive](#unix-install).
 
 ```sh
 sudo apt install libgl1 libegl1 libx11-6 libxext6 libxi6 libxrandr2 libxcursor1 libxfixes3 \

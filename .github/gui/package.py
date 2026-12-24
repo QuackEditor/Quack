@@ -22,6 +22,8 @@ RG = {
     "x86_64-apple-darwin": "aa9183b0e0bfac03c5818895ad18b75001c402d230063898abfe5a58cd413caa",
 }
 
+NFPM = "github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.49.2"
+
 
 def ripgrep(dest, arch):
     windows = sys.platform == "win32"
@@ -134,6 +136,15 @@ def mac_app(root, version):
     return resources
 
 
+def linux_packages(name, arch, version):
+    env = dict(os.environ, PACKAGE_ARCH=arch, PACKAGE_VERSION=version or "0.0.0")
+    # This runs on the build machine, so ignore the flags for Quack itself.
+    env["CGO_ENABLED"] = "0"
+    for kind in ("deb", "rpm"):
+        sp.check_call(["go", "run", NFPM, "package", "--config", "packaging/nfpm.yaml",
+                       "--packager", kind, "--target", f"{name}.{kind}"], env=env)
+
+
 def build(target, dest):
     system, arch = target.split("-")
     actual = sp.check_output(["go", "env", "GOOS", "GOARCH"], text=True).split()
@@ -213,6 +224,8 @@ def build(target, dest):
         package_app(root, name.with_suffix(".zip"))
     else:
         shutil.make_archive(str(name), "zip" if system == "windows" else "gztar", root.parent, root.name)
+    if system == "linux":
+        linux_packages(name, arch, version)
 
 
 if __name__ == "__main__":

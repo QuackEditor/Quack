@@ -45,7 +45,7 @@ OUT = Path("evidence")
 OUT.mkdir(exist_ok=True)
 target = sys.argv[1]
 system = target.split("-")[0]
-archive, = Path("dist").glob("quack-" + target + ".*")
+archive, = (p for p in Path("dist").glob("quack-" + target + ".*") if p.suffix in (".gz", ".zip"))
 digest = hashlib.sha256(archive.read_bytes()).hexdigest()
 (OUT/"SHA256SUMS").write_text(f"{digest}  {archive.name}\n")
 stage = Path("unpacked")

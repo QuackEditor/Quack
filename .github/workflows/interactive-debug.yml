@@ -168,6 +168,9 @@ jobs:
           QUACK_MAC_SIGN_IDENTITY: ${{ inputs.mac_sign_identity || '-' }}
           QUACK_MAC_NOTARY_PROFILE: ${{ inputs.mac_notary_profile }}
         run: python3 .github/gui/package.py "$TARGET"
+      - name: Install the deb and rpm in clean containers
+        if: startsWith(env.TARGET, 'linux-') && inputs.build == 'source'
+        run: packaging/test.sh "dist/quack-$TARGET" ubuntu-24.04 ubuntu-26.04 debian-13 fedora
       - name: Test the unpacked application
         if: env.TARGET != 'freebsd-amd64'
         id: host

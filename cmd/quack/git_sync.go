@@ -223,11 +223,15 @@ func (a *app) syncGear() box {
 	if !a.syncReady() {
 		return box{}
 	}
-	x := a.Width - 28
-	if a.graphBar().h > 0 {
-		x -= 26 // beside the search button
+	return box{4, a.syncHeader() + 1, 24, gitHeaderHeight - 1}
+}
+
+// Header text starts after the gear, even before the gear can appear.
+func (a *app) syncTextX() int {
+	if a.syncVisible() {
+		return 34
 	}
-	return box{x, a.syncHeader() + 1, 24, gitHeaderHeight - 1}
+	return 10
 }
 
 // The gear turns into a Cancel button once an operation shows its progress.
@@ -263,15 +267,18 @@ func (a *app) drawSyncGear() {
 	a.toolIcon(b, icon, a.sidebarHover() && b.has(a.mx, a.my), a.syncHeight() > 0)
 }
 
+// The download icon stands for "Fetched" in front of the time.
+const fetchedIcon = 16
+
 // Say what the header has room for, or nothing at all.
-func (a *app) syncStatus(space int) (string, ink) {
+func (a *app) syncStatus(space int) (label string, tint ink, fetched bool) {
 	if !a.syncReady() || space < 24 {
-		return "", a.dim
+		return "", a.dim, false
 	}
 	u := &a.syncUI
 	s := u.snap
 	if label := u.visibleLabel(); u.busy != nil && label != "" {
-		return a.fitName(&a.small, label, space), a.fg
+		return a.fitName(&a.small, label, space), a.fg, false
 	}
 	var labels []string
 	switch stamp := u.fetched[s.Pull.Remote]; {
@@ -290,16 +297,26 @@ func (a *app) syncStatus(space int) (string, ink) {
 		if short == time.Now().Format("Jan 2") {
 			short = stamp.Format("15:04")
 		}
-		labels = []string{"Fetched " + stamp.Format("Jan 2 15:04"), "Fetched " + short, short}
+		labels = []string{stamp.Format("Jan 2 15:04"), short}
+		fetched = true
+		space -= fetchedIcon
 	default:
 		labels = []string{"Local refs · Fetch to refresh", "Local refs", "Local"}
 	}
 	for _, label := range labels {
 		if a.width(&a.small, label) <= space {
-			return label, a.dim
+			return label, a.dim, fetched
 		}
 	}
-	return "", a.dim
+	return "", a.dim, false
+}
+
+func (a *app) drawSyncStatus(x, y int, label string, tint ink, fetched bool) int {
+	if fetched {
+		a.icon(iconDownload, x+6, y-4, tint)
+		x += fetchedIcon
+	}
+	return a.note(x, y, label, tint)
 }
 
 func (a *app) drawChangesHeader() {
@@ -308,8 +325,9 @@ func (a *app) drawChangesHeader() {
 	}
 	y := a.syncHeader()
 	a.fill(0, y, a.Width-1, gitHeaderHeight, a.top)
-	status, tint := a.syncStatus(a.syncGear().x - 16)
-	a.note(10, y+15, status, tint)
+	x := a.syncTextX()
+	label, tint, fetched := a.syncStatus(a.Width - 10 - x)
+	a.drawSyncStatus(x, y+15, label, tint, fetched)
 	a.drawSyncGear()
 }
 

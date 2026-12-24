@@ -62,6 +62,7 @@ const (
 	iconRegexp
 	iconArrowUp
 	iconArrowDown
+	iconDownload
 	iconCount
 )
 
@@ -98,7 +99,7 @@ func (p *painter) iconMask(id symbol) *image.Alpha {
 	pen := 1.45 * s
 	center := float64(size / 2)
 	switch id {
-	case iconBranch, iconGitDiff, iconFile, iconWrap, iconMaximize, iconMinimize, iconRestore, iconCollapseAll, iconExternal, iconNewFile, iconNewFolder, iconFolder, iconDuplicate, iconClipboard, iconTrash, iconSave, iconSaveAll:
+	case iconBranch, iconGitDiff, iconFile, iconWrap, iconMaximize, iconMinimize, iconRestore, iconCollapseAll, iconExternal, iconNewFile, iconNewFolder, iconFolder, iconDuplicate, iconClipboard, iconTrash, iconSave, iconSaveAll, iconDownload:
 		// Align the edges of straight strokes to whole device pixels.
 		pen = math.Max(1, math.Round(1.15*s))
 		center += math.Mod(pen, 2) / 2
@@ -226,6 +227,11 @@ func (p *painter) iconMask(id symbol) *image.Alpha {
 	case iconArrowDown:
 		stroke(0, -5, 0, 5)
 		stroke(-4, 1, 0, 5, 4, 1)
+	case iconDownload:
+		// An arrow dropping into a tray.
+		stroke(0, -6, 0, 2)
+		stroke(-3, -1, 0, 2, 3, -1)
+		stroke(-5, 2, -5, 5, 5, 5, 5, 2)
 	case iconCheck:
 		stroke(-5, 0, -1, 4, 5, -4)
 	case iconExternal:

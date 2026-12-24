@@ -422,7 +422,7 @@ func TestBranchPanelControls(t *testing.T) {
 	// Progress is in the header, where the gear cancels it.
 	cancelled := false
 	a.syncUI.busy, a.syncUI.label, a.syncUI.cancel = make(chan func()), "Fetching origin", func() { cancelled = true }
-	if label, _ := a.syncStatus(500); label != "Fetching origin" {
+	if label, _, fetched := a.syncStatus(500); label != "Fetching origin" || fetched {
 		t.Fatal("missing progress", label)
 	}
 	if gear(); !cancelled || a.syncHeight() == 0 {
@@ -430,8 +430,8 @@ func TestBranchPanelControls(t *testing.T) {
 	}
 	a.syncUI.busy, a.syncUI.label, a.syncUI.cancel = nil, "", nil
 	a.syncUI.fetched = map[string]time.Time{"origin": time.Date(2020, 12, 23, 12, 25, 0, 0, time.Local)}
-	for _, want := range []string{"Fetched Dec 23 12:25", "Fetched Dec 23", "Dec 23"} {
-		if got, _ := a.syncStatus(a.width(&a.small, want)); got != want {
+	for _, want := range []string{"Dec 23 12:25", "Dec 23"} {
+		if got, _, fetched := a.syncStatus(fetchedIcon + a.width(&a.small, want)); got != want || !fetched {
 			t.Fatal("wrong status", got, want)
 		}
 	}

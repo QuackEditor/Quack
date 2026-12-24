@@ -352,16 +352,16 @@ func (a *app) drawCommits(s scrollList) {
 			}
 		}
 	}
-	end := a.note(10, s.header+15, label, a.dim)
-	if gear := a.syncGear(); gear.w > 0 {
-		right = gear.x - 4
+	end := a.note(a.syncTextX(), s.header+15, label, a.dim)
+	if a.syncGear().w > 0 {
 		a.drawSyncGear()
 		if h.base == nil && h.graph == nil {
 			// The branch can lose its "HEAD →", but keeps some room.
 			dot := a.width(&a.small, " · ")
 			branch := min(90, a.width(&a.small, strings.TrimPrefix(h.branch, "HEAD ")))
-			if status, tint := a.syncStatus(right - end - dot - branch - 10); status != "" {
-				end = a.note(a.note(end, s.header+15, " · ", a.dim), s.header+15, status, tint)
+			if status, tint, fetched := a.syncStatus(right - end - dot - branch - 10); status != "" {
+				end = a.note(end, s.header+15, " · ", a.dim)
+				end = a.drawSyncStatus(end, s.header+15, status, tint, fetched)
 			}
 		}
 	}

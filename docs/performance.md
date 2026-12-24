@@ -1,14 +1,25 @@
 # Performance
 
-On a Linux RAM disk, Quack applied **262,144 simultaneous edits and saved the file in 120 ms**.
-Sublime Text took 647 ms. VSCodium stopped at its default limit of 10,000 cursors.
+On a Linux RAM disk, Quack applied **262,144 simultaneous edits and saved the file in 97 ms**.
+Sublime Text took 524 ms and Zed 20.4 seconds. VSCodium stopped at its default limit of 10,000 cursors.
 
-This comparison used earlier development builds of Quack with generated files and fresh editor profiles.
+This comparison used Quack [`6ad6135`](https://github.com/QuackEditor/Quack/commit/6ad6135), Sublime Text 4215,
+Zed 1.33.0 and VSCodium 1.143.17232 with generated files and fresh editor profiles.
 Timing started with the first keystroke after the file opened and ended when the editor closed
 or renamed the output file. We checked the saved bytes before calculating speedups.
-The chart shows the median of three runs on a RAM disk and a single run on an SSD.
+The chart shows the median of three runs on a RAM disk and three on an SSD.
 
-[![Quack, Sublime Text and VSCodium on Linux. For one edit and save in a 128 MiB file with 128-byte lines, Quack was 3.97× as fast as Sublime Text and 52.45× as fast as VSCodium on a RAM disk. The SSD ratios were 1.13× and 2.92×.](quack-benchmark.png)](quack-benchmark.png)
+[![Quack, Sublime Text, Zed and VSCodium on Linux. For one edit and save in a 128 MiB file with 128-byte lines on a RAM disk, Quack was 3.70× as fast as Sublime Text, 8.20× as fast as Zed and 17.47× as fast as VSCodium. The SSD ratios were 1.02×, 0.13× and 1.98×, so Zed was faster there.](quack-benchmark.png)](quack-benchmark.png)
+
+- **Zed was faster on the SSD for both 128 MiB files.** A system call trace showed that Zed does not
+  flush the saved file to disk. Quack, Sublime Text and VSCodium do, which takes longer
+  and protects the save if the power fails.
+- Zed has no default Linux shortcut for splitting a selection into lines, so we bound one. We also turned off
+  its updates, telemetry and project trust prompt. It adds a missing final newline on save, which we accepted in the
+  single-line test.
+- All editors ran under Xvfb with software rendering on a Core i7-6500U with 8 GB of RAM. Editors that
+  draw with the GPU may do better on a real display. Some Zed and VSCodium runs on the largest files
+  also swapped memory, which adds to their times.
 
 ## Footprint
 

@@ -1,0 +1,8 @@
+[
+  ["Hard links and metadata", 1, 1, 1, 1],
+  ["UTF-8 BOM in CSV", 1, 1, 1, 1],
+  ["Chinese characters", 1, 1, 1, 1],
+  ["Right-to-left Hebrew", 1, 0, 1, 1],
+  ["Mixed line endings preserved", 1, 0, 0, 0],
+  ["Both conflicting versions kept", 1, 1, 1, 1]
+]

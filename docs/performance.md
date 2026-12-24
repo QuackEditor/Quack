@@ -21,6 +21,8 @@ The chart shows the median of three runs on a RAM disk and three on an SSD.
   draw with the GPU may do better on a real display. Some Zed and VSCodium runs on the largest files
   also swapped memory, which adds to their times.
 
+The [scripts and raw results](../scripts/benchmark/README.md) are in the repository.
+
 ## Footprint
 
 | Quack on Linux x86-64 | Executable | Warm startup | Private RAM | Resident RAM | Idle CPU (one core) |

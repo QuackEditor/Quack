@@ -1,0 +1,163 @@
+const fs=require("fs"),sharp=require("sharp"),path=require('path'),assert=require('node:assert/strict')
+// Run node render.cjs <quack version>. Needs sharp, Inter and JetBrains Mono.
+const root=__dirname,repo=path.join(root,'../..')
+function read(n){return fs.readFileSync(path.join(root,n),"utf8").trim()}
+const ids=["single","dense","m65536","m262144","line"]
+const sizes=[134217729,134217729,2162688,8650752,33554433]
+const E=[['subl','Sublime Text','ST'],['zed','Zed','Z'],['codium','VSCodium','VC']]
+const labels=[["128 MiB","128-byte lines"],["128 MiB dense","8-byte lines"],["65,536 edits","2 MiB file"],["262,144 edits","8 MiB file"],["32 MiB","Single line"]]
+const rows=n=>read(n).split(/\r?\n/).map(x=>JSON.parse(x))
+const trials=rows('results.jsonl').filter(t=>!t.superseded)
+const median=l=>{l=[...l].sort((a,b)=>a-b);return l[(l.length-1)/2]}
+const cell=(disk,id,editor)=>{
+ const list=trials.filter(t=>t.storage==disk&&t.case==ids[id]&&t.editor==editor)
+ assert(list.length)
+ if(list.some(t=>!t.ok||t.ms==null)){const t=list.find(t=>!t.ok||t.ms==null);return {fail:t}}
+ assert.equal(list.length,3)
+ for(const t of list){assert.equal(t.size,sizes[id]+(t.final_newline?1:0));assert(t.alive)}
+ return {ms:median(list.map(t=>t.ms))}
+}
+const tests=['tmpfs','SSD'].map(disk=>labels.map((label,i)=>{
+ const q=cell(disk,i,'quack').ms
+ return {label,q,o:E.map(([e])=>{const c=cell(disk,i,e);return c.ms?{ms:c.ms,x:c.ms/q}:c})}
+}))
+const why=(t,short)=>t.changed==10000?(short?'10,000-cursor cap':'hit its default 10,000-cursor cap'):t.ready===false?(short?'Not ready':'never became ready to edit'):t.ms==null?(short?'Over 45 s':'did not finish saving within 45 s'):(short?'Wrong bytes':'saved the wrong bytes')
+const [ram,ssd]=tests,fmt=x=>x.toLocaleString('en-US',{maximumFractionDigits:1,minimumFractionDigits:1})+' ms',ratio=x=>x.toFixed(2)+'×'
+console.table([...ram,...ssd].map(({label,q,o})=>[label[0],fmt(q),...o.flatMap(c=>c.ms?[fmt(c.ms),ratio(c.x)]:[why(c.fail,1),''])]))
+const QV=process.argv[2]
+assert(QV,'Pass the Quack version to print')
+let els=[]
+const W=1560,H=2370,M=68,R=W-M
+let bg='#10141d',fg='#f7f8fb',light='#d1d9e7',sub='#a5b3c9',grid='#304053',gold='#ffd356',blue='#6bd9f4',purple='#c0a3ff',pink='#ff9cc8',green='#62e0b0',red='#ff9387'
+const font='Inter',display='Inter Display',mono='JetBrains Mono'
+function out(s){els.push(s)}
+function esc(x){return (''+x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')}
+function text(x,y,t,z,color=fg,w=500,anchor='start',f=font,sp=0,style=''){out('<text x="'+x+'" y="'+y+'" font-size="'+z+'" font-weight="'+w+'" font-family="'+f+'" fill="'+color+'" text-anchor="'+anchor+'" letter-spacing="'+sp+'" '+style+'>'+esc(t)+'</text>')}
+function rect(x,y,w,h,fill,r=0,a=1){out('<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="'+r+'" fill="'+fill+'" opacity="'+a+'"/>')}
+function line(x1,y1,x2,y2,c=grid,sw=1.5,a=1,dash=''){out('<path d="M'+x1+' '+y1+'L'+x2+' '+y2+'" fill="none" stroke="'+c+'" stroke-width="'+sw+'" opacity="'+a+'" stroke-dasharray="'+(dash||'none')+'"/>')}
+function circ(x,y,r,f,alpha=1){out('<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+f+'" opacity="'+alpha+'"/>')}
+function pathD(d,f,a=1){out('<path d="'+d+'" fill="'+f+'" opacity="'+a+'"/>')}
+const cols=[blue,pink,purple]
+function dot(x,y,c,r=9){if(c==pink){rect(x-r+1,y-r+1,2*r-2,2*r-2,c,2);return}if(c==purple)pathD('M'+x+' '+(y-r-1)+'l'+(r+1)+' '+(r+1)+' -'+(r+1)+' '+(r+1)+' -'+(r+1)+' -'+(r+1)+'Z',c);else circ(x,y,r,c)}
+function over(x,y,s,c=sub,side='start',z=21){text(x,y,s,z,c,700,side,mono,1.6)}
+function label(x,y,s,c,sz=27){dot(x+9,y-9,c);text(x+32,y,s,sz,c,650,'start',display,-.1)}
+function rule(y){line(M,y,R,y)}
+function heading(y,n,title,note){text(M,y,n,28,gold,700,'start',mono,-.6);line(M+53,y-27,M+53,y+1,'#686d79',2);text(M+76,y,title,44,fg,710,'start',display,-.9);text(R,y-2,note,24,light,500,'end',font,-.2)}
+function icon(x,y,yes){let c=yes?green:red
+ circ(x,y,16,c,.12)
+ out('<path transform="translate('+x+' '+y+')" d="'+(yes?'M-7 0l5 5 10 -11':'M-6 -6L6 6M6 -6L-6 6')+'" stroke="'+c+'" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>')
+}
+const wordmark=read('../../assets/icons/quack/in-app/wordmark.svg').replace(/^<svg[^>]*>/,'').replace(/<\/svg>$/,'')
+out('<defs><linearGradient id="header" x1="0%" y1="0%" x2="95%" y2="100%"><stop stop-color="#1f2c3b"/><stop offset="1" stop-color="#151a25"/></linearGradient><linearGradient id="ray"><stop stop-color="#ebb34a" stop-opacity="0"/><stop offset=".52" stop-color="#ffce4d" stop-opacity=".85"/><stop offset="1" stop-color="#ffeeb2" stop-opacity=".36"/></linearGradient><linearGradient id="water"><stop stop-color="#1a2433"/><stop offset="1" stop-color="#171f2d"/></linearGradient></defs>')
+rect(0,0,W,H,bg)
+rect(0,0,W,342,'url(#header)')
+// A set of tapering lines follows the top edge of the headline.
+for(let i=0;i<13;i++){
+ let x=365+i*7,y=39+i*5
+ out('<path d="M'+x+' '+y+'H'+(642+i*16)+'c165 0 174 -149 368 -149h570" fill="none" stroke="url(#ray)" stroke-width="'+(i==6?4:1.55)+'" opacity="'+(i==6?.98:.32)+'"/>')
+}
+out('<g transform="translate('+(M-2)+' 38) scale(.076) translate(0 -16)">'+wordmark+'</g>')
+over(R,85,"LINUX   /   EDITOR STRESS TEST",light,'end',23)
+text(M,208,'Edit + save speed',73,fg,790,'start',display,-2)
+text(M,266,'One edit in a 128 MiB file on a RAM disk',29,light,500,'start',display,-.2)
+text(M,306,'128 bytes per line    •    '+fmt(ram[0].q)+' in Quack',24,light,500,'start',display)
+line(690,149,690,299,'#425168',1.8)
+E.forEach(([,name],i)=>{const x=[832,1100,1366][i]
+ text(x,226,ratio(ram[0].o[i].x),72,cols[i],780,'middle',display,-2.4)
+ text(x,266,'as fast as',23,light,500,'middle',display,-.2)
+ text(x,298,name,27,fg,600,'middle',display,-.3)
+})
+line(0,342,W,342,'#3b495d',1.6)
+heading(414,'01','RAM disk','Median of 3 runs per completed test')
+text(M,460,'Quack speedup',27,light,600,'start',display)
+text(M+211,460,'=',26,sub,500)
+text(M+245,460,'other editor’s time ÷ Quack’s time',27,light,450,'start',display)
+E.forEach(([,name],i)=>label([866,1140,1280][i],460,(i?'':'vs ')+name,cols[i],26))
+const FOOT='Each tick doubles the speedup. Zed’s split-into-lines action has no default Linux shortcut, so we bound one.'
+const base=530,pitch=87,X=r=>base+pitch*Math.log2(r)
+over(M,524,'WORKLOAD')
+over(488,524,'QUACK',gold,'end')
+const top=546,rowH=150,bottom=top+rowH*5
+for(let pow=0;pow<=8;pow++){
+ const x=X(2**pow)
+ text(x,524,2**pow+'×',22,pow?sub:gold,600,'middle',mono)
+ line(x,top,x,bottom,pow?'#324254':gold,pow?1.4:2.6,pow?.95:.65,pow?'4 6':'')
+}
+rule(545)
+ram.forEach(({label:[t1,t2],q,o},i)=>{
+ let y=top+rowH*i+rowH/2
+ text(M,y-2,t1,33,fg,670,'start',display,-.3)
+ text(M,y+32,t2,24,sub,480,'start',font,-.1)
+ text(488,y+10,fmt(q),29,gold,670,'end',mono,-1.15)
+ o.forEach((c,j)=>{
+   const b=y-44+j*44,col=cols[j]
+   if(c.fail){
+     line(base,b,base+36,b,'#827c9a',2,.9,'4 4')
+     const t=E[j][1]+' '+why(c.fail)
+     rect(base+42,b-17,t.length*11.6,34,bg)
+     text(base+50,b+8,t,24,'#c3bad9',500,'start',display)
+     return
+   }
+   const x=X(c.x),x0=Math.min(base,x)
+   rect(x0,b-4.5,Math.abs(x-base),9,col,0,.81)
+   dot(x,b,col,10)
+   const tx=Math.max(x,base)+23
+   rect(tx-4,b-19,c.x>=100?272:c.x>=10?258:236,38,bg)
+   text(tx,b+11,ratio(c.x),32,col,720,'start',display,-.55)
+   text(tx+(c.x>=100?134:c.x>=10?116:100),b+9,fmt(c.ms),24,light,530,'start',display,-.2)
+ })
+ if(i<4) rule(top+rowH*(i+1))
+})
+rule(bottom)
+text(M,bottom+40,FOOT,24,sub,470,'start',display)
+const dy=1372-1192
+out('<g transform="translate(0 '+dy+')">')
+rect(0,1192,W,500,'url(#water)')
+heading(1259,'02','SSD','Median of 3 runs per completed test   •   Disk times vary')
+over(M,1318,'WORKLOAD')
+over(530,1318,'QUACK',gold,'end')
+const sx=[562,872,1182]
+E.forEach(([,name],j)=>label(sx[j]+22,1318,name,cols[j],26))
+rule(1339)
+ssd.forEach(({label:[t1],q,o},i)=>{
+ let y=1382+i*55
+ text(M,y,i==4?'32 MiB single line':t1,29,fg,600,'start',display,-.1)
+ text(530,y,fmt(q),25,gold,630,'end',mono,-.95)
+ o.forEach((c,j)=>{
+  if(c.ms){text(sx[j]+185,y,fmt(c.ms),24,light,530,'end',mono,-.95);text(sx[j]+298,y,ratio(c.x),29,c.x<1?sub:cols[j],700,'end',display,-.4)}
+  else text(sx[j]+155,y-1,why(c.fail,1),23,sub,480,'middle',display)
+ })
+ if(i<4) rule(y+17)
+})
+for(const x of sx)line(x,1295,x,1611,'#364357',1.6)
+text(M,1658,'Below 1× the other editor was faster. Zed didn’t flush saves to disk. The other three did, which takes longer.',24,sub,470,'start',display)
+out('<g transform="translate(0 44)">')
+heading(1710,'03','File and display checks','No editor crashes observed')
+const checks=JSON.parse(read('checks.json'))
+for(let part=0;part<2;part++){
+ const x=M+part*745
+ const head=[['Q',gold],['ST',blue],['Z',pink],['VC',purple]]
+ for(let j=0;j<4;j++)text(x+430+j*72,1774,head[j][0],23,head[j][1],680,'middle',mono)
+ for(let i=0;i<3;i++){
+  const [name,...vals]=checks[part*3+i],y=1820+i*52
+  line(x,y-32,x+671,y-32,grid,1.2)
+  text(x,y+3,name,25.5,light,530,'start',display,-.25)
+  vals.forEach((v,j)=>icon(x+430+j*72,y-6,v))
+ }
+}
+rect(0,1970,W,H-dy-44-1970,'#1b2432')
+text(M,2018,'Q  Quack '+QV,24,gold,650,'start',display)
+text(330,2018,'ST  Sublime Text 4215',24,blue,650,'start',display)
+text(610,2018,'Z  Zed 1.33.0',24,pink,650,'start',display)
+text(800,2018,'VC  VSCodium 1.143.17232',24,purple,650,'start',display)
+text(R,2018,'Core i7-6500U / Linux / Xvfb',23,light,530,'end',display)
+text(M,2064,'Fresh profiles and generated files. Timing ran from the first keystroke to file close or rename, excluding file opening.',24,light,450,'start',display)
+text(M,2104,'Only byte-verified saves count toward speedups. Trials alternated between editors.',24,light,450,'start',display)
+text(R,2104,'github.com/QuackEditor/Quack',24,gold,630,'end',display)
+out('</g></g>')
+const svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'"><title>Quack, Sublime Text, Zed and VSCodium on Linux</title>'+els.join('\n')+'</svg>'
+;(async()=>{
+ const png=await sharp(Buffer.from(svg),{density:144}).png().toBuffer()
+ await sharp(png).resize(W).png({compressionLevel:9,palette:true,quality:95,effort:10})
+  .toFile(path.join(repo,'docs/quack-benchmark.png'))
+})()

@@ -519,7 +519,7 @@ func (a *app) mouse(e event) {
 			icon = cursorWE
 		case a.drag == "graphSplit" || a.drag == "" && a.graphHandle().has(x, y):
 			icon = cursorNS
-		case a.graphSearchButton().has(x, y), a.syncGear().has(x, y):
+		case a.graphSearchButton().has(x, y), a.syncGear().has(x, y), a.overInspectorHeading(x, y):
 			icon = cursorHand
 		case a.strip.drag.has(x, y):
 			icon = cursorArrow

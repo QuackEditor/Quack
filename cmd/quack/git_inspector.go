@@ -604,7 +604,7 @@ func (a *app) drawInspector(v *commitInspector, s scrollList) {
 			if who := v.identity; who != nil {
 				a.drawAvatar(11, mid, s.stride, who.name, who.email, v.id)
 				if hover && !onTrack && a.my >= max(y, s.top()) && a.my < y+s.stride {
-					a.authorHint = authorLabel(who.name, who.email)
+					a.authorHint = authorName(who.name, who.email)
 				}
 			}
 			a.drawCommitByline(v, s, mid)

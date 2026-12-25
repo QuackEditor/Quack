@@ -44,12 +44,12 @@ func (a *app) showCommitHint(index int) {
 		}
 		return (w + 32) / 64
 	}
-	author := hoverLine{face: &a.small, field: &hoverCopyField{value: strings.TrimSpace(row.email)}}
+	author := hoverLine{face: &a.small, field: &hoverCopyField{value: authorCopy(row.author, row.email)}}
 	if a.prefs.GitAvatars != avatarOff {
 		author.indent = avatarSize + 5
 		author.avatar = &avatarAuthor{row.author, row.email}
 	}
-	authorW := author.indent + add(&author, authorLabel(row.author, row.email), a.dim)
+	authorW := author.indent + add(&author, authorName(row.author, row.email), a.dim)
 	// The space between the author and date holds the copy button and clock.
 	const gap = hoverCopyWidth + 8 + hintClockWidth
 	text.WriteByte(' ')

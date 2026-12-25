@@ -73,7 +73,7 @@ func (v *commitInspector) fieldText(f inspectField) string {
 	case bodyField:
 		return strings.TrimSpace(body)
 	case authorField:
-		return strings.TrimSpace(v.identity.email)
+		return authorCopy(v.identity.name, v.identity.email)
 	}
 	return ""
 }

@@ -75,7 +75,7 @@ func TestSelectCommitMessage(t *testing.T) {
 	for _, tc := range []struct {
 		field inspectField
 		want  string
-	}{{subjectField, "Fix scrolling in long commit messages here"}, {bodyField, "Body text"}, {authorField, "test@example.com"}} {
+	}{{subjectField, "Fix scrolling in long commit messages here"}, {bodyField, "Body text"}, {authorField, "Test <test@example.com>"}} {
 		b := a.fieldButton(v, s, tc.field)
 		if v.fieldText(tc.field) != tc.want || b.w == 0 || a.fieldButtonAt(b.x+b.w/2, b.y+b.h/2) != tc.field {
 			t.Fatal("wrong button", tc, b, v.fieldText(tc.field))

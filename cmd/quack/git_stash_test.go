@@ -4,8 +4,10 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestSyncRestoreThreeVersions(t *testing.T) {
@@ -142,6 +144,184 @@ func TestSyncResumeChecksCompletedLayers(t *testing.T) {
 		t.Fatal("lost backup")
 	}
 }
+func waitSync(t *testing.T, a *app) {
+	t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); a.syncUI.busy != nil; time.Sleep(time.Millisecond) {
+		if a.pollSync(time.Now()); time.Now().After(deadline) {
+			t.Fatal("Git sync timed out")
+		}
+	}
+}
+
+func menuNames(a *app) (names []string) {
+	if a.picker != nil {
+		for _, c := range a.picker.matches {
+			names = append(names, c.name)
+		}
+	}
+	return names
+}
+
+func pickMenu(t *testing.T, a *app, label string) {
+	t.Helper()
+	i := slices.IndexFunc(menuNames(a), func(name string) bool { return strings.HasPrefix(name, label) })
+	if i < 0 {
+		t.Fatalf("no %q in %q", label, menuNames(a))
+	}
+	a.picker.selected = i
+	press(a, "Return", 0)
+	waitSync(t, a)
+}
+
+// A commit or a save while a restore is paused makes it refuse. The menu
+// must still give back the remaining versions and let the user move on.
+func TestSyncPausedRestoreWayOut(t *testing.T) {
+	for _, later := range []string{"commit", "save"} {
+		t.Run(later, func(t *testing.T) {
+			ctx := context.Background()
+			root, run := syncFixture(t)
+			put := func(name, text string) { must(t, os.WriteFile(filepath.Join(root, name), []byte(text), 0644)) }
+			check := func(name, want string) {
+				t.Helper()
+				if v, e := diskVersion(root, name); e != nil || string(v.Data) != want {
+					t.Fatalf("%s: got %q want %q (%v)", name, v.Data, want, e)
+				}
+			}
+			put("b", "base\n")
+			run("add", "b")
+			run("commit", "-qm", "b")
+			branch := snapshotFor(t, root).Branch
+			run("switch", "-qc", "incoming")
+			put("b", "incoming\n")
+			run("commit", "-qam", "incoming")
+			run("push", "-q", "origin", "HEAD:"+branch)
+			run("switch", "-q", branch)
+			put("a", "staged\n")
+			run("add", "a")
+			put("b", "local\n")
+
+			s := snapshotFor(t, root)
+			p, e := planPull(ctx, s, nil)
+			must(t, e)
+			r := &syncRecord{Root: root, Project: root, Branch: s.Branch, Head: s.Head, Target: s.Pull.ID, Strategy: "ff", Selected: p.selected,
+				Items: []restoreItem{{Path: "a", HasDraft: true, Disk: syncFile{Data: []byte("staged\n")}, Draft: syncFile{Data: []byte("draft\n")}}}}
+			must(t, stashBeforePull(ctx, s, r, p))
+			must(t, integrate(ctx, s, r))
+			must(t, r.restoreFiles(ctx, false))
+			if r.Conflict == nil || r.Conflict.Name != "b" || r.Stash == "" {
+				t.Fatal("restore did not pause at b")
+			}
+			if later == "commit" {
+				run("commit", "-qm", "staged work")
+			} else {
+				put("a", "later\n")
+			}
+
+			a := historyApp(t, root)
+			a.syncUI.snap, a.syncUI.recovery = snapshotFor(t, root), true
+			menu := func(label string) {
+				t.Helper()
+				a.recoverMenu(a.syncUI.snap)
+				pickMenu(t, a, label)
+			}
+			menu("Restore preserved work")
+			if !strings.Contains(a.notice, "changed") {
+				t.Fatal("restore continued over later work", a.notice)
+			}
+			for name, want := range map[string]string{"a · draft": "draft\n", "b · saved": "local\n"} {
+				menu("Save a copy of " + name)
+				press(a, "Return", 0)
+				waitSync(t, a)
+				check(strings.ReplaceAll(name, " · ", "."), want)
+			}
+
+			menu("Discard preserved work")
+			if names := menuNames(a); len(names) != 2 || !strings.Contains(names[1], "unsaved drafts · stash "+r.Stash[:7]+" is kept") {
+				t.Fatal("unclear confirmation", names)
+			}
+			pickMenu(t, a, "Cancel")
+			if rec, e := loadSyncRecord(root); e != nil || rec == nil {
+				t.Fatal("cancel lost the record", e)
+			}
+			menu("Discard preserved work")
+			pickMenu(t, a, "Discard preserved work")
+			if rec, e := loadSyncRecord(root); e != nil || rec != nil || a.syncUI.recovery {
+				t.Fatal("record still pending", e)
+			}
+			if id, e := stashTip(ctx, root); e != nil || id != r.Stash {
+				t.Fatal("stash not kept", id, e)
+			}
+			check("a", map[string]string{"commit": "staged\n", "save": "later\n"}[later])
+
+			a.pullCurrent(a.syncUI.snap)
+			waitSync(t, a)
+			if a.picker != nil || a.notice != "Already up to date" {
+				t.Fatal("Pull still blocked", menuNames(a), a.notice)
+			}
+			run("branch", "other")
+			a.requestCheckout(checkoutRequest{head: a.git.head, branch: a.git.branch, id: a.git.head, ref: historyRef{name: "other"}})
+			waitGitAction(t, a)
+			if now := snapshotFor(t, root).Branch; now != "other" {
+				t.Fatal("Checkout still blocked", now, a.notice)
+			}
+		})
+	}
+}
+
+func TestSyncPreservedCopies(t *testing.T) {
+	root, _ := syncFixture(t)
+	a := historyApp(t, root)
+	s := snapshotFor(t, root)
+	file := func(text string) syncFile { return syncFile{"100644", []byte(text)} }
+	full := restoreItem{Path: "f", Base: file("base"), Index: file("index"), Disk: file("disk"), HasDraft: true, Draft: file("draft"), NewDraft: file("merged")}
+	untracked := restoreItem{Path: "f", Untracked: true, Disk: file("disk")}
+	unstaged := restoreItem{Path: "f", Base: file("base"), Index: file("base"), Disk: file("disk")}
+	deleted := restoreItem{Path: "f", Base: file("base")}
+	for _, tc := range []struct {
+		item  restoreItem
+		step  int
+		kinds []string
+	}{
+		{full, 0, []string{"staged", "saved", "draft"}},
+		{full, 1, []string{"saved", "draft"}},
+		{full, 2, []string{"draft"}},
+		{full, 3, []string{"draft"}},
+		{full, 4, nil},
+		{untracked, 1, []string{"saved"}},
+		{unstaged, 0, []string{"saved"}},
+		{deleted, 0, nil},
+	} {
+		tc.item.Step = tc.step
+		r := &syncRecord{Root: root, Project: root, Branch: s.Branch, Updated: s.Head, Items: []restoreItem{tc.item}}
+		must(t, r.save())
+		a.recoverMenu(s)
+		var kinds []string
+		for _, name := range menuNames(a) {
+			if kind, ok := strings.CutPrefix(name, "Save a copy of f · "); ok {
+				kinds = append(kinds, strings.TrimSuffix(kind, "…"))
+			}
+		}
+		if !slices.Equal(kinds, tc.kinds) {
+			t.Fatalf("step %d offers %q, want %q", tc.step, kinds, tc.kinds)
+		}
+		if slices.Contains(kinds, "draft") {
+			pickMenu(t, a, "Save a copy of f · draft")
+			press(a, "Return", 0)
+			waitSync(t, a)
+			want := "draft"
+			if tc.step == 3 {
+				want = "merged"
+			}
+			v, e := diskVersion(root, "f.draft")
+			must(t, e)
+			if string(v.Data) != want {
+				t.Fatalf("step %d copied %q, want %q", tc.step, v.Data, want)
+			}
+			must(t, os.Remove(filepath.Join(root, "f.draft")))
+		}
+	}
+}
+
 func TestSyncStashDeletion(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	ctx := context.Background()

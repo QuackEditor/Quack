@@ -578,6 +578,23 @@ func (s *source) get(k int) *page {
 	c.nums[slot] = k
 	return p
 }
+
+// changed reports whether another program has written to the open file, so
+// that reading it no longer gives the opened version. A file of one page is
+// kept in memory as a whole.
+func (s *source) changed() bool {
+	if s == nil || s.file == nil || s.size <= pageSize {
+		return false
+	}
+	s.file.mu.RLock()
+	defer s.file.mu.RUnlock()
+	opened, ok := openReaders.Load(s.file)
+	if !ok {
+		return false // closed, or reading a private backup
+	}
+	now, err := s.file.Stat()
+	return err != nil || !sameFile(opened.(os.FileInfo), now)
+}
 func (s *source) err() error { s.mu.Lock(); defer s.mu.Unlock(); return s.readErr }
 func (s *source) slice(a, b int) []byte {
 	if a >= b {

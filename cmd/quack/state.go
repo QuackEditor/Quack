@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -39,6 +40,29 @@ func diff(base, now *tree) []delta {
 		if !bytes.Equal(d.Old, d.Add) || d.Remove > 64 {
 			edits = append(edits, d)
 		}
+		return true
+	})
+	return edits
+}
+
+// diffChanged is diff for a file that was written in place since it was opened.
+// The old text at an edit can no longer be read, so take it from the last log.
+// An edit that is not in there gets none and is not relocated later.
+func diffChanged(base, now *tree, last []delta) []delta {
+	var edits []delta
+	compare(base, now, func(a, x, b, y int, add []byte) bool {
+		for len(last) > 0 && last[0].At < a {
+			last = last[1:]
+		}
+		d := delta{At: a, Remove: x - a}
+		if len(last) > 0 && last[0].At == a && last[0].Remove == x-a {
+			d = last[0]
+		}
+		if add == nil {
+			add = now.read(b, y)
+		}
+		d.Add = add
+		edits = append(edits, d)
 		return true
 	})
 	return edits
@@ -144,23 +168,35 @@ func (d delta) find(t *tree, visit func(int) bool) error {
 		return !d.matches(t, p) || visit(p)
 	})
 }
+
+// Each search for the old text of an edit reads the file to its end. Thousands
+// of edits in a large file would block the window for minutes.
+const maxSearchedBytes = 2 << 30 // takes a few seconds
+
+func searchable(log []delta, t *tree) bool {
+	return int64(len(log))*int64(t.len()) <= maxSearchedBytes
+}
 func (d *document) recover(log []delta, same bool) {
 	d.recoverFrom(log, same, d.root, 0)
 }
 
-func (d *document) recoverFrom(log []delta, same bool, base *tree, skip int) {
+// recoverFrom applies the edits it finds a place for, and returns them with
+// that place.
+func (d *document) recoverFrom(log []delta, same bool, base *tree, skip int) []delta {
 	high := base.len()
+	search := searchable(log, base)
 	var ops []change
+	var found []delta
 	for i := len(log) - 1; i >= 0; i-- {
 		entry := log[i]
 		pos := -1
 		if d.binary() {
 			// Binary offsets are significant. Only replay a fixed-width
 			// overwrite if the bytes and their context still match here.
-			if entry.Remove == len(entry.Add) && entry.matches(d.root, entry.At) {
+			if entry.Remove == len(entry.Add) && (same || len(entry.Old) > 0) && entry.matches(d.root, entry.At) {
 				pos = entry.At
 			}
-		} else {
+		} else if search || same && entry.matches(base, entry.At) {
 			pos = entry.locate(base, same)
 		}
 		if pos < 0 || pos+entry.Remove > high {
@@ -169,8 +205,12 @@ func (d *document) recoverFrom(log []delta, same bool, base *tree, skip int) {
 		}
 		ops = append(ops, change{max(0, pos-skip), max(0, pos+entry.Remove-skip), string(entry.Add)})
 		high = pos
+		entry.At = max(0, pos-skip)
+		found = append(found, entry)
 	}
 	d.apply(ops, false)
+	slices.Reverse(found)
+	return found
 }
 func sameFile(a, b os.FileInfo) bool {
 	if before, ok := a.(*sshFile); ok {
@@ -312,7 +352,14 @@ func (t *tab) capture() {
 	if d.root == d.saved {
 		t.Edits = nil
 	} else if t.logged != d.root || d.root == nil {
+		last := t.Edits
+		if t.logged == nil {
+			last = nil // measured in another version of the file
+		}
 		t.Edits = diff(d.saved, d.root)
+		if d.src.changed() {
+			t.Edits = diffChanged(d.saved, d.root, last)
+		}
 	}
 	t.logged = d.root
 	t.label() // keep the title for a restart, before the text loads
@@ -380,7 +427,8 @@ func (t *tab) landed(d *document) bool {
 			return false
 		}
 		done := delta{Remove: len(e.Add), Before: e.Before, After: e.After}
-		around = around && done.matches(d.root, at)
+		// Without any text from the old file there is nothing to compare.
+		around = around && (size == 0 || len(e.Before)+len(e.Old)+len(e.After) > 0) && done.matches(d.root, at)
 		shift += len(e.Add) - e.Remove
 	}
 	if size+shift != n {
@@ -402,7 +450,7 @@ func (t *tab) landed(d *document) bool {
 	}
 	// Otherwise only the log is left, as after a restart. Each edit must be
 	// in its place with the text around it.
-	if !around {
+	if !around || !searchable(t.Edits, d.root) {
 		return false
 	}
 	// Repeated text can look the same without the edit. Only trust a file
@@ -476,10 +524,11 @@ func (t *tab) loadFrom(root string, remote *sshProject) error {
 	if !same && len(t.Edits) > 0 && remote == nil && !t.Untitled {
 		saved = recoveredSave(d.path, t.Size, t.Stamp, d.disk)
 	}
+	var found []delta
 	if saved != nil && d.replaySaved(saved, t.Edits) {
 		same = true // the draft's positions still hold
 	} else {
-		d.recoverFrom(t.Edits, same, d.root.fileTree(skip != 0), skip)
+		found = d.recoverFrom(t.Edits, same, d.root.fileTree(skip != 0), skip)
 	}
 	if t.NewBOM != nil && !d.binary() {
 		d.bom = *t.NewBOM
@@ -513,8 +562,11 @@ func (t *tab) loadFrom(root string, remote *sshProject) error {
 		d.asciiColumn = t.ASCII
 		d.set(d.main())
 	}
-	t.logged = nil
 	t.doc = d
+	// Take the log while the file still is as it was read. If it is being
+	// written right now, the places found above are the last log.
+	t.Edits, t.logged = found, d.saved
+	t.capture()
 	return nil
 }
 

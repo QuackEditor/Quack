@@ -5,6 +5,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -70,6 +71,46 @@ func TestScopedProjectOptions(t *testing.T) {
 			}
 			if whole && count != 3 || !whole && count != 5 {
 				t.Fatal(remote != nil, whole, count)
+			}
+		}
+	}
+}
+
+func TestProjectSearchAfterLateBinaryData(t *testing.T) {
+	root := t.TempDir()
+	// ripgrep only meets the NUL after it has printed the match.
+	late := "needle\n" + strings.Repeat("some text\n", 20000) + "\x00\n"
+	names := []string{"a.log", "b.go", "c.log", "d.log", "e.go"}
+	if runtime.GOOS != "windows" {
+		names = append(names, "f\ng: WARNING.log", "f\ng: WARNING.log: x\ny", "h.go")
+	}
+	must(t, os.Mkdir(filepath.Join(root, "lib"), 0700))
+	for i, name := range names {
+		body := "\nneedle\n"
+		if strings.HasSuffix(name, ".log") {
+			body = late
+		}
+		names[i] = filepath.Join("lib", name)
+		must(t, os.WriteFile(filepath.Join(root, names[i]), []byte(body), 0600))
+	}
+	edited := filepath.Join("lib", "a.log")
+	for _, o := range []matchOptions{{}, {Folder: "lib"}, {IgnoreCase: true}, {WholeWord: true}, {Regexp: true}} {
+		for _, dirty := range []map[string]*tree{nil, {edited: tiny("needle")}} {
+			out := make(chan result)
+			go searchProject(context.Background(), root, "needle", dirty, out, nil, o)
+			var got []string
+			for v := range out {
+				line := 2
+				if strings.HasSuffix(v.path, ".log") {
+					line = 1
+				}
+				if v.problem != "" || v.line != line || v.pos != line-1 || v.preview != "needle" {
+					t.Errorf("options %+v: unexpected result %+v", o, v)
+				}
+				got = append(got, v.path)
+			}
+			if !slices.Equal(got, names) {
+				t.Errorf("options %+v, edited %t: got %q, want %q", o, dirty != nil, got, names)
 			}
 		}
 	}

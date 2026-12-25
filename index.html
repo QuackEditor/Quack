@@ -4,10 +4,88 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#17191f">
-    <meta name="description" content="Quack is a fast, lightweight, open-source code editor for Linux, macOS, Windows and BSD.">
-    <title>Quack - A tiny, lightning-fast code editor</title>
+    <meta name="description" content="Download Quack, a free, open-source code editor with Vim and Emacs modes, multiple cursors, a Git GUI, language servers, SSH and fast project search.">
+    <meta name="keywords" content="code editor, text editor, Quack, Quack editor, vim, vim mode, vim keybindings, emacs, emacs mode, emacs keybindings, sublime text, sublime text alternative, vscode, vscode alternative, vscodium, zed, zed alternative, cursor, jetbrains, ide, lightweight code editor, fast code editor, free code editor, open source code editor, programming editor, source code editor, code editing, linux code editor, macos code editor, windows code editor, bsd, freebsd, openbsd, netbsd, go, golang, git gui, git client, merge conflicts, language server, lsp, multiple cursors, minimap, hex editor, large file editor, remote editing, ssh, snippets, macros, developer tools, developer experience, productivity">
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
+    <title>Quack - A tiny, lightning-fast code editor. Free and open source for Linux, macOS, Windows and BSD. Vim and Emacs modes. Written in Go.</title>
+    <link rel="canonical" href="https://quackeditor.com/">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Quack">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:url" content="https://quackeditor.com/">
+    <meta property="og:title" content="Quack - A tiny, lightning-fast code editor">
+    <meta property="og:description" content="Download Quack, a free, open-source code editor with Vim and Emacs modes, multiple cursors, a Git GUI, language servers, SSH and fast project search.">
+    <meta property="og:image" content="https://quackeditor.com/assets/share.jpg">
+    <meta property="og:image:type" content="image/jpeg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="Quack code editor showing its Git history and a TypeScript file">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Quack - A tiny, lightning-fast code editor">
+    <meta name="twitter:description" content="Download Quack, a free, open-source code editor with Vim and Emacs modes, multiple cursors, a Git GUI, language servers, SSH and fast project search.">
+    <meta name="twitter:image" content="https://quackeditor.com/assets/share.jpg">
+    <meta name="twitter:image:alt" content="Quack code editor showing its Git history and a TypeScript file">
+    <link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48">
+    <link rel="icon" href="assets/icons/quack/web/favicon-96x96.png" type="image/png" sizes="96x96">
     <link rel="icon" href="assets/icons/quack/web/favicon.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" href="assets/icons/quack/web/apple-touch-icon.png">
+    <link rel="manifest" href="site.webmanifest">
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "WebSite",
+          "@id": "https://quackeditor.com/#website",
+          "url": "https://quackeditor.com/",
+          "name": "Quack",
+          "alternateName": [
+            "Quack Editor",
+            "quackeditor.com"
+          ],
+          "inLanguage": "en"
+        },
+        {
+          "@type": "SoftwareApplication",
+          "@id": "https://quackeditor.com/#app",
+          "name": "Quack",
+          "alternateName": "Quack Editor",
+          "url": "https://quackeditor.com/",
+          "description": "Download Quack, a free, open-source code editor with Vim and Emacs modes, multiple cursors, a Git GUI, language servers, SSH and fast project search.",
+          "applicationCategory": "DeveloperApplication",
+          "operatingSystem": "Linux, macOS, Windows, FreeBSD, NetBSD, OpenBSD",
+          "offers": {
+            "@type": "Offer",
+            "price": 0,
+            "priceCurrency": "USD"
+          },
+          "isAccessibleForFree": true,
+          "license": "https://github.com/QuackEditor/Quack/blob/main/LICENSE",
+          "downloadUrl": "https://github.com/QuackEditor/Quack/releases/latest",
+          "softwareHelp": "https://github.com/QuackEditor/Quack/blob/main/docs/guide.md",
+          "image": "https://quackeditor.com/assets/share.jpg",
+          "screenshot": "https://quackeditor.com/assets/tour.webp",
+          "sameAs": [
+            "https://github.com/QuackEditor/Quack"
+          ],
+          "featureList": [
+            "Vim and Emacs modes",
+            "Multiple cursors",
+            "Git GUI",
+            "Project search",
+            "Language servers",
+            "Remote folders over SSH",
+            "Draft recovery",
+            "Large files",
+            "Snippets and macros",
+            "Minimap",
+            "Hex editor",
+            "Themes"
+          ]
+        }
+      ]
+    }
+    </script>
     <script>
       // Apply the saved theme before the first paint. Storage can be blocked.
       try { document.documentElement.dataset.theme = localStorage.getItem('quack-theme') || 'quack' } catch {}

@@ -762,7 +762,11 @@ func (w *window) showWelcome() {
 	w.pointer(cursorArrow)
 	w.setTitle(appName)
 	w.initWelcome()
-	// Restoring a maximized or fullscreen editor can move it to another display.
+	// The next project then opens maximized too.
+	if maximized, fullscreen, _ := w.placement(); maximized && !fullscreen {
+		return
+	}
+	// Restoring a fullscreen editor can move it to another display.
 	display := projectDisplay(windowGeometry{}, C.SDL_GetDisplayForWindow(w.handle))
 	w.restoreFrame(welcomeBounds(w.layoutScale, displayBounds(display)), w.layoutScale)
 }

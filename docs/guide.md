@@ -25,7 +25,7 @@ make
 
 Run `quack` to see the welcome screen. Click **Open folder** or press `Ctrl+O` (`⌘O` on macOS) to choose a folder. On Linux and the BSDs, Quack uses the system picker through the XDG desktop portal and falls back to Zenity or KDialog. Windows and macOS use their built-in dialogs. Use `quack .` to open the current folder directly.
 
-Open the command palette with `Ctrl+Shift+P` and choose **Switch Project** to close the current project and return to the welcome screen. Quack keeps your tabs and unsaved edits for next time. Choose **New Window** to keep the current project open. In either case, you can open a local folder or an SSH project from the welcome screen.
+Open the command palette with `Ctrl+Shift+P` and choose **Switch Project** to close the current project and return to the welcome screen. A maximized window stays maximized. Quack keeps your tabs and unsaved edits for next time. Choose **New Window** to keep the current project open. In either case, you can open a local folder or an SSH project from the welcome screen.
 
 With no file open, click the duck in the center of the editor to switch projects. You can also right-click the title bar duck and choose **Switch Project** or **New Window**. Middle-click the title bar duck to open a new window, or drag it to move the current window.
 

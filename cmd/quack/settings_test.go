@@ -50,6 +50,10 @@ func TestSettingsPage(t *testing.T) {
 		t.Fatal("live preview", a.monoName, a.lh)
 	}
 	a.key(event{key: "Escape"})
+	if a.settings == nil {
+		t.Fatal("Escape should not close Settings")
+	}
+	a.key(event{ctrl: true, key: ","})
 	if a.settings != nil || a.doc() == nil || a.doc().root != root || a.focus != "code" {
 		t.Fatal("settings modified the editor")
 	}

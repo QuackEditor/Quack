@@ -276,7 +276,7 @@ Vim and Emacs take priority when a shortcut has two meanings. Press `Ctrl+Shift+
 
 ### Custom shortcuts
 
-**Settings → Shortcuts** lists the commands with their current shortcuts. Type to filter by name or by shortcut, such as `tab` or `ctrl+k`.
+**Settings → Shortcuts** lists the commands with their current shortcuts. Type to filter by name or by shortcut, such as `tab` or `ctrl+k`. Press Esc to leave the filter and `Ctrl+F` to return to it.
 
 Click a shortcut, press the new keys and then Enter to save or Esc to cancel. A shortcut can have two strokes, such as `Ctrl+K Ctrl+C`. It starts with Ctrl, Alt or a function key. Quack tells you which command would lose its shortcut before you save. Click × to remove a shortcut or the arrow beside it to go back to the preset's.
 
@@ -560,7 +560,7 @@ The panel is hidden in Git Changes, search results, a file's list of commits and
 
 Remote mode stores image URLs and thumbnails in `quack/git-avatars` under the operating system's cache directory. Cached pictures work offline. Quack refreshes them after seven days and remembers missing pictures for six hours. Temporary errors get a shorter retry interval. Switching to either local mode cancels pending requests and leaves the disk cache in place.
 
-To refresh an outdated picture, open **Settings** (`Ctrl+,`), click **Clear caches** and press `Esc` to return to Git. With **Remote avatars** enabled, Quack looks up visible authors again without losing your place in history.
+To refresh an outdated picture, open **Settings** (`Ctrl+,`), click **Clear caches** and press `Ctrl+,` to return to Git. With **Remote avatars** enabled, Quack looks up visible authors again without losing your place in history.
 
 ### Search history
 
@@ -786,7 +786,7 @@ Quack runs comparisons in the background. For tracked files larger than 32 MiB, 
 
 ## Settings
 
-Click the gear beside Minimize or press `Ctrl+,` to open Settings. Press `Esc` or click **Back to editor** to resume editing.
+Click the gear beside Minimize or press `Ctrl+,` to open Settings. Press `Ctrl+,` again or click **Back to editor** to resume editing.
 
 The tabs in the title bar group the settings. Click one, press `Ctrl+Tab` or `Ctrl+Shift+Tab` for the next or previous, or `Ctrl+1` through `Ctrl+5` to pick one by position.
 

@@ -445,8 +445,6 @@ func (a *app) settingsKey(e event) {
 		}
 	}
 	switch e.key {
-	case "Escape":
-		a.toggleSettings()
 	case "Up":
 		a.scrollTo(view, view.destination()-settingsScrollStep)
 	case "Down":

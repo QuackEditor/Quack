@@ -319,6 +319,10 @@ func TestShortcutSettings(t *testing.T) {
 			t.Fatal("missing control", id)
 			return box{}
 		}
+		pressKeys(a, "Escape Escape")
+		if a.settings == nil || a.form() != nil || s.keys.filter.text != "join lines" {
+			t.Fatal("Escape should only leave the filter")
+		}
 		edit := shortcutSetting(join, editShortcut)
 		b := find(edit)
 		a.clickAt(b.x+b.w/2, b.y+b.h/2)
@@ -428,6 +432,10 @@ func TestShortcutFilterInVim(t *testing.T) {
 	typeKeys(a, "db")
 	if got := a.settings.keys.filter.text; got != "save l" {
 		t.Fatal("Vim motion in the filter", got)
+	}
+	a.key(event{key: "Escape"}) // already in normal mode
+	if a.settings == nil || a.settings.focus != 0 {
+		t.Fatal("Escape should leave the filter and keep Settings open")
 	}
 }
 

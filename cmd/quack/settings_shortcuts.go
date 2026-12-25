@@ -168,11 +168,7 @@ func (a *app) shortcutKey(e event) bool {
 		case "Tab", "PageUp", "PageDown":
 			return false
 		case "Escape":
-			if f.text == "" {
-				return false
-			}
-			f.set("")
-			a.filterShortcuts()
+			s.focus = 0 // keep the text and the matches
 		case "Up":
 		case "Down", "Return", "Keypad Enter":
 			if len(rows) > 0 {

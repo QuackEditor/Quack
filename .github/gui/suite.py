@@ -142,6 +142,16 @@ def sidebar_width(w):
     return min(max(150, round(w*.27)), max(150, w-300))
 
 
+def divider(frame):
+    # The sidebar's width on screen. Its last column is a lighter line,
+    # and nothing else is drawn on this row below the fixture's files.
+    row = frame.crop((0, 400, frame.width, 401))
+    diff = ImageChops.difference(row, Image.new("RGB", row.size, row.getpixel((0, 0))))
+    line = diff.convert("L").point(lambda n: 255 if n >= 12 else 0).getbbox()
+    require(line is not None, "no sidebar divider on screen")
+    return line[0] + 1
+
+
 def text_left(w):
     # First column for the fixture's three-digit gutter.
     return sidebar_width(w) + 54
@@ -224,22 +234,18 @@ def test_mac_redraw(d, rec, opened):
     # width so that the text stays in place while the window shrinks.
     side = sidebar_width(d.w)
 
-    def narrowed(frame):
-        return changed(opened, frame, (150, 100, side, 340), 300)
-
-    # A hosted runner can lose a drag that follows the switches between
-    # applications. Repeat it, but only while the divider has not moved.
+    # A hosted runner can lose all or part of a drag that follows the
+    # switches between applications. Repeat it from where the divider is.
     for attempt in range(3):
-        d.drag(side, 400, 140-side, 0)
+        at = divider(rec.frame(d))
+        d.drag(at, 400, 140-at, 0)
         until = time.monotonic() + 3
-        moved = narrowed(rec.frame(d))
-        while not moved and time.monotonic() < until:
+        while (at := divider(rec.frame(d))) != 150 and time.monotonic() < until:
             time.sleep(.1)
-            moved = narrowed(rec.frame(d))
-        if moved:
+        if at == 150:
             break
-        print(f"Divider drag {attempt+1} had no effect", flush=True)
-    opened = rec.snapshot(d, "02-narrow-sidebar", .5, expect=narrowed,
+        print(f"Divider drag {attempt+1} stopped at {at}", flush=True)
+    opened = rec.snapshot(d, "02-narrow-sidebar", .5, expect=lambda f: divider(f) == 150,
                           reason="dragging the divider did not narrow the sidebar")
     region = (200, 100, 520, 340)
     before = d.bounds

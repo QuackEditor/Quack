@@ -72,6 +72,8 @@ type server struct {
 	next           int
 	folder         map[string]string
 	drafts         map[string]openDraft
+	clean          map[string]diskStamp // drafts read from disk
+	stopPull       context.CancelFunc
 	version        int
 	incremental    bool
 	save, saveText bool
@@ -251,6 +253,7 @@ func (s *server) lookup(ctx context.Context, method string, params any, loadingR
 
 func (s *server) close() {
 	s.tokens.clear()
+	s.cancelPull()
 	timer := time.AfterFunc(time.Second, func() { terminate(s.cmd) })
 	defer timer.Stop()
 	if _, err := s.call(context.Background(), "shutdown", nil); err == nil {

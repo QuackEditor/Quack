@@ -127,6 +127,81 @@ func TestProblemsKeepLastReport(t *testing.T) {
 	}
 }
 
+// The TypeScript server only checks files that are open in it.
+func TestProblemsInOpenTabs(t *testing.T) {
+	a := keyApp(t, regularMode, "package a\n")
+	a.prefs.EnableLSP, a.TrustLSP = true, true
+	for _, name := range []string{"one.ts", "two.js", "three.ts"} {
+		must(t, os.WriteFile(filepath.Join(a.root, name), []byte("let x\n"), 0600))
+		a.openMode(name, false)
+	}
+	s, err := a.lspSnapshot(lspbridge.Diagnostics, 0, "")
+	must(t, err)
+	if s.query.Name != "three.ts" || !slices.Equal(s.query.Open, []string{"one.ts", "two.js"}) {
+		t.Fatal("expected the other TypeScript tabs", s.query.Name, s.query.Open)
+	}
+	a.languageClient()
+	defer a.stopLSP()
+	bad := []lspbridge.Diagnostic{problemAtLine(lspbridge.Error, 0, 0, "bad")}
+	a.lsp.project.add(&lspbridge.ProjectReport{Group: "typescript", Files: map[string][]lspbridge.Diagnostic{"one.ts": bad, "two.js": bad, "lib.ts": bad}})
+	a.lsp.project.pending.Files["a.go"] = bad
+	now := time.Now()
+	a.tickDiagnostics(now)
+	d := &a.lsp.diagnostics
+	d.due = time.Time{}
+	a.tickDiagnostics(now)
+	if !d.due.IsZero() {
+		t.Fatal("asked again without a change")
+	}
+	a.removeTab(slices.IndexFunc(a.Tabs, func(t *tab) bool { return t.Name == "one.ts" }), true)
+	a.tickDiagnostics(now)
+	files := a.session.problems.files
+	if files["one.ts"] != nil || files["two.js"] == nil || files["lib.ts"] == nil || files["a.go"] == nil {
+		t.Fatal("expected only the closed tab to lose its problems", files)
+	}
+	if d.due.IsZero() {
+		t.Fatal("did not tell the server about the closed tab")
+	}
+
+	a.activate(slices.IndexFunc(a.Tabs, func(t *tab) bool { return t.Name == "a.go" }))
+	if s, err = a.lspSnapshot(lspbridge.Diagnostics, 0, ""); err != nil || len(s.query.Open) != 0 {
+		t.Fatal("gopls checks the project by itself", s.query.Open, err)
+	}
+}
+
+func TestProblemsPanelCloses(t *testing.T) {
+	a := problemsApp(t)
+	a.languageClient()
+	defer a.stopLSP()
+	report := func(reset bool, files map[string][]lspbridge.Diagnostic) {
+		a.lsp.project.add(&lspbridge.ProjectReport{Group: "typescript", Reset: reset, Files: files})
+		a.pollProblems()
+	}
+	bad := map[string][]lspbridge.Diagnostic{"demo.ts": {problemAtLine(lspbridge.Error, 0, 0, "bad")}}
+	a.toggleProblems()
+	report(false, map[string][]lspbridge.Diagnostic{"a/first.ts": nil})
+	if a.problemsPanel().h == 0 {
+		t.Fatal("closed with problems left")
+	}
+	// A restarted server first reports nothing, then what it finds.
+	report(true, nil)
+	if a.problemsPanel().h != 0 || a.editorBottom() != a.contentBottom() {
+		t.Fatal("an empty panel takes room")
+	}
+	report(false, bad)
+	if a.problemsPanel().h == 0 {
+		t.Fatal("a restarted server closed the panel")
+	}
+	report(false, map[string][]lspbridge.Diagnostic{"demo.ts": nil})
+	if a.ProblemsPanel || a.problemsPanel().h != 0 {
+		t.Fatal("the panel stayed open without problems")
+	}
+	report(false, bad)
+	if a.problemsPanel().h != 0 {
+		t.Fatal("the panel opened by itself")
+	}
+}
+
 func TestProblemInOtherFile(t *testing.T) {
 	a := keyApp(t, regularMode, "package a\n")
 	a.prefs.EnableLSP, a.TrustLSP = true, true
@@ -249,6 +324,14 @@ func TestProblemsResize(t *testing.T) {
 	a.mouse(event{kind: evDown, button: 1, clicks: 2, x: x, y: a.problemsPanel().y})
 	if a.problemsHeight() != normal {
 		t.Fatal("double-click did not restore the height")
+	}
+	// The header works like the edge.
+	y = a.problemsPanel().y + problemsBar/2
+	a.mouse(event{kind: evDown, button: 1, clicks: 1, x: x, y: y})
+	a.mouse(event{kind: evMouse, x: x, y: y - 50})
+	a.mouse(event{kind: evUp, button: 1, x: x, y: y - 50})
+	if a.problemsHeight() != normal+50 || a.drag != "" {
+		t.Fatal("the header did not resize the panel", normal, a.problemsHeight())
 	}
 }
 

@@ -73,6 +73,19 @@ type serverDiagnostic struct {
 func (d *diagnosticInbox) publish(uri string, version *int, raw []serverDiagnostic) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	d.store(uri, version, raw)
+}
+
+// An answer about a tab can come after it was edited or closed.
+func (d *diagnosticInbox) answer(uri string, version int, raw []serverDiagnostic) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.open[uri] != nil {
+		d.store(uri, &version, raw)
+	}
+}
+
+func (d *diagnosticInbox) store(uri string, version *int, raw []serverDiagnostic) {
 	doc := d.open[uri]
 	if doc != nil && version != nil && *version != doc.version {
 		return
@@ -147,23 +160,60 @@ func (s *server) pullDiagnostics(ctx context.Context) error {
 	if s.provider == nil || s.diagnosticURI == "" {
 		return nil
 	}
-	params := map[string]any{"textDocument": map[string]string{"uri": s.diagnosticURI}}
+	items, full, err := s.pull(ctx, s.diagnosticURI)
+	if err == nil && full {
+		s.diagnostics.publish(s.diagnosticURI, nil, items)
+	}
+	return err
+}
+
+// Ask about the other tabs in the background, so a long list never delays the
+// active file or the next request, which cancels this.
+func (s *server) pullOpen(ctx context.Context) {
+	s.cancelPull()
+	if s.provider == nil || len(s.clean) == 0 {
+		return
+	}
+	versions := make(map[string]int, len(s.clean))
+	for uri := range s.clean {
+		versions[uri] = s.drafts[uri].version
+	}
+	ctx, s.stopPull = context.WithCancel(ctx)
+	go func() {
+		for uri, version := range versions {
+			items, full, err := s.pull(ctx, uri)
+			if ctx.Err() != nil {
+				return
+			}
+			if err == nil && full {
+				s.diagnostics.answer(uri, version, items)
+			}
+		}
+	}()
+}
+
+func (s *server) cancelPull() {
+	if s.stopPull != nil {
+		s.stopPull()
+		s.stopPull = nil
+	}
+}
+
+func (s *server) pull(ctx context.Context, uri string) (items []serverDiagnostic, full bool, err error) {
+	params := map[string]any{"textDocument": map[string]string{"uri": uri}}
 	if s.provider.Identifier != "" {
 		params["identifier"] = s.provider.Identifier
 	}
 	result, err := s.lookup(ctx, "textDocument/diagnostic", params, false)
 	if err != nil {
-		return err
+		return nil, false, err
 	}
 	var report struct {
 		Kind  string
 		Items []serverDiagnostic
 	}
 	if err := json.Unmarshal(result, &report); err != nil {
-		return err
+		return nil, false, err
 	}
-	if report.Kind == "full" {
-		s.diagnostics.publish(s.diagnosticURI, nil, report.Items)
-	}
-	return nil
+	return report.Items, report.Kind == "full", nil
 }

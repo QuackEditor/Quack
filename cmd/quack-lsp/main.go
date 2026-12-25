@@ -329,6 +329,7 @@ func (p *project) serve(in io.Reader, out io.Writer, idle time.Duration) {
 			p.active.pullDiagnostics(timeout)
 			kill()
 			stop()
+			p.active.pullOpen(ctx)
 		case q := <-requests:
 			timer.Stop()
 			if q.Action == lspbridge.Semantic {
@@ -356,12 +357,18 @@ func (p *project) serve(in io.Reader, out io.Writer, idle time.Duration) {
 				p.events = enc
 			}
 			p.whole = p.whole || q.Project
+			if p.active != nil && q.Action == lspbridge.Diagnostics {
+				p.active.cancelPull()
+			}
 			r, err := p.query(ctx, q)
 			if err != nil {
 				r.Error = err.Error()
 			}
 			if enc.Encode(r) != nil {
 				return
+			}
+			if err == nil && q.Action == lspbridge.Diagnostics {
+				p.active.pullOpen(ctx)
 			}
 			timer = time.NewTimer(idle)
 		}

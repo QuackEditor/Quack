@@ -24,6 +24,7 @@ type Request struct {
 	Offset             int               // byte offset in the current draft
 	NewName            string            `json:",omitempty"`
 	Drafts             map[string]string `json:",omitempty"`
+	Open               []string          `json:",omitempty"` // tabs without edits, read from disk
 	Revision           uint64            `json:",omitempty"`
 	Saved              bool              `json:",omitempty"`
 	Highlight          bool              `json:",omitempty"`
@@ -155,6 +156,10 @@ type TextEdit struct {
 	Range   struct{ Start, End Position }
 	NewText string
 }
+
+// NeedsOpenFiles reports whether a group's servers only check files that are
+// open, so the other tabs have to be open there too.
+func NeedsOpenFiles(group string) bool { return group == "typescript" }
 
 // Language returns the LSP language ID and the group sharing a server.
 // Checking a file type never requires looking up an executable.

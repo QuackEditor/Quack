@@ -57,6 +57,7 @@ func (a *app) tickDiagnostics(now time.Time) {
 			a.paint = true
 		}
 		a.pollProblems()
+		a.dropClosedProblems()
 	}
 	if !a.lspAvailable() || a.doc().root.len() > lspbridge.MaxDocument {
 		if c != nil && c.diagnostics.doc != nil {

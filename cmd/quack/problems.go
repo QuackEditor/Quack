@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"math"
 	"path/filepath"
 	"slices"
@@ -27,6 +28,7 @@ const (
 type projectProblems struct {
 	files            map[string][]lspbridge.Diagnostic // errors first
 	folded           map[string]bool
+	tabs             map[string]bool // whose server only checks open files
 	row              position
 	rows             []problemRow // nil after a change
 	errors, warnings int
@@ -72,7 +74,18 @@ func (b *problemInbox) take() *lspbridge.ProjectReport {
 func (a *app) pollProblems() {
 	if r := a.lsp.project.take(); r != nil {
 		a.session.problems.update(r)
+		if !r.Reset {
+			a.closeEmptyProblems()
+		}
 		a.paint = true
+	}
+}
+
+// Fixing the last problem closes the panel for good, so it doesn't pop up again
+// with the next typo. A server that is still loading the project only hides it.
+func (a *app) closeEmptyProblems() {
+	if len(a.session.problems.files) == 0 {
+		a.ProblemsPanel = false
 	}
 }
 
@@ -128,6 +141,51 @@ func (p *projectProblems) layout() {
 			p.rows = append(p.rows, problemRow{name: h.name, item: &items[i]})
 		}
 	}
+}
+
+// Whether problems in this tab depend on it being open.
+func (t *tab) reportsOpen(group string) bool {
+	if t.Untitled || t.Binary || t.missing || t.diff != nil || !lspbridge.NeedsOpenFiles(group) {
+		return false
+	}
+	_, g := lspbridge.Language(t.Name)
+	return g == group
+}
+
+// Closing a tab closes its file in a server that only checks open files. Its
+// problems go away with it, even while another language is active.
+func (a *app) dropClosedProblems() {
+	p, open, same := &a.session.problems, 0, true
+	each := func(visit func(string)) {
+		for _, t := range a.Tabs {
+			if _, group := lspbridge.Language(t.Name); t.reportsOpen(group) {
+				visit(t.Name)
+			}
+		}
+	}
+	each(func(name string) {
+		open++
+		same = same && p.tabs[name]
+	})
+	if same && open == len(p.tabs) {
+		return
+	}
+	prior := p.tabs
+	p.tabs = make(map[string]bool, open)
+	each(func(name string) { p.tabs[name] = true })
+	if maps.Equal(prior, p.tabs) {
+		return // two tabs share a name
+	}
+	for name := range prior {
+		if !p.tabs[name] && p.files[name] != nil {
+			delete(p.files, name)
+			delete(p.folded, name)
+			p.layout()
+			a.closeEmptyProblems()
+			a.paint = true
+		}
+	}
+	a.recheckProblems()
 }
 
 // Ask again after files change outside the editor. The helper looks for them
@@ -208,6 +266,10 @@ func (a *app) toggleProblems() {
 		a.message("Turn on LSP in this project to see problems")
 		return
 	}
+	if len(a.session.problems.files) == 0 {
+		a.message("No problems found")
+		return
+	}
 	a.ProblemsPanel = !a.ProblemsPanel
 	a.paint = true
 }
@@ -219,7 +281,7 @@ func (a *app) problemsLimits() (space, least, most int) {
 }
 
 func (a *app) problemsHeight() int {
-	if a.session == nil || !a.ProblemsPanel || !a.showsProblems() {
+	if a.session == nil || !a.ProblemsPanel || !a.showsProblems() || len(a.session.problems.files) == 0 {
 		return 0
 	}
 	share := a.ProblemsShare
@@ -246,12 +308,18 @@ func (a *app) problemsPanel() box {
 	return box{}
 }
 
-// Drag the panel's top edge to resize it.
+// Dragging the panel's top edge resizes it, and so does the rest of its header.
 func (a *app) problemsHandle() box {
 	if b := a.problemsPanel(); b.h > 0 {
 		return box{b.x + splitGrab + 1, b.y - splitGrab, b.w - splitGrab - 1, 2*splitGrab + 1}
 	}
 	return box{}
+}
+
+func (a *app) problemsHeader() box {
+	b := a.problemsPanel()
+	b.h = min(b.h, problemsBar)
+	return b
 }
 
 func (a *app) problemsClose() box {
@@ -344,7 +412,7 @@ func (a *app) openProblem(i int) {
 // Returns whether the panel took the press. The caller clears any scroll
 // motion before it calls after.
 func (a *app) problemsPress(e event, doubleClick bool) (after func(), ok bool) {
-	if a.problemsHandle().has(e.x, e.y) {
+	if a.problemsHandle().has(e.x, e.y) || a.problemsHeader().has(e.x, e.y) && !a.problemsClose().has(e.x, e.y) {
 		if e.button == 1 && doubleClick {
 			a.ProblemsShare = defaultProblemsShare
 		} else if e.button == 1 {
@@ -395,10 +463,6 @@ func (a *app) drawProblems() {
 	a.closeButton(closing, a.overTool(closing))
 
 	s := a.problemsList()
-	if s.count == 0 {
-		a.note(b.x+14, s.top()+treePad+s.stride/2+4, "No problems found", a.dim)
-		return
-	}
 	s.bound()
 	track := a.problemsTrack(s)
 	free := a.drag == "" && !a.popupOpen() && !a.confirming()

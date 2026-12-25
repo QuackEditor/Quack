@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/QuackEditor/Quack/internal/lspbridge"
 )
@@ -133,6 +134,8 @@ func (s *server) initialize(ctx context.Context) error {
 	return s.notify("initialized", struct{}{})
 }
 
+const maxOpenBytes = 32 << 20
+
 type openDraft struct {
 	text    string
 	version int
@@ -151,6 +154,7 @@ func (s *server) syncWorkspace(root string, q lspbridge.Request) error {
 		drafts[fileURI(filepath.Join(root, name))] = openDraft{text: text}
 	}
 	drafts[fileURI(filepath.Join(root, q.Name))] = openDraft{text: q.Text}
+	s.openClean(root, group, q, drafts)
 	for uri := range s.drafts {
 		if _, ok := drafts[uri]; !ok {
 			s.diagnostics.track(uri, 0)
@@ -186,6 +190,42 @@ func (s *server) syncWorkspace(root string, q lspbridge.Request) error {
 		return s.notify("textDocument/didSave", params)
 	}
 	return nil
+}
+
+// Add tabs without edits, as they are on disk. A file that can't be opened
+// only loses its problems.
+func (s *server) openClean(root, group string, q lspbridge.Request, drafts map[string]openDraft) {
+	prior, total := s.clean, 0
+	s.clean = make(map[string]diskStamp)
+	for _, d := range drafts {
+		total += len(d.text)
+	}
+	for _, name := range q.Open {
+		if _, g := lspbridge.Language(name); g != group || !filepath.IsLocal(name) {
+			continue
+		}
+		path := filepath.Join(root, name)
+		uri := fileURI(path)
+		if _, ok := drafts[uri]; ok {
+			continue
+		}
+		info, err := os.Stat(path)
+		if err != nil || !info.Mode().IsRegular() || info.Size() > lspbridge.MaxDocument || total+int(info.Size()) > maxOpenBytes {
+			continue
+		}
+		stamp := diskStamp{info.ModTime(), info.Size()}
+		text := s.drafts[uri].text
+		if old, ok := prior[uri]; !ok || old.size != stamp.size || !old.modified.Equal(stamp.modified) {
+			data, err := os.ReadFile(path)
+			if err != nil || len(data) > lspbridge.MaxDocument || !utf8.Valid(data) {
+				continue
+			}
+			text = strings.TrimPrefix(string(data), "\ufeff")
+		}
+		total += len(text)
+		s.clean[uri] = stamp
+		drafts[uri] = openDraft{text: text}
+	}
 }
 
 func (s *server) syncDraft(uri, language, text string) error {

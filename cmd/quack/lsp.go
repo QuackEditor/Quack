@@ -255,6 +255,9 @@ func (a *app) lspSnapshot(action string, offset int, newName string) (lspSnapsho
 	total := 0
 	for _, t := range a.Tabs {
 		if t.Name != name && !t.dirty() {
+			if t.reportsOpen(group) {
+				s.query.Open = append(s.query.Open, t.Name)
+			}
 			continue
 		}
 		if _, g := lspbridge.Language(t.Name); g != group || t.Binary {

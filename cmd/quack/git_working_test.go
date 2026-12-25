@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -287,6 +288,87 @@ func TestRestoreLostFinalNewline(t *testing.T) {
 				if got := contents(d.root); got != tc.draft {
 					t.Fatalf("undo: got %q, want %q", got, tc.draft)
 				}
+			})
+		}
+	}
+}
+
+// A file can stay modified without a change to show.
+func TestGitWorkingLineEndings(t *testing.T) {
+	const lf, crlf, message = "one\ntwo\nthree\n", "one\r\ntwo\r\nthree\r\n", "Line endings differ"
+	for _, tc := range []struct{ name, autocrlf, staged, work, want string }{
+		{"CRLF on disk", "false", lf, crlf, message},
+		{"LF on disk", "false", crlf, lf, message},
+		{"one CR", "false", lf, "one\ntwo\r\nthree\n", message},
+		{"lost final newline", "false", lf, "one\ntwo\nthree", message},
+		{"new final newline", "false", "one\ntwo\nthree", lf, message},
+		{"edited line", "false", lf, "one\r\nTWO\r\nthree\r\n", "1 change"},
+		{"converted by Git", "true", lf, crlf, ""},
+	} {
+		for _, view := range []string{"split", "gutter"} {
+			t.Run(tc.name+"/"+view, func(t *testing.T) {
+				root, run := gitFixture(t)
+				run("config", "core.autocrlf", "false")
+				path := filepath.Join(root, "values.txt")
+				must(t, os.WriteFile(path, []byte("base\n"), 0644))
+				run("add", ".")
+				run("commit", "-qm", "initial")
+				must(t, os.WriteFile(path, []byte(tc.staged), 0644))
+				run("add", ".")
+				run("config", "core.autocrlf", tc.autocrlf)
+				must(t, os.WriteFile(path, []byte(tc.work), 0644))
+				a := historyApp(t, root)
+				a.w, a.h = 1500, 550
+				a.prefs.GitGutter = view == "gutter"
+				prepareStatusPainter(a)
+				a.small.glyphs['→'] = a.small.glyphs['-']
+				// Use the glyph coordinates to read the heading painted without GL.
+				for r, g := range a.small.glyphs {
+					g.at.x = 100 + int(r)
+					a.small.glyphs[r] = g
+				}
+				check := func(want string) {
+					t.Helper()
+					waitDiff(t, a)
+					a.list = a.list[:0]
+					if a.revision != nil {
+						a.drawRevisionBar(a.revision)
+					} else if a.workBar() {
+						a.drawWorkBar()
+					}
+					var text strings.Builder
+					for _, q := range a.list {
+						if q.u >= 100 {
+							text.WriteRune(rune(q.u - 100))
+						}
+					}
+					got := text.String()
+					if view == "gutter" && want != message {
+						want = ""
+					}
+					if !strings.Contains(got, want) || strings.Contains(got, message) != (want == message) {
+						t.Fatalf("heading %q, want %q", got, want)
+					}
+				}
+				a.open("values.txt")
+				a.toggleGitView()
+				check(tc.want)
+				if tc.want == "" {
+					return
+				}
+				if tc.want == message {
+					a.doc().apply([]change{{0, 0, "x"}}, false)
+					check("1 change")
+					a.focus = "code"
+					press(a, "Z", ctrl)
+					check(message)
+					return
+				}
+				// Staging the only change leaves the other line endings.
+				stageForTest(t, root, entry{name: "values.txt"}, gitBlock(&a.changes.hunks[0]))
+				gitText(t, root, ":values.txt", "one\nTWO\r\nthree\n")
+				a.git.gitStatus = readGitStatus(context.Background(), root, gitStatus{})
+				check(message)
 			})
 		}
 	}

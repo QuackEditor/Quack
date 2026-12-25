@@ -24,6 +24,10 @@ func (a *app) installWorking(old *document) {
 	}
 	p.snapshot = d.root
 	p.install(revisionResult{old: old, hunks: g.hunks})
+	p.problem = ""
+	if g.endings {
+		p.problem = "Line endings differ"
+	}
 	// A fresh file can start hundreds of lines before its first change.
 	// Leave selections, restored positions and live diff refreshes alone.
 	if opening && a.focus == "tree" && d.row == 0 && len(d.carets) == 1 && d.main().empty() && len(p.hunks) > 0 {
@@ -55,7 +59,11 @@ func (a *app) workBar() bool {
 func (a *app) drawWorkBar() {
 	y := a.barHeight()
 	a.drawComparisonHeading()
-	a.note(a.Width+12, y+18, "Staging area → "+a.doc().workingTitle(), a.blue)
+	title := "Staging area → " + a.doc().workingTitle()
+	if a.changes.endings {
+		title += " · Line endings differ"
+	}
+	a.note(a.Width+12, y+18, a.fitName(&a.small, title, a.diffViewBar().x-a.Width-20), a.blue)
 	a.drawDiffViews()
 	a.drawRevisionClose()
 }

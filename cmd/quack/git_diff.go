@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -24,6 +25,7 @@ type gitHunk struct {
 
 type gitDiff struct {
 	hunks   []gitHunk
+	endings bool // no hunks, but line endings differ
 	before  *tree
 	baseDoc *document
 }
@@ -162,8 +164,14 @@ func (k diffKey) compare(ctx context.Context, root string) gitDiff {
 		if !k.index {
 			args = append(args, k.base)
 		}
-		cmd := gitCommand(ctx, root, append(args, "--", filepath.ToSlash(k.name))...)
-		return k.patch(cmd)
+		args = append(args, "--", filepath.ToSlash(k.name))
+		g := k.patch(gitCommand(ctx, root, args...))
+		if k.index && len(g.hunks) == 0 {
+			// Git still lists a file as modified if only its line endings differ.
+			i := slices.Index(args, "--ignore-cr-at-eol")
+			g.endings = len(k.patch(gitCommand(ctx, root, slices.Delete(args, i, i+1)...)).hunks) > 0
+		}
+		return g
 	}
 
 	// Only the committed blob goes to a private temporary file. Send the
@@ -331,7 +339,7 @@ func (a *app) pollDiff(now time.Time) {
 		}
 		g.gitDiff = changes
 		if key.split {
-			if changes.baseDoc != nil && len(changes.hunks) > 0 {
+			if changes.baseDoc != nil && (len(changes.hunks) > 0 || changes.endings) {
 				a.installWorking(changes.baseDoc)
 			} else {
 				g.baseDoc = nil

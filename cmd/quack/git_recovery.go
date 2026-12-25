@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"os"
 	"path/filepath"
@@ -154,6 +155,7 @@ type syncRecord struct {
 	Selected                                                             map[string]bool
 	Note                                                                 string
 	Unfinished                                                           map[string]*conflictDraft
+	Replaced                                                             []*conflictDraft // results whose file or conflict changed since
 	Root, Project, Branch, Head, Target, Strategy, Phase, Stash, Updated string
 	Items                                                                []restoreItem
 	Pending                                                              *syncIntent
@@ -165,6 +167,18 @@ type conflictDraft struct {
 	Left, Right, Result, Before        syncFile
 	Cursor, Anchor, Scroll, Horizontal int
 	WrapSub                            int `json:",omitempty"`
+}
+
+// A draft can be resumed only on the versions and the choice it was made from.
+func (d *conflictDraft) matches(next *conflictDraft) bool {
+	if d.Signature != next.Signature || !d.Before.same(next.Before) {
+		return false
+	}
+	g, h := d.Rename, next.Rename
+	if g == nil || h == nil {
+		return g == h
+	}
+	return g.KeepBoth == h.KeepBoth && maps.Equal(g.Stages, h.Stages) && maps.EqualFunc(g.Versions, h.Versions, syncFile.same)
 }
 
 // Keep pending recovery records and repository locks together across upgrades.

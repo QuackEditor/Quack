@@ -727,7 +727,7 @@ func (a *app) mergeButtons(c *mergeEditor, v *mergeView, f mergeFrame) []mergeBu
 		save, resolve = "Keep draft", "Apply result"
 		saveTip, resolveTip = "Keep this result for later", "Restore the file with this result"
 	}
-	both := "Use both"
+	both, undo := "Use both", "Undo"
 	if v.gone >= 0 {
 		save, resolve, both = "Save", "Keep file", "Delete file"
 		resolveTip = "Keep the result and mark the file resolved"
@@ -740,7 +740,7 @@ func (a *app) mergeButtons(c *mergeEditor, v *mergeView, f mergeFrame) []mergeBu
 		} else if v.gone < 0 {
 			used -= a.mergeButtonWidth(both) + 4 // not shown
 		}
-		for _, l := range []string{save, resolve, both} {
+		for _, l := range []string{save, resolve, both, undo} {
 			used += a.mergeButtonWidth(l) + 4
 		}
 		for _, l := range labels {
@@ -750,7 +750,7 @@ func (a *app) mergeButtons(c *mergeEditor, v *mergeView, f mergeFrame) []mergeBu
 			}
 		}
 	}
-	fit(&save, &both, &resolve)
+	fit(&undo, &save, &both, &resolve)
 	right := f.bar.x + f.bar.w - 6
 	add := func(b mergeButton) {
 		w := a.mergeButtonWidth(b.label)
@@ -769,26 +769,23 @@ func (a *app) mergeButtons(c *mergeEditor, v *mergeView, f mergeFrame) []mergeBu
 		add(mergeButton{icon: iconTrash, label: both, tip: "Accept the deletion and mark the file resolved", key: []string{"Alt+1", "Alt+2"}[v.gone],
 			kind: dangerAction, action: mergeAction(v.gone), region: -1})
 	}
-	// Undo comes and goes. Left of the others, it doesn't move them.
+	// Always there, so the buttons beside it stay in place.
 	addUndo := func() {
+		kind := plainAction
 		if len(c.field.undo) == 0 {
-			return
+			kind = disabledAction
 		}
-		label := "Undo"
-		if right-a.mergeButtonWidth(label) < f.bar.x+150 {
-			label = ""
-		}
-		add(mergeButton{icon: iconUndo, label: label, tip: "Undo the last choice or edit", key: "Ctrl+Z", action: undoMerge, region: -1})
+		add(mergeButton{icon: iconUndo, label: undo, tip: "Undo the last choice or edit", key: "Ctrl+Z", kind: kind, action: undoMerge, region: -1})
 	}
 	if left == 0 {
 		addUndo()
 		return list
 	}
 	add(mergeButton{icon: iconUseBoth, label: both, tip: "Use both versions for this conflict", key: "Alt+3", action: useBoth, region: -1})
+	addUndo()
 	right -= 6
 	add(mergeButton{icon: iconDown, tip: "Next conflict", key: "F7", action: nextConflict, region: -1})
 	add(mergeButton{icon: iconUp, tip: "Previous conflict", key: "Shift+F7", action: prevConflict, region: -1})
-	addUndo()
 
 	// Each conflict in the result has its own choices beside its first line.
 	s := a.mergeList(c, v, f, true)

@@ -326,7 +326,7 @@ func TestMergeUndo(t *testing.T) {
 	undo := func() (mergeButton, bool) {
 		v, f := a.mergeView(c)
 		for _, b := range a.mergeButtons(c, v, f) {
-			if b.action == undoMerge {
+			if b.action == undoMerge && b.kind != disabledAction {
 				return b, true
 			}
 		}
@@ -355,7 +355,7 @@ func TestMergeUndoMovesNothing(t *testing.T) {
 			v, f := a.mergeView(c)
 			m := map[mergeAction]box{}
 			for _, b := range a.mergeButtons(c, v, f) {
-				if !b.small && b.action != undoMerge {
+				if !b.small {
 					m[b.action] = b.box
 				}
 			}

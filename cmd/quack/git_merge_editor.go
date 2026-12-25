@@ -200,6 +200,9 @@ func (a *app) runMergeAction(c *mergeEditor, action mergeAction, region int) {
 		}
 		a.showConflict(c, (i+n)%n)
 	case undoMerge:
+		if len(c.field.undo) == 0 {
+			break
+		}
 		c.field.history(false)
 		a.mergeEdited(c)
 	case saveMerge:

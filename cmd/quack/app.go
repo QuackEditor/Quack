@@ -415,6 +415,9 @@ func (a *app) showTab(i int) {
 		r.last = time.Now()
 	}
 	if a.trash == nil {
+		if a.gitJob == nil {
+			a.checkout = nil // its question closes unanswered
+		}
 		a.dialog = ""
 		a.focus = "code"
 	}

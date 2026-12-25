@@ -78,7 +78,7 @@ func (a *app) showCommitHint(index int) {
 	hashW := 0
 	for i, ref := range row.refs {
 		first := len(hash.cells)
-		hashW += 2*historyBadgePad + add(&hash, ref.name, tint)
+		hashW += 2*historyBadgePad + add(&hash, ref.name, a.refColor(ref, tint))
 		for j := first; j < len(hash.cells); j++ {
 			hash.cells[j].branch = uint16(i + 1)
 		}

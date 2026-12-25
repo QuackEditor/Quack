@@ -191,7 +191,7 @@ func (m *treeMenu) disabled(i int) bool {
 
 type treeMenuLayout struct {
 	panel box
-	rows  [3 + len(clipboardActions) + len(symbolActions)]box
+	rows  []box
 }
 
 // Prefer below and to the right. Flip each axis independently when the
@@ -229,7 +229,7 @@ func (a *app) treeMenuLayout() treeMenuLayout {
 	}
 	width = min(width, a.w-12)
 	b := box{menuOrigin(m.x, width, 6, a.w-6), menuOrigin(m.y, h, topBar, a.h-6), width, h}
-	l := treeMenuLayout{panel: b}
+	l := treeMenuLayout{panel: b, rows: make([]box, m.count())}
 	y := b.y + 6
 	for i := 0; i < m.count(); i++ {
 		if m.divider(i) {

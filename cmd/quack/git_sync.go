@@ -87,16 +87,13 @@ func syncRead(ctx context.Context, root string, prev syncSnapshot) (syncSnapshot
 	}
 	s.Branch, _ = gitRun(ctx, root, "", "symbolic-ref", "-q", "HEAD")
 	s.Branch = strings.TrimPrefix(s.Branch, "refs/heads/")
-	out, err = gitRun(ctx, root, "", "for-each-ref", "--format=%(objectname) %(refname) %(symref)", "refs/heads", "refs/remotes")
+	refs, err := readRefs(ctx, root)
 	if err != nil {
 		return s, err
 	}
 	s.Refs = map[string]string{}
-	for _, line := range strings.Split(out, "\n") {
-		f := strings.Fields(line)
-		if len(f) == 2 {
-			s.Refs[f[1]] = f[0]
-		}
+	for _, r := range refs {
+		s.Refs[r.name] = r.id
 	}
 	s.Head = s.Refs["refs/heads/"+s.Branch]
 	if s.Branch == "" {

@@ -56,7 +56,7 @@ func (r checkoutRequest) run(ctx context.Context, root string) error {
 			return errors.New("Choose a different name for the branch holding your work")
 		}
 		args = append(args, "--track", "-c", r.ref.track, "--", "refs/remotes/"+r.ref.name)
-	case r.ref.name == "" || r.ref.remote:
+	case r.ref.name == "" || !r.ref.branch():
 		args = append(args, "--detach", "--", r.id)
 	default:
 		args = append(args, "--", r.ref.name)
@@ -106,26 +106,34 @@ func (a *app) checkoutHistory(i, ref int, hash bool) {
 	h := a.commits()
 	c := h.rows[i]
 	r := checkoutRequest{head: h.head, branch: h.branch, id: c.id}
-	if !hash && len(c.refs) > 0 {
-		if ref < 0 && len(c.refs) > 1 {
-			names := make([]string, len(c.refs))
-			for j, b := range c.refs {
+	refs := c.refs
+	if ref < 0 {
+		// Checking out a commit with just tags is the same without them.
+		refs = slices.DeleteFunc(slices.Clone(refs), func(r historyRef) bool { return r.tag })
+	}
+	if !hash && len(refs) > 0 {
+		if ref < 0 && len(refs) > 1 {
+			names := make([]string, len(refs))
+			for j, b := range refs {
 				names[j] = b.name
 			}
 			a.choices("Switch branch", names, func(index int) {
-				r.ref = c.refs[index]
+				r.ref = refs[index]
 				a.requestCheckout(r)
 			})
 			a.picker.compact = true
 			return
 		}
-		r.ref = c.refs[max(0, ref)]
+		r.ref = refs[max(0, ref)]
 	}
 	a.requestCheckout(r)
 }
 
 // Put the current branch first so accepting the unfiltered list is a no-op.
 func (r checkoutRequest) branchGroup() int {
+	if r.ref.tag {
+		return 3
+	}
 	if r.ref.remote {
 		return 2
 	}
@@ -176,6 +184,8 @@ func (a *app) pickBranch() {
 			for i, t := range targets {
 				note := "Local"
 				switch {
+				case t.ref.tag:
+					note = "Tag · Detached HEAD"
 				case t.ref.track != "":
 					note = "Track remote"
 				case t.ref.remote:
@@ -210,7 +220,7 @@ func (a *app) requestCheckout(r checkoutRequest) {
 		return
 	}
 	a.focus = "tree"
-	if r.head == r.id && (r.branch == r.ref.name && !r.ref.remote || r.ref.name == "" && strings.HasPrefix(r.branch, "HEAD ")) {
+	if r.head == r.id && (r.branch == r.ref.name && r.ref.branch() || r.ref.name == "" && strings.HasPrefix(r.branch, "HEAD ")) {
 		return
 	}
 	a.checkout = &r

@@ -16,6 +16,8 @@ func branchGoal(kind string, s syncSnapshot, ref string) gitGoal {
 	what := "branch"
 	if name, ok := strings.CutPrefix(ref, "refs/remotes/"); ok {
 		g.Name, what = name, "remote-tracking branch"
+	} else if name, ok := strings.CutPrefix(ref, "refs/tags/"); ok {
+		g.Name, what = name, "tag"
 	} else {
 		g.Name = strings.TrimPrefix(ref, "refs/heads/")
 	}
@@ -215,18 +217,18 @@ func (a *app) pickRebase(s syncSnapshot) {
 }
 
 // The branch a click in the graph stands for. The message of a commit
-// stands for the first branch at it, other than the current one.
+// stands for the first branch at it, other than the current one. A tag only
+// counts when it was clicked itself.
 func (s syncSnapshot) clickedRef(c historyCommit, hit historyHit) string {
 	refs := c.refs
 	if hit.ref >= 0 && hit.ref < len(refs) {
 		refs = refs[hit.ref : hit.ref+1]
 	}
 	for _, r := range refs {
-		ref := "refs/heads/" + r.name
-		if r.remote {
-			ref = "refs/remotes/" + r.name
+		if r.tag && hit.ref < 0 {
+			continue
 		}
-		if r.name != s.Branch && s.Refs[ref] == c.id {
+		if ref := r.full(); ref != "refs/heads/"+s.Branch && s.Refs[ref] == c.id {
 			return ref
 		}
 	}

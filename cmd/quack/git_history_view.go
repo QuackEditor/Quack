@@ -122,7 +122,7 @@ func (a *app) historyBadge(x, mid, width, height int, bg, tint ink, highlighted 
 }
 
 func (h *gitHistory) currentBranch(ref historyRef) bool {
-	return ref.name == h.branch && !ref.remote
+	return ref.name == h.branch && ref.branch()
 }
 
 type historyLayout struct {
@@ -485,8 +485,9 @@ func (a *app) drawCommits(s scrollList) {
 				break
 			}
 			over := i == hover && a.mx >= b.x && a.mx < b.x+b.w
-			a.historyBadge(b.x, mid, b.w, a.graphPx(18), bg, tint, h.currentBranch(c.refs[j]) || over)
-			a.graphNote(b.x+historyBadgePad, mid+a.graphPx(4), b.text, tint)
+			fg := a.refColor(c.refs[j], tint)
+			a.historyBadge(b.x, mid, b.w, a.graphPx(18), bg, fg, h.currentBranch(c.refs[j]) || over)
+			a.graphNote(b.x+historyBadgePad, mid+a.graphPx(4), b.text, fg)
 		}
 		if l.more.w > 0 {
 			a.graphNote(l.more.x, mid+a.graphPx(4), l.more.text, a.dim)

@@ -496,6 +496,7 @@ func (a *app) historyMenu(e event, i int, hit historyHit) {
 			name = ""
 		}
 		actions = append(actions, a.integrateActions(s, c, hit)...)
+		actions = append(actions, a.tagActions(s, c, hit)...)
 		actions = append(actions, a.localActions(s, c.id, name)...)
 	}
 	a.showRevisionMenu(e, actions...)

@@ -264,6 +264,9 @@ func (a *app) sidebarHover() bool {
 	return a.mx >= 0 && a.mx < a.Width-splitGrab && a.drag == "" && !a.popupOpen() && !a.confirming()
 }
 
+// The edge of the branch panel reaches over the rows above it.
+func (a *app) rowHover() bool { return a.sidebarHover() && !a.graphHandle().has(a.mx, a.my) }
+
 func (a *app) drawSidebarPane(p sidebarPane) {
 	s := p.scrollList
 	topBar := s.top()
@@ -272,7 +275,7 @@ func (a *app) drawSidebarPane(p sidebarPane) {
 		a.revealRow(s, a.naming.row, 0)
 	}
 	track := a.sidebarTrack(s)
-	hover := a.sidebarHover()
+	hover := a.rowHover()
 	onTrack := hover && track.has(a.mx, a.my)
 	onRows := hover && !onTrack
 	if p.first > 0 {

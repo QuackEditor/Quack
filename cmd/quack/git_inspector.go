@@ -634,7 +634,7 @@ func (a *app) drawInspector(v *commitInspector, s scrollList) {
 	}
 	a.clip = box{0, s.top(), a.Width - 1, s.height}
 	track := a.sidebarTrack(s)
-	hover := a.sidebarHover()
+	hover := a.rowHover()
 	onTrack := hover && track.has(a.mx, a.my)
 	if track.w > 0 {
 		a.clip.w = track.x

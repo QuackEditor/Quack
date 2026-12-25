@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -505,5 +506,31 @@ func TestBranchPanelControls(t *testing.T) {
 	press(a, "F", ctrl)
 	if a.focus != "historyQuery" {
 		t.Fatal("Ctrl+F did not search the history", a.focus)
+	}
+}
+
+func TestGraphPanelEdgeHover(t *testing.T) {
+	a, _ := graphPanelApp(t)
+	clickBranch(a)
+	waitGraph(t, a)
+	for len(a.entries) < 40 {
+		a.entries = append(a.entries, a.entries[0])
+	}
+	a.files = a.small
+	hovered := func() bool {
+		a.list = nil
+		p, _ := a.sidebarPanes()
+		a.drawSidebarPane(p)
+		return slices.ContainsFunc(a.list, func(q quad) bool { return q.color == a.hover })
+	}
+	h := a.graphHandle()
+	a.mx, a.my = 40, h.y-1
+	if !hovered() {
+		t.Fatal("expected the row above the panel")
+	}
+	for a.my = h.y; a.my < h.y+h.h; a.my++ {
+		if hovered() {
+			t.Fatal("a file lights up under the panel's edge", a.my-a.graphBar().y)
+		}
 	}
 }

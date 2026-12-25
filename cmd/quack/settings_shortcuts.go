@@ -15,10 +15,9 @@ const (
 )
 
 const (
-	shortcutRow = 38
+	shortcutRow = 40
 	recordingH  = 22 // the hint below a row that waits for keys
-	rowRadius   = 8
-	rowButton   = 24
+	rowButton   = 22 // as tall as the top of a key and its border
 	noShortcut  = "Not set"
 	modeH       = 50 // the keyboard mode and its gap
 	filterGap   = 12
@@ -105,6 +104,9 @@ func (a *app) recordStroke(e event) bool {
 		s := strings.Join(k.strokes, " ")
 		a.stopRecording()
 		a.shortcutSaved(a.setShortcut(i, s))
+	case plain && len(k.strokes) == 0 && (e.key == "Delete" || e.key == "Backspace"):
+		i, _, _ := k.recording.shortcut()
+		a.changeShortcut(shortcutSetting(i, removeShortcut))
 	case e.altGr:
 		k.hint = "Alt Gr types characters. Use Ctrl or the left Alt."
 	default:
@@ -144,8 +146,12 @@ func (a *app) changeShortcut(id setting) {
 		a.settings.keys.strokes = nil
 		a.stopScroll()
 	case removeShortcut:
+		a.stopRecording()
+		a.settings.focus = shortcutSetting(i, editShortcut)
 		a.shortcutSaved(a.setShortcut(i, ""))
 	case restoreShortcut:
+		a.stopRecording()
+		a.settings.focus = shortcutSetting(i, editShortcut)
 		a.shortcutSaved(a.resetShortcut(i))
 	}
 }
@@ -195,7 +201,7 @@ func (a *app) shortcutKey(e event) bool {
 		}
 		return true
 	}
-	i, part, ok := s.focus.shortcut()
+	i, _, ok := s.focus.shortcut()
 	if !ok || e.key != "Up" && e.key != "Down" {
 		return false
 	}
@@ -208,11 +214,7 @@ func (a *app) shortcutKey(e event) bool {
 	if at < 0 {
 		focus(shortcutFilter)
 	} else if at < len(rows) {
-		next := shortcutSetting(rows[at], part)
-		if !slices.ContainsFunc(s.controls, func(c settingControl) bool { return c.id == next }) {
-			next = shortcutSetting(rows[at], editShortcut)
-		}
-		focus(next)
+		focus(shortcutSetting(rows[at], editShortcut))
 	}
 	return true
 }
@@ -319,98 +321,68 @@ func (a *app) shortcutSettings(c settingsColumn) {
 }
 
 // Names end where the keys begin, so each shortcut sits beside its command.
+// Your own shortcuts have keys in the accent color.
 func (a *app) shortcutRow(i int, c settingsColumn) {
 	s := a.settings
-	k, m := &s.keys, a.keymap()
 	id := shortcutSetting(i, editShortcut)
-	remove, restore := id+removeShortcut, id+restoreShortcut
-	keys := c.x + c.w*42/100
-	row := box{c.x, c.y + 1, c.w, shortcutRow - 2}
-	mid := row.y + row.h/2
-	name := a.fitName(&a.ui, shortcutCommands[i].name, keys-c.x-26)
-	nameX := keys - 16 - a.width(&a.ui, name)
+	keys := c.x + c.w*44/100
+	mid := c.y + shortcutRow/2 - 1
 	visible := c.y <= a.h && c.y+shortcutRow+recordingH >= a.barHeight()
+	name := a.fitName(&a.ui, shortcutCommands[i].name, keys-c.x-18)
+	drawName := func() { a.text(keys-18-a.width(&a.ui, name), mid+5, name, a.fg) }
+	labels := a.shortcutsFor(i)
+	_, custom := a.keymap().custom[shortcutCommands[i].name]
+	room := c.x + c.w - keys
 
-	if k.recording == id {
-		row.h += recordingH
-		a.control(id, row)
+	if s.keys.recording == id {
 		if visible {
-			a.well(row, rowRadius, a.blue, true)
-			a.text(nameX, mid+5, name, a.fg)
-			a.recordingKeys(i, keys, mid, c.x+c.w-keys-12)
+			drawName()
 		}
+		a.recordingKeys(i, keys, mid, room, len(labels) > 0, custom, visible)
+		a.control(id, box{c.x, c.y, c.w, shortcutRow + recordingH})
 		return
 	}
 
-	labels := a.shortcutsFor(i)
-	_, custom := m.custom[shortcutCommands[i].name]
 	label := ""
-	room := c.x + c.w - keys - 2*(rowButton+6) - 12
 	for _, next := range labels {
 		if all := strings.TrimPrefix(label+orKeys+next, orKeys); label == "" || a.shortcutWidth(all) <= room {
 			label = all // as many alternatives as fit
 		}
 	}
-	end := keys + min(room, a.shortcutWidth(label))
+	width := min(room, a.shortcutWidth(label))
 	if label == "" {
-		end = keys + a.keyWidth(noShortcut)
+		width = a.keyWidth(noShortcut)
 	}
-	over := a.control(id, box{row.x, row.y, end + 6 - row.x, row.h})
-	x := end + 12
-	button := func(id setting) (b box, over bool) {
-		b = box{x, mid - rowButton/2, rowButton, rowButton}
-		x += rowButton + 6
-		return b, a.control(id, b)
-	}
-	var removeBox, restoreBox box
-	var overRemove, overRestore bool
-	if label != "" {
-		removeBox, overRemove = button(remove)
-	}
-	if custom {
-		restoreBox, overRestore = button(restore)
-	}
+	over := a.control(id, box{c.x, c.y, keys + width - c.x, shortcutRow})
 	if !visible {
 		return // still reachable with Tab
 	}
-
-	switch {
-	case s.focus == id && !s.open:
-		a.painter.highlight(row, rowRadius, a.blue)
-	case over || overRemove || overRestore:
-		a.rounded(row, rowRadius, a.toolRest())
+	if s.focus == id && !s.open {
+		a.focusRing(box{keys, mid - keyH/2 - 2, width, keyH + 9}, keyRadius+2)
 	}
-	// The row's highlight covered the ring of a focused button.
-	if s.focus == remove && removeBox.w > 0 {
-		a.focusRing(removeBox, actionRadius)
-	} else if s.focus == restore && restoreBox.w > 0 {
-		a.focusRing(restoreBox, actionRadius)
+	drawName()
+	if label == "" {
+		fg := a.muted
+		if custom {
+			fg = a.blue
+		} else if over {
+			fg = a.fg
+		}
+		a.ghostKey(keys, mid, noShortcut, fg)
+		return
 	}
-	a.text(nameX, mid+5, name, a.fg)
 	tint := a.fg
 	if custom {
 		tint = a.blue
 	}
-	if label == "" {
-		ink := a.muted
-		if over {
-			ink = a.fg
-		}
-		a.ghostKey(keys, mid, noShortcut, ink)
-	} else {
-		a.drawShortcut(keys, mid, room, label, tint, s.pressed == id)
-	}
-	if removeBox.w > 0 {
-		a.rowButtonFace(removeBox, iconSmallClose, dangerAction, overRemove, s.pressed == remove)
-	}
-	if custom {
-		a.rowButtonFace(restoreBox, iconReset, plainAction, overRestore, s.pressed == restore)
-	}
+	a.drawShortcut(keys, mid, room, label, tint, over, s.pressed == id)
 }
 
-// Show the keys as they are pressed, with an empty one for the next.
-func (a *app) recordingKeys(i, x, mid, room int) {
-	k := &a.settings.keys
+// Show the keys as they are pressed, with an empty one for the next. Buttons
+// to remove the shortcut or restore the preset's are only here.
+func (a *app) recordingKeys(i, x, mid, room int, removable, custom, visible bool) {
+	s := a.settings
+	k := &s.keys
 	label := strings.Join(k.strokes, " ")
 	note, tint := "Press the keys, then Enter. Esc cancels.", a.dim
 	if k.hint != "" {
@@ -424,13 +396,48 @@ func (a *app) recordingKeys(i, x, mid, room int) {
 			}
 		}
 	}
-	a.note(x, mid+28, a.fitName(&a.small, note, room), tint)
+	if visible {
+		a.note(x, mid+32, a.fitName(&a.small, note, room), tint)
+	}
+	buttons := 0
+	if removable {
+		buttons += rowButton + 6
+	}
+	if custom {
+		buttons += rowButton + 6
+	}
 	if label != "" {
-		a.drawShortcut(x, mid, room, label, a.blue, false)
-		x += a.shortcutWidth(label) + strokeGap
+		space := room - buttons - 6
+		if len(k.strokes) < 2 {
+			space -= strokeGap + a.keyWidth("…")
+		}
+		if visible {
+			a.drawShortcut(x, mid, space, label, a.blue, false, false)
+		}
+		x += min(space, a.shortcutWidth(label))
 	}
 	if len(k.strokes) < 2 {
-		a.ghostKey(x, mid, "…", a.blue)
+		if label != "" {
+			x += strokeGap
+		}
+		if visible {
+			a.ghostKey(x, mid, "…", a.blue)
+		}
+		x += a.keyWidth("…")
+	}
+	x += 12
+	button := func(id setting, icon symbol, kind actionKind) {
+		b := box{x, mid - rowButton/2, rowButton, rowButton}
+		x += rowButton + 6
+		if over := a.control(id, b); visible {
+			a.rowButtonFace(b, icon, kind, over, s.pressed == id)
+		}
+	}
+	if removable {
+		button(shortcutSetting(i, removeShortcut), iconTrash, dangerAction)
+	}
+	if custom {
+		button(shortcutSetting(i, restoreShortcut), iconReset, plainAction)
 	}
 }
 

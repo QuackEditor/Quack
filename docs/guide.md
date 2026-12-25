@@ -278,7 +278,7 @@ Vim and Emacs take priority when a shortcut has two meanings. Press `Ctrl+Shift+
 
 **Settings → Shortcuts** lists the commands with their current shortcuts. Type to filter by name or by shortcut, such as `tab` or `ctrl+k`. Press Esc to leave the filter and `Ctrl+F` to return to it.
 
-Click a shortcut, press the new keys and then Enter to save or Esc to cancel. A shortcut can have two strokes, such as `Ctrl+K Ctrl+C`. It starts with Ctrl, Alt or a function key. Quack tells you which command would lose its shortcut before you save. Click × to remove a shortcut or the arrow beside it to go back to the preset's.
+Click a shortcut, press the new keys and then Enter to save or Esc to cancel. A shortcut can have two strokes, such as `Ctrl+K Ctrl+C`. It starts with Ctrl, Alt or a function key. Quack tells you which command would lose its shortcut before you save. While you edit, click the trash icon or press Delete to remove the shortcut, or click the arrow to go back to the preset's. Your own shortcuts have keys in the accent color.
 
 Choose a **Preset** to start from the shortcuts of **VS Code**, **Sublime Text**, **JetBrains** or **Visual Studio**. Commands that the other editor doesn't have keep Quack's shortcuts where those are free. Your own changes stay when you switch presets.
 

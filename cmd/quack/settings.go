@@ -309,7 +309,10 @@ func (a *app) settingsMouse(e event) {
 			return
 		}
 		a.stopScroll()
-		a.stopRecording()
+		// Its own buttons keep the row open until the release.
+		if i, part, ok := a.settingsHit(e.x, e.y).shortcut(); !ok || part == editShortcut || shortcutSetting(i, editShortcut) != s.keys.recording {
+			a.stopRecording()
+		}
 		s.focus = 0
 		if button == settingsButton {
 			a.toggleSettings()

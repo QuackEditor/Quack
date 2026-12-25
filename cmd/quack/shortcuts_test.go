@@ -343,17 +343,31 @@ func TestShortcutSettings(t *testing.T) {
 		if got := a.shortcutsFor(join); s.keys.recording != 0 || !slices.Equal(got, []string{"Ctrl+P"}) || len(a.shortcutsFor(commandNamed(t, "Quick Open"))) != 0 {
 			t.Fatal("saved", got)
 		}
+		for _, c := range s.controls {
+			if _, part, ok := c.id.shortcut(); ok && part != editShortcut {
+				t.Fatal("buttons show without editing")
+			}
+		}
+		a.changeSetting(edit)
+		a.settingsView()
 		b = find(shortcutSetting(join, removeShortcut))
 		a.clickAt(b.x+4, b.y+b.h/2)
 		if got := a.shortcutsFor(join); len(got) != 0 {
 			t.Fatal("removed", got)
 		}
+		a.changeSetting(edit)
 		a.settingsView()
 		b = find(shortcutSetting(join, restoreShortcut))
 		a.clickAt(b.x+4, b.y+b.h/2)
 		if got := a.shortcutsFor(join); !slices.Equal(got, []string{"Ctrl+J"}) {
 			t.Fatal("restored", got)
 		}
+		a.changeSetting(edit)
+		pressKeys(a, "Delete")
+		if got := a.shortcutsFor(join); s.keys.recording != 0 || len(got) != 0 {
+			t.Fatal("Delete should remove the shortcut", got)
+		}
+		a.changeSetting(shortcutSetting(join, restoreShortcut))
 
 		// Search by shortcut, from the keyboard only.
 		a.settingsView()
@@ -505,6 +519,19 @@ func TestShortcutRowsFit(t *testing.T) {
 		for _, preset := range shortcutPresets {
 			a.prefs.Shortcuts = preset
 			a.shortcuts = newKeymap(preset, custom)
+			for _, name := range []string{"Save File", "Command Palette"} {
+				a.settings.controls = a.settings.controls[:0]
+				a.changeSetting(shortcutSetting(commandNamed(t, name), editShortcut))
+				a.settings.keys.strokes = strings.Fields(custom["Save File"])
+				a.settingsView()
+				for _, c := range a.settings.controls {
+					if _, part, ok := c.id.shortcut(); ok && part != editShortcut && c.x+c.w > w-24 {
+						t.Error("button outside the column", w, name, c)
+					}
+				}
+				a.stopRecording()
+			}
+			a.settings.controls = a.settings.controls[:0]
 			a.settingsView()
 			field := box{}
 			for _, c := range a.settings.controls {
@@ -518,8 +545,8 @@ func TestShortcutRowsFit(t *testing.T) {
 				if !ok {
 					continue
 				}
-				if part != editShortcut && c.x < edge {
-					t.Fatal("buttons overlap the keys", w, preset, shortcutCommands[i].name)
+				if part == removeShortcut && c.x < edge {
+					t.Fatal("the button overlaps the keys", w, preset, shortcutCommands[i].name)
 				}
 				edge = c.x + c.w
 				if edge > field.x+field.w {

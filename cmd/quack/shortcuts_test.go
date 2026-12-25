@@ -556,3 +556,30 @@ func TestShortcutRowsFit(t *testing.T) {
 		}
 	}
 }
+
+// An open menu answers to the shortcuts it shows.
+func TestCustomShortcutInMenu(t *testing.T) {
+	for _, mode := range keyboardModes {
+		a := shortcutApp(t, mode, "one\ntwo\n")
+		must(t, a.setShortcut(commandNamed(t, "Cut"), "Ctrl+Alt+J"))
+		a.doc().set(cursor{0, 3})
+		open := func() {
+			a.treeMenu = &treeMenu{selected: -1, doc: a.doc(), version: a.doc().version, symbolOffset: -1}
+		}
+		open()
+		if got := a.menuShortcut(a.treeMenu.gitOffset() + 1); got != "Ctrl+Alt+J" {
+			t.Fatal(mode, "menu shows", got)
+		}
+		// Without a clipboard, Cut keeps the text and says why.
+		ran := func() bool { return contents(a.doc().root) == "\ntwo\n" || strings.Contains(a.notice, "clipboard") }
+		pressKeys(a, "Ctrl+X")
+		if ran() {
+			t.Fatal(mode, "the old key still works")
+		}
+		open()
+		pressKeys(a, "Ctrl+Alt+J")
+		if a.treeMenu != nil || !ran() {
+			t.Fatal(mode, "the new key did nothing", a.notice)
+		}
+	}
+}

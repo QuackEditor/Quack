@@ -91,7 +91,7 @@ func (a *app) key(e event) {
 		}
 		return
 	}
-	if a.recordStroke(e) || a.findShortcut(e) {
+	if a.recordStroke(e) || a.findShortcut(e) || a.menuShortcutKey(e) {
 		return
 	}
 	pressed := e.key

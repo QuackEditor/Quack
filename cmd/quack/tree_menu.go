@@ -392,30 +392,29 @@ func (a *app) chooseTreeAction(i int) {
 	}
 }
 
+// Run an item of an open tab or editor menu with the shortcut shown there.
+func (a *app) menuShortcutKey(e event) bool {
+	m := a.treeMenu
+	if m == nil || e.altGr {
+		return false
+	}
+	first, count := 0, len(m.tabs)
+	if m.tabs == nil && m.doc != nil {
+		first, count = m.gitOffset(), len(clipboardActions)
+	}
+	for i := first; i < first+count; i++ {
+		if a.menuShortcut(i) == e.stroke() && (m.tabs == nil || !m.tabs[i].disabled) {
+			m.keyboard, m.pressed = true, 0
+			a.chooseTreeAction(i)
+			return true
+		}
+	}
+	return false
+}
+
 func (a *app) treeMenuKey(e event) {
 	m := a.treeMenu
 	m.keyboard, m.pressed = true, 0
-	if m.tabs != nil && e.ctrl && !e.alt {
-		c := command{key: e.key, mod: ctrl}
-		if e.shift {
-			c.mod |= shift
-		}
-		key := c.shortcut()
-		for i, action := range m.tabs {
-			if !action.disabled && profileShortcut(a.prefs.KeyboardMode, action.shortcut) == key {
-				a.chooseTreeAction(i)
-				return
-			}
-		}
-	}
-	if m.doc != nil && e.ctrl && !e.alt && !e.shift {
-		for i, action := range clipboardActions {
-			if e.key == action.key && profileShortcut(a.prefs.KeyboardMode, action.shortcut()) != "" {
-				a.chooseTreeAction(i + m.gitOffset())
-				return
-			}
-		}
-	}
 	switch e.key {
 	case "Escape":
 		a.treeMenu = nil

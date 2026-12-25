@@ -534,9 +534,11 @@ def test(driver, exe, root, rec, log):
                 first = screen(d, "07-switch-tab", reason="tab switch failed", retry=mac,
                                expect=lambda f: changed(beta, f, code, 1500) and
                                not changed(f, reopened, code, 500))
-                d.click(w-45, h*2//3)
+                # A narrow window has no room for the minimap and shows a
+                # scrollbar at its edge. Clicking either one jumps there.
+                d.click(w-45 if w-sidebar_width(w) >= 736 else w-7, h*2//3)
                 scrolled = screen(d, "08-minimap", .85, expect=lambda f: changed(first, f, code, 1500), retry=mac,
-                                  reason="minimap did not scroll")
+                                  reason="minimap or scrollbar did not scroll")
                 if mac:
                     d.click(91, 60)  # sidebar search field
                 else:

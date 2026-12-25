@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -133,6 +134,23 @@ func indexVersion(ctx context.Context, root, path string) (syncFile, error) {
 		return syncFile{}, e
 	}
 	return entries[path][0].read(ctx, root)
+}
+
+// Return a version from Git as a checkout would write it, with the line
+// endings and filters of its path, so that it compares with the file on disk.
+func (v syncFile) checkedOut(ctx context.Context, root, path string) (syncFile, error) {
+	if v.Mode == "" || v.Mode == "120000" {
+		return v, nil
+	}
+	id, e := gitRun(ctx, root, string(v.Data), "hash-object", "-w", "--stdin")
+	if e != nil {
+		return syncFile{}, e
+	}
+	data, e := gitCommand(ctx, root, "cat-file", "--filters", "--path="+filepath.ToSlash(path), id).Output()
+	if x, ok := e.(*exec.ExitError); ok && len(x.Stderr) > 0 {
+		e = errors.New(strings.Join(strings.Fields(string(x.Stderr)), " "))
+	}
+	return syncFile{v.Mode, data}, e
 }
 
 func checkStashFiles(ctx context.Context, r *syncRecord) error {

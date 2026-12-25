@@ -75,6 +75,20 @@ func restoreRange(ctx context.Context, root, oid string, draft *tree, row int, t
 	return *hit, string(b[start:end]), nil
 }
 
+// Git can match a last line without a newline to one with it, so a deletion
+// after that line needs a separator before the restored text.
+func (d *document) restoreLines(h *gitHunk, text string) {
+	if d.eol == "\r\n" {
+		text = strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\n", "\r\n")
+	}
+	start, end := d.root.start(h.line), d.root.start(h.line+h.added)
+	if start > 0 && start == d.root.len() && d.root.at(start-1) != '\n' {
+		text = d.eol + text
+	}
+	d.apply([]change{{start, end, text}}, false)
+	d.set(point(d.root.start(h.line)))
+}
+
 func (a *app) restoreChange(staged bool) {
 	d := a.doc()
 	if a.revision != nil || a.remote != nil || a.comparison != nil || a.git.branch == "" || d == nil || d.binary() {
@@ -146,12 +160,7 @@ func (a *app) restoreChange(staged bool) {
 				a.message(errChangeMoved.Error())
 				return
 			}
-			start, end := draft.start(h.line), draft.start(h.line+h.added)
-			if d.eol == "\r\n" {
-				text = strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\n", "\r\n")
-			}
-			d.apply([]change{{start, end, text}}, false)
-			d.set(point(start))
+			d.restoreLines(&h, text)
 			a.editDone()
 		}
 	})

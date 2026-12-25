@@ -164,6 +164,60 @@ func TestGitWorkingStaleRestore(t *testing.T) {
 	gitText(t, root, ":values.txt", "first\n")
 }
 
+func TestRestoreLostFinalNewline(t *testing.T) {
+	for _, tc := range []struct {
+		name, base, draft string
+		row               int
+	}{
+		{"one line", "a\nb\nc\n", "a\nb", 2},
+		{"several lines", "a\nb\nc\nd\n", "a\nb", 2},
+		{"blank line", "a\n\n", "a", 1},
+		{"unterminated base", "a\nb\nc", "a\nb", 2},
+		{"CRLF", "a\r\nb\r\nc\r\n", "a\r\nb", 2},
+		{"terminated draft", "a\nb\nc\n", "a\nb\n", 2},
+		{"empty draft", "a\nb\n", "", 0},
+	} {
+		for _, action := range []string{"working", "head", "staged"} {
+			t.Run(tc.name+"/"+action, func(t *testing.T) {
+				root, run := gitFixture(t)
+				run("config", "core.autocrlf", "false")
+				path := filepath.Join(root, "values.txt")
+				must(t, os.WriteFile(path, []byte(tc.base), 0644))
+				run("add", ".")
+				run("commit", "-qm", "initial")
+				must(t, os.WriteFile(path, []byte(tc.draft), 0644))
+				a := historyApp(t, root)
+				a.h = 550
+				a.open("values.txt")
+				d := a.doc()
+				if action == "working" {
+					a.toggleGitView()
+					waitDiff(t, a)
+					p := a.revision
+					if p == nil || len(p.hunks) != 1 {
+						t.Fatal("missing final deletion")
+					}
+					a.restoreWorking(p, &p.hunks[0])
+				} else {
+					d.set(point(d.root.len()))
+					a.restoreChange(action == "staged")
+				}
+				awaitScan(t, a)
+				if got := contents(d.root); got != tc.base {
+					t.Fatalf("got %q, want %q, notice %q", got, tc.base, a.notice)
+				}
+				if row := d.root.prefix(d.main().Head).lines; row != tc.row {
+					t.Fatalf("caret on row %d, want %d", row, tc.row)
+				}
+				press(a, "Z", ctrl)
+				if got := contents(d.root); got != tc.draft {
+					t.Fatalf("undo: got %q, want %q", got, tc.draft)
+				}
+			})
+		}
+	}
+}
+
 func TestCompactWorkingDiff(t *testing.T) {
 	a := scrollApp()
 	a.h, a.focus, a.gitView = 600, "tree", &gitView{}

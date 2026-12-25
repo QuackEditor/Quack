@@ -56,6 +56,8 @@ func (a *app) vimKey(e *event) bool {
 		a.vimNormal()
 		return true
 	}
+	// r, f, F, t and T take the next character as typed, not as a motion.
+	waiting := v.pending != "" && strings.ContainsAny(v.pending[len(v.pending)-1:], "rfFtT")
 	if e.ctrl || e.alt {
 		if e.ctrl && !e.shift && !e.alt && v.mode != insert {
 			switch e.key {
@@ -64,6 +66,10 @@ func (a *app) vimKey(e *event) bool {
 				a.keyUndo(true)
 				return true
 			case "F", "B", "D", "U":
+				if waiting {
+					v.pending = ""
+					return true
+				}
 				if d == nil {
 					return true
 				}
@@ -112,14 +118,27 @@ func (a *app) vimKey(e *event) bool {
 		return false
 	}
 	switch e.key {
+	case "PageUp", "PageDown":
+		if waiting {
+			v.pending = ""
+			return true
+		}
 	case "Left", "Right", "Up", "Down", "Home", "End", "Backspace", "Delete":
+		if waiting {
+			v.pending = ""
+			return true
+		}
 		motion := map[string]string{"Left": "h", "Right": "l", "Up": "k", "Down": "j", "Home": "0", "End": "$", "Backspace": "h", "Delete": "x"}[e.key]
 		a.vimText(motion)
 		return true
 	case "Return", "Keypad Enter", "Tab":
 		if d != nil && !d.binary() {
 			if e.key != "Tab" {
-				a.vimText("j")
+				if waiting {
+					a.vimText("\n")
+				} else {
+					a.vimText("j")
+				}
 			}
 			return true
 		}
@@ -343,6 +362,11 @@ func (a *app) vimText(key string) {
 			}
 			keys = strconv.Itoa(n) + c.motion
 		case strings.HasPrefix(c.motion, "r") && len(c.motion) > 1:
+			text := strings.Repeat(c.motion[1:], c.count)
+			if c.motion == "r\n" {
+				// Any count of characters becomes a single line break.
+				text = d.eol
+			}
 			ops := make([]change, len(d.carets))
 			for i, cur := range d.carets {
 				p := cur.Head
@@ -353,9 +377,12 @@ func (a *app) vimText(key string) {
 					}
 					p = d.root.next(p)
 				}
-				ops[i] = change{cur.Head, p, strings.Repeat(c.motion[1:], c.count)}
+				ops[i] = change{cur.Head, p, text}
 			}
 			d.applyCarets(ops, false)
+			if c.motion == "r\n" {
+				break
+			}
 			for i, cur := range d.carets {
 				d.carets[i] = point(d.root.prev(cur.Head))
 			}
@@ -471,6 +498,9 @@ func (v *vimState) replaceSelection(d *document, text string) (int, error) {
 		return 0, errors.New("Select up to 8 MiB to replace")
 	}
 	v.mode, v.selection = normal, nil
+	if text == "\n" {
+		text = d.eol
+	}
 	t := d.root
 	slices.SortFunc(order, func(i, j int) int { return d.carets[i].lo() - d.carets[j].lo() })
 	after := slices.Clone(d.carets)

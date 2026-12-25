@@ -635,3 +635,51 @@ func TestVimVisualCommands(t *testing.T) {
 		t.Fatal(d.main(), a.modeLabel(), a.notice)
 	}
 }
+
+func TestVimReplaceWithLineBreak(t *testing.T) {
+	for _, tc := range []struct{ input, keys, result string }{
+		{"a b", "lr", "a\nb"},
+		{"a\r\nb c", "jlr", "a\r\nb\r\nc"},
+		{"abcd", "2r", "\ncd"},
+		{"abcd", "lvlr", "a\n\nd"},
+	} {
+		t.Run(tc.keys, func(t *testing.T) {
+			a := keyApp(t, vimMode, tc.input)
+			typeKeys(a, tc.keys)
+			press(a, "Return", 0)
+			checkText(t, a, tc.result)
+			typeKeys(a, "u")
+			checkText(t, a, tc.input)
+		})
+	}
+	a := keyApp(t, vimMode, "a b c d")
+	typeKeys(a, "lr")
+	press(a, "Return", 0)
+	if a.doc().main() != point(2) {
+		t.Fatal("cursor should start the new line", a.doc().main())
+	}
+	typeKeys(a, "l.")
+	checkText(t, a, "a\nb\nc d")
+}
+
+func TestVimKeysCancelPendingCharacter(t *testing.T) {
+	for _, pending := range []string{"r", "2r", "f", "dt", "vr"} {
+		for _, key := range []string{"Left", "Right", "Up", "Down", "Home", "End", "Backspace", "Delete", "PageUp", "PageDown", "Ctrl+D", "Ctrl+U", "Ctrl+F", "Ctrl+B"} {
+			a := keyApp(t, vimMode, "xhjkl0$x\nx")
+			typeKeys(a, pending)
+			if name, ok := strings.CutPrefix(key, "Ctrl+"); ok {
+				press(a, name, ctrl)
+			} else {
+				press(a, key, 0)
+			}
+			checkText(t, a, "xhjkl0$x\nx")
+			if a.keys.vim.pending != "" || a.doc().main().lo() != 0 {
+				t.Fatal(pending, key, a.keys.vim.pending, a.doc().main())
+			}
+		}
+	}
+	a := keyApp(t, vimMode, "abc")
+	typeKeys(a, "d")
+	press(a, "Right", 0)
+	checkText(t, a, "bc")
+}

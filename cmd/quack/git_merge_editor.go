@@ -470,17 +470,13 @@ func (a *app) mergeKey(c *mergeEditor, e event) bool {
 // Keep the indentation, and the line ending the file uses.
 func (c *mergeEditor) newLine() {
 	f := &c.field
-	from, to := min(f.at, f.anchor), max(f.at, f.anchor)
+	from := min(f.at, f.anchor)
 	start := strings.LastIndexByte(f.text[:from], '\n') + 1
 	indent := start
 	for indent < from && (f.text[indent] == ' ' || f.text[indent] == '\t') {
 		indent++
 	}
-	ending := "\n"
-	if i := strings.IndexByte(f.text, '\n'); i > 0 && f.text[i-1] == '\r' {
-		ending = "\r\n"
-	}
-	f.splice(from, to, ending+f.text[start:indent], true)
+	f.insert("\n" + f.text[start:indent])
 }
 
 func (a *app) mergeMouse(c *mergeEditor, e event) bool {

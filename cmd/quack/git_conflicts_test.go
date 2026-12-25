@@ -202,6 +202,16 @@ func TestSyncMergeSeparatorInText(t *testing.T) {
 	}
 }
 
+func TestMergePasteKeepsLineEndings(t *testing.T) {
+	for _, end := range []string{"\n", "\r\n"} {
+		c := mergeFixture("", "", "a"+end+"z"+end)
+		c.field.insert("one\r\ntwo\n")
+		if want := strings.Join([]string{"one", "two", "a", "z", ""}, end); c.field.text != want {
+			t.Fatalf("%q, want %q", c.field.text, want)
+		}
+	}
+}
+
 func TestMergeCursorStaysOutsideCRLF(t *testing.T) {
 	for _, wrap := range []bool{false, true} {
 		a := scrollApp()

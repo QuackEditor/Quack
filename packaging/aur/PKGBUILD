@@ -4,7 +4,7 @@ pkgver=0.18.0
 pkgrel=1
 pkgdesc='A tiny, lightning-fast code editor'
 arch=('x86_64' 'aarch64')
-url='https://github.com/QuackEditor/Quack'
+url='https://quackeditor.com/'
 license=('MIT')
 depends=('fontconfig' 'freetype2' 'glib2' 'glibc' 'harfbuzz' 'hicolor-icon-theme' 'libglvnd' 'libx11'
          'libxext' 'libxi' 'ripgrep' 'sdl3' 'ttf-font' 'wayland' 'xdg-utils')
@@ -17,8 +17,8 @@ optdepends=('git: change markers, diffs, history and sync'
 provides=("quack-editor=$pkgver")
 conflicts=('quack-editor')
 options=('!strip' '!debug')
-source_x86_64=("quack-$pkgver-amd64.tar.gz::$url/releases/download/v$pkgver/quack-linux-amd64.tar.gz")
-source_aarch64=("quack-$pkgver-arm64.tar.gz::$url/releases/download/v$pkgver/quack-linux-arm64.tar.gz")
+source_x86_64=("quack-$pkgver-amd64.tar.gz::https://github.com/QuackEditor/Quack/releases/download/v$pkgver/quack-linux-amd64.tar.gz")
+source_aarch64=("quack-$pkgver-arm64.tar.gz::https://github.com/QuackEditor/Quack/releases/download/v$pkgver/quack-linux-arm64.tar.gz")
 sha256sums_x86_64=('263c91f0345e80138c9e951cd7a0c7d29aee3a063288ed8e29733ffd66dc4b81')
 sha256sums_aarch64=('a3a416e841d10ba4c519e7499b74fc6002a1a48c694189d108ce011e8f631d30')
 

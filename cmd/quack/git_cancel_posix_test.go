@@ -133,6 +133,42 @@ func TestCancelGitJob(t *testing.T) {
 	}
 }
 
+// A hook can start a process that keeps the output of Git open.
+func TestCommitBackgroundHook(t *testing.T) {
+	for _, tc := range []struct{ hook, script, want string }{
+		{"post-commit", "", ""},
+		{"pre-commit", "", ""},
+		{"pre-commit", "echo rejected\nexit 1\n", "Commit failed · rejected"},
+	} {
+		t.Run(tc.hook+tc.want, func(t *testing.T) {
+			root, run := gitFixture(t)
+			run("config", "user.name", "Test")
+			run("config", "user.email", "test@example.com")
+			hooks, pidFile := filepath.Join(root, ".git", "hooks"), filepath.Join(t.TempDir(), "pid")
+			must(t, os.MkdirAll(hooks, 0700))
+			must(t, os.WriteFile(filepath.Join(hooks, tc.hook), []byte("#!/bin/sh\nsleep 60 &\necho $! > '"+pidFile+"'\n"+tc.script), 0700))
+			must(t, os.WriteFile(filepath.Join(root, "new"), []byte("data"), 0600))
+			run("add", ".")
+			ctx := context.Background()
+			before, got := readGitStatus(ctx, root, gitStatus{}), ""
+			if err := commitStaged(ctx, root, before, "subject"); err != nil {
+				got = err.Error()
+			}
+			data, err := os.ReadFile(pidFile)
+			must(t, err)
+			pid, err := strconv.Atoi(strings.TrimSpace(string(data)))
+			must(t, err)
+			must(t, syscall.Kill(pid, syscall.SIGKILL)) // fails if the process did not outlive Git
+			if got != tc.want {
+				t.Errorf("got %q, want %q", got, tc.want)
+			}
+			if head := readGitStatus(ctx, root, gitStatus{}).head; (head != before.head) != (tc.want == "") {
+				t.Errorf("HEAD moved from %q to %q", before.head, head)
+			}
+		})
+	}
+}
+
 // Closing the window cancels the running sync operation.
 func TestCancelSync(t *testing.T) {
 	for _, kind := range []string{"pull", "branch", "fetch"} {

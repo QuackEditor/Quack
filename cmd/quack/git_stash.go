@@ -16,7 +16,7 @@ func (a *app) stashMenu(p pullPlan) {
 	save := false
 	var show func()
 	show = func() {
-		menu := []revisionAction{{"Cancel", nil}}
+		menu := []menuAction{cancelChoice()}
 		var affected []string
 		for path, t := range p.drafts {
 			if p.draftAffected(a, t) {
@@ -25,17 +25,17 @@ func (a *app) stashMenu(p pullPlan) {
 		}
 		slices.Sort(affected)
 		if len(affected) > 0 {
-			label := "[x] Keep drafts unsaved · switch to Save first"
+			note := "Drafts stay unsaved"
 			if save {
-				label = "[x] Save before stashing · switch to Keep unsaved"
+				note = ""
 			}
-			menu = append(menu, revisionAction{label, func() { save = !save; show() }})
+			menu = append(menu, checkChoice(save, "Save files before stashing", func() { save = !save; show() }).noted(note))
 		}
 		label := "Stash & " + p.goal.label() + " · "
 		if p.goal.Kind == "pull" {
 			label += p.strategy + " "
 		}
-		menu = append(menu, revisionAction{label + p.goal.Name, func() {
+		menu = append(menu, a.refAction(p.s, iconStash, "%s%s", func() {
 			for _, name := range p.untracked {
 				if !p.selected[name] && slices.Contains(p.blocked, name) {
 					a.message("Select conflicting file · " + name)
@@ -59,27 +59,24 @@ func (a *app) stashMenu(p pullPlan) {
 				return
 			}
 			a.prepareStash(p)
-		}})
+		}, plain(label), p.goal.ref()))
 		for _, path := range affected {
-			menu = append(menu, revisionAction{"Draft · " + path, show})
+			menu = append(menu, choice(iconPencil, path, show).noted("Unsaved draft"))
 		}
 		for _, path := range p.untracked {
 			path := path
-			checked := "[ ] "
-			if p.selected[path] {
-				checked = "[x] "
-			}
-			label := checked + path
+			v := checkChoice(p.selected[path], path, func() { p.selected[path] = !p.selected[path]; show() })
 			if slices.Contains(p.blocked, path) {
-				label += " · incoming conflict"
+				v.note = "incoming conflict"
 			}
-			menu = append(menu, revisionAction{label, func() { p.selected[path] = !p.selected[path]; show() }})
+			v.section = "Untracked files"
+			menu = append(menu, v)
 		}
 		title := "Stash local changes before " + p.goal.label()
 		if len(p.untracked) > 0 {
 			title = "Local work · select untracked files"
 		}
-		a.syncMenu(title, menu...)
+		a.syncMenu(choice(iconStash, title, nil), menu...)
 	}
 	show()
 }

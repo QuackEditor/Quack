@@ -373,7 +373,7 @@ func (a *app) cancelRebase() {
 		a.closeRebase()
 		return
 	}
-	a.syncConfirm("Discard this rebase list", a.closeRebase)
+	a.syncConfirm(choice(iconTrash, "Discard this rebase list", nil).risky(), a.closeRebase)
 }
 
 func (a *app) closeRebase() {

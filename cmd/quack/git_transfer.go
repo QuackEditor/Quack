@@ -121,7 +121,7 @@ func (a *app) pollCredentials() {
 		if p.ctx.Err() != nil {
 			return
 		}
-		a.showPicker(&commandPalette{focus: a.focus, hint: p.hint, auth: &p, submit: func(v string) { p.reply <- v }})
+		a.showPicker(&commandPalette{focus: a.focus, hint: p.hint, title: choice(iconKey, p.hint, nil), auth: &p, submit: func(v string) { p.reply <- v }})
 	default:
 	}
 }
@@ -297,14 +297,14 @@ func (a *app) fetchSync(s syncSnapshot, names []string, background bool, done fu
 				u.paused = true
 			}
 			if !background && len(names) > 1 && len(failures) > 0 {
-				items := []revisionAction{{"Close", nil}}
+				items := []menuAction{closeChoice()}
 				for _, name := range success {
-					items = append(items, revisionAction{"Fetched " + name, nil})
+					items = append(items, choice(iconCheck, "Fetched "+name, nil))
 				}
 				for _, failure := range failures {
-					items = append(items, revisionAction{failure.Error(), nil})
+					items = append(items, choice(iconWarning, failure.Error(), nil).risky())
 				}
-				a.syncMenu("Fetch results", items...)
+				a.syncMenu(choice(iconDownload, "Fetch results", nil), items...)
 			} else {
 				a.notify(iconWarning, err.Error())
 			}
@@ -329,15 +329,20 @@ func (a *app) autoFetch(now time.Time) bool {
 	}
 	return a.focused && a.settings == nil && a.picker == nil && a.dialog == "" && !now.Before(u.auto)
 }
-func (a *app) fetchOptions(s syncSnapshot) []revisionAction {
-	var items []revisionAction
+
+func (a *app) fetchMenu(s syncSnapshot) {
+	var items []menuAction
 	for _, r := range s.Remotes {
 		r := r
-		label := "Fetch " + r
+		v := choice(iconRemote, "Fetch "+r, func() { a.fetchSync(s, []string{r}, false, nil) })
 		if last := a.syncUI.fetched[r]; !last.IsZero() {
-			label += " · last " + last.Format("15:04")
+			v.note = "just now"
+			if age := historyAge(int64(time.Since(last).Seconds())); age != "now" {
+				v.note = age + " ago"
+			}
 		}
-		items = append(items, revisionAction{label, func() { a.fetchSync(s, []string{r}, false, nil) }})
+		items = append(items, v)
 	}
-	return append(items, revisionAction{"Fetch All", func() { a.fetchSync(s, s.Remotes, false, nil) }})
+	all := choice(iconDownload, "Fetch All", func() { a.fetchSync(s, s.Remotes, false, nil) })
+	a.syncMenu(choice(iconDownload, "Fetch", nil), append(items, all)...)
 }

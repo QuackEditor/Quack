@@ -253,7 +253,16 @@ func waitSync(t *testing.T, a *app) {
 func menuNames(a *app) (names []string) {
 	if a.picker != nil {
 		for _, c := range a.picker.matches {
-			names = append(names, c.name)
+			name := c.name
+			if v := a.picker.action(c); v != nil && c.id == pickerChoice {
+				switch v.icon {
+				case iconChecked:
+					name = "[x] " + name
+				case iconUnchecked:
+					name = "[ ] " + name
+				}
+			}
+			names = append(names, name) // empty for a heading
 		}
 	}
 	return names

@@ -1,0 +1,133 @@
+package main
+
+import (
+	"slices"
+	"strings"
+	"testing"
+)
+
+func TestMenuHeadings(t *testing.T) {
+	a := historyApp(t, t.TempDir())
+	a.w, a.h = 900, 700
+	prepareStatusPainter(a)
+	picked := ""
+	item := func(name string) menuAction { return choice(iconBranch, name, func() { picked = name }) }
+	list := append(section("One", item("a"), item("b")), section("Two", item("c"))...)
+	open := func() { a.syncMenu(choice(iconBranch, "Menu", nil), list...) }
+	open()
+	if got := menuNames(a); !slices.Equal(got, []string{"", "a", "b", "", "c"}) || a.picker.selected != 1 {
+		t.Fatal(got, a.picker.selected)
+	}
+	// The arrows step over the headings in both directions and around the ends.
+	for _, step := range []struct {
+		key  string
+		want int
+	}{{"Down", 2}, {"Down", 4}, {"Down", 1}, {"Up", 4}, {"Up", 2}, {"PageUp", 1}, {"PageDown", 4}} {
+		if press(a, step.key, 0); a.picker.selected != step.want {
+			t.Fatal(step, a.picker.selected)
+		}
+	}
+	if at, n := a.picker.place(); at != 3 || n != 3 {
+		t.Fatal(at, n)
+	}
+	l := a.commandLayout()
+	y := func(row int) int { return l.list.y + row*l.scroll.stride + l.scroll.stride/2 }
+	if l.field.h != 0 || l.hit(l.list.x+20, y(3)) != -1 || l.hit(l.list.x+20, y(4)) != 4 {
+		t.Fatal("wrong rows under the pointer", l.field)
+	}
+	// Typing brings the field and hides the headings.
+	a.typed("c")
+	if got := menuNames(a); !slices.Equal(got, []string{"c"}) || a.commandLayout().field.h == 0 {
+		t.Fatal(got)
+	}
+	press(a, "Return", 0)
+	if picked != "c" || a.picker != nil {
+		t.Fatal(picked)
+	}
+}
+
+func TestMenuCheckboxKeepsSelection(t *testing.T) {
+	a := historyApp(t, t.TempDir())
+	on := false
+	var show func()
+	show = func() {
+		a.syncMenu(choice(iconStash, "Menu", nil), cancelChoice(), choice(iconStash, "Stash", nil), checkChoice(on, "Box", func() { on = !on; show() }))
+	}
+	show()
+	for _, want := range []string{"[x] Box", "[ ] Box"} {
+		a.picker.selected = 2
+		press(a, "Return", 0)
+		if got := menuNames(a); got[2] != want || a.picker.selected != 2 {
+			t.Fatal(got, a.picker.selected)
+		}
+	}
+}
+
+func TestFitAction(t *testing.T) {
+	a := historyApp(t, t.TempDir())
+	prepareStatusPainter(a)
+	id := strings.Repeat("abcdef0123", 4)
+	s := syncSnapshot{Branch: "main", Refs: map[string]string{"refs/heads/main": id}}
+	font := &a.small
+	fits := func(v menuAction, width int) {
+		t.Helper()
+		if a.actionWidth(font, v) > width {
+			t.Fatalf("%q is wider than %d", v.label, width)
+		}
+		for _, ref := range v.refs {
+			if ref.start < 0 || ref.end > len(v.label) || ref.start >= ref.end {
+				t.Fatal(v.label, ref)
+			}
+		}
+	}
+	// A subject gives way to the ID, and may contain anything.
+	v := a.refAction(s, iconCommit, "%s  %s", nil, id, plain(strings.Repeat("100%s long ", 20)))
+	v = a.fitAction(font, v, 200)
+	fits(v, 200)
+	if len(v.refs) != 1 || v.label[v.refs[0].start:v.refs[0].end] != id[:7] || !strings.HasSuffix(v.label, "…") {
+		t.Fatal(v.label, v.refs)
+	}
+	// The short branch stays whole beside a long one.
+	v = a.fitAction(font, a.refAction(s, iconMerge, "Merge %s into %s", nil, "refs/heads/"+strings.Repeat("long-", 20), "refs/heads/main"), 220)
+	fits(v, 220)
+	if len(v.refs) != 2 || v.label[v.refs[1].start:v.refs[1].end] != "main" || !v.refs[1].current {
+		t.Fatal(v.label, v.refs)
+	}
+	for width := 0; width < 300; width += 7 {
+		fits(a.fitAction(font, v, width), width)
+	}
+}
+
+func TestSyncMenus(t *testing.T) {
+	a, run, git := rebaseApp(t)
+	run("remote", "add", "second", "https://example.com/second")
+	s := snapshotFor(t, a.root)
+	a.moreGitActions(s, choice(iconDownload, "Fetch", func() { a.fetchMenu(s) }).more())
+	for i, c := range a.picker.matches {
+		v := a.picker.action(c)
+		if v == nil || v.section == "" || v.icon == 0 {
+			t.Fatal("row without a group or icon", i, c)
+		}
+	}
+	title := a.picker.title
+	if title.label != "Git · test/main" || len(title.refs) != 1 || !title.refs[0].current {
+		t.Fatal(title)
+	}
+	// Each row of a list keeps its own target.
+	a.manageRemotes(s)
+	for _, name := range s.Remotes {
+		a.manageRemotes(s)
+		pickMenu(t, a, name)
+		if a.picker.title.label != name {
+			t.Fatal(a.picker.title.label, name)
+		}
+	}
+	head := git("rev-parse", "HEAD")
+	list := a.commitMenu(s, "Commits", strings.Split(git("log", "-3", "--format=%H %s"), "\n"))
+	if len(list) != 3 || len(list[0].refs) != 1 || !list[0].refs[0].commit || !strings.HasPrefix(list[0].label, head[:7]+"  ") {
+		t.Fatal(list)
+	}
+	if v := a.refAction(syncSnapshot{}, iconBranch, "%s", nil, syncSnapshot{}.current()); v.label != "HEAD" || v.refs != nil {
+		t.Fatal(v)
+	}
+}

@@ -90,7 +90,8 @@ func (a *app) ifPublished(published bool, action string, next func()) {
 		next()
 		return
 	}
-	a.syncMenu("This commit is already pushed", revisionAction{"Cancel", nil}, revisionAction{action + " · needs a force push", next})
+	a.syncMenu(choice(iconWarning, "This commit is already pushed", nil), cancelChoice(),
+		choice(iconCommit, action, next).noted("Needs a force push").risky())
 }
 
 func (a *app) toggleAmend() {
@@ -211,17 +212,17 @@ func (a *app) resetTo(s syncSnapshot, id string) {
 				a.notify(iconCheck, "Reset "+s.Branch+" to "+g.Name+" · was "+s.Head[:7])
 			})
 		}
-		title := "Reset " + s.Branch + " to " + g.Name
+		title := a.refAction(s, iconReset, "Reset %s to %s", nil, s.current(), g.ref())
 		if r.commits > 0 {
-			title += " · leaves out " + plural(r.commits, "commit")
+			title.label += " · leaves out " + plural(r.commits, "commit")
 		}
 		if r.published > 0 {
-			title += " · " + plural(r.published, "commit") + " already pushed"
+			title.label += " · " + plural(r.published, "commit") + " already pushed"
 		}
-		a.syncMenu(title, revisionAction{"Cancel", nil},
-			revisionAction{"Keep changes staged", func() { run(resetSoft, nil) }},
-			revisionAction{"Keep changes unstaged", func() { run(resetMixed, nil) }},
-			revisionAction{"Reset files too", func() { a.resetWork(p, run) }})
+		a.syncMenu(title, cancelChoice(),
+			choice(iconPlus, "Keep changes staged", func() { run(resetSoft, nil) }),
+			choice(iconPencil, "Keep changes unstaged", func() { run(resetMixed, nil) }),
+			choice(iconReset, "Reset files too", func() { a.resetWork(p, run) }).risky())
 	})
 }
 
@@ -252,8 +253,8 @@ func (a *app) resetWork(p pullPlan, run func(string, func(context.Context) error
 		}
 		return nil
 	}
-	a.syncMenu("Local changes in "+plural(len(p.tracked), "file"), revisionAction{"Cancel", nil},
-		revisionAction{"Stash them first", func() {
+	a.syncMenu(choice(iconWarning, "Local changes in "+plural(len(p.tracked), "file"), nil), cancelChoice(),
+		choice(iconStash, "Stash them first", func() {
 			run(resetFiles, func(ctx context.Context) error {
 				if err := check(ctx); err != nil {
 					return err
@@ -261,9 +262,9 @@ func (a *app) resetWork(p pullPlan, run func(string, func(context.Context) error
 				_, err := gitRun(ctx, s.Root, "", "stash", "push", "-q", "-m", "Before reset to "+p.goal.Name)
 				return err
 			})
-		}},
-		revisionAction{"Discard them", func() {
-			a.confirmName("Discard "+plural(len(p.tracked), "file"), s.Branch, func() {
+		}),
+		choice(iconTrash, "Discard them", func() {
+			a.confirmName(choice(iconTrash, "Discard "+plural(len(p.tracked), "file"), nil), s.Branch, func() {
 				run(resetFiles, func(ctx context.Context) error {
 					if err := check(ctx); err != nil {
 						return err
@@ -272,5 +273,5 @@ func (a *app) resetWork(p pullPlan, run func(string, func(context.Context) error
 					return err
 				})
 			})
-		}})
+		}).risky().more())
 }

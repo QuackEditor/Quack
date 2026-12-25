@@ -19,7 +19,10 @@ type commandPalette struct {
 	focus        string
 	all, matches []command
 	choiceIcons  map[string]symbol
-	choiceNotes  []string
+	title        menuAction   // above the field
+	menu         []menuAction // by the key of a choice
+	prompt       string       // in the empty field, instead of the hint
+	brief        bool         // hides the empty field
 	gitNames     []string
 	selected     int
 	row          position
@@ -180,6 +183,67 @@ func (a *app) filterCommands() {
 	}
 	p.matches = append(p.matches, other...)
 	p.matches = append(p.matches, fuzzy...)
+	if q == "" {
+		p.addHeadings()
+	}
+}
+
+// Results are sorted by how well they match, so only the full menu has
+// headings.
+func (p *commandPalette) addHeadings() {
+	var list []command
+	group := ""
+	for _, c := range p.matches {
+		if v := p.action(c); v != nil && v.section != group {
+			group = v.section
+			if group != "" {
+				list = append(list, command{key: c.key, id: pickerHeading})
+			}
+		}
+		list = append(list, c)
+	}
+	if len(list) > len(p.matches) {
+		p.matches = list
+		p.selected = p.settle(0)
+	}
+}
+
+// The menu action behind a row. A heading has the one below it.
+func (p *commandPalette) action(c command) *menuAction {
+	if p.menu == nil || c.id != pickerChoice && c.id != pickerHeading {
+		return nil
+	}
+	i, _ := strconv.Atoi(c.key)
+	return &p.menu[i]
+}
+
+func (p *commandPalette) heading(i int) bool {
+	return i >= 0 && i < len(p.matches) && p.matches[i].id == pickerHeading
+}
+
+// Every heading has a row below it.
+func (p *commandPalette) settle(i int) int {
+	if p.heading(i) {
+		i++
+	}
+	return i
+}
+
+// The position among the rows that can be chosen, and their number.
+func (p *commandPalette) place() (at, count int) {
+	for i := range p.matches {
+		if !p.heading(i) {
+			count++
+			if i <= p.selected {
+				at++
+			}
+		}
+	}
+	return at, count
+}
+
+func (p *commandPalette) fieldHidden() bool {
+	return p.brief && p.field.text == "" && p.profile != vimMode
 }
 
 func (a *app) finishCommands(run bool) {
@@ -220,9 +284,16 @@ func (a *app) finishCommands(run bool) {
 	}
 }
 
-const commandHeight = 32
+const (
+	commandHeight = 32
+	menuHeight    = 28
+	menuTitle     = 38
+	menuIcon      = 28 // center of the icons, from the edge of the panel
+	menuText      = 48
+)
 
 type commandLayout struct {
+	palette                   *commandPalette
 	panel, field, list, track box
 	scroll                    scrollList
 }
@@ -231,19 +302,34 @@ func (a *app) commandLayout() commandLayout {
 	p := a.picker
 	y := a.barHeight() + min(28, a.h/24)
 	extra := max(0, a.fieldLine()+8-34)
-	rows := max(1, min(10, (a.h-y-80-extra)/commandHeight, len(p.matches)))
+	stride, limit, top := commandHeight, 10, 10
+	if p.title.label != "" {
+		stride, limit, top = menuHeight, 24, menuTitle
+	}
+	head := top + 46 + extra // everything above the list
+	if p.fieldHidden() {
+		head = top + 8
+	}
+	rows := max(1, min(limit, (a.h-y-24-head)/stride, len(p.matches)))
 	w := min(558, a.w-32)
 	if p.compact {
 		w = min(w, max(280, a.Width))
 	}
-	b := box{(a.w - w) / 2, y, w, 64 + extra + rows*commandHeight}
+	b := box{(a.w - w) / 2, y, w, head + 8 + rows*stride}
 	l := commandLayout{
-		panel: b,
-		field: box{b.x + 36, b.y + 10, w - 106, 32 + extra},
-		list:  box{b.x + 8, b.y + 56 + extra, w - 16, rows * commandHeight},
+		palette: p,
+		panel:   b,
+		list:    box{b.x + 8, b.y + head, w - 16, rows * stride},
+	}
+	if !p.fieldHidden() {
+		l.field = box{b.x + 36, b.y + top, w - 106, 32 + extra}
+		if p.title.label != "" {
+			// The field starts its text one pixel in.
+			l.field.x, l.field.w = b.x+menuText-1, w-70-menuText+1
+		}
 	}
 	l.scroll = scrollList{
-		header: l.list.y, pos: &p.row, stride: commandHeight, height: l.list.h,
+		header: l.list.y, pos: &p.row, stride: stride, height: l.list.h,
 		count: len(p.matches), motion: &a.wheel,
 	}
 	l.scroll.bound()
@@ -261,7 +347,7 @@ func (l commandLayout) scrollbar() scrollList {
 
 func (l commandLayout) hit(x, y int) int {
 	if l.list.has(x, y) && y >= l.scroll.origin() {
-		if i := l.scroll.index(y); i < l.scroll.count {
+		if i := l.scroll.index(y); i < l.scroll.count && !l.palette.heading(i) {
 			return i
 		}
 	}
@@ -285,14 +371,17 @@ func (a *app) paletteKey(e event) {
 			switch e.key {
 			case "Up":
 				p.selected = (p.selected + n - 1) % n
+				if p.heading(p.selected) {
+					p.selected = (p.selected + n - 1) % n
+				}
 			case "Down":
-				p.selected = (p.selected + 1) % n
+				p.selected = p.settle((p.selected + 1) % n)
 			case "PageUp", "PageDown":
 				page := e.pageDirection() * s.pageRows()
-				p.selected = clamp(p.selected+page, 0, n-1)
+				p.selected = p.settle(clamp(p.selected+page, 0, n-1))
 				a.scrollPage(s, page)
 			}
-			a.revealRow(s, p.selected, 0)
+			a.revealChoice(s)
 		}
 	default:
 		before := p.field.text
@@ -301,6 +390,15 @@ func (a *app) paletteKey(e event) {
 			a.filterCommands()
 		}
 	}
+}
+
+// Scroll to the selected row, along with the heading above it.
+func (a *app) revealChoice(s scrollList) {
+	p := a.picker
+	if p.heading(p.selected - 1) {
+		a.revealRow(s, p.selected-1, 0)
+	}
+	a.revealRow(s, p.selected, 0)
 }
 
 func (a *app) paletteMouse(e event) {
@@ -386,8 +484,12 @@ func (a *app) emptyPickerMessage() string {
 		return p.empty
 	case p.gitNames != nil:
 		return "No matching files"
+	case p.submit != nil && p.title.label != "":
+		return "Enter to confirm · Esc to cancel"
 	case p.submit != nil:
 		return p.hint + " · Enter to confirm"
+	case p.menu != nil:
+		return "No matches"
 	default:
 		return "No matching commands"
 	}
@@ -399,35 +501,25 @@ func (a *app) drawCommands() {
 	s := l.scroll
 	if s.count > 0 {
 		if p.keyboard {
-			a.revealRow(s, p.selected, 0)
+			a.revealChoice(s)
 		} else if i := l.hit(a.mx, a.my); a.drag == "" && i >= 0 {
 			// A stationary pointer can cross rows as the list animates.
 			p.selected = i
 		} else {
-			p.selected = clamp(p.selected, s.index(l.list.y+commandHeight/2), s.index(l.list.y+l.list.h-commandHeight/2))
+			p.selected = p.settle(clamp(p.selected, s.index(l.list.y+s.stride/2), s.index(l.list.y+l.list.h-s.stride/2)))
 		}
 	}
 	b := l.panel
 	a.full()
 	a.panel(b, 12)
-	mid := l.field.y + l.field.h/2
-	a.well(box{b.x + 10, b.y + 9, b.w - 20, l.field.h + 2}, 7, a.blue, true)
-	a.icon(iconRight, b.x+21, mid, a.blue)
-	if p.auth != nil {
-		var f input
-		f.set(strings.Repeat("*", len(p.field.text)))
-		f.at = p.field.at
-		f.anchor = p.field.anchor
-		a.inputBox(&f, l.field, p.hint, true)
-	} else {
-		a.inputBox(&p.field, l.field, p.hint, true)
+	if p.title.label != "" {
+		a.icon(p.title.icon, b.x+menuIcon, b.y+menuTitle/2, a.blue)
+		a.drawAction(&a.ui, p.title, b.x+menuText, b.y+menuTitle/2, b.w-menuText-16, a.fg)
+	}
+	if !p.fieldHidden() {
+		a.drawPaletteField(l)
 	}
 	n := len(p.matches)
-	count := strconv.Itoa(n)
-	if n > 0 {
-		count = strconv.Itoa(p.selected+1) + " / " + count
-	}
-	a.note(b.x+b.w-18-a.width(&a.small, count), mid+4, count, a.dim)
 	a.divider(b.x+12, l.list.y-7, b.w-24)
 	if n == 0 {
 		a.text(l.list.x+12, l.list.y+21, a.emptyPickerMessage(), a.dim)
@@ -436,11 +528,19 @@ func (a *app) drawCommands() {
 	a.clip = l.list
 	a.shiftY = s.shift(a.scale)
 	for i := s.index(l.list.y - 1); i < n; i++ {
-		r := box{l.list.x, s.origin() + i*commandHeight, l.list.w, commandHeight}
+		r := box{l.list.x, s.origin() + i*s.stride, l.list.w, s.stride}
 		if r.y > l.list.y+l.list.h {
 			break
 		}
 		c := p.matches[i]
+		if v := p.action(c); v != nil {
+			if p.heading(i) {
+				a.drawHeading(r, v.section)
+			} else {
+				a.drawChoice(r, *v, i)
+			}
+			continue
+		}
 		keyColor := a.dim
 		if i == p.selected {
 			a.menuHighlight(r, a.blue, p.keyboard, int(p.pressed) == i+1)
@@ -452,13 +552,7 @@ func (a *app) drawCommands() {
 			x += 28
 			width -= 28
 		}
-		if p.choiceNotes != nil {
-			index, _ := strconv.Atoi(c.key)
-			note := p.choiceNotes[index]
-			w := a.width(&a.small, note)
-			a.note(r.x+r.w-12-w, r.y+20, note, keyColor)
-			width -= w + 10
-		} else if key := profileShortcut(p.profile, c.shortcut()); key != "" {
+		if key := profileShortcut(p.profile, c.shortcut()); key != "" {
 			w := a.keycap(r.x+r.w-10, r.y+16, key, keyColor)
 			width -= w + 10
 		}
@@ -467,4 +561,73 @@ func (a *app) drawCommands() {
 	a.shiftY = scrollShift{}
 	a.full()
 	a.drawScrollbar(l.scrollbar(), l.track.x+l.track.w, a.drag == "commands" || l.track.has(a.mx, a.my))
+}
+
+func (a *app) drawPaletteField(l commandLayout) {
+	p, b := a.picker, l.panel
+	mid := l.field.y + l.field.h/2
+	a.well(box{b.x + 10, l.field.y - 1, b.w - 20, l.field.h + 2}, 7, a.blue, true)
+	icon, x, placeholder := iconRight, b.x+21, p.hint
+	if p.title.label != "" {
+		x, placeholder = b.x+menuIcon, p.prompt
+		if p.submit == nil {
+			icon = iconSearch
+		}
+	}
+	a.icon(icon, x, mid, a.blue)
+	if p.auth != nil {
+		var f input
+		f.set(strings.Repeat("*", len(p.field.text)))
+		f.at = p.field.at
+		f.anchor = p.field.anchor
+		a.inputBox(&f, l.field, placeholder, true)
+	} else {
+		a.inputBox(&p.field, l.field, placeholder, true)
+	}
+	if p.submit != nil && p.title.label != "" {
+		return // nothing to count
+	}
+	at, n := p.place()
+	count := strconv.Itoa(n)
+	if n > 0 {
+		count = strconv.Itoa(at) + " / " + count
+	}
+	a.note(b.x+b.w-18-a.width(&a.small, count), mid+4, count, a.dim)
+}
+
+func (a *app) drawHeading(r box, name string) {
+	mid := r.y + r.h/2 + 3
+	x := a.note(r.x+12, mid+4, name, a.dim) + 8
+	a.divider(x, mid, r.x+r.w-12-x)
+}
+
+// Icons, labels and notes line up in columns.
+func (a *app) drawChoice(r box, v menuAction, i int) {
+	p, mid := a.picker, r.y+r.h/2
+	fg, glyph, accent, hint := a.fg, a.dim, a.blue, a.dim
+	if v.danger {
+		fg, glyph, accent = a.red, a.red, a.red
+	}
+	if v.icon == iconChecked {
+		glyph = a.blue
+	}
+	if i == p.selected {
+		a.menuHighlight(r, accent, p.keyboard, int(p.pressed) == i+1)
+		glyph, hint = accent, accent
+		v.refs, v.noteRefs = strongRefs(v.refs), strongRefs(v.noteRefs)
+	}
+	left := r.x - 8 // the edge of the panel
+	a.icon(v.icon, left+menuIcon, mid, glyph)
+	x, right := left+menuText, r.x+r.w-12
+	if v.opens {
+		a.icon(iconRight, right-3, mid, hint)
+		right -= 16
+	}
+	if v.note != "" {
+		note := a.fitAction(&a.small, menuAction{label: v.note, refs: v.noteRefs}, (right-x)/2)
+		w := a.actionWidth(&a.small, note)
+		a.drawAction(&a.small, note, right-w, mid, w, hint)
+		right -= w + 10
+	}
+	a.drawAction(&a.ui, v, x, mid, right-x, fg)
 }

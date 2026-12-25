@@ -115,13 +115,17 @@ func (a *app) checkPush(s syncSnapshot, r pushReceipt) {
 		return e
 	}, func(e error) {
 		if e != nil {
-			a.syncMenu(e.Error(), revisionAction{"Close", nil}, revisionAction{"Forget pending check…", func() {
-				a.syncConfirm("Forget the check without updating the server", func() {
+			a.syncMenu(choice(iconWarning, e.Error(), nil), closeChoice(), choice(iconTrash, "Forget pending check", func() {
+				a.syncConfirm(choice(iconTrash, "Forget the check without updating the server", nil).risky(), func() {
 					a.syncChange(s, "Forget check", false, func(context.Context) error { return r.clear(s) }, nil)
 				})
-			}})
+			}).risky().more())
 			return
 		}
-		a.syncMenu(status, revisionAction{"Close", nil}, revisionAction{"Fetch " + r.Remote, func() { a.fetchSync(s, []string{r.Remote}, false, nil) }})
+		title := choice(iconInfo, status, nil)
+		if text, id, ok := strings.Cut(status, " · "); ok && shortHash(id) {
+			title = a.refAction(s, iconInfo, "%s · %s", nil, plain(text), id)
+		}
+		a.syncMenu(title, closeChoice(), choice(iconDownload, "Fetch "+r.Remote, func() { a.fetchSync(s, []string{r.Remote}, false, nil) }))
 	})
 }

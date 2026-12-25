@@ -179,5 +179,8 @@ func (a *app) chooseRename(s syncSnapshot, g *renameConflict, files map[string]c
 			return func() { a.openConflict(s, d) }, e
 		})
 	}
-	a.syncMenu("Renamed "+g.Original, revisionAction{"Use " + g.Left, func() { start(g.Left, false) }}, revisionAction{"Use " + g.Right, func() { start(g.Right, false) }}, revisionAction{"Keep both paths", func() { start(g.Left, true) }})
+	a.syncMenu(choice(iconRename, "Renamed "+g.Original, nil),
+		choice(iconFile, "Use "+g.Left, func() { start(g.Left, false) }),
+		choice(iconFile, "Use "+g.Right, func() { start(g.Right, false) }),
+		choice(iconUseBoth, "Keep both paths", func() { start(g.Left, true) }))
 }

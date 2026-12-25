@@ -277,8 +277,7 @@ func (a *app) pressSyncGear() {
 		a.GitControls = !a.GitControls
 	case u.busy == nil:
 		s := u.snap
-		actions := []revisionAction{{"Fetch", func() { a.syncMenu("Fetch", a.fetchOptions(s)...) }}}
-		a.moreGitActions(s, actions)
+		a.moreGitActions(s, choice(iconDownload, "Fetch", func() { a.fetchMenu(s) }).more())
 	}
 	a.paint = true
 }
@@ -561,21 +560,35 @@ func (a *app) syncBar(x, y int, click bool) bool {
 		x, w := 5+(a.Width-11)*i/n, 5+(a.Width-11)*(i+1)/n
 		return box{x, top + 4, w - x, toolHeight + 1}
 	}
-	button(place(0), iconDownload, "Fetch", true, func() { a.syncMenu("Fetch", a.fetchOptions(s)...) })
+	button(place(0), iconDownload, "Fetch", true, func() { a.fetchMenu(s) })
 	if n == 2 {
-		button(place(1), iconBranch, "More", true, func() { a.moreGitActions(s, nil) })
+		button(place(1), iconBranch, "More", true, func() { a.moreGitActions(s) })
 		return true
 	}
 	button(place(1), iconArrowDown, "Pull", false, func() { a.pullCurrent(s) })
 	button(place(2), iconArrowUp, "Push", false, func() { a.pushCurrent(s) })
-	button(place(3), iconBranch, "More", true, func() { a.syncMenu("Git · "+s.Branch, append(a.branchMenu(s), a.pushActions(s)...)...) })
+	button(place(3), iconBranch, "More", true, func() { a.syncMenu(a.gitMenuTitle(s), a.branchMenu(s)...) })
 	return true
 }
 
-func (a *app) moreGitActions(s syncSnapshot, actions []revisionAction) {
-	actions = append(actions, revisionAction{"Pull", func() { a.pullCurrent(s) }}, revisionAction{"Push", func() { a.pushCurrent(s) }})
-	actions = append(actions, a.branchMenu(s)...)
-	a.syncMenu("Git · "+s.Branch, append(actions, a.pushActions(s)...)...)
+func (a *app) gitMenuTitle(s syncSnapshot) menuAction {
+	return a.refAction(s, iconBranch, "Git · %s", nil, s.current())
+}
+
+// Show the branch on the remote beside an action that uses it.
+func (a *app) noteTarget(s syncSnapshot, t syncTarget, v menuAction) menuAction {
+	if t.Remote == "" {
+		return v
+	}
+	return v.notedRef(a.refAction(s, iconRemote, "%s", nil, t.ref()))
+}
+
+// Narrow sidebars and projects without a remote have no Pull and Push.
+func (a *app) moreGitActions(s syncSnapshot, first ...menuAction) {
+	list := section("Sync", append(first,
+		a.noteTarget(s, s.Pull, choice(iconArrowDown, "Pull", func() { a.pullCurrent(s) })),
+		a.noteTarget(s, s.Push, choice(iconArrowUp, "Push", func() { a.pushCurrent(s) })))...)
+	a.syncMenu(a.gitMenuTitle(s), append(list, a.branchMenu(s)...)...)
 }
 
 func (a *app) syncHistory(s syncSnapshot) {
@@ -593,34 +606,26 @@ func (a *app) previewSync(s syncSnapshot, t syncTarget, incoming bool) {
 		return
 	}
 	if incoming {
-		a.previewCommits(s, s.Branch, s.Head, t.name(), t.ID)
+		a.previewCommits(s, s.current(), s.Head, t.ref(), t.ID)
 	} else {
-		a.previewCommits(s, t.name(), t.ID, s.Branch, s.Head)
+		a.previewCommits(s, t.ref(), t.ID, s.current(), s.Head)
 	}
 }
 
-// List what one branch has and the other one doesn't.
+// List what one branch or commit has and the other one doesn't. Both sides
+// take a full reference or a commit ID.
 func (a *app) previewCommits(s syncSnapshot, left, from, right, to string) {
 	a.syncTask("Reading commits", func(ctx context.Context) (func(), error) {
 		list, err := gitRun(ctx, s.Root, "", "log", "--no-show-signature", "--format=%H %s", from+".."+to, "--")
 		return func() {
-			names := []string{"All changed files · " + left + " → " + right}
-			ids := []string{""}
-			for _, line := range strings.Split(list, "\n") {
-				id, msg, ok := strings.Cut(line, " ")
-				if ok && len(id) >= 7 {
-					names = append(names, id[:7]+"  "+msg)
-					ids = append(ids, id)
-				}
-			}
-			a.choices(left+" → "+right, names, func(i int) {
+			from, to := historyTarget{id: from}, historyTarget{id: to}
+			from.branch, to.branch = shortRef(left), shortRef(right)
+			title := a.refAction(s, iconCompare, "%s → %s", nil, left, right)
+			items := []menuAction{choice(iconGitDiff, "All changed files", func() {
 				a.syncHistory(s)
-				if i == 0 {
-					a.compareHistory(historyRange{base: historyTarget{id: from, branch: left}, target: historyTarget{id: to, branch: right}}, "")
-				} else {
-					a.inspectCommit(ids[i], 0, "", 0)
-				}
-			})
+				a.compareHistory(historyRange{base: from, target: to}, "")
+			})}
+			a.syncMenu(title, append(items, a.commitMenu(s, "Commits", strings.Split(list, "\n"))...)...)
 		}, err
 	})
 }

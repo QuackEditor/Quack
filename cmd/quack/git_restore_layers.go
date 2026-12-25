@@ -328,8 +328,9 @@ func (a *app) showRestoreConflict(s syncSnapshot, r *syncRecord) {
 		a.resumeConflict(s, r)
 		return
 	}
-	actions := []revisionAction{{"Restore beside " + d.Name + "…", func() {
-		a.syncInput("New repository path", d.Name+".local", func(name string) {
+	title := choice(iconWarning, "Incoming file occupies "+d.Name, nil)
+	actions := []menuAction{choice(iconNewFile, "Restore beside "+d.Name, func() {
+		a.syncInput(title, "New repository path", d.Name+".local", func(name string) {
 			v, e := diskVersion(s.Root, name)
 			if e != nil || v.Mode != "" {
 				a.message("Choose an unused path")
@@ -342,9 +343,9 @@ func (a *app) showRestoreConflict(s syncSnapshot, r *syncRecord) {
 			d.Before = syncFile{}
 			a.runRestore(s, r, true)
 		})
-	}}}
+	}).more()}
 	if d.Left.text() && d.Right.text() {
-		actions = append(actions, revisionAction{"Compare and merge as unstaged edit", func() { a.resumeConflict(s, r) }})
+		actions = append(actions, choice(iconMerge, "Compare and merge as unstaged edit", func() { a.resumeConflict(s, r) }))
 	}
-	a.syncMenu("Incoming file occupies "+d.Name, actions...)
+	a.syncMenu(title, actions...)
 }

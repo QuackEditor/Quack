@@ -110,6 +110,59 @@ func TestHistoryGraphScroll(t *testing.T) {
 	}
 }
 
+func TestHistoryLaneMinimap(t *testing.T) {
+	a := scrollApp()
+	a.Width, a.h, a.focus = 300, 560, "tree"
+	prepareStatusPainter(a)
+	a.disks[3] = box{w: 6, h: 6}
+	const count = 18
+	h := &gitHistory{columns: count, rows: make([]historyCommit, 200), query: &input{}, next: make(chan struct{})}
+	a.history = h
+	for i := range h.rows {
+		h.rows[i].lane = 1
+	}
+	h.rows[0].parents = []int{1, 12}
+	h.rows[199].lane = 5 // off screen
+	s, rows := a.historyScroll(), a.sidebarList()
+	track, thumb := a.historyTrack(rows, s)
+	bars := func() (colors []ink) {
+		a.list = nil
+		a.drawHistoryTrack(rows, s)
+		for _, q := range a.list {
+			if int(q.y) == track.y+5 && int(q.w) <= 2 {
+				colors = append(colors, q.color)
+				if int(q.x) < track.x || int(q.x+q.w) > track.x+track.w {
+					t.Fatal("a bar is outside the track", q)
+				}
+			}
+		}
+		return colors
+	}
+	got := bars()
+	bright := 0
+	for _, c := range got {
+		if c == a.laneColor(1) || c == a.laneColor(12) {
+			bright++
+		}
+	}
+	if len(got) != count || bright != 2 {
+		t.Fatal("expected a bar for each lane, bright for those on screen", len(got), bright)
+	}
+	if shown := s.height / historyStride; abs(thumb.w*count-track.w*shown) > count {
+		t.Fatal("the thumb does not cover the lanes in view", thumb.w, track.w, shown)
+	}
+	for _, columns := range []int{60, 300, 2000} {
+		h.columns = columns
+		s = a.historyScroll()
+		h.col = position(s.limit())
+		track, thumb = a.historyTrack(rows, s)
+		if n := len(bars()); n == 0 || n > track.w+2 || thumb.w < minHistoryThumb || thumb.x+thumb.w != track.x+track.w {
+			t.Fatal("wrong minimap", columns, n, track, thumb)
+		}
+		h.col = 0
+	}
+}
+
 func TestHistoryBranchExpandsWithSidebar(t *testing.T) {
 	a := scrollApp()
 	prepareStatusPainter(a)

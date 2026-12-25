@@ -3,12 +3,14 @@ package main
 import (
 	"math/bits"
 	"strconv"
+	"strings"
 )
 
 const (
 	historyGraphX      = 43
 	historyStride      = 11
 	historyTrackHeight = 19
+	minHistoryThumb    = 14
 )
 
 // Grow the graph's share of the row a pixel at a time. Rounding the label
@@ -64,16 +66,15 @@ func (c *historyCommit) lanes() int {
 	return n
 }
 
-// Give the thumb most of the sidebar width even when only a few lanes
-// fit. This makes it possible to drag across hundreds of branches.
+// The track is a minimap of all lanes, at most as far apart as in the graph. The
+// thumb covers the lanes in view. With hundreds of lanes it stops shrinking, so
+// that it stays easy to grab.
 func (a *app) historyTrack(rows, columns scrollList) (track, thumb box) {
-	// Reserve three lane numbers plus their separators at the UI font size.
-	label := a.graphPx(24 + 24*len(strconv.Itoa(columns.count)))
-	if a.Width >= 260 {
-		label += a.graphPx(96)
-	}
-	track = box{8, rows.top() + rows.height, max(a.Width/3, a.Width-label-16), a.graphPx(historyTrackHeight)}
-	width := max(minThumbH, track.w*columns.height/(columns.count*columns.stride))
+	digits := strings.Repeat("0", 3*len(strconv.Itoa(columns.count)))
+	label := a.width(a.graphFont(), digits+"-/+")
+	size := columns.count * columns.stride
+	track = box{8, rows.top() + rows.height, min(size, max(a.Width/3, a.Width-label-28)), a.graphPx(historyTrackHeight)}
+	width := max(minHistoryThumb, track.w*columns.height/size)
 	x := (track.w - width) * min(columns.offset(), columns.limit()) / columns.limit()
 	return track, box{track.x + x, track.y, width, track.h}
 }
@@ -111,24 +112,69 @@ func (a *app) dragHistoryTrack(x int) {
 	}
 }
 
+// Which lanes have a dot or a path in the rows on screen.
+func (h *gitHistory) lanesIn(first, last int) []bool {
+	used := make([]bool, h.columns)
+	mark := func(lane int) {
+		if lane < len(used) {
+			used[lane] = true
+		}
+	}
+	for i := max(0, first); i <= min(last, len(h.rows)-1); i++ {
+		c := &h.rows[i]
+		mark(c.lane)
+		for _, lane := range c.parents {
+			mark(lane)
+		}
+		for word := 0; word <= len(c.extra); word++ {
+			p := c.paths(word)
+			for lanes := p.through | p.joins; lanes != 0; lanes &= lanes - 1 {
+				mark(word*32 + bits.TrailingZeros32(lanes))
+			}
+		}
+	}
+	return used
+}
+
 func (a *app) drawHistoryTrack(rows, s scrollList) {
+	h := a.commits()
 	track, thumb := a.historyTrack(rows, s)
 	mid := track.y + track.h/2
 	a.fill(0, track.y, a.Width-1, track.h, a.top)
-	a.rounded(box{track.x, mid - 2, track.w, 4}, 2, a.border)
-	color := a.pane.mix(a.fg, 86)
+	window := box{thumb.x, track.y + 2, thumb.w, track.h - 4}
+	face := a.fg.opacity(44)
 	if a.drag == "historyScroll" || a.sidebarHover() && track.has(a.mx, a.my) {
-		color = a.muted
+		face = a.fg.opacity(68)
 	}
-	a.rounded(box{thumb.x, mid - 3, thumb.w, 6}, 3, color)
+	a.rounded(window, 3, face)
+
+	// Space the bars in physical pixels, so they stay even at any scale. When
+	// there are more lanes than pixels, the ones on screen win.
+	used := h.lanesIn(rows.index(rows.top()), rows.index(rows.top()+rows.height-1))
+	left, size := a.px(track.x), a.px(track.w)
+	y, height := a.px(track.y+5), a.px(track.h-10)
+	pen := clamp(size/(2*s.count), 1, a.px(2))
+	for _, shown := range []bool{false, true} {
+		last := -pen
+		for lane, on := range used {
+			x := (2*lane+1)*size/(2*s.count) - pen/2
+			if on != shown || x < last+pen {
+				continue
+			}
+			last = x
+			strength := uint8(90) // no path in these rows
+			if on {
+				strength = 255
+			}
+			a.emit(left+x, y, pen, height, -1, 0, a.top.mix(a.laneColor(lane), strength))
+		}
+	}
+
 	first := s.offset() / s.stride
 	end := (s.offset() + s.height + s.stride - 1) / s.stride
-	shown := strconv.Itoa(first+1) + "–" + strconv.Itoa(end)
-	label := shown + " of " + strconv.Itoa(s.count)
-	if a.Width >= 260 {
-		label = "Graph lanes " + label
-	}
-	if a.commits().next != nil {
+	shown := strconv.Itoa(first+1) + "-" + strconv.Itoa(end)
+	label := shown + "/" + strconv.Itoa(s.count)
+	if h.next != nil {
 		label += "+" // Further pages can introduce more lanes.
 	}
 	a.clip = box{track.x + track.w + 4, track.y, a.Width - track.x - track.w - 9, track.h}

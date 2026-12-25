@@ -61,6 +61,7 @@ type app struct {
 	focus, dialog              string
 	quick                      bool
 	quickClick                 string
+	quickCommit                string // the commit the last click opened from the log
 	previousResults            resultList
 	searchBar                  searchScrollbar
 	spinnerFrame               int

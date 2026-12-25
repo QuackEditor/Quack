@@ -455,12 +455,14 @@ func (a *app) mouse(e event) {
 		return
 	}
 	doubleClick := e.button == 1 && e.clicks == 2
+	commit := ""
 	if e.kind == evDown {
 		a.hexHigh = 0
 		a.dragButton = e.button
 		a.dragUnit = dragChars
 		quick := a.quickClick
 		a.quickClick = ""
+		commit, a.quickCommit = a.quickCommit, ""
 		if a.logoArea().has(x, y) && !a.popupOpen() && !a.confirming() {
 			switch e.button {
 			case 1:
@@ -639,6 +641,11 @@ func (a *app) mouse(e event) {
 		// The first click of a double-click can put the panel under the pointer.
 		a.graphMoved = a.graphMoved && e.clicks > 1
 		again := e.button == 1 && a.graphMoved
+		// The commit can cover the list after the first click.
+		if doubleClick && commit != "" && (again || a.commits() == nil) {
+			a.keepCommit(commit)
+			return
+		}
 		if e.button == 1 && !again && a.graphHandle().has(x, y) {
 			if doubleClick {
 				a.GraphShare = defaultGraphShare
@@ -733,7 +740,19 @@ func (a *app) mouse(e event) {
 			}
 			if e.button == 1 && a.historyAt(x, y) >= 0 {
 				hit := a.historyTarget(i, x)
-				afterHit = func() { a.chooseHistory(i, hit.ref, hit.hash) }
+				afterHit = func() {
+					h := a.commits()
+					if h == nil || i >= len(h.rows) {
+						return
+					}
+					id := h.rows[i].id
+					if doubleClick && id == commit {
+						a.keepCommit(id)
+						return
+					}
+					a.chooseHistory(i, hit.ref, hit.hash)
+					a.quickCommit = id
+				}
 			} else if e.button == 3 && a.historyAt(x, y) >= 0 {
 				a.historyMenu(e, i, a.historyTarget(i, x))
 			}

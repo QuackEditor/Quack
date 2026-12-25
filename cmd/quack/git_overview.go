@@ -962,11 +962,25 @@ func (a *app) keepOverview(v *commitInspector) {
 	}
 	defer a.remember(a.location())
 	label, commit := v.diffLabel()
-	o.kept = true
+	o.kept, v.keep = true, false
 	a.Tabs = append(a.Tabs, &tab{Name: overviewTitle(label), Untitled: true, diff: &keptDiff{label: label, commit: commit, details: v.commitDetails, ref: v.ref, page: o}})
 	a.overviewTab = box{}
 	a.selectKept(len(a.Tabs) - 1)
 	a.checkpointSoon()
+}
+
+// The second click on a commit in the log keeps the overview the first one
+// opened, or will once the commit has loaded.
+func (a *app) keepCommit(id string) {
+	v := a.inspection()
+	if v == nil || v.ref.ID != id {
+		return
+	}
+	if v.loading != nil {
+		v.keep = true
+	} else {
+		a.keepDiff()
+	}
 }
 
 // Selecting a kept overview opens its commit in the sidebar.

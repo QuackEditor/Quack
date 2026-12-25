@@ -233,6 +233,9 @@ func (a *app) pollInspection(v *commitInspector) {
 		if i < 0 || v.idle {
 			v.line = 0
 			a.showOverview(v)
+			if v.keep {
+				a.keepDiff()
+			}
 			return
 		}
 		a.inspectFile(v, i)

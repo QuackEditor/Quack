@@ -361,3 +361,63 @@ func TestKeepOverview(t *testing.T) {
 		t.Fatal("closing the last overview should go back")
 	}
 }
+
+func TestDoubleClickCommitKeepsOverview(t *testing.T) {
+	a, _ := graphPanelApp(t)
+	click := func(i, clicks int, y func() int) {
+		t.Helper()
+		x := a.historyLayout(&a.commits().rows[i]).hash + 2
+		at := y()
+		for n := 1; n <= clicks; n++ {
+			a.mouse(event{kind: evDown, button: 1, clicks: n, x: x, y: at})
+			a.mouse(event{kind: evUp, button: 1, clicks: n, x: x, y: at})
+		}
+		waitGraph(t, a)
+	}
+	row := func(i int) func() int {
+		return func() int {
+			s := a.graphPane().scrollList
+			if !a.listInPanel() {
+				s = a.sidebarList()
+			}
+			return s.origin() + i*s.stride + s.stride/2
+		}
+	}
+	check := func(want int, id string) {
+		t.Helper()
+		if v := a.inspection(); len(a.Tabs) != want || v == nil || v.id != id || a.overview() == nil {
+			t.Fatal("wrong tabs", len(a.Tabs), want)
+		}
+	}
+	clickBranch(a)
+	waitGraph(t, a)
+	open := len(a.Tabs)
+	rows := a.commits().rows
+	click(0, 1, row(0))
+	check(open, rows[0].id)
+	click(0, 2, row(0))
+	check(open+1, rows[0].id)
+	if !a.showingKept() {
+		t.Fatal("not kept")
+	}
+	click(0, 2, row(0)) // already kept
+	check(open+1, rows[0].id)
+	click(1, 1, row(1))
+	check(open+1, rows[1].id)
+	if a.showingKept() {
+		t.Fatal("a single click kept the commit")
+	}
+	a.leaveInspection()
+
+	// In the full list the commit covers the row before the second click.
+	a.toggleHistory()
+	waitGraph(t, a)
+	if a.listInPanel() {
+		t.Fatal("expected the full list")
+	}
+	click(1, 2, row(1))
+	check(open+2, rows[1].id)
+	if !a.showingKept() || a.graphBar().w == 0 != !a.graphPanelOpen() {
+		t.Fatal("not kept from the list")
+	}
+}

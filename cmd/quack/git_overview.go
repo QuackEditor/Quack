@@ -231,7 +231,7 @@ func readPatch(in io.Reader) ([]overviewFile, error) {
 		b, err := r.ReadSlice('\n')
 		text := b
 		if err == bufio.ErrBufferFull {
-			text = append([]byte(nil), b[:overviewText+1]...) // the rest is never shown
+			text = append([]byte(nil), b[:overviewText+3]...) // the sign, a CR and one more to show it was cut
 			for err == bufio.ErrBufferFull {
 				_, err = r.ReadSlice('\n')
 			}

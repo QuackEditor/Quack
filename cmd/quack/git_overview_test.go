@@ -28,6 +28,7 @@ func TestReadPatch(t *testing.T) {
 	write("binary", "a\x00b")
 	write("empty", "")
 	write("wide", strings.Repeat("é", 50000)+"\nnext\r\n")
+	write("wide CR", strings.Repeat("a", overviewText)+"\r"+strings.Repeat("a", 1<<16))
 	write("long", strings.Repeat("x\n", overviewFileLines+5))
 	run("add", ".")
 	run("update-index", "--chmod=+x", "mode")
@@ -67,8 +68,11 @@ func TestReadPatch(t *testing.T) {
 	if f := files["type"]; f.added != 1 || f.removed != 1 || len(f.lines) != 4 {
 		t.Error("changed type", f)
 	}
-	if f := files["wide"]; len(f.lines) != 3 || len(f.lines[1].text) > overviewText+3 || strings.ContainsRune(f.lines[1].text, '\uFFFD') || f.lines[2].text != "next" {
+	if f := files["wide"]; len(f.lines) != 3 || len(f.lines[1].text) > overviewText+3 || !strings.HasSuffix(f.lines[1].text, "…") || strings.ContainsRune(f.lines[1].text, '\uFFFD') || f.lines[2].text != "next" {
 		t.Error("wide lines")
+	}
+	if f := files["wide CR"]; len(f.lines) != 2 || !strings.HasSuffix(f.lines[1].text, "…") {
+		t.Error("wide line with a CR at the cut")
 	}
 	if f := files["long"]; f.added != overviewFileLines+5 || f.left != 6 || len(f.lines) != overviewFileLines {
 		t.Error("long file", f.added, f.left, len(f.lines))

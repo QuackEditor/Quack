@@ -25,6 +25,9 @@ func (t *tab) title() string {
 	if t.diff != nil {
 		return filepath.Base(t.diff.path) + " (" + t.diff.label + ")"
 	}
+	if t.Untitled {
+		return t.label() // a slash in the text is not a folder
+	}
 	return filepath.Base(t.Name)
 }
 

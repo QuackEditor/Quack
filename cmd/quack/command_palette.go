@@ -90,7 +90,7 @@ func (a *app) openCommands() {
 	}
 	for i, t := range a.Tabs {
 		n := strconv.Itoa(i + 1)
-		p.all = append(p.all, command{"Switch to Tab " + n + " · " + t.Name, n, ctrl, tabNumber})
+		p.all = append(p.all, command{"Switch to Tab " + n + " · " + t.label(), n, ctrl, tabNumber})
 	}
 	a.showPicker(p)
 }

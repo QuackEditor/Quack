@@ -36,6 +36,7 @@ type tabTitle struct {
 
 	owner        *tab
 	path, label  string
+	name         string // the full label, before fitting
 	width, inset int
 	x, w         int
 	shift        float64 // animated displacement from the normal slot
@@ -46,7 +47,10 @@ func (a *app) measureTab(title *tabTitle, t *tab, space int) {
 	path := t.Name
 	name := t.title()
 	if title.path != path {
-		*title = tabTitle{owner: t, path: path, width: a.width(&a.files, name)}
+		*title = tabTitle{owner: t, path: path, name: name, width: a.width(&a.files, name)}
+	} else if title.name != name {
+		// Typing renames an unnamed tab. Keep its place in any animation.
+		title.name, title.width, title.w = name, a.width(&a.files, name), 0
 	}
 	kind := a.git.mark(path).kind
 	end := tabEnd
@@ -64,7 +68,11 @@ func (a *app) measureTab(title *tabTitle, t *tab, space int) {
 	}
 	title.label = name
 	if available := w - title.inset - end; title.width > available {
-		title.label = a.fitName(&a.files, name, available)
+		at := ellipsisMiddle
+		if t.Untitled && t.diff == nil {
+			at = ellipsisEnd // a line of text, not a file name
+		}
+		title.label = a.fitLabel(&a.files, name, available, at)
 	}
 }
 
@@ -101,7 +109,7 @@ func (a *app) layoutTabs(space int) {
 	r.extent = 0
 	for i, t := range a.Tabs {
 		title := &r.titles[i]
-		if refresh || title.path != t.Name {
+		if refresh || title.path != t.Name || t.Untitled && title.name != t.title() {
 			a.measureTab(title, t, space)
 		}
 		title.x = max(0, r.extent-tabOverlap)

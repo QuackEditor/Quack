@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -196,5 +197,66 @@ func TestUntitledSSH(t *testing.T) {
 	data, _ = os.ReadFile(path)
 	if string(data) != "remote!" {
 		t.Fatalf("second save wrote %q", data)
+	}
+}
+
+func TestUntitledTitle(t *testing.T) {
+	a := previewApp(t)
+	a.files.glyphs = make(map[rune]glyph)
+	for _, r := range "Untitled-12 notes/today üs draft new.txt…" {
+		a.files.glyphs[r] = glyph{advance: 8}
+	}
+	a.newUntitled()
+	tab := a.current()
+	title := func(want string) {
+		t.Helper()
+		a.layoutTabs(900)
+		strip := a.tabRow.titles[a.Active]
+		if tab.title() != want || tab.label() != want || strip.name != want || strip.width != a.width(&a.files, want) {
+			t.Fatalf("title %q, strip %q, want %q", tab.title(), strip.name, want)
+		}
+	}
+	title("Untitled-1")
+	a.typed("\n \t\n")
+	title("Untitled-1")
+	a.typed("  notes/today\tüs ")
+	title("notes/today üs")
+	a.typed("\nmore")
+	title("notes/today üs")
+	if tab.Name != "Untitled-1" {
+		t.Fatal("the title replaced the tab's identity", tab.Name)
+	}
+
+	// Another tab is active after the restart, so this one is not loaded.
+	a.newUntitled()
+	must(t, a.persist())
+	root := a.root
+	a.session.close()
+	s, err := openSession(root)
+	must(t, err)
+	a.session = s
+	tab = a.Tabs[0]
+	if tab.doc != nil || tab.title() != "notes/today üs" {
+		t.Fatalf("restored title %q", tab.title())
+	}
+	a.switchTab(0)
+	title("notes/today üs")
+
+	press(a, "A", ctrl)
+	press(a, "Delete", 0)
+	title("Untitled-1")
+	a.typed("draft")
+	title("draft")
+	untitledSave(a, "folder/new.txt")
+	if tab.title() != "new.txt" || tab.label() != tab.Name || tab.Title != "" {
+		t.Fatal("saved tab kept its draft title", tab.title())
+	}
+}
+
+func TestFirstLineIsBounded(t *testing.T) {
+	d := blankDocument("x")
+	d.typeText(strings.Repeat("ü", 5000), false)
+	if got := firstLine(d.root); got != strings.Repeat("ü", 100) {
+		t.Fatalf("%d bytes", len(got))
 	}
 }

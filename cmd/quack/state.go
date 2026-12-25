@@ -248,6 +248,7 @@ type tab struct {
 	RawName          []byte `json:",omitempty"` // when JSON cannot hold the name
 	Preview          bool   `json:",omitempty"`
 	Untitled         bool   `json:",omitempty"` // never saved, Name is only a label
+	Title            string `json:",omitempty"` // first line of an unnamed tab
 	BOM              bool   `json:",omitempty"`
 	NewBOM           *bool  `json:",omitempty"` // unsaved encoding choice
 	Binary           bool   `json:",omitempty"`
@@ -267,6 +268,7 @@ type tab struct {
 	download         *download
 	fetched          *sshDownload // finished, ready for load
 	logged           *tree
+	titled           *tree     // the text Title was read from
 	diff             *keptDiff // a comparison instead of a file
 }
 
@@ -308,6 +310,7 @@ func (t *tab) capture() {
 		t.Edits = diff(d.saved, d.root)
 	}
 	t.logged = d.root
+	t.label() // keep the title for a restart, before the text loads
 	t.Conflicts = d.conflict
 	t.Row = d.row
 	t.BOM = d.savedBOM

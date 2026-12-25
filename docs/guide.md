@@ -130,7 +130,7 @@ Drag the Quack logo or the empty space beside the tabs to move the window. Doubl
 
 On macOS, the standard window controls sit above the sidebar search field. You can drag the empty space beside them. The duck sits to the right of the settings gear. On other platforms, look for the duck beside search and the window controls at the far right.
 
-Click **+** after the last tab or press `Ctrl+N` to start writing without a file. The unnamed tab and its text stay in the project session across restarts. **Save All** skips it. `Ctrl+S` asks for a path relative to the project folder, such as `foo/bar/notes.md`, creates any missing folders and reveals the new file in the tree. It never replaces an existing file.
+Click **+** after the last tab or press `Ctrl+N` to start writing without a file. The tab takes its title from the first line that has any text. The unnamed tab and its text stay in the project session across restarts. **Save All** skips it. `Ctrl+S` asks for a path relative to the project folder, such as `foo/bar/notes.md`, creates any missing folders and reveals the new file in the tree. It never replaces an existing file.
 
 Files open just to the right of the current tab. The tab bar scrolls to bring the new tab fully into view. Selecting a file that is already open takes you to its existing tab.
 

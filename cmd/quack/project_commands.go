@@ -111,7 +111,7 @@ func (a *app) openFilePicker(id commandID) {
 		p.hint = "Unsaved tabs"
 		for i, t := range a.Tabs {
 			if t.dirty() {
-				p.all = append(p.all, command{t.Name, strconv.Itoa(i + 1), ctrl, tabNumber})
+				p.all = append(p.all, command{t.label(), strconv.Itoa(i + 1), ctrl, tabNumber})
 			}
 		}
 		if len(p.all) == 0 {

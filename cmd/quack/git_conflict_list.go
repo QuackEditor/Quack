@@ -461,8 +461,12 @@ func (a *app) drawConflictRow(f conflictFile, y, h int, over bool) {
 		right -= 20
 		ink = a.dim
 	case f.note != "":
-		right -= a.width(&a.small, f.note)
-		a.note(right, mid+4, f.note, a.gitChanged)
+		note, tint := f.note, a.gitChanged
+		if note == "deleted" {
+			note, tint = "D", a.red // as in the file tree
+		}
+		right -= a.width(&a.small, note)
+		a.note(right, mid+4, note, tint)
 		right -= 8
 	case f.blocks > 0:
 		n := strconv.Itoa(f.blocks)

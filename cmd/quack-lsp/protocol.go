@@ -32,7 +32,21 @@ func fileURI(path string) string {
 	if !strings.HasPrefix(path, "/") {
 		path = "/" + path
 	}
+	// Servers may write the drive letter in lower case.
+	if runtime.GOOS == "windows" && len(path) > 2 && path[2] == ':' {
+		path = strings.ToUpper(path[:2]) + path[2:]
+	}
 	return (&url.URL{Scheme: "file", Path: path}).String()
+}
+
+// Servers may escape other characters than Go does: clangd writes c++ as
+// c%2B%2B. Spell their file URIs as ours before comparing them.
+func canonicalURI(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "file" || u.Host != "" && u.Host != "localhost" {
+		return raw
+	}
+	return fileURI(u.Path)
 }
 
 func localFile(root, raw string) string {
@@ -218,7 +232,7 @@ func (s *server) workspaceEdits(root string, result json.RawMessage) (map[string
 		if change.Kind != "" || doc.URI == "" {
 			return nil, errors.New("rename requires unsupported file operations")
 		}
-		if doc.Version != nil && *doc.Version != s.drafts[doc.URI].version {
+		if doc.Version != nil && *doc.Version != s.drafts[canonicalURI(doc.URI)].version {
 			return nil, errors.New("server returned a stale rename")
 		}
 		if work.Changes == nil {

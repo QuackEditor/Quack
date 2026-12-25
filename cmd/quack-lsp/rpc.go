@@ -131,7 +131,7 @@ func (s *server) receive(r *bufio.Reader) {
 					Diagnostics []serverDiagnostic
 				}
 				if json.Unmarshal(msg.Params, &p) == nil {
-					s.diagnostics.publish(p.URI, p.Version, p.Diagnostics)
+					s.diagnostics.publish(canonicalURI(p.URI), p.Version, p.Diagnostics)
 				}
 			}
 			continue

@@ -10,7 +10,14 @@ trap 'rm -rf "$logs"' EXIT
 
 check() { # image, package, install command
     docker run --rm --mount "type=bind,src=$base.$2,dst=/tmp/quack.$2,ro" "$1" sh -ec "
-        $3
+        # A distribution's mirrors can fail for a moment.
+        try=1
+        until $3; do
+            [ \$try -lt 3 ] || exit 1
+            echo \"Install attempt \$try failed\"
+            try=\$((try+1))
+            sleep 20
+        done
         cd /
         quack -version
         test -x /usr/lib/quack/quack-lsp
@@ -23,7 +30,7 @@ check() { # image, package, install command
         fc-match monospace"
 }
 
-apt='apt-get update -qq; DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends /tmp/quack.deb'
+apt='apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends /tmp/quack.deb'
 jobs=
 run() {
     case $only in '  ' | *" $1 "*) ;; *) return 0;; esac

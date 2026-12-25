@@ -117,10 +117,21 @@ func (c vimCommand) move(d *document, from int) (int, bool) {
 					p = wordEnd(t, p)
 				} else {
 					p = wordRight(t, p)
-					if c.op != "" && i == n-1 {
-						eol := t.end(t.prefix(last).lines)
-						if last < eol && p > eol {
-							p = eol
+					if c.op != "" && (c.op != "c" || t.kind(from) == 0) {
+						// Vim counts an empty line as a word here.
+						at := t.prefix(last).lines
+						for r := at + 1; t.start(r) < p; r++ {
+							if t.start(r) == t.end(r) {
+								p = t.start(r)
+								break
+							}
+						}
+						if i == n-1 {
+							stop := t.end(at)
+							if last == stop && from == start && c.op != "c" {
+								stop = t.start(at + 1)
+							}
+							p = min(p, stop)
 						}
 					}
 				}

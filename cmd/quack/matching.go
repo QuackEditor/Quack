@@ -275,6 +275,20 @@ func (a *app) searchFilterButtons() [3]searchFilter {
 	return filters
 }
 
+// Up and down arrows beside the options, while there are matches to visit.
+func (a *app) searchSteps() box {
+	row := a.searchFilters()
+	if row.h == 0 || a.sidebarResults() != &a.resultList || a.quickResults || a.matchCount == 0 {
+		return box{}
+	}
+	const width = 52
+	x := a.searchFilterButtons()[0].x - 4 - width
+	if x < 4 {
+		return box{}
+	}
+	return box{x, row.y + 3, width, 23}
+}
+
 func (a *app) searchFooterHeight() int {
 	_, detail := a.searchDetail()
 	return detail
@@ -295,9 +309,20 @@ func (a *app) drawSearchOptions() {
 	for _, f := range filters {
 		a.toolIcon(f.box, f.icon, a.sidebarHover() && f.has(a.mx, a.my), f.on)
 	}
+	right := filters[0].x
+	if steps := a.searchSteps(); steps.w > 0 {
+		right = steps.x
+		for i, symbol := range []symbol{iconUp, iconDown} {
+			b := box{steps.x + i*steps.w/2, steps.y, steps.w / 2, steps.h}
+			a.toolIcon(b, symbol, a.sidebarHover() && b.has(a.mx, a.my), false)
+		}
+	}
 	if view := a.sidebarResults(); view != nil && !view.quickResults && !a.searchBusy() {
 		total := matchLabel(view.matchCount)
-		if 12+a.width(&a.small, total)+10 <= filters[0].x {
+		if 12+a.width(&a.small, total)+10 > right {
+			total = strconv.Itoa(view.matchCount)
+		}
+		if 12+a.width(&a.small, total)+10 <= right {
 			a.note(12, y+19, total, a.dim)
 		}
 	}

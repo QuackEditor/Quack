@@ -343,6 +343,10 @@ func (a *app) mouse(e event) {
 	searchRow := a.searchRow()
 	treeTop := searchRow.y + searchRow.h
 	if e.kind == evDown && e.button == 1 && e.x < a.Width-splitGrab && !a.popupOpen() && !a.confirming() {
+		if b := a.searchSteps(); b.has(e.x, e.y) {
+			a.stepResult(e.x < b.x+b.w/2)
+			return
+		}
 		if a.searchFilters().has(e.x, e.y) {
 			for _, f := range a.searchFilterButtons() {
 				if f.has(e.x, e.y) {

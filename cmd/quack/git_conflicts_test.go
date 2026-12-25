@@ -73,17 +73,34 @@ func TestSyncMergeBlocks(t *testing.T) {
 	}
 }
 func TestSyncRenames(t *testing.T) {
-	for _, both := range []bool{false, true} {
+	for _, c := range []struct {
+		both bool
+		eol  string
+		lf   bool // our copy has LF where a checkout writes CRLF
+	}{{false, "\n", false}, {true, "\n", false}, {false, "\r\n", false}, {true, "\r\n", false}, {false, "\r\n", true}, {true, "\r\n", true}} {
+		both := c.both
 		ctx := context.Background()
 		root, run := syncFixture(t)
+		if c.eol == "\r\n" {
+			run("config", "core.autocrlf", "true")
+			must(t, os.Remove(filepath.Join(root, "a")))
+			run("checkout", "--", "a")
+		}
 		run("switch", "-c", "rename")
 		run("mv", "a", "b")
 		run("commit", "-qm", "theirs")
 		run("switch", "test/main")
+		if c.lf {
+			must(t, os.WriteFile(filepath.Join(root, "a"), []byte("base\n"), 0644))
+			run("add", "a")
+		}
 		run("mv", "a", "c")
 		run("commit", "-qm", "mine")
 		if _, e := gitRun(ctx, root, "", "merge", "rename"); e == nil {
 			t.Fatal("no rename conflict")
+		}
+		if ours, e := diskVersion(root, "c"); e != nil || c.lf && string(ours.Data) != "base\n" {
+			t.Fatalf("the merge rewrote our copy: %q %v", ours.Data, e)
 		}
 		s := snapshotFor(t, root)
 		files, e := indexEntries(ctx, root, true)
@@ -100,6 +117,14 @@ func TestSyncRenames(t *testing.T) {
 		must(t, e)
 		if (v["c"][0].id != "") != both || v["b"][0].id == "" || len(v) > 2 {
 			t.Fatal(v)
+		}
+		for name := range v {
+			disk, e := diskVersion(root, name)
+			must(t, e)
+			if string(disk.Data) != "base"+c.eol {
+				t.Fatalf("%s got %q", name, disk.Data)
+			}
+			gitText(t, root, ":"+name, "base\n")
 		}
 	}
 }

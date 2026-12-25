@@ -168,6 +168,14 @@ func (d delta) find(t *tree, visit func(int) bool) error {
 		return !d.matches(t, p) || visit(p)
 	})
 }
+
+// Each search for the old text of an edit reads the file to its end. Thousands
+// of edits in a large file would block the window for minutes.
+const maxSearchedBytes = 2 << 30 // takes a few seconds
+
+func searchable(log []delta, t *tree) bool {
+	return int64(len(log))*int64(t.len()) <= maxSearchedBytes
+}
 func (d *document) recover(log []delta, same bool) {
 	d.recoverFrom(log, same, d.root, 0)
 }
@@ -176,6 +184,7 @@ func (d *document) recover(log []delta, same bool) {
 // that place.
 func (d *document) recoverFrom(log []delta, same bool, base *tree, skip int) []delta {
 	high := base.len()
+	search := searchable(log, base)
 	var ops []change
 	var found []delta
 	for i := len(log) - 1; i >= 0; i-- {
@@ -187,7 +196,7 @@ func (d *document) recoverFrom(log []delta, same bool, base *tree, skip int) []d
 			if entry.Remove == len(entry.Add) && (same || len(entry.Old) > 0) && entry.matches(d.root, entry.At) {
 				pos = entry.At
 			}
-		} else {
+		} else if search || same && entry.matches(base, entry.At) {
 			pos = entry.locate(base, same)
 		}
 		if pos < 0 || pos+entry.Remove > high {
@@ -441,7 +450,7 @@ func (t *tab) landed(d *document) bool {
 	}
 	// Otherwise only the log is left, as after a restart. Each edit must be
 	// in its place with the text around it.
-	if !around {
+	if !around || !searchable(t.Edits, d.root) {
 		return false
 	}
 	// Repeated text can look the same without the edit. Only trust a file

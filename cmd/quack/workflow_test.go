@@ -340,6 +340,55 @@ func TestDraftWhileFileIsWritten(t *testing.T) {
 		t.Fatalf("conflicts %d, expected text %v", len(file.doc.conflict), got == "newer\nnew\n"+want)
 	}
 }
+func TestDraftWithManyEdits(t *testing.T) {
+	const rows, size = 200000, 27
+	var b strings.Builder
+	for i := 0; i < rows; i++ {
+		fmt.Fprintf(&b, "row %06d has its own tex\n", i)
+	}
+	text := b.String()
+	for _, tc := range []struct {
+		name      string
+		edits     int
+		disk      func(draft string) string // the file when it is loaded again
+		conflicts int
+	}{
+		{"few", 20, func(string) string { return "new\n" + text }, 0},
+		{"too many to search", 1000, func(string) string { return "new\n" + text }, 1000},
+		{"too many to be sure they are saved", 1000, func(draft string) string { return draft }, 1000},
+		{"unchanged file", 1000, nil, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			path := filepath.Join(root, "a.go")
+			must(t, os.WriteFile(path, []byte(text), 0600))
+			file := tab{Name: "a.go"}
+			must(t, file.load(root))
+			var ops []change
+			for i := 0; i < tc.edits; i++ {
+				at := i * (rows / tc.edits) * size
+				ops = append(ops, change{at, at + 3, "line"})
+			}
+			file.doc.apply(ops, false)
+			file.capture()
+			want := contents(file.doc.root)
+			file.doc.close()
+			file.doc = nil
+			if tc.disk != nil {
+				disk := tc.disk(want)
+				must(t, os.WriteFile(path, []byte(disk), 0600))
+				if want = "new\n" + want; tc.conflicts > 0 {
+					want = disk // no edit is applied
+				}
+			}
+			must(t, file.load(root))
+			defer file.doc.close()
+			if got := contents(file.doc.root); len(file.doc.conflict) != tc.conflicts || got != want {
+				t.Fatalf("conflicts %d, want %d, expected text %v", len(file.doc.conflict), tc.conflicts, got == want)
+			}
+		})
+	}
+}
 func TestExternalChangeBlocksSave(t *testing.T) {
 	path := fixture(t, "main.go", "package main\n")
 	d, e := loadDoc(path)

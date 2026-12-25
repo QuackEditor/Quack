@@ -53,7 +53,7 @@ func (a *app) compareActions(h *gitHistory, t historyTarget) []revisionAction {
 }
 
 func (a *app) compareHistory(r historyRange, path string) {
-	a.beginInspection(path, 0, rangeRef(r))
+	a.replaceInspection(path, 0, rangeRef(r))
 }
 
 func (r historyRange) load(ctx context.Context, root string) (commitDetails, error) {

@@ -132,7 +132,7 @@ func (c *commitDetails) loadChanges(ctx context.Context, root string, ids []stri
 }
 
 func (a *app) inspectCommit(id string, parent int, path string, line int) {
-	a.beginInspection(path, line, commitRef{ID: id, Parent: parent})
+	a.replaceInspection(path, line, commitRef{ID: id, Parent: parent})
 }
 
 func (a *app) beginInspection(path string, line int, ref commitRef) {
@@ -181,9 +181,14 @@ func (a *app) endInspection() {
 }
 
 func (a *app) leaveInspection() {
-	h := a.history
+	h, ref := a.history, commitRef{}
+	if v := a.inspection(); v != nil {
+		ref = v.ref
+	}
+	stashed := func(t *tab) bool { return t.diff.ref.same(ref) }
 	if h.fromBlame {
 		a.closeHistory()
+		a.dropStashed(stashed)
 		if h.returnChanges {
 			a.toggleGitView()
 		}
@@ -197,6 +202,7 @@ func (a *app) leaveInspection() {
 	}
 	a.endInspection()
 	a.closeRevision()
+	a.dropStashed(stashed)
 	a.stopScroll()
 	a.paint = true
 	a.focus = "tree"
@@ -304,8 +310,14 @@ func (a *app) inspectFile(v *commitInspector, i int) {
 	a.closeRevision()
 	a.stopScroll()
 	a.paint = true
-	if _, commit := v.diffLabel(); commit != "" && v.line == 0 {
-		if n := a.keptTab(v, v.paths[i]); n >= 0 {
+	_, commit := v.diffLabel()
+	var kept *tab
+	if n := a.keptTab(v, v.paths[i]); n >= 0 && commit != "" && v.line == 0 {
+		kept = a.Tabs[n]
+	}
+	a.dropStashed(func(t *tab) bool { return t != kept && !t.diff.whole() })
+	if kept != nil {
+		if n := slices.Index(a.Tabs, kept); n >= 0 {
 			v.selected, v.preview, v.cancelFile, v.note = i, nil, nil, ""
 			a.selectKept(n)
 			if t := a.Tabs[n]; t.diff.revisionPreview == nil {
@@ -861,7 +873,8 @@ func (a *app) inspectorPress(e event, s scrollList, v *commitInspector) {
 		return
 	}
 	if a.overFilesLabel(e.x, e.y) {
-		a.closeInspectedFile(v)
+		a.returnToOverview(v)
+		a.focus = "tree"
 		return
 	}
 	if f := a.fieldButtonAt(e.x, e.y); f != noField {

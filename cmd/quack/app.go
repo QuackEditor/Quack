@@ -295,7 +295,7 @@ func (a *app) openMode(name string, preview bool) {
 			a.activate(i)
 			return
 		}
-		if preview && t.Preview && !t.Pinned && !t.dirty() && !a.busy(t) {
+		if preview && t.Preview && t.diff == nil && !t.Pinned && !t.dirty() && !a.busy(t) {
 			slot = i
 		}
 	}
@@ -351,8 +351,10 @@ func (a *app) activate(i int) {
 
 func (a *app) showTab(i int) {
 	var kept *keptDiff
+	stashed := "" // the last tab on screen, if it came from a commit
 	if i >= 0 && i < len(a.Tabs) {
 		kept = a.Tabs[i].diff
+		stashed = a.stashCommit()
 	}
 	if v := a.inspection(); v != nil && (kept == nil || !v.shows(kept)) {
 		if a.history.fromBlame {
@@ -401,6 +403,9 @@ func (a *app) showTab(i int) {
 			old.doc.lastType = time.Time{}
 			old.doc.snippet = nil
 		}
+	}
+	if stashed != "" && stashed != a.Tabs[i].Name {
+		a.nav.previous = stashed
 	}
 	a.selectTab(i)
 	a.hold.wait(gitProgressDeadline())
@@ -512,12 +517,16 @@ func (a *app) removeTab(i int, discard bool) {
 	}
 	a.Active = max(0, a.Active)
 	a.dialog = ""
-	if v := a.inspection(); v != nil && (!shown || len(a.Tabs) == 0) {
+	if v := a.inspection(); v != nil && closed.diff.whole() && v.ref.same(closed.diff.ref) {
+		a.leaveInspection() // like Back
+		if len(a.Tabs) > 0 && shown {
+			a.focus = "code"
+			a.activate(a.Active)
+		}
+	} else if v != nil && (!shown || len(a.Tabs) == 0 || closed.Preview) {
 		// The open commit stays when its own file is still on screen, or
 		// when there is no tab to select.
-		if closed.diff.whole() && shown {
-			a.leaveInspection()
-		} else if shown {
+		if shown {
 			a.closeInspectedFile(v)
 		}
 		if t := a.current(); t != nil && t.diff == nil {
@@ -525,6 +534,10 @@ func (a *app) removeTab(i int, discard bool) {
 		}
 		a.paint = true
 	} else {
+		if v != nil {
+			a.closeRevision() // the closed tab showed it
+			v.selected, v.path = -1, closed.diff.path
+		}
 		a.focus = "code"
 		a.activate(a.Active)
 	}

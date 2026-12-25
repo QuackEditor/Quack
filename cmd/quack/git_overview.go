@@ -554,7 +554,9 @@ func (a *app) drawOverviewHead(f *overviewFile, y, h int, over bool) {
 		bg = bg.mix(a.fg, 14)
 	}
 	a.fill(x, y, w, h, bg)
-	a.fill(x, y, w, 1, a.border)
+	if y > a.barHeight()+revisionBar { // the bar above has a line already
+		a.fill(x, y, w, 1, a.border)
+	}
 	a.fill(x, y+h-1, w, 1, a.border)
 	mid := y + h/2
 	chevron := iconDown
@@ -876,7 +878,7 @@ func overviewTitle(label string) string { return "Changes (" + label + ")" }
 // from it, unless a kept tab holds it already.
 func (a *app) overviewName() string {
 	v := a.inspection()
-	if v == nil || a.keptOverview(v.ref) >= 0 {
+	if v == nil || !v.overviewOpen() || a.keptOverview(v.ref) >= 0 {
 		return ""
 	}
 	if v.id == "" && v.ref.Range == nil && v.ref.From == "" && v.ref.ID != "" {
@@ -887,6 +889,11 @@ func (a *app) overviewName() string {
 	}
 	label, _ := v.diffLabel()
 	return overviewTitle(label)
+}
+
+// A commit opened for one of its files has no overview until it is asked for.
+func (v *commitInspector) overviewOpen() bool {
+	return v.overview != nil || v.selected < 0 && v.path == ""
 }
 
 func (a *app) overviewSelected() bool {
@@ -938,7 +945,7 @@ func (a *app) overviewPress(e event) {
 		a.leaveInspection() // like Back
 	case e.button == 1:
 		if !a.overviewSelected() {
-			a.closeInspectedFile(v)
+			a.returnToOverview(v)
 		}
 		a.focus = "code"
 		if e.clicks == 2 {
@@ -1004,4 +1011,95 @@ func (a *app) openKeptOverview(t *tab) {
 	}
 	a.closeInspectedFile(v)
 	a.focus = "code"
+}
+
+// Leaving the commit for another tab keeps what was open from it. Both tabs
+// stay temporary until they are kept or another commit takes their place.
+func (a *app) stashCommit() (name string) {
+	v := a.inspection()
+	if v == nil || v.ref.ID == "" || v.restoring != nil || v.id == "" && (v.ref.Range != nil || v.ref.From != "") {
+		return ""
+	}
+	loaded := *v
+	if v.id == "" {
+		loaded.id, loaded.parent = v.ref.ID, v.ref.Parent
+	}
+	label, commit := loaded.diffLabel()
+	add := func(d *keptDiff) {
+		d.label, d.commit, d.details, d.ref = label, commit, v.commitDetails, v.ref
+		t := &tab{Untitled: true, Preview: true, diff: d}
+		t.Name = d.path + " (" + label + ")"
+		if d.whole() {
+			t.Name = overviewTitle(label)
+		}
+		for _, other := range a.Tabs {
+			t.Used = max(t.Used, other.Used+1)
+		}
+		a.Tabs = append(a.Tabs, t)
+		name = t.Name
+	}
+	path := a.guestFile()
+	if v.overviewOpen() && a.keptOverview(v.ref) < 0 {
+		if v.overview != nil {
+			v.overview.kept = true
+		}
+		add(&keptDiff{page: v.overview, row: v.scroll})
+	}
+	if path != "" && a.keptTab(v, path) < 0 {
+		add(&keptDiff{path: strings.Clone(path), revisionPreview: a.revision, row: v.scroll})
+	}
+	if name != "" {
+		// They take over from the tabs after the strip in a single frame.
+		a.guest, a.overviewTab, a.tabRow.guest = box{}, box{}, closingGuest{}
+		a.tabRow.swapPreview = true
+	}
+	return name
+}
+
+// Close temporary tabs of commits without selecting another one on screen.
+func (a *app) dropStashed(drop func(*tab) bool) {
+	active, at := a.current(), a.Active
+	var tabs []*tab
+	for _, t := range a.Tabs {
+		if t.diff == nil || !t.Preview || t.Pinned || !drop(t) {
+			tabs = append(tabs, t)
+			continue
+		}
+		a.forgetUntitled(t)
+		t.diff.page.release(true)
+		if p := t.diff.revisionPreview; p != nil && a.revision == p {
+			a.closeRevision()
+		}
+	}
+	if len(tabs) == len(a.Tabs) {
+		return
+	}
+	a.Tabs, a.tabRow.swapPreview, a.paint = tabs, true, true
+	if a.Active = slices.Index(tabs, active); a.Active < 0 {
+		a.Active = max(0, a.lastUsed(nil, at))
+		if t := a.current(); t != nil && t.diff == nil {
+			a.loadTab(t)
+			a.bindEditor()
+		}
+	}
+	a.checkpointSoon()
+}
+
+// Open another commit in place of the temporary one.
+func (a *app) replaceInspection(path string, line int, ref commitRef) {
+	a.dropStashed(func(t *tab) bool { return !t.diff.ref.same(ref) })
+	a.beginInspection(path, line, ref)
+}
+
+// Select the overview while a file is open from the commit, which stays.
+func (a *app) returnToOverview(v *commitInspector) {
+	if v.overview == nil {
+		a.showOverview(v)
+	}
+	a.stashCommit()
+	if i := a.keptOverview(v.ref); i >= 0 {
+		a.switchTab(i)
+		return
+	}
+	a.closeInspectedFile(v)
 }

@@ -216,7 +216,7 @@ func TestCommitOverview(t *testing.T) {
 
 	// The place is part of the session.
 	o.row = 7
-	if saved := a.openCommit(); saved == nil || !saved.Closed || saved.Row != 7 {
+	if saved := a.current().diff.save(); !a.showingKept() || saved.Row != 7 {
 		t.Fatal("place not saved", saved)
 	}
 }
@@ -276,12 +276,13 @@ func TestKeepOverview(t *testing.T) {
 		t.Fatal("expected two tabs", a.overviewTab, a.guest)
 	}
 	press2(a.overviewTab, 60, 1)
-	if a.overview() != one || a.guest.w != 0 || !a.overviewSelected() {
-		t.Fatal("the tab did not return to the overview")
+	if a.overview() != one || a.guest.w != 0 || !a.showingKept() || len(a.Tabs) != 2 || !a.Tabs[0].Preview || !a.Tabs[1].Preview {
+		t.Fatal("the tab did not return to the overview", len(a.Tabs))
 	}
 
 	// Closing it goes back to the list.
-	press2(a.overviewTab, a.overviewTab.w-26, 1)
+	press(a, "W", ctrl)
+	a.layoutGuest(700)
 	if a.inspection() != nil || a.history == nil || a.overviewTab.w != 0 || len(a.Tabs) != 0 {
 		t.Fatal("closing should go back")
 	}
@@ -419,5 +420,132 @@ func TestDoubleClickCommitKeepsOverview(t *testing.T) {
 	check(open+2, rows[1].id)
 	if !a.showingKept() || a.graphBar().w == 0 != !a.graphPanelOpen() {
 		t.Fatal("not kept from the list")
+	}
+}
+
+func TestCommitStaysAcrossTabs(t *testing.T) {
+	root, run := gitFixture(t)
+	for _, s := range []string{"one", "two", "three"} {
+		must(t, os.WriteFile(filepath.Join(root, "a.go"), []byte(s), 0644))
+		must(t, os.WriteFile(filepath.Join(root, "b.go"), []byte(s), 0644))
+		run("add", ".")
+		run("commit", "-qm", s)
+	}
+	a := historyApp(t, root)
+	a.palette = &themes[0]
+	a.open("a.go")
+	a.keepPreview()
+	file := a.current()
+	a.toggleHistory()
+	waitHistory(t, a)
+	open := func(subject string) {
+		t.Helper()
+		if a.inspection() != nil {
+			a.leaveInspection()
+		}
+		if a.history == nil {
+			a.toggleHistory()
+			waitHistory(t, a)
+		}
+		a.chooseHistory(historyIndex(t, a, subject), -1, false)
+		waitHistory(t, a)
+	}
+	tabs := func(want ...string) {
+		t.Helper()
+		var got []string
+		for _, t := range a.Tabs {
+			got = append(got, t.title())
+		}
+		if strings.Join(got, "|") != strings.Join(want, "|") {
+			t.Fatal("wrong tabs", got, want)
+		}
+	}
+	open("two")
+	id := a.inspection().id[:7]
+	whole, one := "Changes ("+id+")", a.overview()
+
+	// The overview waits while the file is on screen.
+	a.switchTab(0)
+	if a.current() != file || a.inspection() != nil || a.doc() == nil {
+		t.Fatal("the file is not on screen")
+	}
+	tabs("a.go", whole)
+	a.switchTab(1)
+	if a.overview() != one || !a.showingKept() || a.inspection() == nil || a.inspection().ref.ID[:7] != id {
+		t.Fatal("the overview is not on screen")
+	}
+
+	// So does a file open from the commit.
+	press(a, "F8", 0)
+	waitHistory(t, a)
+	p := a.revision
+	a.switchTab(0)
+	tabs("a.go", whole, "a.go ("+id+")")
+	a.switchTab(2)
+	if a.revision != p || a.comparedFile() != "a.go" {
+		t.Fatal("the comparison is not on screen")
+	}
+	// Another file takes its place.
+	press(a, "F8", 0)
+	waitHistory(t, a)
+	tabs("a.go", whole)
+	if a.guestFile() != "b.go" {
+		t.Fatal("expected the next file")
+	}
+	a.switchTab(1)
+	tabs("a.go", whole, "b.go ("+id+")")
+	a.switchTab(2)
+	press(a, "W", ctrl)
+	tabs("a.go", whole)
+	if a.overview() != one {
+		t.Fatal("closing the file should return to the overview")
+	}
+
+	// An ordinary preview doesn't take the place of a commit's.
+	a.openMode("b.go", true)
+	tabs("a.go", whole, "b.go")
+	a.removeTab(2, false)
+	if a.overview() != one {
+		t.Fatal("expected the tab used before")
+	}
+
+	// Closing the overview goes back, along with its file.
+	press(a, "F8", 0)
+	waitHistory(t, a)
+	a.switchTab(1)
+	tabs("a.go", whole, "a.go ("+id+")")
+	press(a, "W", ctrl)
+	tabs("a.go")
+	if a.current() != file || a.inspection() != nil || a.doc() == nil {
+		t.Fatal("closing should go back to the file")
+	}
+
+	// Another commit replaces a temporary one, but not a kept one.
+	open("two")
+	a.switchTab(0)
+	open("three")
+	tabs("a.go")
+	a.switchTab(0)
+	if len(a.Tabs) != 2 || a.Tabs[1].title() == whole {
+		t.Fatal("expected the second commit")
+	}
+	next := a.Tabs[1].title()
+	a.switchTab(1)
+	a.keepPreview()
+	a.switchTab(0)
+	open("two")
+	a.switchTab(0)
+	tabs("a.go", next, whole)
+
+	// Switching before the commit has loaded loads it later.
+	open("one")
+	a.leaveInspection()
+	a.chooseHistory(historyIndex(t, a, "two"), -1, false)
+	a.switchTab(0)
+	tabs("a.go", next, whole)
+	a.switchTab(2)
+	waitHistory(t, a)
+	if a.overview() == nil || a.inspection().id[:7] != id {
+		t.Fatal("the commit did not load")
 	}
 }

@@ -77,7 +77,11 @@ func (a *app) keptTab(v *commitInspector, path string) int {
 // becomes a tab as soon as it arrives.
 func (a *app) keepDiff() {
 	v := a.inspection()
-	if v == nil || a.showingKept() {
+	if a.showingKept() {
+		a.keepPreview()
+		return
+	}
+	if v == nil {
 		return
 	}
 	if v.selected < 0 {
@@ -95,7 +99,7 @@ func (a *app) keepDiff() {
 	d := &keptDiff{revisionPreview: a.revision, path: strings.Clone(path), label: label, commit: commit, details: v.commitDetails, ref: v.ref}
 	i := a.keptTab(v, path)
 	if i >= 0 {
-		a.Tabs[i].diff = d
+		a.Tabs[i].diff, a.Tabs[i].Preview = d, false
 	} else {
 		i = len(a.Tabs)
 		a.Tabs = append(a.Tabs, &tab{Name: d.path + " (" + label + ")", Untitled: true, diff: d})

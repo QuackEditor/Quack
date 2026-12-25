@@ -227,6 +227,10 @@ func TestCloseInspectedFile(t *testing.T) {
 		t.Fatal("expected the other comparison from the commit")
 	}
 	press(a, "W", ctrl)
+	if a.overview() == nil || a.inspection() == nil {
+		t.Fatal("expected the overview, which is still open")
+	}
+	press(a, "W", ctrl)
 	selected(file)
 }
 

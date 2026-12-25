@@ -152,7 +152,7 @@ func (a *app) showPush(p pushReview) {
 	if !p.delete {
 		actions = append(actions, revisionAction{fmt.Sprintf("Changed files · %d", len(p.files.paths)), func() {
 			a.syncHistory(s)
-			a.beginInspection("", 0, p.ref)
+			a.replaceInspection("", 0, p.ref)
 		}})
 	} else if t.ID != "" {
 		actions = append(actions, compare)

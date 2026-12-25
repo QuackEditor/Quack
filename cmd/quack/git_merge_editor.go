@@ -130,6 +130,9 @@ func hasConflictMarker(text string) bool {
 
 // Restored local work is not staged and may contain such lines on purpose.
 func (c *mergeEditor) unresolved() bool {
+	if c.record.Conflict.gone() >= 0 {
+		return false
+	}
 	return len(mergeBlocks(c.field.text)) > 0 || c.record.Conflict.Stage == "merge" && hasConflictMarker(c.field.text)
 }
 
@@ -160,6 +163,19 @@ func (c *mergeEditor) acceptBlock(b mergeBlock, which int) {
 
 func (a *app) runMergeAction(c *mergeEditor, action mergeAction, region int) {
 	v, _ := a.mergeView(c)
+	if d := c.record.Conflict; d.gone() >= 0 && action <= useBoth {
+		a.paint = true
+		switch action {
+		case mergeAction(d.gone()):
+			if c.save() {
+				d.Result = syncFile{}
+				a.resolveFile(c.snap, c.record, true)
+			}
+		case useCurrent, useIncoming:
+			a.finishMergeEdit(c, 5)
+		}
+		return
+	}
 	switch action {
 	case useCurrent, useIncoming, useBoth:
 		if region >= 0 && region < len(v.regions) {

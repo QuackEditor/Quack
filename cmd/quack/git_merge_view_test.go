@@ -395,25 +395,34 @@ func TestConflictSection(t *testing.T) {
 	u.edit("done\n", 5)
 	// The next file opens by itself.
 	u.wait()
-	if a.picker == nil {
-		t.Fatal("no choice for the deleted file")
+	if c := a.syncUI.editor; c == nil || c.record.Conflict.Name != b {
+		t.Fatal("the next conflict is not open")
 	}
-	press(a, "Escape", 0)
+	a.finishMergeEdit(a.syncUI.editor, 6)
 	refresh()
 	if files = a.syncUI.conflicts.files; len(files) != 2 || !files[0].resolved || files[1].resolved || a.syncUI.conflicts.left() != 1 {
 		t.Fatalf("%+v", files)
 	}
 	a.mouse(row(1))
 	u.wait()
-	if a.picker == nil {
-		t.Fatal("no choice for the deleted file")
+	// Its old text is next to the changed one.
+	if c = a.syncUI.editor; c == nil {
+		t.Fatal("the deleted file is not open", a.notice)
 	}
-	if !slices.ContainsFunc(a.picker.all, func(c command) bool { return strings.HasPrefix(c.name, "Keep current · ") }) {
-		t.Fatalf("%+v", a.picker.all)
+	v, f := a.mergeView(c)
+	if v.gone != 1 || v.panes[0].text != "mine\n" || v.panes[1].text != "base\n" || c.field.text != "mine\n" || !v.changes[1].lines[0] {
+		t.Fatalf("%d %q %q %q", v.gone, v.panes[0].text, v.panes[1].text, c.field.text)
 	}
-	a.typed("Accept deletion")
-	press(a, "Return", 0)
+	i := slices.IndexFunc(a.mergeButtons(c, v, f), func(b mergeButton) bool { return b.label == "Delete file" })
+	if i < 0 {
+		t.Fatal("no button to delete the file")
+	}
+	del := a.mergeButtons(c, v, f)[i]
+	a.mergeEvent(event{kind: evDown, button: 1, clicks: 1, x: del.x + 3, y: del.y + 3})
 	u.wait()
+	if _, err := os.Stat(filepath.Join(root, b)); !os.IsNotExist(err) {
+		t.Fatal("not deleted", err)
+	}
 	refresh()
 	if a.syncUI.conflicts.left() != 0 || a.conflictHeight() == 0 {
 		t.Fatalf("%+v", a.syncUI.conflicts)

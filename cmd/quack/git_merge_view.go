@@ -85,6 +85,7 @@ type mergeView struct {
 	rows    []mergeRow
 	rowAt   [2][]int
 	changes [2]mergeChanges
+	gone    int // the side that deleted the file and shows its old text, or -1
 
 	regions    []mergeRegion
 	tints      []mergeTint
@@ -101,6 +102,13 @@ func newMergeView(d *conflictDraft, name string) *mergeView {
 	v := &mergeView{name: name, kind: syntaxFor(name)}
 	v.code = v.kind != plainCode && v.kind != markdown
 	left, right := d.Left.Data, d.Right.Data
+	v.gone = d.gone()
+	switch v.gone {
+	case 0:
+		left = d.Base.Data
+	case 1:
+		right = d.Base.Data
+	}
 	v.panes[0].set(string(left), name)
 	v.panes[1].set(string(right), name)
 	v.rows, v.rowAt = alignMerge(left, right)
@@ -108,6 +116,11 @@ func newMergeView(d *conflictDraft, name string) *mergeView {
 		v.changes = [2]mergeChanges{findMergeChanges(d.Base.Data, left), findMergeChanges(d.Base.Data, right)}
 	} else {
 		v.changes = [2]mergeChanges{findMergeChanges(right, left), findMergeChanges(left, right)}
+	}
+	if v.gone >= 0 {
+		for i := 0; i < v.panes[v.gone].lines(); i++ {
+			v.changes[v.gone].lines[i] = true
+		}
 	}
 	return v
 }
@@ -670,9 +683,16 @@ func (c *mergeEditor) sideNames() (names [2]string, uses [2]string) {
 		return [2]string{"Updated file", "Local " + d.Stage}, [2]string{"Use updated", "Use local"}
 	}
 	if c.snap.Operation == "Rebase" {
-		return [2]string{"Updated branch", "Commit being replayed"}, [2]string{"Use branch", "Use commit"}
+		names = [2]string{"Updated branch", "Commit being replayed"}
+		if i := d.gone(); i >= 0 {
+			names[i] += " · deleted"
+		}
+		return names, [2]string{"Use branch", "Use commit"}
 	}
 	names = [2]string{"Current", "Incoming"}
+	if i := d.gone(); i >= 0 {
+		names[i], names[1-i] = "Deleted", "Changed"
+	}
 	for i, name := range []string{c.snap.Branch, c.incoming} {
 		if name != "" {
 			names[i] += " · " + name
@@ -707,6 +727,10 @@ func (a *app) mergeButtons(c *mergeEditor, v *mergeView, f mergeFrame) []mergeBu
 		saveTip, resolveTip = "Keep this result for later", "Restore the file with this result"
 	}
 	both := "Use both"
+	if v.gone >= 0 {
+		save, resolve, both = "Save", "Keep file", "Delete file"
+		resolveTip = "Keep the result and mark the file resolved"
+	}
 	room := f.bar.w - 150
 	fit := func(labels ...*string) {
 		used := 2*24 + 30
@@ -735,6 +759,10 @@ func (a *app) mergeButtons(c *mergeEditor, v *mergeView, f mergeFrame) []mergeBu
 	}
 	add(mergeButton{icon: iconCheck, label: resolve, tip: resolveTip, key: "Ctrl+Enter", kind: kind, action: resolveMerge, region: -1})
 	add(mergeButton{icon: iconSave, label: save, tip: saveTip, key: "Ctrl+S", action: saveMerge, region: -1})
+	if v.gone >= 0 {
+		add(mergeButton{icon: iconTrash, label: both, tip: "Accept the deletion and mark the file resolved", key: []string{"Alt+1", "Alt+2"}[v.gone],
+			kind: dangerAction, action: mergeAction(v.gone), region: -1})
+	}
 	if left == 0 {
 		return list
 	}
@@ -863,6 +891,9 @@ func (a *app) drawMergeEditor(c *mergeEditor) {
 		a.fill(head.x, head.y+head.h-1, head.w, 1, a.border)
 		mid := head.y + head.h/2
 		tint := a.mergeInk(mergeCurrent + mergeTint(side))
+		if side == v.gone {
+			tint = a.red
+		}
 		a.icon(iconDot, head.x+revisionInset+4, mid, tint)
 		room := head.w - revisionInset - 26
 		if active >= 0 {
@@ -902,6 +933,8 @@ func (a *app) drawMergeEditor(c *mergeEditor) {
 		label = strconv.Itoa(active+1) + " of " + plural(len(v.regions), "conflict")
 	case v.unresolved:
 		label, tint = "Leftover conflict markers", a.red
+	case v.gone >= 0:
+		label, tint = "Keep or delete this file", a.gitChanged
 	case c.record.Conflict.Stage == "merge":
 		label, tint = "No conflicts left", a.gitNew
 	}
@@ -948,6 +981,9 @@ func (a *app) drawMergeVersion(c *mergeEditor, v *mergeView, f mergeFrame, side,
 	defer func() { a.shiftY = scrollShift{} }()
 	a.clip = pane
 	tint := a.mergeInk(mergeCurrent + mergeTint(side))
+	if side == v.gone {
+		tint = a.red
+	}
 	origin, changes := s.origin(), v.changes[side]
 	text := mergeLineDrawer{app: a, c: c, v: v, side: side, pane: pane, x0: pane.x + f.gutter[side], last: -2}
 	first, _ := v.lineAt(false, s.index(s.top()-1))

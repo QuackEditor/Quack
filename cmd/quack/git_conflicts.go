@@ -94,6 +94,21 @@ func mergedVersion(ctx context.Context, root string, base, left, right syncFile)
 	}
 	return syncFile{mode, out}, e != nil, nil
 }
+
+// The side that deleted a file the other one changed, or -1. The merge view
+// shows what was deleted in its place.
+func (d *conflictDraft) gone() int {
+	if d.Stage != "merge" || d.Rename != nil || !d.Base.text() {
+		return -1
+	}
+	switch {
+	case d.Left.Mode == "" && d.Right.text():
+		return 0
+	case d.Right.Mode == "" && d.Left.text():
+		return 1
+	}
+	return -1
+}
 func readConflict(ctx context.Context, s syncSnapshot, name string, stages conflictStages) (*conflictDraft, error) {
 	d := &conflictDraft{Name: name, Stage: "merge", Signature: stages.signature()}
 	var e error
@@ -261,7 +276,15 @@ func (a *app) resumeConflict(s syncSnapshot, r *syncRecord) {
 		a.resolveFile(s, r, true)
 		return
 	}
-	if d.Left.text() && d.Right.text() {
+	gone := d.gone()
+	if gone >= 0 && d.Result.Mode == "" {
+		// The deletion was chosen before but didn't go through.
+		d.Result = d.Left
+		if gone == 0 {
+			d.Result = d.Right
+		}
+	}
+	if gone >= 0 || d.Left.text() && d.Right.text() {
 		c := &mergeEditor{snap: s, record: r, incoming: incomingName(s)}
 		c.field.set(string(d.Result.Data))
 		c.field.multiline = true

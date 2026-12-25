@@ -608,7 +608,7 @@ Open a local Git project and click the branch name for the **branch panel**. Cli
 | **Fetch** | Update the locally known branches of one remote or all remotes. Leave your files in place. |
 | **Pull** | Fetch the selected upstream and integrate its commits into the current branch. |
 | **Push** | Review commits and the destination, then confirm publication. |
-| **More** | Manage local branches, remotes, tracking, publishing and remote deletion. |
+| **More** | Merge, rebase, amend, undo and stash. Manage branches, remotes, tracking, publishing and remote deletion. |
 
 The counts use locally known commits. A dash means Quack cannot calculate a count yet. **Git auto-fetch** starts off. Enable it in Settings and set **Fetch interval** in minutes. The default is five minutes. Automatic fetches run while the project has focus. If a background fetch fails, check the connection and use a manual Fetch to retry.
 
@@ -744,7 +744,7 @@ A partly staged file appears in both sections. For example, if the last commit h
 | **Unstaged** | Staged version, `120` | Editable draft, `140` | **Stage This Change** includes the full replacement. **Restore This Change** puts `120` back in the draft. Undo returns it to `140`. |
 | **Staged** | Last commit, `100` | Staged version, `120` | **Unstage This Change** returns the staged value to `100`. Both panes are read-only and the draft stays at `140`. |
 
-- Click **+** beside a file in the sidebar to stage it or **−** to unstage it. You can also right-click and choose **Stage File** or **Unstage File**. Use these actions for binary files or files beyond the text preview limits.
+- Click **+** beside a file in the sidebar to stage it or **−** to unstage it. You can also right-click and choose **Stage File**, **Unstage File** or [**Discard Changes**](#discard-changes-to-a-file). Use these actions for binary files or files beyond the text preview limits.
 - If a file differs from its staged version only in its line endings or the final newline, there is no change to click and the heading says **Line endings differ**. Stage the whole file to include it.
 - Select changed lines and right-click **Stage Selection** or **Unstage Selection**. **Ctrl+click** combines separate red and green lines across the panes. For a replacement, include both the old lines to remove and the new lines to add. Selecting only a green line keeps the old text.
 - If the file has unsaved edits, Quack asks before saving the whole file. Only the chosen changes enter the staging area. Restoring a block edits the draft without saving or staging it.

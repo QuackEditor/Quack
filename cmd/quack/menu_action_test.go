@@ -63,6 +63,36 @@ func TestMenuCheckboxKeepsSelection(t *testing.T) {
 	}
 }
 
+// Including a file with unsaved edits adds rows above its box.
+func TestStashMenuKeepsSelection(t *testing.T) {
+	a := historyApp(t, t.TempDir())
+	draft := &tab{Name: "b"}
+	p := pullPlan{s: syncSnapshot{Root: a.root}, goal: gitGoal{Kind: "pull"}, untracked: []string{"a", "b"}, selected: map[string]bool{}, drafts: map[string]*tab{"b": draft}}
+	a.stashMenu(p)
+	for _, want := range []string{"[x] b", "[ ] b"} {
+		a.picker.selected = slices.IndexFunc(menuNames(a), func(s string) bool { return strings.HasSuffix(s, "] b") })
+		press(a, "Return", 0)
+		if got := menuNames(a); got[a.picker.selected] != want {
+			t.Fatal(got, a.picker.selected)
+		}
+	}
+}
+
+func TestMenuFindsExactRef(t *testing.T) {
+	a := historyApp(t, t.TempDir())
+	refs := []string{"refs/heads/v1.0-fixes", "refs/remotes/origin/domain", "refs/remotes/origin/main", "refs/tags/v1.0"}
+	note := func(i int) string { return "Detached HEAD" }
+	for query, want := range map[string]int{"v1.0": 3, "main": 2, "origin/main": 2, "mai": 2, "v1.0-": 0} {
+		picked := -1
+		a.syncMenu(choice(iconBranch, "Menu", nil), a.refMenu(syncSnapshot{}, refs, note, func(i int) { picked = i })...)
+		a.typed(query)
+		press(a, "Return", 0)
+		if picked != want {
+			t.Fatal(query, picked)
+		}
+	}
+}
+
 func TestFitAction(t *testing.T) {
 	a := historyApp(t, t.TempDir())
 	prepareStatusPainter(a)
@@ -86,6 +116,12 @@ func TestFitAction(t *testing.T) {
 	fits(v, 200)
 	if len(v.refs) != 1 || v.label[v.refs[0].start:v.refs[0].end] != id[:7] || !strings.HasSuffix(v.label, "…") {
 		t.Fatal(v.label, v.refs)
+	}
+	// The end of a path tells it apart.
+	v = a.fitAction(font, choice(iconFile, strings.Repeat("directory/", 20)+"a.go", nil), 200)
+	fits(v, 200)
+	if !strings.HasSuffix(v.label, "a.go") {
+		t.Fatal(v.label)
 	}
 	// The short branch stays whole beside a long one.
 	v = a.fitAction(font, a.refAction(s, iconMerge, "Merge %s into %s", nil, "refs/heads/"+strings.Repeat("long-", 20), "refs/heads/main"), 220)

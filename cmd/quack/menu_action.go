@@ -81,6 +81,17 @@ func (v menuAction) text() string {
 	return v.label + " · " + v.note
 }
 
+// The start of a text that counts most when typing: a branch in a list of
+// remote ones is mostly looked up without the name of its remote.
+func (v menuAction) name() string {
+	if v.icon == iconRemote && len(v.refs) == 1 && v.refs[0].end == len(v.label) {
+		if _, branch, ok := strings.Cut(v.label, "/"); ok {
+			return branch
+		}
+	}
+	return v.label
+}
+
 // The room that the backgrounds of branches and tags add to a label.
 func (v menuAction) badges() (width int) {
 	for _, ref := range v.refs {
@@ -216,6 +227,10 @@ func (a *app) fitAction(font *face, v menuAction, width int) menuAction {
 	if a.actionWidth(font, v) <= width {
 		return v
 	}
+	if len(v.refs) == 0 { // mostly a path, which ends in what tells it apart
+		v.label = a.fitName(font, v.label, width)
+		return v
+	}
 	type part struct {
 		text string
 		ref  *menuRef
@@ -335,7 +350,11 @@ func (a *app) syncMenu(title menuAction, items ...menuAction) {
 		}
 		items[i].run()
 		if next := a.picker; next != nil && next != p && items[i].checkbox() {
-			next.selected = max(next.selected, slices.IndexFunc(next.matches, func(c command) bool { return c.id == pickerChoice && c.key == strconv.Itoa(i) }))
+			// The box can add or remove rows above it.
+			next.selected = max(next.selected, slices.IndexFunc(next.matches, func(c command) bool {
+				v := next.action(c)
+				return c.id == pickerChoice && v != nil && v.checkbox() && v.label == items[i].label
+			}))
 		}
 	}
 	a.showPicker(p)

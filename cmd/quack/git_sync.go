@@ -147,6 +147,8 @@ type syncState struct {
 	editor     *mergeEditor
 	mergeShare float64 // of the height, for the versions above the result
 	conflicts  conflictSection
+	keep       string // the conflict to give a permanent tab when it opens
+	resolved   *tab   // the next conflict takes its place
 	then       func() // waits for a silent refresh
 	buttons    []box  // where the last frame drew them
 	recovery   bool
@@ -400,7 +402,7 @@ func (a *app) pollSync(now time.Time) {
 
 	// A refresh would make requestCheckout refuse a branch picked meanwhile.
 	confirming := a.dialog == "switch" || a.dialog == "keepBranch"
-	if !due && (!a.syncVisible() && !a.followsConflicts() || a.picker != nil || !u.next.IsZero() && (!a.focused || now.Before(u.next))) || confirming || a.gitJob != nil || a.saving != nil {
+	if !due && (!a.syncVisible() && !a.followsConflicts() && !a.hasMergeTabs() || a.picker != nil || !u.next.IsZero() && (!a.focused || now.Before(u.next))) || confirming || a.gitJob != nil || a.saving != nil {
 		return
 	}
 	root, old, unmerged := a.root, u.snap, a.git.conflicts
@@ -408,8 +410,9 @@ func (a *app) pollSync(now time.Time) {
 	a.syncTask("", func(ctx context.Context) (func(), error) {
 		next, err := syncRead(ctx, root, old)
 		var conflicts []conflictFile
+		var listed error
 		if err == nil && (unmerged || next.Operation != "") {
-			conflicts, _ = readConflictFiles(ctx, next)
+			conflicts, listed = readConflictFiles(ctx, next)
 		}
 		hasRecovery := false
 		fetched := map[string]time.Time{}
@@ -441,8 +444,11 @@ func (a *app) pollSync(now time.Time) {
 				}
 			}
 			u.snap = next
-			if err == nil && u.conflicts.update(next, conflicts) {
-				a.paint = true
+			if err == nil && listed == nil {
+				if u.conflicts.update(next, conflicts) {
+					a.paint = true
+				}
+				a.pruneMergeTabs()
 			}
 			u.recovery = hasRecovery
 			u.fetched = fetched

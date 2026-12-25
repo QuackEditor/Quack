@@ -491,6 +491,9 @@ func (a *app) removeTab(i int, discard bool) {
 		a.focus = "dialog"
 		return
 	}
+	if i == a.Active && a.mergeTabOpen() && !a.leaveMerge() {
+		return
+	}
 	if t := a.Tabs[i]; t.Untitled {
 		a.forgetUntitled(t)
 	} else {
@@ -1094,6 +1097,7 @@ func (a *app) tick() {
 	a.pollGit(now)
 	a.pollSync(now)
 	a.pollMerge(now)
+	a.restoreMerge()
 	a.pollWorld()
 	a.pollHistory()
 	if a.clearingCaches != nil {

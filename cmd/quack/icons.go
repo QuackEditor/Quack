@@ -66,6 +66,7 @@ const (
 	iconDownload
 	iconMerge
 	iconUseBoth
+	iconUndo
 	iconCount
 )
 
@@ -224,6 +225,10 @@ func (p *painter) iconMask(id symbol) *image.Alpha {
 	case iconBack:
 		stroke(-6, 0, 6, 0)
 		stroke(-1, -5, -6, 0, -1, 5)
+	case iconUndo:
+		// An arrow turning back on itself.
+		stroke(-2, -6, -5, -3, -2, 0)
+		stroke(-5, -3, 2, -3, 4, -2, 5, 0, 5, 2, 4, 4, 2, 5, -2, 5)
 	case iconArrowUp:
 		stroke(0, 5, 0, -5)
 		stroke(-4, -1, 0, -5, 4, -1)

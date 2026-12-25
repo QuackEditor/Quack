@@ -199,6 +199,9 @@ func (a *app) runMergeAction(c *mergeEditor, action mergeAction, region int) {
 			i++
 		}
 		a.showConflict(c, (i+n)%n)
+	case undoMerge:
+		c.field.history(false)
+		a.mergeEdited(c)
 	case saveMerge:
 		a.finishMergeEdit(c, 4)
 	case resolveMerge:
@@ -209,6 +212,12 @@ func (a *app) runMergeAction(c *mergeEditor, action mergeAction, region int) {
 
 func (a *app) finishMergeEdit(c *mergeEditor, action int) {
 	if !c.save() {
+		return
+	}
+	if action == 6 && a.mergeTabOpen() {
+		if a.current().Preview {
+			a.removeTab(a.Active, false)
+		}
 		return
 	}
 	if action == 6 || action == 4 && c.record.Conflict.Stage != "merge" {
@@ -244,6 +253,9 @@ func (a *app) openMerge(c *mergeEditor) {
 	}
 	c.goal = -1
 	a.drag = ""
+	if c.tabbed() {
+		a.selectMergeTab(c.record.Conflict.Name)
+	}
 	a.syncUI.editor = c
 	a.bindEditor()
 	a.focus, a.paint = "code", true
@@ -256,6 +268,9 @@ func (a *app) closeMerge() {
 	a.stopScroll()
 	if strings.HasPrefix(a.drag, "merge") {
 		a.drag = ""
+	}
+	if t := a.current(); t.merges() {
+		t.diff.asked = false
 	}
 	a.syncUI.editor = nil
 	a.syncUI.next = time.Time{}

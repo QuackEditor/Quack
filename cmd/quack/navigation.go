@@ -58,7 +58,7 @@ func (nav *navigation) rename(old, next string) {
 }
 
 func (t *tab) location() location {
-	if t == nil {
+	if t == nil || t.merges() {
 		return location{}
 	}
 	if d := t.doc; d != nil {
@@ -85,6 +85,10 @@ func (a *app) switchTab(i int) {
 	if i >= 0 && i < len(a.Tabs) {
 		if i == a.Active && a.showingKept() && a.inspection() != nil {
 			a.focus = "code" // the commit beside it stays open
+			return
+		}
+		if i == a.Active && a.mergeTabOpen() {
+			a.focus = "code"
 			return
 		}
 		defer a.remember(a.location())

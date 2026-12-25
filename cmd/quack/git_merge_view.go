@@ -656,6 +656,7 @@ const (
 	nextConflict
 	saveMerge
 	resolveMerge
+	undoMerge
 )
 
 type mergeButton struct {
@@ -733,7 +734,15 @@ func (a *app) mergeButtons(c *mergeEditor, v *mergeView, f mergeFrame) []mergeBu
 	}
 	room := f.bar.w - 150
 	fit := func(labels ...*string) {
-		used := 2*24 + 30
+		used := 30
+		if left > 0 {
+			used += 2 * 24
+		} else if v.gone < 0 {
+			used -= a.mergeButtonWidth(both) + 4 // not shown
+		}
+		if len(c.field.undo) > 0 {
+			used += a.mergeButtonWidth("Undo") + 4
+		}
 		for _, l := range []string{save, resolve, both} {
 			used += a.mergeButtonWidth(l) + 4
 		}
@@ -759,6 +768,13 @@ func (a *app) mergeButtons(c *mergeEditor, v *mergeView, f mergeFrame) []mergeBu
 	}
 	add(mergeButton{icon: iconCheck, label: resolve, tip: resolveTip, key: "Ctrl+Enter", kind: kind, action: resolveMerge, region: -1})
 	add(mergeButton{icon: iconSave, label: save, tip: saveTip, key: "Ctrl+S", action: saveMerge, region: -1})
+	if len(c.field.undo) > 0 {
+		undo := "Undo"
+		if save == "" {
+			undo = ""
+		}
+		add(mergeButton{icon: iconUndo, label: undo, tip: "Undo the last choice or edit", key: "Ctrl+Z", action: undoMerge, region: -1})
+	}
 	if v.gone >= 0 {
 		add(mergeButton{icon: iconTrash, label: both, tip: "Accept the deletion and mark the file resolved", key: []string{"Alt+1", "Alt+2"}[v.gone],
 			kind: dangerAction, action: mergeAction(v.gone), region: -1})
@@ -851,7 +867,7 @@ func (a *app) drawMergeButton(b mergeButton) {
 			tint = a.mergeInk(mergeCurrent)
 		case useIncoming:
 			tint = a.mergeInk(mergeIncoming)
-		case useBoth, saveMerge:
+		case useBoth, saveMerge, undoMerge:
 			tint = a.dim
 		}
 	}

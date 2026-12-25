@@ -81,7 +81,7 @@ func (a *app) closeRevision() {
 // Switching tabs or refreshing history must never redirect focus.
 func (a *app) exitHistory() {
 	if a.syncUI.editor != nil {
-		a.leaveMerge()
+		a.closePreview()
 		return
 	}
 	if a.inspection() != nil {

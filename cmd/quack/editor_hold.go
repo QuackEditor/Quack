@@ -86,7 +86,7 @@ func (a *app) contentPending() bool {
 		return false
 	}
 	if t.doc == nil {
-		return t.download != nil
+		return t.download != nil || t.merges() && (a.syncUI.busy != nil || a.syncUI.then != nil)
 	}
 	return a.comparisonPending(t.doc)
 }

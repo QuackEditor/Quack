@@ -338,6 +338,7 @@ func (a *app) resolveFile(s syncSnapshot, r *syncRecord, stage bool) {
 	label := "Saving " + d.Name
 	if stage {
 		a.closeMerge()
+		a.holdMergeTabs()
 		label = "Resolving " + d.Name
 	}
 	a.syncChange(s, label, true, func(ctx context.Context) error {
@@ -351,6 +352,9 @@ func (a *app) resolveFile(s syncSnapshot, r *syncRecord, stage bool) {
 	}, func(err error) {
 		if err != nil {
 			a.message(err.Error())
+			if i := a.findMergeTab(d.Name); i >= 0 {
+				a.Tabs[i].diff.asked = false // show it again
+			}
 			return
 		}
 		if stage {
@@ -359,11 +363,7 @@ func (a *app) resolveFile(s syncSnapshot, r *syncRecord, stage bool) {
 			if d.Rename != nil {
 				name = d.Rename.Left // stands for all its paths in the list
 			}
-			// Leave the editor alone if something else was opened meanwhile.
-			next := a.syncUI.conflicts.resolve(name)
-			if next != "" && a.syncUI.editor == nil && a.picker == nil && a.dialog == "" {
-				a.openConflictFile(next)
-			}
+			a.nextConflictFile(name)
 		} else {
 			a.notify(iconCheck, "Saved "+d.Name+" · not marked resolved yet")
 		}

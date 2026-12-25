@@ -1060,7 +1060,7 @@ func (a *app) dropStashed(drop func(*tab) bool) {
 	active, at := a.current(), a.Active
 	var tabs []*tab
 	for _, t := range a.Tabs {
-		if t.diff == nil || !t.Preview || t.Pinned || !drop(t) {
+		if t.diff == nil || t.diff.merge || !t.Preview || t.Pinned || !drop(t) {
 			tabs = append(tabs, t)
 			continue
 		}

@@ -124,6 +124,9 @@ func (a *app) setDiffView(view diffView) {
 // it a tab of its own while it fills the editor.
 func (a *app) guestFile() string {
 	if c := a.syncUI.editor; c != nil {
+		if a.mergeTabOpen() {
+			return ""
+		}
 		return c.wrapName()
 	}
 	if a.showingKept() {
@@ -258,6 +261,9 @@ func (a *app) drawClosingGuest() {
 
 // The file whose comparison fills the editor, in either kind of tab.
 func (a *app) comparedFile() string {
+	if a.mergeTabOpen() {
+		return a.syncUI.editor.wrapName()
+	}
 	if a.syncUI.editor == nil && a.showingKept() {
 		return a.current().path()
 	}

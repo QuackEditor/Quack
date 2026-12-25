@@ -260,7 +260,16 @@ func (a *app) pressConflicts(e event) bool {
 		a.whenSynced(func() { a.endOperation(true) })
 	default:
 		if i := a.conflictAt(e.x, e.y); i >= 0 {
-			a.openConflictRow(a.syncUI.conflicts.files[i])
+			f := a.syncUI.conflicts.files[i]
+			if e.clicks == 2 && !f.resolved {
+				a.keepMerge(f.name)
+				break
+			}
+			a.syncUI.keep = ""
+			a.openConflictRow(f)
+			if e.clicks == 2 {
+				a.keepPreview()
+			}
 		}
 	}
 	return true
@@ -281,9 +290,13 @@ func (a *app) openConflictFile(name string) {
 		a.focus = "code"
 		return
 	}
+	a.loadConflict(name, func() bool { return true })
+}
+
+func (a *app) loadConflict(name string, wanted func() bool) {
 	a.whenSynced(func() {
 		s := a.syncUI.snap
-		if s.Root == "" {
+		if s.Root == "" || !wanted() {
 			return
 		}
 		a.syncTask("Reading versions", func(ctx context.Context) (func(), error) {
@@ -298,11 +311,18 @@ func (a *app) openConflictFile(name string) {
 			if !ok {
 				return func() {
 					a.syncUI.next = time.Time{}
+					if i := a.findMergeTab(name); i >= 0 {
+						a.removeTab(i, true)
+					}
 					a.message(name + " is already resolved")
 				}, nil
 			}
 			d, err := readConflict(ctx, s, name, stages)
-			return func() { a.openConflict(s, d) }, err
+			return func() {
+				if wanted() {
+					a.openConflict(s, d)
+				}
+			}, err
 		})
 	})
 }
@@ -441,45 +461,51 @@ func (a *app) panelButton(b box, icon symbol, kind actionKind, menu bool, labels
 	}
 }
 
+// What a row says at its right edge. Without a label it has an icon.
+func (a *app) conflictLabel(f conflictFile) (string, ink) {
+	switch {
+	case f.resolved:
+		return "", a.gitNew
+	case f.note == "deleted":
+		return "D", a.red // as in the file tree
+	case f.note != "":
+		return f.note, a.gitChanged
+	}
+	if c := a.syncUI.editor; c != nil && c.view != nil && c.record.Conflict.Name == f.name {
+		f.blocks = len(c.view.regions)
+	}
+	if f.blocks > 0 {
+		return strconv.Itoa(f.blocks), a.red
+	}
+	return "", a.gitNew
+}
+
 func (a *app) drawConflictRow(f conflictFile, y, h int, over bool) {
 	mid := y + h/2
 	c := a.syncUI.editor
 	if c != nil && c.record.Conflict.Name == f.name {
 		a.fill(0, y, a.Width, h, a.active)
 		a.fill(0, y, 2, h, a.blue)
-		if v := c.view; v != nil {
-			f.blocks = len(v.regions)
-		}
 	} else if over {
 		a.fill(0, y, a.Width, h, a.hover)
 	}
 	right := a.Width - 12
 	name, ink := filepath.Base(f.name), a.fg
+	label, tint := a.conflictLabel(f)
 	switch {
 	case f.resolved:
-		a.icon(iconCheck, right-6, mid, a.gitNew)
-		right -= 20
+		right -= 12
+		a.icon(iconCheck, right+6, mid, tint)
 		ink = a.dim
-	case f.note != "":
-		note, tint := f.note, a.gitChanged
-		if note == "deleted" {
-			note, tint = "D", a.red // as in the file tree
-		}
-		right -= a.width(&a.small, note)
-		a.note(right, mid+4, note, tint)
-		right -= 8
-	case f.blocks > 0:
-		n := strconv.Itoa(f.blocks)
-		w := a.width(&a.small, n) + 12
-		right -= w
-		a.rounded(box{right, mid - 8, w, 16}, 8, a.red.opacity(46))
-		a.note(right+6, mid+4, n, a.red)
-		right -= 8
-	default:
+	case label == "":
 		// No markers are left, but Git still waits for the file.
-		a.icon(iconDot, right-6, mid, a.gitNew)
-		right -= 20
+		right -= 12
+		a.icon(iconDot, right+6, mid, tint)
+	default:
+		right -= a.width(&a.small, label)
+		a.note(right, mid+4, label, tint)
 	}
+	right -= 8
 	a.fileIcon(12, mid, f.name)
 	x := 36
 	name = a.fitName(&a.files, name, right-x)

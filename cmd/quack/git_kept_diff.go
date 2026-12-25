@@ -16,11 +16,13 @@ type keptDiff struct {
 	details     commitDetails // to open the commit beside it again
 	ref         commitRef
 	row         position        // where to start once it loads
+	merge       bool            // instead of a comparison, a conflict by its path in the repository
+	asked       bool            // the conflict is loading, or failed to
 	page        *commitOverview // instead of a file, every change of the commit
 }
 
 // Whether the tab holds a commit's overview, not one of its files.
-func (d *keptDiff) whole() bool { return d != nil && d.path == "" }
+func (d *keptDiff) whole() bool { return d != nil && !d.merge && d.path == "" }
 
 func (t *tab) path() string {
 	if t.diff != nil {
@@ -32,6 +34,9 @@ func (t *tab) path() string {
 func (t *tab) title() string {
 	if t.diff.whole() {
 		return overviewTitle(t.diff.label)
+	}
+	if t.merges() {
+		return filepath.Base(t.diff.path)
 	}
 	if t.diff != nil {
 		return filepath.Base(t.diff.path) + " (" + t.diff.label + ")"
@@ -47,6 +52,9 @@ func (a *app) showingKept() bool {
 	t := a.current()
 	if t == nil || t.diff == nil {
 		return false
+	}
+	if t.diff.merge {
+		return a.revision == nil && a.inspection() == nil && a.review == nil && (a.syncUI.editor == nil || a.syncUI.editor.tabbed())
 	}
 	if t.diff.revisionPreview == nil {
 		v := a.inspection()
@@ -137,6 +145,13 @@ func (v *commitInspector) shows(d *keptDiff) bool {
 // Once the tab has loaded, it holds everything that needs.
 func (a *app) openKept(t *tab) {
 	d := t.diff
+	if d.merge {
+		d.asked, a.focus = false, "code"
+		a.bindEditor()
+		a.restoreMerge()
+		a.paint = true
+		return
+	}
 	if d.whole() {
 		a.openKeptOverview(t)
 		return
@@ -217,7 +232,7 @@ func (a *app) showKept(t *tab) {
 // Close the comparison on screen, along with the tab that keeps it, and
 // return to the tab used before. Closing the overview leaves the commit.
 func (a *app) closePreview() {
-	if a.syncUI.editor != nil {
+	if a.syncUI.editor != nil && !a.mergeTabOpen() {
 		a.leaveMerge()
 	} else if a.showingKept() {
 		a.removeTab(a.Active, false)

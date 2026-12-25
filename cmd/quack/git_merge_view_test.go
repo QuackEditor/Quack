@@ -173,11 +173,18 @@ func TestMergeScrollFollows(t *testing.T) {
 func TestMergeKeys(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	a := scrollApp()
+	// Closing the tab stores the session, which needs a file on disk.
+	a.state = filepath.Join(t.TempDir(), "session.json")
+	path := filepath.Join(t.TempDir(), "file")
+	must(t, os.WriteFile(path, nil, 0644))
+	info, err := os.Stat(path)
+	must(t, err)
+	a.Tabs[0].doc.disk = info
 	text := "\tone\n<<<<<<< a\nL\n=======\nR\n>>>>>>> b\nmid\n<<<<<<< a\nL\n=======\nR\n>>>>>>> b\n"
 	c := mergeFixture("\tone\nL\nmid\nL\n", "\tone\nR\nmid\nR\n", text)
 	c.record.Root = t.TempDir()
 	a.openMerge(c)
-	if a.doc() != nil || a.guestFile() != "a.go" || a.fileTabSelected() {
+	if a.doc() != nil || a.guestFile() != "" || a.comparedFile() != "a.go" || !a.fileTabSelected() || !a.current().merges() {
 		t.Fatal("the tab underneath still owns the editor")
 	}
 	key := func(name string, mod modifiers) bool {
@@ -305,6 +312,160 @@ func TestMergeColorsDiffer(t *testing.T) {
 			t.Errorf("%s: %06x and %06x look alike", p.name, p.gitNew, p.incoming)
 		}
 	}
+}
+
+func TestMergeUndo(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	a := scrollApp()
+	a.w, a.h = 1400, 700
+	text := "<<<<<<< a\nL\n=======\nR\n>>>>>>> b\n"
+	c := mergeFixture("L\n", "R\n", text)
+	c.record.Root = t.TempDir()
+	a.openMerge(c)
+	undo := func() (mergeButton, bool) {
+		v, f := a.mergeView(c)
+		for _, b := range a.mergeButtons(c, v, f) {
+			if b.action == undoMerge {
+				return b, true
+			}
+		}
+		return mergeButton{}, false
+	}
+	if _, ok := undo(); ok {
+		t.Fatal("nothing to undo yet")
+	}
+	a.runMergeAction(c, useIncoming, -1)
+	b, ok := undo()
+	if c.field.text != "R\n" || !ok {
+		t.Fatal("no Undo button", c.field.text)
+	}
+	a.mergeEvent(event{kind: evDown, button: 1, clicks: 1, x: b.x + 3, y: b.y + 3})
+	if v, _ := a.mergeView(c); c.field.text != text || len(v.regions) != 1 {
+		t.Fatalf("%q", c.field.text)
+	}
+}
+
+func TestMergeTabs(t *testing.T) {
+	ctx := context.Background()
+	root, run := syncFixture(t)
+	names := []string{"a", "b", "c"}
+	write := func(text string) {
+		for _, name := range names {
+			must(t, os.WriteFile(filepath.Join(root, name), []byte(text+"\n"), 0644))
+		}
+		must(t, os.WriteFile(filepath.Join(root, "plain.txt"), []byte("plain\n"), 0644))
+		run("add", "-A")
+		run("commit", "-qm", text)
+	}
+	write("base")
+	run("switch", "-qc", "topic")
+	write("theirs")
+	run("switch", "-q", "test/main")
+	write("ours")
+	if _, e := gitRun(ctx, root, "", "merge", "topic"); e == nil {
+		t.Fatal("no conflict")
+	}
+	u := conflictUI{t, historyApp(t, root)}
+	a := u.a
+	a.h, a.focused = 700, true
+	a.git.gitStatus = readGitStatus(ctx, root, gitStatus{})
+	settle := func() {
+		t.Helper()
+		for i := 0; i < 3; i++ {
+			a.pollSync(time.Now())
+			u.wait()
+			a.restoreMerge()
+			u.wait()
+		}
+	}
+	settle()
+	tabs := func(want ...string) {
+		t.Helper()
+		var got []string
+		for _, t := range a.Tabs {
+			name := t.title()
+			if t.merges() {
+				name += "!"
+			}
+			if !t.Preview {
+				name += "+"
+			}
+			got = append(got, name)
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("%q, want %q", got, want)
+		}
+	}
+	shown := func(name string) {
+		t.Helper()
+		c := a.syncUI.editor
+		if name == "" {
+			if c != nil {
+				t.Fatal("still open")
+			}
+		} else if c == nil || c.record.Conflict.Name != name || !a.mergeTabOpen() || a.current().diff.path != name {
+			t.Fatal("not showing", name, a.notice)
+		}
+	}
+	click := func(i, clicks int) {
+		s := a.conflictPane().scrollList
+		a.mouse(event{kind: evDown, button: 1, clicks: clicks, x: 60, y: s.origin() + i*s.stride + 4})
+	}
+	click(0, 1)
+	settle()
+	shown("a")
+	tabs("a!")
+	click(1, 1) // takes the place of the temporary tab
+	settle()
+	shown("b")
+	tabs("b!")
+	click(2, 1)
+	click(2, 2) // while it is still loading
+	settle()
+	shown("c")
+	tabs("c!+")
+	click(0, 1)
+	settle()
+	shown("a")
+	// Another file leaves it open, and it comes back with the draft.
+	a.syncUI.editor.field.set("draft\n")
+	a.openMode("plain.txt", true)
+	settle()
+	shown("")
+	tabs("c!+", "a!", "plain.txt")
+	a.switchTab(1)
+	settle()
+	shown("a")
+	if a.syncUI.editor.field.text != "draft\n" {
+		t.Fatalf("%q", a.syncUI.editor.field.text)
+	}
+	c := a.syncUI.editor
+	if a.switchTab(1); a.syncUI.editor != c {
+		t.Fatal("clicking the selected tab loaded it again")
+	}
+	a.keepPreview() // double click on the tab
+	a.finishMergeEdit(c, 6)
+	shown("a") // Escape only closes a temporary one
+	tabs("c!+", "a!+", "plain.txt")
+	a.removeTab(1, false)
+	settle()
+	tabs("c!+", "plain.txt")
+	shown("")
+	// Resolving a file continues in the same place.
+	a.switchTab(0)
+	settle()
+	shown("c")
+	a.syncUI.editor.field.set("c\n")
+	a.finishMergeEdit(a.syncUI.editor, 5)
+	settle()
+	shown("a")
+	tabs("a!", "plain.txt")
+	// The operation ends somewhere else.
+	a.openMode("plain.txt", true)
+	run("merge", "--abort")
+	a.syncUI.next = time.Time{}
+	settle()
+	tabs("plain.txt")
 }
 
 func TestMergeButtonsFit(t *testing.T) {

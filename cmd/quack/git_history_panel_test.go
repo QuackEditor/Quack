@@ -541,3 +541,26 @@ func TestGraphPanelEdgeHover(t *testing.T) {
 		}
 	}
 }
+
+func TestSplitCorner(t *testing.T) {
+	a, _ := graphPanelApp(t)
+	clickBranch(a)
+	waitGraph(t, a)
+	x, y := a.Width, a.graphBar().y
+	if !a.onSplitCorner(x, y) || a.onSplitCorner(x, y-40) || a.onSplitCorner(x-20, y) {
+		t.Fatal("wrong corner")
+	}
+	a.mouse(event{kind: evDown, button: 1, x: x, y: y + 1})
+	a.mouse(event{kind: evMouse, x: x + 30, y: y - 19})
+	if a.Width != x+30 || a.graphBar().y != y-20 {
+		t.Fatal("expected both edges to move", a.Width-x, a.graphBar().y-y)
+	}
+	a.mouse(event{kind: evUp, button: 1, x: x + 30, y: y - 19})
+	if a.drag != "" {
+		t.Fatal("still dragging")
+	}
+	a.mouse(event{kind: evDown, button: 1, clicks: 2, x: x + 30, y: y - 20})
+	if a.GraphShare != defaultGraphShare || a.SidebarShare != defaultSidebarShare {
+		t.Fatal("double-click did not reset both")
+	}
+}

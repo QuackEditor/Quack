@@ -204,10 +204,11 @@ func (a *app) sidebar() {
 // Highlight a resize handle above everything in the window except popups.
 // Draw this after the parts that a loading file keeps from the last frame.
 func (a *app) drawHandles() {
-	if b := a.graphBar(); b.h > 0 && (a.drag == "graphSplit" || a.sidebarHover() && a.graphHandle().has(a.mx, a.my)) {
+	corner := a.drag == "corner" || a.drag == "" && a.onSplitCorner(a.mx, a.my) && !a.popupOpen() && !a.confirming()
+	if b := a.graphBar(); b.h > 0 && (corner || a.drag == "graphSplit" || a.sidebarHover() && a.graphHandle().has(a.mx, a.my)) {
 		a.fill(b.x, b.y, b.w, 2, a.blue)
 	}
-	if a.drag == "split" || a.drag == "" && a.onSplit(a.mx) && !a.popupOpen() && !a.confirming() {
+	if corner || a.drag == "split" || a.drag == "" && a.onSplit(a.mx) && !a.popupOpen() && !a.confirming() {
 		start := a.searchRow().y
 		a.fill(a.Width-2, start, 2, a.contentBottom()-start, a.blue)
 	}

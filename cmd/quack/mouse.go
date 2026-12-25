@@ -504,7 +504,7 @@ func (a *app) mouse(e event) {
 	}
 	if e.kind == evUp {
 		// The edge can stop short of the pointer. Clear its highlight.
-		a.paint = a.paint || a.drag == "split"
+		a.paint = a.paint || a.drag == "split" || a.drag == "corner"
 		a.drag = ""
 		if e.button == 1 && a.pressed != noButton {
 			a.releaseButton(x, y)
@@ -527,6 +527,8 @@ func (a *app) mouse(e event) {
 			}
 		case a.drag == "" && e.resizeCursor != 0:
 			icon = e.resizeCursor
+		case a.drag == "corner" || a.drag == "" && a.onSplitCorner(x, y):
+			icon = cursorMove
 		case a.drag == "split" || a.onSplit(x):
 			icon = cursorWE
 		case a.drag == "graphSplit" || a.drag == "" && a.graphHandle().has(x, y):
@@ -566,6 +568,9 @@ func (a *app) mouse(e event) {
 		switch a.drag {
 		case "split":
 			a.resizeSidebar(x)
+		case "corner":
+			a.resizeSidebar(x)
+			a.resizeGraphPanel(a.contentBottom() - y + a.grab)
 		case "graphSplit":
 			a.resizeGraphPanel(a.contentBottom() - y + a.grab)
 		case "select":
@@ -576,7 +581,7 @@ func (a *app) mouse(e event) {
 			// A single motion event can cross the entire tree or minimap.
 			// Skip repainting only when both endpoints share a region.
 			if region != outsideEditor && region == a.editorRegion(wasX, wasY) {
-				a.paint = a.paint || a.onSplit(x) != a.onSplit(wasX)
+				a.paint = a.paint || a.onSplit(x) != a.onSplit(wasX) || a.onSplitCorner(x, y) != a.onSplitCorner(wasX, wasY)
 				if len(a.blame.hits) > 0 && a.blameAt(x, y) != a.blameAt(wasX, wasY) {
 					a.paint = true
 				}
@@ -622,6 +627,15 @@ func (a *app) mouse(e event) {
 			return
 		}
 		a.dialogAction(dismissPanel)
+	}
+	if e.button == 1 && a.onSplitCorner(x, y) {
+		if doubleClick {
+			a.SidebarShare, a.GraphShare = defaultSidebarShare, defaultGraphShare
+			a.fitSidebar()
+		} else {
+			a.drag, a.grab = "corner", y-a.graphBar().y
+		}
+		return
 	}
 	if a.onSplit(x) {
 		if doubleClick {

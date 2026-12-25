@@ -516,7 +516,7 @@ The overview shows every changed file of a commit or comparison on one page, wit
 
 The panel starts closed. Quack remembers whether it is open for all projects, across branch switches and restarts. You can also run **Git: Toggle Branch Panel** from the command palette.
 
-Drag the panel's top edge to resize it. Double-click the edge to reset it to half of the sidebar. Each project keeps its own height. Click the gear in the panel's header for the [Git controls](#sync-branches-and-remotes).
+Drag the panel's top edge to resize it. Double-click the edge to reset it to half of the sidebar. Where it meets the sidebar's edge, one drag resizes both and a double-click resets both. Each project keeps its own height. Click the gear in the panel's header for the [Git controls](#sync-branches-and-remotes).
 
 A commit you click opens above the panel in place of the file tree, and the graph stays visible. Press **Esc** to get the tree back. **Tab** moves between the tree and the graph, and **Esc** returns to the editor.
 

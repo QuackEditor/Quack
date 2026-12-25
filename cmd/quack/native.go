@@ -441,6 +441,7 @@ const (
 	cursorNS
 	cursorNWSE
 	cursorNESW
+	cursorMove
 	cursorCount
 )
 
@@ -450,7 +451,7 @@ var systemCursorKinds = [cursorCount]C.SDL_SystemCursor{
 	cursorArrow: C.SDL_SYSTEM_CURSOR_DEFAULT, cursorText: C.SDL_SYSTEM_CURSOR_TEXT,
 	cursorHand: C.SDL_SYSTEM_CURSOR_POINTER, cursorWE: C.SDL_SYSTEM_CURSOR_EW_RESIZE,
 	cursorNS: C.SDL_SYSTEM_CURSOR_NS_RESIZE, cursorNWSE: C.SDL_SYSTEM_CURSOR_NWSE_RESIZE,
-	cursorNESW: C.SDL_SYSTEM_CURSOR_NESW_RESIZE,
+	cursorNESW: C.SDL_SYSTEM_CURSOR_NESW_RESIZE, cursorMove: C.SDL_SYSTEM_CURSOR_MOVE,
 }
 
 func (w *window) pointer(n int) {

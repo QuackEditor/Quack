@@ -740,9 +740,6 @@ func (a *app) mergeButtons(c *mergeEditor, v *mergeView, f mergeFrame) []mergeBu
 		} else if v.gone < 0 {
 			used -= a.mergeButtonWidth(both) + 4 // not shown
 		}
-		if len(c.field.undo) > 0 {
-			used += a.mergeButtonWidth("Undo") + 4
-		}
 		for _, l := range []string{save, resolve, both} {
 			used += a.mergeButtonWidth(l) + 4
 		}
@@ -768,24 +765,30 @@ func (a *app) mergeButtons(c *mergeEditor, v *mergeView, f mergeFrame) []mergeBu
 	}
 	add(mergeButton{icon: iconCheck, label: resolve, tip: resolveTip, key: "Ctrl+Enter", kind: kind, action: resolveMerge, region: -1})
 	add(mergeButton{icon: iconSave, label: save, tip: saveTip, key: "Ctrl+S", action: saveMerge, region: -1})
-	if len(c.field.undo) > 0 {
-		undo := "Undo"
-		if save == "" {
-			undo = ""
-		}
-		add(mergeButton{icon: iconUndo, label: undo, tip: "Undo the last choice or edit", key: "Ctrl+Z", action: undoMerge, region: -1})
-	}
 	if v.gone >= 0 {
 		add(mergeButton{icon: iconTrash, label: both, tip: "Accept the deletion and mark the file resolved", key: []string{"Alt+1", "Alt+2"}[v.gone],
 			kind: dangerAction, action: mergeAction(v.gone), region: -1})
 	}
+	// Undo comes and goes. Left of the others, it doesn't move them.
+	addUndo := func() {
+		if len(c.field.undo) == 0 {
+			return
+		}
+		label := "Undo"
+		if right-a.mergeButtonWidth(label) < f.bar.x+150 {
+			label = ""
+		}
+		add(mergeButton{icon: iconUndo, label: label, tip: "Undo the last choice or edit", key: "Ctrl+Z", action: undoMerge, region: -1})
+	}
 	if left == 0 {
+		addUndo()
 		return list
 	}
 	add(mergeButton{icon: iconUseBoth, label: both, tip: "Use both versions for this conflict", key: "Alt+3", action: useBoth, region: -1})
 	right -= 6
 	add(mergeButton{icon: iconDown, tip: "Next conflict", key: "F7", action: nextConflict, region: -1})
 	add(mergeButton{icon: iconUp, tip: "Previous conflict", key: "Shift+F7", action: prevConflict, region: -1})
+	addUndo()
 
 	// Each conflict in the result has its own choices beside its first line.
 	s := a.mergeList(c, v, f, true)

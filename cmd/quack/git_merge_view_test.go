@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -342,6 +343,30 @@ func TestMergeUndo(t *testing.T) {
 	a.mergeEvent(event{kind: evDown, button: 1, clicks: 1, x: b.x + 3, y: b.y + 3})
 	if v, _ := a.mergeView(c); c.field.text != text || len(v.regions) != 1 {
 		t.Fatalf("%q", c.field.text)
+	}
+}
+
+func TestMergeUndoMovesNothing(t *testing.T) {
+	for _, width := range []int{420, 600, 800, 1400} {
+		a := scrollApp()
+		a.w, a.h = width, 600
+		c := mergeFixture("L\n", "R\n", "<<<<<<< a\nL\n=======\nR\n>>>>>>> b\nend\n")
+		boxes := func() map[mergeAction]box {
+			v, f := a.mergeView(c)
+			m := map[mergeAction]box{}
+			for _, b := range a.mergeButtons(c, v, f) {
+				if !b.small && b.action != undoMerge {
+					m[b.action] = b.box
+				}
+			}
+			return m
+		}
+		before := boxes()
+		c.field.at, c.field.anchor = c.field.len(), c.field.len()
+		c.field.insert("x")
+		if after := boxes(); !maps.Equal(before, after) {
+			t.Fatalf("%d wide: %v became %v", width, before, after)
+		}
 	}
 }
 

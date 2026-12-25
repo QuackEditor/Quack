@@ -145,23 +145,20 @@ func (a *app) stashOptions(s syncSnapshot, tracked bool, untracked int) {
 	all := !tracked && drafts == 0 // nothing else to stash
 	var show func()
 	show = func() {
-		menu := []revisionAction{{"Cancel", nil}}
+		menu := []menuAction{cancelChoice()}
 		if untracked > 0 {
-			check := "[ ] "
-			if all {
-				check = "[x] "
-			}
-			menu = append(menu, revisionAction{check + "Include " + plural(untracked, "untracked file"), func() { all = !all; show() }})
+			menu = append(menu, checkChoice(all, "Include "+plural(untracked, "untracked file"), func() { all = !all; show() }))
 		}
 		verb := "Stash"
 		if drafts > 0 {
 			verb = "Save " + plural(drafts, "file") + " and stash"
 		}
-		menu = append(menu, revisionAction{verb, func() { a.saveAndStash(s, "", all) }},
-			revisionAction{verb + " with a message", func() {
-				a.syncInput("Stash message", "", func(text string) { a.saveAndStash(s, text, all) })
-			}})
-		a.syncMenu("Stash local changes", menu...)
+		title := a.refAction(s, iconStash, "Stash local changes on %s", nil, s.current())
+		menu = append(menu, choice(iconStash, verb, func() { a.saveAndStash(s, "", all) }),
+			choice(iconPencil, verb+" with a message", func() {
+				a.syncInput(title, "Stash message", "", func(text string) { a.saveAndStash(s, text, all) })
+			}).more())
+		a.syncMenu(title, menu...)
 	}
 	show()
 }
@@ -226,13 +223,31 @@ func (a *app) pickStash(s syncSnapshot) {
 				a.message("No stashes")
 				return
 			}
-			names := make([]string, len(list))
+			add := a.refChoices(s)
+			menu := make([]menuAction, len(list))
 			for i, e := range list {
-				names[i] = fmt.Sprintf("%s · %s · %s", e.label, e.branch, historyAge(time.Now().Unix()-e.when))
+				e := e
+				age := historyAge(time.Now().Unix() - e.when)
+				menu[i] = add(iconStash, e.title(), func() { a.stashActions(s, e) }, e.names()...).noted(age).more()
 			}
-			a.choices("Stashes", names, func(i int) { a.stashActions(s, list[i]) })
+			a.syncMenu(choice(iconStash, "Stashes", nil), menu...)
 		}, err
 	})
+}
+
+// The label for refAction. Stashes from other tools can lack the branch.
+func (e stashEntry) title() string {
+	if e.branch == "" {
+		return "%s"
+	}
+	return "%s on %s"
+}
+
+func (e stashEntry) names() []string {
+	if e.branch == "" {
+		return []string{plain(e.label)}
+	}
+	return []string{plain(e.label), "refs/heads/" + e.branch}
 }
 
 func (a *app) stashActions(s syncSnapshot, e stashEntry) {
@@ -242,21 +257,22 @@ func (a *app) stashActions(s syncSnapshot, e stashEntry) {
 			a.inspectCommit(id, 0, "", 0)
 		}
 	}
-	menu := []revisionAction{
-		{"Apply and keep the stash", func() { a.takeStash(s, e, false) }},
-		{"Pop · apply and drop the stash", func() { a.takeStash(s, e, true) }},
-		{"Inspect", show(e.id)},
+	title := a.refAction(s, iconStash, e.title(), nil, e.names()...)
+	menu := []menuAction{
+		choice(iconDownload, "Apply and keep the stash", func() { a.takeStash(s, e, false) }),
+		choice(iconUpload, "Pop · apply and drop the stash", func() { a.takeStash(s, e, true) }),
+		choice(iconSearch, "Inspect", show(e.id)).notedRef(a.refAction(s, iconCommit, "%s", nil, e.id)),
 	}
 	if e.untracked != "" {
-		menu = append(menu, revisionAction{"Inspect Untracked Files", show(e.untracked)})
+		menu = append(menu, choice(iconNewFile, "Inspect Untracked Files", show(e.untracked)))
 	}
-	menu = append(menu, revisionAction{"Create Branch", func() { a.branchStash(s, e) }},
-		revisionAction{"Drop", func() {
-			a.syncConfirm("Drop "+e.label, func() {
+	menu = append(menu, choice(iconBranch, "Create Branch", func() { a.branchStash(s, e) }).more(),
+		choice(iconTrash, "Drop", func() {
+			a.syncConfirm(choice(iconTrash, "Drop "+e.label, nil).risky(), func() {
 				a.syncChange(s, "Drop stash", false, func(ctx context.Context) error { return dropStash(ctx, s, e.id) }, a.stashed("Dropped stash "+e.id[:7]))
 			})
-		}})
-	a.syncMenu(e.label, menu...)
+		}).risky().more())
+	a.syncMenu(title, menu...)
 }
 
 // Files with unsaved edits can't change under them.
@@ -311,7 +327,7 @@ func (a *app) branchStash(s syncSnapshot, e stashEntry) {
 	if !a.readyToStash(s) {
 		return
 	}
-	a.syncInput("Create branch from stash", "", func(name string) {
+	a.syncInput(choice(iconBranch, "Create a branch from "+e.label, nil), "New branch name", "", func(name string) {
 		if len(a.currentDrafts(s)) > 0 {
 			a.message("Save all files first")
 			return

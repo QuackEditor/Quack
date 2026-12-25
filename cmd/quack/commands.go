@@ -68,6 +68,7 @@ const (
 	skipMatch
 	replaceSelection
 	pickerChoice
+	pickerHeading
 	findHex
 	restoreHead
 	restoreIndex

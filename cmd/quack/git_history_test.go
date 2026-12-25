@@ -48,6 +48,7 @@ func historyApp(t *testing.T, root string) *app {
 			}
 		}
 	})
+	a.palette = &themes[0]
 	return a
 }
 
@@ -103,7 +104,7 @@ func TestGitHistoryGraph(t *testing.T) {
 	}
 	a.historyMenu(event{}, idx, historyHit{ref: -1, more: true})
 	a.chooseTreeAction(0)
-	if a.picker == nil || len(a.picker.matches) != 2 || a.gitJob != nil {
+	if a.picker == nil || !slices.Equal(menuNames(a), []string{"", "also", "topic"}) || a.gitJob != nil {
 		t.Fatal("expected picker")
 	}
 	press(a, "Down", 0)

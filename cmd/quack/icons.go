@@ -73,6 +73,13 @@ const (
 	iconCherry
 	iconRebase
 	iconTag
+	iconCommit
+	iconStash
+	iconRemote
+	iconUpload
+	iconChecked
+	iconUnchecked
+	iconKey
 	iconCount
 )
 
@@ -109,7 +116,8 @@ func (p *painter) iconMask(id symbol) *image.Alpha {
 	pen := 1.45 * s
 	center := float64(size / 2)
 	switch id {
-	case iconBranch, iconGitDiff, iconPencil, iconFile, iconWrap, iconMaximize, iconMinimize, iconRestore, iconCollapseAll, iconExternal, iconNewFile, iconNewFolder, iconFolder, iconDuplicate, iconClipboard, iconTrash, iconSave, iconSaveAll, iconDownload, iconMerge, iconUseBoth, iconCheckout, iconCompare, iconRebase:
+	case iconBranch, iconGitDiff, iconPencil, iconFile, iconWrap, iconMaximize, iconMinimize, iconRestore, iconCollapseAll, iconExternal, iconNewFile, iconNewFolder, iconFolder, iconDuplicate, iconClipboard, iconTrash, iconSave, iconSaveAll, iconDownload, iconMerge, iconUseBoth, iconCheckout, iconCompare, iconRebase,
+		iconCommit, iconStash, iconRemote, iconUpload, iconChecked, iconUnchecked:
 		// Align the edges of straight strokes to whole device pixels.
 		pen = math.Max(1, math.Round(1.15*s))
 		center += math.Mod(pen, 2) / 2
@@ -274,6 +282,36 @@ func (p *painter) iconMask(id symbol) *image.Alpha {
 	case iconTag:
 		stroke(-6, -6, 0, -6, 7, 1, 1, 7, -6, 0, -6, -6)
 		cover(func(x, y float64) float64 { return math.Hypot(x-center+3*s, y-center+3*s) - 1.1*s })
+	case iconCommit:
+		// A single commit on its line.
+		stroke(-8, 0, -4, 0)
+		stroke(4, 0, 8, 0)
+		cover(func(x, y float64) float64 { return math.Abs(math.Hypot(x-coord(0), y-coord(0))-3.5*s) - pen/2 })
+	case iconStash:
+		// A box with a lid and a handle.
+		stroke(-7, -6, 7, -6, 7, -2, -7, -2, -7, -6)
+		stroke(-6, -2, -6, 6, 6, 6, 6, -2)
+		stroke(-2, 2, 2, 2)
+	case iconRemote:
+		// Two servers in a rack.
+		for _, y := range []float64{-6, 1} {
+			stroke(-6, y, 6, y, 6, y+5, -6, y+5, -6, y)
+			stroke(-3, y+2.5, -2, y+2.5)
+		}
+	case iconUpload:
+		// An arrow leaving a tray.
+		stroke(0, 2, 0, -6)
+		stroke(-3, -3, 0, -6, 3, -3)
+		stroke(-5, 2, -5, 5, 5, 5, 5, 2)
+	case iconChecked, iconUnchecked:
+		stroke(-6, -6, 6, -6, 6, 6, -6, 6, -6, -6)
+		if id == iconChecked {
+			stroke(-3, 0, -1, 2, 3, -2)
+		}
+	case iconKey:
+		cover(func(x, y float64) float64 { return math.Abs(math.Hypot(x-center+4*s, y-center)-3*s) - pen/2 })
+		stroke(-1, 0, 7, 0, 7, 3)
+		stroke(4, 0, 4, 3)
 	case iconArrowUp:
 		stroke(0, 5, 0, -5)
 		stroke(-4, -1, 0, -5, 4, -1)

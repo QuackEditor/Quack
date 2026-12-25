@@ -9,35 +9,6 @@ import (
 	"strings"
 )
 
-func (a *app) syncMenu(title string, items ...revisionAction) {
-	names := make([]string, len(items))
-	for i, v := range items {
-		names[i] = v.label
-	}
-	a.choices(title, names, func(i int) {
-		if items[i].run != nil {
-			items[i].run()
-		}
-	})
-}
-func (a *app) syncInput(hint, initial string, done func(string)) {
-	p := &commandPalette{focus: a.focus, hint: hint, submit: done}
-	p.field.set(initial)
-	p.field.selectAll()
-	a.showPicker(p)
-}
-func (a *app) syncConfirm(title string, ok func()) {
-	a.syncMenu("Confirm", revisionAction{"Cancel", nil}, revisionAction{title, ok})
-}
-func (a *app) confirmName(action, name string, ok func()) {
-	a.syncInput(action+" · Type "+name, "", func(text string) {
-		if text != name {
-			a.message("Name does not match · canceled")
-			return
-		}
-		ok()
-	})
-}
 func checkBranchName(ctx context.Context, root, name string) error {
 	if strings.HasPrefix(name, "-") || name == "HEAD" {
 		return errors.New("Invalid branch name")
@@ -67,8 +38,8 @@ func (a *app) localActions(s syncSnapshot, id, name string) []menuAction {
 	if id == "" || s.Root == "" {
 		return nil
 	}
-	edit := func(action string, rename bool) {
-		a.syncInput(action, "", func(newName string) {
+	edit := func(title menuAction, action string, rename bool) {
+		a.syncInput(title, "New branch name", "", func(newName string) {
 			a.syncChange(s, action, false, func(ctx context.Context) error {
 				if err := checkBranchName(ctx, s.Root, newName); err != nil {
 					return err
@@ -85,11 +56,15 @@ func (a *app) localActions(s syncSnapshot, id, name string) []menuAction {
 			}, nil)
 		})
 	}
-	actions := []menuAction{{icon: iconBranch, label: "Create Branch Here", run: func() { edit("Create branch", false) }}}
+	actions := []menuAction{{icon: iconBranch, label: "Create Branch Here", run: func() {
+		edit(a.refAction(s, iconBranch, "Create a branch at %s", nil, id), "Create branch", false)
+	}}}
 	if name == "" {
 		return actions
 	}
-	actions = append(actions, a.refAction(s, iconRename, "Rename %s", func() { edit("Rename "+name, true) }, "refs/heads/"+name))
+	actions = append(actions, a.refAction(s, iconRename, "Rename %s", func() {
+		edit(a.refAction(s, iconRename, "Rename %s", nil, "refs/heads/"+name), "Rename "+name, true)
+	}, "refs/heads/"+name))
 	if name != s.Branch {
 		actions = append(actions, a.refAction(s, iconTrash, "Delete local %s", func() {
 			a.syncTask("Checking branch", func(ctx context.Context) (func(), error) {
@@ -105,63 +80,67 @@ func (a *app) localActions(s syncSnapshot, id, name string) []menuAction {
 						}, nil)
 					}
 					if out == "" {
-						a.syncConfirm("Delete local branch "+name, del)
+						a.syncConfirm(a.refAction(s, iconTrash, "Delete local branch %s", nil, "refs/heads/"+name).risky(), del)
 						return
 					}
-					list := strings.Split(out, "\n")
-					ids := make([]string, len(list))
-					for i, entry := range list {
-						id, title, _ := strings.Cut(entry, " ")
-						if len(id) >= 7 {
-							ids[i] = id
-							list[i] = id[:7] + "  " + title
-						}
-					}
-					list = append(list, "Force Delete "+name)
-					a.choices("Unmerged into "+s.Branch, list, func(i int) {
-						if i == len(list)-1 {
-							a.confirmName("Force delete", name, del)
-							return
-						}
-						if ids[i] != "" {
-							a.syncHistory(s)
-							a.inspectCommit(ids[i], 0, "", 0)
-						}
-					})
+					force := a.refAction(s, iconTrash, "Force Delete %s", nil, "refs/heads/"+name).risky().more()
+					title := force
+					force.run = func() { a.confirmName(title, name, del) }
+					list := append([]menuAction{cancelChoice(), force}, a.commitMenu(s, "Only on this branch", strings.Split(out, "\n"))...)
+					a.syncMenu(a.refAction(s, iconWarning, "%s is not merged into %s", nil, "refs/heads/"+name, s.current()), list...)
 				}, e
 			})
-		}, "refs/heads/"+name))
+		}, "refs/heads/"+name).risky())
 	}
 	return actions
 }
 
-func (a *app) chooseRemote(s syncSnapshot, title string, pick func(string)) {
-	a.choices(title, s.Remotes, func(i int) { pick(s.Remotes[i]) })
+func (a *app) chooseRemote(s syncSnapshot, title menuAction, pick func(string)) {
+	list := make([]menuAction, len(s.Remotes))
+	for i, remote := range s.Remotes {
+		remote := remote
+		list[i] = choice(iconRemote, remote, func() { pick(remote) })
+	}
+	a.syncMenu(title, list...)
 }
+
+// The branches known to exist on a remote, as full references.
+func (s syncSnapshot) remoteBranches(remote string) (refs []string) {
+	for ref := range s.Refs {
+		if strings.HasPrefix(ref, "refs/remotes/"+remote+"/") {
+			refs = append(refs, ref)
+		}
+	}
+	slices.Sort(refs)
+	return refs
+}
+
 func (a *app) setSyncTarget(s syncSnapshot, push bool) {
 	if s.Branch == "" {
 		a.message("Checkout a local branch first")
 		return
 	}
-	hint := "Pull from"
+	hint, now := "Pull from", s.Pull
+	title := a.refAction(s, iconArrowDown, "Pull %s from", nil, s.current())
 	if push {
-		hint = "Push to"
+		hint, now = "Push to", s.Push
+		title = a.refAction(s, iconArrowUp, "Push %s to", nil, s.current())
 	}
-	a.chooseRemote(s, hint, func(remote string) {
+	a.chooseRemote(s, title, func(remote string) {
 		prefix := "refs/remotes/" + remote + "/"
-		var branches []string
-		for ref := range s.Refs {
-			if strings.HasPrefix(ref, prefix) {
-				branches = append(branches, strings.TrimPrefix(ref, prefix))
-			}
-		}
-		slices.Sort(branches)
+		branches := s.remoteBranches(remote)
 		if len(branches) == 0 {
 			a.message("Fetch " + remote + " first")
 			return
 		}
-		a.choices(hint+" "+remote, branches, func(i int) {
-			branch := branches[i]
+		note := func(i int) string {
+			if branches[i] == now.ref() {
+				return "Current"
+			}
+			return ""
+		}
+		a.syncMenu(title, a.refMenu(s, branches, note, func(i int) {
+			branch := strings.TrimPrefix(branches[i], prefix)
 			a.syncChange(s, hint+" "+remote+"/"+branch, false, func(ctx context.Context) error {
 				if !push {
 					_, e := gitRun(ctx, s.Root, "", "branch", "--set-upstream-to="+prefix+branch, "--", s.Branch)
@@ -174,7 +153,7 @@ func (a *app) setSyncTarget(s syncSnapshot, push bool) {
 				_, e := gitRun(ctx, s.Root, "", "config", "--local", "--", key+"quackPushBranch", branch)
 				return e
 			}, nil)
-		})
+		})...)
 	})
 }
 func checkRemoteURL(addr string) error {
@@ -218,28 +197,75 @@ func (a *app) manageRemotes(s syncSnapshot) {
 			return nil
 		}, nil)
 	}
-	names := append([]string{"Add Remote"}, s.Remotes...)
-	a.choices("Manage remotes", names, func(i int) {
-		if i == 0 {
-			a.syncInput("Remote name", "", func(name string) { a.syncInput("Remote URL", "", func(addr string) { change("add", name, addr) }) })
-			return
-		}
-		remote := names[i]
-		var deps []string
-		for k, v := range s.Config {
-			if v == remote && (strings.HasSuffix(k, ".remote") || strings.HasSuffix(k, ".pushremote")) {
-				key := strings.TrimPrefix(k, "branch.")
-				deps = append(deps, key[:strings.LastIndexByte(key, '.')])
+	list := []menuAction{choice(iconPlus, "Add Remote", func() {
+		title := choice(iconPlus, "Add Remote", nil)
+		a.syncInput(title, "Remote name", "", func(name string) {
+			a.syncInput(choice(iconPlus, "Add Remote · "+name, nil), "Remote URL", "", func(addr string) { change("add", name, addr) })
+		})
+	}).more()}
+	for _, remote := range s.Remotes {
+		remote := remote
+		list = append(list, choice(iconRemote, remote, func() { a.remoteMenu(s, remote, change) }).more())
+	}
+	a.syncMenu(choice(iconRemote, "Manage remotes", nil), list...)
+}
+
+func (a *app) remoteMenu(s syncSnapshot, remote string, change func(...string)) {
+	var deps []string
+	for k, v := range s.Config {
+		if v == remote && (strings.HasSuffix(k, ".remote") || strings.HasSuffix(k, ".pushremote")) {
+			key := strings.TrimPrefix(k, "branch.")
+			if name := key[:strings.LastIndexByte(key, '.')]; !slices.Contains(deps, name) {
+				deps = append(deps, name)
 			}
 		}
-		a.syncMenu(remote, revisionAction{"Edit URL", func() { a.syncInput("New URL for "+remote, "", func(addr string) { change("set-url", remote, addr) }) }},
-			revisionAction{"Rename Remote", func() { a.syncInput("Rename "+remote, remote, func(name string) { change("rename", remote, name) }) }},
-			revisionAction{"Remove Remote", func() {
-				a.syncConfirm("Remove "+remote+" locally · "+strings.Join(deps, ", "), func() { change("remove", remote) })
-			}})
-	})
+	}
+	slices.Sort(deps)
+	ask := func(icon symbol, label, prompt, initial string, done func(string)) menuAction {
+		return choice(icon, label, func() {
+			a.syncInput(choice(icon, label+" · "+remote, nil), prompt, initial, done)
+		}).more()
+	}
+	a.syncMenu(choice(iconRemote, remote, nil),
+		ask(iconPencil, "Edit URL", "New URL", "", func(addr string) { change("set-url", remote, addr) }),
+		ask(iconRename, "Rename Remote", "New name", remote, func(name string) { change("rename", remote, name) }),
+		choice(iconTrash, "Remove Remote", func() {
+			label, refs := "Remove %s from this computer", []string{plain(remote)}
+			for i, name := range deps {
+				if i == 0 {
+					label += " · used by"
+				}
+				label += " %s"
+				refs = append(refs, "refs/heads/"+name)
+			}
+			a.syncConfirm(a.refAction(s, iconTrash, label, nil, refs...).risky(), func() { change("remove", remote) })
+		}).risky().more())
 }
-func (a *app) branchMenu(s syncSnapshot) []revisionAction {
-	items := []revisionAction{{"Merge Branch", func() { a.pickMerge(s) }}, {"Rebase onto Branch", func() { a.pickRebase(s) }}, {"Interactive Rebase", func() { a.rebaseRecent(s) }}, {"Amend Last Commit", a.startAmend}, {"Undo Last Commit", func() { a.undoCommit(s) }}, {"Stash Changes", func() { a.stashChanges(s) }}, {"Stashes", func() { a.pickStash(s) }}, {"Manage Remotes", func() { a.manageRemotes(s) }}, {"Set Pull Upstream", func() { a.setSyncTarget(s, false) }}, {"Set Push Destination", func() { a.setSyncTarget(s, true) }}}
-	return append(items, withoutIcons(a.localActions(s, s.Head, s.Branch))...)
+
+// Everything the Git controls have no button for, grouped by what it
+// changes.
+func (a *app) branchMenu(s syncSnapshot) []menuAction {
+	list := section("Combine",
+		choice(iconMerge, "Merge Branch", func() { a.pickMerge(s) }).more(),
+		choice(iconRebase, "Rebase onto Branch", func() { a.pickRebase(s) }).more(),
+		choice(iconPencil, "Interactive Rebase", func() { a.rebaseRecent(s) }))
+	last := section("Last commit",
+		choice(iconCommit, "Amend Last Commit", a.startAmend),
+		choice(iconUndo, "Undo Last Commit", func() { a.undoCommit(s) }))
+	if s.Head != "" {
+		last[0] = last[0].notedRef(a.refAction(s, iconCommit, "%s", nil, s.Head))
+	}
+	list = append(list, last...)
+	list = append(list, section("Stash",
+		choice(iconStash, "Stash Changes", func() { a.stashChanges(s) }).more(),
+		choice(iconClock, "Stashes", func() { a.pickStash(s) }).more())...)
+	local := a.localActions(s, s.Head, s.Branch)
+	for i := range local {
+		local[i] = local[i].more()
+	}
+	list = append(list, section("Branch", append(local, a.pushActions(s)...)...)...)
+	return append(list, section("Remotes",
+		a.noteTarget(s, s.Pull, choice(iconArrowDown, "Set Pull Upstream", func() { a.setSyncTarget(s, false) }).more()),
+		a.noteTarget(s, s.Push, choice(iconArrowUp, "Set Push Destination", func() { a.setSyncTarget(s, true) }).more()),
+		choice(iconRemote, "Manage Remotes", func() { a.manageRemotes(s) }).more())...)
 }

@@ -87,11 +87,6 @@ func streamFileHistory(ctx context.Context, root, head, path string, result chan
 	return batch, ctx.Err()
 }
 
-type revisionAction struct {
-	label string
-	run   func()
-}
-
 func (a *app) revisionMenu(e event, i int) {
 	h := a.history
 	c := h.rows[i]

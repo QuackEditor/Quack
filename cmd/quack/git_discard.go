@@ -49,7 +49,7 @@ func (a *app) confirmDiscard(s syncSnapshot, item entry, name string, disk, inde
 		label = "Discard changes and unsaved edits in " + item.name
 	}
 	same := func() bool { return draft == nil || draft.doc != nil && draft.doc.root == edits }
-	a.syncConfirm(label, func() {
+	a.syncConfirm(choice(iconUndo, label, nil).risky(), func() {
 		if !same() || draft == nil && slices.ContainsFunc(a.Tabs, func(t *tab) bool { return !t.Untitled && t.Name == item.name && t.dirty() }) {
 			a.notify(iconWarning, errChangeMoved.Error())
 			return

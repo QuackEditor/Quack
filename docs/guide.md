@@ -632,6 +632,8 @@ Open a local Git project and click the branch name for the **branch panel**. Cli
 | **Push** | Review commits and the destination, then confirm publication. |
 | **More** | Merge, rebase, amend, undo and stash. Manage branches, remotes, tracking, publishing and remote deletion. |
 
+The menus group related actions under headings and show branches, tags and commit IDs in the colors of the graph. The arrow at the right of an action means it asks for more before it does anything, and red marks actions that can lose work. Type to filter a menu. Short menus show the field once you start typing.
+
 The counts use locally known commits. A dash means Quack cannot calculate a count yet. **Git auto-fetch** starts off. Enable it in Settings and set **Fetch interval** in minutes. The default is five minutes. Automatic fetches run while the project has focus. If a background fetch fails, check the connection and use a manual Fetch to retry.
 
 ### Manage branches
@@ -727,7 +729,7 @@ Manual transfers use your Git credential helper and SSH agent. Quack can also as
 
 Pull advances the branch immediately when a fast-forward is safe. Unrelated edits remain in place. When both sides have new commits, choose **Merge** to join the histories or **Rebase** to replay your local commits with new IDs. A clean merge commits automatically. Select **Review before committing merge** to inspect the staged result and edit the merge message first.
 
-**Stash & Pull** sets local work aside when needed. Choose whether to keep affected drafts unsaved or save them first. Save drafts over 64 MiB before stashing. Select the untracked files to include. Quack preselects paths the update would overwrite. An unchecked collision stops the update. Move any blocking ignored files yourself. If a second Quack window has unsaved work in the same working tree, protect that work there before retrying.
+**Stash & Pull** sets local work aside when needed. Affected drafts stay unsaved unless you tick **Save files before stashing**. Save drafts over 64 MiB before stashing. Select the untracked files to include. Quack preselects paths the update would overwrite. An unchecked collision stops the update. Move any blocking ignored files yourself. If a second Quack window has unsaved work in the same working tree, protect that work there before retrying.
 
 ### Resolve and resume
 

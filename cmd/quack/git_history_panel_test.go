@@ -474,7 +474,7 @@ func TestBranchPanelControls(t *testing.T) {
 		t.Fatal("the caret did not open the branch picker")
 	}
 	waitBranchPicker(t, a)
-	if len(a.picker.matches) != 3 {
+	if _, n := a.picker.place(); n != 3 {
 		t.Fatal("missing branches", a.picker.matches)
 	}
 	press(a, "Escape", 0)

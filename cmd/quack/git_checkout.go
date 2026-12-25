@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"slices"
-	"strconv"
 	"strings"
 )
 
@@ -113,14 +112,16 @@ func (a *app) checkoutHistory(i, ref int, hash bool) {
 	}
 	if !hash && len(refs) > 0 {
 		if ref < 0 && len(refs) > 1 {
+			s := syncSnapshot{Branch: h.branch, Refs: map[string]string{}}
 			names := make([]string, len(refs))
 			for j, b := range refs {
-				names[j] = b.name
+				names[j] = b.full()
+				s.Refs[names[j]] = c.id
 			}
-			a.choices("Switch branch", names, func(index int) {
+			a.syncMenu(choice(iconCheckout, "Switch branch", nil), a.refMenu(s, names, nil, func(index int) {
 				r.ref = refs[index]
 				a.requestCheckout(r)
-			})
+			})...)
 			a.picker.compact = true
 			return
 		}
@@ -152,7 +153,8 @@ func (a *app) pickBranch() {
 		return
 	}
 	root, head, branch := a.root, a.git.head, a.git.branch
-	p := &commandPalette{focus: a.focus, hint: branchPicker, loadingSync: true}
+	p := a.newMenu(choice(iconCheckout, branchPicker, nil))
+	p.loadingSync = true
 	started := a.syncTask("Reading branches", func(ctx context.Context) (func(), error) {
 		refs, err := historyRefs(ctx, root)
 		var targets []checkoutRequest
@@ -181,22 +183,25 @@ func (a *app) pickBranch() {
 			if len(targets) == 0 {
 				p.empty = "No branches available"
 			}
+			s := syncSnapshot{Branch: branch, Refs: map[string]string{}}
+			names := make([]string, len(targets))
 			for i, t := range targets {
-				note := "Local"
-				switch {
-				case t.ref.tag:
-					note = "Tag · Detached HEAD"
-				case t.ref.track != "":
-					note = "Track remote"
-				case t.ref.remote:
-					note = "Detached HEAD"
-				case t.ref.name == branch:
-					note = "Current"
-				}
-				p.all = append(p.all, command{name: t.ref.name, key: strconv.Itoa(i), id: pickerChoice})
-				p.choiceNotes = append(p.choiceNotes, note)
+				names[i] = t.ref.full()
+				s.Refs[names[i]] = t.id
 			}
-			p.choose = func(i int) { a.requestCheckout(targets[i]) }
+			note := func(i int) string {
+				switch ref := targets[i].ref; {
+				case ref.track != "":
+					return "Track remote"
+				case !ref.branch():
+					return "Detached HEAD"
+				case ref.name == branch:
+					return "Current"
+				}
+				return ""
+			}
+			p.setMenu(a.refMenu(s, names, note, func(i int) { a.requestCheckout(targets[i]) }))
+			p.choose = func(i int) { p.menu[i].run() }
 			a.filterCommands()
 		}, nil
 	})
@@ -248,12 +253,13 @@ func (a *app) confirmCheckout(id dialogPart) {
 		r.leave = true
 		a.requestCheckout(*r)
 	case closeSave:
-		a.showPicker(&commandPalette{focus: "tree", hint: "New branch name", submit: func(name string) {
+		title := a.refAction(a.syncUI.snap, iconBranch, "Create a branch at %s and switch", nil, r.head)
+		a.syncInput(title, "New branch name", "", func(name string) {
 			r.keep = strings.TrimSpace(name)
 			if r.keep != "" {
 				a.requestCheckout(*r)
 			}
-		}})
+		})
 	}
 }
 

@@ -154,8 +154,8 @@ func (a *app) selectionToFile(move bool) {
 	}
 }
 
-// Publish a fully written file with an exclusive hard link. A late name
-// collision must preserve both the existing destination and the selection.
+// A late name collision must preserve both the existing destination and the
+// selection.
 func (a *app) createSelection(name string, tr *selectionTransfer) error {
 	d, c := a.doc(), tr.sel
 	if d != tr.doc || d.version != tr.version || d.main() != c {
@@ -167,22 +167,7 @@ func (a *app) createSelection(name string, tr *selectionTransfer) error {
 	if a.remote != nil {
 		_, err = a.remote.call(sshRequest{Op: "newContent", Name: filepath.ToSlash(name), Size: data.len()}, nil, data)
 	} else {
-		path := filepath.Join(a.root, name)
-		f, e := os.CreateTemp(filepath.Dir(path), ".quack-*")
-		if e != nil {
-			return e
-		}
-		defer os.Remove(f.Name())
-		err = data.stream(f)
-		if err == nil {
-			err = f.Sync()
-		}
-		if e = f.Close(); err == nil {
-			err = e
-		}
-		if err == nil {
-			err = os.Link(f.Name(), path)
-		}
+		_, err = createFile(filepath.Join(a.root, name), data)
 	}
 	if err != nil {
 		return err

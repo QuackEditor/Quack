@@ -327,7 +327,7 @@ Press `Ctrl+Shift+P` and type part of a file path to switch to any open tab, inc
 | Convert Indentation to Tabs / Spaces | Changes leading indentation on the current or selected lines using the current tab width. |
 | Change File Encoding | Chooses UTF-8 with or without a byte order mark (BOM), then writes it on the next save. Some programs only read files that start with a BOM, such as games that load `.yml` translations. You can also click the encoding in the status bar. Existing files keep the encoding they have. |
 | Filter Lines Containing / Excluding | Enter a query to preview up to 3,000 matching or nonmatching lines. Enter jumps to a line. Esc closes the preview. Neither changes the text. |
-| Copy Selection to New File / Move Selection to New File | Select one range and enter a new name in the same folder. Quack creates the file before changing the source. Undo in the source restores moved text and keeps the new file and its edits intact. Works locally and over SSH on filesystems supporting hard links. |
+| Copy Selection to New File / Move Selection to New File | Select one range and enter a new name in the same folder. Quack creates the file before changing the source. Undo in the source restores moved text and keeps the new file and its edits intact. Works locally, and over SSH on filesystems supporting hard links. |
 | Show Unsaved Tabs | Filters the tab list to drafts and conflicts. Type a path to narrow the results. |
 | Open Git Changed File | Searches the latest local Git status by file path, including individual files in new folders. |
 | Toggle Git Changes in Tree | Shows only changed files and their parent folders. Toggle again to restore the full tree. |

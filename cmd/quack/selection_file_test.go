@@ -44,5 +44,16 @@ func TestMoveSelectionToFile(t *testing.T) {
 		if contents(d.root) != "hello world\n" || contents(a.doc().root) != "hello" {
 			t.Fatal("copy")
 		}
+		// Any other new file shows which permissions the umask leaves.
+		must(t, os.WriteFile(filepath.Join(root, "plain"), nil, 0666))
+		plain, err := os.Stat(filepath.Join(root, "plain"))
+		must(t, err)
+		for _, name := range []string{"new.go", "copy.go"} {
+			info, err := os.Stat(filepath.Join(root, name))
+			must(t, err)
+			if info.Mode() != plain.Mode() {
+				t.Errorf("remote %v: %s has mode %v, want %v", remote, name, info.Mode(), plain.Mode())
+			}
+		}
 	}
 }

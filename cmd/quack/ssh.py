@@ -187,8 +187,8 @@ def save(parent, base, q):
                 except PermissionError:
                     # Only the owner can recreate the file with its metadata.
                     linked = True
-            if q.get("Parents"):
-                # A named draft gets the permissions of any new file.
+            if not old:
+                # Do not keep the private mode of the temporary file.
                 mask = os.umask(0)
                 os.umask(mask)
                 os.fchmod(fd, 0o666 & ~mask)

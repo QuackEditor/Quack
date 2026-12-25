@@ -191,11 +191,48 @@ func TestBranchPickerDefersRefresh(t *testing.T) {
 		t.Fatal("background refresh blocked the checkout", a.notice)
 	}
 	waitGitAction(t, a)
-	a.checkout = &checkoutRequest{} // opening a file closes the question but keeps this
 	if a.pollSync(time.Now()); a.syncUI.busy == nil {
 		t.Fatal("refresh did not resume")
 	}
 	<-a.syncUI.busy
+}
+
+func TestRequestedFileClosesCheckoutQuestion(t *testing.T) {
+	root, _ := syncFixture(t)
+	other := filepath.Join(root, "b")
+	must(t, os.WriteFile(other, []byte("b"), 0644))
+	a := historyApp(t, root)
+	a.open("a")
+	a.typed("draft")
+	for _, dialog := range []string{"switch", "keepBranch"} {
+		a.requestCheckout(checkoutRequest{head: a.git.head, branch: a.git.branch, ref: historyRef{name: "topic"}})
+		if dialog == "keepBranch" {
+			a.finishCheckout(errDetachedWork)
+		}
+		a.openRequestedFile("missing")
+		if a.dialog != dialog || a.checkout == nil {
+			t.Fatal("a file that does not open should leave the question", a.dialog)
+		}
+		a.openRequestedFile("b")
+		if a.dialog != "" || a.activeName() != "b" {
+			t.Fatal("did not open the file", a.dialog, a.activeName())
+		}
+		must(t, os.WriteFile(other, []byte("changed for "+dialog), 0644))
+		must(t, os.WriteFile(filepath.Join(root, "new "+dialog), nil, 0644))
+		a.focused = false
+		a.gainFocus()
+		if got := contents(a.doc().root); got != "changed for "+dialog {
+			t.Fatalf("focus did not reload the file after %s: %q", dialog, got)
+		}
+		if !slices.ContainsFunc(a.entries, func(e entry) bool { return e.name == "new "+dialog }) {
+			t.Fatal("focus did not refresh the tree after", dialog)
+		}
+	}
+	a.checkout, a.gitJob = &checkoutRequest{}, make(chan gitResult)
+	a.openRequestedFile("a")
+	if a.checkout == nil {
+		t.Fatal("opening a file dropped a running checkout")
+	}
 }
 
 func TestBranchPickerEscapeStopsRead(t *testing.T) {

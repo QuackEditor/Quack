@@ -203,6 +203,11 @@ func (l *wrapBreaks) at(t *tree, left, row int) int {
 			off += n
 			b = b[n:]
 		}
+		// The file can change on disk after it was measured. Rows the new
+		// bytes no longer fill are empty, at the end of the block.
+		for len(l.local) < l.stride {
+			l.local = append(l.local, end)
+		}
 	}
 	return left + l.local[row%l.stride]
 }

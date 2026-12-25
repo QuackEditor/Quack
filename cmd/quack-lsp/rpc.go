@@ -131,7 +131,7 @@ func (s *server) receive(r *bufio.Reader) {
 					Diagnostics []serverDiagnostic
 				}
 				if json.Unmarshal(msg.Params, &p) == nil {
-					s.diagnostics.publish(p.URI, p.Version, p.Diagnostics)
+					s.diagnostics.publish(canonicalURI(p.URI), p.Version, p.Diagnostics)
 				}
 			}
 			continue
@@ -168,9 +168,9 @@ func (s *server) receive(r *bufio.Reader) {
 		default:
 			reply["error"] = map[string]any{"code": -32601, "message": "Unsupported client request"}
 		}
-		if s.send(reply) != nil {
-			return
-		}
+		// A write can wait until the server reads again, and the server may
+		// first wait for us to read its output.
+		go s.send(reply)
 	}
 }
 

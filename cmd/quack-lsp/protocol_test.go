@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -225,6 +226,45 @@ func TestServerSession(t *testing.T) {
 	}
 }
 
+// A server may write more than its pipe holds before it reads again.
+func TestServerRequestDuringWrite(t *testing.T) {
+	input, in := io.Pipe()
+	output, out := io.Pipe()
+	s := server{cmd: &exec.Cmd{}, in: in, disconnected: make(chan struct{}), done: make(chan struct{})}
+	go s.receive(bufio.NewReader(output))
+	defer func() {
+		input.Close()
+		out.Close()
+		<-s.done
+	}()
+	go s.notify("textDocument/didOpen", nil)
+	first := make([]byte, 1)
+	if _, err := io.ReadFull(input, first); err != nil { // the notification is now half written
+		t.Fatal(err)
+	}
+	written := make(chan error, 1)
+	go func() {
+		fake := server{in: out}
+		fake.send(map[string]any{"id": "create", "method": "window/workDoneProgress/create"})
+		written <- fake.notify("$/progress", nil)
+	}()
+	select {
+	case err := <-written:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("stopped reading the server while a write to it waits")
+	}
+	r := bufio.NewReader(io.MultiReader(bytes.NewReader(first), input))
+	if m, err := readMessage(r); err != nil || m.Method != "textDocument/didOpen" {
+		t.Fatal(m.Method, err)
+	}
+	if m, err := readMessage(r); err != nil || string(m.ID) != `"create"` || string(m.Result) != "null" {
+		t.Fatal("no answer to the server's request", string(m.ID), err)
+	}
+}
+
 func TestDiagnosticSave(t *testing.T) {
 	root := t.TempDir()
 	var out bytes.Buffer
@@ -297,6 +337,46 @@ func TestWorkspaceEdits(t *testing.T) {
 	} {
 		if _, err := s.workspaceEdits(root, []byte(input)); err == nil {
 			t.Fatal("unsafe workspace edit", input)
+		}
+	}
+}
+
+func TestServerURISpelling(t *testing.T) {
+	root, name := t.TempDir(), filepath.Join("c++ é", "a(1).cpp")
+	uri := fileURI(filepath.Join(root, name))
+	for _, tc := range []struct {
+		uri  string
+		same bool
+	}{
+		{uri, true},
+		{strings.ReplaceAll(uri, "+", "%2B"), true},
+		{strings.NewReplacer("%28", "(", "%29", ")", "%C3%A9", "%c3%a9").Replace(uri), true},
+		{strings.Replace(uri, "file:///C:", "file:///c%3A", 1), true}, // differs on Windows only
+		{strings.Replace(uri, "file://", "file://localhost", 1), true},
+		{strings.Replace(uri, "file://", "file://other", 1), false},
+		{uri + "%zz", false},
+		{"", false},
+	} {
+		var out bytes.Buffer
+		s := server{cmd: &exec.Cmd{}, disconnected: make(chan struct{}), done: make(chan struct{})}
+		s.in = struct {
+			io.Writer
+			io.Closer
+		}{&out, nil}
+		s.drafts = map[string]openDraft{uri: {version: 2}}
+		s.diagnostics.track(uri, 2)
+		s.diagnostics.focus(uri, 1)
+		report := map[string]any{"uri": tc.uri, "version": 2, "diagnostics": []any{map[string]string{"message": "bad type"}}}
+		if err := s.notify("textDocument/publishDiagnostics", report); err != nil {
+			t.Fatal(err)
+		}
+		s.receive(bufio.NewReader(&out))
+		if r := s.diagnostics.report(); (r != nil && len(r.Items) == 1) != tc.same {
+			t.Errorf("%q: diagnostics %+v", tc.uri, r)
+		}
+		edit := fmt.Sprintf(`{"documentChanges":[{"textDocument":{"uri":%q,"version":2},"edits":[{"newText":"b"}]}]}`, tc.uri)
+		if m, err := s.workspaceEdits(root, []byte(edit)); (err == nil && len(m[name]) == 1) != tc.same {
+			t.Errorf("%q: rename %+v %v", tc.uri, m, err)
 		}
 	}
 }

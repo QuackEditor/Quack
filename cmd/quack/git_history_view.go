@@ -13,7 +13,7 @@ import (
 
 func (a *app) historyAt(x, y int) int {
 	h := a.commits()
-	if h == nil || x < 0 || x >= a.Width-splitGrab || a.wantsResults() {
+	if h == nil || x < 0 || x >= a.Width-splitGrab || a.wantsResults() || a.rebaseShown() {
 		return -1
 	}
 	s := a.commitPane().scrollList

@@ -399,7 +399,7 @@ func (a *app) fileSteps(v *commitInspector, s scrollList) box {
 // The heading above the files returns from one of them to the overview.
 func (a *app) overFilesLabel(x, y int) bool {
 	v := a.inspection()
-	if v == nil || v.loading != nil || v.selected < 0 || a.sidebarResults() != nil || x < 0 {
+	if v == nil || v.loading != nil || v.selected < 0 || a.sidebarCovered() || x < 0 {
 		return false
 	}
 	s := a.sidebarList()
@@ -409,7 +409,7 @@ func (a *app) overFilesLabel(x, y int) bool {
 
 func (a *app) overFileSteps(x, y int) bool {
 	v := a.inspection()
-	if v == nil || a.sidebarResults() != nil || x >= a.Width-splitGrab {
+	if v == nil || a.sidebarCovered() || x >= a.Width-splitGrab {
 		return false
 	}
 	s := a.sidebarList()
@@ -559,7 +559,7 @@ func (a *app) inspectorMenu(v *commitInspector, header int) (box, string) {
 // Whether the pointer is over something to press in the heading of a commit.
 func (a *app) overInspectorHeading(x, y int) bool {
 	v := a.inspection()
-	if v == nil || a.sidebarResults() != nil || x < 0 || x >= a.Width-splitGrab {
+	if v == nil || a.sidebarCovered() || x < 0 || x >= a.Width-splitGrab {
 		return false
 	}
 	s, _ := a.sidebarPanes()

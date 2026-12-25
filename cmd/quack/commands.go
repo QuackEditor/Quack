@@ -127,6 +127,7 @@ const (
 	searchCommits
 	mergeOther
 	rebaseOnto
+	rebaseEdit
 	newTab
 	toggleProblems
 	resolveConflicts
@@ -285,7 +286,7 @@ func (c command) event() event {
 }
 
 func (c command) available(d *document) bool {
-	if c.id == newTab || c.id == switchProject || c.id == openNewWindow || c.id == checkoutBranch || c.id == toggleGraph || c.id == searchCommits || c.id == mergeOther || c.id == rebaseOnto {
+	if c.id == newTab || c.id == switchProject || c.id == openNewWindow || c.id == checkoutBranch || c.id == toggleGraph || c.id == searchCommits || c.id == mergeOther || c.id == rebaseOnto || c.id == rebaseEdit {
 		return true
 	}
 	if c.id == toggleWordWrap || c.id == defaultWordWrap {
@@ -423,6 +424,8 @@ func (a *app) runCommand(c command) {
 		a.withSnapshot(a.pickMerge)
 	case rebaseOnto:
 		a.withSnapshot(a.pickRebase)
+	case rebaseEdit:
+		a.withSnapshot(a.rebaseRecent)
 	case searchCommits:
 		a.openHistorySearch()
 	case toggleProblems:

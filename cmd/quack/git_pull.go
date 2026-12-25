@@ -303,6 +303,9 @@ func (a *app) startPull(p pullPlan, r *syncRecord) {
 	})
 }
 func (a *app) afterIntegration(s syncSnapshot, r *syncRecord, err error, done string) {
+	if r.Strategy == "interactive" && (err == nil || errors.Is(err, errNoChanges)) {
+		a.closeRebase()
+	}
 	a.syncUI.next = time.Time{}
 	if errors.Is(err, errNoChanges) {
 		a.withSnapshot(func(s syncSnapshot) {

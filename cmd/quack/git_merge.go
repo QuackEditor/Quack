@@ -126,13 +126,19 @@ func (a *app) rebaseBranch(s syncSnapshot, g gitGoal) {
 		s := p.s
 		switch p.strategy {
 		case "":
-			a.message(s.Branch + " already starts from " + g.Name)
+			if s.Head == g.ID {
+				a.message(s.Branch + " already starts from " + g.Name)
+				return
+			}
+			a.syncMenu(s.Branch+" already starts from "+g.Name, revisionAction{"Cancel", nil},
+				revisionAction{"Edit the commits since " + g.Name, func() { a.rebaseSince(s, g) }})
 		case "ff":
 			// The branch has no commits of its own to replay.
 			a.syncConfirm("Fast-forward "+s.Branch+" to "+g.Name, func() { a.applyPlan(p, "ff") })
 		default:
 			a.syncMenu("Rebase "+s.Branch+" onto "+g.Name, revisionAction{"Cancel", nil},
 				revisionAction{"Rebase " + plural(r.commits, "commit") + r.warning(), func() { a.applyPlan(p, "rebase") }},
+				revisionAction{"Interactive rebase", func() { a.rebaseSince(s, g) }},
 				revisionAction{"Inspect local commits", func() { a.previewCommits(s, g.Name, g.ID, s.Branch, s.Head) }})
 		}
 	})
@@ -237,6 +243,9 @@ func (a *app) integrateActions(s syncSnapshot, c historyCommit, hit historyHit) 
 	}
 	if c.place != offHead {
 		list = append(list, revisionAction{"Revert " + c.id[:7], func() { a.pickCommit(s, "revert", c.id) }})
+	}
+	if s.Branch != "" && c.place == onHead {
+		list = append(list, revisionAction{"Interactive Rebase from Here", func() { a.rebaseFrom(s, c.id) }})
 	}
 	if s.Branch == "" || c.place == onHead {
 		return list

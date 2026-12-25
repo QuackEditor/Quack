@@ -147,8 +147,8 @@ func TestGraphMergeMenu(t *testing.T) {
 	waitGraph(t, a)
 	want := map[string][]string{
 		"change topic on topic": {"Cherry-pick", "Merge topic into test/main", "Rebase test/main onto topic"},
-		"change local on main":  {"Revert"},
-		"root":                  {"Revert"},
+		"change local on main":  {"Revert", "Interactive Rebase from Here"},
+		"root":                  {"Revert", "Interactive Rebase from Here"},
 	}
 	for subject, names := range want {
 		if got := rowMenu(t, a, a.history.rows[historyIndex(t, a, subject)]); !slices.Equal(got, names) {

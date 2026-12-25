@@ -238,7 +238,7 @@ func (a *app) tickCommitHint(now time.Time) {
 	}
 	if a.commits() != h.history || h.index >= len(h.history.rows) ||
 		h.history.rows[h.index].id != h.commitID || !a.focused || a.settings != nil || a.dialog != "" ||
-		a.popupOpen() || a.wantsResults() || a.movingExcept(&h.row) {
+		a.popupOpen() || a.wantsResults() || a.rebaseShown() || a.movingExcept(&h.row) {
 		a.dismissCommitHint()
 		return
 	}

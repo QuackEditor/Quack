@@ -81,6 +81,7 @@ func (a *app) openCommands() {
 		p.all = append(p.all, command{name: "Git: Search History", id: searchCommits})
 		p.all = append(p.all, command{name: "Git: Merge Branch", id: mergeOther})
 		p.all = append(p.all, command{name: "Git: Rebase onto Branch", id: rebaseOnto})
+		p.all = append(p.all, command{name: "Git: Interactive Rebase", id: rebaseEdit})
 	}
 	if a.prefs.EnableLSP {
 		p.all = append(p.all, command{name: "Disable LSP", id: toggleLSP})

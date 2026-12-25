@@ -628,6 +628,27 @@ A rebase replays your commits with new IDs. The menu says how many it replays, h
 
 If local changes are in the way, **Stash & Merge** and **Stash & Rebase** work like [Stash & Pull](#pull-and-protect-local-work). Conflicts work the [same way too](#resolve-and-resume).
 
+### Edit commits with an interactive rebase
+
+Right-click a commit on your branch and choose **Interactive Rebase from Here** to edit it and everything after it. **More → Interactive Rebase** or **Git: Interactive Rebase** in the command palette starts with the commits you haven't pushed yet, or with the last ten. To move them at the same time, choose **Rebase … onto** another branch, then **Interactive rebase**.
+
+The commits take the place of the file tree, oldest first. Nothing changes until you click **Start rebase**. Click a commit to read it in the editor, and drag it to change the order. Click the action at its left to choose another, or press its key:
+
+| Key | Action |
+| --- | --- |
+| **P** | Pick: keep the commit |
+| **R** | Reword: change its message |
+| **E** | Edit: stop after it to change its files |
+| **S** | Squash: join it with the commit above and edit their message |
+| **F** | Fixup: join it with the commit above and drop its message |
+| **D** | Drop: remove the commit |
+
+**Up** and **Down** select a commit, and **Alt+Up** and **Alt+Down** move it. **Tab** switches between the list and the message below it. **Ctrl+Enter** starts the rebase. **Escape** cancels, and asks first if you changed the list.
+
+The line above the buttons says what is missing, or how many commits you already pushed would be rewritten. After rebasing those, use **Force Push with Lease**. The list can't include merges, so start after the last one.
+
+At an **Edit** stop, change and stage files, then click **Continue** to add them to the commit. Conflicts and local changes that are in the way work the same as in [any other rebase](#merge-or-rebase-a-branch).
+
 ### Cherry-pick or revert a commit
 
 Right-click a commit from another branch and choose **Cherry-pick** to apply its changes to the current branch. For a commit already on your branch, choose **Revert** to add a new commit that undoes it. For a merge, pick the parent to compare it with. Parent 1 is usually the branch that was merged into.

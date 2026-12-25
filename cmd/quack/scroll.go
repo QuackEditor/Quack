@@ -262,6 +262,9 @@ func (a *app) sidebarList() scrollList {
 }
 
 func (a *app) sidebarAt(y int) sidebarPane {
+	if a.rebaseShown() {
+		return a.rebasePane()
+	}
 	if b := a.conflictsPanel(); b.h > 0 && y >= b.y && y < b.y+b.h {
 		return a.conflictPane()
 	}
@@ -281,6 +284,8 @@ func (p sidebarPane) scrollMode() string {
 		return "graphScroll"
 	case conflictRows:
 		return "conflictScroll"
+	case rebaseRows:
+		return "rebaseScroll"
 	}
 	if p.first > 1 {
 		return "stagedScroll"
@@ -495,6 +500,10 @@ func (a *app) scrollTarget(mode string) scrollList {
 		return a.graphPane().scrollList
 	case "conflictScroll":
 		return a.conflictPane().scrollList
+	case "rebaseScroll":
+		if a.rebaseShown() {
+			return a.rebasePane().scrollList
+		}
 	case "mergeScroll", "mergeTopScroll":
 		if c := a.merging(); c != nil {
 			v, f := a.mergeView(c)

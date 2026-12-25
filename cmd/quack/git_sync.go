@@ -190,7 +190,7 @@ func (u *syncState) visibleLabel() string {
 }
 
 func (a *app) syncVisible() bool {
-	return a.remote == nil && a.git.branch != "" && (a.gitView != nil || a.history != nil && a.history.file == "" || a.graphPanelOpen()) && a.sidebarResults() == nil
+	return a.remote == nil && a.git.branch != "" && (a.gitView != nil || a.history != nil && a.history.file == "" || a.graphPanelOpen()) && !a.sidebarCovered()
 }
 
 // Group remote actions when there is no remote to sync with. A branch that

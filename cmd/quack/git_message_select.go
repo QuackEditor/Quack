@@ -63,7 +63,7 @@ func (a *app) inspectFieldAt(x, y int) inspectField {
 
 func (a *app) overByline(x, y int) bool {
 	v := a.inspection()
-	if v == nil || v.loading != nil || v.identity == nil && v.when == 0 || a.sidebarResults() != nil || x < 0 || x >= a.Width-splitGrab {
+	if v == nil || v.loading != nil || v.identity == nil && v.when == 0 || a.sidebarCovered() || x < 0 || x >= a.Width-splitGrab {
 		return false
 	}
 	s := a.sidebarList()
@@ -160,7 +160,7 @@ func (a *app) drawFieldButtons(v *commitInspector, s scrollList) {
 
 func (a *app) overMessage(x, y int) bool {
 	v := a.inspection()
-	if v == nil || v.loading != nil || len(v.lines) == 0 || a.sidebarResults() != nil || x < 0 || x >= a.Width-splitGrab {
+	if v == nil || v.loading != nil || len(v.lines) == 0 || a.sidebarCovered() || x < 0 || x >= a.Width-splitGrab {
 		return false
 	}
 	s := a.sidebarList()

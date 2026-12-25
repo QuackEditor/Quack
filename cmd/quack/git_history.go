@@ -544,7 +544,7 @@ func (a *app) pollCommits(h *gitHistory) {
 	if h.loading && !a.readHistory(h) {
 		return
 	}
-	if a.commits() == h && h.file == "" && h.next != nil && a.sidebarResults() == nil {
+	if a.commits() == h && h.file == "" && h.next != nil && !a.sidebarCovered() {
 		s := a.commitPane().scrollList
 		if s.index(s.top()+s.height)+24 >= len(h.rows) {
 			h.loading = true

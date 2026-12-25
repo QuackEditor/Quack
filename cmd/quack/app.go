@@ -92,7 +92,8 @@ type app struct {
 	gitView                    *gitView
 	history                    *gitHistory // owns the sidebar, or the part above the panel
 	graph                      *gitHistory // in the panel below the file tree
-	graphMoved                 bool        // into the panel since the last single click
+	rebase                     *rebaseList
+	graphMoved                 bool // into the panel since the last single click
 	revision                   *revisionPreview
 	checkout                   *checkoutRequest
 	review                     *gitReview

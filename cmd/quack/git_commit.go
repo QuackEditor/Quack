@@ -26,15 +26,21 @@ type commitLayout struct {
 // The message fills the sidebar. Its lines stop short of the button in the
 // bottom right corner of the frame.
 func (a *app) commitLayout() commitLayout {
-	f := &a.commit
-	line := max(18, a.fieldLine())
 	bottom := a.contentBottom() - a.searchFooterHeight()
 	// Leave room for both headers and at least one file in each tree.
 	search := a.searchRow()
 	room := bottom - a.changesHeader() - search.y - search.h - a.searchFilters().h - 2*(gitHeaderHeight+a.sidebarStride()+2*treePad) - 26
 	frame := box{x: 10, w: a.Width - 21}
 	button := box{frame.x + frame.w - 28, bottom - 33, 24, toolHeight}
-	width := button.x - 2 - 16
+	l := a.messageLayout(&a.commit, bottom, room, button.x-2-16)
+	l.button = button
+	return l
+}
+
+// Wrap a message and place it above bottom. It grows with its text for as
+// long as there is room.
+func (a *app) messageLayout(f *commitField, bottom, room, width int) commitLayout {
+	line := max(18, a.fieldLine())
 	if f.lines == nil || f.lastText != f.text || f.width != width || f.font != line {
 		f.lines = f.lines[:0]
 		start, x, word := 0, 0, 0
@@ -74,8 +80,8 @@ func (a *app) commitLayout() commitLayout {
 	f.lastAt, f.lastText, f.width, f.font, f.visible = f.at, f.text, width, line, visible
 	height := visible*line + 26
 	field := box{16, bottom - height + 13, width, visible * line}
-	frame.y, frame.h = field.y-6, field.h+12
-	return commitLayout{height, line, visible, row, frame, field, button}
+	frame := box{10, field.y - 6, a.Width - 21, field.h + 12}
+	return commitLayout{height: height, line: line, visible: visible, row: row, frame: frame, field: field}
 }
 
 // Say how much the commit would hold.
@@ -117,15 +123,11 @@ func (a *app) submitCommit() {
 
 func (a *app) drawCommit() {
 	l, f := a.commitLayout(), &a.commit
-	focused := a.focus == "commit"
 	b := l.frame
 	a.clip = box{0, b.y - 7, a.Width, l.height}
 	a.fill(0, b.y-7, a.Width, 1, a.border)
-	edge := a.border
-	if focused {
-		edge = a.blue
-	}
-	a.outlined(b, 6, edge, a.bg)
+	a.drawMessage(f, l, "Commit message…", a.focus == "commit")
+	a.clip = box{0, b.y - 7, a.Width, l.height}
 	button := l.button
 	icon, tint, ready := iconCheck, a.muted, true
 	if a.canCancelGit() {
@@ -139,6 +141,15 @@ func (a *app) drawCommit() {
 		a.fillBox(button, a.toolHover())
 	}
 	a.icon(icon, button.x+button.w/2, button.y+button.h/2, tint)
+	a.full()
+}
+
+func (a *app) drawMessage(f *commitField, l commitLayout, hint string, focused bool) {
+	edge := a.border
+	if focused {
+		edge = a.blue
+	}
+	a.outlined(l.frame, 6, edge, a.bg)
 	a.clip = l.field
 	for i := 0; i < min(l.visible, len(f.lines)); i++ {
 		row := i + f.top
@@ -154,7 +165,7 @@ func (a *app) drawCommit() {
 		}
 		label, fg := f.text[c.Anchor:c.Head], a.fg
 		if f.text == "" {
-			label, fg = "Commit message…", a.muted
+			label, fg = hint, a.muted
 			if focused {
 				x += 3
 			}
@@ -167,8 +178,7 @@ func (a *app) drawCommit() {
 	a.full()
 }
 
-func (a *app) commitHit(row, x int) int {
-	f := &a.commit
+func (a *app) fieldHit(f *commitField, row, x int) int {
 	c := f.lines[clamp(row, 0, len(f.lines)-1)]
 	x *= 64
 	for i := c.Anchor; i < c.Head; {
@@ -205,12 +215,7 @@ func (a *app) commitMouse(e event) bool {
 			a.drag = ""
 		}
 		if e.kind == evMouse {
-			row := f.top + (e.y-l.field.y)/l.line
-			if e.y < l.field.y {
-				row = f.top - 1
-			}
-			f.at = a.commitHit(row, e.x-l.field.x-1)
-			a.paint = true
+			a.dragMessage(f, l, e)
 		}
 		return true
 	}
@@ -249,41 +254,62 @@ func (a *app) commitMouse(e event) bool {
 			return true
 		}
 		a.focus, a.drag = "commit", "commitText"
-		f.multiline = true
-		f.lastType = time.Time{}
-		row := f.top + clamp((e.y-l.field.y)/l.line, 0, l.visible-1)
-		f.at = a.commitHit(row, e.x-l.field.x-1)
-		if !e.shift {
-			f.anchor = f.at
-		}
-		if e.clicks == 2 && f.text != "" {
-			pos := min(f.at, f.prev(f.len()))
-			f.anchor, f.at = runStart(&f.input, pos, 0), runEnd(&f.input, pos, f.len())
-		}
-		if e.clicks >= 3 {
-			f.selectAll()
-		}
+		a.clickMessage(f, l, e)
 	}
 	return true
+}
+
+func (a *app) dragMessage(f *commitField, l commitLayout, e event) {
+	row := f.top + (e.y-l.field.y)/l.line
+	if e.y < l.field.y {
+		row = f.top - 1
+	}
+	f.at = a.fieldHit(f, row, e.x-l.field.x-1)
+	a.paint = true
+}
+
+func (a *app) clickMessage(f *commitField, l commitLayout, e event) {
+	f.multiline = true
+	f.lastType = time.Time{}
+	row := f.top + clamp((e.y-l.field.y)/l.line, 0, l.visible-1)
+	f.at = a.fieldHit(f, row, e.x-l.field.x-1)
+	if !e.shift {
+		f.anchor = f.at
+	}
+	if e.clicks == 2 && f.text != "" {
+		pos := min(f.at, f.prev(f.len()))
+		f.anchor, f.at = runStart(&f.input, pos, 0), runEnd(&f.input, pos, f.len())
+	}
+	if e.clicks >= 3 {
+		f.selectAll()
+	}
 }
 
 func (a *app) commitKey(e event) bool {
 	if a.focus != "commit" {
 		return false
 	}
-	f := &a.commit
+	switch {
+	case e.key == "Escape", e.key == "Tab":
+		a.focus = "tree"
+	case e.ctrl && (e.key == "Return" || e.key == "Keypad Enter"):
+		a.submitCommit()
+	default:
+		if !a.messageKey(&a.commit, a.commitLayout, e) {
+			return false
+		}
+	}
+	a.paint = true
+	return true
+}
+
+func (a *app) messageKey(f *commitField, layout func() commitLayout, e event) bool {
 	f.multiline = true
 	switch e.key {
-	case "Escape", "Tab":
-		a.focus = "tree"
 	case "Return", "Keypad Enter":
-		if e.ctrl {
-			a.submitCommit()
-		} else {
-			f.insert("\n")
-		}
+		f.insert("\n")
 	case "Up", "Down", "Home", "End":
-		l := a.commitLayout()
+		l := layout()
 		c := f.lines[l.row]
 		switch e.key {
 		case "Home":
@@ -301,7 +327,7 @@ func (a *app) commitKey(e event) bool {
 			if e.key == "Up" {
 				delta = -1
 			}
-			f.at = a.commitHit(l.row+delta, a.width(&a.files, f.text[c.Anchor:f.at]))
+			f.at = a.fieldHit(f, l.row+delta, a.width(&a.files, f.text[c.Anchor:f.at]))
 		}
 		if !e.shift {
 			f.anchor = f.at

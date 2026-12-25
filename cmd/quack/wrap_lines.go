@@ -149,6 +149,11 @@ func (l *wrapBreaks) advance(t *tree, left int) {
 	end := min(l.length, stop+lookahead)
 	b := t.read(left+l.through, left+end)
 	for l.through < stop {
+		if len(b) == 0 {
+			// The start of the line moved down on disk, past what is left.
+			l.through = l.length
+			break
+		}
 		if l.rows%l.stride == 0 {
 			l.marks = append(l.marks, l.through)
 		}

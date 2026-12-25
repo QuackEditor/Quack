@@ -45,13 +45,19 @@ func (a *app) selectMergeTab(name string) {
 		if done < i {
 			i--
 		}
+		// The conflict may have been resolved in the last tab.
+		if a.Active == done {
+			a.Active = i
+		} else if a.Active > done {
+			a.Active--
+		}
 	}
 	if u.keep == name {
 		a.Tabs[i].Preview = false
 	}
 	u.keep = ""
 	a.Tabs[i].diff.asked = true
-	if a.Active != i || a.current().Used == 0 {
+	if a.Active != i || a.current().Used == 0 || done >= 0 {
 		a.selectKept(i)
 	}
 }

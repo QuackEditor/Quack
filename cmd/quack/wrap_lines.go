@@ -149,6 +149,11 @@ func (l *wrapBreaks) advance(t *tree, left int) {
 	end := min(l.length, stop+lookahead)
 	b := t.read(left+l.through, left+end)
 	for l.through < stop {
+		if len(b) == 0 {
+			// The start of the line moved down on disk, past what is left.
+			l.through = l.length
+			break
+		}
 		if l.rows%l.stride == 0 {
 			l.marks = append(l.marks, l.through)
 		}
@@ -202,6 +207,11 @@ func (l *wrapBreaks) at(t *tree, left, row int) int {
 			n := l.rules.cut(b, l.pad(block*l.stride+len(l.local)-1))
 			off += n
 			b = b[n:]
+		}
+		// The file can change on disk after it was measured. Rows the new
+		// bytes no longer fill are empty, at the end of the block.
+		for len(l.local) < l.stride {
+			l.local = append(l.local, end)
 		}
 	}
 	return left + l.local[row%l.stride]

@@ -139,7 +139,8 @@ func (a *app) wrappedDrawCodePane(list scrollList, d *document, edge, right int)
 		}
 		var b []byte
 		if full != nil {
-			b = full[s.from-s.left : s.to-s.left]
+			// The line can be shorter on disk than when it was measured.
+			b = full[min(len(full), s.from-s.left):min(len(full), s.to-s.left)]
 		} else {
 			b = t.read(s.from, s.to)
 		}

@@ -198,3 +198,74 @@ func TestWrapMergeRecovery(t *testing.T) {
 		t.Fatal("merge draft lost its scroll position or selection")
 	}
 }
+
+// Another program can rewrite an open file in place. The breaks measured
+// before that no longer fit the bytes read back from the disk.
+func TestWrapGiantLineRewrittenInPlace(t *testing.T) {
+	word := func(n int) string { return strings.Repeat("x", n) + " " }
+	before := strings.Repeat(word(30), 5000)
+	for _, tc := range []struct{ name, after string }{
+		{"truncated", ""},
+		{"fewer rows", strings.Repeat("x", len(before))},
+		{"more rows", strings.Repeat(word(26), 6000)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := keyApp(t, regularMode, before)
+			d := wrapFile(a)
+			press(a, "End", ctrl)
+			for a.wrapWork != nil {
+				a.advanceWrap()
+			}
+			must(t, os.WriteFile(filepath.Join(a.root, "a.go"), []byte(tc.after), 0600))
+			w, at := d.wrap, 0
+			l := w.breaks(0, 0)
+			for row := 0; row < l.rows; row++ {
+				*a.editorList().pos = position(row)
+				a.drawCodePane(a.editorList(), d, a.Width, a.codeRight())
+			}
+			for row := 0; row < l.rows; row++ {
+				s := w.segment(row, 0)
+				if s.from != at || s.to < s.from || s.from < s.to && l.locate(d.root, 0, s.from, false) != row {
+					t.Fatalf("row %d is %d to %d, expected it to start at %d", row, s.from, s.to, at)
+				}
+				at = s.to
+			}
+			if d.wrap != w || at != len(before) {
+				t.Fatal("rows end at", at)
+			}
+		})
+	}
+}
+
+func TestWrapDrawLineShortenedOnDisk(t *testing.T) {
+	// Line 32 crosses from the first page of the file into the second.
+	text := strings.Repeat(strings.Repeat("x", 999)+"\n", 600)
+	a := keyApp(t, regularMode, text)
+	must(t, a.doc().installIndex(<-a.doc().src.indexResults()))
+	d := wrapFile(a)
+	show := func(line, sub int) {
+		d.row = position(line)
+		a.editorList()
+		*a.editorList().pos += position(sub)
+		a.drawCodePane(a.editorList(), d, a.Width, a.codeRight())
+	}
+	show(32, 0)
+	must(t, os.WriteFile(filepath.Join(a.root, "a.go"), []byte(text[:32100]+text[32300:]), 0600))
+	show(570, 0) // displaces the second page from the cache
+	for sub := 0; sub < 20; sub++ {
+		show(32, sub)
+	}
+	if s := d.wrap.segment(d.wrap.index.view(32)+19, 0); s.end-s.left != 799 || s.to-s.left <= 799 {
+		t.Fatalf("the breaks still fit the line: %+v", s)
+	}
+}
+
+func wrapFile(a *app) *document {
+	a.prefs.Minimap, a.prefs.LineNumbers = false, false
+	a.scale, a.palette = 1, themeFor("Monokai")
+	a.code.glyphs = map[rune]glyph{'x': {}}
+	a.w = a.codeX() + 50*a.cw + scrollW + 2
+	press(a, "Z", alt)
+	a.stopScroll()
+	return a.doc()
+}

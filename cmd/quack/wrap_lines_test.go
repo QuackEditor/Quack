@@ -3,6 +3,7 @@ package main
 import (
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 )
 
@@ -59,6 +60,20 @@ func TestWrapCheckpoints(t *testing.T) {
 		t.Fatal(pos)
 	}
 }
+
+// A rewrite on disk can move the start of a line that is only partly measured.
+func TestWrapMovedLineEnds(t *testing.T) {
+	tr := tiny(strings.Repeat("x", 3*wrapChunk))
+	l := measureWrap(tr, 0, tr.len(), wrapRules{cols: 50, tab: 4})
+	rows := l.rows
+	stuck := time.AfterFunc(5*time.Second, func() { panic("still measuring") })
+	defer stuck.Stop()
+	l.advance(tr, 2*wrapChunk)
+	if !l.complete() || l.rows != rows || l.at(tr, 2*wrapChunk, rows) != 5*wrapChunk {
+		t.Fatal(l.rows, rows, l.through)
+	}
+}
+
 func TestWrapIndex(t *testing.T) {
 	var w wrapIndex
 	for _, i := range []int{8, 1, 3, 7, 5} {

@@ -618,6 +618,16 @@ Right-click a commit or branch in History and choose **Create Branch Here**. Ent
 
 Deleting an unmerged branch can leave commits without a branch name. Review the commits missing from the current branch first. Force deletion requires typing the name. **Delete Remote Branch** is a separate action. Select the remote and branch, review the target and type the branch name to confirm. The local branch remains.
 
+### Merge or rebase a branch
+
+Right-click a branch label in the graph and choose **Merge … into** your current branch, or **Rebase** your branch **onto** it. Right-clicking a commit message uses the branch at that commit. On a commit without a branch you can still rebase onto it. You can also choose **More → Merge Branch** or **Rebase onto Branch**, or run **Git: Merge Branch** and **Git: Rebase onto Branch** from the command palette.
+
+If your branch has no commits of its own, a merge can **Fast-forward** to the other branch or **Create a merge commit**. Otherwise select **Review before committing merge** to inspect the staged result and edit the message first.
+
+A rebase replays your commits with new IDs. The menu says how many it replays, how many of them you already pushed and whether it flattens merges. After rebasing pushed commits, use **Force Push with Lease**.
+
+If local changes are in the way, **Stash & Merge** and **Stash & Rebase** work like [Stash & Pull](#pull-and-protect-local-work). Conflicts work the [same way too](#resolve-and-resume).
+
 ### Configure remotes and publish
 
 Use **More → Manage Remotes** to add, edit, rename or remove a remote. Removing a remote disconnects this repository from it. The server repository remains intact. Keep tokens and passwords out of URLs.
@@ -655,7 +665,7 @@ After **Mark resolved**, the next file with conflicts opens. The buttons above a
 - Closing the tab, pressing **Escape** in a temporary one or opening another file keeps unfinished work. If the file has changed on disk since then, the editor opens the current file. Your earlier result stays in the menu at the top right of the conflict list as **Save a copy** until the merge or rebase ends.
 - If one side deleted a file that the other changed, the deleted text appears in red beside the changed version. Choose **Delete file**, or edit the result and choose **Keep file**.
 - Choose a whole version for a binary file. When restoring an unsaved draft, Quack saves the kept version to disk if the incoming file was deleted or a binary file changed length. For a conflicting rename, choose the destination or keep both paths. Resolve submodule revisions externally and refresh.
-- Click **Continue** below the list after resolving every file. The branch panel shows which rebase step is active. A later commit may need another decision. **Abort** abandons the current integration and its conflict resolutions.
+- Click **Continue** below the list after resolving every file. The branch panel shows which rebase step is active. A later commit may need another decision. **Abort** abandons the current integration and its conflict resolutions. During a rebase, **Skip This Commit** in the menu at the top right of the list leaves out the commit it stopped at.
 - After integration or abort, Quack restores staged changes, saved edits and unsaved drafts separately. A file can need more than one decision. If an incoming tracked file occupies a stashed untracked path, restore your copy beside it or merge the text as an unstaged edit.
 
 After closing the editor, reopen the same project and use the sidebar to resume. Quack checks the operation against Git. It stores the original file versions and unfinished results privately under `quack/git-sync` in the [state directory](#drafts-and-recovery). Recovery files can contain source text and unsaved edits. If you finished the merge or rebase in a terminal, use **Save a copy** to keep an unfinished result before restoring local work. If a restored file or staged version has changed since the last checkpoint, Quack stops. Keep the backup and stash while reviewing those changes. Use **Save a copy** in the same menu for the versions it has not put back, then **Discard preserved work** to end the recovery. Your stash stays, but it does not hold unsaved drafts. If you made a newer stash during the operation, Quack leaves both stashes in place. A conflict during restoration can occur after the branch has already updated. Resume the local work instead of repeating Pull.

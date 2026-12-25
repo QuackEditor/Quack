@@ -234,6 +234,6 @@ func (a *app) manageRemotes(s syncSnapshot) {
 	})
 }
 func (a *app) branchMenu(s syncSnapshot) []revisionAction {
-	items := []revisionAction{{"Manage Remotes", func() { a.manageRemotes(s) }}, {"Set Pull Upstream", func() { a.setSyncTarget(s, false) }}, {"Set Push Destination", func() { a.setSyncTarget(s, true) }}}
+	items := []revisionAction{{"Merge Branch", func() { a.pickMerge(s) }}, {"Rebase onto Branch", func() { a.pickRebase(s) }}, {"Manage Remotes", func() { a.manageRemotes(s) }}, {"Set Pull Upstream", func() { a.setSyncTarget(s, false) }}, {"Set Push Destination", func() { a.setSyncTarget(s, true) }}}
 	return append(items, a.localActions(s, s.Head, s.Branch)...)
 }

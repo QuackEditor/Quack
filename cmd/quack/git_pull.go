@@ -189,7 +189,7 @@ func integrate(ctx context.Context, s syncSnapshot, r *syncRecord) error {
 	case "review":
 		args = append(args, "--no-ff", "--no-commit", "-m", msg)
 	case "rebase":
-		args = []string{"-c", "rebase.updateRefs=false", "rebase", "--no-autostash"}
+		args = []string{"-c", "rebase.updateRefs=false", "rebase", "--no-autostash", "--no-rebase-merges"}
 	default:
 		return errors.New("Unknown Git operation")
 	}

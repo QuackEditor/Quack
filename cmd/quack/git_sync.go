@@ -580,12 +580,15 @@ func (a *app) previewSync(s syncSnapshot, t syncTarget, incoming bool) {
 		a.message("Choose a branch and fetch the remote first")
 		return
 	}
-	from, to := s.Head, t.ID
-	left, right := s.Branch, t.name()
-	if !incoming {
-		from, to = to, from
-		left, right = right, left
+	if incoming {
+		a.previewCommits(s, s.Branch, s.Head, t.name(), t.ID)
+	} else {
+		a.previewCommits(s, t.name(), t.ID, s.Branch, s.Head)
 	}
+}
+
+// List what one branch has and the other one doesn't.
+func (a *app) previewCommits(s syncSnapshot, left, from, right, to string) {
 	a.syncTask("Reading commits", func(ctx context.Context) (func(), error) {
 		list, err := gitRun(ctx, s.Root, "", "log", "--no-show-signature", "--format=%H %s", from+".."+to, "--")
 		return func() {

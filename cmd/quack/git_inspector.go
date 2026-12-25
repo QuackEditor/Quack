@@ -495,6 +495,7 @@ func (a *app) historyMenu(e event, i int, hit historyHit) {
 		if s.Refs["refs/heads/"+name] != c.id {
 			name = ""
 		}
+		actions = append(actions, a.integrateActions(s, c, hit)...)
 		actions = append(actions, a.localActions(s, c.id, name)...)
 	}
 	a.showRevisionMenu(e, actions...)

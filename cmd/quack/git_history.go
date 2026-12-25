@@ -31,7 +31,18 @@ type historyCommit struct {
 	refs                       []historyRef
 	lane                       int
 	parents                    []int
+	place                      historyPlace
 }
+
+// Whether the current commit descends from a listed one. A search by path
+// leaves out the commits in between, so it can't tell.
+type historyPlace uint8
+
+const (
+	placeUnknown historyPlace = iota
+	onHead
+	offHead
+)
 
 func (c *historyCommit) paths(word int) historyPaths {
 	if word == 0 {
@@ -222,6 +233,7 @@ func streamHistory(ctx context.Context, root, head string, next <-chan struct{},
 	}
 	r := bufio.NewReader(out)
 	var graph historyGraph
+	reach := map[string]bool{head: true}
 	for ctx.Err() == nil {
 		var fields [6]string
 		for i := range fields {
@@ -244,6 +256,17 @@ func streamHistory(ctx context.Context, root, head string, next <-chan struct{},
 		}
 		c := historyCommit{id: fields[0], author: fields[3], email: fields[4], subject: fields[5], refs: refs[fields[0]]}
 		c.when, _ = strconv.ParseInt(fields[2], 10, 64)
+		if q.path == "" {
+			// Parents always follow their children in this order.
+			c.place = offHead
+			if reach[c.id] {
+				c.place = onHead
+				delete(reach, c.id)
+				for _, id := range strings.Fields(fields[1]) {
+					reach[id] = true
+				}
+			}
+		}
 		if query != "" {
 			message, e := r.ReadString(0)
 			if e != nil {

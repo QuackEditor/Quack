@@ -13,6 +13,7 @@ type gitGoal struct {
 	Name    string `json:",omitempty"` // as shown to the user
 	Ref     string `json:",omitempty"` // must still point to ID when the operation starts
 	Message string `json:",omitempty"` // for a merge commit
+	NoFF    bool   `json:",omitempty"` // write a merge commit in any case
 }
 
 func pullGoal(s syncSnapshot) gitGoal {
@@ -78,7 +79,7 @@ func (g gitGoal) changes(ctx context.Context, s syncSnapshot) (paths []string, s
 	if base == g.ID {
 		return nil, "", nil
 	}
-	if paths, err = changedPaths(ctx, s.Root, base, g.ID); err != nil || base == s.Head {
+	if paths, err = changedPaths(ctx, s.Root, base, g.ID); err != nil || base == s.Head && !g.NoFF {
 		return paths, "ff", err
 	}
 	local, err := changedPaths(ctx, s.Root, base, s.Head)

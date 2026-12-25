@@ -278,7 +278,7 @@ func (c *hoverCard) wrap(lines []hoverLine, maxW, continuation int, scroll bool)
 
 func (a *app) layoutHover(c *hoverCard, anchor box) {
 	left, right := a.Width+6, a.codeRight()-6
-	above, below := anchor.y-a.barHeight()-5, a.contentBottom()-anchor.y-anchor.h-5
+	above, below := anchor.y-a.barHeight()-5, a.editorBottom()-anchor.y-anchor.h-5
 	line, baseline := a.fileLine, a.fileBaseline
 	if a.Font != a.prefs.InterfaceSize {
 		if a.hoverFonts == nil {

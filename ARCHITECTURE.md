@@ -112,6 +112,7 @@ rg '^func Test' cmd/quack/clipboard_test.go
 | Definitions, references, rename | `lsp.go` `lspSnapshot`, `queryLSP`, `lspOffset`, `lspLocations`. `lsp_rename.go` reviews and prepares all edits before changing drafts. | `protocol.go` initializes, syncs workspace/drafts, maps URIs, definitions and workspace edits. Check UTF-16 server positions against editor byte offsets. |
 | Hover content vs wrapping | `lsp_hover.go` schedules, discards stale results and handles pointer, copy and links. `lsp_hover_layout.go` measures, wraps and draws runs. | `hover.go` parses Markdown into text and byte-indexed style runs, `mdn.go` supplies JS references. |
 | Diagnostics | `lsp_diagnostics.go` synchronizes revisions and draws squiggles. `lsp.go` separates reports from ordinary replies. | `diagnostics.go` tracks draft versions and handles published and pulled diagnostics. |
+| Problems panel | `lsp_diagnostics.go` stores each report in `document.problems` → `problems.go` owns the panel's geometry, resize handle, drawing and jumps. `status.go` draws the count that toggles it. `editorBottom` is where the editor stops above the panel, `contentBottom` where the sidebar and panel end. | |
 | Semantic colors | `lsp_semantic.go` sends visible lines against a synced revision, checks `semanticCall` and updates rows. Check `rows.go` for cache reuse. | `semantic.go` negotiates range/full tokens, applies deltas and converts to line-relative UTF-8 byte spans. See both packages' semantic tests. |
 
 ## Git

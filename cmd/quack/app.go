@@ -677,7 +677,7 @@ func (a *app) editDone() {
 	}
 	a.scheduleSearch()
 }
-func (a *app) visibleRows() int { return max(1, (a.contentBottom()-a.barHeight()-codePad)/a.lh) }
+func (a *app) visibleRows() int { return max(1, (a.editorBottom()-a.barHeight()-codePad)/a.lh) }
 func (a *app) gutter() int      { return a.documentGutter(a.doc()) }
 func (a *app) documentGutter(doc *document) int {
 	// Stacked versions line up in one gutter.

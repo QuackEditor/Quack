@@ -86,6 +86,7 @@ func (a *app) tickDiagnostics(now time.Time) {
 		if r.Revision == d.revision {
 			d.publications++
 			d.items, d.rows = r.Items, nil
+			d.doc.problems = sortProblems(r.Items)
 			a.paint = true
 			// A diagnostic can arrive after the initial symbol hover.
 			c.hover.refresh = true

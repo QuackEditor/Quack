@@ -8,13 +8,13 @@ import (
 const statusHeight = 28
 
 type statusBar struct {
-	branch, branches, git, path, cursor, indent, format, wrap, language, keyboard box
-	copied                                                                        bool
-	menu, focus                                                                   int
-	pressed                                                                       menuPress
-	root                                                                          *tree
-	bom                                                                           bool
-	info, encoding                                                                string
+	branch, branches, git, path, cursor, indent, format, wrap, language, keyboard, problems box
+	copied                                                                                  bool
+	menu, focus                                                                             int
+	pressed                                                                                 menuPress
+	root                                                                                    *tree
+	bom                                                                                     bool
+	info, encoding                                                                          string
 }
 
 func (a *app) contentBottom() int {
@@ -261,7 +261,7 @@ func (a *app) drawStatusFile(x, right int, name string) {
 
 func (a *app) drawStatus() {
 	s, d := &a.status, a.doc()
-	s.git, s.branch, s.branches, s.wrap, s.language, s.format = box{}, box{}, box{}, box{}, box{}, box{}
+	s.git, s.branch, s.branches, s.wrap, s.language, s.format, s.problems = box{}, box{}, box{}, box{}, box{}, box{}, box{}
 	if d == nil && a.git.branch == "" && a.review == nil {
 		*s = statusBar{}
 		return
@@ -323,6 +323,12 @@ func (a *app) drawStatus() {
 	reserve := minLeft + width + indentW
 	if detail != "" {
 		reserve += measure(detail) + 12
+	}
+	problems := a.problems()
+	problemsLabel, problemsW := plural(len(problems), "problem"), 0
+	if len(problems) > 0 {
+		problemsW = measure(problemsLabel) + 38
+		reserve += problemsW
 	}
 	// Give the path any room saved by compact controls. Otherwise the
 	// branch shrinks each time another field fits as the window grows.
@@ -390,6 +396,21 @@ func (a *app) drawStatus() {
 	s.cursor = box{right, top, width, statusHeight}
 	fg, _ := a.drawStatusButton(s.cursor, a.dialog == "goto")
 	a.note(right+10, mid+4, pos, fg)
+	if problemsW > 0 {
+		if right-problemsW <= minLeft {
+			// Keep the count in reach on a narrow window.
+			saved += problemsW
+			problemsLabel = strconv.Itoa(len(problems))
+			problemsW = measure(problemsLabel) + 38
+			saved -= problemsW
+		}
+		right -= problemsW
+		s.problems = box{right, top, problemsW, statusHeight}
+		fg, _ := a.drawStatusButton(s.problems, a.problemsHeight() > 0)
+		severity := problems[0].Severity // errors come first
+		a.badge(right+17, mid, 7, problemIcon(severity), a.diagnosticColor(severity))
+		a.note(right+29, mid+4, problemsLabel, fg)
+	}
 	if detail != "" {
 		w := measure(detail)
 		if right-w > minLeft {
@@ -488,6 +509,7 @@ const (
 	statusLanguage = indentLast + 8
 	statusFormat   = indentLast + 9
 	statusBranches = indentLast + 10
+	statusProblems = indentLast + 11
 )
 
 type statusMenuLayout struct {
@@ -668,6 +690,8 @@ func (a *app) statusMouse(e event, wasY int) bool {
 			id = statusBranches
 		case s.git.has(x, y):
 			id = statusGit
+		case s.problems.has(x, y):
+			id = statusProblems
 		case s.cursor.has(x, y):
 			id = statusCursor
 		case s.indent.has(x, y):
@@ -720,6 +744,8 @@ func (a *app) statusMouse(e event, wasY int) bool {
 		case statusIndent, statusLanguage:
 			a.dialog, a.focus = "", "code"
 			s.menu, s.focus = id, 0
+		case statusProblems:
+			a.toggleProblems()
 		case statusCursor:
 			a.prompt("goto")
 		case statusPath:

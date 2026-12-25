@@ -99,7 +99,7 @@ func (a *app) diffMouse(e event) bool {
 		}
 		return e.kind != evWheel
 	}
-	if e.kind != evDown || e.x <= a.Width+splitGrab || e.x >= a.codeRight() || e.y < a.barHeight() || e.y >= a.contentBottom() {
+	if e.kind != evDown || e.x <= a.Width+splitGrab || e.x >= a.codeRight() || e.y < a.barHeight() || e.y >= a.editorBottom() {
 		return false
 	}
 	item := entry{name: g.name}

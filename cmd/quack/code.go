@@ -101,7 +101,7 @@ func (a *app) codeView() {
 			if t.diff != nil {
 				a.note(a.Width+14, topBar+28, a.fitName(&a.small, "Select this tab again to load its changes", a.w-a.Width-25), a.dim)
 			} else if t.missing {
-				a.missingFilePanel(t, a.contentBottom())
+				a.missingFilePanel(t, a.editorBottom())
 			}
 			return
 		}
@@ -149,7 +149,7 @@ func (a *app) codeView() {
 		if p.split && !p.stacked {
 			mid := edge
 			a.full()
-			a.fill(mid, topBar, 1, a.contentBottom()-topBar, a.border)
+			a.fill(mid, topBar, 1, a.editorBottom()-topBar, a.border)
 		}
 	} else {
 		if a.workBar() {

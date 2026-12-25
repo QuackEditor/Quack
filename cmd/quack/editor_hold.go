@@ -158,6 +158,7 @@ func (a *app) drawEditor(held []quad) {
 		a.drawStatus()
 	} else {
 		a.codeView()
+		a.drawProblems()
 		a.drawStatus()
 	}
 	h.start, h.end, h.frame = start, len(a.list), frame

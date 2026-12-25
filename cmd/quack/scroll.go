@@ -118,7 +118,7 @@ func (a *app) plainEditorList() scrollList {
 	topBar := a.barHeight()
 	d := a.doc()
 	s := scrollList{
-		header: topBar, pos: &d.row, stride: a.lh, pad: codePad, height: a.contentBottom() - topBar - a.findBarHeight(),
+		header: topBar, pos: &d.row, stride: a.lh, pad: codePad, height: a.editorBottom() - topBar - a.findBarHeight(),
 		count: d.root.lines(), motion: &a.wheel, scrollPastEnd: a.prefs.ScrollPastEnd,
 		minimap: a.mapWidth() > 0,
 	}
@@ -480,6 +480,8 @@ func (a *app) scrollTarget(mode string) scrollList {
 		if a.compactReview() {
 			return a.reviewList()
 		}
+	case "problemScroll":
+		return a.problemsList()
 	case "sideScroll":
 		return a.sidebarList()
 	case "graphScroll":
@@ -876,6 +878,8 @@ func (a *app) scrollAt(e event, now time.Time) {
 			return
 		}
 		a.tabRow.follow = false
+	case a.drag != "select" && a.problemsPanel().has(e.x, e.y):
+		s = a.problemsList()
 	case a.compactReview():
 		s = a.reviewList()
 	case a.overview() != nil:

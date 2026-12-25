@@ -126,6 +126,7 @@ const (
 	toggleGraph
 	searchCommits
 	newTab
+	toggleProblems
 )
 
 type modifiers uint8
@@ -252,6 +253,7 @@ var commands = []command{
 	{"Filter Lines Containing", "", 0, filterIn},
 	{"Filter Lines Excluding", "", 0, filterOut},
 	{"Go to Symbol", "", 0, goSymbol},
+	{"Toggle Problems Panel", "", 0, toggleProblems},
 	{"Insert Snippet", "", 0, insertSnippet},
 	{"Start Recording Macro", "", 0, recordMacro},
 	{"Stop Recording Macro", "", 0, stopMacro},
@@ -404,6 +406,8 @@ func (a *app) runCommand(c command) {
 		a.toggleBranchPanel()
 	case searchCommits:
 		a.openHistorySearch()
+	case toggleProblems:
+		a.toggleProblems()
 	case toggleWordWrap, defaultWordWrap:
 		a.setWrap(a.wrapPath(), c.id == defaultWordWrap)
 	case pickKeyboardMode:

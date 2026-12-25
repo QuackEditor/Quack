@@ -391,6 +391,16 @@ func (a *app) drawButtonHint() {
 			label += " · " + a.fitName(&a.small, a.git.branch, a.w/2)
 		}
 		y = button.y - 34
+	case a.hoverStatusButton(a.status.problems):
+		label = "Show problems"
+		if a.problemsHeight() > 0 {
+			label = "Hide problems"
+		}
+		if errors, warnings := countProblems(a.problems()); errors > 0 && warnings > 0 {
+			label += " · " + plural(errors, "error") + ", " + plural(warnings, "warning")
+		}
+		button = a.status.problems
+		y = button.y - 34
 	case a.hoverStatusButton(a.syncGear()):
 		label = "Git controls"
 		if a.syncCanCancel() {

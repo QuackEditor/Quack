@@ -581,19 +581,21 @@ type session struct {
 	TreeRow  position
 	Width    int
 	// The sidebar keeps this part of the window when its size changes.
-	SidebarShare float64 `json:",omitempty"`
-	GraphShare   float64 `json:",omitempty"` // of the sidebar below its search field
-	GitControls  bool    `json:",omitempty"` // unfolded behind the gear
-	Font         int
-	FontBase     int
-	TrustLSP     bool   `json:",omitempty"`
-	World        *world `json:",omitempty"`
-	capture      func() *world
-	root, state  string
-	remote       *sshProject
-	lock         *os.File
-	writing      chan error
-	recovered    []string // saves a crash interrupted
+	SidebarShare  float64 `json:",omitempty"`
+	GraphShare    float64 `json:",omitempty"` // of the sidebar below its search field
+	GitControls   bool    `json:",omitempty"` // unfolded behind the gear
+	ProblemsPanel bool    `json:",omitempty"`
+	ProblemsShare float64 `json:",omitempty"` // of the editor above the status bar
+	Font          int
+	FontBase      int
+	TrustLSP      bool   `json:",omitempty"`
+	World         *world `json:",omitempty"`
+	capture       func() *world
+	root, state   string
+	remote        *sshProject
+	lock          *os.File
+	writing       chan error
+	recovered     []string // saves a crash interrupted
 }
 
 func stateHome() (string, error) {

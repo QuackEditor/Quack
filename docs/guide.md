@@ -406,6 +406,8 @@ Switch off **Semantic highlighting** in Settings or run **Disable Semantic Highl
 
 Red squiggles mark errors and amber squiggles mark warnings. Quack shows a short message after the code where space permits. A `+N` count means there are more problems on that line. Hover over the message to see all of them, or over an underline to see that problem alongside any symbol documentation. Diagnostics update when you pause typing, even before you save.
 
+When the open file has problems, the status bar shows how many beside the line and column. Click the count to open the **Problems panel** below the editor, or run **Toggle Problems Panel** from the command palette. It lists errors in red, then warnings in amber. Click one to jump to it. Drag the panel's top edge to resize it, or double-click the edge to restore the default height. Quack remembers the height and whether the panel is open for each project.
+
 Pause over a symbol to see type information and documentation without moving the caret. Quack renders Markdown and highlights signatures and code examples using the editor's syntax colors. Long panels have a scrollbar and use the editor's scrolling settings.
 
 Drag across text to copy the selection on release. To select beyond the visible lines, hold the pointer past the top or bottom edge. The farther you drag, the faster the panel scrolls. Double-click a word to copy it, or click the copy icon at the top right to copy everything. The icon briefly changes to a checkmark after copying. The clipboard receives the displayed text without Markdown formatting or extra line breaks from wrapping.

@@ -208,6 +208,9 @@ func (a *app) drawHandles() {
 	if b := a.graphBar(); b.h > 0 && (corner || a.drag == "graphSplit" || a.sidebarHover() && a.graphHandle().has(a.mx, a.my)) {
 		a.fill(b.x, b.y, b.w, 2, a.blue)
 	}
+	if b := a.problemsPanel(); b.h > 0 && (a.drag == "problemSplit" || a.overTool(a.problemsHandle())) {
+		a.fill(b.x, b.y, b.w, 2, a.blue)
+	}
 	if corner || a.drag == "split" || a.drag == "" && a.onSplit(a.mx) && !a.popupOpen() && !a.confirming() {
 		start := a.searchRow().y
 		a.fill(a.Width-2, start, 2, a.contentBottom()-start, a.blue)
@@ -552,7 +555,7 @@ func (a *app) drawNotice() {
 	if s == "" {
 		return
 	}
-	bottom := a.contentBottom()
+	bottom := a.editorBottom()
 	if a.gotoOpen() && a.dialog != "saveAs" || a.findOpen() && a.findBottom {
 		bottom = a.dialogLayout().panel.y
 	}

@@ -103,7 +103,7 @@ const (
 func (a *app) editorRegion(x, y int) editorRegion {
 	topBar := a.barHeight()
 	switch {
-	case x < a.Width || x >= a.w || y < topBar || y >= a.contentBottom()-a.findBarHeight():
+	case x < a.Width || x >= a.w || y < topBar || y >= a.editorBottom()-a.findBarHeight():
 		return outsideEditor
 	case (a.revision != nil || a.workBar()) && y < topBar+revisionBar:
 		return outsideEditor
@@ -508,7 +508,7 @@ func (a *app) mouse(e event) {
 	}
 	if e.kind == evUp {
 		// The edge can stop short of the pointer. Clear its highlight.
-		a.paint = a.paint || a.drag == "split" || a.drag == "corner"
+		a.paint = a.paint || a.drag == "split" || a.drag == "corner" || a.drag == "problemSplit"
 		a.drag = ""
 		if e.button == 1 && a.pressed != noButton {
 			a.releaseButton(x, y)
@@ -535,9 +535,11 @@ func (a *app) mouse(e event) {
 			icon = cursorMove
 		case a.drag == "split" || a.onSplit(x):
 			icon = cursorWE
-		case a.drag == "graphSplit" || a.drag == "" && a.graphHandle().has(x, y):
+		case a.drag == "graphSplit" || a.drag == "problemSplit" || a.drag == "" && (a.graphHandle().has(x, y) || a.problemsHandle().has(x, y)):
 			icon = cursorNS
 		case a.graphSearchButton().has(x, y), a.syncGear().has(x, y), a.overSyncButton(x, y), a.overInspectorHeading(x, y), a.overFileSteps(x, y), a.overFilesLabel(x, y):
+			icon = cursorHand
+		case a.problemsClose().has(x, y), a.problemAt(x, y) >= 0:
 			icon = cursorHand
 		case a.strip.drag.has(x, y):
 			icon = cursorArrow
@@ -577,6 +579,8 @@ func (a *app) mouse(e event) {
 			a.resizeGraphPanel(a.contentBottom() - y + a.grab)
 		case "graphSplit":
 			a.resizeGraphPanel(a.contentBottom() - y + a.grab)
+		case "problemSplit":
+			a.resizeProblems(a.contentBottom() - y + a.grab)
 		case "select":
 			if d != nil {
 				a.extendSelection(a.editorList())
@@ -585,7 +589,8 @@ func (a *app) mouse(e event) {
 			// A single motion event can cross the entire tree or minimap.
 			// Skip repainting only when both endpoints share a region.
 			if region != outsideEditor && region == a.editorRegion(wasX, wasY) {
-				a.paint = a.paint || a.onSplit(x) != a.onSplit(wasX) || a.onSplitCorner(x, y) != a.onSplitCorner(wasX, wasY)
+				a.paint = a.paint || a.onSplit(x) != a.onSplit(wasX) || a.onSplitCorner(x, y) != a.onSplitCorner(wasX, wasY) ||
+					a.problemsHandle().has(x, y) != a.problemsHandle().has(wasX, wasY)
 				if len(a.blame.hits) > 0 && a.blameAt(x, y) != a.blameAt(wasX, wasY) {
 					a.paint = true
 				}
@@ -653,6 +658,10 @@ func (a *app) mouse(e event) {
 		} else {
 			a.drag = "split"
 		}
+		return
+	}
+	if after, ok := a.problemsPress(e, doubleClick); ok {
+		afterHit = after
 		return
 	}
 	if x < a.Width {

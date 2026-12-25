@@ -347,7 +347,11 @@ func (a *app) activate(i int) {
 }
 
 func (a *app) showTab(i int) {
-	if a.inspection() != nil {
+	var kept *keptDiff
+	if i >= 0 && i < len(a.Tabs) {
+		kept = a.Tabs[i].diff
+	}
+	if v := a.inspection(); v != nil && (kept == nil || !v.shows(kept)) {
 		if a.history.fromBlame {
 			a.closeHistory()
 		} else {
@@ -410,7 +414,7 @@ func (a *app) showTab(i int) {
 	}
 	t := a.Tabs[i]
 	if t.diff != nil {
-		a.showKept(t)
+		a.openKept(t)
 		return
 	}
 	err := a.loadTab(t)
@@ -452,6 +456,7 @@ func (a *app) removeTab(i int, discard bool) {
 		d.close()
 	}
 	follow := a.tabRow.follow || i == a.Active
+	shown := i == a.Active && a.showingKept()
 	copy(a.Tabs[i:], a.Tabs[i+1:])
 	a.Tabs[len(a.Tabs)-1] = nil
 	a.Tabs = a.Tabs[:len(a.Tabs)-1]
@@ -460,8 +465,19 @@ func (a *app) removeTab(i int, discard bool) {
 	}
 	a.Active = clamp(a.Active, 0, max(0, len(a.Tabs)-1))
 	a.dialog = ""
-	a.focus = "code"
-	a.activate(a.Active)
+	if v := a.inspection(); v != nil {
+		// Stay in the open commit. The next tab waits for its turn below it.
+		if shown {
+			a.closeInspectedFile(v)
+		}
+		if t := a.current(); t != nil && t.diff == nil {
+			a.loadTab(t)
+		}
+		a.paint = true
+	} else {
+		a.focus = "code"
+		a.activate(a.Active)
+	}
 	a.tabRow.follow = follow
 	a.scheduleSearch()
 	a.store()

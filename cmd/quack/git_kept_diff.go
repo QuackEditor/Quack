@@ -11,7 +11,8 @@ import (
 type keptDiff struct {
 	*revisionPreview
 	path, label string
-	commit      string // empty when the two sides can still move
+	commit      string        // empty when the two sides can still move
+	details     commitDetails // to open the commit beside it again
 }
 
 func (t *tab) path() string {
@@ -70,7 +71,7 @@ func (a *app) keepDiff() {
 	v.keep = false
 	path := v.paths[v.selected]
 	label, commit := v.diffLabel()
-	d := &keptDiff{a.revision, strings.Clone(path), label, commit}
+	d := &keptDiff{a.revision, strings.Clone(path), label, commit, v.commitDetails}
 	i := a.keptTab(v, path)
 	if i >= 0 {
 		a.Tabs[i].diff = d
@@ -103,6 +104,37 @@ func (a *app) restoreKept() {
 	a.showKept(t)
 }
 
+func (v *commitInspector) shows(d *keptDiff) bool {
+	c := &d.details
+	return v.loading == nil && v.id == c.id && v.parent == c.parent && v.comparison == c.comparison
+}
+
+// Focusing a kept tab opens its commit in the sidebar with the file selected.
+// The tab holds everything that needs, so nothing has to load.
+func (a *app) openKept(t *tab) {
+	d := t.diff
+	v := a.inspection()
+	if v == nil {
+		changes := a.gitView != nil
+		a.closeGitView()
+		full := a.history != nil
+		if !full {
+			a.history = &gitHistory{head: a.git.head, branch: a.git.branch, fromBlame: true, fromPanel: !changes, returnChanges: changes}
+		}
+		v = &commitInspector{commitDetails: d.details, cancel: func() {}}
+		a.history.inspect = v
+		if full {
+			a.graphMoved = true
+			a.keepSelected(a.history)
+		}
+	} else if v.cancelFile != nil {
+		v.cancelFile()
+	}
+	v.selected, v.preview, v.cancelFile, v.keep, v.line, v.note = slices.Index(v.paths, d.path), nil, nil, false, 0, ""
+	a.showKept(t)
+	a.revealRow(a.sidebarList(), v.fileRow(v.selected), 0)
+}
+
 func (a *app) showKept(t *tab) {
 	p := t.diff.revisionPreview
 	if p.split == a.prefs.GitGutter {
@@ -117,6 +149,8 @@ func (a *app) showKept(t *tab) {
 func (a *app) closePreview() {
 	if a.showingKept() {
 		a.removeTab(a.Active, false)
+	} else if v := a.inspection(); v != nil && v.selected >= 0 {
+		a.closeInspectedFile(v)
 	} else {
 		a.exitHistory()
 	}

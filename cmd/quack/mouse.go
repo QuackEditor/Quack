@@ -526,7 +526,7 @@ func (a *app) mouse(e event) {
 			icon = cursorWE
 		case a.drag == "graphSplit" || a.drag == "" && a.graphHandle().has(x, y):
 			icon = cursorNS
-		case a.graphSearchButton().has(x, y), a.syncGear().has(x, y), a.overInspectorHeading(x, y):
+		case a.graphSearchButton().has(x, y), a.syncGear().has(x, y), a.overInspectorHeading(x, y), a.overFileSteps(x, y):
 			icon = cursorHand
 		case a.strip.drag.has(x, y):
 			icon = cursorArrow
@@ -538,7 +538,7 @@ func (a *app) mouse(e event) {
 			icon = cursorArrow
 		case a.fieldButtonAt(x, y) != noField:
 			icon = cursorHand
-		case a.overMessage(x, y):
+		case a.overMessage(x, y), a.overByline(x, y):
 			icon = cursorText
 		case a.historyAt(x, y) >= 0:
 			icon = cursorHand

@@ -400,7 +400,12 @@ func hoverRow(s scrollList, y int) int {
 
 func (a *app) copyHoverSelection(c *hoverCard, word bool) {
 	if !c.selection.empty() && copyText(c.text[c.selection.lo():c.selection.hi()]) {
-		c.copiedText(c.copyRow(hoverRow(a.hoverList(c), a.my)), word)
+		i := hoverRow(a.hoverList(c), a.my)
+		row := c.copyRow(i)
+		if line := c.lines[i]; line.clockX != 0 && (c.selection.lo() >= line.clockAt || a.mx >= line.clockX) {
+			row = clockRow
+		}
+		c.copiedText(row, word)
 	}
 }
 

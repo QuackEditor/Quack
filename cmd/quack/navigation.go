@@ -83,7 +83,7 @@ func (a *app) remember(from location) {
 
 func (a *app) switchTab(i int) {
 	if i >= 0 && i < len(a.Tabs) {
-		if i == a.Active && a.showingKept() {
+		if i == a.Active && a.showingKept() && a.inspection() != nil {
 			a.focus = "code" // the commit beside it stays open
 			return
 		}

@@ -44,7 +44,7 @@ func TestSelectCommitMessage(t *testing.T) {
 	}
 	// Past the edges it stops at the ends of the visible text.
 	a.mouse(event{kind: evMouse, x: a.w - 1, y: a.h - 1})
-	if v.picked.Head != len(message) {
+	if v.picked.Head != len(v.selectable()) {
 		t.Fatal("drag outside the sidebar", v.picked.Head)
 	}
 	mouse(evUp, last, 4, 1)
@@ -121,5 +121,80 @@ func TestInspectorShowsFullHash(t *testing.T) {
 	a.Width = 122 + 7*a.width(&a.small, "a")
 	if got := a.commitHashLabel(v); got != c.id[:7] {
 		t.Fatal("room for the short hash only", got)
+	}
+}
+
+func TestSelectCommitDate(t *testing.T) {
+	c := historyCommit{id: strings.Repeat("a", 40), when: time.Date(2026, time.August, 12, 14, 23, 12, 0, time.Local).Unix()}
+	a := historyHintApp(c, 1)
+	a.files = a.small
+	date := localDateTime(c.when)
+	v := &commitInspector{commitDetails: commitDetails{id: c.id, message: "Subject", byline: "Test", when: c.when,
+		identity: &avatarAuthor{"Test", "test@example.com"}}, selected: -1}
+	a.history.inspect = v
+	drawn := func(id symbol, color ink) bool {
+		a.list = nil
+		a.drawInspector(v, a.sidebarList())
+		return slices.ContainsFunc(a.list, func(q quad) bool { return int(q.u) == a.icons[id].x && q.color == color })
+	}
+	for _, width := range []int{400, 180} {
+		a.Width, a.mx, a.my = width, -1, -1
+		s := a.sidebarList()
+		l := a.bylineLayout(v, s)
+		y := s.origin() + v.messageRows*s.stride + s.stride/2
+		if (l.stamp == date) != (width == 400) {
+			t.Fatal("unexpected date", width, l.stamp)
+		}
+		// Only the author's side of the row shows the author's button.
+		a.mx, a.my = l.stampX+20, y
+		if a.inspectFieldAt(a.mx, y) != dateField || drawn(iconDuplicate, a.dim) || drawn(iconDuplicate, a.fg) {
+			t.Fatal("the date shows the author's button", width)
+		}
+		a.mx = 14
+		if b := a.fieldButton(v, s, authorField); !drawn(iconDuplicate, a.dim) || a.fieldButtonAt(b.x+2, y) != authorField || a.fieldButtonAt(b.x+b.w-1, y) != authorField {
+			t.Fatal("cannot reach the author's button", width, b)
+		}
+		a.mx = -1
+		end := l.stampX + a.width(&a.small, l.stamp)
+		a.mouse(event{kind: evDown, button: 1, clicks: 1, x: l.stampX, y: y})
+		a.mouse(event{kind: evMouse, x: end, y: a.h - 1})
+		if got := v.selectable()[v.picked.lo():v.picked.hi()]; got != date || a.drag != messageDrag {
+			t.Fatalf("width %d selected %q", width, got)
+		}
+		// On into the author, then up into the message.
+		if width == 400 {
+			a.mouse(event{kind: evDown, button: 1, clicks: 1, x: end, y: y})
+			for _, tc := range []struct {
+				x, y int
+				want string
+			}{{l.x, y, "Test " + date}, {l.x + a.width(&a.small, "Te") + 1, y, "st " + date}, {12, s.origin() + v.messageLine(0) - 4, "Subject\nTest " + date}} {
+				a.mouse(event{kind: evUp, button: 1, x: -1, y: -1})
+				a.drag = messageDrag
+				v.picked.cursor = point(len(v.selectable()))
+				a.mouse(event{kind: evMouse, x: tc.x, y: tc.y})
+				if got := v.selectable()[v.picked.lo():v.picked.hi()]; got != tc.want {
+					t.Fatalf("selected %q, want %q", got, tc.want)
+				}
+			}
+			if f, _ := a.selectionHit(v, l.x+2, y); f != authorField {
+				t.Fatal("the author's check should go to its button", f)
+			}
+		}
+		a.drag = ""
+		v.picked.copiedAt(dateField, false, time.Now())
+		if drawn(iconClock, a.muted) || !drawn(iconCheck, a.green) {
+			t.Fatal("the clock should turn into the check", width)
+		}
+		a.tickInspector(v, v.picked.copied)
+		if !drawn(iconClock, a.muted) {
+			t.Fatal("the clock should return", width)
+		}
+	}
+	for _, tc := range []struct {
+		at, lo, hi int
+	}{{1, 1, 1}, {4, 2, 5}, {8, 5, 5}, {10, 7, 7}} {
+		if lo, hi := fittedOffset("01…89", "0123456789", tc.at, false), fittedOffset("01…89", "0123456789", tc.at, true); lo != tc.lo || hi != tc.hi {
+			t.Fatal("position in a shortened date", tc, lo, hi)
+		}
 	}
 }

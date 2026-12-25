@@ -308,6 +308,47 @@ func (a *app) inspectFile(v *commitInspector, i int) {
 	}(a.root)
 }
 
+// Close the comparison but stay in the commit, with no file selected.
+func (a *app) closeInspectedFile(v *commitInspector) {
+	if v.cancelFile != nil {
+		v.cancelFile()
+	}
+	a.closeRevision()
+	a.stopScroll()
+	v.selected, v.preview, v.cancelFile, v.keep, v.line = -1, nil, nil, false, 0
+	v.note, v.labelAt = "Select a file to see its changes", time.Time{}
+	a.focus, a.paint = "tree", true
+}
+
+func (v *commitInspector) filesLabel() string {
+	if len(v.paths) == 1 {
+		return "1 file changed"
+	}
+	return fmt.Sprintf("%d files changed", len(v.paths))
+}
+
+// Up and down arrows at the right of the row above the files.
+func (a *app) fileSteps(v *commitInspector, s scrollList) box {
+	right := a.Width - 1
+	if track := a.sidebarTrack(s); track.w > 0 {
+		right = track.x
+	}
+	const width = 56
+	if v.loading != nil || len(v.paths) < 2 || right-width < 12+a.width(&a.caption, v.filesLabel())+4 {
+		return box{}
+	}
+	return box{right - width, s.origin() + (v.messageRows+1)*s.stride + 1, width, s.stride - 1}
+}
+
+func (a *app) overFileSteps(x, y int) bool {
+	v := a.inspection()
+	if v == nil || a.sidebarResults() != nil || x >= a.Width-splitGrab {
+		return false
+	}
+	s := a.sidebarList()
+	return y >= s.top() && y < s.top()+s.height && a.fileSteps(v, s).has(x, y)
+}
+
 func (v *commitInspector) fileRow(i int) int { return v.messageRows + 2 + i }
 func (a *app) inspectorKey(v *commitInspector, e event) {
 	i := v.selected
@@ -499,6 +540,7 @@ type bylineLayout struct {
 	name, stamp     string
 	x               int
 	buttonX, stampX int
+	dateX           int // the author's side of the row ends here
 }
 
 // Keep the author beside the avatar and the date at the right, as in the
@@ -508,7 +550,7 @@ func (a *app) bylineLayout(v *commitInspector, s scrollList) bylineLayout {
 	if track := a.sidebarTrack(s); track.w > 0 {
 		right = track.x - 11
 	}
-	l := bylineLayout{x: 11}
+	l := bylineLayout{x: 11, dateX: a.Width}
 	if v.identity != nil && v.id != "" && a.prefs.GitAvatars != avatarOff {
 		l.x += clamp(s.stride-4, 10, avatarSize)&^1 + 5
 	}
@@ -528,12 +570,15 @@ func (a *app) bylineLayout(v *commitInspector, s scrollList) bylineLayout {
 		end := fit(space)
 		if end-l.x < 24+room {
 			// The button takes the start of the date only while it shows.
+			// Keep its place on the author's side, so it can be reached.
+			l.dateX = l.x + room
 			copied := v.picked.field == authorField && !v.picked.copied.IsZero()
-			if room > 0 && (copied || a.sidebarHover() && a.inspectFieldAt(a.mx, a.my) == authorField) {
+			if room > 0 && (copied || a.sidebarHover() && a.mx < l.dateX && a.overByline(a.mx, a.my)) {
 				fit(space - room)
 			}
 			return l
 		}
+		l.dateX = l.stampX - hintClockWidth
 		right = end
 	}
 	l.name = a.fitName(&a.small, v.byline, right-l.x-room)
@@ -543,11 +588,24 @@ func (a *app) bylineLayout(v *commitInspector, s scrollList) bylineLayout {
 
 func (a *app) drawCommitByline(v *commitInspector, s scrollList, mid int) {
 	l := a.bylineLayout(v, s)
-	if l.stamp != "" {
-		a.note(l.stampX, mid+4, l.stamp, a.muted)
-		a.icon(iconClock, l.stampX-hintClockWidth+7, mid, a.muted)
+	m := &v.picked
+	part := func(x int, label, text string, start int, color ink) {
+		if a.showsSelection(m) && m.hi() > start && m.lo() < start+len(text) {
+			lo, hi := max(0, m.lo()-start), min(len(text), m.hi()-start)
+			left := a.width(&a.small, label[:fittedOffset(label, text, lo, false)])
+			right := a.width(&a.small, label[:fittedOffset(label, text, hi, true)])
+			a.fill(x+left, mid-9, right-left, 18, a.selection)
+		}
+		a.note(x, mid+4, label, color)
 	}
-	a.note(l.x, mid+4, l.name, a.dim)
+	name, date := v.bylineStarts()
+	if l.stamp != "" {
+		part(l.stampX, l.stamp, localDateTime(v.when), date, a.muted)
+		a.clock(l.stampX-hintClockWidth+7, mid, m.field == dateField && !m.copied.IsZero())
+	}
+	if l.name != "" {
+		part(l.x, l.name, v.byline, name, a.dim)
+	}
 }
 
 func (a *app) drawInspector(v *commitInspector, s scrollList) {
@@ -607,11 +665,13 @@ func (a *app) drawInspector(v *commitInspector, s scrollList) {
 			a.drawCommitByline(v, s, mid)
 		case i == v.messageRows+1:
 			a.fill(12, y, a.Width-24, 1, a.border)
-			label := fmt.Sprintf("%d files changed", len(v.paths))
-			if len(v.paths) == 1 {
-				label = "1 file changed"
+			a.label(&a.caption, 12, mid+5, v.filesLabel(), a.dim)
+			if steps := a.fileSteps(v, s); steps.w > 0 {
+				for i, symbol := range []symbol{iconUp, iconDown} {
+					b := box{steps.x + i*steps.w/2, steps.y, steps.w / 2, steps.h}
+					a.toolIcon(b, symbol, hover && a.my >= s.top() && b.has(a.mx, a.my), false)
+				}
 			}
-			a.label(&a.caption, 12, mid+5, label, a.dim)
 		default:
 			n := i - v.fileRow(0)
 			name := v.paths[n]
@@ -736,12 +796,18 @@ func (a *app) inspectorPress(e event, s scrollList, v *commitInspector) {
 		}
 		return
 	}
+	if a.overFileSteps(e.x, e.y) {
+		a.focus = "tree"
+		b := a.fileSteps(v, s)
+		a.stepChangedFile(e.x < b.x+b.w/2)
+		return
+	}
 	if f := a.fieldButtonAt(e.x, e.y); f != noField {
 		a.focus = "tree" // keep a habitual Ctrl+C from replacing the copy
 		a.copyField(v, f)
 		return
 	}
-	if a.overMessage(e.x, e.y) {
+	if a.overMessage(e.x, e.y) || a.overByline(e.x, e.y) {
 		a.pressMessage(v, e)
 		return
 	}

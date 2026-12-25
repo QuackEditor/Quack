@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// The parts of an open commit with a copy button of their own.
+// The parts of an open commit to copy. All but the date have a button.
 type inspectField int
 
 const (
@@ -13,6 +13,7 @@ const (
 	subjectField
 	bodyField
 	authorField
+	dateField
 )
 
 const (
@@ -20,10 +21,10 @@ const (
 	fieldCopyHeight = 18
 )
 
-// Select text in the message of the open commit. Like the tooltips, this
+// Select text in the message, author and date of the open commit. Like the tooltips, this
 // copies on release, and a double click copies a word at once.
 type messageSelection struct {
-	cursor                 // byte offsets in the message
+	cursor                 // byte offsets in selectable
 	field     inspectField // whose button shows the checkmark
 	copied    time.Time    // until when it shows
 	wordUntil time.Time    // how long a copied word stays highlighted
@@ -51,15 +52,23 @@ func (a *app) inspectFieldAt(x, y int) inspectField {
 		}
 		return bodyField
 	}
-	if v == nil || v.loading != nil || v.identity == nil || a.sidebarResults() != nil || x < 0 || x >= a.Width-splitGrab {
+	if !a.overByline(x, y) {
 		return noField
+	}
+	if x >= a.bylineLayout(v, a.sidebarList()).dateX {
+		return dateField
+	}
+	return authorField
+}
+
+func (a *app) overByline(x, y int) bool {
+	v := a.inspection()
+	if v == nil || v.loading != nil || v.identity == nil && v.when == 0 || a.sidebarResults() != nil || x < 0 || x >= a.Width-splitGrab {
+		return false
 	}
 	s := a.sidebarList()
 	top := s.origin() + v.messageRows*s.stride
-	if y >= max(top, s.top()) && y < min(top+s.stride, s.top()+s.height) && !a.sidebarTrack(s).has(x, y) {
-		return authorField
-	}
-	return noField
+	return y >= max(top, s.top()) && y < min(top+s.stride, s.top()+s.height) && !a.sidebarTrack(s).has(x, y)
 }
 
 func (v *commitInspector) fieldText(f inspectField) string {
@@ -83,7 +92,7 @@ func (v *commitInspector) fieldText(f inspectField) string {
 func (a *app) fieldButton(v *commitInspector, s scrollList, f inspectField) box {
 	first, end := 0, v.subjectLines
 	switch f {
-	case noField:
+	case noField, dateField:
 		return box{}
 	case authorField:
 		x := a.bylineLayout(v, s).buttonX
@@ -170,9 +179,12 @@ func (a *app) messageHit(v *commitInspector, x, y int) (line, at int) {
 	for line < len(v.lines)-1 && y >= v.messageTop(line+1) {
 		line++
 	}
-	text, face := v.lines[line], a.messageFace(v, line)
-	left := (x - 12) * 64
-	for at < len(text) {
+	return line, v.starts[line] + a.labelHit(a.messageFace(v, line), v.lines[line], x-12)
+}
+
+// The position in a label nearest to x, measured from its start.
+func (a *app) labelHit(face *face, text string, x int) (at int) {
+	for left := x * 64; at < len(text); {
 		n, w := a.labelUnit(face, text[at:])
 		if left < w/2 {
 			break
@@ -180,25 +192,89 @@ func (a *app) messageHit(v *commitInspector, x, y int) (line, at int) {
 		left -= w
 		at += n
 	}
-	return line, v.starts[line] + at
+	return at
+}
+
+// One text for the whole selection, as in the tooltip, so a drag can run from
+// the message through the author to the date.
+func (v *commitInspector) selectable() string {
+	text := v.message + "\n" + v.byline
+	if v.when != 0 {
+		text += " " + localDateTime(v.when)
+	}
+	return text
+}
+
+func (v *commitInspector) bylineStarts() (name, date int) {
+	name = len(v.message) + 1
+	return name, name + len(v.byline) + 1
+}
+
+// A label can be shortened in the middle. Positions refer to the whole
+// text, so selecting across the ellipsis copies what it hides.
+func (a *app) fittedHit(label, text string, x int) int {
+	at := a.labelHit(&a.small, label, x)
+	if label != text && at > strings.Index(label, "…") {
+		at += len(text) - len(label)
+	}
+	return at
+}
+
+// The position nearest to a point, and the field it is in.
+func (a *app) selectionHit(v *commitInspector, x, y int) (inspectField, int) {
+	s := a.sidebarList()
+	if len(v.lines) > 0 && clamp(y, s.top(), s.top()+s.height-1) < s.origin()+v.messageRows*s.stride {
+		line, at := a.messageHit(v, x, y)
+		return v.lineField(line), at
+	}
+	l := a.bylineLayout(v, s)
+	name, date := v.bylineStarts()
+	if l.stamp != "" && (l.name == "" || x >= l.dateX) {
+		return dateField, date + a.fittedHit(l.stamp, localDateTime(v.when), x-l.stampX)
+	}
+	return authorField, name + a.fittedHit(l.name, v.byline, x-l.x)
+}
+
+// The other way around: where a position in the whole text is in the label.
+// Anything hidden is at the start or end of the ellipsis.
+func fittedOffset(label, text string, at int, end bool) int {
+	if label == text {
+		return at
+	}
+	first := max(0, strings.Index(label, "…"))
+	last := min(len(label), first+len("…"))
+	switch {
+	case at <= first:
+		return at
+	case at >= len(text)-(len(label)-last):
+		return len(label) - (len(text) - at)
+	case end:
+		return last
+	}
+	return first
+}
+
+// Losing the window's focus ends a drag without a release.
+func (a *app) showsSelection(m *messageSelection) bool {
+	return !m.empty() && (a.drag == messageDrag || !m.wordUntil.IsZero())
 }
 
 func (a *app) pressMessage(v *commitInspector, e event) {
 	a.focus = "tree"
-	line, at := a.messageHit(v, e.x, e.y)
+	f, at := a.selectionHit(v, e.x, e.y)
 	m := &v.picked
 	m.cursor, m.wordUntil = point(at), time.Time{}
 	if e.clicks == 2 {
-		m.cursor = wordAt(&input{text: v.message}, at)
-		a.copyMessage(v, v.lineField(line), true)
+		m.cursor = wordAt(&input{text: v.selectable()}, at)
+		a.copyMessage(v, f, true)
 		return
 	}
 	a.drag = messageDrag
 }
 
 func (a *app) extendMessage() {
-	if v := a.inspection(); v != nil && len(v.lines) > 0 {
-		_, v.picked.Head = a.messageHit(v, a.mx, a.my)
+	if v := a.inspection(); v != nil {
+		_, v.picked.Head = a.selectionHit(v, a.mx, a.my)
 		a.paint = true
 	}
 }
@@ -209,7 +285,7 @@ func (a *app) messageMouse(e event) bool {
 		return false
 	}
 	v := a.inspection()
-	if v == nil || len(v.lines) == 0 {
+	if v == nil {
 		a.drag = ""
 		return false
 	}
@@ -228,8 +304,11 @@ func (a *app) messageMouse(e event) bool {
 		a.mx, a.my = e.x, e.y
 		a.extendMessage()
 		a.drag, a.selectionFrame = "", time.Time{}
-		line, _ := a.messageHit(v, e.x, e.y)
-		a.copyMessage(v, v.lineField(line), false)
+		f, _ := a.selectionHit(v, e.x, e.y)
+		if _, date := v.bylineStarts(); f == authorField && v.picked.lo() >= date {
+			f = dateField // dragged from the date back past its start
+		}
+		a.copyMessage(v, f, false)
 	}
 	return true
 }
@@ -246,9 +325,9 @@ func (a *app) copyMessage(v *commitInspector, f inspectField, word bool) {
 	if m.empty() {
 		return
 	}
-	if !copyText(v.message[m.lo():m.hi()]) {
+	if !copyText(v.selectable()[m.lo():m.hi()]) {
 		m.cursor = cursor{}
-		a.message("Could not copy the message")
+		a.message("Could not copy the text")
 		return
 	}
 	m.copiedAt(f, word, time.Now())
@@ -279,8 +358,7 @@ func (a *app) tickMessage(m *messageSelection, now time.Time) {
 func (a *app) drawMessageSelection(v *commitInspector, i, y int) {
 	m := &v.picked
 	height := v.messageTop(i+1) - v.messageTop(i)
-	// Losing the window's focus ends a drag without a release.
-	if m.empty() || a.drag != messageDrag && m.wordUntil.IsZero() {
+	if !a.showsSelection(m) {
 		return
 	}
 	text, start := v.lines[i], v.starts[i]

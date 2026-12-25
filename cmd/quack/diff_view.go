@@ -240,7 +240,7 @@ func (a *app) drawGuest() {
 
 func (a *app) guestPress(e event) {
 	if e.button == 2 || e.button == 1 && a.guestClose().has(e.x, e.y) {
-		a.exitHistory()
+		a.closePreview()
 	} else if e.button == 1 {
 		if a.revision != nil {
 			a.focus = "code"

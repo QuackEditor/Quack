@@ -7,6 +7,17 @@ import (
 
 const hintClockWidth = 5 + 14 // gap and visible diameter of iconClock
 
+// A date has no copy button. Its clock turns into the checkmark instead.
+const clockRow = -1
+
+func (a *app) clock(x, y int, copied bool) {
+	if copied {
+		a.icon(iconCheck, x, y, a.green)
+	} else {
+		a.icon(iconClock, x, y, a.muted)
+	}
+}
+
 // History can append pages and reallocate its rows while the card is open.
 type commitHint struct {
 	hoverCard
@@ -116,6 +127,7 @@ func (a *app) showCommitHint(index int) {
 	author.cells = append(author.cells, hoverCell{end: stamp.start, width: space, color: a.dim})
 	author.cells = append(author.cells, stamp.cells...)
 	author.clockX = left + width - hoverPadX - stampW - hintClockWidth
+	author.clockAt = stamp.start
 	author.field.buttonX = left + hoverPadX + authorW + 4
 	hash.cells = append(hash.cells, path.cells...)
 	hash.field.buttonX = left + hoverPadX + hashW + 4

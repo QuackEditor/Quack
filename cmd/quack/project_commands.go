@@ -162,12 +162,12 @@ func (g *gitStatus) changedNames() []string {
 
 func (a *app) stepChangedFile(reverse bool) {
 	if v := a.inspection(); v != nil {
-		if n := len(v.paths); n > 1 {
-			step := 1
+		if n := len(v.paths); n > 1 || n == 1 && v.selected < 0 {
+			i := v.selected + 1
 			if reverse {
-				step = -1
+				i = max(0, v.selected) - 1 // from no file, the last one
 			}
-			a.inspectFile(v, (v.selected+step+n)%n)
+			a.inspectFile(v, (i+n)%n)
 			a.revealRow(a.sidebarList(), v.fileRow(v.selected), 0)
 		}
 		return

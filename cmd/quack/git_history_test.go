@@ -508,6 +508,15 @@ func TestHistoryHintDateTime(t *testing.T) {
 	if check, id := h.hoveredCopyButton(s, x, y); id != 1 || check.x+check.w > x-hintClockWidth || h.copyButtonAt(s, x, y) != 0 {
 		t.Fatal("selection check should sit before the clock without covering the timestamp")
 	}
+	h.copiedText(clockRow, false)
+	a.mx, a.my, a.list = x+2, y, nil
+	a.drawCommitHint(h)
+	check := func(id symbol) bool {
+		return slices.ContainsFunc(a.list, func(q quad) bool { return int(q.u) == a.icons[id].x })
+	}
+	if !check(iconCheck) || check(iconClock) || check(iconDuplicate) {
+		t.Fatal("copying the date should turn its clock into the check")
+	}
 }
 
 func TestHistoryHintBranchSelection(t *testing.T) {

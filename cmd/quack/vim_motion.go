@@ -94,8 +94,13 @@ func (c vimCommand) move(d *document, from int) (int, bool) {
 		if c.motion == "k" {
 			n = -n
 		}
+		target := clamp(row+n, 0, t.lines()-1)
+		// Vim cancels the operator when there is no line to move to.
+		if c.op != "" && target == row {
+			return from, false
+		}
 		col, _ := t.xy(p, d.indent.size())
-		p = t.offset(clamp(row+n, 0, t.lines()-1), col, d.indent.size())
+		p = t.offset(target, col, d.indent.size())
 	case "0":
 		p = start
 	case "^":
@@ -117,10 +122,21 @@ func (c vimCommand) move(d *document, from int) (int, bool) {
 					p = wordEnd(t, p)
 				} else {
 					p = wordRight(t, p)
-					if c.op != "" && i == n-1 {
-						eol := t.end(t.prefix(last).lines)
-						if last < eol && p > eol {
-							p = eol
+					if c.op != "" && (c.op != "c" || t.kind(from) == 0) {
+						// Vim counts an empty line as a word here.
+						at := t.prefix(last).lines
+						for r := at + 1; t.start(r) < p; r++ {
+							if t.start(r) == t.end(r) {
+								p = t.start(r)
+								break
+							}
+						}
+						if i == n-1 {
+							stop := t.end(at)
+							if last == stop && from == start && c.op != "c" {
+								stop = t.start(at + 1)
+							}
+							p = min(p, stop)
 						}
 					}
 				}

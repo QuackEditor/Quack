@@ -159,6 +159,29 @@ func TestVimMotions(t *testing.T) {
 		{"foo", "ohey", "foo\nhey"},
 		{"foo", "Ohey", "hey\nfoo"},
 		{"", "i🦆", "🦆"},
+		{"{\n\n    return 1", "jcwfoo", "{\nfoo\n    return 1"},
+		{"a\n\n\n  b", "jdw", "a\n\n  b"},
+		{"a\n\n\n  b", "j2dw", "a\n  b"},
+		{"a\n\n\n  b", "jd2w", "a\n  b"},
+		{"a\n\n\n  b", "j2cwX", "a\nX\n  b"},
+		{"a\n\n\n  b", "jwx", "a\n\n\n  "},
+		{"a\n\n  b", "jywP", "a\n\n\n  b"},
+		{"a\r\n\r\n  b", "jdw", "a\r\n  b"},
+		{"a\n", "jdw", "a\n"},
+		{"a\n", "jcwX", "a\nX"},
+		{"\nfoo bar", "2dw", "bar"},
+		{"foo\n\nbar", "d2w", "bar"},
+		{"x foo\n\nbar", "wd2w", "x \nbar"},
+		{"foo\n\nbar", "c2wX", "X"},
+		{"a\nb", "jdj", "a\nb"},
+		{"a\nb", "jd5j", "a\nb"},
+		{"a\nb", "dk", "a\nb"},
+		{"a\nb", "jcj", "a\nb"},
+		{"a\nb", "ck", "a\nb"},
+		{"a\nb", "jyjP", "a\nb"},
+		{"a\nb", "ykP", "a\nb"},
+		{"a\nb\nc\nd", "jd5j", "a"},
+		{"a\nb\nc\nd", "jjd5k", "d"},
 	} {
 		t.Run(tc.keys, func(t *testing.T) {
 			a := keyApp(t, vimMode, tc.input)
@@ -173,6 +196,17 @@ func TestVimMotions(t *testing.T) {
 			checkText(t, a, tc.input)
 		})
 	}
+}
+
+func TestVimRepeatOnEmptyLines(t *testing.T) {
+	a := keyApp(t, vimMode, "a\n\n\n\n  b")
+	typeKeys(a, "jdw.")
+	checkText(t, a, "a\n\n  b")
+	a = keyApp(t, vimMode, "a\n\n\n  b")
+	typeKeys(a, "jcwX")
+	press(a, "Escape", 0)
+	typeKeys(a, "j.")
+	checkText(t, a, "a\nX\nX\n  b")
 }
 
 func TestVimFieldsAndLists(t *testing.T) {

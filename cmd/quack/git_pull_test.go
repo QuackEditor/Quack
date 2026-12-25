@@ -122,3 +122,61 @@ func TestSyncRebaseStops(t *testing.T) {
 		})
 	}
 }
+
+func TestSyncMergeMessage(t *testing.T) {
+	const typed = "Join both sides\n\n# 1 stays"
+	for _, c := range []struct{ name, typed, want, left string }{
+		{"pull", typed, typed, ""},
+		{"terminal", typed, typed, ""},
+		{"empty field", "", "Merge origin/test/main into test/main", ""},
+		{"rejected", typed, "test/main", typed},
+		{"abort", typed, "test/main", typed},
+		{"rebase", typed, "test/main", typed},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			ctx := context.Background()
+			root, run := divergedFixture(t)
+			s := snapshotFor(t, root)
+			if c.name == "terminal" {
+				if _, e := gitRun(ctx, root, "", "merge", "topic"); e == nil {
+					t.Fatal("no conflict")
+				}
+			} else {
+				r := &syncRecord{Root: root, Project: root, Branch: s.Branch, Head: s.Head, Strategy: "merge", Target: s.Refs["refs/heads/topic"]}
+				if c.name == "rebase" {
+					r.Strategy = "rebase"
+				}
+				must(t, integrate(ctx, s, r))
+			}
+			must(t, os.WriteFile(filepath.Join(root, "a"), []byte("both\n"), 0644))
+			run("add", "a")
+			if c.name == "rejected" {
+				hook := filepath.Join(root, ".git", "hooks", "commit-msg")
+				must(t, os.MkdirAll(filepath.Dir(hook), 0700))
+				must(t, os.WriteFile(hook, []byte("#!/bin/sh\nexit 1\n"), 0700))
+			}
+
+			a := historyApp(t, root)
+			a.toggleGitView()
+			a.syncUI.snap = snapshotFor(t, root)
+			a.commit.set(c.typed)
+			if c.name == "abort" || c.typed == "" {
+				r, e := loadSyncRecord(root)
+				must(t, e)
+				a.finishIntegration(a.syncUI.snap, r, c.name == "abort")
+			} else {
+				a.submitCommit()
+			}
+			waitSync(t, a)
+			if got, e := gitRun(ctx, root, "", "log", "-1", "--format=%B"); e != nil || got != c.want {
+				t.Errorf("committed %q, want %q (%v, %s)", got, c.want, e, a.notice)
+			}
+			if a.commit.text != c.left {
+				t.Errorf("field holds %q, want %q", a.commit.text, c.left)
+			}
+			if open := snapshotFor(t, root).Operation != ""; open != (c.name == "rejected") {
+				t.Error("operation open:", open, a.notice)
+			}
+		})
+	}
+}

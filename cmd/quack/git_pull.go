@@ -306,7 +306,7 @@ func (a *app) finishIntegration(s syncSnapshot, r *syncRecord, abort bool) {
 	a.syncChange(s, s.Operation, true, func(ctx context.Context) error {
 		return advanceIntegration(ctx, s, r, abort, msg, reviewed)
 	}, func(err error) {
-		if err == nil && r.Strategy == "review" && a.commit.text == msg {
+		if err == nil && (r.Strategy == "review" || s.Operation == "Merge" && !abort) && a.commit.text == msg {
 			a.commit = commitField{}
 		}
 		a.afterIntegration(s, r, err)
@@ -326,9 +326,11 @@ func advanceIntegration(ctx context.Context, s syncSnapshot, r *syncRecord, abor
 	args := []string{"-c", "core.editor=true", strings.ToLower(s.Operation), "--continue"}
 	if abort {
 		args = []string{strings.ToLower(s.Operation), "--abort"}
-	} else if s.Operation == "Merge" && r.Strategy == "review" {
-		if err := checkStaged(ctx, s.Root, reviewed); err != nil {
-			return err
+	} else if s.Operation == "Merge" {
+		if r.Strategy == "review" {
+			if err := checkStaged(ctx, s.Root, reviewed); err != nil {
+				return err
+			}
 		}
 		if strings.TrimSpace(msg) != "" {
 			args = []string{"commit", "-F", "-"}

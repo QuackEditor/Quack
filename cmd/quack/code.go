@@ -75,6 +75,35 @@ func (a *app) projectDuckArea() box {
 	return box{x - projectDuckSize/2, y - projectDuckSize/2, projectDuckSize, projectDuckSize}
 }
 
+// The actions below the duck, while no file is open.
+var startActions = [...]struct {
+	region     editorRegion
+	label, key string
+}{
+	{editorOpenFile, "Open file", "Ctrl+P"},
+	{editorSearchProject, "Search project", "Ctrl+Shift+F"},
+	{editorCommands, "Command palette", "Ctrl+Shift+P"},
+}
+
+// A short window has no room for the project name and path above them.
+func (a *app) startHeadings() (name, path bool) {
+	h := a.h - a.barHeight()
+	return a.root != "" && h > 330, a.root != "" && h > 410
+}
+
+func (a *app) startActionBox(i int) box {
+	duck := a.projectDuckArea()
+	y := duck.y + duck.h
+	name, path := a.startHeadings()
+	if name {
+		y += 37
+	}
+	if path {
+		y += 32
+	}
+	return box{duck.x + duck.w/2 - 130, y + 12 + i*30, 260, 30}
+}
+
 func (a *app) codeView() {
 	a.refreshSymbolLink()
 	a.blame.hits = a.blame.hits[:0]
@@ -111,24 +140,27 @@ func (a *app) codeView() {
 		x := duck.x + duck.w/2
 		a.logo(iconProjectDuck, x, duck.y+duck.h/2)
 		y := duck.y + duck.h
-		if a.root != "" && a.h-topBar > 330 {
+		showName, showPath := a.startHeadings()
+		if showName {
 			name := a.fitName(&a.heading, filepath.Base(a.root), min(380, a.w-a.Width-40))
 			a.label(&a.heading, x-a.width(&a.heading, name)/2, y+34, name, a.fg)
-			y += 37
-			if a.h-topBar > 410 {
+			if showPath {
 				path := a.fitName(&a.ui, a.root, min(480, a.w-a.Width-40))
-				a.text(x-a.width(&a.ui, path)/2, y+20, path, a.dim)
-				y += 32
+				a.text(x-a.width(&a.ui, path)/2, y+57, path, a.dim)
 			}
 		}
-		for i, hint := range [...]struct{ label, key string }{
-			{"Open file", "Ctrl+P"},
-			{"Search project", "Ctrl+Shift+F"},
-			{"Command palette", "Ctrl+Shift+P"},
-		} {
-			baseline := y + 32 + i*30
-			a.text(x-120, baseline, hint.label, a.fg)
-			a.keycap(x+120, baseline-5, a.shortcutLabel(hint.key), a.dim)
+		region := outsideEditor
+		if a.focused && a.drag == "" && !a.confirming() {
+			region = a.editorRegion(a.mx, a.my)
+		}
+		for i, v := range startActions {
+			b := a.startActionBox(i)
+			if region == v.region {
+				a.menuHighlight(b, a.blue, false, a.link.start == v.region)
+			}
+			mid := b.y + b.h/2
+			a.text(b.x+10, mid+5, v.label, a.fg)
+			a.keycap(b.x+b.w-10, mid, a.shortcutLabel(v.key), a.dim)
 		}
 		return
 	}

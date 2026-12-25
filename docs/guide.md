@@ -516,7 +516,7 @@ The panel is hidden in Git Changes, search results, a file's list of commits and
 
 ### Author avatars
 
-**Settings → Git avatars** controls the graph, search results, file history, commit details and blame. Hover over an author to see the name and email recorded in Git.
+**Settings → Git avatars** controls the graph, search results, file history, commit details and blame. Hover over an author in blame to see the name and email recorded in Git.
 
 - **Local initials only** is the default. Quack draws initials in a consistent color without contacting an avatar service.
 - **Disabled** hides avatars and makes no avatar requests.

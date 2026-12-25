@@ -86,7 +86,6 @@ type app struct {
 	git                        gitTracker
 	blame                      blameTracker
 	avatars                    avatarStore
-	authorHint                 string
 	gitView                    *gitView
 	history                    *gitHistory // owns the sidebar, or the part above the panel
 	graph                      *gitHistory // in the panel below the file tree

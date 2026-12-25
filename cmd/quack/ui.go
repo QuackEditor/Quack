@@ -599,7 +599,6 @@ func (a *app) replayFrame() {
 func (a *app) render() {
 	chrome, held := a.heldChrome(), a.heldEditor()
 	a.hasCaret, a.splitFrame = false, false
-	a.authorHint = ""
 	a.avatars.frame++
 	a.inputArea = box{}
 	a.win.layoutTitleBar(a.barHeight())

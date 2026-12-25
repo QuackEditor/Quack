@@ -413,8 +413,7 @@ func (a *app) drawButtonHint() {
 		}
 		button = a.status.git
 		y = button.y - 34
-	case a.focused && !a.popupOpen() && a.dialog == "" && a.drag == "" && (a.authorHint != "" || len(a.blame.hits) > 0) && a.historyAt(a.mx, a.my) < 0:
-		label = a.authorHint
+	case a.focused && !a.popupOpen() && a.dialog == "" && a.drag == "" && len(a.blame.hits) > 0 && a.historyAt(a.mx, a.my) < 0:
 		if hit := a.blameAt(a.mx, a.my); hit.id != "" {
 			label = authorLabel(hit.author, hit.email)
 		}

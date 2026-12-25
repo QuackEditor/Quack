@@ -91,7 +91,7 @@
       try { document.documentElement.dataset.theme = localStorage.getItem('quack-theme') || 'quack' } catch {}
     </script>
     <link rel="stylesheet" href="style.css?v=0.16.0-goal">
-    <script type="module" src="page.js?v=0.16.0-theme"></script>
+    <script type="module" src="page.js?v=0.19.0"></script>
   </head>
   <body>
     <main>
@@ -260,14 +260,14 @@ scoop install quack/quack</code>
           <span role="status"></span>
         </div>
       </div>
-      <p>Install with <a href="https://mise.jdx.dev/getting-started.html">mise</a><span id="mise-amd64"> (amd64 only)</span></p>
+      <p>Install with <a href="https://mise.jdx.dev/getting-started.html">mise</a></p>
       <div class="command">
         <code id="mise-command"></code>
         <button id="copy-mise" aria-describedby="mise-command">Copy</button>
         <span role="status"></span>
       </div>
       <p>Then run <code>quack .</code> in your project folder.</p>
-      <h3>Or download <a id="release" href="https://github.com/QuackEditor/Quack/releases/tag/v0.16.0">Quack 0.16.0</a> · <a id="checksums" title="SHA-256 checksums">Checksums</a></h3>
+      <h3>Or download <a id="release" href="https://github.com/QuackEditor/Quack/releases/tag/v0.19.0">Quack 0.19.0</a> · <a id="checksums" title="SHA-256 checksums">Checksums</a></h3>
       <label class="picker" id="packages">Package
         <select id="package">
           <option value="deb">Ubuntu, Debian (.deb)</option>
@@ -281,7 +281,7 @@ scoop install quack/quack</code>
         <a id="arm">ARM64</a>
       </div>
       <p id="steps"></p>
-      <a id="guide" href="https://github.com/QuackEditor/Quack/blob/v0.16.0/docs/install.md">Full install instructions ↗</a>
+      <a id="guide" href="https://github.com/QuackEditor/Quack/blob/v0.19.0/docs/install.md">Full install instructions ↗</a>
     </dialog>
 
     <dialog id="setup" aria-labelledby="setup-title">

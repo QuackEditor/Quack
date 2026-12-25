@@ -190,9 +190,7 @@ function updateBuilds() {
   $('#x64').href = url + '-amd64.' + ext
   $('#x64').textContent = os === 'darwin' ? 'Intel' : 'Intel / AMD'
   const arm = $('#arm')
-  arm.hidden = os === 'freebsd'
-  if (arm.hidden) arm.removeAttribute('href')
-  else arm.href = url + '-arm64.' + ext
+  arm.href = url + '-arm64.' + ext
   arm.textContent = os === 'darwin' ? 'Apple Silicon' : 'ARM64'
   $('#orz').hidden = os === 'windows'
   $('#scoop').hidden = os !== 'windows'
@@ -206,7 +204,6 @@ function updateBuilds() {
     command.textContent = install
     setCopyLabel($('#copy-mise'), 'Copy')
   }
-  $('#mise-amd64').hidden = os !== 'freebsd'
 
   $('#steps').textContent = pack?.steps || instructions[os] || instructions.bsd
   $('#guide').hash = os === 'darwin' ? 'macos' : os

@@ -143,7 +143,7 @@ func (a *app) drawFieldButtons(v *commitInspector, s scrollList) {
 			icon, color = iconCheck, a.green
 		}
 		if over {
-			a.toolFace(b, true, false)
+			a.inlineFace(b)
 		}
 		a.icon(icon, b.x+b.w/2, b.y+b.h/2, color)
 	}

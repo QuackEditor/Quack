@@ -368,7 +368,7 @@ func historyHintApp(c historyCommit, dpi scale) *app {
 	}
 	a.scrollCap = box{w: dpi.thumbWidth(), h: dpi.thumbWidth()}
 	// Preload the panel masks so the whole hint can be drawn without GL.
-	for _, r := range []int{6, 7} {
+	for _, r := range []int{inlineRadius, 6, 7} {
 		a.disks[r] = box{w: 2 * dpi.px(r), h: 2 * dpi.px(r)}
 	}
 	a.panelShadow = box{w: 256, h: 256}

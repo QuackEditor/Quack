@@ -2,11 +2,12 @@ package main
 
 // Controls come in two families. Tool controls are flat, square and compact,
 // for bars, headings and rows: status bar, sidebar, comparisons, Find. Only the
-// new tab button and closeButton are round. Action buttons are raised, for dialogs
-// and panels.
+// new tab button and closeButton are round, and inlineFace has soft corners.
+// Action buttons are raised, for dialogs and panels.
 
 const (
 	actionRadius = 6
+	inlineRadius = 4
 	toolHeight   = 22
 	chevronWidth = 14
 )
@@ -58,6 +59,9 @@ func (p *painter) closeButton(b box, over bool) {
 	}
 	p.icon(iconTabClose, x, y, p.toolInk(over, false))
 }
+
+// Copy buttons that sit beside text, rather than fill a bar, have soft corners.
+func (p *painter) inlineFace(b box) { p.rounded(b, inlineRadius, p.toolHover()) }
 
 // An icon alone needs no fill until the pointer reaches it.
 func (p *painter) toolIcon(b box, icon symbol, over, on bool) {

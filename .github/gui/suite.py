@@ -366,6 +366,7 @@ def test_duck(d, rec, edited, line, session, recent, other_project):
                    retry=True, expect=welcome_visible, reason="second welcome screen missing")
             if not shortcut:
                 # Select a different project and verify which folder was opened.
+                welcome_width = child.w
                 child.click(child.w//2+75, child.h//2+3)
                 wait_for(lambda: Path(json.loads(recent.read_text(encoding="utf-8"))[0]) == other_project,
                          "second window did not open the other project")
@@ -374,6 +375,13 @@ def test_duck(d, rec, edited, line, session, recent, other_project):
                        expect=lambda f: not welcome_visible(f) and visible_text(f, (30, 45, 205, 132), 100),
                        reason="second project tree did not appear")
                 if isinstance(d, Mac):
+                    # The window grows from the welcome size after the project
+                    # opens. Its final frame decides what the clicks can reach.
+                    def grown():
+                        child.geometry()
+                        return child.w > welcome_width
+
+                    wait_for(grown, "second project kept the welcome size")
                     # Leave the child's left edge and the parent's first row
                     # exposed so both clicks reach the intended editor.
                     child.drag(child.w-25, 21, -min(110, child.bounds[0]), 110)

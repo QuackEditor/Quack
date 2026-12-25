@@ -22,7 +22,8 @@ class Process:
         self.title = "Quack" if parent else project.name
         if parent:
             # Only attach to a welcome window launched by our fixture.
-            for _ in range(150):
+            # Emulated guests can need far longer to start a process.
+            for _ in range(600 if os.getenv("QUACK_EMULATED") else 150):
                 parent.check()
                 children = parent.children()
                 if children:
@@ -319,8 +320,9 @@ class Mac(Process):
         self.check()
         self.helper.stdin.write(command + "\n")
         self.helper.stdin.flush()
-        if self.reply() != "ok":
-            raise RuntimeError("macOS input helper failed")
+        reply = self.reply()
+        if reply != "ok":
+            raise RuntimeError(f"macOS input helper failed: {reply or 'no reply'}")
 
     def focus(self):
         self.send("focus")

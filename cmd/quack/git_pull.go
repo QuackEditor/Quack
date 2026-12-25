@@ -312,6 +312,7 @@ func (a *app) finishIntegration(s syncSnapshot, r *syncRecord, abort bool) {
 	if !a.leaveMerge() {
 		return
 	}
+	a.syncUI.fields = nil
 	if r == nil {
 		r = &syncRecord{Root: s.Root, Project: a.root, Head: s.Head, Branch: s.Branch}
 	}

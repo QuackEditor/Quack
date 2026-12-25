@@ -103,6 +103,7 @@ func (a *app) pruneMergeTabs() {
 			t.diff.asked = false
 			continue
 		}
+		delete(a.syncUI.fields, t.diff.path)
 		if i != a.Active || a.gitPreviewOpen() {
 			a.endTabDrag(false)
 			a.Tabs = slices.Delete(a.Tabs, i, i+1)

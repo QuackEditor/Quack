@@ -502,6 +502,26 @@ func TestMergeTabs(t *testing.T) {
 	tabs("plain.txt")
 }
 
+func TestMergeUndoAfterSwitch(t *testing.T) {
+	u, _, settle := mergeTabs(t)
+	a := u.a
+	u.click(0, 1)
+	settle()
+	before := a.syncUI.editor.field.text
+	a.runMergeAction(a.syncUI.editor, useCurrent, 0)
+	a.openMode("plain.txt", true)
+	settle()
+	a.switchTab(0)
+	settle()
+	if got := a.syncUI.editor.field.text; got != "ours\n" {
+		t.Fatalf("%q", got)
+	}
+	a.runMergeAction(a.syncUI.editor, undoMerge, 0)
+	if got := a.syncUI.editor.field.text; got != before {
+		t.Fatalf("%q, want %q", got, before)
+	}
+}
+
 // The menu of the conflict list works beside an open conflict.
 func TestMergeAbortFromMenu(t *testing.T) {
 	u, _, settle := mergeTabs(t)

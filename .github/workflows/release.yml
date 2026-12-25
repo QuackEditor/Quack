@@ -10,20 +10,11 @@ permissions:
   contents: read
 
 jobs:
+  # Tags build and test every platform below.
   linux:
     if: github.ref_type != 'tag'
-    name: Linux ${{ matrix.arch }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: x64
-            cpu: amd64
-            runner: ubuntu-24.04
-          - arch: ARM64
-            cpu: arm64
-            runner: ubuntu-24.04-arm
-    runs-on: ${{ matrix.runner }}
+    name: Linux x64
+    runs-on: ubuntu-24.04
     steps:
       - name: Check out the source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -46,16 +37,16 @@ jobs:
         run: make test
       - name: Build and verify the package
         run: |
-          python3 .github/gui/package.py linux-${{ matrix.cpu }}
+          python3 .github/gui/package.py linux-amd64
           test "$(stage/quack/quack -version)" = "Quack dev"
           desktop-file-validate stage/quack/share/applications/quack.desktop
       - name: Install the deb and rpm in clean containers
-        run: packaging/test.sh dist/quack-linux-${{ matrix.cpu }} ubuntu-24.04 ubuntu-26.04 debian-13 fedora
+        run: packaging/test.sh dist/quack-linux-amd64 ubuntu-24.04 ubuntu-26.04 debian-13 fedora
       - name: Upload the package
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: linux-${{ matrix.cpu }}
-          path: dist/quack-linux-${{ matrix.cpu }}.tar.gz
+          name: linux-amd64
+          path: dist/quack-linux-amd64.tar.gz
           if-no-files-found: error
 
   desktop:

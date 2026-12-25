@@ -2,7 +2,7 @@
 
 Open [Actions → Desktop tests](https://github.com/QuackEditor/Quack/actions/workflows/interactive-debug.yml) and click **Run workflow**. Choose the OS and CPU. Leave **source** selected to build the chosen revision and run the entire suite. Only one target runs. The job ends when the checks finish, with a default timeout of 30 minutes. Use **Cancel workflow** to stop it early.
 
-To test a previous package, select **artifact** and enter the number after `/actions/runs/` in its build URL. Use a successful **source** run on `main` for the same OS and CPU, or a successful **Build and release** push to `main` for Linux. For example, an ARM64 Mac requires a `package-darwin-arm64` artifact. The workflow checks the repository, workflow, branch, event, commit and artifact digest. It rejects missing, expired and mismatched packages. It checks the executable’s OS and CPU before launch and verifies the embedded revision when present.
+To test a previous package, select **artifact** and enter the number after `/actions/runs/` in its build URL. Use a successful **source** run on `main` for the same OS and CPU, or a successful **Build and release** push to `main` for Linux x64. For example, an ARM64 Mac requires a `package-darwin-arm64` artifact. The workflow checks the repository, workflow, branch, event, commit and artifact digest. It rejects missing, expired and mismatched packages. It checks the executable’s OS and CPU before launch and verifies the embedded revision when present.
 
 ## Reading the results
 

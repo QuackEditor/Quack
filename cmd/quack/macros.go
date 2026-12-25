@@ -26,6 +26,28 @@ type macroState struct {
 	steps     []macroStep
 	replay    *macroReplay
 }
+
+// Line and word commands choose their range from the text around the caret,
+// so a macro runs them again instead of repeating what they changed.
+// These names are stored in macros.json.
+const (
+	macroComment   = "Toggle Line Comment"
+	macroIndent    = "Indent Lines"
+	macroUnindent  = "Unindent Lines"
+	macroWordLeft  = "Delete Word Left"
+	macroWordRight = "Delete Word Right"
+)
+
+var macroLineCommands = map[commandID]string{
+	selectLines:   "Select Line",
+	deleteLines:   "Delete Line",
+	joinLines:     "Join Lines",
+	moveUp:        "Move Line Up",
+	moveDown:      "Move Line Down",
+	duplicateUp:   "Duplicate Line Up",
+	duplicateDown: "Duplicate Line Down",
+}
+
 type macroReplay struct {
 	doc     *document
 	steps   []macroStep
@@ -74,7 +96,11 @@ func (a *app) captureMacro() func() {
 			return
 		}
 		after := d.main()
-		if version != d.version || after == before {
+		if version != d.version {
+			a.message("Change not recorded in the macro")
+			return
+		}
+		if after == before {
 			return
 		}
 		x, y := d.root.xy(before.Head, d.indent.size())
@@ -87,6 +113,34 @@ func (a *app) captureMacro() func() {
 		}
 		m.steps = append(m.steps, move)
 	}
+}
+
+// Recording pauses until the command is done, so its edit is not stored too.
+func (d *document) recordCommand(name string) func() {
+	m := d.capture
+	if m == nil || name == "" {
+		return func() {}
+	}
+	m.steps = append(m.steps, macroStep{Kind: "command", Text: name})
+	d.capture = nil
+	return func() { d.capture = m }
+}
+func (d *document) runMacroCommand(name string) error {
+	switch name {
+	case macroComment:
+		return d.lineEdit(false, true)
+	case macroIndent, macroUnindent:
+		return d.lineEdit(name == macroUnindent, false)
+	case macroWordLeft, macroWordRight:
+		d.erase(name == macroWordLeft, true)
+		return nil
+	}
+	for id, s := range macroLineCommands {
+		if s == name {
+			return d.lineCommand(id)
+		}
+	}
+	return nil
 }
 func (d *document) recordEdit(op change) {
 	c := d.main()
@@ -138,8 +192,17 @@ func (a *app) advanceMacro() {
 	for n := 0; n < 128 && len(m.steps) > 0 && time.Now().Before(deadline); n++ {
 		step := m.steps[0]
 		m.steps = m.steps[1:]
-		c, t := d.main(), d.root
+		c, t, version := d.main(), d.root, d.version
 		switch step.Kind {
+		case "command":
+			// Typing just before or after the replay is its own undo step.
+			d.joinUndo = m.changed
+			d.lastType = time.Time{}
+			if err := d.runMacroCommand(step.Text); err != nil {
+				a.message(err.Error())
+			}
+			d.joinUndo = false
+			d.lastType = time.Time{}
 		case "navigate":
 			a.navigate(event{key: step.Key, ctrl: step.Ctrl, shift: step.Shift})
 		case "move":
@@ -172,14 +235,16 @@ func (a *app) advanceMacro() {
 			d.joinUndo = m.changed
 			d.apply([]change{{lo, hi, step.Text}}, false)
 			d.joinUndo = false
-			if !m.changed {
-				d.undo[len(d.undo)-1] = m.start
-				m.changed = true
-			}
 			if step.Columns != 0 || step.Selection != 0 {
 				head := d.boundary(max(lo, d.main().Head-step.Columns))
 				d.set(cursor{d.boundary(head + step.Selection), head})
 			}
+		}
+		if !m.changed && d.version != version {
+			// Keep the tree of this undo step. A line command can finish
+			// indexing, which the tree from the start of the replay lacks.
+			d.undo[len(d.undo)-1].carets = m.start.carets
+			m.changed = true
 		}
 	}
 	m.version = d.version

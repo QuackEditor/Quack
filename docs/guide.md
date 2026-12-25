@@ -446,7 +446,7 @@ To add a template, put `snippets.json` beside [settings.json](#settings). Use a 
 }
 ```
 
-Choose **Start Recording Macro** with one cursor. For example, press Home, Shift+End, type a quote to wrap the selected text, then press Down and Home. Choose **Stop Recording Macro**, then **Replay Macro** to repeat those edits and movements. Replay works across keyboard modes. Esc stops a long replay. One Undo reverses the completed portion. File and menu actions stay outside the recording.
+Choose **Start Recording Macro** with one cursor. For example, press Home, Shift+End, type a quote to wrap the selected text, then press Down and Home. Choose **Stop Recording Macro**, then **Replay Macro** to repeat those edits and movements. Line and word commands such as **Delete Line** run again on the text at the caret. With one cursor, when a key typed in the code changes it in a way that cannot be recorded, Quack says so. Other changes, such as Replace or edits with several cursors, are left out without a message. Replay works across keyboard modes. Esc stops a long replay. One Undo reverses the completed portion. File and menu actions stay outside the recording.
 
 Recordings last for this window. **Save Macro** stores the recording by name in `macros.json` beside the settings file. **Run Saved Macro** searches those names. Recordings can include typed or pasted text. Avoid saving secrets in macros.
 

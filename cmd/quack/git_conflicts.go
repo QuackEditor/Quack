@@ -501,10 +501,15 @@ func (a *app) recoverMenu(s syncSnapshot) {
 	list = append(list, revisionAction{"Resolve file…", func() { a.conflictList(s) }})
 	if s.Operation != "" {
 		if !a.git.conflicts {
-			list = append(list, revisionAction{"Continue " + s.Operation, func() { a.finishIntegration(s, r, false) }})
+			list = append(list, revisionAction{"Continue " + s.Operation, func() { a.finishIntegration(s, r, stepContinue) }})
+		}
+		if s.Operation != "Merge" {
+			list = append(list, revisionAction{"Skip This Commit…", func() {
+				a.syncConfirm("Leave out the current commit and its conflict resolutions", func() { a.finishIntegration(s, r, stepSkip) })
+			}})
 		}
 		list = append(list, revisionAction{"Abort " + s.Operation + "…", func() {
-			a.syncConfirm("Abort "+s.Operation+" and discard conflict resolutions", func() { a.finishIntegration(s, r, true) })
+			a.syncConfirm("Abort "+s.Operation+" and discard conflict resolutions", func() { a.finishIntegration(s, r, stepAbort) })
 		}})
 	} else if r != nil && len(r.Items) == 0 {
 		list = append(list, revisionAction{"Clear finished review…", func() {

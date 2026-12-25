@@ -105,7 +105,7 @@ func (a *app) submitCommit() {
 			a.message(err.Error())
 			return
 		}
-		a.finishIntegration(s, r, false)
+		a.finishIntegration(s, r, stepContinue)
 		return
 	}
 	status, msg := a.git.gitStatus, a.commit.text

@@ -164,6 +164,7 @@ type syncRecord struct {
 	Items                                                                []restoreItem
 	Pending                                                              *syncIntent
 	Conflict                                                             *conflictDraft
+	Goal                                                                 gitGoal
 }
 type conflictDraft struct {
 	Rename                             *renameConflict

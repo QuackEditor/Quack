@@ -526,7 +526,7 @@ func (a *app) mouse(e event) {
 		region := a.editorRegion(x, y)
 		mergeIcon, overMerge := a.mergePointer(x, y)
 		rebaseIcon, overRebase := a.rebasePointer(x, y)
-		if a.prefs.EnableLSP && region == editorText && a.drag == "" {
+		if a.prefs.EnableLSP && region == editorText && a.drag == "" && !e.settled {
 			a.scheduleHover(x, y)
 		}
 		switch {

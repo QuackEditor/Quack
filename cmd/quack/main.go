@@ -8,6 +8,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -249,6 +250,9 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 		now := time.Now()
 		if win.scrollClock.ready(now, a.scrolling() || !a.tabRow.last.IsZero()) {
 			a.paintFrame(now)
+			if e, ok := a.settleRelease(); ok {
+				a.queued = slices.Insert(a.queued, 0, e)
+			}
 		}
 		now = time.Now()
 		wait := a.wait()
@@ -265,6 +269,9 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 				break
 			}
 			timeout = 0
+			if !ev.settled {
+				a.trackRelease(ev)
+			}
 			if (a.syncUI.peer != nil || a.syncUI.writing) && ev.kind != evWindow && ev.kind != evQuit {
 				continue
 			}

@@ -598,6 +598,9 @@ func (a *app) waitForProject(ctx context.Context, cancel context.CancelFunc, sto
 			a.paint = a.paint || animate
 			a.paintFrame(now)
 		}
+		if e, ok := a.settleRelease(); ok {
+			a.welcomeEvent(e)
+		}
 		now = time.Now()
 		timeout := a.inputTimeout(500, now)
 		if a.scrolling() {
@@ -610,12 +613,16 @@ func (a *app) waitForProject(ctx context.Context, cancel context.CancelFunc, sto
 		if w.pending != nil || w.refresh != nil {
 			timeout = 20
 		}
+		if a.paint {
+			timeout = 0
+		}
 		for i := 0; i < 64 && !a.quit; i++ {
 			e, ok := a.win.next(timeout)
 			if !ok {
 				break
 			}
 			timeout = 0
+			a.trackRelease(e)
 			if id := a.welcomeEvent(e); id != 0 {
 				a.chooseProject(ctx, id)
 			}

@@ -52,6 +52,7 @@ type app struct {
 	refreshing                 *remoteRefresh
 	waiting                    bool    // for a remote answer, with a notice
 	queued                     []event // input that arrived during such a wait
+	released                   event   // pointer to replay after the release is drawn
 	openResult                 chan error
 	entries                    []entry
 	treeSelect                 int

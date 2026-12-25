@@ -3,8 +3,10 @@ package main
 import "strings"
 
 // Shortcuts drawn as the keys of a keyboard. Keys that are held together sit
-// side by side, with a wider gap between two strokes.
+// side by side, with a wider gap between two strokes. Every shortcut on screen
+// is drawn here, so a change to keyFace or these sizes shows everywhere.
 const (
+	keyRow    = 34 // the least height of a list row with keys
 	keyH      = 20 // the top of a key
 	keyRadius = 4
 	keyGap    = 3
@@ -56,10 +58,27 @@ func (p *painter) layoutShortcut(x int, label string, put func(x int, s string, 
 	return x
 }
 
+// Draw the keys against the right edge, as in a list. Return their width.
+func (p *painter) shortcutAtRight(right, mid, room int, label string, tint ink, over, pressed bool) int {
+	if label == "" {
+		return 0
+	}
+	w := p.shortcutWidth(label)
+	if w > room {
+		w = p.keyWidth(p.shortKey(label, room))
+	}
+	p.drawShortcut(right-w, mid, room, label, tint, over, pressed)
+	return w
+}
+
 // Too many keys for the room become one key with the whole text.
+func (p *painter) shortKey(label string, room int) string {
+	return p.fitName(&p.small, label, room-20)
+}
+
 func (p *painter) drawShortcut(x, mid, room int, label string, tint ink, over, pressed bool) {
 	if p.shortcutWidth(label) > room {
-		p.keyFace(x, mid, p.fitName(&p.small, label, room-20), tint, over, pressed)
+		p.keyFace(x, mid, p.shortKey(label, room), tint, over, pressed)
 		return
 	}
 	p.layoutShortcut(x, label, func(x int, s string, key bool) {

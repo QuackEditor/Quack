@@ -277,7 +277,7 @@ func (a *app) drawStatus() {
 	a.icon(keyboardModeIcons[a.prefs.KeyboardMode], s.keyboard.x+s.keyboard.w/2, mid, glyph)
 	right := s.keyboard.x
 	if d != nil && a.prefs.customKeys() && a.focus == "code" {
-		right -= a.keycap(right-3, mid, a.modeLabel(), a.blue) + 8
+		right -= a.modeBadge(right-3, mid, a.modeLabel(), a.blue) + 8
 	}
 	// Keep the language and keyboard together. Server transitions only
 	// change the label's color, never the positions of adjacent controls.

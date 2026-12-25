@@ -163,10 +163,7 @@ func (a *app) codeView() {
 			}
 			mid := b.y + b.h/2
 			a.text(b.x+10, mid+5, v.label, a.fg)
-			if keys := a.shortcutLabel(v.key); keys != "" {
-				room := b.w - 32 - a.width(&a.ui, v.label)
-				a.drawShortcut(b.x+b.w-10-min(room, a.shortcutWidth(keys)), mid, room, keys, a.fg, over, pressed)
-			}
+			a.shortcutAtRight(b.x+b.w-10, mid, b.w-32-a.width(&a.ui, v.label), a.shortcutLabel(v.key), a.fg, over, pressed)
 		}
 		return
 	}

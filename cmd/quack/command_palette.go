@@ -281,7 +281,7 @@ func (a *app) finishCommands(run bool) {
 }
 
 const (
-	commandHeight = 36
+	commandHeight = keyRow + 2
 	menuHeight    = 28
 	menuTitle     = 38
 	menuIcon      = 28 // center of the icons, from the edge of the panel
@@ -549,10 +549,7 @@ func (a *app) drawCommands() {
 			width -= 28
 		}
 		if key := a.commandShortcut(c); key != "" {
-			room := width * 2 / 3
-			w := min(room, a.shortcutWidth(key))
-			a.drawShortcut(r.x+r.w-10-w, mid, room, key, a.fg, i == p.selected, pressed)
-			width -= w + 10
+			width -= a.shortcutAtRight(r.x+r.w-10, mid, width*2/3, key, a.fg, i == p.selected, pressed) + 10
 		}
 		a.label(&a.ui, x, mid+5, a.fitName(&a.ui, c.name, width), a.fg)
 	}

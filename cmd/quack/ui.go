@@ -59,7 +59,7 @@ func (a *app) inputBox(f *input, r box, placeholder string, focused bool) {
 		if r.w < 146 {
 			mode = mode[:1]
 		}
-		r.w -= a.keycap(r.x+r.w, r.y+r.h/2, mode, a.blue) + 5
+		r.w -= a.modeBadge(r.x+r.w, r.y+r.h/2, mode, a.blue) + 5
 	}
 	a.clip = r
 	font := &a.files
@@ -496,8 +496,9 @@ func (a *app) conflictPanel() {
 	for _, item := range []struct{ key, label string }{
 		{"C", "Copy"}, {"I", action + " at cursor"}, {"D", "Discard"}, {"Esc", "Cancel"},
 	} {
-		x += a.width(&a.small, item.key) + 12
-		a.keycap(x, r.y+61, item.key, a.blue)
+		keys := a.shortcutWidth(item.key)
+		a.drawShortcut(x, r.y+60, keys, item.key, a.blue, false, false)
+		x += keys
 		x = a.note(x+7, r.y+65, item.label, a.fg) + 18
 	}
 	a.full()

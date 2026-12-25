@@ -467,16 +467,18 @@ func (a *app) drawButtonHint() {
 		return
 	}
 	shortcut = a.shortcutLabel(shortcut)
-	w := a.width(&a.small, label) + 20
+	w, h, keys := a.width(&a.small, label)+20, 30, a.shortcutWidth(shortcut)
 	if shortcut != "" {
-		w += a.width(&a.small, shortcut) + 22
+		w += keys + 8
+		h = keyRow + 2
+		if y < button.y {
+			y -= h - 30 // grow away from the button
+		}
 	}
 	x := clamp(button.x+button.w/2-w/2, 8, a.w-w-8)
-	a.panel(box{x, y, w, 30}, 7)
-	a.note(x+10, y+19, label, a.fg)
-	if shortcut != "" {
-		a.keycap(x+w-8, y+15, shortcut, a.dim)
-	}
+	a.panel(box{x, y, w, h}, 7)
+	a.note(x+10, y+h/2+4, label, a.fg)
+	a.shortcutAtRight(x+w-8, y+h/2-1, keys, shortcut, a.fg, false, false)
 }
 
 func (a *app) releaseButton(x, y int) {

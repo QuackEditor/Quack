@@ -303,7 +303,8 @@ func (p *painter) badge(x, y, r int, id symbol, accent ink) {
 	p.icon(id, x, y, accent)
 }
 
-func (p *painter) keycap(right, mid int, label string, fg ink) int {
+// The Vim or Emacs mode. Keys are drawn in keycaps.go.
+func (p *painter) modeBadge(right, mid int, label string, fg ink) int {
 	w := p.width(&p.small, label) + 12
 	b := box{right - w, mid - 10, w, 20}
 	p.rounded(b, 4, p.fg.opacity(15))

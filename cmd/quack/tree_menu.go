@@ -220,7 +220,7 @@ func (a *app) treeMenuLayout() treeMenuLayout {
 			gaps += 9
 		}
 	}
-	rowH := min(30, (a.h-topBar-gaps-6)/m.count())
+	rowH := min(keyRow, (a.h-topBar-gaps-6)/m.count())
 	h := m.count()*rowH + gaps
 	width := 200
 	if m.blame || m.actions != nil || m.tabs != nil || m.doc != nil && m.symbolOffset >= 0 {
@@ -233,7 +233,7 @@ func (a *app) treeMenuLayout() treeMenuLayout {
 			row += m.actions[i].badges()
 		}
 		if key := a.menuShortcut(i); key != "" {
-			row += a.width(&a.small, key) + 20
+			row += a.shortcutWidth(key) + 8
 		}
 		width = max(width, row)
 	}
@@ -290,12 +290,12 @@ func (a *app) drawTreeMenu() {
 			break
 		}
 		action := m.action(i)
-		fg, glyph, accent, hint := a.fg, a.dim, a.blue, a.dim
+		fg, glyph, accent, tint := a.fg, a.dim, a.blue, a.fg
 		if action.mode == "delete" || m.actions != nil && m.actions[i].danger {
 			fg, glyph, accent = a.red, a.red, a.red
 		}
 		if m.disabled(i) {
-			fg, glyph, hint = a.muted, a.muted, a.muted
+			fg, glyph, tint = a.muted, a.muted, a.muted
 		} else if i == m.selected {
 			a.menuHighlight(r, accent, m.keyboard, int(m.pressed) == i+1)
 			glyph = accent
@@ -305,7 +305,7 @@ func (a *app) drawTreeMenu() {
 		}
 		width := r.w - 46
 		if key := a.menuShortcut(i); key != "" {
-			width -= a.keycap(r.x+r.w-9, r.y+r.h/2, key, hint) + 8
+			width -= a.shortcutAtRight(r.x+r.w-9, r.y+r.h/2, width*2/3, key, tint, i == m.selected, int(m.pressed) == i+1) + 8
 		}
 		a.icon(action.icon, r.x+18, r.y+r.h/2, glyph)
 		v := menuAction{label: action.label}

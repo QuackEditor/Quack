@@ -199,18 +199,50 @@ func (a *app) openConflict(s syncSnapshot, d *conflictDraft) {
 		r.Unfinished[r.Conflict.Name] = r.Conflict
 		r.Conflict = nil
 	}
-	if r.Conflict == nil {
-		if saved := r.Unfinished[d.Name]; saved != nil {
+	saved := r.Conflict
+	if saved == nil {
+		saved = r.Unfinished[d.Name]
+		delete(r.Unfinished, d.Name)
+	}
+	replaced := false
+	if saved != nil {
+		if saved.Stage != "merge" || saved.matches(d) {
 			d = saved
-			delete(r.Unfinished, d.Name)
-		}
-		r.Conflict = d
-		if e = r.save(); e != nil {
-			a.message(e.Error())
-			return
+		} else if saved.Result.Mode != "" && !saved.Result.same(d.Result) {
+			r.Replaced = append(r.Replaced, saved)
+			replaced = true
 		}
 	}
+	r.Conflict = d
+	if e = r.save(); e != nil {
+		a.message(e.Error())
+		return
+	}
+	if replaced {
+		a.message("Reloaded " + d.Name + " · earlier result kept under Save a copy")
+	}
 	a.resumeConflict(s, r)
+}
+
+// The file or the index may have changed since the draft was saved.
+func (a *app) reopenConflict(s syncSnapshot, r *syncRecord) {
+	d := r.Conflict
+	if d.Stage != "merge" || d.Rename != nil {
+		a.resumeConflict(s, r)
+		return
+	}
+	a.syncTask("Reading versions", func(ctx context.Context) (func(), error) {
+		m, e := indexEntries(ctx, s.Root, true, d.Name)
+		if e != nil {
+			return nil, e
+		}
+		stages, ok := m[d.Name]
+		if !ok {
+			return func() { a.resumeConflict(s, r) }, nil
+		}
+		next, e := readConflict(ctx, s, d.Name, stages)
+		return func() { a.openConflict(s, next) }, e
+	})
 }
 func (a *app) resumeConflict(s syncSnapshot, r *syncRecord) {
 	d := r.Conflict
@@ -313,15 +345,18 @@ func (a *app) recoverMenu(s syncSnapshot) {
 	// independently of the index, even if its conflict entries are gone.
 	var exports []revisionAction
 	if r != nil {
-		export := func(d *conflictDraft) {
+		export := func(d *conflictDraft, note string) {
 			if d == nil || d.Stage != "merge" || d.Result.Mode == "" {
 				return
 			}
-			exports = append(exports, a.saveCopy(s, d.Name, d.Name+".resolution", d.Result))
+			exports = append(exports, a.saveCopy(s, d.Name+note, d.Name+".resolution", d.Result))
 		}
-		export(r.Conflict)
+		export(r.Conflict, "")
 		for _, d := range r.Unfinished {
-			export(d)
+			export(d, "")
+		}
+		for _, d := range r.Replaced {
+			export(d, " · earlier result")
 		}
 	}
 	discard := func() {
@@ -340,6 +375,7 @@ func (a *app) recoverMenu(s syncSnapshot) {
 			if r.Updated == "" {
 				r.Conflict = nil
 				r.Unfinished = nil
+				r.Replaced = nil
 				r.Updated = s.Head
 				r.Phase = "restore"
 				if e := r.save(); e != nil {
@@ -400,7 +436,7 @@ func (a *app) recoverMenu(s syncSnapshot) {
 		return
 	}
 	if r != nil && r.Conflict != nil {
-		list = append(list, revisionAction{"Resume " + r.Conflict.Name, func() { a.resumeConflict(s, r) }})
+		list = append(list, revisionAction{"Resume " + r.Conflict.Name, func() { a.reopenConflict(s, r) }})
 	}
 	list = append(list, revisionAction{"Resolve file…", func() { a.conflictList(s) }})
 	if s.Operation != "" {

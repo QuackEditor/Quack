@@ -338,6 +338,7 @@ func advanceIntegration(ctx context.Context, s syncSnapshot, r *syncRecord, abor
 	if err == nil {
 		r.Conflict = nil
 		r.Unfinished = nil
+		r.Replaced = nil
 	}
 	return recordOutcome(ctx, s, r, err)
 }

@@ -2,10 +2,12 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func divergedFixture(t *testing.T) (string, func(...string)) {
@@ -197,5 +199,127 @@ func TestSyncConflictMarkers(t *testing.T) {
 	c.record.Conflict.Stage = "draft"
 	if c.unresolved() {
 		t.Fatal("blocked restoring local work that quotes a marker")
+	}
+}
+
+// Resolves conflicts through the menus. An empty pick accepts the proposed name.
+type conflictUI struct {
+	*testing.T
+	a *app
+}
+
+func (u conflictUI) wait() {
+	u.Helper()
+	for deadline := time.Now().Add(10 * time.Second); u.a.syncUI.busy != nil; time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			u.Fatal("sync task timed out")
+		}
+		u.a.pollSync(time.Now())
+	}
+}
+func (u conflictUI) menu(picks ...string) {
+	u.Helper()
+	u.a.recoverMenu(snapshotFor(u.T, u.a.root))
+	for _, pick := range picks {
+		if u.a.picker == nil {
+			u.Fatalf("no menu for %q: %s", pick, u.a.notice)
+		}
+		if pick != "" {
+			u.a.typed(pick)
+		}
+		press(u.a, "Return", 0)
+		u.wait()
+	}
+}
+func (u conflictUI) edit(text string, action int) {
+	u.Helper()
+	c := u.a.syncUI.editor
+	if c == nil {
+		u.Fatal("merge editor closed", u.a.notice)
+	}
+	if text != "" {
+		c.field.set(text)
+	}
+	u.a.finishMergeEdit(c, action)
+	u.wait()
+}
+
+func TestSyncConflictChangedOutside(t *testing.T) {
+	const save, resolve, back = 4, 5, 6
+	for _, reopen := range [][]string{{"Resume a"}, {"Resolve file", "a"}} {
+		for _, leave := range []int{save, back} {
+			t.Run(fmt.Sprint(reopen[0], leave), func(t *testing.T) {
+				ctx := context.Background()
+				root, _ := divergedFixture(t)
+				if _, e := gitRun(ctx, root, "", "merge", "topic"); e == nil {
+					t.Fatal("no conflict")
+				}
+				u := conflictUI{t, historyApp(t, root)}
+				u.menu("Resolve file", "a")
+				u.edit("draft\n", leave)
+
+				// An unchanged file keeps the draft.
+				u.menu(reopen...)
+				if c := u.a.syncUI.editor; c == nil || c.field.text != "draft\n" {
+					t.Fatal("lost the draft", u.a.notice)
+				}
+				u.edit("", back)
+
+				must(t, os.WriteFile(filepath.Join(root, "a"), []byte("outside\n"), 0644))
+				u.menu(reopen...)
+				if c := u.a.syncUI.editor; c == nil || c.field.text != "outside\n" {
+					t.Error("reopened the old draft")
+				}
+				u.edit("", resolve)
+				if left, e := indexEntries(ctx, root, true); e != nil || len(left) > 0 {
+					t.Fatal("still unresolved", u.a.notice, e)
+				}
+				if out, e := gitRun(ctx, root, "", "show", ":a"); e != nil || out != "outside" {
+					t.Fatal(out, e)
+				}
+				u.menu("Save a copy of a", "")
+				if v, e := diskVersion(root, "a.resolution"); e != nil || string(v.Data) != "draft\n" {
+					t.Fatalf("earlier result lost: %q %v", v.Data, e)
+				}
+			})
+		}
+	}
+}
+
+func TestSyncRenameChoiceChanged(t *testing.T) {
+	ctx := context.Background()
+	root, run := syncFixture(t)
+	run("switch", "-c", "rename")
+	run("mv", "a", "b")
+	run("commit", "-qm", "theirs")
+	run("switch", "test/main")
+	run("mv", "a", "c")
+	run("commit", "-qm", "mine")
+	if _, e := gitRun(ctx, root, "", "merge", "rename"); e == nil {
+		t.Fatal("no rename conflict")
+	}
+	u := conflictUI{t, historyApp(t, root)}
+	u.menu("Resolve file", "renamed", "Use c")
+	u.edit("draft\n", 6)
+	u.menu("Resolve file", "renamed", "Use c")
+	if c := u.a.syncUI.editor; c == nil || c.field.text != "draft\n" {
+		t.Fatal("lost the draft", u.a.notice)
+	}
+	u.edit("", 6)
+	u.menu("Resolve file", "renamed", "Keep both")
+	if u.a.syncUI.editor != nil {
+		u.edit("", 5)
+	}
+	for _, name := range []string{"b", "c"} {
+		if v, e := diskVersion(root, name); e != nil || string(v.Data) != "base\n" {
+			t.Errorf("%s = %q %v", name, v.Data, e)
+		}
+	}
+	if left, e := indexEntries(ctx, root, true); e != nil || len(left) > 0 {
+		t.Fatal("still unresolved", u.a.notice, e)
+	}
+	u.menu("Save a copy of c", "")
+	if v, e := diskVersion(root, "c.resolution"); e != nil || string(v.Data) != "draft\n" {
+		t.Fatalf("earlier result lost: %q %v", v.Data, e)
 	}
 }

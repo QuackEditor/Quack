@@ -6,9 +6,11 @@ import (
 	"unicode/utf8"
 )
 
-// Only wide starts and continuation runes need entries. Each wide start
-// adds a cell and each continuation cancels one rune in the page counts.
-type columnChange struct{ at, starts uint16 }
+// Only wide starts, continuation runes and stray bytes need entries. Each
+// wide start adds a cell and each continuation cancels one rune in the page
+// counts. Those skip every UTF-8 continuation byte, so one that belongs to
+// no character is added back.
+type columnChange struct{ at, starts, stray uint16 }
 type columnIndex []columnChange
 
 func (e columnIndex) before(n int) textWidth {
@@ -19,8 +21,8 @@ func (e columnIndex) before(n int) textWidth {
 	if i == 0 {
 		return textWidth{}
 	}
-	starts := int(e[i-1].starts)
-	return textWidth{chars: starts - i, wide: starts}
+	starts, stray := int(e[i-1].starts), int(e[i-1].stray)
+	return textWidth{chars: starts + 2*stray - i, wide: starts}
 }
 
 // b includes a short lookahead. carry covers the rest of a cluster from
@@ -30,12 +32,25 @@ func indexColumns(b []byte, limit, carry int) (columnIndex, int) {
 		return nil, 0
 	}
 	var cols columnIndex
-	var starts uint16
+	var starts, stray uint16
 	for i := 0; i < limit; i++ {
 		if !utf8.RuneStart(b[i]) {
-			continue
-		}
-		if i >= carry {
+			if i < carry {
+				continue
+			}
+			stray++
+			// A mark behind the byte is drawn with it. Skip the lookup
+			// before ASCII and other stray bytes, which never extend it.
+			if i+1 < len(b) && b[i+1] >= 0xc0 {
+				n, width, _ := displayUnit(b[i:])
+				carry = i + n
+				if width == 2 {
+					// One entry cannot add both a character and a cell.
+					starts++
+					cols = append(cols, columnChange{uint16(i), starts, stray})
+				}
+			}
+		} else if i >= carry {
 			if b[i] < 128 && (i+1 >= len(b) || b[i+1] < 128) {
 				continue
 			}
@@ -46,7 +61,7 @@ func indexColumns(b []byte, limit, carry int) (columnIndex, int) {
 			}
 			starts++
 		}
-		cols = append(cols, columnChange{uint16(i), starts})
+		cols = append(cols, columnChange{uint16(i), starts, stray})
 	}
 	return cols, max(0, carry-limit)
 }
@@ -55,7 +70,21 @@ func indexColumns(b []byte, limit, carry int) (columnIndex, int) {
 // the first rune. Use the same boundaries for mouse and keyboard editing.
 func (t *tree) insideCharacter(i int) bool {
 	c := t.at(i)
-	return c >= utf8.RuneSelf && (!utf8.RuneStart(c) || t.prefix(i+1).chars == t.prefix(i).chars)
+	if c < utf8.RuneSelf {
+		return false
+	}
+	if !utf8.RuneStart(c) {
+		// Decode instead of asking the index, which may not reach here yet.
+		at := max(0, i-utf8.UTFMax+1)
+		for b := t.read(at, i+utf8.UTFMax); at < i; {
+			_, n := utf8.DecodeRune(b)
+			at, b = at+n, b[n:]
+		}
+		if at > i {
+			return true
+		}
+	}
+	return t.prefix(i+1).chars == t.prefix(i).chars
 }
 
 // Only these characters can extend an ordinary Latin, Greek or Han base.
@@ -125,12 +154,19 @@ func (t *tree) clusterEdit(a, b int, add []byte) (int, int, []byte) {
 	}
 	if t.insideCharacter(a) || first >= 128 && joins(left, add) {
 		start := t.prev(a)
+		// Stray bytes on both sides can be the parts of one character.
+		for i := 2; i > 0 && !utf8.RuneStart(t.at(start)); i-- {
+			start = t.prev(start)
+		}
 		buf := make([]byte, 0, a-start+len(add))
 		add = append(append(buf, t.read(start, a)...), add...)
 		a = start
 	}
 	if t.insideCharacter(b) || right >= 128 && joins(last, nil) {
 		end := t.next(b)
+		for i := 2; i > 0 && !utf8.RuneStart(t.at(end)); i-- {
+			end = t.next(end)
+		}
 		add = append(add, t.read(b, end)...)
 		b = end
 	}

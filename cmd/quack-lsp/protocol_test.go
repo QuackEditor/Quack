@@ -300,3 +300,130 @@ func TestWorkspaceEdits(t *testing.T) {
 		}
 	}
 }
+
+// Like gopls, keep the text read at startup until a file is opened or closed.
+func TestRenameServerProcess(t *testing.T) {
+	root := os.Getenv("QUACK_RENAME_ROOT")
+	if root == "" {
+		return
+	}
+	type document struct {
+		URI, Text string
+		Version   int
+	}
+	load := func(uri string) document {
+		data, _ := os.ReadFile(filepath.Join(root, localFile(root, uri)))
+		return document{URI: uri, Text: string(data)}
+	}
+	b, c := fileURI(filepath.Join(root, "b.go")), fileURI(filepath.Join(root, "c.go"))
+	docs := map[string]document{b: load(b), c: load(c)}
+	r := bufio.NewReader(os.Stdin)
+	s := server{in: os.Stdout}
+	for {
+		m, err := readMessage(r)
+		if err != nil {
+			os.Exit(1)
+		}
+		var p struct {
+			TextDocument   document
+			ContentChanges []struct{ Text string }
+		}
+		json.Unmarshal(m.Params, &p)
+		uri := p.TextDocument.URI
+		switch m.Method {
+		case "initialize":
+			s.send(map[string]any{"id": m.ID, "result": map[string]any{"capabilities": struct{}{}}})
+		case "textDocument/didOpen":
+			docs[uri] = p.TextDocument
+		case "textDocument/didChange":
+			p.TextDocument.Text = p.ContentChanges[0].Text
+			docs[uri] = p.TextDocument
+		case "textDocument/didClose":
+			docs[uri] = load(uri)
+		case "textDocument/rename":
+			var changes []any
+			for uri, d := range docs {
+				at := strings.Index(d.Text, "hello")
+				// The current text of one file can lead to uses in another.
+				if at < 0 || uri == c && docs[b].Version == 0 {
+					continue
+				}
+				edit := map[string]any{"newText": "answer", "range": map[string]position{
+					"start": endPosition(d.Text[:at]), "end": endPosition(d.Text[:at+5]),
+				}}
+				changes = append(changes, map[string]any{
+					"textDocument": map[string]any{"uri": uri, "version": d.Version}, "edits": []any{edit},
+				})
+			}
+			s.send(map[string]any{"id": m.ID, "result": map[string]any{"documentChanges": changes}})
+		case "shutdown":
+			s.send(map[string]any{"id": m.ID, "result": nil})
+		case "exit":
+			os.Exit(0)
+		}
+	}
+}
+
+func TestRenameChangedFiles(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses a shell launcher")
+	}
+	root, bin := t.TempDir(), t.TempDir()
+	write := func(path, text string, mode os.FileMode) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(text), mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(filepath.Join(bin, "gopls"), "#!/bin/sh\nexec \"$QUACK_RENAME_EXE\" -test.run=^TestRenameServerProcess$\n", 0700)
+	t.Setenv("PATH", bin)
+	t.Setenv("QUACK_RENAME_EXE", os.Args[0])
+	t.Setenv("QUACK_RENAME_ROOT", root)
+	t.Setenv("GORACE", "atexit_sleep_ms=0")
+	texts := map[string]string{"a.go": "hello\n", "b.go": "hello world\n", "c.go": "say hello\n"}
+	for name, text := range texts {
+		write(filepath.Join(root, name), text, 0600)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	p := project{root: root}
+	defer p.close()
+	q := lspbridge.Request{Action: lspbridge.Diagnostics, Name: "a.go", Text: texts["a.go"]}
+	if _, err := p.query(ctx, q); err != nil { // start the server before the files change
+		t.Fatal(err)
+	}
+	q.Action, q.NewName = lspbridge.Rename, "answer"
+	if err := os.Remove(filepath.Join(root, "c.go")); err != nil {
+		t.Fatal(err)
+	}
+	if r, err := p.query(ctx, q); err == nil || !strings.Contains(err.Error(), "c.go") {
+		t.Error("renamed in a missing file", r.Edits, err)
+	}
+	write(filepath.Join(root, "c.go"), texts["c.go"], 0600)
+	for _, tc := range []struct{ disk, draft string }{
+		{"hello world\n", ""},
+		{"// 😀 other\n\tsay hello world\n", ""},
+		{"other world\n\n\nhello\n", ""},
+		{"\ufeffhello world\n", ""},
+		{"other world\n", "unsaved\nhello\n"},
+	} {
+		write(filepath.Join(root, "b.go"), tc.disk, 0600)
+		// The editor counts from behind a byte order mark.
+		texts["b.go"], q.Drafts = strings.TrimPrefix(tc.disk, "\ufeff"), nil
+		if tc.draft != "" {
+			texts["b.go"], q.Drafts = tc.draft, map[string]string{"b.go": tc.draft}
+		}
+		r, err := p.query(ctx, q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for name, text := range texts {
+			at := strings.Index(text, "hello")
+			want := lspbridge.TextEdit{NewText: "answer"}
+			want.Range.Start, want.Range.End = endPosition(text[:at]), endPosition(text[:at+5])
+			if got := r.Edits[name]; len(got) != 1 || got[0] != want {
+				t.Errorf("%s %q: got %+v, want %+v", name, text, got, want)
+			}
+		}
+	}
+}

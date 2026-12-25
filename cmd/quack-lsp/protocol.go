@@ -238,6 +238,43 @@ func (s *server) workspaceEdits(root string, result json.RawMessage) (map[string
 	return edits, nil
 }
 
+// A server can hold an old copy of a file that changed on disk while it was
+// not open here, with positions that are wrong for the current text. Open every
+// file it names with that text and ask again. They are closed by the next
+// request that syncs the workspace without them. The editor's positions start
+// after a byte order mark, so the server must not see one.
+func (s *server) renameEdits(ctx context.Context, root string, params any, result json.RawMessage) (map[string][]lspbridge.TextEdit, error) {
+	for {
+		edits, err := s.workspaceEdits(root, result)
+		if err != nil {
+			return nil, err
+		}
+		current := true
+		for name := range edits {
+			path := filepath.Join(root, name)
+			uri := fileURI(path)
+			if _, open := s.drafts[uri]; open {
+				continue
+			}
+			current = false
+			data, err := os.ReadFile(path)
+			if err != nil || len(data) > lspbridge.MaxDocument {
+				return nil, errors.New("cannot rename in " + name)
+			}
+			lang, _ := lspbridge.Language(name)
+			if err := s.syncDraft(uri, lang, strings.TrimPrefix(string(data), "\ufeff")); err != nil {
+				return nil, err
+			}
+		}
+		if current {
+			return edits, nil
+		}
+		if result, err = s.lookup(ctx, "textDocument/rename", params, false); err != nil {
+			return nil, err
+		}
+	}
+}
+
 func definitions(root string, result json.RawMessage) ([]lspbridge.Location, error) {
 	type span struct{ Start position }
 	type location struct {

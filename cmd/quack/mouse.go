@@ -339,6 +339,9 @@ func (a *app) mouse(e event) {
 	if e.kind == evDown {
 		a.macros.replay = nil
 	}
+	if e.kind == evDown {
+		a.keys.stroke = ""
+	}
 	if e.kind == evDown && a.prefs.customKeys() {
 		a.keys.cancelPending()
 		defer a.syncKeyboard()

@@ -550,6 +550,9 @@ func newApp(s *session, file string, maximized, fullscreen bool) (*app, error) {
 		if prefsErr != nil {
 			a.notify(iconWarning, "Could not read settings · "+prefsErr.Error())
 		}
+		if err := a.loadShortcuts(); err != nil {
+			a.notify(iconWarning, "Could not read "+shortcutsFile+" · "+err.Error())
+		}
 		fonts, fontErr = editorFonts(a.prefs.FontFile, a.prefs.InterfaceFont)
 		if a.prefs.FontFile != fonts.path {
 			a.prefs.FontFile = ""

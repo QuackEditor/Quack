@@ -46,9 +46,12 @@ const (
 	fetchLess
 	fetchMore
 	firstTheme
-	firstKeyboard setting = 50
-	firstAvatar   setting = 60
-	firstFont     setting = 100
+	firstKeyboard  setting = 50
+	firstAvatar    setting = 60
+	firstPreset    setting = 70
+	shortcutFilter setting = 99
+	firstFont      setting = 100
+	firstShortcut  setting = 1 << 20 // beyond any number of fonts
 )
 
 type settingControl struct {
@@ -57,6 +60,9 @@ type settingControl struct {
 }
 
 type settingsPage struct {
+	group          settingsGroup
+	tabs           settingsTabs
+	keys           shortcutPage
 	fonts          []fontChoice // for the open menu
 	family         setting      // the control that opened it
 	controls       []settingControl
@@ -123,7 +129,7 @@ func (a *app) settingsHit(x, y int) setting {
 	}
 	if y >= topBar {
 		for _, c := range s.controls {
-			if c.has(x, y) {
+			if c.has(x, y) && (c.id < firstShortcut || y >= s.keys.listTop) {
 				return c.id
 			}
 		}
@@ -150,7 +156,13 @@ func (p *preferences) fontPath(family setting) *string {
 func (a *app) changeSetting(id setting) {
 	s, p := a.settings, a.prefs
 	s.open = false
+	if id >= firstShortcut {
+		a.changeShortcut(id)
+		return
+	}
 	switch {
+	case id == shortcutFilter:
+		return
 	case id == backToEditor:
 		a.toggleSettings()
 		return
@@ -167,6 +179,8 @@ func (a *app) changeSetting(id setting) {
 		return
 	case id >= firstFont:
 		*p.fontPath(s.family) = s.fonts[id-firstFont].path
+	case id >= firstPreset:
+		p.Shortcuts = shortcutPresets[id-firstPreset]
 	case id >= firstAvatar:
 		p.GitAvatars = avatarModes[id-firstAvatar]
 	case id >= firstKeyboard:
@@ -238,6 +252,11 @@ func (a *app) changeSetting(id setting) {
 	if p != a.prefs || id == resetDefaults {
 		a.applyPreferences(p, id == resetDefaults)
 	}
+	if id == resetDefaults {
+		if err := a.resetShortcuts(); err != nil {
+			s.problem = "Could not reset shortcuts · " + err.Error()
+		}
+	}
 }
 
 func (id setting) slider() bool {
@@ -261,14 +280,18 @@ func (a *app) settingsMouse(e event) {
 	s := a.settings
 	x, y := e.x, e.y
 	button, id := a.strip.hit(x, y), a.settingsHit(x, y)
+	group, overTab := s.tabAt(x, y)
 	a.paint = true
 	switch e.kind {
 	case evMouse:
 		icon := cursorArrow
 		if e.resizeCursor != 0 {
 			icon = e.resizeCursor
-		} else if !s.open && (button != noButton || id != 0) {
+		} else if !s.open && (button != noButton || id != 0 || overTab) {
 			icon = cursorHand
+		}
+		if id == shortcutFilter && !s.open {
+			icon = cursorText
 		}
 		if a.win != nil {
 			a.win.pointer(icon)
@@ -286,11 +309,20 @@ func (a *app) settingsMouse(e event) {
 			return
 		}
 		a.stopScroll()
+		// Its own buttons keep the row open until the release.
+		if i, part, ok := a.settingsHit(e.x, e.y).shortcut(); !ok || part == editShortcut || shortcutSetting(i, editShortcut) != s.keys.recording {
+			a.stopRecording()
+		}
 		s.focus = 0
 		if button == settingsButton {
 			a.toggleSettings()
 		} else if button != noButton {
 			a.pressed = button
+		} else if overTab {
+			a.showSettings(group)
+		} else if id == shortcutFilter {
+			s.focus = id
+			a.clickInput(&s.keys.filter, s.keys.filterBox, e)
 		} else if id.slider() {
 			s.pressed, s.focus = id, id
 			s.dragFactor = s.factorAt(a.prefs.scrollControl(s.pressed), x)
@@ -320,11 +352,42 @@ func (a *app) settingsMouse(e event) {
 	}
 }
 
+func (a *app) revealSetting(id setting) {
+	s, view := a.settings, a.pageScroll()
+	for _, c := range s.controls {
+		if c.id != id {
+			continue
+		}
+		y := view.offset() + c.y - view.header
+		above := 8
+		if id == shortcutFilter {
+			y, above = s.keys.filterTop+8, 0
+		} else if id >= firstShortcut {
+			above += s.keys.filterBox.h + 22 // clear of the filter
+		}
+		a.revealRange(view, y-above, y+c.h+8, 0)
+		return
+	}
+}
+
 func (a *app) settingsKey(e event) {
-	topBar := a.barHeight()
 	s := a.settings
 	if e.ctrl && e.key == "Q" {
 		a.quit = true
+		return
+	}
+	if e.ctrl && e.key == "Tab" {
+		step := settingsGroup(1)
+		if e.shift {
+			step = settingsGroups - 1
+		}
+		a.showSettings((s.group + step) % settingsGroups)
+		return
+	}
+	if e.ctrl && isTabNumber(e.key) {
+		if group := settingsGroup(e.key[0] - '1'); group < settingsGroups {
+			a.showSettings(group)
+		}
 		return
 	}
 	if s.open {
@@ -360,6 +423,9 @@ func (a *app) settingsKey(e event) {
 		}
 		return
 	}
+	if a.shortcutKey(e) {
+		return
+	}
 	view := a.pageScroll()
 	if s.focus.slider() {
 		switch e.key {
@@ -382,8 +448,6 @@ func (a *app) settingsKey(e event) {
 		}
 	}
 	switch e.key {
-	case "Escape":
-		a.toggleSettings()
 	case "Up":
 		a.scrollTo(view, view.destination()-settingsScrollStep)
 	case "Down":
@@ -409,10 +473,8 @@ func (a *app) settingsKey(e event) {
 				break
 			}
 		}
-		c := s.controls[next]
-		s.focus = c.id
-		y := view.offset() + c.y - topBar
-		a.revealRange(view, y-8, y+c.h+8, 0)
+		s.focus = s.controls[next].id
+		a.revealSetting(s.focus)
 	case "Return", "Keypad Enter", "Space":
 		if s.focus != 0 {
 			a.changeSetting(s.focus)

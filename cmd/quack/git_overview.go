@@ -911,18 +911,12 @@ func (a *app) drawOverviewTab() {
 	}
 	on := a.overviewSelected()
 	over := !a.popupOpen() && !a.confirming() && a.drag == "" && a.overOverviewTab(a.mx, a.my)
-	base, tint, text := a.pane, a.fg.opacity(19), a.dim
-	if on {
-		base, tint, text = a.bg, a.blue.opacity(45), a.fg
-	} else if over {
-		base, tint, text = a.hover, a.fg.opacity(23), a.fg
-	}
 	clip := a.clip
 	a.clip = b
 	if !on {
 		a.clip.h-- // stay above the divider like other inactive tabs
 	}
-	a.tabShape(b, base, tint, on)
+	text := a.tabFace(b, a.bg, on, over)
 	mid := b.y + b.h/2
 	a.icon(iconGitDiff, b.x+tabIcon+7, mid, text)
 	close := tabArea{box: b}.closeBox()

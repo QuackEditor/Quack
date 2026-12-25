@@ -7,6 +7,9 @@ import (
 )
 
 func (a *app) form() *input {
+	if f := a.shortcutField(); f != nil {
+		return f
+	}
 	switch a.focus {
 	case "historyQuery":
 		return a.historyField()
@@ -76,6 +79,11 @@ func (a *app) regularText(s string) {
 	if p := a.picker; p != nil {
 		p.field.insert(s)
 		a.filterCommands()
+		return
+	}
+	if f := a.shortcutField(); f != nil {
+		f.insert(s)
+		a.filterShortcuts()
 		return
 	}
 	if a.settings != nil || a.status.menu != 0 {

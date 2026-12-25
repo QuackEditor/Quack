@@ -259,7 +259,8 @@ type searchFilter struct {
 	on   bool
 }
 
-// Use the same boxes for drawing, hover and clicks.
+// Use the same boxes for drawing, hover and clicks. Fill the row down to
+// the line below it, like the buttons above a comparison.
 func (a *app) searchFilterButtons() [3]searchFilter {
 	row := a.searchFilters()
 	filters := [3]searchFilter{
@@ -269,7 +270,7 @@ func (a *app) searchFilterButtons() [3]searchFilter {
 	}
 	if row.h > 0 {
 		for i := range filters {
-			filters[i].box = box{row.w - 5 - (len(filters)-i)*32 + 2, row.y + 3, 30, 23}
+			filters[i].box = box{row.w - (len(filters)-i)*32, row.y, 32, row.h - 1}
 		}
 	}
 	return filters
@@ -281,12 +282,12 @@ func (a *app) searchSteps() box {
 	if row.h == 0 || a.sidebarResults() != &a.resultList || a.quickResults || a.matchCount == 0 {
 		return box{}
 	}
-	const width = 52
-	x := a.searchFilterButtons()[0].x - 4 - width
-	if x < 4 {
+	const width = 56
+	x := a.searchFilterButtons()[0].x - width
+	if x < 0 {
 		return box{}
 	}
-	return box{x, row.y + 3, width, 23}
+	return box{x, row.y, width, row.h - 1}
 }
 
 func (a *app) searchFooterHeight() int {

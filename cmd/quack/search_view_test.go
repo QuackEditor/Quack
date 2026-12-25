@@ -99,6 +99,9 @@ func TestSearchStepButtons(t *testing.T) {
 	if b.w == 0 || b.x+b.w > first.x {
 		t.Fatal("arrows should sit left of the options", b, first)
 	}
+	if row := a.searchFilters(); b.y != row.y || b.h != row.h-1 || first.h != b.h || b.x+b.w != first.x || a.searchFilterButtons()[2].x+first.w != row.w {
+		t.Fatal("buttons should fill the row", row, b, first)
+	}
 	options := a.options
 	for _, tc := range []struct {
 		x    int

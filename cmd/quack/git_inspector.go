@@ -27,6 +27,10 @@ type commitDetails struct {
 
 type commitInspector struct {
 	commitDetails
+	ref                commitRef
+	restoring          *tab     // the kept tab the comparison loads for
+	scroll             position // where a restored comparison starts
+	idle               bool     // stay without a file once the commit loads
 	selected           int
 	keep               bool // keep the comparison in a tab once it loads
 	row                position
@@ -119,12 +123,10 @@ func (c *commitDetails) loadChanges(ctx context.Context, root string, ids []stri
 }
 
 func (a *app) inspectCommit(id string, parent int, path string, line int) {
-	a.beginInspection(path, line, func(ctx context.Context, root string) (commitDetails, error) {
-		return readCommit(ctx, root, id, parent)
-	})
+	a.beginInspection(path, line, commitRef{ID: id, Parent: parent})
 }
 
-func (a *app) beginInspection(path string, line int, load func(context.Context, string) (commitDetails, error)) {
+func (a *app) beginInspection(path string, line int, ref commitRef) {
 	h, full := a.history, !a.listInPanel()
 	if h == nil {
 		if a.graph == nil {
@@ -145,7 +147,7 @@ func (a *app) beginInspection(path string, line int, load func(context.Context, 
 	a.keys.resetFocus()
 	ctx, cancel := context.WithCancel(context.Background())
 	ch := make(chan inspectionResult, 1)
-	h.inspect = &commitInspector{loading: ch, cancel: cancel, selected: -1, note: "Loading changes…", labelAt: gitProgressDeadline(), path: path, line: line}
+	h.inspect = &commitInspector{ref: ref, loading: ch, cancel: cancel, selected: -1, note: "Loading changes…", labelAt: gitProgressDeadline(), path: path, line: line}
 	a.hold.wait(h.inspect.labelAt)
 	a.focus, a.paint = "tree", true
 	if full {
@@ -154,7 +156,7 @@ func (a *app) beginInspection(path string, line int, load func(context.Context, 
 	}
 	go func(root string) {
 		defer cancel()
-		c, err := load(ctx, root)
+		c, err := ref.load(ctx, root)
 		ch <- inspectionResult{c, err}
 	}(a.root)
 }
@@ -209,7 +211,15 @@ func (a *app) pollInspection(v *commitInspector) {
 			v.note = "No files changed"
 			return
 		}
+		if v.idle {
+			v.note = selectFileNote
+			return
+		}
 		i := slices.Index(v.paths, v.path)
+		if t := v.restoring; t != nil {
+			a.restoreFile(v, t, i)
+			return
+		}
 		if i < 0 {
 			v.line = 0
 			i = 0
@@ -248,6 +258,14 @@ func (a *app) pollInspection(v *commitInspector) {
 			p.row = position(max(0, row-4))
 		}
 		v.line = 0
+		if v.scroll > 0 {
+			p.showDraft(v.scroll)
+			v.scroll = 0
+		}
+		if t := v.restoring; t != nil {
+			v.restoring = nil
+			t.diff.revisionPreview, t.diff.details = p, v.commitDetails
+		}
 		a.revision = p
 		a.bindEditor()
 		v.note = ""
@@ -266,9 +284,9 @@ func (a *app) inspectFile(v *commitInspector, i int) {
 		v.cancelFile()
 	}
 	if v.selected >= 0 {
-		v.line = 0
+		v.line, v.scroll = 0, 0
 	}
-	v.keep = false
+	v.keep, v.idle, v.restoring = false, false, nil
 	a.closeRevision()
 	a.stopScroll()
 	a.paint = true
@@ -276,11 +294,19 @@ func (a *app) inspectFile(v *commitInspector, i int) {
 		if n := a.keptTab(v, v.paths[i]); n >= 0 {
 			v.selected, v.preview, v.cancelFile, v.note = i, nil, nil, ""
 			a.selectKept(n)
+			if t := a.Tabs[n]; t.diff.revisionPreview == nil {
+				a.loadKept(v, t, i)
+				return
+			}
 			a.showKept(a.Tabs[n])
 			a.revealRow(a.sidebarList(), v.fileRow(i), 0)
 			return
 		}
 	}
+	a.loadFile(v, i)
+}
+
+func (a *app) loadFile(v *commitInspector, i int) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	ch := make(chan reviewData, 1)
 	v.selected, v.preview, v.cancelFile, v.note = i, ch, cancel, "Loading diff…"
@@ -308,6 +334,8 @@ func (a *app) inspectFile(v *commitInspector, i int) {
 	}(a.root)
 }
 
+const selectFileNote = "Select a file to see its changes"
+
 // Close the comparison but stay in the commit, with no file selected.
 func (a *app) closeInspectedFile(v *commitInspector) {
 	if v.cancelFile != nil {
@@ -316,7 +344,8 @@ func (a *app) closeInspectedFile(v *commitInspector) {
 	a.closeRevision()
 	a.stopScroll()
 	v.selected, v.preview, v.cancelFile, v.keep, v.line = -1, nil, nil, false, 0
-	v.note, v.labelAt = "Select a file to see its changes", time.Time{}
+	v.restoring, v.scroll, v.idle = nil, 0, true
+	v.note, v.labelAt = selectFileNote, time.Time{}
 	a.focus, a.paint = "tree", true
 }
 

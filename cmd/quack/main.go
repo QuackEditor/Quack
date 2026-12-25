@@ -482,6 +482,7 @@ func (a *app) loadProject(file string) {
 		a.open(file)
 	} else {
 		a.activate(a.Active)
+		a.reopenCommit(a.Commit)
 		if a.dialog == "" {
 			a.focus = "search"
 		}
@@ -494,7 +495,9 @@ func (a *app) loadProject(file string) {
 }
 
 func initialApp(s *session) *app {
-	return &app{session: s, focus: "code", focused: true, treeSelect: -1, resultList: resultList{resultSelect: -1}}
+	a := &app{session: s, focus: "code", focused: true, treeSelect: -1, resultList: resultList{resultSelect: -1}}
+	s.openCommit = a.openCommit
+	return a
 }
 
 func (a *app) loadWelcome() {

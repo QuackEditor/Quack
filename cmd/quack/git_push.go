@@ -11,6 +11,7 @@ import (
 type pushReview struct {
 	progress             chan string
 	files                commitDetails
+	ref                  commitRef
 	snapshot             syncSnapshot
 	target               syncTarget
 	url                  string
@@ -58,8 +59,8 @@ func (p *pushReview) prepare(ctx context.Context) error {
 				return e
 			}
 		}
-		p.files = commitDetails{id: s.Head, left: t.name(), right: s.Branch, byline: "Push preview", message: t.name() + " → " + s.Branch}
-		if e = p.files.loadChanges(ctx, s.Root, []string{from, s.Head}); e != nil {
+		p.ref = commitRef{ID: s.Head, From: from, Left: t.name(), Right: s.Branch}
+		if p.files, e = p.ref.load(ctx, s.Root); e != nil {
 			return e
 		}
 		p.outgoing, e = list(s.Head, t.ID)
@@ -151,7 +152,7 @@ func (a *app) showPush(p pushReview) {
 	if !p.delete {
 		actions = append(actions, revisionAction{fmt.Sprintf("Changed files · %d", len(p.files.paths)), func() {
 			a.syncHistory(s)
-			a.beginInspection("", 0, func(context.Context, string) (commitDetails, error) { return p.files, nil })
+			a.beginInspection("", 0, p.ref)
 		}})
 	} else if t.ID != "" {
 		actions = append(actions, compare)

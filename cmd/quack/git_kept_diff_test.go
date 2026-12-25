@@ -1,9 +1,11 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -96,13 +98,13 @@ func TestKeepDiffTab(t *testing.T) {
 	if a.dialog != "" || a.saving != nil {
 		t.Fatal("saved a comparison")
 	}
-	// A comparison never opens as an ordinary file in the next session.
+	// The next session brings the comparisons back too.
 	must(t, a.persist())
 	data, err := os.ReadFile(a.state)
 	must(t, err)
 	var saved session
 	must(t, json.Unmarshal(data, &saved))
-	if len(saved.Tabs) != open || saved.Active != open-1 || saved.Tabs[0].Name != "a.go" {
+	if len(saved.Tabs) != open+2 || saved.Active != open || saved.Tabs[0].Name != "a.go" || saved.Tabs[0].Diff != nil || saved.Tabs[open].Diff == nil {
 		t.Fatal("wrong tabs in the session", len(saved.Tabs), saved.Active)
 	}
 	press(a, "W", ctrl)
@@ -188,5 +190,135 @@ func TestCloseInspectedFile(t *testing.T) {
 	a.leaveInspection()
 	if a.inspection() != nil || a.current() != file || a.doc() != file.doc || file.doc == nil {
 		t.Fatal("Back should return to the file")
+	}
+}
+
+func TestRestoreCommitTabs(t *testing.T) {
+	root, run := gitFixture(t)
+	write := func(name, s string) { must(t, os.WriteFile(filepath.Join(root, name), []byte(s), 0644)) }
+	write("a.go", "package a\n")
+	write("b.go", "package b\n")
+	run("add", ".")
+	run("commit", "-qm", "base")
+	id := func(rev string) string {
+		out, err := gitRun(context.Background(), root, "", "rev-parse", rev)
+		must(t, err)
+		return strings.TrimSpace(out)
+	}
+	base := id("HEAD")
+	write("a.go", "package a\n\nvar x int\n")
+	write("b.go", "package b\n\nvar y int\n")
+	run("commit", "-qam", "change")
+	head := id("HEAD")
+	a := historyApp(t, root)
+	a.palette = &themes[0]
+	a.session.openCommit = a.openCommit
+
+	// Save the session and open it in another window.
+	reopen := func(a *app) *app {
+		t.Helper()
+		must(t, a.persist())
+		data, err := os.ReadFile(a.state)
+		must(t, err)
+		b := historyApp(t, root)
+		b.palette = &themes[0]
+		b.session.openCommit = b.openCommit
+		b.graph = nil
+		must(t, json.Unmarshal(data, b.session))
+		b.restoreDiffs()
+		b.loadProject("")
+		waitHistory(t, b)
+		b.tick()
+		if b.focus != "search" {
+			t.Fatal("restoring moved the focus to", b.focus)
+		}
+		return b
+	}
+	at := func(a *app, id, file string, kept bool) {
+		t.Helper()
+		v := a.inspection()
+		if v == nil || v.id != id || v.selected < 0 || v.paths[v.selected] != file || a.revision == nil || a.showingKept() != kept || a.comparedFile() != file {
+			t.Fatal("wrong file on screen", v != nil, a.comparedFile(), a.revision != nil, a.showingKept())
+		}
+	}
+
+	// A file open from a commit without a tab of its own.
+	a.open("a.go")
+	a.toggleHistory()
+	waitHistory(t, a)
+	a.inspectCommit(head, 0, "b.go", 0)
+	waitHistory(t, a)
+	at(a, head, "b.go", false)
+	a.revision.showDraft(1)
+	a = reopen(a)
+	at(a, head, "b.go", false)
+	if len(a.Tabs) != 1 || a.guestFile() != "b.go" || a.revision.draftPosition() != 1 {
+		t.Fatal("the temporary tab changed", len(a.Tabs), a.revision.draftPosition())
+	}
+
+	// The commit alone.
+	a.closePreview()
+	a = reopen(a)
+	if v := a.inspection(); v == nil || v.id != head || v.selected != -1 || a.revision != nil {
+		t.Fatal("expected the commit with no file selected")
+	}
+
+	// Kept tabs, from a commit and from a comparison.
+	a.inspectFile(a.inspection(), 0)
+	waitHistory(t, a)
+	a.keepDiff()
+	a.inspectFile(a.inspection(), 1)
+	waitHistory(t, a)
+	a.keepDiff()
+	a.compareHistory(historyRange{base: historyTarget{id: base, branch: "old"}, target: historyTarget{id: head, branch: "new"}, tips: true}, "b.go")
+	waitHistory(t, a)
+	a.keepDiff()
+	at(a, head, "b.go", true)
+	a = reopen(a)
+	at(a, head, "b.go", true)
+	if len(a.Tabs) != 4 || a.Active != 3 || a.current().title() != "b.go (old → new)" || a.inspection().comparison == nil {
+		t.Fatal("wrong comparison", len(a.Tabs), a.Active, a.current().title())
+	}
+	if a.Tabs[1].diff.revisionPreview != nil {
+		t.Fatal("a tab in the background should load once it is selected")
+	}
+	// Tabs that never loaded survive another restart.
+	a = reopen(a)
+	a.switchTab(1)
+	if !a.showingKept() || a.guestFile() != "" {
+		t.Fatal("the tab should take over before it loads")
+	}
+	waitHistory(t, a)
+	at(a, head, "a.go", true)
+	v := a.inspection()
+	a.switchTab(2)
+	waitHistory(t, a)
+	at(a, head, "b.go", true)
+	if a.inspection() != v || a.focus != "code" || len(a.Tabs) != 4 {
+		t.Fatal("the same commit should stay open")
+	}
+
+	// Closing a tab before it loads leaves nothing behind.
+	a.switchTab(3)
+	press(a, "W", ctrl)
+	waitHistory(t, a)
+	if len(a.Tabs) != 3 || a.revision != nil || a.guestFile() != "" {
+		t.Fatal("the closed tab came back")
+	}
+
+	// A commit that is gone says so and keeps the rest.
+	a.switchTab(1)
+	waitHistory(t, a)
+	must(t, a.persist())
+	a.Tabs[1].diff.ref.ID = strings.Repeat("0", 40)
+	a.Tabs[2].diff.ref.ID = "--help"
+	a = reopen(a)
+	if len(a.Tabs) != 2 || a.revision != nil || a.inspection().note == "" || !a.showingKept() {
+		t.Fatal("wrong tabs for a missing commit", len(a.Tabs))
+	}
+	press(a, "W", ctrl)
+	a.leaveInspection()
+	if len(a.Tabs) != 1 || a.current().Name != "a.go" || a.doc() == nil {
+		t.Fatal("expected the file")
 	}
 }

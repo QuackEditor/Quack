@@ -294,8 +294,7 @@ func (a *app) drawButtons() {
 				a.fill(b.x, b.y, b.w, b.h, fill)
 			}
 		} else if button == settingsButton && a.settings != nil {
-			a.fill(b.x, b.y, b.w, b.h, a.active)
-			a.fill(b.x, b.y+b.h-2, b.w, 2, a.blue)
+			a.underline(b, true)
 			color = a.filterText()
 		}
 		switch button {

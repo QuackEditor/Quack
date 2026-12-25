@@ -259,14 +259,14 @@ func TestFileFontSize(t *testing.T) {
 func TestSettingsFontScroll(t *testing.T) {
 	a := scrollApp()
 	a.prefs.ScrollSpeed = 0
-	s := &settingsPage{open: true, menu: box{40, 150, 300, 120}, fonts: make([]fontChoice, 40)}
+	s := &settingsPage{open: true, menu: box{40, 150, 300, 4 * fontRow}, fonts: make([]fontChoice, 40)}
 	a.settings = s
 	a.mouse(event{kind: evWheel, x: 120, y: 165, continuous: true, dy: -0.25})
-	if a.settingsHit(120, 163) != firstFont || a.settingsHit(120, 164) != firstFont+1 || s.scroll != 0 || a.TreeRow != 0 {
+	if a.settingsHit(120, 150+fontRow-17) != firstFont || a.settingsHit(120, 150+fontRow-16) != firstFont+1 || s.scroll != 0 || a.TreeRow != 0 {
 		t.Fatal("font menu offset")
 	}
 	a.key(event{key: "End"})
-	if a.settingsHit(120, 269) != firstFont+39 {
+	if a.settingsHit(120, 150+4*fontRow-1) != firstFont+39 {
 		t.Fatal("keyboard navigation")
 	}
 	a.key(event{key: "Escape"})

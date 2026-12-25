@@ -75,13 +75,7 @@ func (a *app) drawDiffViews() {
 	for i, v := range diffViews {
 		b := a.diffViewBox(diffView(i))
 		over, on := a.overTool(b), diffView(i) == current
-		// Only the pointer fills a view. The underline marks the current one.
-		if over {
-			a.fillBox(b, a.toolHover())
-		}
-		if on {
-			a.fill(b.x, b.y+b.h-2, b.w, 2, a.blue)
-		}
+		a.toolFace(b, over, on)
 		a.toolText(b, v.label, false, a.toolInk(over, on))
 	}
 }

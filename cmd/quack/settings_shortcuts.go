@@ -356,7 +356,7 @@ func (a *app) shortcutRow(i int, c settingsColumn) {
 		return // still reachable with Tab
 	}
 	if s.focus == id && !s.open {
-		a.focusRing(box{keys, mid - keyH/2 - 2, width, keyH + 9}, keyRadius+2)
+		a.focusRing(box{keys, mid - keyH/2 - 2, width, keyH + 8}, keyRadius+2)
 	}
 	drawName()
 	if label == "" {

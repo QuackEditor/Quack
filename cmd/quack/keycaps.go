@@ -6,8 +6,8 @@ import "strings"
 // side by side, with a wider gap between two strokes. Every shortcut on screen
 // is drawn here, so a change to keyFace or these sizes shows everywhere.
 const (
-	keyRow    = 34 // the least height of a list row with keys
-	keyH      = 20 // the top of a key
+	keyRow    = 32 // the height of a menu row, with room for keys
+	keyH      = 18 // the top of a key
 	keyRadius = 4
 	keyGap    = 3
 	strokeGap = 16
@@ -26,7 +26,7 @@ func strokeKeys(stroke string) []string {
 	}
 }
 
-func (p *painter) keyWidth(key string) int { return max(keyH+7, p.width(&p.small, key)+20) }
+func (p *painter) keyWidth(key string) int { return max(27, p.width(&p.small, key)+20) }
 
 func (p *painter) shortcutWidth(label string) int {
 	return p.layoutShortcut(0, label, func(int, string, bool) {})
@@ -94,7 +94,7 @@ func (p *painter) drawShortcut(x, mid, room int, label string, tint ink, over, p
 // more of the front showing. The label's line is the middle of the cap.
 func (p *painter) keyFace(x, mid int, key string, tint ink, over, pressed bool) {
 	w := p.keyWidth(key)
-	base := box{x, mid - keyH/2 - 2, w, keyH + 7}
+	base := box{x, mid - keyH/2 - 2, w, keyH + 6}
 	shadow := base
 	shadow.y++
 	p.rounded(shadow, keyRadius+2, ink(0).opacity(30))
@@ -110,7 +110,7 @@ func (p *painter) keyFace(x, mid int, key string, tint ink, over, pressed bool) 
 	}
 	// The sides end above the front, which is in shade.
 	d, r := p.bordered(base, keyRadius+2, 1, edge, front)
-	d.h -= p.px(4)
+	d.h -= p.px(3)
 	p.roundedPixels(d, r, side)
 	p.lightPixels(d, r, ink(0xffffff).opacity(10))
 	top := box{x + 3, mid - keyH/2, w - 6, keyH}

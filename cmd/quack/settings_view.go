@@ -5,7 +5,7 @@ import (
 	"strconv"
 )
 
-const fontRow = 30
+const fontRow = keyRow
 
 func (a *app) control(id setting, b box) bool {
 	s := a.settings
@@ -561,9 +561,9 @@ func (a *app) fontMenu(field box) {
 			a.menuHighlight(row, a.blue, keyboard, s.pressed == firstFont+setting(i))
 		}
 		if i == current {
-			a.icon(iconCheck, r.x+17, r.y+15, c)
+			a.icon(iconCheck, r.x+17, r.y+r.h/2, c)
 		}
-		a.text(r.x+33, r.y+20, a.fitName(&a.ui, s.fonts[i].name, r.w-50), c)
+		a.text(r.x+33, r.y+r.h/2+5, a.fitName(&a.ui, s.fonts[i].name, r.w-50), c)
 	}
 	a.shiftY = scrollShift{}
 	a.clip = old

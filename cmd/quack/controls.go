@@ -31,16 +31,18 @@ func (p *painter) toolInk(over, on bool) ink {
 	return p.dim
 }
 
-// Something switched on or open gets a fill and a blue underline.
+// Only the pointer fills a control. Something switched on or open gets just a
+// blue underline.
 func (p *painter) toolFace(b box, over, on bool) {
-	if on {
-		p.fillBox(b, p.active)
-	}
 	if over {
 		p.fillBox(b, p.toolHover())
 	}
+	p.underline(b, on)
+}
+
+func (p *painter) underline(b box, on bool) {
 	if on {
-		p.fill(b.x+5, b.y+b.h-2, b.w-10, 2, p.blue)
+		p.fill(b.x, b.y+b.h-2, b.w, 2, p.blue)
 	}
 }
 
@@ -71,15 +73,10 @@ func (p *painter) toolIcon(b box, icon symbol, over, on bool) {
 
 // A control beside text, with soft corners and the same states as toolIcon.
 func (p *painter) inlineIcon(b box, icon symbol, over, on bool) {
-	if on {
-		p.rounded(b, inlineRadius, p.active)
-	}
 	if over {
 		p.inlineFace(b)
 	}
-	if on {
-		p.fill(b.x+5, b.y+b.h-2, b.w-10, 2, p.blue)
-	}
+	p.underline(b, on)
 	p.iconIn(b, icon, p.toolInk(over, on))
 }
 

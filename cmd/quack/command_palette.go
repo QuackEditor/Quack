@@ -281,8 +281,8 @@ func (a *app) finishCommands(run bool) {
 }
 
 const (
-	commandHeight = keyRow + 2
-	menuHeight    = 28
+	commandHeight = keyRow
+	menuHeight    = keyRow
 	menuTitle     = 38
 	menuIcon      = 28 // center of the icons, from the edge of the panel
 	menuText      = 48

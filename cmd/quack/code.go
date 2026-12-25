@@ -102,7 +102,7 @@ func (a *app) startActionBox(i int) box {
 		y += 32
 	}
 	w := min(300, a.w-a.Width-20)
-	return box{duck.x + (duck.w-w)/2, y + 10 + i*36, w, 36}
+	return box{duck.x + (duck.w-w)/2, y + 10 + i*keyRow, w, keyRow}
 }
 
 func (a *app) codeView() {

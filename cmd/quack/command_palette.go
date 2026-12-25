@@ -281,7 +281,7 @@ func (a *app) finishCommands(run bool) {
 }
 
 const (
-	commandHeight = 32
+	commandHeight = 36
 	menuHeight    = 28
 	menuTitle     = 38
 	menuIcon      = 28 // center of the icons, from the edge of the panel
@@ -537,22 +537,24 @@ func (a *app) drawCommands() {
 			}
 			continue
 		}
-		keyColor := a.dim
+		mid := r.y + r.h/2
+		pressed := int(p.pressed) == i+1
 		if i == p.selected {
-			a.menuHighlight(r, a.blue, p.keyboard, int(p.pressed) == i+1)
-			keyColor = a.blue
+			a.menuHighlight(r, a.blue, p.keyboard, pressed)
 		}
 		x, width := r.x+12, r.w-24
 		if icon, ok := p.choiceIcons[c.name]; ok {
-			a.icon(icon, x+10, r.y+r.h/2, a.fg)
+			a.icon(icon, x+10, mid, a.fg)
 			x += 28
 			width -= 28
 		}
 		if key := a.commandShortcut(c); key != "" {
-			w := a.keycap(r.x+r.w-10, r.y+16, key, keyColor)
+			room := width * 2 / 3
+			w := min(room, a.shortcutWidth(key))
+			a.drawShortcut(r.x+r.w-10-w, mid, room, key, a.fg, i == p.selected, pressed)
 			width -= w + 10
 		}
-		a.label(&a.ui, x, r.y+21, a.fitName(&a.ui, c.name, width), a.fg)
+		a.label(&a.ui, x, mid+5, a.fitName(&a.ui, c.name, width), a.fg)
 	}
 	a.shiftY = scrollShift{}
 	a.full()

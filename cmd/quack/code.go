@@ -101,7 +101,8 @@ func (a *app) startActionBox(i int) box {
 	if path {
 		y += 32
 	}
-	return box{duck.x + duck.w/2 - 130, y + 12 + i*30, 260, 30}
+	w := min(300, a.w-a.Width-20)
+	return box{duck.x + (duck.w-w)/2, y + 10 + i*36, w, 36}
 }
 
 func (a *app) codeView() {
@@ -155,12 +156,17 @@ func (a *app) codeView() {
 		}
 		for i, v := range startActions {
 			b := a.startActionBox(i)
-			if region == v.region {
-				a.menuHighlight(b, a.blue, false, a.link.start == v.region)
+			over := region == v.region
+			pressed := over && a.link.start == v.region
+			if over {
+				a.menuHighlight(b, a.blue, false, pressed)
 			}
 			mid := b.y + b.h/2
 			a.text(b.x+10, mid+5, v.label, a.fg)
-			a.keycap(b.x+b.w-10, mid, a.shortcutLabel(v.key), a.dim)
+			if keys := a.shortcutLabel(v.key); keys != "" {
+				room := b.w - 32 - a.width(&a.ui, v.label)
+				a.drawShortcut(b.x+b.w-10-min(room, a.shortcutWidth(keys)), mid, room, keys, a.fg, over, pressed)
+			}
 		}
 		return
 	}

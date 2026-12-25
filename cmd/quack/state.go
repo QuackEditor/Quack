@@ -24,13 +24,16 @@ type delta struct {
 	Digest                  []byte `json:",omitempty"`
 }
 
+// Bytes kept on each side of an edit, fewer only at the ends of the file.
+const deltaContext = 24
+
 func diff(base, now *tree) []delta {
 	var edits []delta
 	compare(base, now, func(a, x, b, y int, add []byte) bool {
 		if add == nil {
 			add = now.read(b, y)
 		}
-		d := delta{At: a, Remove: x - a, Add: add, Before: base.read(a-24, a), Old: base.read(a, min(x, a+64)), After: base.read(x, x+24)}
+		d := delta{At: a, Remove: x - a, Add: add, Before: base.read(a-deltaContext, a), Old: base.read(a, min(x, a+64)), After: base.read(x, x+deltaContext)}
 		if x-a > 64 {
 			d.Digest = digest(base, a, x)
 		}
@@ -118,20 +121,8 @@ func (d delta) locate(t *tree, same bool) int {
 	if same && d.matches(t, d.At) {
 		return d.At
 	}
-	needle := bytes.Join([][]byte{d.Before, d.Old}, nil)
-	if d.Remove <= 64 {
-		needle = append(needle, d.After...)
-	}
-	if len(needle) == 0 {
-		return -1
-	}
 	pos := -1
-	// Include overlapping occurrences when checking uniqueness.
-	scanStep(context.Background(), t, needle, 0, t.len(), 1, func(hit int) bool {
-		p := hit + len(d.Before)
-		if !d.matches(t, p) {
-			return true
-		}
+	d.find(t, func(p int) bool {
 		if pos >= 0 {
 			pos = -1
 			return false
@@ -140,6 +131,19 @@ func (d delta) locate(t *tree, same bool) int {
 		return true
 	})
 	return pos
+}
+
+// find visits each place that still has the text from before the edit with its
+// context, including overlapping ones. Returning false stops it.
+func (d delta) find(t *tree, visit func(int) bool) error {
+	needle := bytes.Join([][]byte{d.Before, d.Old}, nil)
+	if d.Remove <= 64 {
+		needle = append(needle, d.After...)
+	}
+	return scanStep(context.Background(), t, needle, 0, t.len(), 1, func(hit int) bool {
+		p := hit + len(d.Before)
+		return !d.matches(t, p) || visit(p)
+	})
 }
 func (d *document) recover(log []delta, same bool) {
 	d.recoverFrom(log, same, d.root, 0)
@@ -335,6 +339,83 @@ func (t *tab) capture() {
 		t.SSHRevision = f.rev
 	}
 }
+
+// readsFrom reports whether a part of the tree is still read from the file
+// that info describes. A program that writes this file in place changes such
+// a part too.
+func (t *tree) readsFrom(info os.FileInfo) bool {
+	var seen *source
+	found := false
+	t.walk(0, t.len(), func(s *source, _, _ int) bool {
+		if s.file != nil && s != seen {
+			seen = s
+			s.file.mu.RLock()
+			now, err := s.file.Stat()
+			s.file.mu.RUnlock()
+			found = err != nil || os.SameFile(now, info)
+		}
+		return !found
+	})
+	return found
+}
+
+// landed reports whether the changed file already is the draft, as after a
+// save whose result was lost.
+func (t *tab) landed(d *document) bool {
+	n := d.root.len()
+	size := int(t.Size)
+	if t.BOM {
+		size -= len(utf8BOM)
+	}
+	// The cheap part first, as the file can be large: the new bytes of every
+	// edit are in place, and the size fits.
+	shift, around := 0, true
+	for _, e := range t.Edits {
+		at := e.At + shift
+		if at < 0 || at > n-len(e.Add) || !bytes.Equal(d.root.read(at, at+len(e.Add)), e.Add) {
+			return false
+		}
+		done := delta{Remove: len(e.Add), Before: e.Before, After: e.After}
+		around = around && done.matches(d.root, at)
+		shift += len(e.Add) - e.Remove
+	}
+	if size+shift != n {
+		return false
+	}
+	if d.binary() {
+		return true // bytes are overwritten at fixed offsets, and they are there
+	}
+	// With the tab open the draft is still in memory. Not if the file was
+	// written in place: then the draft's unchanged parts read the new bytes.
+	const step = 128 << 10
+	same := t.logged != nil && t.logged.len() == n && !t.logged.readsFrom(d.disk)
+	for at := 0; same && at < n; at += step {
+		end := min(at+step, n)
+		same = bytes.Equal(t.logged.read(at, end), d.root.read(at, end))
+	}
+	if same {
+		return true
+	}
+	// Otherwise only the log is left, as after a restart. Each edit must be
+	// in its place with the text around it.
+	if !around {
+		return false
+	}
+	// Repeated text can look the same without the edit. Only trust a file
+	// that no longer has the old text anywhere.
+	for _, e := range t.Edits {
+		old := false
+		err := e.find(d.root, func(p int) bool {
+			old = (len(e.Before) == deltaContext || p == len(e.Before)) &&
+				(len(e.After) == deltaContext || p+e.Remove+len(e.After) == n)
+			return !old
+		})
+		if old || err != nil {
+			return false
+		}
+	}
+	return true
+}
 func (t *tab) load(root string) error {
 	return t.loadFrom(root, nil)
 }
@@ -383,6 +464,9 @@ func (t *tab) loadFrom(root string, remote *sshProject) error {
 	skip := 0
 	if !t.BOM && d.hasBOM() && same {
 		skip = len(utf8BOM)
+	}
+	if !same && len(t.Edits) > 0 && t.landed(d) {
+		t.Edits = nil
 	}
 	var saved []saveEdit
 	if !same && len(t.Edits) > 0 && remote == nil && !t.Untitled {

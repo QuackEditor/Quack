@@ -873,6 +873,39 @@ func TestSSHBackgroundRefresh(t *testing.T) {
 	}
 }
 
+// The server stored the file, but the connection broke before it said so.
+func TestSSHSaveReplyLost(t *testing.T) {
+	root, raw := sshFixture(t)
+	const line = "a line that is longer than the context of an edit\n"
+	const reply = "        raise\n    send(**metadata(info(parent, base)))\n"
+	path := filepath.Join(root, "notes")
+	must(t, os.WriteFile(path, []byte("first\n"+line+"last\n"), 0600))
+	if strings.Count(sshHelper, reply) != 1 {
+		t.Fatal("helper changed")
+	}
+	old := sshHelper
+	t.Cleanup(func() { sshHelper = old })
+	sshHelper = strings.Replace(old, reply, "        raise\n    os._exit(1)\n", 1)
+	a := scrollApp()
+	a.session, a.w, a.h = sshOpen(t, raw), 900, 500
+	a.open("notes")
+	d := a.doc()
+	d.apply([]change{{6, 6, line}, {d.root.len(), d.root.len(), "new\n"}}, false)
+	want := contents(d.root)
+	if !a.saveFiles(false) || a.finishSave(true) || !d.dirty() {
+		t.Fatal("the save did not fail", a.notice)
+	}
+	body, err := os.ReadFile(path)
+	must(t, err)
+	if string(body) != want {
+		t.Fatalf("stored %q", body)
+	}
+	a.checkTab(a.current(), true, a.stat)
+	if got := contents(a.doc().root); a.doc() == d || got != want || a.doc().dirty() {
+		t.Fatalf("got %q, conflicts %d, dirty %v", got, len(a.doc().conflict), a.doc().dirty())
+	}
+}
+
 func TestSSHStopSave(t *testing.T) {
 	gate := stallHelper(t, `"save",`)
 	path, a := largeFixture(t)

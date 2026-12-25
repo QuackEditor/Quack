@@ -2,10 +2,12 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestWorkflow(t *testing.T) {
@@ -111,6 +113,92 @@ func TestAutomaticRecovery(t *testing.T) {
 			}
 		} else if contents(d.root) != tc.input || len(d.conflict) != 1 {
 			t.Fatal("unsafe recovery")
+		}
+	}
+}
+func TestDraftAlreadyOnDisk(t *testing.T) {
+	const text = "The first line of the file\nA line to repeat, longer than the context\nThe last line of the file\n"
+	at := func(s string) int { return strings.Index(text, s) }
+	row := strings.Repeat("-", 40)
+	for _, tc := range []struct {
+		name, old string
+		ops       []change
+		disk      string // the draft itself if empty
+		want      string // the text on disk if empty
+		unsure    bool   // the log alone is no proof, so the edits must stay
+		partly    bool   // the file holds only a part of the draft, so the edits must stay
+		inPlace   bool   // written into the open file, so the draft's own unchanged parts change too
+	}{
+		{name: "append", old: text, ops: []change{{len(text), len(text), "new\n"}}},
+		{name: "prepend", old: text, ops: []change{{0, 0, "new\n"}}},
+		{name: "short file", old: "a\n", ops: []change{{2, 2, "new\n"}}},
+		{name: "empty file", ops: []change{{0, 0, "new\n"}}},
+		{name: "delete everything", old: text, ops: []change{{0, len(text), ""}}},
+		{name: "delete", old: text, ops: []change{{at("first "), at("line"), ""}}},
+		{name: "replace", old: text, ops: []change{{at("repeat"), at("repeat") + 6, "copy"}}},
+		{name: "replace long", old: text, ops: []change{{5, 85, "short"}}},
+		{name: "several", old: text, ops: []change{{0, 0, "new\n"}, {at("repeat"), at("repeat") + 6, ""}, {len(text), len(text), "end\n"}}},
+		{name: "BOM", old: utf8BOM + text, ops: []change{{0, 0, "new\n"}, {len(text), len(text), "end\n"}}},
+		{name: "large", old: strings.Repeat("x", pageSize*initialPages+1) + text, ops: []change{{0, 0, "new\n"}, {pageSize*initialPages + 1 + len(text), pageSize*initialPages + 1 + len(text), "end\n"}}},
+		{name: "binary", old: "\x00" + text, ops: []change{{40, 41, "\x01"}}},
+		{name: "duplicate line", old: text, ops: []change{{at("A line"), at("A line"), "A line to repeat, longer than the context\n"}}, unsure: true},
+		{name: "close together", old: text, ops: []change{{0, 3, "A"}, {at("line"), at("line") + 4, "row"}}, unsure: true},
+
+		{name: "same line typed again", old: "a\nnew\n", ops: []change{{6, 6, "new\n"}}, disk: "a\nnew\n", want: "a\nnew\nnew\n"},
+		{name: "one of two lines", old: text, ops: []change{{len(text), len(text), "new\nnew\n"}}, disk: text + "new\n", partly: true},
+		{name: "one of two edits", old: text, ops: []change{{0, 0, "new\n"}, {len(text), len(text), "end\n"}}, disk: text + "end\n", partly: true},
+		{name: "longer text", old: "a\n", ops: []change{{2, 2, "new"}}, disk: "a\nnew version\n", want: "a\nnewnew version\n"},
+		{name: "repeated text", old: "title\n" + row + "\n9\n", ops: []change{{6, 6, "-"}}, disk: "title\n" + row + "\n10\n", want: "title\n-" + row + "\n10\n"},
+		{name: "other text of the same size", old: strings.Repeat("x", 3*pageSize) + "END\n", ops: []change{{3 * pageSize, 3*pageSize + 4, ""}}, disk: "y" + strings.Repeat("x", 3*pageSize-5) + "END\n", partly: true, inPlace: true},
+	} {
+		for _, restart := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/restart=%v", tc.name, restart), func(t *testing.T) {
+				a := previewApp(t)
+				path := filepath.Join(a.root, "a.go")
+				must(t, os.WriteFile(path, []byte(tc.old), 0600))
+				a.open("a.go")
+				d := a.doc()
+				d.apply(tc.ops, false)
+				if !a.store() {
+					t.Fatal(a.notice)
+				}
+				disk, want := tc.disk, tc.want
+				if disk == "" {
+					disk = contents(d.root)
+					want = disk
+				}
+				// Replace the file, with a time that is always noticed.
+				next := path + ".new"
+				if tc.inPlace {
+					next = path
+				}
+				must(t, os.WriteFile(next, []byte(tc.old[:bomSize([]byte(tc.old))]+disk), 0600))
+				later := time.Now().Add(time.Hour)
+				must(t, os.Chtimes(next, later, later))
+				if !tc.inPlace {
+					must(t, os.Rename(next, path))
+				}
+				if restart {
+					root := a.root
+					a.session.close()
+					s, err := openSession(root)
+					must(t, err)
+					a.session = s
+					must(t, a.loadTab(a.current()))
+				} else {
+					a.checkDisk()
+				}
+				d = a.doc()
+				if tc.partly || tc.unsure && restart {
+					if !d.dirty() {
+						t.Fatal("dropped edits without proof")
+					}
+					return
+				}
+				if got := contents(d.root); got != want || len(d.conflict) > 0 || d.dirty() != (want != disk) {
+					t.Fatalf("got ...%q, want ...%q, conflicts %d, dirty %v", got[max(0, len(got)-60):], want[max(0, len(want)-60):], len(d.conflict), d.dirty())
+				}
+			})
 		}
 	}
 }

@@ -543,7 +543,7 @@ func (a *app) mouse(e event) {
 		case a.problemsClose().has(x, y), a.problemAt(x, y) >= 0:
 			icon = cursorHand
 		case a.drag == "" && (a.graphBar().has(x, y) || a.problemsHeader().has(x, y)):
-			icon = cursorNS
+			icon = cursorArrow // only the edge above a bar shows the resize pointer
 		case a.overConflicts(x, y):
 			icon = cursorHand
 		case overMerge:

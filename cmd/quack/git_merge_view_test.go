@@ -269,6 +269,12 @@ func TestMergeMouse(t *testing.T) {
 	if a.mergeEvent(event{kind: evDown, button: 1, x: 20, y: 300}) {
 		t.Fatal("took a click in the sidebar")
 	}
+	// The bar can be dragged, but only its edge shows the resize pointer.
+	for y, want := range map[int]int{f.bar.y: cursorNS, f.bar.y + f.bar.h/2: cursorArrow} {
+		if icon, ok := a.mergePointer(f.bar.x+f.bar.w/3, y); !ok || icon != want {
+			t.Fatal("pointer over the bar", y, icon)
+		}
+	}
 	// The choices beside the conflict.
 	v, f := a.mergeView(c)
 	found := false

@@ -548,7 +548,7 @@ func (a *app) mergePointer(x, y int) (icon int, ok bool) {
 	if _, ok := a.mergeButtonAt(x, y); ok {
 		return cursorHand, true
 	}
-	if f.bar.has(x, y) || a.mergeHandle(f).has(x, y) {
+	if a.mergeHandle(f).has(x, y) {
 		return cursorNS, true
 	}
 	if pane := f.panes[resultPane]; pane.has(x, y) && x >= pane.x+f.gutter[resultPane] {

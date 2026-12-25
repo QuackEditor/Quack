@@ -682,3 +682,136 @@ func TestVimEmptyInnerObjectAndReadOnlyOpen(t *testing.T) {
 		t.Fatal("opened a line in a read-only document", a.doc().main())
 	}
 }
+
+func TestVimVisualCommands(t *testing.T) {
+	for _, tc := range []struct {
+		input, keys, result string
+		head                int
+	}{
+		{"hello", "vllrx", "xxxlo", 0},
+		{"hello", "$vhhrx", "hexxx", 2},
+		{"ab\ncd\nef", "Vjrx", "xx\nxx\nef", 0},
+		{"ab\n\ncd", "jVrx", "ab\n\ncd", 3},
+		{"a🦆\r\ncd", "vjrπ", "ππ\r\nπd", 0},
+		{"()", "vi(rx", "()", 1},
+		{"abcd\nefgh", "vlrxj.", "xxcd\nxxgh", 6},
+		{"a\nb\nc\nd", "VjjJ", "a b c\nd", 1},
+		{"a\nb\nc", "VjJx", "ab\nc", 1},
+		{"hello", "llvlohd", "ho", 1},
+		{"a\nb\nc\nd", "jVjokd", "d", 0},
+		{"hello", "llvlOhoold", "heo", 2},
+	} {
+		t.Run(tc.keys, func(t *testing.T) {
+			a := keyApp(t, vimMode, tc.input)
+			typeKeys(a, tc.keys)
+			checkText(t, a, tc.result)
+			if v := a.keys.vim; v.mode != normal || v.selection != nil || a.doc().main() != point(tc.head) {
+				t.Fatal(a.modeLabel(), v.selection, a.doc().main())
+			}
+		})
+	}
+	// One selected line has no second line to join, as before.
+	a := keyApp(t, vimMode, "a\nb")
+	typeKeys(a, "VJ")
+	if checkText(t, a, "a\nb"); a.keys.vim.mode != visualLine {
+		t.Fatal(a.modeLabel())
+	}
+	a = keyApp(t, vimMode, "abcdefg")
+	a.doc().carets = []cursor{point(0), point(2)}
+	typeKeys(a, "vlllrx")
+	checkText(t, a, "xxxxxxg")
+	typeKeys(a, "u")
+	checkText(t, a, "abcdefg")
+	for _, tc := range []struct {
+		input, keys, result string
+		before, after       []cursor
+	}{
+		{"abc\nabc\nabc", "vlrπ", "ππc\nππc\nππc", []cursor{point(8), point(4), point(0)}, []cursor{point(12), point(6), point(0)}},
+		{"(a)()", "vi(rπ", "(π)()", []cursor{point(3), point(1)}, []cursor{point(5), point(1)}},
+		{"abcd", "v$rπ", "ππππ", []cursor{point(2), point(0)}, []cursor{point(4), point(0)}},
+	} {
+		a := keyApp(t, vimMode, tc.input)
+		a.doc().carets = tc.before
+		typeKeys(a, tc.keys)
+		checkText(t, a, tc.result)
+		if !slices.Equal(a.doc().carets, tc.after) {
+			t.Fatal(tc.keys, a.doc().carets)
+		}
+	}
+	a = keyApp(t, vimMode, "")
+	d := a.doc()
+	d.root = tiny(strings.Repeat("abc\n", 2<<20) + "a")
+	typeKeys(a, "VG")
+	sel, version := d.main(), d.version
+	typeKeys(a, "rx")
+	if d.version != version || d.main() != sel || a.keys.vim.mode != visualLine || a.notice != "Select up to 8 MiB to replace" {
+		t.Fatal(d.main(), a.modeLabel(), a.notice)
+	}
+}
+
+func TestVimReplaceWithLineBreak(t *testing.T) {
+	for _, tc := range []struct{ input, keys, result string }{
+		{"a b", "lr", "a\nb"},
+		{"a\r\nb c", "jlr", "a\r\nb\r\nc"},
+		{"abcd", "2r", "\ncd"},
+		{"abcd", "lvlr", "a\n\nd"},
+	} {
+		t.Run(tc.keys, func(t *testing.T) {
+			a := keyApp(t, vimMode, tc.input)
+			typeKeys(a, tc.keys)
+			press(a, "Return", 0)
+			checkText(t, a, tc.result)
+			typeKeys(a, "u")
+			checkText(t, a, tc.input)
+		})
+	}
+	a := keyApp(t, vimMode, "a b c d")
+	typeKeys(a, "lr")
+	press(a, "Return", 0)
+	if a.doc().main() != point(2) {
+		t.Fatal("cursor should start the new line", a.doc().main())
+	}
+	typeKeys(a, "l.")
+	checkText(t, a, "a\nb\nc d")
+}
+
+func TestVimKeysCancelPendingCharacter(t *testing.T) {
+	for _, pending := range []string{"r", "2r", "f", "dt", "vr"} {
+		for _, key := range []string{"Left", "Right", "Up", "Down", "Home", "End", "Backspace", "Delete", "PageUp", "PageDown", "Ctrl+D", "Ctrl+U", "Ctrl+F", "Ctrl+B"} {
+			a := keyApp(t, vimMode, "xhjkl0$x\nx")
+			typeKeys(a, pending)
+			if name, ok := strings.CutPrefix(key, "Ctrl+"); ok {
+				press(a, name, ctrl)
+			} else {
+				press(a, key, 0)
+			}
+			checkText(t, a, "xhjkl0$x\nx")
+			if a.keys.vim.pending != "" || a.doc().main().lo() != 0 {
+				t.Fatal(pending, key, a.keys.vim.pending, a.doc().main())
+			}
+		}
+	}
+	a := keyApp(t, vimMode, "abc")
+	typeKeys(a, "d")
+	press(a, "Right", 0)
+	checkText(t, a, "bc")
+}
+
+func TestVimNothingToDelete(t *testing.T) {
+	for _, keys := range []string{"x", "X", "D", "dh"} {
+		a := keyApp(t, vimMode, "abc\n\ndef")
+		d := a.doc()
+		typeKeys(a, "ddix")
+		press(a, "Escape", 0)
+		typeKeys(a, "u")
+		version := d.version
+		typeKeys(a, keys)
+		if d.version != version || len(d.redo) != 1 {
+			t.Fatal(keys, "edited an empty line")
+		}
+		press(a, "R", ctrl)
+		checkText(t, a, "x\ndef")
+		typeKeys(a, "uP")
+		checkText(t, a, "abc\n\ndef")
+	}
+}

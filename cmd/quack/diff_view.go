@@ -123,6 +123,9 @@ func (a *app) setDiffView(view diffView) {
 // A file shown from a commit or the index isn't one of the open tabs. Give
 // it a tab of its own while it fills the editor.
 func (a *app) guestFile() string {
+	if c := a.syncUI.editor; c != nil {
+		return c.wrapName()
+	}
 	if a.showingKept() {
 		return ""
 	}
@@ -255,7 +258,7 @@ func (a *app) drawClosingGuest() {
 
 // The file whose comparison fills the editor, in either kind of tab.
 func (a *app) comparedFile() string {
-	if a.showingKept() {
+	if a.syncUI.editor == nil && a.showingKept() {
 		return a.current().path()
 	}
 	return a.guestFile()
@@ -282,10 +285,10 @@ func (a *app) guestPress(e event) {
 	if e.button == 2 || e.button == 1 && a.guestClose().has(e.x, e.y) {
 		a.closePreview()
 	} else if e.button == 1 {
-		if a.revision != nil {
+		if a.revision != nil || a.syncUI.editor != nil {
 			a.focus = "code"
 		}
-		if e.clicks == 2 {
+		if e.clicks == 2 && a.syncUI.editor == nil {
 			a.keepDiff()
 		}
 	}

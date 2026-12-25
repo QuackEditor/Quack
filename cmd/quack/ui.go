@@ -194,6 +194,7 @@ func (a *app) sidebar() {
 		a.drawSidebarPane(staged)
 		a.drawCommit()
 	}
+	a.drawConflicts()
 	a.drawGraphPanel()
 	a.syncBar(0, 0, false)
 	a.drawSearchOptions()
@@ -628,9 +629,6 @@ func (a *app) render() {
 		a.drawEditor(held)
 		a.drawHandles()
 		a.overlay()
-		if c := a.syncUI.editor; c != nil {
-			a.drawMergeEditor(c)
-		}
 		a.drawButtonHint()
 		if a.lsp != nil {
 			a.drawHover()

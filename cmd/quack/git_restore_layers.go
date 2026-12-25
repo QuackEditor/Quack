@@ -286,7 +286,7 @@ func (a *app) runRestore(s syncSnapshot, r *syncRecord, resolve bool) {
 		a.message("Branch changed · recovery paused and backup kept")
 		return
 	}
-	a.syncUI.editor = nil
+	a.closeMerge()
 	a.syncChange(s, "Restoring local work", true, func(ctx context.Context) error { return r.restoreFiles(ctx, resolve) }, func(e error) {
 		if e != nil {
 			a.message(e.Error())

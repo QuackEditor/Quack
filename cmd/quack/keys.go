@@ -502,6 +502,10 @@ func (a *app) shortcutAction(e event) {
 			a.quit = true
 			return
 		case "S":
+			if c := a.syncUI.editor; c != nil && !e.shift {
+				a.finishMergeEdit(c, 4)
+				return
+			}
 			// Loading, empty and non-text previews also own the editor.
 			if !e.shift && (d != nil && d.readOnly || d == nil && (a.gitPreviewOpen() || a.showingKept())) {
 				a.message("Read-only revision")

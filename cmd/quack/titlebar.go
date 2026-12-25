@@ -328,23 +328,22 @@ func (a *app) drawButtonHint() {
 	button := a.strip.buttons[a.saveHover]
 	y := a.barHeight() + 4
 	wrap := a.status.wrap
-	if a.syncUI.editor != nil {
-		wrap = a.mergeWrapBox()
+	merge, overMerge := mergeButton{}, false
+	if a.focused && a.drag == "" && !a.popupOpen() && !a.confirming() {
+		merge, overMerge = a.mergeButtonAt(a.mx, a.my)
 	}
 	switch {
+	case overMerge:
+		button, label, shortcut = merge.box, merge.tip, merge.key
+		y = button.y + button.h + 6
 	case a.hoverStatusButton(wrap):
 		button = wrap
 		y = button.y - 34
 		label, shortcut = "Turn on word wrap", "Alt+Z"
 		name := a.wrapPath()
-		if c := a.syncUI.editor; c != nil {
-			name = c.wrapName()
-		}
 		if a.wrapEnabled(name) {
 			label = "Turn off word wrap"
 		}
-	case a.syncUI.editor != nil:
-		// The merge editor covers the project status bar.
 	case a.saveHover == saveButton:
 		label, shortcut = "Save", "Ctrl+S"
 	case a.saveHover == newTabButton:

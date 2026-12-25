@@ -144,23 +144,26 @@ func syncRead(ctx context.Context, root string, prev syncSnapshot) (syncSnapshot
 }
 
 type syncState struct {
-	editor   *mergeEditor
-	buttons  []box // where the last frame drew them
-	recovery bool
-	prompts  chan authPrompt
-	progress chan string
-	auto     time.Time
-	paused   bool
-	fetched  map[string]time.Time
-	urls     string // remotes at the last refresh
-	peer     <-chan struct{}
-	writing  bool
-	snap     syncSnapshot
-	next     time.Time
-	busy     chan func()
-	cancel   context.CancelFunc
-	label    string
-	labelAt  time.Time
+	editor     *mergeEditor
+	mergeShare float64 // of the height, for the versions above the result
+	conflicts  conflictSection
+	then       func() // waits for a silent refresh
+	buttons    []box  // where the last frame drew them
+	recovery   bool
+	prompts    chan authPrompt
+	progress   chan string
+	auto       time.Time
+	paused     bool
+	fetched    map[string]time.Time
+	urls       string // remotes at the last refresh
+	peer       <-chan struct{}
+	writing    bool
+	snap       syncSnapshot
+	next       time.Time
+	busy       chan func()
+	cancel     context.CancelFunc
+	label      string
+	labelAt    time.Time
 }
 
 func (u *syncState) visibleLabel() string {
@@ -182,6 +185,9 @@ func (a *app) compactGitActions() bool {
 		!a.syncUI.recovery && !a.git.conflicts && s.Operation == ""
 }
 
+// Preserved local work gets a button. Conflicts have their own section.
+func (a *app) resumable() bool { return a.syncUI.recovery && !a.conflictsShown() }
+
 func (a *app) syncReady() bool {
 	return a.syncVisible() && a.syncUI.snap.Root != "" && (a.inspection() == nil || a.graphPanelOpen())
 }
@@ -190,7 +196,7 @@ func (a *app) syncReady() bool {
 // when local work needs attention. A project without a remote has just a menu.
 func (a *app) syncHeight() int {
 	u := &a.syncUI
-	resume := u.recovery || a.git.conflicts || u.snap.Operation != ""
+	resume := a.resumable()
 	if !a.syncReady() || a.compactGitActions() || !resume && (a.gitView != nil || !a.GitControls) {
 		return 0
 	}
@@ -213,7 +219,7 @@ func (a *app) changesHeader() int {
 	if a.gitView == nil {
 		return 0
 	}
-	return a.syncHeight()
+	return a.syncHeight() + a.conflictHeight()
 }
 
 // The header with the gear is the panel's or the first row of the sidebar.
@@ -380,6 +386,11 @@ func (a *app) pollSync(now time.Time) {
 		}
 		return
 	}
+	if fn := u.then; fn != nil {
+		u.then = nil
+		fn()
+		return
+	}
 	if u.editor != nil {
 		return
 	}
@@ -387,13 +398,17 @@ func (a *app) pollSync(now time.Time) {
 
 	// A refresh would make requestCheckout refuse a branch picked meanwhile.
 	confirming := a.dialog == "switch" || a.dialog == "keepBranch"
-	if !due && (!a.syncVisible() || a.picker != nil || !u.next.IsZero() && (!a.focused || now.Before(u.next))) || confirming || a.gitJob != nil || a.saving != nil {
+	if !due && (!a.syncVisible() && !a.followsConflicts() || a.picker != nil || !u.next.IsZero() && (!a.focused || now.Before(u.next))) || confirming || a.gitJob != nil || a.saving != nil {
 		return
 	}
-	root, old := a.root, u.snap
+	root, old, unmerged := a.root, u.snap, a.git.conflicts
 	u.next = now.Add(10 * time.Second)
 	a.syncTask("", func(ctx context.Context) (func(), error) {
 		next, err := syncRead(ctx, root, old)
+		var conflicts []conflictFile
+		if err == nil && (unmerged || next.Operation != "") {
+			conflicts, _ = readConflictFiles(ctx, next)
+		}
 		hasRecovery := false
 		fetched := map[string]time.Time{}
 		if home, e := stateHome(); e == nil {
@@ -424,6 +439,9 @@ func (a *app) pollSync(now time.Time) {
 				}
 			}
 			u.snap = next
+			if err == nil && u.conflicts.update(next, conflicts) {
+				a.paint = true
+			}
 			u.recovery = hasRecovery
 			u.fetched = fetched
 			if due {
@@ -496,15 +514,8 @@ func (a *app) syncBar(x, y int, click bool) bool {
 		a.fill(0, top, a.Width-1, h, a.top)
 		a.fill(0, top+h-1, a.Width-1, 1, a.border)
 	}
-	if u.recovery || a.git.conflicts || s.Operation != "" {
-		label := "Resume local work…"
-		if a.git.conflicts {
-			label = "Resolve conflicts…"
-		}
-		if s.Operation != "" {
-			label = s.Operation + " · Resolve / Resume…"
-		}
-		button(box{3, top + h - 24, a.Width - 6, 23}, label, false, func() { a.recoverMenu(s) })
+	if a.resumable() {
+		button(box{3, top + h - 24, a.Width - 6, 23}, "Resume local work…", false, func() { a.recoverMenu(s) })
 	}
 	if a.gitView != nil {
 		return true
@@ -563,6 +574,7 @@ func (a *app) syncHistory(s syncSnapshot) {
 	if a.history == nil {
 		changes := a.gitView != nil // otherwise from the graph panel's menu
 		a.closeGitView()
+		a.leaveMerge()
 		a.history = &gitHistory{head: s.Head, branch: s.Branch, fromBlame: true, fromPanel: !changes, returnChanges: changes}
 	}
 }

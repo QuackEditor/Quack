@@ -508,7 +508,7 @@ func (a *app) mouse(e event) {
 	}
 	if e.kind == evUp {
 		// The edge can stop short of the pointer. Clear its highlight.
-		a.paint = a.paint || a.drag == "split" || a.drag == "corner" || a.drag == "problemSplit"
+		a.paint = a.paint || a.drag == "split" || a.drag == "corner" || a.drag == "problemSplit" || a.drag == "mergeSplit"
 		a.drag = ""
 		if e.button == 1 && a.pressed != noButton {
 			a.releaseButton(x, y)
@@ -521,6 +521,7 @@ func (a *app) mouse(e event) {
 		icon := cursorArrow
 		hit, virtual := a.gutterHit(x, y)
 		region := a.editorRegion(x, y)
+		mergeIcon, overMerge := a.mergePointer(x, y)
 		if a.prefs.EnableLSP && region == editorText && a.drag == "" {
 			a.scheduleHover(x, y)
 		}
@@ -543,6 +544,10 @@ func (a *app) mouse(e event) {
 			icon = cursorHand
 		case a.drag == "" && (a.graphBar().has(x, y) || a.problemsHeader().has(x, y)):
 			icon = cursorNS
+		case a.overConflicts(x, y):
+			icon = cursorHand
+		case overMerge:
+			icon = mergeIcon
 		case a.strip.drag.has(x, y):
 			icon = cursorArrow
 		case a.clearBox().has(x, y):
@@ -583,6 +588,8 @@ func (a *app) mouse(e event) {
 			a.resizeGraphPanel(a.contentBottom() - y + a.grab)
 		case "problemSplit":
 			a.resizeProblems(a.contentBottom() - y + a.grab)
+		case "mergeSplit":
+			a.resizeMerge(y - a.grab - topBar)
 		case "select":
 			if d != nil {
 				a.extendSelection(a.editorList())
@@ -590,7 +597,7 @@ func (a *app) mouse(e event) {
 		case "":
 			// A single motion event can cross the entire tree or minimap.
 			// Skip repainting only when both endpoints share a region.
-			if region != outsideEditor && region == a.editorRegion(wasX, wasY) {
+			if region != outsideEditor && region == a.editorRegion(wasX, wasY) && a.syncUI.editor == nil {
 				a.paint = a.paint || a.onSplit(x) != a.onSplit(wasX) || a.onSplitCorner(x, y) != a.onSplitCorner(wasX, wasY) ||
 					a.problemsHandle().has(x, y) != a.problemsHandle().has(wasX, wasY)
 				if len(a.blame.hits) > 0 && a.blameAt(x, y) != a.blameAt(wasX, wasY) {
@@ -677,6 +684,9 @@ func (a *app) mouse(e event) {
 		}
 		if e.button == 1 && !again && a.graphHandle().has(x, y) {
 			a.pressGraphHandle(y, doubleClick)
+			return
+		}
+		if a.pressConflicts(e) {
 			return
 		}
 		if a.syncGear().has(x, y) {

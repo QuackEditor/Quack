@@ -127,6 +127,14 @@ const (
 	searchCommits
 	newTab
 	toggleProblems
+	resolveConflicts
+	mergeUseCurrent // in the order of mergeAction
+	mergeUseIncoming
+	mergeUseBoth
+	mergePrevious
+	mergeNext
+	mergeSave
+	mergeResolve
 )
 
 type modifiers uint8
@@ -377,8 +385,12 @@ func (a *app) commandKey(e event) bool {
 func isTabNumber(key string) bool { return len(key) == 1 && key[0] >= '1' && key[0] <= '9' }
 
 func (a *app) runCommand(c command) {
-	if m := a.syncUI.editor; m != nil && (c.id == toggleWordWrap || c.id == defaultWordWrap) {
-		a.setWrap(m.wrapName(), c.id == defaultWordWrap)
+	if m := a.syncUI.editor; m != nil && c.id >= mergeUseCurrent && c.id <= mergeResolve {
+		a.runMergeAction(m, mergeAction(c.id-mergeUseCurrent), -1)
+		return
+	}
+	if c.id == resolveConflicts {
+		a.whenSynced(func() { a.recoverMenu(a.syncUI.snap) })
 		return
 	}
 	d := a.doc()

@@ -64,6 +64,8 @@ const (
 	iconArrowUp
 	iconArrowDown
 	iconDownload
+	iconMerge
+	iconUseBoth
 	iconCount
 )
 
@@ -100,7 +102,7 @@ func (p *painter) iconMask(id symbol) *image.Alpha {
 	pen := 1.45 * s
 	center := float64(size / 2)
 	switch id {
-	case iconBranch, iconGitDiff, iconPencil, iconFile, iconWrap, iconMaximize, iconMinimize, iconRestore, iconCollapseAll, iconExternal, iconNewFile, iconNewFolder, iconFolder, iconDuplicate, iconClipboard, iconTrash, iconSave, iconSaveAll, iconDownload:
+	case iconBranch, iconGitDiff, iconPencil, iconFile, iconWrap, iconMaximize, iconMinimize, iconRestore, iconCollapseAll, iconExternal, iconNewFile, iconNewFolder, iconFolder, iconDuplicate, iconClipboard, iconTrash, iconSave, iconSaveAll, iconDownload, iconMerge, iconUseBoth:
 		// Align the edges of straight strokes to whole device pixels.
 		pen = math.Max(1, math.Round(1.15*s))
 		center += math.Mod(pen, 2) / 2
@@ -233,6 +235,22 @@ func (p *painter) iconMask(id symbol) *image.Alpha {
 		stroke(0, -6, 0, 2)
 		stroke(-3, -1, 0, 2, 3, -1)
 		stroke(-5, 2, -5, 5, 5, 5, 5, 2)
+	case iconUseBoth:
+		// Two versions dropping in together.
+		for _, x := range []float64{-4, 4} {
+			stroke(x, -5, x, 5)
+			stroke(x-3, 2, x, 5, x+3, 2)
+		}
+	case iconMerge:
+		// A branch joining the line beside it.
+		stroke(-4, -3, -4, 3)
+		stroke(-4, -3, -2, 1, 2, 2)
+		for _, point := range [][2]float64{{-4, -5}, {-4, 5}, {4, 2}} {
+			x0, y0 := coord(point[0]), coord(point[1])
+			cover(func(x, y float64) float64 {
+				return math.Abs(math.Hypot(x-x0, y-y0)-2*s) - pen/2
+			})
+		}
 	case iconCheck:
 		stroke(-5, 0, -1, 4, 5, -4)
 	case iconExternal:

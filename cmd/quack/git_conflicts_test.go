@@ -182,21 +182,23 @@ func TestSyncMergeKeepsLineEndings(t *testing.T) {
 }
 
 func TestMergeCursorStaysOutsideCRLF(t *testing.T) {
-	a := scrollApp()
-	a.files.glyphs = map[rune]glyph{'L': {advance: 8}, '\r': {}, 'z': {advance: 8}}
-	c := &mergeEditor{}
-	c.field.set("L\r\nz")
-	c.field.multiline = true
-	if _, line := mergeLine(c.field.text, 0); line != "L" {
-		t.Fatalf("line %q", line)
-	}
-	w := &mergeWrap{tab: 4}
-	w.panes[2].set(c.field.text)
-	if parts := a.mergeParts(w, 2, 0); len(parts) != 1 || parts[0].hi != 1 {
-		t.Fatal(parts)
-	}
-	if parts := a.mergeParts(w, 2, 1); len(parts) != 1 || parts[0].hi != 4 {
-		t.Fatal(parts)
+	for _, wrap := range []bool{false, true} {
+		a := scrollApp()
+		a.prefs.WordWrap = wrap
+		c := mergeFixture("L\r\nz", "L\r\nz", "L\r\nz")
+		v, _ := a.mergeView(c)
+		if lo, hi := v.panes[resultPane].line(0); lo != 0 || hi != 1 {
+			t.Fatal(lo, hi)
+		}
+		for line, end := range []int{1, 4} {
+			if parts := v.fragments(resultPane, line); len(parts) != 1 || parts[0].hi != end {
+				t.Fatal(parts)
+			}
+			a.hitMergeRow(c, v, line, 500)
+			if c.field.at != end {
+				t.Fatalf("clicked at %d, want %d", c.field.at, end)
+			}
+		}
 	}
 }
 

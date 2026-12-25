@@ -262,7 +262,7 @@ Wrapping fits text to the pane without adding line breaks to saved or copied tex
 
 Use the arrow keys, Page Up and Page Down to move through screen rows. Shift extends your selection. Home and End stay on the current row. On the first row, Home still switches between the first nonblank character and the start. Ctrl+Home and Ctrl+End go to the ends of the file. Vim `j` and `k` and Emacs Ctrl+N and Ctrl+P follow screen rows. Line commands, adding a cursor above or below, and rectangular selection use source lines. The status bar reports source positions.
 
-**Split** and **Unified** comparisons wrap long lines by default so you can see edits at the ends of lines. Both sides honor the same per-file override. Opening a comparison leaves your editor settings unchanged. Clicking a continuation in a patch selects the source line for Git actions. In a merge, the upper panes line up with one another and Result skips alignment gaps. Clicking the wrap icon in the merge footer changes the setting for the file being resolved.
+**Split** and **Unified** comparisons wrap long lines by default so you can see edits at the ends of lines. Both sides honor the same per-file override. Opening a comparison leaves your editor settings unchanged. Clicking a continuation in a patch selects the source line for Git actions. In a merge, the two versions line up with one another and the result skips alignment gaps. The wrap icon in the status bar changes the setting for the file being resolved.
 
 The minimap shows wrapped rows, including continuation indents. Quack calculates the overview in the background. On very large files the scrollbar adjusts as Quack measures more rows. A jump far into a long line waits for the exact breaks. You can keep editing or move elsewhere to cancel it. Binary views keep their byte grid.
 
@@ -599,7 +599,7 @@ New or modified draft lines show **Uncommitted**. Click a committed annotation t
 
 ## Sync branches and remotes
 
-Open a local Git project and click the branch name for the **branch panel**. Click the gear at the top left to show or hide the sync controls. The time of the last fetch appears beside the commit count, after a download icon, when there is room. Progress appears there too, and the gear becomes a **Cancel** button while an operation can still stop. The controls also appear when a merge, a rebase or saved local work needs your attention. **Git Changes** then shows a button to resolve or resume it. On narrow sidebars, open **More** for Pull and Push. A branch that was never pushed shows **Local only**. In a project without any remote, the gear opens a menu instead. Projects opened as SSH folders use a separate file service. For Git sync, open a local clone, which can use an SSH or HTTPS remote.
+Open a local Git project and click the branch name for the **branch panel**. Click the gear at the top left to show or hide the sync controls. The time of the last fetch appears beside the commit count, after a download icon, when there is room. Progress appears there too, and the gear becomes a **Cancel** button while an operation can still stop. The controls also appear when saved local work needs your attention, and **Git Changes** then shows a button to resume it. On narrow sidebars, open **More** for Pull and Push. A branch that was never pushed shows **Local only**. In a project without any remote, the gear opens a menu instead. Projects opened as SSH folders use a separate file service. For Git sync, open a local clone, which can use an SSH or HTTPS remote.
 
 | Control | What it does |
 | --- | --- |
@@ -636,11 +636,23 @@ Pull advances the branch immediately when a fast-forward is safe. Unrelated edit
 
 ### Resolve and resume
 
-Choose **Resolve / Resume** in the sidebar. Quack lists conflicts across the repository. Files outside an open subfolder appear in the same window. Choose a file to see both sources above the editable result. **Use left**, **Use right** and **Both** replace a marked block. Edit the result directly or use **Next** to find another block.
+Files that Git could not merge are listed under **Merge conflicts** in the sidebar, above the branch panel. In **Git Changes** the list is at the top. It covers the whole repository, including files outside an open subfolder. The number beside a file counts its open conflicts. Resolved files keep a check mark until the merge ends.
 
-- **Save** writes a merge result without staging it. **Mark resolved** or **Ctrl+Enter** saves and stages it. **Back** preserves unfinished work. If the file has changed on disk since then, the editor opens the current file. Your earlier result stays in the **Resolve / Resume** menu as **Save a copy** until the merge or rebase ends.
+Click a file to open it in the editor. The current and incoming versions appear side by side with their lines aligned, above the editable **Result**. In a rebase they are the updated branch and the commit being replayed, and the buttons say so. Current changes are green and incoming ones are blue, with the changed words marked. Lines you wrote yourself have a yellow edge. Scrolling one half shows the same place in the other. Drag the bar between them to resize both.
+
+| Action | Button | Shortcut |
+| --- | --- | --- |
+| Take one version of a conflict | **Use current** or **Use incoming** | Alt+1 or Alt+2 |
+| Take both versions | **Use both** | Alt+3 |
+| Go to the next or previous conflict | The arrows beside the count | F7 or Shift+F7 |
+| Save without resolving | **Save** | Ctrl+S |
+| Save and stage | **Mark resolved** | Ctrl+Enter |
+
+The buttons above apply to the conflict at the cursor. Each conflict in the result also has its own **Current**, **Incoming** and **Both**. You can edit the result like any other text.
+
+- Closing the tab, pressing **Escape** or opening another file keeps unfinished work. If the file has changed on disk since then, the editor opens the current file. Your earlier result stays in the menu at the top right of the conflict list as **Save a copy** until the merge or rebase ends.
 - Choose a whole version for a binary file, accept a deletion or keep the edited file. When restoring an unsaved draft, Quack saves the kept version to disk if the incoming file was deleted or a binary file changed length. For a conflicting rename, choose the destination or keep both paths. Resolve submodule revisions externally and refresh.
-- Choose **Continue** after resolving every file. The sidebar shows which rebase step is active. A later commit may need another decision. **Abort** abandons the current integration and its conflict resolutions.
+- Click **Continue** below the list after resolving every file. The branch panel shows which rebase step is active. A later commit may need another decision. **Abort** abandons the current integration and its conflict resolutions.
 - After integration or abort, Quack restores staged changes, saved edits and unsaved drafts separately. A file can need more than one decision. If an incoming tracked file occupies a stashed untracked path, restore your copy beside it or merge the text as an unstaged edit.
 
 After closing the editor, reopen the same project and use the sidebar to resume. Quack checks the operation against Git. It stores the original file versions and unfinished results privately under `quack/git-sync` in the [state directory](#drafts-and-recovery). Recovery files can contain source text and unsaved edits. If you finished the merge or rebase in a terminal, use **Save a copy** to keep an unfinished result before restoring local work. If a restored file or staged version has changed since the last checkpoint, Quack stops. Keep the backup and stash while reviewing those changes. Use **Save a copy** in the same menu for the versions it has not put back, then **Discard preserved work** to end the recovery. Your stash stays, but it does not hold unsaved drafts. If you made a newer stash during the operation, Quack leaves both stashes in place. A conflict during restoration can occur after the branch has already updated. Resume the local work instead of repeating Pull.

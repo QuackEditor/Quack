@@ -217,7 +217,9 @@ func (a *app) showKept(t *tab) {
 // Close the comparison on screen, along with the tab that keeps it, and
 // return to the tab used before. Closing the overview leaves the commit.
 func (a *app) closePreview() {
-	if a.showingKept() {
+	if a.syncUI.editor != nil {
+		a.leaveMerge()
+	} else if a.showingKept() {
 		a.removeTab(a.Active, false)
 	} else if v := a.inspection(); v != nil && v.selected >= 0 {
 		a.closeInspectedFile(v) // back to the overview

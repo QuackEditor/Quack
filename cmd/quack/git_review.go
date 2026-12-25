@@ -86,11 +86,14 @@ func makeReview(d gitDelta) reviewData {
 }
 
 func (a *app) gitPreviewOpen() bool {
-	return a.revision != nil || a.inspection() != nil || a.review != nil
+	return a.revision != nil || a.inspection() != nil || a.review != nil || a.syncUI.editor != nil
 }
 
 // Hide the underlying document from editor commands while the diff owns the pane.
 func (a *app) doc() *document {
+	if a.syncUI.editor != nil {
+		return nil
+	}
 	if p := a.revision; p != nil {
 		if p.right {
 			return p.draft
@@ -144,6 +147,9 @@ func (a *app) refreshReview() {
 }
 
 func (a *app) openReview(e entry) {
+	if !a.leaveMerge() {
+		return
+	}
 	a.closeReview()
 	a.closeRevision()
 	a.endComparison()

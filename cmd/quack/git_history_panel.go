@@ -55,7 +55,7 @@ func (a *app) graphPanelLimits() (space, least, most int) {
 	row := a.searchRow()
 	space = a.contentBottom() - row.y - row.h
 	fixed := gitHeaderHeight + a.syncHeight()
-	most = max(fixed+1, space-a.sidebarStride()-2*treePad)
+	most = max(fixed+1, space-a.conflictHeight()-a.sidebarStride()-2*treePad)
 	return space, min(most, fixed+3*a.commitStride()), most
 }
 

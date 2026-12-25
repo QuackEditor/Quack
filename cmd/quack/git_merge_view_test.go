@@ -1,0 +1,410 @@
+package main
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+func mergeFixture(left, right, result string) *mergeEditor {
+	file := func(s string) syncFile { return syncFile{"100644", []byte(s)} }
+	c := &mergeEditor{goal: -1, record: &syncRecord{Conflict: &conflictDraft{Name: "a.go", Stage: "merge", Left: file(left), Right: file(right), Result: file(result)}}}
+	c.field.set(result)
+	c.field.multiline = true
+	c.field.at, c.field.anchor = 0, 0
+	return c
+}
+
+func spanText(line string, spans []textSpan) []string {
+	var list []string
+	for _, s := range spans {
+		list = append(list, line[s.from:s.to])
+	}
+	return list
+}
+
+func TestChangedWords(t *testing.T) {
+	for _, c := range []struct {
+		old, next string
+		want      []string
+	}{
+		{"a := weight(1)\n", "a := weight(2)\n", []string{"2"}},
+		{"return x\n", "return x, nil\n", []string{", nil"}},
+		{"return x, nil\n", "return x\n", nil},
+		{"width := 10 * size\n", "height := 10 * scale\n", []string{"height", "scale"}},
+		{"alpha beta\n", "entirely different words\n", nil},
+		{"καλημέρα κόσμε\n", "καλημέρα Γη\n", []string{"Γη"}},
+		{"", "new\n", nil},
+	} {
+		if got := spanText(c.next, changedWords(c.old, c.next)); !slices.Equal(got, c.want) {
+			t.Errorf("%q to %q: %q, want %q", c.old, c.next, got, c.want)
+		}
+	}
+	// Splitting a statement in two marks only what is new.
+	base, side := "one\nf(a, b)\nend\n", "one\nf(\n\ta, c)\nend\n"
+	got := findMergeChanges([]byte(base), []byte(side))
+	if !got.lines[1] || !got.lines[2] || got.lines[0] || got.lines[3] || !slices.Equal(spanText("\ta, c)", got.words[2]), []string{"c"}) {
+		t.Fatal(got)
+	}
+	if got := findMergeChanges([]byte("a\nb\nc\n"), []byte("a\nc\n")); !got.cuts[1] || len(got.lines) > 0 {
+		t.Fatal(got)
+	}
+}
+
+func TestAlignMerge(t *testing.T) {
+	for _, c := range [][2]string{{"", ""}, {"a", "a"}, {"a\nb\n", "a\nx\ny\nb\n"}, {"a\nb\nc\n", "c\n"}, {"a\n", "a"}, {"", "x\ny\n"}, {"x\ny", "p\nq\nr\n"}} {
+		rows, at := alignMerge([]byte(c[0]), []byte(c[1]))
+		for side := range at {
+			next := 0
+			for i, row := range rows {
+				if row[side] < 0 {
+					continue
+				}
+				if row[side] != next || at[side][next] != i {
+					t.Fatalf("%q side %d: line %d in %v, %v", c, side, next, rows, at)
+				}
+				next++
+			}
+			if next != textLines(c[side]) || at[side][next] != len(rows) {
+				t.Fatalf("%q side %d: %d lines in %v", c, side, next, rows)
+			}
+		}
+	}
+}
+
+const mergedText = "top\n<<<<<<< HEAD\nL1\nL2\n||||||| base\nB\n=======\nR1\n>>>>>>> topic\nmid\nleft only\nright only\nby hand\nend\n"
+
+func TestMergeRegions(t *testing.T) {
+	a := scrollApp()
+	c := mergeFixture("top\nL1\nL2\nmid\nleft only\nend\n", "top\nR1\nmid\nright only\nend\n", mergedText)
+	v, _ := a.mergeView(c)
+	if len(v.regions) != 1 {
+		t.Fatal(v.regions)
+	}
+	r := v.regions[0]
+	if r.sides != [2][2]int{{1, 3}, {1, 2}} || r.rows != [2]int{1, 3} || r.line != 1 || r.baseLine != 4 || r.midLine != 6 || r.endLine != 8 || r.toLine != 9 {
+		t.Fatalf("%+v", r)
+	}
+	want := []mergeTint{mergeSame, mergeMarker, mergeCurrent, mergeCurrent, mergeMarker, mergeBase, mergeMarker, mergeIncoming, mergeMarker,
+		mergeSame, mergeCurrent, mergeIncoming, mergeEdited, mergeSame, mergeSame}
+	if !slices.Equal(v.tints, want) {
+		t.Fatal(v.tints)
+	}
+	if v.source[2] != 1 || v.source[3] != 2 || v.source[7] != 1 || v.source[10] != 4 || v.source[11] != 3 {
+		t.Fatal(v.source)
+	}
+	for i := 1; i < len(v.anchors); i++ {
+		if p, q := v.anchors[i-1], v.anchors[i]; q.line <= p.line || q.row < p.row {
+			t.Fatal(v.anchors)
+		}
+	}
+	if !v.unresolved {
+		t.Fatal("unresolved")
+	}
+	a.runMergeAction(c, useBoth, 0)
+	if v, _ = a.mergeView(c); len(v.regions) != 0 || v.unresolved || !strings.HasPrefix(c.field.text, "top\nL1\nL2\nR1\nmid\n") {
+		t.Fatalf("%q", c.field.text)
+	}
+}
+
+// Both sides of a conflict can repeat the same lines.
+func TestMergeRegionsRepeatLines(t *testing.T) {
+	left := "a\n\tColor\n}\n\nfunc f() {\n\treturn 1\n}\n"
+	right := "a\n\tWeight\n}\n\nfunc f() {\n\treturn 2\n\treturn 3\n}\n"
+	c := mergeFixture(left, right, "a\n<<<<<<< x\n\tColor\n}\n\nfunc f() {\n\treturn 1\n=======\n\tWeight\n}\n\nfunc f() {\n\treturn 2\n\treturn 3\n>>>>>>> y\n}\n")
+	v, _ := scrollApp().mergeView(c)
+	if r := v.regions[0]; r.sides != [2][2]int{{1, 6}, {1, 7}} || r.rows != [2]int{1, 7} {
+		t.Fatalf("%+v", r)
+	}
+	for i, tint := range v.tints {
+		if i == 0 || i > 14 {
+			if tint != mergeSame {
+				t.Fatal(i, tint)
+			}
+		}
+	}
+}
+
+// Scrolling either half shows the same place in the other one.
+func TestMergeScrollFollows(t *testing.T) {
+	filler := func(name string) string { return strings.Repeat(name+"\n", 40) }
+	var before, after strings.Builder
+	for i := 0; i < 40; i++ {
+		before.WriteString("before " + strings.Repeat("x", i) + "\n")
+		after.WriteString("after " + strings.Repeat("y", i) + "\n")
+	}
+	left := before.String() + filler("L") + after.String()
+	right := before.String() + "R\n" + after.String()
+	result := before.String() + "<<<<<<< a\n" + filler("L") + "=======\nR\n>>>>>>> b\n" + after.String()
+	for _, wrap := range []bool{false, true} {
+		a := scrollApp()
+		a.prefs.WordWrap = wrap
+		a.h = 900
+		c := mergeFixture(left, right, result)
+		v, f := a.mergeView(c)
+		for _, line := range []int{0, 20, 40, 84, 100} {
+			c.versionsLead = false
+			c.at = position(v.screenRow(true, line))
+			a.followMerge(c, v, f)
+			row, _ := v.lineAt(false, int(c.above+.5))
+			want := line
+			if line == 84 {
+				want = 80
+			} else if line > 84 {
+				want = line - 4
+			}
+			if row != want {
+				t.Fatalf("wrap %v: result line %d is next to row %d, want %d", wrap, line, row, want)
+			}
+			at := c.at
+			c.versionsLead, c.at = true, 0
+			a.followMerge(c, v, f)
+			if back, _ := v.lineAt(true, int(c.at+.5)); back != line {
+				t.Fatalf("wrap %v: %v came back as %v", wrap, at, c.at)
+			}
+		}
+	}
+}
+
+func TestMergeKeys(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	a := scrollApp()
+	text := "\tone\n<<<<<<< a\nL\n=======\nR\n>>>>>>> b\nmid\n<<<<<<< a\nL\n=======\nR\n>>>>>>> b\n"
+	c := mergeFixture("\tone\nL\nmid\nL\n", "\tone\nR\nmid\nR\n", text)
+	c.record.Root = t.TempDir()
+	a.openMerge(c)
+	if a.doc() != nil || a.guestFile() != "a.go" || a.fileTabSelected() {
+		t.Fatal("the tab underneath still owns the editor")
+	}
+	key := func(name string, mod modifiers) bool {
+		e := command{key: name, mod: mod}.event()
+		e.kind = evKey
+		return a.mergeEvent(e)
+	}
+	first, second := strings.Index(text, "<<<"), strings.LastIndex(text, "<<<")
+	second = strings.LastIndex(text[:second+3], "\n") + 1
+	for _, step := range []struct {
+		mod modifiers
+		at  int
+	}{{0, first}, {0, second}, {0, first}, {shift, second}, {shift, first}} {
+		if !key("F7", step.mod) || c.field.at != step.at {
+			t.Fatalf("at %d, want %d", c.field.at, step.at)
+		}
+	}
+	// The digit also arrives as text.
+	key("2", alt)
+	a.mergeEvent(event{kind: evText, key: "2"})
+	if !strings.HasPrefix(c.field.text, "\tone\nR\nmid\n<<<<<<< a") {
+		t.Fatalf("%q", c.field.text)
+	}
+	key("Home", ctrl)
+	key("End", 0)
+	key("Return", 0)
+	a.mergeEvent(event{kind: evText, key: "x"})
+	if !strings.HasPrefix(c.field.text, "\tone\n\tx\nR") {
+		t.Fatalf("%q", c.field.text)
+	}
+	// Typing is stored when it pauses.
+	if c.saveAt.IsZero() || a.wait() > 80 {
+		t.Fatal("nothing scheduled")
+	}
+	a.pollMerge(c.saveAt)
+	if !c.saveAt.IsZero() {
+		t.Fatal("still scheduled")
+	}
+	if r, err := loadSyncRecord(c.record.Root); err != nil || string(r.Conflict.Result.Data) != c.field.text {
+		t.Fatal("edits not stored", err)
+	}
+	if key("P", ctrl) || key(",", ctrl) || key("Tab", ctrl) {
+		t.Fatal("took a global shortcut")
+	}
+	a.focus = "search"
+	if key("Left", 0) || a.mergeEvent(event{kind: evText, key: "z"}) {
+		t.Fatal("took input for the search field")
+	}
+	a.focus = "code"
+	a.mergeEvent(event{kind: evText, key: "y"})
+	key("Escape", 0)
+	if r, err := loadSyncRecord(c.record.Root); err != nil || string(r.Conflict.Result.Data) != c.field.text {
+		t.Fatal("closed without storing the last key", err)
+	}
+	if a.syncUI.editor != nil || a.doc() == nil || a.guestFile() != "" {
+		t.Fatal("still open")
+	}
+}
+
+func TestMergeMouse(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	a := scrollApp()
+	a.h, a.w = 700, 1400
+	c := mergeFixture("one\nL\nend\n", "one\nR\nend\n", "one\n<<<<<<< a\nL\n=======\nR\n>>>>>>> b\nend word\n")
+	c.record.Root = t.TempDir()
+	a.openMerge(c)
+	_, f := a.mergeView(c)
+	pane := f.panes[resultPane]
+	at := func(line, col int) event {
+		return event{kind: evDown, button: 1, clicks: 1, x: pane.x + f.gutter[resultPane] + col*a.cw + 1, y: pane.y + line*a.lh + 3}
+	}
+	e := at(6, 2)
+	a.mergeEvent(e)
+	e.kind = evMouse
+	e.x += 3 * a.cw
+	a.mergeEvent(e)
+	e.kind = evUp
+	a.mergeEvent(e)
+	if got := c.field.text[c.field.anchor:c.field.at]; got != "d w" || c.selecting {
+		t.Fatalf("selected %q", got)
+	}
+	e = at(6, 5)
+	e.clicks = 2
+	a.mergeEvent(e)
+	a.mergeEvent(event{kind: evUp, button: 1})
+	if got := c.field.text[c.field.anchor:c.field.at]; got != "word" {
+		t.Fatalf("double click selected %q", got)
+	}
+	if a.mergeEvent(event{kind: evDown, button: 1, x: 20, y: 300}) {
+		t.Fatal("took a click in the sidebar")
+	}
+	// The choices beside the conflict.
+	v, f := a.mergeView(c)
+	found := false
+	for _, b := range a.mergeButtons(c, v, f) {
+		if b.w <= 0 || b.x < a.Width || b.x+b.w > a.w {
+			t.Fatalf("button outside the editor %+v", b)
+		}
+		if b.small && b.action == useIncoming {
+			found = true
+			a.mergeEvent(event{kind: evDown, button: 1, clicks: 1, x: b.x + 3, y: b.y + 3})
+			break
+		}
+	}
+	if !found || c.field.text != "one\nR\nend word\n" {
+		t.Fatalf("%q", c.field.text)
+	}
+}
+
+func TestMergeButtonsFit(t *testing.T) {
+	for _, width := range []int{420, 600, 900, 1500} {
+		a := scrollApp()
+		a.w, a.h = width, 600
+		c := mergeFixture("L\n", "R\n", "<<<<<<< a\nL\n=======\nR\n>>>>>>> b\n")
+		v, f := a.mergeView(c)
+		list := a.mergeButtons(c, v, f)
+		for i, b := range list {
+			if b.x < a.Width || b.x+b.w > a.w {
+				t.Fatalf("%d wide: %+v", width, b)
+			}
+			for _, other := range list[:i] {
+				if b.x < other.x+other.w && other.x < b.x+b.w && b.y < other.y+other.h && other.y < b.y+b.h {
+					t.Fatalf("%d wide: %+v overlaps %+v", width, b, other)
+				}
+			}
+		}
+	}
+}
+
+func TestConflictSection(t *testing.T) {
+	ctx := context.Background()
+	root, run := syncFixture(t)
+	must(t, os.MkdirAll(filepath.Join(root, "dir"), 0755))
+	must(t, os.WriteFile(filepath.Join(root, "dir", "b"), []byte("base\n"), 0644))
+	run("add", "-A")
+	run("commit", "-qm", "b")
+	for _, name := range []string{"topic", "test/main"} {
+		if name == "topic" {
+			run("switch", "-c", name)
+		} else {
+			run("switch", name)
+		}
+		must(t, os.WriteFile(filepath.Join(root, "a"), []byte(name+"\n"), 0644))
+		if name == "topic" {
+			run("rm", "-q", "dir/b")
+		} else {
+			must(t, os.WriteFile(filepath.Join(root, "dir", "b"), []byte("mine\n"), 0644))
+		}
+		run("commit", "-qam", name)
+	}
+	if _, e := gitRun(ctx, root, "", "merge", "topic"); e == nil {
+		t.Fatal("no conflict")
+	}
+	u := conflictUI{t, historyApp(t, root)}
+	a := u.a
+	a.h = 700
+	refresh := func() {
+		t.Helper()
+		a.git.gitStatus = readGitStatus(ctx, root, gitStatus{})
+		a.syncUI.next = time.Time{}
+		a.focused = true
+		a.pollSync(time.Now())
+		u.wait()
+	}
+	if a.conflictHeight() != 0 {
+		t.Fatal("shown before anything is known")
+	}
+	refresh()
+	b := filepath.Join("dir", "b")
+	files := a.syncUI.conflicts.files
+	if len(files) != 2 || files[0] != (conflictFile{name: "a", blocks: 1}) || files[1] != (conflictFile{name: b, note: "deleted"}) {
+		t.Fatalf("%+v", files)
+	}
+	panel := a.conflictsPanel()
+	if panel.h == 0 || panel.y+panel.h != a.contentBottom() || a.sidebarList().top()+a.sidebarList().height > panel.y {
+		t.Fatal(panel, a.sidebarList())
+	}
+	row := func(i int) event {
+		s := a.conflictPane().scrollList
+		return event{kind: evDown, button: 1, clicks: 1, x: 60, y: s.origin() + i*s.stride + 4}
+	}
+	a.mouse(row(0))
+	u.wait()
+	c := a.syncUI.editor
+	if c == nil || c.record.Conflict.Name != "a" || c.incoming != "topic" || string(c.record.Conflict.Base.Data) != "base\n" || !c.start {
+		t.Fatal("not open", a.notice)
+	}
+	// Conflicts have to be gone before continuing.
+	next, _ := a.conflictActions()
+	a.mouse(event{kind: evDown, button: 1, clicks: 1, x: next.x + 5, y: next.y + 5})
+	u.wait()
+	if snapshotFor(t, root).Operation != "Merge" || a.syncUI.editor != nil {
+		t.Fatal("continued with conflicts")
+	}
+	a.mouse(row(0))
+	u.wait()
+	u.edit("done\n", 5)
+	refresh()
+	if files = a.syncUI.conflicts.files; len(files) != 2 || !files[0].resolved || files[1].resolved || a.syncUI.conflicts.left() != 1 {
+		t.Fatalf("%+v", files)
+	}
+	a.mouse(row(1))
+	u.wait()
+	if a.picker == nil {
+		t.Fatal("no choice for the deleted file")
+	}
+	if !slices.ContainsFunc(a.picker.all, func(c command) bool { return strings.HasPrefix(c.name, "Keep current · ") }) {
+		t.Fatalf("%+v", a.picker.all)
+	}
+	a.typed("Accept deletion")
+	press(a, "Return", 0)
+	u.wait()
+	refresh()
+	if a.syncUI.conflicts.left() != 0 || a.conflictHeight() == 0 {
+		t.Fatalf("%+v", a.syncUI.conflicts)
+	}
+	next, _ = a.conflictActions()
+	a.mouse(event{kind: evDown, button: 1, clicks: 1, x: next.x + 5, y: next.y + 5})
+	u.wait()
+	if s := snapshotFor(t, root); s.Operation != "" {
+		t.Fatal("still merging", a.notice)
+	}
+	if a.gitView != nil || !strings.Contains(a.notice, "complete") {
+		t.Fatal("not reported as complete", a.notice)
+	}
+	refresh()
+	if a.conflictHeight() != 0 || len(a.syncUI.conflicts.files) != 0 {
+		t.Fatal("list stayed after the merge")
+	}
+}

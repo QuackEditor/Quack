@@ -20,7 +20,7 @@ type statusBar struct {
 }
 
 func (a *app) contentBottom() int {
-	if a.settings == nil && (a.doc() != nil || a.git.branch != "" || a.review != nil) {
+	if a.settings == nil && (a.doc() != nil || a.git.branch != "" || a.review != nil || a.syncUI.editor != nil) {
 		return a.h - statusHeight
 	}
 	return a.h
@@ -264,7 +264,7 @@ func (a *app) drawStatusFile(x, right int, name string) {
 func (a *app) drawStatus() {
 	s, d := &a.status, a.doc()
 	s.git, s.branch, s.branches, s.wrap, s.language, s.format, s.problems = box{}, box{}, box{}, box{}, box{}, box{}, box{}
-	if d == nil && a.git.branch == "" && a.review == nil {
+	if d == nil && a.git.branch == "" && a.review == nil && a.syncUI.editor == nil {
 		*s = statusBar{}
 		return
 	}
@@ -299,7 +299,7 @@ func (a *app) drawStatus() {
 	if d == nil || a.review != nil || a.inspection() != nil || a.showingKept() {
 		*s = statusBar{pressed: s.pressed, keyboard: s.keyboard, wrap: s.wrap, copied: s.copied}
 		x := a.drawBranch(mid, right-190)
-		if a.review != nil {
+		if a.review != nil && a.syncUI.editor == nil {
 			a.drawStatusFile(x, right-10, a.review.item.name)
 		} else if name := a.comparedFile(); name != "" {
 			a.drawStatusFile(x, right-10, name)

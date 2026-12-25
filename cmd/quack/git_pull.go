@@ -233,6 +233,7 @@ func recordOutcome(ctx context.Context, s syncSnapshot, r *syncRecord, err error
 	}
 	r.Updated = next.Head
 	if len(r.Items) == 0 {
+		r.Phase = "" // nothing is left to resolve or restore
 		return r.clear()
 	}
 	r.Phase = "restore"

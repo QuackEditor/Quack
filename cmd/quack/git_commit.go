@@ -99,6 +99,7 @@ func (a *app) submitCommit() {
 		return
 	}
 	if s := a.syncUI.snap; s.Operation != "" {
+		a.storeMerge()
 		r, err := loadSyncRecord(s.Root)
 		if err != nil {
 			a.message(err.Error())

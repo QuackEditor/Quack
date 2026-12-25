@@ -145,6 +145,7 @@ func (a *app) beginInspection(path string, line int, ref commitRef) {
 		h = &gitHistory{head: a.git.head, branch: a.git.branch, fromBlame: true, fromPanel: true}
 		a.history = h
 	}
+	a.leaveMerge()
 	h.inspect.stop()
 	a.closeRevision()
 	a.closeHunk()

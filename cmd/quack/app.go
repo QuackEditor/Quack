@@ -351,6 +351,7 @@ func (a *app) activate(i int) {
 }
 
 func (a *app) showTab(i int) {
+	a.leaveMerge()
 	var kept *keptDiff
 	stashed := "" // the last tab on screen, if it came from a commit
 	if i >= 0 && i < len(a.Tabs) {
@@ -973,6 +974,8 @@ func (a *app) openEntry(i int) {
 	} else if e.staged || a.gitView != nil && a.git.mark(e.name).work == gitDeleted {
 		a.openReview(e)
 		a.focus = "tree"
+	} else if a.gitView != nil && a.git.mark(e.name).kind == gitConflict {
+		a.openConflictFile(a.git.prefix + e.name)
 	} else {
 		a.open(e.name)
 	}
@@ -1090,6 +1093,7 @@ func (a *app) tick() {
 	a.pollGitJob()
 	a.pollGit(now)
 	a.pollSync(now)
+	a.pollMerge(now)
 	a.pollWorld()
 	a.pollHistory()
 	if a.clearingCaches != nil {
@@ -1214,6 +1218,9 @@ func (a *app) wait() int {
 	}
 	if a.avatars.pending > 0 || a.syncUI.busy != nil || a.blame.pending != nil || !a.blame.due.IsZero() || a.revision.busy() || a.overview().busy() || a.history.busy() || a.graph.busy() || a.gitJob != nil || a.review != nil && a.review.loading != nil || a.git.result != nil || a.changes.result != nil || !a.changes.due.IsZero() || !a.minimap.due.IsZero() {
 		return 32
+	}
+	if c := a.syncUI.editor; c != nil && !c.saveAt.IsZero() {
+		return 80
 	}
 	if !a.checkpoint.IsZero() || a.notice != "" || a.downloading() || a.refreshing != nil {
 		return 80

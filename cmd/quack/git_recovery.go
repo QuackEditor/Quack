@@ -171,7 +171,8 @@ type conflictDraft struct {
 	RawName                            []byte `json:",omitempty"`
 	Left, Right, Result, Before        syncFile
 	Cursor, Anchor, Scroll, Horizontal int
-	WrapSub                            int `json:",omitempty"`
+	WrapSub                            int      `json:",omitempty"`
+	Base                               syncFile `json:"-"` // for highlighting, read again when needed
 }
 
 // Visit each file and folder name with the field for its raw form.

@@ -25,6 +25,10 @@ type macroState struct {
 	recording *document
 	steps     []macroStep
 	replay    *macroReplay
+	// While one key is recorded. It can make several edits, like Vim's repeat.
+	start   *cursor // the caret before the first edit
+	open    bool    // the last step still needs the caret after its edit
+	skipped bool    // an edit could not be stored
 }
 
 // Line and word commands choose their range from the text around the caret,
@@ -79,19 +83,16 @@ func (a *app) captureMacro() func() {
 		return func() {}
 	}
 	before, version, n := d.main(), d.version, len(m.steps)
-	d.capture = m
+	d.capture, m.start, m.open, m.skipped = m, &before, false, false
 	return func() {
 		d.capture = nil
 		if m.recording != d || a.doc() != d || a.focus != "code" || len(d.carets) != 1 {
 			return
 		}
 		if len(m.steps) > n {
-			// Store both endpoints relative to the edit, even when a
-			// command leaves the replacement selected.
-			step := &m.steps[len(m.steps)-1]
-			if step.Kind == "edit" {
-				step.Columns -= d.main().Head
-				step.Selection = d.main().Anchor - d.main().Head
+			m.endEdit(d.main())
+			if m.skipped {
+				a.message("Change not recorded in the macro")
 			}
 			return
 		}
@@ -103,15 +104,29 @@ func (a *app) captureMacro() func() {
 		if after == before {
 			return
 		}
-		x, y := d.root.xy(before.Head, d.indent.size())
-		xx, yy := d.root.xy(after.Head, d.indent.size())
-		move := macroStep{Kind: "move", Rows: yy - y, Columns: xx - x, Shift: !after.empty()}
-		if after.Head == d.root.end(yy) {
-			move.Key = "End"
-		} else if xx == 0 {
-			move.Key = "Home"
-		}
-		m.steps = append(m.steps, move)
+		m.steps = append(m.steps, d.macroMove(before, after))
+	}
+}
+func (d *document) macroMove(before, after cursor) macroStep {
+	x, y := d.root.xy(before.Head, d.indent.size())
+	xx, yy := d.root.xy(after.Head, d.indent.size())
+	move := macroStep{Kind: "move", Rows: yy - y, Columns: xx - x, Shift: !after.empty()}
+	if after.Head == d.root.end(yy) {
+		move.Key = "End"
+	} else if xx == 0 {
+		move.Key = "Home"
+	}
+	return move
+}
+
+// Store both endpoints relative to the edit, even when a command leaves the
+// replacement selected.
+func (m *macroState) endEdit(c cursor) {
+	if m.open {
+		step := &m.steps[len(m.steps)-1]
+		step.Columns -= c.Head
+		step.Selection = c.Anchor - c.Head
+		m.open = false
 	}
 }
 
@@ -121,8 +136,9 @@ func (d *document) recordCommand(name string) func() {
 	if m == nil || name == "" {
 		return func() {}
 	}
+	m.endEdit(d.main())
 	m.steps = append(m.steps, macroStep{Kind: "command", Text: name})
-	d.capture = nil
+	d.capture, m.start = nil, nil
 	return func() { d.capture = m }
 }
 func (d *document) runMacroCommand(name string) error {
@@ -143,7 +159,10 @@ func (d *document) runMacroCommand(name string) error {
 	return nil
 }
 func (d *document) recordEdit(op change) {
-	c := d.main()
+	c, m := d.main(), d.capture
+	m.endEdit(c)
+	start := m.start
+	m.start = nil
 	step := macroStep{Kind: "edit", Text: op.text, Columns: op.a + len(op.text)}
 	// A wrap acts on the next selection, not the recorded line.
 	if !c.empty() && op.a == c.lo() && op.b == c.hi() && len(op.text) == c.hi()-c.lo()+2 && op.text[1:len(op.text)-1] == string(d.root.read(c.lo(), c.hi())) {
@@ -154,6 +173,7 @@ func (d *document) recordEdit(op change) {
 	// Store distances in character units so replay cannot split UTF-8.
 	if op.a != c.lo() || op.b != c.hi() {
 		if op.a > c.lo() || op.b < c.hi() {
+			m.skipped = true
 			return
 		}
 		for i := op.a; i < c.lo(); i = d.root.next(i) {
@@ -163,7 +183,11 @@ func (d *document) recordEdit(op change) {
 			step.Right++
 		}
 	}
-	d.capture.steps = append(d.capture.steps, step)
+	if start != nil && *start != c && start.empty() && c.empty() {
+		m.steps = append(m.steps, d.macroMove(*start, c))
+	}
+	m.steps = append(m.steps, step)
+	m.open = step.Kind == "edit"
 }
 
 func (a *app) playMacro(steps []macroStep) {

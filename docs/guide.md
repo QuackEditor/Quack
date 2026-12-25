@@ -888,7 +888,7 @@ On ext4, saves of files of 4 MiB or more appear before they are flushed. Quack f
 
 ## Verification
 
-Run `make test` for race-checked unit and integration tests plus Go vet.
+Run `make test` for race-checked unit and integration tests plus Go vet. It splits the editor's tests between processes, two for each CPU core. Set `QUACK_TEST_JOBS=4` to choose their number, or leave it empty to use one process.
 
 To measure editing with 1 to 262,144 cursors, run the following command. It reports splitting, typing, Undo, looking up cursors for 40 visible rows and reopening a draft in microseconds. The viewport measurement excludes drawing. Bytes allocated cover the entire workflow.
 

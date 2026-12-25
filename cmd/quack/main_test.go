@@ -12,6 +12,12 @@ func TestMain(m *testing.M) {
 	if root := os.Getenv("QUACK_GIT_EDIT"); root != "" {
 		os.Exit(gitEditorMain(root)) // started by Git from a test
 	}
+	if jobs := os.Getenv(testJobs); jobs != "" {
+		os.Exit(runShards(jobs))
+	}
+	// The race detector sleeps for a second at exit. This process has already
+	// read its options, so this only spares helpers that tests start from it.
+	os.Setenv("GORACE", os.Getenv("GORACE")+" atexit_sleep_ms=0")
 	dir, err := os.MkdirTemp("", "quack-test-config-")
 	if err == nil {
 		err = os.Setenv("XDG_CONFIG_HOME", dir)

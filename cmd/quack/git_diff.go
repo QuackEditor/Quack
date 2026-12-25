@@ -131,7 +131,9 @@ func (a *app) diffKey() diffKey {
 		}
 		key.base = m.index
 		if key.base == "" {
-			key.base = ":./" + filepath.ToSlash(name)
+			// A clean file has the same blob in HEAD. Naming the commit gives
+			// the key a new base when the file changes outside the editor.
+			key.base = a.git.head + ":./" + filepath.ToSlash(name)
 		}
 		key.draft = d.modified()
 		if key.draft && d.root.len() > maxDiffBytes {

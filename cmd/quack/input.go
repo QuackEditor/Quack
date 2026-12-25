@@ -91,6 +91,9 @@ func (i *input) replace(a, b int, s string, typing bool) {
 	if s != "" {
 		if i.multiline {
 			s = multiLine.Replace(s)
+			if n := strings.IndexByte(i.text, '\n'); n > 0 && i.text[n-1] == '\r' {
+				s = strings.ReplaceAll(s, "\n", "\r\n")
+			}
 		} else {
 			s = singleLine.Replace(s)
 		}

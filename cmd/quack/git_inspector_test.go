@@ -37,6 +37,11 @@ func TestGitInspectWithoutCheckout(t *testing.T) {
 	for _, ref := range []int{-1, 0, 1} {
 		a.chooseHistory(idx, ref, ref < 0)
 		waitHistory(t, a)
+		if o := a.overview(); o == nil || len(o.files) != 1 || a.doc() != nil {
+			t.Fatal("expected the whole commit")
+		}
+		press(a, "F8", 0)
+		waitHistory(t, a)
 		v := a.inspection()
 		if v == nil || v.id != h.rows[idx].id || len(v.paths) != 1 || a.revision == nil || a.revision.old.root.len() != 0 || contents(a.revision.draft.root) != "first\n" {
 			t.Fatal("root inspection", v)
@@ -54,6 +59,8 @@ func TestGitInspectWithoutCheckout(t *testing.T) {
 	}
 	h.selected = 0
 	press(a, "Return", 0)
+	waitHistory(t, a)
+	press(a, "F8", 0)
 	waitHistory(t, a)
 	v := a.inspection()
 	if v == nil || v.message != "change\n\ndetails" || len(v.paths) != 2 || v.selected != 0 || !a.doc().readOnly || a.revision.draft == d {

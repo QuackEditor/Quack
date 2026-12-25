@@ -57,7 +57,11 @@ func (a *app) measureTab(title *tabTitle, t *tab, space int) {
 	if kind.badge() != "" {
 		end += tabBadge
 	}
-	w := min(space, clamp(title.width+tabLabel+end, tabMin, max(220, a.prefs.InterfaceSize*14)))
+	limit := max(220, a.prefs.InterfaceSize*14)
+	if t.diff.whole() {
+		limit = max(limit, title.width+tabLabel+end) // always short, and ends in what tells it apart
+	}
+	w := min(space, clamp(title.width+tabLabel+end, tabMin, limit))
 	if title.w == w && title.kind == kind {
 		return
 	}
@@ -88,6 +92,7 @@ type tabStrip struct {
 	transition  *tabTransition
 	swapPreview bool
 	guest       closingGuest
+	overview    string // the last title of the commit's own tab
 	last        time.Time
 }
 
@@ -175,10 +180,13 @@ func (a *app) tabAt(x, y int) (tabArea, bool) {
 		}
 		// The selected tab is in front. Otherwise the right tab overlaps
 		// the left, matching the back-to-front order in tabBar.
-		if t.idx == a.Active {
+		if t.idx == a.Active && (a.overviewTab.w == 0 || a.showingKept()) {
 			return t, true
 		}
 		hit, found = t, true
+	}
+	if a.overOverviewTab(x, y) {
+		return tabArea{}, false
 	}
 	return hit, found
 }
@@ -215,6 +223,9 @@ func (a *app) tabBar() {
 	shift := a.shiftX
 	a.shiftX = scrollShift{}
 	a.drawClosingGuest()
+	if !a.overviewSelected() {
+		a.drawOverviewTab()
+	}
 	a.shiftX = shift
 	if active != nil {
 		a.clip = a.tabRow.view
@@ -223,6 +234,9 @@ func (a *app) tabBar() {
 	a.shiftX = scrollShift{}
 	a.tabFades(view, a.tabsHidden(space))
 	a.full()
+	if a.overviewSelected() {
+		a.drawOverviewTab()
+	}
 	a.drawGuest()
 	left := a.Width + max(4, min(space, extent))
 	layout.buttons[newTabButton] = box{left, 0, newTabWidth, topBar}
@@ -283,7 +297,11 @@ func (a *app) drawTab(b tabArea, hover bool) {
 		if close.w == 0 {
 			a.clip.w = min(clip.w, b.x+b.w-16-clip.x)
 		}
-		a.fileIcon(b.x+19, tabMid, t.path())
+		if t.diff.whole() {
+			a.icon(iconGitDiff, b.x+tabIcon, tabMid, text)
+		} else {
+			a.fileIcon(b.x+tabIcon, tabMid, t.path())
+		}
 		a.clip = clip
 	}
 	if close.w == 0 {

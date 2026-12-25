@@ -81,6 +81,7 @@ type app struct {
 	dialogPressed, closeFocus  dialogPart
 	findBottom                 bool
 	tabRow                     tabStrip
+	overviewTab                box // tab for every change of the open commit
 	guest                      box // tab for a file shown from a commit or the index
 	status                     statusBar
 	git                        gitTracker
@@ -489,7 +490,10 @@ func (a *app) removeTab(i int, discard bool) {
 		d.close()
 	}
 	follow := a.tabRow.follow || i == a.Active
-	shown := i == a.Active && a.showingKept()
+	shown, closed := i == a.Active && a.showingKept(), a.Tabs[i]
+	if closed.diff.whole() {
+		closed.diff.page.release(shown || a.inspection() == nil || a.inspection().overview != closed.diff.page)
+	}
 	copy(a.Tabs[i:], a.Tabs[i+1:])
 	a.Tabs[len(a.Tabs)-1] = nil
 	a.Tabs = a.Tabs[:len(a.Tabs)-1]
@@ -510,7 +514,9 @@ func (a *app) removeTab(i int, discard bool) {
 	if v := a.inspection(); v != nil && (!shown || len(a.Tabs) == 0) {
 		// The open commit stays when its own file is still on screen, or
 		// when there is no tab to select.
-		if shown {
+		if closed.diff.whole() && shown {
+			a.leaveInspection()
+		} else if shown {
 			a.closeInspectedFile(v)
 		}
 		if t := a.current(); t != nil && t.diff == nil {
@@ -1072,6 +1078,7 @@ func (a *app) tick() {
 	a.pollAvatars()
 	a.pollReview()
 	a.restoreKept()
+	a.pollOverview(a.overview())
 	a.pollDiff(now)
 	a.pollGitProgress(now)
 	a.animateScroll(now)
@@ -1185,7 +1192,7 @@ func (a *app) wait() int {
 			return 12
 		}
 	}
-	if a.avatars.pending > 0 || a.syncUI.busy != nil || a.blame.pending != nil || !a.blame.due.IsZero() || a.revision.busy() || a.history.busy() || a.graph.busy() || a.gitJob != nil || a.review != nil && a.review.loading != nil || a.git.result != nil || a.changes.result != nil || !a.changes.due.IsZero() || !a.minimap.due.IsZero() {
+	if a.avatars.pending > 0 || a.syncUI.busy != nil || a.blame.pending != nil || !a.blame.due.IsZero() || a.revision.busy() || a.overview().busy() || a.history.busy() || a.graph.busy() || a.gitJob != nil || a.review != nil && a.review.loading != nil || a.git.result != nil || a.changes.result != nil || !a.changes.due.IsZero() || !a.minimap.due.IsZero() {
 		return 32
 	}
 	if !a.checkpoint.IsZero() || a.notice != "" || a.downloading() || a.refreshing != nil {

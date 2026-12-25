@@ -486,6 +486,9 @@ func (a *app) mouse(e event) {
 	if a.settings == nil && (a.confirming() || a.gotoOpen() || a.findOpen()) && a.dialogMouse(e, wasX, wasY, a.dialogAction) {
 		return
 	}
+	if a.settings == nil && a.dialog == "" && a.overviewMouse(e) {
+		return
+	}
 	if a.settings == nil && a.dialog == "" && a.gitView != nil && (a.commitMouse(e) || a.reviewMouse(e) || a.diffMouse(e)) {
 		return
 	}
@@ -526,7 +529,7 @@ func (a *app) mouse(e event) {
 			icon = cursorWE
 		case a.drag == "graphSplit" || a.drag == "" && a.graphHandle().has(x, y):
 			icon = cursorNS
-		case a.graphSearchButton().has(x, y), a.syncGear().has(x, y), a.overInspectorHeading(x, y), a.overFileSteps(x, y):
+		case a.graphSearchButton().has(x, y), a.syncGear().has(x, y), a.overInspectorHeading(x, y), a.overFileSteps(x, y), a.overFilesLabel(x, y):
 			icon = cursorHand
 		case a.strip.drag.has(x, y):
 			icon = cursorArrow
@@ -551,7 +554,7 @@ func (a *app) mouse(e event) {
 		case y < topBar && a.strip.hit(x, y) != noButton:
 			icon = cursorHand
 		case y < topBar:
-			if _, ok := a.tabAt(x, y); ok || tabContains(a.guest, x, y) {
+			if _, ok := a.tabAt(x, y); ok || tabContains(a.guest, x, y) || a.overOverviewTab(x, y) {
 				icon = cursorHand
 			}
 		}
@@ -782,6 +785,10 @@ func (a *app) mouse(e event) {
 	if y < topBar {
 		if tabContains(a.guest, x, y) {
 			a.guestPress(e)
+			return
+		}
+		if _, ok := a.tabAt(x, y); !ok && a.overOverviewTab(x, y) {
+			a.overviewPress(e)
 			return
 		}
 		if e.button == 3 && button == noButton {

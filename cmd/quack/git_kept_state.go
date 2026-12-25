@@ -32,7 +32,7 @@ type savedRange struct {
 // A file open from a commit. Its text stays in Git.
 type savedDiff struct {
 	commitRef
-	Path          []byte   `json:",omitempty"`
+	Path          []byte   `json:",omitempty"` // empty for the overview
 	Label         string   `json:",omitempty"`
 	Row           position `json:",omitempty"` // a line of the newer version
 	Closed        bool     `json:",omitempty"` // the commit is open without a file
@@ -98,13 +98,15 @@ func (r commitRef) load(ctx context.Context, root string) (commitDetails, error)
 func (d *keptDiff) save() *savedDiff {
 	if p := d.revisionPreview; p != nil {
 		d.row = p.draftPosition()
+	} else if d.page != nil {
+		d.row = d.page.row
 	}
 	return &savedDiff{commitRef: d.ref, Path: []byte(d.path), Label: d.label, Row: d.row}
 }
 
 // The comparison loads once its tab is selected.
 func (s *savedDiff) kept() *keptDiff {
-	if !s.valid() || !filepath.IsLocal(string(s.Path)) {
+	if !s.valid() || len(s.Path) > 0 && !filepath.IsLocal(string(s.Path)) {
 		return nil
 	}
 	d := &keptDiff{path: string(s.Path), label: s.Label, ref: s.commitRef, row: s.Row}
@@ -148,6 +150,9 @@ func (a *app) openCommit() *savedDiff {
 		s.Path = []byte(v.path)
 	default:
 		s.Closed = true
+		if v.overview != nil {
+			s.Row = v.overview.row
+		}
 	}
 	return s
 }

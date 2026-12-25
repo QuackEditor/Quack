@@ -133,7 +133,7 @@ func TestWorldHistory(t *testing.T) {
 	settleWorld(t, a)
 	id := a.inspection().id
 	a = reopenWorld(t, a)
-	if v := a.inspection(); v == nil || v.id != id || a.revision == nil {
+	if v := a.inspection(); v == nil || v.id != id || a.overview() == nil {
 		t.Fatal("expected the commit")
 	}
 	a.leaveInspection()

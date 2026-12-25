@@ -496,11 +496,21 @@ Drag across any text, including the timestamp, to copy it on release. Double-cli
 
 When a path in view runs past the graph's edge, a scrollbar appears below the list. Drag it, swipe sideways or use **Shift+wheel**. Only the graph moves. The label beside the scrollbar shows the visible lanes, with **+** if later pages could add more. With the graph focused, **←** and **→** pan one column at a time. **↑** and **↓** bring the selected commit's dot into view.
 
-Click a commit message, hash or branch label to **inspect** the commit. **Enter** inspects the selected row. Double-clicking also leaves your branch and files in place. The commit's file opens in a tab of its own after your open files. Close it to clear the selection and stay in the commit. **Back** or Esc returns to your files. Double-click the file in the list or its tab to keep the comparison in a tab, which stays when you go **Back** and until you close it. Selecting that tab opens its commit again with the file selected. Reopening the project restores these tabs. The sidebar shows the full message, author, date and changed files. The up and down arrows above the files open the previous or next one, like Shift+F8 and F8. Click the full hash at the top to copy it. Drag across the message, author or date to copy that text on release, or double-click a word. Hover over the headline, body or author for a button that copies the headline, the body or the author as `Name <email>`. Right-click a commit and choose **Copy Commit ID** to copy its full hash.
+Click a commit message, hash or branch label to **inspect** the commit. **Enter** inspects the selected row. Double-clicking also leaves your branch and files in place. The commit opens on an [overview](#read-a-whole-commit) of all its changes, in a tab of its own after your open files. A file you select opens in a second tab beside it. Close that tab to return to the overview. Closing the overview, **Back** or Esc returns to your files. Double-click a file in the list or either tab to keep it, so that the next commit opens beside it. Kept tabs stay when you go **Back** and until you close them. Selecting one opens its commit again. Reopening the project restores these tabs. The sidebar shows the full message, author, date and changed files. The up and down arrows above the files open the previous or next one, like Shift+F8 and F8. Click the full hash at the top to copy it. Drag across the message, author or date to copy that text on release, or double-click a word. Hover over the headline, body or author for a button that copies the headline, the body or the author as `Name <email>`. Right-click a commit and choose **Copy Commit ID** to copy its full hash.
 
 - Use **↑** and **↓** to preview a changed file, then **Enter** to focus its diff. **F7** moves to the next change and **F8** to the next file in this comparison. Add **Shift** to go backwards.
 - Both panes are read-only. The left shows the parent and the right shows the selected commit. The first commit has an empty left pane. For a merge, use **Parent 1** above the message to choose another parent.
 - Press **Esc** or click **‹ Back** to return to the same graph row or search result.
+
+### Read a whole commit
+
+The overview shows every changed file of a commit or comparison on one page, with three lines around each change. The header of the file you are reading stays at the top.
+
+- Click a file's header to open its full comparison, or double-click a line to open the file there. The heading above the files in the sidebar, or the overview's tab, returns to the same place.
+- Click the arrow in a header to fold or unfold that file.
+- Drag across lines, or Shift+click, to select them. **Ctrl+C** copies them without the `+` and `-` signs.
+- **F7** and **Shift+F7** move between changes. The arrows, **Page Up**, **Page Down**, **Home** and **End** scroll.
+- Files longer than 3,000 lines are cut short. Open them to see the rest.
 
 ### Use the branch panel
 

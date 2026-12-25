@@ -263,7 +263,7 @@ func TestEditorHoldCommit(t *testing.T) {
 			}
 		}
 		waitHistory(t, a)
-		if a.heldChrome() != nil || a.inspection().message == "" || a.guestFile() == "" {
+		if a.heldChrome() != nil || a.inspection().message == "" || a.overview() == nil {
 			t.Fatal("the loaded commit is not shown")
 		}
 	}
@@ -360,6 +360,8 @@ func TestMinimapWithoutInput(t *testing.T) {
 			a.toggleHistory()
 			settle("history")
 			a.chooseHistory(historyIndex(t, a, "both files"), -1, false)
+			waitHistory(t, a)
+			press(a, "F8", 0)
 			settle("commit")
 			if v := a.inspection(); v == nil || a.revision == nil || len(v.paths) != 2 {
 				t.Fatal("no commit comparison")

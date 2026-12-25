@@ -91,7 +91,7 @@ func TestGitHistoryFileSearch(t *testing.T) {
 	}
 	press(a, "Return", 0)
 	waitHistory(t, a)
-	if v := a.inspection(); v == nil || len(v.paths) != 1 || v.paths[0] != "new.go" || a.revision == nil {
+	if v := a.inspection(); v == nil || len(v.paths) != 1 || v.paths[0] != "new.go" || a.overview() == nil {
 		t.Fatal(v)
 	}
 }

@@ -115,7 +115,7 @@ func TestGraphPanelInspect(t *testing.T) {
 		t.Helper()
 		waitGraph(t, a)
 		v, top, p := a.inspection(), a.sidebarList(), a.graphPane()
-		if v == nil || v.id != h.rows[i].id || a.revision == nil || top.pos != &v.row {
+		if v == nil || v.id != h.rows[i].id || a.overview() == nil || top.pos != &v.row {
 			t.Fatal("commit not shown above the panel", v)
 		}
 		if a.commits() != h || p.pos != &h.row || h.selected != i || top.top()+top.height != a.graphBar().y {

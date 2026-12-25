@@ -472,6 +472,10 @@ func (a *app) scrollTarget(mode string) scrollList {
 		if a.doc() != nil {
 			return a.editorList()
 		}
+	case "overviewScroll":
+		if a.overview() != nil {
+			return a.overviewList()
+		}
 	case "reviewScroll":
 		if a.compactReview() {
 			return a.reviewList()
@@ -874,6 +878,8 @@ func (a *app) scrollAt(e event, now time.Time) {
 		a.tabRow.follow = false
 	case a.compactReview():
 		s = a.reviewList()
+	case a.overview() != nil:
+		s = a.overviewList()
 	default:
 		d = a.doc()
 		if d == nil {

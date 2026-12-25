@@ -150,6 +150,8 @@ func TestCloseInspectedFile(t *testing.T) {
 			t.Fatal("expected", name, "got", a.comparedFile())
 		}
 	}
+	closed("opening a commit")
+	press(a, "F8", 0)
 	shows("a.go")
 	a.guestPress(event{kind: evDown, button: 2})
 	closed("middle click")
@@ -195,6 +197,8 @@ func TestCloseInspectedFile(t *testing.T) {
 		t.Helper()
 		a.chooseHistory(historyIndex(t, a, "change"), -1, false)
 		waitHistory(t, a)
+		press(a, "F8", 0)
+		waitHistory(t, a)
 		v = a.inspection()
 	}
 	selected := func(want *tab) {
@@ -205,7 +209,13 @@ func TestCloseInspectedFile(t *testing.T) {
 	}
 	inspect()
 	press(a, "W", ctrl)
-	selected(file)
+	if a.inspection() != v || a.overview() == nil || a.current() != file {
+		t.Fatal("closing a file should return to the overview")
+	}
+	press(a, "W", ctrl)
+	if a.inspection() != nil || a.history == nil || a.doc() == nil || a.current() != file {
+		t.Fatal("closing the overview should go back")
+	}
 	inspect()
 	a.keepDiff()
 	first := a.current()

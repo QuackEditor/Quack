@@ -1,0 +1,984 @@
+package main
+
+import (
+	"bufio"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"path/filepath"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+)
+
+// Every change of a commit on one page, shown while no file is selected. A
+// single Git process prints the whole patch, however many files it touches.
+const (
+	overviewFileLines = 3000   // open a longer file to see the rest
+	overviewLines     = 200000 // in total
+	overviewText      = 2000   // bytes of a line, for minified files
+)
+
+type overviewLine struct {
+	sign      byte // ' ', '+', '-', or '@' for the heading of a chunk
+	old, line int  // from one, zero on the other side's lines
+	text      string
+}
+
+type overviewFile struct {
+	stagedFile
+	name           string
+	lines          []overviewLine
+	added, removed int
+	left           int    // changed or context lines beyond the limits
+	info           string // instead of lines
+	folded         bool
+}
+
+// A screen row. Lines count from zero, the others are fixed parts of a file.
+type overviewRow struct {
+	file, line int
+	from, to   int // the part of a wrapped line
+	indent     int
+}
+
+const (
+	overviewGap = -3 + iota
+	overviewInfo
+	overviewHead
+)
+
+// Where a line is on the page, whatever is folded or wrapped.
+type overviewSpot struct{ file, line int }
+
+func (s overviewSpot) before(o overviewSpot) bool {
+	return s.file < o.file || s.file == o.file && s.line < o.line
+}
+
+type overviewResult struct {
+	files []overviewFile
+	err   error
+}
+
+type commitOverview struct {
+	details        commitDetails
+	kept           bool // held by a tab
+	files          []overviewFile
+	added, removed int
+	note           string
+	loading        chan overviewResult
+	cancel         context.CancelFunc
+	row            position
+	rows           []overviewRow
+	heads          []int // the row of each file's header
+	cols           int   // text cells in a row
+	digits         int   // in the largest line number
+	numbers        int   // the width of a line number
+	picked         bool
+	anchor, head   overviewSpot
+}
+
+func (o *commitOverview) busy() bool { return o != nil && o.loading != nil }
+
+// Stop loading once nothing shows the page anymore.
+func (o *commitOverview) release(tab bool) {
+	if o != nil && (tab || !o.kept) {
+		o.kept = false
+		o.cancel()
+	}
+}
+
+func (c *commitDetails) readOverview(ctx context.Context, root string) ([]overviewFile, error) {
+	if len(c.ids) == 0 {
+		return c.compareBlobs(ctx, root)
+	}
+	args := append(diffTree("--raw", "-z", "--patch", "--unified=3", "--inter-hunk-context=0", "--no-textconv", "--no-color", "--submodule=short"), c.ids...)
+	cmd := gitCommand(ctx, root, append(args, "--")...)
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, err
+	}
+	if err = cmd.Start(); err != nil {
+		return nil, err
+	}
+	files, err := readPatch(out)
+	if err != nil {
+		cmd.Process.Kill()
+		cmd.Wait()
+		return nil, err
+	}
+	return files, cmd.Wait()
+}
+
+// Two versions of a file that have no commit in common.
+func (c *commitDetails) compareBlobs(ctx context.Context, root string) (files []overviewFile, err error) {
+	for _, name := range c.paths {
+		f := overviewFile{name: name, stagedFile: c.files[name]}
+		d, err := stagedDelta(ctx, root, f.stagedFile)
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil, err
+			}
+			f.info = strings.Split(err.Error(), " · ")[0]
+			files = append(files, f)
+			continue
+		}
+		data := makeReview(d)
+		f.info = data.info
+		shift := 0 // from a line's new number to its old one
+		start := true
+		for _, line := range data.lines {
+			if line.sign == '@' {
+				start = true
+				continue
+			}
+			row := overviewLine{sign: line.sign, text: overviewCut([]byte(line.text))}
+			switch line.sign {
+			case '+':
+				row.line = line.line + 1
+				shift--
+			case '-':
+				row.old = line.line + 1
+				shift++
+			default:
+				row.line, row.old = line.line+1, line.line+1+shift
+			}
+			if start {
+				f.lines = append(f.lines, overviewLine{sign: '@', text: fmt.Sprintf("@@ line %d @@", line.line+1)})
+				start = false
+			}
+			f.add(row, false)
+		}
+		files = append(files, f)
+	}
+	return files, nil
+}
+
+func (f *overviewFile) add(line overviewLine, full bool) {
+	switch line.sign {
+	case '+':
+		f.added++
+	case '-':
+		f.removed++
+	}
+	if full || len(f.lines) >= overviewFileLines {
+		f.left++
+		return
+	}
+	f.lines = append(f.lines, line)
+}
+
+func overviewCut(b []byte) string {
+	if n := len(b); n > 0 && b[n-1] == '\r' {
+		b = b[:n-1]
+	}
+	if len(b) <= overviewText {
+		return string(b)
+	}
+	n := overviewText
+	for n > overviewText-utf8.UTFMax && !utf8.RuneStart(b[n]) {
+		n--
+	}
+	return string(b[:n]) + "…"
+}
+
+// Git lists the files first, with exact names, then prints their patches in
+// the same order. A changed file type takes two patches.
+func readPatch(in io.Reader) ([]overviewFile, error) {
+	r := bufio.NewReaderSize(in, 64<<10)
+	invalid := errors.New("Invalid Git patch")
+	field := func() (string, error) {
+		s, err := r.ReadString(0)
+		return strings.TrimSuffix(s, "\x00"), err
+	}
+	var files []overviewFile
+	var patches []int // the file each patch belongs to
+	for {
+		record, err := field()
+		if err == io.EOF && record == "" || err == nil && record == "" {
+			break
+		}
+		fields := strings.Fields(record)
+		if err != nil || len(fields) != 5 || record[0] != ':' {
+			return nil, invalid
+		}
+		name, err := field()
+		if err != nil {
+			return nil, invalid
+		}
+		f := overviewFile{stagedFile: stagedFile{oldMode: fields[0][1:], mode: fields[1], before: fields[2], after: fields[3], kind: trackedMark(fields[4][:1] + ".").kind}}
+		if f.kind == gitRenamed || f.kind == gitCopied {
+			f.from = filepath.FromSlash(name)
+			if name, err = field(); err != nil {
+				return nil, invalid
+			}
+		}
+		f.name = filepath.FromSlash(name)
+		patches = append(patches, len(files))
+		if fields[4][0] == 'T' {
+			patches = append(patches, len(files))
+		}
+		files = append(files, f)
+	}
+	var f *overviewFile
+	total, patch := 0, 0
+	old, line, oldLeft, left := 0, 0, 0, 0
+	for {
+		b, err := r.ReadSlice('\n')
+		text := b
+		if err == bufio.ErrBufferFull {
+			text = append([]byte(nil), b[:overviewText+1]...) // the rest is never shown
+			for err == bufio.ErrBufferFull {
+				_, err = r.ReadSlice('\n')
+			}
+		} else if n := len(text); n > 0 && text[n-1] == '\n' {
+			text = text[:n-1]
+		}
+		if err != nil && err != io.EOF {
+			return nil, err
+		}
+		if err == io.EOF && len(b) == 0 {
+			break
+		}
+		if f != nil && (oldLeft > 0 || left > 0) {
+			// Counting is the only way to tell text from headers.
+			row := overviewLine{sign: ' '}
+			if len(text) > 0 {
+				row.sign, row.text = text[0], overviewCut(text[1:])
+			}
+			switch row.sign {
+			case '+':
+				row.line = line
+				line, left = line+1, left-1
+			case '-':
+				row.old = old
+				old, oldLeft = old+1, oldLeft-1
+			case ' ':
+				row.old, row.line = old, line
+				old, line, oldLeft, left = old+1, line+1, oldLeft-1, left-1
+			case '\\':
+				continue // no newline at the end of the file
+			default:
+				return nil, invalid
+			}
+			f.add(row, total >= overviewLines)
+			total++
+			continue
+		}
+		s := string(text)
+		switch {
+		case strings.HasPrefix(s, "diff --git "):
+			if patch >= len(patches) {
+				return nil, invalid
+			}
+			f = &files[patches[patch]]
+			patch++
+		case f == nil:
+			return nil, invalid
+		case strings.HasPrefix(s, "@@ "):
+			var ok bool
+			if old, oldLeft, line, left, ok = chunkRange(s); !ok {
+				return nil, invalid
+			}
+			if total < overviewLines && len(f.lines) < overviewFileLines {
+				f.lines = append(f.lines, overviewLine{sign: '@', text: overviewCut(text)})
+			}
+		case strings.HasPrefix(s, "Binary files "):
+			f.info = "Binary file"
+		}
+	}
+	for i := range files {
+		f := &files[i]
+		if len(f.lines) > 0 || f.info != "" {
+			continue
+		}
+		switch {
+		case f.left > 0: // the note about the rest says enough
+		case f.from != "" && f.before == f.after:
+			f.info = "Renamed without changes"
+			if f.kind == gitCopied {
+				f.info = "Copied without changes"
+			}
+		case f.oldMode != f.mode && f.before == f.after:
+			f.info = "Mode changed · " + f.oldMode + " → " + f.mode
+		case f.kind == gitAdded || f.kind == gitDeleted:
+			f.info = "Empty file"
+		default:
+			f.info = "No text diff available"
+		}
+	}
+	return files, nil
+}
+
+// Read "@@ -old,count +new,count @@ …". A count of one is left out.
+func chunkRange(s string) (old, oldCount, line, count int, ok bool) {
+	fields := strings.Fields(s)
+	if len(fields) < 4 {
+		return
+	}
+	side := func(s string, sign byte) (int, int, bool) {
+		if s == "" || s[0] != sign {
+			return 0, 0, false
+		}
+		at, n, many := strings.Cut(s[1:], ",")
+		start, err := strconv.Atoi(at)
+		size := 1
+		if many && err == nil {
+			size, err = strconv.Atoi(n)
+		}
+		return start, size, err == nil && start >= 0 && size >= 0
+	}
+	old, oldCount, ok = side(fields[1], '-')
+	if ok {
+		line, count, ok = side(fields[2], '+')
+	}
+	return
+}
+
+// The overview on screen, if any.
+func (a *app) overview() *commitOverview {
+	if a.session == nil || a.revision != nil || a.review != nil {
+		return nil
+	}
+	if v := a.inspection(); v != nil {
+		if v.selected >= 0 || v.restoring != nil {
+			return nil
+		}
+		return v.overview
+	}
+	// A kept tab shows its page without the commit too.
+	if t := a.current(); t != nil && t.diff != nil {
+		return t.diff.page
+	}
+	return nil
+}
+
+// Show the commit as a whole. It loads once and keeps its place while files
+// are open.
+func (a *app) showOverview(v *commitInspector) {
+	v.note, v.labelAt = "", time.Time{}
+	if len(v.paths) == 0 {
+		return
+	}
+	if i := a.keptOverview(v.ref); i >= 0 {
+		d := a.Tabs[i].diff
+		if d.page != nil {
+			v.overview = d.page
+		}
+		defer func() {
+			v.overview.kept = true
+			d.page, d.details = v.overview, v.commitDetails
+			if i != a.Active {
+				a.selectKept(i)
+			}
+		}()
+	}
+	if v.overview != nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	o := &commitOverview{details: v.commitDetails, loading: make(chan overviewResult, 1), cancel: cancel, row: v.scroll}
+	v.scroll, v.overview = 0, o
+	v.labelAt = gitProgressDeadline()
+	a.hold.wait(v.labelAt)
+	details := v.commitDetails
+	go func(root string, ch chan<- overviewResult) {
+		defer cancel()
+		files, err := details.readOverview(ctx, root)
+		ch <- overviewResult{files, err}
+	}(a.root, o.loading)
+}
+
+func (a *app) pollOverview(o *commitOverview) {
+	if !o.busy() {
+		return
+	}
+	select {
+	case r := <-o.loading:
+		o.loading, o.files = nil, r.files
+		if r.err != nil {
+			o.note = "Could not read the changes · " + strings.Join(strings.Fields(r.err.Error()), " ")
+		}
+		for i := range o.files {
+			o.added += o.files[i].added
+			o.removed += o.files[i].removed
+		}
+		a.paint = true
+	default:
+	}
+}
+
+const overviewNumberPad = 8
+
+func (a *app) overviewText() int { // where the text of a line starts
+	return a.Width + 1 + 2*(a.overview().numbers+2*overviewNumberPad) + 20
+}
+
+func (a *app) overviewList() scrollList {
+	o := a.overview()
+	if o.digits == 0 && o.loading == nil {
+		most := 99
+		for _, f := range o.files {
+			for i := len(f.lines) - 1; i >= 0; i-- {
+				// Numbers grow, so the last line of each side has the largest.
+				most = max(most, f.lines[i].old, f.lines[i].line)
+				if f.lines[i].sign == ' ' {
+					break
+				}
+			}
+		}
+		o.digits = len(strconv.Itoa(most))
+	}
+	o.numbers = o.digits * a.width(&a.small, "0")
+	cols := max(8, (a.w-a.overviewText()-scrollW-4)/max(1, a.cw))
+	if o.loading == nil && o.cols != cols {
+		o.layout(cols, a.Wraps)
+	}
+	top := a.barHeight() + revisionBar
+	return scrollList{header: top, pos: &o.row, stride: a.lh, height: a.contentBottom() - top, count: len(o.rows), motion: &a.wheel}
+}
+
+// Lay out the rows again after a resize or a fold, keeping the line at the
+// top of the page in place.
+func (o *commitOverview) layout(cols int, wraps map[string]bool) {
+	var top overviewSpot
+	part := o.row - position(int(o.row))
+	keep := len(o.rows) > 0 && int(o.row) < len(o.rows)
+	if keep {
+		r := o.rows[int(o.row)]
+		top = overviewSpot{r.file, r.line}
+	}
+	o.cols, o.rows, o.heads = cols, o.rows[:0], o.heads[:0]
+	for i := range o.files {
+		f := &o.files[i]
+		if i > 0 {
+			o.rows = append(o.rows, overviewRow{file: i, line: overviewGap})
+		}
+		o.heads = append(o.heads, len(o.rows))
+		o.rows = append(o.rows, overviewRow{file: i, line: overviewHead})
+		if f.folded {
+			continue
+		}
+		if f.info != "" {
+			o.rows = append(o.rows, overviewRow{file: i, line: overviewInfo})
+		}
+		kind := syntaxFor(f.name)
+		rules := wrapRules{cols: cols, tab: 4, code: kind != plainCode && kind != markdown}
+		wrap, set := wraps[f.name]
+		wrap = wrap || !set // like other comparisons
+		for n := range f.lines {
+			text := f.lines[n].text
+			row := overviewRow{file: i, line: n, to: len(text)}
+			// A tab takes at most four cells.
+			if !wrap || f.lines[n].sign == '@' || len(text)+3*strings.Count(text, "\t") <= cols {
+				o.rows = append(o.rows, row)
+				continue
+			}
+			b := []byte(text)
+			indent := 0
+			for from := 0; from < len(b); {
+				row.from, row.indent = from, indent
+				from += max(1, rules.cut(b[from:], indent))
+				row.to = min(from, len(b))
+				o.rows = append(o.rows, row)
+				indent = rules.continuation(b)
+			}
+		}
+		if f.left > 0 {
+			o.rows = append(o.rows, overviewRow{file: i, line: len(f.lines)})
+		}
+	}
+	if keep {
+		o.row = position(o.find(top)) + part
+	}
+}
+
+// The first row at a place, or after it when it is folded away.
+func (o *commitOverview) find(at overviewSpot) int {
+	return sort.Search(len(o.rows), func(i int) bool {
+		return !(overviewSpot{o.rows[i].file, o.rows[i].line}).before(at)
+	})
+}
+
+// The header pinned to the top belongs to the file under it. The next one
+// pushes it out.
+func (a *app) pinnedFile(s scrollList) (file, y int) {
+	o := a.overview()
+	i := sort.Search(len(o.heads), func(i int) bool { return s.origin()+o.heads[i]*s.stride > s.top() }) - 1
+	if i < 0 {
+		return -1, 0
+	}
+	y = s.top()
+	if i+1 < len(o.heads) {
+		y = min(y, s.origin()+(o.heads[i+1]-1)*s.stride)
+	}
+	return i, y
+}
+
+// The row under the pointer. A pinned header covers the row behind it.
+func (a *app) overviewAt(x, y int) (overviewRow, bool) {
+	o := a.overview()
+	if o == nil || o.loading != nil || x <= a.Width+splitGrab || x >= a.w-scrollW {
+		return overviewRow{}, false
+	}
+	s := a.overviewList()
+	if y < s.top() || y >= s.top()+s.height || y < s.origin() {
+		return overviewRow{}, false
+	}
+	if file, top := a.pinnedFile(s); file >= 0 && y < top+s.stride {
+		return overviewRow{file: file, line: overviewHead}, true
+	}
+	if i := s.index(y); i < len(o.rows) {
+		return o.rows[i], true
+	}
+	return overviewRow{}, false
+}
+
+func (a *app) drawOverviewHead(f *overviewFile, y, h int, over bool) {
+	x, w := a.Width+1, a.w-a.Width-1
+	bg := a.top
+	if over {
+		bg = bg.mix(a.fg, 14)
+	}
+	a.fill(x, y, w, h, bg)
+	a.fill(x, y, w, 1, a.border)
+	a.fill(x, y+h-1, w, 1, a.border)
+	mid := y + h/2
+	chevron := iconDown
+	if f.folded {
+		chevron = iconRight
+	}
+	a.icon(chevron, x+14, mid, a.dim)
+	a.fileIcon(x+28, mid, f.name)
+	right := a.w - scrollW - 8
+	count := func(sign string, n int, color ink) {
+		if n > 0 {
+			label := sign + strconv.Itoa(n)
+			right -= a.width(&a.small, label)
+			a.note(right, mid+4, label, color)
+			right -= 6
+		}
+	}
+	count("−", f.removed, a.red)
+	count("+", f.added, a.gitNew)
+	badge := f.kind.badge()
+	right -= a.width(&a.small, badge)
+	a.note(right, mid+4, badge, a.gitColor(f.kind))
+	name := filepath.ToSlash(f.name)
+	if f.from != "" {
+		name = filepath.ToSlash(f.from) + " → " + name
+	}
+	a.label(&a.files, x+52, mid+a.fileBaseline, a.fitName(&a.files, name, max(0, right-x-62)), a.fg)
+}
+
+func (a *app) drawOverview(o *commitOverview) {
+	s := a.overviewList()
+	x, w := a.Width+1, a.w-a.Width-1
+	a.drawComparisonHeading()
+	mid := a.barHeight() + revisionBar/2
+	a.icon(iconGitDiff, x+18, mid, a.dim)
+	at := a.note(x+34, mid+4, a.fitName(&a.small, o.details.left+" → "+o.details.right, w/2), a.blue) + 12
+	label := (&commitInspector{commitDetails: o.details}).filesLabel()
+	if at+a.width(&a.small, label) < a.revisionClose().x-90 {
+		at = a.note(at, mid+4, label, a.fg) + 12
+		if o.added > 0 {
+			at = a.note(at, mid+4, "+"+strconv.Itoa(o.added), a.gitNew) + 6
+		}
+		if o.removed > 0 {
+			a.note(at, mid+4, "−"+strconv.Itoa(o.removed), a.red)
+		}
+	}
+	a.drawRevisionClose()
+	if o.loading != nil {
+		if v := a.inspection(); v == nil || v.labelAt.IsZero() {
+			a.note(x+18, s.top()+26, "Loading diff…", a.dim)
+		}
+		return
+	}
+	if o.note != "" {
+		a.note(x+18, s.top()+26, a.fitName(&a.small, o.note, w-36), a.dim)
+		return
+	}
+	s.bound()
+	over, hovering := overviewRow{}, false
+	if a.drag == "" && !a.popupOpen() && !a.confirming() {
+		over, hovering = a.overviewAt(a.mx, a.my)
+	}
+	hovered := func(file int) bool { return hovering && over.line == overviewHead && over.file == file }
+	pane := box{x, s.top(), w, s.height}
+	a.clip = pane
+	a.shiftY = s.shift(a.scale)
+	number := func(right, y, n int, color ink) {
+		if n > 0 {
+			num := strconv.Itoa(n)
+			a.note(right-a.width(&a.small, num), y, num, color)
+		}
+	}
+	text := a.overviewText()
+	for i := s.index(s.top() - 1); i < len(o.rows); i++ {
+		y := s.origin() + i*s.stride
+		if y >= s.top()+s.height {
+			break
+		}
+		r := o.rows[i]
+		f := &o.files[r.file]
+		note := y + a.lh/2 + 4
+		switch {
+		case r.line == overviewHead:
+			a.drawOverviewHead(f, y, s.stride, hovered(r.file))
+			continue
+		case r.line == overviewInfo:
+			a.note(x+28, note, f.info, a.dim)
+			continue
+		case r.line == len(f.lines) && f.left > 0:
+			a.note(text, note, fmt.Sprintf("%d more lines · open the file to see them", f.left), a.dim)
+			continue
+		case r.line == overviewGap || r.line >= len(f.lines):
+			continue
+		}
+		line := &f.lines[r.line]
+		selected := o.selected(overviewSpot{r.file, r.line})
+		if line.sign == '@' {
+			a.fill(x, y, w, s.stride, a.blue.opacity(20))
+			if selected {
+				a.fill(x, y, w, s.stride, a.selection)
+			}
+			a.note(text, note, a.fitName(&a.small, line.text, max(0, a.w-scrollW-text)), a.dim)
+			continue
+		}
+		color := a.dim
+		switch line.sign {
+		case '-':
+			color = a.red
+		case '+':
+			color = a.gitNew
+		}
+		if line.sign != ' ' {
+			a.fill(x, y, w, s.stride, color.opacity(32))
+		}
+		if selected {
+			a.fill(x, y, w, s.stride, a.selection)
+		}
+		if r.from == 0 {
+			number(x+overviewNumberPad+o.numbers, note, line.old, color)
+			number(x+3*overviewNumberPad+2*o.numbers, note, line.line, color)
+			if line.sign != ' ' {
+				a.note(text-14, note, string(line.sign), color)
+			}
+		}
+		left := text + r.indent*a.cw
+		a.clip.x, a.clip.w = left, max(0, a.w-left-scrollW)
+		a.codeText([]byte(line.text[r.from:r.to]), left, left, y+(a.lh+a.Font)/2-2, 4, syntax{kind: syntaxFor(f.name)}, true)
+		a.clip = pane
+	}
+	a.shiftY = scrollShift{}
+	if file, y := a.pinnedFile(s); file >= 0 {
+		a.drawOverviewHead(&o.files[file], y, s.stride, hovered(file))
+	}
+	a.drawScrollbar(s, a.w, a.drag == "overviewScroll" || a.mx >= a.w-scrollW)
+	a.full()
+}
+
+func (o *commitOverview) selected(at overviewSpot) bool {
+	lo, hi := o.anchor, o.head
+	if hi.before(lo) {
+		lo, hi = hi, lo
+	}
+	return o.picked && !at.before(lo) && !hi.before(at)
+}
+
+func (o *commitOverview) selection() string {
+	var text strings.Builder
+	for i := range o.files {
+		f := &o.files[i]
+		if f.folded {
+			continue
+		}
+		for n, line := range f.lines {
+			if line.sign != '@' && o.selected(overviewSpot{i, n}) {
+				text.WriteString(line.text + "\n")
+			}
+		}
+	}
+	return text.String()
+}
+
+func (a *app) foldOverview(o *commitOverview, file int) {
+	a.stopScroll()
+	o.files[file].folded = !o.files[file].folded
+	o.layout(o.cols, a.Wraps)
+	// The header may have been pinned over its lines.
+	o.row = min(o.row, position(o.heads[file]))
+	a.paint = true
+}
+
+// Open a file from its header, or from a line at that line.
+func (a *app) openOverview(o *commitOverview, r overviewRow) {
+	if a.inspection() == nil {
+		a.openKept(a.current())
+	}
+	v, f := a.inspection(), &o.files[r.file]
+	i := sort.SearchStrings(v.paths, f.name)
+	if i >= len(v.paths) || v.paths[i] != f.name {
+		return
+	}
+	v.line = 0
+	if r.line >= 0 && len(f.lines) > 0 {
+		// A removed line has no number of its own in the new version.
+		for n := min(r.line, len(f.lines)-1); n < len(f.lines) && v.line == 0; n++ {
+			v.line = f.lines[n].line
+		}
+	}
+	a.inspectFile(v, i)
+}
+
+func (a *app) overviewMouse(e event) bool {
+	o := a.overview()
+	if o == nil || o.loading != nil || a.drag != "" && a.drag != "overviewSelect" || e.kind == evWheel {
+		return false
+	}
+	if a.drag == "overviewSelect" {
+		if e.kind == evUp {
+			a.drag = ""
+		} else if e.kind == evMouse && len(o.rows) > 0 {
+			s := a.overviewList()
+			i := clamp(s.index(e.y), 0, len(o.rows)-1)
+			o.head = overviewSpot{o.rows[i].file, o.rows[i].line}
+			a.revealRow(s, i, 0)
+			a.paint = true
+		}
+		return true
+	}
+	if e.x <= a.Width+splitGrab || e.y < a.barHeight() || e.y >= a.contentBottom() {
+		return false
+	}
+	r, ok := a.overviewAt(e.x, e.y)
+	if e.kind == evMouse {
+		if a.win != nil {
+			icon := cursorArrow
+			if ok && r.line == overviewHead || a.revisionClose().has(e.x, e.y) {
+				icon = cursorHand
+			}
+			a.win.pointer(icon)
+		}
+		a.paint = true
+		return true
+	}
+	if e.kind != evDown {
+		return false
+	}
+	a.focus, a.paint = "code", true
+	if e.button != 1 {
+		return true
+	}
+	s := a.overviewList()
+	switch {
+	case a.revisionClose().has(e.x, e.y):
+		a.closePreview()
+	case e.x >= a.w-scrollW && e.y >= s.top():
+		a.startDrag(s, e.y, "overviewScroll")
+	case !ok:
+		o.picked = false
+	case r.line == overviewHead:
+		if e.x < a.Width+28 {
+			a.foldOverview(o, r.file)
+		} else {
+			a.openOverview(o, r)
+		}
+	case e.clicks == 2:
+		a.openOverview(o, r)
+	default:
+		at := overviewSpot{r.file, r.line}
+		if !e.shift || !o.picked {
+			o.anchor = at
+		}
+		o.head, o.picked = at, true
+		a.drag = "overviewSelect"
+	}
+	return true
+}
+
+func (a *app) overviewKey(e event) bool {
+	o := a.overview()
+	if o == nil || o.loading != nil || len(o.rows) == 0 || e.alt {
+		return false
+	}
+	s := a.overviewList()
+	if a.focus == "tree" && !e.ctrl {
+		// The sidebar keeps the arrows for its files.
+		if e.key != "PageUp" && e.key != "PageDown" && e.key != "Home" && e.key != "End" && e.key != "F7" {
+			return false
+		}
+	} else if a.focus != "code" {
+		return false
+	}
+	switch {
+	case e.ctrl && !e.shift && e.key == "C" && o.picked:
+		if text := o.selection(); text != "" {
+			copyText(text)
+		}
+	case e.ctrl && !e.shift && e.key == "A":
+		o.anchor, o.head, o.picked = overviewSpot{}, overviewSpot{len(o.files), 0}, true
+	case e.key == "F7":
+		a.stepOverview(e.shift)
+	case e.key == "Home":
+		a.scrollTo(s, 0)
+	case e.key == "End":
+		a.scrollTo(s, float64(s.limit()))
+	case e.ctrl:
+		return false
+	case e.key == "Up":
+		a.scrollPage(s, -1)
+	case e.key == "Down":
+		a.scrollPage(s, 1)
+	case e.key == "PageUp", e.key == "PageDown":
+		a.scrollPage(s, e.pageDirection()*max(1, s.pageStep()-1)) // under the pinned header
+	default:
+		return false
+	}
+	a.paint = true
+	return true
+}
+
+// Bring the next chunk under the pinned header.
+func (a *app) stepOverview(reverse bool) {
+	o, s := a.overview(), a.overviewList()
+	at := int(s.destination())/s.stride + 1
+	step := 1
+	if reverse {
+		step = -1
+	}
+	for i := at + step; i >= 0 && i < len(o.rows); i += step {
+		r := o.rows[i]
+		if r.line >= 0 && r.line < len(o.files[r.file].lines) && o.files[r.file].lines[r.line].sign == '@' {
+			a.scrollTo(s, float64((i-1)*s.stride))
+			return
+		}
+	}
+}
+
+func overviewTitle(label string) string { return "Changes (" + label + ")" }
+
+// The overview of the open commit has a tab of its own beside the file open
+// from it, unless a kept tab holds it already.
+func (a *app) overviewName() string {
+	v := a.inspection()
+	if v == nil || a.keptOverview(v.ref) >= 0 {
+		return ""
+	}
+	if v.id == "" && v.ref.Range == nil && v.ref.From == "" && v.ref.ID != "" {
+		return overviewTitle(v.ref.ID[:min(7, len(v.ref.ID))]) // still loading
+	}
+	if v.left == "" && v.right == "" && v.id == "" {
+		return "Changes"
+	}
+	label, _ := v.diffLabel()
+	return overviewTitle(label)
+}
+
+func (a *app) overviewSelected() bool {
+	v := a.inspection()
+	return v != nil && v.selected < 0 && !a.showingKept()
+}
+
+func (a *app) overOverviewTab(x, y int) bool {
+	return tabContains(a.overviewTab, x, y) && !tabContains(a.guest, x, y)
+}
+
+func (a *app) drawOverviewTab() {
+	b := a.overviewTab
+	if b.w == 0 {
+		return
+	}
+	on := a.overviewSelected()
+	over := !a.popupOpen() && !a.confirming() && a.drag == "" && a.overOverviewTab(a.mx, a.my)
+	base, tint, text := a.pane, a.fg.opacity(19), a.dim
+	if on {
+		base, tint, text = a.bg, a.blue.opacity(45), a.fg
+	} else if over {
+		base, tint, text = a.hover, a.fg.opacity(23), a.fg
+	}
+	clip := a.clip
+	a.clip = b
+	if !on {
+		a.clip.h-- // stay above the divider like other inactive tabs
+	}
+	a.tabShape(b, base, tint, on)
+	mid := b.y + b.h/2
+	a.icon(iconGitDiff, b.x+tabIcon, mid, text)
+	close := tabArea{box: b}.closeBox()
+	if on || over {
+		a.closeButton(close, over && a.overTool(close))
+	}
+	x := b.x + tabLabel
+	a.label(&a.italic, x, mid+a.fileBaseline, a.fitName(&a.italic, a.overviewName(), close.x-x), text)
+	a.clip = clip
+}
+
+func (a *app) overviewPress(e event) {
+	v := a.inspection()
+	if v == nil {
+		return
+	}
+	switch {
+	case e.button == 2 || e.button == 1 && (tabArea{box: a.overviewTab}).closeBox().has(e.x, e.y):
+		a.leaveInspection() // like Back
+	case e.button == 1:
+		if !a.overviewSelected() {
+			a.closeInspectedFile(v)
+		}
+		a.focus = "code"
+		if e.clicks == 2 {
+			a.keepDiff()
+		}
+	}
+}
+
+func (a *app) keptOverview(ref commitRef) int {
+	if a.session == nil {
+		return -1
+	}
+	return slices.IndexFunc(a.Tabs, func(t *tab) bool { return t.diff.whole() && t.diff.ref.same(ref) })
+}
+
+// Turn the overview into a tab that stays while another commit opens.
+func (a *app) keepOverview(v *commitInspector) {
+	o := a.overview()
+	if o == nil || v.ref.ID == "" {
+		return
+	}
+	defer a.remember(a.location())
+	label, commit := v.diffLabel()
+	o.kept = true
+	a.Tabs = append(a.Tabs, &tab{Name: overviewTitle(label), Untitled: true, diff: &keptDiff{label: label, commit: commit, details: v.commitDetails, ref: v.ref, page: o}})
+	a.overviewTab = box{}
+	a.selectKept(len(a.Tabs) - 1)
+	a.checkpointSoon()
+}
+
+// Selecting a kept overview opens its commit in the sidebar.
+func (a *app) openKeptOverview(t *tab) {
+	d, v := t.diff, a.inspection()
+	if v == nil || !v.shows(d) {
+		full := a.sidebarHistory()
+		if d.page == nil {
+			a.beginInspection("", 0, d.ref)
+			v = a.inspection()
+			v.idle, v.scroll, v.restoring = true, d.row, t
+			a.focus = "code"
+			return
+		}
+		v = &commitInspector{commitDetails: d.details, ref: d.ref, cancel: func() {}, overview: d.page}
+		a.history.inspect = v
+		if full {
+			a.graphMoved = true
+			a.keepSelected(a.history)
+		}
+	}
+	a.closeInspectedFile(v)
+	a.focus = "code"
+}

@@ -23,11 +23,13 @@ type commitDetails struct {
 	left, right         string
 	paths               []string
 	files               map[string]stagedFile
+	ids                 []string // the two sides, or one without a parent
 }
 
 type commitInspector struct {
 	commitDetails
 	ref                commitRef
+	overview           *commitOverview
 	restoring          *tab     // the kept tab the comparison loads for
 	scroll             position // where a restored comparison starts
 	idle               bool     // stay without a file once the commit loads
@@ -62,13 +64,16 @@ func (a *app) inspection() *commitInspector {
 	return nil
 }
 
-func (v *commitInspector) busy() bool { return v != nil && (v.loading != nil || v.preview != nil) }
+func (v *commitInspector) busy() bool {
+	return v != nil && (v.loading != nil || v.preview != nil || v.selected < 0 && v.overview.busy())
+}
 func (v *commitInspector) stop() {
 	if v != nil {
 		v.cancel()
 		if v.cancelFile != nil {
 			v.cancelFile()
 		}
+		v.overview.release(false)
 	}
 }
 
@@ -103,9 +108,13 @@ func readCommit(ctx context.Context, root, id string, parent int) (commitDetails
 	return c, err
 }
 
+func diffTree(output ...string) []string {
+	return append([]string{"diff-tree", "--root", "--no-commit-id", "-r", "--no-abbrev", "--no-relative", "--find-renames", "--no-ext-diff", "--ignore-submodules=none"}, output...)
+}
+
 func (c *commitDetails) loadChanges(ctx context.Context, root string, ids []string) error {
-	args := []string{"diff-tree", "--root", "--no-commit-id", "-r", "--raw", "-z", "--no-abbrev", "--no-relative", "--find-renames", "--no-ext-diff", "--ignore-submodules=none"}
-	args = append(args, ids...)
+	c.ids = ids
+	args := append(diffTree("--raw", "-z"), ids...)
 	out, err := gitCommand(ctx, root, append(args, "--")...).Output()
 	if err != nil {
 		return err
@@ -198,6 +207,7 @@ func (a *app) leaveInspection() {
 }
 
 func (a *app) pollInspection(v *commitInspector) {
+	a.pollOverview(v.overview)
 	select {
 	case r := <-v.loading:
 		v.loading = nil
@@ -211,18 +221,19 @@ func (a *app) pollInspection(v *commitInspector) {
 			v.note = "No files changed"
 			return
 		}
-		if v.idle {
-			v.note = selectFileNote
-			return
-		}
 		i := slices.Index(v.paths, v.path)
-		if t := v.restoring; t != nil {
+		if t := v.restoring; t != nil && !t.diff.whole() {
 			a.restoreFile(v, t, i)
 			return
 		}
-		if i < 0 {
+		v.restoring = nil
+		if r := v.comparison; i < 0 && !v.idle && r != nil && r.base.file != nil {
+			i = 0 // nothing to give an overview of
+		}
+		if i < 0 || v.idle {
 			v.line = 0
-			i = 0
+			a.showOverview(v)
+			return
 		}
 		a.inspectFile(v, i)
 	case r := <-v.preview:
@@ -334,8 +345,6 @@ func (a *app) loadFile(v *commitInspector, i int) {
 	}(a.root)
 }
 
-const selectFileNote = "Select a file to see its changes"
-
 // Close the comparison but not the commit, with no file selected.
 func (a *app) closeInspectedFile(v *commitInspector) {
 	if v.cancelFile != nil {
@@ -345,7 +354,9 @@ func (a *app) closeInspectedFile(v *commitInspector) {
 	a.stopScroll()
 	v.selected, v.preview, v.cancelFile, v.keep, v.line = -1, nil, nil, false, 0
 	v.restoring, v.scroll, v.idle = nil, 0, true
-	v.note, v.labelAt = selectFileNote, time.Time{}
+	if v.loading == nil {
+		a.showOverview(v)
+	}
 	a.focus, a.paint = "tree", true
 }
 
@@ -369,6 +380,17 @@ func (a *app) fileSteps(v *commitInspector, s scrollList) box {
 	return box{right - width, s.origin() + (v.messageRows+1)*s.stride + 1, width, s.stride - 1}
 }
 
+// The heading above the files returns from one of them to the overview.
+func (a *app) overFilesLabel(x, y int) bool {
+	v := a.inspection()
+	if v == nil || v.loading != nil || v.selected < 0 || a.sidebarResults() != nil || x < 0 {
+		return false
+	}
+	s := a.sidebarList()
+	top := s.origin() + (v.messageRows+1)*s.stride
+	return y >= max(top, s.top()) && y < min(top+s.stride, s.top()+s.height) && x < 16+a.width(&a.caption, v.filesLabel())
+}
+
 func (a *app) overFileSteps(x, y int) bool {
 	v := a.inspection()
 	if v == nil || a.sidebarResults() != nil || x >= a.Width-splitGrab {
@@ -383,7 +405,7 @@ func (a *app) inspectorKey(v *commitInspector, e event) {
 	i := v.selected
 	switch e.key {
 	case "Return", "Keypad Enter":
-		if a.revision != nil {
+		if a.revision != nil || a.overview() != nil {
 			a.focus = "code"
 		}
 		return
@@ -694,7 +716,11 @@ func (a *app) drawInspector(v *commitInspector, s scrollList) {
 			a.drawCommitByline(v, s, mid)
 		case i == v.messageRows+1:
 			a.fill(12, y, a.Width-24, 1, a.border)
-			a.label(&a.caption, 12, mid+5, v.filesLabel(), a.dim)
+			color := a.dim
+			if v.selected < 0 || hover && !onTrack && a.my >= s.top() && a.overFilesLabel(a.mx, a.my) {
+				color = a.fg
+			}
+			a.label(&a.caption, 12, mid+5, v.filesLabel(), color)
 			if steps := a.fileSteps(v, s); steps.w > 0 {
 				for i, symbol := range []symbol{iconUp, iconDown} {
 					b := box{steps.x + i*steps.w/2, steps.y, steps.w / 2, steps.h}
@@ -829,6 +855,10 @@ func (a *app) inspectorPress(e event, s scrollList, v *commitInspector) {
 		a.focus = "tree"
 		b := a.fileSteps(v, s)
 		a.stepChangedFile(e.x < b.x+b.w/2)
+		return
+	}
+	if a.overFilesLabel(e.x, e.y) {
+		a.closeInspectedFile(v)
 		return
 	}
 	if f := a.fieldButtonAt(e.x, e.y); f != noField {

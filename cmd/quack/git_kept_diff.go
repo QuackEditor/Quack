@@ -15,8 +15,12 @@ type keptDiff struct {
 	commit      string        // empty when the two sides can still move
 	details     commitDetails // to open the commit beside it again
 	ref         commitRef
-	row         position // where to start once it loads
+	row         position        // where to start once it loads
+	page        *commitOverview // instead of a file, every change of the commit
 }
+
+// Whether the tab holds a commit's overview, not one of its files.
+func (d *keptDiff) whole() bool { return d != nil && d.path == "" }
 
 func (t *tab) path() string {
 	if t.diff != nil {
@@ -26,6 +30,9 @@ func (t *tab) path() string {
 }
 
 func (t *tab) title() string {
+	if t.diff.whole() {
+		return overviewTitle(t.diff.label)
+	}
 	if t.diff != nil {
 		return filepath.Base(t.diff.path) + " (" + t.diff.label + ")"
 	}
@@ -43,7 +50,7 @@ func (a *app) showingKept() bool {
 	}
 	if t.diff.revisionPreview == nil {
 		v := a.inspection()
-		return a.revision == nil && (v == nil && a.review == nil || v != nil && v.restoring == t)
+		return a.revision == nil && (v == nil && a.review == nil || v != nil && (v.restoring == t || t.diff.whole() && v.selected < 0 && v.ref.same(t.diff.ref)))
 	}
 	return a.revision == t.diff.revisionPreview
 }
@@ -70,7 +77,11 @@ func (a *app) keptTab(v *commitInspector, path string) int {
 // becomes a tab as soon as it arrives.
 func (a *app) keepDiff() {
 	v := a.inspection()
-	if v == nil || v.selected < 0 || a.showingKept() {
+	if v == nil || a.showingKept() {
+		return
+	}
+	if v.selected < 0 {
+		a.keepOverview(v)
 		return
 	}
 	if a.revision == nil {
@@ -122,6 +133,10 @@ func (v *commitInspector) shows(d *keptDiff) bool {
 // Once the tab has loaded, it holds everything that needs.
 func (a *app) openKept(t *tab) {
 	d := t.diff
+	if d.whole() {
+		a.openKeptOverview(t)
+		return
+	}
 	v := a.inspection()
 	if d.revisionPreview == nil {
 		if v != nil {
@@ -196,15 +211,12 @@ func (a *app) showKept(t *tab) {
 }
 
 // Close the comparison on screen, along with the tab that keeps it, and
-// return to the tab used before. Without one, the commit stays open.
+// return to the tab used before. Closing the overview leaves the commit.
 func (a *app) closePreview() {
 	if a.showingKept() {
 		a.removeTab(a.Active, false)
 	} else if v := a.inspection(); v != nil && v.selected >= 0 {
-		a.closeInspectedFile(v)
-		if len(a.Tabs) > 0 {
-			a.activate(a.Active)
-		}
+		a.closeInspectedFile(v) // back to the overview
 	} else {
 		a.exitHistory()
 	}

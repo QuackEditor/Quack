@@ -1,0 +1,48 @@
+name: Tests
+
+# release.yml builds and tests every platform for release tags.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: Linux x64
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out the source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.5'
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config \
+            cmake curl libgl-dev libegl-dev libx11-dev libxext-dev libxi-dev libxrandr-dev libxcursor-dev \
+            libxfixes-dev libxss-dev libxtst-dev libwayland-dev libxkbcommon-dev libdbus-1-dev libibus-1.0-dev ripgrep \
+            libharfbuzz-dev libfreetype-dev fonts-noto-color-emoji fonts-firacode fonts-dejavu-core fontconfig desktop-file-utils
+      - name: Build shared SDL3
+        run: make sdl3
+      - name: Run tests and vet
+        run: make test
+      - name: Build and verify the package
+        run: |
+          python3 .github/gui/package.py linux-amd64
+          test "$(stage/quack/quack -version)" = "Quack dev"
+          desktop-file-validate stage/quack/share/applications/quack.desktop
+      - name: Install the deb and rpm in clean containers
+        run: packaging/test.sh dist/quack-linux-amd64 ubuntu-24.04 ubuntu-26.04 debian-13 fedora
+      - name: Upload the package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-amd64
+          path: dist/quack-linux-amd64.tar.gz
+          if-no-files-found: error

@@ -536,3 +536,33 @@ func TestCloseWithoutOrder(t *testing.T) {
 		t.Fatal("expected the neighbor", a.activeName())
 	}
 }
+
+// While a commit fills the editor, no file tab is selected, so the last active
+// one must not cover the tab on its right.
+func TestUnselectedTabStaysBehind(t *testing.T) {
+	a := tabApp(t, 900)
+	prepareStatusPainter(a)
+	a.tabMask = box{w: 112, h: 3 * bar}
+	a.win = &window{layoutScale: 1, pixelScale: 1}
+	a.w, a.h, a.tabRow.view = a.Width+1300, 600, box{}
+	a.layoutTabs(900)
+	order := func() (first, second int) {
+		a.list = nil
+		a.tabBar()
+		find := func(b box) int {
+			return slices.IndexFunc(a.list, func(q quad) bool { return int(q.x) == a.px(b.x) && int(q.y) == a.px(b.y) })
+		}
+		return find(a.tabs[0].box), find(a.tabs[1].box)
+	}
+	if first, second := order(); first < second {
+		t.Fatal("expected the selected tab in front", first, second)
+	}
+	a.review = &gitReview{}
+	if first, second := order(); first < 0 || first > second {
+		t.Fatal("an unselected tab covers its right neighbor", first, second)
+	}
+	x := (a.tabs[0].x + a.tabs[0].w + a.tabs[1].x) / 2
+	if hit, ok := a.tabAt(x, bar-4); !ok || hit.idx != 1 {
+		t.Fatal("expected to pick the tab in front", hit)
+	}
+}

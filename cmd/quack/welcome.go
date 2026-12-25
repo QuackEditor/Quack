@@ -166,13 +166,6 @@ func (a *app) drawWelcome() {
 		a.drawPond(l)
 	}
 	a.drawButtons()
-	if a.lightBackground() {
-		shadow, offset := iconStartShadow, 5
-		if l.compact {
-			shadow, offset = iconWelcomeShadow, 3
-		}
-		a.icon(shadow, x+offset, y+offset, a.teal.mix(a.fg, 140))
-	}
 	a.logo(duck, x, y)
 	button := func(id int, b box, icon symbol, label string) {
 		over := hit == id

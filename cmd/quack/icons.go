@@ -47,6 +47,9 @@ const (
 	iconInfo
 	iconWarning
 	iconClock
+	iconDuckShadow // the shadows follow the order of logoKind
+	iconMacShadow
+	iconProjectShadow
 	iconWelcomeShadow
 	iconStartShadow
 	iconFolder
@@ -103,10 +106,8 @@ func (s scale) scrollArrowSize() int { return int(math.Round(3.5 * float64(s))) 
 func (p *painter) iconMask(id symbol) *image.Alpha {
 	dpi := p.scale
 	switch id {
-	case iconWelcomeShadow:
-		return welcomeShadow(p.welcomeImage(dpi.px(logoSize[iconWelcomeDuck])))
-	case iconStartShadow:
-		return welcomeShadow(p.welcomeImage(dpi.px(logoSize[iconStartDuck])))
+	case iconDuckShadow, iconMacShadow, iconProjectShadow, iconWelcomeShadow, iconStartShadow:
+		return logoShadow(p.logoImage(logoKind(id - iconDuckShadow)))
 	case iconRegular, iconVim, iconEmacs:
 		return keyboardMask(id, 2*dpi.px(10))
 	}

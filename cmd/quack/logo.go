@@ -22,6 +22,7 @@ const (
 
 var (
 	logoSize  = [...]int{32, 24, projectDuckSize, 72, 116}
+	logoDrop  = [...]int{1, 1, 4, 3, 5} // how far the shadow falls
 	iconSVG   = icons.SVG
 	iconPNG   = icons.PNG
 	windowArt = sync.OnceValue(func() image.Image { return decodeIcon(icons.Window) })
@@ -57,18 +58,25 @@ func (p *painter) welcomeImage(size int) *image.NRGBA {
 	return p.welcomeDuck
 }
 
+func (p *painter) logoImage(id logoKind) *image.NRGBA {
+	size := min(511, p.px(logoSize[id]))
+	if id == iconStartDuck || id == iconWelcomeDuck {
+		return p.welcomeImage(size)
+	}
+	return scaleIcon(windowArt(), size)
+}
+
 // Use the color glyph path for the gradients. A 1024-byte atlas row
 // holds 256 RGBA pixels, so split high-DPI artwork into vertical strips.
 func (p *painter) logo(id logoKind, x, y int) {
+	if p.lightBackground() {
+		drop := logoDrop[id]
+		p.icon(iconDuckShadow+symbol(id), x+drop, y+drop, p.teal.mix(p.fg, 140))
+	}
 	size := min(511, p.px(logoSize[id]))
 	tiles := &p.logos[id]
 	if tiles[0].w == 0 {
-		var img *image.NRGBA
-		if id == iconStartDuck || id == iconWelcomeDuck {
-			img = p.welcomeImage(size)
-		} else {
-			img = scaleIcon(windowArt(), size)
-		}
+		img := p.logoImage(id)
 		// Avoid resetting the atlas between the two halves of one image.
 		if size > 256 && p.nextY+2*size+1 > 1024 {
 			p.splitFrame = true
@@ -94,8 +102,9 @@ func (p *painter) logo(id logoKind, x, y int) {
 	}
 }
 
-// A solid silhouette gives the eye and wing contrast on light water.
-func welcomeShadow(img *image.NRGBA) *image.Alpha {
+// A solid silhouette gives the eye and wing contrast on light water
+// and light themes.
+func logoShadow(img *image.NRGBA) *image.Alpha {
 	size := img.Rect.Dx()
 	mask := image.NewAlpha(img.Rect)
 	draw.Draw(mask, mask.Rect, img, image.Point{}, draw.Src)

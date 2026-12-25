@@ -184,9 +184,15 @@ func (a *app) savePreferences(old preferences, all bool) error {
 	if err == nil {
 		_, err = os.Stat(path)
 	}
-	// Without a readable file there is nothing to keep.
-	if err == nil && !all {
-		if saved, err := loadPreferences(); err == nil {
+	// Without a file there is nothing to keep.
+	if err == nil {
+		if saved, err := loadPreferences(); err != nil {
+			// Keep a hand edit with a typo, so it can be repaired.
+			if err = os.Rename(path, path+".bad"); err != nil {
+				a.unsaved = &old
+				return err
+			}
+		} else if !all {
 			from, to, dst := reflect.ValueOf(old), reflect.ValueOf(p), reflect.ValueOf(&saved).Elem()
 			for i := 0; i < dst.NumField(); i++ {
 				if !to.Field(i).Equal(from.Field(i)) {

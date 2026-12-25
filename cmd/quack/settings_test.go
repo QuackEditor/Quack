@@ -524,3 +524,41 @@ func TestSettingsAfterFailedSave(t *testing.T) {
 		t.Fatal("unified picked after a failed save", p, err)
 	}
 }
+
+func TestUnreadableSettingsKept(t *testing.T) {
+	for _, damaged := range []string{`{"Theme":"Nord",}`, `{"Theme":"Nord","FontSize":"16"}`, ""} {
+		for _, id := range []setting{showNumbers, resetDefaults} {
+			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+			must(t, defaults().save())
+			path, err := settingsPath()
+			must(t, err)
+			a := scrollApp()
+			a.win = &window{pixelScale: 1}
+			a.settings = &settingsPage{}
+			a.Font = a.prefs.FontSize
+			a.changeSetting(showCurrent)
+			if _, err = os.Stat(path + ".bad"); !os.IsNotExist(err) {
+				t.Fatal("moved a readable file", err)
+			}
+
+			// Nothing is overwritten while the file cannot be moved away.
+			must(t, os.WriteFile(path, []byte(damaged), 0600))
+			must(t, os.MkdirAll(path+".bad/used", 0700))
+			a.changeSetting(id)
+			if data, err := os.ReadFile(path); err != nil || string(data) != damaged || a.settings.problem == "" {
+				t.Fatalf("lost %q: %q %v", damaged, data, err)
+			}
+			must(t, os.RemoveAll(path+".bad"))
+
+			// The next save moves it and has both changes, later ones leave it alone.
+			a.changeSetting(showMinimap)
+			a.changeSetting(indentGuides)
+			if data, err := os.ReadFile(path + ".bad"); err != nil || string(data) != damaged {
+				t.Fatalf("kept %q of %q: %v", data, damaged, err)
+			}
+			if p, err := loadPreferences(); err != nil || p != a.prefs || a.settings.problem != "" {
+				t.Fatal("saved", p, err, a.settings.problem)
+			}
+		}
+	}
+}

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"slices"
 	"strconv"
 	"strings"
@@ -299,11 +300,16 @@ func (a *app) vimText(key string) {
 			}
 			a.vimOperator(d, c)
 		case keys == "J" && f.field == nil:
+			version := d.version
 			if err := d.lineCommand(joinLines); err != nil {
 				a.message(err.Error())
 			}
+			if v.mode >= visual && d.version != version {
+				// The selection no longer fits the joined text.
+				v.mode, v.selection = normal, nil
+			}
 
-		case keys == "i" || keys == "a" || keys == "I" || keys == "A" || keys == "o" || keys == "O":
+		case keys == "i" || keys == "a" || keys == "I" || keys == "A" || v.mode < visual && (keys == "o" || keys == "O"):
 			if f.field != nil && (keys == "o" || keys == "O") {
 				return
 			}
@@ -329,6 +335,13 @@ func (a *app) vimText(key string) {
 				}
 				v.mode, v.selection = normal, nil
 			}
+		case v.mode >= visual && strings.HasPrefix(c.motion, "r"):
+			n, err := v.replaceSelection(d, c.motion[1:])
+			if err != nil {
+				a.message(err.Error())
+				return
+			}
+			keys = strconv.Itoa(n) + c.motion
 		case strings.HasPrefix(c.motion, "r") && len(c.motion) > 1:
 			ops := make([]change, len(d.carets))
 			for i, cur := range d.carets {
@@ -418,7 +431,13 @@ func (v *vimState) move(d *document, c vimCommand) {
 		cs = v.selection
 	}
 	for i, cur := range cs {
-		if v.mode >= visual && len(c.motion) == 2 && (c.motion[0] == 'i' || c.motion[0] == 'a') {
+		if v.mode >= visual && (c.motion == "o" || c.motion == "O") {
+			// An empty inner object has only one end.
+			if d.carets[i].empty() {
+				continue
+			}
+			cs[i] = cursor{cur.Head, cur.Anchor}
+		} else if v.mode >= visual && len(c.motion) == 2 && (c.motion[0] == 'i' || c.motion[0] == 'a') {
 			if r, ok := c.textObject(d.root, cur.Head); ok {
 				// An empty inner object has no inclusive last character.
 				if r.empty() {
@@ -438,6 +457,67 @@ func (v *vimState) move(d *document, c vimCommand) {
 			d.carets[i] = v.visualRange(d.root, cs[i])
 		}
 	}
+}
+
+// Replace every selected character but the line ends and return to Normal
+// mode. The result is the longest replacement, to repeat it from a cursor.
+func (v *vimState) replaceSelection(d *document, text string) (int, error) {
+	size, order := 0, make([]int, len(d.carets))
+	for i, c := range d.carets {
+		size += c.hi() - c.lo()
+		order[i] = i
+	}
+	if size > 8<<20 {
+		return 0, errors.New("Select up to 8 MiB to replace")
+	}
+	v.mode, v.selection = normal, nil
+	t := d.root
+	slices.SortFunc(order, func(i, j int) int { return d.carets[i].lo() - d.carets[j].lo() })
+	after := slices.Clone(d.carets)
+	var ops []change
+	longest, end, shift := 0, 0, 0
+	for k, i := range order {
+		// Selections can overlap. Stop at the next one, which goes on from there.
+		lo := d.carets[i].lo()
+		end = max(end, d.carets[i].hi())
+		hi := end
+		if k+1 < len(order) {
+			hi = min(hi, d.carets[order[k+1]].lo())
+		}
+		after[i] = point(lo + shift)
+		if lo == hi {
+			continue
+		}
+		var b strings.Builder
+		n := 0
+		for p := lo; p < hi; {
+			next := t.next(p)
+			if t.at(next-1) == '\n' {
+				b.Write(t.read(p, next))
+			} else {
+				b.WriteString(text)
+				n++
+			}
+			p = next
+		}
+		ops = append(ops, change{lo, hi, b.String()})
+		shift += b.Len() - (hi - lo)
+		longest = max(longest, n)
+	}
+	if longest == 0 || d.readOnly {
+		for i, c := range d.carets {
+			d.carets[i] = point(c.lo())
+		}
+		return longest, nil
+	}
+	// A macro step holds literal text, which cannot stand for every selected
+	// character. Leave the edit out of a recording, as before.
+	capture := d.capture
+	d.capture = nil
+	d.apply(ops, false)
+	d.capture = capture
+	d.carets = uniqueCarets(after)
+	return longest, nil
 }
 
 func (v *vimState) showSelection(d *document) {

@@ -57,6 +57,27 @@ func TestMacroRecordReplay(t *testing.T) {
 	}
 }
 
+func TestMacroVimVisualReplace(t *testing.T) {
+	a := keyApp(t, vimMode, "hello world\nhello world")
+	d := a.doc()
+	a.recordMacro()
+	typeKeys(a, "vllrx")
+	a.stopMacro()
+	checkText(t, a, "xxxlo world\nhello world")
+	// A step holds literal text and cannot stand for every selected character.
+	for _, s := range a.macros.steps {
+		if s.Kind == "edit" {
+			t.Fatal("recorded", a.macros.steps)
+		}
+	}
+	d.set(point(12))
+	a.playMacro(a.macros.steps)
+	for a.macros.replay != nil {
+		a.advanceMacro()
+	}
+	checkText(t, a, "xxxlo world\nhello world")
+}
+
 func TestMacroRetainsSelection(t *testing.T) {
 	for _, sel := range []cursor{{6, 11}, {11, 6}} {
 		a := previewApp(t)

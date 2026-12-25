@@ -1,5 +1,5 @@
-name: Quack GUI tests
-run-name: Quack GUI · ${{ inputs.os }} ${{ inputs.architecture }} · ${{ inputs.build }}
+name: Desktop tests
+run-name: Desktop tests · ${{ inputs.os }} ${{ inputs.architecture }} · ${{ inputs.build }}
 on:
   workflow_call:
     inputs:
@@ -26,7 +26,7 @@ on:
       os:
         description: Operating system
         type: choice
-        options: [Ubuntu, macOS, Windows, FreeBSD]
+        options: [Linux, macOS, Windows, FreeBSD]
         required: true
       architecture:
         description: CPU (FreeBSD ARM64 runs in BSD desktop tests)
@@ -53,6 +53,7 @@ permissions:
 
 jobs:
   select:
+    name: Select package
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     outputs:
@@ -63,12 +64,13 @@ jobs:
       minutes: ${{ steps.select.outputs.minutes }}
       version: ${{ steps.select.outputs.version }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Check out the source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - name: Check package selection and signing rules
         run: python3 -m unittest discover -s .github/gui
-      - name: Validate target and package origin
+      - name: Validate the target and package origin
         id: select
         env:
           GH_TOKEN: ${{ github.token }}
@@ -80,6 +82,7 @@ jobs:
         run: python3 .github/gui/resolve.py "$OS" "$ARCH" "$BUILD" "$RUN_ID" "$MINUTES"
 
   test:
+    name: Build and test
     needs: select
     runs-on: ${{ needs.select.outputs.runner }}
     timeout-minutes: ${{ fromJSON(needs.select.outputs.minutes) }}
@@ -88,10 +91,11 @@ jobs:
       PACKAGE_SHA: ${{ needs.select.outputs.sha }}
       QUACK_VERSION: ${{ needs.select.outputs.version }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Check out the source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Retrieve a verified package
+      - name: Download the verified package
         if: inputs.build == 'artifact'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
@@ -101,25 +105,31 @@ jobs:
           digest-mismatch: error
           merge-multiple: true
           path: dist
-      - if: env.TARGET != 'freebsd-amd64'
+      - name: Set up Go
+        if: env.TARGET != 'freebsd-amd64'
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
         with:
           go-version: '1.27.5'
-      - if: runner.os != 'Linux'
+      - name: Set up Python
+        if: runner.os != 'Linux'
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: '3.13'
-      - if: runner.os != 'Linux'
+      - name: Install Pillow
+        if: runner.os != 'Linux'
         run: python -m pip install pillow==13.0.0
-      - if: env.TARGET == 'windows-arm64'
+      - name: Install pywin32
+        if: env.TARGET == 'windows-arm64'
         run: python -m pip install pywin32==312
-      - if: runner.os == 'Windows'
+      - name: Set up MSYS2
+        if: runner.os == 'Windows'
         uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e
         with:
           msystem: ${{ runner.arch == 'ARM64' && 'CLANGARM64' || 'CLANG64' }}
           path-type: inherit
           pacboy: clang:p pkgconf:p sdl3:p harfbuzz:p freetype:p mesa:p
-      - if: runner.os == 'Windows'
+      - name: Configure the Windows toolchain
+        if: runner.os == 'Windows'
         shell: msys2 {0}
         run: |
           echo "TOOLCHAIN=$(cygpath -w "$MINGW_PREFIX")" >> "$GITHUB_ENV"
@@ -132,22 +142,26 @@ jobs:
         run: |
           clang cmd/quack/testdata/scroll_windows.c -o /tmp/quack-scroll.exe $(pkgconf --cflags --libs sdl3) -lcomctl32 -lole32 -luuid -lninput
           /tmp/quack-scroll.exe
-      - if: runner.os == 'macOS'
+      - name: Restore the macOS library cache
+        if: runner.os == 'macOS'
         id: libs
         uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
         with:
           path: .mac-deps
           key: mac-${{ needs.select.outputs.runner }}-${{ hashFiles('.github/gui/mac-libs.sh') }}
-      - if: runner.os == 'macOS'
+      - name: Build the macOS libraries
+        if: runner.os == 'macOS'
         run: |
           if [ "${{ steps.libs.outputs.cache-hit }}" != true ]; then bash .github/gui/mac-libs.sh; fi
           echo "PKG_CONFIG_PATH=$PWD/.mac-deps/lib/pkgconfig" >> "$GITHUB_ENV"
-      - if: runner.os == 'macOS' && steps.libs.outputs.cache-hit != 'true'
+      - name: Save the macOS library cache
+        if: runner.os == 'macOS' && steps.libs.outputs.cache-hit != 'true'
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
         with:
           path: .mac-deps
           key: ${{ steps.libs.outputs.cache-primary-key }}
-      - if: startsWith(env.TARGET, 'linux-')
+      - name: Install dependencies
+        if: startsWith(env.TARGET, 'linux-')
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends build-essential pkg-config \
@@ -155,13 +169,13 @@ jobs:
             libxfixes-dev libxss-dev libxtst-dev libwayland-dev libxkbcommon-dev libdbus-1-dev libibus-1.0-dev ripgrep \
             libharfbuzz-dev libfreetype-dev fonts-noto-color-emoji fonts-firacode fonts-dejavu-core fontconfig \
             xvfb xauth xdotool python3-pil libgl1-mesa-dri
-      - name: Build shared SDL3 for Linux
+      - name: Build shared SDL3
         if: startsWith(env.TARGET, 'linux-') && inputs.build == 'source'
         run: make sdl3
-      - name: Run Linux release tests and vet
+      - name: Run tests and vet
         if: env.QUACK_VERSION != '' && startsWith(env.TARGET, 'linux-')
         run: make test
-      - name: Package
+      - name: Build and verify the package
         if: env.TARGET != 'freebsd-amd64' && inputs.build == 'source'
         shell: bash
         env:
@@ -181,7 +195,7 @@ jobs:
           else
             python3 .github/gui/run.py "$TARGET"
           fi
-      - name: Build or replay inside FreeBSD
+      - name: Build and test in the FreeBSD guest
         if: env.TARGET == 'freebsd-amd64'
         id: guest
         uses: vmactions/freebsd-vm@ce0e1b31d546d0c27ad43c9ec18f10bca2487915
@@ -192,7 +206,7 @@ jobs:
           prepare: |
             pkg install -y go pkgconf sdl3 harfbuzz freetype2 mesa-libs mesa-dri libglvnd ripgrep dejavu fontconfig xorg-vfbserver xdotool python3 graphics/py-pillow
           run: sh .github/gui/freebsd.sh
-      - name: Upload package
+      - name: Upload the package
         if: always() && !cancelled() && inputs.build == 'source' && (runner.os != 'macOS' || steps.host.outcome == 'success')
         id: package
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -201,7 +215,7 @@ jobs:
           path: dist/
           if-no-files-found: error
           compression-level: 0
-      - name: Upload test results
+      - name: Upload the test results
         if: always() && !cancelled()
         id: evidence
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

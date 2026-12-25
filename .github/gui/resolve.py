@@ -66,7 +66,7 @@ def resolve(target, mode, run_id, timeout):
 if __name__ == "__main__":
     try:
         os_name, cpu, mode, run_id, timeout = sys.argv[1:]
-        system = {"Ubuntu": "linux", "macOS": "darwin", "Windows": "windows", "FreeBSD": "freebsd"}.get(os_name)
+        system = {"Linux": "linux", "macOS": "darwin", "Windows": "windows", "FreeBSD": "freebsd"}.get(os_name)
         arch = {"x64": "amd64", "ARM64": "arm64"}.get(cpu)
         selection = resolve(f"{system}-{arch}", mode, run_id, timeout)
     except ValueError as exc:

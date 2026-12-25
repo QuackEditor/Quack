@@ -293,6 +293,20 @@ func TestMergeMouse(t *testing.T) {
 	}
 }
 
+// The two sides of a merge are told apart by color in every theme.
+func TestMergeColorsDiffer(t *testing.T) {
+	for _, p := range themes {
+		far := 0
+		for shift := 0; shift <= 16; shift += 8 {
+			d := int(p.gitNew>>shift&255) - int(p.incoming>>shift&255)
+			far += d * d
+		}
+		if far < 60*60 {
+			t.Errorf("%s: %06x and %06x look alike", p.name, p.gitNew, p.incoming)
+		}
+	}
+}
+
 func TestMergeButtonsFit(t *testing.T) {
 	for _, width := range []int{420, 600, 900, 1500} {
 		a := scrollApp()

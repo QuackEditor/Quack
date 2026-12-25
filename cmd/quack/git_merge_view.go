@@ -867,7 +867,7 @@ func (p *painter) mergeInk(t mergeTint) ink {
 	case mergeCurrent:
 		return p.gitNew
 	case mergeIncoming:
-		return p.blue
+		return p.incoming
 	case mergeEdited:
 		return p.gitChanged
 	}

@@ -446,6 +446,51 @@ func TestSyncStashDeletion(t *testing.T) {
 	}
 }
 
+// "git rm --cached" leaves a file that Git also lists as untracked.
+func TestSyncStashRemovalKeepingFile(t *testing.T) {
+	for _, stashNew := range []bool{false, true} {
+		t.Run(map[bool]string{false: "alone", true: "with untracked file"}[stashNew], func(t *testing.T) {
+			ctx := context.Background()
+			root, run := syncFixture(t)
+			put := func(name, text string) { must(t, os.WriteFile(filepath.Join(root, name), []byte(text), 0644)) }
+			branch := snapshotFor(t, root).Branch
+			run("switch", "-qc", "incoming")
+			put("server", "incoming\n")
+			run("add", "server")
+			run("commit", "-qm", "incoming")
+			run("push", "-q", "origin", "HEAD:"+branch)
+			run("switch", "-q", branch)
+			put("b", "local\n")
+			run("add", "b")
+			run("commit", "-qm", "local")
+			run("rm", "-q", "--cached", "a")
+			put("a", "mine\n")
+			put("notes", "new\n")
+
+			s := snapshotFor(t, root)
+			p, e := planPull(ctx, s, nil)
+			must(t, e)
+			p.selected["notes"] = stashNew
+			r := &syncRecord{Root: root, Project: root, Branch: s.Branch, Head: s.Head, Target: s.Pull.ID, Strategy: "rebase", Selected: p.selected}
+			must(t, stashBeforePull(ctx, s, r, p))
+			must(t, integrate(ctx, s, r))
+			must(t, r.restoreFiles(ctx, false))
+			if r.Conflict != nil || r.nextItem() != nil {
+				t.Fatal("restore did not finish", r.Conflict)
+			}
+			must(t, dropOwnStash(ctx, r))
+			if out, e := gitRun(ctx, root, "", "diff", "--cached", "--name-status"); e != nil || out != "D\ta" {
+				t.Fatalf("staged removal lost: %q %v", out, e)
+			}
+			for name, want := range map[string]string{"a": "mine\n", "notes": "new\n", "server": "incoming\n"} {
+				if v, e := diskVersion(root, name); e != nil || string(v.Data) != want {
+					t.Fatalf("%s: got %q want %q (%v)", name, v.Data, want, e)
+				}
+			}
+		})
+	}
+}
+
 func TestSyncRestoreDraftWithoutMatchingFile(t *testing.T) {
 	ctx := context.Background()
 	for _, tc := range []struct{ name, incoming, draft string }{

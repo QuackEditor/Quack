@@ -196,13 +196,13 @@ func (a *app) openConflict(s syncSnapshot, d *conflictDraft) {
 		if r.Unfinished == nil {
 			r.Unfinished = map[string]*conflictDraft{}
 		}
-		r.Unfinished[r.Conflict.Name] = r.Conflict
+		r.Unfinished[unfinishedKey(r.Conflict.Name)] = r.Conflict
 		r.Conflict = nil
 	}
 	saved := r.Conflict
 	if saved == nil {
-		saved = r.Unfinished[d.Name]
-		delete(r.Unfinished, d.Name)
+		saved = r.Unfinished[unfinishedKey(d.Name)]
+		delete(r.Unfinished, unfinishedKey(d.Name))
 	}
 	replaced := false
 	if saved != nil {

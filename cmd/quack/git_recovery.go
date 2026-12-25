@@ -11,8 +11,10 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // No relative names from a Git subprocess or a recovered record may escape
@@ -132,6 +134,7 @@ func putVersion(root, name string, before, after syncFile) error {
 type restoreItem struct {
 	Staged, Saved, NewDraft  syncFile
 	Path, Destination        string
+	RawPath, RawDestination  []byte `json:",omitempty"` // when JSON cannot hold the name
 	Base, Index, Disk, Draft syncFile
 	Untracked, HasDraft      bool
 	Step                     int
@@ -157,6 +160,7 @@ type syncRecord struct {
 	Unfinished                                                           map[string]*conflictDraft
 	Replaced                                                             []*conflictDraft // results whose file or conflict changed since
 	Root, Project, Branch, Head, Target, Strategy, Phase, Stash, Updated string
+	RawRoot, RawProject, RawPending                                      []byte `json:",omitempty"`
 	Items                                                                []restoreItem
 	Pending                                                              *syncIntent
 	Conflict                                                             *conflictDraft
@@ -164,9 +168,41 @@ type syncRecord struct {
 type conflictDraft struct {
 	Rename                             *renameConflict
 	Name, Stage, Signature             string
+	RawName                            []byte `json:",omitempty"`
 	Left, Right, Result, Before        syncFile
 	Cursor, Anchor, Scroll, Horizontal int
 	WrapSub                            int `json:",omitempty"`
+}
+
+// Visit each file and folder name with the field for its raw form.
+func (r *syncRecord) eachName(visit func(name *string, raw *[]byte)) {
+	visit(&r.Root, &r.RawRoot)
+	visit(&r.Project, &r.RawProject)
+	if r.Pending != nil {
+		visit(&r.Pending.Path, &r.RawPending)
+	}
+	for i := range r.Items {
+		v := &r.Items[i]
+		visit(&v.Path, &v.RawPath)
+		visit(&v.Destination, &v.RawDestination)
+	}
+	drafts := append([]*conflictDraft{r.Conflict}, r.Replaced...)
+	for _, d := range r.Unfinished {
+		drafts = append(drafts, d)
+	}
+	for _, d := range drafts {
+		if d != nil {
+			visit(&d.Name, &d.RawName)
+		}
+	}
+}
+
+// Names that differ only in bytes JSON cannot hold need keys of their own.
+func unfinishedKey(name string) string {
+	if utf8.ValidString(name) {
+		return name
+	}
+	return strconv.Quote(name)
 }
 
 // A draft can be resumed only on the versions and the choice it was made from.
@@ -203,6 +239,12 @@ func (r *syncRecord) save() error {
 	if e != nil {
 		return e
 	}
+	r.eachName(func(name *string, raw *[]byte) {
+		*raw = nil
+		if !utf8.ValidString(*name) {
+			*raw = []byte(*name)
+		}
+	})
 	return atomicWrite(filepath.Join(dir, "recovery.json"), 0600, func(w io.Writer) error { return json.NewEncoder(w).Encode(r) }, nil)
 }
 func loadSyncRecord(root string) (*syncRecord, error) {
@@ -223,6 +265,11 @@ func loadSyncRecord(root string) (*syncRecord, error) {
 	if e = json.NewDecoder(file).Decode(&r); e != nil {
 		return nil, e
 	}
+	r.eachName(func(name *string, raw *[]byte) {
+		if len(*raw) > 0 {
+			*name = string(*raw)
+		}
+	})
 	if r.Root != root {
 		return nil, errors.New("Recovery belongs to another working tree")
 	}

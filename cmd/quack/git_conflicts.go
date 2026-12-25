@@ -171,32 +171,37 @@ func (a *app) conflictList(s syncSnapshot) {
 				names = append(names, k)
 			}
 			slices.Sort(names)
-			labels := slices.Clone(names)
-			for i, name := range names {
-				if !strings.HasPrefix(name, a.git.prefix) {
-					labels[i] += " · Outside project"
-				}
-				if g := groups[name]; g != nil {
-					labels[i] += " · renamed from " + g.Original
-				} else if m[name][2].id == "" || m[name][3].id == "" {
-					labels[i] += " · added or deleted"
-				}
-			}
 			if len(names) == 0 {
 				a.message("No unresolved files")
 				return
 			}
-			a.choices("Conflicts · "+s.Operation, labels, func(i int) {
-				name := names[i]
-				if g := groups[name]; g != nil {
-					a.chooseRename(s, g, m)
-					return
-				}
-				a.syncTask("Reading versions", func(ctx context.Context) (func(), error) {
-					d, e := readConflict(ctx, s, name, m[name])
-					return func() { a.openConflict(s, d) }, e
+			list := make([]menuAction, len(names))
+			for i, name := range names {
+				name := name
+				list[i] = choice(iconFile, name, func() {
+					if g := groups[name]; g != nil {
+						a.chooseRename(s, g, m)
+						return
+					}
+					a.syncTask("Reading versions", func(ctx context.Context) (func(), error) {
+						d, e := readConflict(ctx, s, name, m[name])
+						return func() { a.openConflict(s, d) }, e
+					})
 				})
-			})
+				var notes []string
+				if !strings.HasPrefix(name, a.git.prefix) {
+					notes = append(notes, "Outside project")
+				}
+				if g := groups[name]; g != nil {
+					list[i].icon = iconRename
+					notes = append(notes, "renamed from "+g.Original)
+				} else if m[name][2].id == "" || m[name][3].id == "" {
+					list[i].icon = iconTrash
+					notes = append(notes, "added or deleted")
+				}
+				list[i].note = strings.Join(notes, " · ")
+			}
+			a.syncMenu(choice(iconMerge, "Conflicts · "+s.Operation, nil), list...)
 		}, e
 	})
 }
@@ -299,24 +304,35 @@ func (a *app) resumeConflict(s syncSnapshot, r *syncRecord) {
 		a.openMerge(c)
 		return
 	}
-	actions := []revisionAction{}
+	var actions []menuAction
 	_, sides := (&mergeEditor{snap: s, record: r}).sideNames()
-	for i := range sides {
+	for i, name := range []string{s.Branch, incomingName(s)} {
 		sides[i] = strings.TrimPrefix(sides[i], "Use ")
+		if name != "" {
+			sides[i] = strings.TrimSuffix(sides[i], " · "+name)
+		}
+	}
+	// Name the branch of each side in color, if it is one.
+	side := func(icon symbol, label string, i int, run func()) menuAction {
+		name := []string{s.Branch, incomingName(s)}[i]
+		if name == "" {
+			return a.refAction(s, icon, label, run, plain(sides[i]))
+		}
+		return a.refAction(s, icon, strings.Replace(label, "%s", "%s · %s", 1), run, plain(sides[i]), s.named(name))
 	}
 	for i, v := range []syncFile{d.Left, d.Right} {
 		v := v
-		label := "Keep " + sides[i]
+		use := func() { d.Result = v; a.resolveFile(s, r, true) }
 		if v.Mode == "" {
-			label = "Accept deletion"
+			actions = append(actions, choice(iconTrash, "Accept deletion", use).risky())
 		} else {
-			label += fmt.Sprintf(" · %d bytes", len(v.Data))
+			actions = append(actions, side(iconCheck, "Keep %s", i, use).noted(fmt.Sprintf("%d bytes", len(v.Data))))
 		}
-		actions = append(actions, revisionAction{label, func() { d.Result = v; a.resolveFile(s, r, true) }})
 	}
+	title := choice(iconFile, d.Name+" · "+s.Operation, nil)
 	if d.Left.Mode != "" && d.Right.Mode != "" {
-		actions = append(actions, revisionAction{"Keep both · save " + sides[1] + " separately…", func() {
-			a.syncInput("New repository path", d.Name+".incoming", func(name string) {
+		actions = append(actions, side(iconUseBoth, "Keep both and save %s separately", 1, func() {
+			a.syncInput(title, "New repository path", d.Name+".incoming", func(name string) {
 				if err := putVersion(s.Root, name, syncFile{}, d.Right); err != nil {
 					a.message(err.Error())
 					return
@@ -324,9 +340,9 @@ func (a *app) resumeConflict(s syncSnapshot, r *syncRecord) {
 				d.Result = d.Left
 				a.resolveFile(s, r, true)
 			})
-		}})
+		}).more())
 	}
-	a.syncMenu(d.Name+" · "+s.Operation, actions...)
+	a.syncMenu(title, actions...)
 }
 func (a *app) resolveFile(s syncSnapshot, r *syncRecord, stage bool) {
 	d := r.Conflict
@@ -379,14 +395,21 @@ func (a *app) resolveFile(s syncSnapshot, r *syncRecord, stage bool) {
 	})
 }
 
-func (a *app) saveCopy(s syncSnapshot, label, path string, v syncFile) revisionAction {
-	return revisionAction{"Save a copy of " + label + "…", func() {
-		a.syncInput("New repository path", path, func(name string) {
+func (a *app) saveCopy(s syncSnapshot, label, path string, v syncFile) menuAction {
+	title := choice(iconSave, "Save a copy of "+label, nil)
+	save := title.more()
+	save.run = func() {
+		a.syncInput(title, "New repository path", path, func(name string) {
 			a.syncChange(s, "Save copy", true, func(context.Context) error {
 				return putVersion(s.Root, name, syncFile{}, v)
 			}, nil)
 		})
-	}}
+	}
+	return save
+}
+
+func abortChoice(s syncSnapshot) menuAction {
+	return choice(iconClose, "Abort "+s.Operation+" and discard conflict resolutions", nil).risky()
 }
 
 // The unfinished work of this project, if there is any.
@@ -409,10 +432,10 @@ func (a *app) recoverMenu(s syncSnapshot) {
 	if !ok {
 		return
 	}
-	var list []revisionAction
+	var list []menuAction
 	// Git may have completed elsewhere. Keep unfinished results available
 	// independently of the index, even if its conflict entries are gone.
-	var exports []revisionAction
+	var exports []menuAction
 	if r != nil {
 		export := func(d *conflictDraft, note string) {
 			if d == nil || d.Stage != "merge" || d.Result.Mode == "" {
@@ -455,18 +478,20 @@ func (a *app) recoverMenu(s syncSnapshot) {
 			}
 			a.restoreSync(r)
 		}
-		list = append(list, revisionAction{"Cancel", nil})
-		label := fmt.Sprintf("Restore preserved work on %s @ %.7s", s.Branch, s.Head)
-		list = append(list, revisionAction{label, func() {
+		label, refs := "Restore preserved work on %s", []string{s.current()}
+		if s.Branch != "" && s.Head != "" {
+			label, refs = label+" @ %s", append(refs, s.Head)
+		}
+		list = append(list, cancelChoice(), a.refAction(s, iconUndo, label, func() {
 			if len(exports) > 0 && r.Updated == "" {
-				a.syncConfirm("Discard unfinished conflict results and restore local work", restore)
+				a.syncConfirm(choice(iconUndo, "Discard unfinished conflict results and restore local work", nil).risky(), restore)
 				return
 			}
 			restore()
-		}})
-		title := fmt.Sprintf("Resume local work · %d files", len(r.Items))
+		}, refs...))
+		title := choice(iconClock, "Resume local work · "+plural(len(r.Items), "file"), nil)
 		if r.Stash != "" {
-			title += fmt.Sprintf(" · stash %.7s", r.Stash)
+			title = a.refAction(s, iconClock, "%s · stash %s", nil, plain(title.label), r.Stash)
 		}
 		list = append(list, exports...)
 		// The restore refuses once HEAD or a restored layer has changed.
@@ -495,38 +520,42 @@ func (a *app) recoverMenu(s syncSnapshot) {
 				keep(v.Path, "draft", v.Draft)
 			}
 		}
-		list = append(list, revisionAction{"Discard preserved work…", func() {
-			confirm := "Discard preserved work" + drafts
+		list = append(list, choice(iconTrash, "Discard preserved work", func() {
+			confirm := choice(iconTrash, "Discard preserved work"+drafts, nil)
 			if r.Stash != "" {
-				confirm += fmt.Sprintf(" · stash %.7s is kept", r.Stash)
+				confirm = a.refAction(s, iconTrash, "%s · stash %s is kept", nil, plain(confirm.label), r.Stash)
 			}
-			a.syncConfirm(confirm, discard)
-		}})
+			a.syncConfirm(confirm.risky(), discard)
+		}).risky().more())
 		a.syncMenu(title, list...)
 		return
 	}
 	if r != nil && r.Conflict != nil {
-		list = append(list, revisionAction{"Resume " + r.Conflict.Name, func() { a.reopenConflict(s, r) }})
+		list = append(list, choice(iconClock, "Resume "+r.Conflict.Name, func() { a.reopenConflict(s, r) }))
 	}
-	list = append(list, revisionAction{"Resolve file…", func() { a.conflictList(s) }})
+	list = append(list, choice(iconMerge, "Resolve file", func() { a.conflictList(s) }).more())
 	if s.Operation != "" {
 		if !a.git.conflicts {
-			list = append(list, revisionAction{"Continue " + s.Operation, func() { a.finishIntegration(s, r, stepContinue) }})
+			list = append(list, choice(iconCheck, "Continue "+s.Operation, func() { a.finishIntegration(s, r, stepContinue) }))
 		}
 		if s.Operation != "Merge" {
-			list = append(list, revisionAction{"Skip This Commit…", func() {
-				a.syncConfirm("Leave out the current commit and its conflict resolutions", func() { a.finishIntegration(s, r, stepSkip) })
-			}})
+			list = append(list, choice(iconQuickOpen, "Skip This Commit", func() {
+				a.syncConfirm(choice(iconQuickOpen, "Leave out the current commit and its conflict resolutions", nil).risky(), func() { a.finishIntegration(s, r, stepSkip) })
+			}).more())
 		}
-		list = append(list, revisionAction{"Abort " + s.Operation + "…", func() {
-			a.syncConfirm("Abort "+s.Operation+" and discard conflict resolutions", func() { a.finishIntegration(s, r, stepAbort) })
-		}})
+		list = append(list, choice(iconClose, "Abort "+s.Operation, func() {
+			a.syncConfirm(abortChoice(s), func() { a.finishIntegration(s, r, stepAbort) })
+		}).risky().more())
 	} else if r != nil && len(r.Items) == 0 {
-		list = append(list, revisionAction{"Clear finished review…", func() {
-			a.syncConfirm("Discard saved conflict results", discard)
-		}})
+		list = append(list, choice(iconTrash, "Clear finished review", func() {
+			a.syncConfirm(choice(iconTrash, "Discard saved conflict results", nil).risky(), discard)
+		}).risky().more())
 	}
-	a.syncMenu(s.Operation+" · Local work", append(list, exports...)...)
+	title := choice(iconClock, "Local work", nil)
+	if s.Operation != "" {
+		title.label = s.Operation + " · Local work"
+	}
+	a.syncMenu(title, append(list, exports...)...)
 }
 
 // Name what is being merged, from the message Git prepared for the commit.

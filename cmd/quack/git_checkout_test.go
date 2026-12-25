@@ -93,13 +93,9 @@ func TestBranchPickerSidebars(t *testing.T) {
 		waitBranchPicker(t, a)
 	}
 	open("")
-	var names []string
-	for _, c := range a.picker.matches {
-		names = append(names, c.name)
-	}
-	if !slices.Equal(names, []string{"test/main", "gh-pages", "origin/new/topic", "origin/test/main"}) ||
-		!slices.Equal(a.picker.choiceNotes, []string{"Current", "Local", "Track remote", "Detached HEAD"}) {
-		t.Fatal(names, a.picker.choiceNotes)
+	names := menuNames(a)
+	if !slices.Equal(names, []string{"", "test/main · Current", "gh-pages", "", "origin/new/topic · Track remote", "origin/test/main · Detached HEAD"}) || a.picker.selected != 1 {
+		t.Fatal(names, a.picker.selected)
 	}
 	a.typed("missing")
 	press(a, "Return", 0)

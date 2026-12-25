@@ -149,23 +149,19 @@ func (a *app) choosePull(p pullPlan) {
 		review := false
 		var choose func()
 		choose = func() {
-			check := "[ ] "
-			if review {
-				check = "[x] "
-			}
-			a.syncMenu(fmt.Sprintf("%s and %s diverged", p.s.Branch, p.s.Pull.name()),
-				revisionAction{"Cancel", nil},
-				revisionAction{check + "Review before committing merge", func() { review = !review; choose() }},
-				revisionAction{"Merge " + p.s.Pull.name(), func() {
+			s, upstream := p.s, p.s.Pull.ref()
+			a.syncMenu(a.refAction(s, iconBranch, "%s and %s diverged", nil, s.current(), upstream), cancelChoice(),
+				checkChoice(review, "Review before committing merge", func() { review = !review; choose() }),
+				a.refAction(s, iconMerge, "Merge %s", func() {
 					if review {
 						a.applyPlan(p, "review")
 					} else {
 						a.applyPlan(p, "merge")
 					}
-				}},
-				revisionAction{"Rebase local commits onto " + p.s.Pull.name(), func() { a.applyPlan(p, "rebase") }},
-				revisionAction{"Inspect incoming commits", func() { a.previewSync(p.s, p.s.Pull, true) }},
-				revisionAction{"Inspect local commits", func() { a.previewSync(p.s, p.s.Pull, false) }})
+				}, upstream),
+				a.refAction(s, iconRebase, "Rebase local commits onto %s", func() { a.applyPlan(p, "rebase") }, upstream),
+				choice(iconArrowDown, "Inspect incoming commits", func() { a.previewSync(s, s.Pull, true) }).more(),
+				choice(iconArrowUp, "Inspect local commits", func() { a.previewSync(s, s.Pull, false) }).more())
 		}
 		choose()
 	}
@@ -312,9 +308,9 @@ func (a *app) afterIntegration(s syncSnapshot, r *syncRecord, err error, done st
 			if s.Operation == "" {
 				return
 			}
-			a.syncMenu(err.Error(),
-				revisionAction{"Skip This Commit", func() { a.finishIntegration(s, r, stepSkip) }},
-				revisionAction{"Abort " + s.Operation, func() { a.finishIntegration(s, r, stepAbort) }})
+			a.syncMenu(choice(iconInfo, err.Error(), nil),
+				choice(iconQuickOpen, "Skip This Commit", func() { a.finishIntegration(s, r, stepSkip) }),
+				choice(iconClose, "Abort "+s.Operation, func() { a.finishIntegration(s, r, stepAbort) }).risky())
 		})
 		return
 	}

@@ -477,15 +477,16 @@ func (a *app) historyMenu(e event, i int, hit historyHit) {
 	}
 	if hit.more {
 		actions = append(actions, menuAction{icon: iconCompare, label: "Choose Branch to Compare", run: func() {
-			names := make([]string, len(c.refs))
+			s := a.syncUI.snap
+			refs := make([]string, len(c.refs))
 			for i, ref := range c.refs {
-				names[i] = ref.name
+				refs[i] = ref.full()
 			}
-			a.choices("Compare branch", names, func(i int) {
+			a.syncMenu(choice(iconCompare, "Compare branch", nil), a.refMenu(s, refs, nil, func(i int) {
 				if a.commits() == h {
-					a.showRevisionMenu(e, a.compareActions(h, historyTarget{id: c.id, branch: names[i]})...)
+					a.showRevisionMenu(e, a.compareActions(h, historyTarget{id: c.id, branch: c.refs[i].name})...)
 				}
-			})
+			})...)
 		}})
 	} else {
 		actions = append(actions, a.compareActions(h, t)...)
@@ -857,15 +858,16 @@ func (a *app) inspectorPress(e event, s scrollList, v *commitInspector) {
 		if v.comparison != nil && v.comparison.branches() {
 			a.comparisonPicker(v)
 		} else {
-			labels := make([]string, len(v.parents))
+			list := make([]menuAction, len(v.parents))
 			for i, id := range v.parents {
-				labels[i] = fmt.Sprintf("Parent %d · %s", i+1, id[:7])
+				i := i
+				list[i] = a.refAction(a.syncUI.snap, iconCommit, "Parent %s · %s", func() {
+					if a.inspection() == v {
+						a.inspectCommit(v.id, i, "", 0)
+					}
+				}, plain(strconv.Itoa(i+1)), id)
 			}
-			a.choices("Compare with parent", labels, func(i int) {
-				if a.inspection() == v {
-					a.inspectCommit(v.id, i, "", 0)
-				}
-			})
+			a.syncMenu(choice(iconCompare, "Compare with parent", nil), list...)
 		}
 		return
 	}

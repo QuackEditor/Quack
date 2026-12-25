@@ -28,6 +28,19 @@ func pullGoal(s syncSnapshot) gitGoal {
 	return gitGoal{Kind: "pull", ID: s.Pull.ID, Name: s.Pull.name()}
 }
 
+// The full branch name or commit ID, for menus.
+func (g gitGoal) ref() string {
+	switch {
+	case g.Ref != "":
+		return g.Ref
+	case g.Kind == "pull":
+		return "refs/remotes/" + g.Name
+	case g.Kind == "interactive" || g.ID == "":
+		return plain(g.Name)
+	}
+	return g.ID
+}
+
 func (g gitGoal) label() string {
 	switch g.Kind {
 	case "merge":

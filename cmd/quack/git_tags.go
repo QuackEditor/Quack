@@ -55,7 +55,7 @@ func (a *app) refColor(r historyRef, lane ink) ink {
 }
 
 func (a *app) createTag(s syncSnapshot, id string) {
-	a.syncInput("Tag name", "", func(name string) {
+	a.syncInput(a.refAction(s, iconTag, "Create a tag at %s", nil, id), "Tag name", "", func(name string) {
 		if s.Refs["refs/tags/"+name] != "" {
 			a.message("Tag " + name + " already exists")
 			return
@@ -83,17 +83,18 @@ func (a *app) createTag(s syncSnapshot, id string) {
 				a.notify(iconCheck, "Created tag "+name+" at "+id[:7])
 			})
 		}
-		a.syncMenu("Tag "+id[:7]+" as "+name, revisionAction{"Cancel", nil},
-			revisionAction{"Create tag", func() { create("") }},
-			revisionAction{"Create tag with a message", func() {
-				a.syncInput("Tag message", name, func(text string) {
+		title := a.refAction(s, iconTag, "Tag %s as %s", nil, id, "refs/tags/"+name)
+		a.syncMenu(title, cancelChoice(),
+			choice(iconTag, "Create tag", func() { create("") }),
+			choice(iconPencil, "Create tag with a message", func() {
+				a.syncInput(title, "Tag message", name, func(text string) {
 					if strings.TrimSpace(text) == "" {
 						a.message("Write a message for the tag")
 						return
 					}
 					create(text)
 				})
-			}})
+			}).more())
 	})
 }
 
@@ -118,7 +119,14 @@ func (a *app) tagActions(s syncSnapshot, c historyCommit, hit historyHit) (list 
 		return append(list, a.tagMenu(s, tags[0])...)
 	}
 	return append(list, menuAction{icon: iconGear, label: "Manage Tags", run: func() {
-		a.choices("Tags at "+c.id[:7], tags, func(i int) { a.syncMenu("Tag "+tags[i], withoutIcons(a.tagMenu(s, tags[i]))...) })
+		list := make([]menuAction, len(tags))
+		for i, name := range tags {
+			name := name
+			tag := a.refAction(s, iconTag, "%s", nil, "refs/tags/"+name)
+			list[i] = tag.more()
+			list[i].run = func() { a.syncMenu(tag, a.tagMenu(s, name)...) }
+		}
+		a.syncMenu(a.refAction(s, iconTag, "Tags at %s", nil, c.id), list...)
 	}})
 }
 
@@ -129,12 +137,12 @@ func (a *app) tagMenu(s syncSnapshot, name string) (list []menuAction) {
 				a.pushTag(s, s.Remotes[0], name)
 				return
 			}
-			a.chooseRemote(s, "Push tag "+name, func(remote string) { a.pushTag(s, remote, name) })
+			a.chooseRemote(s, a.refAction(s, iconArrowUp, "Push tag %s", nil, "refs/tags/"+name), func(remote string) { a.pushTag(s, remote, name) })
 		}, "refs/tags/"+name))
 	}
 	return append(list, a.refAction(s, iconTrash, "Delete tag %s", func() {
-		a.syncConfirm("Delete tag "+name+" from this computer", func() { a.deleteTag(s, name) })
-	}, "refs/tags/"+name))
+		a.syncConfirm(a.refAction(s, iconTrash, "Delete tag %s from this computer", nil, "refs/tags/"+name).risky(), func() { a.deleteTag(s, name) })
+	}, "refs/tags/"+name).risky())
 }
 
 // Return the object behind a tag, if it still stands for the same commit.
@@ -166,7 +174,7 @@ func (a *app) deleteTag(s syncSnapshot, name string) {
 // Git refuses to replace a tag that is already on the server.
 func (a *app) pushTag(s syncSnapshot, remote, name string) {
 	label := "Push tag " + name + " to " + remote
-	a.syncConfirm(label, func() {
+	a.syncConfirm(a.refAction(s, iconArrowUp, "Push tag %s to %s", nil, "refs/tags/"+name, plain(remote)), func() {
 		prompts, progress := make(chan authPrompt, 1), make(chan string, 1)
 		a.syncUI.prompts, a.syncUI.progress = prompts, progress
 		a.syncChange(s, label, false, func(ctx context.Context) error {

@@ -52,7 +52,7 @@ func TestSyncStashChanges(t *testing.T) {
 		t.Fatal(a.notice, git("status", "--porcelain"))
 	}
 	// What was staged comes back staged.
-	a.stashMenuFor(t, "Try something · test/main · ", "Apply")
+	a.stashMenuFor(t, "Try something on test/main · ", "Apply")
 	if got := git("status", "--porcelain"); got != "M  one\n M two\n?? new" || len(stashes(t, a)) != 1 {
 		t.Fatalf("%q %s", got, a.notice)
 	}

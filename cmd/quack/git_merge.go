@@ -80,43 +80,43 @@ func readRewrite(ctx context.Context, s syncSnapshot, base string) (r rewrite, e
 
 // What to know before replacing the commits.
 func (r rewrite) warning() string {
-	text := ""
+	var list []string
 	if r.merges > 0 {
-		text += " · flattens " + plural(r.merges, "merge")
+		list = append(list, "flattens "+plural(r.merges, "merge"))
 	}
 	if r.published > 0 {
-		text += " · " + strconv.Itoa(r.published) + " already pushed"
+		list = append(list, strconv.Itoa(r.published)+" already pushed")
 	}
-	return text
+	return strings.Join(list, " · ")
 }
 
 func (a *app) mergeBranch(s syncSnapshot, g gitGoal) {
 	a.planGoal(s, g, func(p pullPlan, _ rewrite) {
 		s := p.s
-		title := "Merge " + g.Name + " into " + s.Branch
-		inspect := revisionAction{"Inspect incoming commits", func() { a.previewCommits(s, s.Branch, s.Head, g.Name, g.ID) }}
+		title := a.refAction(s, iconMerge, "Merge %s into %s", nil, g.ref(), s.current())
+		inspect := choice(iconSearch, "Inspect incoming commits", func() { a.previewCommits(s, s.current(), s.Head, g.ref(), g.ID) }).more()
 		switch p.strategy {
 		case "":
 			a.message(g.Name + " is already part of " + s.Branch)
 		case "ff":
-			a.syncMenu(title, revisionAction{"Cancel", nil},
-				revisionAction{"Fast-forward " + s.Branch + " to " + g.Name, func() { a.applyPlan(p, "ff") }},
-				revisionAction{"Create a merge commit", func() {
+			a.syncMenu(title, cancelChoice(),
+				a.refAction(s, iconArrowUp, "Fast-forward %s to %s", func() { a.applyPlan(p, "ff") }, s.current(), g.ref()),
+				choice(iconMerge, "Create a merge commit", func() {
 					// This writes a commit, so staged work is in its way.
 					g.NoFF = true
 					a.planGoal(s, g, func(p pullPlan, _ rewrite) { a.applyPlan(p, "merge") })
-				}}, inspect)
+				}), inspect)
 		default:
 			review := false
 			var choose func()
 			choose = func() {
-				check, strategy := "[ ] ", "merge"
+				strategy := "merge"
 				if review {
-					check, strategy = "[x] ", "review"
+					strategy = "review"
 				}
-				a.syncMenu(title, revisionAction{"Cancel", nil},
-					revisionAction{check + "Review before committing merge", func() { review = !review; choose() }},
-					revisionAction{"Merge " + g.Name, func() { a.applyPlan(p, strategy) }}, inspect)
+				a.syncMenu(title, cancelChoice(),
+					checkChoice(review, "Review before committing merge", func() { review = !review; choose() }),
+					a.refAction(s, iconMerge, "Merge %s", func() { a.applyPlan(p, strategy) }, g.ref()), inspect)
 			}
 			choose()
 		}
@@ -132,16 +132,16 @@ func (a *app) rebaseBranch(s syncSnapshot, g gitGoal) {
 				a.message(s.Branch + " already starts from " + g.Name)
 				return
 			}
-			a.syncMenu(s.Branch+" already starts from "+g.Name, revisionAction{"Cancel", nil},
-				revisionAction{"Edit the commits since " + g.Name, func() { a.rebaseSince(s, g) }})
+			a.syncMenu(a.refAction(s, iconRebase, "%s already starts from %s", nil, s.current(), g.ref()), cancelChoice(),
+				a.refAction(s, iconPencil, "Edit the commits since %s", func() { a.rebaseSince(s, g) }, g.ref()))
 		case "ff":
 			// The branch has no commits of its own to replay.
-			a.syncConfirm("Fast-forward "+s.Branch+" to "+g.Name, func() { a.applyPlan(p, "ff") })
+			a.syncConfirm(a.refAction(s, iconArrowUp, "Fast-forward %s to %s", nil, s.current(), g.ref()), func() { a.applyPlan(p, "ff") })
 		default:
-			a.syncMenu("Rebase "+s.Branch+" onto "+g.Name, revisionAction{"Cancel", nil},
-				revisionAction{"Rebase " + plural(r.commits, "commit") + r.warning(), func() { a.applyPlan(p, "rebase") }},
-				revisionAction{"Interactive rebase", func() { a.rebaseSince(s, g) }},
-				revisionAction{"Inspect local commits", func() { a.previewCommits(s, g.Name, g.ID, s.Branch, s.Head) }})
+			a.syncMenu(a.refAction(s, iconRebase, "Rebase %s onto %s", nil, s.current(), g.ref()), cancelChoice(),
+				choice(iconRebase, "Rebase "+plural(r.commits, "commit"), func() { a.applyPlan(p, "rebase") }).noted(r.warning()),
+				choice(iconPencil, "Interactive rebase", func() { a.rebaseSince(s, g) }),
+				choice(iconSearch, "Inspect local commits", func() { a.previewCommits(s, g.ref(), g.ID, s.current(), s.Head) }).more())
 		}
 	})
 }
@@ -158,15 +158,17 @@ func (a *app) pickCommit(s syncSnapshot, kind, id string) {
 		}
 		// A merge has changes only in comparison with one of its sides.
 		return func() {
-			names := make([]string, len(parents))
+			list := make([]menuAction, len(parents))
 			for i, line := range parents {
+				i := i
 				hash, subject, _ := strings.Cut(line, " ")
-				names[i] = fmt.Sprintf("Changes since parent %d · %.7s %s", i+1, hash, subject)
+				list[i] = a.refAction(s, iconCommit, "%s  %s", func() {
+					g.Parent = i + 1
+					run()
+				}, hash, plain(subject)).noted("Parent " + strconv.Itoa(i+1))
 			}
-			a.choices(g.label()+" merge "+g.Name, names, func(i int) {
-				g.Parent = i + 1
-				run()
-			})
+			title := a.refAction(s, iconMerge, "%s merge %s · changes since", nil, plain(g.label()), g.ref())
+			a.syncMenu(title, list...)
 		}, nil
 	})
 }
@@ -187,8 +189,8 @@ func (a *app) withSnapshot(next func(syncSnapshot)) {
 }
 
 // Pick one of the other branches, local ones first.
-func (a *app) chooseBranch(s syncSnapshot, hint string, pick func(ref string)) {
-	var refs, names []string
+func (a *app) chooseBranch(s syncSnapshot, title menuAction, pick func(ref string)) {
+	var refs []string
 	for _, prefix := range []string{"refs/heads/", "refs/remotes/"} {
 		first := len(refs)
 		for ref := range s.Refs {
@@ -197,23 +199,20 @@ func (a *app) chooseBranch(s syncSnapshot, hint string, pick func(ref string)) {
 			}
 		}
 		slices.Sort(refs[first:])
-		for _, ref := range refs[first:] {
-			names = append(names, strings.TrimPrefix(ref, prefix))
-		}
 	}
 	if len(refs) == 0 {
 		a.message("No other branches")
 		return
 	}
-	a.choices(hint, names, func(i int) { pick(refs[i]) })
+	a.syncMenu(title, a.refMenu(s, refs, nil, func(i int) { pick(refs[i]) })...)
 }
 
 func (a *app) pickMerge(s syncSnapshot) {
-	a.chooseBranch(s, "Merge into "+s.Branch, func(ref string) { a.mergeBranch(s, branchGoal("merge", s, ref)) })
+	a.chooseBranch(s, a.refAction(s, iconMerge, "Merge into %s", nil, s.current()), func(ref string) { a.mergeBranch(s, branchGoal("merge", s, ref)) })
 }
 
 func (a *app) pickRebase(s syncSnapshot) {
-	a.chooseBranch(s, "Rebase "+s.Branch+" onto", func(ref string) { a.rebaseBranch(s, branchGoal("rebase", s, ref)) })
+	a.chooseBranch(s, a.refAction(s, iconRebase, "Rebase %s onto", nil, s.current()), func(ref string) { a.rebaseBranch(s, branchGoal("rebase", s, ref)) })
 }
 
 // The branch a click in the graph stands for. The message of a commit

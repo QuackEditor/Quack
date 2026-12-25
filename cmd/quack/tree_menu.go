@@ -1,9 +1,6 @@
 package main
 
-import (
-	"slices"
-	"strings"
-)
+import "slices"
 
 // The file tree, editor, tabs and title bar duck share an anchored menu.
 type treeMenu struct {
@@ -28,82 +25,6 @@ type treeMenu struct {
 	keyboard     bool
 	remote       bool
 	pressed      menuPress
-}
-
-// An action of a context menu. Pickers list the same ones without icons.
-type menuAction struct {
-	icon  symbol
-	label string
-	run   func()
-	refs  []menuRef
-}
-
-// A branch, tag or commit ID inside a label, drawn as in the graph.
-type menuRef struct {
-	start, end      int
-	color           ink
-	commit, current bool
-}
-
-// The room that the backgrounds of branches and tags add to a label.
-func (v menuAction) badges() (width int) {
-	for _, ref := range v.refs {
-		if !ref.commit {
-			width += 2 * historyBadgePad
-		}
-	}
-	return width
-}
-
-// Each %s in the label takes the short form of the next branch, tag or
-// commit ID.
-func (a *app) refAction(s syncSnapshot, icon symbol, label string, run func(), refs ...string) menuAction {
-	v := menuAction{icon: icon, run: run}
-	for i, text := range strings.Split(label, "%s") {
-		if i > 0 {
-			name := refs[i-1]
-			color := a.graphColor(s, name)
-			commit := !strings.HasPrefix(name, "refs/")
-			current := name == "refs/heads/"+s.Branch
-			if commit {
-				name = name[:7]
-			}
-			for _, prefix := range []string{"refs/heads/", "refs/remotes/", "refs/tags/"} {
-				name = strings.TrimPrefix(name, prefix)
-			}
-			v.refs = append(v.refs, menuRef{len(v.label), len(v.label) + len(name), color, commit, current})
-			v.label += name
-		}
-		v.label += text
-	}
-	return v
-}
-
-// Branches and commit IDs take the color of the commit's lane. Those not
-// loaded yet look like the rest of the text.
-func (a *app) graphColor(s syncSnapshot, ref string) ink {
-	if strings.HasPrefix(ref, "refs/tags/") {
-		return a.gold
-	}
-	id := ref
-	if strings.HasPrefix(ref, "refs/") {
-		id = s.Refs[ref]
-	}
-	for h := a.commits(); h != nil; h = h.graph {
-		for i := range h.rows {
-			if h.rows[i].id == id {
-				return a.laneColor(h.rows[i].lane)
-			}
-		}
-	}
-	return a.fg
-}
-
-func withoutIcons(actions []menuAction) (list []revisionAction) {
-	for _, v := range actions {
-		list = append(list, revisionAction{v.label, v.run})
-	}
-	return list
 }
 
 func (a *app) showRevisionMenu(e event, actions ...menuAction) {
@@ -370,7 +291,7 @@ func (a *app) drawTreeMenu() {
 		}
 		action := m.action(i)
 		fg, glyph, accent, hint := a.fg, a.dim, a.blue, a.dim
-		if action.mode == "delete" {
+		if action.mode == "delete" || m.actions != nil && m.actions[i].danger {
 			fg, glyph, accent = a.red, a.red, a.red
 		}
 		if m.disabled(i) {
@@ -387,29 +308,11 @@ func (a *app) drawTreeMenu() {
 			width -= a.keycap(r.x+r.w-9, r.y+r.h/2, key, hint) + 8
 		}
 		a.icon(action.icon, r.x+18, r.y+r.h/2, glyph)
-		x, y := r.x+37, r.y+r.h/2+5
-		if m.actions == nil || a.width(&a.ui, action.label)+m.actions[i].badges() > width {
-			a.label(&a.ui, x, y, a.fitName(&a.ui, action.label, width), fg)
-			continue
+		v := menuAction{label: action.label}
+		if m.actions != nil {
+			v = m.actions[i]
 		}
-		at, shift := 0, 0
-		part := func(end int, color ink) {
-			a.label(&a.ui, x+shift+a.width(&a.ui, action.label[:at]), y, action.label[at:end], color)
-			at = end
-		}
-		for _, ref := range m.actions[i].refs {
-			part(ref.start, fg)
-			if ref.commit {
-				part(ref.end, ref.color)
-				continue
-			}
-			w := a.width(&a.ui, action.label[ref.start:ref.end]) + 2*historyBadgePad
-			a.historyBadge(x+shift+a.width(&a.ui, action.label[:ref.start]), r.y+r.h/2, w, 20, a.bg.mix(a.fg, 5), ref.color, ref.current)
-			shift += historyBadgePad
-			part(ref.end, ref.color)
-			shift += historyBadgePad
-		}
-		part(len(action.label), fg)
+		a.drawAction(&a.ui, v, r.x+37, r.y+r.h/2, width, fg)
 	}
 }
 

@@ -97,7 +97,7 @@ func (r historyRange) load(ctx context.Context, root string) (commitDetails, err
 
 func (a *app) comparisonPicker(v *commitInspector) {
 	r := *v.comparison
-	a.choices("Branch comparison", []string{"Changes since split", "Compare tips"}, func(i int) {
+	pick := func(i int) {
 		if a.inspection() != v || (i == 1) == r.tips {
 			return
 		}
@@ -107,5 +107,8 @@ func (a *app) comparisonPicker(v *commitInspector) {
 			path = v.paths[v.selected]
 		}
 		a.compareHistory(r, path)
-	})
+	}
+	a.syncMenu(choice(iconCompare, "Branch comparison", nil),
+		choice(iconBranch, "Changes since split", func() { pick(0) }),
+		choice(iconCompare, "Compare tips", func() { pick(1) }))
 }

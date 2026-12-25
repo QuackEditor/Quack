@@ -3,8 +3,8 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -123,7 +123,7 @@ func (a *app) reviewPush(p pushReview) {
 			return nil, e
 		} else if r != nil {
 			return func() {
-				a.syncMenu("Check previous Push first", revisionAction{"Cancel", nil}, a.verifyAction(p.snapshot, *r))
+				a.syncMenu(choice(iconWarning, "Check previous Push first", nil), cancelChoice(), a.verifyAction(p.snapshot, *r))
 			}, nil
 		}
 		e := p.prepare(ctx)
@@ -136,36 +136,20 @@ func (a *app) showPush(p pushReview) {
 	if len(p.outgoing) == 1 {
 		word = "commit"
 	}
-	label := fmt.Sprintf("Push %d %s to %s", len(p.outgoing), word, t.name())
+	send := a.refAction(s, iconArrowUp, "Push %s %s to %s", nil, plain(strconv.Itoa(len(p.outgoing))), plain(word), t.ref())
 	if p.delete {
-		label = "Delete " + t.name()
+		send = a.refAction(s, iconTrash, "Delete %s", nil, t.ref()).risky()
 	} else if p.force {
-		label = "Force Push with Lease · " + t.name()
+		send = a.refAction(s, iconUpload, "Force Push with Lease · %s", nil, t.ref()).risky()
 	} else if t.ID == "" {
-		label = "Publish " + s.Branch + " → " + t.name()
+		send = a.refAction(s, iconUpload, "Publish %s → %s", nil, s.current(), t.ref())
 	}
-	actions := []revisionAction{{"Cancel", nil}}
-	compare := revisionAction{"Compare tips · " + t.name() + " → " + s.Branch, func() {
+	label := send.label
+	compare := a.refAction(s, iconCompare, "Compare tips · %s → %s", func() {
 		a.syncHistory(s)
 		a.compareHistory(historyRange{base: historyTarget{id: t.ID, branch: t.name()}, target: historyTarget{id: s.Head, branch: s.Branch}, tips: true}, "")
-	}}
-	if !p.delete {
-		actions = append(actions, revisionAction{fmt.Sprintf("Changed files · %d", len(p.files.paths)), func() {
-			a.syncHistory(s)
-			a.replaceInspection("", 0, p.ref)
-		}})
-	} else if t.ID != "" {
-		actions = append(actions, compare)
-	}
-	for i, group := range [][]string{p.removed, p.outgoing} {
-		for _, line := range group {
-			id, msg, _ := strings.Cut(line, " ")
-			if len(id) < 7 {
-				continue
-			}
-			actions = append(actions, revisionAction{[]string{"Remote only · ", "Outgoing · "}[i] + id[:7] + " " + msg, func() { a.syncHistory(s); a.inspectCommit(id, 0, "", 0) }})
-		}
-	}
+	}, t.ref(), s.current())
+	fetch := choice(iconDownload, "Fetch "+t.Remote, func() { a.fetchSync(s, []string{t.Remote}, false, nil) })
 	run := func() {
 		prompts := make(chan authPrompt, 1)
 		a.syncUI.prompts = prompts
@@ -173,38 +157,57 @@ func (a *app) showPush(p pushReview) {
 		a.syncUI.progress = p.progress
 		a.syncChange(s, label, false, func(ctx context.Context) error { return p.send(ctx, prompts) }, func(err error) {
 			if err != nil {
-				items := []revisionAction{{"Close", nil}}
+				items := []menuAction{closeChoice()}
 				if r, e := readReceipt(s); e == nil && r != nil {
 					items = append(items, a.verifyAction(s, *r))
 				}
-				items = append(items, revisionAction{"Fetch " + t.Remote, func() { a.fetchSync(s, []string{t.Remote}, false, nil) }})
+				items = append(items, fetch)
 				if t.ID != "" {
 					items = append(items, compare)
 				}
-				a.syncMenu(t.name()+" · "+err.Error(), items...)
+				a.syncMenu(a.refAction(s, iconWarning, "%s · %s", nil, t.ref(), plain(err.Error())), items...)
 				return
 			}
 			a.notify(iconCheck, label+" complete")
 		})
 	}
+	// The commits can fill the window, so they follow what to do with them.
+	actions := []menuAction{cancelChoice()}
 	if len(p.removed) > 0 && !p.force && !p.delete {
-		actions = append(actions, revisionAction{"Remote has other commits · Fetch " + t.Remote, func() { a.fetchSync(s, []string{t.Remote}, false, nil) }})
+		actions = append(actions, fetch.noted("Remote has other commits"))
 	} else if p.delete || p.force {
-		actions = append(actions, revisionAction{label, func() { a.confirmName(label, t.Branch, run) }})
+		ask := send.more()
+		ask.run = func() { a.confirmName(send, t.Branch, run) }
+		actions = append(actions, ask)
 	} else if t.ID != s.Head {
-		actions = append(actions, revisionAction{label, func() { a.syncConfirm(label, run) }})
+		ask := send.more()
+		ask.run = func() { a.syncConfirm(send, run) }
+		actions = append(actions, ask)
 	}
-	a.syncMenu(s.Branch+" → "+t.name()+" · review", actions...)
+	if !p.delete {
+		actions = append(actions, choice(iconGitDiff, "Changed files", func() {
+			a.syncHistory(s)
+			a.replaceInspection("", 0, p.ref)
+		}).noted(strconv.Itoa(len(p.files.paths))))
+	} else if t.ID != "" {
+		actions = append(actions, compare)
+	}
+	actions = append(actions, a.commitMenu(s, "Only on the remote", p.removed)...)
+	actions = append(actions, a.commitMenu(s, "Outgoing", p.outgoing)...)
+	a.syncMenu(a.refAction(s, iconArrowUp, "%s → %s", nil, s.current(), t.ref()), actions...)
 }
 func (a *app) publishBranch(s syncSnapshot) {
-	a.chooseRemote(s, "Publish "+s.Branch, func(remote string) {
-		a.syncInput("Destination branch", s.Branch, func(branch string) {
+	title := a.refAction(s, iconUpload, "Publish %s", nil, s.current())
+	a.chooseRemote(s, title, func(remote string) {
+		a.syncInput(a.refAction(s, iconUpload, "Publish %s to %s", nil, s.current(), plain(remote)), "Destination branch", s.Branch, func(branch string) {
 			t := s.target(remote, branch)
 			if t.ID != "" {
 				a.message("Branch already exists · choose Set Push Destination")
 				return
 			}
-			a.syncMenu("Tracking", revisionAction{"Publish and set upstream", func() { a.reviewPush(pushReview{snapshot: s, target: t, track: true}) }}, revisionAction{"Publish and keep current upstream", func() { a.reviewPush(pushReview{snapshot: s, target: t}) }})
+			a.syncMenu(a.refAction(s, iconUpload, "Publish %s → %s", nil, s.current(), t.ref()),
+				choice(iconArrowDown, "Publish and set upstream", func() { a.reviewPush(pushReview{snapshot: s, target: t, track: true}) }).more(),
+				choice(iconUpload, "Publish and keep current upstream", func() { a.reviewPush(pushReview{snapshot: s, target: t}) }).more())
 		})
 	})
 }
@@ -215,29 +218,25 @@ func (a *app) pushCurrent(s syncSnapshot) {
 	}
 	a.reviewPush(pushReview{snapshot: s, target: s.Push})
 }
-func (a *app) verifyAction(s syncSnapshot, r pushReceipt) revisionAction {
-	return revisionAction{"Check Push to " + r.Remote + "/" + r.Branch, func() { a.checkPush(s, r) }}
+func (a *app) verifyAction(s syncSnapshot, r pushReceipt) menuAction {
+	return a.refAction(s, iconCheck, "Check Push to %s", func() { a.checkPush(s, r) }, "refs/remotes/"+r.Remote+"/"+r.Branch)
 }
-func (a *app) pushActions(s syncSnapshot) []revisionAction {
-	result := []revisionAction{{"Publish Branch", func() { a.publishBranch(s) }}}
+
+func (a *app) pushActions(s syncSnapshot) []menuAction {
+	list := []menuAction{choice(iconUpload, "Publish Branch", func() { a.publishBranch(s) }).more()}
 	if r, e := readReceipt(s); e == nil && r != nil {
-		result = append(result, a.verifyAction(s, *r))
+		list = append(list, a.verifyAction(s, *r))
 	}
 	if s.Push.ID != "" {
-		result = append(result, revisionAction{"Force Push with Lease", func() { a.reviewPush(pushReview{snapshot: s, target: s.Push, force: true}) }})
+		list = append(list, choice(iconUpload, "Force Push with Lease", func() { a.reviewPush(pushReview{snapshot: s, target: s.Push, force: true}) }).risky().more())
 	}
-	result = append(result, revisionAction{"Delete Remote Branch", func() {
-		a.chooseRemote(s, "Delete on remote", func(remote string) {
-			prefix := "refs/remotes/" + remote + "/"
-			var names []string
-			for k := range s.Refs {
-				if strings.HasPrefix(k, prefix) {
-					names = append(names, strings.TrimPrefix(k, prefix))
-				}
-			}
-			slices.Sort(names)
-			a.choices("Delete on "+remote, names, func(i int) { a.reviewPush(pushReview{snapshot: s, target: s.target(remote, names[i]), delete: true}) })
+	return append(list, choice(iconTrash, "Delete Remote Branch", func() {
+		title := choice(iconTrash, "Delete on remote", nil)
+		a.chooseRemote(s, title, func(remote string) {
+			refs := s.remoteBranches(remote)
+			a.syncMenu(title, a.refMenu(s, refs, nil, func(i int) {
+				a.reviewPush(pushReview{snapshot: s, target: s.target(remote, strings.TrimPrefix(refs[i], "refs/remotes/"+remote+"/")), delete: true})
+			})...)
 		})
-	}})
-	return result
+	}).risky().more())
 }

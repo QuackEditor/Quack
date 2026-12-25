@@ -94,10 +94,11 @@ func TestSyncRevertMerge(t *testing.T) {
 	run("merge", "-q", "--no-edit", "topic")
 	a.pickCommit(snapshotFor(t, a.root), "revert", git("rev-parse", "HEAD"))
 	waitSync(t, a)
-	if names := menuNames(a); len(names) != 2 || !strings.HasSuffix(names[0], "change local on main") {
+	names := menuNames(a)
+	if len(names) != 2 || !strings.HasSuffix(names[0], "change local on main · Parent 1") {
 		t.Fatal(names)
 	}
-	pickMenu(t, a, "Changes since parent 1")
+	pickMenu(t, a, names[0])
 	if files := strings.Fields(git("ls-files")); !slices.Equal(files, []string{"a", "local"}) {
 		t.Fatal(files, a.notice)
 	}

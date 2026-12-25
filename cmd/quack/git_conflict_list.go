@@ -338,7 +338,7 @@ func (a *app) endOperation(abort bool) {
 		return
 	}
 	if abort {
-		a.syncConfirm("Abort "+s.Operation+" and discard conflict resolutions", func() { a.finishIntegration(s, r, stepAbort) })
+		a.syncConfirm(abortChoice(s), func() { a.finishIntegration(s, r, stepAbort) })
 		return
 	}
 	if n := a.syncUI.conflicts.left(); n > 0 {

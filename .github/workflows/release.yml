@@ -91,14 +91,13 @@ jobs:
           pattern: package-*
           merge-multiple: true
           digest-mismatch: error
-      - name: Attach all eleven tested archives, the Linux packages and checksums to a draft
+      - name: Attach all twelve tested archives, the Linux packages and checksums to a draft
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           files=(
             quack-{darwin,windows}-{amd64,arm64}.zip
-            quack-{linux,netbsd,openbsd}-{amd64,arm64}.tar.gz
-            quack-freebsd-amd64.tar.gz
+            quack-{linux,freebsd,netbsd,openbsd}-{amd64,arm64}.tar.gz
             quack-linux-{amd64,arm64}.{deb,rpm}
           )
           sha256sum "${files[@]}" > SHA256SUMS

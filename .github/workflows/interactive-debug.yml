@@ -29,7 +29,7 @@ on:
         options: [Ubuntu, macOS, Windows, FreeBSD]
         required: true
       architecture:
-        description: CPU (FreeBSD uses x64)
+        description: CPU (FreeBSD ARM64 runs in BSD desktop tests)
         type: choice
         options: [x64, ARM64]
         required: true

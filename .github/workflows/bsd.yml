@@ -37,6 +37,9 @@ jobs:
       matrix:
         os: [netbsd, openbsd]
         arch: [x86_64, aarch64]
+        include:
+          - os: freebsd
+            arch: aarch64
     runs-on: ubuntu-26.04
     timeout-minutes: 90
     env:
@@ -57,6 +60,20 @@ jobs:
             [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ ]]
             echo "QUACK_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
           fi
+      - name: FreeBSD
+        if: matrix.os == 'freebsd'
+        uses: vmactions/freebsd-vm@ce0e1b31d546d0c27ad43c9ec18f10bca2487915 # v1.6.1
+        with:
+          release: '15.2'
+          arch: ${{ matrix.arch }}
+          # Cache installed packages without a checkout or runner temp files.
+          sync: 'no'
+          envs: 'QUACK_VERSION PACKAGE_SHA'
+          cache-after-prepare: true
+          prepare: |
+            set -ex
+            uname -a
+            pkg install -y go127 pkgconf sdl3 harfbuzz freetype2 mesa-libs mesa-dri libglvnd ripgrep dejavu fontconfig xorg-vfbserver xdotool xclip xdg-utils python3 graphics/py-pillow shared-mime-info desktop-file-utils
       - name: NetBSD
         if: matrix.os == 'netbsd'
         uses: vmactions/netbsd-vm@5957cf330aef2e6ddc63c604364c99ce2e02b91d # v1.5.3
@@ -106,7 +123,9 @@ jobs:
         id: sdk
         shell: bash
         run: |
-          sdk=$(ssh "${TARGET%-*}" 'uname -mrs && pkg_info' | sort | sha256sum)
+          list=pkg_info
+          if [[ "$TARGET" == freebsd-* ]]; then list='pkg info'; fi
+          sdk=$(ssh "${TARGET%-*}" "uname -mrs && $list" | sort | sha256sum)
           echo "id=${sdk%% *}" >> "$GITHUB_OUTPUT"
       - name: Restore NetBSD SDL3 with OpenGL support
         if: matrix.os == 'netbsd'

@@ -100,7 +100,7 @@ if system == "windows":
     env["GALLIUM_DRIVER"] = "llvmpipe"
 
 # QEMU's ARM guests also emulate the software GL driver and PNG/GIF encoding.
-timeout = 1200 if target in ("netbsd-arm64", "openbsd-arm64") else 220
+timeout = 1200 if target in ("freebsd-arm64", "netbsd-arm64", "openbsd-arm64") else 220
 native_suite = [sys.executable, HERE/"suite.py", exe, OUT/"native"]
 if target == "windows-arm64":
     code = windows_desktop(native_suite, env, timeout)

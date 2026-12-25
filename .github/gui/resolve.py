@@ -28,7 +28,7 @@ def validate(run, repo, target):
 
 def resolve(target, mode, run_id, timeout):
     if target not in RUNNERS:
-        raise ValueError("Unsupported target. FreeBSD uses an x64 virtual machine.")
+        raise ValueError("Unsupported target. FreeBSD ARM64 runs in the BSD desktop tests.")
     if not timeout.isdecimal() or not 1 <= int(timeout) <= 360:
         raise ValueError("Timeout must be a whole number between 1 and 360 minutes")
     selection = dict(target=target, runner=RUNNERS[target], sha=os.environ["GITHUB_SHA"],

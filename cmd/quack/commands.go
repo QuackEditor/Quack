@@ -130,6 +130,8 @@ const (
 	rebaseEdit
 	amendCommit
 	undoLastCommit
+	stashWork
+	listStashes
 	newTab
 	toggleProblems
 	resolveConflicts
@@ -288,7 +290,7 @@ func (c command) event() event {
 }
 
 func (c command) available(d *document) bool {
-	if c.id == newTab || c.id == switchProject || c.id == openNewWindow || c.id == checkoutBranch || c.id == toggleGraph || c.id == searchCommits || c.id == mergeOther || c.id == rebaseOnto || c.id == rebaseEdit || c.id == amendCommit || c.id == undoLastCommit {
+	if c.id == newTab || c.id == switchProject || c.id == openNewWindow || c.id == checkoutBranch || c.id == toggleGraph || c.id == searchCommits || c.id == mergeOther || c.id == rebaseOnto || c.id == rebaseEdit || c.id == amendCommit || c.id == undoLastCommit || c.id == stashWork || c.id == listStashes {
 		return true
 	}
 	if c.id == toggleWordWrap || c.id == defaultWordWrap {
@@ -432,6 +434,10 @@ func (a *app) runCommand(c command) {
 		a.startAmend()
 	case undoLastCommit:
 		a.withSnapshot(a.undoCommit)
+	case stashWork:
+		a.withSnapshot(a.stashChanges)
+	case listStashes:
+		a.withSnapshot(a.pickStash)
 	case searchCommits:
 		a.openHistorySearch()
 	case toggleProblems:

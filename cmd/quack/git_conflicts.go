@@ -347,6 +347,12 @@ func (a *app) resolveFile(s syncSnapshot, r *syncRecord, stage bool) {
 		}
 		if stage {
 			r.Conflict = nil
+			// Without an operation to continue, the last file ends it.
+			if s.Operation == "" && len(r.Items)+len(r.Unfinished)+len(r.Replaced) == 0 {
+				if m, err := indexEntries(ctx, s.Root, true); err == nil && len(m) == 0 {
+					return r.clear()
+				}
+			}
 		}
 		return r.save()
 	}, func(err error) {

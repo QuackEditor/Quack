@@ -696,6 +696,8 @@ func (c *mergeEditor) sideNames() (names [2]string, uses [2]string) {
 		names[1], uses[1] = "Picked commit", "Use commit"
 	case "Revert":
 		names[1], uses[1] = "Without commit", "Use reverted"
+	case "":
+		names[1], uses[1] = "Stashed", "Use stashed"
 	}
 	if i := d.gone(); i >= 0 {
 		names[i], names[1-i] = "Deleted", "Changed"

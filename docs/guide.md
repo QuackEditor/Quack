@@ -668,6 +668,19 @@ To go back further, right-click a commit and choose **Reset … to Here**:
 
 The notice shows the ID your branch had before. To go back, run `git reset` with that ID in a terminal. Quack warns you when a commit is already pushed. **More** and the command palette also have **Amend Last Commit** and **Undo Last Commit**.
 
+### Stash changes
+
+Choose **More → Stash Changes** or run **Git: Stash Changes** to set all your local changes aside. You can include untracked files and add a message. Files with unsaved edits are saved first, and the menu says how many.
+
+**Stashes** in the same places lists what you put aside, including the stashes that Quack or a terminal made. Pick one to:
+
+- **Apply** it and keep the stash, or **Pop** it to drop the stash as well. What was staged is staged again when possible.
+- **Inspect** its changes in the editor. **Inspect Untracked Files** shows the new files in it.
+- **Create Branch** from the commit you made the stash on. The changes go there and the stash is dropped.
+- **Drop** it. The notice has its ID, in case you need it back.
+
+If a stash conflicts with your files, it stays in the list and the conflicts appear [in the sidebar](#resolve-and-resume). Drop it once you have resolved them.
+
 ### Configure remotes and publish
 
 Use **More → Manage Remotes** to add, edit, rename or remove a remote. Removing a remote disconnects this repository from it. The server repository remains intact. Keep tokens and passwords out of URLs.

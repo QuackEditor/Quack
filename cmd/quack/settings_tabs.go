@@ -37,8 +37,9 @@ func (a *app) showSettings(group settingsGroup) {
 	a.paint = true
 }
 
-// Fit the tabs between Back and the window buttons. When they don't fit, keep
-// the open group centered so that its neighbors stay within reach.
+// Center the tabs in the window, like the page below, or as close as Back and
+// the window buttons allow. When they don't fit, center the open group instead
+// so that its neighbors stay within reach.
 func (a *app) layoutSettingsTabs() {
 	t := &a.settings.tabs
 	end := a.strip.drag.x
@@ -55,7 +56,9 @@ func (a *app) layoutSettingsTabs() {
 		back = a.backBox()
 	}
 	left := back.x + back.w
-	t.view = box{left, 0, max(0, min(extent, end-left)), a.barHeight()}
+	width := max(0, min(extent, end-left))
+	left = max(left, min((a.w-width)/2, end-width))
+	t.view = box{left, 0, width, a.barHeight()}
 	open := t.boxes[a.settings.group]
 	limit := extent - t.view.w
 	offset := clamp(open.x+(open.w-t.view.w)/2, 0, limit)

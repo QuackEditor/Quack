@@ -78,6 +78,13 @@ func TestSettingsTabs(t *testing.T) {
 	if s.tabs.narrow || s.tabs.hidden != [2]int{} || a.strip.drag.x < s.tabs.view.x+s.tabs.view.w {
 		t.Fatal("tabs should fit beside the drag area", s.tabs, a.strip.drag)
 	}
+	view, back := s.tabs.view, a.backBox()
+	if abs(2*view.x+view.w-a.w) > 1 {
+		t.Fatal("tabs are not centered", view)
+	}
+	if side := a.win.dragAreas[1]; side.x != back.x+back.w || side.x+side.w != view.x {
+		t.Fatal("cannot drag the window beside Back", side)
+	}
 	middle := func(g settingsGroup) (int, int) {
 		b := s.tabs.boxes[g]
 		return b.x + b.w/2, b.y + b.h/2
@@ -120,6 +127,17 @@ func TestSettingsTabs(t *testing.T) {
 	a.clickAt(x, y)
 	if s.open || s.group != appearanceSettings {
 		t.Fatal("click outside the menu also switched groups")
+	}
+}
+
+// Between the two layouts, the tabs fit but have no room to be centered.
+func TestSettingsTabsBesideButtons(t *testing.T) {
+	for w := 540; w <= 1100; w += 10 {
+		a := settingsApp(w)
+		view, back := a.settings.tabs.view, a.backBox()
+		if view.x < back.x+back.w || view.x+view.w > a.strip.drag.x || a.strip.drag.w < 24 {
+			t.Fatal("tabs overlap the title bar", w, view, back, a.strip.drag)
+		}
 	}
 }
 

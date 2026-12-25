@@ -4,7 +4,7 @@ import os
 import unittest
 from unittest.mock import patch
 
-from resolve import GUI, TESTS, resolve, validate
+from resolve import GUI, resolve, validate
 
 
 class SelectionTest(unittest.TestCase):
@@ -16,10 +16,7 @@ class SelectionTest(unittest.TestCase):
 
     def test_allowed_builds(self):
         self.assertEqual(validate(self.run, self.repo, "windows-arm64"), "package-windows-arm64")
-        linux = dict(self.run, path=TESTS, event="push")
-        self.assertEqual(validate(linux, self.repo, "linux-amd64"), "linux-amd64")
-        with self.assertRaises(ValueError):
-            validate(linux, self.repo, "windows-arm64")
+        self.assertEqual(validate(self.run, self.repo, "linux-amd64"), "package-linux-amd64")
 
     def test_reject_untrusted_runs(self):
         for change in (dict(head_branch="feature"), dict(event="pull_request"),

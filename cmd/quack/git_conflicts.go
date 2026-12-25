@@ -332,6 +332,15 @@ func (a *app) resolveFile(s syncSnapshot, r *syncRecord, stage bool) {
 		}
 		if stage {
 			a.notify(iconCheck, "Resolved "+d.Name)
+			name := d.Name
+			if d.Rename != nil {
+				name = d.Rename.Left // stands for all its paths in the list
+			}
+			// Leave the editor alone if something else was opened meanwhile.
+			next := a.syncUI.conflicts.resolve(name)
+			if next != "" && a.syncUI.editor == nil && a.picker == nil && a.dialog == "" {
+				a.openConflictFile(next)
+			}
 		} else {
 			a.notify(iconCheck, "Saved "+d.Name+" · not marked resolved yet")
 		}

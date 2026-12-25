@@ -313,6 +313,18 @@ func TestMergeButtonsFit(t *testing.T) {
 	}
 }
 
+func TestNextConflictFile(t *testing.T) {
+	l := conflictSection{files: []conflictFile{{name: "a", blocks: 1}, {name: "b", resolved: true}, {name: "c", blocks: 2}, {name: "d", note: "deleted"}}}
+	for _, step := range [][2]string{{"c", "d"}, {"d", "a"}, {"a", ""}, {"missing", ""}} {
+		if next := l.resolve(step[0]); next != step[1] {
+			t.Fatalf("%q after %q, want %q", next, step[0], step[1])
+		}
+	}
+	if l.left() != 0 {
+		t.Fatal(l.files)
+	}
+}
+
 func TestConflictSection(t *testing.T) {
 	ctx := context.Background()
 	root, run := syncFixture(t)
@@ -381,6 +393,12 @@ func TestConflictSection(t *testing.T) {
 	a.mouse(row(0))
 	u.wait()
 	u.edit("done\n", 5)
+	// The next file opens by itself.
+	u.wait()
+	if a.picker == nil {
+		t.Fatal("no choice for the deleted file")
+	}
+	press(a, "Escape", 0)
 	refresh()
 	if files = a.syncUI.conflicts.files; len(files) != 2 || !files[0].resolved || files[1].resolved || a.syncUI.conflicts.left() != 1 {
 		t.Fatalf("%+v", files)

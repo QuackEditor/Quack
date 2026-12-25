@@ -648,7 +648,7 @@ Click a file to open it in the editor. The current and incoming versions appear 
 | Save without resolving | **Save** | Ctrl+S |
 | Save and stage | **Mark resolved** | Ctrl+Enter |
 
-The buttons above apply to the conflict at the cursor. Each conflict in the result also has its own **Current**, **Incoming** and **Both**. You can edit the result like any other text.
+After **Mark resolved**, the next file with conflicts opens. The buttons above apply to the conflict at the cursor. Each conflict in the result also has its own **Current**, **Incoming** and **Both**. You can edit the result like any other text.
 
 - Closing the tab, pressing **Escape** or opening another file keeps unfinished work. If the file has changed on disk since then, the editor opens the current file. Your earlier result stays in the menu at the top right of the conflict list as **Save a copy** until the merge or rebase ends.
 - Choose a whole version for a binary file, accept a deletion or keep the edited file. When restoring an unsaved draft, Quack saves the kept version to disk if the incoming file was deleted or a binary file changed length. For a conflicting rename, choose the destination or keep both paths. Resolve submodule revisions externally and refresh.

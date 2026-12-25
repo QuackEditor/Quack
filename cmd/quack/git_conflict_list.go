@@ -123,6 +123,22 @@ func (l *conflictSection) update(s syncSnapshot, files []conflictFile) bool {
 	return true
 }
 
+// Check off a file without waiting for Git, and find the next one to resolve.
+// After the last one, start over.
+func (l *conflictSection) resolve(name string) (next string) {
+	at := slices.IndexFunc(l.files, func(f conflictFile) bool { return f.name == name })
+	if at < 0 {
+		return ""
+	}
+	l.files[at].resolved, l.files[at].blocks = true, 0
+	for i := 1; i < len(l.files); i++ {
+		if f := l.files[(at+i)%len(l.files)]; !f.resolved {
+			return f.name
+		}
+	}
+	return ""
+}
+
 func (l *conflictSection) left() int {
 	n := 0
 	for _, f := range l.files {

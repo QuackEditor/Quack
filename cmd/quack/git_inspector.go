@@ -700,7 +700,7 @@ func (a *app) drawInspector(v *commitInspector, s scrollList) {
 	}
 	a.clip = box{0, s.top(), a.Width - 1, s.height}
 	track := a.sidebarTrack(s)
-	hover := a.rowHover()
+	hover := a.rowHover() && a.my >= s.top() && a.my < s.top()+s.height
 	onTrack := hover && track.has(a.mx, a.my)
 	if track.w > 0 {
 		a.clip.w = track.x
@@ -732,14 +732,14 @@ func (a *app) drawInspector(v *commitInspector, s scrollList) {
 		case i == v.messageRows+1:
 			a.fill(12, y, a.Width-24, 1, a.border)
 			color := a.dim
-			if v.selected < 0 || hover && !onTrack && a.my >= s.top() && a.overFilesLabel(a.mx, a.my) {
+			if v.selected < 0 || hover && !onTrack && a.overFilesLabel(a.mx, a.my) {
 				color = a.fg
 			}
 			a.label(&a.caption, 12, mid+5, v.filesLabel(), color)
 			if steps := a.fileSteps(v, s); steps.w > 0 {
 				for i, symbol := range []symbol{iconUp, iconDown} {
 					b := box{steps.x + i*steps.w/2, steps.y, steps.w / 2, steps.h}
-					a.toolIcon(b, symbol, hover && a.my >= s.top() && b.has(a.mx, a.my), false)
+					a.toolIcon(b, symbol, hover && b.has(a.mx, a.my), false)
 				}
 			}
 		default:

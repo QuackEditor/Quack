@@ -275,6 +275,12 @@ func (a *app) closeMerge() {
 	if t := a.current(); t.merges() {
 		t.diff.asked = false
 	}
+	if c := a.syncUI.editor; c.tabbed() {
+		if a.syncUI.fields == nil {
+			a.syncUI.fields = make(map[string]input)
+		}
+		a.syncUI.fields[c.record.Conflict.Name] = c.field
+	}
 	a.syncUI.editor = nil
 	a.syncUI.next = time.Time{}
 	a.bindEditor()

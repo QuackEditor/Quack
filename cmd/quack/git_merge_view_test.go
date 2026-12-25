@@ -370,7 +370,8 @@ func TestMergeUndoMovesNothing(t *testing.T) {
 	}
 }
 
-func TestMergeTabs(t *testing.T) {
+// A merge with conflicts in a, b and c.
+func mergeTabs(t *testing.T) (u conflictUI, run func(...string), settle func()) {
 	ctx := context.Background()
 	root, run := syncFixture(t)
 	names := []string{"a", "b", "c"}
@@ -390,11 +391,11 @@ func TestMergeTabs(t *testing.T) {
 	if _, e := gitRun(ctx, root, "", "merge", "topic"); e == nil {
 		t.Fatal("no conflict")
 	}
-	u := conflictUI{t, historyApp(t, root)}
+	u = conflictUI{t, historyApp(t, root)}
 	a := u.a
 	a.h, a.focused = 700, true
 	a.git.gitStatus = readGitStatus(ctx, root, gitStatus{})
-	settle := func() {
+	settle = func() {
 		t.Helper()
 		for i := 0; i < 3; i++ {
 			a.pollSync(time.Now())
@@ -404,23 +405,35 @@ func TestMergeTabs(t *testing.T) {
 		}
 	}
 	settle()
-	tabs := func(want ...string) {
-		t.Helper()
-		var got []string
-		for _, t := range a.Tabs {
-			name := t.title()
-			if t.merges() {
-				name += "!"
-			}
-			if !t.Preview {
-				name += "+"
-			}
-			got = append(got, name)
+	return u, run, settle
+}
+
+func (u conflictUI) tabs(want ...string) {
+	u.Helper()
+	var got []string
+	for _, t := range u.a.Tabs {
+		name := t.title()
+		if t.merges() {
+			name += "!"
 		}
-		if !slices.Equal(got, want) {
-			t.Fatalf("%q, want %q", got, want)
+		if !t.Preview {
+			name += "+"
 		}
+		got = append(got, name)
 	}
+	if !slices.Equal(got, want) {
+		u.Fatalf("%q, want %q", got, want)
+	}
+}
+
+func (u conflictUI) click(i, clicks int) {
+	s := u.a.conflictPane().scrollList
+	u.a.mouse(event{kind: evDown, button: 1, clicks: clicks, x: 60, y: s.origin() + i*s.stride + 4})
+}
+
+func TestMergeTabs(t *testing.T) {
+	u, run, settle := mergeTabs(t)
+	a, tabs, click := u.a, u.tabs, u.click
 	shown := func(name string) {
 		t.Helper()
 		c := a.syncUI.editor
@@ -431,10 +444,6 @@ func TestMergeTabs(t *testing.T) {
 		} else if c == nil || c.record.Conflict.Name != name || !a.mergeTabOpen() || a.current().diff.path != name {
 			t.Fatal("not showing", name, a.notice)
 		}
-	}
-	click := func(i, clicks int) {
-		s := a.conflictPane().scrollList
-		a.mouse(event{kind: evDown, button: 1, clicks: clicks, x: 60, y: s.origin() + i*s.stride + 4})
 	}
 	click(0, 1)
 	settle()
@@ -491,6 +500,90 @@ func TestMergeTabs(t *testing.T) {
 	a.syncUI.next = time.Time{}
 	settle()
 	tabs("plain.txt")
+}
+
+func TestMergeUndoAfterSwitch(t *testing.T) {
+	u, _, settle := mergeTabs(t)
+	a := u.a
+	u.click(0, 1)
+	settle()
+	before := a.syncUI.editor.field.text
+	a.runMergeAction(a.syncUI.editor, useCurrent, 0)
+	a.openMode("plain.txt", true)
+	settle()
+	a.switchTab(0)
+	settle()
+	if got := a.syncUI.editor.field.text; got != "ours\n" {
+		t.Fatalf("%q", got)
+	}
+	a.runMergeAction(a.syncUI.editor, undoMerge, 0)
+	if got := a.syncUI.editor.field.text; got != before {
+		t.Fatalf("%q, want %q", got, before)
+	}
+}
+
+// The menu of the conflict list works beside an open conflict.
+func TestMergeAbortFromMenu(t *testing.T) {
+	u, _, settle := mergeTabs(t)
+	a := u.a
+	u.click(0, 1)
+	settle()
+	u.menu("Abort Merge", "Abort")
+	settle()
+	if a.syncUI.editor != nil {
+		t.Fatal("still open")
+	}
+	a.openMode("plain.txt", true)
+	settle()
+	if r, err := loadSyncRecord(a.root); r != nil || err != nil {
+		t.Fatal("the record came back", r, err)
+	}
+	u.tabs("plain.txt")
+}
+
+func TestMergeResolvedOutside(t *testing.T) {
+	for _, active := range []bool{false, true} {
+		u, run, settle := mergeTabs(t)
+		a := u.a
+		a.openMode("plain.txt", false)
+		u.click(0, 1)
+		settle()
+		if !active {
+			a.switchTab(0)
+		}
+		a.leaveMerge()
+		a.review = &gitReview{cancel: func() {}}
+		a.focus = "commit"
+		run("add", "a")
+		a.syncUI.next = time.Time{}
+		a.pollSync(time.Now())
+		u.wait()
+		u.tabs("plain.txt+")
+		if a.review == nil || a.focus != "commit" {
+			t.Fatal("left the comparison", active, a.focus)
+		}
+		a.review = nil
+		if a.doc() == nil {
+			t.Fatal("no file behind the comparison")
+		}
+	}
+}
+
+// The next conflict has a tab already, left of the last one.
+func TestMergeNextKeptTab(t *testing.T) {
+	u, _, settle := mergeTabs(t)
+	u.click(1, 1)
+	u.click(1, 2)
+	settle()
+	u.click(0, 1)
+	settle()
+	u.tabs("b!+", "a!")
+	u.edit("a\n", 5)
+	settle()
+	u.tabs("b!+")
+	if c := u.a.syncUI.editor; c == nil || c.record.Conflict.Name != "b" {
+		t.Fatal("not showing b", u.a.notice)
+	}
 }
 
 func TestMergeButtonsFit(t *testing.T) {

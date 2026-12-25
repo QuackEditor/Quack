@@ -288,6 +288,9 @@ func (a *app) resumeConflict(s syncSnapshot, r *syncRecord) {
 		c := &mergeEditor{snap: s, record: r, incoming: incomingName(s)}
 		c.field.set(string(d.Result.Data))
 		c.field.multiline = true
+		if f, ok := a.syncUI.fields[d.Name]; ok && f.text == c.field.text {
+			c.field.undo, c.field.redo = f.undo, f.redo
+		}
 		c.field.at = clamp(d.Cursor, 0, len(c.field.text))
 		c.field.anchor = clamp(d.Anchor, 0, len(c.field.text))
 		if blocks := mergeBlocks(c.field.text); len(blocks) > 0 && d.Cursor == 0 && d.Anchor == 0 && d.Scroll == 0 {
@@ -420,6 +423,7 @@ func (a *app) recoverMenu(s syncSnapshot) {
 		}
 	}
 	discard := func() {
+		a.closeMerge()
 		if err := r.clear(); err != nil {
 			a.message(err.Error())
 			return

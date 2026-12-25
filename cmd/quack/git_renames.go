@@ -74,30 +74,42 @@ func (g *renameConflict) draft(ctx context.Context, s syncSnapshot, path string,
 	if g.Versions[g.Original].Mode != "" {
 		return nil, errors.New("Original path is occupied · review it separately")
 	}
-	left, e := files[g.Left][2].read(ctx, s.Root)
-	if e != nil {
-		return nil, e
-	}
-	right, e := files[g.Right][3].read(ctx, s.Root)
-	if e != nil {
-		return nil, e
-	}
-	if !g.Versions[g.Left].same(left) || !g.Versions[g.Right].same(right) {
-		return nil, errors.New("Renamed file changed · review it separately")
+	for name, staged := range map[string]gitVersion{g.Left: files[g.Left][2], g.Right: files[g.Right][3]} {
+		v, e := staged.read(ctx, s.Root)
+		if e == nil && !g.Versions[name].same(v) {
+			// A merge does not rewrite a file whose content it keeps, so the
+			// file can have the line endings of either form.
+			v, e = v.checkedOut(ctx, s.Root, name)
+		}
+		if e != nil {
+			return nil, e
+		}
+		if !g.Versions[name].same(v) {
+			return nil, errors.New("Renamed file changed · review it separately")
+		}
 	}
 	other := "MERGE_HEAD"
 	if s.Operation == "Rebase" {
 		other = "REBASE_HEAD"
 	}
-	left, e = treeVersion(ctx, s.Root, s.Head, g.Left)
+	left, e := treeVersion(ctx, s.Root, s.Head, g.Left)
+	if e == nil {
+		left, e = left.checkedOut(ctx, s.Root, g.Left)
+	}
 	if e != nil {
 		return nil, e
 	}
-	right, e = treeVersion(ctx, s.Root, other, g.Right)
+	right, e := treeVersion(ctx, s.Root, other, g.Right)
+	if e == nil {
+		right, e = right.checkedOut(ctx, s.Root, g.Right)
+	}
 	if e != nil {
 		return nil, e
 	}
 	base, e := files[g.Original][1].read(ctx, s.Root)
+	if e == nil {
+		base, e = base.checkedOut(ctx, s.Root, g.Original)
+	}
 	if e != nil {
 		return nil, e
 	}

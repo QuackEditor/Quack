@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -95,7 +96,18 @@ func (r *syncRecord) restoreLayer(ctx context.Context, item *restoreItem, resolu
 	case 1:
 		layer = "saved"
 		before, err = diskVersion(r.Root, name)
-		base, left, right = item.Index, item.Staged, item.Disk
+		right = item.Disk
+		if err == nil {
+			base, err = item.Index.checkedOut(ctx, r.Root, name)
+		}
+		if err == nil {
+			left, err = item.Staged.checkedOut(ctx, r.Root, name)
+		}
+		if err == nil && bytes.Equal(item.Disk.Data, item.Index.Data) {
+			// The file has no edit of its own, but may lack the line endings of
+			// a checkout. Do not take that for a change of every line.
+			right.Data = base.Data
+		}
 		if item.Untracked {
 			left = before
 			layer = "untracked"
@@ -137,12 +149,15 @@ func (r *syncRecord) restoreLayer(ctx context.Context, item *restoreItem, resolu
 			// Advancing the index does not touch the working file. Detect any
 			// intervening save before materializing the staged version there.
 			incoming, e := treeVersion(ctx, r.Root, r.Updated, name)
+			if e == nil {
+				incoming, e = incoming.checkedOut(ctx, r.Root, name)
+			}
 			if e != nil {
 				return e
 			}
 			if !before.same(incoming) && !before.same(value) {
 				if item.Index.same(item.Base) {
-					value, conflict, err = mergedVersion(ctx, r.Root, item.Index, before, item.Disk)
+					value, conflict, err = mergedVersion(ctx, r.Root, base, before, right)
 					if err != nil {
 						return err
 					}

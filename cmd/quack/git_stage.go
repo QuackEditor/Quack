@@ -212,12 +212,33 @@ func gitRun(ctx context.Context, root, stdin string, args ...string) (string, er
 	return strings.TrimSpace(string(out)), nil
 }
 
+// Return the ID git add would give the working file. Automatic conversion
+// keeps CRLF if the index already has it, but hash-object ignores the index.
+// Diff takes it into account, and prints no ID if the content is unchanged.
+func cleanID(ctx context.Context, root, name, index, text string) (string, error) {
+	name = filepath.ToSlash(name)
+	if strings.Trim(index, "0") == "" {
+		return gitRun(ctx, root, text, "hash-object", "--path="+name, "--stdin")
+	}
+	out, err := gitRun(ctx, root, "", "--literal-pathspecs", "diff", "--full-index", "--no-ext-diff", "--no-textconv", "--no-color", "--unified=0", "--", name)
+	if err != nil {
+		return "", err
+	}
+	header, _, _ := strings.Cut(out, "\n@@")
+	_, ids, _ := strings.Cut(header, "\nindex ")
+	_, after, _ := strings.Cut(ids, "..")
+	if f := strings.Fields(after); len(f) > 0 {
+		return f[0], nil
+	}
+	return index, nil
+}
+
 // Work in the same representation as Git's index. Validate CRLF conversion
 // with Git itself. A custom filter that rewrites arbitrary lines cannot be
 // mapped safely back to an editor selection.
-func cleanLines(ctx context.Context, root, name string, b []byte) ([]string, error) {
+func cleanLines(ctx context.Context, root, name, index string, b []byte) ([]string, error) {
 	text := string(b)
-	oid, err := gitRun(ctx, root, text, "hash-object", "--path="+filepath.ToSlash(name), "--stdin")
+	oid, err := cleanID(ctx, root, name, index, text)
 	if err != nil {
 		return nil, err
 	}
@@ -258,7 +279,7 @@ func (r stageRequest) workDelta(ctx context.Context, root string) (gitDelta, str
 		if err != nil {
 			return d, "", err
 		}
-		d.after, err = cleanLines(ctx, root, name, b)
+		d.after, err = cleanLines(ctx, root, name, m.index, b)
 		if err != nil {
 			return d, "", err
 		}

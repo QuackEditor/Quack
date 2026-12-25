@@ -104,6 +104,103 @@ func TestSyncRestoreThreeVersions(t *testing.T) {
 		})
 	}
 }
+func TestSyncRestoreLineEndings(t *testing.T) {
+	const base = "1\n2\n3\n4\n5\n6\n7\n8\n9\n"
+	edit := func(text string, pairs ...string) string { return strings.NewReplacer(pairs...).Replace(text) }
+	crlf := func(text string) string { return strings.ReplaceAll(text, "\n", "\r\n") }
+	for _, tc := range []struct {
+		name, config, attributes string
+		staged, local, want      string
+		conflict                 string
+		lf                       bool   // the file has LF where a checkout writes CRLF
+		draft                    string // without one, an LF file gets a new mode
+	}{
+		{"autocrlf", "true", "", base, edit(base, "1", "mine"), edit(base, "1", "mine", "9", "server"), "", false, ""},
+		{"eol", "false", "a text eol=crlf\n", base, edit(base, "1", "mine"), edit(base, "1", "mine", "9", "server"), "", false, ""},
+		{"staged", "true", "", edit(base, "5", "staged"), edit(base, "1", "mine", "5", "staged"), edit(base, "1", "mine", "5", "staged", "9", "server"), "", false, ""},
+		{"conflict", "true", "", base, edit(base, "1", "mine", "9", "local"), edit(base, "1", "mine", "9", "local"), "saved", false, ""},
+		{"LF mode", "true", "", base, base, edit(base, "9", "server"), "", true, ""},
+		{"LF staged", "true", "", edit(base, "5", "staged"), edit(base, "5", "staged"), edit(base, "5", "staged", "9", "server"), "", true, ""},
+		{"LF draft", "true", "", base, base, edit(base, "9", "server"), "draft", true, edit(base, "1", "mine")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			root, run := syncFixture(t)
+			path := filepath.Join(root, "a")
+			put := func(text string) { must(t, os.WriteFile(path, []byte(crlf(text)), 0644)) }
+			run("config", "core.autocrlf", tc.config)
+			if tc.attributes != "" {
+				must(t, os.WriteFile(filepath.Join(root, ".gitattributes"), []byte(tc.attributes), 0644))
+			}
+			put(base)
+			run("add", ".")
+			run("commit", "-qm", "base")
+			s := snapshotFor(t, root)
+			run("switch", "-c", "incoming")
+			put(edit(base, "9", "server"))
+			run("commit", "-qam", "remote")
+			run("update-ref", s.Pull.ref(), "HEAD")
+			run("switch", s.Branch)
+			if tc.staged != base {
+				put(tc.staged)
+				run("add", "a")
+			}
+			put(tc.local)
+			mode := "100644"
+			if tc.lf {
+				must(t, os.WriteFile(path, []byte(tc.local), 0644))
+				run("add", "a")
+				if tc.draft == "" {
+					must(t, os.Chmod(path, 0755))
+					mode = "100755"
+				}
+			}
+			s = snapshotFor(t, root)
+			p, e := planPull(ctx, s, nil)
+			must(t, e)
+			r := &syncRecord{Root: root, Project: root, Branch: s.Branch, Head: s.Head, Target: s.Pull.ID, Strategy: "ff", Selected: p.selected}
+			if tc.draft != "" {
+				r.Items = []restoreItem{{Path: "a", HasDraft: true, Disk: syncFile{Data: []byte(tc.local)}, Draft: syncFile{Data: []byte(tc.draft)}}}
+			}
+			must(t, stashBeforePull(ctx, s, r, p))
+			must(t, integrate(ctx, s, r))
+			r, e = loadSyncRecord(root)
+			must(t, e)
+			must(t, r.restoreFiles(ctx, false))
+			if d := r.Conflict; (d != nil) != (tc.conflict != "") || d != nil && d.Stage != tc.conflict {
+				t.Fatalf("conflict %+v", d)
+			} else if d != nil {
+				// Only the line both sides changed is left to resolve.
+				if got := string(d.Result.Data); d.Stage == "saved" && !strings.HasPrefix(got, crlf(edit(base[:16], "1", "mine"))+"<<<<<<<") {
+					t.Fatalf("draft %q", got)
+				}
+				d.Result = d.Right
+				must(t, r.restoreFiles(ctx, true))
+			}
+			if item := r.nextItem(); (item != nil) != (tc.draft != "") || item != nil && (item.Step != 3 || string(item.NewDraft.Data) != tc.draft) {
+				t.Fatalf("not restored %+v", item)
+			}
+			got, e := diskVersion(root, "a")
+			must(t, e)
+			if string(got.Data) != crlf(tc.want) || got.Mode != mode {
+				t.Fatalf("got %s %q, want %s %q", got.Mode, got.Data, mode, crlf(tc.want))
+			}
+			gitText(t, root, ":a", edit(tc.staged, "9", "server"))
+		})
+	}
+}
+
+func TestCheckedOutFilterError(t *testing.T) {
+	root, run := syncFixture(t)
+	run("config", "filter.broken.smudge", "false")
+	run("config", "filter.broken.required", "true")
+	must(t, os.WriteFile(filepath.Join(root, ".gitattributes"), []byte("a filter=broken\n"), 0644))
+	_, e := syncFile{"100644", []byte("base\n")}.checkedOut(context.Background(), root, "a")
+	if e == nil || !strings.Contains(e.Error(), "smudge filter broken failed") {
+		t.Fatal(e)
+	}
+}
+
 func TestSyncResumeWrite(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	root, run := syncFixture(t)

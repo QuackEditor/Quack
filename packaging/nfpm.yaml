@@ -8,7 +8,7 @@ section: editors
 priority: optional
 maintainer: stagas <stagas@users.noreply.github.com>
 description: A tiny, lightning-fast code editor
-homepage: https://github.com/QuackEditor/Quack
+homepage: https://quackeditor.com/
 license: MIT
 
 # Keep the bundled SDL3 private. Quack finds it and quack-lsp beside itself.

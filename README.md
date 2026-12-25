@@ -1,10 +1,10 @@
 <p align="center">
-  <a href="https://quackeditor.github.io/Quack/"><img src="assets/icons/quack/in-app/wordmark.svg" width="296" alt="Quack"></a><br>
+  <a href="https://quackeditor.com/"><img src="assets/icons/quack/in-app/wordmark.svg" width="296" alt="Quack"></a><br>
   <strong>A tiny, lightning-fast code editor.</strong><br>
   Free and open source for Linux, macOS, Windows and BSD.<br>
   ⚡ <a name="install-with-orz"></a><code>orz install quack</code>&ensp;or&ensp;
   <a name="install-with-mise"></a><code>mise use -g github:QuackEditor/Quack</code> (<a href="docs/install.md#mise-on-bsd">mise on BSD</a>)<br>
-  <a href="https://quackeditor.github.io/Quack/">Website</a>&nbsp;·&nbsp;<a href="#downloads">Downloads</a>&nbsp;·&nbsp;<a href="docs/guide.md#editing">Guide</a>
+  <a href="https://quackeditor.com/">Website</a>&nbsp;·&nbsp;<a href="#downloads">Downloads</a>&nbsp;·&nbsp;<a href="docs/guide.md#editing">Guide</a>
 </p>
 
 https://github.com/user-attachments/assets/598b0748-849c-42f3-90b4-2097f669cb30

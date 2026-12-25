@@ -1,7 +1,7 @@
 {
     "version": "0.18.0",
     "description": "A tiny, lightning-fast code editor",
-    "homepage": "https://github.com/QuackEditor/Quack",
+    "homepage": "https://quackeditor.com/",
     "license": "MIT",
     "suggest": {
         "Git": "git"
@@ -24,7 +24,9 @@
             "Quack"
         ]
     ],
-    "checkver": "github",
+    "checkver": {
+        "github": "https://github.com/QuackEditor/Quack"
+    },
     "autoupdate": {
         "architecture": {
             "64bit": {

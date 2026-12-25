@@ -265,6 +265,9 @@ func TestCancelSync(t *testing.T) {
 			if now := snapshotFor(t, root); now.Head != s.Head || now.Refs["refs/heads/new"] != "" {
 				t.Error("cancelled operation moved a branch", now.Refs)
 			}
+			if r, err := loadSyncRecord(root); err != nil || r != nil {
+				t.Error("cancelled pull blocks the next one", err)
+			}
 		})
 	}
 }

@@ -122,3 +122,119 @@ func TestSyncRebaseStops(t *testing.T) {
 		})
 	}
 }
+
+func TestSyncMergeMessage(t *testing.T) {
+	const typed = "Join both sides\n\n# 1 stays"
+	for _, c := range []struct{ name, typed, want, left string }{
+		{"pull", typed, typed, ""},
+		{"terminal", typed, typed, ""},
+		{"empty field", "", "Merge origin/test/main into test/main", ""},
+		{"rejected", typed, "test/main", typed},
+		{"abort", typed, "test/main", typed},
+		{"rebase", typed, "test/main", typed},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			ctx := context.Background()
+			root, run := divergedFixture(t)
+			s := snapshotFor(t, root)
+			if c.name == "terminal" {
+				if _, e := gitRun(ctx, root, "", "merge", "topic"); e == nil {
+					t.Fatal("no conflict")
+				}
+			} else {
+				r := &syncRecord{Root: root, Project: root, Branch: s.Branch, Head: s.Head, Strategy: "merge", Target: s.Refs["refs/heads/topic"]}
+				if c.name == "rebase" {
+					r.Strategy = "rebase"
+				}
+				must(t, integrate(ctx, s, r))
+			}
+			must(t, os.WriteFile(filepath.Join(root, "a"), []byte("both\n"), 0644))
+			run("add", "a")
+			if c.name == "rejected" {
+				hook := filepath.Join(root, ".git", "hooks", "commit-msg")
+				must(t, os.MkdirAll(filepath.Dir(hook), 0700))
+				must(t, os.WriteFile(hook, []byte("#!/bin/sh\nexit 1\n"), 0700))
+			}
+
+			a := historyApp(t, root)
+			a.toggleGitView()
+			a.syncUI.snap = snapshotFor(t, root)
+			a.commit.set(c.typed)
+			if c.name == "abort" || c.typed == "" {
+				r, e := loadSyncRecord(root)
+				must(t, e)
+				a.finishIntegration(a.syncUI.snap, r, c.name == "abort")
+			} else {
+				a.submitCommit()
+			}
+			waitSync(t, a)
+			if got, e := gitRun(ctx, root, "", "log", "-1", "--format=%B"); e != nil || got != c.want {
+				t.Errorf("committed %q, want %q (%v, %s)", got, c.want, e, a.notice)
+			}
+			if a.commit.text != c.left {
+				t.Errorf("field holds %q, want %q", a.commit.text, c.left)
+			}
+			if open := snapshotFor(t, root).Operation != ""; open != (c.name == "rejected") {
+				t.Error("operation open:", open, a.notice)
+			}
+		})
+	}
+}
+
+func TestSyncPullNotStarted(t *testing.T) {
+	for _, kind := range []string{"index.lock", "hook", "hook after stash"} {
+		t.Run(kind, func(t *testing.T) {
+			root, run := syncFixture(t)
+			put := func(name, text string) { must(t, os.WriteFile(filepath.Join(root, name), []byte(text), 0700)) }
+			put("a", "updated\n")
+			run("commit", "-qam", "remote")
+			run("push", "-q")
+			run("reset", "-q", "--hard", "HEAD~")
+			strategy, block := "ff", filepath.Join(".git", "index.lock")
+			if kind != "index.lock" {
+				strategy, block = "rebase", filepath.Join(".git", "hooks", "pre-rebase")
+				put("b", "local\n")
+				run("add", "b")
+				run("commit", "-qm", "local")
+				must(t, os.MkdirAll(filepath.Join(root, ".git", "hooks"), 0700))
+			}
+			stash := kind == "hook after stash"
+			if stash {
+				put("b", "edited\n")
+			}
+			put(block, "#!/bin/sh\nexit 1\n")
+
+			a := historyApp(t, root)
+			s := snapshotFor(t, root)
+			p, e := planPull(context.Background(), s, nil)
+			must(t, e)
+			p.strategy = strategy
+			if stash {
+				a.prepareStash(p)
+			} else {
+				a.startPull(p, nil)
+			}
+			waitSync(t, a)
+			if now := snapshotFor(t, root); now.Head != s.Head || now.Operation != "" || a.noticeIcon != iconWarning {
+				t.Fatal("pull started", now.Operation, a.notice)
+			}
+			r, e := loadSyncRecord(root)
+			must(t, e)
+			if stash {
+				if r == nil || r.Stash == "" || len(r.Items) != 1 {
+					t.Fatal("lost the record of the stashed work", r)
+				}
+				return
+			}
+			if r != nil {
+				t.Error("kept a record without files", r.Phase)
+			}
+			must(t, os.Remove(filepath.Join(root, block)))
+			a.startPull(p, nil)
+			waitSync(t, a)
+			if now := snapshotFor(t, root); now.Head == s.Head || now.Pull.Count != 0 {
+				t.Fatal("next pull refused:", a.notice)
+			}
+		})
+	}
+}

@@ -203,7 +203,12 @@ func integrate(ctx context.Context, s syncSnapshot, r *syncRecord) error {
 		return e
 	}
 	_, err := gitRun(ctx, s.Root, "", append(args, r.Target)...)
-	return recordOutcome(ctx, s, r, err)
+	err = recordOutcome(ctx, s, r, err)
+	if err != nil && r.Phase == "integrating" && len(r.Items) == 0 {
+		// Nothing to resume. The record would only block the next Pull.
+		return errors.Join(err, r.clear())
+	}
+	return err
 }
 func recordOutcome(ctx context.Context, s syncSnapshot, r *syncRecord, err error) error {
 	next, e := syncRead(ctx, s.Root, s)
@@ -309,7 +314,7 @@ func (a *app) finishIntegration(s syncSnapshot, r *syncRecord, abort bool) {
 	a.syncChange(s, s.Operation, true, func(ctx context.Context) error {
 		return advanceIntegration(ctx, s, r, abort, msg, reviewed)
 	}, func(err error) {
-		if err == nil && r.Strategy == "review" && a.commit.text == msg {
+		if err == nil && (r.Strategy == "review" || s.Operation == "Merge" && !abort) && a.commit.text == msg {
 			a.commit = commitField{}
 		}
 		a.afterIntegration(s, r, err)
@@ -329,9 +334,11 @@ func advanceIntegration(ctx context.Context, s syncSnapshot, r *syncRecord, abor
 	args := []string{"-c", "core.editor=true", strings.ToLower(s.Operation), "--continue"}
 	if abort {
 		args = []string{strings.ToLower(s.Operation), "--abort"}
-	} else if s.Operation == "Merge" && r.Strategy == "review" {
-		if err := checkStaged(ctx, s.Root, reviewed); err != nil {
-			return err
+	} else if s.Operation == "Merge" {
+		if r.Strategy == "review" {
+			if err := checkStaged(ctx, s.Root, reviewed); err != nil {
+				return err
+			}
 		}
 		if strings.TrimSpace(msg) != "" {
 			args = []string{"commit", "-F", "-"}

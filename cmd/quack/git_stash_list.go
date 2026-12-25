@@ -87,7 +87,10 @@ func dropStash(ctx context.Context, s syncSnapshot, id string) error {
 	return err
 }
 
-var errStashConflicts = errors.New("Resolve the conflicts · the stash is kept")
+var (
+	errStashConflicts = errors.New("Resolve the conflicts · the stash is kept")
+	errStashUnstaged  = errors.New("Applied without staging · the stash is kept")
+)
 
 // Git stops before touching any file when it can't stage what was staged.
 // The files still go back then, all of them unstaged.
@@ -101,7 +104,9 @@ func applyStash(ctx context.Context, s syncSnapshot, id string) error {
 	}
 	_, err := gitRun(ctx, s.Root, "", "stash", "apply", "-q", "--index", id)
 	if err != nil && !conflicts() {
-		_, err = gitRun(ctx, s.Root, "", "stash", "apply", "-q", id)
+		if _, err = gitRun(ctx, s.Root, "", "stash", "apply", "-q", id); err == nil {
+			return errStashUnstaged
+		}
 	}
 	if err != nil && conflicts() {
 		return errStashConflicts
@@ -297,6 +302,20 @@ func (a *app) stashBlocked(ctx context.Context, s syncSnapshot, e stashEntry, dr
 	return nil
 }
 
+// Check the way from a commit to the one the stash was made on, and then
+// the changes in the stash.
+func (e stashEntry) checkIgnored(ctx context.Context, s syncSnapshot, from string) error {
+	paths, err := changedPaths(ctx, s.Root, from, e.id+"^1")
+	if err != nil {
+		return err
+	}
+	more, err := changedPaths(ctx, s.Root, e.id+"^1", e.id)
+	if err != nil {
+		return err
+	}
+	return checkIgnored(ctx, s.Root, append(paths, more...))
+}
+
 func (a *app) takeStash(s syncSnapshot, e stashEntry, pop bool) {
 	if !a.readyToStash(s) {
 		return
@@ -309,13 +328,20 @@ func (a *app) takeStash(s syncSnapshot, e stashEntry, pop bool) {
 		if err := a.stashBlocked(ctx, s, e, drafts); err != nil {
 			return err
 		}
+		if err := e.checkIgnored(ctx, s, e.id+"^1"); err != nil {
+			return err
+		}
 		if pop {
 			if _, err := stashRef(ctx, s, e.id); err != nil {
 				return err
 			}
 		}
-		if err := applyStash(ctx, s, e.id); err != nil || !pop {
-			return err
+		err := applyStash(ctx, s, e.id)
+		if errors.Is(err, errStashUnstaged) && !pop {
+			return nil
+		}
+		if err != nil || !pop {
+			return err // only the stash still has what was staged
 		}
 		return dropStash(ctx, s, e.id)
 	}, a.stashed(done))
@@ -345,6 +371,9 @@ func (a *app) branchStash(s syncSnapshot, e stashEntry) {
 			}
 			ref, err := stashRef(ctx, s, e.id)
 			if err != nil {
+				return err
+			}
+			if err := e.checkIgnored(ctx, s, s.Head); err != nil {
 				return err
 			}
 			_, err = gitRun(ctx, s.Root, "", "stash", "branch", name, ref)

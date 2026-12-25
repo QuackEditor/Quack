@@ -148,6 +148,16 @@ func gitEditorMain(root string) int {
 	return 0
 }
 
+// The words of the last line Git worked on in an interactive rebase.
+func lastStep(dir string) []string {
+	done, err := os.ReadFile(filepath.Join(dir, "done"))
+	if err != nil {
+		return nil
+	}
+	lines := bytes.Split(bytes.TrimSpace(done), []byte("\n"))
+	return strings.Fields(string(lines[len(lines)-1]))
+}
+
 func (r *syncRecord) fillIn(path string) error {
 	if r == nil || len(r.Goal.Steps) == 0 {
 		return nil
@@ -161,14 +171,9 @@ func (r *syncRecord) fillIn(path string) error {
 	}
 	// The last finished step is the commit being written. For a group of
 	// squashed commits Git asks once, after the last one.
-	done, err := os.ReadFile(filepath.Join(filepath.Dir(path), "rebase-merge", "done"))
-	if err != nil {
-		return nil // not a commit of the rebase
-	}
-	lines := bytes.Split(bytes.TrimSpace(done), []byte("\n"))
-	f := strings.Fields(string(lines[len(lines)-1]))
+	f := lastStep(filepath.Join(filepath.Dir(path), "rebase-merge"))
 	if len(f) < 2 || len(f[1]) < 7 {
-		return nil
+		return nil // not a commit of the rebase
 	}
 	for _, v := range r.Goal.Steps {
 		if strings.HasPrefix(v.ID, f[1]) && v.Message != "" {

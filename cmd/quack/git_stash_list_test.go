@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -186,5 +187,76 @@ func TestSyncStashInspect(t *testing.T) {
 			t.Fatal(pick, a.notice)
 		}
 		a.leaveInspection()
+	}
+}
+
+// A stash that can't stage its files again is the only copy of what was
+// staged.
+func TestSyncPopKeepsStagedVersion(t *testing.T) {
+	a, run, git := rebaseApp(t)
+	must(t, os.WriteFile(filepath.Join(a.root, "one"), []byte("1\n2\n3\n4\n5\n6\n7\n8\n9\n"), 0644))
+	run("commit", "-qam", "lines")
+	write(t, a, "one", "staged\n2\n3\n4\n5\n6\n7\n8\n9\n")
+	run("add", "one")
+	write(t, a, "one", "1\n2\n3\n4\n5\n6\n7\n8\nsaved\n")
+	run("stash", "push", "-q", "-m", "mine")
+	write(t, a, "one", "later\n2\n3\n4\n5\n6\n7\n8\n9\n")
+	run("commit", "-qam", "later")
+	a.stashMenuFor(t, "mine", "Pop")
+	if a.notice != "Applied without staging · the stash is kept" || len(stashes(t, a)) != 1 || git("show", "stash@{0}^2:one")[:6] != "staged" {
+		t.Fatal(a.notice, stashes(t, a))
+	}
+	if disk(t, a, "one") != "later\n2\n3\n4\n5\n6\n7\n8\nsaved\n" {
+		t.Fatal(disk(t, a, "one"))
+	}
+}
+
+func TestSyncStashBranchKeepsIgnored(t *testing.T) {
+	a, run, _ := rebaseApp(t)
+	write(t, a, "one", "1\n")
+	run("stash", "push", "-q", "-m", "mine")
+	run("rm", "-q", "two")
+	write(t, a, ".gitignore", "two\n")
+	run("add", ".gitignore")
+	run("commit", "-qm", "ignore two")
+	must(t, os.WriteFile(filepath.Join(a.root, "two"), []byte("private\n"), 0644))
+	a.stashMenuFor(t, "mine", "Create Branch")
+	a.picker.field.set("from-stash")
+	press(a, "Return", 0)
+	waitSync(t, a)
+	if a.notice != "Move ignored file first · two" || disk(t, a, "two") != "private\n" || len(stashes(t, a)) != 1 {
+		t.Fatal(a.notice)
+	}
+}
+
+// The stash holds a new file whose folder is ignored by now.
+func TestSyncStashKeepsIgnored(t *testing.T) {
+	a, run, _ := rebaseApp(t)
+	must(t, os.Mkdir(filepath.Join(a.root, "notes"), 0755))
+	must(t, os.WriteFile(filepath.Join(a.root, "notes", "a"), []byte("stashed\n"), 0644))
+	run("add", "notes")
+	run("stash", "push", "-q", "-m", "mine")
+	must(t, os.MkdirAll(filepath.Join(a.root, ".git", "info"), 0755))
+	must(t, os.WriteFile(filepath.Join(a.root, ".git", "info", "exclude"), []byte("notes/\n"), 0644))
+	must(t, os.MkdirAll(filepath.Join(a.root, "notes"), 0755))
+	for _, name := range []string{"a", "b"} {
+		must(t, os.WriteFile(filepath.Join(a.root, "notes", name), []byte("private\n"), 0644))
+	}
+	for _, pick := range []string{"Apply", "Pop", "Create Branch"} {
+		a.stashMenuFor(t, "mine", pick)
+		if pick == "Create Branch" {
+			a.picker.field.set("from-stash")
+			press(a, "Return", 0)
+			waitSync(t, a)
+		}
+		if !strings.HasPrefix(a.notice, "Move ignored file first · notes") || disk(t, a, "notes/a") != "private\n" || len(stashes(t, a)) != 1 {
+			t.Fatal(pick, a.notice)
+		}
+	}
+	// The other file in the folder is not in the way.
+	must(t, os.Remove(filepath.Join(a.root, "notes", "a")))
+	a.stashMenuFor(t, "mine", "Pop")
+	if a.notice != "Popped mine" || disk(t, a, "notes/a") != "stashed\n" || disk(t, a, "notes/b") != "private\n" {
+		t.Fatal(a.notice)
 	}
 }

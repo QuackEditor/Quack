@@ -538,7 +538,7 @@ func (a *app) recoverMenu(s syncSnapshot) {
 		if !a.git.conflicts {
 			list = append(list, choice(iconCheck, "Continue "+s.Operation, func() { a.finishIntegration(s, r, stepContinue) }))
 		}
-		if s.Operation != "Merge" {
+		if s.Operation != "Merge" && !editStop(s) {
 			list = append(list, choice(iconQuickOpen, "Skip This Commit", func() {
 				a.syncConfirm(choice(iconQuickOpen, "Leave out the current commit and its conflict resolutions", nil).risky(), func() { a.finishIntegration(s, r, stepSkip) })
 			}).more())
@@ -556,6 +556,18 @@ func (a *app) recoverMenu(s syncSnapshot) {
 		title.label = s.Operation + " · Local work"
 	}
 	a.syncMenu(title, append(list, exports...)...)
+}
+
+// A rebase that stopped to edit a commit has applied it already. Skipping
+// would keep that commit and lose the edits. Git leaves the same mark at a
+// conflict in a squash, where skipping works.
+func editStop(s syncSnapshot) bool {
+	_, err := os.Stat(filepath.Join(s.Dir, "rebase-merge", "amend"))
+	if s.Operation != "Rebase" || err != nil {
+		return false
+	}
+	step := lastStep(filepath.Join(s.Dir, "rebase-merge"))
+	return len(step) == 0 || !slices.Contains([]string{"squash", "s", "fixup", "f"}, step[0])
 }
 
 // Name what is being merged, from the message Git prepared for the commit.

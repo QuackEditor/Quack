@@ -683,3 +683,22 @@ func TestVimKeysCancelPendingCharacter(t *testing.T) {
 	press(a, "Right", 0)
 	checkText(t, a, "bc")
 }
+
+func TestVimNothingToDelete(t *testing.T) {
+	for _, keys := range []string{"x", "X", "D", "dh"} {
+		a := keyApp(t, vimMode, "abc\n\ndef")
+		d := a.doc()
+		typeKeys(a, "ddix")
+		press(a, "Escape", 0)
+		typeKeys(a, "u")
+		version := d.version
+		typeKeys(a, keys)
+		if d.version != version || len(d.redo) != 1 {
+			t.Fatal(keys, "edited an empty line")
+		}
+		press(a, "R", ctrl)
+		checkText(t, a, "x\ndef")
+		typeKeys(a, "uP")
+		checkText(t, a, "abc\n\ndef")
+	}
+}

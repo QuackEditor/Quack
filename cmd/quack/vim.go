@@ -578,6 +578,10 @@ func (a *app) vimOperator(d *document, c vimCommand) {
 			}
 		}
 	}
+	if c.op == "d" && !line && !slices.ContainsFunc(cs, func(c cursor) bool { return !c.empty() }) {
+		v.mode, v.selection = normal, nil
+		return
+	}
 	r := a.capture(d, cs, c.op == "y")
 	if len(r.pieces) == 0 {
 		return

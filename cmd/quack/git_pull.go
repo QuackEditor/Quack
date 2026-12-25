@@ -200,7 +200,12 @@ func integrate(ctx context.Context, s syncSnapshot, r *syncRecord) error {
 		return e
 	}
 	_, err := gitRun(ctx, s.Root, "", append(args, r.Target)...)
-	return recordOutcome(ctx, s, r, err)
+	err = recordOutcome(ctx, s, r, err)
+	if err != nil && r.Phase == "integrating" && len(r.Items) == 0 {
+		// Nothing to resume. The record would only block the next Pull.
+		return errors.Join(err, r.clear())
+	}
+	return err
 }
 func recordOutcome(ctx context.Context, s syncSnapshot, r *syncRecord, err error) error {
 	next, e := syncRead(ctx, s.Root, s)

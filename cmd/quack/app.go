@@ -500,7 +500,8 @@ func (a *app) removeTab(i int, discard bool) {
 		d.close()
 	}
 	follow := a.tabRow.follow || i == a.Active
-	shown, closed := i == a.Active && a.showingKept(), a.Tabs[i]
+	active, closed := i == a.Active, a.Tabs[i]
+	shown := active && a.showingKept()
 	if closed.diff.whole() {
 		closed.diff.page.release(shown || a.inspection() == nil || a.inspection().overview != closed.diff.page)
 	}
@@ -523,7 +524,7 @@ func (a *app) removeTab(i int, discard bool) {
 	a.dialog = ""
 	if v := a.inspection(); v != nil && closed.diff.whole() && v.ref.same(closed.diff.ref) {
 		a.leaveInspection() // like Back
-		if len(a.Tabs) > 0 && shown {
+		if len(a.Tabs) > 0 && active {
 			a.focus = "code"
 			a.activate(a.Active)
 		}

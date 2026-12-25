@@ -267,3 +267,24 @@ func TestWorldCommitTab(t *testing.T) {
 		t.Fatal("the temporary tab did not come back", len(a.Tabs), a.Active, a.inspection() != nil)
 	}
 }
+
+// Close a commit's tab while a file from it is open. The tab used before has
+// not been on screen since the project opened.
+func TestCloseRestoredOverview(t *testing.T) {
+	a, _ := worldApp(t)
+	a.toggleHistory()
+	settleWorld(t, a)
+	a.chooseHistory(3, -1, false)
+	settleWorld(t, a)
+	a.keepDiff()
+	a = reopenWorld(t, a)
+	if len(a.Tabs) != 2 || a.Active != 1 || a.Tabs[0].doc != nil || a.inspection() == nil {
+		t.Fatal("expected the kept overview", len(a.Tabs), a.Active)
+	}
+	a.inspectFile(a.inspection(), 0)
+	settleWorld(t, a)
+	a.removeTab(1, false)
+	if len(a.Tabs) != 1 || a.doc() == nil || a.focus != "code" {
+		t.Fatal("the file is not on screen", len(a.Tabs), a.focus)
+	}
+}

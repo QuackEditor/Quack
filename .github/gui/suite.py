@@ -223,9 +223,23 @@ def test_mac_redraw(d, rec, opened):
     # The sidebar keeps its share of the window. Hold it at its minimum
     # width so that the text stays in place while the window shrinks.
     side = sidebar_width(d.w)
-    d.drag(side, 400, 140-side, 0)
-    opened = rec.snapshot(d, "02-narrow-sidebar", .5, retry=True,
-                          expect=lambda f: changed(opened, f, (150, 100, side, 340), 300),
+
+    def narrowed(frame):
+        return changed(opened, frame, (150, 100, side, 340), 300)
+
+    # A hosted runner can lose a drag that follows the switches between
+    # applications. Repeat it, but only while the divider has not moved.
+    for attempt in range(3):
+        d.drag(side, 400, 140-side, 0)
+        until = time.monotonic() + 3
+        moved = narrowed(rec.frame(d))
+        while not moved and time.monotonic() < until:
+            time.sleep(.1)
+            moved = narrowed(rec.frame(d))
+        if moved:
+            break
+        print(f"Divider drag {attempt+1} had no effect", flush=True)
+    opened = rec.snapshot(d, "02-narrow-sidebar", .5, expect=narrowed,
                           reason="dragging the divider did not narrow the sidebar")
     region = (200, 100, 520, 340)
     before = d.bounds

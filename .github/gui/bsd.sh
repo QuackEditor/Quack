@@ -3,6 +3,9 @@ set -ex
 uname -mrs
 export GOTOOLCHAIN=local
 case $(uname -s) in
+    FreeBSD)
+        export PATH=/usr/local/go127/bin:/usr/local/bin:$PATH
+        python=python3 ;;
     NetBSD)
         export PATH=/usr/pkg/bin:/usr/pkg/go127/bin:/usr/X11R7/bin:$PATH
         export PKG_CONFIG_PATH=/usr/pkg/lib/pkgconfig:/usr/X11R7/lib/pkgconfig

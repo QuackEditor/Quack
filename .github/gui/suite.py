@@ -139,7 +139,7 @@ def welcome_visible(frame):
 
 def sidebar_width(w):
     # The default share and limits from cmd/quack/ui.go at QUACK_SCALE=1.
-    return min(max(150, round(w*260/1190)), max(150, w-300))
+    return min(max(150, round(w*.27)), max(150, w-300))
 
 
 def text_left(w):

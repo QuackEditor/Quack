@@ -36,6 +36,11 @@ func TestLineCommands(t *testing.T) {
 		{"sort descending", sortDescending, "a\nc\r\nb", []cursor{{6, 0}}, "c\nb\r\na", []cursor{{6, 0}}},
 		{"unicode byte change", uppercase, "ıabc", []cursor{{0, 2}, {4, 3}, point(5)}, "IaBc", []cursor{{0, 1}, {3, 2}, point(4)}},
 		{"overlap", lowercase, "ABCDE", []cursor{{1, 3}, {2, 4}}, "AbcdE", []cursor{{1, 4}}},
+		{"uppercase invalid byte", uppercase, "caf\xe9 x", []cursor{{0, 6}, point(5)}, "CAF\xe9 X", []cursor{{0, 6}, point(5)}},
+		{"lowercase invalid byte", lowercase, "CAF\xc9 X", []cursor{{6, 0}}, "caf\xc9 x", []cursor{{6, 0}}},
+		{"cut off character", uppercase, "a\xe2\x82", []cursor{{0, 3}}, "A\xe2\x82", []cursor{{0, 3}}},
+		{"only invalid bytes", uppercase, "\xe9\xff", []cursor{{0, 2}}, "\xe9\xff", []cursor{{0, 2}}},
+		{"replacement character", uppercase, "é\ufffdx", []cursor{{0, 6}}, "É\ufffdX", []cursor{{0, 6}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := tiny(tc.before)

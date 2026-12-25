@@ -350,8 +350,15 @@ func (d *document) typeText(s string, typing bool) {
 	if pair && len(d.carets) > 1 {
 		if i := strings.Index(openers, s); i >= 0 {
 			end := string(closers[i])
-			for _, c := range d.carets {
-				ops = append(ops, change{c.lo(), c.hi(), s + string(t.read(c.lo(), c.hi())) + end})
+			// apply keeps one text where selections overlap, so each of
+			// them gets the pair around their whole range.
+			ops = ops[:len(d.carets)]
+			for _, r := range d.editRanges(uppercase) {
+				lo, hi := r.first, r.last+1
+				text := s + string(t.read(lo, hi)) + end
+				for _, i := range r.indices {
+					ops[i] = change{lo, hi, text}
+				}
 			}
 			d.applyCarets(ops, true)
 			for j, c := range d.carets {

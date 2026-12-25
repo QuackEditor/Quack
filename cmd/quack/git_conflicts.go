@@ -288,6 +288,16 @@ func (a *app) resolveFile(s syncSnapshot, r *syncRecord, stage bool) {
 	})
 }
 
+func (a *app) saveCopy(s syncSnapshot, label, path string, v syncFile) revisionAction {
+	return revisionAction{"Save a copy of " + label + "…", func() {
+		a.syncInput("New repository path", path, func(name string) {
+			a.syncChange(s, "Save copy", true, func(context.Context) error {
+				return putVersion(s.Root, name, syncFile{}, v)
+			}, nil)
+		})
+	}}
+}
+
 func (a *app) recoverMenu(s syncSnapshot) {
 	r, e := loadSyncRecord(s.Root)
 	if e != nil {
@@ -307,18 +317,19 @@ func (a *app) recoverMenu(s syncSnapshot) {
 			if d == nil || d.Stage != "merge" || d.Result.Mode == "" {
 				return
 			}
-			exports = append(exports, revisionAction{"Save a copy of " + d.Name + "…", func() {
-				a.syncInput("New repository path", d.Name+".resolution", func(name string) {
-					a.syncChange(s, "Save copy", true, func(context.Context) error {
-						return putVersion(s.Root, name, syncFile{}, d.Result)
-					}, nil)
-				})
-			}})
+			exports = append(exports, a.saveCopy(s, d.Name, d.Name+".resolution", d.Result))
 		}
 		export(r.Conflict)
 		for _, d := range r.Unfinished {
 			export(d)
 		}
+	}
+	discard := func() {
+		if err := r.clear(); err != nil {
+			a.message(err.Error())
+			return
+		}
+		a.syncUI.recovery = false
 	}
 	if r != nil && len(r.Items) > 0 && s.Operation == "" {
 		restore := func() {
@@ -351,7 +362,41 @@ func (a *app) recoverMenu(s syncSnapshot) {
 		if r.Stash != "" {
 			title += fmt.Sprintf(" · stash %.7s", r.Stash)
 		}
-		a.syncMenu(title, append(list, exports...)...)
+		list = append(list, exports...)
+		// The restore refuses once HEAD or a restored layer has changed.
+		// Offer everything it has not put back yet, and a way to end it.
+		keep := func(name, kind string, v syncFile) {
+			if v.Mode != "" {
+				list = append(list, a.saveCopy(s, name+" · "+kind, name+"."+kind, v))
+			}
+		}
+		if d := r.Conflict; d != nil && d.Stage != "merge" {
+			keep(d.Name, "resolution", d.Result)
+		}
+		drafts := ""
+		for _, v := range r.Items {
+			if v.Step < 1 && !v.Index.same(v.Base) {
+				keep(v.Path, "staged", v.Index)
+			}
+			if v.Step < 2 && !v.Disk.same(v.Base) {
+				keep(v.Path, "saved", v.Disk)
+			}
+			if v.HasDraft && v.Step < 4 {
+				drafts = " and unsaved drafts"
+				if v.Step == 3 {
+					v.Draft = v.NewDraft
+				}
+				keep(v.Path, "draft", v.Draft)
+			}
+		}
+		list = append(list, revisionAction{"Discard preserved work…", func() {
+			confirm := "Discard preserved work" + drafts
+			if r.Stash != "" {
+				confirm += fmt.Sprintf(" · stash %.7s is kept", r.Stash)
+			}
+			a.syncConfirm(confirm, discard)
+		}})
+		a.syncMenu(title, list...)
 		return
 	}
 	if r != nil && r.Conflict != nil {
@@ -367,12 +412,7 @@ func (a *app) recoverMenu(s syncSnapshot) {
 		}})
 	} else if r != nil && len(r.Items) == 0 {
 		list = append(list, revisionAction{"Clear finished review…", func() {
-			a.syncConfirm("Discard saved conflict results", func() {
-				if err := r.clear(); err != nil {
-					a.message(err.Error())
-				}
-				a.syncUI.recovery = false
-			})
+			a.syncConfirm("Discard saved conflict results", discard)
 		}})
 	}
 	a.syncMenu(s.Operation+" · Local work", append(list, exports...)...)

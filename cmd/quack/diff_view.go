@@ -235,7 +235,7 @@ func (a *app) drawClosingGuest() {
 	name := filepath.Base(g.path)
 	if g.overview != "" {
 		name = g.overview
-		a.icon(iconGitDiff, g.x+tabIcon, mid, a.fg)
+		a.icon(iconGitDiff, g.x+tabIcon+7, mid, a.fg)
 	} else {
 		a.fileIcon(g.x+tabIcon, mid, g.path)
 	}

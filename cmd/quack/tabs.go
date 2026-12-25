@@ -9,7 +9,7 @@ import (
 const (
 	tabTop     = 5
 	tabMin     = 112
-	tabIcon    = 19 // center of the file icon
+	tabIcon    = 19 // left of the file icon, 7 before its center
 	tabOverlap = 19
 	tabFade    = 30
 	tabLabel   = 44 // left inset with a file icon
@@ -298,7 +298,7 @@ func (a *app) drawTab(b tabArea, hover bool) {
 			a.clip.w = min(clip.w, b.x+b.w-16-clip.x)
 		}
 		if t.diff.whole() {
-			a.icon(iconGitDiff, b.x+tabIcon, tabMid, text)
+			a.icon(iconGitDiff, b.x+tabIcon+7, tabMid, text)
 		} else {
 			a.fileIcon(b.x+tabIcon, tabMid, t.path())
 		}

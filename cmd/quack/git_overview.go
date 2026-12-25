@@ -414,6 +414,10 @@ func (a *app) pollOverview(o *commitOverview) {
 
 const overviewNumberPad = 8
 
+// A file's header also takes the lower half of the empty row above it. The
+// first one has the list's padding there instead.
+func (a *app) overviewRise() int { return a.lh / 2 }
+
 func (a *app) overviewText() int { // where the text of a line starts
 	return a.Width + 1 + 2*(a.overview().numbers+2*overviewNumberPad) + 20
 }
@@ -439,7 +443,7 @@ func (a *app) overviewList() scrollList {
 		o.layout(cols, a.Wraps)
 	}
 	top := a.barHeight() + revisionBar
-	return scrollList{header: top, pos: &o.row, stride: a.lh, height: a.contentBottom() - top, count: len(o.rows), motion: &a.wheel}
+	return scrollList{header: top, pos: &o.row, stride: a.lh, pad: a.overviewRise(), height: a.contentBottom() - top, count: len(o.rows), motion: &a.wheel}
 }
 
 // Lay out the rows again after a resize or a fold, keeping the line at the
@@ -508,13 +512,14 @@ func (o *commitOverview) find(at overviewSpot) int {
 // pushes it out.
 func (a *app) pinnedFile(s scrollList) (file, y int) {
 	o := a.overview()
-	i := sort.Search(len(o.heads), func(i int) bool { return s.origin()+o.heads[i]*s.stride > s.top() }) - 1
+	at := func(i int) int { return s.origin() + o.heads[i]*s.stride - a.overviewRise() }
+	i := sort.Search(len(o.heads), func(i int) bool { return at(i) > s.top() }) - 1
 	if i < 0 {
 		return -1, 0
 	}
 	y = s.top()
 	if i+1 < len(o.heads) {
-		y = min(y, s.origin()+(o.heads[i+1]-1)*s.stride)
+		y = min(y, at(i+1)-s.stride-a.overviewRise())
 	}
 	return i, y
 }
@@ -526,14 +531,18 @@ func (a *app) overviewAt(x, y int) (overviewRow, bool) {
 		return overviewRow{}, false
 	}
 	s := a.overviewList()
-	if y < s.top() || y >= s.top()+s.height || y < s.origin() {
+	if y < s.top() || y >= s.top()+s.height {
 		return overviewRow{}, false
 	}
-	if file, top := a.pinnedFile(s); file >= 0 && y < top+s.stride {
+	if file, top := a.pinnedFile(s); file >= 0 && y < top+s.stride+a.overviewRise() {
 		return overviewRow{file: file, line: overviewHead}, true
 	}
-	if i := s.index(y); i < len(o.rows) {
-		return o.rows[i], true
+	if i := s.index(y); i >= 0 && i < len(o.rows) {
+		r := o.rows[i]
+		if r.line == overviewGap && y >= s.origin()+(i+1)*s.stride-a.overviewRise() {
+			r.line = overviewHead
+		}
+		return r, true
 	}
 	return overviewRow{}, false
 }
@@ -621,7 +630,7 @@ func (a *app) drawOverview(o *commitOverview) {
 	text := a.overviewText()
 	for i := s.index(s.top() - 1); i < len(o.rows); i++ {
 		y := s.origin() + i*s.stride
-		if y >= s.top()+s.height {
+		if y-a.overviewRise() >= s.top()+s.height {
 			break
 		}
 		r := o.rows[i]
@@ -629,7 +638,7 @@ func (a *app) drawOverview(o *commitOverview) {
 		note := y + a.lh/2 + 4
 		switch {
 		case r.line == overviewHead:
-			a.drawOverviewHead(f, y, s.stride, hovered(r.file))
+			a.drawOverviewHead(f, y-a.overviewRise(), s.stride+a.overviewRise(), hovered(r.file))
 			continue
 		case r.line == overviewInfo:
 			a.note(x+28, note, f.info, a.dim)
@@ -677,7 +686,7 @@ func (a *app) drawOverview(o *commitOverview) {
 	}
 	a.shiftY = scrollShift{}
 	if file, y := a.pinnedFile(s); file >= 0 {
-		a.drawOverviewHead(&o.files[file], y, s.stride, hovered(file))
+		a.drawOverviewHead(&o.files[file], y, s.stride+a.overviewRise(), hovered(file))
 	}
 	a.drawScrollbar(s, a.w, a.drag == "overviewScroll" || a.mx >= a.w-scrollW)
 	a.full()
@@ -836,7 +845,7 @@ func (a *app) overviewKey(e event) bool {
 	case e.key == "Down":
 		a.scrollPage(s, 1)
 	case e.key == "PageUp", e.key == "PageDown":
-		a.scrollPage(s, e.pageDirection()*max(1, s.pageStep()-1)) // under the pinned header
+		a.scrollPage(s, e.pageDirection()*max(1, s.pageStep()-2)) // under the pinned header
 	default:
 		return false
 	}
@@ -909,7 +918,7 @@ func (a *app) drawOverviewTab() {
 	}
 	a.tabShape(b, base, tint, on)
 	mid := b.y + b.h/2
-	a.icon(iconGitDiff, b.x+tabIcon, mid, text)
+	a.icon(iconGitDiff, b.x+tabIcon+7, mid, text)
 	close := tabArea{box: b}.closeBox()
 	if on || over {
 		a.closeButton(close, over && a.overTool(close))

@@ -130,6 +130,15 @@ func TestCommitOverview(t *testing.T) {
 		t.Fatal("wrong header", r)
 	}
 
+	// All of a header is part of it, above its own row too.
+	o.row = position(o.heads[1] - 5)
+	for dy, want := range map[int]int{-a.overviewRise() - 1: overviewGap, -a.overviewRise(): overviewHead, a.lh - 1: overviewHead, a.lh: 0} {
+		if r, ok := a.overviewAt(500, y(o.heads[1])-2+dy); !ok || r.file != 1 || r.line != want {
+			t.Fatal("header height", dy, r)
+		}
+	}
+	o.row = position(o.heads[1] + 10)
+
 	// Folding from the pinned header keeps that header in view.
 	rows := len(o.rows)
 	click(event{x: a.Width + 12, y: s.top() + 2})

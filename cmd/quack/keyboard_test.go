@@ -173,6 +173,15 @@ func TestVimMotions(t *testing.T) {
 		{"foo\n\nbar", "d2w", "bar"},
 		{"x foo\n\nbar", "wd2w", "x \nbar"},
 		{"foo\n\nbar", "c2wX", "X"},
+		{"a\nb", "jdj", "a\nb"},
+		{"a\nb", "jd5j", "a\nb"},
+		{"a\nb", "dk", "a\nb"},
+		{"a\nb", "jcj", "a\nb"},
+		{"a\nb", "ck", "a\nb"},
+		{"a\nb", "jyjP", "a\nb"},
+		{"a\nb", "ykP", "a\nb"},
+		{"a\nb\nc\nd", "jd5j", "a"},
+		{"a\nb\nc\nd", "jjd5k", "d"},
 	} {
 		t.Run(tc.keys, func(t *testing.T) {
 			a := keyApp(t, vimMode, tc.input)

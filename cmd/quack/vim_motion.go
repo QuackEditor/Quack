@@ -94,8 +94,13 @@ func (c vimCommand) move(d *document, from int) (int, bool) {
 		if c.motion == "k" {
 			n = -n
 		}
+		target := clamp(row+n, 0, t.lines()-1)
+		// Vim cancels the operator when there is no line to move to.
+		if c.op != "" && target == row {
+			return from, false
+		}
 		col, _ := t.xy(p, d.indent.size())
-		p = t.offset(clamp(row+n, 0, t.lines()-1), col, d.indent.size())
+		p = t.offset(target, col, d.indent.size())
 	case "0":
 		p = start
 	case "^":

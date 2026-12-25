@@ -5,6 +5,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 // Inclusive rows. Anchor and head may be in either order. The start
@@ -200,9 +202,24 @@ func (d *document) lineCommand(cmd commandID) error {
 }
 
 func (d *document) caseChange(cmd commandID, r editRange, next []cursor, shift int) change {
-	convert := strings.ToUpper
+	letter := unicode.ToUpper
 	if cmd == lowercase {
-		convert = strings.ToLower
+		letter = unicode.ToLower
+	}
+	// strings.ToUpper and ToLower replace bytes that are not UTF-8.
+	convert := func(s string) string {
+		var out strings.Builder
+		out.Grow(len(s))
+		for len(s) > 0 {
+			r, n := utf8.DecodeRuneInString(s)
+			if r == utf8.RuneError {
+				out.WriteString(s[:n])
+			} else {
+				out.WriteRune(letter(r))
+			}
+			s = s[n:]
+		}
+		return out.String()
 	}
 	lo, hi := r.first, r.last+1
 	s := string(d.root.read(lo, hi))

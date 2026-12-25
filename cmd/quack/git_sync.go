@@ -6,6 +6,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -144,6 +145,7 @@ func syncRead(ctx context.Context, root string, prev syncSnapshot) (syncSnapshot
 
 type syncState struct {
 	editor   *mergeEditor
+	buttons  []box // where the last frame drew them
 	recovery bool
 	prompts  chan authPrompt
 	progress chan string
@@ -441,6 +443,13 @@ func (a *app) pollSync(now time.Time) {
 		}, err
 	})
 }
+
+// Fetch, Pull, Push and the others do nothing while one of them runs.
+func (a *app) overSyncButton(x, y int) bool {
+	u := &a.syncUI
+	return u.busy == nil && a.syncHeight() > 0 && x < a.Width-splitGrab && slices.ContainsFunc(u.buttons, func(b box) bool { return b.has(x, y) })
+}
+
 func (a *app) syncBar(x, y int, click bool) bool {
 	h := a.syncHeight()
 	if h == 0 {
@@ -462,6 +471,7 @@ func (a *app) syncBar(x, y int, click bool) bool {
 			}
 			return
 		}
+		u.buttons = append(u.buttons, b)
 		// Clicks reach the gaps between buttons.
 		face := box{b.x + 2, b.y + 1, b.w - 4, b.h - 2}
 		a.toolButton(face, label, menu, a.sidebarHover() && b.has(a.mx, a.my))
@@ -482,6 +492,7 @@ func (a *app) syncBar(x, y int, click bool) bool {
 		a.note(x, mid+4, label, a.fg)
 	}
 	if !click {
+		u.buttons = u.buttons[:0]
 		a.fill(0, top, a.Width-1, h, a.top)
 		a.fill(0, top+h-1, a.Width-1, 1, a.border)
 	}
@@ -519,6 +530,7 @@ func (a *app) syncBar(x, y int, click bool) bool {
 				button(b, label, false, func() { a.previewSync(s, t, i == 1) })
 				continue
 			}
+			u.buttons = append(u.buttons, b)
 			// These report how far the branches are apart, so stay flat.
 			over := a.sidebarHover() && b.has(a.mx, a.my)
 			a.toolFace(box{b.x + 2, b.y, b.w - 4, b.h - 2}, over, false)

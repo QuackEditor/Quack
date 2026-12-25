@@ -423,7 +423,14 @@ func TestBranchPanelControls(t *testing.T) {
 	if a.syncHeight() == 0 || a.graphBar() != bar || open.top() != folded.top()+a.syncHeight() || open.top()+open.height != folded.top()+folded.height {
 		t.Fatal("the gear did not unfold the controls above the commits", open)
 	}
-	clickAt(a, a.Width-20, a.graphBar().y+gitHeaderHeight+12)
+	a.syncBar(0, 0, false)
+	y := a.graphBar().y + gitHeaderHeight + 12
+	for _, x := range []int{20, a.Width / 2, a.Width - 20} {
+		if !a.overSyncButton(x, y) || a.overSyncButton(x, open.top()+4) {
+			t.Fatal("wrong pointer over the controls", x)
+		}
+	}
+	clickAt(a, a.Width-20, y)
 	if a.picker == nil {
 		t.Fatal("missing the More menu")
 	}

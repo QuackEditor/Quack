@@ -7,6 +7,17 @@ import (
 
 const hintClockWidth = 5 + 14 // gap and visible diameter of iconClock
 
+// A date has no copy button. Its clock turns into the checkmark instead.
+const clockRow = -1
+
+func (a *app) clock(x, y int, copied bool) {
+	if copied {
+		a.icon(iconCheck, x, y, a.green)
+	} else {
+		a.icon(iconClock, x, y, a.muted)
+	}
+}
+
 // History can append pages and reallocate its rows while the card is open.
 type commitHint struct {
 	hoverCard
@@ -44,12 +55,12 @@ func (a *app) showCommitHint(index int) {
 		}
 		return (w + 32) / 64
 	}
-	author := hoverLine{face: &a.small, field: &hoverCopyField{value: strings.TrimSpace(row.email)}}
+	author := hoverLine{face: &a.small, field: &hoverCopyField{value: authorCopy(row.author, row.email)}}
 	if a.prefs.GitAvatars != avatarOff {
 		author.indent = avatarSize + 5
 		author.avatar = &avatarAuthor{row.author, row.email}
 	}
-	authorW := author.indent + add(&author, authorLabel(row.author, row.email), a.dim)
+	authorW := author.indent + add(&author, authorName(row.author, row.email), a.dim)
 	// The space between the author and date holds the copy button and clock.
 	const gap = hoverCopyWidth + 8 + hintClockWidth
 	text.WriteByte(' ')
@@ -116,6 +127,7 @@ func (a *app) showCommitHint(index int) {
 	author.cells = append(author.cells, hoverCell{end: stamp.start, width: space, color: a.dim})
 	author.cells = append(author.cells, stamp.cells...)
 	author.clockX = left + width - hoverPadX - stampW - hintClockWidth
+	author.clockAt = stamp.start
 	author.field.buttonX = left + hoverPadX + authorW + 4
 	hash.cells = append(hash.cells, path.cells...)
 	hash.field.buttonX = left + hoverPadX + hashW + 4

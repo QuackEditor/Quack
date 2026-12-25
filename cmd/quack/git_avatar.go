@@ -224,6 +224,14 @@ func authorName(name, email string) string {
 	return "Unknown author"
 }
 
+// The copy buttons show just the name but copy the address with it.
+func authorCopy(name, email string) string {
+	if strings.TrimSpace(email) == "" {
+		return "" // nothing beyond the visible name
+	}
+	return authorLabel(name, email)
+}
+
 func authorLabel(name, email string) string {
 	label := authorName(name, email)
 	if email = strings.TrimSpace(email); email != "" {

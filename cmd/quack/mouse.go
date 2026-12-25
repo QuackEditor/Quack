@@ -287,6 +287,9 @@ func (a *app) mouse(e event) {
 		return
 	}
 	a.arrow.input(e)
+	if a.messageMouse(e) {
+		return
+	}
 	if a.drag == "historyScroll" {
 		switch e.kind {
 		case evMouse:
@@ -347,6 +350,10 @@ func (a *app) mouse(e event) {
 	searchRow := a.searchRow()
 	treeTop := searchRow.y + searchRow.h
 	if e.kind == evDown && e.button == 1 && e.x < a.Width-splitGrab && !a.popupOpen() && !a.confirming() {
+		if b := a.searchSteps(); b.has(e.x, e.y) {
+			a.stepResult(e.x < b.x+b.w/2)
+			return
+		}
 		if a.searchFilters().has(e.x, e.y) {
 			for _, f := range a.searchFilterButtons() {
 				if f.has(e.x, e.y) {
@@ -452,12 +459,14 @@ func (a *app) mouse(e event) {
 		return
 	}
 	doubleClick := e.button == 1 && e.clicks == 2
+	commit := ""
 	if e.kind == evDown {
 		a.hexHigh = 0
 		a.dragButton = e.button
 		a.dragUnit = dragChars
 		quick := a.quickClick
 		a.quickClick = ""
+		commit, a.quickCommit = a.quickCommit, ""
 		if a.logoArea().has(x, y) && !a.popupOpen() && !a.confirming() {
 			switch e.button {
 			case 1:
@@ -483,6 +492,9 @@ func (a *app) mouse(e event) {
 	if a.settings == nil && (a.confirming() || a.gotoOpen() || a.findOpen()) && a.dialogMouse(e, wasX, wasY, a.dialogAction) {
 		return
 	}
+	if a.settings == nil && a.dialog == "" && a.overviewMouse(e) {
+		return
+	}
 	if a.settings == nil && a.dialog == "" && a.gitView != nil && (a.commitMouse(e) || a.reviewMouse(e) || a.diffMouse(e)) {
 		return
 	}
@@ -496,7 +508,7 @@ func (a *app) mouse(e event) {
 	}
 	if e.kind == evUp {
 		// The edge can stop short of the pointer. Clear its highlight.
-		a.paint = a.paint || a.drag == "split"
+		a.paint = a.paint || a.drag == "split" || a.drag == "corner"
 		a.drag = ""
 		if e.button == 1 && a.pressed != noButton {
 			a.releaseButton(x, y)
@@ -519,11 +531,13 @@ func (a *app) mouse(e event) {
 			}
 		case a.drag == "" && e.resizeCursor != 0:
 			icon = e.resizeCursor
+		case a.drag == "corner" || a.drag == "" && a.onSplitCorner(x, y):
+			icon = cursorMove
 		case a.drag == "split" || a.onSplit(x):
 			icon = cursorWE
 		case a.drag == "graphSplit" || a.drag == "" && a.graphHandle().has(x, y):
 			icon = cursorNS
-		case a.graphSearchButton().has(x, y), a.syncGear().has(x, y), a.overInspectorHeading(x, y):
+		case a.graphSearchButton().has(x, y), a.syncGear().has(x, y), a.overSyncButton(x, y), a.overInspectorHeading(x, y), a.overFileSteps(x, y), a.overFilesLabel(x, y):
 			icon = cursorHand
 		case a.strip.drag.has(x, y):
 			icon = cursorArrow
@@ -533,6 +547,10 @@ func (a *app) mouse(e event) {
 			icon = cursorText
 		case region == editorMinimap || region == editorScrollbar || x < a.Width && a.sidebarTrack(a.sidebarAt(y).scrollList).has(x, y):
 			icon = cursorArrow
+		case a.fieldButtonAt(x, y) != noField:
+			icon = cursorHand
+		case a.overMessage(x, y), a.overByline(x, y):
+			icon = cursorText
 		case a.historyAt(x, y) >= 0:
 			icon = cursorHand
 		case !a.linkedSymbol.empty() || region == editorDuck || a.blameAt(x, y).id != "" || hit != nil || region == editorHexOpen || a.revisionHover(x, y) || a.overHeadingButton(x, y):
@@ -544,7 +562,7 @@ func (a *app) mouse(e event) {
 		case y < topBar && a.strip.hit(x, y) != noButton:
 			icon = cursorHand
 		case y < topBar:
-			if _, ok := a.tabAt(x, y); ok || tabContains(a.guest, x, y) {
+			if _, ok := a.tabAt(x, y); ok || tabContains(a.guest, x, y) || a.overOverviewTab(x, y) {
 				icon = cursorHand
 			}
 		}
@@ -554,6 +572,9 @@ func (a *app) mouse(e event) {
 		switch a.drag {
 		case "split":
 			a.resizeSidebar(x)
+		case "corner":
+			a.resizeSidebar(x)
+			a.resizeGraphPanel(a.contentBottom() - y + a.grab)
 		case "graphSplit":
 			a.resizeGraphPanel(a.contentBottom() - y + a.grab)
 		case "select":
@@ -564,7 +585,7 @@ func (a *app) mouse(e event) {
 			// A single motion event can cross the entire tree or minimap.
 			// Skip repainting only when both endpoints share a region.
 			if region != outsideEditor && region == a.editorRegion(wasX, wasY) {
-				a.paint = a.paint || a.onSplit(x) != a.onSplit(wasX)
+				a.paint = a.paint || a.onSplit(x) != a.onSplit(wasX) || a.onSplitCorner(x, y) != a.onSplitCorner(wasX, wasY)
 				if len(a.blame.hits) > 0 && a.blameAt(x, y) != a.blameAt(wasX, wasY) {
 					a.paint = true
 				}
@@ -611,6 +632,15 @@ func (a *app) mouse(e event) {
 		}
 		a.dialogAction(dismissPanel)
 	}
+	if e.button == 1 && a.onSplitCorner(x, y) {
+		if doubleClick {
+			a.SidebarShare, a.GraphShare = defaultSidebarShare, defaultGraphShare
+			a.fitSidebar()
+		} else {
+			a.drag, a.grab = "corner", y-a.graphBar().y
+		}
+		return
+	}
 	if a.onSplit(x) {
 		if doubleClick {
 			full := a.maxSidebarWidth()
@@ -629,6 +659,11 @@ func (a *app) mouse(e event) {
 		// The first click of a double-click can put the panel under the pointer.
 		a.graphMoved = a.graphMoved && e.clicks > 1
 		again := e.button == 1 && a.graphMoved
+		// The commit can cover the list after the first click.
+		if doubleClick && commit != "" && (again || a.commits() == nil) {
+			a.keepCommit(commit)
+			return
+		}
 		if e.button == 1 && !again && a.graphHandle().has(x, y) {
 			if doubleClick {
 				a.GraphShare = defaultGraphShare
@@ -723,7 +758,19 @@ func (a *app) mouse(e event) {
 			}
 			if e.button == 1 && a.historyAt(x, y) >= 0 {
 				hit := a.historyTarget(i, x)
-				afterHit = func() { a.chooseHistory(i, hit.ref, hit.hash) }
+				afterHit = func() {
+					h := a.commits()
+					if h == nil || i >= len(h.rows) {
+						return
+					}
+					id := h.rows[i].id
+					if doubleClick && id == commit {
+						a.keepCommit(id)
+						return
+					}
+					a.chooseHistory(i, hit.ref, hit.hash)
+					a.quickCommit = id
+				}
 			} else if e.button == 3 && a.historyAt(x, y) >= 0 {
 				a.historyMenu(e, i, a.historyTarget(i, x))
 			}
@@ -775,6 +822,10 @@ func (a *app) mouse(e event) {
 	if y < topBar {
 		if tabContains(a.guest, x, y) {
 			a.guestPress(e)
+			return
+		}
+		if _, ok := a.tabAt(x, y); !ok && a.overOverviewTab(x, y) {
+			a.overviewPress(e)
 			return
 		}
 		if e.button == 3 && button == noButton {

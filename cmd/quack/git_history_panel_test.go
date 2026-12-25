@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -114,7 +115,7 @@ func TestGraphPanelInspect(t *testing.T) {
 		t.Helper()
 		waitGraph(t, a)
 		v, top, p := a.inspection(), a.sidebarList(), a.graphPane()
-		if v == nil || v.id != h.rows[i].id || a.revision == nil || top.pos != &v.row {
+		if v == nil || v.id != h.rows[i].id || a.overview() == nil || top.pos != &v.row {
 			t.Fatal("commit not shown above the panel", v)
 		}
 		if a.commits() != h || p.pos != &h.row || h.selected != i || top.top()+top.height != a.graphBar().y {
@@ -422,7 +423,14 @@ func TestBranchPanelControls(t *testing.T) {
 	if a.syncHeight() == 0 || a.graphBar() != bar || open.top() != folded.top()+a.syncHeight() || open.top()+open.height != folded.top()+folded.height {
 		t.Fatal("the gear did not unfold the controls above the commits", open)
 	}
-	clickAt(a, a.Width-20, a.graphBar().y+gitHeaderHeight+12)
+	a.syncBar(0, 0, false)
+	y := a.graphBar().y + gitHeaderHeight + 12
+	for _, x := range []int{20, a.Width / 2, a.Width - 20} {
+		if !a.overSyncButton(x, y) || a.overSyncButton(x, open.top()+4) {
+			t.Fatal("wrong pointer over the controls", x)
+		}
+	}
+	clickAt(a, a.Width-20, y)
 	if a.picker == nil {
 		t.Fatal("missing the More menu")
 	}
@@ -505,5 +513,54 @@ func TestBranchPanelControls(t *testing.T) {
 	press(a, "F", ctrl)
 	if a.focus != "historyQuery" {
 		t.Fatal("Ctrl+F did not search the history", a.focus)
+	}
+}
+
+func TestGraphPanelEdgeHover(t *testing.T) {
+	a, _ := graphPanelApp(t)
+	clickBranch(a)
+	waitGraph(t, a)
+	for len(a.entries) < 40 {
+		a.entries = append(a.entries, a.entries[0])
+	}
+	a.files = a.small
+	hovered := func() bool {
+		a.list = nil
+		p, _ := a.sidebarPanes()
+		a.drawSidebarPane(p)
+		return slices.ContainsFunc(a.list, func(q quad) bool { return q.color == a.hover })
+	}
+	h := a.graphHandle()
+	a.mx, a.my = 40, h.y-1
+	if !hovered() {
+		t.Fatal("expected the row above the panel")
+	}
+	for a.my = h.y; a.my < h.y+h.h; a.my++ {
+		if hovered() {
+			t.Fatal("a file lights up under the panel's edge", a.my-a.graphBar().y)
+		}
+	}
+}
+
+func TestSplitCorner(t *testing.T) {
+	a, _ := graphPanelApp(t)
+	clickBranch(a)
+	waitGraph(t, a)
+	x, y := a.Width, a.graphBar().y
+	if !a.onSplitCorner(x, y) || a.onSplitCorner(x, y-40) || a.onSplitCorner(x-20, y) {
+		t.Fatal("wrong corner")
+	}
+	a.mouse(event{kind: evDown, button: 1, x: x, y: y + 1})
+	a.mouse(event{kind: evMouse, x: x + 30, y: y - 19})
+	if a.Width != x+30 || a.graphBar().y != y-20 {
+		t.Fatal("expected both edges to move", a.Width-x, a.graphBar().y-y)
+	}
+	a.mouse(event{kind: evUp, button: 1, x: x + 30, y: y - 19})
+	if a.drag != "" {
+		t.Fatal("still dragging")
+	}
+	a.mouse(event{kind: evDown, button: 1, clicks: 2, x: x + 30, y: y - 20})
+	if a.GraphShare != defaultGraphShare || a.SidebarShare != defaultSidebarShare {
+		t.Fatal("double-click did not reset both")
 	}
 }

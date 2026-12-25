@@ -23,13 +23,14 @@ type comparison struct {
 }
 
 func (a *app) compareTab() {
-	var names []string
+	var names, labels []string
 	for _, t := range a.Tabs {
 		if t != a.current() && t.diff == nil {
 			names = append(names, t.Name)
+			labels = append(labels, t.label())
 		}
 	}
-	a.choices("Compare with tab", names, func(i int) { a.startCompare(compareSpec{compareTab, names[i]}) })
+	a.choices("Compare with tab", labels, func(i int) { a.startCompare(compareSpec{compareTab, names[i]}) })
 }
 
 func (a *app) endComparison() {
@@ -90,7 +91,7 @@ func (a *app) startCompare(spec compareSpec) {
 					a.message("Choose a text tab")
 					return
 				}
-				c.label, c.reference, c.other = t.Name+" · Draft", t.doc.root, t
+				c.label, c.reference, c.other = t.label()+" · Draft", t.doc.root, t
 				break
 			}
 		}

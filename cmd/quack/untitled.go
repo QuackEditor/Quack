@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // An unnamed tab has no file. Its whole text is a draft over an empty
@@ -45,6 +46,34 @@ func (a *app) untitledName() string {
 		}
 		return name
 	}
+}
+
+// What to call the tab on screen. An unnamed tab goes by its first line
+// with any text. Its Name stays put, since other state refers to it.
+func (t *tab) label() string {
+	if !t.Untitled || t.diff != nil {
+		return t.Name
+	}
+	if t.doc != nil && (t.doc.root == nil || t.titled != t.doc.root) {
+		t.Title, t.titled = firstLine(t.doc.root), t.doc.root
+	}
+	if t.Title == "" {
+		return t.Name
+	}
+	return t.Title
+}
+
+// Read only the start of the text, since this runs after every edit.
+func firstLine(t *tree) string {
+	const scan, limit = 4096, 100
+	text := strings.ToValidUTF8(string(t.read(0, scan)), "")
+	blank := func(r rune) bool { return unicode.IsSpace(r) || !unicode.IsGraphic(r) }
+	text = strings.TrimLeftFunc(text, blank)
+	if i := strings.IndexAny(text, "\r\n"); i >= 0 {
+		text = text[:i]
+	}
+	line := []rune(strings.Join(strings.FieldsFunc(text, blank), " "))
+	return strings.TrimSpace(string(line[:min(len(line), limit)]))
 }
 
 func (a *app) newUntitled() {
@@ -219,6 +248,7 @@ func (a *app) nameTab(t *tab, name string) error {
 	}
 	a.renameUntitled(t, name)
 	t.Untitled, t.logged = false, nil
+	t.Title, t.titled = "", nil
 	d.path, d.disk = path, disk
 	d.saved, d.savedBOM = d.root, d.bom
 	d.lastType = time.Time{}

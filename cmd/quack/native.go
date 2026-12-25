@@ -441,6 +441,7 @@ const (
 	cursorNS
 	cursorNWSE
 	cursorNESW
+	cursorMove
 	cursorCount
 )
 
@@ -450,7 +451,7 @@ var systemCursorKinds = [cursorCount]C.SDL_SystemCursor{
 	cursorArrow: C.SDL_SYSTEM_CURSOR_DEFAULT, cursorText: C.SDL_SYSTEM_CURSOR_TEXT,
 	cursorHand: C.SDL_SYSTEM_CURSOR_POINTER, cursorWE: C.SDL_SYSTEM_CURSOR_EW_RESIZE,
 	cursorNS: C.SDL_SYSTEM_CURSOR_NS_RESIZE, cursorNWSE: C.SDL_SYSTEM_CURSOR_NWSE_RESIZE,
-	cursorNESW: C.SDL_SYSTEM_CURSOR_NESW_RESIZE,
+	cursorNESW: C.SDL_SYSTEM_CURSOR_NESW_RESIZE, cursorMove: C.SDL_SYSTEM_CURSOR_MOVE,
 }
 
 func (w *window) pointer(n int) {
@@ -762,7 +763,11 @@ func (w *window) showWelcome() {
 	w.pointer(cursorArrow)
 	w.setTitle(appName)
 	w.initWelcome()
-	// Restoring a maximized or fullscreen editor can move it to another display.
+	// The next project then opens maximized too.
+	if maximized, fullscreen, _ := w.placement(); maximized && !fullscreen {
+		return
+	}
+	// Restoring a fullscreen editor can move it to another display.
 	display := projectDisplay(windowGeometry{}, C.SDL_GetDisplayForWindow(w.handle))
 	w.restoreFrame(welcomeBounds(w.layoutScale, displayBounds(display)), w.layoutScale)
 }

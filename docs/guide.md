@@ -25,7 +25,7 @@ make
 
 Run `quack` to see the welcome screen. Click **Open folder** or press `Ctrl+O` (`⌘O` on macOS) to choose a folder. On Linux and the BSDs, Quack uses the system picker through the XDG desktop portal and falls back to Zenity or KDialog. Windows and macOS use their built-in dialogs. Use `quack .` to open the current folder directly.
 
-Open the command palette with `Ctrl+Shift+P` and choose **Switch Project** to close the current project and return to the welcome screen. Quack keeps your tabs and unsaved edits for next time. Choose **New Window** to keep the current project open. In either case, you can open a local folder or an SSH project from the welcome screen.
+Open the command palette with `Ctrl+Shift+P` and choose **Switch Project** to close the current project and return to the welcome screen. A maximized window stays maximized. Quack keeps your tabs and unsaved edits for next time. Choose **New Window** to keep the current project open. In either case, you can open a local folder or an SSH project from the welcome screen.
 
 With no file open, click the duck in the center of the editor to switch projects. You can also right-click the title bar duck and choose **Switch Project** or **New Window**. Middle-click the title bar duck to open a new window, or drag it to move the current window.
 
@@ -41,7 +41,7 @@ Quack stores recent paths and SSH URLs in `$XDG_STATE_HOME/quack/recent.json` (b
 
 On Linux, macOS and the BSDs, Quack returns your shell prompt after the first frame. You can close the terminal and keep editing. Use `quack -wait .` to keep the command running until you close the editor. The `-trace` option also stays in the foreground and prints the GPU name, drawable size, scaling and timings through the first buffer swap.
 
-The window title shows just the project folder name. Quack restores the last session for that folder, including the window size and position from normal windowed mode. Use `-maximized` or `-fullscreen` before the path to change the window size.
+The window title shows just the project folder name. Quack restores the last session for that folder, including the window size and position from normal windowed mode. You return to the screen you left: tabs, a project search and its results, Git Changes with the unfinished commit message, history and its search, an open commit or comparison, the find panel, and the places **Back** and **Forward** lead to. Searches and Git views load again, so they show the current state of the project. Clicking, scrolling or typing before they are ready stops the rest from being restored. Use `-maximized` or `-fullscreen` before the path to change the window size.
 
 Opening a local or SSH folder that's already open brings its window to the front. If you chose the folder on the welcome screen, that screen closes.
 
@@ -130,7 +130,7 @@ Drag the Quack logo or the empty space beside the tabs to move the window. Doubl
 
 On macOS, the standard window controls sit above the sidebar search field. You can drag the empty space beside them. The duck sits to the right of the settings gear. On other platforms, look for the duck beside search and the window controls at the far right.
 
-Click **+** after the last tab or press `Ctrl+N` to start writing without a file. The unnamed tab and its text stay in the project session across restarts. **Save All** skips it. `Ctrl+S` asks for a path relative to the project folder, such as `foo/bar/notes.md`, creates any missing folders and reveals the new file in the tree. It never replaces an existing file.
+Click **+** after the last tab or press `Ctrl+N` to start writing without a file. The tab takes its title from the first line that has any text. The unnamed tab and its text stay in the project session across restarts. **Save All** skips it. `Ctrl+S` asks for a path relative to the project folder, such as `foo/bar/notes.md`, creates any missing folders and reveals the new file in the tree. It never replaces an existing file.
 
 Files open just to the right of the current tab. The tab bar scrolls to bring the new tab fully into view. Selecting a file that is already open takes you to its existing tab.
 
@@ -368,7 +368,7 @@ Drag the divider to resize the sidebar. It keeps its share of the window when th
 
 In local projects, Quick Open (`Ctrl+P`) and project search follow ripgrep's default ignore rules. Both include non-hidden files that Git tracks even when they match a Git ignore rule. Quick Open matches characters in order anywhere in the file path. File names that start with your text come first, then names and paths containing it. File names use the file tree's Git colors, with the matching letters highlighted. The **>_** icon marks Quick Open. A label beside it shows when you are searching **Symbols** or picking a file to **Compare**. A row you select stays selected while more results arrive.
 
-Project search groups matches by file and shows how many each file has. The total is beside the search option icons. Every row opens the match it highlights. Matches on the same line share one line number and are joined by a vertical line. In a tall enough sidebar, the panel below the results shows the selected match with its file, line and surrounding text. Click it to open the match. In short windows, the selected row grows to two lines instead.
+Project search groups matches by file and shows how many each file has. The total is beside the search option icons. The up and down arrows next to them open the previous or next match, like Shift+F4 and F4. Every row opens the match it highlights. Matches on the same line share one line number and are joined by a vertical line. In a tall enough sidebar, the panel below the results shows the selected match with its file, line and surrounding text. Click it to open the match. In short windows, the selected row grows to two lines instead.
 
 Project search starts with case-sensitive literal text. Open text drafts take precedence over disk files, including in ignored folders. Refine the query if it reaches 3,000 matches.
 
@@ -490,23 +490,33 @@ Click **Tabs** or **Spaces** to select what Tab inserts and choose a width of 1�
 
 Click the branch name in the status bar to open the **branch panel** below the file tree. Click it again to close the panel. It shows a graph of local branches and remote branches already known to Git. The graph and search results show recent commits across branches first, keeping each parent below its children. The header counts each commit in the graph once, including rows that load as you scroll. The ring marks the current commit. Ages use short units such as **2h**, **2d** and **3w**. The current commit is also in bold.
 
-Hover over a commit to see the author, email and local date and time at the top. The subject appears below, followed by the branch labels and full commit ID. Hover over the author, subject or ID to reveal a button that copies the email address, subject or full ID.
+Hover over a commit to see the author and local date and time at the top. The subject appears below, followed by the branch labels and full commit ID. Hover over the author, subject or ID to reveal a button that copies the author as `Name <email>`, the subject or the full ID.
 
-Drag across any text, including the timestamp, to copy it on release. Double-click a word to copy it immediately and briefly highlight it. A checkmark confirms the copy. Long tooltips scroll as you drag past the top or bottom. Press **Esc** to dismiss the tooltip.
+Drag across any text, including the timestamp, to copy it on release. Double-click a word to copy it immediately and briefly highlight it. A checkmark confirms the copy, in place of the clock for the date. Long tooltips scroll as you drag past the top or bottom. Press **Esc** to dismiss the tooltip.
 
 When a path in view runs past the graph's edge, a scrollbar appears below the list. Drag it, swipe sideways or use **Shift+wheel**. Only the graph moves. The label beside the scrollbar shows the visible lanes, with **+** if later pages could add more. With the graph focused, **←** and **→** pan one column at a time. **↑** and **↓** bring the selected commit's dot into view.
 
-Click a commit message, hash or branch label to **inspect** the commit. **Enter** inspects the selected row. Double-clicking also leaves your branch and files in place. The commit's file opens in a tab of its own after your open files. Close it to return to them. Double-click the file in the list or its tab to keep the comparison in a tab, which stays when you go **Back** and until you close it or the project. The sidebar shows the full message, author, date and changed files. Click the hash at the top to copy it in full. Right-click a commit and choose **Copy Commit ID** to copy its full hash.
+Click a commit message, hash or branch label to **inspect** the commit. **Enter** inspects the selected row. Double-click a commit to keep its tab. Neither changes your branch or files. The commit opens on an [overview](#read-a-whole-commit) of all its changes, in a tab of its own after your open files. A file you select opens in a second tab beside it. Close that tab to return to the overview. Closing the overview, **Back** or Esc returns to your files. Double-click a file in the list or either tab to keep that one too, so that the next commit opens beside it. The other tabs stay too when you switch to another tab, in italics, until you open another commit or go **Back**. Kept tabs stay when you go **Back** and until you close them. Selecting one opens its commit again. Reopening the project restores these tabs. The sidebar shows the full message, author, date and changed files. The up and down arrows above the files open the previous or next one, like Shift+F8 and F8. Click the full hash at the top to copy it. Drag across the message, author or date to copy that text on release, or double-click a word. Hover over the headline, body or author for a button that copies the headline, the body or the author as `Name <email>`. Right-click a commit and choose **Copy Commit ID** to copy its full hash.
 
 - Use **↑** and **↓** to preview a changed file, then **Enter** to focus its diff. **F7** moves to the next change and **F8** to the next file in this comparison. Add **Shift** to go backwards.
 - Both panes are read-only. The left shows the parent and the right shows the selected commit. The first commit has an empty left pane. For a merge, use **Parent 1** above the message to choose another parent.
 - Press **Esc** or click **‹ Back** to return to the same graph row or search result.
 
+### Read a whole commit
+
+The overview shows every changed file of a commit or comparison on one page, with three lines around each change. The header of the file you are reading stays at the top.
+
+- Click a file's header to open its full comparison, or double-click a line to open the file there. The heading above the files in the sidebar, or the overview's tab, returns to the same place.
+- Click the arrow in a header to fold or unfold that file.
+- Drag across lines, or Shift+click, to select them. **Ctrl+C** copies them without the `+` and `-` signs.
+- **F7** and **Shift+F7** move between changes. The arrows, **Page Up**, **Page Down**, **Home** and **End** scroll.
+- Files longer than 3,000 lines are cut short. Open them to see the rest.
+
 ### Use the branch panel
 
 The panel starts closed. Quack remembers whether it is open for all projects, across branch switches and restarts. You can also run **Git: Toggle Branch Panel** from the command palette.
 
-Drag the panel's top edge to resize it. Double-click the edge to reset it to half of the sidebar. Each project keeps its own height. Click the gear in the panel's header for the [Git controls](#sync-branches-and-remotes).
+Drag the panel's top edge to resize it. Double-click the edge to reset it to half of the sidebar. Where it meets the sidebar's edge, one drag resizes both and a double-click resets both. Each project keeps its own height. Click the gear in the panel's header for the [Git controls](#sync-branches-and-remotes).
 
 A commit you click opens above the panel in place of the file tree, and the graph stays visible. Press **Esc** to get the tree back. **Tab** moves between the tree and the graph, and **Esc** returns to the editor.
 
@@ -516,7 +526,7 @@ The panel is hidden in Git Changes, search results, a file's list of commits and
 
 ### Author avatars
 
-**Settings → Git avatars** controls the graph, search results, file history, commit details and blame. Hover over an author to see the name and email recorded in Git.
+**Settings → Git avatars** controls the graph, search results, file history, commit details and blame. Hover over an author in blame to see the name and email recorded in Git.
 
 - **Local initials only** is the default. Quack draws initials in a consistent color without contacting an avatar service.
 - **Disabled** hides avatars and makes no avatar requests.
@@ -729,7 +739,7 @@ Highlighting is approximate. Quack looks back at most 8 KiB for context, so a ju
 
 ## Drafts and recovery
 
-Project state lives under `$XDG_STATE_HOME/quack` (by default `~/.local/state/quack`). It contains tab paths, selections, scroll positions, expanded folders and a compact record of outstanding edits. It can contain private code. Quack checkpoints edits periodically and writes the session again on normal exit.
+Project state lives under `$XDG_STATE_HOME/quack` (by default `~/.local/state/quack`). It contains tab paths, the IDs of commits you had open, search and find text, an unfinished commit message, selections, scroll positions, expanded folders and a compact record of outstanding edits. It can contain private code. Quack checkpoints edits periodically and writes the session again on normal exit.
 
 Quack reads existing settings and reuses earlier project folders so your drafts and session locks stay available after an upgrade.
 

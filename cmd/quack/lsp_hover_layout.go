@@ -136,6 +136,7 @@ type hoverLine struct {
 	avatar        *avatarAuthor
 	field         *hoverCopyField
 	clockX        int // left edge of the clock before a Git timestamp
+	clockAt       int // where the timestamp starts in the text
 }
 
 // Most hovers reuse the sidebar faces. Only a separate editor zoom needs
@@ -388,7 +389,7 @@ func (a *app) drawHoverLines(c *hoverCard) {
 			at, x = cell.end, x+cell.width+right
 		}
 		if line.clockX != 0 {
-			a.icon(iconClock, line.clockX+7, y+step/2, a.muted)
+			a.clock(line.clockX+7, y+step/2, c.copied == clockRow && !c.copiedUntil.IsZero())
 		}
 	}
 	a.shiftY = parent

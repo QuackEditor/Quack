@@ -9,7 +9,7 @@ import (
 const (
 	tabTop     = 5
 	tabMin     = 112
-	tabIcon    = 19 // center of the file icon
+	tabIcon    = 19 // left of the file icon, 7 before its center
 	tabOverlap = 19
 	tabFade    = 30
 	tabLabel   = 44 // left inset with a file icon
@@ -36,6 +36,7 @@ type tabTitle struct {
 
 	owner        *tab
 	path, label  string
+	name         string // the full label, before fitting
 	width, inset int
 	x, w         int
 	shift        float64 // animated displacement from the normal slot
@@ -46,14 +47,21 @@ func (a *app) measureTab(title *tabTitle, t *tab, space int) {
 	path := t.Name
 	name := t.title()
 	if title.path != path {
-		*title = tabTitle{owner: t, path: path, width: a.width(&a.files, name)}
+		*title = tabTitle{owner: t, path: path, name: name, width: a.width(&a.files, name)}
+	} else if title.name != name {
+		// Typing renames an unnamed tab. Keep its place in any animation.
+		title.name, title.width, title.w = name, a.width(&a.files, name), 0
 	}
 	kind := a.git.mark(path).kind
 	end := tabEnd
 	if kind.badge() != "" {
 		end += tabBadge
 	}
-	w := min(space, clamp(title.width+tabLabel+end, tabMin, max(220, a.prefs.InterfaceSize*14)))
+	limit := max(220, a.prefs.InterfaceSize*14)
+	if t.diff.whole() {
+		limit = max(limit, title.width+tabLabel+end) // always short, and ends in what tells it apart
+	}
+	w := min(space, clamp(title.width+tabLabel+end, tabMin, limit))
 	if title.w == w && title.kind == kind {
 		return
 	}
@@ -64,7 +72,11 @@ func (a *app) measureTab(title *tabTitle, t *tab, space int) {
 	}
 	title.label = name
 	if available := w - title.inset - end; title.width > available {
-		title.label = a.fitName(&a.files, name, available)
+		at := ellipsisMiddle
+		if t.Untitled && t.diff == nil {
+			at = ellipsisEnd // a line of text, not a file name
+		}
+		title.label = a.fitLabel(&a.files, name, available, at)
 	}
 }
 
@@ -80,6 +92,7 @@ type tabStrip struct {
 	transition  *tabTransition
 	swapPreview bool
 	guest       closingGuest
+	overview    string // the last title of the commit's own tab
 	last        time.Time
 }
 
@@ -101,7 +114,7 @@ func (a *app) layoutTabs(space int) {
 	r.extent = 0
 	for i, t := range a.Tabs {
 		title := &r.titles[i]
-		if refresh || title.path != t.Name {
+		if refresh || title.path != t.Name || t.Untitled && title.name != t.title() {
 			a.measureTab(title, t, space)
 		}
 		title.x = max(0, r.extent-tabOverlap)
@@ -167,10 +180,13 @@ func (a *app) tabAt(x, y int) (tabArea, bool) {
 		}
 		// The selected tab is in front. Otherwise the right tab overlaps
 		// the left, matching the back-to-front order in tabBar.
-		if t.idx == a.Active {
+		if t.idx == a.Active && (a.overviewTab.w == 0 || a.showingKept()) {
 			return t, true
 		}
 		hit, found = t, true
+	}
+	if a.overOverviewTab(x, y) {
+		return tabArea{}, false
 	}
 	return hit, found
 }
@@ -207,6 +223,9 @@ func (a *app) tabBar() {
 	shift := a.shiftX
 	a.shiftX = scrollShift{}
 	a.drawClosingGuest()
+	if !a.overviewSelected() {
+		a.drawOverviewTab()
+	}
 	a.shiftX = shift
 	if active != nil {
 		a.clip = a.tabRow.view
@@ -215,6 +234,9 @@ func (a *app) tabBar() {
 	a.shiftX = scrollShift{}
 	a.tabFades(view, a.tabsHidden(space))
 	a.full()
+	if a.overviewSelected() {
+		a.drawOverviewTab()
+	}
 	a.drawGuest()
 	left := a.Width + max(4, min(space, extent))
 	layout.buttons[newTabButton] = box{left, 0, newTabWidth, topBar}
@@ -275,7 +297,11 @@ func (a *app) drawTab(b tabArea, hover bool) {
 		if close.w == 0 {
 			a.clip.w = min(clip.w, b.x+b.w-16-clip.x)
 		}
-		a.fileIcon(b.x+19, tabMid, t.path())
+		if t.diff.whole() {
+			a.icon(iconGitDiff, b.x+tabIcon+7, tabMid, text)
+		} else {
+			a.fileIcon(b.x+tabIcon, tabMid, t.path())
+		}
 		a.clip = clip
 	}
 	if close.w == 0 {

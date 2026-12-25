@@ -37,6 +37,11 @@ func TestGitInspectWithoutCheckout(t *testing.T) {
 	for _, ref := range []int{-1, 0, 1} {
 		a.chooseHistory(idx, ref, ref < 0)
 		waitHistory(t, a)
+		if o := a.overview(); o == nil || len(o.files) != 1 || a.doc() != nil {
+			t.Fatal("expected the whole commit")
+		}
+		press(a, "F8", 0)
+		waitHistory(t, a)
 		v := a.inspection()
 		if v == nil || v.id != h.rows[idx].id || len(v.paths) != 1 || a.revision == nil || a.revision.old.root.len() != 0 || contents(a.revision.draft.root) != "first\n" {
 			t.Fatal("root inspection", v)
@@ -54,6 +59,8 @@ func TestGitInspectWithoutCheckout(t *testing.T) {
 	}
 	h.selected = 0
 	press(a, "Return", 0)
+	waitHistory(t, a)
+	press(a, "F8", 0)
 	waitHistory(t, a)
 	v := a.inspection()
 	if v == nil || v.message != "change\n\ndetails" || len(v.paths) != 2 || v.selected != 0 || !a.doc().readOnly || a.revision.draft == d {
@@ -205,23 +212,25 @@ func TestInspectorMatchesCommitCard(t *testing.T) {
 			return int(q.u) == a.icons[id].x && q.color == color
 		})
 	}
-	if !drawn(iconClock, a.muted) || !drawn(iconDuplicate, a.dim) {
-		t.Fatal("expected a clock beside the date and a copy button beside the hash")
+	if !drawn(iconClock, a.muted) || drawn(iconDuplicate, a.dim) || drawn(iconDuplicate, a.fg) {
+		t.Fatal("expected a clock beside the date and no copy button until hover")
 	}
 	v.copiedUntil = time.Now()
 	if !drawn(iconCheck, a.green) {
 		t.Fatal("expected a check after copying")
 	}
 	a.tickInspector(v, v.copiedUntil)
-	if !v.copiedUntil.IsZero() || !drawn(iconDuplicate, a.dim) {
-		t.Fatal("the copy button should return")
+	if !v.copiedUntil.IsZero() || drawn(iconCheck, a.green) {
+		t.Fatal("the check should clear")
 	}
 	// One background covers the hash and its icon.
 	list := a.sidebarList()
 	b := a.commitHashButton(v, list.header)
 	for _, x := range []int{commitHashX + 2, b.x + b.w - 4} {
 		a.mx, a.my = x, b.y+4
-		drawn(iconDuplicate, a.fg)
+		if !drawn(iconDuplicate, a.fg) {
+			t.Fatal("no copy button on hover")
+		}
 		if !slices.Contains(a.list, quad{uint16(b.x), uint16(b.y), uint16(b.w), uint16(b.h), -1, 0, a.toolHover()}) || !a.overInspectorHeading(x, b.y+4) {
 			t.Fatal("expected one button for the hash and its icon", x, b)
 		}

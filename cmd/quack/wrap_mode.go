@@ -92,6 +92,9 @@ func (a *app) changedWrap() {
 	if r := a.review; r != nil && !a.wrapEnabled(r.item.name) {
 		r.wrap, r.sub = nil, 0
 	}
+	if v := a.inspection(); v != nil && v.overview != nil {
+		v.overview.cols = 0 // lay out again
+	}
 	if c := a.syncUI.editor; c != nil && !a.wrapEnabled(c.wrapName()) {
 		c.wrap = nil
 	}

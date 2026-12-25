@@ -23,10 +23,16 @@ type commitDetails struct {
 	left, right         string
 	paths               []string
 	files               map[string]stagedFile
+	ids                 []string // the two sides, or one without a parent
 }
 
 type commitInspector struct {
 	commitDetails
+	ref                commitRef
+	overview           *commitOverview
+	restoring          *tab     // the kept tab the comparison loads for
+	scroll             position // where a restored comparison starts
+	idle               bool     // stay without a file once the commit loads
 	selected           int
 	keep               bool // keep the comparison in a tab once it loads
 	row                position
@@ -37,6 +43,8 @@ type commitInspector struct {
 	preview            <-chan reviewData
 	width              int
 	lines              []string
+	starts             []int // where each line begins in the message
+	picked             messageSelection
 	subjectLines       int
 	messageRows        int // list rows reserved for the tighter message lines
 	copiedUntil        time.Time
@@ -56,13 +64,16 @@ func (a *app) inspection() *commitInspector {
 	return nil
 }
 
-func (v *commitInspector) busy() bool { return v != nil && (v.loading != nil || v.preview != nil) }
+func (v *commitInspector) busy() bool {
+	return v != nil && (v.loading != nil || v.preview != nil || v.selected < 0 && v.overview.busy())
+}
 func (v *commitInspector) stop() {
 	if v != nil {
 		v.cancel()
 		if v.cancelFile != nil {
 			v.cancelFile()
 		}
+		v.overview.release(false)
 	}
 }
 
@@ -97,9 +108,13 @@ func readCommit(ctx context.Context, root, id string, parent int) (commitDetails
 	return c, err
 }
 
+func diffTree(output ...string) []string {
+	return append([]string{"diff-tree", "--root", "--no-commit-id", "-r", "--no-abbrev", "--no-relative", "--find-renames", "--no-ext-diff", "--ignore-submodules=none"}, output...)
+}
+
 func (c *commitDetails) loadChanges(ctx context.Context, root string, ids []string) error {
-	args := []string{"diff-tree", "--root", "--no-commit-id", "-r", "--raw", "-z", "--no-abbrev", "--no-relative", "--find-renames", "--no-ext-diff", "--ignore-submodules=none"}
-	args = append(args, ids...)
+	c.ids = ids
+	args := append(diffTree("--raw", "-z"), ids...)
 	out, err := gitCommand(ctx, root, append(args, "--")...).Output()
 	if err != nil {
 		return err
@@ -117,12 +132,10 @@ func (c *commitDetails) loadChanges(ctx context.Context, root string, ids []stri
 }
 
 func (a *app) inspectCommit(id string, parent int, path string, line int) {
-	a.beginInspection(path, line, func(ctx context.Context, root string) (commitDetails, error) {
-		return readCommit(ctx, root, id, parent)
-	})
+	a.replaceInspection(path, line, commitRef{ID: id, Parent: parent})
 }
 
-func (a *app) beginInspection(path string, line int, load func(context.Context, string) (commitDetails, error)) {
+func (a *app) beginInspection(path string, line int, ref commitRef) {
 	h, full := a.history, !a.listInPanel()
 	if h == nil {
 		if a.graph == nil {
@@ -143,7 +156,7 @@ func (a *app) beginInspection(path string, line int, load func(context.Context, 
 	a.keys.resetFocus()
 	ctx, cancel := context.WithCancel(context.Background())
 	ch := make(chan inspectionResult, 1)
-	h.inspect = &commitInspector{loading: ch, cancel: cancel, selected: -1, note: "Loading changes…", labelAt: gitProgressDeadline(), path: path, line: line}
+	h.inspect = &commitInspector{ref: ref, loading: ch, cancel: cancel, selected: -1, note: "Loading changes…", labelAt: gitProgressDeadline(), path: path, line: line}
 	a.hold.wait(h.inspect.labelAt)
 	a.focus, a.paint = "tree", true
 	if full {
@@ -152,7 +165,7 @@ func (a *app) beginInspection(path string, line int, load func(context.Context, 
 	}
 	go func(root string) {
 		defer cancel()
-		c, err := load(ctx, root)
+		c, err := ref.load(ctx, root)
 		ch <- inspectionResult{c, err}
 	}(a.root)
 }
@@ -168,9 +181,14 @@ func (a *app) endInspection() {
 }
 
 func (a *app) leaveInspection() {
-	h := a.history
+	h, ref := a.history, commitRef{}
+	if v := a.inspection(); v != nil {
+		ref = v.ref
+	}
+	stashed := func(t *tab) bool { return t.diff.ref.same(ref) }
 	if h.fromBlame {
 		a.closeHistory()
+		a.dropStashed(stashed)
 		if h.returnChanges {
 			a.toggleGitView()
 		}
@@ -184,6 +202,7 @@ func (a *app) leaveInspection() {
 	}
 	a.endInspection()
 	a.closeRevision()
+	a.dropStashed(stashed)
 	a.stopScroll()
 	a.paint = true
 	a.focus = "tree"
@@ -194,6 +213,7 @@ func (a *app) leaveInspection() {
 }
 
 func (a *app) pollInspection(v *commitInspector) {
+	a.pollOverview(v.overview)
 	select {
 	case r := <-v.loading:
 		v.loading = nil
@@ -208,9 +228,21 @@ func (a *app) pollInspection(v *commitInspector) {
 			return
 		}
 		i := slices.Index(v.paths, v.path)
-		if i < 0 {
+		if t := v.restoring; t != nil && !t.diff.whole() {
+			a.restoreFile(v, t, i)
+			return
+		}
+		v.restoring = nil
+		if r := v.comparison; i < 0 && !v.idle && r != nil && r.base.file != nil {
+			i = 0 // nothing to give an overview of
+		}
+		if i < 0 || v.idle {
 			v.line = 0
-			i = 0
+			a.showOverview(v)
+			if v.keep {
+				a.keepDiff()
+			}
+			return
 		}
 		a.inspectFile(v, i)
 	case r := <-v.preview:
@@ -246,6 +278,14 @@ func (a *app) pollInspection(v *commitInspector) {
 			p.row = position(max(0, row-4))
 		}
 		v.line = 0
+		if v.scroll > 0 {
+			p.showDraft(v.scroll)
+			v.scroll = 0
+		}
+		if t := v.restoring; t != nil {
+			v.restoring = nil
+			t.diff.revisionPreview, t.diff.details = p, v.commitDetails
+		}
 		a.revision = p
 		a.bindEditor()
 		v.note = ""
@@ -264,21 +304,35 @@ func (a *app) inspectFile(v *commitInspector, i int) {
 		v.cancelFile()
 	}
 	if v.selected >= 0 {
-		v.line = 0
+		v.line, v.scroll = 0, 0
 	}
-	v.keep = false
+	v.keep, v.idle, v.restoring = false, false, nil
 	a.closeRevision()
 	a.stopScroll()
 	a.paint = true
-	if _, commit := v.diffLabel(); commit != "" && v.line == 0 {
-		if n := a.keptTab(v, v.paths[i]); n >= 0 {
+	_, commit := v.diffLabel()
+	var kept *tab
+	if n := a.keptTab(v, v.paths[i]); n >= 0 && commit != "" && v.line == 0 {
+		kept = a.Tabs[n]
+	}
+	a.dropStashed(func(t *tab) bool { return t != kept && !t.diff.whole() })
+	if kept != nil {
+		if n := slices.Index(a.Tabs, kept); n >= 0 {
 			v.selected, v.preview, v.cancelFile, v.note = i, nil, nil, ""
 			a.selectKept(n)
+			if t := a.Tabs[n]; t.diff.revisionPreview == nil {
+				a.loadKept(v, t, i)
+				return
+			}
 			a.showKept(a.Tabs[n])
 			a.revealRow(a.sidebarList(), v.fileRow(i), 0)
 			return
 		}
 	}
+	a.loadFile(v, i)
+}
+
+func (a *app) loadFile(v *commitInspector, i int) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	ch := make(chan reviewData, 1)
 	v.selected, v.preview, v.cancelFile, v.note = i, ch, cancel, "Loading diff…"
@@ -306,12 +360,67 @@ func (a *app) inspectFile(v *commitInspector, i int) {
 	}(a.root)
 }
 
+// Close the comparison but not the commit, with no file selected.
+func (a *app) closeInspectedFile(v *commitInspector) {
+	if v.cancelFile != nil {
+		v.cancelFile()
+	}
+	a.closeRevision()
+	a.stopScroll()
+	v.selected, v.preview, v.cancelFile, v.keep, v.line = -1, nil, nil, false, 0
+	v.restoring, v.scroll, v.idle = nil, 0, true
+	if v.loading == nil {
+		a.showOverview(v)
+	}
+	a.focus, a.paint = "tree", true
+}
+
+func (v *commitInspector) filesLabel() string {
+	if len(v.paths) == 1 {
+		return "1 file changed"
+	}
+	return fmt.Sprintf("%d files changed", len(v.paths))
+}
+
+// Up and down arrows at the right of the row above the files.
+func (a *app) fileSteps(v *commitInspector, s scrollList) box {
+	right := a.Width - 1
+	if track := a.sidebarTrack(s); track.w > 0 {
+		right = track.x
+	}
+	const width = 56
+	if v.loading != nil || len(v.paths) < 2 || right-width < 12+a.width(&a.caption, v.filesLabel())+4 {
+		return box{}
+	}
+	return box{right - width, s.origin() + (v.messageRows+1)*s.stride + 1, width, s.stride - 1}
+}
+
+// The heading above the files returns from one of them to the overview.
+func (a *app) overFilesLabel(x, y int) bool {
+	v := a.inspection()
+	if v == nil || v.loading != nil || v.selected < 0 || a.sidebarResults() != nil || x < 0 {
+		return false
+	}
+	s := a.sidebarList()
+	top := s.origin() + (v.messageRows+1)*s.stride
+	return y >= max(top, s.top()) && y < min(top+s.stride, s.top()+s.height) && x < 16+a.width(&a.caption, v.filesLabel())
+}
+
+func (a *app) overFileSteps(x, y int) bool {
+	v := a.inspection()
+	if v == nil || a.sidebarResults() != nil || x >= a.Width-splitGrab {
+		return false
+	}
+	s := a.sidebarList()
+	return y >= s.top() && y < s.top()+s.height && a.fileSteps(v, s).has(x, y)
+}
+
 func (v *commitInspector) fileRow(i int) int { return v.messageRows + 2 + i }
 func (a *app) inspectorKey(v *commitInspector, e event) {
 	i := v.selected
 	switch e.key {
 	case "Return", "Keypad Enter":
-		if a.revision != nil {
+		if a.revision != nil || a.overview() != nil {
 			a.focus = "code"
 		}
 		return
@@ -405,6 +514,16 @@ func (a *app) commitHashSpace(v *commitInspector) int {
 	return space
 }
 
+// Show the whole hash if it fits. Otherwise keep its start, which is what
+// people use, with an ellipsis if there is room for more than the short form.
+func (a *app) commitHashLabel(v *commitInspector) string {
+	space := a.commitHashSpace(v)
+	if id := a.fitLabel(&a.small, v.id, space, ellipsisEnd); len(id) >= 7+len("…") {
+		return id
+	}
+	return a.fitName(&a.small, v.id[:7], space)
+}
+
 // The heading lines up with the one over the comparison beside it. Its
 // buttons fill it down to the line below.
 func (a *app) inspectorButton(x, w, header int) box { return box{x, header, w, revisionBar - 1} }
@@ -414,7 +533,7 @@ func (a *app) commitHashButton(v *commitInspector, header int) box {
 	if v.loading != nil || v.id == "" || v.comparison != nil && v.comparison.branches() {
 		return box{}
 	}
-	id := a.fitName(&a.small, v.id[:7], a.commitHashSpace(v))
+	id := a.commitHashLabel(v)
 	return a.inspectorButton(inspectorBack, commitHashX-inspectorBack+a.width(&a.small, id)+2+hoverCopyWidth, header)
 }
 
@@ -446,16 +565,19 @@ func (a *app) overInspectorHeading(x, y int) bool {
 	return a.inspectorButton(0, inspectorBack, s.header).has(x, y) || menu.has(x, y) || a.commitHashButton(v, s.header).has(x, y)
 }
 
-// Match the commit card: the hash takes its lane's color.
+// Match the commit card: the hash takes its lane's color, and the copy icon
+// shows on hover.
 func (a *app) drawCommitHash(v *commitInspector, b box, over bool) {
-	icon, color := iconDuplicate, a.toolInk(over, false)
 	if over {
 		a.fillBox(b, a.toolHover())
 	}
-	id := a.fitName(&a.small, v.id[:7], a.commitHashSpace(v))
+	id := a.commitHashLabel(v)
 	a.note(commitHashX, b.y+revisionBar/2+4, id, a.hashColor(v.id))
+	icon, color := iconDuplicate, a.toolInk(over, false)
 	if !v.copiedUntil.IsZero() {
 		icon, color = iconCheck, a.green
+	} else if !over {
+		return
 	}
 	a.icon(icon, b.x+b.w-hoverCopyWidth/2, b.y+revisionBar/2, color)
 }
@@ -470,27 +592,86 @@ func (a *app) copyCommitHash(v *commitInspector) {
 }
 
 func (a *app) tickInspector(v *commitInspector, now time.Time) {
-	if v != nil && !v.copiedUntil.IsZero() && !now.Before(v.copiedUntil) {
+	if v == nil {
+		return
+	}
+	a.tickMessage(&v.picked, now)
+	if !v.copiedUntil.IsZero() && !now.Before(v.copiedUntil) {
 		v.copiedUntil = time.Time{}
 		a.paint = true
 	}
 }
 
+type bylineLayout struct {
+	name, stamp     string
+	x               int
+	buttonX, stampX int
+	dateX           int // the author's side of the row ends here
+}
+
 // Keep the author beside the avatar and the date at the right, as in the
 // commit card. A narrow sidebar gives up the name before the date.
-func (a *app) drawCommitByline(v *commitInspector, x, mid int) {
-	right := a.clip.w - 11
-	if v.when != 0 {
-		stamp := a.fitName(&a.small, localDateTime(v.when), right-x-hintClockWidth)
-		left := right - a.width(&a.small, stamp)
-		a.note(left, mid+4, stamp, a.muted)
-		a.icon(iconClock, left-hintClockWidth+7, mid, a.muted)
-		right = left - hintClockWidth - 8
-		if right-x < 24 {
-			return
-		}
+func (a *app) bylineLayout(v *commitInspector, s scrollList) bylineLayout {
+	right := a.Width - 12
+	if track := a.sidebarTrack(s); track.w > 0 {
+		right = track.x - 11
 	}
-	a.note(x, mid+4, a.fitName(&a.small, v.byline, right-x), a.dim)
+	l := bylineLayout{x: 11, dateX: a.Width}
+	if v.identity != nil && v.id != "" && a.prefs.GitAvatars != avatarOff {
+		l.x += clamp(s.stride-4, 10, avatarSize)&^1 + 5
+	}
+	l.buttonX = l.x
+	room := 0
+	if v.fieldText(authorField) != "" {
+		room = fieldCopyWidth
+	}
+	if v.when != 0 {
+		date := localDateTime(v.when)
+		fit := func(room int) int {
+			l.stamp = a.fitName(&a.small, date, room)
+			l.stampX = right - a.width(&a.small, l.stamp)
+			return l.stampX - hintClockWidth - 8
+		}
+		space := right - l.x - hintClockWidth
+		end := fit(space)
+		if end-l.x < 24+room {
+			// The button takes the start of the date only while it shows.
+			// Keep its place on the author's side, so it can be reached.
+			l.dateX = l.x + room
+			copied := v.picked.field == authorField && !v.picked.copied.IsZero()
+			if room > 0 && (copied || a.sidebarHover() && a.mx < l.dateX && a.overByline(a.mx, a.my)) {
+				fit(space - room)
+			}
+			return l
+		}
+		l.dateX = l.stampX - hintClockWidth
+		right = end
+	}
+	l.name = a.fitName(&a.small, v.byline, right-l.x-room)
+	l.buttonX = l.x + a.width(&a.small, l.name) + 2
+	return l
+}
+
+func (a *app) drawCommitByline(v *commitInspector, s scrollList, mid int) {
+	l := a.bylineLayout(v, s)
+	m := &v.picked
+	part := func(x int, label, text string, start int, color ink) {
+		if a.showsSelection(m) && m.hi() > start && m.lo() < start+len(text) {
+			lo, hi := max(0, m.lo()-start), min(len(text), m.hi()-start)
+			left := a.width(&a.small, label[:fittedOffset(label, text, lo, false)])
+			right := a.width(&a.small, label[:fittedOffset(label, text, hi, true)])
+			a.fill(x+left, mid-9, right-left, 18, a.selection)
+		}
+		a.note(x, mid+4, label, color)
+	}
+	name, date := v.bylineStarts()
+	if l.stamp != "" {
+		part(l.stampX, l.stamp, localDateTime(v.when), date, a.muted)
+		a.clock(l.stampX-hintClockWidth+7, mid, m.field == dateField && !m.copied.IsZero())
+	}
+	if l.name != "" {
+		part(l.x, l.name, v.byline, name, a.dim)
+	}
 }
 
 func (a *app) drawInspector(v *commitInspector, s scrollList) {
@@ -519,19 +700,20 @@ func (a *app) drawInspector(v *commitInspector, s scrollList) {
 	}
 	a.clip = box{0, s.top(), a.Width - 1, s.height}
 	track := a.sidebarTrack(s)
-	hover := a.sidebarHover()
+	hover := a.rowHover()
 	onTrack := hover && track.has(a.mx, a.my)
 	if track.w > 0 {
 		a.clip.w = track.x
 	}
 	a.shiftY = s.shift(a.scale)
 	for i, line := range v.lines {
-		face, color := &a.small, a.dim
+		face, color := a.messageFace(v, i), a.dim
 		if i < v.subjectLines {
-			face, color = &a.ui, a.fg
+			color = a.fg
 		}
 		baseline := s.origin() + v.messageLine(i)
 		if baseline > s.top()-commitMessageStep && baseline < s.top()+s.height+commitMessageStep {
+			a.drawMessageSelection(v, i, s.origin()+v.messageTop(i))
 			a.label(face, 12, baseline, line, color)
 		}
 	}
@@ -543,21 +725,23 @@ func (a *app) drawInspector(v *commitInspector, s scrollList) {
 		mid := y + s.stride/2
 		switch {
 		case i == v.messageRows:
-			x := 11
 			if who := v.identity; who != nil {
-				x = a.drawAvatar(x, mid, s.stride, who.name, who.email, v.id)
-				if hover && !onTrack && a.my >= max(y, s.top()) && a.my < y+s.stride {
-					a.authorHint = authorLabel(who.name, who.email)
-				}
+				a.drawAvatar(11, mid, s.stride, who.name, who.email, v.id)
 			}
-			a.drawCommitByline(v, x, mid)
+			a.drawCommitByline(v, s, mid)
 		case i == v.messageRows+1:
 			a.fill(12, y, a.Width-24, 1, a.border)
-			label := fmt.Sprintf("%d files changed", len(v.paths))
-			if len(v.paths) == 1 {
-				label = "1 file changed"
+			color := a.dim
+			if v.selected < 0 || hover && !onTrack && a.my >= s.top() && a.overFilesLabel(a.mx, a.my) {
+				color = a.fg
 			}
-			a.label(&a.caption, 12, mid+5, label, a.dim)
+			a.label(&a.caption, 12, mid+5, v.filesLabel(), color)
+			if steps := a.fileSteps(v, s); steps.w > 0 {
+				for i, symbol := range []symbol{iconUp, iconDown} {
+					b := box{steps.x + i*steps.w/2, steps.y, steps.w / 2, steps.h}
+					a.toolIcon(b, symbol, hover && a.my >= s.top() && b.has(a.mx, a.my), false)
+				}
+			}
 		default:
 			n := i - v.fileRow(0)
 			name := v.paths[n]
@@ -576,6 +760,7 @@ func (a *app) drawInspector(v *commitInspector, s scrollList) {
 			a.label(&a.files, 36, mid+a.fileBaseline, a.fitName(&a.files, filepath.ToSlash(name), a.clip.w-68), a.fg)
 		}
 	}
+	a.drawFieldButtons(v, s)
 	a.shiftY = scrollShift{}
 	a.clip.w = a.Width - 1
 	a.drawScrollbar(s, a.Width, a.drag == "sideScroll" || onTrack)
@@ -614,18 +799,21 @@ func (a *app) commitLine(line string, room int, face *face) (string, string) {
 func (a *app) inspectorList(v *commitInspector, s scrollList) scrollList {
 	if v.width != a.Width && v.message != "" {
 		v.width = a.Width
-		v.lines = nil
+		v.lines, v.starts = nil, nil
+		start := 0
 		for i, line := range strings.Split(v.message, "\n") {
 			face := &a.small
 			if i == 0 {
 				face = &a.ui
 			}
 			for {
-				part, rest := a.commitLine(line, a.Width-42, face)
-				v.lines = append(v.lines, part)
+				part, rest := a.commitLine(line, a.Width-50, face)
+				v.lines, v.starts = append(v.lines, part), append(v.starts, start)
 				if rest == "" {
+					start += len(line) + 1
 					break
 				}
+				start += len(line) - len(rest)
 				line = rest
 			}
 			if i == 0 {
@@ -676,6 +864,26 @@ func (a *app) inspectorPress(e event, s scrollList, v *commitInspector) {
 				}
 			})
 		}
+		return
+	}
+	if a.overFileSteps(e.x, e.y) {
+		a.focus = "tree"
+		b := a.fileSteps(v, s)
+		a.stepChangedFile(e.x < b.x+b.w/2)
+		return
+	}
+	if a.overFilesLabel(e.x, e.y) {
+		a.returnToOverview(v)
+		a.focus = "tree"
+		return
+	}
+	if f := a.fieldButtonAt(e.x, e.y); f != noField {
+		a.focus = "tree" // keep a habitual Ctrl+C from replacing the copy
+		a.copyField(v, f)
+		return
+	}
+	if a.overMessage(e.x, e.y) || a.overByline(e.x, e.y) {
+		a.pressMessage(v, e)
 		return
 	}
 	i := s.index(e.y) - v.fileRow(0)

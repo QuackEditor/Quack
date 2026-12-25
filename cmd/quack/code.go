@@ -78,6 +78,10 @@ func (a *app) projectDuckArea() box {
 func (a *app) codeView() {
 	a.refreshSymbolLink()
 	a.blame.hits = a.blame.hits[:0]
+	if o := a.overview(); o != nil {
+		a.drawOverview(o)
+		return
+	}
 	if v := a.inspection(); v != nil && a.revision == nil {
 		if !v.busy() || v.labelAt.IsZero() {
 			a.note(a.Width+14, a.barHeight()+28, a.fitName(&a.small, v.note, a.w-a.Width-25), a.dim)
@@ -94,7 +98,9 @@ func (a *app) codeView() {
 	}
 	if d == nil {
 		if t := a.current(); t != nil {
-			if t.missing {
+			if t.diff != nil {
+				a.note(a.Width+14, topBar+28, a.fitName(&a.small, "Select this tab again to load its changes", a.w-a.Width-25), a.dim)
+			} else if t.missing {
 				a.missingFilePanel(t, a.contentBottom())
 			}
 			return

@@ -443,7 +443,7 @@ func (a *app) drawStatus() {
 	if t.dirty() {
 		unsaved = 14
 	}
-	name := a.fitName(&a.small, t.Name, max(0, space-measure(info)-statusFileRoom-8-unsaved))
+	name := a.fitName(&a.small, t.label(), max(0, space-measure(info)-statusFileRoom-8-unsaved))
 	s.path = box{left, top, min(space, a.statusFileWidth(name)+unsaved+statusFileRoom), statusHeight}
 	a.clip = box{0, top, right, statusHeight}
 	a.drawStatusButton(s.path, false)

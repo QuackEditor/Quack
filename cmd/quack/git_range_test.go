@@ -39,7 +39,7 @@ func TestGitHistoryComparisons(t *testing.T) {
 	selectTarget("feature.txt", "Compare with Selected")
 	waitHistory(t, a)
 	v := a.inspection()
-	if v == nil || v.comparison == nil || !v.comparison.branches() || !slices.Equal(v.paths, []string{"feature.txt"}) || a.revision == nil {
+	if v == nil || v.comparison == nil || !v.comparison.branches() || !slices.Equal(v.paths, []string{"feature.txt"}) || a.overview() == nil {
 		t.Fatal("merge base diff", v)
 	}
 	r := *v.comparison

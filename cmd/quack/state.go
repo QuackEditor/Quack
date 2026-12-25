@@ -10,7 +10,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -252,6 +251,7 @@ type tab struct {
 	RawName          []byte `json:",omitempty"` // when JSON cannot hold the name
 	Preview          bool   `json:",omitempty"`
 	Untitled         bool   `json:",omitempty"` // never saved, Name is only a label
+	Title            string `json:",omitempty"` // first line of an unnamed tab
 	BOM              bool   `json:",omitempty"`
 	NewBOM           *bool  `json:",omitempty"` // unsaved encoding choice
 	Binary           bool   `json:",omitempty"`
@@ -263,6 +263,7 @@ type tab struct {
 	Stamp, Size      int64
 	SSHRevision      string `json:",omitempty"`
 	Accepted         int64  `json:",omitempty"` // download size the user agreed to
+	Used             int    `json:",omitempty"` // the tab selected last has the highest
 	doc              *document
 	problem          string
 	missing          bool
@@ -271,7 +272,9 @@ type tab struct {
 	download         *download
 	fetched          *sshDownload // finished, ready for load
 	logged           *tree
-	diff             *keptDiff // a comparison instead of a file
+	titled           *tree      // the text Title was read from
+	diff             *keptDiff  // a comparison instead of a file
+	Diff             *savedDiff `json:",omitempty"`
 }
 
 const missingFileTitle = "File moved or deleted"
@@ -312,6 +315,7 @@ func (t *tab) capture() {
 		t.Edits = diff(d.saved, d.root)
 	}
 	t.logged = d.root
+	t.label() // keep the title for a restart, before the text loads
 	t.Conflicts = d.conflict
 	t.Row = d.row
 	t.BOM = d.savedBOM
@@ -530,7 +534,9 @@ type session struct {
 	GitControls  bool    `json:",omitempty"` // unfolded behind the gear
 	Font         int
 	FontBase     int
-	TrustLSP     bool `json:",omitempty"`
+	TrustLSP     bool   `json:",omitempty"`
+	World        *world `json:",omitempty"`
+	capture      func() *world
 	root, state  string
 	remote       *sshProject
 	lock         *os.File
@@ -607,6 +613,7 @@ func openSession(root string) (*session, error) {
 	if s.Expanded == nil {
 		s.Expanded = map[string]bool{}
 	}
+	s.restoreDiffs()
 	s.Active = clamp(s.Active, 0, max(0, len(s.Tabs)-1))
 	s.Font = clamp(s.Font, 10, 36)
 	return s, nil
@@ -615,9 +622,15 @@ func openSession(root string) (*session, error) {
 // Marshal on the owning thread, then flush the immutable bytes in the
 // background. Serialize checkpoints so an older log cannot win a rename.
 func (s *session) startCheckpoint() {
+	if s.capture != nil {
+		s.World = s.capture()
+	}
 	var draftRoot string
 	for _, t := range s.Tabs {
 		t.capture()
+		if t.diff != nil {
+			t.Diff = t.diff.save()
+		}
 		t.RawName = nil
 		if !utf8.ValidString(t.Name) {
 			t.RawName = []byte(t.Name)
@@ -628,26 +641,10 @@ func (s *session) startCheckpoint() {
 	}
 	// Keep the first field cheap to read even for large drafts. The path
 	// stays discoverable after the project drops out of recent.json.
-	// Kept comparisons only last until the project closes.
-	tabs, active := s.Tabs, s.Active
-	if kept := func(t *tab) bool { return t.diff != nil }; slices.ContainsFunc(tabs, kept) {
-		active = 0
-		tabs = make([]*tab, 0, len(s.Tabs))
-		for i, t := range s.Tabs {
-			if !kept(t) {
-				if i <= s.Active {
-					active = len(tabs)
-				}
-				tabs = append(tabs, t)
-			}
-		}
-	}
 	data, e := json.Marshal(struct {
 		DraftRoot string
 		*session
-		Tabs   []*tab
-		Active int
-	}{draftRoot, s, tabs, active})
+	}{draftRoot, s})
 	done := make(chan error, 1)
 	s.writing = done
 	if e != nil {

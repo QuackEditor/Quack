@@ -81,3 +81,39 @@ func TestSearchNumberColumn(t *testing.T) {
 		}
 	}
 }
+
+func TestSearchStepButtons(t *testing.T) {
+	a := previewApp(t)
+	a.h, a.Width = 600, 240
+	if a.searchSteps().w != 0 {
+		t.Fatal("arrows without a search")
+	}
+	a.search.set("world")
+	a.focus = "search"
+	if a.searchSteps().w != 0 {
+		t.Fatal("arrows without matches")
+	}
+	a.results = []result{{path: "b.go", group: true}, {path: "b.go", pos: 6}, {path: "c.go", group: true}, {path: "c.go", pos: 6}}
+	a.matchCount = 2
+	b, first := a.searchSteps(), a.searchFilterButtons()[0]
+	if b.w == 0 || b.x+b.w > first.x {
+		t.Fatal("arrows should sit left of the options", b, first)
+	}
+	if row := a.searchFilters(); b.y != row.y || b.h != row.h-1 || first.h != b.h || b.x+b.w != first.x || a.searchFilterButtons()[2].x+first.w != row.w {
+		t.Fatal("buttons should fill the row", row, b, first)
+	}
+	options := a.options
+	for _, tc := range []struct {
+		x    int
+		name string
+	}{{b.x + b.w - 1, "b.go"}, {b.x + b.w - 1, "c.go"}, {b.x + b.w - 1, "b.go"}, {b.x, "c.go"}, {b.x, "b.go"}} {
+		a.mouse(event{kind: evDown, button: 1, x: tc.x, y: b.y + b.h/2})
+		if a.activeName() != tc.name || a.doc().main() != (cursor{6, 11}) || a.options != options || len(a.results) != 4 {
+			t.Fatal("arrow opened", a.activeName(), a.doc().main(), "want", tc.name)
+		}
+	}
+	a.Width = minSidebarWidth
+	if a.searchSteps().w != 0 {
+		t.Fatal("arrows need room beside the options")
+	}
+}

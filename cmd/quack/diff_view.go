@@ -138,8 +138,39 @@ func (a *app) guestFile() string {
 	return ""
 }
 
-// Lay out the guest after the open tabs. It stays in view when they scroll.
+// Lay out the open commit after the open tabs: first its overview, then the
+// file open from it.
 func (a *app) layoutGuest(space int) int {
+	name := a.overviewName()
+	if name == "" {
+		if w := a.overviewTab.w; w > 0 {
+			// Everything after the open tabs collapses as one.
+			a.tabRow.guest = closingGuest{overview: a.tabRow.overview, start: time.Now(), from: w}
+			a.guest = box{}
+		}
+		a.overviewTab = box{}
+		return a.layoutFileGuest(space)
+	}
+	a.tabRow.overview = name
+	room := space / 2
+	if a.guestFile() != "" {
+		room = space / 3
+	}
+	w := clamp(a.width(&a.italic, name)+tabLabel+tabEnd, tabMin, min(260, max(tabMin, room)))
+	end := a.layoutFileGuest(max(0, space-w+tabOverlap))
+	r := &a.tabRow
+	x := a.Width + max(0, min(r.view.w, r.extent)-tabOverlap)
+	a.overviewTab = box{x, tabTop, w, a.barHeight() - tabTop}
+	a.guest.x += w - tabOverlap
+	r.guest.x += w - tabOverlap
+	if end == 0 {
+		return w
+	}
+	return end + w - tabOverlap
+}
+
+// It stays in view when the open tabs scroll.
+func (a *app) layoutFileGuest(space int) int {
 	r, path := &a.tabRow, a.guestFile()
 	if path != "" {
 		r.guest = closingGuest{path: path}
@@ -162,6 +193,7 @@ func (a *app) layoutGuest(space int) int {
 type closingGuest struct {
 	box
 	path     string
+	overview string    // the title of an overview, instead of a path
 	start    time.Time // zero unless closing
 	from     int
 	progress float64
@@ -202,11 +234,17 @@ func (a *app) drawClosingGuest() {
 	a.tabShape(g.box, a.bg, a.blue.opacity(45), true)
 	mid := g.y + g.h/2
 	a.clip.w = max(0, g.w-16)
-	a.fileIcon(g.x+tabIcon, mid, g.path)
+	name := filepath.Base(g.path)
+	if g.overview != "" {
+		name = g.overview
+		a.icon(iconGitDiff, g.x+tabIcon+7, mid, a.fg)
+	} else {
+		a.fileIcon(g.x+tabIcon, mid, g.path)
+	}
 	x := g.x + tabLabel
 	a.clip.w = max(0, g.w-tabEnd)
 	if a.clip.w > tabLabel {
-		a.label(&a.italic, x, mid+a.fileBaseline, a.fitName(&a.italic, filepath.Base(g.path), g.from-35-tabLabel), a.fg)
+		a.label(&a.italic, x, mid+a.fileBaseline, a.fitName(&a.italic, name, g.from-35-tabLabel), a.fg)
 	}
 	a.clip.w = g.w
 	if close := (tabArea{box: g.box}).closeBox(); close.w > 0 {
@@ -242,7 +280,7 @@ func (a *app) drawGuest() {
 
 func (a *app) guestPress(e event) {
 	if e.button == 2 || e.button == 1 && a.guestClose().has(e.x, e.y) {
-		a.exitHistory()
+		a.closePreview()
 	} else if e.button == 1 {
 		if a.revision != nil {
 			a.focus = "code"

@@ -275,6 +275,7 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 			case evRaise:
 				win.raise()
 				if ev.file != "" {
+					a.returning = nil
 					a.openRequestedFile(ev.file)
 				}
 			case evQuit:
@@ -313,7 +314,7 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 					}
 				case mouseLeave:
 					a.status.copied = false
-					if a.tabRow.drag == nil && a.drag != "select" && !a.hoverDrag() {
+					if a.tabRow.drag == nil && a.drag != "select" && a.drag != messageDrag && !a.hoverDrag() {
 						a.mx, a.my = -1, -1
 					}
 				case windowClose:
@@ -322,13 +323,18 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 			case evKey, evKeyUp:
 				a.setSymbolModifier(ev)
 				if ev.kind == evKey {
+					a.returning = nil // the user has moved on
 					a.keyboardInput()
 					a.key(ev)
 				}
 			case evText:
+				a.returning = nil
 				a.keyboardInput()
 				a.typed(ev.key)
 			case evMouse, evDown, evUp, evWheel:
+				if ev.kind == evDown || ev.kind == evWheel {
+					a.returning = nil // but not the release that opened the project
+				}
 				if ev.kind != evMouse {
 					a.blink.restart()
 				}
@@ -476,6 +482,12 @@ func (a *app) openRequestedFile(name string) {
 }
 
 func (a *app) loadProject(file string) {
+	if a.session != nil {
+		a.session.capture = a.captureWorld
+		if a.World != nil {
+			a.recallWorld(a.World)
+		}
+	}
 	a.setFontBase(a.prefs.FontSize)
 	a.rebuild()
 	if file != "" {
@@ -484,6 +496,9 @@ func (a *app) loadProject(file string) {
 		a.activate(a.Active)
 		if a.dialog == "" {
 			a.focus = "search"
+			if a.World != nil {
+				a.restoreWorld(a.World)
+			}
 		}
 	}
 	if a.session != nil && len(a.recovered) != 0 {

@@ -90,7 +90,7 @@ func (a *app) openCommands() {
 	}
 	for i, t := range a.Tabs {
 		n := strconv.Itoa(i + 1)
-		p.all = append(p.all, command{"Switch to Tab " + n + " · " + t.Name, n, ctrl, tabNumber})
+		p.all = append(p.all, command{"Switch to Tab " + n + " · " + t.label(), n, ctrl, tabNumber})
 	}
 	a.showPicker(p)
 }
@@ -184,7 +184,8 @@ func (a *app) finishCommands(run bool) {
 	}
 	if run && len(p.matches) > 0 {
 		c := p.matches[p.selected]
-		if c.id != newFile && c.id != newFolder {
+		// Leaving the project remembers what had the focus.
+		if c.id != newFile && c.id != newFolder && c.id != switchProject && (c.id != existingKey || c.key != "Q") {
 			a.focus = "code"
 		}
 		if p.choose != nil {

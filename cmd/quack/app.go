@@ -62,6 +62,7 @@ type app struct {
 	focus, dialog              string
 	quick                      bool
 	quickClick                 string
+	quickCommit                string // the commit the last click opened from the log
 	previousResults            resultList
 	searchBar                  searchScrollbar
 	spinnerFrame               int
@@ -82,12 +83,12 @@ type app struct {
 	dialogPressed, closeFocus  dialogPart
 	findBottom                 bool
 	tabRow                     tabStrip
+	overviewTab                box // tab for every change of the open commit
 	guest                      box // tab for a file shown from a commit or the index
 	status                     statusBar
 	git                        gitTracker
 	blame                      blameTracker
 	avatars                    avatarStore
-	authorHint                 string
 	gitView                    *gitView
 	history                    *gitHistory // owns the sidebar, or the part above the panel
 	graph                      *gitHistory // in the panel below the file tree
@@ -123,6 +124,7 @@ type app struct {
 	until, checkpoint          time.Time
 	paint, quit, focused       bool
 	closeProject, newWindow    bool
+	returning                  *worldReturn
 	restart                    string // executable to start after quitting
 	trace                      bool
 	suppressText               bool
@@ -294,7 +296,7 @@ func (a *app) openMode(name string, preview bool) {
 			a.activate(i)
 			return
 		}
-		if preview && t.Preview && !t.Pinned && !t.dirty() && !a.busy(t) {
+		if preview && t.Preview && t.diff == nil && !t.Pinned && !t.dirty() && !a.busy(t) {
 			slot = i
 		}
 	}
@@ -349,7 +351,13 @@ func (a *app) activate(i int) {
 }
 
 func (a *app) showTab(i int) {
-	if a.inspection() != nil {
+	var kept *keptDiff
+	stashed := "" // the last tab on screen, if it came from a commit
+	if i >= 0 && i < len(a.Tabs) {
+		kept = a.Tabs[i].diff
+		stashed = a.stashCommit()
+	}
+	if v := a.inspection(); v != nil && (kept == nil || !v.shows(kept)) {
 		if a.history.fromBlame {
 			a.closeHistory()
 		} else {
@@ -397,7 +405,10 @@ func (a *app) showTab(i int) {
 			old.doc.snippet = nil
 		}
 	}
-	a.Active = i
+	if stashed != "" && stashed != a.Tabs[i].Name {
+		a.nav.previous = stashed
+	}
+	a.selectTab(i)
 	a.hold.wait(gitProgressDeadline())
 	a.tabRow.follow = true
 	if r := &a.tabRow; i < len(r.titles) && r.titles[i].owner == a.Tabs[i] && r.revealOffset(i) != r.offset.pixels(1) {
@@ -412,7 +423,7 @@ func (a *app) showTab(i int) {
 	}
 	t := a.Tabs[i]
 	if t.diff != nil {
-		a.showKept(t)
+		a.openKept(t)
 		return
 	}
 	err := a.loadTab(t)
@@ -429,6 +440,38 @@ func (a *app) showTab(i int) {
 	}
 	a.paint = true
 }
+
+// Remember the order tabs were used in, also across restarts.
+func (a *app) selectTab(i int) {
+	a.Active = i
+	last := 0
+	for _, t := range a.Tabs {
+		last = max(last, t.Used)
+	}
+	a.Tabs[i].Used = last + 1
+}
+
+// The tab used last, other than skip. Tabs that were never selected fall back
+// to the closest one to at, first to the right.
+func (a *app) lastUsed(skip *tab, at int) int {
+	best := -1
+	distance := func(i int) int {
+		if i >= at {
+			return 2 * (i - at)
+		}
+		return 2*(at-i) - 1
+	}
+	for i, t := range a.Tabs {
+		if t == skip {
+			continue
+		}
+		if best < 0 || t.Used > a.Tabs[best].Used || t.Used == a.Tabs[best].Used && distance(i) < distance(best) {
+			best = i
+		}
+	}
+	return best
+}
+
 func (a *app) removeTab(i int, discard bool) {
 	if i < 0 || i >= len(a.Tabs) {
 		return
@@ -454,16 +497,51 @@ func (a *app) removeTab(i int, discard bool) {
 		d.close()
 	}
 	follow := a.tabRow.follow || i == a.Active
+	shown, closed := i == a.Active && a.showingKept(), a.Tabs[i]
+	if closed.diff.whole() {
+		closed.diff.page.release(shown || a.inspection() == nil || a.inspection().overview != closed.diff.page)
+	}
 	copy(a.Tabs[i:], a.Tabs[i+1:])
 	a.Tabs[len(a.Tabs)-1] = nil
 	a.Tabs = a.Tabs[:len(a.Tabs)-1]
 	if a.Active > i {
 		a.Active--
+	} else if a.Active == i {
+		// Go back to the tab used before this one.
+		a.Active = a.lastUsed(nil, i)
+		if t := a.current(); t != nil {
+			a.nav.previous = ""
+			if n := a.lastUsed(t, i); n >= 0 {
+				a.nav.previous = a.Tabs[n].Name
+			}
+		}
 	}
-	a.Active = clamp(a.Active, 0, max(0, len(a.Tabs)-1))
+	a.Active = max(0, a.Active)
 	a.dialog = ""
-	a.focus = "code"
-	a.activate(a.Active)
+	if v := a.inspection(); v != nil && closed.diff.whole() && v.ref.same(closed.diff.ref) {
+		a.leaveInspection() // like Back
+		if len(a.Tabs) > 0 && shown {
+			a.focus = "code"
+			a.activate(a.Active)
+		}
+	} else if v != nil && (!shown || len(a.Tabs) == 0 || closed.Preview) {
+		// The open commit stays when its own file is still on screen, or
+		// when there is no tab to select.
+		if shown {
+			a.closeInspectedFile(v)
+		}
+		if t := a.current(); t != nil && t.diff == nil {
+			a.loadTab(t)
+		}
+		a.paint = true
+	} else {
+		if v != nil {
+			a.closeRevision() // the closed tab showed it
+			v.selected, v.path = -1, closed.diff.path
+		}
+		a.focus = "code"
+		a.activate(a.Active)
+	}
 	a.tabRow.follow = follow
 	a.scheduleSearch()
 	a.store()
@@ -1007,6 +1085,7 @@ func (a *app) tick() {
 	a.pollGitJob()
 	a.pollGit(now)
 	a.pollSync(now)
+	a.pollWorld()
 	a.pollHistory()
 	if a.clearingCaches != nil {
 		a.pollClearCaches()
@@ -1014,6 +1093,7 @@ func (a *app) tick() {
 	a.pollAvatars()
 	a.pollReview()
 	a.restoreKept()
+	a.pollOverview(a.overview())
 	a.pollDiff(now)
 	a.pollGitProgress(now)
 	a.animateScroll(now)
@@ -1108,7 +1188,7 @@ func (a *app) wait() int {
 	if h := a.commitHint; h != nil && (!h.leave.IsZero() || !h.copiedUntil.IsZero()) {
 		return 16
 	}
-	if v := a.inspection(); v != nil && !v.copiedUntil.IsZero() {
+	if v := a.inspection(); v != nil && (!v.copiedUntil.IsZero() || !v.picked.copied.IsZero()) {
 		return 16
 	}
 	if a.lsp != nil {
@@ -1127,7 +1207,7 @@ func (a *app) wait() int {
 			return 12
 		}
 	}
-	if a.avatars.pending > 0 || a.syncUI.busy != nil || a.blame.pending != nil || !a.blame.due.IsZero() || a.revision.busy() || a.history.busy() || a.graph.busy() || a.gitJob != nil || a.review != nil && a.review.loading != nil || a.git.result != nil || a.changes.result != nil || !a.changes.due.IsZero() || !a.minimap.due.IsZero() {
+	if a.avatars.pending > 0 || a.syncUI.busy != nil || a.blame.pending != nil || !a.blame.due.IsZero() || a.revision.busy() || a.overview().busy() || a.history.busy() || a.graph.busy() || a.gitJob != nil || a.review != nil && a.review.loading != nil || a.git.result != nil || a.changes.result != nil || !a.changes.due.IsZero() || !a.minimap.due.IsZero() {
 		return 32
 	}
 	if !a.checkpoint.IsZero() || a.notice != "" || a.downloading() || a.refreshing != nil {

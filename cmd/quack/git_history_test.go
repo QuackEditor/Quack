@@ -368,7 +368,7 @@ func historyHintApp(c historyCommit, dpi scale) *app {
 	}
 	a.scrollCap = box{w: dpi.thumbWidth(), h: dpi.thumbWidth()}
 	// Preload the panel masks so the whole hint can be drawn without GL.
-	for _, r := range []int{6, 7} {
+	for _, r := range []int{inlineRadius, 6, 7} {
 		a.disks[r] = box{w: 2 * dpi.px(r), h: 2 * dpi.px(r)}
 	}
 	a.panelShadow = box{w: 256, h: 256}
@@ -385,7 +385,7 @@ func TestHistoryHintInteraction(t *testing.T) {
 	a.mouse(event{kind: evMouse, x: 100, y: y})
 	a.drawButtonHint()
 	h := a.commitHint
-	if h == nil || h.rows != 3 || h.text != "Test Author <Test@example.org> "+localDateTime(c.when)+"\nFix scrolling\nmain other "+c.id {
+	if h == nil || h.rows != 3 || h.text != "Test Author "+localDateTime(c.when)+"\nFix scrolling\nmain other "+c.id {
 		t.Fatal("expected a complete, selectable commit card")
 	}
 	if who := h.lines[0].avatar; who == nil || *who != (avatarAuthor{c.author, c.email}) || h.lines[0].indent <= avatarSize || a.avatars.ctx != nil {
@@ -393,7 +393,7 @@ func TestHistoryHintInteraction(t *testing.T) {
 	}
 	footer := h.lines[2].cells
 	if h.lines[1].cells[0].color != a.fg || h.lines[0].cells[0].color != a.dim {
-		t.Fatal("the message should stand out below the muted name and email")
+		t.Fatal("the message should stand out below the muted name")
 	}
 	if footer[0].color != a.purple || footer[len("main ")].color != a.purple || footer[len(footer)-1].color != a.purple {
 		t.Fatal("branch names and full ID should match the lane")
@@ -403,7 +403,7 @@ func TestHistoryHintInteraction(t *testing.T) {
 	a.mouse(event{kind: evMouse, x: a.Width + 2, y: y + 18})
 	a.tickCommitHint(time.Now().Add(time.Second))
 	b := h.copyButton()
-	for i, want := range []string{c.email, c.subject, c.id} {
+	for i, want := range []string{authorLabel(c.author, c.email), c.subject, c.id} {
 		cy := b.y + i*h.step + h.step/2
 		button, _ := h.hoveredCopyButton(a.hoverList(&h.hoverCard), panel.x+hoverPadX, cy)
 		if i == 2 && button.x != panel.x+hoverPadX+4*historyBadgePad+a.width(&a.small, "main other "+c.id)+4 {
@@ -445,7 +445,7 @@ func TestHistoryHintInteraction(t *testing.T) {
 
 func TestHistoryHintDateTime(t *testing.T) {
 	when := time.Date(2026, time.August, 12, 14, 23, 12, 0, time.Local)
-	c := historyCommit{id: strings.Repeat("a", 40), subject: strings.Repeat("Summary ", 9), author: "Test", email: "test@example.org", when: when.Unix()}
+	c := historyCommit{id: strings.Repeat("a", 40), subject: strings.Repeat("Summary ", 9), author: "Test Author Long Surname", email: "test@example.org", when: when.Unix()}
 	a := historyHintApp(c, 1)
 	a.mouse(event{kind: evMouse, x: 100, y: a.sidebarList().origin() + 10})
 	a.drawButtonHint()
@@ -458,7 +458,7 @@ func TestHistoryHintDateTime(t *testing.T) {
 	y := s.top() + h.step/2
 	button, id := h.hoveredCopyButton(s, h.panel.x+hoverPadX, y)
 	if id != 1 || h.copyButtonAt(s, button.x+button.w/2, y) != 1 {
-		t.Fatal("expected the email copy button between the author and date")
+		t.Fatal("expected the author copy button between the author and date")
 	}
 	checkClock := func(x, y int) {
 		t.Helper()
@@ -482,7 +482,7 @@ func TestHistoryHintDateTime(t *testing.T) {
 	if got := h.text[h.selection.lo():h.selection.hi()]; got != localDateTime(c.when) || got == localDateTime(c.when+1) {
 		t.Fatal("expected manually selectable local time with seconds", got)
 	}
-	for i, want := range []string{c.email, c.subject, c.id} {
+	for i, want := range []string{authorLabel(c.author, c.email), c.subject, c.id} {
 		if got := h.copyValue(i + 1); got != want {
 			t.Fatalf("field %d copied %q, want %q", i, got, want)
 		}
@@ -507,6 +507,15 @@ func TestHistoryHintDateTime(t *testing.T) {
 	h.copiedText(1, false)
 	if check, id := h.hoveredCopyButton(s, x, y); id != 1 || check.x+check.w > x-hintClockWidth || h.copyButtonAt(s, x, y) != 0 {
 		t.Fatal("selection check should sit before the clock without covering the timestamp")
+	}
+	h.copiedText(clockRow, false)
+	a.mx, a.my, a.list = x+2, y, nil
+	a.drawCommitHint(h)
+	check := func(id symbol) bool {
+		return slices.ContainsFunc(a.list, func(q quad) bool { return int(q.u) == a.icons[id].x })
+	}
+	if !check(iconCheck) || check(iconClock) || check(iconDuplicate) {
+		t.Fatal("copying the date should turn its clock into the check")
 	}
 }
 
@@ -789,7 +798,7 @@ func TestHistoryHintWrapAndScroll(t *testing.T) {
 
 func TestHistoryHintWideMetadata(t *testing.T) {
 	c := historyCommit{id: strings.Repeat("a", 40), subject: strings.Repeat("message ", 14),
-		author: "Test", email: strings.Repeat("email", 14) + "@example.org",
+		author: strings.Repeat("Name ", 14) + "End", email: "test@example.org",
 		refs: []historyRef{{name: "main"}, {name: strings.Repeat("branch", 20)}},
 		file: &fileVersion{path: strings.Repeat("folder/", 20) + "file.txt"}}
 	a := historyHintApp(c, 1.75)
@@ -807,9 +816,9 @@ func TestHistoryHintWideMetadata(t *testing.T) {
 	if h.panel != panel {
 		t.Fatal("moving over the part covering the source row should leave the card in place")
 	}
-	want := authorLabel(c.author, c.email) + " " + localDateTime(c.when) + "\n" + c.subject +
+	want := c.author + " " + localDateTime(c.when) + "\n" + c.subject +
 		"\nmain " + c.refs[1].name + " " + c.id + "  " + c.file.path
-	if h.text != want || h.copyValue(1) != c.email || h.copyValue(len(h.lines)) != c.id {
+	if h.text != want || h.copyValue(1) != authorLabel(c.author, c.email) || h.copyValue(len(h.lines)) != c.id {
 		t.Fatal("shortening metadata for display should preserve full text and copy targets")
 	}
 	for i, line := range h.lines {

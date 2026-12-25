@@ -92,6 +92,12 @@ func (a *app) graphSearchButton() box {
 }
 
 // Drag the panel's top edge to resize it.
+// Where the panel's edge meets the sidebar's, one drag resizes both.
+func (a *app) onSplitCorner(x, y int) bool {
+	b := a.graphBar()
+	return b.h > 0 && a.onSplit(x) && abs(y-b.y) <= 2*splitGrab
+}
+
 func (a *app) graphHandle() box {
 	if b := a.graphBar(); b.h > 0 {
 		return box{0, b.y - splitGrab, a.Width - splitGrab, 2*splitGrab + 1}

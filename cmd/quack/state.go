@@ -449,9 +449,9 @@ type session struct {
 	GitControls  bool    `json:",omitempty"` // unfolded behind the gear
 	Font         int
 	FontBase     int
-	TrustLSP     bool       `json:",omitempty"`
-	Commit       *savedDiff `json:",omitempty"` // open in the sidebar
-	openCommit   func() *savedDiff
+	TrustLSP     bool   `json:",omitempty"`
+	World        *world `json:",omitempty"`
+	capture      func() *world
 	root, state  string
 	remote       *sshProject
 	lock         *os.File
@@ -537,8 +537,8 @@ func openSession(root string) (*session, error) {
 // Marshal on the owning thread, then flush the immutable bytes in the
 // background. Serialize checkpoints so an older log cannot win a rename.
 func (s *session) startCheckpoint() {
-	if s.openCommit != nil {
-		s.Commit = s.openCommit()
+	if s.capture != nil {
+		s.World = s.capture()
 	}
 	var draftRoot string
 	for _, t := range s.Tabs {

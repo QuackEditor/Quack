@@ -1,0 +1,249 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+// Close the project and open it again as another window would.
+func reopenWorld(t *testing.T, a *app) *app {
+	t.Helper()
+	must(t, a.persist())
+	data, err := os.ReadFile(a.state)
+	must(t, err)
+	b := historyApp(t, a.root)
+	prepareStatusPainter(b)
+	b.files = b.small
+	b.prefs = a.prefs
+	b.graph, b.Tabs = nil, nil
+	t.Cleanup(b.closeGraph)
+	t.Cleanup(b.closeReview)
+	status := b.git.gitStatus
+	b.git.gitStatus = gitStatus{} // it arrives after the window opens
+	b.git.requested = true
+	must(t, json.Unmarshal(data, b.session))
+	b.restoreDiffs()
+	b.loadProject("")
+	b.pollWorld()
+	b.git.gitStatus, b.git.requested = status, false
+	settleWorld(t, b)
+	return b
+}
+
+func settleWorld(t *testing.T, a *app) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for a.returning != nil || a.history.busy() || a.graph.busy() || a.searchBusy() || a.scanning != nil {
+		a.tick()
+		if time.Now().After(deadline) {
+			t.Fatalf("the world did not come back: %+v", a.returning)
+		}
+		time.Sleep(time.Millisecond)
+	}
+	a.tick()
+}
+
+func worldApp(t *testing.T) (*app, func(...string)) {
+	t.Helper()
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	root, run := gitFixture(t)
+	for _, dir := range []string{"one", "two"} {
+		must(t, os.Mkdir(filepath.Join(root, dir), 0755))
+	}
+	for i := 0; i < 12; i++ {
+		for _, name := range []string{"one/a.go", "two/b.go"} {
+			must(t, os.WriteFile(filepath.Join(root, name), []byte(fmt.Sprintf("package p\n\nvar topic%d int\nvar other int\n", i)), 0644))
+		}
+		run("add", ".")
+		run("commit", "-qm", fmt.Sprintf("change %d", i))
+	}
+	a := historyApp(t, root)
+	prepareStatusPainter(a)
+	a.files = a.small
+	a.Tabs = nil
+	a.session.capture = a.captureWorld
+	t.Cleanup(a.closeGraph)
+	t.Cleanup(a.closeReview)
+	a.open("one/a.go")
+	return a, run
+}
+
+func TestWorldSearch(t *testing.T) {
+	a, _ := worldApp(t)
+	a.focus = "search"
+	a.setSearchFolder("two")
+	a.search.set("other")
+	a.options.WholeWord = true
+	a.scheduleSearch()
+	settleWorld(t, a)
+	if len(a.results) != 2 {
+		t.Fatal("expected one result", a.results)
+	}
+	a = reopenWorld(t, a)
+	if a.search.text != "other" || a.quick || !a.options.WholeWord || a.options.Folder != "two" || len(a.results) != 2 || a.resultSelect != 1 || a.focus != "search" {
+		t.Fatal("wrong search", a.search.text, a.options, len(a.results), a.resultSelect, a.focus)
+	}
+	// Clearing it returns to the whole tree.
+	a.clearSearch()
+	if a.folderTree != nil || len(a.entries) < 2 {
+		t.Fatal("expected the full tree", a.entries)
+	}
+
+	a.quick, a.focus = true, "search"
+	a.search.set("go")
+	a.scheduleSearch()
+	settleWorld(t, a)
+	a.resultSelect = 1
+	want := a.results[1].path
+	a = reopenWorld(t, a)
+	if !a.quick || a.resultSelect != 1 || a.results[1].path != want {
+		t.Fatal("wrong file search", a.quick, a.resultSelect, a.results)
+	}
+}
+
+func TestWorldHistory(t *testing.T) {
+	a, _ := worldApp(t)
+	a.toggleHistory()
+	settleWorld(t, a)
+	a.history.selected, a.history.row = 7, 3
+	want := a.history.rows[7].id
+	a = reopenWorld(t, a)
+	if h := a.history; h == nil || h.fromBlame || h.selected != 7 || h.rows[7].id != want || h.row != 3 || a.focus != "tree" {
+		t.Fatal("wrong history")
+	}
+
+	// A search, then a commit open above its results.
+	a.focus = "historyQuery"
+	a.history.query.set("change 1")
+	a.updateHistoryQuery()
+	settleWorld(t, a)
+	if len(a.history.rows) != 3 {
+		t.Fatal("expected three commits", len(a.history.rows))
+	}
+	a.history.selected = 2
+	a = reopenWorld(t, a)
+	if h := a.history; h.query.text != "change 1" || len(h.rows) != 3 || h.selected != 2 || a.focus != "historyQuery" {
+		t.Fatal("wrong history search", h.query.text, len(h.rows), h.selected, a.focus)
+	}
+	a.chooseHistory(1, -1, false)
+	settleWorld(t, a)
+	id := a.inspection().id
+	a = reopenWorld(t, a)
+	if v := a.inspection(); v == nil || v.id != id || a.revision == nil {
+		t.Fatal("expected the commit")
+	}
+	a.leaveInspection()
+	if h := a.history; h == nil || h.query.text != "change 1" || len(h.rows) != 3 || h.selected != 1 {
+		t.Fatal("Back should return to the search")
+	}
+	a.exitHistory()
+
+	// An earlier version of a file.
+	a.loadHistory("one/a.go")
+	settleWorld(t, a)
+	a.chooseHistory(4, -1, false)
+	for a.revision.old == nil {
+		a.tick()
+		time.Sleep(time.Millisecond)
+	}
+	id = a.revision.commit.id
+	a = reopenWorld(t, a)
+	if h := a.history; h == nil || h.file != "one/a.go" || h.selected != 4 || a.revision == nil || a.revision.commit.id != id || a.current().Name != "one/a.go" || len(a.Tabs) != 1 {
+		t.Fatal("wrong file history")
+	}
+}
+
+func TestWorldChanges(t *testing.T) {
+	a, run := worldApp(t)
+	must(t, os.WriteFile(filepath.Join(a.root, "one/a.go"), []byte("package changed\n"), 0644))
+	must(t, os.WriteFile(filepath.Join(a.root, "two/b.go"), []byte("package changed\n"), 0644))
+	run("add", "two")
+	a.git.requested = true
+	for a.git.requested || a.git.result != nil {
+		a.pollGit(time.Now())
+		time.Sleep(time.Millisecond)
+	}
+	a.toggleGitView()
+	fold := entry{name: "one", dir: true, depth: 1}
+	a.gitView.collapsed[fold] = true
+	staged := entry{name: "two/b.go", staged: true}
+	a.revealGit(staged)
+	a.openReview(entry{name: "two/b.go", depth: 2, staged: true})
+	a.commit.set("feat: a message\n\nnot done")
+	settleWorld(t, a)
+	a.focus = "commit"
+	a.openCommands()
+	a.picker.matches, a.picker.selected = []command{{id: switchProject}}, 0
+	a.finishCommands(true)
+	if !a.closeProject || a.focus != "commit" {
+		t.Fatal("switching from the palette lost the focus", a.focus)
+	}
+	count := len(a.entries)
+	a = reopenWorld(t, a)
+	if v := a.gitView; v == nil || !v.collapsed[fold] || len(a.entries) != count || a.review == nil || a.review.item.name != "two/b.go" || a.revision == nil {
+		t.Fatal("wrong changes", a.gitView != nil, len(a.entries), count, a.review != nil)
+	}
+	if a.commit.text != "feat: a message\n\nnot done" || a.focus != "commit" || a.commit.at != len(a.commit.text) || a.commit.anchor != a.commit.at {
+		t.Fatal("wrong commit message", a.commit.text, a.focus)
+	}
+	a.closeGitView()
+	if len(a.entries) < 2 || a.entries[0].name != "one" {
+		t.Fatal("expected the file tree", a.entries)
+	}
+}
+
+func TestWorldEditor(t *testing.T) {
+	a, _ := worldApp(t)
+	from := a.location()
+	a.open("two/b.go")
+	a.remember(from)
+	a.focus = "code"
+	a.prompt("replace")
+	a.field.set("topic")
+	a.replacement.set("subject")
+	a.focus = "replacement"
+	a = reopenWorld(t, a)
+	if a.dialog != "replace" || a.field.text != "topic" || a.replacement.text != "subject" || a.focus != "replacement" {
+		t.Fatal("wrong find panel", a.dialog, a.field.text, a.replacement.text, a.focus)
+	}
+	a.dialogAction(dismissPanel)
+	a.travel(false)
+	if a.current().Name != "one/a.go" {
+		t.Fatal("expected to go back to the first file")
+	}
+	a.focus = "code"
+	if a = reopenWorld(t, a); a.focus != "code" || a.current().Name != "one/a.go" || a.dialog != "" {
+		t.Fatal("expected the editor", a.focus)
+	}
+	a.travel(true)
+	if a.current().Name != "two/b.go" {
+		t.Fatal("expected to go forward again")
+	}
+
+	// Closing the window early must not lose what was still loading.
+	a.toggleHistory()
+	settleWorld(t, a)
+	must(t, a.persist())
+	b := historyApp(t, a.root)
+	data, err := os.ReadFile(a.state)
+	must(t, err)
+	b.Tabs = nil
+	must(t, json.Unmarshal(data, b.session))
+	b.git.requested = true
+	b.loadProject("")
+	b.pollWorld()
+	if b.history != nil || b.captureWorld().History == nil {
+		t.Fatal("expected the history to be on its way")
+	}
+
+	// Nothing about it may reach a session saved by an older version.
+	c := historyApp(t, a.root)
+	c.loadProject("")
+	if c.returning != nil || c.focus != "search" {
+		t.Fatal("expected the search field for a new project")
+	}
+}

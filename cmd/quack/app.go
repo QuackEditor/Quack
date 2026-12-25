@@ -121,6 +121,7 @@ type app struct {
 	until, checkpoint          time.Time
 	paint, quit, focused       bool
 	closeProject, newWindow    bool
+	returning                  *worldReturn
 	restart                    string // executable to start after quitting
 	trace                      bool
 	suppressText               bool
@@ -1021,6 +1022,7 @@ func (a *app) tick() {
 	a.pollGitJob()
 	a.pollGit(now)
 	a.pollSync(now)
+	a.pollWorld()
 	a.pollHistory()
 	if a.clearingCaches != nil {
 		a.pollClearCaches()

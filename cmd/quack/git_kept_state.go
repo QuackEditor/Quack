@@ -32,10 +32,12 @@ type savedRange struct {
 // A file open from a commit. Its text stays in Git.
 type savedDiff struct {
 	commitRef
-	Path   []byte   `json:",omitempty"`
-	Label  string   `json:",omitempty"`
-	Row    position `json:",omitempty"` // a line of the newer version
-	Closed bool     `json:",omitempty"` // the commit is open without a file
+	Path          []byte   `json:",omitempty"`
+	Label         string   `json:",omitempty"`
+	Row           position `json:",omitempty"` // a line of the newer version
+	Closed        bool     `json:",omitempty"` // the commit is open without a file
+	List          position `json:",omitempty"` // scroll position in the sidebar
+	ReturnChanges bool     `json:",omitempty"`
 }
 
 func rangeRef(r historyRange) commitRef {
@@ -135,7 +137,7 @@ func (a *app) openCommit() *savedDiff {
 	if v == nil || v.ref.ID == "" || a.showingKept() {
 		return nil
 	}
-	s := &savedDiff{commitRef: v.ref, Row: v.scroll, Closed: v.idle}
+	s := &savedDiff{commitRef: v.ref, Row: v.scroll, Closed: v.idle, List: v.row}
 	switch {
 	case v.selected >= 0:
 		s.Path = []byte(v.paths[v.selected])
@@ -154,8 +156,10 @@ func (a *app) reopenCommit(s *savedDiff) {
 	if s == nil || !s.valid() {
 		return
 	}
-	a.sidebarHistory()
+	if !a.sidebarHistory() && s.ReturnChanges {
+		a.history.returnChanges, a.history.fromPanel = true, false
+	}
 	a.beginInspection(string(s.Path), 0, s.commitRef)
 	v := a.inspection()
-	v.idle, v.scroll = s.Closed, s.Row
+	v.idle, v.scroll, v.row = s.Closed, s.Row, s.List
 }

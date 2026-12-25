@@ -212,7 +212,7 @@ func TestRestoreCommitTabs(t *testing.T) {
 	head := id("HEAD")
 	a := historyApp(t, root)
 	a.palette = &themes[0]
-	a.session.openCommit = a.openCommit
+	a.session.capture = a.captureWorld
 
 	// Save the session and open it in another window.
 	reopen := func(a *app) *app {
@@ -228,8 +228,8 @@ func TestRestoreCommitTabs(t *testing.T) {
 		b.loadProject("")
 		waitHistory(t, b)
 		b.tick()
-		if b.focus != "search" {
-			t.Fatal("restoring moved the focus to", b.focus)
+		if b.returning != nil || b.focus != a.focus {
+			t.Fatal("expected the same focus", b.returning != nil, a.focus, b.focus)
 		}
 		return b
 	}

@@ -184,7 +184,8 @@ func (a *app) finishCommands(run bool) {
 	}
 	if run && len(p.matches) > 0 {
 		c := p.matches[p.selected]
-		if c.id != newFile && c.id != newFolder {
+		// Leaving the project remembers what had the focus.
+		if c.id != newFile && c.id != newFolder && c.id != switchProject && (c.id != existingKey || c.key != "Q") {
 			a.focus = "code"
 		}
 		if p.choose != nil {

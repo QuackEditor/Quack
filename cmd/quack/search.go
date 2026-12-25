@@ -433,7 +433,7 @@ func searchProject(ctx context.Context, root, query string, dirty map[string]*tr
 	}
 	r := bufio.NewReaderSize(rd, 64*1024)
 	var f *os.File
-	var last string
+	var last, printed string
 	// Consecutive hits usually belong to the same page. Read it once,
 	// keeping exactly the same preview boundaries as a per-hit read.
 	var data [8192]byte
@@ -443,7 +443,15 @@ func searchProject(ctx context.Context, root, query string, dirty map[string]*tr
 		if e != nil {
 			break
 		}
-		name := filepath.Join(o.Folder, rgName(s[:len(s)-1]))
+		s = filepath.FromSlash(s[:len(s)-1])
+		// When binary data follows a match, ripgrep ends that file with a
+		// notice that names it but has no NUL. The next name is on a new line.
+		if _, notice, ok := strings.Cut(s, printed); ok && printed != "" {
+			if i := strings.Index(notice, "\n."+string(filepath.Separator)); i >= 0 {
+				s = notice[i+1:]
+			}
+		}
+		name := filepath.Join(o.Folder, rgName(s))
 		if shortlist {
 			if _, ok := dirty[name]; !ok {
 				file, e := openShared(filepath.Join(root, name))
@@ -458,6 +466,7 @@ func searchProject(ctx context.Context, root, query string, dirty map[string]*tr
 			}
 			continue
 		}
+		printed = s
 		line, e := r.ReadString('\n')
 		if e != nil {
 			break

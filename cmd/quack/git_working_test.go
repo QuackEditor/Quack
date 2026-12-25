@@ -3,7 +3,9 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 )
 
 func TestGitWorkingActions(t *testing.T) {
@@ -127,6 +129,78 @@ func TestGitPickBothPanes(t *testing.T) {
 	must(t, err)
 	if string(b) != "130\r\nkeep\r\nunstaged" {
 		t.Fatal("unstaging wrote to disk")
+	}
+}
+
+func TestGitWorkingOutsideCommit(t *testing.T) {
+	const tail = "keep the text around the draft\nand far from the other change\nlast\n"
+	for _, test := range []struct {
+		name, staged, outside string
+		commit                bool
+	}{
+		{"same lines", "", "ONE\n" + tail, true},
+		{"more lines", "", "zero\none\n" + tail, true},
+		{"staged", "1\n" + tail, "zero\n1\n" + tail, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			root, run := gitFixture(t)
+			path := filepath.Join(root, "values.txt")
+			write := func(s string) { must(t, os.WriteFile(path, []byte(s), 0644)) }
+			write("one\n" + tail)
+			run("add", ".")
+			run("commit", "-qm", "initial")
+			if test.staged != "" {
+				write(test.staged)
+				run("add", ".")
+			}
+			a := historyApp(t, root)
+			a.w, a.h = 1500, 550
+			a.open("values.txt")
+			d := a.doc()
+			d.apply([]change{{d.root.start(3), d.root.start(3) + 4, "draft"}}, false)
+			a.toggleGitView()
+			waitDiff(t, a)
+			if p := a.revision; p == nil || !p.working || len(p.hunks) != 1 {
+				t.Fatal("missing working comparison")
+			}
+
+			write(test.outside)
+			run("add", ".")
+			if test.commit {
+				run("commit", "-qm", "outside")
+			}
+			a.checkDisk()
+			waitDiff(t, a) // The file reloads before the Git status is ready.
+			for a.git.requested || a.git.result != nil {
+				a.pollGit(time.Now())
+				time.Sleep(time.Millisecond)
+			}
+			waitDiff(t, a)
+			d = a.session.doc()
+			if want := strings.Replace(test.outside, "last", "draft", 1); contents(d.root) != want {
+				t.Fatalf("draft %q, want %q", contents(d.root), want)
+			}
+			p := a.revision
+			if p == nil || len(p.hunks) != 1 {
+				t.Fatal("missing refreshed comparison")
+			}
+			if got := contents(p.old.root); got != test.outside {
+				t.Errorf("left pane %q, want %q", got, test.outside)
+			}
+
+			old := p.old
+			at := d.root.start(d.root.lines() - 2)
+			d.apply([]change{{at, at, "my "}}, false)
+			waitDiff(t, a)
+			if p = a.revision; p == nil || p.old != old || len(p.hunks) != 1 {
+				t.Fatal("typing replaced the left pane")
+			}
+			a.restoreWorking(p, &p.hunks[0])
+			awaitScan(t, a)
+			if got := contents(d.root); got != test.outside {
+				t.Errorf("restored %q, want %q (%s)", got, test.outside, a.notice)
+			}
+		})
 	}
 }
 

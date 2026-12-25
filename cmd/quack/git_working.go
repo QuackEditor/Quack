@@ -169,7 +169,7 @@ func (a *app) restoreWorking(p *revisionPreview, h *gitHunk) {
 			valid = valid && (mark.kind == gitUntracked || mark.kind == gitDeleted && mark.staged)
 		} else {
 			oid, err := gitObject(ctx, root, ":./"+filepath.ToSlash(key.name))
-			if strings.HasPrefix(key.base, ":") {
+			if strings.Contains(key.base, ":") {
 				valid = valid && err == nil && mark.kind == gitClean
 			} else {
 				valid = valid && err == nil && oid == key.base

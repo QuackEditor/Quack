@@ -60,7 +60,7 @@ func (p *painter) closeButton(b box, over bool) {
 	p.icon(iconTabClose, x, y, p.toolInk(over, false))
 }
 
-// Copy buttons that sit beside text, rather than fill a bar, have soft corners.
+// Buttons that sit beside text, rather than fill a bar, have soft corners.
 func (p *painter) inlineFace(b box) { p.rounded(b, inlineRadius, p.toolHover()) }
 
 // An icon alone needs no fill until the pointer reaches it.

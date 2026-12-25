@@ -470,6 +470,13 @@ func (d *document) erase(back, byWord bool) {
 	var ops []change
 	changed := false
 	t := d.root
+	if byWord {
+		name := macroWordRight
+		if back {
+			name = macroWordLeft
+		}
+		defer d.recordCommand(name)()
+	}
 	for _, c := range d.carets {
 		a, b := c.lo(), c.hi()
 		if a == b {
@@ -548,12 +555,18 @@ func (d *document) lineEdit(unindent, comment bool) error {
 		}
 	}
 	prefix, suffix := d.indent.unit(), ""
+	name := macroIndent
+	if unindent {
+		name = macroUnindent
+	}
 	if comment {
+		name = macroComment
 		prefix, suffix = d.commentMarkers()
 		if prefix == "" {
 			return errors.New("No comment syntax for this file")
 		}
 	}
+	defer d.recordCommand(name)()
 	// Line commands wait for the index too when they reach its open end.
 	if d.src != nil && d.src.ready != nil {
 		for _, c := range d.carets {

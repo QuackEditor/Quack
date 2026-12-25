@@ -60,6 +60,7 @@ func (d *document) editRanges(cmd commandID) []editRange {
 }
 
 func (d *document) lineCommand(cmd commandID) error {
+	defer d.recordCommand(macroLineCommands[cmd])()
 	t := d.root
 	ranges := d.editRanges(cmd)
 	// The unfinished tail looks like one giant row. Only a command that

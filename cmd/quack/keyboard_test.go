@@ -334,6 +334,38 @@ func TestEmacsKeys(t *testing.T) {
 	checkText(t, a, "foo + bar!")
 }
 
+func TestPutLineEndings(t *testing.T) {
+	for _, tc := range []struct{ name, from, to, vim, emacs string }{
+		{"CRLF into LF", "a\r\nb\r\nc\r\n", "x\ny\n", "x\na\nb\ny\n", "a\nb\nx\ny\n"},
+		{"LF into CRLF", "a\nb\nc\n", "x\r\ny\r\n", "x\r\na\r\nb\r\ny\r\n", "a\r\nb\r\nx\r\ny\r\n"},
+		{"converted once", "a\r\r\nb\r\nc\r\n", "x\ny\n", "x\na\r\nb\ny\n", "a\r\nb\nx\ny\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, mode := range []string{vimMode, emacsMode} {
+				a := keyApp(t, mode, tc.from)
+				must(t, os.WriteFile(filepath.Join(a.root, "b.go"), []byte(tc.to), 0600))
+				if mode == vimMode {
+					typeKeys(a, "2dd")
+					a.open("b.go")
+					typeKeys(a, "p")
+					checkText(t, a, tc.vim)
+					continue
+				}
+				d := a.doc()
+				d.set(cursor{d.root.start(2), d.root.end(2)})
+				press(a, "W", ctrl)
+				d.set(cursor{0, d.root.start(2)})
+				press(a, "W", ctrl)
+				a.open("b.go")
+				press(a, "Y", ctrl)
+				checkText(t, a, tc.emacs)
+				press(a, "Y", alt)
+				checkText(t, a, "c"+tc.to)
+			}
+		})
+	}
+}
+
 func TestEmacsSearchAndSave(t *testing.T) {
 	a := keyApp(t, emacsMode, "foo abc abc a")
 	d := a.doc()
@@ -489,6 +521,53 @@ func TestVimRegisterAndPending(t *testing.T) {
 	press(a, "Escape", 0)
 	typeKeys(a, "w")
 	checkText(t, a, "cat + dog!")
+}
+
+func TestPutSharedPosition(t *testing.T) {
+	for _, tc := range []struct {
+		name, text string
+		carets     []cursor
+		keys, want string
+		after      []cursor
+	}{
+		{"before", "a\nb\nc", []cursor{point(0), point(2)}, "ddP", "a\nb\nc", []cursor{point(0), point(2)}},
+		{"after the last line", "a\nb\nc", []cursor{point(0), point(2)}, "ddp", "c\na\nb", []cursor{point(2), point(4)}},
+		{"cursors added upwards", "a\nb\nc", []cursor{point(2), point(0)}, "ddP", "a\nb\nc", []cursor{point(2), point(0)}},
+		{"one cursor apart", "a\nb\nc\nd\ne", []cursor{point(0), point(2), point(6)}, "ddP", "a\nb\nc\nd\ne", []cursor{point(0), point(2), point(6)}},
+		{"CRLF", "a\r\nb\r\nc", []cursor{point(0), point(3)}, "ddP", "a\r\nb\r\nc", []cursor{point(0), point(3)}},
+		{"characters", "abc", []cursor{point(0), point(1)}, "xP", "abc", []cursor{point(0), point(1)}},
+		{"one line copied twice", "ab\nc", []cursor{point(0), point(1)}, "yyp", "ab\nab\nc", []cursor{point(3), point(3)}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := keyApp(t, vimMode, tc.text)
+			d := a.doc()
+			d.carets = slices.Clone(tc.carets)
+			typeKeys(a, tc.keys)
+			checkText(t, a, tc.want)
+			if !slices.Equal(d.carets, tc.after) {
+				t.Fatalf("carets %v, want %v", d.carets, tc.after)
+			}
+		})
+	}
+}
+
+func TestEmacsYankSharedPosition(t *testing.T) {
+	a := keyApp(t, emacsMode, "x\na\nb\nc")
+	d := a.doc()
+	press(a, "K", ctrl)
+	checkText(t, a, "\na\nb\nc")
+	d.carets = []cursor{{1, 3}, {3, 5}}
+	press(a, "W", ctrl)
+	checkText(t, a, "\nc")
+	press(a, "Y", ctrl)
+	checkText(t, a, "\na\nb\nc")
+	if want := []cursor{point(3), point(5)}; !slices.Equal(d.carets, want) {
+		t.Fatalf("carets %v, want %v", d.carets, want)
+	}
+	press(a, "Y", alt)
+	checkText(t, a, "\nxxc")
+	press(a, "Y", alt)
+	checkText(t, a, "\na\nb\nc")
 }
 
 func TestProfileMenus(t *testing.T) {

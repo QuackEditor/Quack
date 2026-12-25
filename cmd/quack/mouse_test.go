@@ -136,6 +136,43 @@ func TestSearchBlursOnOutsidePress(t *testing.T) {
 	}
 }
 
+func TestSearchFilterReturnsFocusToFind(t *testing.T) {
+	for _, mode := range []string{"find", "replace"} {
+		for _, target := range []string{"button", "status bar"} {
+			t.Run(mode+" "+target, func(t *testing.T) {
+				a := keyApp(t, regularMode, "abc")
+				a.h = 600
+				a.git.branch = "main" // Keep the status bar clickable.
+				a.search.set("abc")
+				a.prompt(mode)
+				typeKeys(a, "b")
+				b := a.searchFilterButtons()[0]
+				clickAt(a, b.x+b.w/2, b.y+b.h/2)
+				if a.dialog != mode || a.focus != "search" {
+					t.Fatal("filter click", a.dialog, a.focus)
+				}
+				if target == "button" {
+					clickPart(a, caseOption)
+				} else {
+					clickAt(a, 430, a.contentBottom()+5)
+				}
+				if a.dialog != mode || a.focus != "dialog" {
+					t.Fatal("outside press", a.dialog, a.focus)
+				}
+				typeKeys(a, "c")
+				if a.field.text != "bc" || a.search.text != "abc" {
+					t.Fatal("typed into the wrong field", a.field.text, a.search.text)
+				}
+				checkText(t, a, "abc")
+				press(a, "Tab", 0)
+				if mode == "replace" && a.focus != "replacement" {
+					t.Fatal("Tab", a.focus)
+				}
+			})
+		}
+	}
+}
+
 func TestSearchDragOutsideKeepsFocus(t *testing.T) {
 	a := scrollApp()
 	a.files.glyphs = map[rune]glyph{'x': {advance: 8}}

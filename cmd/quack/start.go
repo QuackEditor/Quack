@@ -12,6 +12,9 @@ func main() {
 	if socket := os.Getenv("QUACK_GIT_ASKPASS"); socket != "" {
 		os.Exit(askpassMain(socket))
 	}
+	if root := os.Getenv("QUACK_GIT_EDIT"); root != "" {
+		os.Exit(gitEditorMain(root))
+	}
 	runtime.LockOSThread()
 	ready := startupPipe()
 	if e := run(ready); e != nil {

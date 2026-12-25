@@ -194,7 +194,9 @@ func integrate(ctx context.Context, s syncSnapshot, r *syncRecord) error {
 	case "review":
 		args = append(args, "--no-ff", "--no-commit", "-m", msg)
 	case "rebase":
-		args = []string{"-c", "rebase.updateRefs=false", "rebase", "--no-autostash", "--no-rebase-merges"}
+		args = []string{"rebase", "--no-autostash", "--no-rebase-merges"}
+	case "interactive":
+		args = r.Goal.rebaseArgs()
 	case "cherry-pick", "revert":
 		args = []string{r.Strategy}
 		if r.Strategy == "revert" {
@@ -210,7 +212,10 @@ func integrate(ctx context.Context, s syncSnapshot, r *syncRecord) error {
 	if e := r.save(); e != nil {
 		return e
 	}
-	_, err := gitRun(ctx, s.Root, "", append(args, r.Target)...)
+	if r.Strategy != "interactive" {
+		args = append(args, r.Target)
+	}
+	_, err := r.Goal.run(ctx, s.Root, "", args...)
 	err = recordOutcome(ctx, s, r, err)
 	if err != nil && r.Phase == "integrating" && len(r.Items) == 0 {
 		// Nothing to resume. The record would only block the next Pull.
@@ -228,7 +233,7 @@ func recordOutcome(ctx context.Context, s syncSnapshot, r *syncRecord, err error
 		return e
 	}
 	if next.Operation != "" {
-		r.Phase = "conflicts"
+		r.Phase, r.editing = "conflicts", err == nil && next.Operation == "Rebase"
 		if e = r.save(); e != nil {
 			return e
 		}
@@ -330,6 +335,10 @@ func (a *app) afterIntegration(s syncSnapshot, r *syncRecord, err error, done st
 			a.commit.multiline = true
 			a.focus = "commit"
 		}
+		if r.editing {
+			a.message("Stopped to edit a commit · stage your changes, then continue")
+			return
+		}
 		a.message("Review Git changes · resolve conflicts or continue")
 		return
 	}
@@ -375,11 +384,11 @@ func advanceIntegration(ctx context.Context, s syncSnapshot, r *syncRecord, step
 			return errors.New("Resolve every conflict before continuing")
 		}
 	}
-	args := []string{"-c", "core.editor=true", strings.ToLower(s.Operation), "--continue"}
+	args := []string{strings.ToLower(s.Operation), "--continue"}
 	if step == stepAbort {
 		args = []string{strings.ToLower(s.Operation), "--abort"}
 	} else if step == stepSkip {
-		args = []string{"-c", "core.editor=true", strings.ToLower(s.Operation), "--skip"}
+		args = []string{strings.ToLower(s.Operation), "--skip"}
 	} else if s.Operation == "Merge" {
 		if r.Strategy == "review" {
 			if err := checkStaged(ctx, s.Root, reviewed); err != nil {
@@ -390,7 +399,7 @@ func advanceIntegration(ctx context.Context, s syncSnapshot, r *syncRecord, step
 			args = []string{"commit", "-F", "-"}
 		}
 	}
-	_, err := gitRun(ctx, s.Root, msg, args...)
+	_, err := r.Goal.run(ctx, s.Root, msg, args...)
 	if err == nil {
 		r.Conflict = nil
 		r.Unfinished = nil

@@ -9,6 +9,9 @@ import (
 // Any test can save preferences, such as by opening the branch panel. Keep
 // them all away from the settings of whoever runs the tests.
 func TestMain(m *testing.M) {
+	if root := os.Getenv("QUACK_GIT_EDIT"); root != "" {
+		os.Exit(gitEditorMain(root)) // started by Git from a test
+	}
 	dir, err := os.MkdirTemp("", "quack-test-config-")
 	if err == nil {
 		err = os.Setenv("XDG_CONFIG_HOME", dir)

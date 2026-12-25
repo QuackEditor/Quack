@@ -165,6 +165,7 @@ type syncRecord struct {
 	Pending                                                              *syncIntent
 	Conflict                                                             *conflictDraft
 	Goal                                                                 gitGoal
+	editing                                                              bool // stopped at a commit on request
 }
 type conflictDraft struct {
 	Rename                             *renameConflict

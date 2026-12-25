@@ -196,7 +196,10 @@ type stageRequest struct {
 }
 
 func gitRun(ctx context.Context, root, stdin string, args ...string) (string, error) {
-	cmd := gitCommand(ctx, root, args...)
+	return runGit(gitCommand(ctx, root, args...), stdin)
+}
+
+func runGit(cmd *exec.Cmd, stdin string) (string, error) {
 	cmd.Stdin = strings.NewReader(stdin)
 	out, err := cmd.Output()
 	// Git succeeded, but a process started by a hook still holds its output.

@@ -6,12 +6,13 @@ type settingsGroup int
 const (
 	appearanceSettings settingsGroup = iota
 	editorSettings
+	shortcutSettings
 	scrollingSettings
 	projectSettings
 	settingsGroups
 )
 
-var settingsTitles = [settingsGroups]string{"Appearance", "Editor", "Scrolling", "Project tools"}
+var settingsTitles = [settingsGroups]string{"Appearance", "Editor", "Shortcuts", "Scrolling", "Project tools"}
 
 const settingsTabInset = 26 // clear of the slanted sides
 
@@ -33,6 +34,10 @@ func (a *app) showSettings(group settingsGroup) {
 	a.drag = ""
 	s.group, s.scroll = group, 0
 	s.focus, s.pressed, s.open = 0, 0, false
+	s.keys = shortcutPage{}
+	if group == shortcutSettings {
+		s.focus = shortcutFilter // ready to type
+	}
 	s.controls = s.controls[:0] // the next frame places the new ones
 	a.paint = true
 }

@@ -369,13 +369,7 @@ func (a *app) commandKey(e event) bool {
 		}
 		b := c.event()
 		if a.focus == "search" || a.sidebarFocused() {
-			switch c.id {
-			case newTab, nextResult, prevResult, reopenTab, revealFile, replaceSelection, findHex, toggleGitView, nextChangedFile, prevChangedFile, pickKeyboardMode:
-			case nextChange, prevChange:
-				if !a.sidebarFocused() || a.gitView == nil && a.revision == nil {
-					continue
-				}
-			default:
+			if !a.sidebarCommand(c.id) {
 				continue
 			}
 		}

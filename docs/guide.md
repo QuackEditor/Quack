@@ -122,7 +122,7 @@ Quick Open and project search run on the server. They skip hidden entries, symbo
 
 ## Editing
 
-The shortcuts below describe **Regular**, the default [keyboard mode](#keyboard-mode). Press `Ctrl+Shift+M` to switch to Vim or Emacs throughout Quack.
+The shortcuts below describe **Regular**, the default [keyboard mode](#keyboard-mode). Press `Ctrl+Shift+M` to switch to Vim or Emacs throughout Quack. You can [change any of them](#custom-shortcuts) or use the ones from another editor.
 
 Press `Ctrl+Shift+P` to open the command palette. Type part of a name, such as `dup` for Duplicate Line, or a shortcut such as `Ctrl+/` to see what it does. Then use the arrow keys and Enter or click a result. Press Esc to return to your selection and sidebar search. The palette ranks frequently chosen commands higher. **Recent Commands** searches your palette history for this window.
 
@@ -270,9 +270,31 @@ The minimap shows wrapped rows, including continuation indents. Quack calculates
 
 Click the current mode’s icon at the right end of the status bar, press `Ctrl+Shift+M` or run **Keyboard Mode** from the command palette. The current mode is highlighted. Choose **Regular**, **Vim** or **Emacs** with the arrow keys and Enter, or click a mode.
 
-The change takes effect immediately and applies across projects. You can also change the mode in **Settings** (`Ctrl+,`). **Reset defaults** restores Regular.
+The change takes effect immediately and applies across projects. You can also change the mode under **Settings → Shortcuts**. **Reset defaults** restores Regular.
 
 Vim and Emacs take priority when a shortcut has two meanings. Press `Ctrl+Shift+P` to look up a command by name or by its current shortcut. For example, in Emacs, `Ctrl+S` searches and `Ctrl+X Ctrl+S` saves. You can also run **Save File** or **Refresh Files** from the palette.
+
+### Custom shortcuts
+
+**Settings → Shortcuts** lists the commands with their current shortcuts. Type to filter by name or by shortcut, such as `tab` or `ctrl+k`.
+
+Click a shortcut, press the new keys and then Enter to save or Esc to cancel. A shortcut can have two strokes, such as `Ctrl+K Ctrl+C`. It starts with Ctrl, Alt or a function key. Quack tells you which command would lose its shortcut before you save. Click × to remove a shortcut or the arrow beside it to go back to the preset's.
+
+Choose a **Preset** to start from the shortcuts of **VS Code**, **Sublime Text**, **JetBrains** or **Visual Studio**. Commands that the other editor doesn't have keep Quack's shortcuts where those are free. Your own changes stay when you switch presets.
+
+All of this works in every keyboard mode. In Vim and Emacs, your own shortcuts come first, then the mode's keys, then the preset. The list leaves out shortcuts that the mode uses for something else.
+
+Your changes are saved in `shortcuts.json` beside [settings.json](#settings), by command name. You can also edit it by hand. An empty shortcut removes it. Open windows read the file when they start.
+
+```json
+{
+  "Delete Line": "Ctrl+D",
+  "Toggle Line Comment": "Ctrl+K Ctrl+C",
+  "Quit": ""
+}
+```
+
+**Reset defaults** returns to Quack's shortcuts and keeps your file as `shortcuts.json.old`.
 
 Movements, selections and edits apply at every cursor. Undo restores the whole edit. Searches and jumps take you to one destination. An explicit copy (`y` in Vim or `Alt+W` in Emacs) updates the system clipboard. Deletes and kills stay in Quack. When the number of cursors matches, each cursor gets its own text back. To paste from another app, run **Paste and Indent** or **Paste Without Reindenting**.
 
@@ -766,12 +788,13 @@ Quack runs comparisons in the background. For tracked files larger than 32 MiB, 
 
 Click the gear beside Minimize or press `Ctrl+,` to open Settings. Press `Esc` or click **Back to editor** to resume editing.
 
-The tabs in the title bar group the settings. Click one, press `Ctrl+Tab` or `Ctrl+Shift+Tab` for the next or previous, or `Ctrl+1` through `Ctrl+4` to pick one by position.
+The tabs in the title bar group the settings. Click one, press `Ctrl+Tab` or `Ctrl+Shift+Tab` for the next or previous, or `Ctrl+1` through `Ctrl+5` to pick one by position.
 
 | Tab | Settings |
 | --- | --- |
 | **Appearance** | Color theme, fonts and sizes, scale and line height, with a preview |
-| **Editor** | Keyboard mode, line numbers, current line highlight, ligatures, word wrap, indent guides, caret and minimap |
+| **Editor** | Line numbers, current line highlight, ligatures, word wrap, indent guides, caret and minimap |
+| **Shortcuts** | Keyboard mode, shortcut presets and a [shortcut for each command](#custom-shortcuts) |
 | **Scrolling** | Overscroll, scrolling past the last line, speed and smoothing |
 | **Project tools** | Language servers, semantic highlighting, Git auto-fetch and avatars |
 

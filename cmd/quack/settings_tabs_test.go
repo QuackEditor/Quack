@@ -60,7 +60,7 @@ func TestSettingsGroups(t *testing.T) {
 		}
 		for id, want := range map[setting]settingsGroup{
 			firstTheme: appearanceSettings, interfaceFamily: appearanceSettings, fontFamily: appearanceSettings, sizeUp: appearanceSettings, heightUp: appearanceSettings,
-			firstKeyboard: editorSettings, showNumbers: editorSettings, showCurrent: editorSettings, fontLigatures: editorSettings, wordWrapSetting: editorSettings,
+			firstKeyboard: shortcutSettings, firstPreset: shortcutSettings, shortcutFilter: shortcutSettings, firstShortcut: shortcutSettings, showNumbers: editorSettings, showCurrent: editorSettings, fontLigatures: editorSettings, wordWrapSetting: editorSettings,
 			indentGuides: editorSettings, smoothCaretBlink: editorSettings, showMinimap: editorSettings, mapWider: editorSettings,
 			bounceEdges: scrollingSettings, scrollPastEnd: scrollingSettings, speedSlider: scrollingSettings, smoothSlider: scrollingSettings, powerSlider: scrollingSettings,
 			enableLSP: projectSettings, semanticHighlighting: projectSettings, autoFetchSetting: projectSettings, firstAvatar: projectSettings,
@@ -134,7 +134,7 @@ func TestSettingsTabKeys(t *testing.T) {
 		{event{key: "Tab", ctrl: true, shift: true}, appearanceSettings},
 		{event{key: "Tab", ctrl: true, shift: true}, projectSettings},
 		{event{key: "Tab", ctrl: true}, appearanceSettings},
-		{event{key: "3", ctrl: true}, scrollingSettings},
+		{event{key: "4", ctrl: true}, scrollingSettings},
 		{event{key: "9", ctrl: true}, scrollingSettings},
 		{event{key: "2", ctrl: true}, editorSettings},
 	} {

@@ -466,7 +466,7 @@ func (a *app) drawButtonHint() {
 		a.showCommitHint(commit)
 		return
 	}
-	shortcut = profileShortcut(a.prefs.KeyboardMode, shortcut)
+	shortcut = a.shortcutLabel(shortcut)
 	w := a.width(&a.small, label) + 20
 	if shortcut != "" {
 		w += a.width(&a.small, shortcut) + 22

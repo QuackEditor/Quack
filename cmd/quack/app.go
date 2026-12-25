@@ -41,6 +41,7 @@ type app struct {
 	prefs                      preferences
 	unsaved                    *preferences // from before a save that failed
 	keys                       keyboard
+	shortcuts                  *keymap // nil until first needed
 	welcome                    *welcomeScreen
 	settings                   *settingsPage
 	clearingCaches             <-chan error

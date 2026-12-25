@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -21,6 +22,7 @@ type preferences struct {
 	FetchMinutes                                  int
 	FileBlame, LineBlame                          bool `json:",omitempty"`
 	Theme, FontFile, KeyboardMode                 string
+	Shortcuts                                     string `json:",omitempty"` // a preset
 	FontSize, LineHeight                          int
 	InterfaceFont                                 string `json:",omitempty"`
 	InterfaceSize                                 int
@@ -142,6 +144,9 @@ func loadPreferences() (preferences, error) {
 	}
 	if p.GitAvatars != avatarRemote && p.GitAvatars != avatarOff {
 		p.GitAvatars = avatarLocal
+	}
+	if !slices.Contains(shortcutPresets[:], p.Shortcuts) {
+		p.Shortcuts = ""
 	}
 	p.Theme = themeFor(p.Theme).name
 	p.FontSize = clamp(p.FontSize, 10, 36)

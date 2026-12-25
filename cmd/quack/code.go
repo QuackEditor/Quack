@@ -128,7 +128,7 @@ func (a *app) codeView() {
 		} {
 			baseline := y + 32 + i*30
 			a.text(x-120, baseline, hint.label, a.fg)
-			a.keycap(x+120, baseline-5, profileShortcut(a.prefs.KeyboardMode, hint.key), a.dim)
+			a.keycap(x+120, baseline-5, a.shortcutLabel(hint.key), a.dim)
 		}
 		return
 	}

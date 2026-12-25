@@ -11,12 +11,12 @@ func (a *app) control(id setting, b box) bool {
 	s := a.settings
 	s.controls = append(s.controls, settingControl{b, id})
 	if !s.open && id == s.focus {
-		if id == fontFamily || id == interfaceFamily || id == clearCaches || id == resetDefaults || id >= firstTheme {
+		if id == fontFamily || id == interfaceFamily || id == clearCaches || id == resetDefaults || id >= firstTheme && id != shortcutFilter {
 			a.focusRing(b, actionRadius)
 		}
 		return true
 	}
-	return !s.open && a.my >= a.barHeight() && b.has(a.mx, a.my)
+	return !s.open && a.my >= a.barHeight() && b.has(a.mx, a.my) && (id < firstShortcut || a.my >= s.keys.listTop)
 }
 
 const (
@@ -92,7 +92,9 @@ func (a *app) settingsHeight(c settingsColumn) int {
 	case appearanceSettings:
 		return h + 162 + 2*fontsH + a.previewHeight()
 	case editorSettings:
-		return h + 60 + c.togglesH(len(a.editorToggles())) + c.pairH()
+		return h + c.togglesH(len(a.editorToggles())) + c.pairH()
+	case shortcutSettings:
+		return h + a.shortcutsHeight(c)
 	case scrollingSettings:
 		h += c.togglesH(len(a.scrollingToggles())) + 2*sliderH
 		if a.cadence.discrete {
@@ -155,6 +157,8 @@ func (a *app) settingsView() {
 		menu = a.appearanceSettings(c)
 	case editorSettings:
 		a.editorSettings(c)
+	case shortcutSettings:
+		a.shortcutSettings(c)
 	case scrollingSettings:
 		a.scrollingSettings(c)
 	case projectSettings:
@@ -240,17 +244,6 @@ func (a *app) appearanceSettings(c settingsColumn) (menu box) {
 }
 
 func (a *app) editorSettings(c settingsColumn) {
-	gap := c.gap()
-	a.label(&a.strong, c.x, c.y+24, "Keyboard mode", a.fg)
-	bw := min(128, (c.w-128-2*gap)/3)
-	for i, name := range keyboardModes {
-		id := firstKeyboard + setting(i)
-		b := box{c.x + c.w - 3*bw - 2*gap + i*(bw+gap), c.y, bw, 38}
-		fg := a.actionFace(b, actionRadius, chosenAction(name == a.prefs.KeyboardMode), a.control(id, b), a.settings.pressed == id)
-		a.iconLabel(b, keyboardModeIcons[name], name, fg)
-	}
-	a.fill(c.x, c.y+48, c.w, 1, a.border)
-	c.y += 60
 	a.settingToggles(&c, a.editorToggles())
 	mw := a.prefs.MinimapWidth
 	a.pairedSetting(&c, settingToggle{showMinimap, "Minimap", a.prefs.Minimap}, mapNarrower, "Minimap width", strconv.Itoa(mw)+" px", mw > minMapWidth, mw < maxMapWidth)

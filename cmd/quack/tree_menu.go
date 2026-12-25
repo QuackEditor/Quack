@@ -357,7 +357,7 @@ func (a *app) menuShortcut(i int) string {
 	} else if mode == "rename" {
 		key = "F2"
 	}
-	return profileShortcut(a.prefs.KeyboardMode, key)
+	return a.shortcutLabel(key)
 }
 
 func (a *app) drawTreeMenu() {

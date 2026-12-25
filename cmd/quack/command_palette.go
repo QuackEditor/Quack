@@ -28,27 +28,32 @@ type commandPalette struct {
 	compact      bool
 }
 
+// Leave out commands that can't work in this project or view.
+func (a *app) offers(c command) bool {
+	switch c.id {
+	case toggleWordWrap, defaultWordWrap:
+		return a.wrapPath() != ""
+	case restoreHead, restoreIndex:
+		return a.remote == nil && a.comparison == nil
+	case nextChange, prevChange, toggleChange:
+		return a.remote == nil || a.comparison != nil
+	case copyOriginal, changedFiles, openFolder, nextChangedFile, prevChangedFile, toggleGitView:
+		return a.remote == nil
+	case resolveConflicts:
+		return a.conflictsShown()
+	case checkoutBranch, toggleGraph, searchCommits, mergeOther, rebaseOnto, rebaseEdit, amendCommit, undoLastCommit, stashWork, listStashes:
+		return a.remote == nil && a.git.branch != ""
+	case toggleSemantic:
+		return a.prefs.EnableLSP
+	}
+	return true
+}
+
 func (a *app) openCommands() {
 	p := &commandPalette{focus: a.focus, hint: "Type a command"}
 	d := a.doc()
 	for _, c := range commands {
-		if (c.id == toggleWordWrap || c.id == defaultWordWrap) && a.wrapPath() == "" {
-			continue
-		}
-		if (c.id == restoreHead || c.id == restoreIndex) && (a.remote != nil || a.comparison != nil) {
-			continue
-		}
-		if a.remote != nil {
-			switch c.id {
-			case nextChange, prevChange, toggleChange:
-				if a.comparison == nil {
-					continue
-				}
-			case copyOriginal, changedFiles, openFolder, nextChangedFile, prevChangedFile, toggleGitView:
-				continue
-			}
-		}
-		if c.available(d) && (c.key != "W" || a.current() != nil) {
+		if a.offers(c) && c.available(d) && (c.key != "W" || a.current() != nil) {
 			if c.id == existingKey && !d.binary() && (c.key == "C" || c.key == "X") {
 				c.name += " Selection or Current Line"
 			}
@@ -72,20 +77,11 @@ func (a *app) openCommands() {
 			{"Merge: Mark Resolved", "Return", ctrl, mergeResolve},
 		}, p.all...)
 	}
-	if a.conflictsShown() {
-		p.all = append(p.all, command{name: "Git: Resolve Conflicts", id: resolveConflicts})
+	if c := (command{name: "Git: Resolve Conflicts", id: resolveConflicts}); a.offers(c) {
+		p.all = append(p.all, c)
 	}
-	if a.remote == nil && a.git.branch != "" {
-		p.all = append(p.all, command{name: "Git: Checkout Branch", id: checkoutBranch})
-		p.all = append(p.all, command{name: "Git: Toggle Branch Panel", id: toggleGraph})
-		p.all = append(p.all, command{name: "Git: Search History", id: searchCommits})
-		p.all = append(p.all, command{name: "Git: Merge Branch", id: mergeOther})
-		p.all = append(p.all, command{name: "Git: Rebase onto Branch", id: rebaseOnto})
-		p.all = append(p.all, command{name: "Git: Interactive Rebase", id: rebaseEdit})
-		p.all = append(p.all, command{name: "Git: Amend Last Commit", id: amendCommit})
-		p.all = append(p.all, command{name: "Git: Undo Last Commit", id: undoLastCommit})
-		p.all = append(p.all, command{name: "Git: Stash Changes", id: stashWork})
-		p.all = append(p.all, command{name: "Git: Stashes", id: listStashes})
+	if a.offers(gitCommands[0]) {
+		p.all = append(p.all, gitCommands...)
 	}
 	if a.prefs.EnableLSP {
 		p.all = append(p.all, command{name: "Disable LSP", id: toggleLSP})
@@ -154,7 +150,7 @@ func (a *app) filterCommands() {
 	for _, c := range p.all {
 		name := strings.ToLower(c.name)
 		if byKey && c.key != "" && c.id != pickerChoice {
-			shortcut := strings.ReplaceAll(strings.ToLower(profileShortcut(p.profile, c.shortcut())), " ", "")
+			shortcut := strings.ReplaceAll(strings.ToLower(a.commandShortcut(c)), " ", "")
 			if shortcut == keyQuery {
 				exact = append(exact, c)
 				continue
@@ -458,7 +454,7 @@ func (a *app) drawCommands() {
 			w := a.width(&a.small, note)
 			a.note(r.x+r.w-12-w, r.y+20, note, keyColor)
 			width -= w + 10
-		} else if key := profileShortcut(p.profile, c.shortcut()); key != "" {
+		} else if key := a.commandShortcut(c); key != "" {
 			w := a.keycap(r.x+r.w-10, r.y+16, key, keyColor)
 			width -= w + 10
 		}

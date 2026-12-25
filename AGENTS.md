@@ -7,3 +7,5 @@ Read ARCHITECTURE.md before any session, when it exists, so that you understand 
 Run `make` after you complete a task to rebuild dev.
 
 Clear the issues from ISSUES.md as you complete them.
+
+After every new release, update the website in gh-pages with the new targets and version.

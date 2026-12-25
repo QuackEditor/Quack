@@ -175,10 +175,14 @@ func TestGraphMenuColors(t *testing.T) {
 	}
 	// The name repeats a word of the label.
 	v := a.refAction(s, iconMerge, "Merge %s into %s", nil, "refs/heads/into", "refs/heads/test/main")
-	if v.label != "Merge into into test/main" || !slices.Equal(v.refs, []menuRef{{6, 10, lane("into")}, {16, 25, lane("test/main")}}) {
+	if v.label != "Merge into into test/main" || !slices.Equal(v.refs, []menuRef{{6, 10, lane("into"), false, false}, {16, 25, lane("test/main"), false, true}}) {
 		t.Fatal(v.label, v.refs)
 	}
-	if v = a.tagMenu(s, "v1")[1]; v.label != "Delete tag v1" || !slices.Equal(v.refs, []menuRef{{11, 13, a.gold}}) {
+	if v = a.tagMenu(s, "v1")[1]; v.label != "Delete tag v1" || !slices.Equal(v.refs, []menuRef{{11, 13, a.gold, false, false}}) {
+		t.Fatal(v.label, v.refs)
+	}
+	id := s.Refs["refs/heads/into"]
+	if v = a.refAction(s, iconCherry, "Cherry-pick %s", nil, id); v.label != "Cherry-pick "+id[:7] || !slices.Equal(v.refs, []menuRef{{12, 19, lane("into"), true, false}}) {
 		t.Fatal(v.label, v.refs)
 	}
 }

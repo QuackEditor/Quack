@@ -244,10 +244,10 @@ func (a *app) integrateActions(s syncSnapshot, c historyCommit, hit historyHit) 
 		list = append(list, a.refAction(s, icon, label, run, refs...))
 	}
 	if c.place != onHead {
-		add(iconCherry, "Cherry-pick "+c.id[:7], func() { a.pickCommit(s, "cherry-pick", c.id) })
+		add(iconCherry, "Cherry-pick %s", func() { a.pickCommit(s, "cherry-pick", c.id) }, c.id)
 	}
 	if c.place != offHead {
-		add(iconUndo, "Revert "+c.id[:7], func() { a.pickCommit(s, "revert", c.id) })
+		add(iconUndo, "Revert %s", func() { a.pickCommit(s, "revert", c.id) }, c.id)
 	}
 	if s.Branch == "" {
 		return list
@@ -263,11 +263,10 @@ func (a *app) integrateActions(s syncSnapshot, c historyCommit, hit historyHit) 
 			add(iconMerge, "Merge %s into %s", func() { a.mergeBranch(s, m) }, ref, current)
 			g = branchGoal("rebase", s, ref)
 		}
-		if ref != "" {
-			add(iconRebase, "Rebase %s onto %s", func() { a.rebaseBranch(s, g) }, current, ref)
-		} else {
-			add(iconRebase, "Rebase %s onto "+g.Name, func() { a.rebaseBranch(s, g) }, current)
+		if ref == "" {
+			ref = c.id
 		}
+		add(iconRebase, "Rebase %s onto %s", func() { a.rebaseBranch(s, g) }, current, ref)
 	}
 	if c.id == s.Head {
 		add(iconReset, "Undo Last Commit", func() { a.undoCommit(s) })

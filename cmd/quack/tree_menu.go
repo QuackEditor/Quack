@@ -38,23 +38,40 @@ type menuAction struct {
 	refs  []menuRef
 }
 
-// The name of a branch or tag inside a label, colored as in the graph.
+// A branch, tag or commit ID inside a label, drawn as in the graph.
 type menuRef struct {
-	start, end int
-	color      ink
+	start, end      int
+	color           ink
+	commit, current bool
 }
 
-// Each %s in the label takes the short name of the next reference.
+// The room that the backgrounds of branches and tags add to a label.
+func (v menuAction) badges() (width int) {
+	for _, ref := range v.refs {
+		if !ref.commit {
+			width += 2 * historyBadgePad
+		}
+	}
+	return width
+}
+
+// Each %s in the label takes the short form of the next branch, tag or
+// commit ID.
 func (a *app) refAction(s syncSnapshot, icon symbol, label string, run func(), refs ...string) menuAction {
 	v := menuAction{icon: icon, run: run}
 	for i, text := range strings.Split(label, "%s") {
 		if i > 0 {
 			name := refs[i-1]
 			color := a.graphColor(s, name)
+			commit := !strings.HasPrefix(name, "refs/")
+			current := name == "refs/heads/"+s.Branch
+			if commit {
+				name = name[:7]
+			}
 			for _, prefix := range []string{"refs/heads/", "refs/remotes/", "refs/tags/"} {
 				name = strings.TrimPrefix(name, prefix)
 			}
-			v.refs = append(v.refs, menuRef{len(v.label), len(v.label) + len(name), color})
+			v.refs = append(v.refs, menuRef{len(v.label), len(v.label) + len(name), color, commit, current})
 			v.label += name
 		}
 		v.label += text
@@ -62,15 +79,19 @@ func (a *app) refAction(s syncSnapshot, icon symbol, label string, run func(), r
 	return v
 }
 
-// A branch takes the color of its commit's lane. One whose commit isn't
-// loaded yet looks like the rest of the text.
+// Branches and commit IDs take the color of the commit's lane. Those not
+// loaded yet look like the rest of the text.
 func (a *app) graphColor(s syncSnapshot, ref string) ink {
 	if strings.HasPrefix(ref, "refs/tags/") {
 		return a.gold
 	}
+	id := ref
+	if strings.HasPrefix(ref, "refs/") {
+		id = s.Refs[ref]
+	}
 	for h := a.commits(); h != nil; h = h.graph {
 		for i := range h.rows {
-			if h.rows[i].id == s.Refs[ref] {
+			if h.rows[i].id == id {
 				return a.laneColor(h.rows[i].lane)
 			}
 		}
@@ -287,6 +308,9 @@ func (a *app) treeMenuLayout() treeMenuLayout {
 	// Grow to show every label and shortcut in full. Only the window limits it.
 	for i := 0; i < m.count(); i++ {
 		row := 58 + a.width(&a.ui, m.action(i).label)
+		if m.actions != nil {
+			row += m.actions[i].badges()
+		}
 		if key := a.menuShortcut(i); key != "" {
 			row += a.width(&a.small, key) + 20
 		}
@@ -364,20 +388,28 @@ func (a *app) drawTreeMenu() {
 		}
 		a.icon(action.icon, r.x+18, r.y+r.h/2, glyph)
 		x, y := r.x+37, r.y+r.h/2+5
-		if label := a.fitName(&a.ui, action.label, width); m.actions == nil || label != action.label {
-			a.label(&a.ui, x, y, label, fg)
-		} else {
-			at := 0
-			part := func(end int, color ink) {
-				a.label(&a.ui, x+a.width(&a.ui, label[:at]), y, label[at:end], color)
-				at = end
-			}
-			for _, ref := range m.actions[i].refs {
-				part(ref.start, fg)
-				part(ref.end, ref.color)
-			}
-			part(len(label), fg)
+		if m.actions == nil || a.width(&a.ui, action.label)+m.actions[i].badges() > width {
+			a.label(&a.ui, x, y, a.fitName(&a.ui, action.label, width), fg)
+			continue
 		}
+		at, shift := 0, 0
+		part := func(end int, color ink) {
+			a.label(&a.ui, x+shift+a.width(&a.ui, action.label[:at]), y, action.label[at:end], color)
+			at = end
+		}
+		for _, ref := range m.actions[i].refs {
+			part(ref.start, fg)
+			if ref.commit {
+				part(ref.end, ref.color)
+				continue
+			}
+			w := a.width(&a.ui, action.label[ref.start:ref.end]) + 2*historyBadgePad
+			a.historyBadge(x+shift+a.width(&a.ui, action.label[:ref.start]), r.y+r.h/2, w, 20, a.bg.mix(a.fg, 5), ref.color, ref.current)
+			shift += historyBadgePad
+			part(ref.end, ref.color)
+			shift += historyBadgePad
+		}
+		part(len(action.label), fg)
 	}
 }
 

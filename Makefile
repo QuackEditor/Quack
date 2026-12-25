@@ -43,8 +43,12 @@ quack: $(wildcard internal/lspbridge/*.go cmd/quack/*.go cmd/quack/*.h cmd/quack
 install-desktop: quack
 	./quack -install-desktop
 
+# Split cmd/quack's tests between processes. Go cannot tell which files those
+# read, so do not cache the result. An empty value uses one process.
+QUACK_TEST_JOBS ?= auto
+
 test:
-	go test $(SDL3_FLAGS) -race ./...
+	QUACK_TEST_JOBS=$(QUACK_TEST_JOBS) go test $(SDL3_FLAGS) -race -count=1 ./...
 	go vet $(SDL3_FLAGS) ./...
 ifeq ($(shell uname -s),Linux)
 	@set -e; check=$$(mktemp); trap 'rm -f "$$check"' EXIT; \

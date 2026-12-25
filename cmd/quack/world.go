@@ -277,7 +277,8 @@ func (a *app) pollWorld() {
 		if a.inspection().busy() {
 			return
 		}
-		a.leaveInspection()
+		a.closeHistory() // not like Back, which closes the commit's temporary tabs
+		a.restoreKept()
 	}
 	if !r.git {
 		if a.remote == nil && (a.git.requested || a.git.result != nil) {

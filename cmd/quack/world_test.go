@@ -247,3 +247,44 @@ func TestWorldEditor(t *testing.T) {
 		t.Fatal("expected the search field for a new project")
 	}
 }
+
+// A commit's tab can stay on screen without the commit beside it.
+func TestWorldCommitTab(t *testing.T) {
+	a, _ := worldApp(t)
+	a.toggleHistory()
+	settleWorld(t, a)
+	a.chooseHistory(3, -1, false)
+	settleWorld(t, a)
+	a.switchTab(0)
+	a.switchTab(1)
+	a.toggleGitView()
+	if len(a.Tabs) != 2 || !a.Tabs[1].Preview || a.Active != 1 || a.inspection() != nil {
+		t.Fatal("expected a temporary tab without its commit", len(a.Tabs), a.Active)
+	}
+	name := a.Tabs[1].title()
+	a = reopenWorld(t, a)
+	if len(a.Tabs) != 2 || a.Active != 1 || a.current().title() != name || !a.current().Preview || a.overview() == nil || a.inspection() != nil || a.gitView == nil {
+		t.Fatal("the temporary tab did not come back", len(a.Tabs), a.Active, a.inspection() != nil)
+	}
+}
+
+// Close a commit's tab while a file from it is open. The tab used before has
+// not been on screen since the project opened.
+func TestCloseRestoredOverview(t *testing.T) {
+	a, _ := worldApp(t)
+	a.toggleHistory()
+	settleWorld(t, a)
+	a.chooseHistory(3, -1, false)
+	settleWorld(t, a)
+	a.keepDiff()
+	a = reopenWorld(t, a)
+	if len(a.Tabs) != 2 || a.Active != 1 || a.Tabs[0].doc != nil || a.inspection() == nil {
+		t.Fatal("expected the kept overview", len(a.Tabs), a.Active)
+	}
+	a.inspectFile(a.inspection(), 0)
+	settleWorld(t, a)
+	a.removeTab(1, false)
+	if len(a.Tabs) != 1 || a.doc() == nil || a.focus != "code" {
+		t.Fatal("the file is not on screen", len(a.Tabs), a.focus)
+	}
+}

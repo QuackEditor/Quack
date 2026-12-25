@@ -11,8 +11,8 @@ import (
 
 const (
 	minSidebarWidth     = 150
-	defaultSidebarWidth = 260
-	defaultSidebarShare = 260. / 1190 // the width above in a new window
+	defaultSidebarShare = .27 // of the window
+	oldSidebarWidth     = 260 // the default when projects saved it in pixels
 )
 
 // Follow the window at the chosen share. Limits only affect the width on
@@ -20,8 +20,7 @@ const (
 func (a *app) fitSidebar() {
 	if a.SidebarShare <= 0 || a.SidebarShare >= 1 {
 		a.SidebarShare = defaultSidebarShare
-		// Projects saved before this setting have a width in pixels.
-		if a.Width != defaultSidebarWidth && a.w > 0 {
+		if a.Width != oldSidebarWidth && a.w > 0 {
 			a.SidebarShare = min(.9, float64(a.Width)/float64(a.w))
 		}
 	}

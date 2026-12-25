@@ -384,29 +384,45 @@ func (a *app) drawConflicts() {
 		if left > 0 {
 			kind = disabledAction
 		}
-		draw := func(b box, icon symbol, labels []string, kind actionKind) {
-			ink := a.actionFace(b, inlineRadius, kind, hover && b.has(a.mx, a.my), false)
-			label := ""
-			for _, name := range labels {
-				if a.width(&a.small, name)+mergeButtonIcon+12 <= b.w {
-					label = name
-					break
-				}
-			}
-			mid := b.y + b.h/2
-			if label == "" {
-				a.icon(icon, b.x+b.w/2, mid, ink)
-				return
-			}
-			x := b.x + (b.w-a.width(&a.small, label)-mergeButtonIcon)/2
-			a.icon(icon, x+6, mid, ink)
-			a.note(x+mergeButtonIcon, mid+4, label, ink)
-		}
 		op := strings.ToLower(u.snap.Operation)
-		draw(next, iconCheck, []string{"Continue " + op, "Continue"}, kind)
-		draw(abort, iconClose, []string{"Abort"}, plainAction)
+		a.panelButton(next, iconCheck, kind, false, "Continue "+op, "Continue")
+		a.panelButton(abort, iconClose, plainAction, false, "Abort")
 	}
 	a.full()
+}
+
+// A raised button in the sidebar's Git panels. When it gets narrow, use a
+// shorter label, then drop the icon.
+func (a *app) panelButton(b box, icon symbol, kind actionKind, menu bool, labels ...string) {
+	ink := a.actionFace(b, inlineRadius, kind, a.sidebarHover() && b.has(a.mx, a.my), false)
+	mid := b.y + b.h/2
+	const arrow = 13
+	room, lead := b.w-8, mergeButtonIcon
+	if menu {
+		room -= arrow
+	}
+	label := ""
+	for _, name := range labels {
+		if a.width(&a.small, name)+lead <= room {
+			label = name
+			break
+		}
+	}
+	if label == "" {
+		label, lead = a.fitName(&a.small, labels[len(labels)-1], room), 0
+	}
+	w := lead + a.width(&a.small, label)
+	if menu {
+		w += arrow
+	}
+	x := b.x + (b.w-w)/2
+	if lead > 0 {
+		a.icon(icon, x+6, mid, ink)
+	}
+	a.note(x+lead, mid+4, label, ink)
+	if menu {
+		a.icon(iconDown, x+w-4, mid, ink)
+	}
 }
 
 func (a *app) drawConflictRow(f conflictFile, y, h int, over bool) {

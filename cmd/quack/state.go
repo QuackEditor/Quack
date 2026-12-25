@@ -651,7 +651,7 @@ func openSession(root string) (*session, error) {
 		lock.Close()
 		return nil, owner
 	}
-	s := &session{root: root, state: filepath.Join(dir, "session.json"), lock: lock, Expanded: map[string]bool{}, Width: defaultSidebarWidth, Font: 16, recovered: recovered}
+	s := &session{root: root, state: filepath.Join(dir, "session.json"), lock: lock, Expanded: map[string]bool{}, Width: oldSidebarWidth, Font: 16, recovered: recovered}
 	data, e := os.ReadFile(s.state)
 	if e == nil {
 		e = json.Unmarshal(data, s)

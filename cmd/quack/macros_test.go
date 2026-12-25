@@ -78,6 +78,72 @@ func TestMacroVimVisualReplace(t *testing.T) {
 	checkText(t, a, "xxxlo world\nhello world")
 }
 
+func TestMacroVimRepeat(t *testing.T) {
+	for _, tc := range []struct {
+		keys, recorded, want string
+		caret                int
+	}{
+		{"ciwabc", "abc abc six", "abc abc abc", 10},
+		{"ciwaxy\b\bé", "aé aé six", "aé aé aé", 9},
+		{"ia b", "a bone a btwo six", "a bone a btwo a bsix", 16},
+		{"ax", "oxne txwo six", "oxne txwo sxix", 11},
+	} {
+		a := keyApp(t, vimMode, "one two six")
+		d := a.doc()
+		for _, s := range tc.keys {
+			if s == '\b' {
+				press(a, "Backspace", 0)
+			} else {
+				typeKeys(a, string(s))
+			}
+		}
+		press(a, "Escape", 0)
+		a.recordMacro()
+		typeKeys(a, "w.")
+		a.stopMacro()
+		checkText(t, a, tc.recorded)
+		a.playMacro(a.macros.steps)
+		for a.macros.replay != nil {
+			a.advanceMacro()
+		}
+		checkText(t, a, tc.want)
+		if d.main() != point(tc.caret) {
+			t.Fatal("caret", d.main(), a.macros.steps)
+		}
+		d.history(false)
+		checkText(t, a, tc.recorded)
+	}
+}
+
+func TestMacroVimRepeatLine(t *testing.T) {
+	for _, tc := range []struct{ keys, want, notice string }{
+		{"A;b", "one;b\ntwo;b\nlonger;b", ""},
+		{"Iab", "abone\nabtwo\nablonger", ""},
+		{"oab", "", "Change not recorded in the macro"},
+	} {
+		a := keyApp(t, vimMode, "one\ntwo\nlonger")
+		typeKeys(a, tc.keys)
+		press(a, "Escape", 0)
+		typeKeys(a, "j0l")
+		a.notice = ""
+		a.recordMacro()
+		typeKeys(a, ".")
+		if a.notice != tc.notice {
+			t.Fatal(tc.keys, a.notice, a.macros.steps)
+		}
+		a.stopMacro()
+		if tc.want == "" {
+			continue
+		}
+		typeKeys(a, "j0l")
+		a.playMacro(a.macros.steps)
+		for a.macros.replay != nil {
+			a.advanceMacro()
+		}
+		checkText(t, a, tc.want)
+	}
+}
+
 func TestMacroRetainsSelection(t *testing.T) {
 	for _, sel := range []cursor{{6, 11}, {11, 6}} {
 		a := previewApp(t)

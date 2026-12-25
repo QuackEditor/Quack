@@ -204,7 +204,8 @@ func serverText(s string) string {
 }
 
 func (c *sshConn) failure(err error) error {
-	if msg := serverText(string(c.stderr)); msg != "" {
+	// A server cut off for sending too much can complain about that too.
+	if msg := serverText(string(c.stderr)); msg != "" && !errors.Is(err, errSSHTooMuch) {
 		return errors.New("SSH: " + msg)
 	}
 	return fmt.Errorf("SSH connection lost: %w", err)

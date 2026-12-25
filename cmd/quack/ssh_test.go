@@ -407,6 +407,9 @@ func TestSSHBoundedErrors(t *testing.T) {
 			t.Fatal("stderr should be drained with bounded storage", n, len(c.stderr))
 		}
 	}
+	if !errors.Is(c.failure(errSSHTooMuch), errSSHTooMuch) {
+		t.Fatal("lost the reason for closing the connection")
+	}
 	if !strings.HasPrefix(c.failure(errors.New("EOF")).Error(), "SSH: connection failed") {
 		t.Fatal("lost SSH diagnostic")
 	}

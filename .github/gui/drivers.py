@@ -97,6 +97,9 @@ class X11(Process):
 
     def focus(self):
         self.command("windowfocus", "--sync", self.window)
+        # SDL drops a click it handles within 10 ms of the focus change. A slow
+        # guest can handle both at once, however far apart they were sent.
+        time.sleep(3 if os.getenv("QUACK_EMULATED") else .3)
 
     def geometry(self):
         geo = self.command("getwindowgeometry", "--shell", self.window)

@@ -52,7 +52,11 @@ func (a *app) titleInset() int {
 }
 
 func (a *app) backBox() box {
-	return box{a.titleInset(), 0, 155, a.barHeight()}
+	w := 155
+	if a.settings.tabs.narrow {
+		w = 46
+	}
+	return box{a.titleInset(), 0, w, a.barHeight()}
 }
 
 func (a *app) searchRow() box {

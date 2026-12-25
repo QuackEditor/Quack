@@ -19,6 +19,93 @@ func (a *app) control(id setting, b box) bool {
 	return !s.open && a.my >= a.barHeight() && b.has(a.mx, a.my)
 }
 
+const (
+	settingsTop = 86 // below the heading and its buttons
+	settingsEnd = 24
+	toggleH     = 44
+	sliderH     = 68
+	fontsH      = 76
+)
+
+type settingToggle struct {
+	id    setting
+	label string
+	on    bool
+}
+
+// The space for one group of settings. Drawing a row moves y below it.
+type settingsColumn struct {
+	x, y, w int
+	columns int
+}
+
+func (c settingsColumn) gap() int {
+	if c.w < 580 {
+		return 8
+	}
+	return 12
+}
+
+// A toggle and the value it controls share a row when they fit.
+func (c settingsColumn) pairH() int { return 2 * toggleH / c.columns }
+
+func (c settingsColumn) togglesH(n int) int { return (n + c.columns - 1) / c.columns * toggleH }
+
+func (c settingsColumn) avatarH() int {
+	if c.w < 580 {
+		return 98
+	}
+	return 68
+}
+
+func (a *app) editorToggles() []settingToggle {
+	return []settingToggle{
+		{showNumbers, "Line numbers", a.prefs.LineNumbers},
+		{showCurrent, "Highlight current line", a.prefs.HighlightLine},
+		{fontLigatures, "Code ligatures", a.prefs.FontLigatures},
+		{wordWrapSetting, "Word wrap", a.prefs.WordWrap},
+		{indentGuides, "Indent guides", a.prefs.IndentGuides},
+		{smoothCaretBlink, "Smooth caret blinking", a.prefs.SmoothCaretBlink},
+	}
+}
+
+func (a *app) projectToggles() []settingToggle {
+	return []settingToggle{
+		{enableLSP, "Language servers (LSP)", a.prefs.EnableLSP},
+		{semanticHighlighting, "Semantic highlighting", a.prefs.SemanticHighlighting},
+	}
+}
+
+func (a *app) scrollingToggles() []settingToggle {
+	return []settingToggle{
+		{bounceEdges, "Overscroll bounce", a.prefs.OverscrollBounce},
+		{scrollPastEnd, "Scroll past last line", a.prefs.ScrollPastEnd},
+	}
+}
+
+func (a *app) previewHeight() int { return 4*a.lh + 32 }
+
+// The scroll range has to be known before anything is drawn.
+func (a *app) settingsHeight(c settingsColumn) int {
+	h := settingsTop + settingsEnd
+	switch a.settings.group {
+	case appearanceSettings:
+		return h + 162 + 2*fontsH + a.previewHeight()
+	case editorSettings:
+		return h + 60 + c.togglesH(len(a.editorToggles())) + c.pairH()
+	case scrollingSettings:
+		h += c.togglesH(len(a.scrollingToggles())) + 2*sliderH
+		if a.cadence.discrete {
+			h += sliderH
+		}
+		if a.win != nil && a.win.touchpadSource != "" {
+			h += 22
+		}
+		return h
+	}
+	return h + c.togglesH(len(a.projectToggles())) + c.pairH() + c.avatarH()
+}
+
 func (a *app) settingsView() {
 	topBar := a.barHeight()
 	s := a.settings
@@ -27,10 +114,9 @@ func (a *app) settingsView() {
 	a.fill(0, 0, a.w, topBar, a.top)
 	a.fill(0, topBar-1, a.w, 1, a.border)
 	a.strip, _ = layoutBar(a.w, a.Width, topBar, false, a.frameStyle())
-	back := a.backBox()
-	backEnd := back.x + back.w
-	right := a.strip.buttons[settingsButton].x
-	a.strip.drag = box{backEnd, 0, right - backEnd, topBar}
+	a.layoutSettingsTabs()
+	left := s.tabs.view.x + s.tabs.view.w
+	a.strip.drag = box{left, 0, a.strip.buttons[settingsButton].x - left, topBar}
 	col := a.dim
 	if a.settingsHit(a.mx, a.my) == backToEditor {
 		col = a.blue
@@ -38,64 +124,57 @@ func (a *app) settingsView() {
 			col = a.fg
 		}
 	}
+	back := a.backBox()
 	a.icon(iconBack, back.x+23, topBar/2, col)
-	a.text(back.x+42, topBar/2+5, "Back to editor", col)
+	if !s.tabs.narrow {
+		a.text(back.x+42, topBar/2+5, "Back to editor", col)
+	}
+	a.drawSettingsTabs()
 	a.drawButtons()
 
 	w := min(810, a.w-48)
-	x := (a.w - w) / 2
-	previewH := 4*a.lh + 32
-	columns := 2
+	c := settingsColumn{x: (a.w - w) / 2, w: w, columns: 2}
 	if w < 540 {
-		columns = 1
+		c.columns = 1
 	}
-	type option struct {
-		id    setting
-		label string
-		on    bool
-	}
-	editor := []option{
-		{showNumbers, "Line numbers", a.prefs.LineNumbers},
-		{showCurrent, "Highlight current line", a.prefs.HighlightLine},
-		{fontLigatures, "Code ligatures", a.prefs.FontLigatures},
-		{wordWrapSetting, "Word wrap", a.prefs.WordWrap},
-		{indentGuides, "Indent guides", a.prefs.IndentGuides},
-		{smoothCaretBlink, "Smooth caret blinking", a.prefs.SmoothCaretBlink},
-	}
-	tools := []option{
-		{enableLSP, "Language servers (LSP)", a.prefs.EnableLSP},
-		{semanticHighlighting, "Semantic highlighting", a.prefs.SemanticHighlighting},
-	}
-	scrolling := []option{
-		{bounceEdges, "Overscroll bounce", a.prefs.OverscrollBounce},
-		{scrollPastEnd, "Scroll past last line", a.prefs.ScrollPastEnd},
-	}
-	const sectionH, toggleH = 50, 44
-	// A toggle and the value it controls share a row when they fit.
-	pairH := 2 * toggleH / columns
-	toggleRows := (len(editor) + len(tools) + len(scrolling)) / columns
-	avatarH := 68
-	if w < 580 {
-		avatarH += 30
-	}
-	s.height = 458 + previewH + 3*sectionH + toggleRows*toggleH + 2*pairH + avatarH + 2*68 + 24
-	if a.cadence.discrete {
-		s.height += 68
-	} else if s.focus >= powerSlider && s.focus <= powerUp {
+	if !a.cadence.discrete && s.focus >= powerSlider && s.focus <= powerUp {
 		s.focus = 0
 	}
-	if a.win != nil && a.win.touchpadSource != "" {
-		s.height += 22
-	}
+	s.height = a.settingsHeight(c)
 	view := a.pageScroll()
 	a.setDragArea(a.strip.drag)
 	view.bound()
 	a.shiftY = view.shift(a.scale)
-	y := view.origin()
+	c.y = view.origin()
 	a.clip = box{0, topBar, a.w, a.h - topBar}
-	a.label(&a.heading, x, y+51, "Settings", a.fg)
+	a.settingsHeading(c)
+	c.y += settingsTop
+	var menu box
+	switch s.group {
+	case appearanceSettings:
+		menu = a.appearanceSettings(c)
+	case editorSettings:
+		a.editorSettings(c)
+	case scrollingSettings:
+		a.scrollingSettings(c)
+	case projectSettings:
+		a.projectSettings(c)
+	}
+	a.shiftY = scrollShift{}
+	track := box{a.w - scrollW, topBar, scrollW, view.height}
+	a.drawScrollbar(view, a.w, a.drag == "settings" || !s.open && track.has(a.mx, a.my))
+	if s.open {
+		a.fontMenu(menu)
+	}
+	a.full()
+}
+
+// The heading and its buttons cover every group.
+func (a *app) settingsHeading(c settingsColumn) {
+	s := a.settings
+	a.label(&a.heading, c.x, c.y+51, "Settings", a.fg)
 	action := func(id setting, left int, label string) {
-		r := box{left, y + 25, 124, 34}
+		r := box{left, c.y + 25, 124, 34}
 		fg := a.actionFace(r, actionRadius, plainAction, a.control(id, r), s.pressed == id)
 		a.text(r.x+(r.w-a.width(&a.ui, label))/2, r.y+22, label, fg)
 	}
@@ -105,39 +184,31 @@ func (a *app) settingsView() {
 	} else if s.cachesCleared {
 		label = "Caches cleared"
 	}
-	action(clearCaches, x+w-260, label)
-	action(resetDefaults, x+w-124, "Reset defaults")
+	action(clearCaches, c.x+c.w-260, label)
+	action(resetDefaults, c.x+c.w-124, "Reset defaults")
 	problem := s.problem
 	if s.cacheProblem != "" {
 		problem = s.cacheProblem
 	}
 	if problem != "" {
-		a.badge(x+11, y+71, 11, iconWarning, a.red)
-		a.note(x+29, y+76, a.fitName(&a.small, problem, w-29), a.red)
+		a.badge(c.x+11, c.y+71, 11, iconWarning, a.red)
+		a.note(c.x+29, c.y+76, a.fitName(&a.small, problem, c.w-29), a.red)
 	}
-	a.label(&a.strong, x, y+98, "Color theme", a.fg)
-	gap := 12
-	if w < 580 {
-		gap = 8
-	}
+}
+
+// Returns the field of the open font menu.
+func (a *app) appearanceSettings(c settingsColumn) (menu box) {
+	s, gap := a.settings, c.gap()
+	a.label(&a.strong, c.x, c.y+12, "Color theme", a.fg)
 	for i := range themes {
-		left := x + i*(w+gap)/len(themes)
-		right := x + (i+1)*(w+gap)/len(themes) - gap
-		a.themeTile(i, box{left, y + 111, right - left, 103})
+		left := c.x + i*(c.w+gap)/len(themes)
+		right := c.x + (i+1)*(c.w+gap)/len(themes) - gap
+		a.themeTile(i, box{left, c.y + 25, right - left, 103})
 	}
-	a.label(&a.strong, x, y+259, "Keyboard mode", a.fg)
-	bw := min(128, (w-128-2*gap)/3)
-	for i, name := range keyboardModes {
-		id := firstKeyboard + setting(i)
-		b := box{x + w - 3*bw - 2*gap + i*(bw+gap), y + 235, bw, 38}
-		fg := a.actionFace(b, actionRadius, chosenAction(name == a.prefs.KeyboardMode), a.control(id, b), s.pressed == id)
-		a.iconLabel(b, keyboardModeIcons[name], name, fg)
-	}
-	y += 58
-	stepW := clamp(w/4, 132, 180)
-	field := box{x, y + 264, w - 2*(stepW+gap), 38}
-	menu := field
-	family := func(id setting, label, name string) {
+	c.y += 162
+	stepW := clamp(c.w/4, 132, 180)
+	row := func(id setting, label, name string) (first, second box) {
+		field := box{c.x, c.y + 16, c.w - 2*(stepW+gap), 38}
 		a.text(field.x, field.y-13, label, a.fg)
 		over := a.control(id, field)
 		if s.open && s.family == id {
@@ -151,96 +222,106 @@ func (a *app) settingsView() {
 		}
 		a.text(field.x+12, field.y+24, a.fitName(&a.ui, name, field.w-42), a.fg)
 		a.icon(iconDown, field.x+field.w-18, field.y+19, a.dim)
+		c.y += fontsH
+		first = box{field.x + field.w + gap, field.y, stepW, field.h}
+		second = first
+		second.x += stepW + gap
+		return first, second
 	}
-	family(interfaceFamily, "Interface font", a.sansName)
-	step := box{field.x + field.w + gap, field.y, stepW, 38}
-	size := a.prefs.InterfaceSize
-	a.stepper(step, interfaceDown, "Interface size", strconv.Itoa(size)+" px", size > 10, size < 36)
-	step.x += stepW + gap
-	a.scaleStepper(step)
-	step.x -= stepW + gap
-	y += 76
-	field.y += 76
-	step.y += 76
-	family(fontFamily, "Code font", a.monoName)
-	a.stepper(step, sizeDown, "Code size", strconv.Itoa(a.prefs.FontSize)+" px", a.prefs.FontSize > 10, a.prefs.FontSize < 36)
-	step.x += stepW + gap
-	a.stepper(step, heightDown, "Line height", strconv.Itoa(a.prefs.LineHeight)+"%", a.prefs.LineHeight > 120, a.prefs.LineHeight < 200)
+	size, scale := row(interfaceFamily, "Interface font", a.sansName)
+	px := a.prefs.InterfaceSize
+	a.stepper(size, interfaceDown, "Interface size", strconv.Itoa(px)+" px", px > 10, px < 36)
+	a.scaleStepper(scale)
+	size, height := row(fontFamily, "Code font", a.monoName)
+	a.stepper(size, sizeDown, "Code size", strconv.Itoa(a.prefs.FontSize)+" px", a.prefs.FontSize > 10, a.prefs.FontSize < 36)
+	a.stepper(height, heightDown, "Line height", strconv.Itoa(a.prefs.LineHeight)+"%", a.prefs.LineHeight > 120, a.prefs.LineHeight < 200)
+	a.preview(box{c.x, c.y, c.w, a.previewHeight()})
+	return menu
+}
 
-	preview := box{x, y + 324, w, previewH}
-	a.preview(preview)
-	nextY := preview.y + preview.h
-	section := func(label string, items []option) {
-		a.fill(x, nextY+10, w, 1, a.border)
-		a.label(&a.strong, x, nextY+38, label, a.fg)
-		nextY += sectionH
-		for i, item := range items {
-			b := box{x + i%columns*(w/columns), nextY + i/columns*toggleH, w / columns, 40}
-			if item.id == semanticHighlighting && !a.prefs.EnableLSP {
-				a.inactiveToggle(b, item.label, item.on)
-			} else {
-				a.toggleRow(b, item.id, item.label, item.on)
-			}
-		}
-		nextY += (len(items) + columns - 1) / columns * toggleH
+func (a *app) editorSettings(c settingsColumn) {
+	gap := c.gap()
+	a.label(&a.strong, c.x, c.y+24, "Keyboard mode", a.fg)
+	bw := min(128, (c.w-128-2*gap)/3)
+	for i, name := range keyboardModes {
+		id := firstKeyboard + setting(i)
+		b := box{c.x + c.w - 3*bw - 2*gap + i*(bw+gap), c.y, bw, 38}
+		fg := a.actionFace(b, actionRadius, chosenAction(name == a.prefs.KeyboardMode), a.control(id, b), a.settings.pressed == id)
+		a.iconLabel(b, keyboardModeIcons[name], name, fg)
 	}
-	paired := func(id, less setting, label, detail, value string, on, lower, higher bool) {
-		a.toggleRow(box{x, nextY, w / columns, 40}, id, label, on)
-		b := box{x + w - 136, nextY + 1, 136, 38}
-		left := max(x+w/2, b.x-16-a.width(&a.ui, detail))
-		if columns == 1 {
-			b.y += toggleH
-			left = x + 46
-		}
-		color := a.fg
-		if !on {
-			color = a.muted
-		}
-		a.text(left, b.y+24, detail, color)
-		a.stepper(b, less, "", value, on && lower, on && higher)
-		nextY += pairH
-	}
-	section("Editor", editor)
+	a.fill(c.x, c.y+48, c.w, 1, a.border)
+	c.y += 60
+	a.settingToggles(&c, a.editorToggles())
 	mw := a.prefs.MinimapWidth
-	paired(showMinimap, mapNarrower, "Minimap", "Minimap width", strconv.Itoa(mw)+" px", a.prefs.Minimap, mw > minMapWidth, mw < maxMapWidth)
-	section("Project tools", tools)
-	minutes := a.prefs.FetchMinutes
-	paired(autoFetchSetting, fetchLess, "Git auto-fetch", "Fetch interval", strconv.Itoa(minutes)+" min", a.prefs.AutoFetch, minutes > 1, minutes < 120)
-	widthY := nextY + 4
-	a.text(x, widthY+24, "Git avatars", a.fg)
-	buttonY := widthY + avatarH - 68
-	avatarW := min(170, (w-2*gap)/3)
-	if buttonY == widthY {
-		avatarW = min(170, (w-110-2*gap)/3)
+	a.pairedSetting(&c, settingToggle{showMinimap, "Minimap", a.prefs.Minimap}, mapNarrower, "Minimap width", strconv.Itoa(mw)+" px", mw > minMapWidth, mw < maxMapWidth)
+}
+
+func (a *app) scrollingSettings(c settingsColumn) {
+	a.settingToggles(&c, a.scrollingToggles())
+	slider := func(id setting, label, hint string) {
+		a.scrollSlider(box{c.x, c.y, c.w, 38}, id, label, hint)
+		c.y += sliderH
 	}
+	slider(speedSlider, "Scroll speed", "0 = instant, one line per step    ·    1 = normal    ·    2 = double")
+	slider(smoothSlider, "Smooth factor", "Higher values reach the target faster. At 1, scrolling is immediate.")
+	if a.cadence.discrete {
+		slider(powerSlider, "Adaptive power", "Higher values slow gentle swipes and boost fast ones. 0 = fixed speed.")
+	}
+	if a.win != nil && a.win.touchpadSource != "" {
+		a.note(c.x, c.y+10, a.win.scrollInfo(a.cadence), a.dim)
+	}
+}
+
+func (a *app) projectSettings(c settingsColumn) {
+	gap := c.gap()
+	a.settingToggles(&c, a.projectToggles())
+	minutes := a.prefs.FetchMinutes
+	a.pairedSetting(&c, settingToggle{autoFetchSetting, "Git auto-fetch", a.prefs.AutoFetch}, fetchLess, "Fetch interval", strconv.Itoa(minutes)+" min", minutes > 1, minutes < 120)
+	a.text(c.x, c.y+28, "Git avatars", a.fg)
+	buttonY := c.y + 4 + c.avatarH() - 68
+	room := c.w
+	if buttonY == c.y+4 {
+		room -= 110 // beside the label
+	}
+	bw := min(170, (room-2*gap)/3)
 	for i, mode := range avatarModes {
-		b := box{x + w - 3*avatarW - 2*gap + i*(avatarW+gap), buttonY, avatarW, 38}
+		b := box{c.x + c.w - 3*bw - 2*gap + i*(bw+gap), buttonY, bw, 38}
 		id := firstAvatar + setting(i)
-		fg := a.actionFace(b, actionRadius, chosenAction(mode == a.prefs.GitAvatars), a.control(id, b), s.pressed == id)
+		fg := a.actionFace(b, actionRadius, chosenAction(mode == a.prefs.GitAvatars), a.control(id, b), a.settings.pressed == id)
 		label := a.fitName(&a.ui, mode, b.w-8)
 		a.text(b.x+(b.w-a.width(&a.ui, label))/2, b.y+24, label, fg)
 	}
-	a.note(x, buttonY+56, a.fitName(&a.small, "Remote avatars use GitHub and send email hashes to Gravatar.", w), a.dim)
-	nextY += avatarH
-	section("Scrolling", scrolling)
-	row := box{x, nextY, w, 38}
-	a.scrollSlider(row, speedSlider, "Scroll speed", "0 = instant, one line per step    ·    1 = normal    ·    2 = double")
-	row.y += 68
-	a.scrollSlider(row, smoothSlider, "Smooth factor", "Higher values reach the target faster. At 1, scrolling is immediate.")
-	if a.cadence.discrete {
-		row.y += 68
-		a.scrollSlider(row, powerSlider, "Adaptive power", "Higher values slow gentle swipes and boost fast ones. 0 = fixed speed.")
+	a.note(c.x, buttonY+56, a.fitName(&a.small, "Remote avatars use GitHub and send email hashes to Gravatar.", c.w), a.dim)
+}
+
+func (a *app) settingToggles(c *settingsColumn, items []settingToggle) {
+	for i, item := range items {
+		w := c.w / c.columns
+		b := box{c.x + i%c.columns*w, c.y + i/c.columns*toggleH, w, 40}
+		if item.id == semanticHighlighting && !a.prefs.EnableLSP {
+			a.inactiveToggle(b, item.label, item.on)
+		} else {
+			a.toggleRow(b, item.id, item.label, item.on)
+		}
 	}
-	if a.win != nil && a.win.touchpadSource != "" {
-		a.note(x, row.y+78, a.win.scrollInfo(a.cadence), a.dim)
+	c.y += c.togglesH(len(items))
+}
+
+func (a *app) pairedSetting(c *settingsColumn, item settingToggle, less setting, detail, value string, lower, higher bool) {
+	a.toggleRow(box{c.x, c.y, c.w / c.columns, 40}, item.id, item.label, item.on)
+	b := box{c.x + c.w - 136, c.y + 1, 136, 38}
+	left := max(c.x+c.w/2, b.x-16-a.width(&a.ui, detail))
+	if c.columns == 1 {
+		b.y += toggleH
+		left = c.x + 46
 	}
-	a.shiftY = scrollShift{}
-	track := box{a.w - scrollW, topBar, scrollW, view.height}
-	a.drawScrollbar(view, a.w, a.drag == "settings" || !s.open && track.has(a.mx, a.my))
-	if s.open {
-		a.fontMenu(menu)
+	color := a.fg
+	if !item.on {
+		color = a.muted
 	}
-	a.full()
+	a.text(left, b.y+24, detail, color)
+	a.stepper(b, less, "", value, item.on && lower, item.on && higher)
+	c.y += c.pairH()
 }
 
 func (a *app) scrollSlider(b box, id setting, label, hint string) {

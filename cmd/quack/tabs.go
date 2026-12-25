@@ -290,13 +290,7 @@ func (a *app) drawTab(b tabArea, hover bool) {
 	} else {
 		a.tabRow.titles[b.idx].selected, a.tabRow.titles[b.idx].hover = selected, hover
 	}
-	base, tint, text := a.pane, a.fg.opacity(19), a.dim
-	if selected {
-		base, tint, text = a.bg, a.blue.opacity(45), a.fg
-	} else if hover || a.treeMenu != nil && a.treeMenu.tab == t {
-		base, tint, text = a.hover, a.fg.opacity(23), a.fg
-	}
-	a.tabShape(b.box, base, tint, selected)
+	text := a.tabFace(b.box, a.bg, selected, hover || a.treeMenu != nil && a.treeMenu.tab == t)
 	close := b.closeBox()
 	if title.inset == tabLabel {
 		clip := a.clip
@@ -391,6 +385,19 @@ func tabMasks(dpi scale, bar int) *image.Alpha {
 		}
 	}
 	return img
+}
+
+// Draw an empty tab and return the color for its label. The selected tab runs
+// into the page below, so it takes that color.
+func (p *painter) tabFace(b box, page ink, selected, hover bool) ink {
+	base, tint, text := p.pane, p.fg.opacity(19), p.dim
+	if selected {
+		base, tint, text = page, p.blue.opacity(45), p.fg
+	} else if hover {
+		base, tint, text = p.hover, p.fg.opacity(23), p.fg
+	}
+	p.tabShape(b, base, tint, selected)
+	return text
 }
 
 func (p *painter) tabShape(b box, base, tint ink, selected bool) {

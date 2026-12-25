@@ -57,6 +57,8 @@ type settingControl struct {
 }
 
 type settingsPage struct {
+	group          settingsGroup
+	tabs           settingsTabs
 	fonts          []fontChoice // for the open menu
 	family         setting      // the control that opened it
 	controls       []settingControl
@@ -261,13 +263,14 @@ func (a *app) settingsMouse(e event) {
 	s := a.settings
 	x, y := e.x, e.y
 	button, id := a.strip.hit(x, y), a.settingsHit(x, y)
+	group, overTab := s.tabAt(x, y)
 	a.paint = true
 	switch e.kind {
 	case evMouse:
 		icon := cursorArrow
 		if e.resizeCursor != 0 {
 			icon = e.resizeCursor
-		} else if !s.open && (button != noButton || id != 0) {
+		} else if !s.open && (button != noButton || id != 0 || overTab) {
 			icon = cursorHand
 		}
 		if a.win != nil {
@@ -291,6 +294,8 @@ func (a *app) settingsMouse(e event) {
 			a.toggleSettings()
 		} else if button != noButton {
 			a.pressed = button
+		} else if overTab {
+			a.showSettings(group)
 		} else if id.slider() {
 			s.pressed, s.focus = id, id
 			s.dragFactor = s.factorAt(a.prefs.scrollControl(s.pressed), x)
@@ -325,6 +330,20 @@ func (a *app) settingsKey(e event) {
 	s := a.settings
 	if e.ctrl && e.key == "Q" {
 		a.quit = true
+		return
+	}
+	if e.ctrl && e.key == "Tab" {
+		step := settingsGroup(1)
+		if e.shift {
+			step = settingsGroups - 1
+		}
+		a.showSettings((s.group + step) % settingsGroups)
+		return
+	}
+	if e.ctrl && isTabNumber(e.key) {
+		if group := settingsGroup(e.key[0] - '1'); group < settingsGroups {
+			a.showSettings(group)
+		}
 		return
 	}
 	if s.open {

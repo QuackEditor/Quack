@@ -388,6 +388,7 @@ func (a *app) settingsKey(e event) {
 		if group := settingsGroup(e.key[0] - '1'); group < settingsGroups {
 			a.showSettings(group)
 		}
+		a.keys.skipText = e.key // which would end up in the filter
 		return
 	}
 	if s.open {

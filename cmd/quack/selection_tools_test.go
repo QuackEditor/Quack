@@ -2,6 +2,7 @@ package main
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -175,6 +176,39 @@ func TestNewSelectionCommands(t *testing.T) {
 		t.Fatal("undo")
 	}
 }
+
+func TestWrapOverlappingSelections(t *testing.T) {
+	for _, tc := range []struct {
+		name, key string
+		carets    []cursor
+		after     string
+		want      []cursor
+	}{
+		{"same start", "(", []cursor{{2, 0}, {5, 0}}, "(abcde)fgh", []cursor{point(6)}},
+		{"empty at the start", "(", []cursor{point(0), {5, 0}}, "(abcde)fgh", []cursor{point(6)}},
+		{"empty inside", "[", []cursor{point(2), {0, 5}}, "[abcde]fgh", []cursor{point(6)}},
+		{"partial", "\"", []cursor{{1, 4}, {3, 6}}, "a\"bcdef\"gh", []cursor{point(7)}},
+		{"chain and separate", "{", []cursor{{6, 7}, {3, 5}, {0, 2}, {1, 4}}, "{abcde}f{g}h", []cursor{point(6), point(10)}},
+		{"touching", "(", []cursor{{3, 5}, {0, 3}}, "(abc)(de)fgh", []cursor{point(8), point(4)}},
+		{"empty at the end", "(", []cursor{{0, 5}, point(5)}, "(abcde)()fgh", []cursor{point(6), point(8)}},
+		{"same empty", "(", []cursor{point(2), point(2)}, "ab()cdefgh", []cursor{point(3)}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := keyApp(t, regularMode, "abcdefgh")
+			d := a.doc()
+			d.carets, d.cursorView = slices.Clone(tc.carets), cursorIndex{}
+			a.typed(tc.key)
+			if got := contents(d.root); got != tc.after || !slices.Equal(d.carets, tc.want) {
+				t.Fatalf("got %q %v, want %q %v", got, d.carets, tc.after, tc.want)
+			}
+			press(a, "Z", ctrl)
+			if got := contents(d.root); got != "abcdefgh" || !slices.Equal(d.carets, tc.carets) {
+				t.Fatalf("undo: %q %v", got, d.carets)
+			}
+		})
+	}
+}
+
 func TestRectangleIndent(t *testing.T) {
 	a := previewApp(t)
 	a.open("a.go")

@@ -41,7 +41,11 @@ func (d *document) editRanges(cmd commandID) []editRange {
 		}
 		ranges = append(ranges, editRange{first, last, []int{i}})
 	}
-	sort.Slice(ranges, func(i, j int) bool { return ranges[i].first < ranges[j].first })
+	// An empty cursor at the start of a selection belongs to it.
+	sort.Slice(ranges, func(i, j int) bool {
+		a, b := ranges[i], ranges[j]
+		return a.first < b.first || a.first == b.first && a.last > b.last
+	})
 	gap := 0
 	if cmd == moveUp || cmd == moveDown || cmd == deleteLines {
 		gap = 1

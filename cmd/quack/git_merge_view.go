@@ -740,7 +740,10 @@ func (a *app) mergeButtons(c *mergeEditor, v *mergeView, f mergeFrame) []mergeBu
 		} else if v.gone < 0 {
 			used -= a.mergeButtonWidth(both) + 4 // not shown
 		}
-		for _, l := range []string{save, resolve, both, undo} {
+		if v.gone < 0 {
+			used += a.mergeButtonWidth(undo) + 4
+		}
+		for _, l := range []string{save, resolve, both} {
 			used += a.mergeButtonWidth(l) + 4
 		}
 		for _, l := range labels {
@@ -750,7 +753,10 @@ func (a *app) mergeButtons(c *mergeEditor, v *mergeView, f mergeFrame) []mergeBu
 			}
 		}
 	}
-	fit(&undo, &save, &both, &resolve)
+	if v.gone < 0 {
+		fit(&undo)
+	}
+	fit(&save, &both, &resolve)
 	right := f.bar.x + f.bar.w - 6
 	add := func(b mergeButton) {
 		w := a.mergeButtonWidth(b.label)
@@ -770,7 +776,11 @@ func (a *app) mergeButtons(c *mergeEditor, v *mergeView, f mergeFrame) []mergeBu
 			kind: dangerAction, action: mergeAction(v.gone), region: -1})
 	}
 	// Always there, so the buttons beside it stay in place.
+	// A deleted file has no choices to undo, only edits.
 	addUndo := func() {
+		if v.gone >= 0 {
+			return
+		}
 		kind := plainAction
 		if len(c.field.undo) == 0 {
 			kind = disabledAction

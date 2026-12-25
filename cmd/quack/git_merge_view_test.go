@@ -617,6 +617,9 @@ func TestConflictSection(t *testing.T) {
 	if i < 0 {
 		t.Fatal("no button to delete the file")
 	}
+	if slices.ContainsFunc(a.mergeButtons(c, v, f), func(b mergeButton) bool { return b.action == undoMerge }) {
+		t.Fatal("Undo beside Delete file")
+	}
 	del := a.mergeButtons(c, v, f)[i]
 	a.mergeEvent(event{kind: evDown, button: 1, clicks: 1, x: del.x + 3, y: del.y + 3})
 	u.wait()

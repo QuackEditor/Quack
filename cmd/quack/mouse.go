@@ -541,6 +541,8 @@ func (a *app) mouse(e event) {
 			icon = cursorHand
 		case a.problemsClose().has(x, y), a.problemAt(x, y) >= 0:
 			icon = cursorHand
+		case a.drag == "" && (a.graphBar().has(x, y) || a.problemsHeader().has(x, y)):
+			icon = cursorNS
 		case a.strip.drag.has(x, y):
 			icon = cursorArrow
 		case a.clearBox().has(x, y):
@@ -674,11 +676,7 @@ func (a *app) mouse(e event) {
 			return
 		}
 		if e.button == 1 && !again && a.graphHandle().has(x, y) {
-			if doubleClick {
-				a.GraphShare = defaultGraphShare
-			} else {
-				a.drag, a.grab = "graphSplit", y-a.graphBar().y
-			}
+			a.pressGraphHandle(y, doubleClick)
 			return
 		}
 		if a.syncGear().has(x, y) {
@@ -714,6 +712,8 @@ func (a *app) mouse(e event) {
 		if a.graphBar().has(x, y) {
 			if e.button == 1 && !again && a.graphSearchButton().has(x, y) {
 				a.openHistorySearch()
+			} else if e.button == 1 && !again {
+				a.pressGraphHandle(y, doubleClick)
 			}
 			return
 		}

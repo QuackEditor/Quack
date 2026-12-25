@@ -385,6 +385,11 @@ func TestGraphPanelResize(t *testing.T) {
 	if a.graphBar().y != middle {
 		t.Fatal("double-click did not reset the height")
 	}
+	// The header works like the edge.
+	drag(middle+gitHeaderHeight/2, middle+gitHeaderHeight/2-40)
+	if got := a.graphBar().y; got != middle-40 || a.drag != "" {
+		t.Fatal("the header did not resize the panel", middle, got)
+	}
 }
 
 func TestBranchPanelControls(t *testing.T) {

@@ -2,10 +2,12 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -40,7 +42,16 @@ const (
 	macroUnindent  = "Unindent Lines"
 	macroWordLeft  = "Delete Word Left"
 	macroWordRight = "Delete Word Right"
+	macroVim       = "Vim " // and the keys of a d or c command
 )
+
+var macroKills = map[string]string{
+	"K":         "Kill Line",
+	"D":         "Kill Word Right",
+	"Backspace": "Kill Word Left",
+}
+
+var errNoVimRange = errors.New("Macro stopped, nothing to change here")
 
 var macroLineCommands = map[commandID]string{
 	selectLines:   "Select Line",
@@ -151,12 +162,44 @@ func (d *document) runMacroCommand(name string) error {
 		d.erase(name == macroWordLeft, true)
 		return nil
 	}
+	if keys, ok := strings.CutPrefix(name, macroVim); ok {
+		c, ok := parseVim(keys, false)
+		if !ok || c.op != "d" && c.op != "c" {
+			return nil
+		}
+		sel, line, ok := c.span(d, d.main().Head)
+		if !ok {
+			return errNoVimRange
+		}
+		if c.op == "c" || line || !sel.empty() {
+			d.vimErase(c, []cursor{sel}, line)
+		}
+		return nil
+	}
+	for key, s := range macroKills {
+		if s == name {
+			if c := emacsRange(d.root, d.main(), key); !c.empty() {
+				d.applyCarets([]change{{c.lo(), c.hi(), ""}}, false)
+			}
+			return nil
+		}
+	}
 	for id, s := range macroLineCommands {
 		if s == name {
 			return d.lineCommand(id)
 		}
 	}
 	return nil
+}
+
+// The keys that parseVim reads back, such as "Vim d2w" for 2dw and "Vim d$"
+// for D. A count before 0 has no meaning and would read as another number.
+func (c vimCommand) macroName() string {
+	count := ""
+	if c.explicit && c.motion != "0" {
+		count = strconv.Itoa(c.count)
+	}
+	return macroVim + c.op + count + c.motion
 }
 func (d *document) recordEdit(op change) {
 	c, m := d.main(), d.capture
@@ -224,6 +267,9 @@ func (a *app) advanceMacro() {
 			d.lastType = time.Time{}
 			if err := d.runMacroCommand(step.Text); err != nil {
 				a.message(err.Error())
+				if err == errNoVimRange {
+					m.steps = nil // as Vim does, or the next text goes to a wrong place
+				}
 			}
 			d.joinUndo = false
 			d.lastType = time.Time{}

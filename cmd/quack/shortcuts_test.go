@@ -465,3 +465,67 @@ func TestShortcutsInMergeEditor(t *testing.T) {
 		checkText(t, a, "one\n")
 	}
 }
+
+func TestReturnToShortcutFilter(t *testing.T) {
+	for _, mode := range keyboardModes {
+		a := settingsApp(1100)
+		a.prefs.KeyboardMode = mode
+		a.showSettings(shortcutSettings)
+		a.settingsView()
+		pressKeys(a, "Down")
+		if a.form() != nil {
+			t.Fatal(mode, "Down should move to the first row")
+		}
+		pressKeys(a, "Ctrl+F")
+		if a.settings == nil || a.form() != &a.settings.keys.filter {
+			t.Fatal(mode, "Ctrl+F should return to the filter")
+		}
+	}
+}
+
+func TestStrokeKeys(t *testing.T) {
+	for in, want := range map[string]string{"Ctrl+Shift+P": "Ctrl Shift P", "Ctrl++": "Ctrl +", "+": "+", ":w": ":w", "/": "/", "F1": "F1"} {
+		if got := strings.Join(strokeKeys(in), " "); got != want {
+			t.Errorf("%q: %q", in, got)
+		}
+	}
+}
+
+// Keys and buttons stay inside the column at every width and in every preset.
+func TestShortcutRowsFit(t *testing.T) {
+	for _, w := range []int{540, 700, 1100} {
+		t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+		a := settingsApp(w)
+		a.showSettings(shortcutSettings)
+		custom := map[string]string{}
+		for _, c := range shortcutCommands[:40] {
+			custom[c.name] = "" // both buttons are only there with a shortcut
+		}
+		custom["Save File"] = "Ctrl+Alt+Shift+PageDown Ctrl+Shift+F12"
+		for _, preset := range shortcutPresets {
+			a.prefs.Shortcuts = preset
+			a.shortcuts = newKeymap(preset, custom)
+			a.settingsView()
+			field := box{}
+			for _, c := range a.settings.controls {
+				if c.id == shortcutFilter {
+					field = c.box
+				}
+			}
+			edge := 0
+			for _, c := range a.settings.controls {
+				i, part, ok := c.id.shortcut()
+				if !ok {
+					continue
+				}
+				if part != editShortcut && c.x < edge {
+					t.Fatal("buttons overlap the keys", w, preset, shortcutCommands[i].name)
+				}
+				edge = c.x + c.w
+				if edge > field.x+field.w {
+					t.Error("too wide", w, preset, shortcutCommands[i].name, edge-field.x-field.w)
+				}
+			}
+		}
+	}
+}

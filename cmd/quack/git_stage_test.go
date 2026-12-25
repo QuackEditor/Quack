@@ -177,6 +177,9 @@ func TestGitStageLineEndings(t *testing.T) {
 			run("config", "core.autocrlf", tc.autocrlf)
 			must(t, os.WriteFile(filepath.Join(root, ".gitattributes"), []byte(tc.attributes), 0644))
 			must(t, os.WriteFile(path, []byte(tc.work), 0644))
+			// Git compares times in seconds. Restoring the index below could
+			// otherwise hide an edit of the same size.
+			must(t, os.Chtimes(path, time.Time{}, time.Unix(1, 0)))
 			// The staged line must match what adding the whole file stores.
 			index := filepath.Join(root, ".git", "index")
 			saved, err := os.ReadFile(index)

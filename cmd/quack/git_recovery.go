@@ -405,6 +405,7 @@ func (a *app) syncChange(s syncSnapshot, label string, files bool, work func(con
 	}
 	u.writing = files
 	a.syncTask(label, func(ctx context.Context) (func(), error) {
+		ctx = context.WithValue(ctx, gitJobKey{}, true)
 		err := withRepo(ctx, s, project, func() error {
 			now, e := syncRead(ctx, s.Root, s)
 			if e != nil {

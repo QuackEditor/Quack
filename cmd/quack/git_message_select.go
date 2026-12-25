@@ -128,7 +128,7 @@ func (a *app) copyField(v *commitInspector, f inspectField) {
 	m := &v.picked
 	m.cursor, m.wordUntil = cursor{}, time.Time{}
 	if !copyText(v.fieldText(f)) {
-		a.message("Could not copy the text")
+		a.copyFailed("the text")
 		return
 	}
 	m.copiedAt(f, false, time.Now())
@@ -324,7 +324,7 @@ func (a *app) copyMessage(v *commitInspector, f inspectField, word bool) {
 	}
 	if !copyText(v.selectable()[m.lo():m.hi()]) {
 		m.cursor = cursor{}
-		a.message("Could not copy the text")
+		a.copyFailed("the text")
 		return
 	}
 	m.copiedAt(f, word, time.Now())

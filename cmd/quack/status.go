@@ -764,8 +764,9 @@ func (a *app) statusMouse(e event, wasY int) bool {
 			if name == "" {
 				name = a.activeName()
 			}
-			copyText(name)
-			s.copied = true
+			if s.copied = copyText(name); !s.copied {
+				a.copyFailed("path")
+			}
 		default:
 			if s.menu == statusLanguage {
 				a.chooseServerAction(id)

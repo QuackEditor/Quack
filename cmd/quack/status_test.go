@@ -345,9 +345,11 @@ func TestStatusFileType(t *testing.T) {
 	}
 	path := a.status.path
 	clickAt(a, path.x+path.w/2, path.y+path.h/2)
-	if typed(); !a.status.copied {
-		t.Fatal("could not copy the path")
+	// Without a clipboard, a warning takes the place of the confirmation.
+	if typed(); a.status.copied == (a.noticeIcon == iconWarning) {
+		t.Fatal("copying the path should confirm or warn", a.status.copied, a.notice)
 	}
+	a.status.copied = true
 	a.mouse(event{kind: evMouse, x: a.status.git.x + 5, y: path.y + 5})
 	if a.status.copied {
 		t.Fatal("confirmation outlived the hover")

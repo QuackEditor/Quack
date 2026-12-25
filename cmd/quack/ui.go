@@ -572,7 +572,7 @@ func (a *app) drawNotice() {
 	accent := a.blue
 	switch id {
 	case iconCheck:
-		accent = a.teal
+		accent = a.green
 	case iconWarning:
 		accent = a.red
 	}

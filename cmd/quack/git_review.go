@@ -475,7 +475,9 @@ func (a *app) reviewKey(e event) bool {
 					text.WriteString(r.lines[j].text + "\n")
 				}
 			}
-			copyText(text.String())
+			if !copyText(text.String()) {
+				a.copyFailed("the text")
+			}
 		}
 		return true
 	case "Up":

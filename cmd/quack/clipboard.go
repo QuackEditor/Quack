@@ -55,7 +55,7 @@ func (d *document) copyOrCut(cut bool, write func(string) bool) error {
 		return d.src.err()
 	}
 	if strings.IndexByte(text, 0) >= 0 || !write(text) {
-		return errors.New("Could not copy text to clipboard")
+		return errors.New("Could not copy the text to clipboard")
 	}
 	if cut {
 		if lines {

@@ -824,8 +824,8 @@ func (a *app) overviewKey(e event) bool {
 	}
 	switch {
 	case e.ctrl && !e.shift && e.key == "C" && o.picked:
-		if text := o.selection(); text != "" {
-			copyText(text)
+		if text := o.selection(); text != "" && !copyText(text) {
+			a.copyFailed("the text")
 		}
 	case e.ctrl && !e.shift && e.key == "A":
 		o.anchor, o.head, o.picked = overviewSpot{}, overviewSpot{len(o.files), 0}, true

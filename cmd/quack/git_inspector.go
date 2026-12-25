@@ -445,11 +445,7 @@ func (a *app) inspectorKey(v *commitInspector, e event) {
 
 func (a *app) copyID(id string) menuAction {
 	return menuAction{icon: iconClipboard, label: "Copy Commit ID", run: func() {
-		if copyText(id) {
-			a.message("Copied " + id[:7])
-		} else {
-			a.message("Could not copy commit ID")
-		}
+		a.copyWithNotice(id, "Copied "+id[:7], "commit ID")
 	}}
 }
 
@@ -587,7 +583,7 @@ func (a *app) drawCommitHash(v *commitInspector, b box, over bool) {
 
 func (a *app) copyCommitHash(v *commitInspector) {
 	if !copyText(v.id) {
-		a.message("Could not copy commit ID")
+		a.copyFailed("commit ID")
 		return
 	}
 	v.copiedUntil = time.Now().Add(time.Second)

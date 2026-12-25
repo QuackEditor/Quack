@@ -260,11 +260,7 @@ func (a *app) remoteMenu(s syncSnapshot, remote string, change func(...string)) 
 	for _, addr := range s.remoteURLs(remote) {
 		addr := addr
 		list = append(list, choice(iconClipboard, addr, func() {
-			if copyText(addr) {
-				a.message("Copied remote URL")
-			} else {
-				a.message("Could not copy remote URL")
-			}
+			a.copyWithNotice(addr, "Remote URL copied", "remote URL")
 		}).noted("Copy"))
 	}
 	a.syncMenu(choice(iconRemote, remote, nil), append(list,

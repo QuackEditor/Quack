@@ -1,6 +1,7 @@
 package main
 
 import (
+	"sort"
 	"strings"
 	"time"
 )
@@ -380,6 +381,7 @@ type register struct {
 	pieces []string
 	lines  bool
 	binary string
+	from   []cursor // the range each piece was taken from
 }
 
 // Retain the actual bytes for a later overwrite, even when the clipboard
@@ -411,6 +413,7 @@ func (a *app) capture(d *document, ranges []cursor, copyOut bool) register {
 			return register{}
 		}
 		r.pieces = append(r.pieces, string(d.root.read(c.lo(), c.hi())))
+		r.from = append(r.from, cursor{c.lo(), c.hi()})
 	}
 	if d.src != nil && d.src.err() != nil {
 		a.message(d.src.err().Error())
@@ -463,8 +466,56 @@ func (a *app) put(d *document, r register, at []cursor, after bool) bool {
 		}
 		ops[i] = change{c.lo(), c.hi(), s}
 	}
-	d.applyCarets(ops, false)
+	if len(parts) == 1 {
+		d.applyCarets(ops, false)
+	} else {
+		d.putPieces(ops, at, r.from)
+	}
 	return true
+}
+
+// Deleting neighbouring ranges leaves their cursors at one offset, where
+// apply keeps a single change. Join those pieces in file order, since the
+// cursors may have been added bottom up, and leave each cursor after its own.
+func (d *document) putPieces(ops []change, at, from []cursor) {
+	order := make([]int, len(ops))
+	for i := range order {
+		order[i] = i
+	}
+	sort.SliceStable(order, func(i, j int) bool {
+		p, q := order[i], order[j]
+		if ops[p].a != ops[q].a {
+			return ops[p].a < ops[q].a
+		}
+		if at[p].lo() != at[q].lo() {
+			return at[p].lo() < at[q].lo()
+		}
+		return from[p].Anchor < from[q].Anchor
+	})
+	joined := make([]change, 0, len(ops))
+	carets := make([]cursor, len(ops))
+	shift := 0
+	for n := 0; n < len(order); {
+		op := ops[order[n]]
+		var text strings.Builder
+		for first := n; n < len(order) && ops[order[n]].a == op.a; n++ {
+			i := order[n]
+			// Two cursors on one line both captured it. Put it back once.
+			if n == first || from[i] != from[order[n-1]] {
+				text.WriteString(ops[i].text)
+			}
+			op.b = max(op.b, ops[i].b)
+			carets[i] = point(op.a + shift + text.Len())
+		}
+		op.text = text.String()
+		shift += len(op.text) - (op.b - op.a)
+		joined = append(joined, op)
+	}
+	n := len(joined)
+	d.apply(joined, false)
+	if !d.readOnly && len(d.carets) == n {
+		d.carets = carets
+	}
 }
 
 func (a *app) reloadHint() string {

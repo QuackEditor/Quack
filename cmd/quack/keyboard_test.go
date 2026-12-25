@@ -457,6 +457,53 @@ func TestVimRegisterAndPending(t *testing.T) {
 	checkText(t, a, "cat + dog!")
 }
 
+func TestPutSharedPosition(t *testing.T) {
+	for _, tc := range []struct {
+		name, text string
+		carets     []cursor
+		keys, want string
+		after      []cursor
+	}{
+		{"before", "a\nb\nc", []cursor{point(0), point(2)}, "ddP", "a\nb\nc", []cursor{point(0), point(2)}},
+		{"after the last line", "a\nb\nc", []cursor{point(0), point(2)}, "ddp", "c\na\nb", []cursor{point(2), point(4)}},
+		{"cursors added upwards", "a\nb\nc", []cursor{point(2), point(0)}, "ddP", "a\nb\nc", []cursor{point(2), point(0)}},
+		{"one cursor apart", "a\nb\nc\nd\ne", []cursor{point(0), point(2), point(6)}, "ddP", "a\nb\nc\nd\ne", []cursor{point(0), point(2), point(6)}},
+		{"CRLF", "a\r\nb\r\nc", []cursor{point(0), point(3)}, "ddP", "a\r\nb\r\nc", []cursor{point(0), point(3)}},
+		{"characters", "abc", []cursor{point(0), point(1)}, "xP", "abc", []cursor{point(0), point(1)}},
+		{"one line copied twice", "ab\nc", []cursor{point(0), point(1)}, "yyp", "ab\nab\nc", []cursor{point(3), point(3)}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := keyApp(t, vimMode, tc.text)
+			d := a.doc()
+			d.carets = slices.Clone(tc.carets)
+			typeKeys(a, tc.keys)
+			checkText(t, a, tc.want)
+			if !slices.Equal(d.carets, tc.after) {
+				t.Fatalf("carets %v, want %v", d.carets, tc.after)
+			}
+		})
+	}
+}
+
+func TestEmacsYankSharedPosition(t *testing.T) {
+	a := keyApp(t, emacsMode, "x\na\nb\nc")
+	d := a.doc()
+	press(a, "K", ctrl)
+	checkText(t, a, "\na\nb\nc")
+	d.carets = []cursor{{1, 3}, {3, 5}}
+	press(a, "W", ctrl)
+	checkText(t, a, "\nc")
+	press(a, "Y", ctrl)
+	checkText(t, a, "\na\nb\nc")
+	if want := []cursor{point(3), point(5)}; !slices.Equal(d.carets, want) {
+		t.Fatalf("carets %v, want %v", d.carets, want)
+	}
+	press(a, "Y", alt)
+	checkText(t, a, "\nxxc")
+	press(a, "Y", alt)
+	checkText(t, a, "\na\nb\nc")
+}
+
 func TestProfileMenus(t *testing.T) {
 	for _, mode := range []string{vimMode, emacsMode} {
 		a := keyApp(t, mode, "abc")

@@ -7,6 +7,7 @@ type treeMenu struct {
 	git          *stageRequest
 	preview      *revisionPreview
 	gitOnly      bool
+	discard      bool
 	blame        bool
 	fileTree     bool
 	fileHistory  bool
@@ -123,14 +124,17 @@ func (a *app) openEditorMenu(x, y int) {
 }
 
 func (m *treeMenu) gitOffset() int {
-	if m.git != nil {
-		return 1
+	switch {
+	case m.git == nil:
+		return 0
+	case m.discard:
+		return 2
 	}
-	return 0
+	return 1
 }
 func (m *treeMenu) count() int {
 	if m.gitOnly {
-		return 1
+		return m.gitOffset()
 	}
 	if m.blame {
 		return m.standardCount() + m.gitOffset() + 2
@@ -164,6 +168,9 @@ func (m *treeMenu) action(i int) treeAction {
 	}
 	if m.git != nil && i == 0 {
 		return m.git.action(m.gitLabel)
+	}
+	if m.discard && i == 1 {
+		return treeAction{"discard", "Discard Changes", iconRestore}
 	}
 	i -= m.gitOffset()
 	if m.tabs != nil {
@@ -242,11 +249,11 @@ func (a *app) treeMenuLayout() treeMenuLayout {
 }
 
 func (m *treeMenu) divider(i int) bool {
-	if m.git != nil {
-		if i <= 1 {
-			return i == 1
+	if n := m.gitOffset(); n > 0 {
+		if i <= n {
+			return i == n
 		}
-		i--
+		i -= n
 	}
 	if m.tabs != nil {
 		return i > 0 && (m.tabs[i].mode == "closeTab" || m.tabs[i].mode == "reopenTab")
@@ -318,6 +325,10 @@ func (a *app) chooseTreeAction(i int) {
 			return
 		}
 		a.startStage(m.git)
+		return
+	}
+	if m.discard && i == 1 {
+		a.discardChanges(m.item)
 		return
 	}
 	if m.tabs != nil {

@@ -668,6 +668,10 @@ To go back further, right-click a commit and choose **Reset … to Here**:
 
 The notice shows the ID your branch had before. To go back, run `git reset` with that ID in a terminal. Quack warns you when a commit is already pushed. **More** and the command palette also have **Amend Last Commit** and **Undo Last Commit**.
 
+### Discard changes to a file
+
+Right-click a file under **Unstaged** and choose **Discard Changes** to return it to its staged version, or to the last commit if nothing is staged. The confirmation tells you when the file also has unsaved edits. **This can't be undone.** New files have **Delete** instead, which moves them to the Trash.
+
 ### Tag commits
 
 Tags are gold in the graph. Right-click a commit and choose **Create Tag Here**. Type a name, then create a plain tag or one with a message. The menu of a tag can also **Push** it to a remote and **Delete** it from this computer. Quack never replaces or deletes a tag on the server.

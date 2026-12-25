@@ -325,13 +325,7 @@ func (a *app) parkDrafts(r *syncRecord) error {
 			if t.doc == nil || !slices.Equal(fileBytes(t.doc.root, t.doc.bom), v.Draft.Data) {
 				return errors.New("Draft changed · kept separate for recovery")
 			}
-			t.doc.close()
-			t.doc = nil
-			t.Edits = nil
-			t.NewBOM = nil
-			t.Conflicts = nil
-			t.logged = nil
-			_ = a.loadTab(t)
+			a.dropDraft(t)
 		}
 	}
 	return a.persist()

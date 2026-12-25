@@ -628,6 +628,12 @@ A rebase replays your commits with new IDs. The menu says how many it replays, h
 
 If local changes are in the way, **Stash & Merge** and **Stash & Rebase** work like [Stash & Pull](#pull-and-protect-local-work). Conflicts work the [same way too](#resolve-and-resume).
 
+### Cherry-pick or revert a commit
+
+Right-click a commit from another branch and choose **Cherry-pick** to apply its changes to the current branch. For a commit already on your branch, choose **Revert** to add a new commit that undoes it. For a merge, pick the parent to compare it with. Parent 1 is usually the branch that was merged into.
+
+Unrelated edits that aren't staged can stay. If the commit changes nothing on your branch, choose **Skip This Commit** or **Abort**. Quack also picks up a cherry-pick or revert that you started in a terminal.
+
 ### Configure remotes and publish
 
 Use **More → Manage Remotes** to add, edit, rename or remove a remote. Removing a remote disconnects this repository from it. The server repository remains intact. Keep tokens and passwords out of URLs.
@@ -648,7 +654,7 @@ Pull advances the branch immediately when a fast-forward is safe. Unrelated edit
 
 Files that Git could not merge are listed under **Merge conflicts** in the sidebar, above the branch panel. In **Git Changes** the list is at the top. It covers the whole repository, including files outside an open subfolder. The number beside a file counts its open conflicts. Resolved files keep a check mark until the merge ends.
 
-Click a file to open it in the editor. The current and incoming versions appear side by side with their lines aligned, above the editable **Result**. In a rebase they are the updated branch and the commit being replayed, and the buttons say so. Current changes are green and incoming ones are blue, with the changed words marked. Lines you wrote yourself have a yellow edge. Scrolling one half shows the same place in the other. Drag the bar between them to resize both.
+Click a file to open it in the editor. The current and incoming versions appear side by side with their lines aligned, above the editable **Result**. In a rebase they are the updated branch and the commit being replayed, in a revert the current version and the one without the commit. The buttons say so. Current changes are green and incoming ones are blue, with the changed words marked. Lines you wrote yourself have a yellow edge. Scrolling one half shows the same place in the other. Drag the bar between them to resize both.
 
 | Action | Button | Shortcut |
 | --- | --- | --- |
@@ -665,7 +671,7 @@ After **Mark resolved**, the next file with conflicts opens. The buttons above a
 - Closing the tab, pressing **Escape** in a temporary one or opening another file keeps unfinished work. If the file has changed on disk since then, the editor opens the current file. Your earlier result stays in the menu at the top right of the conflict list as **Save a copy** until the merge or rebase ends.
 - If one side deleted a file that the other changed, the deleted text appears in red beside the changed version. Choose **Delete file**, or edit the result and choose **Keep file**.
 - Choose a whole version for a binary file. When restoring an unsaved draft, Quack saves the kept version to disk if the incoming file was deleted or a binary file changed length. For a conflicting rename, choose the destination or keep both paths. Resolve submodule revisions externally and refresh.
-- Click **Continue** below the list after resolving every file. The branch panel shows which rebase step is active. A later commit may need another decision. **Abort** abandons the current integration and its conflict resolutions. During a rebase, **Skip This Commit** in the menu at the top right of the list leaves out the commit it stopped at.
+- Click **Continue** below the list after resolving every file. The branch panel shows which rebase step is active. A later commit may need another decision. **Abort** abandons the current integration and its conflict resolutions. During a rebase, cherry-pick or revert, **Skip This Commit** in the menu at the top right of the list leaves out the commit it stopped at.
 - After integration or abort, Quack restores staged changes, saved edits and unsaved drafts separately. A file can need more than one decision. If an incoming tracked file occupies a stashed untracked path, restore your copy beside it or merge the text as an unstaged edit.
 
 After closing the editor, reopen the same project and use the sidebar to resume. Quack checks the operation against Git. It stores the original file versions and unfinished results privately under `quack/git-sync` in the [state directory](#drafts-and-recovery). Recovery files can contain source text and unsaved edits. If you finished the merge or rebase in a terminal, use **Save a copy** to keep an unfinished result before restoring local work. If a restored file or staged version has changed since the last checkpoint, Quack stops. Keep the backup and stash while reviewing those changes. Use **Save a copy** in the same menu for the versions it has not put back, then **Discard preserved work** to end the recovery. Your stash stays, but it does not hold unsaved drafts. If you made a newer stash during the operation, Quack leaves both stashes in place. A conflict during restoration can occur after the branch has already updated. Resume the local work instead of repeating Pull.
@@ -687,7 +693,7 @@ A partly staged file appears in both sections. For example, if the last commit h
 - If the file has unsaved edits, Quack asks before saving the whole file. Only the chosen changes enter the staging area. Restoring a block edits the draft without saving or staging it.
 - In **Gutter**, click a marker in the working file to see removed lines. Drag over the red lines to select individual deletions, or right-click a deletion marker and choose **Stage Deletion**.
 
-Type a message at the bottom of the tree. **Enter** adds a line. Click the **checkmark** in the corner of the message field or press **Ctrl+Enter** in it to commit the staged changes. The checkmark lights up when there is something to commit. Point at it to see how many files it includes. During a merge or rebase it continues the operation. A merge uses your message, a rebase keeps the original ones. If Git rejects the commit, the message stays in the field. If a hook or filter takes longer than two seconds, the checkmark becomes a red **×**, which stops the running commit or staging operation. A commit that Git has already created stays.
+Type a message at the bottom of the tree. **Enter** adds a line. Click the **checkmark** in the corner of the message field or press **Ctrl+Enter** in it to commit the staged changes. The checkmark lights up when there is something to commit. Point at it to see how many files it includes. During a merge, rebase, cherry-pick or revert it continues the operation. A merge uses your message. The others keep the original ones. If Git rejects the commit, the message stays in the field. If a hook or filter takes longer than two seconds, the checkmark becomes a red **×**, which stops the running commit or staging operation. A commit that Git has already created stays.
 
 ## Git changes in the gutter
 

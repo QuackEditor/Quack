@@ -41,7 +41,7 @@ func mergeApp(t *testing.T, conflict bool) (*app, func(...string), func(...strin
 func rowMenu(t *testing.T, a *app, c historyCommit) (names []string) {
 	t.Helper()
 	for _, item := range a.integrateActions(a.syncUI.snap, c, historyHit{ref: -1}) {
-		names = append(names, item.label)
+		names = append(names, strings.TrimSuffix(item.label, " "+c.id[:7]))
 	}
 	return names
 }
@@ -146,9 +146,9 @@ func TestGraphMergeMenu(t *testing.T) {
 	t.Cleanup(a.closeHistory)
 	waitGraph(t, a)
 	want := map[string][]string{
-		"change topic on topic": {"Merge topic into test/main", "Rebase test/main onto topic"},
-		"change local on main":  nil,
-		"root":                  nil,
+		"change topic on topic": {"Cherry-pick", "Merge topic into test/main", "Rebase test/main onto topic"},
+		"change local on main":  {"Revert"},
+		"root":                  {"Revert"},
 	}
 	for subject, names := range want {
 		if got := rowMenu(t, a, a.history.rows[historyIndex(t, a, subject)]); !slices.Equal(got, names) {

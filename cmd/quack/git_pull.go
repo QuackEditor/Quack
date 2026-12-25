@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -56,17 +57,20 @@ func planWork(ctx context.Context, s syncSnapshot, g gitGoal, drafts map[string]
 	if e != nil || strategy == "" {
 		return p, e
 	}
-	for _, args := range [][]string{{"diff", "--cached", "--name-only", "--no-renames", "-z", "HEAD", "--"}, {"diff", "--name-only", "--no-renames", "-z", "--"}} {
+	for i, args := range [][]string{{"diff", "--cached", "--name-only", "--no-renames", "-z", "HEAD", "--"}, {"diff", "--name-only", "--no-renames", "-z", "--"}} {
 		list, e := syncPaths(ctx, s.Root, args...)
 		if e != nil {
 			return p, e
 		}
 		p.tracked = append(p.tracked, list...)
+		if i == 0 && g.picks() {
+			p.blocked = append(p.blocked, list...) // Git wants an empty index
+		}
 	}
 	slices.Sort(p.tracked)
 	p.tracked = slices.Compact(p.tracked)
 	for _, path := range p.tracked {
-		if p.strategy != "ff" || touches(incoming, path) {
+		if p.strategy != "ff" && !g.picks() || touches(incoming, path) {
 			p.blocked = append(p.blocked, path)
 		}
 	}
@@ -98,6 +102,7 @@ func planWork(ctx context.Context, s syncSnapshot, g gitGoal, drafts map[string]
 		}
 	}
 	slices.Sort(p.blocked)
+	p.blocked = slices.Compact(p.blocked)
 	return p, nil
 }
 func (a *app) currentDrafts(s syncSnapshot) map[string]*tab {
@@ -190,6 +195,14 @@ func integrate(ctx context.Context, s syncSnapshot, r *syncRecord) error {
 		args = append(args, "--no-ff", "--no-commit", "-m", msg)
 	case "rebase":
 		args = []string{"-c", "rebase.updateRefs=false", "rebase", "--no-autostash", "--no-rebase-merges"}
+	case "cherry-pick", "revert":
+		args = []string{r.Strategy}
+		if r.Strategy == "revert" {
+			args = append(args, "--no-edit")
+		}
+		if n := r.Goal.Parent; n > 0 {
+			args = append(args, "-m", strconv.Itoa(n))
+		}
 	default:
 		return errors.New("Unknown Git operation")
 	}
@@ -205,6 +218,10 @@ func integrate(ctx context.Context, s syncSnapshot, r *syncRecord) error {
 	}
 	return err
 }
+
+// A picked commit can turn out to be part of the branch already.
+var errNoChanges = errors.New("This commit changes nothing here")
+
 func recordOutcome(ctx context.Context, s syncSnapshot, r *syncRecord, err error) error {
 	next, e := syncRead(ctx, s.Root, s)
 	if e != nil {
@@ -219,6 +236,11 @@ func recordOutcome(ctx context.Context, s syncSnapshot, r *syncRecord, err error
 			entries, e := indexEntries(ctx, s.Root, true)
 			if e == nil && len(entries) > 0 {
 				return nil
+			}
+			if e == nil && (next.Operation == "Cherry-pick" || next.Operation == "Revert") {
+				if _, e = gitRun(ctx, s.Root, "", "diff", "--cached", "--quiet", "--"); e == nil {
+					return errNoChanges
+				}
 			}
 		}
 		return err
@@ -277,6 +299,17 @@ func (a *app) startPull(p pullPlan, r *syncRecord) {
 }
 func (a *app) afterIntegration(s syncSnapshot, r *syncRecord, err error, done string) {
 	a.syncUI.next = time.Time{}
+	if errors.Is(err, errNoChanges) {
+		a.withSnapshot(func(s syncSnapshot) {
+			if s.Operation == "" {
+				return
+			}
+			a.syncMenu(err.Error(),
+				revisionAction{"Skip This Commit", func() { a.finishIntegration(s, r, stepSkip) }},
+				revisionAction{"Abort " + s.Operation, func() { a.finishIntegration(s, r, stepAbort) }})
+		})
+		return
+	}
 	if err != nil {
 		a.notify(iconWarning, err.Error())
 		return

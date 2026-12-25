@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"strconv"
 )
 
 // What an operation brings into the current branch. The kind also names the
@@ -14,6 +15,7 @@ type gitGoal struct {
 	Ref     string `json:",omitempty"` // must still point to ID when the operation starts
 	Message string `json:",omitempty"` // for a merge commit
 	NoFF    bool   `json:",omitempty"` // write a merge commit in any case
+	Parent  int    `json:",omitempty"` // of a merge, to compare it with
 }
 
 func pullGoal(s syncSnapshot) gitGoal {
@@ -26,9 +28,16 @@ func (g gitGoal) label() string {
 		return "Merge"
 	case "rebase":
 		return "Rebase"
+	case "cherry-pick":
+		return "Cherry-pick"
+	case "revert":
+		return "Revert"
 	}
 	return "Pull"
 }
+
+// Apply the changes of a single commit, forwards or backwards.
+func (g gitGoal) picks() bool { return g.Kind == "cherry-pick" || g.Kind == "revert" }
 
 // Say what happened, for an operation that ran without stopping.
 func (g gitGoal) done(s syncSnapshot) string {
@@ -37,6 +46,10 @@ func (g gitGoal) done(s syncSnapshot) string {
 		return "Merged " + g.Name + " into " + s.Branch
 	case "rebase":
 		return "Rebased " + s.Branch + " onto " + g.Name
+	case "cherry-pick":
+		return "Cherry-picked " + g.Name
+	case "revert":
+		return "Reverted " + g.Name
 	}
 	return "Git operation complete"
 }
@@ -47,7 +60,7 @@ func (g gitGoal) check(s syncSnapshot) error {
 		return errors.New("Finish the " + s.Operation + " in progress first")
 	case s.Head == "":
 		return errors.New("Make a first commit before this")
-	case s.Branch == "":
+	case s.Branch == "" && !g.picks():
 		return errors.New("Checkout a local branch first")
 	case g.ID == "" && g.Kind == "pull":
 		return errors.New("Check upstream before pulling")
@@ -72,6 +85,14 @@ func changedPaths(ctx context.Context, root, from, to string) ([]string, error) 
 // "ff" when the branch can move ahead, "choose" when both have commits of
 // their own, or nothing when there is nothing to do.
 func (g gitGoal) changes(ctx context.Context, s syncSnapshot) (paths []string, strategy string, err error) {
+	if g.picks() {
+		if g.Parent > 0 {
+			paths, err = changedPaths(ctx, s.Root, g.ID+"^"+strconv.Itoa(g.Parent), g.ID)
+		} else {
+			paths, err = syncPaths(ctx, s.Root, "diff-tree", "--root", "-r", "--no-commit-id", "--name-only", "--no-renames", "-z", g.ID, "--")
+		}
+		return paths, g.Kind, err
+	}
 	base, err := gitRun(ctx, s.Root, "", "merge-base", s.Head, g.ID)
 	if err != nil {
 		return nil, "", errors.New("Cannot find a common ancestor")

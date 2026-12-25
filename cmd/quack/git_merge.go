@@ -138,6 +138,31 @@ func (a *app) rebaseBranch(s syncSnapshot, g gitGoal) {
 	})
 }
 
+// Apply a commit to the current branch, or undo what it did there.
+func (a *app) pickCommit(s syncSnapshot, kind, id string) {
+	g := commitGoal(kind, id)
+	run := func() { a.planGoal(s, g, func(p pullPlan, _ rewrite) { a.applyPlan(p, p.strategy) }) }
+	a.syncTask("Reading commit", func(ctx context.Context) (func(), error) {
+		out, err := gitRun(ctx, s.Root, "", "log", "--no-walk", "--no-show-signature", "--format=%H %s", id+"^@", "--")
+		parents := strings.Split(out, "\n")
+		if err != nil || len(parents) < 2 {
+			return run, err
+		}
+		// A merge has changes only in comparison with one of its sides.
+		return func() {
+			names := make([]string, len(parents))
+			for i, line := range parents {
+				hash, subject, _ := strings.Cut(line, " ")
+				names[i] = fmt.Sprintf("Changes since parent %d · %.7s %s", i+1, hash, subject)
+			}
+			a.choices(g.label()+" merge "+g.Name, names, func(i int) {
+				g.Parent = i + 1
+				run()
+			})
+		}, nil
+	})
+}
+
 // Commands can run before the Git controls have read the repository.
 func (a *app) withSnapshot(next func(syncSnapshot)) {
 	if a.remote != nil || a.git.branch == "" {
@@ -204,11 +229,17 @@ func (s syncSnapshot) clickedRef(c historyCommit, hit historyHit) string {
 
 // What the graph's menu can do with a commit and the current branch.
 func (a *app) integrateActions(s syncSnapshot, c historyCommit, hit historyHit) (list []revisionAction) {
-	if s.Branch == "" || s.Head == "" || c.id == s.Head {
+	if s.Head == "" {
 		return nil
 	}
-	if c.place == onHead {
-		return nil
+	if c.place != onHead {
+		list = append(list, revisionAction{"Cherry-pick " + c.id[:7], func() { a.pickCommit(s, "cherry-pick", c.id) }})
+	}
+	if c.place != offHead {
+		list = append(list, revisionAction{"Revert " + c.id[:7], func() { a.pickCommit(s, "revert", c.id) }})
+	}
+	if s.Branch == "" || c.place == onHead {
+		return list
 	}
 	ref := s.clickedRef(c, hit)
 	g := commitGoal("rebase", c.id)

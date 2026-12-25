@@ -49,12 +49,26 @@ func syncRead(ctx context.Context, root string, prev syncSnapshot) (syncSnapshot
 		return s, errors.New("Cannot locate Git working tree")
 	}
 	s.Root, s.Common, s.Dir = filepath.Clean(paths[0]), filepath.Clean(paths[1]), filepath.Clean(paths[2])
-	for _, op := range []string{"rebase-merge", "rebase-apply", "MERGE_HEAD"} {
+	// A rebase that stopped can have the head of a cherry-pick too.
+	for _, op := range []string{"rebase-merge", "rebase-apply", "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "sequencer"} {
 		if _, err := os.Stat(filepath.Join(s.Dir, op)); err == nil {
-			s.Operation = "Rebase"
-			if op == "MERGE_HEAD" {
+			switch op {
+			case "MERGE_HEAD":
 				s.Operation = "Merge"
-			} else {
+			case "CHERRY_PICK_HEAD":
+				s.Operation = "Cherry-pick"
+			case "REVERT_HEAD":
+				s.Operation = "Revert"
+			case "sequencer":
+				// Between two commits of a longer series.
+				todo, _ := os.ReadFile(filepath.Join(s.Dir, op, "todo"))
+				if strings.HasPrefix(string(todo), "pick ") {
+					s.Operation = "Cherry-pick"
+				} else if strings.HasPrefix(string(todo), "revert ") {
+					s.Operation = "Revert"
+				}
+			default:
+				s.Operation = "Rebase"
 				current, total := "msgnum", "end"
 				if op == "rebase-apply" {
 					current, total = "next", "last"

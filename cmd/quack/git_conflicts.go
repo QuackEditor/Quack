@@ -521,7 +521,15 @@ func (a *app) recoverMenu(s syncSnapshot) {
 
 // Name what is being merged, from the message Git prepared for the commit.
 func incomingName(s syncSnapshot) string {
-	if s.Operation != "Merge" || s.Dir == "" {
+	if s.Dir == "" {
+		return ""
+	}
+	if head := map[string]string{"Cherry-pick": "CHERRY_PICK_HEAD", "Revert": "REVERT_HEAD"}[s.Operation]; head != "" {
+		if id, err := os.ReadFile(filepath.Join(s.Dir, head)); err == nil && len(id) >= 7 {
+			return string(id[:7])
+		}
+	}
+	if s.Operation != "Merge" {
 		return ""
 	}
 	b, err := os.ReadFile(filepath.Join(s.Dir, "MERGE_MSG"))

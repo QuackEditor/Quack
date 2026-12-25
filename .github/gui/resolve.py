@@ -12,7 +12,6 @@ RUNNERS = {
     "freebsd-amd64": "ubuntu-26.04",
 }
 GUI = ".github/workflows/interactive-debug.yml"
-RELEASE = ".github/workflows/release.yml"
 
 
 def validate(run, repo, target):
@@ -21,9 +20,7 @@ def validate(run, repo, target):
         raise ValueError("Choose a completed, successful run from this repository's main branch")
     if run["path"] == GUI and run["event"] == "workflow_dispatch":
         return "package-" + target
-    if run["path"] == RELEASE and run["event"] == "push" and target.startswith("linux-"):
-        return target
-    raise ValueError("Choose a GUI test build or a Linux CI build from main")
+    raise ValueError("Choose a GUI test build from main")
 
 
 def resolve(target, mode, run_id, timeout):

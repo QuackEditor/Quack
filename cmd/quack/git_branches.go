@@ -85,13 +85,13 @@ func (a *app) localActions(s syncSnapshot, id, name string) []menuAction {
 			}, nil)
 		})
 	}
-	actions := []menuAction{{iconBranch, "Create Branch Here", func() { edit("Create branch", false) }}}
+	actions := []menuAction{{icon: iconBranch, label: "Create Branch Here", run: func() { edit("Create branch", false) }}}
 	if name == "" {
 		return actions
 	}
-	actions = append(actions, menuAction{iconRename, "Rename " + name, func() { edit("Rename "+name, true) }})
+	actions = append(actions, a.refAction(s, iconRename, "Rename %s", func() { edit("Rename "+name, true) }, "refs/heads/"+name))
 	if name != s.Branch {
-		actions = append(actions, menuAction{iconTrash, "Delete local " + name, func() {
+		actions = append(actions, a.refAction(s, iconTrash, "Delete local %s", func() {
 			a.syncTask("Checking branch", func(ctx context.Context) (func(), error) {
 				out, e := gitRun(ctx, s.Root, "", "log", "--no-show-signature", "--format=%H %s", s.Head+".."+id, "--")
 				return func() {
@@ -130,7 +130,7 @@ func (a *app) localActions(s syncSnapshot, id, name string) []menuAction {
 					})
 				}, e
 			})
-		}})
+		}, "refs/heads/"+name))
 	}
 	return actions
 }

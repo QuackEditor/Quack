@@ -240,7 +240,9 @@ func (a *app) integrateActions(s syncSnapshot, c historyCommit, hit historyHit) 
 	if s.Head == "" {
 		return nil
 	}
-	add := func(icon symbol, label string, run func()) { list = append(list, menuAction{icon, label, run}) }
+	add := func(icon symbol, label string, run func(), refs ...string) {
+		list = append(list, a.refAction(s, icon, label, run, refs...))
+	}
 	if c.place != onHead {
 		add(iconCherry, "Cherry-pick "+c.id[:7], func() { a.pickCommit(s, "cherry-pick", c.id) })
 	}
@@ -250,6 +252,7 @@ func (a *app) integrateActions(s syncSnapshot, c historyCommit, hit historyHit) 
 	if s.Branch == "" {
 		return list
 	}
+	current := "refs/heads/" + s.Branch
 	if c.place == onHead {
 		add(iconRebase, "Interactive Rebase from Here", func() { a.rebaseFrom(s, c.id) })
 	} else {
@@ -257,15 +260,19 @@ func (a *app) integrateActions(s syncSnapshot, c historyCommit, hit historyHit) 
 		g := commitGoal("rebase", c.id)
 		if ref != "" {
 			m := branchGoal("merge", s, ref)
-			add(iconMerge, "Merge "+m.Name+" into "+s.Branch, func() { a.mergeBranch(s, m) })
+			add(iconMerge, "Merge %s into %s", func() { a.mergeBranch(s, m) }, ref, current)
 			g = branchGoal("rebase", s, ref)
 		}
-		add(iconRebase, "Rebase "+s.Branch+" onto "+g.Name, func() { a.rebaseBranch(s, g) })
+		if ref != "" {
+			add(iconRebase, "Rebase %s onto %s", func() { a.rebaseBranch(s, g) }, current, ref)
+		} else {
+			add(iconRebase, "Rebase %s onto "+g.Name, func() { a.rebaseBranch(s, g) }, current)
+		}
 	}
 	if c.id == s.Head {
 		add(iconReset, "Undo Last Commit", func() { a.undoCommit(s) })
 	} else {
-		add(iconReset, "Reset "+s.Branch+" to Here", func() { a.resetTo(s, c.id) })
+		add(iconReset, "Reset %s to Here", func() { a.resetTo(s, c.id) }, current)
 	}
 	return list
 }

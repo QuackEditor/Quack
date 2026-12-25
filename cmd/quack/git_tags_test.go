@@ -152,3 +152,33 @@ func TestGraphTags(t *testing.T) {
 		t.Fatal("not checked out")
 	}
 }
+
+func TestGraphMenuColors(t *testing.T) {
+	a, run, _ := rebaseApp(t)
+	run("branch", "into", "HEAD~1")
+	run("tag", "v1", "HEAD~1")
+	run("switch", "-q", "into")
+	write(t, a, "side", "side\n")
+	run("add", ".")
+	run("commit", "-qm", "side")
+	run("switch", "-q", "test/main")
+	a.readStatus()
+	a.toggleHistory()
+	waitGraph(t, a)
+	s := snapshotFor(t, a.root)
+	lane := func(branch string) ink {
+		i := slices.IndexFunc(a.history.rows, func(c historyCommit) bool { return c.id == s.Refs["refs/heads/"+branch] })
+		return a.laneColor(a.history.rows[i].lane)
+	}
+	if lane("into") == lane("test/main") {
+		t.Fatal("expected two lanes")
+	}
+	// The name repeats a word of the label.
+	v := a.refAction(s, iconMerge, "Merge %s into %s", nil, "refs/heads/into", "refs/heads/test/main")
+	if v.label != "Merge into into test/main" || !slices.Equal(v.refs, []menuRef{{6, 10, lane("into")}, {16, 25, lane("test/main")}}) {
+		t.Fatal(v.label, v.refs)
+	}
+	if v = a.tagMenu(s, "v1")[1]; v.label != "Delete tag v1" || !slices.Equal(v.refs, []menuRef{{11, 13, a.gold}}) {
+		t.Fatal(v.label, v.refs)
+	}
+}

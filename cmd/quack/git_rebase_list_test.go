@@ -14,6 +14,7 @@ func rebaseApp(t *testing.T) (*app, func(...string), func(...string) string) {
 	root, run, git := rebaseFixture(t)
 	a := historyApp(t, root)
 	a.Width, a.h = 380, 700
+	a.palette = &themes[0]
 	a.files.glyphs = a.ui.glyphs // enough to wrap messages
 	a.ui.glyphs['·'] = a.ui.glyphs['.']
 	return a, run, git

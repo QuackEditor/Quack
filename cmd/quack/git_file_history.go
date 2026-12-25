@@ -98,7 +98,7 @@ func (a *app) revisionMenu(e event, i int) {
 	h.selected = i
 	var actions []menuAction
 	if c.file.blob != "" {
-		actions = append(actions, menuAction{iconUndo, "Restore File to This Revision", func() {
+		actions = append(actions, menuAction{icon: iconUndo, label: "Restore File to This Revision", run: func() {
 			if a.history == h && !h.stale() {
 				a.previewRevision(c, true)
 			}

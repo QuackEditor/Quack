@@ -585,7 +585,7 @@ func (a *app) rebaseMenu(e event, all bool) {
 	var actions []menuAction
 	for _, v := range rebaseActions {
 		v := v
-		actions = append(actions, menuAction{v.icon, v.label, func() {
+		actions = append(actions, menuAction{icon: v.icon, label: v.label, run: func() {
 			if a.rebase != list || list.rows[list.selected] != r {
 				return
 			}

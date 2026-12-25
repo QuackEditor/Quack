@@ -1,6 +1,9 @@
 package main
 
-import "slices"
+import (
+	"slices"
+	"strings"
+)
 
 // The file tree, editor, tabs and title bar duck share an anchored menu.
 type treeMenu struct {
@@ -32,6 +35,47 @@ type menuAction struct {
 	icon  symbol
 	label string
 	run   func()
+	refs  []menuRef
+}
+
+// The name of a branch or tag inside a label, colored as in the graph.
+type menuRef struct {
+	start, end int
+	color      ink
+}
+
+// Each %s in the label takes the short name of the next reference.
+func (a *app) refAction(s syncSnapshot, icon symbol, label string, run func(), refs ...string) menuAction {
+	v := menuAction{icon: icon, run: run}
+	for i, text := range strings.Split(label, "%s") {
+		if i > 0 {
+			name := refs[i-1]
+			color := a.graphColor(s, name)
+			for _, prefix := range []string{"refs/heads/", "refs/remotes/", "refs/tags/"} {
+				name = strings.TrimPrefix(name, prefix)
+			}
+			v.refs = append(v.refs, menuRef{len(v.label), len(v.label) + len(name), color})
+			v.label += name
+		}
+		v.label += text
+	}
+	return v
+}
+
+// A branch takes the color of its commit's lane. One whose commit isn't
+// loaded yet looks like the rest of the text.
+func (a *app) graphColor(s syncSnapshot, ref string) ink {
+	if strings.HasPrefix(ref, "refs/tags/") {
+		return a.gold
+	}
+	for h := a.commits(); h != nil; h = h.graph {
+		for i := range h.rows {
+			if h.rows[i].id == s.Refs[ref] {
+				return a.laneColor(h.rows[i].lane)
+			}
+		}
+	}
+	return a.fg
 }
 
 func withoutIcons(actions []menuAction) (list []revisionAction) {
@@ -319,7 +363,21 @@ func (a *app) drawTreeMenu() {
 			width -= a.keycap(r.x+r.w-9, r.y+r.h/2, key, hint) + 8
 		}
 		a.icon(action.icon, r.x+18, r.y+r.h/2, glyph)
-		a.label(&a.ui, r.x+37, r.y+r.h/2+5, a.fitName(&a.ui, action.label, width), fg)
+		x, y := r.x+37, r.y+r.h/2+5
+		if label := a.fitName(&a.ui, action.label, width); m.actions == nil || label != action.label {
+			a.label(&a.ui, x, y, label, fg)
+		} else {
+			at := 0
+			part := func(end int, color ink) {
+				a.label(&a.ui, x+a.width(&a.ui, label[:at]), y, label[at:end], color)
+				at = end
+			}
+			for _, ref := range m.actions[i].refs {
+				part(ref.start, fg)
+				part(ref.end, ref.color)
+			}
+			part(len(label), fg)
+		}
 	}
 }
 

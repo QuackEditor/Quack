@@ -35,7 +35,7 @@ func (r historyRange) mode() string {
 
 func (a *app) compareActions(h *gitHistory, t historyTarget) []menuAction {
 	sel := h.base
-	actions := []menuAction{{iconCheck, "Select for Comparison", func() {
+	actions := []menuAction{{icon: iconCheck, label: "Select for Comparison", run: func() {
 		if a.commits() != h || h.stale() {
 			return
 		}
@@ -43,11 +43,11 @@ func (a *app) compareActions(h *gitHistory, t historyTarget) []menuAction {
 		a.message("Selected " + t.label() + " for comparison")
 	}}}
 	if sel != nil {
-		actions = append(actions, menuAction{iconCompare, "Compare with Selected", func() {
+		actions = append(actions, menuAction{icon: iconCompare, label: "Compare with Selected", run: func() {
 			if a.commits() == h && !h.stale() {
 				a.compareHistory(historyRange{base: *sel, target: t}, "")
 			}
-		}}, menuAction{iconClose, "Clear Comparison Selection", func() { h.base = nil }})
+		}}, menuAction{icon: iconClose, label: "Clear Comparison Selection", run: func() { h.base = nil }})
 	}
 	return actions
 }

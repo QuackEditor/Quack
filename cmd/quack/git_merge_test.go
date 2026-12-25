@@ -30,6 +30,7 @@ func mergeApp(t *testing.T, conflict bool) (*app, func(...string), func(...strin
 		commit("a", "main\n")
 	}
 	a := historyApp(t, root)
+	a.palette = &themes[0]
 	return a, run, func(args ...string) string {
 		t.Helper()
 		out, err := gitRun(context.Background(), root, "", args...)

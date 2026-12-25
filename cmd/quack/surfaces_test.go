@@ -81,9 +81,9 @@ func TestSurfaceTiling(t *testing.T) {
 
 func TestOutlineIsEven(t *testing.T) {
 	for _, dpi := range []scale{1, 1.1, 1.25, 1.5, 163.0 / 96, 1.75, 2, 2.25, 3} {
-		p := painter{scale: dpi, w: 1000, h: 1000, sizedDisks: make(map[int]box)}
+		p := painter{palette: &palette{top: 2}, scale: dpi, w: 1000, h: 1000, sizedDisks: make(map[int]box)}
 		p.clip = box{0, 0, 1000, 1000}
-		for size := 1; size < 60; size++ {
+		for size := 1; size < 90; size++ {
 			p.sizedDisks[size] = box{w: size, h: size}
 		}
 		bounds := func(c ink) (x, y, right, bottom int) {
@@ -104,6 +104,24 @@ func TestOutlineIsEven(t *testing.T) {
 			l, u, r, b := bounds(2)
 			if l-x != pen || u-y != pen || right-r != pen || bottom-b != pen {
 				t.Fatal("uneven outline", dpi, at, l-x, u-y, right-r, bottom-b)
+			}
+			// A focused input: its glow, border and inside.
+			p.list = nil
+			edge := ink(0x99ff0000)
+			field := box{at, at + 3, 200 + at, 47}
+			p.lights = map[lightProfile]box{}
+			d := p.drawRect(field).inset(pen)
+			h := min(d.h, p.px(56))
+			p.lights[lightProfile{min(p.px(8)-pen, h/2), h}] = box{w: 200, h: h}
+			p.well(field, 8, edge, true)
+			gx, gy, gr, gb := bounds(edge.opacity(38))
+			x, y, right, bottom = bounds(edge)
+			l, u, r, b = bounds(2)
+			if l-x != pen || u-y != pen || right-r != pen || bottom-b != pen {
+				t.Fatal("uneven input", dpi, at, l-x, u-y, right-r, bottom-b)
+			}
+			if n := p.px(2); x-gx != n || y-gy != n || gr-right != n || gb-bottom != n {
+				t.Fatal("uneven glow", dpi, at, x-gx, y-gy, gr-right, gb-bottom)
 			}
 		}
 	}

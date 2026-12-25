@@ -569,7 +569,10 @@ def test(driver, exe, root, rec, log):
                          json.loads(settings.read_text())["Theme"] == "Monokai",
                          "theme was not persisted")
                 screen(d, "12-selected")
-                d.key("Escape")
+                if mac:
+                    d.click(w-70, 21)
+                else:
+                    d.key("ctrl+comma")
                 theme = screen(d, "13-monokai", reason="theme did not render", retry=mac,
                                expect=lambda f: f.getpixel((w-145,h//2)) != hit.getpixel((w-145,h//2)))
                 d.click(left, 58)

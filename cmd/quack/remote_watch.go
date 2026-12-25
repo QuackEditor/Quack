@@ -225,7 +225,7 @@ func (a *app) announce(tabs []*tab) {
 	if n := len(tabs) - 1; n > 0 {
 		notice += " and " + strconv.Itoa(n) + " more"
 	}
-	notice += " changed on the server · Ctrl+R to reload"
+	notice += " changed on the server · " + a.refreshHint() + " to reload"
 	if slices.ContainsFunc(tabs, (*tab).dirty) {
 		notice += " and recover edits"
 	}

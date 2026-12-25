@@ -31,6 +31,7 @@ type keyboard struct {
 	vim      vimState
 	emacs    emacsState
 	skipText string
+	stroke   string // the first of a two-stroke shortcut
 }
 
 func (k *keyboard) cancelPending() {
@@ -55,7 +56,7 @@ func (a *app) syncKeyboard() {
 	f := keyFocus{area: a.focus, dialog: a.dialog, profile: a.prefs.KeyboardMode}
 	switch {
 	case a.settings != nil:
-		f.area = "settings"
+		f.area, f.field = "settings", a.shortcutField()
 	case a.treeMenu != nil || a.status.menu != 0:
 		f.area = "menu"
 	case a.confirming() || a.dialog == "conflict":
@@ -90,6 +91,21 @@ func (a *app) key(e event) {
 		}
 		return
 	}
+	if a.recordStroke(e) || a.findShortcut(e) || a.menuShortcutKey(e) {
+		return
+	}
+	pressed := e.key
+	if e.alt || a.keys.stroke != "" {
+		pressed = anyText
+	}
+	match, c := keyUnbound, command{}
+	if _, ok := a.searchToggle(e); !ok {
+		match, c = a.resolveKey(&e, a.prefs.customKeys())
+	}
+	if match != keyUnbound {
+		// Set this last. The command can also skip the text of its usual key.
+		defer func() { a.keys.skipText = pressed }()
+	}
 	// Vim users press Escape all the time. Only use it while the window
 	// is waiting for Git.
 	if e.key == "Escape" && a.canCancelGit() && (a.checkout != nil || a.quit || a.closeProject) {
@@ -117,7 +133,8 @@ func (a *app) key(e event) {
 		}
 	}
 	a.keys.skipText = ""
-	if e.alt && !e.altGr && !e.ctrl && !e.shift && e.key == "Z" && a.session != nil && a.settings == nil && a.dialog == "" && a.picker == nil && a.wrapPath() != "" {
+	if e.alt && !e.altGr && !e.ctrl && !e.shift && e.key == "Z" && a.session != nil && a.settings == nil && a.dialog == "" && a.picker == nil && a.wrapPath() != "" &&
+		(match == keyBound || a.keymap().keys["Alt+Z"] == nativeCommands["Alt+Z"]) {
 		a.keys.skipText = e.key
 		a.runCommand(command{id: toggleWordWrap})
 		return
@@ -138,27 +155,64 @@ func (a *app) key(e event) {
 	if (e.key == "Tab" || e.key == "Escape") && a.focus == "code" && a.dialog == "" && !a.popupOpen() && a.session != nil && a.doc() != nil && a.doc().snippet != nil && a.snippetKey(e) {
 		return
 	}
-	if e.alt && !e.altGr && !e.ctrl && !e.shift && (a.findOpen() && !a.doc().binary() || a.focus == "search" && !a.quick) {
-		id, ok := map[string]commandID{"C": matchCase, "W": wholeWord, "R": regularExpression}[e.key]
-		if ok && (id != regularExpression || !a.findOpen()) {
-			a.keys.skipText = e.key
-			a.toggleSearch(id)
-			return
-		}
+	if id, ok := a.searchToggle(e); ok && match == keyUnbound {
+		a.keys.skipText = e.key
+		a.toggleSearch(id)
+		return
 	}
 	if !a.prefs.customKeys() {
-		a.regularKey(e)
+		a.runMapped(match, c, e)
 		return
 	}
 	a.syncKeyboard()
 	defer a.syncKeyboard()
-	if a.profileKey(&e) {
-		return
+	if match == keyUnbound {
+		before := e
+		if a.profileKey(&e) {
+			return
+		}
+		if e == before {
+			if match, c = a.resolveKey(&e, false); match != keyUnbound {
+				defer func() { a.keys.skipText = pressed }()
+			}
+		}
+	} else {
+		a.arrow = arrowMotion{}
+		a.stopWheel()
+		a.keys.cancelPending()
 	}
-	a.regularKey(e)
+	a.runMapped(match, c, e)
 	if a.keys.emacs.search != nil && a.field.text != a.keys.emacs.search.query {
 		a.refineSearch(false)
 	}
+}
+
+func (a *app) runMapped(match keyMatch, c command, e event) {
+	switch match {
+	case keyTaken:
+	case keyRuns:
+		a.suppressText = false
+		a.runCommand(c)
+	default:
+		if m := a.merging(); match == keyBound && m != nil && !a.popupOrDialog() && a.focus == "code" && a.mergeKey(m, e) {
+			return
+		}
+		a.regularKey(e)
+	}
+}
+
+// Alt+C, Alt+W and Alt+R change how an open search matches.
+func (a *app) searchToggle(e event) (commandID, bool) {
+	if !e.alt || e.altGr || e.ctrl || e.shift || a.settings != nil || a.picker != nil || a.session == nil ||
+		!(a.findOpen() && !a.doc().binary() || a.focus == "search" && !a.quick) {
+		return 0, false
+	}
+	id, ok := map[string]commandID{"C": matchCase, "W": wholeWord, "R": regularExpression}[e.key]
+	return id, ok && (id != regularExpression || !a.findOpen())
+}
+
+func skipsText(skip, s string) bool {
+	return skip == anyText || skip != "" && strings.EqualFold(s, skip) || skip == "Space" && s == " "
 }
 
 // SDL can send the printable part of an Alt shortcut as a separate
@@ -175,11 +229,10 @@ func (a *app) typed(s string) {
 	if a.lsp != nil {
 		a.dismissHover()
 	}
-	if skip := a.keys.skipText; skip != "" {
-		a.keys.skipText = ""
-		if strings.EqualFold(s, skip) || skip == "Space" && s == " " {
-			return
-		}
+	skip := a.keys.skipText
+	a.keys.skipText = ""
+	if skipsText(skip, s) || a.settingsText() {
+		return
 	}
 	if a.macros.replay != nil {
 		return
@@ -271,7 +324,7 @@ func (a *app) profileKey(e *event) bool {
 	}
 	// Ensure the text attached to an Alt shortcut or a toggle cannot
 	// appear in a field that the command itself just opened.
-	if e.alt || e.ctrl || f.area == "confirm" || f.area == "menu" || f.area == "settings" || f.area == "button" {
+	if e.alt || e.ctrl || f.area == "confirm" || f.area == "menu" || f.area == "settings" && f.field == nil || f.area == "button" {
 		k.skipText = e.key
 	}
 	if f.area == "confirm" && (e.alt || e.ctrl) {
@@ -348,6 +401,8 @@ func (a *app) fieldChanged(f *input, before string) {
 		return
 	}
 	switch {
+	case a.settings != nil:
+		a.filterShortcuts()
 	case a.picker != nil:
 		a.filterCommands()
 	case a.naming != nil:
@@ -531,10 +586,7 @@ func (d *document) putPieces(ops []change, at, from []cursor) {
 }
 
 func (a *app) reloadHint() string {
-	if a.prefs.customKeys() {
-		return "File changed on disk · Run Refresh Files"
-	}
-	return "File changed on disk · Ctrl+R to reload"
+	return "File changed on disk · " + a.refreshHint() + " to reload"
 }
 
 func (a *app) modeLabel() string {

@@ -437,9 +437,9 @@ func (a *app) hasDrafts() bool {
 // tab without a buffer shows the original path until it can be opened.
 func (a *app) missingFilePanel(t *tab, bottom int) {
 	topBar := a.barHeight()
-	hint := "Restore the file, then press Ctrl+R."
-	if a.prefs.customKeys() {
-		hint = "Restore the file, then run Refresh Files."
+	hint := "Restore the file, then run Refresh Files."
+	if s := a.shortcutLabel("Ctrl+R"); s != "" {
+		hint = "Restore the file, then press " + s + "."
 	}
 	w := a.width(&a.small, hint) + 56
 	b := box{a.w - w - 12, bottom - 72, w, 60}

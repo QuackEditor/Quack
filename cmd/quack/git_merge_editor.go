@@ -353,6 +353,18 @@ func (a *app) mergeEvent(e event) bool {
 			a.mergeText(c, e.key)
 			return true
 		}
+		if a.keys.stroke != "" {
+			return false
+		}
+		if k := e.stroke(); k != "Ctrl+Enter" { // always resolves the file
+			m := a.keymap()
+			i, bound := m.keys[k]
+			native, usual := nativeCommands[k]
+			if m.starts[k] || bound != usual || i != native {
+				// The key has another meaning now. Its command comes back here.
+				return false
+			}
+		}
 		return a.mergeKey(c, e)
 	}
 	return false
@@ -361,7 +373,7 @@ func (a *app) mergeEvent(e event) bool {
 func (a *app) mergeText(c *mergeEditor, s string) {
 	skip := a.keys.skipText
 	a.keys.skipText = ""
-	if a.suppressText || skip != "" && strings.EqualFold(s, skip) {
+	if a.suppressText || skipsText(skip, s) {
 		a.suppressText = false
 		return
 	}

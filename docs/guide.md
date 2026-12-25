@@ -122,7 +122,7 @@ Quick Open and project search run on the server. They skip hidden entries, symbo
 
 ## Editing
 
-The shortcuts below describe **Regular**, the default [keyboard mode](#keyboard-mode). Press `Ctrl+Shift+M` to switch to Vim or Emacs throughout Quack.
+The shortcuts below describe **Regular**, the default [keyboard mode](#keyboard-mode). Press `Ctrl+Shift+M` to switch to Vim or Emacs throughout Quack. You can [change any of them](#custom-shortcuts) or use the ones from another editor.
 
 Press `Ctrl+Shift+P` to open the command palette. Type part of a name, such as `dup` for Duplicate Line, or a shortcut such as `Ctrl+/` to see what it does. Then use the arrow keys and Enter or click a result. Press Esc to return to your selection and sidebar search. The palette ranks frequently chosen commands higher. **Recent Commands** searches your palette history for this window.
 
@@ -256,7 +256,7 @@ Enter `75%` in Go to Line to move three quarters of the way through the current 
 
 ### Word wrap
 
-Press **Alt+Z**, click the wrap icon beside the line ending in the status bar, or choose **Toggle Word Wrap** in the command palette. The underline shows when wrapping is on. Quack remembers your choice for that file in the project, even after you close its tab. **Use Default Word Wrap** clears the override. Set the default for all projects under **Settings → Word wrap**. It starts off.
+Press **Alt+Z**, click the wrap icon beside the line ending in the status bar, or choose **Toggle Word Wrap** in the command palette. The underline shows when wrapping is on. Quack remembers your choice for that file in the project, even after you close its tab. **Use Default Word Wrap** clears the override. Set the default for all projects under **Settings → Editor → Word wrap**. It starts off.
 
 Wrapping fits text to the pane without adding line breaks to saved or copied text. Markdown and plain text continue at the left edge. Code can also break after punctuation. Continuations use the line’s leading whitespace plus one indentation level, capped at half the available width. A long word can break between characters.
 
@@ -270,9 +270,31 @@ The minimap shows wrapped rows, including continuation indents. Quack calculates
 
 Click the current mode’s icon at the right end of the status bar, press `Ctrl+Shift+M` or run **Keyboard Mode** from the command palette. The current mode is highlighted. Choose **Regular**, **Vim** or **Emacs** with the arrow keys and Enter, or click a mode.
 
-The change takes effect immediately and applies across projects. You can also change the mode in **Settings** (`Ctrl+,`). **Reset defaults** restores Regular.
+The change takes effect immediately and applies across projects. You can also change the mode under **Settings → Shortcuts**. **Reset defaults** restores Regular.
 
 Vim and Emacs take priority when a shortcut has two meanings. Press `Ctrl+Shift+P` to look up a command by name or by its current shortcut. For example, in Emacs, `Ctrl+S` searches and `Ctrl+X Ctrl+S` saves. You can also run **Save File** or **Refresh Files** from the palette.
+
+### Custom shortcuts
+
+**Settings → Shortcuts** lists the commands with their current shortcuts. Type to filter by name or by shortcut, such as `tab` or `ctrl+k`. Press Esc to leave the filter and `Ctrl+F` to return to it.
+
+Click a shortcut, press the new keys and then Enter to save or Esc to cancel. A shortcut can have two strokes, such as `Ctrl+K Ctrl+C`. It starts with Ctrl, Alt or a function key. Quack tells you which command would lose its shortcut before you save. While you edit, click the trash icon or press Delete to remove the shortcut, or click the arrow to go back to the preset's. Your own shortcuts have keys in the accent color.
+
+Choose a **Preset** to start from the shortcuts of **VS Code**, **Sublime Text**, **JetBrains** or **Visual Studio**. Commands that the other editor doesn't have keep Quack's shortcuts where those are free. Your own changes stay when you switch presets.
+
+All of this works in every keyboard mode. In Vim and Emacs, your own shortcuts come first, then the mode's keys, then the preset. The list leaves out shortcuts that the mode uses for something else.
+
+Your changes are saved in `shortcuts.json` beside [settings.json](#settings), by command name. You can also edit it by hand. An empty shortcut removes it. Open windows read the file when they start.
+
+```json
+{
+  "Delete Line": "Ctrl+D",
+  "Toggle Line Comment": "Ctrl+K Ctrl+C",
+  "Quit": ""
+}
+```
+
+**Reset defaults** returns to Quack's shortcuts and keeps your file as `shortcuts.json.old`.
 
 Movements, selections and edits apply at every cursor. Undo restores the whole edit. Searches and jumps take you to one destination. An explicit copy (`y` in Vim or `Alt+W` in Emacs) updates the system clipboard. Deletes and kills stay in Quack. When the number of cursors matches, each cursor gets its own text back. To paste from another app, run **Paste and Indent** or **Paste Without Reindenting**.
 
@@ -530,7 +552,7 @@ The panel is hidden in Git Changes, search results, a file's list of commits and
 
 ### Author avatars
 
-**Settings → Git avatars** controls the graph, search results, file history, commit details and blame. Hover over an author in blame to see the name and email recorded in Git.
+**Settings → Project tools → Git avatars** controls the graph, search results, file history, commit details and blame. Hover over an author in blame to see the name and email recorded in Git.
 
 - **Local initials only** is the default. Quack draws initials in a consistent color without contacting an avatar service.
 - **Disabled** hides avatars and makes no avatar requests.
@@ -538,7 +560,7 @@ The panel is hidden in Git Changes, search results, a file's list of commits and
 
 Remote mode stores image URLs and thumbnails in `quack/git-avatars` under the operating system's cache directory. Cached pictures work offline. Quack refreshes them after seven days and remembers missing pictures for six hours. Temporary errors get a shorter retry interval. Switching to either local mode cancels pending requests and leaves the disk cache in place.
 
-To refresh an outdated picture, open **Settings** (`Ctrl+,`), click **Clear caches** and press `Esc` to return to Git. With **Remote avatars** enabled, Quack looks up visible authors again without losing your place in history.
+To refresh an outdated picture, open **Settings** (`Ctrl+,`), click **Clear caches** and press `Ctrl+,` to return to Git. With **Remote avatars** enabled, Quack looks up visible authors again without losing your place in history.
 
 ### Search history
 
@@ -766,9 +788,21 @@ Quack runs comparisons in the background. For tracked files larger than 32 MiB, 
 
 ## Settings
 
-**[Keyboard mode](#keyboard-mode)** switches between Regular, Vim and Emacs.
+Click the gear beside Minimize or press `Ctrl+,` to open Settings. Press `Ctrl+,` again or click **Back to editor** to resume editing.
 
-Click the gear beside Minimize or press `Ctrl+,` to open Settings. Pick Quack, Monokai, Nord or Daylight and preview the font, size and line height. You can also toggle line numbers and the current line highlight. Press `Esc` or click **Back to editor** to resume editing.
+The tabs in the title bar group the settings. Click one, press `Ctrl+Tab` or `Ctrl+Shift+Tab` for the next or previous, or `Ctrl+1` through `Ctrl+5` to pick one by position.
+
+| Tab | Settings |
+| --- | --- |
+| **Appearance** | Color theme, fonts and sizes, scale and line height, with a preview |
+| **Editor** | Line numbers, current line highlight, ligatures, word wrap, indent guides, caret and minimap |
+| **Shortcuts** | Keyboard mode, shortcut presets and a [shortcut for each command](#custom-shortcuts) |
+| **Scrolling** | Overscroll, scrolling past the last line, speed and smoothing |
+| **Project tools** | Language servers, semantic highlighting, Git auto-fetch and avatars |
+
+**Clear caches** and **Reset defaults** are on every tab. Resetting covers the settings in all of them.
+
+**[Keyboard mode](#keyboard-mode)** switches between Regular, Vim and Emacs.
 
 **Clear caches** resets the window's display caches and deletes saved Git avatars and failed lookups across projects. Quack rebuilds the caches as needed. Your preferences, open tabs, drafts and undo history stay intact.
 
@@ -802,7 +836,7 @@ Drag a slider or use the minus and plus buttons for 0.01 increments. Speed range
 
 Quack uses the desktop's Xft DPI on X11, including GNOME text scaling. It also accounts for the ratio between SDL window units and OpenGL pixels. Glyphs are rasterized at the target resolution. Restart after changing desktop DPI.
 
-**Settings → Scale** makes everything larger or smaller, from 75% to 400%. It applies immediately to this window and to windows you open later, as far as the display has room. **Auto** follows the desktop and is one of the steps: at 100% on macOS and Wayland, which already scale the window themselves, otherwise at the desktop's scale. `QUACK_SCALE=1.5 ./quack .` overrides the setting for one launch and the windows opened from it.
+**Settings → Appearance → Scale** makes everything larger or smaller, from 75% to 400%. It applies immediately to this window and to windows you open later, as far as the display has room. **Auto** follows the desktop and is one of the steps: at 100% on macOS and Wayland, which already scale the window themselves, otherwise at the desktop's scale. `QUACK_SCALE=1.5 ./quack .` overrides the setting for one launch and the windows opened from it.
 
 Quack uses system fonts. Settings lists installed fonts from system font folders on macOS and Windows or via `fc-list` on Linux and the BSDs. **Code font** lists only monospace fonts. A saved font takes precedence. On Linux and the BSDs, the default code font tries `QUACK_FONT`, earlier font overrides, JetBrains Mono in your user font directory, Fira Code, DejaVu Sans Mono and finally the Fontconfig monospace match. Set `QUACK_FONT` to a monospace TTF file if your font lives elsewhere. Older Go Mono selections use an installed copy or fall back to **Default**. The default interface font is DejaVu Sans, the system sans-serif match or the code font. Titles use the bold file of the interface font. Quack thickens fonts that have none, including variable fonts.
 

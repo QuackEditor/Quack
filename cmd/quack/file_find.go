@@ -202,10 +202,10 @@ func (a *app) selectOccurrence(skip bool) {
 		// The nearest match is already selected. Look for a free one below.
 	}
 	if c.empty() {
-		if a.prefs.customKeys() {
-			a.message("Run Select Next Occurrence first")
+		if s := a.shortcutLabel("Ctrl+D"); s != "" {
+			a.message("Select text with " + s + " first")
 		} else {
-			a.message("Select text with Ctrl+D first")
+			a.message("Run Select Next Occurrence first")
 		}
 		return
 	}

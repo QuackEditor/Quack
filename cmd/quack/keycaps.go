@@ -96,30 +96,30 @@ func (p *painter) keyFace(x, mid int, key string, tint ink, over, pressed bool) 
 	w := p.keyWidth(key)
 	base := box{x, mid - keyH/2 - 2, w, keyH + 7}
 	shadow := base
-	shadow.y += 2
-	p.rounded(shadow, keyRadius+2, ink(0).opacity(75))
-	lift := uint8(58)
+	shadow.y++
+	p.rounded(shadow, keyRadius+2, ink(0).opacity(30))
+	lift := uint8(26)
 	if over {
-		lift = 80
+		lift = 40
 	}
-	edge, side, front := p.bg.mix(0, 130), p.bg.mix(tint, 40), p.bg.mix(tint, 40).mix(0, 95)
-	face, rim := p.bg.mix(tint, lift), p.bg.mix(tint, lift+42)
+	edge, side, front := p.bg.mix(0, 60), p.bg.mix(tint, 17), p.bg.mix(tint, 17).mix(0, 45)
+	face, rim := p.bg.mix(tint, lift), p.bg.mix(tint, lift+14)
 	if p.lightBackground() { // a light theme has white keys
-		edge, side, front = p.bg.mix(p.fg, 85), p.bg.mix(tint, 22), p.bg.mix(p.fg, 48)
-		face, rim = ink(0xffffff).mix(tint, (lift-58)/2), p.bg.mix(tint, 42)
+		edge, side, front = p.bg.mix(p.fg, 48), p.bg.mix(tint, 12), p.bg.mix(p.fg, 28)
+		face, rim = ink(0xffffff).mix(tint, (lift-26)/2), p.bg.mix(tint, 26)
 	}
 	// The sides end above the front, which is in shade.
 	d, r := p.bordered(base, keyRadius+2, 1, edge, front)
 	d.h -= p.px(4)
 	p.roundedPixels(d, r, side)
-	p.lightPixels(d, r, ink(0xffffff).opacity(26))
+	p.lightPixels(d, r, ink(0xffffff).opacity(10))
 	top := box{x + 3, mid - keyH/2, w - 6, keyH}
 	if pressed {
 		top.y += 2
 	}
 	d, r = p.bordered(top, keyRadius, 1, rim, face)
-	p.lightPixels(d, r, ink(0xffffff).opacity(48))
-	p.note(x+(w-p.width(&p.small, key))/2, top.y+top.h/2+4, key, tint)
+	p.lightPixels(d, r, ink(0xffffff).opacity(18))
+	p.note(x+(w-p.width(&p.small, key))/2, top.y+top.h/2+4, key, face.mix(tint, 190))
 }
 
 // The outline of a key that isn't there yet.

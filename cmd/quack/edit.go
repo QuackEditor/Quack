@@ -10,8 +10,6 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
-
-	"github.com/QuackEditor/Quack/internal/lspbridge"
 )
 
 type cursor struct{ Anchor, Head int }
@@ -61,8 +59,6 @@ type document struct {
 	conflict    []delta
 	version     uint64
 	pending     int
-	problems    []lspbridge.Diagnostic // from the last report, errors first
-	problemRow  position
 }
 
 // The source keeps skipping the signature it was opened with, whatever

@@ -396,7 +396,7 @@ func (a *app) drawButtonHint() {
 		if a.problemsHeight() > 0 {
 			label = "Hide problems"
 		}
-		if errors, warnings := countProblems(a.problems()); errors > 0 && warnings > 0 {
+		if errors, warnings := a.problemCounts(); errors > 0 && warnings > 0 {
 			label += " · " + plural(errors, "error") + ", " + plural(warnings, "warning")
 		}
 		button = a.status.problems

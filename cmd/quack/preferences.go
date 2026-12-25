@@ -242,6 +242,9 @@ func (a *app) applyPreferences(p preferences, reset bool) {
 	}
 	if old.EnableLSP && !p.EnableLSP {
 		a.stopLSP()
+		if a.session != nil {
+			a.session.problems = projectProblems{}
+		}
 	} else if c := a.lsp; c != nil && old.SemanticHighlighting != p.SemanticHighlighting {
 		a.clearSemantic()
 		if p.SemanticHighlighting && c.diagnostics.doc != nil {

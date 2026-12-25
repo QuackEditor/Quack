@@ -3,6 +3,8 @@ package main
 import (
 	"fmt"
 	"strconv"
+
+	"github.com/QuackEditor/Quack/internal/lspbridge"
 )
 
 const statusHeight = 28
@@ -324,9 +326,10 @@ func (a *app) drawStatus() {
 	if detail != "" {
 		reserve += measure(detail) + 12
 	}
-	problems := a.problems()
-	problemsLabel, problemsW := plural(len(problems), "problem"), 0
-	if len(problems) > 0 {
+	errors, warnings := a.problemCounts()
+	problems := errors + warnings
+	problemsLabel, problemsW := plural(problems, "problem"), 0
+	if problems > 0 {
 		problemsW = measure(problemsLabel) + 38
 		reserve += problemsW
 	}
@@ -400,15 +403,23 @@ func (a *app) drawStatus() {
 		if right-problemsW <= minLeft {
 			// Keep the count in reach on a narrow window.
 			saved += problemsW
-			problemsLabel = strconv.Itoa(len(problems))
+			problemsLabel = strconv.Itoa(problems)
 			problemsW = measure(problemsLabel) + 38
 			saved -= problemsW
 		}
 		right -= problemsW
 		s.problems = box{right, top, problemsW, statusHeight}
-		fg, _ := a.drawStatusButton(s.problems, a.problemsHeight() > 0)
-		severity := problems[0].Severity // errors come first
-		a.badge(right+17, mid, 7, problemIcon(severity), a.diagnosticColor(severity))
+		// Everything takes the color of the worst problem.
+		severity := lspbridge.Warning
+		if errors > 0 {
+			severity = lspbridge.Error
+		}
+		fg := a.diagnosticColor(severity)
+		a.drawStatusButton(s.problems, false)
+		if a.problemsHeight() > 0 {
+			a.statusUnderline(s.problems, fg)
+		}
+		a.badge(right+17, mid, 7, problemIcon(severity), fg)
 		a.note(right+29, mid+4, problemsLabel, fg)
 	}
 	if detail != "" {

@@ -28,6 +28,7 @@ type Request struct {
 	Saved              bool              `json:",omitempty"`
 	Highlight          bool              `json:",omitempty"`
 	WatchServer        bool              `json:",omitempty"`
+	Project            bool              `json:",omitempty"` // send ProjectReports
 	View               *TokenView        `json:",omitempty"`
 }
 
@@ -38,6 +39,7 @@ type Reply struct {
 	Edits       map[string][]TextEdit `json:",omitempty"`
 	// Reports are asynchronous and do not consume a request's reply.
 	Report    *DiagnosticReport `json:",omitempty"`
+	Project   *ProjectReport    `json:",omitempty"`
 	Server    *ServerStatus     `json:",omitempty"`
 	TokenMode string            `json:",omitempty"`
 	Colors    *TokenReport      `json:",omitempty"`
@@ -117,6 +119,15 @@ const (
 type DiagnosticReport struct {
 	Revision uint64
 	Items    []Diagnostic
+}
+
+// Problems in any file of the project, open or not. A report only has files
+// that changed since the one before. An empty list clears a file. Reset starts
+// over for the group, whose server has just loaded the project.
+type ProjectReport struct {
+	Group string
+	Reset bool                    `json:",omitempty"`
+	Files map[string][]Diagnostic `json:",omitempty"`
 }
 
 type Diagnostic struct {

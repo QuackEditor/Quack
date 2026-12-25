@@ -590,6 +590,7 @@ type session struct {
 	FontBase      int
 	TrustLSP      bool   `json:",omitempty"`
 	World         *world `json:",omitempty"`
+	problems      projectProblems
 	capture       func() *world
 	root, state   string
 	remote        *sshProject

@@ -154,6 +154,11 @@ func (s *server) syncWorkspace(root string, q lspbridge.Request) error {
 	for uri := range s.drafts {
 		if _, ok := drafts[uri]; !ok {
 			s.diagnostics.track(uri, 0)
+			if s.provider != nil {
+				// Nothing asks again about a closed file, so its last answer
+				// would stay forever.
+				s.diagnostics.publish(uri, nil, nil)
+			}
 			if s.tokens.uri == uri {
 				s.tokens.clear()
 			}

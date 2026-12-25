@@ -405,6 +405,7 @@ func (a *app) pollGit(now time.Time) {
 					}
 					g.gitStatus, g.rows = status, nil
 					a.refreshReview()
+					a.recheckProblems()
 					a.paint = true
 					if a.gitView != nil && status.branch == "" {
 						a.closeGitView()

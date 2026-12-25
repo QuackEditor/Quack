@@ -19,6 +19,12 @@ type diagnosticInbox struct {
 	active           *draftDiagnostics
 	revision         uint64
 	changed, refresh chan struct{}
+
+	// The rest of the project, whose files may never be opened.
+	project  chan struct{}
+	files    map[string][]lspbridge.Diagnostic // by URI, not yet reported
+	listed   map[string]bool                   // URIs last seen with problems
+	reported bool
 }
 
 type draftDiagnostics struct {
@@ -68,7 +74,7 @@ func (d *diagnosticInbox) publish(uri string, version *int, raw []serverDiagnost
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	doc := d.open[uri]
-	if doc == nil || version != nil && *version != doc.version {
+	if doc != nil && version != nil && *version != doc.version {
 		return
 	}
 	var items []lspbridge.Diagnostic
@@ -86,10 +92,46 @@ func (d *diagnosticInbox) publish(uri string, version *int, raw []serverDiagnost
 		}
 		items = append(items, item)
 	}
+	d.list(uri, items)
+	if doc == nil {
+		return
+	}
 	doc.items, doc.ready = items, true
 	if doc == d.active {
 		signal(d.changed)
 	}
+}
+
+// Servers may confirm every clean file. Only pass on the ones that had problems.
+func (d *diagnosticInbox) list(uri string, items []lspbridge.Diagnostic) {
+	if len(items) > 0 || d.listed[uri] {
+		if d.files == nil {
+			d.files = make(map[string][]lspbridge.Diagnostic)
+		}
+		if d.listed == nil {
+			d.listed = make(map[string]bool)
+		}
+		d.files[uri] = items
+		if d.listed[uri] = len(items) > 0; !d.listed[uri] {
+			delete(d.listed, uri)
+		}
+	} else if d.reported {
+		return
+	}
+	signal(d.project)
+}
+
+func (d *diagnosticInbox) projectReport(root, group string) *lspbridge.ProjectReport {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	r := &lspbridge.ProjectReport{Group: group, Reset: !d.reported, Files: make(map[string][]lspbridge.Diagnostic)}
+	for uri, items := range d.files {
+		if name := localFile(root, uri); name != "" {
+			r.Files[name] = items
+		}
+	}
+	d.files, d.reported = nil, true
+	return r
 }
 
 func (d *diagnosticInbox) report() *lspbridge.DiagnosticReport {

@@ -56,6 +56,7 @@ func (a *app) tickDiagnostics(now time.Time) {
 			}
 			a.paint = true
 		}
+		a.pollProblems()
 	}
 	if !a.lspAvailable() || a.doc().root.len() > lspbridge.MaxDocument {
 		if c != nil && c.diagnostics.doc != nil {
@@ -86,7 +87,6 @@ func (a *app) tickDiagnostics(now time.Time) {
 		if r.Revision == d.revision {
 			d.publications++
 			d.items, d.rows = r.Items, nil
-			d.doc.problems = sortProblems(r.Items)
 			a.paint = true
 			// A diagnostic can arrive after the initial symbol hover.
 			c.hover.refresh = true
@@ -114,6 +114,7 @@ func (a *app) tickDiagnostics(now time.Time) {
 	}
 	s.query.Revision, s.query.Saved = d.revision, d.saved
 	s.query.Highlight = a.prefs.SemanticHighlighting
+	s.query.Project = true
 	d.saved = false
 	done := make(chan diagnosticSync, 1)
 	d.pending = done

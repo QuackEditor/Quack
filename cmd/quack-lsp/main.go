@@ -101,6 +101,7 @@ type project struct {
 	active *server
 	events *json.Encoder
 	status lspbridge.ServerStatus
+	whole  bool // the editor wants problems from the whole project
 }
 
 func (p *project) report(state, reason string) {
@@ -193,6 +194,12 @@ func (p *project) query(ctx context.Context, q lspbridge.Request) (r lspbridge.R
 	cmd := p.active.cmd
 	stop := context.AfterFunc(ctx, func() { terminate(cmd) })
 	defer stop()
+	if p.whole && (starting || q.Action == lspbridge.Diagnostics) {
+		_, group := lspbridge.Language(q.Name)
+		if err = p.active.syncDisk(p.root, group); err != nil {
+			return r, p.failed(err)
+		}
+	}
 	if starting {
 		if err = p.active.initialize(ctx); err != nil {
 			if command == "tsc" {
@@ -274,11 +281,14 @@ func (p *project) serve(in io.Reader, out io.Writer, idle time.Duration) {
 	timer := time.NewTimer(idle)
 	defer func() { timer.Stop() }()
 	for {
-		var changed, refresh, colorRefresh, disconnected <-chan struct{}
+		var changed, refresh, listed, colorRefresh, disconnected <-chan struct{}
 		var colors <-chan tokenResult
 		if p.active != nil {
 			disconnected = p.active.disconnected
 			changed, refresh = p.active.diagnostics.changed, p.active.diagnostics.refresh
+			if p.whole {
+				listed = p.active.diagnostics.project
+			}
 			colors, colorRefresh = p.active.tokens.result, p.active.tokens.refresh
 		}
 		select {
@@ -305,6 +315,10 @@ func (p *project) serve(in io.Reader, out io.Writer, idle time.Duration) {
 			}
 		case <-changed:
 			if report := p.active.diagnostics.report(); report != nil && enc.Encode(lspbridge.Reply{Report: report}) != nil {
+				return
+			}
+		case <-listed:
+			if enc.Encode(lspbridge.Reply{Project: p.active.diagnostics.projectReport(p.root, p.status.Group)}) != nil {
 				return
 			}
 		case <-refresh:
@@ -341,6 +355,7 @@ func (p *project) serve(in io.Reader, out io.Writer, idle time.Duration) {
 			if q.WatchServer {
 				p.events = enc
 			}
+			p.whole = p.whole || q.Project
 			r, err := p.query(ctx, q)
 			if err != nil {
 				r.Error = err.Error()

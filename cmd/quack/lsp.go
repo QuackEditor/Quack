@@ -29,6 +29,7 @@ type lspClient struct {
 	input       *json.Encoder
 	replies     chan lspbridge.Reply
 	reports     chan *lspbridge.DiagnosticReport
+	project     problemInbox
 	hover       hoverState // owned by the UI
 	diagnostics diagnosticState
 	colors      chan *lspbridge.TokenReport
@@ -130,6 +131,10 @@ func (c *lspClient) receive(out io.Reader) {
 			default:
 			}
 			c.colors <- r.Colors
+			continue
+		}
+		if r.Project != nil {
+			c.project.add(r.Project)
 			continue
 		}
 		if r.Report != nil {

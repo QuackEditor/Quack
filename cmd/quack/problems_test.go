@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -29,22 +31,75 @@ func problemsApp(t *testing.T) *app {
 		items = append(items, problemAtLine(lspbridge.Warning, i, 2, "warning"))
 	}
 	items = append(items, problemAtLine(lspbridge.Error, 70, 4, "error"), problemAtLine(3, 1, 0, "hint"))
-	a.doc().problems = sortProblems(items)
+	a.session.problems.update(&lspbridge.ProjectReport{Group: "typescript", Reset: true, Files: map[string][]lspbridge.Diagnostic{
+		"demo.ts": items, "a/first.ts": {problemAtLine(lspbridge.Warning, 3, 0, "other")},
+	}})
 	return a
 }
 
-func TestProblemsOrder(t *testing.T) {
+func TestProblemsByFile(t *testing.T) {
 	a := problemsApp(t)
-	items := a.problems()
-	if errors, warnings := countProblems(items); errors != 1 || warnings != 40 {
-		t.Fatal("wrong counts", errors, warnings)
+	rows := a.problemRows()
+	if errors, warnings := a.problemCounts(); errors != 1 || warnings != 41 || len(rows) != 44 {
+		t.Fatal("wrong counts", errors, warnings, len(rows))
 	}
-	if items[0].Message != "error" || items[1].Range.Start.Line != 1 || items[40].Range.Start.Line != 40 {
+	if rows[0].item != nil || rows[0].name != "demo.ts" || rows[0].errors != 1 || rows[0].warnings != 40 {
+		t.Fatal("expected the file with errors first", rows[0])
+	}
+	if rows[1].item.Message != "error" || rows[2].item.Range.Start.Line != 1 || rows[41].item.Range.Start.Line != 40 {
 		t.Fatal("expected errors first, then file order")
 	}
+	if rows[42].item != nil || rows[42].name != "a/first.ts" || rows[43].item.Message != "other" {
+		t.Fatal("missing the second file")
+	}
+
+	a.openProblem(0)
+	if rows = a.problemRows(); len(rows) != 3 || rows[1].name != "a/first.ts" {
+		t.Fatal("the heading did not fold its file", len(rows))
+	}
+	a.openProblem(0)
+	if len(a.problemRows()) != 44 {
+		t.Fatal("the heading did not unfold its file")
+	}
+
+	// Problems anywhere in the project show in any file.
+	a.current().Name = "README"
+	if len(a.problemRows()) != 44 {
+		t.Fatal("problems disappeared in a file without a server")
+	}
 	a.prefs.EnableLSP = false
-	if len(a.problems()) != 0 {
-		t.Fatal("problems shown without a server")
+	if len(a.problemRows()) != 0 {
+		t.Fatal("problems shown with LSP off")
+	}
+}
+
+func TestProblemReports(t *testing.T) {
+	bad := []lspbridge.Diagnostic{problemAtLine(lspbridge.Error, 0, 0, "bad")}
+	report := func(group string, reset bool, files map[string][]lspbridge.Diagnostic) *lspbridge.ProjectReport {
+		return &lspbridge.ProjectReport{Group: group, Reset: reset, Files: files}
+	}
+	var p projectProblems
+	var inbox problemInbox
+	// Reports that arrive between two frames add up.
+	inbox.add(report("go", true, nil))
+	inbox.add(report("go", false, map[string][]lspbridge.Diagnostic{"a.go": bad}))
+	inbox.add(report("go", false, map[string][]lspbridge.Diagnostic{"b.go": bad}))
+	r := inbox.take()
+	if r == nil || !r.Reset || len(r.Files) != 2 || inbox.take() != nil {
+		t.Fatal("lost a report", r)
+	}
+	p.update(r)
+	p.update(report("typescript", true, map[string][]lspbridge.Diagnostic{"c.ts": bad}))
+	if p.errors != 3 {
+		t.Fatal("another server's start removed problems", p.errors)
+	}
+	p.update(report("go", false, map[string][]lspbridge.Diagnostic{"a.go": nil}))
+	if p.errors != 2 || p.files["b.go"] == nil {
+		t.Fatal("clearing one file changed others", p.files)
+	}
+	p.update(report("go", true, nil))
+	if p.errors != 1 || p.files["c.ts"] == nil {
+		t.Fatal("a new server kept what the old one found", p.files)
 	}
 }
 
@@ -56,20 +111,62 @@ func TestProblemsKeepLastReport(t *testing.T) {
 	defer a.stopLSP()
 	now := time.Now()
 	a.tickDiagnostics(now)
-	d := &a.lsp.diagnostics
 	report := func(items ...lspbridge.Diagnostic) {
-		a.lsp.reports <- &lspbridge.DiagnosticReport{Revision: d.revision, Items: items}
+		a.lsp.project.add(&lspbridge.ProjectReport{Group: "typescript", Files: map[string][]lspbridge.Diagnostic{"demo.ts": items}})
 		a.tickDiagnostics(now)
 	}
 	report(problemAtLine(lspbridge.Error, 0, 0, "bad"))
 	a.doc().version++
 	a.tickDiagnostics(now)
-	if len(d.items) != 0 || len(a.problems()) != 1 {
-		t.Fatal("an edit cleared the list", len(d.items), len(a.problems()))
+	if len(a.problemRows()) != 2 {
+		t.Fatal("an edit cleared the list")
 	}
 	report()
-	if len(a.problems()) != 0 {
+	if len(a.problemRows()) != 0 {
 		t.Fatal("fixed problems stayed listed")
+	}
+}
+
+func TestProblemInOtherFile(t *testing.T) {
+	a := keyApp(t, regularMode, "package a\n")
+	a.prefs.EnableLSP, a.TrustLSP = true, true
+	must(t, os.WriteFile(filepath.Join(a.root, "b.go"), []byte("one\n\ttwo three\n"), 0600))
+	files := map[string][]lspbridge.Diagnostic{"b.go": {problemAtLine(lspbridge.Error, 1, 5, "bad")}, "gone.go": {problemAtLine(lspbridge.Error, 1, 5, "bad")}}
+	a.session.problems.update(&lspbridge.ProjectReport{Group: "go", Files: files})
+	a.openProblem(1)
+	if a.activeName() != "b.go" || a.current() == nil || !a.current().Preview {
+		t.Fatal("did not preview the file", a.activeName())
+	}
+	for i := 0; i < 1000 && a.doc().src.ready != nil; i++ {
+		a.tick()
+		time.Sleep(time.Millisecond)
+	}
+	if at := a.doc().main().Head; at != len("one\n\ttwo ") {
+		t.Fatal("jumped to the wrong place", at)
+	}
+	a.openProblem(3)
+	if a.activeName() != "b.go" {
+		t.Fatal("opened a missing file")
+	}
+}
+
+// All of the count takes the color of the worst problem.
+func TestProblemCountColor(t *testing.T) {
+	a := problemsApp(t)
+	for _, want := range []ink{a.red, a.gitChanged} {
+		a.list = nil
+		a.drawStatus()
+		b := a.status.problems
+		for _, q := range a.list {
+			x := int(q.x)
+			if x >= b.x+29 && x < b.x+b.w && q.color == a.fg {
+				t.Fatal("part of the count has the usual color")
+			}
+		}
+		if !slices.ContainsFunc(a.list, func(q quad) bool { return int(q.x) >= b.x+29 && int(q.x) < b.x+b.w && q.color == want }) {
+			t.Fatal("the count is not colored")
+		}
+		a.session.problems.update(&lspbridge.ProjectReport{Group: "typescript", Files: map[string][]lspbridge.Diagnostic{"demo.ts": nil}})
 	}
 }
 
@@ -97,12 +194,12 @@ func TestProblemsPanel(t *testing.T) {
 
 	// A row jumps to its source, and Go Back returns.
 	s := a.problemsList()
-	clickAt(a, a.Width+80, s.origin()+s.stride/2)
+	clickAt(a, a.Width+80, s.origin()+s.stride+s.stride/2)
 	root := a.doc().root
 	if head := a.doc().main().Head; head != root.start(70)+4 || a.focus != "code" {
 		t.Fatal("jumped to the wrong place", head, a.focus)
 	}
-	if a.currentProblem(a.problems()) != 0 {
+	if a.currentProblem(a.problemRows()) != 1 {
 		t.Fatal("the problem at the caret is not marked")
 	}
 
@@ -114,8 +211,8 @@ func TestProblemsPanel(t *testing.T) {
 	for i := 0; i < 100 && a.scrolling(); i++ {
 		a.animateScroll(time.Now().Add(time.Duration(i) * 16 * time.Millisecond))
 	}
-	if a.doc().problemRow == 0 || a.doc().row != row {
-		t.Fatal("the wheel scrolled the wrong list", a.doc().problemRow, a.doc().row-row)
+	if a.session.problems.row == 0 || a.doc().row != row {
+		t.Fatal("the wheel scrolled the wrong list", a.session.problems.row, a.doc().row-row)
 	}
 
 	c := a.problemsClose()
@@ -179,7 +276,7 @@ func TestProblemsHover(t *testing.T) {
 func TestStaleProblem(t *testing.T) {
 	a := problemsApp(t)
 	a.doc().root = tiny("one\ntwo")
-	a.openProblem(0)
+	a.openProblem(1)
 	if head := a.doc().main().Head; head != a.doc().root.start(1) {
 		t.Fatal("expected the last line", head)
 	}

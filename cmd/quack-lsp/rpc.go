@@ -79,6 +79,7 @@ type server struct {
 	diagnosticURI  string
 	diagnostics    diagnosticInbox
 	tokens         tokenSession
+	disk           diskFiles
 }
 
 // Keep a bounded excerpt for startup errors while always draining the pipe.
@@ -110,6 +111,7 @@ func startServer(name string, args []string, folder map[string]string) (*server,
 	s.tokens.refresh = make(chan struct{}, 1)
 	s.diagnostics.changed = make(chan struct{}, 1)
 	s.diagnostics.refresh = make(chan struct{}, 1)
+	s.diagnostics.project = make(chan struct{}, 1)
 	go s.receive(bufio.NewReader(out))
 	return s, nil
 }

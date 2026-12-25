@@ -4,9 +4,12 @@ import (
 	"cmp"
 	"fmt"
 	"math"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/QuackEditor/Quack/internal/lspbridge"
 )
@@ -14,9 +17,126 @@ import (
 const (
 	defaultProblemsShare = .25
 	problemsBar          = 26
-	problemRow           = 24
+	problemStep          = 24
 	minEditorAbove       = 120 // left for the text when the panel is at its tallest
 )
+
+// Problems in the whole project, as far as its language servers report them.
+// The last report of a file stays until the next one, so the list doesn't blink
+// while a server checks an edit, or go away with an idle server.
+type projectProblems struct {
+	files            map[string][]lspbridge.Diagnostic // errors first
+	folded           map[string]bool
+	row              position
+	rows             []problemRow // nil after a change
+	errors, warnings int
+}
+
+// A heading for each file, then its problems.
+type problemRow struct {
+	name             string
+	item             *lspbridge.Diagnostic // nil in a heading
+	errors, warnings int                   // in a heading
+}
+
+// Reports arrive faster than frames while a server loads the project.
+type problemInbox struct {
+	mu      sync.Mutex
+	pending *lspbridge.ProjectReport
+}
+
+func (b *problemInbox) add(r *lspbridge.ProjectReport) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.pending == nil || r.Reset || r.Group != b.pending.Group {
+		b.pending = r
+		return
+	}
+	if b.pending.Files == nil {
+		b.pending.Files = r.Files
+		return
+	}
+	for name, items := range r.Files {
+		b.pending.Files[name] = items
+	}
+}
+
+func (b *problemInbox) take() *lspbridge.ProjectReport {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	r := b.pending
+	b.pending = nil
+	return r
+}
+
+func (a *app) pollProblems() {
+	if r := a.lsp.project.take(); r != nil {
+		a.session.problems.update(r)
+		a.paint = true
+	}
+}
+
+func (p *projectProblems) update(r *lspbridge.ProjectReport) {
+	if p.files == nil {
+		p.files, p.folded = make(map[string][]lspbridge.Diagnostic), make(map[string]bool)
+	}
+	if r.Reset {
+		for name := range p.files {
+			if _, group := lspbridge.Language(name); group == r.Group {
+				delete(p.files, name)
+			}
+		}
+	}
+	for name, items := range r.Files {
+		if items = sortProblems(items); len(items) > 0 {
+			p.files[name] = items
+		} else {
+			delete(p.files, name)
+			delete(p.folded, name)
+		}
+	}
+	p.layout()
+}
+
+// Files with errors come before those that only have warnings.
+func (p *projectProblems) layout() {
+	p.rows, p.errors, p.warnings = nil, 0, 0
+	var heads []problemRow
+	for name, items := range p.files {
+		h := problemRow{name: name}
+		h.errors, h.warnings = countProblems(items)
+		p.errors += h.errors
+		p.warnings += h.warnings
+		heads = append(heads, h)
+	}
+	slices.SortFunc(heads, func(a, b problemRow) int {
+		if (a.errors > 0) != (b.errors > 0) {
+			if a.errors > 0 {
+				return -1
+			}
+			return 1
+		}
+		return comparePaths(a.name, b.name)
+	})
+	for _, h := range heads {
+		p.rows = append(p.rows, h)
+		if p.folded[h.name] {
+			continue
+		}
+		items := p.files[h.name]
+		for i := range items {
+			p.rows = append(p.rows, problemRow{name: h.name, item: &items[i]})
+		}
+	}
+}
+
+// Ask again after files change outside the editor. The helper looks for them
+// before it answers. Leave an idle one alone.
+func (a *app) recheckProblems() {
+	if c := a.lsp; c != nil && c.ctx.Err() == nil && c.diagnostics.doc != nil && c.diagnostics.due.IsZero() {
+		c.diagnostics.due = time.Now()
+	}
+}
 
 // Errors come first, then file order. Leave out hints, as the editor does.
 func sortProblems(items []lspbridge.Diagnostic) []lspbridge.Diagnostic {
@@ -38,17 +158,24 @@ func sortProblems(items []lspbridge.Diagnostic) []lspbridge.Diagnostic {
 	return list
 }
 
+// The panel stays up in files without a language server, such as a README.
 func (a *app) showsProblems() bool {
-	return a.session != nil && a.settings == nil && a.lspAvailable() && a.doc().root.len() <= lspbridge.MaxDocument
+	return a.session != nil && a.settings == nil && a.prefs.EnableLSP && a.TrustLSP && a.remote == nil &&
+		a.doc() != nil && !a.doc().readOnly
 }
 
-// The last report stays up while the server checks an edit, so neither the
-// count nor the list blinks on every keystroke.
-func (a *app) problems() []lspbridge.Diagnostic {
+func (a *app) problemRows() []problemRow {
 	if !a.showsProblems() {
 		return nil
 	}
-	return a.doc().problems
+	return a.session.problems.rows
+}
+
+func (a *app) problemCounts() (errors, warnings int) {
+	if !a.showsProblems() {
+		return 0, 0
+	}
+	return a.session.problems.errors, a.session.problems.warnings
 }
 
 func countProblems(items []lspbridge.Diagnostic) (errors, warnings int) {
@@ -78,7 +205,7 @@ func problemIcon(severity int) symbol {
 
 func (a *app) toggleProblems() {
 	if !a.showsProblems() {
-		a.message("Problems need a language server for this file")
+		a.message("Turn on LSP in this project to see problems")
 		return
 	}
 	a.ProblemsPanel = !a.ProblemsPanel
@@ -87,7 +214,7 @@ func (a *app) toggleProblems() {
 
 func (a *app) problemsLimits() (space, least, most int) {
 	space = a.contentBottom() - a.barHeight()
-	least = problemsBar + 2*treePad + 2*problemRow
+	least = problemsBar + 2*treePad + 2*problemStep
 	return space, least, max(least, space-minEditorAbove)
 }
 
@@ -140,8 +267,8 @@ func (a *app) problemsList() scrollList {
 		return scrollList{}
 	}
 	return scrollList{
-		header: b.y, inset: problemsBar, pos: &a.doc().problemRow, stride: problemRow, pad: treePad,
-		height: b.h - problemsBar, count: len(a.problems()), motion: &a.sideMotion,
+		header: b.y, inset: problemsBar, pos: &a.session.problems.row, stride: problemStep, pad: treePad,
+		height: b.h - problemsBar, count: len(a.problemRows()), motion: &a.sideMotion,
 	}
 }
 
@@ -165,32 +292,52 @@ func (a *app) problemAt(x, y int) int {
 	return -1
 }
 
-// The problem that the caret is at or just past on its line.
-func (a *app) currentProblem(items []lspbridge.Diagnostic) int {
-	d := a.doc()
+// The row of the problem that the caret is at or just past on its line.
+func (a *app) currentProblem(rows []problemRow) int {
+	d, name := a.doc(), a.activeName()
+	if d.binary() {
+		return -1
+	}
 	head := d.main().Head
 	line := d.root.prefix(head).lines
 	found, last := -1, -1
-	for i := range items {
-		start := items[i].Range.Start
-		if start.Line != line {
+	for i, r := range rows {
+		if r.item == nil || r.name != name || r.item.Range.Start.Line != line {
 			continue
 		}
-		if at, ok := lspOffset(d.root, start); ok && at <= head && at > last {
+		if at, ok := lspOffset(d.root, r.item.Range.Start); ok && at <= head && at > last {
 			found, last = i, at
 		}
 	}
 	return found
 }
 
+// Fold a file or go to a problem.
 func (a *app) openProblem(i int) {
-	items := a.problems()
-	if i < 0 || i >= len(items) {
+	rows := a.problemRows()
+	if i < 0 || i >= len(rows) {
 		return
 	}
-	start := items[i].Range.Start
+	r := rows[i]
+	if r.item == nil {
+		p := &a.session.problems
+		p.folded[r.name] = !p.folded[r.name]
+		p.layout()
+		return
+	}
+	from, start := a.location(), r.item.Range.Start
+	if r.name != a.activeName() {
+		if !a.projectFile(r.name) {
+			a.message("This file is outside the project or missing")
+			return
+		}
+		a.openMode(r.name, true)
+		if a.doc() == nil || a.activeName() != r.name {
+			return
+		}
+	}
 	// The line can be gone or shorter if the server hasn't seen an edit yet.
-	a.goTo(jumpTarget{line: start.Line + 1, column: 1, symbol: &start}, a.location())
+	a.goTo(jumpTarget{line: start.Line + 1, column: 1, symbol: &start}, from)
 	a.focus = "code"
 }
 
@@ -230,7 +377,7 @@ func (a *app) drawProblems() {
 	if b.h == 0 {
 		return
 	}
-	items := a.problems()
+	rows := a.problemRows()
 	a.full()
 	a.fillBox(b, a.pane)
 	a.fill(b.x, b.y, b.w, problemsBar, a.top)
@@ -240,20 +387,16 @@ func (a *app) drawProblems() {
 	closing := a.problemsClose()
 	a.clip = box{b.x, b.y, closing.x - b.x, problemsBar}
 	x := a.note(b.x+14, mid+4, "Problems", a.fg) + 16
-	errors, warnings := countProblems(items)
-	for _, n := range []struct{ severity, count int }{{lspbridge.Error, errors}, {lspbridge.Warning, warnings}} {
-		if n.count > 0 {
-			color := a.diagnosticColor(n.severity)
-			a.badge(x+7, mid, 7, problemIcon(n.severity), color)
-			x = a.note(x+19, mid+4, strconv.Itoa(n.count), color) + 14
-		}
+	x = a.drawProblemCounts(x, mid, a.session.problems.errors, a.session.problems.warnings)
+	if n := len(a.session.problems.files); n > 0 {
+		a.note(x, mid+4, "in "+plural(n, "file"), a.dim)
 	}
 	a.full()
 	a.closeButton(closing, a.overTool(closing))
 
 	s := a.problemsList()
 	if s.count == 0 {
-		a.note(b.x+14, s.top()+treePad+s.stride/2+4, "No problems in this file", a.dim)
+		a.note(b.x+14, s.top()+treePad+s.stride/2+4, "No problems found", a.dim)
 		return
 	}
 	s.bound()
@@ -263,7 +406,7 @@ func (a *app) drawProblems() {
 	if free {
 		hovered = a.problemAt(a.mx, a.my)
 	}
-	current := a.currentProblem(items)
+	current := a.currentProblem(rows)
 	right := a.w
 	if track.w > 0 {
 		right = track.x
@@ -276,11 +419,56 @@ func (a *app) drawProblems() {
 		if y >= s.top()+s.height {
 			break
 		}
-		a.drawProblem(&items[i], box{b.x, y, right - b.x, s.stride}, i == current, i == hovered)
+		row := box{b.x, y, right - b.x, s.stride}
+		if rows[i].item == nil {
+			a.drawProblemFile(rows[i], row, i == hovered)
+		} else {
+			a.drawProblem(rows[i].item, row, i == current, i == hovered)
+		}
 	}
 	a.shiftY = scrollShift{}
 	a.full()
 	a.drawScrollbar(s, a.w, a.drag == "problemScroll" || free && track.has(a.mx, a.my))
+}
+
+func (a *app) drawProblemCounts(x, mid, errors, warnings int) int {
+	for _, n := range []struct{ severity, count int }{{lspbridge.Error, errors}, {lspbridge.Warning, warnings}} {
+		if n.count > 0 {
+			color := a.diagnosticColor(n.severity)
+			a.badge(x+7, mid, 7, problemIcon(n.severity), color)
+			x = a.note(x+19, mid+4, strconv.Itoa(n.count), color) + 14
+		}
+	}
+	return x
+}
+
+func (a *app) drawProblemFile(r problemRow, row box, over bool) {
+	if over {
+		a.fillBox(row, a.hover)
+	}
+	mid := row.y + row.h/2
+	chevron := iconDown
+	if a.session.problems.folded[r.name] {
+		chevron = iconRight
+	}
+	a.icon(chevron, row.x+15, mid, a.dim)
+	a.fileIcon(row.x+28, mid, r.name)
+	left := row.x + 28 + tabLabel - tabIcon
+	counts := 0
+	for _, n := range []int{r.errors, r.warnings} {
+		if n > 0 {
+			counts += 33 + a.width(&a.small, strconv.Itoa(n))
+		}
+	}
+	room := max(0, row.x+row.w-12-counts-14-left)
+	base := a.fitName(&a.small, filepath.Base(r.name), room)
+	end := a.note(left, mid+4, base, a.fg)
+	if dir := filepath.Dir(r.name); dir != "." {
+		if space := left + room - end - 8; space > 30 {
+			end = a.note(end+8, mid+4, a.fitName(&a.small, filepath.ToSlash(dir), space), a.dim)
+		}
+	}
+	a.drawProblemCounts(end+14, mid, r.errors, r.warnings)
 }
 
 func (a *app) drawProblem(item *lspbridge.Diagnostic, row box, current, over bool) {
@@ -292,13 +480,12 @@ func (a *app) drawProblem(item *lspbridge.Diagnostic, row box, current, over boo
 		a.fillBox(row, a.hover)
 	}
 	mid := row.y + row.h/2
-	a.badge(row.x+21, mid, 7, problemIcon(item.Severity), color)
-	start := item.Range.Start
-	where := fmt.Sprintf("Ln %d, Col %d", start.Line+1, a.problemColumn(start)+1)
+	a.badge(row.x+36, mid, 7, problemIcon(item.Severity), color)
+	where := fmt.Sprintf("Ln %d", item.Range.Start.Line+1)
 	right := row.x + row.w - 12
 	right -= a.width(&a.small, where)
 	a.note(right, mid+4, where, a.dim)
-	left := row.x + 38
+	left := row.x + 53
 	room := right - 16 - left
 	message := strings.Join(strings.Fields(item.Message), " ")
 	origin := item.Source
@@ -312,14 +499,4 @@ func (a *app) drawProblem(item *lspbridge.Diagnostic, row box, current, over boo
 		return
 	}
 	a.note(left, mid+4, a.fitLabel(&a.small, message, max(0, room), ellipsisEnd), color)
-}
-
-// Match the column in the status bar, which counts tabs by their width.
-func (a *app) problemColumn(p lspbridge.Position) int {
-	d := a.doc()
-	if at, ok := lspOffset(d.root, p); ok {
-		x, _ := d.root.xy(at, d.indent.size())
-		return x
-	}
-	return p.Character
 }

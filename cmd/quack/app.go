@@ -562,6 +562,7 @@ func (a *app) store() bool {
 // Retry a missing session tab on refresh without loading inactive buffers.
 func (a *app) checkDisk() {
 	a.indexGoTypes(true)
+	a.recheckProblems()
 	a.git.requested = true
 	if a.history != nil {
 		a.history.refresh = true

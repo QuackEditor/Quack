@@ -90,6 +90,9 @@ func planPull(ctx context.Context, s syncSnapshot, drafts map[string]*tab) (pull
 	if e != nil {
 		return p, e
 	}
+	// A file kept on disk after "git rm --cached" is listed as both. Its
+	// staged removal is a tracked change.
+	p.untracked = slices.DeleteFunc(p.untracked, func(name string) bool { return slices.Contains(p.tracked, name) })
 	for _, name := range p.untracked {
 		if touches(incoming, name) {
 			p.selected[name] = true

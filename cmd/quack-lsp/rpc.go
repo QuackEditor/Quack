@@ -168,9 +168,9 @@ func (s *server) receive(r *bufio.Reader) {
 		default:
 			reply["error"] = map[string]any{"code": -32601, "message": "Unsupported client request"}
 		}
-		if s.send(reply) != nil {
-			return
-		}
+		// A write can wait until the server reads again, and the server may
+		// first wait for us to read its output.
+		go s.send(reply)
 	}
 }
 

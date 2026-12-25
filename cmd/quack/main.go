@@ -313,7 +313,7 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 					}
 				case mouseLeave:
 					a.status.copied = false
-					if a.tabRow.drag == nil && a.drag != "select" && !a.hoverDrag() {
+					if a.tabRow.drag == nil && a.drag != "select" && a.drag != messageDrag && !a.hoverDrag() {
 						a.mx, a.my = -1, -1
 					}
 				case windowClose:

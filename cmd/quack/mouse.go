@@ -283,6 +283,9 @@ func (a *app) mouse(e event) {
 		return
 	}
 	a.arrow.input(e)
+	if a.messageMouse(e) {
+		return
+	}
 	if a.drag == "historyScroll" {
 		switch e.kind {
 		case evMouse:
@@ -533,6 +536,10 @@ func (a *app) mouse(e event) {
 			icon = cursorText
 		case region == editorMinimap || region == editorScrollbar || x < a.Width && a.sidebarTrack(a.sidebarAt(y).scrollList).has(x, y):
 			icon = cursorArrow
+		case a.fieldButtonAt(x, y) != noField:
+			icon = cursorHand
+		case a.overMessage(x, y):
+			icon = cursorText
 		case a.historyAt(x, y) >= 0:
 			icon = cursorHand
 		case !a.linkedSymbol.empty() || region == editorDuck || a.blameAt(x, y).id != "" || hit != nil || region == editorHexOpen || a.revisionHover(x, y) || a.overHeadingButton(x, y):

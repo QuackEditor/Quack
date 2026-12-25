@@ -37,6 +37,8 @@ type commitInspector struct {
 	preview            <-chan reviewData
 	width              int
 	lines              []string
+	starts             []int // where each line begins in the message
+	picked             messageSelection
 	subjectLines       int
 	messageRows        int // list rows reserved for the tighter message lines
 	copiedUntil        time.Time
@@ -405,6 +407,16 @@ func (a *app) commitHashSpace(v *commitInspector) int {
 	return space
 }
 
+// Show the whole hash if it fits. Otherwise keep its start, which is what
+// people use, with an ellipsis if there is room for more than the short form.
+func (a *app) commitHashLabel(v *commitInspector) string {
+	space := a.commitHashSpace(v)
+	if id := a.fitLabel(&a.small, v.id, space, ellipsisEnd); len(id) >= 7+len("…") {
+		return id
+	}
+	return a.fitName(&a.small, v.id[:7], space)
+}
+
 // The heading lines up with the one over the comparison beside it. Its
 // buttons fill it down to the line below.
 func (a *app) inspectorButton(x, w, header int) box { return box{x, header, w, revisionBar - 1} }
@@ -414,7 +426,7 @@ func (a *app) commitHashButton(v *commitInspector, header int) box {
 	if v.loading != nil || v.id == "" || v.comparison != nil && v.comparison.branches() {
 		return box{}
 	}
-	id := a.fitName(&a.small, v.id[:7], a.commitHashSpace(v))
+	id := a.commitHashLabel(v)
 	return a.inspectorButton(inspectorBack, commitHashX-inspectorBack+a.width(&a.small, id)+2+hoverCopyWidth, header)
 }
 
@@ -446,16 +458,19 @@ func (a *app) overInspectorHeading(x, y int) bool {
 	return a.inspectorButton(0, inspectorBack, s.header).has(x, y) || menu.has(x, y) || a.commitHashButton(v, s.header).has(x, y)
 }
 
-// Match the commit card: the hash takes its lane's color.
+// Match the commit card: the hash takes its lane's color, and the copy icon
+// shows on hover.
 func (a *app) drawCommitHash(v *commitInspector, b box, over bool) {
-	icon, color := iconDuplicate, a.toolInk(over, false)
 	if over {
 		a.fillBox(b, a.toolHover())
 	}
-	id := a.fitName(&a.small, v.id[:7], a.commitHashSpace(v))
+	id := a.commitHashLabel(v)
 	a.note(commitHashX, b.y+revisionBar/2+4, id, a.hashColor(v.id))
+	icon, color := iconDuplicate, a.toolInk(over, false)
 	if !v.copiedUntil.IsZero() {
 		icon, color = iconCheck, a.green
+	} else if !over {
+		return
 	}
 	a.icon(icon, b.x+b.w-hoverCopyWidth/2, b.y+revisionBar/2, color)
 }
@@ -470,27 +485,69 @@ func (a *app) copyCommitHash(v *commitInspector) {
 }
 
 func (a *app) tickInspector(v *commitInspector, now time.Time) {
-	if v != nil && !v.copiedUntil.IsZero() && !now.Before(v.copiedUntil) {
+	if v == nil {
+		return
+	}
+	a.tickMessage(&v.picked, now)
+	if !v.copiedUntil.IsZero() && !now.Before(v.copiedUntil) {
 		v.copiedUntil = time.Time{}
 		a.paint = true
 	}
 }
 
+type bylineLayout struct {
+	name, stamp     string
+	x               int
+	buttonX, stampX int
+}
+
 // Keep the author beside the avatar and the date at the right, as in the
 // commit card. A narrow sidebar gives up the name before the date.
-func (a *app) drawCommitByline(v *commitInspector, x, mid int) {
-	right := a.clip.w - 11
-	if v.when != 0 {
-		stamp := a.fitName(&a.small, localDateTime(v.when), right-x-hintClockWidth)
-		left := right - a.width(&a.small, stamp)
-		a.note(left, mid+4, stamp, a.muted)
-		a.icon(iconClock, left-hintClockWidth+7, mid, a.muted)
-		right = left - hintClockWidth - 8
-		if right-x < 24 {
-			return
-		}
+func (a *app) bylineLayout(v *commitInspector, s scrollList) bylineLayout {
+	right := a.Width - 12
+	if track := a.sidebarTrack(s); track.w > 0 {
+		right = track.x - 11
 	}
-	a.note(x, mid+4, a.fitName(&a.small, v.byline, right-x), a.dim)
+	l := bylineLayout{x: 11}
+	if v.identity != nil && v.id != "" && a.prefs.GitAvatars != avatarOff {
+		l.x += clamp(s.stride-4, 10, avatarSize)&^1 + 5
+	}
+	l.buttonX = l.x
+	room := 0
+	if v.fieldText(authorField) != "" {
+		room = fieldCopyWidth
+	}
+	if v.when != 0 {
+		date := localDateTime(v.when)
+		fit := func(room int) int {
+			l.stamp = a.fitName(&a.small, date, room)
+			l.stampX = right - a.width(&a.small, l.stamp)
+			return l.stampX - hintClockWidth - 8
+		}
+		space := right - l.x - hintClockWidth
+		end := fit(space)
+		if end-l.x < 24+room {
+			// The button takes the start of the date only while it shows.
+			copied := v.picked.field == authorField && !v.picked.copied.IsZero()
+			if room > 0 && (copied || a.sidebarHover() && a.inspectFieldAt(a.mx, a.my) == authorField) {
+				fit(space - room)
+			}
+			return l
+		}
+		right = end
+	}
+	l.name = a.fitName(&a.small, v.byline, right-l.x-room)
+	l.buttonX = l.x + a.width(&a.small, l.name) + 2
+	return l
+}
+
+func (a *app) drawCommitByline(v *commitInspector, s scrollList, mid int) {
+	l := a.bylineLayout(v, s)
+	if l.stamp != "" {
+		a.note(l.stampX, mid+4, l.stamp, a.muted)
+		a.icon(iconClock, l.stampX-hintClockWidth+7, mid, a.muted)
+	}
+	a.note(l.x, mid+4, l.name, a.dim)
 }
 
 func (a *app) drawInspector(v *commitInspector, s scrollList) {
@@ -526,12 +583,13 @@ func (a *app) drawInspector(v *commitInspector, s scrollList) {
 	}
 	a.shiftY = s.shift(a.scale)
 	for i, line := range v.lines {
-		face, color := &a.small, a.dim
+		face, color := a.messageFace(v, i), a.dim
 		if i < v.subjectLines {
-			face, color = &a.ui, a.fg
+			color = a.fg
 		}
 		baseline := s.origin() + v.messageLine(i)
 		if baseline > s.top()-commitMessageStep && baseline < s.top()+s.height+commitMessageStep {
+			a.drawMessageSelection(v, i, s.origin()+v.messageTop(i))
 			a.label(face, 12, baseline, line, color)
 		}
 	}
@@ -543,14 +601,13 @@ func (a *app) drawInspector(v *commitInspector, s scrollList) {
 		mid := y + s.stride/2
 		switch {
 		case i == v.messageRows:
-			x := 11
 			if who := v.identity; who != nil {
-				x = a.drawAvatar(x, mid, s.stride, who.name, who.email, v.id)
+				a.drawAvatar(11, mid, s.stride, who.name, who.email, v.id)
 				if hover && !onTrack && a.my >= max(y, s.top()) && a.my < y+s.stride {
 					a.authorHint = authorLabel(who.name, who.email)
 				}
 			}
-			a.drawCommitByline(v, x, mid)
+			a.drawCommitByline(v, s, mid)
 		case i == v.messageRows+1:
 			a.fill(12, y, a.Width-24, 1, a.border)
 			label := fmt.Sprintf("%d files changed", len(v.paths))
@@ -576,6 +633,7 @@ func (a *app) drawInspector(v *commitInspector, s scrollList) {
 			a.label(&a.files, 36, mid+a.fileBaseline, a.fitName(&a.files, filepath.ToSlash(name), a.clip.w-68), a.fg)
 		}
 	}
+	a.drawFieldButtons(v, s)
 	a.shiftY = scrollShift{}
 	a.clip.w = a.Width - 1
 	a.drawScrollbar(s, a.Width, a.drag == "sideScroll" || onTrack)
@@ -614,18 +672,21 @@ func (a *app) commitLine(line string, room int, face *face) (string, string) {
 func (a *app) inspectorList(v *commitInspector, s scrollList) scrollList {
 	if v.width != a.Width && v.message != "" {
 		v.width = a.Width
-		v.lines = nil
+		v.lines, v.starts = nil, nil
+		start := 0
 		for i, line := range strings.Split(v.message, "\n") {
 			face := &a.small
 			if i == 0 {
 				face = &a.ui
 			}
 			for {
-				part, rest := a.commitLine(line, a.Width-42, face)
-				v.lines = append(v.lines, part)
+				part, rest := a.commitLine(line, a.Width-50, face)
+				v.lines, v.starts = append(v.lines, part), append(v.starts, start)
 				if rest == "" {
+					start += len(line) + 1
 					break
 				}
+				start += len(line) - len(rest)
 				line = rest
 			}
 			if i == 0 {
@@ -676,6 +737,15 @@ func (a *app) inspectorPress(e event, s scrollList, v *commitInspector) {
 				}
 			})
 		}
+		return
+	}
+	if f := a.fieldButtonAt(e.x, e.y); f != noField {
+		a.focus = "tree" // keep a habitual Ctrl+C from replacing the copy
+		a.copyField(v, f)
+		return
+	}
+	if a.overMessage(e.x, e.y) {
+		a.pressMessage(v, e)
 		return
 	}
 	i := s.index(e.y) - v.fileRow(0)

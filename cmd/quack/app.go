@@ -1107,7 +1107,7 @@ func (a *app) wait() int {
 	if h := a.commitHint; h != nil && (!h.leave.IsZero() || !h.copiedUntil.IsZero()) {
 		return 16
 	}
-	if v := a.inspection(); v != nil && !v.copiedUntil.IsZero() {
+	if v := a.inspection(); v != nil && (!v.copiedUntil.IsZero() || !v.picked.copied.IsZero()) {
 		return 16
 	}
 	if a.lsp != nil {

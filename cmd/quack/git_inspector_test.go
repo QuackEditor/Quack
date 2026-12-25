@@ -205,23 +205,25 @@ func TestInspectorMatchesCommitCard(t *testing.T) {
 			return int(q.u) == a.icons[id].x && q.color == color
 		})
 	}
-	if !drawn(iconClock, a.muted) || !drawn(iconDuplicate, a.dim) {
-		t.Fatal("expected a clock beside the date and a copy button beside the hash")
+	if !drawn(iconClock, a.muted) || drawn(iconDuplicate, a.dim) || drawn(iconDuplicate, a.fg) {
+		t.Fatal("expected a clock beside the date and no copy button until hover")
 	}
 	v.copiedUntil = time.Now()
 	if !drawn(iconCheck, a.green) {
 		t.Fatal("expected a check after copying")
 	}
 	a.tickInspector(v, v.copiedUntil)
-	if !v.copiedUntil.IsZero() || !drawn(iconDuplicate, a.dim) {
-		t.Fatal("the copy button should return")
+	if !v.copiedUntil.IsZero() || drawn(iconCheck, a.green) {
+		t.Fatal("the check should clear")
 	}
 	// One background covers the hash and its icon.
 	list := a.sidebarList()
 	b := a.commitHashButton(v, list.header)
 	for _, x := range []int{commitHashX + 2, b.x + b.w - 4} {
 		a.mx, a.my = x, b.y+4
-		drawn(iconDuplicate, a.fg)
+		if !drawn(iconDuplicate, a.fg) {
+			t.Fatal("no copy button on hover")
+		}
 		if !slices.Contains(a.list, quad{uint16(b.x), uint16(b.y), uint16(b.w), uint16(b.h), -1, 0, a.toolHover()}) || !a.overInspectorHeading(x, b.y+4) {
 			t.Fatal("expected one button for the hash and its icon", x, b)
 		}

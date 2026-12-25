@@ -768,7 +768,7 @@ func (a *app) stopScroll() {
 	a.selectionFrame = time.Time{}
 }
 func (a *app) scrolling() bool {
-	return a.movingExcept(nil) || (a.drag == "select" || a.drag == "hoverSelect") && !a.selectionFrame.IsZero()
+	return a.movingExcept(nil) || (a.drag == "select" || a.drag == "hoverSelect" || a.drag == messageDrag) && !a.selectionFrame.IsZero()
 }
 
 func (a *app) movingExcept(pos *position) bool {
@@ -802,6 +802,8 @@ func (a *app) animateScroll(now time.Time) {
 	switch {
 	case a.drag == "hoverSelect":
 		s = a.hoverList(a.activeHoverCard())
+	case a.drag == messageDrag && a.inspection() != nil:
+		s = a.sidebarList()
 	case a.drag == "select" && a.doc() != nil:
 		s = a.editorList()
 	default:
@@ -828,6 +830,8 @@ func (a *app) animateScroll(now time.Time) {
 	if wheel || !last.IsZero() {
 		if a.drag == "hoverSelect" {
 			a.hoverPointer(a.activeHoverCard())
+		} else if a.drag == messageDrag {
+			a.extendMessage()
 		} else {
 			a.extendSelection(s)
 		}

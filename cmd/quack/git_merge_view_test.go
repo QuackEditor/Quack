@@ -521,6 +521,34 @@ func TestMergeAbortFromMenu(t *testing.T) {
 	u.tabs("plain.txt")
 }
 
+func TestMergeResolvedOutside(t *testing.T) {
+	for _, active := range []bool{false, true} {
+		u, run, settle := mergeTabs(t)
+		a := u.a
+		a.openMode("plain.txt", false)
+		u.click(0, 1)
+		settle()
+		if !active {
+			a.switchTab(0)
+		}
+		a.leaveMerge()
+		a.review = &gitReview{cancel: func() {}}
+		a.focus = "commit"
+		run("add", "a")
+		a.syncUI.next = time.Time{}
+		a.pollSync(time.Now())
+		u.wait()
+		u.tabs("plain.txt+")
+		if a.review == nil || a.focus != "commit" {
+			t.Fatal("left the comparison", active, a.focus)
+		}
+		a.review = nil
+		if a.doc() == nil {
+			t.Fatal("no file behind the comparison")
+		}
+	}
+}
+
 // The next conflict has a tab already, left of the last one.
 func TestMergeNextKeptTab(t *testing.T) {
 	u, _, settle := mergeTabs(t)

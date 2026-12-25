@@ -236,36 +236,36 @@ func (s syncSnapshot) clickedRef(c historyCommit, hit historyHit) string {
 }
 
 // What the graph's menu can do with a commit and the current branch.
-func (a *app) integrateActions(s syncSnapshot, c historyCommit, hit historyHit) (list []revisionAction) {
+func (a *app) integrateActions(s syncSnapshot, c historyCommit, hit historyHit) (list []menuAction) {
 	if s.Head == "" {
 		return nil
 	}
-	add := func(label string, run func()) { list = append(list, revisionAction{label, run}) }
+	add := func(icon symbol, label string, run func()) { list = append(list, menuAction{icon, label, run}) }
 	if c.place != onHead {
-		add("Cherry-pick "+c.id[:7], func() { a.pickCommit(s, "cherry-pick", c.id) })
+		add(iconCherry, "Cherry-pick "+c.id[:7], func() { a.pickCommit(s, "cherry-pick", c.id) })
 	}
 	if c.place != offHead {
-		add("Revert "+c.id[:7], func() { a.pickCommit(s, "revert", c.id) })
+		add(iconUndo, "Revert "+c.id[:7], func() { a.pickCommit(s, "revert", c.id) })
 	}
 	if s.Branch == "" {
 		return list
 	}
 	if c.place == onHead {
-		add("Interactive Rebase from Here", func() { a.rebaseFrom(s, c.id) })
+		add(iconRebase, "Interactive Rebase from Here", func() { a.rebaseFrom(s, c.id) })
 	} else {
 		ref := s.clickedRef(c, hit)
 		g := commitGoal("rebase", c.id)
 		if ref != "" {
 			m := branchGoal("merge", s, ref)
-			add("Merge "+m.Name+" into "+s.Branch, func() { a.mergeBranch(s, m) })
+			add(iconMerge, "Merge "+m.Name+" into "+s.Branch, func() { a.mergeBranch(s, m) })
 			g = branchGoal("rebase", s, ref)
 		}
-		add("Rebase "+s.Branch+" onto "+g.Name, func() { a.rebaseBranch(s, g) })
+		add(iconRebase, "Rebase "+s.Branch+" onto "+g.Name, func() { a.rebaseBranch(s, g) })
 	}
 	if c.id == s.Head {
-		add("Undo Last Commit", func() { a.undoCommit(s) })
+		add(iconReset, "Undo Last Commit", func() { a.undoCommit(s) })
 	} else {
-		add("Reset "+s.Branch+" to Here", func() { a.resetTo(s, c.id) })
+		add(iconReset, "Reset "+s.Branch+" to Here", func() { a.resetTo(s, c.id) })
 	}
 	return list
 }

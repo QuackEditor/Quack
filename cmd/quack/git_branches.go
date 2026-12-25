@@ -63,7 +63,7 @@ func branchCheck(ctx context.Context, s syncSnapshot, name, id string) error {
 	}
 	return nil
 }
-func (a *app) localActions(s syncSnapshot, id, name string) []revisionAction {
+func (a *app) localActions(s syncSnapshot, id, name string) []menuAction {
 	if id == "" || s.Root == "" {
 		return nil
 	}
@@ -85,13 +85,13 @@ func (a *app) localActions(s syncSnapshot, id, name string) []revisionAction {
 			}, nil)
 		})
 	}
-	actions := []revisionAction{{"Create Branch Here", func() { edit("Create branch", false) }}}
+	actions := []menuAction{{iconBranch, "Create Branch Here", func() { edit("Create branch", false) }}}
 	if name == "" {
 		return actions
 	}
-	actions = append(actions, revisionAction{"Rename " + name, func() { edit("Rename "+name, true) }})
+	actions = append(actions, menuAction{iconRename, "Rename " + name, func() { edit("Rename "+name, true) }})
 	if name != s.Branch {
-		actions = append(actions, revisionAction{"Delete local " + name, func() {
+		actions = append(actions, menuAction{iconTrash, "Delete local " + name, func() {
 			a.syncTask("Checking branch", func(ctx context.Context) (func(), error) {
 				out, e := gitRun(ctx, s.Root, "", "log", "--no-show-signature", "--format=%H %s", s.Head+".."+id, "--")
 				return func() {
@@ -241,5 +241,5 @@ func (a *app) manageRemotes(s syncSnapshot) {
 }
 func (a *app) branchMenu(s syncSnapshot) []revisionAction {
 	items := []revisionAction{{"Merge Branch", func() { a.pickMerge(s) }}, {"Rebase onto Branch", func() { a.pickRebase(s) }}, {"Interactive Rebase", func() { a.rebaseRecent(s) }}, {"Amend Last Commit", a.startAmend}, {"Undo Last Commit", func() { a.undoCommit(s) }}, {"Stash Changes", func() { a.stashChanges(s) }}, {"Stashes", func() { a.pickStash(s) }}, {"Manage Remotes", func() { a.manageRemotes(s) }}, {"Set Pull Upstream", func() { a.setSyncTarget(s, false) }}, {"Set Push Destination", func() { a.setSyncTarget(s, true) }}}
-	return append(items, a.localActions(s, s.Head, s.Branch)...)
+	return append(items, withoutIcons(a.localActions(s, s.Head, s.Branch))...)
 }

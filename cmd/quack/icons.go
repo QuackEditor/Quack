@@ -67,6 +67,12 @@ const (
 	iconMerge
 	iconUseBoth
 	iconUndo
+	iconReset
+	iconCheckout
+	iconCompare
+	iconCherry
+	iconRebase
+	iconTag
 	iconCount
 )
 
@@ -103,7 +109,7 @@ func (p *painter) iconMask(id symbol) *image.Alpha {
 	pen := 1.45 * s
 	center := float64(size / 2)
 	switch id {
-	case iconBranch, iconGitDiff, iconPencil, iconFile, iconWrap, iconMaximize, iconMinimize, iconRestore, iconCollapseAll, iconExternal, iconNewFile, iconNewFolder, iconFolder, iconDuplicate, iconClipboard, iconTrash, iconSave, iconSaveAll, iconDownload, iconMerge, iconUseBoth:
+	case iconBranch, iconGitDiff, iconPencil, iconFile, iconWrap, iconMaximize, iconMinimize, iconRestore, iconCollapseAll, iconExternal, iconNewFile, iconNewFolder, iconFolder, iconDuplicate, iconClipboard, iconTrash, iconSave, iconSaveAll, iconDownload, iconMerge, iconUseBoth, iconCheckout, iconCompare, iconRebase:
 		// Align the edges of straight strokes to whole device pixels.
 		pen = math.Max(1, math.Round(1.15*s))
 		center += math.Mod(pen, 2) / 2
@@ -229,6 +235,45 @@ func (p *painter) iconMask(id symbol) *image.Alpha {
 		// An arrow turning back on itself.
 		stroke(-2, -6, -5, -3, -2, 0)
 		stroke(-5, -3, 2, -3, 4, -2, 5, 0, 5, 2, 4, 4, 2, 5, -2, 5)
+	case iconReset:
+		// Most of a circle, turning back to where it began.
+		cover(func(x, y float64) float64 {
+			x, y = x-center, y-center
+			if x < 0 && y < 0 && y > -3*s {
+				return 1
+			}
+			return math.Abs(math.Hypot(x, y)-5.5*s) - pen/2
+		})
+		stroke(-5, -7, -5, -3, -1, -3)
+	case iconCheckout:
+		// Stepping in through a door.
+		stroke(1, -6, 6, -6, 6, 6, 1, 6)
+		stroke(-6, 0, 2, 0)
+		stroke(-1, -3, 2, 0, -1, 3)
+	case iconCompare:
+		stroke(-5, -3, 5, -3)
+		stroke(2, -6, 5, -3, 2, 0)
+		stroke(-5, 4, 5, 4)
+		stroke(-2, 1, -5, 4, -2, 7)
+	case iconCherry:
+		for _, point := range [][2]float64{{-3.5, 4}, {4, 3}} {
+			x0, y0 := center+point[0]*s, center+point[1]*s
+			cover(func(x, y float64) float64 { return math.Abs(math.Hypot(x-x0, y-y0)-2.5*s) - pen/2 })
+		}
+		stroke(-3, 2, -1, -3, 3, -7, 4, 0)
+	case iconRebase:
+		// Two commits, and others moving up on top of them.
+		stroke(-4, -3, -4, 3)
+		for _, y0 := range []float64{coord(-5), coord(5)} {
+			cover(func(x, y float64) float64 {
+				return math.Abs(math.Hypot(x-coord(-4), y-y0)-2*s) - pen/2
+			})
+		}
+		stroke(4, 7, 4, -6)
+		stroke(1, -3, 4, -6, 7, -3)
+	case iconTag:
+		stroke(-6, -6, 0, -6, 7, 1, 1, 7, -6, 0, -6, -6)
+		cover(func(x, y float64) float64 { return math.Hypot(x-center+3*s, y-center+3*s) - 1.1*s })
 	case iconArrowUp:
 		stroke(0, 5, 0, -5)
 		stroke(-4, -1, 0, -5, 4, -1)

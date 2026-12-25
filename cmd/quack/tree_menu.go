@@ -11,7 +11,7 @@ type treeMenu struct {
 	blame        bool
 	fileTree     bool
 	fileHistory  bool
-	actions      []revisionAction
+	actions      []menuAction
 	gitLabel     string
 	logo         bool
 	tab          *tab // nil on empty tab bar space
@@ -27,7 +27,21 @@ type treeMenu struct {
 	pressed      menuPress
 }
 
-func (a *app) showRevisionMenu(e event, actions ...revisionAction) {
+// An action of a context menu. Pickers list the same ones without icons.
+type menuAction struct {
+	icon  symbol
+	label string
+	run   func()
+}
+
+func withoutIcons(actions []menuAction) (list []revisionAction) {
+	for _, v := range actions {
+		list = append(list, revisionAction{v.label, v.run})
+	}
+	return list
+}
+
+func (a *app) showRevisionMenu(e event, actions ...menuAction) {
 	if len(actions) > 0 {
 		a.treeMenu = &treeMenu{x: e.x, y: e.y, selected: -1, actions: actions}
 		a.paint = true
@@ -164,13 +178,13 @@ func (m *treeMenu) standardCount() int {
 }
 func (m *treeMenu) action(i int) treeAction {
 	if m.actions != nil {
-		return treeAction{"revision", m.actions[i].label, iconRestore}
+		return treeAction{"revision", m.actions[i].label, m.actions[i].icon}
 	}
 	if m.git != nil && i == 0 {
 		return m.git.action(m.gitLabel)
 	}
 	if m.discard && i == 1 {
-		return treeAction{"discard", "Discard Changes", iconRestore}
+		return treeAction{"discard", "Discard Changes", iconUndo}
 	}
 	i -= m.gitOffset()
 	if m.tabs != nil {

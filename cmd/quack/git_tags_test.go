@@ -19,16 +19,16 @@ func answer(t *testing.T, a *app, text string) {
 	waitSync(t, a)
 }
 
-func labels(actions []revisionAction) (names []string) {
+func labels(actions []menuAction) (names []string) {
 	for _, v := range actions {
 		names = append(names, v.label)
 	}
 	return names
 }
 
-func runAction(t *testing.T, a *app, actions []revisionAction, label string) {
+func runAction(t *testing.T, a *app, actions []menuAction, label string) {
 	t.Helper()
-	i := slices.IndexFunc(actions, func(v revisionAction) bool { return strings.HasPrefix(v.label, label) })
+	i := slices.IndexFunc(actions, func(v menuAction) bool { return strings.HasPrefix(v.label, label) })
 	if i < 0 {
 		t.Fatalf("no %q in %q", label, labels(actions))
 	}
@@ -39,7 +39,7 @@ func runAction(t *testing.T, a *app, actions []revisionAction, label string) {
 func TestSyncTags(t *testing.T) {
 	a, run, git := rebaseApp(t)
 	id := git("rev-parse", "HEAD~1")
-	click := func(refs ...historyRef) []revisionAction {
+	click := func(refs ...historyRef) []menuAction {
 		return a.tagActions(snapshotFor(t, a.root), historyCommit{id: id, refs: refs}, historyHit{ref: -1})
 	}
 	runAction(t, a, click(), "Create Tag")

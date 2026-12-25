@@ -44,13 +44,16 @@ const (
 	rebaseNote    = 20
 )
 
-var rebaseActions = []struct{ key, name, label string }{
-	{"P", "pick", "Pick · keep the commit"},
-	{"R", "reword", "Reword · change the message"},
-	{"E", "edit", "Edit · stop to change the files"},
-	{"S", "squash", "Squash · join the commit above"},
-	{"F", "fixup", "Fixup · join, without the message"},
-	{"D", "drop", "Drop · remove the commit"},
+var rebaseActions = []struct {
+	key, name, label string
+	icon             symbol
+}{
+	{"P", "pick", "Pick · keep the commit", iconCheck},
+	{"R", "reword", "Reword · change the message", iconRename},
+	{"E", "edit", "Edit · stop to change the files", iconPencil},
+	{"S", "squash", "Squash · join the commit above", iconMerge},
+	{"F", "fixup", "Fixup · join, without the message", iconArrowUp},
+	{"D", "drop", "Drop · remove the commit", iconTrash},
 }
 
 func newRebaseList(s syncSnapshot, base, onto, name string, commits []rebaseCommit) *rebaseList {
@@ -579,10 +582,10 @@ func (a *app) scrollRebase(e event) bool {
 func (a *app) rebaseMenu(e event, all bool) {
 	list := a.rebase
 	r := list.rows[list.selected]
-	var actions []revisionAction
+	var actions []menuAction
 	for _, v := range rebaseActions {
 		v := v
-		actions = append(actions, revisionAction{v.label, func() {
+		actions = append(actions, menuAction{v.icon, v.label, func() {
 			if a.rebase != list || list.rows[list.selected] != r {
 				return
 			}

@@ -443,8 +443,8 @@ func (a *app) inspectorKey(v *commitInspector, e event) {
 	}
 }
 
-func (a *app) copyID(id string) revisionAction {
-	return revisionAction{"Copy Commit ID", func() {
+func (a *app) copyID(id string) menuAction {
+	return menuAction{iconClipboard, "Copy Commit ID", func() {
 		if copyText(id) {
 			a.message("Copied " + id[:7])
 		} else {
@@ -464,7 +464,7 @@ func (a *app) historyMenu(e event, i int, hit historyHit) {
 	}
 	h.selected, a.focus = i, a.commitFocus()
 	c := h.rows[i]
-	actions := []revisionAction{{"Checkout", func() {
+	actions := []menuAction{{iconCheckout, "Checkout", func() {
 		if a.commits() != h || h.stale() || i >= len(h.rows) || h.rows[i].id != c.id {
 			a.message(errCheckoutMoved.Error())
 			return
@@ -476,7 +476,7 @@ func (a *app) historyMenu(e event, i int, hit historyHit) {
 		t.branch = c.refs[hit.ref].name
 	}
 	if hit.more {
-		actions = append(actions, revisionAction{"Choose Branch to Compare", func() {
+		actions = append(actions, menuAction{iconCompare, "Choose Branch to Compare", func() {
 			names := make([]string, len(c.refs))
 			for i, ref := range c.refs {
 				names[i] = ref.name

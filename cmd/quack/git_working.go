@@ -146,13 +146,14 @@ func (a *app) changeMenu(e event, p *revisionPreview, h *gitHunk) {
 		}
 		return true
 	}
-	actions := []revisionAction{{r.action("This Change").label, func() {
+	stage := r.action("This Change")
+	actions := []menuAction{{stage.icon, stage.label, func() {
 		if valid() {
 			a.startStage(r)
 		}
 	}}}
 	if p.working {
-		actions = append(actions, revisionAction{"Restore This Change", func() {
+		actions = append(actions, menuAction{iconUndo, "Restore This Change", func() {
 			if valid() {
 				a.restoreWorking(p, h)
 			}

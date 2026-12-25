@@ -471,7 +471,7 @@ func (a *app) revisionPress(e event) bool {
 			}
 			return true
 		}
-		a.showRevisionMenu(e, revisionAction{"Restore This Change", func() { a.restoreRevisionChange(p, h) }})
+		a.showRevisionMenu(e, menuAction{iconUndo, "Restore This Change", func() { a.restoreRevisionChange(p, h) }})
 		return true
 	}
 	if e.button != 1 {

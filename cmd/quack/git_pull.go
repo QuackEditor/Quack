@@ -7,12 +7,14 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
 
 type pullPlan struct {
 	s                           syncSnapshot
+	goal                        gitGoal
 	strategy                    string
 	tracked, untracked, blocked []string
 	selected                    map[string]bool
@@ -41,43 +43,34 @@ func touches(paths []string, name string) bool {
 	return false
 }
 func planPull(ctx context.Context, s syncSnapshot, drafts map[string]*tab) (pullPlan, error) {
-	p := pullPlan{s: s, drafts: drafts, selected: map[string]bool{}}
-	if s.Operation != "" || s.Pull.ID == "" || s.Head == "" || s.Branch == "" {
-		return p, errors.New("Check upstream and finish pending operations before pulling")
-	}
-	base, e := gitRun(ctx, s.Root, "", "merge-base", s.Head, s.Pull.ID)
-	if e != nil {
-		return p, errors.New("Cannot find a common ancestor")
-	}
-	if base == s.Pull.ID {
-		return p, nil
-	}
-	p.strategy = "ff"
-	if base != s.Head {
-		p.strategy = "choose"
-	}
-	incoming, e := syncPaths(ctx, s.Root, "diff", "--name-only", "--no-renames", "-z", base, s.Pull.ID, "--")
-	if e != nil {
+	return planWork(ctx, s, pullGoal(s), drafts)
+}
+
+// Find the files an operation can write and the local work in its way.
+func planWork(ctx context.Context, s syncSnapshot, g gitGoal, drafts map[string]*tab) (pullPlan, error) {
+	p := pullPlan{s: s, goal: g, drafts: drafts, selected: map[string]bool{}}
+	if e := g.check(s); e != nil {
 		return p, e
 	}
-	if p.strategy == "choose" {
-		local, e := syncPaths(ctx, s.Root, "diff", "--name-only", "--no-renames", "-z", base, s.Head, "--")
-		if e != nil {
-			return p, e
-		}
-		incoming = append(incoming, local...)
+	incoming, strategy, e := g.changes(ctx, s)
+	p.strategy = strategy
+	if e != nil || strategy == "" {
+		return p, e
 	}
-	for _, args := range [][]string{{"diff", "--cached", "--name-only", "--no-renames", "-z", "HEAD", "--"}, {"diff", "--name-only", "--no-renames", "-z", "--"}} {
+	for i, args := range [][]string{{"diff", "--cached", "--name-only", "--no-renames", "-z", "HEAD", "--"}, {"diff", "--name-only", "--no-renames", "-z", "--"}} {
 		list, e := syncPaths(ctx, s.Root, args...)
 		if e != nil {
 			return p, e
 		}
 		p.tracked = append(p.tracked, list...)
+		if i == 0 && g.picks() {
+			p.blocked = append(p.blocked, list...) // Git wants an empty index
+		}
 	}
 	slices.Sort(p.tracked)
 	p.tracked = slices.Compact(p.tracked)
 	for _, path := range p.tracked {
-		if p.strategy != "ff" || touches(incoming, path) {
+		if p.strategy != "ff" && !g.picks() || touches(incoming, path) {
 			p.blocked = append(p.blocked, path)
 		}
 	}
@@ -109,6 +102,7 @@ func planPull(ctx context.Context, s syncSnapshot, drafts map[string]*tab) (pull
 		}
 	}
 	slices.Sort(p.blocked)
+	p.blocked = slices.Compact(p.blocked)
 	return p, nil
 }
 func (a *app) currentDrafts(s syncSnapshot) map[string]*tab {
@@ -146,19 +140,11 @@ func (a *app) pullCurrent(s syncSnapshot) {
 	})
 }
 func (a *app) choosePull(p pullPlan) {
-	apply := func(strategy string) {
-		p.strategy = strategy
-		if len(p.blocked) > 0 {
-			a.stashMenu(p)
-			return
-		}
-		a.startPull(p, nil)
-	}
 	switch p.strategy {
 	case "":
 		a.message("Already up to date")
 	case "ff":
-		apply("ff")
+		a.applyPlan(p, "ff")
 	default:
 		review := false
 		var choose func()
@@ -172,37 +158,64 @@ func (a *app) choosePull(p pullPlan) {
 				revisionAction{check + "Review before committing merge", func() { review = !review; choose() }},
 				revisionAction{"Merge " + p.s.Pull.name(), func() {
 					if review {
-						apply("review")
+						a.applyPlan(p, "review")
 					} else {
-						apply("merge")
+						a.applyPlan(p, "merge")
 					}
 				}},
-				revisionAction{"Rebase local commits onto " + p.s.Pull.name(), func() { apply("rebase") }},
+				revisionAction{"Rebase local commits onto " + p.s.Pull.name(), func() { a.applyPlan(p, "rebase") }},
 				revisionAction{"Inspect incoming commits", func() { a.previewSync(p.s, p.s.Pull, true) }},
 				revisionAction{"Inspect local commits", func() { a.previewSync(p.s, p.s.Pull, false) }})
 		}
 		choose()
 	}
 }
+
+// Start right away, or offer to set local work aside first.
+func (a *app) applyPlan(p pullPlan, strategy string) {
+	p.strategy = strategy
+	if len(p.blocked) > 0 {
+		a.stashMenu(p)
+		return
+	}
+	a.startPull(p, nil)
+}
 func integrate(ctx context.Context, s syncSnapshot, r *syncRecord) error {
+	msg := r.Goal.Message
+	if msg == "" {
+		msg = "Merge " + s.Pull.name() + " into " + s.Branch
+	}
 	args := []string{"merge", "--no-autostash", "--no-overwrite-ignore", "--no-edit"}
 	switch r.Strategy {
 	case "ff":
 		args = append(args, "--ff-only")
 	case "merge":
-		args = append(args, "--no-ff", "-m", "Merge "+s.Pull.name()+" into "+s.Branch)
+		args = append(args, "--no-ff", "-m", msg)
 	case "review":
-		args = append(args, "--no-ff", "--no-commit", "-m", "Merge "+s.Pull.name()+" into "+s.Branch)
+		args = append(args, "--no-ff", "--no-commit", "-m", msg)
 	case "rebase":
-		args = []string{"-c", "rebase.updateRefs=false", "rebase", "--no-autostash"}
+		args = []string{"rebase", "--no-autostash", "--no-rebase-merges"}
+	case "interactive":
+		args = r.Goal.rebaseArgs()
+	case "cherry-pick", "revert":
+		args = []string{r.Strategy}
+		if r.Strategy == "revert" {
+			args = append(args, "--no-edit")
+		}
+		if n := r.Goal.Parent; n > 0 {
+			args = append(args, "-m", strconv.Itoa(n))
+		}
 	default:
-		return errors.New("Unknown pull strategy")
+		return errors.New("Unknown Git operation")
 	}
 	r.Phase = "integrating"
 	if e := r.save(); e != nil {
 		return e
 	}
-	_, err := gitRun(ctx, s.Root, "", append(args, r.Target)...)
+	if r.Strategy != "interactive" {
+		args = append(args, r.Target)
+	}
+	_, err := r.Goal.run(ctx, s.Root, "", args...)
 	err = recordOutcome(ctx, s, r, err)
 	if err != nil && r.Phase == "integrating" && len(r.Items) == 0 {
 		// Nothing to resume. The record would only block the next Pull.
@@ -210,13 +223,17 @@ func integrate(ctx context.Context, s syncSnapshot, r *syncRecord) error {
 	}
 	return err
 }
+
+// A picked commit can turn out to be part of the branch already.
+var errNoChanges = errors.New("This commit changes nothing here")
+
 func recordOutcome(ctx context.Context, s syncSnapshot, r *syncRecord, err error) error {
 	next, e := syncRead(ctx, s.Root, s)
 	if e != nil {
 		return e
 	}
 	if next.Operation != "" {
-		r.Phase = "conflicts"
+		r.Phase, r.editing = "conflicts", err == nil && next.Operation == "Rebase"
 		if e = r.save(); e != nil {
 			return e
 		}
@@ -224,6 +241,11 @@ func recordOutcome(ctx context.Context, s syncSnapshot, r *syncRecord, err error
 			entries, e := indexEntries(ctx, s.Root, true)
 			if e == nil && len(entries) > 0 {
 				return nil
+			}
+			if e == nil && (next.Operation == "Cherry-pick" || next.Operation == "Revert") {
+				if _, e = gitRun(ctx, s.Root, "", "diff", "--cached", "--quiet", "--"); e == nil {
+					return errNoChanges
+				}
 			}
 		}
 		return err
@@ -244,9 +266,9 @@ func (a *app) startPull(p pullPlan, r *syncRecord) {
 	drafts := a.currentDrafts(s)
 	project := a.root
 	if r == nil {
-		r = &syncRecord{Root: s.Root, Project: project, Head: s.Head, Branch: s.Branch, Target: s.Pull.ID, Strategy: p.strategy}
+		r = &syncRecord{Root: s.Root, Project: project, Head: s.Head, Branch: s.Branch, Target: p.goal.ID, Strategy: p.strategy, Goal: p.goal}
 	}
-	a.syncChange(s, "Pull", true, func(ctx context.Context) error {
+	a.syncChange(s, p.goal.label(), true, func(ctx context.Context) error {
 		if old, e := loadSyncRecord(s.Root); e != nil || old != nil {
 			return errors.New("Resume pending operation first")
 		}
@@ -254,10 +276,10 @@ func (a *app) startPull(p pullPlan, r *syncRecord) {
 		if e != nil {
 			return e
 		}
-		if next.Pull != s.Pull {
+		if p.goal.moved(s, next) {
 			return errCheckoutMoved
 		}
-		recheck, e := planPull(ctx, next, drafts)
+		recheck, e := planWork(ctx, next, p.goal, drafts)
 		if e != nil {
 			return e
 		}
@@ -266,7 +288,7 @@ func (a *app) startPull(p pullPlan, r *syncRecord) {
 				return e
 			}
 		} else if len(recheck.blocked) > 0 {
-			return errors.New("Local work changed · review Pull again")
+			return errors.New("Local work changed · review " + p.goal.label() + " again")
 		}
 
 		return integrate(ctx, s, r)
@@ -277,11 +299,25 @@ func (a *app) startPull(p pullPlan, r *syncRecord) {
 				return
 			}
 		}
-		a.afterIntegration(s, r, err)
+		a.afterIntegration(s, r, err, r.Goal.done(s))
 	})
 }
-func (a *app) afterIntegration(s syncSnapshot, r *syncRecord, err error) {
+func (a *app) afterIntegration(s syncSnapshot, r *syncRecord, err error, done string) {
+	if r.Strategy == "interactive" && (err == nil || errors.Is(err, errNoChanges)) {
+		a.closeRebase()
+	}
 	a.syncUI.next = time.Time{}
+	if errors.Is(err, errNoChanges) {
+		a.withSnapshot(func(s syncSnapshot) {
+			if s.Operation == "" {
+				return
+			}
+			a.syncMenu(err.Error(),
+				revisionAction{"Skip This Commit", func() { a.finishIntegration(s, r, stepSkip) }},
+				revisionAction{"Abort " + s.Operation, func() { a.finishIntegration(s, r, stepAbort) }})
+		})
+		return
+	}
 	if err != nil {
 		a.notify(iconWarning, err.Error())
 		return
@@ -302,12 +338,26 @@ func (a *app) afterIntegration(s syncSnapshot, r *syncRecord, err error) {
 			a.commit.multiline = true
 			a.focus = "commit"
 		}
+		if r.editing {
+			a.message("Stopped to edit a commit · stage your changes, then continue")
+			return
+		}
 		a.message("Review Git changes · resolve conflicts or continue")
 		return
 	}
-	a.notify(iconCheck, "Git operation complete")
+	a.notify(iconCheck, done)
 }
-func (a *app) finishIntegration(s syncSnapshot, r *syncRecord, abort bool) {
+
+// What to do with an operation that stopped partway.
+type gitStep int
+
+const (
+	stepContinue gitStep = iota
+	stepAbort
+	stepSkip // leave out the commit it stopped at
+)
+
+func (a *app) finishIntegration(s syncSnapshot, r *syncRecord, step gitStep) {
 	// An open conflict would store its result again after the record is cleared.
 	if !a.leaveMerge() {
 		return
@@ -319,17 +369,21 @@ func (a *app) finishIntegration(s syncSnapshot, r *syncRecord, abort bool) {
 	a.holdMergeTabs()
 	msg, reviewed := a.commit.text, a.git.gitStatus
 	a.syncChange(s, s.Operation, true, func(ctx context.Context) error {
-		return advanceIntegration(ctx, s, r, abort, msg, reviewed)
+		return advanceIntegration(ctx, s, r, step, msg, reviewed)
 	}, func(err error) {
-		if err == nil && (r.Strategy == "review" || s.Operation == "Merge" && !abort) && a.commit.text == msg {
+		if err == nil && (r.Strategy == "review" || s.Operation == "Merge" && step == stepContinue) && a.commit.text == msg {
 			a.commit = commitField{}
 		}
-		a.afterIntegration(s, r, err)
+		done := s.Operation + " complete"
+		if step == stepAbort {
+			done = s.Operation + " aborted"
+		}
+		a.afterIntegration(s, r, err, done)
 	})
 }
 
-func advanceIntegration(ctx context.Context, s syncSnapshot, r *syncRecord, abort bool, msg string, reviewed gitStatus) error {
-	if !abort {
+func advanceIntegration(ctx context.Context, s syncSnapshot, r *syncRecord, step gitStep, msg string, reviewed gitStatus) error {
+	if step == stepContinue {
 		m, e := indexEntries(ctx, s.Root, true)
 		if e != nil {
 			return e
@@ -338,9 +392,11 @@ func advanceIntegration(ctx context.Context, s syncSnapshot, r *syncRecord, abor
 			return errors.New("Resolve every conflict before continuing")
 		}
 	}
-	args := []string{"-c", "core.editor=true", strings.ToLower(s.Operation), "--continue"}
-	if abort {
+	args := []string{strings.ToLower(s.Operation), "--continue"}
+	if step == stepAbort {
 		args = []string{strings.ToLower(s.Operation), "--abort"}
+	} else if step == stepSkip {
+		args = []string{strings.ToLower(s.Operation), "--skip"}
 	} else if s.Operation == "Merge" {
 		if r.Strategy == "review" {
 			if err := checkStaged(ctx, s.Root, reviewed); err != nil {
@@ -351,7 +407,7 @@ func advanceIntegration(ctx context.Context, s syncSnapshot, r *syncRecord, abor
 			args = []string{"commit", "-F", "-"}
 		}
 	}
-	_, err := gitRun(ctx, s.Root, msg, args...)
+	_, err := r.Goal.run(ctx, s.Root, msg, args...)
 	if err == nil {
 		r.Conflict = nil
 		r.Unfinished = nil

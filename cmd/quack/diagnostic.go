@@ -28,6 +28,9 @@ import (
 )
 
 func main() {
+	if root := os.Getenv("QUACK_GIT_EDIT"); root != "" {
+		os.Exit(gitEditorMain(root))
+	}
 	runtime.LockOSThread()
 	if err := diagnose(os.Args[len(os.Args)-1]); err != nil {
 		fmt.Fprintln(os.Stderr, err)

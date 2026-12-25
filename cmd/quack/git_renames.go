@@ -33,18 +33,30 @@ func renameMap(ctx context.Context, s syncSnapshot, base, tip string) map[string
 	}
 	return result
 }
+
+// The two versions Git is combining with HEAD: the incoming one and the one
+// that both started from. A revert goes back to the parent.
+func (s syncSnapshot) sides(ctx context.Context) (base, other string, err error) {
+	parent := func(head string) (string, error) { return gitRun(ctx, s.Root, "", "rev-parse", "--verify", head+"^") }
+	switch s.Operation {
+	case "Rebase":
+		base, err = parent("REBASE_HEAD")
+		return base, "REBASE_HEAD", err
+	case "Cherry-pick":
+		base, err = parent("CHERRY_PICK_HEAD")
+		return base, "CHERRY_PICK_HEAD", err
+	case "Revert":
+		other, err = parent("REVERT_HEAD")
+		return "REVERT_HEAD", other, err
+	}
+	base, err = gitRun(ctx, s.Root, "", "merge-base", "HEAD", "MERGE_HEAD")
+	return base, "MERGE_HEAD", err
+}
 func renameGroups(ctx context.Context, s syncSnapshot, files map[string]conflictStages) map[string]*renameConflict {
 	if len(files) < 3 {
 		return nil
 	}
-	other := "MERGE_HEAD"
-	if s.Operation == "Rebase" {
-		other = "REBASE_HEAD"
-	}
-	base, e := gitRun(ctx, s.Root, "", "merge-base", "HEAD", other)
-	if s.Operation == "Rebase" {
-		base, e = gitRun(ctx, s.Root, "", "rev-parse", "--verify", "REBASE_HEAD^")
-	}
+	base, other, e := s.sides(ctx)
 	if e != nil {
 		return nil
 	}
@@ -88,9 +100,9 @@ func (g *renameConflict) draft(ctx context.Context, s syncSnapshot, path string,
 			return nil, errors.New("Renamed file changed · review it separately")
 		}
 	}
-	other := "MERGE_HEAD"
-	if s.Operation == "Rebase" {
-		other = "REBASE_HEAD"
+	_, other, e := s.sides(ctx)
+	if e != nil {
+		return nil, e
 	}
 	left, e := treeVersion(ctx, s.Root, s.Head, g.Left)
 	if e == nil {

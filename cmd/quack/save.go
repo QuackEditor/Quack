@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"slices"
 	"strings"
 	"time"
 )
@@ -19,7 +18,7 @@ type saveItem struct {
 }
 type saveBatch struct {
 	labelAt    time.Time
-	pull       *pullPlan
+	then       func() // a Git operation that waits for its drafts
 	items      []saveItem
 	pending    map[*tab]saveItem
 	failures   []string
@@ -171,12 +170,8 @@ func (a *app) finishSave(wait bool) bool {
 		return true
 	}
 	ok := a.store() && len(failures) == 0
-	if p := batch.pull; ok && p != nil && !a.quit && !a.closeProject {
-		if slices.ContainsFunc(a.Tabs, func(t *tab) bool { return t.dirty() && p.draftAffected(a, t) }) {
-			a.message("New edits arrived · Pull canceled")
-		} else {
-			a.prepareStash(*p)
-		}
+	if ok && batch.then != nil && !a.quit && !a.closeProject {
+		batch.then()
 	}
 	if r := batch.checkout; ok && r != nil && !a.quit && !a.closeProject {
 		if a.hasDrafts() {

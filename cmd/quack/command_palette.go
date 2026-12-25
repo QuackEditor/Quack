@@ -79,6 +79,13 @@ func (a *app) openCommands() {
 		p.all = append(p.all, command{name: "Git: Checkout Branch", id: checkoutBranch})
 		p.all = append(p.all, command{name: "Git: Toggle Branch Panel", id: toggleGraph})
 		p.all = append(p.all, command{name: "Git: Search History", id: searchCommits})
+		p.all = append(p.all, command{name: "Git: Merge Branch", id: mergeOther})
+		p.all = append(p.all, command{name: "Git: Rebase onto Branch", id: rebaseOnto})
+		p.all = append(p.all, command{name: "Git: Interactive Rebase", id: rebaseEdit})
+		p.all = append(p.all, command{name: "Git: Amend Last Commit", id: amendCommit})
+		p.all = append(p.all, command{name: "Git: Undo Last Commit", id: undoLastCommit})
+		p.all = append(p.all, command{name: "Git: Stash Changes", id: stashWork})
+		p.all = append(p.all, command{name: "Git: Stashes", id: listStashes})
 	}
 	if a.prefs.EnableLSP {
 		p.all = append(p.all, command{name: "Disable LSP", id: toggleLSP})

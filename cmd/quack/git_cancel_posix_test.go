@@ -151,7 +151,7 @@ func TestCommitBackgroundHook(t *testing.T) {
 			run("add", ".")
 			ctx := context.Background()
 			before, got := readGitStatus(ctx, root, gitStatus{}), ""
-			if err := commitStaged(ctx, root, before, "subject"); err != nil {
+			if err := commitStaged(ctx, root, before, "subject", false); err != nil {
 				got = err.Error()
 			}
 			data, err := os.ReadFile(pidFile)

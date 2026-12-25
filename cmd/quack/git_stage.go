@@ -196,7 +196,10 @@ type stageRequest struct {
 }
 
 func gitRun(ctx context.Context, root, stdin string, args ...string) (string, error) {
-	cmd := gitCommand(ctx, root, args...)
+	return runGit(gitCommand(ctx, root, args...), stdin)
+}
+
+func runGit(cmd *exec.Cmd, stdin string) (string, error) {
 	cmd.Stdin = strings.NewReader(stdin)
 	out, err := cmd.Output()
 	// Git succeeded, but a process started by a hook still holds its output.
@@ -493,7 +496,8 @@ func (a *app) pollGitJob() {
 			return
 		}
 		if result.commit && a.commit.text == a.commit.submitted {
-			a.commit = commitField{}
+			a.setMessage(a.amend.Draft)
+			a.amend = amendState{}
 			if a.focus == "commit" {
 				a.focus = "tree"
 			}
@@ -577,14 +581,18 @@ func checkStaged(ctx context.Context, root string, expected gitStatus) error {
 	return nil
 }
 
-func commitStaged(ctx context.Context, root string, expected gitStatus, message string) error {
+func commitStaged(ctx context.Context, root string, expected gitStatus, message string, amend bool) error {
 	if err := checkStaged(ctx, root, expected); err != nil {
 		return err
 	}
-	if len(expected.staged) == 0 || strings.TrimSpace(message) == "" {
+	if len(expected.staged) == 0 && !amend || strings.TrimSpace(message) == "" {
 		return errors.New("Stage changes and enter a commit message")
 	}
-	_, err := gitRun(ctx, root, message, "commit", "-F", "-")
+	args := []string{"commit", "-F", "-"}
+	if amend {
+		args = append(args, "--amend")
+	}
+	_, err := gitRun(ctx, root, message, args...)
 	if err != nil && ctx.Err() != nil {
 		// A post-commit hook runs after the commit exists.
 		if head, e := gitRun(context.Background(), root, "", "rev-parse", "--verify", "HEAD"); e == nil && head != expected.head {

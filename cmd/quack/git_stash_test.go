@@ -428,10 +428,10 @@ func TestSyncStashDeletion(t *testing.T) {
 	for _, name := range []string{"new", "notes"} {
 		must(t, os.WriteFile(filepath.Join(root, name), []byte("mine"), 0644))
 	}
-	p := pullPlan{s: s, tracked: []string{"a"}, untracked: []string{"new", "notes"}, selected: map[string]bool{"new": true}}
 	id, e := gitRun(ctx, root, "", "commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "incoming")
 	must(t, e)
 	s.Pull.ID = id
+	p := pullPlan{s: s, goal: pullGoal(s), tracked: []string{"a"}, untracked: []string{"new", "notes"}, selected: map[string]bool{"new": true}}
 	r := &syncRecord{Root: root, Project: root, Selected: p.selected}
 	must(t, stashBeforePull(ctx, s, r, p))
 	v, e := diskVersion(root, "a")

@@ -12,6 +12,10 @@ func (a *app) form() *input {
 		return a.historyField()
 	case "commit":
 		return &a.commit.input
+	case rebaseMessage:
+		if a.rebaseShown() && a.rebase.text != nil {
+			return &a.rebase.field.input
+		}
 	case "search":
 		return &a.search
 	case "replacement":
@@ -482,7 +486,7 @@ func (a *app) regularKey(e event) {
 		a.settingsKey(e)
 		return
 	}
-	if a.modalKey(e) || a.historyFieldKey(e) || a.commitKey(e) || a.reviewKey(e) || a.overviewKey(e) || a.commandKey(e) {
+	if a.modalKey(e) || a.rebaseKey(e) || a.historyFieldKey(e) || a.commitKey(e) || a.reviewKey(e) || a.overviewKey(e) || a.commandKey(e) {
 		return
 	}
 	a.shortcutAction(e)

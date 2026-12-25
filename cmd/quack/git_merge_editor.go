@@ -2,6 +2,7 @@ package main
 
 import (
 	"math"
+	"slices"
 	"strings"
 	"time"
 )
@@ -82,11 +83,23 @@ type mergeBlock struct {
 	from, to       int
 	base, mid, end int
 	left, right    string
+	unsure         bool // which line is the separator
 }
 
-func mergeBlocks(text string) []mergeBlock {
+// A file can have lines that look like the separator, for example under a
+// heading. The real one splits the conflict into text of the two versions.
+func (b mergeBlock) fits(d *conflictDraft) bool {
+	in := func(part string, v syncFile) bool {
+		plain := strings.NewReplacer("\r\n", "\n")
+		return strings.Contains(plain.Replace("\n"+string(v.Data)+"\n"), plain.Replace("\n"+part))
+	}
+	return d != nil && in(b.left, d.Left) && in(b.right, d.Right)
+}
+
+func mergeBlocks(text string, d *conflictDraft) []mergeBlock {
 	var list []mergeBlock
-	start, left, base, mid, right := -1, 0, -1, -1, -1
+	start, left, base := -1, 0, -1
+	var mids [][2]int // the lines that can be the separator
 	for pos := 0; pos < len(text); {
 		end := strings.IndexByte(text[pos:], '\n')
 		if end < 0 {
@@ -97,16 +110,27 @@ func mergeBlocks(text string) []mergeBlock {
 		line := strings.TrimRight(text[pos:end], "\r\n")
 		switch {
 		case strings.HasPrefix(line, "<<<<<<< "):
-			start, left, base, mid, right = pos, end, -1, -1, -1
+			start, left, base, mids = pos, end, -1, nil
 		case start >= 0 && strings.HasPrefix(line, "||||||| "):
-			base = pos
+			base, mids = pos, nil
 		case start >= 0 && line == "=======":
-			if base < 0 {
-				base = pos
+			mids = append(mids, [2]int{pos, end})
+		case start >= 0 && len(mids) > 0 && strings.HasPrefix(line, ">>>>>>> "):
+			block := func(mid [2]int) mergeBlock {
+				b := mergeBlock{from: start, to: end, base: base, mid: mid[0], end: pos, right: text[mid[1]:pos]}
+				if base < 0 {
+					b.base = mid[0]
+				}
+				b.left = text[left:b.base]
+				return b
 			}
-			mid, right = pos, end
-		case start >= 0 && right >= 0 && strings.HasPrefix(line, ">>>>>>> "):
-			list = append(list, mergeBlock{start, end, base, mid, pos, text[left:base], text[right:pos]})
+			b := block(mids[0])
+			if len(mids) > 1 {
+				i := slices.IndexFunc(mids, func(mid [2]int) bool { return block(mid).fits(d) })
+				b = block(mids[max(0, i)])
+				b.unsure = i < 0
+			}
+			list = append(list, b)
 			start = -1
 		}
 		pos = end
@@ -133,7 +157,7 @@ func (c *mergeEditor) unresolved() bool {
 	if c.record.Conflict.gone() >= 0 {
 		return false
 	}
-	return len(mergeBlocks(c.field.text)) > 0 || c.record.Conflict.Stage == "merge" && hasConflictMarker(c.field.text)
+	return len(c.blocks()) > 0 || c.record.Conflict.Stage == "merge" && hasConflictMarker(c.field.text)
 }
 
 // The conflict at the caret or after it. After the last one, start over.
@@ -146,8 +170,15 @@ func activeBlock(blocks []mergeBlock, at int) int {
 	return 0
 }
 
+func (c *mergeEditor) blocks() []mergeBlock {
+	if c.record == nil {
+		return mergeBlocks(c.field.text, nil)
+	}
+	return mergeBlocks(c.field.text, c.record.Conflict)
+}
+
 func (c *mergeEditor) accept(which int) {
-	blocks := mergeBlocks(c.field.text)
+	blocks := c.blocks()
 	if len(blocks) == 0 {
 		c.problem = "No more marked conflicts · edit the result or mark resolved"
 		return
@@ -156,6 +187,10 @@ func (c *mergeEditor) accept(which int) {
 }
 
 func (c *mergeEditor) acceptBlock(b mergeBlock, which int) {
+	if b.unsure {
+		c.problem = "Several ======= lines in this conflict · undo your edit or remove the markers by hand"
+		return
+	}
 	value := []string{b.left, b.right, b.left + b.right}[which]
 	c.field.splice(b.from, b.to, value, false)
 	c.previous, c.goal = false, -1
@@ -178,13 +213,14 @@ func (a *app) runMergeAction(c *mergeEditor, action mergeAction, region int) {
 	}
 	switch action {
 	case useCurrent, useIncoming, useBoth:
+		c.problem = ""
 		if region >= 0 && region < len(v.regions) {
 			c.acceptBlock(v.regions[region].mergeBlock, int(action))
 		} else {
 			c.accept(int(action))
 			a.revealMerge(c)
 		}
-		if c.problem == "" || len(v.regions) > 0 {
+		if c.problem == "" {
 			c.save()
 		}
 	case prevConflict, nextConflict:

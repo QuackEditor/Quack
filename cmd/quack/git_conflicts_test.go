@@ -181,6 +181,27 @@ func TestSyncMergeKeepsLineEndings(t *testing.T) {
 	}
 }
 
+// A heading in the file can be underlined with the same seven characters.
+func TestSyncMergeSeparatorInText(t *testing.T) {
+	left, right := "Install\n=======\nL\n", "Install\n=======\nR\n=======\n"
+	for _, base := range []string{"", "||||||| base\nInstall\n=======\n"} {
+		for which, want := range []string{left, right, left + right} {
+			c := mergeFixture("a\n"+left+"z", "a\n"+right+"z", "a\n<<<<<<< left\n"+left+base+"=======\n"+right+">>>>>>> right\nz")
+			c.accept(which)
+			if c.field.text != "a\n"+want+"z" {
+				t.Fatalf("choice %d: %q", which, c.field.text)
+			}
+		}
+	}
+	// After an edit the versions don't tell anymore.
+	text := "<<<<<<< left\nInstall\n=======\nL2\n=======\nR\n>>>>>>> right\n"
+	c := mergeFixture("Install\n=======\nL\n", "R\n", text)
+	scrollApp().runMergeAction(c, useIncoming, 0)
+	if c.field.text != text || c.problem == "" {
+		t.Fatalf("%q %q", c.field.text, c.problem)
+	}
+}
+
 func TestMergeCursorStaysOutsideCRLF(t *testing.T) {
 	for _, wrap := range []bool{false, true} {
 		a := scrollApp()

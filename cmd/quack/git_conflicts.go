@@ -290,7 +290,7 @@ func (a *app) resumeConflict(s syncSnapshot, r *syncRecord) {
 		c.field.multiline = true
 		c.field.at = clamp(d.Cursor, 0, len(c.field.text))
 		c.field.anchor = clamp(d.Anchor, 0, len(c.field.text))
-		if blocks := mergeBlocks(c.field.text); len(blocks) > 0 && d.Cursor == 0 && d.Anchor == 0 && d.Scroll == 0 {
+		if blocks := c.blocks(); len(blocks) > 0 && d.Cursor == 0 && d.Anchor == 0 && d.Scroll == 0 {
 			c.field.at, c.field.anchor, c.start = blocks[0].from, blocks[0].from, true
 		}
 		a.openMerge(c)

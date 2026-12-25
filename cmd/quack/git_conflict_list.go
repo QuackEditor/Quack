@@ -100,7 +100,7 @@ func countConflicts(root, name string, d *conflictDraft, stages conflictStages) 
 	if d != nil && d.Stage == "merge" && d.Signature == stages.signature() && d.Before.same(v) {
 		v = d.Result
 	}
-	return len(mergeBlocks(string(v.Data))), ""
+	return len(mergeBlocks(string(v.Data), nil)), ""
 }
 
 // Files that are gone from the list have been resolved, here or with Git.

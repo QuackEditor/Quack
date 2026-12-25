@@ -502,6 +502,25 @@ func TestMergeTabs(t *testing.T) {
 	tabs("plain.txt")
 }
 
+// The menu of the conflict list works beside an open conflict.
+func TestMergeAbortFromMenu(t *testing.T) {
+	u, _, settle := mergeTabs(t)
+	a := u.a
+	u.click(0, 1)
+	settle()
+	u.menu("Abort Merge", "Abort")
+	settle()
+	if a.syncUI.editor != nil {
+		t.Fatal("still open")
+	}
+	a.openMode("plain.txt", true)
+	settle()
+	if r, err := loadSyncRecord(a.root); r != nil || err != nil {
+		t.Fatal("the record came back", r, err)
+	}
+	u.tabs("plain.txt")
+}
+
 // The next conflict has a tab already, left of the last one.
 func TestMergeNextKeptTab(t *testing.T) {
 	u, _, settle := mergeTabs(t)

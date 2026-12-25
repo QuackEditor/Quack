@@ -420,6 +420,7 @@ func (a *app) recoverMenu(s syncSnapshot) {
 		}
 	}
 	discard := func() {
+		a.closeMerge()
 		if err := r.clear(); err != nil {
 			a.message(err.Error())
 			return

@@ -202,6 +202,144 @@ func TestDraftAlreadyOnDisk(t *testing.T) {
 		}
 	}
 }
+
+// Another program writes into the open file, so the draft's unread parts change.
+func TestDraftAfterInPlaceWrite(t *testing.T) {
+	var b strings.Builder
+	for i := 0; i < 30000; i++ {
+		fmt.Fprintf(&b, "row %05d has its own text\n", i)
+	}
+	large := b.String()
+	small, moved := large[:27*1000], large[27:]+large[:27] // moved up by one row
+	swap := func(text, old, new string) string { return strings.Replace(text, old, new, 1) }
+	type edit struct{ old, new string }
+	for _, tc := range []struct {
+		name, old, disk string
+		before, after   edit // the write
+		restart         bool // between the first edit and the write
+		want            string
+		conflicts       int
+	}{
+		{"typed after the write", large, "new\n" + large, edit{"row 10000", "EARLY"}, edit{"row 25000", "LATE"}, false,
+			"new\n" + swap(large, "row 10000", "EARLY"), 1},
+		{"typed on in the earlier edit", large, "new\n" + large, edit{"row 10000", "EARLY"}, edit{"EARLY", "EARLY!"}, false,
+			"new\n" + swap(large, "row 10000", "EARLY!"), 0},
+		{"nothing typed since the restart", large, "new\n" + large, edit{"row 10000", "EARLY"}, edit{}, true,
+			"new\n" + swap(large, "row 10000", "EARLY"), 0},
+		{"same bytes by chance", large, moved, edit{}, edit{"row 25000", "row 25001"}, false, moved, 1},
+		{"binary", "\x00" + large, "\x00" + moved, edit{}, edit{"row 25000", "row 88888"}, false, "\x00" + moved, 1},
+		{"small file", small, "new\n" + small, edit{"row 00100", "EARLY"}, edit{"row 00500", "LATE"}, false,
+			"new\n" + swap(swap(small, "row 00100", "EARLY"), "row 00500", "LATE"), 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := previewApp(t)
+			path := filepath.Join(a.root, "a.go")
+			must(t, os.WriteFile(path, []byte(tc.old), 0600))
+			a.open("a.go")
+			draft := tc.old
+			apply := func(e edit) {
+				if e.old != "" {
+					at := strings.Index(draft, e.old)
+					a.doc().apply([]change{{at, at + len(e.old), e.new}}, false)
+					draft = swap(draft, e.old, e.new)
+				}
+			}
+			apply(tc.before)
+			if !a.store() {
+				t.Fatal(a.notice)
+			}
+			if tc.restart {
+				root := a.root
+				a.session.close()
+				s, err := openSession(root)
+				must(t, err)
+				a.session = s
+				must(t, a.loadTab(a.current()))
+			}
+			must(t, os.WriteFile(path, []byte(tc.disk), 0600))
+			later := time.Now().Add(time.Hour)
+			must(t, os.Chtimes(path, later, later))
+			d := a.doc()
+			for at := 0; at < d.root.len(); at += pageSize {
+				d.root.at(at) // push the pages read before the write out of the cache
+			}
+			apply(tc.after)
+			a.checkDisk()
+			if a.doc() == d {
+				t.Fatal("not reloaded", a.notice)
+			}
+			d = a.doc()
+			if got := contents(d.root); got != tc.want || len(d.conflict) != tc.conflicts {
+				at := 0
+				for at < min(len(got), len(tc.want)) && got[at] == tc.want[at] {
+					at++
+				}
+				t.Fatalf("byte %d: got %.40q, want %.40q, conflicts %d, want %d", at, got[at:], tc.want[at:], len(d.conflict), tc.conflicts)
+			}
+		})
+	}
+}
+
+// The log taken at the end of a load must be good for the next one, also if
+// the file changes all the time.
+func TestDraftWhileFileIsWritten(t *testing.T) {
+	var b strings.Builder
+	for i := 0; i < 200000; i++ {
+		fmt.Fprintf(&b, "row %06d has its own tex\n", i)
+	}
+	text := b.String()
+	root := t.TempDir()
+	path := filepath.Join(root, "a.go")
+	must(t, os.WriteFile(path, []byte(text), 0600))
+	file := tab{Name: "a.go"}
+	must(t, file.load(root))
+	var ops []change
+	for i := 0; i < 20; i++ {
+		at := i * 10000 * 27
+		ops = append(ops, change{at, at + 3 + i%2*100, "line"[:i%3]})
+	}
+	file.doc.apply(ops, false)
+	file.capture()
+	want := contents(file.doc.root)
+	file.doc.close()
+	file.doc = nil
+
+	must(t, os.WriteFile(path, []byte("new\n"+text), 0600))
+	stop, done, started := make(chan bool), make(chan bool), make(chan bool)
+	go func() {
+		defer close(done)
+		for i := 1; ; i++ {
+			now := time.Unix(int64(i), 0)
+			os.Chtimes(path, now, now)
+			if i == 1 {
+				close(started)
+			}
+			select {
+			case <-stop:
+				return
+			default:
+			}
+		}
+	}()
+	<-started
+	err := file.load(root)
+	written := err == nil && file.doc.src.changed()
+	close(stop)
+	<-done
+	must(t, err)
+	if !written {
+		t.Fatal("the file did not change during the load")
+	}
+	file.doc.close()
+	file.doc = nil
+
+	must(t, os.WriteFile(path, []byte("newer\nnew\n"+text), 0600))
+	must(t, file.load(root))
+	defer file.doc.close()
+	if got := contents(file.doc.root); len(file.doc.conflict) > 0 || got != "newer\nnew\n"+want {
+		t.Fatalf("conflicts %d, expected text %v", len(file.doc.conflict), got == "newer\nnew\n"+want)
+	}
+}
 func TestExternalChangeBlocksSave(t *testing.T) {
 	path := fixture(t, "main.go", "package main\n")
 	d, e := loadDoc(path)

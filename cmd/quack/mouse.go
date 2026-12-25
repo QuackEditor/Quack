@@ -265,6 +265,10 @@ func (a *app) dragInput(f *input, x int) {
 func (a *app) blurSearch() {
 	if a.focus == "search" {
 		a.focus = "code"
+		if a.findOpen() {
+			// A sidebar filter takes the focus without closing Find.
+			a.focus = "dialog"
+		}
 		a.paint = true
 	}
 }

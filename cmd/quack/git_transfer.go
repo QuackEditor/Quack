@@ -228,7 +228,9 @@ func transferProgress(ctx context.Context, s syncSnapshot, remote string, prompt
 		env = append(env, "GCM_INTERACTIVE=never", "GIT_ASKPASS_REQUIRE=never")
 	}
 	cmd.Env = append(env, "QUACK_GIT_ASKPASS="+path, "GIT_ASKPASS="+exe, "SSH_ASKPASS="+exe, "SSH_ASKPASS_REQUIRE=force")
+	// A stalled connection must not hold up Cancel or closing the window.
 	cancelGitChildren(cmd)
+	cmd.WaitDelay = time.Second
 	log := &transferLog{remote: remote, progress: progress}
 	cmd.Stderr = log
 	out, e := cmd.Output()

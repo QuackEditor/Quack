@@ -132,3 +132,103 @@ func TestCancelGitJob(t *testing.T) {
 		}
 	}
 }
+
+// Closing the window cancels the running sync operation.
+func TestCancelSync(t *testing.T) {
+	for _, kind := range []string{"pull", "branch", "fetch"} {
+		t.Run(kind, func(t *testing.T) {
+			root, run := syncFixture(t)
+			dir := t.TempDir()
+			pidFile, signal := filepath.Join(dir, "pid"), filepath.Join(dir, "signal")
+			script := filepath.Join(dir, "slow")
+			lock := filepath.Join(root, ".git", "index.lock")
+			slow := "#!/bin/sh\n"
+			switch kind {
+			case "pull":
+				// Hold the update of the working tree in a filter.
+				must(t, os.WriteFile(filepath.Join(root, "a"), []byte("updated\n"), 0600))
+				run("commit", "-qam", "remote")
+				run("push", "-q")
+				run("reset", "-q", "--hard", "HEAD~")
+				must(t, os.WriteFile(filepath.Join(root, ".git", "info", "attributes"), []byte("a filter=slow\n"), 0600))
+				run("config", "filter.slow.smudge", "'"+script+"'")
+			case "branch":
+				script = filepath.Join(root, ".git", "hooks", "reference-transaction")
+				lock = filepath.Join(root, ".git", "refs", "heads", "new.lock")
+				slow += "[ \"$1\" = prepared ] || exit 0\n"
+			case "fetch":
+				run("remote", "set-url", "origin", "ssh://host.invalid/repo")
+				t.Setenv("GIT_SSH_COMMAND", "'"+script+"'")
+			}
+			slow += "trap 'echo TERM > \"" + signal + "\"' TERM\n" +
+				"echo $$ > '" + pidFile + ".new'\nmv '" + pidFile + ".new' '" + pidFile + "'\n"
+			if kind == "fetch" {
+				// A connection that does not react to SIGTERM.
+				slow += "while :; do sleep 1; done\n"
+			} else {
+				slow += "sleep 60 &\nwait\nexit 1\n"
+			}
+			must(t, os.MkdirAll(filepath.Dir(script), 0700))
+			must(t, os.WriteFile(script, []byte(slow), 0700))
+
+			a := historyApp(t, root)
+			s := snapshotFor(t, root)
+			switch kind {
+			case "pull":
+				p, err := planPull(context.Background(), s, nil)
+				must(t, err)
+				a.startPull(p, nil)
+			case "branch":
+				a.syncChange(s, "Create branch", false, func(ctx context.Context) error {
+					_, err := gitRun(ctx, root, "", "branch", "new")
+					return err
+				}, nil)
+			case "fetch":
+				a.fetchSync(s, []string{"origin"}, false, nil)
+			}
+			if a.syncUI.cancel == nil {
+				t.Fatal("operation did not start", a.notice)
+			}
+			deadline := time.Now().Add(20 * time.Second)
+			var child string
+			for child == "" {
+				data, _ := os.ReadFile(pidFile)
+				child = strings.TrimSpace(string(data))
+				if time.Now().After(deadline) {
+					a.syncUI.cancel()
+					t.Fatal("slow command did not start")
+				}
+				time.Sleep(time.Millisecond)
+			}
+			pid, err := strconv.Atoi(child)
+			must(t, err)
+			defer syscall.Kill(pid, syscall.SIGKILL)
+			if _, err := os.Stat(lock); kind != "fetch" && err != nil {
+				t.Fatal("expected Git to hold its lock", err)
+			}
+			cancelled := time.Now()
+			a.syncUI.cancel()
+			for a.syncUI.busy != nil {
+				a.pollSync(time.Now())
+				if time.Now().After(deadline) {
+					t.Fatal("cancel timed out")
+				}
+				time.Sleep(time.Millisecond)
+			}
+			_, err = os.Stat(signal)
+			if kind == "fetch" {
+				if err == nil || time.Since(cancelled) > 3*time.Second {
+					t.Fatal("stalled transfer was not killed at once", time.Since(cancelled))
+				}
+			} else if err != nil {
+				t.Error("Git was killed without SIGTERM", err)
+			}
+			if _, err := os.Stat(lock); !os.IsNotExist(err) {
+				t.Error("lock was left behind", err)
+			}
+			if now := snapshotFor(t, root); now.Head != s.Head || now.Refs["refs/heads/new"] != "" {
+				t.Error("cancelled operation moved a branch", now.Refs)
+			}
+		})
+	}
+}

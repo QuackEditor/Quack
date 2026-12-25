@@ -828,7 +828,10 @@ func (a *app) drawMergeButton(b mergeButton) {
 	over := a.overTool(b.box)
 	ink := a.fg
 	switch {
-	case b.kind != plainAction:
+	case b.action == prevConflict || b.action == nextConflict:
+		a.toolIcon(b.box, b.icon, over, false)
+		return
+	case !b.small:
 		ink = a.actionFace(b.box, inlineRadius, b.kind, over, false)
 	case b.label == "":
 		a.toolIcon(b.box, b.icon, over, false)

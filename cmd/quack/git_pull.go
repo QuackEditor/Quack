@@ -358,6 +358,11 @@ const (
 )
 
 func (a *app) finishIntegration(s syncSnapshot, r *syncRecord, step gitStep) {
+	// An open conflict would store its result again after the record is cleared.
+	if !a.leaveMerge() {
+		return
+	}
+	a.syncUI.fields = nil
 	if r == nil {
 		r = &syncRecord{Root: s.Root, Project: a.root, Head: s.Head, Branch: s.Branch}
 	}

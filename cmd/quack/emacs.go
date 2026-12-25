@@ -282,6 +282,20 @@ func (m *emacsState) push(r register) {
 	}
 }
 
+func emacsRange(t *tree, c cursor, key string) cursor {
+	switch key {
+	case "K":
+		end := t.end(t.prefix(c.Head).lines)
+		if c.Head == end {
+			end = t.next(end)
+		}
+		c = cursor{c.Head, end}
+	case "Backspace", "D":
+		c = cursor{c.Head, emacsWord(t, c.Head, key == "Backspace")}
+	}
+	return c
+}
+
 func (a *app) emacsKill(key string, meta bool) {
 	m := &a.keys.emacs
 	m.mark = false
@@ -293,22 +307,11 @@ func (a *app) emacsKill(key string, meta bool) {
 		return
 	}
 	a.editTarget(func(d *document) {
-		t := d.root
 		cs := slices.Clone(d.carets)
 		any := false
 		for i, c := range cs {
-			switch key {
-			case "K":
-				end := t.end(t.prefix(c.Head).lines)
-				if c.Head == end {
-					end = t.next(end)
-				}
-				c = cursor{c.Head, end}
-			case "Backspace", "D":
-				c = cursor{c.Head, emacsWord(t, c.Head, key == "Backspace")}
-			}
-			cs[i] = c
-			any = any || !c.empty()
+			cs[i] = emacsRange(d.root, c, key)
+			any = any || !cs[i].empty()
 		}
 		if !any {
 			return
@@ -327,6 +330,7 @@ func (a *app) emacsKill(key string, meta bool) {
 			for i, c := range cs {
 				ops[i] = change{c.lo(), c.hi(), ""}
 			}
+			defer d.recordCommand(macroKills[key])()
 			d.applyCarets(ops, false)
 		}
 	})

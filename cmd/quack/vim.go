@@ -566,10 +566,10 @@ func (v *vimState) visualRange(t *tree, c cursor) cursor {
 
 func (a *app) vimOperator(d *document, c vimCommand) {
 	v := &a.keys.vim
-	t := d.root
 	cs := slices.Clone(d.carets)
-	line := v.mode == visualLine
+	line, name := v.mode == visualLine, ""
 	if v.mode < visual {
+		name = c.macroName()
 		for i, cur := range cs {
 			var ok bool
 			cs[i], line, ok = c.span(d, cur.Head)
@@ -594,6 +594,16 @@ func (a *app) vimOperator(d *document, c vimCommand) {
 		}
 		return
 	}
+	if c.op == "c" {
+		v.mode = insert
+	}
+	defer d.recordCommand(name)()
+	d.vimErase(c, cs, line)
+}
+
+// Delete the ranges of a d or c command and place the carets.
+func (d *document) vimErase(c vimCommand, cs []cursor, line bool) {
+	t := d.root
 	ops := make([]change, len(cs))
 	for i, cur := range cs {
 		lo, hi := cur.lo(), cur.hi()
@@ -609,7 +619,6 @@ func (a *app) vimOperator(d *document, c vimCommand) {
 	}
 	d.applyCarets(ops, false)
 	if c.op == "c" {
-		v.mode = insert
 		return
 	}
 	for i, cur := range d.carets {

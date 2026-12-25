@@ -132,7 +132,7 @@ func (v *mergeView) setResult(c *mergeEditor) {
 	n := p.lines()
 	v.tints, v.source = make([]mergeTint, n), make([]int, n)
 	v.regions = v.regions[:0]
-	for _, b := range mergeBlocks(p.text) {
+	for _, b := range c.blocks() {
 		r := mergeRegion{mergeBlock: b, line: p.lineAt(b.from), baseLine: p.lineAt(b.base), midLine: p.lineAt(b.mid), endLine: p.lineAt(b.end)}
 		r.toLine = r.endLine + 1
 		v.regions = append(v.regions, r)

@@ -158,10 +158,11 @@ type syncState struct {
 	editor     *mergeEditor
 	mergeShare float64 // of the height, for the versions above the result
 	conflicts  conflictSection
-	keep       string // the conflict to give a permanent tab when it opens
-	resolved   *tab   // the next conflict takes its place
-	then       func() // waits for a silent refresh
-	buttons    []box  // where the last frame drew them
+	fields     map[string]input // for Undo when a conflict's tab is selected again
+	keep       string           // the conflict to give a permanent tab when it opens
+	resolved   *tab             // the next conflict takes its place
+	then       func()           // waits for a silent refresh
+	buttons    []box            // where the last frame drew them
 	recovery   bool
 	prompts    chan authPrompt
 	progress   chan string

@@ -144,6 +144,66 @@ func TestMacroVimRepeatLine(t *testing.T) {
 	}
 }
 
+func TestMacroRepeatsOperators(t *testing.T) {
+	for _, tc := range []struct {
+		name, mode, text string
+		at               int
+		keys             func(*app)
+		recorded         string
+		next             int
+		want, notice     string
+	}{
+		{"dd", vimMode, "a\nlonger line\nlast\n", 0, vimKeys("dd"), "longer line\nlast\n", 3, "last\n", ""},
+		{"2dd", vimMode, "a\nb\nlonger\nline\nlast\n", 0, vimKeys("2dd"), "longer\nline\nlast\n", 3, "last\n", ""},
+		{"dw", vimMode, "a longer word", 0, vimKeys("dw"), "longer word", 0, "word", ""},
+		{"D", vimMode, "ab\nlonger", 1, vimKeys("D"), "a\nlonger", 4, "a\nlo", ""},
+		{"2d0", vimMode, "ab\nlonger", 1, vimKeys("2d0"), "b\nlonger", 4, "b\nnger", ""},
+		{"3x", vimMode, "abcd\nef\ng", 0, vimKeys("3x"), "d\nef\ng", 2, "d\n\ng", ""},
+		{"dt", vimMode, "a, longer, b", 0, vimKeys("dt,"), ", longer, b", 2, ", , b", ""},
+		{"dG", vimMode, "a\nb\nc", 4, vimKeys("dG"), "a\nb", 0, "", ""},
+		{"ciw", vimMode, "a longer", 0, vimKeys("ciwxy"), "xy longer", 5, "xy xy", ""},
+		{"repeat ciw", vimMode, "aa bb longer evenlonger", 0, func(a *app) { vimKeys("ciwxy")(a); press(a, "Escape", 0); vimKeys("w.")(a) }, "xy xy longer evenlonger", 6, "xy xy xy xy", ""},
+		{"ci(", vimMode, "f(a) g(longer) h", 2, vimKeys("ci(x"), "f(x) g(longer) h", 9, "f(x) g(x) h", ""},
+		{"no brackets", vimMode, "f(a) longer", 2, vimKeys("ci(x"), "f(x) longer", 6, "f(x) longer", "Macro stopped, nothing to change here"},
+		{"dj at the end", vimMode, "a\nb\nc\nd", 0, vimKeys("dj"), "c\nd", 2, "c\nd", "Macro stopped, nothing to change here"},
+		{"kill line", emacsMode, "ab\nlonger", 1, func(a *app) { press(a, "K", ctrl) }, "a\nlonger", 4, "a\nlo", ""},
+		{"kill word", emacsMode, "a longer word", 0, func(a *app) { press(a, "D", alt) }, " longer word", 0, " word", ""},
+		{"kill word left", emacsMode, "a longer", 1, func(a *app) { press(a, "Backspace", alt) }, " longer", 7, " ", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := keyApp(t, tc.mode, tc.text)
+			d := a.doc()
+			d.set(point(tc.at))
+			a.recordMacro()
+			tc.keys(a)
+			a.stopMacro()
+			checkText(t, a, tc.recorded)
+			a.keys.vim.reg = register{pieces: []string{"kept"}}
+			for _, mode := range keyboardModes {
+				a.prefs.KeyboardMode = mode
+				d.set(point(tc.next))
+				a.notice = ""
+				a.playMacro(a.macros.steps)
+				for a.macros.replay != nil {
+					a.advanceMacro()
+				}
+				if got := contents(d.root); got != tc.want || a.notice != tc.notice {
+					t.Fatalf("%s: got %q %q, want %q, steps %+v", mode, got, a.notice, tc.want, a.macros.steps)
+				}
+				if a.keys.vim.reg.pieces[0] != "kept" {
+					t.Fatal("the replay changed the register")
+				}
+				if tc.want != tc.recorded {
+					d.history(false)
+					checkText(t, a, tc.recorded)
+				}
+			}
+		})
+	}
+}
+
+func vimKeys(keys string) func(*app) { return func(a *app) { typeKeys(a, keys) } }
+
 func TestMacroRetainsSelection(t *testing.T) {
 	for _, sel := range []cursor{{6, 11}, {11, 6}} {
 		a := previewApp(t)

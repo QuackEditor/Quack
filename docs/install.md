@@ -66,9 +66,9 @@ sudo apt install libgl1 libegl1 libx11-6 libxext6 libxi6 libxrandr2 libxcursor1 
 
 ## FreeBSD
 
-**Download** · [Intel / AMD](https://github.com/QuackEditor/Quack/releases/latest/download/quack-freebsd-amd64.tar.gz)
+**Download** · [Intel / AMD](https://github.com/QuackEditor/Quack/releases/latest/download/quack-freebsd-amd64.tar.gz) · [ARM64](https://github.com/QuackEditor/Quack/releases/latest/download/quack-freebsd-arm64.tar.gz)
 
-On FreeBSD 15.2 amd64, run this as root, then [install the archive](#unix-install) as your regular user in an X session.
+On FreeBSD 15.2, run this as root, then [install the archive](#unix-install) as your regular user in an X session.
 
 ```sh
 pkg install sdl3 harfbuzz freetype2 mesa-libs mesa-dri libglvnd ripgrep dejavu fontconfig glib xdg-utils
@@ -102,7 +102,7 @@ On NetBSD and OpenBSD, folder renames are non-atomic. If a move stops partway th
 
 If you already have mise, install the system packages listed above, then run the command for your BSD. The [`matching` option](https://mise.jdx.dev/dev-tools/backends/github.html#matching) keeps mise from choosing another BSD’s archive.
 
-- **FreeBSD (amd64)** — `mise use -g 'github:QuackEditor/Quack[matching=freebsd]'`
+- **FreeBSD** — `mise use -g 'github:QuackEditor/Quack[matching=freebsd]'`
 - **NetBSD** — `mise use -g 'github:QuackEditor/Quack[matching=netbsd]'`
 - **OpenBSD** — `mise use -g 'github:QuackEditor/Quack[matching=openbsd]'`
 

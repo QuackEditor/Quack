@@ -493,3 +493,46 @@ func TestClosingTabKeepsItsLook(t *testing.T) {
 		a.layoutTabs(500)
 	}
 }
+
+func TestCloseReturnsToLastUsedTab(t *testing.T) {
+	a := tabApp(t, 500)
+	names := func(want ...string) {
+		t.Helper()
+		for _, name := range want {
+			if a.activeName() != name || a.doc() == nil {
+				t.Fatal("expected", name, "got", a.activeName())
+			}
+			press(a, "W", ctrl)
+		}
+	}
+	for _, i := range []int{1, 3, 0, 2} { // b d a c
+		a.switchTab(i)
+	}
+	// Closing a tab in the background keeps the selected one.
+	a.removeTab(0, false)
+	if a.activeName() != "c.go" {
+		t.Fatal("closing another tab moved the selection", a.activeName())
+	}
+	names("c.go")
+	a.lastUsedTab()
+	if a.activeName() != "b.go" {
+		t.Fatal("wrong previous tab", a.activeName())
+	}
+	names("b.go", "d.go")
+	if len(a.Tabs) != 0 || a.current() != nil {
+		t.Fatal("tabs left", len(a.Tabs))
+	}
+}
+
+// Tabs from a session without an order fall back to a neighbor.
+func TestCloseWithoutOrder(t *testing.T) {
+	a := tabApp(t, 500)
+	a.switchTab(3)
+	for _, tab := range a.Tabs {
+		tab.Used = 0
+	}
+	press(a, "W", ctrl)
+	if a.activeName() != "c.go" {
+		t.Fatal("expected the neighbor", a.activeName())
+	}
+}

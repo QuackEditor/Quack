@@ -336,7 +336,7 @@ func (a *app) loadFile(v *commitInspector, i int) {
 
 const selectFileNote = "Select a file to see its changes"
 
-// Close the comparison but stay in the commit, with no file selected.
+// Close the comparison but not the commit, with no file selected.
 func (a *app) closeInspectedFile(v *commitInspector) {
 	if v.cancelFile != nil {
 		v.cancelFile()

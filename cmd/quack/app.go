@@ -400,7 +400,7 @@ func (a *app) showTab(i int) {
 			old.doc.snippet = nil
 		}
 	}
-	a.Active = i
+	a.selectTab(i)
 	a.hold.wait(gitProgressDeadline())
 	a.tabRow.follow = true
 	if r := &a.tabRow; i < len(r.titles) && r.titles[i].owner == a.Tabs[i] && r.revealOffset(i) != r.offset.pixels(1) {
@@ -432,6 +432,38 @@ func (a *app) showTab(i int) {
 	}
 	a.paint = true
 }
+
+// Remember the order tabs were used in, also across restarts.
+func (a *app) selectTab(i int) {
+	a.Active = i
+	last := 0
+	for _, t := range a.Tabs {
+		last = max(last, t.Used)
+	}
+	a.Tabs[i].Used = last + 1
+}
+
+// The tab used last, other than skip. Tabs that were never selected fall back
+// to the closest one to at, first to the right.
+func (a *app) lastUsed(skip *tab, at int) int {
+	best := -1
+	distance := func(i int) int {
+		if i >= at {
+			return 2 * (i - at)
+		}
+		return 2*(at-i) - 1
+	}
+	for i, t := range a.Tabs {
+		if t == skip {
+			continue
+		}
+		if best < 0 || t.Used > a.Tabs[best].Used || t.Used == a.Tabs[best].Used && distance(i) < distance(best) {
+			best = i
+		}
+	}
+	return best
+}
+
 func (a *app) removeTab(i int, discard bool) {
 	if i < 0 || i >= len(a.Tabs) {
 		return
@@ -463,11 +495,21 @@ func (a *app) removeTab(i int, discard bool) {
 	a.Tabs = a.Tabs[:len(a.Tabs)-1]
 	if a.Active > i {
 		a.Active--
+	} else if a.Active == i {
+		// Go back to the tab used before this one.
+		a.Active = a.lastUsed(nil, i)
+		if t := a.current(); t != nil {
+			a.nav.previous = ""
+			if n := a.lastUsed(t, i); n >= 0 {
+				a.nav.previous = a.Tabs[n].Name
+			}
+		}
 	}
-	a.Active = clamp(a.Active, 0, max(0, len(a.Tabs)-1))
+	a.Active = max(0, a.Active)
 	a.dialog = ""
-	if v := a.inspection(); v != nil {
-		// Stay in the open commit. The next tab waits for its turn below it.
+	if v := a.inspection(); v != nil && (!shown || len(a.Tabs) == 0) {
+		// The open commit stays when its own file is still on screen, or
+		// when there is no tab to select.
 		if shown {
 			a.closeInspectedFile(v)
 		}

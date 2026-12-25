@@ -98,7 +98,7 @@ func (a *app) selectKept(i int) {
 	if old := a.current(); old != nil && old != a.Tabs[i] {
 		a.nav.previous = old.Name
 	}
-	a.Active = i
+	a.selectTab(i)
 	// It takes over from the temporary tab in a single frame.
 	a.guest, a.tabRow.guest = box{}, closingGuest{}
 	a.tabRow.swapPreview, a.tabRow.follow = true, true
@@ -195,12 +195,16 @@ func (a *app) showKept(t *tab) {
 	a.paint = true
 }
 
-// Close the comparison on screen, along with the tab that keeps it.
+// Close the comparison on screen, along with the tab that keeps it, and
+// return to the tab used before. Without one, the commit stays open.
 func (a *app) closePreview() {
 	if a.showingKept() {
 		a.removeTab(a.Active, false)
 	} else if v := a.inspection(); v != nil && v.selected >= 0 {
 		a.closeInspectedFile(v)
+		if len(a.Tabs) > 0 {
+			a.activate(a.Active)
+		}
 	} else {
 		a.exitHistory()
 	}

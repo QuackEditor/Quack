@@ -259,6 +259,7 @@ type tab struct {
 	Stamp, Size      int64
 	SSHRevision      string `json:",omitempty"`
 	Accepted         int64  `json:",omitempty"` // download size the user agreed to
+	Used             int    `json:",omitempty"` // the tab selected last has the highest
 	doc              *document
 	problem          string
 	missing          bool

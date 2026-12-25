@@ -128,8 +128,6 @@ func TestCloseInspectedFile(t *testing.T) {
 	run("commit", "-qam", "change")
 	a := historyApp(t, root)
 	a.palette = &themes[0]
-	a.open("a.go")
-	open, file := len(a.Tabs), a.current()
 	a.caption.glyphs = make(map[rune]glyph)
 	for _, r := range "3 files changed" {
 		a.caption.glyphs[r] = glyph{advance: 6}
@@ -141,7 +139,7 @@ func TestCloseInspectedFile(t *testing.T) {
 	v := a.inspection()
 	closed := func(how string) {
 		t.Helper()
-		if a.inspection() != v || v.selected != -1 || a.revision != nil || a.guestFile() != "" || len(a.Tabs) != open || a.focus != "tree" {
+		if a.inspection() != v || v.selected != -1 || a.revision != nil || a.guestFile() != "" || len(a.Tabs) != 0 || a.focus != "tree" {
 			t.Fatal(how, "should close only the file", a.inspection() == v, v.selected, len(a.Tabs), a.focus)
 		}
 	}
@@ -188,9 +186,38 @@ func TestCloseInspectedFile(t *testing.T) {
 	press(a, "W", ctrl)
 	closed("Ctrl+W on a kept tab")
 	a.leaveInspection()
-	if a.inspection() != nil || a.current() != file || a.doc() != file.doc || file.doc == nil {
-		t.Fatal("Back should return to the file")
+
+	// With tabs open, closing always selects the one used before.
+	a.open("b.go")
+	a.openMode("a.go", false)
+	file := a.current()
+	inspect := func() {
+		t.Helper()
+		a.chooseHistory(historyIndex(t, a, "change"), -1, false)
+		waitHistory(t, a)
+		v = a.inspection()
 	}
+	selected := func(want *tab) {
+		t.Helper()
+		if a.current() != want || a.inspection() != nil || a.revision != nil || a.doc() == nil || a.focus != "code" || a.history == nil {
+			t.Fatal("expected the file", a.activeName(), a.inspection() != nil, a.focus)
+		}
+	}
+	inspect()
+	press(a, "W", ctrl)
+	selected(file)
+	inspect()
+	a.keepDiff()
+	first := a.current()
+	step(true)
+	waitHistory(t, a)
+	a.keepDiff()
+	press(a, "W", ctrl)
+	if a.current() != first || !a.showingKept() || a.inspection() != v {
+		t.Fatal("expected the other comparison from the commit")
+	}
+	press(a, "W", ctrl)
+	selected(file)
 }
 
 func TestRestoreCommitTabs(t *testing.T) {
@@ -256,7 +283,7 @@ func TestRestoreCommitTabs(t *testing.T) {
 	}
 
 	// The commit alone.
-	a.closePreview()
+	a.closeInspectedFile(a.inspection())
 	a = reopen(a)
 	if v := a.inspection(); v == nil || v.id != head || v.selected != -1 || a.revision != nil {
 		t.Fatal("expected the commit with no file selected")
@@ -297,13 +324,14 @@ func TestRestoreCommitTabs(t *testing.T) {
 		t.Fatal("the same commit should stay open")
 	}
 
-	// Closing a tab before it loads leaves nothing behind.
+	// A tab can close before it loads.
 	a.switchTab(3)
 	press(a, "W", ctrl)
 	waitHistory(t, a)
-	if len(a.Tabs) != 3 || a.revision != nil || a.guestFile() != "" {
+	if len(a.Tabs) != 3 {
 		t.Fatal("the closed tab came back")
 	}
+	at(a, head, "b.go", true) // the tab used before
 
 	// A commit that is gone says so and keeps the rest.
 	a.switchTab(1)

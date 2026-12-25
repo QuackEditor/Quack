@@ -126,11 +126,6 @@ func (a *app) setDragArea(area box) {
 		left := a.titleInset()
 		side = box{left, 0, max(0, a.Width-left-splitGrab), area.h}
 	}
-	if a.settings != nil {
-		back := a.backBox()
-		left := back.x + back.w
-		side = box{left, 0, max(0, a.settings.tabs.view.x-left), area.h}
-	}
 	if a.popupOpen() {
 		area, side = box{}, box{}
 	}

@@ -284,7 +284,8 @@ func (a *app) projectSettings(c settingsColumn) {
 		label := a.fitName(&a.ui, mode, b.w-8)
 		a.text(b.x+(b.w-a.width(&a.ui, label))/2, b.y+24, label, fg)
 	}
-	a.note(c.x, buttonY+56, a.fitName(&a.small, "Remote avatars use GitHub and send email hashes to Gravatar.", c.w), a.dim)
+	hint := a.fitName(&a.small, "Remote avatars use GitHub and send email hashes to Gravatar.", c.w)
+	a.note(c.x+c.w-a.width(&a.small, hint), buttonY+56, hint, a.dim)
 }
 
 func (a *app) settingToggles(c *settingsColumn, items []settingToggle) {

@@ -311,7 +311,7 @@ func (a *app) paletteMouse(e event) {
 		icon := cursorArrow
 		if field {
 			icon = cursorText
-		} else if i >= 0 {
+		} else if i >= 0 && !e.settled {
 			p.keyboard = false
 			p.selected = i
 		}

@@ -287,6 +287,7 @@ type event struct {
 	resizeCursor                     int
 	ctrl, shift, alt, command, altGr bool
 	continuous                       bool
+	settled                          bool // replayed after a release, not a movement
 	wheelTime                        uint32
 	key, file                        string
 	dx, dy                           float64

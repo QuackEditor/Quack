@@ -359,15 +359,14 @@ func (a *app) themeTile(i int, b box) {
 	}
 	if selected {
 		edge, n = a.blue, 2
-		a.rounded(b.inset(-3), 12, edge.opacity(38))
+		a.halo(b, 9, 3, edge.opacity(38))
 	}
 	if a.settings.pressed == id {
 		b.y++
 	} else {
 		a.rounded(box{b.x, b.y + 2, b.w, b.h}, 9, ink(0).opacity(70))
 	}
-	a.rounded(b, 9, edge)
-	a.rounded(b.inset(n), 9-n, t.bg)
+	a.bordered(b, 9, n, edge, t.bg)
 	a.light(b.inset(n), 9-n, t.blue.opacity(45))
 	// A miniature code sample uses each theme's own syntax colors.
 	unit := (b.w - 26) / 25
@@ -486,7 +485,7 @@ func (a *app) toggleSwitch(track box, on, over, pressed bool) {
 		fill, knob = a.blue, a.bg
 	}
 	if over {
-		a.rounded(track.inset(-2), 12, a.blue.opacity(53))
+		a.halo(track, 10, 2, a.blue.opacity(53))
 	}
 	a.switchFace(track, on, pressed, fill, knob)
 }
@@ -502,8 +501,7 @@ func (a *app) switchFace(track box, on, pressed bool, fill, knob ink) {
 }
 
 func (a *app) preview(b box) {
-	a.rounded(b, 8, a.border)
-	a.rounded(b.inset(1), 7, a.bg)
+	a.outlined(b, 8, a.border, a.bg)
 	a.light(box{b.x + 1, b.y + 1, b.w - 2, 15}, 7, ink(0).opacity(45))
 	old := a.clip
 	a.clip.x, a.clip.w = b.x+12, b.w-24

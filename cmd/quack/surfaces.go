@@ -61,9 +61,22 @@ func (p *painter) sizedDisk(size int) box {
 // edge on its own and leave some sides thinner at fractional scales, so
 // take one physical width off every side and corner.
 func (p *painter) outlined(b box, r int, edge, fill ink) {
-	d, n, pen := p.drawRect(b), p.px(r), max(1, p.px(1))
+	p.bordered(b, r, 1, edge, fill)
+}
+
+// Return the area inside the border and its radius in physical pixels.
+func (p *painter) bordered(b box, r, width int, edge, fill ink) (box, int) {
+	d, n, pen := p.drawRect(b), p.px(r), max(1, p.px(width))
 	p.roundedPixels(d, n, edge)
-	p.roundedPixels(d.inset(pen), n-pen, fill)
+	d, n = d.inset(pen), max(0, n-pen)
+	p.roundedPixels(d, n, fill)
+	return d, n
+}
+
+// Grow a box by the same physical width on every side.
+func (p *painter) halo(b box, r, width int, c ink) {
+	n := max(1, p.px(width))
+	p.roundedPixels(p.drawRect(b).inset(-n), p.px(r)+n, c)
 }
 
 func (p *painter) roundedPixels(d box, r int, c ink) {
@@ -129,12 +142,15 @@ func lightMask(k lightProfile, dpi scale) *image.Alpha {
 }
 
 func (p *painter) light(b box, r int, c ink) {
-	d := p.drawRect(b)
+	p.lightPixels(p.drawRect(b), p.px(r), c)
+}
+
+func (p *painter) lightPixels(d box, r int, c ink) {
 	h := min(d.h, p.px(56))
 	if d.w <= 0 || h <= 0 {
 		return
 	}
-	cap := min(p.px(r), d.w/2, h/2)
+	cap := min(r, d.w/2, h/2)
 	key := lightProfile{cap, h}
 	m, ok := p.lights[key]
 	if !ok {
@@ -198,9 +214,8 @@ func (p *painter) shadow(b box) {
 
 func (p *painter) panel(b box, r int) {
 	p.shadow(b)
-	p.rounded(b, r, p.bg.mix(p.fg, 46))
-	p.rounded(b.inset(1), r-1, p.bg.mix(p.fg, 5))
-	p.light(b.inset(1), r-1, ink(0xffffff).mix(p.blue, 120).opacity(35))
+	d, n := p.bordered(b, r, 1, p.bg.mix(p.fg, 46), p.bg.mix(p.fg, 5))
+	p.lightPixels(d, n, ink(0xffffff).mix(p.blue, 120).opacity(35))
 }
 
 // A raised face casts a short shadow. Reverse the light when pressed.
@@ -208,15 +223,13 @@ func (p *painter) buttonFace(b box, r int, base ink, pressed bool) {
 	shadow := b
 	shadow.y++
 	if pressed {
-		p.rounded(b, r, base.mix(0, 80))
-		p.rounded(b.inset(1), r-1, base)
-		p.light(b.inset(1), r-1, ink(0).opacity(105))
+		d, n := p.bordered(b, r, 1, base.mix(0, 80), base)
+		p.lightPixels(d, n, ink(0).opacity(105))
 		return
 	}
 	p.rounded(shadow, r, ink(0).opacity(58))
-	p.rounded(b, r, base.mix(0, 52))
-	p.rounded(b.inset(1), r-1, base)
-	p.light(b.inset(1), r-1, ink(0xffffff).opacity(62))
+	d, n := p.bordered(b, r, 1, base.mix(0, 52), base)
+	p.lightPixels(d, n, ink(0xffffff).opacity(62))
 }
 
 // Primary controls look like glossy keys: a dark lower lip, a lit upper edge
@@ -255,23 +268,21 @@ func (p *painter) buttonBase(hover bool) ink {
 }
 
 func (p *painter) focusRing(b box, r int) {
-	p.rounded(b.inset(-3), r+3, p.blue)
-	p.rounded(b.inset(-1), r+1, p.bg)
+	p.halo(b, r, 3, p.blue)
+	p.halo(b, r, 1, p.bg)
 }
 
 func (p *painter) well(b box, r int, edge ink, focused bool) {
 	if focused {
-		p.rounded(b.inset(-2), r+2, edge.opacity(38))
+		p.halo(b, r, 2, edge.opacity(38))
 	}
-	p.rounded(b, r, edge)
-	p.rounded(b.inset(1), r-1, p.top)
-	p.light(b.inset(1), r-1, ink(0).opacity(43))
+	d, n := p.bordered(b, r, 1, edge, p.top)
+	p.lightPixels(d, n, ink(0).opacity(43))
 }
 
 func (p *painter) highlight(b box, r int, accent ink) {
-	p.rounded(b, r, p.bg.mix(accent, 100))
-	p.rounded(b.inset(1), r-1, p.bg.mix(accent, 34))
-	p.light(b.inset(1), r-1, accent.opacity(79))
+	d, n := p.bordered(b, r, 1, p.bg.mix(accent, 100), p.bg.mix(accent, 34))
+	p.lightPixels(d, n, accent.opacity(79))
 }
 
 func (p *painter) menuHighlight(b box, accent ink, keyboard, pressed bool) {

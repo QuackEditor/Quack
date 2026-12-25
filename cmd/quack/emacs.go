@@ -356,6 +356,7 @@ func (a *app) emacsYank(cycle bool) {
 		if !a.put(d, r, cs, false) {
 			return
 		}
+		r = r.withEOL(d.eol) // what put inserted
 		m.yank = slices.Clone(d.carets)
 		for i, c := range m.yank {
 			s := r.pieces[0]

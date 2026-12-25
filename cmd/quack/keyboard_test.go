@@ -300,6 +300,38 @@ func TestEmacsKeys(t *testing.T) {
 	checkText(t, a, "foo + bar!")
 }
 
+func TestPutLineEndings(t *testing.T) {
+	for _, tc := range []struct{ name, from, to, vim, emacs string }{
+		{"CRLF into LF", "a\r\nb\r\nc\r\n", "x\ny\n", "x\na\nb\ny\n", "a\nb\nx\ny\n"},
+		{"LF into CRLF", "a\nb\nc\n", "x\r\ny\r\n", "x\r\na\r\nb\r\ny\r\n", "a\r\nb\r\nx\r\ny\r\n"},
+		{"converted once", "a\r\r\nb\r\nc\r\n", "x\ny\n", "x\na\r\nb\ny\n", "a\r\nb\nx\ny\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, mode := range []string{vimMode, emacsMode} {
+				a := keyApp(t, mode, tc.from)
+				must(t, os.WriteFile(filepath.Join(a.root, "b.go"), []byte(tc.to), 0600))
+				if mode == vimMode {
+					typeKeys(a, "2dd")
+					a.open("b.go")
+					typeKeys(a, "p")
+					checkText(t, a, tc.vim)
+					continue
+				}
+				d := a.doc()
+				d.set(cursor{d.root.start(2), d.root.end(2)})
+				press(a, "W", ctrl)
+				d.set(cursor{0, d.root.start(2)})
+				press(a, "W", ctrl)
+				a.open("b.go")
+				press(a, "Y", ctrl)
+				checkText(t, a, tc.emacs)
+				press(a, "Y", alt)
+				checkText(t, a, "c"+tc.to)
+			}
+		})
+	}
+}
+
 func TestEmacsSearchAndSave(t *testing.T) {
 	a := keyApp(t, emacsMode, "foo abc abc a")
 	d := a.doc()

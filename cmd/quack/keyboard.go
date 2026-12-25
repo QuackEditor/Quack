@@ -403,6 +403,17 @@ func (a *app) copyBytes() register {
 	return register{pieces: []string{text}, binary: string(d.root.read(c.lo(), c.hi()))}
 }
 
+// Registers survive switching tabs, so convert pieces from a file with other
+// line endings like a normal paste does.
+func (r register) withEOL(eol string) register {
+	pieces := make([]string, len(r.pieces))
+	for i, s := range r.pieces {
+		pieces[i] = strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\n", eol)
+	}
+	r.pieces = pieces
+	return r
+}
+
 func (a *app) capture(d *document, ranges []cursor, copyOut bool) register {
 	var r register
 	budget := 8 << 20
@@ -432,6 +443,7 @@ func (a *app) put(d *document, r register, at []cursor, after bool) bool {
 	if len(r.pieces) == 0 {
 		return false
 	}
+	r = r.withEOL(d.eol)
 	parts := r.pieces
 	if len(parts) != len(at) {
 		parts = []string{strings.Join(parts, d.eol)}

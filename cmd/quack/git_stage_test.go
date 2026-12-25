@@ -143,6 +143,63 @@ func TestGitStageFiles(t *testing.T) {
 	}
 }
 
+func TestGitStageLineEndings(t *testing.T) {
+	const lf, crlf = "first\nsecond\nthird\n", "first\r\nsecond\r\nthird\r\n"
+	const edited = "first\r\nSECOND\r\nthird\r\n"
+	for _, tc := range []struct {
+		name, autocrlf, attributes string
+		index, work, want          string
+	}{
+		{"autocrlf, CRLF in index", "true", "", crlf, edited, edited},
+		{"autocrlf, LF in index", "true", "", lf, edited, "first\nSECOND\nthird\n"},
+		{"autocrlf, new file", "true", "", "", edited, "SECOND\n"},
+		{"no conversion", "false", "", crlf, edited, edited},
+		{"text=auto, CRLF in index", "false", "* text=auto\n", crlf, edited, edited},
+		{"text=auto, LF in index", "false", "* text=auto\n", lf, edited, "first\nSECOND\nthird\n"},
+		{"eol=crlf, LF in index", "false", "* text eol=crlf\n", lf, edited, "first\nSECOND\nthird\n"},
+		{"eol=crlf, CRLF in index", "false", "* text eol=crlf\n", crlf, edited, "first\r\nSECOND\nthird\r\n"},
+		{"mixed index, CRLF line", "true", "", "first\r\nsecond\nthird\n", "first\r\nSECOND\r\nthird\n", "first\r\nSECOND\r\nthird\n"},
+		{"mixed index, LF line", "true", "", "first\r\nsecond\r\nthird\n", "first\r\nSECOND\nthird\n", "first\r\nSECOND\nthird\n"},
+		{"mixed file, LF in index", "true", "", lf, "first\r\nSECOND\r\nthird\n", "first\nSECOND\nthird\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root, run := gitFixture(t)
+			name := "one.txt"
+			path := filepath.Join(root, name)
+			run("config", "core.autocrlf", "false")
+			sel := selForAdded(1)
+			if tc.index != "" {
+				must(t, os.WriteFile(path, []byte(tc.index), 0644))
+				run("add", ".")
+				run("commit", "-qm", "initial")
+				sel.removed[1] = true
+			}
+			run("config", "core.autocrlf", tc.autocrlf)
+			must(t, os.WriteFile(filepath.Join(root, ".gitattributes"), []byte(tc.attributes), 0644))
+			must(t, os.WriteFile(path, []byte(tc.work), 0644))
+			// The staged line must match what adding the whole file stores.
+			index := filepath.Join(root, ".git", "index")
+			saved, err := os.ReadFile(index)
+			if err != nil && !os.IsNotExist(err) {
+				t.Fatal(err)
+			}
+			run("add", name)
+			whole, err := gitCommand(context.Background(), root, "show", ":"+name).Output()
+			must(t, err)
+			if line := strings.SplitAfter(string(whole), "\n")[1]; !strings.Contains(tc.want, line) {
+				t.Fatalf("git add stores %q", whole)
+			}
+			if saved == nil {
+				must(t, os.Remove(index))
+			} else {
+				must(t, os.WriteFile(index, saved, 0644))
+			}
+			stageForTest(t, root, entry{name: name}, sel)
+			gitText(t, root, ":"+name, tc.want)
+		})
+	}
+}
+
 func TestGitSelectionLines(t *testing.T) {
 	d := gitDelta{before: []string{"a\n", "b\n", "c\n"}, after: []string{"A\n", "B\n", "C\n"}, hunks: []gitHunk{{removed: 3, added: 3}}}
 	s := selForAdded(1)

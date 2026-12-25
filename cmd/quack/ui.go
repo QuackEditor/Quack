@@ -11,8 +11,8 @@ import (
 
 const (
 	minSidebarWidth     = 150
-	defaultSidebarWidth = 260
-	defaultSidebarShare = 260. / 1190 // the width above in a new window
+	defaultSidebarShare = .27 // of the window
+	oldSidebarWidth     = 260 // the default when projects saved it in pixels
 )
 
 // Follow the window at the chosen share. Limits only affect the width on
@@ -20,8 +20,7 @@ const (
 func (a *app) fitSidebar() {
 	if a.SidebarShare <= 0 || a.SidebarShare >= 1 {
 		a.SidebarShare = defaultSidebarShare
-		// Projects saved before this setting have a width in pixels.
-		if a.Width != defaultSidebarWidth && a.w > 0 {
+		if a.Width != oldSidebarWidth && a.w > 0 {
 			a.SidebarShare = min(.9, float64(a.Width)/float64(a.w))
 		}
 	}
@@ -194,6 +193,7 @@ func (a *app) sidebar() {
 		a.drawSidebarPane(staged)
 		a.drawCommit()
 	}
+	a.drawConflicts()
 	a.drawGraphPanel()
 	a.syncBar(0, 0, false)
 	a.drawSearchOptions()
@@ -206,6 +206,9 @@ func (a *app) sidebar() {
 func (a *app) drawHandles() {
 	corner := a.drag == "corner" || a.drag == "" && a.onSplitCorner(a.mx, a.my) && !a.popupOpen() && !a.confirming()
 	if b := a.graphBar(); b.h > 0 && (corner || a.drag == "graphSplit" || a.sidebarHover() && a.graphHandle().has(a.mx, a.my)) {
+		a.fill(b.x, b.y, b.w, 2, a.blue)
+	}
+	if b := a.problemsPanel(); b.h > 0 && (a.drag == "problemSplit" || a.overTool(a.problemsHandle())) {
 		a.fill(b.x, b.y, b.w, 2, a.blue)
 	}
 	if corner || a.drag == "split" || a.drag == "" && a.onSplit(a.mx) && !a.popupOpen() && !a.confirming() {
@@ -552,7 +555,7 @@ func (a *app) drawNotice() {
 	if s == "" {
 		return
 	}
-	bottom := a.contentBottom()
+	bottom := a.editorBottom()
 	if a.gotoOpen() && a.dialog != "saveAs" || a.findOpen() && a.findBottom {
 		bottom = a.dialogLayout().panel.y
 	}
@@ -625,9 +628,6 @@ func (a *app) render() {
 		a.drawEditor(held)
 		a.drawHandles()
 		a.overlay()
-		if c := a.syncUI.editor; c != nil {
-			a.drawMergeEditor(c)
-		}
 		a.drawButtonHint()
 		if a.lsp != nil {
 			a.drawHover()

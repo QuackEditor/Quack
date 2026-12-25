@@ -20,6 +20,9 @@ func init() {
 	}
 }
 func (a *app) wrapPath() string {
+	if c := a.syncUI.editor; c != nil {
+		return c.wrapName()
+	}
 	if a.review != nil {
 		return a.review.item.name
 	}
@@ -95,9 +98,6 @@ func (a *app) changedWrap() {
 	if v := a.inspection(); v != nil && v.overview != nil {
 		v.overview.cols = 0 // lay out again
 	}
-	if c := a.syncUI.editor; c != nil && !a.wrapEnabled(c.wrapName()) {
-		c.wrap = nil
-	}
 	a.bindEditor()
 	a.paint = true
 }
@@ -107,7 +107,7 @@ func (a *app) setWrap(name string, reset bool) {
 	}
 	// Keep the reader's viewport when the caret was offscreen.
 	follow := false
-	if d := a.doc(); a.syncUI.editor == nil && d != nil && !d.binary() && name == a.wrapPath() {
+	if d := a.doc(); d != nil && !d.binary() && name == a.wrapPath() {
 		s := a.editorList()
 		row := a.viewRow(d.root.prefix(d.main().Head).lines)
 		ready := true

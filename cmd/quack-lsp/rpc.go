@@ -72,6 +72,8 @@ type server struct {
 	next           int
 	folder         map[string]string
 	drafts         map[string]openDraft
+	clean          map[string]diskStamp // drafts read from disk
+	stopPull       context.CancelFunc
 	version        int
 	incremental    bool
 	save, saveText bool
@@ -79,6 +81,7 @@ type server struct {
 	diagnosticURI  string
 	diagnostics    diagnosticInbox
 	tokens         tokenSession
+	disk           diskFiles
 }
 
 // Keep a bounded excerpt for startup errors while always draining the pipe.
@@ -110,6 +113,7 @@ func startServer(name string, args []string, folder map[string]string) (*server,
 	s.tokens.refresh = make(chan struct{}, 1)
 	s.diagnostics.changed = make(chan struct{}, 1)
 	s.diagnostics.refresh = make(chan struct{}, 1)
+	s.diagnostics.project = make(chan struct{}, 1)
 	go s.receive(bufio.NewReader(out))
 	return s, nil
 }
@@ -249,6 +253,7 @@ func (s *server) lookup(ctx context.Context, method string, params any, loadingR
 
 func (s *server) close() {
 	s.tokens.clear()
+	s.cancelPull()
 	timer := time.AfterFunc(time.Second, func() { terminate(s.cmd) })
 	defer timer.Stop()
 	if _, err := s.call(context.Background(), "shutdown", nil); err == nil {

@@ -103,7 +103,7 @@ const (
 func (a *app) editorRegion(x, y int) editorRegion {
 	topBar := a.barHeight()
 	switch {
-	case x < a.Width || x >= a.w || y < topBar || y >= a.contentBottom()-a.findBarHeight():
+	case x < a.Width || x >= a.w || y < topBar || y >= a.editorBottom()-a.findBarHeight():
 		return outsideEditor
 	case (a.revision != nil || a.workBar()) && y < topBar+revisionBar:
 		return outsideEditor
@@ -508,7 +508,7 @@ func (a *app) mouse(e event) {
 	}
 	if e.kind == evUp {
 		// The edge can stop short of the pointer. Clear its highlight.
-		a.paint = a.paint || a.drag == "split" || a.drag == "corner"
+		a.paint = a.paint || a.drag == "split" || a.drag == "corner" || a.drag == "problemSplit" || a.drag == "mergeSplit"
 		a.drag = ""
 		if e.button == 1 && a.pressed != noButton {
 			a.releaseButton(x, y)
@@ -521,6 +521,7 @@ func (a *app) mouse(e event) {
 		icon := cursorArrow
 		hit, virtual := a.gutterHit(x, y)
 		region := a.editorRegion(x, y)
+		mergeIcon, overMerge := a.mergePointer(x, y)
 		if a.prefs.EnableLSP && region == editorText && a.drag == "" {
 			a.scheduleHover(x, y)
 		}
@@ -535,10 +536,18 @@ func (a *app) mouse(e event) {
 			icon = cursorMove
 		case a.drag == "split" || a.onSplit(x):
 			icon = cursorWE
-		case a.drag == "graphSplit" || a.drag == "" && a.graphHandle().has(x, y):
+		case a.drag == "graphSplit" || a.drag == "problemSplit" || a.drag == "" && (a.graphHandle().has(x, y) || a.problemsHandle().has(x, y)):
 			icon = cursorNS
 		case a.graphSearchButton().has(x, y), a.syncGear().has(x, y), a.overSyncButton(x, y), a.overInspectorHeading(x, y), a.overFileSteps(x, y), a.overFilesLabel(x, y):
 			icon = cursorHand
+		case a.problemsClose().has(x, y), a.problemAt(x, y) >= 0:
+			icon = cursorHand
+		case a.drag == "" && (a.graphBar().has(x, y) || a.problemsHeader().has(x, y)):
+			icon = cursorArrow // only the edge above a bar shows the resize pointer
+		case a.overConflicts(x, y):
+			icon = cursorHand
+		case overMerge:
+			icon = mergeIcon
 		case a.strip.drag.has(x, y):
 			icon = cursorArrow
 		case a.clearBox().has(x, y):
@@ -577,6 +586,10 @@ func (a *app) mouse(e event) {
 			a.resizeGraphPanel(a.contentBottom() - y + a.grab)
 		case "graphSplit":
 			a.resizeGraphPanel(a.contentBottom() - y + a.grab)
+		case "problemSplit":
+			a.resizeProblems(a.contentBottom() - y + a.grab)
+		case "mergeSplit":
+			a.resizeMerge(y - a.grab - topBar)
 		case "select":
 			if d != nil {
 				a.extendSelection(a.editorList())
@@ -584,8 +597,9 @@ func (a *app) mouse(e event) {
 		case "":
 			// A single motion event can cross the entire tree or minimap.
 			// Skip repainting only when both endpoints share a region.
-			if region != outsideEditor && region == a.editorRegion(wasX, wasY) {
-				a.paint = a.paint || a.onSplit(x) != a.onSplit(wasX) || a.onSplitCorner(x, y) != a.onSplitCorner(wasX, wasY)
+			if region != outsideEditor && region == a.editorRegion(wasX, wasY) && a.syncUI.editor == nil {
+				a.paint = a.paint || a.onSplit(x) != a.onSplit(wasX) || a.onSplitCorner(x, y) != a.onSplitCorner(wasX, wasY) ||
+					a.problemsHandle().has(x, y) != a.problemsHandle().has(wasX, wasY)
 				if len(a.blame.hits) > 0 && a.blameAt(x, y) != a.blameAt(wasX, wasY) {
 					a.paint = true
 				}
@@ -655,6 +669,10 @@ func (a *app) mouse(e event) {
 		}
 		return
 	}
+	if after, ok := a.problemsPress(e, doubleClick); ok {
+		afterHit = after
+		return
+	}
 	if x < a.Width {
 		// The first click of a double-click can put the panel under the pointer.
 		a.graphMoved = a.graphMoved && e.clicks > 1
@@ -665,11 +683,10 @@ func (a *app) mouse(e event) {
 			return
 		}
 		if e.button == 1 && !again && a.graphHandle().has(x, y) {
-			if doubleClick {
-				a.GraphShare = defaultGraphShare
-			} else {
-				a.drag, a.grab = "graphSplit", y-a.graphBar().y
-			}
+			a.pressGraphHandle(y, doubleClick)
+			return
+		}
+		if a.pressConflicts(e) {
 			return
 		}
 		if a.syncGear().has(x, y) {
@@ -705,6 +722,8 @@ func (a *app) mouse(e event) {
 		if a.graphBar().has(x, y) {
 			if e.button == 1 && !again && a.graphSearchButton().has(x, y) {
 				a.openHistorySearch()
+			} else if e.button == 1 && !again {
+				a.pressGraphHandle(y, doubleClick)
 			}
 			return
 		}

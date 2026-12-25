@@ -56,6 +56,8 @@ func (a *app) tickDiagnostics(now time.Time) {
 			}
 			a.paint = true
 		}
+		a.pollProblems()
+		a.dropClosedProblems()
 	}
 	if !a.lspAvailable() || a.doc().root.len() > lspbridge.MaxDocument {
 		if c != nil && c.diagnostics.doc != nil {
@@ -113,6 +115,7 @@ func (a *app) tickDiagnostics(now time.Time) {
 	}
 	s.query.Revision, s.query.Saved = d.revision, d.saved
 	s.query.Highlight = a.prefs.SemanticHighlighting
+	s.query.Project = true
 	d.saved = false
 	done := make(chan diagnosticSync, 1)
 	d.pending = done

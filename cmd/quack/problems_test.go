@@ -1,0 +1,366 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/QuackEditor/Quack/internal/lspbridge"
+)
+
+func problemAtLine(severity, line, column int, message string) lspbridge.Diagnostic {
+	d := lspbridge.Diagnostic{Severity: severity, Message: message}
+	d.Range.Start = lspbridge.Position{Line: line, Character: column}
+	d.Range.End = lspbridge.Position{Line: line, Character: column + 1}
+	return d
+}
+
+func problemsApp(t *testing.T) *app {
+	t.Helper()
+	a := scrollApp()
+	a.w, a.h, a.scale = 960, 700, 1
+	a.current().Name = "demo.ts"
+	a.prefs.EnableLSP = true
+	prepareStatusPainter(a)
+	a.files, a.ui.glyphs = a.small, a.small.glyphs
+	a.doc().src = &source{}
+	var items []lspbridge.Diagnostic
+	for i := 40; i > 0; i-- {
+		items = append(items, problemAtLine(lspbridge.Warning, i, 2, "warning"))
+	}
+	items = append(items, problemAtLine(lspbridge.Error, 70, 4, "error"), problemAtLine(3, 1, 0, "hint"))
+	a.session.problems.update(&lspbridge.ProjectReport{Group: "typescript", Reset: true, Files: map[string][]lspbridge.Diagnostic{
+		"demo.ts": items, "a/first.ts": {problemAtLine(lspbridge.Warning, 3, 0, "other")},
+	}})
+	return a
+}
+
+func TestProblemsByFile(t *testing.T) {
+	a := problemsApp(t)
+	rows := a.problemRows()
+	if errors, warnings := a.problemCounts(); errors != 1 || warnings != 41 || len(rows) != 44 {
+		t.Fatal("wrong counts", errors, warnings, len(rows))
+	}
+	if rows[0].item != nil || rows[0].name != "demo.ts" || rows[0].errors != 1 || rows[0].warnings != 40 {
+		t.Fatal("expected the file with errors first", rows[0])
+	}
+	if rows[1].item.Message != "error" || rows[2].item.Range.Start.Line != 1 || rows[41].item.Range.Start.Line != 40 {
+		t.Fatal("expected errors first, then file order")
+	}
+	if rows[42].item != nil || rows[42].name != "a/first.ts" || rows[43].item.Message != "other" {
+		t.Fatal("missing the second file")
+	}
+
+	a.openProblem(0)
+	if rows = a.problemRows(); len(rows) != 3 || rows[1].name != "a/first.ts" {
+		t.Fatal("the heading did not fold its file", len(rows))
+	}
+	a.openProblem(0)
+	if len(a.problemRows()) != 44 {
+		t.Fatal("the heading did not unfold its file")
+	}
+
+	// Problems anywhere in the project show in any file.
+	a.current().Name = "README"
+	if len(a.problemRows()) != 44 {
+		t.Fatal("problems disappeared in a file without a server")
+	}
+	a.prefs.EnableLSP = false
+	if len(a.problemRows()) != 0 {
+		t.Fatal("problems shown with LSP off")
+	}
+}
+
+func TestProblemReports(t *testing.T) {
+	bad := []lspbridge.Diagnostic{problemAtLine(lspbridge.Error, 0, 0, "bad")}
+	report := func(group string, reset bool, files map[string][]lspbridge.Diagnostic) *lspbridge.ProjectReport {
+		return &lspbridge.ProjectReport{Group: group, Reset: reset, Files: files}
+	}
+	var p projectProblems
+	var inbox problemInbox
+	// Reports that arrive between two frames add up.
+	inbox.add(report("go", true, nil))
+	inbox.add(report("go", false, map[string][]lspbridge.Diagnostic{"a.go": bad}))
+	inbox.add(report("go", false, map[string][]lspbridge.Diagnostic{"b.go": bad}))
+	r := inbox.take()
+	if r == nil || !r.Reset || len(r.Files) != 2 || inbox.take() != nil {
+		t.Fatal("lost a report", r)
+	}
+	p.update(r)
+	p.update(report("typescript", true, map[string][]lspbridge.Diagnostic{"c.ts": bad}))
+	if p.errors != 3 {
+		t.Fatal("another server's start removed problems", p.errors)
+	}
+	p.update(report("go", false, map[string][]lspbridge.Diagnostic{"a.go": nil}))
+	if p.errors != 2 || p.files["b.go"] == nil {
+		t.Fatal("clearing one file changed others", p.files)
+	}
+	p.update(report("go", true, nil))
+	if p.errors != 1 || p.files["c.ts"] == nil {
+		t.Fatal("a new server kept what the old one found", p.files)
+	}
+}
+
+// The list must not blink while the server checks an edit.
+func TestProblemsKeepLastReport(t *testing.T) {
+	a := scrollApp()
+	a.current().Name = "demo.ts"
+	a.prefs.EnableLSP = true
+	defer a.stopLSP()
+	now := time.Now()
+	a.tickDiagnostics(now)
+	report := func(items ...lspbridge.Diagnostic) {
+		a.lsp.project.add(&lspbridge.ProjectReport{Group: "typescript", Files: map[string][]lspbridge.Diagnostic{"demo.ts": items}})
+		a.tickDiagnostics(now)
+	}
+	report(problemAtLine(lspbridge.Error, 0, 0, "bad"))
+	a.doc().version++
+	a.tickDiagnostics(now)
+	if len(a.problemRows()) != 2 {
+		t.Fatal("an edit cleared the list")
+	}
+	report()
+	if len(a.problemRows()) != 0 {
+		t.Fatal("fixed problems stayed listed")
+	}
+}
+
+// The TypeScript server only checks files that are open in it.
+func TestProblemsInOpenTabs(t *testing.T) {
+	a := keyApp(t, regularMode, "package a\n")
+	a.prefs.EnableLSP, a.TrustLSP = true, true
+	for _, name := range []string{"one.ts", "two.js", "three.ts"} {
+		must(t, os.WriteFile(filepath.Join(a.root, name), []byte("let x\n"), 0600))
+		a.openMode(name, false)
+	}
+	s, err := a.lspSnapshot(lspbridge.Diagnostics, 0, "")
+	must(t, err)
+	if s.query.Name != "three.ts" || !slices.Equal(s.query.Open, []string{"one.ts", "two.js"}) {
+		t.Fatal("expected the other TypeScript tabs", s.query.Name, s.query.Open)
+	}
+	a.languageClient()
+	defer a.stopLSP()
+	bad := []lspbridge.Diagnostic{problemAtLine(lspbridge.Error, 0, 0, "bad")}
+	a.lsp.project.add(&lspbridge.ProjectReport{Group: "typescript", Files: map[string][]lspbridge.Diagnostic{"one.ts": bad, "two.js": bad, "lib.ts": bad}})
+	a.lsp.project.pending.Files["a.go"] = bad
+	now := time.Now()
+	a.tickDiagnostics(now)
+	d := &a.lsp.diagnostics
+	d.due = time.Time{}
+	a.tickDiagnostics(now)
+	if !d.due.IsZero() {
+		t.Fatal("asked again without a change")
+	}
+	a.removeTab(slices.IndexFunc(a.Tabs, func(t *tab) bool { return t.Name == "one.ts" }), true)
+	a.tickDiagnostics(now)
+	files := a.session.problems.files
+	if files["one.ts"] != nil || files["two.js"] == nil || files["lib.ts"] == nil || files["a.go"] == nil {
+		t.Fatal("expected only the closed tab to lose its problems", files)
+	}
+	if d.due.IsZero() {
+		t.Fatal("did not tell the server about the closed tab")
+	}
+
+	a.activate(slices.IndexFunc(a.Tabs, func(t *tab) bool { return t.Name == "a.go" }))
+	if s, err = a.lspSnapshot(lspbridge.Diagnostics, 0, ""); err != nil || len(s.query.Open) != 0 {
+		t.Fatal("gopls checks the project by itself", s.query.Open, err)
+	}
+}
+
+func TestProblemsPanelCloses(t *testing.T) {
+	a := problemsApp(t)
+	a.languageClient()
+	defer a.stopLSP()
+	report := func(reset bool, files map[string][]lspbridge.Diagnostic) {
+		a.lsp.project.add(&lspbridge.ProjectReport{Group: "typescript", Reset: reset, Files: files})
+		a.pollProblems()
+	}
+	bad := map[string][]lspbridge.Diagnostic{"demo.ts": {problemAtLine(lspbridge.Error, 0, 0, "bad")}}
+	a.toggleProblems()
+	report(false, map[string][]lspbridge.Diagnostic{"a/first.ts": nil})
+	if a.problemsPanel().h == 0 {
+		t.Fatal("closed with problems left")
+	}
+	// A restarted server first reports nothing, then what it finds.
+	report(true, nil)
+	if a.problemsPanel().h != 0 || a.editorBottom() != a.contentBottom() {
+		t.Fatal("an empty panel takes room")
+	}
+	report(false, bad)
+	if a.problemsPanel().h == 0 {
+		t.Fatal("a restarted server closed the panel")
+	}
+	report(false, map[string][]lspbridge.Diagnostic{"demo.ts": nil})
+	if a.ProblemsPanel || a.problemsPanel().h != 0 {
+		t.Fatal("the panel stayed open without problems")
+	}
+	report(false, bad)
+	if a.problemsPanel().h != 0 {
+		t.Fatal("the panel opened by itself")
+	}
+}
+
+func TestProblemInOtherFile(t *testing.T) {
+	a := keyApp(t, regularMode, "package a\n")
+	a.prefs.EnableLSP, a.TrustLSP = true, true
+	must(t, os.WriteFile(filepath.Join(a.root, "b.go"), []byte("one\n\ttwo three\n"), 0600))
+	files := map[string][]lspbridge.Diagnostic{"b.go": {problemAtLine(lspbridge.Error, 1, 5, "bad")}, "gone.go": {problemAtLine(lspbridge.Error, 1, 5, "bad")}}
+	a.session.problems.update(&lspbridge.ProjectReport{Group: "go", Files: files})
+	a.openProblem(1)
+	if a.activeName() != "b.go" || a.current() == nil || !a.current().Preview {
+		t.Fatal("did not preview the file", a.activeName())
+	}
+	for i := 0; i < 1000 && a.doc().src.ready != nil; i++ {
+		a.tick()
+		time.Sleep(time.Millisecond)
+	}
+	if at := a.doc().main().Head; at != len("one\n\ttwo ") {
+		t.Fatal("jumped to the wrong place", at)
+	}
+	a.openProblem(3)
+	if a.activeName() != "b.go" {
+		t.Fatal("opened a missing file")
+	}
+}
+
+// All of the count takes the color of the worst problem.
+func TestProblemCountColor(t *testing.T) {
+	a := problemsApp(t)
+	for _, want := range []ink{a.red, a.gitChanged} {
+		a.list = nil
+		a.drawStatus()
+		b := a.status.problems
+		for _, q := range a.list {
+			x := int(q.x)
+			if x >= b.x+29 && x < b.x+b.w && q.color == a.fg {
+				t.Fatal("part of the count has the usual color")
+			}
+		}
+		if !slices.ContainsFunc(a.list, func(q quad) bool { return int(q.x) >= b.x+29 && int(q.x) < b.x+b.w && q.color == want }) {
+			t.Fatal("the count is not colored")
+		}
+		a.session.problems.update(&lspbridge.ProjectReport{Group: "typescript", Files: map[string][]lspbridge.Diagnostic{"demo.ts": nil}})
+	}
+}
+
+func TestProblemsPanel(t *testing.T) {
+	a := problemsApp(t)
+	a.drawStatus()
+	b := a.status.problems
+	if b.w == 0 || b.x+b.w > a.status.cursor.x {
+		t.Fatal("expected the count before the line and column", b, a.status.cursor)
+	}
+	if a.editorBottom() != a.contentBottom() {
+		t.Fatal("a closed panel takes room")
+	}
+	clickAt(a, b.x+5, b.y+5)
+	p := a.problemsPanel()
+	if p.h == 0 || p.x != a.Width || p.y+p.h != a.contentBottom() {
+		t.Fatal("the count did not open the panel", p)
+	}
+	if s := a.editorList(); s.top()+s.height != p.y || a.sidebarList().top()+a.sidebarList().height != a.contentBottom() {
+		t.Fatal("the panel should only shorten the editor")
+	}
+	if a.editorRegion(p.x+50, p.y+5) != outsideEditor {
+		t.Fatal("the editor takes clicks inside the panel")
+	}
+
+	// A row jumps to its source, and Go Back returns.
+	s := a.problemsList()
+	clickAt(a, a.Width+80, s.origin()+s.stride+s.stride/2)
+	root := a.doc().root
+	if head := a.doc().main().Head; head != root.start(70)+4 || a.focus != "code" {
+		t.Fatal("jumped to the wrong place", head, a.focus)
+	}
+	if a.currentProblem(a.problemRows()) != 1 {
+		t.Fatal("the problem at the caret is not marked")
+	}
+
+	// The wheel scrolls the list and leaves the text alone.
+	a.stopScroll()
+	a.prefs.ScrollSpeed = 1
+	row := a.doc().row
+	a.mouse(event{kind: evWheel, x: a.Width + 80, y: s.top() + 20, dy: -1})
+	for i := 0; i < 100 && a.scrolling(); i++ {
+		a.animateScroll(time.Now().Add(time.Duration(i) * 16 * time.Millisecond))
+	}
+	if a.session.problems.row == 0 || a.doc().row != row {
+		t.Fatal("the wheel scrolled the wrong list", a.session.problems.row, a.doc().row-row)
+	}
+
+	c := a.problemsClose()
+	clickAt(a, c.x+c.w/2, c.y+c.h/2)
+	if a.ProblemsPanel || a.problemsPanel().h != 0 {
+		t.Fatal("the close button left the panel open")
+	}
+}
+
+func TestProblemsResize(t *testing.T) {
+	a := problemsApp(t)
+	a.toggleProblems()
+	normal := a.problemsHeight()
+	h := a.problemsHandle()
+	x, y := h.x+200, h.y+h.h/2
+	drag := func(to int) {
+		a.mouse(event{kind: evDown, button: 1, clicks: 1, x: x, y: a.problemsPanel().y})
+		a.mouse(event{kind: evMouse, x: x, y: to})
+		a.mouse(event{kind: evUp, button: 1, x: x, y: to})
+	}
+	drag(y - 100)
+	if a.problemsHeight() != normal+100 || a.drag != "" {
+		t.Fatal("the edge did not follow the pointer", normal, a.problemsHeight())
+	}
+	_, least, most := a.problemsLimits()
+	drag(0)
+	if a.problemsHeight() != most {
+		t.Fatal("the panel covers the editor", a.problemsHeight(), most)
+	}
+	drag(a.h)
+	if a.problemsHeight() != least {
+		t.Fatal("the panel can disappear", a.problemsHeight(), least)
+	}
+	a.mouse(event{kind: evDown, button: 1, clicks: 2, x: x, y: a.problemsPanel().y})
+	if a.problemsHeight() != normal {
+		t.Fatal("double-click did not restore the height")
+	}
+	// The header works like the edge.
+	y = a.problemsPanel().y + problemsBar/2
+	a.mouse(event{kind: evDown, button: 1, clicks: 1, x: x, y: y})
+	a.mouse(event{kind: evMouse, x: x, y: y - 50})
+	a.mouse(event{kind: evUp, button: 1, x: x, y: y - 50})
+	if a.problemsHeight() != normal+50 || a.drag != "" {
+		t.Fatal("the header did not resize the panel", normal, a.problemsHeight())
+	}
+}
+
+func TestProblemsHover(t *testing.T) {
+	a := problemsApp(t)
+	a.toggleProblems()
+	hovered := func() bool {
+		a.list = nil
+		a.drawProblems()
+		return slices.ContainsFunc(a.list, func(q quad) bool { return q.color == a.hover })
+	}
+	p, s := a.problemsPanel(), a.problemsList()
+	a.mx, a.my = p.x+60, s.origin()+2
+	if !hovered() {
+		t.Fatal("expected a highlighted row")
+	}
+	for _, y := range []int{p.y - 1, p.y + 1, p.y + problemsBar/2, a.contentBottom() + 2} {
+		if a.my = y; hovered() {
+			t.Fatal("a row lights up from outside the list", y-p.y)
+		}
+	}
+}
+
+// A line that an edit removed must not leave the document's bounds.
+func TestStaleProblem(t *testing.T) {
+	a := problemsApp(t)
+	a.doc().root = tiny("one\ntwo")
+	a.openProblem(1)
+	if head := a.doc().main().Head; head != a.doc().root.start(1) {
+		t.Fatal("expected the last line", head)
+	}
+}

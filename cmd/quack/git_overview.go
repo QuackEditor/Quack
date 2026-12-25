@@ -591,8 +591,7 @@ func (a *app) drawOverview(o *commitOverview) {
 	x, w := a.Width+1, a.w-a.Width-1
 	a.drawComparisonHeading()
 	mid := a.barHeight() + revisionBar/2
-	a.icon(iconGitDiff, x+18, mid, a.dim)
-	at := a.note(x+34, mid+4, a.fitName(&a.small, o.details.left+" → "+o.details.right, w/2), a.blue) + 12
+	at := a.revisionTitle(a.Width+revisionInset, mid+4, a.fitName(&a.small, o.details.left+" → "+o.details.right, w/2)) + 12
 	label := (&commitInspector{commitDetails: o.details}).filesLabel()
 	if at+a.width(&a.small, label) < a.revisionClose().x-90 {
 		at = a.note(at, mid+4, label, a.fg) + 12
@@ -1061,7 +1060,7 @@ func (a *app) dropStashed(drop func(*tab) bool) {
 	active, at := a.current(), a.Active
 	var tabs []*tab
 	for _, t := range a.Tabs {
-		if t.diff == nil || !t.Preview || t.Pinned || !drop(t) {
+		if t.diff == nil || t.diff.merge || !t.Preview || t.Pinned || !drop(t) {
 			tabs = append(tabs, t)
 			continue
 		}

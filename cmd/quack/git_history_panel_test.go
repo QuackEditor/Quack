@@ -385,6 +385,11 @@ func TestGraphPanelResize(t *testing.T) {
 	if a.graphBar().y != middle {
 		t.Fatal("double-click did not reset the height")
 	}
+	// The header works like the edge.
+	drag(middle+gitHeaderHeight/2, middle+gitHeaderHeight/2-40)
+	if got := a.graphBar().y; got != middle-40 || a.drag != "" {
+		t.Fatal("the header did not resize the panel", middle, got)
+	}
 }
 
 func TestBranchPanelControls(t *testing.T) {
@@ -407,7 +412,7 @@ func TestBranchPanelControls(t *testing.T) {
 	// A branch that was never pushed has the controls without the counts.
 	a.syncUI.snap.Remotes = []string{"origin"}
 	gear()
-	if a.picker != nil || a.syncHeight() != 29 {
+	if a.picker != nil || a.syncHeight() != syncRow {
 		t.Fatal("missing controls for an unpublished branch", a.syncHeight())
 	}
 	gear()
@@ -538,6 +543,45 @@ func TestGraphPanelEdgeHover(t *testing.T) {
 	for a.my = h.y; a.my < h.y+h.h; a.my++ {
 		if hovered() {
 			t.Fatal("a file lights up under the panel's edge", a.my-a.graphBar().y)
+		}
+	}
+}
+
+// A file cut off by the panel must not light up from inside the panel.
+func TestGraphPanelCapturesFileHover(t *testing.T) {
+	a, _ := graphPanelApp(t)
+	clickBranch(a)
+	waitGraph(t, a)
+	p := a.graphPane()
+	clickAt(a, a.historyLayout(&a.graph.rows[0]).hash+2, p.origin()+p.stride/2)
+	waitGraph(t, a)
+	v := a.inspection()
+	if v == nil || len(v.paths) == 0 {
+		t.Fatal("missing commit files")
+	}
+	for len(v.paths) < 40 {
+		v.paths = append(v.paths, v.paths[0])
+	}
+	a.files, a.ui.glyphs, a.prefs.GitAvatars = a.small, a.small.glyphs, avatarOff
+	hovered := func() bool {
+		a.list = nil
+		a.drawInspector(v, a.sidebarList())
+		return slices.ContainsFunc(a.list, func(q quad) bool { return q.color == a.hover })
+	}
+	h := a.graphHandle()
+	a.mx, a.my = 40, h.y-1
+	if !hovered() {
+		t.Fatal("expected the file above the panel")
+	}
+	// Whatever the scroll position, some row crosses the edge.
+	stride := a.sidebarList().stride
+	for height := 0; height < stride; height++ {
+		a.resizeGraphPanel(200 + height)
+		top := a.graphBar().y
+		for a.my = top; a.my < top+stride; a.my++ {
+			if hovered() {
+				t.Fatal("a file lights up under the panel", a.my-top)
+			}
 		}
 	}
 }

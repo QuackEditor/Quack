@@ -24,10 +24,12 @@ type Request struct {
 	Offset             int               // byte offset in the current draft
 	NewName            string            `json:",omitempty"`
 	Drafts             map[string]string `json:",omitempty"`
+	Open               []string          `json:",omitempty"` // tabs without edits, read from disk
 	Revision           uint64            `json:",omitempty"`
 	Saved              bool              `json:",omitempty"`
 	Highlight          bool              `json:",omitempty"`
 	WatchServer        bool              `json:",omitempty"`
+	Project            bool              `json:",omitempty"` // send ProjectReports
 	View               *TokenView        `json:",omitempty"`
 }
 
@@ -38,6 +40,7 @@ type Reply struct {
 	Edits       map[string][]TextEdit `json:",omitempty"`
 	// Reports are asynchronous and do not consume a request's reply.
 	Report    *DiagnosticReport `json:",omitempty"`
+	Project   *ProjectReport    `json:",omitempty"`
 	Server    *ServerStatus     `json:",omitempty"`
 	TokenMode string            `json:",omitempty"`
 	Colors    *TokenReport      `json:",omitempty"`
@@ -119,6 +122,15 @@ type DiagnosticReport struct {
 	Items    []Diagnostic
 }
 
+// Problems in any file of the project, open or not. A report only has files
+// that changed since the one before. An empty list clears a file. Reset starts
+// over for the group, whose server has just loaded the project.
+type ProjectReport struct {
+	Group string
+	Reset bool                    `json:",omitempty"`
+	Files map[string][]Diagnostic `json:",omitempty"`
+}
+
 type Diagnostic struct {
 	Range                 struct{ Start, End Position }
 	Severity              int
@@ -144,6 +156,10 @@ type TextEdit struct {
 	Range   struct{ Start, End Position }
 	NewText string
 }
+
+// NeedsOpenFiles reports whether a group's servers only check files that are
+// open, so the other tabs have to be open there too.
+func NeedsOpenFiles(group string) bool { return group == "typescript" }
 
 // Language returns the LSP language ID and the group sharing a server.
 // Checking a file type never requires looking up an executable.

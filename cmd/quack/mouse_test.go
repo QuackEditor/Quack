@@ -59,8 +59,10 @@ func TestSidebarFollowsWindow(t *testing.T) {
 	fit(1000, 300)
 	a.resizeSidebar(200)
 	fit(2000, 400)
-	a.SidebarShare, a.Width = 0, defaultSidebarWidth
-	fit(1190, defaultSidebarWidth)
+	// The old default becomes the new one.
+	a.SidebarShare, a.Width = 0, oldSidebarWidth
+	fit(1000, 270)
+	fit(2000, 540)
 }
 
 func TestSidebarDividerHighlight(t *testing.T) {

@@ -66,7 +66,7 @@ func (a *app) mapPending() bool {
 
 // Each Git preview has its own deadline, cleared by pollGitProgress.
 func (a *app) contentPending() bool {
-	if a.session == nil {
+	if a.session == nil || a.syncUI.editor != nil {
 		return false
 	}
 	if p := a.revision; p != nil {
@@ -86,7 +86,7 @@ func (a *app) contentPending() bool {
 		return false
 	}
 	if t.doc == nil {
-		return t.download != nil
+		return t.download != nil || t.merges() && (a.syncUI.busy != nil || a.syncUI.then != nil)
 	}
 	return a.comparisonPending(t.doc)
 }
@@ -153,11 +153,15 @@ func (a *app) drawEditor(held []quad) {
 	if len(held) > 0 && h.frame == frame {
 		a.blame.hits = a.blame.hits[:0]
 		a.list = append(a.list, held...)
+	} else if c := a.merging(); c != nil {
+		a.drawMergeEditor(c)
+		a.drawStatus()
 	} else if a.compactReview() {
 		a.drawReview()
 		a.drawStatus()
 	} else {
 		a.codeView()
+		a.drawProblems()
 		a.drawStatus()
 	}
 	h.start, h.end, h.frame = start, len(a.list), frame

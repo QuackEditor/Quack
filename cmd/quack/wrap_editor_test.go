@@ -166,26 +166,20 @@ func TestWrapCompactPatch(t *testing.T) {
 }
 
 func TestWrapMergeScroll(t *testing.T) {
-	// Empty source rows don't need a font. Inject measured fragments to test
-	// asymmetric alignment and compact Result movement independently of DPI.
+	// The versions share the height of the longer one. The result uses its own.
 	a := scrollApp()
-	w := &mergeWrap{}
-	for i := range w.panes {
-		w.panes[i].set("abc\ndef")
-		w.panes[i].parts[0] = []mergeFragment{{0, 3, 0}}
-		w.panes[i].parts[1] = []mergeFragment{{4, 7, 0}}
+	a.prefs.WordWrap = true
+	long := strings.Repeat("word ", 40)
+	c := mergeFixture(long+"\nend", "short\nend", "short\nend")
+	v, _ := a.mergeView(c)
+	rows := v.lineRows(0, 0)
+	if rows < 3 || v.lineRows(1, 0) != 1 || v.screenRow(false, 1) != rows || v.screenRow(true, 1) != 1 {
+		t.Fatal(rows, v.tops, v.resultTops)
 	}
-	w.panes[0].parts[0] = []mergeFragment{{0, 1, 0}, {1, 2, 0}, {2, 3, 0}}
-	for _, side := range []int{0, 1} {
-		if p := a.stepMerge(w, side, mergePoint{}, 2); p != (mergePoint{0, 2}) {
-			t.Fatal(p)
+	for row, want := range map[int][2]int{0: {0, 0}, rows - 1: {0, rows - 1}, rows: {1, 0}} {
+		if line, sub := v.lineAt(false, row); line != want[0] || sub != want[1] {
+			t.Fatal(row, line, sub)
 		}
-		if p := a.stepMerge(w, side, mergePoint{1, 0}, -1); p != (mergePoint{0, 2}) {
-			t.Fatal(p)
-		}
-	}
-	if p := a.stepMerge(w, 2, mergePoint{0, 2}, 1); p != (mergePoint{1, 0}) {
-		t.Fatal(p)
 	}
 }
 

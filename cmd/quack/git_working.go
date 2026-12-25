@@ -63,7 +63,7 @@ func (a *app) drawWorkBar() {
 	if a.changes.endings {
 		title += " · Line endings differ"
 	}
-	a.note(a.Width+12, y+18, a.fitName(&a.small, title, a.diffViewBar().x-a.Width-20), a.blue)
+	a.note(a.Width+revisionInset, y+18, a.fitName(&a.small, title, a.diffViewBar().x-a.Width-20), a.blue)
 	a.drawDiffViews()
 	a.drawRevisionClose()
 }

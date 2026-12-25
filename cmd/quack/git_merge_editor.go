@@ -1,35 +1,72 @@
 package main
 
 import (
-	"fmt"
+	"math"
 	"strings"
 	"time"
-	"unicode/utf8"
 )
 
 // Result storage is independent of the tab underneath and never shares the
 // ordinary editor's save or stage commands.
 type mergeEditor struct {
-	wrap      *mergeWrap
-	skipZ     bool
-	snap      syncSnapshot
-	record    *syncRecord
-	field     input
-	row, x    int
-	problem   string
+	snap     syncSnapshot
+	record   *syncRecord
+	incoming string // the branch or commit being merged
+	field    input
+	problem  string
+	saveAt   time.Time // when to store what was typed
+
+	view   *mergeView
+	indent indentation
+	start  bool // show the first conflict once there is a layout
+
+	// The first row on screen of the result and of the versions above it, and
+	// which of them the other follows.
+	at, above    position
+	versionsLead bool
+	col          position
+
+	previous  bool // the caret is at the end of a wrapped row, not on the next
+	goal      int  // the column that Up and Down return to, or -1
 	selecting bool
+	words     cursor // the word or line that a double or triple click picked
+	unit      int    // clicks that began the selection
+}
+
+// The merge view while it fills the editor.
+func (a *app) merging() *mergeEditor {
+	if a.settings != nil || a.welcome != nil {
+		return nil
+	}
+	return a.syncUI.editor
+}
+
+// Storing a large file takes too long to do for every key.
+const mergeSaveDelay = 400 * time.Millisecond
+
+func (a *app) pollMerge(now time.Time) {
+	if c := a.syncUI.editor; c != nil && !c.saveAt.IsZero() && !now.Before(c.saveAt) {
+		a.storeMerge()
+	}
+}
+
+// The recovery record is about to be read, or typing paused.
+func (a *app) storeMerge() {
+	if c := a.syncUI.editor; c != nil && !c.saveAt.IsZero() {
+		c.save()
+		a.paint = a.paint || c.problem != ""
+	}
 }
 
 func (c *mergeEditor) save() bool {
+	c.saveAt = time.Time{}
 	d := c.record.Conflict
 	d.Result.Data = []byte(c.field.text)
 	d.Cursor = c.field.at
 	d.Anchor = c.field.anchor
-	d.Scroll = c.row
-	d.Horizontal = c.x
-	d.WrapSub = 0
-	if c.wrap != nil {
-		d.WrapSub = c.wrap.sub
+	if v := c.view; v != nil {
+		d.Scroll, d.WrapSub = v.lineAt(true, int(c.at))
+		d.Horizontal = int(c.col)
 	}
 	if e := c.record.save(); e != nil {
 		c.problem = e.Error()
@@ -39,14 +76,17 @@ func (c *mergeEditor) save() bool {
 	return true
 }
 
+// A conflict in the result. The marker lines start at from, base, mid and
+// end. Without the original text base is mid.
 type mergeBlock struct {
-	from, to    int
-	left, right string
+	from, to       int
+	base, mid, end int
+	left, right    string
 }
 
 func mergeBlocks(text string) []mergeBlock {
 	var list []mergeBlock
-	start, left, mid, right := -1, 0, -1, -1
+	start, left, base, mid, right := -1, 0, -1, -1, -1
 	for pos := 0; pos < len(text); {
 		end := strings.IndexByte(text[pos:], '\n')
 		if end < 0 {
@@ -57,16 +97,16 @@ func mergeBlocks(text string) []mergeBlock {
 		line := strings.TrimRight(text[pos:end], "\r\n")
 		switch {
 		case strings.HasPrefix(line, "<<<<<<< "):
-			start, left, mid, right = pos, end, -1, -1
+			start, left, base, mid, right = pos, end, -1, -1, -1
 		case start >= 0 && strings.HasPrefix(line, "||||||| "):
-			mid = pos
+			base = pos
 		case start >= 0 && line == "=======":
-			if mid < 0 {
-				mid = pos
+			if base < 0 {
+				base = pos
 			}
-			right = end
+			mid, right = pos, end
 		case start >= 0 && right >= 0 && strings.HasPrefix(line, ">>>>>>> "):
-			list = append(list, mergeBlock{start, end, text[left:mid], text[right:pos]})
+			list = append(list, mergeBlock{start, end, base, mid, pos, text[left:base], text[right:pos]})
 			start = -1
 		}
 		pos = end
@@ -90,99 +130,101 @@ func hasConflictMarker(text string) bool {
 
 // Restored local work is not staged and may contain such lines on purpose.
 func (c *mergeEditor) unresolved() bool {
+	if c.record.Conflict.gone() >= 0 {
+		return false
+	}
 	return len(mergeBlocks(c.field.text)) > 0 || c.record.Conflict.Stage == "merge" && hasConflictMarker(c.field.text)
 }
+
+// The conflict at the caret or after it. After the last one, start over.
+func activeBlock(blocks []mergeBlock, at int) int {
+	for i, b := range blocks {
+		if at < b.to {
+			return i
+		}
+	}
+	return 0
+}
+
 func (c *mergeEditor) accept(which int) {
-	f := &c.field
-	blocks := mergeBlocks(f.text)
+	blocks := mergeBlocks(c.field.text)
 	if len(blocks) == 0 {
 		c.problem = "No more marked conflicts · edit the result or mark resolved"
 		return
 	}
-	block := blocks[0]
-	for _, b := range blocks {
-		if f.at < b.to {
-			block = b
-			break
-		}
-	}
-	value := []string{block.left, block.right, block.left + block.right}[which]
-	f.splice(block.from, block.to, value, false)
+	c.acceptBlock(blocks[activeBlock(blocks, c.field.at)], which)
 }
-func mergeLine(text string, row int) (int, string) {
-	start := 0
-	for i := 0; i < row; i++ {
-		n := strings.IndexByte(text[start:], '\n')
-		if n < 0 {
-			return len(text), ""
-		}
-		start += n + 1
-	}
-	line, _, ended := strings.Cut(text[start:], "\n")
-	if ended {
-		line = strings.TrimSuffix(line, "\r")
-	}
-	return start, line
+
+func (c *mergeEditor) acceptBlock(b mergeBlock, which int) {
+	value := []string{b.left, b.right, b.left + b.right}[which]
+	c.field.splice(b.from, b.to, value, false)
+	c.previous, c.goal = false, -1
 }
-func mergePosition(f *input) (int, int) {
-	return strings.Count(f.text[:f.at], "\n"), f.at - 1 - strings.LastIndexByte(f.text[:f.at], '\n')
-}
-func (a *app) mergeButtons(c *mergeEditor, hit *event) {
-	d := c.record.Conflict
-	y := a.barHeight() + (a.h-a.barHeight())/2
-	actions := []string{"Use left", "Use right", "Both", "Next", "Save", "Mark resolved", "Back"}
-	if d.Stage != "merge" {
-		actions[4] = "Keep draft"
-		actions[5] = "Apply result"
-	}
-	right := a.w - 6
-	for i := len(actions) - 1; i >= 0; i-- {
-		label := actions[i]
-		width := a.width(&a.small, label) + 16
-		right -= width
-		b := box{right, y, width - 2, 26}
-		if hit == nil {
-			face := box{b.x, y + 3, b.w, toolHeight}
-			if over := a.overTool(b); i == 5 {
-				a.toolText(face, label, false, a.actionFace(face, actionRadius, primaryAction, over, false))
-			} else {
-				a.toolButton(face, label, false, over)
+
+func (a *app) runMergeAction(c *mergeEditor, action mergeAction, region int) {
+	v, _ := a.mergeView(c)
+	if d := c.record.Conflict; d.gone() >= 0 && action <= useBoth {
+		a.paint = true
+		switch action {
+		case mergeAction(d.gone()):
+			if c.save() {
+				d.Result = syncFile{}
+				a.resolveFile(c.snap, c.record, true)
 			}
-			continue
-		}
-		if !b.has(hit.x, hit.y) {
-			continue
-		}
-		switch i {
-		case 0, 1, 2:
-			c.accept(i)
-		case 3:
-			blocks := mergeBlocks(c.field.text)
-			if len(blocks) > 0 {
-				k := blocks[0].from
-				for _, p := range blocks {
-					if p.from > c.field.at {
-						k = p.from
-						break
-					}
-				}
-				c.field.lastType = time.Time{}
-				c.field.at = k
-				c.field.anchor = k
-			}
-		case 4, 5, 6:
-			a.finishMergeEdit(c, i)
+		case useCurrent, useIncoming:
+			a.finishMergeEdit(c, 5)
 		}
 		return
 	}
+	switch action {
+	case useCurrent, useIncoming, useBoth:
+		if region >= 0 && region < len(v.regions) {
+			c.acceptBlock(v.regions[region].mergeBlock, int(action))
+		} else {
+			c.accept(int(action))
+			a.revealMerge(c)
+		}
+		if c.problem == "" || len(v.regions) > 0 {
+			c.save()
+		}
+	case prevConflict, nextConflict:
+		n := len(v.regions)
+		if n == 0 {
+			break
+		}
+		i := activeBlock(v.blocks(), c.field.at)
+		if at := v.regions[i].from; action == prevConflict {
+			i--
+		} else if c.field.at >= at && c.field.at < v.regions[i].to {
+			i++
+		}
+		a.showConflict(c, (i+n)%n)
+	case undoMerge:
+		if len(c.field.undo) == 0 {
+			break
+		}
+		c.field.history(false)
+		a.mergeEdited(c)
+	case saveMerge:
+		a.finishMergeEdit(c, 4)
+	case resolveMerge:
+		a.finishMergeEdit(c, 5)
+	}
+	a.paint = true
 }
+
 func (a *app) finishMergeEdit(c *mergeEditor, action int) {
 	if !c.save() {
 		return
 	}
+	if action == 6 && a.mergeTabOpen() {
+		if a.current().Preview {
+			a.removeTab(a.Active, false)
+		}
+		return
+	}
 	if action == 6 || action == 4 && c.record.Conflict.Stage != "merge" {
-		a.syncUI.editor = nil
-		a.syncUI.next = time.Time{}
+		a.closeMerge()
 		return
 	}
 	if action == 5 && c.unresolved() {
@@ -191,229 +233,360 @@ func (a *app) finishMergeEdit(c *mergeEditor, action int) {
 	}
 	a.resolveFile(c.snap, c.record, action == 5)
 }
-func (a *app) mergeEvent(e event) bool {
-	c := a.syncUI.editor
-	if c == nil || a.picker != nil || e.kind == evQuit || e.kind == evWindow || e.kind == evRaise {
-		return false
+
+// Take over the editor from whatever filled it, as a newly opened tab would.
+func (a *app) openMerge(c *mergeEditor) {
+	a.closeRevision()
+	a.closeReview()
+	if v := a.inspection(); v != nil {
+		if a.history.fromBlame {
+			a.closeHistory()
+		} else {
+			a.endInspection()
+		}
 	}
-	f := &c.field
-	top := a.barHeight() + (a.h-a.barHeight())/2 + 28
-	line := max(18, a.fieldLine()+2)
-	rows := max(1, (a.h-top-24)/line)
+	a.endComparison()
+	a.closeHunk()
+	a.cancelScan()
+	a.stopScroll()
+	a.keys.resetFocus()
+	a.dismissCommitHint()
+	if a.lsp != nil {
+		a.dismissHover()
+	}
+	c.goal = -1
+	a.drag = ""
+	if c.tabbed() {
+		a.selectMergeTab(c.record.Conflict.Name)
+	}
+	a.syncUI.editor = c
+	a.bindEditor()
+	a.focus, a.paint = "code", true
+}
+
+func (a *app) closeMerge() {
+	if a.syncUI.editor == nil {
+		return
+	}
+	a.stopScroll()
+	if strings.HasPrefix(a.drag, "merge") {
+		a.drag = ""
+	}
+	if t := a.current(); t.merges() {
+		t.diff.asked = false
+	}
+	a.syncUI.editor = nil
+	a.syncUI.next = time.Time{}
+	a.bindEditor()
 	a.paint = true
-	if e.kind == evKey {
-		c.skipZ = false
-		if e.alt && !e.altGr && !e.shift && !e.ctrl && e.key == "Z" {
-			c.skipZ = true
-			a.setWrap(c.wrapName(), false)
-			return true
+}
+
+// Keep the draft when something else opens in the editor. If it can't be
+// saved, the merge view stays and shows why.
+func (a *app) leaveMerge() bool {
+	if c := a.syncUI.editor; c != nil {
+		if !c.save() {
+			return false
 		}
-		if e.ctrl && e.shift && e.key == "P" {
-			a.showPicker(&commandPalette{focus: a.focus, hint: "Type a command", all: []command{{"Toggle Word Wrap", "Z", alt, toggleWordWrap}, {"Use Default Word Wrap", "", 0, defaultWordWrap}}})
-			return true
-		}
-	}
-	if e.kind == evText && c.skipZ {
-		c.skipZ = false
-		if strings.EqualFold(e.key, "Z") {
-			return true
-		}
-	}
-	if e.kind == evDown && e.button == 1 && a.mergeWrapBox().has(e.x, e.y) {
-		a.setWrap(c.wrapName(), false)
-		return true
-	}
-	w := a.mergeLayout(c)
-	switch e.kind {
-	case evWheel:
-		if w != nil {
-			if e.shift || e.dy == 0 {
-				return true
-			}
-			side := 2
-			if e.y < top {
-				side = 0
-			}
-			pos := a.stepMerge(w, side, mergePoint{c.row, w.sub}, -int(e.dy*3))
-			c.row, w.sub = pos.line, pos.sub
-		} else if e.shift || e.dx != 0 {
-			c.x = max(0, c.x+int((e.dx-e.dy)*42))
-		} else {
-			c.row = clamp(c.row-int(e.dy*3), 0, strings.Count(f.text, "\n"))
-		}
-		c.save()
-		return true
-	case evMouse, evDown, evUp:
-		a.mx, a.my = e.x, e.y
-		if e.kind == evUp {
-			c.selecting = false
-			return true
-		}
-		if e.kind == evMouse && !c.selecting {
-			return true
-		}
-		if e.kind == evDown && e.y < top {
-			a.mergeButtons(c, &e)
-			if a.syncUI.editor == nil || a.syncUI.writing {
-				return true
-			}
-		} else {
-			f.lastType = time.Time{}
-			if w != nil {
-				w.goal = -1
-				a.hitMerge(c, a.stepMerge(w, 2, mergePoint{c.row, w.sub}, (e.y-top)/line), e.x-12)
-			} else {
-				start, body := mergeLine(f.text, max(0, c.row+(e.y-top)/line))
-				col := a.inputHit(&input{text: body}, e.x-12+c.x)
-				f.at = start + col.Head
-			}
-			if e.kind == evDown {
-				c.selecting = true
-				if !e.shift {
-					f.anchor = f.at
-				}
-			}
-		}
-	case evText:
-		f.insert(e.key)
-	case evKey:
-		switch e.key {
-		case "Escape":
-			a.finishMergeEdit(c, 6)
-			return true
-		case "S":
-			if e.ctrl {
-				a.finishMergeEdit(c, 4)
-				return true
-			}
-		case "Return", "Keypad Enter":
-			if e.ctrl {
-				a.finishMergeEdit(c, 5)
-				return true
-			}
-			f.insert("\n")
-		case "Tab":
-			f.insert("\t")
-		case "Up", "Down", "PageDown", "PageUp", "Home", "End":
-			f.lastType = time.Time{}
-			if w != nil {
-				a.moveMerge(c, e, rows)
-				break
-			}
-			row, col := mergePosition(f)
-			row += map[string]int{"Up": -1, "Down": 1, "PageUp": -rows, "PageDown": rows}[e.key]
-			start, l := mergeLine(f.text, max(0, row))
-			col = min(len(l), col)
-			if e.key == "Home" {
-				col = 0
-			} else if e.key == "End" {
-				col = len(l)
-			}
-			for col > 0 && col < len(l) && !utf8.RuneStart(l[col]) {
-				col--
-			}
-			f.at = start + col
-			if !e.shift {
-				f.anchor = f.at
-			}
-		default:
-			if w != nil {
-				w.previous = false
-				w.goal = -1
-			}
-			f.key(e)
-		}
-	}
-	if w != nil {
-		a.revealMerge(c, rows)
-	} else {
-		row, col := mergePosition(f)
-		c.row = clamp(c.row, max(0, row-rows+1), row)
-		px := a.width(&a.files, f.text[f.at-col:f.at])
-		c.x = clamp(c.x, max(0, px-a.w+36), px)
-	}
-	if c.problem == "" || e.kind == evText || e.kind == evKey {
-		c.save()
+		a.closeMerge()
 	}
 	return true
 }
 
-func (a *app) drawMergeEditor(c *mergeEditor) {
-	d := c.record.Conflict
-	height := max(18, a.fieldLine()+2)
-	bar := a.barHeight()
-	middle := bar + (a.h-bar)/2
-	a.full()
-	a.fill(0, bar, a.w, a.h-bar, a.bg)
-	w := a.mergeLayout(c)
-	pane := func(b box, side int) {
-		editable := side == 2
-		if w != nil {
-			a.clip = b
-			a.drawMergeRows(c, side, b, height)
-			a.full()
-			return
+// Handle input meant for the merge view. The sidebar, tabs, status bar and
+// shortcuts that don't edit text work as they do beside any file.
+func (a *app) mergeEvent(e event) bool {
+	c := a.merging()
+	if c == nil {
+		return false
+	}
+	switch e.kind {
+	case evMouse, evDown, evUp:
+		return a.mergeMouse(c, e)
+	case evText, evKey:
+		if a.focus != "code" || a.dialog != "" || a.popupOpen() || a.confirming() {
+			return false
 		}
-		value := c.field.text
-		if side == 0 {
-			value = string(d.Left.Data)
-		} else if side == 1 {
-			value = string(d.Right.Data)
+		if e.kind == evText {
+			a.mergeText(c, e.key)
+			return true
 		}
-		a.clip = b
-		pos, _ := mergeLine(value, c.row)
-		for y := b.y; y < b.y+b.h && pos <= len(value); y += height {
-			l, _, _ := strings.Cut(value[pos:], "\n")
-			x := b.x + 12 - c.x
-			fg := a.fg
-			if editable {
-				if strings.HasPrefix(l, "<<<<<<<") || strings.HasPrefix(l, ">>>>>>>") || l == "=======" {
-					fg = a.red
-				}
-				f := &c.field
-				lo, hi := max(pos, min(f.at, f.anchor)), min(pos+len(l), max(f.at, f.anchor))
-				if lo < hi {
-					a.fill(x+a.width(&a.files, l[:lo-pos]), y, a.width(&a.files, value[lo:hi]), height, a.selection)
-				}
-				if pos <= f.at && f.at <= pos+len(l) {
-					a.fill(x+a.width(&a.files, l[:f.at-pos]), y, 2, height, a.blue)
-				}
+		return a.mergeKey(c, e)
+	}
+	return false
+}
+
+func (a *app) mergeText(c *mergeEditor, s string) {
+	skip := a.keys.skipText
+	a.keys.skipText = ""
+	if a.suppressText || skip != "" && strings.EqualFold(s, skip) {
+		a.suppressText = false
+		return
+	}
+	c.field.insert(s)
+	a.mergeEdited(c)
+}
+
+func (a *app) mergeEdited(c *mergeEditor) {
+	c.previous, c.goal = false, -1
+	a.revealMerge(c)
+	c.saveAt = time.Now().Add(mergeSaveDelay)
+	a.paint = true
+}
+
+func (a *app) mergeKey(c *mergeEditor, e event) bool {
+	a.keys.skipText = ""
+	f := &c.field
+	plain := !e.ctrl && !e.alt
+	switch e.key {
+	case "Escape":
+		if !plain {
+			return false
+		}
+		a.finishMergeEdit(c, 6)
+	case "F7":
+		if !plain {
+			return false
+		}
+		action := nextConflict
+		if e.shift {
+			action = prevConflict
+		}
+		a.runMergeAction(c, action, -1)
+	case "1", "2", "3":
+		if !e.alt || e.altGr || e.ctrl || e.shift {
+			return false
+		}
+		a.keys.skipText = e.key
+		a.runMergeAction(c, mergeAction(e.key[0]-'1'), -1)
+	case "Z":
+		if e.alt && !e.altGr && !e.ctrl && !e.shift {
+			a.keys.skipText = "Z"
+			a.setWrap(c.wrapName(), false)
+			break
+		}
+		if !e.ctrl || e.alt {
+			return false
+		}
+		f.key(e)
+		a.mergeEdited(c)
+	case "S":
+		if !e.ctrl || e.shift || e.alt {
+			return false
+		}
+		a.finishMergeEdit(c, 4)
+	case "A", "C", "X", "V", "Y":
+		if !e.ctrl || e.alt || e.shift && e.key != "V" {
+			return false
+		}
+		f.key(e)
+		if e.key == "X" || e.key == "V" || e.key == "Y" {
+			a.mergeEdited(c)
+		}
+	case "Return", "Keypad Enter":
+		if e.alt {
+			return false
+		}
+		if e.ctrl {
+			a.finishMergeEdit(c, 5)
+			break
+		}
+		c.newLine()
+		a.mergeEdited(c)
+	case "Tab":
+		if !plain {
+			return false
+		}
+		if !e.shift {
+			f.insert(c.indent.unit())
+			a.mergeEdited(c)
+		}
+	case "Up", "Down", "PageUp", "PageDown", "Home", "End":
+		if e.alt || e.ctrl && e.key != "Home" && e.key != "End" {
+			return false
+		}
+		if e.ctrl {
+			f.key(e)
+			c.previous, c.goal = false, -1
+		} else {
+			a.moveMerge(c, e)
+		}
+		a.revealMerge(c)
+	case "Left", "Right", "Backspace", "Delete":
+		if e.alt {
+			return false
+		}
+		before := f.text
+		f.key(e)
+		if f.text != before {
+			a.mergeEdited(c)
+			break
+		}
+		c.previous, c.goal = false, -1
+		a.revealMerge(c)
+	default:
+		return false
+	}
+	a.paint = true
+	return true
+}
+
+// Keep the indentation, and the line ending the file uses.
+func (c *mergeEditor) newLine() {
+	f := &c.field
+	from, to := min(f.at, f.anchor), max(f.at, f.anchor)
+	start := strings.LastIndexByte(f.text[:from], '\n') + 1
+	indent := start
+	for indent < from && (f.text[indent] == ' ' || f.text[indent] == '\t') {
+		indent++
+	}
+	ending := "\n"
+	if i := strings.IndexByte(f.text, '\n'); i > 0 && f.text[i-1] == '\r' {
+		ending = "\r\n"
+	}
+	f.splice(from, to, ending+f.text[start:indent], true)
+}
+
+func (a *app) mergeMouse(c *mergeEditor, e event) bool {
+	if c.selecting {
+		a.mx, a.my, a.paint = e.x, e.y, true
+		switch e.kind {
+		case evUp:
+			if e.button == 1 {
+				c.selecting = false
+				c.save()
 			}
-			a.label(&a.files, x, y+height/2+a.fileBaseline, l, fg)
-			pos += len(l) + 1
+		case evMouse:
+			a.selectMerge(c, e, true)
 		}
-		a.full()
+		return true
 	}
-	labels := [2]string{"Current · " + c.snap.Branch, "Incoming · " + c.snap.Pull.name()}
-	if c.snap.Operation == "Rebase" {
-		labels = [2]string{"Updated branch", "Commit being replayed"}
+	if e.kind != evDown || a.drag != "" || a.popupOpen() || a.confirming() || a.dialog != "" || a.onSplit(e.x) {
+		return false
 	}
-	if d.Stage != "merge" {
-		labels = [2]string{"Updated file", "Local " + d.Stage}
+	v, f := a.mergeView(c)
+	handle := a.mergeHandle(f)
+	if !f.area.has(e.x, e.y) {
+		return false
 	}
-	a.fill(0, bar, a.w, 26, a.top)
-	half := a.w / 2
-	for i := range labels {
-		a.note(i*half+12, bar+17, a.fitName(&a.small, labels[i]+"   "+d.Name, half-22), a.blue)
-		pane(box{i * half, bar + 26, half, middle - bar - 27}, i)
+	a.mx, a.my, a.paint = e.x, e.y, true
+	a.focus = "code"
+	a.dismissCommitHint()
+	if e.button != 1 {
+		return true
 	}
-	a.fill(half, bar, 1, middle-bar, a.border)
-	a.fill(0, middle, a.w, 28, a.top)
-	a.note(10, middle+18, "RESULT", a.dim)
-	a.mergeButtons(c, nil)
-	pane(box{0, middle + 28, a.w, a.h - middle - 52}, 2)
-	a.fill(0, a.h-24, a.w, 24, a.top)
-	n := len(mergeBlocks(c.field.text))
-	word := "conflicts"
-	if n == 1 {
-		word = "conflict"
+	a.link, a.quickClick, a.quickCommit = editorLink{}, "", ""
+	if b, ok := a.mergeButtonAt(e.x, e.y); ok {
+		a.stopScroll()
+		c.problem = ""
+		a.runMergeAction(c, b.action, b.region)
+		return true
 	}
-	note := fmt.Sprintf("%s · %d %s remaining   ·   Ctrl+Enter to resolve", d.Name, n, word)
-	if c.problem != "" {
-		note = c.problem
-	} else if a.notice != "" {
-		note = a.notice
+	if handle.has(e.x, e.y) || f.bar.has(e.x, e.y) {
+		if e.clicks == 2 {
+			a.syncUI.mergeShare = 0
+		} else {
+			a.drag, a.grab = "mergeSplit", e.y-f.bar.y
+		}
+		return true
 	}
-	a.note(10, a.h-8, a.fitName(&a.small, note, a.w-76), a.fg)
-	a.drawWrapButton(a.mergeWrapBox(), c.wrapName())
+	for _, result := range []bool{false, true} {
+		s, mode := a.mergeList(c, v, f, result), "mergeTopScroll"
+		if result {
+			mode = "mergeScroll"
+		}
+		if a.mergeTrack(s).has(e.x, e.y) {
+			a.stopScroll()
+			c.versionsLead = !result
+			a.startDrag(s, e.y, mode)
+			return true
+		}
+	}
+	if f.panes[resultPane].has(e.x, e.y) {
+		c.selecting, c.unit = true, e.clicks
+		a.selectMerge(c, e, false)
+		a.stopScroll()
+		return true
+	}
+	// Pick the conflict under the pointer.
+	if f.panes[0].has(e.x, e.y) || f.panes[1].has(e.x, e.y) {
+		row, _ := v.lineAt(false, a.mergeList(c, v, f, false).index(e.y))
+		for _, r := range v.regions {
+			if row >= r.rows[0] && row < r.rows[1] {
+				c.field.lastType = time.Time{}
+				c.field.at, c.field.anchor, c.previous, c.goal = r.from, r.from, false, -1
+			}
+		}
+	}
+	return true
+}
+
+func (a *app) selectMerge(c *mergeEditor, e event, extend bool) {
+	v, frame := a.mergeView(c)
+	f, pane := &c.field, frame.panes[resultPane]
+	s := a.mergeList(c, v, frame, true)
+	y := e.y
+	if extend {
+		y = clamp(y, pane.y-s.stride, pane.y+pane.h+s.stride-1)
+	}
+	row := int(math.Floor(float64(y-s.origin()) / float64(s.stride)))
+	f.lastType = time.Time{}
+	c.goal = -1
+	a.hitMergeRow(c, v, max(0, row), e.x-pane.x-frame.gutter[resultPane]+c.col.pixels(a.cw))
+	span := point(f.at)
+	switch {
+	case c.unit == 2:
+		at := f.at
+		if at == f.len() || f.text[at] == '\n' || f.text[at] == '\r' {
+			at = f.prev(at)
+		}
+		if f.len() > 0 {
+			span = cursor{runStart(f, at, 0), runEnd(f, at, f.len())}
+		}
+	case c.unit >= 3:
+		m := &v.panes[resultPane]
+		line := m.lineAt(f.at)
+		span = cursor{m.starts[line], f.len()}
+		if line+1 < m.lines() {
+			span.Head = m.starts[line+1]
+		}
+	}
+	if !extend {
+		c.words = span
+		f.at = span.Head
+		if c.unit > 1 || !e.shift {
+			f.anchor = span.Anchor
+		}
+		return
+	}
+	if c.unit > 1 {
+		span = c.words.through(span)
+		f.anchor = span.Anchor
+	}
+	f.at = span.Head
+	a.revealMerge(c)
+}
+
+func (a *app) mergePointer(x, y int) (icon int, ok bool) {
+	c := a.merging()
+	if c == nil || a.drag != "" && a.drag != "mergeSplit" {
+		return cursorArrow, false
+	}
+	if a.drag == "mergeSplit" {
+		return cursorNS, true
+	}
+	_, f := a.mergeView(c)
+	if !f.area.has(x, y) {
+		return cursorArrow, false
+	}
+	if _, ok := a.mergeButtonAt(x, y); ok {
+		return cursorHand, true
+	}
+	if a.mergeHandle(f).has(x, y) {
+		return cursorNS, true
+	}
+	if pane := f.panes[resultPane]; pane.has(x, y) && x >= pane.x+f.gutter[resultPane] {
+		return cursorText, true
+	}
+	return cursorArrow, true
 }

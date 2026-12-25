@@ -16,6 +16,8 @@ import (
 type gitVersion struct{ mode, id string }
 type conflictStages [4]gitVersion
 
+func (s conflictStages) signature() string { return fmt.Sprint(s) }
+
 func indexEntries(ctx context.Context, root string, unmerged bool, names ...string) (map[string]conflictStages, error) {
 	flag := "--stage"
 	if unmerged {
@@ -92,9 +94,28 @@ func mergedVersion(ctx context.Context, root string, base, left, right syncFile)
 	}
 	return syncFile{mode, out}, e != nil, nil
 }
+
+// The side that deleted a file the other one changed, or -1. The merge view
+// shows what was deleted in its place.
+func (d *conflictDraft) gone() int {
+	if d.Stage != "merge" || d.Rename != nil || !d.Base.text() {
+		return -1
+	}
+	switch {
+	case d.Left.Mode == "" && d.Right.text():
+		return 0
+	case d.Right.Mode == "" && d.Left.text():
+		return 1
+	}
+	return -1
+}
 func readConflict(ctx context.Context, s syncSnapshot, name string, stages conflictStages) (*conflictDraft, error) {
-	d := &conflictDraft{Name: name, Stage: "merge", Signature: fmt.Sprint(stages)}
+	d := &conflictDraft{Name: name, Stage: "merge", Signature: stages.signature()}
 	var e error
+	// The original only adds highlighting. Not every conflict has one.
+	if base, err := stages[1].read(ctx, s.Root); err == nil && base.text() {
+		d.Base = base
+	}
 	if d.Left, e = stages[2].read(ctx, s.Root); e != nil {
 		return nil, e
 	}
@@ -121,7 +142,7 @@ func stagedConflict(ctx context.Context, root string, d *conflictDraft, stage bo
 	if err != nil {
 		return err
 	}
-	if fmt.Sprint(entries[d.Name]) != d.Signature {
+	if entries[d.Name].signature() != d.Signature {
 		return errors.New("Conflict changed · review again")
 	}
 	disk, err := diskVersion(root, d.Name)
@@ -180,6 +201,10 @@ func (a *app) conflictList(s syncSnapshot) {
 	})
 }
 func (a *app) openConflict(s syncSnapshot, d *conflictDraft) {
+	// Another conflict can still be open. Store it before reading the record.
+	if !a.leaveMerge() {
+		return
+	}
 	r, e := loadSyncRecord(s.Root)
 	if e != nil {
 		a.message(e.Error())
@@ -207,6 +232,7 @@ func (a *app) openConflict(s syncSnapshot, d *conflictDraft) {
 	replaced := false
 	if saved != nil {
 		if saved.Stage != "merge" || saved.matches(d) {
+			saved.Base = d.Base
 			d = saved
 		} else if saved.Result.Mode != "" && !saved.Result.same(d.Result) {
 			r.Replaced = append(r.Replaced, saved)
@@ -250,22 +276,34 @@ func (a *app) resumeConflict(s syncSnapshot, r *syncRecord) {
 		a.resolveFile(s, r, true)
 		return
 	}
-	if d.Left.text() && d.Right.text() {
-		c := &mergeEditor{snap: s, record: r}
+	gone := d.gone()
+	if gone >= 0 && d.Result.Mode == "" {
+		// The deletion was chosen before but didn't go through.
+		d.Result = d.Left
+		if gone == 0 {
+			d.Result = d.Right
+		}
+	}
+	if gone >= 0 || d.Left.text() && d.Right.text() {
+		c := &mergeEditor{snap: s, record: r, incoming: incomingName(s)}
 		c.field.set(string(d.Result.Data))
 		c.field.multiline = true
 		c.field.at = clamp(d.Cursor, 0, len(c.field.text))
 		c.field.anchor = clamp(d.Anchor, 0, len(c.field.text))
-		c.row = d.Scroll
-		c.x = d.Horizontal
-		a.syncUI.editor = c
-		a.paint = true
+		if blocks := mergeBlocks(c.field.text); len(blocks) > 0 && d.Cursor == 0 && d.Anchor == 0 && d.Scroll == 0 {
+			c.field.at, c.field.anchor, c.start = blocks[0].from, blocks[0].from, true
+		}
+		a.openMerge(c)
 		return
 	}
 	actions := []revisionAction{}
+	_, sides := (&mergeEditor{snap: s, record: r}).sideNames()
+	for i := range sides {
+		sides[i] = strings.TrimPrefix(sides[i], "Use ")
+	}
 	for i, v := range []syncFile{d.Left, d.Right} {
 		v := v
-		label := []string{"Keep left", "Keep right"}[i]
+		label := "Keep " + sides[i]
 		if v.Mode == "" {
 			label = "Accept deletion"
 		} else {
@@ -274,7 +312,7 @@ func (a *app) resumeConflict(s syncSnapshot, r *syncRecord) {
 		actions = append(actions, revisionAction{label, func() { d.Result = v; a.resolveFile(s, r, true) }})
 	}
 	if d.Left.Mode != "" && d.Right.Mode != "" {
-		actions = append(actions, revisionAction{"Keep both · save right separately…", func() {
+		actions = append(actions, revisionAction{"Keep both · save " + sides[1] + " separately…", func() {
 			a.syncInput("New repository path", d.Name+".incoming", func(name string) {
 				if err := putVersion(s.Root, name, syncFile{}, d.Right); err != nil {
 					a.message(err.Error())
@@ -297,8 +335,13 @@ func (a *app) resolveFile(s syncSnapshot, r *syncRecord, stage bool) {
 		a.message(err.Error())
 		return
 	}
-	a.syncUI.editor = nil
-	a.syncChange(s, "Resolving "+d.Name, true, func(ctx context.Context) error {
+	label := "Saving " + d.Name
+	if stage {
+		a.closeMerge()
+		a.holdMergeTabs()
+		label = "Resolving " + d.Name
+	}
+	a.syncChange(s, label, true, func(ctx context.Context) error {
 		if err := stagedConflict(ctx, s.Root, d, stage); err != nil {
 			return err
 		}
@@ -309,13 +352,20 @@ func (a *app) resolveFile(s syncSnapshot, r *syncRecord, stage bool) {
 	}, func(err error) {
 		if err != nil {
 			a.message(err.Error())
+			if i := a.findMergeTab(d.Name); i >= 0 {
+				a.Tabs[i].diff.asked = false // show it again
+			}
 			return
 		}
-		a.syncUI.editor = nil
 		if stage {
-			a.message("Resolved " + d.Name + " · Continue when ready")
+			a.notify(iconCheck, "Resolved "+d.Name)
+			name := d.Name
+			if d.Rename != nil {
+				name = d.Rename.Left // stands for all its paths in the list
+			}
+			a.nextConflictFile(name)
 		} else {
-			a.message("Saved result · unstaged")
+			a.notify(iconCheck, "Saved "+d.Name+" · not marked resolved yet")
 		}
 	})
 }
@@ -330,14 +380,24 @@ func (a *app) saveCopy(s syncSnapshot, label, path string, v syncFile) revisionA
 	}}
 }
 
-func (a *app) recoverMenu(s syncSnapshot) {
+// The unfinished work of this project, if there is any.
+func (a *app) recoveryRecord(s syncSnapshot) (*syncRecord, bool) {
+	a.storeMerge()
 	r, e := loadSyncRecord(s.Root)
 	if e != nil {
 		a.message(e.Error())
-		return
+		return nil, false
 	}
 	if r != nil && r.Project != "" && r.Project != a.root {
 		a.message("Resume the Git operation in " + r.Project)
+		return nil, false
+	}
+	return r, true
+}
+
+func (a *app) recoverMenu(s syncSnapshot) {
+	r, ok := a.recoveryRecord(s)
+	if !ok {
 		return
 	}
 	var list []revisionAction
@@ -452,4 +512,26 @@ func (a *app) recoverMenu(s syncSnapshot) {
 		}})
 	}
 	a.syncMenu(s.Operation+" · Local work", append(list, exports...)...)
+}
+
+// Name what is being merged, from the message Git prepared for the commit.
+func incomingName(s syncSnapshot) string {
+	if s.Operation != "Merge" || s.Dir == "" {
+		return ""
+	}
+	b, err := os.ReadFile(filepath.Join(s.Dir, "MERGE_MSG"))
+	if err != nil {
+		return ""
+	}
+	line, _, _ := strings.Cut(string(b), "\n")
+	if _, rest, ok := strings.Cut(line, "'"); ok && strings.HasPrefix(line, "Merge ") {
+		if name, _, ok := strings.Cut(rest, "'"); ok {
+			return name
+		}
+	}
+	id, err := os.ReadFile(filepath.Join(s.Dir, "MERGE_HEAD"))
+	if err != nil || len(id) < 7 {
+		return ""
+	}
+	return string(id[:7])
 }

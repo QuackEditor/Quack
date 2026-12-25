@@ -80,6 +80,10 @@ func (a *app) closeRevision() {
 // An explicit exit returns to the tab that was active before browsing.
 // Switching tabs or refreshing history must never redirect focus.
 func (a *app) exitHistory() {
+	if a.syncUI.editor != nil {
+		a.closePreview()
+		return
+	}
 	if a.inspection() != nil {
 		a.leaveInspection()
 		return

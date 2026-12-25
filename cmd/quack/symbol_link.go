@@ -44,7 +44,7 @@ func (a *app) refreshSymbolLink() {
 
 func (a *app) symbolLinkAt(x, y int) cursor {
 	if a.drag != "" || a.tabRow.drag != nil || a.settings != nil || a.welcome != nil || a.dialog != "" ||
-		a.popupOpen() || a.syncUI.editor != nil || a.editorRegion(x, y) != editorText {
+		a.popupOpen() || a.editorRegion(x, y) != editorText {
 		return cursor{}
 	}
 	if c := a.activeHoverCard(); c != nil && c.panel.has(x, y) {

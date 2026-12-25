@@ -55,7 +55,7 @@ func (a *app) graphPanelLimits() (space, least, most int) {
 	row := a.searchRow()
 	space = a.contentBottom() - row.y - row.h
 	fixed := gitHeaderHeight + a.syncHeight()
-	most = max(fixed+1, space-a.sidebarStride()-2*treePad)
+	most = max(fixed+1, space-a.conflictHeight()-a.sidebarStride()-2*treePad)
 	return space, min(most, fixed+3*a.commitStride()), most
 }
 
@@ -91,11 +91,19 @@ func (a *app) graphSearchButton() box {
 	return box{}
 }
 
-// Drag the panel's top edge to resize it.
 // Where the panel's edge meets the sidebar's, one drag resizes both.
 func (a *app) onSplitCorner(x, y int) bool {
 	b := a.graphBar()
 	return b.h > 0 && a.onSplit(x) && abs(y-b.y) <= 2*splitGrab
+}
+
+// Dragging the panel's top edge resizes it, and so does the rest of its header.
+func (a *app) pressGraphHandle(y int, doubleClick bool) {
+	if doubleClick {
+		a.GraphShare = defaultGraphShare
+	} else {
+		a.drag, a.grab = "graphSplit", y-a.graphBar().y
+	}
 }
 
 func (a *app) graphHandle() box {

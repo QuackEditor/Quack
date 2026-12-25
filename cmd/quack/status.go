@@ -3,22 +3,24 @@ package main
 import (
 	"fmt"
 	"strconv"
+
+	"github.com/QuackEditor/Quack/internal/lspbridge"
 )
 
 const statusHeight = 28
 
 type statusBar struct {
-	branch, branches, git, path, cursor, indent, format, wrap, language, keyboard box
-	copied                                                                        bool
-	menu, focus                                                                   int
-	pressed                                                                       menuPress
-	root                                                                          *tree
-	bom                                                                           bool
-	info, encoding                                                                string
+	branch, branches, git, path, cursor, indent, format, wrap, language, keyboard, problems box
+	copied                                                                                  bool
+	menu, focus                                                                             int
+	pressed                                                                                 menuPress
+	root                                                                                    *tree
+	bom                                                                                     bool
+	info, encoding                                                                          string
 }
 
 func (a *app) contentBottom() int {
-	if a.settings == nil && (a.doc() != nil || a.git.branch != "" || a.review != nil) {
+	if a.settings == nil && (a.doc() != nil || a.git.branch != "" || a.review != nil || a.syncUI.editor != nil) {
 		return a.h - statusHeight
 	}
 	return a.h
@@ -261,8 +263,8 @@ func (a *app) drawStatusFile(x, right int, name string) {
 
 func (a *app) drawStatus() {
 	s, d := &a.status, a.doc()
-	s.git, s.branch, s.branches, s.wrap, s.language, s.format = box{}, box{}, box{}, box{}, box{}, box{}
-	if d == nil && a.git.branch == "" && a.review == nil {
+	s.git, s.branch, s.branches, s.wrap, s.language, s.format, s.problems = box{}, box{}, box{}, box{}, box{}, box{}, box{}
+	if d == nil && a.git.branch == "" && a.review == nil && a.syncUI.editor == nil {
 		*s = statusBar{}
 		return
 	}
@@ -297,7 +299,7 @@ func (a *app) drawStatus() {
 	if d == nil || a.review != nil || a.inspection() != nil || a.showingKept() {
 		*s = statusBar{pressed: s.pressed, keyboard: s.keyboard, wrap: s.wrap, copied: s.copied}
 		x := a.drawBranch(mid, right-190)
-		if a.review != nil {
+		if a.review != nil && a.syncUI.editor == nil {
 			a.drawStatusFile(x, right-10, a.review.item.name)
 		} else if name := a.comparedFile(); name != "" {
 			a.drawStatusFile(x, right-10, name)
@@ -323,6 +325,13 @@ func (a *app) drawStatus() {
 	reserve := minLeft + width + indentW
 	if detail != "" {
 		reserve += measure(detail) + 12
+	}
+	errors, warnings := a.problemCounts()
+	problems := errors + warnings
+	problemsLabel, problemsW := plural(problems, "problem"), 0
+	if problems > 0 {
+		problemsW = measure(problemsLabel) + 38
+		reserve += problemsW
 	}
 	// Give the path any room saved by compact controls. Otherwise the
 	// branch shrinks each time another field fits as the window grows.
@@ -390,6 +399,29 @@ func (a *app) drawStatus() {
 	s.cursor = box{right, top, width, statusHeight}
 	fg, _ := a.drawStatusButton(s.cursor, a.dialog == "goto")
 	a.note(right+10, mid+4, pos, fg)
+	if problemsW > 0 {
+		if right-problemsW <= minLeft {
+			// Keep the count in reach on a narrow window.
+			saved += problemsW
+			problemsLabel = strconv.Itoa(problems)
+			problemsW = measure(problemsLabel) + 38
+			saved -= problemsW
+		}
+		right -= problemsW
+		s.problems = box{right, top, problemsW, statusHeight}
+		// Everything takes the color of the worst problem.
+		severity := lspbridge.Warning
+		if errors > 0 {
+			severity = lspbridge.Error
+		}
+		fg := a.diagnosticColor(severity)
+		a.drawStatusButton(s.problems, false)
+		if a.problemsHeight() > 0 {
+			a.statusUnderline(s.problems, fg)
+		}
+		a.badge(right+17, mid, 7, problemIcon(severity), fg)
+		a.note(right+29, mid+4, problemsLabel, fg)
+	}
 	if detail != "" {
 		w := measure(detail)
 		if right-w > minLeft {
@@ -488,6 +520,7 @@ const (
 	statusLanguage = indentLast + 8
 	statusFormat   = indentLast + 9
 	statusBranches = indentLast + 10
+	statusProblems = indentLast + 11
 )
 
 type statusMenuLayout struct {
@@ -668,6 +701,8 @@ func (a *app) statusMouse(e event, wasY int) bool {
 			id = statusBranches
 		case s.git.has(x, y):
 			id = statusGit
+		case s.problems.has(x, y):
+			id = statusProblems
 		case s.cursor.has(x, y):
 			id = statusCursor
 		case s.indent.has(x, y):
@@ -720,6 +755,8 @@ func (a *app) statusMouse(e event, wasY int) bool {
 		case statusIndent, statusLanguage:
 			a.dialog, a.focus = "", "code"
 			s.menu, s.focus = id, 0
+		case statusProblems:
+			a.toggleProblems()
 		case statusCursor:
 			a.prompt("goto")
 		case statusPath:

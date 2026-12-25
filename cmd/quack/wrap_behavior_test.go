@@ -186,7 +186,8 @@ func TestWrapMergeRecovery(t *testing.T) {
 	c := &mergeEditor{record: &syncRecord{Root: root, Conflict: &conflictDraft{Name: "notes.md", Left: f, Right: f, Result: f}}}
 	c.field.set(body)
 	c.field.at, c.field.anchor = 115, 43
-	a.mergeLayout(c).sub = 3
+	a.mergeView(c)
+	c.at = 3
 	if !c.save() {
 		t.Fatal(c.problem)
 	}
@@ -194,8 +195,12 @@ func TestWrapMergeRecovery(t *testing.T) {
 	must(t, err)
 	a.resumeConflict(syncSnapshot{}, r)
 	restored := a.syncUI.editor
-	if restored == nil || a.mergeLayout(restored).sub != 3 || restored.field.at != 115 || restored.field.anchor != 43 || restored.field.text != body {
-		t.Fatal("merge draft lost its scroll position or selection")
+	if restored == nil {
+		t.Fatal("not open")
+	}
+	a.mergeView(restored)
+	if restored.at != 3 || restored.field.at != 115 || restored.field.anchor != 43 || restored.field.text != body {
+		t.Fatal("merge draft lost its scroll position or selection", restored.at)
 	}
 }
 

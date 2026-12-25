@@ -118,7 +118,7 @@ func (a *app) plainEditorList() scrollList {
 	topBar := a.barHeight()
 	d := a.doc()
 	s := scrollList{
-		header: topBar, pos: &d.row, stride: a.lh, pad: codePad, height: a.contentBottom() - topBar - a.findBarHeight(),
+		header: topBar, pos: &d.row, stride: a.lh, pad: codePad, height: a.editorBottom() - topBar - a.findBarHeight(),
 		count: d.root.lines(), motion: &a.wheel, scrollPastEnd: a.prefs.ScrollPastEnd,
 		minimap: a.mapWidth() > 0,
 	}
@@ -210,9 +210,10 @@ func (a *app) sidebarPanes() (sidebarPane, sidebarPane) {
 			s.height -= max(32, entryH)
 		}
 	} else if v := a.inspection(); v != nil {
-		s.height -= a.graphPanelHeight()
+		s.height -= a.graphPanelHeight() + a.conflictHeight()
 		s = a.inspectorList(v, s)
 	} else if h := a.history; h != nil {
+		s.height -= a.conflictHeight()
 		s = a.commitRows(h, s)
 	} else if v := a.gitView; v != nil {
 		height := max(0, s.height-a.commitLayout().height)
@@ -235,7 +236,7 @@ func (a *app) sidebarPanes() (sidebarPane, sidebarPane) {
 		staged.height = min(stagedRows, room-s.height)
 		return sidebarPane{s, 1}, sidebarPane{staged, v.split + 1}
 	} else {
-		s.height -= a.graphPanelHeight()
+		s.height -= a.graphPanelHeight() + a.conflictHeight()
 		if a.naming != nil && a.dialog != "rename" {
 			s.count++ // temporary row for the new name
 		}
@@ -261,6 +262,9 @@ func (a *app) sidebarList() scrollList {
 }
 
 func (a *app) sidebarAt(y int) sidebarPane {
+	if b := a.conflictsPanel(); b.h > 0 && y >= b.y && y < b.y+b.h {
+		return a.conflictPane()
+	}
 	if g := a.graphPane(); g.pos != nil && y >= g.header {
 		return g
 	}
@@ -272,8 +276,11 @@ func (a *app) sidebarAt(y int) sidebarPane {
 }
 
 func (p sidebarPane) scrollMode() string {
-	if p.first == graphRows {
+	switch p.first {
+	case graphRows:
 		return "graphScroll"
+	case conflictRows:
+		return "conflictScroll"
 	}
 	if p.first > 1 {
 		return "stagedScroll"
@@ -480,10 +487,19 @@ func (a *app) scrollTarget(mode string) scrollList {
 		if a.compactReview() {
 			return a.reviewList()
 		}
+	case "problemScroll":
+		return a.problemsList()
 	case "sideScroll":
 		return a.sidebarList()
 	case "graphScroll":
 		return a.graphPane().scrollList
+	case "conflictScroll":
+		return a.conflictPane().scrollList
+	case "mergeScroll", "mergeTopScroll":
+		if c := a.merging(); c != nil {
+			v, f := a.mergeView(c)
+			return a.mergeList(c, v, f, mode == "mergeScroll")
+		}
 	case "stagedScroll":
 		_, staged := a.sidebarPanes()
 		return staged.scrollList
@@ -853,7 +869,7 @@ func (a *app) scrollAt(e event, now time.Time) {
 	}
 	var s scrollList
 	var d *document
-	card := a.activeHoverCard()
+	card, merge := a.activeHoverCard(), a.merging()
 	switch {
 	case card != nil:
 		s = a.hoverList(card)
@@ -876,6 +892,12 @@ func (a *app) scrollAt(e event, now time.Time) {
 			return
 		}
 		a.tabRow.follow = false
+	case a.drag != "select" && a.problemsPanel().has(e.x, e.y):
+		s = a.problemsList()
+	case merge != nil:
+		v, f := a.mergeView(merge)
+		merge.versionsLead = e.y < f.bar.y
+		s = a.mergeList(merge, v, f, !merge.versionsLead)
 	case a.compactReview():
 		s = a.reviewList()
 	case a.overview() != nil:
@@ -890,7 +912,8 @@ func (a *app) scrollAt(e event, now time.Time) {
 	horizontal, delta := false, -e.dy
 	commits := a.commits()
 	graph := commits != nil && s.pos == &commits.row && a.historyScroll().limit() > 0
-	if graph || d != nil && !d.binary() || a.compactReview() && s.pos == &a.review.row {
+	columns := merge != nil && (s.pos == &merge.at || s.pos == &merge.above)
+	if graph || columns || d != nil && !d.binary() || a.compactReview() && s.pos == &a.review.row {
 		horizontal, delta = a.gesture.axis(s.pos, e, now)
 	} else if s.pos == &a.tabRow.offset {
 		// Both wheel axes move the same strip. Count a diagonal sample once.
@@ -912,6 +935,12 @@ func (a *app) scrollAt(e event, now time.Time) {
 	if horizontal {
 		if graph {
 			s = a.historyScroll()
+		} else if columns {
+			v, f := a.mergeView(merge)
+			if v.key.wrap {
+				return
+			}
+			s = a.mergeColumns(merge, v, f)
 		} else if a.handlers == &wrappedEditor || a.compactReview() && a.wrapEnabled(a.wrapPath()) {
 			return
 		} else if a.compactReview() {

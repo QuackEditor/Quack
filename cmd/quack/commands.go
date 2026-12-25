@@ -126,6 +126,16 @@ const (
 	toggleGraph
 	searchCommits
 	newTab
+	toggleProblems
+	resolveConflicts
+	mergeUseCurrent // in the order of mergeAction
+	mergeUseIncoming
+	mergeUseBoth
+	mergePrevious
+	mergeNext
+	mergeSave
+	mergeResolve
+	mergeUndo
 )
 
 type modifiers uint8
@@ -252,6 +262,7 @@ var commands = []command{
 	{"Filter Lines Containing", "", 0, filterIn},
 	{"Filter Lines Excluding", "", 0, filterOut},
 	{"Go to Symbol", "", 0, goSymbol},
+	{"Toggle Problems Panel", "", 0, toggleProblems},
 	{"Insert Snippet", "", 0, insertSnippet},
 	{"Start Recording Macro", "", 0, recordMacro},
 	{"Stop Recording Macro", "", 0, stopMacro},
@@ -375,8 +386,12 @@ func (a *app) commandKey(e event) bool {
 func isTabNumber(key string) bool { return len(key) == 1 && key[0] >= '1' && key[0] <= '9' }
 
 func (a *app) runCommand(c command) {
-	if m := a.syncUI.editor; m != nil && (c.id == toggleWordWrap || c.id == defaultWordWrap) {
-		a.setWrap(m.wrapName(), c.id == defaultWordWrap)
+	if m := a.syncUI.editor; m != nil && c.id >= mergeUseCurrent && c.id <= mergeUndo {
+		a.runMergeAction(m, mergeAction(c.id-mergeUseCurrent), -1)
+		return
+	}
+	if c.id == resolveConflicts {
+		a.whenSynced(func() { a.recoverMenu(a.syncUI.snap) })
 		return
 	}
 	d := a.doc()
@@ -404,6 +419,8 @@ func (a *app) runCommand(c command) {
 		a.toggleBranchPanel()
 	case searchCommits:
 		a.openHistorySearch()
+	case toggleProblems:
+		a.toggleProblems()
 	case toggleWordWrap, defaultWordWrap:
 		a.setWrap(a.wrapPath(), c.id == defaultWordWrap)
 	case pickKeyboardMode:

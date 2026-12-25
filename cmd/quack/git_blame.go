@@ -278,7 +278,7 @@ func (a *app) drawBlame(d *document, line, y, edge, end, right int, inline bool)
 }
 
 func (a *app) blameAt(x, y int) attribution {
-	if len(a.blame.hits) == 0 || a.blame.key != a.blameKey() || y < a.editorList().top() || y >= a.contentBottom() {
+	if len(a.blame.hits) == 0 || a.blame.key != a.blameKey() || y < a.editorList().top() || y >= a.editorBottom() {
 		return attribution{}
 	}
 	for _, hit := range a.blame.hits {

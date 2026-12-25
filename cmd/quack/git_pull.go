@@ -233,6 +233,7 @@ func recordOutcome(ctx context.Context, s syncSnapshot, r *syncRecord, err error
 	}
 	r.Updated = next.Head
 	if len(r.Items) == 0 {
+		r.Phase = "" // nothing is left to resolve or restore
 		return r.clear()
 	}
 	r.Phase = "restore"
@@ -310,6 +311,7 @@ func (a *app) finishIntegration(s syncSnapshot, r *syncRecord, abort bool) {
 	if r == nil {
 		r = &syncRecord{Root: s.Root, Project: a.root, Head: s.Head, Branch: s.Branch}
 	}
+	a.holdMergeTabs()
 	msg, reviewed := a.commit.text, a.git.gitStatus
 	a.syncChange(s, s.Operation, true, func(ctx context.Context) error {
 		return advanceIntegration(ctx, s, r, abort, msg, reviewed)

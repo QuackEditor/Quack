@@ -6,7 +6,10 @@ import (
 	"unicode/utf8"
 )
 
-const revisionBar = 28
+const (
+	revisionBar   = 28
+	revisionInset = 12 // of the title, from the sidebar
+)
 
 // Extra gutter for + and - so they can't be read as part of the code.
 const stackedSign = 8
@@ -194,7 +197,7 @@ func (a *app) drawRevisionBar(p *revisionPreview) {
 		space -= w
 	}
 	title := a.fitName(&a.small, p.title(), space)
-	x := a.revisionTitle(a.Width+12, mid+4, title) + 14
+	x := a.revisionTitle(a.Width+revisionInset, mid+4, title) + 14
 	if x+a.width(&a.small, message) <= end {
 		a.note(x, mid+4, message, a.dim)
 	}

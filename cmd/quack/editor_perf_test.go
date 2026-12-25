@@ -203,12 +203,13 @@ func TestEditorPerformance(t *testing.T) {
 	c.record.Root = root
 	measure("mergeOpen", 1, func(int) { a.syncUI.editor = c })
 	measure("mergePick", 4, func(i int) {
-		y := a.barHeight() + (a.h-a.barHeight())/2 + 30
-		e := event{kind: evDown, button: 1, x: 24, y: y}
+		_, f := a.mergeView(c)
+		pane := f.panes[resultPane]
+		e := event{kind: evDown, button: 1, x: pane.x + f.gutter[resultPane] + 4, y: pane.y + 2}
 		a.mergeEvent(e)
 		e.kind = evMouse
 		e.x += 100
-		e.y += max(18, a.fieldLine()+2)
+		e.y += a.lh
 		a.mergeEvent(e)
 		e.kind = evUp
 		a.mergeEvent(e)
@@ -216,7 +217,7 @@ func TestEditorPerformance(t *testing.T) {
 			t.Fatal("result selection", i, c.problem)
 		}
 	})
-	measure("merge", 20, func(i int) { c.row = i })
+	measure("merge", 20, func(i int) { c.at = position(i) })
 	a.syncUI.editor = nil
 }
 

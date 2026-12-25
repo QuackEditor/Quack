@@ -144,23 +144,28 @@ func syncRead(ctx context.Context, root string, prev syncSnapshot) (syncSnapshot
 }
 
 type syncState struct {
-	editor   *mergeEditor
-	buttons  []box // where the last frame drew them
-	recovery bool
-	prompts  chan authPrompt
-	progress chan string
-	auto     time.Time
-	paused   bool
-	fetched  map[string]time.Time
-	urls     string // remotes at the last refresh
-	peer     <-chan struct{}
-	writing  bool
-	snap     syncSnapshot
-	next     time.Time
-	busy     chan func()
-	cancel   context.CancelFunc
-	label    string
-	labelAt  time.Time
+	editor     *mergeEditor
+	mergeShare float64 // of the height, for the versions above the result
+	conflicts  conflictSection
+	keep       string // the conflict to give a permanent tab when it opens
+	resolved   *tab   // the next conflict takes its place
+	then       func() // waits for a silent refresh
+	buttons    []box  // where the last frame drew them
+	recovery   bool
+	prompts    chan authPrompt
+	progress   chan string
+	auto       time.Time
+	paused     bool
+	fetched    map[string]time.Time
+	urls       string // remotes at the last refresh
+	peer       <-chan struct{}
+	writing    bool
+	snap       syncSnapshot
+	next       time.Time
+	busy       chan func()
+	cancel     context.CancelFunc
+	label      string
+	labelAt    time.Time
 }
 
 func (u *syncState) visibleLabel() string {
@@ -182,27 +187,32 @@ func (a *app) compactGitActions() bool {
 		!a.syncUI.recovery && !a.git.conflicts && s.Operation == ""
 }
 
+// Preserved local work gets a button. Conflicts have their own section.
+func (a *app) resumable() bool { return a.syncUI.recovery && !a.conflictsShown() }
+
 func (a *app) syncReady() bool {
 	return a.syncVisible() && a.syncUI.snap.Root != "" && (a.inspection() == nil || a.graphPanelOpen())
 }
+
+const syncRow = toolHeight + 9 // a button with the space above and below it
 
 // The controls stay folded behind the gear in the header above them, except
 // when local work needs attention. A project without a remote has just a menu.
 func (a *app) syncHeight() int {
 	u := &a.syncUI
-	resume := u.recovery || a.git.conflicts || u.snap.Operation != ""
+	resume := a.resumable()
 	if !a.syncReady() || a.compactGitActions() || !resume && (a.gitView != nil || !a.GitControls) {
 		return 0
 	}
 	if a.gitView != nil {
-		return 28
+		return syncRow
 	}
-	height := 29
+	height := syncRow
 	if u.snap.Push.Remote != "" || u.snap.Pull.Remote != "" {
 		height += 23
 	}
 	if resume {
-		height += 23
+		height += syncRow - 4
 	}
 	return height
 }
@@ -213,7 +223,7 @@ func (a *app) changesHeader() int {
 	if a.gitView == nil {
 		return 0
 	}
-	return a.syncHeight()
+	return a.syncHeight() + a.conflictHeight()
 }
 
 // The header with the gear is the panel's or the first row of the sidebar.
@@ -380,6 +390,11 @@ func (a *app) pollSync(now time.Time) {
 		}
 		return
 	}
+	if fn := u.then; fn != nil {
+		u.then = nil
+		fn()
+		return
+	}
 	if u.editor != nil {
 		return
 	}
@@ -387,13 +402,18 @@ func (a *app) pollSync(now time.Time) {
 
 	// A refresh would make requestCheckout refuse a branch picked meanwhile.
 	confirming := a.dialog == "switch" || a.dialog == "keepBranch"
-	if !due && (!a.syncVisible() || a.picker != nil || !u.next.IsZero() && (!a.focused || now.Before(u.next))) || confirming || a.gitJob != nil || a.saving != nil {
+	if !due && (!a.syncVisible() && !a.followsConflicts() && !a.hasMergeTabs() || a.picker != nil || !u.next.IsZero() && (!a.focused || now.Before(u.next))) || confirming || a.gitJob != nil || a.saving != nil {
 		return
 	}
-	root, old := a.root, u.snap
+	root, old, unmerged := a.root, u.snap, a.git.conflicts
 	u.next = now.Add(10 * time.Second)
 	a.syncTask("", func(ctx context.Context) (func(), error) {
 		next, err := syncRead(ctx, root, old)
+		var conflicts []conflictFile
+		var listed error
+		if err == nil && (unmerged || next.Operation != "") {
+			conflicts, listed = readConflictFiles(ctx, next)
+		}
 		hasRecovery := false
 		fetched := map[string]time.Time{}
 		if home, e := stateHome(); e == nil {
@@ -424,6 +444,12 @@ func (a *app) pollSync(now time.Time) {
 				}
 			}
 			u.snap = next
+			if err == nil && listed == nil {
+				if u.conflicts.update(next, conflicts) {
+					a.paint = true
+				}
+				a.pruneMergeTabs()
+			}
 			u.recovery = hasRecovery
 			u.fetched = fetched
 			if due {
@@ -464,7 +490,7 @@ func (a *app) syncBar(x, y int, click bool) bool {
 	}
 	u := &a.syncUI
 	s := u.snap
-	button := func(b box, label string, menu bool, fn func()) {
+	button := func(b box, icon symbol, label string, menu bool, fn func()) {
 		if click {
 			if b.has(x, y) && u.busy == nil {
 				fn()
@@ -473,38 +499,15 @@ func (a *app) syncBar(x, y int, click bool) bool {
 		}
 		u.buttons = append(u.buttons, b)
 		// Clicks reach the gaps between buttons.
-		face := box{b.x + 2, b.y + 1, b.w - 4, b.h - 2}
-		a.toolButton(face, label, menu, a.sidebarHover() && b.has(a.mx, a.my))
-	}
-	arrow := func(b box, icon symbol, label string, fn func()) {
-		button(b, "", false, fn)
-		if click {
-			return
-		}
-		// Center the icon and label together. Drop the icon first.
-		const gap = 14
-		width := a.width(&a.small, label)
-		x, mid := b.x+(b.w-width)/2, b.y+b.h/2
-		if width+gap+8 <= b.w {
-			x += gap / 2
-			a.icon(icon, x-gap/2-2, mid, a.fg)
-		}
-		a.note(x, mid+4, label, a.fg)
+		a.panelButton(box{b.x + 2, b.y, b.w - 4, b.h}, icon, plainAction, menu, label)
 	}
 	if !click {
 		u.buttons = u.buttons[:0]
 		a.fill(0, top, a.Width-1, h, a.top)
 		a.fill(0, top+h-1, a.Width-1, 1, a.border)
 	}
-	if u.recovery || a.git.conflicts || s.Operation != "" {
-		label := "Resume local work…"
-		if a.git.conflicts {
-			label = "Resolve conflicts…"
-		}
-		if s.Operation != "" {
-			label = s.Operation + " · Resolve / Resume…"
-		}
-		button(box{3, top + h - 24, a.Width - 6, 23}, label, false, func() { a.recoverMenu(s) })
+	if a.resumable() {
+		button(box{5, top + h - toolHeight - 5, a.Width - 11, toolHeight + 1}, iconClock, "Resume local work…", false, func() { a.recoverMenu(s) })
 	}
 	if a.gitView != nil {
 		return true
@@ -525,9 +528,9 @@ func (a *app) syncBar(x, y int, click bool) bool {
 			if t.Remote == "" {
 				label = []string{"No push target", "No upstream"}[i]
 			}
-			b := box{2 + w*i, top + 26, w, 23}
+			b := box{2 + w*i, top + syncRow - 2, w, 23}
 			if click {
-				button(b, label, false, func() { a.previewSync(s, t, i == 1) })
+				button(b, iconDot, label, false, func() { a.previewSync(s, t, i == 1) })
 				continue
 			}
 			u.buttons = append(u.buttons, b)
@@ -538,18 +541,22 @@ func (a *app) syncBar(x, y int, click bool) bool {
 			a.note(b.x+24, b.y+15, a.fitName(&a.small, label, b.w-29), a.toolInk(over || t.Count > 0, false))
 		}
 	}
+	n := 4
 	if a.Width < 215 {
-		button(box{3, top + 3, w, 23}, "Fetch", true, func() { a.syncMenu("Fetch", a.fetchOptions(s)...) })
-		button(box{3 + w, top + 3, w, 23}, "More", true, func() {
-			a.moreGitActions(s, nil)
-		})
+		n = 2
+	}
+	place := func(i int) box {
+		x, w := 5+(a.Width-11)*i/n, 5+(a.Width-11)*(i+1)/n
+		return box{x, top + 4, w - x, toolHeight + 1}
+	}
+	button(place(0), iconDownload, "Fetch", true, func() { a.syncMenu("Fetch", a.fetchOptions(s)...) })
+	if n == 2 {
+		button(place(1), iconBranch, "More", true, func() { a.moreGitActions(s, nil) })
 		return true
 	}
-	w = (a.Width - 8) / 4
-	button(box{3, top + 3, w, 23}, "Fetch", true, func() { a.syncMenu("Fetch", a.fetchOptions(s)...) })
-	arrow(box{3 + w, top + 3, w, 23}, iconArrowDown, "Pull", func() { a.pullCurrent(s) })
-	arrow(box{3 + 2*w, top + 3, w, 23}, iconArrowUp, "Push", func() { a.pushCurrent(s) })
-	button(box{3 + 3*w, top + 3, w, 23}, "More", true, func() { a.syncMenu("Git · "+s.Branch, append(a.branchMenu(s), a.pushActions(s)...)...) })
+	button(place(1), iconArrowDown, "Pull", false, func() { a.pullCurrent(s) })
+	button(place(2), iconArrowUp, "Push", false, func() { a.pushCurrent(s) })
+	button(place(3), iconBranch, "More", true, func() { a.syncMenu("Git · "+s.Branch, append(a.branchMenu(s), a.pushActions(s)...)...) })
 	return true
 }
 
@@ -563,6 +570,7 @@ func (a *app) syncHistory(s syncSnapshot) {
 	if a.history == nil {
 		changes := a.gitView != nil // otherwise from the graph panel's menu
 		a.closeGitView()
+		a.leaveMerge()
 		a.history = &gitHistory{head: s.Head, branch: s.Branch, fromBlame: true, fromPanel: !changes, returnChanges: changes}
 	}
 }

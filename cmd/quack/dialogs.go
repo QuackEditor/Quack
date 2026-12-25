@@ -39,7 +39,7 @@ type dialogLayout struct {
 // Reserve space below the document when the controls and a useful query
 // field can share a row. Short windows keep the movable compact panel.
 func (a *app) findBarHeight() int {
-	if !a.findOpen() || a.w-a.Width < 580 || a.contentBottom()-a.barHeight() < 380 || a.doc() == nil || a.doc().binary() {
+	if !a.findOpen() || a.w-a.Width < 580 || a.editorBottom()-a.barHeight() < 380 || a.doc() == nil || a.doc().binary() {
 		return 0
 	}
 	field := max(36, a.fieldLine()+8)
@@ -51,7 +51,7 @@ func (a *app) findBarHeight() int {
 }
 
 func (a *app) findBar(h, field int) dialogLayout {
-	x, y := a.Width, a.contentBottom()-h
+	x, y := a.Width, a.editorBottom()-h
 	l := dialogLayout{panel: box{x, y, a.w - x, h}}
 	// Keep the count and actions near the query on wide displays.
 	margin := max(0, (l.panel.w-920)/2)
@@ -164,7 +164,7 @@ func (a *app) dialogLayout() dialogLayout {
 	}
 	x, y := max(a.Width+10, a.editorRight()-w-8), a.barHeight()+12
 	if a.findBottom {
-		y = a.contentBottom() - h - 12
+		y = a.editorBottom() - h - 12
 	}
 	l.panel = box{x, y, w, h}
 	if !a.doc().binary() {

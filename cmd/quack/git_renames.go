@@ -117,7 +117,7 @@ func (g *renameConflict) draft(ctx context.Context, s syncSnapshot, path string,
 	if e != nil {
 		return nil, e
 	}
-	return &conflictDraft{Name: path, Stage: "merge", Left: left, Right: right, Before: g.Versions[path], Result: result, Rename: g}, nil
+	return &conflictDraft{Name: path, Stage: "merge", Base: base, Left: left, Right: right, Before: g.Versions[path], Result: result, Rename: g}, nil
 }
 func (g *renameConflict) resolve(ctx context.Context, root string, d *conflictDraft, stage bool) error {
 	m, e := indexEntries(ctx, root, true)

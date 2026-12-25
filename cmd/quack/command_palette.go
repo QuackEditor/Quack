@@ -60,6 +60,21 @@ func (a *app) openCommands() {
 			p.all = append(p.all, c)
 		}
 	}
+	if a.syncUI.editor != nil {
+		p.all = append([]command{
+			{"Merge: Use Current Version", "1", alt, mergeUseCurrent},
+			{"Merge: Use Incoming Version", "2", alt, mergeUseIncoming},
+			{"Merge: Use Both Versions", "3", alt, mergeUseBoth},
+			{"Merge: Undo", "Z", ctrl, mergeUndo},
+			{"Merge: Next Conflict", "F7", 0, mergeNext},
+			{"Merge: Previous Conflict", "F7", shift, mergePrevious},
+			{"Merge: Save Result", "S", ctrl, mergeSave},
+			{"Merge: Mark Resolved", "Return", ctrl, mergeResolve},
+		}, p.all...)
+	}
+	if a.conflictsShown() {
+		p.all = append(p.all, command{name: "Git: Resolve Conflicts", id: resolveConflicts})
+	}
 	if a.remote == nil && a.git.branch != "" {
 		p.all = append(p.all, command{name: "Git: Checkout Branch", id: checkoutBranch})
 		p.all = append(p.all, command{name: "Git: Toggle Branch Panel", id: toggleGraph})

@@ -133,14 +133,14 @@ func TestWrapPerformance(t *testing.T) {
 			}
 		}
 	}
-	// Check the actual merge field, proportional font, toggle and recovery.
+	// Check the actual merge view, wide characters, toggle and recovery.
 	text := strings.Repeat("one two three Καλημέρα 🌍 ", 28) + "\nend"
 	c := &mergeEditor{record: &syncRecord{Root: t.TempDir(), Conflict: &conflictDraft{Name: "notes.md", Stage: "merge", Left: syncFile{Data: []byte(text)}, Right: syncFile{Data: []byte("short\nend")}}}}
 	c.field.set(text)
 	c.field.at, c.field.anchor = 0, 0
-	a.syncUI.editor = c
+	a.syncUI.editor, a.focus = c, "code"
 	a.render()
-	if c.wrap == nil || a.mergeHeight(c.wrap, 0, 0) <= a.mergeHeight(c.wrap, 2, 0) {
+	if v := c.view; v == nil || !v.key.wrap || v.lineRows(0, 0) <= v.lineRows(resultPane, 0) {
 		t.Fatal("merge widths")
 	}
 	a.mergeEvent(event{kind: evKey, key: "Down"})
@@ -154,7 +154,7 @@ func TestWrapPerformance(t *testing.T) {
 	}
 	a.mergeEvent(event{kind: evKey, key: "Z", alt: true})
 	a.mergeEvent(event{kind: evText, key: "z"})
-	if c.wrap != nil || c.field.text != text || a.doc().wrap != nil {
+	if v, _ := a.mergeView(c); v.key.wrap || c.field.text != text || a.session.doc().wrap != nil {
 		t.Fatal("merge toggle changed text")
 	}
 }

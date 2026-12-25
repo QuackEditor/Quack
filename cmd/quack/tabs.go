@@ -164,6 +164,12 @@ func tabContains(b box, x, y int) bool {
 	return float64(min(x-b.x, b.x+b.w-1-x))+0.5 >= inset
 }
 
+// A file from a commit has its own tab while it fills the editor. No tab in
+// the strip is selected or in front then.
+func (a *app) fileTabSelected() bool {
+	return a.mergeTabOpen() || a.syncUI.editor == nil && (a.inspection() == nil && a.review == nil || a.showingKept())
+}
+
 func (a *app) tabAt(x, y int) (tabArea, bool) {
 	if view := a.tabRow.view; view.w > 0 && !view.has(x, y) || tabContains(a.guest, x, y) {
 		return tabArea{}, false
@@ -180,7 +186,7 @@ func (a *app) tabAt(x, y int) (tabArea, bool) {
 		}
 		// The selected tab is in front. Otherwise the right tab overlaps
 		// the left, matching the back-to-front order in tabBar.
-		if t.idx == a.Active && (a.overviewTab.w == 0 || a.showingKept()) {
+		if t.idx == a.Active && a.fileTabSelected() {
 			return t, true
 		}
 		hit, found = t, true
@@ -213,7 +219,7 @@ func (a *app) tabBar() {
 	var active *tabArea
 	for i := range a.tabs {
 		b := &a.tabs[i]
-		if b.idx == a.Active {
+		if b.idx == a.Active && a.fileTabSelected() {
 			active = b
 		} else {
 			a.drawTab(*b, on && hover.idx == b.idx)
@@ -223,19 +229,20 @@ func (a *app) tabBar() {
 	shift := a.shiftX
 	a.shiftX = scrollShift{}
 	a.drawClosingGuest()
-	if !a.overviewSelected() {
-		a.drawOverviewTab()
-	}
 	a.shiftX = shift
 	if active != nil {
+		// The selected tab also covers the commit's tab on its right.
+		a.shiftX = scrollShift{}
+		a.drawOverviewTab()
+		a.shiftX = shift
 		a.clip = a.tabRow.view
 		a.drawTab(*active, on && hover.idx == active.idx)
 	}
 	a.shiftX = scrollShift{}
 	a.tabFades(view, a.tabsHidden(space))
 	a.full()
-	if a.overviewSelected() {
-		a.drawOverviewTab()
+	if active == nil {
+		a.drawOverviewTab() // above the fade of the tabs on its left
 	}
 	a.drawGuest()
 	left := a.Width + max(4, min(space, extent))
@@ -277,8 +284,7 @@ func (a *app) drawTab(b tabArea, hover bool) {
 		a.shiftX.physical = a.px(origin) - int(math.Round((float64(origin)-distance)*float64(a.scale)))
 		defer func() { a.shiftX = scroll }()
 	}
-	// A file from a commit has its own tab while it fills the editor.
-	selected := b.idx == a.Active && (a.inspection() == nil && a.review == nil || a.showingKept())
+	selected := b.idx == a.Active && a.fileTabSelected()
 	if b.idx < 0 {
 		selected, hover = title.selected, title.hover
 	} else {

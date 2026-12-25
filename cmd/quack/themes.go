@@ -7,6 +7,7 @@ type palette struct {
 	fg, dim, muted, blue, teal, purple, green, gold, red    ink
 	function, match, thumb, searchHit                       ink
 	gitNew, gitChanged                                      ink
+	incoming                                                ink // beside gitNew in a merge
 }
 
 var themes = []palette{
@@ -17,7 +18,7 @@ var themes = []palette{
 		fg: 0xdadfe9, dim: 0x909aaf, muted: 0x737f96, blue: 0x85bcfa,
 		teal: 0x72d6cf, purple: 0xc6a0fa, green: 0xaddb9a, gold: 0xf5c580, red: 0xff8795,
 		function: 0x85bcfa, match: 0x684d29, thumb: 0x414855, searchHit: 0xf5c580,
-		gitNew: 0x94d6a5, gitChanged: 0xf5c580,
+		gitNew: 0x94d6a5, gitChanged: 0xf5c580, incoming: 0x85bcfa,
 	},
 	{
 		name: "Monokai",
@@ -26,7 +27,7 @@ var themes = []palette{
 		fg: 0xf8f8f2, dim: 0xb5b6a7, muted: 0x92937f, blue: 0xa6e22e,
 		teal: 0x66d9ef, purple: 0xf92672, green: 0xe6db74, gold: 0xae81ff, red: 0xff6188,
 		function: 0xa6e22e, match: 0x604c26, thumb: 0x56574c, searchHit: 0xd6acff,
-		gitNew: 0x90d98a, gitChanged: 0xe6db74,
+		gitNew: 0x90d98a, gitChanged: 0xe6db74, incoming: 0x66d9ef,
 	},
 	{
 		name: "Nord",
@@ -35,7 +36,7 @@ var themes = []palette{
 		fg: 0xeceff4, dim: 0xb0bccf, muted: 0x8899b3, blue: 0x88c0d0,
 		teal: 0x8fbcbb, purple: 0x81a1c1, green: 0xa3be8c, gold: 0xb48ead, red: 0xe68c96,
 		function: 0x88c0d0, match: 0x735635, thumb: 0x60718b, searchHit: 0xffd391,
-		gitNew: 0xa3be8c, gitChanged: 0xebcb8b,
+		gitNew: 0xa3be8c, gitChanged: 0xebcb8b, incoming: 0x88c0d0,
 	},
 	{
 		name: "Daylight",
@@ -44,7 +45,7 @@ var themes = []palette{
 		fg: 0x222835, dim: 0x515e71, muted: 0x697789, blue: 0x185bc4,
 		teal: 0x007578, purple: 0x8946b4, green: 0x397124, gold: 0xac5100, red: 0xc12a46,
 		function: 0x185bc4, match: 0xffdf96, thumb: 0xadb7c5, searchHit: 0x954100,
-		gitNew: 0x26703e, gitChanged: 0x995400,
+		gitNew: 0x26703e, gitChanged: 0x995400, incoming: 0x185bc4,
 	},
 }
 

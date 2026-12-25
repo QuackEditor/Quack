@@ -199,6 +199,10 @@ func gitRun(ctx context.Context, root, stdin string, args ...string) (string, er
 	cmd := gitCommand(ctx, root, args...)
 	cmd.Stdin = strings.NewReader(stdin)
 	out, err := cmd.Output()
+	// Git succeeded, but a process started by a hook still holds its output.
+	if errors.Is(err, exec.ErrWaitDelay) {
+		err = nil
+	}
 	if err != nil {
 		msg := string(out)
 		if e, ok := err.(*exec.ExitError); ok && len(e.Stderr) > 0 {

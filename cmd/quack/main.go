@@ -476,6 +476,9 @@ func (a *app) openRequestedFile(name string) {
 }
 
 func (a *app) loadProject(file string) {
+	if a.session != nil {
+		a.session.openCommit = a.openCommit
+	}
 	a.setFontBase(a.prefs.FontSize)
 	a.rebuild()
 	if file != "" {
@@ -495,9 +498,7 @@ func (a *app) loadProject(file string) {
 }
 
 func initialApp(s *session) *app {
-	a := &app{session: s, focus: "code", focused: true, treeSelect: -1, resultList: resultList{resultSelect: -1}}
-	s.openCommit = a.openCommit
-	return a
+	return &app{session: s, focus: "code", focused: true, treeSelect: -1, resultList: resultList{resultSelect: -1}}
 }
 
 func (a *app) loadWelcome() {

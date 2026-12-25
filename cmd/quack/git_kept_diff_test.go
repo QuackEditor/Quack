@@ -222,7 +222,6 @@ func TestRestoreCommitTabs(t *testing.T) {
 		must(t, err)
 		b := historyApp(t, root)
 		b.palette = &themes[0]
-		b.session.openCommit = b.openCommit
 		b.graph = nil
 		must(t, json.Unmarshal(data, b.session))
 		b.restoreDiffs()

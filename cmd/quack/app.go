@@ -39,6 +39,7 @@ type app struct {
 	*session
 	*painter
 	prefs                      preferences
+	unsaved                    *preferences // from before a save that failed
 	keys                       keyboard
 	welcome                    *welcomeScreen
 	settings                   *settingsPage

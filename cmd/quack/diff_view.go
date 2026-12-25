@@ -105,6 +105,7 @@ func (a *app) setDiffView(view diffView) {
 	if view == a.currentDiffView() {
 		return
 	}
+	old := a.prefs
 	if view != gutterView {
 		a.prefs.DiffLayout = unifiedLayout
 		if view == splitView {
@@ -115,7 +116,8 @@ func (a *app) setDiffView(view diffView) {
 			a.prefs.DiffLayout = ""
 		}
 	}
-	a.setGitGutter(view == gutterView)
+	a.prefs.GitGutter = view == gutterView
+	a.diffViewChanged(old)
 }
 
 // A file shown from a commit or the index isn't one of the open tabs. Give

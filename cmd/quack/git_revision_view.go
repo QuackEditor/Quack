@@ -389,8 +389,26 @@ func (a *app) revisionHover(x, y int) bool {
 }
 
 func (a *app) setGitGutter(gutter bool) {
+	old := a.prefs
 	a.prefs.GitGutter = gutter
-	if err := a.prefs.save(); err != nil {
+	a.diffViewChanged(old)
+}
+
+func (a *app) diffViewChanged(old preferences) {
+	gutter := a.prefs.GitGutter
+	// A view is one choice, and split and unified keep it in two settings.
+	// Save it whole: also what this window had already while another window
+	// saved something else, and on top of a save that failed.
+	for _, p := range []*preferences{&old, a.unsaved} {
+		if p == nil {
+			continue
+		}
+		p.GitGutter = !gutter
+		if !gutter {
+			p.DiffLayout = "other"
+		}
+	}
+	if err := a.savePreferences(old, false); err != nil {
 		a.message("Could not save diff view · " + err.Error())
 	}
 	if a.review != nil {

@@ -411,3 +411,116 @@ func TestInterfaceFontSettings(t *testing.T) {
 		t.Fatal("separate sizes", p)
 	}
 }
+
+func TestSettingsInTwoWindows(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	must(t, defaults().save())
+	window := func() *app {
+		a := scrollApp()
+		a.win = &window{pixelScale: 1}
+		a.settings = &settingsPage{}
+		a.Font = a.prefs.FontSize
+		return a
+	}
+	check := func(want preferences) {
+		t.Helper()
+		p, err := loadPreferences()
+		must(t, err)
+		if p != want {
+			t.Fatalf("saved %+v, want %+v", p, want)
+		}
+	}
+	a, b := window(), window()
+	want := defaults()
+
+	a.changeSetting(firstTheme + 1)
+	a.changeSetting(firstAvatar + 2)
+	want.Theme, want.GitAvatars = themes[1].name, avatarModes[2]
+	b.changeSetting(showMinimap)
+	want.Minimap = false
+	check(want)
+	a.setGitGutter(true)
+	want.GitGutter = true
+	check(want)
+	// A view is one choice: the one picked last wins in both of its settings,
+	// whether the layout, the gutter or neither changes in the window that picks.
+	b.setDiffView(unifiedView)
+	want.GitGutter, want.DiffLayout = false, unifiedLayout
+	check(want)
+	b.setGitGutter(true)
+	a.setDiffView(splitView)
+	b.setDiffView(unifiedView)
+	check(want)
+	a.setGitGutter(true)
+	b.setDiffView(unifiedView)
+	check(want)
+	if b.prefs.Theme != themes[0].name {
+		t.Fatal("a save changed the look of the other window")
+	}
+	// The later choice wins when both windows change the same setting.
+	b.changeSetting(firstTheme + 2)
+	want.Theme = themes[2].name
+	check(want)
+
+	// Reset also covers what only the other window changed.
+	b.changeSetting(resetDefaults)
+	check(defaults())
+}
+
+func TestSettingsAfterFailedSave(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	must(t, defaults().save())
+	a := scrollApp()
+	a.win = &window{pixelScale: 1}
+	a.settings = &settingsPage{}
+	a.Font = a.prefs.FontSize
+	blocked := fixture(t, "file", "")
+	t.Setenv("XDG_CONFIG_HOME", blocked)
+	a.changeSetting(showNumbers)
+	a.changeSetting(showCurrent)
+	if a.settings.problem == "" {
+		t.Fatal("expected a failed save")
+	}
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	a.changeSetting(showMinimap)
+	p, err := loadPreferences()
+	must(t, err)
+	if p != a.prefs || p.LineNumbers || p.HighlightLine || p.Minimap {
+		t.Fatal("lost a change from the failed save", p)
+	}
+
+	// A missing or damaged file gets everything this window knows.
+	path, err := settingsPath()
+	must(t, err)
+	must(t, os.Remove(path))
+	a.changeSetting(indentGuides)
+	if p, err = loadPreferences(); err != nil || p != a.prefs {
+		t.Fatal("missing file", p, err)
+	}
+	must(t, os.WriteFile(path, []byte(`{"Theme":"Nord",}`), 0600))
+	a.changeSetting(scrollPastEnd)
+	if p, err = loadPreferences(); err != nil || p != a.prefs {
+		t.Fatal("damaged file", p, err)
+	}
+
+	// A failed save hides no later pick of the diff view, and no half of one.
+	t.Setenv("XDG_CONFIG_HOME", blocked)
+	a.setDiffView(unifiedView)
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	a.setGitGutter(true)
+	if p, err = loadPreferences(); err != nil || p != a.prefs || !p.GitGutter {
+		t.Fatal("gutter picked after a failed save", p, err)
+	}
+	a.setDiffView(unifiedView)
+	other := a.prefs
+	other.GitGutter = true // picked in another window
+	must(t, other.save())
+	t.Setenv("XDG_CONFIG_HOME", blocked)
+	a.changeSetting(showNumbers)
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	a.setDiffView(unifiedView)
+	if p, err = loadPreferences(); err != nil || p != a.prefs || p.GitGutter || p.DiffLayout != unifiedLayout {
+		t.Fatal("unified picked after a failed save", p, err)
+	}
+}

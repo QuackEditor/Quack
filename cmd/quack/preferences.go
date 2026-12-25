@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strings"
 	"time"
@@ -171,6 +172,37 @@ func (p preferences) save() error {
 	}, nil)
 }
 
+// Every window is its own process and reads the settings only when it opens.
+// Unless all is set, write just what changed here since old, so what other
+// windows saved in the meantime stays.
+func (a *app) savePreferences(old preferences, all bool) error {
+	if a.unsaved != nil {
+		old = *a.unsaved
+	}
+	p := a.prefs
+	path, err := settingsPath()
+	if err == nil {
+		_, err = os.Stat(path)
+	}
+	// Without a readable file there is nothing to keep.
+	if err == nil && !all {
+		if saved, err := loadPreferences(); err == nil {
+			from, to, dst := reflect.ValueOf(old), reflect.ValueOf(p), reflect.ValueOf(&saved).Elem()
+			for i := 0; i < dst.NumField(); i++ {
+				if !to.Field(i).Equal(from.Field(i)) {
+					dst.Field(i).Set(to.Field(i))
+				}
+			}
+			p = saved
+		}
+	}
+	a.unsaved = nil
+	if err = p.save(); err != nil {
+		a.unsaved = &old
+	}
+	return err
+}
+
 // The project keeps its zoom until the shared default changes. Older
 // sessions used a fixed default of 16.
 func (s *session) setFontBase(size int) {
@@ -245,7 +277,7 @@ func (a *app) applyPreferences(p preferences, reset bool) {
 		a.fonts()
 	}
 	var problem string
-	if err := p.save(); err != nil {
+	if err := a.savePreferences(old, reset); err != nil {
 		problem = "Could not save settings · " + err.Error()
 	}
 	if a.settings != nil {

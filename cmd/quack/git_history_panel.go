@@ -230,7 +230,7 @@ func (a *app) drawGraphPanel() {
 	a.fill(b.x, b.y, b.w, b.h, a.top)
 	a.fill(b.x, b.y, b.w, 1, a.thumb)
 	search := a.graphSearchButton()
-	a.toolIcon(search, iconSearch, a.sidebarHover() && search.has(a.mx, a.my), false)
+	a.toolIcon(search, iconSearch, a.overSidebar(search), false)
 	if p := a.graphPane(); p.pos != nil {
 		a.drawCommits(p.scrollList)
 	}

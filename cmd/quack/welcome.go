@@ -181,13 +181,13 @@ func (a *app) drawWelcome() {
 	if len(w.projects) > 0 {
 		a.drawRecent(l, hit)
 	}
-	a.note(a.w-12-a.width(&a.small, appVersion), a.h-12, appVersion, a.bg)
+	a.noteRight(a.w-12, a.h-12, appVersion, a.bg)
 	if a.dialog == "ssh" {
 		a.drawRemoteDialog()
 		return
 	}
 	if w.pending != nil && w.progressAt.IsZero() && w.cancelRemote == nil {
-		a.note(x-a.width(&a.small, "Opening…")/2, l.remote.y+l.remote.h+21, "Opening…", a.dim)
+		a.noteCenter(x, l.remote.y+l.remote.h+21, "Opening…", a.dim)
 	}
 	if w.message != "" {
 		a.fill(0, a.h-30, a.w, 30, a.bg)
@@ -218,9 +218,7 @@ func (a *app) drawRecent(l welcomeLayout, hit int) {
 		if w.selected == welcomeEdited {
 			a.focusRing(b, actionRadius)
 		}
-		fg := a.actionFace(b, actionRadius, plainAction, over, over && w.pressed == welcomeEdited)
-		const label = "Reopen edited"
-		a.text(b.x+(b.w-a.width(&a.ui, label))/2, b.y+b.h/2+5, label, fg)
+		a.actionButton(b, "Reopen edited", plainAction, over, over && w.pressed == welcomeEdited)
 	}
 	a.clip = list
 	for i, item := range w.projects {

@@ -143,7 +143,7 @@ func (a *app) drawHistoryTrack(rows, s scrollList) {
 	a.fill(0, track.y, a.Width-1, track.h, a.top)
 	window := box{thumb.x, track.y + 2, thumb.w, track.h - 4}
 	face := a.fg.opacity(44)
-	if a.drag == "historyScroll" || a.sidebarHover() && track.has(a.mx, a.my) {
+	if a.drag == "historyScroll" || a.overSidebar(track) {
 		face = a.fg.opacity(68)
 	}
 	a.rounded(window, 3, face)

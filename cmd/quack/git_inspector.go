@@ -577,12 +577,11 @@ func (a *app) drawCommitHash(v *commitInspector, b box, over bool) {
 	}
 	id := a.commitHashLabel(v)
 	a.note(commitHashX, b.y+revisionBar/2+4, id, a.hashColor(v.id))
-	icon, color := iconDuplicate, a.toolInk(over, false)
-	if !v.copiedUntil.IsZero() {
-		icon, color = iconCheck, a.green
-	} else if !over {
+	copied := !v.copiedUntil.IsZero()
+	if !over && !copied {
 		return
 	}
+	icon, color := a.copyIcon(over, copied)
 	a.icon(icon, b.x+b.w-hoverCopyWidth/2, b.y+revisionBar/2, color)
 }
 

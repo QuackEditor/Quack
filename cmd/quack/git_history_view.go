@@ -411,7 +411,7 @@ func (a *app) drawCommits(s scrollList) {
 		}
 		title = a.fitName(&a.small, title, space)
 	}
-	a.note(right-a.width(&a.small, title), s.header+15, title, a.fg)
+	a.noteRight(right, s.header+15, title, a.fg)
 	a.clip = box{0, s.top(), a.Width - 1, s.height}
 	track := a.sidebarTrack(s)
 	if track.w > 0 {
@@ -514,7 +514,7 @@ func (a *app) drawCommits(s scrollList) {
 	}
 	a.shiftY = scrollShift{}
 	a.clip.x, a.clip.w = 0, a.Width-1
-	a.drawScrollbar(s, a.Width, a.drag == a.commitPane().scrollMode() || a.sidebarHover() && track.has(a.mx, a.my))
+	a.drawScrollbar(s, a.Width, a.drag == a.commitPane().scrollMode() || a.overSidebar(track))
 	a.full()
 	if a.historyLanes(s) {
 		a.drawHistoryTrack(s, columns)

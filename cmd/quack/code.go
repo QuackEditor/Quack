@@ -157,13 +157,7 @@ func (a *app) codeView() {
 		for i, v := range startActions {
 			b := a.startActionBox(i)
 			over := region == v.region
-			pressed := over && a.link.start == v.region
-			if over {
-				a.menuHighlight(b, a.blue, false, pressed)
-			}
-			mid := b.y + b.h/2
-			a.text(b.x+10, mid+5, v.label, a.fg)
-			a.shortcutAtRight(b.x+b.w-10, mid, b.w-32-a.width(&a.ui, v.label), a.shortcutLabel(v.key), a.fg, over, pressed)
+			a.commandRow(b, b.x+10, v.label, a.shortcutLabel(v.key), over, false, over && a.link.start == v.region)
 		}
 		return
 	}

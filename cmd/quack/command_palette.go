@@ -537,21 +537,15 @@ func (a *app) drawCommands() {
 			}
 			continue
 		}
-		mid := r.y + r.h/2
-		pressed := int(p.pressed) == i+1
-		if i == p.selected {
-			a.menuHighlight(r, a.blue, p.keyboard, pressed)
-		}
-		x, width := r.x+12, r.w-24
-		if icon, ok := p.choiceIcons[c.name]; ok {
-			a.icon(icon, x+10, mid, a.fg)
+		x := r.x + 12
+		icon, ok := p.choiceIcons[c.name]
+		if ok {
 			x += 28
-			width -= 28
 		}
-		if key := a.commandShortcut(c); key != "" {
-			width -= a.shortcutAtRight(r.x+r.w-10, mid, width*2/3, key, a.fg, i == p.selected, pressed) + 10
+		a.commandRow(r, x, c.name, a.commandShortcut(c), i == p.selected, p.keyboard, int(p.pressed) == i+1)
+		if ok {
+			a.icon(icon, r.x+22, r.y+r.h/2, a.fg)
 		}
-		a.label(&a.ui, x, mid+5, a.fitName(&a.ui, c.name, width), a.fg)
 	}
 	a.shiftY = scrollShift{}
 	a.full()
@@ -587,7 +581,7 @@ func (a *app) drawPaletteField(l commandLayout) {
 	if n > 0 {
 		count = strconv.Itoa(at) + " / " + count
 	}
-	a.note(b.x+b.w-18-a.width(&a.small, count), mid+4, count, a.dim)
+	a.noteRight(b.x+b.w-18, mid+4, count, a.dim)
 }
 
 func (a *app) drawHeading(r box, name string) {

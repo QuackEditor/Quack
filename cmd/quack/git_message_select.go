@@ -147,14 +147,11 @@ func (a *app) drawFieldButtons(v *commitInspector, s scrollList) {
 		}
 		b := a.fieldButton(v, s, f)
 		over := hovered == f && b.has(a.mx, a.my)
-		icon, color := iconDuplicate, a.toolInk(over, false)
-		if copied {
-			icon, color = iconCheck, a.green
-		}
+		icon, color := a.copyIcon(over, copied)
 		if over {
 			a.inlineFace(b)
 		}
-		a.icon(icon, b.x+b.w/2, b.y+b.h/2, color)
+		a.iconIn(b, icon, color)
 	}
 }
 

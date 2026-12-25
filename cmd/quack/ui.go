@@ -207,7 +207,7 @@ func (a *app) sidebar() {
 // Draw this after the parts that a loading file keeps from the last frame.
 func (a *app) drawHandles() {
 	corner := a.drag == "corner" || a.drag == "" && a.onSplitCorner(a.mx, a.my) && !a.popupOpen() && !a.confirming()
-	if b := a.graphBar(); b.h > 0 && (corner || a.drag == "graphSplit" || a.sidebarHover() && a.graphHandle().has(a.mx, a.my)) {
+	if b := a.graphBar(); b.h > 0 && (corner || a.drag == "graphSplit" || a.overSidebar(a.graphHandle())) {
 		a.fill(b.x, b.y, b.w, 2, a.blue)
 	}
 	if b := a.problemsPanel(); b.h > 0 && (a.drag == "problemSplit" || a.overTool(a.problemsHandle())) {
@@ -249,11 +249,7 @@ func (a *app) drawGitHeader(p sidebarPane, hover bool) {
 	}
 	end := a.label(font, x, mid+4, title, a.fg)
 	a.label(font, min(end+12, right), mid+4, n, color)
-	chevron := iconRight
-	if a.expanded(e) {
-		chevron = iconDown
-	}
-	a.icon(chevron, a.Width-17, mid, a.dim)
+	a.icon(foldIcon(a.expanded(e)), a.Width-17, mid, a.dim)
 }
 
 func (a *app) treeColors(e entry, kind gitKind) (label, marker ink) {
@@ -269,6 +265,8 @@ func (a *app) treeColors(e entry, kind gitKind) (label, marker ink) {
 func (a *app) sidebarHover() bool {
 	return a.mx >= 0 && a.mx < a.Width-splitGrab && a.drag == "" && !a.popupOpen() && !a.confirming()
 }
+
+func (a *app) overSidebar(b box) bool { return a.sidebarHover() && b.has(a.mx, a.my) }
 
 // The edge of the branch panel reaches over the rows above it.
 func (a *app) rowHover() bool { return a.sidebarHover() && !a.graphHandle().has(a.mx, a.my) }
@@ -380,7 +378,7 @@ func (a *app) drawSidebarPane(p sidebarPane) {
 					a.icon(iconDot, cx, mid, marker)
 				} else {
 					badge := kind.badge()
-					a.note(cx-a.width(&a.small, badge)/2, mid+4, badge, marker)
+					a.noteCenter(cx, mid+4, badge, marker)
 				}
 				a.clip.w = cx - 11
 				if a.canStageRow(e) {

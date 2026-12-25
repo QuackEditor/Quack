@@ -598,7 +598,7 @@ func (a *app) drawIndentMenu() {
 				a.icon(iconCheck, b.x+18, cy, fg)
 				cx += 9
 			}
-			a.note(cx-a.width(&a.small, name)/2, cy+4, name, fg)
+			a.noteCenter(cx, cy+4, name, fg)
 		} else {
 			a.text(cx-a.width(&a.ui, name)/2, cy+5, name, fg)
 		}
@@ -779,7 +779,7 @@ func (a *app) statusMouse(e event, wasY int) bool {
 
 func (a *app) drawWrapButton(b box, name string) {
 	_, glyph := a.drawStatusButton(b, a.wrapEnabled(name))
-	a.icon(iconWrap, b.x+b.w/2, b.y+b.h/2, glyph)
+	a.iconIn(b, iconWrap, glyph)
 }
 
 func (a *app) statusUnderline(b box, fg ink) {

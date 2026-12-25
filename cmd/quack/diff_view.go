@@ -254,7 +254,7 @@ func (a *app) drawClosingGuest() {
 	}
 	a.clip.w = g.w
 	if close := (tabArea{box: g.box}).closeBox(); close.w > 0 {
-		a.icon(iconTabClose, close.x+close.w/2, close.y+close.h/2, a.dim)
+		a.iconIn(close, iconTabClose, a.dim)
 	}
 	a.clip = clip
 }
@@ -319,8 +319,8 @@ func (a *app) drawStageButton(b box, e entry, raised bool) {
 	tint := a.muted
 	if raised {
 		a.fillBox(b, a.toolRest())
-		a.toolFace(b, a.sidebarHover() && b.has(a.mx, a.my), false)
+		a.toolFace(b, a.overSidebar(b), false)
 		tint = a.fg
 	}
-	a.icon(icon, b.x+b.w/2, b.y+b.h/2, tint)
+	a.iconIn(b, icon, tint)
 }

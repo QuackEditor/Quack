@@ -422,8 +422,7 @@ func (a *app) dialogButton(id dialogPart, b box, label string) {
 	if (a.confirming() || a.dialog == "ssh" && a.focus == "button") && a.closeFocus == id && id != closeSave && !disabled {
 		a.focusRing(b, actionRadius)
 	}
-	fg := a.actionFace(b, actionRadius, kind, over, over && a.dialogPressed == id)
-	a.text(b.x+(b.w-a.width(&a.ui, label))/2, b.y+b.h/2+5, label, fg)
+	a.actionButton(b, label, kind, over, over && a.dialogPressed == id)
 }
 
 // The same options and icons as project search.
@@ -470,7 +469,7 @@ func (a *app) dialogField(l dialogLayout, id dialogPart, placeholder string) {
 func (a *app) dialogIcon(id dialogPart, b box, icon symbol) {
 	b = b.toolSquare()
 	if a.disabledPart(id) {
-		a.icon(icon, b.x+b.w/2, b.y+b.h/2, a.muted.opacity(155))
+		a.iconIn(b, icon, a.muted.opacity(155))
 		return
 	}
 	over := b.has(a.mx, a.my)
@@ -502,8 +501,7 @@ func (a *app) gotoPanel(l dialogLayout) {
 	case d.root.lines() == 1:
 		hint = "1 line"
 	}
-	a.text(p.x+16, p.y+26, title, a.fg)
-	a.note(close.x-8-a.width(&a.small, hint), p.y+25, hint, color)
+	a.panelHeading(p, close.x-8, title, hint, color)
 	a.dialogIcon(dismissPanel, close, iconClose)
 	a.dialogField(l, queryField, placeholder)
 	a.dialogButton(jumpLine, l.parts[jumpLine], "Go")
@@ -547,7 +545,7 @@ func (a *app) findPanel(l dialogLayout) {
 		if a.width(&a.small, label) > l.count-14 {
 			label = a.fitLabel(&a.small, summary.label, l.count-14, ellipsisEnd)
 		}
-		a.note(b.x+b.w-12-a.width(&a.small, label), b.y+b.h/2+4, label, a.dim)
+		a.noteRight(b.x+b.w-12, b.y+b.h/2+4, label, a.dim)
 	}
 	toggle := iconRight
 	if a.dialog == "replace" {

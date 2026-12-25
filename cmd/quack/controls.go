@@ -66,7 +66,37 @@ func (p *painter) inlineFace(b box) { p.rounded(b, inlineRadius, p.toolHover()) 
 // An icon alone needs no fill until the pointer reaches it.
 func (p *painter) toolIcon(b box, icon symbol, over, on bool) {
 	p.toolFace(b, over, on)
-	p.icon(icon, b.x+b.w/2, b.y+b.h/2, p.toolInk(over, on))
+	p.iconIn(b, icon, p.toolInk(over, on))
+}
+
+// A control beside text, with soft corners and the same states as toolIcon.
+func (p *painter) inlineIcon(b box, icon symbol, over, on bool) {
+	if on {
+		p.rounded(b, inlineRadius, p.active)
+	}
+	if over {
+		p.inlineFace(b)
+	}
+	if on {
+		p.fill(b.x+5, b.y+b.h-2, b.w-10, 2, p.blue)
+	}
+	p.iconIn(b, icon, p.toolInk(over, on))
+}
+
+// A copy button turns into a green check for a moment after copying.
+func (p *painter) copyIcon(over, copied bool) (symbol, ink) {
+	if copied {
+		return iconCheck, p.green
+	}
+	return iconDuplicate, p.toolInk(over, false)
+}
+
+// The arrow of a heading that shows or hides the rows below it.
+func foldIcon(open bool) symbol {
+	if open {
+		return iconDown
+	}
+	return iconRight
 }
 
 // Center a square face for an icon inside its larger click target.
@@ -138,4 +168,45 @@ func (p *painter) actionFace(b box, r int, kind actionKind, over, pressed bool) 
 	}
 	p.buttonFace(b, r, p.buttonBase(over), pressed)
 	return p.fg
+}
+
+// A raised button with its label in the middle.
+func (p *painter) actionButton(b box, label string, kind actionKind, over, pressed bool) {
+	fg := p.actionFace(b, actionRadius, kind, over, pressed)
+	p.textIn(b, p.fitName(&p.ui, label, b.w-8), fg)
+}
+
+func (p *painter) iconIn(b box, icon symbol, c ink) { p.icon(icon, b.x+b.w/2, b.y+b.h/2, c) }
+
+func (p *painter) textIn(b box, label string, c ink) {
+	p.text(b.x+(b.w-p.width(&p.ui, label))/2, b.y+b.h/2+5, label, c)
+}
+
+// Small text that ends at the right edge. Return where it starts.
+func (p *painter) noteRight(right, y int, label string, c ink) int {
+	x := right - p.width(&p.small, label)
+	p.note(x, y, label, c)
+	return x
+}
+
+func (p *painter) noteCenter(x, y int, label string, c ink) {
+	p.note(x-p.width(&p.small, label)/2, y, label, c)
+}
+
+// The title of a small panel, with a hint that ends at the right edge.
+func (p *painter) panelHeading(b box, right int, title, hint string, c ink) {
+	p.text(b.x+16, b.y+26, title, p.fg)
+	p.noteRight(right, b.y+25, hint, c)
+}
+
+// A row that names an action and shows its keys at the right.
+func (p *painter) commandRow(r box, left int, label, keys string, on, keyboard, pressed bool) {
+	if on {
+		p.menuHighlight(r, p.blue, keyboard, pressed)
+	}
+	mid, width := r.y+r.h/2, r.x+r.w-12-left
+	if keys != "" {
+		width -= p.shortcutAtRight(r.x+r.w-10, mid, width*2/3, keys, p.fg, on, pressed) + 10
+	}
+	p.text(left, mid+5, p.fitName(&p.ui, label, width), p.fg)
 }

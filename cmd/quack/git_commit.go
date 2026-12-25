@@ -150,19 +150,9 @@ func (a *app) drawCommit() {
 	if ready && button.has(a.mx, a.my) && !a.popupOpen() {
 		a.inlineFace(button)
 	}
-	a.icon(icon, button.x+button.w/2, button.y+button.h/2, tint)
+	a.iconIn(button, icon, tint)
 	if a.canAmend() {
-		over, on := a.sidebarHover() && l.amend.has(a.mx, a.my), a.amending()
-		if on {
-			a.rounded(l.amend, inlineRadius, a.active)
-		}
-		if over {
-			a.inlineFace(l.amend)
-		}
-		if on {
-			a.fill(l.amend.x+5, l.amend.y+l.amend.h-2, l.amend.w-10, 2, a.blue)
-		}
-		a.icon(iconPencil, l.amend.x+l.amend.w/2, l.amend.y+l.amend.h/2, a.toolInk(over, on))
+		a.inlineIcon(l.amend, iconPencil, a.overSidebar(l.amend), a.amending())
 	}
 	a.full()
 }

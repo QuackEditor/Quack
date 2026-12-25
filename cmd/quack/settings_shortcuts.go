@@ -279,9 +279,7 @@ func (a *app) shortcutSettings(c settingsColumn) {
 		right := (i%perRow+1)*(c.w+gap)/perRow - gap
 		b := box{c.x + left, c.y + i/perRow*46, right - left, 38}
 		id := firstPreset + setting(i)
-		fg := a.actionFace(b, actionRadius, chosenAction(name == a.prefs.Shortcuts), a.control(id, b), s.pressed == id)
-		label := a.fitName(&a.ui, presetTitle(name), b.w-10)
-		a.text(b.x+(b.w-a.width(&a.ui, label))/2, b.y+24, label, fg)
+		a.actionButton(b, presetTitle(name), chosenAction(name == a.prefs.Shortcuts), a.control(id, b), s.pressed == id)
 	}
 
 	rows := a.matchingShortcuts()
@@ -316,7 +314,7 @@ func (a *app) shortcutSettings(c settingsColumn) {
 	a.icon(iconSearch, field.x+19, mid, a.dim)
 	a.inputBox(&k.filter, k.filterBox, "Filter by command or shortcut", focused)
 	count := strconv.Itoa(len(rows))
-	a.note(field.x+field.w-14-a.width(&a.small, count), mid+4, count, a.dim)
+	a.noteRight(field.x+field.w-14, mid+4, count, a.dim)
 	a.shiftY = shift
 }
 
@@ -449,5 +447,5 @@ func (a *app) rowButtonFace(b box, icon symbol, kind actionKind, over, pressed b
 	} else {
 		a.rounded(b, actionRadius, a.toolRest())
 	}
-	a.icon(icon, b.x+b.w/2, b.y+b.h/2, fg)
+	a.iconIn(b, icon, fg)
 }

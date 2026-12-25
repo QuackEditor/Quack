@@ -430,7 +430,7 @@ func (a *app) drawConflicts() {
 // A raised button in the sidebar's Git panels. When it gets narrow, use a
 // shorter label, then drop the icon.
 func (a *app) panelButton(b box, icon symbol, kind actionKind, menu bool, labels ...string) {
-	ink := a.actionFace(b, inlineRadius, kind, a.sidebarHover() && b.has(a.mx, a.my), false)
+	ink := a.actionFace(b, inlineRadius, kind, a.overSidebar(b), false)
 	mid := b.y + b.h/2
 	const arrow = 13
 	room, lead := b.w-8, mergeButtonIcon

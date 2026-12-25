@@ -293,13 +293,12 @@ func (a *app) saveAsPanel(l dialogLayout) {
 	p, close := l.panel, l.parts[dismissPanel]
 	a.panel(p, 10)
 	title := "Save as"
-	a.text(p.x+16, p.y+26, title, a.fg)
 	hint, color := "Relative to the project folder", a.dim
 	if a.saveAs.failed(a.field.text) {
 		hint, color = a.saveAs.problem, a.red
 	}
 	hint = a.fitLabel(&a.small, hint, close.x-p.x-40-a.width(&a.ui, title), ellipsisEnd)
-	a.note(close.x-8-a.width(&a.small, hint), p.y+25, hint, color)
+	a.panelHeading(p, close.x-8, title, hint, color)
 	a.dialogIcon(dismissPanel, close, iconClose)
 	a.dialogField(l, queryField, "folder/name.md")
 	a.dialogButton(jumpLine, l.parts[jumpLine], "Save")

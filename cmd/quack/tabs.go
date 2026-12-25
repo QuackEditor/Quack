@@ -337,7 +337,7 @@ func (a *app) drawTab(b tabArea, hover bool) {
 	}
 	right := close.x
 	if badge := title.kind.badge(); badge != "" && b.w >= title.inset+tabEnd+tabBadge {
-		a.note(right-tabBadge/2-a.width(&a.small, badge)/2, tabMid+4, badge, text)
+		a.noteCenter(right-tabBadge/2, tabMid+4, badge, text)
 		right -= tabBadge
 	}
 	clip := a.clip

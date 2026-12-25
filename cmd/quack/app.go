@@ -93,6 +93,7 @@ type app struct {
 	history                    *gitHistory // owns the sidebar, or the part above the panel
 	graph                      *gitHistory // in the panel below the file tree
 	rebase                     *rebaseList
+	amend                      amendState
 	graphMoved                 bool // into the panel since the last single click
 	revision                   *revisionPreview
 	checkout                   *checkoutRequest

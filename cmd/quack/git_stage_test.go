@@ -81,14 +81,14 @@ func TestGitStagePartialInSubfolder(t *testing.T) {
 	stageForTest(t, dir, entry{name: key, staged: true}, sel)
 	gitText(t, root, ":src/"+name, staged)
 	stageForTest(t, dir, entry{name: "README.md", staged: true}, nil)
-	if err := commitStaged(ctx, dir, g, "stale"); err == nil {
+	if err := commitStaged(ctx, dir, g, "stale", false); err == nil {
 		t.Fatal("committed a changed index")
 	}
 	gitText(t, root, "HEAD:src/"+name, head)
 	run("add", "README.md")
 	run("config", "user.name", "Test")
 	run("config", "user.email", "test@example.com")
-	must(t, commitStaged(ctx, dir, g, "Adjust height\n\nKeep working draft"))
+	must(t, commitStaged(ctx, dir, g, "Adjust height\n\nKeep working draft", false))
 	gitText(t, root, "HEAD:src/"+name, staged)
 	gitText(t, root, "HEAD:README.md", "external\n")
 	msg, err := gitRun(ctx, root, "", "log", "-1", "--format=%B")

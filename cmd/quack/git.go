@@ -418,6 +418,7 @@ func (a *app) pollGit(now time.Time) {
 						a.rebuild()
 					}
 				}
+				a.checkAmend()
 				if h := a.history; h != nil {
 					moved := h.moved(status)
 					if !h.refresh && !moved {

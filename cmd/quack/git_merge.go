@@ -45,7 +45,7 @@ func (a *app) planGoal(s syncSnapshot, g gitGoal, next func(pullPlan, rewrite)) 
 			return nil, err
 		}
 		var r rewrite
-		if g.Kind == "rebase" && p.strategy == "choose" {
+		if g.Kind == "rebase" && p.strategy == "choose" || g.Kind == "reset" {
 			r, err = readRewrite(ctx, now, g.ID)
 		}
 		return func() { a.syncUI.snap = now; next(p, r) }, err
@@ -238,24 +238,32 @@ func (a *app) integrateActions(s syncSnapshot, c historyCommit, hit historyHit) 
 	if s.Head == "" {
 		return nil
 	}
+	add := func(label string, run func()) { list = append(list, revisionAction{label, run}) }
 	if c.place != onHead {
-		list = append(list, revisionAction{"Cherry-pick " + c.id[:7], func() { a.pickCommit(s, "cherry-pick", c.id) }})
+		add("Cherry-pick "+c.id[:7], func() { a.pickCommit(s, "cherry-pick", c.id) })
 	}
 	if c.place != offHead {
-		list = append(list, revisionAction{"Revert " + c.id[:7], func() { a.pickCommit(s, "revert", c.id) }})
+		add("Revert "+c.id[:7], func() { a.pickCommit(s, "revert", c.id) })
 	}
-	if s.Branch != "" && c.place == onHead {
-		list = append(list, revisionAction{"Interactive Rebase from Here", func() { a.rebaseFrom(s, c.id) }})
-	}
-	if s.Branch == "" || c.place == onHead {
+	if s.Branch == "" {
 		return list
 	}
-	ref := s.clickedRef(c, hit)
-	g := commitGoal("rebase", c.id)
-	if ref != "" {
-		m := branchGoal("merge", s, ref)
-		list = append(list, revisionAction{"Merge " + m.Name + " into " + s.Branch, func() { a.mergeBranch(s, m) }})
-		g = branchGoal("rebase", s, ref)
+	if c.place == onHead {
+		add("Interactive Rebase from Here", func() { a.rebaseFrom(s, c.id) })
+	} else {
+		ref := s.clickedRef(c, hit)
+		g := commitGoal("rebase", c.id)
+		if ref != "" {
+			m := branchGoal("merge", s, ref)
+			add("Merge "+m.Name+" into "+s.Branch, func() { a.mergeBranch(s, m) })
+			g = branchGoal("rebase", s, ref)
+		}
+		add("Rebase "+s.Branch+" onto "+g.Name, func() { a.rebaseBranch(s, g) })
 	}
-	return append(list, revisionAction{"Rebase " + s.Branch + " onto " + g.Name, func() { a.rebaseBranch(s, g) }})
+	if c.id == s.Head {
+		add("Undo Last Commit", func() { a.undoCommit(s) })
+	} else {
+		add("Reset "+s.Branch+" to Here", func() { a.resetTo(s, c.id) })
+	}
+	return list
 }

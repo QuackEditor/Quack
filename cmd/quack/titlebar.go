@@ -356,6 +356,12 @@ func (a *app) drawButtonHint() {
 		y = button.y - 34
 	case a.gitView != nil && a.settings == nil && a.sidebarResults() == nil && a.focused && !a.popupOpen() && !a.confirming() && a.commitLayout().button.has(a.mx, a.my):
 		label, shortcut = "Commit"+a.commitCount(), "Ctrl+Enter"
+		if a.amending() {
+			label = "Amend the last commit"
+			if len(a.git.staged) > 0 {
+				label += " with" + a.commitCount()
+			}
+		}
 		if op := a.syncUI.snap.Operation; op != "" {
 			label = "Continue · " + op
 		}
@@ -366,6 +372,13 @@ func (a *app) drawButtonHint() {
 		} else if a.git.conflicts {
 			label, shortcut = "Resolve conflicts before committing", ""
 		}
+	case a.gitView != nil && a.sidebarResults() == nil && a.canAmend() && a.hoverStatusButton(a.commitLayout().amend):
+		label = "Amend the last commit"
+		if a.amending() {
+			label = "Stop amending"
+		}
+		button = a.commitLayout().amend
+		y = button.y - 34
 	case a.hoverStatusButton(a.status.keyboard):
 		label, shortcut = "Keyboard mode · "+a.prefs.KeyboardMode, "Ctrl+Shift+M"
 		button = a.status.keyboard

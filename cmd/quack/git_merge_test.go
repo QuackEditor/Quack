@@ -146,9 +146,9 @@ func TestGraphMergeMenu(t *testing.T) {
 	t.Cleanup(a.closeHistory)
 	waitGraph(t, a)
 	want := map[string][]string{
-		"change topic on topic": {"Cherry-pick", "Merge topic into test/main", "Rebase test/main onto topic"},
-		"change local on main":  {"Revert", "Interactive Rebase from Here"},
-		"root":                  {"Revert", "Interactive Rebase from Here"},
+		"change topic on topic": {"Cherry-pick", "Merge topic into test/main", "Rebase test/main onto topic", "Reset test/main to Here"},
+		"change local on main":  {"Revert", "Interactive Rebase from Here", "Undo Last Commit"},
+		"root":                  {"Revert", "Interactive Rebase from Here", "Reset test/main to Here"},
 	}
 	for subject, names := range want {
 		if got := rowMenu(t, a, a.history.rows[historyIndex(t, a, subject)]); !slices.Equal(got, names) {

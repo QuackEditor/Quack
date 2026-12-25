@@ -20,11 +20,12 @@ type commitField struct {
 
 type commitLayout struct {
 	height, line, visible, row int
-	frame, field, button       box
+	frame, field               box
+	button, amend              box
 }
 
-// The message fills the sidebar. Its lines stop short of the button in the
-// bottom right corner of the frame.
+// The message fills the sidebar. Its lines stop short of the buttons in
+// the bottom right corner of the frame.
 func (a *app) commitLayout() commitLayout {
 	bottom := a.contentBottom() - a.searchFooterHeight()
 	// Leave room for both headers and at least one file in each tree.
@@ -32,8 +33,9 @@ func (a *app) commitLayout() commitLayout {
 	room := bottom - a.changesHeader() - search.y - search.h - a.searchFilters().h - 2*(gitHeaderHeight+a.sidebarStride()+2*treePad) - 26
 	frame := box{x: 10, w: a.Width - 21}
 	button := box{frame.x + frame.w - 28, bottom - 33, 24, toolHeight}
-	l := a.messageLayout(&a.commit, bottom, room, button.x-2-16)
-	l.button = button
+	amend := box{button.x - 26, button.y, 24, toolHeight}
+	l := a.messageLayout(&a.commit, bottom, room, amend.x-2-16)
+	l.button, l.amend = button, amend
 	return l
 }
 
@@ -97,7 +99,11 @@ func (a *app) commitCount() string {
 }
 
 func (a *app) canCommit() bool {
-	return a.gitView != nil && !a.git.conflicts && len(a.git.staged) > 0 && strings.TrimSpace(a.commit.text) != "" && a.gitJob == nil && a.syncUI.busy == nil && a.saving == nil && a.pendingStage == nil
+	some := len(a.git.staged) > 0
+	if a.amend.Head != "" {
+		some = a.amending() && (some || a.commit.text != a.amend.Message)
+	}
+	return a.gitView != nil && !a.git.conflicts && some && strings.TrimSpace(a.commit.text) != "" && a.gitJob == nil && a.syncUI.busy == nil && a.saving == nil && a.pendingStage == nil
 }
 
 func (a *app) submitCommit() {
@@ -116,8 +122,12 @@ func (a *app) submitCommit() {
 	}
 	status, msg := a.git.gitStatus, a.commit.text
 	a.commit.submitted = msg
-	a.runGitJob("Committed staged changes", true, func(ctx context.Context, root string) error {
-		return commitStaged(ctx, root, status, msg)
+	amend, done := a.amending(), "Committed staged changes"
+	if amend {
+		done = "Amended the last commit"
+	}
+	a.runGitJob(done, true, func(ctx context.Context, root string) error {
+		return commitStaged(ctx, root, status, msg, amend)
 	})
 }
 
@@ -141,6 +151,9 @@ func (a *app) drawCommit() {
 		a.fillBox(button, a.toolHover())
 	}
 	a.icon(icon, button.x+button.w/2, button.y+button.h/2, tint)
+	if a.canAmend() {
+		a.toolIcon(l.amend, iconPencil, a.sidebarHover() && l.amend.has(a.mx, a.my), a.amending())
+	}
 	a.full()
 }
 
@@ -229,7 +242,9 @@ func (a *app) commitMouse(e event) bool {
 	case evMouse:
 		if a.win != nil {
 			icon := cursorText
-			if button {
+			if l.amend.has(e.x, e.y) && a.canAmend() {
+				icon = cursorHand
+			} else if button {
 				icon = cursorArrow
 				if a.canCommit() || a.canCancelGit() {
 					icon = cursorHand
@@ -242,6 +257,12 @@ func (a *app) commitMouse(e event) bool {
 			return true
 		}
 		a.stopScroll()
+		if l.amend.has(e.x, e.y) && a.canAmend() {
+			if a.gitJob == nil {
+				a.toggleAmend()
+			}
+			return true
+		}
 		if button {
 			if a.canCommit() {
 				// The second click on Cancel must not start a new commit.

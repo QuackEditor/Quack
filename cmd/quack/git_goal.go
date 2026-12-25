@@ -38,6 +38,8 @@ func (g gitGoal) label() string {
 		return "Cherry-pick"
 	case "revert":
 		return "Revert"
+	case "reset":
+		return "Reset"
 	}
 	return "Pull"
 }
@@ -116,6 +118,10 @@ func (g gitGoal) changes(ctx context.Context, s syncSnapshot) (paths []string, s
 			onto, err = changedPaths(ctx, s.Root, base, g.ID)
 			paths = append(paths, onto...)
 		}
+		return paths, g.Kind, err
+	}
+	if g.Kind == "reset" {
+		paths, err = changedPaths(ctx, s.Root, s.Head, g.ID)
 		return paths, g.Kind, err
 	}
 	base, err := gitRun(ctx, s.Root, "", "merge-base", s.Head, g.ID)

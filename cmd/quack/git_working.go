@@ -183,12 +183,7 @@ func (a *app) restoreWorking(p *revisionPreview, h *gitHunk) {
 			}
 			d := p.draft
 			text := p.old.root.read(p.old.root.start(h.old), p.old.root.start(h.old+h.removed))
-			if d.eol == "\r\n" {
-				text = []byte(strings.ReplaceAll(strings.ReplaceAll(string(text), "\r\n", "\n"), "\n", "\r\n"))
-			}
-			start := d.root.start(h.line)
-			d.apply([]change{{start, d.root.start(h.line + h.added), string(text)}}, false)
-			d.set(point(start))
+			d.restoreLines(h, string(text))
 			a.editDone()
 		}
 	})

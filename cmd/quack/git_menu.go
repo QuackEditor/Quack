@@ -6,6 +6,7 @@ func (a *app) gitMenu(e event, item entry, sel *gitSelection, label string) {
 	m := &treeMenu{x: e.x, y: e.y, selected: -1, item: item}
 	m.git = &stageRequest{status: a.git.gitStatus, item: item, selection: sel}
 	m.gitOnly = item.staged || sel != nil || a.git.paths[item.name].work == gitDeleted
+	m.discard = sel == nil && a.git.canDiscard(item)
 	m.gitLabel = label
 	a.treeMenu = m
 	a.paint = true

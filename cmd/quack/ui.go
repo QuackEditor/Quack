@@ -184,7 +184,9 @@ func (a *app) sidebar() {
 		a.fill(0, a.barHeight()-1, a.Width, 1, a.border)
 	}
 	a.drawSearch()
-	if a.history != nil && a.sidebarResults() == nil {
+	if a.rebaseShown() {
+		a.drawRebase()
+	} else if a.history != nil && a.sidebarResults() == nil {
 		a.drawHistory(p.scrollList)
 	} else {
 		a.drawSidebarPane(p)

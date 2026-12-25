@@ -1,16 +1,20 @@
 package main
 
-import "slices"
+import (
+	"slices"
+	"strings"
+)
 
 // The file tree, editor, tabs and title bar duck share an anchored menu.
 type treeMenu struct {
 	git          *stageRequest
 	preview      *revisionPreview
 	gitOnly      bool
+	discard      bool
 	blame        bool
 	fileTree     bool
 	fileHistory  bool
-	actions      []revisionAction
+	actions      []menuAction
 	gitLabel     string
 	logo         bool
 	tab          *tab // nil on empty tab bar space
@@ -26,7 +30,83 @@ type treeMenu struct {
 	pressed      menuPress
 }
 
-func (a *app) showRevisionMenu(e event, actions ...revisionAction) {
+// An action of a context menu. Pickers list the same ones without icons.
+type menuAction struct {
+	icon  symbol
+	label string
+	run   func()
+	refs  []menuRef
+}
+
+// A branch, tag or commit ID inside a label, drawn as in the graph.
+type menuRef struct {
+	start, end      int
+	color           ink
+	commit, current bool
+}
+
+// The room that the backgrounds of branches and tags add to a label.
+func (v menuAction) badges() (width int) {
+	for _, ref := range v.refs {
+		if !ref.commit {
+			width += 2 * historyBadgePad
+		}
+	}
+	return width
+}
+
+// Each %s in the label takes the short form of the next branch, tag or
+// commit ID.
+func (a *app) refAction(s syncSnapshot, icon symbol, label string, run func(), refs ...string) menuAction {
+	v := menuAction{icon: icon, run: run}
+	for i, text := range strings.Split(label, "%s") {
+		if i > 0 {
+			name := refs[i-1]
+			color := a.graphColor(s, name)
+			commit := !strings.HasPrefix(name, "refs/")
+			current := name == "refs/heads/"+s.Branch
+			if commit {
+				name = name[:7]
+			}
+			for _, prefix := range []string{"refs/heads/", "refs/remotes/", "refs/tags/"} {
+				name = strings.TrimPrefix(name, prefix)
+			}
+			v.refs = append(v.refs, menuRef{len(v.label), len(v.label) + len(name), color, commit, current})
+			v.label += name
+		}
+		v.label += text
+	}
+	return v
+}
+
+// Branches and commit IDs take the color of the commit's lane. Those not
+// loaded yet look like the rest of the text.
+func (a *app) graphColor(s syncSnapshot, ref string) ink {
+	if strings.HasPrefix(ref, "refs/tags/") {
+		return a.gold
+	}
+	id := ref
+	if strings.HasPrefix(ref, "refs/") {
+		id = s.Refs[ref]
+	}
+	for h := a.commits(); h != nil; h = h.graph {
+		for i := range h.rows {
+			if h.rows[i].id == id {
+				return a.laneColor(h.rows[i].lane)
+			}
+		}
+	}
+	return a.fg
+}
+
+func withoutIcons(actions []menuAction) (list []revisionAction) {
+	for _, v := range actions {
+		list = append(list, revisionAction{v.label, v.run})
+	}
+	return list
+}
+
+func (a *app) showRevisionMenu(e event, actions ...menuAction) {
 	if len(actions) > 0 {
 		a.treeMenu = &treeMenu{x: e.x, y: e.y, selected: -1, actions: actions}
 		a.paint = true
@@ -123,14 +203,17 @@ func (a *app) openEditorMenu(x, y int) {
 }
 
 func (m *treeMenu) gitOffset() int {
-	if m.git != nil {
-		return 1
+	switch {
+	case m.git == nil:
+		return 0
+	case m.discard:
+		return 2
 	}
-	return 0
+	return 1
 }
 func (m *treeMenu) count() int {
 	if m.gitOnly {
-		return 1
+		return m.gitOffset()
 	}
 	if m.blame {
 		return m.standardCount() + m.gitOffset() + 2
@@ -160,10 +243,13 @@ func (m *treeMenu) standardCount() int {
 }
 func (m *treeMenu) action(i int) treeAction {
 	if m.actions != nil {
-		return treeAction{"revision", m.actions[i].label, iconRestore}
+		return treeAction{"revision", m.actions[i].label, m.actions[i].icon}
 	}
 	if m.git != nil && i == 0 {
 		return m.git.action(m.gitLabel)
+	}
+	if m.discard && i == 1 {
+		return treeAction{"discard", "Discard Changes", iconUndo}
 	}
 	i -= m.gitOffset()
 	if m.tabs != nil {
@@ -191,7 +277,7 @@ func (m *treeMenu) disabled(i int) bool {
 
 type treeMenuLayout struct {
 	panel box
-	rows  [3 + len(clipboardActions) + len(symbolActions)]box
+	rows  []box
 }
 
 // Prefer below and to the right. Flip each axis independently when the
@@ -222,6 +308,9 @@ func (a *app) treeMenuLayout() treeMenuLayout {
 	// Grow to show every label and shortcut in full. Only the window limits it.
 	for i := 0; i < m.count(); i++ {
 		row := 58 + a.width(&a.ui, m.action(i).label)
+		if m.actions != nil {
+			row += m.actions[i].badges()
+		}
 		if key := a.menuShortcut(i); key != "" {
 			row += a.width(&a.small, key) + 20
 		}
@@ -229,7 +318,7 @@ func (a *app) treeMenuLayout() treeMenuLayout {
 	}
 	width = min(width, a.w-12)
 	b := box{menuOrigin(m.x, width, 6, a.w-6), menuOrigin(m.y, h, topBar, a.h-6), width, h}
-	l := treeMenuLayout{panel: b}
+	l := treeMenuLayout{panel: b, rows: make([]box, m.count())}
 	y := b.y + 6
 	for i := 0; i < m.count(); i++ {
 		if m.divider(i) {
@@ -242,11 +331,11 @@ func (a *app) treeMenuLayout() treeMenuLayout {
 }
 
 func (m *treeMenu) divider(i int) bool {
-	if m.git != nil {
-		if i <= 1 {
-			return i == 1
+	if n := m.gitOffset(); n > 0 {
+		if i <= n {
+			return i == n
 		}
-		i--
+		i -= n
 	}
 	if m.tabs != nil {
 		return i > 0 && (m.tabs[i].mode == "closeTab" || m.tabs[i].mode == "reopenTab")
@@ -298,7 +387,29 @@ func (a *app) drawTreeMenu() {
 			width -= a.keycap(r.x+r.w-9, r.y+r.h/2, key, hint) + 8
 		}
 		a.icon(action.icon, r.x+18, r.y+r.h/2, glyph)
-		a.label(&a.ui, r.x+37, r.y+r.h/2+5, a.fitName(&a.ui, action.label, width), fg)
+		x, y := r.x+37, r.y+r.h/2+5
+		if m.actions == nil || a.width(&a.ui, action.label)+m.actions[i].badges() > width {
+			a.label(&a.ui, x, y, a.fitName(&a.ui, action.label, width), fg)
+			continue
+		}
+		at, shift := 0, 0
+		part := func(end int, color ink) {
+			a.label(&a.ui, x+shift+a.width(&a.ui, action.label[:at]), y, action.label[at:end], color)
+			at = end
+		}
+		for _, ref := range m.actions[i].refs {
+			part(ref.start, fg)
+			if ref.commit {
+				part(ref.end, ref.color)
+				continue
+			}
+			w := a.width(&a.ui, action.label[ref.start:ref.end]) + 2*historyBadgePad
+			a.historyBadge(x+shift+a.width(&a.ui, action.label[:ref.start]), r.y+r.h/2, w, 20, a.bg.mix(a.fg, 5), ref.color, ref.current)
+			shift += historyBadgePad
+			part(ref.end, ref.color)
+			shift += historyBadgePad
+		}
+		part(len(action.label), fg)
 	}
 }
 
@@ -318,6 +429,10 @@ func (a *app) chooseTreeAction(i int) {
 			return
 		}
 		a.startStage(m.git)
+		return
+	}
+	if m.discard && i == 1 {
+		a.discardChanges(m.item)
 		return
 	}
 	if m.tabs != nil {

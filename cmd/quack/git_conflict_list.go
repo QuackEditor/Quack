@@ -100,7 +100,7 @@ func countConflicts(root, name string, d *conflictDraft, stages conflictStages) 
 	if d != nil && d.Stage == "merge" && d.Signature == stages.signature() && d.Before.same(v) {
 		v = d.Result
 	}
-	return len(mergeBlocks(string(v.Data))), ""
+	return len(mergeBlocks(string(v.Data), nil)), ""
 }
 
 // Files that are gone from the list have been resolved, here or with Git.
@@ -338,14 +338,14 @@ func (a *app) endOperation(abort bool) {
 		return
 	}
 	if abort {
-		a.syncConfirm("Abort "+s.Operation+" and discard conflict resolutions", func() { a.finishIntegration(s, r, true) })
+		a.syncConfirm("Abort "+s.Operation+" and discard conflict resolutions", func() { a.finishIntegration(s, r, stepAbort) })
 		return
 	}
 	if n := a.syncUI.conflicts.left(); n > 0 {
 		a.message("Resolve " + plural(n, "file") + " before continuing")
 		return
 	}
-	a.finishIntegration(s, r, false)
+	a.finishIntegration(s, r, stepContinue)
 }
 
 // A silent refresh can be running. Let it finish instead of ignoring a click.

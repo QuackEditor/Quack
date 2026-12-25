@@ -46,11 +46,11 @@ func TestSyncPullBehaviors(t *testing.T) {
 				must(t, os.WriteFile(filepath.Join(root, "b"), []byte("not reviewed\n"), 0644))
 				run("add", "b")
 				for _, msg := range []string{"merge", ""} {
-					if err := advanceIntegration(ctx, after, r, false, msg, reviewed); err == nil || snapshotFor(t, root).Head != s.Head {
+					if err := advanceIntegration(ctx, after, r, stepContinue, msg, reviewed); err == nil || snapshotFor(t, root).Head != s.Head {
 						t.Fatal("committed changes staged after review")
 					}
 				}
-				must(t, advanceIntegration(ctx, after, r, false, "reviewed merge", readGitStatus(ctx, root, gitStatus{})))
+				must(t, advanceIntegration(ctx, after, r, stepContinue, "reviewed merge", readGitStatus(ctx, root, gitStatus{})))
 				return
 			}
 			if after.Head == s.Head || after.Pull.Count != 0 {
@@ -69,7 +69,7 @@ func TestSyncPullBehaviors(t *testing.T) {
 }
 
 func TestSyncRebaseStops(t *testing.T) {
-	for _, outcome := range []string{"complete", "abort"} {
+	for _, outcome := range []string{"complete", "skip", "abort"} {
 		t.Run(outcome, func(t *testing.T) {
 			ctx := context.Background()
 			t.Setenv("XDG_STATE_HOME", t.TempDir())
@@ -91,19 +91,26 @@ func TestSyncRebaseStops(t *testing.T) {
 				d, e := readConflict(ctx, current, "a", files["a"])
 				must(t, e)
 				if i == 1 && outcome == "abort" {
-					must(t, advanceIntegration(ctx, current, r, true, "", gitStatus{}))
+					must(t, advanceIntegration(ctx, current, r, stepAbort, "", gitStatus{}))
 					break
+				}
+				if i == 0 && outcome == "skip" {
+					must(t, advanceIntegration(ctx, current, r, stepSkip, "", gitStatus{}))
+					continue
 				}
 				d.Result = syncFile{"100644", []byte(value)}
 				must(t, stagedConflict(ctx, root, d, true))
 				if snapshotFor(t, root).Head != current.Head {
 					t.Fatal("resolving advanced HEAD")
 				}
-				must(t, advanceIntegration(ctx, current, r, false, "", gitStatus{}))
+				must(t, advanceIntegration(ctx, current, r, stepContinue, "", gitStatus{}))
 			}
 			after := snapshotFor(t, root)
 			if after.Branch != s.Branch || after.Operation != "" || (after.Head == s.Head) != (outcome == "abort") {
 				t.Fatal(after)
+			}
+			if n, _ := gitRun(ctx, root, "", "rev-list", "--count", "topic..HEAD"); n != map[string]string{"complete": "2", "skip": "1", "abort": "2"}[outcome] {
+				t.Fatal("wrong number of commits after the rebase", n)
 			}
 			content, e := os.ReadFile(filepath.Join(root, "a"))
 			must(t, e)
@@ -163,7 +170,7 @@ func TestSyncMergeMessage(t *testing.T) {
 			if c.name == "abort" || c.typed == "" {
 				r, e := loadSyncRecord(root)
 				must(t, e)
-				a.finishIntegration(a.syncUI.snap, r, c.name == "abort")
+				a.finishIntegration(a.syncUI.snap, r, map[bool]gitStep{true: stepAbort}[c.name == "abort"])
 			} else {
 				a.submitCommit()
 			}

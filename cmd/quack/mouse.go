@@ -499,6 +499,9 @@ func (a *app) mouse(e event) {
 		return
 	}
 	if e.kind == evWheel {
+		if a.settings == nil && a.scrollRebase(e) {
+			return
+		}
 		a.scroll(e)
 		return
 	}
@@ -522,6 +525,7 @@ func (a *app) mouse(e event) {
 		hit, virtual := a.gutterHit(x, y)
 		region := a.editorRegion(x, y)
 		mergeIcon, overMerge := a.mergePointer(x, y)
+		rebaseIcon, overRebase := a.rebasePointer(x, y)
 		if a.prefs.EnableLSP && region == editorText && a.drag == "" && !e.settled {
 			a.scheduleHover(x, y)
 		}
@@ -546,6 +550,8 @@ func (a *app) mouse(e event) {
 			icon = cursorArrow // only the edge above a bar shows the resize pointer
 		case a.overConflicts(x, y):
 			icon = cursorHand
+		case overRebase:
+			icon = rebaseIcon
 		case overMerge:
 			icon = mergeIcon
 		case a.strip.drag.has(x, y):
@@ -590,6 +596,8 @@ func (a *app) mouse(e event) {
 			a.resizeProblems(a.contentBottom() - y + a.grab)
 		case "mergeSplit":
 			a.resizeMerge(y - a.grab - topBar)
+		case "rebaseRow", "rebaseText":
+			a.dragRebase(e)
 		case "select":
 			if d != nil {
 				a.extendSelection(a.editorList())
@@ -686,7 +694,7 @@ func (a *app) mouse(e event) {
 			a.pressGraphHandle(y, doubleClick)
 			return
 		}
-		if a.pressConflicts(e) {
+		if a.pressRebase(e) || a.pressConflicts(e) {
 			return
 		}
 		if a.syncGear().has(x, y) {

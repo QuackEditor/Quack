@@ -288,9 +288,12 @@ func (a *app) resumeConflict(s syncSnapshot, r *syncRecord) {
 		c := &mergeEditor{snap: s, record: r, incoming: incomingName(s)}
 		c.field.set(string(d.Result.Data))
 		c.field.multiline = true
+		if f, ok := a.syncUI.fields[d.Name]; ok && f.text == c.field.text {
+			c.field.undo, c.field.redo = f.undo, f.redo
+		}
 		c.field.at = clamp(d.Cursor, 0, len(c.field.text))
 		c.field.anchor = clamp(d.Anchor, 0, len(c.field.text))
-		if blocks := mergeBlocks(c.field.text); len(blocks) > 0 && d.Cursor == 0 && d.Anchor == 0 && d.Scroll == 0 {
+		if blocks := c.blocks(); len(blocks) > 0 && d.Cursor == 0 && d.Anchor == 0 && d.Scroll == 0 {
 			c.field.at, c.field.anchor, c.start = blocks[0].from, blocks[0].from, true
 		}
 		a.openMerge(c)
@@ -347,6 +350,12 @@ func (a *app) resolveFile(s syncSnapshot, r *syncRecord, stage bool) {
 		}
 		if stage {
 			r.Conflict = nil
+			// Without an operation to continue, the last file ends it.
+			if s.Operation == "" && len(r.Items)+len(r.Unfinished)+len(r.Replaced) == 0 {
+				if m, err := indexEntries(ctx, s.Root, true); err == nil && len(m) == 0 {
+					return r.clear()
+				}
+			}
 		}
 		return r.save()
 	}, func(err error) {
@@ -420,6 +429,7 @@ func (a *app) recoverMenu(s syncSnapshot) {
 		}
 	}
 	discard := func() {
+		a.closeMerge()
 		if err := r.clear(); err != nil {
 			a.message(err.Error())
 			return
@@ -501,10 +511,15 @@ func (a *app) recoverMenu(s syncSnapshot) {
 	list = append(list, revisionAction{"Resolve file…", func() { a.conflictList(s) }})
 	if s.Operation != "" {
 		if !a.git.conflicts {
-			list = append(list, revisionAction{"Continue " + s.Operation, func() { a.finishIntegration(s, r, false) }})
+			list = append(list, revisionAction{"Continue " + s.Operation, func() { a.finishIntegration(s, r, stepContinue) }})
+		}
+		if s.Operation != "Merge" {
+			list = append(list, revisionAction{"Skip This Commit…", func() {
+				a.syncConfirm("Leave out the current commit and its conflict resolutions", func() { a.finishIntegration(s, r, stepSkip) })
+			}})
 		}
 		list = append(list, revisionAction{"Abort " + s.Operation + "…", func() {
-			a.syncConfirm("Abort "+s.Operation+" and discard conflict resolutions", func() { a.finishIntegration(s, r, true) })
+			a.syncConfirm("Abort "+s.Operation+" and discard conflict resolutions", func() { a.finishIntegration(s, r, stepAbort) })
 		}})
 	} else if r != nil && len(r.Items) == 0 {
 		list = append(list, revisionAction{"Clear finished review…", func() {
@@ -516,7 +531,15 @@ func (a *app) recoverMenu(s syncSnapshot) {
 
 // Name what is being merged, from the message Git prepared for the commit.
 func incomingName(s syncSnapshot) string {
-	if s.Operation != "Merge" || s.Dir == "" {
+	if s.Dir == "" {
+		return ""
+	}
+	if head := map[string]string{"Cherry-pick": "CHERRY_PICK_HEAD", "Revert": "REVERT_HEAD"}[s.Operation]; head != "" {
+		if id, err := os.ReadFile(filepath.Join(s.Dir, head)); err == nil && len(id) >= 7 {
+			return string(id[:7])
+		}
+	}
+	if s.Operation != "Merge" {
 		return ""
 	}
 	b, err := os.ReadFile(filepath.Join(s.Dir, "MERGE_MSG"))

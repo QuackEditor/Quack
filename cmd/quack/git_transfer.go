@@ -135,6 +135,8 @@ func transferError(ctx context.Context, remote string, output []byte) error {
 	switch {
 	case strings.Contains(msg, "non-fast-forward") || strings.Contains(msg, "fetch first") || strings.Contains(msg, "stale info"):
 		reason = "remote branch changed · Fetch and compare before pushing"
+	case strings.Contains(msg, "(already exists)"):
+		reason = "another tag with this name is already there"
 	case strings.Contains(msg, "host key"):
 		reason = "verify the SSH host key in a terminal"
 	case strings.Contains(msg, "authentication") || strings.Contains(msg, "permission denied") || strings.Contains(msg, "username"):

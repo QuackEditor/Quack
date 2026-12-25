@@ -15,6 +15,7 @@ import (
 type historyRef struct {
 	name   string // local name, or remote/name
 	remote bool
+	tag    bool
 	track  string // new local name for a remote-only branch
 }
 
@@ -31,7 +32,18 @@ type historyCommit struct {
 	refs                       []historyRef
 	lane                       int
 	parents                    []int
+	place                      historyPlace
 }
+
+// Whether the current commit descends from a listed one. A search by path
+// leaves out the commits in between, so it can't tell.
+type historyPlace uint8
+
+const (
+	placeUnknown historyPlace = iota
+	onHead
+	offHead
+)
 
 func (c *historyCommit) paths(word int) historyPaths {
 	if word == 0 {
@@ -140,34 +152,31 @@ func (h *gitHistory) busy() bool {
 // Snapshot the tips once so the labels, graph and click targets refer to
 // the same objects even if an external fetch updates a ref while scrolling.
 func historyRefs(ctx context.Context, root string) (map[string][]historyRef, error) {
-	out, err := gitRun(ctx, root, "", "for-each-ref", "--format=%(objectname) %(refname) %(symref)", "refs/heads", "refs/remotes")
+	list, err := readRefs(ctx, root)
 	if err != nil {
 		return nil, err
 	}
 	refs := make(map[string][]historyRef)
 	local := make(map[string]string)
-	for _, line := range strings.Split(out, "\n") {
-		f := strings.Fields(line)
-		if len(f) != 2 { // skip symbolic aliases like origin/HEAD
-			continue
-		}
-		id := f[0]
-		name, ok := strings.CutPrefix(f[1], "refs/heads/")
-		ref := historyRef{name: name}
-		if ok {
-			local[name] = id
+	for _, v := range list {
+		var ref historyRef
+		if name, ok := strings.CutPrefix(v.name, "refs/heads/"); ok {
+			ref.name = name
+			local[name] = v.id
+		} else if name, ok := strings.CutPrefix(v.name, "refs/tags/"); ok {
+			ref.name, ref.tag = name, true
 		} else {
 			ref.remote = true
-			ref.name = strings.TrimPrefix(f[1], "refs/remotes/")
+			ref.name = strings.TrimPrefix(v.name, "refs/remotes/")
 			_, short, found := strings.Cut(ref.name, "/")
-			if !found || local[short] == id {
+			if !found || local[short] == v.id {
 				continue
 			}
 			if local[short] == "" {
 				ref.track = short
 			}
 		}
-		refs[id] = append(refs[id], ref)
+		refs[v.id] = append(refs[v.id], ref)
 	}
 	return refs, nil
 }
@@ -190,8 +199,10 @@ func streamHistory(ctx context.Context, root, head string, next <-chan struct{},
 	if head != "" && head != "(initial)" {
 		tips = append(tips, head)
 	}
-	for id := range refs {
-		if id != head {
+	// A tag labels a commit but doesn't bring in one that no branch has. Old
+	// release branches would add a lane for each of their tags.
+	for id, list := range refs {
+		if id != head && slices.ContainsFunc(list, func(r historyRef) bool { return !r.tag }) {
 			tips = append(tips, id)
 		}
 	}
@@ -222,6 +233,7 @@ func streamHistory(ctx context.Context, root, head string, next <-chan struct{},
 	}
 	r := bufio.NewReader(out)
 	var graph historyGraph
+	reach := map[string]bool{head: true}
 	for ctx.Err() == nil {
 		var fields [6]string
 		for i := range fields {
@@ -244,6 +256,17 @@ func streamHistory(ctx context.Context, root, head string, next <-chan struct{},
 		}
 		c := historyCommit{id: fields[0], author: fields[3], email: fields[4], subject: fields[5], refs: refs[fields[0]]}
 		c.when, _ = strconv.ParseInt(fields[2], 10, 64)
+		if q.path == "" {
+			// Parents always follow their children in this order.
+			c.place = offHead
+			if reach[c.id] {
+				c.place = onHead
+				delete(reach, c.id)
+				for _, id := range strings.Fields(fields[1]) {
+					reach[id] = true
+				}
+			}
+		}
 		if query != "" {
 			message, e := r.ReadString(0)
 			if e != nil {
@@ -521,7 +544,7 @@ func (a *app) pollCommits(h *gitHistory) {
 	if h.loading && !a.readHistory(h) {
 		return
 	}
-	if a.commits() == h && h.file == "" && h.next != nil && a.sidebarResults() == nil {
+	if a.commits() == h && h.file == "" && h.next != nil && !a.sidebarCovered() {
 		s := a.commitPane().scrollList
 		if s.index(s.top()+s.height)+24 >= len(h.rows) {
 			h.loading = true

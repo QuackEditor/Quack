@@ -49,12 +49,26 @@ func syncRead(ctx context.Context, root string, prev syncSnapshot) (syncSnapshot
 		return s, errors.New("Cannot locate Git working tree")
 	}
 	s.Root, s.Common, s.Dir = filepath.Clean(paths[0]), filepath.Clean(paths[1]), filepath.Clean(paths[2])
-	for _, op := range []string{"rebase-merge", "rebase-apply", "MERGE_HEAD"} {
+	// A rebase that stopped can have the head of a cherry-pick too.
+	for _, op := range []string{"rebase-merge", "rebase-apply", "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "sequencer"} {
 		if _, err := os.Stat(filepath.Join(s.Dir, op)); err == nil {
-			s.Operation = "Rebase"
-			if op == "MERGE_HEAD" {
+			switch op {
+			case "MERGE_HEAD":
 				s.Operation = "Merge"
-			} else {
+			case "CHERRY_PICK_HEAD":
+				s.Operation = "Cherry-pick"
+			case "REVERT_HEAD":
+				s.Operation = "Revert"
+			case "sequencer":
+				// Between two commits of a longer series.
+				todo, _ := os.ReadFile(filepath.Join(s.Dir, op, "todo"))
+				if strings.HasPrefix(string(todo), "pick ") {
+					s.Operation = "Cherry-pick"
+				} else if strings.HasPrefix(string(todo), "revert ") {
+					s.Operation = "Revert"
+				}
+			default:
+				s.Operation = "Rebase"
 				current, total := "msgnum", "end"
 				if op == "rebase-apply" {
 					current, total = "next", "last"
@@ -73,16 +87,13 @@ func syncRead(ctx context.Context, root string, prev syncSnapshot) (syncSnapshot
 	}
 	s.Branch, _ = gitRun(ctx, root, "", "symbolic-ref", "-q", "HEAD")
 	s.Branch = strings.TrimPrefix(s.Branch, "refs/heads/")
-	out, err = gitRun(ctx, root, "", "for-each-ref", "--format=%(objectname) %(refname) %(symref)", "refs/heads", "refs/remotes")
+	refs, err := readRefs(ctx, root)
 	if err != nil {
 		return s, err
 	}
 	s.Refs = map[string]string{}
-	for _, line := range strings.Split(out, "\n") {
-		f := strings.Fields(line)
-		if len(f) == 2 {
-			s.Refs[f[1]] = f[0]
-		}
+	for _, r := range refs {
+		s.Refs[r.name] = r.id
 	}
 	s.Head = s.Refs["refs/heads/"+s.Branch]
 	if s.Branch == "" {
@@ -147,10 +158,11 @@ type syncState struct {
 	editor     *mergeEditor
 	mergeShare float64 // of the height, for the versions above the result
 	conflicts  conflictSection
-	keep       string // the conflict to give a permanent tab when it opens
-	resolved   *tab   // the next conflict takes its place
-	then       func() // waits for a silent refresh
-	buttons    []box  // where the last frame drew them
+	fields     map[string]input // for Undo when a conflict's tab is selected again
+	keep       string           // the conflict to give a permanent tab when it opens
+	resolved   *tab             // the next conflict takes its place
+	then       func()           // waits for a silent refresh
+	buttons    []box            // where the last frame drew them
 	recovery   bool
 	prompts    chan authPrompt
 	progress   chan string
@@ -176,7 +188,7 @@ func (u *syncState) visibleLabel() string {
 }
 
 func (a *app) syncVisible() bool {
-	return a.remote == nil && a.git.branch != "" && (a.gitView != nil || a.history != nil && a.history.file == "" || a.graphPanelOpen()) && a.sidebarResults() == nil
+	return a.remote == nil && a.git.branch != "" && (a.gitView != nil || a.history != nil && a.history.file == "" || a.graphPanelOpen()) && !a.sidebarCovered()
 }
 
 // Group remote actions when there is no remote to sync with. A branch that
@@ -580,12 +592,15 @@ func (a *app) previewSync(s syncSnapshot, t syncTarget, incoming bool) {
 		a.message("Choose a branch and fetch the remote first")
 		return
 	}
-	from, to := s.Head, t.ID
-	left, right := s.Branch, t.name()
-	if !incoming {
-		from, to = to, from
-		left, right = right, left
+	if incoming {
+		a.previewCommits(s, s.Branch, s.Head, t.name(), t.ID)
+	} else {
+		a.previewCommits(s, t.name(), t.ID, s.Branch, s.Head)
 	}
+}
+
+// List what one branch has and the other one doesn't.
+func (a *app) previewCommits(s syncSnapshot, left, from, right, to string) {
 	a.syncTask("Reading commits", func(ctx context.Context) (func(), error) {
 		list, err := gitRun(ctx, s.Root, "", "log", "--no-show-signature", "--format=%H %s", from+".."+to, "--")
 		return func() {

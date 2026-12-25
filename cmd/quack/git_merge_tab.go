@@ -45,13 +45,19 @@ func (a *app) selectMergeTab(name string) {
 		if done < i {
 			i--
 		}
+		// The conflict may have been resolved in the last tab.
+		if a.Active == done {
+			a.Active = i
+		} else if a.Active > done {
+			a.Active--
+		}
 	}
 	if u.keep == name {
 		a.Tabs[i].Preview = false
 	}
 	u.keep = ""
 	a.Tabs[i].diff.asked = true
-	if a.Active != i || a.current().Used == 0 {
+	if a.Active != i || a.current().Used == 0 || done >= 0 {
 		a.selectKept(i)
 	}
 }
@@ -85,7 +91,8 @@ func (a *app) holdMergeTabs() {
 	}
 }
 
-// Close the tabs of conflicts that are gone.
+// Close the tabs of conflicts that are gone. This can happen at any time, so
+// leave a comparison or the commit message alone.
 func (a *app) pruneMergeTabs() {
 	for i := len(a.Tabs) - 1; i >= 0; i-- {
 		t := a.Tabs[i]
@@ -94,8 +101,28 @@ func (a *app) pruneMergeTabs() {
 		}
 		if slices.ContainsFunc(a.syncUI.conflicts.files, func(f conflictFile) bool { return f.name == t.diff.path && !f.resolved }) {
 			t.diff.asked = false
+			continue
+		}
+		delete(a.syncUI.fields, t.diff.path)
+		if i != a.Active || a.gitPreviewOpen() {
+			a.endTabDrag(false)
+			a.Tabs = slices.Delete(a.Tabs, i, i+1)
+			if a.Active > i {
+				a.Active--
+			} else if a.Active == i {
+				a.Active = max(0, a.lastUsed(nil, i))
+				if t := a.current(); t != nil && t.diff == nil {
+					a.loadTab(t) // for when the comparison closes
+				}
+			}
+			a.paint = true
+			a.checkpointSoon()
 		} else {
+			focus := a.focus
 			a.removeTab(i, true)
+			if focus == "commit" {
+				a.focus = focus
+			}
 		}
 	}
 }

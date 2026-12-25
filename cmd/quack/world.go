@@ -22,6 +22,7 @@ type world struct {
 	LastFind  string        `json:",omitempty"`
 	Compare   *savedCompare `json:",omitempty"`
 	Message   string        `json:",omitempty"` // for the next commit
+	Amend     *amendState   `json:",omitempty"`
 	Changes   *savedChanges `json:",omitempty"`
 	History   *savedHistory `json:",omitempty"`
 	Graph     *savedHistory `json:",omitempty"` // in the panel
@@ -138,6 +139,10 @@ func (a *app) captureWorld() *world {
 	}
 	w := &world{Focus: a.focus, TabOffset: a.tabRow.offset, Finds: a.finder.history, LastFind: a.lastFind, Message: a.commit.text, Commit: a.openCommit(),
 		Previous: []byte(a.nav.previous), Back: savePlaces(a.nav.back), Forward: savePlaces(a.nav.forward), Closed: savePlaces(a.nav.closed)}
+	if a.amend.Head != "" {
+		amend := a.amend
+		w.Amend = &amend
+	}
 	if p := a.nav.lastEdit; p.name != "" {
 		w.LastEdit = &savePlaces(locations{p})[0]
 	}
@@ -219,6 +224,9 @@ func (a *app) recallWorld(w *world) {
 	}
 	a.finder.history, a.lastFind = w.Finds, w.LastFind
 	a.commit.input.restore(w.Message)
+	if w.Amend != nil {
+		a.amend = *w.Amend
+	}
 }
 
 func (a *app) restoreWorld(w *world) {

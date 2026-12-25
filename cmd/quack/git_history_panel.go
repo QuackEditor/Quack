@@ -14,7 +14,7 @@ func (a *app) listInPanel() bool { return a.history == nil || a.history.inspect 
 
 // Git Changes and search results use the full height of the sidebar.
 func (a *app) graphPanelShown() bool {
-	return a.git.branch != "" && a.remote == nil && a.gitView == nil && a.listInPanel() && a.sidebarResults() == nil
+	return a.git.branch != "" && a.remote == nil && a.gitView == nil && a.listInPanel() && !a.sidebarCovered()
 }
 
 func (a *app) graphPanelOpen() bool { return a.prefs.GraphPanel && a.graphPanelShown() }

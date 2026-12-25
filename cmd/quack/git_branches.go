@@ -38,6 +38,15 @@ func (a *app) confirmName(action, name string, ok func()) {
 		ok()
 	})
 }
+func checkBranchName(ctx context.Context, root, name string) error {
+	if strings.HasPrefix(name, "-") || name == "HEAD" {
+		return errors.New("Invalid branch name")
+	}
+	if _, err := gitRun(ctx, root, "", "check-ref-format", "refs/heads/"+name); err != nil {
+		return errors.New("Invalid branch name")
+	}
+	return nil
+}
 func branchCheck(ctx context.Context, s syncSnapshot, name, id string) error {
 	if name != s.Branch {
 		info, err := gitRun(ctx, s.Root, "", "worktree", "list", "--porcelain", "-z")
@@ -54,18 +63,15 @@ func branchCheck(ctx context.Context, s syncSnapshot, name, id string) error {
 	}
 	return nil
 }
-func (a *app) localActions(s syncSnapshot, id, name string) []revisionAction {
+func (a *app) localActions(s syncSnapshot, id, name string) []menuAction {
 	if id == "" || s.Root == "" {
 		return nil
 	}
 	edit := func(action string, rename bool) {
 		a.syncInput(action, "", func(newName string) {
 			a.syncChange(s, action, false, func(ctx context.Context) error {
-				if strings.HasPrefix(newName, "-") || newName == "HEAD" {
-					return errors.New("Invalid branch name")
-				}
-				if _, err := gitRun(ctx, s.Root, "", "check-ref-format", "refs/heads/"+newName); err != nil {
-					return errors.New("Invalid branch name")
+				if err := checkBranchName(ctx, s.Root, newName); err != nil {
+					return err
 				}
 				args := []string{"branch", "--no-track", "--", newName, id}
 				if rename {
@@ -79,13 +85,13 @@ func (a *app) localActions(s syncSnapshot, id, name string) []revisionAction {
 			}, nil)
 		})
 	}
-	actions := []revisionAction{{"Create Branch Here", func() { edit("Create branch", false) }}}
+	actions := []menuAction{{icon: iconBranch, label: "Create Branch Here", run: func() { edit("Create branch", false) }}}
 	if name == "" {
 		return actions
 	}
-	actions = append(actions, revisionAction{"Rename " + name, func() { edit("Rename "+name, true) }})
+	actions = append(actions, a.refAction(s, iconRename, "Rename %s", func() { edit("Rename "+name, true) }, "refs/heads/"+name))
 	if name != s.Branch {
-		actions = append(actions, revisionAction{"Delete local " + name, func() {
+		actions = append(actions, a.refAction(s, iconTrash, "Delete local %s", func() {
 			a.syncTask("Checking branch", func(ctx context.Context) (func(), error) {
 				out, e := gitRun(ctx, s.Root, "", "log", "--no-show-signature", "--format=%H %s", s.Head+".."+id, "--")
 				return func() {
@@ -124,7 +130,7 @@ func (a *app) localActions(s syncSnapshot, id, name string) []revisionAction {
 					})
 				}, e
 			})
-		}})
+		}, "refs/heads/"+name))
 	}
 	return actions
 }
@@ -234,6 +240,6 @@ func (a *app) manageRemotes(s syncSnapshot) {
 	})
 }
 func (a *app) branchMenu(s syncSnapshot) []revisionAction {
-	items := []revisionAction{{"Manage Remotes", func() { a.manageRemotes(s) }}, {"Set Pull Upstream", func() { a.setSyncTarget(s, false) }}, {"Set Push Destination", func() { a.setSyncTarget(s, true) }}}
-	return append(items, a.localActions(s, s.Head, s.Branch)...)
+	items := []revisionAction{{"Merge Branch", func() { a.pickMerge(s) }}, {"Rebase onto Branch", func() { a.pickRebase(s) }}, {"Interactive Rebase", func() { a.rebaseRecent(s) }}, {"Amend Last Commit", a.startAmend}, {"Undo Last Commit", func() { a.undoCommit(s) }}, {"Stash Changes", func() { a.stashChanges(s) }}, {"Stashes", func() { a.pickStash(s) }}, {"Manage Remotes", func() { a.manageRemotes(s) }}, {"Set Pull Upstream", func() { a.setSyncTarget(s, false) }}, {"Set Push Destination", func() { a.setSyncTarget(s, true) }}}
+	return append(items, withoutIcons(a.localActions(s, s.Head, s.Branch))...)
 }

@@ -132,7 +132,7 @@ func (v *mergeView) setResult(c *mergeEditor) {
 	n := p.lines()
 	v.tints, v.source = make([]mergeTint, n), make([]int, n)
 	v.regions = v.regions[:0]
-	for _, b := range mergeBlocks(p.text) {
+	for _, b := range c.blocks() {
 		r := mergeRegion{mergeBlock: b, line: p.lineAt(b.from), baseLine: p.lineAt(b.base), midLine: p.lineAt(b.mid), endLine: p.lineAt(b.end)}
 		r.toLine = r.endLine + 1
 		v.regions = append(v.regions, r)
@@ -690,7 +690,15 @@ func (c *mergeEditor) sideNames() (names [2]string, uses [2]string) {
 		}
 		return names, [2]string{"Use branch", "Use commit"}
 	}
-	names = [2]string{"Current", "Incoming"}
+	names, uses = [2]string{"Current", "Incoming"}, [2]string{"Use current", "Use incoming"}
+	switch c.snap.Operation {
+	case "Cherry-pick":
+		names[1], uses[1] = "Picked commit", "Use commit"
+	case "Revert":
+		names[1], uses[1] = "Without commit", "Use reverted"
+	case "":
+		names[1], uses[1] = "Stashed", "Use stashed"
+	}
 	if i := d.gone(); i >= 0 {
 		names[i], names[1-i] = "Deleted", "Changed"
 	}
@@ -699,7 +707,7 @@ func (c *mergeEditor) sideNames() (names [2]string, uses [2]string) {
 			names[i] += " · " + name
 		}
 	}
-	return names, [2]string{"Use current", "Use incoming"}
+	return names, uses
 }
 
 // Every button on screen, for drawing, clicks and hints alike.

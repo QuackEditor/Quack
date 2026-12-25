@@ -31,7 +31,11 @@ func (a *app) stashMenu(p pullPlan) {
 			}
 			menu = append(menu, revisionAction{label, func() { save = !save; show() }})
 		}
-		menu = append(menu, revisionAction{"Stash & Pull · " + p.strategy + " " + p.s.Pull.name(), func() {
+		label := "Stash & " + p.goal.label() + " · "
+		if p.goal.Kind == "pull" {
+			label += p.strategy + " "
+		}
+		menu = append(menu, revisionAction{label + p.goal.Name, func() {
 			for _, name := range p.untracked {
 				if !p.selected[name] && slices.Contains(p.blocked, name) {
 					a.message("Select conflicting file · " + name)
@@ -39,12 +43,18 @@ func (a *app) stashMenu(p pullPlan) {
 				}
 			}
 			if !maps.Equal(a.currentDrafts(p.s), p.drafts) {
-				a.message("Drafts changed · review Pull again")
+				a.message("Drafts changed · review " + p.goal.label() + " again")
 				return
 			}
 			if save && len(affected) > 0 {
 				if a.saveForGit(nil, func(t *tab) bool { return p.draftAffected(a, t) }) {
-					a.saving.pull = &p
+					a.saving.then = func() {
+						if slices.ContainsFunc(a.Tabs, func(t *tab) bool { return t.dirty() && p.draftAffected(a, t) }) {
+							a.message("New edits arrived · " + p.goal.label() + " canceled")
+							return
+						}
+						a.prepareStash(p)
+					}
 				}
 				return
 			}
@@ -65,7 +75,7 @@ func (a *app) stashMenu(p pullPlan) {
 			}
 			menu = append(menu, revisionAction{label, func() { p.selected[path] = !p.selected[path]; show() }})
 		}
-		title := "Stash local changes before Pull"
+		title := "Stash local changes before " + p.goal.label()
 		if len(p.untracked) > 0 {
 			title = "Local work · select untracked files"
 		}
@@ -84,7 +94,7 @@ func (p pullPlan) draftAffected(a *app, t *tab) bool {
 	return slices.Contains(p.tracked, path) || slices.Contains(p.blocked, path)
 }
 func (a *app) prepareStash(p pullPlan) {
-	r := &syncRecord{Root: p.s.Root, Project: a.root, Head: p.s.Head, Target: p.s.Pull.ID, Branch: p.s.Branch, Strategy: p.strategy, Phase: "preparing"}
+	r := &syncRecord{Root: p.s.Root, Project: a.root, Head: p.s.Head, Target: p.goal.ID, Goal: p.goal, Branch: p.s.Branch, Strategy: p.strategy, Phase: "preparing"}
 	for path, t := range a.currentDrafts(p.s) {
 		if !p.draftAffected(a, t) {
 			continue
@@ -187,7 +197,7 @@ func stashBeforePull(ctx context.Context, s syncSnapshot, r *syncRecord, p pullP
 		if r.Selected[name] {
 			paths = append(paths, name)
 		} else if p.selected[name] {
-			return fmt.Errorf("Untracked file blocks Pull · %s", name)
+			return fmt.Errorf("Untracked file blocks %s · %s", p.goal.label(), name)
 		}
 	}
 	for _, path := range paths {
@@ -251,7 +261,7 @@ func stashBeforePull(ctx context.Context, s syncSnapshot, r *syncRecord, p pullP
 		if e != nil {
 			return e
 		}
-		latest, e := planPull(ctx, s, p.drafts)
+		latest, e := planWork(ctx, s, p.goal, p.drafts)
 		if e != nil {
 			return e
 		}
@@ -259,7 +269,7 @@ func stashBeforePull(ctx context.Context, s syncSnapshot, r *syncRecord, p pullP
 			return errors.New("Paths changed before stashing · review again")
 		}
 		r.Phase = "stashing"
-		r.Note = fmt.Sprintf("Quack Pull %d", time.Now().UnixNano())
+		r.Note = fmt.Sprintf("Quack %s %d", p.goal.label(), time.Now().UnixNano())
 		if e := r.save(); e != nil {
 			return e
 		}
@@ -315,13 +325,7 @@ func (a *app) parkDrafts(r *syncRecord) error {
 			if t.doc == nil || !slices.Equal(fileBytes(t.doc.root, t.doc.bom), v.Draft.Data) {
 				return errors.New("Draft changed · kept separate for recovery")
 			}
-			t.doc.close()
-			t.doc = nil
-			t.Edits = nil
-			t.NewBOM = nil
-			t.Conflicts = nil
-			t.logged = nil
-			_ = a.loadTab(t)
+			a.dropDraft(t)
 		}
 	}
 	return a.persist()

@@ -78,7 +78,7 @@ func (a *app) showCommitHint(index int) {
 	hashW := 0
 	for i, ref := range row.refs {
 		first := len(hash.cells)
-		hashW += 2*historyBadgePad + add(&hash, ref.name, tint)
+		hashW += 2*historyBadgePad + add(&hash, ref.name, a.refColor(ref, tint))
 		for j := first; j < len(hash.cells); j++ {
 			hash.cells[j].branch = uint16(i + 1)
 		}
@@ -238,7 +238,7 @@ func (a *app) tickCommitHint(now time.Time) {
 	}
 	if a.commits() != h.history || h.index >= len(h.history.rows) ||
 		h.history.rows[h.index].id != h.commitID || !a.focused || a.settings != nil || a.dialog != "" ||
-		a.popupOpen() || a.wantsResults() || a.movingExcept(&h.row) {
+		a.popupOpen() || a.wantsResults() || a.rebaseShown() || a.movingExcept(&h.row) {
 		a.dismissCommitHint()
 		return
 	}

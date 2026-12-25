@@ -133,6 +133,7 @@ func (a *app) startCompare(spec compareSpec) {
 					err = os.ErrNotExist
 				}
 			}
+			ref = ref[bomSize(ref):] // documents leave the mark out of their text
 		} else {
 			ref, err = treeBytes(ctx, c.reference)
 		}

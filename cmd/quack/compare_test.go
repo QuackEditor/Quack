@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -71,6 +73,38 @@ func TestCompareFileWithoutTab(t *testing.T) {
 	clickAt(a, 65, s.origin()+s.stride/2)
 	if a.comparison != nil || a.scanning != nil || a.quickCompare || a.notice != "Open a text file" {
 		t.Fatal("compared without a file", a.quickCompare, a.notice)
+	}
+}
+
+func TestCompareFileWithBOM(t *testing.T) {
+	for _, remote := range []bool{false, true} {
+		a := previewApp(t)
+		root := a.root
+		if remote {
+			r, url := sshFixture(t)
+			root = r
+			a = scrollApp()
+			a.session = sshOpen(t, url)
+		}
+		for _, tc := range []struct{ draft, disk, notice, original string }{
+			{"id\nx\n", utf8BOM + "id\nx\n", "Files are identical", ""},
+			{utf8BOM + "id\nx\n", utf8BOM + "id\nx\n", "Files are identical", ""},
+			{"id\nx\n", utf8BOM + "id\ny\n", "", "y\n"},
+			{"id\nx\n", utf8BOM + "key\nx\n", "", "key\n"},
+			{"id\n", utf8BOM + utf8BOM + "id\n", "", utf8BOM + "id\n"},
+			{"", utf8BOM, "Files are identical", ""},
+		} {
+			must(t, os.WriteFile(filepath.Join(root, "draft.csv"), []byte(tc.draft), 0600))
+			must(t, os.WriteFile(filepath.Join(root, "disk.csv"), []byte(tc.disk), 0600))
+			a.open("draft.csv")
+			a.startCompare(compareSpec{compareFile, "disk.csv"})
+			awaitScan(t, a)
+			if a.notice != tc.notice || a.originalLines() != tc.original {
+				t.Errorf("remote %v, %q with %q: %q %q", remote, tc.draft, tc.disk, a.notice, a.originalLines())
+			}
+			a.endComparison()
+			a.removeTab(a.Active, true)
+		}
 	}
 }
 

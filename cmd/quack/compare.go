@@ -61,6 +61,11 @@ func (a *app) startCompare(spec compareSpec) {
 		return
 	}
 	d := a.doc()
+	if d == nil {
+		// The file list stays open after the last tab closes.
+		a.message("Open a text file")
+		return
+	}
 	if spec.kind == 0 {
 		a.message("Choose a comparison first")
 		return

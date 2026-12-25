@@ -56,6 +56,24 @@ func TestInlineCompare(t *testing.T) {
 		t.Fatal("stale comparison")
 	}
 }
+
+func TestCompareFileWithoutTab(t *testing.T) {
+	a := previewApp(t)
+	a.open("a.go")
+	a.runCommand(command{id: compareFile})
+	press(a, "W", ctrl)
+	if len(a.Tabs) != 0 || !a.quickCompare {
+		t.Fatal("tab or file list", len(a.Tabs), a.quickCompare)
+	}
+	a.stopSearch()
+	a.results = []result{{path: "b.go"}}
+	s := a.sidebarList()
+	clickAt(a, 65, s.origin()+s.stride/2)
+	if a.comparison != nil || a.scanning != nil || a.quickCompare || a.notice != "Open a text file" {
+		t.Fatal("compared without a file", a.quickCompare, a.notice)
+	}
+}
+
 func TestTextHunks(t *testing.T) {
 	ref := "first\r\nkeep\r\nold"
 	g, err := compareText(context.Background(), []byte(ref), tiny("new\r\nkeep\r\nlast\n"))

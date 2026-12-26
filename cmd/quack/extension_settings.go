@@ -141,7 +141,7 @@ func (a *app) extensionRow(v *installedExtension, c settingsColumn) (t extension
 		}
 	}
 	t.categories = categories
-	t.badges, _, t.badgeHeight = a.categoryPills(categories, c.x+78, c.y+t.top+(len(t.name)+len(t.notes))*extensionLine+4, t.width)
+	t.badges, _, t.badgeHeight = a.categoryPills(&a.small, categories, c.x+78, c.y+t.top+(len(t.name)+len(t.notes))*extensionLine+4, t.width)
 	if t.badgeHeight > 0 {
 		t.badgeHeight += 4
 	}
@@ -209,7 +209,7 @@ func (a *app) installedRow(c settingsColumn, i int, v *installedExtension, t ext
 	if a.extensionLinkURL(id+sourceControl) != "" {
 		a.detailLink(left+a.width(&a.small, t.notes[len(t.notes)-1])+16, y-extensionLine-17, id+sourceControl, "Repository")
 	}
-	a.drawCategoryPills(t.categories, t.badges)
+	a.drawCategoryPills(&a.small, t.categories, t.badges)
 	actions := a.extensionButtons(v)
 	width := min(extensionButton, (c.w-28+c.gap())/len(actions)-c.gap())
 	bottom := c.y + t.height() - 56

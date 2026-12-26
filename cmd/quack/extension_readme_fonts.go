@@ -16,8 +16,8 @@ var readmeRegular []byte
 var readmeBlack []byte
 
 type readmeFonts struct {
-	body, strong, italic, code face
-	title, section, minor      face
+	body, strong, italic, code, meta face
+	title, section, minor            face
 }
 
 func (p *painter) prepareReadmeFonts() {
@@ -34,6 +34,7 @@ func (p *painter) prepareReadmeFonts() {
 	}
 	p.readmeFonts = &readmeFonts{
 		body:    newFace(regular, p.px(16)),
+		meta:    newFace(regular, p.px(14)),
 		strong:  newFace(black, p.px(16)),
 		italic:  newFace(regular, p.px(16)),
 		code:    newFace(p.systemFonts.mono, p.scale.fontPixels(14.5)),
@@ -44,5 +45,5 @@ func (p *painter) prepareReadmeFonts() {
 }
 
 func (f *readmeFonts) faces() []*face {
-	return []*face{&f.body, &f.strong, &f.italic, &f.code, &f.title, &f.section, &f.minor}
+	return []*face{&f.meta, &f.body, &f.strong, &f.italic, &f.code, &f.title, &f.section, &f.minor}
 }

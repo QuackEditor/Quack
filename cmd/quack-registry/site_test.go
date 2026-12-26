@@ -45,7 +45,12 @@ func TestDirectory(t *testing.T) {
 		strings.Count(detail, hi+".png") != 2 || strings.Count(detail, e.Screenshots[1]+".png") != 2 {
 		t.Fatal("expected 2x source and full-size link only for the first screenshot")
 	}
-	heading, _, _ := strings.Cut(detail, `<div class="panel">`)
+	_, panel, _ := strings.Cut(detail, `<div class="panel">`)
+	heading, _, _ := strings.Cut(panel, `<div class="resources">`)
+	index := read("extensions/index.html")
+	if !strings.Contains(index, "Duck · v1.0.0</div>") || strings.Contains(index, "API 1") || !strings.Contains(heading, "Duck · v1.0.0 · duck.pond") || !strings.Contains(heading, "0 stars · API 1") {
+		t.Fatal("incorrect listing or detail metadata")
+	}
 	if !strings.Contains(heading, "<h1>Pond</h1>") || !strings.Contains(heading, "Install in Quack") {
 		t.Fatal("missing install action in heading")
 	}

@@ -27,7 +27,7 @@ func settingsApp(w int) *app {
 	a.mx, a.my = -1, -1
 	a.toggleSettings()
 	a.settingsView()
-	a.readmeFonts = &readmeFonts{body: a.ui, strong: a.strong, italic: a.ui, code: a.code, title: a.heading, section: a.strong, minor: a.strong}
+	a.readmeFonts = &readmeFonts{meta: a.small, body: a.ui, strong: a.strong, italic: a.ui, code: a.code, title: a.heading, section: a.strong, minor: a.strong}
 	return a
 }
 

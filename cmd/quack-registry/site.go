@@ -27,6 +27,11 @@ type page struct {
 	Detail                   *registry.Entry
 }
 
+type extensionCard struct {
+	registry.Entry
+	Detail bool
+}
+
 func generateSite(idx *registry.Index, root string) error {
 	// Keep the HTML and assets in sync when a browser has the previous release cached.
 	assets := make(map[string]string)
@@ -39,6 +44,7 @@ func generateSite(idx *registry.Index, root string) error {
 	}
 	tmpl, err := template.New("directory.html").Funcs(template.FuncMap{
 		"readmeLines": readme.Render,
+		"card":        func(e registry.Entry, detail bool) extensionCard { return extensionCard{e, detail} },
 		"inc":         func(i int) int { return i + 1 },
 		"asset":       func(name string) string { return assets[name] },
 		"install":     func(e registry.Entry) template.URL { return template.URL(e.InstallURL()) },

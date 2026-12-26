@@ -34,9 +34,23 @@
 {{define "icon"}}
   {{if .Icon}}<img class="icon" loading="lazy" src="{{image .Icon}}" alt="">{{else}}<span class="icon" aria-hidden="true">{{template "extension-icon"}}</span>{{end}}
 {{end}}
-{{define "description"}}
-  <p>{{.Description}}</p>
-  {{range .Categories}}<span class="category">{{.}}</span>{{end}}
+{{define "card"}}
+  <div class="summary">
+    {{template "icon" .}}
+    <div class="identity">
+      {{if .Detail}}<h1>{{.Name}}</h1>{{else}}<h2><a class="open-card" href="/extensions/{{.ID}}/">{{.Name}}</a></h2>{{end}}
+      <div class="meta">{{.CardByline .Detail}}</div>
+    </div>
+    <a class="install" href="{{install .Entry}}">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
+      Install in Quack
+    </a>
+  </div>
+  {{if .Description}}<p class="description">{{.Description}}</p>{{end}}
+  {{if or .Categories .Detail}}<div class="card-info">
+    {{range .Categories}}<span class="category">{{.}}</span>{{end}}
+    {{if .Detail}}<span class="meta">{{.CardStats}}</span>{{end}}
+  </div>{{end}}
 {{end}}
 {{define "inlines"}}{{range .}}{{if .URL}}<a href="{{.URL}}">{{end}}{{if .Bold}}<strong>{{end}}{{if .Italic}}<em>{{end}}{{if .Strike}}<del>{{end}}{{if .Code}}<code>{{end}}{{.Text}}{{if .Code}}</code>{{end}}{{if .Strike}}</del>{{end}}{{if .Italic}}</em>{{end}}{{if .Bold}}</strong>{{end}}{{if .URL}}</a>{{end}}{{end}}{{end}}
 {{define "readme"}}
@@ -63,26 +77,13 @@
 {{with .Detail}}
 <a href="/extensions/">← Quack Extensions</a>
 <article>
-  <div class="detail-heading">
-    <h1>{{.Name}}</h1>
-    <a class="install" href="{{install .}}">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
-      Install in Quack
-    </a>
-  </div>
   <div class="panel">
-    <div class="summary">
-      {{template "icon" .}}
-      <div><strong>v{{.Version}}</strong> <small>{{.ID}}</small>
-        <div class="meta">{{.Author}} · {{.Stars}} ★ · API {{.API}} · {{or .License "License unspecified"}}</div>
-      </div>
-    </div>
-    {{template "description" .}}
+    {{template "card" (card . true)}}
     <div class="resources">
       <a href="{{.WebURL}}">Repository ↗</a>
       {{if .Issues}}<a href="{{.Issues}}">Issues ↗</a>{{end}}
-      <button aria-controls="commit" aria-expanded="false">Commit</button>
       <button class="installation" aria-controls="git-install" aria-expanded="false">Install from Git</button>
+      <button aria-controls="commit" aria-expanded="false">Official registry · {{slice .Commit 0 10}}</button>
     </div>
     <div id="commit" hidden>
       <p class="meta">Registered commit{{if .Tag}} · {{.Tag}}{{end}}</p>
@@ -119,15 +120,9 @@
 </div>
 <p class="meta" role="status">{{len .Entries}} results</p>
 <div class="cards">
-  {{range .Entries}}<a class="panel" href="/extensions/{{.ID}}/" data-id="{{.ID}}" data-name="{{.Name}}" data-author="{{.Author}}" data-stars="{{.Stars}}">
-    <div class="summary">
-      {{template "icon" .}}
-      <div><strong>{{.Name}}</strong> <small>v{{.Version}}</small>
-        <div class="meta">{{.Author}} · {{.Stars}} ★ · API {{.API}}</div>
-      </div>
-    </div>
-    {{template "description" .}}
-  </a>{{end}}
+  {{range .Entries}}<div class="panel" data-id="{{.ID}}" data-name="{{.Name}}" data-author="{{.Author}}" data-stars="{{.Stars}}">
+    {{template "card" (card . false)}}
+  </div>{{end}}
 </div>
 <p class="meta">Extensions run third-party code. Review the source and permissions before installing.</p>
 {{end}}

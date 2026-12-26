@@ -35,7 +35,8 @@ if (list) {
   const [query, category, sort] = document.querySelector('.filters').children
   const status = document.querySelector('[role=status]')
   const cards = [...list.children].map(card => ({
-    card, text: (card.dataset.id + ' ' + card.textContent).toLowerCase(),
+    card,
+    text: [card.dataset.id, ...Array.from(card.querySelectorAll('.identity, .description, .category'), el => el.textContent)].join(' ').toLowerCase(),
     categories: [...card.querySelectorAll('.category')].map(el => el.textContent)
   }))
   function filter() {

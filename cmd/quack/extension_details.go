@@ -1,9 +1,7 @@
 package main
 
 import (
-	"fmt"
-	"strings"
-
+	"github.com/QuackEditor/Quack/internal/extbridge"
 	"github.com/QuackEditor/Quack/internal/registry"
 )
 
@@ -66,7 +64,7 @@ func (a *app) listingDetails(c settingsColumn, paint bool) int {
 		return 48
 	}
 	top := c.y
-	c.y += a.listingHeader(c, e, paint)
+	c.y += a.listingCard(c, e, 0, paint)
 	if len(e.Screenshots) > 0 {
 		if paint {
 			a.label(a.sectionFont(), c.x, c.y+42, "Screenshots", a.fg)
@@ -99,72 +97,132 @@ func (a *app) listingDetails(c settingsColumn, paint bool) int {
 	return c.y - top
 }
 
-func (a *app) listingHeader(c settingsColumn, e listing, paint bool) int {
-	const pad = 20
+// A zero card ID is the expanded, non-clickable card on the detail page.
+func (a *app) listingCard(c settingsColumn, e listing, id setting, paint bool) int {
+	a.prepareReadmeFonts()
+	f := a.readmeFonts
+	detail := id == 0
+	pad, iconSize, step, titleFont := 16, 48, 26, &f.section
+	action := id + 1
+	if detail {
+		pad, iconSize, step, titleFont = 20, 60, 36, &f.title
+		action = installDetail
+	}
 	x, y, width := c.x+pad, c.y+pad, c.w-2*pad
 	button := box{x + width - listingButtonWidth, y, listingButtonWidth, 32}
-	titleX := x + 72
+	titleX := x + iconSize + 12
 	titleW := button.x - titleX - 12
-	titleFont, lineHeight := &a.heading, 32
-	if a.width(titleFont, e.Name) > titleW {
-		titleFont, lineHeight = a.sectionFont(), 25
+	stacked := titleW < 190
+	if stacked {
+		titleW = x + width - titleX
 	}
 	title := a.wrapExtension(titleFont, e.Name, titleW)
-	descY := y + max(72, len(title)*lineHeight+29) + 15
-	description := a.wrapExtension(&a.ui, e.Description, width)
-	tagsY := descY + len(description)*22 + 12
-	badges, right, h := a.categoryPills(e.Categories, x, tagsY, width)
-	tagsY += h
-	if len(badges) > 0 {
-		tagsY += 14
+	meta := a.wrapExtension(&f.meta, e.CardByline(detail), titleW)
+	headerH := max(iconSize, len(title)*step+len(meta)*21+3)
+	if stacked {
+		button.y = y + headerH + 12
 	}
-	info := fmt.Sprintf("%d stars · API %d", e.Stars, e.API)
-	if e.License != "" {
-		info += " · " + e.License
+	if detail {
+		headerH = max(headerH, button.y-y+72)
+	} else if !stacked {
+		button.y += (headerH - button.h) / 2
+	} else {
+		headerH = button.y - y + button.h
 	}
-	separate := len(badges) == 0 || right+a.width(&a.small, info) > x+width
-	footerY := tagsY + 10
-	if separate {
-		footerY += 22
+	descY := y + headerH + 12
+	var description []string
+	if e.Description != "" {
+		description = a.wrapExtension(&f.body, e.Description, width)
+		if !detail && len(description) > 2 {
+			description = []string{description[0], a.fitLabel(&f.body, description[1]+" "+description[2]+"…", width, ellipsisEnd)}
+		}
 	}
-	provenance := e.provenance() + " · " + e.Commit[:min(10, len(e.Commit))]
-	provenanceW := a.width(&a.small, provenance)
-	tight := width < 260+provenanceW
-	height := footerY + 42 - c.y
-	if tight {
-		height += 25
+	tagsY := descY + len(description)*24
+	if len(description) > 0 && (detail || len(e.Categories) > 0) {
+		tagsY += 12
+	}
+	badges, right, h := a.categoryPills(&f.meta, e.Categories, x, tagsY, width)
+	bottom := tagsY + h
+	if len(description) == 0 && h == 0 && !detail {
+		bottom -= 12
+	}
+	var infoX int
+	var stats []string
+	if detail {
+		info := e.CardStats()
+		infoX = x + width - a.width(&f.meta, info)
+		if h > 0 && right+6 <= infoX {
+			stats = []string{info}
+		} else {
+			infoX = x
+			stats = a.wrapExtension(&f.meta, info, width)
+			if h > 0 {
+				bottom += 10
+			}
+			bottom += 21 * len(stats)
+		}
+	}
+	footerY := bottom + 30
+	var provenance string
+	var provenanceW int
+	var tight bool
+	height := bottom + pad - c.y
+	if detail {
+		provenance = e.provenance() + " · " + e.Commit[:min(10, len(e.Commit))]
+		provenanceW = a.width(&f.meta, provenance)
+		tight = width < 260+provenanceW
+		height = footerY + 26 + pad - c.y
+		if tight {
+			height += 32
+		}
 	}
 	if !paint {
 		return height
 	}
-
-	a.rounded(box{c.x, c.y, c.w, height}, 12, a.bg.mix(a.fg, 13))
-	a.listingImage(box{x, y + 3, 56, 56}, e.source, e.Icon)
-	for i, line := range title {
-		a.label(titleFont, titleX, y+lineHeight-6+i*lineHeight, line, a.fg)
+	card := box{c.x, c.y, c.w, height}
+	if !detail && (c.y+height < a.barHeight() || c.y > a.h) {
+		s := a.settings
+		s.controls = append(s.controls, settingControl{card, id})
+		if e.API == extbridge.API {
+			s.controls = append(s.controls, settingControl{button, action})
+		}
+		return height
 	}
-	meta := strings.Trim(strings.Join([]string{e.Author, e.ID, "v" + e.Version}, " · "), " ·")
-	a.note(titleX, y+lineHeight*len(title)+16, a.fitName(&a.small, meta, titleW), a.dim)
-	a.listingButton(e, installDetail, button)
+	a.extensionCard(card, id)
+	tile := box{x, y, iconSize, iconSize}
+	a.rounded(tile, 12, a.bg.mix(a.fg, 24))
+	a.listingImage(tile, e.source, e.Icon)
+	baseline := y + step - 5
+	for _, line := range title {
+		a.label(titleFont, titleX, baseline, line, a.fg)
+		baseline += step
+	}
+	baseline = y + len(title)*step + 19
+	for _, line := range meta {
+		a.label(&f.meta, titleX, baseline, line, a.dim)
+		baseline += 21
+	}
+	a.listingButton(e, action, button)
+	for i, line := range description {
+		a.label(&f.body, x, descY+18+i*24, line, a.fg)
+	}
+	a.drawCategoryPills(&f.meta, e.Categories, badges)
+	if !detail {
+		return height
+	}
 	button.y += 40
 	a.extensionActionButton(button, backListing, iconBack, "Back", plainAction)
-	for i, line := range description {
-		a.text(x, descY+16+i*22, line, a.fg)
+	for i, line := range stats {
+		a.label(&f.meta, infoX, bottom-6-(len(stats)-1-i)*21, line, a.dim)
 	}
-	a.drawCategoryPills(e.Categories, badges)
-	if separate {
-		a.note(x, tagsY+3, a.fitName(&a.small, info, width), a.dim)
-	} else {
-		a.noteRight(x+width, tagsY-22, info, a.dim)
-	}
-	a.fill(x, footerY-10, width, 1, a.border)
+	a.fill(x, footerY-14, width, 1, a.border)
 	next := a.detailLink(x, footerY, repoDetail, "Repository")
 	if e.Issues != "" {
 		a.detailLink(next, footerY, issuesDetail, "Issues")
 	}
 	at, baseline := x+width-provenanceW-26, footerY+18
 	if tight {
-		at, baseline = x, footerY+43
+		at, baseline = x, footerY+50
 	}
 	fg, icon := a.dim, iconClipboard
 	if a.control(copyCommitDetail, box{at, baseline - 18, provenanceW + 26, 26}) {
@@ -173,16 +231,16 @@ func (a *app) listingHeader(c settingsColumn, e listing, paint bool) int {
 	if a.settings.discovery.copied == e.Commit {
 		icon, fg = iconCheck, a.teal
 	}
-	a.note(at, baseline, provenance, fg)
+	a.label(&f.meta, at, baseline, provenance, fg)
 	a.icon(icon, at+provenanceW+15, baseline-5, fg)
 	return height
 }
 
-func (a *app) categoryPills(categories []string, x, y, width int) ([]box, int, int) {
+func (a *app) categoryPills(font *face, categories []string, x, y, width int) ([]box, int, int) {
 	var badges []box
 	right, h := x, 0
 	for _, category := range categories {
-		w := min(width, a.width(&a.small, category)+20)
+		w := min(width, a.width(font, category)+20)
 		if right+w > x+width {
 			y += 32
 			right = x
@@ -194,9 +252,9 @@ func (a *app) categoryPills(categories []string, x, y, width int) ([]box, int, i
 	return badges, right, h
 }
 
-func (a *app) drawCategoryPills(categories []string, badges []box) {
+func (a *app) drawCategoryPills(font *face, categories []string, badges []box) {
 	for i, b := range badges {
 		a.rounded(b, 10, a.teal.opacity(25))
-		a.note(b.x+10, b.y+17, a.fitName(&a.small, categories[i], b.w-20), a.teal)
+		a.label(font, b.x+10, b.y+17, a.fitName(font, categories[i], b.w-20), a.teal)
 	}
 }

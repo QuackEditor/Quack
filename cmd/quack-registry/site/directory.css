@@ -1,12 +1,10 @@
 body { max-width: 1000px; margin: auto; padding: 0 var(--edge) 3rem; overflow-wrap: anywhere }
-header, footer, .detail-heading, .summary, .filters, .resources { display: flex; align-items: center; gap: 12px }
+header, footer, .summary, .filters, .resources { display: flex; align-items: center; gap: 12px }
 header { justify-content: space-between; padding: 32px 0 46px }
 footer { margin-top: 40px; border-top: 1px solid var(--line); padding-top: 22px }
 a { color: var(--blue); text-decoration: none; font-weight: 800 }
 a:hover { text-decoration: underline }
 body h1 { font-size: clamp(32px, 5vw, 46px); line-height: 1.15; margin: 20px 0 26px; font-weight: 900 }
-.detail-heading { justify-content: space-between; gap: 24px; margin: 20px 0 26px }
-.detail-heading h1 { margin: 0 }
 .filters { flex-wrap: wrap }
 input, select, .publish, .install {
   padding: 10px 16px; border-radius: 12px; background: var(--surface);
@@ -14,19 +12,30 @@ input, select, .publish, .install {
 }
 input { flex: 1 1 240px; min-width: 0 }
 .publish, .install { flex: none; font-weight: 800; color: var(--blue) }
-.install { white-space: nowrap; gap: 8px; align-items: center; font-size: 18px; color: var(--water); background: var(--teal) }
+.install { position: relative; padding: 8px 14px; white-space: nowrap; gap: 8px; align-items: center; font-size: 16px; color: var(--water); background: var(--teal) }
 .install:hover, .publish:hover { filter: brightness(1.12); text-decoration: none }
-.cards { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(345px,100%),1fr)); gap: 18px; margin-bottom: 30px }
-.panel { padding: 24px; background: var(--surface); border-radius: 18px; border: 1px solid var(--line); font-weight: 600; color: var(--text) }
-.cards a:hover { border-color: var(--blue); text-decoration: none }
-.icon { width: 52px; height: 52px; object-fit: contain; flex: none; font-size: 31px; text-align: center; line-height: 52px; border-radius: 12px; background: var(--wash) }
-.summary strong { font-size: 20px; font-weight: 900 }
-.meta, small { color: var(--muted); font-size: 15px }
-.category { color: var(--teal); background: var(--wash); padding: 3px 10px; font-size: 14px; border-radius: 12px; margin: 3px 5px 0 0; display: inline-block }
-article .summary small { margin-left: 6px }
+.cards { display: grid; gap: 12px; margin-bottom: 30px }
+.panel { position: relative; padding: 16px; background: var(--surface); border-radius: 12px; border: 1px solid var(--line); font-weight: 600; color: var(--text) }
+article .panel { margin-top: 20px; padding: 20px }
+.cards .panel:hover, .cards .panel:focus-within { border-color: var(--blue) }
+.open-card { color: inherit; font: inherit }
+.open-card:hover { text-decoration: none }
+.open-card::after { content: ""; position: absolute; inset: 0; border-radius: 12px }
+.icon { width: 48px; height: 48px; object-fit: contain; flex: none; line-height: 48px; text-align: center; border-radius: 12px; background: var(--wash) }
+article .icon { width: 60px; height: 60px; line-height: 60px }
+.identity { flex: 1; min-width: 0 }
+.identity h1, .identity h2 { margin: 0; font-size: 22px; line-height: 1.2; letter-spacing: normal; font-weight: 900 }
+.identity h1 { font-size: clamp(24px, 4vw, 30px) }
+.meta { color: var(--muted); font-size: 14px }
+.identity .meta { margin-top: 3px }
+.cards .description { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden }
+.card-info { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-top: 12px }
+.card-info .meta { margin-left: auto }
+.category { color: var(--teal); background: color-mix(in srgb, var(--teal) 10%, transparent); padding: 2px 10px; font-size: 14px; border-radius: 10px }
 article > .installation { margin-top: 16px }
 .resources { flex-wrap: wrap; gap: 8px 20px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 15px }
 .resources button { white-space: nowrap; gap: 7px; color: var(--muted); font-weight: 800 }
+.resources [aria-controls="commit"] { margin-left: auto }
 .resources button:hover, .resources [aria-expanded=true] { color: var(--text) }
 .resources button::after { content: ""; width: 6px; height: 6px; border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg) }
 .resources button[aria-expanded=true]::after { transform: translateY(2px) rotate(225deg) }
@@ -67,13 +76,15 @@ article h2 { margin: 32px 0 12px }
   header { gap: 6px; padding: 20px 0 }
   header img { width: 85px; height: auto }
   .publish { font-size: 14px; padding: 8px }
-  .panel { padding: 16px }
+  .panel, article .panel { padding: 14px }
+  article .icon { width: 48px; height: 48px; line-height: 48px }
+  .card-info .meta, .resources [aria-controls="commit"] { margin-left: 0 }
   .resources { column-gap: 14px }
   select { padding: 8px }
 }
 .filters select { min-width: 120px; max-width: 30% }
 .filters + p { margin: 18px 0 10px }
-.panel p { margin: 12px 0 }
+.panel p { margin: 12px 0 0 }
 .icon svg { width: 30px; height: 30px; vertical-align: middle; color: var(--teal) }
 @media (max-width: 650px) {
   .filters input { flex-basis: 100% }

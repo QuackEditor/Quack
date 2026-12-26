@@ -232,7 +232,7 @@ func (a *app) extensionOverview(c settingsColumn, paint bool) int {
 			c.y += 32
 		}
 		if row.group == notInstalled {
-			c.y += a.availableRow(c, row.index, paint)
+			c.y += a.listingCard(c, x.catalog.entries[row.index], row.focus(a), paint) + 12
 		} else {
 			v := x.installed[row.index]
 			t := a.extensionRow(v, c)
@@ -253,35 +253,5 @@ func (a *app) extensionCard(card box, id setting) {
 			shade = 28
 		}
 	}
-	a.rounded(card, 10, a.bg.mix(a.fg, shade))
-}
-
-func (a *app) availableRow(c settingsColumn, i int, paint bool) int {
-	e := a.extensions.catalog.entries[i]
-	left := c.x + 78
-	badges, _, h := a.categoryPills(e.Categories, left, c.y+79, c.w-92)
-	card := box{c.x, c.y, c.w, 91 + h}
-	height := card.h + 12
-	if !paint {
-		return height
-	}
-	id := firstListing + setting(i)*2
-	b := box{c.x + c.w - listingButtonWidth - 14, c.y + 14, listingButtonWidth, 32}
-	if c.y+height < a.barHeight() || c.y > a.h {
-		s := a.settings
-		s.controls = append(s.controls, settingControl{card, id})
-		if e.API == extbridge.API {
-			s.controls = append(s.controls, settingControl{b, id + 1})
-		}
-		return height
-	}
-	a.extensionCard(card, id)
-	a.listingImage(box{c.x + 14, c.y + 14, 50, 50}, e.source, e.Icon)
-	width := b.x - left - 12
-	a.label(&a.strong, left, c.y+24, a.fitName(&a.strong, e.Name+"  "+e.Version, width), a.fg)
-	a.note(left, c.y+45, a.fitName(&a.small, e.Author, width), a.blue)
-	a.note(left, c.y+67, a.fitName(&a.small, e.Description, c.w-92), a.fg)
-	a.drawCategoryPills(e.Categories, badges)
-	a.listingButton(e, id+1, b)
-	return height
+	a.rounded(card, 12, a.bg.mix(a.fg, shade))
 }

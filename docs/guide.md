@@ -37,6 +37,8 @@ Choose **Open remote** to enter an [SSH URL](#remote-folders-over-ssh). Press En
 
 A dot on a project icon marks unsaved edits or unresolved conflicts. **Reopen edited** opens each marked project in its own window, bringing existing windows to the front. Quack checks drafts locally and only connects to an SSH host when you open that project.
 
+Local folders that no longer exist turn red. **Clear not found** removes them from the list, except for projects with unsaved edits. SSH folders aren't checked. To remove any single entry, hover over it and click the **×** at the end of its row, or select it with the arrow keys and press Delete. This never deletes the folder or its drafts. If you open the folder again, it returns to the list with its drafts.
+
 Quack stores recent paths and SSH URLs in `$XDG_STATE_HOME/quack/recent.json` (by default `~/.local/state/quack/recent.json`). Removing this file clears the history. Projects with drafts can still appear because Quack also records their paths in the session files.
 
 On Linux, macOS and the BSDs, Quack returns your shell prompt after the first frame. You can close the terminal and keep editing. Use `quack -wait .` to keep the command running until you close the editor. The `-trace` option also stays in the foreground and prints the GPU name, drawable size, scaling and timings through the first buffer swap.

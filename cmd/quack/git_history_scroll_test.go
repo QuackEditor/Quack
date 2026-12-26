@@ -237,3 +237,37 @@ func TestHistoryGraphClipsLanes(t *testing.T) {
 		}
 	}
 }
+
+func TestHistoryTextFollowsGraph(t *testing.T) {
+	a := scrollApp()
+	a.Width, a.h, a.focus = 444, 560, "tree"
+	prepareStatusPainter(a)
+	h := &gitHistory{columns: 8, rows: make([]historyCommit, 200), query: &input{}}
+	a.history = h
+	h.rows[100].lane = 6
+	left, full := a.graphPx(historyGraphX), 7*historyStride
+	if full > a.historyGraphWidth() {
+		t.Fatal("the sidebar is too narrow for this test")
+	}
+	s := a.sidebarList()
+	previous, widest := historyStride, 0
+	for px := 0; px <= s.limit(); px++ {
+		s.moveTo(px)
+		offset := a.historyTextOffset()
+		if abs(offset-previous) > full/s.stride+1 {
+			t.Fatal("the text jumped", px, previous, offset)
+		}
+		previous, widest = offset, max(widest, offset)
+		y := s.origin() + 100*s.stride
+		if y+s.stride > s.top() && y < s.top()+s.height && offset != full {
+			t.Fatal("the text covers a visible path", px, offset)
+		}
+		if a.historyLayout(&h.rows[0]).avatar != a.historyLayout(&h.rows[100]).avatar ||
+			a.historyLayout(&h.rows[0]).hash != a.historyLayout(&h.rows[100]).hash {
+			t.Fatal("rows are not aligned", px)
+		}
+	}
+	if previous != historyStride || widest != full || a.historyLayout(&h.rows[0]).hash < left+historyStride {
+		t.Fatal("the text did not return to the graph", previous, widest)
+	}
+}

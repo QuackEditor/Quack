@@ -135,8 +135,13 @@ type historyLayout struct {
 // Share label geometry between painting and hit testing. Overflow goes
 // through the same branch picker as the rest of a shared commit row.
 func (a *app) historyLayout(c *historyCommit) historyLayout {
+	return a.historyLayoutAt(c, a.historyTextOffset())
+}
+
+// Painting measures the graph once for all rows.
+func (a *app) historyLayoutAt(c *historyCommit, offset int) historyLayout {
 	font := a.graphFont()
-	l := historyLayout{hash: a.graphPx(historyGraphX) + a.historyGraphWidth()}
+	l := historyLayout{hash: a.graphPx(historyGraphX) + offset}
 	if a.prefs.GitAvatars != avatarOff {
 		l.avatar = 7
 		if a.Width >= 215 {
@@ -435,7 +440,7 @@ func (a *app) drawCommits(s scrollList) {
 		}
 		a.graphNote(10, s.top()+a.graphPx(20), label, a.dim)
 	}
-	now := time.Now().Unix()
+	now, offset := time.Now().Unix(), a.historyTextOffset()
 	a.shiftY = s.shift(a.scale)
 	first := s.index(s.top() - 1)
 	last := min(len(h.rows), s.index(s.top()+s.height)+1)
@@ -462,7 +467,7 @@ func (a *app) drawCommits(s scrollList) {
 			a.fill(0, y, 2, s.stride, a.blue)
 		}
 		mid := y + s.stride/2
-		l := a.historyLayout(c)
+		l := a.historyLayoutAt(c, offset)
 		if l.avatar == 0 || l.avatar >= graphX {
 			age := historyAge(now - c.when)
 			a.graphNote(max(5, graphX-10-a.width(text, age)), mid+a.graphPx(4), age, a.dim)
@@ -506,7 +511,7 @@ func (a *app) drawCommits(s scrollList) {
 	if h.graph == nil {
 		columns.bound()
 		a.shiftX = columns.shift(a.scale)
-		a.clip.x, a.clip.w = graphX-7, columns.height+3
+		a.clip.x, a.clip.w = graphX-7, min(columns.height, offset)+3
 		for i := max(0, first-1); i < last; i++ {
 			a.drawHistoryGraph(i, s.origin()+i*s.stride+s.stride/2, s.stride)
 		}

@@ -2,20 +2,54 @@
 <html lang="en" data-theme="quack">
 <head>
   <meta charset="utf-8">
+  <meta name="theme-color" content="#17191f">
+  <script>
+    try { document.documentElement.dataset.theme = localStorage.getItem('quack-theme') || 'quack' } catch {}
+  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Issues &amp; Pull Requests · Quack Extensions</title>
   <meta name="description" content="Browse GitHub and GitLab issues, read replies, check out pull requests and see CI results.">
   <link rel="canonical" href="https://quackeditor.com/extensions/quack.issues/">
   <link rel="icon" href="/favicon.ico">
   <link rel="stylesheet" href="/style.css">
-  <link rel="stylesheet" href="/extensions/directory.css?v=60316a9757d24b5c">
-  <script src="/extensions/directory.js?v=13130356d6c7c4fa" defer></script>
+  <link rel="stylesheet" href="/extensions/directory.css?v=b2feb8ecaacbe4ed">
+  <script src="/extensions/directory.js?v=eee5d56a28c474a3" defer></script>
+  <script src="/extensions/pond.js?v=10814d62d1a7a29f" defer></script>
 </head>
 <body>
+<canvas aria-hidden="true"></canvas>
 <header>
-  <a href="/" aria-label="Quack home"><img width="112" height="28" src="/assets/icons/quack/in-app/wordmark.svg" alt="Quack"></a>
-  <a class="publish" href="https://github.com/QuackEditor/extensions/issues/new?template=submit.yml">Publish an extension ↗</a>
+  <a class="wordmark" href="/" aria-label="Quack home"><img width="148" height="37" src="/assets/icons/quack/in-app/wordmark.svg" alt="Quack"></a>
+  <nav aria-label="Project and appearance">
+        <a href="https://github.com/QuackEditor/Quack" aria-label="Editor source on GitHub">
+          <svg viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true">
+            <path d="M12 .7a11.6 11.6 0 0 0-3.66 22.61c.58.1.79-.25.79-.56v-2.16c-3.23.7-3.91-1.36-3.91-1.36-.53-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.71.08-.71 1.17.08 1.79 1.2 1.79 1.2 1.04 1.78 2.73 1.27 3.4.97.1-.75.41-1.26.74-1.55-2.58-.29-5.29-1.29-5.29-5.74 0-1.27.45-2.31 1.19-3.12-.12-.29-.51-1.47.11-3.07 0 0 .98-.31 3.19 1.19a11 11 0 0 1 5.82 0c2.21-1.5 3.19-1.19 3.19-1.19.63 1.6.23 2.78.12 3.07.74.81 1.19 1.85 1.19 3.12 0 4.46-2.72 5.44-5.3 5.73.42.36.79 1.07.79 2.16v3.16c0 .31.21.67.8.56A11.6 11.6 0 0 0 12 .7Z"/>
+          </svg>
+          <span>GitHub</span>
+        </a>
+        <button id="support-open" aria-label="Support Quack" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5 4.2 12.8a5 5 0 0 1 7.1-7.1l.7.7.7-.7a5 5 0 0 1 7.1 7.1Z"/></svg>
+          <span>Support</span>
+        </button>
+        <button popovertarget="themes" aria-label="Choose theme" aria-keyshortcuts="T" title="Choose theme (T to cycle)">
+          <span class="swatch"></span>
+          <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div id="themes" popover>
+          <button data-theme="quack" aria-pressed="true"><span class="swatch"></span>Quack</button>
+          <button data-theme="monokai" aria-pressed="false"><span class="swatch"></span>Monokai</button>
+          <button data-theme="nord" aria-pressed="false"><span class="swatch"></span>Nord</button>
+          <button data-theme="daylight" aria-pressed="false"><span class="swatch"></span>Daylight</button>
+        </div>
+      </nav>
 </header>
+<div class="directory-title">
+  <a href="/extensions/">← Quack Extensions</a>
+  <a class="publish" aria-label="Publish an extension" href="https://github.com/QuackEditor/extensions/issues/new?template=submit.yml">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M4 16v4h16v-4"/></svg>
+    <span>Publish<span> an extension</span></span>
+  </a>
+</div>
 
 
 
@@ -25,33 +59,33 @@
 
 
 
-<a href="/extensions/">← Quack Extensions</a>
 <article>
-  <div class="detail-heading">
-    <h1>Issues &amp; Pull Requests</h1>
+  <div class="panel">
+    
+  <div class="summary">
+    
+  <img class="icon" loading="lazy" src="/extensions/images/4664aa8084835b71e0403106e993772c3aa954bc3a184d5864554e4b5bb1eb03.png" alt="">
+
+    <div class="identity">
+      <h1>Issues &amp; Pull Requests</h1>
+      <div class="meta">QuackEditor · v0.1.1 · quack.issues</div>
+    </div>
     <a class="install" href="quack://extensions/install?url=https%3A%2F%2Fgithub.com%2FQuackEditor%2Fquack-ext-issues.git&amp;commit=63c1ae9406dcbd8cafe406ce9f813d60e20f1f89&amp;id=quack.issues&amp;version=0.1.1">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
       Install in Quack
     </a>
   </div>
-  <div class="panel">
-    <div class="summary">
-      
-  <img class="icon" loading="lazy" src="/extensions/images/4664aa8084835b71e0403106e993772c3aa954bc3a184d5864554e4b5bb1eb03.png" alt="">
-
-      <div><strong>v0.1.1</strong> <small>quack.issues</small>
-        <div class="meta">QuackEditor · 0 ★ · API 1 · MIT</div>
-      </div>
-    </div>
-    
-  <p>Browse GitHub and GitLab issues, read replies, check out pull requests and see CI results.</p>
-  <span class="category">Git</span><span class="category">Code review</span><span class="category">Issues</span>
+  <p class="description">Browse GitHub and GitLab issues, read replies, check out pull requests and see CI results.</p>
+  <div class="card-info">
+    <span class="category">Git</span><span class="category">Code review</span><span class="category">Issues</span>
+    <span class="meta">0 stars · API 1 · MIT</span>
+  </div>
 
     <div class="resources">
       <a href="https://github.com/QuackEditor/quack-ext-issues">Repository ↗</a>
       <a href="https://github.com/QuackEditor/quack-ext-issues/issues">Issues ↗</a>
-      <button aria-controls="commit" aria-expanded="false">Commit</button>
       <button class="installation" aria-controls="git-install" aria-expanded="false">Install from Git</button>
+      <button aria-controls="commit" aria-expanded="false">Official registry · 63c1ae9406</button>
     </div>
     <div id="commit" hidden>
       <p class="meta">Registered commit</p>
@@ -203,5 +237,32 @@
 </article>
 
 <footer><a href="https://github.com/QuackEditor/extensions">Registry and publishing guide ↗</a></footer>
+<dialog id="support" aria-labelledby="support-title">
+      <form method="dialog"><button class="close" aria-label="Close support"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></form>
+      <h2 id="support-title">Bread for the duck</h2>
+      <div class="goal">
+        <h3>Our goal: introduce the duck to Windows</h3>
+        <p>A €49 code-signing certificate puts a verified name on Quack, so Windows can start getting to know it.</p>
+        <!-- The path is 49 units long, one per euro. The first dash is the amount raised. -->
+        <svg viewBox="0 0 616 40" fill="none" aria-hidden="true">
+          <path d="M12 20q18.5-20 37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0"/>
+          <path pathLength="49" stroke-dasharray="29.11 49" d="M12 20q18.5-20 37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0"/>
+        </svg>
+        <div class="raised"><span><strong>€29.11</strong> raised</span><span>€49</span></div>
+        <a class="previous" href="https://github.com/QuackEditor/Quack#support">Previous goals</a>
+      </div>
+      <p>Scan a code or click it to open your wallet.</p>
+      <div class="coins">
+        <a href="bitcoin:bc1qjs7af45y6cea5c7dq0w2et0yjlp3dy5rxclzps?message=quack">
+          <img src="https://raw.githubusercontent.com/QuackEditor/Quack/main/assets/btc.png" width="2048" height="2048" alt="Bitcoin QR code" loading="lazy">
+          Bitcoin
+        </a>
+        <a href="litecoin:ltc1q6x0fag0pmlm9tgaw06fhkqm6ykhkktmx26m83n?message=quack">
+          <img src="https://raw.githubusercontent.com/QuackEditor/Quack/main/assets/ltc.png" width="2048" height="2048" alt="Litecoin QR code" loading="lazy">
+          Litecoin
+        </a>
+      </div>
+      <a class="coffee" href="https://www.buymeacoffee.com/stagas"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" width="181" height="50" alt="Buy me a coffee" loading="lazy"></a>
+    </dialog>
 </body>
 </html>

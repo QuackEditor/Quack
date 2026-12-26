@@ -286,18 +286,24 @@ func (a *app) showRebase() {
 func (a *app) rebaseFrom(s syncSnapshot, id string) { a.rebaseCommit(s, id, "") }
 
 // The same with an action already chosen for the commit. Squashing needs its
-// parent in the list too.
+// parent in the list too, and so does dropping the last commit.
 func (a *app) rebaseCommit(s syncSnapshot, id, action string) {
 	a.openRebase(s, "", func(ctx context.Context) (string, string, error) {
-		from := id
-		if action == "squash" {
+		from, last := id, action == "drop" && id == s.Head
+		if action == "squash" || last {
 			from += "^"
 		}
 		out, err := gitRun(ctx, s.Root, "", "rev-list", "--parents", "-n1", from, "--")
+		if err != nil && last && ctx.Err() == nil {
+			err = errors.New("Keep at least one commit")
+		}
 		if err != nil {
 			return "", "", err
 		}
 		ids := strings.Fields(out)
+		if last && len(ids) > 2 {
+			return "", "", errors.New("Reset to merge " + ids[0][:7] + " instead")
+		}
 		switch len(ids) {
 		case 1:
 			return "", "", nil

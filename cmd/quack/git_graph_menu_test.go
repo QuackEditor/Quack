@@ -225,11 +225,33 @@ func TestSyncGraphEditCommit(t *testing.T) {
 	}
 	a.closeRebase()
 	waitGraph(t, a)
+	// Dropping the last commit has to leave one in the list.
+	edit("four", "Drop")
+	wantRebase(t, a, 1, "pick three", "drop four")
+	a.closeRebase()
+	waitGraph(t, a)
 	openGraphMenu(t, a, "root", "")
 	chooseGraph(t, a, "Edit Commit")
 	if got := labels(a.treeMenu.actions); len(got) != 3 {
 		t.Fatal("the first commit has no parent to squash into", got)
 	}
+}
+
+func TestSyncGraphDropLast(t *testing.T) {
+	a, run, git := mergeApp(t, false)
+	drop := func(want string) {
+		t.Helper()
+		run("commit", "-q", "--allow-empty", "-m", "last")
+		a.rebaseCommit(snapshotFor(t, a.root), git("rev-parse", "HEAD"), "drop")
+		waitSync(t, a)
+		if a.rebase != nil || !strings.HasPrefix(a.notice, want) {
+			t.Fatal(a.notice)
+		}
+	}
+	run("merge", "-q", "--no-ff", "-m", "merge", "topic")
+	drop("Reset to merge " + git("rev-parse", "HEAD")[:7])
+	run("switch", "-q", "--orphan", "alone")
+	drop("Keep at least one commit")
 }
 
 func TestGraphCopyPatch(t *testing.T) {
@@ -268,5 +290,71 @@ func TestGraphRemoteNames(t *testing.T) {
 	}
 	if got := escapeRef("feat/a#b?"); got != "feat/a%23b%3F" {
 		t.Fatal(got)
+	}
+}
+
+// Nothing in the user's settings may break the patch.
+func TestGraphCopyPatchSettings(t *testing.T) {
+	a, run, git := mergeApp(t, false)
+	write(t, a, "blank", "one\n\n")
+	run("add", "blank")
+	run("commit", "-qm", "before")
+	write(t, a, "blank", "two\n\n")
+	run("commit", "-qam", "after")
+	want := git("rev-parse", "HEAD^{tree}")
+	run("config", "format.signature", "")
+	run("config", "format.coverLetter", "true")
+	run("config", "format.noprefix", "true")
+	patch, err := commitPatch(context.Background(), a.root, "HEAD")
+	must(t, err)
+	file := filepath.Join(t.TempDir(), "patch")
+	must(t, os.WriteFile(file, []byte(patch), 0644))
+	run("reset", "-q", "--hard", "HEAD~1")
+	run("am", "-q", file)
+	if git("rev-parse", "HEAD^{tree}") != want || git("log", "-1", "--format=%s") != "after" {
+		t.Fatal(patch)
+	}
+}
+
+// A branch without an upstream can be on the server already.
+func TestSyncGraphPublishAgain(t *testing.T) {
+	a, run, git := mergeApp(t, false)
+	run("push", "-q", "origin", "topic~1:refs/heads/topic")
+	publish := func() {
+		t.Helper()
+		a.publishBranch(snapshotFor(t, a.root), "topic")
+		pickMenu(t, a, "origin")
+		press(a, "Return", 0)
+	}
+	publish()
+	pickMenu(t, a, "Push to origin/topic")
+	pickMenu(t, a, "Push 1 commit to origin/topic")
+	pickMenu(t, a, "Push 1 commit to origin/topic")
+	if got := git("ls-remote", "origin", "refs/heads/topic"); !strings.HasPrefix(got, git("rev-parse", "topic")) {
+		t.Fatal(got, a.notice)
+	}
+	// Nothing is left to push.
+	publish()
+	if got := menuNames(a); len(got) != 2 {
+		t.Fatal(got)
+	}
+	pickMenu(t, a, "Set as Upstream of topic")
+	if git("rev-parse", "--abbrev-ref", "topic@{upstream}") != "origin/topic" || git("rev-parse", "--abbrev-ref", "@{upstream}") != "origin/test/main" {
+		t.Fatal(a.notice)
+	}
+}
+
+// With a fork, a commit can be on another remote than origin.
+func TestSyncGraphGitHubRemote(t *testing.T) {
+	a, run, git := mergeApp(t, false)
+	run("remote", "set-url", "origin", "https://github.com/duck/fork")
+	run("remote", "add", "upstream", "https://github.com/pond/quack")
+	run("update-ref", "refs/remotes/upstream/topic", "topic")
+	s := snapshotFor(t, a.root)
+	for ref, want := range map[string]string{"topic": "pond/quack", "origin/test/main": "duck/fork", "HEAD": ""} {
+		repo, err := s.githubWith(context.Background(), git("rev-parse", ref))
+		if repo != want || (err == nil) != (want != "") {
+			t.Error(ref, repo, err)
+		}
 	}
 }

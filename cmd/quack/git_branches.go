@@ -146,7 +146,7 @@ func (a *app) setSyncTarget(s syncSnapshot, push bool) {
 		a.syncMenu(title, a.refMenu(s, branches, note, func(i int) {
 			branch := strings.TrimPrefix(branches[i], prefix)
 			if !push {
-				a.setUpstream(s, prefix+branch)
+				a.setUpstream(s, s.Branch, prefix+branch)
 				return
 			}
 			a.syncChange(s, hint+" "+remote+"/"+branch, false, func(ctx context.Context) error {
@@ -161,10 +161,10 @@ func (a *app) setSyncTarget(s syncSnapshot, push bool) {
 	})
 }
 
-// Pull the current branch from a remote-tracking branch from now on.
-func (a *app) setUpstream(s syncSnapshot, ref string) {
+// Pull a local branch from a remote-tracking branch from now on.
+func (a *app) setUpstream(s syncSnapshot, name, ref string) {
 	a.syncChange(s, "Pull from "+shortRef(ref), false, func(ctx context.Context) error {
-		_, err := gitRun(ctx, s.Root, "", "branch", "--set-upstream-to="+ref, "--", s.Branch)
+		_, err := gitRun(ctx, s.Root, "", "branch", "--set-upstream-to="+ref, "--", name)
 		return err
 	}, nil)
 }

@@ -229,8 +229,17 @@ func (a *app) publishBranch(s syncSnapshot, name string) {
 	a.chooseRemote(s, title, func(remote string) {
 		a.syncInput(a.refAction(s, iconUpload, "Publish %s to %s", nil, local, plain(remote)), "Destination branch", initial, func(branch string) {
 			t := s.target(remote, branch)
-			if t.ID != "" {
+			if t.ID != "" && (name == "" || name == s.Branch) {
 				a.message("Branch already exists · choose Set Push Destination")
+				return
+			}
+			if t.ID != "" {
+				p := pushReview{snapshot: s, target: t, branch: name}
+				list := []menuAction{cancelChoice(), a.refAction(s, iconRemote, "Set as Upstream of %s", func() { a.setUpstream(s, name, t.ref()) }, local)}
+				if _, id := p.local(); id != t.ID {
+					list = append(list, a.refAction(s, iconArrowUp, "Push to %s", func() { a.reviewPush(p) }, t.ref()).more())
+				}
+				a.syncMenu(a.refAction(s, iconInfo, "%s already exists", nil, t.ref()), list...)
 				return
 			}
 			a.syncMenu(a.refAction(s, iconUpload, "Publish %s → %s", nil, local, t.ref()),

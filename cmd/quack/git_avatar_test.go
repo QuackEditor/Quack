@@ -518,8 +518,8 @@ func TestAvatarRemoteChange(t *testing.T) {
 			t.Fatal("avatar lookups kept the old remote", a.notice)
 		}
 		a.avatars.start(root)
-		if a.avatars.resolver.hasGitHub(context.Background()); a.avatars.resolver.repo != want {
-			t.Fatal("wrong GitHub repository", a.avatars.resolver.repo)
+		if a.avatars.resolver.hasHost(context.Background()); a.avatars.resolver.repo != want {
+			t.Fatal("wrong repository", a.avatars.resolver.repo)
 		}
 	}
 	check("")

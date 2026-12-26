@@ -33,7 +33,7 @@ The welcome pond uses your theme and keeps moving while the window has focus, ev
 
 Choose **Open remote** to enter an [SSH URL](#remote-folders-over-ssh). Press Enter to connect or Esc to cancel. Once a local or remote folder opens, start typing to search the project. Press Esc to return to the editor. Opening a file directly puts the cursor in the file.
 
-**Recent** lists the last 30 projects, including [SSH folders](#remote-folders-over-ssh), plus older projects with saved drafts. It shows up to five at a time. SSH folders show their host and as much of the folder as fits. Scroll and click a project, or use the arrow keys and Enter to reopen it.
+**Recent** lists the last 30 projects, including [SSH folders](#remote-folders-over-ssh), plus older projects with saved drafts. It shows up to five at a time, or up to eight in a tall or fullscreen window. SSH folders show their host and as much of the folder as fits. Scroll and click a project, or use the arrow keys and Enter to reopen it.
 
 A dot on a project icon marks unsaved edits or unresolved conflicts. **Reopen edited** opens each marked project in its own window, bringing existing windows to the front. Quack checks drafts locally and only connects to an SSH host when you open that project.
 

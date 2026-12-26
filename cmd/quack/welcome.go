@@ -43,9 +43,11 @@ func newWelcome() *welcomeScreen {
 }
 
 const (
-	recentTitle   = "Recent"
-	recentHeight  = 48
-	visibleRecent = 5
+	recentTitle  = "Recent"
+	recentHeight = 48
+	// Tall windows show more projects at once.
+	minVisibleRecent = 5
+	maxVisibleRecent = 8
 )
 
 type welcomeLayout struct {
@@ -68,7 +70,9 @@ func (a *app) welcomeLayout() welcomeLayout {
 		split := left + width*42/100
 		gap := min(50, width/16)
 		center = (left + split - gap) / 2
-		height := min(a.h-bar-48, max(260, min(n, visibleRecent)*recentHeight+48))
+		// Grow the list with the window, leaving about half of it to the pond.
+		visible := min(maxVisibleRecent, max(minVisibleRecent, (a.h-bar)/2/recentHeight-1))
+		height := min(a.h-bar-48, max(260, min(n, visible)*recentHeight+48))
 		top := middle - height/2
 		l.divider = box{split, top, 1, height}
 		l.list = box{split + gap, top + 48, left + width - split - gap, height - 48}

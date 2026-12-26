@@ -161,11 +161,12 @@ func TestWelcomeRecentScroll(t *testing.T) {
 		t.Fatal("five projects should fit without scrolling", l)
 	}
 	a.welcome.projects = make([]recentProject, 30)
-	for _, height := range []int{620, 1080} {
-		a.h = height
+	for _, size := range [][2]int{{1440, 8}, {1080, 8}, {790, 6}, {620, 5}} {
+		a.h = size[0]
+		rows := size[1]
 		l := a.welcomeLayout()
-		if l.list.h != 5*recentHeight || l.limit != 25*recentHeight || l.hit(l.list.x, l.list.y+l.list.h, 30) != 0 {
-			t.Fatal("only five rows should be visible or clickable", l)
+		if l.list.h != rows*recentHeight || l.limit != (30-rows)*recentHeight || l.hit(l.list.x, l.list.y+l.list.h, 30) != 0 {
+			t.Fatal("unexpected number of visible or clickable rows", size, l)
 		}
 	}
 	a.welcome.selected = firstRecent + 4

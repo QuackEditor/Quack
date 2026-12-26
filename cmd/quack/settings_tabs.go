@@ -14,7 +14,7 @@ const (
 
 var settingsTitles = [settingsGroups]string{"Appearance", "Editor", "Shortcuts", "Scrolling", "Project tools"}
 
-var settingsIcons = [settingsGroups]symbol{iconPalette, iconPencil, iconRegular, iconMouse, iconWrench}
+var settingsIcons = [settingsGroups]symbol{iconPalette, iconEditor, iconRegular, iconMouse, iconWrench}
 
 const (
 	settingsTabInset = 20 // clear of the slanted sides

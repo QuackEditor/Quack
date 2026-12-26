@@ -242,7 +242,7 @@ func (a *app) modalKey(e event) bool {
 			}
 			a.closeFocus = closeDiscard + (a.closeFocus-closeDiscard+step+3)%3
 		case "D":
-			if a.dialog == "close" {
+			if a.dialog == "close" && !e.ctrl && !e.alt && !e.command {
 				a.dialogAction(closeDiscard)
 			}
 		}
@@ -284,6 +284,9 @@ func (a *app) modalKey(e event) bool {
 			}
 			a.copyWithNotice(text, "Edit copied", "the edit")
 		case "I", "D":
+			if e.ctrl || e.alt || e.command {
+				return true
+			}
 			if e.key == "I" && d.binary() {
 				if !a.overwriteBytes(item.Add) {
 					return true

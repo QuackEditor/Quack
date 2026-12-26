@@ -287,6 +287,7 @@ type event struct {
 	resizeCursor                     int
 	ctrl, shift, alt, command, altGr bool
 	continuous                       bool
+	repeat                           bool // the key is being held
 	settled                          bool // replayed after a release, not a movement
 	wheelTime                        uint32
 	key, file                        string
@@ -361,7 +362,7 @@ func (w *window) next(ms int) (event, bool) {
 		return event{}, false
 	}
 	e := event{
-		kind: int(r.kind), button: int(r.button), clicks: int(r.clicks),
+		kind: int(r.kind), button: int(r.button), clicks: int(r.clicks), repeat: r.repeat != 0,
 		x: w.layoutScale.logical(int(r.x)), y: w.layoutScale.logical(int(r.y)),
 		ctrl: r.mod&C.QUACK_CONTROL != 0, shift: r.mod&C.SDL_KMOD_SHIFT != 0, alt: r.mod&C.SDL_KMOD_ALT != 0,
 		dx: float64(r.scrollX), dy: float64(r.scrollY),

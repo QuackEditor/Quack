@@ -144,6 +144,14 @@ func TestSettingsTabKeys(t *testing.T) {
 		}
 		a.settingsView()
 	}
+	// SDL can send the digit as text too.
+	a.key(event{key: "3", ctrl: true})
+	a.typed("3")
+	if f := a.shortcutField(); f == nil || f.text != "" {
+		t.Fatal("typed into the filter")
+	}
+	a.key(event{key: "2", ctrl: true})
+	a.settingsView()
 	// Tab alone still walks through the controls of the open group.
 	a.key(event{key: "Tab"})
 	if s.group != editorSettings || s.focus != clearCaches {

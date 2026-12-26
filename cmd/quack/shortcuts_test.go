@@ -583,3 +583,46 @@ func TestCustomShortcutInMenu(t *testing.T) {
 		}
 	}
 }
+
+// The letters of a question must not come from a changed shortcut.
+func TestShortcutsLeaveQuestionsAlone(t *testing.T) {
+	a := shortcutApp(t, regularMode, "text")
+	must(t, a.setShortcut(commandNamed(t, "Select Next Occurrence"), "Alt+J"))
+	a.typed("x")
+	a.dialog, a.closeFocus = "close", closeSave
+	pressKeys(a, "Alt+J Ctrl+Shift+D")
+	if a.dialog != "close" || a.doc() == nil || !a.current().dirty() {
+		t.Fatal("answered the question", a.dialog)
+	}
+	a.dialog = "conflict"
+	a.doc().conflict = []delta{{Add: []byte("kept")}}
+	pressKeys(a, "Ctrl+D")
+	if len(a.doc().conflict) != 1 {
+		t.Fatal("discarded the edit")
+	}
+}
+
+func TestShortcutsOfTwoWindows(t *testing.T) {
+	a := shortcutApp(t, regularMode, "text")
+	x, y := commandNamed(t, "Save File"), commandNamed(t, "Save All")
+	must(t, a.setShortcut(x, "Ctrl+J"))
+	other := &app{prefs: a.prefs}
+	must(t, other.loadShortcuts())
+	must(t, other.setShortcut(x, "Ctrl+L"))
+	must(t, a.setShortcut(y, "Ctrl+J"))
+	if got := a.keymap().bound; !slices.Equal(got[x], []string{"Ctrl+L"}) || !slices.Equal(got[y], []string{"Ctrl+J"}) {
+		t.Fatal(got[x], got[y])
+	}
+}
+
+func TestHeldFirstStroke(t *testing.T) {
+	a := shortcutApp(t, regularMode, "text")
+	must(t, a.setShortcut(commandNamed(t, "Save All"), "Ctrl+K S"))
+	pressKeys(a, "Ctrl+K")
+	for i := 0; i < 2; i++ {
+		a.key(event{kind: evKey, key: "K", ctrl: i == 0, repeat: true}) // Ctrl goes up first
+		if a.keys.stroke != "Ctrl+K" {
+			t.Fatal("dropped the first stroke", i)
+		}
+	}
+}

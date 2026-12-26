@@ -2,7 +2,7 @@
 // Copy borrowed text in Go before the next SDL event pump.
 enum { QUACK_WINDOW = SDL_EVENT_WINDOW_FIRST, QUACK_PAN_PIXELS = 2 };
 typedef struct {
-    int kind, x, y, button, clicks, mod, continuous;
+    int kind, x, y, button, clicks, mod, continuous, repeat;
     SDL_HitTestResult hit;
     Uint32 wheelTime;
     float scrollX, scrollY;
@@ -38,6 +38,7 @@ static Input pollInput(int timeout, SDL_Window *win, Frame *frame, QuackTouchpad
     case SDL_EVENT_KEY_DOWN:
         r.text = SDL_GetKeyName(e.key.key);
         r.mod = e.key.mod;
+        r.repeat = e.key.repeat;
         break;
     case SDL_EVENT_KEY_UP:
         r.mod = e.key.mod;

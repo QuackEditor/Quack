@@ -344,6 +344,9 @@ func (a *app) mergeEvent(e event) bool {
 	}
 	switch e.kind {
 	case evMouse, evDown, evUp:
+		if e.kind == evDown {
+			a.keys.stroke = ""
+		}
 		return a.mergeMouse(c, e)
 	case evText, evKey:
 		if a.focus != "code" || a.dialog != "" || a.popupOpen() || a.confirming() {

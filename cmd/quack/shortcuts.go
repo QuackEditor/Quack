@@ -330,7 +330,8 @@ func (a *app) sidebarCommand(id commandID) bool {
 // Whether a shortcut for the command means anything where the focus is.
 // Fields and dialogs keep their own keys for everything else.
 func (a *app) shortcutApplies(c command) bool {
-	if a.welcome != nil {
+	// A question has letters of its own, and one of them discards edits.
+	if a.welcome != nil || a.confirming() || a.dialog == "conflict" {
 		return false
 	}
 	if c.id == existingKey {
@@ -382,6 +383,10 @@ func (a *app) resolveKey(e *event, mine bool) (keyMatch, command) {
 	first := a.keys.stroke
 	a.keys.stroke = ""
 	if first != "" {
+		if e.repeat { // still held, perhaps without its modifier
+			a.keys.stroke = first
+			return keyTaken, c
+		}
 		a.notice = ""
 		if e.key == "Escape" {
 			return keyTaken, c
@@ -518,8 +523,8 @@ func (m *keymap) conflicts(i int, s string) []int {
 }
 
 func (a *app) setShortcut(i int, s string) error {
-	m := a.keymap()
 	return a.saveShortcuts(func(saved map[string]string) {
+		m := newKeymap(a.prefs.Shortcuts, knownShortcuts(saved)) // another window may have saved
 		if s != "" {
 			for _, j := range m.conflicts(i, s) {
 				if name := shortcutCommands[j].name; m.custom[name] != "" {

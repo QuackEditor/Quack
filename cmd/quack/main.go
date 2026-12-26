@@ -304,6 +304,7 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 					a.gainFocus()
 				case focusLost:
 					a.keys.cancelPending()
+					a.keys.stroke = ""
 					a.focused = false
 					a.setSymbolModifier(event{})
 					a.treeMenu = nil
@@ -527,7 +528,7 @@ func (a *app) loadWelcome() {
 
 func (a *app) returnToWelcome() *app {
 	next := initialApp(&session{})
-	next.painter, next.prefs, next.unsaved, next.trace = a.painter, a.prefs, a.unsaved, a.trace
+	next.painter, next.prefs, next.shortcuts, next.unsaved, next.trace = a.painter, a.prefs, a.shortcuts, a.unsaved, a.trace
 	next.loadWelcome()
 	next.rows = nil
 	if a.settings == nil && next.Font != a.Font {

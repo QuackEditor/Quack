@@ -130,6 +130,17 @@ func (a *app) settingsHit(x, y int) setting {
 		return 0
 	}
 	if y >= topBar {
+		// Cards precede their actions in keyboard order. Hit test the
+		// controls painted on top of each card first.
+		if s.browsing() {
+			for i := len(s.controls) - 1; i >= 0; i-- {
+				c := s.controls[i]
+				if c.has(x, y) {
+					return c.id
+				}
+			}
+			return 0
+		}
 		for _, c := range s.controls {
 			if c.has(x, y) && (c.id < firstShortcut || y >= s.keys.listTop) {
 				return c.id

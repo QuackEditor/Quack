@@ -11,7 +11,6 @@ import (
 
 const (
 	firstListing       setting = firstExtension + 1<<17
-	listingRow                 = 102
 	listingButtonWidth         = 110
 )
 
@@ -233,10 +232,7 @@ func (a *app) extensionOverview(c settingsColumn, paint bool) int {
 			c.y += 32
 		}
 		if row.group == notInstalled {
-			if paint {
-				a.availableRow(c, row.index)
-			}
-			c.y += listingRow
+			c.y += a.availableRow(c, row.index, paint)
 		} else {
 			v := x.installed[row.index]
 			t := a.extensionRow(v, c)
@@ -249,26 +245,43 @@ func (a *app) extensionOverview(c settingsColumn, paint bool) int {
 	return c.y - top
 }
 
-func (a *app) availableRow(c settingsColumn, i int) {
-	s := a.settings
+func (a *app) extensionCard(card box, id setting) {
+	shade := uint8(13)
+	if id != 0 && a.control(id, card) {
+		shade = 22
+		if a.settings.pressed == id {
+			shade = 28
+		}
+	}
+	a.rounded(card, 10, a.bg.mix(a.fg, shade))
+}
+
+func (a *app) availableRow(c settingsColumn, i int, paint bool) int {
 	e := a.extensions.catalog.entries[i]
+	left := c.x + 78
+	badges, _, h := a.categoryPills(e.Categories, left, c.y+79, c.w-92)
+	card := box{c.x, c.y, c.w, 91 + h}
+	height := card.h + 12
+	if !paint {
+		return height
+	}
 	id := firstListing + setting(i)*2
-	b := box{c.x + c.w - listingButtonWidth - 14, c.y + 10, listingButtonWidth, 32}
-	more := box{b.x, b.y + 38, b.w, b.h}
-	if c.y+listingRow < a.barHeight() || c.y > a.h {
-		s.controls = append(s.controls, settingControl{more, id})
+	b := box{c.x + c.w - listingButtonWidth - 14, c.y + 14, listingButtonWidth, 32}
+	if c.y+height < a.barHeight() || c.y > a.h {
+		s := a.settings
+		s.controls = append(s.controls, settingControl{card, id})
 		if e.API == extbridge.API {
 			s.controls = append(s.controls, settingControl{b, id + 1})
 		}
-		return
+		return height
 	}
-	a.rounded(box{c.x, c.y, c.w, 90}, 10, a.bg.mix(a.fg, 13))
-	a.listingImage(box{c.x + 14, c.y + 20, 50, 50}, e.source, e.Icon)
-	left := c.x + 78
+	a.extensionCard(card, id)
+	a.listingImage(box{c.x + 14, c.y + 14, 50, 50}, e.source, e.Icon)
 	width := b.x - left - 12
 	a.label(&a.strong, left, c.y+24, a.fitName(&a.strong, e.Name+"  "+e.Version, width), a.fg)
-	a.note(left, c.y+45, a.fitName(&a.small, strings.Trim(strings.Join([]string{e.Author, strings.Join(e.Categories, ", ")}, " · "), " ·"), width), a.blue)
-	a.note(left, c.y+67, a.fitName(&a.small, e.Description, width), a.fg)
-	a.actionButton(more, "Details", plainAction, a.control(id, more), s.pressed == id)
+	a.note(left, c.y+45, a.fitName(&a.small, e.Author, width), a.blue)
+	a.note(left, c.y+67, a.fitName(&a.small, e.Description, c.w-92), a.fg)
+	a.drawCategoryPills(e.Categories, badges)
 	a.listingButton(e, id+1, b)
+	return height
 }

@@ -2,7 +2,6 @@ package main
 
 import (
 	"slices"
-	"strings"
 
 	"github.com/QuackEditor/Quack/internal/registry"
 	"golang.org/x/image/font"
@@ -63,12 +62,15 @@ func (a *app) wrapExtension(f *face, text string, width int) []string {
 
 // The text of an extension in Settings, all of it.
 type extensionLines struct {
-	name  []string
-	about string // beside the name, or empty if it is in the notes
-	notes []string
-	top   int // top padding
-	extra int // narrow window or changed permissions
-	width int
+	name        []string
+	about       string // beside the name, or empty if it is in the notes
+	categories  []string
+	badges      []box
+	badgeHeight int
+	notes       []string
+	top         int // top padding
+	extra       int // narrow window or changed permissions
+	width       int
 }
 
 const (
@@ -84,9 +86,6 @@ type extensionAction struct {
 // The buttons of an extension, from the right.
 func (a *app) extensionButtons(v *installedExtension) []extensionAction {
 	list := []extensionAction{{"Permissions", permissionsControl}}
-	if e := a.extensions.catalog.byID[v.ID]; e.sameRepo(v) {
-		list = append(list, extensionAction{"Details", detailsControl})
-	}
 	if v.linked {
 		return append([]extensionAction{{"Unload", removeControl}}, list...)
 	}
@@ -136,16 +135,21 @@ func (a *app) extensionRow(v *installedExtension, c settingsColumn) (t extension
 	} else if v.linked {
 		source = "Local folder · " + v.dir
 	}
-	for _, s := range []string{about, strings.Trim(strings.Join(append([]string{author}, categories...), " · "), " ·"), extensionText(v.Description, 10000), source} {
+	for _, s := range []string{about, author, extensionText(v.Description, 10000), source} {
 		if s != "" {
 			t.notes = append(t.notes, a.wrapExtension(&a.small, s, t.width)...)
 		}
+	}
+	t.categories = categories
+	t.badges, _, t.badgeHeight = a.categoryPills(categories, c.x+78, c.y+t.top+(len(t.name)+len(t.notes))*extensionLine+4, t.width)
+	if t.badgeHeight > 0 {
+		t.badgeHeight += 4
 	}
 	return t
 }
 
 func (t extensionLines) height() int {
-	return t.top + max(54, (len(t.name)+len(t.notes))*extensionLine) + extensionEnd + t.extra
+	return t.top + max(54, (len(t.name)+len(t.notes))*extensionLine+t.badgeHeight) + extensionEnd + t.extra
 }
 
 func (c settingsColumn) extensionsTop() int {
@@ -181,7 +185,11 @@ func (a *app) extensionSettings(c settingsColumn) {
 
 func (a *app) installedRow(c settingsColumn, i int, v *installedExtension, t extensionLines, update bool) {
 	id := firstInstalled + setting(i)*extensionControls
-	a.rounded(box{c.x, c.y, c.w, t.height() - 12}, 10, a.bg.mix(a.fg, 13))
+	var details setting
+	if a.extensions.catalog.byID[v.ID].sameRepo(v) {
+		details = id + detailsControl
+	}
+	a.extensionCard(box{c.x, c.y, c.w, t.height() - 12}, details)
 	a.installedIcon(box{c.x + 14, c.y + t.top, 50, 50}, v)
 	left, y := c.x+78, c.y+t.top+13
 	end := left
@@ -201,6 +209,7 @@ func (a *app) installedRow(c settingsColumn, i int, v *installedExtension, t ext
 	if a.extensionLinkURL(id+sourceControl) != "" {
 		a.detailLink(left+a.width(&a.small, t.notes[len(t.notes)-1])+16, y-extensionLine-17, id+sourceControl, "Repository")
 	}
+	a.drawCategoryPills(t.categories, t.badges)
 	actions := a.extensionButtons(v)
 	width := min(extensionButton, (c.w-28+c.gap())/len(actions)-c.gap())
 	bottom := c.y + t.height() - 56

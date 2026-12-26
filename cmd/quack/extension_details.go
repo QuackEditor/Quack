@@ -113,19 +113,10 @@ func (a *app) listingHeader(c settingsColumn, e listing, paint bool) int {
 	descY := y + max(72, len(title)*lineHeight+29) + 15
 	description := a.wrapExtension(&a.ui, e.Description, width)
 	tagsY := descY + len(description)*22 + 12
-	var badges []box
-	right := x
-	for _, category := range e.Categories {
-		w := min(width, a.width(&a.small, category)+20)
-		if right+w > x+width {
-			tagsY += 32
-			right = x
-		}
-		badges = append(badges, box{right, tagsY, w, 25})
-		right += w + 7
-	}
+	badges, right, h := a.categoryPills(e.Categories, x, tagsY, width)
+	tagsY += h
 	if len(badges) > 0 {
-		tagsY += 39
+		tagsY += 14
 	}
 	info := fmt.Sprintf("%d stars · API %d", e.Stars, e.API)
 	if e.License != "" {
@@ -160,10 +151,7 @@ func (a *app) listingHeader(c settingsColumn, e listing, paint bool) int {
 	for i, line := range description {
 		a.text(x, descY+16+i*22, line, a.fg)
 	}
-	for i, b := range badges {
-		a.rounded(b, 10, a.teal.opacity(25))
-		a.note(b.x+10, b.y+17, a.fitName(&a.small, e.Categories[i], b.w-20), a.teal)
-	}
+	a.drawCategoryPills(e.Categories, badges)
 	if separate {
 		a.note(x, tagsY+3, a.fitName(&a.small, info, width), a.dim)
 	} else {
@@ -188,4 +176,27 @@ func (a *app) listingHeader(c settingsColumn, e listing, paint bool) int {
 	a.note(at, baseline, provenance, fg)
 	a.icon(icon, at+provenanceW+15, baseline-5, fg)
 	return height
+}
+
+func (a *app) categoryPills(categories []string, x, y, width int) ([]box, int, int) {
+	var badges []box
+	right, h := x, 0
+	for _, category := range categories {
+		w := min(width, a.width(&a.small, category)+20)
+		if right+w > x+width {
+			y += 32
+			right = x
+		}
+		badges = append(badges, box{right, y, w, 25})
+		right += w + 7
+		h = y - badges[0].y + 25
+	}
+	return badges, right, h
+}
+
+func (a *app) drawCategoryPills(categories []string, badges []box) {
+	for i, b := range badges {
+		a.rounded(b, 10, a.teal.opacity(25))
+		a.note(b.x+10, b.y+17, a.fitName(&a.small, categories[i], b.w-20), a.teal)
+	}
 }

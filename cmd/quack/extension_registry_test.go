@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/QuackEditor/Quack/internal/extbridge"
 	"github.com/QuackEditor/Quack/internal/readme"
 	"github.com/QuackEditor/Quack/internal/registry"
 )
@@ -423,6 +424,48 @@ func TestRegistryLocalIcon(t *testing.T) {
 	for _, path := range []string{"assets", "bad.png", "missing.png", outside} {
 		if readExtensionIcon(dir, path) != nil {
 			t.Fatal("accepted", path)
+		}
+	}
+}
+
+func TestRegistryCardTargets(t *testing.T) {
+	for _, group := range []extensionGroup{notInstalled, alreadyInstalled, availableUpdate} {
+		a := settingsApp(540)
+		a.showSettings(extensionsSettings)
+		e := pondListing()
+		e.Categories = []string{"Git", "Code review", "Issues", strings.Repeat("W", 40)}
+		a.extensions.catalog.setIndex(&registry.Index{Extensions: []registry.Entry{e}})
+		cardID, action := firstListing, firstListing+1
+		if group != notInstalled {
+			v := &installedExtension{Manifest: &extbridge.Manifest{ID: e.ID, Name: e.Name, Version: e.Version}}
+			v.source.URL = e.Repository
+			cardID, action = firstInstalled+detailsControl, firstInstalled+permissionsControl
+			if group == availableUpdate {
+				v.Version = "0.9.0"
+				action = firstInstalled + updateControl
+			}
+			a.extensions.installed = []*installedExtension{v}
+		}
+		a.settingsView()
+		var card box
+		found := false
+		for _, c := range a.settings.controls {
+			if c.id == cardID {
+				card = c.box
+			}
+			if c.id == action {
+				found = true
+			}
+			if c.id >= firstInstalled && a.settingsHit(c.x+c.w/2, c.y+c.h/2) != c.id {
+				t.Fatalf("group %d: control obscured %+v", group, c)
+			}
+		}
+		if !found || card.h < 120 || a.settingsHit(card.x+15, card.y+14) != cardID || a.settingsHit(card.x+15, card.y+card.h+2) == cardID {
+			t.Fatal(group, card, found)
+		}
+		a.clickAt(card.x+85, card.y+card.h-20)
+		if a.settings.discovery.detail != e.ID {
+			t.Fatal("card did not open details", group)
 		}
 	}
 }

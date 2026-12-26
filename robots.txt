@@ -2,3 +2,4 @@ User-agent: *
 Allow: /
 
 Sitemap: https://quackeditor.com/sitemap.xml
+Sitemap: https://quackeditor.com/extensions/sitemap.xml

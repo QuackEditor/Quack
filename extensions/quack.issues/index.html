@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en" data-theme="quack">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Issues &amp; Pull Requests · Quack Extensions</title>
+  <meta name="description" content="Browse GitHub and GitLab issues, read replies, check out pull requests and see CI results.">
+  <link rel="canonical" href="https://quackeditor.com/extensions/quack.issues/">
+  <link rel="icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/extensions/directory.css">
+  <script src="/extensions/directory.js" defer></script>
+</head>
+<body>
+<header>
+  <a href="/" aria-label="Quack home"><img width="112" height="28" src="/assets/icons/quack/in-app/wordmark.svg" alt="Quack"></a>
+  <a class="publish" href="https://github.com/QuackEditor/extensions/issues/new?template=submit.yml">Publish an extension ↗</a>
+</header>
+
+
+<a href="/extensions/">← Quack Extensions</a>
+<article>
+  <h1>Issues &amp; Pull Requests</h1>
+  <div class="panel">
+    
+  <div class="summary">
+    <img class="icon" loading="lazy" src="https://quackeditor.github.io/extensions/images/4664aa8084835b71e0403106e993772c3aa954bc3a184d5864554e4b5bb1eb03.png" alt="">
+    <div><strong>Issues &amp; Pull Requests</strong> <small>v0.1.1</small>
+      <div class="meta">QuackEditor · 0 ★ · API 1</div>
+    </div>
+  </div>
+  <p>Browse GitHub and GitLab issues, read replies, check out pull requests and see CI results.</p>
+  <span class="category">Git</span><span class="category">Code review</span><span class="category">Issues</span>
+
+    <p class="meta">quack.issues · MIT</p>
+    <p class="meta">Registered commit <code>7d32dd92ae3abe0f0b21ae854e2b8844a9d61015</code></p>
+    <a href="https://github.com/QuackEditor/quack-ext-issues">Source repository ↗</a>  · <a href="https://github.com/QuackEditor/quack-ext-issues/issues">Issues ↗</a>
+  </div>
+  <section class="installation">
+    <a class="install" href="quack://extensions/install?url=https%3A%2F%2Fgithub.com%2FQuackEditor%2Fquack-ext-issues.git&amp;commit=7d32dd92ae3abe0f0b21ae854e2b8844a9d61015&amp;id=quack.issues&amp;version=0.1.1">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
+      Install in Quack
+    </a>
+    <p>Confirm the source and permissions in Quack. Extensions run third-party code. A listing does not guarantee safety.</p>
+    <p>No link handler? Use <b>Extensions → Install from Git</b> with this URL. A direct Git install follows the repository’s default branch.</p>
+    <div class="copy"><input aria-label="Git URL" readonly value="https://github.com/QuackEditor/quack-ext-issues.git"><button>Copy URL</button></div>
+  </section>
+  <h2>Screenshots</h2><a href="https://quackeditor.github.io/extensions/images/35ca6ff417459b2c7fe5fee33ce28722e6987010d400d23f6d603c6d9c10c6d6.png"><img loading="lazy" class="shot" src="https://quackeditor.github.io/extensions/images/35ca6ff417459b2c7fe5fee33ce28722e6987010d400d23f6d603c6d9c10c6d6.png" alt="Extension screenshot"></a><a href="https://quackeditor.github.io/extensions/images/57d18ff6fa95228024cc761f792a688518e8a21820bd6e7b9dd6ad97671291ee.png"><img loading="lazy" class="shot" src="https://quackeditor.github.io/extensions/images/57d18ff6fa95228024cc761f792a688518e8a21820bd6e7b9dd6ad97671291ee.png" alt="Extension screenshot"></a>
+  <h2>README</h2><div class="readme">Issues &amp; Pull Requests
+
+Browse GitHub and GitLab issues, read replies and see which checks passed on a pull request in Quack. You can also check out a branch or open a pull request. GitHub Enterprise and self-managed GitLab are supported.
+
+Install
+
+Open Settings → Extensions → Discover, search for Issues &amp; Pull Requests and choose Install. Review the repository and permissions before confirming.
+
+You can also choose Extensions: Install from Git and enter https://github.com/QuackEditor/quack-ext-issues.git.
+
+Use
+
+In the command palette, choose Issues &amp; Pull Requests: Show Issues or Issues &amp; Pull Requests: Show Pull Requests. Select a row to read it. Right-click a pull request to check it out.
+
+• It reads the project&#39;s remotes and prefers upstream, then origin. Choose Repository picks another one. For a server that it doesn&#39;t know, it asks once what runs there.
+• Public projects on github.com and gitlab.com need no login. Sign In offers a login that gh or Git already has, or asks for a token.
+• An issue opens with all of its replies, each under its author. GitLab only shows replies after you sign in.
+• Check Out fetches into a branch named pr/&lt;number&gt; and never overwrites commits that only you have.
+• Create Pull Request offers Quack&#39;s push review first if the branch isn&#39;t up to date on the server. Quack then shows what it sends and as whom.
+
+Tokens
+
+Service  │  What the token needs
+GitHub, other people&#39;s public repositories  │  A classic token with public_repo. Fine-grained tokens can&#39;t open pull requests there.
+GitHub, your own repositories  │  A fine-grained token that can read Issues, Checks and Commit statuses, and write Pull requests
+GitLab  │  read_api to read, api to create merge requests
+
+Add a service
+
+Write a file like github.ts that implements Provider, then add it to services in repository.ts and to accounts in quack.json. Test it with quack-ext test ..
+
+Not yet supported: merging, reviews and comments.</div>
+</article>
+
+<footer><a href="https://github.com/QuackEditor/extensions">Registry and publishing guide ↗</a></footer>
+</body>
+</html>

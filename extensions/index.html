@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en" data-theme="quack">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Quack Extensions</title>
+  <meta name="description" content="Browse extensions for the Quack code editor. Search by name, author or category, then install from Git.">
+  <link rel="canonical" href="https://quackeditor.com/extensions/">
+  <link rel="icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/extensions/directory.css">
+  <script src="/extensions/directory.js" defer></script>
+</head>
+<body>
+<header>
+  <a href="/" aria-label="Quack home"><img width="112" height="28" src="/assets/icons/quack/in-app/wordmark.svg" alt="Quack"></a>
+  <a class="publish" href="https://github.com/QuackEditor/extensions/issues/new?template=submit.yml">Publish an extension ↗</a>
+</header>
+
+
+<h1>Quack Extensions</h1>
+<div class="filters">
+  <input type="search" placeholder="Search extensions or authors" aria-label="Search extensions">
+  <select aria-label="Category"><option value="">All categories</option><option>Code review</option><option>Git</option><option>Issues</option></select>
+  <select aria-label="Sort"><option>Name</option><option>Stars</option><option>Author</option></select>
+</div>
+<p class="meta" role="status">1 results</p>
+<div class="cards">
+  <a class="panel" href="/extensions/quack.issues/" data-id="quack.issues" data-name="Issues &amp; Pull Requests" data-author="QuackEditor" data-stars="0">
+  <div class="summary">
+    <img class="icon" loading="lazy" src="https://quackeditor.github.io/extensions/images/4664aa8084835b71e0403106e993772c3aa954bc3a184d5864554e4b5bb1eb03.png" alt="">
+    <div><strong>Issues &amp; Pull Requests</strong> <small>v0.1.1</small>
+      <div class="meta">QuackEditor · 0 ★ · API 1</div>
+    </div>
+  </div>
+  <p>Browse GitHub and GitLab issues, read replies, check out pull requests and see CI results.</p>
+  <span class="category">Git</span><span class="category">Code review</span><span class="category">Issues</span>
+</a>
+</div>
+<p class="meta">Extensions run third-party code. Review the source and permissions before installing.</p>
+
+<footer><a href="https://github.com/QuackEditor/extensions">Registry and publishing guide ↗</a></footer>
+</body>
+</html>

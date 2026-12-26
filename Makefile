@@ -34,7 +34,7 @@ endif
 quack-lsp: $(wildcard cmd/quack-lsp/*.go internal/lspbridge/*.go) go.mod Makefile
 	go build -trimpath -ldflags="-s -w" -o quack-lsp ./cmd/quack-lsp
 
-quack: $(wildcard internal/lspbridge/*.go cmd/quack/*.go cmd/quack/*.h cmd/quack/*.c cmd/quack/*.m) cmd/quack/ssh.py go.mod go.sum Makefile \
+quack: $(wildcard internal/lspbridge/*.go cmd/quack/*.go cmd/quack/*.h cmd/quack/*.c cmd/quack/*.m) cmd/quack/ssh.py cmd/quack/tips.txt go.mod go.sum Makefile \
 		cmd/quack/share/applications/quack.desktop assets/icons/quack/icons.go assets/icons/quack/in-app/welcome.png $(wildcard assets/icons/quack/linux/hicolor/*/apps/quack.*)
 	go build $(SDL3_FLAGS) -trimpath -ldflags="-s -w -X main.appVersion=$(VERSION)" -o quack ./cmd/quack
 	-@./quack -restart

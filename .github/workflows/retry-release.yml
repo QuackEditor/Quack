@@ -1,0 +1,72 @@
+name: Retry a release
+
+# GitHub cancels a job when it finds no machine for it within about 15 minutes,
+# which happens to macOS ARM64. release.yml starts this so that the release
+# tries again. A job that fails for any other reason stops the retries.
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: ID of the "Build and release" run
+        required: true
+
+permissions:
+  actions: write
+  checks: read
+
+concurrency: retry-release-${{ inputs.run }}
+
+jobs:
+  retry:
+    name: Retry without a machine
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - name: Rerun the jobs that got no machine
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.run }}
+          ATTEMPTS: 5
+        run: |
+          api="repos/$GITHUB_REPOSITORY"
+          if [[ ! $RUN =~ ^[0-9]+$ ]]; then
+            echo "::error::The run ID must be a number."
+            exit 1
+          fi
+          path=$(gh api "$api/actions/runs/$RUN" --jq .path)
+          if [ "${path%@*}" != .github/workflows/release.yml ]; then
+            echo "::error::Run $RUN is not a release."
+            exit 1
+          fi
+          minimum=1
+          while true; do
+            # A failed request counts as unfinished, so it is asked again.
+            until state=$(gh api "$api/actions/runs/$RUN" --jq '"\(.run_attempt) \(.status) \(.conclusion)"') &&
+              read -r attempt status conclusion <<< "$state" &&
+              [ "$attempt" -ge "$minimum" ] && [ "$status" = completed ]; do
+              sleep 60
+            done
+            echo "Attempt $attempt: $conclusion"
+            if [ "$conclusion" = success ]; then exit; fi
+            jobs=$(gh api --paginate "$api/actions/runs/$RUN/jobs?filter=latest&per_page=100" \
+              --jq '.jobs[] | select(.conclusion != "success" and .conclusion != "skipped") | "\(.id) \(.name)"')
+            if [ -z "$jobs" ]; then
+              echo "::error::No failed job was found to retry."
+              exit 1
+            fi
+            while read -r id name; do
+              reasons=$(gh api "$api/check-runs/$id/annotations" --jq '.[].message')
+              if [[ $reasons != *"not acquired by Runner"* ]]; then
+                echo "::notice::$name failed on its own, so the release is not retried."
+                exit
+              fi
+              echo "$name got no machine."
+            done <<< "$jobs"
+            if [ "$attempt" -ge "$ATTEMPTS" ]; then
+              echo "::error::GitHub had no machine in $attempt attempts. Rerun the failed jobs later."
+              exit 1
+            fi
+            gh run rerun "$RUN" --repo "$GITHUB_REPOSITORY" --failed
+            minimum=$((attempt + 1))
+          done

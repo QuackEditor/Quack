@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -33,6 +34,7 @@ func TestSettingsPage(t *testing.T) {
 	a.changeSetting(firstTheme + 1)
 	a.changeSetting(fontFamily)
 	a.changeSetting(firstFont + setting(a.settings.currentFont(dejavuMonoPath)))
+	a.changeSetting(sizeUp)
 	a.changeSetting(sizeUp)
 	a.changeSetting(heightUp)
 	a.changeSetting(showNumbers)
@@ -87,6 +89,71 @@ func TestSettingsDefaultsAndZoom(t *testing.T) {
 	must(t, err)
 	if p.FontSize != 36 || p.InterfaceSize != 36 || p.LineHeight != 120 || p.Theme != "Quack" || !p.LineNumbers || !p.FontLigatures || !p.IndentGuides || !p.SmoothCaretBlink || p.ScrollSpeed != 1 || !p.OverscrollBounce || !p.ScrollPastEnd {
 		t.Fatal(p)
+	}
+}
+
+func TestHalfFontSizes(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	for _, dpi := range []scale{1, 1.25, 1.7, 2} {
+		must(t, defaults().save())
+		a := scrollApp()
+		a.win = &window{pixelScale: dpi}
+		a.settings = &settingsPage{}
+		a.Font = a.prefs.FontSize
+		a.fonts()
+		code, files := a.codePx, a.files.Metrics().Height
+		if code != float64(dpi.px(16)) {
+			t.Fatal("whole size", dpi, code)
+		}
+		a.changeSetting(sizeUp)
+		a.changeSetting(interfaceUp)
+		p, err := loadPreferences()
+		must(t, err)
+		if p != a.prefs || p.FontSize != 16.5 || p.InterfaceSize != 16.5 || a.Font != 16.5 {
+			t.Fatal("saved sizes", dpi, p.FontSize, p.InterfaceSize, a.Font)
+		}
+		if a.codePx <= code || a.codePx >= float64(dpi.px(17)) || a.files.Metrics().Height < files {
+			t.Fatal("the step doesn't show", dpi, code, a.codePx)
+		}
+		a.changeSetting(sizeDown)
+		a.changeSetting(interfaceDown)
+		if a.prefs != defaults() || a.codePx != code {
+			t.Fatal("step back", dpi, a.prefs)
+		}
+	}
+	if fontSize(16.3) != 16.5 || fontSize(9.5) != 10 || fontSize(36.5) != 36 {
+		t.Fatal("sizes in between")
+	}
+}
+
+// Earlier releases stored whole sizes and fail to open a project otherwise.
+func TestSessionFontSize(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	root := t.TempDir()
+	s, err := openSession(root)
+	must(t, err)
+	path := s.state
+	s.close()
+	must(t, os.WriteFile(path, []byte(`{"Font":20,"FontBase":18}`), 0600))
+	s, err = openSession(root)
+	must(t, err)
+	if s.Font != 20 || s.FontBase != 18 {
+		t.Fatal("earlier session", s.Font, s.FontBase)
+	}
+	s.Font, s.FontBase = 16.5, 17.5
+	data, err := json.Marshal(s)
+	must(t, err)
+	s.close()
+	var old struct{ Font, FontBase int }
+	if err = json.Unmarshal(data, &old); err != nil || old.Font != 0 {
+		t.Fatal("not readable by an earlier release", old, err)
+	}
+	must(t, os.WriteFile(path, data, 0600))
+	s, err = openSession(root)
+	must(t, err)
+	defer s.close()
+	if s.Font != 16.5 || s.FontBase != 17.5 {
+		t.Fatal("lost the size", s.Font, s.FontBase)
 	}
 }
 
@@ -221,7 +288,7 @@ func TestFileFontSize(t *testing.T) {
 	a.win = &window{pixelScale: 1.7}
 	a.Font = 20 // A project's code zoom is independent of the preference.
 	prevHeight, prevAdvance := 0, 0
-	for _, size := range []int{10, 12, 16, 24, 36} {
+	for _, size := range []float64{10, 12, 16, 24, 36} {
 		a.prefs.InterfaceSize = size
 		a.fonts()
 		if a.searchBox().h < a.fieldLine() || a.sidebarList().stride < a.fieldLine()+4 {
@@ -292,7 +359,7 @@ func TestCompactInputLayouts(t *testing.T) {
 	a.win = &window{pixelScale: 1.7}
 	a.w, a.h, a.Width = 540, 300, 240
 	a.Font = 20
-	for _, size := range []int{10, 16, 24, 30, 36} {
+	for _, size := range []float64{10, 16, 24, 30, 36} {
 		a.prefs.InterfaceSize = size
 		a.fonts()
 		h := a.barHeight()
@@ -368,6 +435,7 @@ func TestInterfaceFontSettings(t *testing.T) {
 	}
 	a.changeSetting(firstFont + setting(i))
 	a.changeSetting(interfaceUp)
+	a.changeSetting(interfaceUp)
 	p, err := loadPreferences()
 	must(t, err)
 	if p != a.prefs || p.InterfaceFont != dejavuMonoPath || p.InterfaceSize != 17 || p.FontFile != "" || p.FontSize != 16 {
@@ -377,6 +445,7 @@ func TestInterfaceFontSettings(t *testing.T) {
 		t.Fatal("the interface changed the code font", a.sansName, a.monoName, a.lh)
 	}
 	files := a.files.Metrics()
+	a.changeSetting(sizeUp)
 	a.changeSetting(sizeUp)
 	if a.files.Metrics() != files || a.Font != 17 || a.prefs.InterfaceSize != 17 {
 		t.Fatal("the code size changed the interface")

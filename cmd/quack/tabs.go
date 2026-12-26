@@ -57,7 +57,7 @@ func (a *app) measureTab(title *tabTitle, t *tab, space int) {
 	if kind.badge() != "" {
 		end += tabBadge
 	}
-	limit := max(220, a.prefs.InterfaceSize*14)
+	limit := max(220, int(a.prefs.InterfaceSize*14))
 	if t.diff.whole() {
 		limit = max(limit, title.width+tabLabel+end) // always short, and ends in what tells it apart
 	}
@@ -67,7 +67,7 @@ func (a *app) measureTab(title *tabTitle, t *tab, space int) {
 	}
 	title.w, title.inset, title.kind = w, tabLabel, kind
 	// On narrow windows, give the filename priority over the icon.
-	if w < tabLabel+end+min(title.width, 3*a.prefs.InterfaceSize) {
+	if w < tabLabel+end+min(title.width, int(3*a.prefs.InterfaceSize)) {
 		title.inset = 16
 	}
 	title.label = name

@@ -54,7 +54,7 @@ func (a *app) wrappedDrawCodePane(list scrollList, d *document, edge, right int)
 	for row := first; row <= last; row++ {
 		s := w.segment(row, side)
 		y := origin + row*a.lh
-		baseline := y + (a.lh+a.Font)/2 - 2
+		baseline := y + a.codeBaseline(a.Font)
 		a.clip = pane
 		if p != nil && p.hides(side == 1, s.base) {
 			continue

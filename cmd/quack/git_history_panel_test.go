@@ -284,7 +284,7 @@ func TestGraphPanelKeepsFileTree(t *testing.T) {
 	for _, style := range []*window{nil, {style: macFrame, layoutScale: 1}} {
 		for _, size := range []box{{w: 540, h: 300}, {w: 1100, h: 700}} {
 			for i, share := range []float64{0, .01, .99, 0, .01, .99, 0, .01, .99} {
-				font := []int{10, 16, 36}[i/3]
+				font := []float64{10, 16, 36}[i/3]
 				a.win, a.w, a.h, a.prefs.InterfaceSize = style, size.w, size.h, font
 				a.Width = max(minSidebarWidth, size.w/4)
 				a.GraphShare = share

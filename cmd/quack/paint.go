@@ -79,10 +79,19 @@ type painter struct {
 	hasCaret, splitFrame       bool
 }
 
-func newFace(f *opentype.Font, px int) face {
+func newFace[T int | float64](f *opentype.Font, px T) face {
 	v, _ := opentype.NewFace(f, &opentype.FaceOptions{Size: float64(px), DPI: 72, Hinting: font.HintingFull})
 	return face{v, make(map[rune]glyph)}
 }
+
+// The physical size of a font. Whole sizes land on whole pixels and half
+// sizes midway between them, so that every step shows at every scale.
+func (s scale) fontPixels(size float64) float64 {
+	return float64(s.px(int(math.Floor(size)))+s.px(int(math.Ceil(size)))) / 2
+}
+
+// The baseline of code within its line.
+func (a *app) codeBaseline(size float64) int { return (a.lh+int(math.Round(size)))/2 - 2 }
 
 func (p *painter) lineMetrics(f *face) (line, baseline int) {
 	m := f.Metrics()
@@ -123,10 +132,10 @@ func (a *app) fonts() {
 	p.monoName, _ = mono.Name(nil, sfnt.NameIDFamily)
 	p.sansName, _ = sans.Name(nil, sfnt.NameIDFamily)
 	p.scale = p.win.pixelScale
-	p.textRuns = textRuns{monoPath: path, fontPx: p.px(size), operators: make(map[string]glyph), emojis: make(map[emojiKey]box)}
-	p.code = newFace(mono, p.px(size))
+	p.textRuns = textRuns{monoPath: path, codePx: p.scale.fontPixels(size), fontPx: int(math.Round(p.scale.fontPixels(size))), operators: make(map[string]glyph), emojis: make(map[emojiKey]box)}
+	p.code = newFace(mono, p.codePx)
 	p.ui = newFace(sans, p.px(14))
-	p.files = newFace(sans, p.px(a.prefs.InterfaceSize))
+	p.files = newFace(sans, p.scale.fontPixels(a.prefs.InterfaceSize))
 	a.tabRow.titles = nil
 	a.tabRow.transition = nil
 	a.tabRow.view = box{}
@@ -143,7 +152,7 @@ func (a *app) fonts() {
 	}
 	advance, _ := p.code.GlyphAdvance('M')
 	p.cw = max(1, p.logical(advance.Round()))
-	p.lh = size*a.prefs.LineHeight/100 + 1
+	p.lh = int(size*float64(a.prefs.LineHeight)/100) + 1
 	p.resetAtlas()
 }
 func (p *painter) resetAtlas() {

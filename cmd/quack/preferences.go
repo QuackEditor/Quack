@@ -22,10 +22,11 @@ type preferences struct {
 	FetchMinutes                                  int
 	FileBlame, LineBlame                          bool `json:",omitempty"`
 	Theme, FontFile, KeyboardMode                 string
-	Shortcuts                                     string `json:",omitempty"` // a preset
-	FontSize, LineHeight                          int
+	Shortcuts                                     string  `json:",omitempty"` // a preset
+	FontSize                                      float64 // in steps of half a pixel
+	LineHeight                                    int
 	InterfaceFont                                 string `json:",omitempty"`
-	InterfaceSize                                 int
+	InterfaceSize                                 float64
 	Scale                                         int `json:",omitempty"` // percent, 0 follows the desktop
 	LineNumbers, HighlightLine                    bool
 	FontLigatures, IndentGuides, SmoothCaretBlink bool
@@ -47,6 +48,17 @@ func defaults() preferences {
 		FontLigatures: true, IndentGuides: true, SmoothCaretBlink: true, Minimap: true, MinimapWidth: 104,
 		ScrollSpeed: 1, SmoothFactor: 0.30, AdaptivePower: 1, OverscrollBounce: true, ScrollPastEnd: true,
 	}
+}
+
+const (
+	minFontSize  = 10
+	maxFontSize  = 36
+	fontSizeStep = 0.5
+)
+
+// Snap to a size that the settings offer.
+func fontSize(v float64) float64 {
+	return min(maxFontSize, max(minFontSize, math.Round(v/fontSizeStep)*fontSizeStep))
 }
 
 const maxScrollSpeed = 10
@@ -117,7 +129,7 @@ func loadPreferences() (preferences, error) {
 		ScrollFactor *float64
 		SmoothFactor *float64
 		// Older releases sized the interface with FontSize.
-		InterfaceSize *int
+		InterfaceSize *float64
 	}{preferences: &p}
 	if err = json.Unmarshal(data, &cfg); err != nil {
 		return defaults(), err
@@ -149,10 +161,10 @@ func loadPreferences() (preferences, error) {
 		p.Shortcuts = ""
 	}
 	p.Theme = themeFor(p.Theme).name
-	p.FontSize = clamp(p.FontSize, 10, 36)
+	p.FontSize = fontSize(p.FontSize)
 	p.InterfaceSize = p.FontSize
 	if cfg.InterfaceSize != nil {
-		p.InterfaceSize = clamp(*cfg.InterfaceSize, 10, 36)
+		p.InterfaceSize = fontSize(*cfg.InterfaceSize)
 	}
 	if p.Scale != 0 {
 		p.Scale = clamp(p.Scale, minScale, maxScale)
@@ -216,7 +228,7 @@ func (a *app) savePreferences(old preferences) error {
 
 // The project keeps its zoom until the shared default changes. Older
 // sessions used a fixed default of 16.
-func (s *session) setFontBase(size int) {
+func (s *session) setFontBase(size float64) {
 	if s.FontBase == 0 {
 		s.FontBase = 16
 	}

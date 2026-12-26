@@ -967,8 +967,8 @@ func TestHistoryTextFollowsInterfaceSize(t *testing.T) {
 	a.Width, a.prefs.GitAvatars = 600, avatarOff
 	c := historyCommit{id: strings.Repeat("d", 40), refs: []historyRef{{name: "main"}}}
 	a.history = &gitHistory{columns: 1, rows: []historyCommit{c}}
-	widths := map[int]int{}
-	for _, size := range []int{10, 16, 24, 36} {
+	widths := map[float64]int{}
+	for _, size := range []float64{10, 16, 24, 36} {
 		a.prefs.InterfaceSize = size
 		a.fonts()
 		l, s := a.historyLayout(&c), a.sidebarList()
@@ -986,7 +986,7 @@ func TestHistoryTextFollowsInterfaceSize(t *testing.T) {
 	// Something of each commit stays visible beside large text.
 	for _, mode := range []string{avatarOff, avatarLocal} {
 		for _, width := range []int{150, 200, 260, 400} {
-			for _, size := range []int{17, 20, 24, 28, 36} {
+			for _, size := range []float64{16.5, 17, 20, 24, 28, 36} {
 				a.prefs.GitAvatars, a.Width, a.prefs.InterfaceSize = mode, width, size
 				a.fonts()
 				l := a.historyLayout(&c)

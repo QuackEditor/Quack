@@ -262,11 +262,13 @@ func (a *app) appearanceSettings(c settingsColumn) (menu box) {
 		return first, second
 	}
 	size, scale := row(interfaceFamily, "Interface font", a.sansName)
-	px := a.prefs.InterfaceSize
-	a.stepper(size, interfaceDown, "Interface size", strconv.Itoa(px)+" px", px > 10, px < 36)
+	sizeStepper := func(b box, id setting, label string, px float64) {
+		a.stepper(b, id, label, strconv.FormatFloat(px, 'f', -1, 64)+" px", px > minFontSize, px < maxFontSize)
+	}
+	sizeStepper(size, interfaceDown, "Interface size", a.prefs.InterfaceSize)
 	a.scaleStepper(scale)
 	size, height := row(fontFamily, "Code font", a.monoName)
-	a.stepper(size, sizeDown, "Code size", strconv.Itoa(a.prefs.FontSize)+" px", a.prefs.FontSize > 10, a.prefs.FontSize < 36)
+	sizeStepper(size, sizeDown, "Code size", a.prefs.FontSize)
 	a.stepper(height, heightDown, "Line height", strconv.Itoa(a.prefs.LineHeight)+"%", a.prefs.LineHeight > 120, a.prefs.LineHeight < 200)
 	a.preview(box{c.x, c.y, c.w, a.previewHeight()})
 	return menu
@@ -569,7 +571,7 @@ func (a *app) preview(b box) {
 	a.clip.x, a.clip.w = b.x+12, b.w-24
 	for i, line := range []string{"const greet = name => {", "    const message = \"Hello 🦆\"", "    if (name != null) print(message, name)", "}"} {
 		y := b.y + 16 + i*a.lh
-		baseline := y + (a.lh+a.prefs.FontSize)/2 - 2
+		baseline := y + a.codeBaseline(a.prefs.FontSize)
 		if i == 1 && a.prefs.HighlightLine {
 			a.fill(b.x, y, b.w, a.lh, a.lineBG)
 		}

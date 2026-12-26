@@ -593,7 +593,7 @@ func (a *app) shortcutAction(e event) {
 			if k == "0" {
 				z = a.prefs.FontSize
 			}
-			a.Font = clamp(z, 10, 36)
+			a.Font = fontSize(z)
 			a.fonts()
 			a.reveal()
 			return

@@ -586,17 +586,21 @@ type session struct {
 	GitControls   bool    `json:",omitempty"` // unfolded behind the gear
 	ProblemsPanel bool    `json:",omitempty"`
 	ProblemsShare float64 `json:",omitempty"` // of the editor above the status bar
-	Font          int
-	FontBase      int
-	TrustLSP      bool   `json:",omitempty"`
-	World         *world `json:",omitempty"`
-	problems      projectProblems
-	capture       func() *world
-	root, state   string
-	remote        *sshProject
-	lock          *os.File
-	writing       chan error
-	recovered     []string // saves a crash interrupted
+	// Older releases can't open a session with a fractional size under the
+	// previous names. Read those, but no longer write them.
+	Font        float64 `json:"FontSize"`
+	FontBase    float64 `json:"FontSizeBase"`
+	OldFont     int     `json:"Font,omitempty"`
+	OldFontBase int     `json:"FontBase,omitempty"`
+	TrustLSP    bool    `json:",omitempty"`
+	World       *world  `json:",omitempty"`
+	problems    projectProblems
+	capture     func() *world
+	root, state string
+	remote      *sshProject
+	lock        *os.File
+	writing     chan error
+	recovered   []string // saves a crash interrupted
 }
 
 func stateHome() (string, error) {
@@ -670,7 +674,11 @@ func openSession(root string) (*session, error) {
 	}
 	s.restoreDiffs()
 	s.Active = clamp(s.Active, 0, max(0, len(s.Tabs)-1))
-	s.Font = clamp(s.Font, 10, 36)
+	if s.OldFont != 0 {
+		s.Font, s.FontBase = float64(s.OldFont), float64(s.OldFontBase)
+		s.OldFont, s.OldFontBase = 0, 0
+	}
+	s.Font = fontSize(s.Font)
 	return s, nil
 }
 

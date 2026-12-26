@@ -185,13 +185,17 @@ func (a *app) changeSetting(id setting) {
 	case id >= firstTheme:
 		p.Theme = themes[id-firstTheme].name
 	case id == sizeDown || id == sizeUp:
-		step := 1
+		step := fontSizeStep
 		if id == sizeDown {
-			step = -1
+			step = -step
 		}
-		p.FontSize = clamp(p.FontSize+step, 10, 36)
+		p.FontSize = fontSize(p.FontSize + step)
 	case id == interfaceDown || id == interfaceUp:
-		p.InterfaceSize = clamp(p.InterfaceSize+int(id-interfaceDown)*2-1, 10, 36)
+		step := fontSizeStep
+		if id == interfaceDown {
+			step = -step
+		}
+		p.InterfaceSize = fontSize(p.InterfaceSize + step)
 	case id == scaleDown || id == scaleUp:
 		if next, ok := a.nextScale(id == scaleUp); ok {
 			p.Scale = next

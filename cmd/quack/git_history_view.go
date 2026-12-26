@@ -92,7 +92,7 @@ func (a *app) historyKey(e event) {
 // Scale the space around it to match. Smaller sizes keep it readable.
 func (a *app) graphPx(n int) int {
 	size := max(16, a.prefs.InterfaceSize)
-	return (n*size + 8) / 16
+	return int((float64(n)*size + 8) / 16)
 }
 
 func (a *app) graphFont() *face {

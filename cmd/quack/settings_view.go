@@ -28,7 +28,7 @@ const (
 	hintH       = 16 // below the label of a toggle
 	sliderH     = 68
 	fontsH      = 76
-	avatarsH    = 124
+	avatarsH    = 140
 	cachesH     = 60
 )
 
@@ -312,13 +312,14 @@ func (a *app) projectSettings(c settingsColumn) {
 	for i, line := range []string{
 		"Author pictures in the graph, file history, commit details and blame.",
 		"Local initials are drawn by Quack, without going online.",
-		"Remote avatars come from GitHub or Gravatar, which gets a hash of the email.",
+		"Remote avatars come from the Git host in the repository's remote.",
+		"If missing, Quack sends Gravatar a hash of the email, then uses initials.",
 	} {
 		a.note(c.x, c.y+43+16*i, a.fitName(&a.small, line, c.w), a.dim)
 	}
 	bw := min(170, (c.w-2*gap)/3)
 	for i, mode := range avatarModes {
-		b := box{c.x + i*(bw+gap), c.y + 86, bw, 38}
+		b := box{c.x + i*(bw+gap), c.y + 102, bw, 38}
 		id := firstAvatar + setting(i)
 		a.actionButton(b, mode, chosenAction(mode == a.prefs.GitAvatars), a.control(id, b), a.settings.pressed == id)
 	}

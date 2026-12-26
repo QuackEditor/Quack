@@ -120,37 +120,61 @@ func unsafe(r rune) bool {
 	return unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) || r == '\u2028' || r == '\u2029'
 }
 
-func (e Entry) valid() bool {
-	if !extbridge.ValidID(e.ID) || !version.MatchString(e.Version) || e.API < 1 || e.API > 9999 ||
-		!ValidURL(e.Repository) || !ValidCommit(e.Commit) || e.Issues != "" && !ValidURL(e.Issues) ||
-		len(e.Name) > 40 || strings.TrimSpace(e.Name) == "" || len(e.Description) > 2048 || len(e.Author) > 120 || len(e.License) > 120 ||
-		len(e.Tag) > 80 || e.Stars < 0 || len(e.Categories) > 10 || len(e.Readme) > MaxReadme || len(e.ReadmeMarkdown) > MaxReadme || len(e.Screenshots) > 6 ||
-		e.Icon != "" && !digest.MatchString(e.Icon) {
-		return false
+func (e Entry) validate() error {
+	switch {
+	case !extbridge.ValidID(e.ID):
+		return errors.New("invalid extension id")
+	case !version.MatchString(e.Version):
+		return errors.New("invalid version")
+	case e.API < 1 || e.API > 9999:
+		return errors.New("invalid api version")
+	case !ValidURL(e.Repository):
+		return errors.New("invalid repository url")
+	case !ValidCommit(e.Commit):
+		return errors.New("invalid commit")
+	case e.Issues != "" && !ValidURL(e.Issues):
+		return errors.New("invalid issues url")
+	case len(e.Name) > 40 || strings.TrimSpace(e.Name) == "":
+		return errors.New("invalid name")
+	case len(e.Description) > 2048 || len(e.Author) > 120 || len(e.License) > 120 || len(e.Tag) > 80:
+		return errors.New("metadata field too long")
+	case e.Stars < 0:
+		return errors.New("negative star count")
+	case len(e.Categories) > 10:
+		return errors.New("too many categories")
+	case len(e.Readme) > MaxReadme || len(e.ReadmeMarkdown) > MaxReadme:
+		return errors.New("readme too large")
+	case len(e.Screenshots) > 6:
+		return errors.New("too many screenshots")
+	case e.Icon != "" && !digest.MatchString(e.Icon):
+		return errors.New("invalid icon digest")
 	}
 	for _, v := range []string{e.Name, e.Description, e.Author, e.License, e.Tag} {
 		if strings.ContainsFunc(v, unsafe) {
-			return false
+			return errors.New("unsafe characters in metadata")
 		}
 	}
 	for _, v := range e.Categories {
 		if strings.TrimSpace(v) == "" || len(v) > 40 || strings.ContainsFunc(v, unsafe) {
-			return false
+			return errors.New("invalid category")
 		}
 	}
 	for _, v := range e.Screenshots {
 		if !digest.MatchString(v) {
-			return false
+			return errors.New("invalid screenshot digest")
 		}
 	}
 	for normal, hi := range e.Screenshots2x {
 		if !slices.Contains(e.Screenshots, normal) || !digest.MatchString(hi) {
-			return false
+			return errors.New("invalid 2x screenshot")
 		}
 	}
-	return !strings.ContainsFunc(e.ReadmeMarkdown, func(r rune) bool {
+	if strings.ContainsFunc(e.ReadmeMarkdown, func(r rune) bool {
 		return r != '\n' && r != '\r' && r != '\t' && unsafe(r)
-	}) && !strings.ContainsFunc(e.Readme, func(r rune) bool { return r != '\n' && unsafe(r) })
+	}) || strings.ContainsFunc(e.Readme, func(r rune) bool { return r != '\n' && unsafe(r) }) {
+		return errors.New("unsafe characters in readme")
+	}
+	return nil
 }
 
 // Reject a broken refresh as a unit so it cannot evict a good disk cache.
@@ -167,8 +191,11 @@ func Parse(data []byte) (*Index, error) {
 		seen[id] = true
 	}
 	for i, e := range idx.Extensions {
-		if seen[e.ID] || !e.valid() {
-			return nil, fmt.Errorf("invalid or duplicate entry %d", i+1)
+		if seen[e.ID] {
+			return nil, fmt.Errorf("duplicate entry %d", i+1)
+		}
+		if err := e.validate(); err != nil {
+			return nil, fmt.Errorf("entry %d: %w", i+1, err)
 		}
 		seen[e.ID] = true
 	}

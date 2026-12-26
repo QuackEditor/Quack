@@ -62,6 +62,7 @@ func (a *app) wrapExtension(f *face, text string, width int) []string {
 
 // The text of an extension in Settings, all of it.
 type extensionLines struct {
+	step        int
 	name        []string
 	about       string // beside the name, or empty if it is in the notes
 	categories  []string
@@ -100,6 +101,9 @@ func (a *app) extensionButtons(v *installedExtension) []extensionAction {
 }
 
 func (a *app) extensionRow(v *installedExtension, c settingsColumn) (t extensionLines) {
+	a.prepareReadmeFonts()
+	f := a.readmeFonts
+	t.step = a.extensionPx(24)
 	t.top, t.width = 14, c.w-92
 	if a.session != nil && a.root != "" && a.remote == nil {
 		if c.w < 245+len(a.extensionButtons(v))*(extensionButton+c.gap()) {
@@ -116,8 +120,8 @@ func (a *app) extensionRow(v *installedExtension, c settingsColumn) (t extension
 	} else if v.source.URL != "" && !e.sameRepo(v) {
 		about += " · " + v.source.short()
 	}
-	t.name = a.wrapExtension(&a.strong, extensionText(v.Name, 1000), t.width)
-	if last := t.name[len(t.name)-1]; a.width(&a.strong, last)+extensionGap+a.width(&a.small, about) <= t.width {
+	t.name = a.wrapExtension(&f.strong, extensionText(v.Name, 1000), t.width)
+	if last := t.name[len(t.name)-1]; a.width(&f.strong, last)+extensionGap+a.width(&f.meta, about) <= t.width {
 		t.about, about = about, ""
 	}
 	source := "Unlisted"
@@ -137,11 +141,11 @@ func (a *app) extensionRow(v *installedExtension, c settingsColumn) (t extension
 	}
 	for _, s := range []string{about, author, extensionText(v.Description, 10000), source} {
 		if s != "" {
-			t.notes = append(t.notes, a.wrapExtension(&a.small, s, t.width)...)
+			t.notes = append(t.notes, a.wrapExtension(&f.body, s, t.width)...)
 		}
 	}
 	t.categories = categories
-	t.badges, _, t.badgeHeight = a.categoryPills(&a.small, categories, c.x+78, c.y+t.top+(len(t.name)+len(t.notes))*extensionLine+4, t.width)
+	t.badges, _, t.badgeHeight = a.categoryPills(&f.meta, categories, c.x+78, c.y+t.top+(len(t.name)+len(t.notes))*t.step+4, t.width)
 	if t.badgeHeight > 0 {
 		t.badgeHeight += 4
 	}
@@ -149,7 +153,7 @@ func (a *app) extensionRow(v *installedExtension, c settingsColumn) (t extension
 }
 
 func (t extensionLines) height() int {
-	return t.top + max(54, (len(t.name)+len(t.notes))*extensionLine+t.badgeHeight) + extensionEnd + t.extra
+	return t.top + max(54, (len(t.name)+len(t.notes))*t.step+t.badgeHeight) + extensionEnd + t.extra
 }
 
 func (c settingsColumn) extensionsTop() int {
@@ -191,25 +195,26 @@ func (a *app) installedRow(c settingsColumn, i int, v *installedExtension, t ext
 	}
 	a.extensionCard(box{c.x, c.y, c.w, t.height() - 12}, details)
 	a.installedIcon(box{c.x + 14, c.y + t.top, 50, 50}, v)
-	left, y := c.x+78, c.y+t.top+13
+	f := a.readmeFonts
+	left, y := c.x+78, c.y+t.top+a.extensionPx(18)
 	end := left
 	for _, line := range t.name {
-		end = a.label(&a.strong, left, y, line, a.fg)
-		y += extensionLine
+		end = a.label(&f.strong, left, y, line, a.fg)
+		y += t.step
 	}
 	accent := a.dim
 	if update {
 		accent = a.teal
 	}
-	a.note(end+extensionGap, y-extensionLine, t.about, accent)
+	a.label(&f.meta, end+extensionGap, y-t.step, t.about, accent)
 	for _, line := range t.notes {
-		a.note(left, y, line, a.dim)
-		y += extensionLine
+		a.label(&f.body, left, y, line, a.dim)
+		y += t.step
 	}
 	if a.extensionLinkURL(id+sourceControl) != "" {
-		a.detailLink(left+a.width(&a.small, t.notes[len(t.notes)-1])+16, y-extensionLine-17, id+sourceControl, "Repository")
+		a.detailLink(left+a.width(&f.body, t.notes[len(t.notes)-1])+16, y-t.step-a.extensionPx(18), id+sourceControl, "Repository")
 	}
-	a.drawCategoryPills(&a.small, t.categories, t.badges)
+	a.drawCategoryPills(&f.meta, t.categories, t.badges)
 	actions := a.extensionButtons(v)
 	width := min(extensionButton, (c.w-28+c.gap())/len(actions)-c.gap())
 	bottom := c.y + t.height() - 56

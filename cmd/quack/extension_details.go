@@ -33,24 +33,15 @@ func (a *app) extensionLinkURL(id setting) string {
 }
 
 func (a *app) detailLink(x, y int, id setting, label string) int {
-	w := a.width(&a.strong, label)
-	b := box{x, y, w + 24, 26}
+	font := &a.readmeFonts.strong
+	w := a.width(font, label)
+	b := box{x, y, w + 24, a.extensionPx(26)}
 	if a.control(id, b) {
-		a.fill(x, y+21, w, 1, a.blue)
+		a.fill(x, y+a.extensionPx(18)+3, w, 1, a.blue)
 	}
-	a.label(&a.strong, x, y+18, label, a.blue)
-	a.icon(iconExternal, x+w+13, y+13, a.blue)
+	a.label(font, x, y+a.extensionPx(18), label, a.blue)
+	a.icon(iconExternal, x+w+13, y+b.h/2, a.blue)
 	return x + b.w + 18
-}
-
-func (a *app) sectionFont() *face {
-	if a.dialogTitle.Face == nil {
-		if a.ui.Face == nil {
-			return &a.strong
-		}
-		a.dialogTitle = a.systemFonts.strongFace(a.px(18))
-	}
-	return &a.dialogTitle
 }
 
 func (a *app) listingDetails(c settingsColumn, paint bool) int {
@@ -67,9 +58,9 @@ func (a *app) listingDetails(c settingsColumn, paint bool) int {
 	c.y += a.listingCard(c, e, 0, paint)
 	if len(e.Screenshots) > 0 {
 		if paint {
-			a.label(a.sectionFont(), c.x, c.y+42, "Screenshots", a.fg)
+			a.label(&a.readmeFonts.minor, c.x, c.y+24+a.extensionPx(18), "Screenshots", a.fg)
 		}
-		c.y += 60
+		c.y += 36 + a.extensionPx(24)
 		for _, hash := range e.Screenshots {
 			c.y += a.listingScreenshot(e, hash, c, paint) + 18
 		}
@@ -85,7 +76,7 @@ func (a *app) listingDetails(c settingsColumn, paint bool) int {
 			d.lines = e.PlainReadmeLines()
 		}
 		c.y += 16
-		key := extensionWrap{face: a.ui.Face, width: c.w}
+		key := extensionWrap{face: a.readmeFonts.body.Face, width: c.w}
 		if d.readme == nil || d.readme.key != key {
 			d.readme = a.layoutReadme(d.lines, key)
 		}
@@ -102,10 +93,12 @@ func (a *app) listingCard(c settingsColumn, e listing, id setting, paint bool) i
 	a.prepareReadmeFonts()
 	f := a.readmeFonts
 	detail := id == 0
-	pad, iconSize, step, titleFont := 16, 48, 26, &f.section
+	px := a.extensionPx
+	metaStep, bodyStep := px(21), px(24)
+	pad, iconSize, step, titleFont := 16, 48, px(26), &f.section
 	action := id + 1
 	if detail {
-		pad, iconSize, step, titleFont = 20, 60, 36, &f.title
+		pad, iconSize, step, titleFont = 20, 60, px(36), &f.title
 		action = installDetail
 	}
 	x, y, width := c.x+pad, c.y+pad, c.w-2*pad
@@ -118,7 +111,7 @@ func (a *app) listingCard(c settingsColumn, e listing, id setting, paint bool) i
 	}
 	title := a.wrapExtension(titleFont, e.Name, titleW)
 	meta := a.wrapExtension(&f.meta, e.CardByline(detail), titleW)
-	headerH := max(iconSize, len(title)*step+len(meta)*21+3)
+	headerH := max(iconSize, len(title)*step+len(meta)*metaStep+3)
 	if stacked {
 		button.y = y + headerH + 12
 	}
@@ -137,7 +130,7 @@ func (a *app) listingCard(c settingsColumn, e listing, id setting, paint bool) i
 			description = []string{description[0], a.fitLabel(&f.body, description[1]+" "+description[2]+"…", width, ellipsisEnd)}
 		}
 	}
-	tagsY := descY + len(description)*24
+	tagsY := descY + len(description)*bodyStep
 	if len(description) > 0 && (detail || len(e.Categories) > 0) {
 		tagsY += 12
 	}
@@ -151,7 +144,7 @@ func (a *app) listingCard(c settingsColumn, e listing, id setting, paint bool) i
 	if detail {
 		info := e.CardStats()
 		infoX = x + width - a.width(&f.meta, info)
-		if h > 0 && right+6 <= infoX {
+		if h >= metaStep && right+6 <= infoX {
 			stats = []string{info}
 		} else {
 			infoX = x
@@ -159,10 +152,11 @@ func (a *app) listingCard(c settingsColumn, e listing, id setting, paint bool) i
 			if h > 0 {
 				bottom += 10
 			}
-			bottom += 21 * len(stats)
+			bottom += metaStep * len(stats)
 		}
 	}
 	footerY := bottom + 30
+	footerH := max(26, px(26))
 	var provenance string
 	var provenanceW int
 	var tight bool
@@ -170,10 +164,14 @@ func (a *app) listingCard(c settingsColumn, e listing, id setting, paint bool) i
 	if detail {
 		provenance = e.provenance() + " · " + e.Commit[:min(10, len(e.Commit))]
 		provenanceW = a.width(&f.meta, provenance)
-		tight = width < 260+provenanceW
-		height = footerY + 26 + pad - c.y
+		links := a.width(&f.strong, "Repository") + 42
+		if e.Issues != "" {
+			links += a.width(&f.strong, "Issues") + 42
+		}
+		tight = width < links+26+provenanceW
+		height = footerY + footerH + pad - c.y
 		if tight {
-			height += 32
+			height += footerH + 6
 		}
 	}
 	if !paint {
@@ -192,19 +190,19 @@ func (a *app) listingCard(c settingsColumn, e listing, id setting, paint bool) i
 	tile := box{x, y, iconSize, iconSize}
 	a.rounded(tile, 12, a.bg.mix(a.fg, 24))
 	a.listingImage(tile, e.source, e.Icon)
-	baseline := y + step - 5
+	baseline := y + step - px(5)
 	for _, line := range title {
 		a.label(titleFont, titleX, baseline, line, a.fg)
 		baseline += step
 	}
-	baseline = y + len(title)*step + 19
+	baseline = y + len(title)*step + px(19)
 	for _, line := range meta {
 		a.label(&f.meta, titleX, baseline, line, a.dim)
-		baseline += 21
+		baseline += metaStep
 	}
 	a.listingButton(e, action, button)
 	for i, line := range description {
-		a.label(&f.body, x, descY+18+i*24, line, a.fg)
+		a.label(&f.body, x, descY+px(18)+i*bodyStep, line, a.fg)
 	}
 	a.drawCategoryPills(&f.meta, e.Categories, badges)
 	if !detail {
@@ -213,48 +211,50 @@ func (a *app) listingCard(c settingsColumn, e listing, id setting, paint bool) i
 	button.y += 40
 	a.extensionActionButton(button, backListing, iconBack, "Back", plainAction)
 	for i, line := range stats {
-		a.label(&f.meta, infoX, bottom-6-(len(stats)-1-i)*21, line, a.dim)
+		a.label(&f.meta, infoX, bottom-px(6)-(len(stats)-1-i)*metaStep, line, a.dim)
 	}
 	a.fill(x, footerY-14, width, 1, a.border)
-	next := a.detailLink(x, footerY, repoDetail, "Repository")
+	linkY := footerY + (footerH-px(26))/2
+	next := a.detailLink(x, linkY, repoDetail, "Repository")
 	if e.Issues != "" {
-		a.detailLink(next, footerY, issuesDetail, "Issues")
+		a.detailLink(next, linkY, issuesDetail, "Issues")
 	}
-	at, baseline := x+width-provenanceW-26, footerY+18
+	at, baseline := x+width-provenanceW-26, footerY+footerH/2+px(5)
 	if tight {
-		at, baseline = x, footerY+50
+		at, baseline = x, baseline+footerH+6
 	}
 	fg, icon := a.dim, iconClipboard
-	if a.control(copyCommitDetail, box{at, baseline - 18, provenanceW + 26, 26}) {
+	if a.control(copyCommitDetail, box{at, baseline - px(5) - footerH/2, provenanceW + 26, footerH}) {
 		fg = a.blue
 	}
 	if a.settings.discovery.copied == e.Commit {
 		icon, fg = iconCheck, a.teal
 	}
 	a.label(&f.meta, at, baseline, provenance, fg)
-	a.icon(icon, at+provenanceW+15, baseline-5, fg)
+	a.icon(icon, at+provenanceW+15, baseline-px(5), fg)
 	return height
 }
 
 func (a *app) categoryPills(font *face, categories []string, x, y, width int) ([]box, int, int) {
 	var badges []box
 	right, h := x, 0
+	height := a.extensionPx(25)
 	for _, category := range categories {
 		w := min(width, a.width(font, category)+20)
 		if right+w > x+width {
-			y += 32
+			y += height + 7
 			right = x
 		}
-		badges = append(badges, box{right, y, w, 25})
+		badges = append(badges, box{right, y, w, height})
 		right += w + 7
-		h = y - badges[0].y + 25
+		h = y - badges[0].y + height
 	}
 	return badges, right, h
 }
 
 func (a *app) drawCategoryPills(font *face, categories []string, badges []box) {
 	for i, b := range badges {
-		a.rounded(b, 10, a.teal.opacity(25))
-		a.label(font, b.x+10, b.y+17, a.fitName(font, categories[i], b.w-20), a.teal)
+		a.rounded(b, a.extensionPx(10), a.teal.opacity(25))
+		a.label(font, b.x+10, b.y+a.extensionPx(17), a.fitName(font, categories[i], b.w-20), a.teal)
 	}
 }

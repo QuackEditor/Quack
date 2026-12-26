@@ -227,9 +227,10 @@ func (a *app) extensionOverview(c settingsColumn, paint bool) int {
 			}
 			if paint {
 				title := [...]string{"Updates", "Installed", "Available"}[row.group]
-				a.label(&a.strong, c.x, c.y+16, title, a.fg)
+				a.prepareReadmeFonts()
+				a.label(&a.readmeFonts.strong, c.x, c.y+a.extensionPx(16), title, a.fg)
 			}
-			c.y += 32
+			c.y += a.extensionPx(22) + 10
 		}
 		if row.group == notInstalled {
 			c.y += a.listingCard(c, x.catalog.entries[row.index], row.focus(a), paint) + 12

@@ -1,23 +1,34 @@
 package main
 
+import "math"
+
 type readmeFonts struct {
 	body, strong, italic, code, meta face
 	title, section, minor            face
 }
 
-func (p *painter) prepareReadmeFonts() {
+// Extension typography and line boxes use a 16-unit paragraph as their base.
+func (a *app) extensionPx(n int) int {
+	return int(math.Round(a.prefs.InterfaceSize * float64(n) / 16))
+}
+
+func (a *app) prepareReadmeFonts() {
+	p := a.painter
 	if p.readmeFonts != nil {
 		return
 	}
+	px := func(n float64) float64 {
+		return p.scale.fontPixels(math.Round(a.prefs.InterfaceSize*n/8) / 2)
+	}
 	p.readmeFonts = &readmeFonts{
-		body:    newFace(p.systemFonts.sans, p.px(16)),
-		meta:    newFace(p.systemFonts.sans, p.px(14)),
-		strong:  p.systemFonts.strongFace(p.px(16)),
-		italic:  newFace(p.systemFonts.sans, p.px(16)),
-		code:    newFace(p.systemFonts.mono, p.scale.fontPixels(14.5)),
-		title:   p.systemFonts.strongFace(p.px(30)),
-		section: p.systemFonts.strongFace(p.px(22)),
-		minor:   p.systemFonts.strongFace(p.px(18)),
+		body:    newFace(p.systemFonts.sans, px(16)),
+		meta:    newFace(p.systemFonts.sans, px(14)),
+		strong:  p.systemFonts.strongFacePixels(px(16)),
+		italic:  newFace(p.systemFonts.sans, px(16)),
+		code:    newFace(p.systemFonts.mono, px(14.5)),
+		title:   p.systemFonts.strongFacePixels(px(30)),
+		section: p.systemFonts.strongFacePixels(px(22)),
+		minor:   p.systemFonts.strongFacePixels(px(18)),
 	}
 }
 

@@ -473,3 +473,26 @@ func TestRegistryCardTargets(t *testing.T) {
 		}
 	}
 }
+
+func TestRegistryInterfaceSize(t *testing.T) {
+	a := scrollApp()
+	a.win = &window{pixelScale: 1.7}
+	last := 0
+	for _, size := range []float64{10, 12.5, 16, 24, 36} {
+		a.prefs.InterfaceSize = size
+		a.fonts()
+		a.prepareReadmeFonts()
+		f := a.readmeFonts
+		if f.body.Metrics() != a.files.Metrics() || f.italic.Metrics() != a.files.Metrics() {
+			t.Fatal("paragraph size differs from interface", size)
+		}
+		if !(f.meta.Metrics().Height < f.body.Metrics().Height && f.body.Metrics().Height < f.minor.Metrics().Height && f.minor.Metrics().Height < f.section.Metrics().Height && f.section.Metrics().Height < f.title.Metrics().Height) {
+			t.Fatal("lost type hierarchy", size)
+		}
+		l := a.layoutReadme([]registry.ReadmeLine{{Kind: "paragraph"}}, extensionWrap{width: 800})
+		if l.height <= last {
+			t.Fatal("paragraph spacing did not scale", size, l.height)
+		}
+		last = l.height
+	}
+}

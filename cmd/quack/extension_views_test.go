@@ -445,6 +445,7 @@ func TestExtensionSettings(t *testing.T) {
 	a := manifestApp(t, viewExtension)
 	prepareStatusPainter(a)
 	a.files, a.strong, a.heading = a.small, a.small, a.small
+	a.readmeFonts = &readmeFonts{body: a.small, meta: a.small, strong: a.strong}
 	a.tabMask = box{w: 112, h: 3 * (a.barHeight() - tabTop)}
 	dir := filepath.Join(t.TempDir(), "other")
 	must(t, os.MkdirAll(dir, 0o755))
@@ -624,6 +625,7 @@ func TestExtensionTextWraps(t *testing.T) {
 	a := manifestApp(t, viewExtension)
 	prepareStatusPainter(a)
 	a.strong = a.small
+	a.readmeFonts = &readmeFonts{body: a.small, meta: a.small, strong: a.strong}
 	v := a.extensions.installed[0]
 	v.Description = strings.Repeat("Many words about this extension. ", 40) + strings.Repeat("x", 300) + " end"
 	v.source.URL = "https://example.com/x.git"
@@ -643,7 +645,7 @@ func TestExtensionTextWraps(t *testing.T) {
 			t.Fatal(w, "the version is not beside a short name")
 		}
 		// The page has room for every line.
-		if h := a.extensionsHeight(c); h < c.extensionsTop()+row.top+(len(row.name)+len(row.notes))*extensionLine+toggleH {
+		if h := a.extensionsHeight(c); h < c.extensionsTop()+row.top+(len(row.name)+len(row.notes))*row.step+toggleH {
 			t.Fatal(w, "the page is too short", h)
 		}
 	}

@@ -67,19 +67,19 @@ func (a *app) layoutReadme(lines []registry.ReadmeLine, key extensionWrap) *read
 	l := &readmeLayout{key: key}
 	for _, line := range lines {
 		b := readmeBlock{kind: line.Kind, y: l.height}
-		inset, pad, step := 0, 0, 26
+		inset, pad, step := 0, 0, a.extensionPx(26)
 		switch line.Kind {
 		case "space":
-			l.height += 10
+			l.height += a.extensionPx(10)
 			continue
 		case "heading":
-			step = 49
+			step = a.extensionPx(49)
 		case "subheading":
-			b.y += 20
-			step = 36
+			b.y += a.extensionPx(20)
+			step = a.extensionPx(36)
 		case "minor":
-			b.y += 12
-			step = 30
+			b.y += a.extensionPx(12)
+			step = a.extensionPx(30)
 		case "item":
 			inset = 22
 			if line.Ordered {
@@ -94,7 +94,7 @@ func (a *app) layoutReadme(lines []registry.ReadmeLine, key extensionWrap) *read
 			b.header = line.First
 			pad = 10
 			// Stack very wide tables instead of clipping cells.
-			cols := min(len(line.Cells), max(1, key.width/140))
+			cols := min(len(line.Cells), max(1, key.width/a.extensionPx(140)))
 			for i := 0; i < len(line.Cells); i += cols {
 				h := 0
 				for j, cell := range line.Cells[i:min(i+cols, len(line.Cells))] {
@@ -200,9 +200,9 @@ func (a *app) drawReadme(c settingsColumn, l *readmeLayout) {
 				a.fill(c.x, y+6, c.w, 1, a.border)
 			case "item":
 				if b.marker != "" {
-					a.label(&a.readmeFonts.body, c.x, y+22, b.marker, a.teal)
+					a.label(&a.readmeFonts.body, c.x, y+3+a.extensionPx(26)-a.extensionPx(7), b.marker, a.teal)
 				} else {
-					a.rounded(box{c.x + 5, y + 13, 6, 6}, 3, a.teal)
+					a.rounded(box{c.x + 5, y + 3 + a.extensionPx(10), a.extensionPx(6), a.extensionPx(6)}, a.extensionPx(3), a.teal)
 				}
 			case "quote":
 				a.fill(c.x, y, 3, b.h, a.blue)
@@ -224,7 +224,7 @@ func (a *app) drawReadme(c settingsColumn, l *readmeLayout) {
 				}
 				continue
 			}
-			baseline := rect.y + p.h - 7
+			baseline := rect.y + p.h - a.extensionPx(7)
 			fg := a.fg
 			if b.kind == "quote" {
 				fg = a.dim
@@ -244,7 +244,7 @@ func (a *app) drawReadme(c settingsColumn, l *readmeLayout) {
 			}
 			a.label(p.font, rect.x, baseline, p.text, fg)
 			if p.strike {
-				a.fill(rect.x, baseline-5, p.w, 1, fg)
+				a.fill(rect.x, baseline-a.extensionPx(5), p.w, 1, fg)
 			}
 		}
 	}

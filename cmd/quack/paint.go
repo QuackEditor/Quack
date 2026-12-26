@@ -56,6 +56,7 @@ type painter struct {
 	files, italic, dialogTitle face
 	graphText, graphStrong     face // above the default interface size
 	strong, caption            face
+	hintMessage                face // the message in a commit tooltip
 	hoverFonts                 *hoverFonts
 	fileBaseline, fileLine     int
 	monoName, sansName         string
@@ -120,7 +121,7 @@ func (a *app) fonts() {
 		p.strong.Close()
 		p.caption.Close()
 		p.releaseHoverFonts()
-		for _, f := range []*face{&p.dialogTitle, &p.avatarFace, &p.graphText, &p.graphStrong} {
+		for _, f := range []*face{&p.dialogTitle, &p.avatarFace, &p.graphText, &p.graphStrong, &p.hintMessage} {
 			if f.Face != nil {
 				f.Close()
 				*f = face{}
@@ -142,6 +143,8 @@ func (a *app) fonts() {
 	p.fileLine, p.fileBaseline = p.lineMetrics(&p.files)
 	// Reuse the file face and advances so pinning never moves adjacent tabs.
 	p.italic = face{p.files.Face, make(map[rune]glyph)}
+	// A sixth above the interface size, in the same half-pixel steps.
+	p.hintMessage = newFace(sans, p.scale.fontPixels(math.Round(a.prefs.InterfaceSize*7/3)/2))
 	p.small = newFace(sans, p.px(12))
 	p.heading = p.systemFonts.strongFace(p.px(25))
 	p.strong = p.systemFonts.strongFace(p.px(14))
@@ -175,6 +178,7 @@ func (p *painter) resetAtlas() {
 	clear(p.strong.glyphs)
 	clear(p.caption.glyphs)
 	clear(p.graphText.glyphs)
+	clear(p.hintMessage.glyphs)
 	clear(p.graphStrong.glyphs)
 	clear(p.dialogTitle.glyphs)
 	clear(p.operators)
@@ -385,7 +389,13 @@ func (p *painter) label(f *face, x, baseline int, s string, c ink) int {
 // Add up exact advances so rounding can't close a space or spread a word.
 // The pen counts 64ths of a layout unit. Snap the baseline just once.
 func (p *painter) labelAt(f *face, x, baselinePx int, s string, c ink) int {
-	origin, pen := p.drawX(x), 0
+	return p.labelFrom(f, x, 0, baselinePx, s, c)
+}
+
+// Draw part of a line that starts at x, with the pen already advanced. Parts
+// that share an origin are spaced as if they were a single label.
+func (p *painter) labelFrom(f *face, x, pen, baselinePx int, s string, c ink) int {
+	origin := p.drawX(x)
 	for len(s) > 0 && x+pen/64 < p.clip.x+p.clip.w {
 		r, l := utf8.DecodeRuneInString(s)
 		if n := emojiText(s); n > 0 {

@@ -35,7 +35,9 @@ func (a *app) showCommitHint(index int) {
 	h := &commitHint{history: list, index: index}
 	c := &h.hoverCard
 	c.commitID = row.id
-	c.step, c.baseline = 22, 15
+	messageLine, messageBaseline := a.lineMetrics(&a.hintMessage)
+	c.step = max(22, a.fieldLine(), messageLine)
+	c.baseline = c.step/2 + a.fileBaseline
 
 	// Use a single selection buffer. Soft wraps, the avatar and the copy
 	// buttons occupy screen space but never introduce clipboard characters.
@@ -47,15 +49,16 @@ func (a *app) showCommitHint(index int) {
 		for len(value) > 0 && len(line.cells) < hoverLineLimit*128 {
 			// Whole cells that add up to the exact width of the line.
 			n, exact := a.labelUnit(line.face, value)
-			width := (w+exact+32)/64 - (w+32)/64
+			x := (w + 32) / 64
+			width, sub := (w+exact+32)/64-x, w-x*64
 			w += exact
 			at += n
-			line.cells = append(line.cells, hoverCell{end: at, width: width, color: color})
+			line.cells = append(line.cells, hoverCell{end: at, width: width, sub: sub, color: color})
 			value = value[n:]
 		}
 		return (w + 32) / 64
 	}
-	author := hoverLine{face: &a.small, field: &hoverCopyField{value: authorCopy(row.author, row.email)}}
+	author := hoverLine{face: &a.files, field: &hoverCopyField{value: authorCopy(row.author, row.email)}}
 	if a.prefs.GitAvatars != avatarOff {
 		author.indent = avatarSize + 5
 		author.avatar = &avatarAuthor{row.author, row.email}
@@ -64,17 +67,17 @@ func (a *app) showCommitHint(index int) {
 	// The space between the author and date holds the copy button and clock.
 	const gap = hoverCopyWidth + 8 + hintClockWidth
 	text.WriteByte(' ')
-	stamp := hoverLine{face: &a.small, start: text.Len()}
+	stamp := hoverLine{face: &a.files, start: text.Len()}
 	stampW := add(&stamp, localDateTime(row.when), a.muted)
 	headerW := 2*hoverPadX + authorW + gap + stampW
 
 	text.WriteByte('\n')
-	message := hoverLine{face: &a.ui, start: text.Len(), field: &hoverCopyField{value: row.subject}}
+	message := hoverLine{face: &a.hintMessage, baseline: c.step/2 + messageBaseline, start: text.Len(), field: &hoverCopyField{value: row.subject}}
 	add(&message, row.subject, a.fg)
 
 	text.WriteByte('\n')
 	tint := a.laneColor(row.lane)
-	hash := hoverLine{face: &a.small, start: text.Len(), field: &hoverCopyField{value: row.id}}
+	hash := hoverLine{face: &a.files, start: text.Len(), field: &hoverCopyField{value: row.id}}
 	hashW := 0
 	for i, ref := range row.refs {
 		first := len(hash.cells)
@@ -87,7 +90,7 @@ func (a *app) showCommitHint(index int) {
 	refsEnd := len(hash.cells) - 1 // Keep the space before the ID.
 	hashW += add(&hash, row.id, tint)
 	footerW := 2*hoverPadX + hashW + hoverCopyWidth
-	path := hoverLine{face: &a.small}
+	path := hoverLine{face: &a.files}
 	if row.file != nil {
 		footerW += add(&path, "  "+row.file.path, a.dim)
 		path.cells[0].width += hoverCopyWidth
@@ -116,7 +119,7 @@ func (a *app) showCommitHint(index int) {
 	// If even the whole window is too narrow, keep the date and hash visible
 	// in preference to a long author, path or list of branch names.
 	if fixed > width {
-		dots := a.width(&a.small, "…")
+		dots := a.width(&a.files, "…")
 		authorW -= author.elide(0, len(author.cells), headerW-width, dots)
 		footerW -= path.elide(2, len(path.cells), footerW-width, dots)
 		saved := hash.elide(0, refsEnd, footerW-width, dots)
@@ -163,7 +166,7 @@ func (line *hoverLine) elide(first, end, excess, dots int) int {
 	if saved <= 0 {
 		return 0
 	}
-	line.cells[i] = hoverCell{end: line.cells[end-1].end, width: dots, color: line.cells[i].color, ellipsis: true}
+	line.cells[i] = hoverCell{end: line.cells[end-1].end, width: dots, sub: line.cells[i].sub, color: line.cells[i].color, ellipsis: true}
 	line.cells = append(line.cells[:i+1], line.cells[end:]...)
 	return saved
 }
@@ -196,7 +199,7 @@ func (a *app) drawHintBadge(cells []hoverCell, x, mid int) {
 		bg = a.active
 	}
 	highlight := h.overRef == ref || h.history.currentBranch(h.history.rows[h.index].refs[ref])
-	a.historyBadge(x, mid, width, 18, bg, cells[0].color, highlight)
+	a.historyBadge(x, mid, width, h.step-4, bg, cells[0].color, highlight)
 }
 
 func (a *app) drawCommitHint(h *commitHint) {

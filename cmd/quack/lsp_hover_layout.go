@@ -123,6 +123,7 @@ func (c *hoverCard) codeRight(dpi scale) int {
 // clicking links use these same advances even as the typeface changes.
 type hoverCell struct {
 	end, width int
+	sub        int // what rounding left out of its position, in 64ths
 	style      lspbridge.HoverStyle
 	ellipsis   bool
 	branch     uint16 // one-based ref index, zero outside a Git badge
@@ -134,6 +135,7 @@ type hoverLine struct {
 	start, indent int
 	cells         []hoverCell
 	face          *face // optional fixed face for a whole line
+	baseline      int   // of that face, zero for the baseline of the card
 	avatar        *avatarAuthor
 	field         *hoverCopyField
 	clockX        int // left edge of the clock before a Git timestamp
@@ -217,9 +219,10 @@ func (a *app) measureHover(c *hoverCard) []hoverLine {
 			n, exact := a.labelUnit(a.hoverFace(run.Style), c.text[at:end])
 			at += n
 			// Whole cells that add up to the exact width of the line.
-			w := (pen+exact+32)/64 - (pen+32)/64
+			x := (pen + 32) / 64
+			w, sub := (pen+exact+32)/64-x, pen-x*64
 			pen += exact
-			cells = append(cells, hoverCell{end: at, width: w, style: run.Style, color: color, link: run.URL})
+			cells = append(cells, hoverCell{end: at, width: w, sub: sub, style: run.Style, color: color, link: run.URL})
 			// A single generated signature can be many megabytes long.
 			remaining--
 			if remaining == 0 {
@@ -354,12 +357,18 @@ func (a *app) drawHoverLines(c *hoverCard) {
 			}
 		}
 		at, baseline := line.start, y+c.baseline
+		if line.baseline != 0 {
+			baseline = y + line.baseline
+		}
+		textX := x // where the pen started, on a whole pixel
 		for j, cell := range line.cells {
 			left, right := line.badgeInsets(j)
 			if left != 0 {
 				a.drawHintBadge(line.cells[j:], x, y+step/2)
 			}
-			x += left
+			if x += left; left != 0 {
+				textX = x
+			}
 			color := cell.color
 			if diagnostic != 0 {
 				color = diagnostic
@@ -377,9 +386,10 @@ func (a *app) drawHoverLines(c *hoverCard) {
 			if cell.ellipsis {
 				s = "…"
 			}
-			a.label(f, x, baseline, s, color)
+			pen := (x-textX)*64 + cell.sub
+			a.labelFrom(f, textX, pen, a.drawY(baseline), s, color)
 			if cell.style&lspbridge.Strong != 0 {
-				a.label(f, x+1, baseline, s, color.opacity(145))
+				a.labelFrom(f, textX+1, pen, a.drawY(baseline), s, color.opacity(145))
 			}
 			if cell.link != "" {
 				a.fill(x, baseline+2, cell.width, 1, a.blue)
@@ -388,6 +398,9 @@ func (a *app) drawHoverLines(c *hoverCard) {
 				a.fill(x, y+step/2, cell.width, 1, color)
 			}
 			at, x = cell.end, x+cell.width+right
+			if right != 0 {
+				textX = x
+			}
 		}
 		if line.clockX != 0 {
 			a.clock(line.clockX+7, y+step/2, c.copied == clockRow && !c.copiedUntil.IsZero())

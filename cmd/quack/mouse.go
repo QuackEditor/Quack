@@ -56,7 +56,7 @@ type editorLink struct {
 	restore     commandID
 	close, open *tab
 	hunk        *gitHunk
-	start       editorRegion // the duck or an action below it
+	start       editorRegion // the duck, the path or an action below them
 }
 
 func (a *app) releaseLink(x, y int) {
@@ -71,6 +71,8 @@ func (a *app) releaseLink(x, y int) {
 		switch link.start {
 		case editorDuck:
 			a.runCommand(command{id: switchProject})
+		case editorRootPath:
+			a.copyRoot()
 		case editorOpenFile:
 			a.shortcutAction(event{key: "P", ctrl: true})
 		case editorSearchProject:
@@ -106,6 +108,7 @@ const (
 	outsideEditor editorRegion = iota
 	editorEmpty
 	editorDuck
+	editorRootPath
 	editorOpenFile
 	editorSearchProject
 	editorCommands
@@ -127,6 +130,9 @@ func (a *app) editorRegion(x, y int) editorRegion {
 		if a.current() == nil && !a.gitPreviewOpen() && !a.popupOpen() && a.dialog == "" {
 			if a.projectDuckArea().has(x, y) {
 				return editorDuck
+			}
+			if _, b := a.startPath(); b.has(x, y) {
+				return editorRootPath
 			}
 			for i, v := range startActions {
 				if a.startActionBox(i).has(x, y) {

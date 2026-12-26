@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -91,6 +92,57 @@ func (a *app) startHeadings() (name, path bool) {
 	return a.root != "" && h > 330, a.root != "" && h > 410
 }
 
+// Room for the copy icon beside the path, which stays centered without it.
+const startCopyWidth = 24
+
+// The project path below its name, and its click target. The target covers the
+// icon too, so moving onto the icon keeps it on screen.
+func (a *app) startPath() (string, box) {
+	if _, show := a.startHeadings(); !show {
+		return "", box{}
+	}
+	duck := a.projectDuckArea()
+	path := a.fitName(&a.ui, a.root, min(480, a.w-a.Width-2*startCopyWidth-8))
+	w := a.width(&a.ui, path)
+	return path, box{duck.x + duck.w/2 - w/2, duck.y + duck.h + 41, w + startCopyWidth, 24}
+}
+
+func (a *app) drawStartPath(over bool) {
+	path, b := a.startPath()
+	copied := !a.rootCopied.IsZero()
+	color := a.dim
+	if over {
+		color = a.fg
+	}
+	a.text(b.x, b.y+16, path, color)
+	if !over && !copied {
+		return
+	}
+	icon, color := a.copyIcon(over, copied)
+	right := b.x + b.w
+	a.icon(icon, right-startCopyWidth/2+2, b.y+b.h/2, color)
+	// A narrow window only has room for the check.
+	if copied && right+4+a.width(&a.small, "Copied") <= a.w-8 {
+		a.note(right+4, b.y+16, "Copied", color)
+	}
+}
+
+func (a *app) copyRoot() {
+	if !copyText(a.root) {
+		a.copyFailed("path")
+		return
+	}
+	a.rootCopied = time.Now().Add(time.Second)
+	a.paint = true
+}
+
+func (a *app) tickRootCopy(now time.Time) {
+	if !a.rootCopied.IsZero() && !now.Before(a.rootCopied) {
+		a.rootCopied = time.Time{}
+		a.paint = true
+	}
+}
+
 func (a *app) startActionBox(i int) box {
 	duck := a.projectDuckArea()
 	y := duck.y + duck.h
@@ -145,14 +197,13 @@ func (a *app) codeView() {
 		if showName {
 			name := a.fitName(&a.heading, filepath.Base(a.root), min(380, a.w-a.Width-40))
 			a.label(&a.heading, x-a.width(&a.heading, name)/2, y+34, name, a.fg)
-			if showPath {
-				path := a.fitName(&a.ui, a.root, min(480, a.w-a.Width-40))
-				a.text(x-a.width(&a.ui, path)/2, y+57, path, a.dim)
-			}
 		}
 		region := outsideEditor
 		if a.focused && a.drag == "" && !a.confirming() {
 			region = a.editorRegion(a.mx, a.my)
+		}
+		if showPath {
+			a.drawStartPath(region == editorRootPath)
 		}
 		for i, v := range startActions {
 			b := a.startActionBox(i)

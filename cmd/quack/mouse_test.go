@@ -2,7 +2,9 @@ package main
 
 import (
 	"math"
+	"slices"
 	"testing"
+	"time"
 )
 
 func TestSidebarDividerDoubleClick(t *testing.T) {
@@ -320,6 +322,54 @@ func TestEmptyEditorActions(t *testing.T) {
 		if palette := v.region == editorCommands; (a.picker != nil) != palette || (a.focus == "search") == palette || a.quick != (v.region == editorOpenFile) {
 			t.Fatal("wrong action for", v.label, a.focus, a.quick)
 		}
+	}
+}
+
+func TestStartPathCopy(t *testing.T) {
+	a := previewApp(t)
+	a.win = &window{}
+	a.w, a.h = 1190, 790
+	prepareStatusPainter(a)
+	a.ui.glyphs, a.heading.glyphs = a.small.glyphs, a.small.glyphs
+	a.icons[iconDuplicate], a.icons[iconCheck] = box{x: 1001, w: 20, h: 20}, box{x: 1002, w: 20, h: 20}
+	drawn := func(id symbol) bool {
+		a.list = nil
+		_, b := a.startPath()
+		a.drawStartPath(a.editorRegion(a.mx, a.my) == editorRootPath)
+		if text := int(a.list[0].x); text < b.x || text > b.x+7 {
+			t.Fatal("the path moved", text, b)
+		}
+		return slices.ContainsFunc(a.list, func(q quad) bool { return int(q.u) == a.icons[id].x })
+	}
+	path, b := a.startPath()
+	duck := a.projectDuckArea()
+	if mid := b.x + a.width(&a.ui, path)/2; mid != duck.x+duck.w/2 {
+		t.Fatal("the path is not centered", mid, duck)
+	}
+	y := b.y + b.h/2
+	a.mouse(event{kind: evMouse, x: b.x - 1, y: y})
+	if drawn(iconDuplicate) || a.win.cursor != cursorArrow {
+		t.Fatal("copy icon without hover")
+	}
+	// The icon belongs to the target.
+	for _, x := range []int{b.x + 2, b.x + b.w - 2} {
+		a.mouse(event{kind: evMouse, x: x, y: y})
+		if !drawn(iconDuplicate) || a.win.cursor != cursorHand {
+			t.Fatal("no copy icon on hover", x)
+		}
+	}
+	clickAt(a, b.x+2, y)
+	// Without a clipboard, a warning takes the place of the confirmation.
+	if a.rootCopied.IsZero() != (a.noticeIcon == iconWarning) {
+		t.Fatal("copying the path should confirm or warn", a.rootCopied, a.notice)
+	}
+	a.rootCopied = time.Now()
+	if !drawn(iconCheck) || drawn(iconDuplicate) {
+		t.Fatal("expected a check after copying")
+	}
+	a.tickRootCopy(a.rootCopied)
+	if !a.rootCopied.IsZero() || drawn(iconCheck) {
+		t.Fatal("the check should clear")
 	}
 }
 

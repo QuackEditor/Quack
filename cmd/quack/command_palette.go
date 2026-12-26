@@ -152,6 +152,10 @@ func (a *app) filterCommands() {
 	byKey := strings.Contains(keyQuery, "+") || strings.HasPrefix(keyQuery, "f") || p.profile == vimMode && keyQuery != ""
 	for _, c := range p.all {
 		name := strings.ToLower(c.name)
+		start := name
+		if v := p.action(c); v != nil {
+			start = strings.ToLower(v.name())
+		}
 		if byKey && c.key != "" && c.id != pickerChoice {
 			shortcut := strings.ReplaceAll(strings.ToLower(a.commandShortcut(c)), " ", "")
 			if shortcut == keyQuery {
@@ -164,9 +168,9 @@ func (a *app) filterCommands() {
 			}
 		}
 		switch {
-		case name == q:
+		case name == q || start == q:
 			exact = append(exact, c)
-		case strings.HasPrefix(name, q):
+		case strings.HasPrefix(name, q) || strings.HasPrefix(start, q):
 			p.matches = append(p.matches, c)
 		case strings.Contains(name, q):
 			other = append(other, c)

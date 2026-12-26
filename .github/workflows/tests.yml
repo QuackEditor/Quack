@@ -33,3 +33,36 @@ jobs:
         run: make test
       - name: Check the desktop entry
         run: desktop-file-validate cmd/quack/share/applications/quack.desktop
+
+  release:
+    name: Start a release
+    if: github.event_name == 'push' && github.repository == 'QuackEditor/Quack'
+    needs: linux
+    runs-on: ubuntu-24.04
+    concurrency: semantic-release
+    permissions:
+      contents: write
+      actions: write
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check out the source and tags
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26.15.1'
+      - name: Tag the next version and draft its notes
+        run: npx --yes semantic-release@26.0.3
+      # A tag pushed with the workflow token doesn't trigger release.yml.
+      # Checking for a draft lets a re-run start a build that wasn't started.
+      - name: Build and publish the release
+        run: |
+          tag=$(git tag --points-at HEAD --list 'v*.*.*')
+          if [ -z "$tag" ]; then exit; fi
+          if [ "$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true ]; then
+            gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref "$tag"
+          fi

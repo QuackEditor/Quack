@@ -578,9 +578,23 @@ Click the search icon in the branch panel to open **Search history**. The search
 
 Paths are literal, even when Quack has a subfolder open. You can search either name of a renamed file. To follow the file through earlier names, use **Git History** on the file itself.
 
+### Right-click in the graph
+
+The menu depends on what you click:
+
+- **A commit** — its message, hash or place in the graph. Check it out, create a branch or tag there, cherry-pick, revert or [edit](#edit-commits-with-an-interactive-rebase) it, or reset your branch to it. The menu also lists the branches and tags at the commit. **Copy Message** copies the full commit message. **Copy as Patch** copies text for `git am` or `git apply`.
+- **A local branch.** Check it out, merge it, rebase onto it, rename it or delete it. Your current branch offers **Pull** and **Push** instead of the actions that make no sense for it. For another branch, **Fast-forward to** its upstream moves it without a checkout, and **Push** or **Publish** sends it from where you are. Fast-forwarding uses what you last fetched and changes nothing if the branch has commits of its own.
+- **A remote branch.** Check it out as a local branch, fetch its remote, **Set as Upstream** of your current branch or delete it on the server.
+- **A tag.** Check it out, merge it, push it or delete it.
+- **+2** or a similar number lists the branches and tags without room in the row.
+
+An arrow at the right leads to another menu or a question. The menu of a branch or tag leads to its commit. For repositories on GitHub, **Open on GitHub** shows a commit or a remote branch in your browser. A commit has to be pushed first.
+
 ### Compare commits or branches
 
-Right-click the first commit or branch label and choose **Select for Comparison**. The header shows your base. Right-click the target and choose **Compare with Selected**. A commit comparison shows the two snapshots directly.
+Right-click a commit, branch or tag and choose **Compare with** your current branch. **Show Commits Not in** your branch lists what it is missing. For something your branch already contains, **Show Commits Since** lists what came after it.
+
+To compare any two, right-click the first commit or branch label and choose **Select for Comparison**. The header shows your base. Right-click the target and choose **Compare with Selected**. A commit comparison shows the two snapshots directly.
 
 For two branch labels, **Changes since split** compares the common ancestor with the target branch. Use the menu above the file list to switch to **Compare tips**. This includes changes unique to the base branch too. If Git cannot find a common ancestor, choose **Compare tips**.
 
@@ -657,6 +671,8 @@ If local changes are in the way, **Stash & Merge** and **Stash & Rebase** work l
 ### Edit commits with an interactive rebase
 
 Right-click a commit on your branch and choose **Interactive Rebase from Here** to edit it and everything after it. **More → Interactive Rebase** or **Git: Interactive Rebase** in the command palette starts with the commits you haven't pushed yet, or with the last ten. To move them at the same time, choose **Rebase … onto** another branch, then **Interactive rebase**.
+
+To change a single commit, right-click it and choose **Edit Commit**, then **Reword**, **Squash**, **Stop at** or **Drop**. The list opens with that step filled in.
 
 The commits take the place of the file tree, oldest first. Nothing changes until you click **Start rebase**. Click a commit to read it in the editor, and drag it to change the order. Click the action at its left to choose another, or press its key:
 

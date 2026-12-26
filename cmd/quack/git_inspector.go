@@ -449,56 +449,6 @@ func (a *app) copyID(id string) menuAction {
 	}}
 }
 
-func (a *app) historyMenu(e event, i int, hit historyHit) {
-	h := a.commits()
-	if h == nil || h.stale() || i < 0 || i >= len(h.rows) {
-		return
-	}
-	if h.file != "" {
-		a.revisionMenu(e, i)
-		return
-	}
-	h.selected, a.focus = i, a.commitFocus()
-	c := h.rows[i]
-	actions := []menuAction{{icon: iconCheckout, label: "Checkout", run: func() {
-		if a.commits() != h || h.stale() || i >= len(h.rows) || h.rows[i].id != c.id {
-			a.message(errCheckoutMoved.Error())
-			return
-		}
-		a.checkoutHistory(i, hit.ref, hit.ref < 0 && !hit.more)
-	}}, a.copyID(c.id)}
-	t := historyTarget{id: c.id}
-	if hit.ref >= 0 && hit.ref < len(c.refs) {
-		t.branch = c.refs[hit.ref].name
-	}
-	if hit.more {
-		actions = append(actions, menuAction{icon: iconCompare, label: "Choose Branch to Compare", run: func() {
-			s := a.syncUI.snap
-			refs := make([]string, len(c.refs))
-			for i, ref := range c.refs {
-				refs[i] = ref.full()
-			}
-			a.syncMenu(choice(iconCompare, "Compare branch", nil), a.refMenu(s, refs, nil, func(i int) {
-				if a.commits() == h {
-					a.showRevisionMenu(e, a.compareActions(h, historyTarget{id: c.id, branch: c.refs[i].name})...)
-				}
-			})...)
-		}})
-	} else {
-		actions = append(actions, a.compareActions(h, t)...)
-	}
-	if s := a.syncUI.snap; s.Root != "" {
-		name := t.branch
-		if s.Refs["refs/heads/"+name] != c.id {
-			name = ""
-		}
-		actions = append(actions, a.integrateActions(s, c, hit)...)
-		actions = append(actions, a.tagActions(s, c, hit)...)
-		actions = append(actions, a.localActions(s, c.id, name)...)
-	}
-	a.showRevisionMenu(e, actions...)
-}
-
 const (
 	commitMessageStep = 18
 	commitSubjectStep = 21

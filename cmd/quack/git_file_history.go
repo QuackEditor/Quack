@@ -100,6 +100,6 @@ func (a *app) revisionMenu(e event, i int) {
 		}})
 	}
 	actions = append(actions, a.copyID(c.id))
-	actions = append(actions, a.compareActions(h, historyTarget{id: c.id, file: c.file})...)
+	actions = append(actions, section("compare", a.compareActions(h, historyTarget{id: c.id, file: c.file})...)...)
 	a.showRevisionMenu(e, actions...)
 }

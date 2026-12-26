@@ -18,7 +18,7 @@ type pushReceipt struct {
 }
 
 func (p pushReview) receipt() pushReceipt {
-	after := p.snapshot.Head
+	_, after := p.local()
 	if p.delete {
 		after = ""
 	}

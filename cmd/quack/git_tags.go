@@ -98,38 +98,11 @@ func (a *app) createTag(s syncSnapshot, id string) {
 	})
 }
 
-// The tags that a click in the graph stands for: the one under the pointer,
-// or all tags of the commit.
-func (a *app) tagActions(s syncSnapshot, c historyCommit, hit historyHit) (list []menuAction) {
-	list = []menuAction{{icon: iconTag, label: "Create Tag Here", run: func() { a.createTag(s, c.id) }}}
-	refs := c.refs
-	if hit.ref >= 0 && hit.ref < len(refs) {
-		refs = refs[hit.ref : hit.ref+1]
-	}
-	var tags []string
-	for _, r := range refs {
-		if r.tag && s.Refs[r.full()] == c.id {
-			tags = append(tags, r.name)
-		}
-	}
-	switch len(tags) {
-	case 0:
-		return list
-	case 1:
-		return append(list, a.tagMenu(s, tags[0])...)
-	}
-	return append(list, menuAction{icon: iconGear, label: "Manage Tags", run: func() {
-		list := make([]menuAction, len(tags))
-		for i, name := range tags {
-			name := name
-			tag := a.refAction(s, iconTag, "%s", nil, "refs/tags/"+name)
-			list[i] = tag.more()
-			list[i].run = func() { a.syncMenu(tag, a.tagMenu(s, name)...) }
-		}
-		a.syncMenu(a.refAction(s, iconTag, "Tags at %s", nil, c.id), list...)
-	}})
+func (a *app) tagHere(s syncSnapshot, id string) menuAction {
+	return choice(iconTag, "Create Tag Here", func() { a.createTag(s, id) })
 }
 
+// The last action deletes the tag.
 func (a *app) tagMenu(s syncSnapshot, name string) (list []menuAction) {
 	if len(s.Remotes) > 0 {
 		list = append(list, a.refAction(s, iconArrowUp, "Push tag %s", func() {

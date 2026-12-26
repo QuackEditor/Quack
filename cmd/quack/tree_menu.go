@@ -231,6 +231,9 @@ func (a *app) treeMenuLayout() treeMenuLayout {
 		row := 58 + a.width(&a.ui, m.action(i).label)
 		if m.actions != nil {
 			row += m.actions[i].badges()
+			if m.actions[i].opens {
+				row += 16
+			}
 		}
 		if key := a.menuShortcut(i); key != "" {
 			row += a.shortcutWidth(key) + 8
@@ -263,6 +266,9 @@ func (m *treeMenu) divider(i int) bool {
 	}
 	if m.doc != nil {
 		return m.blame && i == m.standardCount() || m.symbolOffset >= 0 && (i == len(clipboardActions) || i == m.standardCount()-1)
+	}
+	if m.actions != nil {
+		return i > 0 && m.actions[i].section != m.actions[i-1].section
 	}
 	mode := m.action(i + m.gitOffset()).mode
 	return i == 2 || mode == "delete" || mode == "collapseAll"
@@ -311,6 +317,10 @@ func (a *app) drawTreeMenu() {
 		v := menuAction{label: action.label}
 		if m.actions != nil {
 			v = m.actions[i]
+			if v.opens {
+				a.icon(iconRight, r.x+r.w-14, r.y+r.h/2, glyph)
+				width -= 16
+			}
 		}
 		a.drawAction(&a.ui, v, r.x+37, r.y+r.h/2, width, fg)
 	}

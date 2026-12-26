@@ -34,65 +34,69 @@ func branchCheck(ctx context.Context, s syncSnapshot, name, id string) error {
 	}
 	return nil
 }
-func (a *app) localActions(s syncSnapshot, id, name string) []menuAction {
-	if id == "" || s.Root == "" {
+
+// Ask for the name of a new branch at a commit, or of an existing one there.
+func (a *app) nameBranch(s syncSnapshot, title menuAction, action, id, rename string) {
+	a.syncInput(title, "New branch name", rename, func(newName string) {
+		a.syncChange(s, action, false, func(ctx context.Context) error {
+			if err := checkBranchName(ctx, s.Root, newName); err != nil {
+				return err
+			}
+			args := []string{"branch", "--no-track", "--", newName, id}
+			if rename != "" {
+				if e := branchCheck(ctx, s, rename, id); e != nil {
+					return e
+				}
+				args = []string{"branch", "-m", "--", rename, newName}
+			}
+			_, err := gitRun(ctx, s.Root, "", args...)
+			return err
+		}, nil)
+	})
+}
+
+func (a *app) branchHere(s syncSnapshot, id string) menuAction {
+	return choice(iconBranch, "Create Branch Here", func() {
+		a.nameBranch(s, a.refAction(s, iconBranch, "Create a branch at %s", nil, id), "Create branch", id, "")
+	})
+}
+
+func (a *app) renameBranch(s syncSnapshot, id, name string) menuAction {
+	return a.refAction(s, iconRename, "Rename %s", func() {
+		a.nameBranch(s, a.refAction(s, iconRename, "Rename %s", nil, "refs/heads/"+name), "Rename "+name, id, name)
+	}, "refs/heads/"+name)
+}
+
+// Empty for the current branch, which can't be deleted.
+func (a *app) deleteBranch(s syncSnapshot, id, name string) []menuAction {
+	if name == s.Branch {
 		return nil
 	}
-	edit := func(title menuAction, action string, rename bool) {
-		a.syncInput(title, "New branch name", "", func(newName string) {
-			a.syncChange(s, action, false, func(ctx context.Context) error {
-				if err := checkBranchName(ctx, s.Root, newName); err != nil {
-					return err
-				}
-				args := []string{"branch", "--no-track", "--", newName, id}
-				if rename {
-					if e := branchCheck(ctx, s, name, id); e != nil {
-						return e
-					}
-					args = []string{"branch", "-m", "--", name, newName}
-				}
-				_, err := gitRun(ctx, s.Root, "", args...)
-				return err
-			}, nil)
-		})
-	}
-	actions := []menuAction{{icon: iconBranch, label: "Create Branch Here", run: func() {
-		edit(a.refAction(s, iconBranch, "Create a branch at %s", nil, id), "Create branch", false)
-	}}}
-	if name == "" {
-		return actions
-	}
-	actions = append(actions, a.refAction(s, iconRename, "Rename %s", func() {
-		edit(a.refAction(s, iconRename, "Rename %s", nil, "refs/heads/"+name), "Rename "+name, true)
-	}, "refs/heads/"+name))
-	if name != s.Branch {
-		actions = append(actions, a.refAction(s, iconTrash, "Delete local %s", func() {
-			a.syncTask("Checking branch", func(ctx context.Context) (func(), error) {
-				out, e := gitRun(ctx, s.Root, "", "log", "--no-show-signature", "--format=%H %s", s.Head+".."+id, "--")
-				return func() {
-					del := func() {
-						a.syncChange(s, "Delete "+name, false, func(ctx context.Context) error {
-							if e := branchCheck(ctx, s, name, id); e != nil {
-								return e
-							}
-							_, e := gitRun(ctx, s.Root, "", "branch", "-D", "--", name)
+	return []menuAction{a.refAction(s, iconTrash, "Delete local %s", func() {
+		a.syncTask("Checking branch", func(ctx context.Context) (func(), error) {
+			out, e := gitRun(ctx, s.Root, "", "log", "--no-show-signature", "--format=%H %s", s.Head+".."+id, "--")
+			return func() {
+				del := func() {
+					a.syncChange(s, "Delete "+name, false, func(ctx context.Context) error {
+						if e := branchCheck(ctx, s, name, id); e != nil {
 							return e
-						}, nil)
-					}
-					if out == "" {
-						a.syncConfirm(a.refAction(s, iconTrash, "Delete local branch %s", nil, "refs/heads/"+name).risky(), del)
-						return
-					}
-					force := a.refAction(s, iconTrash, "Force Delete %s", nil, "refs/heads/"+name).risky().more()
-					title := force
-					force.run = func() { a.confirmName(title, name, del) }
-					list := append([]menuAction{cancelChoice(), force}, a.commitMenu(s, "Only on this branch", strings.Split(out, "\n"))...)
-					a.syncMenu(a.refAction(s, iconWarning, "%s is not merged into %s", nil, "refs/heads/"+name, s.current()), list...)
-				}, e
-			})
-		}, "refs/heads/"+name).risky())
-	}
-	return actions
+						}
+						_, e := gitRun(ctx, s.Root, "", "branch", "-D", "--", name)
+						return e
+					}, nil)
+				}
+				if out == "" {
+					a.syncConfirm(a.refAction(s, iconTrash, "Delete local branch %s", nil, "refs/heads/"+name).risky(), del)
+					return
+				}
+				force := a.refAction(s, iconTrash, "Force Delete %s", nil, "refs/heads/"+name).risky().more()
+				title := force
+				force.run = func() { a.confirmName(title, name, del) }
+				list := append([]menuAction{cancelChoice(), force}, a.commitMenu(s, "Only on this branch", strings.Split(out, "\n"))...)
+				a.syncMenu(a.refAction(s, iconWarning, "%s is not merged into %s", nil, "refs/heads/"+name, s.current()), list...)
+			}, e
+		})
+	}, "refs/heads/"+name).risky()}
 }
 
 func (a *app) chooseRemote(s syncSnapshot, title menuAction, pick func(string)) {
@@ -141,11 +145,11 @@ func (a *app) setSyncTarget(s syncSnapshot, push bool) {
 		}
 		a.syncMenu(title, a.refMenu(s, branches, note, func(i int) {
 			branch := strings.TrimPrefix(branches[i], prefix)
+			if !push {
+				a.setUpstream(s, prefix+branch)
+				return
+			}
 			a.syncChange(s, hint+" "+remote+"/"+branch, false, func(ctx context.Context) error {
-				if !push {
-					_, e := gitRun(ctx, s.Root, "", "branch", "--set-upstream-to="+prefix+branch, "--", s.Branch)
-					return e
-				}
 				key := "branch." + s.Branch + "."
 				if _, e := gitRun(ctx, s.Root, "", "config", "--local", "--", key+"pushRemote", remote); e != nil {
 					return e
@@ -156,6 +160,15 @@ func (a *app) setSyncTarget(s syncSnapshot, push bool) {
 		})...)
 	})
 }
+
+// Pull the current branch from a remote-tracking branch from now on.
+func (a *app) setUpstream(s syncSnapshot, ref string) {
+	a.syncChange(s, "Pull from "+shortRef(ref), false, func(ctx context.Context) error {
+		_, err := gitRun(ctx, s.Root, "", "branch", "--set-upstream-to="+ref, "--", s.Branch)
+		return err
+	}, nil)
+}
+
 func checkRemoteURL(addr string) error {
 	if addr == "" || strings.HasPrefix(addr, "-") || strings.ContainsAny(addr, "\r\n") || strings.Contains(addr, "::") && !strings.Contains(addr, "[") {
 		return errors.New("Invalid remote address")
@@ -296,9 +309,12 @@ func (a *app) branchMenu(s syncSnapshot) []menuAction {
 	list = append(list, section("Stash",
 		choice(iconStash, "Stash Changes", func() { a.stashChanges(s) }).more(),
 		choice(iconClock, "Stashes", func() { a.pickStash(s) }).more())...)
-	local := a.localActions(s, s.Head, s.Branch)
-	for i := range local {
-		local[i] = local[i].more()
+	var local []menuAction
+	if s.Head != "" {
+		local = append(local, a.branchHere(s, s.Head).more())
+		if s.Branch != "" {
+			local = append(local, a.renameBranch(s, s.Head, s.Branch).more())
+		}
 	}
 	list = append(list, section("Branch", append(local, a.pushActions(s)...)...)...)
 	return append(list, section("Remotes",

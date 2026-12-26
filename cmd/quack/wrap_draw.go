@@ -94,7 +94,7 @@ func (a *app) wrappedDrawCodePane(list scrollList, d *document, edge, right int)
 		num := a.muted
 		if active && line == act {
 			num = a.fg
-			if a.prefs.HighlightLine && !find && (p == nil || p.hunkAt(s.base) == nil) {
+			if a.prefs.HighlightLine && !(find && a.findFocused()) && (p == nil || p.hunkAt(s.base) == nil) {
 				a.fill(pane.x, y, pane.w, a.lh, a.lineBG)
 			}
 		}

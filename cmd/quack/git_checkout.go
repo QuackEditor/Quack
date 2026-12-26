@@ -211,11 +211,7 @@ func (a *app) pickBranch() {
 				case ref.branch() && ref.name == branch:
 					return "Current"
 				}
-				age := historyAge(now - dates[targets[i].id])
-				if age == "now" {
-					return age
-				}
-				return age + " ago"
+				return historyAge(now - dates[targets[i].id])
 			}
 			p.setMenu(a.refMenu(s, names, note, func(i int) { a.requestCheckout(targets[i]) }))
 			p.choose = func(i int) { p.menu[i].run() }

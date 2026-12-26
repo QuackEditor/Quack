@@ -266,8 +266,8 @@ func TestBranchPickerCommitDates(t *testing.T) {
 	a.pickBranch()
 	waitBranchPicker(t, a)
 	now := time.Now().Unix()
-	old := historyAge(now-1577836800) + " ago"
-	newer := historyAge(now-1609459200) + " ago"
+	old := historyAge(now - 1577836800)
+	newer := historyAge(now - 1609459200)
 	want := []string{"", "z-new · " + newer, "test/main · Current", "", "origin/z-topic · Track remote", "origin/a-old · Track remote", "", "z-new-tag · " + newer, "a-old · " + old}
 	if got := menuNames(a); !slices.Equal(got, want) {
 		t.Fatal(got)

@@ -134,7 +134,7 @@ func (a *app) openFilePicker(id commandID) {
 
 func (a *app) openGitEntry(name string) {
 	// Git can collapse a whole untracked folder into a single path.
-	if path, ok := a.resolveProjectPath(name); ok {
+	if path, err := a.resolveProjectPath(name); err == nil {
 		if info, err := os.Stat(path); err == nil {
 			if info.IsDir() {
 				a.revealEntry(name)

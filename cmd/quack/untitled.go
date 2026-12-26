@@ -208,8 +208,8 @@ func (a *app) newFilePath(text string) (string, error) {
 		if _, err := os.Lstat(filepath.Join(a.root, dir)); err != nil && dir != "." {
 			continue
 		}
-		path, ok := a.resolveProjectPath(dir)
-		if !ok {
+		path, err := a.resolveProjectPath(dir)
+		if err != nil {
 			return "", errors.New("Enter a path inside the project")
 		}
 		if info, err := os.Stat(path); err != nil {

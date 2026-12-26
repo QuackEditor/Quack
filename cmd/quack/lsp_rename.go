@@ -143,8 +143,8 @@ func (a *app) applyRename(s lspSnapshot, files []renameFile) error {
 	changes := make([][]change, len(files))
 	paths := map[string]bool{}
 	for i, f := range files {
-		path, ok := resolveProjectPath(a.root, f.name)
-		if !ok || paths[path] {
+		path, err := resolveProjectPath(a.root, f.name)
+		if err != nil || paths[path] {
 			return fmt.Errorf("invalid file %s", f.name)
 		}
 		paths[path] = true

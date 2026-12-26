@@ -50,7 +50,7 @@ func (a *app) checkName(parent, base string) error {
 	if a.remote != nil && filepath.IsLocal(parent) {
 		return nil
 	}
-	if _, ok := a.resolveProjectPath(parent); !ok {
+	if _, err := a.resolveProjectPath(parent); err != nil {
 		return errors.New("Choose a folder inside the project")
 	}
 	return nil

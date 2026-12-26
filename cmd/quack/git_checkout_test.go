@@ -94,7 +94,7 @@ func TestBranchPickerSidebars(t *testing.T) {
 	}
 	open("")
 	names := menuNames(a)
-	if !slices.Equal(names, []string{"", "test/main · Current", "gh-pages", "", "origin/new/topic · Track remote", "origin/test/main · Detached HEAD"}) || a.picker.selected != 1 {
+	if !slices.Equal(names, []string{"", "test/main · Current", "gh-pages · now", "", "origin/new/topic · Track remote", "origin/test/main · now"}) || a.picker.selected != 1 {
 		t.Fatal(names, a.picker.selected)
 	}
 	a.typed("missing")
@@ -265,8 +265,11 @@ func TestBranchPickerCommitDates(t *testing.T) {
 	a := historyApp(t, root)
 	a.pickBranch()
 	waitBranchPicker(t, a)
-	want := []string{"z-new", "test/main", "origin/z-topic", "origin/a-old", "z-new-tag", "a-old"}
-	if got := labels(a.picker.menu); !slices.Equal(got, want) {
+	now := time.Now().Unix()
+	old := historyAge(now-1577836800) + " ago"
+	newer := historyAge(now-1609459200) + " ago"
+	want := []string{"", "z-new · " + newer, "test/main · Current", "", "origin/z-topic · Track remote", "origin/a-old · Track remote", "", "z-new-tag · " + newer, "a-old · " + old}
+	if got := menuNames(a); !slices.Equal(got, want) {
 		t.Fatal(got)
 	}
 }

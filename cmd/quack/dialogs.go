@@ -630,6 +630,9 @@ func (a *app) drawConfirmation(l dialogLayout) {
 		name = a.checkout.target()
 		prefix = "Save and switch to “"
 		hint = "Save all edited files in this window before switching."
+		if r := a.checkout.ref; r.track == "" && (r.name == "" || !r.branch()) {
+			hint = "Save all edited files and switch to detached HEAD."
+		}
 	}
 	if a.dialog == "keepBranch" {
 		id, accent = iconBranch, a.gold

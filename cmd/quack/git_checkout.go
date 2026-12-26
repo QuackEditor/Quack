@@ -6,6 +6,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"time"
 )
 
 // Keep full object IDs through the picker, save and confirmation steps.
@@ -202,16 +203,19 @@ func (a *app) pickBranch() {
 				names[i] = t.ref.full()
 				s.Refs[names[i]] = t.id
 			}
+			now := time.Now().Unix()
 			note := func(i int) string {
 				switch ref := targets[i].ref; {
 				case ref.track != "":
 					return "Track remote"
-				case !ref.branch():
-					return "Detached HEAD"
-				case ref.name == branch:
+				case ref.branch() && ref.name == branch:
 					return "Current"
 				}
-				return ""
+				age := historyAge(now - dates[targets[i].id])
+				if age == "now" {
+					return age
+				}
+				return age + " ago"
 			}
 			p.setMenu(a.refMenu(s, names, note, func(i int) { a.requestCheckout(targets[i]) }))
 			p.choose = func(i int) { p.menu[i].run() }

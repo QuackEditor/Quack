@@ -18,7 +18,7 @@ const (
 	tipWidth  = 435 // room for the text, before padding
 	tipPad    = 20
 	tipHeader = 38
-	tipRow    = 28
+	tipRow    = 24
 	tipIcon   = 34 // bulb and gap before the title
 )
 

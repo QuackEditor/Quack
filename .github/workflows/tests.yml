@@ -43,6 +43,7 @@ jobs:
     permissions:
       contents: write
       actions: write
+      pull-requests: read
     env:
       GITHUB_TOKEN: ${{ github.token }}
     steps:
@@ -81,14 +82,47 @@ jobs:
           instructions: >-
             Quack is a desktop code editor. Write for the people who use it, in
             plain language. Leave out CI, tests, refactoring and changes to
-            agent instructions.
-      - name: Use the AI notes
-        if: steps.notes.outputs.ai-generated == 'true'
+            agent instructions. Don't thank or list contributors, because a
+            section for them is added separately.
+      # Leaves out the maintainer and bots. Empty if nobody else contributed.
+      - name: Credit the pull request authors
+        if: steps.draft.outputs.tag
+        id: credits
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: mikepenz/release-changelog-builder-action@fd5e5bd95bc816fdb5da704f80acfdb18895aca6 # v6.6
+        with:
+          toTag: ${{ steps.draft.outputs.tag }}
+          configurationJson: |
+            {
+              "template": "#{{CHANGELOG}}",
+              "empty_template": "",
+              "pr_template": "- @#{{AUTHOR}}: #{{TITLE}} (##{{NUMBER}})",
+              "base_branches": ["^main$"],
+              "categories": [{
+                "title": "### Contributors",
+                "rules": [{ "on_property": "author", "pattern": "^(?!stagas$|.*\\[bot\\]$).+" }]
+              }]
+            }
+      - name: Update the draft's notes
+        if: steps.draft.outputs.tag
         continue-on-error: true
         env:
           TAG: ${{ steps.draft.outputs.tag }}
+          AI: ${{ steps.notes.outputs.ai-generated }}
           NOTES: ${{ steps.notes.outputs.notes-file }}
-        run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file "$NOTES"
+          CREDITS: ${{ steps.credits.outputs.changelog }}
+        # With pipefail, a failed read can't blank the notes.
+        shell: bash
+        run: |
+          if [ "$AI" = true ]; then
+            body=$(cat "$NOTES")
+          else
+            # Drop the credits of an earlier run.
+            body=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body | sed '/^### Contributors/,$d')
+          fi
+          if [[ "$CREDITS" == '### Contributors'* ]]; then body+=$'\n\n'"$CREDITS"; fi
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file - <<< "$body"
       # A tag pushed with the workflow token doesn't trigger release.yml.
       - name: Build and publish the release
         if: steps.draft.outputs.tag

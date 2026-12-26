@@ -13,10 +13,35 @@ const (
 	minHistoryThumb    = 14
 )
 
-// Grow the graph's share of the row a pixel at a time. Rounding the label
+// The most room the graph can take. Grow its share of the row a pixel at a time. Rounding the label
 // position to whole lanes would shrink the badge each time a new lane fits.
 func (a *app) historyGraphWidth() int {
 	return clamp((a.Width-a.graphPx(150))*historyStride/26, historyStride, max(1, a.commits().columns)*historyStride)
+}
+
+// Where the commit text starts, measured from the graph. It follows the widest
+// row in view, so every row stays aligned. Rows just outside the view count more
+// the closer they are, so the text glides while scrolling and a path never
+// arrives before there is room for it. Panning sideways moves only the graph.
+func (a *app) historyTextOffset() int {
+	h, full := a.commits(), a.historyGraphWidth()
+	if h.graph != nil {
+		return full // Search results have no graph to follow.
+	}
+	s := a.commitPane().scrollList
+	top, bottom := s.top(), s.top()+s.height
+	if a.historyLanes(s) {
+		bottom += a.graphPx(historyTrackHeight) // Showing the track can't move the text.
+	}
+	width := historyStride
+	last := min(len(h.rows)-1, s.index(bottom+s.stride))
+	for i := s.index(top - s.stride); i <= last && width < full; i++ {
+		y := s.origin() + i*s.stride
+		away := max(0, top-y-s.stride, y-bottom)
+		near := max(0, s.stride-away)
+		width = max(width, h.rows[i].lanes()*historyStride*near/s.stride)
+	}
+	return min(width, full)
 }
 
 func (a *app) historyColumns() int { return a.historyGraphWidth() / historyStride }

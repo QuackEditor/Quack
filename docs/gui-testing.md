@@ -57,6 +57,8 @@ The hosted machines can use software OpenGL. The summary names the renderer. The
 
 Run [BSD desktop tests](https://github.com/QuackEditor/Quack/actions/workflows/bsd.yml) to build FreeBSD 15.2, NetBSD 11.1 and OpenBSD 8.0 on amd64 and arm64. The six jobs run in parallel. Each uses one QEMU guest for the build and the desktop tests on Xvfb with software OpenGL. Release tags call the same workflow.
 
+The FreeBSD ARM64 guest runs on QEMU's `cortex-a72` CPU. The default, `max`, emulates SVE and SME and damaged about 1 in 20 large copies in our tests. `copy.sh` compares the checksum of every file it copies in or out of a guest and tries three times.
+
 The workflow caches each VM after installing packages. Changes to the workflows, BSD build script, SDL3 build script or Go module files on `main` refresh the caches. [Release tags can restore caches from the default branch](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching). After a long gap, run **BSD desktop tests** on `main` before tagging to warm any missing images.
 
 NetBSD caches its OpenGL-enabled SDL3 installation separately for each architecture, guest package list and version of `scripts/build-sdl3.sh`. The workflow also caches Go build outputs by guest, native dependencies and Go module files. On an ARM64 cache miss, the Linux runner compiles pure Go dependencies for the target OS and CPU. Keep the host Go versions in `bsd.yml` aligned with the guests' `go version` output. A mismatch makes Go rebuild dependencies under emulation.

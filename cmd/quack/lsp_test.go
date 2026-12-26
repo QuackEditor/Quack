@@ -764,3 +764,41 @@ func TestRenameDuringIndexing(t *testing.T) {
 		t.Fatal("expected rename to accept reindexing but reject edited text")
 	}
 }
+
+// Hover text is drawn in short pieces, but spaced like one label.
+func TestHoverLetterSpacing(t *testing.T) {
+	const text = "George Stagas merged illegible minimum"
+	sans := readFont(dejavuSansPath)
+	for _, dpi := range []scale{1, 1.25, 1.5, 1.7, 2} {
+		a := historyHintApp(historyCommit{id: "abc", author: text, subject: text}, dpi)
+		f := newFace(sans, dpi.px(12))
+		// Presize every glyph so the test never uploads to a texture.
+		for r := ' '; r <= '~'; r++ {
+			advance, _ := f.GlyphAdvance(r)
+			whole := dpi.logical(advance.Round())
+			f.glyphs[r] = glyph{at: box{int(r), 0, 1, 1}, advance: whole,
+				sub: int(math.Round(float64(advance)/float64(dpi))) - whole*64}
+		}
+		a.small, a.ui, a.files = f, f, f
+		line := hoverLine{face: &a.small}
+		c := &hoverCard{text: text, step: 22, baseline: 15, rows: 1, panel: box{40, 40, 900, 34}}
+		line.cells = a.measureHover(c)[0].cells
+		c.lines = []hoverLine{line}
+		a.w = 1000
+		a.full()
+		a.list = nil
+		a.drawHoverLines(c)
+		got := a.list
+		a.list = nil
+		a.label(&a.small, c.panel.x+hoverPadX, c.panel.y+hoverPadY+c.baseline, text, a.fg)
+		if len(got) < len(a.list) || len(a.list) != len(text) {
+			t.Fatal("missing letters", dpi, len(got), len(a.list))
+		}
+		for i, want := range a.list {
+			if got[i].x != want.x || got[i].u != want.u {
+				t.Fatalf("letter %d at scale %g: %d, want %d", i, dpi, got[i].x, want.x)
+			}
+		}
+		f.Close()
+	}
+}

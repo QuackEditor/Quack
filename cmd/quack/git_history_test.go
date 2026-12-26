@@ -352,7 +352,9 @@ func historyHintApp(c historyCommit, dpi scale) *app {
 	a.history = &gitHistory{rows: []historyCommit{c}, query: &input{}}
 	a.buttonHint = c.id // the hover delay has elapsed
 	prepareStatusPainter(a)
-	a.scale, a.ui = dpi, a.small
+	a.scale, a.ui, a.files = dpi, a.small, a.small
+	a.hintMessage, a.fileBaseline = a.small, 4
+	a.hintMessage.Face = basicfont.Face7x13
 	// Localized month names and time markers can include non-ASCII glyphs.
 	for _, r := range localDateTime(c.when) {
 		a.small.glyphs[r] = a.small.glyphs['0']
@@ -407,7 +409,7 @@ func TestHistoryHintInteraction(t *testing.T) {
 	for i, want := range []string{authorLabel(c.author, c.email), c.subject, c.id} {
 		cy := b.y + i*h.step + h.step/2
 		button, _ := h.hoveredCopyButton(a.hoverList(&h.hoverCard), panel.x+hoverPadX, cy)
-		if i == 2 && button.x != panel.x+hoverPadX+4*historyBadgePad+a.width(&a.small, "main other "+c.id)+4 {
+		if i == 2 && button.x != panel.x+hoverPadX+4*historyBadgePad+a.width(&a.files, "main other "+c.id)+4 {
 			t.Fatal("hash button should follow the full ID including the width of both branch badges")
 		}
 		x := button.x + button.w/2
@@ -453,8 +455,8 @@ func TestHistoryHintDateTime(t *testing.T) {
 	h := a.commitHint
 	s := a.hoverList(&h.hoverCard)
 	line := h.lines[0]
-	if h.rows != 3 || line.face != &a.small || line.cells[len(line.cells)-1].color != a.muted {
-		t.Fatal("expected a small, muted timestamp beside the author")
+	if h.rows != 3 || line.face != &a.files || line.cells[len(line.cells)-1].color != a.muted {
+		t.Fatal("expected a muted timestamp beside the author")
 	}
 	y := s.top() + h.step/2
 	button, id := h.hoveredCopyButton(s, h.panel.x+hoverPadX, y)
@@ -470,7 +472,7 @@ func TestHistoryHintDateTime(t *testing.T) {
 			t.Fatal("expected a muted clock to the left of the timestamp")
 		}
 	}
-	x := h.panel.x + h.panel.w - hoverPadX - a.width(&a.small, localDateTime(c.when))
+	x := h.panel.x + h.panel.w - hoverPadX - a.width(&a.files, localDateTime(c.when))
 	checkClock(x, y)
 	if at, _ := a.hoverHit(&h.hoverCard, x, y); at != strings.Index(h.text, localDateTime(c.when)) || x-hintClockWidth <= button.x+button.w {
 		t.Fatal("timestamp should align to the top right when the subject is wider")
@@ -500,7 +502,7 @@ func TestHistoryHintDateTime(t *testing.T) {
 		t.Fatal("the card should overlap the sidebar to fit the author and date on one row")
 	}
 	s = a.hoverList(&h.hoverCard)
-	x, y = h.panel.x+h.panel.w-hoverPadX-a.width(&a.small, localDateTime(c.when)), s.top()+h.step/2
+	x, y = h.panel.x+h.panel.w-hoverPadX-a.width(&a.files, localDateTime(c.when)), s.top()+h.step/2
 	checkClock(x, y)
 	if at, _ := a.hoverHit(&h.hoverCard, x, y); at != strings.Index(h.text, localDateTime(c.when)) {
 		t.Fatal("timestamp should remain right-aligned on the author row")
@@ -539,7 +541,7 @@ func TestHistoryHintBranchSelection(t *testing.T) {
 		if i == 0 {
 			tint = a.active.mix(a.blue, 65)
 		}
-		w := a.width(&a.small, ref.name)
+		w := a.width(&a.files, ref.name)
 		if !slices.ContainsFunc(a.list, func(q quad) bool {
 			return q.color == tint && int(q.x) == x+4 && int(q.y) == y-9 && int(q.w) == w && q.h == 18
 		}) {
@@ -550,7 +552,7 @@ func TestHistoryHintBranchSelection(t *testing.T) {
 		if got := h.text[lo:hi]; got != ref.name {
 			t.Fatal("branch padding shifted selection", got)
 		}
-		x += w + 8 + a.width(&a.small, " ")
+		x += w + 8 + a.width(&a.files, " ")
 	}
 	a.mouse(event{kind: evMouse, x: x, y: y})
 	start := h.lines[2].start
@@ -564,7 +566,7 @@ func TestHistoryHintBranchSelection(t *testing.T) {
 		t.Fatal("successful selection copy should replace the highlight with a check on its row")
 	}
 	a.tickCommitHint(h.copiedUntil)
-	if b, id := h.hoveredCopyButton(s, x, y); id != 3 || b.x != x+a.width(&a.small, c.id)+4 || !h.copiedUntil.IsZero() {
+	if b, id := h.hoveredCopyButton(s, x, y); id != 3 || b.x != x+a.width(&a.files, c.id)+4 || !h.copiedUntil.IsZero() {
 		t.Fatal("expected the hash copy button after the selection check expires")
 	}
 }
@@ -578,10 +580,10 @@ func TestHistoryHintInlineHashCopy(t *testing.T) {
 	s := a.hoverList(&h.hoverCard)
 	left, y := h.panel.x+hoverPadX, s.origin()+2*h.step+h.step/2
 	b, id := h.hoveredCopyButton(s, left, y)
-	if id != 3 || b.x != left+a.width(&a.small, c.id)+4 || h.copyValue(id) != c.id || h.copyButtonAt(s, b.x+1, y) != id {
+	if id != 3 || b.x != left+a.width(&a.files, c.id)+4 || h.copyValue(id) != c.id || h.copyButtonAt(s, b.x+1, y) != id {
 		t.Fatal("expected an inline hash button before the file path")
 	}
-	x := left + a.width(&a.small, c.id+"  ") + hoverCopyWidth
+	x := left + a.width(&a.files, c.id+"  ") + hoverCopyWidth
 	at, _ := a.hoverHit(&h.hoverCard, x, y)
 	if x < b.x+b.w || !strings.HasPrefix(h.text[at:], c.file.path) || h.copyButtonAt(s, x, y) != 0 {
 		t.Fatal("the file path should remain selectable beside the button")
@@ -596,7 +598,7 @@ func TestHistoryHintInlineHashCopy(t *testing.T) {
 	s = a.hoverList(&h.hoverCard)
 	left, y = h.panel.x+hoverPadX, s.origin()+2*h.step+h.step/2
 	b, id = h.hoveredCopyButton(s, left, y)
-	if h.rows != 3 || id != 3 || h.copyValue(id) != c.id || b.x != left+a.width(&a.small, c.id)+4 {
+	if h.rows != 3 || id != 3 || h.copyValue(id) != c.id || b.x != left+a.width(&a.files, c.id)+4 {
 		t.Fatal("the button should follow the last digit of the unbroken hash")
 	}
 	if b.x+b.w > h.panel.x+h.panel.w || h.copyButtonAt(s, b.x+1, y) != id {
@@ -839,7 +841,7 @@ func TestHistoryHintWideMetadata(t *testing.T) {
 		}
 	}
 	last := h.lines[len(h.lines)-1]
-	x := last.field.buttonX - 4 - a.width(&a.small, c.id)
+	x := last.field.buttonX - 4 - a.width(&a.files, c.id)
 	at, _ := a.hoverHit(&h.hoverCard, x, panel.y+panel.h-hoverPadY-h.step/2)
 	if !strings.HasPrefix(h.text[at:], c.id) {
 		t.Fatal("full hash should remain selectable after shortened badges")

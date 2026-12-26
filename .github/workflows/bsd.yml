@@ -56,6 +56,21 @@ jobs:
             [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ ]]
             echo "QUACK_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
           fi
+      # The VM action picks QEMU's "max" CPU for FreeBSD. Its emulated SVE and
+      # SME damage data in the guest, so use a CPU without them.
+      - name: Choose the CPU for the FreeBSD ARM64 guest
+        if: env.TARGET == 'freebsd-arm64'
+        run: |
+          sudo tee /usr/local/bin/qemu-system-aarch64 > /dev/null <<'EOF'
+          #!/bin/bash
+          args=()
+          for arg in "$@"; do
+            if [ "$arg" = max ]; then arg=cortex-a72; fi
+            args+=("$arg")
+          done
+          exec /usr/bin/qemu-system-aarch64 "${args[@]}"
+          EOF
+          sudo chmod +x /usr/local/bin/qemu-system-aarch64
       - name: Start the FreeBSD guest
         if: matrix.os == 'freebsd'
         uses: vmactions/freebsd-vm@ce0e1b31d546d0c27ad43c9ec18f10bca2487915 # v1.6.1
@@ -66,6 +81,8 @@ jobs:
           sync: 'no'
           envs: 'QUACK_VERSION PACKAGE_SHA'
           cache-after-prepare: true
+          # Don't reuse an image prepared with the "max" CPU.
+          cache-after-prepare-key-suffix: ${{ matrix.arch == 'ARM64' && 'cortex-a72' || '' }}
           prepare: |
             set -ex
             uname -a
@@ -150,12 +167,12 @@ jobs:
         run: |
           guest=${TARGET%-*}
           # Send one compressed stream, avoiding a recursive sync of ~/work.
-          tar czf - . | ssh "$guest" 'mkdir quack-build && cd quack-build && tar xzf -'
+          .github/gui/copy.sh in "$guest"
           ssh "$guest" 'cd quack-build && sh .github/gui/bsd.sh build'
       - name: Collect the NetBSD SDL3 cache
         if: matrix.os == 'netbsd' && steps.sdl.outputs.cache-hit != 'true' && github.ref_type != 'tag'
         shell: bash
-        run: ssh netbsd 'cd quack-build && tar cf - .sdl3' | tar xf -
+        run: .github/gui/copy.sh out netbsd .sdl3
       - name: Save the NetBSD SDL3 cache
         if: matrix.os == 'netbsd' && steps.sdl.outputs.cache-hit != 'true' && github.ref_type != 'tag'
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
@@ -165,7 +182,7 @@ jobs:
       - name: Collect the Go build cache
         if: steps.compiled.outputs.cache-hit != 'true' && github.ref_type != 'tag'
         shell: bash
-        run: ssh "${TARGET%-*}" 'cd quack-build && tar cf - .go-cache' | tar xf -
+        run: .github/gui/copy.sh out "${TARGET%-*}" .go-cache
       - name: Save the Go build cache
         if: steps.compiled.outputs.cache-hit != 'true' && github.ref_type != 'tag'
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
@@ -178,7 +195,7 @@ jobs:
           guest=${TARGET%-*}
           status=0
           ssh "$guest" 'cd quack-build && sh .github/gui/bsd.sh desktop' || status=$?
-          ssh "$guest" 'cd quack-build && tar cf - dist evidence' | tar xf -
+          .github/gui/copy.sh out "$guest" dist evidence
           exit "$status"
       - name: Verify the test results and package
         run: |

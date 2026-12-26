@@ -9,7 +9,6 @@ const settingsScrollStep = 32
 const (
 	backToEditor setting = iota + 1
 	clearCaches
-	resetDefaults
 	fontFamily
 	sizeDown
 	sizeUp
@@ -169,8 +168,6 @@ func (a *app) changeSetting(id setting) {
 	case id == clearCaches:
 		a.clearCaches()
 		return
-	case id == resetDefaults:
-		p = defaults()
 	case id == fontFamily || id == interfaceFamily:
 		s.open, s.family = true, id
 		s.fonts = installedFonts(*p.fontPath(id), id == fontFamily)
@@ -249,13 +246,8 @@ func (a *app) changeSetting(id setting) {
 		}
 		*c.value = c.clamp(v)
 	}
-	if p != a.prefs || id == resetDefaults {
-		a.applyPreferences(p, id == resetDefaults)
-	}
-	if id == resetDefaults {
-		if err := a.resetShortcuts(); err != nil {
-			s.problem = "Could not reset shortcuts · " + err.Error()
-		}
+	if p != a.prefs {
+		a.applyPreferences(p)
 	}
 }
 

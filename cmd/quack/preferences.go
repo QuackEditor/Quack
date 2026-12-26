@@ -178,9 +178,9 @@ func (p preferences) save() error {
 }
 
 // Every window is its own process and reads the settings only when it opens.
-// Unless all is set, write just what changed here since old, so what other
-// windows saved in the meantime stays.
-func (a *app) savePreferences(old preferences, all bool) error {
+// Write just what changed here since old, so what other windows saved in the
+// meantime stays.
+func (a *app) savePreferences(old preferences) error {
 	if a.unsaved != nil {
 		old = *a.unsaved
 	}
@@ -197,7 +197,7 @@ func (a *app) savePreferences(old preferences, all bool) error {
 				a.unsaved = &old
 				return err
 			}
-		} else if !all {
+		} else {
 			from, to, dst := reflect.ValueOf(old), reflect.ValueOf(p), reflect.ValueOf(&saved).Elem()
 			for i := 0; i < dst.NumField(); i++ {
 				if !to.Field(i).Equal(from.Field(i)) {
@@ -226,7 +226,7 @@ func (s *session) setFontBase(size int) {
 	s.FontBase = size
 }
 
-func (a *app) applyPreferences(p preferences, reset bool) {
+func (a *app) applyPreferences(p preferences) {
 	old := a.prefs
 	if p.FontFile != old.FontFile || p.InterfaceFont != old.InterfaceFont {
 		fonts, err := editorFonts(p.FontFile, p.InterfaceFont)
@@ -240,7 +240,7 @@ func (a *app) applyPreferences(p preferences, reset bool) {
 	if p.ScrollSpeed != old.ScrollSpeed || p.SmoothFactor != old.SmoothFactor || p.AdaptivePower != old.AdaptivePower {
 		a.stopScroll()
 	}
-	if old.KeyboardMode != p.KeyboardMode || reset {
+	if old.KeyboardMode != p.KeyboardMode {
 		a.keys = keyboard{}
 		a.hexHigh = 0
 		a.suppressText = false
@@ -283,15 +283,12 @@ func (a *app) applyPreferences(p preferences, reset bool) {
 	}
 	a.palette = themeFor(p.Theme)
 	a.setFontBase(p.FontSize)
-	if reset {
-		a.Font = p.FontSize
-	}
-	if reset || p.FontFile != old.FontFile || p.FontSize != old.FontSize || p.LineHeight != old.LineHeight ||
+	if p.FontFile != old.FontFile || p.FontSize != old.FontSize || p.LineHeight != old.LineHeight ||
 		p.InterfaceFont != old.InterfaceFont || p.InterfaceSize != old.InterfaceSize {
 		a.fonts()
 	}
 	var problem string
-	if err := a.savePreferences(old, reset); err != nil {
+	if err := a.savePreferences(old); err != nil {
 		problem = "Could not save settings · " + err.Error()
 	}
 	if a.settings != nil {

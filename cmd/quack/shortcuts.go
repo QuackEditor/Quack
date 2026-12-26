@@ -539,16 +539,3 @@ func (a *app) setShortcut(i int, s string) error {
 func (a *app) resetShortcut(i int) error {
 	return a.saveShortcuts(func(saved map[string]string) { delete(saved, shortcutCommands[i].name) })
 }
-
-// Reset defaults has no undo. Leave the old file beside the settings.
-func (a *app) resetShortcuts() error {
-	path, err := configFile(shortcutsFile)
-	if err == nil {
-		err = os.Rename(path, path+".old")
-	}
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
-	a.shortcuts = newKeymap(a.prefs.Shortcuts, nil)
-	return nil
-}

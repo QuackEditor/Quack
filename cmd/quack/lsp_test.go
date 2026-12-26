@@ -75,7 +75,7 @@ func TestLSPPreference(t *testing.T) {
 	check(false)
 	run("Enable LSP")
 	a.settings = &settingsPage{}
-	a.changeSetting(resetDefaults)
+	a.changeSetting(enableLSP)
 	a.settings = nil
 	check(false)
 	if len(a.usage.recent) != 0 {

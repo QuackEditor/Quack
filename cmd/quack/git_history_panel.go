@@ -135,7 +135,7 @@ func (a *app) toggleGraphPanel() {
 	a.dismissCommitHint()
 	p := a.prefs
 	p.GraphPanel = !p.GraphPanel
-	a.applyPreferences(p, false)
+	a.applyPreferences(p)
 	if h := a.commits(); h != nil {
 		a.keepSelected(h)
 		// A graph behind an inspected commit isn't refreshed while the panel is closed.

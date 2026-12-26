@@ -250,7 +250,7 @@ func (a *app) shortcutSettings(c settingsColumn) {
 	s, gap := a.settings, c.gap()
 	k := &s.keys
 	page := c.y
-	k.filterTop = settingsTop + c.filterTop() - 8
+	k.filterTop = s.top() + c.filterTop() - 8
 
 	// The filter stays below the title bar while the rows scroll behind it.
 	top := a.barHeight()

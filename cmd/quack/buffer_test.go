@@ -348,10 +348,6 @@ func TestScaleSetting(t *testing.T) {
 	if _, ok := a.nextScale(true); ok {
 		t.Fatal("no step above the maximum")
 	}
-	a.changeSetting(resetDefaults)
-	if a.prefs.Scale != 0 || a.win.layoutScale != 1 {
-		t.Fatal("not reset", a.prefs.Scale, a.win.layoutScale)
-	}
 	path, err := settingsPath()
 	must(t, err)
 	must(t, os.WriteFile(path, []byte(`{"Scale":1000}`), 0600))

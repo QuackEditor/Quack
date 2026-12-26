@@ -80,7 +80,7 @@ func TestInvalidLiveFont(t *testing.T) {
 	before := a.code.Face
 	p := a.prefs
 	p.FontFile = fixture(t, "bad.ttf", "no font")
-	a.applyPreferences(p, false)
+	a.applyPreferences(p)
 	if a.code.Face != before || a.settings.problem == "" || a.prefs.FontFile != "" {
 		t.Fatal("lost valid font")
 	}

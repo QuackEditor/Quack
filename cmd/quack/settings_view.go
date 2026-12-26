@@ -11,7 +11,7 @@ func (a *app) control(id setting, b box) bool {
 	s := a.settings
 	s.controls = append(s.controls, settingControl{b, id})
 	if !s.open && id == s.focus {
-		if id == fontFamily || id == interfaceFamily || id == clearCaches || id == resetDefaults || id >= firstTheme && id != shortcutFilter && id < firstShortcut {
+		if id == fontFamily || id == interfaceFamily || id == clearCaches || id >= firstTheme && id != shortcutFilter && id < firstShortcut {
 			a.focusRing(b, actionRadius)
 		}
 		return true
@@ -20,11 +20,13 @@ func (a *app) control(id setting, b box) bool {
 }
 
 const (
-	settingsTop = 86 // below the heading and its buttons
+	settingsTop = 28
+	warningH    = 34
 	settingsEnd = 24
 	toggleH     = 44
 	sliderH     = 68
 	fontsH      = 76
+	cachesH     = 54
 )
 
 type settingToggle struct {
@@ -87,7 +89,7 @@ func (a *app) previewHeight() int { return 4*a.lh + 32 }
 
 // The scroll range has to be known before anything is drawn.
 func (a *app) settingsHeight(c settingsColumn) int {
-	h := settingsTop + settingsEnd
+	h := a.settings.top() + settingsEnd
 	switch a.settings.group {
 	case appearanceSettings:
 		return h + 162 + 2*fontsH + a.previewHeight()
@@ -105,7 +107,7 @@ func (a *app) settingsHeight(c settingsColumn) int {
 		}
 		return h
 	}
-	return h + c.togglesH(len(a.projectToggles())) + c.pairH() + c.avatarH()
+	return h + c.togglesH(len(a.projectToggles())) + c.pairH() + c.avatarH() + cachesH
 }
 
 func (a *app) settingsView() {
@@ -149,8 +151,8 @@ func (a *app) settingsView() {
 	a.shiftY = view.shift(a.scale)
 	c.y = view.origin()
 	a.clip = box{0, topBar, a.w, a.h - topBar}
-	a.settingsHeading(c)
-	c.y += settingsTop
+	a.settingsWarning(c)
+	c.y += s.top()
 	var menu box
 	switch s.group {
 	case appearanceSettings:
@@ -173,29 +175,25 @@ func (a *app) settingsView() {
 	a.full()
 }
 
-// The heading and its buttons cover every group.
-func (a *app) settingsHeading(c settingsColumn) {
-	s := a.settings
-	a.label(&a.heading, c.x, c.y+51, "Settings", a.fg)
-	action := func(id setting, left int, label string) {
-		r := box{left, c.y + 25, 124, 34}
-		a.actionButton(r, label, plainAction, a.control(id, r), s.pressed == id)
-	}
-	label := "Clear caches"
-	if a.clearingCaches != nil {
-		label = "Clearing…"
-	} else if s.cachesCleared {
-		label = "Caches cleared"
-	}
-	action(clearCaches, c.x+c.w-260, label)
-	action(resetDefaults, c.x+c.w-124, "Reset defaults")
-	problem := s.problem
+// A failed save or cleanup shows above every group.
+func (s *settingsPage) warning() string {
 	if s.cacheProblem != "" {
-		problem = s.cacheProblem
+		return s.cacheProblem
 	}
-	if problem != "" {
-		a.badge(c.x+11, c.y+71, 11, iconWarning, a.red)
-		a.note(c.x+29, c.y+76, a.fitName(&a.small, problem, c.w-29), a.red)
+	return s.problem
+}
+
+func (s *settingsPage) top() int {
+	if s.warning() != "" {
+		return settingsTop + warningH
+	}
+	return settingsTop
+}
+
+func (a *app) settingsWarning(c settingsColumn) {
+	if problem := a.settings.warning(); problem != "" {
+		a.badge(c.x+11, c.y+settingsTop+7, 11, iconWarning, a.red)
+		a.note(c.x+29, c.y+settingsTop+12, a.fitName(&a.small, problem, c.w-29), a.red)
 	}
 }
 
@@ -283,6 +281,20 @@ func (a *app) projectSettings(c settingsColumn) {
 	}
 	hint := a.fitName(&a.small, "Remote avatars use GitHub and send email hashes to Gravatar.", c.w)
 	a.noteRight(c.x+c.w, buttonY+56, hint, a.dim)
+	c.y += c.avatarH()
+	a.cachesSetting(c)
+}
+
+func (a *app) cachesSetting(c settingsColumn) {
+	label := "Clear caches"
+	if a.clearingCaches != nil {
+		label = "Clearing…"
+	} else if a.settings.cachesCleared {
+		label = "Caches cleared"
+	}
+	a.text(c.x, c.y+40, "Caches", a.fg)
+	b := box{c.x + c.w - 170, c.y + 16, 170, 38}
+	a.actionButton(b, label, plainAction, a.control(clearCaches, b), a.settings.pressed == clearCaches)
 }
 
 func (a *app) settingToggles(c *settingsColumn, items []settingToggle) {

@@ -257,12 +257,6 @@ func TestShortcutFile(t *testing.T) {
 		t.Fatal("dropped an unknown command", string(data))
 	}
 
-	must(t, a.resetShortcuts())
-	check("Close Tab", "Ctrl+W")
-	if _, err = os.Stat(path + ".old"); err != nil {
-		t.Fatal(err)
-	}
-	must(t, a.resetShortcuts()) // nothing left to move
 	must(t, os.WriteFile(path, []byte(`{"Save File": `), 0600))
 	if a.loadShortcuts() == nil {
 		t.Fatal("expected a read error")
@@ -388,10 +382,6 @@ func TestShortcutSettings(t *testing.T) {
 		must(t, err)
 		if p.Shortcuts != "Sublime Text" || len(a.shortcutsFor(commandNamed(t, "Delete Line"))) != 1 {
 			t.Fatal("preset", p.Shortcuts)
-		}
-		a.changeSetting(resetDefaults)
-		if a.prefs.Shortcuts != "" || !slices.Equal(a.shortcutsFor(join), []string{"Ctrl+J"}) || len(a.keymap().custom) != 0 {
-			t.Fatal("reset")
 		}
 	}
 }

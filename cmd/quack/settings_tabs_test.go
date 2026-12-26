@@ -49,9 +49,6 @@ func TestSettingsGroups(t *testing.T) {
 				if c.x < 0 || c.x+c.w > a.w || c.y+c.h > end {
 					t.Fatal("control outside its page", w, g, c, end)
 				}
-				if c.id == clearCaches || c.id == resetDefaults {
-					continue // in every group
-				}
 				if other, ok := seen[c.id]; ok {
 					t.Fatal("setting in two groups", c.id, other, g)
 				}
@@ -63,7 +60,7 @@ func TestSettingsGroups(t *testing.T) {
 			firstKeyboard: shortcutSettings, firstPreset: shortcutSettings, shortcutFilter: shortcutSettings, firstShortcut: shortcutSettings, showNumbers: editorSettings, showCurrent: editorSettings, fontLigatures: editorSettings, wordWrapSetting: editorSettings,
 			indentGuides: editorSettings, smoothCaretBlink: editorSettings, showMinimap: editorSettings, mapWider: editorSettings,
 			bounceEdges: scrollingSettings, scrollPastEnd: scrollingSettings, speedSlider: scrollingSettings, smoothSlider: scrollingSettings, powerSlider: scrollingSettings,
-			enableLSP: projectSettings, semanticHighlighting: projectSettings, autoFetchSetting: projectSettings, firstAvatar: projectSettings,
+			enableLSP: projectSettings, semanticHighlighting: projectSettings, autoFetchSetting: projectSettings, firstAvatar: projectSettings, clearCaches: projectSettings,
 		} {
 			if got, ok := seen[id]; !ok || got != want {
 				t.Fatal("missing or misplaced setting", w, id, got, ok)
@@ -154,7 +151,7 @@ func TestSettingsTabKeys(t *testing.T) {
 	a.settingsView()
 	// Tab alone still walks through the controls of the open group.
 	a.key(event{key: "Tab"})
-	if s.group != editorSettings || s.focus != clearCaches {
+	if s.group != editorSettings || s.focus != showNumbers {
 		t.Fatal("Tab", s.group, s.focus)
 	}
 }

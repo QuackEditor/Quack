@@ -571,7 +571,7 @@ def test(driver, exe, root, rec, log):
                 wait_for(lambda: changed(editor, rec.frame(d), code, 5000),
                          "settings did not appear")
                 screen(d, "12-settings")
-                d.click(w//2 - min(w-48,810)//8, 204)
+                d.click(w//2 - min(w-48,810)//8, 146)
                 settings = root / "config/quack/settings.json"
                 wait_for(lambda: settings.is_file() and
                          json.loads(settings.read_text())["Theme"] == "Monokai",

@@ -538,7 +538,7 @@ func (a *app) shortcutAction(e event) {
 			return
 		case "P", "F":
 			if k == "F" && !e.shift {
-				a.prompt("find")
+				a.promptFind("find")
 				return
 			}
 			a.quickCompare = false
@@ -559,7 +559,7 @@ func (a *app) shortcutAction(e event) {
 			a.scheduleSearch()
 			return
 		case "H":
-			a.prompt("replace")
+			a.promptFind("replace")
 			return
 		case "G":
 			a.prompt("goto")
@@ -607,6 +607,10 @@ func (a *app) shortcutAction(e event) {
 		}
 		if a.changes.open != nil {
 			a.closeHunk()
+			return
+		}
+		if a.focus == "code" && a.findOpen() {
+			a.dialogAction(dismissPanel)
 			return
 		}
 		if a.searchOpen() || a.focus == "search" {

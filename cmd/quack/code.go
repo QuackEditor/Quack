@@ -285,7 +285,7 @@ func (a *app) plainDrawCodePane(s scrollList, d *document, edge, right int) {
 	if find {
 		target = a.matchSummary().target
 		selected = cursor{d.main().lo(), d.main().hi()}
-		if !target.empty() {
+		if a.findFocused() && !target.empty() {
 			at = target.lo()
 		}
 		q = a.field.text

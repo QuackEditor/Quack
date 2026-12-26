@@ -140,6 +140,7 @@ type app struct {
 	lastFind                   string
 	lastHex                    bool
 	finder                     findState
+	kept                       *keptFind
 	saveAs                     saveAsRequest
 	scanning                   *fileScan
 	goTypes                    goTypeIndex

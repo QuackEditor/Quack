@@ -92,6 +92,7 @@ func (a *app) editorToggles() []settingToggle {
 		{wordWrapSetting, "Word wrap", "Continues long lines on the next row", a.prefs.WordWrap},
 		{indentGuides, "Indent guides", "Vertical lines that mark nested code", a.prefs.IndentGuides},
 		{smoothCaretBlink, "Smooth caret blinking", "Fades the text cursor in and out", a.prefs.SmoothCaretBlink},
+		{hideFindOnBlur, "Hide find/replace on blur", "Off keeps it open until you close it", !a.prefs.KeepFind},
 	}
 }
 

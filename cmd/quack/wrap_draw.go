@@ -37,7 +37,7 @@ func (a *app) wrappedDrawCodePane(list scrollList, d *document, edge, right int)
 	if find {
 		target = a.matchSummary().target
 		selected = cursor{d.main().lo(), d.main().hi()}
-		if !target.empty() {
+		if a.findFocused() && !target.empty() {
 			act = t.prefix(target.lo()).lines
 		}
 		q = a.field.text

@@ -205,7 +205,7 @@ func (a *app) runMapped(match keyMatch, c command, e event) {
 // Alt+C, Alt+W and Alt+R change how an open search matches.
 func (a *app) searchToggle(e event) (commandID, bool) {
 	if !e.alt || e.altGr || e.ctrl || e.shift || a.settings != nil || a.picker != nil || a.session == nil ||
-		!(a.findFocused() && !a.doc().binary() || a.focus == "search" && !a.quick) {
+		!(a.findFocused() && !a.doc().binary() || a.searchFocused() && !a.quick) {
 		return 0, false
 	}
 	id, ok := map[string]commandID{"C": matchCase, "W": wholeWord, "R": regularExpression}[e.key]

@@ -141,6 +141,7 @@ type app struct {
 	lastHex                    bool
 	finder                     findState
 	kept                       *keptFind
+	projectReplace             projectReplace
 	saveAs                     saveAsRequest
 	scanning                   *fileScan
 	goTypes                    goTypeIndex
@@ -805,6 +806,7 @@ func (a *app) clearSearch() {
 	a.setSearchFolder("")
 	a.quick = false
 	a.quickCompare = false
+	a.projectReplace.open = false
 	a.focus = "code"
 }
 func (a *app) scheduleSearch() {

@@ -67,6 +67,7 @@ const (
 	copyOriginal
 	skipMatch
 	replaceSelection
+	replaceProject
 	pickerChoice
 	pickerHeading
 	findHex
@@ -173,7 +174,8 @@ var commands = []command{
 	{"Quick Open", "P", ctrl, existingKey},
 	{"Find in File", "F", ctrl, existingKey},
 	{"Find in Project", "F", ctrl | shift, existingKey},
-	{"Replace All in Selection", "H", ctrl | shift, replaceSelection},
+	{"Replace in Project", "H", ctrl | shift, replaceProject},
+	{"Replace All in Selection", "R", ctrl | alt, replaceSelection},
 	{"Find Hex Bytes", "F", ctrl | alt, findHex},
 	{"Skip Occurrence", "D", ctrl | shift, skipMatch},
 	{"Replace in File", "H", ctrl, existingKey},
@@ -291,7 +293,7 @@ func (c command) event() event {
 }
 
 func (c command) available(d *document) bool {
-	if c.id == newTab || c.id == switchProject || c.id == openNewWindow || c.id == checkoutBranch || c.id == toggleGraph || c.id == searchCommits || c.id == mergeOther || c.id == rebaseOnto || c.id == rebaseEdit || c.id == amendCommit || c.id == undoLastCommit || c.id == stashWork || c.id == listStashes {
+	if c.id == newTab || c.id == replaceProject || c.id == switchProject || c.id == openNewWindow || c.id == checkoutBranch || c.id == toggleGraph || c.id == searchCommits || c.id == mergeOther || c.id == rebaseOnto || c.id == rebaseEdit || c.id == amendCommit || c.id == undoLastCommit || c.id == stashWork || c.id == listStashes {
 		return true
 	}
 	if c.id == toggleWordWrap || c.id == defaultWordWrap {
@@ -369,7 +371,7 @@ func (a *app) commandKey(e event) bool {
 			continue
 		}
 		b := c.event()
-		if a.focus == "search" || a.sidebarFocused() {
+		if a.searchFocused() || a.sidebarFocused() {
 			if !a.sidebarCommand(c.id) {
 				continue
 			}
@@ -585,6 +587,8 @@ func (a *app) runCommand(c command) {
 		a.travel(c.id == goForward)
 	case skipMatch:
 		a.selectOccurrence(true)
+	case replaceProject:
+		a.openProjectReplace()
 	case replaceSelection:
 		if len(d.carets) != 1 || d.main().empty() {
 			a.message("Select one block of text to replace in")

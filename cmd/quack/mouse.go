@@ -292,7 +292,7 @@ func (a *app) dragInput(f *input, x int) {
 }
 
 func (a *app) blurSearch() {
-	if a.focus == "search" {
+	if a.searchFocused() {
 		a.focus = "code"
 		if a.findFocused() {
 			// A sidebar filter takes the focus without closing Find.
@@ -385,6 +385,9 @@ func (a *app) mouse(e event) {
 	if e.kind == evDown && e.button == 1 && e.x < a.Width-splitGrab && !a.popupOpen() && !a.confirming() {
 		if b := a.searchSteps(); b.has(e.x, e.y) {
 			a.stepResult(e.x < b.x+b.w/2)
+			return
+		}
+		if a.pressReplaceRow(e) {
 			return
 		}
 		if a.searchFilters().has(e.x, e.y) {
@@ -555,6 +558,7 @@ func (a *app) mouse(e event) {
 	if e.kind == evMouse {
 		a.refreshSymbolLink()
 		icon := cursorArrow
+		replaceField, replaceAll := a.replaceRow()
 		hit, virtual := a.gutterHit(x, y)
 		region := a.editorRegion(x, y)
 		mergeIcon, overMerge := a.mergePointer(x, y)
@@ -591,8 +595,10 @@ func (a *app) mouse(e event) {
 			icon = cursorArrow
 		case a.clearBox().has(x, y):
 			icon = cursorHand
-		case searchRow.has(x, y):
+		case searchRow.has(x, y) || replaceField.has(x, y):
 			icon = cursorText
+		case replaceAll.has(x, y):
+			icon = cursorHand
 		case region == editorMinimap || region == editorScrollbar || x < a.Width && a.sidebarTrack(a.sidebarAt(y).scrollList).has(x, y):
 			icon = cursorArrow
 		case a.fieldButtonAt(x, y) != noField:

@@ -206,3 +206,28 @@ func TestMergeTabLoading(t *testing.T) {
 		t.Fatal("still waiting with the editor open")
 	}
 }
+
+// The header must not lose its count each time Git refreshes.
+func TestRefreshKeepsCommitCount(t *testing.T) {
+	root, _ := syncFixture(t)
+	a := historyApp(t, root)
+	a.toggleHistory()
+	waitHistory(t, a)
+	total := a.history.total
+	if total <= 0 {
+		t.Fatal("missing count", total)
+	}
+	a.refreshHistory(a.history)
+	next := a.history.pending
+	if next.total != total {
+		t.Fatal("refresh dropped the count", next.total)
+	}
+	a.pollGitProgress(next.labelAt)
+	if a.history != next || a.history.total != total {
+		t.Fatal("count disappeared with the previous rows")
+	}
+	waitHistory(t, a)
+	if a.history.total != total {
+		t.Fatal("wrong count after refreshing", a.history.total)
+	}
+}

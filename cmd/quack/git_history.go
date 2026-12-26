@@ -439,6 +439,7 @@ func (a *app) refreshHistory(h *gitHistory) {
 	h.stop()
 	next := a.startHistory("")
 	next.query, next.base, next.again = h.query, h.base, true
+	next.total = root.total // until the new count arrives, so the header stays put
 	next.resume(root)
 	next.labelAt = time.Now().Add(historyHold)
 	if strings.TrimSpace(h.query.text) != "" {

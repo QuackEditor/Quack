@@ -579,7 +579,7 @@ Quack picks the host from the `origin` remote, or from the first other remote on
 
 Quack sends the host the repository name and a commit ID. If the host can't identify the author of a local commit, Quack checks the remote-tracking branches for a published commit with the same author email and tries its ID. Self-hosted servers and other hosts go straight to Gravatar.
 
-For private repositories, Quack uses the credential Git has saved for that host, without prompting. For GitHub it first tries `GH_TOKEN`, `GITHUB_TOKEN` and the GitHub CLI login. If the host refuses the credential, Quack asks again without it. GitHub noreply addresses already contain an account ID or username, so Quack gets those pictures from GitHub whichever host the repository uses.
+For private repositories, Quack uses the credential Git has saved for that host, without prompting. For GitHub it first tries `GH_TOKEN`, `GITHUB_TOKEN` and the GitHub CLI login. If the host refuses the credential, Quack asks again without it. GitHub noreply addresses already contain an account ID or username, so Quack gets those pictures from GitHub whichever host the repository uses. Bots such as GitHub Actions show their app's logo in GitHub repositories.
 
 If the host has no picture, Quack sends a [SHA-256 hash of the normalized email](https://docs.gravatar.com/rest/hash/) to Gravatar. When the host itself points to a Gravatar, Quack requests that one.
 

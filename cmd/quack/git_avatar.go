@@ -90,6 +90,9 @@ func readAvatar(path string) avatarRecord {
 func (r *avatarResolver) load(ctx context.Context, key, email, id string, stale func(avatarRecord)) avatarRecord {
 	path := r.cachePath(r.cacheKey(ctx, key))
 	old := readAvatar(path)
+	if githubBot(email) && strings.HasPrefix(old.URL, "https://avatars.githubusercontent.com/u/") && strings.HasSuffix(old.URL, "?s=64") {
+		old = avatarRecord{} // older versions cached the pattern
+	}
 	if time.Now().Before(old.Expires) {
 		// The cache is shared across projects. A fallback from an older
 		// version or a different repo hasn't tried this repository's history.

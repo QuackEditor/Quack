@@ -129,3 +129,30 @@ func TestAvatarRefusedCredential(t *testing.T) {
 		t.Fatal(rec.URL, sent)
 	}
 }
+
+func TestAvatarBotLogo(t *testing.T) {
+	root, git := gitFixture(t)
+	t.Setenv("GH_TOKEN", "fixture-token")
+	git("remote", "add", "origin", "git@github.com:org/repo.git")
+	const email = "41898282+github-actions[bot]@users.noreply.github.com"
+	const logo = "https://avatars.githubusercontent.com/in/15368?v=4"
+	data := avatarFixture(t)
+	r := avatarResolver{root: root, dir: t.TempDir(), client: avatarClient()}
+	r.client.Transport = avatarTransport(func(req *http.Request) (*http.Response, error) {
+		switch {
+		case req.URL.Host == "api.github.com":
+			return avatarReply(200, []byte(`{"author":{"avatar_url":"`+logo+`"}}`)), nil
+		case req.URL.String() == logo:
+			return avatarReply(200, data), nil
+		}
+		t.Fatal("unexpected request", req.URL)
+		return nil, nil
+	})
+	// Replace the generated pattern that older versions cached.
+	writeAvatarFixture(t, r.cachePath(email), avatarRecord{URL: "https://avatars.githubusercontent.com/u/41898282?s=64",
+		Pixels: avatarImage(data).Pix, Expires: time.Now().Add(time.Hour)})
+	stale := func(avatarRecord) { t.Fatal("showed the old pattern") }
+	if rec := r.load(context.Background(), email, email, strings.Repeat("a", 40), stale); rec.URL != logo || rec.image() == nil {
+		t.Fatal(rec.URL)
+	}
+}

@@ -53,7 +53,7 @@ func TestAvatarIdentity(t *testing.T) {
 	for email, want := range map[string]string{
 		"123456+username@users.noreply.github.com": "https://avatars.githubusercontent.com/u/123456?s=64",
 		"legacy-user@users.noreply.github.com":     "https://github.com/legacy-user.png?size=64",
-		"123+helper[bot]@users.noreply.github.com": "https://avatars.githubusercontent.com/u/123?s=64",
+		"123+helper[bot]@users.noreply.github.com": "",
 		"../../user@users.noreply.github.com":      "", "user@users.noreply.github.com.evil.test": "", "@users.noreply.github.com": "", "": ""} {
 		if got := githubAvatar(email); got != want {
 			t.Errorf("%s: %q", email, got)

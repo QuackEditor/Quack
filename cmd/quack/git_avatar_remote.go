@@ -33,9 +33,15 @@ var (
 	commitHex      = regexp.MustCompile(`^(?:[0-9a-f]{40}|[0-9a-f]{64})$`)
 )
 
+// A bot's account has only a generated pattern. Its logo belongs to the
+// GitHub App, which the commits API reports.
+func githubBot(email string) bool {
+	return strings.HasSuffix(email, "[bot]@users.noreply.github.com")
+}
+
 func githubAvatar(email string) string {
 	m := noreplyAddress.FindStringSubmatch(email)
-	if m == nil {
+	if m == nil || githubBot(email) {
 		return ""
 	}
 	if m[1] != "" {

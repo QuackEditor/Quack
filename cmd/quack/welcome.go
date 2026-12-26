@@ -143,7 +143,7 @@ const (
 type welcomeLayout struct {
 	button, remote, reopen, clear, list, divider, track box
 	headingX                                            int
-	clearLabel                                          string
+	reopenLabel, clearLabel                             string
 	untitled                                            bool // no room for the heading
 	recent                                              scrollList
 	offset, limit                                       int
@@ -157,9 +157,9 @@ func (a *app) welcomeLayout() welcomeLayout {
 	center := a.w / 2
 	l := welcomeLayout{compact: a.h-bar < 306}
 	if n := len(w.projects); n > 0 {
-		width := min(768, a.w-48)
+		width := min(812, a.w-48)
 		left := (a.w - width) / 2
-		split := left + width*42/100
+		split := left + width*41/100
 		gap := min(50, width/16)
 		center = (left + split - gap) / 2
 		// Grow the list with the window, leaving about half of it to the pond.
@@ -174,31 +174,8 @@ func (a *app) welcomeLayout() welcomeLayout {
 			edited = edited || project.edited
 			missing = missing || w.clearable(project)
 		}
-		x := l.headingX
 		if edited || missing {
-			x += a.width(&a.heading, recentTitle) + 12
-		}
-		if edited {
-			l.reopen = box{x, top + 4, 136, 32}
-		}
-		if missing {
-			l.clearLabel = "Clear not found"
-			l.clear = box{x, top + 4, a.clearWidth(l.clearLabel), 32}
-		}
-		if edited && missing {
-			const gap, least = 8, 112
-			end := l.list.x + l.list.w
-			if x+least+gap+l.clear.w > end {
-				// Narrow windows only have room for the buttons.
-				l.untitled = true
-				x = l.headingX
-				if x+least+gap+l.clear.w > end {
-					l.clearLabel = "Not found"
-					l.clear.w = a.clearWidth(l.clearLabel)
-				}
-			}
-			l.reopen.x, l.reopen.w = x, min(136, end-l.clear.w-gap-x)
-			l.clear.x = x + l.reopen.w + gap
+			a.placeRecentButtons(&l, top+4, edited, missing)
 		}
 	}
 	l.recent = scrollList{
@@ -244,11 +221,40 @@ func (l welcomeLayout) hit(x, y, n int) int {
 	return 0
 }
 
-// Leave the same space beside the trash icon and the end of the label.
-const clearPad, clearIconW, clearGap = 10, 15, 8
+// Leave the same space beside the icon and the end of the label.
+const recentPad, recentIconW, recentIconGap = 10, 15, 8
 
-func (a *app) clearWidth(label string) int {
-	return 2*clearPad + clearIconW + clearGap + a.width(&a.ui, label)
+// Put the buttons after the heading. Where they don't fit, shorten their
+// labels, then drop the heading.
+func (a *app) placeRecentButtons(l *welcomeLayout, y int, edited, missing bool) {
+	const gap = 8
+	end := l.list.x + l.list.w
+	place := func(x int, on bool, label string) box {
+		if !on {
+			return box{}
+		}
+		return box{x, y, 2*recentPad + recentIconW + recentIconGap + a.width(&a.ui, label), 32}
+	}
+	for _, untitled := range [2]bool{false, true} {
+		x := l.headingX
+		if !untitled {
+			x += a.width(&a.heading, recentTitle) + 12
+		}
+		for _, labels := range [3][2]string{
+			{"Reopen edited", "Clear not found"}, {"Reopen edited", "Not found"}, {"Reopen", "Not found"},
+		} {
+			l.untitled, l.reopenLabel, l.clearLabel = untitled, labels[0], labels[1]
+			l.reopen = place(x, edited, labels[0])
+			next := x
+			if edited {
+				next += l.reopen.w + gap
+			}
+			l.clear = place(next, missing, labels[1])
+			if max(l.reopen.x+l.reopen.w, l.clear.x+l.clear.w) <= end {
+				return
+			}
+		}
+	}
 }
 
 // The remove button shows at the right end of a hovered or selected row.
@@ -358,22 +364,20 @@ func (a *app) drawRecent(l welcomeLayout, hit int) {
 	if !l.untitled {
 		a.label(&a.heading, l.headingX, list.y-20, recentTitle, a.fg)
 	}
-	if b := l.reopen; b.w > 0 {
-		over := hit == welcomeEdited
-		if w.selected == welcomeEdited {
+	button := func(id int, b box, kind actionKind, icon symbol, label string) {
+		if b.w == 0 {
+			return
+		}
+		over := hit == id
+		if w.selected == id {
 			a.focusRing(b, actionRadius)
 		}
-		a.actionButton(b, "Reopen edited", plainAction, over, over && w.pressed == welcomeEdited)
+		fg := a.actionFace(b, actionRadius, kind, over, over && w.pressed == id)
+		a.icon(icon, b.x+recentPad+recentIconW/2, b.y+b.h/2, fg)
+		a.text(b.x+recentPad+recentIconW+recentIconGap, b.y+b.h/2+5, label, fg)
 	}
-	if b := l.clear; b.w > 0 {
-		over := hit == welcomeMissing
-		if w.selected == welcomeMissing {
-			a.focusRing(b, actionRadius)
-		}
-		fg := a.actionFace(b, actionRadius, dangerAction, over, over && w.pressed == welcomeMissing)
-		a.icon(iconTrash, b.x+clearPad+clearIconW/2, b.y+b.h/2, fg)
-		a.text(b.x+clearPad+clearIconW+clearGap, b.y+b.h/2+5, l.clearLabel, fg)
-	}
+	button(welcomeEdited, l.reopen, plainAction, iconFolderOpen, l.reopenLabel)
+	button(welcomeMissing, l.clear, dangerAction, iconTrash, l.clearLabel)
 	a.clip = list
 	for i, item := range w.projects {
 		row := box{list.x, list.y + i*recentHeight - l.offset, list.w - 6, recentHeight}
@@ -403,12 +407,13 @@ func (a *app) drawRecent(l welcomeLayout, hit int) {
 			a.rounded(box{cx + 3, cy - 11, 10, 10}, 5, a.bg)
 			a.icon(iconDot, cx+8, cy-6, a.blue)
 		}
-		x, width := row.x+42, row.w-42-recentRemoveW
+		x, width := row.x+42, row.w-50
 		if active {
 			cross := a.dim
 			if hit == remove {
 				cross = a.red
 			}
+			width = row.w - 42 - recentRemoveW
 			a.iconIn(l.removeBox(i), iconTabClose, cross)
 		}
 		a.label(&a.strong, x, row.y+20, a.fitName(&a.strong, item.name, width), name)

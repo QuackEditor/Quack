@@ -123,8 +123,8 @@ func TestRecentButtonsFit(t *testing.T) {
 	for _, size := range [][2]int{{540, 300}, {700, 500}, {860, 620}, {1920, 1080}} {
 		a.w, a.h = size[0], size[1]
 		l := a.welcomeLayout()
-		if l.reopen.w < 112 || l.clear.w != a.clearWidth(l.clearLabel) || l.reopen.x+l.reopen.w >= l.clear.x ||
-			l.clear.x+l.clear.w > l.list.x+l.list.w || l.untitled != (size[0] < 860) {
+		if l.reopen.w == 0 || l.clear.w == 0 || l.reopen.x+l.reopen.w >= l.clear.x ||
+			l.clear.x+l.clear.w > l.list.x+l.list.w || l.untitled != (size[0] == 540) {
 			t.Fatal("buttons don't fit", size, l)
 		}
 	}

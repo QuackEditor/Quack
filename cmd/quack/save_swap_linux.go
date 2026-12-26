@@ -200,14 +200,15 @@ func recoverSaves() []string {
 		if lockSession(f) == nil {
 			var r saveRecord
 			// An incomplete record means the files were never exchanged.
-			note, done := "", true
+			note := ""
+			var recoverErr error
 			if json.NewDecoder(f).Decode(&r) == nil {
-				note, done = r.recover(boot)
+				note, recoverErr = r.recover(boot)
 			}
 			if note != "" {
 				notes = append(notes, note)
 			}
-			if done {
+			if recoverErr == nil {
 				os.Remove(f.Name())
 			}
 		}
@@ -216,28 +217,31 @@ func recoverSaves() []string {
 	return notes
 }
 
-func (r saveRecord) recover(boot string) (note string, done bool) {
+func (r saveRecord) recover(boot string) (note string, err error) {
 	path, tmp := string(r.Path), string(r.Temp)
 	name := filepath.Base(path)
 	now, err := os.Lstat(path)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return "", false
+		return "", err
 	}
 	found := err == nil
 	old, err := os.Lstat(tmp)
 	if err != nil {
-		if !errors.Is(err, os.ErrNotExist) || !found {
+		if !errors.Is(err, os.ErrNotExist) {
+			return "", err
+		}
+		if !found {
 			// Both are missing when the drive isn't mounted. Try again later.
-			return "", false
+			return "", err
 		}
 		switch savedInfo(now) {
 		case r.New:
 			r.remember(now)
 		case r.Old:
 			// The new file never reached the disk, but its edits did.
-			return r.finish(path, name), true
+			return r.finish(path, name), nil
 		}
-		return "", true
+		return "", nil
 	}
 	kept := fmt.Sprintf("Interrupted save of %s · original kept at %s", name, tmp)
 	switch {
@@ -247,44 +251,47 @@ func (r saveRecord) recover(boot string) (note string, done bool) {
 			note = r.finish(path, name)
 			os.Remove(tmp)
 		}
-		return note, true
+		return note, nil
 	case savedInfo(old) != r.Old:
-		return "", true // not a file we know
+		return "", nil // not a file we know
 	case !found || savedInfo(now).Inode != r.New.Inode:
-		return kept, true
+		return kept, nil
 	}
 	f, err := os.Open(path)
 	if err != nil {
-		return "", false
+		return "", err
 	}
 	defer f.Close()
 	if r.Boot != boot {
 		if savedInfo(now).Mtime != r.New.Mtime {
-			return kept, true // edited since, so neither version is ours to drop
+			return kept, nil // edited since, so neither version is ours to drop
 		}
 		sum := crc32.New(saveTable)
 		n, err := io.Copy(sum, f)
 		if err != nil || n != r.New.Size || sum.Sum32() != r.Sum {
 			if r.rebuild(tmp) == nil {
 				os.Remove(tmp)
-				return "Finished saving " + name + " after an interruption", true
+				return "Finished saving " + name + " after an interruption", nil
 			}
-			if exchangeFiles(tmp, path) != nil || flushDir(filepath.Dir(path)) != nil {
-				return "", false
+			if err := exchangeFiles(tmp, path); err != nil {
+				return "", err
+			}
+			if err := flushDir(filepath.Dir(path)); err != nil {
+				return "", err
 			}
 			os.Remove(tmp)
-			return "Restored " + name + " after an interrupted save", true
+			return "Restored " + name + " after an interrupted save", nil
 		}
 	}
 	// Only Quack stopped, or everything reached the disk before the crash.
-	if f.Sync() != nil {
-		return "", false
+	if err := f.Sync(); err != nil {
+		return "", err
 	}
 	if savedInfo(now) == r.New {
 		r.remember(now)
 	}
 	os.Remove(tmp)
-	return "", true
+	return "", nil
 }
 
 // finish repeats a save that left the original in place.

@@ -33,6 +33,23 @@ jobs:
     name: BSD
     uses: ./.github/workflows/bsd.yml
 
+  # This run can't rerun itself, so another workflow waits for it to end. That one
+  # follows every later attempt too.
+  retry:
+    name: Retry without a machine
+    if: >-
+      always() && github.ref_type == 'tag' && github.run_attempt == 1 &&
+      (needs.desktop.result != 'success' || needs.bsd.result != 'success')
+    needs: [desktop, bsd]
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+    steps:
+      - name: Start the retries
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run retry-release.yml --repo "$GITHUB_REPOSITORY" --field run="$GITHUB_RUN_ID"
+
   release:
     name: Publish release
     needs: [desktop, bsd]

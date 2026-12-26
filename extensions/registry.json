@@ -7,7 +7,7 @@
       "version": "0.1.1",
       "api": 1,
       "repository": "https://github.com/QuackEditor/quack-ext-issues.git",
-      "commit": "7d32dd92ae3abe0f0b21ae854e2b8844a9d61015",
+      "commit": "e2e7bd3102762cd43c33112fcbb925e0d8914c4b",
       "tag": "",
       "stars": 0,
       "description": "Browse GitHub and GitLab issues, read replies, check out pull requests and see CI results.",
@@ -22,9 +22,13 @@
       "readme": "Issues & Pull Requests\n\nBrowse GitHub and GitLab issues, read replies and see which checks passed on a pull request in Quack. You can also check out a branch or open a pull request. GitHub Enterprise and self-managed GitLab are supported.\n\nInstall\n\nOpen Settings → Extensions → Discover, search for Issues & Pull Requests and choose Install. Review the repository and permissions before confirming.\n\nYou can also choose Extensions: Install from Git and enter https://github.com/QuackEditor/quack-ext-issues.git.\n\nUse\n\nIn the command palette, choose Issues & Pull Requests: Show Issues or Issues & Pull Requests: Show Pull Requests. Select a row to read it. Right-click a pull request to check it out.\n\n• It reads the project's remotes and prefers upstream, then origin. Choose Repository picks another one. For a server that it doesn't know, it asks once what runs there.\n• Public projects on github.com and gitlab.com need no login. Sign In offers a login that gh or Git already has, or asks for a token.\n• An issue opens with all of its replies, each under its author. GitLab only shows replies after you sign in.\n• Check Out fetches into a branch named pr/<number> and never overwrites commits that only you have.\n• Create Pull Request offers Quack's push review first if the branch isn't up to date on the server. Quack then shows what it sends and as whom.\n\nTokens\n\nService  │  What the token needs\nGitHub, other people's public repositories  │  A classic token with public_repo. Fine-grained tokens can't open pull requests there.\nGitHub, your own repositories  │  A fine-grained token that can read Issues, Checks and Commit statuses, and write Pull requests\nGitLab  │  read_api to read, api to create merge requests\n\nAdd a service\n\nWrite a file like github.ts that implements Provider, then add it to services in repository.ts and to accounts in quack.json. Test it with quack-ext test ..\n\nNot yet supported: merging, reviews and comments.",
       "icon": "4664aa8084835b71e0403106e993772c3aa954bc3a184d5864554e4b5bb1eb03",
       "screenshots": [
-        "35ca6ff417459b2c7fe5fee33ce28722e6987010d400d23f6d603c6d9c10c6d6",
-        "57d18ff6fa95228024cc761f792a688518e8a21820bd6e7b9dd6ad97671291ee"
-      ]
+        "06f89b6cd7a4aaccad2f4e9e8dfe86a3667168f128014b41eb4f7f470541c446",
+        "8d5767c7fa78f17cb1a1d61fc20cc9560f6ecf73441ba51a1ee3ea0e41ee89ff"
+      ],
+      "screenshots2x": {
+        "06f89b6cd7a4aaccad2f4e9e8dfe86a3667168f128014b41eb4f7f470541c446": "4f44a446e9e2fb0df358e69c873a5ae354e2d68a0f5011f1c9ecf0a41f969ed4",
+        "8d5767c7fa78f17cb1a1d61fc20cc9560f6ecf73441ba51a1ee3ea0e41ee89ff": "664b39fd010bfd164f1361123989a7e8696e4e72da29535c6077c4396196c7be"
+      }
     }
   ],
   "delisted": []

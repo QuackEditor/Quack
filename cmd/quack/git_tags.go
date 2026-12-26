@@ -3,21 +3,27 @@ package main
 import (
 	"context"
 	"errors"
+	"strconv"
 	"strings"
 )
 
-type gitRef struct{ name, id string }
+type gitRef struct {
+	name, id  string
+	committed int64
+}
 
 // List branches and tags with the commits they stand for, in the order of
 // their full names. An annotated tag stands for the commit it describes. Skip
 // aliases like origin/HEAD and tags of anything other than a commit.
 func readRefs(ctx context.Context, root string) (list []gitRef, err error) {
-	out, err := gitRun(ctx, root, "", "for-each-ref", "--format=%(refname)%09%(symref)%09%(objecttype)%09%(objectname)%09%(*objecttype)%09%(*objectname)", "refs/heads", "refs/remotes", "refs/tags")
+	out, err := gitRun(ctx, root, "", "for-each-ref", "--format=%(committerdate:unix)%(*committerdate:unix)%09%(refname)%09%(symref)%09%(objecttype)%09%(objectname)%09%(*objecttype)%09%(*objectname)", "refs/heads", "refs/remotes", "refs/tags")
 	if err != nil {
 		return nil, err
 	}
 	for _, line := range strings.Split(out, "\n") {
-		f := strings.Split(line, "\t")
+		// Only the commit or the annotated tag’s target has a committer date.
+		stamp, fields, _ := strings.Cut(line, "\t")
+		f := strings.Split(fields, "\t")
 		if len(f) == 4 {
 			f = append(f, "", "") // trimmed from the last line
 		}
@@ -28,7 +34,8 @@ func readRefs(ctx context.Context, root string) (list []gitRef, err error) {
 			f[2], f[3] = f[4], f[5]
 		}
 		if f[2] == "commit" {
-			list = append(list, gitRef{f[0], f[3]})
+			committed, _ := strconv.ParseInt(stamp, 10, 64)
+			list = append(list, gitRef{f[0], f[3], committed})
 		}
 	}
 	return list, nil

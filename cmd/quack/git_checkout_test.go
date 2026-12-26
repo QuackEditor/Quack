@@ -249,3 +249,24 @@ func TestBranchPickerEscapeStopsRead(t *testing.T) {
 		t.Fatal("dismissed picker kept reading branches", a.notice)
 	}
 }
+
+func TestBranchPickerCommitDates(t *testing.T) {
+	t.Setenv("GIT_COMMITTER_DATE", "2020-01-01T00:00:00Z")
+	root, git := syncFixture(t)
+	t.Setenv("GIT_COMMITTER_DATE", "2022-01-01T00:00:00Z")
+	git("tag", "-a", "a-old", "-m", "later annotation")
+	git("update-ref", "refs/remotes/origin/a-old", "HEAD")
+	t.Setenv("GIT_COMMITTER_DATE", "2021-01-01T00:00:00Z")
+	git("switch", "-c", "z-new")
+	git("commit", "--allow-empty", "-qm", "newer")
+	git("tag", "z-new-tag")
+	git("update-ref", "refs/remotes/origin/z-topic", "HEAD")
+	git("switch", "test/main")
+	a := historyApp(t, root)
+	a.pickBranch()
+	waitBranchPicker(t, a)
+	want := []string{"z-new", "test/main", "origin/z-topic", "origin/a-old", "z-new-tag", "a-old"}
+	if got := labels(a.picker.menu); !slices.Equal(got, want) {
+		t.Fatal(got)
+	}
+}

@@ -601,7 +601,7 @@ func (a *app) drawOverview(o *commitOverview) {
 	a.drawRevisionClose()
 	if o.loading != nil {
 		if v := a.inspection(); v == nil || v.labelAt.IsZero() {
-			a.note(x+18, s.top()+26, "Loading diff…", a.dim)
+			a.drawEditorLoading()
 		}
 		return
 	}

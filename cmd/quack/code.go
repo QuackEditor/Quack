@@ -165,7 +165,11 @@ func (a *app) codeView() {
 		return
 	}
 	if v := a.inspection(); v != nil && a.revision == nil {
-		if !v.busy() || v.labelAt.IsZero() {
+		if v.busy() {
+			if v.labelAt.IsZero() {
+				a.drawEditorLoading()
+			}
+		} else {
 			a.note(a.Width+14, a.barHeight()+28, a.fitName(&a.small, v.note, a.w-a.Width-25), a.dim)
 		}
 		return
@@ -174,7 +178,7 @@ func (a *app) codeView() {
 	d := a.doc()
 	if p := a.revision; p != nil && p.old == nil {
 		if p.labelAt.IsZero() {
-			a.note(a.Width+14, topBar+20, "Loading revision…", a.dim)
+			a.drawEditorLoading()
 		}
 		return
 	}

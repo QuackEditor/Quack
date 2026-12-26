@@ -69,6 +69,7 @@ type app struct {
 	searchBar                  searchScrollbar
 	spinnerFrame               int
 	nextSpin                   time.Time
+	loading                    loadingSpinner
 	output                     chan result
 	cancel                     context.CancelFunc
 	startSearch                time.Time
@@ -1143,6 +1144,7 @@ func (a *app) tick() {
 		a.drain()
 	}
 	a.animateSearch(now)
+	a.animateLoading(now)
 	if a.notice != "" && now.After(a.until) {
 		a.notice = ""
 		a.paint = true

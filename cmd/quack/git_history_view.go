@@ -428,14 +428,16 @@ func (a *app) drawCommits(s scrollList) {
 	} else if a.sidebarHover() {
 		hover = a.historyAt(a.mx, a.my)
 	}
-	if len(h.rows) == 0 && (!h.loading || h.labelAt.IsZero()) {
+	if len(h.rows) == 0 && h.loading {
+		if h.labelAt.IsZero() {
+			a.drawLoading(box{0, s.top(), a.Width - 1, s.height})
+		}
+	} else if len(h.rows) == 0 {
 		label := "No commits yet"
 		if h.graph != nil {
 			label = "No matching commits"
 		}
-		if h.loading {
-			label = "Loading history…"
-		} else if h.err != nil {
+		if h.err != nil {
 			label = "History unavailable"
 		}
 		a.graphNote(10, s.top()+a.graphPx(20), label, a.dim)

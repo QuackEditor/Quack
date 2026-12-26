@@ -30,22 +30,24 @@ func TestGitLoadingMessages(t *testing.T) {
 		}
 		return text.String()
 	}
+	const spinner = ""
 	check := func(at time.Time, draw func(), want string) {
 		t.Helper()
+		a.loading.shown = false
 		a.paint = false
 		a.pollGitProgress(at.Add(-time.Millisecond))
-		if got := painted(draw); at.IsZero() || a.paint || strings.Contains(got, "…") || strings.Contains(got, "No ") || strings.Contains(got, "Identical") {
+		if got := painted(draw); at.IsZero() || a.paint || a.loading.shown || strings.Contains(got, "…") || strings.Contains(got, "No ") || strings.Contains(got, "Identical") {
 			t.Fatalf("premature message before %q: %q", want, got)
 		}
 		a.pollGitProgress(at)
-		if got := painted(draw); !a.paint || !strings.Contains(got, want) {
+		if got := painted(draw); !a.paint || !strings.Contains(got, want) || want == spinner && !a.loading.shown {
 			t.Fatalf("expected %q at deadline, painted %q", want, got)
 		}
 	}
 
 	a.toggleHistory()
 	drawHistory := func() { a.drawHistory(a.sidebarList()) }
-	check(a.history.labelAt, drawHistory, "Loading history…")
+	check(a.history.labelAt, drawHistory, spinner)
 	waitHistory(t, a)
 	a.prefs.GitAvatars = avatarOff
 	a.history.query.set("missing")
@@ -63,16 +65,16 @@ func TestGitLoadingMessages(t *testing.T) {
 	a.updateHistoryQuery()
 	a.chooseHistory(0, -1, false)
 	v := a.inspection()
-	check(v.labelAt, a.codeView, "Loading changes…")
+	check(v.labelAt, a.codeView, spinner)
 	waitHistory(t, a)
 	a.inspectFile(v, 0)
-	check(v.labelAt, a.codeView, "Loading diff…")
+	check(v.labelAt, a.codeView, spinner)
 	waitHistory(t, a)
 	a.loadHistory("a")
-	check(a.history.labelAt, drawHistory, "Loading history…")
+	check(a.history.labelAt, drawHistory, spinner)
 	waitHistory(t, a)
 	a.chooseHistory(0, -1, false)
-	check(a.revision.labelAt, a.codeView, "Loading revision…")
+	check(a.revision.labelAt, a.codeView, spinner)
 	p := waitRevision(t, a)
 	p.draft.typeText("edit", true)
 	a.pollRevision(time.Now())
@@ -87,7 +89,7 @@ func TestGitLoadingMessages(t *testing.T) {
 	a.git.staged = map[string]stagedFile{"a": {kind: gitAdded}}
 	a.openReview(entry{name: "a", staged: true})
 	defer a.closeReview()
-	check(a.review.labelAt, a.drawReview, "Loading diff…")
+	check(a.review.labelAt, a.drawReview, spinner)
 }
 
 func TestGitProgressOverlap(t *testing.T) {
@@ -117,5 +119,65 @@ func TestGitProgressOverlap(t *testing.T) {
 	a.pollGitProgress(at.Add(time.Second))
 	if a.paint || !a.nextGitProgress.IsZero() {
 		t.Fatal("dismissed history left a pending repaint")
+	}
+}
+
+func TestLoadingSpinner(t *testing.T) {
+	a := scrollApp()
+	a.focused = true
+	a.h = 600
+	prepareStatusPainter(a)
+	a.disks[2] = box{w: 4, h: 4} // no GL to cache the mask
+	now := time.Now()
+	a.paint = false
+	a.animateLoading(now)
+	if a.paint {
+		t.Fatal("animated without a spinner on screen")
+	}
+	a.list = a.list[:0]
+	a.drawLoading(box{100, 50, 400, 300})
+	left, top, right, bottom := a.list[0].x, a.list[0].y, a.list[0].x, a.list[0].y
+	for _, q := range a.list {
+		left, right = min(left, q.x), max(right, q.x+q.w)
+		top, bottom = min(top, q.y), max(bottom, q.y+q.h)
+	}
+	if x, y := (left+right)/2, (top+bottom)/2; int(x) != a.drawX(300) || int(y) != a.drawY(200) {
+		t.Fatal("spinner off center", x, y)
+	}
+	a.animateLoading(now)
+	if !a.paint || a.loading.frame != 1 {
+		t.Fatal("spinner did not advance")
+	}
+	a.paint = false
+	a.animateLoading(now.Add(time.Millisecond))
+	if a.paint {
+		t.Fatal("redrew too soon")
+	}
+	a.focused = false
+	a.animateLoading(now.Add(time.Second))
+	if a.paint {
+		t.Fatal("animated in an unfocused window")
+	}
+}
+
+// Reading a commit and then its diff is one wait for the user.
+func TestInspectionKeepsOneDeadline(t *testing.T) {
+	root, _ := syncFixture(t)
+	a := historyApp(t, root)
+	a.toggleHistory()
+	waitHistory(t, a)
+	a.chooseHistory(0, -1, false)
+	v := a.inspection()
+	a.pollGitProgress(v.labelAt)
+	details, err := v.ref.load(context.Background(), a.root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ch := make(chan inspectionResult, 1)
+	ch <- inspectionResult{details, nil}
+	v.loading = ch
+	a.pollInspection(v)
+	if !v.busy() || !v.labelAt.IsZero() || a.contentPending() {
+		t.Fatal("the diff restarted the delay with the spinner on screen")
 	}
 }

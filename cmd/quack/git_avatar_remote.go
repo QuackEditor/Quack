@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"image"
 	_ "image/gif"
@@ -202,19 +203,24 @@ func avatarBackoff(h http.Header, now time.Time) time.Time {
 	return now.Add(time.Minute)
 }
 
-// A false second result means a transient failure. Back off for the whole
+var errAvatarMissing = errors.New("avatar not available")
+
+// A non-errAvatarMissing error means a transient failure. Back off for the whole
 // host, not just the author whose request exhausted the rate limit.
-func (r *avatarResolver) get(ctx context.Context, raw string, api bool) ([]byte, bool) {
+func (r *avatarResolver) get(ctx context.Context, raw string, api bool) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, raw, nil)
-	if err != nil || ctx.Err() != nil {
-		return nil, false
+	if err != nil {
+		return nil, err
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 	host := req.URL.Host
 	r.mu.Lock()
 	paused := time.Now().Before(r.paused[host])
 	r.mu.Unlock()
 	if paused {
-		return nil, false
+		return nil, errors.New("avatar host paused")
 	}
 	req.Header.Set("User-Agent", "Quack-Git-Avatars")
 	client, token := r.client, ""
@@ -239,14 +245,14 @@ func (r *avatarResolver) get(ctx context.Context, raw string, api bool) ([]byte,
 			req.Header.Set("Authorization", token)
 		}
 	} else if !avatarHost(req.URL) {
-		return nil, true
+		return nil, errAvatarMissing
 	}
 	res, err := client.Do(req)
 	if err != nil {
 		if ctx.Err() == nil {
 			r.pause(host, time.Now().Add(30*time.Second))
 		}
-		return nil, false
+		return nil, err
 	}
 	defer res.Body.Close()
 	limited := res.Header.Get("Retry-After") != "" || res.Header.Get("X-RateLimit-Remaining") == "0"
@@ -262,14 +268,20 @@ func (r *avatarResolver) get(ctx context.Context, raw string, api bool) ([]byte,
 		r.pause(host, avatarBackoff(res.Header, time.Now()))
 	}
 	if res.StatusCode != 200 {
-		return nil, res.StatusCode == 404 || res.StatusCode == 410 || res.StatusCode == 422
+		if res.StatusCode == 404 || res.StatusCode == 410 || res.StatusCode == 422 {
+			return nil, fmt.Errorf("%w: status %d", errAvatarMissing, res.StatusCode)
+		}
+		return nil, fmt.Errorf("avatar status %d", res.StatusCode)
 	}
 	const limit = 2 << 20
 	data, err := io.ReadAll(io.LimitReader(res.Body, limit+1))
-	if err != nil || len(data) > limit {
-		return nil, false
+	if err != nil {
+		return nil, err
 	}
-	return data, true
+	if len(data) > limit {
+		return nil, errors.New("avatar response too large")
+	}
+	return data, nil
 }
 
 func avatarImage(data []byte) *image.NRGBA {
@@ -290,16 +302,19 @@ func avatarImage(data []byte) *image.NRGBA {
 	return out
 }
 
-func (r *avatarResolver) commitAvatar(ctx context.Context, id string) (string, bool) {
-	data, ok := r.get(ctx, r.host.commit(r.repo, id), true)
+func (r *avatarResolver) commitAvatar(ctx context.Context, id string) (string, error) {
+	data, err := r.get(ctx, r.host.commit(r.repo, id), true)
+	if err != nil {
+		return "", err
+	}
 	if len(data) == 0 {
-		return "", ok
+		return "", nil
 	}
 	raw, err := r.host.author(data)
 	if err != nil {
-		return "", false
+		return "", err
 	}
-	return r.host.picture(raw), ok
+	return r.host.picture(raw), nil
 }
 
 func (r *avatarResolver) resolve(ctx context.Context, email, id string, cached avatarRecord) avatarRecord {
@@ -310,8 +325,8 @@ func (r *avatarResolver) resolve(ctx context.Context, email, id string, cached a
 			return false
 		}
 		tried = raw
-		data, ok := r.get(ctx, raw, false)
-		result.transient = result.transient || !ok
+		data, err := r.get(ctx, raw, false)
+		result.transient = result.transient || (err != nil && !errors.Is(err, errAvatarMissing))
 		if img := avatarImage(data); img != nil {
 			result.URL, result.Pixels = raw, img.Pix
 			result.Expires = time.Now().Add(7 * 24 * time.Hour)
@@ -329,13 +344,13 @@ func (r *avatarResolver) resolve(ctx context.Context, email, id string, cached a
 		return result
 	}
 	if commitHex.MatchString(id) && r.hasHost(ctx) {
-		raw, ok := r.commitAvatar(ctx, id)
-		if ok && raw == "" {
+		raw, err := r.commitAvatar(ctx, id)
+		if (err == nil || errors.Is(err, errAvatarMissing)) && raw == "" {
 			if published := r.publishedCommit(ctx, email); published != "" && published != id {
-				raw, ok = r.commitAvatar(ctx, published)
+				raw, err = r.commitAvatar(ctx, published)
 			}
 		}
-		result.transient = result.transient || !ok
+		result.transient = result.transient || (err != nil && !errors.Is(err, errAvatarMissing))
 		// Set this first: the host itself may point to a Gravatar.
 		result.CheckedRepo = sessionID(r.repo)
 		if try(raw) {

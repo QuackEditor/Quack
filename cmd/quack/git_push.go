@@ -17,11 +17,21 @@ type pushReview struct {
 	url                  string
 	outgoing, removed    []string
 	delete, force, track bool
+	branch               string // to push instead of the current one
+}
+
+// The local branch to push and its commit.
+func (p pushReview) local() (name, id string) {
+	if p.branch == "" {
+		return p.snapshot.Branch, p.snapshot.Head
+	}
+	return p.branch, p.snapshot.Refs["refs/heads/"+p.branch]
 }
 
 func (p *pushReview) prepare(ctx context.Context) error {
 	s, t := p.snapshot, p.target
-	if !slices.Contains(s.Remotes, t.Remote) || s.Head == "" || s.Branch == "" || t.Branch == "" || strings.HasPrefix(t.Branch, "-") {
+	name, id := p.local()
+	if !slices.Contains(s.Remotes, t.Remote) || id == "" || name == "" || t.Branch == "" || strings.HasPrefix(t.Branch, "-") {
 		return errors.New("Select a local branch and a remote destination")
 	}
 	if _, err := gitRun(ctx, s.Root, "", "check-ref-format", "refs/heads/"+t.Branch); err != nil {
@@ -59,22 +69,23 @@ func (p *pushReview) prepare(ctx context.Context) error {
 				return e
 			}
 		}
-		p.ref = commitRef{ID: s.Head, From: from, Left: t.name(), Right: s.Branch}
+		p.ref = commitRef{ID: id, From: from, Left: t.name(), Right: name}
 		if p.files, e = p.ref.load(ctx, s.Root); e != nil {
 			return e
 		}
-		p.outgoing, e = list(s.Head, t.ID)
+		p.outgoing, e = list(id, t.ID)
 		if e != nil {
 			return e
 		}
 	}
 	if t.ID != "" {
-		p.removed, e = list(t.ID, s.Head)
+		p.removed, e = list(t.ID, id)
 	}
 	return e
 }
 func (p pushReview) send(ctx context.Context, prompts chan authPrompt) error {
 	s, t := p.snapshot, p.target
+	name, id := p.local()
 	current, e := syncRead(ctx, s.Root, s)
 	if e != nil {
 		return e
@@ -82,17 +93,23 @@ func (p pushReview) send(ctx context.Context, prompts chan authPrompt) error {
 	if current.Head != s.Head || current.Branch != s.Branch || current.Refs[t.ref()] != t.ID || (!p.delete && t.ID != "" && current.Push != s.Push) {
 		return errCheckoutMoved
 	}
+	if p.branch != "" {
+		_, was := s.targets(name)
+		if _, now := current.targets(name); now != was || current.Refs["refs/heads/"+name] != id {
+			return errCheckoutMoved
+		}
+	}
 	addr, e := gitRun(ctx, s.Root, "", "remote", "get-url", "--push", "--all", "--", t.Remote)
 	if e != nil || addr != p.url {
 		return errors.New("Remote address changed · review again")
 	}
 	if !p.force && !p.delete && t.ID != "" {
-		if _, e = gitRun(ctx, s.Root, "", "merge-base", "--is-ancestor", t.ID, s.Head); e != nil {
+		if _, e = gitRun(ctx, s.Root, "", "merge-base", "--is-ancestor", t.ID, id); e != nil {
 			return errors.New("Remote has other commits · fetch and compare first")
 		}
 	}
 	ref := "refs/heads/" + t.Branch
-	src := s.Head
+	src := id
 	if p.delete {
 		src = ""
 	}
@@ -110,7 +127,7 @@ func (p pushReview) send(ctx context.Context, prompts chan authPrompt) error {
 		return e
 	}
 	if p.track && !p.delete {
-		_, e = gitRun(ctx, s.Root, "", "branch", "--set-upstream-to="+t.ref(), "--", s.Branch)
+		_, e = gitRun(ctx, s.Root, "", "branch", "--set-upstream-to="+t.ref(), "--", name)
 		if e != nil {
 			return errors.New("Branch published · set upstream manually")
 		}
@@ -132,6 +149,11 @@ func (a *app) reviewPush(p pushReview) {
 }
 func (a *app) showPush(p pushReview) {
 	s, t := p.snapshot, p.target
+	name, id := p.local()
+	local := s.current()
+	if p.branch != "" {
+		local = "refs/heads/" + name
+	}
 	word := "commits"
 	if len(p.outgoing) == 1 {
 		word = "commit"
@@ -142,13 +164,13 @@ func (a *app) showPush(p pushReview) {
 	} else if p.force {
 		send = a.refAction(s, iconUpload, "Force Push with Lease · %s", nil, t.ref()).risky()
 	} else if t.ID == "" {
-		send = a.refAction(s, iconUpload, "Publish %s → %s", nil, s.current(), t.ref())
+		send = a.refAction(s, iconUpload, "Publish %s → %s", nil, local, t.ref())
 	}
 	label := send.label
 	compare := a.refAction(s, iconCompare, "Compare tips · %s → %s", func() {
 		a.syncHistory(s)
-		a.compareHistory(historyRange{base: historyTarget{id: t.ID, branch: t.name()}, target: historyTarget{id: s.Head, branch: s.Branch}, tips: true}, "")
-	}, t.ref(), s.current())
+		a.compareHistory(historyRange{base: historyTarget{id: t.ID, branch: t.name()}, target: historyTarget{id: id, branch: name}, tips: true}, "")
+	}, t.ref(), local)
 	fetch := choice(iconDownload, "Fetch "+t.Remote, func() { a.fetchSync(s, []string{t.Remote}, false, nil) })
 	run := func() {
 		prompts := make(chan authPrompt, 1)
@@ -179,7 +201,7 @@ func (a *app) showPush(p pushReview) {
 		ask := send.more()
 		ask.run = func() { a.confirmName(send, t.Branch, run) }
 		actions = append(actions, ask)
-	} else if t.ID != s.Head {
+	} else if t.ID != id {
 		ask := send.more()
 		ask.run = func() { a.syncConfirm(send, run) }
 		actions = append(actions, ask)
@@ -194,26 +216,32 @@ func (a *app) showPush(p pushReview) {
 	}
 	actions = append(actions, a.commitMenu(s, "Only on the remote", p.removed)...)
 	actions = append(actions, a.commitMenu(s, "Outgoing", p.outgoing)...)
-	a.syncMenu(a.refAction(s, iconArrowUp, "%s → %s", nil, s.current(), t.ref()), actions...)
+	a.syncMenu(a.refAction(s, iconArrowUp, "%s → %s", nil, local, t.ref()), actions...)
 }
-func (a *app) publishBranch(s syncSnapshot) {
-	title := a.refAction(s, iconUpload, "Publish %s", nil, s.current())
+
+// Without a name, publish the current branch.
+func (a *app) publishBranch(s syncSnapshot, name string) {
+	local, initial := s.current(), s.Branch
+	if name != "" {
+		local, initial = "refs/heads/"+name, name
+	}
+	title := a.refAction(s, iconUpload, "Publish %s", nil, local)
 	a.chooseRemote(s, title, func(remote string) {
-		a.syncInput(a.refAction(s, iconUpload, "Publish %s to %s", nil, s.current(), plain(remote)), "Destination branch", s.Branch, func(branch string) {
+		a.syncInput(a.refAction(s, iconUpload, "Publish %s to %s", nil, local, plain(remote)), "Destination branch", initial, func(branch string) {
 			t := s.target(remote, branch)
 			if t.ID != "" {
 				a.message("Branch already exists · choose Set Push Destination")
 				return
 			}
-			a.syncMenu(a.refAction(s, iconUpload, "Publish %s → %s", nil, s.current(), t.ref()),
-				choice(iconArrowDown, "Publish and set upstream", func() { a.reviewPush(pushReview{snapshot: s, target: t, track: true}) }).more(),
-				choice(iconUpload, "Publish and keep current upstream", func() { a.reviewPush(pushReview{snapshot: s, target: t}) }).more())
+			a.syncMenu(a.refAction(s, iconUpload, "Publish %s → %s", nil, local, t.ref()),
+				choice(iconArrowDown, "Publish and set upstream", func() { a.reviewPush(pushReview{snapshot: s, target: t, branch: name, track: true}) }).more(),
+				choice(iconUpload, "Publish and keep current upstream", func() { a.reviewPush(pushReview{snapshot: s, target: t, branch: name}) }).more())
 		})
 	})
 }
 func (a *app) pushCurrent(s syncSnapshot) {
 	if s.Push.ID == "" {
-		a.publishBranch(s)
+		a.publishBranch(s, "")
 		return
 	}
 	a.reviewPush(pushReview{snapshot: s, target: s.Push})
@@ -223,7 +251,7 @@ func (a *app) verifyAction(s syncSnapshot, r pushReceipt) menuAction {
 }
 
 func (a *app) pushActions(s syncSnapshot) []menuAction {
-	list := []menuAction{choice(iconUpload, "Publish Branch", func() { a.publishBranch(s) }).more()}
+	list := []menuAction{choice(iconUpload, "Publish Branch", func() { a.publishBranch(s, "") }).more()}
 	if r, e := readReceipt(s); e == nil && r != nil {
 		list = append(list, a.verifyAction(s, *r))
 	}

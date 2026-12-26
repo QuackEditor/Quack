@@ -73,8 +73,8 @@ func TestGitInspectWithoutCheckout(t *testing.T) {
 	}
 	press(a, "Escape", 0)
 	a.historyMenu(event{}, idx, historyHit{ref: 1})
-	if a.treeMenu.action(0).label != "Checkout" || a.treeMenu.action(1).label != "Copy Commit ID" {
-		t.Fatal("menu")
+	if got := labels(a.treeMenu.actions); !strings.HasPrefix(got[0], "Checkout ") || !slices.Contains(got, "Copy Branch Name") {
+		t.Fatal(got)
 	}
 	press(a, "Escape", 0)
 	if a.gitJob != nil || a.checkout != nil || d.root != before {

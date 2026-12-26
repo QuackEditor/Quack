@@ -39,13 +39,17 @@ func runAction(t *testing.T, a *app, actions []menuAction, label string) {
 func TestSyncTags(t *testing.T) {
 	a, run, git := rebaseApp(t)
 	id := git("rev-parse", "HEAD~1")
-	click := func(refs ...historyRef) []menuAction {
-		return a.tagActions(snapshotFor(t, a.root), historyCommit{id: id, refs: refs}, historyHit{ref: -1})
+	click := func(tag string) []menuAction {
+		s := snapshotFor(t, a.root)
+		if tag == "" {
+			return []menuAction{a.tagHere(s, id)}
+		}
+		return a.tagMenu(s, tag)
 	}
-	runAction(t, a, click(), "Create Tag")
+	runAction(t, a, click(""), "Create Tag")
 	answer(t, a, "v1")
 	pickMenu(t, a, "Create tag")
-	runAction(t, a, click(), "Create Tag")
+	runAction(t, a, click(""), "Create Tag")
 	answer(t, a, "v2")
 	pickMenu(t, a, "Create tag with")
 	answer(t, a, "#2 is out")
@@ -53,7 +57,7 @@ func TestSyncTags(t *testing.T) {
 		t.Fatal(a.notice)
 	}
 	for name, want := range map[string]string{"v1": "Tag v1 already", "bad name": "Invalid tag name", "-d": "Invalid tag name"} {
-		runAction(t, a, click(), "Create Tag")
+		runAction(t, a, click(""), "Create Tag")
 		if answer(t, a, name); a.picker != nil {
 			pickMenu(t, a, "Create tag")
 		}
@@ -71,13 +75,10 @@ func TestSyncTags(t *testing.T) {
 	if got := refs[id]; !slices.Equal(got, []historyRef{{name: "v1", tag: true}, {name: "v2", tag: true}}) {
 		t.Fatal(got)
 	}
-	if got := labels(click(refs[id]...)); !slices.Equal(got, []string{"Create Tag Here", "Manage Tags"}) {
-		t.Fatal(got)
-	}
 
 	push := func(want string) {
 		t.Helper()
-		runAction(t, a, click(historyRef{name: "v2", tag: true}), "Push tag")
+		runAction(t, a, click("v2"), "Push tag")
 		pickMenu(t, a, "Push tag v2 to origin")
 		if !strings.HasPrefix(a.notice, want) {
 			t.Fatal(a.notice)
@@ -96,14 +97,14 @@ func TestSyncTags(t *testing.T) {
 		t.Fatal("replaced the tag on the server")
 	}
 	// It moved since the menu opened.
-	stale := click(historyRef{name: "v2", tag: true})
+	stale := click("v2")
 	run("tag", "-f", "v2", "HEAD~2")
 	runAction(t, a, stale, "Delete tag")
 	if pickMenu(t, a, "Delete tag"); !strings.HasPrefix(a.notice, "Tag v2 changed") {
 		t.Fatal(a.notice)
 	}
 	id = git("rev-parse", "HEAD~2")
-	runAction(t, a, click(historyRef{name: "v2", tag: true}), "Delete tag")
+	runAction(t, a, click("v2"), "Delete tag")
 	if pickMenu(t, a, "Delete tag"); git("tag", "--list") != "v1" || a.notice != "Deleted tag v2 · was "+id[:7] {
 		t.Fatal(a.notice)
 	}

@@ -13,9 +13,8 @@ type menuAction struct {
 	run   func()
 	refs  []menuRef
 
-	// The rest is for the palette, except for danger.
-	section  string    // heading above the first action of a group
-	note     string    // at the right, like the time of the last fetch
+	section  string    // heading of a group in the palette, a divider in a context menu
+	note     string    // in the palette, at the right, like the time of the last fetch
 	noteRefs []menuRef // inside the note
 	opens    bool      // another menu or a question
 	danger   bool      // loses work, here or on a server

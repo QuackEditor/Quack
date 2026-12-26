@@ -242,7 +242,7 @@ func (a *app) rebaseShown() bool {
 // Whether something else is on screen in place of the tree or a commit.
 func (a *app) sidebarCovered() bool { return a.sidebarResults() != nil || a.rebaseShown() }
 
-func (a *app) openRebase(s syncSnapshot, name string, read func(context.Context) (base, onto string, err error)) {
+func (a *app) openRebase(s syncSnapshot, name string, read func(context.Context) (base, onto string, err error), ready func()) {
 	if e := a.rebase; e != nil && e.changed() < len(e.rows) {
 		a.showRebase()
 		a.message("Start or cancel this rebase first")
@@ -268,6 +268,9 @@ func (a *app) openRebase(s syncSnapshot, name string, read func(context.Context)
 		return func() {
 			a.rebase = newRebaseList(s, base, onto, name, commits)
 			a.showRebase()
+			if ready != nil {
+				ready()
+			}
 		}, nil
 	})
 }
@@ -280,9 +283,17 @@ func (a *app) showRebase() {
 }
 
 // Go back to the parent of a commit and list everything since.
-func (a *app) rebaseFrom(s syncSnapshot, id string) {
+func (a *app) rebaseFrom(s syncSnapshot, id string) { a.rebaseCommit(s, id, "") }
+
+// The same with an action already chosen for the commit. Squashing needs its
+// parent in the list too.
+func (a *app) rebaseCommit(s syncSnapshot, id, action string) {
 	a.openRebase(s, "", func(ctx context.Context) (string, string, error) {
-		out, err := gitRun(ctx, s.Root, "", "rev-list", "--parents", "-n1", id, "--")
+		from := id
+		if action == "squash" {
+			from += "^"
+		}
+		out, err := gitRun(ctx, s.Root, "", "rev-list", "--parents", "-n1", from, "--")
 		if err != nil {
 			return "", "", err
 		}
@@ -293,7 +304,14 @@ func (a *app) rebaseFrom(s syncSnapshot, id string) {
 		case 2:
 			return ids[1], ids[1], nil
 		}
-		return "", "", errors.New("Choose a commit after merge " + id[:7])
+		return "", "", errors.New("Choose a commit after merge " + ids[0][:7])
+	}, func() {
+		e := a.rebase
+		if i := slices.IndexFunc(e.rows, func(r *rebaseRow) bool { return r.id == id }); i >= 0 && action != "" {
+			a.selectRebase(i)
+			a.chooseRebase(action)
+			a.inspectRebase()
+		}
 	})
 }
 
@@ -305,7 +323,7 @@ func (a *app) rebaseSince(s syncSnapshot, g gitGoal) {
 			return "", "", errors.New("Cannot find a common ancestor")
 		}
 		return base, g.ID, nil
-	})
+	}, nil)
 }
 
 const recentCommits = 10
@@ -340,7 +358,7 @@ func (a *app) rebaseRecent(s syncSnapshot) {
 			return "", "", errors.New("The last commit is a merge · nothing to rebase")
 		}
 		return base, base, nil
-	})
+	}, nil)
 }
 
 func (a *app) startRebase() {
@@ -435,6 +453,15 @@ func (a *app) setRebase(action string) {
 	e.change(func() { e.rows[e.selected].action = action })
 	a.paint = true
 	a.revealRow(a.rebasePane().scrollList, e.selected, 0) // the message can cover it
+}
+
+// Go on with the message if the action needs one.
+func (a *app) chooseRebase(action string) {
+	a.setRebase(action)
+	a.focus = rebaseFocus
+	if (action == "reword" || action == "squash") && a.rebase.text != nil {
+		a.focus = rebaseMessage
+	}
 }
 
 type rebaseLayout struct {
@@ -589,15 +616,11 @@ func (a *app) rebaseMenu(e event, all bool) {
 			if a.rebase != list || list.rows[list.selected] != r {
 				return
 			}
-			a.setRebase(v.name)
-			a.focus = rebaseFocus
-			if (v.name == "reword" || v.name == "squash") && list.text != nil {
-				a.focus = rebaseMessage
-			}
+			a.chooseRebase(v.name)
 		}})
 	}
 	if all {
-		actions = append(actions, a.copyID(r.id))
+		actions = append(actions, section("copy", a.copyID(r.id))...)
 	}
 	a.showRevisionMenu(e, actions...)
 }

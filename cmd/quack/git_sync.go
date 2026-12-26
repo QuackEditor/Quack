@@ -41,6 +41,29 @@ func (s syncSnapshot) target(remote, name string) syncTarget {
 	t.ID = s.Refs[t.ref()]
 	return t
 }
+
+// Where Git pulls a local branch from and pushes it to.
+func (s syncSnapshot) targets(name string) (pull, push syncTarget) {
+	prefix := "branch." + name + "."
+	r := s.Config[prefix+"remote"]
+	b := strings.TrimPrefix(s.Config[prefix+"merge"], "refs/heads/")
+	pr := s.Config[prefix+"pushremote"]
+	if pr == "" {
+		pr = s.Config["remote.pushdefault"]
+	}
+	if pr == "" {
+		pr = r
+	}
+	pb := s.Config[prefix+"quackpushbranch"]
+	if pb == "" {
+		pb = name
+		if pr == r && b != "" && s.Config["push.default"] == "upstream" {
+			pb = b
+		}
+	}
+	return s.target(r, b), s.target(pr, pb)
+}
+
 func syncRead(ctx context.Context, root string, prev syncSnapshot) (syncSnapshot, error) {
 	var s syncSnapshot
 	out, err := gitRun(ctx, root, "", "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir", "--git-dir")
@@ -114,25 +137,7 @@ func syncRead(ctx context.Context, root string, prev syncSnapshot) (syncSnapshot
 			s.Config[k] = v
 		}
 	}
-	prefix := "branch." + s.Branch + "."
-	r := s.Config[prefix+"remote"]
-	b := strings.TrimPrefix(s.Config[prefix+"merge"], "refs/heads/")
-	s.Pull = s.target(r, b)
-	pr := s.Config[prefix+"pushremote"]
-	if pr == "" {
-		pr = s.Config["remote.pushdefault"]
-	}
-	if pr == "" {
-		pr = r
-	}
-	pb := s.Config[prefix+"quackpushbranch"]
-	if pb == "" {
-		pb = s.Branch
-		if pr == r && b != "" && s.Config["push.default"] == "upstream" {
-			pb = b
-		}
-	}
-	s.Push = s.target(pr, pb)
+	s.Pull, s.Push = s.targets(s.Branch)
 	for i, t := range []*syncTarget{&s.Pull, &s.Push} {
 		if t.ID == "" || s.Head == "" || s.Branch == "" {
 			continue

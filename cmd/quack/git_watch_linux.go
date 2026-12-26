@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -59,13 +60,13 @@ func (w *gitWatch) arm(ctx context.Context, root, prefix string) {
 	} else if time.Now().Before(w.until) {
 		return
 	}
-	fd := watchCheckout(ctx, root, prefix)
+	fd, err := watchCheckout(ctx, root, prefix)
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	// Periodically check inputs outside the worktree, e.g. global excludes.
 	// Back off on unsupported or oversized trees as well.
 	w.until = time.Now().Add(time.Minute)
-	if fd < 0 {
+	if err != nil {
 		return
 	}
 	if w.closed {
@@ -75,77 +76,99 @@ func (w *gitWatch) arm(ctx context.Context, root, prefix string) {
 	w.fd = fd
 }
 
-func watchCheckout(ctx context.Context, root, prefix string) int {
+func watchCheckout(ctx context.Context, root, prefix string) (int, error) {
 	if os.Getenv("GIT_DIR") != "" || os.Getenv("GIT_WORK_TREE") != "" || os.Getenv("GIT_INDEX_FILE") != "" {
-		return -1
+		return -1, errors.New("custom git environment")
 	}
 	var fs unix.Statfs_t
-	if unix.Statfs(root, &fs) != nil {
-		return -1
+	if err := unix.Statfs(root, &fs); err != nil {
+		return -1, err
 	}
 	switch uint32(fs.Type) {
 	case unix.EXT4_SUPER_MAGIC, unix.XFS_SUPER_MAGIC, unix.BTRFS_SUPER_MAGIC, unix.TMPFS_MAGIC:
 	default:
-		return -1 // Network filesystems may not report remote writes.
+		return -1, errors.New("unsupported filesystem") // Network filesystems may not report remote writes.
 	}
 	repo := strings.TrimSuffix(root, strings.TrimSuffix(prefix, "/"))
 	repo = filepath.Clean(repo)
 	git := filepath.Join(repo, ".git")
-	if info, err := os.Lstat(git); err != nil || !info.IsDir() {
-		return -1 // Linked worktrees and submodules can have external metadata.
+	if info, err := os.Lstat(git); err != nil {
+		return -1, err
+	} else if !info.IsDir() {
+		return -1, errors.New("git metadata is not a directory") // Linked worktrees and submodules can have external metadata.
 	}
-	if _, err := os.Stat(filepath.Join(repo, ".gitmodules")); !os.IsNotExist(err) {
-		return -1
+	if _, err := os.Stat(filepath.Join(repo, ".gitmodules")); err == nil {
+		return -1, errors.New("submodules present")
+	} else if !os.IsNotExist(err) {
+		return -1, err
 	}
 	fd, err := unix.InotifyInit1(unix.IN_NONBLOCK | unix.IN_CLOEXEC)
 	if err != nil {
-		return -1
+		return -1, err
 	}
 	dirs, entries := 256, 16384
-	add := func(dir string) bool {
+	add := func(dir string) error {
 		dirs--
-		if dirs < 0 || ctx.Err() != nil {
-			return false
+		if dirs < 0 {
+			return errors.New("watch directory limit exceeded")
+		}
+		if err := ctx.Err(); err != nil {
+			return err
 		}
 		const mask = unix.IN_MODIFY | unix.IN_ATTRIB | unix.IN_CREATE | unix.IN_DELETE | unix.IN_MOVE | unix.IN_DELETE_SELF | unix.IN_MOVE_SELF | unix.IN_ONLYDIR | unix.IN_DONT_FOLLOW
 		_, err := unix.InotifyAddWatch(fd, dir, mask)
-		return err == nil
+		return err
 	}
-	var walk func(string) bool
-	walk = func(dir string) bool {
-		if !add(dir) {
-			return false
+	var walk func(string) error
+	walk = func(dir string) error {
+		if err := add(dir); err != nil {
+			return err
 		}
 		f, err := os.Open(dir)
 		if err != nil {
-			return false
+			return err
 		}
 		list, err := f.ReadDir(entries + 1)
 		f.Close()
 		entries -= len(list)
-		if entries < 0 || err != nil && err != io.EOF {
-			return false
+		if err != nil && err != io.EOF {
+			return err
+		}
+		if entries < 0 {
+			return errors.New("watch entry limit exceeded")
 		}
 		for _, e := range list {
-			if e.IsDir() && e.Name() != ".git" && !walk(filepath.Join(dir, e.Name())) {
-				return false
+			if e.IsDir() && e.Name() != ".git" {
+				if err := walk(filepath.Join(dir, e.Name())); err != nil {
+					return err
+				}
 			}
 		}
-		return true
+		return nil
 	}
 	// Ancestors contain ignore rules. The index and refs also cover
 	// changes staged outside the open project.
 	for dir := root; dir != repo; {
 		parent := filepath.Dir(dir)
-		if parent == dir || !add(parent) {
+		if parent == dir {
 			unix.Close(fd)
-			return -1
+			return -1, errors.New("project root outside repository")
+		}
+		if err := add(parent); err != nil {
+			unix.Close(fd)
+			return -1, err
 		}
 		dir = parent
 	}
-	if !add(git) || !walk(filepath.Join(git, "refs")) || !walk(filepath.Join(git, "info")) || !walk(root) {
+	if err := add(git); err != nil {
 		unix.Close(fd)
-		return -1
+		return -1, err
 	}
-	return fd
+	for _, dir := range []string{filepath.Join(git, "refs"), filepath.Join(git, "info"), root} {
+		if err := walk(dir); err != nil {
+			unix.Close(fd)
+			return -1, err
+		}
+	}
+	return fd, nil
 }

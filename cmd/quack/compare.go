@@ -122,7 +122,7 @@ func (a *app) startCompare(spec compareSpec) {
 				}
 				ref = buf.Bytes()
 			} else {
-				if path, ok := resolveProjectPath(root, spec.name); ok {
+				if path, e := resolveProjectPath(root, spec.name); e == nil {
 					var f *os.File
 					f, err = openShared(path)
 					if err == nil {

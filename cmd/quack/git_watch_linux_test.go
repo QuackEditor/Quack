@@ -63,3 +63,31 @@ func TestGitWatchFallback(t *testing.T) {
 		t.Fatal("cannot assume submodule metadata lives in the worktree")
 	}
 }
+
+type countErrContext struct {
+	context.Context
+	calls int
+}
+
+func (c *countErrContext) Err() error {
+	c.calls++
+	return c.Context.Err()
+}
+
+func TestGitWatchStopsOnFirstError(t *testing.T) {
+	root := t.TempDir()
+	must(t, os.MkdirAll(filepath.Join(root, ".git", "info"), 0700))
+	must(t, os.MkdirAll(filepath.Join(root, "sub"), 0700))
+	ctx := &countErrContext{Context: context.Background()}
+	fd, err := watchCheckout(ctx, root, "")
+	if fd >= 0 || err == nil {
+		t.Fatalf("expected error without .git/refs, got fd=%d err=%v", fd, err)
+	}
+	if ctx.calls < 2 {
+		t.Skip("local inotify watch could not be installed")
+	}
+	// Only .git and missing .git/refs should be attempted; .git/info and root must not be walked.
+	if ctx.calls != 2 {
+		t.Fatalf("continued walking after refs failed: %d add attempts", ctx.calls)
+	}
+}

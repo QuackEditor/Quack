@@ -193,28 +193,29 @@ func (r *sshProject) readChanged(ctx context.Context, stat func(string) (os.File
 // A live refresh can come while the user is typing. It leaves unsaved edits
 // alone and only says that the file changed. Report whether the tab still
 // needs the checks of any other refresh.
-func (a *app) checkLive(t *tab, s *remoteState) bool {
+func (a *app) checkLive(t *tab, s *remoteState) (bool, error) {
 	info, err := s.stat(t.Name)
 	if err != nil {
-		return t.doc != nil
+		return t.doc != nil, err
 	}
 	if t.doc == nil || a.busy(t) || t.download != nil || sameFile(t.doc.disk, info) {
-		return true
+		return true, nil
 	}
 	if t.large == 0 {
 		t.setFileError(nil) // it may have been missing
 	}
+	var storeErr error
 	if f, ok := s.files[t]; ok && !t.dirty() && t.doc.root.len() <= liveReload {
-		if t.fetched, err = f.store(); err == nil {
+		if t.fetched, storeErr = f.store(); storeErr == nil {
 			a.reloadInPlace(t)
-			return false
+			return false, nil
 		}
 	}
 	if t.noticed != t.doc.disk {
 		t.noticed = t.doc.disk
 		s.outdated = append(s.outdated, t)
 	}
-	return false
+	return false, storeErr
 }
 
 func (a *app) announce(tabs []*tab) {

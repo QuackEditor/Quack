@@ -1,12 +1,15 @@
 # Package recipes
 
-Update these after a release is published. Its checksums aren't public while it is a draft.
+After the [release workflow](../.github/workflows/release.yml) publishes a release, it updates the website and opens a pull request for these recipes. GitHub holds that pull request's tests until someone with write access selects **Approve workflows to run**. It merges once they pass. This needs **Allow GitHub Actions to create and approve pull requests** in the repository's Actions settings.
+
+For a release you publish by hand, run the scripts yourself. The checksums aren't public while it is a draft.
 
 ```sh
 packaging/update.py 0.15.0
+packaging/update_site.py 0.15.0 path/to/gh-pages-checkout
 ```
 
-This sets the version and checksums in every recipe. If you change anything else in `PKGBUILD`, regenerate `.SRCINFO` on Arch with `makepkg --printsrcinfo > .SRCINFO` and raise `pkgrel`.
+`update_site.py` changes the versions in `index.html` and the date in `sitemap.xml`. Add new download targets by hand. `update.py` sets the version and checksums in every recipe. If you change anything else in `PKGBUILD`, regenerate `.SRCINFO` on Arch with `makepkg --printsrcinfo > .SRCINFO` and raise `pkgrel`.
 
 ## deb and rpm
 

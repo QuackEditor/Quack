@@ -10,4 +10,4 @@ Do not run the full tests. They run on CI.
 
 Prompt to push and create a PR after work is complete and turn on auto-merge. Clean up the branches after the PR is auto-merged locally and remotely.
 
-After every new release, update the website in gh-pages with the new targets and version.
+`release.yml` updates the website's version and the package recipes after it publishes a release. Approve the workflow run on the recipe pull request so it can merge. When a release adds a target, add it to the website in `gh-pages` by hand. For a release published by hand, run the scripts in `packaging/README.md`.

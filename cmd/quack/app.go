@@ -1234,6 +1234,9 @@ func (a *app) wait() int {
 	if a.avatars.pending > 0 || a.syncUI.busy != nil || a.blame.pending != nil || !a.blame.due.IsZero() || a.revision.busy() || a.overview().busy() || a.history.busy() || a.graph.busy() || a.gitJob != nil || a.review != nil && a.review.loading != nil || a.git.result != nil || a.changes.result != nil || !a.changes.due.IsZero() || !a.minimap.due.IsZero() {
 		return 32
 	}
+	if a.loading.shown && a.focused {
+		return 32
+	}
 	if c := a.syncUI.editor; c != nil && !c.saveAt.IsZero() {
 		return 80
 	}

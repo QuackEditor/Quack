@@ -185,7 +185,9 @@ func (a *app) codeView() {
 	if d == nil {
 		if t := a.current(); t != nil {
 			if t.merges() {
-				a.note(a.Width+14, topBar+28, "Loading conflict…", a.dim)
+				if a.loading.merge && a.loading.mergeAt.IsZero() {
+					a.drawEditorLoading()
+				}
 			} else if t.diff != nil {
 				a.note(a.Width+14, topBar+28, a.fitName(&a.small, "Select this tab again to load its changes", a.w-a.Width-25), a.dim)
 			} else if t.missing {

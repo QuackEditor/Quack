@@ -181,3 +181,28 @@ func TestInspectionKeepsOneDeadline(t *testing.T) {
 		t.Fatal("the diff restarted the delay with the spinner on screen")
 	}
 }
+
+func TestMergeTabLoading(t *testing.T) {
+	a := scrollApp()
+	a.h = 600
+	prepareStatusPainter(a)
+	a.disks[2] = box{w: 4, h: 4} // no GL to cache the mask
+	a.Tabs[0] = &tab{Name: "a (merge)", diff: &keptDiff{path: "a", merge: true}}
+	// Nothing has started reading the conflict yet.
+	now := time.Now()
+	a.pollGitProgress(now)
+	a.pollGitProgress(now.Add(gitProgressDelay - time.Millisecond))
+	if a.codeView(); a.loading.shown {
+		t.Fatal("spinner within the first 100 ms")
+	}
+	a.paint = false
+	a.pollGitProgress(now.Add(gitProgressDelay))
+	if a.codeView(); !a.loading.shown || !a.paint {
+		t.Fatal("missing spinner")
+	}
+	a.syncUI.editor = &mergeEditor{}
+	a.pollGitProgress(now.Add(time.Second))
+	if a.loading.merge {
+		t.Fatal("still waiting with the editor open")
+	}
+}

@@ -101,8 +101,8 @@ func (m graphMenu) commit() []menuAction {
 		if len(c.parents) < 2 {
 			list = append(list, choice(iconClipboard, "Copy as Patch", func() { a.copyPatch(s, c.id) }))
 		}
-		if remote, repo := s.github(""); repo != "" {
-			list = append(list, choice(iconExternal, "Open on GitHub", func() { a.openOnGitHub(s, remote, repo, c.id) }))
+		if _, repo := s.github(""); repo != "" {
+			list = append(list, choice(iconExternal, "Open on GitHub", func() { a.openOnGitHub(s, c.id) }))
 		}
 	}
 	section("copy", list[slices.IndexFunc(list, func(v menuAction) bool { return v.section == "" }):]...)
@@ -344,7 +344,7 @@ func (m graphMenu) remoteActions(ref string) (sync, remove []menuAction) {
 	sync = append(sync, choice(iconDownload, "Fetch "+remote, func() { a.fetchSync(s, []string{remote}, false, nil) }))
 	if s.Branch != "" && s.Head != "" {
 		if s.Pull.ref() != ref {
-			sync = append(sync, m.act(iconRemote, "Set as Upstream of %s", func() { a.setUpstream(s, ref) }, s.current()))
+			sync = append(sync, m.act(iconRemote, "Set as Upstream of %s", func() { a.setUpstream(s, s.Branch, ref) }, s.current()))
 		}
 		remove = append(remove, m.act(iconTrash, "Delete %s on the Server", func() {
 			a.reviewPush(pushReview{snapshot: s, target: s.target(remote, branch), delete: true})
@@ -383,14 +383,27 @@ func (s syncSnapshot) github(remote string) (name, repo string) {
 	return "", ""
 }
 
-func (a *app) openOnGitHub(s syncSnapshot, remote, repo, id string) {
+func (a *app) openOnGitHub(s syncSnapshot, id string) {
 	a.syncTask("Reading commit", func(ctx context.Context) (func(), error) {
-		out, err := gitRun(ctx, s.Root, "", "rev-list", "--max-count=1", id, "--not", "--remotes="+remote)
-		if err == nil && out != "" {
-			err = errors.New("Push this commit to " + remote + " first")
-		}
+		repo, err := s.githubWith(ctx, id)
 		return func() { a.openExternal("https://github.com/" + repo + "/commit/" + id) }, err
 	})
+}
+
+// The GitHub repository that has a commit. With a fork, new commits can be
+// in only one of them.
+func (s syncSnapshot) githubWith(ctx context.Context, id string) (string, error) {
+	first, _ := s.github("")
+	for _, remote := range append([]string{first}, s.Remotes...) {
+		name, repo := s.github(remote)
+		if repo == "" {
+			continue
+		}
+		if out, err := gitRun(ctx, s.Root, "", "rev-list", "--max-count=1", id, "--not", "--remotes="+name); err != nil || out == "" {
+			return repo, err
+		}
+	}
+	return "", errors.New("Push this commit to " + first + " first")
 }
 
 func (a *app) copyCommitMessage(s syncSnapshot, id string) {
@@ -411,9 +424,10 @@ func (a *app) copyPatch(s syncSnapshot, id string) {
 	})
 }
 
-// A patch that git am and git apply accept.
+// A patch that git am and git apply accept, also if the user's own patches
+// look different. The signature keeps blank lines at the end of the diff.
 func commitPatch(ctx context.Context, root, id string) (string, error) {
-	text, err := gitRun(ctx, root, "", "format-patch", "-1", "--stdout", "--binary", "--no-color", "--no-ext-diff", id, "--")
+	text, err := gitRun(ctx, root, "", "format-patch", "-1", "--stdout", "--no-cover-letter", "--signature=Quack", "--src-prefix=a/", "--dst-prefix=b/", "--binary", "--no-color", "--no-ext-diff", id, "--")
 	if err == nil && !strings.Contains(text, "\ndiff --git ") {
 		err = errors.New("This commit changes no files")
 	}

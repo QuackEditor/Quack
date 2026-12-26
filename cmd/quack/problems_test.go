@@ -127,7 +127,6 @@ func TestProblemsKeepLastReport(t *testing.T) {
 	}
 }
 
-// The TypeScript server only checks files that are open in it.
 func TestProblemsInOpenTabs(t *testing.T) {
 	a := keyApp(t, regularMode, "package a\n")
 	a.prefs.EnableLSP, a.TrustLSP = true, true
@@ -137,7 +136,7 @@ func TestProblemsInOpenTabs(t *testing.T) {
 	}
 	s, err := a.lspSnapshot(lspbridge.Diagnostics, 0, "")
 	must(t, err)
-	if s.query.Name != "three.ts" || !slices.Equal(s.query.Open, []string{"one.ts", "two.js"}) {
+	if s.query.WholeProject || s.query.Name != "three.ts" || !slices.Equal(s.query.Open, []string{"one.ts", "two.js"}) {
 		t.Fatal("expected the other TypeScript tabs", s.query.Name, s.query.Open)
 	}
 	a.languageClient()
@@ -154,10 +153,11 @@ func TestProblemsInOpenTabs(t *testing.T) {
 		t.Fatal("asked again without a change")
 	}
 	a.removeTab(slices.IndexFunc(a.Tabs, func(t *tab) bool { return t.Name == "one.ts" }), true)
+	a.lsp.project.add(&lspbridge.ProjectReport{Group: "typescript", Files: map[string][]lspbridge.Diagnostic{"one.ts": bad}})
 	a.tickDiagnostics(now)
 	files := a.session.problems.files
-	if files["one.ts"] != nil || files["two.js"] == nil || files["lib.ts"] == nil || files["a.go"] == nil {
-		t.Fatal("expected only the closed tab to lose its problems", files)
+	if files["one.ts"] != nil || files["two.js"] == nil || files["lib.ts"] != nil || files["a.go"] == nil {
+		t.Fatal("expected problems only for open tabs", files)
 	}
 	if d.due.IsZero() {
 		t.Fatal("did not tell the server about the closed tab")
@@ -165,7 +165,48 @@ func TestProblemsInOpenTabs(t *testing.T) {
 
 	a.activate(slices.IndexFunc(a.Tabs, func(t *tab) bool { return t.Name == "a.go" }))
 	if s, err = a.lspSnapshot(lspbridge.Diagnostics, 0, ""); err != nil || len(s.query.Open) != 0 {
-		t.Fatal("gopls checks the project by itself", s.query.Open, err)
+		t.Fatal("sent TypeScript tabs to gopls", s.query.Open, err)
+	}
+}
+
+func TestDiagnosticScopeSetting(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	a := settingsApp(960)
+	a.prefs.EnableLSP = true
+	a.current().Name = "active.ts"
+	a.showSettings(projectSettings)
+	defer a.stopLSP()
+	choose := func(id setting) {
+		t.Helper()
+		a.settingsView()
+		for _, c := range a.settings.controls {
+			if c.id == id {
+				a.clickAt(c.x+c.w/2, c.y+c.h/2)
+				p, err := loadPreferences()
+				must(t, err)
+				s, err := a.lspSnapshot(lspbridge.Diagnostics, 0, "")
+				must(t, err)
+				if p.WholeProjectDiagnostics != (id == wholeProjectSetting) || s.query.WholeProject != p.WholeProjectDiagnostics {
+					t.Fatal("diagnostic scope did not reach settings and helper", id)
+				}
+				return
+			}
+		}
+		t.Fatal("missing diagnostic setting", id)
+	}
+	choose(wholeProjectSetting)
+	client := a.languageClient()
+	bad := []lspbridge.Diagnostic{problemAtLine(lspbridge.Error, 0, 0, "bad")}
+	p := &a.session.problems
+	p.publish("extension", map[string][]lspbridge.Diagnostic{"other.ts": bad})
+	client.project.add(&lspbridge.ProjectReport{Group: "typescript", Files: map[string][]lspbridge.Diagnostic{"active.ts": bad, "closed.ts": bad}})
+	a.tickDiagnostics(time.Now())
+	if len(p.shown) != 3 {
+		t.Fatal("missing project problems", p.shown)
+	}
+	choose(openedFilesSetting)
+	if client.ctx.Err() == nil || len(p.shown) != 2 || p.shown["active.ts"] == nil || p.shown["other.ts"] == nil {
+		t.Fatal("switching scope must cancel old work and keep open tabs and extension results", p.shown)
 	}
 }
 

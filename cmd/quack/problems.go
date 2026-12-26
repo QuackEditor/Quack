@@ -32,7 +32,7 @@ type projectProblems struct {
 	muted            bool                                         // leave out files, since servers are off
 	shown            map[string][]lspbridge.Diagnostic            // all of them
 	folded           map[string]bool
-	tabs             map[string]bool // whose server only checks open files
+	tabs             map[string]bool // files eligible for open-tab diagnostics
 	row              position
 	rows             []problemRow // nil after a change
 	errors, warnings int
@@ -76,7 +76,19 @@ func (b *problemInbox) take() *lspbridge.ProjectReport {
 }
 
 func (a *app) pollProblems() {
+	a.syncProblemTabs()
 	if r := a.lsp.project.take(); r != nil {
+		if !a.prefs.WholeProjectDiagnostics {
+			// A server can publish workspace results or reply after a tab closed.
+			for name := range r.Files {
+				if !a.session.problems.tabs[name] {
+					delete(r.Files, name)
+				}
+			}
+			if len(r.Files) == 0 && !r.Reset {
+				return
+			}
+		}
 		a.session.problems.update(r)
 		if !r.Reset {
 			a.closeEmptyProblems()
@@ -210,49 +222,54 @@ func (p *projectProblems) layout() {
 	}
 }
 
-// Whether problems in this tab depend on it being open.
-func (a *app) reportsOpen(t *tab, group string) bool {
-	if t.Untitled || t.Binary || t.missing || t.diff != nil || !lspbridge.NeedsOpenFiles(group) {
-		return false
-	}
-	_, g := a.language(t.Name)
-	return g == group
+func reportsOpen(t *tab) bool {
+	return !t.Untitled && !t.Binary && !t.missing && t.diff == nil
 }
 
-// Closing a tab closes its file in a server that only checks open files. Its
-// problems go away with it, even while another language is active.
-func (a *app) dropClosedProblems() {
+// Track the set even in whole-project mode. Closing an unsaved tab means
+// the server must check the file on disk again.
+func (a *app) syncProblemTabs() {
 	p, open, same := &a.session.problems, 0, true
-	each := func(visit func(string)) {
-		for _, t := range a.Tabs {
-			if _, group := a.language(t.Name); a.reportsOpen(t, group) {
-				visit(t.Name)
-			}
+	for _, t := range a.Tabs {
+		if reportsOpen(t) {
+			open++
+			same = same && p.tabs[t.Name]
 		}
 	}
-	each(func(name string) {
-		open++
-		same = same && p.tabs[name]
-	})
 	if same && open == len(p.tabs) {
 		return
 	}
 	prior := p.tabs
 	p.tabs = make(map[string]bool, open)
-	each(func(name string) { p.tabs[name] = true })
+	for _, t := range a.Tabs {
+		if reportsOpen(t) {
+			p.tabs[t.Name] = true
+		}
+	}
 	if maps.Equal(prior, p.tabs) {
 		return // two tabs share a name
 	}
-	for name := range prior {
-		if !p.tabs[name] && p.files[name] != nil {
-			delete(p.files, name)
-			delete(p.folded, name)
-			p.layout()
-			a.closeEmptyProblems()
-			a.paint = true
-		}
+	if !a.prefs.WholeProjectDiagnostics {
+		a.keepOpenProblems()
 	}
 	a.recheckProblems()
+}
+
+func (a *app) keepOpenProblems() {
+	p := &a.session.problems
+	before := len(p.files)
+	for name := range p.files {
+		if !p.tabs[name] {
+			delete(p.files, name)
+			delete(p.owner, name)
+			delete(p.folded, name)
+		}
+	}
+	if before != len(p.files) {
+		p.layout()
+		a.closeEmptyProblems()
+		a.paint = true
+	}
 }
 
 // Ask again after files change outside the editor. The helper looks for them

@@ -201,11 +201,30 @@ func TestLatePull(t *testing.T) {
 	}
 }
 
-// Servers that wait to be asked get a request for every tab.
 func TestPullOpenTabs(t *testing.T) {
+	for _, scope := range []string{"opened", "typescript", "workspace"} {
+		t.Run(scope, func(t *testing.T) {
+			testPullOrder(t, scope)
+		})
+	}
+}
+
+func testPullOrder(t *testing.T, scope string) {
+	root := t.TempDir()
+	path := func(name string) string { return fileURI(filepath.Join(root, name)) }
+	group := "typescript"
+	if scope == "workspace" {
+		group = "example"
+	}
 	input, in := io.Pipe()
 	output, out := io.Pipe()
-	s := &server{cmd: &exec.Cmd{Args: []string{"test"}}, in: in, pending: make(map[int]chan message), disconnected: make(chan struct{}), done: make(chan struct{}), provider: &struct{ Identifier string }{}}
+	s := &server{
+		cmd: &exec.Cmd{Args: []string{"test"}}, in: in, pending: make(map[int]chan message),
+		disconnected: make(chan struct{}), done: make(chan struct{}),
+		provider: &diagnosticProvider{WorkspaceDiagnostics: scope == "workspace"},
+	}
+	s.diagnostics.openOnly.Store(scope == "opened")
+	s.disk.program = &typeScriptProgram{files: map[string]bool{path("active.ts"): true, path("clean.ts"): true, path("dirty.ts"): true, path("closed.ts"): true}}
 	s.diagnostics.project = make(chan struct{}, 1)
 	go s.receive(bufio.NewReader(output))
 	defer func() {
@@ -214,6 +233,7 @@ func TestPullOpenTabs(t *testing.T) {
 		out.Close()
 		<-s.done
 	}()
+	requests := make(chan string, 16)
 	go func() {
 		fake, r := server{in: out}, bufio.NewReader(input)
 		for {
@@ -221,30 +241,67 @@ func TestPullOpenTabs(t *testing.T) {
 			if err != nil {
 				return
 			}
-			if m.Method == "textDocument/diagnostic" {
+			var p struct{ TextDocument struct{ URI string } }
+			json.Unmarshal(m.Params, &p)
+			name := localFile(root, p.TextDocument.URI)
+			switch m.Method {
+			case "textDocument/didOpen":
+				requests <- "open " + name
+			case "textDocument/diagnostic":
+				requests <- name
 				fake.send(map[string]any{"id": m.ID, "result": json.RawMessage(`{"kind":"full","items":[{"message":"bad"}]}`)})
+			case "workspace/diagnostic":
+				requests <- "workspace"
+				fake.send(map[string]any{"id": m.ID, "result": map[string]any{"items": []any{
+					map[string]any{"uri": path("active.ts"), "kind": "full", "items": []any{}},
+					map[string]any{"uri": path("closed.ts"), "kind": "full", "items": []any{map[string]string{"message": "closed"}}},
+				}}})
 			}
 		}
 	}()
-	root := t.TempDir()
-	for _, name := range []string{"a.ts", "b.ts"} {
-		if err := os.WriteFile(filepath.Join(root, name), []byte("x"), 0600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := s.syncWorkspace(root, lspbridge.Request{Name: "main.ts", Open: []string{"a.ts", "b.ts"}}); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "clean.ts"), []byte("x"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	s.pullOpen(context.Background())
+	q := lspbridge.Request{Name: "active.ts", Open: []string{"clean.ts"}, Drafts: map[string]string{"dirty.ts": "unsaved"}}
+	if err := s.syncWorkspace(root, q); err != nil {
+		t.Fatal(err)
+	}
+	s.diagnosticURI = path(q.Name)
+	s.diagnostics.focus(s.diagnosticURI, 1)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	if err := s.pullDiagnostics(ctx); err != nil {
+		t.Fatal(err)
+	}
+	s.pullBackground(ctx, root, group)
+	want := []string{"active.ts", "clean.ts", "dirty.ts"}
+	if scope == "typescript" {
+		want = append(want, "closed.ts")
+	} else if scope == "workspace" {
+		want = append(want, "workspace")
+	}
 	found := map[string]bool{}
-	for deadline := time.After(5 * time.Second); len(found) < 2; {
+	for len(found) < len(want) {
 		select {
 		case <-s.diagnostics.project:
-			for name := range s.diagnostics.projectReport(root, "typescript").Files {
+			for name := range s.diagnostics.projectReport(root, group).Files {
 				found[name] = true
 			}
-		case <-deadline:
+		case <-ctx.Done():
 			t.Fatal("missing answers", found)
 		}
+	}
+	if len(requests) != 3+len(want) || <-requests != "open active.ts" {
+		t.Fatal("expected exactly three opens starting with the active file")
+	}
+	<-requests
+	<-requests
+	for _, name := range want {
+		if got := <-requests; got != name {
+			t.Fatalf("pulled %s, expected %s", got, name)
+		}
+	}
+	if found["closed.ts"] != (scope != "opened") || len(s.diagnostics.report().Items) != 1 {
+		t.Fatal("wrong scope or lost active result", found)
 	}
 }

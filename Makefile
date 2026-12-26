@@ -31,7 +31,7 @@ endif
 endif
 endif
 
-quack-lsp: $(wildcard cmd/quack-lsp/*.go internal/lspbridge/*.go internal/markdown/*.go) go.mod Makefile
+quack-lsp: $(wildcard cmd/quack-lsp/*.go cmd/quack-lsp/*.js internal/lspbridge/*.go internal/markdown/*.go) go.mod Makefile
 	go build -trimpath -ldflags="-s -w" -o quack-lsp ./cmd/quack-lsp
 
 quack-ext: $(wildcard cmd/quack-ext/*.go cmd/quack-ext/*.js internal/extbridge/*.go internal/lspbridge/*.go internal/markdown/*.go internal/readme/*.go internal/registry/*.go extensions/sdk/*) $(shell find extensions/sdk/template -type f) go.mod go.sum Makefile

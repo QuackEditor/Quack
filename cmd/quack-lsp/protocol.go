@@ -107,7 +107,7 @@ func (s *server) initialize(ctx context.Context) error {
 		ServerInfo   struct{ Name string }
 		Capabilities struct {
 			TextDocumentSync       json.RawMessage
-			DiagnosticProvider     *struct{ Identifier string }
+			DiagnosticProvider     *diagnosticProvider
 			SemanticTokensProvider json.RawMessage
 			PositionEncoding       string
 		}
@@ -165,12 +165,18 @@ func (s *server) syncWorkspace(root string, q lspbridge.Request) error {
 		}
 		drafts[fileURI(filepath.Join(root, name))] = openDraft{text: text}
 	}
-	drafts[fileURI(filepath.Join(root, q.Name))] = openDraft{text: q.Text}
+	// Push servers can start checking as soon as the first didOpen arrives.
+	active := fileURI(filepath.Join(root, q.Name))
+	lang, _ := q.Server.Language(q.Name)
+	if err := s.syncDraft(active, lang, q.Text); err != nil {
+		return err
+	}
+	drafts[active] = openDraft{text: q.Text}
 	s.openClean(root, group, q, drafts)
 	for uri := range s.drafts {
 		if _, ok := drafts[uri]; !ok {
 			s.diagnostics.track(uri, 0)
-			if s.provider != nil {
+			if s.provider != nil && !s.checksClosed(group) {
 				// Nothing asks again about a closed file, so its last answer
 				// would stay forever.
 				s.diagnostics.publish(uri, nil, nil)
@@ -188,6 +194,9 @@ func (s *server) syncWorkspace(root string, q lspbridge.Request) error {
 		}
 	}
 	for uri, d := range drafts {
+		if uri == active {
+			continue
+		}
 		lang, _ := q.Server.Language(localFile(root, uri))
 		if err := s.syncDraft(uri, lang, d.text); err != nil {
 			return err

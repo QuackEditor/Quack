@@ -46,13 +46,15 @@ const (
 	fetchLess
 	fetchMore
 	firstTheme
-	firstKeyboard  setting = 50
-	firstAvatar    setting = 60
-	firstPreset    setting = 70
-	shortcutFilter setting = 99
-	firstFont      setting = 100
-	firstExtension setting = 1 << 19 // beyond any number of fonts
-	firstShortcut  setting = 1 << 20
+	firstKeyboard       setting = 50
+	firstAvatar         setting = 60
+	openedFilesSetting  setting = 65
+	wholeProjectSetting setting = 66
+	firstPreset         setting = 70
+	shortcutFilter      setting = 99
+	firstFont           setting = 100
+	firstExtension      setting = 1 << 19 // beyond any number of fonts
+	firstShortcut       setting = 1 << 20
 )
 
 type settingControl struct {
@@ -196,6 +198,8 @@ func (a *app) changeSetting(id setting) {
 		*p.fontPath(s.family) = s.fonts[id-firstFont].path
 	case id >= firstPreset:
 		p.Shortcuts = shortcutPresets[id-firstPreset]
+	case id == openedFilesSetting || id == wholeProjectSetting:
+		p.WholeProjectDiagnostics = id == wholeProjectSetting
 	case id >= firstAvatar:
 		p.GitAvatars = avatarModes[id-firstAvatar]
 	case id >= firstKeyboard:

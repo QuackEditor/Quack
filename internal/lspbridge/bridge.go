@@ -30,6 +30,7 @@ type Request struct {
 	Highlight          bool              `json:",omitempty"`
 	WatchServer        bool              `json:",omitempty"`
 	Project            bool              `json:",omitempty"` // send ProjectReports
+	WholeProject       bool              `json:",omitempty"` // also check files outside the tabs
 	Server             *Server           `json:",omitempty"` // of an extension, for its files
 	View               *TokenView        `json:",omitempty"`
 }
@@ -156,12 +157,6 @@ type Position struct {
 type TextEdit struct {
 	Range   struct{ Start, End Position }
 	NewText string
-}
-
-// NeedsOpenFiles reports whether a group's servers only check files that are
-// open, so the other tabs have to be open there too.
-func NeedsOpenFiles(group string) bool {
-	return group == "typescript" || strings.Contains(group, "/")
 }
 
 // Language returns the LSP language ID and the group sharing a server.

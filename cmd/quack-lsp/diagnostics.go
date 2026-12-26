@@ -4,8 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/QuackEditor/Quack/internal/lspbridge"
 )
@@ -22,6 +25,7 @@ type diagnosticInbox struct {
 
 	// The rest of the project, whose files may never be opened.
 	project  chan struct{}
+	openOnly atomic.Bool
 	files    map[string][]lspbridge.Diagnostic // by URI, not yet reported
 	listed   map[string]bool                   // URIs last seen with problems
 	reported bool
@@ -31,6 +35,7 @@ type draftDiagnostics struct {
 	version int
 	items   []lspbridge.Diagnostic
 	ready   bool
+	wait    chan struct{} // a background check is waiting for the first publication
 }
 
 func (d *diagnosticInbox) track(uri string, version int) {
@@ -73,6 +78,11 @@ type serverDiagnostic struct {
 func (d *diagnosticInbox) publish(uri string, version *int, raw []serverDiagnostic) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	// Push servers can publish every file in the workspace. Skip unsolicited
+	// problems before converting or forwarding them to the window.
+	if d.openOnly.Load() && d.open[uri] == nil && len(raw) != 0 {
+		return
+	}
 	d.store(uri, version, raw)
 }
 
@@ -110,6 +120,10 @@ func (d *diagnosticInbox) store(uri string, version *int, raw []serverDiagnostic
 		return
 	}
 	doc.items, doc.ready = items, true
+	if doc.wait != nil {
+		close(doc.wait)
+		doc.wait = nil
+	}
 	if doc == d.active {
 		signal(d.changed)
 	}
@@ -167,29 +181,84 @@ func (s *server) pullDiagnostics(ctx context.Context) error {
 	return err
 }
 
-// Ask about the other tabs in the background, so a long list never delays the
-// active file or the next request, which cancels this.
-func (s *server) pullOpen(ctx context.Context) {
+type diagnosticProvider struct {
+	Identifier           string
+	WorkspaceDiagnostics bool
+}
+
+func (s *server) checksClosed(group string) bool {
+	return !s.diagnostics.openOnly.Load() && (group == "typescript" || s.provider != nil && s.provider.WorkspaceDiagnostics)
+}
+
+// The active pull finishes before the reply. Follow it with the other tabs,
+// including unsaved ones, before asking about anything outside the editor.
+// Only this goroutine owns the snapshot. The next sync cancels its requests.
+func (s *server) pullBackground(ctx context.Context, root, group string) {
 	s.cancelPull()
-	if s.provider == nil || len(s.clean) == 0 {
+	active := s.diagnosticURI
+	closed := s.checksClosed(group)
+	if active == "" || !closed && (s.provider == nil || len(s.drafts) < 2) {
 		return
 	}
-	versions := make(map[string]int, len(s.clean))
-	for uri := range s.clean {
-		versions[uri] = s.drafts[uri].version
-	}
+	drafts := maps.Clone(s.drafts)
+	disk := s.disk
 	ctx, s.stopPull = context.WithCancel(ctx)
 	go func() {
-		for uri, version := range versions {
-			items, full, err := s.pull(ctx, uri)
-			if ctx.Err() != nil {
-				return
-			}
-			if err == nil && full {
-				s.diagnostics.answer(uri, version, items)
+		if s.provider != nil {
+			for _, uri := range slices.Sorted(maps.Keys(drafts)) {
+				if uri == active {
+					continue
+				}
+				items, full, err := s.pull(ctx, uri)
+				if ctx.Err() != nil {
+					return
+				}
+				if err == nil && full {
+					s.diagnostics.answer(uri, drafts[uri].version, items)
+				}
 			}
 		}
+		if !closed || ctx.Err() != nil {
+			return
+		}
+		if group == "typescript" {
+			s.pullTypeScript(ctx, root, disk, drafts)
+		} else {
+			s.pullWorkspace(ctx)
+		}
 	}()
+}
+
+// Workspace answers can overlap the document pulls. Keep the more recent
+// draft's answer, including when a closed file just became an open tab.
+func (d *diagnosticInbox) closed(ctx context.Context, uri string, raw []serverDiagnostic) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if ctx.Err() == nil && d.open[uri] == nil {
+		d.store(uri, nil, raw)
+	}
+}
+
+func (s *server) pullWorkspace(ctx context.Context) {
+	params := map[string]any{"previousResultIds": []string{}}
+	if s.provider.Identifier != "" {
+		params["identifier"] = s.provider.Identifier
+	}
+	result, err := s.lookup(ctx, "workspace/diagnostic", params, false)
+	var report struct {
+		Items []struct {
+			URI, Kind string
+			Items     []serverDiagnostic
+		}
+	}
+	if err != nil || json.Unmarshal(result, &report) != nil {
+		return
+	}
+	for _, doc := range report.Items {
+		if doc.Kind == "full" {
+			s.diagnostics.closed(ctx, canonicalURI(doc.URI), doc.Items)
+		}
+	}
 }
 
 func (s *server) cancelPull() {

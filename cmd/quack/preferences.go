@@ -38,6 +38,7 @@ type preferences struct {
 	ScrollSpeed, SmoothFactor, AdaptivePower      float64
 	OverscrollBounce, ScrollPastEnd               bool
 	EnableLSP                                     bool `json:",omitempty"`
+	WholeProjectDiagnostics                       bool `json:",omitempty"`
 	KeepFind                                      bool `json:",omitempty"` // when it loses the focus
 	SemanticHighlighting                          bool
 }
@@ -268,6 +269,13 @@ func (a *app) applyPreferences(p preferences) {
 		a.stopLSP()
 		if a.session != nil {
 			a.session.problems = projectProblems{}
+		}
+	} else if old.WholeProjectDiagnostics != p.WholeProjectDiagnostics {
+		// Discard in-flight reports and resync even if the helper was idle.
+		a.stopLSP()
+		if !p.WholeProjectDiagnostics && a.session != nil {
+			a.syncProblemTabs()
+			a.keepOpenProblems()
 		}
 	} else if c := a.lsp; c != nil && old.SemanticHighlighting != p.SemanticHighlighting {
 		a.clearSemantic()

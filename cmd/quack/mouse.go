@@ -294,7 +294,7 @@ func (a *app) dragInput(f *input, x int) {
 func (a *app) blurSearch() {
 	if a.focus == "search" {
 		a.focus = "code"
-		if a.findOpen() {
+		if a.findFocused() {
 			// A sidebar filter takes the focus without closing Find.
 			a.focus = "dialog"
 		}
@@ -304,6 +304,7 @@ func (a *app) blurSearch() {
 
 func (a *app) mouse(e event) {
 	a.bindEditor()
+	a.syncFind()
 	a.setSymbolModifier(e)
 	if a.titleBarMouse(e) {
 		return
@@ -684,7 +685,11 @@ func (a *app) mouse(e event) {
 		if a.confirming() || a.dialog == "conflict" {
 			return
 		}
-		a.dialogAction(dismissPanel)
+		if a.findFocused() {
+			a.blurFind()
+		} else {
+			a.dialogAction(dismissPanel)
+		}
 	}
 	if e.button == 1 && a.onSplitCorner(x, y) {
 		if doubleClick {
@@ -1094,6 +1099,9 @@ func (a *app) dialogMouse(e event, oldX, oldY int, action func(dialogPart)) bool
 		a.stopScroll()
 		a.paint = true
 		if id == queryField || id == replaceField {
+			if a.dialog == "" {
+				a.dialog = a.findMode()
+			}
 			if id == replaceField {
 				a.focus = "replacement"
 				a.uncoverMatch()

@@ -600,6 +600,9 @@ func (a *app) runCommand(c command) {
 		a.field.set("")
 		a.hexHigh = 0
 	case nextFind, prevFind:
+		if a.findOpen() && !a.findFocused() {
+			a.recordFind()
+		}
 		if a.lastFind == "" || a.lastHex && !d.binary() {
 			a.prompt("find")
 			return

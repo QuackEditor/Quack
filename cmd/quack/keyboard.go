@@ -84,6 +84,7 @@ func (a *app) syncKeyboard() {
 
 func (a *app) key(e event) {
 	a.bindEditor()
+	a.syncFind()
 	a.wrapWork = nil
 	if a.picker != nil && a.picker.auth != nil {
 		if !e.ctrl || e.key == "V" || e.key == "A" {
@@ -204,11 +205,11 @@ func (a *app) runMapped(match keyMatch, c command, e event) {
 // Alt+C, Alt+W and Alt+R change how an open search matches.
 func (a *app) searchToggle(e event) (commandID, bool) {
 	if !e.alt || e.altGr || e.ctrl || e.shift || a.settings != nil || a.picker != nil || a.session == nil ||
-		!(a.findOpen() && !a.doc().binary() || a.focus == "search" && !a.quick) {
+		!(a.findFocused() && !a.doc().binary() || a.focus == "search" && !a.quick) {
 		return 0, false
 	}
 	id, ok := map[string]commandID{"C": matchCase, "W": wholeWord, "R": regularExpression}[e.key]
-	return id, ok && (id != regularExpression || !a.findOpen())
+	return id, ok && (id != regularExpression || !a.findFocused())
 }
 
 func skipsText(skip, s string) bool {
@@ -225,6 +226,7 @@ func (a *app) typed(s string) {
 	if a.checkout != nil && a.gitJob != nil {
 		return
 	}
+	a.syncFind()
 	a.dismissCommitHint()
 	if a.lsp != nil {
 		a.dismissHover()

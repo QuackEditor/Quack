@@ -285,7 +285,7 @@ func (a *app) plainDrawCodePane(s scrollList, d *document, edge, right int) {
 	if find {
 		target = a.matchSummary().target
 		selected = cursor{d.main().lo(), d.main().hi()}
-		if !target.empty() {
+		if a.findFocused() && !target.empty() {
 			at = target.lo()
 		}
 		q = a.field.text
@@ -336,9 +336,9 @@ func (a *app) plainDrawCodePane(s scrollList, d *document, edge, right int) {
 		num := a.muted
 		if active && line == act {
 			num = a.fg
-			// While Find is open the target is the place to look.
+			// While typing in Find the target is the place to look.
 			// Changed lines keep one fill per kind of change.
-			if a.prefs.HighlightLine && !find && (p == nil || p.hunkAt(row) == nil) {
+			if a.prefs.HighlightLine && !(find && a.findFocused()) && (p == nil || p.hunkAt(row) == nil) {
 				a.fill(pane.x, y, pane.w, a.lh, a.lineBG)
 			}
 		}

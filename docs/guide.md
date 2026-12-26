@@ -168,6 +168,8 @@ The **.\*** icon beside them, or Alt+R in the project search field, reads the pr
 
 Find sits below the code and floats over it in small windows. It shows which match you are on, such as **2 of 14**. Counting stops after 10,000 matches and skips files over 1 MiB. The next match has an outline until you select it. Click the arrow buttons or press Enter and Shift+Enter to move between matches. Use ↑ and ↓ in the search field to recall recent searches. Quack keeps up to 32 submitted queries of at most 4 KiB per search mode in memory for this window. Press Esc to cancel a long search.
 
+Clicking outside Find closes it. To keep it open while you edit and switch tabs, turn off **Hide find/replace on blur** in **Settings → Editor**. It then stays until you click its **X** or press Esc. Ctrl+F returns to it.
+
 Expand the chevron for Replace. Its first button selects the next match as **Find next**, then becomes **Replace**. Tab switches fields and Ctrl+Enter replaces all matches. To limit changes to one block, select it and press `Ctrl+Shift+H`. The **Selection** panel replaces matches only in that block. Undo reverses the whole operation. Whole-file Replace All leaves one cursor. Use Select All Occurrences to keep a selection at each match instead.
 
 In any text field, double-click to select a word or triple-click to select the whole value. Hold Ctrl to move or delete by word and Shift to extend a selection. Each field has its own undo and redo history. For example, Ctrl+Z while renaming a file restores the previous name without undoing a code edit.

@@ -12,9 +12,10 @@ import (
 // Servers rely on the editor to tell them about files that change on disk,
 // or problems in files that aren't open would never go away.
 type diskFiles struct {
-	files map[string]diskStamp // by URI
-	next  time.Time            // a slow walk waits longer for the next one
-	off   bool
+	files   map[string]diskStamp // by URI
+	program *typeScriptProgram   // shared by checks of the same files on disk
+	next    time.Time            // a slow walk waits longer for the next one
+	off     bool
 }
 
 type diskStamp struct {
@@ -51,7 +52,9 @@ func (s *server) scanDisk(root, group string) (map[string]diskStamp, error) {
 			}
 			return nil
 		}
-		if _, g := s.config.Language(name); g != group && buildFiles[name] != group && (s.config == nil || !slices.Contains(s.config.ProjectFiles, name)) {
+		// A tsconfig can extend a JSON file of any name.
+		config := group == "typescript" && filepath.Ext(name) == ".json"
+		if _, g := s.config.Language(name); g != group && !config && buildFiles[name] != group && (s.config == nil || !slices.Contains(s.config.ProjectFiles, name)) {
 			return nil
 		}
 		if info, err := e.Info(); err == nil {
@@ -78,6 +81,9 @@ func (s *server) syncDisk(root, group string) error {
 	prior := d.files
 	d.files = files
 	if prior == nil {
+		if group == "typescript" {
+			d.program = &typeScriptProgram{}
+		}
 		return nil
 	}
 	const created, changed, deleted = 1, 2, 3
@@ -99,6 +105,9 @@ func (s *server) syncDisk(root, group string) error {
 	}
 	if len(changes) == 0 {
 		return nil
+	}
+	if group == "typescript" {
+		d.program = &typeScriptProgram{}
 	}
 	return s.notify("workspace/didChangeWatchedFiles", map[string]any{"changes": changes})
 }

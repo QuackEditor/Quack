@@ -253,10 +253,11 @@ func (a *app) lspSnapshot(action string, offset int, newName string) (lspSnapsho
 	_, group := a.language(name)
 	s := lspSnapshot{a.root, lspbridge.Request{Action: action, Name: name, Offset: offset, NewName: newName}, map[string]*tree{}, time.Now()}
 	s.query.Server = a.serveWith(name)
+	s.query.WholeProject = a.prefs.WholeProjectDiagnostics
 	total := 0
 	for _, t := range a.Tabs {
 		if t.Name != name && !t.dirty() {
-			if a.reportsOpen(t, group) {
+			if _, g := a.language(t.Name); g == group && reportsOpen(t) {
 				s.query.Open = append(s.query.Open, t.Name)
 			}
 			continue

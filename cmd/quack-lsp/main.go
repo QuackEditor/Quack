@@ -98,11 +98,11 @@ func localTypeScript(root string) string {
 }
 
 type project struct {
-	root   string
-	active *server
-	events *json.Encoder
-	status lspbridge.ServerStatus
-	whole  bool // the editor wants problems from the whole project
+	root    string
+	active  *server
+	events  *json.Encoder
+	status  lspbridge.ServerStatus
+	reports bool // the editor accepts ProjectReports
 }
 
 func (p *project) report(state, reason string) {
@@ -204,7 +204,10 @@ func (p *project) query(ctx context.Context, q lspbridge.Request) (r lspbridge.R
 	cmd := p.active.cmd
 	stop := context.AfterFunc(ctx, func() { terminate(cmd) })
 	defer stop()
-	if p.whole && (starting || q.Action == lspbridge.Diagnostics) {
+	if starting || q.Action == lspbridge.Diagnostics {
+		p.active.diagnostics.openOnly.Store(!q.WholeProject)
+	}
+	if p.reports && (starting || q.Action == lspbridge.Diagnostics) {
 		if err = p.active.syncDisk(p.root, group); err != nil {
 			return r, p.failed(err)
 		}
@@ -295,7 +298,7 @@ func (p *project) serve(in io.Reader, out io.Writer, idle time.Duration) {
 		if p.active != nil {
 			disconnected = p.active.disconnected
 			changed, refresh = p.active.diagnostics.changed, p.active.diagnostics.refresh
-			if p.whole {
+			if p.reports {
 				listed = p.active.diagnostics.project
 			}
 			colors, colorRefresh = p.active.tokens.result, p.active.tokens.refresh
@@ -332,13 +335,14 @@ func (p *project) serve(in io.Reader, out io.Writer, idle time.Duration) {
 			}
 		case <-refresh:
 			// A server-initiated refresh must not extend the idle lifetime.
+			p.active.cancelPull()
 			timeout, stop := context.WithTimeout(ctx, 30*time.Second)
 			cmd := p.active.cmd
 			kill := context.AfterFunc(timeout, func() { terminate(cmd) })
 			p.active.pullDiagnostics(timeout)
 			kill()
 			stop()
-			p.active.pullOpen(ctx)
+			p.active.pullBackground(ctx, p.root, p.status.Group)
 		case q := <-requests:
 			timer.Stop()
 			if q.Action == lspbridge.Semantic {
@@ -365,7 +369,7 @@ func (p *project) serve(in io.Reader, out io.Writer, idle time.Duration) {
 			if q.WatchServer {
 				p.events = enc
 			}
-			p.whole = p.whole || q.Project
+			p.reports = p.reports || q.Project
 			if p.active != nil && q.Action == lspbridge.Diagnostics {
 				p.active.cancelPull()
 			}
@@ -377,7 +381,7 @@ func (p *project) serve(in io.Reader, out io.Writer, idle time.Duration) {
 				return
 			}
 			if err == nil && q.Action == lspbridge.Diagnostics {
-				p.active.pullOpen(ctx)
+				p.active.pullBackground(ctx, p.root, p.status.Group)
 			}
 			timer = time.NewTimer(idle)
 		}

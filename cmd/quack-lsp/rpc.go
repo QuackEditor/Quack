@@ -80,7 +80,7 @@ type server struct {
 	version        int
 	incremental    bool
 	save, saveText bool
-	provider       *struct{ Identifier string }
+	provider       *diagnosticProvider
 	diagnosticURI  string
 	diagnostics    diagnosticInbox
 	tokens         tokenSession

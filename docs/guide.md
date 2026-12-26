@@ -439,7 +439,11 @@ Red squiggles mark errors and amber squiggles mark warnings. Quack shows a short
 
 When the project has problems, the status bar shows how many beside the line and column, in red if there are errors and in amber if there are only warnings. Click the count to open the **Problems panel** below the editor, or run **Toggle Problems Panel** from the command palette. It groups problems by file, starting with files that have errors. Click a problem to jump to it or a file name to fold its list. Drag the panel's top edge or header to resize it, or double-click either to restore the default height. The panel closes when the last problem is fixed. Quack remembers the height and whether the panel is open for each project.
 
-How much of the project the panel covers depends on the language server. gopls finds compile errors in every package, but only adds warnings for packages with an open file. rust-analyzer checks every crate. TypeScript servers check every open TypeScript and JavaScript tab, so closing a tab removes its problems. clangd and Pyright only report the current file and any with unsaved edits. Quack looks for files that changed on disk when its window regains focus or the Git status changes, then asks the server again.
+Choose **Settings → Project tools → LSP diagnostics** to control which files appear in Problems. **Opened files** is the default. Quack sends the active file first, then the other tabs handled by the same server, including unsaved edits. **Whole project** also checks closed files in the background. Servers that push their own reports control their timing and how much of the workspace they cover. Problems published directly by extensions are independent of this setting.
+
+For TypeScript and JavaScript, **Whole project** uses the compiler's file list. Quack starts at the project's `tsconfig.json` or `jsconfig.json` and follows project references. If the folder has no root config, Quack uses the top-level configs in its subfolders. The compiler resolves `extends`, `files`, `include`, `exclude` and imports. An excluded file can still be part of the program through an import. Open tabs are always checked. With no config, only open tabs are checked. For older versions using `typescript-language-server`, install `typescript` in the project for closed-file checks.
+
+Quack looks for files that changed on disk when its window regains focus or the Git status changes, then asks the server again.
 
 Pause over a symbol to see type information and documentation without moving the caret. Quack renders Markdown and highlights signatures and code examples using the editor's syntax colors. Long panels have a scrollbar and use the editor's scrolling settings.
 
@@ -845,7 +849,7 @@ The tabs in the title bar group the settings. Click one, press `Ctrl+Tab` or `Ct
 | **Editor** | Line numbers, current line highlight, ligatures, word wrap, indent guides, caret and minimap |
 | **Shortcuts** | Keyboard mode, shortcut presets and a [shortcut for each command](#custom-shortcuts) |
 | **Scrolling** | Overscroll, scrolling past the last line, speed and smoothing |
-| **Project tools** | Language servers, semantic highlighting, Git auto-fetch, avatars and clearing caches |
+| **Project tools** | Language servers, diagnostic scope, semantic highlighting, Git auto-fetch, avatars and clearing caches |
 
 **[Keyboard mode](#keyboard-mode)** switches between Regular, Vim and Emacs.
 

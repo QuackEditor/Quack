@@ -20,16 +20,17 @@ func (a *app) control(id setting, b box) bool {
 }
 
 const (
-	settingsTop = 28
-	warningH    = 34
-	settingsEnd = 24
-	toggleH     = 44
-	minimapGap  = 10 // keeps the hint clear of the stepper
-	hintH       = 16 // below the label of a toggle
-	sliderH     = 68
-	fontsH      = 76
-	avatarsH    = 140
-	cachesH     = 60
+	settingsTop  = 28
+	warningH     = 34
+	settingsEnd  = 24
+	toggleH      = 44
+	minimapGap   = 10 // keeps the hint clear of the stepper
+	hintH        = 16 // below the label of a toggle
+	sliderH      = 68
+	fontsH       = 76
+	diagnosticsH = 88
+	avatarsH     = 140
+	cachesH      = 60
 )
 
 type settingToggle struct {
@@ -142,7 +143,7 @@ func (a *app) settingsHeight(c settingsColumn) int {
 		}
 		return h
 	}
-	return h + c.togglesH(a.projectToggles()) + c.pairH(a.fetchToggle()) + avatarsH + cachesH
+	return h + c.togglesH(a.projectToggles()) + diagnosticsH + c.pairH(a.fetchToggle()) + avatarsH + cachesH
 }
 
 func (a *app) settingsView() {
@@ -313,6 +314,15 @@ func (a *app) scrollingSettings(c settingsColumn) {
 func (a *app) projectSettings(c settingsColumn) {
 	gap := c.gap()
 	a.settingToggles(&c, a.projectToggles())
+	a.text(c.x, c.y+21, "LSP diagnostics", a.fg)
+	width := min(170, (c.w-gap)/2)
+	for i, label := range []string{"Opened files", "Whole project"} {
+		b := box{c.x + i*(width+gap), c.y + 32, width, 38}
+		id := openedFilesSetting + setting(i)
+		on := (id == wholeProjectSetting) == a.prefs.WholeProjectDiagnostics
+		a.actionButton(b, label, chosenAction(on), a.control(id, b), a.settings.pressed == id)
+	}
+	c.y += diagnosticsH
 	minutes := a.prefs.FetchMinutes
 	a.pairedSetting(&c, a.fetchToggle(), fetchLess, "Fetch interval", strconv.Itoa(minutes)+" min", minutes > 1, minutes < 120)
 	a.text(c.x, c.y+25, "Git avatars", a.fg)

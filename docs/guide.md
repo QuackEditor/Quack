@@ -170,7 +170,9 @@ Find sits below the code and floats over it in small windows. It shows which mat
 
 Clicking outside Find closes it. To keep it open while you edit and switch tabs, turn off **Hide find/replace on blur** in **Settings → Editor**. It then stays until you click its **X** or press Esc. Ctrl+F returns to it.
 
-Expand the chevron for Replace. Its first button selects the next match as **Find next**, then becomes **Replace**. Tab switches fields and Ctrl+Enter replaces all matches. To limit changes to one block, select it and press `Ctrl+Shift+H`. The **Selection** panel replaces matches only in that block. Undo reverses the whole operation. Whole-file Replace All leaves one cursor. Use Select All Occurrences to keep a selection at each match instead.
+Expand the chevron for Replace. Its first button selects the next match as **Find next**, then becomes **Replace**. Tab switches fields and Ctrl+Enter replaces all matches. To limit changes to one block, select it and press `Ctrl+Alt+R`. The **Selection** panel replaces matches only in that block. Undo reverses the whole operation. Whole-file Replace All leaves one cursor. Use Select All Occurrences to keep a selection at each match instead.
+
+Press `Ctrl+Shift+H` to search and replace across the project. **Replace with** appears below the project search, and Tab switches between the two. Press Enter there or click **Replace all**, then confirm. Quack replaces every match in the list and skips binary and read-only files. If a match changed since the search, it leaves all files alone. The files open as unsaved drafts, each with a single undo step. Review them, then press Ctrl+Shift+S to save all. In a regular expression search, `$1` and `${name}` insert a group. A search that stops at 3,000 matches has to be narrowed first. To replace within one folder, use **Search in Folder** before pressing the shortcut.
 
 In any text field, double-click to select a word or triple-click to select the whole value. Hold Ctrl to move or delete by word and Shift to extend a selection. Each field has its own undo and redo history. For example, Ctrl+Z while renaming a file restores the previous name without undoing a code edit.
 
@@ -215,7 +217,8 @@ Closing an edited tab prompts you to save, discard or cancel. Enter saves by def
 | Delete backward or forward, removing any intervening whitespace on the first press and the token on the next | Ctrl+Backspace or Ctrl+Delete |
 | Skip a match by moving only the newest selection | Ctrl+Shift+D |
 | Split the selection into cursors at the end of each selected line | Ctrl+Shift+L |
-| Replace all in one selected block | Ctrl+Shift+H |
+| Search and replace across the project | Ctrl+Shift+H, Tab between fields, Enter |
+| Replace all in one selected block | Ctrl+Alt+R |
 | Select, delete or join lines | Ctrl+L, Ctrl+Shift+K or Shift+Delete, Ctrl+J |
 | Move lines up or down | Alt+Up or Alt+Down |
 | Duplicate lines above or below | Alt+Shift+Up or Alt+Shift+Down |

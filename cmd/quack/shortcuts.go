@@ -319,7 +319,7 @@ func (a *app) popupOrDialog() bool {
 // The sidebar and its search only run commands that don't need the editor.
 func (a *app) sidebarCommand(id commandID) bool {
 	switch id {
-	case newTab, nextResult, prevResult, reopenTab, revealFile, replaceSelection, findHex, toggleGitView, nextChangedFile, prevChangedFile, pickKeyboardMode:
+	case newTab, nextResult, prevResult, reopenTab, revealFile, replaceSelection, replaceProject, findHex, toggleGitView, nextChangedFile, prevChangedFile, pickKeyboardMode:
 		return true
 	case nextChange, prevChange:
 		return a.sidebarFocused() && (a.gitView != nil || a.revision != nil)
@@ -341,7 +341,7 @@ func (a *app) shortcutApplies(c command) bool {
 		return false
 	}
 	code := a.focus == "code"
-	if !code && a.focus != "search" && !a.sidebarFocused() {
+	if !code && !a.searchFocused() && !a.sidebarFocused() {
 		return false
 	}
 	switch c.id {

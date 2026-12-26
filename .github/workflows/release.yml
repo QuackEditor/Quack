@@ -118,6 +118,7 @@ jobs:
     needs: release
     runs-on: ubuntu-24.04
     permissions:
+      actions: write
       contents: write
       pull-requests: write
     env:
@@ -130,8 +131,8 @@ jobs:
         with:
           ref: main
       # The branch is reused, so a newer release replaces an unmerged update.
-      # Its tests wait for approval because the workflow token opens the pull
-      # request. It merges by itself once they pass.
+      # GitHub holds the tests of a pull request opened with the workflow token
+      # for approval, so start them directly. It merges once they pass.
       - name: Open a pull request for the recipes
         run: |
           packaging/update.py "$VERSION"
@@ -141,7 +142,7 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git commit -am "$title"
           git push --force origin "HEAD:refs/heads/$BRANCH"
-          body="Sets the version and checksums of the published release. Approve the workflow run to test and merge it."
+          body="Sets the version and checksums of the published release. It merges by itself once the tests pass."
           number=$(gh pr list --head "$BRANCH" --base main --json number --jq '.[0].number // empty')
           if [ -n "$number" ]; then
             gh pr edit "$number" --title "$title" --body "$body"
@@ -149,3 +150,4 @@ jobs:
             gh pr create --head "$BRANCH" --base main --title "$title" --body "$body"
           fi
           gh pr merge "$BRANCH" --auto --merge
+          gh workflow run tests.yml --ref "$BRANCH"

@@ -228,3 +228,39 @@ func TestSyncRebaseListFits(t *testing.T) {
 		t.Fatal(n)
 	}
 }
+
+// Skipping a commit that is only stopped for editing would lose the edits.
+func TestSyncEditStopHasNoSkip(t *testing.T) {
+	a, _, _ := rebaseApp(t)
+	s := snapshotFor(t, a.root)
+	runRebase(t, s, rebaseGoal(t, s, s.Pull.ID, "pick one", "edit two", "pick three", "pick four"))
+	a.recoverMenu(snapshotFor(t, a.root))
+	if names := menuNames(a); !slices.Contains(names, "Continue Rebase") || slices.Contains(names, "Skip This Commit") {
+		t.Fatal(names)
+	}
+	// Git marks a conflict in a squash the same way.
+	a, run, git := rebaseApp(t)
+	for _, text := range []string{"five", "six", "seven"} {
+		write(t, a, "a", text+"\n")
+		run("commit", "-qam", text)
+	}
+	s = snapshotFor(t, a.root)
+	runRebase(t, s, rebaseGoal(t, s, git("rev-parse", "HEAD~3"), "pick five", "squash seven", "squash six"))
+	a.recoverMenu(snapshotFor(t, a.root))
+	if names := menuNames(a); !slices.Contains(names, "Skip This Commit") {
+		t.Fatal(names)
+	}
+}
+
+// Closing the window stops Git, but the typed messages are still needed.
+func TestSyncRebaseRecordAfterClose(t *testing.T) {
+	a, _, _ := rebaseApp(t)
+	s := snapshotFor(t, a.root)
+	r := runRebase(t, s, rebaseGoal(t, s, s.Pull.ID, "pick one", "edit two", "pick three", "reword four:Last"))
+	r.Phase = "integrating"
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := recordOutcome(ctx, s, r, ctx.Err()); err == nil || r.Phase != "conflicts" {
+		t.Fatal(err, r.Phase)
+	}
+}

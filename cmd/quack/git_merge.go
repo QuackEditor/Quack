@@ -151,7 +151,8 @@ func (a *app) pickCommit(s syncSnapshot, kind, id string) {
 	g := commitGoal(kind, id)
 	run := func() { a.planGoal(s, g, func(p pullPlan, _ rewrite) { a.applyPlan(p, p.strategy) }) }
 	a.syncTask("Reading commit", func(ctx context.Context) (func(), error) {
-		out, err := gitRun(ctx, s.Root, "", "log", "--no-walk", "--no-show-signature", "--format=%H %s", id+"^@", "--")
+		// Git sorts them by date unless told otherwise.
+		out, err := gitRun(ctx, s.Root, "", "log", "--no-walk=unsorted", "--no-show-signature", "--format=%H %s", id+"^@", "--")
 		parents := strings.Split(out, "\n")
 		if err != nil || len(parents) < 2 {
 			return run, err

@@ -92,18 +92,38 @@ func planWork(ctx context.Context, s syncSnapshot, g gitGoal, drafts map[string]
 			p.blocked = append(p.blocked, name)
 		}
 	}
-	ignored, e := syncPaths(ctx, s.Root, "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory")
-	if e != nil {
+	if e := checkIgnored(ctx, s.Root, incoming); e != nil {
 		return p, e
-	}
-	for _, path := range ignored {
-		if touches(incoming, strings.TrimSuffix(path, string(filepath.Separator))) {
-			return p, fmt.Errorf("Move ignored file first · %s", path)
-		}
 	}
 	slices.Sort(p.blocked)
 	p.blocked = slices.Compact(p.blocked)
 	return p, nil
+}
+
+// Git overwrites ignored files without asking.
+func checkIgnored(ctx context.Context, root string, incoming []string) error {
+	ignored, err := syncPaths(ctx, root, "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory")
+	if err != nil {
+		return err
+	}
+	for _, path := range ignored {
+		name, folder := strings.CutSuffix(path, string(filepath.Separator))
+		if !touches(incoming, name) {
+			continue
+		}
+		for _, p := range incoming {
+			if folder && strings.HasPrefix(p, path) {
+				// Other files in the folder are not in the way.
+				if _, err := os.Lstat(filepath.Join(root, p)); errors.Is(err, os.ErrNotExist) {
+					continue
+				}
+			} else if !touches([]string{p}, name) {
+				continue
+			}
+			return fmt.Errorf("Move ignored file first · %s", path)
+		}
+	}
+	return nil
 }
 func (a *app) currentDrafts(s syncSnapshot) map[string]*tab {
 	result := map[string]*tab{}
@@ -204,6 +224,20 @@ func integrate(ctx context.Context, s syncSnapshot, r *syncRecord) error {
 	default:
 		return errors.New("Unknown Git operation")
 	}
+	if r.Goal.Comment == "" && (r.Strategy == "rebase" || r.Goal.picks()) {
+		// Continuing after a conflict cleans up the message.
+		span := []string{"--no-walk", r.Target}
+		if r.Strategy == "rebase" {
+			span = []string{r.Target + "..HEAD"}
+		}
+		text, e := gitRun(ctx, s.Root, "", append([]string{"log", "--no-show-signature", "--format=%B"}, span...)...)
+		if e != nil {
+			return e
+		}
+		if c := commentChar([]string{text}); c != "#" {
+			r.Goal.Comment = c // otherwise the user's own setting is fine
+		}
+	}
 	r.Phase = "integrating"
 	if e := r.save(); e != nil {
 		return e
@@ -224,6 +258,7 @@ func integrate(ctx context.Context, s syncSnapshot, r *syncRecord) error {
 var errNoChanges = errors.New("This commit changes nothing here")
 
 func recordOutcome(ctx context.Context, s syncSnapshot, r *syncRecord, err error) error {
+	ctx = context.WithoutCancel(ctx) // closing the window can have stopped Git partway
 	next, e := syncRead(ctx, s.Root, s)
 	if e != nil {
 		return e

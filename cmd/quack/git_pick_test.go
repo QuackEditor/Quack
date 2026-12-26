@@ -104,6 +104,48 @@ func TestSyncRevertMerge(t *testing.T) {
 	}
 }
 
+// The parents keep their numbers when the second one is newer.
+func TestSyncMergeParentOrder(t *testing.T) {
+	a, run, git := mergeApp(t, false)
+	run("switch", "-q", "topic")
+	t.Setenv("GIT_COMMITTER_DATE", "2099-01-01 00:00:00 +0000")
+	run("commit", "-q", "--allow-empty", "-m", "newer")
+	run("switch", "-q", "test/main")
+	run("merge", "-q", "--no-edit", "topic")
+	a.pickCommit(snapshotFor(t, a.root), "revert", git("rev-parse", "HEAD"))
+	waitSync(t, a)
+	names := menuNames(a)
+	if len(names) != 2 || !strings.HasSuffix(names[0], "change local on main · Parent 1") || !strings.HasSuffix(names[1], "newer · Parent 2") {
+		t.Fatal(names)
+	}
+}
+
+// Continuing after a conflict keeps lines like "#12" in the message.
+func TestSyncConflictKeepsMessage(t *testing.T) {
+	for _, kind := range []string{"cherry-pick", "rebase"} {
+		a, run, git := mergeApp(t, true)
+		var g gitGoal
+		if kind == "rebase" {
+			run("commit", "-q", "--amend", "-m", "change\n\n#12 stays")
+			g = branchGoal(kind, snapshotFor(t, a.root), "refs/heads/topic")
+		} else {
+			run("switch", "-q", "topic")
+			run("commit", "-q", "--amend", "-m", "change\n\n#12 stays")
+			run("switch", "-q", "test/main")
+			g = commitGoal(kind, git("rev-parse", "topic"))
+		}
+		s := snapshotFor(t, a.root)
+		r := &syncRecord{Root: s.Root, Project: s.Root, Branch: s.Branch, Head: s.Head, Target: g.ID, Strategy: kind, Goal: g}
+		must(t, integrate(context.Background(), s, r))
+		write(t, a, "a", "resolved\n")
+		run("add", "a")
+		must(t, advanceIntegration(context.Background(), snapshotFor(t, a.root), r, stepContinue, "", gitStatus{}))
+		if got := git("log", "-1", "--format=%B"); got != "change\n\n#12 stays" {
+			t.Fatalf("%s: %q", kind, got)
+		}
+	}
+}
+
 // Git writes no head file between two commits of a series.
 func TestSyncDetectsSequence(t *testing.T) {
 	a, _, git := mergeApp(t, true)

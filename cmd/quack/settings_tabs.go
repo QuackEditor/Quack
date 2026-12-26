@@ -14,7 +14,12 @@ const (
 
 var settingsTitles = [settingsGroups]string{"Appearance", "Editor", "Shortcuts", "Scrolling", "Project tools"}
 
-const settingsTabInset = 26 // clear of the slanted sides
+var settingsIcons = [settingsGroups]symbol{iconPalette, iconEditor, iconRegular, iconMouse, iconWrench}
+
+const (
+	settingsTabInset = 20 // clear of the slanted sides
+	settingsTabIcon  = 24 // with the gap before the title
+)
 
 // Tabs for a fixed set of groups. They look like the editor's, but can't be
 // moved or closed.
@@ -49,7 +54,7 @@ func (a *app) layoutSettingsTabs() {
 	end := a.strip.drag.x
 	extent := tabOverlap
 	for i, title := range settingsTitles {
-		w := a.width(&a.files, title) + 2*settingsTabInset
+		w := a.width(&a.files, title) + settingsTabIcon + 2*settingsTabInset
 		t.boxes[i] = box{extent - tabOverlap, tabTop, w, a.barHeight() - tabTop}
 		extent += w - tabOverlap
 	}
@@ -93,7 +98,8 @@ func (a *app) drawSettingsTabs() {
 	draw := func(i settingsGroup) {
 		b := s.tabs.boxes[i]
 		text := a.tabFace(b, a.pane, i == s.group, over && i == hover)
-		a.label(&a.files, b.x+settingsTabInset, b.y+b.h/2+a.fileBaseline, settingsTitles[i], text)
+		a.icon(settingsIcons[i], b.x+settingsTabInset+8, b.y+b.h/2, text)
+		a.label(&a.files, b.x+settingsTabInset+settingsTabIcon, b.y+b.h/2+a.fileBaseline, settingsTitles[i], text)
 	}
 	view := s.tabs.view
 	view.h-- // only the open tab reaches through the divider

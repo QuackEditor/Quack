@@ -9,7 +9,6 @@ const settingsScrollStep = 32
 const (
 	backToEditor setting = iota + 1
 	clearCaches
-	resetDefaults
 	fontFamily
 	sizeDown
 	sizeUp
@@ -169,8 +168,6 @@ func (a *app) changeSetting(id setting) {
 	case id == clearCaches:
 		a.clearCaches()
 		return
-	case id == resetDefaults:
-		p = defaults()
 	case id == fontFamily || id == interfaceFamily:
 		s.open, s.family = true, id
 		s.fonts = installedFonts(*p.fontPath(id), id == fontFamily)
@@ -188,13 +185,17 @@ func (a *app) changeSetting(id setting) {
 	case id >= firstTheme:
 		p.Theme = themes[id-firstTheme].name
 	case id == sizeDown || id == sizeUp:
-		step := 1
+		step := fontSizeStep
 		if id == sizeDown {
-			step = -1
+			step = -step
 		}
-		p.FontSize = clamp(p.FontSize+step, 10, 36)
+		p.FontSize = fontSize(p.FontSize + step)
 	case id == interfaceDown || id == interfaceUp:
-		p.InterfaceSize = clamp(p.InterfaceSize+int(id-interfaceDown)*2-1, 10, 36)
+		step := fontSizeStep
+		if id == interfaceDown {
+			step = -step
+		}
+		p.InterfaceSize = fontSize(p.InterfaceSize + step)
 	case id == scaleDown || id == scaleUp:
 		if next, ok := a.nextScale(id == scaleUp); ok {
 			p.Scale = next
@@ -249,13 +250,8 @@ func (a *app) changeSetting(id setting) {
 		}
 		*c.value = c.clamp(v)
 	}
-	if p != a.prefs || id == resetDefaults {
-		a.applyPreferences(p, id == resetDefaults)
-	}
-	if id == resetDefaults {
-		if err := a.resetShortcuts(); err != nil {
-			s.problem = "Could not reset shortcuts · " + err.Error()
-		}
+	if p != a.prefs {
+		a.applyPreferences(p)
 	}
 }
 

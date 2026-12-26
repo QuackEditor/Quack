@@ -411,7 +411,7 @@ func (a *app) diffViewChanged(old preferences) {
 			p.DiffLayout = "other"
 		}
 	}
-	if err := a.savePreferences(old, false); err != nil {
+	if err := a.savePreferences(old); err != nil {
 		a.message("Could not save diff view · " + err.Error())
 	}
 	if a.review != nil {

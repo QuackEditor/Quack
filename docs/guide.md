@@ -272,7 +272,7 @@ The minimap shows wrapped rows, including continuation indents. Quack calculates
 
 Click the current mode’s icon at the right end of the status bar, press `Ctrl+Shift+M` or run **Keyboard Mode** from the command palette. The current mode is highlighted. Choose **Regular**, **Vim** or **Emacs** with the arrow keys and Enter, or click a mode.
 
-The change takes effect immediately and applies across projects. You can also change the mode under **Settings → Shortcuts**. **Reset defaults** restores Regular.
+The change takes effect immediately and applies across projects. You can also change the mode under **Settings → Shortcuts**.
 
 Vim and Emacs take priority when a shortcut has two meanings. Press `Ctrl+Shift+P` to look up a command by name or by its current shortcut. For example, in Emacs, `Ctrl+S` searches and `Ctrl+X Ctrl+S` saves. You can also run **Save File** or **Refresh Files** from the palette.
 
@@ -295,8 +295,6 @@ Your changes are saved in `shortcuts.json` beside [settings.json](#settings), by
   "Quit": ""
 }
 ```
-
-**Reset defaults** returns to Quack's shortcuts and keeps your file as `shortcuts.json.old`.
 
 Movements, selections and edits apply at every cursor. Undo restores the whole edit. Searches and jumps take you to one destination. An explicit copy (`y` in Vim or `Alt+W` in Emacs) updates the system clipboard. Deletes and kills stay in Quack. When the number of cursors matches, each cursor gets its own text back. To paste from another app, run **Paste and Indent** or **Paste Without Reindenting**.
 
@@ -456,7 +454,7 @@ Choose a result to jump within the project and use `Alt+Left` to go back. For **
 
 Requests include the active UTF-8 draft and related unsaved text drafts (up to 8 MiB each and 32 MiB total). Word completion stays local.
 
-The helper keeps one server at a time and exits after five minutes without a request. **Disable LSP**, **Reset defaults** and quitting the editor also stop the helper and its server. The setting is saved across launches.
+The helper keeps one server at a time and exits after five minutes without a request. **Disable LSP** and quitting the editor also stop the helper and its server. The setting is saved across launches.
 
 ### Symbols, snippets and macros
 
@@ -564,7 +562,7 @@ The panel is hidden in Git Changes, search results, a file's list of commits and
 
 Remote mode stores image URLs and thumbnails in `quack/git-avatars` under the operating system's cache directory. Cached pictures work offline. Quack refreshes them after seven days and remembers missing pictures for six hours. Temporary errors get a shorter retry interval. Switching to either local mode cancels pending requests and leaves the disk cache in place.
 
-To refresh an outdated picture, open **Settings** (`Ctrl+,`), click **Clear caches** and press `Ctrl+,` to return to Git. With **Remote avatars** enabled, Quack looks up visible authors again without losing your place in history.
+To refresh an outdated picture, open **Settings → Project tools**, click **Clear caches** and press `Ctrl+,` to return to Git. With **Remote avatars** enabled, Quack looks up visible authors again without losing your place in history.
 
 ### Search history
 
@@ -818,9 +816,7 @@ The tabs in the title bar group the settings. Click one, press `Ctrl+Tab` or `Ct
 | **Editor** | Line numbers, current line highlight, ligatures, word wrap, indent guides, caret and minimap |
 | **Shortcuts** | Keyboard mode, shortcut presets and a [shortcut for each command](#custom-shortcuts) |
 | **Scrolling** | Overscroll, scrolling past the last line, speed and smoothing |
-| **Project tools** | Language servers, semantic highlighting, Git auto-fetch and avatars |
-
-**Clear caches** and **Reset defaults** are on every tab. Resetting covers the settings in all of them.
+| **Project tools** | Language servers, semantic highlighting, Git auto-fetch, avatars and clearing caches |
 
 **[Keyboard mode](#keyboard-mode)** switches between Regular, Vim and Emacs.
 
@@ -832,7 +828,7 @@ The tabs in the title bar group the settings. Click one, press `Ctrl+Tab` or `Ct
 
 **Indent guides** draw a vertical line for each indentation level using the file's tab size. They follow spaces and tabs and continue across short gaps. Quack estimates nesting from whitespace and looks at most eight lines and 512 bytes in either direction to bridge empty lines.
 
-**Minimap** shows an overview of the file and its Git changes along the right edge. Click to jump or drag the highlighted area to scroll without moving the caret. It's on by default. The editor shows a scrollbar instead when the minimap is off or would leave less than about 60 columns for unwrapped lines. Adjust **Minimap width** from 64 to 176 pixels in Settings.
+**Minimap** shows an overview of the file and its Git changes along the right edge. Click to jump or drag the highlighted area to scroll without moving the caret. It's on by default. The editor shows a scrollbar instead when the minimap is off or would leave less than about 60 columns for unwrapped lines. Set its width from 64 to 176 pixels beside the switch in Settings.
 
 Quack samples up to 1,024 lines and the first 100 columns of each line in the background. Colors are approximate. Scrolling reuses the cached overview.
 
@@ -850,7 +846,7 @@ Drag a slider or use the minus and plus buttons for 0.01 increments. Speed range
 
 **Scroll past last line** lets you scroll until the last line sits at the top of the editor. It's on by default. Turn it off to stop when the last line reaches the bottom of the window.
 
-**Interface font** and **Code font** are separate, each with its own size. **Interface size** applies to tab titles, the file tree, search results and every text field. Above 16 px it also enlarges the Git graph and file history, which then hide the commit hashes in a narrow sidebar. Buttons, menus and the status bar use the interface font but stay compact. **Code size** applies to the editor. If you upgrade, the interface keeps the size you had. **Line height** and project zoom affect only the code. Changes apply immediately and are saved across projects in `quack/settings.json` under the system config folder (usually `~/.config` on Linux and the BSDs, `~/Library/Application Support` on macOS and `%AppData%` on Windows). Set `XDG_CONFIG_HOME` to an absolute path to override it. If Quack can't read the file, for example after a typo in a hand edit, the next change of a setting keeps it as `settings.json.bad` and writes a new one. **Reset defaults** restores Quack's original appearance and scrolling. Code zoom is saved separately per project until the default size changes. `Ctrl+0` returns to the configured code size.
+**Interface font** and **Code font** are separate, each with its own size from 10 to 36 px in steps of 0.5. **Interface size** applies to tab titles, the file tree, search results and every text field. Above 16 px it also enlarges the Git graph and file history, which then hide the commit hashes in a narrow sidebar. Buttons, menus and the status bar use the interface font but stay compact. **Code size** applies to the editor. If you upgrade, the interface keeps the size you had. **Line height** and project zoom affect only the code. Changes apply immediately and are saved across projects in `quack/settings.json` under the system config folder (usually `~/.config` on Linux and the BSDs, `~/Library/Application Support` on macOS and `%AppData%` on Windows). Set `XDG_CONFIG_HOME` to an absolute path to override it. If Quack can't read the file, for example after a typo in a hand edit, the next change of a setting keeps it as `settings.json.bad` and writes a new one. Code zoom is saved separately per project until the default size changes. `Ctrl+0` returns to the configured code size.
 
 ## Scaling and fonts
 

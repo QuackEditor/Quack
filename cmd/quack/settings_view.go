@@ -11,7 +11,7 @@ func (a *app) control(id setting, b box) bool {
 	s := a.settings
 	s.controls = append(s.controls, settingControl{b, id})
 	if !s.open && id == s.focus {
-		if id == fontFamily || id == interfaceFamily || id == clearCaches || id == resetDefaults || id >= firstTheme && id != shortcutFilter && id < firstShortcut {
+		if id == fontFamily || id == interfaceFamily || id == clearCaches || id >= firstTheme && id != shortcutFilter && id < firstShortcut {
 			a.focusRing(b, actionRadius)
 		}
 		return true
@@ -20,17 +20,30 @@ func (a *app) control(id setting, b box) bool {
 }
 
 const (
-	settingsTop = 86 // below the heading and its buttons
+	settingsTop = 28
+	warningH    = 34
 	settingsEnd = 24
 	toggleH     = 44
+	minimapGap  = 10 // keeps the hint clear of the stepper
+	hintH       = 16 // below the label of a toggle
 	sliderH     = 68
 	fontsH      = 76
+	avatarsH    = 124
+	cachesH     = 60
 )
 
 type settingToggle struct {
 	id    setting
 	label string
+	hint  string // explains a less obvious label
 	on    bool
+}
+
+func (t settingToggle) height() int {
+	if t.hint != "" {
+		return toggleH + hintH
+	}
+	return toggleH
 }
 
 // The space for one group of settings. Drawing a row moves y below it.
@@ -47,39 +60,60 @@ func (c settingsColumn) gap() int {
 }
 
 // A toggle and the value it controls share a row when they fit.
-func (c settingsColumn) pairH() int { return 2 * toggleH / c.columns }
-
-func (c settingsColumn) togglesH(n int) int { return (n + c.columns - 1) / c.columns * toggleH }
-
-func (c settingsColumn) avatarH() int {
-	if c.w < 580 {
-		return 98
+func (c settingsColumn) pairH(item settingToggle) int {
+	if c.columns == 1 {
+		return item.height() + toggleH
 	}
-	return 68
+	return item.height()
+}
+
+func (c settingsColumn) togglesH(items []settingToggle) int {
+	h := 0
+	for i := 0; i < len(items); i += c.columns {
+		h += c.rowH(items, i)
+	}
+	return h
+}
+
+// The height of the row that starts at item i.
+func (c settingsColumn) rowH(items []settingToggle, i int) int {
+	h := 0
+	for _, item := range items[i:min(i+c.columns, len(items))] {
+		h = max(h, item.height())
+	}
+	return h
 }
 
 func (a *app) editorToggles() []settingToggle {
 	return []settingToggle{
-		{showNumbers, "Line numbers", a.prefs.LineNumbers},
-		{showCurrent, "Highlight current line", a.prefs.HighlightLine},
-		{fontLigatures, "Code ligatures", a.prefs.FontLigatures},
-		{wordWrapSetting, "Word wrap", a.prefs.WordWrap},
-		{indentGuides, "Indent guides", a.prefs.IndentGuides},
-		{smoothCaretBlink, "Smooth caret blinking", a.prefs.SmoothCaretBlink},
+		{showNumbers, "Line numbers", "", a.prefs.LineNumbers},
+		{showCurrent, "Highlight current line", "", a.prefs.HighlightLine},
+		{fontLigatures, "Code ligatures", "Joins symbols like != and =>", a.prefs.FontLigatures},
+		{wordWrapSetting, "Word wrap", "Continues long lines on the next row", a.prefs.WordWrap},
+		{indentGuides, "Indent guides", "Vertical lines that mark nested code", a.prefs.IndentGuides},
+		{smoothCaretBlink, "Smooth caret blinking", "Fades the text cursor in and out", a.prefs.SmoothCaretBlink},
 	}
 }
 
 func (a *app) projectToggles() []settingToggle {
 	return []settingToggle{
-		{enableLSP, "Language servers (LSP)", a.prefs.EnableLSP},
-		{semanticHighlighting, "Semantic highlighting", a.prefs.SemanticHighlighting},
+		{enableLSP, "Language servers (LSP)", "Shows errors and hover details", a.prefs.EnableLSP},
+		{semanticHighlighting, "Semantic highlighting", "Colors names by their meaning", a.prefs.SemanticHighlighting},
 	}
+}
+
+func (a *app) minimapToggle() settingToggle {
+	return settingToggle{showMinimap, "Minimap", "File overview beside the code", a.prefs.Minimap}
+}
+
+func (a *app) fetchToggle() settingToggle {
+	return settingToggle{autoFetchSetting, "Git auto-fetch", "Checks for new remote commits", a.prefs.AutoFetch}
 }
 
 func (a *app) scrollingToggles() []settingToggle {
 	return []settingToggle{
-		{bounceEdges, "Overscroll bounce", a.prefs.OverscrollBounce},
-		{scrollPastEnd, "Scroll past last line", a.prefs.ScrollPastEnd},
+		{bounceEdges, "Overscroll bounce", "Springs back from past an edge", a.prefs.OverscrollBounce},
+		{scrollPastEnd, "Scroll past last line", "Lets the last line move up to the top", a.prefs.ScrollPastEnd},
 	}
 }
 
@@ -87,16 +121,16 @@ func (a *app) previewHeight() int { return 4*a.lh + 32 }
 
 // The scroll range has to be known before anything is drawn.
 func (a *app) settingsHeight(c settingsColumn) int {
-	h := settingsTop + settingsEnd
+	h := a.settings.top() + settingsEnd
 	switch a.settings.group {
 	case appearanceSettings:
 		return h + 162 + 2*fontsH + a.previewHeight()
 	case editorSettings:
-		return h + c.togglesH(len(a.editorToggles())) + c.pairH()
+		return h + c.togglesH(a.editorToggles()) + a.minimapToggle().height() + minimapGap
 	case shortcutSettings:
 		return h + a.shortcutsHeight(c)
 	case scrollingSettings:
-		h += c.togglesH(len(a.scrollingToggles())) + 2*sliderH
+		h += c.togglesH(a.scrollingToggles()) + 2*sliderH
 		if a.cadence.discrete {
 			h += sliderH
 		}
@@ -105,7 +139,7 @@ func (a *app) settingsHeight(c settingsColumn) int {
 		}
 		return h
 	}
-	return h + c.togglesH(len(a.projectToggles())) + c.pairH() + c.avatarH()
+	return h + c.togglesH(a.projectToggles()) + c.pairH(a.fetchToggle()) + avatarsH + cachesH
 }
 
 func (a *app) settingsView() {
@@ -149,8 +183,8 @@ func (a *app) settingsView() {
 	a.shiftY = view.shift(a.scale)
 	c.y = view.origin()
 	a.clip = box{0, topBar, a.w, a.h - topBar}
-	a.settingsHeading(c)
-	c.y += settingsTop
+	a.settingsWarning(c)
+	c.y += s.top()
 	var menu box
 	switch s.group {
 	case appearanceSettings:
@@ -173,36 +207,32 @@ func (a *app) settingsView() {
 	a.full()
 }
 
-// The heading and its buttons cover every group.
-func (a *app) settingsHeading(c settingsColumn) {
-	s := a.settings
-	a.label(&a.heading, c.x, c.y+51, "Settings", a.fg)
-	action := func(id setting, left int, label string) {
-		r := box{left, c.y + 25, 124, 34}
-		a.actionButton(r, label, plainAction, a.control(id, r), s.pressed == id)
-	}
-	label := "Clear caches"
-	if a.clearingCaches != nil {
-		label = "Clearing…"
-	} else if s.cachesCleared {
-		label = "Caches cleared"
-	}
-	action(clearCaches, c.x+c.w-260, label)
-	action(resetDefaults, c.x+c.w-124, "Reset defaults")
-	problem := s.problem
+// A failed save or cleanup shows above every group.
+func (s *settingsPage) warning() string {
 	if s.cacheProblem != "" {
-		problem = s.cacheProblem
+		return s.cacheProblem
 	}
-	if problem != "" {
-		a.badge(c.x+11, c.y+71, 11, iconWarning, a.red)
-		a.note(c.x+29, c.y+76, a.fitName(&a.small, problem, c.w-29), a.red)
+	return s.problem
+}
+
+func (s *settingsPage) top() int {
+	if s.warning() != "" {
+		return settingsTop + warningH
+	}
+	return settingsTop
+}
+
+func (a *app) settingsWarning(c settingsColumn) {
+	if problem := a.settings.warning(); problem != "" {
+		a.badge(c.x+11, c.y+settingsTop+7, 11, iconWarning, a.red)
+		a.note(c.x+29, c.y+settingsTop+12, a.fitName(&a.small, problem, c.w-29), a.red)
 	}
 }
 
 // Returns the field of the open font menu.
 func (a *app) appearanceSettings(c settingsColumn) (menu box) {
 	s, gap := a.settings, c.gap()
-	a.label(&a.strong, c.x, c.y+12, "Color theme", a.fg)
+	a.text(c.x, c.y+12, "Color theme", a.fg)
 	for i := range themes {
 		left := c.x + i*(c.w+gap)/len(themes)
 		right := c.x + (i+1)*(c.w+gap)/len(themes) - gap
@@ -232,11 +262,13 @@ func (a *app) appearanceSettings(c settingsColumn) (menu box) {
 		return first, second
 	}
 	size, scale := row(interfaceFamily, "Interface font", a.sansName)
-	px := a.prefs.InterfaceSize
-	a.stepper(size, interfaceDown, "Interface size", strconv.Itoa(px)+" px", px > 10, px < 36)
+	sizeStepper := func(b box, id setting, label string, px float64) {
+		a.stepper(b, id, label, strconv.FormatFloat(px, 'f', -1, 64)+" px", px > minFontSize, px < maxFontSize)
+	}
+	sizeStepper(size, interfaceDown, "Interface size", a.prefs.InterfaceSize)
 	a.scaleStepper(scale)
 	size, height := row(fontFamily, "Code font", a.monoName)
-	a.stepper(size, sizeDown, "Code size", strconv.Itoa(a.prefs.FontSize)+" px", a.prefs.FontSize > 10, a.prefs.FontSize < 36)
+	sizeStepper(size, sizeDown, "Code size", a.prefs.FontSize)
 	a.stepper(height, heightDown, "Line height", strconv.Itoa(a.prefs.LineHeight)+"%", a.prefs.LineHeight > 120, a.prefs.LineHeight < 200)
 	a.preview(box{c.x, c.y, c.w, a.previewHeight()})
 	return menu
@@ -244,8 +276,14 @@ func (a *app) appearanceSettings(c settingsColumn) (menu box) {
 
 func (a *app) editorSettings(c settingsColumn) {
 	a.settingToggles(&c, a.editorToggles())
-	mw := a.prefs.MinimapWidth
-	a.pairedSetting(&c, settingToggle{showMinimap, "Minimap", a.prefs.Minimap}, mapNarrower, "Minimap width", strconv.Itoa(mw)+" px", mw > minMapWidth, mw < maxMapWidth)
+	// The width sits beside the switch it belongs to, above the hint.
+	item, mw := a.minimapToggle(), a.prefs.MinimapWidth
+	hint := item.hint
+	item.hint = ""
+	w := 46 + a.width(&a.ui, item.label) + 16
+	a.toggleRow(box{c.x, c.y, w, 40}, item)
+	a.stepper(box{c.x + w, c.y + 1, 136, 38}, mapNarrower, "", strconv.Itoa(mw)+" px", item.on && mw > minMapWidth, item.on && mw < maxMapWidth)
+	a.toggleHint(box{c.x, c.y + minimapGap, c.w / c.columns, 40}, hint)
 }
 
 func (a *app) scrollingSettings(c settingsColumn) {
@@ -268,42 +306,59 @@ func (a *app) projectSettings(c settingsColumn) {
 	gap := c.gap()
 	a.settingToggles(&c, a.projectToggles())
 	minutes := a.prefs.FetchMinutes
-	a.pairedSetting(&c, settingToggle{autoFetchSetting, "Git auto-fetch", a.prefs.AutoFetch}, fetchLess, "Fetch interval", strconv.Itoa(minutes)+" min", minutes > 1, minutes < 120)
-	a.text(c.x, c.y+28, "Git avatars", a.fg)
-	buttonY := c.y + 4 + c.avatarH() - 68
-	room := c.w
-	if buttonY == c.y+4 {
-		room -= 110 // beside the label
+	a.pairedSetting(&c, a.fetchToggle(), fetchLess, "Fetch interval", strconv.Itoa(minutes)+" min", minutes > 1, minutes < 120)
+	a.text(c.x, c.y+25, "Git avatars", a.fg)
+	for i, line := range []string{
+		"Author pictures in the graph, file history, commit details and blame.",
+		"Local initials are drawn by Quack, without going online.",
+		"Remote avatars come from GitHub or Gravatar, which gets a hash of the email.",
+	} {
+		a.note(c.x, c.y+43+16*i, a.fitName(&a.small, line, c.w), a.dim)
 	}
-	bw := min(170, (room-2*gap)/3)
+	bw := min(170, (c.w-2*gap)/3)
 	for i, mode := range avatarModes {
-		b := box{c.x + c.w - 3*bw - 2*gap + i*(bw+gap), buttonY, bw, 38}
+		b := box{c.x + i*(bw+gap), c.y + 86, bw, 38}
 		id := firstAvatar + setting(i)
 		a.actionButton(b, mode, chosenAction(mode == a.prefs.GitAvatars), a.control(id, b), a.settings.pressed == id)
 	}
-	hint := a.fitName(&a.small, "Remote avatars use GitHub and send email hashes to Gravatar.", c.w)
-	a.noteRight(c.x+c.w, buttonY+56, hint, a.dim)
+	c.y += avatarsH
+	a.cachesSetting(c)
+}
+
+func (a *app) cachesSetting(c settingsColumn) {
+	label := "Clear caches"
+	if a.clearingCaches != nil {
+		label = "Clearing…"
+	} else if a.settings.cachesCleared {
+		label = "Caches cleared"
+	}
+	a.text(c.x, c.y+34, "Caches", a.fg)
+	a.note(c.x, c.y+52, a.fitName(&a.small, "Rebuilds display data and removes saved avatars.", c.w-186), a.dim)
+	b := box{c.x + c.w - 170, c.y + 16, 170, 38}
+	a.actionButton(b, label, plainAction, a.control(clearCaches, b), a.settings.pressed == clearCaches)
 }
 
 func (a *app) settingToggles(c *settingsColumn, items []settingToggle) {
+	w := c.w / c.columns
 	for i, item := range items {
-		w := c.w / c.columns
-		b := box{c.x + i%c.columns*w, c.y + i/c.columns*toggleH, w, 40}
+		b := box{c.x + i%c.columns*w, c.y, w, item.height() - 4}
 		if item.id == semanticHighlighting && !a.prefs.EnableLSP {
-			a.inactiveToggle(b, item.label, item.on)
+			a.inactiveToggle(b, item)
 		} else {
-			a.toggleRow(b, item.id, item.label, item.on)
+			a.toggleRow(b, item)
+		}
+		if i%c.columns == c.columns-1 || i == len(items)-1 {
+			c.y += c.rowH(items, i-i%c.columns)
 		}
 	}
-	c.y += c.togglesH(len(items))
 }
 
 func (a *app) pairedSetting(c *settingsColumn, item settingToggle, less setting, detail, value string, lower, higher bool) {
-	a.toggleRow(box{c.x, c.y, c.w / c.columns, 40}, item.id, item.label, item.on)
+	a.toggleRow(box{c.x, c.y, c.w / c.columns, item.height() - 4}, item)
 	b := box{c.x + c.w - 136, c.y + 1, 136, 38}
 	left := max(c.x+c.w/2, b.x-16-a.width(&a.ui, detail))
 	if c.columns == 1 {
-		b.y += toggleH
+		b.y += item.height()
 		left = c.x + 46
 	}
 	color := a.fg
@@ -312,7 +367,7 @@ func (a *app) pairedSetting(c *settingsColumn, item settingToggle, less setting,
 	}
 	a.text(left, b.y+24, detail, color)
 	a.stepper(b, less, "", value, item.on && lower, item.on && higher)
-	c.y += c.pairH()
+	c.y += c.pairH(item)
 }
 
 func (a *app) scrollSlider(b box, id setting, label, hint string) {
@@ -364,8 +419,8 @@ func (a *app) themeTile(i int, b box) {
 	} else {
 		a.rounded(box{b.x, b.y + 2, b.w, b.h}, 9, ink(0).opacity(70))
 	}
-	a.bordered(b, 9, n, edge, t.bg)
-	a.light(b.inset(n), 9-n, t.blue.opacity(45))
+	inner, r := a.bordered(b, 9, n, edge, t.bg)
+	a.lightPixels(inner, r, t.blue.opacity(45))
 	// A miniature code sample uses each theme's own syntax colors.
 	unit := (b.w - 26) / 25
 	x, y := b.x+13, b.y+12
@@ -378,9 +433,12 @@ func (a *app) themeTile(i int, b box) {
 		a.rounded(box{x + offset, y + j*10, w, 4}, 2, c)
 		a.rounded(box{x + offset + w + 4, y + j*10, []int{11, 5, 10, 4, 0}[j] * unit, 4}, 2, []ink{t.function, t.gold, t.dim, t.green, t.fg}[j])
 	}
-	a.rounded(box{b.x + n, b.y + 66, b.w - 2*n, b.h - 66 - n}, 7, t.pane)
-	a.fill(b.x+n, b.y+66, b.w-2*n, 8, t.pane)
-	a.fill(b.x+n, b.y+66, b.w-2*n, 1, t.border)
+	// Stay inside the outline at fractional scales too.
+	line := a.drawRect(box{b.x, b.y + 66, b.w, 1})
+	row := box{inner.x, line.y, inner.w, inner.y + inner.h - line.y}
+	a.roundedPixels(row, r, t.pane)
+	a.emit(row.x, row.y, row.w, r, -1, 0, t.pane)
+	a.emit(row.x, row.y, row.w, max(1, line.h), -1, 0, t.border)
 	if selected {
 		a.accentFace(box{b.x + b.w - 29, b.y + 73, 21, 21}, 10, t.blue, false)
 		a.icon(iconCheck, b.x+b.w-19, b.y+83, t.bg)
@@ -449,24 +507,32 @@ func (a *app) scaleStepper(b box) {
 	a.stepper(b, scaleDown, "Scale", value, lower, higher)
 }
 
-func (a *app) toggleRow(b box, id setting, label string, on bool) {
+func (a *app) toggleRow(b box, item settingToggle) {
 	c := a.fg
-	over := a.control(id, b)
+	over := a.control(item.id, b)
 	if over {
 		c = a.blue
 	}
 	track := box{b.x, b.y + 10, 36, 20}
-	a.toggleSwitch(track, on, over, a.settings.pressed == id)
-	a.text(b.x+46, b.y+25, label, c)
+	a.toggleSwitch(track, item.on, over, a.settings.pressed == item.id)
+	a.text(b.x+46, b.y+25, item.label, c)
+	a.toggleHint(b, item.hint)
+}
+
+func (a *app) toggleHint(b box, hint string) {
+	if hint != "" {
+		a.note(b.x+46, b.y+43, a.fitName(&a.small, hint, b.w-54), a.dim)
+	}
 }
 
 // Semantic highlighting comes from a language server. Without one, show
 // what it needs. The knob keeps the saved choice.
-func (a *app) inactiveToggle(b box, label string, on bool) {
-	a.switchFace(box{b.x, b.y + 10, 36, 20}, on, false, a.border, a.muted)
-	x := a.text(b.x+46, b.y+25, label, a.dim) + 12
+func (a *app) inactiveToggle(b box, item settingToggle) {
+	a.switchFace(box{b.x, b.y + 10, 36, 20}, item.on, false, a.border, a.muted)
+	a.toggleHint(b, item.hint)
+	x := a.text(b.x+46, b.y+25, item.label, a.dim) + 12
 	hints := []string{"Requires LSP"}
-	if on {
+	if item.on {
 		hints = []string{"Saved on · LSP off", "Requires LSP"}
 	}
 	for _, hint := range hints {
@@ -505,7 +571,7 @@ func (a *app) preview(b box) {
 	a.clip.x, a.clip.w = b.x+12, b.w-24
 	for i, line := range []string{"const greet = name => {", "    const message = \"Hello 🦆\"", "    if (name != null) print(message, name)", "}"} {
 		y := b.y + 16 + i*a.lh
-		baseline := y + (a.lh+a.prefs.FontSize)/2 - 2
+		baseline := y + a.codeBaseline(a.prefs.FontSize)
 		if i == 1 && a.prefs.HighlightLine {
 			a.fill(b.x, y, b.w, a.lh, a.lineBG)
 		}

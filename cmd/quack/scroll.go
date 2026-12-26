@@ -193,7 +193,7 @@ type sidebarPane struct {
 const gitHeaderHeight = 22
 
 func (a *app) sidebarStride() int {
-	size := a.prefs.InterfaceSize
+	size := int(math.Ceil(a.prefs.InterfaceSize))
 	return max(20, size+size/4+7, a.fieldLine()+4)
 }
 

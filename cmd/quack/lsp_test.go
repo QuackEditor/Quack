@@ -75,7 +75,7 @@ func TestLSPPreference(t *testing.T) {
 	check(false)
 	run("Enable LSP")
 	a.settings = &settingsPage{}
-	a.changeSetting(resetDefaults)
+	a.changeSetting(enableLSP)
 	a.settings = nil
 	check(false)
 	if len(a.usage.recent) != 0 {
@@ -396,7 +396,7 @@ func TestHoverFontZoom(t *testing.T) {
 	a.languageClient()
 	for _, dpi := range []scale{1, 1.7} {
 		a.win.pixelScale = dpi
-		for _, size := range []int{12, 16, 24, 10, 36} {
+		for _, size := range []float64{12, 16, 24, 10, 16.5, 36} {
 			a.Font = size
 			a.fonts()
 			if a.hoverFonts != nil {
@@ -408,17 +408,17 @@ func TestHoverFontZoom(t *testing.T) {
 			}}
 			a.layoutHover(c, box{})
 			body, italic := a.hoverFace(0), a.hoverFace(lspbridge.Emphasis)
-			want := newFace(a.systemFonts.sans, dpi.px(size))
+			want := newFace(a.systemFonts.sans, dpi.fontPixels(size))
 			line, baseline := a.lineMetrics(&want)
 			advance, _ := want.GlyphAdvance(' ')
 			if body.Metrics() != want.Metrics() || italic.Face != body.Face || italic == body ||
 				a.hoverFace(lspbridge.InlineCode) != &a.code || a.hoverFace(lspbridge.CodeBlock) != &a.code {
-				t.Fatalf("wrong hover faces at size %d, scale %g", size, dpi)
+				t.Fatalf("wrong hover faces at size %g, scale %g", size, dpi)
 			}
 			want.Close()
-			if c.step != max(line, size+6) || c.baseline != c.step/2+baseline ||
+			if c.step != max(line, int(math.Ceil(size))+6) || c.baseline != c.step/2+baseline ||
 				c.panel.w != int(math.Round(2*float64(advance)/64/float64(dpi)))+2*hoverPadX+hoverCopyWidth {
-				t.Fatalf("wrong hover geometry at size %d, scale %g: %+v", size, dpi, c)
+				t.Fatalf("wrong hover geometry at size %g, scale %g: %+v", size, dpi, c)
 			}
 			if size == a.prefs.InterfaceSize && (body != &a.files || italic != &a.italic) {
 				t.Fatal("duplicated fonts at base zoom")

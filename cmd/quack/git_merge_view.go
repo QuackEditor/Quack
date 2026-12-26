@@ -1164,7 +1164,7 @@ const mergeSyntaxLine = 4096
 func (t *mergeLineDrawer) draw(line, y int, number ink, words []textSpan, tint, plain ink) {
 	a, m := t.app, &t.v.panes[t.side]
 	tab := t.v.key.tab
-	baseline := y + (a.lh+a.Font)/2 - 2
+	baseline := y + a.codeBaseline(a.Font)
 	if a.prefs.LineNumbers {
 		a.lineNumberAt(t.x0, line, baseline, number, false)
 	}

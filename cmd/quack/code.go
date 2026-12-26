@@ -314,7 +314,7 @@ func (a *app) plainDrawCodePane(s scrollList, d *document, edge, right int) {
 		if y > topBar+s.height {
 			break
 		}
-		baseline := y + (a.lh+a.Font)/2 - 2
+		baseline := y + a.codeBaseline(a.Font)
 		line := sourceLine(row)
 		if p != nil && p.hides(d == p.draft, row) {
 			continue

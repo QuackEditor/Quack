@@ -54,7 +54,8 @@ type emojiKey struct {
 }
 type textRuns struct {
 	monoPath            string
-	fontPx              int
+	codePx              float64 // physical size of the code font
+	fontPx              int     // the same in whole pixels
 	monoFont, colorFont runFont
 	operators           map[string]glyph
 	emojis              map[emojiKey]box
@@ -82,7 +83,7 @@ func (p *painter) drawEmoji(text string, x, baselinePx, width, px int, tint ink)
 	b, ok := p.emojis[key]
 	if !ok {
 		if !p.colorFont.tried {
-			p.colorFont.open(emojiPath(), px)
+			p.colorFont.open(emojiPath(), float64(px))
 		}
 		if img := p.colorFont.emoji(text, size); img != nil {
 			b = p.cacheRGBA(img)
@@ -119,7 +120,7 @@ func (p *painter) drawOperator(op []byte, x, y int, color ink) bool {
 	g, ok := p.operators[string(op)]
 	if !ok {
 		if !p.monoFont.tried {
-			p.monoFont.open(p.monoPath, p.fontPx)
+			p.monoFont.open(p.monoPath, p.codePx)
 		}
 		if mask, dy := p.monoFont.operator(string(op), p.px(len(op)*p.cw), p.fontPx); mask != nil {
 			g.at = p.cacheMask(mask)
@@ -231,7 +232,7 @@ func (r *textRuns) fallbackMask(text string, width, px int) (*image.Alpha, int) 
 			continue
 		}
 		f := fallbackFont{path: path, px: px}
-		f.open(path, px)
+		f.open(path, float64(px))
 		if f.face == nil {
 			continue
 		}
@@ -250,7 +251,7 @@ func (p *painter) drawCluster(text []byte, cells, x, y int, color ink) bool {
 	g, ok := p.clusters[string(text)]
 	if !ok {
 		if !p.monoFont.tried {
-			p.monoFont.open(p.monoPath, p.fontPx)
+			p.monoFont.open(p.monoPath, p.codePx)
 		}
 		width := p.px(cells * p.cw)
 		mask, dy := p.monoFont.mask(string(text), width, p.fontPx, shapeCluster)

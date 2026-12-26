@@ -219,7 +219,7 @@ func (a *app) chooseServerAction(id int) {
 	case serverToggle:
 		p := a.prefs
 		p.EnableLSP = !p.EnableLSP
-		a.applyPreferences(p, false)
+		a.applyPreferences(p)
 	case serverRetry:
 		if a.needsTrust() {
 			a.status.focus = 0

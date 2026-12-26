@@ -444,7 +444,7 @@ func (a *app) runCommand(c command) {
 			p := a.prefs
 			p.KeyboardMode = keyboardModes[i]
 			if p.KeyboardMode != a.prefs.KeyboardMode {
-				a.applyPreferences(p, false)
+				a.applyPreferences(p)
 			}
 		})
 		a.picker.choiceIcons = keyboardModeIcons
@@ -458,14 +458,14 @@ func (a *app) runCommand(c command) {
 		} else {
 			p.FileBlame = !p.FileBlame
 		}
-		a.applyPreferences(p, false)
+		a.applyPreferences(p)
 		if (p.LineBlame || p.FileBlame) && d != nil && d.root.len() > maxDiffBytes {
 			a.message("Git blame supports text files up to 32 MiB")
 		}
 	case toggleSemantic:
 		p := a.prefs
 		p.SemanticHighlighting = !p.SemanticHighlighting
-		a.applyPreferences(p, false)
+		a.applyPreferences(p)
 		if p.SemanticHighlighting {
 			a.message("Semantic highlighting enabled")
 		} else {
@@ -479,7 +479,7 @@ func (a *app) runCommand(c command) {
 		} else {
 			a.message("LSP disabled")
 		}
-		a.applyPreferences(p, false)
+		a.applyPreferences(p)
 	case lspDefinition, lspTypeDefinition, lspImplementation, lspReferences, lspRename:
 		a.askLSP(c.id)
 	case existingKey:

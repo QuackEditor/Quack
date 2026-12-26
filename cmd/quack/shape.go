@@ -53,11 +53,11 @@ static void freeRun(FontRun *r) {
 	free(r);
 }
 
-static FontRun *newRun(const char *path, int px) {
+static FontRun *newRun(const char *path, double px) {
 	FontRun *r = calloc(1, sizeof(FontRun));
 	if (!r) return NULL;
 	if (FT_Init_FreeType(&r->lib) || FT_New_Face(r->lib, path, 0, &r->face)) goto fail;
-	if (FT_Set_Pixel_Sizes(r->face, 0, px)) {
+	if (FT_Set_Char_Size(r->face, 0, (FT_F26Dot6)(px * 64), 72, 72)) {
 		// Bitmap emoji fonts ship a fixed strike. Scale it once in the atlas.
 		if (!r->face->num_fixed_sizes || FT_Select_Size(r->face, 0)) goto fail;
 	}
@@ -124,14 +124,14 @@ func (f *runFont) close() {
 	*f = runFont{}
 }
 
-func (f *runFont) open(path string, px int) {
+func (f *runFont) open(path string, px float64) {
 	f.tried = true
 	if path == "" {
 		return
 	}
 	name := C.CString(path)
 	defer C.free(unsafe.Pointer(name))
-	f.face = C.newRun(name, C.int(px))
+	f.face = C.newRun(name, C.double(px))
 }
 
 const (

@@ -84,6 +84,10 @@ const (
 	iconChecked
 	iconUnchecked
 	iconKey
+	iconPalette
+	iconEditor
+	iconMouse
+	iconWrench
 	iconCount
 )
 
@@ -119,7 +123,7 @@ func (p *painter) iconMask(id symbol) *image.Alpha {
 	center := float64(size / 2)
 	switch id {
 	case iconBranch, iconGitDiff, iconPencil, iconFile, iconWrap, iconMaximize, iconMinimize, iconRestore, iconCollapseAll, iconExternal, iconNewFile, iconNewFolder, iconFolder, iconFolderOpen, iconDuplicate, iconClipboard, iconTrash, iconSave, iconSaveAll, iconDownload, iconMerge, iconUseBoth, iconCheckout, iconCompare, iconRebase,
-		iconCommit, iconStash, iconRemote, iconUpload, iconChecked, iconUnchecked:
+		iconCommit, iconStash, iconRemote, iconUpload, iconChecked, iconUnchecked, iconPalette, iconEditor, iconMouse, iconWrench:
 		// Align the edges of straight strokes to whole device pixels.
 		pen = math.Max(1, math.Round(1.15*s))
 		center += math.Mod(pen, 2) / 2
@@ -314,6 +318,64 @@ func (p *painter) iconMask(id symbol) *image.Alpha {
 		cover(func(x, y float64) float64 { return math.Abs(math.Hypot(x-center+4*s, y-center)-3*s) - pen/2 })
 		stroke(-1, 0, 7, 0, 7, 3)
 		stroke(4, 0, 4, 3)
+	case iconPalette:
+		// A round palette whose edge curls into a thumb notch, with dabs
+		// of paint spaced evenly around it.
+		var outline [][2]float64
+		arc := func(x, y, r, from, to float64) {
+			for i := 0.0; i <= 24; i++ {
+				sin, cos := math.Sincos((from + (to-from)*i/24) * math.Pi / 180)
+				outline = append(outline, [2]float64{center + (x+r*cos)*s, center + (y+r*sin)*s})
+			}
+		}
+		arc(0, 0, 7.25, 90, 360)
+		arc(3.75, 0, 3.5, 0, 90)
+		arc(2.5, 5, 1.5, -90, -180)
+		arc(-.125, 6.125, 1.125, 0, 90)
+		cover(func(x, y float64) float64 {
+			d := math.Inf(1)
+			for i := 1; i < len(outline); i++ {
+				a, b := outline[i-1], outline[i]
+				dx, dy := b[0]-a[0], b[1]-a[1]
+				t := min(1.0, max(0.0, ((x-a[0])*dx+(y-a[1])*dy)/(dx*dx+dy*dy)))
+				d = min(d, math.Hypot(x-a[0]-t*dx, y-a[1]-t*dy))
+			}
+			return d - pen/2
+		})
+		for _, angle := range []float64{165, 222, 279, 336} {
+			sin, cos := math.Sincos(angle * math.Pi / 180)
+			x0, y0 := center+4*cos*s, center+4*sin*s
+			cover(func(x, y float64) float64 { return math.Hypot(x-x0, y-y0) - 1.05*s })
+		}
+	case iconEditor:
+		// Indented lines of code in a window.
+		r := 2 * s
+		w, h := coord(8)-center-r, coord(7)-center-r
+		cover(func(x, y float64) float64 {
+			dx, dy := math.Abs(x-center)-w, math.Abs(y-center)-h
+			return math.Abs(math.Hypot(max(0, dx), max(0, dy))-r) - pen/2
+		})
+		stroke(-5, -3, 0, -3)
+		stroke(-2, 0, 5, 0)
+		stroke(-5, 3, -1, 3)
+	case iconMouse:
+		// A mouse with its wheel.
+		r := coord(5) - center
+		flat := coord(7) - center - r
+		cover(func(x, y float64) float64 {
+			return math.Abs(math.Hypot(x-center, max(0, math.Abs(y-center)-flat))-r) - pen/2
+		})
+		stroke(0, -4, 0, -1)
+	case iconWrench:
+		// An open jaw facing up and right, on a rounded handle.
+		cover(func(x, y float64) float64 {
+			x, y = (x-center)/s, (y-center)/s
+			along, across := (x-y)/math.Sqrt2, math.Abs(x+y)/math.Sqrt2
+			head := math.Hypot(along-4, across) - 4.7
+			handle := math.Hypot(along-min(4, max(-6.5, along)), across) - 2
+			jaw := 1.7 - math.Hypot(min(0, along-4.5), across)
+			return math.Abs(max(min(head, handle), jaw))*s - pen/2
+		})
 	case iconArrowUp:
 		stroke(0, 5, 0, -5)
 		stroke(-4, -1, 0, -5, 4, -1)

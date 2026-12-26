@@ -678,7 +678,7 @@ func (a *app) drawOverview(o *commitOverview) {
 		}
 		left := text + r.indent*a.cw
 		a.clip.x, a.clip.w = left, max(0, a.w-left-scrollW)
-		a.codeText([]byte(line.text[r.from:r.to]), left, left, y+(a.lh+a.Font)/2-2, 4, syntax{kind: syntaxFor(f.name)}, true)
+		a.codeText([]byte(line.text[r.from:r.to]), left, left, y+a.codeBaseline(a.Font), 4, syntax{kind: syntaxFor(f.name)}, true)
 		a.clip = pane
 	}
 	a.shiftY = scrollShift{}

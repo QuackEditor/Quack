@@ -22,10 +22,11 @@ type preferences struct {
 	FetchMinutes                                  int
 	FileBlame, LineBlame                          bool `json:",omitempty"`
 	Theme, FontFile, KeyboardMode                 string
-	Shortcuts                                     string `json:",omitempty"` // a preset
-	FontSize, LineHeight                          int
+	Shortcuts                                     string  `json:",omitempty"` // a preset
+	FontSize                                      float64 // in steps of half a pixel
+	LineHeight                                    int
 	InterfaceFont                                 string `json:",omitempty"`
-	InterfaceSize                                 int
+	InterfaceSize                                 float64
 	Scale                                         int `json:",omitempty"` // percent, 0 follows the desktop
 	LineNumbers, HighlightLine                    bool
 	FontLigatures, IndentGuides, SmoothCaretBlink bool
@@ -47,6 +48,17 @@ func defaults() preferences {
 		FontLigatures: true, IndentGuides: true, SmoothCaretBlink: true, Minimap: true, MinimapWidth: 104,
 		ScrollSpeed: 1, SmoothFactor: 0.30, AdaptivePower: 1, OverscrollBounce: true, ScrollPastEnd: true,
 	}
+}
+
+const (
+	minFontSize  = 10
+	maxFontSize  = 36
+	fontSizeStep = 0.5
+)
+
+// Snap to a size that the settings offer.
+func fontSize(v float64) float64 {
+	return min(maxFontSize, max(minFontSize, math.Round(v/fontSizeStep)*fontSizeStep))
 }
 
 const maxScrollSpeed = 10
@@ -117,7 +129,7 @@ func loadPreferences() (preferences, error) {
 		ScrollFactor *float64
 		SmoothFactor *float64
 		// Older releases sized the interface with FontSize.
-		InterfaceSize *int
+		InterfaceSize *float64
 	}{preferences: &p}
 	if err = json.Unmarshal(data, &cfg); err != nil {
 		return defaults(), err
@@ -149,10 +161,10 @@ func loadPreferences() (preferences, error) {
 		p.Shortcuts = ""
 	}
 	p.Theme = themeFor(p.Theme).name
-	p.FontSize = clamp(p.FontSize, 10, 36)
+	p.FontSize = fontSize(p.FontSize)
 	p.InterfaceSize = p.FontSize
 	if cfg.InterfaceSize != nil {
-		p.InterfaceSize = clamp(*cfg.InterfaceSize, 10, 36)
+		p.InterfaceSize = fontSize(*cfg.InterfaceSize)
 	}
 	if p.Scale != 0 {
 		p.Scale = clamp(p.Scale, minScale, maxScale)
@@ -178,9 +190,9 @@ func (p preferences) save() error {
 }
 
 // Every window is its own process and reads the settings only when it opens.
-// Unless all is set, write just what changed here since old, so what other
-// windows saved in the meantime stays.
-func (a *app) savePreferences(old preferences, all bool) error {
+// Write just what changed here since old, so what other windows saved in the
+// meantime stays.
+func (a *app) savePreferences(old preferences) error {
 	if a.unsaved != nil {
 		old = *a.unsaved
 	}
@@ -197,7 +209,7 @@ func (a *app) savePreferences(old preferences, all bool) error {
 				a.unsaved = &old
 				return err
 			}
-		} else if !all {
+		} else {
 			from, to, dst := reflect.ValueOf(old), reflect.ValueOf(p), reflect.ValueOf(&saved).Elem()
 			for i := 0; i < dst.NumField(); i++ {
 				if !to.Field(i).Equal(from.Field(i)) {
@@ -216,7 +228,7 @@ func (a *app) savePreferences(old preferences, all bool) error {
 
 // The project keeps its zoom until the shared default changes. Older
 // sessions used a fixed default of 16.
-func (s *session) setFontBase(size int) {
+func (s *session) setFontBase(size float64) {
 	if s.FontBase == 0 {
 		s.FontBase = 16
 	}
@@ -226,7 +238,7 @@ func (s *session) setFontBase(size int) {
 	s.FontBase = size
 }
 
-func (a *app) applyPreferences(p preferences, reset bool) {
+func (a *app) applyPreferences(p preferences) {
 	old := a.prefs
 	if p.FontFile != old.FontFile || p.InterfaceFont != old.InterfaceFont {
 		fonts, err := editorFonts(p.FontFile, p.InterfaceFont)
@@ -240,7 +252,7 @@ func (a *app) applyPreferences(p preferences, reset bool) {
 	if p.ScrollSpeed != old.ScrollSpeed || p.SmoothFactor != old.SmoothFactor || p.AdaptivePower != old.AdaptivePower {
 		a.stopScroll()
 	}
-	if old.KeyboardMode != p.KeyboardMode || reset {
+	if old.KeyboardMode != p.KeyboardMode {
 		a.keys = keyboard{}
 		a.hexHigh = 0
 		a.suppressText = false
@@ -283,15 +295,12 @@ func (a *app) applyPreferences(p preferences, reset bool) {
 	}
 	a.palette = themeFor(p.Theme)
 	a.setFontBase(p.FontSize)
-	if reset {
-		a.Font = p.FontSize
-	}
-	if reset || p.FontFile != old.FontFile || p.FontSize != old.FontSize || p.LineHeight != old.LineHeight ||
+	if p.FontFile != old.FontFile || p.FontSize != old.FontSize || p.LineHeight != old.LineHeight ||
 		p.InterfaceFont != old.InterfaceFont || p.InterfaceSize != old.InterfaceSize {
 		a.fonts()
 	}
 	var problem string
-	if err := a.savePreferences(old, reset); err != nil {
+	if err := a.savePreferences(old); err != nil {
 		problem = "Could not save settings · " + err.Error()
 	}
 	if a.settings != nil {

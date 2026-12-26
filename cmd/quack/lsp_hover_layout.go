@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"math"
 
 	"github.com/QuackEditor/Quack/internal/lspbridge"
 )
@@ -282,12 +283,12 @@ func (a *app) layoutHover(c *hoverCard, anchor box) {
 	line, baseline := a.fileLine, a.fileBaseline
 	if a.Font != a.prefs.InterfaceSize {
 		if a.hoverFonts == nil {
-			body := newFace(a.systemFonts.sans, a.fontPx)
+			body := newFace(a.systemFonts.sans, a.codePx)
 			a.hoverFonts = &hoverFonts{body, face{body.Face, make(map[rune]glyph)}}
 		}
 		line, baseline = a.lineMetrics(&a.hoverFonts.body)
 	}
-	c.step = max(line, a.Font+6)
+	c.step = max(line, int(math.Ceil(a.Font))+6)
 	c.baseline = c.step/2 + baseline
 	capacity := clamp((max(above, below)-2*hoverPadY)/c.step, 1, 12)
 	lines := a.measureHover(c)

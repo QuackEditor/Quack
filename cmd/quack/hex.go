@@ -134,7 +134,7 @@ func (a *app) hexView(d *document) {
 	s.bound()
 	g := a.hexGrid()
 	c, at := d.main(), d.hexOffset()
-	base := (a.lh+a.Font)/2 - 2
+	base := a.codeBaseline(a.Font)
 	a.clip = box{a.Width + 1, topBar, a.codeRight() - a.Width - 1, s.height + s.inset}
 	a.fill(a.Width+1, topBar, a.w-a.Width, s.inset, a.pane)
 	a.fill(a.Width+1, s.top()-1, a.w-a.Width, 1, a.border)

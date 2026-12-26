@@ -59,10 +59,6 @@ func TestSemanticPreferences(t *testing.T) {
 	if p.SemanticHighlighting || !p.EnableLSP {
 		t.Fatal("master switch lost opt-out")
 	}
-	a.changeSetting(resetDefaults)
-	if a.prefs.EnableLSP || !a.prefs.SemanticHighlighting || a.lsp != nil {
-		t.Fatal("reset defaults")
-	}
 }
 
 func TestSemanticRouting(t *testing.T) {

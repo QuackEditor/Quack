@@ -47,7 +47,7 @@ func TestMacSidebar(t *testing.T) {
 	if a.focus != "code" || a.drag != "" || a.pressed != noButton {
 		t.Fatal("title bar entered search or pressed a button")
 	}
-	for _, size := range []int{16, 36} {
+	for _, size := range []float64{16, 36} {
 		a.prefs.InterfaceSize = size
 		row, list := a.searchRow(), a.sidebarList()
 		if row.y != a.barHeight() || row.x != 0 || row.w != a.Width || row.h < a.fieldLine() ||

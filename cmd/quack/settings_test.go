@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -34,6 +35,7 @@ func TestSettingsPage(t *testing.T) {
 	a.changeSetting(fontFamily)
 	a.changeSetting(firstFont + setting(a.settings.currentFont(dejavuMonoPath)))
 	a.changeSetting(sizeUp)
+	a.changeSetting(sizeUp)
 	a.changeSetting(heightUp)
 	a.changeSetting(showNumbers)
 	a.changeSetting(showCurrent)
@@ -61,13 +63,6 @@ func TestSettingsPage(t *testing.T) {
 	if a.scrolling() || a.editorList().offset() != a.lh {
 		t.Fatal("instant line scrolling")
 	}
-	a.key(event{ctrl: true, key: ","})
-	a.changeSetting(resetDefaults)
-	p, err = loadPreferences()
-	must(t, err)
-	if p != defaults() || a.Font != 16 || a.name != themes[0].name {
-		t.Fatal("reset", p)
-	}
 }
 
 func TestSettingsDefaultsAndZoom(t *testing.T) {
@@ -94,6 +89,71 @@ func TestSettingsDefaultsAndZoom(t *testing.T) {
 	must(t, err)
 	if p.FontSize != 36 || p.InterfaceSize != 36 || p.LineHeight != 120 || p.Theme != "Quack" || !p.LineNumbers || !p.FontLigatures || !p.IndentGuides || !p.SmoothCaretBlink || p.ScrollSpeed != 1 || !p.OverscrollBounce || !p.ScrollPastEnd {
 		t.Fatal(p)
+	}
+}
+
+func TestHalfFontSizes(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	for _, dpi := range []scale{1, 1.25, 1.7, 2} {
+		must(t, defaults().save())
+		a := scrollApp()
+		a.win = &window{pixelScale: dpi}
+		a.settings = &settingsPage{}
+		a.Font = a.prefs.FontSize
+		a.fonts()
+		code, files := a.codePx, a.files.Metrics().Height
+		if code != float64(dpi.px(16)) {
+			t.Fatal("whole size", dpi, code)
+		}
+		a.changeSetting(sizeUp)
+		a.changeSetting(interfaceUp)
+		p, err := loadPreferences()
+		must(t, err)
+		if p != a.prefs || p.FontSize != 16.5 || p.InterfaceSize != 16.5 || a.Font != 16.5 {
+			t.Fatal("saved sizes", dpi, p.FontSize, p.InterfaceSize, a.Font)
+		}
+		if a.codePx <= code || a.codePx >= float64(dpi.px(17)) || a.files.Metrics().Height < files {
+			t.Fatal("the step doesn't show", dpi, code, a.codePx)
+		}
+		a.changeSetting(sizeDown)
+		a.changeSetting(interfaceDown)
+		if a.prefs != defaults() || a.codePx != code {
+			t.Fatal("step back", dpi, a.prefs)
+		}
+	}
+	if fontSize(16.3) != 16.5 || fontSize(9.5) != 10 || fontSize(36.5) != 36 {
+		t.Fatal("sizes in between")
+	}
+}
+
+// Earlier releases stored whole sizes and fail to open a project otherwise.
+func TestSessionFontSize(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	root := t.TempDir()
+	s, err := openSession(root)
+	must(t, err)
+	path := s.state
+	s.close()
+	must(t, os.WriteFile(path, []byte(`{"Font":20,"FontBase":18}`), 0600))
+	s, err = openSession(root)
+	must(t, err)
+	if s.Font != 20 || s.FontBase != 18 {
+		t.Fatal("earlier session", s.Font, s.FontBase)
+	}
+	s.Font, s.FontBase = 16.5, 17.5
+	data, err := json.Marshal(s)
+	must(t, err)
+	s.close()
+	var old struct{ Font, FontBase int }
+	if err = json.Unmarshal(data, &old); err != nil || old.Font != 0 {
+		t.Fatal("not readable by an earlier release", old, err)
+	}
+	must(t, os.WriteFile(path, data, 0600))
+	s, err = openSession(root)
+	must(t, err)
+	defer s.close()
+	if s.Font != 16.5 || s.FontBase != 17.5 {
+		t.Fatal("lost the size", s.Font, s.FontBase)
 	}
 }
 
@@ -228,7 +288,7 @@ func TestFileFontSize(t *testing.T) {
 	a.win = &window{pixelScale: 1.7}
 	a.Font = 20 // A project's code zoom is independent of the preference.
 	prevHeight, prevAdvance := 0, 0
-	for _, size := range []int{10, 12, 16, 24, 36} {
+	for _, size := range []float64{10, 12, 16, 24, 36} {
 		a.prefs.InterfaceSize = size
 		a.fonts()
 		if a.searchBox().h < a.fieldLine() || a.sidebarList().stride < a.fieldLine()+4 {
@@ -299,7 +359,7 @@ func TestCompactInputLayouts(t *testing.T) {
 	a.win = &window{pixelScale: 1.7}
 	a.w, a.h, a.Width = 540, 300, 240
 	a.Font = 20
-	for _, size := range []int{10, 16, 24, 30, 36} {
+	for _, size := range []float64{10, 16, 24, 30, 36} {
 		a.prefs.InterfaceSize = size
 		a.fonts()
 		h := a.barHeight()
@@ -375,6 +435,7 @@ func TestInterfaceFontSettings(t *testing.T) {
 	}
 	a.changeSetting(firstFont + setting(i))
 	a.changeSetting(interfaceUp)
+	a.changeSetting(interfaceUp)
 	p, err := loadPreferences()
 	must(t, err)
 	if p != a.prefs || p.InterfaceFont != dejavuMonoPath || p.InterfaceSize != 17 || p.FontFile != "" || p.FontSize != 16 {
@@ -384,6 +445,7 @@ func TestInterfaceFontSettings(t *testing.T) {
 		t.Fatal("the interface changed the code font", a.sansName, a.monoName, a.lh)
 	}
 	files := a.files.Metrics()
+	a.changeSetting(sizeUp)
 	a.changeSetting(sizeUp)
 	if a.files.Metrics() != files || a.Font != 17 || a.prefs.InterfaceSize != 17 {
 		t.Fatal("the code size changed the interface")
@@ -397,7 +459,7 @@ func TestInterfaceFontSettings(t *testing.T) {
 	must(t, err)
 	bad := filepath.Join(t.TempDir(), "missing.ttf")
 	p.InterfaceFont = bad
-	a.applyPreferences(p, false)
+	a.applyPreferences(p)
 	if a.prefs.InterfaceFont == bad || a.settings.problem == "" {
 		t.Fatal("applied a missing interface font")
 	}
@@ -465,10 +527,6 @@ func TestSettingsInTwoWindows(t *testing.T) {
 	b.changeSetting(firstTheme + 2)
 	want.Theme = themes[2].name
 	check(want)
-
-	// Reset also covers what only the other window changed.
-	b.changeSetting(resetDefaults)
-	check(defaults())
 }
 
 func TestSettingsAfterFailedSave(t *testing.T) {
@@ -531,38 +589,36 @@ func TestSettingsAfterFailedSave(t *testing.T) {
 
 func TestUnreadableSettingsKept(t *testing.T) {
 	for _, damaged := range []string{`{"Theme":"Nord",}`, `{"Theme":"Nord","FontSize":"16"}`, ""} {
-		for _, id := range []setting{showNumbers, resetDefaults} {
-			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-			must(t, defaults().save())
-			path, err := settingsPath()
-			must(t, err)
-			a := scrollApp()
-			a.win = &window{pixelScale: 1}
-			a.settings = &settingsPage{}
-			a.Font = a.prefs.FontSize
-			a.changeSetting(showCurrent)
-			if _, err = os.Stat(path + ".bad"); !os.IsNotExist(err) {
-				t.Fatal("moved a readable file", err)
-			}
+		t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+		must(t, defaults().save())
+		path, err := settingsPath()
+		must(t, err)
+		a := scrollApp()
+		a.win = &window{pixelScale: 1}
+		a.settings = &settingsPage{}
+		a.Font = a.prefs.FontSize
+		a.changeSetting(showCurrent)
+		if _, err = os.Stat(path + ".bad"); !os.IsNotExist(err) {
+			t.Fatal("moved a readable file", err)
+		}
 
-			// Nothing is overwritten while the file cannot be moved away.
-			must(t, os.WriteFile(path, []byte(damaged), 0600))
-			must(t, os.MkdirAll(path+".bad/used", 0700))
-			a.changeSetting(id)
-			if data, err := os.ReadFile(path); err != nil || string(data) != damaged || a.settings.problem == "" {
-				t.Fatalf("lost %q: %q %v", damaged, data, err)
-			}
-			must(t, os.RemoveAll(path+".bad"))
+		// Nothing is overwritten while the file cannot be moved away.
+		must(t, os.WriteFile(path, []byte(damaged), 0600))
+		must(t, os.MkdirAll(path+".bad/used", 0700))
+		a.changeSetting(showNumbers)
+		if data, err := os.ReadFile(path); err != nil || string(data) != damaged || a.settings.problem == "" {
+			t.Fatalf("lost %q: %q %v", damaged, data, err)
+		}
+		must(t, os.RemoveAll(path+".bad"))
 
-			// The next save moves it and has both changes, later ones leave it alone.
-			a.changeSetting(showMinimap)
-			a.changeSetting(indentGuides)
-			if data, err := os.ReadFile(path + ".bad"); err != nil || string(data) != damaged {
-				t.Fatalf("kept %q of %q: %v", data, damaged, err)
-			}
-			if p, err := loadPreferences(); err != nil || p != a.prefs || a.settings.problem != "" {
-				t.Fatal("saved", p, err, a.settings.problem)
-			}
+		// The next save moves it and has both changes, later ones leave it alone.
+		a.changeSetting(showMinimap)
+		a.changeSetting(indentGuides)
+		if data, err := os.ReadFile(path + ".bad"); err != nil || string(data) != damaged {
+			t.Fatalf("kept %q of %q: %v", data, damaged, err)
+		}
+		if p, err := loadPreferences(); err != nil || p != a.prefs || a.settings.problem != "" {
+			t.Fatal("saved", p, err, a.settings.problem)
 		}
 	}
 }

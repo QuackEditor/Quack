@@ -55,9 +55,9 @@ func TestKeyboardMode(t *testing.T) {
 			t.Fatal(profile, p)
 		}
 	}
-	a.changeSetting(resetDefaults)
+	a.changeSetting(firstKeyboard)
 	if a.prefs.KeyboardMode != regularMode {
-		t.Fatal("reset")
+		t.Fatal("regular mode")
 	}
 	p := a.prefs
 	p.KeyboardMode = "unknown"

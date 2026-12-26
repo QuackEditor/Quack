@@ -491,6 +491,15 @@ func (a *app) pollGitJob() {
 				return
 			}
 		}
+		if errors.Is(result.err, errAmendPushed) {
+			a.ifPublished(true, "Amend it anyway", func() {
+				if a.amending() {
+					a.amend.Pushed = true
+					a.submitCommit()
+				}
+			})
+			return
+		}
 		if result.err != nil {
 			a.notify(iconWarning, result.err.Error())
 			return

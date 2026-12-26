@@ -19,6 +19,7 @@ type pullPlan struct {
 	tracked, untracked, blocked []string
 	selected                    map[string]bool
 	drafts                      map[string]*tab
+	ignored                     error // a file in the way of a reset, unless it leaves files alone
 }
 
 func syncPaths(ctx context.Context, root string, args ...string) ([]string, error) {
@@ -93,7 +94,10 @@ func planWork(ctx context.Context, s syncSnapshot, g gitGoal, drafts map[string]
 		}
 	}
 	if e := checkIgnored(ctx, s.Root, incoming); e != nil {
-		return p, e
+		if g.Kind != "reset" {
+			return p, e
+		}
+		p.ignored = e
 	}
 	slices.Sort(p.blocked)
 	p.blocked = slices.Compact(p.blocked)

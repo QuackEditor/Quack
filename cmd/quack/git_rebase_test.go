@@ -216,3 +216,30 @@ func TestSyncRebaseWorktree(t *testing.T) {
 		t.Fatal(out)
 	}
 }
+
+// A rebase aborted in a terminal leaves its record behind. The next one must
+// not get its messages.
+func TestSyncRebaseAbortedElsewhere(t *testing.T) {
+	root, run, git := rebaseFixture(t)
+	for _, text := range []string{"five", "six"} {
+		must(t, os.WriteFile(filepath.Join(root, "a"), []byte(text+"\n"), 0644))
+		run("commit", "-qam", text)
+	}
+	s := snapshotFor(t, root)
+	runRebase(t, s, rebaseGoal(t, s, git("rev-parse", "HEAD~2"), "reword six:Old words", "pick five"))
+	run("rebase", "--abort")
+	if _, err := gitRun(context.Background(), root, "", "rebase", "--onto", "HEAD~2", "HEAD~1"); err == nil {
+		t.Fatal("expected a conflict")
+	}
+	must(t, os.WriteFile(filepath.Join(root, "a"), []byte("resolved\n"), 0644))
+	run("add", "a")
+	r, err := loadSyncRecord(root)
+	must(t, err)
+	if r == nil {
+		t.Fatal("no record")
+	}
+	must(t, advanceIntegration(context.Background(), snapshotFor(t, root), r, stepContinue, "", gitStatus{}))
+	if got := git("log", "-1", "--format=%s"); got != "six" {
+		t.Fatalf("got %q", got)
+	}
+}

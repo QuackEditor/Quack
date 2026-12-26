@@ -122,11 +122,18 @@ func (a *app) submitCommit() {
 	}
 	status, msg := a.git.gitStatus, a.commit.text
 	a.commit.submitted = msg
-	amend, done := a.amending(), "Committed staged changes"
+	amend, pushed, done := a.amending(), a.amend.Pushed, "Committed staged changes"
 	if amend {
 		done = "Amended the last commit"
 	}
 	a.runGitJob(done, true, func(ctx context.Context, root string) error {
+		if amend && !pushed {
+			if published, err := isPublished(ctx, root, status.head); err != nil {
+				return err
+			} else if published {
+				return errAmendPushed
+			}
+		}
 		return commitStaged(ctx, root, status, msg, amend)
 	})
 }

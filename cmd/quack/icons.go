@@ -84,6 +84,9 @@ const (
 	iconChecked
 	iconUnchecked
 	iconKey
+	iconPalette
+	iconMouse
+	iconWrench
 	iconCount
 )
 
@@ -119,7 +122,7 @@ func (p *painter) iconMask(id symbol) *image.Alpha {
 	center := float64(size / 2)
 	switch id {
 	case iconBranch, iconGitDiff, iconPencil, iconFile, iconWrap, iconMaximize, iconMinimize, iconRestore, iconCollapseAll, iconExternal, iconNewFile, iconNewFolder, iconFolder, iconFolderOpen, iconDuplicate, iconClipboard, iconTrash, iconSave, iconSaveAll, iconDownload, iconMerge, iconUseBoth, iconCheckout, iconCompare, iconRebase,
-		iconCommit, iconStash, iconRemote, iconUpload, iconChecked, iconUnchecked:
+		iconCommit, iconStash, iconRemote, iconUpload, iconChecked, iconUnchecked, iconPalette, iconMouse, iconWrench:
 		// Align the edges of straight strokes to whole device pixels.
 		pen = math.Max(1, math.Round(1.15*s))
 		center += math.Mod(pen, 2) / 2
@@ -314,6 +317,35 @@ func (p *painter) iconMask(id symbol) *image.Alpha {
 		cover(func(x, y float64) float64 { return math.Abs(math.Hypot(x-center+4*s, y-center)-3*s) - pen/2 })
 		stroke(-1, 0, 7, 0, 7, 3)
 		stroke(4, 0, 4, 3)
+	case iconPalette:
+		// A round palette with dabs of paint and a thumb hole at its edge.
+		cover(func(x, y float64) float64 {
+			x, y = x-center, y-center
+			hole := 2.6*s - math.Hypot(x-3.6*s, y-4*s)
+			return math.Abs(max(math.Hypot(x, y)-7*s, hole)) - pen/2
+		})
+		for _, point := range [][2]float64{{-3.5, .5}, {-1.7, -3.3}, {2.5, -3}} {
+			x0, y0 := center+point[0]*s, center+point[1]*s
+			cover(func(x, y float64) float64 { return math.Hypot(x-x0, y-y0) - 1.2*s })
+		}
+	case iconMouse:
+		// A mouse with its wheel.
+		r := coord(5) - center
+		flat := coord(7) - center - r
+		cover(func(x, y float64) float64 {
+			return math.Abs(math.Hypot(x-center, max(0, math.Abs(y-center)-flat))-r) - pen/2
+		})
+		stroke(0, -4, 0, -1)
+	case iconWrench:
+		// An open jaw facing up and right, on a rounded handle.
+		cover(func(x, y float64) float64 {
+			x, y = (x-center)/s, (y-center)/s
+			along, across := (x-y)/math.Sqrt2, math.Abs(x+y)/math.Sqrt2
+			head := math.Hypot(along-4, across) - 4.7
+			handle := math.Hypot(along-min(4, max(-6.5, along)), across) - 2
+			jaw := 1.7 - math.Hypot(min(0, along-4.5), across)
+			return math.Abs(max(min(head, handle), jaw))*s - pen/2
+		})
 	case iconArrowUp:
 		stroke(0, 5, 0, -5)
 		stroke(-4, -1, 0, -5, 4, -1)

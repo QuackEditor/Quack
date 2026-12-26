@@ -59,7 +59,7 @@ func (a *app) inputBox(f *input, r box, placeholder string, focused bool) {
 		if r.w < 146 {
 			mode = mode[:1]
 		}
-		r.w -= a.keycap(r.x+r.w, r.y+r.h/2, mode, a.blue) + 5
+		r.w -= a.modeBadge(r.x+r.w, r.y+r.h/2, mode, a.blue) + 5
 	}
 	a.clip = r
 	font := &a.files
@@ -207,7 +207,7 @@ func (a *app) sidebar() {
 // Draw this after the parts that a loading file keeps from the last frame.
 func (a *app) drawHandles() {
 	corner := a.drag == "corner" || a.drag == "" && a.onSplitCorner(a.mx, a.my) && !a.popupOpen() && !a.confirming()
-	if b := a.graphBar(); b.h > 0 && (corner || a.drag == "graphSplit" || a.sidebarHover() && a.graphHandle().has(a.mx, a.my)) {
+	if b := a.graphBar(); b.h > 0 && (corner || a.drag == "graphSplit" || a.overSidebar(a.graphHandle())) {
 		a.fill(b.x, b.y, b.w, 2, a.blue)
 	}
 	if b := a.problemsPanel(); b.h > 0 && (a.drag == "problemSplit" || a.overTool(a.problemsHandle())) {
@@ -249,11 +249,7 @@ func (a *app) drawGitHeader(p sidebarPane, hover bool) {
 	}
 	end := a.label(font, x, mid+4, title, a.fg)
 	a.label(font, min(end+12, right), mid+4, n, color)
-	chevron := iconRight
-	if a.expanded(e) {
-		chevron = iconDown
-	}
-	a.icon(chevron, a.Width-17, mid, a.dim)
+	a.icon(foldIcon(a.expanded(e)), a.Width-17, mid, a.dim)
 }
 
 func (a *app) treeColors(e entry, kind gitKind) (label, marker ink) {
@@ -269,6 +265,8 @@ func (a *app) treeColors(e entry, kind gitKind) (label, marker ink) {
 func (a *app) sidebarHover() bool {
 	return a.mx >= 0 && a.mx < a.Width-splitGrab && a.drag == "" && !a.popupOpen() && !a.confirming()
 }
+
+func (a *app) overSidebar(b box) bool { return a.sidebarHover() && b.has(a.mx, a.my) }
 
 // The edge of the branch panel reaches over the rows above it.
 func (a *app) rowHover() bool { return a.sidebarHover() && !a.graphHandle().has(a.mx, a.my) }
@@ -380,7 +378,7 @@ func (a *app) drawSidebarPane(p sidebarPane) {
 					a.icon(iconDot, cx, mid, marker)
 				} else {
 					badge := kind.badge()
-					a.note(cx-a.width(&a.small, badge)/2, mid+4, badge, marker)
+					a.noteCenter(cx, mid+4, badge, marker)
 				}
 				a.clip.w = cx - 11
 				if a.canStageRow(e) {
@@ -496,8 +494,9 @@ func (a *app) conflictPanel() {
 	for _, item := range []struct{ key, label string }{
 		{"C", "Copy"}, {"I", action + " at cursor"}, {"D", "Discard"}, {"Esc", "Cancel"},
 	} {
-		x += a.width(&a.small, item.key) + 12
-		a.keycap(x, r.y+61, item.key, a.blue)
+		keys := a.shortcutWidth(item.key)
+		a.drawShortcut(x, r.y+60, keys, item.key, a.blue, false, false)
+		x += keys
 		x = a.note(x+7, r.y+65, item.label, a.fg) + 18
 	}
 	a.full()
@@ -573,7 +572,7 @@ func (a *app) drawNotice() {
 	accent := a.blue
 	switch id {
 	case iconCheck:
-		accent = a.teal
+		accent = a.green
 	case iconWarning:
 		accent = a.red
 	}

@@ -56,7 +56,7 @@ type editorLink struct {
 	restore     commandID
 	close, open *tab
 	hunk        *gitHunk
-	projectDuck bool
+	start       editorRegion // the duck or an action below it
 }
 
 func (a *app) releaseLink(x, y int) {
@@ -64,9 +64,19 @@ func (a *app) releaseLink(x, y int) {
 	a.link = editorLink{}
 	a.paint = true
 	switch {
-	case link.projectDuck:
-		if a.editorRegion(x, y) == editorDuck {
+	case link.start != outsideEditor:
+		if a.editorRegion(x, y) != link.start {
+			return
+		}
+		switch link.start {
+		case editorDuck:
 			a.runCommand(command{id: switchProject})
+		case editorOpenFile:
+			a.shortcutAction(event{key: "P", ctrl: true})
+		case editorSearchProject:
+			a.shortcutAction(event{key: "F", ctrl: true, shift: true})
+		case editorCommands:
+			a.openCommands()
 		}
 	case link.close != nil:
 		if b, ok := a.tabAt(x, y); ok && b.closeBox().has(x, y) && b.idx < len(a.Tabs) && a.Tabs[b.idx] == link.close {
@@ -89,10 +99,16 @@ func (a *app) releaseLink(x, y int) {
 
 type editorRegion uint8
 
+// Whether a click does something while no file is open.
+func (r editorRegion) starts() bool { return r >= editorDuck && r <= editorCommands }
+
 const (
 	outsideEditor editorRegion = iota
 	editorEmpty
 	editorDuck
+	editorOpenFile
+	editorSearchProject
+	editorCommands
 	editorText
 	editorMinimap
 	editorScrollbar
@@ -108,8 +124,15 @@ func (a *app) editorRegion(x, y int) editorRegion {
 	case (a.revision != nil || a.workBar()) && y < topBar+revisionBar:
 		return outsideEditor
 	case a.doc() == nil:
-		if a.current() == nil && !a.gitPreviewOpen() && !a.popupOpen() && a.dialog == "" && a.projectDuckArea().has(x, y) {
-			return editorDuck
+		if a.current() == nil && !a.gitPreviewOpen() && !a.popupOpen() && a.dialog == "" {
+			if a.projectDuckArea().has(x, y) {
+				return editorDuck
+			}
+			for i, v := range startActions {
+				if a.startActionBox(i).has(x, y) {
+					return v.region
+				}
+			}
 		}
 		return editorEmpty
 	case x >= a.w-a.mapWidth():
@@ -571,7 +594,7 @@ func (a *app) mouse(e event) {
 			icon = cursorText
 		case a.historyAt(x, y) >= 0:
 			icon = cursorHand
-		case !a.linkedSymbol.empty() || region == editorDuck || a.blameAt(x, y).id != "" || hit != nil || region == editorHexOpen || a.revisionHover(x, y) || a.overHeadingButton(x, y):
+		case !a.linkedSymbol.empty() || region.starts() || a.blameAt(x, y).id != "" || hit != nil || region == editorHexOpen || a.revisionHover(x, y) || a.overHeadingButton(x, y):
 			icon = cursorHand
 		case virtual:
 			icon = cursorArrow
@@ -884,8 +907,8 @@ func (a *app) mouse(e event) {
 		return
 	}
 	region := a.editorRegion(x, y)
-	if e.button == 1 && region == editorDuck {
-		a.link.projectDuck = true
+	if e.button == 1 && region.starts() {
+		a.link.start = region
 		return
 	}
 	if e.button == 1 && region == editorText {

@@ -128,7 +128,7 @@ func (a *app) copyField(v *commitInspector, f inspectField) {
 	m := &v.picked
 	m.cursor, m.wordUntil = cursor{}, time.Time{}
 	if !copyText(v.fieldText(f)) {
-		a.message("Could not copy the text")
+		a.copyFailed("the text")
 		return
 	}
 	m.copiedAt(f, false, time.Now())
@@ -147,14 +147,11 @@ func (a *app) drawFieldButtons(v *commitInspector, s scrollList) {
 		}
 		b := a.fieldButton(v, s, f)
 		over := hovered == f && b.has(a.mx, a.my)
-		icon, color := iconDuplicate, a.toolInk(over, false)
-		if copied {
-			icon, color = iconCheck, a.green
-		}
+		icon, color := a.copyIcon(over, copied)
 		if over {
 			a.inlineFace(b)
 		}
-		a.icon(icon, b.x+b.w/2, b.y+b.h/2, color)
+		a.iconIn(b, icon, color)
 	}
 }
 
@@ -327,7 +324,7 @@ func (a *app) copyMessage(v *commitInspector, f inspectField, word bool) {
 	}
 	if !copyText(v.selectable()[m.lo():m.hi()]) {
 		m.cursor = cursor{}
-		a.message("Could not copy the text")
+		a.copyFailed("the text")
 		return
 	}
 	m.copiedAt(f, word, time.Now())

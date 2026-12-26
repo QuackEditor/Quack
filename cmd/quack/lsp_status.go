@@ -196,8 +196,7 @@ func (a *app) drawServerMenu() {
 	l := a.serverLayout()
 	p := l.panel
 	a.panel(p, 10)
-	a.text(p.x+16, p.y+26, l.title, a.fg)
-	a.note(p.x+p.w-16-a.width(&a.small, l.state), p.y+25, l.state, l.color)
+	a.panelHeading(p, p.x+p.w-16, l.title, l.state, l.color)
 	for i, line := range l.lines {
 		a.note(p.x+16, p.y+46+i*18, line, a.dim)
 	}
@@ -211,8 +210,7 @@ func (a *app) drawServerMenu() {
 	a.text(b.x+50, b.y+20, "Enable LSP", a.fg)
 	if l.action != "" {
 		b = l.buttons[serverRetry]
-		fg := a.actionFace(b, actionRadius, plainAction, hover == serverRetry, a.status.pressed == serverRetry)
-		a.text(b.x+(b.w-a.width(&a.ui, l.action))/2, b.y+20, l.action, fg)
+		a.actionButton(b, l.action, plainAction, hover == serverRetry, a.status.pressed == serverRetry)
 	}
 }
 

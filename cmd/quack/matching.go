@@ -308,14 +308,14 @@ func (a *app) drawSearchOptions() {
 	a.fill(0, y+row.h-1, a.Width-1, 1, a.border)
 	filters := a.searchFilterButtons()
 	for _, f := range filters {
-		a.toolIcon(f.box, f.icon, a.sidebarHover() && f.has(a.mx, a.my), f.on)
+		a.toolIcon(f.box, f.icon, a.overSidebar(f.box), f.on)
 	}
 	right := filters[0].x
 	if steps := a.searchSteps(); steps.w > 0 {
 		right = steps.x
 		for i, symbol := range []symbol{iconUp, iconDown} {
 			b := box{steps.x + i*steps.w/2, steps.y, steps.w / 2, steps.h}
-			a.toolIcon(b, symbol, a.sidebarHover() && b.has(a.mx, a.my), false)
+			a.toolIcon(b, symbol, a.overSidebar(b), false)
 		}
 	}
 	if view := a.sidebarResults(); view != nil && !view.quickResults && !a.searchBusy() {

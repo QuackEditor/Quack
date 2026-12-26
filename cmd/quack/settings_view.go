@@ -5,7 +5,7 @@ import (
 	"strconv"
 )
 
-const fontRow = 30
+const fontRow = keyRow
 
 func (a *app) control(id setting, b box) bool {
 	s := a.settings
@@ -179,8 +179,7 @@ func (a *app) settingsHeading(c settingsColumn) {
 	a.label(&a.heading, c.x, c.y+51, "Settings", a.fg)
 	action := func(id setting, left int, label string) {
 		r := box{left, c.y + 25, 124, 34}
-		fg := a.actionFace(r, actionRadius, plainAction, a.control(id, r), s.pressed == id)
-		a.text(r.x+(r.w-a.width(&a.ui, label))/2, r.y+22, label, fg)
+		a.actionButton(r, label, plainAction, a.control(id, r), s.pressed == id)
 	}
 	label := "Clear caches"
 	if a.clearingCaches != nil {
@@ -280,11 +279,10 @@ func (a *app) projectSettings(c settingsColumn) {
 	for i, mode := range avatarModes {
 		b := box{c.x + c.w - 3*bw - 2*gap + i*(bw+gap), buttonY, bw, 38}
 		id := firstAvatar + setting(i)
-		fg := a.actionFace(b, actionRadius, chosenAction(mode == a.prefs.GitAvatars), a.control(id, b), a.settings.pressed == id)
-		label := a.fitName(&a.ui, mode, b.w-8)
-		a.text(b.x+(b.w-a.width(&a.ui, label))/2, b.y+24, label, fg)
+		a.actionButton(b, mode, chosenAction(mode == a.prefs.GitAvatars), a.control(id, b), a.settings.pressed == id)
 	}
-	a.note(c.x, buttonY+56, a.fitName(&a.small, "Remote avatars use GitHub and send email hashes to Gravatar.", c.w), a.dim)
+	hint := a.fitName(&a.small, "Remote avatars use GitHub and send email hashes to Gravatar.", c.w)
+	a.noteRight(c.x+c.w, buttonY+56, hint, a.dim)
 }
 
 func (a *app) settingToggles(c *settingsColumn, items []settingToggle) {
@@ -415,7 +413,7 @@ func (a *app) stepper(b box, id setting, label, value string, lower, higher bool
 	if !lower && !higher {
 		color = a.muted
 	}
-	a.text(b.x+(b.w-a.width(&a.ui, value))/2, b.y+24, value, color)
+	a.textIn(b, value, color)
 }
 
 // The next step, and whether the window can use it.
@@ -563,9 +561,9 @@ func (a *app) fontMenu(field box) {
 			a.menuHighlight(row, a.blue, keyboard, s.pressed == firstFont+setting(i))
 		}
 		if i == current {
-			a.icon(iconCheck, r.x+17, r.y+15, c)
+			a.icon(iconCheck, r.x+17, r.y+r.h/2, c)
 		}
-		a.text(r.x+33, r.y+20, a.fitName(&a.ui, s.fonts[i].name, r.w-50), c)
+		a.text(r.x+33, r.y+r.h/2+5, a.fitName(&a.ui, s.fonts[i].name, r.w-50), c)
 	}
 	a.shiftY = scrollShift{}
 	a.clip = old

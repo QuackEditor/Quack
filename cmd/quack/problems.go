@@ -511,11 +511,7 @@ func (a *app) drawProblemFile(r problemRow, row box, over bool) {
 		a.fillBox(row, a.hover)
 	}
 	mid := row.y + row.h/2
-	chevron := iconDown
-	if a.session.problems.folded[r.name] {
-		chevron = iconRight
-	}
-	a.icon(chevron, row.x+15, mid, a.dim)
+	a.icon(foldIcon(!a.session.problems.folded[r.name]), row.x+15, mid, a.dim)
 	a.fileIcon(row.x+28, mid, r.name)
 	left := row.x + 28 + tabLabel - tabIcon
 	counts := 0

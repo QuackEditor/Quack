@@ -23,7 +23,7 @@ func (a *app) drawSearchResult(view *resultList, i, mid, maxLine int, wrap bool)
 			step := a.sidebarStride()
 			if !prev || mid-step < a.clip.y {
 				number := strconv.Itoa(v.line)
-				a.note(left-15-a.width(&a.small, number), mid+4, number, a.muted)
+				a.noteRight(left-15, mid+4, number, a.muted)
 			}
 			if prev || next {
 				x, top := left-10, mid-step/2
@@ -80,7 +80,7 @@ func (a *app) drawSearchResult(view *resultList, i, mid, maxLine int, wrap bool)
 			}
 			dir = a.fitName(&a.small, dir, room)
 		}
-		a.note(right-a.width(&a.small, dir), mid+4, dir, a.dim)
+		a.noteRight(right, mid+4, dir, a.dim)
 	}
 	if view.quickResults && view.resultQuery != "" && subsequence(strings.ToLower(name), view.resultQuery) {
 		a.drawQuickName(name, view.resultQuery, left, baseline, color)

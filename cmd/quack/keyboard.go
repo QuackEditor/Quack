@@ -453,7 +453,7 @@ func (a *app) copyBytes() register {
 		c = cursor{d.hexOffset(), d.hexOffset() + 1}
 	}
 	if !copyText(text) {
-		a.message("Could not copy text to clipboard")
+		a.copyFailed("the text")
 	}
 	return register{pieces: []string{text}, binary: string(d.root.read(c.lo(), c.hi()))}
 }
@@ -488,7 +488,7 @@ func (a *app) capture(d *document, ranges []cursor, copyOut bool) register {
 	if copyOut {
 		text := strings.Join(r.pieces, d.eol)
 		if strings.ContainsRune(text, 0) || !copyText(text) {
-			a.message("Could not copy text to clipboard")
+			a.copyFailed("the text")
 		}
 	}
 	return r

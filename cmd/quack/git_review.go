@@ -346,7 +346,7 @@ func (a *app) drawReview() {
 		}
 		if sub == 0 {
 			num := strconv.Itoa(line.line + 1)
-			a.note(x+54-a.width(&a.small, num), y+a.lh/2+4, num, color)
+			a.noteRight(x+54, y+a.lh/2+4, num, color)
 			if line.sign != ' ' {
 				a.note(x+63, y+a.lh/2+4, string(line.sign), color)
 			}
@@ -475,7 +475,9 @@ func (a *app) reviewKey(e event) bool {
 					text.WriteString(r.lines[j].text + "\n")
 				}
 			}
-			copyText(text.String())
+			if !copyText(text.String()) {
+				a.copyFailed("the text")
+			}
 		}
 		return true
 	case "Up":

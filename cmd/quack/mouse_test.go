@@ -289,6 +289,40 @@ func TestEmptyEditorDuckSwitchesProject(t *testing.T) {
 	}
 }
 
+func TestEmptyEditorActions(t *testing.T) {
+	for i, v := range startActions {
+		a := previewApp(t)
+		a.win = &window{}
+		a.w, a.h = 1190, 790
+		b := a.startActionBox(i)
+		x, y := b.x+b.w/2, b.y+b.h/2
+		a.mouse(event{kind: evMouse, x: x, y: y})
+		if a.win.cursor != cursorHand || a.editorRegion(x, y) != v.region {
+			t.Fatal("no hover over", v.label)
+		}
+		// Moving to the next row or away has to repaint the highlight.
+		a.paint = false
+		a.mouse(event{kind: evMouse, x: b.x - 1, y: y})
+		if !a.paint || a.win.cursor != cursorArrow {
+			t.Fatal("hover stayed on", v.label)
+		}
+		down := event{kind: evDown, button: 1, x: x, y: y}
+		a.mouse(down)
+		a.mouse(event{kind: evUp, button: 1, x: b.x - 1, y: y})
+		if a.picker != nil || a.focus == "search" {
+			t.Fatal("releasing outside should cancel", v.label)
+		}
+		a.mouse(down)
+		if a.picker != nil || a.focus == "search" {
+			t.Fatal("ran before release", v.label)
+		}
+		a.mouse(event{kind: evUp, button: 1, x: x, y: y})
+		if palette := v.region == editorCommands; (a.picker != nil) != palette || (a.focus == "search") == palette || a.quick != (v.region == editorOpenFile) {
+			t.Fatal("wrong action for", v.label, a.focus, a.quick)
+		}
+	}
+}
+
 func TestGutterCursor(t *testing.T) {
 	a := scrollApp()
 	a.win = &window{}

@@ -314,9 +314,12 @@ func TestWelcomeDuckShadow(t *testing.T) {
 	if !themeFor("Daylight").lightBackground() || themeFor("Monokai").lightBackground() {
 		t.Fatal("only light backgrounds need a shadow")
 	}
-	for _, id := range []symbol{iconStartShadow, iconWelcomeShadow} {
+	for _, id := range []symbol{iconDuckShadow, iconMacShadow, iconProjectShadow, iconWelcomeShadow, iconStartShadow} {
 		mask := (&painter{scale: 1.7}).iconMask(id)
 		size := mask.Rect.Dx()
+		if want := scale(1.7).px(logoSize[id-iconDuckShadow]); size != want {
+			t.Fatal("shadow and logo differ in size", id, size, want)
+		}
 		for _, pt := range [][2]int{{25, 20}, {37, 40}, {10, 30}} {
 			if mask.AlphaAt(pt[0]*size/64, pt[1]*size/64).A != 255 {
 				t.Fatal("shadow missing from eye, wing or beak", id, pt)

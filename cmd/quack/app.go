@@ -397,7 +397,7 @@ func (a *app) showTab(i int) {
 			switch a.editorRegion(a.mx, a.my) {
 			case editorEmpty:
 				a.win.pointer(cursorArrow)
-			case editorDuck:
+			case editorDuck, editorOpenFile, editorSearchProject, editorCommands:
 				a.win.pointer(cursorHand)
 			}
 		}

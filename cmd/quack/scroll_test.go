@@ -1014,7 +1014,7 @@ func TestPageFromScrolledView(t *testing.T) {
 
 func TestSettingsPageScroll(t *testing.T) {
 	a := scrollApp()
-	a.settings = &settingsPage{height: 1000, menu: box{80, bar + 20, 200, 90}, fonts: make([]fontChoice, 20)}
+	a.settings = &settingsPage{height: 1000, menu: box{80, bar + 20, 200, 3 * fontRow}, fonts: make([]fontChoice, 20)}
 	for _, s := range []scrollList{a.pageScroll(), a.fontList()} {
 		a.settings.open = s.pos == &a.settings.fontScroll
 		a.key(event{key: "PageDown"})

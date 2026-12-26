@@ -568,14 +568,11 @@ func (a *app) drawHover() {
 }
 
 func (a *app) drawHoverCopy(c *hoverCard, button box, id int) {
-	icon, color := iconDuplicate, a.dim
-	if button.has(a.mx, a.my) {
+	over := button.has(a.mx, a.my)
+	if over {
 		a.inlineFace(button)
-		color = a.fg
 	}
-	if !c.copiedUntil.IsZero() && (c.commitID == "" || c.copied == id) {
-		icon, color = iconCheck, a.green
-	}
+	icon, color := a.copyIcon(over, !c.copiedUntil.IsZero() && (c.commitID == "" || c.copied == id))
 	x := c.codeRight(a.scale) - a.px(button.w/2)
 	if button.x != c.copyButton().x {
 		x = a.px(button.x + button.w/2)

@@ -75,13 +75,7 @@ func (a *app) drawDiffViews() {
 	for i, v := range diffViews {
 		b := a.diffViewBox(diffView(i))
 		over, on := a.overTool(b), diffView(i) == current
-		// Only the pointer fills a view. The underline marks the current one.
-		if over {
-			a.fillBox(b, a.toolHover())
-		}
-		if on {
-			a.fill(b.x, b.y+b.h-2, b.w, 2, a.blue)
-		}
+		a.toolFace(b, over, on)
 		a.toolText(b, v.label, false, a.toolInk(over, on))
 	}
 }
@@ -254,7 +248,7 @@ func (a *app) drawClosingGuest() {
 	}
 	a.clip.w = g.w
 	if close := (tabArea{box: g.box}).closeBox(); close.w > 0 {
-		a.icon(iconTabClose, close.x+close.w/2, close.y+close.h/2, a.dim)
+		a.iconIn(close, iconTabClose, a.dim)
 	}
 	a.clip = clip
 }
@@ -319,8 +313,8 @@ func (a *app) drawStageButton(b box, e entry, raised bool) {
 	tint := a.muted
 	if raised {
 		a.fillBox(b, a.toolRest())
-		a.toolFace(b, a.sidebarHover() && b.has(a.mx, a.my), false)
+		a.toolFace(b, a.overSidebar(b), false)
 		tint = a.fg
 	}
-	a.icon(icon, b.x+b.w/2, b.y+b.h/2, tint)
+	a.iconIn(b, icon, tint)
 }

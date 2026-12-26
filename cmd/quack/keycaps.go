@@ -3,9 +3,11 @@ package main
 import "strings"
 
 // Shortcuts drawn as the keys of a keyboard. Keys that are held together sit
-// side by side, with a wider gap between two strokes.
+// side by side, with a wider gap between two strokes. Every shortcut on screen
+// is drawn here, so a change to keyFace or these sizes shows everywhere.
 const (
-	keyH      = 20 // the top of a key
+	keyRow    = 32 // the height of a menu row, with room for keys
+	keyH      = 18 // the top of a key
 	keyRadius = 4
 	keyGap    = 3
 	strokeGap = 16
@@ -24,7 +26,7 @@ func strokeKeys(stroke string) []string {
 	}
 }
 
-func (p *painter) keyWidth(key string) int { return max(keyH+7, p.width(&p.small, key)+20) }
+func (p *painter) keyWidth(key string) int { return max(27, p.width(&p.small, key)+20) }
 
 func (p *painter) shortcutWidth(label string) int {
 	return p.layoutShortcut(0, label, func(int, string, bool) {})
@@ -56,10 +58,27 @@ func (p *painter) layoutShortcut(x int, label string, put func(x int, s string, 
 	return x
 }
 
+// Draw the keys against the right edge, as in a list. Return their width.
+func (p *painter) shortcutAtRight(right, mid, room int, label string, tint ink, over, pressed bool) int {
+	if label == "" {
+		return 0
+	}
+	w := p.shortcutWidth(label)
+	if w > room {
+		w = p.keyWidth(p.shortKey(label, room))
+	}
+	p.drawShortcut(right-w, mid, room, label, tint, over, pressed)
+	return w
+}
+
 // Too many keys for the room become one key with the whole text.
+func (p *painter) shortKey(label string, room int) string {
+	return p.fitName(&p.small, label, room-20)
+}
+
 func (p *painter) drawShortcut(x, mid, room int, label string, tint ink, over, pressed bool) {
 	if p.shortcutWidth(label) > room {
-		p.keyFace(x, mid, p.fitName(&p.small, label, room-20), tint, over, pressed)
+		p.keyFace(x, mid, p.shortKey(label, room), tint, over, pressed)
 		return
 	}
 	p.layoutShortcut(x, label, func(x int, s string, key bool) {
@@ -75,32 +94,32 @@ func (p *painter) drawShortcut(x, mid, room int, label string, tint ink, over, p
 // more of the front showing. The label's line is the middle of the cap.
 func (p *painter) keyFace(x, mid int, key string, tint ink, over, pressed bool) {
 	w := p.keyWidth(key)
-	base := box{x, mid - keyH/2 - 2, w, keyH + 7}
+	base := box{x, mid - keyH/2 - 2, w, keyH + 6}
 	shadow := base
-	shadow.y += 2
-	p.rounded(shadow, keyRadius+2, ink(0).opacity(75))
-	lift := uint8(58)
+	shadow.y++
+	p.rounded(shadow, keyRadius+2, ink(0).opacity(30))
+	lift := uint8(26)
 	if over {
-		lift = 80
+		lift = 40
 	}
-	edge, side, front := p.bg.mix(0, 130), p.bg.mix(tint, 40), p.bg.mix(tint, 40).mix(0, 95)
-	face, rim := p.bg.mix(tint, lift), p.bg.mix(tint, lift+42)
+	edge, side, front := p.bg.mix(0, 60), p.bg.mix(tint, 17), p.bg.mix(tint, 17).mix(0, 45)
+	face, rim := p.bg.mix(tint, lift), p.bg.mix(tint, lift+14)
 	if p.lightBackground() { // a light theme has white keys
-		edge, side, front = p.bg.mix(p.fg, 85), p.bg.mix(tint, 22), p.bg.mix(p.fg, 48)
-		face, rim = ink(0xffffff).mix(tint, (lift-58)/2), p.bg.mix(tint, 42)
+		edge, side, front = p.bg.mix(p.fg, 48), p.bg.mix(tint, 12), p.bg.mix(p.fg, 28)
+		face, rim = ink(0xffffff).mix(tint, (lift-26)/2), p.bg.mix(tint, 26)
 	}
 	// The sides end above the front, which is in shade.
 	d, r := p.bordered(base, keyRadius+2, 1, edge, front)
-	d.h -= p.px(4)
+	d.h -= p.px(3)
 	p.roundedPixels(d, r, side)
-	p.lightPixels(d, r, ink(0xffffff).opacity(26))
+	p.lightPixels(d, r, ink(0xffffff).opacity(10))
 	top := box{x + 3, mid - keyH/2, w - 6, keyH}
 	if pressed {
 		top.y += 2
 	}
 	d, r = p.bordered(top, keyRadius, 1, rim, face)
-	p.lightPixels(d, r, ink(0xffffff).opacity(48))
-	p.note(x+(w-p.width(&p.small, key))/2, top.y+top.h/2+4, key, tint)
+	p.lightPixels(d, r, ink(0xffffff).opacity(18))
+	p.note(x+(w-p.width(&p.small, key))/2, top.y+top.h/2+4, key, face.mix(tint, 190))
 }
 
 // The outline of a key that isn't there yet.

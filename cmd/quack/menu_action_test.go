@@ -121,6 +121,9 @@ func TestSyncMenus(t *testing.T) {
 		if a.picker.title.label != name {
 			t.Fatal(a.picker.title.label, name)
 		}
+		if v := a.picker.menu[0]; v.label != git("config", "remote."+name+".url") || v.note != "Copy" {
+			t.Fatal("remote URL is not shown", name, v)
+		}
 	}
 	head := git("rev-parse", "HEAD")
 	list := a.commitMenu(s, "Commits", strings.Split(git("log", "-3", "--format=%H %s"), "\n"))
@@ -129,5 +132,15 @@ func TestSyncMenus(t *testing.T) {
 	}
 	if v := a.refAction(syncSnapshot{}, iconBranch, "%s", nil, syncSnapshot{}.current()); v.label != "HEAD" || v.refs != nil {
 		t.Fatal(v)
+	}
+}
+
+func TestRemoteURLs(t *testing.T) {
+	s := syncSnapshot{URLs: "remote.a.url\nhttps://user:token@example.com/x@y\x00remote.a.b.url\ngit@host:repo\x00remote.a.url\nssh://git:secret@host/repo\x00"}
+	if got := s.remoteURLs("a"); !slices.Equal(got, []string{"https://example.com/x@y", "ssh://git@host/repo"}) {
+		t.Fatal(got)
+	}
+	if got := s.remoteURLs("a.b"); !slices.Equal(got, []string{"git@host:repo"}) {
+		t.Fatal(got)
 	}
 }

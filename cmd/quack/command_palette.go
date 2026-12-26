@@ -281,8 +281,8 @@ func (a *app) finishCommands(run bool) {
 }
 
 const (
-	commandHeight = 32
-	menuHeight    = 28
+	commandHeight = keyRow
+	menuHeight    = keyRow
 	menuTitle     = 38
 	menuIcon      = 28 // center of the icons, from the edge of the panel
 	menuText      = 48
@@ -537,22 +537,15 @@ func (a *app) drawCommands() {
 			}
 			continue
 		}
-		keyColor := a.dim
-		if i == p.selected {
-			a.menuHighlight(r, a.blue, p.keyboard, int(p.pressed) == i+1)
-			keyColor = a.blue
-		}
-		x, width := r.x+12, r.w-24
-		if icon, ok := p.choiceIcons[c.name]; ok {
-			a.icon(icon, x+10, r.y+r.h/2, a.fg)
+		x := r.x + 12
+		icon, ok := p.choiceIcons[c.name]
+		if ok {
 			x += 28
-			width -= 28
 		}
-		if key := a.commandShortcut(c); key != "" {
-			w := a.keycap(r.x+r.w-10, r.y+16, key, keyColor)
-			width -= w + 10
+		a.commandRow(r, x, c.name, a.commandShortcut(c), i == p.selected, p.keyboard, int(p.pressed) == i+1)
+		if ok {
+			a.icon(icon, r.x+22, r.y+r.h/2, a.fg)
 		}
-		a.label(&a.ui, x, r.y+21, a.fitName(&a.ui, c.name, width), a.fg)
 	}
 	a.shiftY = scrollShift{}
 	a.full()
@@ -588,7 +581,7 @@ func (a *app) drawPaletteField(l commandLayout) {
 	if n > 0 {
 		count = strconv.Itoa(at) + " / " + count
 	}
-	a.note(b.x+b.w-18-a.width(&a.small, count), mid+4, count, a.dim)
+	a.noteRight(b.x+b.w-18, mid+4, count, a.dim)
 }
 
 func (a *app) drawHeading(r box, name string) {

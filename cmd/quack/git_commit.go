@@ -148,11 +148,11 @@ func (a *app) drawCommit() {
 		ready = false
 	}
 	if ready && button.has(a.mx, a.my) && !a.popupOpen() {
-		a.fillBox(button, a.toolHover())
+		a.inlineFace(button)
 	}
-	a.icon(icon, button.x+button.w/2, button.y+button.h/2, tint)
+	a.iconIn(button, icon, tint)
 	if a.canAmend() {
-		a.toolIcon(l.amend, iconPencil, a.sidebarHover() && l.amend.has(a.mx, a.my), a.amending())
+		a.inlineIcon(l.amend, iconPencil, a.overSidebar(l.amend), a.amending())
 	}
 	a.full()
 }

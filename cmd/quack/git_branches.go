@@ -210,6 +210,36 @@ func (a *app) manageRemotes(s syncSnapshot) {
 	a.syncMenu(choice(iconRemote, "Manage remotes", nil), list...)
 }
 
+// The configured addresses of a remote, without passwords or tokens.
+func (s syncSnapshot) remoteURLs(remote string) (list []string) {
+	for _, rec := range strings.Split(s.URLs, "\x00") {
+		if addr, ok := strings.CutPrefix(rec, "remote."+remote+".url\n"); ok && addr != "" {
+			list = append(list, hideCredentials(addr))
+		}
+	}
+	return list
+}
+
+// Tokens can take the place of the user name, except with SSH.
+func hideCredentials(addr string) string {
+	scheme, rest, ok := strings.Cut(addr, "://")
+	if !ok {
+		return addr
+	}
+	host, path, slash := strings.Cut(rest, "/")
+	if at := strings.LastIndexByte(host, '@'); at >= 0 {
+		user, _, _ := strings.Cut(host[:at], ":")
+		host = host[at+1:]
+		if scheme == "ssh" && user != "" {
+			host = user + "@" + host
+		}
+	}
+	if slash {
+		host += "/" + path
+	}
+	return scheme + "://" + host
+}
+
 func (a *app) remoteMenu(s syncSnapshot, remote string, change func(...string)) {
 	var deps []string
 	for k, v := range s.Config {
@@ -226,7 +256,14 @@ func (a *app) remoteMenu(s syncSnapshot, remote string, change func(...string)) 
 			a.syncInput(choice(icon, label+" · "+remote, nil), prompt, initial, done)
 		}).more()
 	}
-	a.syncMenu(choice(iconRemote, remote, nil),
+	var list []menuAction
+	for _, addr := range s.remoteURLs(remote) {
+		addr := addr
+		list = append(list, choice(iconClipboard, addr, func() {
+			a.copyWithNotice(addr, "Remote URL copied", "remote URL")
+		}).noted("Copy"))
+	}
+	a.syncMenu(choice(iconRemote, remote, nil), append(list,
 		ask(iconPencil, "Edit URL", "New URL", "", func(addr string) { change("set-url", remote, addr) }),
 		ask(iconRename, "Rename Remote", "New name", remote, func(name string) { change("rename", remote, name) }),
 		choice(iconTrash, "Remove Remote", func() {
@@ -239,7 +276,7 @@ func (a *app) remoteMenu(s syncSnapshot, remote string, change func(...string)) 
 				refs = append(refs, "refs/heads/"+name)
 			}
 			a.syncConfirm(a.refAction(s, iconTrash, label, nil, refs...).risky(), func() { change("remove", remote) })
-		}).risky().more())
+		}).risky().more())...)
 }
 
 // Everything the Git controls have no button for, grouped by what it

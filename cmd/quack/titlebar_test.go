@@ -321,7 +321,9 @@ func TestIconCoverage(t *testing.T) {
 					continue
 				}
 				x, y := i%mask.Stride, i/mask.Stride
-				if x == 0 || y == 0 || x == mask.Rect.Dx()-1 || y == mask.Rect.Dy()-1 {
+				// The logo reaches the edge of its artwork, and so does its shadow.
+				logo := id >= iconDuckShadow && id <= iconStartShadow
+				if !logo && (x == 0 || y == 0 || x == mask.Rect.Dx()-1 || y == mask.Rect.Dy()-1) {
 					t.Fatalf("clipped icon %d at %.2fx", id, dpi)
 				}
 				visible = true

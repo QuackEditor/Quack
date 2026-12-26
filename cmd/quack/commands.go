@@ -578,10 +578,8 @@ func (a *app) runCommand(c command) {
 		text := a.originalLines()
 		if text == "" {
 			a.message("No original Git lines here")
-		} else if copyText(text) {
-			a.notify(iconCheck, "Original lines copied")
 		} else {
-			a.message("Could not copy original lines")
+			a.copyWithNotice(text, "Original lines copied", "original lines")
 		}
 	case goBack, goForward:
 		a.travel(c.id == goForward)
@@ -616,8 +614,7 @@ func (a *app) runCommand(c command) {
 	case copyMatches:
 		text, msg := a.matchingPaths()
 		if text != "" {
-			copyText(text)
-			a.notify(iconCheck, msg)
+			a.copyWithNotice(text, msg, "file paths")
 		} else {
 			a.message(msg)
 		}
@@ -652,8 +649,7 @@ func (a *app) runCommand(c command) {
 				return
 			}
 		}
-		copyText(a.fileLocation())
-		a.notify(iconCheck, "File location copied")
+		a.copyWithNotice(a.fileLocation(), "File location copied", "file location")
 	case matchBracket, selectBrackets:
 		a.jumpBracket(c.id == selectBrackets)
 	case removeCursor:

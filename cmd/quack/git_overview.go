@@ -559,11 +559,7 @@ func (a *app) drawOverviewHead(f *overviewFile, y, h int, over bool) {
 	}
 	a.fill(x, y+h-1, w, 1, a.border)
 	mid := y + h/2
-	chevron := iconDown
-	if f.folded {
-		chevron = iconRight
-	}
-	a.icon(chevron, x+14, mid, a.dim)
+	a.icon(foldIcon(!f.folded), x+14, mid, a.dim)
 	a.fileIcon(x+28, mid, f.name)
 	right := a.w - scrollW - 8
 	count := func(sign string, n int, color ink) {
@@ -625,7 +621,7 @@ func (a *app) drawOverview(o *commitOverview) {
 	number := func(right, y, n int, color ink) {
 		if n > 0 {
 			num := strconv.Itoa(n)
-			a.note(right-a.width(&a.small, num), y, num, color)
+			a.noteRight(right, y, num, color)
 		}
 	}
 	text := a.overviewText()
@@ -828,8 +824,8 @@ func (a *app) overviewKey(e event) bool {
 	}
 	switch {
 	case e.ctrl && !e.shift && e.key == "C" && o.picked:
-		if text := o.selection(); text != "" {
-			copyText(text)
+		if text := o.selection(); text != "" && !copyText(text) {
+			a.copyFailed("the text")
 		}
 	case e.ctrl && !e.shift && e.key == "A":
 		o.anchor, o.head, o.picked = overviewSpot{}, overviewSpot{len(o.files), 0}, true

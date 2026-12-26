@@ -278,12 +278,11 @@ func (a *app) modalKey(e event) bool {
 		item := d.conflict[0]
 		switch e.key {
 		case "C":
+			text := string(item.Add)
 			if d.binary() {
-				copyText(hexText(item.Add))
-			} else {
-				copyText(string(item.Add))
+				text = hexText(item.Add)
 			}
-			a.notify(iconCheck, "Edit copied")
+			a.copyWithNotice(text, "Edit copied", "the edit")
 		case "I", "D":
 			if e.key == "I" && d.binary() {
 				if !a.overwriteBytes(item.Add) {
@@ -764,8 +763,8 @@ func (a *app) shortcutAction(e event) {
 		case e.ctrl && k == "C":
 			if text, err := d.hexSelection(); err != nil {
 				a.notify(iconWarning, err.Error())
-			} else {
-				copyText(text)
+			} else if !copyText(text) {
+				a.copyFailed("the text")
 			}
 		case k == "Tab":
 			a.hexHigh = 0

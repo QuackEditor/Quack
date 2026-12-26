@@ -291,7 +291,7 @@ func (a *app) drawSyncGear() {
 	if a.syncCanCancel() {
 		icon = iconClose
 	}
-	a.toolIcon(b, icon, a.sidebarHover() && b.has(a.mx, a.my), a.syncHeight() > 0)
+	a.toolIcon(b, icon, a.overSidebar(b), a.syncHeight() > 0)
 }
 
 // The download icon stands for "Fetched" in front of the time.
@@ -546,7 +546,7 @@ func (a *app) syncBar(x, y int, click bool) bool {
 			}
 			u.buttons = append(u.buttons, b)
 			// These report how far the branches are apart, so stay flat.
-			over := a.sidebarHover() && b.has(a.mx, a.my)
+			over := a.overSidebar(b)
 			a.toolFace(box{b.x + 2, b.y, b.w - 4, b.h - 2}, over, false)
 			a.icon([]symbol{iconArrowUp, iconArrowDown}[i], b.x+13, b.y+11, a.toolInk(over, false))
 			a.note(b.x+24, b.y+15, a.fitName(&a.small, label, b.w-29), a.toolInk(over || t.Count > 0, false))

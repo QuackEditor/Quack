@@ -17,12 +17,19 @@ func (s *session) absolutePath(name string) string {
 }
 
 func (a *app) copyEntryPath(name string) {
-	if copyText(a.absolutePath(name)) {
-		a.notify(iconCheck, "Absolute path copied")
+	a.copyWithNotice(a.absolutePath(name), "Absolute path copied", "path")
+}
+
+// Copy text and say whether it worked.
+func (a *app) copyWithNotice(text, done, what string) {
+	if copyText(text) {
+		a.notify(iconCheck, done)
 	} else {
-		a.notify(iconWarning, "Could not copy path to clipboard")
+		a.copyFailed(what)
 	}
 }
+
+func (a *app) copyFailed(what string) { a.notify(iconWarning, "Could not copy "+what+" to clipboard") }
 
 func (a *app) newEntry(folder bool) {
 	target := entry{name: filepath.Dir(a.activeName()), dir: true}

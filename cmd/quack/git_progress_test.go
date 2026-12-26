@@ -214,6 +214,18 @@ func TestRefreshKeepsCommitCount(t *testing.T) {
 	a.toggleHistory()
 	waitHistory(t, a)
 	total := a.history.total
+	first := a.startHistory("")
+	defer first.stop()
+	a.graph = first
+	a.pollGitProgress(first.countAt.Add(-time.Millisecond))
+	if first.countAt.IsZero() {
+		t.Fatal("fell back before the delay")
+	}
+	a.pollGitProgress(first.countAt)
+	if !first.countAt.IsZero() {
+		t.Fatal("no label for a slow count")
+	}
+	a.graph = nil
 	if total <= 0 {
 		t.Fatal("missing count", total)
 	}

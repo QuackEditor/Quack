@@ -53,6 +53,9 @@ func (a *app) pollGitProgress(now time.Time) {
 		if h == nil {
 			continue
 		}
+		if h.count != nil && h.total < 0 {
+			check(&h.countAt)
+		}
 		if v := h.inspect; v.busy() {
 			check(&v.labelAt)
 		}

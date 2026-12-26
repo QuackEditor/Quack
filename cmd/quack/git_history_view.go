@@ -382,6 +382,8 @@ func (a *app) drawCommits(s scrollList) {
 		label = "1 commit"
 	} else if h.total >= 0 {
 		label = strconv.Itoa(h.total) + " commits"
+	} else if h.count != nil && !h.countAt.IsZero() {
+		label = "" // the number is usually about to arrive
 	}
 	if h.graph != nil {
 		if h.loading && h.labelAt.IsZero() {
@@ -400,7 +402,7 @@ func (a *app) drawCommits(s scrollList) {
 	end := a.note(a.syncTextX(), s.header+15, label, a.dim)
 	if a.syncGear().w > 0 {
 		a.drawSyncGear()
-		if h.base == nil && h.graph == nil {
+		if h.base == nil && h.graph == nil && label != "" {
 			// The branch can lose its "HEAD →", but keeps some room.
 			dot := a.width(&a.small, " · ")
 			branch := min(90, a.width(&a.small, strings.TrimPrefix(h.branch, "HEAD ")))

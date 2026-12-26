@@ -7,7 +7,9 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -18,8 +20,8 @@ type recentProject struct {
 	remote, edited bool
 }
 
-// Only parse saved locations here. Opening the welcome screen never probes
-// the network or touches a potentially unmounted project directory.
+// Only parse saved locations here. The welcome screen looks for missing
+// folders in the background, since an unresponsive mount can block.
 func recentLocation(root string) (recentProject, bool) {
 	if strings.HasPrefix(root, "ssh:") {
 		r, err := parseSSH(root)
@@ -64,12 +66,32 @@ func readRecent(dir string) ([]recentProject, error) {
 	return projects, nil
 }
 
+const hiddenFile = "recent-hidden.json"
+
+// Projects with drafts that were removed from the list. A damaged file only
+// brings them back.
+func readHidden(dir string) ([]string, error) {
+	data, err := os.ReadFile(filepath.Join(dir, hiddenFile))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var roots []string
+	if json.Unmarshal(data, &roots) != nil {
+		return nil, nil
+	}
+	return roots, nil
+}
+
 func loadRecent() ([]recentProject, error) {
 	base, err := stateHome()
 	if err != nil {
 		return nil, err
 	}
 	projects, err := readRecent(filepath.Join(base, "quack"))
+	hidden, _ := readHidden(filepath.Join(base, "quack"))
 	known := make(map[string]int, len(projects))
 	for i, p := range projects {
 		known[sessionID(p.root)] = i
@@ -95,7 +117,7 @@ func loadRecent() ([]recentProject, error) {
 			}
 			if recent && root == draft {
 				projects[i].edited = true
-			} else if item, ok := recentLocation(draft); ok && item.root == draft {
+			} else if item, ok := recentLocation(draft); ok && item.root == draft && !slices.Contains(hidden, draft) {
 				item.edited = true
 				projects = append(projects, item)
 			}
@@ -139,13 +161,55 @@ func readDraftRoot(path, knownRoot string) string {
 	return ""
 }
 
-// Keep the shared list independent of each project's lock and draft log.
-// Another window can finish starting at the same time.
+// Report whether a local folder is gone. Other errors, such as denied access
+// or a failing disk, say nothing about that.
+func folderMissing(root string) bool {
+	info, err := os.Stat(root)
+	if err != nil {
+		return errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ENOTDIR)
+	}
+	return !info.IsDir()
+}
+
 func rememberProject(root string) error {
 	project, ok := recentLocation(root)
 	if !ok {
 		return os.ErrInvalid
 	}
+	return updateRecent(func(list []recentProject, hidden []string) ([]recentProject, []string) {
+		hidden = slices.DeleteFunc(hidden, func(root string) bool { return root == project.root })
+		list = slices.DeleteFunc(list, func(p recentProject) bool { return p.root == project.root })
+		list = slices.Insert(list, 0, project)
+		return list[:min(len(list), recentLimit)], hidden
+	})
+}
+
+// Remove a project from the list, not from disk. Drafts normally keep a
+// project listed, so hide those until the folder is opened again.
+func forgetProject(p recentProject) error {
+	return updateRecent(func(list []recentProject, hidden []string) ([]recentProject, []string) {
+		list = slices.DeleteFunc(list, func(q recentProject) bool { return q.root == p.root })
+		if p.edited && !slices.Contains(hidden, p.root) {
+			hidden = append(hidden, p.root)
+		}
+		return list, hidden
+	})
+}
+
+// Drop folders that are still missing. Their drafts, if any, stay on disk.
+func forgetMissing(roots []string) error {
+	gone := make(map[string]bool, len(roots))
+	for _, root := range roots {
+		gone[root] = folderMissing(root)
+	}
+	return updateRecent(func(list []recentProject, hidden []string) ([]recentProject, []string) {
+		return slices.DeleteFunc(list, func(p recentProject) bool { return gone[p.root] }), hidden
+	})
+}
+
+// Keep the shared list independent of each project's lock and draft log.
+// Another window can finish starting at the same time.
+func updateRecent(change func([]recentProject, []string) ([]recentProject, []string)) error {
 	base, err := stateHome()
 	if err != nil {
 		return err
@@ -176,17 +240,26 @@ func rememberProject(root string) error {
 	if err != nil && !errors.As(err, &syntax) && !errors.As(err, &shape) {
 		return err
 	}
-	if len(list) > 0 && list[0].root == project.root {
+	hidden, err := readHidden(dir)
+	if err != nil {
+		return err
+	}
+	before, hiddenBefore := slices.Clone(list), slices.Clone(hidden)
+	list, hidden = change(list, hidden)
+	save := func(name string, roots []string) error {
+		return atomicWrite(filepath.Join(dir, name), 0600, func(w io.Writer) error { return json.NewEncoder(w).Encode(roots) }, nil)
+	}
+	if !slices.Equal(hiddenBefore, hidden) {
+		if err = save(hiddenFile, hidden); err != nil {
+			return err
+		}
+	}
+	if slices.Equal(before, list) {
 		return nil
 	}
-	roots := []string{project.root}
-	for _, item := range list {
-		if item.root != project.root {
-			roots = append(roots, item.root)
-		}
-		if len(roots) == recentLimit {
-			break
-		}
+	roots := make([]string, len(list))
+	for i, item := range list {
+		roots[i] = item.root
 	}
-	return atomicWrite(filepath.Join(dir, "recent.json"), 0600, func(w io.Writer) error { return json.NewEncoder(w).Encode(roots) }, nil)
+	return save("recent.json", roots)
 }

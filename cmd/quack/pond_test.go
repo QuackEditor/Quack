@@ -47,7 +47,7 @@ func TestPondScene(t *testing.T) {
 	a := scrollApp()
 	a.welcome = &welcomeScreen{}
 	p := &a.welcome.pond
-	for _, size := range [][2]int{{540, 300}, {860, 620}, {1190, 790}} {
+	for _, size := range [][2]int{{540, 300}, {860, 620}, {1190, 790}, {1440, 900}, {1920, 1080}} {
 		a.w, a.h, a.scale = size[0], size[1], 1.7
 		for _, count := range []int{0, 2, recentLimit} {
 			a.welcome.projects = make([]recentProject, count)

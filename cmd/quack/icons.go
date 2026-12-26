@@ -53,6 +53,7 @@ const (
 	iconWelcomeShadow
 	iconStartShadow
 	iconFolder
+	iconFolderOpen
 	iconScrollUp
 	iconScrollDown
 	iconRegular
@@ -117,7 +118,7 @@ func (p *painter) iconMask(id symbol) *image.Alpha {
 	pen := 1.45 * s
 	center := float64(size / 2)
 	switch id {
-	case iconBranch, iconGitDiff, iconPencil, iconFile, iconWrap, iconMaximize, iconMinimize, iconRestore, iconCollapseAll, iconExternal, iconNewFile, iconNewFolder, iconFolder, iconDuplicate, iconClipboard, iconTrash, iconSave, iconSaveAll, iconDownload, iconMerge, iconUseBoth, iconCheckout, iconCompare, iconRebase,
+	case iconBranch, iconGitDiff, iconPencil, iconFile, iconWrap, iconMaximize, iconMinimize, iconRestore, iconCollapseAll, iconExternal, iconNewFile, iconNewFolder, iconFolder, iconFolderOpen, iconDuplicate, iconClipboard, iconTrash, iconSave, iconSaveAll, iconDownload, iconMerge, iconUseBoth, iconCheckout, iconCompare, iconRebase,
 		iconCommit, iconStash, iconRemote, iconUpload, iconChecked, iconUnchecked:
 		// Align the edges of straight strokes to whole device pixels.
 		pen = math.Max(1, math.Round(1.15*s))
@@ -354,6 +355,9 @@ func (p *painter) iconMask(id symbol) *image.Alpha {
 		stroke(2, 4, 8, 4)
 	case iconFolder:
 		stroke(-7, 5, -7, -5, -2, -5, 0, -3, 7, -3, 7, 5, -7, 5)
+	case iconFolderOpen:
+		stroke(-7, 5, -7, -5, -2, -5, 0, -3, 5, -3, 5, -1)
+		stroke(-7, 5, -4, -1, 8, -1, 5, 5, -7, 5)
 	case iconNewFolder:
 		stroke(0, 5, -7, 5, -7, -5, -2, -5, 0, -3, 7, -3, 7, 0)
 		stroke(5, 1, 5, 7)

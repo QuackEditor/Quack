@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 )
@@ -16,6 +17,7 @@ const (
 	welcomeFolder = iota + 1
 	welcomeRemote
 	welcomeEdited
+	welcomeMissing
 	firstRecent
 )
 
@@ -26,9 +28,96 @@ type welcomeScreen struct {
 	row               position
 	message           string
 	pending           chan projectResult
-	refresh           chan []recentProject
+	refresh           chan recentUpdate
+	removed           chan struct{} // closed after the last removal is saved
+	checks            chan folderCheck
+	checking, missing map[string]bool // by root
 	progressAt        time.Time
 	cancelRemote      context.CancelFunc
+}
+
+type recentUpdate struct {
+	projects []recentProject
+	removal  bool
+	err      error
+}
+
+type folderCheck struct {
+	root    string
+	missing bool
+}
+
+// Look for local folders that are gone. Each one gets its own worker, so an
+// unresponsive mount delays only its own result. Don't check SSH folders,
+// which would connect to every host.
+func (w *welcomeScreen) checkFolders(ctx context.Context, done func()) {
+	if w.checks == nil {
+		w.checks = make(chan folderCheck, recentLimit)
+		w.checking, w.missing = make(map[string]bool), make(map[string]bool)
+	}
+	checks := w.checks
+	for _, p := range w.projects {
+		if p.remote || w.checking[p.root] {
+			continue
+		}
+		root := p.root
+		w.checking[root] = true
+		go func() {
+			select {
+			case checks <- folderCheck{root, folderMissing(root)}:
+				done()
+			case <-ctx.Done():
+			}
+		}()
+	}
+}
+
+// Unsaved edits keep a project in the list even when its folder is gone.
+func (w *welcomeScreen) clearable(p recentProject) bool { return w.missing[p.root] && !p.edited }
+
+func (w *welcomeScreen) clearMissing() {
+	var roots []string
+	w.projects = slices.DeleteFunc(w.projects, func(p recentProject) bool {
+		if !w.clearable(p) {
+			return false
+		}
+		roots = append(roots, p.root)
+		return true
+	})
+	w.saveRemoval(func() error { return forgetMissing(roots) })
+}
+
+func (w *welcomeScreen) remove(i int) {
+	p := w.projects[i]
+	w.projects = slices.Delete(w.projects, i, i+1)
+	w.saveRemoval(func() error { return forgetProject(p) })
+}
+
+// The rows are already gone from the screen. Save in order, then reload so
+// that a failed removal shows its project again.
+func (w *welcomeScreen) saveRemoval(forget func() error) {
+	w.message = ""
+	previous, saved := w.removed, make(chan struct{})
+	ch := make(chan recentUpdate, 1)
+	w.refresh, w.removed = ch, saved
+	go func() {
+		defer close(saved)
+		if previous != nil {
+			<-previous
+		}
+		err := forget()
+		list, loadErr := loadRecent()
+		ch <- recentUpdate{list, true, errors.Join(err, loadErr)}
+	}()
+}
+
+// Keep keyboard focus on a nearby row after a removal.
+func (a *app) fixSelection() {
+	w := a.welcome
+	w.selected = min(w.selected, firstRecent+len(w.projects)-1)
+	if a.welcomeLayout().hidden(w.selected) {
+		w.selected = 0
+	}
 }
 
 func newWelcome() *welcomeScreen {
@@ -45,15 +134,20 @@ func newWelcome() *welcomeScreen {
 const (
 	recentTitle   = "Recent"
 	recentHeight  = 48
-	visibleRecent = 5
+	recentRemoveW = 34
+	// Tall windows show more projects at once.
+	minVisibleRecent = 5
+	maxVisibleRecent = 8
 )
 
 type welcomeLayout struct {
-	button, remote, reopen, list, divider, track box
-	headingX                                     int
-	recent                                       scrollList
-	offset, limit                                int
-	compact                                      bool
+	button, remote, reopen, clear, list, divider, track box
+	headingX                                            int
+	reopenLabel, clearLabel                             string
+	untitled                                            bool // no room for the heading
+	recent                                              scrollList
+	offset, limit                                       int
+	compact                                             bool
 }
 
 func (a *app) welcomeLayout() welcomeLayout {
@@ -63,22 +157,25 @@ func (a *app) welcomeLayout() welcomeLayout {
 	center := a.w / 2
 	l := welcomeLayout{compact: a.h-bar < 306}
 	if n := len(w.projects); n > 0 {
-		width := min(768, a.w-48)
+		width := min(812, a.w-48)
 		left := (a.w - width) / 2
-		split := left + width*42/100
+		split := left + width*41/100
 		gap := min(50, width/16)
 		center = (left + split - gap) / 2
-		height := min(a.h-bar-48, max(260, min(n, visibleRecent)*recentHeight+48))
+		// Grow the list with the window, leaving about half of it to the pond.
+		visible := min(maxVisibleRecent, max(minVisibleRecent, (a.h-bar)/2/recentHeight-1))
+		height := min(a.h-bar-48, max(260, min(n, visible)*recentHeight+48))
 		top := middle - height/2
 		l.divider = box{split, top, 1, height}
 		l.list = box{split + gap, top + 48, left + width - split - gap, height - 48}
 		l.headingX = l.list.x + 10
+		edited, missing := false, false
 		for _, project := range w.projects {
-			if project.edited {
-				x := l.headingX + a.width(&a.heading, recentTitle) + 12
-				l.reopen = box{x, top + 4, 136, 32}
-				break
-			}
+			edited = edited || project.edited
+			missing = missing || w.clearable(project)
+		}
+		if edited || missing {
+			a.placeRecentButtons(&l, top+4, edited, missing)
 		}
 	}
 	l.recent = scrollList{
@@ -110,12 +207,64 @@ func (l welcomeLayout) hit(x, y, n int) int {
 	if l.reopen.has(x, y) {
 		return welcomeEdited
 	}
+	if l.clear.has(x, y) {
+		return welcomeMissing
+	}
 	if l.list.has(x, y) {
 		if i := (y - l.list.y + l.offset) / recentHeight; i < n {
+			if l.removeBox(i).has(x, y) {
+				return -i - 1
+			}
 			return i + firstRecent
 		}
 	}
 	return 0
+}
+
+// Leave the same space beside the icon and the end of the label.
+const recentPad, recentIconW, recentIconGap = 10, 15, 8
+
+// Put the buttons after the heading. Where they don't fit, shorten their
+// labels, then drop the heading.
+func (a *app) placeRecentButtons(l *welcomeLayout, y int, edited, missing bool) {
+	const gap = 8
+	end := l.list.x + l.list.w
+	place := func(x int, on bool, label string) box {
+		if !on {
+			return box{}
+		}
+		return box{x, y, 2*recentPad + recentIconW + recentIconGap + a.width(&a.ui, label), 32}
+	}
+	for _, untitled := range [2]bool{false, true} {
+		x := l.headingX
+		if !untitled {
+			x += a.width(&a.heading, recentTitle) + 12
+		}
+		for _, labels := range [3][2]string{
+			{"Reopen edited", "Clear not found"}, {"Reopen edited", "Not found"}, {"Reopen", "Not found"},
+		} {
+			l.untitled, l.reopenLabel, l.clearLabel = untitled, labels[0], labels[1]
+			l.reopen = place(x, edited, labels[0])
+			next := x
+			if edited {
+				next += l.reopen.w + gap
+			}
+			l.clear = place(next, missing, labels[1])
+			if max(l.reopen.x+l.reopen.w, l.clear.x+l.clear.w) <= end {
+				return
+			}
+		}
+	}
+}
+
+// The remove button shows at the right end of a hovered or selected row.
+func (l welcomeLayout) removeBox(i int) box {
+	right := l.list.x + l.list.w - 6
+	return box{right - recentRemoveW, l.list.y + i*recentHeight - l.offset, recentRemoveW, recentHeight}
+}
+
+func (l welcomeLayout) hidden(id int) bool {
+	return id == welcomeEdited && l.reopen.w == 0 || id == welcomeMissing && l.clear.w == 0
 }
 
 func (a *app) welcomeBar() barLayout {
@@ -212,14 +361,23 @@ func (a *app) drawRecent(l welcomeLayout, hit int) {
 	d := l.divider
 	a.fill(d.x, d.y, d.w, d.h, a.border)
 	list := l.list
-	a.label(&a.heading, l.headingX, list.y-20, recentTitle, a.fg)
-	if b := l.reopen; b.w > 0 {
-		over := hit == welcomeEdited
-		if w.selected == welcomeEdited {
+	if !l.untitled {
+		a.label(&a.heading, l.headingX, list.y-20, recentTitle, a.fg)
+	}
+	button := func(id int, b box, kind actionKind, icon symbol, label string) {
+		if b.w == 0 {
+			return
+		}
+		over := hit == id
+		if w.selected == id {
 			a.focusRing(b, actionRadius)
 		}
-		a.actionButton(b, "Reopen edited", plainAction, over, over && w.pressed == welcomeEdited)
+		fg := a.actionFace(b, actionRadius, kind, over, over && w.pressed == id)
+		a.icon(icon, b.x+recentPad+recentIconW/2, b.y+b.h/2, fg)
+		a.text(b.x+recentPad+recentIconW+recentIconGap, b.y+b.h/2+5, label, fg)
 	}
+	button(welcomeEdited, l.reopen, plainAction, iconFolderOpen, l.reopenLabel)
+	button(welcomeMissing, l.clear, dangerAction, iconTrash, l.clearLabel)
 	a.clip = list
 	for i, item := range w.projects {
 		row := box{list.x, list.y + i*recentHeight - l.offset, list.w - 6, recentHeight}
@@ -227,7 +385,8 @@ func (a *app) drawRecent(l welcomeLayout, hit int) {
 			continue
 		}
 		id := firstRecent + i
-		active := id == hit || id == w.selected
+		remove := -i - 1
+		active := id == hit || remove == hit || id == w.selected
 		if active {
 			a.menuHighlight(row.inset(1), a.blue, w.selected == id, w.pressed == id)
 		}
@@ -238,14 +397,26 @@ func (a *app) drawRecent(l welcomeLayout, hit int) {
 		if active {
 			color = a.blue
 		}
+		name := a.fg
+		if w.missing[item.root] {
+			color, name = a.red, a.red
+		}
 		cx, cy := row.x+21, row.y+24
 		a.icon(icon, cx, cy, color)
 		if item.edited {
 			a.rounded(box{cx + 3, cy - 11, 10, 10}, 5, a.bg)
 			a.icon(iconDot, cx+8, cy-6, a.blue)
 		}
-		x, width := row.x+42, row.w-56
-		a.label(&a.strong, x, row.y+20, a.fitName(&a.strong, item.name, width), a.fg)
+		x, width := row.x+42, row.w-50
+		if active {
+			cross := a.dim
+			if hit == remove {
+				cross = a.red
+			}
+			width = row.w - 42 - recentRemoveW
+			a.iconIn(l.removeBox(i), iconTabClose, cross)
+		}
+		a.label(&a.strong, x, row.y+20, a.fitName(&a.strong, item.name, width), name)
 		a.note(x, row.y+37, a.recentPath(item, width), a.dim)
 	}
 	a.full()
@@ -300,11 +471,11 @@ func (a *app) welcomeEvent(e event) int {
 		case focusGained:
 			if !a.focused && w.pending == nil && w.refresh == nil {
 				// Another window may have saved or edited a project.
-				ch := make(chan []recentProject, 1)
+				ch := make(chan recentUpdate, 1)
 				w.refresh = ch
 				go func() {
 					list, _ := loadRecent()
-					ch <- list
+					ch <- recentUpdate{projects: list}
 				}()
 			}
 			a.focused = true
@@ -328,6 +499,8 @@ func (a *app) welcomeEvent(e event) int {
 		switch {
 		case e.ctrl && e.key == "O":
 			return welcomeFolder
+		case e.key == "Delete" && w.selected >= firstRecent:
+			return firstRecent - w.selected - 1
 		case e.key == "Return" || e.key == "Keypad Enter" || e.key == "Space":
 			return max(welcomeFolder, w.selected)
 		case e.key == "Up" || e.key == "Tab" && e.shift:
@@ -335,12 +508,12 @@ func (a *app) welcomeEvent(e event) int {
 			if w.selected < welcomeFolder {
 				w.selected = firstRecent + n - 1
 			}
-			if w.selected == welcomeEdited && l.reopen.w == 0 {
-				w.selected = welcomeRemote
+			for l.hidden(w.selected) {
+				w.selected--
 			}
 		case e.key == "Down" || e.key == "Tab":
 			w.selected = w.selected%(firstRecent+n-1) + 1
-			if w.selected == welcomeEdited && l.reopen.w == 0 {
+			for l.hidden(w.selected) {
 				w.selected = w.selected%(firstRecent+n-1) + 1
 			}
 		default:
@@ -450,6 +623,16 @@ func (a *app) chooseProject(ctx context.Context, id int) {
 	if w.pending != nil {
 		return
 	}
+	if id == welcomeMissing {
+		w.clearMissing()
+		a.fixSelection()
+		return
+	}
+	if id < 0 {
+		w.remove(-id - 1)
+		a.fixSelection()
+		return
+	}
 	w.message = ""
 	var root string
 	var projects []recentProject
@@ -539,16 +722,37 @@ func (a *app) finishWelcomeOpen(result projectResult) *session {
 func (a *app) waitForProject(ctx context.Context, cancel context.CancelFunc, stop <-chan os.Signal) bool {
 	defer a.watchRedraw()()
 	w := a.welcome
+	checkCtx, stopChecks := context.WithCancel(ctx)
+	defer stopChecks()
+	w.checkFolders(checkCtx, postWake)
 	for !a.quit {
+		// Rows must not move under a press or drag.
+		refresh := w.refresh
+		if w.pending != nil || a.drag != "" || w.pressed != 0 {
+			refresh = nil
+		}
 		select {
 		case sig := <-stop:
 			a.quitFor(sig)
 			continue
-		case list := <-w.refresh:
+		case update := <-refresh:
 			w.refresh = nil
-			if w.pending == nil && a.drag == "" && w.pressed == 0 {
-				w.projects = list
+			w.projects = update.projects
+			if update.removal {
+				a.fixSelection()
+			} else {
 				w.selected = 0
+			}
+			if update.err != nil {
+				w.message = "Could not update recent projects · " + update.err.Error()
+			}
+			a.paint = true
+			w.checkFolders(checkCtx, postWake)
+			continue
+		case check := <-w.checks:
+			delete(w.checking, check.root)
+			if w.missing[check.root] != check.missing {
+				w.missing[check.root] = check.missing
 				a.paint = true
 			}
 			continue

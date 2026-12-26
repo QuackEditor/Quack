@@ -200,7 +200,7 @@ func (a *app) settingsWarning(c settingsColumn) {
 // Returns the field of the open font menu.
 func (a *app) appearanceSettings(c settingsColumn) (menu box) {
 	s, gap := a.settings, c.gap()
-	a.label(&a.strong, c.x, c.y+12, "Color theme", a.fg)
+	a.text(c.x, c.y+12, "Color theme", a.fg)
 	for i := range themes {
 		left := c.x + i*(c.w+gap)/len(themes)
 		right := c.x + (i+1)*(c.w+gap)/len(themes) - gap
@@ -376,8 +376,8 @@ func (a *app) themeTile(i int, b box) {
 	} else {
 		a.rounded(box{b.x, b.y + 2, b.w, b.h}, 9, ink(0).opacity(70))
 	}
-	a.bordered(b, 9, n, edge, t.bg)
-	a.light(b.inset(n), 9-n, t.blue.opacity(45))
+	inner, r := a.bordered(b, 9, n, edge, t.bg)
+	a.lightPixels(inner, r, t.blue.opacity(45))
 	// A miniature code sample uses each theme's own syntax colors.
 	unit := (b.w - 26) / 25
 	x, y := b.x+13, b.y+12
@@ -390,9 +390,12 @@ func (a *app) themeTile(i int, b box) {
 		a.rounded(box{x + offset, y + j*10, w, 4}, 2, c)
 		a.rounded(box{x + offset + w + 4, y + j*10, []int{11, 5, 10, 4, 0}[j] * unit, 4}, 2, []ink{t.function, t.gold, t.dim, t.green, t.fg}[j])
 	}
-	a.rounded(box{b.x + n, b.y + 66, b.w - 2*n, b.h - 66 - n}, 7, t.pane)
-	a.fill(b.x+n, b.y+66, b.w-2*n, 8, t.pane)
-	a.fill(b.x+n, b.y+66, b.w-2*n, 1, t.border)
+	// Stay inside the outline at fractional scales too.
+	line := a.drawRect(box{b.x, b.y + 66, b.w, 1})
+	row := box{inner.x, line.y, inner.w, inner.y + inner.h - line.y}
+	a.roundedPixels(row, r, t.pane)
+	a.emit(row.x, row.y, row.w, r, -1, 0, t.pane)
+	a.emit(row.x, row.y, row.w, max(1, line.h), -1, 0, t.border)
 	if selected {
 		a.accentFace(box{b.x + b.w - 29, b.y + 73, 21, 21}, 10, t.blue, false)
 		a.icon(iconCheck, b.x+b.w-19, b.y+83, t.bg)

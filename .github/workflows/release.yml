@@ -1,6 +1,8 @@
 name: Build and release
 
 on:
+  # tests.yml dispatches this on the tag that semantic-release creates.
+  workflow_dispatch:
   push:
     tags: ['v*.*.*']
 
@@ -9,6 +11,7 @@ permissions:
 
 jobs:
   desktop:
+    if: github.ref_type == 'tag'
     name: ${{ matrix.os }} ${{ matrix.arch }}
     permissions:
       contents: read
@@ -26,11 +29,12 @@ jobs:
       mac_notary_profile: ${{ vars.QUACK_MAC_NOTARY_PROFILE }}
 
   bsd:
+    if: github.ref_type == 'tag'
     name: BSD
     uses: ./.github/workflows/bsd.yml
 
   release:
-    name: Draft release
+    name: Publish release
     needs: [desktop, bsd]
     runs-on: ubuntu-24.04
     permissions:
@@ -42,7 +46,7 @@ jobs:
           pattern: package-*
           merge-multiple: true
           digest-mismatch: error
-      - name: Create the draft with all twelve archives, the Linux packages and checksums
+      - name: Release all twelve archives, the Linux packages and checksums
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -52,6 +56,13 @@ jobs:
             quack-linux-{amd64,arm64}.{deb,rpm}
           )
           sha256sum "${files[@]}" > SHA256SUMS
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
-            --verify-tag --draft --title "Quack ${GITHUB_REF_NAME#v}" --generate-notes \
-            "${files[@]}" SHA256SUMS
+          # Publish the draft from semantic-release only once it has every file.
+          # A tag pushed by hand has no draft, so leave one to review.
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null; then
+            gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --clobber "${files[@]}" SHA256SUMS
+            gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          else
+            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+              --verify-tag --draft --title "Quack ${GITHUB_REF_NAME#v}" --generate-notes \
+              "${files[@]}" SHA256SUMS
+          fi

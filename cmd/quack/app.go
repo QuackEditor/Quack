@@ -78,6 +78,7 @@ type app struct {
 	pressed                    barButton
 	link                       editorLink
 	rootCopied                 time.Time // until when the start screen confirms it
+	tip                        int       // on the start screen
 	symbolHeld                 bool
 	linkedSymbol               cursor
 	saveHover                  barButton

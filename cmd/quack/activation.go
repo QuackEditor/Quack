@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"errors"
 	"io"
 	"net"
 	"os"
@@ -29,25 +30,32 @@ func windowOwner(lock *os.File) projectInUse {
 
 // Walk from the file's parent towards the volume root. Probe the actual
 // session locks without creating sessions or depending on the recent list.
-func forwardFile(ctx context.Context, path string) bool {
+func forwardFile(ctx context.Context, path string) error {
 	base, err := stateHome()
 	if err != nil {
-		return false
+		return err
 	}
 	dir := filepath.Dir(path)
+	var lastErr error
 	for {
 		lock, err := os.Open(filepath.Join(sessionDir(base, dir), "lock"))
 		if err == nil {
 			owner := windowOwner(lock)
 			lock.Close()
 			name, err := filepath.Rel(dir, path)
-			if err == nil && owner.raise(ctx, name) {
-				return true
+			if err == nil {
+				if err = owner.raise(ctx, name); err == nil {
+					return nil
+				}
 			}
+			lastErr = err
 		}
 		parent := filepath.Dir(dir)
 		if parent == dir {
-			return false
+			if lastErr != nil {
+				return lastErr
+			}
+			return errors.New("no open project window")
 		}
 		dir = parent
 	}
@@ -65,30 +73,35 @@ func activationAck(file string) byte {
 	return 1
 }
 
-func (owner projectInUse) raise(ctx context.Context, file string) bool {
+func (owner projectInUse) raise(ctx context.Context, file string) error {
 	if owner == "" {
-		return false
+		return errors.New("no active window")
 	}
 	path := string(owner)
 	pid, err := strconv.Atoi(filepath.Base(path))
 	if err != nil || pid <= 0 {
-		return false
+		return errors.New("invalid activation endpoint")
 	}
 	allowForeground(pid)
 	dialer := net.Dialer{Timeout: time.Second}
 	conn, err := dialer.DialContext(ctx, "unix", path)
 	if err != nil {
-		return false
+		return err
 	}
 	defer conn.Close()
 	conn.SetDeadline(time.Now().Add(time.Second))
 	// NUL terminates the path even when a filename contains newlines.
 	if _, err := io.WriteString(conn, file+"\x00"); err != nil {
-		return false
+		return err
 	}
 	var ack [1]byte
-	_, err = io.ReadFull(conn, ack[:])
-	return err == nil && ack[0] == activationAck(file)
+	if _, err := io.ReadFull(conn, ack[:]); err != nil {
+		return err
+	}
+	if ack[0] != activationAck(file) {
+		return errors.New("activation rejected")
+	}
+	return nil
 }
 
 func (s *session) handleActivation(ctx context.Context, conn net.Conn, post func(string) bool) {

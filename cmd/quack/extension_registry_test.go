@@ -204,10 +204,10 @@ func TestRegistryExternalLink(t *testing.T) {
 	raw := e.InstallURL()
 	must(t, rememberProject(a.root))
 	got := recordActivations(t, a.session)
-	if !forwardInstall(context.Background(), raw) || <-got != raw {
-		t.Fatal("not forwarded")
+	if err := forwardInstall(context.Background(), raw); err != nil || <-got != raw {
+		t.Fatal("not forwarded", err)
 	}
-	if forwardInstall(context.Background(), raw+"&approve=yes") {
+	if forwardInstall(context.Background(), raw+"&approve=yes") == nil {
 		t.Fatal("forwarded invalid link")
 	}
 	a.receiveInstall(raw)

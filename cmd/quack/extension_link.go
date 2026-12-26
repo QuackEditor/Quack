@@ -25,15 +25,19 @@ func desktopPath(raw string) (string, error) {
 
 // Prefer the most recently used local project that is still open. Only
 // contact existing session owners, never open a project on a link's behalf.
-func forwardInstall(ctx context.Context, raw string) bool {
+func forwardInstall(ctx context.Context, raw string) error {
 	if _, err := registry.ParseInstall(raw); err != nil {
-		return false
+		return err
 	}
 	base, err := stateHome()
 	if err != nil {
-		return false
+		return err
 	}
-	recent, _ := readRecent(filepath.Join(base, "quack"))
+	recent, err := readRecent(filepath.Join(base, "quack"))
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	var lastErr error
 	for _, p := range recent {
 		if p.remote {
 			continue
@@ -44,11 +48,16 @@ func forwardInstall(ctx context.Context, raw string) bool {
 		}
 		owner := windowOwner(lock)
 		lock.Close()
-		if owner.raise(ctx, raw) {
-			return true
+		if err := owner.raise(ctx, raw); err == nil {
+			return nil
+		} else {
+			lastErr = err
 		}
 	}
-	return false
+	if lastErr != nil {
+		return lastErr
+	}
+	return errors.New("no open project window")
 }
 
 func (a *app) receiveInstall(raw string) {

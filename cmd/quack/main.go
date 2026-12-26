@@ -94,7 +94,7 @@ func run(ready *os.File) (err error) {
 		if _, err := registry.ParseInstall(link); err != nil {
 			return err
 		}
-		if forwardInstall(ctx, link) {
+		if forwardInstall(ctx, link) == nil {
 			reportReady()
 			return nil
 		}
@@ -464,7 +464,7 @@ func openProjectContext(ctx context.Context, arg string, allowFile bool) project
 			if !allowFile {
 				return projectResult{err: fmt.Errorf("That project is no longer a folder")}
 			}
-			if forwardFile(ctx, path) {
+			if forwardFile(ctx, path) == nil {
 				return projectResult{raised: true}
 			}
 			s, err := openSession(filepath.Dir(path))
@@ -474,7 +474,7 @@ func openProjectContext(ctx context.Context, arg string, allowFile bool) project
 	}
 
 	s, err := openSession(root)
-	if owner, ok := err.(projectInUse); ok && owner.raise(ctx, "") {
+	if owner, ok := err.(projectInUse); ok && owner.raise(ctx, "") == nil {
 		return projectResult{raised: true}
 	}
 	if err != nil {

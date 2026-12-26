@@ -87,7 +87,7 @@ func TestRaiseRejected(t *testing.T) {
 	if a.finishWelcomeOpen(result) != nil || a.quit || a.welcome.message == "" {
 		t.Fatal("an unacknowledged request closed the welcome screen", result)
 	}
-	if owner == "" || windowOwner(s.lock) != "" || owner.raise(context.Background(), "") {
+	if owner == "" || windowOwner(s.lock) != "" || owner.raise(context.Background(), "") == nil {
 		t.Fatal("stale activation endpoint")
 	}
 }
@@ -119,7 +119,7 @@ func TestForwardFileToClosestOpenFolder(t *testing.T) {
 		t.Fatal("did not prefer the deepest open folder", result)
 	}
 	for _, invalid := range []string{file, ".", "src", "../outside", "missing"} {
-		if windowOwner(child.lock).raise(ctx, invalid) || len(inner) != 0 {
+		if windowOwner(child.lock).raise(ctx, invalid) == nil || len(inner) != 0 {
 			t.Fatal("accepted invalid file request", invalid)
 		}
 	}

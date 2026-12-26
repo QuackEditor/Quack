@@ -94,7 +94,7 @@ func (a *app) settingsHeight(c settingsColumn) int {
 	case appearanceSettings:
 		return h + 162 + 2*fontsH + a.previewHeight()
 	case editorSettings:
-		return h + c.togglesH(len(a.editorToggles())) + c.pairH()
+		return h + c.togglesH(len(a.editorToggles())) + toggleH
 	case shortcutSettings:
 		return h + a.shortcutsHeight(c)
 	case scrollingSettings:
@@ -242,8 +242,11 @@ func (a *app) appearanceSettings(c settingsColumn) (menu box) {
 
 func (a *app) editorSettings(c settingsColumn) {
 	a.settingToggles(&c, a.editorToggles())
-	mw := a.prefs.MinimapWidth
-	a.pairedSetting(&c, settingToggle{showMinimap, "Minimap", a.prefs.Minimap}, mapNarrower, "Minimap width", strconv.Itoa(mw)+" px", mw > minMapWidth, mw < maxMapWidth)
+	// The width sits beside the switch it belongs to.
+	on, mw := a.prefs.Minimap, a.prefs.MinimapWidth
+	w := 46 + a.width(&a.ui, "Minimap") + 16
+	a.toggleRow(box{c.x, c.y, w, 40}, showMinimap, "Minimap", on)
+	a.stepper(box{c.x + w, c.y + 1, 136, 38}, mapNarrower, "", strconv.Itoa(mw)+" px", on && mw > minMapWidth, on && mw < maxMapWidth)
 }
 
 func (a *app) scrollingSettings(c settingsColumn) {

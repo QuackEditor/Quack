@@ -157,6 +157,10 @@ func historyRefs(ctx context.Context, root string) (map[string][]historyRef, err
 	if err != nil {
 		return nil, err
 	}
+	return groupHistoryRefs(list), nil
+}
+
+func groupHistoryRefs(list []gitRef) map[string][]historyRef {
 	refs := make(map[string][]historyRef)
 	local := make(map[string]string)
 	for _, v := range list {
@@ -179,7 +183,7 @@ func historyRefs(ctx context.Context, root string) (map[string][]historyRef, err
 		}
 		refs[v.id] = append(refs[v.id], ref)
 	}
-	return refs, nil
+	return refs
 }
 
 const historyPage = 200

@@ -94,7 +94,7 @@ func TestBranchPickerSidebars(t *testing.T) {
 	}
 	open("")
 	names := menuNames(a)
-	if !slices.Equal(names, []string{"", "test/main · Current", "gh-pages", "", "origin/new/topic · Track remote", "origin/test/main · Detached HEAD"}) || a.picker.selected != 1 {
+	if !slices.Equal(names, []string{"", "test/main · Current", "gh-pages · now", "", "origin/new/topic · Track remote", "origin/test/main · now"}) || a.picker.selected != 1 {
 		t.Fatal(names, a.picker.selected)
 	}
 	a.typed("missing")
@@ -247,5 +247,29 @@ func TestBranchPickerEscapeStopsRead(t *testing.T) {
 	}
 	if a.syncUI.busy != nil || a.picker != nil || a.notice != "" {
 		t.Fatal("dismissed picker kept reading branches", a.notice)
+	}
+}
+
+func TestBranchPickerCommitDates(t *testing.T) {
+	t.Setenv("GIT_COMMITTER_DATE", "2020-01-01T00:00:00Z")
+	root, git := syncFixture(t)
+	t.Setenv("GIT_COMMITTER_DATE", "2022-01-01T00:00:00Z")
+	git("tag", "-a", "a-old", "-m", "later annotation")
+	git("update-ref", "refs/remotes/origin/a-old", "HEAD")
+	t.Setenv("GIT_COMMITTER_DATE", "2021-01-01T00:00:00Z")
+	git("switch", "-c", "z-new")
+	git("commit", "--allow-empty", "-qm", "newer")
+	git("tag", "z-new-tag")
+	git("update-ref", "refs/remotes/origin/z-topic", "HEAD")
+	git("switch", "test/main")
+	a := historyApp(t, root)
+	a.pickBranch()
+	waitBranchPicker(t, a)
+	now := time.Now().Unix()
+	old := historyAge(now - 1577836800)
+	newer := historyAge(now - 1609459200)
+	want := []string{"", "z-new · " + newer, "test/main · Current", "", "origin/z-topic · Track remote", "origin/a-old · Track remote", "", "z-new-tag · " + newer, "a-old · " + old}
+	if got := menuNames(a); !slices.Equal(got, want) {
+		t.Fatal(got)
 	}
 }

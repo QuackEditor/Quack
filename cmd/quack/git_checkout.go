@@ -1,10 +1,12 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
 	"strings"
+	"time"
 )
 
 // Keep full object IDs through the picker, save and confirmation steps.
@@ -130,16 +132,12 @@ func (a *app) checkoutHistory(i, ref int, hash bool) {
 	a.requestCheckout(r)
 }
 
-// Put the current branch first so accepting the unfiltered list is a no-op.
 func (r checkoutRequest) branchGroup() int {
 	if r.ref.tag {
 		return 3
 	}
 	if r.ref.remote {
 		return 2
-	}
-	if r.ref.name == r.branch {
-		return 0
 	}
 	return 1
 }
@@ -156,7 +154,12 @@ func (a *app) pickBranch() {
 	p := a.newMenu(choice(iconCheckout, branchPicker, nil))
 	p.loadingSync = true
 	started := a.syncTask("Reading branches", func(ctx context.Context) (func(), error) {
-		refs, err := historyRefs(ctx, root)
+		list, err := readRefs(ctx, root)
+		dates := make(map[string]int64, len(list))
+		for _, r := range list {
+			dates[r.id] = r.committed
+		}
+		refs := groupHistoryRefs(list)
 		var targets []checkoutRequest
 		for id, names := range refs {
 			for _, ref := range names {
@@ -166,6 +169,17 @@ func (a *app) pickBranch() {
 		slices.SortFunc(targets, func(a, b checkoutRequest) int {
 			if d := a.branchGroup() - b.branchGroup(); d != 0 {
 				return d
+			}
+			if d := cmp.Compare(dates[b.id], dates[a.id]); d != 0 {
+				return d
+			}
+			if a.ref.branch() && a.ref.name != b.ref.name {
+				if a.ref.name == branch {
+					return -1
+				}
+				if b.ref.name == branch {
+					return 1
+				}
 			}
 			return strings.Compare(a.ref.name, b.ref.name)
 		})
@@ -189,16 +203,15 @@ func (a *app) pickBranch() {
 				names[i] = t.ref.full()
 				s.Refs[names[i]] = t.id
 			}
+			now := time.Now().Unix()
 			note := func(i int) string {
 				switch ref := targets[i].ref; {
 				case ref.track != "":
 					return "Track remote"
-				case !ref.branch():
-					return "Detached HEAD"
-				case ref.name == branch:
+				case ref.branch() && ref.name == branch:
 					return "Current"
 				}
-				return ""
+				return historyAge(now - dates[targets[i].id])
 			}
 			p.setMenu(a.refMenu(s, names, note, func(i int) { a.requestCheckout(targets[i]) }))
 			p.choose = func(i int) { p.menu[i].run() }

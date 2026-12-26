@@ -24,7 +24,10 @@
 </header>
 <div class="directory-title">
   {{if .Detail}}<a href="/extensions/">← Quack Extensions</a>{{else}}<h1>Quack Extensions</h1>{{end}}
-  <a class="publish" aria-label="Publish an extension" href="https://github.com/QuackEditor/extensions/issues/new?template=submit.yml">Publish<span> an extension</span> ↗</a>
+  <a class="publish" aria-label="Publish an extension" href="https://github.com/QuackEditor/extensions/issues/new?template=submit.yml">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M4 16v4h16v-4"/></svg>
+    <span>Publish<span> an extension</span></span>
+  </a>
 </div>
 {{/* Match iconExtension in cmd/quack/icons.go, in units of the tab radius. */}}
 {{define "extension-icon"}}<svg viewBox="-5.5 -5.5 11 11" aria-hidden="true">

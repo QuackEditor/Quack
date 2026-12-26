@@ -17,14 +17,31 @@ a { color: var(--blue); text-decoration: none; font-weight: 800 }
 a:hover { text-decoration: underline }
 body h1 { font-size: clamp(32px, 5vw, 46px); line-height: 1.15; margin: 20px 0 26px; font-weight: 900 }
 .filters { flex-wrap: wrap }
-input, select, .publish, .install {
+input, select {
   padding: 10px 16px; border-radius: 12px; background: var(--surface);
   color: var(--text); font: inherit; border: 1px solid var(--line);
 }
 input { flex: 1 1 240px; min-width: 0 }
-.publish, .install { flex: none; font-weight: 800; color: var(--blue) }
-.install { position: relative; padding: 8px 14px; white-space: nowrap; gap: 8px; align-items: center; font-size: 16px; color: var(--water); background: var(--teal) }
-.install:hover, .publish:hover { filter: brightness(1.12); text-decoration: none }
+.publish, .install {
+  flex: none; align-items: center; gap: 8px; padding: 9px 16px;
+  border: 1px solid; border-radius: 12px; white-space: nowrap;
+  font-size: 16px; font-weight: 850; line-height: 1.4;
+  box-shadow: 0 3px 0 var(--rim), 0 6px 18px var(--glow);
+}
+.publish {
+  display: inline-flex; color: var(--water); border-color: var(--teal);
+  background: linear-gradient(color-mix(in srgb, var(--teal), white 12%), var(--teal));
+  --rim: color-mix(in srgb, var(--teal), black 32%);
+  --glow: color-mix(in srgb, var(--teal) 9%, transparent);
+}
+.install {
+  position: relative; color: #281e0b; border-color: #ffdb49;
+  background: linear-gradient(#ffe658, #ffbd24);
+  --rim: #d58010; --glow: #ffa30015;
+}
+.install svg, .publish svg { stroke-width: 2.4 }
+.install:hover, .publish:hover { filter: brightness(1.06); text-decoration: none }
+.install:active, .publish:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--rim) }
 .cards { display: grid; gap: 12px; margin-bottom: 30px }
 .panel { position: relative; padding: 16px; background: var(--surface); border-radius: 12px; border: 1px solid var(--line); font-weight: 600; color: var(--text) }
 article .panel { margin-top: 20px; padding: 20px }
@@ -84,7 +101,7 @@ article h2 { margin: 32px 0 12px }
 .viewport.fit img { max-width: 100%; max-height: 100%; object-fit: contain; cursor: zoom-in }
 .shot { display: block; max-width: 100%; margin-bottom: 20px; border-radius: 10px }
 @media (max-width: 570px) {
-  .publish span { display: none }
+  .publish span span { display: none }
 }
 @media (max-width: 480px) {
   header { gap: 6px; padding: 20px 0 44px }
@@ -94,7 +111,7 @@ article h2 { margin: 32px 0 12px }
   .directory-title h1 { font-size: clamp(20px, 6.4vw, 29px) }
   .directory-title > a:first-child { font-size: 15px }
   header img { width: 85px; height: auto }
-  .publish { font-size: 14px; padding: 8px }
+  .publish { font-size: 14px; padding: 7px 9px; gap: 5px }
   .panel, article .panel { padding: 14px }
   article .icon { width: 48px; height: 48px; line-height: 48px }
   .card-info .meta, .resources [aria-controls="commit"] { margin-left: 0 }

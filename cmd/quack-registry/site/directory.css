@@ -1,6 +1,17 @@
 body { max-width: 1000px; margin: auto; padding: 0 var(--edge) 3rem; overflow-wrap: anywhere }
-header, footer, .summary, .filters, .resources { display: flex; align-items: center; gap: 12px }
-header { justify-content: space-between; padding: 32px 0 46px }
+header, .directory-title, footer, .summary, .filters, .resources { display: flex; align-items: center; gap: 12px }
+canvas { position: fixed; pointer-events: none }
+@media (max-width: 1200px) { body { padding-bottom: min(26vw, 36vh) } }
+header, .directory-title { justify-content: space-between }
+header { padding: 36px 0 64px }
+.wordmark img { display: block }
+header nav { position: static; color: var(--text) }
+header nav a { color: inherit; margin: 0 }
+header nav a:hover { text-decoration: none }
+#themes { top: 84px; right: max(var(--edge), calc((100% - 1000px) / 2 + var(--edge))) }
+.directory-title { margin-bottom: 22px }
+.directory-title h1 { margin: 0 }
+.directory-title > a:first-child { font-size: 17px }
 footer { margin-top: 40px; border-top: 1px solid var(--line); padding-top: 22px }
 a { color: var(--blue); text-decoration: none; font-weight: 800 }
 a:hover { text-decoration: underline }
@@ -72,8 +83,16 @@ article h2 { margin: 32px 0 12px }
 .viewport img { flex: none; margin: auto; cursor: zoom-out }
 .viewport.fit img { max-width: 100%; max-height: 100%; object-fit: contain; cursor: zoom-in }
 .shot { display: block; max-width: 100%; margin-bottom: 20px; border-radius: 10px }
+@media (max-width: 570px) {
+  .publish span { display: none }
+}
 @media (max-width: 480px) {
-  header { gap: 6px; padding: 20px 0 }
+  header { gap: 6px; padding: 20px 0 44px }
+  #themes { top: 68px }
+  header nav { gap: 10px }
+  .directory-title { gap: 6px }
+  .directory-title h1 { font-size: clamp(20px, 6.4vw, 29px) }
+  .directory-title > a:first-child { font-size: 15px }
   header img { width: 85px; height: auto }
   .publish { font-size: 14px; padding: 8px }
   .panel, article .panel { padding: 14px }

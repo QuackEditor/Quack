@@ -1,7 +1,32 @@
-try {
-  const theme = localStorage.getItem('quack-theme')
-  if (['monokai', 'nord', 'daylight'].includes(theme)) document.documentElement.dataset.theme = theme
-} catch {}
+const themes = [...document.querySelectorAll('#themes button')]
+function selectTheme(selected) {
+  for (const button of themes) button.setAttribute('aria-pressed', String(button === selected))
+  document.documentElement.dataset.theme = selected.dataset.theme
+  document.querySelector('meta[name=theme-color]').content = getComputedStyle(document.documentElement).getPropertyValue('--water').trim()
+}
+selectTheme(themes.find(button => button.dataset.theme === document.documentElement.dataset.theme) || themes[0])
+for (const button of themes) {
+  button.onclick = () => {
+    selectTheme(button)
+    try { localStorage.setItem('quack-theme', button.dataset.theme) } catch {}
+    document.querySelector('#themes').hidePopover()
+  }
+}
+document.addEventListener('keydown', event => {
+  if (event.key.toLowerCase() !== 't' || event.repeat || event.isComposing || event.defaultPrevented ||
+      event.ctrlKey || event.metaKey || event.altKey || event.target.isContentEditable ||
+      event.target.closest('input, textarea, select, dialog') || document.querySelector('dialog[open]')) return
+  const i = themes.findIndex(button => button.getAttribute('aria-pressed') === 'true')
+  themes[(i + 1) % themes.length].click()
+})
+
+const support = document.querySelector('#support')
+document.querySelector('#support-open').onclick = () => support.showModal()
+support.addEventListener('click', event => {
+  if (event.target !== support) return
+  const b = support.getBoundingClientRect()
+  if (event.clientX < b.left || event.clientX > b.right || event.clientY < b.top || event.clientY > b.bottom) support.close()
+})
 
 for (const toggle of document.querySelectorAll('.resources button')) {
   const panel = document.getElementById(toggle.getAttribute('aria-controls'))

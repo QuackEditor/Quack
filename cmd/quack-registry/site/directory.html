@@ -2,6 +2,10 @@
 <html lang="en" data-theme="quack">
 <head>
   <meta charset="utf-8">
+  <meta name="theme-color" content="#17191f">
+  <script>
+    try { document.documentElement.dataset.theme = localStorage.getItem('quack-theme') || 'quack' } catch {}
+  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{.Title}}</title>
   <meta name="description" content="{{.Description}}">
@@ -10,12 +14,18 @@
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="{{asset "directory.css"}}">
   <script src="{{asset "directory.js"}}" defer></script>
+  <script src="{{asset "pond.js"}}" defer></script>
 </head>
 <body>
+<canvas aria-hidden="true"></canvas>
 <header>
-  <a href="/" aria-label="Quack home"><img width="112" height="28" src="/assets/icons/quack/in-app/wordmark.svg" alt="Quack"></a>
-  <a class="publish" href="https://github.com/QuackEditor/extensions/issues/new?template=submit.yml">Publish an extension ↗</a>
+  <a class="wordmark" href="/" aria-label="Quack home"><img width="148" height="37" src="/assets/icons/quack/in-app/wordmark.svg" alt="Quack"></a>
+  {{.Navigation}}
 </header>
+<div class="directory-title">
+  {{if .Detail}}<a href="/extensions/">← Quack Extensions</a>{{else}}<h1>Quack Extensions</h1>{{end}}
+  <a class="publish" aria-label="Publish an extension" href="https://github.com/QuackEditor/extensions/issues/new?template=submit.yml">Publish<span> an extension</span> ↗</a>
+</div>
 {{/* Match iconExtension in cmd/quack/icons.go, in units of the tab radius. */}}
 {{define "extension-icon"}}<svg viewBox="-5.5 -5.5 11 11" aria-hidden="true">
             <path transform="rotate(-45)" stroke="var(--teal)" stroke-width=".8" d="M-2-3H-1.4A.4.4 0 0 1-1-2.6V-2a1 1 0 0 0 2 0v-.6A.4.4 0 0 1 1.4-3H2a1 1 0 0 1 1 1v.6a.4.4 0 0 0 .4.4H4a1 1 0 0 1 0 2h-.6a.4.4 0 0 0-.4.4V2a1 1 0 0 1-1 1h-.6a.4.4 0 0 1-.4-.4V2a1 1 0 0 0-2 0v.6a.4.4 0 0 1-.4.4H-2a1 1 0 0 1-1-1v-.6a.4.4 0 0 0-.4-.4H-4a1 1 0 0 1 0-2h.6a.4.4 0 0 0 .4-.4V-2a1 1 0 0 1 1-1Z"/>
@@ -75,7 +85,6 @@
   </section>
 {{end}}
 {{with .Detail}}
-<a href="/extensions/">← Quack Extensions</a>
 <article>
   <div class="panel">
     {{template "card" (card . true)}}
@@ -112,7 +121,6 @@
   {{if or .ReadmeMarkdown .Readme}}{{template "readme" .}}{{end}}
 </article>
 {{else}}
-<h1>Quack Extensions</h1>
 <div class="filters">
   <input type="search" placeholder="Search extensions or authors" aria-label="Search extensions">
   <select aria-label="Category"><option value="">All categories</option>{{range .Categories}}<option>{{.}}</option>{{end}}</select>
@@ -127,5 +135,6 @@
 <p class="meta">Extensions run third-party code. Review the source and permissions before installing.</p>
 {{end}}
 <footer><a href="https://github.com/QuackEditor/extensions">Registry and publishing guide ↗</a></footer>
+{{.Support}}
 </body>
 </html>

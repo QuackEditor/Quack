@@ -193,7 +193,14 @@ func (a *app) pollRefresh() {
 		// Skip a tab that was saved, renamed or reloaded meanwhile.
 		a.checkTabs(s.stat, func(t *tab) bool {
 			old, ok := w.tabs[t]
-			return ok && old == t.revision() && (!w.live || a.checkLive(t, &s))
+			if !ok || old != t.revision() {
+				return false
+			}
+			if !w.live {
+				return true
+			}
+			need, _ := a.checkLive(t, &s)
+			return need
 		}, w.live)
 		a.announce(s.outdated)
 	}

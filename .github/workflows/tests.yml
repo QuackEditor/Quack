@@ -3,6 +3,8 @@ name: Tests
 # Use the distribution's SDL3. release.yml builds the pinned one for packages,
 # which it tests on every platform for release tags.
 on:
+  # release.yml starts this for the recipes pull request.
+  workflow_dispatch:
   pull_request:
   push:
     branches: [main]

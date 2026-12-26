@@ -157,7 +157,7 @@ func (a *app) beginInspection(path string, line int, ref commitRef) {
 	a.keys.resetFocus()
 	ctx, cancel := context.WithCancel(context.Background())
 	ch := make(chan inspectionResult, 1)
-	h.inspect = &commitInspector{ref: ref, loading: ch, cancel: cancel, selected: -1, note: "Loading changes…", labelAt: gitProgressDeadline(), path: path, line: line}
+	h.inspect = &commitInspector{ref: ref, loading: ch, cancel: cancel, selected: -1, labelAt: gitProgressDeadline(), path: path, line: line}
 	a.hold.wait(h.inspect.labelAt)
 	a.focus, a.paint = "tree", true
 	if full {
@@ -218,6 +218,14 @@ func (a *app) pollInspection(v *commitInspector) {
 	select {
 	case r := <-v.loading:
 		v.loading = nil
+		// Reading the diff continues the same wait, so the spinner neither
+		// disappears nor gets a second delay in between.
+		defer func(at time.Time) {
+			if v.busy() {
+				v.labelAt = at
+				a.hold.wait(at)
+			}
+		}(v.labelAt)
 		v.commitDetails = r.details
 		a.paint = true
 		if r.err != nil {
@@ -336,7 +344,7 @@ func (a *app) inspectFile(v *commitInspector, i int) {
 func (a *app) loadFile(v *commitInspector, i int) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	ch := make(chan reviewData, 1)
-	v.selected, v.preview, v.cancelFile, v.note = i, ch, cancel, "Loading diff…"
+	v.selected, v.preview, v.cancelFile, v.note = i, ch, cancel, ""
 	v.labelAt = gitProgressDeadline()
 	a.hold.wait(v.labelAt)
 	name := v.paths[i]

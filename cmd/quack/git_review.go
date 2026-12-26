@@ -304,7 +304,7 @@ func (a *app) drawReview() {
 	a.drawRevisionClose()
 	a.clip = box{x, s.header, w, s.height}
 	if r.loading != nil && r.labelAt.IsZero() {
-		a.note(x+18, s.header+26, "Loading diff…", a.dim)
+		a.drawEditorLoading()
 	} else if r.info != "" {
 		info := r.info
 		if len(r.lines) == 0 && r.file.oldMode != r.file.mode && r.file.oldMode != "" && r.file.mode != "" {

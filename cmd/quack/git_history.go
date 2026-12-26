@@ -142,6 +142,7 @@ type gitHistory struct {
 	loading, refresh         bool
 	again                    bool // the same list, loaded again by a refresh
 	labelAt                  time.Time
+	countAt                  time.Time // when the header stops waiting for the first count
 	err                      error
 }
 
@@ -366,7 +367,7 @@ func (a *app) startHistory(file string) *gitHistory {
 	count := make(chan int, 1)
 	h := &gitHistory{
 		query: &input{}, source: &historySource{ready: make(chan struct{})}, file: file, head: a.git.head, branch: a.git.branch, selected: -1,
-		total: -1, count: count, labelAt: gitProgressDeadline(),
+		total: -1, count: count, labelAt: gitProgressDeadline(), countAt: gitProgressDeadline(),
 		cancel: cancel, loading: true, next: make(chan struct{}, 1), result: make(chan historyBatch),
 	}
 	path := a.git.prefix + file
@@ -439,6 +440,7 @@ func (a *app) refreshHistory(h *gitHistory) {
 	h.stop()
 	next := a.startHistory("")
 	next.query, next.base, next.again = h.query, h.base, true
+	next.total = root.total // until the new count arrives, so the header stays put
 	next.resume(root)
 	next.labelAt = time.Now().Add(historyHold)
 	if strings.TrimSpace(h.query.text) != "" {

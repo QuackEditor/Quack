@@ -382,6 +382,8 @@ func (a *app) drawCommits(s scrollList) {
 		label = "1 commit"
 	} else if h.total >= 0 {
 		label = strconv.Itoa(h.total) + " commits"
+	} else if h.count != nil && !h.countAt.IsZero() {
+		label = "" // the number is usually about to arrive
 	}
 	if h.graph != nil {
 		if h.loading && h.labelAt.IsZero() {
@@ -400,7 +402,7 @@ func (a *app) drawCommits(s scrollList) {
 	end := a.note(a.syncTextX(), s.header+15, label, a.dim)
 	if a.syncGear().w > 0 {
 		a.drawSyncGear()
-		if h.base == nil && h.graph == nil {
+		if h.base == nil && h.graph == nil && label != "" {
 			// The branch can lose its "HEAD →", but keeps some room.
 			dot := a.width(&a.small, " · ")
 			branch := min(90, a.width(&a.small, strings.TrimPrefix(h.branch, "HEAD ")))
@@ -428,14 +430,16 @@ func (a *app) drawCommits(s scrollList) {
 	} else if a.sidebarHover() {
 		hover = a.historyAt(a.mx, a.my)
 	}
-	if len(h.rows) == 0 && (!h.loading || h.labelAt.IsZero()) {
+	if len(h.rows) == 0 && h.loading {
+		if h.labelAt.IsZero() {
+			a.drawLoading(box{0, s.top(), a.Width - 1, s.height})
+		}
+	} else if len(h.rows) == 0 {
 		label := "No commits yet"
 		if h.graph != nil {
 			label = "No matching commits"
 		}
-		if h.loading {
-			label = "Loading history…"
-		} else if h.err != nil {
+		if h.err != nil {
 			label = "History unavailable"
 		}
 		a.graphNote(10, s.top()+a.graphPx(20), label, a.dim)

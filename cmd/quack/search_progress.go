@@ -139,12 +139,15 @@ func (a *app) animateSearch(now time.Time) {
 	a.paint = true
 }
 
-// One cached dot mask, with a fading trail rotating clockwise.
-func (a *app) drawSearchSpinner(x, y int) {
+func (a *app) drawSearchSpinner(x, y int) { a.drawSpinner(x, y, 1, a.spinnerFrame) }
+
+// One cached dot mask, with a fading trail rotating clockwise. The ring is
+// 14 pixels wide at size 1.
+func (a *app) drawSpinner(x, y, size, frame int) {
 	ring := [...][2]int{{0, -6}, {3, -5}, {5, -3}, {6, 0}, {5, 3}, {3, 5}, {0, 6}, {-3, 5}, {-5, 3}, {-6, 0}, {-5, -3}, {-3, -5}}
-	b := a.disk(1)
+	b := a.disk(size)
 	for i, offset := range ring {
-		age := (a.spinnerFrame + len(ring) - i) % len(ring)
-		a.emit(a.drawX(x+offset[0])-b.w/2, a.drawY(y+offset[1])-b.h/2, b.w, b.h, b.x, b.y, a.blue.opacity(uint8(255-19*age)))
+		age := (frame%len(ring) + len(ring) - i) % len(ring)
+		a.emit(a.drawX(x+size*offset[0])-b.w/2, a.drawY(y+size*offset[1])-b.h/2, b.w, b.h, b.x, b.y, a.blue.opacity(uint8(255-19*age)))
 	}
 }

@@ -69,6 +69,7 @@ type app struct {
 	searchBar                  searchScrollbar
 	spinnerFrame               int
 	nextSpin                   time.Time
+	loading                    loadingSpinner
 	output                     chan result
 	cancel                     context.CancelFunc
 	startSearch                time.Time
@@ -1143,6 +1144,7 @@ func (a *app) tick() {
 		a.drain()
 	}
 	a.animateSearch(now)
+	a.animateLoading(now)
 	if a.notice != "" && now.After(a.until) {
 		a.notice = ""
 		a.paint = true
@@ -1230,6 +1232,9 @@ func (a *app) wait() int {
 		}
 	}
 	if a.avatars.pending > 0 || a.syncUI.busy != nil || a.blame.pending != nil || !a.blame.due.IsZero() || a.revision.busy() || a.overview().busy() || a.history.busy() || a.graph.busy() || a.gitJob != nil || a.review != nil && a.review.loading != nil || a.git.result != nil || a.changes.result != nil || !a.changes.due.IsZero() || !a.minimap.due.IsZero() {
+		return 32
+	}
+	if a.loading.shown && a.focused {
 		return 32
 	}
 	if c := a.syncUI.editor; c != nil && !c.saveAt.IsZero() {

@@ -11,7 +11,7 @@ func replaceApp(t *testing.T, files map[string]string) *app {
 	t.Helper()
 	a := previewApp(t)
 	prepareStatusPainter(a)
-	a.files, a.h = a.small, 600
+	a.files, a.ui, a.h = a.small, a.small, 600
 	for name, text := range files {
 		must(t, os.MkdirAll(filepath.Dir(filepath.Join(a.root, name)), 0700))
 		must(t, os.WriteFile(filepath.Join(a.root, name), []byte(text), 0600))

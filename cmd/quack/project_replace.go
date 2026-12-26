@@ -36,9 +36,18 @@ func (a *app) replaceRow() (field, button box) {
 	if row.h == 0 || h == 0 {
 		return box{}, box{}
 	}
-	const width = 48
+	width := a.width(&a.ui, a.replaceAllLabel()) + 20
 	button = box{row.w - width - 7, row.y + 6, width, h - 12}
 	return box{7, row.y + 6, button.x - 13, h - 12}, button
+}
+
+// A narrow sidebar needs the room for the field.
+func (a *app) replaceAllLabel() string {
+	const label = "Replace all"
+	if a.Width-a.width(&a.ui, label) < 150 {
+		return "All"
+	}
+	return label
 }
 
 func (b box) fieldText() box { return box{b.x + 9, b.y + 2, b.w - 18, b.h - 4} }
@@ -59,7 +68,7 @@ func (a *app) drawReplaceRow() {
 	if a.matchCount == 0 || a.searchBusy() {
 		kind = disabledAction
 	}
-	a.actionButton(button, "All", kind, kind != disabledAction && a.overSidebar(button), false)
+	a.actionButton(button, a.replaceAllLabel(), kind, kind != disabledAction && a.overSidebar(button), false)
 }
 
 func (a *app) pressReplaceRow(e event) bool {

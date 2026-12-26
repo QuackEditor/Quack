@@ -305,7 +305,7 @@ func TestRegistryReadmeHeadingFonts(t *testing.T) {
 	e.Readme = "Pond\n\nInstall\n\nOpen Settings."
 	plain := a.layoutReadme(readme.Render(e), extensionWrap{width: 810})
 	for _, block := range plain.blocks {
-		if block.pieces[0].font != &a.ui {
+		if block.pieces[0].font != &a.readmeFonts.body {
 			t.Fatal("styled a plain paragraph as a heading")
 		}
 	}
@@ -313,8 +313,12 @@ func TestRegistryReadmeHeadingFonts(t *testing.T) {
 		e.ReadmeMarkdown = "# Pond\n\n" + strings.Repeat("#", level) + " Install\n\nOpen Settings."
 		layout := a.layoutReadme(readme.Render(e), extensionWrap{width: 810})
 		title, section, body := layout.blocks[0], layout.blocks[1], layout.blocks[2]
-		if title.pieces[0].font != &a.heading || section.pieces[0].font != a.sectionFont() ||
-			body.pieces[0].font != &a.ui || section.h <= body.h || title.h <= section.h {
+		want := &a.readmeFonts.section
+		if level == 3 {
+			want = &a.readmeFonts.minor
+		}
+		if title.pieces[0].font != &a.readmeFonts.title || section.pieces[0].font != want ||
+			body.pieces[0].font != &a.readmeFonts.body || section.h <= body.h || title.h <= section.h {
 			t.Fatalf("level %d lost the README heading hierarchy", level)
 		}
 	}

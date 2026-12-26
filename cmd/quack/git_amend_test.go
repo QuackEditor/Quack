@@ -215,3 +215,53 @@ func TestSyncResetDiscards(t *testing.T) {
 		t.Fatal(a.notice)
 	}
 }
+
+// Pushing after Amend was switched on must not go unnoticed.
+func TestSyncAmendAfterPush(t *testing.T) {
+	a, run, git := amendApp(t)
+	head := git("rev-parse", "HEAD")
+	a.startAmend()
+	waitSync(t, a)
+	a.commit.set("changed")
+	run("update-ref", "refs/remotes/origin/main", "HEAD")
+	a.submitCommit()
+	waitGitAction(t, a)
+	if git("rev-parse", "HEAD") != head || !slices.Contains(menuNames(a), "Cancel") {
+		t.Fatal("amended a pushed commit without asking", a.notice)
+	}
+	pickMenu(t, a, "Cancel")
+	if !a.amending() || a.commit.text != "changed" {
+		t.Fatal("lost the message", a.commit.text)
+	}
+	a.submitCommit()
+	waitGitAction(t, a)
+	pickMenu(t, a, "Amend it anyway")
+	waitGitAction(t, a)
+	if git("log", "-1", "--format=%s") != "changed" || a.amend != (amendState{}) {
+		t.Fatal(a.notice)
+	}
+}
+
+// An ignored file is only in the way of a reset that writes files.
+func TestSyncResetKeepsIgnored(t *testing.T) {
+	a, run, git := amendApp(t)
+	id := git("rev-parse", "HEAD")
+	write(t, a, ".gitignore", "four\n")
+	run("rm", "-q", "--cached", "four")
+	run("add", ".gitignore")
+	run("commit", "-qm", "ignore four")
+	head := git("rev-parse", "HEAD")
+	write(t, a, "four", "mine\n")
+	a.resetTo(snapshotFor(t, a.root), id)
+	waitSync(t, a)
+	pickMenu(t, a, "Reset files too")
+	if git("rev-parse", "HEAD") != head || disk(t, a, "four") != "mine\n" || !strings.HasPrefix(a.notice, "Move ignored file first") {
+		t.Fatal(a.notice)
+	}
+	a.resetTo(snapshotFor(t, a.root), id)
+	waitSync(t, a)
+	pickMenu(t, a, "Keep changes unstaged")
+	if git("rev-parse", "HEAD") != id || disk(t, a, "four") != "mine\n" {
+		t.Fatal(a.notice)
+	}
+}

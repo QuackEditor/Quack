@@ -176,6 +176,9 @@ func (r *syncRecord) fillIn(path string) error {
 		return nil // not a commit of the rebase
 	}
 	for _, v := range r.Goal.Steps {
+		if v.Action != f[0] && v.Action[:1] != f[0] {
+			continue // of another rebase, started after this one was aborted elsewhere
+		}
 		if strings.HasPrefix(v.ID, f[1]) && v.Message != "" {
 			return os.WriteFile(path, []byte(v.Message+"\n"), 0600)
 		}

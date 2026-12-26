@@ -14,6 +14,7 @@ type amendState struct {
 	Head    string // the commit that Amend was switched on for
 	Message string
 	Draft   string `json:",omitempty"`
+	Pushed  bool   `json:",omitempty"` // and the user wants to amend it anyway
 }
 
 func (a *app) amending() bool {
@@ -79,10 +80,17 @@ func readLastCommit(ctx context.Context, s syncSnapshot) (c lastCommit, err erro
 	}
 	parents, message, _ := strings.Cut(out, "\x00")
 	c.parents, c.message = strings.Fields(parents), strings.TrimSpace(message)
-	local, err := gitRun(ctx, s.Root, "", "rev-list", "-n1", s.Head, "--not", "--remotes")
-	c.published = local == ""
+	c.published, err = isPublished(ctx, s.Root, s.Head)
 	return c, err
 }
+
+func isPublished(ctx context.Context, root, id string) (bool, error) {
+	local, err := gitRun(ctx, root, "", "rev-list", "-n1", id, "--not", "--remotes")
+	return err == nil && local == "", err
+}
+
+// The commit can have been pushed after Amend was switched on.
+var errAmendPushed = errors.New("This commit is already pushed")
 
 // Ask before replacing a commit that others may have.
 func (a *app) ifPublished(published bool, action string, next func()) {
@@ -120,7 +128,7 @@ func (a *app) startAmend() {
 						a.message(errCheckoutMoved.Error())
 						return
 					}
-					a.amend = amendState{Head: s.Head, Message: c.message, Draft: a.commit.text}
+					a.amend = amendState{Head: s.Head, Message: c.message, Draft: a.commit.text, Pushed: c.published}
 					a.setMessage(c.message)
 					a.showCommitField()
 				})
@@ -228,6 +236,10 @@ func (a *app) resetTo(s syncSnapshot, id string) {
 
 func (a *app) resetWork(p pullPlan, run func(string, func(context.Context) error)) {
 	s := p.s
+	if p.ignored != nil {
+		a.message(p.ignored.Error())
+		return
+	}
 	for name := range p.selected {
 		a.message("Move untracked file first · " + name)
 		return
@@ -247,6 +259,9 @@ func (a *app) resetWork(p pullPlan, run func(string, func(context.Context) error
 		now, err := planWork(ctx, s, p.goal, nil)
 		if err != nil {
 			return err
+		}
+		if now.ignored != nil {
+			return now.ignored
 		}
 		if len(now.selected) > 0 || !slices.Equal(now.tracked, p.tracked) {
 			return errors.New("Local changes moved · try again")

@@ -8,6 +8,6 @@ Do not run the full tests until the work is complete and you are asked to push a
 
 Run `make` after you complete a task to rebuild dev.
 
-After creating a PR turn on Auto fix and merge the PR when CI passes.
+After creating a PR turn on Auto fix and merge the PR when CI passes. Clean up the branches afterwards locally and remotely.
 
 After every new release, update the website in gh-pages with the new targets and version.

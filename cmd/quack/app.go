@@ -76,6 +76,7 @@ type app struct {
 	strip                      barLayout
 	pressed                    barButton
 	link                       editorLink
+	rootCopied                 time.Time // until when the start screen confirms it
 	symbolHeld                 bool
 	linkedSymbol               cursor
 	saveHover                  barButton
@@ -397,7 +398,7 @@ func (a *app) showTab(i int) {
 			switch a.editorRegion(a.mx, a.my) {
 			case editorEmpty:
 				a.win.pointer(cursorArrow)
-			case editorDuck, editorOpenFile, editorSearchProject, editorCommands:
+			case editorDuck, editorRootPath, editorOpenFile, editorSearchProject, editorCommands:
 				a.win.pointer(cursorHand)
 			}
 		}
@@ -1127,6 +1128,7 @@ func (a *app) tick() {
 		a.tickCommitHint(now)
 	}
 	a.tickInspector(a.inspection(), now)
+	a.tickRootCopy(now)
 	if a.lsp != nil {
 		a.tickHover(now)
 		if a.lsp.semantic != nil {
@@ -1201,6 +1203,9 @@ func (a *app) wait() int {
 	}
 	if a.wrapWork != nil || a.scrolling() || !a.tabRow.last.IsZero() {
 		return 1
+	}
+	if !a.rootCopied.IsZero() {
+		return 16
 	}
 	if h := a.commitHint; h != nil && (!h.leave.IsZero() || !h.copiedUntil.IsZero()) {
 		return 16

@@ -25,12 +25,18 @@ type page struct {
 	Categories               []string
 	Entries                  []registry.Entry
 	Detail                   *registry.Entry
+	Navigation, Support      template.HTML
+}
+
+type extensionCard struct {
+	registry.Entry
+	Detail bool
 }
 
 func generateSite(idx *registry.Index, root string) error {
 	// Keep the HTML and assets in sync when a browser has the previous release cached.
 	assets := make(map[string]string)
-	for _, name := range []string{"directory.css", "directory.js"} {
+	for _, name := range []string{"directory.css", "directory.js", "pond.js"} {
 		b, err := site.ReadFile("site/" + name)
 		if err != nil {
 			return err
@@ -39,6 +45,7 @@ func generateSite(idx *registry.Index, root string) error {
 	}
 	tmpl, err := template.New("directory.html").Funcs(template.FuncMap{
 		"readmeLines": readme.Render,
+		"card":        func(e registry.Entry, detail bool) extensionCard { return extensionCard{e, detail} },
 		"inc":         func(i int) int { return i + 1 },
 		"asset":       func(name string) string { return assets[name] },
 		"install":     func(e registry.Entry) template.URL { return template.URL(e.InstallURL()) },
@@ -64,7 +71,8 @@ func generateSite(idx *registry.Index, root string) error {
 	if err != nil {
 		return err
 	}
-	if err := updateNavigation(root, home, tmpl); err != nil {
+	navigation, support, err := updateNavigation(root, home, tmpl)
+	if err != nil {
 		return err
 	}
 	// Only this generated subtree is replaced, including any removed listings.
@@ -77,6 +85,7 @@ func generateSite(idx *registry.Index, root string) error {
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 `)
 	for _, p := range pages {
+		p.Navigation, p.Support = navigation, support
 		path := filepath.Join(dir, p.Path)
 		if err := os.MkdirAll(path, 0755); err != nil {
 			return err
@@ -117,31 +126,40 @@ func generateSite(idx *registry.Index, root string) error {
 
 // Replace the generated link on existing sites as well as fresh checkouts.
 // Keep the surrounding hand-written homepage markup intact.
-func updateNavigation(root string, home []byte, tmpl *template.Template) error {
+// Reuse the trusted homepage controls and current support campaign. No registry
+// or extension content is ever converted to template.HTML.
+func updateNavigation(root string, home []byte, tmpl *template.Template) (template.HTML, template.HTML, error) {
 	const nav = `<nav aria-label="Project and appearance">`
 	before, rest, ok := strings.Cut(string(home), nav)
 	menu, after, end := strings.Cut(rest, "</nav>")
 	if !ok || !end {
-		return fmt.Errorf("homepage navigation not found")
+		return "", "", fmt.Errorf("homepage navigation not found")
 	}
 	link := regexp.MustCompile(`(?s)\s*<a href="/extensions/"[^>]*>.*?</a>`)
 	menu = link.ReplaceAllString(menu, "")
 	const github = `<a href="https://github.com/QuackEditor/Quack"`
 	start := strings.Index(menu, github)
 	if start < 0 {
-		return fmt.Errorf("homepage GitHub link not found")
+		return "", "", fmt.Errorf("homepage GitHub link not found")
 	}
 	source, next, ok := strings.Cut(menu[start:], "</a>")
 	if !ok {
-		return fmt.Errorf("incomplete GitHub link")
+		return "", "", fmt.Errorf("incomplete GitHub link")
 	}
 	var extension strings.Builder
 	if err := tmpl.ExecuteTemplate(&extension, "navigation", nil); err != nil {
-		return err
+		return "", "", err
 	}
 	updated := before + nav + menu[:start] + source + "</a>" + extension.String() + next + "</nav>" + after
-	if updated == string(home) {
-		return nil
+	const dialog = `<dialog id="support"`
+	_, rest, ok = strings.Cut(after, dialog)
+	support, _, end := strings.Cut(rest, "</dialog>")
+	if !ok || !end {
+		return "", "", fmt.Errorf("homepage support dialog not found")
 	}
-	return os.WriteFile(filepath.Join(root, "index.html"), []byte(updated), 0644)
+	var err error
+	if updated != string(home) {
+		err = os.WriteFile(filepath.Join(root, "index.html"), []byte(updated), 0644)
+	}
+	return template.HTML(nav + menu + "</nav>"), template.HTML(dialog + support + "</dialog>"), err
 }

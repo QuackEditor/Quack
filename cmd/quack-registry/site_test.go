@@ -15,7 +15,7 @@ import (
 
 func TestDirectory(t *testing.T) {
 	root := t.TempDir()
-	for path, value := range map[string]string{"index.html": `<nav aria-label="Project and appearance"><a href="/extensions/">Old</a><a href="https://github.com/QuackEditor/Quack">GitHub</a><button>Support</button></nav>`, "robots.txt": "User-agent: *\n"} {
+	for path, value := range map[string]string{"index.html": `<nav aria-label="Project and appearance"><a href="/extensions/">Old</a><a href="https://github.com/QuackEditor/Quack">GitHub</a><button id="support-open">Support</button><div id="themes" popover></div></nav><dialog id="support">Current campaign</dialog>`, "robots.txt": "User-agent: *\n"} {
 		if err := os.WriteFile(filepath.Join(root, path), []byte(value), 0644); err != nil {
 			t.Fatal(err)
 		}
@@ -38,6 +38,16 @@ func TestDirectory(t *testing.T) {
 		}
 	}
 	detail := read("extensions/duck.pond/index.html")
+	for _, html := range []string{detail, read("extensions/index.html")} {
+		for _, want := range []string{`<canvas aria-hidden="true"`, `/extensions/pond.js?v=`, `id="support-open"`, `id="themes"`, `<dialog id="support">Current campaign</dialog>`, ">GitHub</a>"} {
+			if strings.Count(html, want) != 1 {
+				t.Errorf("missing or duplicate %s", want)
+			}
+		}
+		if strings.Contains(html, ">Old</a>") || strings.Contains(html, `aria-label="Quack Extensions"`) {
+			t.Fatal("included homepage self-link")
+		}
+	}
 	if strings.Contains(detail, "<script>alert") || strings.Contains(detail, "ZgotmplZ") {
 		t.Fatal("unsafe or blocked markup")
 	}
@@ -45,7 +55,12 @@ func TestDirectory(t *testing.T) {
 		strings.Count(detail, hi+".png") != 2 || strings.Count(detail, e.Screenshots[1]+".png") != 2 {
 		t.Fatal("expected 2x source and full-size link only for the first screenshot")
 	}
-	heading, _, _ := strings.Cut(detail, `<div class="panel">`)
+	_, panel, _ := strings.Cut(detail, `<div class="panel">`)
+	heading, _, _ := strings.Cut(panel, `<div class="resources">`)
+	index := read("extensions/index.html")
+	if !strings.Contains(index, "Duck · v1.0.0</div>") || strings.Contains(index, "API 1") || !strings.Contains(heading, "Duck · v1.0.0 · duck.pond") || !strings.Contains(heading, "0 stars · API 1") {
+		t.Fatal("incorrect listing or detail metadata")
+	}
 	if !strings.Contains(heading, "<h1>Pond</h1>") || !strings.Contains(heading, "Install in Quack") {
 		t.Fatal("missing install action in heading")
 	}

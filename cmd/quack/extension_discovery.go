@@ -11,7 +11,6 @@ import (
 
 const (
 	firstListing       setting = firstExtension + 1<<17
-	listingRow                 = 102
 	listingButtonWidth         = 110
 )
 
@@ -228,15 +227,13 @@ func (a *app) extensionOverview(c settingsColumn, paint bool) int {
 			}
 			if paint {
 				title := [...]string{"Updates", "Installed", "Available"}[row.group]
-				a.label(&a.strong, c.x, c.y+16, title, a.fg)
+				a.prepareReadmeFonts()
+				a.label(&a.readmeFonts.strong, c.x, c.y+a.extensionPx(16), title, a.fg)
 			}
-			c.y += 32
+			c.y += a.extensionPx(22) + 10
 		}
 		if row.group == notInstalled {
-			if paint {
-				a.availableRow(c, row.index)
-			}
-			c.y += listingRow
+			c.y += a.listingCard(c, x.catalog.entries[row.index], row.focus(a), paint) + 12
 		} else {
 			v := x.installed[row.index]
 			t := a.extensionRow(v, c)
@@ -249,26 +246,13 @@ func (a *app) extensionOverview(c settingsColumn, paint bool) int {
 	return c.y - top
 }
 
-func (a *app) availableRow(c settingsColumn, i int) {
-	s := a.settings
-	e := a.extensions.catalog.entries[i]
-	id := firstListing + setting(i)*2
-	b := box{c.x + c.w - listingButtonWidth - 14, c.y + 10, listingButtonWidth, 32}
-	more := box{b.x, b.y + 38, b.w, b.h}
-	if c.y+listingRow < a.barHeight() || c.y > a.h {
-		s.controls = append(s.controls, settingControl{more, id})
-		if e.API == extbridge.API {
-			s.controls = append(s.controls, settingControl{b, id + 1})
+func (a *app) extensionCard(card box, id setting) {
+	shade := uint8(13)
+	if id != 0 && a.control(id, card) {
+		shade = 22
+		if a.settings.pressed == id {
+			shade = 28
 		}
-		return
 	}
-	a.rounded(box{c.x, c.y, c.w, 90}, 10, a.bg.mix(a.fg, 13))
-	a.listingImage(box{c.x + 14, c.y + 20, 50, 50}, e.source, e.Icon)
-	left := c.x + 78
-	width := b.x - left - 12
-	a.label(&a.strong, left, c.y+24, a.fitName(&a.strong, e.Name+"  "+e.Version, width), a.fg)
-	a.note(left, c.y+45, a.fitName(&a.small, strings.Trim(strings.Join([]string{e.Author, strings.Join(e.Categories, ", ")}, " · "), " ·"), width), a.blue)
-	a.note(left, c.y+67, a.fitName(&a.small, e.Description, width), a.fg)
-	a.actionButton(more, "Details", plainAction, a.control(id, more), s.pressed == id)
-	a.listingButton(e, id+1, b)
+	a.rounded(card, 12, a.bg.mix(a.fg, shade))
 }

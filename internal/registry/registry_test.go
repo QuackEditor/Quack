@@ -78,3 +78,14 @@ func TestReadmePlainText(t *testing.T) {
 		}
 	}
 }
+
+func TestCardMetadata(t *testing.T) {
+	e := Entry{ID: "duck.pond", Version: "1.2.3", API: 1, Stars: 1}
+	if e.CardByline(false) != "v1.2.3" || e.CardStats() != "1 star · API 1 · License unspecified" {
+		t.Fatal(e)
+	}
+	e.Author, e.Stars, e.License = "Duck", 2, "MIT"
+	if e.CardByline(false) != "Duck · v1.2.3" || e.CardByline(true) != "Duck · v1.2.3 · duck.pond" || e.CardStats() != "2 stars · API 1 · MIT" {
+		t.Fatal(e)
+	}
+}

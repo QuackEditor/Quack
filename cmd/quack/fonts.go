@@ -181,11 +181,15 @@ func boldPath(f *opentype.Font, path string) string {
 }
 
 func (f *systemFonts) strongFace(px int) face {
+	return f.strongFacePixels(float64(px))
+}
+
+func (f *systemFonts) strongFacePixels(px float64) face {
 	if f.strong != nil {
 		return newFace(f.strong, px)
 	}
 	v := newFace(f.sans, px)
-	v.Face = boldFace{v.Face, max(16, px*64/18)}
+	v.Face = boldFace{v.Face, max(16, int(px*64/18))}
 	return v
 }
 

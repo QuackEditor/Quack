@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/QuackEditor/Quack/internal/extbridge"
 	"github.com/QuackEditor/Quack/internal/readme"
 	"github.com/QuackEditor/Quack/internal/registry"
 )
@@ -304,7 +305,7 @@ func TestRegistryReadmeHeadingFonts(t *testing.T) {
 	e.Readme = "Pond\n\nInstall\n\nOpen Settings."
 	plain := a.layoutReadme(readme.Render(e), extensionWrap{width: 810})
 	for _, block := range plain.blocks {
-		if block.pieces[0].font != &a.ui {
+		if block.pieces[0].font != &a.readmeFonts.body {
 			t.Fatal("styled a plain paragraph as a heading")
 		}
 	}
@@ -312,8 +313,12 @@ func TestRegistryReadmeHeadingFonts(t *testing.T) {
 		e.ReadmeMarkdown = "# Pond\n\n" + strings.Repeat("#", level) + " Install\n\nOpen Settings."
 		layout := a.layoutReadme(readme.Render(e), extensionWrap{width: 810})
 		title, section, body := layout.blocks[0], layout.blocks[1], layout.blocks[2]
-		if title.pieces[0].font != &a.heading || section.pieces[0].font != a.sectionFont() ||
-			body.pieces[0].font != &a.ui || section.h <= body.h || title.h <= section.h {
+		want := &a.readmeFonts.section
+		if level == 3 {
+			want = &a.readmeFonts.minor
+		}
+		if title.pieces[0].font != &a.readmeFonts.title || section.pieces[0].font != want ||
+			body.pieces[0].font != &a.readmeFonts.body || section.h <= body.h || title.h <= section.h {
 			t.Fatalf("level %d lost the README heading hierarchy", level)
 		}
 	}
@@ -424,5 +429,70 @@ func TestRegistryLocalIcon(t *testing.T) {
 		if readExtensionIcon(dir, path) != nil {
 			t.Fatal("accepted", path)
 		}
+	}
+}
+
+func TestRegistryCardTargets(t *testing.T) {
+	for _, group := range []extensionGroup{notInstalled, alreadyInstalled, availableUpdate} {
+		a := settingsApp(540)
+		a.showSettings(extensionsSettings)
+		e := pondListing()
+		e.Categories = []string{"Git", "Code review", "Issues", strings.Repeat("W", 40)}
+		a.extensions.catalog.setIndex(&registry.Index{Extensions: []registry.Entry{e}})
+		cardID, action := firstListing, firstListing+1
+		if group != notInstalled {
+			v := &installedExtension{Manifest: &extbridge.Manifest{ID: e.ID, Name: e.Name, Version: e.Version}}
+			v.source.URL = e.Repository
+			cardID, action = firstInstalled+detailsControl, firstInstalled+permissionsControl
+			if group == availableUpdate {
+				v.Version = "0.9.0"
+				action = firstInstalled + updateControl
+			}
+			a.extensions.installed = []*installedExtension{v}
+		}
+		a.settingsView()
+		var card box
+		found := false
+		for _, c := range a.settings.controls {
+			if c.id == cardID {
+				card = c.box
+			}
+			if c.id == action {
+				found = true
+			}
+			if c.id >= firstInstalled && a.settingsHit(c.x+c.w/2, c.y+c.h/2) != c.id {
+				t.Fatalf("group %d: control obscured %+v", group, c)
+			}
+		}
+		if !found || card.h < 120 || a.settingsHit(card.x+15, card.y+14) != cardID || a.settingsHit(card.x+15, card.y+card.h+2) == cardID {
+			t.Fatal(group, card, found)
+		}
+		a.clickAt(card.x+85, card.y+card.h-20)
+		if a.settings.discovery.detail != e.ID {
+			t.Fatal("card did not open details", group)
+		}
+	}
+}
+
+func TestRegistryInterfaceSize(t *testing.T) {
+	a := scrollApp()
+	a.win = &window{pixelScale: 1.7}
+	last := 0
+	for _, size := range []float64{10, 12.5, 16, 24, 36} {
+		a.prefs.InterfaceSize = size
+		a.fonts()
+		a.prepareReadmeFonts()
+		f := a.readmeFonts
+		if f.body.Metrics() != a.files.Metrics() || f.italic.Metrics() != a.files.Metrics() {
+			t.Fatal("paragraph size differs from interface", size)
+		}
+		if !(f.meta.Metrics().Height < f.body.Metrics().Height && f.body.Metrics().Height < f.minor.Metrics().Height && f.minor.Metrics().Height < f.section.Metrics().Height && f.section.Metrics().Height < f.title.Metrics().Height) {
+			t.Fatal("lost type hierarchy", size)
+		}
+		l := a.layoutReadme([]registry.ReadmeLine{{Kind: "paragraph"}}, extensionWrap{width: 800})
+		if l.height <= last {
+			t.Fatal("paragraph spacing did not scale", size, l.height)
+		}
+		last = l.height
 	}
 }

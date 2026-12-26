@@ -63,43 +63,38 @@ type readmePiece struct {
 }
 
 func (a *app) layoutReadme(lines []registry.ReadmeLine, key extensionWrap) *readmeLayout {
+	a.prepareReadmeFonts()
 	l := &readmeLayout{key: key}
 	for _, line := range lines {
 		b := readmeBlock{kind: line.Kind, y: l.height}
-		inset, pad, step := 0, 0, 23
-		for _, span := range line.Parts {
-			if span.Code() || line.Kind == "code" {
-				step = max(step, a.lh)
-			}
-		}
+		inset, pad, step := 0, 0, a.extensionPx(26)
 		switch line.Kind {
 		case "space":
-			l.height += 10
+			l.height += a.extensionPx(10)
 			continue
 		case "heading":
-			b.y += 10
-			step = 36
+			step = a.extensionPx(49)
 		case "subheading":
-			b.y += 12
-			step = 30
+			b.y += a.extensionPx(20)
+			step = a.extensionPx(36)
 		case "minor":
-			b.y += 8
-			step = 28
+			b.y += a.extensionPx(12)
+			step = a.extensionPx(30)
 		case "item":
 			inset = 22
 			if line.Ordered {
 				b.marker = strconv.Itoa(line.Number) + "."
-				inset = max(inset, a.width(&a.ui, b.marker)+10)
+				inset = max(inset, a.width(&a.readmeFonts.body, b.marker)+10)
 			}
-			pad = 2
+			pad = 3
 		case "quote", "code":
 			inset = 14
 			pad = 6
 		case "table":
 			b.header = line.First
-			pad = 7
+			pad = 10
 			// Stack very wide tables instead of clipping cells.
-			cols := min(len(line.Cells), max(1, key.width/140))
+			cols := min(len(line.Cells), max(1, key.width/a.extensionPx(140)))
 			for i := 0; i < len(line.Cells); i += cols {
 				h := 0
 				for j, cell := range line.Cells[i:min(i+cols, len(line.Cells))] {
@@ -124,18 +119,25 @@ func (a *app) layoutReadme(lines []registry.ReadmeLine, key extensionWrap) *read
 func (a *app) wrapReadme(l *readmeLayout, b *readmeBlock, parts []registry.ReadmeSpan, left, top, width, step int) int {
 	x, y := 0, top
 	for _, p := range parts {
-		f := &a.ui
+		fonts := a.readmeFonts
+		f := &fonts.body
 		switch {
 		case b.kind == "heading":
-			f = &a.heading
-		case b.kind == "subheading" || b.kind == "minor":
-			f = a.sectionFont()
+			f = &fonts.title
+		case b.kind == "subheading":
+			f = &fonts.section
+		case b.kind == "minor":
+			f = &fonts.minor
 		case p.Code() || b.kind == "code":
-			f = &a.code
-		case p.Bold() || b.header:
-			f = &a.strong
-		case p.Italic() && a.italic.Face != nil:
-			f = &a.italic
+			f = &fonts.code
+		case p.Bold() || b.header || p.URL != "":
+			f = &fonts.strong
+		case p.Italic():
+			f = &fonts.italic
+		}
+		padding := 0
+		if p.Code() {
+			padding = 5 * 64
 		}
 		// Keep fractional advances within a run. For an unbroken URL or
 		// token, always consume at least one grapheme per line.
@@ -146,11 +148,14 @@ func (a *app) wrapReadme(l *readmeLayout, b *readmeBlock, parts []registry.Readm
 				if text[end] == ' ' {
 					space, breakWidth = end, advance
 				}
-				if (x+advance+w+32)/64 > width && (x != 0 || end != 0) {
+				if (x+advance+w+2*padding+32)/64 > width && (x != 0 || end != 0) {
 					break
 				}
 				end += n
 				advance += w
+				if p.Code() && text[end-1] == '-' {
+					space, breakWidth = end, advance
+				}
 			}
 			if end < len(text) && text[end] != '\n' {
 				if space >= 0 {
@@ -162,13 +167,13 @@ func (a *app) wrapReadme(l *readmeLayout, b *readmeBlock, parts []registry.Readm
 				}
 			}
 			if end > 0 {
-				piece := readmePiece{box: box{left + (x+32)/64, y, (advance + 32) / 64, step}, text: text[:end], font: f, code: p.Code(), strike: p.Strike()}
+				piece := readmePiece{box: box{left + (x+padding+32)/64, y, (advance + 32) / 64, step}, text: text[:end], font: f, code: p.Code(), strike: p.Strike()}
 				if p.URL != "" {
 					piece.link = firstReadmeLink + setting(len(l.links))
 					l.links = append(l.links, p.URL)
 				}
 				b.pieces = append(b.pieces, piece)
-				x += advance
+				x += advance + 2*padding
 			}
 			text = text[end:]
 			if text != "" {
@@ -195,9 +200,9 @@ func (a *app) drawReadme(c settingsColumn, l *readmeLayout) {
 				a.fill(c.x, y+6, c.w, 1, a.border)
 			case "item":
 				if b.marker != "" {
-					a.label(&a.ui, c.x, y+19, b.marker, a.teal)
+					a.label(&a.readmeFonts.body, c.x, y+3+a.extensionPx(26)-a.extensionPx(7), b.marker, a.teal)
 				} else {
-					a.rounded(box{c.x + 5, y + 11, 6, 6}, 3, a.teal)
+					a.rounded(box{c.x + 5, y + 3 + a.extensionPx(10), a.extensionPx(6), a.extensionPx(6)}, a.extensionPx(3), a.teal)
 				}
 			case "quote":
 				a.fill(c.x, y, 3, b.h, a.blue)
@@ -219,29 +224,27 @@ func (a *app) drawReadme(c settingsColumn, l *readmeLayout) {
 				}
 				continue
 			}
-			baseline := rect.y + p.h - 6
+			baseline := rect.y + p.h - a.extensionPx(7)
 			fg := a.fg
-			if b.kind == "minor" {
-				fg = a.teal
-			}
 			if b.kind == "quote" {
 				fg = a.dim
 			}
-			if p.code || b.kind == "code" {
-				fg = a.teal
-			}
 			if p.code {
-				a.rounded(box{rect.x - 2, rect.y + 1, rect.w + 4, rect.h - 2}, 4, a.teal.opacity(20))
+				a.rounded(box{rect.x - 5, rect.y + 2, rect.w + 10, rect.h - 4}, 5, a.bg.mix(a.fg, 15))
 			}
 			if p.link != 0 {
 				fg = a.blue
 				if a.control(p.link, rect) {
-					a.fill(rect.x, baseline+3, p.w, 1, fg)
+					fg = a.blue.mix(a.fg, 30)
 				}
+				a.fill(rect.x, baseline+3, p.w, 1, fg)
+			}
+			if p.code {
+				fg = a.teal
 			}
 			a.label(p.font, rect.x, baseline, p.text, fg)
 			if p.strike {
-				a.fill(rect.x, baseline-5, p.w, 1, fg)
+				a.fill(rect.x, baseline-a.extensionPx(5), p.w, 1, fg)
 			}
 		}
 	}

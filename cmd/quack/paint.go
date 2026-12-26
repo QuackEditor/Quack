@@ -59,6 +59,7 @@ type painter struct {
 	strong, caption            face
 	hintMessage                face // the message in a commit tooltip
 	hoverFonts                 *hoverFonts
+	readmeFonts                *readmeFonts
 	fileBaseline, fileLine     int
 	monoName, sansName         string
 	icons                      [iconCount]box
@@ -122,6 +123,12 @@ func (a *app) fonts() {
 		p.strong.Close()
 		p.caption.Close()
 		p.releaseHoverFonts()
+		if p.readmeFonts != nil {
+			for _, f := range p.readmeFonts.faces() {
+				f.Close()
+			}
+			p.readmeFonts = nil
+		}
 		for _, f := range []*face{&p.dialogTitle, &p.avatarFace, &p.graphText, &p.graphStrong, &p.hintMessage} {
 			if f.Face != nil {
 				f.Close()
@@ -173,6 +180,11 @@ func (p *painter) resetAtlas() {
 	if h := p.hoverFonts; h != nil {
 		clear(h.body.glyphs)
 		clear(h.italic.glyphs)
+	}
+	if p.readmeFonts != nil {
+		for _, f := range p.readmeFonts.faces() {
+			clear(f.glyphs)
+		}
 	}
 	clear(p.small.glyphs)
 	clear(p.heading.glyphs)
@@ -228,7 +240,7 @@ func (p *painter) glyph(f *face, r rune) glyph {
 	if !dr.Empty() {
 		b := image.NewAlpha(image.Rect(0, 0, dr.Dx(), dr.Dy()))
 		draw.Draw(b, b.Bounds(), mask, pt, draw.Src)
-		if f == &p.italic || p.hoverFonts != nil && f == &p.hoverFonts.italic {
+		if f == &p.italic || p.hoverFonts != nil && f == &p.hoverFonts.italic || p.readmeFonts != nil && f == &p.readmeFonts.italic {
 			b = slant(b)
 			g.left -= dr.Max.Y / 5
 		}

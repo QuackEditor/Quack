@@ -1,6 +1,10 @@
 package main
 
-import "sort"
+import (
+	"sort"
+
+	"github.com/QuackEditor/Quack/internal/lspbridge"
+)
 
 // Each side of a comparison fits at least this much code. VS Code also
 // switches to one column when two would be cramped.
@@ -168,6 +172,67 @@ func (m *mapMarks) update(g *diffTracker, p *revisionPreview, count int, rows wr
 	}
 }
 
+// Problem reports and Git changes arrive independently. Cache the projected
+// ranges until either the file's report or its display geometry changes.
+type mapProblems struct {
+	first        *lspbridge.Diagnostic
+	open         *gitHunk
+	split        *revisionAlignment
+	rows         *visualRows
+	count, lines int
+	runs         []mapMark
+}
+
+func (a *app) updateMapProblems(count int, rows *visualRows) {
+	m := &a.minimap.problems
+	d := a.mapDocument()
+	if d == nil || d.readOnly || count < 1 {
+		*m = mapProblems{}
+		return
+	}
+	a.muteProblems()
+	items := a.session.problems.shown[a.paneName(d)]
+	if len(items) == 0 {
+		*m = mapProblems{}
+		return
+	}
+	open := a.changes.open
+	var split *revisionAlignment
+	if p := a.revision; p != nil && p.split {
+		open, split = nil, p.revisionAlignment
+	}
+	lines := d.root.lines()
+	if m.first == &items[0] && m.open == open && m.split == split && m.rows == rows && m.count == count && m.lines == lines {
+		return
+	}
+	m.first, m.open, m.split, m.rows, m.count, m.lines = &items[0], open, split, rows, count, lines
+	view := func(line int) int {
+		if split != nil {
+			return rows.view(split.rightRows.view(line))
+		}
+		return rows.view(open.viewRow(line))
+	}
+	n := min(count, mapRows)
+	var marks [mapRows]byte
+	// Problems are sorted errors first. Paint them last in shared samples.
+	for i := len(items) - 1; i >= 0; i-- {
+		r := items[i].Range
+		first, last := r.Start.Line, r.End.Line
+		if last > first && r.End.Character == 0 {
+			last--
+		}
+		if first < 0 || last < first || last >= lines {
+			continue
+		}
+		lo := min(n-1, view(first)*n/count)
+		hi := min(n, max(lo+1, (view(last+1)*n+count-1)/count))
+		for j := lo; j < hi; j++ {
+			marks[j] = byte(items[i].Severity)
+		}
+	}
+	m.runs = markRuns(m.runs[:0], marks[:n])
+}
+
 func markRuns(runs []mapMark, marks []byte) []mapMark {
 	for i := 0; i < len(marks); {
 		j := i + 1
@@ -247,6 +312,7 @@ func (a *app) drawMinimap(s scrollList) {
 			rows.rows = m.rows
 		}
 		m.marks.update(&a.changes, a.revision, s.count, rows)
+		a.updateMapProblems(s.count, rows.rows)
 	}
 	n := min(s.count, mapRows)
 	if past {
@@ -301,6 +367,14 @@ func (a *app) drawMinimap(s scrollList) {
 		a.fill(p.x, bottom, p.w, p.y+p.h-bottom, fade)
 	}
 	if marked {
+		// Two-pixel strokes can overlap even when their samples differ.
+		for _, severity := range []int{lspbridge.Warning, lspbridge.Error} {
+			for _, mark := range m.problems.runs {
+				if int(mark.kind) == severity {
+					a.drawMapMark(p, p.x+1, mark, n, span, a.diagnosticColor(severity))
+				}
+			}
+		}
 		a.drawChangeMarks(p, m.marks.runs, n, span)
 	}
 }
@@ -348,8 +422,12 @@ func (a *app) drawChangeMarks(p box, marks []mapMark, n, span int) {
 		} else if mark.kind == 2 {
 			color = a.gitChanged
 		}
-		y := min(p.h-2, mark.start*span/n)
-		end := min(p.h, mark.end*span/n)
-		a.fill(p.x+p.w-4, p.y+y, 3, max(2, end-y), color)
+		a.drawMapMark(p, p.x+p.w-4, mark, n, span, color)
 	}
+}
+
+func (a *app) drawMapMark(p box, x int, mark mapMark, n, span int, color ink) {
+	y := min(p.h-2, mark.start*span/n)
+	end := min(p.h, mark.end*span/n)
+	a.fill(x, p.y+y, 3, max(2, end-y), color)
 }

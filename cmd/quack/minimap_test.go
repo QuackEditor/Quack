@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/QuackEditor/Quack/internal/lspbridge"
 )
 
 func TestMinimapSamples(t *testing.T) {
@@ -484,4 +486,51 @@ func TestNarrowSplitChangeMarkers(t *testing.T) {
 			t.Fatal("markers must stay inside the scrollbar track", first, final)
 		}
 	}
+}
+
+func TestMinimapProblems(t *testing.T) {
+	a := problemsApp(t)
+	a.full()
+	warning := problemAtLine(lspbridge.Warning, 2, 0, "warning")
+	warning.Range.End = lspbridge.Position{Line: 5}
+	err := problemAtLine(lspbridge.Error, 3, 0, "error")
+	report := func(items ...lspbridge.Diagnostic) {
+		a.session.problems.update(&lspbridge.ProjectReport{Files: map[string][]lspbridge.Diagnostic{"demo.ts": items}})
+	}
+	report(warning, err)
+	a.changes.hunks = []gitHunk{{line: 3, added: 1}}
+	s := a.editorList()
+	s.scrollPastEnd = true
+	a.drawMinimap(s)
+	p := a.mapPanel(s)
+	var left, right quad
+	for _, q := range a.list {
+		if int(q.x) == p.x+1 && q.color == a.red {
+			left = q
+		}
+		if int(q.x) == p.x+p.w-4 && q.color == a.gitNew {
+			right = q
+		}
+	}
+	if left.w != 3 || left.w != right.w || left.h != right.h || left.y != right.y {
+		t.Fatalf("error and Git markers on line 3 should mirror each other: %+v %+v", left, right)
+	}
+	check := func(want ...mapMark) {
+		t.Helper()
+		if got := a.minimap.problems.runs; !slices.Equal(got, want) {
+			t.Fatalf("problem markers %v, want %v", got, want)
+		}
+	}
+	check(mapMark{2, 3, lspbridge.Warning}, mapMark{3, 4, lspbridge.Error}, mapMark{4, 5, lspbridge.Warning})
+	report(err)
+	a.changes.open = &gitHunk{line: 1, removed: 2}
+	rows := &visualRows{}
+	rows.add(0, 1)
+	rows.add(6, 3)
+	rows.add(7, 1)
+	a.updateMapProblems(s.count+5, rows)
+	check(mapMark{6, 9, lspbridge.Error})
+	report()
+	a.updateMapProblems(s.count+5, rows)
+	check()
 }

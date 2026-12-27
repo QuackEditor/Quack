@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -475,6 +476,17 @@ func TestProblemsCopy(t *testing.T) {
 		"src/demo.ts": {err},
 		"a.ts":        {problemAtLine(lspbridge.Warning, 0, 0, "unused variable")},
 	}})
+	r := p.rows[1]
+	var single strings.Builder
+	writeProblem(&single, r.name, r.item)
+	if got := single.String(); got != "src/demo.ts:5:3: error [ts 1003]: missing name\n  expected identifier" {
+		t.Fatal("single problem text", got)
+	}
+	s := a.problemsList()
+	button := a.problemCopyButton(s.origin() + s.stride)
+	if button.w != s.stride || button.h != s.stride || a.onSplit(button.x) || a.problemAt(button.x, button.y) != 1 || button.x+button.w > a.Width+36-7 {
+		t.Fatal("copy button should fit before the severity badge", button)
+	}
 	a.openProblem(0)
 	want := "src/demo.ts:5:3: error [ts 1003]: missing name\n  expected identifier\na.ts:1:1: warning: unused variable\n"
 	if got := p.text(); got != want {

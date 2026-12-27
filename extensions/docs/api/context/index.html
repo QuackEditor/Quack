@@ -79,7 +79,7 @@
   </button>
   <button popovertarget="chapters" aria-label="Browse docs"><span>Browse docs</span> <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
 </div>
-<dialog id="doc-search" aria-label="Search docs" data-index="/extensions/docs/search.json?v=5b5331565579e8f5" closedby="any">
+<dialog id="doc-search" aria-label="Search docs" data-index="/extensions/docs/search.json?v=fb1c6803626db69d" closedby="any">
   <div class="query">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
     <input autofocus type="text" inputmode="search" role="combobox" aria-label="Search docs"
@@ -102,7 +102,7 @@
     <a href="/extensions/docs/getting-started/">Getting started</a><a href="/extensions/docs/manifest/">Manifest</a><a href="/extensions/docs/permissions/">Permissions</a>
   
     <strong>Inside the editor</strong>
-    <a href="/extensions/docs/commands/">Commands</a><a href="/extensions/docs/project-commands/">Project commands</a><a href="/extensions/docs/packs/">Themes and snippets</a><a href="/extensions/docs/documents/">Documents</a><a href="/extensions/docs/views-and-pages/">Views and pages</a><a href="/extensions/docs/storage/">Storage</a>
+    <a href="/extensions/docs/commands/">Commands</a><a href="/extensions/docs/project-commands/">Project commands</a><a href="/extensions/docs/on-demand/">On-demand tools</a><a href="/extensions/docs/packs/">Themes, snippets and file associations</a><a href="/extensions/docs/documents/">Documents</a><a href="/extensions/docs/views-and-pages/">Views and pages</a><a href="/extensions/docs/storage/">Storage</a>
   
     <strong>Outside the editor</strong>
     <a href="/extensions/docs/networking/">Networking</a><a href="/extensions/docs/accounts/">Accounts</a><a href="/extensions/docs/git/">Git</a><a href="/extensions/docs/tools/">Tools</a><a href="/extensions/docs/language-servers/">Language servers</a>
@@ -124,7 +124,7 @@
     <a href="/extensions/docs/getting-started/">Getting started</a><a href="/extensions/docs/manifest/">Manifest</a><a href="/extensions/docs/permissions/">Permissions</a>
   
     <strong>Inside the editor</strong>
-    <a href="/extensions/docs/commands/">Commands</a><a href="/extensions/docs/project-commands/">Project commands</a><a href="/extensions/docs/packs/">Themes and snippets</a><a href="/extensions/docs/documents/">Documents</a><a href="/extensions/docs/views-and-pages/">Views and pages</a><a href="/extensions/docs/storage/">Storage</a>
+    <a href="/extensions/docs/commands/">Commands</a><a href="/extensions/docs/project-commands/">Project commands</a><a href="/extensions/docs/on-demand/">On-demand tools</a><a href="/extensions/docs/packs/">Themes, snippets and file associations</a><a href="/extensions/docs/documents/">Documents</a><a href="/extensions/docs/views-and-pages/">Views and pages</a><a href="/extensions/docs/storage/">Storage</a>
   
     <strong>Outside the editor</strong>
     <a href="/extensions/docs/networking/">Networking</a><a href="/extensions/docs/accounts/">Accounts</a><a href="/extensions/docs/git/">Git</a><a href="/extensions/docs/tools/">Tools</a><a href="/extensions/docs/language-servers/">Language servers</a>
@@ -138,7 +138,7 @@
 </aside>
   <aside class="outline" aria-label="On this page">
     <strong>On this page</strong>
-    <a href="#commandcontext">CommandContext</a><a href="#ctxsignal" class="sub">ctx.signal</a><a href="#ctxpick" class="sub">ctx.pick</a><a href="#ctxprompt" class="sub">ctx.prompt</a><a href="#ctxfindfiles" class="sub">ctx.findFiles</a><a href="#ctxsearchtext" class="sub">ctx.searchText</a><a href="#ctxgitchanges" class="sub">ctx.gitChanges</a><a href="#ctxlisttabs" class="sub">ctx.listTabs</a><a href="#ctxnewdraft" class="sub">ctx.newDraft</a><a href="#ctxinsertsnippet" class="sub">ctx.insertSnippet</a><a href="#ctxopen" class="sub">ctx.open</a><a href="#ctxshowpage" class="sub">ctx.showPage</a><a href="#ctxshowview" class="sub">ctx.showView</a><a href="#ctxopenexternal" class="sub">ctx.openExternal</a><a href="#ctxsignin" class="sub">ctx.signIn</a><a href="#ctxsend" class="sub">ctx.send</a><a href="#ctxcheckout" class="sub">ctx.checkout</a><a href="#ctxselect" class="sub">ctx.select</a><a href="#ctxrun" class="sub">ctx.run</a><a href="#ctxpreparerun" class="sub">ctx.prepareRun</a><a href="#ctxformat" class="sub">ctx.format</a><a href="#ctxexec" class="sub">ctx.exec</a><a href="#ctxreviewpush" class="sub">ctx.reviewPush</a>
+    <a href="#commandcontext">CommandContext</a><a href="#ctxtarget" class="sub">ctx.target</a><a href="#ctxpickmany" class="sub">ctx.pickMany</a><a href="#ctxcopytext" class="sub">ctx.copyText</a><a href="#ctxreadselections" class="sub">ctx.readSelections</a><a href="#ctxreplaceselections" class="sub">ctx.replaceSelections</a><a href="#ctxpreviewedits" class="sub">ctx.previewEdits</a><a href="#ctxsymbols" class="sub">ctx.symbols</a><a href="#ctxdiagnostics" class="sub">ctx.diagnostics</a><a href="#ctxgitdiff" class="sub">ctx.gitDiff</a><a href="#ctxsignal" class="sub">ctx.signal</a><a href="#ctxpick" class="sub">ctx.pick</a><a href="#ctxprompt" class="sub">ctx.prompt</a><a href="#ctxfindfiles" class="sub">ctx.findFiles</a><a href="#ctxsearchtext" class="sub">ctx.searchText</a><a href="#ctxgitchanges" class="sub">ctx.gitChanges</a><a href="#ctxlisttabs" class="sub">ctx.listTabs</a><a href="#ctxnewdraft" class="sub">ctx.newDraft</a><a href="#ctxinsertsnippet" class="sub">ctx.insertSnippet</a><a href="#ctxopen" class="sub">ctx.open</a><a href="#ctxshowpage" class="sub">ctx.showPage</a><a href="#ctxshowview" class="sub">ctx.showView</a><a href="#ctxopenexternal" class="sub">ctx.openExternal</a><a href="#ctxsignin" class="sub">ctx.signIn</a><a href="#ctxsend" class="sub">ctx.send</a><a href="#ctxcheckout" class="sub">ctx.checkout</a><a href="#ctxselect" class="sub">ctx.select</a><a href="#ctxrun" class="sub">ctx.run</a><a href="#ctxpreparerun" class="sub">ctx.prepareRun</a><a href="#ctxformat" class="sub">ctx.format</a><a href="#ctxexec" class="sub">ctx.exec</a><a href="#ctxreviewpush" class="sub">ctx.reviewPush</a>
     <a class="source" href="https://github.com/QuackEditor/extensions/blob/main/docs/api/context.md">View Markdown ↗</a>
   </aside>
   
@@ -146,7 +146,7 @@
     
     
     <details class="jump"><summary>On this page</summary>
-      <a href="#commandcontext">CommandContext</a><a href="#ctxsignal" class="sub">ctx.signal</a><a href="#ctxpick" class="sub">ctx.pick</a><a href="#ctxprompt" class="sub">ctx.prompt</a><a href="#ctxfindfiles" class="sub">ctx.findFiles</a><a href="#ctxsearchtext" class="sub">ctx.searchText</a><a href="#ctxgitchanges" class="sub">ctx.gitChanges</a><a href="#ctxlisttabs" class="sub">ctx.listTabs</a><a href="#ctxnewdraft" class="sub">ctx.newDraft</a><a href="#ctxinsertsnippet" class="sub">ctx.insertSnippet</a><a href="#ctxopen" class="sub">ctx.open</a><a href="#ctxshowpage" class="sub">ctx.showPage</a><a href="#ctxshowview" class="sub">ctx.showView</a><a href="#ctxopenexternal" class="sub">ctx.openExternal</a><a href="#ctxsignin" class="sub">ctx.signIn</a><a href="#ctxsend" class="sub">ctx.send</a><a href="#ctxcheckout" class="sub">ctx.checkout</a><a href="#ctxselect" class="sub">ctx.select</a><a href="#ctxrun" class="sub">ctx.run</a><a href="#ctxpreparerun" class="sub">ctx.prepareRun</a><a href="#ctxformat" class="sub">ctx.format</a><a href="#ctxexec" class="sub">ctx.exec</a><a href="#ctxreviewpush" class="sub">ctx.reviewPush</a>
+      <a href="#commandcontext">CommandContext</a><a href="#ctxtarget" class="sub">ctx.target</a><a href="#ctxpickmany" class="sub">ctx.pickMany</a><a href="#ctxcopytext" class="sub">ctx.copyText</a><a href="#ctxreadselections" class="sub">ctx.readSelections</a><a href="#ctxreplaceselections" class="sub">ctx.replaceSelections</a><a href="#ctxpreviewedits" class="sub">ctx.previewEdits</a><a href="#ctxsymbols" class="sub">ctx.symbols</a><a href="#ctxdiagnostics" class="sub">ctx.diagnostics</a><a href="#ctxgitdiff" class="sub">ctx.gitDiff</a><a href="#ctxsignal" class="sub">ctx.signal</a><a href="#ctxpick" class="sub">ctx.pick</a><a href="#ctxprompt" class="sub">ctx.prompt</a><a href="#ctxfindfiles" class="sub">ctx.findFiles</a><a href="#ctxsearchtext" class="sub">ctx.searchText</a><a href="#ctxgitchanges" class="sub">ctx.gitChanges</a><a href="#ctxlisttabs" class="sub">ctx.listTabs</a><a href="#ctxnewdraft" class="sub">ctx.newDraft</a><a href="#ctxinsertsnippet" class="sub">ctx.insertSnippet</a><a href="#ctxopen" class="sub">ctx.open</a><a href="#ctxshowpage" class="sub">ctx.showPage</a><a href="#ctxshowview" class="sub">ctx.showView</a><a href="#ctxopenexternal" class="sub">ctx.openExternal</a><a href="#ctxsignin" class="sub">ctx.signIn</a><a href="#ctxsend" class="sub">ctx.send</a><a href="#ctxcheckout" class="sub">ctx.checkout</a><a href="#ctxselect" class="sub">ctx.select</a><a href="#ctxrun" class="sub">ctx.run</a><a href="#ctxpreparerun" class="sub">ctx.prepareRun</a><a href="#ctxformat" class="sub">ctx.format</a><a href="#ctxexec" class="sub">ctx.exec</a><a href="#ctxreviewpush" class="sub">ctx.reviewPush</a>
     </details>
     
     <h1 id="command-context">Command context</h1>
@@ -158,8 +158,35 @@
 <p>Belongs to one run of a command or view action. Only this object can take
 the focus. Methods that take focus fail with &quot;UserMoved&quot; when the user
 moves on. Read-only scans can finish while the user continues editing.
-File, text and Git scans share one slot per window and a 10 second timeout.
+File, text, symbol and Git scans share one slot per window and a 10 second timeout.
 Results are capped at 1,000 items or 512 KiB of paths and excerpts.</p>
+<h3 id="ctxtarget">ctx.target</h3>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">readonly</span> <span class="nx">target</span>: <span class="kt">CommandTarget</span> <span class="o">|</span> <span class="kc">undefined</span>
+</span></span></code></pre><p>API 4. Available only for a menu invocation.</p>
+<h3 id="ctxpickmany">ctx.pickMany</h3>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="nx">pickMany</span><span class="p">&lt;</span><span class="nt">T</span><span class="p">&gt;(</span><span class="nx">items</span>: <span class="kt">Iterable</span><span class="p">&lt;</span><span class="nt">PickItem</span><span class="p">&lt;</span><span class="nt">T</span><span class="p">&gt;&gt;,</span> <span class="nx">options</span><span class="o">?:</span> <span class="p">{</span> <span class="kr">readonly</span> <span class="nx">title?</span>: <span class="kt">string</span> <span class="p">})</span><span class="o">:</span> <span class="nx">Promise</span><span class="p">&lt;</span><span class="nt">T</span><span class="err">[]</span> <span class="err">|</span> <span class="na">undefined</span><span class="p">&gt;</span>
+</span></span></code></pre><p>API 4. Choose multiple items from up to 1,000 rows. Done returns values in input order. Escape cancels.</p>
+<h3 id="ctxcopytext">ctx.copyText</h3>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="nx">copyText</span><span class="p">(</span><span class="nx">text</span>: <span class="kt">string</span><span class="p">)</span><span class="o">:</span> <span class="nx">Promise</span><span class="p">&lt;</span><span class="nt">void</span><span class="p">&gt;</span>
+</span></span></code></pre><p>API 4. A command in the focused window can write up to 1 MiB. Needs clipboard write.</p>
+<h3 id="ctxreadselections">ctx.readSelections</h3>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="nx">readSelections</span><span class="p">()</span><span class="o">:</span> <span class="nx">Promise</span><span class="p">&lt;</span><span class="nt">string</span><span class="err">[]</span><span class="p">&gt;</span>
+</span></span></code></pre><p>API 4. Read up to 1 MiB of selected text, main selection first, even in a large file. Needs document read.</p>
+<h3 id="ctxreplaceselections">ctx.replaceSelections</h3>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="nx">replaceSelections</span><span class="p">(</span><span class="nx">texts</span>: <span class="kt">readonly</span> <span class="kt">string</span><span class="p">[])</span><span class="o">:</span> <span class="nx">Promise</span><span class="p">&lt;</span><span class="nt">void</span><span class="p">&gt;</span>
+</span></span></code></pre><p>API 4. One replacement per selection, main first, as one undo step. Needs document edit.</p>
+<h3 id="ctxpreviewedits">ctx.previewEdits</h3>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="nx">previewEdits</span><span class="p">(</span><span class="nx">preview</span>: <span class="kt">EditPreview</span><span class="p">)</span><span class="o">:</span> <span class="nx">Promise</span><span class="p">&lt;</span><span class="nt">void</span><span class="p">&gt;</span>
+</span></span></code></pre><p>API 4. Resolves when the comparison opens. Only Apply changes the draft, in one undo step. Needs document edit.</p>
+<h3 id="ctxsymbols">ctx.symbols</h3>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="nx">symbols</span><span class="p">()</span><span class="o">:</span> <span class="nx">Promise</span><span class="p">&lt;</span><span class="nt">Results</span><span class="p">&lt;</span><span class="nt">DocumentSymbol</span><span class="p">&gt;&gt;</span>
+</span></span></code></pre><p>API 4. Get the current draft's native outline without starting a server. Needs document read.</p>
+<h3 id="ctxdiagnostics">ctx.diagnostics</h3>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="nx">diagnostics</span><span class="p">()</span><span class="o">:</span> <span class="nx">Promise</span><span class="p">&lt;</span><span class="nt">Results</span><span class="p">&lt;</span><span class="nt">Problem</span><span class="p">&gt;&gt;</span>
+</span></span></code></pre><p>API 4. Snapshot the Problems panel without running checks. Needs project and document read.</p>
+<h3 id="ctxgitdiff">ctx.gitDiff</h3>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="nx">gitDiff</span><span class="p">(</span><span class="nx">options</span><span class="o">?:</span> <span class="p">{</span> <span class="kr">readonly</span> <span class="nx">staged?</span>: <span class="kt">boolean</span><span class="p">;</span> <span class="kr">readonly</span> <span class="nx">includeDrafts?</span>: <span class="kt">boolean</span><span class="p">;</span> <span class="kr">readonly</span> <span class="nx">path?</span>: <span class="kt">string</span> <span class="p">})</span><span class="o">:</span> <span class="nx">Promise</span><span class="p">&lt;</span><span class="nt">GitDiff</span><span class="p">&gt;</span>
+</span></span></code></pre><p>API 4. Compare disk against the index, or the index against HEAD with staged. Needs Git and project read. Drafts require document read and cannot be combined with staged.</p>
 <h3 id="ctxsignal">ctx.signal</h3>
 <pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">readonly</span> <span class="nx">signal</span>: <span class="kt">AbortSignal</span>
 </span></span></code></pre><p>Aborted when the user cancels the command, and once it has finished.</p>
@@ -176,9 +203,10 @@ Results are capped at 1,000 items or 512 KiB of paths and excerpts.</p>
 <pre class="chroma"><code><span class="line"><span class="cl"><span class="nx">findFiles</span><span class="p">(</span><span class="nx">query?</span>: <span class="kt">string</span><span class="p">)</span><span class="o">:</span> <span class="nx">Promise</span><span class="p">&lt;</span><span class="nt">Results</span><span class="p">&lt;</span><span class="nt">string</span><span class="p">&gt;&gt;</span>
 </span></span></code></pre><p>API 3. Match paths as in Quick Open. Needs project read. Omit the query for all paths up to the limit.</p>
 <h3 id="ctxsearchtext">ctx.searchText</h3>
-<pre class="chroma"><code><span class="line"><span class="cl"><span class="nx">searchText</span><span class="p">(</span><span class="nx">query</span>: <span class="kt">string</span><span class="p">,</span> <span class="nx">options</span><span class="o">?:</span> <span class="p">{</span> <span class="kr">readonly</span> <span class="nx">includeDrafts?</span>: <span class="kt">boolean</span> <span class="p">})</span><span class="o">:</span> <span class="nx">Promise</span><span class="p">&lt;</span><span class="nt">SearchResults</span><span class="p">&gt;</span>
-</span></span></code></pre><p>API 3. Find a single-line literal up to 4,096 bytes, case sensitive. Needs project read.
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="nx">searchText</span><span class="p">(</span><span class="nx">query</span>: <span class="kt">string</span><span class="p">,</span> <span class="nx">options?</span>: <span class="kt">SearchOptions</span><span class="p">)</span><span class="o">:</span> <span class="nx">Promise</span><span class="p">&lt;</span><span class="nt">SearchResults</span><span class="p">&gt;</span>
+</span></span></code></pre><p>API 3. Find a single-line query up to 4,096 bytes. Defaults to a case-sensitive literal. Needs project read.
 Searches disk unless includeDrafts is true, which also needs document read.
+API 4 adds regex, ignoreCase, wholeWord and folder.
 Loaded text drafts replace saved matches. Unloaded drafts are skipped and counted.
 Returns at most 1,000 hits. One scan per window, cancelled with the command.</p>
 <h3 id="ctxgitchanges">ctx.gitChanges</h3>
@@ -198,10 +226,11 @@ Returns at most 1,000 hits. One scan per window, cancelled with the command.</p>
 </span></span></code></pre><p>Opens a file of the project in a tab.</p>
 <p><strong>Parameter</strong> <code>path</code> relative to the project, with forward slashes</p>
 <h3 id="ctxshowpage">ctx.showPage</h3>
-<pre class="chroma"><code><span class="line"><span class="cl"><span class="nx">showPage</span><span class="p">(</span><span class="nx">page</span><span class="o">:</span> <span class="p">{</span> <span class="kr">readonly</span> <span class="nx">title</span>: <span class="kt">string</span><span class="p">;</span> <span class="kr">readonly</span> <span class="nx">markdown</span>: <span class="kt">string</span> <span class="p">})</span><span class="o">:</span> <span class="nx">Promise</span><span class="p">&lt;</span><span class="nt">void</span><span class="p">&gt;</span>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="nx">showPage</span><span class="p">(</span><span class="nx">page</span>: <span class="kt">ExtensionPage</span><span class="p">)</span><span class="o">:</span> <span class="nx">Promise</span><span class="p">&lt;</span><span class="nt">void</span><span class="p">&gt;</span>
 </span></span></code></pre><p>Shows a read-only page in place of the editor, until the user closes it
 or opens a file. It replaces an earlier page. At most 256 KiB of
-Markdown. Images show their alternative text, and HTML is left out.</p>
+Markdown. Images show their alternative text, and HTML is left out.
+API 4 adds native action buttons for declared commands and project locations.</p>
 <pre class="chroma"><code><span class="line"><span class="cl"><span class="k">await</span> <span class="nx">ctx</span><span class="p">.</span><span class="nx">showPage</span><span class="p">({</span> <span class="nx">title</span><span class="o">:</span> <span class="s2">&#34;Issue 12&#34;</span><span class="p">,</span> <span class="nx">markdown</span><span class="o">:</span> <span class="sb">`# </span><span class="si">${</span><span class="nx">issue</span><span class="p">.</span><span class="nx">title</span><span class="si">}</span><span class="err">\</span><span class="sb">n</span><span class="err">\</span><span class="sb">n</span><span class="si">${</span><span class="nx">issue</span><span class="p">.</span><span class="nx">body</span><span class="si">}</span><span class="sb">`</span> <span class="p">})</span>
 </span></span></code></pre><h3 id="ctxshowview">ctx.showView</h3>
 <pre class="chroma"><code><span class="line"><span class="cl"><span class="nx">showView</span><span class="p">(</span><span class="nx">id</span>: <span class="kt">string</span><span class="p">)</span><span class="o">:</span> <span class="nx">Promise</span><span class="p">&lt;</span><span class="nt">void</span><span class="p">&gt;</span>

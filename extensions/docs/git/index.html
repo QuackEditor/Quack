@@ -79,7 +79,7 @@
   </button>
   <button popovertarget="chapters" aria-label="Browse docs"><span>Browse docs</span> <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
 </div>
-<dialog id="doc-search" aria-label="Search docs" data-index="/extensions/docs/search.json?v=5b5331565579e8f5" closedby="any">
+<dialog id="doc-search" aria-label="Search docs" data-index="/extensions/docs/search.json?v=fb1c6803626db69d" closedby="any">
   <div class="query">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
     <input autofocus type="text" inputmode="search" role="combobox" aria-label="Search docs"
@@ -102,7 +102,7 @@
     <a href="/extensions/docs/getting-started/">Getting started</a><a href="/extensions/docs/manifest/">Manifest</a><a href="/extensions/docs/permissions/">Permissions</a>
   
     <strong>Inside the editor</strong>
-    <a href="/extensions/docs/commands/">Commands</a><a href="/extensions/docs/project-commands/">Project commands</a><a href="/extensions/docs/packs/">Themes and snippets</a><a href="/extensions/docs/documents/">Documents</a><a href="/extensions/docs/views-and-pages/">Views and pages</a><a href="/extensions/docs/storage/">Storage</a>
+    <a href="/extensions/docs/commands/">Commands</a><a href="/extensions/docs/project-commands/">Project commands</a><a href="/extensions/docs/on-demand/">On-demand tools</a><a href="/extensions/docs/packs/">Themes, snippets and file associations</a><a href="/extensions/docs/documents/">Documents</a><a href="/extensions/docs/views-and-pages/">Views and pages</a><a href="/extensions/docs/storage/">Storage</a>
   
     <strong>Outside the editor</strong>
     <a href="/extensions/docs/networking/">Networking</a><a href="/extensions/docs/accounts/">Accounts</a><a href="/extensions/docs/git/" aria-current="page">Git</a><a href="/extensions/docs/tools/">Tools</a><a href="/extensions/docs/language-servers/">Language servers</a>
@@ -124,7 +124,7 @@
     <a href="/extensions/docs/getting-started/">Getting started</a><a href="/extensions/docs/manifest/">Manifest</a><a href="/extensions/docs/permissions/">Permissions</a>
   
     <strong>Inside the editor</strong>
-    <a href="/extensions/docs/commands/">Commands</a><a href="/extensions/docs/project-commands/">Project commands</a><a href="/extensions/docs/packs/">Themes and snippets</a><a href="/extensions/docs/documents/">Documents</a><a href="/extensions/docs/views-and-pages/">Views and pages</a><a href="/extensions/docs/storage/">Storage</a>
+    <a href="/extensions/docs/commands/">Commands</a><a href="/extensions/docs/project-commands/">Project commands</a><a href="/extensions/docs/on-demand/">On-demand tools</a><a href="/extensions/docs/packs/">Themes, snippets and file associations</a><a href="/extensions/docs/documents/">Documents</a><a href="/extensions/docs/views-and-pages/">Views and pages</a><a href="/extensions/docs/storage/">Storage</a>
   
     <strong>Outside the editor</strong>
     <a href="/extensions/docs/networking/">Networking</a><a href="/extensions/docs/accounts/">Accounts</a><a href="/extensions/docs/git/" aria-current="page">Git</a><a href="/extensions/docs/tools/">Tools</a><a href="/extensions/docs/language-servers/">Language servers</a>
@@ -138,7 +138,7 @@
 </aside>
   <aside class="outline" aria-label="On this page">
     <strong>On this page</strong>
-    <a href="#list-changed-files">List changed files</a><a href="#inspect-the-repository">Inspect the repository</a><a href="#check-out-a-review">Check out a review</a><a href="#review-a-push">Review a push</a>
+    <a href="#list-changed-files">List changed files</a><a href="#read-a-patch">Read a patch</a><a href="#inspect-the-repository">Inspect the repository</a><a href="#check-out-a-review">Check out a review</a><a href="#review-a-push">Review a push</a>
     <a class="source" href="https://github.com/QuackEditor/extensions/blob/main/docs/git.md">View Markdown ↗</a>
   </aside>
   
@@ -146,13 +146,22 @@
     
     
     <details class="jump"><summary>On this page</summary>
-      <a href="#list-changed-files">List changed files</a><a href="#inspect-the-repository">Inspect the repository</a><a href="#check-out-a-review">Check out a review</a><a href="#review-a-push">Review a push</a>
+      <a href="#list-changed-files">List changed files</a><a href="#read-a-patch">Read a patch</a><a href="#inspect-the-repository">Inspect the repository</a><a href="#check-out-a-review">Check out a review</a><a href="#review-a-push">Review a push</a>
     </details>
     
     <h1 id="git">Git</h1>
 <p>Start with read access to show the current branch and repository. Only request checkout access when the user needs to switch branches or review a push.</p>
 <h2 id="list-changed-files">List changed files</h2>
 <p>With API 3, give the command both <code>&quot;git&quot;: &quot;read&quot;</code> and <code>&quot;project&quot;: &quot;read&quot;</code>. Run <code>const changes = await ctx.gitChanges()</code> to get project-relative paths from a fresh Git status. A path can have both <code>staged</code> and <code>unstaged</code> changes. New untracked files have <code>untracked</code> and <code>unstaged</code> set. Ignored files and paths outside a nested project stay out. Use <a href="/extensions/docs/project-commands/">open tabs</a> to check for unsaved edits separately. Check <code>changes.truncated</code> before treating the list as complete.</p>
+<h2 id="read-a-patch">Read a patch</h2>
+<p>With API 4 and the same two permissions, <code>await ctx.gitDiff()</code> compares the worktree to the index. Pass <code>{ staged: true }</code> to compare the index to HEAD. A project-relative <code>path</code> limits either request to a literal file. Only tracked files appear in a patch. Use <code>ctx.gitChanges()</code> to find untracked files.</p>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">const</span> <span class="nx">diff</span> <span class="o">=</span> <span class="k">await</span> <span class="nx">ctx</span><span class="p">.</span><span class="nx">gitDiff</span><span class="p">({</span> <span class="nx">path</span><span class="o">:</span> <span class="s2">&#34;src/index.ts&#34;</span><span class="p">,</span> <span class="nx">includeDrafts</span>: <span class="kt">true</span> <span class="p">})</span>
+</span></span><span class="line"><span class="cl"><span class="k">if</span> <span class="p">(</span><span class="nx">diff</span><span class="p">.</span><span class="nx">truncated</span> <span class="o">||</span> <span class="nx">diff</span><span class="p">.</span><span class="nx">skippedDrafts</span><span class="p">)</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">  <span class="k">await</span> <span class="nx">ui</span><span class="p">.</span><span class="nx">notify</span><span class="p">(</span><span class="s2">&#34;Partial diff&#34;</span><span class="p">,</span> <span class="s2">&#34;warning&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span> <span class="k">else</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">  <span class="k">await</span> <span class="nx">ctx</span><span class="p">.</span><span class="nx">newDraft</span><span class="p">(</span><span class="nx">diff</span><span class="p">.</span><span class="nx">patch</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre><p>This example also needs document edit to create a draft. With document read, <code>includeDrafts</code> replaces each dirty file's saved changes with a comparison of the loaded draft against the index. It applies only to unstaged changes. Check <code>skippedDrafts</code> for unavailable, binary, untracked or oversized drafts. Pick a single file when more than 64 drafts are dirty. A patch stops at 512 KiB.</p>
 <h2 id="inspect-the-repository">Inspect the repository</h2>
 <p>Set <code>&quot;git&quot;: &quot;read&quot;</code> in <code>permissions</code>. Import <code>git</code> and <code>ui</code> from <code>&quot;quack&quot;</code> and use this inside a command.</p>
 <pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">const</span> <span class="nx">repo</span> <span class="o">=</span> <span class="k">await</span> <span class="nx">git</span><span class="p">.</span><span class="nx">status</span><span class="p">({</span> <span class="nx">signal</span>: <span class="kt">ctx.signal</span> <span class="p">})</span>

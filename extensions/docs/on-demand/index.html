@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="en" data-theme="quack">
+<head>
+  <meta charset="utf-8">
+  <meta name="theme-color" content="#17191f">
+  <script>
+    try { document.documentElement.dataset.theme = localStorage.getItem('quack-theme') || 'quack' } catch {}
+  </script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>On-demand tools · Quack Extension Docs</title>
+  <meta name="description" content="API 4 lets a command work with a specific file, folder, tab or selection. Quack reads menu declarations when it loads the manifest. Opening a menu starts no code. Selecting a command starts its handler through the usual project approval.">
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
+  
+  <link rel="canonical" href="https://quackeditor.com/extensions/docs/on-demand/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Quack">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:url" content="https://quackeditor.com/extensions/docs/on-demand/">
+  <meta property="og:title" content="On-demand tools · Quack Extension Docs">
+  <meta property="og:description" content="API 4 lets a command work with a specific file, folder, tab or selection. Quack reads menu declarations when it loads the manifest. Opening a menu starts no code. Selecting a command starts its handler through the usual project approval.">
+  <meta property="og:image" content="https://quackeditor.com/extensions/share.jpg">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Quack Extensions directory showing search, categories and install buttons for Bun Tests, Go Tests and Issues &amp; Pull Requests">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="On-demand tools · Quack Extension Docs">
+  <meta name="twitter:description" content="API 4 lets a command work with a specific file, folder, tab or selection. Quack reads menu declarations when it loads the manifest. Opening a menu starts no code. Selecting a command starts its handler through the usual project approval.">
+  <meta name="twitter:image" content="https://quackeditor.com/extensions/share.jpg">
+  <meta name="twitter:image:alt" content="Quack Extensions directory showing search, categories and install buttons for Bun Tests, Go Tests and Issues &amp; Pull Requests">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","description":"API 4 lets a command work with a specific file, folder, tab or selection. Quack reads menu declarations when it loads the manifest. Opening a menu starts no code. Selecting a command starts its handler through the usual project approval.","headline":"On-demand tools","image":"https://quackeditor.com/extensions/share.jpg","url":"https://quackeditor.com/extensions/docs/on-demand/"}</script>
+  
+  <link rel="icon" href="/favicon.ico">
+  <link rel="apple-touch-icon" href="/assets/icons/quack/web/apple-touch-icon.png">
+  
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/extensions/directory.css?v=bbe58acf472bcffa">
+  <script src="/extensions/directory.js?v=eee5d56a28c474a3" defer></script>
+  
+  <link rel="stylesheet" href="/extensions/docs.css?v=f8ffc5cb426d9208">
+  <script src="/extensions/docs.js?v=e4601e21debb08e8" defer></script>
+  
+  <script src="/extensions/pond.js?v=cb22d26b63334ff0" type="module"></script>
+</head>
+<body class="handbook">
+<canvas aria-hidden="true"></canvas>
+<header>
+  <a class="wordmark" href="/" aria-label="Quack home"><img width="148" height="37" src="/assets/icons/quack/in-app/wordmark.svg" alt="Quack"></a>
+  <nav aria-label="Project and appearance">
+        <a href="https://github.com/QuackEditor/Quack" aria-label="Editor source on GitHub">
+          <svg viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true">
+            <path d="M12 .7a11.6 11.6 0 0 0-3.66 22.61c.58.1.79-.25.79-.56v-2.16c-3.23.7-3.91-1.36-3.91-1.36-.53-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.71.08-.71 1.17.08 1.79 1.2 1.79 1.2 1.04 1.78 2.73 1.27 3.4.97.1-.75.41-1.26.74-1.55-2.58-.29-5.29-1.29-5.29-5.74 0-1.27.45-2.31 1.19-3.12-.12-.29-.51-1.47.11-3.07 0 0 .98-.31 3.19 1.19a11 11 0 0 1 5.82 0c2.21-1.5 3.19-1.19 3.19-1.19.63 1.6.23 2.78.12 3.07.74.81 1.19 1.85 1.19 3.12 0 4.46-2.72 5.44-5.3 5.73.42.36.79 1.07.79 2.16v3.16c0 .31.21.67.8.56A11.6 11.6 0 0 0 12 .7Z"/>
+          </svg>
+          <span>GitHub</span>
+        </a>
+        <button id="support-open" aria-label="Support Quack" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5 4.2 12.8a5 5 0 0 1 7.1-7.1l.7.7.7-.7a5 5 0 0 1 7.1 7.1Z"/></svg>
+          <span>Support</span>
+        </button>
+        <button popovertarget="themes" aria-label="Choose theme" aria-keyshortcuts="T" title="Choose theme (T to cycle)">
+          <span class="swatch"></span>
+          <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div id="themes" popover>
+          <button data-theme="quack" aria-pressed="true"><span class="swatch"></span>Quack</button>
+          <button data-theme="monokai" aria-pressed="false"><span class="swatch"></span>Monokai</button>
+          <button data-theme="nord" aria-pressed="false"><span class="swatch"></span>Nord</button>
+          <button data-theme="daylight" aria-pressed="false"><span class="swatch"></span>Daylight</button>
+        </div>
+      </nav>
+</header>
+
+
+<div class="crumbs">
+  <a href="/extensions/">Extensions</a><span>/</span>
+  <a href="/extensions/docs/">Developer docs</a>
+  <button id="find-docs" hidden aria-label="Search docs" aria-haspopup="dialog" aria-keyshortcuts="Control+k Meta+k">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg><span>Search docs</span><kbd>Ctrl K</kbd>
+  </button>
+  <button popovertarget="chapters" aria-label="Browse docs"><span>Browse docs</span> <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+</div>
+<dialog id="doc-search" aria-label="Search docs" data-index="/extensions/docs/search.json?v=fb1c6803626db69d" closedby="any">
+  <div class="query">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
+    <input autofocus type="text" inputmode="search" role="combobox" aria-label="Search docs"
+      aria-controls="doc-results" aria-expanded="true" aria-autocomplete="list"
+      placeholder="Search methods, types and guides" spellcheck="false" autocomplete="off" autocapitalize="off">
+    <button aria-label="Close search"><kbd>Esc</kbd></button>
+  </div>
+  <div id="doc-results" role="listbox" aria-label="Search results"></div>
+  <div class="search-info">
+    <img width="21" height="21" src="/assets/icons/quack/web/favicon-96x96.png" alt="">
+    <span role="status"></span>
+    <span aria-hidden="true"><kbd>↑</kbd> <kbd>↓</kbd> Navigate &nbsp; <kbd>↵</kbd> Open</span>
+  </div>
+</dialog>
+
+<aside popover id="chapters" aria-label="All guides">
+  <a class="home-link" href="/extensions/docs/"><img src="/assets/icons/quack/web/favicon-96x96.png" alt="">Overview</a>
+  
+    <strong>First steps</strong>
+    <a href="/extensions/docs/getting-started/">Getting started</a><a href="/extensions/docs/manifest/">Manifest</a><a href="/extensions/docs/permissions/">Permissions</a>
+  
+    <strong>Inside the editor</strong>
+    <a href="/extensions/docs/commands/">Commands</a><a href="/extensions/docs/project-commands/">Project commands</a><a href="/extensions/docs/on-demand/" aria-current="page">On-demand tools</a><a href="/extensions/docs/packs/">Themes, snippets and file associations</a><a href="/extensions/docs/documents/">Documents</a><a href="/extensions/docs/views-and-pages/">Views and pages</a><a href="/extensions/docs/storage/">Storage</a>
+  
+    <strong>Outside the editor</strong>
+    <a href="/extensions/docs/networking/">Networking</a><a href="/extensions/docs/accounts/">Accounts</a><a href="/extensions/docs/git/">Git</a><a href="/extensions/docs/tools/">Tools</a><a href="/extensions/docs/language-servers/">Language servers</a>
+  
+    <strong>Test and publish</strong>
+    <a href="/extensions/docs/testing/">Testing</a><a href="/extensions/docs/publishing/">Publishing</a><a href="/extensions/docs/troubleshooting/">Troubleshooting</a>
+  
+    <strong>API reference</strong>
+    <a href="/extensions/docs/api/quack/">Quack API</a><a href="/extensions/docs/api/context/">Command context</a><a href="/extensions/docs/api/types/">Types and errors</a><a href="/extensions/docs/api/manifest/">Manifest fields</a><a href="/extensions/docs/api/globals/">Host globals</a><a href="/extensions/docs/api/test/">Test API</a>
+  
+</aside>
+
+<div class="reading">
+  
+  <aside class="chapters" aria-label="All guides">
+  <a class="home-link" href="/extensions/docs/"><img src="/assets/icons/quack/web/favicon-96x96.png" alt="">Overview</a>
+  
+    <strong>First steps</strong>
+    <a href="/extensions/docs/getting-started/">Getting started</a><a href="/extensions/docs/manifest/">Manifest</a><a href="/extensions/docs/permissions/">Permissions</a>
+  
+    <strong>Inside the editor</strong>
+    <a href="/extensions/docs/commands/">Commands</a><a href="/extensions/docs/project-commands/">Project commands</a><a href="/extensions/docs/on-demand/" aria-current="page">On-demand tools</a><a href="/extensions/docs/packs/">Themes, snippets and file associations</a><a href="/extensions/docs/documents/">Documents</a><a href="/extensions/docs/views-and-pages/">Views and pages</a><a href="/extensions/docs/storage/">Storage</a>
+  
+    <strong>Outside the editor</strong>
+    <a href="/extensions/docs/networking/">Networking</a><a href="/extensions/docs/accounts/">Accounts</a><a href="/extensions/docs/git/">Git</a><a href="/extensions/docs/tools/">Tools</a><a href="/extensions/docs/language-servers/">Language servers</a>
+  
+    <strong>Test and publish</strong>
+    <a href="/extensions/docs/testing/">Testing</a><a href="/extensions/docs/publishing/">Publishing</a><a href="/extensions/docs/troubleshooting/">Troubleshooting</a>
+  
+    <strong>API reference</strong>
+    <a href="/extensions/docs/api/quack/">Quack API</a><a href="/extensions/docs/api/context/">Command context</a><a href="/extensions/docs/api/types/">Types and errors</a><a href="/extensions/docs/api/manifest/">Manifest fields</a><a href="/extensions/docs/api/globals/">Host globals</a><a href="/extensions/docs/api/test/">Test API</a>
+  
+</aside>
+  <aside class="outline" aria-label="On this page">
+    <strong>On this page</strong>
+    <a href="#add-a-context-menu">Add a context menu</a><a href="#edit-selections-or-preview-changes">Edit selections or preview changes</a><a href="#read-results-on-demand">Read results on demand</a><a href="#show-the-results">Show the results</a>
+    <a class="source" href="https://github.com/QuackEditor/extensions/blob/main/docs/on-demand.md">View Markdown ↗</a>
+  </aside>
+  
+  <article class="guide">
+    
+    
+    <details class="jump"><summary>On this page</summary>
+      <a href="#add-a-context-menu">Add a context menu</a><a href="#edit-selections-or-preview-changes">Edit selections or preview changes</a><a href="#read-results-on-demand">Read results on demand</a><a href="#show-the-results">Show the results</a>
+    </details>
+    
+    <h1 id="on-demand-tools">On-demand tools</h1>
+<p>API 4 lets a command work with a specific file, folder, tab or selection. Quack reads menu declarations when it loads the manifest. Opening a menu starts no code. Selecting a command starts its handler through the usual project approval.</p>
+<h2 id="add-a-context-menu">Add a context menu</h2>
+<p>This extension copies selected lines from a text or Markdown file. Create a starter, replace its <code>quack.json</code> with this manifest and replace <code>src/main.ts</code> with the handler below.</p>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="p">{</span>
+</span></span><span class="line"><span class="cl">  <span class="nt">&#34;id&#34;</span><span class="p">:</span> <span class="s2">&#34;example.excerpts&#34;</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">  <span class="nt">&#34;name&#34;</span><span class="p">:</span> <span class="s2">&#34;Excerpts&#34;</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">  <span class="nt">&#34;version&#34;</span><span class="p">:</span> <span class="s2">&#34;1.0.0&#34;</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">  <span class="nt">&#34;api&#34;</span><span class="p">:</span> <span class="mi">4</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">  <span class="nt">&#34;main&#34;</span><span class="p">:</span> <span class="s2">&#34;src/main.ts&#34;</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">  <span class="nt">&#34;commands&#34;</span><span class="p">:</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">    <span class="nt">&#34;copy&#34;</span><span class="p">:</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">      <span class="nt">&#34;title&#34;</span><span class="p">:</span> <span class="s2">&#34;Copy Excerpts&#34;</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">      <span class="nt">&#34;menus&#34;</span><span class="p">:</span> <span class="p">[</span><span class="s2">&#34;selection&#34;</span><span class="p">],</span>
+</span></span><span class="line"><span class="cl">      <span class="nt">&#34;when&#34;</span><span class="p">:</span> <span class="p">{</span> <span class="nt">&#34;extensions&#34;</span><span class="p">:</span> <span class="p">[</span><span class="s2">&#34;.md&#34;</span><span class="p">,</span> <span class="s2">&#34;.txt&#34;</span><span class="p">]</span> <span class="p">}</span>
+</span></span><span class="line"><span class="cl">    <span class="p">}</span>
+</span></span><span class="line"><span class="cl">  <span class="p">},</span>
+</span></span><span class="line"><span class="cl">  <span class="nt">&#34;permissions&#34;</span><span class="p">:</span> <span class="p">{</span> <span class="nt">&#34;documents&#34;</span><span class="p">:</span> <span class="s2">&#34;read&#34;</span><span class="p">,</span> <span class="nt">&#34;clipboard&#34;</span><span class="p">:</span> <span class="s2">&#34;write&#34;</span> <span class="p">}</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre><pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">import</span> <span class="p">{</span> <span class="nx">commands</span> <span class="p">}</span> <span class="kr">from</span> <span class="s2">&#34;quack&#34;</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="kr">export</span> <span class="kd">function</span> <span class="nx">activate() {</span>
+</span></span><span class="line"><span class="cl">  <span class="nx">commands</span><span class="p">.</span><span class="nx">register</span><span class="p">(</span><span class="s2">&#34;copy&#34;</span><span class="p">,</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">    <span class="kr">async</span> <span class="nx">run</span><span class="p">(</span><span class="nx">ctx</span><span class="p">)</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">      <span class="kr">const</span> <span class="nx">excerpts</span> <span class="o">=</span> <span class="k">await</span> <span class="nx">ctx</span><span class="p">.</span><span class="nx">readSelections</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">      <span class="kr">const</span> <span class="nx">items</span> <span class="o">=</span> <span class="nx">excerpts</span><span class="p">.</span><span class="nx">map</span><span class="p">((</span><span class="nx">text</span><span class="p">,</span> <span class="nx">i</span><span class="p">)</span> <span class="o">=&gt;</span> <span class="p">({</span>
+</span></span><span class="line"><span class="cl">        <span class="nx">label</span><span class="o">:</span> <span class="s2">&#34;Selection &#34;</span> <span class="o">+</span> <span class="p">(</span><span class="nx">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">),</span>
+</span></span><span class="line"><span class="cl">        <span class="nx">note</span>: <span class="kt">text.slice</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">40</span><span class="p">),</span>
+</span></span><span class="line"><span class="cl">        <span class="nx">value</span>: <span class="kt">text</span>
+</span></span><span class="line"><span class="cl">      <span class="p">}))</span>
+</span></span><span class="line"><span class="cl">      <span class="kr">const</span> <span class="nx">picked</span> <span class="o">=</span> <span class="k">await</span> <span class="nx">ctx</span><span class="p">.</span><span class="nx">pickMany</span><span class="p">(</span><span class="nx">items</span><span class="p">,</span> <span class="p">{</span> <span class="nx">title</span><span class="o">:</span> <span class="s2">&#34;Copy excerpts&#34;</span> <span class="p">})</span>
+</span></span><span class="line"><span class="cl">      <span class="k">if</span> <span class="p">(</span><span class="nx">picked</span><span class="o">?</span><span class="p">.</span><span class="nx">length</span><span class="p">)</span> <span class="k">await</span> <span class="nx">ctx</span><span class="p">.</span><span class="nx">copyText</span><span class="p">(</span><span class="nx">picked</span><span class="p">.</span><span class="nx">join</span><span class="p">(</span><span class="s2">&#34;\n\n&#34;</span><span class="p">))</span>
+</span></span><span class="line"><span class="cl">    <span class="p">}</span>
+</span></span><span class="line"><span class="cl">  <span class="p">})</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre><p>Use <code>file</code> and <code>folder</code> for the project tree, <code>tab</code> for a tab, <code>editor</code> for the text editor or <code>selection</code> for selected text. The optional <code>when.extensions</code> filter matches lowercase suffixes including the dot. It leaves folders alone. Menu invocations provide <code>ctx.target.kind</code> and a project-relative <code>ctx.target.path</code>. Right-clicking a file or tab can target a different file from the active document. Palette and shortcut invocations have no target.</p>
+<p>A multi-select picker accepts up to 1,000 items. <strong>Done</strong> returns values in input order, including an empty array if nothing is checked. <strong>Escape</strong> returns <code>undefined</code>. Clipboard writes need a focused window and a user command. Text is limited to 1 MiB and cannot contain NUL.</p>
+<h2 id="edit-selections-or-preview-changes">Edit selections or preview changes</h2>
+<p><code>ctx.readSelections()</code> reads up to 1 MiB of selected text across 1,000 carets, even in a larger file. The primary selection is first. An empty caret gives an empty string. With <code>&quot;documents&quot;: &quot;edit&quot;</code>, replace one string per selection in a single undo step.</p>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">const</span> <span class="nx">parts</span> <span class="o">=</span> <span class="k">await</span> <span class="nx">ctx</span><span class="p">.</span><span class="nx">readSelections</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl"><span class="k">await</span> <span class="nx">ctx</span><span class="p">.</span><span class="nx">replaceSelections</span><span class="p">(</span><span class="nx">parts</span><span class="p">.</span><span class="nx">map</span><span class="p">(</span><span class="nx">s</span> <span class="o">=&gt;</span> <span class="nx">s</span><span class="p">.</span><span class="nx">toUpperCase</span><span class="p">()))</span>
+</span></span></code></pre><p>For a review step, import <code>documents</code> from <code>&quot;quack&quot;</code> and use the revision from the same document snapshot as your edits. Positions use zero-based lines and UTF-16 columns.</p>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">const</span> <span class="nx">doc</span> <span class="o">=</span> <span class="k">await</span> <span class="nx">documents</span><span class="p">.</span><span class="nx">active</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl"><span class="k">if</span> <span class="p">(</span><span class="o">!</span><span class="nx">doc</span><span class="p">)</span> <span class="k">return</span>
+</span></span><span class="line"><span class="cl"><span class="k">await</span> <span class="nx">ctx</span><span class="p">.</span><span class="nx">previewEdits</span><span class="p">({</span>
+</span></span><span class="line"><span class="cl">  <span class="nx">title</span><span class="o">:</span> <span class="s2">&#34;Mark for review&#34;</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">  <span class="nx">revision</span>: <span class="kt">doc.revision</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">  <span class="nx">edits</span><span class="o">:</span> <span class="p">[{</span> <span class="nx">range</span>: <span class="kt">doc.selection</span><span class="p">,</span> <span class="nx">text</span><span class="o">:</span> <span class="s2">&#34;TODO&#34;</span> <span class="p">}]</span>
+</span></span><span class="line"><span class="cl"><span class="p">})</span>
+</span></span></code></pre><p>The call resolves when the preview opens. <strong>Apply</strong> checks the revision again and edits the draft once. <strong>Discard</strong> or <strong>Escape</strong> closes the preview. Quack never saves the edit automatically. Use up to 1,000 non-overlapping edits in a document up to 1 MiB. Keep the rendered patch within 512 KiB.</p>
+<h2 id="read-results-on-demand">Read results on demand</h2>
+<table>
+<thead>
+<tr>
+<th>Call</th>
+<th>Source</th>
+<th>Read permissions</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ctx.symbols()</code></td>
+<td>Named declarations in the current draft using Quack's outline rules</td>
+<td>Documents</td>
+</tr>
+<tr>
+<td><code>ctx.diagnostics()</code></td>
+<td>Existing Problems for this project</td>
+<td>Project and documents</td>
+</tr>
+<tr>
+<td><code>ctx.searchText(&quot;TODO&quot;, { folder: &quot;src&quot;, wholeWord: true, ignoreCase: true })</code></td>
+<td>Saved text inside a project folder</td>
+<td>Project</td>
+</tr>
+<tr>
+<td><code>ctx.gitDiff({ staged: true })</code></td>
+<td><a href="/extensions/docs/git/#read-a-patch">Git patch</a> from HEAD to the index</td>
+<td>Project and Git</td>
+</tr>
+</tbody>
+</table>
+<p>Set <code>regex: true</code> for a project regular expression. Add <code>includeDrafts: true</code> to search or unstaged diff options to include unsaved text. Both need document read access. Symbol and diagnostic requests start no language server or checker.</p>
+<p>Await scans in sequence. File, text, Git, outline and preview work shares one slot per window and times out after ten seconds. Cancelling the command stops its scan. Check <code>truncated</code> on results before reporting totals. Lists stop at 1,000 entries or 512 KiB of text.</p>
+<h2 id="show-the-results">Show the results</h2>
+<p>A <a href="/extensions/docs/views-and-pages/#offer-actions-on-a-page">page</a> can open a location or run a command declared in the same manifest. In this example, declare <code>review</code> as the command that generates the report and give it project and document read access.</p>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">const</span> <span class="nx">problems</span> <span class="o">=</span> <span class="k">await</span> <span class="nx">ctx</span><span class="p">.</span><span class="nx">diagnostics</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl"><span class="kr">const</span> <span class="nx">first</span> <span class="o">=</span> <span class="nx">problems</span><span class="p">.</span><span class="nx">items</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+</span></span><span class="line"><span class="cl"><span class="k">if</span> <span class="p">(</span><span class="o">!</span><span class="nx">first</span><span class="p">)</span> <span class="k">return</span>
+</span></span><span class="line"><span class="cl"><span class="k">await</span> <span class="nx">ctx</span><span class="p">.</span><span class="nx">showPage</span><span class="p">({</span>
+</span></span><span class="line"><span class="cl">  <span class="nx">title</span><span class="o">:</span> <span class="s2">&#34;First problem&#34;</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">  <span class="nx">markdown</span>: <span class="kt">first.message</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">  <span class="nx">actions</span><span class="o">:</span> <span class="p">[</span>
+</span></span><span class="line"><span class="cl">    <span class="p">{</span> <span class="nx">label</span><span class="o">:</span> <span class="s2">&#34;Open&#34;</span><span class="p">,</span> <span class="nx">path</span>: <span class="kt">first.path</span><span class="p">,</span> <span class="nx">position</span>: <span class="kt">first.position</span> <span class="p">},</span>
+</span></span><span class="line"><span class="cl">    <span class="p">{</span> <span class="nx">label</span><span class="o">:</span> <span class="s2">&#34;Refresh&#34;</span><span class="p">,</span> <span class="nx">command</span><span class="o">:</span> <span class="s2">&#34;review&#34;</span> <span class="p">}</span>
+</span></span><span class="line"><span class="cl">  <span class="p">]</span>
+</span></span><span class="line"><span class="cl"><span class="p">})</span>
+</span></span></code></pre><p>Only explicit actions dispatch commands. A Markdown link cannot run a command. Clicking <strong>Refresh</strong> starts a fresh invocation, so the extension can finish as soon as the page opens.</p>
+
+    
+    <div class="adjacent">
+      <a href="/extensions/docs/project-commands/"><small>← Previous</small>Project commands</a>
+      <a href="/extensions/docs/packs/" rel="next"><small>Next →</small>Themes, snippets and file associations</a>
+    </div>
+    
+  </article>
+</div>
+<footer><a href="/extensions/">← Extensions</a>
+  <a href="https://github.com/QuackEditor/extensions/blob/main/docs/on-demand.md">View Markdown ↗</a>
+</footer>
+
+
+
+
+
+
+
+
+
+
+
+<dialog id="support" aria-labelledby="support-title">
+      <form method="dialog"><button class="close" aria-label="Close support"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></form>
+      <h2 id="support-title">Bread for the duck</h2>
+      <div class="goal">
+        <h3>Our goal: introduce the duck to Windows</h3>
+        <p>A €49 code-signing certificate puts a verified name on Quack, so Windows can start getting to know it.</p>
+        <!-- The path is 49 units long, one per euro. The first dash is the amount raised. -->
+        <svg viewBox="0 0 616 40" fill="none" aria-hidden="true">
+          <path d="M12 20q18.5-20 37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0"/>
+          <path pathLength="49" stroke-dasharray="29.11 49" d="M12 20q18.5-20 37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0"/>
+        </svg>
+        <div class="raised"><span><strong>€29.11</strong> raised</span><span>€49</span></div>
+        <a class="previous" href="https://github.com/QuackEditor/Quack#support">Previous goals</a>
+      </div>
+      <p>Scan a code or click it to open your wallet.</p>
+      <div class="coins">
+        <a href="bitcoin:bc1qjs7af45y6cea5c7dq0w2et0yjlp3dy5rxclzps?message=quack">
+          <img src="https://raw.githubusercontent.com/QuackEditor/Quack/main/assets/btc.png" width="2048" height="2048" alt="Bitcoin QR code" loading="lazy">
+          Bitcoin
+        </a>
+        <a href="litecoin:ltc1q6x0fag0pmlm9tgaw06fhkqm6ykhkktmx26m83n?message=quack">
+          <img src="https://raw.githubusercontent.com/QuackEditor/Quack/main/assets/ltc.png" width="2048" height="2048" alt="Litecoin QR code" loading="lazy">
+          Litecoin
+        </a>
+      </div>
+      <a class="coffee" href="https://www.buymeacoffee.com/stagas"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" width="181" height="50" alt="Buy me a coffee" loading="lazy"></a>
+    </dialog>
+</body>
+</html>

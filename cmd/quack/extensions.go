@@ -121,13 +121,14 @@ type extensionStore struct {
 }
 
 type extensionRun struct {
-	ext     *installedExtension
-	name    string
-	origin  extensionOrigin
-	labelAt time.Time
-	linkAt  time.Time // earliest time to open the next link
-	ask     uint64    // of the host, answered by the picker
-	picker  *commandPalette
+	stopFormat context.CancelFunc
+	ext        *installedExtension
+	name       string
+	origin     extensionOrigin
+	labelAt    time.Time
+	linkAt     time.Time // earliest time to open the next link
+	ask        uint64    // of the host, answered by the picker
+	picker     *commandPalette
 }
 
 // Where the user was. A result only takes the focus while that hasn't changed.
@@ -519,6 +520,24 @@ func (c *extensionClient) handle(m extbridge.Message) func(*app) {
 		return func(a *app) {
 			if r := c.running(a, m, q.Run); r != nil {
 				c.reply(m.ID, nil, a.runForExtension(r, q.Command))
+			}
+		}
+	case "quack.prepareRun", "quack.format":
+		var q struct {
+			Run    uint64
+			Reset  bool
+			Action string
+		}
+		if err := parse(&q); err != nil {
+			return refuse(err)
+		}
+		return func(a *app) {
+			if r := c.running(a, m, q.Run); r != nil {
+				if m.Method == "quack.format" {
+					c.formatFor(a, r, q.Run, m.ID, q.Action)
+				} else {
+					c.prepareRun(a, r, m.ID, q.Reset)
+				}
 			}
 		}
 	case "quack.exec":
@@ -1029,7 +1048,10 @@ func (a *app) runExtensionCommand(c command) bool {
 			stop(errPackageCancelled)
 		}
 		a.extensions.programs.stop(nil)
-		for id := range a.extensions.runs {
+		for id, run := range a.extensions.runs {
+			if run.stopFormat != nil {
+				run.stopFormat()
+			}
 			if !a.extensions.client.send(extbridge.Message{ID: id, Kind: extbridge.Cancel}) {
 				a.stopExtensions() // it no longer reads
 				break
@@ -1254,6 +1276,9 @@ func (a *app) finishExtension(id uint64, err *extbridge.Error) {
 		return
 	}
 	delete(a.extensions.runs, id)
+	if r.stopFormat != nil {
+		r.stopFormat()
+	}
 	a.extensions.programs.stop(func(p *extensionProgram) bool { return p.run == r }) // nothing waits for them
 	if err == nil || err.Code == extbridge.Cancelled {
 		return

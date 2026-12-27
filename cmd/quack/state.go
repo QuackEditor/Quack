@@ -588,21 +588,23 @@ type session struct {
 	ProblemsShare float64 `json:",omitempty"` // of the editor above the status bar
 	// Older releases can't open a session with a fractional size under the
 	// previous names. Read those, but no longer write them.
-	Font        float64           `json:"FontSize"`
-	FontBase    float64           `json:"FontSizeBase"`
-	OldFont     int               `json:"Font,omitempty"`
-	OldFontBase int               `json:"FontBase,omitempty"`
-	TrustLSP    bool              `json:",omitempty"`
-	Extensions  map[string]string `json:",omitempty"` // approved permissions by ID
-	Programs    map[string]string `json:",omitempty"` // that the user typed in, by extension and name
-	World       *world            `json:",omitempty"`
-	problems    projectProblems
-	capture     func() *world
-	root, state string
-	remote      *sshProject
-	lock        *os.File
-	writing     chan error
-	recovered   []string // saves a crash interrupted
+	Font         float64           `json:"FontSize"`
+	FontBase     float64           `json:"FontSizeBase"`
+	OldFont      int               `json:"Font,omitempty"`
+	OldFontBase  int               `json:"FontBase,omitempty"`
+	TrustLSP     bool              `json:",omitempty"`
+	Extensions   map[string]string `json:",omitempty"` // approved permissions by ID
+	RunSaves     map[string]string `json:",omitempty"`
+	FormatOnSave map[string]string `json:",omitempty"`
+	Programs     map[string]string `json:",omitempty"` // that the user typed in, by extension and name
+	World        *world            `json:",omitempty"`
+	problems     projectProblems
+	capture      func() *world
+	root, state  string
+	remote       *sshProject
+	lock         *os.File
+	writing      chan error
+	recovered    []string // saves a crash interrupted
 }
 
 func stateHome() (string, error) {

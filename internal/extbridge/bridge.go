@@ -12,10 +12,12 @@ import (
 )
 
 const (
-	API        = 1
+	API        = 2
 	MaxMessage = 4 << 20
 	MaxText    = 1 << 20 // of a document, file or edit
 )
+
+func Supports(api int) bool { return api >= 1 && api <= API }
 
 // Both sides make calls, so every call has an ID and its reply repeats it.
 // An event has no ID and gets no reply.

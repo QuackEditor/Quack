@@ -181,7 +181,7 @@ func (a *app) listingCard(c settingsColumn, e listing, id setting, paint bool) i
 	if !detail && (c.y+height < a.barHeight() || c.y > a.h) {
 		s := a.settings
 		s.controls = append(s.controls, settingControl{card, id})
-		if e.API == extbridge.API {
+		if extbridge.Supports(e.API) {
 			s.controls = append(s.controls, settingControl{button, action})
 		}
 		return height

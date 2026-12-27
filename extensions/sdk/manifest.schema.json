@@ -4,6 +4,10 @@
   "type": "object",
   "additionalProperties": false,
   "required": ["id", "name", "version", "api"],
+  "allOf": [{
+    "if": { "properties": { "api": { "const": 1 } } },
+    "then": { "properties": { "permissions": { "not": { "anyOf": [{ "required": ["targets"] }, { "required": ["formatters"] }] } } } }
+  }],
   "if": { "required": ["main"] },
   "then": { "anyOf": [{ "required": ["commands"] }, { "required": ["views"] }] },
   "else": { "required": ["languageServers"], "not": { "anyOf": [{ "required": ["commands"] }, { "required": ["views"] }] } },
@@ -18,7 +22,7 @@
     "categories": { "type": "array", "maxItems": 10, "items": { "type": "string", "minLength": 1, "maxLength": 40 } },
     "icon": { "type": "string", "maxLength": 255, "description": "Path to a PNG or JPEG in the repository." },
     "screenshots": { "type": "array", "maxItems": 6, "items": { "type": "string", "minLength": 1, "maxLength": 255 } },
-    "api": { "const": 1 },
+    "api": { "enum": [1, 2] },
     "main": { "type": "string", "pattern": "\\.ts$", "description": "The file that exports activate. Leave it out if the extension only adds language servers." },
     "commands": {
       "type": "object",
@@ -86,6 +90,28 @@
           "description": "Programs for ctx.exec, each as a list with the program and its arguments. The user sees all of it. Use a name on PATH, or ./name for a file in the project. There is no shell. At most 300 bytes each.",
           "propertyNames": { "pattern": "^[a-z][a-zA-Z0-9-]*$" },
           "additionalProperties": { "type": "array", "minItems": 1, "items": { "type": "string" } }
+        },
+        "targets": {
+          "type": "object", "maxProperties": 10,
+          "description": "API 2. A fixed command with one {file} or {directory} argument and optionally {names} or {segments} for an anchored filter.",
+          "propertyNames": { "pattern": "^[a-z][a-zA-Z0-9-]*$" },
+          "additionalProperties": { "type": "array", "minItems": 2, "items": { "type": "string" } }
+        },
+        "formatters": {
+          "type": "array", "maxItems": 10,
+          "description": "API 2. Ordered formatters that read a draft on stdin and print code to stdout.",
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["name", "files", "command"],
+            "properties": {
+              "name": { "type": "string", "maxLength": 40 },
+              "files": { "type": "array", "minItems": 1, "maxItems": 100, "items": { "type": "string" } },
+              "command": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+              "config": { "type": "array", "maxItems": 50, "items": { "type": "string" } },
+              "range": { "type": "array", "items": { "type": "string" } },
+              "local": { "type": "boolean", "description": "Prefer a project node_modules/.bin executable." },
+              "fragment": { "type": "boolean" }
+            }
+          }
         },
         "customPrograms": {
           "type": "object",

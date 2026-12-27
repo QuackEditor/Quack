@@ -1,5 +1,5 @@
 /**
- * The API of Quack extensions, version 1.
+ * The API of Quack extensions, versions 1 and 2.
  *
  * Quack never waits for an extension. An extension starts when the user runs
  * one of its commands or opens one of its views, every call returns a promise, and events arrive after
@@ -170,10 +170,22 @@ declare module "quack" {
     run(command: QuackCommand): Promise<void>
 
     /**
+     * API 2. With permissions.targets, offer to save named drafts before running.
+     * Wait for outstanding writes. Throws Cancelled on dismissal or Failed on
+     * save failure. Pass true to clear the saved choice for this project.
+     */
+    prepareRun(reset?: boolean): Promise<"clean" | "saved" | "disk" | "reset">
+
+    /** API 2. Apply a declared formatter or toggle format on save for this file type. */
+    format(action: "document" | "selection" | "toggleOnSave"): Promise<void>
+
+    /**
      * Runs a program in the project's folder and waits until it ends. Declare
      * it under `"programs"` in permissions, where the user approves the exact
      * command, or under `"customPrograms"`, for which the user types one. You
-     * can't pass arguments, and there is no shell or input.
+     * can also declare a command under targets (API 2). For those commands
+     * supply a project path and, when declared, literal names. Quack inserts
+     * the path and builds an anchored filter. No shell, raw arguments or input.
      *
      * It waits for saves in progress first. The user can go on typing or switch
      * tabs, and it doesn't fail with "UserMoved". Running
@@ -187,13 +199,20 @@ declare module "quack" {
      * // "programs": { "check": ["npx", "--no-install", "tsc", "--noEmit", "--pretty", "false"] }
      * const { code, output } = await ctx.exec("check")
      */
-    exec(program: string): Promise<ExecResult>
+    exec(program: string, target?: ProgramTarget): Promise<ExecResult>
 
     /**
      * Shows Quack's review of what a push would send. Only the user can push.
      * Needs `"git": "checkout"`. Resolves at once, so end the command after it.
      */
     reviewPush(): Promise<void>
+  }
+
+  export interface ProgramTarget {
+    /** A project file or directory, relative to the root. Use "." for the root. */
+    readonly path: string
+    /** Literal alternatives for {names} or successive path elements for {segments}. */
+    readonly names?: readonly string[]
   }
 
   export interface ExecResult {
@@ -520,7 +539,7 @@ declare module "quack" {
 
 /** Only in *.test.ts, run by `quack-ext test`. */
 declare module "quack/test" {
-  import type { ExecResult, GitStatus, Json, Login, Position, Problem, QuackCommand, Range, ViewItem } from "quack"
+  import type { ProgramTarget, ExecResult, GitStatus, Json, Login, Position, Problem, QuackCommand, Range, ViewItem } from "quack"
 
   /** Adds a test. Each one gets a new extension and an empty fake editor. */
   export function test(name: string, run: () => void | Promise<void>): void
@@ -562,6 +581,8 @@ declare module "quack/test" {
     setProgram(name: string, result: Partial<ExecResult> | undefined): void
     /** The programs that `ctx.exec` was asked to run, in order. */
     readonly executed: readonly string[]
+    readonly targets: readonly (ProgramTarget | undefined)[]
+    readonly formats: readonly string[]
     /** What `ui.setProblems` set last. */
     readonly problems: readonly Problem[]
     /** What `ctx.run` ran, in order. The fake editor only records it. */

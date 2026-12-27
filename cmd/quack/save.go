@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -15,8 +16,12 @@ type saveItem struct {
 	snapshot document
 	err      error
 	indexing bool
+	format   *formatJob
 }
 type saveBatch struct {
+	waiters    []func([]string)
+	formatting bool
+	warnings   []string
 	labelAt    time.Time
 	then       func() // a Git operation that waits for its drafts
 	items      []saveItem
@@ -46,7 +51,7 @@ func (a *app) busy(t *tab) bool {
 }
 func (a *app) saveFiles(all bool) bool {
 	if all {
-		return a.saveTab(nil)
+		return a.queueSave(nil, nil, true)
 	}
 	if a.current() == nil {
 		return false
@@ -55,12 +60,15 @@ func (a *app) saveFiles(all bool) bool {
 		a.promptSaveAs(false)
 		return false
 	}
-	return a.saveTab(a.current())
+	return a.queueSave(a.current(), nil, true)
 }
 
 // A nil target saves all dirty tabs that have a file. Staging can save a specific background tab.
 func (a *app) saveTab(target *tab) bool { return a.saveSelected(target, nil) }
 func (a *app) saveSelected(target *tab, include func(*tab) bool) bool {
+	return a.queueSave(target, include, false)
+}
+func (a *app) queueSave(target *tab, include func(*tab) bool, format bool) bool {
 	if a.moving != nil {
 		a.message(waitForRename)
 		return false
@@ -77,6 +85,13 @@ func (a *app) saveSelected(target *tab, include func(*tab) bool) bool {
 		item := saveItem{tab: t, err: a.loadTab(t)}
 		if item.err == nil {
 			item.snapshot = *t.doc
+			if format && len(a.FormatOnSave) > 0 && a.remote == nil {
+				if id := a.FormatOnSave[formatSuffix(t.Name)]; id != "" {
+					if ext := a.extensions.byID(id); ext != nil && a.extensionAllowed(ext) && !t.doc.binary() && !t.doc.readOnly {
+						item.format = newFormatJob(a.root, t, ext, false)
+					}
+				}
+			}
 			item.indexing = t.doc.src.ready != nil
 			t.doc.lastType = time.Time{}
 		}
@@ -109,6 +124,23 @@ func (a *app) saveSelected(target *tab, include func(*tab) bool) bool {
 func (batch *saveBatch) start() {
 	batch.done = make(chan struct{})
 	batch.started, batch.slow = time.Now(), false
+	// Formatting is a separate worker pass, never ctx.exec (which waits for saves).
+	for _, item := range batch.items {
+		if item.format != nil {
+			batch.formatting = true
+			go func() {
+				defer close(batch.done)
+				ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+				defer cancel()
+				for _, v := range batch.items {
+					if v.format != nil {
+						v.format.run(ctx)
+					}
+				}
+			}()
+			return
+		}
+	}
 	go func() {
 		defer close(batch.done)
 		for i := range batch.items {
@@ -131,6 +163,29 @@ func (a *app) finishSave(wait bool) bool {
 			default:
 				return false
 			}
+		}
+		if batch.formatting {
+			batch.formatting = false
+			for i := range batch.items {
+				item := &batch.items[i]
+				job := item.format
+				item.format = nil
+				if job == nil {
+					continue
+				}
+				t := item.tab
+				if _, newer := batch.pending[t]; newer {
+					continue
+				}
+				if job.err != nil {
+					batch.warnings = append(batch.warnings, t.Name+" · "+job.err.Error())
+				} else if job.current(a, t) && len(job.ops) > 0 {
+					job.apply(a, t.doc)
+					item.snapshot = *t.doc
+				}
+			}
+			batch.start()
+			continue
 		}
 		batch.reconcile(a)
 		if a.extensions.client != nil {
@@ -157,9 +212,14 @@ func (a *app) finishSave(wait bool) bool {
 	a.git.requested = true
 	failures := batch.failures
 	a.extensions.programs.saved(len(failures) == 0)
+	for _, f := range batch.waiters {
+		f(failures)
+	}
 	a.scheduleSearch()
 	if len(failures) != 0 {
 		a.notify(iconWarning, strings.Join(failures, " · "))
+	} else if len(batch.warnings) > 0 {
+		a.notify(iconWarning, "Saved without formatting · "+batch.warnings[0])
 	} else if batch.count == 1 {
 		a.notify(iconCheck, "Saved")
 	} else {

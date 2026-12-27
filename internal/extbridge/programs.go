@@ -13,8 +13,9 @@ import (
 // An extension names the program to run. Quack looks up the arguments, so that
 // they are the ones that the user has agreed to.
 type Exec struct {
-	Run     uint64 `json:"run"`
-	Program string `json:"program"`
+	Run     uint64  `json:"run"`
+	Program string  `json:"program"`
+	Target  *Target `json:"target,omitempty"`
 }
 
 type ExecResult struct {
@@ -104,13 +105,19 @@ func (p Permissions) validatePrograms() error {
 
 // CheckExec returns why an extension can't run a program.
 func (p Permissions) CheckExec(id string) error {
-	if p.Programs[id] == nil && p.CustomPrograms[id] == "" {
-		return Errorf(PermissionDenied, fmt.Sprintf("Add %q to permissions.programs or permissions.customPrograms in quack.json", id))
+	if p.Programs[id] == nil && p.CustomPrograms[id] == "" && p.Targets[id] == nil {
+		return Errorf(PermissionDenied, fmt.Sprintf("Add %q to permissions.programs, permissions.targets or permissions.customPrograms in quack.json", id))
 	}
 	return nil
 }
 
 func (p Permissions) describePrograms() (list []string) {
+	for _, id := range slices.Sorted(maps.Keys(p.Targets)) {
+		list = append(list, "Run “"+CommandLine(p.Targets[id])+"” with your full access. Quack supplies project paths and literal name filters.")
+	}
+	for _, f := range p.Formatters {
+		list = append(list, "Format drafts with “"+CommandLine(f.Command)+"” with your full access"+f.describeRange())
+	}
 	for _, id := range slices.Sorted(maps.Keys(p.Programs)) {
 		list = append(list, "Run “"+CommandLine(p.Programs[id])+"” on your computer, with your full access")
 	}

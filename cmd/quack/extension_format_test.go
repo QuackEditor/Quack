@@ -1,0 +1,254 @@
+//go:build !windows
+
+package main
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+	"unicode/utf8"
+
+	"github.com/QuackEditor/Quack/internal/extbridge"
+)
+
+const formatExtension = `{"id":"test.ext","name":"Test","version":"1.0.0","api":2,"main":"src/main.ts","commands":{"go":{"title":"Go"}},
+	"permissions":{"targets":{"file":["cat","{file}"]},"formatters":[
+	{"name":"First","files":[".txt"],"config":["first.json"],"command":["./fmt.sh","{path}"],"fragment":true},
+	{"name":"Second","files":[".txt"],"config":["package.json#other"],"command":["./other.sh"],"range":["{first}-{last}"]}]}}`
+
+func formatApp(t *testing.T) (*app, *extensionClient) {
+	a := manifestApp(t, formatExtension)
+	prepareStatusPainter(a)
+	a.allowTestExtension()
+	script(t, a, "fmt.sh", `test "$1" = "$PWD/a.txt" || exit 1
+echo 'warning' >&2
+sed 's/one/one!/;s/two/two!/'`)
+	a.FormatOnSave = map[string]string{".txt": "test.ext"}
+	return a, connectExtension(a)
+}
+
+func TestFormatManual(t *testing.T) {
+	a, c := formatApp(t)
+	d := a.doc()
+	before := contents(d.root)
+	d.carets = []cursor{point(3), point(len(before) - 1)}
+	do := func(action string) extbridge.Message {
+		a.extensions.runs[1].origin = a.extensionOrigin()
+		return askQuack(t, a, c, "quack.format", map[string]any{"run": 1, "action": action})
+	}
+	if m := do("document"); m.Error != nil {
+		t.Fatal(m.Error)
+	}
+	if contents(d.root) != "one!\ntwo! 🦆 x\n" || !slices.Equal(d.carets, []cursor{point(4), point(len(before) + 1)}) {
+		t.Fatal(contents(d.root), d.carets)
+	}
+	d.history(false)
+	if contents(d.root) != before {
+		t.Fatal("undo")
+	}
+	d.set(cursor{0, 3})
+	if m := do("selection"); m.Error != nil || contents(d.root) != "one!\ntwo 🦆 x\n" {
+		t.Fatal(m.Error, contents(d.root))
+	}
+	data, err := os.ReadFile(filepath.Join(a.root, "a.txt"))
+	must(t, err)
+	if string(data) != before {
+		t.Fatal("manual format wrote to disk")
+	}
+	if m := do("toggleOnSave"); m.Error != nil || len(a.FormatOnSave) != 0 {
+		t.Fatal(m.Error, a.FormatOnSave)
+	}
+}
+
+func TestFormatProvider(t *testing.T) {
+	a, _ := formatApp(t)
+	j := newFormatJob(a.root, a.current(), a.extensions.installed[0], false)
+	must(t, os.Mkdir(filepath.Join(a.root, "pkg"), 0755))
+	j.name = "pkg/a.txt"
+	check := func(want string) {
+		f, err := j.provider()
+		if err != nil || f.Name != want {
+			t.Fatal(f.Name, err)
+		}
+	}
+	check("First")
+	write := func(file, data string) { must(t, os.WriteFile(filepath.Join(a.root, file), []byte(data), 0600)) }
+	write("first.json", "{}")
+	write("pkg/package.json", "{}")
+	check("First")
+	write("pkg/package.json", `{"other":{}}`)
+	check("Second")
+	v := cursor{0, 3}
+	j.selection = &v
+	script(t, a, "other.sh", `test "$1" = '1-1' || exit 1
+sed 's/two/three/'`)
+	j.run(context.Background())
+	if j.err == nil || !strings.Contains(j.err.Error(), "outside") {
+		t.Fatal(j.err)
+	}
+	write("pkg/first.json", "{}")
+	check("First")
+}
+
+func TestFormatSave(t *testing.T) {
+	for _, mode := range []string{"save", "all", "typing", "failure", "git", "empty", "external", "second save"} {
+		t.Run(mode, func(t *testing.T) {
+			a, _ := formatApp(t)
+			d := a.doc()
+			d.typeText("edit ", true)
+			want := contents(d.root)
+			file := filepath.Join(a.root, "a.txt")
+			switch mode {
+			case "failure":
+				script(t, a, "fmt.sh", "echo bad >&2; exit 1")
+			case "empty":
+				script(t, a, "fmt.sh", "exit 0")
+			case "external":
+				must(t, os.WriteFile(file, []byte("external"), 0600))
+			}
+			if mode == "git" {
+				if !a.saveForGit(a.current(), nil) {
+					t.Fatal("no git save")
+				}
+			} else if !a.saveFiles(mode == "all") {
+				t.Fatal("no save")
+			}
+			if mode == "typing" || mode == "second save" {
+				d.typeText("more ", true)
+				if mode == "second save" {
+					want = contents(d.root)
+					if !a.saveFiles(false) {
+						t.Fatal("second save")
+					}
+				}
+			}
+			ok := a.finishSave(true)
+			if ok == (mode == "external") {
+				t.Fatal(ok, a.notice)
+			}
+			switch mode {
+			case "save", "all", "second save":
+				want = strings.ReplaceAll(strings.ReplaceAll(want, "one", "one!"), "two", "two!")
+				if contents(d.root) != want || a.current().dirty() {
+					t.Fatal(contents(d.root), a.notice)
+				}
+			case "failure", "empty":
+				if !strings.Contains(a.notice, "without formatting") {
+					t.Fatal(a.notice)
+				}
+			case "external":
+				want = "external"
+			case "typing":
+				if !a.current().dirty() || !strings.Contains(contents(d.root), "more") {
+					t.Fatal(contents(d.root))
+				}
+			}
+			got, err := os.ReadFile(file)
+			must(t, err)
+			if string(got) != want {
+				t.Fatalf("saved %q want %q", got, want)
+			}
+		})
+	}
+}
+
+func TestFormatPreservesCRLF(t *testing.T) {
+	a, _ := formatApp(t)
+	file := filepath.Join(a.root, "windows.txt")
+	must(t, os.WriteFile(file, []byte("one\r\ntwo\r\n"), 0600))
+	a.open("windows.txt")
+	script(t, a, "fmt.sh", "printf 'one!\\ntwo!\\n'")
+	j := newFormatJob(a.root, a.current(), a.extensions.installed[0], false)
+	j.run(context.Background())
+	if j.err != nil {
+		t.Fatal(j.err)
+	}
+	j.apply(a, a.doc())
+	if got := contents(a.doc().root); got != "one!\r\ntwo!\r\n" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestFormatTimeout(t *testing.T) {
+	a, _ := formatApp(t)
+	j := newFormatJob(a.root, a.current(), a.extensions.installed[0], false)
+	script(t, a, "fmt.sh", "sleep 10")
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	j.run(ctx)
+	if j.err == nil || !strings.Contains(j.err.Error(), "timed out") || len(j.ops) > 0 {
+		t.Fatal(j.err)
+	}
+}
+
+func TestFormatChanges(t *testing.T) {
+	for _, old := range []string{"", "a\r\nb\r\n", "🦆🐤", "a := 42\n", strings.Repeat("x ", 300)} {
+		for _, next := range []string{"🦆", "🐤🐤", "", "a:=42\n", "a! \r\nb\r\n", strings.Repeat("🦆a", 30)} {
+			got := old
+			for _, op := range slices.Backward(formatChanges(old, next, 0)) {
+				got = got[:op.a] + op.text + got[op.b:]
+				if !utf8.ValidString(got) {
+					t.Fatalf("split a character: %+v", op)
+				}
+			}
+			if got != next {
+				t.Fatalf("%q -> %q, got %q", old, next, got)
+			}
+		}
+	}
+}
+
+func TestPrepareRunWaits(t *testing.T) {
+	a, c := formatApp(t)
+	q := map[string]any{"run": 1}
+	if m := askQuack(t, a, c, "quack.prepareRun", q); string(m.Data) != `"clean"` {
+		t.Fatal(m.Error, string(m.Data))
+	}
+	a.doc().typeText("draft ", true)
+	a.extensions.runs[1].origin = a.extensionOrigin()
+	a.RunSaves = map[string]string{"test.ext": "disk"}
+	if m := askQuack(t, a, c, "quack.prepareRun", q); string(m.Data) != `"disk"` || a.saving != nil {
+		t.Fatal(m.Error, string(m.Data))
+	}
+	a.RunSaves["test.ext"] = "saved"
+	sendQuack(c, "quack.prepareRun", q)
+	a.pollExtensions(time.Now())
+	if a.saving == nil {
+		t.Fatal("missing save")
+	}
+	a.finishSave(true)
+	if m := quackReply(t, a, c); string(m.Data) != `"saved"` || a.hasDrafts() {
+		t.Fatal(m.Error, string(m.Data))
+	}
+	a.doc().typeText("another ", true)
+	a.extensions.runs[1].origin = a.extensionOrigin()
+	must(t, os.WriteFile(filepath.Join(a.root, "a.txt"), []byte("external"), 0600))
+	sendQuack(c, "quack.prepareRun", q)
+	a.pollExtensions(time.Now())
+	a.finishSave(true)
+	if m := quackReply(t, a, c); m.Error == nil || !strings.Contains(m.Error.Message, "a.txt") {
+		t.Fatal(m.Error)
+	}
+}
+
+func TestTargetProjectFile(t *testing.T) {
+	a, c := formatApp(t)
+	run := func(file string) extbridge.Message {
+		return askQuack(t, a, c, "quack.exec", extbridge.Exec{Run: 1, Program: "file", Target: &extbridge.Target{Path: file}})
+	}
+	if got := execResult(t, run("a.txt")); got.Output != contents(a.doc().root) {
+		t.Fatal(got)
+	}
+	outside := filepath.Join(t.TempDir(), "elsewhere")
+	must(t, os.WriteFile(outside, []byte("private"), 0600))
+	must(t, os.Symlink(outside, filepath.Join(a.root, "link")))
+	for _, name := range []string{"link", "missing", "../outside"} {
+		if m := run(name); m.Error == nil {
+			t.Fatal(name)
+		}
+	}
+}

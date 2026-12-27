@@ -203,8 +203,15 @@ func (m *machine) native() *goja.Object {
 		}
 		return nil
 	})
-	n.Set("program", func(id string) *goja.Object {
-		if err := m.manifest.Permissions.CheckExec(id); err != nil {
+	n.Set("program", func(id, raw string) *goja.Object {
+		var target *extbridge.Target
+		if err := json.Unmarshal([]byte(raw), &target); err != nil {
+			if denied := m.manifest.Permissions.CheckExec(id); denied != nil {
+				return m.reject(denied).ToObject(vm)
+			}
+			return m.reject(extbridge.Errorf(extbridge.InvalidArgument, "Invalid program target")).ToObject(vm)
+		}
+		if _, err := m.manifest.Permissions.Arguments(id, target); err != nil {
 			return m.reject(err).ToObject(vm)
 		}
 		return nil
@@ -307,6 +314,14 @@ func (m *machine) allowed(method string) error {
 	p := m.manifest.Permissions
 	need := ""
 	switch method {
+	case "quack.prepareRun":
+		if len(p.Targets) == 0 {
+			need = "targets"
+		}
+	case "quack.format":
+		if len(p.Formatters) == 0 {
+			need = "formatters"
+		}
 	case "documents", "documents.active", "documents.read", "documents.select":
 		if p.Documents == "" {
 			need = `"documents": "read"`

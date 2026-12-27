@@ -59,6 +59,8 @@ type Permissions struct {
 	Git       string   `json:"git,omitempty"`      // read or checkout
 	Commands  []string `json:"commands,omitempty"` // keys of QuackCommands
 
+	Targets        map[string][]string `json:"targets,omitempty"`
+	Formatters     []Formatter         `json:"formatters,omitempty"`
 	Programs       map[string][]string `json:"programs,omitempty"`       // with their arguments
 	CustomPrograms map[string]string   `json:"customPrograms,omitempty"` // titles, the user types the command
 	Accounts       map[string]Account  `json:"accounts,omitempty"`
@@ -136,8 +138,8 @@ func (m *Manifest) validate() error {
 		return errors.New("name: must be one line of at most 40 bytes")
 	case !versionPattern.MatchString(m.Version):
 		return fmt.Errorf("version: %q must look like \"1.0.0\"", m.Version)
-	case m.API != API:
-		return fmt.Errorf("api: this version of Quack supports %d, not %d", API, m.API)
+	case !Supports(m.API):
+		return fmt.Errorf("api: this version of Quack supports API 1 through %d, not %d", API, m.API)
 	case m.Main == "" && (len(m.LanguageServers) == 0 || len(m.Commands)+len(m.Views) > 0 || m.Permissions.Digest() != Permissions{}.Digest()):
 		return errors.New("main: name the .ts file with the code. Only an extension that just adds language servers needs none")
 	case m.Main != "" && (!filepath.IsLocal(filepath.FromSlash(m.Main)) || !strings.HasSuffix(m.Main, ".ts")):
@@ -200,6 +202,14 @@ func (m *Manifest) validate() error {
 		}
 		if slices.Contains(m.Permissions.Commands[:i], id) {
 			return fmt.Errorf("permissions.commands: %q is there twice", id)
+		}
+	}
+	if len(m.Permissions.Targets)+len(m.Permissions.Formatters) > 0 {
+		if m.API < 2 {
+			return errors.New("targets and formatters require api 2")
+		}
+		if err := m.Permissions.validateTools(); err != nil {
+			return err
 		}
 	}
 	if err := m.Permissions.validatePrograms(); err != nil {

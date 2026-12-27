@@ -470,7 +470,7 @@ func TestCacheFollowsSources(t *testing.T) {
 
 func TestManifest(t *testing.T) {
 	for _, change := range [][2]string{
-		{`"test.ext"`, `"Test"`}, {`"test.ext"`, `"../x.y"`}, {`"1.0.0"`, `"1"`}, {`"api":1`, `"api":2`}, {`src/main.ts`, `../main.ts`},
+		{`"test.ext"`, `"Test"`}, {`"test.ext"`, `"../x.y"`}, {`"1.0.0"`, `"1"`}, {`"api":1`, `"api":3`}, {`src/main.ts`, `../main.ts`},
 		{`"project":"read"`, `"project":"write"`}, {`"hosts"`, `"host"`}, {`cdn.example.com`, `*.example.com`}, {`"title":"Go"`, `"title":""`},
 	} {
 		text := strings.Replace(testManifest, change[0], change[1], 1)

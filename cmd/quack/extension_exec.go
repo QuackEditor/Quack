@@ -36,6 +36,7 @@ type extensionProgram struct {
 	call      uint64
 	run       *extensionRun
 	args      []string
+	target    *extbridge.Target
 	dir       string
 	older     []*extensionProgram // end these first
 	ready     chan bool           // whether saves have worked
@@ -167,6 +168,18 @@ func (p *extensionProgram) work() (any, error) {
 	case <-p.halt:
 		return nil, cancelled
 	}
+	if p.target != nil {
+		root, err := os.OpenRoot(p.dir)
+		if err != nil {
+			return nil, err
+		}
+		info, err := root.Stat(filepath.FromSlash(p.target.Path))
+		root.Close()
+		directory := slices.Contains(p.run.ext.Permissions.Targets[p.name], "{directory}")
+		if err != nil || directory && !info.IsDir() || !directory && !info.Mode().IsRegular() {
+			return nil, extbridge.Errorf(extbridge.InvalidArgument, "Missing or invalid project target: "+p.target.Path)
+		}
+	}
 	name := p.args[0]
 	if name = filepath.FromSlash(name); filepath.Base(name) != name && !filepath.IsAbs(name) {
 		name = filepath.Join(p.dir, name)
@@ -232,11 +245,11 @@ func (c *extensionClient) execFor(a *app, m extbridge.Message, q extbridge.Exec)
 	if r == nil {
 		return
 	}
-	if err := r.ext.Permissions.CheckExec(q.Program); err != nil {
+	args, err := r.ext.Permissions.Arguments(q.Program, q.Target)
+	if err != nil {
 		c.reply(m.ID, nil, err)
 		return
 	}
-	args := r.ext.Permissions.Programs[q.Program]
 	if args == nil {
 		line := a.Programs[programKey(r.ext.ID, q.Program)]
 		var err error
@@ -250,18 +263,18 @@ func (c *extensionClient) execFor(a *app, m extbridge.Message, q extbridge.Exec)
 				func(args []string) {
 					r.ask, r.picker = 0, nil
 					r.origin = a.extensionOrigin()
-					c.start(a, r, m.ID, q.Program, args)
+					c.start(a, r, m.ID, q.Program, args, q.Target)
 				})
 			return
 		}
 	}
-	c.start(a, r, m.ID, q.Program, args)
+	c.start(a, r, m.ID, q.Program, args, q.Target)
 }
 
-func (c *extensionClient) start(a *app, r *extensionRun, call uint64, name string, args []string) {
+func (c *extensionClient) start(a *app, r *extensionRun, call uint64, name string, args []string, target *extbridge.Target) {
 	set := &a.extensions.programs
 	p := &extensionProgram{
-		ext: r.ext.ID, name: name, call: call, run: r, args: args, dir: a.root,
+		ext: r.ext.ID, name: name, call: call, target: target, run: r, args: args, dir: a.root,
 		ready: make(chan bool, 1), halt: make(chan struct{}), done: make(chan struct{}),
 	}
 	// Running it again means that the user wants a new result.
@@ -381,4 +394,63 @@ func problemFile(root, path string) string {
 		return rel
 	}
 	return filepath.Clean(name)
+}
+
+// prepareRun joins the actual save batch. A separate saveAll and exec pair
+// could miss a fast failure between the two extension calls.
+func (c *extensionClient) prepareRun(a *app, r *extensionRun, id uint64, reset bool) {
+	if len(r.ext.Permissions.Targets) == 0 {
+		c.reply(id, nil, extbridge.Errorf(extbridge.PermissionDenied, "Declare targets first"))
+		return
+	}
+	key := r.ext.ID
+	if reset {
+		delete(a.RunSaves, key)
+		a.checkpointSoon()
+		c.reply(id, "reset", nil)
+		return
+	}
+	choose := func(mode string, remember bool) {
+		r.ask, r.picker = 0, nil
+		r.origin = a.extensionOrigin()
+		if remember {
+			if a.RunSaves == nil {
+				a.RunSaves = make(map[string]string)
+			}
+			a.RunSaves[key] = mode
+			a.checkpointSoon()
+		}
+		if mode == "saved" && !a.saveFiles(true) {
+			c.reply(id, nil, extbridge.Errorf(extbridge.Failed, "Could not start Save All"))
+			return
+		}
+		if a.saving == nil {
+			c.reply(id, mode, nil)
+			return
+		}
+		a.saving.waiters = append(a.saving.waiters, func(failures []string) {
+			if len(failures) != 0 {
+				c.reply(id, nil, extbridge.Errorf(extbridge.Failed, "Run cancelled · "+failures[0]))
+				return
+			}
+			c.reply(id, mode, nil)
+		})
+	}
+	if !a.hasDrafts() {
+		choose("clean", false)
+		return
+	}
+	if mode := a.RunSaves[key]; mode == "saved" || mode == "disk" {
+		choose(mode, false)
+		return
+	}
+	cancel := func() { c.answer(a, r, nil) }
+	a.askMenu(choice(iconExtension, r.ext.Name+" · Unsaved changes", nil),
+		choice(iconCheck, "Save All and Run", func() { choose("saved", false) }),
+		choice(iconRight, "Run Saved Files", func() { choose("disk", false) }),
+		choice(iconBack, "Cancel", cancel),
+		choice(iconCheck, "Always Save All and Run in This Project", func() { choose("saved", true) }),
+		choice(iconRight, "Always Run Saved Files in This Project", func() { choose("disk", true) }))
+	r.ask, r.picker = id, a.picker
+	a.picker.cancel = cancel
 }

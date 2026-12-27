@@ -236,10 +236,16 @@ function context(id, signal) {
       if (denied) throw new QuackError(denied.code, denied.message)
       await own("quack.run", { command })
     },
-    async exec(program) {
-      const denied = native.program(String(program))
+    async prepareRun(reset = false) {
+      const result = await own("quack.prepareRun", { reset: !!reset })
+      if (!result) throw new QuackError("Cancelled", "Run cancelled")
+      return result
+    },
+    format: action => own("quack.format", { action }),
+    async exec(program, target) {
+      const denied = native.program(String(program), JSON.stringify(target ?? null))
       if (denied) throw new QuackError(denied.code, denied.message)
-      const r = await own("quack.exec", { program })
+      const r = await own("quack.exec", { program, target })
       if (!r) throw new QuackError("Cancelled", "The user didn't enter a command")
       return r
     },

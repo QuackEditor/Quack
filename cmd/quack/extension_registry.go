@@ -38,7 +38,7 @@ func (e listing) sameRepo(v *installedExtension) bool {
 }
 
 func (e listing) update(v *installedExtension) bool {
-	return e.API == extbridge.API && e.sameRepo(v) && v.source.Commit != e.Commit && registry.Newer(e.Version, v.Version)
+	return extbridge.Supports(e.API) && e.sameRepo(v) && v.source.Commit != e.Commit && registry.Newer(e.Version, v.Version)
 }
 
 type registryResult struct {

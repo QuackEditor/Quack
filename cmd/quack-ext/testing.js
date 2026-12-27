@@ -9,7 +9,7 @@ let api, state
 const fresh = () => ({
   active: undefined, documents: new Map(), files: new Map(), routes: [], requests: [], answers: [],
   notices: [], opened: [], pages: [], refreshed: [], status: null, view: undefined, storage: new Map(),
-  git: undefined, accounts: new Map(), links: [], checkouts: [], pushReviews: 0, ran: [], programs: new Map(), executed: [], problems: [],
+  git: undefined, accounts: new Map(), links: [], checkouts: [], pushReviews: 0, ran: [], programs: new Map(), executed: [], targets: [], formats: [], problems: [],
 })
 state = fresh()
 
@@ -75,7 +75,10 @@ const methods = {
     return null
   },
   "quack.run": ({ command }) => { state.ran.push(command); return null },
-  "quack.exec": ({ program }) => {
+  "quack.prepareRun": ({ reset }) => reset ? "reset" : "clean",
+  "quack.format": ({ action }) => { state.formats.push(action); return null },
+  "quack.exec": ({ program, target }) => {
+    state.targets.push(target)
     state.executed.push(program)
     const r = state.programs.get(program)
     if (r === undefined) throw new Error(`The test has no result for the program "${program}". Add one with editor.setProgram().`)
@@ -160,6 +163,8 @@ const editor = {
   get links() { return state.links },
   get checkouts() { return state.checkouts },
   setProgram(name, result) { state.programs.set(name, result === undefined ? null : result) },
+  get targets() { return state.targets },
+  get formats() { return state.formats },
   get executed() { return state.executed },
   get problems() { return state.problems },
   get ran() { return state.ran },

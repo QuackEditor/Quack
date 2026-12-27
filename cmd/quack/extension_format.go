@@ -1,0 +1,348 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf16"
+	"unicode/utf8"
+
+	"github.com/QuackEditor/Quack/internal/extbridge"
+)
+
+// A format job only reads the captured revision. The editor owns applying
+// the result, including when a Save All has moved on to a background tab.
+type formatJob struct {
+	root, name, eol string
+	workdir         string // directory of the matching config, for project ignore files
+	ext             *installedExtension
+	text            *tree
+	version         uint64
+	selection       *cursor
+	ops             []change
+	err             error
+}
+
+func formatSuffix(name string) string { return strings.ToLower(filepath.Ext(name)) }
+
+func newFormatJob(root string, t *tab, ext *installedExtension, selection bool) *formatJob {
+	d := t.doc
+	j := &formatJob{root: root, name: t.Name, eol: d.eol, ext: ext, text: d.root, version: d.version}
+	if selection {
+		v := d.main()
+		j.selection = &v
+	}
+	return j
+}
+
+func (j *formatJob) current(a *app, t *tab) bool {
+	return t != nil && t.Name == j.name && t.doc != nil && t.doc.root == j.text && t.doc.version == j.version && !t.doc.readOnly && t.doc.src.ready == nil && a.extensions.byID(j.ext.ID) == j.ext && a.extensionAllowed(j.ext)
+}
+
+func (j *formatJob) apply(a *app, d *document) {
+	if len(j.ops) == 0 {
+		return
+	}
+	d.applyLineEdits(j.ops)
+	if a.doc() == d {
+		a.extensionEdited()
+	} else {
+		a.scheduleSearch()
+		a.paint = true
+	}
+}
+
+func (c *extensionClient) formatFor(a *app, r *extensionRun, run, id uint64, action string) {
+	reject := func(message string) { c.reply(id, nil, extbridge.Errorf(extbridge.InvalidArgument, message)) }
+	t := a.current()
+	if len(r.ext.Permissions.Formatters) == 0 {
+		c.reply(id, nil, extbridge.Errorf(extbridge.PermissionDenied, "No declared formatters"))
+		return
+	}
+	if t == nil || t.Untitled || t.doc == nil || a.doc() != t.doc || t.doc.readOnly || t.doc.binary() || t.diff != nil || a.remote != nil {
+		reject("Open an editable local file")
+		return
+	}
+	suffix := formatSuffix(t.Name)
+	if !slices.ContainsFunc(r.ext.Permissions.Formatters, func(f extbridge.Formatter) bool { return slices.Contains(f.Files, suffix) }) {
+		reject("No formatter for " + t.Name)
+		return
+	}
+	switch action {
+	case "toggleOnSave":
+		if a.FormatOnSave == nil {
+			a.FormatOnSave = make(map[string]string)
+		}
+		label := "enabled"
+		if a.FormatOnSave[suffix] == r.ext.ID {
+			delete(a.FormatOnSave, suffix)
+			label = "disabled"
+		} else {
+			a.FormatOnSave[suffix] = r.ext.ID
+		}
+		a.checkpointSoon()
+		a.message("Format on save " + label + " for " + suffix + " in this project")
+		c.reply(id, nil, nil)
+		return
+	case "selection":
+		if len(t.doc.carets) != 1 || t.doc.main().empty() {
+			reject("Select one block of text")
+			return
+		}
+	case "document":
+	default:
+		reject("Unknown format action")
+		return
+	}
+	select {
+	case c.work <- struct{}{}:
+	default:
+		c.reply(id, nil, extbridge.Errorf(extbridge.Busy, "A formatter is busy"))
+		return
+	}
+	job := newFormatJob(a.root, t, r.ext, action == "selection")
+	ctx, cancel := context.WithTimeout(c.ctx, 10*time.Second)
+	if r.stopFormat != nil {
+		r.stopFormat()
+	}
+	r.stopFormat = cancel
+	go func() {
+		defer func() { <-c.work; cancel() }()
+		job.run(ctx)
+		c.post(func(a *app) {
+			if a.extensions.client != c || a.extensions.runs[run] != r {
+				return
+			}
+			if job.err != nil {
+				c.reply(id, nil, job.err)
+				return
+			}
+			if a.current() != t || !job.current(a, t) || a.doc() != t.doc || r.origin != a.extensionOrigin() {
+				c.reply(id, nil, extbridge.Errorf(extbridge.StaleDocument, "The file changed while formatting"))
+				return
+			}
+			job.apply(a, t.doc)
+			if len(job.ops) == 0 {
+				a.message("No formatting changes")
+			}
+			c.reply(id, nil, nil)
+		})
+	}()
+}
+
+func hasFormatConfig(dir, spec string) bool {
+	name, key, _ := strings.Cut(spec, "#")
+	path := filepath.Join(dir, name)
+	info, err := os.Stat(path)
+	if err != nil || !info.Mode().IsRegular() {
+		return false
+	}
+	if key == "" {
+		return true
+	}
+	if info.Size() > extbridge.MaxText {
+		return false
+	}
+	data, err := os.ReadFile(path)
+	var obj map[string]json.RawMessage
+	return err == nil && json.Unmarshal(data, &obj) == nil && obj[key] != nil
+}
+
+// Walk out from the file, so a package can override its workspace. Ties
+// follow declaration order. Never silently change style if a configured
+// formatter is missing.
+func (j *formatJob) provider() (extbridge.Formatter, error) {
+	j.workdir = filepath.Dir(filepath.Join(j.root, j.name))
+	var choices []extbridge.Formatter
+	for _, f := range j.ext.Permissions.Formatters {
+		if slices.Contains(f.Files, formatSuffix(j.name)) {
+			choices = append(choices, f)
+		}
+	}
+	if len(choices) > 0 {
+		for dir := filepath.Dir(filepath.Join(j.root, j.name)); ; dir = filepath.Dir(dir) {
+			for _, f := range choices {
+				for _, spec := range f.Config {
+					if hasFormatConfig(dir, spec) {
+						j.workdir = dir
+						return f, nil
+					}
+				}
+			}
+			if dir == filepath.Dir(dir) {
+				break
+			}
+		}
+	}
+	for _, f := range choices {
+		if _, err := j.executable(f); err == nil {
+			return f, nil
+		}
+	}
+	return extbridge.Formatter{}, errors.New("No formatter installed for " + formatSuffix(j.name))
+}
+
+func (j *formatJob) executable(f extbridge.Formatter) (string, error) {
+	exe := f.Command[0]
+	if f.Local {
+		for dir := filepath.Dir(filepath.Join(j.root, j.name)); ; dir = filepath.Dir(dir) {
+			if path, err := exec.LookPath(filepath.Join(dir, "node_modules", ".bin", exe)); err == nil {
+				return path, nil
+			}
+			if dir == j.root || dir == filepath.Dir(dir) {
+				break
+			}
+		}
+	}
+	if strings.HasPrefix(exe, "./") {
+		exe = filepath.Join(j.root, exe)
+	}
+	return exec.LookPath(exe)
+}
+
+func (j *formatJob) run(ctx context.Context) {
+	j.ops, j.err = j.compute(ctx)
+}
+
+func (j *formatJob) compute(ctx context.Context) ([]change, error) {
+	if ctx.Err() != nil {
+		return nil, errors.New("Formatting timed out or was cancelled")
+	}
+	if j.text.len() > extbridge.MaxText {
+		return nil, errors.New("File exceeds 1 MiB")
+	}
+	text, err := documentText(j.text)
+	if err != nil || text == "" {
+		return nil, err
+	}
+	f, err := j.provider()
+	if err != nil {
+		return nil, err
+	}
+	path := filepath.Join(j.root, j.name)
+	exe, err := j.executable(f)
+	if err != nil {
+		return nil, fmt.Errorf("Install %s to format this file", f.Name)
+	}
+	args := slices.Clone(f.Command[1:])
+	start, end := 0, len(text)
+	input := text
+	if v := j.selection; v != nil {
+		start, end = v.lo(), v.hi()
+		switch {
+		case f.Fragment:
+			input = text[start:end]
+		case len(f.Range) > 0:
+			args = append(args, f.Range...)
+		default:
+			return nil, fmt.Errorf("%s has no selection command · Use Format Document", f.Name)
+		}
+	}
+	n := strconv.Itoa
+	replace := strings.NewReplacer("{path}", path, "{startByte}", n(start), "{length}", n(end-start),
+		"{start}", n(len(utf16.Encode([]rune(text[:start])))), "{end}", n(len(utf16.Encode([]rune(text[:end])))),
+		"{first}", n(strings.Count(text[:start], "\n")+1), "{last}", n(strings.Count(text[:end-1], "\n")+1))
+	for i, v := range args {
+		args[i] = replace.Replace(v)
+	}
+	cmd := backgroundCommand(ctx, exe, args...)
+	cmd.Dir = j.workdir
+	cmd.Env = append(os.Environ(), "NO_COLOR=1")
+	cmd.Stdin = strings.NewReader(input)
+	var out, diagnostic programOutput
+	cmd.Stdout, cmd.Stderr = &out, &diagnostic
+	cmd.WaitDelay = 250 * time.Millisecond
+	programGroup(cmd)
+	cmd.Cancel = func() error { stopProgram(cmd, true); return cmd.Process.Kill() }
+	err = cmd.Run()
+	if cmd.Process != nil {
+		stopLeftovers(cmd)
+	}
+	if ctx.Err() != nil {
+		return nil, fmt.Errorf("%s timed out or was cancelled", f.Name)
+	}
+	if err != nil {
+		msg := strings.TrimSpace(diagnostic.String())
+		if msg == "" {
+			msg = err.Error()
+		}
+		return nil, fmt.Errorf("%s · %s", f.Name, extensionText(msg, 180))
+	}
+	output := string(out.text)
+	if out.extra || !utf8.ValidString(output) || strings.ContainsAny(output, "\x00\x1b") || strings.TrimSpace(output) == "" && strings.TrimSpace(input) != "" {
+		return nil, fmt.Errorf("%s returned invalid or incomplete text", f.Name)
+	}
+	output = strings.ReplaceAll(output, "\r\n", "\n")
+	if j.eol == "\r\n" {
+		output = strings.ReplaceAll(output, "\n", "\r\n")
+	}
+	if j.selection != nil && !f.Fragment {
+		if len(output) < start+len(text)-end || !strings.HasPrefix(output, text[:start]) || !strings.HasSuffix(output, text[end:]) {
+			return nil, fmt.Errorf("%s would change text outside the selection", f.Name)
+		}
+		output = output[start : len(output)-(len(text)-end)]
+	}
+	return formatChanges(text[start:end], output, start), nil
+}
+
+// Preserve unchanged runs between whitespace and punctuation edits. Limit
+// the search window so a very different result is still linear to apply.
+func formatChanges(old, next string, base int) []change {
+	var ops []change
+	x, y := 0, 0
+	for x < len(old) || y < len(next) {
+		if x < len(old) && y < len(next) && old[x] == next[y] {
+			x++
+			y++
+			continue
+		}
+		for x > 0 && x < len(old) && !utf8.RuneStart(old[x]) {
+			x--
+			y--
+		}
+		a, b := x, y
+		for x < len(old) || y < len(next) {
+			if len(ops) >= 8192 || x == len(old) || y == len(next) {
+				x, y = len(old), len(next)
+				break
+			}
+			found := false
+			for k := 1; k <= 32; k++ {
+				if x+k <= len(old) && strings.HasPrefix(old[x+k:], next[y:min(y+4, len(next))]) && y < len(next) {
+					x += k
+					found = true
+					break
+				}
+				if y+k <= len(next) && strings.HasPrefix(next[y+k:], old[x:min(x+4, len(old))]) && x < len(old) {
+					y += k
+					found = true
+					break
+				}
+			}
+			if found {
+				break
+			}
+			if x < len(old) {
+				_, size := utf8.DecodeRuneInString(old[x:])
+				x += size
+			}
+			if y < len(next) {
+				_, size := utf8.DecodeRuneInString(next[y:])
+				y += size
+			}
+			if x < len(old) && y < len(next) && old[x] == next[y] {
+				break
+			}
+		}
+		ops = append(ops, change{base + a, base + x, next[b:y]})
+	}
+	return ops
+}

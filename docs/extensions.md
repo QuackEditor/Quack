@@ -143,6 +143,8 @@ Quack asks for the items when the user opens the view, expands an item or refres
 | `"git": "checkout"` | Also fetch a ref into a local branch, switch to it and show the push review |
 | `"commands": ["save", "undo"]` | Run these commands of Quack with `ctx.run` |
 | `"programs": { "check": ["make", "check"] }` | Run this program, with exactly these arguments, with `ctx.exec` |
+| `"targets": { "file": ["bun", "test", "{file}"] }` | Run a fixed command with a checked project path and optional test names (API 2) |
+| `"formatters": [{ "name": "Go", "files": [".go"], "command": ["gofmt"] }]` | Give the editor a command to format drafts with standard input and output (API 2) |
 | `"customPrograms": { "build": "Build command" }` | Run a command that the user types in for each project |
 | `"accounts": { … }` | Use the user's login for a service |
 
@@ -157,13 +159,49 @@ await ui.setProblems(parse(output))
 
 `ctx.exec` runs a program in the project's folder and returns its exit code and output. `ui.setProblems` lists errors in the Problems panel, where a click goes to the place. Each list replaces the extension's last one. Problems of language servers stay. See the [TypeScript Check](https://github.com/QuackEditor/quack-ext-template/blob/main/examples/typescript-check/src/main.ts) and [Build](https://github.com/QuackEditor/quack-ext-template/blob/main/examples/build/src/main.ts) examples.
 
-- The extension chooses a program by name and can't change its arguments. The user sees the whole command, and Quack asks again if it changes.
+- With `programs` the extension chooses a program by name and can't change its arguments. The user sees the whole command, and Quack asks again if it changes.
 - With `customPrograms`, Quack asks for the command the first time and shows what will run. It keeps the command for the project outside of the project's folder, and the extension can't read or change it. **Extensions: Change Project Commands** changes or forgets it.
 - There is no shell, so `&&`, `|`, `*` and `$NAME` don't work. Put those in a script. Quotes work as usual.
 - Saves in progress finish first. Editing never waits for a program.
 - A program stops after 10 minutes, with **Extensions: Cancel Running Commands**, when the project closes or when the command ends. So does everything that it has started, except for daemons that detach themselves, such as Gradle's.
 
 > A program runs with your full access to the computer, like in a terminal. A command such as `npm run build` runs whatever the project says, so allow it only in projects that you trust.
+
+### Test targets and drafts
+
+Quack accepts API 1 and 2. Use `"api": 2` for `targets` and `formatters`. Earlier editors show an incompatible listing before installation. API 1 extensions can keep their existing manifest and grants.
+
+```json
+"targets": {
+  "file": ["bun", "test", "{file}"],
+  "one": ["go", "test", "-json", "-run", "{segments}", "{directory}"]
+}
+```
+
+```ts
+const source = await ctx.prepareRun()
+const result = await ctx.exec("one", { path: "cart", names: ["TestShipping", "free_at_threshold"] })
+```
+
+Declare exactly one `{file}` or `{directory}` as a separate argument. Supply a slash-separated project path without a leading `./`, or `.` for the root directory. Quack checks the target inside the project after pending saves finish. `{names}` matches any one literal name. `{segments}` matches a Go test path one level at a time. Quack escapes and anchors each name. Supply up to 500 names totalling at most 8 KiB. Every other argument stays fixed.
+
+`ctx.prepareRun()` waits for saves and returns `"clean"` when no named files have unsaved edits. Otherwise the user chooses **Save All and Run** (`"saved"`), **Run Saved Files** (`"disk"`) or **Cancel**. Untitled tabs stay untouched. Cancelling throws `Cancelled`. A failed write throws `Failed` and identifies the file. Only an explicit “Always” choice persists. Call `ctx.prepareRun(true)` to forget it for this extension in this project. Read the resulting file from disk and ask before expanding an uncertain target.
+
+### Formatters
+
+```json
+"formatters": [
+  { "name": "Go", "files": [".go"], "command": ["gofmt"], "fragment": true },
+  { "name": "dprint", "files": [".ts", ".js"], "config": ["dprint.json", "dprint.jsonc"],
+    "command": ["dprint", "fmt", "--stdin", "{path}"], "local": true }
+]
+```
+
+Use `ctx.format("document")`, `ctx.format("selection")` or `ctx.format("toggleOnSave")` from a command. Quack chooses among matching suffixes by searching for the closest declared config, starting beside the file. A spec like `package.json#prettier` requires that JSON key. Declaration order breaks ties and sets the order for installed tools when there is no config. `local` checks ancestor `node_modules/.bin` directories inside the project before PATH. Only approve projects whose tools and plugins you trust.
+
+A tool reads the draft on stdin and writes the replacement on stdout. Send messages to stderr. `{path}` expands to the absolute filename. With `fragment` it receives just the selected text. Alternatively `range` appends arguments to a full-document call. Use `{start}` and `{end}` for zero-based UTF-16 offsets, `{startByte}` and `{length}` for byte offsets and lengths, or `{first}` and `{last}` for one-based inclusive lines. Quack rejects changes outside the selection. Without either mode a formatter supports only whole documents.
+
+Manual formatting has a ten-second limit and one undo step. Save and Save All share a four-second formatting budget, enabled per project and suffix. Input and output are limited to 1 MiB. On failure Quack warns and writes the captured draft. If typing continues it discards stale output and keeps new edits dirty. Git saves skip formatting. In `quack-ext test`, inspect `editor.formats` and `editor.targets` without starting processes.
 
 ### Language servers
 

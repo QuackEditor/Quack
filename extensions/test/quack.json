@@ -3,7 +3,7 @@
   "id": "test.api",
   "name": "API Test",
   "version": "1.0.0",
-  "api": 1,
+  "api": 2,
   "main": "src/main.ts",
   "commands": {
     "editor": { "title": "Use the Editor", "shortcut": "Ctrl+Alt+K E" },
@@ -20,6 +20,8 @@
     "hosts": ["example.com"],
     "git": "checkout",
     "commands": ["save"],
+    "targets": { "one": ["runner", "{file}", "-t", "{names}"] },
+    "formatters": [{ "name": "Fixture", "files": [".txt"], "command": ["fmt"] }],
     "programs": { "check": ["make", "check"] },
     "customPrograms": { "build": "Build command" },
     "accounts": {

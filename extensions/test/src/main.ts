@@ -25,6 +25,9 @@ async function useEditor(ctx: CommandContext): Promise<void> {
 }
 
 async function runPrograms(ctx: CommandContext): Promise<void> {
+  await ctx.prepareRun()
+  await ctx.format("document")
+  await ctx.exec("one", { path: "a.txt", names: ["test"] })
   const check = await ctx.exec("check")
   const build = await ctx.exec("build")
   await ui.setProblems([

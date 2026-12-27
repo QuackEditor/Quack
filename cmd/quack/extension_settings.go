@@ -357,6 +357,12 @@ func (a *app) allowExtension(x *installedExtension) {
 
 func (a *app) disallowExtension(x *installedExtension) {
 	delete(a.Extensions, x.ID)
+	delete(a.RunSaves, x.ID)
+	for ext, id := range a.FormatOnSave {
+		if id == x.ID {
+			delete(a.FormatOnSave, ext)
+		}
+	}
 	a.checkpointSoon()
 	if v := a.extensions.view; v != nil && v.extension == x.ID {
 		a.closeExtensionView()

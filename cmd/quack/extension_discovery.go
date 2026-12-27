@@ -42,7 +42,7 @@ func (a *app) showListing(id string) {
 }
 
 func (a *app) listingAction(e listing) string {
-	if e.API != extbridge.API {
+	if !extbridge.Supports(e.API) {
 		return "Incompatible"
 	}
 	if v := a.extensions.byID(e.ID); v != nil {

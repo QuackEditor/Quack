@@ -421,6 +421,7 @@ func (m *machine) load(bundle []byte, tests []byte) error {
 		native := m.native()
 		var err error
 		if tests != nil {
+			native.Set("searchPattern", testSearchPattern)
 			if m.testing, err = m.body("quack:testing", testingSource, native); err != nil {
 				return err
 			}

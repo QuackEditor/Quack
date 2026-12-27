@@ -566,6 +566,29 @@ func TestLinkedFolder(t *testing.T) {
 }
 
 // extensions/test uses all of the API, so this also runs the fake editor.
+func TestFakeSearchPattern(t *testing.T) {
+	for _, tc := range []struct {
+		query, text       string
+		regex, word, fold bool
+		want              int
+	}{
+		{"o.e", "One ONE oneMore éone one🦆one", true, true, true, 4},
+		{"o.e", "one O.E", false, false, true, 1},
+		{"^x", "xxx", true, false, false, 1},
+		{"a*", "💡aa a", true, false, false, 2},
+		{"a|ab", "ab ab", true, true, false, 2},
+		{"$", "abc", true, false, false, 0},
+	} {
+		count := testSearchPattern(tc.query, tc.regex, tc.word, tc.fold)
+		if count == nil || count(tc.text, 10) != tc.want || count(tc.text, 1) != min(1, tc.want) {
+			t.Errorf("unexpected count for %+v", tc)
+		}
+	}
+	if testSearchPattern("[", true, false, false) != nil {
+		t.Fatal("accepted invalid expression")
+	}
+}
+
 func TestAPIExtension(t *testing.T) {
 	const dir = "../../extensions/test"
 	if r := check(dir); len(r.Problems) != 0 {

@@ -48,10 +48,8 @@ const checkAccount = r => {
 
 const results = items => ({ items: items.slice(0, 1000), truncated: items.length > 1000 })
 const search = (query, drafts, { folder, regex, wholeWord, ignoreCase } = {}) => {
-  const pattern = regex ? query : query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-  let re
-  try { re = new RegExp(wholeWord ? "\\b(?:" + pattern + ")\\b" : pattern, ignoreCase ? "gi" : "g") }
-  catch { reject("InvalidArgument", "Invalid regular expression") }
+  const count = native.searchPattern(query, !!regex, !!wholeWord, !!ignoreCase)
+  if (!count) reject("InvalidArgument", "Invalid regular expression")
   const sources = new Map(state.files)
   if (drafts) for (const [path, d] of state.documents) sources.set(path, d.text)
   const items = []
@@ -60,8 +58,8 @@ const search = (query, drafts, { folder, regex, wholeWord, ignoreCase } = {}) =>
     const lines = sources.get(path).split(/\r?\n/)
     for (let line = 0; line < lines.length; line++) {
       const excerpt = lines[line]
-      for (const match of excerpt.matchAll(re)) {
-        if (!match[0]) continue
+      const hits = count(excerpt, 1001 - items.length)
+      for (let i = 0; i < hits; i++) {
         items.push({ path, line, excerpt })
         if (items.length > 1000) return { ...results(items), skippedDrafts: 0 }
       }

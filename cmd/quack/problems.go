@@ -622,7 +622,8 @@ func (a *app) drawProblems() {
 	if n := len(a.session.problems.shown); n > 0 {
 		a.note(x, mid+4, "in "+plural(n, "file"), a.dim)
 	}
-	a.full()
+	// Keep both hover fills between the header separators.
+	a.clip = box{b.x, b.y + 1, b.w, problemsBar - 2}
 	if button.w > 0 {
 		over := a.overTool(button)
 		a.toolFace(button, over, false)
@@ -630,6 +631,7 @@ func (a *app) drawProblems() {
 		a.iconIn(button, icon, color)
 	}
 	a.toolIcon(closing, iconClose, a.overTool(closing), false)
+	a.full()
 
 	s := a.problemsList()
 	s.bound()

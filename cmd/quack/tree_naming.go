@@ -125,7 +125,7 @@ func (a *app) locateNaming() {
 			}
 		}
 	}
-	a.revealRow(a.sidebarList(), n.row, 1)
+	a.revealTreeRow(n.row, 1)
 }
 
 func (a *app) endNaming(cancel bool) {
@@ -180,7 +180,9 @@ func (a *app) namingBox() box {
 }
 
 func namingTextBox(b box) box {
-	return box{b.x + 2, b.y + 1, b.w - 4, b.h - 2}
+	// At fractional scales a one-unit inset can round to less than the
+	// border width. Keep the selection and caret inside all four edges.
+	return b.inset(2)
 }
 
 func (a *app) drawNaming() {

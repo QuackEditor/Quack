@@ -760,7 +760,7 @@ func (a *app) shortcutAction(e event) {
 			return
 		}
 		a.treeSelect = i
-		a.revealRow(a.sidebarList(), i, 0)
+		a.revealTreeRow(i, 0)
 		return
 	}
 	if d == nil {

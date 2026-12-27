@@ -128,7 +128,7 @@ func (a *app) selectGit(e entry) {
 func (a *app) revealGit(e entry) {
 	a.selectGit(e)
 	if a.treeSelect >= 0 {
-		a.revealTreeRow(a.treeSelect)
+		a.revealTreeRow(a.treeSelect, 1)
 	}
 }
 
@@ -210,7 +210,7 @@ func (a *app) browseChanges(reverse, arrows bool) {
 			}
 			// Opening a preview stops any existing scroll animation.
 			a.openEntry(a.treeSelect)
-			a.revealTreeRow(a.treeSelect)
+			a.revealTreeRow(a.treeSelect, 1)
 			if keepFocus {
 				a.focus = "tree"
 			} else if a.review != nil {

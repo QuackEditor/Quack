@@ -303,13 +303,6 @@ func (p sidebarPane) scrollMode() string {
 	return "sideScroll"
 }
 
-func (a *app) revealTreeRow(i int) {
-	p, staged := a.sidebarPanes()
-	if staged.pos != nil && i >= staged.first {
-		p = staged
-	}
-	a.revealRow(p.scrollList, i-p.first, 1)
-}
 func (s scrollList) limit() int {
 	// Scroll the last row to the top without adding virtual lines to the document.
 	if s.scrollPastEnd && s.count > 1 {

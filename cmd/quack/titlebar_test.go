@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"math"
+	"testing"
+)
 
 func TestMacTitleBar(t *testing.T) {
 	a := scrollApp()
@@ -308,6 +311,24 @@ func TestSaveButtons(t *testing.T) {
 	click(saveAllButton, saveAllButton)
 	if a.saving == nil || !a.finishSave(true) || a.hasDrafts() {
 		t.Fatal("Save all should write the remaining drafts")
+	}
+}
+
+func TestSearchIconHandle(t *testing.T) {
+	for _, dpi := range []scale{1, 1.25, 1.5, 1.65, 163.0 / 96, 1.75, 2, 3} {
+		mask := (&painter{scale: dpi}).iconMask(iconSearch)
+		c := mask.Rect.Dx()/2 + int(math.Round(-1.5*float64(dpi)))
+		// The two ends of the diagonal inside the lens should match.
+		for i := 0; float64(i)+0.5 <= 5.25*float64(dpi)/math.Sqrt2; i++ {
+			if mask.AlphaAt(c+i, c+i) != mask.AlphaAt(c-1-i, c-1-i) {
+				t.Fatalf("handle intrudes into the lens at %.2fx, pixel %d", dpi, i)
+			}
+		}
+		for i := c + dpi.px(4); i < mask.Rect.Dx()/2+dpi.px(6); i++ {
+			if mask.AlphaAt(i, i).A == 0 {
+				t.Fatalf("gap in handle at %.2fx, pixel %d", dpi, i)
+			}
+		}
 	}
 }
 

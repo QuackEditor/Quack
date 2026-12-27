@@ -263,6 +263,45 @@ func TestFieldCaretAndSelection(t *testing.T) {
 	}
 }
 
+func TestNamingOutline(t *testing.T) {
+	a := scrollApp()
+	a.h, a.prefs.InterfaceSize = 400, 13.5
+	prepareStatusPainter(a)
+	a.files, a.icons[iconRight] = a.small, a.icons[iconDown]
+	a.naming = &treeNaming{dir: true, depth: 1}
+	a.dialog, a.focused = "rename", true
+	a.field.set("quack")
+	for _, dpi := range []scale{0.75, 1, 1.25, 1.5, 1.65, 1.75, 2} {
+		a.scale = dpi
+		a.disks[3] = box{w: 2 * dpi.px(3), h: 2 * dpi.px(3)}
+		pen, radius := max(1, dpi.px(1)), dpi.px(4)
+		a.sizedDisks = map[int]box{}
+		for _, r := range []int{radius, radius - pen} {
+			a.sizedDisks[2*r] = box{w: 2 * r, h: 2 * r}
+		}
+		for row := range 8 {
+			a.naming.row = row
+			a.list = a.list[:0]
+			a.drawNaming()
+			inside := a.drawRect(a.namingBox()).inset(pen)
+			selection, caret := false, false
+			for _, q := range a.list {
+				if q.color != a.selection && q.u != -3 {
+					continue
+				}
+				selection = selection || q.color == a.selection
+				caret = caret || q.u == -3
+				if int(q.y) < inside.y || int(q.y+q.h) > inside.y+inside.h {
+					t.Fatalf("scale %v row %d: %+v overlaps the outline around %+v", dpi, row, q, inside)
+				}
+			}
+			if !selection || !caret {
+				t.Fatal("missing selection or caret")
+			}
+		}
+	}
+}
+
 func TestTabFocusesSearch(t *testing.T) {
 	for _, mode := range keyboardModes {
 		t.Run(mode, func(t *testing.T) {

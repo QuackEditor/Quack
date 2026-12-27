@@ -296,6 +296,8 @@ func (a *app) drawSidebarPane(p sidebarPane) {
 	maxLine := 0
 	if searching {
 		maxLine = view.maxLine()
+	} else {
+		a.muteProblems()
 	}
 	a.shiftY = s.shift(a.scale)
 	origin := s.origin()
@@ -394,8 +396,12 @@ func (a *app) drawSidebarPane(p sidebarPane) {
 				name = a.fitName(&a.files, name, a.clip.w-x-24)
 			}
 			end := a.label(&a.files, x+24, baseline, name, color)
-			if !e.dir && kind == gitDeleted {
-				a.fill(x+24, mid, end-x-24, 1, color)
+			if !e.dir {
+				if kind == gitDeleted {
+					a.fill(x+24, mid, end-x-24, 1, color)
+				} else if issues := a.session.problems.shown[e.name]; len(issues) > 0 {
+					a.drawSquiggle(x+24, x+24, end, y+entryH-1, a.diagnosticColor(issues[0].Severity))
+				}
 			}
 			a.clip = clip
 		}

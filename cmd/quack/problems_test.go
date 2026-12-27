@@ -405,3 +405,41 @@ func TestStaleProblem(t *testing.T) {
 		t.Fatal("expected the last line", head)
 	}
 }
+
+func TestSidebarProblemSquiggles(t *testing.T) {
+	a := problemsApp(t)
+	a.entries = []entry{{name: "demo.ts"}, {name: "a/first.ts", depth: 1}, {name: "first.ts"}}
+	a.git.branch = "main"
+	a.git.paths = map[string]gitMark{"demo.ts": {kind: gitUntracked}}
+	a.squiggleMask = box{500, 500, 128, 3}
+	pane, _ := a.sidebarPanes()
+	draw := func() []quad {
+		a.list = nil
+		a.drawSidebarPane(pane)
+		var waves []quad
+		for _, q := range a.list {
+			if q.u == 500 {
+				waves = append(waves, q)
+			}
+		}
+		return waves
+	}
+	waves := draw()
+	if !slices.ContainsFunc(a.list, func(q quad) bool {
+		return q.x == 36 && q.color == a.gitNew
+	}) {
+		t.Fatal("error underline replaced the untracked filename color")
+	}
+	if len(waves) != 2 || waves[0].color != a.red || waves[1].color != a.gitChanged {
+		t.Fatalf("expected one error and one warning underline, got %+v", waves)
+	}
+	for i, name := range []string{"demo.ts", "first.ts"} {
+		if int(waves[i].x) != 36+i*16 || int(waves[i].w) != a.width(&a.files, name) {
+			t.Fatalf("underline misses %s: %+v", name, waves[i])
+		}
+	}
+	a.prefs.EnableLSP = false
+	if waves := draw(); len(waves) != 0 {
+		t.Fatalf("disabled server still underlines files: %+v", waves)
+	}
+}

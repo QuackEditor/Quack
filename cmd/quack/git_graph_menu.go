@@ -317,11 +317,20 @@ func (m graphMenu) localSync(name string) (list []menuAction) {
 	}
 	ref := "refs/heads/" + name
 	pull, push := s.targets(name)
-	if name == s.Branch {
-		if pull.ID != "" {
-			list = append(list, m.act(iconArrowDown, "Pull from %s", func() { a.pullCurrent(s) }, pull.ref()))
+	for _, remote := range s.Remotes {
+		target := s.target(remote, name)
+		label := "Pull " + remote
+		if remote == pull.Remote && pull.Branch != "" {
+			target = pull
+			if pull.Branch != name {
+				label = "Pull from " + pull.name()
+			}
 		}
-	} else if pull.ID != "" && pull.ID != m.c.id {
+		list = append(list, choice(iconArrowDown, label, func() {
+			a.pullBranch(s, name, m.c.id, target)
+		}))
+	}
+	if name != s.Branch && pull.ID != "" && pull.ID != m.c.id {
 		list = append(list, m.act(iconArrowDown, "Fast-forward to %s", func() { a.forwardBranch(s, name, m.c.id, pull) }, pull.ref()))
 	}
 	if push.ID == "" {
@@ -342,6 +351,11 @@ func (m graphMenu) remoteActions(ref string) (sync, remove []menuAction) {
 		return nil, nil
 	}
 	sync = append(sync, choice(iconDownload, "Fetch "+remote, func() { a.fetchSync(s, []string{remote}, false, nil) }))
+	if id := s.Refs["refs/heads/"+branch]; id != "" && branch != s.Branch {
+		sync = append(sync, m.act(iconArrowDown, "Pull into %s", func() {
+			a.pullBranch(s, branch, id, s.target(remote, branch))
+		}, "refs/heads/"+branch))
+	}
 	if s.Branch != "" && s.Head != "" {
 		if s.Pull.ref() != ref {
 			sync = append(sync, m.act(iconRemote, "Set as Upstream of %s", func() { a.setUpstream(s, s.Branch, ref) }, s.current()))
@@ -441,6 +455,10 @@ func (a *app) forwardBranch(s syncSnapshot, name, id string, t syncTarget) {
 	a.syncChange(s, "Fast-forward "+name, false, func(ctx context.Context) error {
 		if err := branchCheck(ctx, s, name, id); err != nil {
 			return err
+		}
+		if id == t.ID || gitCommand(ctx, s.Root, "merge-base", "--is-ancestor", t.ID, id).Run() == nil {
+			done = name + " is already up to date"
+			return nil
 		}
 		if _, err := gitRun(ctx, s.Root, "", "merge-base", "--is-ancestor", id, t.ID); err != nil {
 			return errors.New(name + " has commits that " + t.name() + " doesn't · nothing changed")

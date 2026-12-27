@@ -139,6 +139,38 @@ func (a *app) currentDrafts(s syncSnapshot) map[string]*tab {
 	}
 	return result
 }
+
+// Fetch the exact source even if the tracking ref is missing or stale.
+// An explicit pull never changes the configured upstream.
+func (a *app) pullBranch(s syncSnapshot, name, id string, target syncTarget) {
+	if name == s.Branch && (s.Operation != "" || a.syncUI.recovery) {
+		a.recoverMenu(s)
+		return
+	}
+	prompts := make(chan authPrompt, 1)
+	progress := make(chan string, 1)
+	a.syncTransfer(s, "Pull "+name+" from "+target.name(), prompts, progress, func(ctx context.Context) error {
+		if err := branchCheck(ctx, s, name, id); err != nil {
+			return err
+		}
+		spec := "+refs/heads/" + target.Branch + ":" + target.ref()
+		_, err := transferProgress(ctx, s, target.Remote, prompts, progress, "fetch", "--progress", "--no-recurse-submodules", "--no-tags", "--refmap=", "--", target.Remote, spec)
+		if err != nil {
+			return err
+		}
+		target.ID, err = gitRun(ctx, s.Root, "", "rev-parse", "--verify", target.ref())
+		return err
+	}, func(err error) {
+		if err != nil {
+			a.notify(iconWarning, err.Error())
+		} else if name != s.Branch {
+			a.forwardBranch(s, name, id, target)
+		} else {
+			a.planCurrentPull(s, target)
+		}
+	})
+}
+
 func (a *app) pullCurrent(s syncSnapshot) {
 	if s.Operation != "" || a.syncUI.recovery {
 		a.recoverMenu(s)
@@ -149,18 +181,29 @@ func (a *app) pullCurrent(s syncSnapshot) {
 		return
 	}
 	a.fetchSync(s, []string{s.Pull.Remote}, false, func() {
-		drafts := a.currentDrafts(s)
-		a.syncTask("Checking local work", func(ctx context.Context) (func(), error) {
-			next, e := syncRead(ctx, s.Root, s)
-			if e != nil {
-				return nil, e
-			}
-			if s.Head != next.Head || s.Branch != next.Branch || s.Pull.name() != next.Pull.name() {
+		a.planCurrentPull(s, syncTarget{})
+	})
+}
+
+func (a *app) planCurrentPull(s syncSnapshot, target syncTarget) {
+	drafts := a.currentDrafts(s)
+	a.syncTask("Checking local work", func(ctx context.Context) (func(), error) {
+		next, e := syncRead(ctx, s.Root, s)
+		if e != nil {
+			return nil, e
+		}
+		if s.Head != next.Head || s.Branch != next.Branch || s.Pull.name() != next.Pull.name() {
+			return nil, errCheckoutMoved
+		}
+		goal := pullGoal(next)
+		if target.Remote != "" {
+			goal = gitGoal{Kind: "pull", ID: target.ID, Name: target.name(), Ref: target.ref()}
+			if goal.moved(s, next) {
 				return nil, errCheckoutMoved
 			}
-			p, e := planPull(ctx, next, drafts)
-			return func() { a.syncUI.snap = next; a.choosePull(p) }, e
-		})
+		}
+		p, e := planWork(ctx, next, goal, drafts)
+		return func() { a.syncUI.snap = next; a.choosePull(p) }, e
 	})
 }
 func (a *app) choosePull(p pullPlan) {
@@ -173,7 +216,8 @@ func (a *app) choosePull(p pullPlan) {
 		review := false
 		var choose func()
 		choose = func() {
-			s, upstream := p.s, p.s.Pull.ref()
+			s, upstream := p.s, p.goal.ref()
+			target := s.target(s.splitRemote(upstream))
 			a.syncMenu(a.refAction(s, iconBranch, "%s and %s diverged", nil, s.current(), upstream), cancelChoice(),
 				checkChoice(review, "Review before committing merge", func() { review = !review; choose() }),
 				a.refAction(s, iconMerge, "Merge %s", func() {
@@ -184,8 +228,8 @@ func (a *app) choosePull(p pullPlan) {
 					}
 				}, upstream),
 				a.refAction(s, iconRebase, "Rebase local commits onto %s", func() { a.applyPlan(p, "rebase") }, upstream),
-				choice(iconArrowDown, "Inspect incoming commits", func() { a.previewSync(s, s.Pull, true) }).more(),
-				choice(iconArrowUp, "Inspect local commits", func() { a.previewSync(s, s.Pull, false) }).more())
+				choice(iconArrowDown, "Inspect incoming commits", func() { a.previewSync(s, target, true) }).more(),
+				choice(iconArrowUp, "Inspect local commits", func() { a.previewSync(s, target, false) }).more())
 		}
 		choose()
 	}
@@ -203,7 +247,11 @@ func (a *app) applyPlan(p pullPlan, strategy string) {
 func integrate(ctx context.Context, s syncSnapshot, r *syncRecord) error {
 	msg := r.Goal.Message
 	if msg == "" {
-		msg = "Merge " + s.Pull.name() + " into " + s.Branch
+		source := s.Pull.name()
+		if r.Goal.Kind == "pull" && r.Goal.Name != "" {
+			source = r.Goal.Name
+		}
+		msg = "Merge " + source + " into " + s.Branch
 	}
 	args := []string{"merge", "--no-autostash", "--no-overwrite-ignore", "--no-edit"}
 	switch r.Strategy {

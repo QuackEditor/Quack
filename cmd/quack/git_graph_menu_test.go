@@ -82,7 +82,7 @@ func TestGraphMenuByTarget(t *testing.T) {
 				"-", "Cherry-pick " + topic, "Merge topic into test/main", "Rebase test/main onto topic", "Reset test/main to Here"},
 			compare, []string{"-", "Copy Commit ID", "Copy Message", "Copy as Patch"})},
 		{"change topic on topic", "refs/heads/topic", join(
-			[]string{"Checkout topic", "-", "Merge topic into test/main", "Rebase test/main onto topic", "Reset test/main to topic",
+			[]string{"Checkout topic", "-", "Pull origin", "-", "Merge topic into test/main", "Rebase test/main onto topic", "Reset test/main to topic",
 				"-", "Create Branch Here", "Rename topic"},
 			compare, []string{"-", "Copy Branch Name", "-", "Commit " + topic, "-", "Delete local topic"})},
 		{"change topic on topic", "refs/tags/v1", join(
@@ -90,7 +90,7 @@ func TestGraphMenuByTarget(t *testing.T) {
 				"-", "Create Branch Here"},
 			compare, []string{"-", "Copy Tag Name", "-", "Commit " + topic, "-", "Delete tag v1"})},
 		// Nothing to check out, merge or delete here.
-		{"change local on main", "refs/heads/test/main", []string{"Pull from origin/test/main", "Push to origin/test/main", "Set Pull Upstream",
+		{"change local on main", "refs/heads/test/main", []string{"Pull origin", "Push to origin/test/main", "Set Pull Upstream",
 			"-", "Create Branch Here", "Rename test/main", "-", "Select for Comparison", "-", "Copy Branch Name", "-", "Commit " + main}},
 	} {
 		if got := openGraphMenu(t, a, test.subject, test.ref); !slices.Equal(got, test.want) {
@@ -355,6 +355,41 @@ func TestSyncGraphGitHubRemote(t *testing.T) {
 		repo, err := s.githubWith(context.Background(), git("rev-parse", ref))
 		if repo != want || (err == nil) != (want != "") {
 			t.Error(ref, repo, err)
+		}
+	}
+}
+
+func TestSyncGraphPullRemote(t *testing.T) {
+	for _, current := range []bool{false, true} {
+		a, run, git := mergeApp(t, false)
+		name, subject := "topic", "change topic on topic"
+		if current {
+			name, subject = "test/main", "change local on main"
+		} else {
+			run("push", "-u", "origin", name)
+		}
+		bare := filepath.Join(t.TempDir(), "upstream.git")
+		run("init", "--bare", bare)
+		run("remote", "add", "upstream", bare)
+		next := git("commit-tree", name+"^{tree}", "-p", name, "-m", "next")
+		run("push", bare, next+":refs/heads/"+name)
+		head := git("rev-parse", "HEAD")
+		write(t, a, "a", "staged\n")
+		run("add", "a")
+		write(t, a, "a", "dirty\n")
+		before := git("diff", "HEAD")
+		index := git("write-tree")
+		openGraph(t, a)
+		menu := openGraphMenu(t, a, subject, "refs/heads/"+name)
+		if !slices.Contains(menu, "Pull origin") {
+			t.Fatal(menu)
+		}
+		chooseGraph(t, a, "Pull upstream")
+		if current {
+			head = next
+		}
+		if git("rev-parse", name) != next || git("rev-parse", "HEAD") != head || git("branch", "--show-current") != "test/main" || git("rev-parse", "--abbrev-ref", name+"@{upstream}") != "origin/"+name || git("diff", "HEAD") != before || git("write-tree") != index {
+			t.Fatal(name, a.notice)
 		}
 	}
 }

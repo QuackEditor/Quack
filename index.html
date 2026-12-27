@@ -1,3 +1,5 @@
+---
+---
 <!doctype html>
 <html lang="en" data-theme="quack">
   <head>
@@ -25,11 +27,11 @@
     <meta name="twitter:description" content="Quack is a free, open-source code editor with extensions, formatting on save, language servers, built-in Git, SSH editing, Vim and Emacs modes.">
     <meta name="twitter:image" content="https://quackeditor.com/assets/share.jpg">
     <meta name="twitter:image:alt" content="Quack code editor showing its Git history and a TypeScript file">
-    <link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48">
-    <link rel="icon" href="assets/icons/quack/web/favicon-96x96.png" type="image/png" sizes="96x96">
-    <link rel="icon" href="assets/icons/quack/web/favicon.svg" type="image/svg+xml">
-    <link rel="apple-touch-icon" href="assets/icons/quack/web/apple-touch-icon.png">
-    <link rel="manifest" href="site.webmanifest">
+    <link rel="icon" href="favicon.ico?v={{ site.github.build_revision }}" sizes="16x16 32x32 48x48">
+    <link rel="icon" href="assets/icons/quack/web/favicon-96x96.png?v={{ site.github.build_revision }}" type="image/png" sizes="96x96">
+    <link rel="icon" href="assets/icons/quack/web/favicon.svg?v={{ site.github.build_revision }}" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="assets/icons/quack/web/apple-touch-icon.png?v={{ site.github.build_revision }}">
+    <link rel="manifest" href="site.webmanifest?v={{ site.github.build_revision }}">
     <script type="application/ld+json">
     {
       "@context": "https://schema.org",
@@ -93,8 +95,11 @@
       // Apply the saved theme before the first paint. Storage can be blocked.
       try { document.documentElement.dataset.theme = localStorage.getItem('quack-theme') || 'quack' } catch {}
     </script>
-    <link rel="stylesheet" href="style.css?v=0.16.0-goal">
-    <script type="module" src="page.js?v=0.38.1"></script>
+    <link rel="stylesheet" href="style.css?v={{ site.github.build_revision }}">
+    <script type="module" id="app" data-src="page.js?v=0.38.1">
+      // The release script updates data-src. Site-only changes get a new revision too.
+      import('./' + document.querySelector('#app').dataset.src + '&rev={{ site.github.build_revision }}')
+    </script>
   </head>
   <body>
     <main>
@@ -131,7 +136,7 @@
       <div class="content">
         <h1>
           <button class="logo" title="Quack!" aria-label="Quack!">
-            <img src="assets/icons/quack/in-app/wordmark.svg" width="1024" height="256" alt="Quack" loading="lazy" decoding="async">
+            <img src="assets/icons/quack/in-app/wordmark.svg?v={{ site.github.build_revision }}" width="1024" height="256" alt="Quack" loading="lazy" decoding="async">
             <span aria-hidden="true">Quack!</span>
           </button>
         </h1>
@@ -205,7 +210,7 @@
 
     <dialog id="tour" aria-label="Lily Hop, a two-minute Quack tour">
       <form method="dialog"><button class="close" aria-label="Close tour"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></form>
-      <video data-src="https://github.com/QuackEditor/Quack/releases/download/v0.10.0/quack-lily-hop.mp4" data-poster="assets/tour.webp?v=lily-hop" controls playsinline preload="none" aria-label="Lily Hop — editing, Git, language servers, themes and extensions in Quack"></video>
+      <video data-src="https://github.com/QuackEditor/Quack/releases/download/v0.10.0/quack-lily-hop.mp4" data-poster="assets/tour.webp?v={{ site.github.build_revision }}" controls playsinline preload="none" aria-label="Lily Hop — editing, Git, language servers, themes and extensions in Quack"></video>
       <button id="play-tour" class="primary" aria-label="Play Lily Hop" hidden>
         <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 4.8c0-1.2 1.3-2 2.4-1.4l12 7.2c1 .6 1 2.2 0 2.8l-12 7.2c-1.1.6-2.4-.2-2.4-1.4Z"/></svg>
       </button>

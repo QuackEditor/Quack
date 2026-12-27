@@ -39,21 +39,32 @@
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="{{asset "directory.css"}}">
   <script src="{{asset "directory.js"}}" defer></script>
+  {{if .Doc}}
+  <link rel="stylesheet" href="{{asset "docs.css"}}">
+  <script src="{{asset "docs.js"}}" defer></script>
+  {{end}}
   <script src="{{asset "pond.js"}}" type="module"></script>
 </head>
-<body>
+<body{{with .Doc}} class="handbook{{if .Home}} overview{{end}}"{{end}}>
 <canvas aria-hidden="true"></canvas>
 <header>
   <a class="wordmark" href="/" aria-label="Quack home"><img width="148" height="37" src="/assets/icons/quack/in-app/wordmark.svg" alt="Quack"></a>
   {{.Navigation}}
 </header>
+{{if .Doc}}
+{{template "guide" .Doc}}
+{{else}}
 <div class="directory-title">
   {{if .Detail}}<a href="/extensions/">← Back</a>{{else}}<h1>Extensions</h1>{{end}}
+  {{if .HasDocs}}<a class="docs-link" href="/extensions/docs/">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg>Docs
+  </a>{{end}}
   <a class="publish" aria-label="Publish an extension" href="https://github.com/QuackEditor/extensions/issues/new?template=submit.yml">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M4 16v4h16v-4"/></svg>
     <span>Publish<span> an extension</span></span>
   </a>
 </div>
+{{end}}
 {{/* Match iconExtension in cmd/quack/icons.go, in units of the tab radius. */}}
 {{define "extension-icon"}}<svg viewBox="-5.5 -5.5 11 11" aria-hidden="true">
             <path{{if .}} id="extensions-icon"{{end}} transform="rotate(-45)" stroke="var(--teal)" stroke-width=".8" d="M-2-3H-1.4A.4.4 0 0 1-1-2.6V-2a1 1 0 0 0 2 0v-.6A.4.4 0 0 1 1.4-3H2a1 1 0 0 1 1 1v.6a.4.4 0 0 0 .4.4H4a1 1 0 0 1 0 2h-.6a.4.4 0 0 0-.4.4V2a1 1 0 0 1-1 1h-.6a.4.4 0 0 1-.4-.4V2a1 1 0 0 0-2 0v.6a.4.4 0 0 1-.4.4H-2a1 1 0 0 1-1-1v-.6a.4.4 0 0 0-.4-.4H-4a1 1 0 0 1 0-2h.6a.4.4 0 0 0 .4-.4V-2a1 1 0 0 1 1-1Z"/>
@@ -112,6 +123,7 @@
     {{end}}
   </section>
 {{end}}
+{{if not .Doc}}
 {{with .Detail}}
 <article>
   <div class="panel">
@@ -162,7 +174,8 @@
 </div>
 <p class="meta">Extensions run third-party code. Review the source and permissions before installing.</p>
 {{end}}
-<footer><a href="https://github.com/QuackEditor/extensions">Registry and publishing guide ↗</a></footer>
+<footer>{{if .HasDocs}}<a href="/extensions/docs/publishing/">Publishing guide</a>{{end}}<a href="https://github.com/QuackEditor/extensions">Registry ↗</a></footer>
+{{end}}
 {{.Support}}
 </body>
 </html>

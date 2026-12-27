@@ -36,7 +36,12 @@ jobs:
             -o current.json
           gh api -H 'Accept: application/vnd.github.raw+json' \
             "repos/$GITHUB_REPOSITORY/contents/extensions/registry.json?ref=gh-pages" > deployed.json
-          if ! cmp -s current.json deployed.json; then
+          # The guide and API reference can change independently of any listing.
+          docs=$(gh api repos/QuackEditor/extensions/git/trees/main --jq '.tree[] | select(.path=="docs").sha')
+          test -n "$docs"
+          deployed=$(gh api -H 'Accept: application/vnd.github.raw+json' \
+            "repos/$GITHUB_REPOSITORY/contents/extensions/docs/revision.txt?ref=gh-pages" || true)
+          if ! cmp -s current.json deployed.json || [ "$docs" != "$deployed" ]; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
 
@@ -57,6 +62,13 @@ jobs:
         with:
           ref: gh-pages
           path: site
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: QuackEditor/extensions
+          ref: main
+          path: registry
+          sparse-checkout: docs
+          persist-credentials: false
       - name: Generate the directory and remove delisted pages
         env:
           GH_TOKEN: ${{ github.token }}
@@ -74,7 +86,8 @@ jobs:
             exit 1
           fi
           # Publish the index, directory and verified images together on quackeditor.com.
-          go run ./cmd/quack-registry site site "$REGISTRY_SOURCE/images" < "$RUNNER_TEMP/registry.json"
+          go run ./cmd/quack-registry site site "$REGISTRY_SOURCE/images" registry/docs < "$RUNNER_TEMP/registry.json"
+          git -C registry rev-parse HEAD:docs > site/extensions/docs/revision.txt
           cd site
           git add -- extensions index.html robots.txt
           if git diff --cached --quiet; then exit; fi

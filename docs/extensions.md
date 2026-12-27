@@ -86,195 +86,38 @@ A login from Git may lack the rights that a service wants for its API. `git push
 
 **Only allow extensions you trust.** They run in a separate process and can only use what Quack offers them, but that is not a sandbox of the operating system.
 
-## Publish an extension
-
-Keep your public GitHub repository and put `quack.json` at its root. Set a stable `publisher.name` ID, a short description and a three-part version. Optionally add `author`, `license`, `categories`, `icon` and `screenshots`. Images are repository-relative paths to PNG or JPEG files. Run `quack-ext types .` to refresh the manifest schema.
-
-[Submit the URL](https://github.com/QuackEditor/extensions/issues/new?template=submit.yml) or [open a registry pull request](https://github.com/QuackEditor/extensions). Maintainers review submissions before listing them. Tag subsequent releases with the manifest version, for example `v1.2.0`. The registry build discovers new tags. The [directory workflow](../.github/workflows/extensions.yml) checks for a changed index every five minutes.
-
 ## Write an extension
 
-```sh
-quack-ext new my-extension
-quack-ext check my-extension
-quack-ext test my-extension
-```
-
-`quack-ext` comes with Quack, beside `quack`. On a Mac it is in `/Applications/Quack.app/Contents/MacOS`, and the deb and rpm packages put it in `/usr/lib/quack`. `new` writes a working extension with types, a test and an `AGENTS.md` for AI agents. `check` builds it, compares it with `quack.json` and checks the types if TypeScript is installed. `test` runs `*.test.ts` files against a fake editor, without opening a window. Add `--json` for output that is easy to parse.
-
-You can also start from the [template repository](https://github.com/QuackEditor/quack-ext-template). It has more [examples](https://github.com/QuackEditor/quack-ext-template#examples), each with tests.
-
-The [types](../extensions/sdk/quack.d.ts) document every function with its limits, errors and an example. After an update of Quack, `quack-ext types my-extension` writes the new types.
-
-`console.log` writes to `quack/extensions/<id>/log.txt` in the state folder, by default `~/.local/state`.
-
-An extension declares its commands and views in `quack.json` and registers the code for them in `activate`:
-
-```json
-"commands": { "count": { "title": "Count Open Issues", "shortcut": "Ctrl+Alt+I" } },
-"views": { "open": { "title": "Open Issues" } }
-```
-
-```ts
-import { views } from "quack"
-
-export function activate(): void {
-  views.register("open", {
-    async items({ signal }) {
-      const issues = await load(signal)
-      return issues.map(v => ({ id: String(v.id), label: v.title, icon: "dot", color: "green" }))
-    },
-    async open(ctx, id) {
-      await ctx.showPage({ title: `Issue ${id}`, markdown: await describe(id, ctx.signal) })
-    },
-  })
-}
-```
-
-Quack asks for the items when the user opens the view, expands an item or refreshes. Call `views.refresh` when they have changed. The old rows stay until the new ones arrive.
-
-| Permission | Allows |
-|---|---|
-| `"documents": "read"` | Read open documents, including unsaved changes, and hear about edits and saves |
-| `"documents": "edit"` | Also change the document in the current tab, as one undo step |
-| `"project": "read"` | Read files of the project |
-| `"hosts": ["api.example.com"]` | Send https requests to these hosts |
-| `"git": "read"` | Read the names of branches and remotes |
-| `"git": "checkout"` | Also fetch a ref into a local branch, switch to it and show the push review |
-| `"commands": ["save", "undo"]` | Run these commands of Quack with `ctx.run` |
-| `"programs": { "check": ["make", "check"] }` | Run this program, with exactly these arguments, with `ctx.exec` |
-| `"targets": { "file": ["bun", "test", "{file}"] }` | Run a fixed command with a checked project path and optional test names (API 2) |
-| `"formatters": [{ "name": "Go", "files": [".go"], "command": ["gofmt"] }]` | Give the editor a command to format drafts with standard input and output (API 2) |
-| `"customPrograms": { "build": "Build command" }` | Run a command that the user types in for each project |
-| `"accounts": { … }` | Use the user's login for a service |
-
-A command can also work with the editor. `ctx.select` sets the selection, or several of them, and `ctx.run` runs one of Quack's own commands, such as `save` or `toggleWordWrap`. The [types](../extensions/sdk/quack.d.ts) list all of them. Commands that delete or discard something, use the clipboard, push or quit aren't available. Both only work in a command that the user started, while the user is still in the same place.
+[Build your first extension](https://quackeditor.com/extensions/docs/getting-started/) with the bundled `quack-ext` helper. The [developer documentation](https://quackeditor.com/extensions/docs/) covers the editor API, testing and distribution. The [Markdown sources](https://github.com/QuackEditor/extensions/tree/main/docs) live with the registry.
 
 ### Run a program
 
-```ts
-const { code, output } = await ctx.exec("check")
-await ui.setProblems(parse(output))
-```
-
-`ctx.exec` runs a program in the project's folder and returns its exit code and output. `ui.setProblems` lists errors in the Problems panel, where a click goes to the place. Each list replaces the extension's last one. Problems of language servers stay. See the [TypeScript Check](https://github.com/QuackEditor/quack-ext-template/blob/main/examples/typescript-check/src/main.ts) and [Build](https://github.com/QuackEditor/quack-ext-template/blob/main/examples/build/src/main.ts) examples.
-
-- With `programs` the extension chooses a program by name and can't change its arguments. The user sees the whole command, and Quack asks again if it changes.
-- With `customPrograms`, Quack asks for the command the first time and shows what will run. It keeps the command for the project outside of the project's folder, and the extension can't read or change it. **Extensions: Change Project Commands** changes or forgets it.
-- There is no shell, so `&&`, `|`, `*` and `$NAME` don't work. Put those in a script. Quotes work as usual.
-- Saves in progress finish first. Editing never waits for a program.
-- A program stops after 10 minutes, with **Extensions: Cancel Running Commands**, when the project closes or when the command ends. So does everything that it has started, except for daemons that detach themselves, such as Gradle's.
-
-> A program runs with your full access to the computer, like in a terminal. A command such as `npm run build` runs whatever the project says, so allow it only in projects that you trust.
+See [Programs, tests and formatters](https://quackeditor.com/extensions/docs/tools/). Review each command before allowing it in a project. Programs run with your access to the computer.
 
 ### Test targets and drafts
 
-Quack accepts API 1 and 2. Use `"api": 2` for `targets` and `formatters`. Earlier editors show an incompatible listing before installation. API 1 extensions can keep their existing manifest and grants.
-
-```json
-"targets": {
-  "file": ["bun", "test", "{file}"],
-  "one": ["go", "test", "-json", "-run", "{segments}", "{directory}"]
-}
-```
-
-```ts
-const source = await ctx.prepareRun()
-const result = await ctx.exec("one", { path: "cart", names: ["TestShipping", "free_at_threshold"] })
-```
-
-Declare exactly one `{file}` or `{directory}` as a separate argument. Supply a slash-separated project path without a leading `./`, or `.` for the root directory. Quack checks the target inside the project after pending saves finish. `{names}` matches any one literal name. `{segments}` matches a Go test path one level at a time. Quack escapes and anchors each name. Supply up to 500 names totalling at most 8 KiB. Every other argument stays fixed.
-
-`ctx.prepareRun()` waits for saves and returns `"clean"` when no named files have unsaved edits. Otherwise the user chooses **Save All and Run** (`"saved"`), **Run Saved Files** (`"disk"`) or **Cancel**. Untitled tabs stay untouched. Cancelling throws `Cancelled`. A failed write throws `Failed` and identifies the file. Only an explicit “Always” choice persists. Call `ctx.prepareRun(true)` to forget it for this extension in this project. Read the resulting file from disk and ask before expanding an uncertain target.
+[Running tests](https://quackeditor.com/extensions/docs/tools/#test-targets-and-drafts) can offer to save your named drafts first. Choose **Save All and Run**, **Run Saved Files** or **Cancel**. Untitled tabs stay untouched.
 
 ### Formatters
 
-```json
-"formatters": [
-  { "name": "Go", "files": [".go"], "command": ["gofmt"], "fragment": true },
-  { "name": "dprint", "files": [".ts", ".js"], "config": ["dprint.json", "dprint.jsonc"],
-    "command": ["dprint", "fmt", "--stdin", "{path}"], "local": true }
-]
-```
-
-Use `ctx.format("document")`, `ctx.format("selection")` or `ctx.format("toggleOnSave")` from a command. Quack chooses among matching suffixes by searching for the closest declared config, starting beside the file. A spec like `package.json#prettier` requires that JSON key. Declaration order breaks ties and sets the order for installed tools when there is no config. `local` checks ancestor `node_modules/.bin` directories inside the project before PATH. Only approve projects whose tools and plugins you trust.
-
-A tool reads the draft on stdin and writes the replacement on stdout. Send messages to stderr. `{path}` expands to the absolute filename. With `fragment` it receives just the selected text. Alternatively `range` appends arguments to a full-document call. Use `{start}` and `{end}` for zero-based UTF-16 offsets, `{startByte}` and `{length}` for byte offsets and lengths, or `{first}` and `{last}` for one-based inclusive lines. Quack rejects changes outside the selection. Without either mode a formatter supports only whole documents.
-
-Manual formatting has a ten-second limit and one undo step. Save and Save All share a four-second formatting budget, enabled per project and suffix. Input and output are limited to 1 MiB. On failure Quack warns and writes the captured draft. If typing continues it discards stale output and keeps new edits dirty. Git saves skip formatting. In `quack-ext test`, inspect `editor.formats` and `editor.targets` without starting processes.
+[Formatters](https://quackeditor.com/extensions/docs/tools/#formatters) can format a whole draft or a selection. Enable format on save separately for each project and suffix.
 
 ### Language servers
 
-An extension can add a language server with `quack.json` alone. This is a whole extension:
-
-```json
-{
-  "id": "example.zig",
-  "name": "Zig",
-  "version": "1.0.0",
-  "api": 1,
-  "languageServers": {
-    "zls": {
-      "title": "Zig Language Server",
-      "command": ["zls"],
-      "languages": { "zig": [".zig", ".zon"] },
-      "projectFiles": ["zls.json"]
-    }
-  }
-}
-```
-
-Files of that language then get what the server supports: problems, hover, definitions, references, rename and semantic colors. `languages` maps a [language ID](https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/#textDocumentItem) to extensions or whole file names. The server hears when those files or the `projectFiles` change on disk. `initializationOptions` goes to the server when it starts, and `settings` answers its questions about configuration.
-
-- The user installs the server and turns on [LSP](guide.md#language-servers). The language in the status bar is amber until they click it and allow the extension, which shows the whole command. Quack asks again if anything about the server changes.
-- The server starts when the user opens one of its files, never earlier.
-- Quack's [own language servers](guide.md#language-servers) can't be replaced yet. If two extensions want the same files, the first one gets them. `quack-ext check` and **Settings > Extensions** say so.
-- Syntax colors are part of Quack. For a language that it doesn't know, there are only the colors that the server sends.
-- One server runs at a time, as with Quack's own.
-
-An extension with code can add servers too, beside its commands and views.
+See [extension language servers](https://quackeditor.com/extensions/docs/language-servers/) and [Quack's language server settings](guide.md#language-servers). Install the server and click the language in the status bar to approve it.
 
 ### Shortcuts
 
-A `shortcut` is only a suggestion. It needs Ctrl, Alt or a function key, and can have a second stroke, such as `Ctrl+Alt+K S`. Quack's own keys, the user's choices and extensions that come earlier go first.
+An extension can [suggest shortcuts](https://quackeditor.com/extensions/docs/commands/#shortcuts). Change them in Settings.
 
 ### Accounts
 
-An account describes a service, so that Quack can sign in without knowing it:
+Read [how extensions use accounts](https://quackeditor.com/extensions/docs/accounts/) and [how to manage logins](#logins).
 
-```json
-"accounts": {
-  "example": {
-    "title": "Example",
-    "server": "api.example.com",
-    "whoami": { "path": "/user", "name": "login" },
-    "write": true
-  }
-}
-```
+## Publish an extension
 
-Leave out `server` for a service that people host themselves. Quack then asks for it. `whoami` is a request that tells whose token it is, and `name` is the field with the name. The [schema](../extensions/sdk/manifest.schema.json) describes `auth`, `tokenCommand` and `gitServer`, which offers Git's login for the same site.
-
-```ts
-if (!await accounts.current("example")) await ctx.signIn("example")
-const res = await http.fetch("https://api.example.com/items", { account: "example", signal: ctx.signal })
-await ctx.send("https://api.example.com/items", { account: "example", summary: "Add an item", body })
-```
-
-`http.fetch` with an account can only read. `ctx.send` changes something and asks the user first. Services that use POST for reading, such as GraphQL, would ask every time.
-
-Add `"refreshOnFocus": true` to a view to ask for its items again when the window gets the focus, at most once a minute.
-
-An extension is stopped when its code runs for over a second without a break. All extensions of a window stop when they use over 256 MiB of memory together. After three crashes, an extension stays off until you reload.
+Follow the [publishing guide](https://quackeditor.com/extensions/docs/publishing/) to prepare a release and submit it to the directory.
 
 ### Share a Git repository
 
-Push the folder to a Git repository, with `quack.json` at its top, and share its address. Direct Git installs use the latest commit of the default branch, so keep unfinished work on another branch. You can also [publish an extension](#publish-an-extension) in the official registry.
-
-Before you publish a change:
-
-1. Run `quack-ext check .` and `quack-ext test .`.
-2. Raise `version` in `quack.json`. Quack shows it when a user updates.
-3. Leave out `node_modules`, since Quack builds the extension from the files you publish. `.quack` only holds types for your editor.
-
-Users have to allow the extension again if it asks for other permissions. Keep `id` and the repository's address, because an extension with another one starts without its permissions and logins.
+For a direct install, [share your Git URL](https://quackeditor.com/extensions/docs/publishing/#share-a-git-url).

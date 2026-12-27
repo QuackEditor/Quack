@@ -1,0 +1,51 @@
+{{define "guide"}}
+<div class="crumbs">
+  <a href="/extensions/">Extensions</a><span>/</span>
+  <a href="/extensions/docs/">Developer docs</a>
+  {{if not .Home}}<button popovertarget="chapters">Browse docs <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>{{end}}
+</div>
+{{if not .Home}}
+<aside popover id="chapters" aria-label="All guides">{{template "chapters" .}}</aside>
+{{end}}
+<div class="reading">
+  {{if not .Home}}
+  <aside class="chapters" aria-label="All guides">{{template "chapters" .}}</aside>
+  <aside class="outline" aria-label="On this page">
+    <strong>On this page</strong>
+    {{range .Contents}}<a href="{{.URL}}"{{if .Sub}} class="sub"{{end}}>{{.Label}}</a>{{end}}
+    <a class="source" href="https://github.com/QuackEditor/extensions/blob/main/docs/{{.File}}">View Markdown ↗</a>
+  </aside>
+  {{end}}
+  <article class="guide">
+    {{if .Home}}
+    <div class="duck" aria-hidden="true">
+      <img class="reader" src="/assets/icons/quack/web/icon-512.png" alt="">
+      <img class="book" src="{{asset "book.svg"}}" alt="">
+    </div>
+    {{end}}
+    {{if and (not .Home) .Contents}}
+    <details class="jump"><summary>On this page</summary>
+      {{range .Contents}}<a href="{{.URL}}"{{if .Sub}} class="sub"{{end}}>{{.Label}}</a>{{end}}
+    </details>
+    {{end}}
+    {{.Body}}
+    {{if not .Home}}
+    <div class="adjacent">
+      {{with .Previous}}<a href="{{.URL}}"><small>← Previous</small>{{.Label}}</a>{{end}}
+      {{with .Next}}<a href="{{.URL}}" rel="next"><small>Next →</small>{{.Label}}</a>{{end}}
+    </div>
+    {{end}}
+  </article>
+</div>
+<footer><a href="/extensions/">← Extensions</a>
+  <a href="https://github.com/QuackEditor/extensions/blob/main/docs/{{.File}}">View Markdown ↗</a>
+</footer>
+{{end}}
+
+{{define "chapters"}}
+  <a class="home-link" href="/extensions/docs/"><img src="/assets/icons/quack/web/favicon-96x96.png" alt="">Overview</a>
+  {{range .Sections}}
+    <strong>{{.Title}}</strong>
+    {{range .Links}}<a href="{{.URL}}"{{if eq $.URL .URL}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}
+  {{end}}
+{{end}}

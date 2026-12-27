@@ -278,7 +278,7 @@ func (a *app) drawSidebarPane(p sidebarPane) {
 	topBar := s.top()
 	s.bound()
 	if a.naming != nil {
-		a.revealRow(s, a.naming.row, 0)
+		a.revealTreeItem(p, a.naming.row, 0)
 	}
 	track := a.sidebarTrack(s)
 	hover := a.rowHover()
@@ -294,136 +294,53 @@ func (a *app) drawSidebarPane(p sidebarPane) {
 	view := a.sidebarResults()
 	searching := view != nil
 	maxLine := 0
+	entryH := s.stride
+	shift := s.shift(a.scale)
 	if searching {
 		maxLine = view.maxLine()
 	} else {
 		a.muteProblems()
+		for level := 0; ; level++ {
+			idx, y := a.stickyFolder(p, level)
+			if idx < 0 {
+				break
+			}
+			if y < a.clip.y {
+				a.shiftY = shift // the last header is scrolling out
+			}
+			a.drawTreeRow(p, idx, level, y, onRows && a.my >= a.clip.y && a.my < y+entryH)
+			a.clip.y = y + entryH
+			a.clip.h = topBar + s.height - a.clip.y
+		}
 	}
-	a.shiftY = s.shift(a.scale)
+	a.shiftY = shift
 	origin := s.origin()
-	entryH := s.stride
-	for i := s.index(topBar - 1); i < s.count; i++ {
+	for i := s.index(a.clip.y - 1); i < s.count; i++ {
 		y, height := origin+s.rowTop(i), s.rowHeight(i)
 		if y > topBar+s.height {
 			break
 		}
-		mid := y + entryH/2
-		baseline := mid + a.fileBaseline
-		idx := p.first + i
-		if n := a.naming; n != nil {
-			if i == n.row {
-				a.drawNaming()
-				continue
-			}
-			if i > n.row && a.dialog != "rename" {
-				idx--
-			}
-		}
-		over := onRows && a.my >= max(topBar, y) && a.my < min(topBar+s.height, y+height)
-		selected := false
-		switch {
-		case searching:
-			selected = i == view.resultSelect
-		case a.treeMenu != nil:
-			selected = a.entries[idx] == a.treeMenu.item
-		case a.trash != nil:
-			selected = a.entries[idx].name == a.trash.name
-		case a.focus == "tree":
-			selected = idx == a.treeSelect
-		case a.review != nil:
-			selected = a.entries[idx] == a.review.item
-		case a.naming == nil:
-			selected = !a.entries[idx].staged && a.entries[idx].name != "" && a.entries[idx].name == a.activeName()
-		}
-		if selected {
-			a.fill(0, y, a.Width, height, a.active)
-			a.fill(0, y, 2, height, a.blue)
-		} else if over {
-			a.fill(0, y, a.Width, height, a.hover)
-		} else if searching && view.results[i].group {
-			a.fill(0, y, a.Width, entryH, a.pane.mix(a.fg, 13))
-		}
+		over := onRows && a.clip.has(a.mx, a.my) && a.my >= y && a.my < y+height
 		if searching {
-			a.drawSearchResult(view, i, mid, maxLine, height > entryH)
-		} else {
-			e := a.entries[idx]
-			x := 12 + e.depth*16
-			if p.first > 0 {
-				x -= 16 // The section heading is outside the tree.
+			if view.results[i].group && !over && i != view.resultSelect {
+				a.fill(0, y, a.Width, entryH, a.pane.mix(a.fg, 13))
 			}
-			severity := 0
-			if e.dir {
-				icon := iconRight
-				if a.expanded(e) {
-					icon = iconDown
-				} else {
-					severity = a.session.problems.folders[e.name]
-				}
-				a.icon(icon, x+7, mid, a.dim)
-			} else {
-				a.fileIcon(x, mid, e.name)
-			}
-			kind := a.git.mark(e.name).kind
-			if a.gitView != nil {
-				if e.dir {
-					kind = gitClean
-				} else if e.staged {
-					kind = a.git.staged[e.name].kind
-				} else {
-					kind = a.git.paths[e.name].work
-				}
-			} else if e.dir {
-				kind = max(kind, a.git.folders[e.name])
-			}
-			color, marker := a.treeColors(e, kind)
-			clip := a.clip
-			name := filepath.Base(e.name)
-			if kind > gitIgnored {
-				// Reserve the right gutter for the marker, even on long names.
-				cx := a.Width - 21
-				if e.dir {
-					a.icon(iconDot, cx, mid, marker)
-				} else {
-					badge := kind.badge()
-					a.noteCenter(cx, mid+4, badge, marker)
-				}
-				a.clip.w = cx - 11
-				if a.canStageRow(e) {
-					// In a narrow sidebar the name comes first, except under
-					// the pointer or on the selected row.
-					if b := a.stageBox(s, i); selected || over || b.x-2-x-24 >= 40 {
-						a.drawStageButton(b, e, selected || over)
-						a.clip.w = b.x - 2
-					}
-				}
-			}
-			left := x + 24
-			room := a.clip.w - left
-			if !e.dir && kind != gitDeleted {
-				severity = a.session.problems.severity(e.name)
-			}
-			const badgeSpace = 24 // gap, 14px badge and right padding
-			showBadge := severity != 0 && room >= badgeSpace+a.width(&a.files, "…")
-			if showBadge {
-				room -= badgeSpace
-			}
-			if kind > gitIgnored || showBadge {
-				name = a.fitName(&a.files, name, room)
-			}
-			end := a.label(&a.files, left, baseline, name, color)
-			if !e.dir && kind == gitDeleted {
-				a.fill(left, mid, end-left, 1, color)
-			} else if severity != 0 {
-				accent := a.diagnosticColor(severity)
-				a.drawSquiggle(left, left, end, y+entryH-1, accent)
-				if showBadge {
-					a.badge(end+13, mid, 7, problemIcon(severity), accent)
-				}
-			}
-			a.clip = clip
+			a.drawRowHighlight(y, height, i == view.resultSelect, over)
+			a.drawSearchResult(view, i, y+entryH/2, maxLine, height > entryH)
+			continue
 		}
+		idx, depth := a.treeRow(p, i)
+		if idx < 0 {
+			a.drawNaming()
+			continue
+		}
+		a.drawTreeRow(p, idx, depth, y, over)
 	}
 	a.shiftY = scrollShift{}
+	if a.clip.y > topBar {
+		a.fill(0, a.clip.y, a.clip.w, 1, a.border)
+	}
+	a.clip = box{0, topBar, a.Width - 1, s.height}
 	if s.count == 0 && p.first == 0 {
 		label := "Empty folder"
 		if searching {
@@ -432,7 +349,6 @@ func (a *app) drawSidebarPane(p sidebarPane) {
 		mid := topBar + treePad + entryH/2
 		a.label(&a.files, 15, mid+a.fileBaseline, a.fitName(&a.files, label, a.Width-24), a.dim)
 	}
-	a.clip.w = a.Width - 1
 	a.drawScrollbar(a.sidebarScrollbar(s), a.Width, a.drag == p.scrollMode() || onTrack)
 	if searching && view.searchInfo != "" {
 		top := topBar + s.height
@@ -443,6 +359,107 @@ func (a *app) drawSidebarPane(p sidebarPane) {
 		a.label(&a.files, 12, mid+a.fileBaseline, a.fitName(&a.files, view.searchInfo, a.Width-24), a.gold)
 	}
 	a.full()
+}
+
+func (a *app) drawRowHighlight(y, height int, selected, over bool) {
+	if selected {
+		a.fill(0, y, a.Width, height, a.active)
+		a.fill(0, y, 2, height, a.blue)
+	} else if over {
+		a.fill(0, y, a.Width, height, a.hover)
+	}
+}
+
+func (a *app) drawTreeRow(p sidebarPane, idx, depth, y int, over bool) {
+	e := a.entries[idx]
+	selected := false
+	switch {
+	case a.treeMenu != nil:
+		selected = e == a.treeMenu.item
+	case a.trash != nil:
+		selected = e.name == a.trash.name
+	case a.focus == "tree":
+		selected = idx == a.treeSelect
+	case a.review != nil:
+		selected = e == a.review.item
+	case a.naming == nil:
+		selected = !e.staged && e.name != "" && e.name == a.activeName()
+	}
+	entryH := p.stride
+	a.drawRowHighlight(y, entryH, selected, over)
+	mid := y + entryH/2
+	baseline := mid + a.fileBaseline
+	x := 12 + depth*16
+	severity := 0
+	if e.dir {
+		icon := iconRight
+		if a.expanded(e) {
+			icon = iconDown
+		} else {
+			severity = a.session.problems.folders[e.name]
+		}
+		a.icon(icon, x+7, mid, a.dim)
+	} else {
+		a.fileIcon(x, mid, e.name)
+	}
+	kind := a.git.mark(e.name).kind
+	if a.gitView != nil {
+		if e.dir {
+			kind = gitClean
+		} else if e.staged {
+			kind = a.git.staged[e.name].kind
+		} else {
+			kind = a.git.paths[e.name].work
+		}
+	} else if e.dir {
+		kind = max(kind, a.git.folders[e.name])
+	}
+	color, marker := a.treeColors(e, kind)
+	clip := a.clip
+	name := filepath.Base(e.name)
+	if kind > gitIgnored {
+		// Reserve the right gutter for the marker, even on long names.
+		cx := a.Width - 21
+		if e.dir {
+			a.icon(iconDot, cx, mid, marker)
+		} else {
+			badge := kind.badge()
+			a.noteCenter(cx, mid+4, badge, marker)
+		}
+		a.clip.w = cx - 11
+		if a.canStageRow(e) {
+			// In a narrow sidebar the name comes first, except under
+			// the pointer or on the selected row.
+			if b := a.stageBox(p.scrollList, idx-p.first); selected || over || b.x-2-x-24 >= 40 {
+				a.drawStageButton(b, e, selected || over)
+				a.clip.w = b.x - 2
+			}
+		}
+	}
+	left := x + 24
+	room := a.clip.w - left
+	if !e.dir && kind != gitDeleted {
+		severity = a.session.problems.severity(e.name)
+	}
+	const badgeSpace = 24 // gap, 14px badge and right padding
+	showBadge := severity != 0 && room >= badgeSpace+a.width(&a.files, "…")
+	if showBadge {
+		room -= badgeSpace
+	}
+	if kind > gitIgnored || showBadge {
+		name = a.fitName(&a.files, name, room)
+	}
+	end := a.label(&a.files, left, baseline, name, color)
+	if !e.dir && kind == gitDeleted {
+		a.fill(left, mid, end-left, 1, color)
+	} else if severity != 0 {
+		accent := a.diagnosticColor(severity)
+		a.drawSquiggle(left, left, end, y+entryH-1, accent)
+		if showBadge {
+			a.badge(end+13, mid, 7, problemIcon(severity), accent)
+		}
+	}
+	a.clip = clip
 }
 
 // Report unsaved edits to files. Unnamed tabs stay in the session until

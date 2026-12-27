@@ -864,11 +864,15 @@ func (a *app) mouse(e event) {
 			}
 			return
 		}
-		if p.first > 0 {
-			if y < s.origin() || i >= s.count {
-				return
-			}
-			i += p.first
+		if p.first < 0 || p.first > 0 && (y < s.origin() || i >= s.count) {
+			return
+		}
+		i += p.first
+		level := (y - s.top()) / s.stride
+		header, headerY := a.stickyFolder(p, level)
+		pinned := header >= 0 && y >= s.top() && y < headerY+s.stride
+		if pinned {
+			i = header
 		}
 		if e.button == 3 {
 			m := &treeMenu{x: x, y: y, selected: -1, fileTree: a.gitView == nil, remote: a.remote != nil}
@@ -898,6 +902,10 @@ func (a *app) mouse(e event) {
 				a.startStage(&stageRequest{status: a.git.gitStatus, item: item})
 			}
 			return
+		}
+		if pinned {
+			// When its children disappear, leave the folder where it was clicked.
+			s.moveTo(s.pad + (i-p.first-level)*s.stride)
 		}
 		a.openEntry(i)
 		if doubleClick && !item.dir && !item.staged && a.review == nil && a.activeName() == item.name {

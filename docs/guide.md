@@ -150,6 +150,8 @@ Right-click a tab or empty space on the tab bar and choose **Reopen Closed Tab**
 
 Right-click a file or folder and choose **Copy Path** to copy its absolute path or SSH URL.
 
+As you scroll through a folder, its name stays at the top of the file tree. Nested folders stack below their parents up to half the pane height. Click a pinned folder to collapse it or right-click it for the usual folder menu.
+
 Right-click anywhere in the file tree and choose **Collapse All** to close every folder. When you reopen a folder, its subfolders stay collapsed.
 
 The same menu offers **New File**, **New Folder**, **Rename** and **Duplicate**. New items go inside the folder you clicked or beside the file you clicked. Right-click empty space to create an item at the project root. Type the name in the tree and press Enter to confirm or Esc to cancel.

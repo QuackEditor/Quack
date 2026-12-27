@@ -624,8 +624,8 @@ Paths are literal, even when Quack has a subfolder open. You can search either n
 The menu depends on what you click:
 
 - **A commit** — its message, hash or place in the graph. Check it out, create a branch or tag there, cherry-pick, revert or [edit](#edit-commits-with-an-interactive-rebase) it, or reset your branch to it. The menu also lists the branches and tags at the commit. **Copy Message** copies the full commit message. **Copy as Patch** copies text for `git am` or `git apply`.
-- **A local branch.** Check it out, merge it, rebase onto it, rename it or delete it. Your current branch offers **Pull** and **Push** instead of the actions that make no sense for it. For another branch, **Fast-forward to** its upstream moves it without a checkout, and **Push** or **Publish** sends it from where you are. Fast-forwarding uses what you last fetched and changes nothing if the branch has commits of its own.
-- **A remote branch.** Check it out as a local branch, fetch its remote, **Set as Upstream** of your current branch or delete it on the server.
+- **A local branch.** Check it out, merge it, rebase onto it, rename it or delete it. Choose **Pull origin**, **Pull upstream** or another configured remote to fetch and update that branch. Quack uses the same branch name unless you track a differently named branch on that remote. Your upstream setting stays the same. An inactive branch can only fast-forward, so your checkout and edits stay in place. **Fast-forward to** uses the last fetch instead. **Push** or **Publish** sends the branch without a checkout.
+- **A remote branch.** Check it out as a local branch, fetch its remote, **Set as Upstream** of your current branch or delete it on the server. **Pull into** updates a matching inactive local branch.
 - **A tag.** Check it out, merge it, push it or delete it.
 - **+2** or a similar number lists the branches and tags without room in the row.
 

@@ -96,7 +96,7 @@ func (g gitGoal) check(s syncSnapshot) error {
 }
 
 func (g gitGoal) moved(old, now syncSnapshot) bool {
-	if g.Kind == "pull" {
+	if g.Kind == "pull" && g.Ref == "" {
 		return now.Pull != old.Pull
 	}
 	return g.Ref != "" && now.Refs[g.Ref] != g.ID

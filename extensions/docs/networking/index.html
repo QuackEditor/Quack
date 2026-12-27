@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en" data-theme="quack">
+<head>
+  <meta charset="utf-8">
+  <meta name="theme-color" content="#17191f">
+  <script>
+    try { document.documentElement.dataset.theme = localStorage.getItem('quack-theme') || 'quack' } catch {}
+  </script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Networking · Quack Extension Docs</title>
+  <meta name="description" content="Use http.fetch from &#34;quack&#34; to talk to a web service. Quack checks the destination, limits the response and can cancel the request when the command ends.">
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
+  
+  <link rel="canonical" href="https://quackeditor.com/extensions/docs/networking/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Quack">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:url" content="https://quackeditor.com/extensions/docs/networking/">
+  <meta property="og:title" content="Networking · Quack Extension Docs">
+  <meta property="og:description" content="Use http.fetch from &#34;quack&#34; to talk to a web service. Quack checks the destination, limits the response and can cancel the request when the command ends.">
+  <meta property="og:image" content="https://quackeditor.com/extensions/share.jpg">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Quack Extensions directory showing search, categories and install buttons for Bun Tests, Go Tests and Issues &amp; Pull Requests">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Networking · Quack Extension Docs">
+  <meta name="twitter:description" content="Use http.fetch from &#34;quack&#34; to talk to a web service. Quack checks the destination, limits the response and can cancel the request when the command ends.">
+  <meta name="twitter:image" content="https://quackeditor.com/extensions/share.jpg">
+  <meta name="twitter:image:alt" content="Quack Extensions directory showing search, categories and install buttons for Bun Tests, Go Tests and Issues &amp; Pull Requests">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","description":"Use http.fetch from \"quack\" to talk to a web service. Quack checks the destination, limits the response and can cancel the request when the command ends.","headline":"Networking","image":"https://quackeditor.com/extensions/share.jpg","url":"https://quackeditor.com/extensions/docs/networking/"}</script>
+  
+  <link rel="icon" href="/favicon.ico">
+  <link rel="apple-touch-icon" href="/assets/icons/quack/web/apple-touch-icon.png">
+  
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/extensions/directory.css?v=bbe58acf472bcffa">
+  <script src="/extensions/directory.js?v=eee5d56a28c474a3" defer></script>
+  
+  <link rel="stylesheet" href="/extensions/docs.css?v=e590adca0033854c">
+  <script src="/extensions/docs.js?v=196783986d950650" defer></script>
+  
+  <script src="/extensions/pond.js?v=cb22d26b63334ff0" type="module"></script>
+</head>
+<body class="handbook">
+<canvas aria-hidden="true"></canvas>
+<header>
+  <a class="wordmark" href="/" aria-label="Quack home"><img width="148" height="37" src="/assets/icons/quack/in-app/wordmark.svg" alt="Quack"></a>
+  <nav aria-label="Project and appearance">
+        <a href="https://github.com/QuackEditor/Quack" aria-label="Editor source on GitHub">
+          <svg viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true">
+            <path d="M12 .7a11.6 11.6 0 0 0-3.66 22.61c.58.1.79-.25.79-.56v-2.16c-3.23.7-3.91-1.36-3.91-1.36-.53-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.71.08-.71 1.17.08 1.79 1.2 1.79 1.2 1.04 1.78 2.73 1.27 3.4.97.1-.75.41-1.26.74-1.55-2.58-.29-5.29-1.29-5.29-5.74 0-1.27.45-2.31 1.19-3.12-.12-.29-.51-1.47.11-3.07 0 0 .98-.31 3.19 1.19a11 11 0 0 1 5.82 0c2.21-1.5 3.19-1.19 3.19-1.19.63 1.6.23 2.78.12 3.07.74.81 1.19 1.85 1.19 3.12 0 4.46-2.72 5.44-5.3 5.73.42.36.79 1.07.79 2.16v3.16c0 .31.21.67.8.56A11.6 11.6 0 0 0 12 .7Z"/>
+          </svg>
+          <span>GitHub</span>
+        </a>
+        <button id="support-open" aria-label="Support Quack" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5 4.2 12.8a5 5 0 0 1 7.1-7.1l.7.7.7-.7a5 5 0 0 1 7.1 7.1Z"/></svg>
+          <span>Support</span>
+        </button>
+        <button popovertarget="themes" aria-label="Choose theme" aria-keyshortcuts="T" title="Choose theme (T to cycle)">
+          <span class="swatch"></span>
+          <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div id="themes" popover>
+          <button data-theme="quack" aria-pressed="true"><span class="swatch"></span>Quack</button>
+          <button data-theme="monokai" aria-pressed="false"><span class="swatch"></span>Monokai</button>
+          <button data-theme="nord" aria-pressed="false"><span class="swatch"></span>Nord</button>
+          <button data-theme="daylight" aria-pressed="false"><span class="swatch"></span>Daylight</button>
+        </div>
+      </nav>
+</header>
+
+
+<div class="crumbs">
+  <a href="/extensions/">Extensions</a><span>/</span>
+  <a href="/extensions/docs/">Developer docs</a>
+  <button popovertarget="chapters">Browse docs <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+</div>
+
+<aside popover id="chapters" aria-label="All guides">
+  <a class="home-link" href="/extensions/docs/"><img src="/assets/icons/quack/web/favicon-96x96.png" alt="">Overview</a>
+  
+    <strong>First steps</strong>
+    <a href="/extensions/docs/getting-started/">Getting started</a><a href="/extensions/docs/manifest/">Manifest</a><a href="/extensions/docs/permissions/">Permissions</a>
+  
+    <strong>Inside the editor</strong>
+    <a href="/extensions/docs/commands/">Commands</a><a href="/extensions/docs/documents/">Documents</a><a href="/extensions/docs/views-and-pages/">Views and pages</a><a href="/extensions/docs/storage/">Storage</a>
+  
+    <strong>Outside the editor</strong>
+    <a href="/extensions/docs/networking/" aria-current="page">Networking</a><a href="/extensions/docs/accounts/">Accounts</a><a href="/extensions/docs/git/">Git</a><a href="/extensions/docs/tools/">Tools</a><a href="/extensions/docs/language-servers/">Language servers</a>
+  
+    <strong>Test and publish</strong>
+    <a href="/extensions/docs/testing/">Testing</a><a href="/extensions/docs/publishing/">Publishing</a><a href="/extensions/docs/troubleshooting/">Troubleshooting</a>
+  
+    <strong>API reference</strong>
+    <a href="/extensions/docs/api/quack/">Quack API</a><a href="/extensions/docs/api/context/">Command context</a><a href="/extensions/docs/api/types/">Types and errors</a><a href="/extensions/docs/api/manifest/">Manifest fields</a><a href="/extensions/docs/api/globals/">Host globals</a><a href="/extensions/docs/api/test/">Test API</a>
+  
+</aside>
+
+<div class="reading">
+  
+  <aside class="chapters" aria-label="All guides">
+  <a class="home-link" href="/extensions/docs/"><img src="/assets/icons/quack/web/favicon-96x96.png" alt="">Overview</a>
+  
+    <strong>First steps</strong>
+    <a href="/extensions/docs/getting-started/">Getting started</a><a href="/extensions/docs/manifest/">Manifest</a><a href="/extensions/docs/permissions/">Permissions</a>
+  
+    <strong>Inside the editor</strong>
+    <a href="/extensions/docs/commands/">Commands</a><a href="/extensions/docs/documents/">Documents</a><a href="/extensions/docs/views-and-pages/">Views and pages</a><a href="/extensions/docs/storage/">Storage</a>
+  
+    <strong>Outside the editor</strong>
+    <a href="/extensions/docs/networking/" aria-current="page">Networking</a><a href="/extensions/docs/accounts/">Accounts</a><a href="/extensions/docs/git/">Git</a><a href="/extensions/docs/tools/">Tools</a><a href="/extensions/docs/language-servers/">Language servers</a>
+  
+    <strong>Test and publish</strong>
+    <a href="/extensions/docs/testing/">Testing</a><a href="/extensions/docs/publishing/">Publishing</a><a href="/extensions/docs/troubleshooting/">Troubleshooting</a>
+  
+    <strong>API reference</strong>
+    <a href="/extensions/docs/api/quack/">Quack API</a><a href="/extensions/docs/api/context/">Command context</a><a href="/extensions/docs/api/types/">Types and errors</a><a href="/extensions/docs/api/manifest/">Manifest fields</a><a href="/extensions/docs/api/globals/">Host globals</a><a href="/extensions/docs/api/test/">Test API</a>
+  
+</aside>
+  <aside class="outline" aria-label="On this page">
+    <strong>On this page</strong>
+    <a href="#allow-a-service">Allow a service</a><a href="#read-a-public-repository">Read a public repository</a><a href="#handle-failures">Handle failures</a>
+    <a class="source" href="https://github.com/QuackEditor/extensions/blob/main/docs/networking.md">View Markdown ↗</a>
+  </aside>
+  
+  <article class="guide">
+    
+    
+    <details class="jump"><summary>On this page</summary>
+      <a href="#allow-a-service">Allow a service</a><a href="#read-a-public-repository">Read a public repository</a><a href="#handle-failures">Handle failures</a>
+    </details>
+    
+    <h1 id="networking">Networking</h1>
+<p>Use <code>http.fetch</code> from <code>&quot;quack&quot;</code> to talk to a web service. Quack checks the destination, limits the response and can cancel the request when the command ends.</p>
+<h2 id="allow-a-service">Allow a service</h2>
+<p>Add <code>&quot;hosts&quot;: [&quot;api.github.com&quot;]</code> under <code>permissions</code> in the starter. Use an exact lowercase host name. A URL, port, path or wildcard will not work. List the destination of any redirects too.</p>
+<h2 id="read-a-public-repository">Read a public repository</h2>
+<p>Add <code>&quot;stars&quot;: { &quot;title&quot;: &quot;Show Stars&quot; }</code> to <code>commands</code>. Import <code>http</code> from <code>&quot;quack&quot;</code> and register this handler inside <code>activate</code>. The example uses a public endpoint and sends no project contents.</p>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="nx">commands</span><span class="p">.</span><span class="nx">register</span><span class="p">(</span><span class="s2">&#34;stars&#34;</span><span class="p">,</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">async</span> <span class="nx">run</span><span class="p">(</span><span class="nx">ctx</span><span class="p">)</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">    <span class="kr">const</span> <span class="nx">url</span> <span class="o">=</span> <span class="s2">&#34;https://api.github.com/repos/QuackEditor/Quack&#34;</span>
+</span></span><span class="line"><span class="cl">    <span class="kr">const</span> <span class="nx">response</span> <span class="o">=</span> <span class="k">await</span> <span class="nx">http</span><span class="p">.</span><span class="nx">fetch</span><span class="p">(</span><span class="nx">url</span><span class="p">,</span> <span class="p">{</span> <span class="nx">signal</span>: <span class="kt">ctx.signal</span> <span class="p">})</span>
+</span></span><span class="line"><span class="cl">    <span class="k">if</span> <span class="p">(</span><span class="o">!</span><span class="nx">response</span><span class="p">.</span><span class="nx">ok</span><span class="p">)</span> <span class="k">return</span> <span class="nx">ui</span><span class="p">.</span><span class="nx">notify</span><span class="p">(</span><span class="s2">&#34;GitHub returned &#34;</span> <span class="o">+</span> <span class="nx">response</span><span class="p">.</span><span class="nx">status</span><span class="p">,</span> <span class="s2">&#34;warning&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">    <span class="kr">const</span> <span class="nx">data</span> <span class="o">=</span> <span class="k">await</span> <span class="nx">response</span><span class="p">.</span><span class="nx">json</span><span class="o">&lt;</span><span class="p">{</span> <span class="nx">stargazers_count?</span>: <span class="kt">number</span> <span class="p">}</span><span class="o">&gt;</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">    <span class="k">if</span> <span class="p">(</span><span class="k">typeof</span> <span class="nx">data</span><span class="o">?</span><span class="p">.</span><span class="nx">stargazers_count</span> <span class="o">!==</span> <span class="s2">&#34;number&#34;</span><span class="p">)</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">      <span class="k">return</span> <span class="nx">ui</span><span class="p">.</span><span class="nx">notify</span><span class="p">(</span><span class="s2">&#34;No star count in the response&#34;</span><span class="p">,</span> <span class="s2">&#34;warning&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">    <span class="p">}</span>
+</span></span><span class="line"><span class="cl">    <span class="k">await</span> <span class="nx">ui</span><span class="p">.</span><span class="nx">notify</span><span class="p">(</span><span class="s2">&#34;Quack has &#34;</span> <span class="o">+</span> <span class="nx">data</span><span class="p">.</span><span class="nx">stargazers_count</span> <span class="o">+</span> <span class="s2">&#34; stars&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">  <span class="p">}</span>
+</span></span><span class="line"><span class="cl"><span class="p">})</span>
+</span></span></code></pre><p>Run <strong>Show Stars</strong>. To test offline, use <a href="/extensions/docs/testing/#fake-a-service">editor.respond</a> with the same method and URL.</p>
+<h2 id="handle-failures">Handle failures</h2>
+<p>An HTTP 404 or 429 returns a response. Inspect <code>ok</code>, <code>status</code> and the lowercased header names. A network failure rejects the call. A cancelled action should end without another prompt. The type argument of <code>json&lt;T&gt;()</code> helps your compiler but does not check the payload at runtime.</p>
+<p>The <a href="/extensions/docs/api/quack/#httpfetch">HTTP API</a> limits requests to 30 seconds and replies to 3 MiB. Keep request bodies under 1 MiB. Use <a href="/extensions/docs/accounts/">accounts</a> for private data and confirmed writes.</p>
+
+    
+    <div class="adjacent">
+      <a href="/extensions/docs/storage/"><small>← Previous</small>Storage</a>
+      <a href="/extensions/docs/accounts/" rel="next"><small>Next →</small>Accounts</a>
+    </div>
+    
+  </article>
+</div>
+<footer><a href="/extensions/">← Extensions</a>
+  <a href="https://github.com/QuackEditor/extensions/blob/main/docs/networking.md">View Markdown ↗</a>
+</footer>
+
+
+
+
+
+
+
+
+
+
+
+<dialog id="support" aria-labelledby="support-title">
+      <form method="dialog"><button class="close" aria-label="Close support"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></form>
+      <h2 id="support-title">Bread for the duck</h2>
+      <div class="goal">
+        <h3>Our goal: introduce the duck to Windows</h3>
+        <p>A €49 code-signing certificate puts a verified name on Quack, so Windows can start getting to know it.</p>
+        <!-- The path is 49 units long, one per euro. The first dash is the amount raised. -->
+        <svg viewBox="0 0 616 40" fill="none" aria-hidden="true">
+          <path d="M12 20q18.5-20 37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0"/>
+          <path pathLength="49" stroke-dasharray="29.11 49" d="M12 20q18.5-20 37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0"/>
+        </svg>
+        <div class="raised"><span><strong>€29.11</strong> raised</span><span>€49</span></div>
+        <a class="previous" href="https://github.com/QuackEditor/Quack#support">Previous goals</a>
+      </div>
+      <p>Scan a code or click it to open your wallet.</p>
+      <div class="coins">
+        <a href="bitcoin:bc1qjs7af45y6cea5c7dq0w2et0yjlp3dy5rxclzps?message=quack">
+          <img src="https://raw.githubusercontent.com/QuackEditor/Quack/main/assets/btc.png" width="2048" height="2048" alt="Bitcoin QR code" loading="lazy">
+          Bitcoin
+        </a>
+        <a href="litecoin:ltc1q6x0fag0pmlm9tgaw06fhkqm6ykhkktmx26m83n?message=quack">
+          <img src="https://raw.githubusercontent.com/QuackEditor/Quack/main/assets/ltc.png" width="2048" height="2048" alt="Litecoin QR code" loading="lazy">
+          Litecoin
+        </a>
+      </div>
+      <a class="coffee" href="https://www.buymeacoffee.com/stagas"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" width="181" height="50" alt="Buy me a coffee" loading="lazy"></a>
+    </dialog>
+</body>
+</html>

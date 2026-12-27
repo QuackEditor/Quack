@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en" data-theme="quack">
+<head>
+  <meta charset="utf-8">
+  <meta name="theme-color" content="#17191f">
+  <script>
+    try { document.documentElement.dataset.theme = localStorage.getItem('quack-theme') || 'quack' } catch {}
+  </script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Build a Quack extension · Quack Extension Docs</title>
+  <meta name="description" content="Quack comes with a little word counter you can build on. Run quack-ext new duckling to get its TypeScript source and tests.">
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
+  
+  <link rel="canonical" href="https://quackeditor.com/extensions/docs/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Quack">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:url" content="https://quackeditor.com/extensions/docs/">
+  <meta property="og:title" content="Build a Quack extension · Quack Extension Docs">
+  <meta property="og:description" content="Quack comes with a little word counter you can build on. Run quack-ext new duckling to get its TypeScript source and tests.">
+  <meta property="og:image" content="https://quackeditor.com/extensions/share.jpg">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Quack Extensions directory showing search, categories and install buttons for Bun Tests, Go Tests and Issues &amp; Pull Requests">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Build a Quack extension · Quack Extension Docs">
+  <meta name="twitter:description" content="Quack comes with a little word counter you can build on. Run quack-ext new duckling to get its TypeScript source and tests.">
+  <meta name="twitter:image" content="https://quackeditor.com/extensions/share.jpg">
+  <meta name="twitter:image:alt" content="Quack Extensions directory showing search, categories and install buttons for Bun Tests, Go Tests and Issues &amp; Pull Requests">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","description":"Quack comes with a little word counter you can build on. Run quack-ext new duckling to get its TypeScript source and tests.","headline":"Build a Quack extension","image":"https://quackeditor.com/extensions/share.jpg","url":"https://quackeditor.com/extensions/docs/"}</script>
+  
+  <link rel="icon" href="/favicon.ico">
+  <link rel="apple-touch-icon" href="/assets/icons/quack/web/apple-touch-icon.png">
+  
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/extensions/directory.css?v=bbe58acf472bcffa">
+  <script src="/extensions/directory.js?v=eee5d56a28c474a3" defer></script>
+  
+  <link rel="stylesheet" href="/extensions/docs.css?v=e590adca0033854c">
+  <script src="/extensions/docs.js?v=196783986d950650" defer></script>
+  
+  <script src="/extensions/pond.js?v=cb22d26b63334ff0" type="module"></script>
+</head>
+<body class="handbook overview">
+<canvas aria-hidden="true"></canvas>
+<header>
+  <a class="wordmark" href="/" aria-label="Quack home"><img width="148" height="37" src="/assets/icons/quack/in-app/wordmark.svg" alt="Quack"></a>
+  <nav aria-label="Project and appearance">
+        <a href="https://github.com/QuackEditor/Quack" aria-label="Editor source on GitHub">
+          <svg viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true">
+            <path d="M12 .7a11.6 11.6 0 0 0-3.66 22.61c.58.1.79-.25.79-.56v-2.16c-3.23.7-3.91-1.36-3.91-1.36-.53-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.71.08-.71 1.17.08 1.79 1.2 1.79 1.2 1.04 1.78 2.73 1.27 3.4.97.1-.75.41-1.26.74-1.55-2.58-.29-5.29-1.29-5.29-5.74 0-1.27.45-2.31 1.19-3.12-.12-.29-.51-1.47.11-3.07 0 0 .98-.31 3.19 1.19a11 11 0 0 1 5.82 0c2.21-1.5 3.19-1.19 3.19-1.19.63 1.6.23 2.78.12 3.07.74.81 1.19 1.85 1.19 3.12 0 4.46-2.72 5.44-5.3 5.73.42.36.79 1.07.79 2.16v3.16c0 .31.21.67.8.56A11.6 11.6 0 0 0 12 .7Z"/>
+          </svg>
+          <span>GitHub</span>
+        </a>
+        <button id="support-open" aria-label="Support Quack" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5 4.2 12.8a5 5 0 0 1 7.1-7.1l.7.7.7-.7a5 5 0 0 1 7.1 7.1Z"/></svg>
+          <span>Support</span>
+        </button>
+        <button popovertarget="themes" aria-label="Choose theme" aria-keyshortcuts="T" title="Choose theme (T to cycle)">
+          <span class="swatch"></span>
+          <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div id="themes" popover>
+          <button data-theme="quack" aria-pressed="true"><span class="swatch"></span>Quack</button>
+          <button data-theme="monokai" aria-pressed="false"><span class="swatch"></span>Monokai</button>
+          <button data-theme="nord" aria-pressed="false"><span class="swatch"></span>Nord</button>
+          <button data-theme="daylight" aria-pressed="false"><span class="swatch"></span>Daylight</button>
+        </div>
+      </nav>
+</header>
+
+
+<div class="crumbs">
+  <a href="/extensions/">Extensions</a><span>/</span>
+  <a href="/extensions/docs/">Developer docs</a>
+  
+</div>
+
+<div class="reading">
+  
+  <article class="guide">
+    
+    <div class="duck" aria-hidden="true">
+      <img class="reader" src="/assets/icons/quack/web/icon-512.png" alt="">
+      <img class="book" src="/extensions/book.svg?v=80bc80cd400f4ec7" alt="">
+    </div>
+    
+    
+    <h1 id="build-a-quack-extension">Build a Quack extension</h1>
+<p>Quack comes with a little word counter you can build on. Run <code>quack-ext new duckling</code> to get its TypeScript source and tests.</p>
+<p><a href="/extensions/docs/getting-started/">Try Count Words in Quack →</a></p>
+<h2 id="first-steps">First steps</h2>
+<ul>
+<li><a href="/extensions/docs/getting-started/">Getting started</a> Create and run Count Words in a local project.</li>
+<li><a href="/extensions/docs/manifest/">Manifest</a> Give an extension its name, entry point and commands.</li>
+<li><a href="/extensions/docs/permissions/">Permissions</a> Ask for exactly the access your feature needs.</li>
+</ul>
+<h2 id="inside-the-editor">Inside the editor</h2>
+<ul>
+<li><a href="/extensions/docs/commands/">Commands</a> Register an action, bind a shortcut and ask a question.</li>
+<li><a href="/extensions/docs/documents/">Documents</a> Read drafts, work with selections and make undoable edits.</li>
+<li><a href="/extensions/docs/views-and-pages/">Views and pages</a> Build a sidebar and open a Markdown page.</li>
+<li><a href="/extensions/docs/storage/">Storage</a> Remember a preference across windows and restarts.</li>
+</ul>
+<h2 id="outside-the-editor">Outside the editor</h2>
+<ul>
+<li><a href="/extensions/docs/networking/">Networking</a> Read a web service and handle failed requests.</li>
+<li><a href="/extensions/docs/accounts/">Accounts</a> Sign in and confirm writes without handling tokens.</li>
+<li><a href="/extensions/docs/git/">Git</a> Inspect a branch, check out a review and preview a push.</li>
+<li><a href="/extensions/docs/tools/">Tools</a> Run programs, report problems, test code and format drafts.</li>
+<li><a href="/extensions/docs/language-servers/">Language servers</a> Add language support with a single JSON file.</li>
+</ul>
+<h2 id="test-and-publish">Test and publish</h2>
+<ul>
+<li><a href="/extensions/docs/testing/">Testing</a> Exercise commands and views with a fake editor.</li>
+<li><a href="/extensions/docs/publishing/">Publishing</a> Share a Git URL, list your extension and release updates.</li>
+<li><a href="/extensions/docs/troubleshooting/">Troubleshooting</a> Find logs and recover from common errors.</li>
+</ul>
+<h2 id="api-reference">API reference</h2>
+<ul>
+<li><a href="/extensions/docs/api/quack/">Quack API</a> Commands, views, documents, project files, services and UI.</li>
+<li><a href="/extensions/docs/api/context/">Command context</a> Methods available during a command or view action.</li>
+<li><a href="/extensions/docs/api/types/">Types and errors</a> Data shapes, error codes, icons and editor command names.</li>
+<li><a href="/extensions/docs/api/manifest/">Manifest fields</a> Every field and constraint in the manifest schema.</li>
+<li><a href="/extensions/docs/api/globals/">Host globals</a> Cancellation, logging and timers.</li>
+<li><a href="/extensions/docs/api/test/">Test API</a> Assertions, fixtures, actions and recorded calls.</li>
+</ul>
+
+    
+  </article>
+</div>
+<footer><a href="/extensions/">← Extensions</a>
+  <a href="https://github.com/QuackEditor/extensions/blob/main/docs/README.md">View Markdown ↗</a>
+</footer>
+
+
+
+
+
+
+
+
+
+
+
+<dialog id="support" aria-labelledby="support-title">
+      <form method="dialog"><button class="close" aria-label="Close support"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></form>
+      <h2 id="support-title">Bread for the duck</h2>
+      <div class="goal">
+        <h3>Our goal: introduce the duck to Windows</h3>
+        <p>A €49 code-signing certificate puts a verified name on Quack, so Windows can start getting to know it.</p>
+        <!-- The path is 49 units long, one per euro. The first dash is the amount raised. -->
+        <svg viewBox="0 0 616 40" fill="none" aria-hidden="true">
+          <path d="M12 20q18.5-20 37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0"/>
+          <path pathLength="49" stroke-dasharray="29.11 49" d="M12 20q18.5-20 37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0"/>
+        </svg>
+        <div class="raised"><span><strong>€29.11</strong> raised</span><span>€49</span></div>
+        <a class="previous" href="https://github.com/QuackEditor/Quack#support">Previous goals</a>
+      </div>
+      <p>Scan a code or click it to open your wallet.</p>
+      <div class="coins">
+        <a href="bitcoin:bc1qjs7af45y6cea5c7dq0w2et0yjlp3dy5rxclzps?message=quack">
+          <img src="https://raw.githubusercontent.com/QuackEditor/Quack/main/assets/btc.png" width="2048" height="2048" alt="Bitcoin QR code" loading="lazy">
+          Bitcoin
+        </a>
+        <a href="litecoin:ltc1q6x0fag0pmlm9tgaw06fhkqm6ykhkktmx26m83n?message=quack">
+          <img src="https://raw.githubusercontent.com/QuackEditor/Quack/main/assets/ltc.png" width="2048" height="2048" alt="Litecoin QR code" loading="lazy">
+          Litecoin
+        </a>
+      </div>
+      <a class="coffee" href="https://www.buymeacoffee.com/stagas"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" width="181" height="50" alt="Buy me a coffee" loading="lazy"></a>
+    </dialog>
+</body>
+</html>

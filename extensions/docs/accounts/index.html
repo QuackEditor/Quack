@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en" data-theme="quack">
+<head>
+  <meta charset="utf-8">
+  <meta name="theme-color" content="#17191f">
+  <script>
+    try { document.documentElement.dataset.theme = localStorage.getItem('quack-theme') || 'quack' } catch {}
+  </script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Accounts · Quack Extension Docs</title>
+  <meta name="description" content="Let Quack handle logins. Your extension sees the chosen account&#39;s name and server. Quack keeps the token and attaches it to approved requests.">
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
+  
+  <link rel="canonical" href="https://quackeditor.com/extensions/docs/accounts/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Quack">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:url" content="https://quackeditor.com/extensions/docs/accounts/">
+  <meta property="og:title" content="Accounts · Quack Extension Docs">
+  <meta property="og:description" content="Let Quack handle logins. Your extension sees the chosen account&#39;s name and server. Quack keeps the token and attaches it to approved requests.">
+  <meta property="og:image" content="https://quackeditor.com/extensions/share.jpg">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Quack Extensions directory showing search, categories and install buttons for Bun Tests, Go Tests and Issues &amp; Pull Requests">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Accounts · Quack Extension Docs">
+  <meta name="twitter:description" content="Let Quack handle logins. Your extension sees the chosen account&#39;s name and server. Quack keeps the token and attaches it to approved requests.">
+  <meta name="twitter:image" content="https://quackeditor.com/extensions/share.jpg">
+  <meta name="twitter:image:alt" content="Quack Extensions directory showing search, categories and install buttons for Bun Tests, Go Tests and Issues &amp; Pull Requests">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","description":"Let Quack handle logins. Your extension sees the chosen account's name and server. Quack keeps the token and attaches it to approved requests.","headline":"Accounts","image":"https://quackeditor.com/extensions/share.jpg","url":"https://quackeditor.com/extensions/docs/accounts/"}</script>
+  
+  <link rel="icon" href="/favicon.ico">
+  <link rel="apple-touch-icon" href="/assets/icons/quack/web/apple-touch-icon.png">
+  
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/extensions/directory.css?v=bbe58acf472bcffa">
+  <script src="/extensions/directory.js?v=eee5d56a28c474a3" defer></script>
+  
+  <link rel="stylesheet" href="/extensions/docs.css?v=e590adca0033854c">
+  <script src="/extensions/docs.js?v=196783986d950650" defer></script>
+  
+  <script src="/extensions/pond.js?v=cb22d26b63334ff0" type="module"></script>
+</head>
+<body class="handbook">
+<canvas aria-hidden="true"></canvas>
+<header>
+  <a class="wordmark" href="/" aria-label="Quack home"><img width="148" height="37" src="/assets/icons/quack/in-app/wordmark.svg" alt="Quack"></a>
+  <nav aria-label="Project and appearance">
+        <a href="https://github.com/QuackEditor/Quack" aria-label="Editor source on GitHub">
+          <svg viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true">
+            <path d="M12 .7a11.6 11.6 0 0 0-3.66 22.61c.58.1.79-.25.79-.56v-2.16c-3.23.7-3.91-1.36-3.91-1.36-.53-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.71.08-.71 1.17.08 1.79 1.2 1.79 1.2 1.04 1.78 2.73 1.27 3.4.97.1-.75.41-1.26.74-1.55-2.58-.29-5.29-1.29-5.29-5.74 0-1.27.45-2.31 1.19-3.12-.12-.29-.51-1.47.11-3.07 0 0 .98-.31 3.19 1.19a11 11 0 0 1 5.82 0c2.21-1.5 3.19-1.19 3.19-1.19.63 1.6.23 2.78.12 3.07.74.81 1.19 1.85 1.19 3.12 0 4.46-2.72 5.44-5.3 5.73.42.36.79 1.07.79 2.16v3.16c0 .31.21.67.8.56A11.6 11.6 0 0 0 12 .7Z"/>
+          </svg>
+          <span>GitHub</span>
+        </a>
+        <button id="support-open" aria-label="Support Quack" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5 4.2 12.8a5 5 0 0 1 7.1-7.1l.7.7.7-.7a5 5 0 0 1 7.1 7.1Z"/></svg>
+          <span>Support</span>
+        </button>
+        <button popovertarget="themes" aria-label="Choose theme" aria-keyshortcuts="T" title="Choose theme (T to cycle)">
+          <span class="swatch"></span>
+          <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div id="themes" popover>
+          <button data-theme="quack" aria-pressed="true"><span class="swatch"></span>Quack</button>
+          <button data-theme="monokai" aria-pressed="false"><span class="swatch"></span>Monokai</button>
+          <button data-theme="nord" aria-pressed="false"><span class="swatch"></span>Nord</button>
+          <button data-theme="daylight" aria-pressed="false"><span class="swatch"></span>Daylight</button>
+        </div>
+      </nav>
+</header>
+
+
+<div class="crumbs">
+  <a href="/extensions/">Extensions</a><span>/</span>
+  <a href="/extensions/docs/">Developer docs</a>
+  <button popovertarget="chapters">Browse docs <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+</div>
+
+<aside popover id="chapters" aria-label="All guides">
+  <a class="home-link" href="/extensions/docs/"><img src="/assets/icons/quack/web/favicon-96x96.png" alt="">Overview</a>
+  
+    <strong>First steps</strong>
+    <a href="/extensions/docs/getting-started/">Getting started</a><a href="/extensions/docs/manifest/">Manifest</a><a href="/extensions/docs/permissions/">Permissions</a>
+  
+    <strong>Inside the editor</strong>
+    <a href="/extensions/docs/commands/">Commands</a><a href="/extensions/docs/documents/">Documents</a><a href="/extensions/docs/views-and-pages/">Views and pages</a><a href="/extensions/docs/storage/">Storage</a>
+  
+    <strong>Outside the editor</strong>
+    <a href="/extensions/docs/networking/">Networking</a><a href="/extensions/docs/accounts/" aria-current="page">Accounts</a><a href="/extensions/docs/git/">Git</a><a href="/extensions/docs/tools/">Tools</a><a href="/extensions/docs/language-servers/">Language servers</a>
+  
+    <strong>Test and publish</strong>
+    <a href="/extensions/docs/testing/">Testing</a><a href="/extensions/docs/publishing/">Publishing</a><a href="/extensions/docs/troubleshooting/">Troubleshooting</a>
+  
+    <strong>API reference</strong>
+    <a href="/extensions/docs/api/quack/">Quack API</a><a href="/extensions/docs/api/context/">Command context</a><a href="/extensions/docs/api/types/">Types and errors</a><a href="/extensions/docs/api/manifest/">Manifest fields</a><a href="/extensions/docs/api/globals/">Host globals</a><a href="/extensions/docs/api/test/">Test API</a>
+  
+</aside>
+
+<div class="reading">
+  
+  <aside class="chapters" aria-label="All guides">
+  <a class="home-link" href="/extensions/docs/"><img src="/assets/icons/quack/web/favicon-96x96.png" alt="">Overview</a>
+  
+    <strong>First steps</strong>
+    <a href="/extensions/docs/getting-started/">Getting started</a><a href="/extensions/docs/manifest/">Manifest</a><a href="/extensions/docs/permissions/">Permissions</a>
+  
+    <strong>Inside the editor</strong>
+    <a href="/extensions/docs/commands/">Commands</a><a href="/extensions/docs/documents/">Documents</a><a href="/extensions/docs/views-and-pages/">Views and pages</a><a href="/extensions/docs/storage/">Storage</a>
+  
+    <strong>Outside the editor</strong>
+    <a href="/extensions/docs/networking/">Networking</a><a href="/extensions/docs/accounts/" aria-current="page">Accounts</a><a href="/extensions/docs/git/">Git</a><a href="/extensions/docs/tools/">Tools</a><a href="/extensions/docs/language-servers/">Language servers</a>
+  
+    <strong>Test and publish</strong>
+    <a href="/extensions/docs/testing/">Testing</a><a href="/extensions/docs/publishing/">Publishing</a><a href="/extensions/docs/troubleshooting/">Troubleshooting</a>
+  
+    <strong>API reference</strong>
+    <a href="/extensions/docs/api/quack/">Quack API</a><a href="/extensions/docs/api/context/">Command context</a><a href="/extensions/docs/api/types/">Types and errors</a><a href="/extensions/docs/api/manifest/">Manifest fields</a><a href="/extensions/docs/api/globals/">Host globals</a><a href="/extensions/docs/api/test/">Test API</a>
+  
+</aside>
+  <aside class="outline" aria-label="On this page">
+    <strong>On this page</strong>
+    <a href="#describe-the-service">Describe the service</a><a href="#read-as-the-user">Read as the user</a><a href="#confirm-changes">Confirm changes</a><a href="#manage-logins">Manage logins</a>
+    <a class="source" href="https://github.com/QuackEditor/extensions/blob/main/docs/accounts.md">View Markdown ↗</a>
+  </aside>
+  
+  <article class="guide">
+    
+    
+    <details class="jump"><summary>On this page</summary>
+      <a href="#describe-the-service">Describe the service</a><a href="#read-as-the-user">Read as the user</a><a href="#confirm-changes">Confirm changes</a><a href="#manage-logins">Manage logins</a>
+    </details>
+    
+    <h1 id="accounts">Accounts</h1>
+<p>Let Quack handle logins. Your extension sees the chosen account's name and server. Quack keeps the token and attaches it to approved requests.</p>
+<h2 id="describe-the-service">Describe the service</h2>
+<p>This example uses a fictional issue tracker. Replace the server, paths and field names with your service's API. Add the account under <code>permissions</code> in <code>quack.json</code>.</p>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="p">{</span>
+</span></span><span class="line"><span class="cl">  <span class="nt">&#34;accounts&#34;</span><span class="p">:</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">    <span class="nt">&#34;tracker&#34;</span><span class="p">:</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">      <span class="nt">&#34;title&#34;</span><span class="p">:</span> <span class="s2">&#34;Issue tracker&#34;</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">      <span class="nt">&#34;server&#34;</span><span class="p">:</span> <span class="s2">&#34;api.example.com&#34;</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">      <span class="nt">&#34;whoami&#34;</span><span class="p">:</span> <span class="p">{</span> <span class="nt">&#34;path&#34;</span><span class="p">:</span> <span class="s2">&#34;/user&#34;</span><span class="p">,</span> <span class="nt">&#34;name&#34;</span><span class="p">:</span> <span class="s2">&#34;login&#34;</span> <span class="p">},</span>
+</span></span><span class="line"><span class="cl">      <span class="nt">&#34;write&#34;</span><span class="p">:</span> <span class="kc">true</span>
+</span></span><span class="line"><span class="cl">    <span class="p">}</span>
+</span></span><span class="line"><span class="cl">  <span class="p">}</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre><p>Quack fetches <code>/user</code> to identify the login and reads the <code>login</code> field. Leave out <code>server</code> to let users supply their own instance. In that case construct URLs from the returned <code>login.server</code>. Omit <code>write</code> for a read-only extension.</p>
+<h2 id="read-as-the-user">Read as the user</h2>
+<p>Import <code>accounts</code>, <code>http</code> and <code>ui</code> from <code>&quot;quack&quot;</code>. Inside a user command, find the current login or offer to sign in. The user can dismiss the prompt.</p>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">const</span> <span class="nx">login</span> <span class="o">=</span> <span class="k">await</span> <span class="nx">accounts</span><span class="p">.</span><span class="nx">current</span><span class="p">(</span><span class="s2">&#34;tracker&#34;</span><span class="p">)</span> <span class="o">??</span> <span class="k">await</span> <span class="nx">ctx</span><span class="p">.</span><span class="nx">signIn</span><span class="p">(</span><span class="s2">&#34;tracker&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="k">if</span> <span class="p">(</span><span class="o">!</span><span class="nx">login</span><span class="p">)</span> <span class="k">return</span>
+</span></span><span class="line"><span class="cl"><span class="kr">const</span> <span class="nx">url</span> <span class="o">=</span> <span class="s2">&#34;https://&#34;</span> <span class="o">+</span> <span class="nx">login</span><span class="p">.</span><span class="nx">server</span> <span class="o">+</span> <span class="s2">&#34;/issues&#34;</span>
+</span></span><span class="line"><span class="cl"><span class="kr">const</span> <span class="nx">res</span> <span class="o">=</span> <span class="k">await</span> <span class="nx">http</span><span class="p">.</span><span class="nx">fetch</span><span class="p">(</span><span class="nx">url</span><span class="p">,</span> <span class="p">{</span> <span class="nx">account</span><span class="o">:</span> <span class="s2">&#34;tracker&#34;</span><span class="p">,</span> <span class="nx">signal</span>: <span class="kt">ctx.signal</span> <span class="p">})</span>
+</span></span><span class="line"><span class="cl"><span class="k">if</span> <span class="p">(</span><span class="o">!</span><span class="nx">res</span><span class="p">.</span><span class="nx">ok</span><span class="p">)</span> <span class="k">return</span> <span class="nx">ui</span><span class="p">.</span><span class="nx">notify</span><span class="p">(</span><span class="s2">&#34;Request failed &#34;</span> <span class="o">+</span> <span class="nx">res</span><span class="p">.</span><span class="nx">status</span><span class="p">,</span> <span class="s2">&#34;warning&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="kr">const</span> <span class="nx">issues</span> <span class="o">=</span> <span class="k">await</span> <span class="nx">res</span><span class="p">.</span><span class="nx">json</span><span class="p">&lt;</span><span class="nt">unknown</span><span class="p">&gt;()</span>
+</span></span><span class="line"><span class="cl"><span class="k">if</span> <span class="p">(</span><span class="nb">Array</span><span class="p">.</span><span class="nx">isArray</span><span class="p">(</span><span class="nx">issues</span><span class="p">))</span> <span class="k">await</span> <span class="nx">ui</span><span class="p">.</span><span class="nx">notify</span><span class="p">(</span><span class="nx">issues</span><span class="p">.</span><span class="nx">length</span> <span class="o">+</span> <span class="s2">&#34; issues&#34;</span><span class="p">)</span>
+</span></span></code></pre><p>The account allows GET and HEAD on its server without a separate <code>hosts</code> entry. Authenticated requests never follow redirects. See <a href="/extensions/docs/api/types/#fetchoptions">FetchOptions</a> for allowed headers.</p>
+<h2 id="confirm-changes">Confirm changes</h2>
+<p>For a separate <strong>Create issue</strong> command, use the same login and URL setup. Show a short description of the proposed action. Quack displays the account, URL, summary and body for the user to confirm.</p>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">const</span> <span class="nx">title</span> <span class="o">=</span> <span class="k">await</span> <span class="nx">ctx</span><span class="p">.</span><span class="nx">prompt</span><span class="p">({</span> <span class="nx">title</span><span class="o">:</span> <span class="s2">&#34;Issue title&#34;</span> <span class="p">})</span>
+</span></span><span class="line"><span class="cl"><span class="k">if</span> <span class="p">(</span><span class="o">!</span><span class="nx">title</span><span class="p">)</span> <span class="k">return</span>
+</span></span><span class="line"><span class="cl"><span class="kr">const</span> <span class="nx">reply</span> <span class="o">=</span> <span class="k">await</span> <span class="nx">ctx</span><span class="p">.</span><span class="nx">send</span><span class="p">(</span><span class="nx">url</span><span class="p">,</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">  <span class="nx">account</span><span class="o">:</span> <span class="s2">&#34;tracker&#34;</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">  <span class="nx">summary</span><span class="o">:</span> <span class="s2">&#34;Create issue &#34;</span> <span class="o">+</span> <span class="nx">title</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">  <span class="nx">headers</span><span class="o">:</span> <span class="p">{</span> <span class="s2">&#34;Content-Type&#34;</span><span class="o">:</span> <span class="s2">&#34;application/json&#34;</span> <span class="p">},</span>
+</span></span><span class="line"><span class="cl">  <span class="nx">body</span>: <span class="kt">JSON.stringify</span><span class="p">({</span> <span class="nx">title</span> <span class="p">})</span>
+</span></span><span class="line"><span class="cl"><span class="p">})</span>
+</span></span><span class="line"><span class="cl"><span class="k">if</span> <span class="p">(</span><span class="nx">reply</span><span class="p">)</span> <span class="k">await</span> <span class="nx">ui</span><span class="p">.</span><span class="nx">notify</span><span class="p">(</span><span class="nx">reply</span><span class="p">.</span><span class="nx">ok</span> <span class="o">?</span> <span class="s2">&#34;Issue created&#34;</span> <span class="o">:</span> <span class="s2">&#34;Request failed &#34;</span> <span class="o">+</span> <span class="nx">reply</span><span class="p">.</span><span class="nx">status</span><span class="p">)</span>
+</span></span></code></pre><p>A declined request returns <code>undefined</code>. Every write needs consent, including a POST used to read GraphQL data.</p>
+<h2 id="manage-logins">Manage logins</h2>
+<p>The chosen login is scoped to the project. A cached login may fail its first request with <code>SignedOut</code>. Offer sign-in again on a user action. <code>await accounts.signOut(&quot;tracker&quot;)</code> forgets the project choice.</p>
+<p>The <a href="/extensions/docs/api/manifest/#permissionsaccounts">schema</a> covers <code>auth</code>, optional token commands and <code>gitServer</code> for offering a matching Git login. See <a href="https://github.com/QuackEditor/quack-ext-issues">Issues &amp; Pull Requests</a> for a working integration.</p>
+
+    
+    <div class="adjacent">
+      <a href="/extensions/docs/networking/"><small>← Previous</small>Networking</a>
+      <a href="/extensions/docs/git/" rel="next"><small>Next →</small>Git</a>
+    </div>
+    
+  </article>
+</div>
+<footer><a href="/extensions/">← Extensions</a>
+  <a href="https://github.com/QuackEditor/extensions/blob/main/docs/accounts.md">View Markdown ↗</a>
+</footer>
+
+
+
+
+
+
+
+
+
+
+
+<dialog id="support" aria-labelledby="support-title">
+      <form method="dialog"><button class="close" aria-label="Close support"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></form>
+      <h2 id="support-title">Bread for the duck</h2>
+      <div class="goal">
+        <h3>Our goal: introduce the duck to Windows</h3>
+        <p>A €49 code-signing certificate puts a verified name on Quack, so Windows can start getting to know it.</p>
+        <!-- The path is 49 units long, one per euro. The first dash is the amount raised. -->
+        <svg viewBox="0 0 616 40" fill="none" aria-hidden="true">
+          <path d="M12 20q18.5-20 37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0"/>
+          <path pathLength="49" stroke-dasharray="29.11 49" d="M12 20q18.5-20 37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0"/>
+        </svg>
+        <div class="raised"><span><strong>€29.11</strong> raised</span><span>€49</span></div>
+        <a class="previous" href="https://github.com/QuackEditor/Quack#support">Previous goals</a>
+      </div>
+      <p>Scan a code or click it to open your wallet.</p>
+      <div class="coins">
+        <a href="bitcoin:bc1qjs7af45y6cea5c7dq0w2et0yjlp3dy5rxclzps?message=quack">
+          <img src="https://raw.githubusercontent.com/QuackEditor/Quack/main/assets/btc.png" width="2048" height="2048" alt="Bitcoin QR code" loading="lazy">
+          Bitcoin
+        </a>
+        <a href="litecoin:ltc1q6x0fag0pmlm9tgaw06fhkqm6ykhkktmx26m83n?message=quack">
+          <img src="https://raw.githubusercontent.com/QuackEditor/Quack/main/assets/ltc.png" width="2048" height="2048" alt="Litecoin QR code" loading="lazy">
+          Litecoin
+        </a>
+      </div>
+      <a class="coffee" href="https://www.buymeacoffee.com/stagas"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" width="181" height="50" alt="Buy me a coffee" loading="lazy"></a>
+    </dialog>
+</body>
+</html>

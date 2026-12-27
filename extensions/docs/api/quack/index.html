@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="en" data-theme="quack">
+<head>
+  <meta charset="utf-8">
+  <meta name="theme-color" content="#17191f">
+  <script>
+    try { document.documentElement.dataset.theme = localStorage.getItem('quack-theme') || 'quack' } catch {}
+  </script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Quack API · Quack Extension Docs</title>
+  <meta name="description" content="Import these namespaces from &#34;quack&#34;. See also command context and types and errors.">
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
+  
+  <link rel="canonical" href="https://quackeditor.com/extensions/docs/api/quack/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Quack">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:url" content="https://quackeditor.com/extensions/docs/api/quack/">
+  <meta property="og:title" content="Quack API · Quack Extension Docs">
+  <meta property="og:description" content="Import these namespaces from &#34;quack&#34;. See also command context and types and errors.">
+  <meta property="og:image" content="https://quackeditor.com/extensions/share.jpg">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Quack Extensions directory showing search, categories and install buttons for Bun Tests, Go Tests and Issues &amp; Pull Requests">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Quack API · Quack Extension Docs">
+  <meta name="twitter:description" content="Import these namespaces from &#34;quack&#34;. See also command context and types and errors.">
+  <meta name="twitter:image" content="https://quackeditor.com/extensions/share.jpg">
+  <meta name="twitter:image:alt" content="Quack Extensions directory showing search, categories and install buttons for Bun Tests, Go Tests and Issues &amp; Pull Requests">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","description":"Import these namespaces from \"quack\". See also command context and types and errors.","headline":"Quack API","image":"https://quackeditor.com/extensions/share.jpg","url":"https://quackeditor.com/extensions/docs/api/quack/"}</script>
+  
+  <link rel="icon" href="/favicon.ico">
+  <link rel="apple-touch-icon" href="/assets/icons/quack/web/apple-touch-icon.png">
+  
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/extensions/directory.css?v=bbe58acf472bcffa">
+  <script src="/extensions/directory.js?v=eee5d56a28c474a3" defer></script>
+  
+  <link rel="stylesheet" href="/extensions/docs.css?v=e590adca0033854c">
+  <script src="/extensions/docs.js?v=196783986d950650" defer></script>
+  
+  <script src="/extensions/pond.js?v=cb22d26b63334ff0" type="module"></script>
+</head>
+<body class="handbook">
+<canvas aria-hidden="true"></canvas>
+<header>
+  <a class="wordmark" href="/" aria-label="Quack home"><img width="148" height="37" src="/assets/icons/quack/in-app/wordmark.svg" alt="Quack"></a>
+  <nav aria-label="Project and appearance">
+        <a href="https://github.com/QuackEditor/Quack" aria-label="Editor source on GitHub">
+          <svg viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true">
+            <path d="M12 .7a11.6 11.6 0 0 0-3.66 22.61c.58.1.79-.25.79-.56v-2.16c-3.23.7-3.91-1.36-3.91-1.36-.53-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.71.08-.71 1.17.08 1.79 1.2 1.79 1.2 1.04 1.78 2.73 1.27 3.4.97.1-.75.41-1.26.74-1.55-2.58-.29-5.29-1.29-5.29-5.74 0-1.27.45-2.31 1.19-3.12-.12-.29-.51-1.47.11-3.07 0 0 .98-.31 3.19 1.19a11 11 0 0 1 5.82 0c2.21-1.5 3.19-1.19 3.19-1.19.63 1.6.23 2.78.12 3.07.74.81 1.19 1.85 1.19 3.12 0 4.46-2.72 5.44-5.3 5.73.42.36.79 1.07.79 2.16v3.16c0 .31.21.67.8.56A11.6 11.6 0 0 0 12 .7Z"/>
+          </svg>
+          <span>GitHub</span>
+        </a>
+        <button id="support-open" aria-label="Support Quack" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5 4.2 12.8a5 5 0 0 1 7.1-7.1l.7.7.7-.7a5 5 0 0 1 7.1 7.1Z"/></svg>
+          <span>Support</span>
+        </button>
+        <button popovertarget="themes" aria-label="Choose theme" aria-keyshortcuts="T" title="Choose theme (T to cycle)">
+          <span class="swatch"></span>
+          <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div id="themes" popover>
+          <button data-theme="quack" aria-pressed="true"><span class="swatch"></span>Quack</button>
+          <button data-theme="monokai" aria-pressed="false"><span class="swatch"></span>Monokai</button>
+          <button data-theme="nord" aria-pressed="false"><span class="swatch"></span>Nord</button>
+          <button data-theme="daylight" aria-pressed="false"><span class="swatch"></span>Daylight</button>
+        </div>
+      </nav>
+</header>
+
+
+<div class="crumbs">
+  <a href="/extensions/">Extensions</a><span>/</span>
+  <a href="/extensions/docs/">Developer docs</a>
+  <button popovertarget="chapters">Browse docs <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+</div>
+
+<aside popover id="chapters" aria-label="All guides">
+  <a class="home-link" href="/extensions/docs/"><img src="/assets/icons/quack/web/favicon-96x96.png" alt="">Overview</a>
+  
+    <strong>First steps</strong>
+    <a href="/extensions/docs/getting-started/">Getting started</a><a href="/extensions/docs/manifest/">Manifest</a><a href="/extensions/docs/permissions/">Permissions</a>
+  
+    <strong>Inside the editor</strong>
+    <a href="/extensions/docs/commands/">Commands</a><a href="/extensions/docs/documents/">Documents</a><a href="/extensions/docs/views-and-pages/">Views and pages</a><a href="/extensions/docs/storage/">Storage</a>
+  
+    <strong>Outside the editor</strong>
+    <a href="/extensions/docs/networking/">Networking</a><a href="/extensions/docs/accounts/">Accounts</a><a href="/extensions/docs/git/">Git</a><a href="/extensions/docs/tools/">Tools</a><a href="/extensions/docs/language-servers/">Language servers</a>
+  
+    <strong>Test and publish</strong>
+    <a href="/extensions/docs/testing/">Testing</a><a href="/extensions/docs/publishing/">Publishing</a><a href="/extensions/docs/troubleshooting/">Troubleshooting</a>
+  
+    <strong>API reference</strong>
+    <a href="/extensions/docs/api/quack/" aria-current="page">Quack API</a><a href="/extensions/docs/api/context/">Command context</a><a href="/extensions/docs/api/types/">Types and errors</a><a href="/extensions/docs/api/manifest/">Manifest fields</a><a href="/extensions/docs/api/globals/">Host globals</a><a href="/extensions/docs/api/test/">Test API</a>
+  
+</aside>
+
+<div class="reading">
+  
+  <aside class="chapters" aria-label="All guides">
+  <a class="home-link" href="/extensions/docs/"><img src="/assets/icons/quack/web/favicon-96x96.png" alt="">Overview</a>
+  
+    <strong>First steps</strong>
+    <a href="/extensions/docs/getting-started/">Getting started</a><a href="/extensions/docs/manifest/">Manifest</a><a href="/extensions/docs/permissions/">Permissions</a>
+  
+    <strong>Inside the editor</strong>
+    <a href="/extensions/docs/commands/">Commands</a><a href="/extensions/docs/documents/">Documents</a><a href="/extensions/docs/views-and-pages/">Views and pages</a><a href="/extensions/docs/storage/">Storage</a>
+  
+    <strong>Outside the editor</strong>
+    <a href="/extensions/docs/networking/">Networking</a><a href="/extensions/docs/accounts/">Accounts</a><a href="/extensions/docs/git/">Git</a><a href="/extensions/docs/tools/">Tools</a><a href="/extensions/docs/language-servers/">Language servers</a>
+  
+    <strong>Test and publish</strong>
+    <a href="/extensions/docs/testing/">Testing</a><a href="/extensions/docs/publishing/">Publishing</a><a href="/extensions/docs/troubleshooting/">Troubleshooting</a>
+  
+    <strong>API reference</strong>
+    <a href="/extensions/docs/api/quack/" aria-current="page">Quack API</a><a href="/extensions/docs/api/context/">Command context</a><a href="/extensions/docs/api/types/">Types and errors</a><a href="/extensions/docs/api/manifest/">Manifest fields</a><a href="/extensions/docs/api/globals/">Host globals</a><a href="/extensions/docs/api/test/">Test API</a>
+  
+</aside>
+  <aside class="outline" aria-label="On this page">
+    <strong>On this page</strong>
+    <a href="#commands">commands</a><a href="#commandsregister" class="sub">commands.register</a><a href="#views">views</a><a href="#viewsregister" class="sub">views.register</a><a href="#viewsrefresh" class="sub">views.refresh</a><a href="#documents">documents</a><a href="#documentsactive" class="sub">documents.active</a><a href="#documentsread" class="sub">documents.read</a><a href="#documentsedit" class="sub">documents.edit</a><a href="#documentsondidchange" class="sub">documents.onDidChange</a><a href="#documentsondidsave" class="sub">documents.onDidSave</a><a href="#documentsondidactivate" class="sub">documents.onDidActivate</a><a href="#project">project</a><a href="#projectname" class="sub">project.name</a><a href="#projectreadfile" class="sub">project.readFile</a><a href="#accounts">accounts</a><a href="#accountscurrent" class="sub">accounts.current</a><a href="#accountssignout" class="sub">accounts.signOut</a><a href="#git">git</a><a href="#gitstatus" class="sub">git.status</a><a href="#http">http</a><a href="#httpfetch" class="sub">http.fetch</a><a href="#storage">storage</a><a href="#storageget" class="sub">storage.get</a><a href="#storageset" class="sub">storage.set</a><a href="#storageremove" class="sub">storage.remove</a><a href="#ui">ui</a><a href="#uinotify" class="sub">ui.notify</a><a href="#uisetstatus" class="sub">ui.setStatus</a><a href="#uisetproblems" class="sub">ui.setProblems</a>
+    <a class="source" href="https://github.com/QuackEditor/extensions/blob/main/docs/api/quack.md">View Markdown ↗</a>
+  </aside>
+  
+  <article class="guide">
+    
+    
+    <details class="jump"><summary>On this page</summary>
+      <a href="#commands">commands</a><a href="#commandsregister" class="sub">commands.register</a><a href="#views">views</a><a href="#viewsregister" class="sub">views.register</a><a href="#viewsrefresh" class="sub">views.refresh</a><a href="#documents">documents</a><a href="#documentsactive" class="sub">documents.active</a><a href="#documentsread" class="sub">documents.read</a><a href="#documentsedit" class="sub">documents.edit</a><a href="#documentsondidchange" class="sub">documents.onDidChange</a><a href="#documentsondidsave" class="sub">documents.onDidSave</a><a href="#documentsondidactivate" class="sub">documents.onDidActivate</a><a href="#project">project</a><a href="#projectname" class="sub">project.name</a><a href="#projectreadfile" class="sub">project.readFile</a><a href="#accounts">accounts</a><a href="#accountscurrent" class="sub">accounts.current</a><a href="#accountssignout" class="sub">accounts.signOut</a><a href="#git">git</a><a href="#gitstatus" class="sub">git.status</a><a href="#http">http</a><a href="#httpfetch" class="sub">http.fetch</a><a href="#storage">storage</a><a href="#storageget" class="sub">storage.get</a><a href="#storageset" class="sub">storage.set</a><a href="#storageremove" class="sub">storage.remove</a><a href="#ui">ui</a><a href="#uinotify" class="sub">ui.notify</a><a href="#uisetstatus" class="sub">ui.setStatus</a><a href="#uisetproblems" class="sub">ui.setProblems</a>
+    </details>
+    
+    <h1 id="quack-api">Quack API</h1>
+<p>Import these namespaces from <code>&quot;quack&quot;</code>. See also <a href="/extensions/docs/api/context/">command context</a> and <a href="/extensions/docs/api/types/">types and errors</a>.</p>
+<blockquote>
+<p>Generated from the latest stable Quack SDK. <a href="/extensions/docs/">All guides</a></p>
+</blockquote>
+<p>The API of Quack extensions, versions 1 and 2.</p>
+<p>Quack never waits for an extension. An extension starts when the user runs
+one of its commands or opens one of its views, every call returns a promise, and events arrive after
+the fact. Code that runs for over a second without <code>await</code> is stopped.</p>
+<h2 id="commands">commands</h2>
+<h3 id="commandsregister">commands.register</h3>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kd">function</span> <span class="nx">register</span><span class="p">(</span><span class="nx">id</span>: <span class="kt">string</span><span class="p">,</span> <span class="nx">handler</span>: <span class="kt">CommandHandler</span><span class="p">)</span><span class="o">:</span> <span class="nx">Disposable</span>
+</span></span></code></pre><p>Sets the code of a command. Call it in <code>activate</code>, once for each command
+in quack.json, which also holds the title.</p>
+<p><strong>Throws</strong> QuackError &quot;InvalidArgument&quot; if quack.json doesn't declare the command</p>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">export</span> <span class="kd">function</span> <span class="nx">activate</span><span class="p">()</span><span class="o">:</span> <span class="k">void</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">  <span class="nx">commands</span><span class="p">.</span><span class="nx">register</span><span class="p">(</span><span class="s2">&#34;hello&#34;</span><span class="p">,</span> <span class="p">{</span> <span class="nx">run</span><span class="o">:</span> <span class="p">()</span> <span class="o">=&gt;</span> <span class="nx">ui</span><span class="p">.</span><span class="nx">notify</span><span class="p">(</span><span class="s2">&#34;Hello&#34;</span><span class="p">)</span> <span class="p">})</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre><h2 id="views">views</h2>
+<p>Lists in the sidebar. The user opens them from the command palette.</p>
+<h3 id="viewsregister">views.register</h3>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kd">function</span> <span class="nx">register</span><span class="p">(</span><span class="nx">id</span>: <span class="kt">string</span><span class="p">,</span> <span class="nx">provider</span>: <span class="kt">ViewProvider</span><span class="p">)</span><span class="o">:</span> <span class="nx">Disposable</span>
+</span></span></code></pre><p>Sets the code of a view. Call it in <code>activate</code>, once for each view in
+quack.json, which also holds the title.</p>
+<p><strong>Throws</strong> QuackError &quot;InvalidArgument&quot; if quack.json doesn't declare the view</p>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kd">let</span> <span class="nx">count</span> <span class="o">=</span> <span class="mi">50</span>
+</span></span><span class="line"><span class="cl"><span class="nx">views</span><span class="p">.</span><span class="nx">register</span><span class="p">(</span><span class="s2">&#34;issues&#34;</span><span class="p">,</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">async</span> <span class="nx">items</span><span class="p">({</span> <span class="nx">signal</span> <span class="p">})</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">    <span class="kr">const</span> <span class="nx">issues</span> <span class="o">=</span> <span class="k">await</span> <span class="nx">load</span><span class="p">(</span><span class="nx">count</span><span class="p">,</span> <span class="nx">signal</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">    <span class="kr">const</span> <span class="nx">rows</span>: <span class="kt">ViewItem</span><span class="p">[]</span> <span class="o">=</span> <span class="nx">issues</span><span class="p">.</span><span class="nx">map</span><span class="p">(</span><span class="nx">v</span> <span class="o">=&gt;</span> <span class="p">({</span> <span class="nx">id</span><span class="o">:</span> <span class="sb">`issue-</span><span class="si">${</span><span class="nx">v</span><span class="p">.</span><span class="nx">id</span><span class="si">}</span><span class="sb">`</span><span class="p">,</span> <span class="nx">label</span>: <span class="kt">v.title</span><span class="p">,</span> <span class="nx">icon</span><span class="o">:</span> <span class="s2">&#34;dot&#34;</span><span class="p">,</span> <span class="nx">color</span><span class="o">:</span> <span class="s2">&#34;green&#34;</span> <span class="p">}))</span>
+</span></span><span class="line"><span class="cl">    <span class="k">return</span> <span class="nx">issues</span><span class="p">.</span><span class="nx">length</span> <span class="o">&lt;</span> <span class="nx">count</span> <span class="o">?</span> <span class="nx">rows</span> <span class="o">:</span> <span class="p">[...</span><span class="nx">rows</span><span class="p">,</span> <span class="p">{</span> <span class="nx">id</span><span class="o">:</span> <span class="s2">&#34;more&#34;</span><span class="p">,</span> <span class="nx">label</span><span class="o">:</span> <span class="s2">&#34;Load more&#34;</span> <span class="p">}]</span>
+</span></span><span class="line"><span class="cl">  <span class="p">},</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">async</span> <span class="nx">open</span><span class="p">(</span><span class="nx">ctx</span><span class="p">,</span> <span class="nx">item</span><span class="p">)</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">    <span class="k">if</span> <span class="p">(</span><span class="nx">item</span> <span class="o">===</span> <span class="s2">&#34;more&#34;</span><span class="p">)</span> <span class="p">{</span> <span class="nx">count</span> <span class="o">+=</span> <span class="mi">50</span><span class="p">;</span> <span class="k">return</span> <span class="nx">views</span><span class="p">.</span><span class="nx">refresh</span><span class="p">(</span><span class="s2">&#34;issues&#34;</span><span class="p">)</span> <span class="p">}</span>
+</span></span><span class="line"><span class="cl">    <span class="k">await</span> <span class="nx">ctx</span><span class="p">.</span><span class="nx">showPage</span><span class="p">(</span><span class="k">await</span> <span class="nx">describe</span><span class="p">(</span><span class="nx">item</span><span class="p">,</span> <span class="nx">ctx</span><span class="p">.</span><span class="nx">signal</span><span class="p">))</span>
+</span></span><span class="line"><span class="cl">  <span class="p">},</span>
+</span></span><span class="line"><span class="cl"><span class="p">})</span>
+</span></span></code></pre><h3 id="viewsrefresh">views.refresh</h3>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kd">function</span> <span class="nx">refresh</span><span class="p">(</span><span class="nx">id</span>: <span class="kt">string</span><span class="p">)</span><span class="o">:</span> <span class="nx">Promise</span><span class="p">&lt;</span><span class="nt">void</span><span class="p">&gt;</span>
+</span></span></code></pre><p>Asks for the rows again if the view is open. Selected and expanded items stay. At most 4 times a second.</p>
+<h2 id="documents">documents</h2>
+<p>Open documents, including unsaved changes. Needs <code>&quot;documents&quot;: &quot;read&quot;</code> in permissions.</p>
+<h3 id="documentsactive">documents.active</h3>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kd">function</span> <span class="nx">active</span><span class="p">()</span><span class="o">:</span> <span class="nx">Promise</span><span class="p">&lt;</span><span class="nt">ActiveDocument</span> <span class="err">|</span> <span class="na">null</span><span class="p">&gt;</span>
+</span></span></code></pre><p>The document in the current tab, or null, for example in a comparison or a binary file.</p>
+<h3 id="documentsread">documents.read</h3>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kd">function</span> <span class="nx">read</span><span class="p">(</span><span class="nx">path</span>: <span class="kt">string</span><span class="p">,</span> <span class="nx">options?</span>: <span class="kt">CallOptions</span><span class="p">)</span><span class="o">:</span> <span class="nx">Promise</span><span class="p">&lt;</span><span class="nt">DocumentText</span><span class="p">&gt;</span>
+</span></span></code></pre><p>Reads an open document of at most 1 MiB.</p>
+<p><strong>Throws</strong> QuackError &quot;NotFound&quot; if it isn't open, or &quot;TooLarge&quot;</p>
+<h3 id="documentsedit">documents.edit</h3>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kd">function</span> <span class="nx">edit</span><span class="p">(</span><span class="nx">path</span>: <span class="kt">string</span><span class="p">,</span> <span class="nx">revision</span>: <span class="kt">string</span><span class="p">,</span> <span class="nx">edits</span>: <span class="kt">readonly</span> <span class="nx">TextEdit</span><span class="p">[])</span><span class="o">:</span> <span class="nx">Promise</span><span class="o">&lt;</span><span class="p">{</span> <span class="kr">readonly</span> <span class="nx">revision</span>: <span class="kt">string</span> <span class="p">}</span><span class="o">&gt;</span>
+</span></span></code></pre><p>Changes the document in the current tab as one undo step, without saving
+it. Needs <code>&quot;documents&quot;: &quot;edit&quot;</code>. All ranges refer to the text of
+<code>revision</code> and must not overlap. At most 1,000 edits and 1 MiB of text.</p>
+<p><strong>Returns</strong> the new revision</p>
+<p><strong>Throws</strong> QuackError &quot;StaleDocument&quot; if the user has typed since. Read the document again and compute new edits, or give up.</p>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">const</span> <span class="nx">doc</span> <span class="o">=</span> <span class="k">await</span> <span class="nx">documents</span><span class="p">.</span><span class="nx">active</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl"><span class="k">if</span> <span class="p">(</span><span class="nx">doc</span><span class="p">)</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">const</span> <span class="p">{</span> <span class="nx">text</span><span class="p">,</span> <span class="nx">revision</span> <span class="p">}</span> <span class="o">=</span> <span class="k">await</span> <span class="nx">documents</span><span class="p">.</span><span class="nx">read</span><span class="p">(</span><span class="nx">doc</span><span class="p">.</span><span class="nx">path</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">const</span> <span class="nx">start</span> <span class="o">=</span> <span class="p">{</span> <span class="nx">line</span>: <span class="kt">0</span><span class="p">,</span> <span class="nx">character</span>: <span class="kt">0</span> <span class="p">}</span>
+</span></span><span class="line"><span class="cl">  <span class="k">if</span> <span class="p">(</span><span class="o">!</span><span class="nx">text</span><span class="p">.</span><span class="nx">startsWith</span><span class="p">(</span><span class="s2">&#34;//&#34;</span><span class="p">))</span> <span class="k">await</span> <span class="nx">documents</span><span class="p">.</span><span class="nx">edit</span><span class="p">(</span><span class="nx">doc</span><span class="p">.</span><span class="nx">path</span><span class="p">,</span> <span class="nx">revision</span><span class="p">,</span> <span class="p">[{</span> <span class="nx">range</span><span class="o">:</span> <span class="p">{</span> <span class="nx">start</span><span class="p">,</span> <span class="nx">end</span>: <span class="kt">start</span> <span class="p">},</span> <span class="nx">text</span><span class="o">:</span> <span class="s2">&#34;// Title\n&#34;</span> <span class="p">}])</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre><h3 id="documentsondidchange">documents.onDidChange</h3>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kd">function</span> <span class="nx">onDidChange</span><span class="p">(</span><span class="nx">f</span><span class="o">:</span> <span class="p">(</span><span class="nx">event</span><span class="o">:</span> <span class="p">{</span> <span class="kr">readonly</span> <span class="nx">path</span>: <span class="kt">string</span> <span class="p">})</span> <span class="o">=&gt;</span> <span class="k">void</span> <span class="o">|</span> <span class="nx">Promise</span><span class="p">&lt;</span><span class="nt">void</span><span class="p">&gt;)</span><span class="o">:</span> <span class="nx">Disposable</span>
+</span></span></code></pre><p>Called after the user pauses typing. Several changes arrive as one event,
+and a busy extension can miss some.</p>
+<h3 id="documentsondidsave">documents.onDidSave</h3>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kd">function</span> <span class="nx">onDidSave</span><span class="p">(</span><span class="nx">f</span><span class="o">:</span> <span class="p">(</span><span class="nx">event</span><span class="o">:</span> <span class="p">{</span> <span class="kr">readonly</span> <span class="nx">path</span>: <span class="kt">string</span> <span class="p">})</span> <span class="o">=&gt;</span> <span class="k">void</span> <span class="o">|</span> <span class="nx">Promise</span><span class="p">&lt;</span><span class="nt">void</span><span class="p">&gt;)</span><span class="o">:</span> <span class="nx">Disposable</span>
+</span></span></code></pre><p>Called after a file was saved. It can't change or delay the save.</p>
+<h3 id="documentsondidactivate">documents.onDidActivate</h3>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kd">function</span> <span class="nx">onDidActivate</span><span class="p">(</span><span class="nx">f</span><span class="o">:</span> <span class="p">(</span><span class="nx">event</span><span class="o">:</span> <span class="p">{</span> <span class="kr">readonly</span> <span class="nx">path</span>: <span class="kt">string</span> <span class="p">})</span> <span class="o">=&gt;</span> <span class="k">void</span> <span class="o">|</span> <span class="nx">Promise</span><span class="p">&lt;</span><span class="nt">void</span><span class="p">&gt;)</span><span class="o">:</span> <span class="nx">Disposable</span>
+</span></span></code></pre><p>Called after another document came into view.</p>
+<h2 id="project">project</h2>
+<h3 id="projectname">project.name</h3>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">const</span> <span class="nx">name</span>: <span class="kt">string</span>
+</span></span></code></pre><p>The name of the project's folder.</p>
+<h3 id="projectreadfile">project.readFile</h3>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kd">function</span> <span class="nx">readFile</span><span class="p">(</span><span class="nx">path</span>: <span class="kt">string</span><span class="p">,</span> <span class="nx">options?</span>: <span class="kt">CallOptions</span><span class="p">)</span><span class="o">:</span> <span class="nx">Promise</span><span class="p">&lt;</span><span class="nt">string</span><span class="p">&gt;</span>
+</span></span></code></pre><p>Reads a UTF-8 file of at most 1 MiB from disk, without unsaved changes.
+Needs <code>&quot;project&quot;: &quot;read&quot;</code>.</p>
+<p><strong>Parameter</strong> <code>path</code> relative to the project, with forward slashes</p>
+<p><strong>Throws</strong> QuackError &quot;NotFound&quot;, &quot;TooLarge&quot; or &quot;InvalidArgument&quot;</p>
+<h2 id="accounts">accounts</h2>
+<p>Logins that the user chose for this project. quack.json describes each
+account, see <code>&quot;accounts&quot;</code> in its schema. Extensions never see a token.</p>
+<h3 id="accountscurrent">accounts.current</h3>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kd">function</span> <span class="nx">current</span><span class="p">(</span><span class="nx">account</span>: <span class="kt">string</span><span class="p">)</span><span class="o">:</span> <span class="nx">Promise</span><span class="p">&lt;</span><span class="nt">Login</span> <span class="err">|</span> <span class="na">null</span><span class="p">&gt;</span>
+</span></span></code></pre><p>The chosen login, or null. It isn't checked before the first request.</p>
+<h3 id="accountssignout">accounts.signOut</h3>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kd">function</span> <span class="nx">signOut</span><span class="p">(</span><span class="nx">account</span>: <span class="kt">string</span><span class="p">)</span><span class="o">:</span> <span class="nx">Promise</span><span class="p">&lt;</span><span class="nt">void</span><span class="p">&gt;</span>
+</span></span></code></pre><p>Forgets the login in this project.</p>
+<h2 id="git">git</h2>
+<h3 id="gitstatus">git.status</h3>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kd">function</span> <span class="nx">status</span><span class="p">(</span><span class="nx">options?</span>: <span class="kt">CallOptions</span><span class="p">)</span><span class="o">:</span> <span class="nx">Promise</span><span class="p">&lt;</span><span class="nt">GitStatus</span><span class="p">&gt;</span>
+</span></span></code></pre><p>Needs <code>&quot;git&quot;: &quot;read&quot;</code>.</p>
+<p><strong>Throws</strong> QuackError &quot;NotFound&quot; if the project has no repository</p>
+<h2 id="http">http</h2>
+<h3 id="httpfetch">http.fetch</h3>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kd">function</span> <span class="nx">fetch</span><span class="p">(</span><span class="nx">url</span>: <span class="kt">string</span><span class="p">,</span> <span class="nx">options?</span>: <span class="kt">FetchOptions</span><span class="p">)</span><span class="o">:</span> <span class="nx">Promise</span><span class="p">&lt;</span><span class="nt">Response</span><span class="p">&gt;</span>
+</span></span></code></pre><p>Sends an https request to a host listed in <code>&quot;hosts&quot;</code> in permissions, with
+a limit of 30 seconds and a 3 MiB response. Redirects can only lead to
+listed hosts. A request with an account needs no entry in <code>&quot;hosts&quot;</code>.</p>
+<p><strong>Throws</strong> QuackError &quot;PermissionDenied&quot;, &quot;Network&quot;, &quot;TooLarge&quot; or &quot;SignedOut&quot;</p>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">const</span> <span class="nx">res</span> <span class="o">=</span> <span class="k">await</span> <span class="nx">http</span><span class="p">.</span><span class="nx">fetch</span><span class="p">(</span><span class="s2">&#34;https://api.example.com/items&#34;</span><span class="p">,</span> <span class="p">{</span> <span class="nx">signal</span>: <span class="kt">ctx.signal</span> <span class="p">})</span>
+</span></span><span class="line"><span class="cl"><span class="k">if</span> <span class="p">(</span><span class="o">!</span><span class="nx">res</span><span class="p">.</span><span class="nx">ok</span><span class="p">)</span> <span class="k">throw</span> <span class="k">new</span> <span class="nb">Error</span><span class="p">(</span><span class="sb">`The server answered </span><span class="si">${</span><span class="nx">res</span><span class="p">.</span><span class="nx">status</span><span class="si">}</span><span class="sb">`</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="kr">const</span> <span class="nx">items</span> <span class="o">=</span> <span class="k">await</span> <span class="nx">res</span><span class="p">.</span><span class="nx">json</span><span class="o">&lt;</span><span class="p">{</span> <span class="nx">name</span>: <span class="kt">string</span> <span class="p">}[]</span><span class="o">&gt;</span><span class="p">()</span>
+</span></span></code></pre><h2 id="storage">storage</h2>
+<p>Values that stay after a restart. All windows share them. At most 1 MiB. Not for secrets.</p>
+<h3 id="storageget">storage.get</h3>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kd">function</span> <span class="kr">get</span><span class="p">&lt;</span><span class="nt">T</span> <span class="na">extends</span> <span class="na">Json </span><span class="o">=</span> <span class="na">Json</span><span class="p">&gt;(</span><span class="nx">key</span>: <span class="kt">string</span><span class="p">)</span><span class="o">:</span> <span class="nx">Promise</span><span class="p">&lt;</span><span class="nt">T</span> <span class="err">|</span> <span class="na">null</span><span class="p">&gt;</span>
+</span></span></code></pre><p><strong>Returns</strong> null if there is no value</p>
+<h3 id="storageset">storage.set</h3>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kd">function</span> <span class="kr">set</span><span class="p">(</span><span class="nx">key</span>: <span class="kt">string</span><span class="p">,</span> <span class="nx">value</span>: <span class="kt">Json</span><span class="p">)</span><span class="o">:</span> <span class="nx">Promise</span><span class="p">&lt;</span><span class="nt">void</span><span class="p">&gt;</span>
+</span></span></code></pre><h3 id="storageremove">storage.remove</h3>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kd">function</span> <span class="nx">remove</span><span class="p">(</span><span class="nx">key</span>: <span class="kt">string</span><span class="p">)</span><span class="o">:</span> <span class="nx">Promise</span><span class="p">&lt;</span><span class="nt">void</span><span class="p">&gt;</span>
+</span></span></code></pre><h2 id="ui">ui</h2>
+<h3 id="uinotify">ui.notify</h3>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kd">function</span> <span class="nx">notify</span><span class="p">(</span><span class="nx">text</span>: <span class="kt">string</span><span class="p">,</span> <span class="nx">level</span><span class="o">?:</span> <span class="s2">&#34;info&#34;</span> <span class="o">|</span> <span class="s2">&#34;warning&#34;</span><span class="p">)</span><span class="o">:</span> <span class="nx">Promise</span><span class="p">&lt;</span><span class="nt">void</span><span class="p">&gt;</span>
+</span></span></code></pre><p>Shows a short message for four seconds, without taking the focus.</p>
+<h3 id="uisetstatus">ui.setStatus</h3>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kd">function</span> <span class="nx">setStatus</span><span class="p">(</span><span class="nx">status</span><span class="o">:</span> <span class="p">{</span> <span class="cm">/** At most 40 characters. */</span> <span class="kr">readonly</span> <span class="nx">text</span>: <span class="kt">string</span><span class="p">;</span> <span class="cm">/** Runs on a click. */</span> <span class="kr">readonly</span> <span class="nx">command?</span>: <span class="kt">string</span> <span class="p">}</span> <span class="o">|</span> <span class="kc">null</span><span class="p">)</span><span class="o">:</span> <span class="nx">Promise</span><span class="p">&lt;</span><span class="nt">void</span><span class="p">&gt;</span>
+</span></span></code></pre><p>Shows a label in the status bar while the extension runs, or removes it
+with null. An extension has one label, and it is hidden in a narrow window.</p>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="k">await</span> <span class="nx">ui</span><span class="p">.</span><span class="nx">setStatus</span><span class="p">({</span> <span class="nx">text</span><span class="o">:</span> <span class="s2">&#34;3 reviews&#34;</span><span class="p">,</span> <span class="nx">command</span><span class="o">:</span> <span class="s2">&#34;reviews&#34;</span> <span class="p">})</span>
+</span></span></code></pre><h3 id="uisetproblems">ui.setProblems</h3>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kd">function</span> <span class="nx">setProblems</span><span class="p">(</span><span class="nx">problems</span>: <span class="kt">Iterable</span><span class="p">&lt;</span><span class="nt">Problem</span><span class="p">&gt;)</span><span class="o">:</span> <span class="nx">Promise</span><span class="p">&lt;</span><span class="nt">void</span><span class="p">&gt;</span>
+</span></span></code></pre><p>Shows problems in the Problems panel, where the user can click one to go
+there. Each call replaces the whole list of this extension, and an empty
+one clears it. It leaves the problems of language servers alone, and
+keeps the first 2,000. Works while the user goes on typing. The panel
+opens by itself only while a command of this extension runs.</p>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="k">await</span> <span class="nx">ui</span><span class="p">.</span><span class="nx">setProblems</span><span class="p">([{</span> <span class="nx">path</span><span class="o">:</span> <span class="s2">&#34;src/a.ts&#34;</span><span class="p">,</span> <span class="nx">position</span><span class="o">:</span> <span class="p">{</span> <span class="nx">line</span>: <span class="kt">2</span><span class="p">,</span> <span class="nx">character</span>: <span class="kt">4</span> <span class="p">},</span> <span class="nx">message</span><span class="o">:</span> <span class="s2">&#34;Missing name&#34;</span> <span class="p">}])</span>
+</span></span></code></pre>
+    
+    <div class="adjacent">
+      <a href="/extensions/docs/troubleshooting/"><small>← Previous</small>Troubleshooting</a>
+      <a href="/extensions/docs/api/context/" rel="next"><small>Next →</small>Command context</a>
+    </div>
+    
+  </article>
+</div>
+<footer><a href="/extensions/">← Extensions</a>
+  <a href="https://github.com/QuackEditor/extensions/blob/main/docs/api/quack.md">View Markdown ↗</a>
+</footer>
+
+
+
+
+
+
+
+
+
+
+
+<dialog id="support" aria-labelledby="support-title">
+      <form method="dialog"><button class="close" aria-label="Close support"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></form>
+      <h2 id="support-title">Bread for the duck</h2>
+      <div class="goal">
+        <h3>Our goal: introduce the duck to Windows</h3>
+        <p>A €49 code-signing certificate puts a verified name on Quack, so Windows can start getting to know it.</p>
+        <!-- The path is 49 units long, one per euro. The first dash is the amount raised. -->
+        <svg viewBox="0 0 616 40" fill="none" aria-hidden="true">
+          <path d="M12 20q18.5-20 37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0"/>
+          <path pathLength="49" stroke-dasharray="29.11 49" d="M12 20q18.5-20 37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0"/>
+        </svg>
+        <div class="raised"><span><strong>€29.11</strong> raised</span><span>€49</span></div>
+        <a class="previous" href="https://github.com/QuackEditor/Quack#support">Previous goals</a>
+      </div>
+      <p>Scan a code or click it to open your wallet.</p>
+      <div class="coins">
+        <a href="bitcoin:bc1qjs7af45y6cea5c7dq0w2et0yjlp3dy5rxclzps?message=quack">
+          <img src="https://raw.githubusercontent.com/QuackEditor/Quack/main/assets/btc.png" width="2048" height="2048" alt="Bitcoin QR code" loading="lazy">
+          Bitcoin
+        </a>
+        <a href="litecoin:ltc1q6x0fag0pmlm9tgaw06fhkqm6ykhkktmx26m83n?message=quack">
+          <img src="https://raw.githubusercontent.com/QuackEditor/Quack/main/assets/ltc.png" width="2048" height="2048" alt="Litecoin QR code" loading="lazy">
+          Litecoin
+        </a>
+      </div>
+      <a class="coffee" href="https://www.buymeacoffee.com/stagas"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" width="181" height="50" alt="Buy me a coffee" loading="lazy"></a>
+    </dialog>
+</body>
+</html>

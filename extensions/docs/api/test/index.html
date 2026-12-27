@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="en" data-theme="quack">
+<head>
+  <meta charset="utf-8">
+  <meta name="theme-color" content="#17191f">
+  <script>
+    try { document.documentElement.dataset.theme = localStorage.getItem('quack-theme') || 'quack' } catch {}
+  </script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Test API · Quack Extension Docs</title>
+  <meta name="description" content="Import helpers from &#34;quack/test&#34;. See testing for a working test.">
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
+  
+  <link rel="canonical" href="https://quackeditor.com/extensions/docs/api/test/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Quack">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:url" content="https://quackeditor.com/extensions/docs/api/test/">
+  <meta property="og:title" content="Test API · Quack Extension Docs">
+  <meta property="og:description" content="Import helpers from &#34;quack/test&#34;. See testing for a working test.">
+  <meta property="og:image" content="https://quackeditor.com/extensions/share.jpg">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Quack Extensions directory showing search, categories and install buttons for Bun Tests, Go Tests and Issues &amp; Pull Requests">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Test API · Quack Extension Docs">
+  <meta name="twitter:description" content="Import helpers from &#34;quack/test&#34;. See testing for a working test.">
+  <meta name="twitter:image" content="https://quackeditor.com/extensions/share.jpg">
+  <meta name="twitter:image:alt" content="Quack Extensions directory showing search, categories and install buttons for Bun Tests, Go Tests and Issues &amp; Pull Requests">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","description":"Import helpers from \"quack/test\". See testing for a working test.","headline":"Test API","image":"https://quackeditor.com/extensions/share.jpg","url":"https://quackeditor.com/extensions/docs/api/test/"}</script>
+  
+  <link rel="icon" href="/favicon.ico">
+  <link rel="apple-touch-icon" href="/assets/icons/quack/web/apple-touch-icon.png">
+  
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/extensions/directory.css?v=bbe58acf472bcffa">
+  <script src="/extensions/directory.js?v=eee5d56a28c474a3" defer></script>
+  
+  <link rel="stylesheet" href="/extensions/docs.css?v=e590adca0033854c">
+  <script src="/extensions/docs.js?v=196783986d950650" defer></script>
+  
+  <script src="/extensions/pond.js?v=cb22d26b63334ff0" type="module"></script>
+</head>
+<body class="handbook">
+<canvas aria-hidden="true"></canvas>
+<header>
+  <a class="wordmark" href="/" aria-label="Quack home"><img width="148" height="37" src="/assets/icons/quack/in-app/wordmark.svg" alt="Quack"></a>
+  <nav aria-label="Project and appearance">
+        <a href="https://github.com/QuackEditor/Quack" aria-label="Editor source on GitHub">
+          <svg viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true">
+            <path d="M12 .7a11.6 11.6 0 0 0-3.66 22.61c.58.1.79-.25.79-.56v-2.16c-3.23.7-3.91-1.36-3.91-1.36-.53-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.71.08-.71 1.17.08 1.79 1.2 1.79 1.2 1.04 1.78 2.73 1.27 3.4.97.1-.75.41-1.26.74-1.55-2.58-.29-5.29-1.29-5.29-5.74 0-1.27.45-2.31 1.19-3.12-.12-.29-.51-1.47.11-3.07 0 0 .98-.31 3.19 1.19a11 11 0 0 1 5.82 0c2.21-1.5 3.19-1.19 3.19-1.19.63 1.6.23 2.78.12 3.07.74.81 1.19 1.85 1.19 3.12 0 4.46-2.72 5.44-5.3 5.73.42.36.79 1.07.79 2.16v3.16c0 .31.21.67.8.56A11.6 11.6 0 0 0 12 .7Z"/>
+          </svg>
+          <span>GitHub</span>
+        </a>
+        <button id="support-open" aria-label="Support Quack" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5 4.2 12.8a5 5 0 0 1 7.1-7.1l.7.7.7-.7a5 5 0 0 1 7.1 7.1Z"/></svg>
+          <span>Support</span>
+        </button>
+        <button popovertarget="themes" aria-label="Choose theme" aria-keyshortcuts="T" title="Choose theme (T to cycle)">
+          <span class="swatch"></span>
+          <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div id="themes" popover>
+          <button data-theme="quack" aria-pressed="true"><span class="swatch"></span>Quack</button>
+          <button data-theme="monokai" aria-pressed="false"><span class="swatch"></span>Monokai</button>
+          <button data-theme="nord" aria-pressed="false"><span class="swatch"></span>Nord</button>
+          <button data-theme="daylight" aria-pressed="false"><span class="swatch"></span>Daylight</button>
+        </div>
+      </nav>
+</header>
+
+
+<div class="crumbs">
+  <a href="/extensions/">Extensions</a><span>/</span>
+  <a href="/extensions/docs/">Developer docs</a>
+  <button popovertarget="chapters">Browse docs <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+</div>
+
+<aside popover id="chapters" aria-label="All guides">
+  <a class="home-link" href="/extensions/docs/"><img src="/assets/icons/quack/web/favicon-96x96.png" alt="">Overview</a>
+  
+    <strong>First steps</strong>
+    <a href="/extensions/docs/getting-started/">Getting started</a><a href="/extensions/docs/manifest/">Manifest</a><a href="/extensions/docs/permissions/">Permissions</a>
+  
+    <strong>Inside the editor</strong>
+    <a href="/extensions/docs/commands/">Commands</a><a href="/extensions/docs/documents/">Documents</a><a href="/extensions/docs/views-and-pages/">Views and pages</a><a href="/extensions/docs/storage/">Storage</a>
+  
+    <strong>Outside the editor</strong>
+    <a href="/extensions/docs/networking/">Networking</a><a href="/extensions/docs/accounts/">Accounts</a><a href="/extensions/docs/git/">Git</a><a href="/extensions/docs/tools/">Tools</a><a href="/extensions/docs/language-servers/">Language servers</a>
+  
+    <strong>Test and publish</strong>
+    <a href="/extensions/docs/testing/">Testing</a><a href="/extensions/docs/publishing/">Publishing</a><a href="/extensions/docs/troubleshooting/">Troubleshooting</a>
+  
+    <strong>API reference</strong>
+    <a href="/extensions/docs/api/quack/">Quack API</a><a href="/extensions/docs/api/context/">Command context</a><a href="/extensions/docs/api/types/">Types and errors</a><a href="/extensions/docs/api/manifest/">Manifest fields</a><a href="/extensions/docs/api/globals/">Host globals</a><a href="/extensions/docs/api/test/" aria-current="page">Test API</a>
+  
+</aside>
+
+<div class="reading">
+  
+  <aside class="chapters" aria-label="All guides">
+  <a class="home-link" href="/extensions/docs/"><img src="/assets/icons/quack/web/favicon-96x96.png" alt="">Overview</a>
+  
+    <strong>First steps</strong>
+    <a href="/extensions/docs/getting-started/">Getting started</a><a href="/extensions/docs/manifest/">Manifest</a><a href="/extensions/docs/permissions/">Permissions</a>
+  
+    <strong>Inside the editor</strong>
+    <a href="/extensions/docs/commands/">Commands</a><a href="/extensions/docs/documents/">Documents</a><a href="/extensions/docs/views-and-pages/">Views and pages</a><a href="/extensions/docs/storage/">Storage</a>
+  
+    <strong>Outside the editor</strong>
+    <a href="/extensions/docs/networking/">Networking</a><a href="/extensions/docs/accounts/">Accounts</a><a href="/extensions/docs/git/">Git</a><a href="/extensions/docs/tools/">Tools</a><a href="/extensions/docs/language-servers/">Language servers</a>
+  
+    <strong>Test and publish</strong>
+    <a href="/extensions/docs/testing/">Testing</a><a href="/extensions/docs/publishing/">Publishing</a><a href="/extensions/docs/troubleshooting/">Troubleshooting</a>
+  
+    <strong>API reference</strong>
+    <a href="/extensions/docs/api/quack/">Quack API</a><a href="/extensions/docs/api/context/">Command context</a><a href="/extensions/docs/api/types/">Types and errors</a><a href="/extensions/docs/api/manifest/">Manifest fields</a><a href="/extensions/docs/api/globals/">Host globals</a><a href="/extensions/docs/api/test/" aria-current="page">Test API</a>
+  
+</aside>
+  <aside class="outline" aria-label="On this page">
+    <strong>On this page</strong>
+    <a href="#test">test</a><a href="#run">run</a><a href="#items">items</a><a href="#openitem">openItem</a><a href="#runaction">runAction</a><a href="#assert">assert</a><a href="#assertok" class="sub">assert.ok</a><a href="#assertequal" class="sub">assert.equal</a><a href="#assertrejects" class="sub">assert.rejects</a><a href="#fakeresponse">FakeResponse</a><a href="#editor">editor</a><a href="#editorsetdocument" class="sub">editor.setDocument</a><a href="#editortext" class="sub">editor.text</a><a href="#editorselections" class="sub">editor.selections</a><a href="#editorsetprogram" class="sub">editor.setProgram</a><a href="#editorexecuted" class="sub">editor.executed</a><a href="#editortargets" class="sub">editor.targets</a><a href="#editorformats" class="sub">editor.formats</a><a href="#editorproblems" class="sub">editor.problems</a><a href="#editorran" class="sub">editor.ran</a><a href="#editorsetfile" class="sub">editor.setFile</a><a href="#editorrespond" class="sub">editor.respond</a><a href="#editoranswer" class="sub">editor.answer</a><a href="#editoremit" class="sub">editor.emit</a><a href="#editorsetgit" class="sub">editor.setGit</a><a href="#editorsignin" class="sub">editor.signIn</a><a href="#editorlinks" class="sub">editor.links</a><a href="#editorcheckouts" class="sub">editor.checkouts</a><a href="#editorpushreviews" class="sub">editor.pushReviews</a><a href="#editorrequests" class="sub">editor.requests</a><a href="#editornotices" class="sub">editor.notices</a><a href="#editoropened" class="sub">editor.opened</a><a href="#editorpages" class="sub">editor.pages</a><a href="#editorrefreshed" class="sub">editor.refreshed</a><a href="#editorstatus" class="sub">editor.status</a><a href="#editorview" class="sub">editor.view</a>
+    <a class="source" href="https://github.com/QuackEditor/extensions/blob/main/docs/api/test.md">View Markdown ↗</a>
+  </aside>
+  
+  <article class="guide">
+    
+    
+    <details class="jump"><summary>On this page</summary>
+      <a href="#test">test</a><a href="#run">run</a><a href="#items">items</a><a href="#openitem">openItem</a><a href="#runaction">runAction</a><a href="#assert">assert</a><a href="#assertok" class="sub">assert.ok</a><a href="#assertequal" class="sub">assert.equal</a><a href="#assertrejects" class="sub">assert.rejects</a><a href="#fakeresponse">FakeResponse</a><a href="#editor">editor</a><a href="#editorsetdocument" class="sub">editor.setDocument</a><a href="#editortext" class="sub">editor.text</a><a href="#editorselections" class="sub">editor.selections</a><a href="#editorsetprogram" class="sub">editor.setProgram</a><a href="#editorexecuted" class="sub">editor.executed</a><a href="#editortargets" class="sub">editor.targets</a><a href="#editorformats" class="sub">editor.formats</a><a href="#editorproblems" class="sub">editor.problems</a><a href="#editorran" class="sub">editor.ran</a><a href="#editorsetfile" class="sub">editor.setFile</a><a href="#editorrespond" class="sub">editor.respond</a><a href="#editoranswer" class="sub">editor.answer</a><a href="#editoremit" class="sub">editor.emit</a><a href="#editorsetgit" class="sub">editor.setGit</a><a href="#editorsignin" class="sub">editor.signIn</a><a href="#editorlinks" class="sub">editor.links</a><a href="#editorcheckouts" class="sub">editor.checkouts</a><a href="#editorpushreviews" class="sub">editor.pushReviews</a><a href="#editorrequests" class="sub">editor.requests</a><a href="#editornotices" class="sub">editor.notices</a><a href="#editoropened" class="sub">editor.opened</a><a href="#editorpages" class="sub">editor.pages</a><a href="#editorrefreshed" class="sub">editor.refreshed</a><a href="#editorstatus" class="sub">editor.status</a><a href="#editorview" class="sub">editor.view</a>
+    </details>
+    
+    <h1 id="test-api">Test API</h1>
+<p>Import helpers from <code>&quot;quack/test&quot;</code>. See <a href="/extensions/docs/testing/">testing</a> for a working test.</p>
+<blockquote>
+<p>Generated from the latest stable Quack SDK. <a href="/extensions/docs/">All guides</a></p>
+</blockquote>
+<p>Only in *.test.ts, run by <code>quack-ext test</code>.</p>
+<h2 id="test">test</h2>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kd">function</span> <span class="nx">test</span><span class="p">(</span><span class="nx">name</span>: <span class="kt">string</span><span class="p">,</span> <span class="nx">run</span><span class="o">:</span> <span class="p">()</span> <span class="o">=&gt;</span> <span class="k">void</span> <span class="o">|</span> <span class="nx">Promise</span><span class="p">&lt;</span><span class="nt">void</span><span class="p">&gt;)</span><span class="o">:</span> <span class="k">void</span>
+</span></span></code></pre><p>Adds a test. Each one gets a new extension and an empty fake editor.</p>
+<h2 id="run">run</h2>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kd">function</span> <span class="nx">run</span><span class="p">(</span><span class="nx">command</span>: <span class="kt">string</span><span class="p">)</span><span class="o">:</span> <span class="nx">Promise</span><span class="p">&lt;</span><span class="nt">void</span><span class="p">&gt;</span>
+</span></span></code></pre><p>Runs a command like the user would, and fails if the command fails.</p>
+<h2 id="items">items</h2>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kd">function</span> <span class="nx">items</span><span class="p">(</span><span class="nx">view</span>: <span class="kt">string</span><span class="p">,</span> <span class="nx">parent?</span>: <span class="kt">string</span><span class="p">)</span><span class="o">:</span> <span class="nx">Promise</span><span class="p">&lt;</span><span class="nt">ViewItem</span><span class="err">[]</span><span class="p">&gt;</span>
+</span></span></code></pre><p>Asks a view for its rows, like opening it or expanding <code>parent</code> would.</p>
+<h2 id="openitem">openItem</h2>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kd">function</span> <span class="nx">openItem</span><span class="p">(</span><span class="nx">view</span>: <span class="kt">string</span><span class="p">,</span> <span class="nx">item</span>: <span class="kt">string</span><span class="p">)</span><span class="o">:</span> <span class="nx">Promise</span><span class="p">&lt;</span><span class="nt">void</span><span class="p">&gt;</span>
+</span></span></code></pre><p>Opens an item of a view, like a click.</p>
+<h2 id="runaction">runAction</h2>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kd">function</span> <span class="nx">runAction</span><span class="p">(</span><span class="nx">view</span>: <span class="kt">string</span><span class="p">,</span> <span class="nx">item</span>: <span class="kt">string</span><span class="p">,</span> <span class="nx">action</span>: <span class="kt">string</span><span class="p">)</span><span class="o">:</span> <span class="nx">Promise</span><span class="p">&lt;</span><span class="nt">void</span><span class="p">&gt;</span>
+</span></span></code></pre><p>Runs an entry of the menu of an item.</p>
+<h2 id="assert">assert</h2>
+<h3 id="assertok">assert.ok</h3>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="nx">ok</span><span class="p">(</span><span class="nx">value</span>: <span class="kt">unknown</span><span class="p">,</span> <span class="nx">message?</span>: <span class="kt">string</span><span class="p">)</span><span class="o">:</span> <span class="k">asserts</span> <span class="nx">value</span>
+</span></span></code></pre><h3 id="assertequal">assert.equal</h3>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="nx">equal</span><span class="p">&lt;</span><span class="nt">T</span><span class="p">&gt;(</span><span class="nx">got</span>: <span class="kt">T</span><span class="p">,</span> <span class="nx">want</span>: <span class="kt">T</span><span class="p">)</span><span class="o">:</span> <span class="k">void</span>
+</span></span></code></pre><p>Compares objects and arrays by their content.</p>
+<h3 id="assertrejects">assert.rejects</h3>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="nx">rejects</span><span class="p">(</span><span class="nx">f</span><span class="o">:</span> <span class="p">()</span> <span class="o">=&gt;</span> <span class="nx">Promise</span><span class="p">&lt;</span><span class="nt">unknown</span><span class="p">&gt;,</span> <span class="nx">code?</span>: <span class="kt">string</span><span class="p">)</span><span class="o">:</span> <span class="nx">Promise</span><span class="p">&lt;</span><span class="nt">void</span><span class="p">&gt;</span>
+</span></span></code></pre><p>Expects an error, with this <code>code</code> if given.</p>
+<h2 id="fakeresponse">FakeResponse</h2>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">interface</span> <span class="nx">FakeResponse</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">  <span class="cm">/** 200 by default. */</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">status?</span>: <span class="kt">number</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">headers?</span>: <span class="kt">Readonly</span><span class="p">&lt;</span><span class="nt">Record</span><span class="p">&lt;</span><span class="nt">string</span><span class="p">,</span> <span class="na">string</span><span class="p">&gt;&gt;</span>
+</span></span><span class="line"><span class="cl">  <span class="cm">/** Anything but a string is sent as JSON. */</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">body?</span>: <span class="kt">Json</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre><h2 id="editor">editor</h2>
+<h3 id="editorsetdocument">editor.setDocument</h3>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="nx">setDocument</span><span class="p">(</span><span class="nx">path</span>: <span class="kt">string</span><span class="p">,</span> <span class="nx">text</span>: <span class="kt">string</span><span class="p">,</span> <span class="nx">options</span><span class="o">?:</span> <span class="p">{</span> <span class="kr">readonly</span> <span class="nx">selection?</span>: <span class="kt">Range</span><span class="p">;</span> <span class="kr">readonly</span> <span class="nx">selections?</span>: <span class="kt">readonly</span> <span class="nx">Range</span><span class="p">[];</span> <span class="kr">readonly</span> <span class="nx">active?</span>: <span class="kt">boolean</span> <span class="p">})</span><span class="o">:</span> <span class="k">void</span>
+</span></span></code></pre><p>Opens a document or replaces its text, like typing would. It becomes the current tab by default.</p>
+<h3 id="editortext">editor.text</h3>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="nx">text</span><span class="p">(</span><span class="nx">path</span>: <span class="kt">string</span><span class="p">)</span><span class="o">:</span> <span class="kt">string</span>
+</span></span></code></pre><p>The text of an open document.</p>
+<h3 id="editorselections">editor.selections</h3>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="nx">selections</span><span class="p">(</span><span class="nx">path</span>: <span class="kt">string</span><span class="p">)</span><span class="o">:</span> <span class="kr">readonly</span> <span class="nx">Range</span><span class="p">[]</span>
+</span></span></code></pre><p>The selections of an open document, with the main one first.</p>
+<h3 id="editorsetprogram">editor.setProgram</h3>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="nx">setProgram</span><span class="p">(</span><span class="nx">name</span>: <span class="kt">string</span><span class="p">,</span> <span class="nx">result</span>: <span class="kt">Partial</span><span class="p">&lt;</span><span class="nt">ExecResult</span><span class="p">&gt;</span> <span class="o">|</span> <span class="kc">undefined</span><span class="p">)</span><span class="o">:</span> <span class="k">void</span>
+</span></span></code></pre><p>Sets what <code>ctx.exec</code> returns for a program, with code 0 and no output by default. Undefined closes the field in which the user types the command.</p>
+<h3 id="editorexecuted">editor.executed</h3>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">readonly</span> <span class="nx">executed</span>: <span class="kt">readonly</span> <span class="kt">string</span><span class="p">[]</span>
+</span></span></code></pre><p>The programs that <code>ctx.exec</code> was asked to run, in order.</p>
+<h3 id="editortargets">editor.targets</h3>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">readonly</span> <span class="nx">targets</span>: <span class="kt">readonly</span> <span class="p">(</span><span class="nx">ProgramTarget</span> <span class="o">|</span> <span class="kc">undefined</span><span class="p">)[]</span>
+</span></span></code></pre><h3 id="editorformats">editor.formats</h3>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">readonly</span> <span class="nx">formats</span>: <span class="kt">readonly</span> <span class="kt">string</span><span class="p">[]</span>
+</span></span></code></pre><h3 id="editorproblems">editor.problems</h3>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">readonly</span> <span class="nx">problems</span>: <span class="kt">readonly</span> <span class="nx">Problem</span><span class="p">[]</span>
+</span></span></code></pre><p>What <code>ui.setProblems</code> set last.</p>
+<h3 id="editorran">editor.ran</h3>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">readonly</span> <span class="nx">ran</span>: <span class="kt">readonly</span> <span class="nx">QuackCommand</span><span class="p">[]</span>
+</span></span></code></pre><p>What <code>ctx.run</code> ran, in order. The fake editor only records it.</p>
+<h3 id="editorsetfile">editor.setFile</h3>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="nx">setFile</span><span class="p">(</span><span class="nx">path</span>: <span class="kt">string</span><span class="p">,</span> <span class="nx">text</span>: <span class="kt">string</span><span class="p">)</span><span class="o">:</span> <span class="k">void</span>
+</span></span></code></pre><p>Adds a file for <code>project.readFile</code>.</p>
+<h3 id="editorrespond">editor.respond</h3>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="nx">respond</span><span class="p">(</span><span class="nx">method</span>: <span class="kt">string</span><span class="p">,</span> <span class="nx">url</span>: <span class="kt">string</span><span class="p">,</span> <span class="nx">response</span>: <span class="kt">FakeResponse</span><span class="p">)</span><span class="o">:</span> <span class="k">void</span>
+</span></span></code></pre><p>Sets the response to a request, in place of an earlier one. A request without one fails the test.</p>
+<h3 id="editoranswer">editor.answer</h3>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="nx">answer</span><span class="p">(</span><span class="nx">value</span>: <span class="kt">string</span> <span class="o">|</span> <span class="kc">undefined</span><span class="p">)</span><span class="o">:</span> <span class="k">void</span>
+</span></span></code></pre><p>Answers the next <code>pick</code> with the label of an item, or the next <code>prompt</code> with a text. The answer to <code>signIn</code> is the account name, and to <code>send</code> it is &quot;send&quot;. Undefined closes any of them.</p>
+<h3 id="editoremit">editor.emit</h3>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="nx">emit</span><span class="p">(</span><span class="nx">name</span><span class="o">:</span> <span class="s2">&#34;change&#34;</span> <span class="o">|</span> <span class="s2">&#34;save&#34;</span> <span class="o">|</span> <span class="s2">&#34;activate&#34;</span><span class="p">,</span> <span class="nx">event</span><span class="o">:</span> <span class="p">{</span> <span class="kr">readonly</span> <span class="nx">path</span>: <span class="kt">string</span> <span class="p">})</span><span class="o">:</span> <span class="nx">Promise</span><span class="p">&lt;</span><span class="nt">void</span><span class="p">&gt;</span>
+</span></span></code></pre><p>Sends an event to the listeners.</p>
+<h3 id="editorsetgit">editor.setGit</h3>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="nx">setGit</span><span class="p">(</span><span class="nx">status</span>: <span class="kt">GitStatus</span><span class="p">)</span><span class="o">:</span> <span class="k">void</span>
+</span></span></code></pre><p>Sets what <code>git.status</code> returns.</p>
+<h3 id="editorsignin">editor.signIn</h3>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="nx">signIn</span><span class="p">(</span><span class="nx">account</span>: <span class="kt">string</span><span class="p">,</span> <span class="nx">login</span>: <span class="kt">Login</span><span class="p">)</span><span class="o">:</span> <span class="k">void</span>
+</span></span></code></pre><p>Signs in without asking.</p>
+<h3 id="editorlinks">editor.links</h3>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">readonly</span> <span class="nx">links</span>: <span class="kt">readonly</span> <span class="kt">string</span><span class="p">[]</span>
+</span></span></code></pre><p>What <code>ctx.openExternal</code> opened.</p>
+<h3 id="editorcheckouts">editor.checkouts</h3>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">readonly</span> <span class="nx">checkouts</span>: <span class="kt">readonly</span> <span class="p">{</span> <span class="kr">readonly</span> <span class="nx">remote</span>: <span class="kt">string</span><span class="p">;</span> <span class="kr">readonly</span> <span class="nx">ref</span>: <span class="kt">string</span><span class="p">;</span> <span class="kr">readonly</span> <span class="nx">branch</span>: <span class="kt">string</span> <span class="p">}[]</span>
+</span></span></code></pre><h3 id="editorpushreviews">editor.pushReviews</h3>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">readonly</span> <span class="nx">pushReviews</span>: <span class="kt">number</span>
+</span></span></code></pre><p>How often <code>ctx.reviewPush</code> was called.</p>
+<h3 id="editorrequests">editor.requests</h3>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">readonly</span> <span class="nx">requests</span>: <span class="kt">readonly</span> <span class="p">{</span> <span class="kr">readonly</span> <span class="nx">account</span>: <span class="kt">string</span><span class="p">;</span> <span class="kr">readonly</span> <span class="nx">url</span>: <span class="kt">string</span><span class="p">;</span> <span class="kr">readonly</span> <span class="nx">method</span>: <span class="kt">string</span><span class="p">;</span> <span class="kr">readonly</span> <span class="nx">headers</span>: <span class="kt">Readonly</span><span class="p">&lt;</span><span class="nt">Record</span><span class="p">&lt;</span><span class="nt">string</span><span class="p">,</span> <span class="na">string</span><span class="p">&gt;&gt;;</span> <span class="kr">readonly</span> <span class="nx">body</span>: <span class="kt">string</span> <span class="p">}[]</span>
+</span></span></code></pre><h3 id="editornotices">editor.notices</h3>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">readonly</span> <span class="nx">notices</span>: <span class="kt">readonly</span> <span class="p">{</span> <span class="kr">readonly</span> <span class="nx">text</span>: <span class="kt">string</span><span class="p">;</span> <span class="kr">readonly</span> <span class="nx">level</span><span class="o">:</span> <span class="s2">&#34;info&#34;</span> <span class="o">|</span> <span class="s2">&#34;warning&#34;</span> <span class="p">}[]</span>
+</span></span></code></pre><h3 id="editoropened">editor.opened</h3>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">readonly</span> <span class="nx">opened</span>: <span class="kt">readonly</span> <span class="p">{</span> <span class="kr">readonly</span> <span class="nx">path</span>: <span class="kt">string</span><span class="p">;</span> <span class="kr">readonly</span> <span class="nx">position?</span>: <span class="kt">Position</span> <span class="p">}[]</span>
+</span></span></code></pre><h3 id="editorpages">editor.pages</h3>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">readonly</span> <span class="nx">pages</span>: <span class="kt">readonly</span> <span class="p">{</span> <span class="kr">readonly</span> <span class="nx">title</span>: <span class="kt">string</span><span class="p">;</span> <span class="kr">readonly</span> <span class="nx">markdown</span>: <span class="kt">string</span> <span class="p">}[]</span>
+</span></span></code></pre><h3 id="editorrefreshed">editor.refreshed</h3>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">readonly</span> <span class="nx">refreshed</span>: <span class="kt">readonly</span> <span class="kt">string</span><span class="p">[]</span>
+</span></span></code></pre><p>The views that were refreshed, in order.</p>
+<h3 id="editorstatus">editor.status</h3>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">readonly</span> <span class="nx">status</span><span class="o">:</span> <span class="p">{</span> <span class="kr">readonly</span> <span class="nx">text</span>: <span class="kt">string</span><span class="p">;</span> <span class="kr">readonly</span> <span class="nx">command?</span>: <span class="kt">string</span> <span class="p">}</span> <span class="o">|</span> <span class="kc">null</span>
+</span></span></code></pre><h3 id="editorview">editor.view</h3>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">readonly</span> <span class="nx">view</span>: <span class="kt">string</span> <span class="o">|</span> <span class="kc">undefined</span>
+</span></span></code></pre><p>The last view opened with <code>ctx.showView</code>.</p>
+
+    
+    <div class="adjacent">
+      <a href="/extensions/docs/api/globals/"><small>← Previous</small>Host globals</a>
+      
+    </div>
+    
+  </article>
+</div>
+<footer><a href="/extensions/">← Extensions</a>
+  <a href="https://github.com/QuackEditor/extensions/blob/main/docs/api/test.md">View Markdown ↗</a>
+</footer>
+
+
+
+
+
+
+
+
+
+
+
+<dialog id="support" aria-labelledby="support-title">
+      <form method="dialog"><button class="close" aria-label="Close support"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></form>
+      <h2 id="support-title">Bread for the duck</h2>
+      <div class="goal">
+        <h3>Our goal: introduce the duck to Windows</h3>
+        <p>A €49 code-signing certificate puts a verified name on Quack, so Windows can start getting to know it.</p>
+        <!-- The path is 49 units long, one per euro. The first dash is the amount raised. -->
+        <svg viewBox="0 0 616 40" fill="none" aria-hidden="true">
+          <path d="M12 20q18.5-20 37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0"/>
+          <path pathLength="49" stroke-dasharray="29.11 49" d="M12 20q18.5-20 37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0"/>
+        </svg>
+        <div class="raised"><span><strong>€29.11</strong> raised</span><span>€49</span></div>
+        <a class="previous" href="https://github.com/QuackEditor/Quack#support">Previous goals</a>
+      </div>
+      <p>Scan a code or click it to open your wallet.</p>
+      <div class="coins">
+        <a href="bitcoin:bc1qjs7af45y6cea5c7dq0w2et0yjlp3dy5rxclzps?message=quack">
+          <img src="https://raw.githubusercontent.com/QuackEditor/Quack/main/assets/btc.png" width="2048" height="2048" alt="Bitcoin QR code" loading="lazy">
+          Bitcoin
+        </a>
+        <a href="litecoin:ltc1q6x0fag0pmlm9tgaw06fhkqm6ykhkktmx26m83n?message=quack">
+          <img src="https://raw.githubusercontent.com/QuackEditor/Quack/main/assets/ltc.png" width="2048" height="2048" alt="Litecoin QR code" loading="lazy">
+          Litecoin
+        </a>
+      </div>
+      <a class="coffee" href="https://www.buymeacoffee.com/stagas"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" width="181" height="50" alt="Buy me a coffee" loading="lazy"></a>
+    </dialog>
+</body>
+</html>

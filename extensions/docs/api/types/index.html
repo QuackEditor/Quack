@@ -1,0 +1,423 @@
+<!doctype html>
+<html lang="en" data-theme="quack">
+<head>
+  <meta charset="utf-8">
+  <meta name="theme-color" content="#17191f">
+  <script>
+    try { document.documentElement.dataset.theme = localStorage.getItem('quack-theme') || 'quack' } catch {}
+  </script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Types and errors · Quack Extension Docs</title>
+  <meta name="description" content="Import types from &#34;quack&#34; with import type. Follow the document guide to use positions, ranges and revisions.">
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
+  
+  <link rel="canonical" href="https://quackeditor.com/extensions/docs/api/types/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Quack">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:url" content="https://quackeditor.com/extensions/docs/api/types/">
+  <meta property="og:title" content="Types and errors · Quack Extension Docs">
+  <meta property="og:description" content="Import types from &#34;quack&#34; with import type. Follow the document guide to use positions, ranges and revisions.">
+  <meta property="og:image" content="https://quackeditor.com/extensions/share.jpg">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Quack Extensions directory showing search, categories and install buttons for Bun Tests, Go Tests and Issues &amp; Pull Requests">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Types and errors · Quack Extension Docs">
+  <meta name="twitter:description" content="Import types from &#34;quack&#34; with import type. Follow the document guide to use positions, ranges and revisions.">
+  <meta name="twitter:image" content="https://quackeditor.com/extensions/share.jpg">
+  <meta name="twitter:image:alt" content="Quack Extensions directory showing search, categories and install buttons for Bun Tests, Go Tests and Issues &amp; Pull Requests">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","description":"Import types from \"quack\" with import type. Follow the document guide to use positions, ranges and revisions.","headline":"Types and errors","image":"https://quackeditor.com/extensions/share.jpg","url":"https://quackeditor.com/extensions/docs/api/types/"}</script>
+  
+  <link rel="icon" href="/favicon.ico">
+  <link rel="apple-touch-icon" href="/assets/icons/quack/web/apple-touch-icon.png">
+  
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/extensions/directory.css?v=bbe58acf472bcffa">
+  <script src="/extensions/directory.js?v=eee5d56a28c474a3" defer></script>
+  
+  <link rel="stylesheet" href="/extensions/docs.css?v=e590adca0033854c">
+  <script src="/extensions/docs.js?v=196783986d950650" defer></script>
+  
+  <script src="/extensions/pond.js?v=cb22d26b63334ff0" type="module"></script>
+</head>
+<body class="handbook">
+<canvas aria-hidden="true"></canvas>
+<header>
+  <a class="wordmark" href="/" aria-label="Quack home"><img width="148" height="37" src="/assets/icons/quack/in-app/wordmark.svg" alt="Quack"></a>
+  <nav aria-label="Project and appearance">
+        <a href="https://github.com/QuackEditor/Quack" aria-label="Editor source on GitHub">
+          <svg viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true">
+            <path d="M12 .7a11.6 11.6 0 0 0-3.66 22.61c.58.1.79-.25.79-.56v-2.16c-3.23.7-3.91-1.36-3.91-1.36-.53-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.71.08-.71 1.17.08 1.79 1.2 1.79 1.2 1.04 1.78 2.73 1.27 3.4.97.1-.75.41-1.26.74-1.55-2.58-.29-5.29-1.29-5.29-5.74 0-1.27.45-2.31 1.19-3.12-.12-.29-.51-1.47.11-3.07 0 0 .98-.31 3.19 1.19a11 11 0 0 1 5.82 0c2.21-1.5 3.19-1.19 3.19-1.19.63 1.6.23 2.78.12 3.07.74.81 1.19 1.85 1.19 3.12 0 4.46-2.72 5.44-5.3 5.73.42.36.79 1.07.79 2.16v3.16c0 .31.21.67.8.56A11.6 11.6 0 0 0 12 .7Z"/>
+          </svg>
+          <span>GitHub</span>
+        </a>
+        <button id="support-open" aria-label="Support Quack" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5 4.2 12.8a5 5 0 0 1 7.1-7.1l.7.7.7-.7a5 5 0 0 1 7.1 7.1Z"/></svg>
+          <span>Support</span>
+        </button>
+        <button popovertarget="themes" aria-label="Choose theme" aria-keyshortcuts="T" title="Choose theme (T to cycle)">
+          <span class="swatch"></span>
+          <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div id="themes" popover>
+          <button data-theme="quack" aria-pressed="true"><span class="swatch"></span>Quack</button>
+          <button data-theme="monokai" aria-pressed="false"><span class="swatch"></span>Monokai</button>
+          <button data-theme="nord" aria-pressed="false"><span class="swatch"></span>Nord</button>
+          <button data-theme="daylight" aria-pressed="false"><span class="swatch"></span>Daylight</button>
+        </div>
+      </nav>
+</header>
+
+
+<div class="crumbs">
+  <a href="/extensions/">Extensions</a><span>/</span>
+  <a href="/extensions/docs/">Developer docs</a>
+  <button popovertarget="chapters">Browse docs <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+</div>
+
+<aside popover id="chapters" aria-label="All guides">
+  <a class="home-link" href="/extensions/docs/"><img src="/assets/icons/quack/web/favicon-96x96.png" alt="">Overview</a>
+  
+    <strong>First steps</strong>
+    <a href="/extensions/docs/getting-started/">Getting started</a><a href="/extensions/docs/manifest/">Manifest</a><a href="/extensions/docs/permissions/">Permissions</a>
+  
+    <strong>Inside the editor</strong>
+    <a href="/extensions/docs/commands/">Commands</a><a href="/extensions/docs/documents/">Documents</a><a href="/extensions/docs/views-and-pages/">Views and pages</a><a href="/extensions/docs/storage/">Storage</a>
+  
+    <strong>Outside the editor</strong>
+    <a href="/extensions/docs/networking/">Networking</a><a href="/extensions/docs/accounts/">Accounts</a><a href="/extensions/docs/git/">Git</a><a href="/extensions/docs/tools/">Tools</a><a href="/extensions/docs/language-servers/">Language servers</a>
+  
+    <strong>Test and publish</strong>
+    <a href="/extensions/docs/testing/">Testing</a><a href="/extensions/docs/publishing/">Publishing</a><a href="/extensions/docs/troubleshooting/">Troubleshooting</a>
+  
+    <strong>API reference</strong>
+    <a href="/extensions/docs/api/quack/">Quack API</a><a href="/extensions/docs/api/context/">Command context</a><a href="/extensions/docs/api/types/" aria-current="page">Types and errors</a><a href="/extensions/docs/api/manifest/">Manifest fields</a><a href="/extensions/docs/api/globals/">Host globals</a><a href="/extensions/docs/api/test/">Test API</a>
+  
+</aside>
+
+<div class="reading">
+  
+  <aside class="chapters" aria-label="All guides">
+  <a class="home-link" href="/extensions/docs/"><img src="/assets/icons/quack/web/favicon-96x96.png" alt="">Overview</a>
+  
+    <strong>First steps</strong>
+    <a href="/extensions/docs/getting-started/">Getting started</a><a href="/extensions/docs/manifest/">Manifest</a><a href="/extensions/docs/permissions/">Permissions</a>
+  
+    <strong>Inside the editor</strong>
+    <a href="/extensions/docs/commands/">Commands</a><a href="/extensions/docs/documents/">Documents</a><a href="/extensions/docs/views-and-pages/">Views and pages</a><a href="/extensions/docs/storage/">Storage</a>
+  
+    <strong>Outside the editor</strong>
+    <a href="/extensions/docs/networking/">Networking</a><a href="/extensions/docs/accounts/">Accounts</a><a href="/extensions/docs/git/">Git</a><a href="/extensions/docs/tools/">Tools</a><a href="/extensions/docs/language-servers/">Language servers</a>
+  
+    <strong>Test and publish</strong>
+    <a href="/extensions/docs/testing/">Testing</a><a href="/extensions/docs/publishing/">Publishing</a><a href="/extensions/docs/troubleshooting/">Troubleshooting</a>
+  
+    <strong>API reference</strong>
+    <a href="/extensions/docs/api/quack/">Quack API</a><a href="/extensions/docs/api/context/">Command context</a><a href="/extensions/docs/api/types/" aria-current="page">Types and errors</a><a href="/extensions/docs/api/manifest/">Manifest fields</a><a href="/extensions/docs/api/globals/">Host globals</a><a href="/extensions/docs/api/test/">Test API</a>
+  
+</aside>
+  <aside class="outline" aria-label="On this page">
+    <strong>On this page</strong>
+    <a href="#errorcode">ErrorCode</a><a href="#quackerror">QuackError</a><a href="#disposable">Disposable</a><a href="#position">Position</a><a href="#range">Range</a><a href="#calloptions">CallOptions</a><a href="#pickitem">PickItem</a><a href="#programtarget">ProgramTarget</a><a href="#execresult">ExecResult</a><a href="#problem">Problem</a><a href="#quackcommand">QuackCommand</a><a href="#commandhandler">CommandHandler</a><a href="#icon">Icon</a><a href="#color">Color</a><a href="#viewitem">ViewItem</a><a href="#viewprovider">ViewProvider</a><a href="#activedocument">ActiveDocument</a><a href="#documenttext">DocumentText</a><a href="#textedit">TextEdit</a><a href="#login">Login</a><a href="#gitremote">GitRemote</a><a href="#gitstatus">GitStatus</a><a href="#sendoptions">SendOptions</a><a href="#fetchoptions">FetchOptions</a><a href="#response">Response</a><a href="#json">Json</a>
+    <a class="source" href="https://github.com/QuackEditor/extensions/blob/main/docs/api/types.md">View Markdown ↗</a>
+  </aside>
+  
+  <article class="guide">
+    
+    
+    <details class="jump"><summary>On this page</summary>
+      <a href="#errorcode">ErrorCode</a><a href="#quackerror">QuackError</a><a href="#disposable">Disposable</a><a href="#position">Position</a><a href="#range">Range</a><a href="#calloptions">CallOptions</a><a href="#pickitem">PickItem</a><a href="#programtarget">ProgramTarget</a><a href="#execresult">ExecResult</a><a href="#problem">Problem</a><a href="#quackcommand">QuackCommand</a><a href="#commandhandler">CommandHandler</a><a href="#icon">Icon</a><a href="#color">Color</a><a href="#viewitem">ViewItem</a><a href="#viewprovider">ViewProvider</a><a href="#activedocument">ActiveDocument</a><a href="#documenttext">DocumentText</a><a href="#textedit">TextEdit</a><a href="#login">Login</a><a href="#gitremote">GitRemote</a><a href="#gitstatus">GitStatus</a><a href="#sendoptions">SendOptions</a><a href="#fetchoptions">FetchOptions</a><a href="#response">Response</a><a href="#json">Json</a>
+    </details>
+    
+    <h1 id="types-and-errors">Types and errors</h1>
+<p>Import types from <code>&quot;quack&quot;</code> with <code>import type</code>. Follow <a href="/extensions/docs/documents/">the document guide</a> to use positions, ranges and revisions.</p>
+<blockquote>
+<p>Generated from the latest stable Quack SDK. <a href="/extensions/docs/">All guides</a></p>
+</blockquote>
+<h2 id="errorcode">ErrorCode</h2>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">type</span> <span class="nx">ErrorCode</span> <span class="o">=</span>
+</span></span><span class="line"><span class="cl">  <span class="cm">/** Any other failure. */</span>
+</span></span><span class="line"><span class="cl">  <span class="o">|</span> <span class="s2">&#34;Failed&#34;</span>
+</span></span><span class="line"><span class="cl">  <span class="cm">/** The user cancelled the command, or its signal was aborted. */</span>
+</span></span><span class="line"><span class="cl">  <span class="o">|</span> <span class="s2">&#34;Cancelled&#34;</span>
+</span></span><span class="line"><span class="cl">  <span class="cm">/** quack.json lacks the permission. The message says which one to add. */</span>
+</span></span><span class="line"><span class="cl">  <span class="o">|</span> <span class="s2">&#34;PermissionDenied&#34;</span>
+</span></span><span class="line"><span class="cl">  <span class="cm">/** The document has changed since the given revision. Read it again. */</span>
+</span></span><span class="line"><span class="cl">  <span class="o">|</span> <span class="s2">&#34;StaleDocument&#34;</span>
+</span></span><span class="line"><span class="cl">  <span class="cm">/** There is no such file or open document. */</span>
+</span></span><span class="line"><span class="cl">  <span class="o">|</span> <span class="s2">&#34;NotFound&#34;</span>
+</span></span><span class="line"><span class="cl">  <span class="cm">/** A text, response or edit is over its limit. */</span>
+</span></span><span class="line"><span class="cl">  <span class="o">|</span> <span class="s2">&#34;TooLarge&#34;</span>
+</span></span><span class="line"><span class="cl">  <span class="o">|</span> <span class="s2">&#34;InvalidArgument&#34;</span>
+</span></span><span class="line"><span class="cl">  <span class="cm">/** More than 64 calls are waiting for an answer. */</span>
+</span></span><span class="line"><span class="cl">  <span class="o">|</span> <span class="s2">&#34;Busy&#34;</span>
+</span></span><span class="line"><span class="cl">  <span class="cm">/** The user went on to something else, so this command can&#39;t take the focus. */</span>
+</span></span><span class="line"><span class="cl">  <span class="o">|</span> <span class="s2">&#34;UserMoved&#34;</span>
+</span></span><span class="line"><span class="cl">  <span class="cm">/** The request got no response. An HTTP error status is not an error. */</span>
+</span></span><span class="line"><span class="cl">  <span class="o">|</span> <span class="s2">&#34;Network&#34;</span>
+</span></span><span class="line"><span class="cl">  <span class="cm">/** The user hasn&#39;t signed in to the account, or the login no longer works. Offer `ctx.signIn`. */</span>
+</span></span><span class="line"><span class="cl">  <span class="o">|</span> <span class="s2">&#34;SignedOut&#34;</span>
+</span></span></code></pre><p>Why a call failed. Compare <code>code</code>, since messages can change.</p>
+<h2 id="quackerror">QuackError</h2>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">class</span> <span class="nx">QuackError</span> <span class="kr">extends</span> <span class="nb">Error</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">constructor</span><span class="p">(</span><span class="nx">code</span>: <span class="kt">ErrorCode</span><span class="p">,</span> <span class="nx">message</span>: <span class="kt">string</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">name</span><span class="o">:</span> <span class="s2">&#34;QuackError&#34;</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">code</span>: <span class="kt">ErrorCode</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre><h2 id="disposable">Disposable</h2>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">interface</span> <span class="nx">Disposable</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">  <span class="cm">/** Undoes the registration. Later calls do nothing. */</span>
+</span></span><span class="line"><span class="cl">  <span class="nx">dispose</span><span class="p">()</span><span class="o">:</span> <span class="k">void</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre><h2 id="position">Position</h2>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">interface</span> <span class="nx">Position</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">line</span>: <span class="kt">number</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">character</span>: <span class="kt">number</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre><p>Lines and characters start at 0. Characters count UTF-16 units, like string indexes.</p>
+<h2 id="range">Range</h2>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">interface</span> <span class="nx">Range</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">start</span>: <span class="kt">Position</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">end</span>: <span class="kt">Position</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre><p><code>end</code> is not included. An empty range is a caret or a place to insert at.</p>
+<h2 id="calloptions">CallOptions</h2>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">interface</span> <span class="nx">CallOptions</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">  <span class="cm">/** Stops the call with the error &#34;Cancelled&#34;. */</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">signal?</span>: <span class="kt">AbortSignal</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre><p>Options of calls that can take long.</p>
+<h2 id="pickitem">PickItem</h2>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">interface</span> <span class="nx">PickItem</span><span class="p">&lt;</span><span class="nt">T</span><span class="p">&gt;</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">label</span>: <span class="kt">string</span>
+</span></span><span class="line"><span class="cl">  <span class="cm">/** Shown in a dimmer color at the right. */</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">note?</span>: <span class="kt">string</span>
+</span></span><span class="line"><span class="cl">  <span class="cm">/** What `pick` returns for this item. It is never shown. */</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">value</span>: <span class="kt">T</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre><h2 id="programtarget">ProgramTarget</h2>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">interface</span> <span class="nx">ProgramTarget</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">  <span class="cm">/** A project file or directory, relative to the root. Use &#34;.&#34; for the root. */</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">path</span>: <span class="kt">string</span>
+</span></span><span class="line"><span class="cl">  <span class="cm">/** Literal alternatives for {names} or successive path elements for {segments}. */</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">names?</span>: <span class="kt">readonly</span> <span class="kt">string</span><span class="p">[]</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre><h2 id="execresult">ExecResult</h2>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">interface</span> <span class="nx">ExecResult</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">  <span class="cm">/** 0 usually means success. -1 if a signal ended the program. */</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">code</span>: <span class="kt">number</span>
+</span></span><span class="line"><span class="cl">  <span class="cm">/** What it printed to stdout and stderr, in order, with \n line ends and without colors. */</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">output</span>: <span class="kt">string</span>
+</span></span><span class="line"><span class="cl">  <span class="cm">/** Whether the output was over 1 MiB. Only its start is here. */</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">truncated</span>: <span class="kt">boolean</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre><h2 id="problem">Problem</h2>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">interface</span> <span class="nx">Problem</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">  <span class="cm">/** Relative to the project, or absolute. A file outside of the project is listed but can&#39;t be opened. */</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">path</span>: <span class="kt">string</span>
+</span></span><span class="line"><span class="cl">  <span class="cm">/** Counts from 0, while most compilers count from 1. */</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">position</span>: <span class="kt">Position</span>
+</span></span><span class="line"><span class="cl">  <span class="cm">/** &#34;error&#34; by default. */</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">severity</span><span class="o">?:</span> <span class="s2">&#34;error&#34;</span> <span class="o">|</span> <span class="s2">&#34;warning&#34;</span>
+</span></span><span class="line"><span class="cl">  <span class="cm">/** At most 1,000 characters. */</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">message</span>: <span class="kt">string</span>
+</span></span><span class="line"><span class="cl">  <span class="cm">/** Such as &#34;TS2322&#34;. */</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">code?</span>: <span class="kt">string</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre><h2 id="quackcommand">QuackCommand</h2>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">type</span> <span class="nx">QuackCommand</span> <span class="o">=</span>
+</span></span><span class="line"><span class="cl">  <span class="o">|</span> <span class="s2">&#34;addCursorAbove&#34;</span> <span class="o">|</span> <span class="s2">&#34;addCursorBelow&#34;</span> <span class="o">|</span> <span class="s2">&#34;deleteLine&#34;</span> <span class="o">|</span> <span class="s2">&#34;duplicateLineDown&#34;</span> <span class="o">|</span> <span class="s2">&#34;duplicateLineUp&#34;</span> <span class="o">|</span> <span class="s2">&#34;expandSelection&#34;</span>
+</span></span><span class="line"><span class="cl">  <span class="o">|</span> <span class="s2">&#34;find&#34;</span> <span class="o">|</span> <span class="s2">&#34;findInProject&#34;</span> <span class="o">|</span> <span class="s2">&#34;findNext&#34;</span> <span class="o">|</span> <span class="s2">&#34;findPrevious&#34;</span> <span class="o">|</span> <span class="s2">&#34;goBack&#34;</span> <span class="o">|</span> <span class="s2">&#34;goForward&#34;</span> <span class="o">|</span> <span class="s2">&#34;goToLastEdit&#34;</span> <span class="o">|</span> <span class="s2">&#34;goToLine&#34;</span>
+</span></span><span class="line"><span class="cl">  <span class="o">|</span> <span class="s2">&#34;goToMatchingBracket&#34;</span> <span class="o">|</span> <span class="s2">&#34;goToSymbol&#34;</span> <span class="o">|</span> <span class="s2">&#34;indentWithSpaces&#34;</span> <span class="o">|</span> <span class="s2">&#34;indentWithTabs&#34;</span> <span class="o">|</span> <span class="s2">&#34;insertLineAbove&#34;</span>
+</span></span><span class="line"><span class="cl">  <span class="o">|</span> <span class="s2">&#34;insertLineBelow&#34;</span> <span class="o">|</span> <span class="s2">&#34;joinLines&#34;</span> <span class="o">|</span> <span class="s2">&#34;lastTab&#34;</span> <span class="o">|</span> <span class="s2">&#34;lowercase&#34;</span> <span class="o">|</span> <span class="s2">&#34;moveLineDown&#34;</span> <span class="o">|</span> <span class="s2">&#34;moveLineUp&#34;</span> <span class="o">|</span> <span class="s2">&#34;newTab&#34;</span>
+</span></span><span class="line"><span class="cl">  <span class="o">|</span> <span class="s2">&#34;nextChangedFile&#34;</span> <span class="o">|</span> <span class="s2">&#34;nextGitChange&#34;</span> <span class="o">|</span> <span class="s2">&#34;nextTab&#34;</span> <span class="o">|</span> <span class="s2">&#34;previousChangedFile&#34;</span> <span class="o">|</span> <span class="s2">&#34;previousGitChange&#34;</span> <span class="o">|</span> <span class="s2">&#34;previousTab&#34;</span>
+</span></span><span class="line"><span class="cl">  <span class="o">|</span> <span class="s2">&#34;quickOpen&#34;</span> <span class="o">|</span> <span class="s2">&#34;redo&#34;</span> <span class="o">|</span> <span class="s2">&#34;reopenTab&#34;</span> <span class="o">|</span> <span class="s2">&#34;replace&#34;</span> <span class="o">|</span> <span class="s2">&#34;revealFile&#34;</span> <span class="o">|</span> <span class="s2">&#34;save&#34;</span> <span class="o">|</span> <span class="s2">&#34;saveAll&#34;</span> <span class="o">|</span> <span class="s2">&#34;selectAll&#34;</span>
+</span></span><span class="line"><span class="cl">  <span class="o">|</span> <span class="s2">&#34;selectAllOccurrences&#34;</span> <span class="o">|</span> <span class="s2">&#34;selectBrackets&#34;</span> <span class="o">|</span> <span class="s2">&#34;selectLine&#34;</span> <span class="o">|</span> <span class="s2">&#34;selectNextOccurrence&#34;</span> <span class="o">|</span> <span class="s2">&#34;shrinkSelection&#34;</span>
+</span></span><span class="line"><span class="cl">  <span class="o">|</span> <span class="s2">&#34;sortLinesAscending&#34;</span> <span class="o">|</span> <span class="s2">&#34;sortLinesDescending&#34;</span> <span class="o">|</span> <span class="s2">&#34;splitSelection&#34;</span> <span class="o">|</span> <span class="s2">&#34;switchTest&#34;</span> <span class="o">|</span> <span class="s2">&#34;toggleBranchPanel&#34;</span>
+</span></span><span class="line"><span class="cl">  <span class="o">|</span> <span class="s2">&#34;toggleComment&#34;</span> <span class="o">|</span> <span class="s2">&#34;toggleFileBlame&#34;</span> <span class="o">|</span> <span class="s2">&#34;toggleGitView&#34;</span> <span class="o">|</span> <span class="s2">&#34;toggleLineBlame&#34;</span> <span class="o">|</span> <span class="s2">&#34;toggleProblems&#34;</span> <span class="o">|</span> <span class="s2">&#34;toggleWordWrap&#34;</span>
+</span></span><span class="line"><span class="cl">  <span class="o">|</span> <span class="s2">&#34;trimWhitespace&#34;</span> <span class="o">|</span> <span class="s2">&#34;undo&#34;</span> <span class="o">|</span> <span class="s2">&#34;uppercase&#34;</span>
+</span></span></code></pre><p>The commands that <code>ctx.run</code> accepts.</p>
+<h2 id="commandhandler">CommandHandler</h2>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">interface</span> <span class="nx">CommandHandler</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">  <span class="nx">run</span><span class="p">(</span><span class="nx">ctx</span>: <span class="kt">CommandContext</span><span class="p">)</span><span class="o">:</span> <span class="nx">Promise</span><span class="p">&lt;</span><span class="nt">void</span><span class="p">&gt;</span> <span class="o">|</span> <span class="k">void</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre><h2 id="icon">Icon</h2>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">type</span> <span class="nx">Icon</span> <span class="o">=</span>
+</span></span><span class="line"><span class="cl">  <span class="o">|</span> <span class="s2">&#34;branch&#34;</span> <span class="o">|</span> <span class="s2">&#34;check&#34;</span> <span class="o">|</span> <span class="s2">&#34;clock&#34;</span> <span class="o">|</span> <span class="s2">&#34;close&#34;</span> <span class="o">|</span> <span class="s2">&#34;commit&#34;</span> <span class="o">|</span> <span class="s2">&#34;dot&#34;</span> <span class="o">|</span> <span class="s2">&#34;download&#34;</span> <span class="o">|</span> <span class="s2">&#34;file&#34;</span> <span class="o">|</span> <span class="s2">&#34;folder&#34;</span> <span class="o">|</span> <span class="s2">&#34;info&#34;</span>
+</span></span><span class="line"><span class="cl">  <span class="o">|</span> <span class="s2">&#34;merge&#34;</span> <span class="o">|</span> <span class="s2">&#34;pencil&#34;</span> <span class="o">|</span> <span class="s2">&#34;plus&#34;</span> <span class="o">|</span> <span class="s2">&#34;search&#34;</span> <span class="o">|</span> <span class="s2">&#34;tag&#34;</span> <span class="o">|</span> <span class="s2">&#34;upload&#34;</span> <span class="o">|</span> <span class="s2">&#34;warning&#34;</span>
+</span></span></code></pre><h2 id="color">Color</h2>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">type</span> <span class="nx">Color</span> <span class="o">=</span> <span class="s2">&#34;blue&#34;</span> <span class="o">|</span> <span class="s2">&#34;dim&#34;</span> <span class="o">|</span> <span class="s2">&#34;green&#34;</span> <span class="o">|</span> <span class="s2">&#34;purple&#34;</span> <span class="o">|</span> <span class="s2">&#34;red&#34;</span> <span class="o">|</span> <span class="s2">&#34;yellow&#34;</span>
+</span></span></code></pre><h2 id="viewitem">ViewItem</h2>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">interface</span> <span class="nx">ViewItem</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">  <span class="cm">/** Identifies the item in the whole view, also after a refresh. 1 to 200 characters. */</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">id</span>: <span class="kt">string</span>
+</span></span><span class="line"><span class="cl">  <span class="cm">/** One line. */</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">label</span>: <span class="kt">string</span>
+</span></span><span class="line"><span class="cl">  <span class="cm">/** Shown in a dimmer color at the right. Keep it short. */</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">note?</span>: <span class="kt">string</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">icon?</span>: <span class="kt">Icon</span>
+</span></span><span class="line"><span class="cl">  <span class="cm">/** Of the icon. &#34;dim&#34; by default. */</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">color?</span>: <span class="kt">Color</span>
+</span></span><span class="line"><span class="cl">  <span class="cm">/** Whether the item has children. Quack asks `items` for them once the user expands it. */</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">expandable?</span>: <span class="kt">boolean</span>
+</span></span><span class="line"><span class="cl">  <span class="cm">/** Entries of the context menu. `action` runs them. At most 20. */</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">menu?</span>: <span class="kt">readonly</span> <span class="p">{</span> <span class="kr">readonly</span> <span class="nx">id</span>: <span class="kt">string</span><span class="p">;</span> <span class="kr">readonly</span> <span class="nx">label</span>: <span class="kt">string</span> <span class="p">}[]</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre><h2 id="viewprovider">ViewProvider</h2>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">interface</span> <span class="nx">ViewProvider</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">  <span class="cm">/**
+</span></span></span><span class="line"><span class="cl"><span class="cm">   * Returns the rows below `parent`, or the top rows without one. At most
+</span></span></span><span class="line"><span class="cl"><span class="cm">   * 1,000. Quack calls it when the user opens the view or expands an item,
+</span></span></span><span class="line"><span class="cl"><span class="cm">   * and after a refresh. It shows the old rows until the new ones arrive.
+</span></span></span><span class="line"><span class="cl"><span class="cm">   */</span>
+</span></span><span class="line"><span class="cl">  <span class="nx">items</span><span class="p">(</span><span class="nx">ctx</span><span class="o">:</span> <span class="p">{</span> <span class="kr">readonly</span> <span class="nx">signal</span>: <span class="kt">AbortSignal</span> <span class="p">},</span> <span class="nx">parent?</span>: <span class="kt">string</span><span class="p">)</span><span class="o">:</span> <span class="nx">Promise</span><span class="p">&lt;</span><span class="nt">readonly</span> <span class="na">ViewItem</span><span class="err">[]</span><span class="p">&gt;</span> <span class="o">|</span> <span class="kr">readonly</span> <span class="nx">ViewItem</span><span class="p">[]</span>
+</span></span><span class="line"><span class="cl">  <span class="cm">/** Called when the user opens an item that isn&#39;t expandable. A newer one cancels it. */</span>
+</span></span><span class="line"><span class="cl">  <span class="nx">open</span><span class="o">?</span><span class="p">(</span><span class="nx">ctx</span>: <span class="kt">CommandContext</span><span class="p">,</span> <span class="nx">item</span>: <span class="kt">string</span><span class="p">)</span><span class="o">:</span> <span class="nx">Promise</span><span class="p">&lt;</span><span class="nt">void</span><span class="p">&gt;</span> <span class="o">|</span> <span class="k">void</span>
+</span></span><span class="line"><span class="cl">  <span class="cm">/** Called with the id of the chosen entry of an item&#39;s menu. */</span>
+</span></span><span class="line"><span class="cl">  <span class="nx">action</span><span class="o">?</span><span class="p">(</span><span class="nx">ctx</span>: <span class="kt">CommandContext</span><span class="p">,</span> <span class="nx">item</span>: <span class="kt">string</span><span class="p">,</span> <span class="nx">action</span>: <span class="kt">string</span><span class="p">)</span><span class="o">:</span> <span class="nx">Promise</span><span class="p">&lt;</span><span class="nt">void</span><span class="p">&gt;</span> <span class="o">|</span> <span class="k">void</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre><h2 id="activedocument">ActiveDocument</h2>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">interface</span> <span class="nx">ActiveDocument</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">  <span class="cm">/** Relative to the project, with forward slashes. */</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">path</span>: <span class="kt">string</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">revision</span>: <span class="kt">string</span>
+</span></span><span class="line"><span class="cl">  <span class="cm">/** The main selection. */</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">selection</span>: <span class="kt">Range</span>
+</span></span><span class="line"><span class="cl">  <span class="cm">/** All selections, with the main one first. At most 1,000. */</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">selections</span>: <span class="kt">readonly</span> <span class="nx">Range</span><span class="p">[]</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre><h2 id="documenttext">DocumentText</h2>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">interface</span> <span class="nx">DocumentText</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">  <span class="cm">/** Lines end in &#34;\n&#34;, or &#34;\r\n&#34; if the file has those. */</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">text</span>: <span class="kt">string</span>
+</span></span><span class="line"><span class="cl">  <span class="cm">/** Pass it to `edit`. */</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">revision</span>: <span class="kt">string</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre><h2 id="textedit">TextEdit</h2>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">interface</span> <span class="nx">TextEdit</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">range</span>: <span class="kt">Range</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">text</span>: <span class="kt">string</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre><h2 id="login">Login</h2>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">interface</span> <span class="nx">Login</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">name</span>: <span class="kt">string</span>
+</span></span><span class="line"><span class="cl">  <span class="cm">/** With the port, if it isn&#39;t 443. */</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">server</span>: <span class="kt">string</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre><h2 id="gitremote">GitRemote</h2>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">interface</span> <span class="nx">GitRemote</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">name</span>: <span class="kt">string</span>
+</span></span><span class="line"><span class="cl">  <span class="cm">/** In lowercase. For SSH this can be an alias from the user&#39;s SSH settings. */</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">server</span>: <span class="kt">string</span>
+</span></span><span class="line"><span class="cl">  <span class="cm">/** Without slashes around it and without &#34;.git&#34;, such as &#34;owner/name&#34;. */</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">path</span>: <span class="kt">string</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre><h2 id="gitstatus">GitStatus</h2>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">interface</span> <span class="nx">GitStatus</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">  <span class="cm">/** Empty if no branch is checked out. */</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">branch</span>: <span class="kt">string</span>
+</span></span><span class="line"><span class="cl">  <span class="cm">/** The full commit ID, or empty before the first commit. */</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">head</span>: <span class="kt">string</span>
+</span></span><span class="line"><span class="cl">  <span class="cm">/** The first line of the last commit message. */</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">subject</span>: <span class="kt">string</span>
+</span></span><span class="line"><span class="cl">  <span class="cm">/** Where the branch was pushed to, as of the last fetch or push, or null. */</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">pushed</span><span class="o">:</span> <span class="p">{</span> <span class="kr">readonly</span> <span class="nx">remote</span>: <span class="kt">string</span><span class="p">;</span> <span class="kr">readonly</span> <span class="nx">branch</span>: <span class="kt">string</span><span class="p">;</span> <span class="cm">/** Whether nothing is left to push or pull. */</span> <span class="kr">readonly</span> <span class="nx">upToDate</span>: <span class="kt">boolean</span> <span class="p">}</span> <span class="o">|</span> <span class="kc">null</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">remotes</span>: <span class="kt">readonly</span> <span class="nx">GitRemote</span><span class="p">[]</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre><h2 id="sendoptions">SendOptions</h2>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">interface</span> <span class="nx">SendOptions</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">  <span class="cm">/** From `&#34;accounts&#34;` in permissions. */</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">account</span>: <span class="kt">string</span>
+</span></span><span class="line"><span class="cl">  <span class="cm">/** &#34;POST&#34; by default. */</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">method</span><span class="o">?:</span> <span class="s2">&#34;POST&#34;</span> <span class="o">|</span> <span class="s2">&#34;PUT&#34;</span> <span class="o">|</span> <span class="s2">&#34;PATCH&#34;</span> <span class="o">|</span> <span class="s2">&#34;DELETE&#34;</span>
+</span></span><span class="line"><span class="cl">  <span class="cm">/** Accept, Accept-Language, Content-Type, If-None-Match, If-Modified-Since, User-Agent and names that end in -Version. */</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">headers?</span>: <span class="kt">Readonly</span><span class="p">&lt;</span><span class="nt">Record</span><span class="p">&lt;</span><span class="nt">string</span><span class="p">,</span> <span class="na">string</span><span class="p">&gt;&gt;</span>
+</span></span><span class="line"><span class="cl">  <span class="cm">/** At most 1 MiB. */</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">body?</span>: <span class="kt">string</span>
+</span></span><span class="line"><span class="cl">  <span class="cm">/** Tells the user what this does, in one line. */</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">summary</span>: <span class="kt">string</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre><h2 id="fetchoptions">FetchOptions</h2>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">interface</span> <span class="nx">FetchOptions</span> <span class="kr">extends</span> <span class="nx">CallOptions</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">  <span class="cm">/**
+</span></span></span><span class="line"><span class="cl"><span class="cm">   * Adds the user&#39;s login for this account. The URL must be on its server,
+</span></span></span><span class="line"><span class="cl"><span class="cm">   * the method GET or HEAD, and the headers those that `ctx.send` allows.
+</span></span></span><span class="line"><span class="cl"><span class="cm">   * Redirects are not followed. Use `ctx.send` to change something.
+</span></span></span><span class="line"><span class="cl"><span class="cm">   */</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">account?</span>: <span class="kt">string</span>
+</span></span><span class="line"><span class="cl">  <span class="cm">/** &#34;GET&#34; by default. */</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">method</span><span class="o">?:</span> <span class="s2">&#34;GET&#34;</span> <span class="o">|</span> <span class="s2">&#34;HEAD&#34;</span> <span class="o">|</span> <span class="s2">&#34;POST&#34;</span> <span class="o">|</span> <span class="s2">&#34;PUT&#34;</span> <span class="o">|</span> <span class="s2">&#34;PATCH&#34;</span> <span class="o">|</span> <span class="s2">&#34;DELETE&#34;</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">headers?</span>: <span class="kt">Readonly</span><span class="p">&lt;</span><span class="nt">Record</span><span class="p">&lt;</span><span class="nt">string</span><span class="p">,</span> <span class="na">string</span><span class="p">&gt;&gt;</span>
+</span></span><span class="line"><span class="cl">  <span class="cm">/** At most 1 MiB. */</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">body?</span>: <span class="kt">string</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre><h2 id="response">Response</h2>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">interface</span> <span class="nx">Response</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">status</span>: <span class="kt">number</span>
+</span></span><span class="line"><span class="cl">  <span class="cm">/** Whether the status is 200 to 299. */</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">ok</span>: <span class="kt">boolean</span>
+</span></span><span class="line"><span class="cl">  <span class="cm">/** After redirects. */</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">url</span>: <span class="kt">string</span>
+</span></span><span class="line"><span class="cl">  <span class="cm">/** Names are in lowercase. */</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">headers</span>: <span class="kt">Readonly</span><span class="p">&lt;</span><span class="nt">Record</span><span class="p">&lt;</span><span class="nt">string</span><span class="p">,</span> <span class="na">string</span><span class="p">&gt;&gt;</span>
+</span></span><span class="line"><span class="cl">  <span class="nx">text</span><span class="p">()</span><span class="o">:</span> <span class="nx">Promise</span><span class="p">&lt;</span><span class="nt">string</span><span class="p">&gt;</span>
+</span></span><span class="line"><span class="cl">  <span class="cm">/** Parses the body. The type is not checked, so validate what matters. */</span>
+</span></span><span class="line"><span class="cl">  <span class="nx">json</span><span class="p">&lt;</span><span class="nt">T</span> <span class="err">=</span> <span class="na">unknown</span><span class="p">&gt;()</span><span class="o">:</span> <span class="nx">Promise</span><span class="p">&lt;</span><span class="nt">T</span><span class="p">&gt;</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre><h2 id="json">Json</h2>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">type</span> <span class="nx">Json</span> <span class="o">=</span> <span class="kc">null</span> <span class="o">|</span> <span class="kr">boolean</span> <span class="o">|</span> <span class="kt">number</span> <span class="o">|</span> <span class="kt">string</span> <span class="o">|</span> <span class="kr">readonly</span> <span class="nx">Json</span><span class="p">[]</span> <span class="o">|</span> <span class="p">{</span> <span class="kr">readonly</span> <span class="p">[</span><span class="nx">key</span>: <span class="kt">string</span><span class="p">]</span><span class="o">:</span> <span class="nx">Json</span> <span class="p">}</span>
+</span></span></code></pre><p>What JSON can hold.</p>
+
+    
+    <div class="adjacent">
+      <a href="/extensions/docs/api/context/"><small>← Previous</small>Command context</a>
+      <a href="/extensions/docs/api/manifest/" rel="next"><small>Next →</small>Manifest fields</a>
+    </div>
+    
+  </article>
+</div>
+<footer><a href="/extensions/">← Extensions</a>
+  <a href="https://github.com/QuackEditor/extensions/blob/main/docs/api/types.md">View Markdown ↗</a>
+</footer>
+
+
+
+
+
+
+
+
+
+
+
+<dialog id="support" aria-labelledby="support-title">
+      <form method="dialog"><button class="close" aria-label="Close support"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></form>
+      <h2 id="support-title">Bread for the duck</h2>
+      <div class="goal">
+        <h3>Our goal: introduce the duck to Windows</h3>
+        <p>A €49 code-signing certificate puts a verified name on Quack, so Windows can start getting to know it.</p>
+        <!-- The path is 49 units long, one per euro. The first dash is the amount raised. -->
+        <svg viewBox="0 0 616 40" fill="none" aria-hidden="true">
+          <path d="M12 20q18.5-20 37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0"/>
+          <path pathLength="49" stroke-dasharray="29.11 49" d="M12 20q18.5-20 37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0"/>
+        </svg>
+        <div class="raised"><span><strong>€29.11</strong> raised</span><span>€49</span></div>
+        <a class="previous" href="https://github.com/QuackEditor/Quack#support">Previous goals</a>
+      </div>
+      <p>Scan a code or click it to open your wallet.</p>
+      <div class="coins">
+        <a href="bitcoin:bc1qjs7af45y6cea5c7dq0w2et0yjlp3dy5rxclzps?message=quack">
+          <img src="https://raw.githubusercontent.com/QuackEditor/Quack/main/assets/btc.png" width="2048" height="2048" alt="Bitcoin QR code" loading="lazy">
+          Bitcoin
+        </a>
+        <a href="litecoin:ltc1q6x0fag0pmlm9tgaw06fhkqm6ykhkktmx26m83n?message=quack">
+          <img src="https://raw.githubusercontent.com/QuackEditor/Quack/main/assets/ltc.png" width="2048" height="2048" alt="Litecoin QR code" loading="lazy">
+          Litecoin
+        </a>
+      </div>
+      <a class="coffee" href="https://www.buymeacoffee.com/stagas"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" width="181" height="50" alt="Buy me a coffee" loading="lazy"></a>
+    </dialog>
+</body>
+</html>

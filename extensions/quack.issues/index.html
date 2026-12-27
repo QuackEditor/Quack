@@ -34,8 +34,9 @@
   <link rel="apple-touch-icon" href="/extensions/images/4664aa8084835b71e0403106e993772c3aa954bc3a184d5864554e4b5bb1eb03.png">
   
   <link rel="stylesheet" href="/style.css">
-  <link rel="stylesheet" href="/extensions/directory.css?v=b2feb8ecaacbe4ed">
+  <link rel="stylesheet" href="/extensions/directory.css?v=bbe58acf472bcffa">
   <script src="/extensions/directory.js?v=eee5d56a28c474a3" defer></script>
+  
   <script src="/extensions/pond.js?v=cb22d26b63334ff0" type="module"></script>
 </head>
 <body>
@@ -65,13 +66,19 @@
         </div>
       </nav>
 </header>
+
 <div class="directory-title">
   <a href="/extensions/">← Back</a>
+  <a class="docs-link" href="/extensions/docs/">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg>Docs
+  </a>
   <a class="publish" aria-label="Publish an extension" href="https://github.com/QuackEditor/extensions/issues/new?template=submit.yml">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M4 16v4h16v-4"/></svg>
     <span>Publish<span> an extension</span></span>
   </a>
 </div>
+
+
 
 
 
@@ -258,7 +265,8 @@
 
 </article>
 
-<footer><a href="https://github.com/QuackEditor/extensions">Registry and publishing guide ↗</a></footer>
+<footer><a href="/extensions/docs/publishing/">Publishing guide</a><a href="https://github.com/QuackEditor/extensions">Registry ↗</a></footer>
+
 <dialog id="support" aria-labelledby="support-title">
       <form method="dialog"><button class="close" aria-label="Close support"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></form>
       <h2 id="support-title">Bread for the duck</h2>

@@ -5,4 +5,26 @@
   <url><loc>https://quackeditor.com/extensions/quack.go-tests/</loc></url>
   <url><loc>https://quackeditor.com/extensions/quack.issues/</loc></url>
   <url><loc>https://quackeditor.com/extensions/</loc></url>
+  <url><loc>https://quackeditor.com/extensions/docs/</loc></url>
+  <url><loc>https://quackeditor.com/extensions/docs/getting-started/</loc></url>
+  <url><loc>https://quackeditor.com/extensions/docs/manifest/</loc></url>
+  <url><loc>https://quackeditor.com/extensions/docs/permissions/</loc></url>
+  <url><loc>https://quackeditor.com/extensions/docs/commands/</loc></url>
+  <url><loc>https://quackeditor.com/extensions/docs/documents/</loc></url>
+  <url><loc>https://quackeditor.com/extensions/docs/views-and-pages/</loc></url>
+  <url><loc>https://quackeditor.com/extensions/docs/storage/</loc></url>
+  <url><loc>https://quackeditor.com/extensions/docs/networking/</loc></url>
+  <url><loc>https://quackeditor.com/extensions/docs/accounts/</loc></url>
+  <url><loc>https://quackeditor.com/extensions/docs/git/</loc></url>
+  <url><loc>https://quackeditor.com/extensions/docs/tools/</loc></url>
+  <url><loc>https://quackeditor.com/extensions/docs/language-servers/</loc></url>
+  <url><loc>https://quackeditor.com/extensions/docs/testing/</loc></url>
+  <url><loc>https://quackeditor.com/extensions/docs/publishing/</loc></url>
+  <url><loc>https://quackeditor.com/extensions/docs/troubleshooting/</loc></url>
+  <url><loc>https://quackeditor.com/extensions/docs/api/quack/</loc></url>
+  <url><loc>https://quackeditor.com/extensions/docs/api/context/</loc></url>
+  <url><loc>https://quackeditor.com/extensions/docs/api/types/</loc></url>
+  <url><loc>https://quackeditor.com/extensions/docs/api/manifest/</loc></url>
+  <url><loc>https://quackeditor.com/extensions/docs/api/globals/</loc></url>
+  <url><loc>https://quackeditor.com/extensions/docs/api/test/</loc></url>
 </urlset>

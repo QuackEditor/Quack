@@ -132,3 +132,5 @@ article h2 { margin: 32px 0 12px }
   .installation { display: block }
   .install, button.installation { display: inline-flex }
 }
+.docs-link { display: inline-flex; align-items: center; gap: 7px; margin-left: auto; margin-right: 8px; color: var(--teal) }
+@media (max-width: 430px) { .docs-link { font-size: 15px; margin-right: 2px; gap: 4px } }

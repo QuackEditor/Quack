@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en" data-theme="quack">
+<head>
+  <meta charset="utf-8">
+  <meta name="theme-color" content="#17191f">
+  <script>
+    try { document.documentElement.dataset.theme = localStorage.getItem('quack-theme') || 'quack' } catch {}
+  </script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Programs, tests and formatters · Quack Extension Docs</title>
+  <meta name="description" content="Use a fixed program for a project check, a test target for a selected file or test name, and a formatter for a draft. Declare each under permissions in quack.json.">
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
+  
+  <link rel="canonical" href="https://quackeditor.com/extensions/docs/tools/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Quack">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:url" content="https://quackeditor.com/extensions/docs/tools/">
+  <meta property="og:title" content="Programs, tests and formatters · Quack Extension Docs">
+  <meta property="og:description" content="Use a fixed program for a project check, a test target for a selected file or test name, and a formatter for a draft. Declare each under permissions in quack.json.">
+  <meta property="og:image" content="https://quackeditor.com/extensions/share.jpg">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Quack Extensions directory showing search, categories and install buttons for Bun Tests, Go Tests and Issues &amp; Pull Requests">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Programs, tests and formatters · Quack Extension Docs">
+  <meta name="twitter:description" content="Use a fixed program for a project check, a test target for a selected file or test name, and a formatter for a draft. Declare each under permissions in quack.json.">
+  <meta name="twitter:image" content="https://quackeditor.com/extensions/share.jpg">
+  <meta name="twitter:image:alt" content="Quack Extensions directory showing search, categories and install buttons for Bun Tests, Go Tests and Issues &amp; Pull Requests">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","description":"Use a fixed program for a project check, a test target for a selected file or test name, and a formatter for a draft. Declare each under permissions in quack.json.","headline":"Programs, tests and formatters","image":"https://quackeditor.com/extensions/share.jpg","url":"https://quackeditor.com/extensions/docs/tools/"}</script>
+  
+  <link rel="icon" href="/favicon.ico">
+  <link rel="apple-touch-icon" href="/assets/icons/quack/web/apple-touch-icon.png">
+  
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/extensions/directory.css?v=bbe58acf472bcffa">
+  <script src="/extensions/directory.js?v=eee5d56a28c474a3" defer></script>
+  
+  <link rel="stylesheet" href="/extensions/docs.css?v=e590adca0033854c">
+  <script src="/extensions/docs.js?v=196783986d950650" defer></script>
+  
+  <script src="/extensions/pond.js?v=cb22d26b63334ff0" type="module"></script>
+</head>
+<body class="handbook">
+<canvas aria-hidden="true"></canvas>
+<header>
+  <a class="wordmark" href="/" aria-label="Quack home"><img width="148" height="37" src="/assets/icons/quack/in-app/wordmark.svg" alt="Quack"></a>
+  <nav aria-label="Project and appearance">
+        <a href="https://github.com/QuackEditor/Quack" aria-label="Editor source on GitHub">
+          <svg viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true">
+            <path d="M12 .7a11.6 11.6 0 0 0-3.66 22.61c.58.1.79-.25.79-.56v-2.16c-3.23.7-3.91-1.36-3.91-1.36-.53-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.71.08-.71 1.17.08 1.79 1.2 1.79 1.2 1.04 1.78 2.73 1.27 3.4.97.1-.75.41-1.26.74-1.55-2.58-.29-5.29-1.29-5.29-5.74 0-1.27.45-2.31 1.19-3.12-.12-.29-.51-1.47.11-3.07 0 0 .98-.31 3.19 1.19a11 11 0 0 1 5.82 0c2.21-1.5 3.19-1.19 3.19-1.19.63 1.6.23 2.78.12 3.07.74.81 1.19 1.85 1.19 3.12 0 4.46-2.72 5.44-5.3 5.73.42.36.79 1.07.79 2.16v3.16c0 .31.21.67.8.56A11.6 11.6 0 0 0 12 .7Z"/>
+          </svg>
+          <span>GitHub</span>
+        </a>
+        <button id="support-open" aria-label="Support Quack" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5 4.2 12.8a5 5 0 0 1 7.1-7.1l.7.7.7-.7a5 5 0 0 1 7.1 7.1Z"/></svg>
+          <span>Support</span>
+        </button>
+        <button popovertarget="themes" aria-label="Choose theme" aria-keyshortcuts="T" title="Choose theme (T to cycle)">
+          <span class="swatch"></span>
+          <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div id="themes" popover>
+          <button data-theme="quack" aria-pressed="true"><span class="swatch"></span>Quack</button>
+          <button data-theme="monokai" aria-pressed="false"><span class="swatch"></span>Monokai</button>
+          <button data-theme="nord" aria-pressed="false"><span class="swatch"></span>Nord</button>
+          <button data-theme="daylight" aria-pressed="false"><span class="swatch"></span>Daylight</button>
+        </div>
+      </nav>
+</header>
+
+
+<div class="crumbs">
+  <a href="/extensions/">Extensions</a><span>/</span>
+  <a href="/extensions/docs/">Developer docs</a>
+  <button popovertarget="chapters">Browse docs <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+</div>
+
+<aside popover id="chapters" aria-label="All guides">
+  <a class="home-link" href="/extensions/docs/"><img src="/assets/icons/quack/web/favicon-96x96.png" alt="">Overview</a>
+  
+    <strong>First steps</strong>
+    <a href="/extensions/docs/getting-started/">Getting started</a><a href="/extensions/docs/manifest/">Manifest</a><a href="/extensions/docs/permissions/">Permissions</a>
+  
+    <strong>Inside the editor</strong>
+    <a href="/extensions/docs/commands/">Commands</a><a href="/extensions/docs/documents/">Documents</a><a href="/extensions/docs/views-and-pages/">Views and pages</a><a href="/extensions/docs/storage/">Storage</a>
+  
+    <strong>Outside the editor</strong>
+    <a href="/extensions/docs/networking/">Networking</a><a href="/extensions/docs/accounts/">Accounts</a><a href="/extensions/docs/git/">Git</a><a href="/extensions/docs/tools/" aria-current="page">Tools</a><a href="/extensions/docs/language-servers/">Language servers</a>
+  
+    <strong>Test and publish</strong>
+    <a href="/extensions/docs/testing/">Testing</a><a href="/extensions/docs/publishing/">Publishing</a><a href="/extensions/docs/troubleshooting/">Troubleshooting</a>
+  
+    <strong>API reference</strong>
+    <a href="/extensions/docs/api/quack/">Quack API</a><a href="/extensions/docs/api/context/">Command context</a><a href="/extensions/docs/api/types/">Types and errors</a><a href="/extensions/docs/api/manifest/">Manifest fields</a><a href="/extensions/docs/api/globals/">Host globals</a><a href="/extensions/docs/api/test/">Test API</a>
+  
+</aside>
+
+<div class="reading">
+  
+  <aside class="chapters" aria-label="All guides">
+  <a class="home-link" href="/extensions/docs/"><img src="/assets/icons/quack/web/favicon-96x96.png" alt="">Overview</a>
+  
+    <strong>First steps</strong>
+    <a href="/extensions/docs/getting-started/">Getting started</a><a href="/extensions/docs/manifest/">Manifest</a><a href="/extensions/docs/permissions/">Permissions</a>
+  
+    <strong>Inside the editor</strong>
+    <a href="/extensions/docs/commands/">Commands</a><a href="/extensions/docs/documents/">Documents</a><a href="/extensions/docs/views-and-pages/">Views and pages</a><a href="/extensions/docs/storage/">Storage</a>
+  
+    <strong>Outside the editor</strong>
+    <a href="/extensions/docs/networking/">Networking</a><a href="/extensions/docs/accounts/">Accounts</a><a href="/extensions/docs/git/">Git</a><a href="/extensions/docs/tools/" aria-current="page">Tools</a><a href="/extensions/docs/language-servers/">Language servers</a>
+  
+    <strong>Test and publish</strong>
+    <a href="/extensions/docs/testing/">Testing</a><a href="/extensions/docs/publishing/">Publishing</a><a href="/extensions/docs/troubleshooting/">Troubleshooting</a>
+  
+    <strong>API reference</strong>
+    <a href="/extensions/docs/api/quack/">Quack API</a><a href="/extensions/docs/api/context/">Command context</a><a href="/extensions/docs/api/types/">Types and errors</a><a href="/extensions/docs/api/manifest/">Manifest fields</a><a href="/extensions/docs/api/globals/">Host globals</a><a href="/extensions/docs/api/test/">Test API</a>
+  
+</aside>
+  <aside class="outline" aria-label="On this page">
+    <strong>On this page</strong>
+    <a href="#run-a-program">Run a program</a><a href="#test-targets-and-drafts">Test targets and drafts</a><a href="#formatters">Formatters</a><a href="#test-the-integration">Test the integration</a>
+    <a class="source" href="https://github.com/QuackEditor/extensions/blob/main/docs/tools.md">View Markdown ↗</a>
+  </aside>
+  
+  <article class="guide">
+    
+    
+    <details class="jump"><summary>On this page</summary>
+      <a href="#run-a-program">Run a program</a><a href="#test-targets-and-drafts">Test targets and drafts</a><a href="#formatters">Formatters</a><a href="#test-the-integration">Test the integration</a>
+    </details>
+    
+    <h1 id="programs-tests-and-formatters">Programs, tests and formatters</h1>
+<p>Use a fixed program for a project check, a test target for a selected file or test name, and a formatter for a draft. Declare each under <code>permissions</code> in <code>quack.json</code>.</p>
+<h2 id="run-a-program">Run a program</h2>
+<p>Declare <code>&quot;programs&quot;: { &quot;check&quot;: [&quot;go&quot;, &quot;vet&quot;, &quot;./...&quot;] }</code> and import <code>ui</code> from <code>&quot;quack&quot;</code>. Inside a command, convert simple Go diagnostics to zero-based positions.</p>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">const</span> <span class="p">{</span> <span class="nx">code</span><span class="p">,</span> <span class="nx">output</span><span class="p">,</span> <span class="nx">truncated</span> <span class="p">}</span> <span class="o">=</span> <span class="k">await</span> <span class="nx">ctx</span><span class="p">.</span><span class="nx">exec</span><span class="p">(</span><span class="s2">&#34;check&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="kr">const</span> <span class="nx">problems</span> <span class="o">=</span> <span class="nx">output</span><span class="p">.</span><span class="nx">split</span><span class="p">(</span><span class="s2">&#34;\n&#34;</span><span class="p">).</span><span class="nx">flatMap</span><span class="p">(</span><span class="nx">line</span> <span class="o">=&gt;</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">const</span> <span class="nx">match</span> <span class="o">=</span> <span class="sr">/^(.+?):(\d+):(\d+): (.+)$/</span><span class="p">.</span><span class="nx">exec</span><span class="p">(</span><span class="nx">line</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">  <span class="k">if</span> <span class="p">(</span><span class="o">!</span><span class="nx">match</span><span class="p">)</span> <span class="k">return</span> <span class="p">[]</span>
+</span></span><span class="line"><span class="cl">  <span class="k">return</span> <span class="p">[{</span> <span class="nx">path</span>: <span class="kt">match</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">!</span><span class="p">,</span> <span class="nx">position</span><span class="o">:</span> <span class="p">{</span> <span class="nx">line</span>: <span class="kt">Number</span><span class="p">(</span><span class="nx">match</span><span class="p">[</span><span class="mi">2</span><span class="p">])</span> <span class="o">-</span> <span class="mi">1</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">    <span class="nx">character</span>: <span class="kt">Number</span><span class="p">(</span><span class="nx">match</span><span class="p">[</span><span class="mi">3</span><span class="p">])</span> <span class="o">-</span> <span class="mi">1</span> <span class="p">},</span> <span class="nx">message</span>: <span class="kt">match</span><span class="p">[</span><span class="mi">4</span><span class="p">]</span><span class="o">!</span> <span class="p">}]</span>
+</span></span><span class="line"><span class="cl"><span class="p">})</span>
+</span></span><span class="line"><span class="cl"><span class="k">await</span> <span class="nx">ui</span><span class="p">.</span><span class="nx">setProblems</span><span class="p">(</span><span class="nx">problems</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="k">if</span> <span class="p">(</span><span class="nx">truncated</span> <span class="o">||</span> <span class="p">(</span><span class="nx">code</span> <span class="o">!==</span> <span class="mi">0</span> <span class="o">&amp;&amp;</span> <span class="o">!</span><span class="nx">problems</span><span class="p">.</span><span class="nx">length</span><span class="p">))</span> <span class="k">await</span> <span class="nx">ui</span><span class="p">.</span><span class="nx">notify</span><span class="p">(</span><span class="s2">&#34;Check the tool output&#34;</span><span class="p">,</span> <span class="s2">&#34;warning&#34;</span><span class="p">)</span>
+</span></span></code></pre><p><code>ctx.exec</code> runs a program in the project's folder and returns its exit code and output. <code>ui.setProblems</code> lists errors in the Problems panel, where a click goes to the place. Each list replaces the extension's last one. Problems of language servers stay. See the <a href="https://github.com/QuackEditor/quack-ext-template/blob/main/examples/typescript-check/src/main.ts">TypeScript Check</a> and <a href="https://github.com/QuackEditor/quack-ext-template/blob/main/examples/build/src/main.ts">Build</a> examples.</p>
+<ul>
+<li>With <code>programs</code> the extension chooses a program by name and can't change its arguments. The user sees the whole command, and Quack asks again if it changes.</li>
+<li>With <code>customPrograms</code>, Quack asks for the command the first time and shows what will run. It keeps the command for the project outside of the project's folder, and the extension can't read or change it. <strong>Extensions: Change Project Commands</strong> changes or forgets it.</li>
+<li>There is no shell, so <code>&amp;&amp;</code>, <code>|</code>, <code>*</code> and <code>$NAME</code> don't work. Put those in a script. Quotes work as usual.</li>
+<li>Saves in progress finish first. Editing never waits for a program.</li>
+<li>A program stops after 10 minutes, with <strong>Extensions: Cancel Running Commands</strong>, when the project closes or when the command ends. So does everything that it has started, except for daemons that detach themselves, such as Gradle's.</li>
+</ul>
+<blockquote>
+<p>A program runs with your full access to the computer, like in a terminal. A command such as <code>npm run build</code> runs whatever the project says, so allow it only in projects that you trust.</p>
+</blockquote>
+<h2 id="test-targets-and-drafts">Test targets and drafts</h2>
+<p>Quack accepts API 1 and 2. Use <code>&quot;api&quot;: 2</code> for <code>targets</code> and <code>formatters</code>. Earlier editors show an incompatible listing before installation. Put these targets under <code>permissions</code>.</p>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="p">{</span> <span class="nt">&#34;targets&#34;</span><span class="p">:</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">  <span class="nt">&#34;file&#34;</span><span class="p">:</span> <span class="p">[</span><span class="s2">&#34;bun&#34;</span><span class="p">,</span> <span class="s2">&#34;test&#34;</span><span class="p">,</span> <span class="s2">&#34;{file}&#34;</span><span class="p">],</span>
+</span></span><span class="line"><span class="cl">  <span class="nt">&#34;one&#34;</span><span class="p">:</span> <span class="p">[</span><span class="s2">&#34;go&#34;</span><span class="p">,</span> <span class="s2">&#34;test&#34;</span><span class="p">,</span> <span class="s2">&#34;-json&#34;</span><span class="p">,</span> <span class="s2">&#34;-run&#34;</span><span class="p">,</span> <span class="s2">&#34;{segments}&#34;</span><span class="p">,</span> <span class="s2">&#34;{directory}&#34;</span><span class="p">]</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span> <span class="p">}</span>
+</span></span></code></pre><pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">const</span> <span class="nx">source</span> <span class="o">=</span> <span class="k">await</span> <span class="nx">ctx</span><span class="p">.</span><span class="nx">prepareRun</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl"><span class="kr">const</span> <span class="nx">result</span> <span class="o">=</span> <span class="k">await</span> <span class="nx">ctx</span><span class="p">.</span><span class="nx">exec</span><span class="p">(</span><span class="s2">&#34;one&#34;</span><span class="p">,</span> <span class="p">{</span> <span class="nx">path</span><span class="o">:</span> <span class="s2">&#34;cart&#34;</span><span class="p">,</span> <span class="nx">names</span><span class="o">:</span> <span class="p">[</span><span class="s2">&#34;TestShipping&#34;</span><span class="p">,</span> <span class="s2">&#34;free_at_threshold&#34;</span><span class="p">]</span> <span class="p">})</span>
+</span></span></code></pre><p>Declare exactly one <code>{file}</code> or <code>{directory}</code> as a separate argument. Supply a slash-separated project path without a leading <code>./</code>, or <code>.</code> for the root directory. Quack checks the target inside the project after pending saves finish. <code>{names}</code> matches any one literal name. <code>{segments}</code> matches a Go test path one level at a time. Quack escapes and anchors each name. Supply up to 500 names totalling at most 8 KiB. Every other argument stays fixed.</p>
+<p><code>ctx.prepareRun()</code> waits for saves and returns <code>&quot;clean&quot;</code> when no named files have unsaved edits. Otherwise the user chooses <strong>Save All and Run</strong> (<code>&quot;saved&quot;</code>), <strong>Run Saved Files</strong> (<code>&quot;disk&quot;</code>) or <strong>Cancel</strong>. Untitled tabs stay untouched. Cancelling throws <code>Cancelled</code>. A failed write throws <code>Failed</code> and identifies the file. Only an explicit “Always” choice persists. Call <code>ctx.prepareRun(true)</code> to forget it for this extension in this project. Read the resulting file from disk and ask before expanding an uncertain target.</p>
+<h2 id="formatters">Formatters</h2>
+<p>Add the formatter list under <code>permissions</code>. The user installs the formatting tools.</p>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="p">{</span> <span class="nt">&#34;formatters&#34;</span><span class="p">:</span> <span class="p">[</span>
+</span></span><span class="line"><span class="cl">  <span class="p">{</span> <span class="nt">&#34;name&#34;</span><span class="p">:</span> <span class="s2">&#34;Go&#34;</span><span class="p">,</span> <span class="nt">&#34;files&#34;</span><span class="p">:</span> <span class="p">[</span><span class="s2">&#34;.go&#34;</span><span class="p">],</span> <span class="nt">&#34;command&#34;</span><span class="p">:</span> <span class="p">[</span><span class="s2">&#34;gofmt&#34;</span><span class="p">],</span> <span class="nt">&#34;fragment&#34;</span><span class="p">:</span> <span class="kc">true</span> <span class="p">},</span>
+</span></span><span class="line"><span class="cl">  <span class="p">{</span> <span class="nt">&#34;name&#34;</span><span class="p">:</span> <span class="s2">&#34;dprint&#34;</span><span class="p">,</span> <span class="nt">&#34;files&#34;</span><span class="p">:</span> <span class="p">[</span><span class="s2">&#34;.ts&#34;</span><span class="p">,</span> <span class="s2">&#34;.js&#34;</span><span class="p">],</span> <span class="nt">&#34;config&#34;</span><span class="p">:</span> <span class="p">[</span><span class="s2">&#34;dprint.json&#34;</span><span class="p">,</span> <span class="s2">&#34;dprint.jsonc&#34;</span><span class="p">],</span>
+</span></span><span class="line"><span class="cl">    <span class="nt">&#34;command&#34;</span><span class="p">:</span> <span class="p">[</span><span class="s2">&#34;dprint&#34;</span><span class="p">,</span> <span class="s2">&#34;fmt&#34;</span><span class="p">,</span> <span class="s2">&#34;--stdin&#34;</span><span class="p">,</span> <span class="s2">&#34;{path}&#34;</span><span class="p">],</span> <span class="nt">&#34;local&#34;</span><span class="p">:</span> <span class="kc">true</span> <span class="p">}</span>
+</span></span><span class="line"><span class="cl"><span class="p">]</span> <span class="p">}</span>
+</span></span></code></pre><p>Use <code>ctx.format(&quot;document&quot;)</code>, <code>ctx.format(&quot;selection&quot;)</code> or <code>ctx.format(&quot;toggleOnSave&quot;)</code> from a command. Quack chooses among matching suffixes by searching for the closest declared config, starting beside the file. A spec like <code>package.json#prettier</code> requires that JSON key. Declaration order breaks ties and sets the order for installed tools when there is no config. <code>local</code> checks ancestor <code>node_modules/.bin</code> directories inside the project before PATH. Only approve projects whose tools and plugins you trust.</p>
+<p>A tool reads the draft on stdin and writes the replacement on stdout. Send messages to stderr. <code>{path}</code> expands to the absolute filename. With <code>fragment</code> it receives just the selected text. Alternatively <code>range</code> appends arguments to a full-document call. Use <code>{start}</code> and <code>{end}</code> for zero-based UTF-16 offsets, <code>{startByte}</code> and <code>{length}</code> for byte offsets and lengths, or <code>{first}</code> and <code>{last}</code> for one-based inclusive lines. Quack rejects changes outside the selection. Without either mode a formatter supports only whole documents.</p>
+<p>Manual formatting has a ten-second limit and one undo step. Save and Save All share a four-second formatting budget, enabled per project and suffix. Input and output are limited to 1 MiB. On failure Quack warns and writes the captured draft. If typing continues it discards stale output and keeps new edits dirty. Git saves skip formatting. In <code>quack-ext test</code>, inspect <code>editor.formats</code> and <code>editor.targets</code> without starting processes.</p>
+<h2 id="test-the-integration">Test the integration</h2>
+<p>In a <a href="/extensions/docs/testing/">fake editor</a>, set the program result with <code>editor.setProgram</code> and inspect <code>editor.problems</code>. Try a failing exit code and a truncated response. For real projects, check file paths and convert any tool-specific byte columns to UTF-16 before displaying diagnostics.</p>
+<p>See the <a href="https://github.com/QuackEditor/quack-ext-go-tests">Go Tests</a>, <a href="https://github.com/QuackEditor/quack-ext-bun-tests">Bun Tests</a> and <a href="https://github.com/QuackEditor/quack-ext-format">Quack Format</a> sources.</p>
+
+    
+    <div class="adjacent">
+      <a href="/extensions/docs/git/"><small>← Previous</small>Git</a>
+      <a href="/extensions/docs/language-servers/" rel="next"><small>Next →</small>Language servers</a>
+    </div>
+    
+  </article>
+</div>
+<footer><a href="/extensions/">← Extensions</a>
+  <a href="https://github.com/QuackEditor/extensions/blob/main/docs/tools.md">View Markdown ↗</a>
+</footer>
+
+
+
+
+
+
+
+
+
+
+
+<dialog id="support" aria-labelledby="support-title">
+      <form method="dialog"><button class="close" aria-label="Close support"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></form>
+      <h2 id="support-title">Bread for the duck</h2>
+      <div class="goal">
+        <h3>Our goal: introduce the duck to Windows</h3>
+        <p>A €49 code-signing certificate puts a verified name on Quack, so Windows can start getting to know it.</p>
+        <!-- The path is 49 units long, one per euro. The first dash is the amount raised. -->
+        <svg viewBox="0 0 616 40" fill="none" aria-hidden="true">
+          <path d="M12 20q18.5-20 37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0"/>
+          <path pathLength="49" stroke-dasharray="29.11 49" d="M12 20q18.5-20 37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0"/>
+        </svg>
+        <div class="raised"><span><strong>€29.11</strong> raised</span><span>€49</span></div>
+        <a class="previous" href="https://github.com/QuackEditor/Quack#support">Previous goals</a>
+      </div>
+      <p>Scan a code or click it to open your wallet.</p>
+      <div class="coins">
+        <a href="bitcoin:bc1qjs7af45y6cea5c7dq0w2et0yjlp3dy5rxclzps?message=quack">
+          <img src="https://raw.githubusercontent.com/QuackEditor/Quack/main/assets/btc.png" width="2048" height="2048" alt="Bitcoin QR code" loading="lazy">
+          Bitcoin
+        </a>
+        <a href="litecoin:ltc1q6x0fag0pmlm9tgaw06fhkqm6ykhkktmx26m83n?message=quack">
+          <img src="https://raw.githubusercontent.com/QuackEditor/Quack/main/assets/ltc.png" width="2048" height="2048" alt="Litecoin QR code" loading="lazy">
+          Litecoin
+        </a>
+      </div>
+      <a class="coffee" href="https://www.buymeacoffee.com/stagas"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" width="181" height="50" alt="Buy me a coffee" loading="lazy"></a>
+    </dialog>
+</body>
+</html>

@@ -395,7 +395,7 @@ func (a *app) drawMinimap(s scrollList) {
 		for _, severity := range []int{lspbridge.Warning, lspbridge.Error} {
 			for _, mark := range m.problems.runs {
 				if int(mark.kind) == severity {
-					a.drawMapMark(p, p.x+1, mark, grid, a.diagnosticColor(severity))
+					a.drawMapMark(p, p.x+p.w-4, mark, grid, a.diagnosticColor(severity))
 				}
 			}
 		}
@@ -446,7 +446,7 @@ func (a *app) drawChangeMarks(p box, marks []mapMark, grid mapMarkerGrid) {
 		} else if mark.kind == 2 {
 			color = a.gitChanged
 		}
-		a.drawMapMark(p, p.x+p.w-4, mark, grid, color)
+		a.drawMapMark(p, p.x+1, mark, grid, color)
 	}
 }
 

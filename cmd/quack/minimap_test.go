@@ -505,10 +505,10 @@ func TestMinimapProblems(t *testing.T) {
 	p := a.mapPanel(s)
 	var left, right quad
 	for _, q := range a.list {
-		if int(q.x) == p.x+1 && q.color == a.red {
+		if int(q.x) == p.x+1 && q.color == a.gitNew {
 			left = q
 		}
-		if int(q.x) == p.x+p.w-4 && q.color == a.gitNew {
+		if int(q.x) == p.x+p.w-4 && q.color == a.red {
 			right = q
 		}
 	}

@@ -464,3 +464,27 @@ func TestSidebarProblemSquiggles(t *testing.T) {
 		t.Fatalf("disabled server still underlines files: %+v", waves)
 	}
 }
+
+func TestProblemsCopy(t *testing.T) {
+	a := problemsApp(t)
+	a.toggleProblems()
+	p := &a.session.problems
+	err := problemAtLine(lspbridge.Error, 4, 2, "missing name\n  expected identifier")
+	err.Source, err.Code = "ts", "1003"
+	p.update(&lspbridge.ProjectReport{Group: "typescript", Reset: true, Files: map[string][]lspbridge.Diagnostic{
+		"src/demo.ts": {err},
+		"a.ts":        {problemAtLine(lspbridge.Warning, 0, 0, "unused variable")},
+	}})
+	a.openProblem(0)
+	want := "src/demo.ts:5:3: error [ts 1003]: missing name\n  expected identifier\na.ts:1:1: warning: unused variable\n"
+	if got := p.text(); got != want {
+		t.Fatalf("copied %q, want %q", got, want)
+	}
+	for _, width := range []int{960, a.Width + 180} {
+		a.w = width
+		b := a.problemsCopy()
+		if b.w == 0 || b.x+b.w >= a.problemsClose().x || b.y <= a.problemsHandle().y+a.problemsHandle().h-1 {
+			t.Fatal("copy button conflicts with panel controls", b)
+		}
+	}
+}

@@ -36,6 +36,7 @@ type projectProblems struct {
 	row              position
 	rows             []problemRow // nil after a change
 	errors, warnings int
+	copied           bool
 }
 
 // A heading for each file, then its problems.
@@ -192,6 +193,7 @@ func (p *projectProblems) merge() {
 // Files with errors come before those that only have warnings.
 func (p *projectProblems) layout() {
 	p.merge()
+	p.copied = false
 	p.rows, p.errors, p.warnings = nil, 0, 0
 	var heads []problemRow
 	for name, items := range p.shown {
@@ -429,6 +431,55 @@ func (a *app) problemsClose() box {
 	return box{}
 }
 
+func (a *app) problemCountsWidth(errors, warnings int) int {
+	w := 0
+	for _, n := range []int{errors, warnings} {
+		if n > 0 {
+			w += 33 + a.width(&a.small, strconv.Itoa(n))
+		}
+	}
+	return w
+}
+
+func (a *app) problemsCopy() box {
+	b := a.problemsHeader()
+	if b.h == 0 {
+		return box{}
+	}
+	p := &a.session.problems
+	x := b.x + 14 + a.width(&a.small, "Problems") + 16 + a.problemCountsWidth(p.errors, p.warnings)
+	x += a.width(&a.small, "in "+plural(len(p.shown), "file")) + 14
+	w := a.width(&a.small, "Copied") + 16
+	x = min(x, a.problemsClose().x-6-w)
+	if x < b.x+14 {
+		return box{}
+	}
+	return box{x, b.y + 4, w, problemsBar - 8}
+}
+
+// File headings stay in panel order even when their diagnostics are folded.
+func (p *projectProblems) text() string {
+	var out strings.Builder
+	for _, row := range p.rows {
+		if row.item != nil {
+			continue
+		}
+		for _, item := range p.shown[row.name] {
+			at := item.Range.Start
+			severity := "error"
+			if item.Severity == lspbridge.Warning {
+				severity = "warning"
+			}
+			fmt.Fprintf(&out, "%s:%d:%d: %s", filepath.ToSlash(row.name), at.Line+1, at.Character+1, severity)
+			if origin := problemOrigin(&item); origin != "" {
+				fmt.Fprintf(&out, " [%s]", origin)
+			}
+			fmt.Fprintf(&out, ": %s\n", item.Message)
+		}
+	}
+	return out.String()
+}
+
 func (a *app) problemsList() scrollList {
 	b := a.problemsPanel()
 	if b.h == 0 {
@@ -512,6 +563,15 @@ func (a *app) openProblem(i int) {
 // Returns whether the panel took the press. The caller clears any scroll
 // motion before it calls after.
 func (a *app) problemsPress(e event, doubleClick bool) (after func(), ok bool) {
+	if a.problemsHeader().has(e.x, e.y) && a.problemsCopy().has(e.x, e.y) {
+		if e.button == 1 {
+			p := &a.session.problems
+			if p.copied = copyText(p.text()); !p.copied {
+				a.message("Could not copy problems")
+			}
+		}
+		return nil, true
+	}
 	if a.problemsHandle().has(e.x, e.y) || a.problemsHeader().has(e.x, e.y) && !a.problemsClose().has(e.x, e.y) {
 		if e.button == 1 && doubleClick {
 			a.ProblemsShare = defaultProblemsShare
@@ -554,12 +614,23 @@ func (a *app) drawProblems() {
 	mid := b.y + problemsBar/2
 	closing := a.problemsClose()
 	a.clip = box{b.x, b.y, closing.x - b.x, problemsBar}
+	button := a.problemsCopy()
+	if button.w > 0 {
+		a.clip.w = button.x - b.x - 6
+	}
 	x := a.note(b.x+14, mid+4, "Problems", a.fg) + 16
 	x = a.drawProblemCounts(x, mid, a.session.problems.errors, a.session.problems.warnings)
 	if n := len(a.session.problems.shown); n > 0 {
 		a.note(x, mid+4, "in "+plural(n, "file"), a.dim)
 	}
 	a.full()
+	if button.w > 0 {
+		label := "Copy"
+		if a.session.problems.copied {
+			label = "Copied"
+		}
+		a.toolButton(button, label, false, a.overTool(button))
+	}
 	a.closeButton(closing, a.overTool(closing))
 
 	s := a.problemsList()
@@ -614,12 +685,7 @@ func (a *app) drawProblemFile(r problemRow, row box, over bool) {
 	a.icon(foldIcon(!a.session.problems.folded[r.name]), row.x+15, mid, a.dim)
 	a.fileIcon(row.x+28, mid, r.name)
 	left := row.x + 28 + tabLabel - tabIcon
-	counts := 0
-	for _, n := range []int{r.errors, r.warnings} {
-		if n > 0 {
-			counts += 33 + a.width(&a.small, strconv.Itoa(n))
-		}
-	}
+	counts := a.problemCountsWidth(r.errors, r.warnings)
 	room := max(0, row.x+row.w-12-counts-14-left)
 	base := a.fitName(&a.small, filepath.Base(r.name), room)
 	end := a.note(left, mid+4, base, a.fg)
@@ -648,10 +714,7 @@ func (a *app) drawProblem(item *lspbridge.Diagnostic, row box, current, over boo
 	left := row.x + 53
 	room := right - 16 - left
 	message := strings.Join(strings.Fields(item.Message), " ")
-	origin := item.Source
-	if item.Code != "" {
-		origin = strings.TrimSpace(origin + " " + item.Code)
-	}
+	origin := problemOrigin(item)
 	// The message matters more than the tool that reported it.
 	if w := a.width(&a.small, origin); origin != "" && w <= room/3 && a.width(&a.small, message)+w+12 <= room {
 		end := a.note(left, mid+4, message, color)
@@ -659,4 +722,8 @@ func (a *app) drawProblem(item *lspbridge.Diagnostic, row box, current, over boo
 		return
 	}
 	a.note(left, mid+4, a.fitLabel(&a.small, message, max(0, room), ellipsisEnd), color)
+}
+
+func problemOrigin(item *lspbridge.Diagnostic) string {
+	return strings.TrimSpace(item.Source + " " + item.Code)
 }

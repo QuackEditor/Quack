@@ -154,12 +154,13 @@ func (a *app) settingsHeight(c settingsColumn) int {
 }
 
 func (a *app) settingsView() {
-	topBar := a.barHeight()
 	s := a.settings
 	// Wheel scrolling can move another row under a stationary pointer.
-	if s.themeHover != 0 || s.logoHover != 0 {
-		a.hoverTheme(a.settingsHit(a.mx, a.my))
+	if s.previewHover != 0 || s.logoHover != 0 {
+		a.hoverAppearance(a.settingsHit(a.mx, a.my))
 	}
+	a.previewFont()
+	topBar := a.barHeight()
 	s.controls = s.controls[:0]
 	a.fill(0, 0, a.w, a.h, a.pane)
 	a.fill(0, 0, a.w, topBar, a.top)
@@ -681,9 +682,10 @@ func (a *app) pickerSearch(field box) {
 	mid := field.y + field.h/2
 	a.icon(iconSearch, field.x+19, mid, a.dim)
 	hint := strconv.Itoa(len(s.fonts))
-	placeholder, keys := "Search fonts…", "     ↑↓ Select     Enter Apply     Esc Cancel"
+	placeholder := "Search fonts…"
+	const keys = "     ↑↓ Preview     Enter Apply     Esc Cancel"
 	if s.searchingThemes() {
-		placeholder, keys = "Search themes…", "     ↑↓ Preview     Enter Apply     Esc Cancel"
+		placeholder = "Search themes…"
 	}
 	if field.w-a.width(&a.small, hint+keys) >= 240 {
 		hint += keys
@@ -726,6 +728,7 @@ func (a *app) fontMenu(field box) {
 		a.clip.w -= scrollW
 	}
 	a.shiftY = list.shift(a.scale)
+	highlight := s.previewIndex()
 	for i := list.index(b.y - 1); i < len(s.fonts); i++ {
 		r := box{b.x, list.origin() + i*fontRow, a.clip.w, fontRow}
 		if r.y > b.y+b.h {
@@ -736,14 +739,8 @@ func (a *app) fontMenu(field box) {
 			c = a.blue
 		}
 		row := box{r.x + 1, r.y, r.w - 2, r.h}
-		keyboard := s.focus == s.family && i == s.fontIndex
-		over := row.has(a.mx, a.my) && b.has(a.mx, a.my)
-		if s.searchingThemes() {
-			over = s.themeHover == firstFont+setting(i)
-			keyboard = over || s.themeHover == 0 && keyboard
-		}
-		if keyboard || over {
-			a.menuHighlight(row, a.blue, keyboard, s.pressed == firstFont+setting(i))
+		if i == highlight {
+			a.menuHighlight(row, a.blue, true, s.pressed == firstFont+setting(i))
 		}
 		if i == current {
 			a.icon(iconCheck, r.x+17, r.y+r.h/2, c)

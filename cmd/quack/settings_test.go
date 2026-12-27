@@ -639,3 +639,63 @@ func TestUnreadableSettingsKept(t *testing.T) {
 		}
 	}
 }
+
+func TestFontPickerPreview(t *testing.T) {
+	if readMono(dejavuMonoPath) == nil {
+		t.Skip("DejaVu Sans Mono unavailable")
+	}
+	for _, family := range []setting{interfaceFamily, fontFamily} {
+		t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+		a := scrollApp()
+		a.win = &window{pixelScale: 1}
+		a.Font = a.prefs.FontSize
+		s := &settingsPage{open: true, family: family, focus: family, menu: box{40, 100, 300, 3 * fontRow}}
+		a.settings = s
+		s.fonts = []fontChoice{{"Default", ""}, {"Mono", dejavuMonoPath}, {"Missing", "missing.ttf"}}
+		s.choices = s.fonts
+		a.fonts()
+		original, prefs := a.systemFonts, a.prefs
+		hover := func(i int) {
+			a.hoverAppearance(firstFont + setting(i))
+			a.previewFont()
+		}
+		hover(1)
+		live := a.systemFonts
+		if live == original || a.prefs != prefs || (family == interfaceFamily) != (live.sans != original.sans) || (family == fontFamily) != (live.mono != original.mono) {
+			t.Fatal("hover changed the wrong font", family)
+		}
+		hover(1)
+		if a.systemFonts != live {
+			t.Fatal("reloaded the same row")
+		}
+		press(a, "Up", 0)
+		a.previewFont()
+		if s.fontIndex != 0 || a.systemFonts != original {
+			t.Fatal("arrow did not start at hovered row")
+		}
+		press(a, "Down", 0)
+		a.previewFont()
+		if a.systemFonts == original || a.prefs != prefs {
+			t.Fatal("arrow preview", family)
+		}
+		hover(2)
+		if a.systemFonts != original {
+			t.Fatal("invalid font did not restore original")
+		}
+		a.hoverAppearance(0)
+		a.previewFont()
+		if a.systemFonts == original {
+			t.Fatal("lost keyboard preview")
+		}
+		press(a, "Escape", 0)
+		if s.open || a.systemFonts != original || a.prefs != prefs {
+			t.Fatal("cancel failed", family)
+		}
+		s.open = true
+		hover(1)
+		press(a, "Return", 0)
+		if s.open || *a.prefs.fontPath(family) != dejavuMonoPath {
+			t.Fatal("did not apply hovered font", family)
+		}
+	}
+}

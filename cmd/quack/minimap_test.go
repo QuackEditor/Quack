@@ -304,7 +304,7 @@ func TestMinimapTrack(t *testing.T) {
 					if q.y < handle.y+handle.h && q.y+q.h > handle.y {
 						t.Fatal("fade obscures the viewport", q, handle)
 					}
-					if q.x != handle.x || q.w != handle.w || q.color != a.bg.opacity(128) {
+					if q.x != handle.x || q.w != handle.w || q.color != a.bg.opacity(76) {
 						t.Fatal("unexpected minimap fade", q)
 					}
 					faded += q.h

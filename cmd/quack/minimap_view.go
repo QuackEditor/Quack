@@ -290,6 +290,18 @@ func (w wrapIndex) mapOffset(px, stride int, dst wrapIndex) int {
 	return min(first+sub, dst.view(base+1)-1)*stride + px%stride
 }
 
+// Changing the number of displayed rows selects different source lines
+// even when the texture hasn't changed. Keep the last settled grid and
+// project it onto the moving panel, including the Git and problem marks.
+type mapProjection struct {
+	samples, rows, cols, height int
+	past, panes                 bool
+}
+
+func (a *app) resizingWindow() bool {
+	return a.painter != nil && a.win != nil && !a.win.resizeUntil.IsZero()
+}
+
 func (a *app) drawMinimap(s scrollList) {
 	s, offset, pending := a.displayedTrack(s, s.offset())
 	top, thumb := s.thumbAt(offset)
@@ -364,24 +376,40 @@ func (a *app) drawMinimap(s scrollList) {
 		}
 		stroke := max(2, a.px(2))
 		rows := clamp(b.h/stroke, 1, samples)
-		height := b.h
 		if past && samples > 1 {
+			rows = min(rows+1, samples)
+		}
+		old := m.projection
+		stretch := (a.resizingWindow() || pending != nil) && old.samples == samples &&
+			old.past == past && old.panes == panes && old.height > 3 && old.height <= 32767
+		if stretch {
+			rows, cols = old.rows, old.cols
+			m.stretched = a.resizingWindow()
+		}
+		height := b.h
+		count := samples
+		if past && rows > 1 {
 			// The span covers the intervals between line starts. Add one
 			// cell so the final stroke begins exactly at the end of travel.
-			rows = min(rows+1, samples)
 			total := a.px(p.y+p.h) - b.y
 			if height <= (total-height)*(rows-1) {
-				samples = -samples // shader adds the fractional cell
+				count = -samples // shader adds the fractional cell
 			} else {
 				height = total
 			}
 		}
+		source := int16(-2)
+		if !stretch {
+			m.projection = mapProjection{samples, rows, cols, height, past, panes}
+		} else if old.height != height {
+			source = -int16(old.height)
+		}
 		grid.rows, grid.intervals, grid.height = rows, rows, height
-		if samples < 0 {
+		if count < 0 {
 			grid.intervals--
 		}
 		tint := ink(stroke<<24 | cols<<16 | rows)
-		a.list = append(a.list, quad{uint16(b.x), uint16(b.y), uint16(b.w), uint16(height), -2, int16(samples), tint})
+		a.list = append(a.list, quad{uint16(b.x), uint16(b.y), uint16(b.w), uint16(height), source, int16(count), tint})
 	}
 	// Fade only offscreen lines. Git markers stay distinct above the tint.
 	if thumb > 0 {

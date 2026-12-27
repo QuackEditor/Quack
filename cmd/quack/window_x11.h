@@ -131,6 +131,15 @@ static void restoreProjectFrame(SDL_Window *win, SDL_Rect b) {
 #include <math.h>
 
 typedef struct {
+    GLXDrawable window;
+    GLXPixmap drawable[2];
+    Pixmap pixels[2];
+    int current;
+    GC gc;
+    int capacityW, capacityH, w, h;
+} ResizePixmap;
+
+typedef struct {
     Display *display;
     Window window;
     Atom protocols, syncRequest;
@@ -138,6 +147,7 @@ typedef struct {
     Uint64 requested;
     XSyncValue ready;
     int restoring;
+    ResizePixmap resize;
     int opcode;
     XIDeviceInfo *devices;
     int count;
@@ -146,6 +156,82 @@ typedef struct {
     bool all_devices;
     SDL_WindowID id;
 } QuackX11;
+
+// Resizing a GLX window can allocate a new back buffer for every pointer
+// motion. During a drag, keep the same GL context and draw into pixmaps
+// with room to grow. The viewport and the copy stay at native resolution.
+static void endResizeX11(QuackX11 *s) {
+    ResizePixmap *p = &s->resize;
+    if (!p->window) return;
+    Display *d = s->display;
+    if (glXGetCurrentDrawable() != p->window) {
+        glXMakeCurrent(d, p->window, glXGetCurrentContext());
+        glDrawBuffer(GL_BACK);
+    }
+    for (int i = 0; i < 2; i++) {
+        if (p->drawable[i]) glXDestroyPixmap(d, p->drawable[i]);
+        if (p->pixels[i]) XFreePixmap(d, p->pixels[i]);
+    }
+    if (p->gc) XFreeGC(d, p->gc);
+    *p = (ResizePixmap){0};
+}
+
+static bool startResizeX11(QuackX11 *s, int w, int h) {
+    Display *d = s->display;
+    GLXContext ctx = glXGetCurrentContext();
+    if (!ctx || glXGetCurrentDisplay() != d || !glXIsDirect(d, ctx)) return false;
+    int id, screen, count, types;
+    if (glXQueryContext(d, ctx, GLX_FBCONFIG_ID, &id) || id <= 0 ||
+        glXQueryContext(d, ctx, GLX_SCREEN, &screen)) return false;
+    GLXFBConfig *configs = glXChooseFBConfig(d, screen,
+        (int[]){GLX_FBCONFIG_ID, id, None}, &count);
+    if (!configs) return false;
+    GLXFBConfig config = count ? configs[0] : NULL;
+    XFree(configs);
+    XWindowAttributes attr;
+    if (!config || glXGetFBConfigAttrib(d, config, GLX_DRAWABLE_TYPE, &types) ||
+        !(types & GLX_PIXMAP_BIT) || !XGetWindowAttributes(d, s->window, &attr)) return false;
+
+    ResizePixmap *p = &s->resize;
+    p->window = glXGetCurrentDrawable();
+    p->capacityW = (w + 511) & ~511;
+    p->capacityH = (h + 511) & ~511;
+    p->gc = XCreateGC(d, s->window, GCGraphicsExposures,
+                      &(XGCValues){.graphics_exposures = False});
+    // Alternating targets lets the GPU finish the previous copy while
+    // we submit this frame. A single target can stall inside glFlush.
+    for (int i = 0; i < 2; i++) {
+        p->pixels[i] = XCreatePixmap(d, s->window, p->capacityW, p->capacityH, attr.depth);
+        if (p->pixels[i]) p->drawable[i] = glXCreatePixmap(d, config, p->pixels[i], NULL);
+        if (!p->gc || !p->drawable[i]) {
+            endResizeX11(s);
+            return false;
+        }
+    }
+    return true;
+}
+
+static void resizeFrameX11(QuackX11 *s, int w, int h) {
+    ResizePixmap *p = &s->resize;
+    // Keep the targets across an incidental repaint at the same size.
+    if (s->restoring || (!s->ack && (w != p->w || h != p->h)) || w <= 0 || h <= 0) {
+        endResizeX11(s);
+        return;
+    }
+    if (w > p->capacityW || h > p->capacityH) {
+        endResizeX11(s);
+        if (!startResizeX11(s, w, h)) return;
+    } else {
+        p->current ^= 1;
+    }
+    if (!glXMakeCurrent(s->display, p->drawable[p->current], glXGetCurrentContext())) {
+        endResizeX11(s);
+        return;
+    }
+    glDrawBuffer(GL_FRONT);
+    p->w = w;
+    p->h = h;
+}
 
 // EWMH synchronized resize. The WM sends a serial before ConfigureNotify.
 // Let it display the new geometry only after the corresponding buffer swap.
@@ -196,16 +282,54 @@ static void finishResizeSwap(void) {
 #endif
 }
 
-static void swapX11(QuackX11 *s, SDL_Window *win) {
+static void swapResizeX11(QuackX11 *s, SDL_Window *win) {
     // The WM already paces synchronized resizes. Don't queue another
     // refresh between painting its new size and acknowledging the frame.
     int interval;
     bool immediate = s->ack && SDL_GL_GetSwapInterval(&interval) && interval &&
                      SDL_GL_SetSwapInterval(0);
     SDL_GL_SwapWindow(win);
-    if (!s->ack && !s->restoring) return;
     finishResizeSwap();
     if (immediate) SDL_GL_SetSwapInterval(interval);
+}
+
+// A newer ConfigureNotify can arrive while the GPU is busy. Inspect the
+// last queued size without consuming events or reordering WM sync requests.
+// The X11 event pump will deliver them to SDL on the next iteration.
+static Bool queuedSizeX11(Display *d, XEvent *event, XPointer data) {
+    XConfigureEvent *latest = (XConfigureEvent *)data;
+    if (event->type == ConfigureNotify && event->xconfigure.window == latest->window)
+        *latest = event->xconfigure;
+    return False;
+}
+
+static bool outdatedResizeX11(QuackX11 *s) {
+    if (!XEventsQueued(s->display, QueuedAfterReading)) return false;
+    XConfigureEvent latest = {.window = s->window};
+    XEvent unused;
+    XCheckIfEvent(s->display, &unused, queuedSizeX11, (XPointer)&latest);
+    return latest.type == ConfigureNotify &&
+           (latest.width != s->resize.w || latest.height != s->resize.h);
+}
+
+static void swapX11(QuackX11 *s, SDL_Window *win) {
+    ResizePixmap *p = &s->resize;
+    if (p->window) {
+        // GL's viewport starts at the bottom left. Queue the copy and
+        // completion counter on the same connection in that order.
+        glFlush();
+        glXWaitGL();
+        // Keep the frame held. Acknowledging a partial copy would put
+        // the old right edge (including the minimap) inside the new one.
+        if (outdatedResizeX11(s)) return;
+        XCopyArea(s->display, p->pixels[p->current], s->window, p->gc,
+                  0, p->capacityH - p->h, p->w, p->h, 0, 0);
+    } else if (s->ack || s->restoring) {
+        swapResizeX11(s, win);
+    } else {
+        SDL_GL_SwapWindow(win);
+        return;
+    }
     if (s->restoring && s->ack != s->extended) advanceProjectFrame(s);
     if (s->ack) XSyncSetCounter(s->display, s->ack, s->ready);
     XFlush(s->display);
@@ -389,6 +513,7 @@ static QuackX11 *installX11(SDL_Window *window) {
 
 static void removeX11(QuackX11 *s) {
     if (!s) return;
+    endResizeX11(s);
     SDL_SetX11EventHook(NULL, NULL);
     if (s->counter) XSyncDestroyCounter(s->display, s->counter);
     if (s->extended) XSyncDestroyCounter(s->display, s->extended);
@@ -398,6 +523,8 @@ static void removeX11(QuackX11 *s) {
 #else
 typedef struct { int opcode; } QuackX11;
 static QuackX11 *installX11(SDL_Window *window) {return NULL;}
+static void resizeFrameX11(QuackX11 *s, int w, int h) {}
+static void endResizeX11(QuackX11 *s) {}
 static void beginProjectX11(QuackX11 *s) {}
 static void swapX11(QuackX11 *s, SDL_Window *win) {}
 static void removeX11(QuackX11 *s) {}

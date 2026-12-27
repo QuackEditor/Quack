@@ -32,7 +32,32 @@ static Bool waitForSwap(Display *d, GLXDrawable drawable, int64_t target,
 #define glXIsDirect(d, ctx) True
 #define glXQueryExtensionsString(d, screen) "GLX_OML_sync_control"
 #define glXGetProcAddress(name) waitForSwap
-#define glXGetCurrentDrawable() 7
+static GLXDrawable target = 7;
+static int released, copies;
+static GLenum buffer;
+static XEvent queued[3];
+static int queuedCount;
+#define XEventsQueued(d, mode) queuedCount
+#define XCheckIfEvent(d, out, predicate, data) do { \
+    for (int i = 0; i < queuedCount; i++) \
+        assert(!predicate(d, &queued[i], data)); \
+} while (0)
+#define glXGetCurrentDrawable() target
+#define glXGetCurrentContext() ((GLXContext)1)
+#define glXMakeCurrent(d, drawable, ctx) (target = (drawable), True)
+#define glDrawBuffer(b) (buffer = (b))
+#define glFlush() ((void)0)
+#define glXWaitGL() ((void)0)
+#define glXDestroyPixmap(d, pixmap) (released++)
+#define XFreePixmap(d, pixmap) (released++)
+#define XFreeGC(d, gc) (released++)
+#define XCopyArea(d, src, dst, gc, sx, sy, w, h, dx, dy) do { \
+    assert((counters[2] & 1) && buffer == GL_FRONT); \
+    assert((src) == target + 10 && (dst) == 7); \
+    assert((sx) == 0 && (sy) == 1024 - (h) && !(dx) && !(dy)); \
+    assert((w) == 900 + copies && (h) == 700 - copies); \
+    copies++; \
+} while (0)
 
 static Uint32 buttons;
 #define SDL_GetMouseState(x, y) (*(x) = 300, *(y) = 100, buttons)
@@ -147,6 +172,46 @@ static void testProjectFrame(void) {
 #endif
 }
 
+static void testResizePixmaps(void) {
+    QuackX11 s = {.window = 7, .counter = 1, .extended = 2, .protocols = 3, .syncRequest = 4,
+        .resize = {.window = 7, .drawable = {8, 9}, .pixels = {18, 19},
+                   .gc = (GC)1, .capacityW = 1024, .capacityH = 1024}};
+    int before = waits;
+    for (int i = 0; i < 4; i++) {
+        Uint64 serial = counters[2] + 240;
+        requestResize(&s, serial, true);
+        resizeFrameX11(&s, 900 + i, 700 - i);
+        assert(target == 9 - i%2);
+        swapX11(&s, NULL);
+        assert(counters[2] == serial + 4 && copies == i + 1 && waits == before);
+    }
+    // A rapid expansion overtakes a narrow frame. Don't copy it or
+    // release the counter until the latest geometry has been rendered.
+    Uint64 serial = counters[2] + 240;
+    requestResize(&s, serial, true);
+    resizeFrameX11(&s, 710, 696);
+    queued[0].xconfigure = (XConfigureEvent){.type = ConfigureNotify, .window = 7,
+                                              .width = 904, .height = 696};
+    queuedCount = 1;
+    swapX11(&s, NULL);
+    assert(copies == 4 && s.ack == 2 && counters[2] == serial + 3);
+    resizeFrameX11(&s, 904, 696);
+    queued[1] = queued[0];
+    queued[0].xconfigure.height = 550;
+    swapX11(&s, NULL);
+    assert(copies == 4 && s.ack == 2 && counters[2] == serial + 3);
+    // Reversing direction can return to the size we just rendered.
+    // Ignore later events for another window.
+    queued[2].xconfigure = (XConfigureEvent){.type = ConfigureNotify, .window = 8, .width = 810};
+    queuedCount = 3;
+    swapX11(&s, NULL);
+    assert(copies == 5 && !s.ack && counters[2] == serial + 4);
+    queuedCount = 0;
+    endResizeX11(&s);
+    endResizeX11(&s);
+    assert(target == 7 && buffer == GL_BACK && released == 5 && !s.resize.window);
+}
+
 static void testSDLInput(void) {
     SDL_Event e = {.wheel = {
         .type = SDL_EVENT_MOUSE_WHEEL, .timestamp = SDL_MS_TO_NS(1234),
@@ -245,6 +310,7 @@ int main(void) {
     assert(SDL_Init(SDL_INIT_EVENTS));
     testCorners();
     testProjectFrame();
+    testResizePixmaps();
     testSDLInput();
     testScroll();
     SDL_Quit();

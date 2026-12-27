@@ -369,7 +369,7 @@ func (a *app) drawMinimap(s scrollList) {
 			// The final stroke starts at the end of the thumb's travel.
 			samples = -samples
 		}
-		tint := ink(a.px(3)<<16 | cols)
+		tint := ink(a.px(2)<<16 | cols)
 		a.list = append(a.list, quad{uint16(b.x), uint16(b.y), uint16(b.w), uint16(b.h), -2, int16(samples), tint})
 	}
 	// Keep 60% of the text contrast outside the viewport. Markers draw on top.

@@ -94,6 +94,46 @@ sed 's/two/three/'`)
 	check("First")
 }
 
+func TestFormatProviderStaysInProject(t *testing.T) {
+	parent := t.TempDir()
+	proj := filepath.Join(parent, "proj")
+	pkg := filepath.Join(proj, "pkg")
+	must(t, os.MkdirAll(pkg, 0755))
+	must(t, os.WriteFile(filepath.Join(parent, "first.json"), []byte("{}"), 0600))
+	outsideCfg := filepath.Join(parent, "outside.json")
+	must(t, os.WriteFile(outsideCfg, []byte(`{"other":{}}`), 0600))
+	must(t, os.Symlink(outsideCfg, filepath.Join(proj, "package.json")))
+	must(t, os.WriteFile(filepath.Join(proj, "fallback.sh"), []byte("#!/bin/sh\ncat\n"), 0755))
+	must(t, os.WriteFile(filepath.Join(pkg, "a.txt"), []byte("one\n"), 0600))
+	ext := &installedExtension{Manifest: &extbridge.Manifest{
+		ID: "test.ext", Name: "Test",
+		Permissions: extbridge.Permissions{Formatters: []extbridge.Formatter{
+			{Name: "First", Files: []string{".txt"}, Config: []string{"first.json"}, Command: []string{"./missing.sh"}},
+			{Name: "Second", Files: []string{".txt"}, Config: []string{"package.json#other"}, Command: []string{"./missing.sh"}},
+			{Name: "Fallback", Files: []string{".txt"}, Command: []string{"./fallback.sh"}},
+		}},
+	}}
+	// Neither a parent-directory config above the project nor a symlink
+	// escaping the project may be selected or move workdir outside proj.
+	j := &formatJob{root: proj + string(filepath.Separator), name: filepath.Join("pkg", "a.txt"), ext: ext}
+	f, err := j.provider()
+	if err != nil || f.Name != "Fallback" || j.workdir != pkg {
+		t.Fatalf("got (%q, %v) workdir=%q, want Fallback in %q", f.Name, err, j.workdir, pkg)
+	}
+	// A regular config inside the project still wins and sets workdir there.
+	must(t, os.WriteFile(filepath.Join(proj, "first.json"), []byte("{}"), 0600))
+	f, err = j.provider()
+	if err != nil || f.Name != "First" || j.workdir != proj {
+		t.Fatalf("got (%q, %v) workdir=%q, want First in %q", f.Name, err, j.workdir, proj)
+	}
+	// A trailing separator on root must not let local executable lookup climb above the project.
+	must(t, os.MkdirAll(filepath.Join(parent, "node_modules", ".bin"), 0755))
+	must(t, os.WriteFile(filepath.Join(parent, "node_modules", ".bin", "localfmt-test-only"), []byte("#!/bin/sh\ncat\n"), 0755))
+	if path, err := j.executable(extbridge.Formatter{Name: "Local", Command: []string{"localfmt-test-only"}, Local: true}); err == nil {
+		t.Fatalf("local executable escaped project root: %q", path)
+	}
+}
+
 func TestFormatSave(t *testing.T) {
 	for _, mode := range []string{"save", "all", "typing", "failure", "git", "empty", "external", "second save"} {
 		t.Run(mode, func(t *testing.T) {

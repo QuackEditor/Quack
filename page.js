@@ -16,7 +16,7 @@ requestAnimationFrame(async function loadPond() {
     modal.addEventListener('close', loadPond, { once: true })
     return
   }
-  const { startPond } = await import('./pond.js')
+  const { startPond } = await import('./pond.js' + new URL(import.meta.url).search)
   pond = startPond($('canvas'), logo)
   syncPond()
 })
@@ -124,12 +124,38 @@ function startVideo() {
 playTour.addEventListener('click', startVideo)
 video.addEventListener('play', () => { playTour.hidden = true })
 
-function openTour() {
+// Pages can serve the old HTML for ten minutes. Check only when someone
+// wants to watch, and keep the embedded details if the request stalls.
+async function currentTour(signal) {
+  try {
+    const response = await fetch('/?tour=' + Date.now(), { cache: 'no-store', signal })
+    if (response.ok) {
+      const template = document.createElement('template')
+      template.innerHTML = await response.text()
+      const latest = template.content.querySelector('#tour video[data-src][data-poster]')
+      if (latest) return latest
+    }
+  } catch {
+    // Offline, timed out or closed.
+  }
+  return video
+}
+
+let tourRequest
+async function openTour() {
   $('#tour').showModal()
   syncPond()
-  if (!video.hasAttribute('src')) {
-    video.poster = video.dataset.poster
-    video.src = video.dataset.src
+  const request = tourRequest = new AbortController()
+  const timer = setTimeout(() => request.abort(), 1500)
+  const latest = await currentTour(request.signal)
+  clearTimeout(timer)
+  if (tourRequest !== request) return
+  video.poster = latest.dataset.poster
+  if (video.getAttribute('src') !== latest.dataset.src) {
+    video.src = latest.dataset.src
+    video.setAttribute('aria-label', latest.getAttribute('aria-label'))
+    $('#tour').setAttribute('aria-label', latest.closest('dialog').getAttribute('aria-label'))
+    playTour.setAttribute('aria-label', latest.closest('dialog').querySelector('#play-tour').getAttribute('aria-label'))
   }
   startVideo()
 }
@@ -137,6 +163,8 @@ $('#watch').addEventListener('click', openTour)
 if (location.hash === '#tour') openTour()
 $('#tour').addEventListener('close', () => {
   playTour.hidden = true
+  tourRequest?.abort()
+  tourRequest = null
   video.pause()
   if (location.hash === '#tour') history.replaceState(null, '', location.pathname + location.search)
 })

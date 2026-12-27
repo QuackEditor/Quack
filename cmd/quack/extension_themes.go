@@ -35,7 +35,7 @@ func (s *extensionScan) addThemes(x *installedExtension) {
 		if s.themes == nil {
 			s.themes = make(map[string]savedTheme)
 		}
-		t := savedTheme{ID: x.ID + "/" + key, Name: theme.Name}
+		t := savedTheme{ID: x.ID + "/" + key, Name: x.Name + ": " + theme.Name}
 		for i, base := range themeFor(theme.Base).slots() {
 			t.Colors[i] = *base
 			if value, ok := theme.Colors[extbridge.ThemeColors[i]]; ok {
@@ -60,8 +60,17 @@ func (p *preferences) selectedPalette() *palette {
 
 func (s *extensionScan) themeChoices() []fontChoice {
 	choices := make([]fontChoice, 0, len(s.themes))
+	// Keep the stable IDs out of the menu unless two labels are identical.
+	counts := make(map[string]int, len(s.themes))
+	for _, t := range s.themes {
+		counts[t.Name]++
+	}
 	for id, t := range s.themes {
-		choices = append(choices, fontChoice{t.Name + " · " + id, id})
+		name := t.Name
+		if counts[name] > 1 {
+			name += " · " + id
+		}
+		choices = append(choices, fontChoice{name, id})
 	}
 	slices.SortFunc(choices, func(a, b fontChoice) int { return cmp.Compare(a.name, b.name) })
 	return choices

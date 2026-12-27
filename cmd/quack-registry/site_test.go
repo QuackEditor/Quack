@@ -39,7 +39,7 @@ func TestDirectory(t *testing.T) {
 	}
 	detail := read("extensions/duck.pond/index.html")
 	for _, html := range []string{detail, read("extensions/index.html")} {
-		for _, want := range []string{`<canvas aria-hidden="true"`, `/extensions/pond.js?v=`, `id="support-open"`, `id="themes"`, `<dialog id="support">Current campaign</dialog>`, ">GitHub</a>"} {
+		for _, want := range []string{`<canvas aria-hidden="true"`, `/extensions/pond.js?v=`, `type="module"`, `id="support-open"`, `id="themes"`, `<dialog id="support">Current campaign</dialog>`, ">GitHub</a>"} {
 			if strings.Count(html, want) != 1 {
 				t.Errorf("missing or duplicate %s", want)
 			}
@@ -58,6 +58,9 @@ func TestDirectory(t *testing.T) {
 	_, panel, _ := strings.Cut(detail, `<div class="panel">`)
 	heading, _, _ := strings.Cut(panel, `<div class="resources">`)
 	index := read("extensions/index.html")
+	if !strings.Contains(index, "<h1>Extensions</h1>") || !strings.Contains(detail, `<a href="/extensions/">← Back</a>`) {
+		t.Fatal("unexpected directory heading or back link")
+	}
 	if !strings.Contains(index, "Duck · v1.0.0</div>") || strings.Contains(index, "API 1") || !strings.Contains(heading, "Duck · v1.0.0 · duck.pond") || !strings.Contains(heading, "0 stars · API 1") {
 		t.Fatal("incorrect listing or detail metadata")
 	}

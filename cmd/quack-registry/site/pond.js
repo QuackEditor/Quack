@@ -1,6 +1,6 @@
-// A viewport-sized pond for the directory. Adapted from the homepage's pond.js.
-// Keep a clear channel through the middle for the results and long READMEs.
-(() => {
+import { dragon, dragonfly, lane, frameClock } from '/pond.js?v=flight1'
+
+function startDirectoryPond() {
   const canvas = document.querySelector('canvas')
   const ctx = canvas.getContext('2d')
   if (!ctx) return
@@ -10,9 +10,13 @@
   const { PI, sin, cos, min, max, hypot } = Math
   const tau = 2 * PI
   const splashes = []
-  const pointer = { x: 0, y: 0, until: -1 }
+  const pointer = { x: 0, y: 0, until: -1, inside: false }
   let w, h, mark, menu, margin, floor, colors, halo
-  let frame = 0, time = 0, last = 0, paused = false
+  let frame = 0, time = 0, paused = false
+  const above = dragon(.68, .55, -.25)
+  const left = dragon(.46, .62, -.9)
+  const right = dragon(.54, .38, 2.4)
+  const advance = frameClock(draw)
 
   function palette() {
     const style = getComputedStyle(canvas)
@@ -38,11 +42,22 @@
   }
 
   function layout() {
+    const wasActive = colors && active()
     mark = logo.getBoundingClientRect()
     menu = document.querySelector('nav').getBoundingClientRect()
     margin = mark.left
     floor = footer.getBoundingClientRect().bottom
-    if (colors) draw()
+    const gap = menu.left - mark.right
+    if (gap > 70) lane(above, mark.right, mark.top - 32, gap, mark.height + 64, .86)
+    const wide = margin > 134
+    const size = min(1.38, h / 660, w / 940)
+    const width = wide ? margin : .46 * w
+    const height = wide ? .72 * h : 145 * size
+    const y = wide ? .1 * h : max(h - 238 * size, floor) + 26 * size
+    lane(left, 0, y, width, height, size * .88)
+    lane(right, w - width, y, width, height, size * .88)
+    if (wasActive && !active()) ctx.clearRect(0, 0, w, h)
+    if (colors && paused && active()) draw()
     wake()
   }
 
@@ -53,6 +68,7 @@
     canvas.width = Math.round(w * ratio)
     canvas.height = Math.round(h * ratio)
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
+    colors = null
     layout()
     palette()
   }
@@ -131,36 +147,6 @@
     bloom(fx, fy, s, t)
   }
 
-  function dragonfly(x, y, angle, size, t) {
-    const [px, py] = drift(x, y, 136, 74)
-    ctx.save()
-    ctx.translate(px, py)
-    ctx.scale(size, size)
-    ctx.rotate(angle)
-    ctx.fillStyle = colors.teal
-    ctx.beginPath()
-    ctx.roundRect(-31, -1.3, 32, 2.6, 1.3)
-    ctx.fill()
-    const flutter = .5 + .5 * sin(tau * 1.25 * t)
-    for (const pair of [-1, 1]) {
-      const r = 14 - pair - 1.6 * flutter
-      for (const side of [-1, 1]) {
-        ctx.save()
-        ctx.rotate(side * (1.59 + pair * .36 + .14 * flutter))
-        ctx.translate(4 + r, 0)
-        ctx.beginPath()
-        ctx.arc(.69 * r, 0, .32 * r, -PI / 2, PI / 2)
-        ctx.arc(-.69 * r, 0, .20 * r, PI / 2, -PI / 2)
-        ctx.fillStyle = colors.wings
-        ctx.fill()
-        ctx.restore()
-      }
-    }
-    disk(0, 0, 3.8, colors.teal)
-    disk(8, 0, 3.1, colors.teal)
-    ctx.restore()
-  }
-
   function firefly(x, y, t) {
     const [px, py] = drift(x + 13 * sin(.54 * t) + 4 * cos(1.7 * t), y + 14 * cos(.73 * t), 110, 82)
     const glow = .5 + .5 * sin(1.73 * t)
@@ -175,7 +161,9 @@
     disk(px, py, (1.5 + glow) * s, colors.core)
   }
 
-  function draw() {
+  function draw(dt = 0) {
+    time += dt
+    pointer.inside = time < pointer.until
     const t = time * .6
     ctx.clearRect(0, 0, w, h)
     const cx = mark.left + mark.width / 2, cy = mark.top + mark.height / 2
@@ -197,20 +185,13 @@
     // there is no space beside the content on a narrow device.
     const gap = menu.left - mark.right
     if (gap > 70 && cy > -60) {
-      const u = .49 * t
-      const x = mark.right + gap * (.5 + .27 * sin(u))
-      dragonfly(x, cy + 14 * cos(u), Math.atan2(-14 * sin(u), .27 * gap * cos(u)), min(.86, gap / 300), t)
+      dragonfly(ctx, above, t, dt, pointer, colors)
       if (gap > 220) firefly(mark.right + gap * .78, cy - 15, t + 3)
     }
 
-    // Follow elliptical paths, turning along the tangent of each flight.
     for (const side of [-1, 1]) {
-      const u = side < 0 ? t * .38 - 2.4 : t * .46 + .65
-      const dx = wide ? .22 * margin : .12 * w
-      const dy = wide ? .21 * h : 27 * size
       const x = w / 2 + side * (wide ? (w - margin) / 2 : .13 * w)
-      const y = wide ? h * .49 : shore - 139 * size
-      dragonfly(x + dx * sin(u), y + dy * cos(u), Math.atan2(-dy * sin(u), dx * cos(u)), size * .88, t + side)
+      dragonfly(ctx, side < 0 ? left : right, t + side, dt, pointer, colors)
       if (wide) {
         for (let i = 0; i < 4; i++) {
           const fx = x + margin * .23 * cos(i * 4 + side)
@@ -229,28 +210,25 @@
     }
   }
 
+  function active() {
+    return margin > 134 || mark.bottom > -80 || floor < h || splashes.length
+  }
+
   function wake() {
-    // When reading a long description on a narrow screen, both banks can
-    // be off screen. Keep the canvas idle until the next click or scroll.
-    if (!frame && !paused && (margin > 134 || mark.bottom > -80 || floor < h || splashes.length)) {
-      frame = requestAnimationFrame(tick)
-    }
+    if (!frame && !paused && active()) frame = requestAnimationFrame(tick)
   }
 
   function tick(now) {
     frame = 0
-    if (!last || now - last >= 16) {
-      if (last) time += min(.05, (now - last) / 1000)
-      last = now
-      draw()
-    }
+    if (active()) advance(now)
+    if (!active()) advance(null)
     wake()
   }
 
   function sync() {
     paused = reduced.matches || document.hidden || !!document.querySelector('dialog[open]')
     cancelAnimationFrame(frame)
-    last = 0
+    advance(null)
     frame = 0
     if (paused) {
       pointer.until = -1
@@ -266,6 +244,7 @@
     pointer.y = e.clientY
     pointer.until = time + 1.5
   }, { passive: true })
+  document.addEventListener('pointerleave', () => { pointer.until = -1 })
   window.addEventListener('pointerdown', e => {
     if (paused || e.button !== 0 || e.target.closest('nav, a, button, input, select, dialog')) return
     if (splashes.length >= 12) splashes.shift()
@@ -282,4 +261,6 @@
   new ResizeObserver(layout).observe(document.body)
   resize()
   sync()
-})()
+}
+
+startDirectoryPond()

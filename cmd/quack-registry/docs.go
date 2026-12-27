@@ -31,11 +31,18 @@ type docSection struct {
 	Links []docLink
 }
 
+type docResult struct {
+	Title, URL, Text string
+	Page             string `json:",omitempty"`
+	Alias            string `json:",omitempty"`
+}
+
 type document struct {
 	File, Title, Description, URL string
 	Body                          template.HTML
 	Sections                      []docSection
 	Contents                      []docLink
+	Search                        []docResult
 	Previous, Next                *docLink
 }
 
@@ -71,9 +78,50 @@ func (s *docSource) heading(h *ast.Heading) {
 	}
 	s.ids[id] = true
 	h.SetAttributeString("id", []byte(id))
+	result := docResult{Title: label, URL: s.URL}
 	if h.Level == 2 || h.Level == 3 {
 		s.Contents = append(s.Contents, docLink{Label: label, URL: "#" + id, Sub: h.Level == 3})
+		result.URL += "#" + id
+		result.Page = s.Title
+	} else if h != s.root.FirstChild() {
+		return
 	}
+	result.Text = sectionText(h, s.source)
+	s.Search = append(s.Search, result)
+}
+
+// Keep examples and signatures searchable under the heading they belong to.
+// In particular, type members and error codes often appear only in code.
+func sectionText(h *ast.Heading, source []byte) string {
+	var body strings.Builder
+	// Read inline text without link destinations, keeping a space between
+	// adjacent blocks (including list items and table cells).
+	var collect func(ast.Node)
+	collect = func(n ast.Node) {
+		if n.Type() == ast.TypeBlock {
+			body.WriteByte(' ')
+		}
+		switch v := n.(type) {
+		case *ast.Text:
+			body.Write(v.Value(source))
+			if v.SoftLineBreak() || v.HardLineBreak() {
+				body.WriteByte(' ')
+			}
+		case *ast.FencedCodeBlock, *ast.CodeBlock, *ast.AutoLink, *ast.String:
+			body.Write(n.Text(source))
+		default:
+			for child := n.FirstChild(); child != nil; child = child.NextSibling() {
+				collect(child)
+			}
+		}
+	}
+	for n := h.NextSibling(); n != nil; n = n.NextSibling() {
+		if next, ok := n.(*ast.Heading); ok && next.Level <= 3 {
+			break
+		}
+		collect(n)
+	}
+	return strings.Join(strings.Fields(body.String()), " ")
 }
 
 func readDocs(dir string) ([]*document, error) {
@@ -189,6 +237,10 @@ func readDocs(dir string) ([]*document, error) {
 	}
 	for i, d := range pages {
 		d.Sections = sections
+		// A guide can have a shorter name in the chapter list.
+		if d.Title != order[i].Label {
+			d.Search[0].Alias = order[i].Label
+		}
 		if i > 0 {
 			d.Previous = &order[i-1]
 		}

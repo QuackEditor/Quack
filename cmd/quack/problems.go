@@ -36,7 +36,7 @@ type projectProblems struct {
 	row              position
 	rows             []problemRow // nil after a change
 	errors, warnings int
-	copied           bool
+	copiedUntil      time.Time
 	copiedRow        *problemRow
 }
 
@@ -194,7 +194,7 @@ func (p *projectProblems) merge() {
 // Files with errors come before those that only have warnings.
 func (p *projectProblems) layout() {
 	p.merge()
-	p.copied, p.copiedRow = false, nil
+	p.copiedUntil, p.copiedRow = time.Time{}, nil
 	p.rows, p.errors, p.warnings = nil, 0, 0
 	var heads []problemRow
 	for name, items := range p.shown {
@@ -497,6 +497,28 @@ func (a *app) problemCopyButton(y int) box {
 	return box{a.Width + splitGrab + 1, y, problemStep, problemStep}
 }
 
+func (a *app) copyProblems(text string, row *problemRow) {
+	p := &a.session.problems
+	if copyText(text) {
+		p.copiedUntil, p.copiedRow = time.Now().Add(time.Second), row
+	} else {
+		p.copiedUntil, p.copiedRow = time.Time{}, nil
+		a.message("Could not copy problems")
+	}
+	a.paint = true
+}
+
+func (a *app) tickProblemCopy(now time.Time) {
+	if a.session == nil {
+		return
+	}
+	p := &a.session.problems
+	if !p.copiedUntil.IsZero() && !now.Before(p.copiedUntil) {
+		p.copiedUntil, p.copiedRow = time.Time{}, nil
+		a.paint = true
+	}
+}
+
 func (a *app) drawProblemCopy(button box, copied bool) {
 	over := a.overTool(button)
 	a.toolFace(button, over, false)
@@ -606,11 +628,7 @@ func (a *app) problemsPress(e event, doubleClick bool) (after func(), ok bool) {
 	case a.problemsClose().has(e.x, e.y):
 		a.toggleProblems()
 	case a.problemsHeader().has(e.x, e.y) && a.problemsCopy().has(e.x, e.y):
-		p := &a.session.problems
-		p.copiedRow = nil
-		if p.copied = copyText(p.text()); !p.copied {
-			a.message("Could not copy problems")
-		}
+		a.copyProblems(a.session.problems.text(), nil)
 	case a.problemsTrack(s).has(e.x, e.y):
 		return func() { a.startDrag(s, e.y, "problemScroll") }, true
 	default:
@@ -629,12 +647,7 @@ func (a *app) problemsPress(e event, doubleClick bool) (after func(), ok bool) {
 				} else {
 					writeProblem(&out, r.name, r.item)
 				}
-				p.copied, p.copiedRow = false, nil
-				if copyText(out.String()) {
-					p.copiedRow = r
-				} else {
-					a.message("Could not copy problem")
-				}
+				a.copyProblems(out.String(), r)
 				return nil, true
 			}
 			return func() { a.openProblem(i) }, true
@@ -669,7 +682,8 @@ func (a *app) drawProblems() {
 	// Keep both hover fills between the header separators.
 	a.clip = box{b.x, b.y + 1, b.w, problemsBar - 2}
 	if button.w > 0 {
-		a.drawProblemCopy(button, a.session.problems.copied)
+		p := &a.session.problems
+		a.drawProblemCopy(button, !p.copiedUntil.IsZero() && p.copiedRow == nil)
 	}
 	a.toolIcon(closing, iconClose, a.overTool(closing), false)
 	a.full()

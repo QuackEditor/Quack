@@ -1134,6 +1134,7 @@ func (a *app) tick() {
 	}
 	a.tickInspector(a.inspection(), now)
 	a.tickRootCopy(now)
+	a.tickProblemCopy(now)
 	a.animateTip(now)
 	if a.lsp != nil {
 		a.tickHover(now)

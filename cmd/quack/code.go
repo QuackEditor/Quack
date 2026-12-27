@@ -144,6 +144,13 @@ func (a *app) codeView() {
 	a.finishEditor(s)
 }
 
+// Round columns relative to the first cell, then move the whole grid.
+// Rounding each window coordinate changes the spacing at fractional DPI
+// whenever the sidebar moves, even by a single logical pixel.
+func (p *painter) codeShift(x0 int, scroll scrollShift) scrollShift {
+	return scrollShift{scroll.logical - x0, scroll.physical - p.px(x0)}
+}
+
 func (a *app) plainDrawCodePane(s scrollList, d *document, edge, right int) {
 	t := d.root
 	size := d.indent.size()
@@ -162,6 +169,7 @@ func (a *app) plainDrawCodePane(s scrollList, d *document, edge, right int) {
 	a.shiftY = s.shift(a.scale)
 	origin := s.origin()
 	horizontal := columns.shift(a.scale)
+	grid := a.codeShift(x0, horizontal)
 	scrollX := horizontal.logical
 	leftCol := max(0, scrollX/a.cw)
 	cols := (right-x0)/a.cw + 2
@@ -271,7 +279,7 @@ func (a *app) plainDrawCodePane(s scrollList, d *document, edge, right int) {
 		left := t.start(line)
 		end := t.end(line)
 		startCol := t.prefix(left).cells(size)
-		a.shiftX = horizontal
+		a.shiftX = grid
 		a.clip = textPane
 		// Finish short lines even when partially hidden, so horizontal
 		// scrolling cannot change the syntax of the next row.
@@ -444,10 +452,13 @@ func (a *app) lineNumberAt(x0, line, baseline int, color ink, indexing bool) {
 		str = "…"
 	}
 	x := x0 - 18 - len(str)*a.cw
+	shift := a.shiftX
+	a.shiftX = a.codeShift(x0, scrollShift{})
 	for _, c := range str {
 		a.char(&a.code, c, x, baseline, color)
 		x += a.cw
 	}
+	a.shiftX = shift
 }
 
 func (a *app) codeText(b []byte, x, x0, baseline, size int, state syntax, lineStart bool) syntax {

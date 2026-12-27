@@ -328,7 +328,12 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 				a.arrow.input(ev)
 				a.paint = true
 				switch ev.button {
-				case windowResized, windowMoved:
+				case windowResized:
+					// Keep the caret steady instead of swapping blink-only
+					// frames between the window manager's resize requests.
+					a.blink.restart()
+					fallthrough
+				case windowMoved:
 					win.rememberWindow(s)
 				case windowHitTest:
 					// SDL consumes presses on native title bar and resize regions.

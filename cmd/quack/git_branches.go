@@ -183,38 +183,54 @@ func isHelperName(s string) bool {
 	return true
 }
 
-func hasRemoteHelper(addr string) bool {
+func hasRemoteHelper(addr string) (bool, error) {
 	i := strings.Index(addr, "::")
 	if i < 0 {
-		return false
+		return false, nil
 	}
 	if j := strings.Index(addr, "://"); j >= 0 && j < i {
-		return false
+		return false, nil
 	}
 	if isHelperName(addr[:i]) {
-		return true
+		return true, nil
 	}
 	if strings.Contains(addr[:i], "/") {
-		return false
+		return false, nil
 	}
 	rest := addr
 	if user, after, ok := strings.Cut(rest, "@"); ok && !strings.ContainsAny(user, ":/") {
 		rest = after
 	}
 	if !strings.HasPrefix(rest, "[") {
-		return true
+		return false, errors.New("unexpected :: in remote address")
 	}
 	host, path, ok := strings.Cut(rest[1:], "]:")
-	if !ok || path == "" {
-		return true
+	if !ok {
+		return false, errors.New("malformed bracketed remote host")
+	}
+	if path == "" {
+		return false, errors.New("empty remote path")
 	}
 	ip, err := netip.ParseAddr(host)
-	return err != nil || !ip.Is6()
+	if err != nil {
+		return false, errors.New("invalid IPv6 host")
+	}
+	if !ip.Is6() {
+		return false, errors.New("bracketed remote host is not IPv6")
+	}
+	return false, nil
 }
 
 func checkRemoteURL(addr string) error {
-	if addr == "" || strings.HasPrefix(addr, "-") || strings.ContainsAny(addr, "\r\n") || hasRemoteHelper(addr) {
+	if addr == "" || strings.HasPrefix(addr, "-") || strings.ContainsAny(addr, "\r\n") {
 		return errors.New("Invalid remote address")
+	}
+	helper, err := hasRemoteHelper(addr)
+	if err != nil {
+		return fmt.Errorf("Invalid remote address · %w", err)
+	}
+	if helper {
+		return errors.New("Remote helpers are not supported")
 	}
 	if strings.Contains(addr, "://") {
 		u, e := url.Parse(addr)

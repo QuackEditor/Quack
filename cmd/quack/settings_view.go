@@ -23,6 +23,7 @@ const (
 	settingsTop  = 28
 	warningH     = 34
 	settingsEnd  = 24
+	themeTilesH  = 162
 	toggleH      = 44
 	minimapGap   = 10 // keeps the hint clear of the stepper
 	hintH        = 16 // below the label of a toggle
@@ -129,7 +130,7 @@ func (a *app) settingsHeight(c settingsColumn) int {
 		if len(a.extensions.themes) > 0 {
 			h += fontsH
 		}
-		return h + 162 + 2*fontsH + a.previewHeight()
+		return h + themeTilesH + 2*fontsH + a.previewHeight()
 	case editorSettings:
 		return h + c.togglesH(a.editorToggles())
 	case shortcutSettings:
@@ -247,7 +248,7 @@ func (a *app) appearanceSettings(c settingsColumn) (menu box) {
 		right := c.x + (i+1)*(c.w+gap)/len(themes) - gap
 		a.themeTile(i, box{left, c.y + 25, right - left, 103})
 	}
-	c.y += 162
+	c.y += themeTilesH
 	stepW := clamp(c.w/4, 132, 180)
 	row := func(id setting, label, name string) (first, second box) {
 		field := box{c.x, c.y + 16, c.w - 2*(stepW+gap), 38}
@@ -262,11 +263,15 @@ func (a *app) appearanceSettings(c settingsColumn) (menu box) {
 		} else {
 			a.actionFace(field, actionRadius, plainAction, over, s.pressed == id)
 		}
-		if name == "" {
-			name = "Default"
+		if id == themeFamily && s.searchingThemes() {
+			a.themeSearch(field)
+		} else {
+			if name == "" {
+				name = "Default"
+			}
+			a.text(field.x+12, field.y+24, a.fitName(&a.ui, name, field.w-42), a.fg)
+			a.icon(iconDown, field.x+field.w-18, field.y+19, a.dim)
 		}
-		a.text(field.x+12, field.y+24, a.fitName(&a.ui, name, field.w-42), a.fg)
-		a.icon(iconDown, field.x+field.w-18, field.y+19, a.dim)
 		c.y += fontsH
 		first = box{field.x + field.w + gap, field.y, stepW, field.h}
 		second = first
@@ -626,11 +631,31 @@ func (a *app) preview(b box) {
 	a.clip = old
 }
 
+func (a *app) themeSearch(field box) {
+	s := a.settings
+	mid := field.y + field.h/2
+	a.icon(iconSearch, field.x+19, mid, a.dim)
+	hint := strconv.Itoa(len(s.fonts))
+	const keys = "     ↑↓ Preview     Enter Apply     Esc Cancel"
+	if field.w-a.width(&a.small, hint+keys) >= 240 {
+		hint += keys
+	}
+	right := a.noteRight(field.x+field.w-14, mid+4, hint, a.dim)
+	s.keys.filterBox = box{field.x + 36, field.y + 3, right - field.x - 50, field.h - 6}
+	a.inputBox(&s.keys.filter, s.keys.filterBox, "Search themes…", true)
+}
+
 func (a *app) fontMenu(field box) {
 	topBar := a.barHeight()
 	s := a.settings
 	above, below := field.y-topBar-12, a.h-field.y-field.h-12
-	n := min(8, len(s.fonts), max(1, max(above, below)/fontRow))
+	rows := min(8, len(s.fonts))
+	if s.searchingThemes() {
+		// Cover the font controls and keep the sample visible in the same
+		// place as the results narrow, even when there are no matches.
+		rows = 5
+	}
+	n := max(1, min(rows, max(above, below)/fontRow))
 	b := box{field.x, field.y + field.h + 5, field.w, n * fontRow}
 	if below < b.h {
 		b.y = field.y - 5 - b.h
@@ -639,6 +664,10 @@ func (a *app) fontMenu(field box) {
 	list := a.fontList()
 	list.bound()
 	a.panel(b.inset(-4), 9)
+	if len(s.fonts) == 0 {
+		a.text(b.x+33, b.y+fontRow/2+5, "No matching themes", a.dim)
+		return
+	}
 	current := s.currentFont(*a.prefs.fontPath(s.family))
 	if s.family == themeFamily {
 		current = s.currentFont(a.prefs.Theme)

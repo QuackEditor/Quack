@@ -51,9 +51,13 @@ func (p *preferences) selectedPalette() *palette {
 	if p.Pack.ID == "" || p.Theme != p.Pack.ID {
 		return themeFor(p.Theme)
 	}
-	theme := &palette{name: p.Pack.Name}
+	return p.Pack.palette()
+}
+
+func (t *savedTheme) palette() *palette {
+	theme := &palette{name: t.Name}
 	for i, slot := range theme.slots() {
-		*slot = p.Pack.Colors[i]
+		*slot = t.Colors[i]
 	}
 	return theme
 }
@@ -74,6 +78,44 @@ func (s *extensionScan) themeChoices() []fontChoice {
 	}
 	slices.SortFunc(choices, func(a, b fontChoice) int { return cmp.Compare(a.name, b.name) })
 	return choices
+}
+
+// Filter the original, sorted choices. Keep the preview if it still matches.
+func (a *app) filterThemes() {
+	s := a.settings
+	current := a.prefs.Theme
+	if s.fontIndex >= 0 {
+		current = s.fonts[s.fontIndex].path
+	}
+	words := strings.Fields(strings.ToLower(s.keys.filter.text))
+	s.fonts = make([]fontChoice, 0, len(s.themeChoices))
+	for _, choice := range s.themeChoices {
+		// The slug also finds names like Rosé Pine when typing "rose".
+		_, slug, _ := strings.Cut(choice.path, "/")
+		name := strings.ToLower(choice.name + " " + slug)
+		if !slices.ContainsFunc(words, func(w string) bool { return !strings.Contains(name, w) }) {
+			s.fonts = append(s.fonts, choice)
+		}
+	}
+	s.fontIndex = s.currentFont(current)
+	if s.fontIndex < 0 && len(s.fonts) > 0 {
+		s.fontIndex = 0
+	}
+	s.fontScroll = position(max(0, s.fontIndex-2))
+	a.previewTheme()
+}
+
+// Only change the live colors. The saved theme and its startup cache stay
+// untouched until a row is accepted through changeSetting.
+func (a *app) previewTheme() {
+	s := a.settings
+	a.palette = s.originalTheme
+	if s.fontIndex >= 0 {
+		if t, ok := a.extensions.themes[s.fonts[s.fontIndex].path]; ok {
+			a.palette = t.palette()
+		}
+	}
+	a.paint = true
 }
 
 func (s *extensionScan) updateTheme(p *preferences) bool {
@@ -138,9 +180,8 @@ func settingsLock() (*os.File, error) {
 }
 
 func (a *app) checkThemes() {
-	if a.settings != nil && a.settings.family == themeFamily {
-		a.settings.open = false
-		a.settings.pressed = 0
+	if a.settings != nil && a.settings.searchingThemes() {
+		a.closeSettingsMenu()
 	}
 	if a.extensions.updateTheme(&a.prefs) {
 		a.palette = a.prefs.selectedPalette()

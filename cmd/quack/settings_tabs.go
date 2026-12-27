@@ -36,10 +36,11 @@ func (a *app) showSettings(group settingsGroup) {
 	if group == s.group {
 		return
 	}
+	a.closeSettingsMenu()
 	a.stopScroll()
 	a.drag = ""
 	s.group, s.scroll = group, 0
-	s.focus, s.pressed, s.open = 0, 0, false
+	s.focus, s.pressed = 0, 0
 	s.keys = shortcutPage{}
 	if group == extensionsSettings {
 		s.discovery = discoveryPage{}

@@ -229,7 +229,7 @@ func TestRegistryToolbar(t *testing.T) {
 		a := settingsApp(width)
 		a.showSettings(extensionsSettings)
 		a.settingsView()
-		if a.shortcutField() == nil {
+		if a.settingsField() == nil {
 			t.Fatal("search not focused")
 		}
 		var got []setting

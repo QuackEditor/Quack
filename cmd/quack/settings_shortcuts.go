@@ -43,8 +43,12 @@ func shortcutSetting(i int, part setting) setting {
 }
 
 // The filter, while it has the focus.
-func (a *app) shortcutField() *input {
-	if s := a.settings; s != nil && (s.group == shortcutSettings && s.focus == shortcutFilter || s.browsing() && s.focus == extensionFilter) && s.keys.recording == 0 {
+func (a *app) settingsField() *input {
+	s := a.settings
+	if s == nil || s.keys.recording != 0 {
+		return nil
+	}
+	if s.searchingThemes() || s.group == shortcutSettings && s.focus == shortcutFilter || s.browsing() && s.focus == extensionFilter {
 		return &s.keys.filter
 	}
 	return nil
@@ -68,9 +72,13 @@ func (a *app) settingsText() (handled bool) {
 	return false
 }
 
-func (a *app) filterShortcuts() {
+func (a *app) filterSettings() {
 	s := a.settings
 	a.stopScroll()
+	if s.searchingThemes() {
+		a.filterThemes()
+		return
+	}
 	// Keep the filter where it is and show the best matches below it.
 	s.scroll = min(s.scroll, position(s.keys.filterTop))
 	a.paint = true
@@ -162,7 +170,7 @@ func (a *app) changeShortcut(id setting) {
 // Ctrl+F returns to the filter, also in Vim and Emacs, which move with it.
 func (a *app) findShortcut(e event) bool {
 	s := a.settings
-	if s == nil || s.group != shortcutSettings && !s.browsing() || s.open || a.shortcutField() != nil || e.stroke() != "Ctrl+F" {
+	if s == nil || s.group != shortcutSettings && !s.browsing() || s.open || a.settingsField() != nil || e.stroke() != "Ctrl+F" {
 		return false
 	}
 	s.focus = shortcutFilter
@@ -209,7 +217,7 @@ func (a *app) shortcutKey(e event) bool {
 			before := f.text
 			f.key(e)
 			if f.text != before {
-				a.filterShortcuts()
+				a.filterSettings()
 			}
 		}
 		return true
@@ -318,7 +326,7 @@ func (a *app) shortcutSettings(c settingsColumn) {
 	if stuck {
 		a.shiftY = scrollShift{}
 	}
-	focused := a.shortcutField() != nil && !s.open
+	focused := a.settingsField() != nil && !s.open
 	edge := a.border
 	if focused {
 		edge = a.blue

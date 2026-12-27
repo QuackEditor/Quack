@@ -56,7 +56,7 @@ func (a *app) syncKeyboard() {
 	f := keyFocus{area: a.focus, dialog: a.dialog, profile: a.prefs.KeyboardMode}
 	switch {
 	case a.settings != nil && a.picker == nil:
-		f.area, f.field = "settings", a.shortcutField()
+		f.area, f.field = "settings", a.settingsField()
 	case a.treeMenu != nil || a.status.menu != 0:
 		f.area = "menu"
 	case a.confirming() || a.dialog == "conflict":
@@ -303,6 +303,9 @@ func (a *app) profileKey(e *event) bool {
 	if modifierKey(e.key) {
 		return true
 	}
+	if e.key == "Escape" && a.settings != nil && a.settings.searchingThemes() && a.picker == nil {
+		return false
+	}
 	a.arrow = arrowMotion{}
 	if a.welcome == nil {
 		a.stopWheel()
@@ -407,7 +410,7 @@ func (a *app) fieldChanged(f *input, before string) {
 	case a.picker != nil:
 		a.filterCommands()
 	case a.settings != nil:
-		a.filterShortcuts()
+		a.filterSettings()
 	case a.naming != nil:
 		a.naming.problem = ""
 	case a.welcome != nil:

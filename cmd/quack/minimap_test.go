@@ -181,11 +181,79 @@ func TestMinimapInteractions(t *testing.T) {
 
 func minimapLayers(t *testing.T, list []quad) (handle, texture quad, overlays []quad) {
 	t.Helper()
-	i := slices.IndexFunc(list, func(q quad) bool { return q.u == -2 })
+	i := slices.IndexFunc(list, func(q quad) bool { return q.u == -2 || q.u < -3 })
 	if i < 1 {
 		t.Fatal("missing minimap texture or viewport background")
 	}
 	return list[i-1], list[i], list[i+1:]
+}
+
+func TestMinimapWindowResize(t *testing.T) {
+	for _, past := range []bool{false, true} {
+		a := scrollApp()
+		a.win = &window{}
+		a.scale, a.palette = 163.0/96, &themes[0]
+		a.h = bar + statusHeight + 650
+		a.prefs.ScrollPastEnd = past
+		d := a.doc()
+		d.root = tiny(strings.Repeat("x\n", 5000))
+		a.minimap.doc = d
+		a.minimap.have = a.mapKey(d)
+		a.minimap.want = a.minimap.have
+		a.changes.hunks = []gitHunk{{line: 2500, added: 1}}
+		draw := func() (quad, quad) {
+			a.full()
+			a.list = a.list[:0]
+			a.drawMinimap(a.editorList())
+			_, texture, layers := minimapLayers(t, a.list)
+			return texture, layers[len(layers)-1]
+		}
+		first, _ := draw()
+		a.win.resizeUntil = time.Now().Add(time.Second)
+		for _, height := range []int{610, 520, 265, 150, 720, 470} {
+			a.h = bar + statusHeight + height
+			q, mark := draw()
+			if q.u != -int16(first.h) || q.v != first.v || q.color != first.color || q.h == first.h {
+				t.Fatalf("changed samples during resize from %+v to %+v", first, q)
+			}
+			if mark.color != a.gitNew || math.Abs(float64(mark.y-q.y)-float64(q.h)/2) > 3 {
+				t.Fatalf("marker did not follow resized map: %+v %+v", mark, q)
+			}
+		}
+		a.win.resizeUntil = time.Time{}
+		a.paint = false
+		a.pollMinimap(time.Now())
+		if !a.paint || a.minimap.result != nil {
+			t.Fatal("expected a redraw using the existing texture")
+		}
+		if q, _ := draw(); q.u != -2 || q.color == first.color {
+			t.Fatal("did not choose the final row grid", q)
+		}
+	}
+}
+
+func TestWrappedMinimapWindowResize(t *testing.T) {
+	a := wrappedMapApp("example.txt", strings.Repeat(strings.Repeat("abcd ", 27)+"\n", 200))
+	a.win = &window{}
+	waitWrappedMap(t, a)
+	original := a.minimap.have
+	a.win.resizeUntil = time.Now().Add(time.Second)
+	for _, width := range []int{60, 120, 200, 320} {
+		a.w += width
+		a.editorList()
+		a.pollMinimap(time.Now())
+		if a.mapKey(a.doc()).wrap == original.wrap {
+			t.Fatal("editor did not reflow")
+		}
+		if a.minimap.result != nil || a.minimap.want != original || !a.mapReady() {
+			t.Fatal("replaced the wrapped map during the drag")
+		}
+	}
+	a.win.resizeUntil = time.Time{}
+	waitWrappedMap(t, a)
+	if a.minimap.have == original || a.minimap.rows != a.wrapGrid().index.rows {
+		t.Fatal("final texture and wrapped layout did not settle together")
+	}
 }
 
 func TestMinimapTrack(t *testing.T) {

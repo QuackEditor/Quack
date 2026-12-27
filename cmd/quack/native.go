@@ -236,6 +236,7 @@ type window struct {
 	scrollClock             scrollClock
 	compiler                compilerIdle
 	x11                     *C.QuackX11
+	resizeUntil             time.Time
 	wayland                 *C.QuackWayland
 	portalParent            string
 	textArea                box
@@ -345,6 +346,17 @@ func (c *compilerIdle) finish(ms int, timedOut bool, now time.Time) bool {
 }
 
 func (w *window) next(ms int) (event, bool) {
+	if !w.resizeUntil.IsZero() {
+		if left := time.Until(w.resizeUntil); left > 0 {
+			ms = min(ms, int((left+time.Millisecond-1)/time.Millisecond))
+		} else {
+			if w.x11 != nil {
+				C.endResizeX11(w.x11)
+			}
+			w.resizeUntil = time.Time{}
+			ms = 0 // Let pollMinimap settle even when the editor is idle.
+		}
+	}
 	if !w.compiler.done {
 		ms = w.compiler.timeout(ms, time.Now())
 	}
@@ -644,6 +656,12 @@ func (w *window) size() (int, int) {
 	} else {
 		C.SDL_GetWindowSize(w.handle, &x, &y)
 		C.SDL_GetWindowSizeInPixels(w.handle, &dw, &dh)
+	}
+	if w.pixelW > 0 && (w.pixelW != int(dw) || w.pixelH != int(dh)) {
+		w.resizeUntil = time.Now().Add(120 * time.Millisecond)
+	}
+	if w.x11 != nil && !w.softwareGL && !w.resizeUntil.IsZero() {
+		C.resizeFrameX11(w.x11, dw, dh)
 	}
 	w.pixelW, w.pixelH = int(dw), int(dh)
 	if x > 0 && dw > 0 {
@@ -992,21 +1010,26 @@ flat out vec4 ink;
 flat out int kind;
 void main(){
  vec2 size=rect.zw;
+ // A resizing minimap carries its original height in place of -2.
+ bool map=origin.x==-2. || origin.x< -3.;
  // Negative sample count extends the last minimap cell by its exact
  // fractional height when scrolling past the end is enabled.
- if(origin.x==-2. && origin.y<0.) size.y+=size.y/float((tint&65535u)-1u);
+ if(map && origin.y<0.) size.y+=size.y/float((tint&65535u)-1u);
  vec2 d=vec2(gl_VertexID & 1,gl_VertexID >> 1)*size;
  gl_Position=vec4((rect.xy+d)/screen.xy*vec2(2,-2)+screen.zw,0,1);
  uv=(origin+d)/1024.;
  kind=origin.x<0. ? 1 : (origin.x>=1024. ? 2 : 0);
  ink=vec4((tint>>16u)&255u,(tint>>8u)&255u,tint&255u,255u-(tint>>24u))/255.;
  if(origin.x==-3.) ink.a*=1.-caretFade;
- if(origin.x==-2.){
+ if(map){
   kind=3;
   vec2 cells=vec2((tint>>16u)&255u,tint&65535u);
   uv=d/size*cells;
+  float height=origin.x< -3. ? -origin.x : 0.;
+  if(origin.y<0.) height+=height/(cells.y-1.);
   // Keep the first and last samples when reducing the row count.
-  ink=vec4(float(tint>>24u),size.y/cells.y,(abs(origin.y)-1.)/max(1.,cells.y-1.),0.);
+  ink=vec4(float(tint>>24u),(height>0. ? height : size.y)/cells.y,
+           (abs(origin.y)-1.)/max(1.,cells.y-1.),height);
  }
 }`
 const fragmentShader = `#version 330 core
@@ -1016,13 +1039,27 @@ flat in int kind;
 uniform sampler2D atlas;
 uniform sampler2D overview;
 out vec4 color;
+vec4 mapStroke(float y){
+ int row=int(floor(y)*ink.z+0.5);
+ vec4 c=texelFetch(overview,ivec2(int(uv.x),row),0);
+ float stroke=min(ink.x,ink.y-1.);
+ c.a*=clamp(stroke+0.5-fract(y)*ink.y,0.,1.);
+ return c;
+}
 void main(){
  if(kind==3){
-  int row=int(floor(uv.y)*ink.z+0.5);
-  color=texelFetch(overview,ivec2(int(uv.x),row),0);
-  // Keep each token solid and leave a one-pixel gap between rows.
-  float stroke=min(ink.x,ink.y-1.);
-  color.a*=clamp(stroke+0.5-fract(uv.y)*ink.y,0.,1.);
+  if(ink.w==0.) color=mapStroke(uv.y);
+  else{
+   // Interpolate the original pixels, including gaps and transparency.
+   // Reconstructing two samples avoids allocating a second texture.
+   float last=ceil(ink.w-0.5)-1.;
+   float y=clamp(uv.y*ink.y-0.5,0.,last);
+   float i=floor(y);
+   vec4 a=mapStroke((i+0.5)/ink.y);
+   vec4 b=mapStroke((min(i+1.,last)+0.5)/ink.y);
+   color=mix(vec4(a.rgb*a.a,a.a),vec4(b.rgb*b.a,b.a),fract(y));
+   if(color.a>0.) color.rgb/=color.a;
+  }
  }else if(kind==2){
   ivec2 p=ivec2(uv*1024.);
   p.x=(p.x-1024)*4;

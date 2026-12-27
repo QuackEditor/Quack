@@ -438,9 +438,9 @@ func (a *app) viewLayout() viewLayout {
 	v, row := a.extensions.view, a.searchRow()
 	top, bottom := row.y+row.h+a.searchFilters().h, a.contentBottom()
 	l := viewLayout{area: box{0, top, a.Width - 1, bottom - top}}
-	l.close = box{a.Width - 28, top + 1, 24, gitHeaderHeight - 1}
+	l.close = box{l.area.w - 26, top, 26, gitHeaderHeight}
 	l.refresh = l.close
-	l.refresh.x -= 26
+	l.refresh.x -= l.refresh.w
 	l.list = scrollList{pos: &v.row, stride: a.sidebarStride(), header: top, inset: gitHeaderHeight, pad: treePad, height: max(0, bottom-top-gitHeaderHeight), count: len(v.rows), motion: &a.sideMotion}
 	return l
 }
@@ -575,7 +575,7 @@ func (a *app) drawView() {
 	a.icon(iconExtension, 19, mid, a.blue)
 	a.note(34, mid+4, a.fitName(&a.small, v.title, l.refresh.x-40), a.fg)
 	a.toolIcon(l.refresh, iconReset, hover && l.refresh.has(a.mx, a.my), v.top.load != 0 && len(v.top.children) > 0)
-	a.closeButton(l.close, hover && l.close.has(a.mx, a.my))
+	a.toolIcon(l.close, iconTabClose, hover && l.close.has(a.mx, a.my), false)
 
 	s.bound()
 	a.clip = box{0, s.top(), l.area.w, s.height}

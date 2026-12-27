@@ -135,8 +135,12 @@ func TestMergeScrollFollows(t *testing.T) {
 	filler := func(name string) string { return strings.Repeat(name+"\n", 40) }
 	var before, after strings.Builder
 	for i := 0; i < 40; i++ {
-		before.WriteString("before " + strings.Repeat("x", i) + "\n")
-		after.WriteString("after " + strings.Repeat("y", i) + "\n")
+		before.WriteString("before ")
+		before.WriteString(strings.Repeat("x", i))
+		before.WriteByte('\n')
+		after.WriteString("after ")
+		after.WriteString(strings.Repeat("y", i))
+		after.WriteByte('\n')
 	}
 	left := before.String() + filler("L") + after.String()
 	right := before.String() + "R\n" + after.String()

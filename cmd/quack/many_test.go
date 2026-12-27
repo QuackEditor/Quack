@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -28,7 +28,9 @@ func TestManyCursors(t *testing.T) {
 			t.Fatal("culling")
 		}
 		d.history(false)
-		if contents(d.root) != orig || !reflect.DeepEqual(before, d.snapshot()) {
+		restored := d.snapshot()
+		if contents(d.root) != orig || restored.root != before.root ||
+			!slices.Equal(restored.carets, before.carets) || !slices.Equal(restored.packed, before.packed) {
 			t.Fatal("undo")
 		}
 		d.history(true)
@@ -39,7 +41,7 @@ func TestManyCursors(t *testing.T) {
 }
 func TestCursorOrderPacked(t *testing.T) {
 	cs := []cursor{{12345, 0}, {0, 500}, {2, 4}, point(1)}
-	if !reflect.DeepEqual(cs, unpackCursors(packCursors(cs))) {
+	if !slices.Equal(cs, unpackCursors(packCursors(cs))) {
 		t.Fatal(cs)
 	}
 }
@@ -93,7 +95,7 @@ func TestCursorSessionRecovery(t *testing.T) {
 	must(t, reopened.load(root))
 	defer reopened.doc.close()
 	waitForIndex(t, reopened.doc)
-	if got := reopened.doc; !reflect.DeepEqual(got.carets, d.carets) || contents(got.root) != strings.Repeat("x!\n", rows) {
+	if got := reopened.doc; !slices.Equal(got.carets, d.carets) || contents(got.root) != strings.Repeat("x!\n", rows) {
 		t.Fatal("draft did not round-trip")
 	}
 }
@@ -118,7 +120,7 @@ func TestSplitLineWindows(t *testing.T) {
 	}
 	ends := append([]cursor(nil), d.carets...)
 	a.navigate(event{key: "End"})
-	if !reflect.DeepEqual(d.carets, ends) {
+	if !slices.Equal(d.carets, ends) {
 		t.Fatal("End moved a split cursor")
 	}
 }

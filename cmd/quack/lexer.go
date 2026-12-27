@@ -116,7 +116,7 @@ func (s lexState) mayChange(kind syntaxKind, row []byte) bool {
 	switch kind {
 	case goCode:
 		if s.goDepth != 0 {
-			return bytes.IndexAny(row, "{}") >= 0
+			return bytes.ContainsAny(row, "{}")
 		}
 		return bytes.Contains(row, []byte("struct"))
 	case rustCode:
@@ -252,7 +252,7 @@ func (s *lexState) next(p *palette, b []byte, kind syntaxKind, first bool) (int,
 				n++
 			}
 			if n < len(b) && (b[n] == '"' || b[n] == '\'') {
-				if kind == pythonCode && s.py.quote == 0 && bytes.IndexAny(b[:n], "fFtT") >= 0 {
+				if kind == pythonCode && s.py.quote == 0 && bytes.ContainsAny(b[:n], "fFtT") {
 					return s.py.begin(b, n), p.green
 				}
 				return n + s.quoted(b[n:], l), p.green

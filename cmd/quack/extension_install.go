@@ -258,7 +258,8 @@ func writePackage(ctx context.Context, repo, commit, dir string) error {
 	}
 	var names bytes.Buffer
 	for _, f := range list {
-		names.WriteString(f.object + "\n")
+		names.WriteString(f.object)
+		names.WriteByte('\n')
 	}
 	cmd := gitCommand(ctx, filepath.Dir(repo), "--git-dir="+repo, "cat-file", "--batch")
 	cmd.Stdin = &names

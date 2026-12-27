@@ -10,7 +10,7 @@ func pythonClass(word []byte) bool {
 		return false
 	}
 	// Avoid mistaking private constants such as _MAX_SIZE for classes.
-	return len(name) == len(word) || bytes.IndexByte(name, '_') < 0 && bytes.IndexAny(name, "abcdefghijklmnopqrstuvwxyz") >= 0
+	return len(name) == len(word) || bytes.IndexByte(name, '_') < 0 && bytes.ContainsAny(name, "abcdefghijklmnopqrstuvwxyz")
 }
 
 // All-caps helpers such as S_ISDIR are functions unless a declaration

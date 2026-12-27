@@ -109,7 +109,7 @@ func (a *app) expandSnippet(template string) {
 		eol = "\n"
 	}
 	template = strings.ReplaceAll(template, "\n", eol+indent)
-	pattern := regexp.MustCompile("\\$\\{([0-9]+)(?::([^}]*))?\\}|\\$([0-9]+)")
+	pattern := regexp.MustCompile(`\$\{([0-9]+)(?::([^}]*))?\}|\$([0-9]+)`)
 	var fields []placeholder
 	var b strings.Builder
 	last := 0

@@ -511,3 +511,21 @@ func TestProblemsCopy(t *testing.T) {
 		a.toggleProblems()
 	}
 }
+
+func TestProblemsCopyFile(t *testing.T) {
+	a := problemsApp(t)
+	a.toggleProblems()
+	a.openProblem(0)
+	p := &a.session.problems
+	r := p.rows[0]
+	var out strings.Builder
+	p.writeFile(&out, r.name)
+	if strings.Count(out.String(), "demo.ts:") != 41 || strings.Contains(out.String(), "first.ts") {
+		t.Fatal("expected only the folded file's errors and warnings", out.String())
+	}
+	s := a.problemsList()
+	l := a.problemFileLayout(r, s.origin(), a.w)
+	if l.button.x != l.countsX+a.problemCountsWidth(1, 40) || l.button.w != s.stride || l.button.h != s.stride || a.problemAt(l.button.x, l.button.y) != 0 {
+		t.Fatal("expected a square button after both counts", l)
+	}
+}

@@ -333,16 +333,19 @@ func TestSearchCommands(t *testing.T) {
 	a.open("a.go")
 	press(a, "F", ctrl)
 	a.typed("l")
+	if a.doc().main() != (cursor{2, 3}) {
+		t.Fatal("first match while typing")
+	}
 	press(a, "F3", 0)
 	press(a, "Escape", 0)
 	press(a, "G", ctrl)
 	press(a, "Escape", 0)
 	press(a, "F3", 0)
-	if a.doc().main() != (cursor{3, 4}) {
+	if a.doc().main() != (cursor{9, 10}) {
 		t.Fatal("repeat", a.doc().main())
 	}
 	press(a, "F3", shift)
-	if a.doc().main() != (cursor{2, 3}) {
+	if a.doc().main() != (cursor{3, 4}) {
 		t.Fatal("previous")
 	}
 	a.doc().set(cursor{5, 0})
@@ -427,13 +430,16 @@ func TestCommandContexts(t *testing.T) {
 	press(a, "Escape", 0)
 	press(a, "F", ctrl)
 	a.typed("X")
+	if a.doc().main() != (cursor{2, 3}) {
+		t.Fatal("first binary match while typing")
+	}
 	press(a, "P", ctrl|shift)
 	if a.picker != nil || a.dialog != "find" {
 		t.Fatal("dialog shortcut")
 	}
 	press(a, "Escape", 0)
 	press(a, "F3", 0)
-	if a.doc().main() != (cursor{2, 3}) || a.doc().dirty() {
+	if a.doc().main() != (cursor{4, 5}) || a.doc().dirty() {
 		t.Fatal("hex find")
 	}
 }

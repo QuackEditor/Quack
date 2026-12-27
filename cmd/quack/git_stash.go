@@ -250,7 +250,8 @@ func stashBeforePull(ctx context.Context, s syncSnapshot, r *syncRecord, p pullP
 				if !filepath.IsLocal(path) || filepath.Clean(path) != path {
 					return errors.New("Unsafe stash path")
 				}
-				input.WriteString(":(exclude,literal)" + filepath.ToSlash(path))
+				input.WriteString(":(exclude,literal)")
+				input.WriteString(filepath.ToSlash(path))
 				input.WriteByte(0)
 			}
 		}

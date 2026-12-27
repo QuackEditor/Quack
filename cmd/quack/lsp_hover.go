@@ -366,7 +366,10 @@ func (a *app) updateHoverCard() {
 		if issue.Code != "" {
 			label += " (" + issue.Code + ")"
 		}
-		prefix.WriteString(label + "  " + strings.ReplaceAll(strings.ReplaceAll(issue.Message, "\r", ""), "\t", "    ") + "\n")
+		prefix.WriteString(label)
+		prefix.WriteString("  ")
+		prefix.WriteString(strings.ReplaceAll(strings.ReplaceAll(issue.Message, "\r", ""), "\t", "    "))
+		prefix.WriteByte('\n')
 		c.diagnostics = append(c.diagnostics, hoverDiagnostic{prefix.Len(), issue.Severity})
 	}
 	if prefix.Len() != 0 {

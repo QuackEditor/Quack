@@ -472,7 +472,8 @@ func (a *app) reviewKey(e event) bool {
 			var text strings.Builder
 			for j := range r.lines {
 				if r.selected(j) && r.lines[j].sign != '@' {
-					text.WriteString(r.lines[j].text + "\n")
+					text.WriteString(r.lines[j].text)
+					text.WriteByte('\n')
 				}
 			}
 			if !copyText(text.String()) {

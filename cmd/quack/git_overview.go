@@ -706,7 +706,8 @@ func (o *commitOverview) selection() string {
 		}
 		for n, line := range f.lines {
 			if line.sign != '@' && o.selected(overviewSpot{i, n}) {
-				text.WriteString(line.text + "\n")
+				text.WriteString(line.text)
+				text.WriteByte('\n')
 			}
 		}
 	}

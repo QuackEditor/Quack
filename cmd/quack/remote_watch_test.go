@@ -301,7 +301,9 @@ func TestSSHLiveReloadLargerFiles(t *testing.T) {
 	for _, n := range []int{8000, 60000} { // 86 KB and 689 KB
 		var b strings.Builder
 		for i := 0; i < n; i++ {
-			b.WriteString("line " + strconv.Itoa(i) + "\n")
+			b.WriteString("line ")
+			b.WriteString(strconv.Itoa(i))
+			b.WriteByte('\n')
 		}
 		text, at := b.String(), n-1000
 		must(t, os.WriteFile(file, []byte(text), 0600))

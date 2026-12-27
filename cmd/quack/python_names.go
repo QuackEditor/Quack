@@ -124,7 +124,7 @@ func pythonAlias(b []byte) wordClass {
 		return wordType
 	}
 	class := languages[pythonCode].classify(word)
-	if class == wordType || class == 0 && pythonClass(word) && bytes.IndexAny(word, "abcdefghijklmnopqrstuvwxyz") >= 0 {
+	if class == wordType || class == 0 && pythonClass(word) && bytes.ContainsAny(word, "abcdefghijklmnopqrstuvwxyz") {
 		return wordType
 	}
 	return 0

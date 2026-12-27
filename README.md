@@ -16,7 +16,7 @@ https://github.com/user-attachments/assets/598b0748-849c-42f3-90b4-2097f669cb30
 
 ## 🦆 What can the duck do?
 
-- 🧩 **[Extensions](docs/extensions.md)** — Install extensions from the [directory](https://quackeditor.com/extensions/) or Git, or write your own in TypeScript.
+- 🧩 **[Extensions](docs/extensions.md)** — Install extensions from the [directory](https://quackeditor.com/extensions/) or Git, or [write your own in TypeScript](https://quackeditor.com/extensions/docs/).
 - 💡 **[Language servers](docs/guide.md#language-servers)** — Jump to definitions, find references, rename symbols and see diagnostics as you type. Add support for more languages through extensions.
 - 🛠️ **[Formatting and tests](docs/extensions.md#formatters)** — Use extensions to format a selection or a whole file, automatically format files on save, and [run individual tests](docs/extensions.md#test-targets-and-drafts).
 - 🌿 **[Built-in Git](docs/guide.md#browse-git-history)** — Explore the commit graph, stage individual lines, rebase interactively and resolve conflicts in a three-way merge editor.

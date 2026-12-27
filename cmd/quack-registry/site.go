@@ -29,6 +29,8 @@ type page struct {
 	Entries                  []registry.Entry
 	Detail                   *registry.Entry
 	Navigation, Support      template.HTML
+	HasDocs                  bool
+	Doc                      *document
 }
 
 func (p page) URL() string { return directoryURL + p.Path }
@@ -39,6 +41,11 @@ func (p page) StructuredData() map[string]any {
 	data := map[string]any{
 		"@context": "https://schema.org", "url": p.URL(),
 		"description": p.Description, "image": p.ShareURL,
+	}
+	if p.Doc != nil {
+		data["@type"] = "TechArticle"
+		data["headline"] = p.Doc.Title
+		return data
 	}
 	if e := p.Detail; e != nil {
 		data["@type"] = "SoftwareApplication"
@@ -73,10 +80,10 @@ type extensionCard struct {
 	Detail bool
 }
 
-func generateSite(idx *registry.Index, root, source string) error {
+func generateSite(idx *registry.Index, root, source, docs string) error {
 	// Keep the HTML and assets in sync when a browser has the previous release cached.
 	assets := make(map[string]string)
-	for _, name := range []string{"directory.css", "directory.js", "pond.js"} {
+	for _, name := range []string{"directory.css", "directory.js", "pond.js", "docs.css", "docs.js", "book.svg"} {
 		b, err := site.ReadFile("site/" + name)
 		if err != nil {
 			return err
@@ -92,7 +99,7 @@ func generateSite(idx *registry.Index, root, source string) error {
 		"image": func(hash string) string {
 			return "/extensions/images/" + hash + ".png"
 		},
-	}).ParseFS(site, "site/directory.html")
+	}).ParseFS(site, "site/directory.html", "site/docs.html")
 	if err != nil {
 		return err
 	}
@@ -122,6 +129,20 @@ func generateSite(idx *registry.Index, root, source string) error {
 	}
 	listing.Categories = slices.Sorted(maps.Keys(categories))
 	pages = append(pages, listing)
+	if docs != "" {
+		guides, err := readDocs(docs)
+		if err != nil {
+			return err
+		}
+		for _, d := range guides {
+			pages = append(pages, page{
+				Title: d.Title + " · Quack Extension Docs", Description: d.Description,
+				Path: strings.TrimPrefix(d.URL, "/extensions/"), Doc: d, ShareAlt: listing.ShareAlt,
+			})
+		}
+	} else if _, err := os.Stat(filepath.Join(root, "extensions", "docs")); err == nil {
+		return fmt.Errorf("supply the extensions docs folder to rebuild this site")
+	}
 	home, err := os.ReadFile(filepath.Join(root, "index.html"))
 	if err != nil {
 		return err
@@ -146,11 +167,14 @@ func generateSite(idx *registry.Index, root, source string) error {
 `)
 	for _, p := range pages {
 		p.Navigation, p.Support = navigation, support
+		p.HasDocs = docs != ""
 		path := filepath.Join(dir, p.Path)
 		if err := os.MkdirAll(path, 0755); err != nil {
 			return err
 		}
-		if err := p.writeShareImage(dir, source != ""); err != nil {
+		if p.Doc != nil {
+			p.ShareURL = directoryURL + "share.jpg"
+		} else if err := p.writeShareImage(dir, source != ""); err != nil {
 			return err
 		}
 		var buf bytes.Buffer

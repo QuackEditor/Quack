@@ -46,7 +46,7 @@ func TestDirectory(t *testing.T) {
 		return string(b)
 	}
 	for range 2 {
-		if err := generateSite(&idx, root, ""); err != nil {
+		if err := generateSite(&idx, root, "", ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -103,7 +103,7 @@ func TestDirectory(t *testing.T) {
 		t.Fatal("expected GitHub, updated Extensions link, then Support")
 	}
 	idx.Extensions[0].ReadmeMarkdown = "# Pond\n\n## Install\n\n### Setup\n\nRead [docs](src/main.ts).\n\n3. First\n4. Second\n\n<script>alert(1)</script>"
-	if err := generateSite(&idx, root, ""); err != nil {
+	if err := generateSite(&idx, root, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	html := read("extensions/duck.pond/index.html")
@@ -116,7 +116,7 @@ func TestDirectory(t *testing.T) {
 		t.Fatal("included HTML or legacy content")
 	}
 	idx.Extensions = nil
-	if err := generateSite(&idx, root, ""); err != nil {
+	if err := generateSite(&idx, root, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(root, "extensions", e.ID)); !os.IsNotExist(err) || strings.Contains(read("extensions/sitemap.xml"), e.ID) {
@@ -142,7 +142,7 @@ func TestDirectorySharing(t *testing.T) {
 	}
 	other := registry.Entry{ID: "duck.other", Name: strings.Repeat("W", 40), Commit: e.Commit}
 	idx := registry.Index{Format: 1, Extensions: []registry.Entry{e, other}}
-	if err := generateSite(&idx, root, server.URL); err != nil {
+	if err := generateSite(&idx, root, server.URL, ""); err != nil {
 		t.Fatal(err)
 	}
 	for _, id := range []string{"", e.ID, other.ID} {

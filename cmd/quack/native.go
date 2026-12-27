@@ -1024,8 +1024,8 @@ void main(){
   kind=3;
   float rows=abs(origin.y);
   float stepY=rect.w/(origin.y<0. ? rows-1. : rows);
-  // Shrink the stroke and its gap together. Cap widely spaced lines.
-  float stroke=min(float(tint>>16u),stepY*(2./3.));
+  // Leave one eighth of each row clear, with a cap for short files.
+  float stroke=min(float(tint>>16u),stepY*(7./8.));
   uv=vec2(d.x/size.x*float(tint&65535u),d.y);
   ink=vec4(stroke,stepY,1./stepY,rows);
  }

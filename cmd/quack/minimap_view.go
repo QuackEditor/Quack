@@ -369,7 +369,7 @@ func (a *app) drawMinimap(s scrollList) {
 			// The final stroke starts at the end of the thumb's travel.
 			samples = -samples
 		}
-		tint := ink(max(2, a.px(2))<<16 | cols)
+		tint := ink(a.px(3)<<16 | cols)
 		a.list = append(a.list, quad{uint16(b.x), uint16(b.y), uint16(b.w), uint16(b.h), -2, int16(samples), tint})
 	}
 	// Fade only offscreen lines. Git markers stay distinct above the tint.

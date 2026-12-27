@@ -16,14 +16,14 @@ https://github.com/user-attachments/assets/598b0748-849c-42f3-90b4-2097f669cb30
 
 ## 🦆 What can the duck do?
 
-- ⌨️ **It speaks Vim and Emacs.** [Your keys](docs/guide.md#keyboard-mode) work everywhere, even in search boxes.
-- ✍️ **It types in many places at once.** Change every match in a file with [multiple cursors](docs/guide.md#editing).
-- 🔎 **It finds things you haven’t saved yet.** Search and [replace across a project](docs/guide.md#editing), then review the edits as drafts before saving.
-- 💡 **It knows its way around code.** Jump to definitions and rename symbols with [language servers](docs/guide.md#language-servers).
-- 🧩 **It learns new tricks.** Add commands, formatters and language servers with [extensions](docs/extensions.md).
-- 🌿 **It climbs Git trees.** Compare branches, stage a single line and sort out conflicts in the [Git GUI](docs/guide.md#browse-git-history).
-- 🌐 **It swims to your server.** Open a folder [over SSH](docs/guide.md#remote-folders-over-ssh). Your drafts stay at home.
-- 📝 **It keeps your nest warm.** Close the window whenever you like. Your [tabs and drafts](docs/guide.md#drafts-and-recovery) are there when you come back.
+- 🧩 **[Extensions](docs/extensions.md)** — Install extensions from the [directory](https://quackeditor.com/extensions/) or Git, or write your own in TypeScript.
+- 💡 **[Language servers](docs/guide.md#language-servers)** — Jump to definitions, find references, rename symbols and see diagnostics as you type. Add support for more languages through extensions.
+- 🛠️ **[Formatting and tests](docs/extensions.md#formatters)** — Use extensions to format a selection or a whole file, automatically format files on save, and [run individual tests](docs/extensions.md#test-targets-and-drafts).
+- 🌿 **[Built-in Git](docs/guide.md#browse-git-history)** — Explore the commit graph, stage individual lines, rebase interactively and resolve conflicts in a three-way merge editor.
+- 🌐 **[Remote editing](docs/guide.md#remote-folders-over-ssh)** — Open a folder over SSH, edit files on the server and keep unsaved drafts on your machine.
+- ⌨️ **[Vim and Emacs modes](docs/guide.md#keyboard-mode)** — Use familiar bindings throughout Quack, even in search boxes. [Customize shortcuts](docs/guide.md#custom-shortcuts) in any mode.
+- ✍️ **[Multiple cursors and macros](docs/guide.md#symbols-snippets-and-macros)** — Edit many places at once or record a sequence of edits and replay it.
+- 📝 **[Session recovery](docs/guide.md#drafts-and-recovery)** — Reopen a project with your tabs, selections and unsaved edits right where you left them.
 
 <a name="downloads"></a>
 

@@ -869,7 +869,7 @@ func (a *app) mouse(e event) {
 		}
 		i += p.first
 		level := (y - s.top()) / s.stride
-		header, headerY := a.stickyFolder(p, level)
+		header, headerY, _ := a.stickyFolder(p, level)
 		pinned := header >= 0 && y >= s.top() && y < headerY+s.stride
 		if pinned {
 			i = header

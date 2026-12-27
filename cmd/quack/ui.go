@@ -296,26 +296,36 @@ func (a *app) drawSidebarPane(p sidebarPane) {
 	maxLine := 0
 	entryH := s.stride
 	shift := s.shift(a.scale)
+	first, separatorPx := s.index(topBar-1), 0
 	if searching {
 		maxLine = view.maxLine()
 	} else {
 		a.muteProblems()
 		for level := 0; ; level++ {
-			idx, y := a.stickyFolder(p, level)
+			idx, y, pushing := a.stickyFolder(p, level)
 			if idx < 0 {
 				break
 			}
-			if y < a.clip.y {
-				a.shiftY = shift // the last header is scrolling out
+			if pushing {
+				a.shiftY = shift
 			}
 			a.drawTreeRow(p, idx, level, y, onRows && a.my >= a.clip.y && a.my < y+entryH)
+			separatorPx = a.drawY(y + entryH)
+			if pushing {
+				// The incoming row and the separator share the same pixel
+				// edge. Skip the child covered by the outgoing header.
+				separatorPx = clamp(separatorPx, a.px(a.clip.y), a.px(a.clip.y+entryH))
+				first = s.index(y + entryH)
+				break
+			}
 			a.clip.y = y + entryH
 			a.clip.h = topBar + s.height - a.clip.y
+			first = s.index(a.clip.y - 1)
 		}
 	}
 	a.shiftY = shift
 	origin := s.origin()
-	for i := s.index(a.clip.y - 1); i < s.count; i++ {
+	for i := first; i < s.count; i++ {
 		y, height := origin+s.rowTop(i), s.rowHeight(i)
 		if y > topBar+s.height {
 			break
@@ -337,8 +347,8 @@ func (a *app) drawSidebarPane(p sidebarPane) {
 		a.drawTreeRow(p, idx, depth, y, over)
 	}
 	a.shiftY = scrollShift{}
-	if a.clip.y > topBar {
-		a.fill(0, a.clip.y, a.clip.w, 1, a.border)
+	if separatorPx > a.px(topBar) {
+		a.emit(0, separatorPx, a.px(a.clip.w), 1, -1, 0, a.border)
 	}
 	a.clip = box{0, topBar, a.Width - 1, s.height}
 	if s.count == 0 && p.first == 0 {

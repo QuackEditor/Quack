@@ -27,18 +27,26 @@ func (a *app) treeRow(p sidebarPane, row int) (index, depth int) {
 // Each level has a slot one row below its parent. Find the folder from
 // the row passing under the top of that slot. Its last child pushes the
 // header up as the next sibling scrolls into view.
-func (a *app) stickyFolder(p sidebarPane, level int) (index, y int) {
+func (a *app) stickyFolder(p sidebarPane, level int) (index, y int, pushing bool) {
 	y = p.top() + level*p.stride
 	if level < 0 || level >= p.maxHeaders() || p.origin() >= p.top() {
-		return -1, 0
+		return -1, 0, false
 	}
 	row := p.index(y)
+	// At a rounded row boundary the last physical pixel of the previous
+	// row may still be visible. Keep pushing until that pixel has passed.
+	if row > 0 && p.origin()+row*p.stride == y {
+		shift := p.shift(a.scale)
+		if a.px(y+shift.logical)-shift.physical > a.px(y) {
+			row--
+		}
+	}
 	if row >= p.count {
-		return -1, 0
+		return -1, 0, false
 	}
 	index, depth := a.treeRow(p, row)
 	if depth < level {
-		return -1, 0
+		return -1, 0, false
 	}
 	next := 0
 	if row+1 < p.count {
@@ -46,12 +54,12 @@ func (a *app) stickyFolder(p sidebarPane, level int) (index, y int) {
 	}
 	if next <= level {
 		if depth == level {
-			return -1, 0
+			return -1, 0, false
 		}
-		y = p.origin() + row*p.stride
+		y, pushing = p.origin()+row*p.stride, true
 	}
 	if depth == level {
-		return index, y
+		return index, y, false
 	}
 
 	// A folder and its descendants are contiguous, even in a filtered
@@ -69,9 +77,9 @@ func (a *app) stickyFolder(p sidebarPane, level int) (index, y int) {
 		return withinEntry(a.entries[p.first+i].name, name)
 	})
 	if i >= index || a.entries[i].name != name || !a.entries[i].dir {
-		return -1, 0
+		return -1, 0, false
 	}
-	return i, y
+	return i, y, pushing
 }
 
 func (a *app) revealTreeRow(i, margin int) {

@@ -31,7 +31,7 @@ func TestStickyTreeFolders(t *testing.T) {
 	top, h := p.top(), p.stride
 	check := func(level, index, y int) {
 		t.Helper()
-		if got, at := a.stickyFolder(p, level); got != index || at != y {
+		if got, at, _ := a.stickyFolder(p, level); got != index || at != y {
 			t.Fatalf("level %d at offset %d: got (%d, %d), want (%d, %d)", level, p.offset(), got, at, index, y)
 		}
 	}
@@ -103,14 +103,52 @@ func TestStickyTreeGitSections(t *testing.T) {
 	for _, p := range []sidebarPane{work, staged} {
 		p.moveTo(6 * p.stride)
 		for level := range 2 {
-			index, y := a.stickyFolder(p, level)
+			index, y, _ := a.stickyFolder(p, level)
 			if index != p.first+level || y != p.top()+level*p.stride {
 				t.Fatal("header crossed Git section", p, index, y)
 			}
 		}
 		p.height = 3 * p.stride
-		if index, _ := a.stickyFolder(p, 1); index >= 0 {
+		if index, _, _ := a.stickyFolder(p, 1); index >= 0 {
 			t.Fatal("headers took more than half of a short pane")
+		}
+	}
+}
+
+func TestStickyTreeSeparator(t *testing.T) {
+	a := stickyTreeApp(t)
+	prepareStatusPainter(a)
+	a.files = a.small
+	a.scrollCap = box{w: 5, h: 5}
+	a.icons[iconScrollUp], a.icons[iconScrollDown] = a.icons[iconDown], a.icons[iconDown]
+	// End the nested folder with a sibling file. The separator travels
+	// from below both headers to just below the remaining parent.
+	a.entries = append(a.entries[:22], a.entries[44:]...)
+	for i := 22; i < len(a.entries) && a.entries[i].depth > 0; i++ {
+		a.entries[i].name = filepath.Join("cmd", filepath.Base(a.entries[i].name))
+	}
+	p, _ := a.sidebarPanes()
+	for _, dpi := range []scale{1, 1.25, 1.5, 1.65, 1.75, 2, 3} {
+		a.scale = dpi
+		low, high := dpi.px(p.top()+p.stride), dpi.px(p.top()+2*p.stride)
+		boundary := dpi.px(p.top() + p.pad + 22*p.stride)
+		for offset := boundary - high - 3; offset <= boundary-low+3; offset++ {
+			*p.pos = position(offset) / position(dpi) / position(p.stride)
+			a.list = a.list[:0]
+			a.drawSidebarPane(p)
+			want := clamp(boundary-offset, low, high)
+			count := 0
+			for _, q := range a.list {
+				if q.color == a.border {
+					count++
+					if q.h != 1 || int(q.y) != want {
+						t.Fatalf("scale %v offset %d: separator at %d, height %d, want one pixel at %d", dpi, offset, q.y, q.h, want)
+					}
+				}
+			}
+			if count != 1 {
+				t.Fatalf("scale %v offset %d: got %d separators", dpi, offset, count)
+			}
 		}
 	}
 }

@@ -181,7 +181,7 @@ func TestMinimapInteractions(t *testing.T) {
 
 func minimapLayers(t *testing.T, list []quad) (handle, texture quad, overlays []quad) {
 	t.Helper()
-	i := slices.IndexFunc(list, func(q quad) bool { return q.u == -2 || q.u < -3 })
+	i := slices.IndexFunc(list, func(q quad) bool { return q.u == -2 })
 	if i < 1 {
 		t.Fatal("missing minimap texture or viewport background")
 	}
@@ -190,44 +190,51 @@ func minimapLayers(t *testing.T, list []quad) (handle, texture quad, overlays []
 
 func TestMinimapWindowResize(t *testing.T) {
 	for _, past := range []bool{false, true} {
-		a := scrollApp()
+		a := problemsApp(t)
 		a.win = &window{}
 		a.scale, a.palette = 163.0/96, &themes[0]
-		a.h = bar + statusHeight + 650
+		a.h = bar + statusHeight + 1440
 		a.prefs.ScrollPastEnd = past
 		d := a.doc()
 		d.root = tiny(strings.Repeat("x\n", 5000))
-		a.minimap.doc = d
-		a.minimap.have = a.mapKey(d)
-		a.minimap.want = a.minimap.have
+		waitWrappedMap(t, a)
+		original := a.minimap.have
 		a.changes.hunks = []gitHunk{{line: 2500, added: 1}}
-		draw := func() (quad, quad) {
+		a.session.problems.update(&lspbridge.ProjectReport{Files: map[string][]lspbridge.Diagnostic{
+			"demo.ts": {problemAtLine(lspbridge.Error, 2500, 0, "error")},
+		}})
+		draw := func() quad {
 			a.full()
 			a.list = a.list[:0]
 			a.drawMinimap(a.editorList())
 			_, texture, layers := minimapLayers(t, a.list)
-			return texture, layers[len(layers)-1]
+			problem, change := layers[len(layers)-2], layers[len(layers)-1]
+			if change.color != a.gitNew || problem.color != a.red || change.y != problem.y ||
+				int(change.h) != a.px(2) || change.h != problem.h ||
+				math.Abs(float64(change.y-texture.y)-float64(texture.h)/2) > 3 {
+				t.Fatalf("markers lost position or thickness: %+v %+v %+v", problem, change, texture)
+			}
+			return texture
 		}
-		first, _ := draw()
-		a.win.resizeUntil = time.Now().Add(time.Second)
-		for _, height := range []int{610, 520, 265, 150, 720, 470} {
+		first := draw()
+		for _, height := range []int{610, 520, 265, 150, 720, 470, 1440} {
+			a.win.resizeUntil = time.Now().Add(time.Second)
 			a.h = bar + statusHeight + height
-			q, mark := draw()
-			if q.u != -int16(first.h) || q.v != first.v || q.color != first.color || q.h == first.h {
+			a.pollMinimap(time.Now())
+			q := draw()
+			if abs(int(q.v)) != mapRows || q.v != first.v || q.color != first.color {
 				t.Fatalf("changed samples during resize from %+v to %+v", first, q)
 			}
-			if mark.color != a.gitNew || math.Abs(float64(mark.y-q.y)-float64(q.h)/2) > 3 {
-				t.Fatalf("marker did not follow resized map: %+v %+v", mark, q)
+			frame := slices.Clone(a.list)
+			a.win.resizeUntil = time.Time{}
+			a.paint = false
+			a.pollMinimap(time.Now())
+			if a.paint || a.minimap.result != nil || !a.minimap.due.IsZero() || a.minimap.have != original {
+				t.Fatal("height change scheduled minimap work after resize")
 			}
-		}
-		a.win.resizeUntil = time.Time{}
-		a.paint = false
-		a.pollMinimap(time.Now())
-		if !a.paint || a.minimap.result != nil {
-			t.Fatal("expected a redraw using the existing texture")
-		}
-		if q, _ := draw(); q.u != -2 || q.color == first.color {
-			t.Fatal("did not choose the final row grid", q)
+			if draw() != q || !slices.Equal(frame, a.list) {
+				t.Fatal("minimap changed after resize stopped")
+			}
 		}
 	}
 }
@@ -237,6 +244,13 @@ func TestWrappedMinimapWindowResize(t *testing.T) {
 	a.win = &window{}
 	waitWrappedMap(t, a)
 	original := a.minimap.have
+	rows := a.minimap.rows
+	a.h = bar + statusHeight + 150
+	a.editorList()
+	a.pollMinimap(time.Now())
+	if a.minimap.have != original || a.minimap.rows != rows || a.minimap.result != nil || !a.minimap.due.IsZero() {
+		t.Fatal("a height change invalidated the wrapped layout")
+	}
 	a.win.resizeUntil = time.Now().Add(time.Second)
 	for _, width := range []int{60, 120, 200, 320} {
 		a.w += width
@@ -290,7 +304,7 @@ func TestMinimapTrack(t *testing.T) {
 					if q.y < handle.y+handle.h && q.y+q.h > handle.y {
 						t.Fatal("fade obscures the viewport", q, handle)
 					}
-					if q.x != handle.x || q.w != handle.w || q.color != a.bg.opacity(128) {
+					if q.x != handle.x || q.w != handle.w || q.color != a.bg.opacity(102) {
 						t.Fatal("unexpected minimap fade", q)
 					}
 					faded += q.h
@@ -322,14 +336,9 @@ func TestMinimapScrollPastEnd(t *testing.T) {
 			a.drawMinimap(s)
 			handle, texture, overlays := minimapLayers(t, a.list)
 			mark := overlays[len(overlays)-1]
-			rows := float32(texture.color & 0xffff)
-			height := float32(texture.h)
-			if texture.v < 0 {
-				height += height / (rows - 1)
-			}
-			last := float32(texture.y) + height*(rows-1)/rows
-			if mark.color != a.gitNew || rows < 2 || math.Abs(float64(last-float32(handle.y))) > 0.01 || mark.y != handle.y {
-				t.Fatalf("scale %g, %d lines: last stroke %g, Git marker %d, handle top %d", dpi, lines, last, mark.y, handle.y)
+			last := texture.y + texture.h
+			if mark.color != a.gitNew || int(texture.v) != -min(lines, mapRows) || last != handle.y || mark.y != handle.y {
+				t.Fatalf("scale %g, %d lines: last stroke %d, Git marker %d, handle top %d", dpi, lines, last, mark.y, handle.y)
 			}
 			if handle.y+handle.h != uint16(a.px(a.contentBottom())) || texture.y != uint16(a.px(bar)) {
 				t.Fatal("track moved away from editor edges")
@@ -619,23 +628,25 @@ func TestMinimapMarkerStrokeAlignment(t *testing.T) {
 				a.list = nil
 				a.drawMinimap(s)
 				_, texture, _ := minimapLayers(t, a.list)
-				rows := int(texture.color & 0xffff)
-				height, samples := float64(texture.h), int(texture.v)
-				if samples < 0 {
-					samples = -samples
-					height *= float64(rows) / float64(rows-1)
+				rows := abs(int(texture.v))
+				if rows != min(lines, mapRows) {
+					t.Fatalf("displayed %d samples for %d lines", rows, lines)
 				}
+				intervals := rows
+				if texture.v < 0 {
+					intervals--
+				}
+				panel := a.rect(a.mapPanel(s))
 				for _, row := range []int{1, rows / 3, rows / 2, rows - 2, rows - 1} {
-					// Follow the fragment shader from a visible stroke back to its source.
-					sample := int(math.Round(float64(row*(samples-1)) / float64(rows-1)))
-					line := a.minimap.have.sample(sample)
+					line := a.minimap.have.sample(row)
 					a.session.problems.update(&lspbridge.ProjectReport{Files: map[string][]lspbridge.Diagnostic{
 						"demo.ts": {problemAtLine(lspbridge.Error, line, 0, "error")},
 					}})
 					a.changes.hunks = []gitHunk{{line: line, added: 1}}
 					a.list = nil
 					a.drawMinimap(s)
-					want := int(texture.y) + int(math.Round(float64(row)*height/float64(rows)))
+					want := int(texture.y) + int(math.Round(float64(row)*float64(texture.h)/float64(intervals)))
+					want = min(want, panel.y+panel.h-a.px(2))
 					for _, q := range a.list[len(a.list)-2:] {
 						if int(q.y) != want || int(q.h) != a.px(2) {
 							t.Fatalf("%d lines at %gx, past=%v, line %d: marker %+v misses stroke at %d", lines, dpi, past, line, q, want)

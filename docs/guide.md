@@ -872,7 +872,7 @@ The tabs in the title bar group the settings. Click one, press `Ctrl+Tab` or `Ct
 
 **Minimap** shows an overview of the file and its Git changes along the right edge. Click to jump or drag the highlighted area to scroll without moving the caret. It's on by default. The editor shows a scrollbar instead when the minimap is off or would leave less than about 60 columns for unwrapped lines. Set its width from 64 to 176 pixels beside the switch in Settings.
 
-Quack samples up to 1,024 lines and the first 100 columns of each line in the background. Colors are approximate. Scrolling reuses the cached overview.
+Quack samples up to 1,024 lines and the first 100 columns of each line in the background. Colors are approximate. Scrolling and changing the window height reuse the cached overview. Git and Problems markers stay sharp as the text scales.
 
 **Smooth caret blinking** fades the 1.5 px text caret in and out over a 1.2 second cycle. Turn it off for a sharp blink. In either mode, the caret stays visible while you type or scroll and rests fully visible after 10 seconds of inactivity.
 

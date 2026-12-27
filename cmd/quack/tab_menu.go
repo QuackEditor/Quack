@@ -30,6 +30,9 @@ func (a *app) openTabMenu(x, y int) {
 	} else {
 		m.tabs = []tabMenuAction{reopen}
 	}
+	if m.tab != nil && !m.tab.Untitled && m.tab.diff == nil {
+		a.addExtensionMenu(m, "tab", m.tab.Name, false)
+	}
 	a.treeMenu = m
 }
 

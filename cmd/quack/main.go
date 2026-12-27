@@ -531,6 +531,7 @@ func (a *app) openRequestedFile(name string) {
 func (a *app) loadProject(file string) {
 	a.pickTip()
 	if a.session != nil {
+		a.useFileAssociations()
 		a.session.capture = a.captureWorld
 		if a.World != nil {
 			a.recallWorld(a.World)

@@ -12,10 +12,12 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"regexp/syntax"
 	"runtime"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/QuackEditor/Quack/extensions/sdk"
 	"github.com/QuackEditor/Quack/internal/extbridge"
@@ -200,6 +202,61 @@ func checkTypes(dir string, r *report) {
 	}
 	if !found {
 		r.Problems = append(r.Problems, problem{Code: "types", Message: strings.TrimSpace(string(out)) + " (" + err.Error() + ")"})
+	}
+}
+
+// Use Go's regexp engine like the editor. Compiling a case-insensitive dot
+// in the JS engine can spend the entire callback budget folding Unicode.
+func testSearchPattern(query string, regex, wholeWord, ignoreCase bool) func(string, int) int {
+	if !regex {
+		query = regexp.QuoteMeta(query)
+	}
+	flags := syntax.Perl
+	if ignoreCase {
+		flags |= syntax.FoldCase
+	}
+	tree, err := syntax.Parse(query, flags)
+	if err != nil {
+		return nil
+	}
+	body := "(" + tree.String() + ")"
+	first, later := "", "(?s:.)"
+	if wholeWord {
+		const edge = `[^_\pL\p{Nd}]`
+		first, later = "(?:^|"+edge+")", edge
+		body += "(?:$|" + edge + ")"
+	}
+	start, err := regexp.Compile(first + body)
+	if err != nil {
+		return nil
+	}
+	after, err := regexp.Compile(later + body)
+	if err != nil {
+		return nil
+	}
+	return func(line string, limit int) int {
+		count := 0
+		for at := 0; at < len(line) && count < limit; {
+			// Keep the preceding rune for anchors. Resume at the end of
+			// the capture so two whole words can share a separator.
+			re, base := start, 0
+			if at > 0 {
+				_, n := utf8.DecodeLastRuneInString(line[:at])
+				re, base = after, at-n
+			}
+			match := re.FindStringSubmatchIndex(line[base:])
+			if match == nil {
+				break
+			}
+			at = base + match[3]
+			if match[2] == match[3] {
+				_, n := utf8.DecodeRuneInString(line[at:])
+				at += n
+				continue
+			}
+			count++
+		}
+		return count
 	}
 }
 

@@ -135,6 +135,10 @@ func (m *Manifest) canListChanges() bool {
 	return m.API >= 3 && m.Permissions.Git != "" && m.Permissions.Project != ""
 }
 
+func (m *Manifest) canReadProblems() bool {
+	return m.API >= 4 && m.Permissions.Documents != "" && m.Permissions.Project != ""
+}
+
 // Digest changes when the extension asks for something else, so that an earlier
 // approval no longer counts.
 func (m *Manifest) Digest() string {
@@ -142,8 +146,14 @@ func (m *Manifest) Digest() string {
 	if m.canListChanges() {
 		// Earlier versions only asked for branch and remote names.
 		rights += "/changes"
+		if m.API >= 4 {
+			rights += "/patches"
+		}
 	}
-	if len(m.LanguageServers) == 0 && !m.canListChanges() {
+	if m.canReadProblems() {
+		rights += "/problems"
+	}
+	if len(m.LanguageServers) == 0 && !m.canListChanges() && !m.canReadProblems() {
 		return rights
 	}
 	return fmt.Sprintf("%x", sha256.Sum256(append(Data(m.LanguageServers), rights...)))[:16]
@@ -157,6 +167,9 @@ func (m *Manifest) Describe() (list []string) {
 	for _, s := range m.Servers() {
 		list = append(list, "Run “"+CommandLine(s.Command)+"” as a language server, with your full access")
 	}
+	if len(m.FileAssociations) > 0 {
+		list = append(list, "Associate file extensions with built-in languages")
+	}
 	if len(m.Themes) > 0 {
 		list = append(list, "Add themes to Appearance")
 	}
@@ -165,6 +178,12 @@ func (m *Manifest) Describe() (list []string) {
 	}
 	if m.canListChanges() {
 		list = append(list, "List staged, unstaged and untracked paths in this project")
+		if m.API >= 4 {
+			list = append(list, "Read staged and unstaged Git diffs in this project")
+		}
+	}
+	if m.canReadProblems() {
+		list = append(list, "Read the current Problems panel for this project")
 	}
 	return append(list, m.Permissions.Describe()...)
 }

@@ -540,6 +540,8 @@ func (a *app) finishInstall(p *extensionPackage) {
 		notice += " · Choose a theme in Settings → Appearance"
 	case len(p.Snippets) > 0:
 		notice += " · Choose Insert Snippet"
+	case len(p.FileAssociations) > 0:
+		notice += " · File associations are active"
 	case len(p.Commands)+len(p.Views) > 0:
 		notice += " · Find its commands in the palette"
 	}

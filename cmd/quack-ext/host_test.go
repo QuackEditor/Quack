@@ -470,7 +470,7 @@ func TestCacheFollowsSources(t *testing.T) {
 
 func TestManifest(t *testing.T) {
 	for _, change := range [][2]string{
-		{`"test.ext"`, `"Test"`}, {`"test.ext"`, `"../x.y"`}, {`"1.0.0"`, `"1"`}, {`"api":1`, `"api":4`}, {`src/main.ts`, `../main.ts`},
+		{`"test.ext"`, `"Test"`}, {`"test.ext"`, `"../x.y"`}, {`"1.0.0"`, `"1"`}, {`"api":1`, `"api":5`}, {`src/main.ts`, `../main.ts`},
 		{`"project":"read"`, `"project":"write"`}, {`"hosts"`, `"host"`}, {`cdn.example.com`, `*.example.com`}, {`"title":"Go"`, `"title":""`},
 	} {
 		text := strings.Replace(testManifest, change[0], change[1], 1)
@@ -566,6 +566,29 @@ func TestLinkedFolder(t *testing.T) {
 }
 
 // extensions/test uses all of the API, so this also runs the fake editor.
+func TestFakeSearchPattern(t *testing.T) {
+	for _, tc := range []struct {
+		query, text       string
+		regex, word, fold bool
+		want              int
+	}{
+		{"o.e", "One ONE oneMore éone one🦆one", true, true, true, 4},
+		{"o.e", "one O.E", false, false, true, 1},
+		{"^x", "xxx", true, false, false, 1},
+		{"a*", "💡aa a", true, false, false, 2},
+		{"a|ab", "ab ab", true, true, false, 2},
+		{"$", "abc", true, false, false, 0},
+	} {
+		count := testSearchPattern(tc.query, tc.regex, tc.word, tc.fold)
+		if count == nil || count(tc.text, 10) != tc.want || count(tc.text, 1) != min(1, tc.want) {
+			t.Errorf("unexpected count for %+v", tc)
+		}
+	}
+	if testSearchPattern("[", true, false, false) != nil {
+		t.Fatal("accepted invalid expression")
+	}
+}
+
 func TestAPIExtension(t *testing.T) {
 	const dir = "../../extensions/test"
 	if r := check(dir); len(r.Problems) != 0 {
@@ -697,6 +720,39 @@ func TestProjectPermissionChecks(t *testing.T) {
 		m.manifest.API = 2
 		if m.allowed(tc.method) == nil {
 			t.Error("API 2 accepted", tc.method)
+		}
+	}
+}
+
+func TestAPI4Permissions(t *testing.T) {
+	for method, p := range map[string]extbridge.Permissions{
+		"ui.pickMany": {}, "ui.actionPage": {}, "ui.copyText": {Clipboard: "write"},
+		"documents.symbols": {Documents: "read"}, "documents.readSelections": {Documents: "read"},
+		"documents.replaceSelections": {Documents: "edit"}, "documents.previewEdits": {Documents: "edit"},
+		"project.diagnostics":       {Project: "read", Documents: "read"},
+		"project.searchTextOptions": {Project: "read"}, "project.searchDraftsOptions": {Project: "read", Documents: "read"},
+		"git.diff": {Project: "read", Git: "read"}, "git.diffDrafts": {Project: "read", Git: "read", Documents: "read"},
+	} {
+		m := machine{manifest: &extbridge.Manifest{API: 3, Permissions: p}}
+		if m.allowed(method) == nil {
+			t.Error(method, "accepted with API 3")
+		}
+		m.manifest.API = 4
+		must(t, m.allowed(method))
+		v := &m.manifest.Permissions
+		for _, field := range []*string{&v.Documents, &v.Git, &v.Project, &v.Clipboard} {
+			old := *field
+			if old == "" {
+				continue
+			}
+			*field = ""
+			if old == "edit" {
+				*field = "read"
+			}
+			if m.allowed(method) == nil {
+				t.Error(method, "accepted with insufficient permissions")
+			}
+			*field = old
 		}
 	}
 }

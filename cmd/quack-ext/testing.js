@@ -7,6 +7,7 @@ const tests = []
 let api, state
 
 const fresh = () => ({
+  symbols: [], diagnostics: [], copied: [], previews: [], diff: { patch: "", truncated: false, skippedDrafts: 0 },
   projectStorage: new Map(), drafts: [], changes: [],
   active: undefined, documents: new Map(), files: new Map(), routes: [], requests: [], answers: [],
   notices: [], opened: [], pages: [], refreshed: [], status: null, view: undefined, storage: new Map(),
@@ -46,15 +47,19 @@ const checkAccount = r => {
 }
 
 const results = items => ({ items: items.slice(0, 1000), truncated: items.length > 1000 })
-const search = (query, drafts) => {
+const search = (query, drafts, { folder, regex, wholeWord, ignoreCase } = {}) => {
+  const count = native.searchPattern(query, !!regex, !!wholeWord, !!ignoreCase)
+  if (!count) reject("InvalidArgument", "Invalid regular expression")
   const sources = new Map(state.files)
   if (drafts) for (const [path, d] of state.documents) sources.set(path, d.text)
   const items = []
   for (const path of Array.from(sources.keys()).sort()) {
+    if (folder && folder !== "." && !path.startsWith(folder + "/")) continue
     const lines = sources.get(path).split(/\r?\n/)
     for (let line = 0; line < lines.length; line++) {
       const excerpt = lines[line]
-      for (let at = excerpt.indexOf(query); at >= 0; at = excerpt.indexOf(query, at + query.length)) {
+      const hits = count(excerpt, 1001 - items.length)
+      for (let i = 0; i < hits; i++) {
         items.push({ path, line, excerpt })
         if (items.length > 1000) return { ...results(items), skippedDrafts: 0 }
       }
@@ -80,6 +85,36 @@ const methods = {
   }).sort()),
   "project.searchText": ({ query }) => search(query, false),
   "project.searchDrafts": ({ query }) => search(query, true),
+  "project.searchTextOptions": q => search(q.query, false, q),
+  "project.searchDraftsOptions": q => search(q.query, true, q),
+  "git.diff": () => state.diff,
+  "git.diffDrafts": () => state.diff,
+  "documents.symbols": () => results(state.symbols),
+  "project.diagnostics": () => results(state.diagnostics),
+  "documents.readSelections": () => {
+    const d = doc(state.active)
+    return d.selections.map(v => d.text.slice(offset(d.text, v.start), offset(d.text, v.end)))
+  },
+  "documents.replaceSelections": ({ texts }) => {
+    const d = doc(state.active)
+    if (texts.length !== d.selections.length) reject("InvalidArgument", "Provide one replacement per selection")
+    const edits = d.selections.map((range, i) => ({ range, text: texts[i] }))
+    const ends = edits.map(({ range, text }) => [offset(d.text, range.start), offset(d.text, range.end), text.length])
+    methods["documents.edit"]({ path: state.active, revision: String(d.revision), edits })
+    d.selections = ends.map(([at, , size]) => {
+      for (const [a, b, n] of ends) if (a < at) size += n - (b - a)
+      const lines = d.text.slice(0, at + size).split("\n")
+      const pos = { line: lines.length - 1, character: lines[lines.length - 1].length }
+      return { start: pos, end: pos }
+    })
+    return null
+  },
+  "documents.previewEdits": ({ run, ...preview }) => {
+    const d = doc(state.active)
+    if (preview.revision !== undefined && String(d.revision) !== preview.revision) reject("StaleDocument", "The document changed")
+    state.previews.push(preview)
+    return null
+  },
   "git.changes": () => results(state.changes),
   "documents.listTabs": () => results(Array.from(state.documents, ([path, d]) => ({
     path, active: path === state.active, loaded: true, dirty: state.files.get(path) !== d.text, pinned: false,
@@ -189,9 +224,24 @@ const methods = {
   ...values("storage.project", "projectStorage"),
   "ui.notify": n => { state.notices.push(n); return null },
   "ui.setStatus": s => { state.status = s.text === "" ? null : s.command ? { text: s.text, command: s.command } : { text: s.text }; return null },
-  "ui.showPage": ({ title, markdown }) => {
+  "ui.copyText": ({ text }) => { state.copied.push(text); return null },
+  "ui.pickMany": ({ title, items }) => {
+    if (!items.length) return []
+    const labels = answer("picker", title)
+    if (labels === undefined) return null
+    if (!Array.isArray(labels)) throw new Error("Provide an array of picker labels")
+    const selected = []
+    for (const label of labels) {
+      const i = items.findIndex((v, i) => v.label === label && !selected.includes(i))
+      if (i < 0) throw new Error(`The picker has no remaining item "${label}"`)
+      selected.push(i)
+    }
+    return selected.sort((a, b) => a - b)
+  },
+  "ui.actionPage": q => methods["ui.showPage"](q),
+  "ui.showPage": ({ title, markdown, actions }) => {
     if (markdown.length > 256 << 10) reject("TooLarge", "A page can have at most 256 KiB")
-    state.pages.push({ title, markdown })
+    state.pages.push(actions ? { title, markdown, actions } : { title, markdown })
     return null
   },
   "ui.showView": ({ view }) => { state.view = view; return null },
@@ -218,6 +268,11 @@ const editor = {
   respond(method, url, response) { state.routes.push({ method, url, response }) },
   answer(value) { state.answers.push({ value }) },
   async emit(name, event) { api.event(name, event); await null },
+  get copied() { return state.copied },
+  get previews() { return state.previews },
+  setSymbols(items) { state.symbols = items },
+  setDiagnostics(items) { state.diagnostics = items },
+  setGitDiff(result) { state.diff = result },
   setGitChanges(changes) { state.changes = changes },
   get drafts() { return state.drafts },
   setGit(status) { state.git = status },
@@ -275,7 +330,7 @@ return {
   module: {
     editor, assert,
     test(name, run) { tests.push({ name, run }) },
-    run: async command => { await start("run", { command }) },
+    run: async (command, target) => { await start("run", { command, target }) },
     items: async (view, parent) => JSON.parse(await start("items", { view, item: parent })),
     openItem: async (view, item) => { await start("open", { view, item }) },
     runAction: async (view, item, action) => { await start("action", { view, item, action }) },

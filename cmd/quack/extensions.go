@@ -75,14 +75,15 @@ type extensionCommand struct {
 }
 
 type extensionScan struct {
-	installed  []*installedExtension
-	commands   []extensionCommand
-	problems   []string
-	themes     map[string]savedTheme
-	removed    string                      // confirmed uninstall, even if an unrelated pack failed to load
-	incomplete bool                        // missing entries cannot establish removal
-	servers    map[string]*extensionServer // by extension or name of the file
-	wraps      map[extensionWrap][]string
+	associations *fileAssociations
+	installed    []*installedExtension
+	commands     []extensionCommand
+	problems     []string
+	themes       map[string]savedTheme
+	removed      string                      // confirmed uninstall, even if an unrelated pack failed to load
+	incomplete   bool                        // missing entries cannot establish removal
+	servers      map[string]*extensionServer // by extension or name of the file
+	wraps        map[extensionWrap][]string
 }
 
 type extensionStatus struct {
@@ -124,6 +125,7 @@ type extensionStore struct {
 }
 
 type extensionRun struct {
+	selection    *selectionSnapshot
 	view         *extensionView
 	cancelled    bool
 	createdDraft bool
@@ -437,7 +439,7 @@ func (c *extensionClient) handle(m extbridge.Message) func(*app) {
 			a.refreshSoon(m.Extension, q.View)
 			c.reply(m.ID, nil, nil)
 		}
-	case "ui.showPage":
+	case "ui.showPage", "ui.actionPage":
 		var q extbridge.Page
 		if err := parse(&q); err != nil {
 			return refuse(err)
@@ -456,6 +458,10 @@ func (c *extensionClient) handle(m extbridge.Message) func(*app) {
 		return func(a *app) {
 			<-c.page
 			if r := c.running(a, m, q.Run); r != nil {
+				if err := page.bindActions(r.ext, q.Actions); err != nil {
+					c.reply(m.ID, nil, err)
+					return
+				}
 				a.showPage(page)
 				r.origin = a.extensionOrigin()
 				c.reply(m.ID, nil, nil)
@@ -486,7 +492,7 @@ func (c *extensionClient) handle(m extbridge.Message) func(*app) {
 				c.reply(m.ID, nil, nil)
 			}
 		}
-	case "ui.pick", "ui.prompt", "project.open":
+	case "ui.pick", "ui.pickMany", "ui.prompt", "project.open":
 		var q struct {
 			Run      uint64
 			Title    string
@@ -520,6 +526,8 @@ func (c *extensionClient) handle(m extbridge.Message) func(*app) {
 			switch m.Method {
 			case "project.open":
 				c.openFor(a, r, m.ID, q.Path, q.Position)
+			case "ui.pickMany":
+				a.pickManyFor(c, r, m.ID, title, q.Items)
 			case "ui.pick":
 				a.pickFor(c, r, m.ID, title, q.Items)
 			default:
@@ -590,15 +598,21 @@ func (c *extensionClient) handle(m extbridge.Message) func(*app) {
 				c.selectIn(a, r, m.ID, q.Selections)
 			}
 		}
-	case "project.findFiles", "project.searchText", "project.searchDrafts", "git.changes", "documents.listTabs":
-		var q struct {
-			Run   uint64
-			Query string
-		}
+	case "project.findFiles", "project.searchText", "project.searchDrafts", "project.searchTextOptions", "project.searchDraftsOptions", "git.changes", "git.diff", "git.diffDrafts", "documents.symbols", "project.diagnostics", "documents.listTabs":
+		var q extensionScanOptions
 		if err := parse(&q); err != nil {
 			return refuse(err)
 		}
-		return func(a *app) { c.queryFor(a, m, q.Run, q.Query) }
+		return func(a *app) { c.scanFor(a, m, q) }
+	case "ui.copyText", "documents.readSelections", "documents.replaceSelections", "documents.previewEdits":
+		var q selectionRequest
+		if err := parse(&q); err != nil {
+			return refuse(err)
+		}
+		if err := q.check(); err != nil {
+			return refuse(err)
+		}
+		return func(a *app) { c.selectionFor(a, m, q) }
 	case "documents.newDraft", "documents.insertSnippet":
 		var q struct {
 			Run  uint64
@@ -747,16 +761,7 @@ func (c *extensionClient) openFor(a *app, r *extensionRun, id uint64, name strin
 	// A missing file or a slow disk must not hold up the window.
 	go func() {
 		defer func() { <-c.work }()
-		dir, err := os.OpenRoot(root)
-		if err == nil {
-			defer dir.Close()
-			var info os.FileInfo
-			if info, err = dir.Stat(name); err == nil && !info.Mode().IsRegular() {
-				err = extbridge.Errorf(extbridge.InvalidArgument, name+" is not a file")
-			} else if errors.Is(err, os.ErrNotExist) {
-				err = extbridge.Errorf(extbridge.NotFound, "There is no file "+filepath.ToSlash(name))
-			}
-		}
+		err := checkExtensionFile(root, name)
 		if err != nil {
 			c.reply(id, nil, err)
 			return
@@ -766,15 +771,35 @@ func (c *extensionClient) openFor(a *app, r *extensionRun, id uint64, name strin
 				c.reply(id, nil, extbridge.Errorf(extbridge.UserMoved, "The user went on to something else"))
 				return
 			}
-			if p == nil {
-				a.open(name)
-			} else {
-				a.openLocation(name + ":" + strconv.Itoa(max(0, p.Line)+1) + ":" + strconv.Itoa(max(0, p.Character)+1))
-			}
+			a.openExtensionLocation(name, p)
 			r.origin = a.extensionOrigin()
 			c.reply(id, nil, nil)
 		})
 	}()
+}
+
+func checkExtensionFile(root, name string) error {
+	dir, err := os.OpenRoot(root)
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
+	info, err := dir.Stat(name)
+	if err == nil && !info.Mode().IsRegular() {
+		return extbridge.Errorf(extbridge.InvalidArgument, name+" is not a file")
+	}
+	if errors.Is(err, os.ErrNotExist) {
+		return extbridge.Errorf(extbridge.NotFound, "There is no file "+filepath.ToSlash(name))
+	}
+	return err
+}
+
+func (a *app) openExtensionLocation(name string, p *extbridge.Position) {
+	if p == nil {
+		a.open(name)
+		return
+	}
+	a.openLocation(name + ":" + strconv.Itoa(max(0, p.Line)+1) + ":" + strconv.Itoa(max(0, p.Character)+1))
 }
 
 func (a *app) extensionRevision(d *document) string {
@@ -1016,6 +1041,7 @@ func scanExtensions() (s extensionScan) {
 			x.source = v
 		}
 		s.installed = append(s.installed, x)
+		s.addAssociations(x)
 		s.addThemes(x)
 		s.addServers(x)
 		add := func(id, title, shortcut string, view bool) {
@@ -1272,12 +1298,14 @@ func saveExtensionConfig(change func(*extensionConfig) error) error {
 }
 
 // Ask once in each project, and again when the extension wants more.
-func (a *app) startExtension(c extensionCommand) {
+func (a *app) startExtension(c extensionCommand) { a.startTarget(c, nil) }
+
+func (a *app) startTarget(c extensionCommand, target *extbridge.CommandTarget) {
 	run := func() {
 		if c.view {
 			a.openExtensionView(c.ext, c.id)
 		} else {
-			a.launchExtension(c.ext, c.name, extbridge.RunCommand, extbridge.Run{Command: c.id})
+			a.launchExtension(c.ext, c.name, extbridge.RunCommand, extbridge.Run{Command: c.id, Target: target})
 		}
 	}
 	if a.extensionAllowed(c.ext) {
@@ -1393,6 +1421,9 @@ func (a *app) extensionsStopped(c *extensionClient, text string) {
 
 // Returns at once. The host ends when its input closes, or is killed.
 func (a *app) stopExtensions() {
+	if p := a.extensions.page; p != nil && p.owner != nil {
+		a.closePage()
+	}
 	if c := a.extensions.client; c != nil {
 		c.stop()
 		a.extensions.client = nil
@@ -1531,6 +1562,7 @@ func (a *app) extensionWait() int {
 }
 
 func (a *app) extensionsFound() {
+	a.useFileAssociations()
 	a.checkThemes()
 	x := &a.extensions
 	if a.settings != nil {

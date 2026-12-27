@@ -1,6 +1,6 @@
 # Quack Extensions
 
-Extensions add commands, snippet and theme packs, sidebar views, pages, [language servers](#language-servers), [test targets](#test-targets-and-drafts) and [formatters](#formatters) to Quack. Commands use TypeScript and need no Node.js to build or run. A theme or snippet pack needs only a manifest. **This is an early version**, and the API can still change.
+Extensions add commands, snippet and theme packs, sidebar views, pages, [language servers](#language-servers), [test targets](#test-targets-and-drafts) and [formatters](#formatters) to Quack. Commands use TypeScript and need no Node.js to build or run. Themes, snippets and file associations can ship in a manifest alone. **This is an early version**, and the API can still change.
 
 Quack reads manifests after the first frame. Commands and views run in the separate `quack-ext` helper. In a local project, you can enable formatting on save for a file type. **Save** and **Save All** then run the formatter before writing to disk. If formatting fails, Quack warns you and saves the original draft.
 
@@ -60,9 +60,19 @@ Choose **Insert Snippet** to see templates for the current file. Pack entries sh
 
 Neither picker runs extension code. Authors can put both kinds of pack in [one manifest](https://quackeditor.com/extensions/docs/packs/).
 
+API 4 packs can also associate a suffix with a built-in language. For example, a pack can highlight `.templ` files as HTML. Quack applies the mapping when the pack loads and removes it when you uninstall the pack. This starts no language server.
+
+### Context menus and previews
+
+Right-click a file, folder, tab, editor or selection to see commands for that location. When several apply, choose **Extensions…**. Opening the menu only reads the command list. A command can ask you to tick several choices, then press **Done**, or press **Escape** to cancel.
+
+An extension can propose changes to the current document. **Apply** edits the draft in one undo step. **Discard**, **Escape** and the close button leave the draft alone. If the file changed during review, run the command again. A report can also offer buttons to open a project location or run another command. Press **Tab** to open the actions menu.
+
 ### Project commands
 
 A command can find files, search text, list changed Git paths or collect open tabs. Searches read saved files by default. Searching unsaved text also needs open-document access. Only loaded, named text drafts participate. An extension can show results in an editable untitled tab. **Save As** lets you choose where to write it.
+
+API 4 adds regular expressions, case and whole-word options, folder searches, document symbols, current Problems and Git diffs. A command can read or replace all selections, including a small selection in a large file. Clipboard access allows a command to copy text while the window has focus. Extensions cannot read the clipboard through this API.
 
 Quack runs one extension scan at a time per window. It stops the scan when you cancel the command or close its view. Opening a project, typing and saving do not start these scans.
 

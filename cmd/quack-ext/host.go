@@ -210,7 +210,7 @@ func (h *host) load(x *machine, ext string, q extbridge.Run) error {
 			return accounts.serve(ctx, method, data)
 		case method == "project.readFile":
 			return readProjectFile(q.Root, data)
-		case method == "ui.showPage":
+		case method == "ui.showPage" || method == "ui.actionPage":
 			page, err := renderPage(data)
 			if err != nil {
 				return nil, err
@@ -229,6 +229,7 @@ func renderPage(data json.RawMessage) (json.RawMessage, error) {
 	var q struct {
 		Run             uint64
 		Title, Markdown string
+		Actions         []extbridge.PageAction
 	}
 	if err := json.Unmarshal(data, &q); err != nil {
 		return nil, extbridge.Errorf(extbridge.InvalidArgument, err.Error())
@@ -237,7 +238,7 @@ func renderPage(data json.RawMessage) (json.RawMessage, error) {
 		return nil, extbridge.Errorf(extbridge.TooLarge, "A page can have at most 256 KiB")
 	}
 	c := markdown.Page(q.Markdown)
-	return extbridge.Data(extbridge.Page{Run: q.Run, Title: q.Title, Text: c.Hover, Runs: c.Runs}), nil
+	return extbridge.Data(extbridge.Page{Run: q.Run, Title: q.Title, Text: c.Hover, Runs: c.Runs, Actions: q.Actions}), nil
 }
 
 // Compiling needs far more memory than running, so another process does it.

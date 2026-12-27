@@ -193,10 +193,37 @@ const globals = {
 const running = new Map()
 
 // The only object that can take the focus. It belongs to one run of a command.
-function context(id, signal) {
+function context(id, signal, target) {
   const own = (method, data) => call(method, Object.assign({ run: id }, data), { signal })
   return {
     signal,
+    target,
+    async pickMany(items, options = {}) {
+      const list = Array.from(items)
+      const selected = await own("ui.pickMany", {
+        title: options.title || "", items: list.map(v => ({ label: String(v.label), note: v.note || "" })),
+      })
+      return selected == null ? undefined : selected.map(i => list[i].value)
+    },
+    async copyText(text) {
+      need(typeof text === "string" && !text.includes("\0"), "Expected text without NUL")
+      return own("ui.copyText", { text })
+    },
+    readSelections: () => own("documents.readSelections"),
+    async replaceSelections(texts) {
+      need(Array.isArray(texts) && texts.every(s => typeof s === "string" && !s.includes("\0")), "Expected replacement strings")
+      return own("documents.replaceSelections", { texts })
+    },
+    async previewEdits({ title, edits, revision }) {
+      need(typeof title === "string" && Array.isArray(edits) && edits.length, "Provide a title and edits")
+      return own("documents.previewEdits", { title, edits, revision })
+    },
+    symbols: () => own("documents.symbols"),
+    diagnostics: () => own("project.diagnostics"),
+    async gitDiff({ staged = false, includeDrafts = false, path } = {}) {
+      need(!(staged && includeDrafts), "Drafts cannot be staged")
+      return own(includeDrafts ? "git.diffDrafts" : "git.diff", { staged, path })
+    },
     async pick(items, options = {}) {
       const list = Array.from(items)
       const i = await own("ui.pick", {
@@ -214,7 +241,10 @@ function context(id, signal) {
     },
     async searchText(query, options = {}) {
       need(typeof query === "string" && query.length && !/[\r\n\0]/.test(query), "Search for a nonempty single line")
-      return own(options.includeDrafts === true ? "project.searchDrafts" : "project.searchText", { query })
+      const { regex, ignoreCase, wholeWord, folder } = options
+      const advanced = regex || ignoreCase || wholeWord || folder
+      const method = options.includeDrafts === true ? "project.searchDrafts" : "project.searchText"
+      return own(advanced ? method + "Options" : method, { query, regex, ignoreCase, wholeWord, folder })
     },
     gitChanges: () => own("git.changes"),
     listTabs: () => own("documents.listTabs"),
@@ -227,7 +257,15 @@ function context(id, signal) {
       return own("documents.insertSnippet", { text })
     },
     open: (path, position) => own("project.open", { path, position }),
-    showPage: page => own("ui.showPage", { title: String(page.title), markdown: String(page.markdown) }),
+    async showPage({ title, markdown, actions }) {
+      if (actions !== undefined) {
+        need(Array.isArray(actions) && actions.length <= 20, "Provide at most 20 actions")
+        for (const a of actions) {
+          need(typeof a.label === "string" && a.label.trim() && (a.command ? native.declared(a.command) && !a.path : !!a.path), "Provide a label and a declared command or project path")
+        }
+      }
+      return own(actions ? "ui.actionPage" : "ui.showPage", { title: String(title), markdown: String(markdown), actions })
+    },
     async showView(id) {
       need(typeof id === "string" && native.declaredView(id), `Declare the view "${id}" in quack.json`)
       await own("ui.showView", { view: id })
@@ -285,7 +323,7 @@ return {
     running.set(id, signal)
     try {
       switch (method) {
-        case "run": await handler.run(context(id, signal)); break
+        case "run": await handler.run(context(id, signal, q.target)); break
         case "items": return JSON.stringify(rows(await handler.items({ signal }, q.item)))
         case "open": if (handler.open) await handler.open(context(id, signal), q.item); break
         case "action":

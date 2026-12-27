@@ -14,6 +14,12 @@ import (
 // something else. It is a hover card of the size of the editor, measured a
 // few blocks at a time, so that a long page doesn't hold up a frame.
 type extensionPage struct {
+	owner            *installedExtension
+	actions          []extbridge.PageAction
+	preview          *editProposal
+	diffColor        ink // continuation lines of a wrapped preview hunk
+	opening          chan func()
+	truncated        bool
 	extension, title string
 	card             hoverCard
 	blocks           []pageBlock
@@ -172,8 +178,23 @@ func (a *app) measurePage(p *extensionPage, until time.Time) {
 		part.wrap(a.measureHover(&part), min(c.panel.w, pageWidth), 2*a.cw, true)
 		for _, line := range part.lines {
 			line.start += b.start
+			if p.preview != nil && line.start < len(c.text) && (line.start == 0 || c.text[line.start-1] == '\n') {
+				switch c.text[line.start] {
+				case '+':
+					p.diffColor = a.gitNew
+				case '-':
+					p.diffColor = a.red
+				case '@':
+					p.diffColor = a.blue
+				default:
+					p.diffColor = a.fg
+				}
+			}
 			for i := range line.cells {
 				line.cells[i].end += b.start
+				if p.preview != nil {
+					line.cells[i].color = p.diffColor
+				}
 			}
 			c.lines = append(c.lines, line)
 		}
@@ -182,6 +203,7 @@ func (a *app) measurePage(p *extensionPage, until time.Time) {
 		}
 	}
 	if len(c.lines) >= maxPageLines {
+		p.truncated = p.next < len(p.blocks)
 		p.next = len(p.blocks)
 	}
 	c.rows = max(1, (c.panel.h-2*hoverPadY)/c.step)
@@ -207,6 +229,7 @@ func (a *app) layoutPage(p *extensionPage) {
 	if i := int(c.row); i > 0 && i < len(c.lines) && p.wantAt == 0 {
 		p.wantAt = c.lines[i].start
 	}
+	p.truncated = false
 	p.key, p.next, c.lines, c.panel, c.row = key, 0, nil, area, 0
 	a.hoverMetrics(c)
 	a.measurePage(p, time.Now().Add(2*pageBudget))
@@ -222,6 +245,15 @@ func (a *app) pollPage() {
 		a.closePage()
 		return
 	}
+	if p.opening != nil {
+		select {
+		case open := <-p.opening:
+			p.opening = nil
+			open()
+			return
+		default:
+		}
+	}
 	if p.measuring() && !a.paint {
 		wanted := p.wantAt > 0 || p.wantRow > 0 || len(p.card.lines) <= int(p.card.row)+p.card.rows
 		a.measurePage(p, time.Now().Add(pageBudget))
@@ -235,7 +267,13 @@ func (a *app) drawPage(p *extensionPage) {
 	a.fill(area.x, a.barHeight()+revisionBar-1, area.w, 1, a.border)
 	mid := a.barHeight() + revisionBar/2
 	a.icon(iconExtension, area.x+16, mid, a.blue)
-	a.note(area.x+30, mid+4, a.fitName(&a.small, p.title, max(0, a.revisionClose().x-area.x-40)), a.fg)
+	right := a.revisionClose().x
+	for _, b := range a.pageButtons(p) {
+		right = min(right, b.x)
+		fg := a.actionFace(b.box, actionRadius, chosenAction(p.preview != nil && b.index == 0), b.has(a.mx, a.my) && !a.popupOpen(), false)
+		a.note(b.x+8, mid+4, b.label, fg)
+	}
+	a.note(area.x+30, mid+4, a.fitName(&a.small, p.title, max(0, right-area.x-40)), a.fg)
 	a.drawRevisionClose()
 	a.layoutPage(p)
 	a.hoverList(&p.card).bound()
@@ -267,6 +305,20 @@ func (a *app) pageMouse(e event) bool {
 			return true
 		}
 	}
+	if (e.kind == evDown || e.kind == evMouse) && e.y < a.barHeight()+revisionBar {
+		for _, b := range a.pageButtons(p) {
+			if b.has(e.x, e.y) {
+				if e.kind == evDown && e.button == 1 {
+					a.pageAction(p, b.index)
+				}
+				if e.kind == evMouse && a.win != nil {
+					a.win.pointer(cursorHand)
+					a.paint = true
+				}
+				return true
+			}
+		}
+	}
 	if p.key != (pageKey{}) && a.hoverCardMouse(c, e) {
 		return true
 	}
@@ -291,6 +343,8 @@ func (a *app) pageKey(e event) bool {
 	s := a.hoverList(&p.card)
 	c := &p.card
 	switch {
+	case e.key == "Tab" && !e.ctrl && len(p.actions) > 0:
+		a.pageAction(p, -1)
 	case e.key == "Escape":
 		a.closePage()
 	case e.ctrl && !e.shift && e.key == "C":

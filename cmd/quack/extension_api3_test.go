@@ -93,8 +93,8 @@ func TestExtensionSearchBounds(t *testing.T) {
 		a.extensions.view = v
 		a.extensions.runs[1].view = v
 		request := extbridge.Message{Kind: extbridge.Call, Method: "project.searchText", Extension: "test.ext", ID: 7}
-		c.queryFor(a, request, 1, "hundreds")
-		c.queryFor(a, request, 1, "another")
+		c.scanFor(a, request, extensionScanOptions{Run: 1, Query: "hundreds"})
+		c.scanFor(a, request, extensionScanOptions{Run: 1, Query: "another"})
 		a.closeExtensionView()
 		for _, expected := range []string{extbridge.Busy, extbridge.Cancelled} {
 			m := quackReply(t, a, c)

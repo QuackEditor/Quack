@@ -3,11 +3,13 @@
   "id": "test.api",
   "name": "API Test",
   "version": "1.0.0",
-  "api": 3,
+  "api": 4,
+  "fileAssociations": { ".templ": "html" },
   "snippets": { "txt": { "Greeting": "Hello ${1:name}" } },
   "themes": { "lagoon": { "name": "Lagoon", "base": "Nord", "colors": { "bg": "#19232D" } } },
   "main": "src/main.ts",
   "commands": {
+    "helpers": { "title": "Helpers", "menus": ["selection", "file"], "when": { "extensions": [".txt"] } },
     "project": { "title": "Project tools" },
     "editor": { "title": "Use the Editor", "shortcut": "Ctrl+Alt+K E" },
     "programs": { "title": "Run Programs" },
@@ -18,6 +20,7 @@
     "list": { "title": "List", "shortcut": "F9", "refreshOnFocus": true }
   },
   "permissions": {
+    "clipboard": "write",
     "documents": "edit",
     "project": "read",
     "hosts": ["example.com"],

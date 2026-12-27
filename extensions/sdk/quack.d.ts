@@ -1,5 +1,5 @@
 /**
- * The API of Quack extensions, versions 1, 2 and 3.
+ * The API of Quack extensions, versions 1 through 4.
  *
  * Quack never waits for an extension. An extension starts when the user runs
  * one of its commands or opens one of its views, every call returns a promise, and events arrive after
@@ -81,7 +81,7 @@ declare module "quack" {
   }
 
   export interface SearchResults extends Results<SearchHit> {
-    /** Number of unloaded named drafts skipped instead of using stale disk matches. */
+    /** Number of unloaded or binary named drafts skipped instead of using stale disk matches. */
     readonly skippedDrafts: number
   }
 
@@ -100,14 +100,89 @@ declare module "quack" {
     readonly untracked: boolean
   }
 
+  /** A right-click target. The path is relative to the project. */
+  export interface CommandTarget {
+    readonly kind: "file" | "folder" | "editor" | "selection" | "tab"
+    readonly path: string
+  }
+
+  export interface SearchOptions {
+    readonly includeDrafts?: boolean
+    /** API 4. Use Quack's project regular expressions. */
+    readonly regex?: boolean
+    readonly ignoreCase?: boolean
+    readonly wholeWord?: boolean
+    /** API 4. Restrict results to this project-relative directory. */
+    readonly folder?: string
+  }
+
+  /** A bounded patch for tracked project files. Check truncated and skippedDrafts before treating it as complete. */
+  export interface GitDiff {
+    readonly patch: string
+    readonly truncated: boolean
+    readonly skippedDrafts: number
+  }
+
+  export interface DocumentSymbol {
+    readonly name: string
+    /** Zero-based source line. */
+    readonly line: number
+  }
+
+  /** A declared command or a project location. Markdown cannot invoke commands. */
+  export type PageAction =
+    | { readonly label: string; readonly command: string }
+    | { readonly label: string; readonly path: string; readonly position?: Position }
+
+  export interface ExtensionPage {
+    readonly title: string
+    readonly markdown: string
+    /** API 4. Up to 20 clickable actions. */
+    readonly actions?: readonly PageAction[]
+  }
+
+  export interface EditPreview {
+    readonly title: string
+    readonly edits: readonly TextEdit[]
+    /** The source revision, when edits were computed from a document read. */
+    readonly revision?: string
+  }
+
   /**
    * Belongs to one run of a command or view action. Only this object can take
    * the focus. Methods that take focus fail with "UserMoved" when the user
    * moves on. Read-only scans can finish while the user continues editing.
-   * File, text and Git scans share one slot per window and a 10 second timeout.
+   * File, text, symbol and Git scans share one slot per window and a 10 second timeout.
    * Results are capped at 1,000 items or 512 KiB of paths and excerpts.
    */
   export interface CommandContext {
+    /** API 4. Available only for a menu invocation. */
+    readonly target: CommandTarget | undefined
+
+    /** API 4. Choose multiple items from up to 1,000 rows. Done returns values in input order. Escape cancels. */
+    pickMany<T>(items: Iterable<PickItem<T>>, options?: { readonly title?: string }): Promise<T[] | undefined>
+
+    /** API 4. A command in the focused window can write up to 1 MiB. Needs clipboard write. */
+    copyText(text: string): Promise<void>
+
+    /** API 4. Read up to 1 MiB of selected text, main selection first, even in a large file. Needs document read. */
+    readSelections(): Promise<string[]>
+
+    /** API 4. One replacement per selection, main first, as one undo step. Needs document edit. */
+    replaceSelections(texts: readonly string[]): Promise<void>
+
+    /** API 4. Resolves when the comparison opens. Only Apply changes the draft, in one undo step. Needs document edit. */
+    previewEdits(preview: EditPreview): Promise<void>
+
+    /** API 4. Get the current draft's native outline without starting a server. Needs document read. */
+    symbols(): Promise<Results<DocumentSymbol>>
+
+    /** API 4. Snapshot the Problems panel without running checks. Needs project and document read. */
+    diagnostics(): Promise<Results<Problem>>
+
+    /** API 4. Compare disk against the index, or the index against HEAD with staged. Needs Git and project read. Drafts require document read and cannot be combined with staged. */
+    gitDiff(options?: { readonly staged?: boolean; readonly includeDrafts?: boolean; readonly path?: string }): Promise<GitDiff>
+
     /** Aborted when the user cancels the command, and once it has finished. */
     readonly signal: AbortSignal
 
@@ -129,12 +204,13 @@ declare module "quack" {
     findFiles(query?: string): Promise<Results<string>>
 
     /**
-     * API 3. Find a single-line literal up to 4,096 bytes, case sensitive. Needs project read.
+     * API 3. Find a single-line query up to 4,096 bytes. Defaults to a case-sensitive literal. Needs project read.
      * Searches disk unless includeDrafts is true, which also needs document read.
+     * API 4 adds regex, ignoreCase, wholeWord and folder.
      * Loaded text drafts replace saved matches. Unloaded drafts are skipped and counted.
      * Returns at most 1,000 hits. One scan per window, cancelled with the command.
      */
-    searchText(query: string, options?: { readonly includeDrafts?: boolean }): Promise<SearchResults>
+    searchText(query: string, options?: SearchOptions): Promise<SearchResults>
 
     /** API 3. List changed project paths on disk and in the index. Needs Git and project read. */
     gitChanges(): Promise<Results<GitChange>>
@@ -158,10 +234,11 @@ declare module "quack" {
      * Shows a read-only page in place of the editor, until the user closes it
      * or opens a file. It replaces an earlier page. At most 256 KiB of
      * Markdown. Images show their alternative text, and HTML is left out.
+     * API 4 adds native action buttons for declared commands and project locations.
      * @example
      * await ctx.showPage({ title: "Issue 12", markdown: `# ${issue.title}\n\n${issue.body}` })
      */
-    showPage(page: { readonly title: string; readonly markdown: string }): Promise<void>
+    showPage(page: ExtensionPage): Promise<void>
 
     /** Opens a view of this extension in the sidebar. */
     showView(id: string): Promise<void>
@@ -605,13 +682,13 @@ declare module "quack" {
 
 /** Only in *.test.ts, run by `quack-ext test`. */
 declare module "quack/test" {
-  import type { GitChange, ProgramTarget, ExecResult, GitStatus, Json, Login, Position, Problem, QuackCommand, Range, ViewItem } from "quack"
+  import type { CommandTarget, DocumentSymbol, EditPreview, ExtensionPage, GitDiff, GitChange, ProgramTarget, ExecResult, GitStatus, Json, Login, Position, Problem, QuackCommand, Range, ViewItem } from "quack"
 
   /** Adds a test. Each one gets a new extension and an empty fake editor. */
   export function test(name: string, run: () => void | Promise<void>): void
 
   /** Runs a command like the user would, and fails if the command fails. */
-  export function run(command: string): Promise<void>
+  export function run(command: string, target?: CommandTarget): Promise<void>
 
   /** Asks a view for its rows, like opening it or expanding `parent` would. */
   export function items(view: string, parent?: string): Promise<ViewItem[]>
@@ -658,7 +735,7 @@ declare module "quack/test" {
     /** Sets the response to a request, in place of an earlier one. A request without one fails the test. */
     respond(method: string, url: string, response: FakeResponse): void
     /** Answers the next `pick` with the label of an item, or the next `prompt` with a text. The answer to `signIn` is the account name, and to `send` it is "send". Undefined closes any of them. */
-    answer(value: string | undefined): void
+    answer(value: string | readonly string[] | undefined): void
     /** Sends an event to the listeners. */
     emit(name: "change" | "save" | "activate", event: { readonly path: string }): Promise<void>
     /** Sets what `git.status` returns. */
@@ -677,7 +754,12 @@ declare module "quack/test" {
     readonly requests: readonly { readonly account: string; readonly url: string; readonly method: string; readonly headers: Readonly<Record<string, string>>; readonly body: string }[]
     readonly notices: readonly { readonly text: string; readonly level: "info" | "warning" }[]
     readonly opened: readonly { readonly path: string; readonly position?: Position }[]
-    readonly pages: readonly { readonly title: string; readonly markdown: string }[]
+    readonly pages: readonly ExtensionPage[]
+    readonly copied: readonly string[]
+    readonly previews: readonly EditPreview[]
+    setDiagnostics(items: readonly Problem[]): void
+    setSymbols(items: readonly DocumentSymbol[]): void
+    setGitDiff(result: GitDiff): void
     /** The views that were refreshed, in order. */
     readonly refreshed: readonly string[]
     readonly status: { readonly text: string; readonly command?: string } | null

@@ -3,6 +3,16 @@ import { assert, editor, items, openItem, run, runAction, test } from "quack/tes
 
 const line = (n: number, from: number, to: number): Range => ({ start: { line: n, character: from }, end: { line: n, character: to } })
 
+test("project tools", async () => {
+  editor.setFile("a.txt", "saved")
+  editor.setDocument("a.txt", "new\nTODO")
+  editor.setGitChanges([{ path: "a.txt", staged: true, unstaged: true, untracked: false }])
+  await run("project")
+  assert.equal(editor.text("a.txt"), "Hello namenew\nTODO")
+  assert.equal(editor.selections("a.txt"), [line(0, 6, 10)])
+  assert.equal(editor.drafts, ["a.txt:0:1:a.txt:true:global::$1"])
+})
+
 test("editor", async () => {
   editor.setDocument("a.txt", "one\n", { selection: line(0, 0, 3) })
   editor.setFile("a.md", "# A")

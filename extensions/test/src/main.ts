@@ -80,6 +80,19 @@ async function useWrongly(ctx: CommandContext): Promise<void> {
 }
 
 export function activate(): void {
+  commands.register("project", { async run(ctx) {
+    const paths = await ctx.findFiles("txt")
+    const saved = await ctx.searchText("TODO")
+    const drafts = await ctx.searchText("TODO", { includeDrafts: true })
+    const tabs = await ctx.listTabs()
+    const git = await ctx.gitChanges()
+    await storage.set("k", "global")
+    await storage.project.set("k", paths.items[0]!)
+    const path = await storage.project.get<string>("k")
+    await storage.project.remove("k")
+    await ctx.insertSnippet("Hello ${1:name}$0")
+    await ctx.newDraft([path, saved.items.length, drafts.items[0]?.line, tabs.items[0]?.path, git.items[0]?.staged, await storage.get("k"), await storage.project.get("k"), "$1"].join(":"))
+  } })
   commands.register("editor", { run: useEditor })
   commands.register("programs", { run: runPrograms })
   commands.register("services", { run: useServices })

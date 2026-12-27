@@ -615,7 +615,7 @@ func newApp(s *session, file string, maximized, fullscreen bool) (*app, error) {
 		win.close()
 		return nil, fontErr
 	}
-	a.painter = &painter{win: win, systemFonts: fonts, palette: themeFor(a.prefs.Theme)}
+	a.painter = &painter{win: win, systemFonts: fonts, palette: a.prefs.selectedPalette()}
 	a.w, a.h = win.size()
 	a.fonts()
 	startup("ready")

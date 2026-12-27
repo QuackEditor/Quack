@@ -483,8 +483,9 @@ func (a *app) styledCodeText(b []byte, x, x0, baseline, size int, state syntax, 
 			right = max(right, origin+run.right*a.cw)
 		}
 	}
+	paints := a.palette.syntaxColors()
 	for len(b) > 0 && (x < right || state.kind != plainCode || state.fence != 0) {
-		n, color := state.next(a.palette, b, lineStart)
+		n, role := state.next(&syntaxRoles, b, lineStart)
 		if colors != nil && state.kind != plainCode {
 			at := end - len(b)
 			for span < len(colors.spans) && colors.spans[span].Start < at {
@@ -494,15 +495,16 @@ func (a *app) styledCodeText(b []byte, x, x0, baseline, size int, state syntax, 
 				s := colors.spans[span]
 				// Only replace complete identifiers. The lexer still owns
 				// comments, quoted text, keywords and multiline transitions.
-				if s.Start == at && s.End == at+n && ident(b[0]) && (color == a.fg || color == a.teal || color == a.function) {
+				if s.Start == at && s.End == at+n && ident(b[0]) && (role == syntaxRoles.fg || role == syntaxRoles.teal || role == syntaxRoles.function) {
 					if !s.Function {
-						color = a.teal
-					} else if color != a.function && state.semanticCall(b[n:], color == a.teal) {
-						color = a.function
+						role = syntaxRoles.teal
+					} else if role != syntaxRoles.function && state.semanticCall(b[n:], role == syntaxRoles.teal) {
+						role = syntaxRoles.function
 					}
 				}
 			}
 		}
+		color := paints[role]
 		lineStart = false
 		for i < n && x < right {
 			rest := b[i:]

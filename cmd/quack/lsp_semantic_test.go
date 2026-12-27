@@ -236,7 +236,7 @@ func TestSemanticRendering(t *testing.T) {
 	a.clip = box{0, 0, 500, 100}
 	a.code.glyphs = make(map[rune]glyph)
 	const text = "road.map(toXY, vec)"
-	for _, r := range text + "/*" {
+	for _, r := range text + "/*return" {
 		a.code.glyphs[r] = glyph{at: box{0, 0, 8, 11}}
 	}
 	var s semanticState
@@ -244,6 +244,13 @@ func TestSemanticRendering(t *testing.T) {
 		a.list = nil
 		a.drawCodeRow(line, []byte(src), 0, 0, 30, 4, syntax, offset, s.rows[line], nil)
 		return slices.Clone(a.list)
+	}
+	shared := themes[0]
+	shared.fg, shared.purple = 0, 0
+	a.palette = &shared
+	s.replace([]lspbridge.ColorSpan{{Start: 0, End: 6}})
+	if keyword := paint(0, "return", 0, syntax{kind: tsCode}); keyword[0].color != shared.purple {
+		t.Fatal("semantic span recolored a keyword with the same RGB as normal text")
 	}
 	for i := range themes {
 		a.palette = &themes[i]

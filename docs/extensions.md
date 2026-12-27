@@ -1,6 +1,6 @@
 # Quack Extensions
 
-Extensions add commands, sidebar views, pages, [language servers](#language-servers), [test targets](#test-targets-and-drafts) and [formatters](#formatters) to Quack. They are written in TypeScript and need no Node.js to build or run. **This is an early version**, and the API can still change.
+Extensions add commands, snippet and theme packs, sidebar views, pages, [language servers](#language-servers), [test targets](#test-targets-and-drafts) and [formatters](#formatters) to Quack. Commands use TypeScript and need no Node.js to build or run. A theme or snippet pack needs only a manifest. **This is an early version**, and the API can still change.
 
 Quack reads manifests after the first frame. Commands and views run in the separate `quack-ext` helper. In a local project, you can enable formatting on save for a file type. **Save** and **Save All** then run the formatter before writing to disk. If formatting fails, Quack warns you and saves the original draft.
 
@@ -32,7 +32,7 @@ The packaged Linux and BSD desktop entry registers the scheme. For a local binar
 
 Open the command palette and choose **Extensions: Install from Git**, then enter the address of a repository, such as `https://example.com/name/extension.git` or `git@example.com:name/extension.git`. Quack downloads and builds the extension, then shows where it comes from and what it can do. Nothing is installed until you agree. The commands appear in the palette under the extension's name. You can give them shortcuts in Settings. An extension can suggest some, which only work while nothing else uses the key.
 
-The first time you use an extension in a project, Quack shows what the extension can do and asks you to allow it. It asks again if an update wants more. Extensions don't work in SSH projects.
+The first time you run extension code in a project, Quack shows what the extension can do and asks you to allow it. It asks again if an update wants more. Extensions don't work in SSH projects.
 
 After changing an extension's files, choose **Extensions: Reload**. To stop a command, choose **Extensions: Cancel Running Commands**.
 
@@ -51,6 +51,20 @@ You need Git. For a private repository, it uses your credential helper or SSH ke
 If another extension with the same ID comes from a different address, uninstall the old one first. It doesn't get its permissions or logins.
 
 To use an extension from a folder instead, choose **Extensions: Load Folder** and pick the folder, or put it in the `extensions` folder beside `settings.json`. **Unload** keeps the files.
+
+### Themes and snippets
+
+Under **Settings > Appearance**, choose an **Installed theme** to apply it. Installing a pack leaves your current colors alone. Updating the selected theme refreshes its colors. Removing it brings back the built-in Quack theme. Other windows follow on their next extension reload. If a pack cannot be read, Quack keeps its last working colors.
+
+Choose **Insert Snippet** to see templates for the current file. Pack entries show the extension ID. Use one caret, then **Tab** and **Shift+Tab** to move between fields. Your own entries in `snippets.json` take priority.
+
+Neither picker runs extension code. Authors can put both kinds of pack in [one manifest](https://quackeditor.com/extensions/docs/packs/).
+
+### Project commands
+
+A command can find files, search text, list changed Git paths or collect open tabs. Searches read saved files by default. Searching unsaved text also needs open-document access. Only loaded, named text drafts participate. An extension can show results in an editable untitled tab. **Save As** lets you choose where to write it.
+
+Quack runs one extension scan at a time per window. It stops the scan when you cancel the command or close its view. Opening a project, typing and saving do not start these scans.
 
 ### Views and pages
 

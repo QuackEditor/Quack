@@ -470,7 +470,7 @@ func TestCacheFollowsSources(t *testing.T) {
 
 func TestManifest(t *testing.T) {
 	for _, change := range [][2]string{
-		{`"test.ext"`, `"Test"`}, {`"test.ext"`, `"../x.y"`}, {`"1.0.0"`, `"1"`}, {`"api":1`, `"api":3`}, {`src/main.ts`, `../main.ts`},
+		{`"test.ext"`, `"Test"`}, {`"test.ext"`, `"../x.y"`}, {`"1.0.0"`, `"1"`}, {`"api":1`, `"api":4`}, {`src/main.ts`, `../main.ts`},
 		{`"project":"read"`, `"project":"write"`}, {`"hosts"`, `"host"`}, {`cdn.example.com`, `*.example.com`}, {`"title":"Go"`, `"title":""`},
 	} {
 		text := strings.Replace(testManifest, change[0], change[1], 1)
@@ -642,5 +642,61 @@ func TestTypesMatchRuntime(t *testing.T) {
 	codes := regexp.MustCompile(`(?m)^    \| "([A-Z]\w+)"`).FindAllStringSubmatch(text, -1)
 	if len(codes) != 11 {
 		t.Fatalf("%d error codes", len(codes))
+	}
+}
+
+func TestProjectStorageIsolation(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	roots := []string{filepath.Join(t.TempDir(), "app"), filepath.Join(t.TempDir(), "app")}
+	call := func(id, root, method string) string {
+		t.Helper()
+		value, err := store(id, root, method, json.RawMessage(`{"key":"list","value":[42]}`))
+		must(t, err)
+		if value == nil {
+			return ""
+		}
+		return string(value.(json.RawMessage))
+	}
+	call("test.one", roots[0], "storage.project.set")
+	if call("test.one", roots[0], "storage.project.get") != "[42]" || call("test.one", roots[1], "storage.project.get") != "" || call("test.two", roots[0], "storage.project.get") != "" || call("test.one", roots[0], "storage.get") != "" {
+		t.Fatal("storage crossed namespaces")
+	}
+	call("test.one", roots[0], "storage.project.remove")
+	if call("test.one", roots[0], "storage.project.get") != "" {
+		t.Fatal("value was not removed")
+	}
+}
+
+func TestProjectPermissionChecks(t *testing.T) {
+	for _, tc := range []struct {
+		method             string
+		project, docs, git string
+	}{
+		{"project.searchText", "read", "", ""}, {"project.findFiles", "read", "", ""},
+		{"project.searchDrafts", "read", "read", ""}, {"git.changes", "read", "", "read"},
+		{"documents.listTabs", "", "read", ""}, {"documents.newDraft", "", "edit", ""}, {"documents.insertSnippet", "", "edit", ""},
+		{"storage.project.get", "", "", ""}, {"storage.project.set", "", "", ""}, {"storage.project.remove", "", "", ""},
+	} {
+		p := extbridge.Permissions{Project: tc.project, Documents: tc.docs, Git: tc.git}
+		m := machine{manifest: &extbridge.Manifest{API: 3, Permissions: p}}
+		must(t, m.allowed(tc.method))
+		for _, field := range []*string{&m.manifest.Permissions.Project, &m.manifest.Permissions.Documents, &m.manifest.Permissions.Git} {
+			old := *field
+			if old == "" {
+				continue
+			}
+			*field = ""
+			if old == "edit" {
+				*field = "read"
+			}
+			if m.allowed(tc.method) == nil {
+				t.Error("underprivileged call", tc.method)
+			}
+			*field = old
+		}
+		m.manifest.API = 2
+		if m.allowed(tc.method) == nil {
+			t.Error("API 2 accepted", tc.method)
+		}
 	}
 }

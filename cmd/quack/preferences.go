@@ -20,7 +20,8 @@ type preferences struct {
 	AutoFetch                                     bool
 	GitAvatars                                    string
 	FetchMinutes                                  int
-	FileBlame, LineBlame                          bool `json:",omitempty"`
+	FileBlame, LineBlame                          bool       `json:",omitempty"`
+	Pack                                          savedTheme `json:",omitzero"`
 	Theme, FontFile, KeyboardMode                 string
 	Shortcuts                                     string  `json:",omitempty"` // a preset
 	FontSize                                      float64 // in steps of half a pixel
@@ -162,7 +163,10 @@ func loadPreferences() (preferences, error) {
 	if !slices.Contains(shortcutPresets[:], p.Shortcuts) {
 		p.Shortcuts = ""
 	}
-	p.Theme = themeFor(p.Theme).name
+	if p.Pack.ID == "" || p.Pack.ID != p.Theme || p.Pack.Name == "" || !strings.Contains(p.Theme, "/") {
+		p.Pack = savedTheme{}
+		p.Theme = themeFor(p.Theme).name
+	}
 	p.FontSize = fontSize(p.FontSize)
 	p.InterfaceSize = p.FontSize
 	if cfg.InterfaceSize != nil {
@@ -198,6 +202,12 @@ func (a *app) savePreferences(old preferences) error {
 	if a.unsaved != nil {
 		old = *a.unsaved
 	}
+	lock, err := settingsLock()
+	if err != nil {
+		a.unsaved = &old
+		return err
+	}
+	defer lock.Close()
 	p := a.prefs
 	path, err := settingsPath()
 	if err == nil {
@@ -223,6 +233,9 @@ func (a *app) savePreferences(old preferences) error {
 				if !to.Field(i).Equal(from.Field(i)) {
 					dst.Field(i).Set(to.Field(i))
 				}
+			}
+			if old.Theme != p.Theme || old.Pack != p.Pack {
+				saved.Theme, saved.Pack = p.Theme, p.Pack
 			}
 			p = saved
 		}
@@ -308,7 +321,9 @@ func (a *app) applyPreferences(p preferences) {
 		// The pointer didn't move on screen.
 		a.mx, a.my = a.win.layoutScale.logical(before.px(a.mx)), a.win.layoutScale.logical(before.px(a.my))
 	}
-	a.palette = themeFor(p.Theme)
+	if old.Theme != p.Theme || old.Pack != p.Pack || a.palette == nil {
+		a.palette = p.selectedPalette()
+	}
 	a.setFontBase(p.FontSize)
 	if p.FontFile != old.FontFile || p.FontSize != old.FontSize || p.LineHeight != old.LineHeight ||
 		p.InterfaceFont != old.InterfaceFont || p.InterfaceSize != old.InterfaceSize {

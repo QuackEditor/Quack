@@ -71,7 +71,38 @@ func TestToolManifest(t *testing.T) {
 	if _, err := ParseManifest([]byte(v1 + "{}}")); err != nil {
 		t.Fatal(err)
 	}
-	if Supports(0) || !Supports(1) || !Supports(2) || Supports(3) {
+	if Supports(0) || !Supports(1) || !Supports(2) || !Supports(3) || Supports(4) {
 		t.Fatal("API range")
+	}
+}
+
+func TestManifestPacks(t *testing.T) {
+	const base = `{"id":"test.pack","name":"Pack","version":"1.0.0","api":3,`
+	const snippets = `"snippets":{"*":{"Hi":"Hello"},"c++":{"C":"int i;"}}`
+	const themes = `"themes":{"dark":{"name":"Dark","base":"Nord","colors":{"bg":"#000000","function":"#Af0FC9"}}}`
+	for _, valid := range []string{snippets, themes, themes + "," + snippets} {
+		if _, err := ParseManifest([]byte(base + valid + "}")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, invalid := range []string{
+		strings.Replace(base, "3", "2", 1) + themes, base + themes + `,"permissions":{"project":"read"}`,
+		base + strings.Replace(themes, "Nord", "Other", 1), base + strings.Replace(themes, "bg", "back", 1),
+		base + strings.Replace(themes, "#000000", "#fff", 1), base + strings.Replace(themes, "#000000", "#ZZZZZZ", 1),
+		base + strings.Replace(themes, "dark", "a/b", 1), base + strings.Replace(snippets, "c++", ".go", 1),
+		base + strings.Replace(snippets, "Hello", `\u0000`, 1), base + `"snippets":{"go":{}}`,
+	} {
+		if _, err := ParseManifest([]byte(invalid + "}")); err == nil {
+			t.Error("accepted", invalid)
+		}
+	}
+}
+
+func TestChangedPathsGrant(t *testing.T) {
+	m := Manifest{API: 2, Permissions: Permissions{Git: "read", Project: "read"}}
+	previous := m.Digest()
+	m.API = 3
+	if m.Digest() == previous || !strings.Contains(strings.Join(m.Describe(), " "), "staged") {
+		t.Fatal("existing branch-only permission now exposes paths")
 	}
 }

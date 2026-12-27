@@ -102,3 +102,60 @@ func extensionCarets(text string, list []extbridge.Range) ([]cursor, error) {
 	}
 	return append(carets, main), nil
 }
+
+// A generated draft is literal, including dollar signs. Construct its tree
+// and initial undo history off the window thread before giving it a tab.
+func (c *extensionClient) insertFor(a *app, m extbridge.Message, run uint64, text string) {
+	r := c.running(a, m, run)
+	if r == nil {
+		return
+	}
+	if m.Method == "documents.insertSnippet" {
+		d := a.doc()
+		if d == nil || d.readOnly || d.binary() || a.gitPreviewOpen() || d.src.ready != nil || len(d.carets) != 1 || text == "" {
+			c.reply(m.ID, nil, extbridge.Errorf(extbridge.InvalidArgument, "Use a nonempty snippet in an editable text tab with one cursor"))
+			return
+		}
+		if !a.expandTemplate(text, true) {
+			c.reply(m.ID, nil, extbridge.Errorf(extbridge.TooLarge, "The expanded snippet exceeds 64 KiB or 1,000 fields"))
+			return
+		}
+		a.paint = true
+		a.focus = "code"
+		r.origin = a.extensionOrigin()
+		c.reply(m.ID, nil, nil)
+		return
+	}
+	if r.createdDraft || a.syncUI.editor != nil {
+		c.reply(m.ID, nil, extbridge.Errorf(extbridge.Busy, "Only one new draft per command, outside a merge"))
+		return
+	}
+	select {
+	case c.work <- struct{}{}:
+	default:
+		c.reply(m.ID, nil, extbridge.Errorf(extbridge.Busy, "Too many calls are running"))
+		return
+	}
+	r.createdDraft = true
+	origin := r.origin
+	go func() {
+		defer func() { <-c.work }()
+		d := blankDocument("")
+		if text != "" {
+			d.apply([]change{{0, 0, text}}, false)
+			d.set(point(0))
+		}
+		c.post(func(a *app) {
+			if c.running(a, m, run) == nil {
+				return
+			}
+			if origin != a.extensionOrigin() || a.syncUI.editor != nil {
+				c.reply(m.ID, nil, extbridge.Errorf(extbridge.UserMoved, "The active tab changed"))
+				return
+			}
+			a.openUntitled(d)
+			r.origin = a.extensionOrigin()
+			c.reply(m.ID, nil, nil)
+		})
+	}()
+}

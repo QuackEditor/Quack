@@ -64,24 +64,53 @@ func (a *app) insertSnippet() {
 	}
 	kind, _ := d.languageFor(a.activeName())
 	items := templates(kind)
+	scopes := []string{"*", strings.TrimPrefix(strings.ToLower(filepath.Ext(a.activeName())), ".")}
 	var custom map[string]map[string]string
 	if err := readConfig("snippets.json", &custom); err != nil {
 		a.message("snippets.json · " + err.Error())
 		return
 	}
-	for _, scope := range []string{"*", strings.TrimPrefix(strings.ToLower(filepath.Ext(a.activeName())), ".")} {
+	for _, scope := range scopes {
 		for name, body := range custom[scope] {
 			items[name] = body
 		}
 	}
-	names := make([]string, 0, len(items))
+	packs := make(map[string]string)
+	if a.remote == nil {
+		for _, ext := range a.extensions.installed {
+			for _, scope := range scopes {
+				for name, body := range ext.Snippets[scope] {
+					if _, ok := custom["*"][name]; ok {
+						continue
+					}
+					if _, ok := custom[scopes[1]][name]; ok {
+						continue
+					}
+					label := name + " · " + ext.ID
+					if _, exists := items[label]; !exists {
+						packs[label] = body
+					}
+				}
+			}
+		}
+	}
+	names := make([]string, 0, len(items)+len(packs))
 	for name := range items {
+		names = append(names, name)
+	}
+	for name := range packs {
 		names = append(names, name)
 	}
 	sort.Strings(names)
 	a.choices("Insert snippet", names, func(i int) {
 		if a.doc() == d {
-			a.expandSnippet(items[names[i]])
+			if body, ok := packs[names[i]]; ok {
+				if !a.expandTemplate(body, true) {
+					a.message("Snippet too large or too many fields")
+				}
+			} else {
+				a.expandSnippet(items[names[i]])
+			}
 		}
 	})
 }
@@ -95,7 +124,16 @@ type snippetSession struct {
 	index  int
 }
 
+var snippetField = regexp.MustCompile(`\$\{([0-9]+)(?::([^}]*))?\}|\$([0-9]+)`)
+
 func (a *app) expandSnippet(template string) {
+	a.expandTemplate(template, false)
+}
+
+func (a *app) expandTemplate(template string, fromExtension bool) bool {
+	if fromExtension && len(template) > 64<<10 {
+		return false
+	}
 	d := a.doc()
 	c := d.main()
 	at := c.lo()
@@ -103,17 +141,29 @@ func (a *app) expandSnippet(template string) {
 	line := string(d.root.read(start, min(at, start+4096)))
 	indent := line[:len(line)-len(strings.TrimLeft(line, " \t"))]
 	template = strings.ReplaceAll(template, "\r\n", "\n")
-	template = strings.ReplaceAll(template, "\t", d.indent.unit())
+	unit := d.indent.unit()
 	eol := d.eol
 	if eol == "" {
 		eol = "\n"
 	}
+	// Repeating a long indentation on every line can magnify a tiny pack.
+	if fromExtension && len(template)+strings.Count(template, "\t")*(len(unit)-1)+strings.Count(template, "\n")*(len(eol)+len(indent)-1) > 64<<10 {
+		return false
+	}
+	template = strings.ReplaceAll(template, "\t", unit)
 	template = strings.ReplaceAll(template, "\n", eol+indent)
-	pattern := regexp.MustCompile(`\$\{([0-9]+)(?::([^}]*))?\}|\$([0-9]+)`)
 	var fields []placeholder
 	var b strings.Builder
 	last := 0
-	for _, p := range pattern.FindAllStringSubmatchIndex(template, -1) {
+	limit := -1
+	if fromExtension {
+		limit = 1001
+	}
+	matches := snippetField.FindAllStringSubmatchIndex(template, limit)
+	if fromExtension && len(matches) > 1000 {
+		return false
+	}
+	for _, p := range matches {
 		b.WriteString(template[last:p[0]])
 		i, j := p[2], p[3]
 		if i < 0 {
@@ -142,6 +192,7 @@ func (a *app) expandSnippet(template string) {
 		a.syncKeyboard()
 		a.keys.vim.mode = insert
 	}
+	return true
 }
 
 func (d *document) selectField() {

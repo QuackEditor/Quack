@@ -123,6 +123,9 @@ func (a *app) closeExtensionView() {
 	if v == nil {
 		return
 	}
+	if c := a.extensions.client; c != nil && c.query != nil && c.query.view == v {
+		c.query.cancel()
+	}
 	a.cancelOpening(v)
 	for id, l := range a.extensions.loads {
 		if l.view == v {
@@ -139,6 +142,9 @@ func (a *app) closeExtensionView() {
 }
 
 func (a *app) cancelExtension(id uint64) {
+	if c := a.extensions.client; c != nil && c.query != nil && c.query.run == id {
+		c.query.cancel()
+	}
 	if c := a.extensions.client; c != nil && !c.send(extbridge.Message{ID: id, Kind: extbridge.Cancel}) {
 		a.stopExtensions() // it no longer reads
 	}

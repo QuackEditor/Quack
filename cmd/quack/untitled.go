@@ -76,9 +76,15 @@ func firstLine(t *tree) string {
 	return strings.TrimSpace(string(line[:min(len(line), limit)]))
 }
 
-func (a *app) newUntitled() {
+func (a *app) newUntitled() { a.openUntitled(nil) }
+
+func (a *app) openUntitled(d *document) {
 	defer a.remember(a.location())
-	a.Tabs = append(a.Tabs, &tab{Name: a.untitledName(), Untitled: true})
+	name := a.untitledName()
+	if d != nil {
+		d.path = name
+	}
+	a.Tabs = append(a.Tabs, &tab{Name: name, Untitled: true, doc: d})
 	a.showTab(len(a.Tabs) - 1)
 	a.checkpointSoon()
 }

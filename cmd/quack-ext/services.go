@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"net"
@@ -206,7 +208,7 @@ func replaceFile(path string, b []byte) error {
 // keep the last one.
 var storageLock sync.Mutex
 
-func store(id, method string, data json.RawMessage) (any, error) {
+func store(id, root, method string, data json.RawMessage) (any, error) {
 	var q struct {
 		Key   string          `json:"key"`
 		Value json.RawMessage `json:"value"`
@@ -221,6 +223,11 @@ func store(id, method string, data json.RawMessage) (any, error) {
 		return nil, err
 	}
 	path := filepath.Join(dir, "storage.json")
+	if op, ok := strings.CutPrefix(method, "storage.project."); ok {
+		// The host chooses the namespace. Never expose the root or accept a path from JS.
+		path = filepath.Join(dir, fmt.Sprintf("project-%x.json", sha256.Sum256([]byte(root))))
+		method = "storage." + op
+	}
 	values := map[string]json.RawMessage{}
 	b, err := os.ReadFile(path)
 	if err == nil {

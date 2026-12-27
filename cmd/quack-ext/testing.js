@@ -7,6 +7,7 @@ const tests = []
 let api, state
 
 const fresh = () => ({
+  projectStorage: new Map(), drafts: [], changes: [],
   active: undefined, documents: new Map(), files: new Map(), routes: [], requests: [], answers: [],
   notices: [], opened: [], pages: [], refreshed: [], status: null, view: undefined, storage: new Map(),
   git: undefined, accounts: new Map(), links: [], checkouts: [], pushReviews: 0, ran: [], programs: new Map(), executed: [], targets: [], formats: [], problems: [],
@@ -44,7 +45,67 @@ const checkAccount = r => {
   if (denied) reject("PermissionDenied", denied)
 }
 
+const results = items => ({ items: items.slice(0, 1000), truncated: items.length > 1000 })
+const search = (query, drafts) => {
+  const sources = new Map(state.files)
+  if (drafts) for (const [path, d] of state.documents) sources.set(path, d.text)
+  const items = []
+  for (const path of Array.from(sources.keys()).sort()) {
+    const lines = sources.get(path).split(/\r?\n/)
+    for (let line = 0; line < lines.length; line++) {
+      const excerpt = lines[line]
+      for (let at = excerpt.indexOf(query); at >= 0; at = excerpt.indexOf(query, at + query.length)) {
+        items.push({ path, line, excerpt })
+        if (items.length > 1000) return { ...results(items), skippedDrafts: 0 }
+      }
+    }
+  }
+  return { ...results(items), skippedDrafts: 0 }
+}
+const values = (prefix, field) => ({
+  [prefix + ".get"]: ({ key }) => state[field].has(key) ? state[field].get(key) : null,
+  [prefix + ".set"]: ({ key, value }) => { state[field].set(key, value); return null },
+  [prefix + ".remove"]: ({ key }) => { state[field].delete(key); return null },
+})
+
 const methods = {
+  "project.findFiles": ({ query }) => results(Array.from(state.files.keys()).filter(path => {
+    let at = 0
+    const name = path.toLowerCase()
+    for (const ch of query.toLowerCase()) {
+      at = name.indexOf(ch, at)
+      if (at++ < 0) return false
+    }
+    return true
+  }).sort()),
+  "project.searchText": ({ query }) => search(query, false),
+  "project.searchDrafts": ({ query }) => search(query, true),
+  "git.changes": () => results(state.changes),
+  "documents.listTabs": () => results(Array.from(state.documents, ([path, d]) => ({
+    path, active: path === state.active, loaded: true, dirty: state.files.get(path) !== d.text, pinned: false,
+  }))),
+  "documents.newDraft": ({ text }) => { state.drafts.push(text); state.active = undefined },
+  "documents.insertSnippet": ({ text }) => {
+    const d = doc(state.active)
+    if (!text || d.selections.length !== 1) reject("InvalidArgument", "Use one selection")
+    const range = d.selections[0]
+    const start = offset(d.text, range.start)
+    let stop, delta = 0
+    const body = text.replace(/\$\{([0-9]+)(?::([^}]*))?\}|\$([0-9]+)/g, (match, a, value = "", b, at) => {
+      const n = Number(a || b) || Infinity
+      if (!stop || n < stop.n) stop = { n, at: start + at + delta, size: value.length }
+      delta += value.length - match.length
+      return value
+    })
+    d.text = d.text.slice(0, start) + body + d.text.slice(offset(d.text, range.end))
+    const pos = at => {
+      const lines = d.text.slice(0, at).split("\n")
+      return { line: lines.length - 1, character: lines[lines.length - 1].length }
+    }
+    const at = stop ? stop.at : start + body.length
+    d.selections = [{ start: pos(at), end: pos(at + (stop ? stop.size : 0)) }]
+    d.revision++
+  },
   "documents.active": () => {
     const d = state.documents.get(state.active)
     return d ? { path: state.active, revision: String(d.revision), selection: d.selections[0], selections: d.selections } : null
@@ -124,9 +185,8 @@ const methods = {
     state.links.push(url)
     return null
   },
-  "storage.get": ({ key }) => state.storage.has(key) ? state.storage.get(key) : null,
-  "storage.set": ({ key, value }) => { state.storage.set(key, value); return null },
-  "storage.remove": ({ key }) => { state.storage.delete(key); return null },
+  ...values("storage", "storage"),
+  ...values("storage.project", "projectStorage"),
   "ui.notify": n => { state.notices.push(n); return null },
   "ui.setStatus": s => { state.status = s.text === "" ? null : s.command ? { text: s.text, command: s.command } : { text: s.text }; return null },
   "ui.showPage": ({ title, markdown }) => {
@@ -158,6 +218,8 @@ const editor = {
   respond(method, url, response) { state.routes.push({ method, url, response }) },
   answer(value) { state.answers.push({ value }) },
   async emit(name, event) { api.event(name, event); await null },
+  setGitChanges(changes) { state.changes = changes },
+  get drafts() { return state.drafts },
   setGit(status) { state.git = status },
   signIn(account, login) { state.accounts.set(account, login) },
   get links() { return state.links },

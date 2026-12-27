@@ -465,7 +465,7 @@ func (a *app) packageFetched(p *extensionPackage, err error, origin extensionOri
 	a.askInstall()
 }
 
-func (x *extensionStore) byID(id string) *installedExtension {
+func (x *extensionScan) byID(id string) *installedExtension {
 	i := slices.IndexFunc(x.installed, func(v *installedExtension) bool { return v.ID == id })
 	if i < 0 {
 		return nil
@@ -534,13 +534,22 @@ func (a *app) finishInstall(p *extensionPackage) {
 	a.extensions.pending = nil
 	a.stopExtensions()
 	delete(a.extensions.crashes, p.ID)
-	a.changeExtensions("Could not install "+p.Name, p.Name+" is installed · Find its commands in the palette", p.install)
+	notice := p.Name + " is installed"
+	switch {
+	case len(p.Themes) > 0:
+		notice += " · Choose a theme in Settings → Appearance"
+	case len(p.Snippets) > 0:
+		notice += " · Choose Insert Snippet"
+	case len(p.Commands)+len(p.Views) > 0:
+		notice += " · Find its commands in the palette"
+	}
+	a.changeExtensions("Could not install "+p.Name, notice, "", p.install)
 }
 
 func (a *app) askUninstall(x *installedExtension) {
 	remove := choice(iconTrash, "Uninstall "+x.Name, func() {
 		a.disallowExtension(x)
-		a.changeExtensions("Could not uninstall "+x.Name, x.Name+" is uninstalled", func() error { return uninstallPackage(x.ID) })
+		a.changeExtensions("Could not uninstall "+x.Name, x.Name+" is uninstalled", x.ID, func() error { return uninstallPackage(x.ID) })
 	})
 	info := section("This removes", choice(iconRight, "Its files, stored data and logins", nil))
 	a.askMenu(choice(iconWarning, "Uninstall "+x.Name+"?", nil), append([]menuAction{cancelChoice(), remove.risky()}, info...)...)

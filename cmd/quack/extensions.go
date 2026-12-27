@@ -75,11 +75,14 @@ type extensionCommand struct {
 }
 
 type extensionScan struct {
-	installed []*installedExtension
-	commands  []extensionCommand
-	problems  []string
-	servers   map[string]*extensionServer // by extension or name of the file
-	wraps     map[extensionWrap][]string
+	installed  []*installedExtension
+	commands   []extensionCommand
+	problems   []string
+	themes     map[string]savedTheme
+	removed    string                      // confirmed uninstall, even if an unrelated pack failed to load
+	incomplete bool                        // missing entries cannot establish removal
+	servers    map[string]*extensionServer // by extension or name of the file
+	wraps      map[extensionWrap][]string
 }
 
 type extensionStatus struct {
@@ -121,14 +124,17 @@ type extensionStore struct {
 }
 
 type extensionRun struct {
-	stopFormat context.CancelFunc
-	ext        *installedExtension
-	name       string
-	origin     extensionOrigin
-	labelAt    time.Time
-	linkAt     time.Time // earliest time to open the next link
-	ask        uint64    // of the host, answered by the picker
-	picker     *commandPalette
+	view         *extensionView
+	cancelled    bool
+	createdDraft bool
+	stopFormat   context.CancelFunc
+	ext          *installedExtension
+	name         string
+	origin       extensionOrigin
+	labelAt      time.Time
+	linkAt       time.Time // earliest time to open the next link
+	ask          uint64    // of the host, answered by the picker
+	picker       *commandPalette
 }
 
 // Where the user was. A result only takes the focus while that hasn't changed.
@@ -144,8 +150,9 @@ type extensionClient struct {
 	ctx   context.Context
 	stop  context.CancelFunc
 	out   chan extbridge.Message
-	work  chan struct{} // limits the workers
-	page  chan struct{} // full while one waits for the UI
+	query *extensionQuery // UI thread only
+	work  chan struct{}   // limits the workers
+	page  chan struct{}   // full while one waits for the UI
 	mu    sync.Mutex
 	room  *sync.Cond
 	inbox []func(*app)
@@ -387,6 +394,9 @@ func (c *extensionClient) handle(m extbridge.Message) func(*app) {
 		}
 	case extbridge.Cancel:
 		return func(a *app) {
+			if q := c.query; q != nil && q.call == m.ID {
+				q.cancel()
+			}
 			a.cancelAsk(m.ID)
 			a.extensions.programs.stop(func(p *extensionProgram) bool { return p.call == m.ID })
 		}
@@ -466,6 +476,12 @@ func (c *extensionClient) handle(m extbridge.Message) func(*app) {
 					return
 				}
 				a.openExtensionView(r.ext, q.View)
+				if v := a.extensions.view; v != nil && v.extension == r.ext.ID && v.id == q.View {
+					r.view = v
+					if c.query != nil && c.query.run == q.Run {
+						c.query.view = v
+					}
+				}
 				r.origin = a.extensionOrigin()
 				c.reply(m.ID, nil, nil)
 			}
@@ -574,6 +590,30 @@ func (c *extensionClient) handle(m extbridge.Message) func(*app) {
 				c.selectIn(a, r, m.ID, q.Selections)
 			}
 		}
+	case "project.findFiles", "project.searchText", "project.searchDrafts", "git.changes", "documents.listTabs":
+		var q struct {
+			Run   uint64
+			Query string
+		}
+		if err := parse(&q); err != nil {
+			return refuse(err)
+		}
+		return func(a *app) { c.queryFor(a, m, q.Run, q.Query) }
+	case "documents.newDraft", "documents.insertSnippet":
+		var q struct {
+			Run  uint64
+			Text string
+		}
+		if err := parse(&q); err != nil {
+			return refuse(err)
+		}
+		if len(q.Text) > extbridge.MaxText {
+			return refuse(extbridge.Errorf(extbridge.TooLarge, "Text is limited to 1 MiB"))
+		}
+		if strings.IndexByte(q.Text, 0) >= 0 {
+			return refuse(extbridge.Errorf(extbridge.InvalidArgument, "Text must not contain NUL"))
+		}
+		return func(a *app) { c.insertFor(a, m, q.Run, q.Text) }
 	case "documents.active":
 		return func(a *app) { c.activeDocument(a, m.ID) }
 	case "documents.read":
@@ -614,7 +654,7 @@ func (c *extensionClient) handle(m extbridge.Message) func(*app) {
 // Otherwise answer the call.
 func (c *extensionClient) running(a *app, m extbridge.Message, id uint64) *extensionRun {
 	r := a.extensions.runs[id]
-	if r == nil || r.ext.ID != m.Extension {
+	if r == nil || r.cancelled || r.ext.ID != m.Extension {
 		c.reply(m.ID, nil, extbridge.Errorf(extbridge.Cancelled, "The command has finished"))
 		return nil
 	}
@@ -931,9 +971,15 @@ func scanExtensions() (s extensionScan) {
 	var dirs []string
 	base, err := configFile("extensions")
 	if err != nil {
+		s.problems = append(s.problems, err.Error())
+		s.incomplete = true
 		return s
 	}
-	list, _ := os.ReadDir(base)
+	list, err := os.ReadDir(base)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		s.problems = append(s.problems, err.Error())
+		s.incomplete = true
+	}
 	for _, e := range list {
 		if !strings.HasPrefix(e.Name(), ".") {
 			dirs = append(dirs, filepath.Join(base, e.Name()))
@@ -941,6 +987,7 @@ func scanExtensions() (s extensionScan) {
 	}
 	var config extensionConfig
 	if err := readConfig(extensionsFile, &config); err != nil {
+		s.incomplete = true
 		s.problems = append(s.problems, "Could not read "+extensionsFile+" · "+err.Error())
 	}
 	own := len(dirs)
@@ -953,7 +1000,8 @@ func scanExtensions() (s extensionScan) {
 	for i, dir := range dirs {
 		m, err := extbridge.ReadManifest(dir)
 		if err != nil {
-			if !errors.Is(err, os.ErrNotExist) {
+			if i >= own || extbridge.ValidID(filepath.Base(dir)) || !errors.Is(err, os.ErrNotExist) {
+				s.incomplete = true
 				s.problems = append(s.problems, filepath.Base(dir)+" · "+err.Error())
 			}
 			continue
@@ -968,6 +1016,7 @@ func scanExtensions() (s extensionScan) {
 			x.source = v
 		}
 		s.installed = append(s.installed, x)
+		s.addThemes(x)
 		s.addServers(x)
 		add := func(id, title, shortcut string, view bool) {
 			name := m.Name + ": " + title
@@ -985,6 +1034,12 @@ func scanExtensions() (s extensionScan) {
 			add(id, "Show "+m.Views[id].Title, m.Views[id].Shortcut, true)
 		}
 	}
+	for id := range config.Installed {
+		if !seen[id] {
+			s.problems = append(s.problems, "Could not load "+id)
+			s.incomplete = true
+		}
+	}
 	for i := range s.commands {
 		s.commands[i].command.id = extensionCommands + commandID(i)
 	}
@@ -996,8 +1051,11 @@ func (a *app) scanExtensions() {
 	x.scanned = true
 	done := make(chan extensionScan, 1)
 	x.scanning = done
+	before := a.prefs.Pack
 	go func() {
-		done <- scanExtensions()
+		scan := scanExtensions()
+		scan.refreshSavedTheme(before)
+		done <- scan
 		postWake()
 	}()
 }
@@ -1048,7 +1106,11 @@ func (a *app) runExtensionCommand(c command) bool {
 			stop(errPackageCancelled)
 		}
 		a.extensions.programs.stop(nil)
+		if c := a.extensions.client; c != nil && c.query != nil {
+			c.query.cancel()
+		}
 		for id, run := range a.extensions.runs {
+			run.cancelled = true
 			if run.stopFormat != nil {
 				run.stopFormat()
 			}
@@ -1158,19 +1220,24 @@ func (a *app) addExtensionFolder(dir string) {
 }
 
 func (a *app) changeExtensionFolders(problem string, change func(*extensionConfig) error) {
-	a.changeExtensions(problem, "", func() error { return saveExtensionConfig(change) })
+	a.changeExtensions(problem, "", "", func() error { return saveExtensionConfig(change) })
 }
 
 // change runs in a worker, followed by a scan.
-func (a *app) changeExtensions(problem, success string, change func() error) {
+func (a *app) changeExtensions(problem, success, removed string, change func() error) {
 	a.extensions.done = success
 	done := make(chan extensionScan, 1)
 	a.extensions.scanning = done
 	go func() {
 		defer postWake()
+		before, _ := loadPreferences()
 		err := change()
 		s := scanExtensions()
-		if err != nil {
+		if err == nil {
+			s.removed = removed
+			s.refreshSavedTheme(before.Pack)
+		} else {
+			s.incomplete = true
 			s.problems = append([]string{problem + " · " + err.Error()}, s.problems...)
 		}
 		done <- s
@@ -1267,6 +1334,9 @@ func (a *app) launchExtension(ext *installedExtension, name, method string, q ex
 		return 0
 	}
 	a.extensions.runs[id] = &extensionRun{ext: ext, name: name, origin: a.extensionOrigin(), labelAt: time.Now().Add(extensionLabel)}
+	if method == extbridge.OpenItem || method == extbridge.RunAction {
+		a.extensions.runs[id].view = a.extensions.view
+	}
 	return id
 }
 
@@ -1274,6 +1344,9 @@ func (a *app) finishExtension(id uint64, err *extbridge.Error) {
 	r := a.extensions.runs[id]
 	if r == nil {
 		return
+	}
+	if c := a.extensions.client; c != nil && c.query != nil && c.query.run == id {
+		c.query.cancel()
 	}
 	delete(a.extensions.runs, id)
 	if r.stopFormat != nil {
@@ -1458,6 +1531,7 @@ func (a *app) extensionWait() int {
 }
 
 func (a *app) extensionsFound() {
+	a.checkThemes()
 	x := &a.extensions
 	if a.settings != nil {
 		a.stopRecording() // the row can be another one now

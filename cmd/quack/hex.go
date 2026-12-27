@@ -211,6 +211,7 @@ func (a *app) hexView(d *document) {
 			j := start + i
 			ch, asciiColor := a.hexASCII(v, j == at)
 			var bg ink
+			filled := true
 			switch {
 			case j == at:
 				bg, hexColor = a.blue, a.bg
@@ -218,8 +219,10 @@ func (a *app) hexView(d *document) {
 				bg = a.selection
 			case matches != nil && matches[j-first*g.cols]:
 				bg = a.match
+			default:
+				filled = false
 			}
-			if bg != 0 {
+			if filled {
 				a.fill(x-1, y, 2*a.cw+2, a.lh, bg)
 				a.fill(ascii, y, a.cw, a.lh, bg)
 			}

@@ -231,7 +231,7 @@ func (p *extensionProgram) work() (any, error) {
 // The user can go on typing, since a program doesn't take the focus.
 func (c *extensionClient) runOf(a *app, m extbridge.Message, id uint64) *extensionRun {
 	r := a.extensions.runs[id]
-	if r == nil || r.ext.ID != m.Extension {
+	if r == nil || r.cancelled || r.ext.ID != m.Extension {
 		c.reply(m.ID, nil, extbridge.Errorf(extbridge.Cancelled, "The command has finished"))
 		return nil
 	}

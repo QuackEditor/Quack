@@ -529,3 +529,24 @@ func TestProblemsCopyFile(t *testing.T) {
 		t.Fatal("expected a square button after both counts", l)
 	}
 }
+
+func TestProblemsCopyTimeout(t *testing.T) {
+	a := problemsApp(t)
+	p := &a.session.problems
+	now := time.Now()
+	for _, row := range []*problemRow{nil, &p.rows[0], &p.rows[1]} {
+		a.paint = false
+		p.copiedUntil, p.copiedRow = now.Add(time.Second), row
+		if ms := a.inputTimeout(2000, now); ms != 1000 {
+			t.Fatalf("idle wake in %d ms", ms)
+		}
+		a.tickProblemCopy(now.Add(999 * time.Millisecond))
+		if a.paint || p.copiedUntil.IsZero() || p.copiedRow != row {
+			t.Fatal("confirmation cleared early")
+		}
+		a.tickProblemCopy(now.Add(time.Second))
+		if !a.paint || !p.copiedUntil.IsZero() || p.copiedRow != nil {
+			t.Fatal("copy icon was not restored")
+		}
+	}
+}

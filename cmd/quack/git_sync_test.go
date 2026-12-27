@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -123,5 +125,60 @@ func TestSyncBranchProtection(t *testing.T) {
 		"https://example.org/repo",
 	} {
 		must(t, checkRemoteURL(addr))
+	}
+}
+
+func TestHasRemoteHelper(t *testing.T) {
+	for _, addr := range []string{
+		"ext::bad",
+		"ext::sh -c echo[0]",
+		"foo::bar[0]",
+		"ext::https://example.org/repo",
+		"ext::[::1]:repo",
+	} {
+		helper, err := hasRemoteHelper(addr)
+		if !helper || err != nil {
+			t.Fatalf("hasRemoteHelper(%q) = (%v, %v), want (true, nil)", addr, helper, err)
+		}
+		if err := checkRemoteURL(addr); err == nil || err.Error() != "Remote helpers are not supported" {
+			t.Fatalf("checkRemoteURL(%q) = %v, want remote helper error", addr, err)
+		}
+	}
+	for _, addr := range []string{
+		"git@example.org:repo",
+		"git@[::1]:repo",
+		"[2001:db8::1]:org/repo.git",
+		"./repos/[archive]::backup.git",
+		"./[archive]/release::notes.git",
+		"https://[::1]/repo",
+	} {
+		helper, err := hasRemoteHelper(addr)
+		if helper || err != nil {
+			t.Fatalf("hasRemoteHelper(%q) = (%v, %v), want (false, nil)", addr, helper, err)
+		}
+		must(t, checkRemoteURL(addr))
+	}
+	for _, tc := range []struct {
+		addr string
+		want string
+	}{
+		{"::bad", "unexpected ::"},
+		{"user@host::repo", "unexpected ::"},
+		{"[::1]", "malformed bracketed remote host"},
+		{"[::1]:", "empty remote path"},
+		{"[ext::bad]:repo", "invalid IPv6 host"},
+		{"[127.0.0.1]::repo", "not IPv6"},
+	} {
+		helper, err := hasRemoteHelper(tc.addr)
+		if helper || err == nil {
+			t.Fatalf("hasRemoteHelper(%q) = (%v, %v), want (false, error)", tc.addr, helper, err)
+		}
+		if !strings.Contains(err.Error(), tc.want) {
+			t.Fatalf("hasRemoteHelper(%q) error = %q, want substring %q", tc.addr, err, tc.want)
+		}
+		got := checkRemoteURL(tc.addr)
+		if got == nil || !strings.HasPrefix(got.Error(), "Invalid remote address · ") || !strings.Contains(got.Error(), tc.want) || errors.Unwrap(got) == nil {
+			t.Fatalf("checkRemoteURL(%q) = %v, want wrapped invalid remote address error containing %q", tc.addr, got, tc.want)
+		}
 	}
 }

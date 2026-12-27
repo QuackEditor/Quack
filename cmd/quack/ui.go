@@ -398,9 +398,7 @@ func (a *app) drawSidebarPane(p sidebarPane) {
 			room := a.clip.w - left
 			severity := 0
 			if !e.dir && kind != gitDeleted {
-				if issues := a.session.problems.shown[e.name]; len(issues) > 0 {
-					severity = issues[0].Severity
-				}
+				severity = a.session.problems.severity(e.name)
 			}
 			const badgeSpace = 24 // gap, 14px badge and right padding
 			showBadge := severity != 0 && room >= badgeSpace+a.width(&a.files, "…")

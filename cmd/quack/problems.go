@@ -325,6 +325,14 @@ func (a *app) muteProblems() (servers bool) {
 	return servers
 }
 
+// The sidebar and tabs use the most severe problem for the file.
+func (p *projectProblems) severity(name string) int {
+	if items := p.shown[name]; len(items) > 0 {
+		return items[0].Severity
+	}
+	return 0
+}
+
 func (a *app) problemRows() []problemRow {
 	if !a.showsProblems() {
 		return nil

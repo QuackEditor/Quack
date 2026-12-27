@@ -242,7 +242,7 @@ func TestRegistryToolbar(t *testing.T) {
 			}
 			got = append(got, c.id)
 		}
-		if !slices.Equal(got, []setting{extensionFilter, reloadSetting, loadFolderSetting, installSetting}) {
+		if !slices.Equal(got, []setting{extensionFilter, loadFolderSetting, installSetting}) {
 			t.Fatal(got)
 		}
 	}
@@ -467,9 +467,24 @@ func TestRegistryCardTargets(t *testing.T) {
 		if !found || card.h < 120 || a.settingsHit(card.x+15, card.y+14) != cardID || a.settingsHit(card.x+15, card.y+card.h+2) == cardID {
 			t.Fatal(group, card, found)
 		}
-		a.clickAt(card.x+85, card.y+card.h-20)
+		a.extensions.catalog.refreshing = true
+		a.settingsView()
+		if !a.loading.shown || a.settingsHit(card.x+15, card.y+14) != cardID {
+			t.Fatal("refresh must spin in the tab without shifting the card")
+		}
+		a.clickAt(card.x+15, card.y+14)
 		if a.settings.discovery.detail != e.ID {
 			t.Fatal("card did not open details", group)
+		}
+		a.settingsView()
+		want := installDetail
+		if group == alreadyInstalled {
+			want = uninstallDetail
+		}
+		if !slices.ContainsFunc(a.settings.controls, func(c settingControl) bool {
+			return c.id == want && a.settingsHit(c.x+c.w/2, c.y+c.h/2) == want
+		}) {
+			t.Fatal("missing detail action", group, want)
 		}
 	}
 }

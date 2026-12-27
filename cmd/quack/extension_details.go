@@ -200,7 +200,11 @@ func (a *app) listingCard(c settingsColumn, e listing, id setting, paint bool) i
 		a.label(&f.meta, titleX, baseline, line, a.dim)
 		baseline += metaStep
 	}
-	a.listingButton(e, action, button)
+	if detail && a.listingAction(e) == "Installed" {
+		a.extensionActionButton(button, uninstallDetail, iconTrash, "Uninstall", dangerAction)
+	} else {
+		a.listingButton(e, action, button)
+	}
 	for i, line := range description {
 		a.label(&f.body, x, descY+px(18)+i*bodyStep, line, a.fg)
 	}

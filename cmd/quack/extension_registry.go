@@ -182,12 +182,14 @@ func readRegistry(ctx context.Context, address string, results chan<- registryRe
 func (a *app) refreshRegistry() {
 	x := &a.extensions
 	c := &x.catalog
-	c.stop()
-	c.ctx, c.cancel = context.WithCancel(context.Background())
+	if c.ctx == nil {
+		c.ctx, c.cancel = context.WithCancel(context.Background())
+		c.images = make(map[registryImageKey][]*image.NRGBA)
+		c.loaded = make(chan registryImage, 3)
+	}
+	c.unavailable = false
 	c.results = make(chan registryResult, 2) // cached and fresh
 	c.refreshing = true
-	c.images = make(map[registryImageKey][]*image.NRGBA)
-	c.loaded = make(chan registryImage, 3)
 	go readRegistry(c.ctx, registry.Official, c.results)
 	a.paint = true
 }
@@ -223,7 +225,7 @@ func (a *app) pollRegistry() {
 			if !r.cached {
 				c.refreshing = false
 			}
-			if r.index != nil {
+			if r.index != nil && (!r.cached || c.byID == nil) {
 				c.setIndex(r.index)
 				changed = true
 			}

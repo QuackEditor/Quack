@@ -42,11 +42,8 @@ func historyApp(t *testing.T, root string) *app {
 		a.closeHistory()
 		a.git.stop()
 		a.changes.stop()
-		for _, tab := range a.Tabs {
-			if tab.doc != nil {
-				tab.doc.close()
-			}
-		}
+		// A tab change may still be writing a checkpoint to the fixture.
+		a.session.close()
 	})
 	a.palette = &themes[0]
 	return a

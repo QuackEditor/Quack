@@ -127,8 +127,8 @@ func TestFormatterDescribeConfigSearch(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{
-		"Format drafts with “gofmt” with your full access",
-		"Format drafts with “dprint fmt --stdin {path}” with your full access (prefer project node_modules/.bin) (selection adds --range {start}-{end}). Quack searches only the project for formatter configs and runs the formatter in the project folder.",
+		"Format drafts and ask to format on save with “gofmt” with your full access",
+		"Format drafts and ask to format on save with “dprint fmt --stdin {path}” with your full access (prefer project node_modules/.bin) (selection adds --range {start}-{end}). Quack searches only the project for formatter configs and runs the formatter in the project folder.",
 	}
 	if got := p.Describe(); !slices.Equal(got, want) {
 		t.Fatalf("got  %q\nwant %q", got, want)

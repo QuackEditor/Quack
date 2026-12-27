@@ -116,7 +116,7 @@ func (p Permissions) describePrograms() (list []string) {
 		list = append(list, "Run “"+CommandLine(p.Targets[id])+"” with your full access. Quack supplies project paths and literal name filters.")
 	}
 	for _, f := range p.Formatters {
-		list = append(list, "Format drafts with “"+CommandLine(f.Command)+"” with your full access"+f.describeDetails())
+		list = append(list, "Format drafts and ask to format on save with “"+CommandLine(f.Command)+"” with your full access"+f.describeDetails())
 	}
 	for _, id := range slices.Sorted(maps.Keys(p.Programs)) {
 		list = append(list, "Run “"+CommandLine(p.Programs[id])+"” on your computer, with your full access")

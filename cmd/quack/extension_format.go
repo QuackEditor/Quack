@@ -78,19 +78,15 @@ func (c *extensionClient) formatFor(a *app, r *extensionRun, run, id uint64, act
 	}
 	switch action {
 	case "toggleOnSave":
-		if a.FormatOnSave == nil {
-			a.FormatOnSave = make(map[string]string)
-		}
-		label := "enabled"
+		// Turning off this extension's own save hook needs no confirmation.
 		if a.FormatOnSave[suffix] == r.ext.ID {
 			delete(a.FormatOnSave, suffix)
-			label = "disabled"
-		} else {
-			a.FormatOnSave[suffix] = r.ext.ID
+			a.checkpointSoon()
+			a.message("Format on save disabled for " + suffix + " in this project")
+			c.reply(id, nil, nil)
+			return
 		}
-		a.checkpointSoon()
-		a.message("Format on save " + label + " for " + suffix + " in this project")
-		c.reply(id, nil, nil)
+		c.askFormatOnSave(a, r, run, id, suffix)
 		return
 	case "selection":
 		if len(t.doc.carets) != 1 || t.doc.main().empty() {
@@ -136,6 +132,72 @@ func (c *extensionClient) formatFor(a *app, r *extensionRun, run, id uint64, act
 			c.reply(id, nil, nil)
 		})
 	}()
+}
+
+func (c *extensionClient) askFormatOnSave(a *app, r *extensionRun, run, id uint64, suffix string) {
+	reply := func(err error) {
+		p, ask := r.picker, r.ask
+		r.ask, r.picker = 0, nil
+		if p != nil && a.picker == p {
+			a.finishCommands(false)
+		}
+		if ask == 0 {
+			return
+		}
+		if a.extensions.client == c && a.extensions.runs[run] == r {
+			c.reply(ask, nil, err)
+		}
+		r.origin = a.extensionOrigin()
+	}
+	cancel := func() { reply(extbridge.Errorf(extbridge.Cancelled, "Format on save cancelled")) }
+	allow := func() {
+		if a.extensions.client != c || a.extensions.runs[run] != r || a.extensions.byID(r.ext.ID) != r.ext || !a.extensionAllowed(r.ext) {
+			cancel()
+			return
+		}
+		if a.FormatOnSave == nil {
+			a.FormatOnSave = make(map[string]string)
+		}
+		a.FormatOnSave[suffix] = r.ext.ID
+		a.checkpointSoon()
+		a.message("Format on save enabled for " + suffix + " in this project")
+		reply(nil)
+	}
+	list := []menuAction{
+		choice(iconClose, "Cancel", cancel),
+		choice(iconCheck, "Format "+suffix+" on save with "+r.ext.Name, allow),
+	}
+	info := func(heading, text string) {
+		list = append(list, section(heading, choice(iconRight, text, cancel))...)
+	}
+	info("Files", suffix+" files in this project")
+	var matching []extbridge.Formatter
+	for _, f := range r.ext.Permissions.Formatters {
+		if slices.Contains(f.Files, suffix) {
+			matching = append(matching, f)
+		}
+	}
+	heading := "Runs on every save, with your full access"
+	if len(matching) > 1 {
+		heading = "One of these runs on every save, with your full access"
+	}
+	for _, f := range matching {
+		line := f.Name + " · " + extbridge.CommandLine(f.Command)
+		if f.Local {
+			line += " (prefer project node_modules/.bin)"
+		}
+		info(heading, line)
+	}
+	if prev := a.FormatOnSave[suffix]; prev != "" {
+		name := prev
+		if other := a.extensions.byID(prev); other != nil {
+			name = other.Name + " (" + prev + ")"
+		}
+		info("Replaces", name)
+	}
+	a.askMenu(choice(iconWarning, "Format "+suffix+" on save?", nil), list...)
+	r.ask, r.picker = id, a.picker
+	a.picker.cancel = cancel
 }
 
 func hasFormatConfig(root *os.Root, dir, spec string) bool {

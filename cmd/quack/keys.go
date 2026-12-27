@@ -7,7 +7,7 @@ import (
 )
 
 func (a *app) form() *input {
-	if f := a.shortcutField(); f != nil {
+	if f := a.settingsField(); f != nil {
 		return f
 	}
 	switch a.focus {
@@ -83,9 +83,9 @@ func (a *app) regularText(s string) {
 		a.filterCommands()
 		return
 	}
-	if f := a.shortcutField(); f != nil {
+	if f := a.settingsField(); f != nil {
 		f.insert(s)
-		a.filterShortcuts()
+		a.filterSettings()
 		return
 	}
 	if a.settings != nil || a.status.menu != 0 {

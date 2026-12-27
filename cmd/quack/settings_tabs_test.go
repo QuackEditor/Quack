@@ -146,7 +146,7 @@ func TestSettingsTabKeys(t *testing.T) {
 	// SDL can send the digit as text too.
 	a.key(event{key: "3", ctrl: true})
 	a.typed("3")
-	if f := a.shortcutField(); f == nil || f.text != "" {
+	if f := a.settingsField(); f == nil || f.text != "" {
 		t.Fatal("typed into the filter")
 	}
 	a.key(event{key: "2", ctrl: true})

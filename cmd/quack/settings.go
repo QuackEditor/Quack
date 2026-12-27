@@ -70,6 +70,8 @@ type settingsPage struct {
 	discovery      discoveryPage
 	fonts          []fontChoice // for the open menu
 	family         setting      // the control that opened it
+	themeChoices   []fontChoice // before filtering
+	originalTheme  *palette
 	controls       []settingControl
 	focus, pressed setting
 	scroll         position
@@ -91,6 +93,7 @@ func (a *app) toggleSettings() {
 	a.drag, a.pressed = "", noButton
 	a.paint = true
 	if a.settings != nil {
+		a.closeSettingsMenu()
 		a.settings = nil
 	} else {
 		a.settings = &settingsPage{}
@@ -113,6 +116,24 @@ func (a *app) fontList() scrollList {
 	return scrollList{header: s.menu.y, pos: &s.fontScroll, stride: fontRow, height: s.menu.h, count: len(s.fonts), motion: &a.wheel}
 }
 
+func (s *settingsPage) searchingThemes() bool {
+	return s.open && s.family == themeFamily
+}
+
+func (a *app) closeSettingsMenu() {
+	s := a.settings
+	if !s.open {
+		return
+	}
+	if s.searchingThemes() {
+		a.palette = s.originalTheme
+		s.originalTheme, s.themeChoices = nil, nil
+	}
+	s.open, s.pressed = false, 0
+	a.stopScroll()
+	a.paint = true
+}
+
 func (a *app) settingsHit(x, y int) setting {
 	topBar := a.barHeight()
 	s := a.settings
@@ -120,6 +141,9 @@ func (a *app) settingsHit(x, y int) setting {
 		return backToEditor
 	}
 	if s.open {
+		if s.searchingThemes() && s.keys.filterBox.has(x, y) {
+			return themeFamily
+		}
 		if s.menu.has(x, y) {
 			if x >= s.menu.x+s.menu.w-scrollW && a.fontList().limit() > 0 {
 				return 0
@@ -171,7 +195,7 @@ func (p *preferences) fontPath(family setting) *string {
 
 func (a *app) changeSetting(id setting) {
 	s, p := a.settings, a.prefs
-	s.open = false
+	a.closeSettingsMenu()
 	if id >= firstShortcut {
 		a.changeShortcut(id)
 		return
@@ -195,7 +219,12 @@ func (a *app) changeSetting(id setting) {
 			if len(s.fonts) == 0 {
 				return
 			}
-			s.fontIndex = max(0, s.currentFont(p.Theme))
+			s.themeChoices, s.originalTheme = s.fonts, a.palette
+			s.keys.filter.set("")
+			s.focus = id
+			s.fontIndex = s.currentFont(p.Theme)
+			// In short windows bring the code sample into view with the field.
+			a.pageScroll().moveTo(s.top() + themeTilesH - 20)
 		} else {
 			s.fonts = installedFonts(*p.fontPath(id), id == fontFamily)
 			s.fontIndex = max(0, s.currentFont(*p.fontPath(id)))
@@ -318,6 +347,7 @@ func (a *app) settingsMouse(e event) {
 	s := a.settings
 	x, y := e.x, e.y
 	button, id := a.strip.hit(x, y), a.settingsHit(x, y)
+	filter := id == shortcutFilter || id == extensionFilter || id == themeFamily && s.searchingThemes()
 	group, overTab := s.tabAt(x, y)
 	a.paint = true
 	switch e.kind {
@@ -328,7 +358,7 @@ func (a *app) settingsMouse(e event) {
 		} else if !s.open && (button != noButton || id != 0 || overTab) {
 			icon = cursorHand
 		}
-		if (id == shortcutFilter || id == extensionFilter) && !s.open {
+		if filter {
 			icon = cursorText
 		}
 		if a.win != nil {
@@ -338,9 +368,9 @@ func (a *app) settingsMouse(e event) {
 			s.dragFactor = s.factorAt(a.prefs.scrollControl(s.pressed), x)
 		}
 	case evDown:
-		if s.open && !s.menu.has(x, y) {
-			s.open, s.pressed, s.focus = false, 0, 0
-			a.stopScroll()
+		if s.open && !filter && !s.menu.has(x, y) {
+			a.closeSettingsMenu()
+			s.focus = 0
 			return
 		}
 		if e.button == 3 && s.group == extensionsSettings {
@@ -355,14 +385,16 @@ func (a *app) settingsMouse(e event) {
 		if i, part, ok := a.settingsHit(e.x, e.y).shortcut(); !ok || part == editShortcut || shortcutSetting(i, editShortcut) != s.keys.recording {
 			a.stopRecording()
 		}
-		s.focus = 0
+		if !s.searchingThemes() {
+			s.focus = 0
+		}
 		if button == settingsButton {
 			a.toggleSettings()
 		} else if button != noButton {
 			a.pressed = button
 		} else if overTab {
 			a.showSettings(group)
-		} else if id == shortcutFilter || id == extensionFilter {
+		} else if filter {
 			s.focus = id
 			a.clickInput(&s.keys.filter, s.keys.filterBox, e)
 		} else if id.slider() {
@@ -437,16 +469,26 @@ func (a *app) settingsKey(e event) {
 		s.pressed = 0
 		switch e.key {
 		case "Escape", "Tab":
-			s.open = false
-			a.stopScroll()
+			a.closeSettingsMenu()
 		case "Return", "Keypad Enter", "Space":
-			a.changeSetting(firstFont + setting(s.fontIndex))
-		case "Up", "Down", "PageUp", "PageDown", "Home", "End":
+			if s.fontIndex >= 0 && !(s.searchingThemes() && e.key == "Space") {
+				a.changeSetting(firstFont + setting(s.fontIndex))
+			}
+		case "Home", "End":
+			if s.searchingThemes() {
+				s.keys.filter.key(e)
+				return
+			}
+			fallthrough
+		case "Up", "Down", "PageUp", "PageDown":
+			if len(s.fonts) == 0 {
+				return
+			}
 			list := a.fontList()
 			page := e.pageDirection() * list.pageRows()
 			switch e.key {
 			case "Up":
-				s.fontIndex = (s.fontIndex + len(s.fonts) - 1) % len(s.fonts)
+				s.fontIndex = (max(0, s.fontIndex) + len(s.fonts) - 1) % len(s.fonts)
 			case "Down":
 				s.fontIndex = (s.fontIndex + 1) % len(s.fonts)
 			case "PageUp", "PageDown":
@@ -463,6 +505,16 @@ func (a *app) settingsKey(e event) {
 				a.revealRow(list, s.fontIndex, 0)
 			}
 			s.focus = s.family
+			if s.searchingThemes() {
+				a.previewTheme()
+			}
+		default:
+			if s.searchingThemes() {
+				f := &s.keys.filter
+				before := f.text
+				f.key(e)
+				a.fieldChanged(f, before)
+			}
 		}
 		return
 	}
@@ -521,6 +573,9 @@ func (a *app) settingsKey(e event) {
 	case "Return", "Keypad Enter", "Space":
 		if s.focus != 0 {
 			a.changeSetting(s.focus)
+			if s.searchingThemes() && e.key == "Space" {
+				a.keys.skipText = e.key
+			}
 		}
 	}
 }

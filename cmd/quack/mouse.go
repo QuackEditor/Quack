@@ -591,11 +591,13 @@ func (a *app) mouse(e event) {
 			icon = cursorMove
 		case a.drag == "split" || a.onSplit(x):
 			icon = cursorWE
+		case a.drag == "" && a.overProblemsButton(x, y):
+			icon = cursorHand
 		case a.drag == "graphSplit" || a.drag == "problemSplit" || a.drag == "" && (a.graphHandle().has(x, y) || a.problemsHandle().has(x, y)):
 			icon = cursorNS
 		case a.graphSearchButton().has(x, y), a.syncGear().has(x, y), a.overSyncButton(x, y), a.overInspectorHeading(x, y), a.overFileSteps(x, y), a.overFilesLabel(x, y):
 			icon = cursorHand
-		case a.problemsClose().has(x, y), a.problemsHeader().has(x, y) && a.problemsCopy().has(x, y), a.problemAt(x, y) >= 0:
+		case a.problemAt(x, y) >= 0:
 			icon = cursorHand
 		case a.drag == "" && (a.graphBar().has(x, y) || a.problemsHeader().has(x, y)):
 			icon = cursorArrow // only the edge above a bar shows the resize pointer

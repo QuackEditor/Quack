@@ -426,7 +426,7 @@ func (a *app) problemsHeader() box {
 
 func (a *app) problemsClose() box {
 	if b := a.problemsPanel(); b.h > 0 {
-		return box{a.w - 31, b.y + 1, 24, problemsBar - 1}
+		return box{a.w - problemsBar, b.y, problemsBar, problemsBar}
 	}
 	return box{}
 }
@@ -449,12 +449,15 @@ func (a *app) problemsCopy() box {
 	p := &a.session.problems
 	x := b.x + 14 + a.width(&a.small, "Problems") + 16 + a.problemCountsWidth(p.errors, p.warnings)
 	x += a.width(&a.small, "in "+plural(len(p.shown), "file")) + 14
-	w := a.width(&a.small, "Copied") + 16
-	x = min(x, a.problemsClose().x-6-w)
+	x = min(x, a.problemsClose().x-problemsBar)
 	if x < b.x+14 {
 		return box{}
 	}
-	return box{x, b.y + 4, w, problemsBar - 8}
+	return box{x, b.y, problemsBar, problemsBar}
+}
+
+func (a *app) overProblemsButton(x, y int) bool {
+	return a.problemsHeader().has(x, y) && (a.problemsClose().has(x, y) || a.problemsCopy().has(x, y))
 }
 
 // File headings stay in panel order even when their diagnostics are folded.
@@ -563,16 +566,7 @@ func (a *app) openProblem(i int) {
 // Returns whether the panel took the press. The caller clears any scroll
 // motion before it calls after.
 func (a *app) problemsPress(e event, doubleClick bool) (after func(), ok bool) {
-	if a.problemsHeader().has(e.x, e.y) && a.problemsCopy().has(e.x, e.y) {
-		if e.button == 1 {
-			p := &a.session.problems
-			if p.copied = copyText(p.text()); !p.copied {
-				a.message("Could not copy problems")
-			}
-		}
-		return nil, true
-	}
-	if a.problemsHandle().has(e.x, e.y) || a.problemsHeader().has(e.x, e.y) && !a.problemsClose().has(e.x, e.y) {
+	if (a.problemsHandle().has(e.x, e.y) || a.problemsHeader().has(e.x, e.y)) && !a.overProblemsButton(e.x, e.y) {
 		if e.button == 1 && doubleClick {
 			a.ProblemsShare = defaultProblemsShare
 		} else if e.button == 1 {
@@ -590,6 +584,11 @@ func (a *app) problemsPress(e event, doubleClick bool) (after func(), ok bool) {
 	switch {
 	case a.problemsClose().has(e.x, e.y):
 		a.toggleProblems()
+	case a.problemsHeader().has(e.x, e.y) && a.problemsCopy().has(e.x, e.y):
+		p := &a.session.problems
+		if p.copied = copyText(p.text()); !p.copied {
+			a.message("Could not copy problems")
+		}
 	case a.problemsTrack(s).has(e.x, e.y):
 		return func() { a.startDrag(s, e.y, "problemScroll") }, true
 	default:
@@ -625,13 +624,12 @@ func (a *app) drawProblems() {
 	}
 	a.full()
 	if button.w > 0 {
-		label := "Copy"
-		if a.session.problems.copied {
-			label = "Copied"
-		}
-		a.toolButton(button, label, false, a.overTool(button))
+		over := a.overTool(button)
+		a.toolFace(button, over, false)
+		icon, color := a.copyIcon(over, a.session.problems.copied)
+		a.iconIn(button, icon, color)
 	}
-	a.closeButton(closing, a.overTool(closing))
+	a.toolIcon(closing, iconClose, a.overTool(closing), false)
 
 	s := a.problemsList()
 	s.bound()

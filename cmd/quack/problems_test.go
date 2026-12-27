@@ -483,8 +483,19 @@ func TestProblemsCopy(t *testing.T) {
 	for _, width := range []int{960, a.Width + 180} {
 		a.w = width
 		b := a.problemsCopy()
-		if b.w == 0 || b.x+b.w >= a.problemsClose().x || b.y <= a.problemsHandle().y+a.problemsHandle().h-1 {
-			t.Fatal("copy button conflicts with panel controls", b)
+		close := a.problemsClose()
+		if b.x+b.w > close.x || close.x+close.w != a.w {
+			t.Fatal("misaligned Problems controls", b, close)
 		}
+		for _, button := range []box{b, close} {
+			if button.w != problemsBar || button.h != problemsBar || button.y != a.problemsHeader().y || !a.overProblemsButton(button.x, button.y) {
+				t.Fatal("button does not fill the header", button)
+			}
+		}
+		clickAt(a, close.x, close.y)
+		if a.ProblemsPanel || a.drag != "" {
+			t.Fatal("close button conflicts with resizing", close)
+		}
+		a.toggleProblems()
 	}
 }

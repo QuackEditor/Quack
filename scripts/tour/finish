@@ -1,0 +1,15 @@
+#!/bin/bash
+# Keep the preview local. The filename is deliberately separate from Night Swim.
+set -euo pipefail
+tools=$(cd "$(dirname "$0")" && pwd)
+dst=${1:-quack-lily-hop-preview.mp4}
+test ! -e "$dst" || { echo "Choose a fresh preview filename." >&2; exit 1; }
+for ((i=0;i<120;i+=4)); do
+    part=$(printf "chunks/p%03d.mp4" "$i")
+    test -s "$part"
+    echo "file '$part'"
+done >parts.txt
+ffmpeg -v warning -n -f concat -safe 0 -i parts.txt -i audio/mix.wav \
+    -map 0:v:0 -map 1:a:0 -c:v copy -video_track_timescale 60000 -af volume=-2dB -c:a aac -b:a 256k \
+    -metadata title="Quack • Lily Hop" -movflags +faststart "$dst"
+python3 "$tools/check.py" "$dst"

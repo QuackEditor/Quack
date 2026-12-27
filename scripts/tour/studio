@@ -1,0 +1,18 @@
+#!/bin/bash
+set -eu
+tools=$(cd "$(dirname "$0")" && pwd)
+source "$tools/studio.sh"
+mkdir -p shots proofs studio
+mkdir -p -m 700 "$XDG_RUNTIME_DIR"
+if [[ "${1:-}" != resume ]]; then python3 "$tools/pond.py"; fi
+Xvfb "$DISPLAY" -screen 0 3072x1632x24 -nolisten tcp -noreset >studio/x.log 2>&1 &
+v=$!
+trap 'kill "$v"' EXIT
+sleep .5
+kill -0 "$v"
+"$tools/../../quack" -trace "$PWD/studio/lily-hop" >studio/app.log 2>&1 &
+app=$!
+win=$(xdotool search --sync --onlyvisible --class quack | head -1)
+xdotool windowmove "$win" 0 0 windowsize "$win" 3072 1632 windowfocus "$win"
+echo "Ready on $DISPLAY"
+wait "$app"

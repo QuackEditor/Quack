@@ -7,11 +7,13 @@
   <a href="https://quackeditor.com/">Website</a>&nbsp;·&nbsp;<a href="#downloads">Downloads</a>&nbsp;·&nbsp;<a href="docs/guide.md#editing">Guide</a>
 </p>
 
-https://github.com/user-attachments/assets/598b0748-849c-42f3-90b4-2097f669cb30
+<p align="center">
+  <a href="https://quackeditor.com/#tour"><img src="https://quackeditor.com/assets/tour.webp?v=lily-hop" width="800" alt="Play Lily Hop, a two-minute tour of Quack"></a>
+</p>
 
 <p align="center">
-  🎬 <em>Night Swim</em> · 72 seconds ·
-  <a href="https://github.com/QuackEditor/Quack/releases/download/v0.10.0/quack-night-swim.mp4">1080p MP4</a>
+  🎬 <em><a href="https://quackeditor.com/#tour">Watch Lily Hop</a></em> · 2 minutes ·
+  <a href="https://github.com/QuackEditor/Quack/releases/download/v0.10.0/quack-lily-hop.mp4">1080p MP4</a>
 </p>
 
 ## 🦆 What can the duck do?

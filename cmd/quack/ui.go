@@ -234,7 +234,8 @@ func (a *app) drawGitHeader(p sidebarPane, hover bool) {
 	}
 	a.fill(0, p.header, a.Width, p.inset, bg)
 	if e.staged {
-		a.fill(0, p.header, a.Width, 1, a.thumb)
+		line := a.drawRect(a.clip)
+		a.emit(line.x, line.y, line.w, 1, -1, 0, a.thumb)
 	}
 	if a.focus == "tree" && a.treeSelect == p.first-1 {
 		a.fill(0, p.header, 2, p.inset, a.blue)

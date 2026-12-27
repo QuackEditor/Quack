@@ -407,16 +407,23 @@ func TestStaleProblem(t *testing.T) {
 	}
 }
 
-func TestSidebarProblemSquiggles(t *testing.T) {
+func sidebarProblemsApp(t *testing.T) *app {
+	t.Helper()
 	a := problemsApp(t)
-	a.entries = []entry{{name: "demo.ts"}, {name: "a/first.ts", depth: 1}, {name: "first.ts"}}
-	a.git.branch = "main"
-	a.git.paths = map[string]gitMark{"demo.ts": {kind: gitUntracked}}
+	a.icons[iconRight] = a.icons[iconDown]
 	a.icons[iconSmallClose] = box{600, 0, 14, 14}
 	a.icons[iconWarning] = box{620, 0, 14, 14}
 	a.sizedDisks = map[int]box{14: {w: 14, h: 14}, 12: {w: 12, h: 12}}
 	a.lights = map[lightProfile]box{{6, 12}: {w: 13, h: 12}}
 	a.squiggleMask = box{500, 500, 128, 3}
+	return a
+}
+
+func TestSidebarProblemSquiggles(t *testing.T) {
+	a := sidebarProblemsApp(t)
+	a.entries = []entry{{name: "demo.ts"}, {name: "a/first.ts", depth: 1}, {name: "first.ts"}}
+	a.git.branch = "main"
+	a.git.paths = map[string]gitMark{"demo.ts": {kind: gitUntracked}}
 	pane, _ := a.sidebarPanes()
 	draw := func() []quad {
 		a.list = nil
@@ -549,4 +556,46 @@ func TestProblemsCopyTimeout(t *testing.T) {
 			t.Fatal("copy icon was not restored")
 		}
 	}
+}
+
+func TestSidebarCollapsedFolderProblems(t *testing.T) {
+	a := sidebarProblemsApp(t)
+	a.entries = []entry{{name: "src", dir: true}, {name: "src2", dir: true}}
+	a.Expanded = make(map[string]bool)
+	errFile := filepath.Join("src", "nested", "deep", "bad.ts")
+	warnFile := filepath.Join("src", "a.ts")
+	p := &a.session.problems
+	p.update(&lspbridge.ProjectReport{Files: map[string][]lspbridge.Diagnostic{
+		errFile:  {problemAtLine(lspbridge.Error, 0, 0, "error")},
+		warnFile: {problemAtLine(lspbridge.Warning, 0, 0, "warning")},
+	}})
+	check := func(color ink, icon int16) {
+		t.Helper()
+		a.list = nil
+		pane, _ := a.sidebarPanes()
+		a.drawSidebarPane(pane)
+		var marks []int16
+		for _, q := range a.list {
+			if q.u == 500 || q.u == 600 || q.u == 620 {
+				if q.color != color {
+					t.Fatal("unexpected mark", q)
+				}
+				marks = append(marks, q.u)
+			}
+		}
+		if icon != 0 && !slices.Equal(marks, []int16{500, icon}) || icon == 0 && len(marks) != 0 {
+			t.Fatal("wrong folder marks", marks)
+		}
+	}
+	check(a.red, 600)
+	a.Expanded["src"] = true
+	check(0, 0)
+	a.entries = append(a.entries, entry{name: filepath.Join("src", "nested"), dir: true, depth: 1})
+	check(a.red, 600)
+	a.Expanded["src"] = false
+	a.entries = a.entries[:2]
+	p.update(&lspbridge.ProjectReport{Files: map[string][]lspbridge.Diagnostic{errFile: nil}})
+	check(a.gitChanged, 620)
+	p.update(&lspbridge.ProjectReport{Files: map[string][]lspbridge.Diagnostic{warnFile: nil}})
+	check(0, 0)
 }

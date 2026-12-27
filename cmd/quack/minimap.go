@@ -262,6 +262,7 @@ type mapResult struct {
 
 type minimap struct {
 	marks      mapMarks
+	problems   mapProblems
 	doc        *document
 	want, have mapKey
 	due        time.Time

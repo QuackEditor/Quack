@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/QuackEditor/Quack/internal/lspbridge"
 )
 
 func TestMinimapSamples(t *testing.T) {
@@ -483,5 +485,123 @@ func TestNarrowSplitChangeMarkers(t *testing.T) {
 		if int(first.y) != s.top()+s.arrowHeight() || int(final.y) < bottom-2 || int(final.y+final.h) > bottom+thumb || int(final.x) < a.editorRight() {
 			t.Fatal("markers must stay inside the scrollbar track", first, final)
 		}
+	}
+}
+
+func TestMinimapProblems(t *testing.T) {
+	a := problemsApp(t)
+	a.full()
+	warning := problemAtLine(lspbridge.Warning, 2, 0, "warning")
+	warning.Range.End = lspbridge.Position{Line: 5}
+	err := problemAtLine(lspbridge.Error, 3, 0, "error")
+	report := func(items ...lspbridge.Diagnostic) {
+		a.session.problems.update(&lspbridge.ProjectReport{Files: map[string][]lspbridge.Diagnostic{"demo.ts": items}})
+	}
+	report(warning, err)
+	a.changes.hunks = []gitHunk{{line: 3, added: 1}}
+	s := a.editorList()
+	s.scrollPastEnd = true
+	a.drawMinimap(s)
+	p := a.mapPanel(s)
+	var left, right quad
+	for _, q := range a.list {
+		if int(q.x) == p.x+1 && q.color == a.red {
+			left = q
+		}
+		if int(q.x) == p.x+p.w-4 && q.color == a.gitNew {
+			right = q
+		}
+	}
+	if left.w != 3 || left.w != right.w || left.h != right.h || left.y != right.y {
+		t.Fatalf("error and Git markers on line 3 should mirror each other: %+v %+v", left, right)
+	}
+	check := func(want ...mapMark) {
+		t.Helper()
+		if got := a.minimap.problems.runs; !slices.Equal(got, want) {
+			t.Fatalf("problem markers %v, want %v", got, want)
+		}
+	}
+	check(mapMark{2, 3, lspbridge.Warning}, mapMark{3, 4, lspbridge.Error}, mapMark{4, 5, lspbridge.Warning})
+	report(err)
+	a.changes.open = &gitHunk{line: 1, removed: 2}
+	rows := &visualRows{}
+	rows.add(0, 1)
+	rows.add(6, 3)
+	rows.add(7, 1)
+	a.updateMapProblems(s.count+5, rows)
+	check(mapMark{6, 9, lspbridge.Error})
+	report()
+	a.updateMapProblems(s.count+5, rows)
+	check()
+}
+
+func TestMinimapMarkerStrokeAlignment(t *testing.T) {
+	a := problemsApp(t)
+	a.h = bar + statusHeight + 721
+	a.minimap.doc = a.doc()
+	for _, lines := range []int{21, 1025, 8193, 100000} {
+		a.doc().root = tiny(strings.Repeat("x\n", lines-1) + "x")
+		a.minimap.have = mapKey{palette: a.palette, count: lines}
+		for _, dpi := range []scale{1, 1.25, 163.0 / 96, 2} {
+			a.scale = dpi
+			a.full()
+			for _, past := range []bool{false, true} {
+				s := a.editorList()
+				s.scrollPastEnd = past
+				a.list = nil
+				a.drawMinimap(s)
+				_, texture, _ := minimapLayers(t, a.list)
+				rows := int(texture.color & 0xffff)
+				height, samples := float64(texture.h), int(texture.v)
+				if samples < 0 {
+					samples = -samples
+					height *= float64(rows) / float64(rows-1)
+				}
+				for _, row := range []int{1, rows / 3, rows / 2, rows - 2, rows - 1} {
+					// Follow the fragment shader from a visible stroke back to its source.
+					sample := int(math.Round(float64(row*(samples-1)) / float64(rows-1)))
+					line := a.minimap.have.sample(sample)
+					a.session.problems.update(&lspbridge.ProjectReport{Files: map[string][]lspbridge.Diagnostic{
+						"demo.ts": {problemAtLine(lspbridge.Error, line, 0, "error")},
+					}})
+					a.changes.hunks = []gitHunk{{line: line, added: 1}}
+					a.list = nil
+					a.drawMinimap(s)
+					want := int(texture.y) + int(math.Round(float64(row)*height/float64(rows)))
+					for _, q := range a.list[len(a.list)-2:] {
+						if int(q.y) != want || int(q.h) != a.px(2) {
+							t.Fatalf("%d lines at %gx, past=%v, line %d: marker %+v misses stroke at %d", lines, dpi, past, line, q, want)
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+func TestMinimapDenseHandle(t *testing.T) {
+	a := problemsApp(t)
+	a.h = bar + statusHeight + 721
+	a.prefs.SmoothFactor = 1
+	a.doc().root = tiny(strings.Repeat("x\n", 8192))
+	for _, past := range []bool{false, true} {
+		a.prefs.ScrollPastEnd = past
+		s := a.editorList()
+		s.moveTo(0)
+		top, height := s.thumb()
+		scale := float64(s.height) / float64(s.height+s.limit())
+		if math.Abs(float64(height)-float64(s.height)*scale) > .5 {
+			t.Fatalf("handle covers %g lines, editor shows %g", float64(height)/scale/float64(s.stride), float64(s.height)/float64(s.stride))
+		}
+		a.startDrag(s, top+height/2, "minimap")
+		for _, y := range []int{8, 94, 242, 356, 589, 711} {
+			a.dragList(s, top+y)
+			first, last := s.index(top), s.index(top+s.height-1)
+			line := int(float64(y) / scale / float64(s.stride))
+			if line < first || line > last {
+				t.Fatalf("drag to %d points at line %d, editor displays %d..%d", y, line, first, last)
+			}
+		}
+		a.drag = ""
 	}
 }

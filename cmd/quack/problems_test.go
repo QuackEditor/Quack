@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -403,5 +404,128 @@ func TestStaleProblem(t *testing.T) {
 	a.openProblem(1)
 	if head := a.doc().main().Head; head != a.doc().root.start(1) {
 		t.Fatal("expected the last line", head)
+	}
+}
+
+func TestSidebarProblemSquiggles(t *testing.T) {
+	a := problemsApp(t)
+	a.entries = []entry{{name: "demo.ts"}, {name: "a/first.ts", depth: 1}, {name: "first.ts"}}
+	a.git.branch = "main"
+	a.git.paths = map[string]gitMark{"demo.ts": {kind: gitUntracked}}
+	a.icons[iconSmallClose] = box{600, 0, 14, 14}
+	a.icons[iconWarning] = box{620, 0, 14, 14}
+	a.sizedDisks = map[int]box{14: {w: 14, h: 14}, 12: {w: 12, h: 12}}
+	a.lights = map[lightProfile]box{{6, 12}: {w: 13, h: 12}}
+	a.squiggleMask = box{500, 500, 128, 3}
+	pane, _ := a.sidebarPanes()
+	draw := func() []quad {
+		a.list = nil
+		a.drawSidebarPane(pane)
+		var waves []quad
+		for _, q := range a.list {
+			if q.u == 500 {
+				waves = append(waves, q)
+			}
+		}
+		return waves
+	}
+	waves := draw()
+	if !slices.ContainsFunc(a.list, func(q quad) bool {
+		return q.x == 36 && q.color == a.gitNew
+	}) {
+		t.Fatal("error underline replaced the untracked filename color")
+	}
+	if len(waves) != 2 || waves[0].color != a.red || waves[1].color != a.gitChanged {
+		t.Fatalf("expected one error and one warning underline, got %+v", waves)
+	}
+	for i, name := range []string{"demo.ts", "first.ts"} {
+		if int(waves[i].x) != 36+i*16 || int(waves[i].w) != a.width(&a.files, name) {
+			t.Fatalf("underline misses %s: %+v", name, waves[i])
+		}
+	}
+	checkBadges := func() {
+		t.Helper()
+		for i, u := range []int16{600, 620} {
+			if len(waves) <= i || !slices.ContainsFunc(a.list, func(q quad) bool {
+				return q.u == u && q.color == waves[i].color && q.x == waves[i].x+waves[i].w+6 && q.w == 14
+			}) {
+				t.Fatalf("missing or clipped badge on row %d", i)
+			}
+		}
+	}
+	checkBadges()
+	a.Width = 112
+	waves = draw()
+	checkBadges()
+	if int(waves[0].x+waves[0].w)+20 > a.Width-32 {
+		t.Fatal("error badge overlaps the Git marker gutter")
+	}
+	a.prefs.EnableLSP = false
+	if waves := draw(); len(waves) != 0 {
+		t.Fatalf("disabled server still underlines files: %+v", waves)
+	}
+}
+
+func TestProblemsCopy(t *testing.T) {
+	a := problemsApp(t)
+	a.toggleProblems()
+	p := &a.session.problems
+	err := problemAtLine(lspbridge.Error, 4, 2, "missing name\n  expected identifier")
+	err.Source, err.Code = "ts", "1003"
+	p.update(&lspbridge.ProjectReport{Group: "typescript", Reset: true, Files: map[string][]lspbridge.Diagnostic{
+		"src/demo.ts": {err},
+		"a.ts":        {problemAtLine(lspbridge.Warning, 0, 0, "unused variable")},
+	}})
+	r := p.rows[1]
+	var single strings.Builder
+	writeProblem(&single, r.name, r.item)
+	if got := single.String(); got != "src/demo.ts:5:3: error [ts 1003]: missing name\n  expected identifier" {
+		t.Fatal("single problem text", got)
+	}
+	s := a.problemsList()
+	button := a.problemCopyButton(s.origin() + s.stride)
+	if button.w != s.stride || button.h != s.stride || a.onSplit(button.x) || a.problemAt(button.x, button.y) != 1 || button.x+button.w > a.Width+36-7 {
+		t.Fatal("copy button should fit before the severity badge", button)
+	}
+	a.openProblem(0)
+	want := "src/demo.ts:5:3: error [ts 1003]: missing name\n  expected identifier\na.ts:1:1: warning: unused variable\n"
+	if got := p.text(); got != want {
+		t.Fatalf("copied %q, want %q", got, want)
+	}
+	for _, width := range []int{960, a.Width + 180} {
+		a.w = width
+		b := a.problemsCopy()
+		close := a.problemsClose()
+		if b.x+b.w > close.x || close.x+close.w != a.w {
+			t.Fatal("misaligned Problems controls", b, close)
+		}
+		for _, button := range []box{b, close} {
+			if button.w != problemsBar || button.h != problemsBar || button.y != a.problemsHeader().y || !a.overProblemsButton(button.x, button.y) {
+				t.Fatal("button does not fill the header", button)
+			}
+		}
+		clickAt(a, close.x, close.y)
+		if a.ProblemsPanel || a.drag != "" {
+			t.Fatal("close button conflicts with resizing", close)
+		}
+		a.toggleProblems()
+	}
+}
+
+func TestProblemsCopyFile(t *testing.T) {
+	a := problemsApp(t)
+	a.toggleProblems()
+	a.openProblem(0)
+	p := &a.session.problems
+	r := p.rows[0]
+	var out strings.Builder
+	p.writeFile(&out, r.name)
+	if strings.Count(out.String(), "demo.ts:") != 41 || strings.Contains(out.String(), "first.ts") {
+		t.Fatal("expected only the folded file's errors and warnings", out.String())
+	}
+	s := a.problemsList()
+	l := a.problemFileLayout(r, s.origin(), a.w)
+	if l.button.x != l.countsX+a.problemCountsWidth(1, 40) || l.button.w != s.stride || l.button.h != s.stride || a.problemAt(l.button.x, l.button.y) != 0 {
+		t.Fatal("expected a square button after both counts", l)
 	}
 }

@@ -36,6 +36,8 @@ type projectProblems struct {
 	row              position
 	rows             []problemRow // nil after a change
 	errors, warnings int
+	copied           bool
+	copiedRow        *problemRow
 }
 
 // A heading for each file, then its problems.
@@ -192,6 +194,7 @@ func (p *projectProblems) merge() {
 // Files with errors come before those that only have warnings.
 func (p *projectProblems) layout() {
 	p.merge()
+	p.copied, p.copiedRow = false, nil
 	p.rows, p.errors, p.warnings = nil, 0, 0
 	var heads []problemRow
 	for name, items := range p.shown {
@@ -424,9 +427,81 @@ func (a *app) problemsHeader() box {
 
 func (a *app) problemsClose() box {
 	if b := a.problemsPanel(); b.h > 0 {
-		return box{a.w - 31, b.y + 1, 24, problemsBar - 1}
+		return box{a.w - problemsBar, b.y, problemsBar, problemsBar}
 	}
 	return box{}
+}
+
+func (a *app) problemCountsWidth(errors, warnings int) int {
+	w := 0
+	for _, n := range []int{errors, warnings} {
+		if n > 0 {
+			w += 33 + a.width(&a.small, strconv.Itoa(n))
+		}
+	}
+	return w
+}
+
+func (a *app) problemsCopy() box {
+	b := a.problemsHeader()
+	if b.h == 0 {
+		return box{}
+	}
+	p := &a.session.problems
+	x := b.x + 14 + a.width(&a.small, "Problems") + 16 + a.problemCountsWidth(p.errors, p.warnings)
+	x += a.width(&a.small, "in "+plural(len(p.shown), "file")) + 14
+	x = min(x, a.problemsClose().x-problemsBar)
+	if x < b.x+14 {
+		return box{}
+	}
+	return box{x, b.y, problemsBar, problemsBar}
+}
+
+func (a *app) overProblemsButton(x, y int) bool {
+	return a.problemsHeader().has(x, y) && (a.problemsClose().has(x, y) || a.problemsCopy().has(x, y))
+}
+
+// File headings stay in panel order even when their diagnostics are folded.
+func (p *projectProblems) text() string {
+	var out strings.Builder
+	for _, row := range p.rows {
+		if row.item != nil {
+			continue
+		}
+		p.writeFile(&out, row.name)
+	}
+	return out.String()
+}
+
+func (p *projectProblems) writeFile(out *strings.Builder, name string) {
+	for _, item := range p.shown[name] {
+		writeProblem(out, name, &item)
+		out.WriteByte('\n')
+	}
+}
+
+func writeProblem(out *strings.Builder, name string, item *lspbridge.Diagnostic) {
+	at := item.Range.Start
+	severity := "error"
+	if item.Severity == lspbridge.Warning {
+		severity = "warning"
+	}
+	fmt.Fprintf(out, "%s:%d:%d: %s", filepath.ToSlash(name), at.Line+1, at.Character+1, severity)
+	if origin := problemOrigin(item); origin != "" {
+		fmt.Fprintf(out, " [%s]", origin)
+	}
+	fmt.Fprintf(out, ": %s", item.Message)
+}
+
+func (a *app) problemCopyButton(y int) box {
+	return box{a.Width + splitGrab + 1, y, problemStep, problemStep}
+}
+
+func (a *app) drawProblemCopy(button box, copied bool) {
+	over := a.overTool(button)
+	a.toolFace(button, over, false)
+	icon, color := a.copyIcon(over, copied)
+	a.iconIn(button, icon, color)
 }
 
 func (a *app) problemsList() scrollList {
@@ -512,7 +587,7 @@ func (a *app) openProblem(i int) {
 // Returns whether the panel took the press. The caller clears any scroll
 // motion before it calls after.
 func (a *app) problemsPress(e event, doubleClick bool) (after func(), ok bool) {
-	if a.problemsHandle().has(e.x, e.y) || a.problemsHeader().has(e.x, e.y) && !a.problemsClose().has(e.x, e.y) {
+	if (a.problemsHandle().has(e.x, e.y) || a.problemsHeader().has(e.x, e.y)) && !a.overProblemsButton(e.x, e.y) {
 		if e.button == 1 && doubleClick {
 			a.ProblemsShare = defaultProblemsShare
 		} else if e.button == 1 {
@@ -530,10 +605,38 @@ func (a *app) problemsPress(e event, doubleClick bool) (after func(), ok bool) {
 	switch {
 	case a.problemsClose().has(e.x, e.y):
 		a.toggleProblems()
+	case a.problemsHeader().has(e.x, e.y) && a.problemsCopy().has(e.x, e.y):
+		p := &a.session.problems
+		p.copiedRow = nil
+		if p.copied = copyText(p.text()); !p.copied {
+			a.message("Could not copy problems")
+		}
 	case a.problemsTrack(s).has(e.x, e.y):
 		return func() { a.startDrag(s, e.y, "problemScroll") }, true
 	default:
 		if i := a.problemAt(e.x, e.y); i >= 0 {
+			p := &a.session.problems
+			r := &p.rows[i]
+			y := s.origin() + i*s.stride
+			button := a.problemCopyButton(y)
+			if r.item == nil {
+				button = a.problemFileLayout(*r, y, a.w-a.problemsTrack(s).w).button
+			}
+			if button.has(e.x, e.y) {
+				var out strings.Builder
+				if r.item == nil {
+					p.writeFile(&out, r.name)
+				} else {
+					writeProblem(&out, r.name, r.item)
+				}
+				p.copied, p.copiedRow = false, nil
+				if copyText(out.String()) {
+					p.copiedRow = r
+				} else {
+					a.message("Could not copy problem")
+				}
+				return nil, true
+			}
 			return func() { a.openProblem(i) }, true
 		}
 	}
@@ -554,13 +657,22 @@ func (a *app) drawProblems() {
 	mid := b.y + problemsBar/2
 	closing := a.problemsClose()
 	a.clip = box{b.x, b.y, closing.x - b.x, problemsBar}
+	button := a.problemsCopy()
+	if button.w > 0 {
+		a.clip.w = button.x - b.x - 6
+	}
 	x := a.note(b.x+14, mid+4, "Problems", a.fg) + 16
 	x = a.drawProblemCounts(x, mid, a.session.problems.errors, a.session.problems.warnings)
 	if n := len(a.session.problems.shown); n > 0 {
 		a.note(x, mid+4, "in "+plural(n, "file"), a.dim)
 	}
+	// Keep both hover fills between the header separators.
+	a.clip = box{b.x, b.y + 1, b.w, problemsBar - 2}
+	if button.w > 0 {
+		a.drawProblemCopy(button, a.session.problems.copied)
+	}
+	a.toolIcon(closing, iconClose, a.overTool(closing), false)
 	a.full()
-	a.closeButton(closing, a.overTool(closing))
 
 	s := a.problemsList()
 	s.bound()
@@ -585,9 +697,9 @@ func (a *app) drawProblems() {
 		}
 		row := box{b.x, y, right - b.x, s.stride}
 		if rows[i].item == nil {
-			a.drawProblemFile(rows[i], row, i == hovered)
+			a.drawProblemFile(&rows[i], row, i == hovered)
 		} else {
-			a.drawProblem(rows[i].item, row, i == current, i == hovered)
+			a.drawProblem(&rows[i], row, i == current, i == hovered)
 		}
 	}
 	a.shiftY = scrollShift{}
@@ -606,32 +718,50 @@ func (a *app) drawProblemCounts(x, mid, errors, warnings int) int {
 	return x
 }
 
-func (a *app) drawProblemFile(r problemRow, row box, over bool) {
+type problemFileLabel struct {
+	base, dir           string
+	left, dirX, countsX int
+	button              box
+}
+
+func (a *app) problemFileLayout(r problemRow, y, right int) problemFileLabel {
+	left := a.Width + 28 + tabLabel - tabIcon
+	counts := a.problemCountsWidth(r.errors, r.warnings)
+	room := max(0, right-12-problemStep-counts-14-left)
+	base := a.fitName(&a.small, filepath.Base(r.name), room)
+	end := left + a.width(&a.small, base)
+	l := problemFileLabel{base: base, left: left, dirX: end + 8}
+	if dir := filepath.Dir(r.name); dir != "." {
+		if space := left + room - l.dirX; space > 30 {
+			l.dir = a.fitName(&a.small, filepath.ToSlash(dir), space)
+			end = l.dirX + a.width(&a.small, l.dir)
+		}
+	}
+	l.countsX = end + 14
+	if x := l.countsX + counts; x+problemStep <= right {
+		l.button = box{x, y, problemStep, problemStep}
+	}
+	return l
+}
+
+func (a *app) drawProblemFile(r *problemRow, row box, over bool) {
 	if over {
 		a.fillBox(row, a.hover)
 	}
 	mid := row.y + row.h/2
 	a.icon(foldIcon(!a.session.problems.folded[r.name]), row.x+15, mid, a.dim)
 	a.fileIcon(row.x+28, mid, r.name)
-	left := row.x + 28 + tabLabel - tabIcon
-	counts := 0
-	for _, n := range []int{r.errors, r.warnings} {
-		if n > 0 {
-			counts += 33 + a.width(&a.small, strconv.Itoa(n))
-		}
+	l := a.problemFileLayout(*r, row.y, row.x+row.w)
+	a.note(l.left, mid+4, l.base, a.fg)
+	a.note(l.dirX, mid+4, l.dir, a.dim)
+	a.drawProblemCounts(l.countsX, mid, r.errors, r.warnings)
+	if over && l.button.w > 0 {
+		a.drawProblemCopy(l.button, a.session.problems.copiedRow == r)
 	}
-	room := max(0, row.x+row.w-12-counts-14-left)
-	base := a.fitName(&a.small, filepath.Base(r.name), room)
-	end := a.note(left, mid+4, base, a.fg)
-	if dir := filepath.Dir(r.name); dir != "." {
-		if space := left + room - end - 8; space > 30 {
-			end = a.note(end+8, mid+4, a.fitName(&a.small, filepath.ToSlash(dir), space), a.dim)
-		}
-	}
-	a.drawProblemCounts(end+14, mid, r.errors, r.warnings)
 }
 
-func (a *app) drawProblem(item *lspbridge.Diagnostic, row box, current, over bool) {
+func (a *app) drawProblem(r *problemRow, row box, current, over bool) {
+	item := r.item
 	color := a.diagnosticColor(item.Severity)
 	if current {
 		a.fillBox(row, a.active)
@@ -640,6 +770,9 @@ func (a *app) drawProblem(item *lspbridge.Diagnostic, row box, current, over boo
 		a.fillBox(row, a.hover)
 	}
 	mid := row.y + row.h/2
+	if over {
+		a.drawProblemCopy(a.problemCopyButton(row.y), a.session.problems.copiedRow == r)
+	}
 	a.badge(row.x+36, mid, 7, problemIcon(item.Severity), color)
 	where := fmt.Sprintf("Ln %d", item.Range.Start.Line+1)
 	right := row.x + row.w - 12
@@ -648,10 +781,7 @@ func (a *app) drawProblem(item *lspbridge.Diagnostic, row box, current, over boo
 	left := row.x + 53
 	room := right - 16 - left
 	message := strings.Join(strings.Fields(item.Message), " ")
-	origin := item.Source
-	if item.Code != "" {
-		origin = strings.TrimSpace(origin + " " + item.Code)
-	}
+	origin := problemOrigin(item)
 	// The message matters more than the tool that reported it.
 	if w := a.width(&a.small, origin); origin != "" && w <= room/3 && a.width(&a.small, message)+w+12 <= room {
 		end := a.note(left, mid+4, message, color)
@@ -659,4 +789,8 @@ func (a *app) drawProblem(item *lspbridge.Diagnostic, row box, current, over boo
 		return
 	}
 	a.note(left, mid+4, a.fitLabel(&a.small, message, max(0, room), ellipsisEnd), color)
+}
+
+func problemOrigin(item *lspbridge.Diagnostic) string {
+	return strings.TrimSpace(item.Source + " " + item.Code)
 }

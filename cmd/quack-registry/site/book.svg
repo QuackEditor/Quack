@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 226">
+  <defs>
+    <linearGradient id="spine" x2="0" y2="100%">
+      <stop stop-color="#55e4d1"/><stop offset="1" stop-color="#249c9f"/>
+    </linearGradient>
+    <linearGradient id="paper" x2="0" y2="100%">
+      <stop stop-color="#fffadf"/><stop offset="1" stop-color="#ffdca2"/>
+    </linearGradient>
+    <path id="star" d="M0-12Q1-1 10 0Q1 1 0 12Q-1 1-10 0Q-1-1 0-12" fill="#ffda59"/>
+    <path id="wing" d="M-9-13C-17-10-19 6-8 12C-1 16 15 13 13 5Q17 0 11-4Q10-13-9-13" fill="#ffbb27"/>
+  </defs>
+  <g fill="none" stroke="#52cbbf" stroke-width="2.5">
+    <ellipse cx="160" cy="199" rx="120" ry="15" opacity=".38"/>
+    <ellipse cx="160" cy="198" rx="84" ry="8" opacity=".55"/>
+    <path d="M15 197q0-12 44-17M260 180q45 5 45 18" opacity=".22"/>
+  </g>
+  <use href="#star" x="51" y="74"/><use href="#star" transform="translate(75 53) scale(.5)"/>
+  <use href="#star" transform="translate(276 113) scale(.75)"/><use href="#star" x="253" y="43"/>
+  <g fill="#6dd3c6"><circle cx="40" cy="123" r="3"/><circle cx="262" cy="71" r="4"/><circle cx="96" cy="27" r="3"/></g>
+  <g transform="rotate(4 160 161)" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M76 119L148 139Q160 135 172 139L244 119L228 185L174 202Q160 210 146 202L92 185Z" fill="#135b69" stroke="#135b69" stroke-width="7"/>
+    <path d="M78 117L84 105Q121 104 160 132Q199 104 236 105L242 117L160 153Z" fill="url(#paper)" stroke="#ffedc0" stroke-width="3"/>
+    <path d="M94 118Q127 119 154 137M226 118Q193 119 166 137" stroke="#dfae79" fill="none" stroke-width="2"/>
+    <path d="M76 119L148 139Q160 135 172 139L244 119L228 182L174 198Q160 205 146 198L92 182Z" fill="url(#spine)" stroke="#81f6dc" stroke-width="4"/>
+    <path d="M150 140L153 198M170 140L167 198" fill="none" stroke="#166476" stroke-opacity=".4" stroke-width="4"/>
+    <path d="M108 122L119 125L123 146L116 139L111 143Z" fill="#ff7991"/>
+    <path d="M193 152l-7 9 7 3m18-17 7 4-7 8m-7-13-5 19" fill="none" stroke="#fffbda" stroke-width="4"/>
+    <use href="#wing" transform="translate(85 158) rotate(25)"/>
+    <use href="#wing" transform="translate(235 158) scale(-1 1) rotate(25)"/>
+  </g>
+</svg>

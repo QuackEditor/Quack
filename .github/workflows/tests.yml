@@ -6,8 +6,8 @@ on:
   # release.yml starts this for the recipes pull request.
   workflow_dispatch:
   pull_request:
-    # release.yml dispatches Tests on the recipe head. A second run on the
-    # PR merge commit would wait for approval and block the required check.
+    # Bot-created PR runs require approval. The release workflow dispatches
+    # Tests directly for these files and reports the result below.
     paths-ignore:
       - packaging/aur/.SRCINFO
       - packaging/aur/PKGBUILD
@@ -47,6 +47,30 @@ jobs:
         run: make test
       - name: Check the desktop entry
         run: desktop-file-validate cmd/quack/share/applications/quack.desktop
+
+  # GitHub excludes workflow_dispatch jobs from required PR checks. Publish
+  # the result as a commit status, keeping write access out of the test job.
+  recipe-status:
+    name: Report recipe tests
+    needs: linux
+    if: always() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/docs/package-recipes'
+    runs-on: ubuntu-24.04
+    permissions:
+      statuses: write
+    steps:
+      - name: Report Linux x64 on the tested commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULT: ${{ needs.linux.result }}
+        run: |
+          case "$RESULT" in
+            success|failure) state=$RESULT ;;
+            *) state=error ;;
+          esac
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
+            -f context="Linux x64" -f state="$state" \
+            -f description="Recipe tests finished with $RESULT" \
+            -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
 
   release:
     name: Start a release

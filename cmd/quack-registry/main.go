@@ -29,7 +29,14 @@ func main() {
 
 func run(args []string) error {
 	if len(args) == 0 {
-		return errors.New("expected manifest, readme, icon, screenshot, screenshot2x, validate or site")
+		return errors.New("expected manifest, readme, icon, screenshot, screenshot2x, validate, docs or site")
+	}
+	if args[0] == "docs" {
+		if len(args) != 2 {
+			return errors.New("usage: docs <docs-folder>")
+		}
+		_, err := readDocs(args[1])
+		return err
 	}
 	b, err := io.ReadAll(io.LimitReader(os.Stdin, registry.MaxBytes+1))
 	if err != nil {
@@ -66,19 +73,20 @@ func run(args []string) error {
 		if args[0] == "validate" {
 			return nil
 		}
-		if len(args) != 2 && len(args) != 3 {
-			return errors.New("provide a gh-pages checkout and optional image source URL")
+		if len(args) < 2 || len(args) > 4 {
+			return errors.New("usage: site <gh-pages> [image-source [docs-folder]]")
 		}
-		if err := generateSite(idx, args[1]); err != nil {
+		var source, docs string
+		if len(args) >= 3 {
+			source = args[2]
+		}
+		if len(args) == 4 {
+			docs = args[3]
+		}
+		if err := generateSite(idx, args[1], source, docs); err != nil {
 			return err
 		}
-		dir := filepath.Join(args[1], "extensions")
-		if len(args) == 3 {
-			if err := mirrorImages(idx, args[2], filepath.Join(dir, "images")); err != nil {
-				return err
-			}
-		}
-		return os.WriteFile(filepath.Join(dir, "registry.json"), b, 0644)
+		return os.WriteFile(filepath.Join(args[1], "extensions", "registry.json"), b, 0644)
 	}
 	return errors.New("unknown command")
 }

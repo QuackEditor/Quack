@@ -20,12 +20,59 @@ import (
 //go:embed site/*
 var site embed.FS
 
+const directoryURL = "https://quackeditor.com/extensions/"
+
 type page struct {
 	Title, Description, Path string
+	ShareURL, ShareAlt       string
 	Categories               []string
 	Entries                  []registry.Entry
 	Detail                   *registry.Entry
 	Navigation, Support      template.HTML
+	HasDocs                  bool
+	Doc                      *document
+}
+
+func (p page) URL() string { return directoryURL + p.Path }
+
+// html/template serializes this value in the JSON-LD script, including any
+// quotes or HTML in names and descriptions supplied by extension authors.
+func (p page) StructuredData() map[string]any {
+	data := map[string]any{
+		"@context": "https://schema.org", "url": p.URL(),
+		"description": p.Description, "image": p.ShareURL,
+	}
+	if p.Doc != nil {
+		data["@type"] = "TechArticle"
+		data["headline"] = p.Doc.Title
+		return data
+	}
+	if e := p.Detail; e != nil {
+		data["@type"] = "SoftwareApplication"
+		data["name"] = e.Name
+		data["applicationCategory"] = "DeveloperApplication"
+		data["softwareRequirements"] = "Quack"
+		data["softwareVersion"] = e.Version
+		data["sameAs"] = e.WebURL()
+		if e.Icon != "" {
+			data["thumbnailUrl"] = directoryURL + "images/" + e.Icon + ".png"
+		}
+		if len(e.Categories) > 0 {
+			data["keywords"] = e.Categories
+		}
+		return data
+	}
+	data["@type"] = "CollectionPage"
+	data["name"] = p.Title
+	items := make([]map[string]any, len(p.Entries))
+	for i, e := range p.Entries {
+		items[i] = map[string]any{
+			"@type": "ListItem", "position": i + 1,
+			"name": e.Name, "url": directoryURL + e.ID + "/",
+		}
+	}
+	data["mainEntity"] = map[string]any{"@type": "ItemList", "itemListElement": items}
+	return data
 }
 
 type extensionCard struct {
@@ -33,10 +80,10 @@ type extensionCard struct {
 	Detail bool
 }
 
-func generateSite(idx *registry.Index, root string) error {
+func generateSite(idx *registry.Index, root, source, docs string) error {
 	// Keep the HTML and assets in sync when a browser has the previous release cached.
 	assets := make(map[string]string)
-	for _, name := range []string{"directory.css", "directory.js", "pond.js"} {
+	for _, name := range []string{"directory.css", "directory.js", "pond.js", "docs.css", "docs.js", "book.svg"} {
 		b, err := site.ReadFile("site/" + name)
 		if err != nil {
 			return err
@@ -52,21 +99,50 @@ func generateSite(idx *registry.Index, root string) error {
 		"image": func(hash string) string {
 			return "/extensions/images/" + hash + ".png"
 		},
-	}).ParseFS(site, "site/directory.html")
+	}).ParseFS(site, "site/directory.html", "site/docs.html")
 	if err != nil {
 		return err
 	}
 	categories := map[string]bool{}
-	listing := page{Title: "Quack Extensions", Description: "Browse extensions for the Quack code editor. Search by name, author or category, then install from Git.", Entries: idx.Extensions}
+	listing := page{
+		Title:       "Quack Extensions",
+		Description: "Find and install extensions for the Quack code editor. Browse formatters, test runners and tools for GitHub and GitLab.",
+		ShareAlt:    "Quack Extensions directory showing search, categories and install buttons for Bun Tests, Go Tests and Issues & Pull Requests",
+		Entries:     idx.Extensions,
+	}
 	pages := []page{}
 	for i, e := range idx.Extensions {
 		for _, c := range e.Categories {
 			categories[c] = true
 		}
-		pages = append(pages, page{Title: e.Name + " · Quack Extensions", Description: e.Description, Path: e.ID + "/", Detail: &idx.Extensions[i]})
+		description := strings.TrimSpace(e.Description)
+		if description == "" {
+			description = "View the source and install " + e.Name + " in the Quack code editor."
+		}
+		pages = append(pages, page{
+			Title:       e.Name + " · Quack Extensions",
+			Description: description,
+			Path:        e.ID + "/",
+			Detail:      &idx.Extensions[i],
+			ShareAlt:    e.Name + " extension for the Quack code editor",
+		})
 	}
 	listing.Categories = slices.Sorted(maps.Keys(categories))
 	pages = append(pages, listing)
+	if docs != "" {
+		guides, err := readDocs(docs)
+		if err != nil {
+			return err
+		}
+		for _, d := range guides {
+			pages = append(pages, page{
+				Title: d.Title + " · Quack Extension Docs", Description: d.Description,
+				Path: strings.TrimPrefix(d.URL, "/extensions/"), Doc: d, ShareAlt: listing.ShareAlt,
+			})
+		}
+	} else if _, err := os.Stat(filepath.Join(root, "extensions", "docs")); err == nil {
+		return fmt.Errorf("supply the extensions docs folder to rebuild this site")
+	}
 	home, err := os.ReadFile(filepath.Join(root, "index.html"))
 	if err != nil {
 		return err
@@ -80,14 +156,25 @@ func generateSite(idx *registry.Index, root string) error {
 	if err := os.RemoveAll(dir); err != nil {
 		return err
 	}
+	if source != "" {
+		if err := mirrorImages(idx, source, filepath.Join(dir, "images")); err != nil {
+			return err
+		}
+	}
 	var sitemap strings.Builder
 	sitemap.WriteString(`<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 `)
 	for _, p := range pages {
 		p.Navigation, p.Support = navigation, support
+		p.HasDocs = docs != ""
 		path := filepath.Join(dir, p.Path)
 		if err := os.MkdirAll(path, 0755); err != nil {
+			return err
+		}
+		if p.Doc != nil {
+			p.ShareURL = directoryURL + "share.jpg"
+		} else if err := p.writeShareImage(dir, source != ""); err != nil {
 			return err
 		}
 		var buf bytes.Buffer
@@ -97,7 +184,7 @@ func generateSite(idx *registry.Index, root string) error {
 		if err := os.WriteFile(filepath.Join(path, "index.html"), buf.Bytes(), 0644); err != nil {
 			return err
 		}
-		fmt.Fprintf(&sitemap, "  <url><loc>https://quackeditor.com/extensions/%s</loc></url>\n", p.Path)
+		fmt.Fprintf(&sitemap, "  <url><loc>%s</loc></url>\n", p.URL())
 	}
 	for name := range assets {
 		b, err := site.ReadFile("site/" + name)

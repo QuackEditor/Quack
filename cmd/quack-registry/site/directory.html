@@ -9,33 +9,69 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{.Title}}</title>
   <meta name="description" content="{{.Description}}">
-  <link rel="canonical" href="https://quackeditor.com/extensions/{{.Path}}">
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
+  {{with .Detail}}{{if .Author}}<meta name="author" content="{{.Author}}">{{end}}{{end}}
+  <link rel="canonical" href="{{.URL}}">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Quack">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:url" content="{{.URL}}">
+  <meta property="og:title" content="{{.Title}}">
+  <meta property="og:description" content="{{.Description}}">
+  <meta property="og:image" content="{{.ShareURL}}">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="{{.ShareAlt}}">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="{{.Title}}">
+  <meta name="twitter:description" content="{{.Description}}">
+  <meta name="twitter:image" content="{{.ShareURL}}">
+  <meta name="twitter:image:alt" content="{{.ShareAlt}}">
+  <script type="application/ld+json">{{.StructuredData}}</script>
+  {{if and .Detail .Detail.Icon}}
+  <link rel="icon" href="{{image .Detail.Icon}}" type="image/png">
+  <link rel="apple-touch-icon" href="{{image .Detail.Icon}}">
+  {{else}}
   <link rel="icon" href="/favicon.ico">
+  <link rel="apple-touch-icon" href="/assets/icons/quack/web/apple-touch-icon.png">
+  {{end}}
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="{{asset "directory.css"}}">
   <script src="{{asset "directory.js"}}" defer></script>
+  {{if .Doc}}
+  <link rel="stylesheet" href="{{asset "docs.css"}}">
+  <script src="{{asset "docs.js"}}" defer></script>
+  {{end}}
   <script src="{{asset "pond.js"}}" type="module"></script>
 </head>
-<body>
+<body{{with .Doc}} class="handbook{{if .Home}} overview{{end}}"{{end}}>
 <canvas aria-hidden="true"></canvas>
 <header>
   <a class="wordmark" href="/" aria-label="Quack home"><img width="148" height="37" src="/assets/icons/quack/in-app/wordmark.svg" alt="Quack"></a>
   {{.Navigation}}
 </header>
+{{if .Doc}}
+{{template "guide" .Doc}}
+{{else}}
 <div class="directory-title">
   {{if .Detail}}<a href="/extensions/">← Back</a>{{else}}<h1>Extensions</h1>{{end}}
+  {{if .HasDocs}}<a class="docs-link" href="/extensions/docs/">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg>Docs
+  </a>{{end}}
   <a class="publish" aria-label="Publish an extension" href="https://github.com/QuackEditor/extensions/issues/new?template=submit.yml">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M4 16v4h16v-4"/></svg>
     <span>Publish<span> an extension</span></span>
   </a>
 </div>
+{{end}}
 {{/* Match iconExtension in cmd/quack/icons.go, in units of the tab radius. */}}
 {{define "extension-icon"}}<svg viewBox="-5.5 -5.5 11 11" aria-hidden="true">
-            <path transform="rotate(-45)" stroke="var(--teal)" stroke-width=".8" d="M-2-3H-1.4A.4.4 0 0 1-1-2.6V-2a1 1 0 0 0 2 0v-.6A.4.4 0 0 1 1.4-3H2a1 1 0 0 1 1 1v.6a.4.4 0 0 0 .4.4H4a1 1 0 0 1 0 2h-.6a.4.4 0 0 0-.4.4V2a1 1 0 0 1-1 1h-.6a.4.4 0 0 1-.4-.4V2a1 1 0 0 0-2 0v.6a.4.4 0 0 1-.4.4H-2a1 1 0 0 1-1-1v-.6a.4.4 0 0 0-.4-.4H-4a1 1 0 0 1 0-2h.6a.4.4 0 0 0 .4-.4V-2a1 1 0 0 1 1-1Z"/>
+            <path{{if .}} id="extensions-icon"{{end}} transform="rotate(-45)" stroke="var(--teal)" stroke-width=".8" d="M-2-3H-1.4A.4.4 0 0 1-1-2.6V-2a1 1 0 0 0 2 0v-.6A.4.4 0 0 1 1.4-3H2a1 1 0 0 1 1 1v.6a.4.4 0 0 0 .4.4H4a1 1 0 0 1 0 2h-.6a.4.4 0 0 0-.4.4V2a1 1 0 0 1-1 1h-.6a.4.4 0 0 1-.4-.4V2a1 1 0 0 0-2 0v.6a.4.4 0 0 1-.4.4H-2a1 1 0 0 1-1-1v-.6a.4.4 0 0 0-.4-.4H-4a1 1 0 0 1 0-2h.6a.4.4 0 0 0 .4-.4V-2a1 1 0 0 1 1-1Z"/>
           </svg>{{end}}
 {{define "navigation"}}
         <a href="/extensions/" aria-label="Quack Extensions">
-          {{template "extension-icon"}}
+          {{template "extension-icon" true}}
           <span>Extensions</span>
         </a>{{end}}
 {{define "copy"}}
@@ -87,6 +123,7 @@
     {{end}}
   </section>
 {{end}}
+{{if not .Doc}}
 {{with .Detail}}
 <article>
   <div class="panel">
@@ -137,7 +174,8 @@
 </div>
 <p class="meta">Extensions run third-party code. Review the source and permissions before installing.</p>
 {{end}}
-<footer><a href="https://github.com/QuackEditor/extensions">Registry and publishing guide ↗</a></footer>
+<footer>{{if .HasDocs}}<a href="/extensions/docs/publishing/">Publishing guide</a>{{end}}<a href="https://github.com/QuackEditor/extensions">Registry ↗</a></footer>
+{{end}}
 {{.Support}}
 </body>
 </html>

@@ -430,7 +430,15 @@ func (s scrollList) thumbAt(offset int) (int, int) {
 	}
 	arrow := s.arrowHeight()
 	track := s.height - 2*arrow
-	h := min(track, max(minThumbH, track*s.height/(s.height+limit)))
+	h := track * s.height / (s.height + limit)
+	if s.minimap {
+		// The handle highlights visible code. A scrollbar's minimum would
+		// highlight hundreds of offscreen lines in a dense overview.
+		h = max(3, (track*s.height+(s.height+limit)/2)/(s.height+limit))
+	} else {
+		h = max(minThumbH, h)
+	}
+	h = min(track, h)
 	return s.top() + arrow + (track-h)*min(limit, offset)/limit, h
 }
 

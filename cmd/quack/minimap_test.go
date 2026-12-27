@@ -578,3 +578,30 @@ func TestMinimapMarkerStrokeAlignment(t *testing.T) {
 		}
 	}
 }
+
+func TestMinimapDenseHandle(t *testing.T) {
+	a := problemsApp(t)
+	a.h = bar + statusHeight + 721
+	a.prefs.SmoothFactor = 1
+	a.doc().root = tiny(strings.Repeat("x\n", 8192))
+	for _, past := range []bool{false, true} {
+		a.prefs.ScrollPastEnd = past
+		s := a.editorList()
+		s.moveTo(0)
+		top, height := s.thumb()
+		scale := float64(s.height) / float64(s.height+s.limit())
+		if math.Abs(float64(height)-float64(s.height)*scale) > .5 {
+			t.Fatalf("handle covers %g lines, editor shows %g", float64(height)/scale/float64(s.stride), float64(s.height)/float64(s.stride))
+		}
+		a.startDrag(s, top+height/2, "minimap")
+		for _, y := range []int{8, 94, 242, 356, 589, 711} {
+			a.dragList(s, top+y)
+			first, last := s.index(top), s.index(top+s.height-1)
+			line := int(float64(y) / scale / float64(s.stride))
+			if line < first || line > last {
+				t.Fatalf("drag to %d points at line %d, editor displays %d..%d", y, line, first, last)
+			}
+		}
+		a.drag = ""
+	}
+}

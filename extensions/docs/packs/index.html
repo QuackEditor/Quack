@@ -79,7 +79,7 @@
   </button>
   <button popovertarget="chapters" aria-label="Browse docs"><span>Browse docs</span> <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
 </div>
-<dialog id="doc-search" aria-label="Search docs" data-index="/extensions/docs/search.json?v=d9bb1405ada7b77e" closedby="any">
+<dialog id="doc-search" aria-label="Search docs" data-index="/extensions/docs/search.json?v=5b5331565579e8f5" closedby="any">
   <div class="query">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
     <input autofocus type="text" inputmode="search" role="combobox" aria-label="Search docs"
@@ -172,10 +172,11 @@
 </span></span><span class="line"><span class="cl">    <span class="nt">&#34;sql&#34;</span><span class="p">:</span> <span class="p">{</span> <span class="nt">&#34;Select&#34;</span><span class="p">:</span> <span class="s2">&#34;SELECT ${1:*}\nFROM ${2:table}$0&#34;</span> <span class="p">}</span>
 </span></span><span class="line"><span class="cl">  <span class="p">}</span>
 </span></span><span class="line"><span class="cl"><span class="p">}</span>
-</span></span></code></pre><p>Run <code>quack-ext check . --json</code> in the folder. Choose <strong>Extensions: Load Folder</strong> in Quack, then <strong>Extensions: Reload</strong> after edits. Keep the whole manifest within 64 KiB.</p>
+</span></span></code></pre><p>Run <code>quack-ext check . --json</code> in the folder. Choose <strong>Extensions: Load Folder</strong> in Quack, then <strong>Extensions: Reload</strong> after edits. Keep the manifest within 64 KiB, excluding the value of <code>themes</code>. The whole file including themes must fit in 512 KiB.</p>
 <h2 id="choose-a-palette">Choose a palette</h2>
 <p>Use <strong>Settings &gt; Appearance &gt; Installed themes</strong> to try a palette. Installing a pack only adds choices. A user who selects your theme follows its installed colors across updates. Keep the key stable when renaming a theme. Removing that key or uninstalling its pack restores Quack. A failed read keeps the last working palette. Other windows refresh when they next scan extensions.</p>
-<p>Declare up to 32 entries. Each needs a display name, a built-in base (<code>Quack</code>, <code>Monokai</code>, <code>Nord</code> or <code>Daylight</code>) and at least one <code>#RRGGBB</code> override. Unspecified colors come from the base. Keys are case sensitive. You can reuse a color or use pure black.</p>
+<p>Quack 0.41.0 and later accept up to 512 themes. Earlier releases with theme support accept up to 32 themes and 64 KiB for the entire manifest.</p>
+<p>Each theme needs a display name, a built-in base (<code>Quack</code>, <code>Monokai</code>, <code>Nord</code> or <code>Daylight</code>) and at least one <code>#RRGGBB</code> override. Unspecified colors come from the base. Keys are case sensitive. You can reuse a color or use pure black.</p>
 <table>
 <thead>
 <tr>

@@ -37,8 +37,8 @@
   <link rel="stylesheet" href="/extensions/directory.css?v=bbe58acf472bcffa">
   <script src="/extensions/directory.js?v=eee5d56a28c474a3" defer></script>
   
-  <link rel="stylesheet" href="/extensions/docs.css?v=e590adca0033854c">
-  <script src="/extensions/docs.js?v=196783986d950650" defer></script>
+  <link rel="stylesheet" href="/extensions/docs.css?v=f8ffc5cb426d9208">
+  <script src="/extensions/docs.js?v=e4601e21debb08e8" defer></script>
   
   <script src="/extensions/pond.js?v=cb22d26b63334ff0" type="module"></script>
 </head>
@@ -74,8 +74,26 @@
 <div class="crumbs">
   <a href="/extensions/">Extensions</a><span>/</span>
   <a href="/extensions/docs/">Developer docs</a>
+  <button id="find-docs" hidden aria-label="Search docs" aria-haspopup="dialog" aria-keyshortcuts="Control+k Meta+k">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg><span>Search docs</span><kbd>Ctrl K</kbd>
+  </button>
   
 </div>
+<dialog id="doc-search" aria-label="Search docs" data-index="/extensions/docs/search.json?v=8bd0636c0bcab9aa" closedby="any">
+  <div class="query">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
+    <input autofocus type="text" inputmode="search" role="combobox" aria-label="Search docs"
+      aria-controls="doc-results" aria-expanded="true" aria-autocomplete="list"
+      placeholder="Search methods, types and guides" spellcheck="false" autocomplete="off" autocapitalize="off">
+    <button aria-label="Close search"><kbd>Esc</kbd></button>
+  </div>
+  <div id="doc-results" role="listbox" aria-label="Search results"></div>
+  <div class="search-info">
+    <img width="21" height="21" src="/assets/icons/quack/web/favicon-96x96.png" alt="">
+    <span role="status"></span>
+    <span aria-hidden="true"><kbd>↑</kbd> <kbd>↓</kbd> Navigate &nbsp; <kbd>↵</kbd> Open</span>
+  </div>
+</dialog>
 
 <div class="reading">
   

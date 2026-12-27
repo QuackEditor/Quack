@@ -266,11 +266,11 @@ func (v Account) validate() error {
 		return errors.New("tokenCommand: must be a program name without a path and at most 11 arguments")
 	}
 	for _, arg := range v.TokenCommand {
-		if !oneLine(arg, maxTokenCommand) || strings.Contains(arg, " ") {
-			return errors.New("tokenCommand: an argument can't be empty or have spaces")
+		if !oneLine(arg, maxTokenCommand) || !visible(arg) || strings.ContainsFunc(arg, unicode.IsSpace) {
+			return errors.New("tokenCommand: an argument can't be empty, invisible or have spaces")
 		}
 	}
-	if len(strings.Join(v.TokenCommand, " ")) > maxTokenCommand {
+	if len(CommandLine(v.TokenCommand)) > maxTokenCommand {
 		return fmt.Errorf("tokenCommand: must have at most %d bytes, so that the user sees all of it", maxTokenCommand)
 	}
 	return nil
@@ -321,7 +321,7 @@ func (p Permissions) Describe() (list []string) {
 		}
 		sites = append(sites, does+where+" with your login")
 		if v.TokenCommand != nil {
-			commands = append(commands, "Run “"+strings.Join(v.TokenCommand, " ")+"”")
+			commands = append(commands, "Run “"+CommandLine(v.TokenCommand)+"” with your full access")
 		}
 		fromGit = fromGit || v.GitServer != ""
 	}

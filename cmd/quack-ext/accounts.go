@@ -17,6 +17,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/QuackEditor/Quack/internal/extbridge"
 )
@@ -506,7 +507,11 @@ func (s *accountStore) signIn(ctx context.Context, run uint64, id, server string
 		}
 	}
 	if v.TokenCommand != nil {
-		options = append(options, option{extbridge.PickItem{Label: "Run “" + strings.Join(tokenCommand(v, server, "NAME"), " ") + "”"}, nil, "command"})
+		label := "Run “" + extbridge.CommandLine(tokenCommand(v, server, "NAME")) + "” with your full access"
+		if utf8.RuneCountInString(label) > 100 {
+			label = "Run a command with your full access"
+		}
+		options = append(options, option{extbridge.PickItem{Label: label}, nil, "command"})
 	}
 	if v.GitServer != "" {
 		options = append(options, option{extbridge.PickItem{Label: "Use Git's login for " + gitServer(v, server)}, nil, "git"})
@@ -559,7 +564,7 @@ func (s *accountStore) signIn(ctx context.Context, run uint64, id, server string
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
-			return nil, signedOut("“%s” gave no login", strings.Join(in.Command, " "))
+			return nil, signedOut("“%s” gave no login", extbridge.CommandLine(in.Command))
 		}
 		name, err := s.whoAmI(ctx, id, in)
 		if err != nil {

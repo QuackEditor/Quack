@@ -142,7 +142,8 @@ func TestAccountRequests(t *testing.T) {
 		t.Fatalf("%q %v", got, *sent)
 	}
 	questions, got := w.answer("in", 2, "ada-secret")
-	if got != `{"name":"ada","server":"api.example.com"}`+"\n" || questions[1].Method != extbridge.Secret || !strings.Contains(string(questions[0].Data), "ducktoken --user NAME") {
+	if got != `{"name":"ada","server":"api.example.com"}`+"\n" || questions[1].Method != extbridge.Secret ||
+		!strings.Contains(string(questions[0].Data), "Run “ducktoken --user NAME” with your full access") {
 		t.Fatalf("%q %+v", got, questions)
 	}
 	*sent = nil
@@ -286,12 +287,24 @@ func TestAccountServer(t *testing.T) {
 	if _, got := w.answer("other", nil); got != "undefined\n" {
 		t.Fatal(got)
 	}
+	// A tokenCommand expanded past the picker limit falls back to a short label so no argument is cut.
+	withCmd := strings.Replace(accountManifest, `"auth":"private-token"`, `"auth":"private-token","tokenCommand":["ducktoken","--host","{server}","--extra"]`, 1)
+	must(t, os.WriteFile(filepath.Join(w.dir, "quack.json"), []byte(withCmd), 0o600))
+	w = openHostAgain(t, w)
+	if q, got := w.answer("other", "git.example.org", nil); got != "undefined\n" || !strings.Contains(string(q[1].Data), "Run “ducktoken --host git.example.org --extra” with your full access") {
+		t.Fatalf("short server: %q %+v", got, q)
+	}
+	longServer := strings.Repeat("a", 50) + ".example.org"
+	if q, got := w.answer("other", longServer, nil); got != "undefined\n" || !strings.Contains(string(q[1].Data), "Run a command with your full access") || strings.Contains(string(q[1].Data), "ducktoken") {
+		t.Fatalf("long server: %q %+v", got, q)
+	}
 }
 
 func TestAccountManifest(t *testing.T) {
 	for _, change := range [][2]string{
 		{`"api.example.com","whoami"`, `"https://api.example.com","whoami"`}, {`"/user"`, `"user"`}, {`"/user"`, `"/user?x=1"`}, {`["ducktoken"`, `["/bin/ducktoken"`},
-		{`["ducktoken"`, `["-x"`}, {`"--user",`, `"--user","a b",`}, {`"--user",`, `"--user","` + strings.Repeat("x", 60) + `",`}, {`"private-token"`, `"cookie"`}, {`"title":"Ducks",`, ``}, {`"hosts"`, `"git":"push","hosts"`},
+		{`["ducktoken"`, `["-x"`}, {`"--user",`, `"--user","a b",`}, {`"--user",`, `"--user","a\u00a0b",`}, {`"--user",`, `"--user","a\u200bb",`}, {`"--user",`, `"--user","a\u3000b",`},
+		{`"{account}"`, `"'` + strings.Repeat("a", 38) + `'"`}, {`"--user",`, `"--user","` + strings.Repeat("x", 60) + `",`}, {`"private-token"`, `"cookie"`}, {`"title":"Ducks",`, ``}, {`"hosts"`, `"git":"push","hosts"`},
 		{`"gitServer":"example.com"`, `"gitServer":"github.com"`}, {`"gitServer":"example.com"`, `"gitServer":"com"`}, {`"gitServer":"example.com"`, `"gitServer":"ple.com"`},
 		{`"gitServer":"example.com"`, `"gitServer":"{server}"`}, {`"title":"Geese",`, `"title":"Geese","gitServer":"example.com",`},
 	} {
@@ -304,9 +317,14 @@ func TestAccountManifest(t *testing.T) {
 	must(t, err)
 	old := m.Permissions.Digest()
 	want := []string{"Read a Geese server with your login", "Read and change api.example.com with your login",
-		"Run “ducktoken --user {account}”", "Use the login that Git has for the same site"}
+		"Run “ducktoken --user {account}” with your full access", "Use the login that Git has for the same site"}
 	if d := m.Permissions.Describe(); !slices.Equal(d, want) {
 		t.Fatalf("%q", d)
+	}
+	quoted, err := extbridge.ParseManifest([]byte(strings.Replace(accountManifest, `"{account}"`, `"a;b"`, 1)))
+	must(t, err)
+	if !slices.Contains(quoted.Permissions.Describe(), "Run “ducktoken --user 'a;b'” with your full access") {
+		t.Fatalf("%q", quoted.Permissions.Describe())
 	}
 	v := m.Permissions.Accounts["any"]
 	v.Write = true

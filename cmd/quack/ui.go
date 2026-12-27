@@ -726,11 +726,12 @@ func (a *app) render() {
 		a.hold.end = 0
 	}
 	a.flush(true)
-	a.win.setTextArea(a.inputArea)
 	if !a.hasCaret {
 		a.blink = caretBlink{}
 	}
 	a.win.present()
+	// Updating the input method can round-trip to X11. Release the frame first.
+	a.win.setTextArea(a.inputArea)
 	if d := a.doc(); d != nil && d.src != nil && d.src.ready != nil && !d.src.indexStarted {
 		d.src.indexResults()
 	}

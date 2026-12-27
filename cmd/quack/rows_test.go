@@ -53,6 +53,50 @@ func TestCachedRowsMatchDirectDrawing(t *testing.T) {
 	check("x->y/*", 88)
 }
 
+func TestResizeTextGrid(t *testing.T) {
+	a := scrollApp()
+	a.scale, a.palette, a.Font = 163.0/96, &themes[0], 16
+	a.focus, a.focused = "code", true
+	a.prefs.HighlightLine = false
+	d := a.doc()
+	d.src = &source{}
+	d.root = tiny("  xxxxxxxxxxxxx")
+	d.carets = []cursor{{Anchor: 3, Head: 9}}
+	a.selectionMask = box{w: 4 * a.selectionRadius()}
+	a.code.glyphs = map[rune]glyph{
+		'1': {at: box{1, 0, 6, 12}},
+		'x': {at: box{2, 0, 9, 12}},
+	}
+	for _, wrap := range []bool{false, true} {
+		a.prefs.WordWrap = wrap
+		a.bindEditor()
+		var first []quad
+		start := 0
+		for width := 1100; width < 1200; width++ {
+			a.w = width
+			a.fitSidebar()
+			a.hasCaret = false
+			a.list = a.list[:0]
+			a.drawCodePane(a.editorList(), d, a.Width, a.codeRight())
+			if len(a.list) == 0 || !a.hasCaret || a.shiftX != (scrollShift{}) {
+				t.Fatal("incomplete text, selection or caret", a.list)
+			}
+			if first == nil {
+				start = a.px(a.codeX())
+				first = slices.Clone(a.list)
+			}
+			// Remove only the translation of the code pane.
+			dx := uint16(a.px(a.codeX()) - start)
+			for i := range a.list {
+				a.list[i].x -= dx
+			}
+			if !slices.Equal(first, a.list) {
+				t.Fatalf("spacing changed at width %d, wrap=%t", width, wrap)
+			}
+		}
+	}
+}
+
 func TestClippedSyntaxContinuation(t *testing.T) {
 	a := scrollApp()
 	a.scale = 1

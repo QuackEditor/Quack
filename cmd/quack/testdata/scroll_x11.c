@@ -8,19 +8,24 @@
 #include <GL/glx.h>
 
 static Uint64 counters[3];
-static Uint64 serial(XSyncValue v) {
+static Uint64 counterValue(XSyncValue v) {
     return ((Uint64)XSyncValueHigh32(v) << 32) | XSyncValueLow32(v);
 }
-#define XSyncChangeCounter(d, id, v) (counters[id] += serial(v))
-#define XSyncSetCounter(d, id, v) (counters[id] = serial(v))
+#define XSyncChangeCounter(d, id, v) (counters[id] += counterValue(v))
+#define XSyncSetCounter(d, id, v) (counters[id] = counterValue(v))
 #define XFlush(d) ((void)0)
 
-// A queued GLX swap must finish while the compositor still holds the old frame.
-static int projectSwaps;
+// Record both the interval at submission and the counters at completion.
+static int testInterval = 1, swappedAt, waits;
+static Uint64 atSwap[3];
+#define SDL_GL_GetSwapInterval(p) (*(p) = testInterval, true)
+#define SDL_GL_SetSwapInterval(n) (testInterval = (n), true)
+#define SDL_GL_SwapWindow(win) (swappedAt = testInterval, SDL_memcpy(atSwap, counters, sizeof(counters)))
 static Bool waitForSwap(Display *d, GLXDrawable drawable, int64_t target,
                         int64_t *ust, int64_t *msc, int64_t *sbc) {
-    assert(drawable == 7 && target == 0 && (counters[2] & 1));
-    projectSwaps++;
+    assert(drawable == 7 && target == 0);
+    assert(!SDL_memcmp(counters, atSwap, sizeof(counters)));
+    waits++;
     return True;
 }
 #define glXGetCurrentDisplay() ((Display *)1)
@@ -89,35 +94,56 @@ static void testCorners(void) {
     assert(shape == ShapeBounding && !reset);
 }
 
+static void requestResize(QuackX11 *s, Uint64 serial, bool extended) {
+    Uint64 previous = counters[2];
+    XEvent x = {0};
+    x.xclient = (XClientMessageEvent){.type = ClientMessage, .window = s->window,
+        .message_type = s->protocols, .format = 32,
+        .data.l = {s->syncRequest, 0, (Sint32)serial, serial >> 32, extended}};
+    assert(hookX11(s, &x));
+    assert(counters[2] == previous);
+    x.xconfigure = (XConfigureEvent){.type = ConfigureNotify, .window = s->window};
+    assert(hookX11(s, &x));
+    Input input = pollInput(1, NULL, NULL, NULL);
+    assert(input.kind == QUACK_WINDOW && input.button == SDL_EVENT_WINDOW_EXPOSED);
+}
+
 static void testProjectFrame(void) {
     QuackX11 s = {.window = 7, .counter = 1, .extended = 2, .protocols = 3, .syncRequest = 4};
     beginProjectX11(&s);
     assert(counters[2] == 1);
-    presentedX11(&s);
-    presentedX11(&s);
+    swapX11(&s, NULL);
     assert(counters[2] == 2 && counters[1] == 0);
+    assert(swappedAt == 1 && testInterval == 1);
 
-    // The WM may request a resize during project restore. An extended
-    // acknowledgement must always release the frame, even across a carry.
-    XEvent native = {0};
-    XEvent *x = &native;
-    for (int extended = 0; extended <= 1; extended++) {
-        if (extended) beginProjectX11(&s);
-        x->xclient = (XClientMessageEvent){.type = ClientMessage, .window = s.window,
-            .message_type = s.protocols, .format = 32, .data.l = {s.syncRequest, 0, -1, 0, extended}};
-        assert(hookX11(&s, x));
-        x->xconfigure = (XConfigureEvent){.type = ConfigureNotify, .window = s.window};
-        assert(hookX11(&s, x));
-        Input input = pollInput(1, NULL, NULL, NULL);
-        assert(input.kind == QUACK_WINDOW && input.button == SDL_EVENT_WINDOW_EXPOSED);
-        assert(counters[2] == (extended ? 3 : 2));
-        presentedX11(&s);
-        assert(counters[1] == 0xffffffffu);
-        assert(counters[2] == (extended ? 0x100000000ULL : 2));
-    }
+    // Ordinary redraws keep their swap interval and never wait for GLX.
+    int before = waits;
+    swapX11(&s, NULL);
+    assert(swappedAt == 1 && waits == before);
+
+    requestResize(&s, 0xffffffffu, false);
+    assert(!counters[1] && counters[2] == 2);
+    swapX11(&s, NULL);
+    assert(counters[1] == 0xffffffffu && counters[2] == 2);
+    assert(swappedAt == 0 && testInterval == 1);
+
+    // An extended request can arrive during project restore. The counter
+    // stays odd through the swap and releases the frame across a carry.
+    beginProjectX11(&s);
+    requestResize(&s, 0xffffffffu, true);
+    assert(counters[2] == 0xffffffffu);
+    swapX11(&s, NULL);
+    assert(counters[2] == 0x100000000ULL);
+
+    // A normal drag sends an even serial. Finish the urgent frame one
+    // step after the odd value, past the requested serial.
+    requestResize(&s, 0x100000000ULL + 240, true);
+    assert(counters[2] == 0x100000000ULL + 243);
+    swapX11(&s, NULL);
+    assert(counters[2] == 0x100000000ULL + 244);
+    assert(swappedAt == 0 && testInterval == 1);
 #ifdef GLX_OML_sync_control
-    // Neither an ordinary redraw nor a WM-only resize should wait for GLX.
-    assert(projectSwaps == 2);
+    assert(waits == 4);
 #endif
 }
 

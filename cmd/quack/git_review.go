@@ -359,7 +359,7 @@ func (a *app) drawReview() {
 			}
 		}
 		a.clip.x, a.clip.w = left, a.w-left-scrollW
-		a.shiftX = shift
+		a.shiftX = a.codeShift(left, shift)
 		a.codeText([]byte(line.text), left-shift.logical, left, y+a.codeBaseline(a.Font), 4, syntax{kind: kind}, true)
 		a.shiftX = scrollShift{}
 		a.clip.x, a.clip.w = x, w

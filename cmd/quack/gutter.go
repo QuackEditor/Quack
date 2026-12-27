@@ -207,7 +207,7 @@ func (a *app) hunkRow(row, y, baseline int, horizontal scrollShift) {
 	start := (t.prefix(from).cells(size) - t.prefix(left).cells(size)) * a.cw
 	clip := a.clip
 	a.clip.x, a.clip.w = x0-2, a.codeRight()-x0+2
-	a.shiftX = horizontal
+	a.shiftX = a.codeShift(x0, horizontal)
 	if a.prefs.IndentGuides && leftCol < guideLevels*size {
 		// Removed rows from unrelated hunks can be adjacent in the snapshot.
 		// Only use each row's own indentation here.

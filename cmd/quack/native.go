@@ -837,6 +837,8 @@ func newWindow(title string, saved windowGeometry, percent int, maximized, fulls
 	C.SDL_GL_SetAttribute(C.SDL_GL_CONTEXT_MINOR_VERSION, 3)
 	C.SDL_GL_SetAttribute(C.SDL_GL_CONTEXT_PROFILE_MASK, C.SDL_GL_CONTEXT_PROFILE_CORE)
 	C.SDL_GL_SetAttribute(C.SDL_GL_DOUBLEBUFFER, 1)
+	// All layers draw in order. Avoid allocating a depth buffer at every resize.
+	C.SDL_GL_SetAttribute(C.SDL_GL_DEPTH_SIZE, 0)
 	driver := C.GoString(C.SDL_GetCurrentVideoDriver())
 	area := displayBounds(display)
 	factor, followMonitor := windowScale(driver, float64(C.SDL_GetDisplayContentScale(display)), percent, area)
@@ -1178,10 +1180,13 @@ func (w *window) present() {
 		w.frameRestored()
 		return
 	}
+	if w.x11 != nil {
+		C.swapX11(w.x11, w.handle)
+		return
+	}
 	C.swapWindow(w.handle, C.int(w.pixelW), C.int(w.pixelH))
 	if w.macFramePending {
 		C.endMacProjectFrame()
 		w.macFramePending = false
 	}
-	C.presentedX11(w.x11)
 }

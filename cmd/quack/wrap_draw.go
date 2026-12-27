@@ -13,6 +13,7 @@ func (a *app) wrappedDrawCodePane(list scrollList, d *document, edge, right int)
 	active := d == a.doc()
 	act := t.prefix(d.main().Head).lines
 	x0 := edge + a.documentGutter(d)
+	grid := a.codeShift(x0, scrollShift{})
 	pane := box{edge + 1, list.top(), right - edge - 1, list.height}
 	a.shiftY = list.shift(a.scale)
 	origin := list.origin()
@@ -87,7 +88,9 @@ func (a *app) wrappedDrawCodePane(list scrollList, d *document, edge, right int)
 			if p != nil {
 				rowKind, _ = p.draft.languageFor(p.rightPath)
 			}
+			a.shiftX = grid
 			a.codeText(s.t.read(s.from, s.to), x, x, baseline, s.size, syntax{kind: rowKind}, s.sub == 0)
+			a.shiftX = scrollShift{}
 			continue
 		}
 		line := s.line
@@ -147,6 +150,7 @@ func (a *app) wrappedDrawCodePane(list scrollList, d *document, edge, right int)
 		rtl := hebrewLayout(b, s.size)
 		cs := d.visibleCursors(s.from, s.to)
 		width := s.cells(s.to)
+		a.shiftX = grid
 		a.clip = box{x0 - 2, pane.y, right - x0 + 2, pane.h}
 		if !replacement.empty() {
 			a.drawReplacement(s.selection(replacement).shifted(-s.indent), rtl, x, y, num)
@@ -236,6 +240,7 @@ func (a *app) wrappedDrawCodePane(list scrollList, d *document, edge, right int)
 				}
 			}
 		}
+		a.shiftX = scrollShift{}
 		if !d.readOnly && (a.prefs.FileBlame && s.sub == 0 || a.prefs.LineBlame && active && line == act && s.to == s.end) {
 			inline := a.prefs.LineBlame && active && line == act && issues == nil && s.to == s.end
 			a.drawBlame(d, line, y, edge, x+width*a.cw, right, inline)

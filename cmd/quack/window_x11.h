@@ -135,7 +135,8 @@ typedef struct {
     Window window;
     Atom protocols, syncRequest;
     XSyncCounter counter, extended, pending, ack;
-    XSyncValue requested, ready;
+    Uint64 requested;
+    XSyncValue ready;
     int restoring;
     int opcode;
     XIDeviceInfo *devices;
@@ -175,14 +176,14 @@ static void advanceProjectFrame(QuackX11 *s) {
 }
 
 static void beginProjectX11(QuackX11 *s) {
-    if (!s || !s->extended || s->restoring) return;
+    if (!s || !s->extended || s->restoring || s->ack == s->extended) return;
     advanceProjectFrame(s);
     s->restoring = 1;
 }
 
-// GLX can queue a swap for the next refresh. Releasing the resize counter
-// immediately would let the compositor show the old buffer at the new origin.
-static void finishProjectSwap(void) {
+// GLX can return with the swap still queued. Releasing the resize counter
+// then lets the compositor show the old buffer at the new size or origin.
+static void finishResizeSwap(void) {
 #ifdef GLX_OML_sync_control
     Display *d = glXGetCurrentDisplay();
     if (!d || !glXIsDirect(d, glXGetCurrentContext())) return;
@@ -195,9 +196,16 @@ static void finishProjectSwap(void) {
 #endif
 }
 
-static void presentedX11(QuackX11 *s) {
-    if (!s || (!s->ack && !s->restoring)) return;
-    if (s->restoring) finishProjectSwap();
+static void swapX11(QuackX11 *s, SDL_Window *win) {
+    // The WM already paces synchronized resizes. Don't queue another
+    // refresh between painting its new size and acknowledging the frame.
+    int interval;
+    bool immediate = s->ack && SDL_GL_GetSwapInterval(&interval) && interval &&
+                     SDL_GL_SetSwapInterval(0);
+    SDL_GL_SwapWindow(win);
+    if (!s->ack && !s->restoring) return;
+    finishResizeSwap();
+    if (immediate) SDL_GL_SetSwapInterval(interval);
     if (s->restoring && s->ack != s->extended) advanceProjectFrame(s);
     if (s->ack) XSyncSetCounter(s->display, s->ack, s->ready);
     XFlush(s->display);
@@ -310,14 +318,21 @@ static bool SDLCALL hookX11(void *data, XEvent *x) {
         x->xclient.message_type == s->protocols && x->xclient.format == 32 &&
         (Atom)x->xclient.data.l[0] == s->syncRequest) {
         s->pending = s->extended && x->xclient.data.l[4] == 1 ? s->extended : s->counter;
-        Uint64 serial = ((Uint64)x->xclient.data.l[3] << 32) | (Uint32)x->xclient.data.l[2];
-        // A resize can start while the project frame is still held.
-        if (s->pending == s->extended) serial += serial & 1;
-        XSyncIntsToValue(&s->requested, (Uint32)serial, (Sint32)(serial >> 32));
+        s->requested = ((Uint64)x->xclient.data.l[3] << 32) | (Uint32)x->xclient.data.l[2];
     } else if (s->pending && x->type == ConfigureNotify && x->xconfigure.window == s->window) {
-        s->ready = s->requested;
         s->ack = s->pending;
         s->pending = None;
+        Uint64 serial = s->requested;
+        if (s->ack == s->extended) {
+            // Extended sync marks an urgent frame with 4n+3 while drawing
+            // and 4n+4 when complete. Mutter can then present it immediately.
+            serial |= 3;
+            XSyncValue drawing;
+            XSyncIntsToValue(&drawing, (Uint32)serial, (Sint32)(serial >> 32));
+            XSyncSetCounter(s->display, s->extended, drawing);
+            serial++;
+        }
+        XSyncIntsToValue(&s->ready, (Uint32)serial, (Sint32)(serial >> 32));
         // Even a configure that leaves the size unchanged needs a frame.
         SDL_Event event = {.window = {.type = SDL_EVENT_WINDOW_EXPOSED, .windowID = s->id}};
         SDL_PushEvent(&event);
@@ -384,6 +399,6 @@ static void removeX11(QuackX11 *s) {
 typedef struct { int opcode; } QuackX11;
 static QuackX11 *installX11(SDL_Window *window) {return NULL;}
 static void beginProjectX11(QuackX11 *s) {}
-static void presentedX11(QuackX11 *s) {}
+static void swapX11(QuackX11 *s, SDL_Window *win) {}
 static void removeX11(QuackX11 *s) {}
 #endif

@@ -338,7 +338,7 @@ func (a *app) drawRevisionGap(p *revisionPreview, row, y, baseline int, pane box
 	from, b := t.visibleText(line, left, t.end(line), max(0, horizontal.logical/a.cw), a.columns()+2, size)
 	x := x0 + (t.prefix(from).cells(size)-t.prefix(left).cells(size))*a.cw - horizontal.logical
 	a.clip = box{x0 - 2, pane.y, pane.x + pane.w - x0 + 2, pane.h}
-	a.shiftX = horizontal
+	a.shiftX = a.codeShift(x0, horizontal)
 	kind, _ := p.draft.languageFor(p.rightPath)
 	a.codeText(b, x, x0, baseline, size, syntax{kind: kind}, from == left)
 	a.shiftX = scrollShift{}

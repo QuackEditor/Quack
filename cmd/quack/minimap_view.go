@@ -372,9 +372,9 @@ func (a *app) drawMinimap(s scrollList) {
 		tint := ink(a.px(3)<<16 | cols)
 		a.list = append(a.list, quad{uint16(b.x), uint16(b.y), uint16(b.w), uint16(b.h), -2, int16(samples), tint})
 	}
-	// Keep 70% of the text contrast outside the viewport. Markers draw on top.
+	// Keep 60% of the text contrast outside the viewport. Markers draw on top.
 	if thumb > 0 {
-		fade := a.bg.opacity(76)
+		fade := a.bg.opacity(102)
 		bottom := top + thumb
 		a.fill(p.x, p.y, p.w, top-p.y, fade)
 		a.fill(p.x, bottom, p.w, p.y+p.h-bottom, fade)

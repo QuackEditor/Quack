@@ -276,7 +276,7 @@ func (a *app) appearanceSettings(c settingsColumn) (menu box) {
 	if len(a.extensions.themes) > 0 {
 		name := "Choose a theme…"
 		if a.prefs.Pack.ID != "" {
-			name = a.prefs.Pack.Name + " · " + a.prefs.Pack.ID
+			name = a.prefs.Pack.Name
 		}
 		row(themeFamily, "Installed themes", name)
 	}

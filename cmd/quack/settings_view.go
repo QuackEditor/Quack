@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"math"
 	"strconv"
 )
@@ -24,6 +25,7 @@ const (
 	warningH     = 34
 	settingsEnd  = 24
 	themeTilesH  = 162
+	logoColorsH  = 76
 	toggleH      = 44
 	minimapGap   = 10 // keeps the hint clear of the stepper
 	hintH        = 16 // below the label of a toggle
@@ -130,7 +132,7 @@ func (a *app) settingsHeight(c settingsColumn) int {
 		if len(a.extensions.themes) > 0 {
 			h += fontsH
 		}
-		return h + themeTilesH + 2*fontsH + a.previewHeight()
+		return h + themeTilesH + logoColorsH + 2*fontsH + a.previewHeight()
 	case editorSettings:
 		return h + c.togglesH(a.editorToggles())
 	case shortcutSettings:
@@ -154,7 +156,7 @@ func (a *app) settingsView() {
 	topBar := a.barHeight()
 	s := a.settings
 	// Wheel scrolling can move another row under a stationary pointer.
-	if s.themeHover != 0 {
+	if s.themeHover != 0 || s.logoHover != 0 {
 		a.hoverTheme(a.settingsHit(a.mx, a.my))
 	}
 	s.controls = s.controls[:0]
@@ -253,6 +255,8 @@ func (a *app) appearanceSettings(c settingsColumn) (menu box) {
 		a.themeTile(i, box{left, c.y + 25, right - left, 103})
 	}
 	c.y += themeTilesH
+	a.logoColors(c)
+	c.y += logoColorsH
 	stepW := clamp(c.w/4, 132, 180)
 	row := func(id setting, label, name string) (first, second box) {
 		field := box{c.x, c.y + 16, c.w - 2*(stepW+gap), 38}
@@ -443,6 +447,37 @@ func (a *app) scrollSlider(b box, id setting, label, hint string) {
 	}
 	a.accentFace(box{x - 9, y - 9, 18, 18}, 9, c, s.pressed == id)
 	a.stepper(steps, id+1, "", strconv.FormatFloat(value, 'f', 2, 64), value > control.low, value < control.high)
+}
+
+func (a *app) logoColors(c settingsColumn) {
+	slots := a.palette.slots()
+	selected := logoColorIndex(a.prefs.LogoColor)
+	shown := selected
+	a.text(c.x, c.y, "Logo color", a.fg)
+	duck := iconMacDuck
+	if c.w < 28*len(slots) {
+		duck = iconSmallDuck
+	}
+	for i := range slots {
+		left, right := c.x+i*c.w/len(slots), c.x+(i+1)*c.w/len(slots)
+		b := box{left, c.y + 13, right - left, 36}
+		id := firstLogoColor + setting(i)
+		over := a.control(id, b)
+		if over {
+			shown = i
+		}
+		if i == selected {
+			a.bordered(b.inset(1), 7, 2, a.blue, a.active)
+		} else if over {
+			a.rounded(b.inset(1), 7, a.hover)
+		}
+		a.coloredLogo(duck, b.x+b.w/2, b.y+b.h/2, i)
+	}
+	label := logoColorNames[shown]
+	if shown != 0 {
+		label += fmt.Sprintf("  ·  #%06X", *slots[shown])
+	}
+	a.noteRight(c.x+c.w, c.y, label, a.dim)
 }
 
 func (a *app) themeTile(i int, b box) {

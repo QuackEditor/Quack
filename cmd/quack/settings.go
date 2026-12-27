@@ -52,8 +52,9 @@ const (
 	openedFilesSetting  setting = 65
 	wholeProjectSetting setting = 66
 	firstPreset         setting = 70
-	shortcutFilter      setting = 99
-	firstFont           setting = 100
+	firstLogoColor      setting = 80
+	shortcutFilter      setting = 119
+	firstFont           setting = 120
 	firstExtension      setting = 1 << 19 // beyond any number of fonts
 	firstShortcut       setting = 1 << 20
 )
@@ -74,6 +75,7 @@ type settingsPage struct {
 	originalTheme  *palette
 	themeHover     setting
 	beforeHover    *palette
+	logoHover      setting
 	controls       []settingControl
 	focus, pressed setting
 	scroll         position
@@ -227,7 +229,7 @@ func (a *app) changeSetting(id setting) {
 			s.focus = id
 			s.fontIndex = s.currentFont(p.Theme)
 			// In short windows bring the code sample into view with the field.
-			a.pageScroll().moveTo(s.top() + themeTilesH - 20)
+			a.pageScroll().moveTo(s.top() + themeTilesH + logoColorsH - 20)
 		} else {
 			s.fonts = installedFonts(*p.fontPath(id), id == fontFamily)
 			s.fontIndex = max(0, s.currentFont(*p.fontPath(id)))
@@ -246,6 +248,8 @@ func (a *app) changeSetting(id setting) {
 		} else {
 			*p.fontPath(s.family) = key
 		}
+	case id >= firstLogoColor:
+		p.LogoColor = logoColorRole(int(id - firstLogoColor))
 	case id >= firstPreset:
 		p.Shortcuts = shortcutPresets[id-firstPreset]
 	case id == openedFilesSetting || id == wholeProjectSetting:
@@ -453,6 +457,7 @@ func (a *app) revealSetting(id setting) {
 
 func (a *app) settingsKey(e event) {
 	s := a.settings
+	s.logoHover = 0
 	if s.themeHover != 0 {
 		// Continue navigation from the row the user can see highlighted.
 		if s.searchingThemes() {

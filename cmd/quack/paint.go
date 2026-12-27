@@ -64,6 +64,7 @@ type painter struct {
 	monoName, sansName         string
 	icons                      [iconCount]box
 	logos                      [len(logoSize)][2]box
+	logoTints                  [len(logoSize)][3]box
 	welcomeDuck                *image.NRGBA
 	disks                      [24]box
 	lights                     map[lightProfile]box
@@ -199,6 +200,7 @@ func (p *painter) resetAtlas() {
 	clear(p.clusters)
 	clear(p.icons[:])
 	clear(p.logos[:])
+	clear(p.logoTints[:])
 	clear(p.disks[:])
 	clear(p.lights)
 	p.tabMask = box{}

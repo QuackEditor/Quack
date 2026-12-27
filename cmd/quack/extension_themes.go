@@ -123,7 +123,14 @@ func (a *app) previewTheme() {
 // Only pointer motion starts a hover, so a stationary mouse can't undo a key.
 func (a *app) hoverTheme(id setting) {
 	s := a.settings
-	if s == nil || id == s.themeHover {
+	if s == nil {
+		return
+	}
+	s.logoHover = 0
+	if !s.open && s.group == appearanceSettings && id >= firstLogoColor && id < firstLogoColor+setting(len(extbridge.ThemeColors)) {
+		s.logoHover = id
+	}
+	if id == s.themeHover {
 		return
 	}
 	if s.themeHover != 0 {

@@ -119,9 +119,12 @@ func TestFindHistoryAndHex(t *testing.T) {
 	d := a.doc()
 	press(a, "F", ctrl)
 	a.typed("41")
-	press(a, "Return", 0)
 	if d.main() != (cursor{1, 3}) {
 		t.Fatal("literal", d.main())
+	}
+	press(a, "Return", 0)
+	if d.main() != (cursor{9, 11}) {
+		t.Fatal("next literal", d.main())
 	}
 	press(a, "A", ctrl)
 	a.typed("ABC")
@@ -145,10 +148,14 @@ func TestFindHistoryAndHex(t *testing.T) {
 		t.Fatal("incomplete hex moved cursor")
 	}
 	a.typed("F")
-	press(a, "Return", 0)
 	if d.main() != (cursor{7, 9}) {
 		t.Fatal("hex", d.main())
 	}
+	press(a, "Return", 0)
+	if d.main() != (cursor{11, 13}) {
+		t.Fatal("next hex", d.main())
+	}
+	press(a, "Return", shift)
 	press(a, "Escape", 0)
 	press(a, "F3", 0)
 	if d.main() != (cursor{11, 13}) {

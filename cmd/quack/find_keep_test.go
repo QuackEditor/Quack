@@ -20,7 +20,7 @@ func TestHideFindOnBlur(t *testing.T) {
 }
 
 func TestKeepFindOnBlur(t *testing.T) {
-	for _, h := range []int{300, 600} { // floating and below the code
+	for _, h := range []int{300, 600} {
 		for _, mode := range []string{"find", "replace"} {
 			a := keyApp(t, regularMode, "abc abc")
 			prepareStatusPainter(a)

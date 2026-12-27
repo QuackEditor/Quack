@@ -89,7 +89,6 @@ type app struct {
 	buttonHint                 string
 	buttonHintAt               time.Time
 	dialogPressed, closeFocus  dialogPart
-	findBottom                 bool
 	tabRow                     tabStrip
 	overviewTab                box // tab for every change of the open commit
 	guest                      box // tab for a file shown from a commit or the index

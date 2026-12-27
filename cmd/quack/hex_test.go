@@ -246,7 +246,7 @@ func TestHexDraftAndSearch(t *testing.T) {
 	}
 	a.key(event{ctrl: true, key: "F"})
 	a.typed("Dot")
-	if !a.findBottom {
+	if a.findBarHeight() == 0 {
 		t.Fatal("find panel hides the first bytes")
 	}
 	a.key(event{key: "Return"})

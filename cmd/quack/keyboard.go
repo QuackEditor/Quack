@@ -424,6 +424,12 @@ func (a *app) fieldChanged(f *input, before string) {
 		a.searchChanged(before)
 	case a.keys.emacs.search != nil:
 		a.refineSearch(false)
+	case f == &a.field && a.findFocused():
+		a.finder.index = 0
+		a.cancelScan()
+		if q := a.findQuery(); q != "" && !a.finder.selection {
+			a.searchFrom(q, false, point(0), a.doc().set)
+		}
 	default:
 		a.finder.index = 0
 	}

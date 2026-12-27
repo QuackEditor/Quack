@@ -609,7 +609,7 @@ func (a *app) drawNotice() {
 		return
 	}
 	bottom := a.editorBottom()
-	if a.gotoOpen() && a.dialog != "saveAs" || a.findOpen() && a.findBottom {
+	if a.gotoOpen() && a.dialog != "saveAs" || a.findOpen() {
 		bottom = a.dialogLayout().panel.y
 	}
 	if a.status.menu != 0 {

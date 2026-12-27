@@ -131,9 +131,8 @@ func TestFindPanelActions(t *testing.T) {
 		t.Fatal("empty search moved cursor")
 	}
 	a.typed("one")
-	clickPart(a, nextMatch)
-	if a.doc().main() != (cursor{0, 3}) || !a.findBottom {
-		t.Fatal("panel covers first match")
+	if a.doc().main() != (cursor{0, 3}) || a.findBarHeight() == 0 {
+		t.Fatal("typing did not select the first match")
 	}
 	clickPart(a, prevMatch)
 	if a.doc().main() != (cursor{8, 11}) {
@@ -171,6 +170,7 @@ func TestReplacePreviewAndSelection(t *testing.T) {
 	d.set(point(4))
 	a.prompt("replace")
 	a.typed("one")
+	d.set(point(4)) // Manually move away from the live match to preview the next one.
 	a.key(event{key: "Tab"})
 	a.typed("new")
 	if d.main() != point(4) || a.replaceOneLabel() != "Find next" || a.matchSummary().label != "2 of 2" {
@@ -202,8 +202,8 @@ func TestReplacePreviewRevealsClippedHit(t *testing.T) {
 	a.typed("flag")
 	a.key(event{key: "Tab"})
 	columns := a.editorColumns()
-	if d.main() != point(0) || int(columns.destination())+columns.height < 94*a.cw {
-		t.Fatal("preview clipped the hit or moved the caret")
+	if d.main() != (cursor{90, 94}) || int(columns.destination())+columns.height < 94*a.cw {
+		t.Fatal("live search did not reveal the hit")
 	}
 }
 
@@ -345,12 +345,56 @@ func TestFindBarReservesEditorSpace(t *testing.T) {
 		t.Fatal("collapsing Replace closed the bar")
 	}
 	a.w = 630
-	if a.findBarHeight() != 0 || a.editorList().height != full.height {
-		t.Fatal("compact panel reserved space")
+	if a.findBarHeight() == 0 || a.editorList().height >= full.height {
+		t.Fatal("narrow bar did not reserve space")
 	}
 	a.w = 1100
 	clickPart(a, dismissPanel)
 	if a.editorList().height != full.height {
 		t.Fatal("closing Find did not restore editor height")
+	}
+}
+
+func TestFindBarCompactOptions(t *testing.T) {
+	a := scrollApp()
+	a.h = 300
+	a.prompt("replace")
+	for _, tc := range []struct{ width, caseWidth, wordWidth int }{
+		{720, 106, 106}, {560, 106, 30}, {300, 30, 30},
+	} {
+		a.w = a.Width + tc.width
+		l := a.dialogLayout()
+		if l.panel.y != a.editorList().top()+a.editorList().height ||
+			l.parts[caseOption].w != tc.caseWidth || l.parts[wordOption].w != tc.wordWidth {
+			t.Fatal("unexpected docked layout", tc, l)
+		}
+		if l.textBox(queryField).w < 30 || l.textBox(replaceField).w < 30 {
+			t.Fatal("field too narrow", tc, l)
+		}
+	}
+}
+
+func TestFindTypingSelectsFirstMatch(t *testing.T) {
+	a := previewApp(t)
+	a.open("a.go")
+	d := a.doc()
+	d.root = tiny("abc ax ax")
+	d.set(point(8))
+	a.prompt("find")
+	a.typed("a")
+	if d.main() != (cursor{0, 1}) {
+		t.Fatal(d.main())
+	}
+	a.typed("x")
+	if d.main() != (cursor{4, 6}) {
+		t.Fatal(d.main())
+	}
+	clickPart(a, nextMatch)
+	if d.main() != (cursor{7, 9}) {
+		t.Fatal(d.main())
+	}
+	a.key(event{key: "Backspace"})
+	if d.main() != (cursor{0, 1}) {
+		t.Fatal(d.main())
 	}
 }

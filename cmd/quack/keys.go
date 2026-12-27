@@ -101,10 +101,7 @@ func (a *app) regularText(s string) {
 	if f := a.form(); f != nil {
 		before := f.text
 		f.insert(s)
-		if a.focus == "dialog" {
-			a.finder.index = 0
-		}
-		if a.focus == "historyQuery" {
+		if a.focus == "historyQuery" || a.focus == "dialog" {
 			a.fieldChanged(f, before)
 		} else if a.focus == "search" {
 			a.searchChanged(before)
@@ -186,8 +183,6 @@ func (a *app) prompt(mode string) {
 	a.focus = "dialog"
 	a.dialog = mode
 	if a.findOpen() {
-		// Leave the byte headings and first row visible while typing.
-		a.findBottom = d.binary()
 		a.uncoverMatch()
 	}
 }
@@ -355,9 +350,7 @@ func (a *app) modalKey(e event) bool {
 	}
 	before := a.field.text
 	a.form().key(e)
-	if a.field.text != before {
-		a.finder.index = 0
-	}
+	a.fieldChanged(&a.field, before)
 	return true
 }
 

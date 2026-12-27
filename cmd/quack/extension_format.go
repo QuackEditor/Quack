@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -22,7 +23,6 @@ import (
 // the result, including when a Save All has moved on to a background tab.
 type formatJob struct {
 	root, name, eol string
-	workdir         string // directory of the matching config, for project ignore files
 	ext             *installedExtension
 	text            *tree
 	version         uint64
@@ -138,10 +138,13 @@ func (c *extensionClient) formatFor(a *app, r *extensionRun, run, id uint64, act
 	}()
 }
 
-func hasFormatConfig(dir, spec string) bool {
+func hasFormatConfig(root *os.Root, dir, spec string) bool {
 	name, key, _ := strings.Cut(spec, "#")
+	if name == "" || name == "." || name == ".." || strings.ContainsAny(name, `/\`) {
+		return false
+	}
 	path := filepath.Join(dir, name)
-	info, err := os.Stat(path)
+	info, err := root.Stat(path)
 	if err != nil || !info.Mode().IsRegular() {
 		return false
 	}
@@ -151,16 +154,25 @@ func hasFormatConfig(dir, spec string) bool {
 	if info.Size() > extbridge.MaxText {
 		return false
 	}
-	data, err := os.ReadFile(path)
+	f, err := root.Open(path)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, extbridge.MaxText+1))
+	if err != nil || len(data) > extbridge.MaxText {
+		return false
+	}
 	var obj map[string]json.RawMessage
-	return err == nil && json.Unmarshal(data, &obj) == nil && obj[key] != nil
+	return json.Unmarshal(data, &obj) == nil && obj[key] != nil
 }
 
-// Walk out from the file, so a package can override its workspace. Ties
-// follow declaration order. Never silently change style if a configured
-// formatter is missing.
+// Walk out from the file to the project root, so a package can override its
+// workspace. Ties follow declaration order. Never silently change style if a
+// configured formatter is missing.
 func (j *formatJob) provider() (extbridge.Formatter, error) {
-	j.workdir = filepath.Dir(filepath.Join(j.root, j.name))
+	base := filepath.Clean(j.root)
+	start := filepath.Dir(filepath.Join(base, j.name))
 	var choices []extbridge.Formatter
 	for _, f := range j.ext.Permissions.Formatters {
 		if slices.Contains(f.Files, formatSuffix(j.name)) {
@@ -168,16 +180,24 @@ func (j *formatJob) provider() (extbridge.Formatter, error) {
 		}
 	}
 	if len(choices) > 0 {
-		for dir := filepath.Dir(filepath.Join(j.root, j.name)); ; dir = filepath.Dir(dir) {
+		root, err := os.OpenRoot(base)
+		if err != nil {
+			return extbridge.Formatter{}, errors.New("Could not read the project folder")
+		}
+		defer root.Close()
+		for dir := start; ; dir = filepath.Dir(dir) {
+			rel, err := filepath.Rel(base, dir)
+			if err != nil || !filepath.IsLocal(rel) {
+				break
+			}
 			for _, f := range choices {
 				for _, spec := range f.Config {
-					if hasFormatConfig(dir, spec) {
-						j.workdir = dir
+					if hasFormatConfig(root, rel, spec) {
 						return f, nil
 					}
 				}
 			}
-			if dir == filepath.Dir(dir) {
+			if dir == base || dir == filepath.Dir(dir) {
 				break
 			}
 		}
@@ -192,18 +212,22 @@ func (j *formatJob) provider() (extbridge.Formatter, error) {
 
 func (j *formatJob) executable(f extbridge.Formatter) (string, error) {
 	exe := f.Command[0]
+	base := filepath.Clean(j.root)
 	if f.Local {
-		for dir := filepath.Dir(filepath.Join(j.root, j.name)); ; dir = filepath.Dir(dir) {
+		for dir := filepath.Dir(filepath.Join(base, j.name)); ; dir = filepath.Dir(dir) {
+			if rel, err := filepath.Rel(base, dir); err != nil || !filepath.IsLocal(rel) {
+				break
+			}
 			if path, err := exec.LookPath(filepath.Join(dir, "node_modules", ".bin", exe)); err == nil {
 				return path, nil
 			}
-			if dir == j.root || dir == filepath.Dir(dir) {
+			if dir == base || dir == filepath.Dir(dir) {
 				break
 			}
 		}
 	}
 	if strings.HasPrefix(exe, "./") {
-		exe = filepath.Join(j.root, exe)
+		exe = filepath.Join(base, exe)
 	}
 	return exec.LookPath(exe)
 }
@@ -254,7 +278,7 @@ func (j *formatJob) compute(ctx context.Context) ([]change, error) {
 		args[i] = replace.Replace(v)
 	}
 	cmd := backgroundCommand(ctx, exe, args...)
-	cmd.Dir = j.workdir
+	cmd.Dir = j.root
 	cmd.Env = append(os.Environ(), "NO_COLOR=1")
 	cmd.Stdin = strings.NewReader(input)
 	var out, diagnostic programOutput

@@ -106,3 +106,20 @@ func TestChangedPathsGrant(t *testing.T) {
 		t.Fatal("existing branch-only permission now exposes paths")
 	}
 }
+
+func TestFormatterDescribeConfigSearch(t *testing.T) {
+	p := Permissions{Formatters: []Formatter{
+		{Name: "Go", Files: []string{".go"}, Command: []string{"gofmt"}},
+		{Name: "dprint", Files: []string{".ts"}, Config: []string{"dprint.json"}, Command: []string{"dprint", "fmt", "--stdin", "{path}"}, Local: true, Range: []string{"--range", "{start}-{end}"}},
+	}}
+	if err := p.validateTools(); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"Format drafts with “gofmt” with your full access",
+		"Format drafts with “dprint fmt --stdin {path}” with your full access (prefer project node_modules/.bin) (selection adds --range {start}-{end}). Quack searches only the project for formatter configs and runs the formatter in the project folder.",
+	}
+	if got := p.Describe(); !slices.Equal(got, want) {
+		t.Fatalf("got  %q\nwant %q", got, want)
+	}
+}

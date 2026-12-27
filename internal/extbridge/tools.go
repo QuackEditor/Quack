@@ -26,13 +26,16 @@ type Formatter struct {
 	Fragment bool     `json:"fragment,omitempty"`
 }
 
-func (f Formatter) describeRange() string {
+func (f Formatter) describeDetails() string {
 	prefix := ""
 	if f.Local {
 		prefix = " (prefer project node_modules/.bin)"
 	}
 	if len(f.Range) > 0 {
-		return prefix + " (selection adds " + CommandLine(f.Range) + ")"
+		prefix += " (selection adds " + CommandLine(f.Range) + ")"
+	}
+	if len(f.Config) > 0 {
+		prefix += ". Quack searches only the project for formatter configs and runs the formatter in the project folder."
 	}
 	return prefix
 }

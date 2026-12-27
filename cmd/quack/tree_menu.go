@@ -4,6 +4,7 @@ import "slices"
 
 // The file tree, editor, tabs and title bar duck share an anchored menu.
 type treeMenu struct {
+	extension    *menuAction
 	git          *stageRequest
 	preview      *revisionPreview
 	gitOnly      bool
@@ -126,6 +127,9 @@ func (a *app) openEditorMenu(x, y int) {
 	}
 	m.blame = !d.readOnly && !d.binary() && a.git.branch != "" && a.remote == nil
 	a.stageEditorMenu(m)
+	if !d.binary() && !d.readOnly && a.current() != nil && !a.current().Untitled {
+		a.addExtensionMenu(m, "editor", a.activeName(), !selection.empty())
+	}
 	a.treeMenu = m
 }
 
@@ -139,6 +143,14 @@ func (m *treeMenu) gitOffset() int {
 	return 1
 }
 func (m *treeMenu) count() int {
+	if m.extension != nil {
+		return m.nativeCount() + 1
+	}
+	return m.nativeCount()
+}
+func (m *treeMenu) extensionRow(i int) bool { return m.extension != nil && i == m.nativeCount() }
+
+func (m *treeMenu) nativeCount() int {
 	if m.gitOnly {
 		return m.gitOffset()
 	}
@@ -169,6 +181,9 @@ func (m *treeMenu) standardCount() int {
 	return len(m.treeItems())
 }
 func (m *treeMenu) action(i int) treeAction {
+	if m.extensionRow(i) {
+		return treeAction{"extension", m.extension.label, iconExtension}
+	}
 	if m.actions != nil {
 		return treeAction{"revision", m.actions[i].label, m.actions[i].icon}
 	}
@@ -202,7 +217,7 @@ func (m *treeMenu) action(i int) treeAction {
 }
 
 func (m *treeMenu) disabled(i int) bool {
-	return m.tabs != nil && m.tabs[i].disabled
+	return m.tabs != nil && !m.extensionRow(i) && m.tabs[i].disabled
 }
 
 type treeMenuLayout struct {
@@ -232,7 +247,7 @@ func (a *app) treeMenuLayout() treeMenuLayout {
 	rowH := min(keyRow, (a.h-topBar-gaps-6)/m.count())
 	h := m.count()*rowH + gaps
 	width := 200
-	if m.blame || len(m.links) > 0 || m.actions != nil || m.tabs != nil || m.doc != nil && m.symbolOffset >= 0 {
+	if m.extension != nil || m.blame || len(m.links) > 0 || m.actions != nil || m.tabs != nil || m.doc != nil && m.symbolOffset >= 0 {
 		width = 288
 	}
 	// Grow to show every label and shortcut in full. Only the window limits it.
@@ -264,6 +279,9 @@ func (a *app) treeMenuLayout() treeMenuLayout {
 }
 
 func (m *treeMenu) divider(i int) bool {
+	if m.extensionRow(i) {
+		return true
+	}
 	if n := m.gitOffset(); n > 0 {
 		if i <= n {
 			return i == n
@@ -286,6 +304,9 @@ func (m *treeMenu) divider(i int) bool {
 func (a *app) menuShortcut(i int) string {
 	m, mode := a.treeMenu, a.treeMenu.action(i).mode
 	var key string
+	if m.extensionRow(i) {
+		return ""
+	}
 	if m.tabs != nil {
 		key = m.tabs[i].shortcut
 	} else if m.doc != nil && i >= m.gitOffset()+len(m.links) && i-m.gitOffset() < m.standardCount() {
@@ -339,6 +360,10 @@ func (a *app) chooseTreeAction(i int) {
 	m := a.treeMenu
 	a.treeMenu, a.paint = nil, true
 	if i < 0 || i >= m.count() || m.disabled(i) {
+		return
+	}
+	if m.extensionRow(i) {
+		m.extension.run()
 		return
 	}
 	if m.actions != nil {

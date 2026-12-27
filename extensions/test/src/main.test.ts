@@ -3,6 +3,26 @@ import { assert, editor, items, openItem, run, runAction, test } from "quack/tes
 
 const line = (n: number, from: number, to: number): Range => ({ start: { line: n, character: from }, end: { line: n, character: to } })
 
+test("on demand helpers", async () => {
+  const path = "src/a.txt"
+  editor.setDocument(path, "One two oneMore", { selections: [line(0, 4, 7), line(0, 0, 3)] })
+  editor.setFile("elsewhere.txt", "one")
+  editor.setSymbols([{ name: "test", line: 0 }])
+  editor.setDiagnostics([{ message: "oops", path, position: { line: 0, character: 1 } }])
+  editor.setGitDiff({ patch: "+x", truncated: false, skippedDrafts: 0 })
+  editor.answer(["B", "A"])
+  await run("helpers", { kind: "selection", path })
+  assert.equal(editor.text(path), "ONE TWO oneMore")
+  assert.equal(editor.copied, ["selection:1,2:1:test:oops:+x"])
+  assert.equal(editor.previews, [{ title: "Changes", edits: [{ range: line(0, 0, 1), text: "!" }] }])
+  editor.answer(undefined)
+  await run("helpers")
+  assert.equal(editor.pages, [])
+  editor.answer([])
+  await run("helpers")
+  assert.equal(editor.pages[0]?.actions?.[0], { label: "Go", command: "editor" })
+})
+
 test("project tools", async () => {
   editor.setFile("a.txt", "saved")
   editor.setDocument("a.txt", "new\nTODO")

@@ -889,6 +889,13 @@ func (a *app) mouse(e event) {
 					}
 				}
 			}
+			if m.fileTree && m.item.name != "" {
+				kind := "file"
+				if m.item.dir {
+					kind = "folder"
+				}
+				a.addExtensionMenu(m, kind, m.item.name, false)
+			}
 			a.treeMenu = m
 			return
 		}

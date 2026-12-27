@@ -38,14 +38,21 @@ type Manifest struct {
 	Views       map[string]View    `json:"views,omitempty"`
 	Permissions Permissions        `json:"permissions,omitempty"`
 
-	Themes          map[string]Theme             `json:"themes,omitempty"`
-	Snippets        map[string]map[string]string `json:"snippets,omitempty"`
-	LanguageServers map[string]LanguageServer    `json:"languageServers,omitempty"`
+	FileAssociations map[string]string            `json:"fileAssociations,omitempty"`
+	Themes           map[string]Theme             `json:"themes,omitempty"`
+	Snippets         map[string]map[string]string `json:"snippets,omitempty"`
+	LanguageServers  map[string]LanguageServer    `json:"languageServers,omitempty"`
+}
+
+type MenuCondition struct {
+	Extensions []string `json:"extensions"`
 }
 
 type Command struct {
-	Title    string `json:"title"`
-	Shortcut string `json:"shortcut,omitempty"` // used only while nothing else has it
+	Menus    []string       `json:"menus,omitempty"`
+	When     *MenuCondition `json:"when,omitempty"`
+	Title    string         `json:"title"`
+	Shortcut string         `json:"shortcut,omitempty"` // used only while nothing else has it
 }
 
 // View is a list in the sidebar.
@@ -56,6 +63,7 @@ type View struct {
 }
 
 type Permissions struct {
+	Clipboard string   `json:"clipboard,omitempty"`
 	Documents string   `json:"documents,omitempty"` // read or edit
 	Project   string   `json:"project,omitempty"`   // read
 	Hosts     []string `json:"hosts,omitempty"`
@@ -156,8 +164,8 @@ func (m *Manifest) validate() error {
 		return fmt.Errorf("version: %q must look like \"1.0.0\"", m.Version)
 	case !Supports(m.API):
 		return fmt.Errorf("api: this version of Quack supports API 1 through %d, not %d", API, m.API)
-	case m.Main == "" && (len(m.LanguageServers)+len(m.Themes)+len(m.Snippets) == 0 || len(m.Commands)+len(m.Views) > 0 || m.Permissions.Digest() != Permissions{}.Digest()):
-		return errors.New("main: name the .ts file with the code. Only language servers, themes and snippets can omit it")
+	case m.Main == "" && (len(m.LanguageServers)+len(m.Themes)+len(m.Snippets)+len(m.FileAssociations) == 0 || len(m.Commands)+len(m.Views) > 0 || m.Permissions.Digest() != Permissions{}.Digest()):
+		return errors.New("main: name the .ts file with the code. Only language servers, themes, snippets and file associations can omit it")
 	case m.Main != "" && (!filepath.IsLocal(filepath.FromSlash(m.Main)) || !strings.HasSuffix(m.Main, ".ts")):
 		return fmt.Errorf("main: %q must be a .ts file inside the extension", m.Main)
 	case m.Main != "" && len(m.Commands)+len(m.Views) == 0:
@@ -231,6 +239,9 @@ func (m *Manifest) validate() error {
 	if err := m.Permissions.validatePrograms(); err != nil {
 		return err
 	}
+	if err := m.validateContributions(); err != nil {
+		return err
+	}
 	if err := m.validatePacks(); err != nil {
 		return err
 	}
@@ -302,6 +313,9 @@ func (p Permissions) Digest() string {
 
 // Describe lists what the user agrees to.
 func (p Permissions) Describe() (list []string) {
+	if p.Clipboard == "write" {
+		list = append(list, "Copy text to the clipboard when you run a command")
+	}
 	switch p.Documents {
 	case "read":
 		list = append(list, "Read open documents")

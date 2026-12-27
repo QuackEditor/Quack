@@ -364,6 +364,13 @@ func (d *document) languageFor(name string) (syntaxKind, string) {
 		return d.language.kind, d.language.label
 	}
 	kind, label := languageByName(name)
+	if d.associations != nil {
+		if k, ok := (*d.associations)[strings.ToLower(filepath.Ext(name))]; ok {
+			kind, label = k, languages[k].name
+			d.language = detectedLanguage{name, label, kind}
+			return kind, label
+		}
+	}
 	if d.src != nil {
 		hint := d.src.hint
 		switch {

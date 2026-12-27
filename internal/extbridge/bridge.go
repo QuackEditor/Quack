@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	API        = 3
+	API        = 4
 	MaxMessage = 4 << 20
 	MaxText    = 1 << 20 // of a document, file or edit
 )
@@ -81,14 +81,20 @@ const (
 	RunAction  = "action"
 )
 
+type CommandTarget struct {
+	Kind string `json:"kind"`
+	Path string `json:"path"`
+}
+
 type Run struct {
-	Dir     string `json:"dir"`
-	Root    string `json:"root"`
-	Allowed string `json:"allowed,omitempty"` // digest of the rights that the user agreed to
-	Command string `json:"command,omitempty"`
-	View    string `json:"view,omitempty"`
-	Item    string `json:"item,omitempty"` // or the parent of the items to list
-	Action  string `json:"action,omitempty"`
+	Target  *CommandTarget `json:"target,omitempty"`
+	Dir     string         `json:"dir"`
+	Root    string         `json:"root"`
+	Allowed string         `json:"allowed,omitempty"` // digest of the rights that the user agreed to
+	Command string         `json:"command,omitempty"`
+	View    string         `json:"view,omitempty"`
+	Item    string         `json:"item,omitempty"` // or the parent of the items to list
+	Action  string         `json:"action,omitempty"`
 }
 
 // Item is a row of a view.
@@ -109,12 +115,20 @@ type ItemAction struct {
 
 const MaxPage = 256 << 10 // of Markdown
 
+type PageAction struct {
+	Label    string    `json:"label"`
+	Command  string    `json:"command,omitempty"`
+	Path     string    `json:"path,omitempty"`
+	Position *Position `json:"position,omitempty"`
+}
+
 // Page is Markdown that the host has turned into text with styles.
 type Page struct {
-	Run   uint64               `json:"run"`
-	Title string               `json:"title"`
-	Text  string               `json:"text"`
-	Runs  []lspbridge.HoverRun `json:"runs,omitempty"`
+	Actions []PageAction         `json:"actions,omitempty"`
+	Run     uint64               `json:"run"`
+	Title   string               `json:"title"`
+	Text    string               `json:"text"`
+	Runs    []lspbridge.HoverRun `json:"runs,omitempty"`
 }
 
 // Status is a label in the status bar. An empty text removes it.

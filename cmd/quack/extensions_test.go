@@ -50,11 +50,13 @@ func fakeExtensionHost(mode string) {
 		}
 	case "queries":
 		go io.Copy(io.Discard, os.Stdin)
-		methods := []string{"project.findFiles", "project.searchText", "project.searchDrafts", "git.changes", "documents.listTabs", "documents.insertSnippet", "documents.newDraft"}
+		methods := []string{"project.findFiles", "project.searchText", "project.searchDrafts", "git.changes", "documents.listTabs", "documents.insertSnippet", "documents.newDraft",
+			"project.searchTextOptions", "project.searchDraftsOptions", "git.diff", "git.diffDrafts", "documents.symbols", "project.diagnostics", "documents.readSelections", "documents.replaceSelections", "documents.previewEdits", "ui.copyText", "ui.pickMany"}
 		for i := uint64(1); ; i++ {
 			method := methods[i%uint64(len(methods))]
 			run := 1
-			if method == "documents.insertSnippet" || method == "documents.newDraft" {
+			switch method {
+			case "documents.insertSnippet", "documents.newDraft", "documents.replaceSelections", "documents.previewEdits", "ui.copyText", "ui.pickMany":
 				run = 0
 			}
 			write(extbridge.Message{ID: i, Kind: extbridge.Call, Extension: "test.ext", Method: method, Data: extbridge.Data(map[string]any{"run": run, "query": "one"})})

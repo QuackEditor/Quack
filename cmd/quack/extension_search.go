@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -74,31 +75,47 @@ func (a *app) extensionTabs() extensionResults[extensionTab] {
 	return list
 }
 
-// Nil entries suppress stale disk hits without loading restored tabs.
-func (a *app) extensionDrafts() (map[string]*tree, int) {
+// Every dirty path suppresses its disk copy. Record skipped paths separately
+// because a loaded, empty document also has a nil root.
+func (a *app) extensionDraftsFor(folder, name string) (map[string]*tree, map[string]bool) {
 	drafts := make(map[string]*tree)
-	skipped := 0
+	skipped := make(map[string]bool)
 	for _, t := range a.Tabs {
 		if t.Untitled || t.diff != nil || !t.dirty() || !extensionPath(t.Name) {
 			continue
 		}
+		if name != "" && name != t.Name || folder != "" && !withinEntry(t.Name, folder) {
+			continue
+		}
 		drafts[t.Name] = nil
-		if t.doc == nil {
-			skipped++
-		} else if !t.doc.binary() {
+		if t.doc == nil || t.doc.binary() {
+			skipped[t.Name] = true
+		} else {
 			drafts[t.Name] = t.doc.root
 		}
 	}
 	return drafts, skipped
 }
 
-func (c *extensionClient) queryFor(a *app, m extbridge.Message, run uint64, query string) {
+type extensionScanOptions struct {
+	Run                                  uint64
+	Query, Folder, Path                  string
+	Regex, IgnoreCase, WholeWord, Staged bool
+}
+
+func (c *extensionClient) scanFor(a *app, m extbridge.Message, op extensionScanOptions) {
+	run, query := op.Run, op.Query
 	r := c.runOf(a, m, run)
 	if r == nil {
 		return
 	}
 	if r.view != nil && r.view != a.extensions.view {
 		c.reply(m.ID, nil, extbridge.Errorf(extbridge.Cancelled, "The view was closed"))
+		return
+	}
+	if m.Method == "project.diagnostics" {
+		list := a.extensionDiagnostics()
+		c.background(m.ID, func() (any, error) { return list, nil })
 		return
 	}
 	if m.Method == "documents.listTabs" {
@@ -110,21 +127,58 @@ func (c *extensionClient) queryFor(a *app, m extbridge.Message, run uint64, quer
 		c.reply(m.ID, nil, extbridge.Errorf(extbridge.Busy, "Another extension scan is running"))
 		return
 	}
-	if len(query) > 4096 || strings.ContainsAny(query, "\r\n\x00") || (query == "" && (m.Method == "project.searchText" || m.Method == "project.searchDrafts")) {
+	if len(query) > 4096 || strings.ContainsAny(query, "\r\n\x00") || (query == "" && strings.HasPrefix(m.Method, "project.search")) {
 		c.reply(m.ID, nil, extbridge.Errorf(extbridge.InvalidArgument, "Use a single line of up to 4096 bytes"))
 		return
 	}
+	method := strings.TrimSuffix(m.Method, "Options")
+	name := filepath.FromSlash(op.Path)
+	folder := filepath.FromSlash(op.Folder)
+	if folder == "." {
+		folder = ""
+	}
+	if name != "" && (!extensionPath(name) || filepath.Clean(name) != name || name == ".") || folder != "" && (!extensionPath(folder) || filepath.Clean(folder) != folder) || method == "git.diffDrafts" && op.Staged {
+		c.reply(m.ID, nil, extbridge.Errorf(extbridge.InvalidArgument, "Use a project path and request drafts only for unstaged changes"))
+		return
+	}
+	opts := matchOptions{Regexp: op.Regex, IgnoreCase: op.IgnoreCase, WholeWord: op.WholeWord, Folder: folder}
 	var drafts map[string]*tree
-	var skipped int
-	if m.Method == "project.searchDrafts" {
-		drafts, skipped = a.extensionDrafts()
+	var skipped map[string]bool
+	if method == "project.searchDrafts" || method == "git.diffDrafts" {
+		drafts, skipped = a.extensionDraftsFor(folder, name)
+	}
+	var outline outlineRequest
+	if method == "documents.symbols" {
+		if c.running(a, m, run) == nil {
+			return
+		}
+		d := a.doc()
+		if d == nil || d.binary() || d.readOnly || a.gitPreviewOpen() {
+			c.reply(m.ID, nil, extbridge.Errorf(extbridge.InvalidArgument, "Open a text document first"))
+			return
+		}
+		outline.kind, _ = d.languageFor(a.activeName())
+		outline.root = d.root
+		if cache := d.symbols; cache != nil && cache.version == d.version && cache.kind == outline.kind {
+			outline.list = cache.list
+			outline.cached = true
+		}
 	}
 	ctx, cancel := context.WithTimeout(c.ctx, 10*time.Second)
 	q := &extensionQuery{m.ID, run, r.view, cancel}
 	c.query = q
 	root := a.root
 	go func() {
-		v, err := extensionSearch(ctx, root, m.Method, query, drafts, skipped)
+		var v any
+		var err error
+		switch method {
+		case "documents.symbols":
+			v, err = outline.run(ctx)
+		case "git.diff", "git.diffDrafts":
+			v, err = extensionPatch(ctx, root, name, op.Staged, drafts, skipped)
+		default:
+			v, err = extensionSearch(ctx, root, method, query, drafts, len(skipped), opts)
+		}
 		// Encode off-thread. Release the slot before replying, so even an
 		// immediate follow-up request sees the worker as idle.
 		reply := extbridge.Message{ID: m.ID, Kind: extbridge.Reply, Error: extbridge.AsError(err)}
@@ -145,7 +199,7 @@ func (c *extensionClient) queryFor(a *app, m extbridge.Message, run uint64, quer
 	}()
 }
 
-func extensionSearch(ctx context.Context, root, method, query string, drafts map[string]*tree, skipped int) (any, error) {
+func extensionSearch(ctx context.Context, root, method, query string, drafts map[string]*tree, skipped int, opts ...matchOptions) (any, error) {
 	if method == "git.changes" {
 		return extensionGitChanges(ctx, root)
 	}
@@ -158,7 +212,18 @@ func extensionSearch(ctx context.Context, root, method, query string, drafts map
 	if paths {
 		go quickSearch(ctx, root, query, out, nil)
 	} else {
-		go searchProject(ctx, root, query, drafts, out, nil)
+		if len(opts) > 0 && opts[0].Folder != "" {
+			dir, err := os.OpenRoot(root)
+			if err != nil {
+				return nil, err
+			}
+			info, err := dir.Stat(opts[0].Folder)
+			dir.Close()
+			if err != nil || !info.IsDir() {
+				return nil, extbridge.Errorf(extbridge.InvalidArgument, "Choose a folder inside this project")
+			}
+		}
+		go searchProject(ctx, root, query, drafts, out, nil, opts...)
 	}
 	var problem string
 	for row := range out {

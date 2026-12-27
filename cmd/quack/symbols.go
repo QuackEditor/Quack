@@ -49,6 +49,10 @@ func symbolRules(kind syntaxKind) []*regexp.Regexp {
 }
 
 func scanSymbols(ctx context.Context, t *tree, kind syntaxKind) ([]declaration, error) {
+	return scanSymbolsLimit(ctx, t, kind, 0)
+}
+
+func scanSymbolsLimit(ctx context.Context, t *tree, kind syntaxKind, limit int) ([]declaration, error) {
 	rules := symbolRules(kind)
 	var list []declaration
 	var end string
@@ -94,6 +98,9 @@ func scanSymbols(ctx context.Context, t *tree, kind syntaxKind) ([]declaration, 
 				}
 			}
 			list = append(list, declaration{name, row, at + bytes.Index(b, line) + loc[2]})
+			if limit > 0 && len(list) >= limit {
+				return false
+			}
 			break
 		}
 		return ctx.Err() == nil

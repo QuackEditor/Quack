@@ -93,6 +93,21 @@ export function activate(): void {
     await ctx.insertSnippet("Hello ${1:name}$0")
     await ctx.newDraft([path, saved.items.length, drafts.items[0]?.line, tabs.items[0]?.path, git.items[0]?.staged, await storage.get("k"), await storage.project.get("k"), "$1"].join(":"))
   } })
+  commands.register("helpers", { async run(ctx) {
+    const choices = await ctx.pickMany([{ label: "A", value: 1 }, { label: "B", value: 2 }])
+    if (!choices) return
+    const hits = await ctx.searchText("o.e", { regex: true, wholeWord: true, ignoreCase: true, folder: "src", includeDrafts: true })
+    const symbols = await ctx.symbols()
+    const problems = await ctx.diagnostics()
+    const diff = await ctx.gitDiff({ path: ctx.target?.path, includeDrafts: true })
+    await ctx.copyText([ctx.target?.kind, choices.join(","), hits.items.length, symbols.items[0]?.name, problems.items[0]?.message, diff.patch].join(":"))
+    await ctx.replaceSelections((await ctx.readSelections()).map(v => v.toUpperCase()))
+    if (ctx.target) {
+      await ctx.previewEdits({ title: "Changes", edits: [{ range: line(0, 0, 1), text: "!" }] })
+    } else {
+      await ctx.showPage({ title: "Report", markdown: "# Results", actions: [{ label: "Go", command: "editor" }, { label: "Open", path: "a.txt" }] })
+    }
+  } })
   commands.register("editor", { run: useEditor })
   commands.register("programs", { run: runPrograms })
   commands.register("services", { run: useServices })

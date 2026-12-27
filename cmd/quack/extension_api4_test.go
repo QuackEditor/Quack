@@ -1,0 +1,322 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/QuackEditor/Quack/internal/extbridge"
+	"github.com/QuackEditor/Quack/internal/lspbridge"
+)
+
+const api4Manifest = `{"id":"test.ext","name":"Test","version":"1.0.0","api":4,"main":"src/main.ts",
+ "fileAssociations":{".txt":"go"},
+ "commands":{"go":{"title":"Go","menus":["selection","file","folder","tab"],"when":{"extensions":[".txt"]}}},
+ "permissions":{"project":"read","documents":"edit","git":"read","clipboard":"write"}}`
+
+func TestExtensionContributions(t *testing.T) {
+	for _, name := range extbridge.AssociationLanguages {
+		if _, ok := fences[name]; !ok {
+			t.Error("missing built-in syntax", name)
+		}
+	}
+	a := manifestApp(t, api4Manifest)
+	if kind, _ := a.doc().languageFor("a.TXT"); kind != goCode {
+		t.Fatal(kind)
+	}
+	for _, tc := range []struct {
+		kind, path       string
+		selection, match bool
+	}{
+		{"editor", "a.txt", false, false}, {"editor", "a.txt", true, true}, {"file", "a.js", false, false}, {"folder", "foo", false, true}, {"tab", "a.TXT", false, true}, {"file", "../outside.txt", false, false},
+	} {
+		var m treeMenu
+		a.addExtensionMenu(&m, tc.kind, tc.path, tc.selection)
+		if (m.extension != nil) != tc.match {
+			t.Error(tc)
+		}
+	}
+	if a.extensions.client != nil {
+		t.Fatal("menu discovery started a host")
+	}
+	a.open("b.txt")
+	if kind, _ := a.doc().languageFor("b.txt"); kind != goCode {
+		t.Fatal("new tab", kind)
+	}
+	a.allowExtension(a.extensions.installed[0])
+	c := connectExtension(a)
+	m := &treeMenu{}
+	a.addExtensionMenu(m, "file", "a.txt", false)
+	a.treeMenu = m
+	a.chooseTreeAction(m.count() - 1)
+	select {
+	case request := <-c.out:
+		var q extbridge.Run
+		must(t, json.Unmarshal(request.Data, &q))
+		if request.Method != extbridge.RunCommand || q.Target == nil || q.Target.Kind != "file" || q.Target.Path != "a.txt" || a.activeName() != "b.txt" {
+			t.Fatal(request.Method, q.Target, a.activeName())
+		}
+	default:
+		t.Fatal("missing menu command")
+	}
+	a.extensions.associations = nil
+	a.useFileAssociations()
+	if kind, _ := a.doc().languageFor("b.txt"); kind == goCode {
+		t.Fatal("cached association survived uninstall")
+	}
+}
+
+func TestExtensionSelections(t *testing.T) {
+	a := manifestApp(t, api4Manifest)
+	d := a.doc()
+	original := contents(d.root)
+	d.carets = []cursor{{8, 12}, {3, 0}}
+	c := connectExtension(a)
+	read := func() []string {
+		m := askQuack(t, a, c, "documents.readSelections", selectionRequest{Run: 1})
+		if m.Error != nil {
+			t.Fatal(m.Error)
+		}
+		var s []string
+		must(t, json.Unmarshal(m.Data, &s))
+		return s
+	}
+	replace := func(texts ...string) *extbridge.Error {
+		return askQuack(t, a, c, "documents.replaceSelections", selectionRequest{Run: 1, Texts: texts}).Error
+	}
+	if got := read(); !slices.Equal(got, []string{"one", "🦆"}) {
+		t.Fatal(got)
+	}
+	if replace("missing") == nil {
+		t.Fatal("accepted missing replacement")
+	}
+	d.carets[0] = point(4)
+	if e := replace("a", "b"); e == nil || e.Code != extbridge.StaleDocument {
+		t.Fatal(e)
+	}
+	d.carets[0] = cursor{8, 12}
+	read()
+	if e := replace("1", "duck"); e != nil || contents(d.root) != "1\ntwo duck x\n" || d.main() != point(1) {
+		t.Fatal(e, contents(d.root), d.carets)
+	}
+	d.history(false)
+	if contents(d.root) != original || len(d.carets) != 2 {
+		t.Fatal("undo")
+	}
+	d.apply([]change{{0, 0, strings.Repeat("x", extbridge.MaxText+1)}}, false)
+	d.set(cursor{0, 3})
+	a.extensions.runs[1].origin = a.extensionOrigin()
+	if got := read(); !slices.Equal(got, []string{"xxx"}) {
+		t.Fatal(got)
+	}
+	d.set(cursor{0, extbridge.MaxText + 1})
+	a.extensions.runs[1].origin = a.extensionOrigin()
+	if m := askQuack(t, a, c, "documents.readSelections", selectionRequest{Run: 1}); m.Error == nil || m.Error.Code != extbridge.TooLarge {
+		t.Fatal(m.Error)
+	}
+}
+
+func TestExtensionPickManyAndCopy(t *testing.T) {
+	a := manifestApp(t, api4Manifest)
+	c := connectExtension(a)
+	old := extensionCopy
+	defer func() { extensionCopy = old }()
+	var copied string
+	extensionCopy = func(s string) bool { copied = s; return true }
+	copy := func(s string) *extbridge.Error {
+		return askQuack(t, a, c, "ui.copyText", selectionRequest{Run: 1, Text: s}).Error
+	}
+	a.focused = false
+	if copy("unfocused") == nil || copied != "" {
+		t.Fatal("wrote without focus")
+	}
+	a.focused = true
+	if copy("a\x00b") == nil || copy("🦆") != nil || copied != "🦆" {
+		t.Fatal(copied)
+	}
+	start := func() {
+		sendQuack(c, "ui.pickMany", map[string]any{"run": 1, "items": []extbridge.PickItem{{Label: "First"}, {Label: "Second"}, {Label: "Third"}}})
+		waitExtensions(t, a, "picker", func() bool { return a.picker != nil })
+	}
+	start()
+	pickMenu(t, a, "[ ] Third")
+	pickMenu(t, a, "[ ] First")
+	pickMenu(t, a, "Done")
+	if m := quackReply(t, a, c); m.Error != nil || string(m.Data) != "[0,2]" {
+		t.Fatal(m.Error, string(m.Data))
+	}
+	start()
+	press(a, "Escape", 0)
+	if m := quackReply(t, a, c); m.Error != nil || len(m.Data) > 0 && string(m.Data) != "null" {
+		t.Fatal(m.Error, string(m.Data))
+	}
+}
+
+func TestExtensionEditPreview(t *testing.T) {
+	a := manifestApp(t, api4Manifest)
+	c := connectExtension(a)
+	d := a.doc()
+	original := contents(d.root)
+	edit := extbridge.Edit{Range: extbridge.Range{End: extbridge.Position{Character: 3}}, Text: "ONE"}
+	preview := func() *extensionPage {
+		a.extensions.runs[1].origin = a.extensionOrigin()
+		m := askQuack(t, a, c, "documents.previewEdits", selectionRequest{Run: 1, Title: "Edit", Edits: []extbridge.Edit{edit}, Revision: a.extensionRevision(d)})
+		p := a.page()
+		if m.Error != nil || p == nil || !strings.Contains(p.card.text, "-one\n+ONE\n") || contents(d.root) != original {
+			t.Fatal(m.Error, p, contents(d.root))
+		}
+		return p
+	}
+	a.pageAction(preview(), 1)
+	if a.page() != nil || contents(d.root) != original {
+		t.Fatal("discard")
+	}
+	a.pageAction(preview(), 0)
+	if a.page() != nil || contents(d.root) != "ONE\ntwo 🦆 x\n" {
+		t.Fatal("apply", contents(d.root))
+	}
+	d.history(false)
+	p := preview()
+	d.apply([]change{{0, 0, "later "}}, false)
+	a.pageAction(p, 0)
+	if contents(d.root) != "later "+original {
+		t.Fatal("applied stale preview")
+	}
+}
+
+func TestExtensionActionPage(t *testing.T) {
+	a := manifestApp(t, api4Manifest)
+	c := connectExtension(a)
+	show := func(actions ...extbridge.PageAction) *extbridge.Error {
+		return askQuack(t, a, c, "ui.actionPage", extbridge.Page{Run: 1, Title: "Results", Text: "Example", Actions: actions}).Error
+	}
+	for _, v := range []extbridge.PageAction{{Path: "../a.txt"}, {Command: "other"}, {Path: "b.txt", Command: "go"}, {Path: "a.txt", Position: &extbridge.Position{Line: -1}}} {
+		v.Label = "Open"
+		if show(v) == nil || a.page() != nil {
+			t.Fatal(v)
+		}
+	}
+	if e := show(extbridge.PageAction{Label: "Go", Command: "go"}, extbridge.PageAction{Label: "Open", Path: "b.txt"}); e != nil {
+		t.Fatal(e)
+	}
+	a.pageAction(a.page(), -1)
+	pickMenu(t, a, "Open")
+	waitExtensions(t, a, "file", func() bool { a.pollPage(); return a.current().Name == "b.txt" })
+	if a.page() != nil {
+		t.Fatal("page still open")
+	}
+}
+
+func TestExtensionReports(t *testing.T) {
+	a := manifestApp(t, api4Manifest)
+	d := a.doc()
+	d.apply([]change{{0, d.root.len(), "package sample\nfunc Hello() {}\n"}}, false)
+	c := connectExtension(a)
+	read := func(method string, q extensionScanOptions, v any) {
+		q.Run = 1
+		m := askQuack(t, a, c, method, q)
+		if m.Error != nil {
+			t.Fatal(method, m.Error)
+		}
+		must(t, json.Unmarshal(m.Data, v))
+	}
+	var symbols extensionResults[extensionSymbol]
+	read("documents.symbols", extensionScanOptions{}, &symbols)
+	if !slices.Equal(symbols.Items, []extensionSymbol{{"Hello", 1}}) {
+		t.Fatal(symbols)
+	}
+	a.session.problems.shown = map[string][]lspbridge.Diagnostic{"a.txt": {{Message: "test", Code: "W", Severity: lspbridge.Warning}}, "../other": {{Message: "private"}}}
+	var problems extensionResults[reportedProblem]
+	read("project.diagnostics", extensionScanOptions{}, &problems)
+	if len(problems.Items) != 1 || problems.Items[0].Severity != "warning" || problems.Items[0].Code != "W" {
+		t.Fatal(problems)
+	}
+	must(t, os.Mkdir(filepath.Join(a.root, "src"), 0700))
+	must(t, os.WriteFile(filepath.Join(a.root, "src", "b.txt"), []byte("One oneMore ONE\n"), 0600))
+	var hits extensionResults[extensionHit]
+	read("project.searchTextOptions", extensionScanOptions{Query: "o.e", Regex: true, WholeWord: true, IgnoreCase: true, Folder: "src"}, &hits)
+	if len(hits.Items) != 2 || hits.Items[0].Path != "src/b.txt" {
+		t.Fatal(hits)
+	}
+	read("project.searchDraftsOptions", extensionScanOptions{Query: "HELLO", IgnoreCase: true}, &hits)
+	if len(hits.Items) != 1 || hits.Items[0].Line != 1 {
+		t.Fatal(hits)
+	}
+	if m := askQuack(t, a, c, "project.searchTextOptions", extensionScanOptions{Run: 1, Query: "a", Folder: "../"}); m.Error == nil {
+		t.Fatal("escaped folder")
+	}
+}
+
+func TestExtensionUnifiedDiff(t *testing.T) {
+	for _, tc := range []struct{ old, next, want string }{
+		{"", "a\n", "@@ -0,0 +1,1 @@\n+a\n"},
+		{"a\n", "", "@@ -1,1 +0,0 @@\n-a\n"},
+		{"a\nb\nc\nd\n", "a\nB\nc\nD\n", "@@ -1,4 +1,4 @@\n a\n-b\n+B\n c\n-d\n+D\n"},
+		{"a", "a\n", "@@ -1,1 +1,1 @@\n-a\n\\ No newline at end of file\n+a\n"},
+	} {
+		var out bytes.Buffer
+		must(t, writeDiff(context.Background(), &out, []byte(tc.old), []byte(tc.next)))
+		if out.String() != tc.want {
+			t.Errorf("diff %q, want %q", out.String(), tc.want)
+		}
+	}
+}
+
+func TestExtensionGitPatch(t *testing.T) {
+	root, git := gitFixture(t)
+	dir := filepath.Join(root, "sub")
+	must(t, os.Mkdir(dir, 0700))
+	write := func(name, text string) { must(t, os.WriteFile(filepath.Join(root, name), []byte(text), 0600)) }
+	write("outside", "base\n")
+	write("sub/a[1].txt", "base\n")
+	git("add", ".")
+	git("commit", "-qm", "init")
+	write("outside", "SECRET\n")
+	write("sub/a[1].txt", "staged\n")
+	git("add", "sub")
+	write("sub/a[1].txt", "disk\n")
+	for _, tc := range []struct {
+		staged          bool
+		draft, from, to string
+	}{
+		{true, "", "base", "staged"}, {false, "", "staged", "disk"}, {false, "draft", "staged", "draft"}, {false, "staged", "", ""},
+	} {
+		for _, name := range []string{"", "a[1].txt"} {
+			drafts := map[string]*tree{}
+			if tc.draft != "" {
+				drafts["a[1].txt"] = tiny(tc.draft + "\n")
+			}
+			v, err := extensionPatch(context.Background(), dir, name, tc.staged, drafts, nil)
+			must(t, err)
+			patch := v.(gitPatch)
+			if patch.SkippedDrafts != 0 || patch.Truncated || strings.Contains(patch.Patch, "SECRET") || tc.draft != "" && strings.Contains(patch.Patch, "disk") || tc.to == "" && patch.Patch != "" || tc.to != "" && !strings.Contains(patch.Patch, "-"+tc.from+"\n+"+tc.to+"\n") {
+				t.Fatal(tc, name, patch)
+			}
+		}
+	}
+	// Deleting every byte in a loaded document leaves a nil root. A
+	// restored, unloaded draft also has no tree but must hide the disk diff.
+	for _, unloaded := range []bool{false, true} {
+		skipped := map[string]bool{}
+		if unloaded {
+			skipped["a[1].txt"] = true
+		}
+		v, err := extensionPatch(context.Background(), dir, "", false, map[string]*tree{"a[1].txt": nil}, skipped)
+		must(t, err)
+		patch := v.(gitPatch)
+		if patch.SkippedDrafts != len(skipped) || strings.Contains(patch.Patch, "disk") || strings.Contains(patch.Patch, "-staged\n") == unloaded {
+			t.Fatal(unloaded, patch)
+		}
+	}
+	write("sub/a[1].txt", strings.Repeat("x", patchLimit+1))
+	v, err := extensionPatch(context.Background(), dir, "", false, nil, nil)
+	must(t, err)
+	if !v.(gitPatch).Truncated || len(v.(gitPatch).Patch) > patchLimit {
+		t.Fatal("unbounded patch")
+	}
+}

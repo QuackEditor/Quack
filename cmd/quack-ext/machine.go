@@ -314,6 +314,10 @@ func (m *machine) allowed(method string) error {
 	p := m.manifest.Permissions
 	need := ""
 	switch method {
+	case "ui.copyText", "ui.pickMany", "ui.actionPage", "documents.readSelections", "documents.replaceSelections", "documents.previewEdits", "documents.symbols", "project.diagnostics", "project.searchTextOptions", "project.searchDraftsOptions", "git.diff", "git.diffDrafts":
+		if m.manifest.API < 4 {
+			return extbridge.Errorf(extbridge.PermissionDenied, method+" requires api 4")
+		}
 	case "documents.listTabs", "documents.newDraft", "documents.insertSnippet", "project.findFiles", "project.searchText", "project.searchDrafts", "git.changes", "storage.project.get", "storage.project.set", "storage.project.remove":
 		if m.manifest.API < 3 {
 			return extbridge.Errorf(extbridge.PermissionDenied, method+" requires api 3")
@@ -328,20 +332,24 @@ func (m *machine) allowed(method string) error {
 		if len(p.Formatters) == 0 {
 			need = "formatters"
 		}
-	case "documents.listTabs", "documents", "documents.active", "documents.read", "documents.select":
+	case "ui.copyText":
+		if p.Clipboard != "write" {
+			need = `"clipboard": "write"`
+		}
+	case "documents.readSelections", "documents.symbols", "documents.listTabs", "documents", "documents.active", "documents.read", "documents.select":
 		if p.Documents == "" {
 			need = `"documents": "read"`
 		}
-	case "documents.newDraft", "documents.insertSnippet", "documents.edit":
+	case "documents.replaceSelections", "documents.previewEdits", "documents.newDraft", "documents.insertSnippet", "documents.edit":
 		if p.Documents != "edit" {
 			need = `"documents": "edit"`
 		}
-	case "project.readFile", "project.findFiles", "project.searchText", "project.searchDrafts", "git.changes":
+	case "project.diagnostics", "project.searchTextOptions", "project.searchDraftsOptions", "git.diff", "git.diffDrafts", "project.readFile", "project.findFiles", "project.searchText", "project.searchDrafts", "git.changes":
 		if p.Project == "" {
 			need = `"project": "read"`
-		} else if method == "project.searchDrafts" && p.Documents == "" {
+		} else if (strings.HasPrefix(method, "project.searchDrafts") || method == "project.diagnostics" || method == "git.diffDrafts") && p.Documents == "" {
 			need = `"documents": "read"`
-		} else if method == "git.changes" && p.Git == "" {
+		} else if strings.HasPrefix(method, "git.") && p.Git == "" {
 			need = `"git": "read"`
 		}
 	case "git.status":

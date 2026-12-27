@@ -61,6 +61,8 @@ type document struct {
 	version     uint64
 	serial      uint64 // names the document in revisions for extensions
 	pending     int
+
+	associations *fileAssociations
 }
 
 // The source keeps skipping the signature it was opened with, whatever

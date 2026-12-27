@@ -71,7 +71,7 @@ func TestToolManifest(t *testing.T) {
 	if _, err := ParseManifest([]byte(v1 + "{}}")); err != nil {
 		t.Fatal(err)
 	}
-	if Supports(0) || !Supports(1) || !Supports(2) || !Supports(3) || Supports(4) {
+	if Supports(0) || !Supports(1) || !Supports(2) || !Supports(3) || !Supports(4) || Supports(5) {
 		t.Fatal("API range")
 	}
 }
@@ -107,6 +107,17 @@ func TestChangedPathsGrant(t *testing.T) {
 	}
 }
 
+func TestAPI4ReadGrants(t *testing.T) {
+	for name, p := range map[string]Permissions{"Git diffs": {Project: "read", Git: "read"}, "Problems": {Project: "read", Documents: "read"}} {
+		m := Manifest{API: 3, Permissions: p}
+		old := m.Digest()
+		m.API = 4
+		if old == m.Digest() || !strings.Contains(strings.Join(m.Describe(), " "), name) {
+			t.Error("grant did not include", name)
+		}
+	}
+}
+
 func TestFormatterDescribeConfigSearch(t *testing.T) {
 	p := Permissions{Formatters: []Formatter{
 		{Name: "Go", Files: []string{".go"}, Command: []string{"gofmt"}},
@@ -121,5 +132,33 @@ func TestFormatterDescribeConfigSearch(t *testing.T) {
 	}
 	if got := p.Describe(); !slices.Equal(got, want) {
 		t.Fatalf("got  %q\nwant %q", got, want)
+	}
+}
+
+func TestManifestContributions(t *testing.T) {
+	const base = `{"id":"test.pack","name":"Pack","version":"1.0.0","api":4,`
+	const assoc = `"fileAssociations":{".templ":"html",".foo":"plain text"}`
+	const code = `"main":"main.ts","commands":{"go":{"title":"Go","menus":["file","tab"],"when":{"extensions":[".go"]}}},"permissions":{"clipboard":"write"}`
+	for _, valid := range []string{assoc, code} {
+		if _, err := ParseManifest([]byte(base + valid + "}")); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := ParseManifest([]byte(strings.Replace(base, "4", "3", 1) + valid + "}")); err == nil {
+			t.Error("accepted API 3", valid)
+		}
+	}
+	for _, invalid := range []string{
+		strings.Replace(assoc, "html", "unknown", 1), strings.Replace(assoc, ".templ", "templ", 1), strings.Replace(assoc, ".foo", ".FOO", 1),
+		assoc + `,"permissions":{"clipboard":"write"}`,
+		strings.Replace(code, "write", "read", 1), strings.Replace(code, "tab", "file", 1), strings.Replace(code, "tab", "unknown", 1),
+		strings.Replace(code, ".go", "*.go", 1), strings.Replace(code, `"menus":["file","tab"],`, "", 1),
+	} {
+		if _, err := ParseManifest([]byte(base + invalid + "}")); err == nil {
+			t.Error("accepted", invalid)
+		}
+	}
+	p := Permissions{Clipboard: "write"}
+	if p.Digest() == (Permissions{}).Digest() || len(p.Describe()) != 1 {
+		t.Fatal("clipboard missing from approval")
 	}
 }

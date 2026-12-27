@@ -598,6 +598,7 @@ type session struct {
 	FormatOnSave map[string]string `json:",omitempty"`
 	Programs     map[string]string `json:",omitempty"` // that the user typed in, by extension and name
 	World        *world            `json:",omitempty"`
+	associations *fileAssociations
 	problems     projectProblems
 	capture      func() *world
 	root, state  string
@@ -771,10 +772,16 @@ func (s *session) doc() *document {
 // a preview does not lose the preference or transfer it to another file.
 func (s *session) loadTab(t *tab) error {
 	if t.doc != nil {
+		if t.doc.associations != s.associations {
+			t.doc.setAssociations(s.associations)
+		}
 		return nil
 	}
 	if err := t.loadFrom(s.root, s.remote); err != nil {
 		return err
+	}
+	if s.associations != nil {
+		t.doc.setAssociations(s.associations)
 	}
 	if value, ok := s.Indents[t.Name]; ok {
 		if value.Size >= 1 && value.Size <= maxTabSize {

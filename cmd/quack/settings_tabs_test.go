@@ -24,6 +24,7 @@ func settingsApp(w int) *app {
 		}
 	}
 	a.small.glyphs['🦆'] = a.small.glyphs['x']
+	a.small.glyphs['↑'], a.small.glyphs['↓'] = a.small.glyphs['x'], a.small.glyphs['x']
 	a.tabMask = box{w: 112, h: 3 * 40}
 	a.scrollCap = box{w: 8, h: 8}
 	a.prefs.FontLigatures = false
@@ -207,6 +208,68 @@ func TestFindBlurLayout(t *testing.T) {
 			}
 		} else if find.x != m.x || find.y < m.y+m.h {
 			t.Fatal("expected find toggle below minimap", m, find)
+		}
+	}
+}
+
+func TestAppearanceOrder(t *testing.T) {
+	a := themePickerApp(t)
+	press(a, "Escape", 0)
+	a.settingsView()
+	previous := a.pageScroll().origin() + a.settings.top() + a.previewHeight()
+	for _, id := range []setting{interfaceFamily, fontFamily, themeFamily, firstTheme, firstLogoColor} {
+		var y int
+		for _, c := range a.settings.controls {
+			if c.id == id {
+				y = c.y
+			}
+		}
+		if y <= previous {
+			t.Fatalf("control %d at %d after %d", id, y, previous)
+		}
+		previous = y
+	}
+}
+
+func TestFontPickerSearch(t *testing.T) {
+	for _, family := range []setting{interfaceFamily, fontFamily} {
+		a := settingsApp(1100)
+		s := a.settings
+		prefs := a.prefs
+		s.focus = family
+		press(a, "Space", 0)
+		a.typed(" ")
+		if a.settingsField() == nil || s.keys.filter.text != "" {
+			t.Fatal("opening did not focus a clean search")
+		}
+		// Avoid relying on the font families installed on the test machine.
+		s.choices = []fontChoice{{"Default", ""}, {"Sample Mono", "a"}, {"Other Mono", "b"}, {"Sample Sans", "c"}}
+		s.fonts, s.fontIndex = s.choices, 0
+		a.typed("mOnO")
+		press(a, "Down", 0)
+		if len(s.fonts) != 2 || s.fontIndex != 1 {
+			t.Fatal(s.fonts, s.fontIndex)
+		}
+		press(a, "Space", 0)
+		a.typed(" Sample")
+		a.settingsView()
+		if !s.open || len(s.fonts) != 1 || s.fonts[0].path != "a" {
+			t.Fatal(s.fonts)
+		}
+		a.typed("x")
+		a.settingsView()
+		press(a, "Down", 0)
+		press(a, "Return", 0)
+		if !s.open || len(s.fonts) != 0 {
+			t.Fatal("empty list accepted a choice")
+		}
+		press(a, "Backspace", 0)
+		if len(s.fonts) != 1 {
+			t.Fatal("backspace did not refilter")
+		}
+		press(a, "Escape", 0)
+		if s.open || a.prefs != prefs {
+			t.Fatal("cancel changed font preferences")
 		}
 	}
 }

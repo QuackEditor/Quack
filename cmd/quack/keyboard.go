@@ -303,7 +303,7 @@ func (a *app) profileKey(e *event) bool {
 	if modifierKey(e.key) {
 		return true
 	}
-	if e.key == "Escape" && a.settings != nil && a.settings.searchingThemes() && a.picker == nil {
+	if e.key == "Escape" && a.settings != nil && a.settings.open && a.picker == nil {
 		return false
 	}
 	a.arrow = arrowMotion{}
@@ -353,6 +353,9 @@ func (a *app) profileKey(e *event) bool {
 		if a.emacsKey(e) {
 			return true
 		}
+	} else if f.area == "settings" && a.settings.open && e.ctrl && !e.alt && !e.shift && (e.key == "N" || e.key == "P") {
+		// In Vim insert mode j and k are search text. Use completion keys for the list.
+		*e = event{kind: e.kind, key: map[string]string{"N": "Down", "P": "Up"}[e.key]}
 	} else if f.doc != nil || f.field != nil {
 		if a.vimKey(e) {
 			return true

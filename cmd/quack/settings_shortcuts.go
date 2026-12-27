@@ -48,7 +48,7 @@ func (a *app) settingsField() *input {
 	if s == nil || s.keys.recording != 0 {
 		return nil
 	}
-	if s.searchingThemes() || s.group == shortcutSettings && s.focus == shortcutFilter || s.browsing() && s.focus == extensionFilter {
+	if s.open || s.group == shortcutSettings && s.focus == shortcutFilter || s.browsing() && s.focus == extensionFilter {
 		return &s.keys.filter
 	}
 	return nil
@@ -75,8 +75,8 @@ func (a *app) settingsText() (handled bool) {
 func (a *app) filterSettings() {
 	s := a.settings
 	a.stopScroll()
-	if s.searchingThemes() {
-		a.filterThemes()
+	if s.open {
+		a.filterChoices()
 		return
 	}
 	// Keep the filter where it is and show the best matches below it.

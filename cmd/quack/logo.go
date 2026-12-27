@@ -160,11 +160,9 @@ func (p *painter) coloredLogo(id logoKind, x, y, index int) {
 	}
 }
 
-// Reuse the silhouette, highlights and shadows at each size. Changing a
-// theme or drawing the whole picker only changes the colors of the quads.
+// Tint only the artwork. A silhouette behind it would fill the eye and wing
+// instead of letting the surface under the duck show through.
 func (p *painter) tintLogo(id logoKind, x, y int, color ink) {
-	drop := logoDrop[id]
-	p.icon(iconDuckShadow+symbol(id), x+drop, y+drop, p.fg.opacity(100))
 	tiles := &p.logoTints[id]
 	var masks [3]*image.Alpha
 	for i, c := range [...]ink{color, 0xffffff, 0} {

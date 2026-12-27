@@ -603,10 +603,19 @@ func TestProfileMenus(t *testing.T) {
 			t.Fatal("indent nav", mode)
 		}
 		press(a, "Escape", 0)
-		a.settings = &settingsPage{open: true, fonts: []fontChoice{{name: "a"}, {name: "b"}}}
-		down()
+		fonts := []fontChoice{{"Default", ""}, {"JetBrains Mono", "a"}, {"JuliaMono", "b"}}
+		a.settings = &settingsPage{open: true, family: fontFamily, focus: fontFamily, fonts: fonts, choices: fonts}
+		typeKeys(a, "j")
+		if a.settings.keys.filter.text != "j" || len(a.settings.fonts) != 2 {
+			t.Fatal("font search", mode)
+		}
+		press(a, "N", ctrl)
 		if a.settings.fontIndex != 1 {
 			t.Fatal("font nav", mode)
+		}
+		press(a, "P", ctrl)
+		if a.settings.fontIndex != 0 {
+			t.Fatal("font nav up", mode)
 		}
 		press(a, "Escape", 0)
 		press(a, "Escape", 0)

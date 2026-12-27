@@ -1,6 +1,10 @@
 package main
 
-import "time"
+import (
+	"slices"
+	"strings"
+	"time"
+)
 
 type setting int
 
@@ -71,7 +75,7 @@ type settingsPage struct {
 	discovery      discoveryPage
 	fonts          []fontChoice // for the open menu
 	family         setting      // the control that opened it
-	themeChoices   []fontChoice // before filtering
+	choices        []fontChoice // before filtering
 	originalTheme  *palette
 	themeHover     setting
 	beforeHover    *palette
@@ -132,8 +136,9 @@ func (a *app) closeSettingsMenu() {
 	}
 	if s.searchingThemes() {
 		a.palette = s.originalTheme
-		s.originalTheme, s.themeChoices = nil, nil
+		s.originalTheme = nil
 	}
+	s.choices = nil
 	s.open, s.pressed = false, 0
 	a.stopScroll()
 	a.paint = true
@@ -146,8 +151,8 @@ func (a *app) settingsHit(x, y int) setting {
 		return backToEditor
 	}
 	if s.open {
-		if s.searchingThemes() && s.keys.filterBox.has(x, y) {
-			return themeFamily
+		if s.keys.filterBox.has(x, y) {
+			return s.family
 		}
 		if s.menu.has(x, y) {
 			if x >= s.menu.x+s.menu.w-scrollW && a.fontList().limit() > 0 {
@@ -198,6 +203,45 @@ func (p *preferences) fontPath(family setting) *string {
 	return &p.FontFile
 }
 
+func (s *settingsPage) selectedPath(p *preferences) string {
+	if s.family == themeFamily {
+		return p.Theme
+	}
+	return *p.fontPath(s.family)
+}
+
+// Filter the original, sorted choices. Keep the highlighted row if it still matches.
+func (a *app) filterChoices() {
+	s := a.settings
+	a.hoverTheme(0)
+	current := s.selectedPath(&a.prefs)
+	if s.fontIndex >= 0 {
+		current = s.fonts[s.fontIndex].path
+	}
+	words := strings.Fields(strings.ToLower(s.keys.filter.text))
+	s.fonts = make([]fontChoice, 0, len(s.choices))
+	for _, choice := range s.choices {
+		name := choice.name
+		if s.searchingThemes() {
+			// Also find Rosé Pine when typing "rose".
+			_, slug, _ := strings.Cut(choice.path, "/")
+			name += " " + slug
+		}
+		name = strings.ToLower(name)
+		if !slices.ContainsFunc(words, func(w string) bool { return !strings.Contains(name, w) }) {
+			s.fonts = append(s.fonts, choice)
+		}
+	}
+	s.fontIndex = s.currentFont(current)
+	if s.fontIndex < 0 && len(s.fonts) > 0 {
+		s.fontIndex = 0
+	}
+	s.fontScroll = position(max(0, s.fontIndex-2))
+	if s.searchingThemes() {
+		a.previewTheme()
+	}
+}
+
 func (a *app) changeSetting(id setting) {
 	s, p := a.settings, a.prefs
 	a.closeSettingsMenu()
@@ -224,17 +268,14 @@ func (a *app) changeSetting(id setting) {
 			if len(s.fonts) == 0 {
 				return
 			}
-			s.themeChoices, s.originalTheme = s.fonts, a.palette
-			s.keys.filter.set("")
-			s.focus = id
-			s.fontIndex = s.currentFont(p.Theme)
-			// In short windows bring the code sample into view with the field.
-			a.pageScroll().moveTo(s.top() + themeTilesH + logoColorsH - 20)
+			s.originalTheme = a.palette
 		} else {
 			s.fonts = installedFonts(*p.fontPath(id), id == fontFamily)
-			s.fontIndex = max(0, s.currentFont(*p.fontPath(id)))
 		}
-		s.open, s.family = true, id
+		s.open, s.family, s.focus = true, id, id
+		s.choices = s.fonts
+		s.keys.filter.set("")
+		s.fontIndex = s.currentFont(s.selectedPath(&p))
 		s.fontScroll = position(max(0, s.fontIndex-2))
 		return
 	case id >= firstFont:
@@ -354,7 +395,7 @@ func (a *app) settingsMouse(e event) {
 	s := a.settings
 	x, y := e.x, e.y
 	button, id := a.strip.hit(x, y), a.settingsHit(x, y)
-	filter := id == shortcutFilter || id == extensionFilter || id == themeFamily && s.searchingThemes()
+	filter := id == shortcutFilter || id == extensionFilter || s.open && id != 0 && id == s.family
 	group, overTab := s.tabAt(x, y)
 	a.paint = true
 	switch e.kind {
@@ -396,7 +437,7 @@ func (a *app) settingsMouse(e event) {
 		if i, part, ok := a.settingsHit(e.x, e.y).shortcut(); !ok || part == editShortcut || shortcutSetting(i, editShortcut) != s.keys.recording {
 			a.stopRecording()
 		}
-		if !s.searchingThemes() {
+		if !s.open {
 			s.focus = 0
 		}
 		if button == settingsButton {
@@ -492,12 +533,12 @@ func (a *app) settingsKey(e event) {
 		switch e.key {
 		case "Escape", "Tab":
 			a.closeSettingsMenu()
-		case "Return", "Keypad Enter", "Space":
-			if s.fontIndex >= 0 && !(s.searchingThemes() && e.key == "Space") {
+		case "Return", "Keypad Enter":
+			if s.fontIndex >= 0 {
 				a.changeSetting(firstFont + setting(s.fontIndex))
 			}
 		case "Home", "End":
-			if s.searchingThemes() {
+			if s.searchingThemes() || s.keys.filter.text != "" {
 				s.keys.filter.key(e)
 				return
 			}
@@ -531,12 +572,10 @@ func (a *app) settingsKey(e event) {
 				a.previewTheme()
 			}
 		default:
-			if s.searchingThemes() {
-				f := &s.keys.filter
-				before := f.text
-				f.key(e)
-				a.fieldChanged(f, before)
-			}
+			f := &s.keys.filter
+			before := f.text
+			f.key(e)
+			a.fieldChanged(f, before)
 		}
 		return
 	}
@@ -595,7 +634,7 @@ func (a *app) settingsKey(e event) {
 	case "Return", "Keypad Enter", "Space":
 		if s.focus != 0 {
 			a.changeSetting(s.focus)
-			if s.searchingThemes() && e.key == "Space" {
+			if s.open && e.key == "Space" {
 				a.keys.skipText = e.key
 			}
 		}

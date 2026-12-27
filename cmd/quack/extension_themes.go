@@ -80,32 +80,6 @@ func (s *extensionScan) themeChoices() []fontChoice {
 	return choices
 }
 
-// Filter the original, sorted choices. Keep the preview if it still matches.
-func (a *app) filterThemes() {
-	s := a.settings
-	a.hoverTheme(0)
-	current := a.prefs.Theme
-	if s.fontIndex >= 0 {
-		current = s.fonts[s.fontIndex].path
-	}
-	words := strings.Fields(strings.ToLower(s.keys.filter.text))
-	s.fonts = make([]fontChoice, 0, len(s.themeChoices))
-	for _, choice := range s.themeChoices {
-		// The slug also finds names like Rosé Pine when typing "rose".
-		_, slug, _ := strings.Cut(choice.path, "/")
-		name := strings.ToLower(choice.name + " " + slug)
-		if !slices.ContainsFunc(words, func(w string) bool { return !strings.Contains(name, w) }) {
-			s.fonts = append(s.fonts, choice)
-		}
-	}
-	s.fontIndex = s.currentFont(current)
-	if s.fontIndex < 0 && len(s.fonts) > 0 {
-		s.fontIndex = 0
-	}
-	s.fontScroll = position(max(0, s.fontIndex-2))
-	a.previewTheme()
-}
-
 // Only change the live colors. The saved theme and its startup cache stay
 // untouched until a row is accepted through changeSetting.
 func (a *app) previewTheme() {

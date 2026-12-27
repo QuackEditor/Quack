@@ -31,6 +31,7 @@ type projectProblems struct {
 	published        map[string]map[string][]lspbridge.Diagnostic // by extension, then like files
 	muted            bool                                         // leave out files, since servers are off
 	shown            map[string][]lspbridge.Diagnostic            // all of them
+	folders          map[string]int                               // highest severity among descendants
 	folded           map[string]bool
 	tabs             map[string]bool // files eligible for open-tab diagnostics
 	row              position
@@ -213,7 +214,15 @@ func (p *projectProblems) layout() {
 		}
 		return comparePaths(a.name, b.name)
 	})
+	clear(p.folders)
 	for _, h := range heads {
+		// Errors come first, so an already marked ancestor is final.
+		for dir := gitParent(h.name); dir != "" && p.folders[dir] == 0; dir = gitParent(dir) {
+			if p.folders == nil {
+				p.folders = make(map[string]int)
+			}
+			p.folders[dir] = p.severity(h.name)
+		}
 		p.rows = append(p.rows, h)
 		if p.folded[h.name] {
 			continue

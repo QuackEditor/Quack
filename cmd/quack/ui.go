@@ -351,10 +351,13 @@ func (a *app) drawSidebarPane(p sidebarPane) {
 			if p.first > 0 {
 				x -= 16 // The section heading is outside the tree.
 			}
+			severity := 0
 			if e.dir {
 				icon := iconRight
 				if a.expanded(e) {
 					icon = iconDown
+				} else {
+					severity = a.session.problems.folders[e.name]
 				}
 				a.icon(icon, x+7, mid, a.dim)
 			} else {
@@ -396,7 +399,6 @@ func (a *app) drawSidebarPane(p sidebarPane) {
 			}
 			left := x + 24
 			room := a.clip.w - left
-			severity := 0
 			if !e.dir && kind != gitDeleted {
 				severity = a.session.problems.severity(e.name)
 			}

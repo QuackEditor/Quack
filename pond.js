@@ -122,9 +122,11 @@ export function frameClock(draw) {
   }
 }
 
-export function startPond(canvas, logo) {
+export function startPond(canvas, logo, directoryFooter = null) {
   const ctx = canvas.getContext('2d')
   const upper = bank(), lower = bank(), corner = [offset(), offset()]
+  const west = directoryFooter && bank()
+  let menuGap, shore, wide, inView = true
   const flies = Array.from({ length: 11 }, offset)
   const above = dragon(.68, .55, -.25)
   const left = dragon(.46, .62, -.9)
@@ -150,13 +152,32 @@ export function startPond(canvas, logo) {
     cy = mark.top + mark.height / 2 - rect.top
     rx = mark.width / 2
     ry = mark.height / 2
-    gap = document.querySelector('.tagline').getBoundingClientRect().top - mark.bottom
+    if (!directoryFooter) gap = document.querySelector('.tagline').getBoundingClientRect().top - mark.bottom
     scale = min(w / 860, h / 620, 1.8)
     layoutFlights()
     repaint()
   }
 
+  // The directory canvas is fixed while its header and footer scroll.
+  function layoutDirectory() {
+    const mark = logo.getBoundingClientRect()
+    cy = mark.top + ry
+    side = mark.left
+    wide = side > 134
+    scale = min(1.38, h / 660, w / 940)
+    shore = wide ? h : max(h, directoryFooter.getBoundingClientRect().bottom + 238 * scale)
+    menuGap = document.querySelector('nav').getBoundingClientRect().left - mark.right
+    if (menuGap > 70) lane(above, mark.right, mark.top - 32, menuGap, mark.height + 64, .86)
+    const width = wide ? side : .46 * w
+    const height = wide ? .72 * h : 145 * scale
+    const y = wide ? .1 * h : shore - 212 * scale
+    lane(left, 0, y, width, height, scale * .88)
+    lane(right, w - width, y, width, height, scale * .88)
+    inView = wide || mark.bottom > -80 || shore < h + 238 * scale
+  }
+
   function layoutFlights() {
+    if (directoryFooter) return layoutDirectory()
     const rect = canvas.getBoundingClientRect()
     const content = document.querySelector('.features').getBoundingClientRect()
     top = max(0, -rect.top)
@@ -190,10 +211,13 @@ export function startPond(canvas, logo) {
     halo.addColorStop(0, color('spark'))
     halo.addColorStop(.5, color('spark') + '40')
     halo.addColorStop(1, color('spark') + '00')
-    const waterline = ctx.createLinearGradient(0, cy + ry, 0, cy + ry + gap)
-    waterline.addColorStop(0, color('teal'))
-    waterline.addColorStop(.5, color('teal'))
-    waterline.addColorStop(1, color('teal') + '00')
+    let waterline = color('teal')
+    if (!directoryFooter) {
+      waterline = ctx.createLinearGradient(0, cy + ry, 0, cy + ry + gap)
+      waterline.addColorStop(0, color('teal'))
+      waterline.addColorStop(.5, color('teal'))
+      waterline.addColorStop(1, color('teal') + '00')
+    }
     colors = {
       leaf: [72, 130, 192, 255].map(n => mix('water', 'blue', n)),
       flower: [154, 83, 0].map(n => mix('pink', 'light', n)),
@@ -224,23 +248,23 @@ export function startPond(canvas, logo) {
     ctx.fill()
   }
 
-  function drawBank(b, x, y, s, t) {
+  function drawBank(b, x, y, s, t, sy = s) {
     const size = abs(s)
     pads.forEach(([px, py, r, a, shade], i) => {
       const phase = i * 2.4
       pad(b.pads[i], x + s * (px + 5 * sin(t * .32 + phase)),
-        y + s * (py + 4 * cos(t * .41 + phase)), size * r,
+        y + sy * (py + 4 * cos(t * .41 + phase)), size * r,
         a + (s < 0 ? PI : 0) + .085 * sin(t * .29 + phase), shade)
     })
     dots.forEach(([px, py], i) => {
       const r = size * (3 + i % 3)
       const [dx, dy] = drift(b.dots[i], x + s * (px + 4 * sin(.4 * t + i)),
-        y + s * (py + 3 * cos(.48 * t + i)), r)
+        y + sy * (py + 3 * cos(.48 * t + i)), r)
       disk(ctx, dx, dy, r, colors.leaf[1 + i % 3])
     })
 
     const [fx, fy] = drift(b.flower, x + s * (167 + 6 * sin(t * .32)),
-      y + s * (77 + 4 * cos(t * .41)), size * 34)
+      y + sy * (77 + 4 * cos(t * .41)), size * 34)
     for (const i of [-2, 2, -1, 1, 0]) {
       const r = size * 34 * (1 - .09 * abs(i))
       ctx.save()
@@ -307,6 +331,36 @@ export function startPond(canvas, logo) {
     ctx.globalAlpha = 1
   }
 
+  function drawDirectory(t) {
+    const size = wide ? min(scale, (side - 10) / 455) : scale * .85
+    drawBank(west, 0, shore, size, t, -size)
+    drawBank(lower, w, shore, -.77 * size, t + 4)
+    if (wide) drawBank(upper, w, 0, -.68 * size, t + 1, .68 * size)
+
+    const start = cx + rx
+    if (menuGap > 70 && cy > -60) {
+      dragonfly(ctx, above, t, dt, pointer, colors)
+      if (menuGap > 220) firefly(flies[0], start + menuGap * .78, cy - 15,
+        start, cy - 48, start + menuGap, cy + 48, t + 3)
+    }
+    dragonfly(ctx, left, t + 1.1, dt, pointer, colors)
+    dragonfly(ctx, right, t + 2.6, dt, pointer, colors)
+    for (const dir of [-1, 1]) {
+      const first = dir < 0 ? 1 : 5
+      if (wide) {
+        const x = dir < 0 ? 0 : w - side
+        for (let i = 0; i < 4; i++) {
+          firefly(flies[first + i], x + side * (.5 + .23 * cos(i * 4 + dir)),
+            h * (.21 + i * .19 + .065 * dir), x, 0, x + side, h, t + i * 7 + dir)
+        }
+      } else {
+        const y = shore - 210 * scale
+        firefly(flies[first], w * (.5 + dir * .27), shore - 137 * scale, 0, y, w, shore, t + dir * 4)
+        firefly(flies[first + 1], w * (.5 + dir * .07), shore - 59 * scale, 0, y, w, shore, t + dir)
+      }
+    }
+  }
+
   function draw(delta) {
     // Let the insects return home when the mouse stops, even if it rests at an edge.
     if (time - pointer.moved > 1.5) pointer.inside = false
@@ -335,6 +389,7 @@ export function startPond(canvas, logo) {
       if (u > 1) splashes.splice(i, 1)
       else ring(x, y, 4 + 108 * u, 3 + 84 * u, .7 * (1 - u) ** 2)
     }
+    if (directoryFooter) return drawDirectory(t)
     drawBank(upper, 0, 0, scale, t)
     drawBank(lower, w, h, -lowerScale, t + 4)
     pad(corner[0], 23 * scale, h - 22 * scale, 62 * scale, -.6 + .1 * sin(.35 * t), 2)
@@ -357,10 +412,14 @@ export function startPond(canvas, logo) {
     }
   }
 
+  function active() {
+    return visible && !document.hidden && !paused && (inView || splashes.length)
+  }
+
   const advance = frameClock(draw)
   function tick(now) {
     frame = 0
-    if (!visible || document.hidden || paused) {
+    if (!active()) {
       advance(null)
       return
     }
@@ -369,7 +428,7 @@ export function startPond(canvas, logo) {
   }
 
   function wake() {
-    if (!frame && visible && !document.hidden && !paused) {
+    if (!frame && active()) {
       frame = requestAnimationFrame(tick)
     }
   }
@@ -386,19 +445,21 @@ export function startPond(canvas, logo) {
     pointer.moved = time
   }
 
-  const pond = canvas.parentElement
+  const pond = directoryFooter ? document : canvas.parentElement
   pond.addEventListener('pointermove', track)
   pond.addEventListener('pointerdown', e => {
     track(e)
-    if (!paused && !e.target.closest('nav, a, button:not(.logo)')) {
+    if (!paused && e.button === 0 && !e.target.closest('nav, a, button:not(.logo), input, select, dialog')) {
       if (splashes.length >= 12) splashes.shift()
       splashes.push({ x: pointer.x, y: pointer.y, start: time })
+      wake()
     }
   })
   pond.addEventListener('pointerleave', () => { pointer.inside = false })
   function updateViewport() {
+    const wasInView = inView
     layoutFlights()
-    if (paused) draw(0)
+    if (paused || (wasInView && !inView)) draw(0)
     wake()
   }
   window.addEventListener('scroll', updateViewport, { passive: true })
@@ -414,6 +475,7 @@ export function startPond(canvas, logo) {
   const observer = new ResizeObserver(resize)
   observer.observe(canvas)
   observer.observe(logo)
+  if (directoryFooter) new ResizeObserver(updateViewport).observe(document.body)
   resize()
 
   return {

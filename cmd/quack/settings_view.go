@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"math"
 	"strconv"
 )
@@ -24,6 +25,7 @@ const (
 	warningH     = 34
 	settingsEnd  = 24
 	themeTilesH  = 162
+	logoColorsH  = 76
 	toggleH      = 44
 	minimapGap   = 10 // keeps the hint clear of the stepper
 	hintH        = 16 // below the label of a toggle
@@ -130,7 +132,7 @@ func (a *app) settingsHeight(c settingsColumn) int {
 		if len(a.extensions.themes) > 0 {
 			h += fontsH
 		}
-		return h + themeTilesH + 2*fontsH + a.previewHeight()
+		return h + themeTilesH + logoColorsH + 2*fontsH + a.previewHeight()
 	case editorSettings:
 		return h + c.togglesH(a.editorToggles())
 	case shortcutSettings:
@@ -153,6 +155,10 @@ func (a *app) settingsHeight(c settingsColumn) int {
 func (a *app) settingsView() {
 	topBar := a.barHeight()
 	s := a.settings
+	// Wheel scrolling can move another row under a stationary pointer.
+	if s.themeHover != 0 || s.logoHover != 0 {
+		a.hoverTheme(a.settingsHit(a.mx, a.my))
+	}
 	s.controls = s.controls[:0]
 	a.fill(0, 0, a.w, a.h, a.pane)
 	a.fill(0, 0, a.w, topBar, a.top)
@@ -249,6 +255,8 @@ func (a *app) appearanceSettings(c settingsColumn) (menu box) {
 		a.themeTile(i, box{left, c.y + 25, right - left, 103})
 	}
 	c.y += themeTilesH
+	a.logoColors(c)
+	c.y += logoColorsH
 	stepW := clamp(c.w/4, 132, 180)
 	row := func(id setting, label, name string) (first, second box) {
 		field := box{c.x, c.y + 16, c.w - 2*(stepW+gap), 38}
@@ -439,6 +447,44 @@ func (a *app) scrollSlider(b box, id setting, label, hint string) {
 	}
 	a.accentFace(box{x - 9, y - 9, 18, 18}, 9, c, s.pressed == id)
 	a.stepper(steps, id+1, "", strconv.FormatFloat(value, 'f', 2, 64), value > control.low, value < control.high)
+}
+
+func (a *app) logoColors(c settingsColumn) {
+	var choices [len(logoAccents)]int
+	n := 0
+	for i := range logoAccents {
+		if a.logoChoice(i) == i {
+			choices[n] = i
+			n++
+		}
+	}
+	selected := a.logoChoice(logoColorIndex(a.prefs.LogoColor))
+	shown := selected
+	step := min(60, (c.w-156)/n)
+	duck := iconDuck
+	if step < 48 {
+		duck = iconMacDuck
+	}
+	for j, i := range choices[:n] {
+		b := box{c.x + c.w - (n-j)*step + 8, c.y, step - 8, 44}
+		id := firstLogoColor + setting(i)
+		over := a.control(id, b)
+		if over {
+			shown = i
+		}
+		if i == selected {
+			a.bordered(b, 8, 2, a.blue, a.active)
+		} else if over {
+			a.rounded(b, 8, a.hover)
+		}
+		a.coloredLogo(duck, b.x+b.w/2, b.y+b.h/2, i)
+	}
+	label := logoAccents[shown].label
+	if shown != 0 {
+		label += fmt.Sprintf("  ·  #%06X", a.syntaxColors()[logoAccents[shown].syntax])
+	}
+	a.text(c.x, c.y+15, "Logo color", a.fg)
+	a.note(c.x, c.y+35, label, a.dim)
 }
 
 func (a *app) themeTile(i int, b box) {
@@ -689,7 +735,12 @@ func (a *app) fontMenu(field box) {
 		}
 		row := box{r.x + 1, r.y, r.w - 2, r.h}
 		keyboard := s.focus == s.family && i == s.fontIndex
-		if keyboard || row.has(a.mx, a.my) && b.has(a.mx, a.my) {
+		over := row.has(a.mx, a.my) && b.has(a.mx, a.my)
+		if s.searchingThemes() {
+			over = s.themeHover == firstFont+setting(i)
+			keyboard = over || s.themeHover == 0 && keyboard
+		}
+		if keyboard || over {
 			a.menuHighlight(row, a.blue, keyboard, s.pressed == firstFont+setting(i))
 		}
 		if i == current {

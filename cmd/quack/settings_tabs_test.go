@@ -16,6 +16,9 @@ func settingsApp(w int) *app {
 		a.disks[i] = box{w: 2 * i, h: 2 * i}
 	}
 	for i := range a.logos {
+		for j := range a.logoTints[i] {
+			a.logoTints[i][j] = box{w: 20, h: 20}
+		}
 		for j := range a.logos[i] {
 			a.logos[i][j] = box{w: 20, h: 20}
 		}

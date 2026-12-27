@@ -66,13 +66,71 @@ func (p *painter) logoImage(id logoKind) *image.NRGBA {
 	return scaleIcon(windowArt(), size)
 }
 
-// Use the color glyph path for the gradients. A 1024-byte atlas row
-// holds 256 RGBA pixels, so split high-DPI artwork into vertical strips.
-func (p *painter) logo(id logoKind, x, y int) {
+// Save a syntax role, so the logo follows the selected theme.
+var logoAccents = [...]struct {
+	role, label string
+	syntax      ink
+}{
+	{"", "Quack yellow", 0},
+	{"blue", "Blue", syntaxRoles.blue},
+	{"teal", "Teal", syntaxRoles.teal},
+	{"purple", "Purple", syntaxRoles.purple},
+	{"green", "Green", syntaxRoles.green},
+	{"gold", "Gold", syntaxRoles.gold},
+	{"red", "Red", syntaxRoles.red},
+	{"function", "Function", syntaxRoles.function},
+}
+
+func logoColorIndex(role string) int {
+	for i, accent := range logoAccents {
+		if accent.role == role {
+			return i
+		}
+	}
+	return 0
+}
+
+// Some themes use a neutral for a syntax role or share one color between
+// several roles. Show each distinct accent once, falling back to the brand
+// artwork without losing the saved role when switching themes.
+func (p *palette) logoChoice(i int) int {
+	if i == 0 {
+		return 0
+	}
+	colors := p.syntaxColors()
+	c := colors[logoAccents[i].syntax]
+	r, g, b := c>>16&255, c>>8&255, c&255
+	lo, hi := min(r, g, b), max(r, g, b)
+	if hi-lo < 24 || hi <= 40 || lo >= 230 || c == p.bg {
+		return 0
+	}
+	for j := 1; j < i; j++ {
+		if c == colors[logoAccents[j].syntax] {
+			return j
+		}
+	}
+	return i
+}
+
+func (a *app) logo(id logoKind, x, y int) {
+	i := logoColorIndex(a.prefs.LogoColor)
+	if s := a.settings; s != nil && s.logoHover != 0 {
+		i = int(s.logoHover - firstLogoColor)
+	}
+	a.coloredLogo(id, x, y, a.logoChoice(i))
+}
+
+func (p *painter) coloredLogo(id logoKind, x, y, index int) {
+	if index != 0 {
+		p.tintLogo(id, x, y, p.syntaxColors()[logoAccents[index].syntax])
+		return
+	}
 	if p.lightBackground() {
 		drop := logoDrop[id]
 		p.icon(iconDuckShadow+symbol(id), x+drop, y+drop, p.teal.mix(p.fg, 140))
 	}
+	// Use the color glyph path for the gradients. A 1024-byte atlas row
+	// holds 256 RGBA pixels, so split high-DPI artwork into vertical strips.
 	size := min(511, p.px(logoSize[id]))
 	tiles := &p.logos[id]
 	if tiles[0].w == 0 {
@@ -100,6 +158,37 @@ func (p *painter) logo(id logoKind, x, y int) {
 			left += b.w
 		}
 	}
+}
+
+// Reuse the silhouette, highlights and shadows at each size. Changing a
+// theme or drawing the whole picker only changes the colors of the quads.
+func (p *painter) tintLogo(id logoKind, x, y int, color ink) {
+	drop := logoDrop[id]
+	p.icon(iconDuckShadow+symbol(id), x+drop, y+drop, p.fg.opacity(100))
+	tiles := &p.logoTints[id]
+	var masks [3]*image.Alpha
+	for i, c := range [...]ink{color, 0xffffff, 0} {
+		if tiles[i].w == 0 {
+			if masks[0] == nil {
+				masks = logoMasks(p.logoImage(id))
+			}
+			tiles[i] = p.cacheMask(masks[i])
+		}
+		b := tiles[i]
+		p.emit(p.drawX(x)-b.w/2, p.drawY(y)-b.h/2, b.w, b.h, b.x, b.y, c)
+	}
+}
+
+func logoMasks(img *image.NRGBA) [3]*image.Alpha {
+	shape, light, shade := image.NewAlpha(img.Rect), image.NewAlpha(img.Rect), image.NewAlpha(img.Rect)
+	// The green channel tracks the yellow-to-orange gradient of the duck.
+	for i := range shape.Pix {
+		g, alpha := int(img.Pix[i*4+1]), int(img.Pix[i*4+3])
+		shape.Pix[i] = byte(alpha)
+		light.Pix[i] = byte(max(0, g-205) * 2 * alpha / 255)
+		shade.Pix[i] = byte(max(0, 205-g) * alpha / 255)
+	}
+	return [3]*image.Alpha{shape, light, shade}
 }
 
 // A solid silhouette gives the eye and wing contrast on light water

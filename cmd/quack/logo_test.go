@@ -2,13 +2,96 @@ package main
 
 import (
 	"bytes"
-	"github.com/QuackEditor/Quack/assets/icons/quack"
 	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/QuackEditor/Quack/assets/icons/quack"
 )
+
+func TestLogoColors(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	for _, w := range []int{540, 1100} {
+		a := settingsApp(w)
+		var ducks []box
+		for _, c := range a.settings.controls {
+			if c.id < firstLogoColor || c.id >= shortcutFilter {
+				continue
+			}
+			if c.id != firstLogoColor+setting(len(ducks)) || len(ducks) > 0 && c.y != ducks[0].y ||
+				a.settingsHit(c.x+c.w/2, c.y+c.h/2) != c.id {
+				t.Fatal("misplaced logo choice", w, c)
+			}
+			ducks = append(ducks, c.box)
+		}
+		if len(ducks) != 7 || logoAccents[0].role != "" {
+			t.Fatal("expected the original logo and six distinct syntax accents")
+		}
+		i := logoColorIndex("purple")
+		b := ducks[i]
+		a.mouse(event{kind: evMouse, x: b.x + b.w/2, y: b.y + b.h/2})
+		if a.settings.logoHover != firstLogoColor+setting(i) || a.prefs.LogoColor != "" {
+			t.Fatal("hover must only preview")
+		}
+		a.clickAt(a.mx, a.my)
+		a.changeSetting(firstTheme + 1)
+		saved, err := loadPreferences()
+		must(t, err)
+		if saved.LogoColor != "purple" || saved.Theme != themes[1].name {
+			t.Fatal("color choice did not survive a theme change")
+		}
+		a.list = nil
+		a.logo(iconDuck, 50, 50)
+		if n := len(a.list); n != 4 || a.list[n-3].color != themes[1].purple {
+			t.Fatal("did not draw the current theme's purple", a.list)
+		}
+		a.clickAt(ducks[0].x+3, ducks[0].y+5)
+		saved, err = loadPreferences()
+		must(t, err)
+		if saved.LogoColor != "" {
+			t.Fatal("first duck did not reset the logo")
+		}
+	}
+}
+
+func TestLogoAccentChoices(t *testing.T) {
+	p := themes[0]
+	blue, purple := logoColorIndex("blue"), logoColorIndex("purple")
+	p.purple = p.blue
+	if p.logoChoice(purple) != blue {
+		t.Fatal("duplicate accent")
+	}
+	for _, c := range []ink{0, 0xffffff, 0xf8f8f8, 0x121418, 0x909090, p.bg} {
+		p.purple = c
+		if p.logoChoice(purple) != 0 {
+			t.Fatalf("neutral color #%06X should fall back to the original logo", c)
+		}
+	}
+	for _, role := range []string{"bg", "pane", "fg", "dim", "muted", "gitNew", "unknown"} {
+		if logoColorIndex(role) != 0 {
+			t.Fatal("unexpected logo option", role)
+		}
+	}
+	p.function = 0xff5091
+	if i := logoColorIndex("function"); i == 0 || p.logoChoice(i) != i {
+		t.Fatal("missing distinct function color")
+	}
+}
+
+func TestLogoMasks(t *testing.T) {
+	p := &painter{scale: 1.5}
+	for id := range logoSize {
+		img := p.logoImage(logoKind(id))
+		m := logoMasks(img)
+		for i, alpha := range m[0].Pix {
+			if alpha != img.Pix[4*i+3] || m[1].Pix[i] > alpha || m[2].Pix[i] > alpha {
+				t.Fatal("tint changed the silhouette", id, i)
+			}
+		}
+	}
+}
 
 func TestLogoDragAndSearch(t *testing.T) {
 	a := scrollApp()

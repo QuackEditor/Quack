@@ -52,6 +52,7 @@ const (
 	openedFilesSetting  setting = 65
 	wholeProjectSetting setting = 66
 	firstPreset         setting = 70
+	firstLogoColor      setting = 80
 	shortcutFilter      setting = 99
 	firstFont           setting = 100
 	firstExtension      setting = 1 << 19 // beyond any number of fonts
@@ -72,6 +73,9 @@ type settingsPage struct {
 	family         setting      // the control that opened it
 	themeChoices   []fontChoice // before filtering
 	originalTheme  *palette
+	themeHover     setting
+	beforeHover    *palette
+	logoHover      setting
 	controls       []settingControl
 	focus, pressed setting
 	scroll         position
@@ -122,6 +126,7 @@ func (s *settingsPage) searchingThemes() bool {
 
 func (a *app) closeSettingsMenu() {
 	s := a.settings
+	a.hoverTheme(0)
 	if !s.open {
 		return
 	}
@@ -224,7 +229,7 @@ func (a *app) changeSetting(id setting) {
 			s.focus = id
 			s.fontIndex = s.currentFont(p.Theme)
 			// In short windows bring the code sample into view with the field.
-			a.pageScroll().moveTo(s.top() + themeTilesH - 20)
+			a.pageScroll().moveTo(s.top() + themeTilesH + logoColorsH - 20)
 		} else {
 			s.fonts = installedFonts(*p.fontPath(id), id == fontFamily)
 			s.fontIndex = max(0, s.currentFont(*p.fontPath(id)))
@@ -243,6 +248,8 @@ func (a *app) changeSetting(id setting) {
 		} else {
 			*p.fontPath(s.family) = key
 		}
+	case id >= firstLogoColor:
+		p.LogoColor = logoAccents[id-firstLogoColor].role
 	case id >= firstPreset:
 		p.Shortcuts = shortcutPresets[id-firstPreset]
 	case id == openedFilesSetting || id == wholeProjectSetting:
@@ -352,6 +359,7 @@ func (a *app) settingsMouse(e event) {
 	a.paint = true
 	switch e.kind {
 	case evMouse:
+		a.hoverTheme(id)
 		icon := cursorArrow
 		if e.resizeCursor != 0 {
 			icon = e.resizeCursor
@@ -368,6 +376,9 @@ func (a *app) settingsMouse(e event) {
 			s.dragFactor = s.factorAt(a.prefs.scrollControl(s.pressed), x)
 		}
 	case evDown:
+		if s.themeHover != 0 {
+			a.hoverTheme(id)
+		}
 		if s.open && !filter && !s.menu.has(x, y) {
 			a.closeSettingsMenu()
 			s.focus = 0
@@ -446,6 +457,17 @@ func (a *app) revealSetting(id setting) {
 
 func (a *app) settingsKey(e event) {
 	s := a.settings
+	s.logoHover = 0
+	if s.themeHover != 0 {
+		// Continue navigation from the row the user can see highlighted.
+		if s.searchingThemes() {
+			switch e.key {
+			case "Up", "Down", "PageUp", "PageDown", "Return", "Keypad Enter":
+				s.fontIndex = int(s.themeHover - firstFont)
+			}
+		}
+		a.hoverTheme(0)
+	}
 	if e.ctrl && e.key == "Q" {
 		a.quit = true
 		return

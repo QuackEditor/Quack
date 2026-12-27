@@ -22,6 +22,7 @@ type preferences struct {
 	FetchMinutes                                  int
 	FileBlame, LineBlame                          bool       `json:",omitempty"`
 	Pack                                          savedTheme `json:",omitzero"`
+	LogoColor                                     string     `json:",omitempty"`
 	Theme, FontFile, KeyboardMode                 string
 	Shortcuts                                     string  `json:",omitempty"` // a preset
 	FontSize                                      float64 // in steps of half a pixel
@@ -162,6 +163,9 @@ func loadPreferences() (preferences, error) {
 	}
 	if !slices.Contains(shortcutPresets[:], p.Shortcuts) {
 		p.Shortcuts = ""
+	}
+	if logoColorIndex(p.LogoColor) == 0 {
+		p.LogoColor = ""
 	}
 	if p.Pack.ID == "" || p.Pack.ID != p.Theme || p.Pack.Name == "" || !strings.Contains(p.Theme, "/") {
 		p.Pack = savedTheme{}

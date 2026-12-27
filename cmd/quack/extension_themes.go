@@ -83,6 +83,7 @@ func (s *extensionScan) themeChoices() []fontChoice {
 // Filter the original, sorted choices. Keep the preview if it still matches.
 func (a *app) filterThemes() {
 	s := a.settings
+	a.hoverTheme(0)
 	current := a.prefs.Theme
 	if s.fontIndex >= 0 {
 		current = s.fonts[s.fontIndex].path
@@ -115,6 +116,46 @@ func (a *app) previewTheme() {
 			a.palette = t.palette()
 		}
 	}
+	a.paint = true
+}
+
+// A hover temporarily covers either the saved palette or a keyboard preview.
+// Only pointer motion starts a hover, so a stationary mouse can't undo a key.
+func (a *app) hoverTheme(id setting) {
+	s := a.settings
+	if s == nil {
+		return
+	}
+	s.logoHover = 0
+	if !s.open && s.group == appearanceSettings && id >= firstLogoColor && id < firstLogoColor+setting(len(logoAccents)) {
+		s.logoHover = id
+	}
+	if id == s.themeHover {
+		return
+	}
+	if s.themeHover != 0 {
+		a.palette = s.beforeHover
+		s.themeHover, s.beforeHover = 0, nil
+		a.paint = true
+	}
+	if s.group != appearanceSettings || a.drag != "" || a.picker != nil {
+		return
+	}
+	var next *palette
+	switch {
+	case !s.open && id >= firstTheme && id < firstTheme+setting(len(themes)):
+		next = &themes[id-firstTheme]
+	case s.searchingThemes() && id >= firstFont && id < firstFont+setting(len(s.fonts)):
+		t, ok := a.extensions.themes[s.fonts[id-firstFont].path]
+		if !ok {
+			return
+		}
+		next = t.palette()
+	default:
+		return
+	}
+	s.themeHover, s.beforeHover = id, a.palette
+	a.palette = next
 	a.paint = true
 }
 
@@ -180,6 +221,7 @@ func settingsLock() (*os.File, error) {
 }
 
 func (a *app) checkThemes() {
+	a.hoverTheme(0)
 	if a.settings != nil && a.settings.searchingThemes() {
 		a.closeSettingsMenu()
 	}

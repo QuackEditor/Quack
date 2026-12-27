@@ -112,6 +112,80 @@ func TestInstalledThemeFilter(t *testing.T) {
 	}
 }
 
+func TestInstalledThemeHover(t *testing.T) {
+	a := themePickerApp(t)
+	s := a.settings
+	original, prefs := a.palette, a.prefs
+	a.typed("night")
+	a.settingsView()
+	keyboard := a.palette
+	row := event{kind: evMouse, x: s.menu.x + 45, y: s.menu.y + fontRow + 10}
+	a.mouse(row)
+	a.settingsView()
+	if a.palette.name != "Plenty Themes: Night Sky" || a.prefs != prefs {
+		t.Fatal("hover did not preview the filtered row")
+	}
+	a.mouse(event{kind: evMouse, x: row.x, y: s.menu.y - 12})
+	if a.palette != keyboard {
+		t.Fatal("leaving the row lost the keyboard preview")
+	}
+	a.mouse(row)
+	press(a, "Up", 0)
+	a.settingsView()
+	if a.palette.name != "Plenty Themes: Night Owl" || s.fontIndex != 0 {
+		t.Fatal("the pointer overrode arrow navigation")
+	}
+	a.mouse(row)
+	press(a, "Escape", 0)
+	if a.palette != original || a.prefs != prefs || s.open {
+		t.Fatal("Escape kept the hover preview")
+	}
+	a.changeSetting(themeFamily)
+	a.mouse(row)
+	press(a, "Return", 0)
+	if a.prefs.Theme != "test.plenty/night-sky" || a.palette.name != "Plenty Themes: Night Sky" {
+		t.Fatal("Enter did not apply the hovered theme")
+	}
+}
+
+func TestBuiltinThemeHover(t *testing.T) {
+	a := themePickerApp(t)
+	a.changeSetting(firstFont)
+	a.settingsView()
+	saved, prefs := a.palette, a.prefs
+	var tile event
+	count := 0
+	for _, c := range a.settings.controls {
+		i := int(c.id - firstTheme)
+		if i < 0 || i >= len(themes) {
+			continue
+		}
+		tile = event{kind: evMouse, x: c.x + c.w/2, y: c.y + c.h/2}
+		a.mouse(tile)
+		if a.palette != &themes[i] || a.prefs != prefs {
+			t.Fatal("tile hover", i, a.palette.name)
+		}
+		count++
+	}
+	a.mouse(event{kind: evMouse, x: -1, y: -1})
+	if count != len(themes) || a.palette != saved {
+		t.Fatal("leaving the tiles did not restore the installed theme")
+	}
+	a.mouse(tile)
+	press(a, "Escape", 0)
+	a.settingsView()
+	if a.palette != saved || a.prefs != prefs {
+		t.Fatal("Escape kept the tile preview")
+	}
+	a.mouse(tile)
+	want := a.palette
+	a.clickAt(tile.x, tile.y)
+	a.mouse(event{kind: evMouse, x: -1, y: -1})
+	if a.palette != want || a.prefs.Theme != want.name || a.prefs.Pack.ID != "" {
+		t.Fatal("leaving the tile undid a click")
+	}
+}
+
 func TestInstalledThemeDismissal(t *testing.T) {
 	for name, dismiss := range map[string]func(*app){
 		"outside": func(a *app) { a.clickAt(10, a.h-10) },

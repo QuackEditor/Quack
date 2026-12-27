@@ -200,11 +200,15 @@ func (p *painter) iconMask(id symbol) *image.Alpha {
 		stroke(-1.4, -3.75, 6.4, .75)
 		stroke(-1.4, .75, 6.4, -3.75)
 	case iconSearch:
-		c := coord(-1.5)
+		c, radius := coord(-1.5), 5.25*s
+		// Start the handle on the circle at 45 degrees. Rounding the join
+		// separately can put its round cap inside the lens.
+		start, end := c+radius/math.Sqrt2, coord(6)
 		cover(func(x, y float64) float64 {
-			return math.Abs(math.Hypot(x-c, y-c)-5.25*s) - pen/2
+			ring := math.Abs(math.Hypot(x-c, y-c) - radius)
+			t := min(end, max(start, (x+y)/2))
+			return min(ring, math.Hypot(x-t, y-t)) - pen/2
 		})
-		stroke(2, 2, 6, 6)
 	case iconQuickOpen:
 		stroke(-6, -4, -2, 0, -6, 4)
 		stroke(0, 4, 6, 4)

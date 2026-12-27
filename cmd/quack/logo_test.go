@@ -44,7 +44,7 @@ func TestLogoColors(t *testing.T) {
 		}
 		a.list = nil
 		a.logo(iconDuck, 50, 50)
-		if n := len(a.list); n != 4 || a.list[n-3].color != themes[1].purple {
+		if len(a.list) != 3 || a.list[0].color != themes[1].purple {
 			t.Fatal("did not draw the current theme's purple", a.list)
 		}
 		a.clickAt(ducks[0].x+3, ducks[0].y+5)

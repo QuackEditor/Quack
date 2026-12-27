@@ -44,6 +44,8 @@ To use the ZIP instead:
 2. Search Start for **Edit environment variables for your account**. Under **User variables**, select **Path → Edit → New** and paste the full path of the folder containing `quack.exe`. Confirm with **OK**.
 3. Open a new PowerShell or Command Prompt window. Run `where.exe quack` to check the path, then `quack .` from any project.
 
+To open **Install in Quack** links from the [extension directory](extensions.md#from-the-website), run `quack -install-protocol` once for your Windows account.
+
 Quack doesn’t yet have a trusted Windows code-signing certificate. If SmartScreen says “Windows protected your PC”, follow the [first-launch steps](../README.md#windows) for official releases. The ARM64 package must pass [native keyboard, mouse and screen capture tests](gui-testing.md#test-environments) before release.
 
 ## Linux

@@ -1,8 +1,8 @@
 # Quack Extensions
 
-Extensions add commands, sidebar views and pages to Quack. They can also add [language servers](#language-servers). They are written in TypeScript and need no Node.js to build or run. **This is an early version**, and the API can still change.
+Extensions add commands, sidebar views, pages, [language servers](#language-servers), [test targets](#test-targets-and-drafts) and [formatters](#formatters) to Quack. They are written in TypeScript and need no Node.js to build or run. **This is an early version**, and the API can still change.
 
-Quack never waits for an extension. It reads their manifests after the first frame and starts one when you run its command or open its view. Opening, editing and saving files don't involve extensions.
+Quack reads manifests after the first frame. Commands and views run in the separate `quack-ext` helper. In a local project, you can enable formatting on save for a file type. **Save** and **Save All** then run the formatter before writing to disk. If formatting fails, Quack warns you and saves the original draft.
 
 ## Use an extension
 
@@ -90,7 +90,7 @@ A login from Git may lack the rights that a service wants for its API. `git push
 
 Keep your public GitHub repository and put `quack.json` at its root. Set a stable `publisher.name` ID, a short description and a three-part version. Optionally add `author`, `license`, `categories`, `icon` and `screenshots`. Images are repository-relative paths to PNG or JPEG files. Run `quack-ext types .` to refresh the manifest schema.
 
-[Submit the URL](https://github.com/QuackEditor/extensions/issues/new?template=submit.yml) or [open a registry pull request](https://github.com/QuackEditor/extensions). Maintainers review submissions before listing them. Tag subsequent releases with the manifest version, for example `v1.2.0`. The daily registry build discovers new tags.
+[Submit the URL](https://github.com/QuackEditor/extensions/issues/new?template=submit.yml) or [open a registry pull request](https://github.com/QuackEditor/extensions). Maintainers review submissions before listing them. Tag subsequent releases with the manifest version, for example `v1.2.0`. The registry build discovers new tags. The [directory workflow](../.github/workflows/extensions.yml) checks for a changed index every five minutes.
 
 ## Write an extension
 
@@ -267,7 +267,7 @@ Add `"refreshOnFocus": true` to a view to ask for its items again when the windo
 
 An extension is stopped when its code runs for over a second without a break. All extensions of a window stop when they use over 256 MiB of memory together. After three crashes, an extension stays off until you reload.
 
-### Publish an extension
+### Share a Git repository
 
 Push the folder to a Git repository, with `quack.json` at its top, and share its address. Direct Git installs use the latest commit of the default branch, so keep unfinished work on another branch. You can also [publish an extension](#publish-an-extension) in the official registry.
 
@@ -275,6 +275,6 @@ Before you publish a change:
 
 1. Run `quack-ext check .` and `quack-ext test .`.
 2. Raise `version` in `quack.json`. Quack shows it when a user updates.
-3. Leave out `node_modules`, since Quack never uses it. `.quack` only holds types for your editor.
+3. Leave out `node_modules`, since Quack builds the extension from the files you publish. `.quack` only holds types for your editor.
 
 Users have to allow the extension again if it asks for other permissions. Keep `id` and the repository's address, because an extension with another one starts without its permissions and logins.

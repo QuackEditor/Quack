@@ -18,8 +18,9 @@ https://github.com/user-attachments/assets/598b0748-849c-42f3-90b4-2097f669cb30
 
 - ⌨️ **It speaks Vim and Emacs.** [Your keys](docs/guide.md#keyboard-mode) work everywhere, even in search boxes.
 - ✍️ **It types in many places at once.** Change every match in a file with [multiple cursors](docs/guide.md#editing).
-- 🔎 **It finds things you haven’t saved yet.** Project search includes your open edits.
+- 🔎 **It finds things you haven’t saved yet.** Search and [replace across a project](docs/guide.md#editing), then review the edits as drafts before saving.
 - 💡 **It knows its way around code.** Jump to definitions and rename symbols with [language servers](docs/guide.md#language-servers).
+- 🧩 **It learns new tricks.** Add commands, formatters and language servers with [extensions](docs/extensions.md).
 - 🌿 **It climbs Git trees.** Compare branches, stage a single line and sort out conflicts in the [Git GUI](docs/guide.md#browse-git-history).
 - 🌐 **It swims to your server.** Open a folder [over SSH](docs/guide.md#remote-folders-over-ssh). Your drafts stay at home.
 - 📝 **It keeps your nest warm.** Close the window whenever you like. Your [tabs and drafts](docs/guide.md#drafts-and-recovery) are there when you come back.

@@ -524,16 +524,7 @@ func (a *app) followMerge(c *mergeEditor, v *mergeView, f mergeFrame) {
 }
 
 func mergeCells(text string, tab int) int {
-	n := 0
-	for b := []byte(text); len(b) > 0; {
-		l, cells, _ := displayUnit(b)
-		if b[0] == '\t' {
-			cells = tab
-		}
-		n += cells
-		b = b[l:]
-	}
-	return n
+	return displayCells([]byte(text), tab)
 }
 
 // The caret's row on screen. At a soft break it can be on either side.

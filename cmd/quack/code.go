@@ -213,6 +213,7 @@ func (a *app) plainDrawCodePane(s scrollList, d *document, edge, right int) {
 	}
 	kind, _ := d.languageFor(a.paneName(d))
 	state := a.codeSyntax(d, kind, sourceLine(firstRow))
+	brackets := a.highlightBrackets(d, active)
 	var guides guideRun
 	var selection selectionRun
 	showGuides := a.prefs.IndentGuides && leftCol < guideLevels*size
@@ -311,6 +312,9 @@ func (a *app) plainDrawCodePane(s scrollList, d *document, edge, right int) {
 			a.drawGuides(x0-scrollX, y, size, depth)
 		}
 		x := x0 + (t.prefix(from).cells(size)-startCol)*a.cw - scrollX
+		if !brackets.empty() {
+			a.drawBrackets(brackets, from, b, x, y, size)
+		}
 		if len(q) > 0 {
 			j, limit := 0, len(b)
 			if find && a.finder.selection {

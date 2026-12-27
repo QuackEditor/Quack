@@ -974,21 +974,56 @@ func (t *tree) offset(line, col, size int) int {
 	}
 	return i
 }
-func (t *tree) at(pos int) byte {
+
+// Return the piece and the corresponding offset in its source.
+func (t *tree) pieceAt(pos int) (*piece, int) {
 	for t != nil && pos >= 0 && pos < t.size {
-		if pos < t.left.len() {
+		left := t.left.len()
+		if pos < left {
 			t = t.left
 			continue
 		}
-		pos -= t.left.len()
+		pos -= left
 		p := t.p
-		if pos < p.hi-p.lo {
-			return p.src.slice(p.lo+pos, p.lo+pos+1)[0]
+		size := p.hi - p.lo
+		if pos < size {
+			return p, p.lo + pos
 		}
-		pos -= p.hi - p.lo
+		pos -= size
 		t = t.right
 	}
+	return nil, 0
+}
+func (t *tree) at(pos int) byte {
+	if p, i := t.pieceAt(pos); p != nil {
+		return p.src.slice(i, i+1)[0]
+	}
 	return 0
+}
+
+// Borrow the part of this piece already in memory around pos. A paint
+// hint can skip a cold or busy page instead of waiting for a file read.
+func (t *tree) residentSpan(pos int) ([]byte, int) {
+	p, i := t.pieceAt(pos)
+	if p == nil {
+		return nil, 0
+	}
+	s := p.src
+	if s.memory != nil {
+		return s.memory[p.lo:p.hi], i - p.lo
+	}
+	if !s.mu.TryLock() {
+		return nil, 0
+	}
+	defer s.mu.Unlock()
+	if s.cache != nil {
+		if page := s.cache.lookup(i / pageSize); page != nil {
+			base := i / pageSize * pageSize
+			lo, hi := max(p.lo, base), min(p.hi, base+len(page.b))
+			return page.b[lo-base : hi-base], i - lo
+		}
+	}
+	return nil, 0
 }
 func (t *tree) prev(i int) int {
 	i = max(0, i-1)

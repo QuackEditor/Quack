@@ -261,7 +261,9 @@ Type an opening bracket or a quote supported by the file’s language to wrap se
 
 Use **Sort Lines Ascending** or **Sort Lines Descending** in the palette to order the selected lines. **Convert to Uppercase** and **Convert to Lowercase** change just the selected text. Line commands treat overlapping selections as one block. A selection that ends at column one leaves that last line alone. Undo reverses the whole edit across all cursors.
 
-Line and column numbers start at one. Columns follow the displayed tab width. Bracket jumps count nested pairs of `()`, `[]` or `{}`, including those in strings and comments. Back, Forward and Reopen keep up to 64 positions each while the window is open. Reopening a discarded tab loads the file from disk.
+Place the primary cursor next to a bracket to highlight its pair. If there are brackets on both sides, Quack uses the one on the right. Highlighting checks up to 4 KiB of nearby text already in memory. Press `Ctrl+Shift+\` to jump to the match even when the pair is too far apart to highlight. Both actions count nested pairs of `()`, `[]` or `{}`, including those in strings and comments.
+
+Line and column numbers start at one. Columns follow the displayed tab width. Back, Forward and Reopen keep up to 64 positions each while the window is open. Reopening a discarded tab loads the file from disk.
 
 Enter `75%` in Go to Line to move three quarters of the way through the current buffer, measured in bytes. Quack snaps to a character boundary. If the destination is still being indexed, you can keep working. Editing, moving the cursor, pressing Esc or switching tabs cancels the jump.
 

@@ -123,7 +123,7 @@ func (m *mapMarks) update(g *diffTracker, p *revisionPreview, count int, rows wr
 	n := min(count, mapRows)
 	fill := func(row []byte, start, height int, kind byte) (int, int) {
 		start, end := rows.view(start), rows.view(start+height)
-		lo, hi := mapSampleRange(start, end, count, n, 0)
+		lo, hi := mapSampleRange(start, end, count, n)
 		for j := lo; j < hi; j++ {
 			row[j] = kind
 		}
@@ -163,7 +163,7 @@ func (m *mapMarks) update(g *diffTracker, p *revisionPreview, count int, rows wr
 		i++
 		if len(hunks) > mapRows {
 			i += sort.Search(len(hunks)-i, func(j int) bool {
-				lo2, _ := mapSampleRange(rows.view(startRow(&hunks[i+j])), 0, count, n, 0)
+				lo2, _ := mapSampleRange(rows.view(startRow(&hunks[i+j])), 0, count, n)
 				return lo2 > lo
 			})
 		}
@@ -226,7 +226,7 @@ func (a *app) updateMapProblems(count int, rows *visualRows) {
 		if first < 0 || last < first || last >= lines {
 			continue
 		}
-		lo, hi := mapSampleRange(view(first), view(last+1), count, n, 0)
+		lo, hi := mapSampleRange(view(first), view(last+1), count, n)
 		for j := lo; j < hi; j++ {
 			marks[j] = byte(items[i].Severity)
 		}
@@ -234,15 +234,14 @@ func (a *app) updateMapProblems(count int, rows *visualRows) {
 	m.runs = markRuns(m.runs[:0], marks[:n])
 }
 
-// Invert the two sampling steps. mapKey.sample rounds down (bias 0),
-// while the shader rounds to nearest (bias half the denominator).
+// Invert mapKey.sample, which rounds down to the source line.
 // If no sample shows the affected lines, keep the closest marker.
-func mapSampleRange(start, end, count, samples, bias int) (int, int) {
+func mapSampleRange(start, end, count, samples int) (int, int) {
 	if count <= 1 || samples <= 1 {
 		return 0, 1
 	}
 	first := func(line int) int {
-		return (line*(samples-1) + count - 2 - bias) / (count - 1)
+		return (line*(samples-1) + count - 2) / (count - 1)
 	}
 	lo, hi := first(start), first(end)
 	if lo >= hi {
@@ -288,14 +287,6 @@ func (w wrapIndex) mapOffset(px, stride int, dst wrapIndex) int {
 	base, sub := w.source(px / stride)
 	first := dst.view(base)
 	return min(first+sub, dst.view(base+1)-1)*stride + px%stride
-}
-
-// Changing the number of displayed rows selects different source lines
-// even when the texture hasn't changed. Keep the last settled grid and
-// project it onto the moving panel, including the Git and problem marks.
-type mapProjection struct {
-	samples, rows, cols, height int
-	past, panes                 bool
 }
 
 func (a *app) resizingWindow() bool {
@@ -359,11 +350,11 @@ func (a *app) drawMinimap(s scrollList) {
 			a.drawMapTints(p, m.marks.tints[0], n, span)
 		}
 	}
-	grid := a.markerGrid(p, s.count, n, span)
+	grid := a.markerGrid(p, n, span)
 	if ready {
 		b := a.rect(box{p.x + 6, p.y, p.w - 12, span})
-		// Pack the maximum stroke height and cell grid into the tint.
-		// Short files keep thin strokes even with widely spaced rows.
+		// Always fit the complete texture. The panel height changes the
+		// spacing between samples, never which lines are displayed.
 		samples := min(m.have.count, mapRows)
 		if wrapped {
 			samples = m.samples
@@ -374,42 +365,12 @@ func (a *app) drawMinimap(s scrollList) {
 			cols = mapCols
 			a.fill(p.x+p.w/2, p.y, 1, p.h, a.border)
 		}
-		stroke := max(2, a.px(2))
-		rows := clamp(b.h/stroke, 1, samples)
 		if past && samples > 1 {
-			rows = min(rows+1, samples)
+			// The final stroke starts at the end of the thumb's travel.
+			samples = -samples
 		}
-		old := m.projection
-		stretch := (a.resizingWindow() || pending != nil) && old.samples == samples &&
-			old.past == past && old.panes == panes && old.height > 3 && old.height <= 32767
-		if stretch {
-			rows, cols = old.rows, old.cols
-			m.stretched = a.resizingWindow()
-		}
-		height := b.h
-		count := samples
-		if past && rows > 1 {
-			// The span covers the intervals between line starts. Add one
-			// cell so the final stroke begins exactly at the end of travel.
-			total := a.px(p.y+p.h) - b.y
-			if height <= (total-height)*(rows-1) {
-				count = -samples // shader adds the fractional cell
-			} else {
-				height = total
-			}
-		}
-		source := int16(-2)
-		if !stretch {
-			m.projection = mapProjection{samples, rows, cols, height, past, panes}
-		} else if old.height != height {
-			source = -int16(old.height)
-		}
-		grid.rows, grid.intervals, grid.height = rows, rows, height
-		if count < 0 {
-			grid.intervals--
-		}
-		tint := ink(stroke<<24 | cols<<16 | rows)
-		a.list = append(a.list, quad{uint16(b.x), uint16(b.y), uint16(b.w), uint16(height), source, int16(count), tint})
+		tint := ink(max(2, a.px(2))<<16 | cols)
+		a.list = append(a.list, quad{uint16(b.x), uint16(b.y), uint16(b.w), uint16(b.h), -2, int16(samples), tint})
 	}
 	// Fade only offscreen lines. Git markers stay distinct above the tint.
 	if thumb > 0 {
@@ -451,7 +412,7 @@ func (a *app) drawSplitMarks(s scrollList, p *revisionPreview) {
 		span -= thumb
 	}
 	p.scrollMarks.update(&a.changes, p, s.count, rows)
-	a.drawChangeMarks(track, p.scrollMarks.runs, a.markerGrid(track, s.count, n, span))
+	a.drawChangeMarks(track, p.scrollMarks.runs, a.markerGrid(track, n, span))
 }
 
 func (a *app) drawMapTints(p box, tints []mapMark, n, span int) {
@@ -478,16 +439,14 @@ func (a *app) drawChangeMarks(p box, marks []mapMark, grid mapMarkerGrid) {
 	}
 }
 
-// Use the shader's displayed row grid in device pixels. In short files
-// a stroke occupies only the top of its cell. In long files several
-// samples can project to the same visible row.
+// Snap markers to sample starts in device pixels. They keep their full
+// stroke height even when several rows of text share a pixel.
 type mapMarkerGrid struct {
-	samples, rows, intervals, height int
+	intervals, height int
 }
 
-func (a *app) markerGrid(p box, count, intervals, span int) mapMarkerGrid {
-	samples := min(count, mapRows)
-	return mapMarkerGrid{samples, samples, intervals, a.px(p.y+span) - a.px(p.y)}
+func (a *app) markerGrid(p box, intervals, span int) mapMarkerGrid {
+	return mapMarkerGrid{intervals, a.px(p.y+span) - a.px(p.y)}
 }
 
 func (g mapMarkerGrid) stroke(row int) int {
@@ -497,8 +456,7 @@ func (g mapMarkerGrid) stroke(row int) int {
 func (a *app) drawMapMark(p box, x int, mark mapMark, grid mapMarkerGrid, color ink) {
 	b := a.rect(p)
 	stroke := max(2, a.px(2))
-	first, endRow := mapSampleRange(mark.start, mark.end, grid.samples, grid.rows, (grid.rows-1)/2)
-	y := min(b.h-stroke, grid.stroke(first))
-	end := min(b.h, grid.stroke(endRow-1)+stroke)
+	y := min(b.h-stroke, grid.stroke(mark.start))
+	end := min(b.h, grid.stroke(mark.end-1)+stroke)
 	a.emit(a.px(x), b.y+y, a.px(x+3)-a.px(x), end-y, -1, 0, color)
 }

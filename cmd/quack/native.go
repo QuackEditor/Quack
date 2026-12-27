@@ -354,7 +354,7 @@ func (w *window) next(ms int) (event, bool) {
 				C.endResizeX11(w.x11)
 			}
 			w.resizeUntil = time.Time{}
-			ms = 0 // Let pollMinimap settle even when the editor is idle.
+			ms = 0 // Let pollMinimap update wrapped lines after a width change.
 		}
 	}
 	if !w.compiler.done {
@@ -1010,11 +1010,10 @@ flat out vec4 ink;
 flat out int kind;
 void main(){
  vec2 size=rect.zw;
- // A resizing minimap carries its original height in place of -2.
- bool map=origin.x==-2. || origin.x< -3.;
- // Negative sample count extends the last minimap cell by its exact
- // fractional height when scrolling past the end is enabled.
- if(map && origin.y<0.) size.y+=size.y/float((tint&65535u)-1u);
+ bool map=origin.x==-2.;
+ // When scrolling past the end, rect.w spans the line starts. Include
+ // the last stroke even if a whole line is less than half a pixel high.
+ if(map && origin.y<0.) size.y+=float(tint>>16u);
  vec2 d=vec2(gl_VertexID & 1,gl_VertexID >> 1)*size;
  gl_Position=vec4((rect.xy+d)/screen.xy*vec2(2,-2)+screen.zw,0,1);
  uv=(origin+d)/1024.;
@@ -1023,13 +1022,12 @@ void main(){
  if(origin.x==-3.) ink.a*=1.-caretFade;
  if(map){
   kind=3;
-  vec2 cells=vec2((tint>>16u)&255u,tint&65535u);
-  uv=d/size*cells;
-  float height=origin.x< -3. ? -origin.x : 0.;
-  if(origin.y<0.) height+=height/(cells.y-1.);
-  // Keep the first and last samples when reducing the row count.
-  ink=vec4(float(tint>>24u),(height>0. ? height : size.y)/cells.y,
-           (abs(origin.y)-1.)/max(1.,cells.y-1.),height);
+  float rows=abs(origin.y);
+  float stepY=rect.w/(origin.y<0. ? rows-1. : rows);
+  // Shrink the stroke and its gap together. Cap widely spaced lines.
+  float stroke=min(float(tint>>16u),stepY*(2./3.));
+  uv=vec2(d.x/size.x*float(tint&65535u),d.y);
+  ink=vec4(stroke,stepY,1./stepY,rows);
  }
 }`
 const fragmentShader = `#version 330 core
@@ -1039,27 +1037,32 @@ flat in int kind;
 uniform sampler2D atlas;
 uniform sampler2D overview;
 out vec4 color;
-vec4 mapStroke(float y){
- int row=int(floor(y)*ink.z+0.5);
+vec4 mapStroke(int row,float y){
+ float top=float(row)*ink.y-y;
+ float coverage=max(0.,min(1.,top+ink.x)-max(0.,top));
  vec4 c=texelFetch(overview,ivec2(int(uv.x),row),0);
- float stroke=min(ink.x,ink.y-1.);
- c.a*=clamp(stroke+0.5-fract(y)*ink.y,0.,1.);
+ c.a*=coverage;
  return c;
+}
+vec4 mapPixel(){
+ // Find the strokes whose ends and starts overlap the pixel [y, y+1).
+ float y=floor(uv.y);
+ int first=max(0,int(floor((y-ink.x)*ink.z))+1);
+ int last=int(min(ink.w,ceil((y+1.)*ink.z)))-1;
+ vec4 c=mapStroke(last,y);
+ if(first>=last) return c;
+ // Blend shared pixels in premultiplied color so gaps stay transparent.
+ vec4 sum=vec4(c.rgb*c.a,c.a);
+ for(int row=first;row<last;row++){
+  c=mapStroke(row,y);
+  sum+=vec4(c.rgb*c.a,c.a);
+ }
+ if(sum.a>0.) sum.rgb/=sum.a;
+ return sum;
 }
 void main(){
  if(kind==3){
-  if(ink.w==0.) color=mapStroke(uv.y);
-  else{
-   // Interpolate the original pixels, including gaps and transparency.
-   // Reconstructing two samples avoids allocating a second texture.
-   float last=ceil(ink.w-0.5)-1.;
-   float y=clamp(uv.y*ink.y-0.5,0.,last);
-   float i=floor(y);
-   vec4 a=mapStroke((i+0.5)/ink.y);
-   vec4 b=mapStroke((min(i+1.,last)+0.5)/ink.y);
-   color=mix(vec4(a.rgb*a.a,a.a),vec4(b.rgb*b.a,b.a),fract(y));
-   if(color.a>0.) color.rgb/=color.a;
-  }
+  color=mapPixel();
  }else if(kind==2){
   ivec2 p=ivec2(uv*1024.);
   p.x=(p.x-1024)*4;

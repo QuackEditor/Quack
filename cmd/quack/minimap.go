@@ -272,8 +272,6 @@ type minimap struct {
 	first      int
 	rows       *visualRows // immutable geometry of the uploaded texture
 	samples    int         // visual samples in a wrapped texture
-	projection mapProjection
-	stretched  bool
 }
 
 func (m *minimap) stop() {
@@ -301,10 +299,6 @@ func (a *app) pollMinimap(now time.Time) {
 	a.bindEditor()
 	a.waitForMap(now)
 	m, d := &a.minimap, a.mapDocument()
-	if m.stretched && !a.resizingWindow() {
-		m.stretched = false
-		a.paint = true
-	}
 	// A temporary collapse during a drag shouldn't discard the texture.
 	if a.resizingWindow() && a.prefs.Minimap && a.mapReady() && a.mapWidth() == 0 {
 		return

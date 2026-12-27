@@ -79,7 +79,7 @@
   </button>
   <button popovertarget="chapters" aria-label="Browse docs"><span>Browse docs</span> <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
 </div>
-<dialog id="doc-search" aria-label="Search docs" data-index="/extensions/docs/search.json?v=8bd0636c0bcab9aa" closedby="any">
+<dialog id="doc-search" aria-label="Search docs" data-index="/extensions/docs/search.json?v=d9bb1405ada7b77e" closedby="any">
   <div class="query">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
     <input autofocus type="text" inputmode="search" role="combobox" aria-label="Search docs"
@@ -102,7 +102,7 @@
     <a href="/extensions/docs/getting-started/">Getting started</a><a href="/extensions/docs/manifest/">Manifest</a><a href="/extensions/docs/permissions/">Permissions</a>
   
     <strong>Inside the editor</strong>
-    <a href="/extensions/docs/commands/">Commands</a><a href="/extensions/docs/documents/">Documents</a><a href="/extensions/docs/views-and-pages/">Views and pages</a><a href="/extensions/docs/storage/" aria-current="page">Storage</a>
+    <a href="/extensions/docs/commands/">Commands</a><a href="/extensions/docs/project-commands/">Project commands</a><a href="/extensions/docs/packs/">Themes and snippets</a><a href="/extensions/docs/documents/">Documents</a><a href="/extensions/docs/views-and-pages/">Views and pages</a><a href="/extensions/docs/storage/" aria-current="page">Storage</a>
   
     <strong>Outside the editor</strong>
     <a href="/extensions/docs/networking/">Networking</a><a href="/extensions/docs/accounts/">Accounts</a><a href="/extensions/docs/git/">Git</a><a href="/extensions/docs/tools/">Tools</a><a href="/extensions/docs/language-servers/">Language servers</a>
@@ -124,7 +124,7 @@
     <a href="/extensions/docs/getting-started/">Getting started</a><a href="/extensions/docs/manifest/">Manifest</a><a href="/extensions/docs/permissions/">Permissions</a>
   
     <strong>Inside the editor</strong>
-    <a href="/extensions/docs/commands/">Commands</a><a href="/extensions/docs/documents/">Documents</a><a href="/extensions/docs/views-and-pages/">Views and pages</a><a href="/extensions/docs/storage/" aria-current="page">Storage</a>
+    <a href="/extensions/docs/commands/">Commands</a><a href="/extensions/docs/project-commands/">Project commands</a><a href="/extensions/docs/packs/">Themes and snippets</a><a href="/extensions/docs/documents/">Documents</a><a href="/extensions/docs/views-and-pages/">Views and pages</a><a href="/extensions/docs/storage/" aria-current="page">Storage</a>
   
     <strong>Outside the editor</strong>
     <a href="/extensions/docs/networking/">Networking</a><a href="/extensions/docs/accounts/">Accounts</a><a href="/extensions/docs/git/">Git</a><a href="/extensions/docs/tools/">Tools</a><a href="/extensions/docs/language-servers/">Language servers</a>
@@ -138,7 +138,7 @@
 </aside>
   <aside class="outline" aria-label="On this page">
     <strong>On this page</strong>
-    <a href="#remember-the-last-choice">Remember the last choice</a><a href="#keep-the-data-small">Keep the data small</a>
+    <a href="#remember-the-last-choice">Remember the last choice</a><a href="#remember-a-choice-per-project">Remember a choice per project</a><a href="#keep-the-data-small">Keep the data small</a>
     <a class="source" href="https://github.com/QuackEditor/extensions/blob/main/docs/storage.md">View Markdown ↗</a>
   </aside>
   
@@ -146,7 +146,7 @@
     
     
     <details class="jump"><summary>On this page</summary>
-      <a href="#remember-the-last-choice">Remember the last choice</a><a href="#keep-the-data-small">Keep the data small</a>
+      <a href="#remember-the-last-choice">Remember the last choice</a><a href="#remember-a-choice-per-project">Remember a choice per project</a><a href="#keep-the-data-small">Keep the data small</a>
     </details>
     
     <h1 id="storage">Storage</h1>
@@ -163,6 +163,14 @@
 </span></span><span class="line"><span class="cl"><span class="k">if</span> <span class="p">(</span><span class="o">!</span><span class="nx">unit</span><span class="p">)</span> <span class="k">return</span>
 </span></span><span class="line"><span class="cl"><span class="k">await</span> <span class="nx">storage</span><span class="p">.</span><span class="kr">set</span><span class="p">(</span><span class="s2">&#34;unit&#34;</span><span class="p">,</span> <span class="nx">unit</span><span class="p">)</span>
 </span></span></code></pre><p>Cancel the picker and run it again. The old preference should still be first. To reset it, call <code>await storage.remove(&quot;unit&quot;)</code>. An absent key reads as <code>null</code>.</p>
+<h2 id="remember-a-choice-per-project">Remember a choice per project</h2>
+<p>With API 3, <code>storage.project</code> has its own 1 MiB allowance per project. It uses the extension ID and the full project path. Two folders called <code>app</code> keep separate values. Moving a project gives it a new store. A missing key returns <code>null</code>.</p>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">const</span> <span class="nx">tabs</span> <span class="o">=</span> <span class="k">await</span> <span class="nx">ctx</span><span class="p">.</span><span class="nx">listTabs</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl"><span class="k">if</span> <span class="p">(</span><span class="o">!</span><span class="nx">tabs</span><span class="p">.</span><span class="nx">truncated</span><span class="p">)</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">  <span class="k">await</span> <span class="nx">storage</span><span class="p">.</span><span class="nx">project</span><span class="p">.</span><span class="kr">set</span><span class="p">(</span><span class="s2">&#34;group&#34;</span><span class="p">,</span> <span class="nx">tabs</span><span class="p">.</span><span class="nx">items</span><span class="p">.</span><span class="nx">map</span><span class="p">(</span><span class="nx">tab</span> <span class="o">=&gt;</span> <span class="nx">tab</span><span class="p">.</span><span class="nx">path</span><span class="p">))</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span><span class="line"><span class="cl"><span class="kr">const</span> <span class="nx">group</span> <span class="o">=</span> <span class="k">await</span> <span class="nx">storage</span><span class="p">.</span><span class="nx">project</span><span class="p">.</span><span class="kr">get</span><span class="p">&lt;</span><span class="nt">string</span><span class="err">[]</span><span class="p">&gt;(</span><span class="s2">&#34;group&#34;</span><span class="p">)</span>
+</span></span></code></pre><p>Listing tabs needs document read access. Storage itself needs no extra permission. Call <code>await storage.project.remove(&quot;group&quot;)</code> to forget the group.</p>
 <h2 id="keep-the-data-small">Keep the data small</h2>
 <p>Store simple preferences or a small cache. The limit is 1 MiB. Check an older value before interpreting it after an update. Two windows can change the same key, so avoid using a read followed by a write as a lock.</p>
 <p>Use <a href="/extensions/docs/accounts/">accounts</a> for logins. Never store tokens in preferences or write them to logs. Uninstalling an extension removes its saved data and logins.</p>

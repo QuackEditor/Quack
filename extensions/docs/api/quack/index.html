@@ -79,7 +79,7 @@
   </button>
   <button popovertarget="chapters" aria-label="Browse docs"><span>Browse docs</span> <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
 </div>
-<dialog id="doc-search" aria-label="Search docs" data-index="/extensions/docs/search.json?v=8bd0636c0bcab9aa" closedby="any">
+<dialog id="doc-search" aria-label="Search docs" data-index="/extensions/docs/search.json?v=d9bb1405ada7b77e" closedby="any">
   <div class="query">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
     <input autofocus type="text" inputmode="search" role="combobox" aria-label="Search docs"
@@ -102,7 +102,7 @@
     <a href="/extensions/docs/getting-started/">Getting started</a><a href="/extensions/docs/manifest/">Manifest</a><a href="/extensions/docs/permissions/">Permissions</a>
   
     <strong>Inside the editor</strong>
-    <a href="/extensions/docs/commands/">Commands</a><a href="/extensions/docs/documents/">Documents</a><a href="/extensions/docs/views-and-pages/">Views and pages</a><a href="/extensions/docs/storage/">Storage</a>
+    <a href="/extensions/docs/commands/">Commands</a><a href="/extensions/docs/project-commands/">Project commands</a><a href="/extensions/docs/packs/">Themes and snippets</a><a href="/extensions/docs/documents/">Documents</a><a href="/extensions/docs/views-and-pages/">Views and pages</a><a href="/extensions/docs/storage/">Storage</a>
   
     <strong>Outside the editor</strong>
     <a href="/extensions/docs/networking/">Networking</a><a href="/extensions/docs/accounts/">Accounts</a><a href="/extensions/docs/git/">Git</a><a href="/extensions/docs/tools/">Tools</a><a href="/extensions/docs/language-servers/">Language servers</a>
@@ -124,7 +124,7 @@
     <a href="/extensions/docs/getting-started/">Getting started</a><a href="/extensions/docs/manifest/">Manifest</a><a href="/extensions/docs/permissions/">Permissions</a>
   
     <strong>Inside the editor</strong>
-    <a href="/extensions/docs/commands/">Commands</a><a href="/extensions/docs/documents/">Documents</a><a href="/extensions/docs/views-and-pages/">Views and pages</a><a href="/extensions/docs/storage/">Storage</a>
+    <a href="/extensions/docs/commands/">Commands</a><a href="/extensions/docs/project-commands/">Project commands</a><a href="/extensions/docs/packs/">Themes and snippets</a><a href="/extensions/docs/documents/">Documents</a><a href="/extensions/docs/views-and-pages/">Views and pages</a><a href="/extensions/docs/storage/">Storage</a>
   
     <strong>Outside the editor</strong>
     <a href="/extensions/docs/networking/">Networking</a><a href="/extensions/docs/accounts/">Accounts</a><a href="/extensions/docs/git/">Git</a><a href="/extensions/docs/tools/">Tools</a><a href="/extensions/docs/language-servers/">Language servers</a>
@@ -138,7 +138,7 @@
 </aside>
   <aside class="outline" aria-label="On this page">
     <strong>On this page</strong>
-    <a href="#commands">commands</a><a href="#commandsregister" class="sub">commands.register</a><a href="#views">views</a><a href="#viewsregister" class="sub">views.register</a><a href="#viewsrefresh" class="sub">views.refresh</a><a href="#documents">documents</a><a href="#documentsactive" class="sub">documents.active</a><a href="#documentsread" class="sub">documents.read</a><a href="#documentsedit" class="sub">documents.edit</a><a href="#documentsondidchange" class="sub">documents.onDidChange</a><a href="#documentsondidsave" class="sub">documents.onDidSave</a><a href="#documentsondidactivate" class="sub">documents.onDidActivate</a><a href="#project">project</a><a href="#projectname" class="sub">project.name</a><a href="#projectreadfile" class="sub">project.readFile</a><a href="#accounts">accounts</a><a href="#accountscurrent" class="sub">accounts.current</a><a href="#accountssignout" class="sub">accounts.signOut</a><a href="#git">git</a><a href="#gitstatus" class="sub">git.status</a><a href="#http">http</a><a href="#httpfetch" class="sub">http.fetch</a><a href="#storage">storage</a><a href="#storageget" class="sub">storage.get</a><a href="#storageset" class="sub">storage.set</a><a href="#storageremove" class="sub">storage.remove</a><a href="#ui">ui</a><a href="#uinotify" class="sub">ui.notify</a><a href="#uisetstatus" class="sub">ui.setStatus</a><a href="#uisetproblems" class="sub">ui.setProblems</a>
+    <a href="#commands">commands</a><a href="#commandsregister" class="sub">commands.register</a><a href="#views">views</a><a href="#viewsregister" class="sub">views.register</a><a href="#viewsrefresh" class="sub">views.refresh</a><a href="#documents">documents</a><a href="#documentsactive" class="sub">documents.active</a><a href="#documentsread" class="sub">documents.read</a><a href="#documentsedit" class="sub">documents.edit</a><a href="#documentsondidchange" class="sub">documents.onDidChange</a><a href="#documentsondidsave" class="sub">documents.onDidSave</a><a href="#documentsondidactivate" class="sub">documents.onDidActivate</a><a href="#project">project</a><a href="#projectname" class="sub">project.name</a><a href="#projectreadfile" class="sub">project.readFile</a><a href="#accounts">accounts</a><a href="#accountscurrent" class="sub">accounts.current</a><a href="#accountssignout" class="sub">accounts.signOut</a><a href="#git">git</a><a href="#gitstatus" class="sub">git.status</a><a href="#http">http</a><a href="#httpfetch" class="sub">http.fetch</a><a href="#storage">storage</a><a href="#storageproject" class="sub">storage.project</a><a href="#storageget" class="sub">storage.get</a><a href="#storageset" class="sub">storage.set</a><a href="#storageremove" class="sub">storage.remove</a><a href="#ui">ui</a><a href="#uinotify" class="sub">ui.notify</a><a href="#uisetstatus" class="sub">ui.setStatus</a><a href="#uisetproblems" class="sub">ui.setProblems</a>
     <a class="source" href="https://github.com/QuackEditor/extensions/blob/main/docs/api/quack.md">View Markdown ↗</a>
   </aside>
   
@@ -146,7 +146,7 @@
     
     
     <details class="jump"><summary>On this page</summary>
-      <a href="#commands">commands</a><a href="#commandsregister" class="sub">commands.register</a><a href="#views">views</a><a href="#viewsregister" class="sub">views.register</a><a href="#viewsrefresh" class="sub">views.refresh</a><a href="#documents">documents</a><a href="#documentsactive" class="sub">documents.active</a><a href="#documentsread" class="sub">documents.read</a><a href="#documentsedit" class="sub">documents.edit</a><a href="#documentsondidchange" class="sub">documents.onDidChange</a><a href="#documentsondidsave" class="sub">documents.onDidSave</a><a href="#documentsondidactivate" class="sub">documents.onDidActivate</a><a href="#project">project</a><a href="#projectname" class="sub">project.name</a><a href="#projectreadfile" class="sub">project.readFile</a><a href="#accounts">accounts</a><a href="#accountscurrent" class="sub">accounts.current</a><a href="#accountssignout" class="sub">accounts.signOut</a><a href="#git">git</a><a href="#gitstatus" class="sub">git.status</a><a href="#http">http</a><a href="#httpfetch" class="sub">http.fetch</a><a href="#storage">storage</a><a href="#storageget" class="sub">storage.get</a><a href="#storageset" class="sub">storage.set</a><a href="#storageremove" class="sub">storage.remove</a><a href="#ui">ui</a><a href="#uinotify" class="sub">ui.notify</a><a href="#uisetstatus" class="sub">ui.setStatus</a><a href="#uisetproblems" class="sub">ui.setProblems</a>
+      <a href="#commands">commands</a><a href="#commandsregister" class="sub">commands.register</a><a href="#views">views</a><a href="#viewsregister" class="sub">views.register</a><a href="#viewsrefresh" class="sub">views.refresh</a><a href="#documents">documents</a><a href="#documentsactive" class="sub">documents.active</a><a href="#documentsread" class="sub">documents.read</a><a href="#documentsedit" class="sub">documents.edit</a><a href="#documentsondidchange" class="sub">documents.onDidChange</a><a href="#documentsondidsave" class="sub">documents.onDidSave</a><a href="#documentsondidactivate" class="sub">documents.onDidActivate</a><a href="#project">project</a><a href="#projectname" class="sub">project.name</a><a href="#projectreadfile" class="sub">project.readFile</a><a href="#accounts">accounts</a><a href="#accountscurrent" class="sub">accounts.current</a><a href="#accountssignout" class="sub">accounts.signOut</a><a href="#git">git</a><a href="#gitstatus" class="sub">git.status</a><a href="#http">http</a><a href="#httpfetch" class="sub">http.fetch</a><a href="#storage">storage</a><a href="#storageproject" class="sub">storage.project</a><a href="#storageget" class="sub">storage.get</a><a href="#storageset" class="sub">storage.set</a><a href="#storageremove" class="sub">storage.remove</a><a href="#ui">ui</a><a href="#uinotify" class="sub">ui.notify</a><a href="#uisetstatus" class="sub">ui.setStatus</a><a href="#uisetproblems" class="sub">ui.setProblems</a>
     </details>
     
     <h1 id="quack-api">Quack API</h1>
@@ -154,7 +154,7 @@
 <blockquote>
 <p>Generated from the latest stable Quack SDK. <a href="/extensions/docs/">All guides</a></p>
 </blockquote>
-<p>The API of Quack extensions, versions 1 and 2.</p>
+<p>The API of Quack extensions, versions 1, 2 and 3.</p>
 <p>Quack never waits for an extension. An extension starts when the user runs
 one of its commands or opens one of its views, every call returns a promise, and events arrive after
 the fact. Code that runs for over a second without <code>await</code> is stopped.</p>
@@ -257,6 +257,9 @@ listed hosts. A request with an account needs no entry in <code>&quot;hosts&quot
 </span></span><span class="line"><span class="cl"><span class="kr">const</span> <span class="nx">items</span> <span class="o">=</span> <span class="k">await</span> <span class="nx">res</span><span class="p">.</span><span class="nx">json</span><span class="o">&lt;</span><span class="p">{</span> <span class="nx">name</span>: <span class="kt">string</span> <span class="p">}[]</span><span class="o">&gt;</span><span class="p">()</span>
 </span></span></code></pre><h2 id="storage">storage</h2>
 <p>Values that stay after a restart. All windows share them. At most 1 MiB. Not for secrets.</p>
+<h3 id="storageproject">storage.project</h3>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">const</span> <span class="nx">project</span>: <span class="kt">ProjectStorage</span>
+</span></span></code></pre><p>API 3. Separate JSON storage for this project, up to 1 MiB.</p>
 <h3 id="storageget">storage.get</h3>
 <pre class="chroma"><code><span class="line"><span class="cl"><span class="kd">function</span> <span class="kr">get</span><span class="p">&lt;</span><span class="nt">T</span> <span class="na">extends</span> <span class="na">Json </span><span class="o">=</span> <span class="na">Json</span><span class="p">&gt;(</span><span class="nx">key</span>: <span class="kt">string</span><span class="p">)</span><span class="o">:</span> <span class="nx">Promise</span><span class="p">&lt;</span><span class="nt">T</span> <span class="err">|</span> <span class="na">null</span><span class="p">&gt;</span>
 </span></span></code></pre><p><strong>Returns</strong> null if there is no value</p>

@@ -79,7 +79,7 @@
   </button>
   <button popovertarget="chapters" aria-label="Browse docs"><span>Browse docs</span> <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
 </div>
-<dialog id="doc-search" aria-label="Search docs" data-index="/extensions/docs/search.json?v=8bd0636c0bcab9aa" closedby="any">
+<dialog id="doc-search" aria-label="Search docs" data-index="/extensions/docs/search.json?v=d9bb1405ada7b77e" closedby="any">
   <div class="query">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
     <input autofocus type="text" inputmode="search" role="combobox" aria-label="Search docs"
@@ -102,7 +102,7 @@
     <a href="/extensions/docs/getting-started/">Getting started</a><a href="/extensions/docs/manifest/">Manifest</a><a href="/extensions/docs/permissions/">Permissions</a>
   
     <strong>Inside the editor</strong>
-    <a href="/extensions/docs/commands/">Commands</a><a href="/extensions/docs/documents/">Documents</a><a href="/extensions/docs/views-and-pages/">Views and pages</a><a href="/extensions/docs/storage/">Storage</a>
+    <a href="/extensions/docs/commands/">Commands</a><a href="/extensions/docs/project-commands/">Project commands</a><a href="/extensions/docs/packs/">Themes and snippets</a><a href="/extensions/docs/documents/">Documents</a><a href="/extensions/docs/views-and-pages/">Views and pages</a><a href="/extensions/docs/storage/">Storage</a>
   
     <strong>Outside the editor</strong>
     <a href="/extensions/docs/networking/">Networking</a><a href="/extensions/docs/accounts/">Accounts</a><a href="/extensions/docs/git/">Git</a><a href="/extensions/docs/tools/">Tools</a><a href="/extensions/docs/language-servers/">Language servers</a>
@@ -124,7 +124,7 @@
     <a href="/extensions/docs/getting-started/">Getting started</a><a href="/extensions/docs/manifest/">Manifest</a><a href="/extensions/docs/permissions/">Permissions</a>
   
     <strong>Inside the editor</strong>
-    <a href="/extensions/docs/commands/">Commands</a><a href="/extensions/docs/documents/">Documents</a><a href="/extensions/docs/views-and-pages/">Views and pages</a><a href="/extensions/docs/storage/">Storage</a>
+    <a href="/extensions/docs/commands/">Commands</a><a href="/extensions/docs/project-commands/">Project commands</a><a href="/extensions/docs/packs/">Themes and snippets</a><a href="/extensions/docs/documents/">Documents</a><a href="/extensions/docs/views-and-pages/">Views and pages</a><a href="/extensions/docs/storage/">Storage</a>
   
     <strong>Outside the editor</strong>
     <a href="/extensions/docs/networking/">Networking</a><a href="/extensions/docs/accounts/">Accounts</a><a href="/extensions/docs/git/">Git</a><a href="/extensions/docs/tools/">Tools</a><a href="/extensions/docs/language-servers/">Language servers</a>
@@ -138,7 +138,7 @@
 </aside>
   <aside class="outline" aria-label="On this page">
     <strong>On this page</strong>
-    <a href="#schema">$schema</a><a href="#id">id</a><a href="#name">name</a><a href="#version">version</a><a href="#description">description</a><a href="#author">author</a><a href="#license">license</a><a href="#categories">categories</a><a href="#categories-1">categories[]</a><a href="#icon">icon</a><a href="#screenshots">screenshots</a><a href="#screenshots-1">screenshots[]</a><a href="#api">api</a><a href="#main">main</a><a href="#commands">commands</a><a href="#commands-1" class="sub">commands.*</a><a href="#commandstitle" class="sub">commands.*.title</a><a href="#commandsshortcut" class="sub">commands.*.shortcut</a><a href="#views">views</a><a href="#views-1" class="sub">views.*</a><a href="#viewstitle" class="sub">views.*.title</a><a href="#viewsshortcut" class="sub">views.*.shortcut</a><a href="#viewsrefreshonfocus" class="sub">views.*.refreshOnFocus</a><a href="#languageservers">languageServers</a><a href="#languageservers-1" class="sub">languageServers.*</a><a href="#languageserverstitle" class="sub">languageServers.*.title</a><a href="#languageserverscommand" class="sub">languageServers.*.command</a><a href="#languageserverscommand-1" class="sub">languageServers.*.command[]</a><a href="#languageserverslanguages" class="sub">languageServers.*.languages</a><a href="#languageserverslanguages-1" class="sub">languageServers..languages.</a><a href="#languageserverslanguages-2" class="sub">languageServers..languages.[]</a><a href="#languageserversprojectfiles" class="sub">languageServers.*.projectFiles</a><a href="#languageserversprojectfiles-1" class="sub">languageServers.*.projectFiles[]</a><a href="#languageserversinitializationoptions" class="sub">languageServers.*.initializationOptions</a><a href="#languageserverssettings" class="sub">languageServers.*.settings</a><a href="#permissions">permissions</a><a href="#permissionsdocuments" class="sub">permissions.documents</a><a href="#permissionsproject" class="sub">permissions.project</a><a href="#permissionshosts" class="sub">permissions.hosts</a><a href="#permissionshosts-1" class="sub">permissions.hosts[]</a><a href="#permissionsgit" class="sub">permissions.git</a><a href="#permissionscommands" class="sub">permissions.commands</a><a href="#permissionscommands-1" class="sub">permissions.commands[]</a><a href="#permissionsprograms" class="sub">permissions.programs</a><a href="#permissionsprograms-1" class="sub">permissions.programs.*</a><a href="#permissionsprograms-2" class="sub">permissions.programs.*[]</a><a href="#permissionstargets" class="sub">permissions.targets</a><a href="#permissionstargets-1" class="sub">permissions.targets.*</a><a href="#permissionstargets-2" class="sub">permissions.targets.*[]</a><a href="#permissionsformatters" class="sub">permissions.formatters</a><a href="#permissionsformatters-1" class="sub">permissions.formatters[]</a><a href="#permissionsformattersname" class="sub">permissions.formatters[].name</a><a href="#permissionsformattersfiles" class="sub">permissions.formatters[].files</a><a href="#permissionsformattersfiles-1" class="sub">permissions.formatters[].files[]</a><a href="#permissionsformatterscommand" class="sub">permissions.formatters[].command</a><a href="#permissionsformatterscommand-1" class="sub">permissions.formatters[].command[]</a><a href="#permissionsformattersconfig" class="sub">permissions.formatters[].config</a><a href="#permissionsformattersconfig-1" class="sub">permissions.formatters[].config[]</a><a href="#permissionsformattersrange" class="sub">permissions.formatters[].range</a><a href="#permissionsformattersrange-1" class="sub">permissions.formatters[].range[]</a><a href="#permissionsformatterslocal" class="sub">permissions.formatters[].local</a><a href="#permissionsformattersfragment" class="sub">permissions.formatters[].fragment</a><a href="#permissionscustomprograms" class="sub">permissions.customPrograms</a><a href="#permissionscustomprograms-1" class="sub">permissions.customPrograms.*</a><a href="#permissionsaccounts" class="sub">permissions.accounts</a><a href="#permissionsaccounts-1" class="sub">permissions.accounts.*</a><a href="#permissionsaccountstitle" class="sub">permissions.accounts.*.title</a><a href="#permissionsaccountsserver" class="sub">permissions.accounts.*.server</a><a href="#permissionsaccountswhoami" class="sub">permissions.accounts.*.whoami</a><a href="#permissionsaccountswhoamipath" class="sub">permissions.accounts.*.whoami.path</a><a href="#permissionsaccountswhoaminame" class="sub">permissions.accounts.*.whoami.name</a><a href="#permissionsaccountsauth" class="sub">permissions.accounts.*.auth</a><a href="#permissionsaccountstokencommand" class="sub">permissions.accounts.*.tokenCommand</a><a href="#permissionsaccountstokencommand-1" class="sub">permissions.accounts.*.tokenCommand[]</a><a href="#permissionsaccountsgitserver" class="sub">permissions.accounts.*.gitServer</a><a href="#permissionsaccountswrite" class="sub">permissions.accounts.*.write</a><a href="#conditional-requirements">Conditional requirements</a>
+    <a href="#schema">$schema</a><a href="#id">id</a><a href="#name">name</a><a href="#version">version</a><a href="#description">description</a><a href="#author">author</a><a href="#license">license</a><a href="#categories">categories</a><a href="#categories-1">categories[]</a><a href="#icon">icon</a><a href="#screenshots">screenshots</a><a href="#screenshots-1">screenshots[]</a><a href="#api">api</a><a href="#main">main</a><a href="#themes">themes</a><a href="#themes-1" class="sub">themes.*</a><a href="#themesname" class="sub">themes.*.name</a><a href="#themesbase" class="sub">themes.*.base</a><a href="#themescolors" class="sub">themes.*.colors</a><a href="#themescolors-1" class="sub">themes..colors.</a><a href="#snippets">snippets</a><a href="#snippets-1" class="sub">snippets.*</a><a href="#snippets-2" class="sub">snippets..</a><a href="#commands">commands</a><a href="#commands-1" class="sub">commands.*</a><a href="#commandstitle" class="sub">commands.*.title</a><a href="#commandsshortcut" class="sub">commands.*.shortcut</a><a href="#views">views</a><a href="#views-1" class="sub">views.*</a><a href="#viewstitle" class="sub">views.*.title</a><a href="#viewsshortcut" class="sub">views.*.shortcut</a><a href="#viewsrefreshonfocus" class="sub">views.*.refreshOnFocus</a><a href="#languageservers">languageServers</a><a href="#languageservers-1" class="sub">languageServers.*</a><a href="#languageserverstitle" class="sub">languageServers.*.title</a><a href="#languageserverscommand" class="sub">languageServers.*.command</a><a href="#languageserverscommand-1" class="sub">languageServers.*.command[]</a><a href="#languageserverslanguages" class="sub">languageServers.*.languages</a><a href="#languageserverslanguages-1" class="sub">languageServers..languages.</a><a href="#languageserverslanguages-2" class="sub">languageServers..languages.[]</a><a href="#languageserversprojectfiles" class="sub">languageServers.*.projectFiles</a><a href="#languageserversprojectfiles-1" class="sub">languageServers.*.projectFiles[]</a><a href="#languageserversinitializationoptions" class="sub">languageServers.*.initializationOptions</a><a href="#languageserverssettings" class="sub">languageServers.*.settings</a><a href="#permissions">permissions</a><a href="#permissionsdocuments" class="sub">permissions.documents</a><a href="#permissionsproject" class="sub">permissions.project</a><a href="#permissionshosts" class="sub">permissions.hosts</a><a href="#permissionshosts-1" class="sub">permissions.hosts[]</a><a href="#permissionsgit" class="sub">permissions.git</a><a href="#permissionscommands" class="sub">permissions.commands</a><a href="#permissionscommands-1" class="sub">permissions.commands[]</a><a href="#permissionsprograms" class="sub">permissions.programs</a><a href="#permissionsprograms-1" class="sub">permissions.programs.*</a><a href="#permissionsprograms-2" class="sub">permissions.programs.*[]</a><a href="#permissionstargets" class="sub">permissions.targets</a><a href="#permissionstargets-1" class="sub">permissions.targets.*</a><a href="#permissionstargets-2" class="sub">permissions.targets.*[]</a><a href="#permissionsformatters" class="sub">permissions.formatters</a><a href="#permissionsformatters-1" class="sub">permissions.formatters[]</a><a href="#permissionsformattersname" class="sub">permissions.formatters[].name</a><a href="#permissionsformattersfiles" class="sub">permissions.formatters[].files</a><a href="#permissionsformattersfiles-1" class="sub">permissions.formatters[].files[]</a><a href="#permissionsformatterscommand" class="sub">permissions.formatters[].command</a><a href="#permissionsformatterscommand-1" class="sub">permissions.formatters[].command[]</a><a href="#permissionsformattersconfig" class="sub">permissions.formatters[].config</a><a href="#permissionsformattersconfig-1" class="sub">permissions.formatters[].config[]</a><a href="#permissionsformattersrange" class="sub">permissions.formatters[].range</a><a href="#permissionsformattersrange-1" class="sub">permissions.formatters[].range[]</a><a href="#permissionsformatterslocal" class="sub">permissions.formatters[].local</a><a href="#permissionsformattersfragment" class="sub">permissions.formatters[].fragment</a><a href="#permissionscustomprograms" class="sub">permissions.customPrograms</a><a href="#permissionscustomprograms-1" class="sub">permissions.customPrograms.*</a><a href="#permissionsaccounts" class="sub">permissions.accounts</a><a href="#permissionsaccounts-1" class="sub">permissions.accounts.*</a><a href="#permissionsaccountstitle" class="sub">permissions.accounts.*.title</a><a href="#permissionsaccountsserver" class="sub">permissions.accounts.*.server</a><a href="#permissionsaccountswhoami" class="sub">permissions.accounts.*.whoami</a><a href="#permissionsaccountswhoamipath" class="sub">permissions.accounts.*.whoami.path</a><a href="#permissionsaccountswhoaminame" class="sub">permissions.accounts.*.whoami.name</a><a href="#permissionsaccountsauth" class="sub">permissions.accounts.*.auth</a><a href="#permissionsaccountstokencommand" class="sub">permissions.accounts.*.tokenCommand</a><a href="#permissionsaccountstokencommand-1" class="sub">permissions.accounts.*.tokenCommand[]</a><a href="#permissionsaccountsgitserver" class="sub">permissions.accounts.*.gitServer</a><a href="#permissionsaccountswrite" class="sub">permissions.accounts.*.write</a><a href="#conditional-requirements">Conditional requirements</a>
     <a class="source" href="https://github.com/QuackEditor/extensions/blob/main/docs/api/manifest.md">View Markdown ↗</a>
   </aside>
   
@@ -146,7 +146,7 @@
     
     
     <details class="jump"><summary>On this page</summary>
-      <a href="#schema">$schema</a><a href="#id">id</a><a href="#name">name</a><a href="#version">version</a><a href="#description">description</a><a href="#author">author</a><a href="#license">license</a><a href="#categories">categories</a><a href="#categories-1">categories[]</a><a href="#icon">icon</a><a href="#screenshots">screenshots</a><a href="#screenshots-1">screenshots[]</a><a href="#api">api</a><a href="#main">main</a><a href="#commands">commands</a><a href="#commands-1" class="sub">commands.*</a><a href="#commandstitle" class="sub">commands.*.title</a><a href="#commandsshortcut" class="sub">commands.*.shortcut</a><a href="#views">views</a><a href="#views-1" class="sub">views.*</a><a href="#viewstitle" class="sub">views.*.title</a><a href="#viewsshortcut" class="sub">views.*.shortcut</a><a href="#viewsrefreshonfocus" class="sub">views.*.refreshOnFocus</a><a href="#languageservers">languageServers</a><a href="#languageservers-1" class="sub">languageServers.*</a><a href="#languageserverstitle" class="sub">languageServers.*.title</a><a href="#languageserverscommand" class="sub">languageServers.*.command</a><a href="#languageserverscommand-1" class="sub">languageServers.*.command[]</a><a href="#languageserverslanguages" class="sub">languageServers.*.languages</a><a href="#languageserverslanguages-1" class="sub">languageServers..languages.</a><a href="#languageserverslanguages-2" class="sub">languageServers..languages.[]</a><a href="#languageserversprojectfiles" class="sub">languageServers.*.projectFiles</a><a href="#languageserversprojectfiles-1" class="sub">languageServers.*.projectFiles[]</a><a href="#languageserversinitializationoptions" class="sub">languageServers.*.initializationOptions</a><a href="#languageserverssettings" class="sub">languageServers.*.settings</a><a href="#permissions">permissions</a><a href="#permissionsdocuments" class="sub">permissions.documents</a><a href="#permissionsproject" class="sub">permissions.project</a><a href="#permissionshosts" class="sub">permissions.hosts</a><a href="#permissionshosts-1" class="sub">permissions.hosts[]</a><a href="#permissionsgit" class="sub">permissions.git</a><a href="#permissionscommands" class="sub">permissions.commands</a><a href="#permissionscommands-1" class="sub">permissions.commands[]</a><a href="#permissionsprograms" class="sub">permissions.programs</a><a href="#permissionsprograms-1" class="sub">permissions.programs.*</a><a href="#permissionsprograms-2" class="sub">permissions.programs.*[]</a><a href="#permissionstargets" class="sub">permissions.targets</a><a href="#permissionstargets-1" class="sub">permissions.targets.*</a><a href="#permissionstargets-2" class="sub">permissions.targets.*[]</a><a href="#permissionsformatters" class="sub">permissions.formatters</a><a href="#permissionsformatters-1" class="sub">permissions.formatters[]</a><a href="#permissionsformattersname" class="sub">permissions.formatters[].name</a><a href="#permissionsformattersfiles" class="sub">permissions.formatters[].files</a><a href="#permissionsformattersfiles-1" class="sub">permissions.formatters[].files[]</a><a href="#permissionsformatterscommand" class="sub">permissions.formatters[].command</a><a href="#permissionsformatterscommand-1" class="sub">permissions.formatters[].command[]</a><a href="#permissionsformattersconfig" class="sub">permissions.formatters[].config</a><a href="#permissionsformattersconfig-1" class="sub">permissions.formatters[].config[]</a><a href="#permissionsformattersrange" class="sub">permissions.formatters[].range</a><a href="#permissionsformattersrange-1" class="sub">permissions.formatters[].range[]</a><a href="#permissionsformatterslocal" class="sub">permissions.formatters[].local</a><a href="#permissionsformattersfragment" class="sub">permissions.formatters[].fragment</a><a href="#permissionscustomprograms" class="sub">permissions.customPrograms</a><a href="#permissionscustomprograms-1" class="sub">permissions.customPrograms.*</a><a href="#permissionsaccounts" class="sub">permissions.accounts</a><a href="#permissionsaccounts-1" class="sub">permissions.accounts.*</a><a href="#permissionsaccountstitle" class="sub">permissions.accounts.*.title</a><a href="#permissionsaccountsserver" class="sub">permissions.accounts.*.server</a><a href="#permissionsaccountswhoami" class="sub">permissions.accounts.*.whoami</a><a href="#permissionsaccountswhoamipath" class="sub">permissions.accounts.*.whoami.path</a><a href="#permissionsaccountswhoaminame" class="sub">permissions.accounts.*.whoami.name</a><a href="#permissionsaccountsauth" class="sub">permissions.accounts.*.auth</a><a href="#permissionsaccountstokencommand" class="sub">permissions.accounts.*.tokenCommand</a><a href="#permissionsaccountstokencommand-1" class="sub">permissions.accounts.*.tokenCommand[]</a><a href="#permissionsaccountsgitserver" class="sub">permissions.accounts.*.gitServer</a><a href="#permissionsaccountswrite" class="sub">permissions.accounts.*.write</a><a href="#conditional-requirements">Conditional requirements</a>
+      <a href="#schema">$schema</a><a href="#id">id</a><a href="#name">name</a><a href="#version">version</a><a href="#description">description</a><a href="#author">author</a><a href="#license">license</a><a href="#categories">categories</a><a href="#categories-1">categories[]</a><a href="#icon">icon</a><a href="#screenshots">screenshots</a><a href="#screenshots-1">screenshots[]</a><a href="#api">api</a><a href="#main">main</a><a href="#themes">themes</a><a href="#themes-1" class="sub">themes.*</a><a href="#themesname" class="sub">themes.*.name</a><a href="#themesbase" class="sub">themes.*.base</a><a href="#themescolors" class="sub">themes.*.colors</a><a href="#themescolors-1" class="sub">themes..colors.</a><a href="#snippets">snippets</a><a href="#snippets-1" class="sub">snippets.*</a><a href="#snippets-2" class="sub">snippets..</a><a href="#commands">commands</a><a href="#commands-1" class="sub">commands.*</a><a href="#commandstitle" class="sub">commands.*.title</a><a href="#commandsshortcut" class="sub">commands.*.shortcut</a><a href="#views">views</a><a href="#views-1" class="sub">views.*</a><a href="#viewstitle" class="sub">views.*.title</a><a href="#viewsshortcut" class="sub">views.*.shortcut</a><a href="#viewsrefreshonfocus" class="sub">views.*.refreshOnFocus</a><a href="#languageservers">languageServers</a><a href="#languageservers-1" class="sub">languageServers.*</a><a href="#languageserverstitle" class="sub">languageServers.*.title</a><a href="#languageserverscommand" class="sub">languageServers.*.command</a><a href="#languageserverscommand-1" class="sub">languageServers.*.command[]</a><a href="#languageserverslanguages" class="sub">languageServers.*.languages</a><a href="#languageserverslanguages-1" class="sub">languageServers..languages.</a><a href="#languageserverslanguages-2" class="sub">languageServers..languages.[]</a><a href="#languageserversprojectfiles" class="sub">languageServers.*.projectFiles</a><a href="#languageserversprojectfiles-1" class="sub">languageServers.*.projectFiles[]</a><a href="#languageserversinitializationoptions" class="sub">languageServers.*.initializationOptions</a><a href="#languageserverssettings" class="sub">languageServers.*.settings</a><a href="#permissions">permissions</a><a href="#permissionsdocuments" class="sub">permissions.documents</a><a href="#permissionsproject" class="sub">permissions.project</a><a href="#permissionshosts" class="sub">permissions.hosts</a><a href="#permissionshosts-1" class="sub">permissions.hosts[]</a><a href="#permissionsgit" class="sub">permissions.git</a><a href="#permissionscommands" class="sub">permissions.commands</a><a href="#permissionscommands-1" class="sub">permissions.commands[]</a><a href="#permissionsprograms" class="sub">permissions.programs</a><a href="#permissionsprograms-1" class="sub">permissions.programs.*</a><a href="#permissionsprograms-2" class="sub">permissions.programs.*[]</a><a href="#permissionstargets" class="sub">permissions.targets</a><a href="#permissionstargets-1" class="sub">permissions.targets.*</a><a href="#permissionstargets-2" class="sub">permissions.targets.*[]</a><a href="#permissionsformatters" class="sub">permissions.formatters</a><a href="#permissionsformatters-1" class="sub">permissions.formatters[]</a><a href="#permissionsformattersname" class="sub">permissions.formatters[].name</a><a href="#permissionsformattersfiles" class="sub">permissions.formatters[].files</a><a href="#permissionsformattersfiles-1" class="sub">permissions.formatters[].files[]</a><a href="#permissionsformatterscommand" class="sub">permissions.formatters[].command</a><a href="#permissionsformatterscommand-1" class="sub">permissions.formatters[].command[]</a><a href="#permissionsformattersconfig" class="sub">permissions.formatters[].config</a><a href="#permissionsformattersconfig-1" class="sub">permissions.formatters[].config[]</a><a href="#permissionsformattersrange" class="sub">permissions.formatters[].range</a><a href="#permissionsformattersrange-1" class="sub">permissions.formatters[].range[]</a><a href="#permissionsformatterslocal" class="sub">permissions.formatters[].local</a><a href="#permissionsformattersfragment" class="sub">permissions.formatters[].fragment</a><a href="#permissionscustomprograms" class="sub">permissions.customPrograms</a><a href="#permissionscustomprograms-1" class="sub">permissions.customPrograms.*</a><a href="#permissionsaccounts" class="sub">permissions.accounts</a><a href="#permissionsaccounts-1" class="sub">permissions.accounts.*</a><a href="#permissionsaccountstitle" class="sub">permissions.accounts.*.title</a><a href="#permissionsaccountsserver" class="sub">permissions.accounts.*.server</a><a href="#permissionsaccountswhoami" class="sub">permissions.accounts.*.whoami</a><a href="#permissionsaccountswhoamipath" class="sub">permissions.accounts.*.whoami.path</a><a href="#permissionsaccountswhoaminame" class="sub">permissions.accounts.*.whoami.name</a><a href="#permissionsaccountsauth" class="sub">permissions.accounts.*.auth</a><a href="#permissionsaccountstokencommand" class="sub">permissions.accounts.*.tokenCommand</a><a href="#permissionsaccountstokencommand-1" class="sub">permissions.accounts.*.tokenCommand[]</a><a href="#permissionsaccountsgitserver" class="sub">permissions.accounts.*.gitServer</a><a href="#permissionsaccountswrite" class="sub">permissions.accounts.*.write</a><a href="#conditional-requirements">Conditional requirements</a>
     </details>
     
     <h1 id="manifest-fields">Manifest fields</h1>
@@ -160,7 +160,7 @@
 <h2 id="id">id</h2>
 <p><code>string</code> · publisher.name, in lowercase. Settings and storage belong to it, so don't change it · <code>pattern</code> <code>^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+$</code> · <code>maxLength</code> <code>64</code></p>
 <h2 id="name">name</h2>
-<p><code>string</code> · <code>maxLength</code> <code>40</code></p>
+<p><code>string</code> · <code>minLength</code> <code>1</code> · <code>maxLength</code> <code>40</code></p>
 <h2 id="version">version</h2>
 <p><code>string</code> · <code>pattern</code> <code>^[0-9]+\.[0-9]+\.[0-9]+$</code></p>
 <h2 id="description">description</h2>
@@ -172,23 +172,41 @@
 <h2 id="categories">categories</h2>
 <p><code>array</code> · <code>maxItems</code> <code>10</code></p>
 <h2 id="categories-1">categories[]</h2>
-<p><code>string</code> · <code>maxLength</code> <code>40</code></p>
+<p><code>string</code> · <code>minLength</code> <code>1</code> · <code>maxLength</code> <code>40</code></p>
 <h2 id="icon">icon</h2>
 <p><code>string</code> · Path to a PNG or JPEG in the repository · <code>maxLength</code> <code>255</code></p>
 <h2 id="screenshots">screenshots</h2>
 <p><code>array</code> · <code>maxItems</code> <code>6</code></p>
 <h2 id="screenshots-1">screenshots[]</h2>
-<p><code>string</code> · <code>maxLength</code> <code>255</code></p>
+<p><code>string</code> · <code>minLength</code> <code>1</code> · <code>maxLength</code> <code>255</code></p>
 <h2 id="api">api</h2>
-<p><code>1</code> or <code>2</code></p>
+<p><code>1</code> or <code>2</code> or <code>3</code></p>
 <h2 id="main">main</h2>
-<p><code>string</code> · The file that exports activate. Leave it out if the extension only adds language servers · <code>pattern</code> <code>\.ts$</code></p>
+<p><code>string</code> · The file that exports activate. Leave it out if the extension only adds language servers, snippets or themes · <code>pattern</code> <code>\.ts$</code></p>
+<h2 id="themes">themes</h2>
+<p><code>object</code> · API 3. Named palettes with overrides for any built-in theme · Names must match <code>^[a-z][a-zA-Z0-9-]*$</code> · Names have a maximum length of <code>64</code> · <code>minProperties</code> <code>1</code> · <code>maxProperties</code> <code>32</code></p>
+<h3 id="themes-1">themes.*</h3>
+<p><code>object</code> · Required fields are <code>name</code>, <code>base</code>, <code>colors</code> · Only listed fields are allowed</p>
+<h3 id="themesname">themes.*.name</h3>
+<p><code>string</code> · <code>minLength</code> <code>1</code> · <code>maxLength</code> <code>64</code></p>
+<h3 id="themesbase">themes.*.base</h3>
+<p><code>&quot;Quack&quot;</code> or <code>&quot;Monokai&quot;</code> or <code>&quot;Nord&quot;</code> or <code>&quot;Daylight&quot;</code></p>
+<h3 id="themescolors">themes.*.colors</h3>
+<p><code>object</code> · Allowed names are <code>bg</code>, <code>pane</code>, <code>top</code>, <code>border</code>, <code>hover</code>, <code>active</code>, <code>lineBG</code>, <code>selection</code>, <code>fg</code>, <code>dim</code>, <code>muted</code>, <code>blue</code>, <code>teal</code>, <code>purple</code>, <code>green</code>, <code>gold</code>, <code>red</code>, <code>function</code>, <code>match</code>, <code>thumb</code>, <code>searchHit</code>, <code>gitNew</code>, <code>gitChanged</code>, <code>incoming</code> · <code>minProperties</code> <code>1</code></p>
+<h3 id="themescolors-1">themes.<em>.colors.</em></h3>
+<p><code>string</code> · <code>pattern</code> <code>^#[a-fA-F0-9]{6}$</code></p>
+<h2 id="snippets">snippets</h2>
+<p><code>object</code> · API 3. Snippets by lowercase file extension or * for all files · Names must match <code>^([*]|[a-z0-9_+-]+)$</code> · Names have a maximum length of <code>32</code> · <code>minProperties</code> <code>1</code></p>
+<h3 id="snippets-1">snippets.*</h3>
+<p><code>object</code> · Names have a maximum length of <code>80</code> · <code>minProperties</code> <code>1</code></p>
+<h3 id="snippets-2">snippets.<em>.</em></h3>
+<p><code>string</code> · <code>minLength</code> <code>1</code></p>
 <h2 id="commands">commands</h2>
 <p><code>object</code> · Names must match <code>^[a-z][a-zA-Z0-9-]*$</code> · <code>maxProperties</code> <code>100</code></p>
 <h3 id="commands-1">commands.*</h3>
 <p><code>object</code> · Required fields are <code>title</code> · Only listed fields are allowed</p>
 <h3 id="commandstitle">commands.*.title</h3>
-<p><code>string</code> · Shown in the command palette after the name of the extension · <code>maxLength</code> <code>80</code></p>
+<p><code>string</code> · Shown in the command palette after the name of the extension · <code>minLength</code> <code>1</code> · <code>maxLength</code> <code>80</code></p>
 <h3 id="commandsshortcut">commands.*.shortcut</h3>
 <p><code>string</code> · A suggestion such as Ctrl+Alt+K or Ctrl+Alt+K S. It works only while nothing else has it, and the user can change it in Settings · <code>pattern</code> <code>^(((Ctrl\+(Alt\+)?|Alt\+)(Shift\+)?[A-Z0-9]|(Ctrl\+)?(Alt\+)?(Shift\+)?F([1-9]|1[0-2]))( (Ctrl\+)?(Alt\+)?(Shift\+)?[A-Z0-9])?)?$</code></p>
 <h2 id="views">views</h2>
@@ -196,7 +214,7 @@
 <h3 id="views-1">views.*</h3>
 <p><code>object</code> · Required fields are <code>title</code> · Only listed fields are allowed</p>
 <h3 id="viewstitle">views.*.title</h3>
-<p><code>string</code> · Shown above the list in the sidebar, and in the command palette · <code>maxLength</code> <code>40</code></p>
+<p><code>string</code> · Shown above the list in the sidebar, and in the command palette · <code>minLength</code> <code>1</code> · <code>maxLength</code> <code>40</code></p>
 <h3 id="viewsshortcut">views.*.shortcut</h3>
 <p><code>string</code> · A suggestion such as Ctrl+Alt+K or Ctrl+Alt+K S. It works only while nothing else has it, and the user can change it in Settings · <code>pattern</code> <code>^(((Ctrl\+(Alt\+)?|Alt\+)(Shift\+)?[A-Z0-9]|(Ctrl\+)?(Alt\+)?(Shift\+)?F([1-9]|1[0-2]))( (Ctrl\+)?(Alt\+)?(Shift\+)?[A-Z0-9])?)?$</code></p>
 <h3 id="viewsrefreshonfocus">views.*.refreshOnFocus</h3>
@@ -206,21 +224,21 @@
 <h3 id="languageservers-1">languageServers.*</h3>
 <p><code>object</code> · Required fields are <code>title</code>, <code>command</code>, <code>languages</code> · Only listed fields are allowed</p>
 <h3 id="languageserverstitle">languageServers.*.title</h3>
-<p><code>string</code> · Shown when the user clicks the language in the status bar · <code>maxLength</code> <code>40</code></p>
+<p><code>string</code> · Shown when the user clicks the language in the status bar · <code>minLength</code> <code>1</code> · <code>maxLength</code> <code>40</code></p>
 <h3 id="languageserverscommand">languageServers.*.command</h3>
 <p><code>array</code> · The program and its arguments. It must speak LSP over its input and output, which often needs --stdio. Use a name on PATH, or ./name for a file in the project. There is no shell. At most 300 bytes, all of which the user sees · <code>minItems</code> <code>1</code></p>
 <h3 id="languageserverscommand-1">languageServers.*.command[]</h3>
 <p><code>string</code></p>
 <h3 id="languageserverslanguages">languageServers.*.languages</h3>
-<p><code>object</code> · Language IDs of LSP with their files, such as { &quot;zig&quot;: [&quot;.zig&quot;] } · Names must match <code>^[a-z][a-zA-Z0-9+#._-]*$</code> · <code>maxProperties</code> <code>20</code></p>
+<p><code>object</code> · Language IDs of LSP with their files, such as { &quot;zig&quot;: [&quot;.zig&quot;] } · Names must match <code>^[a-z][a-zA-Z0-9+#._-]*$</code> · Names have a maximum length of <code>40</code> · <code>minProperties</code> <code>1</code> · <code>maxProperties</code> <code>20</code></p>
 <h3 id="languageserverslanguages-1">languageServers.<em>.languages.</em></h3>
 <p><code>array</code> · Lowercase extensions such as .zig, or whole file names such as Justfile · <code>minItems</code> <code>1</code> · <code>maxItems</code> <code>50</code></p>
 <h3 id="languageserverslanguages-2">languageServers.<em>.languages.</em>[]</h3>
-<p><code>string</code> · <code>pattern</code> <code>^(\.[^A-Z./\\\s]+|[^./\\\s][^/\\\s]*)$</code> · <code>maxLength</code> <code>60</code></p>
+<p><code>string</code> · <code>pattern</code> <code>^(\.[^A-Z./\\\s]+|[^./\\\s][^/\\\s]*)$</code> · <code>minLength</code> <code>1</code> · <code>maxLength</code> <code>60</code></p>
 <h3 id="languageserversprojectfiles">languageServers.*.projectFiles</h3>
 <p><code>array</code> · Names of other files, such as build.zig.zon, whose changes on disk the server hears about · <code>maxItems</code> <code>50</code></p>
 <h3 id="languageserversprojectfiles-1">languageServers.*.projectFiles[]</h3>
-<p><code>string</code> · <code>pattern</code> <code>^[^/\\*]+$</code> · <code>maxLength</code> <code>60</code></p>
+<p><code>string</code> · <code>pattern</code> <code>^[^/\\*]+$</code> · <code>minLength</code> <code>1</code> · <code>maxLength</code> <code>60</code></p>
 <h3 id="languageserversinitializationoptions">languageServers.*.initializationOptions</h3>
 <p><code>object</code> · Sent to the server when it starts</p>
 <h3 id="languageserverssettings">languageServers.*.settings</h3>
@@ -230,13 +248,13 @@
 <h3 id="permissionsdocuments">permissions.documents</h3>
 <p><code>&quot;read&quot;</code> or <code>&quot;edit&quot;</code> · Open documents. edit includes read</p>
 <h3 id="permissionsproject">permissions.project</h3>
-<p><code>&quot;read&quot;</code> · Files of the project</p>
+<p><code>&quot;read&quot;</code> · Read files of the project. API 3 adds file and text searches</p>
 <h3 id="permissionshosts">permissions.hosts</h3>
 <p><code>array</code> · Exact host names for https requests</p>
 <h3 id="permissionshosts-1">permissions.hosts[]</h3>
 <p><code>string</code> · <code>pattern</code> <code>^[a-z0-9.-]+$</code></p>
 <h3 id="permissionsgit">permissions.git</h3>
-<p><code>&quot;read&quot;</code> or <code>&quot;checkout&quot;</code> · read gives the names of branches and remotes. checkout can also fetch and switch branches and show the push review</p>
+<p><code>&quot;read&quot;</code> or <code>&quot;checkout&quot;</code> · read gives the names of branches and remotes. With project read, API 3 can also list changed paths. checkout can fetch and switch branches and show the push review</p>
 <h3 id="permissionscommands">permissions.commands</h3>
 <p><code>array</code> · Commands of Quack for ctx.run. The user sees their names · <code>uniqueItems</code> <code>true</code></p>
 <h3 id="permissionscommands-1">permissions.commands[]</h3>
@@ -282,13 +300,13 @@
 <h3 id="permissionscustomprograms">permissions.customPrograms</h3>
 <p><code>object</code> · Programs for ctx.exec that the user types in once for each project, such as a build command. The value is a title for the field · Names must match <code>^[a-z][a-zA-Z0-9-]*$</code> · <code>maxProperties</code> <code>10</code></p>
 <h3 id="permissionscustomprograms-1">permissions.customPrograms.*</h3>
-<p><code>string</code> · <code>maxLength</code> <code>40</code></p>
+<p><code>string</code> · <code>minLength</code> <code>1</code> · <code>maxLength</code> <code>40</code></p>
 <h3 id="permissionsaccounts">permissions.accounts</h3>
 <p><code>object</code> · Services that the user can sign in to. Quack keeps the token and adds it to requests · Names must match <code>^[a-z][a-zA-Z0-9-]*$</code> · <code>maxProperties</code> <code>10</code></p>
 <h3 id="permissionsaccounts-1">permissions.accounts.*</h3>
 <p><code>object</code> · Required fields are <code>title</code>, <code>whoami</code> · Only listed fields are allowed</p>
 <h3 id="permissionsaccountstitle">permissions.accounts.*.title</h3>
-<p><code>string</code> · <code>maxLength</code> <code>40</code></p>
+<p><code>string</code> · <code>minLength</code> <code>1</code> · <code>maxLength</code> <code>40</code></p>
 <h3 id="permissionsaccountsserver">permissions.accounts.*.server</h3>
 <p><code>string</code> · The API's host name with an optional port. Without it, the user enters one</p>
 <h3 id="permissionsaccountswhoami">permissions.accounts.*.whoami</h3>
@@ -330,8 +348,27 @@
 </span></span><span class="line"><span class="cl">    <span class="p">]</span>
 </span></span><span class="line"><span class="cl">  <span class="p">},</span>
 </span></span><span class="line"><span class="cl">  <span class="nt">&#34;else&#34;</span><span class="p">:</span> <span class="p">{</span>
-</span></span><span class="line"><span class="cl">    <span class="nt">&#34;required&#34;</span><span class="p">:</span> <span class="p">[</span>
-</span></span><span class="line"><span class="cl">      <span class="s2">&#34;languageServers&#34;</span>
+</span></span><span class="line"><span class="cl">    <span class="nt">&#34;properties&#34;</span><span class="p">:</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">      <span class="nt">&#34;permissions&#34;</span><span class="p">:</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">        <span class="nt">&#34;maxProperties&#34;</span><span class="p">:</span> <span class="mi">0</span>
+</span></span><span class="line"><span class="cl">      <span class="p">}</span>
+</span></span><span class="line"><span class="cl">    <span class="p">},</span>
+</span></span><span class="line"><span class="cl">    <span class="nt">&#34;anyOf&#34;</span><span class="p">:</span> <span class="p">[</span>
+</span></span><span class="line"><span class="cl">      <span class="p">{</span>
+</span></span><span class="line"><span class="cl">        <span class="nt">&#34;required&#34;</span><span class="p">:</span> <span class="p">[</span>
+</span></span><span class="line"><span class="cl">          <span class="s2">&#34;languageServers&#34;</span>
+</span></span><span class="line"><span class="cl">        <span class="p">]</span>
+</span></span><span class="line"><span class="cl">      <span class="p">},</span>
+</span></span><span class="line"><span class="cl">      <span class="p">{</span>
+</span></span><span class="line"><span class="cl">        <span class="nt">&#34;required&#34;</span><span class="p">:</span> <span class="p">[</span>
+</span></span><span class="line"><span class="cl">          <span class="s2">&#34;snippets&#34;</span>
+</span></span><span class="line"><span class="cl">        <span class="p">]</span>
+</span></span><span class="line"><span class="cl">      <span class="p">},</span>
+</span></span><span class="line"><span class="cl">      <span class="p">{</span>
+</span></span><span class="line"><span class="cl">        <span class="nt">&#34;required&#34;</span><span class="p">:</span> <span class="p">[</span>
+</span></span><span class="line"><span class="cl">          <span class="s2">&#34;themes&#34;</span>
+</span></span><span class="line"><span class="cl">        <span class="p">]</span>
+</span></span><span class="line"><span class="cl">      <span class="p">}</span>
 </span></span><span class="line"><span class="cl">    <span class="p">],</span>
 </span></span><span class="line"><span class="cl">    <span class="nt">&#34;not&#34;</span><span class="p">:</span> <span class="p">{</span>
 </span></span><span class="line"><span class="cl">      <span class="nt">&#34;anyOf&#34;</span><span class="p">:</span> <span class="p">[</span>
@@ -375,6 +412,34 @@
 </span></span><span class="line"><span class="cl">              <span class="p">]</span>
 </span></span><span class="line"><span class="cl">            <span class="p">}</span>
 </span></span><span class="line"><span class="cl">          <span class="p">}</span>
+</span></span><span class="line"><span class="cl">        <span class="p">}</span>
+</span></span><span class="line"><span class="cl">      <span class="p">}</span>
+</span></span><span class="line"><span class="cl">    <span class="p">},</span>
+</span></span><span class="line"><span class="cl">    <span class="p">{</span>
+</span></span><span class="line"><span class="cl">      <span class="nt">&#34;if&#34;</span><span class="p">:</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">        <span class="nt">&#34;properties&#34;</span><span class="p">:</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">          <span class="nt">&#34;api&#34;</span><span class="p">:</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">            <span class="nt">&#34;enum&#34;</span><span class="p">:</span> <span class="p">[</span>
+</span></span><span class="line"><span class="cl">              <span class="mi">1</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">              <span class="mi">2</span>
+</span></span><span class="line"><span class="cl">            <span class="p">]</span>
+</span></span><span class="line"><span class="cl">          <span class="p">}</span>
+</span></span><span class="line"><span class="cl">        <span class="p">}</span>
+</span></span><span class="line"><span class="cl">      <span class="p">},</span>
+</span></span><span class="line"><span class="cl">      <span class="nt">&#34;then&#34;</span><span class="p">:</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">        <span class="nt">&#34;not&#34;</span><span class="p">:</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">          <span class="nt">&#34;anyOf&#34;</span><span class="p">:</span> <span class="p">[</span>
+</span></span><span class="line"><span class="cl">            <span class="p">{</span>
+</span></span><span class="line"><span class="cl">              <span class="nt">&#34;required&#34;</span><span class="p">:</span> <span class="p">[</span>
+</span></span><span class="line"><span class="cl">                <span class="s2">&#34;themes&#34;</span>
+</span></span><span class="line"><span class="cl">              <span class="p">]</span>
+</span></span><span class="line"><span class="cl">            <span class="p">},</span>
+</span></span><span class="line"><span class="cl">            <span class="p">{</span>
+</span></span><span class="line"><span class="cl">              <span class="nt">&#34;required&#34;</span><span class="p">:</span> <span class="p">[</span>
+</span></span><span class="line"><span class="cl">                <span class="s2">&#34;snippets&#34;</span>
+</span></span><span class="line"><span class="cl">              <span class="p">]</span>
+</span></span><span class="line"><span class="cl">            <span class="p">}</span>
+</span></span><span class="line"><span class="cl">          <span class="p">]</span>
 </span></span><span class="line"><span class="cl">        <span class="p">}</span>
 </span></span><span class="line"><span class="cl">      <span class="p">}</span>
 </span></span><span class="line"><span class="cl">    <span class="p">}</span>

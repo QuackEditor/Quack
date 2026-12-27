@@ -575,7 +575,8 @@ func (a *app) drawView() {
 	a.icon(iconExtension, 19, mid, a.blue)
 	a.note(34, mid+4, a.fitName(&a.small, v.title, l.refresh.x-40), a.fg)
 	a.toolIcon(l.refresh, iconReset, hover && l.refresh.has(a.mx, a.my), v.top.load != 0 && len(v.top.children) > 0)
-	a.closeButton(l.close, hover && l.close.has(a.mx, a.my))
+	closeFace := box{l.close.x + l.close.w/2 - 10, mid - 10, 20, 20}
+	a.toolIcon(closeFace, iconTabClose, hover && l.close.has(a.mx, a.my), false)
 
 	s.bound()
 	a.clip = box{0, s.top(), l.area.w, s.height}

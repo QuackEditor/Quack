@@ -314,6 +314,12 @@ func (m *machine) allowed(method string) error {
 	p := m.manifest.Permissions
 	need := ""
 	switch method {
+	case "documents.listTabs", "documents.newDraft", "documents.insertSnippet", "project.findFiles", "project.searchText", "project.searchDrafts", "git.changes", "storage.project.get", "storage.project.set", "storage.project.remove":
+		if m.manifest.API < 3 {
+			return extbridge.Errorf(extbridge.PermissionDenied, method+" requires api 3")
+		}
+	}
+	switch method {
 	case "quack.prepareRun":
 		if len(p.Targets) == 0 {
 			need = "targets"
@@ -322,17 +328,21 @@ func (m *machine) allowed(method string) error {
 		if len(p.Formatters) == 0 {
 			need = "formatters"
 		}
-	case "documents", "documents.active", "documents.read", "documents.select":
+	case "documents.listTabs", "documents", "documents.active", "documents.read", "documents.select":
 		if p.Documents == "" {
 			need = `"documents": "read"`
 		}
-	case "documents.edit":
+	case "documents.newDraft", "documents.insertSnippet", "documents.edit":
 		if p.Documents != "edit" {
 			need = `"documents": "edit"`
 		}
-	case "project.readFile":
+	case "project.readFile", "project.findFiles", "project.searchText", "project.searchDrafts", "git.changes":
 		if p.Project == "" {
 			need = `"project": "read"`
+		} else if method == "project.searchDrafts" && p.Documents == "" {
+			need = `"documents": "read"`
+		} else if method == "git.changes" && p.Git == "" {
+			need = `"git": "read"`
 		}
 	case "git.status":
 		if p.Git == "" {

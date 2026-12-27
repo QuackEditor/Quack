@@ -217,7 +217,7 @@ func (h *host) load(x *machine, ext string, q extbridge.Run) error {
 			}
 			data = page
 		case strings.HasPrefix(method, "storage."):
-			return store(ext, method, data)
+			return store(ext, q.Root, method, data)
 		}
 		return h.ask(ctx, ext, method, data)
 	}

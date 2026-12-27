@@ -11,7 +11,7 @@ func (a *app) control(id setting, b box) bool {
 	s := a.settings
 	s.controls = append(s.controls, settingControl{b, id})
 	if !s.open && id == s.focus {
-		if id == fontFamily || id == interfaceFamily || id == clearCaches || id >= firstTheme && id != shortcutFilter && id != extensionFilter && id < firstShortcut {
+		if id == fontFamily || id == interfaceFamily || id == themeFamily || id == clearCaches || id >= firstTheme && id != shortcutFilter && id != extensionFilter && id < firstShortcut {
 			a.focusRing(b, actionRadius)
 		}
 		return true
@@ -126,6 +126,9 @@ func (a *app) settingsHeight(c settingsColumn) int {
 	h := a.settings.top() + settingsEnd
 	switch a.settings.group {
 	case appearanceSettings:
+		if len(a.extensions.themes) > 0 {
+			h += fontsH
+		}
 		return h + 162 + 2*fontsH + a.previewHeight()
 	case editorSettings:
 		return h + c.togglesH(a.editorToggles())
@@ -248,6 +251,9 @@ func (a *app) appearanceSettings(c settingsColumn) (menu box) {
 	stepW := clamp(c.w/4, 132, 180)
 	row := func(id setting, label, name string) (first, second box) {
 		field := box{c.x, c.y + 16, c.w - 2*(stepW+gap), 38}
+		if id == themeFamily {
+			field.w = c.w
+		}
 		a.text(field.x, field.y-13, label, a.fg)
 		over := a.control(id, field)
 		if s.open && s.family == id {
@@ -266,6 +272,13 @@ func (a *app) appearanceSettings(c settingsColumn) (menu box) {
 		second = first
 		second.x += stepW + gap
 		return first, second
+	}
+	if len(a.extensions.themes) > 0 {
+		name := "Choose a theme…"
+		if a.prefs.Pack.ID != "" {
+			name = a.prefs.Pack.Name + " · " + a.prefs.Pack.ID
+		}
+		row(themeFamily, "Installed themes", name)
 	}
 	size, scale := row(interfaceFamily, "Interface font", a.sansName)
 	sizeStepper := func(b box, id setting, label string, px float64) {
@@ -627,6 +640,9 @@ func (a *app) fontMenu(field box) {
 	list.bound()
 	a.panel(b.inset(-4), 9)
 	current := s.currentFont(*a.prefs.fontPath(s.family))
+	if s.family == themeFamily {
+		current = s.currentFont(a.prefs.Theme)
+	}
 	old := a.clip
 	a.clip = b
 	if list.limit() > 0 {
@@ -643,7 +659,7 @@ func (a *app) fontMenu(field box) {
 			c = a.blue
 		}
 		row := box{r.x + 1, r.y, r.w - 2, r.h}
-		keyboard := s.focus == fontFamily && i == s.fontIndex
+		keyboard := s.focus == s.family && i == s.fontIndex
 		if keyboard || row.has(a.mx, a.my) && b.has(a.mx, a.my) {
 			a.menuHighlight(row, a.blue, keyboard, s.pressed == firstFont+setting(i))
 		}

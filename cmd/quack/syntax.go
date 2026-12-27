@@ -132,12 +132,20 @@ func (d *document) syntaxAt(kind syntaxKind, line int, p *palette) syntax {
 		}
 		first := true
 		for len(row) > 0 {
-			n, _ := s.next(p, row, first)
+			n, _ := s.next(&syntaxRoles, row, first)
 			row, first = row[n:], false
 		}
 	}
 	c.remember(line, s)
 	return s
+}
+
+// Lexers and semantic highlighting use color roles to recognize identifiers.
+// Keep those roles distinct even when a theme paints them the same color.
+var syntaxRoles = palette{fg: 1, dim: 2, muted: 3, blue: 4, teal: 5, purple: 6, green: 7, gold: 8, red: 9, function: 10}
+
+func (p *palette) syntaxColors() [11]ink {
+	return [...]ink{0, p.fg, p.dim, p.muted, p.blue, p.teal, p.purple, p.green, p.gold, p.red, p.function}
 }
 
 func (s *syntax) next(p *palette, b []byte, first bool) (int, ink) {

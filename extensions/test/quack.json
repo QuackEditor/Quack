@@ -3,9 +3,12 @@
   "id": "test.api",
   "name": "API Test",
   "version": "1.0.0",
-  "api": 2,
+  "api": 3,
+  "snippets": { "txt": { "Greeting": "Hello ${1:name}" } },
+  "themes": { "lagoon": { "name": "Lagoon", "base": "Nord", "colors": { "bg": "#19232D" } } },
   "main": "src/main.ts",
   "commands": {
+    "project": { "title": "Project tools" },
     "editor": { "title": "Use the Editor", "shortcut": "Ctrl+Alt+K E" },
     "programs": { "title": "Run Programs" },
     "services": { "title": "Use Services" },

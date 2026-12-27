@@ -100,12 +100,17 @@ func (a *app) extensionButtons(v *installedExtension) []extensionAction {
 	return list
 }
 
+// Pure data packs are available as soon as the user installs them.
+func (a *app) canGrantExtension(v *installedExtension) bool {
+	return a.session != nil && a.root != "" && a.remote == nil && (v.Main != "" || len(v.LanguageServers) > 0)
+}
+
 func (a *app) extensionRow(v *installedExtension, c settingsColumn) (t extensionLines) {
 	a.prepareReadmeFonts()
 	f := a.readmeFonts
 	t.step = a.extensionPx(24)
 	t.top, t.width = 14, c.w-92
-	if a.session != nil && a.root != "" && a.remote == nil {
+	if a.canGrantExtension(v) {
 		if c.w < 245+len(a.extensionButtons(v))*(extensionButton+c.gap()) {
 			t.extra = 42
 		}
@@ -233,7 +238,7 @@ func (a *app) installedRow(c settingsColumn, i int, v *installedExtension, t ext
 		a.extensionActionButton(b, id+action.id, icon, action.label, kind)
 		b.x -= width + c.gap()
 	}
-	if a.session != nil && a.root != "" && a.remote == nil {
+	if a.canGrantExtension(v) {
 		item := settingToggle{id: id, label: "Allow in this project", on: a.extensionAllowed(v)}
 		top := bottom - 4 - t.extra
 		a.toggleRow(box{c.x + 14, top, 205, 40}, item)

@@ -48,6 +48,17 @@ func fakeExtensionHost(mode string) {
 				write(extbridge.Message{ID: i, Kind: extbridge.Call, Extension: "test.ext", Method: method, Data: extbridge.Data(data)})
 			}
 		}
+	case "queries":
+		go io.Copy(io.Discard, os.Stdin)
+		methods := []string{"project.findFiles", "project.searchText", "project.searchDrafts", "git.changes", "documents.listTabs", "documents.insertSnippet", "documents.newDraft"}
+		for i := uint64(1); ; i++ {
+			method := methods[i%uint64(len(methods))]
+			run := 1
+			if method == "documents.insertSnippet" || method == "documents.newDraft" {
+				run = 0
+			}
+			write(extbridge.Message{ID: i, Kind: extbridge.Call, Extension: "test.ext", Method: method, Data: extbridge.Data(map[string]any{"run": run, "query": "one"})})
+		}
 	case "services": // questions and Git calls without an end
 		go io.Copy(io.Discard, os.Stdin)
 		request := extbridge.WriteRequest{Run: 1, Name: "ada", Server: "example.com", Method: "POST", Path: "/x", Fields: slices.Repeat([]string{strings.Repeat("x", 400)}, 100)}
@@ -118,7 +129,7 @@ func (a *app) allowTestExtension() {
 func TestExtensionNeverBlocks(t *testing.T) {
 	real := extensionHost
 	defer func() { extensionHost = real }()
-	for _, mode := range []string{"missing", "stuck start", "deaf", "silent", "spin", "crash", "garbage", "flood", "views", "services"} {
+	for _, mode := range []string{"missing", "stuck start", "deaf", "silent", "spin", "crash", "garbage", "flood", "views", "services", "queries"} {
 		t.Run(mode, func(t *testing.T) {
 			extensionHost = func(ctx context.Context) (*exec.Cmd, error) {
 				switch mode {

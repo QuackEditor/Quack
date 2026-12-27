@@ -45,6 +45,7 @@ const (
 	autoFetchSetting
 	fetchLess
 	fetchMore
+	themeFamily
 	firstTheme
 	firstKeyboard       setting = 50
 	firstAvatar         setting = 60
@@ -158,7 +159,7 @@ func (s *settingsPage) currentFont(path string) int {
 			return i
 		}
 	}
-	return 0
+	return -1
 }
 
 func (p *preferences) fontPath(family setting) *string {
@@ -188,14 +189,31 @@ func (a *app) changeSetting(id setting) {
 	case id == clearCaches:
 		a.clearCaches()
 		return
-	case id == fontFamily || id == interfaceFamily:
+	case id == fontFamily || id == interfaceFamily || id == themeFamily:
+		if id == themeFamily {
+			s.fonts = a.extensions.themeChoices()
+			if len(s.fonts) == 0 {
+				return
+			}
+			s.fontIndex = max(0, s.currentFont(p.Theme))
+		} else {
+			s.fonts = installedFonts(*p.fontPath(id), id == fontFamily)
+			s.fontIndex = max(0, s.currentFont(*p.fontPath(id)))
+		}
 		s.open, s.family = true, id
-		s.fonts = installedFonts(*p.fontPath(id), id == fontFamily)
-		s.fontIndex = s.currentFont(*p.fontPath(id))
 		s.fontScroll = position(max(0, s.fontIndex-2))
 		return
 	case id >= firstFont:
-		*p.fontPath(s.family) = s.fonts[id-firstFont].path
+		key := s.fonts[id-firstFont].path
+		if s.family == themeFamily {
+			t, ok := a.extensions.themes[key]
+			if !ok {
+				return
+			}
+			p.Pack, p.Theme = t, key
+		} else {
+			*p.fontPath(s.family) = key
+		}
 	case id >= firstPreset:
 		p.Shortcuts = shortcutPresets[id-firstPreset]
 	case id == openedFilesSetting || id == wholeProjectSetting:
@@ -205,7 +223,7 @@ func (a *app) changeSetting(id setting) {
 	case id >= firstKeyboard:
 		p.KeyboardMode = keyboardModes[id-firstKeyboard]
 	case id >= firstTheme:
-		p.Theme = themes[id-firstTheme].name
+		p.Theme, p.Pack = themes[id-firstTheme].name, savedTheme{}
 	case id == sizeDown || id == sizeUp:
 		step := fontSizeStep
 		if id == sizeDown {

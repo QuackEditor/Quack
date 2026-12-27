@@ -142,11 +142,12 @@ const accounts = {
 
 const git = { status: options => call("git.status", undefined, options) }
 
-const storage = {
-  get: key => call("storage.get", { key }),
-  set: (key, value) => call("storage.set", { key, value: value === undefined ? null : value }),
-  remove: key => call("storage.remove", { key }),
-}
+const values = prefix => ({
+  get: key => call(prefix + ".get", { key }),
+  set: (key, value) => call(prefix + ".set", { key, value: value === undefined ? null : value }),
+  remove: key => call(prefix + ".remove", { key }),
+})
+const storage = { ...values("storage"), project: values("storage.project") }
 
 const ui = {
   async setProblems(problems) {
@@ -206,6 +207,24 @@ function context(id, signal) {
     async prompt(options) {
       const s = await own("ui.prompt", { title: options.title, value: options.value || "" })
       return s === null ? undefined : s
+    },
+    async findFiles(query = "") {
+      need(typeof query === "string" && !/[\r\n\0]/.test(query), "Use a single line for the file query")
+      return own("project.findFiles", { query })
+    },
+    async searchText(query, options = {}) {
+      need(typeof query === "string" && query.length && !/[\r\n\0]/.test(query), "Search for a nonempty single line")
+      return own(options.includeDrafts === true ? "project.searchDrafts" : "project.searchText", { query })
+    },
+    gitChanges: () => own("git.changes"),
+    listTabs: () => own("documents.listTabs"),
+    async newDraft(text) {
+      need(typeof text === "string" && !text.includes("\0"), "Expected text without NUL")
+      return own("documents.newDraft", { text })
+    },
+    async insertSnippet(text) {
+      need(typeof text === "string" && !text.includes("\0"), "Expected text without NUL")
+      return own("documents.insertSnippet", { text })
     },
     open: (path, position) => own("project.open", { path, position }),
     showPage: page => own("ui.showPage", { title: String(page.title), markdown: String(page.markdown) }),

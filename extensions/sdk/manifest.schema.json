@@ -7,10 +7,13 @@
   "allOf": [{
     "if": { "properties": { "api": { "const": 1 } } },
     "then": { "properties": { "permissions": { "not": { "anyOf": [{ "required": ["targets"] }, { "required": ["formatters"] }] } } } }
+  }, {
+    "if": { "properties": { "api": { "enum": [1, 2] } } },
+    "then": { "not": { "anyOf": [{ "required": ["themes"] }, { "required": ["snippets"] }] } }
   }],
   "if": { "required": ["main"] },
   "then": { "anyOf": [{ "required": ["commands"] }, { "required": ["views"] }] },
-  "else": { "required": ["languageServers"], "not": { "anyOf": [{ "required": ["commands"] }, { "required": ["views"] }] } },
+  "else": { "properties": { "permissions": { "maxProperties": 0 } }, "anyOf": [{ "required": ["languageServers"] }, { "required": ["snippets"] }, { "required": ["themes"] }], "not": { "anyOf": [{ "required": ["commands"] }, { "required": ["views"] }] } },
   "properties": {
     "$schema": { "type": "string" },
     "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)+$", "maxLength": 64, "description": "publisher.name, in lowercase. Settings and storage belong to it, so don't change it." },
@@ -22,8 +25,35 @@
     "categories": { "type": "array", "maxItems": 10, "items": { "type": "string", "minLength": 1, "maxLength": 40 } },
     "icon": { "type": "string", "maxLength": 255, "description": "Path to a PNG or JPEG in the repository." },
     "screenshots": { "type": "array", "maxItems": 6, "items": { "type": "string", "minLength": 1, "maxLength": 255 } },
-    "api": { "enum": [1, 2] },
-    "main": { "type": "string", "pattern": "\\.ts$", "description": "The file that exports activate. Leave it out if the extension only adds language servers." },
+    "api": { "enum": [1, 2, 3] },
+    "main": { "type": "string", "pattern": "\\.ts$", "description": "The file that exports activate. Leave it out if the extension only adds language servers, snippets or themes." },
+    "themes": {
+      "description": "API 3. Named palettes with overrides for any built-in theme.",
+      "type": "object", "minProperties": 1, "maxProperties": 32,
+      "propertyNames": { "pattern": "^[a-z][a-zA-Z0-9-]*$", "maxLength": 64 },
+      "additionalProperties": {
+        "type": "object", "additionalProperties": false, "required": ["name", "base", "colors"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1, "maxLength": 64 },
+          "base": { "enum": ["Quack", "Monokai", "Nord", "Daylight"] },
+          "colors": {
+            "type": "object", "minProperties": 1,
+            "propertyNames": { "enum": ["bg", "pane", "top", "border", "hover", "active", "lineBG", "selection", "fg", "dim", "muted", "blue", "teal", "purple", "green", "gold", "red", "function", "match", "thumb", "searchHit", "gitNew", "gitChanged", "incoming"] },
+            "additionalProperties": { "type": "string", "pattern": "^#[a-fA-F0-9]{6}$" }
+          }
+        }
+      }
+    },
+    "snippets": {
+      "description": "API 3. Snippets by lowercase file extension or * for all files.",
+      "type": "object", "minProperties": 1,
+      "propertyNames": { "pattern": "^([*]|[a-z0-9_+-]+)$", "maxLength": 32 },
+      "additionalProperties": {
+        "type": "object", "minProperties": 1,
+        "propertyNames": { "minLength": 1, "maxLength": 80 },
+        "additionalProperties": { "type": "string", "minLength": 1 }
+      }
+    },
     "commands": {
       "type": "object",
       "maxProperties": 100,
@@ -80,9 +110,9 @@
       "additionalProperties": false,
       "properties": {
         "documents": { "enum": ["read", "edit"], "description": "Open documents. edit includes read." },
-        "project": { "const": "read", "description": "Files of the project." },
+        "project": { "const": "read", "description": "Read files of the project. API 3 adds file and text searches." },
         "hosts": { "type": "array", "items": { "type": "string", "pattern": "^[a-z0-9.-]+$" }, "description": "Exact host names for https requests." },
-        "git": { "enum": ["read", "checkout"], "description": "read gives the names of branches and remotes. checkout can also fetch and switch branches and show the push review." },
+        "git": { "enum": ["read", "checkout"], "description": "read gives the names of branches and remotes. With project read, API 3 can also list changed paths. checkout can fetch and switch branches and show the push review." },
         "commands": { "type": "array", "uniqueItems": true, "items": { "enum": ["addCursorAbove", "addCursorBelow", "deleteLine", "duplicateLineDown", "duplicateLineUp", "expandSelection", "find", "findInProject", "findNext", "findPrevious", "goBack", "goForward", "goToLastEdit", "goToLine", "goToMatchingBracket", "goToSymbol", "indentWithSpaces", "indentWithTabs", "insertLineAbove", "insertLineBelow", "joinLines", "lastTab", "lowercase", "moveLineDown", "moveLineUp", "newTab", "nextChangedFile", "nextGitChange", "nextTab", "previousChangedFile", "previousGitChange", "previousTab", "quickOpen", "redo", "reopenTab", "replace", "revealFile", "save", "saveAll", "selectAll", "selectAllOccurrences", "selectBrackets", "selectLine", "selectNextOccurrence", "shrinkSelection", "sortLinesAscending", "sortLinesDescending", "splitSelection", "switchTest", "toggleBranchPanel", "toggleComment", "toggleFileBlame", "toggleGitView", "toggleLineBlame", "toggleProblems", "toggleWordWrap", "trimWhitespace", "undo", "uppercase"] }, "description": "Commands of Quack for ctx.run. The user sees their names." },
         "programs": {
           "type": "object",

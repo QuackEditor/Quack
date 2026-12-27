@@ -354,9 +354,11 @@ func (a *app) drawHoverLines(c *hoverCard) {
 			a.fill(b.x+5, y, 2, step, a.muted)
 		}
 		var diagnostic ink
+		hasDiagnostic := false
 		for _, issue := range c.diagnostics {
 			if line.start < issue.end {
 				diagnostic = a.diagnosticColor(issue.severity)
+				hasDiagnostic = true
 				break
 			}
 		}
@@ -374,7 +376,7 @@ func (a *app) drawHoverLines(c *hoverCard) {
 				textX = x
 			}
 			color := cell.color
-			if diagnostic != 0 {
+			if hasDiagnostic {
 				color = diagnostic
 			}
 			if at < c.selection.hi() && cell.end > c.selection.lo() {

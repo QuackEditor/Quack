@@ -1,5 +1,5 @@
 /**
- * The API of Quack extensions, versions 1 and 2.
+ * The API of Quack extensions, versions 1, 2 and 3.
  *
  * Quack never waits for an extension. An extension starts when the user runs
  * one of its commands or opens one of its views, every call returns a promise, and events arrive after
@@ -67,10 +67,45 @@ declare module "quack" {
     readonly value: T
   }
 
+  /** A bounded reply. Narrow the query when truncated is true. */
+  export interface Results<T> {
+    readonly items: readonly T[]
+    readonly truncated: boolean
+  }
+
+  export interface SearchHit {
+    readonly path: string
+    /** Zero-based line, ready for ctx.open(path, { line, character: 0 }). */
+    readonly line: number
+    readonly excerpt: string
+  }
+
+  export interface SearchResults extends Results<SearchHit> {
+    /** Number of unloaded named drafts skipped instead of using stale disk matches. */
+    readonly skippedDrafts: number
+  }
+
+  export interface OpenTab {
+    readonly path: string
+    readonly active: boolean
+    readonly dirty: boolean
+    readonly pinned: boolean
+    readonly loaded: boolean
+  }
+
+  export interface GitChange {
+    readonly path: string
+    readonly staged: boolean
+    readonly unstaged: boolean
+    readonly untracked: boolean
+  }
+
   /**
-   * Belongs to one run of a command. Only this object can take the focus. If
-   * the user has typed, clicked or switched tabs since starting the command,
-   * its methods fail with "UserMoved", and Quack shows a notice instead.
+   * Belongs to one run of a command or view action. Only this object can take
+   * the focus. Methods that take focus fail with "UserMoved" when the user
+   * moves on. Read-only scans can finish while the user continues editing.
+   * File, text and Git scans share one slot per window and a 10 second timeout.
+   * Results are capped at 1,000 items or 512 KiB of paths and excerpts.
    */
   export interface CommandContext {
     /** Aborted when the user cancels the command, and once it has finished. */
@@ -89,6 +124,29 @@ declare module "quack" {
      * @returns the text, or undefined if the user closed the field
      */
     prompt(options: { readonly title: string; readonly value?: string }): Promise<string | undefined>
+
+    /** API 3. Match paths as in Quick Open. Needs project read. Omit the query for all paths up to the limit. */
+    findFiles(query?: string): Promise<Results<string>>
+
+    /**
+     * API 3. Find a single-line literal up to 4,096 bytes, case sensitive. Needs project read.
+     * Searches disk unless includeDrafts is true, which also needs document read.
+     * Loaded text drafts replace saved matches. Unloaded drafts are skipped and counted.
+     * Returns at most 1,000 hits. One scan per window, cancelled with the command.
+     */
+    searchText(query: string, options?: { readonly includeDrafts?: boolean }): Promise<SearchResults>
+
+    /** API 3. List changed project paths on disk and in the index. Needs Git and project read. */
+    gitChanges(): Promise<Results<GitChange>>
+
+    /** API 3. Named file tabs in order, without loading them. Needs document read. */
+    listTabs(): Promise<Results<OpenTab>>
+
+    /** API 3. Open one unsaved, editable tab per run with literal text up to 1 MiB. Needs document edit. */
+    newDraft(text: string): Promise<void>
+
+    /** API 3. Expand a template at one caret or selection. Up to 64 KiB and 1,000 fields. Needs document edit. */
+    insertSnippet(template: string): Promise<void>
 
     /**
      * Opens a file of the project in a tab.
@@ -504,8 +562,16 @@ declare module "quack" {
   /** What JSON can hold. */
   export type Json = null | boolean | number | string | readonly Json[] | { readonly [key: string]: Json }
 
+  export interface ProjectStorage {
+    get<T extends Json = Json>(key: string): Promise<T | null>
+    set(key: string, value: Json): Promise<void>
+    remove(key: string): Promise<void>
+  }
+
   /** Values that stay after a restart. All windows share them. At most 1 MiB. Not for secrets. */
   export namespace storage {
+    /** API 3. Separate JSON storage for this project, up to 1 MiB. */
+    const project: ProjectStorage
     /** @returns null if there is no value */
     function get<T extends Json = Json>(key: string): Promise<T | null>
     function set(key: string, value: Json): Promise<void>
@@ -539,7 +605,7 @@ declare module "quack" {
 
 /** Only in *.test.ts, run by `quack-ext test`. */
 declare module "quack/test" {
-  import type { ProgramTarget, ExecResult, GitStatus, Json, Login, Position, Problem, QuackCommand, Range, ViewItem } from "quack"
+  import type { GitChange, ProgramTarget, ExecResult, GitStatus, Json, Login, Position, Problem, QuackCommand, Range, ViewItem } from "quack"
 
   /** Adds a test. Each one gets a new extension and an empty fake editor. */
   export function test(name: string, run: () => void | Promise<void>): void
@@ -596,6 +662,10 @@ declare module "quack/test" {
     /** Sends an event to the listeners. */
     emit(name: "change" | "save" | "activate", event: { readonly path: string }): Promise<void>
     /** Sets what `git.status` returns. */
+    /** Sets the paths that ctx.gitChanges returns. */
+    setGitChanges(changes: readonly GitChange[]): void
+    /** Literal text passed to ctx.newDraft. */
+    readonly drafts: readonly string[]
     setGit(status: GitStatus): void
     /** Signs in without asking. */
     signIn(account: string, login: Login): void

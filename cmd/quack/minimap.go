@@ -231,8 +231,10 @@ func (k *mapKey) paintLine(row, b []byte, size int) {
 	cols := len(row) / 4
 	x := 0
 	start := true
+	paints := k.palette.syntaxColors()
 	for len(b) > 0 && x < cols {
-		n, color := state.next(k.palette, b, start)
+		n, role := state.next(&syntaxRoles, b, start)
+		color := paints[role]
 		start = false
 		token := b[:n]
 		b = b[n:]

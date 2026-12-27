@@ -131,13 +131,22 @@ func BuiltInServer(key string) bool {
 	return language != ""
 }
 
+func (m *Manifest) canListChanges() bool {
+	return m.API >= 3 && m.Permissions.Git != "" && m.Permissions.Project != ""
+}
+
 // Digest changes when the extension asks for something else, so that an earlier
 // approval no longer counts.
 func (m *Manifest) Digest() string {
-	if len(m.LanguageServers) == 0 {
-		return m.Permissions.Digest()
+	rights := m.Permissions.Digest()
+	if m.canListChanges() {
+		// Earlier versions only asked for branch and remote names.
+		rights += "/changes"
 	}
-	return fmt.Sprintf("%x", sha256.Sum256(append(Data(m.LanguageServers), m.Permissions.Digest()...)))[:16]
+	if len(m.LanguageServers) == 0 && !m.canListChanges() {
+		return rights
+	}
+	return fmt.Sprintf("%x", sha256.Sum256(append(Data(m.LanguageServers), rights...)))[:16]
 }
 
 // Describe lists what the user agrees to.
@@ -147,6 +156,15 @@ func (m *Manifest) Describe() (list []string) {
 	}
 	for _, s := range m.Servers() {
 		list = append(list, "Run “"+CommandLine(s.Command)+"” as a language server, with your full access")
+	}
+	if len(m.Themes) > 0 {
+		list = append(list, "Add themes to Appearance")
+	}
+	if len(m.Snippets) > 0 {
+		list = append(list, "Add templates to Insert Snippet")
+	}
+	if m.canListChanges() {
+		list = append(list, "List staged, unstaged and untracked paths in this project")
 	}
 	return append(list, m.Permissions.Describe()...)
 }

@@ -247,7 +247,11 @@ func (a *app) applyPlan(p pullPlan, strategy string) {
 func integrate(ctx context.Context, s syncSnapshot, r *syncRecord) error {
 	msg := r.Goal.Message
 	if msg == "" {
-		msg = "Merge " + r.Goal.Name + " into " + s.Branch
+		source := s.Pull.name()
+		if r.Goal.Kind == "pull" && r.Goal.Name != "" {
+			source = r.Goal.Name
+		}
+		msg = "Merge " + source + " into " + s.Branch
 	}
 	args := []string{"merge", "--no-autostash", "--no-overwrite-ignore", "--no-edit"}
 	switch r.Strategy {

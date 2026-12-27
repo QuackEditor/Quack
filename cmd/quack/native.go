@@ -1063,6 +1063,9 @@ vec4 mapPixel(){
 void main(){
  if(kind==3){
   color=mapPixel();
+  // Lift faint strokes after filtering, keeping gaps clear and full ink
+  // at the original 204/255 opacity from paintLine.
+  color.a+=0.5*color.a*(0.8-color.a);
  }else if(kind==2){
   ivec2 p=ivec2(uv*1024.);
   p.x=(p.x-1024)*4;

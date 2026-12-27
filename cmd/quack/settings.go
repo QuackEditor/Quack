@@ -53,8 +53,8 @@ const (
 	wholeProjectSetting setting = 66
 	firstPreset         setting = 70
 	firstLogoColor      setting = 80
-	shortcutFilter      setting = 119
-	firstFont           setting = 120
+	shortcutFilter      setting = 99
+	firstFont           setting = 100
 	firstExtension      setting = 1 << 19 // beyond any number of fonts
 	firstShortcut       setting = 1 << 20
 )
@@ -249,7 +249,7 @@ func (a *app) changeSetting(id setting) {
 			*p.fontPath(s.family) = key
 		}
 	case id >= firstLogoColor:
-		p.LogoColor = logoColorRole(int(id - firstLogoColor))
+		p.LogoColor = logoAccents[id-firstLogoColor].role
 	case id >= firstPreset:
 		p.Shortcuts = shortcutPresets[id-firstPreset]
 	case id == openedFilesSetting || id == wholeProjectSetting:

@@ -127,7 +127,7 @@ func (a *app) hoverTheme(id setting) {
 		return
 	}
 	s.logoHover = 0
-	if !s.open && s.group == appearanceSettings && id >= firstLogoColor && id < firstLogoColor+setting(len(extbridge.ThemeColors)) {
+	if !s.open && s.group == appearanceSettings && id >= firstLogoColor && id < firstLogoColor+setting(len(logoAccents)) {
 		s.logoHover = id
 	}
 	if id == s.themeHover {

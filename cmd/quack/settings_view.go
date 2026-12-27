@@ -450,34 +450,41 @@ func (a *app) scrollSlider(b box, id setting, label, hint string) {
 }
 
 func (a *app) logoColors(c settingsColumn) {
-	slots := a.palette.slots()
-	selected := logoColorIndex(a.prefs.LogoColor)
-	shown := selected
-	a.text(c.x, c.y, "Logo color", a.fg)
-	duck := iconMacDuck
-	if c.w < 28*len(slots) {
-		duck = iconSmallDuck
+	var choices [len(logoAccents)]int
+	n := 0
+	for i := range logoAccents {
+		if a.logoChoice(i) == i {
+			choices[n] = i
+			n++
+		}
 	}
-	for i := range slots {
-		left, right := c.x+i*c.w/len(slots), c.x+(i+1)*c.w/len(slots)
-		b := box{left, c.y + 13, right - left, 36}
+	selected := a.logoChoice(logoColorIndex(a.prefs.LogoColor))
+	shown := selected
+	step := min(60, (c.w-156)/n)
+	duck := iconDuck
+	if step < 48 {
+		duck = iconMacDuck
+	}
+	for j, i := range choices[:n] {
+		b := box{c.x + c.w - (n-j)*step + 8, c.y, step - 8, 44}
 		id := firstLogoColor + setting(i)
 		over := a.control(id, b)
 		if over {
 			shown = i
 		}
 		if i == selected {
-			a.bordered(b.inset(1), 7, 2, a.blue, a.active)
+			a.bordered(b, 8, 2, a.blue, a.active)
 		} else if over {
-			a.rounded(b.inset(1), 7, a.hover)
+			a.rounded(b, 8, a.hover)
 		}
 		a.coloredLogo(duck, b.x+b.w/2, b.y+b.h/2, i)
 	}
-	label := logoColorNames[shown]
+	label := logoAccents[shown].label
 	if shown != 0 {
-		label += fmt.Sprintf("  ·  #%06X", *slots[shown])
+		label += fmt.Sprintf("  ·  #%06X", a.syntaxColors()[logoAccents[shown].syntax])
 	}
-	a.noteRight(c.x+c.w, c.y, label, a.dim)
+	a.text(c.x, c.y+15, "Logo color", a.fg)
+	a.note(c.x, c.y+35, label, a.dim)
 }
 
 func (a *app) themeTile(i int, b box) {

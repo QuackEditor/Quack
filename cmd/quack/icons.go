@@ -51,7 +51,6 @@ const (
 	iconMacShadow
 	iconProjectShadow
 	iconWelcomeShadow
-	iconSmallShadow
 	iconStartShadow
 	iconFolder
 	iconFolderOpen
@@ -115,7 +114,7 @@ func (s scale) scrollArrowSize() int { return int(math.Round(3.5 * float64(s))) 
 func (p *painter) iconMask(id symbol) *image.Alpha {
 	dpi := p.scale
 	switch id {
-	case iconDuckShadow, iconMacShadow, iconProjectShadow, iconWelcomeShadow, iconSmallShadow, iconStartShadow:
+	case iconDuckShadow, iconMacShadow, iconProjectShadow, iconWelcomeShadow, iconStartShadow:
 		return logoShadow(p.logoImage(logoKind(id - iconDuckShadow)))
 	case iconRegular, iconVim, iconEmacs:
 		return keyboardMask(id, 2*dpi.px(10))

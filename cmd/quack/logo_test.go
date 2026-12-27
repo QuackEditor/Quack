@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/QuackEditor/Quack/assets/icons/quack"
-	"github.com/QuackEditor/Quack/internal/extbridge"
 )
 
 func TestLogoColors(t *testing.T) {
@@ -27,13 +26,8 @@ func TestLogoColors(t *testing.T) {
 			}
 			ducks = append(ducks, c.box)
 		}
-		if len(ducks) != len(extbridge.ThemeColors) || logoColorRole(0) != "" {
-			t.Fatal("expected the original logo followed by every color except bg")
-		}
-		for i, role := range extbridge.ThemeColors {
-			if i != 0 && (logoColorRole(i) != role || logoColorIndex(role) != i) {
-				t.Fatal("mismatched logo color", role)
-			}
+		if len(ducks) != 7 || logoAccents[0].role != "" {
+			t.Fatal("expected the original logo and six distinct syntax accents")
 		}
 		i := logoColorIndex("purple")
 		b := ducks[i]
@@ -59,6 +53,30 @@ func TestLogoColors(t *testing.T) {
 		if saved.LogoColor != "" {
 			t.Fatal("first duck did not reset the logo")
 		}
+	}
+}
+
+func TestLogoAccentChoices(t *testing.T) {
+	p := themes[0]
+	blue, purple := logoColorIndex("blue"), logoColorIndex("purple")
+	p.purple = p.blue
+	if p.logoChoice(purple) != blue {
+		t.Fatal("duplicate accent")
+	}
+	for _, c := range []ink{0, 0xffffff, 0xf8f8f8, 0x121418, 0x909090, p.bg} {
+		p.purple = c
+		if p.logoChoice(purple) != 0 {
+			t.Fatalf("neutral color #%06X should fall back to the original logo", c)
+		}
+	}
+	for _, role := range []string{"bg", "pane", "fg", "dim", "muted", "gitNew", "unknown"} {
+		if logoColorIndex(role) != 0 {
+			t.Fatal("unexpected logo option", role)
+		}
+	}
+	p.function = 0xff5091
+	if i := logoColorIndex("function"); i == 0 || p.logoChoice(i) != i {
+		t.Fatal("missing distinct function color")
 	}
 }
 

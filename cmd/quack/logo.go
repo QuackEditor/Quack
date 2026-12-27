@@ -4,11 +4,9 @@ import (
 	"bytes"
 	"image"
 	"image/png"
-	"slices"
 	"sync"
 
 	"github.com/QuackEditor/Quack/assets/icons/quack"
-	"github.com/QuackEditor/Quack/internal/extbridge"
 	"golang.org/x/image/draw"
 )
 
@@ -19,13 +17,12 @@ const (
 	iconMacDuck
 	iconProjectDuck
 	iconWelcomeDuck
-	iconSmallDuck
 	iconStartDuck
 )
 
 var (
-	logoSize  = [...]int{32, 24, projectDuckSize, 72, 16, 116}
-	logoDrop  = [...]int{1, 1, 4, 3, 1, 5} // how far the shadow falls
+	logoSize  = [...]int{32, 24, projectDuckSize, 72, 116}
+	logoDrop  = [...]int{1, 1, 4, 3, 5} // how far the shadow falls
 	iconSVG   = icons.SVG
 	iconPNG   = icons.PNG
 	windowArt = sync.OnceValue(func() image.Image { return decodeIcon(icons.Window) })
@@ -69,26 +66,50 @@ func (p *painter) logoImage(id logoKind) *image.NRGBA {
 	return scaleIcon(windowArt(), size)
 }
 
-// The first palette slot is the background. Use its place in the row
-// for the original artwork, represented by an empty preference.
-var logoColorNames = [len(extbridge.ThemeColors)]string{
-	"Quack yellow", "Pane", "Title bar", "Border", "Hover", "Active", "Current line", "Selection",
-	"Text", "Dim text", "Muted text", "Blue", "Teal", "Purple", "Green", "Gold", "Red",
-	"Function", "Match", "Scrollbar", "Search hit", "New files", "Changed files", "Incoming changes",
+// Save a syntax role, so the logo follows the selected theme.
+var logoAccents = [...]struct {
+	role, label string
+	syntax      ink
+}{
+	{"", "Quack yellow", 0},
+	{"blue", "Blue", syntaxRoles.blue},
+	{"teal", "Teal", syntaxRoles.teal},
+	{"purple", "Purple", syntaxRoles.purple},
+	{"green", "Green", syntaxRoles.green},
+	{"gold", "Gold", syntaxRoles.gold},
+	{"red", "Red", syntaxRoles.red},
+	{"function", "Function", syntaxRoles.function},
 }
 
 func logoColorIndex(role string) int {
-	if role == "" {
-		return 0
+	for i, accent := range logoAccents {
+		if accent.role == role {
+			return i
+		}
 	}
-	return 1 + slices.Index(extbridge.ThemeColors[1:], role)
+	return 0
 }
 
-func logoColorRole(i int) string {
+// Some themes use a neutral for a syntax role or share one color between
+// several roles. Show each distinct accent once, falling back to the brand
+// artwork without losing the saved role when switching themes.
+func (p *palette) logoChoice(i int) int {
 	if i == 0 {
-		return ""
+		return 0
 	}
-	return extbridge.ThemeColors[i]
+	colors := p.syntaxColors()
+	c := colors[logoAccents[i].syntax]
+	r, g, b := c>>16&255, c>>8&255, c&255
+	lo, hi := min(r, g, b), max(r, g, b)
+	if hi-lo < 24 || hi <= 40 || lo >= 230 || c == p.bg {
+		return 0
+	}
+	for j := 1; j < i; j++ {
+		if c == colors[logoAccents[j].syntax] {
+			return j
+		}
+	}
+	return i
 }
 
 func (a *app) logo(id logoKind, x, y int) {
@@ -96,12 +117,12 @@ func (a *app) logo(id logoKind, x, y int) {
 	if s := a.settings; s != nil && s.logoHover != 0 {
 		i = int(s.logoHover - firstLogoColor)
 	}
-	a.coloredLogo(id, x, y, i)
+	a.coloredLogo(id, x, y, a.logoChoice(i))
 }
 
 func (p *painter) coloredLogo(id logoKind, x, y, index int) {
 	if index != 0 {
-		p.tintLogo(id, x, y, *p.slots()[index])
+		p.tintLogo(id, x, y, p.syntaxColors()[logoAccents[index].syntax])
 		return
 	}
 	if p.lightBackground() {

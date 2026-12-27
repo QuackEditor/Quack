@@ -23,7 +23,6 @@ import (
 // the result, including when a Save All has moved on to a background tab.
 type formatJob struct {
 	root, name, eol string
-	workdir         string // directory of the matching config, for project ignore files
 	ext             *installedExtension
 	text            *tree
 	version         uint64
@@ -174,7 +173,6 @@ func hasFormatConfig(root *os.Root, dir, spec string) bool {
 func (j *formatJob) provider() (extbridge.Formatter, error) {
 	base := filepath.Clean(j.root)
 	start := filepath.Dir(filepath.Join(base, j.name))
-	j.workdir = start
 	var choices []extbridge.Formatter
 	for _, f := range j.ext.Permissions.Formatters {
 		if slices.Contains(f.Files, formatSuffix(j.name)) {
@@ -195,7 +193,6 @@ func (j *formatJob) provider() (extbridge.Formatter, error) {
 			for _, f := range choices {
 				for _, spec := range f.Config {
 					if hasFormatConfig(root, rel, spec) {
-						j.workdir = dir
 						return f, nil
 					}
 				}
@@ -281,7 +278,7 @@ func (j *formatJob) compute(ctx context.Context) ([]change, error) {
 		args[i] = replace.Replace(v)
 	}
 	cmd := backgroundCommand(ctx, exe, args...)
-	cmd.Dir = j.workdir
+	cmd.Dir = j.root
 	cmd.Env = append(os.Environ(), "NO_COLOR=1")
 	cmd.Stdin = strings.NewReader(input)
 	var out, diagnostic programOutput

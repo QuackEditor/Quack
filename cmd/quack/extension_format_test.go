@@ -114,17 +114,17 @@ func TestFormatProviderStaysInProject(t *testing.T) {
 		}},
 	}}
 	// Neither a parent-directory config above the project nor a symlink
-	// escaping the project may be selected or move workdir outside proj.
+	// escaping the project may be selected.
 	j := &formatJob{root: proj + string(filepath.Separator), name: filepath.Join("pkg", "a.txt"), ext: ext}
 	f, err := j.provider()
-	if err != nil || f.Name != "Fallback" || j.workdir != pkg {
-		t.Fatalf("got (%q, %v) workdir=%q, want Fallback in %q", f.Name, err, j.workdir, pkg)
+	if err != nil || f.Name != "Fallback" {
+		t.Fatalf("got (%q, %v), want Fallback in %q", f.Name, err, pkg)
 	}
-	// A regular config inside the project still wins and sets workdir there.
+	// A regular config inside the project still wins.
 	must(t, os.WriteFile(filepath.Join(proj, "first.json"), []byte("{}"), 0600))
 	f, err = j.provider()
-	if err != nil || f.Name != "First" || j.workdir != proj {
-		t.Fatalf("got (%q, %v) workdir=%q, want First in %q", f.Name, err, j.workdir, proj)
+	if err != nil || f.Name != "First" {
+		t.Fatalf("got (%q, %v), want First in %q", f.Name, err, proj)
 	}
 	// A trailing separator on root must not let local executable lookup climb above the project.
 	must(t, os.MkdirAll(filepath.Join(parent, "node_modules", ".bin"), 0755))
@@ -132,6 +132,41 @@ func TestFormatProviderStaysInProject(t *testing.T) {
 	if path, err := j.executable(extbridge.Formatter{Name: "Local", Command: []string{"localfmt-test-only"}, Local: true}); err == nil {
 		t.Fatalf("local executable escaped project root: %q", path)
 	}
+}
+
+func TestFormatRunsInProjectRoot(t *testing.T) {
+	a, _ := formatApp(t)
+	parent, err := filepath.EvalSymlinks(t.TempDir())
+	must(t, err)
+	proj := filepath.Join(parent, "proj")
+	must(t, os.MkdirAll(filepath.Join(proj, "pkg"), 0o755))
+	must(t, os.WriteFile(filepath.Join(proj, "proj-marker"), nil, 0o600))
+	a.root = proj
+	script(t, a, "fmt.sh", `test -f proj-marker && test "$1" = "$PWD/pkg/a.txt" || { echo "pwd=$PWD arg=$1" >&2; exit 1; }
+sed 's/one/one!/'`)
+	script(t, a, "other.sh", `test -f proj-marker || { echo "pwd=$PWD" >&2; exit 1; }
+sed 's/one/one!/'`)
+	check := func(want string) {
+		t.Helper()
+		j := newFormatJob(a.root, a.current(), a.extensions.installed[0], false)
+		j.name = "pkg/a.txt"
+		f, err := j.provider()
+		if err != nil || f.Name != want {
+			t.Fatalf("provider=%q err=%v", f.Name, err)
+		}
+		j.run(context.Background())
+		if j.err != nil {
+			t.Fatalf("run %s: %v", want, j.err)
+		}
+	}
+	// Without a config, a nested file still runs the formatter in the project root.
+	check("First")
+	// Ignore config above the project.
+	must(t, os.WriteFile(filepath.Join(parent, "package.json"), []byte(`{"other":{}}`), 0o600))
+	check("First")
+	// A nested config selects Second without changing the working directory.
+	must(t, os.WriteFile(filepath.Join(proj, "pkg", "package.json"), []byte(`{"other":{}}`), 0o600))
+	check("Second")
 }
 
 func TestFormatSave(t *testing.T) {

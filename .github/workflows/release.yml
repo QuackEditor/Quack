@@ -148,8 +148,8 @@ jobs:
         with:
           ref: main
       # The branch is reused, so a newer release replaces an unmerged update.
-      # GitHub holds the tests of a pull request opened with the workflow token
-      # for approval, so start them directly. It merges once they pass.
+      # tests.yml excludes recipe-only PRs, so dispatch the required check
+      # on every update, even if auto-merge is already enabled.
       - name: Open a pull request for the recipes
         run: |
           packaging/update.py "$VERSION"
@@ -166,5 +166,5 @@ jobs:
           else
             gh pr create --head "$BRANCH" --base main --title "$title" --body "$body"
           fi
-          gh pr merge "$BRANCH" --auto --merge
           gh workflow run tests.yml --ref "$BRANCH"
+          gh pr merge "$BRANCH" --auto --merge

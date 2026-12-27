@@ -1,6 +1,8 @@
 # Package recipes
 
-After the [release workflow](../.github/workflows/release.yml) publishes a release, it updates the website and opens a pull request for these recipes. It starts that pull request's tests itself, because GitHub holds the usual ones for approval, and the pull request merges once they pass. If it doesn't, select **Approve workflows to run** on it. This needs **Allow GitHub Actions to create and approve pull requests** in the repository's Actions settings.
+After the [release workflow](../.github/workflows/release.yml) publishes a release, it updates the website and opens a pull request for these recipes. It runs **Tests** directly on the recipe branch and enables auto-merge. The repository needs **Allow GitHub Actions to create and approve pull requests** enabled in Actions settings.
+
+Pull requests that change only `aur/PKGBUILD`, `aur/.SRCINFO` or `scoop/quack.json` skip the usual pull request trigger so GitHub won't hold a duplicate run for approval. For a manual recipe-only change in this repository, run `gh workflow run tests.yml --ref <branch>` after each push. The required **Linux x64** check still applies.
 
 For a release you publish by hand, run the scripts yourself. The checksums aren't public while it is a draft.
 

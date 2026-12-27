@@ -122,7 +122,7 @@ The window title identifies the SSH host. Expand folders and click a file to dow
 
 When someone else changes a file on the server, the file tree and open tabs without unsaved edits update by themselves. A tab with unsaved edits, or a file over 1 MiB, keeps its text and shows a notice until you press `Ctrl+R`. Quack watches up to 4,096 open files and 4,096 expanded folders per project.
 
-Quick Open and project search run on the server. They skip hidden entries, symbolic links and `node_modules`. Text search skips binary files and files over 8 MiB, and includes local text drafts. The SSH tree supports creating files and folders. Rename requires a server with Linux `renameat2` support. Git indicators, Duplicate, Trash and Open with System are local-only.
+Quick Open and project search run on the server. They skip hidden entries, symbolic links and `node_modules`. Text search skips binary files and files over 8 MiB, and includes local text drafts. The SSH tree supports creating files and folders. Rename requires a server with Linux `renameat2` support. Git, language servers, extensions, Duplicate, Trash and Open with System require a local project.
 
 ## Editing
 
@@ -283,7 +283,7 @@ Click the current mode’s icon at the right end of the status bar, press `Ctrl+
 
 The change takes effect immediately and applies across projects. You can also change the mode under **Settings → Shortcuts**.
 
-Vim and Emacs take priority when a shortcut has two meanings. Press `Ctrl+Shift+P` to look up a command by name or by its current shortcut. For example, in Emacs, `Ctrl+S` searches and `Ctrl+X Ctrl+S` saves. You can also run **Save File** or **Refresh Files** from the palette.
+Your custom shortcuts take priority, followed by Vim or Emacs bindings and then the preset. Press `Ctrl+Shift+P` to look up a command by name or by its current shortcut. For example, in Emacs, `Ctrl+S` searches and `Ctrl+X Ctrl+S` saves. You can also run **Save File** or **Refresh Files** from the palette.
 
 ### Custom shortcuts
 
@@ -441,6 +441,10 @@ Red squiggles mark errors and amber squiggles mark warnings. Quack shows a short
 
 When the project has problems, the status bar shows how many beside the line and column, in red if there are errors and in amber if there are only warnings. Click the count to open the **Problems panel** below the editor, or run **Toggle Problems Panel** from the command palette. It groups problems by file, starting with files that have errors. Click a problem to jump to it or a file name to fold its list. Drag the panel's top edge or header to resize it, or double-click either to restore the default height. The panel closes when the last problem is fixed. Quack remembers the height and whether the panel is open for each project.
 
+Hover over a problem or file row and click its copy button to copy one diagnostic or all diagnostics for that file. The copy button in the panel header copies the entire list.
+
+The file tree marks files with diagnostics and shows problems inside collapsed folders. Look for a squiggle under the file name on its tab. The minimap shows Git changes on the left and problems on the right.
+
 Choose **Settings → Project tools → LSP diagnostics** to control which files appear in Problems. **Opened files** is the default. Quack sends the active file first, then the other tabs handled by the same server, including unsaved edits. **Whole project** also checks closed files in the background. Servers that push their own reports control their timing and how much of the workspace they cover. Problems published directly by extensions are independent of this setting.
 
 For TypeScript and JavaScript, **Whole project** uses the compiler's file list. Quack starts at the project's `tsconfig.json` or `jsconfig.json` and follows project references. If the folder has no root config, Quack uses the top-level configs in its subfolders. The compiler resolves `extends`, `files`, `include`, `exclude` and imports. An excluded file can still be part of the program through an import. Open tabs are always checked. With no config, only open tabs are checked. For older versions using `typescript-language-server`, install `typescript` in the project for closed-file checks.
@@ -473,7 +477,7 @@ The helper keeps one server at a time and exits after five minutes without a req
 
 ### Extensions
 
-Extensions add commands, sidebar views and pages, written in TypeScript. Browse **Discover**, **Installed** and **Updates** in **Settings → Extensions**, or install directly from Git. Quack starts one only when you use it, and never waits for it. See [Quack Extensions](extensions.md).
+Open **Settings → Extensions** to search **Updates**, **Installed** and **Available** together. You can also install from Git or load a local folder. [Extensions](extensions.md) can add commands, views, pages, language servers and formatters. You approve their permissions for each local project.
 
 ### Symbols, snippets and macros
 
@@ -635,7 +639,7 @@ For two branch labels, **Changes since split** compares the common ancestor with
 
 ### Check out a branch or commit
 
-Click the down arrow beside the branch name in the status bar, or press **Ctrl+Shift+P** and choose **Git: Checkout Branch**. Type part of a branch name, then click a result or press **Enter** to switch. **Esc** cancels. The picker lists local and known remote branches even when their commits are outside the loaded graph. Use **Fetch** to update remote branches.
+Click the down arrow beside the branch name in the status bar, or press **Ctrl+Shift+P** and choose **Git: Checkout Branch**. Type part of a branch name, then click a result or press **Enter** to switch. **Esc** cancels. The picker lists local branches, known remote branches and tags, even outside the loaded graph. Each group shows the newest commits first. The label shows the commit age unless it says **Current** or **Track remote**. Use **Fetch** to update remote branches.
 
 **Track remote** next to `origin/dev` means Quack will create a local tracking branch named `dev`. If both names point to the same commit, Quack shows just `dev`. If they differ, the picker marks `origin/dev` as **Detached HEAD**. Choosing it checks out its exact commit and leaves `dev` unchanged.
 
@@ -843,15 +847,16 @@ Quack runs comparisons in the background. For tracked files larger than 32 MiB, 
 
 Click the gear beside Minimize or press `Ctrl+,` to open Settings. Press `Ctrl+,` again or click **Back to editor** to resume editing.
 
-The tabs in the title bar group the settings. Click one, press `Ctrl+Tab` or `Ctrl+Shift+Tab` for the next or previous, or `Ctrl+1` through `Ctrl+5` to pick one by position.
+The tabs in the title bar group the settings. Click one, press `Ctrl+Tab` or `Ctrl+Shift+Tab` for the next or previous, or `Ctrl+1` through `Ctrl+6` to pick one by position.
 
 | Tab | Settings |
 | --- | --- |
 | **Appearance** | Color theme, fonts and sizes, scale and line height, with a preview |
-| **Editor** | Line numbers, current line highlight, ligatures, word wrap, indent guides, caret and minimap |
+| **Editor** | Line numbers, current line highlight, ligatures, word wrap, indent guides, caret, minimap and whether Find closes on blur |
 | **Shortcuts** | Keyboard mode, shortcut presets and a [shortcut for each command](#custom-shortcuts) |
 | **Scrolling** | Overscroll, scrolling past the last line, speed and smoothing |
 | **Project tools** | Language servers, diagnostic scope, semantic highlighting, Git auto-fetch, avatars and clearing caches |
+| **Extensions** | [Find, install and update extensions](extensions.md#use-an-extension) and manage project permissions |
 
 **[Keyboard mode](#keyboard-mode)** switches between Regular, Vim and Emacs.
 
@@ -939,7 +944,7 @@ On ext4, saves of files of 4 MiB or more appear before they are flushed. Quack f
 
 ## Verification
 
-Run `make test` for race-checked unit and integration tests plus Go vet. It splits the editor's tests between processes, two for each CPU core. Set `QUACK_TEST_JOBS=4` to choose their number, or leave it empty to use one process.
+Run `make test` for race-checked unit and integration tests plus Go vet. It splits the editor's tests between processes, two per CPU core up to 16 by default. Set `QUACK_TEST_JOBS=4` to choose their number, or leave it empty to use one process.
 
 To measure editing with 1 to 262,144 cursors, run the following command. It reports splitting, typing, Undo, looking up cursors for 40 visible rows and reopening a draft in microseconds. The viewport measurement excludes drawing. Bytes allocated cover the entire workflow.
 
@@ -970,6 +975,6 @@ For a fresh window, see [Linux memory measurements](linux-memory.md) for a break
 
 Linux and BSD archives include a `quack/share` tree for packagers. Install it under the same prefix as `bin/quack` so the desktop can find `quack.desktop` and the hicolor SVG and PNG icons. The packaged launcher runs `quack` from the desktop’s `PATH`. Windows builds embed a multi-size icon in `quack.exe` for Explorer and shortcuts. The macOS bundle includes the layered icon and a legacy `.icns` file.
 
-The [test workflow](../.github/workflows/tests.yml) runs the Linux test suite on x86-64 for pull requests and pushes to `main`, with the SDL3 package of Ubuntu 26.04. When they pass on `main`, [semantic-release](https://semantic-release.gitbook.io/) reads the commits since the last tag and picks the next version. A `feat` or a breaking change raises the minor version, and a `fix` or `perf` raises the patch version. Other types alone don’t start a release. It pushes the tag and drafts the notes. [Free AI Release Notes](https://github.com/pacnpal/free-ai-release-notes) then rewrites them using the `OPENROUTER_API_KEY` repository secret, which sends the commit messages, author names, file names and pull request titles to OpenRouter. If that fails, the notes from semantic-release stay. [Release Changelog Builder](https://github.com/mikepenz/release-changelog-builder-action) adds a **Contributors** section that credits the author of each merged pull request, apart from the maintainer and bots. The job then starts the [release workflow](../.github/workflows/release.yml) on that tag. You can edit the draft while it builds. This builds native archives for Linux, macOS, Windows, FreeBSD, NetBSD and OpenBSD. The [desktop tests](gui-testing.md) check the unpacked applications and report any limits on native input or capture. It also installs the Linux `.deb` and `.rpm` packages in clean Ubuntu, Debian and Fedora containers. Once every platform passes, the workflow adds all twelve archives, the Linux packages and their SHA-256 checksums to the draft and publishes it. It then points the website at the new version and opens a pull request for the [package recipes](../packaging/README.md).
+The [test workflow](../.github/workflows/tests.yml) runs the Linux test suite on x86-64 for pull requests and pushes to `main`, with the SDL3 package of Ubuntu 26.04. When they pass on `main`, [semantic-release](https://semantic-release.gitbook.io/) reads the commits since the last tag and picks the next version. A `feat` or a breaking change raises the minor version, and a `fix` or `perf` raises the patch version. Other types alone don’t start a release. It pushes the tag and drafts the notes. [Free AI Release Notes](https://github.com/pacnpal/free-ai-release-notes) then rewrites them using the `OPENROUTER_API_KEY` repository secret, which sends the commit messages, author names, file names and pull request titles to OpenRouter. If that fails, the notes from semantic-release stay. [Release Changelog Builder](https://github.com/mikepenz/release-changelog-builder-action) adds a **Contributors** section that credits the author of each merged pull request, apart from the maintainer and bots. The job then starts the [release workflow](../.github/workflows/release.yml) on that tag. You can edit the draft while it builds. This builds native archives for Linux, macOS, Windows, FreeBSD, NetBSD and OpenBSD. The [desktop tests](gui-testing.md) check the unpacked applications and report any limits on native input or capture. It also installs the Linux `.deb` and `.rpm` packages in clean Ubuntu, Debian and Fedora containers. Once every platform passes, the workflow adds all twelve archives, the Linux packages and their SHA-256 checksums to the draft and publishes it. It then points the website at the new version and opens a pull request for the [package recipes](../packaging/README.md). The recipe pull request merges automatically once its checks pass.
 
 If a build fails, the release stays a draft. Re-run the failed jobs to finish it. To release a version by hand, push a tag such as `v0.11.0`. That leaves a draft for you to review and publish, without updating the website or recipes. While Quack is below 1.0, breaking changes don’t start 1.0.0. To change that, remove `releaseRules` from [`.releaserc.json`](../.releaserc.json).

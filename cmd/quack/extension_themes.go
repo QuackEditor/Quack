@@ -95,7 +95,7 @@ func (a *app) previewTheme() {
 
 // A hover temporarily covers either the saved palette or a keyboard preview.
 // Only pointer motion starts a hover, so a stationary mouse can't undo a key.
-func (a *app) hoverTheme(id setting) {
+func (a *app) hoverAppearance(id setting) {
 	s := a.settings
 	if s == nil {
 		return
@@ -104,12 +104,20 @@ func (a *app) hoverTheme(id setting) {
 	if !s.open && s.group == appearanceSettings && id >= firstLogoColor && id < firstLogoColor+setting(len(logoAccents)) {
 		s.logoHover = id
 	}
-	if id == s.themeHover {
+	if id == s.previewHover {
 		return
 	}
-	if s.themeHover != 0 {
+	if s.open && !s.searchingThemes() {
+		s.previewHover = 0
+		if a.drag == "" && a.picker == nil && id >= firstFont && id < firstFont+setting(len(s.fonts)) {
+			s.previewHover = id
+		}
+		a.paint = true
+		return
+	}
+	if s.previewHover != 0 {
 		a.palette = s.beforeHover
-		s.themeHover, s.beforeHover = 0, nil
+		s.previewHover, s.beforeHover = 0, nil
 		a.paint = true
 	}
 	if s.group != appearanceSettings || a.drag != "" || a.picker != nil {
@@ -128,7 +136,7 @@ func (a *app) hoverTheme(id setting) {
 	default:
 		return
 	}
-	s.themeHover, s.beforeHover = id, a.palette
+	s.previewHover, s.beforeHover = id, a.palette
 	a.palette = next
 	a.paint = true
 }
@@ -195,7 +203,7 @@ func settingsLock() (*os.File, error) {
 }
 
 func (a *app) checkThemes() {
-	a.hoverTheme(0)
+	a.hoverAppearance(0)
 	if a.settings != nil && a.settings.searchingThemes() {
 		a.closeSettingsMenu()
 	}

@@ -77,7 +77,9 @@ type settingsPage struct {
 	family         setting      // the control that opened it
 	choices        []fontChoice // before filtering
 	originalTheme  *palette
-	themeHover     setting
+	originalFonts  systemFonts
+	previewPath    string
+	previewHover   setting
 	beforeHover    *palette
 	logoHover      setting
 	controls       []settingControl
@@ -130,13 +132,17 @@ func (s *settingsPage) searchingThemes() bool {
 
 func (a *app) closeSettingsMenu() {
 	s := a.settings
-	a.hoverTheme(0)
+	a.hoverAppearance(0)
 	if !s.open {
 		return
 	}
 	if s.searchingThemes() {
 		a.palette = s.originalTheme
 		s.originalTheme = nil
+	} else if s.originalFonts.mono != nil {
+		a.showPreviewFonts(s.originalFonts)
+		s.originalFonts = systemFonts{}
+		s.previewPath = ""
 	}
 	s.choices = nil
 	s.open, s.pressed = false, 0
@@ -210,10 +216,68 @@ func (s *settingsPage) selectedPath(p *preferences) string {
 	return *p.fontPath(s.family)
 }
 
+func (s *settingsPage) previewIndex() int {
+	if s.previewHover != 0 {
+		return int(s.previewHover - firstFont)
+	}
+	return s.fontIndex
+}
+
+// Resolve at most one font per frame, even when many pointer events arrive.
+// Keep the original parsed faces for cancellation without rereading the files.
+func (a *app) previewFont() {
+	s := a.settings
+	if !s.open || s.searchingThemes() || a.systemFonts.mono == nil {
+		return
+	}
+	saved := s.selectedPath(&a.prefs)
+	if s.originalFonts.mono == nil {
+		s.originalFonts, s.previewPath = a.systemFonts, saved
+	}
+	index := s.previewIndex()
+	path := saved
+	if index >= 0 && index < len(s.fonts) {
+		path = s.fonts[index].path
+	}
+	if path == s.previewPath {
+		return
+	}
+	s.previewPath = path
+	next := s.originalFonts
+	if path != saved {
+		switch {
+		case s.family == interfaceFamily && path == "":
+			next.sans, next.strong = interfaceFonts(next.mono)
+			next.sansPath = ""
+		case s.family == interfaceFamily:
+			// Skip the external bold-face lookup while moving through rows.
+			next.sans, next.strong, next.sansPath = readFont(path), nil, path
+		case path == "":
+			defaults, err := editorFonts("", "")
+			if err == nil {
+				next.mono, next.path = defaults.mono, defaults.path
+			}
+		default:
+			next.mono, next.path = readMono(path), path
+		}
+		if next.sans == nil || next.mono == nil {
+			next = s.originalFonts
+		}
+	}
+	a.showPreviewFonts(next)
+}
+
+func (a *app) showPreviewFonts(next systemFonts) {
+	if a.systemFonts != next {
+		a.systemFonts = next
+		a.fonts()
+	}
+}
+
 // Filter the original, sorted choices. Keep the highlighted row if it still matches.
 func (a *app) filterChoices() {
 	s := a.settings
-	a.hoverTheme(0)
+	a.hoverAppearance(0)
 	current := s.selectedPath(&a.prefs)
 	if s.fontIndex >= 0 {
 		current = s.fonts[s.fontIndex].path
@@ -400,7 +464,7 @@ func (a *app) settingsMouse(e event) {
 	a.paint = true
 	switch e.kind {
 	case evMouse:
-		a.hoverTheme(id)
+		a.hoverAppearance(id)
 		icon := cursorArrow
 		if e.resizeCursor != 0 {
 			icon = e.resizeCursor
@@ -417,8 +481,8 @@ func (a *app) settingsMouse(e event) {
 			s.dragFactor = s.factorAt(a.prefs.scrollControl(s.pressed), x)
 		}
 	case evDown:
-		if s.themeHover != 0 {
-			a.hoverTheme(id)
+		if s.previewHover != 0 {
+			a.hoverAppearance(id)
 		}
 		if s.open && !filter && !s.menu.has(x, y) {
 			a.closeSettingsMenu()
@@ -499,15 +563,15 @@ func (a *app) revealSetting(id setting) {
 func (a *app) settingsKey(e event) {
 	s := a.settings
 	s.logoHover = 0
-	if s.themeHover != 0 {
+	if s.previewHover != 0 {
 		// Continue navigation from the row the user can see highlighted.
-		if s.searchingThemes() {
+		if s.open {
 			switch e.key {
 			case "Up", "Down", "PageUp", "PageDown", "Return", "Keypad Enter":
-				s.fontIndex = int(s.themeHover - firstFont)
+				s.fontIndex = s.previewIndex()
 			}
 		}
-		a.hoverTheme(0)
+		a.hoverAppearance(0)
 	}
 	if e.ctrl && e.key == "Q" {
 		a.quit = true

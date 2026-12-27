@@ -393,14 +393,31 @@ func (a *app) drawSidebarPane(p sidebarPane) {
 						a.clip.w = b.x - 2
 					}
 				}
-				name = a.fitName(&a.files, name, a.clip.w-x-24)
 			}
-			end := a.label(&a.files, x+24, baseline, name, color)
-			if !e.dir {
-				if kind == gitDeleted {
-					a.fill(x+24, mid, end-x-24, 1, color)
-				} else if issues := a.session.problems.shown[e.name]; len(issues) > 0 {
-					a.drawSquiggle(x+24, x+24, end, y+entryH-1, a.diagnosticColor(issues[0].Severity))
+			left := x + 24
+			room := a.clip.w - left
+			severity := 0
+			if !e.dir && kind != gitDeleted {
+				if issues := a.session.problems.shown[e.name]; len(issues) > 0 {
+					severity = issues[0].Severity
+				}
+			}
+			const badgeSpace = 24 // gap, 14px badge and right padding
+			showBadge := severity != 0 && room >= badgeSpace+a.width(&a.files, "…")
+			if showBadge {
+				room -= badgeSpace
+			}
+			if kind > gitIgnored || showBadge {
+				name = a.fitName(&a.files, name, room)
+			}
+			end := a.label(&a.files, left, baseline, name, color)
+			if !e.dir && kind == gitDeleted {
+				a.fill(left, mid, end-left, 1, color)
+			} else if severity != 0 {
+				accent := a.diagnosticColor(severity)
+				a.drawSquiggle(left, left, end, y+entryH-1, accent)
+				if showBadge {
+					a.badge(end+13, mid, 7, problemIcon(severity), accent)
 				}
 			}
 			a.clip = clip

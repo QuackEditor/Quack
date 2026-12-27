@@ -411,6 +411,10 @@ func TestSidebarProblemSquiggles(t *testing.T) {
 	a.entries = []entry{{name: "demo.ts"}, {name: "a/first.ts", depth: 1}, {name: "first.ts"}}
 	a.git.branch = "main"
 	a.git.paths = map[string]gitMark{"demo.ts": {kind: gitUntracked}}
+	a.icons[iconSmallClose] = box{600, 0, 14, 14}
+	a.icons[iconWarning] = box{620, 0, 14, 14}
+	a.sizedDisks = map[int]box{14: {w: 14, h: 14}, 12: {w: 12, h: 12}}
+	a.lights = map[lightProfile]box{{6, 12}: {w: 13, h: 12}}
 	a.squiggleMask = box{500, 500, 128, 3}
 	pane, _ := a.sidebarPanes()
 	draw := func() []quad {
@@ -437,6 +441,23 @@ func TestSidebarProblemSquiggles(t *testing.T) {
 		if int(waves[i].x) != 36+i*16 || int(waves[i].w) != a.width(&a.files, name) {
 			t.Fatalf("underline misses %s: %+v", name, waves[i])
 		}
+	}
+	checkBadges := func() {
+		t.Helper()
+		for i, u := range []int16{600, 620} {
+			if len(waves) <= i || !slices.ContainsFunc(a.list, func(q quad) bool {
+				return q.u == u && q.color == waves[i].color && q.x == waves[i].x+waves[i].w+6 && q.w == 14
+			}) {
+				t.Fatalf("missing or clipped badge on row %d", i)
+			}
+		}
+	}
+	checkBadges()
+	a.Width = 112
+	waves = draw()
+	checkBadges()
+	if int(waves[0].x+waves[0].w)+20 > a.Width-32 {
+		t.Fatal("error badge overlaps the Git marker gutter")
 	}
 	a.prefs.EnableLSP = false
 	if waves := draw(); len(waves) != 0 {

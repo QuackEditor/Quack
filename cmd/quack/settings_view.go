@@ -153,6 +153,10 @@ func (a *app) settingsHeight(c settingsColumn) int {
 func (a *app) settingsView() {
 	topBar := a.barHeight()
 	s := a.settings
+	// Wheel scrolling can move another row under a stationary pointer.
+	if s.themeHover != 0 {
+		a.hoverTheme(a.settingsHit(a.mx, a.my))
+	}
 	s.controls = s.controls[:0]
 	a.fill(0, 0, a.w, a.h, a.pane)
 	a.fill(0, 0, a.w, topBar, a.top)
@@ -689,7 +693,12 @@ func (a *app) fontMenu(field box) {
 		}
 		row := box{r.x + 1, r.y, r.w - 2, r.h}
 		keyboard := s.focus == s.family && i == s.fontIndex
-		if keyboard || row.has(a.mx, a.my) && b.has(a.mx, a.my) {
+		over := row.has(a.mx, a.my) && b.has(a.mx, a.my)
+		if s.searchingThemes() {
+			over = s.themeHover == firstFont+setting(i)
+			keyboard = over || s.themeHover == 0 && keyboard
+		}
+		if keyboard || over {
 			a.menuHighlight(row, a.blue, keyboard, s.pressed == firstFont+setting(i))
 		}
 		if i == current {

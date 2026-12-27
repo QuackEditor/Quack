@@ -72,6 +72,8 @@ type settingsPage struct {
 	family         setting      // the control that opened it
 	themeChoices   []fontChoice // before filtering
 	originalTheme  *palette
+	themeHover     setting
+	beforeHover    *palette
 	controls       []settingControl
 	focus, pressed setting
 	scroll         position
@@ -122,6 +124,7 @@ func (s *settingsPage) searchingThemes() bool {
 
 func (a *app) closeSettingsMenu() {
 	s := a.settings
+	a.hoverTheme(0)
 	if !s.open {
 		return
 	}
@@ -352,6 +355,7 @@ func (a *app) settingsMouse(e event) {
 	a.paint = true
 	switch e.kind {
 	case evMouse:
+		a.hoverTheme(id)
 		icon := cursorArrow
 		if e.resizeCursor != 0 {
 			icon = e.resizeCursor
@@ -368,6 +372,9 @@ func (a *app) settingsMouse(e event) {
 			s.dragFactor = s.factorAt(a.prefs.scrollControl(s.pressed), x)
 		}
 	case evDown:
+		if s.themeHover != 0 {
+			a.hoverTheme(id)
+		}
 		if s.open && !filter && !s.menu.has(x, y) {
 			a.closeSettingsMenu()
 			s.focus = 0
@@ -446,6 +453,16 @@ func (a *app) revealSetting(id setting) {
 
 func (a *app) settingsKey(e event) {
 	s := a.settings
+	if s.themeHover != 0 {
+		// Continue navigation from the row the user can see highlighted.
+		if s.searchingThemes() {
+			switch e.key {
+			case "Up", "Down", "PageUp", "PageDown", "Return", "Keypad Enter":
+				s.fontIndex = int(s.themeHover - firstFont)
+			}
+		}
+		a.hoverTheme(0)
+	}
 	if e.ctrl && e.key == "Q" {
 		a.quit = true
 		return

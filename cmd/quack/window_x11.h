@@ -293,6 +293,25 @@ static void swapResizeX11(QuackX11 *s, SDL_Window *win) {
     if (immediate) SDL_GL_SetSwapInterval(interval);
 }
 
+// A newer ConfigureNotify can arrive while the GPU is busy. Inspect the
+// last queued size without consuming events or reordering WM sync requests.
+// The X11 event pump will deliver them to SDL on the next iteration.
+static Bool queuedSizeX11(Display *d, XEvent *event, XPointer data) {
+    XConfigureEvent *latest = (XConfigureEvent *)data;
+    if (event->type == ConfigureNotify && event->xconfigure.window == latest->window)
+        *latest = event->xconfigure;
+    return False;
+}
+
+static bool outdatedResizeX11(QuackX11 *s) {
+    if (!XEventsQueued(s->display, QueuedAfterReading)) return false;
+    XConfigureEvent latest = {.window = s->window};
+    XEvent unused;
+    XCheckIfEvent(s->display, &unused, queuedSizeX11, (XPointer)&latest);
+    return latest.type == ConfigureNotify &&
+           (latest.width != s->resize.w || latest.height != s->resize.h);
+}
+
 static void swapX11(QuackX11 *s, SDL_Window *win) {
     ResizePixmap *p = &s->resize;
     if (p->window) {
@@ -300,6 +319,9 @@ static void swapX11(QuackX11 *s, SDL_Window *win) {
         // completion counter on the same connection in that order.
         glFlush();
         glXWaitGL();
+        // Keep the frame held. Acknowledging a partial copy would put
+        // the old right edge (including the minimap) inside the new one.
+        if (outdatedResizeX11(s)) return;
         XCopyArea(s->display, p->pixels[p->current], s->window, p->gc,
                   0, p->capacityH - p->h, p->w, p->h, 0, 0);
     } else if (s->ack || s->restoring) {

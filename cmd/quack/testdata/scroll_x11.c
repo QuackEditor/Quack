@@ -35,6 +35,13 @@ static Bool waitForSwap(Display *d, GLXDrawable drawable, int64_t target,
 static GLXDrawable target = 7;
 static int released, copies;
 static GLenum buffer;
+static XEvent queued[3];
+static int queuedCount;
+#define XEventsQueued(d, mode) queuedCount
+#define XCheckIfEvent(d, out, predicate, data) do { \
+    for (int i = 0; i < queuedCount; i++) \
+        assert(!predicate(d, &queued[i], data)); \
+} while (0)
 #define glXGetCurrentDrawable() target
 #define glXGetCurrentContext() ((GLXContext)1)
 #define glXMakeCurrent(d, drawable, ctx) (target = (drawable), True)
@@ -178,6 +185,28 @@ static void testResizePixmaps(void) {
         swapX11(&s, NULL);
         assert(counters[2] == serial + 4 && copies == i + 1 && waits == before);
     }
+    // A rapid expansion overtakes a narrow frame. Don't copy it or
+    // release the counter until the latest geometry has been rendered.
+    Uint64 serial = counters[2] + 240;
+    requestResize(&s, serial, true);
+    resizeFrameX11(&s, 710, 696);
+    queued[0].xconfigure = (XConfigureEvent){.type = ConfigureNotify, .window = 7,
+                                              .width = 904, .height = 696};
+    queuedCount = 1;
+    swapX11(&s, NULL);
+    assert(copies == 4 && s.ack == 2 && counters[2] == serial + 3);
+    resizeFrameX11(&s, 904, 696);
+    queued[1] = queued[0];
+    queued[0].xconfigure.height = 550;
+    swapX11(&s, NULL);
+    assert(copies == 4 && s.ack == 2 && counters[2] == serial + 3);
+    // Reversing direction can return to the size we just rendered.
+    // Ignore later events for another window.
+    queued[2].xconfigure = (XConfigureEvent){.type = ConfigureNotify, .window = 8, .width = 810};
+    queuedCount = 3;
+    swapX11(&s, NULL);
+    assert(copies == 5 && !s.ack && counters[2] == serial + 4);
+    queuedCount = 0;
     endResizeX11(&s);
     endResizeX11(&s);
     assert(target == 7 && buffer == GL_BACK && released == 5 && !s.resize.window);

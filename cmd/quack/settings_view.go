@@ -24,6 +24,7 @@ const (
 	settingsTop  = 28
 	warningH     = 34
 	settingsEnd  = 24
+	previewGap   = 55 // label above and spacing below the code sample
 	themeTilesH  = 162
 	logoColorsH  = 76
 	toggleH      = 44
@@ -132,7 +133,7 @@ func (a *app) settingsHeight(c settingsColumn) int {
 		if len(a.extensions.themes) > 0 {
 			h += fontsH
 		}
-		return h + themeTilesH + logoColorsH + 2*fontsH + a.previewHeight()
+		return h + previewGap + themeTilesH + logoColorsH + 2*fontsH + a.previewHeight()
 	case editorSettings:
 		return h + c.togglesH(a.editorToggles())
 	case shortcutSettings:
@@ -248,15 +249,9 @@ func (a *app) settingsWarning(c settingsColumn) {
 // Returns the field of the open font menu.
 func (a *app) appearanceSettings(c settingsColumn) (menu box) {
 	s, gap := a.settings, c.gap()
-	a.text(c.x, c.y+12, "Color theme", a.fg)
-	for i := range themes {
-		left := c.x + i*(c.w+gap)/len(themes)
-		right := c.x + (i+1)*(c.w+gap)/len(themes) - gap
-		a.themeTile(i, box{left, c.y + 25, right - left, 103})
-	}
-	c.y += themeTilesH
-	a.logoColors(c)
-	c.y += logoColorsH
+	a.text(c.x, c.y+12, "Preview", a.fg)
+	a.preview(box{c.x, c.y + 25, c.w, a.previewHeight()})
+	c.y += a.previewHeight() + previewGap
 	stepW := clamp(c.w/4, 132, 180)
 	row := func(id setting, label, name string) (first, second box) {
 		field := box{c.x, c.y + 16, c.w - 2*(stepW+gap), 38}
@@ -268,12 +263,9 @@ func (a *app) appearanceSettings(c settingsColumn) (menu box) {
 		if s.open && s.family == id {
 			a.well(field, actionRadius, a.blue, true)
 			menu = field
+			a.pickerSearch(field)
 		} else {
 			a.actionFace(field, actionRadius, plainAction, over, s.pressed == id)
-		}
-		if id == themeFamily && s.searchingThemes() {
-			a.themeSearch(field)
-		} else {
 			if name == "" {
 				name = "Default"
 			}
@@ -286,13 +278,6 @@ func (a *app) appearanceSettings(c settingsColumn) (menu box) {
 		second.x += stepW + gap
 		return first, second
 	}
-	if len(a.extensions.themes) > 0 {
-		name := "Choose a theme…"
-		if a.prefs.Pack.ID != "" {
-			name = a.prefs.Pack.Name
-		}
-		row(themeFamily, "Installed themes", name)
-	}
 	size, scale := row(interfaceFamily, "Interface font", a.sansName)
 	sizeStepper := func(b box, id setting, label string, px float64) {
 		a.stepper(b, id, label, strconv.FormatFloat(px, 'f', -1, 64)+" px", px > minFontSize, px < maxFontSize)
@@ -302,7 +287,21 @@ func (a *app) appearanceSettings(c settingsColumn) (menu box) {
 	size, height := row(fontFamily, "Code font", a.monoName)
 	sizeStepper(size, sizeDown, "Code size", a.prefs.FontSize)
 	a.stepper(height, heightDown, "Line height", strconv.Itoa(a.prefs.LineHeight)+"%", a.prefs.LineHeight > 120, a.prefs.LineHeight < 200)
-	a.preview(box{c.x, c.y, c.w, a.previewHeight()})
+	if len(a.extensions.themes) > 0 {
+		name := "Choose a theme…"
+		if a.prefs.Pack.ID != "" {
+			name = a.prefs.Pack.Name
+		}
+		row(themeFamily, "Installed themes", name)
+	}
+	a.text(c.x, c.y+12, "Built-in themes", a.fg)
+	for i := range themes {
+		left := c.x + i*(c.w+gap)/len(themes)
+		right := c.x + (i+1)*(c.w+gap)/len(themes) - gap
+		a.themeTile(i, box{left, c.y + 25, right - left, 103})
+	}
+	c.y += themeTilesH
+	a.logoColors(c)
 	return menu
 }
 
@@ -677,31 +676,33 @@ func (a *app) preview(b box) {
 	a.clip = old
 }
 
-func (a *app) themeSearch(field box) {
+func (a *app) pickerSearch(field box) {
 	s := a.settings
 	mid := field.y + field.h/2
 	a.icon(iconSearch, field.x+19, mid, a.dim)
 	hint := strconv.Itoa(len(s.fonts))
-	const keys = "     ↑↓ Preview     Enter Apply     Esc Cancel"
+	placeholder, keys := "Search fonts…", "     ↑↓ Select     Enter Apply     Esc Cancel"
+	if s.searchingThemes() {
+		placeholder, keys = "Search themes…", "     ↑↓ Preview     Enter Apply     Esc Cancel"
+	}
 	if field.w-a.width(&a.small, hint+keys) >= 240 {
 		hint += keys
 	}
 	right := a.noteRight(field.x+field.w-14, mid+4, hint, a.dim)
 	s.keys.filterBox = box{field.x + 36, field.y + 3, right - field.x - 50, field.h - 6}
-	a.inputBox(&s.keys.filter, s.keys.filterBox, "Search themes…", true)
+	a.inputBox(&s.keys.filter, s.keys.filterBox, placeholder, true)
 }
 
 func (a *app) fontMenu(field box) {
 	topBar := a.barHeight()
 	s := a.settings
 	above, below := field.y-topBar-12, a.h-field.y-field.h-12
-	rows := min(8, len(s.fonts))
-	if s.searchingThemes() {
-		// Cover the font controls and keep the sample visible in the same
-		// place as the results narrow, even when there are no matches.
-		rows = 5
+	// Prefer a shorter menu below the field to keep the preview visible.
+	room := below
+	if below < 3*fontRow {
+		room = max(above, below)
 	}
-	n := max(1, min(rows, max(above, below)/fontRow))
+	n := max(1, min(8, len(s.fonts), room/fontRow))
 	b := box{field.x, field.y + field.h + 5, field.w, n * fontRow}
 	if below < b.h {
 		b.y = field.y - 5 - b.h
@@ -711,13 +712,14 @@ func (a *app) fontMenu(field box) {
 	list.bound()
 	a.panel(b.inset(-4), 9)
 	if len(s.fonts) == 0 {
-		a.text(b.x+33, b.y+fontRow/2+5, "No matching themes", a.dim)
+		message := "No matching fonts"
+		if s.searchingThemes() {
+			message = "No matching themes"
+		}
+		a.text(b.x+14, b.y+fontRow/2+5, message, a.dim)
 		return
 	}
-	current := s.currentFont(*a.prefs.fontPath(s.family))
-	if s.family == themeFamily {
-		current = s.currentFont(a.prefs.Theme)
-	}
+	current := s.currentFont(s.selectedPath(&a.prefs))
 	old := a.clip
 	a.clip = b
 	if list.limit() > 0 {

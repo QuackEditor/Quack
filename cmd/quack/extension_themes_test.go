@@ -12,7 +12,6 @@ func themePickerApp(t *testing.T) *app {
 	t.Helper()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	a := settingsApp(1100)
-	a.small.glyphs['↑'], a.small.glyphs['↓'] = a.small.glyphs['x'], a.small.glyphs['x']
 	a.extensions.addThemes(&installedExtension{Manifest: &extbridge.Manifest{
 		ID: "test.plenty", Name: "Plenty Themes",
 		Themes: map[string]extbridge.Theme{

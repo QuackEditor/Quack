@@ -303,7 +303,7 @@ func (a *app) profileKey(e *event) bool {
 	if modifierKey(e.key) {
 		return true
 	}
-	if e.key == "Escape" && a.settings != nil && a.settings.searchingThemes() && a.picker == nil {
+	if e.key == "Escape" && a.settings != nil && a.settings.open && a.picker == nil {
 		return false
 	}
 	a.arrow = arrowMotion{}

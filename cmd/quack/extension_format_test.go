@@ -94,6 +94,41 @@ sed 's/two/three/'`)
 	check("First")
 }
 
+func TestFormatRunsInProjectRoot(t *testing.T) {
+	a, _ := formatApp(t)
+	parent, err := filepath.EvalSymlinks(t.TempDir())
+	must(t, err)
+	proj := filepath.Join(parent, "proj")
+	must(t, os.MkdirAll(filepath.Join(proj, "pkg"), 0o755))
+	must(t, os.WriteFile(filepath.Join(proj, "proj-marker"), nil, 0o600))
+	a.root = proj
+	script(t, a, "fmt.sh", `test -f proj-marker && test "$1" = "$PWD/pkg/a.txt" || { echo "pwd=$PWD arg=$1" >&2; exit 1; }
+sed 's/one/one!/'`)
+	script(t, a, "other.sh", `test -f proj-marker || { echo "pwd=$PWD" >&2; exit 1; }
+sed 's/one/one!/'`)
+	check := func(want string) {
+		t.Helper()
+		j := newFormatJob(a.root, a.current(), a.extensions.installed[0], false)
+		j.name = "pkg/a.txt"
+		f, err := j.provider()
+		if err != nil || f.Name != want {
+			t.Fatalf("provider=%q err=%v", f.Name, err)
+		}
+		j.run(context.Background())
+		if j.err != nil {
+			t.Fatalf("run %s: %v", want, j.err)
+		}
+	}
+	// Without a config, a nested file still runs the formatter in the project root.
+	check("First")
+	// Config above the project chooses Second, but it still runs in the project root.
+	must(t, os.WriteFile(filepath.Join(parent, "package.json"), []byte(`{"other":{}}`), 0o600))
+	check("Second")
+	// Config in a nested package chooses First and also runs in the project root with {path} resolved.
+	must(t, os.WriteFile(filepath.Join(proj, "pkg", "first.json"), []byte("{}"), 0o600))
+	check("First")
+}
+
 func TestFormatSave(t *testing.T) {
 	for _, mode := range []string{"save", "all", "typing", "failure", "git", "empty", "external", "second save"} {
 		t.Run(mode, func(t *testing.T) {

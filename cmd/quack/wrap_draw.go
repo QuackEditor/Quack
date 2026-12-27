@@ -47,6 +47,7 @@ func (a *app) wrappedDrawCodePane(list scrollList, d *document, edge, right int)
 	if !find {
 		m = a.searchMatcher()
 	}
+	brackets := a.highlightBrackets(d, active)
 	var guides guideRun
 	var selection selectionRun
 	var state syntax
@@ -168,6 +169,9 @@ func (a *app) wrappedDrawCodePane(list scrollList, d *document, edge, right int)
 			} else {
 				a.drawGuides(x0, y, s.size, s.indent/s.size)
 			}
+		}
+		if !brackets.empty() {
+			a.drawBrackets(brackets, s.from, b, x, y, s.size)
 		}
 		if q != "" {
 			from, buf := s.left, full

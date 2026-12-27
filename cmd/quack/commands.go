@@ -822,28 +822,16 @@ func (t *tree) bracketStart(ctx context.Context, at int, inside bool, buf []byte
 }
 
 func (t *tree) bracketEnd(ctx context.Context, at, i int, buf []byte) int {
-	const pairs = bracketPairs
-	step := 1 - 2*(i%2)
-	depth := 1
-	for p := at + step; p >= 0 && p < t.len() && ctx.Err() == nil; {
-		lo, hi := p, min(t.len(), p+len(buf))
-		if step < 0 {
-			lo, hi = max(0, p+1-len(buf)), p+1
-		}
+	scan := newBracketScan(i)
+	for p := at + scan.step; p >= 0 && p < t.len() && ctx.Err() == nil; {
+		lo, hi := scan.window(p, t.len(), len(buf))
 		if readWindow(t, lo, buf[:hi-lo]) != nil {
 			return -1
 		}
-		for ; p >= lo && p < hi; p += step {
-			switch buf[p-lo] {
-			case pairs[i]:
-				depth++
-			case pairs[i^1]:
-				depth--
-				if depth == 0 {
-					return p
-				}
-			}
+		if hit := scan.next(buf[:hi-lo]); hit >= 0 {
+			return lo + hit
 		}
+		p += scan.step * (hi - lo)
 	}
 	return -1
 }

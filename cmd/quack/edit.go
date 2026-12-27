@@ -44,6 +44,7 @@ type document struct {
 	bom         bool // write a UTF-8 signature on the next save
 	savedBOM    bool // the file on disk starts with one
 	syntax      *syntaxCache
+	brackets    bracketCache
 	language    detectedLanguage
 	mapEdits    *mapEdits
 	carets      []cursor

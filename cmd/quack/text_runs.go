@@ -12,6 +12,23 @@ import (
 
 const maxEmojiBytes = 128
 
+// Count cells on one display row without building a column index.
+func displayCells(b []byte, tab int) int {
+	if asciiOnly(b) {
+		return len(b) + (tab-1)*bytes.Count(b, []byte{'\t'})
+	}
+	n := 0
+	for len(b) > 0 {
+		l, cells, _ := displayUnit(b)
+		if b[0] == '\t' {
+			cells = tab
+		}
+		n += cells
+		b = b[l:]
+	}
+	return n
+}
+
 // Keep the ASCII path cheap and count CR and LF separately for the line
 // index. The editor handles CRLF as a single navigation step.
 func displayUnit(b []byte) (length, cells int, emoji bool) {

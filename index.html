@@ -4,8 +4,8 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#17191f">
-    <meta name="description" content="Download Quack, a free, open-source code editor with Vim and Emacs modes, multiple cursors, a Git GUI, language servers, SSH and fast project search.">
-    <meta name="keywords" content="code editor, text editor, Quack, Quack editor, vim, vim mode, vim keybindings, emacs, emacs mode, emacs keybindings, sublime text, sublime text alternative, vscode, vscode alternative, vscodium, zed, zed alternative, cursor, jetbrains, ide, lightweight code editor, fast code editor, free code editor, open source code editor, programming editor, source code editor, code editing, linux code editor, macos code editor, windows code editor, bsd, freebsd, openbsd, netbsd, go, golang, git gui, git client, merge conflicts, language server, lsp, multiple cursors, minimap, hex editor, large file editor, remote editing, ssh, snippets, macros, developer tools, developer experience, productivity">
+    <meta name="description" content="Quack is a free, open-source code editor with extensions, formatting on save, language servers, built-in Git, SSH editing, Vim and Emacs modes.">
+    <meta name="keywords" content="code editor, text editor, Quack, Quack editor, vim, vim mode, vim keybindings, emacs, emacs mode, emacs keybindings, sublime text, sublime text alternative, vscode, vscode alternative, vscodium, zed, zed alternative, cursor, jetbrains, ide, lightweight code editor, fast code editor, free code editor, open source code editor, programming editor, source code editor, code editing, linux code editor, macos code editor, windows code editor, bsd, freebsd, openbsd, netbsd, go, golang, git gui, git client, merge conflicts, language server, lsp, extensions, format on save, test runner, multiple cursors, minimap, hex editor, large file editor, remote editing, ssh, snippets, macros, developer tools, developer experience, productivity">
     <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
     <title>Quack - A tiny, lightning-fast code editor. Free and open source for Linux, macOS, Windows and BSD. Vim and Emacs modes. Written in Go.</title>
     <link rel="canonical" href="https://quackeditor.com/">
@@ -14,7 +14,7 @@
     <meta property="og:locale" content="en_US">
     <meta property="og:url" content="https://quackeditor.com/">
     <meta property="og:title" content="Quack - A tiny, lightning-fast code editor">
-    <meta property="og:description" content="Download Quack, a free, open-source code editor with Vim and Emacs modes, multiple cursors, a Git GUI, language servers, SSH and fast project search.">
+    <meta property="og:description" content="Quack is a free, open-source code editor with extensions, formatting on save, language servers, built-in Git, SSH editing, Vim and Emacs modes.">
     <meta property="og:image" content="https://quackeditor.com/assets/share.jpg">
     <meta property="og:image:type" content="image/jpeg">
     <meta property="og:image:width" content="1200">
@@ -22,7 +22,7 @@
     <meta property="og:image:alt" content="Quack code editor showing its Git history and a TypeScript file">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Quack - A tiny, lightning-fast code editor">
-    <meta name="twitter:description" content="Download Quack, a free, open-source code editor with Vim and Emacs modes, multiple cursors, a Git GUI, language servers, SSH and fast project search.">
+    <meta name="twitter:description" content="Quack is a free, open-source code editor with extensions, formatting on save, language servers, built-in Git, SSH editing, Vim and Emacs modes.">
     <meta name="twitter:image" content="https://quackeditor.com/assets/share.jpg">
     <meta name="twitter:image:alt" content="Quack code editor showing its Git history and a TypeScript file">
     <link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48">
@@ -51,7 +51,7 @@
           "name": "Quack",
           "alternateName": "Quack Editor",
           "url": "https://quackeditor.com/",
-          "description": "Download Quack, a free, open-source code editor with Vim and Emacs modes, multiple cursors, a Git GUI, language servers, SSH and fast project search.",
+          "description": "Quack is a free, open-source code editor with extensions, formatting on save, language servers, built-in Git, SSH editing, Vim and Emacs modes.",
           "applicationCategory": "DeveloperApplication",
           "operatingSystem": "Linux, macOS, Windows, FreeBSD, NetBSD, OpenBSD",
           "offers": {
@@ -69,17 +69,20 @@
             "https://github.com/QuackEditor/Quack"
           ],
           "featureList": [
-            "Vim and Emacs modes",
-            "Multiple cursors",
-            "Git GUI",
-            "Project search",
+            "Extensions",
+            "Formatting selections, files and on save",
             "Language servers",
-            "Remote folders over SSH",
-            "Draft recovery",
+            "Test runners for Go and Bun",
+            "Vim and Emacs",
+            "Built-in Git",
+            "Multiple cursors",
+            "Remote editing over SSH",
             "Large files",
+            "Draft recovery",
             "Snippets and macros",
-            "Minimap",
             "Hex editor",
+            "Project search",
+            "Minimap",
             "Themes"
           ]
         }
@@ -147,53 +150,53 @@
         </div>
 
         <section class="features" aria-label="Features">
-          <button data-info="Use your favorite keys everywhere, even in menus and search boxes.">
+          <button data-info="Install from the Quack directory or Git, or build your own commands and sidebar views in TypeScript.">
+            <svg viewBox="0 0 24 24"><path d="M3 4h6a3 3 0 1 1 6 0h5v5a3 3 0 1 1 0 6v6h-6a3 3 0 1 0-6 0H3v-6a3 3 0 1 0 0-6Z"/></svg>
+            Extensions
+          </button>
+          <button data-info="Use a formatter extension on a selection or a whole file. Turn on format on save by file type in each project.">
+            <svg viewBox="0 0 24 24"><path d="M3 4h18M10 9h8M10 14h11M3 19h15M3 9l3 2.5L3 14"/></svg>
+            Formatting
+          </button>
+          <button data-info="Jump to definitions, find references, rename symbols and see errors as you type. Add more language servers with extensions.">
+            <svg viewBox="0 0 24 24"><path d="m7 6-6 6 6 6m10-12 6 6-6 6m-3-15-4 18"/></svg>
+            Language servers
+          </button>
+          <button data-info="Run a single test or a whole file from the editor with extensions for Go and Bun.">
+            <svg viewBox="0 0 24 24"><path d="M9 3h6M10 3v6L3 19q-1 2 2 2h14q3 0 2-2L14 9V3M7 14h10"/></svg>
+            Tests
+          </button>
+          <button data-info="Use familiar keys even in search boxes. Customize shortcuts or pick a preset from another editor.">
             <svg viewBox="0 0 24 24"><rect x="1" y="5" width="22" height="14" rx="3"/><path d="M5 9h.1M9.5 9h.1M14 9h.1M18.5 9h.1M5 12h.1M9.5 12h.1M14 12h.1M18.5 12h.1M8 15h8"/></svg>
             Vim &amp; Emacs
           </button>
-          <button data-info="Compare branches, stage lines, commit, push and pull. Resolve conflicts right in the editor.">
+          <button data-info="Explore the commit graph, stage individual lines, rebase interactively and resolve conflicts in a three-way merge editor.">
             <svg viewBox="0 0 24 24"><circle cx="6" cy="5" r="3"/><circle cx="18" cy="5" r="3"/><circle cx="6" cy="19" r="3"/><path d="M6 8v8M18 8c0 6-12 2-12 8"/></svg>
-            Git GUI
+            Built-in Git
           </button>
           <button data-info="Put a cursor on every match, then edit them all in one go.">
             <svg viewBox="0 0 24 24"><path d="M2 3l14 7-6 2-2 6ZM14 13l8 4-3 1-1 4Z"/></svg>
             Multiple cursors
           </button>
-          <button data-info="Search a whole project, including changes you haven’t saved yet. Jump straight to a file or function.">
-            <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
-            Fast search
-          </button>
-          <button data-info="Catch errors as you type, jump to definitions and rename across files with optional language servers.">
-            <svg viewBox="0 0 24 24"><path d="m7 6-6 6 6 6m10-12 6 6-6 6m-3-15-4 18"/></svg>
-            Language tools
-          </button>
           <button data-info="Open a folder on another machine over SSH. Browse, edit and save there while your drafts stay here.">
             <svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m6 9 3 3-3 3m7 0h4"/></svg>
             SSH
-          </button>
-          <button data-info="Close the window. Your tabs, scroll positions and unsaved edits come back when you reopen the project.">
-            <svg viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v5l3 2"/></svg>
-            Draft recovery
           </button>
           <button data-info="Start reading while the rest of the file loads in the background. Jump to a line or percentage.">
             <svg viewBox="0 0 24 24"><path d="M5 5h14m-16 5h18M3 15h18M5 20h14M9 10v5"/></svg>
             Large files
           </button>
+          <button data-info="Close the window. Your tabs, scroll positions and unsaved edits come back when you reopen the project.">
+            <svg viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v5l3 2"/></svg>
+            Draft recovery
+          </button>
           <button data-info="Fill in a snippet, record a sequence of edits or replay it later in any keyboard mode.">
             <svg viewBox="0 0 24 24"><path d="m10 3 2.5 7.5L20 13l-7.5 2.5L10 23l-2.5-7.5L0 13l7.5-2.5ZM19 2v6m-3-3h6"/></svg>
             Snippets &amp; macros
           </button>
-          <button data-info="See the whole file and your Git changes at a glance. Drag to scroll without moving your cursor.">
-            <svg viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="3"/><path d="M8 6h5m-5 3h8m-8 3h6m-6 3h4m-4 3h7"/></svg>
-            Minimap
-          </button>
           <button data-info="Open a binary file, find a sequence of bytes and edit it as hex or plain text.">
             <svg viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7ZM7 10h10M7 14h10m-6-7-2 10m6-10-2 10"/></svg>
             Hex editor
-          </button>
-          <button data-info="Press T or use the dots up top to try Quack, Monokai, Nord and Daylight.">
-            <svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20c4 0 0-6 4-6h2a4 4 0 0 0 4-4A10 10 0 0 0 12 2Z"/><circle cx="7" cy="12" r="1"/><circle cx="11" cy="7" r="1"/><circle cx="16" cy="9" r="1"/></svg>
-            Themes
           </button>
         </section>
       </div>

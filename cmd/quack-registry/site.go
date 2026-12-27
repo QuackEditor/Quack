@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"embed"
+	"encoding/json"
 	"fmt"
 	"html/template"
 	"maps"
@@ -82,20 +83,22 @@ type extensionCard struct {
 
 func generateSite(idx *registry.Index, root, source, docs string) error {
 	// Keep the HTML and assets in sync when a browser has the previous release cached.
-	assets := make(map[string]string)
+	assets := make(map[string][]byte)
 	for _, name := range []string{"directory.css", "directory.js", "pond.js", "docs.css", "docs.js", "book.svg"} {
 		b, err := site.ReadFile("site/" + name)
 		if err != nil {
 			return err
 		}
-		assets[name] = fmt.Sprintf("/extensions/%s?v=%.8x", name, sha256.Sum256(b))
+		assets[name] = b
 	}
 	tmpl, err := template.New("directory.html").Funcs(template.FuncMap{
 		"readmeLines": readme.Render,
 		"card":        func(e registry.Entry, detail bool) extensionCard { return extensionCard{e, detail} },
 		"inc":         func(i int) int { return i + 1 },
-		"asset":       func(name string) string { return assets[name] },
-		"install":     func(e registry.Entry) template.URL { return template.URL(e.InstallURL()) },
+		"asset": func(name string) string {
+			return fmt.Sprintf("/extensions/%s?v=%.8x", name, sha256.Sum256(assets[name]))
+		},
+		"install": func(e registry.Entry) template.URL { return template.URL(e.InstallURL()) },
 		"image": func(hash string) string {
 			return "/extensions/images/" + hash + ".png"
 		},
@@ -134,11 +137,17 @@ func generateSite(idx *registry.Index, root, source, docs string) error {
 		if err != nil {
 			return err
 		}
+		var index []docResult
 		for _, d := range guides {
+			index = append(index, d.Search...)
 			pages = append(pages, page{
 				Title: d.Title + " · Quack Extension Docs", Description: d.Description,
 				Path: strings.TrimPrefix(d.URL, "/extensions/"), Doc: d, ShareAlt: listing.ShareAlt,
 			})
+		}
+		assets["docs/search.json"], err = json.Marshal(index)
+		if err != nil {
+			return err
 		}
 	} else if _, err := os.Stat(filepath.Join(root, "extensions", "docs")); err == nil {
 		return fmt.Errorf("supply the extensions docs folder to rebuild this site")
@@ -186,11 +195,7 @@ func generateSite(idx *registry.Index, root, source, docs string) error {
 		}
 		fmt.Fprintf(&sitemap, "  <url><loc>%s</loc></url>\n", p.URL())
 	}
-	for name := range assets {
-		b, err := site.ReadFile("site/" + name)
-		if err != nil {
-			return err
-		}
+	for name, b := range assets {
 		if err := os.WriteFile(filepath.Join(dir, name), b, 0644); err != nil {
 			return err
 		}

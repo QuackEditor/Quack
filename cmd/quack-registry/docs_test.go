@@ -1,8 +1,12 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -32,7 +36,7 @@ func TestDeveloperDocs(t *testing.T) {
 	idx := &registry.Index{Format: 1}
 	write("README.md", "# Build an extension\n\nWelcome.\n\n## Guides\n\n- [Start](start.md)\n- [API](api/quack.md)\n")
 	write("start.md", "# My first command\n\nSee [edit](api/quack.md#documentsedit).\n\n```ts\nconst q = 2\n```\n\n<script>alert('unsafe')</script>\n")
-	write("api/quack.md", "# Quack\n\n[Home](../README.md)\n\n## documents\n\n### documents.edit\n\n| A | B |\n|---|---|\n| 1 | 2 |\n\n### documents.edit\n")
+	write("api/quack.md", "# Quack\n\n[Home](../README.md)\n\n## documents\n\n### documents.edit\n\n| A | B |\n|---|---|\n| 1 | 2 |\n\n### documents.edit\n\n## TextEdit\n\n```ts\ninterface TextEdit {}\n```\n")
 	for range 2 {
 		if err := generateSite(idx, root, "", docs); err != nil {
 			t.Fatal(err)
@@ -56,6 +60,33 @@ func TestDeveloperDocs(t *testing.T) {
 		if !strings.Contains(api, want) {
 			t.Errorf("missing %s", want)
 		}
+	}
+	index := read("docs/search.json")
+	var hits []docResult
+	if err := json.Unmarshal([]byte(index), &hits); err != nil {
+		t.Fatal(err)
+	}
+	want := []docResult{
+		{Title: "Build an extension", URL: docsRoot, Alias: "Overview", Text: "Welcome."},
+		{Title: "Guides", URL: docsRoot + "#guides", Page: "Build an extension", Text: "Start API"},
+		{Title: "My first command", URL: docsRoot + "start/", Alias: "Start", Text: "See edit. const q = 2"},
+		{Title: "Quack", URL: docsRoot + "api/quack/", Alias: "API", Text: "Home"},
+		{Title: "documents", URL: docsRoot + "api/quack/#documents", Page: "Quack"},
+		{Title: "documents.edit", URL: docsRoot + "api/quack/#documentsedit", Page: "Quack", Text: "A B 1 2"},
+		{Title: "documents.edit", URL: docsRoot + "api/quack/#documentsedit-1", Page: "Quack"},
+		{Title: "TextEdit", URL: docsRoot + "api/quack/#textedit", Page: "Quack", Text: "interface TextEdit {}"},
+	}
+	if !slices.Equal(hits, want) {
+		t.Errorf("unexpected docs index: %s", index)
+	}
+	asset := fmt.Sprintf(`data-index="/extensions/docs/search.json?v=%.8x"`, sha256.Sum256([]byte(index)))
+	for _, html := range []string{read("docs/index.html"), start, api} {
+		if !strings.Contains(html, asset) || !strings.Contains(html, `aria-keyshortcuts="Control+k Meta+k"`) {
+			t.Error("expected a search trigger and versioned index on every docs page")
+		}
+	}
+	if strings.Contains(read("index.html"), "search.json") {
+		t.Error("leaked docs search into the extension directory")
 	}
 	if err := generateSite(idx, root, "", ""); err == nil {
 		t.Fatal("removed docs when input was missing")
@@ -82,5 +113,8 @@ func TestDeveloperDocs(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(root, "extensions/docs/api/quack/index.html")); !os.IsNotExist(err) {
 		t.Fatal("stale guide survived rebuild")
+	}
+	if strings.Contains(read("docs/search.json"), "documents.edit") || strings.Contains(read("docs/index.html"), asset) {
+		t.Error("stale search index survived rebuild")
 	}
 }

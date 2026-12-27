@@ -228,7 +228,8 @@ func (a *app) drawGraphPanel() {
 		return
 	}
 	a.fill(b.x, b.y, b.w, b.h, a.top)
-	a.fill(b.x, b.y, b.w, 1, a.thumb)
+	line := a.drawRect(b)
+	a.emit(line.x, line.y, line.w, 1, -1, 0, a.thumb)
 	search := a.graphSearchButton()
 	a.toolIcon(search, iconSearch, a.overSidebar(search), false)
 	if p := a.graphPane(); p.pos != nil {

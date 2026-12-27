@@ -320,7 +320,11 @@ func askQuack(t *testing.T, a *app, c *extensionClient, method string, data any)
 }
 
 func sendQuack(c *extensionClient, method string, data any) {
-	if f := c.handle(extbridge.Message{ID: 7, Kind: extbridge.Call, Extension: "test.ext", Method: method, Data: extbridge.Data(data)}); f != nil {
+	sendQuackCall(c, 7, method, data)
+}
+
+func sendQuackCall(c *extensionClient, id uint64, method string, data any) {
+	if f := c.handle(extbridge.Message{ID: id, Kind: extbridge.Call, Extension: "test.ext", Method: method, Data: extbridge.Data(data)}); f != nil {
 		c.post(f)
 	}
 }

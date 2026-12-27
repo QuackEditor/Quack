@@ -164,22 +164,41 @@ func TestExtensionExecLimits(t *testing.T) {
 	// A child that stays behind ends with the program.
 	script(t, a, "slow.sh", "sleep 30 &\necho $! > child; echo $$ > parent; echo done; exit 0")
 	r := execResult(t, askQuack(t, a, c, "quack.exec", extbridge.Exec{Run: 1, Program: "slow"}))
-	if pids := startedPrograms(t, a); r.Output != "done\n" || syscall.Kill(pids[0], 0) == nil && !zombie(pids[0]) {
-		time.Sleep(50 * time.Millisecond)
-		if syscall.Kill(pids[0], 0) == nil && !zombie(pids[0]) {
-			t.Fatal("left a child behind", r)
-		}
+	if r.Output != "done\n" {
+		t.Fatalf("unexpected output %q", r.Output)
 	}
-	// Running it again ends the earlier one first.
-	script(t, a, "slow.sh", "[ -e once ] && exit 5\ntouch once\nsleep 30")
-	sendQuack(c, "quack.exec", extbridge.Exec{Run: 1, Program: "slow"})
-	waitExtensions(t, a, "the program", func() bool { _, err := os.Stat(filepath.Join(a.root, "once")); return err == nil })
-	sendQuack(c, "quack.exec", extbridge.Exec{Run: 1, Program: "slow"})
-	if m := quackReply(t, a, c); m.Error == nil || m.Error.Code != extbridge.Cancelled {
-		t.Fatal(m.Error)
+	child := startedPrograms(t, a)[0]
+	waitExtensions(t, a, "child exit", func() bool {
+		return syscall.Kill(child, 0) != nil || zombie(child)
+	})
+
+	// The first process must be reaped before its replacement starts.
+	// The two workers can deliver their replies in either order.
+	script(t, a, "slow.sh", `if [ -f once ]; then
+    kill -0 "$(cat once)" 2>/dev/null && exit 6
+    exit 5
+fi
+echo $$ > once
+exec sleep 30`)
+	q := extbridge.Exec{Run: 1, Program: "slow"}
+	sendQuackCall(c, 8, "quack.exec", q)
+	waitExtensions(t, a, "the program", func() bool {
+		b, err := os.ReadFile(filepath.Join(a.root, "once"))
+		return err == nil && len(b) > 0
+	})
+	sendQuackCall(c, 9, "quack.exec", q)
+	first, second := quackReply(t, a, c), quackReply(t, a, c)
+	if first.ID == 9 {
+		first, second = second, first
 	}
-	if r := execResult(t, quackReply(t, a, c)); r.Code != 5 {
-		t.Fatalf("%+v", r)
+	if first.ID != 8 || second.ID != 9 {
+		t.Fatalf("unexpected reply IDs %d and %d", first.ID, second.ID)
+	}
+	if first.Error == nil || first.Error.Code != extbridge.Cancelled {
+		t.Fatalf("expected cancellation, got %+v", first)
+	}
+	if r := execResult(t, second); r.Code != 5 {
+		t.Fatalf("replacement exited with %+v", r)
 	}
 }
 

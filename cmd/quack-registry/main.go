@@ -69,16 +69,14 @@ func run(args []string) error {
 		if len(args) != 2 && len(args) != 3 {
 			return errors.New("provide a gh-pages checkout and optional image source URL")
 		}
-		if err := generateSite(idx, args[1]); err != nil {
+		var source string
+		if len(args) == 3 {
+			source = args[2]
+		}
+		if err := generateSite(idx, args[1], source); err != nil {
 			return err
 		}
-		dir := filepath.Join(args[1], "extensions")
-		if len(args) == 3 {
-			if err := mirrorImages(idx, args[2], filepath.Join(dir, "images")); err != nil {
-				return err
-			}
-		}
-		return os.WriteFile(filepath.Join(dir, "registry.json"), b, 0644)
+		return os.WriteFile(filepath.Join(args[1], "extensions", "registry.json"), b, 0644)
 	}
 	return errors.New("unknown command")
 }

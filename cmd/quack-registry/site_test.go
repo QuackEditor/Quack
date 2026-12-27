@@ -2,8 +2,15 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
 	"image"
+	"image/color"
+	"image/jpeg"
 	"image/png"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,13 +20,19 @@ import (
 	"github.com/QuackEditor/Quack/internal/registry"
 )
 
-func TestDirectory(t *testing.T) {
+func directoryRoot(t *testing.T) string {
+	t.Helper()
 	root := t.TempDir()
 	for path, value := range map[string]string{"index.html": `<nav aria-label="Project and appearance"><a href="/extensions/">Old</a><a href="https://github.com/QuackEditor/Quack">GitHub</a><button id="support-open">Support</button><div id="themes" popover></div></nav><dialog id="support">Current campaign</dialog>`, "robots.txt": "User-agent: *\n"} {
 		if err := os.WriteFile(filepath.Join(root, path), []byte(value), 0644); err != nil {
 			t.Fatal(err)
 		}
 	}
+	return root
+}
+
+func TestDirectory(t *testing.T) {
+	root := directoryRoot(t)
 	e := registry.Entry{ID: "duck.pond", Name: "Pond", Author: "Duck", Repository: "https://git.test/pond.git", Commit: strings.Repeat("a", 40), Version: "1.0.0", API: 1, Readme: "<script>alert(1)</script>", Categories: []string{"Git"}, Screenshots: []string{strings.Repeat("b", 64)}}
 	hi := strings.Repeat("c", 64)
 	e.Screenshots2x = map[string]string{e.Screenshots[0]: hi}
@@ -33,7 +46,7 @@ func TestDirectory(t *testing.T) {
 		return string(b)
 	}
 	for range 2 {
-		if err := generateSite(&idx, root); err != nil {
+		if err := generateSite(&idx, root, ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -85,12 +98,12 @@ func TestDirectory(t *testing.T) {
 		t.Fatal("missing or duplicate navigation")
 	}
 	home := read("index.html")
-	if strings.Contains(home, ">Old<") || !strings.Contains(home, `rotate(-45)" stroke="var(--teal)"`) ||
+	if strings.Contains(home, ">Old<") || strings.Count(home, `id="extensions-icon"`) != 1 || !strings.Contains(home, `rotate(-45)" stroke="var(--teal)"`) ||
 		strings.Index(home, "GitHub") > strings.Index(home, "/extensions/") || strings.Index(home, "/extensions/") > strings.Index(home, "Support") {
 		t.Fatal("expected GitHub, updated Extensions link, then Support")
 	}
 	idx.Extensions[0].ReadmeMarkdown = "# Pond\n\n## Install\n\n### Setup\n\nRead [docs](src/main.ts).\n\n3. First\n4. Second\n\n<script>alert(1)</script>"
-	if err := generateSite(&idx, root); err != nil {
+	if err := generateSite(&idx, root, ""); err != nil {
 		t.Fatal(err)
 	}
 	html := read("extensions/duck.pond/index.html")
@@ -103,11 +116,87 @@ func TestDirectory(t *testing.T) {
 		t.Fatal("included HTML or legacy content")
 	}
 	idx.Extensions = nil
-	if err := generateSite(&idx, root); err != nil {
+	if err := generateSite(&idx, root, ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(root, "extensions", e.ID)); !os.IsNotExist(err) || strings.Contains(read("extensions/sitemap.xml"), e.ID) {
 		t.Fatal("delisted page survived")
+	}
+}
+
+func TestDirectorySharing(t *testing.T) {
+	root := directoryRoot(t)
+	icon := image.NewRGBA(image.Rect(0, 0, 1, 1))
+	icon.SetRGBA(0, 0, color.RGBA{R: 255, A: 255})
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, icon); err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write(buf.Bytes())
+	}))
+	defer server.Close()
+	e := registry.Entry{
+		ID: "duck.tools", Name: "Tools & Tests", Description: `Test "</script>" safely.`,
+		Icon: fmt.Sprintf("%x", sha256.Sum256(buf.Bytes())), Commit: strings.Repeat("a", 40), Version: "1.2.3",
+	}
+	other := registry.Entry{ID: "duck.other", Name: strings.Repeat("W", 40), Commit: e.Commit}
+	idx := registry.Index{Format: 1, Extensions: []registry.Entry{e, other}}
+	if err := generateSite(&idx, root, server.URL); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"", e.ID, other.ID} {
+		dir := filepath.Join(root, "extensions", id)
+		b, err := os.ReadFile(filepath.Join(dir, "index.html"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		html := string(b)
+		data, err := os.ReadFile(filepath.Join(dir, "share.jpg"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		img, err := jpeg.Decode(bytes.NewReader(data))
+		if err != nil || img.Bounds() != image.Rect(0, 0, 1200, 630) {
+			t.Fatalf("%s: expected a 1200x630 share image, got error %v", id, err)
+		}
+		url := directoryURL
+		if id != "" {
+			url += id + "/"
+		}
+		share := fmt.Sprintf("%sshare.jpg?v=%.8x", url, sha256.Sum256(data))
+		for _, want := range []string{
+			`rel="canonical" href="` + url + `"`, `property="og:url" content="` + url + `"`,
+			`property="og:image" content="` + share + `"`, `name="twitter:image" content="` + share + `"`,
+			`name="twitter:card" content="summary_large_image"`, `property="og:image:alt"`,
+		} {
+			if strings.Count(html, want) != 1 {
+				t.Errorf("%s: missing or duplicate %s", id, want)
+			}
+		}
+		_, rest, _ := strings.Cut(html, `<script type="application/ld+json">`)
+		raw, _, _ := strings.Cut(rest, "</script>")
+		var metadata map[string]any
+		if err := json.Unmarshal([]byte(raw), &metadata); err != nil || metadata["url"] != url || metadata["image"] != share {
+			t.Fatalf("%s: invalid structured data %s", id, raw)
+		}
+		switch id {
+		case "":
+			if metadata["@type"] != "CollectionPage" || !strings.Contains(raw, directoryURL+e.ID+"/") {
+				t.Error("directory must list extension pages")
+			}
+		case e.ID:
+			if metadata["@type"] != "SoftwareApplication" || metadata["name"] != e.Name || metadata["description"] != e.Description {
+				t.Error("missing or unescaped extension metadata")
+			}
+			if r, g, b, _ := img.At(600, 300).RGBA(); r < 60000 || g > 5000 || b > 5000 {
+				t.Error("missing red extension icon")
+			}
+		case other.ID:
+			if !strings.Contains(html, "install "+other.Name) {
+				t.Error("missing fallback description")
+			}
+		}
 	}
 }
 

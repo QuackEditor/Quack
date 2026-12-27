@@ -198,6 +198,7 @@ func (a *app) tabAt(x, y int) (tabArea, bool) {
 }
 
 func (a *app) tabBar() {
+	a.muteProblems()
 	topBar := a.barHeight()
 	a.fill(a.Width, 0, a.w-a.Width, topBar, a.top)
 	a.fill(a.Width, topBar-1, a.w-a.Width, 1, a.border)
@@ -349,6 +350,11 @@ func (a *app) drawTab(b tabArea, hover bool) {
 	end := a.label(font, x, tabMid+a.fileBaseline, title.label, text)
 	if t.missing || title.kind == gitDeleted {
 		a.fill(x, tabMid, end-x, 1, text)
+	} else if t.diff == nil && !t.Untitled {
+		if severity := a.session.problems.severity(t.Name); severity != 0 {
+			bottom := min(b.y+b.h-1, tabMid+(a.sidebarStride()-1)/2)
+			a.drawSquiggle(x, x, end, bottom, a.diagnosticColor(severity))
+		}
 	}
 	a.clip = clip
 }

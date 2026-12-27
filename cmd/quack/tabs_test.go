@@ -566,3 +566,32 @@ func TestUnselectedTabStaysBehind(t *testing.T) {
 		t.Fatal("expected to pick the tab in front", hit)
 	}
 }
+
+func TestTabProblemSquiggles(t *testing.T) {
+	a := problemsApp(t)
+	a.tabMask = box{w: 112, h: 3 * bar}
+	a.squiggleMask = box{500, 500, 256, 3}
+	a.italic = a.files
+	a.icons[iconTabClose] = box{w: 12, h: 12}
+	a.git.branch = "main"
+	a.git.paths = map[string]gitMark{"demo.ts": {kind: gitUntracked}}
+	a.Tabs = []*tab{{Name: "demo.ts"}, {Name: "a/first.ts", Preview: true}, {Name: "first.ts"}}
+	a.Active = 0
+	a.layoutTabs(600)
+	for i, want := range []ink{a.red, a.gitChanged, 0} {
+		a.list = nil
+		b := a.tabs[i]
+		a.drawTab(b, false)
+		title := a.tabRow.titles[i]
+		x := b.x + title.inset
+		var wave quad
+		for _, q := range a.list {
+			if q.u == 500 {
+				wave = q
+			}
+		}
+		if wave.color != want || want != 0 && (int(wave.x) != x || int(wave.w) != a.width(&a.files, title.label)) {
+			t.Fatalf("tab %s: wrong underline %+v", title.path, wave)
+		}
+	}
+}

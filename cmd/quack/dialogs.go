@@ -36,10 +36,8 @@ type dialogLayout struct {
 	count int // room for the match count at the end of the query
 }
 
-// Reserve space below the document when the controls and a useful query
-// field can share a row. Short windows keep the movable compact panel.
 func (a *app) findBarHeight() int {
-	if !a.findOpen() || a.w-a.Width < 580 || a.editorBottom()-a.barHeight() < 380 || a.doc() == nil || a.doc().binary() {
+	if !a.findOpen() || a.doc() == nil {
 		return 0
 	}
 	field := max(36, a.fieldLine()+8)
@@ -57,24 +55,33 @@ func (a *app) findBar(h, field int) dialogLayout {
 	margin := max(0, (l.panel.w-920)/2)
 	x += margin
 	mid := y + 8 + field/2
-	// The query and its two navigation buttons share the replacement
-	// field's width. Keep the options aligned with the editing actions.
-	button := 106
-	l.count = 120
-	if l.panel.w < 680 {
-		button, l.count = 96, 96
+	// Drop one label at a time before shrinking the query field.
+	caseW, wordW := 106, 106
+	if l.panel.w < 600 {
+		wordW = 30
 	}
-	second := a.w - margin - 49 - button
-	first := second - 6 - button
-	edge := first - 12
+	if l.panel.w < 520 {
+		caseW = 30
+	}
+	right := a.w - margin - 49
+	edge := right
+	if !a.doc().binary() {
+		second := right - wordW
+		first := second - 6 - caseW
+		l.parts[caseOption] = box{first, mid - 14, caseW, 28}
+		l.parts[wordOption] = box{second, mid - 14, wordW, 28}
+		edge = first - 12
+	}
 	start, end := x+44, edge-74
-	l.parts[dismissPanel] = box{a.w - margin - 37, mid - 15, 28, 30}
-	l.parts[caseOption] = box{first, mid - 14, button, 28}
-	l.parts[wordOption] = box{second, mid - 14, button, 28}
+	l.parts[dismissPanel] = box{right + 12, mid - 15, 28, 30}
 	if a.finder.selection {
 		start, end = x+94, edge
 	} else {
-		if a.doc().readOnly {
+		if a.doc().binary() {
+			if !a.finder.hex {
+				start = x + 12
+			}
+		} else if a.doc().readOnly {
 			start = x + 12
 		} else {
 			l.parts[toggleReplace] = box{x + 8, mid - 15, 28, 30}
@@ -83,10 +90,21 @@ func (a *app) findBar(h, field int) dialogLayout {
 		l.parts[nextMatch] = box{end + 42, mid - 16, 32, 32}
 	}
 	l.parts[queryField] = box{start, y + 8, end - start, field}
+	if !a.doc().binary() && end-start >= 180 {
+		l.count = min(120, end-start-100)
+	}
 	if a.findMode() == "replace" {
 		y += field + 14
+		button := min(106, (a.w-margin-start-88)/2)
+		second := right - button
+		if l.panel.w < 520 {
+			second = a.w - margin - 10 - button
+		}
+		edge = second - 12
 		if !a.finder.selection {
+			first := second - 6 - button
 			l.parts[replaceOne] = box{first, y + (field-34)/2, button, 34}
+			edge = first - 12
 		}
 		l.parts[replaceEvery] = box{second, y + (field-34)/2, button, 34}
 		l.parts[replaceField] = box{start, y, edge - start, field}
@@ -146,62 +164,7 @@ func (a *app) dialogLayout() dialogLayout {
 		}
 		return l
 	}
-	if h := a.findBarHeight(); h > 0 {
-		return a.findBar(h, fieldH)
-	}
-	w := min(458, a.w-a.Width-26)
-	h := 54 + extra
-	if !a.doc().binary() {
-		h += 30
-	}
-	if a.finder.selection {
-		h += 44 + extra
-	} else if a.findMode() == "replace" {
-		h += 44 + extra
-		if w < 396 {
-			h += 42
-		}
-	}
-	x, y := max(a.Width+10, a.editorRight()-w-8), a.barHeight()+12
-	if a.findBottom {
-		y = a.editorBottom() - h - 12
-	}
-	l.panel = box{x, y, w, h}
-	if !a.doc().binary() {
-		l.parts[caseOption] = box{x + 10, y + h - 33, 107, 26}
-		l.parts[wordOption] = box{x + 123, y + h - 33, 113, 26}
-	}
-	if a.finder.selection {
-		l.parts[dismissPanel] = box{x + w - 36, y + 12 + extra/2, 28, 30}
-		l.parts[queryField] = box{x + 86, y + 9, w - 130, fieldH}
-		l.parts[replaceField] = box{x + 10, y + 53 + extra, w - 128, fieldH}
-		l.parts[replaceEvery] = box{x + w - 110, y + 54 + extra + extra/2, 100, 34}
-		return l
-	}
-	l.parts[toggleReplace] = box{x + 6, y + 12 + extra/2, 28, 30}
-	l.parts[queryField] = box{x + 38, y + 9, w - 151, fieldH}
-	if d := a.doc(); d == nil || d.binary() || d.readOnly {
-		l.parts[toggleReplace] = box{}
-		l.parts[queryField] = box{x + 10, y + 9, w - 123, fieldH}
-		if a.finder.hex {
-			l.parts[queryField] = box{x + 44, y + 9, w - 157, fieldH}
-		}
-	}
-	l.parts[prevMatch] = box{x + w - 106, y + 12 + extra/2, 30, 30}
-	l.parts[nextMatch] = box{x + w - 75, y + 12 + extra/2, 30, 30}
-	l.parts[dismissPanel] = box{x + w - 36, y + 12 + extra/2, 28, 30}
-	if a.findMode() == "replace" {
-		buttonY := y + 54 + extra + extra/2
-		fieldW := w - 38 - 10 - 200
-		if w < 396 {
-			fieldW = w - 38 - 10
-			buttonY = y + 96 + 2*extra
-		}
-		l.parts[replaceField] = box{x + 38, y + 53 + extra, fieldW, fieldH}
-		l.parts[replaceOne] = box{x + w - 202, buttonY, 84, 34}
-		l.parts[replaceEvery] = box{x + w - 112, buttonY, 102, 34}
-	}
-	return l
+	return a.findBar(a.findBarHeight(), fieldH)
 }
 
 func (l *dialogLayout) hit(x, y int) dialogPart {
@@ -230,8 +193,7 @@ func (a *app) confirming() bool {
 	return a.dialog == "restoreRevision" || a.dialog == "download" || a.dialog == "stage" || a.dialog == "close" || a.dialog == "trash" || a.dialog == "switch" || a.dialog == "keepBranch"
 }
 
-// Keep the panel in place unless it covers the hit. When the user enters
-// the replacement field, reveal the preview without changing the selection.
+// Reveal the replacement preview without changing the selection.
 func (a *app) uncoverMatch() {
 	d := a.doc()
 	if d == nil {
@@ -248,9 +210,9 @@ func (a *app) uncoverMatch() {
 		return
 	}
 	s := a.editorList()
-	var right, line int
+	var line int
 	if d.binary() {
-		right, line = a.codeRight(), d.hexOffset()/d.hexCols
+		line = d.hexOffset() / d.hexCols
 	} else if a.handlers == &wrappedEditor {
 		w := a.wrapGrid()
 		at := hit.hi()
@@ -258,8 +220,7 @@ func (a *app) uncoverMatch() {
 		if !ready {
 			return
 		}
-		seg := w.segment(row, a.wrapSide())
-		right, line = a.codeX()+(seg.indent+seg.cells(at))*a.cw, row
+		line = row
 	} else {
 		size := d.indent.size()
 		x, y := d.root.xy(hit.hi(), size)
@@ -270,22 +231,15 @@ func (a *app) uncoverMatch() {
 			left, end := directions.edge(start), directions.edge(x)
 			a.revealRange(columns, min(left, end)*a.cw, max(left, end)*a.cw, 1)
 		}
-		right, line = a.codeX()+x*a.cw-int(columns.destination()), a.viewRow(y)
+		line = a.viewRow(y)
 	}
 	if preview {
 		a.revealRow(s, line, 2)
 	}
 	top := s.top() + s.pad + line*a.lh - int(s.destination())
-	if h := a.findBarHeight(); h > 0 {
-		// Expanding the bar can otherwise hide a preselected match.
-		if top < s.top()+s.height+h && top+a.lh > s.top()+s.height {
-			a.revealRow(s, line, 1)
-		}
-		return
-	}
-	b := a.dialogLayout().panel.inset(-6)
-	if right > b.x && top < b.y+b.h && top+a.lh > b.y {
-		a.findBottom = !a.findBottom
+	// Expanding the bar can otherwise hide a preselected match.
+	if top < s.top()+s.height+a.findBarHeight() && top+a.lh > s.top()+s.height {
+		a.revealRow(s, line, 1)
 	}
 }
 
@@ -433,11 +387,12 @@ func (a *app) dialogToggle(id dialogPart, b box, label string, over bool) {
 	fg := a.toolInk(over, on)
 	w := a.width(&a.small, label)
 	x, mid := b.x+(b.w-w)/2, b.y+b.h/2
-	if w+30 <= b.w {
-		x += 11
-		a.icon(icon, x-13, mid, fg)
+	if w+30 > b.w || b.w == 30 {
+		a.icon(icon, b.x+b.w/2, mid, fg)
+		return
 	}
-	a.note(x, mid+4, label, fg)
+	a.icon(icon, x-2, mid, fg)
+	a.note(x+11, mid+4, label, fg)
 }
 
 func (a *app) dialogField(l dialogLayout, id dialogPart, placeholder string) {
@@ -503,24 +458,13 @@ func (a *app) gotoPanel(l dialogLayout) {
 }
 
 func (a *app) findPanel(l dialogLayout) {
-	docked := a.findBarHeight() > 0
-	if docked {
-		b := l.panel
-		a.fill(b.x, b.y, b.w, b.h, a.top)
-		a.fill(b.x, b.y, b.w, 1, a.border)
-	} else {
-		a.panel(l.panel, 10)
-	}
+	b := l.panel
+	a.fill(b.x, b.y, b.w, b.h, a.top)
+	a.fill(b.x, b.y, b.w, 1, a.border)
 	if l.parts[caseOption].w != 0 {
 		a.dialogButton(caseOption, l.parts[caseOption], "Match case")
 		a.dialogButton(wordOption, l.parts[wordOption], "Whole word")
-		if !docked {
-			label := a.matchSummary().label
-			x := l.panel.x + l.panel.w - 14 - a.width(&a.ui, label)
-			if b := l.parts[wordOption]; x > b.x+b.w+8 {
-				a.text(x, b.y+b.h/2+5, label, a.dim)
-			}
-		}
+
 	}
 	hint := "Find in file"
 	if a.finder.selection {

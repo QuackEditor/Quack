@@ -234,7 +234,8 @@ func (a *app) drawGitHeader(p sidebarPane, hover bool) {
 	}
 	a.fill(0, p.header, a.Width, p.inset, bg)
 	if e.staged {
-		a.fill(0, p.header, a.Width, 1, a.thumb)
+		line := a.drawRect(a.clip)
+		a.emit(line.x, line.y, line.w, 1, -1, 0, a.border)
 	}
 	if a.focus == "tree" && a.treeSelect == p.first-1 {
 		a.fill(0, p.header, 2, p.inset, a.blue)
@@ -609,7 +610,7 @@ func (a *app) drawNotice() {
 		return
 	}
 	bottom := a.editorBottom()
-	if a.gotoOpen() && a.dialog != "saveAs" || a.findOpen() && a.findBottom {
+	if a.gotoOpen() && a.dialog != "saveAs" || a.findOpen() {
 		bottom = a.dialogLayout().panel.y
 	}
 	if a.status.menu != 0 {

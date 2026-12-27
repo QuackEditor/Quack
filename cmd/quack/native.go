@@ -1025,7 +1025,7 @@ void main(){
   float rows=abs(origin.y);
   float stepY=rect.w/(origin.y<0. ? rows-1. : rows);
   // Leave one eighth of each row clear, with a cap for short files.
-  float stroke=min(float(tint>>16u),stepY*(7./8.));
+  float stroke=min(float(tint>>16u),stepY*(3./4.));
   uv=vec2(d.x/size.x*float(tint&65535u),d.y);
   ink=vec4(stroke,stepY,1./stepY,rows);
  }

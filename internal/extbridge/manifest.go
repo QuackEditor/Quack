@@ -17,6 +17,7 @@ import (
 )
 
 const ManifestName = "quack.json"
+const maxManifestBytes = 512 << 10
 
 // Manifest is the only place that declares commands and permissions, so that
 // quack can list them without running the extension.
@@ -101,17 +102,30 @@ func ReadManifest(dir string) (*Manifest, error) {
 		return nil, err
 	}
 	defer f.Close()
-	b, err := io.ReadAll(io.LimitReader(f, 64<<10+1))
+	b, err := io.ReadAll(io.LimitReader(f, maxManifestBytes+1))
 	if err != nil {
 		return nil, err
-	}
-	if len(b) > 64<<10 {
-		return nil, errors.New(ManifestName + " is over 64 KiB")
 	}
 	return ParseManifest(b)
 }
 
 func ParseManifest(b []byte) (*Manifest, error) {
+	if len(b) > maxManifestBytes {
+		return nil, errors.New(ManifestName + " is over 512 KiB")
+	}
+	// Only palettes get extra space. Keep the usual fast path and budget
+	// for permissions, commands, snippets and other manifest data.
+	if len(b) > 64<<10 {
+		var pack struct {
+			Themes json.RawMessage `json:"themes"`
+		}
+		if err := json.Unmarshal(b, &pack); err != nil {
+			return nil, err
+		}
+		if len(b)-len(pack.Themes) > 64<<10 {
+			return nil, errors.New(ManifestName + " is over 64 KiB excluding themes")
+		}
+	}
 	m := new(Manifest)
 	dec := json.NewDecoder(bytes.NewReader(b))
 	dec.DisallowUnknownFields() // a misspelled permission must not go unnoticed

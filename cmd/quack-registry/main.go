@@ -44,9 +44,6 @@ func run(args []string) error {
 	}
 	switch args[0] {
 	case "manifest":
-		if len(b) > 64<<10 {
-			return errors.New("manifest exceeds 64 KiB")
-		}
 		m, err := extbridge.ParseManifest(b)
 		if err != nil {
 			return err

@@ -31,8 +31,8 @@ func (m *Manifest) validatePacks() error {
 	if m.API < 3 {
 		return fmt.Errorf("themes and snippets require api 3")
 	}
-	if m.Themes != nil && (len(m.Themes) == 0 || len(m.Themes) > 32) {
-		return fmt.Errorf("themes: declare 1 to 32 themes")
+	if m.Themes != nil && (len(m.Themes) == 0 || len(m.Themes) > 512) {
+		return fmt.Errorf("themes: declare 1 to 512 themes")
 	}
 	for id, t := range m.Themes {
 		if !commandPattern.MatchString(id) || len(id) > 64 || !oneLine(t.Name, 64) {

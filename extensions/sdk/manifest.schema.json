@@ -28,8 +28,8 @@
     "api": { "enum": [1, 2, 3] },
     "main": { "type": "string", "pattern": "\\.ts$", "description": "The file that exports activate. Leave it out if the extension only adds language servers, snippets or themes." },
     "themes": {
-      "description": "API 3. Named palettes with overrides for any built-in theme.",
-      "type": "object", "minProperties": 1, "maxProperties": 32,
+      "description": "API 3. Named palettes with overrides for any built-in theme. Up to 512 KiB for the manifest, including up to 64 KiB outside themes.",
+      "type": "object", "minProperties": 1, "maxProperties": 512,
       "propertyNames": { "pattern": "^[a-z][a-zA-Z0-9-]*$", "maxLength": 64 },
       "additionalProperties": {
         "type": "object", "additionalProperties": false, "required": ["name", "base", "colors"],

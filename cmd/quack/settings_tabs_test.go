@@ -62,7 +62,7 @@ func TestSettingsGroups(t *testing.T) {
 			indentGuides: editorSettings, smoothCaretBlink: editorSettings, hideFindOnBlur: editorSettings, showMinimap: editorSettings, mapWider: editorSettings,
 			bounceEdges: scrollingSettings, scrollPastEnd: scrollingSettings, speedSlider: scrollingSettings, smoothSlider: scrollingSettings, powerSlider: scrollingSettings,
 			openedFilesSetting: projectSettings, wholeProjectSetting: projectSettings,
-			loadFolderSetting: extensionsSettings, reloadSetting: extensionsSettings, enableLSP: projectSettings, semanticHighlighting: projectSettings, autoFetchSetting: projectSettings, firstAvatar: projectSettings, clearCaches: projectSettings,
+			loadFolderSetting: extensionsSettings, enableLSP: projectSettings, semanticHighlighting: projectSettings, autoFetchSetting: projectSettings, firstAvatar: projectSettings, clearCaches: projectSettings,
 		} {
 			if got, ok := seen[id]; !ok || got != want {
 				t.Fatal("missing or misplaced setting", w, id, got, ok)

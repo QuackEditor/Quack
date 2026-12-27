@@ -11,7 +11,7 @@ import (
 
 const (
 	firstListing       setting = firstExtension + 1<<17
-	listingButtonWidth         = 110
+	listingButtonWidth         = 124
 )
 
 type discoveryPage struct {
@@ -149,14 +149,13 @@ func (a *app) matchingListings() []extensionMatch {
 func (a *app) extensionToolbar(c settingsColumn, count int) {
 	s := a.settings
 	k := &s.keys
-	w := min(134, (c.w-2*c.gap())/3)
+	w := min(134, (c.w-c.gap()-24)/2)
 	y := c.y + c.extensionsTop() - extensionsTop
 	install := box{c.x + c.w - w - 24, y, w + 24, 38}
 	load := box{install.x - c.gap() - w, y, w, 38}
-	reload := box{load.x - c.gap() - (w - 24), y, w - 24, 38}
 	field := box{c.x, c.y, c.w, 38}
 	if y == c.y {
-		field.w = reload.x - c.x - c.gap()
+		field.w = load.x - c.x - c.gap()
 	}
 	k.filterTop = s.top() - 8
 	k.filterBox = box{field.x + 36, field.y + 3, field.w - 84, field.h - 6}
@@ -170,7 +169,6 @@ func (a *app) extensionToolbar(c settingsColumn, count int) {
 	a.icon(iconSearch, field.x+19, field.y+19, a.dim)
 	a.inputBox(&k.filter, k.filterBox, "Search extensions", focused)
 	a.noteRight(field.x+field.w-14, field.y+23, strconv.Itoa(count), a.dim)
-	a.extensionActionButton(reload, reloadSetting, iconReset, "Reload", plainAction)
 	a.extensionActionButton(load, loadFolderSetting, iconFolderOpen, "Load folder", plainAction)
 	a.extensionActionButton(install, installSetting, iconBranch, "Install from Git", plainAction)
 }
@@ -189,8 +187,6 @@ func (a *app) extensionOverview(c settingsColumn, paint bool) int {
 	switch {
 	case a.remote != nil:
 		note = "Extensions are unavailable in SSH projects"
-	case x.catalog.refreshing:
-		note = "Checking for extensions…"
 	case x.catalog.unavailable:
 		note = "Official registry unavailable"
 		if len(x.catalog.entries) > 0 {
@@ -228,9 +224,12 @@ func (a *app) extensionOverview(c settingsColumn, paint bool) int {
 			if paint {
 				title := [...]string{"Updates", "Installed", "Available"}[row.group]
 				a.prepareReadmeFonts()
-				a.label(&a.readmeFonts.strong, c.x, c.y+a.extensionPx(16), title, a.fg)
+				left := a.label(&a.readmeFonts.section, c.x, c.y+a.extensionPx(21), title, a.fg) + 12
+				if left < c.x+c.w {
+					a.fill(left, c.y+a.extensionPx(14), c.x+c.w-left, 1, a.border)
+				}
 			}
-			c.y += a.extensionPx(22) + 10
+			c.y += a.extensionPx(28) + 10
 		}
 		if row.group == notInstalled {
 			c.y += a.listingCard(c, x.catalog.entries[row.index], row.focus(a), paint) + 12

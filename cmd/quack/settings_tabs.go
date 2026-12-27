@@ -44,6 +44,15 @@ func (a *app) showSettings(group settingsGroup) {
 	if group == extensionsSettings {
 		s.discovery = discoveryPage{}
 		s.focus = extensionFilter
+		x := &a.extensions
+		if x.scanned && a.win != nil && a.remote == nil && a.clearingCaches == nil {
+			if x.scanning == nil {
+				a.scanExtensions()
+			}
+			if !x.catalog.refreshing {
+				a.refreshRegistry()
+			}
+		}
 	}
 	if group == shortcutSettings {
 		s.focus = shortcutFilter // ready to type
@@ -103,7 +112,13 @@ func (a *app) drawSettingsTabs() {
 	draw := func(i settingsGroup) {
 		b := s.tabs.boxes[i]
 		text := a.tabFace(b, a.pane, i == s.group, over && i == hover)
-		a.icon(settingsIcons[i], b.x+settingsTabInset+8, b.y+b.h/2, text)
+		x, y := b.x+settingsTabInset+8, b.y+b.h/2
+		if i == extensionsSettings && (a.extensions.catalog.refreshing || a.extensions.scanning != nil) {
+			a.loading.shown = true
+			a.drawSpinner(x, y, 1, a.loading.frame)
+		} else {
+			a.icon(settingsIcons[i], x, y, text)
+		}
 		a.label(&a.files, b.x+settingsTabInset+settingsTabIcon, b.y+b.h/2+a.fileBaseline, settingsTitles[i], text)
 	}
 	view := s.tabs.view

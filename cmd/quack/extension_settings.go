@@ -7,15 +7,15 @@ import (
 	"golang.org/x/image/font"
 )
 
-// The Extensions group of Settings. The first controls load, install and reload,
+// The Extensions group of Settings. The first controls load and install,
 // then every extension has some of its own.
 const (
 	loadFolderSetting setting = firstExtension + iota
 	installSetting
-	reloadSetting
 	extensionFilter
 	backListing
 	installDetail
+	uninstallDetail
 	repoDetail
 	issuesDetail
 	copyCommitDetail
@@ -75,7 +75,7 @@ type extensionLines struct {
 }
 
 const (
-	extensionButton = 100
+	extensionButton = 136
 	extensionGap    = 10 // between the name and the version
 )
 
@@ -220,11 +220,17 @@ func (a *app) installedRow(c settingsColumn, i int, v *installedExtension, t ext
 	bottom := c.y + t.height() - 56
 	b := box{c.x + c.w - 14 - width, bottom, width, 32}
 	for _, action := range actions {
-		kind := plainAction
-		if action.id == updateControl && update {
-			kind = primaryAction
+		icon, kind := iconKey, plainAction
+		switch action.id {
+		case removeControl:
+			icon, kind = iconTrash, dangerAction
+			if v.linked {
+				icon, kind = iconClose, plainAction
+			}
+		case updateControl:
+			icon, kind = iconDownload, chosenAction(update)
 		}
-		a.actionButton(b, action.label, kind, a.control(id+action.id, b), a.settings.pressed == id+action.id)
+		a.extensionActionButton(b, id+action.id, icon, action.label, kind)
 		b.x -= width + c.gap()
 	}
 	if a.session != nil && a.root != "" && a.remote == nil {
@@ -283,11 +289,11 @@ func (a *app) changeExtensionSetting(id setting) {
 	case installSetting:
 		a.askExtensionAddress()
 		return
-	case reloadSetting:
-		if a.win != nil {
-			a.refreshRegistry()
+	case uninstallDetail:
+		v := a.extensions.byID(s.discovery.detail)
+		if c.byID[s.discovery.detail].sameRepo(v) {
+			a.askUninstall(v)
 		}
-		a.reloadExtensions()
 		return
 	}
 	if id < firstInstalled {

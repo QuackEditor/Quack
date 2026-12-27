@@ -1,0 +1,409 @@
+<!doctype html>
+<html lang="en" data-theme="quack">
+<head>
+  <meta charset="utf-8">
+  <meta name="theme-color" content="#17191f">
+  <script>
+    try { document.documentElement.dataset.theme = localStorage.getItem('quack-theme') || 'quack' } catch {}
+  </script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Go Tests · Quack Extensions</title>
+  <meta name="description" content="Run Go tests and subtests by package, file or cursor. Rerun failures and check for races.">
+  <link rel="canonical" href="https://quackeditor.com/extensions/quack.go-tests/">
+  <link rel="icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/extensions/directory.css?v=b2feb8ecaacbe4ed">
+  <script src="/extensions/directory.js?v=eee5d56a28c474a3" defer></script>
+  <script src="/extensions/pond.js?v=cb22d26b63334ff0" type="module"></script>
+</head>
+<body>
+<canvas aria-hidden="true"></canvas>
+<header>
+  <a class="wordmark" href="/" aria-label="Quack home"><img width="148" height="37" src="/assets/icons/quack/in-app/wordmark.svg" alt="Quack"></a>
+  <nav aria-label="Project and appearance">
+        <a href="https://github.com/QuackEditor/Quack" aria-label="Editor source on GitHub">
+          <svg viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true">
+            <path d="M12 .7a11.6 11.6 0 0 0-3.66 22.61c.58.1.79-.25.79-.56v-2.16c-3.23.7-3.91-1.36-3.91-1.36-.53-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.71.08-.71 1.17.08 1.79 1.2 1.79 1.2 1.04 1.78 2.73 1.27 3.4.97.1-.75.41-1.26.74-1.55-2.58-.29-5.29-1.29-5.29-5.74 0-1.27.45-2.31 1.19-3.12-.12-.29-.51-1.47.11-3.07 0 0 .98-.31 3.19 1.19a11 11 0 0 1 5.82 0c2.21-1.5 3.19-1.19 3.19-1.19.63 1.6.23 2.78.12 3.07.74.81 1.19 1.85 1.19 3.12 0 4.46-2.72 5.44-5.3 5.73.42.36.79 1.07.79 2.16v3.16c0 .31.21.67.8.56A11.6 11.6 0 0 0 12 .7Z"/>
+          </svg>
+          <span>GitHub</span>
+        </a>
+        <button id="support-open" aria-label="Support Quack" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5 4.2 12.8a5 5 0 0 1 7.1-7.1l.7.7.7-.7a5 5 0 0 1 7.1 7.1Z"/></svg>
+          <span>Support</span>
+        </button>
+        <button popovertarget="themes" aria-label="Choose theme" aria-keyshortcuts="T" title="Choose theme (T to cycle)">
+          <span class="swatch"></span>
+          <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div id="themes" popover>
+          <button data-theme="quack" aria-pressed="true"><span class="swatch"></span>Quack</button>
+          <button data-theme="monokai" aria-pressed="false"><span class="swatch"></span>Monokai</button>
+          <button data-theme="nord" aria-pressed="false"><span class="swatch"></span>Nord</button>
+          <button data-theme="daylight" aria-pressed="false"><span class="swatch"></span>Daylight</button>
+        </div>
+      </nav>
+</header>
+<div class="directory-title">
+  <a href="/extensions/">← Back</a>
+  <a class="publish" aria-label="Publish an extension" href="https://github.com/QuackEditor/extensions/issues/new?template=submit.yml">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M4 16v4h16v-4"/></svg>
+    <span>Publish<span> an extension</span></span>
+  </a>
+</div>
+
+
+
+
+
+
+
+
+
+<article>
+  <div class="panel">
+    
+  <div class="summary">
+    
+  <img class="icon" loading="lazy" src="/extensions/images/60370b3afd5399effefd3293ce9139ba4b707800525cf77caf7564190d6acebf.png" alt="">
+
+    <div class="identity">
+      <h1>Go Tests</h1>
+      <div class="meta">QuackEditor · v0.1.0 · quack.go-tests</div>
+    </div>
+    <a class="install" href="quack://extensions/install?url=https%3A%2F%2Fgithub.com%2FQuackEditor%2Fquack-ext-go-tests.git&amp;commit=069e66eb0bfa8fd5d0acee0971ff8475964973cf&amp;id=quack.go-tests&amp;version=0.1.0">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
+      Install in Quack
+    </a>
+  </div>
+  <p class="description">Run Go tests and subtests by package, file or cursor. Rerun failures and check for races.</p>
+  <div class="card-info">
+    <span class="category">Testing</span><span class="category">Go</span>
+    <span class="meta">0 stars · API 2 · MIT</span>
+  </div>
+
+    <div class="resources">
+      <a href="https://github.com/QuackEditor/quack-ext-go-tests">Repository ↗</a>
+      <a href="https://github.com/QuackEditor/quack-ext-go-tests/issues">Issues ↗</a>
+      <button class="installation" aria-controls="git-install" aria-expanded="false">Install from Git</button>
+      <button aria-controls="commit" aria-expanded="false">Official registry · 069e66eb0b</button>
+    </div>
+    <div id="commit" hidden>
+      <p class="meta">Registered commit · v0.1.0</p>
+      <div class="command"><code>069e66eb0bfa8fd5d0acee0971ff8475964973cf</code>
+  <button type="button" aria-label="Copy commit SHA" title="Copy commit SHA">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5 15h-.5A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5V5"/></svg>
+  </button>
+  <span role="status"></span>
+</div>
+    </div>
+    <div id="git-install" class="installation" hidden>
+      <p class="meta">In Quack, choose <b>Extensions → Install from Git</b> and paste this URL. This installs the default branch.</p>
+      <div class="command"><code>https://github.com/QuackEditor/quack-ext-go-tests.git</code>
+  <button type="button" aria-label="Copy Git URL" title="Copy Git URL">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5 15h-.5A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5V5"/></svg>
+  </button>
+  <span role="status"></span>
+</div>
+    </div>
+  </div>
+  <p class="installation meta">Extensions run third-party code. Review the source and permissions in Quack before installing.</p>
+  
+    <h2>Screenshots</h2>
+    
+      
+      <a class="preview" href="/extensions/images/c3736a492411fa7f78c2ec22b3ca3212380b99566d79fee60675b8adce4b4d3d.png"><img loading="lazy" class="shot" src="/extensions/images/c3736a492411fa7f78c2ec22b3ca3212380b99566d79fee60675b8adce4b4d3d.png" alt="Go Tests screenshot 1"></a>
+    
+    <dialog id="screenshot" aria-label="Screenshot viewer">
+      <div class="viewer-tools">
+        <button class="zoom">Fit to window</button>
+        <button class="close" aria-label="Close screenshot"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg></button>
+      </div>
+      <div class="viewport" tabindex="0"><img alt=""></div>
+    </dialog>
+  
+  
+  <section class="readme" aria-label="README">
+    
+      <p>Go Tests icon</p>
+    
+      
+    
+      <h2>Go Tests</h2>
+      
+    
+      
+    
+      <p>Run a Go package, a file or a single subtest from Quack. See failures first, jump to the assertion, fix it and run just the failures again.</p>
+    
+      
+    
+      <p>Go Tests shows a failing shipping subtest and its source line in Problems</p>
+    
+      
+    
+      <h3>Install</h3>
+      
+    
+      
+    
+      <p>Use <a href="https://github.com/QuackEditor/Quack/releases/tag/v0.36.0">Quack 0.36.0</a> or later with a local project. Go Tests requires extension API 2.</p>
+    
+      
+    
+      
+        <ol start="1">
+        <li>Open <strong>Settings → Extensions</strong>, search for <strong>Go Tests</strong> (<code>quack.go-tests</code>) and choose <strong>Install</strong>.</li>
+        
+      
+    
+      
+        
+        <li>Open the command palette with <code>Ctrl&#43;Shift&#43;P</code> and type <strong>Go Tests</strong>.</li>
+        
+      
+    
+      
+        
+        <li>Choose a command and review the permissions the first time you use it in each project.</li>
+        </ol>
+      
+    
+      
+    
+      <p>You can also run <strong>Extensions: Install from Git</strong> and paste <code>https://github.com/QuackEditor/quack-ext-go-tests.git</code>.</p>
+    
+      
+    
+      <h3>Try a failing subtest</h3>
+      
+    
+      
+    
+      <p>Use a Go toolchain with <code>go test -json -fullpath</code> on PATH. Open the module root. For a scratch project run <code>go mod init example.com/shop/cart</code> and save this as <code>shipping_test.go</code>.</p>
+    
+      
+    
+      <pre><code>package cart
+
+import &#34;testing&#34;
+
+func Shipping(subtotal int) int {
+    if subtotal &gt; 5000 {
+        return 0
+    }
+    return 450
+}
+
+func TestShipping(t *testing.T) {
+    t.Run(&#34;free at threshold&#34;, func(t *testing.T) {
+        if got := Shipping(5000); got != 0 {
+            t.Errorf(&#34;shipping = %d, want 0&#34;, got)
+        }
+    })
+}</code></pre>
+      
+    
+      
+    
+      
+        <ol start="1">
+        <li>Choose <strong>Go Tests: Run Test File</strong>. Expand the package if needed. The failure appears under <code>TestShipping</code>.</li>
+        
+      
+    
+      
+        
+        <li>Click the entry in <strong>Problems</strong> to visit <code>t.Errorf</code>. Change <code>&gt;</code> to <code>&gt;=</code>.</li>
+        
+      
+    
+      
+        
+        <li>Choose <strong>Rerun Failed Tests</strong> and <strong>Save All and Run</strong>. The subtest passes and its problem disappears.</li>
+        </ol>
+      
+    
+      
+    
+      <h3>Commands</h3>
+      
+    
+      
+    
+      
+        <div class="table-wrap"><table>
+        <tr><th scope="col">Command</th><th scope="col">What it does</th></tr>
+        
+      
+    
+      
+        
+        <tr><td>Run Test at Cursor</td><td>Run the enclosing test in the current saved file.</td></tr>
+        
+      
+    
+      
+        
+        <tr><td>Run Test File</td><td>Run the tests declared in this file.</td></tr>
+        
+      
+    
+      
+        
+        <tr><td>Rerun Failed Tests</td><td>Retry the failures from the most recent run.</td></tr>
+        
+      
+    
+      
+        
+        <tr><td>Run All Tests</td><td>Run the entire project suite.</td></tr>
+        
+      
+    
+      
+        
+        <tr><td>Run Again</td><td>Repeat the previous target even after moving the caret.</td></tr>
+        
+      
+    
+      
+        
+        <tr><td>Run All with Race Detector</td><td>Run <code>go test -race</code> across the module on supported setups.</td></tr>
+        
+      
+    
+      
+        
+        <tr><td>Open Test Results</td><td>Show the results sidebar. The status bar opens it too.</td></tr>
+        
+      
+    
+      
+        
+        <tr><td>Show Output</td><td>Read the captured output in Quack.</td></tr>
+        
+      
+    
+      
+        
+        <tr><td>Clear Results</td><td>Clear the last run, Problems and the status entry.</td></tr>
+        
+      
+    
+      
+        
+        <tr><td>Reset Save Preference</td><td>Ask again when this project has unsaved changes.</td></tr>
+        </table></div>
+      
+    
+      
+    
+      <p>The sidebar shows progress, failures, passes, skips and durations when the runner reports them. Click a test for details or right-click for <strong>Run This Test</strong>. Use <strong>Extensions: Cancel Running Commands</strong> to stop a run.</p>
+    
+      
+    
+      <h3>Drafts and permissions</h3>
+      
+    
+      
+    
+      <p>Quack asks once per project to read open documents and project files and to run the <a href="https://github.com/QuackEditor/quack-ext-go-tests/blob/069e66eb0bfa8fd5d0acee0971ff8475964973cf/quack.json">declared commands</a>. The executable and flags are fixed. Quack checks project paths and escapes test names. Tests and their dependencies run with your user permissions. Only allow trusted projects. A change of repository or permissions requires approval again.</p>
+    
+      
+    
+      <p>With unsaved files, <strong>Save All and Run</strong> writes every named draft first, including unrelated changes. <strong>Run Saved Files</strong> leaves drafts alone. <strong>Cancel</strong> starts nothing. Untitled tabs stay untouched. An “Always” choice applies only to this runner in this project. A failed save stops the run.</p>
+    
+      
+    
+      <p>If the saved file differs at the cursor or the runner cannot identify a unique target, it offers a wider scope or cancellation. Check the offered scope before accepting. A command has ten minutes and 1 MiB of captured output. Large runs can show <strong>Incomplete results</strong>. Narrow the scope to see the rest.</p>
+    
+      
+    
+      <h3>Go behavior and troubleshooting</h3>
+      
+    
+      
+    
+      
+        <ul>
+        <li><strong>Run Test File</strong> discovers top-level tests, examples and fuzz seeds in the saved <code>_test.go</code> file. It filters names with <code>-run</code> inside the package so adjacent helpers and source files still compile. <strong>Run All Tests</strong> uses <code>go test -json -fullpath ./...</code>.</li>
+        
+      
+    
+      
+        
+        <li><strong>Run Test at Cursor</strong> follows literal <code>t.Run</code> names, normalizes spaces and anchors slash-separated components. Computed or uncertain names can require a wider parent or file run. Go still executes parent setup. This command does not start a fuzzing campaign.</li>
+        
+      
+    
+      
+        
+        <li><strong>Missing package or no results?</strong> Open the module containing <code>go.mod</code> and check build constraints. A renamed or filtered test can yield no results. A build failure without an exact test name offers a wider retry. Workspace and nested module paths can require opening the module directly.</li>
+        
+      
+    
+      
+        
+        <li><strong>Race detector unavailable?</strong> Check <code>go test -race ./...</code> in a terminal with the required platform toolchain and cgo enabled. <strong>Show Output</strong> includes build messages and test logs from Go’s JSON events.</li>
+        </ul>
+      
+    
+      
+    
+      <h3>Develop</h3>
+      
+    
+      
+    
+      <p>Clone the repository and choose <strong>Extensions: Load Folder</strong> to try local changes. From this checkout, with Bun and Quack’s <code>quack-ext</code> on your PATH, run the following commands.</p>
+    
+      
+    
+      <pre><code>bun install --frozen-lockfile
+quack-ext types .
+quack-ext check . --json
+quack-ext test . --json</code></pre>
+      
+    
+      
+    
+      <p>Check that <code>types</code> says <code>passed</code>. Use <strong>Extensions: Reload</strong> after changing the manifest or source. The tests use Quack’s fake editor. Repeat the walkthrough above in a scratch project to check the actual tools and UI.</p>
+    
+      
+    
+      <p>Created from <a href="https://github.com/QuackEditor/quack-ext-template">QuackEditor/quack-ext-template</a>. <a href="https://github.com/QuackEditor/quack-ext-go-tests/blob/069e66eb0bfa8fd5d0acee0971ff8475964973cf/LICENSE">MIT license</a>.</p>
+    
+  </section>
+
+</article>
+
+<footer><a href="https://github.com/QuackEditor/extensions">Registry and publishing guide ↗</a></footer>
+<dialog id="support" aria-labelledby="support-title">
+      <form method="dialog"><button class="close" aria-label="Close support"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></form>
+      <h2 id="support-title">Bread for the duck</h2>
+      <div class="goal">
+        <h3>Our goal: introduce the duck to Windows</h3>
+        <p>A €49 code-signing certificate puts a verified name on Quack, so Windows can start getting to know it.</p>
+        <!-- The path is 49 units long, one per euro. The first dash is the amount raised. -->
+        <svg viewBox="0 0 616 40" fill="none" aria-hidden="true">
+          <path d="M12 20q18.5-20 37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0"/>
+          <path pathLength="49" stroke-dasharray="29.11 49" d="M12 20q18.5-20 37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0"/>
+        </svg>
+        <div class="raised"><span><strong>€29.11</strong> raised</span><span>€49</span></div>
+        <a class="previous" href="https://github.com/QuackEditor/Quack#support">Previous goals</a>
+      </div>
+      <p>Scan a code or click it to open your wallet.</p>
+      <div class="coins">
+        <a href="bitcoin:bc1qjs7af45y6cea5c7dq0w2et0yjlp3dy5rxclzps?message=quack">
+          <img src="https://raw.githubusercontent.com/QuackEditor/Quack/main/assets/btc.png" width="2048" height="2048" alt="Bitcoin QR code" loading="lazy">
+          Bitcoin
+        </a>
+        <a href="litecoin:ltc1q6x0fag0pmlm9tgaw06fhkqm6ykhkktmx26m83n?message=quack">
+          <img src="https://raw.githubusercontent.com/QuackEditor/Quack/main/assets/ltc.png" width="2048" height="2048" alt="Litecoin QR code" loading="lazy">
+          Litecoin
+        </a>
+      </div>
+      <a class="coffee" href="https://www.buymeacoffee.com/stagas"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" width="181" height="50" alt="Buy me a coffee" loading="lazy"></a>
+    </dialog>
+</body>
+</html>

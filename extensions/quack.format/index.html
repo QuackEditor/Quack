@@ -1,0 +1,413 @@
+<!doctype html>
+<html lang="en" data-theme="quack">
+<head>
+  <meta charset="utf-8">
+  <meta name="theme-color" content="#17191f">
+  <script>
+    try { document.documentElement.dataset.theme = localStorage.getItem('quack-theme') || 'quack' } catch {}
+  </script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Quack Format · Quack Extensions</title>
+  <meta name="description" content="Format a file or selection with project settings. Enable format on save by file type.">
+  <link rel="canonical" href="https://quackeditor.com/extensions/quack.format/">
+  <link rel="icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/extensions/directory.css?v=b2feb8ecaacbe4ed">
+  <script src="/extensions/directory.js?v=eee5d56a28c474a3" defer></script>
+  <script src="/extensions/pond.js?v=cb22d26b63334ff0" type="module"></script>
+</head>
+<body>
+<canvas aria-hidden="true"></canvas>
+<header>
+  <a class="wordmark" href="/" aria-label="Quack home"><img width="148" height="37" src="/assets/icons/quack/in-app/wordmark.svg" alt="Quack"></a>
+  <nav aria-label="Project and appearance">
+        <a href="https://github.com/QuackEditor/Quack" aria-label="Editor source on GitHub">
+          <svg viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true">
+            <path d="M12 .7a11.6 11.6 0 0 0-3.66 22.61c.58.1.79-.25.79-.56v-2.16c-3.23.7-3.91-1.36-3.91-1.36-.53-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.71.08-.71 1.17.08 1.79 1.2 1.79 1.2 1.04 1.78 2.73 1.27 3.4.97.1-.75.41-1.26.74-1.55-2.58-.29-5.29-1.29-5.29-5.74 0-1.27.45-2.31 1.19-3.12-.12-.29-.51-1.47.11-3.07 0 0 .98-.31 3.19 1.19a11 11 0 0 1 5.82 0c2.21-1.5 3.19-1.19 3.19-1.19.63 1.6.23 2.78.12 3.07.74.81 1.19 1.85 1.19 3.12 0 4.46-2.72 5.44-5.3 5.73.42.36.79 1.07.79 2.16v3.16c0 .31.21.67.8.56A11.6 11.6 0 0 0 12 .7Z"/>
+          </svg>
+          <span>GitHub</span>
+        </a>
+        <button id="support-open" aria-label="Support Quack" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5 4.2 12.8a5 5 0 0 1 7.1-7.1l.7.7.7-.7a5 5 0 0 1 7.1 7.1Z"/></svg>
+          <span>Support</span>
+        </button>
+        <button popovertarget="themes" aria-label="Choose theme" aria-keyshortcuts="T" title="Choose theme (T to cycle)">
+          <span class="swatch"></span>
+          <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div id="themes" popover>
+          <button data-theme="quack" aria-pressed="true"><span class="swatch"></span>Quack</button>
+          <button data-theme="monokai" aria-pressed="false"><span class="swatch"></span>Monokai</button>
+          <button data-theme="nord" aria-pressed="false"><span class="swatch"></span>Nord</button>
+          <button data-theme="daylight" aria-pressed="false"><span class="swatch"></span>Daylight</button>
+        </div>
+      </nav>
+</header>
+<div class="directory-title">
+  <a href="/extensions/">← Back</a>
+  <a class="publish" aria-label="Publish an extension" href="https://github.com/QuackEditor/extensions/issues/new?template=submit.yml">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M4 16v4h16v-4"/></svg>
+    <span>Publish<span> an extension</span></span>
+  </a>
+</div>
+
+
+
+
+
+
+
+
+
+<article>
+  <div class="panel">
+    
+  <div class="summary">
+    
+  <img class="icon" loading="lazy" src="/extensions/images/2ed845604d1a5d080b180e489caac4f569f1fe5c47c305a1013d7ec4baa30f57.png" alt="">
+
+    <div class="identity">
+      <h1>Quack Format</h1>
+      <div class="meta">QuackEditor · v0.1.0 · quack.format</div>
+    </div>
+    <a class="install" href="quack://extensions/install?url=https%3A%2F%2Fgithub.com%2FQuackEditor%2Fquack-ext-format.git&amp;commit=7d3d68f6565cd6bbb6c9c68729fe5c16b2956ae8&amp;id=quack.format&amp;version=0.1.0">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
+      Install in Quack
+    </a>
+  </div>
+  <p class="description">Format a file or selection with project settings. Enable format on save by file type.</p>
+  <div class="card-info">
+    <span class="category">Formatting</span><span class="category">Productivity</span>
+    <span class="meta">0 stars · API 2 · MIT</span>
+  </div>
+
+    <div class="resources">
+      <a href="https://github.com/QuackEditor/quack-ext-format">Repository ↗</a>
+      <a href="https://github.com/QuackEditor/quack-ext-format/issues">Issues ↗</a>
+      <button class="installation" aria-controls="git-install" aria-expanded="false">Install from Git</button>
+      <button aria-controls="commit" aria-expanded="false">Official registry · 7d3d68f656</button>
+    </div>
+    <div id="commit" hidden>
+      <p class="meta">Registered commit · v0.1.0</p>
+      <div class="command"><code>7d3d68f6565cd6bbb6c9c68729fe5c16b2956ae8</code>
+  <button type="button" aria-label="Copy commit SHA" title="Copy commit SHA">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5 15h-.5A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5V5"/></svg>
+  </button>
+  <span role="status"></span>
+</div>
+    </div>
+    <div id="git-install" class="installation" hidden>
+      <p class="meta">In Quack, choose <b>Extensions → Install from Git</b> and paste this URL. This installs the default branch.</p>
+      <div class="command"><code>https://github.com/QuackEditor/quack-ext-format.git</code>
+  <button type="button" aria-label="Copy Git URL" title="Copy Git URL">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5 15h-.5A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5V5"/></svg>
+  </button>
+  <span role="status"></span>
+</div>
+    </div>
+  </div>
+  <p class="installation meta">Extensions run third-party code. Review the source and permissions in Quack before installing.</p>
+  
+    <h2>Screenshots</h2>
+    
+      
+      <a class="preview" href="/extensions/images/adee891ad97ef5c1784e9ff042f4705b7caa3a1967bfc499d555282b953e81f5.png"><img loading="lazy" class="shot" src="/extensions/images/adee891ad97ef5c1784e9ff042f4705b7caa3a1967bfc499d555282b953e81f5.png" alt="Quack Format screenshot 1"></a>
+    
+    <dialog id="screenshot" aria-label="Screenshot viewer">
+      <div class="viewer-tools">
+        <button class="zoom">Fit to window</button>
+        <button class="close" aria-label="Close screenshot"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg></button>
+      </div>
+      <div class="viewport" tabindex="0"><img alt=""></div>
+    </dialog>
+  
+  
+  <section class="readme" aria-label="README">
+    
+      <p>Quack Format icon</p>
+    
+      
+    
+      <h2>Quack Format</h2>
+      
+    
+      
+    
+      <p>Format the draft in your editor. Use a package’s own formatter when it has one, prefer dprint otherwise, and decide which file types to format on save.</p>
+    
+      
+    
+      <p>A TypeScript draft formatted with dprint and format on save enabled for .ts</p>
+    
+      
+    
+      <h3>Install</h3>
+      
+    
+      
+    
+      <p>Use <a href="https://github.com/QuackEditor/Quack/releases/tag/v0.36.0">Quack 0.36.0</a> or later with a local project. Quack Format requires extension API 2.</p>
+    
+      
+    
+      
+        <ol start="1">
+        <li>Open <strong>Settings → Extensions</strong>, search for <strong>Quack Format</strong> (<code>quack.format</code>) and choose <strong>Install</strong>.</li>
+        
+      
+    
+      
+        
+        <li>Open the command palette with <code>Ctrl&#43;Shift&#43;P</code> and type <strong>Quack Format</strong>.</li>
+        
+      
+    
+      
+        
+        <li>Choose a command and review the permissions the first time you use it in each project.</li>
+        </ol>
+      
+    
+      
+    
+      <p>You can also run <strong>Extensions: Install from Git</strong> and paste <code>https://github.com/QuackEditor/quack-ext-format.git</code>.</p>
+    
+      
+    
+      <h3>Try dprint</h3>
+      
+    
+      
+    
+      <p>Install <a href="https://dprint.dev/">dprint</a> and enable its TypeScript plugin with <code>dprint init</code> in a scratch project. For projects without a local configuration, set up dprint’s global configuration with <code>dprint init --global</code>. Save the following as <code>cart.ts</code> and open it in Quack.</p>
+    
+      
+    
+      <pre><code>export function total(price:number,quantity:number){return price*quantity}</code></pre>
+      
+    
+      
+    
+      
+        <ol start="1">
+        <li>Press <strong>Alt&#43;Shift&#43;F</strong>. Check the spaces around the parameters and multiplication. The tab now has unsaved changes.</li>
+        
+      
+    
+      
+        
+        <li>Undo once to get the original line back.</li>
+        
+      
+    
+      
+        
+        <li>Run <strong>Toggle Format on Save for This File Type</strong>. Make an edit and save. Future saves of <code>.ts</code> files in this project use the same setting. Toggle again to disable it.</li>
+        </ol>
+      
+    
+      
+    
+      <h3>Commands</h3>
+      
+    
+      
+    
+      
+        <div class="table-wrap"><table>
+        <tr><th scope="col">Command</th><th scope="col">Suggested keys</th><th scope="col">What changes</th></tr>
+        
+      
+    
+      
+        
+        <tr><td>Format Document</td><td><code>Alt&#43;Shift&#43;F</code></td><td>The current draft in one undo step. Multiple carets move with the edits.</td></tr>
+        
+      
+    
+      
+        
+        <tr><td>Format Selection</td><td><code>Ctrl&#43;Alt&#43;K</code> then <code>F</code></td><td>One selected block. Quack rejects changes outside it.</td></tr>
+        
+      
+    
+      
+        
+        <tr><td>Toggle Format on Save for This File Type</td><td>Palette</td><td>Save and Save All for this suffix in this project. Off by default.</td></tr>
+        </table></div>
+      
+    
+      
+    
+      <p>Shortcuts apply when the keys are free. Change them in Settings.</p>
+    
+      
+    
+      <h3>Choosing a formatter</h3>
+      
+    
+      
+    
+      <p>Install the tools you use. Quack starts in the file’s folder and checks each parent for applicable settings. A nested <code>.prettierrc</code> wins over a workspace <code>dprint.json</code>. If both are beside the file, dprint wins. A configured formatter that fails will report the problem, so a save cannot silently switch style.</p>
+    
+      
+    
+      
+        <div class="table-wrap"><table>
+        <tr><th scope="col">Tool</th><th scope="col">Typical files</th><th scope="col">What to set up</th></tr>
+        
+      
+    
+      
+        
+        <tr><td><a href="https://dprint.dev/config/">dprint</a></td><td>TypeScript, JavaScript, JSON, Markdown, TOML, CSS, HTML, YAML, Vue, Svelte</td><td>Enable the plugins you need. Quack passes the absolute filename for include and exclude rules.</td></tr>
+        
+      
+    
+      
+        
+        <tr><td><a href="https://prettier.io/">Prettier</a></td><td>JS, TS, CSS, JSON, Markdown, HTML, GraphQL</td><td>A Prettier config or the <code>prettier</code> key in <code>package.json</code></td></tr>
+        
+      
+    
+      
+        
+        <tr><td><a href="https://biomejs.dev/">Biome</a></td><td>JS, TS, JSON, CSS, GraphQL</td><td><code>biome.json</code> or <code>biome.jsonc</code></td></tr>
+        
+      
+    
+      
+        
+        <tr><td>gofmt</td><td>Go</td><td>Go toolchain</td></tr>
+        
+      
+    
+      
+        
+        <tr><td>Ruff</td><td>Python and stubs</td><td><code>ruff</code> on PATH</td></tr>
+        
+      
+    
+      
+        
+        <tr><td>rustfmt</td><td>Rust</td><td>Rust’s <code>rustfmt</code> component</td></tr>
+        
+      
+    
+      
+        
+        <tr><td>clang-format</td><td>C, C&#43;&#43;, Objective-C, CUDA, Java, Protobuf</td><td><code>clang-format</code> on PATH</td></tr>
+        </table></div>
+      
+    
+      
+    
+      <p>The full suffix and configuration lists are in <a href="https://github.com/QuackEditor/quack-ext-format/blob/7d3d68f6565cd6bbb6c9c68729fe5c16b2956ae8/quack.json">quack.json</a>. Without a matching configuration Quack tries installed tools in declaration order. The first three tools can come from the project’s <code>node_modules/.bin</code>. No packages are installed by the extension.</p>
+    
+      
+    
+      <h3>Permissions and limits</h3>
+      
+    
+      
+    
+      <p>The extension declares <strong>formatters</strong>. Quack starts them with your user permissions. Only approve trusted projects, executables and plugins. The editor sends the current text over stdin and reads formatted text from stdout. The extension requests no document, project, network or account access.</p>
+    
+      
+    
+      
+        <ul>
+        <li>Manual commands leave the disk alone. They time out after ten seconds. Input and output are limited to 1 MiB.</li>
+        
+      
+    
+      
+        
+        <li>Save and Save All share a four-second formatting budget. If formatting fails or times out, Quack warns and saves the original snapshot. A disk error or external change still fails the save.</li>
+        
+      
+    
+      
+        
+        <li>Keep typing while saving and Quack discards stale formatting, writes the requested version and leaves new edits dirty. Git staging saves the reviewed text without invoking a formatter.</li>
+        
+      
+    
+      
+        
+        <li>gofmt accepts fragments. Prettier, Ruff and clang-format use ranges. dprint, Biome and rustfmt are document-only here. The tested dprint 0.55.2 CLI has no stdin range option, and TypeScript plugin 0.95.8 lacks range support. If a tool cannot isolate the range, the draft stays untouched.</li>
+        </ul>
+      
+    
+      
+    
+      <h3>Troubleshooting</h3>
+      
+    
+      
+    
+      <p><strong>No changes?</strong> Check exclusions and plugin coverage. From the file’s folder, try <code>dprint fmt --stdin &#34;$PWD/cart.ts&#34; &lt; cart.ts</code>. An excluded file may be returned unchanged.</p>
+    
+      
+    
+      <p><strong>Tool missing?</strong> Check the PATH visible to Quack and the project’s local dependencies. For dprint, check that a project or global config enables the relevant plugin. For selection errors, select a complete syntactic block or use Format Document.</p>
+    
+      
+    
+      <h3>Develop</h3>
+      
+    
+      
+    
+      <p>Clone the repository and choose <strong>Extensions: Load Folder</strong> to try local changes. From this checkout, with Bun and Quack’s <code>quack-ext</code> on your PATH, run the following commands.</p>
+    
+      
+    
+      <pre><code>bun install --frozen-lockfile
+quack-ext types .
+quack-ext check . --json
+quack-ext test . --json</code></pre>
+      
+    
+      
+    
+      <p>Check that <code>types</code> says <code>passed</code>. Use <strong>Extensions: Reload</strong> after changing the manifest or source. The tests use Quack’s fake editor. Repeat the walkthrough above in a scratch project to check the actual tools and UI.</p>
+    
+      
+    
+      <p>Created from <a href="https://github.com/QuackEditor/quack-ext-template">QuackEditor/quack-ext-template</a>. <a href="https://github.com/QuackEditor/quack-ext-format/blob/7d3d68f6565cd6bbb6c9c68729fe5c16b2956ae8/LICENSE">MIT license</a>.</p>
+    
+  </section>
+
+</article>
+
+<footer><a href="https://github.com/QuackEditor/extensions">Registry and publishing guide ↗</a></footer>
+<dialog id="support" aria-labelledby="support-title">
+      <form method="dialog"><button class="close" aria-label="Close support"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></form>
+      <h2 id="support-title">Bread for the duck</h2>
+      <div class="goal">
+        <h3>Our goal: introduce the duck to Windows</h3>
+        <p>A €49 code-signing certificate puts a verified name on Quack, so Windows can start getting to know it.</p>
+        <!-- The path is 49 units long, one per euro. The first dash is the amount raised. -->
+        <svg viewBox="0 0 616 40" fill="none" aria-hidden="true">
+          <path d="M12 20q18.5-20 37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0"/>
+          <path pathLength="49" stroke-dasharray="29.11 49" d="M12 20q18.5-20 37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0"/>
+        </svg>
+        <div class="raised"><span><strong>€29.11</strong> raised</span><span>€49</span></div>
+        <a class="previous" href="https://github.com/QuackEditor/Quack#support">Previous goals</a>
+      </div>
+      <p>Scan a code or click it to open your wallet.</p>
+      <div class="coins">
+        <a href="bitcoin:bc1qjs7af45y6cea5c7dq0w2et0yjlp3dy5rxclzps?message=quack">
+          <img src="https://raw.githubusercontent.com/QuackEditor/Quack/main/assets/btc.png" width="2048" height="2048" alt="Bitcoin QR code" loading="lazy">
+          Bitcoin
+        </a>
+        <a href="litecoin:ltc1q6x0fag0pmlm9tgaw06fhkqm6ykhkktmx26m83n?message=quack">
+          <img src="https://raw.githubusercontent.com/QuackEditor/Quack/main/assets/ltc.png" width="2048" height="2048" alt="Litecoin QR code" loading="lazy">
+          Litecoin
+        </a>
+      </div>
+      <a class="coffee" href="https://www.buymeacoffee.com/stagas"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" width="181" height="50" alt="Buy me a coffee" loading="lazy"></a>
+    </dialog>
+</body>
+</html>

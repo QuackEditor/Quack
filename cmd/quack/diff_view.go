@@ -172,11 +172,15 @@ func (a *app) layoutGuest(space int) int {
 // It stays in view when the open tabs scroll.
 func (a *app) layoutFileGuest(space int) int {
 	r, path := &a.tabRow, a.guestFile()
+	w := 0
 	if path != "" {
 		title := filepath.Base(path)
 		if v := a.inspection(); v != nil && v.id != "" && a.syncUI.editor == nil {
 			label, _ := v.diffLabel()
 			title = diffTitle(path, label)
+			w = a.diffTabWidth(space, a.width(&a.files, title))
+		} else {
+			w = clamp(a.width(&a.italic, title)+tabLabel+tabEnd, tabMin, min(260, max(tabMin, space/2)))
 		}
 		r.guest = closingGuest{path: path, title: title}
 	} else if a.guest.w > 0 {
@@ -186,7 +190,6 @@ func (a *app) layoutFileGuest(space int) int {
 	if path == "" {
 		return a.layoutClosingGuest(space)
 	}
-	w := clamp(a.width(&a.italic, r.guest.title)+tabLabel+tabEnd, tabMin, min(260, max(tabMin, space/2)))
 	a.layoutTabs(max(0, space-w+tabOverlap))
 	x := max(0, min(a.tabRow.view.w, a.tabRow.extent)-tabOverlap)
 	a.guest = box{a.Width + x, tabTop, w, a.barHeight() - tabTop}

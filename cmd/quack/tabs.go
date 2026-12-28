@@ -43,6 +43,12 @@ type tabTitle struct {
 	kind         gitKind
 }
 
+// A commit file moves from the temporary slot to the regular strip when
+// switching tabs. Reserve the same room for its filename and revision in both.
+func (a *app) diffTabWidth(space, width int) int {
+	return min(space, clamp(width+tabLabel+tabEnd, tabMin, max(280, int(a.prefs.InterfaceSize*14))))
+}
+
 func (a *app) measureTab(title *tabTitle, t *tab, space int) {
 	path := t.Name
 	name := t.title()
@@ -62,6 +68,9 @@ func (a *app) measureTab(title *tabTitle, t *tab, space int) {
 		limit = max(limit, title.width+tabLabel+end) // always short, and ends in what tells it apart
 	}
 	w := min(space, clamp(title.width+tabLabel+end, tabMin, limit))
+	if t.diff != nil && !t.diff.merge && !t.diff.whole() {
+		w = a.diffTabWidth(space, title.width)
+	}
 	if title.w == w && title.kind == kind {
 		return
 	}

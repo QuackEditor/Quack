@@ -417,3 +417,34 @@ func TestCommitFileMenus(t *testing.T) {
 		t.Fatal("expected the working file in a regular tab")
 	}
 }
+
+func TestCommitDiffTabWidth(t *testing.T) {
+	root, run := gitFixture(t)
+	const name = "git_inspector.go"
+	must(t, os.WriteFile(filepath.Join(root, name), []byte("package main\n"), 0644))
+	run("add", ".")
+	run("commit", "-qm", "base")
+	a := historyApp(t, root)
+	a.w, a.h = 1200, 700
+	prepareStatusPainter(a)
+	overviewGlyphs(a)
+	a.open(name)
+	a.toggleHistory()
+	waitHistory(t, a)
+	a.chooseHistory(historyIndex(t, a, "base"), -1, false)
+	waitHistory(t, a)
+	a.inspectFile(a.inspection(), 0)
+	waitHistory(t, a)
+	a.layoutGuest(900)
+	width, title := a.guest.w, a.tabRow.guest.title
+	if width < a.width(&a.italic, title)+tabLabel+tabEnd {
+		t.Fatal("initial tab truncated the filename", width, title)
+	}
+	for _, i := range []int{0, 2} {
+		a.switchTab(i)
+		a.layoutGuest(900)
+		if got := a.tabRow.titles[2]; got.w != width || got.label != title {
+			t.Fatalf("switching to tab %d changed %q (%d) to %q (%d)", i, title, width, got.label, got.w)
+		}
+	}
+}

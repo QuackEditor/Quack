@@ -790,7 +790,22 @@ func (a *app) inspectorList(v *commitInspector, s scrollList) scrollList {
 
 func (a *app) inspectorPress(e event, s scrollList, v *commitInspector) {
 	if e.button == 3 && v.id != "" {
-		a.showRevisionMenu(e, a.copyID(v.id))
+		actions := []menuAction{a.copyID(v.id)}
+		if i := s.index(e.y) - v.fileRow(0); e.y >= s.top() && i >= 0 && i < len(v.paths) {
+			name := v.paths[i]
+			actions = append([]menuAction{
+				choice(iconFile, "Open Working File in Tab", func() { a.openRequestedFile(name) }),
+				choice(iconGitDiff, "Open Diff in Tab", func() {
+					if a.inspection() == v {
+						if i != v.selected {
+							a.inspectFile(v, i)
+						}
+						a.keepDiff()
+					}
+				}),
+			}, actions...)
+		}
+		a.showRevisionMenu(e, actions...)
 		return
 	}
 	if e.button != 1 {

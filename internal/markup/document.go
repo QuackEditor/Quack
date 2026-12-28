@@ -1,12 +1,23 @@
-// Package markup holds the inert document shared by the extension host,
+// Package markup holds the inert document shared by the helpers,
 // native viewer and directory templates. It has no Markdown parser.
 package markup
 
 import (
 	"strconv"
 	"strings"
+)
 
-	"github.com/QuackEditor/Quack/internal/lspbridge"
+type Style uint8
+
+const (
+	CodeBlock Style = 1 << iota
+	InlineCode
+	Strong
+	Emphasis
+	Heading
+	Quote
+	Strike
+	Rule
 )
 
 type Document []Block
@@ -26,15 +37,15 @@ type Block struct {
 
 type Span struct {
 	Text  string
-	URL   string               `json:",omitempty"`
-	Style lspbridge.HoverStyle `json:",omitempty"`
-	Start int                  `json:"-"` // byte offset assigned by IndexText
+	URL   string `json:",omitempty"`
+	Style Style  `json:",omitempty"`
+	Start int    `json:"-"` // byte offset assigned by IndexText
 }
 
-func (s Span) Bold() bool   { return s.Style&lspbridge.Strong != 0 }
-func (s Span) Italic() bool { return s.Style&lspbridge.Emphasis != 0 }
-func (s Span) Code() bool   { return s.Style&lspbridge.InlineCode != 0 }
-func (s Span) Strike() bool { return s.Style&lspbridge.Strike != 0 }
+func (s Span) Bold() bool   { return s.Style&Strong != 0 }
+func (s Span) Italic() bool { return s.Style&Emphasis != 0 }
+func (s Span) Code() bool   { return s.Style&InlineCode != 0 }
+func (s Span) Strike() bool { return s.Style&Strike != 0 }
 
 func (b Block) Marker() string {
 	if b.Ordered {

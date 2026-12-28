@@ -1,6 +1,10 @@
 package main
 
-import "sort"
+import (
+	"sort"
+
+	"github.com/QuackEditor/Quack/internal/markup"
+)
 
 type markdownLink struct {
 	box
@@ -61,7 +65,13 @@ func (a *app) drawMarkdown(l *markdownLayout, x, top int, selection cursor, hot 
 			if b.kind == "quote" {
 				fg = a.dim
 			}
-			if p.code {
+			if l.compact != nil {
+				baseline = rect.y + l.compact.baseline
+				fg = a.hoverColor(p.style, p.link != 0)
+				if p.style&markup.InlineCode != 0 {
+					a.fill(rect.x, rect.y+2, rect.w, rect.h-4, a.teal.opacity(22))
+				}
+			} else if p.style&markup.InlineCode != 0 {
 				a.rounded(box{rect.x - 5, rect.y + 2, rect.w + 10, rect.h - 4}, 5, a.bg.mix(a.fg, 15))
 			}
 			if !selection.empty() && selection.lo() < p.start+len(p.text) && selection.hi() > p.start {
@@ -77,11 +87,14 @@ func (a *app) drawMarkdown(l *markdownLayout, x, top int, selection cursor, hot 
 				}
 				a.fill(rect.x, baseline+3, p.w, 1, fg)
 			}
-			if p.code {
+			if l.compact == nil && p.style&markup.InlineCode != 0 {
 				fg = a.teal
 			}
 			if len(p.tokens) == 0 {
 				a.label(p.font, rect.x, baseline, p.text, fg)
+				if l.compact != nil && (b.header || p.style&markup.Strong != 0) {
+					a.label(p.font, rect.x+1, baseline, p.text, fg.opacity(145))
+				}
 			} else {
 				at, pen := 0, 0
 				for _, token := range p.tokens {
@@ -89,7 +102,7 @@ func (a *app) drawMarkdown(l *markdownLayout, x, top int, selection cursor, hot 
 					at = token.end
 				}
 			}
-			if p.strike {
+			if p.style&markup.Strike != 0 {
 				a.fill(rect.x, baseline-a.extensionPx(5), p.w, 1, fg)
 			}
 		}

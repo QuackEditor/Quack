@@ -35,6 +35,8 @@ type hoverCard struct {
 	text              string
 	commitID          string // Set for Git history cards.
 	runs              []lspbridge.HoverRun
+	tables            []lspbridge.HoverTable
+	tableOffset       int
 	diagnostics       []hoverDiagnostic
 	panel             box
 	lines             []hoverLine
@@ -287,7 +289,11 @@ func (a *app) tickHover(now time.Time) {
 	ticket := h.ticket
 	go func() {
 		reply, _ := s.run(c.ctx, c)
-		done <- hoverResult{ticket, reply.HoverContent}
+		content := reply.HoverContent
+		if len(reply.HoverBlocks) > 0 {
+			content = lspbridge.CompactHover(reply.HoverBlocks)
+		}
+		done <- hoverResult{ticket, content}
 	}()
 }
 
@@ -376,6 +382,7 @@ func (a *app) updateHoverCard() {
 	if prefix.Len() != 0 {
 		c.text = strings.TrimSuffix(prefix.String()+c.text, "\n")
 	}
+	c.tables, c.tableOffset = h.content.Tables, prefix.Len()
 	for _, run := range h.content.Runs {
 		run.Start += prefix.Len()
 		run.End += prefix.Len()
@@ -423,6 +430,10 @@ func (a *app) hoverHit(c *hoverCard, x, y int) (int, string) {
 	}
 	line := c.lines[hoverRow(s, y)]
 	x -= c.panel.x + hoverPadX + line.indent
+	if l := line.table; l != nil {
+		y = clamp(y, s.top(), s.top()+s.height-1)
+		return a.markdownHit(l, x, y-s.origin()-l.compact.first*c.step)
+	}
 	at := line.start
 	for i, cell := range line.cells {
 		left, right := line.badgeInsets(i)

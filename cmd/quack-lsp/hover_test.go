@@ -14,10 +14,11 @@ func testHover(t *testing.T, language, kind, value string) lspbridge.HoverConten
 	if err != nil {
 		t.Fatal(err)
 	}
-	body, err := hover(raw, language)
+	blocks, err := hover(raw, language)
 	if err != nil {
 		t.Fatal(err)
 	}
+	body := lspbridge.CompactHover(blocks)
 	end := 0
 	for _, r := range body.Runs {
 		if r.Start < end || r.End <= r.Start || r.End > len(body.Hover) {
@@ -47,7 +48,8 @@ func TestHoverMarkdown(t *testing.T) {
 	if body.Runs[0].Style&lspbridge.Heading == 0 || body.Runs[1].Style != lspbridge.Quote|lspbridge.Emphasis || body.Runs[len(body.Runs)-1].Language != "go" {
 		t.Fatal(body.Runs)
 	}
-	body, err := hover([]byte(`{"contents":[{"language":"rust","value":"fn x() -> *const i32"},"**docs**"]}`), "rust")
+	blocks, err := hover([]byte(`{"contents":[{"language":"rust","value":"fn x() -> *const i32"},"**docs**"]}`), "rust")
+	body = lspbridge.CompactHover(blocks)
 	if err != nil || body.Hover != "fn x() -> *const i32\ndocs" || len(body.Runs) != 2 || body.Runs[0].Language != "rust" || body.Runs[1].Style != lspbridge.Strong {
 		t.Fatal(body, err)
 	}
@@ -116,5 +118,48 @@ func TestTypeScriptHoverMDN(t *testing.T) {
 	}
 	if mdnURL(testHover(t, "go", "markdown", signature)) != "" {
 		t.Fatal("inferred JS link for Go")
+	}
+}
+
+func TestHoverTableDocument(t *testing.T) {
+	const table = "|Method|Reference|\n|---|---|\n|`map`|[docs](https://developer.mozilla.org/docs/explicit)|"
+	const sig = "~~~ts\n(method) Array<number>.map<U>(callback: ...): U[]\n~~~"
+	raw, err := json.Marshal(map[string]string{"contents": sig + "\n\n" + table + "\n\n" + table})
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err := hover(raw, "typescript")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wire, err := json.Marshal(lspbridge.Reply{HoverBlocks: doc})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var reply lspbridge.Reply
+	if err := json.Unmarshal(wire, &reply); err != nil {
+		t.Fatal(err)
+	}
+	body := lspbridge.CompactHover(reply.HoverBlocks)
+	if len(body.Tables) != 2 || strings.Contains(body.Hover, "MDN Reference") {
+		t.Fatal("lost table boundaries or added a duplicate MDN link", body)
+	}
+	for _, grid := range body.Tables {
+		if len(grid.Rows) != 2 || body.Hover[grid.Start:grid.End] != "Method  │  Reference\nmap  │  docs" {
+			t.Fatal("table range", grid)
+		}
+		cells := grid.Rows[1].Cells
+		span := cells[1][0]
+		if !cells[0][0].Code() || span.URL != "https://developer.mozilla.org/docs/explicit" || body.Hover[span.Start:grid.End] != "docs" {
+			t.Fatal("lost inline style or link", cells)
+		}
+	}
+	for _, body := range []lspbridge.HoverContent{
+		testHover(t, "go", "plaintext", table),
+		testHover(t, "go", "markdown", "~~~go\n"+table+"\n~~~"),
+	} {
+		if body.Hover != table || len(body.Tables) != 0 {
+			t.Fatal("parsed a literal table", body)
+		}
 	}
 }

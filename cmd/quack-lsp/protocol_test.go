@@ -107,7 +107,7 @@ func TestLocationsAndHover(t *testing.T) {
 		`null`:                "",
 	} {
 		got, err := hover([]byte(input), "go")
-		if err != nil || got.Hover != want {
+		if err != nil || lspbridge.CompactHover(got).Hover != want {
 			t.Fatal(got, err)
 		}
 	}

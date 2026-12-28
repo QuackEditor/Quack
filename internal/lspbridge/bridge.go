@@ -5,6 +5,8 @@ package lspbridge
 import (
 	"path/filepath"
 	"strings"
+
+	"github.com/QuackEditor/Quack/internal/markup"
 )
 
 const (
@@ -36,10 +38,11 @@ type Request struct {
 }
 
 type Reply struct {
-	HoverContent
-	Error       string
-	Definitions []Location
-	Edits       map[string][]TextEdit `json:",omitempty"`
+	HoverBlocks  markup.Document `json:",omitempty"`
+	HoverContent                 // text and runs from older helpers
+	Error        string
+	Definitions  []Location
+	Edits        map[string][]TextEdit `json:",omitempty"`
 	// Reports are asynchronous and do not consume a request's reply.
 	Report    *DiagnosticReport `json:",omitempty"`
 	Project   *ProjectReport    `json:",omitempty"`
@@ -95,8 +98,9 @@ type ColorSpan struct {
 // The helper parses Markdown. All ranges refer to UTF-8 bytes in the
 // displayed text, independent of wrapping, syntax colors and selection.
 type HoverContent struct {
-	Hover string
-	Runs  []HoverRun `json:",omitempty"`
+	Hover  string
+	Runs   []HoverRun   `json:",omitempty"`
+	Tables []HoverTable `json:"-"` // indexed locally, one document slice per table
 }
 
 type HoverRun struct {
@@ -106,17 +110,17 @@ type HoverRun struct {
 	URL        string `json:",omitempty"`
 }
 
-type HoverStyle uint8
+type HoverStyle = markup.Style
 
 const (
-	CodeBlock HoverStyle = 1 << iota
-	InlineCode
-	Strong
-	Emphasis
-	Heading
-	Quote
-	Strike
-	Rule
+	CodeBlock  = markup.CodeBlock
+	InlineCode = markup.InlineCode
+	Strong     = markup.Strong
+	Emphasis   = markup.Emphasis
+	Heading    = markup.Heading
+	Quote      = markup.Quote
+	Strike     = markup.Strike
+	Rule       = markup.Rule
 )
 
 type DiagnosticReport struct {

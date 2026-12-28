@@ -16,13 +16,18 @@ func clickPart(a *app, id dialogPart) {
 
 func TestDialogGeometry(t *testing.T) {
 	a := scrollApp()
-	for _, w := range []int{540, 680, 1190} {
+	for _, w := range []int{540, 680, 1190, 1920} {
 		a.w, a.h, a.Width = w, 300, min(260, w-300)
 		for _, mode := range []string{"find", "replace", "goto", "saveAs", "close", "trash", "download", "switch", "keepBranch"} {
 			a.dialog = mode
 			l := a.dialogLayout()
 			if l.panel.x < 0 || l.panel.y < bar || l.panel.x+l.panel.w > w || l.panel.y+l.panel.h > a.h {
 				t.Fatal(mode, l.panel)
+			}
+			if mode == "find" || mode == "replace" {
+				if l.parts[toggleReplace].x != a.Width+8 || l.parts[dismissPanel].x != w-37 {
+					t.Fatal(mode, "unexpected find bar margins", l.parts)
+				}
 			}
 			for id, b := range l.parts {
 				if b.w == 0 {
@@ -360,7 +365,7 @@ func TestFindBarCompactOptions(t *testing.T) {
 	a.h = 300
 	a.prompt("replace")
 	for _, tc := range []struct{ width, caseWidth, wordWidth int }{
-		{720, 106, 106}, {560, 106, 30}, {300, 30, 30},
+		{720, 106, 106}, {560, 30, 30}, {300, 30, 30},
 	} {
 		a.w = a.Width + tc.width
 		l := a.dialogLayout()
@@ -370,6 +375,16 @@ func TestFindBarCompactOptions(t *testing.T) {
 		}
 		if l.textBox(queryField).w < 30 || l.textBox(replaceField).w < 30 {
 			t.Fatal("field too narrow", tc, l)
+		}
+	}
+	for width := 800; width >= 300; width-- {
+		a.w = a.Width + width
+		l := a.dialogLayout()
+		icon := l.textBox(queryField).x-l.parts[queryField].x > 10
+		if (l.parts[caseOption].w > 30) != (width >= 669) ||
+			l.parts[caseOption].w != l.parts[wordOption].w ||
+			(l.count > 0) != (width >= 477) || icon != (width >= 397) {
+			t.Fatal("unexpected Find controls at width", width, l)
 		}
 	}
 }

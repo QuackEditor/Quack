@@ -21,9 +21,10 @@ check() { # image, package, install command
         cd /
         quack -version
         test -x /usr/lib/quack/quack-lsp
+        test -x /usr/lib/quack/quack-webview
         cd /tmp
         for step in new test; do /usr/lib/quack/quack-ext \$step hello; done
-        for f in /usr/lib/quack/quack /usr/lib/quack/quack-libs/libSDL3.so.0; do
+        for f in /usr/lib/quack/quack /usr/lib/quack/quack-webview /usr/lib/quack/quack-libs/libSDL3.so.0; do
             libs=\$(ldd \$f)
             case \$libs in *'not found'*) echo \"\$libs\"; exit 1;; esac
         done

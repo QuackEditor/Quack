@@ -66,6 +66,13 @@ sudo apt install libgl1 libegl1 libx11-6 libxext6 libxi6 libxrandr2 libxcursor1 
   libharfbuzz0b libfreetype6 fonts-noto-color-emoji fonts-firacode fonts-dejavu-core fontconfig libglib2.0-bin zenity
 ```
 
+For [WebViews](guide.md#webview-prototype), keep `quack-webview` beside `quack`. Quack offers to download WebKit on first use. If you installed from the archive or skipped recommended packages on Ubuntu or Debian, install these dependencies too.
+
+```sh
+sudo apt install bubblewrap xdg-dbus-proxy xz-utils libsoup-3.0-0 libatk-bridge2.0-0t64 \
+  libepoxy0 liblcms2-2 libwebpdemux2 libwebpmux3
+```
+
 ## FreeBSD
 
 **Download** · [Intel / AMD](https://github.com/QuackEditor/Quack/releases/latest/download/quack-freebsd-amd64.tar.gz) · [ARM64](https://github.com/QuackEditor/Quack/releases/latest/download/quack-freebsd-arm64.tar.gz)
@@ -120,6 +127,9 @@ In your downloads folder, replace the example filename with the archive you down
 tar -xzf quack-linux-amd64.tar.gz
 mkdir -p "$HOME/.local/bin"
 install -m 755 quack/quack quack/quack-lsp quack/quack-ext "$HOME/.local/bin/"
+if [ -f quack/quack-webview ]; then
+  install -m 755 quack/quack-webview "$HOME/.local/bin/"
+fi
 ```
 
 You can omit `quack/quack-lsp` if you don’t use [language servers](guide.md#language-servers), and `quack/quack-ext` if you don’t use [extensions](extensions.md).

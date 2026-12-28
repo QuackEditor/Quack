@@ -108,7 +108,9 @@ If a move stops partway through, look beside the destination for **`.quack-move-
 
 ## WebView prototype
 
-On Linux x86-64 or ARM64, build with `make` and keep `quack-webview` beside `quack`. Open a project, press `Ctrl+Shift+P` and choose **WebView: Open Tab** or **WebView: Toggle Right Sidebar**. Drag the sidebar's left edge to resize it.
+On Linux x86-64 or ARM64, [install Quack](install.md#linux) or build with `make`. Keep `quack-webview` beside `quack`. Open a project, press `Ctrl+Shift+P` and choose **WebView: Open Tab** or **WebView: Toggle Right Sidebar**. Drag the sidebar's left edge to resize it.
+
+If the commands are missing, check that `quack-webview` is executable in the same directory as the editor. The Linux downloads for 0.54.0 omitted this helper. Use a newer release or build from source.
 
 Click **Download** the first time you open either view. Quack verifies [Nimbra’s WPE WebKit 2.54.5-2 archive](https://github.com/nimbra-mail/desktop/releases/tag/wpe-2.54.5-2) and installs it under `$XDG_DATA_HOME/quack/runtimes` (normally `~/.local/share/quack/runtimes`). The download is about 45 MB on x86-64 and 42 MB on ARM64. The runtime needs system libraries including GLib and libsoup 3, plus Bubblewrap and xdg-dbus-proxy for sandboxing. Extraction uses tar and xz.
 

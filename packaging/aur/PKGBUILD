@@ -1,16 +1,23 @@
 # Maintainer: stagas <https://github.com/stagas>
 pkgname=quack-editor-bin
 pkgver=0.54.0
-pkgrel=1
+pkgrel=2
 pkgdesc='A tiny, lightning-fast code editor'
 arch=('x86_64' 'aarch64')
 url='https://quackeditor.com/'
 license=('MIT')
 depends=('fontconfig' 'freetype2' 'glib2' 'glibc' 'harfbuzz' 'hicolor-icon-theme' 'libglvnd' 'libx11'
          'libxext' 'libxi' 'ripgrep' 'sdl3' 'ttf-font' 'wayland' 'xdg-utils')
-optdepends=('git: change markers, diffs, history and sync'
+optdepends=('at-spi2-core: WebView accessibility'
+            'bubblewrap: WebView sandbox'
+            'git: change markers, diffs, history and sync'
+            'lcms2: WebView color management'
+            'libepoxy: WebView rendering'
+            'libsoup3: WebView networking'
+            'libwebp: WebView images'
             'noto-fonts-emoji: color emoji'
             'openssh: remote folders'
+            'xdg-dbus-proxy: WebView sandbox'
             'xdg-desktop-portal: system folder picker'
             'zenity: fallback folder picker'
             'kdialog: fallback folder picker')
@@ -25,8 +32,14 @@ sha256sums_aarch64=('fa1754c54ff6c47b2fe578722d26243f898ccd472350b81d40e4a082c22
 package() {
   cd quack
   # Leave out quack-libs. Arch provides SDL3.
-  # quack-ext is missing from releases before extensions.
-  install -Dm755 -t "$pkgdir/usr/bin" quack quack-lsp $(ls quack-ext 2>/dev/null)
+  install -Dm755 -t "$pkgdir/usr/bin" quack quack-lsp
+  # Older archives predate one or both of these helpers.
+  local helper
+  for helper in quack-ext quack-webview; do
+    if [[ -f $helper ]]; then
+      install -Dm755 -t "$pkgdir/usr/bin" "$helper"
+    fi
+  done
   install -Dm644 -t "$pkgdir/usr/share/applications" share/applications/quack.desktop
   cp -r --no-preserve=ownership share/icons "$pkgdir/usr/share/"
   install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" LICENSE THIRD_PARTY_NOTICES

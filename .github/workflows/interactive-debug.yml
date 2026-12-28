@@ -3,6 +3,8 @@ run-name: Desktop tests · ${{ inputs.os }} ${{ inputs.architecture }} · ${{ in
 on:
   workflow_call:
     inputs:
+      candidate:
+        type: string
       os:
         type: string
         required: true
@@ -74,6 +76,7 @@ jobs:
         id: select
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_CANDIDATE: ${{ inputs.candidate }}
           OS: ${{ inputs.os }}
           ARCH: ${{ inputs.architecture }}
           BUILD: ${{ inputs.build }}

@@ -3,6 +3,9 @@ name: BSD desktop tests
 on:
   workflow_dispatch:
   workflow_call:
+    inputs:
+      candidate:
+        type: string
   # A release tag can restore caches from main, but not from a previous tag.
   # Seed the guest images on main whenever their definition changes.
   push:
@@ -50,11 +53,16 @@ jobs:
           # Match the guest package versions for the pure Go build cache.
           go-version: ${{ matrix.os == 'openbsd' && '1.27.1' || '1.27.5' }}
       - name: Vendor dependencies and set the release version
+        env:
+          TAG: ${{ inputs.candidate }}
         run: |
           go mod vendor
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
-            [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ ]]
-            echo "QUACK_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+            TAG=$GITHUB_REF_NAME
+          fi
+          if [[ -n "$TAG" ]]; then
+            [[ "$TAG" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ ]]
+            echo "QUACK_VERSION=${TAG#v}" >> "$GITHUB_ENV"
           fi
       # The VM action picks QEMU's "max" CPU for FreeBSD. Its emulated SVE and
       # SME damage data in the guest, so use a CPU without them.
@@ -170,21 +178,21 @@ jobs:
           .github/gui/copy.sh in "$guest"
           ssh "$guest" 'cd quack-build && sh .github/gui/bsd.sh build'
       - name: Collect the NetBSD SDL3 cache
-        if: matrix.os == 'netbsd' && steps.sdl.outputs.cache-hit != 'true' && github.ref_type != 'tag'
+        if: matrix.os == 'netbsd' && steps.sdl.outputs.cache-hit != 'true' && github.ref_type != 'tag' && !inputs.candidate
         shell: bash
         run: .github/gui/copy.sh out netbsd .sdl3
       - name: Save the NetBSD SDL3 cache
-        if: matrix.os == 'netbsd' && steps.sdl.outputs.cache-hit != 'true' && github.ref_type != 'tag'
+        if: matrix.os == 'netbsd' && steps.sdl.outputs.cache-hit != 'true' && github.ref_type != 'tag' && !inputs.candidate
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
         with:
           path: .sdl3
           key: ${{ steps.sdl.outputs.cache-primary-key }}
       - name: Collect the Go build cache
-        if: steps.compiled.outputs.cache-hit != 'true' && github.ref_type != 'tag'
+        if: steps.compiled.outputs.cache-hit != 'true' && github.ref_type != 'tag' && !inputs.candidate
         shell: bash
         run: .github/gui/copy.sh out "${TARGET%-*}" .go-cache
       - name: Save the Go build cache
-        if: steps.compiled.outputs.cache-hit != 'true' && github.ref_type != 'tag'
+        if: steps.compiled.outputs.cache-hit != 'true' && github.ref_type != 'tag' && !inputs.candidate
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
         with:
           path: .go-cache

@@ -77,7 +77,7 @@ func TestSidebarDividerHighlight(t *testing.T) {
 		a.drawHandles()
 		got := false
 		for _, q := range a.list {
-			got = got || int(q.x) == a.px(a.Width)-2 && q.w == 2 && q.color&0xffffff == a.blue
+			got = got || int(q.x) == a.px(a.Width)-2 && q.w == 3 && q.color&0xffffff == a.blue
 		}
 		if got != want {
 			t.Fatal("wrong divider highlight", got, a.mx, a.Width, a.drag)
@@ -593,7 +593,7 @@ func TestDividerThicknessDuringResize(t *testing.T) {
 			a.list = a.list[:0]
 			a.drawHandles()
 			a.highlightPanelHandle(box{0, pos, 300, 30})
-			if len(a.list) != 2 || a.list[0].w != 2 || a.list[0].x+2 != edge || a.list[1].h != 2 || a.list[1].y != edge {
+			if len(a.list) != 2 || a.list[0].w != 3 || a.list[0].x+1 != right.x || a.list[1].h != 3 || a.list[1].y+1 != top.y {
 				t.Fatalf("scale %v position %d: unexpected resize highlights %v", s, pos, a.list)
 			}
 		}

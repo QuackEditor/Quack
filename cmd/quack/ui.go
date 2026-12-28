@@ -205,12 +205,12 @@ func (a *app) sidebar() {
 	a.rightLine(a.Width, start, a.h-start, a.border)
 }
 
-// Resize feedback stays two device pixels wide at every display scale.
-const handlePixels = 2
+// Center the highlight on the idle divider with one device pixel on either side.
+const handlePixels = 3
 
 func (p *painter) highlightPanelHandle(b box) {
 	r := p.drawRect(b)
-	p.emit(r.x, r.y, r.w, handlePixels, -1, 0, p.blue)
+	p.emit(r.x, r.y-handlePixels/2, r.w, handlePixels, -1, 0, p.blue)
 }
 
 // Highlight a resize handle above everything in the window except popups.
@@ -225,7 +225,8 @@ func (a *app) drawHandles() {
 	}
 	if corner || a.drag == "split" || a.drag == "" && a.onSplit(a.mx) && !a.popupOpen() && !a.confirming() {
 		top := a.drawY(a.searchRow().y)
-		a.emit(a.drawX(a.Width)-handlePixels, top, handlePixels, a.drawY(a.contentBottom())-top, -1, 0, a.blue)
+		center := a.drawX(a.Width) - 1
+		a.emit(center-handlePixels/2, top, handlePixels, a.drawY(a.contentBottom())-top, -1, 0, a.blue)
 	}
 }
 

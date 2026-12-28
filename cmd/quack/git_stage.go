@@ -71,7 +71,7 @@ func blobLines(ctx context.Context, root, oid string) ([]string, error) {
 	return gitLines(buf.Bytes())
 }
 
-func stagedDelta(ctx context.Context, root string, f stagedFile) (gitDelta, error) {
+func stagedVersions(ctx context.Context, root string, f stagedFile) (gitDelta, error) {
 	var d gitDelta
 	var err error
 	if f.oldMode == "160000" || f.mode == "160000" {
@@ -82,6 +82,11 @@ func stagedDelta(ctx context.Context, root string, f stagedFile) (gitDelta, erro
 		return d, err
 	}
 	d.after, err = blobLines(ctx, root, f.after)
+	return d, err
+}
+
+func stagedDelta(ctx context.Context, root string, f stagedFile) (gitDelta, error) {
+	d, err := stagedVersions(ctx, root, f)
 	if err != nil {
 		return d, err
 	}
@@ -97,6 +102,23 @@ func stagedDelta(ctx context.Context, root string, f stagedFile) (gitDelta, erro
 		}
 	}
 	return d, nil
+}
+
+// Replace the entire range Git grouped under one @@ heading. Context
+// matches on both sides. Use the original blobs to retain exact bytes even
+// for lines that were shortened for display.
+func (d gitDelta) replaceChunk(h gitHunk, reverse bool) (string, error) {
+	base, source := d.before, d.after
+	start, end := h.old, h.old+h.removed
+	from, to := h.line, h.line+h.added
+	if reverse {
+		base, source = source, base
+		start, end, from, to = from, to, start, end
+	}
+	if start < 0 || end < start || end > len(base) || from < 0 || to < from || to > len(source) {
+		return "", errChangeMoved
+	}
+	return strings.Join(base[:start], "") + strings.Join(source[from:to], "") + strings.Join(base[end:], ""), nil
 }
 
 // Rebuild just the index version. Context always comes from the original
@@ -188,7 +210,9 @@ func (d gitDelta) newStart(sel *gitSelection, reverse bool) bool {
 type stageRequest struct {
 	status    gitStatus
 	item      entry
-	selection *gitSelection // nil for a whole file
+	selection *gitSelection // picked lines in a file comparison
+	chunk     *gitHunk      // complete @@ range from the overview, including context
+	workID    string        // Git's full working blob ID from the patch
 	expected  []gitHunk     // source ranges used by the split selection
 	tab       *tab
 	snapshot  *tree
@@ -243,11 +267,14 @@ func cleanID(ctx context.Context, root, name, index, text string) (string, error
 // Work in the same representation as Git's index. Validate CRLF conversion
 // with Git itself. A custom filter that rewrites arbitrary lines cannot be
 // mapped safely back to an editor selection.
-func cleanLines(ctx context.Context, root, name, index string, b []byte) ([]string, error) {
+func cleanLines(ctx context.Context, root, name, index, expected string, b []byte) ([]string, error) {
 	text := string(b)
 	oid, err := cleanID(ctx, root, name, index, text)
 	if err != nil {
 		return nil, err
+	}
+	if expected != "" && oid != expected {
+		return nil, errChangeMoved
 	}
 	for _, candidate := range []string{text, strings.ReplaceAll(text, "\r\n", "\n")} {
 		got, err := gitRun(ctx, root, candidate, "hash-object", "--stdin")
@@ -286,7 +313,7 @@ func (r stageRequest) workDelta(ctx context.Context, root string) (gitDelta, str
 		if err != nil {
 			return d, "", err
 		}
-		d.after, err = cleanLines(ctx, root, name, m.index, b)
+		d.after, err = cleanLines(ctx, root, name, m.index, r.workID, b)
 		if err != nil {
 			return d, "", err
 		}
@@ -296,6 +323,9 @@ func (r stageRequest) workDelta(ctx context.Context, root string) (gitDelta, str
 				mode = "100755"
 			}
 		}
+	}
+	if r.chunk != nil {
+		return d, mode, nil
 	}
 	if len(d.before) == 0 || len(d.after) == 0 {
 		d.hunks = []gitHunk{{removed: len(d.before), added: len(d.after)}}
@@ -318,6 +348,15 @@ func (r stageRequest) run(ctx context.Context, root string) error {
 	unstage := r.item.staged
 	f := g.staged[name]
 	repo := gitRoot(root, g.prefix)
+	if r.workID != "" {
+		// Pin the file across both checks. cleanLines also verifies its contents
+		// against the patch that was on screen when the button was pressed.
+		info, err := os.Lstat(filepath.Join(root, name))
+		if err != nil || !info.Mode().IsRegular() {
+			return errChangeMoved
+		}
+		r.disk = info
+	}
 	check := func() error {
 		now := readGitStatus(ctx, root, gitStatus{})
 		if now.branch == "" || now.head != g.head || now.prefix != g.prefix || now.branch != g.branch || !maps.Equal(now.staged, g.staged) {
@@ -347,7 +386,7 @@ func (r stageRequest) run(ctx context.Context, root string) error {
 	if err := check(); err != nil {
 		return err
 	}
-	if r.selection == nil {
+	if r.selection == nil && r.chunk == nil {
 		if unstage {
 			args := []string{"--literal-pathspecs", "reset", "-q", "--", name}
 			if f.kind == gitRenamed {
@@ -367,7 +406,11 @@ func (r stageRequest) run(ctx context.Context, root string) error {
 	var mode string
 	var err error
 	if unstage {
-		d, err = stagedDelta(ctx, repo, f)
+		if r.chunk != nil {
+			d, err = stagedVersions(ctx, repo, f)
+		} else {
+			d, err = stagedDelta(ctx, repo, f)
+		}
 		mode = f.mode
 		if mode == "000000" {
 			mode = f.oldMode
@@ -387,7 +430,12 @@ func (r stageRequest) run(ctx context.Context, root string) error {
 	}) {
 		return errChangeMoved
 	}
-	data, err := d.selected(r.selection, unstage)
+	var data string
+	if r.chunk != nil {
+		data, err = d.replaceChunk(*r.chunk, unstage)
+	} else {
+		data, err = d.selected(r.selection, unstage)
+	}
 	if err != nil {
 		return err
 	}
@@ -529,7 +577,8 @@ func (a *app) startStage(r *stageRequest) {
 		a.message("Wait for the current operation to finish")
 		return
 	}
-	if !r.item.staged {
+	// Overview hunks refer to saved content. Leave any unsaved draft alone.
+	if !r.item.staged && r.chunk == nil {
 		for _, t := range a.Tabs {
 			if t.Untitled || t.Name != r.item.name {
 				continue
@@ -558,7 +607,9 @@ func (a *app) applyStage(r *stageRequest) {
 	if r.item.staged {
 		msg = "Unstaged"
 	}
-	if r.selection != nil {
+	if r.chunk != nil {
+		msg += " hunk"
+	} else if r.selection != nil {
 		msg += " selection"
 	}
 	a.runGitJob(msg, false, r.run)

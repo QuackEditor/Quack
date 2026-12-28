@@ -130,27 +130,186 @@ func TestChangesOverviewRefresh(t *testing.T) {
 	defer a.closeReview()
 	a.toggleGitView()
 	a.openReview(a.entries[0])
-	refresh := func() {
-		t.Helper()
-		a.git.requested = true
-		deadline := time.Now().Add(5 * time.Second)
-		for a.git.requested || a.git.result != nil || a.review.busy() {
-			a.pollGit(time.Now())
-			a.pollOverview(a.overview())
-			if time.Now().After(deadline) {
-				t.Fatal("timed out refreshing changes")
-			}
-			time.Sleep(time.Millisecond)
-		}
-	}
 	must(t, os.WriteFile(path, []byte("another edit\n"), 0644))
-	refresh()
+	a.git.requested = true
+	waitStageOverview(t, a)
 	if o := a.overview(); o == nil || len(o.files) != 1 || o.files[0].lines[1].text != "another edit" {
 		t.Fatal("refresh missed new content at the same path", o)
 	}
 	run("add", "change")
-	refresh()
+	a.git.requested = true
+	waitStageOverview(t, a)
 	if o := a.overview(); o == nil || len(o.files) != 0 || o.note != "No changes" {
 		t.Fatal("expected an empty overview after staging", o)
 	}
+}
+
+func waitStageOverview(t *testing.T, a *app) *commitOverview {
+	t.Helper()
+	waitGitAction(t, a)
+	deadline := time.Now().Add(5 * time.Second)
+	for a.git.requested || a.git.result != nil || a.review.busy() {
+		a.pollGit(time.Now())
+		a.pollOverview(a.overview())
+		if time.Now().After(deadline) {
+			t.Fatal("overview did not refresh", a.notice)
+		}
+		time.Sleep(time.Millisecond)
+	}
+	o := a.overview()
+	if o == nil || a.review == nil || o.note != "" && o.note != "No changes" {
+		t.Fatal("lost the changes page", o, a.notice)
+	}
+	return o
+}
+
+func TestChangesOverviewStageButtons(t *testing.T) {
+	root, run := gitFixture(t)
+	path := filepath.Join(root, "mix")
+	write := func(text string) { must(t, os.WriteFile(path, []byte(text), 0644)) }
+	first := "a\r\nkeep\r\nb\r\n"
+	changed := "A\r\nextra\r\nkeep\r\nB\r\n"
+	middle := strings.Repeat("same\r\n", 12)
+	tail := strings.Repeat("w", overviewText+20) + "last"
+	base := first + middle + "end"
+	work := changed + middle + tail
+	write(base)
+	run("add", ".")
+	run("commit", "-qm", "base")
+	write(work)
+	a := historyApp(t, root)
+	defer a.closeReview()
+	a.w, a.h, a.Width = 970, 850, 245
+	prepareStatusPainter(a)
+	overviewGlyphs(a)
+	a.open("mix")
+	d := a.doc()
+	a.typed("draft")
+	draft := d.root
+	a.toggleGitView()
+	open := func(staged bool) {
+		a.openReview(entry{dir: true, staged: staged})
+		waitStageOverview(t, a)
+	}
+	// Click the actual heading, counting @@ groups from one. Zero is the file.
+	click := func(which int, label string) {
+		t.Helper()
+		o := a.overview()
+		s := a.overviewList()
+		if len(o.files) != 1 {
+			t.Fatal(label, o.files, a.notice)
+		}
+		f := &o.files[0]
+		line, y, h := overviewHead, s.top(), s.stride+a.overviewRise()
+		if which > 0 {
+			for i, r := range o.rows {
+				if r.line >= 0 && f.lines[r.line].sign == '@' {
+					which--
+					if which == 0 {
+						line, y, h = r.line, s.origin()+i*s.stride, s.stride
+						break
+					}
+				}
+			}
+		}
+		b, action := a.overviewStageButton(f, line, y, h)
+		if which != 0 || b.w == 0 || action.label != label {
+			t.Fatal("wrong button", action, b, which, label)
+		}
+		e := event{kind: evDown, x: b.x + b.w/2, y: b.y + b.h/2, button: 1, clicks: 1}
+		a.mouse(e)
+		e.kind = evUp
+		a.mouse(e)
+		if a.gitJob == nil {
+			t.Fatalf("%s didn't start: %s (%s)", label, a.notice, a.dialog)
+		}
+		waitStageOverview(t, a)
+	}
+	open(false)
+	click(2, "Stage Hunk")
+	gitText(t, root, ":mix", first+middle+tail)
+	click(1, "Stage Hunk")
+	gitText(t, root, ":mix", work)
+	open(true)
+	click(1, "Unstage Hunk")
+	gitText(t, root, ":mix", first+middle+tail)
+	click(0, "Unstage File")
+	gitText(t, root, ":mix", base)
+	if data, err := os.ReadFile(path); err != nil || string(data) != work || d.root != draft || !d.dirty() {
+		t.Fatal("hunk actions changed the working file or draft")
+	}
+	// The file action keeps the usual save prompt.
+	open(false)
+	s := a.overviewList()
+	b, _ := a.overviewStageButton(&a.overview().files[0], overviewHead, s.top(), s.stride+a.overviewRise())
+	e := event{kind: evDown, button: 1, x: b.x + 3, y: b.y + 4, clicks: 2}
+	a.mouse(e)
+	if a.gitJob != nil || a.pendingStage != nil {
+		t.Fatal("double click staged another file")
+	}
+	e.clicks = 1
+	a.mouse(e)
+	if a.dialog != "stage" {
+		t.Fatal("did not confirm saving the draft")
+	}
+	a.confirmStage(false)
+	gitText(t, root, ":mix", base)
+	// Changing text at identical line numbers invalidates the displayed patch.
+	write(strings.Replace(work, "extra", "other", 1))
+	click(1, "Stage Hunk")
+	gitText(t, root, ":mix", base)
+	if a.notice != errChangeMoved.Error() {
+		t.Fatal("missing stale patch message", a.notice)
+	}
+}
+
+func TestChangesOverviewStageNewAndDeleted(t *testing.T) {
+	root, run := gitFixture(t)
+	gone := filepath.Join(root, "gone")
+	must(t, os.WriteFile(gone, []byte("old\n"), 0644))
+	run("add", ".")
+	run("commit", "-qm", "base")
+	must(t, os.Remove(gone))
+	must(t, os.WriteFile(filepath.Join(root, "new"), []byte("new\n"), 0644))
+	must(t, os.WriteFile(filepath.Join(root, "binary"), []byte("zero\x00"), 0644))
+	a := historyApp(t, root)
+	defer a.closeReview()
+	a.toggleGitView()
+	for _, staged := range []bool{false, true} {
+		a.openReview(entry{dir: true, staged: staged})
+		o := waitStageOverview(t, a)
+		if len(o.files) != 3 || o.files[0].name != "binary" {
+			t.Fatal("missing files", o.files)
+		}
+		a.foldOverview(o, 0)
+		for _, name := range []string{"gone", "new", "binary"} {
+			o := waitStageOverview(t, a)
+			for i := range o.files {
+				f := &o.files[i]
+				if f.name != name {
+					continue
+				}
+				line := 0
+				if name == "binary" {
+					if !f.folded {
+						t.Fatal("refresh unfolded the other file")
+					}
+					line = overviewHead
+				}
+				a.stageOverview(f, line)
+				break
+			}
+			if a.gitJob == nil {
+				t.Fatal("action unavailable", name, staged, a.notice)
+			}
+			waitStageOverview(t, a)
+			if _, ok := a.git.staged[name]; ok == staged {
+				t.Fatal(name, staged, a.notice)
+			}
+		}
+		if a.overview().note != "No changes" {
+			t.Fatal("expected an empty section")
+		}
+	}
+	gitText(t, root, ":gone", "old\n")
 }

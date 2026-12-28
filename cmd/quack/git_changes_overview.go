@@ -17,7 +17,7 @@ func (g gitStatus) changesOverview(ctx context.Context, root string, staged bool
 	if staged {
 		args = append(args, "--cached", "--no-relative", "--find-renames")
 	} else {
-		args = append(args, "--relative", "--no-renames")
+		args = append(args, "--relative", "--no-renames", "--full-index")
 		if g.conflicts {
 			// Combined diffs have multiple old sides. Compare against ours.
 			args = append(args, "--ours")
@@ -86,6 +86,7 @@ func (f *overviewFile) readUntracked(root string, total int) string {
 	case st.Size() > maxDiffBytes || total >= overviewLines:
 		return errPreviewLarge.Error()
 	default:
+		f.disk = st
 		var file *os.File
 		file, err = os.Open(path)
 		if err == nil {
@@ -123,8 +124,24 @@ func (a *app) openChangesOverview(e entry) {
 	if e.staged {
 		title, count = "HEAD → Staged", len(g.staged)
 	}
+	// A stage action refreshes the page. Other files should stay folded.
+	var folded map[string]bool
+	if r := a.review; r != nil && r.item == e && r.page != nil {
+		folded = make(map[string]bool)
+		for i := range r.page.files {
+			if f := &r.page.files[i]; f.folded {
+				folded[f.name] = true
+			}
+		}
+	}
 	o := loadOverview(a.root, title, count, func(ctx context.Context, root string) ([]overviewFile, error) {
-		return g.changesOverview(ctx, root, e.staged)
+		files, err := g.changesOverview(ctx, root, e.staged)
+		if len(folded) > 0 {
+			for i := range files {
+				files[i].folded = folded[files[i].name]
+			}
+		}
+		return files, err
 	})
 	a.review = &gitReview{item: e, page: o, cancel: o.cancel, labelAt: gitProgressDeadline()}
 	a.hold.wait(a.review.labelAt)
@@ -151,4 +168,97 @@ func (a *app) openChangeFromOverview(name string, line int) {
 	} else if line > 0 && a.activeName() == name && a.doc() != nil {
 		a.goTo(jumpTarget{line: line, column: 1}, location{})
 	}
+}
+
+// File and @@ headings use the same right edge, including the pinned file.
+// Commit overviews and merge conflicts are read-only here.
+func (a *app) overviewStageButton(f *overviewFile, line, y, height int) (box, treeAction) {
+	r := a.review
+	if r == nil || r.page == nil || f.kind == gitConflict {
+		return box{}, treeAction{}
+	}
+	item := entry{name: f.name, staged: r.item.staged}
+	if !a.canStageRow(item) {
+		return box{}, treeAction{}
+	}
+	req := stageRequest{item: item}
+	action := req.action("Hunk")
+	w := a.width(&a.small, action.label) + 16
+	if line == overviewHead {
+		action = req.action("File")
+	} else if (f.kind == gitUntracked && f.disk == nil) || f.mode == "160000" || f.oldMode == "160000" || f.mode == "120000" || f.oldMode == "120000" {
+		// Symlinks and submodules can only be staged as a whole.
+		return box{}, treeAction{}
+	}
+	if a.w-a.Width < w+220 {
+		w = 24
+	}
+	h := min(toolHeight, height-2)
+	return box{a.w - scrollW - 8 - w, y + (height-h)/2, w, h}, action
+}
+
+func (a *app) drawOverviewStage(b box, action treeAction, over bool) {
+	over = over && b.has(a.mx, a.my)
+	if b.w == 24 {
+		a.fillBox(b, a.toolRest())
+		a.toolIcon(b, action.icon, over, false)
+	} else {
+		a.toolButton(b, action.label, false, over)
+	}
+}
+
+func (a *app) overviewStageAt(o *commitOverview, r overviewRow, x, y int) bool {
+	if a.review == nil {
+		return false
+	}
+	f := &o.files[r.file]
+	if r.line != overviewHead && (r.line < 0 || r.line >= len(f.lines) || f.lines[r.line].sign != '@') {
+		return false
+	}
+	s := a.overviewList()
+	top, h := s.origin()+s.index(y)*s.stride, s.stride
+	if r.line == overviewHead {
+		top = s.origin() + o.heads[r.file]*s.stride - a.overviewRise()
+		h += a.overviewRise()
+		if file, pin := a.pinnedFile(s); file == r.file {
+			top = pin
+		}
+	}
+	b, _ := a.overviewStageButton(f, r.line, top, h)
+	return b.has(x, y)
+}
+
+func (a *app) stageOverview(f *overviewFile, line int) {
+	item := entry{name: f.name, staged: a.review.item.staged}
+	r := &stageRequest{item: item, status: a.git.gitStatus}
+	if item.staged {
+		if r.status.staged[f.name] != f.stagedFile {
+			a.message(errChangeMoved.Error())
+			return
+		}
+	} else if m := r.status.paths[f.name]; m.work <= gitIgnored || m.work == gitConflict || m.index != f.before {
+		a.message(errChangeMoved.Error())
+		return
+	}
+	if line != overviewHead {
+		old, removed, next, added, ok := chunkRange(f.lines[line].text)
+		if !ok {
+			a.message(errChangeMoved.Error())
+			return
+		}
+		if removed > 0 {
+			old--
+		}
+		if added > 0 {
+			next--
+		}
+		r.chunk = &gitHunk{old: old, removed: removed, line: next, added: added}
+		if !item.staged {
+			r.disk = f.disk
+			if f.kind != gitDeleted && f.kind != gitUntracked {
+				r.workID = f.after
+			}
+		}
+	}
+	a.startStage(r)
 }

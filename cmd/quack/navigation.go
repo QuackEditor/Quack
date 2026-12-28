@@ -58,7 +58,7 @@ func (nav *navigation) rename(old, next string) {
 }
 
 func (t *tab) location() location {
-	if t == nil || t.merges() {
+	if t == nil || t.page != nil || t.merges() {
 		return location{}
 	}
 	if d := t.doc; d != nil {

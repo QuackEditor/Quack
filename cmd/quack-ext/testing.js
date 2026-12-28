@@ -239,9 +239,9 @@ const methods = {
     return selected.sort((a, b) => a - b)
   },
   "ui.actionPage": q => methods["ui.showPage"](q),
-  "ui.showPage": ({ title, markdown, actions }) => {
+  "ui.showPage": ({ title, markdown, actions, tab }) => {
     if (markdown.length > 256 << 10) reject("TooLarge", "A page can have at most 256 KiB")
-    state.pages.push(actions ? { title, markdown, actions } : { title, markdown })
+    state.pages.push({ title, markdown, ...(actions && { actions }), ...(tab && { tab }) })
     return null
   },
   "ui.showView": ({ view }) => { state.view = view; return null },

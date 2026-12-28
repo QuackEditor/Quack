@@ -10,10 +10,11 @@ import (
 	"github.com/QuackEditor/Quack/internal/lspbridge"
 )
 
-// A page of an extension covers the editor until the user closes it or opens
-// something else. It is a hover card of the size of the editor, measured a
-// few blocks at a time, so that a long page doesn't hold up a frame.
+// An extension page covers the editor or lives in its own tab. Measure
+// its hover card a few blocks at a time so long pages don't hold up a frame.
 type extensionPage struct {
+	tab              *extbridge.PageTab
+	refresh          uint64
 	owner            *installedExtension
 	actions          []extbridge.PageAction
 	preview          *editProposal
@@ -129,18 +130,24 @@ func (a *app) pageOver() pageOver {
 
 // The page on screen, if any.
 func (a *app) page() *extensionPage {
-	if p := a.extensions.page; p != nil && a.session != nil && p.over == a.pageOver() {
+	if a.session == nil {
+		return nil
+	}
+	if p := a.extensions.page; p != nil && p.over == a.pageOver() {
 		return p
+	}
+	if t := a.current(); t != nil && t.page != nil && a.revision == nil && a.review == nil && a.syncUI.editor == nil && a.inspection() == nil {
+		return t.page
 	}
 	return nil
 }
 
 func (a *app) showPage(p *extensionPage) {
-	old := a.page()
+	old := a.extensions.page
 	if old != nil && old.extension == p.extension && old.title == p.title {
 		p.wantRow = max(old.card.row, old.wantRow) // a newer version of the same page
 	}
-	a.closePage()
+	a.hidePage()
 	if a.settings == nil {
 		a.dismissHover()
 	}
@@ -151,11 +158,23 @@ func (a *app) showPage(p *extensionPage) {
 }
 
 func (a *app) closePage() {
+	if p := a.page(); p != nil && p.tab != nil {
+		a.removeTab(a.Active, false)
+		return
+	}
+	a.hidePage()
+}
+
+// Switching tabs dismisses overlays, but leaves a page tab and its scroll intact.
+func (a *app) hidePage() {
 	p := a.extensions.page
+	if p == nil {
+		p = a.page()
+	}
 	if p == nil {
 		return
 	}
-	a.releaseHoverCard(&p.card)
+	a.releasePage(p)
 	a.extensions.page, a.paint = nil, true
 	if a.session != nil {
 		a.bindEditor()
@@ -237,12 +256,11 @@ func (a *app) layoutPage(p *extensionPage) {
 
 // Go on with the rest between frames.
 func (a *app) pollPage() {
-	p := a.extensions.page
-	if p == nil {
-		return
+	if p := a.extensions.page; p != nil && (a.session == nil || p.over != a.pageOver()) {
+		a.hidePage()
 	}
-	if a.page() == nil {
-		a.closePage()
+	p := a.page()
+	if p == nil {
 		return
 	}
 	if p.opening != nil {

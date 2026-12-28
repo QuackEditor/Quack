@@ -106,7 +106,9 @@ func (a *app) closeSavedFrom(first int, except *tab) {
 			keep = append(keep, t)
 			continue
 		}
-		if t.Untitled {
+		if t.page != nil {
+			a.releasePage(t.page)
+		} else if t.Untitled {
 			a.forgetUntitled(t)
 		} else {
 			a.nav.closed.push(t.location())

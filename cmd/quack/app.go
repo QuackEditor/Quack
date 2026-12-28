@@ -360,11 +360,15 @@ func (a *app) activate(i int) {
 	if i >= 0 && i < len(a.Tabs) && a.Tabs[i].doc != nil {
 		a.checkTab(a.Tabs[i], false, a.stat)
 	}
+	previous := a.current()
 	a.showTab(i)
+	if t := a.current(); t != nil && t.page != nil && t != previous {
+		a.refreshPageTab(t.page)
+	}
 }
 
 func (a *app) showTab(i int) {
-	a.closePage()
+	a.hidePage()
 	a.leaveMerge()
 	var kept *keptDiff
 	stashed := "" // the last tab on screen, if it came from a commit
@@ -435,6 +439,11 @@ func (a *app) showTab(i int) {
 		a.clearSearch()
 	}
 	t := a.Tabs[i]
+	if t.page != nil {
+		a.bindEditor()
+		a.paint = true
+		return
+	}
 	if t.diff != nil {
 		a.openKept(t)
 		return
@@ -503,7 +512,9 @@ func (a *app) removeTab(i int, discard bool) {
 	if i == a.Active && a.mergeTabOpen() && !a.leaveMerge() {
 		return
 	}
-	if t := a.Tabs[i]; t.Untitled {
+	if t := a.Tabs[i]; t.page != nil {
+		a.releasePage(t.page)
+	} else if t.Untitled {
 		a.forgetUntitled(t)
 	} else {
 		a.nav.closed.push(t.location())

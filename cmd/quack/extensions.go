@@ -129,6 +129,7 @@ type extensionRun struct {
 	view         *extensionView
 	cancelled    bool
 	createdDraft bool
+	openedPage   bool
 	stopFormat   context.CancelFunc
 	ext          *installedExtension
 	name         string
@@ -462,7 +463,14 @@ func (c *extensionClient) handle(m extbridge.Message) func(*app) {
 					c.reply(m.ID, nil, err)
 					return
 				}
-				a.showPage(page)
+				if q.Tab != nil {
+					if err := a.showPageTab(page, r, q.Tab); err != nil {
+						c.reply(m.ID, nil, err)
+						return
+					}
+				} else {
+					a.showPage(page)
+				}
 				r.origin = a.extensionOrigin()
 				c.reply(m.ID, nil, nil)
 			}
@@ -1426,7 +1434,7 @@ func (a *app) extensionsStopped(c *extensionClient, text string) {
 // Returns at once. The host ends when its input closes, or is killed.
 func (a *app) stopExtensions() {
 	if p := a.extensions.page; p != nil && p.owner != nil {
-		a.closePage()
+		a.hidePage()
 	}
 	if c := a.extensions.client; c != nil {
 		c.stop()
@@ -1545,7 +1553,7 @@ func (a *app) pollExtensions(now time.Time) {
 // When to poll again. Workers wake the window, so an idle host costs nothing.
 func (a *app) extensionWait() int {
 	x := &a.extensions
-	if x.client != nil && x.client.waiting() || x.page != nil && x.page.measuring() {
+	if p := a.page(); x.client != nil && x.client.waiting() || p != nil && p.measuring() {
 		return 1
 	}
 	wait := 30000
@@ -1583,6 +1591,7 @@ func (a *app) extensionsFound() {
 	}
 	if a.remote == nil {
 		a.resolveView(x.installed)
+		a.resolvePageTabs()
 		if a.session.problems.keep(func(id string) bool { return x.byID(id) != nil }) {
 			a.closeEmptyProblems()
 		}

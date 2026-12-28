@@ -135,6 +135,10 @@ type saveAsRequest struct {
 func (r *saveAsRequest) failed(text string) bool { return r.problem != "" && r.text == text }
 
 func (a *app) promptSaveAs(closeAfter bool) {
+	if a.page() != nil {
+		a.message("Read-only page")
+		return
+	}
 	if t := a.current(); t != nil && t.diff != nil {
 		a.message("Read-only revision")
 		return

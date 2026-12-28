@@ -327,3 +327,19 @@ func TestExtensionProblems(t *testing.T) {
 		t.Fatal("a scan closes the panel")
 	}
 }
+
+func TestExtensionBunPath(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	bin := t.TempDir()
+	t.Setenv("PATH", bin)
+	fallback := filepath.Join(home, ".bun", "bin")
+	must(t, os.MkdirAll(fallback, 0755))
+	for _, dir := range []string{fallback, bin} {
+		want := filepath.Join(dir, "bun")
+		must(t, os.WriteFile(want, []byte("#!/bin/sh\n"), 0755))
+		if got, err := extensionProgramPath("bun"); err != nil || got != want {
+			t.Fatalf("got %q, %v, want %q", got, err, want)
+		}
+	}
+}

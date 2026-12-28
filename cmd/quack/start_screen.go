@@ -49,7 +49,7 @@ func (a *app) startLayout() startLayout {
 		l.showName = true
 		head += nameHeight
 		if head+pathHeight+rows <= room {
-			l.pathText = a.fitName(&a.ui, a.root, min(480, width-2*startCopyWidth-8))
+			l.pathText = a.fitName(&a.ui, a.root, width-2*startCopyWidth-8)
 			head += pathHeight
 		}
 	}
@@ -96,7 +96,7 @@ func (a *app) drawStart() {
 	x, y := l.duck.x+l.duck.w/2, l.duck.y+l.duck.h
 	a.logo(iconProjectDuck, x, y-l.duck.h/2)
 	if l.showName {
-		name := a.fitName(&a.heading, filepath.Base(a.root), min(380, a.w-a.Width-40))
+		name := a.fitName(&a.heading, filepath.Base(a.root), a.w-a.Width-40)
 		a.label(&a.heading, x-a.width(&a.heading, name)/2, y+30, name, a.fg)
 	}
 	region := outsideEditor

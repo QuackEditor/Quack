@@ -511,6 +511,9 @@ func (a *app) mouse(e event) {
 		a.dialogAction(dismissPanel)
 		return
 	}
+	if a.web.client != nil && a.webMouse(e) {
+		return
+	}
 	if a.settings == nil && a.statusMouse(e, wasY) {
 		return
 	}

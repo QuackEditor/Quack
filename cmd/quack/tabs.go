@@ -248,6 +248,11 @@ func (a *app) tabAt(x, y int) (tabArea, bool) {
 }
 
 func (a *app) tabBar() {
+	if a.web.width > 0 {
+		a.w += a.web.width
+		a.full()
+		defer func() { a.w -= a.web.width; a.full() }()
+	}
 	a.muteProblems()
 	topBar := a.barHeight()
 	a.fill(a.Width, 0, a.w-a.Width, topBar, a.top)

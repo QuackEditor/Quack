@@ -14,6 +14,7 @@ import (
 // An extension page covers the editor or lives in its own tab. Measure
 // its content a few blocks at a time so long pages don't hold up a frame.
 type extensionPage struct {
+	web              bool
 	tab              *extbridge.PageTab
 	refresh          uint64
 	owner            *installedExtension
@@ -168,7 +169,7 @@ func (a *app) showPage(p *extensionPage) {
 }
 
 func (a *app) closePage() {
-	if p := a.page(); p != nil && p.tab != nil {
+	if p := a.page(); p != nil && (p.web || p.tab != nil) {
 		a.removeTab(a.Active, false)
 		return
 	}
@@ -323,6 +324,10 @@ func (a *app) pollPage() {
 }
 
 func (a *app) drawPage(p *extensionPage) {
+	if p.web {
+		a.drawWeb(webTab)
+		return
+	}
 	area := a.pageArea()
 	a.drawComparisonHeading()
 	mid := a.barHeight() + revisionBar/2
@@ -346,7 +351,7 @@ func (a *app) drawPage(p *extensionPage) {
 
 func (a *app) pageMouse(e event) bool {
 	p := a.page()
-	if p == nil || a.popupOpen() || a.drag != "" && !a.hoverDrag() {
+	if p == nil || p.web || a.popupOpen() || a.drag != "" && !a.hoverDrag() {
 		return false
 	}
 	c := &p.card

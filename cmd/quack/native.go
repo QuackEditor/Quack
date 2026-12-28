@@ -1020,6 +1020,7 @@ void main(){
  kind=origin.x<0. ? 1 : (origin.x>=1024. ? 2 : 0);
  ink=vec4((tint>>16u)&255u,(tint>>8u)&255u,tint&255u,255u-(tint>>24u))/255.;
  if(origin.x==-3.) ink.a*=1.-caretFade;
+ if(origin.x==-4. || origin.x==-5.){kind=int(-origin.x);uv=d/size;}
  if(map){
   kind=3;
   float rows=abs(origin.y);
@@ -1036,6 +1037,7 @@ flat in vec4 ink;
 flat in int kind;
 uniform sampler2D atlas;
 uniform sampler2D overview;
+uniform sampler2D webTab, webSide;
 out vec4 color;
 vec4 mapStroke(int row,float y){
  float top=float(row)*ink.y-y;
@@ -1066,6 +1068,10 @@ void main(){
   // Lift faint strokes after filtering, keeping gaps clear and full ink
   // at the original 204/255 opacity from paintLine.
   color.a+=0.5*color.a*(0.8-color.a);
+ }else if(kind==4){
+  color=texture(webTab,uv);
+ }else if(kind==5){
+  color=texture(webSide,uv);
  }else if(kind==2){
   ivec2 p=ivec2(uv*1024.);
   p.x=(p.x-1024)*4;
@@ -1123,6 +1129,11 @@ func (w *window) initGL() error {
 	s = C.CString("overview")
 	C.glUniform1i(C.glGetUniformLocation(p, s), 1)
 	C.free(unsafe.Pointer(s))
+	for i, name := range []string{"webTab", "webSide"} {
+		s = C.CString(name)
+		C.glUniform1i(C.glGetUniformLocation(p, s), C.GLint(2+i))
+		C.free(unsafe.Pointer(s))
+	}
 	var vao, vbo, tex C.GLuint
 	C.glGenVertexArrays(1, &vao)
 	C.glBindVertexArray(vao)
@@ -1231,5 +1242,37 @@ func (w *window) present() {
 	if w.macFramePending {
 		C.endMacProjectFrame()
 		w.macFramePending = false
+	}
+}
+
+// WPE renders into a shared BGRA buffer. The upload finishes before the
+// editor returns the frame to the helper. Unit zero belongs to the atlas.
+func (p *webPane) upload(w, h int, pixels []byte) {
+	C.glActiveTexture(C.GL_TEXTURE0 + C.GLenum(2+p.id%2))
+	defer C.glActiveTexture(C.GL_TEXTURE0)
+	if p.texture == 0 {
+		var t C.GLuint
+		C.glGenTextures(1, &t)
+		p.texture = uint32(t)
+		C.glBindTexture(C.GL_TEXTURE_2D, t)
+		C.glTexParameteri(C.GL_TEXTURE_2D, C.GL_TEXTURE_MIN_FILTER, C.GL_LINEAR)
+		C.glTexParameteri(C.GL_TEXTURE_2D, C.GL_TEXTURE_MAG_FILTER, C.GL_LINEAR)
+		C.glTexParameteri(C.GL_TEXTURE_2D, C.GL_TEXTURE_WRAP_S, C.GL_CLAMP_TO_EDGE)
+		C.glTexParameteri(C.GL_TEXTURE_2D, C.GL_TEXTURE_WRAP_T, C.GL_CLAMP_TO_EDGE)
+	}
+	ptr := unsafe.Pointer(&pixels[0])
+	if p.texW != w || p.texH != h {
+		C.glTexImage2D(C.GL_TEXTURE_2D, 0, C.GL_RGBA8, C.int(w), C.int(h), 0, C.GL_BGRA, C.GL_UNSIGNED_BYTE, ptr)
+		p.texW, p.texH = w, h
+	} else {
+		C.glTexSubImage2D(C.GL_TEXTURE_2D, 0, 0, 0, C.int(w), C.int(h), C.GL_BGRA, C.GL_UNSIGNED_BYTE, ptr)
+	}
+}
+
+func (p *webPane) release() {
+	if p.texture != 0 {
+		t := C.GLuint(p.texture)
+		C.glDeleteTextures(1, &t)
+		p.texture, p.texW, p.texH = 0, 0, 0
 	}
 }

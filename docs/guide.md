@@ -269,7 +269,7 @@ Enter `75%` in Go to Line to move three quarters of the way through the current 
 
 ### Word wrap
 
-Choose **Off**, **On** or **Auto** under **Settings → Editor → Word wrap**. **Auto** wraps files Quack identifies as Plain text or Markdown, including README files, reStructuredText and AsciiDoc. It leaves code unwrapped. New installations start on **Auto**. Existing **On** and **Off** settings carry over.
+Choose **Off**, **On** or **Auto** under **Settings → Editor → Word wrap**. **Auto** wraps files Quack identifies as Plain text or Markdown, including README files, reStructuredText and AsciiDoc. It leaves code unwrapped. **Auto** is the default. When you upgrade from the old two-way switch, **Off** becomes **Auto** and **On** stays on. Choosing **Off** in the new settings keeps wrapping off.
 
 Press **Alt+Z**, click the wrap icon beside the line ending in the status bar, or choose **Toggle Word Wrap** in the command palette. The underline shows when wrapping is on. Quack remembers your choice for that file in the project across restarts, even if you change the default. **Use Default Word Wrap** clears the choice for one file. **Settings → Project tools → Clear caches** clears all file wrap choices in the current project.
 

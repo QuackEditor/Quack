@@ -13,6 +13,7 @@ button { font-weight: 800; min-height: 36px }
 button:hover { color: var(--teal) }
 button:disabled { opacity: .48; cursor: default }
 button.square { width: 36px; flex: none; color: var(--muted) }
+.screens button, .pane-head button { -webkit-user-select: none; user-select: none }
 button.square:hover, #close:hover { color: var(--text); background: var(--wash) }
 button.star[aria-pressed=true], button.star:hover, #favorites[aria-pressed=true], #favorites i { color: var(--spark) }
 button[aria-pressed=true] .star-icon { fill: currentColor }

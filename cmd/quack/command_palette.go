@@ -10,7 +10,8 @@ type commandPalette struct {
 	auth         *authPrompt
 	submit       func(string)
 	choose       func(int)
-	cancel       func() // stops the read that fills the list
+	alias        func(string) string // another name for an exact match
+	cancel       func()              // stops the read that fills the list
 	field        input
 	hint         string
 	empty        string
@@ -36,6 +37,8 @@ type commandPalette struct {
 // Leave out commands that can't work in this project or view.
 func (a *app) offers(c command) bool {
 	switch c.id {
+	case pickLanguage:
+		return a.comparedFile() == ""
 	case toggleWordWrap, defaultWordWrap:
 		return a.wrapPath() != ""
 	case restoreHead, restoreIndex:
@@ -151,6 +154,10 @@ func (a *app) filterCommands() {
 		return
 	}
 	var exact, other, fuzzy []command
+	alias := ""
+	if p.alias != nil && q != "" {
+		alias = strings.ToLower(p.alias(q))
+	}
 	keyQuery := strings.ReplaceAll(q, " ", "")
 	byKey := strings.Contains(keyQuery, "+") || strings.HasPrefix(keyQuery, "f") || p.profile == vimMode && keyQuery != ""
 	for _, c := range p.all {
@@ -171,7 +178,7 @@ func (a *app) filterCommands() {
 			}
 		}
 		switch {
-		case name == q || start == q:
+		case name == q || start == q || alias != "" && start == alias:
 			exact = append(exact, c)
 		case strings.HasPrefix(name, q) || strings.HasPrefix(start, q):
 			p.matches = append(p.matches, c)

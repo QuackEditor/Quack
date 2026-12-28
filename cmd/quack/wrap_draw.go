@@ -25,9 +25,7 @@ func (a *app) wrappedDrawCodePane(list scrollList, d *document, edge, right int)
 		lo, _ := w.index.source(first)
 		hi, _ := w.index.source(last)
 		problems = a.lsp.diagnostics.visible(a.plainSourceLine(lo), a.plainSourceLine(hi), d.indent.size())
-		if sem := a.lsp.semantic; sem != nil && a.lsp.diagnostics.name == a.activeName() {
-			colors = sem.rows
-		}
+		colors = a.semanticRows(d)
 	}
 	q := a.search.text
 	if a.quick {

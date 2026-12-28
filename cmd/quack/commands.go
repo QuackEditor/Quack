@@ -125,6 +125,7 @@ const (
 	openNewWindow
 	checkoutBranch
 	pickEncoding
+	pickLanguage
 	toggleGraph
 	searchCommits
 	mergeOther
@@ -265,6 +266,7 @@ var commands = []command{
 	{"Convert Indentation to Tabs", "", 0, toTabs},
 	{"Convert Indentation to Spaces", "", 0, toSpaces},
 	{"Change File Encoding", "", 0, pickEncoding},
+	{"Change Language", "", 0, pickLanguage},
 	{"Recent Commands", "", 0, recentCommands},
 	{"Switch to Last Used Tab", "Q", alt, toggleLastTab},
 	{"Pin or Unpin Tab", "", 0, pinTab},
@@ -308,6 +310,9 @@ func (c command) available(d *document) bool {
 	}
 	if c.id == toggleWordWrap || c.id == defaultWordWrap {
 		return !d.binary()
+	}
+	if c.id == pickLanguage {
+		return d != nil && !d.binary()
 	}
 	if d != nil && d.readOnly {
 		switch c.id {
@@ -466,6 +471,8 @@ func (a *app) runCommand(c command) {
 		a.picker.selected = max(0, slices.Index(keyboardModes[:], a.prefs.KeyboardMode))
 	case pickEncoding:
 		a.pickEncoding()
+	case pickLanguage:
+		a.pickLanguage()
 	case toggleLineBlame, toggleFileBlame:
 		p := a.prefs
 		if c.id == toggleLineBlame {

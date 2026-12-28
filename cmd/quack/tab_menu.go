@@ -22,6 +22,7 @@ func (a *app) openTabMenu(x, y int) {
 		m.tabs = []tabMenuAction{
 			{treeAction{"pinTab", pin, iconPin}, "", false},
 			{treeAction{"revealFile", "Reveal File in Tree", iconFolder}, "Ctrl+Shift+E", m.tab.Untitled},
+			{treeAction{"copyPath", "Copy Path", iconClipboard}, "", m.tab.Untitled},
 			{treeAction{"closeTab", "Close Tab", iconClose}, "Ctrl+W", a.busy(m.tab)},
 			{treeAction{"closeRight", "Close Tabs to the Right", iconCloseRight}, "", !right},
 			{treeAction{"closeOthers", "Close All Other Tabs", iconCloseOthers}, "", !others},
@@ -51,6 +52,8 @@ func (a *app) chooseTabAction(target *tab, mode string) {
 		a.pinTab(target)
 	case "revealFile":
 		a.revealEntry(target.Name)
+	case "copyPath":
+		a.copyEntryPath(target.Name)
 	case "closeTab":
 		a.removeTab(i, false)
 	case "closeRight":

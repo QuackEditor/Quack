@@ -8,6 +8,7 @@ import (
 
 func TestLanguageComments(t *testing.T) {
 	for path, want := range map[string]string{
+		"app.ini": "; select", "config.cfg": "; select", ".gitconfig": "# select", ".editorconfig": "# select", "a.desktop": "# select", "app.service": "# select",
 		"a.sql": "-- select", "a.lua": "-- select", "Dockerfile": "# select", "Makefile": "# select", ".bashrc": "# select", "tmp.conf": "# select", "x.ps1": "# select", "a.tsx": "// select", "a.go": "// select", "a.css": "/* select */", "a.html": "<!-- select -->", "a.ml": "(* select *)",
 	} {
 		t.Run(path, func(t *testing.T) {

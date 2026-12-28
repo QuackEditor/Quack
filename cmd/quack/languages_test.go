@@ -209,7 +209,11 @@ func TestLanguageFences(t *testing.T) {
 	for i := range languages {
 		lang := &languages[i]
 		for _, ext := range strings.Fields(lang.ext) {
-			if got := syntaxFor("sample." + ext); int(got) != i {
+			name := "sample." + ext
+			if lang.flags&dotfile != 0 {
+				name = "." + ext
+			}
+			if got := syntaxFor(name); int(got) != i {
 				t.Errorf("%s: expected %s, got %s", ext, lang.name, languages[got].name)
 			}
 		}
@@ -251,6 +255,21 @@ func TestLanguageDetection(t *testing.T) {
 		{"check.pl", "use strict;", "Perl", perlCode},
 		{"tool", "#!/usr/bin/env python3\nprint(42)", "Python", pythonCode},
 		{"run", "#!/bin/bash\nset -eu", "Shell", shellCode},
+		{"app.INI", "[server]", "INI", iniCode},
+		{"app.cfg", "key: value", "INI", iniCode},
+		{"app.conf", "[server]", "INI", iniCode},
+		{"tool.conf", "#!/bin/sh\necho ok", "Shell", shellCode},
+		{"tool.cfg", "#!/usr/bin/env python3", "Python", pythonCode},
+		{"src/.editorconfig", "root = true", "EditorConfig", editorConfigCode},
+		{"src/.GITCONFIG", "[core]", "Git config", gitConfigCode},
+		{".gitmodules", "[submodule]", "Git config", gitConfigCode},
+		{"other.gitconfig", "plain", "Plain text", plainCode},
+		{"other.editorconfig", "plain", "Plain text", plainCode},
+		{"quack.desktop", "[Desktop Entry]", "Desktop Entry", desktopCode},
+		{"worker@.service", "[Unit]", "systemd", systemdCode},
+		{"system/worker.timer.d/local.conf", "[Timer]", "systemd", systemdCode},
+		{"system/service.d/default.conf", "[Service]", "systemd", systemdCode},
+		{"other.d/local.conf", "[server]", "INI", iniCode},
 		{"other.unknown", "Just text", "Plain text", plainCode},
 		{"schema.xml", "<example/>", "XML", htmlCode},
 		{"example.h", "struct Foo {};", "C/C++", cppCode},
@@ -330,6 +349,7 @@ func TestQuotePairingByLanguage(t *testing.T) {
 	for _, tc := range []struct{ file, pairs string }{
 		{"main.go", "'\"`"}, {"app.tsx", "'\"`"}, {"app.js", "'\"`"},
 		{"main.py", "'\""}, {"data.json", "\""}, {"data.json5", "'\""},
+		{"app.ini", "'\""}, {"test.service", "'\""}, {".gitconfig", "\""}, {"quack.desktop", "\""}, {".editorconfig", ""},
 	} {
 		for _, quote := range []string{"'", "\"", "`"} {
 			d := &document{path: tc.file, carets: []cursor{point(0)}}
@@ -349,7 +369,7 @@ func TestQuotePairingByLanguage(t *testing.T) {
 // viewport. Every token must advance without splitting UTF-8.
 func TestLanguageTokenProgress(t *testing.T) {
 	for i := int(goCode); i < len(languages); i++ {
-		name := "file." + strings.Fields(languages[i].ext)[0]
+		name := "." + strings.Fields(languages[i].ext)[0]
 		for _, sample := range []string{"# @ $ αβ🙂 <\n.0x -1.2e-6 \tvar", "r", "br##", "r###\"λ\n\"#\n\"###", "@\"", "'''", "b'α'", "/* / **/ //", "'''unfinished\n#\n'''\n", "0.", "$", "a-b-c: 123", "b", "##", "a'λ", "do\n\t\"héllo\\", "''", "(*λ*) #="} {
 			checkTokens(t, name, sample, nil)
 		}

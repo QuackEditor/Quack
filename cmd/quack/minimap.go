@@ -220,23 +220,24 @@ func (k *mapKey) paintSample(row []byte, t *tree, gaps lineGaps, y, size int, bu
 		b = t.read(at, at+mapPrefix)
 	}
 	b, _, _ = bytes.Cut(b, []byte{'\n'})
-	k.paintLine(row, b, size)
+	k.paintLine(row, b, size, 0, len(b))
 	return true
 }
 
 // Each sample is lexed independently. Do not recover multiline syntax
 // state by scanning the omitted lines between samples.
-func (k *mapKey) paintLine(row, b []byte, size int) {
+func (k *mapKey) paintLine(row, b []byte, size, from, to int) {
 	state := syntax{kind: k.kind}
 	cols := len(row) / 4
 	x := 0
 	start := true
 	paints := k.palette.syntaxColors()
-	for len(b) > 0 && x < cols {
+	for len(b) > 0 && to > 0 && x < cols {
 		n, role := state.next(&syntaxRoles, b, start)
 		color := paints[role]
 		start = false
-		token := b[:n]
+		token := b[min(n, from):min(n, to)]
+		from, to = max(0, from-n), to-n
 		b = b[n:]
 		for len(token) > 0 && x < cols {
 			r, l := utf8.DecodeRune(token)

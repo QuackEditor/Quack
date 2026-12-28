@@ -7,7 +7,7 @@ import (
 )
 
 // These are syntax names, never executable language server definitions.
-var AssociationLanguages = []string{"ada", "assembly", "c", "c#", "c++", "clojure", "cobol", "css", "dart", "delphi", "dockerfile", "elixir", "elm", "erlang", "f#", "fortran", "gdscript", "gleam", "glsl", "go", "go checksums", "go module", "groovy", "haskell", "html", "java", "javascript", "json", "jsx", "julia", "kotlin", "lisp", "lua", "makefile", "markdown", "matlab", "mojo", "nix", "objective-c", "ocaml", "odin", "perl", "php", "plain text", "powershell", "prolog", "python", "r", "ruby", "rust", "scala", "shell", "solidity", "sql", "swift", "toml", "tsx", "typescript", "vba", "visual basic", "yaml", "zig"}
+var AssociationLanguages = []string{"ada", "assembly", "c", "c#", "c++", "clojure", "cobol", "css", "dart", "delphi", "desktop entry", "dockerfile", "editorconfig", "elixir", "elm", "erlang", "f#", "fortran", "gdscript", "git config", "gleam", "glsl", "go", "go checksums", "go module", "groovy", "haskell", "html", "ini", "java", "javascript", "json", "jsx", "julia", "kotlin", "lisp", "lua", "makefile", "markdown", "matlab", "mojo", "nix", "objective-c", "ocaml", "odin", "perl", "php", "plain text", "powershell", "prolog", "python", "r", "ruby", "rust", "scala", "shell", "solidity", "sql", "swift", "systemd", "toml", "tsx", "typescript", "vba", "visual basic", "yaml", "zig"}
 
 var menuSuffix = regexp.MustCompile(`^\.[a-z0-9_+-]{1,32}$`)
 

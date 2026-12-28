@@ -101,6 +101,10 @@ func (a *app) wrappedDrawCodePane(list scrollList, d *document, edge, right int)
 				a.fill(pane.x, y, pane.w, a.lh, a.lineBG)
 			}
 		}
+		ending := len(a.changes.endingMarks) > 0 && a.endingMarked(d, line)
+		if ending {
+			a.drawEndingMark(x0, y)
+		}
 		var replacement cursor
 		if p != nil {
 			if h := p.hunkAt(s.base); h != nil {
@@ -227,6 +231,10 @@ func (a *app) wrappedDrawCodePane(list scrollList, d *document, edge, right int)
 		glyphs := len(a.list)
 		next := a.drawCodeRow(row*2+side, buf, start, x, baseline, s.size, state, offset, colors[line], rtl)
 		a.colorMatches(glyphs)
+		if ending && s.to == s.end {
+			a.clip.w = max(0, right-x)
+			a.drawEndings(d, line, x+width*a.cw, y)
+		}
 		if d.syntax != nil && full != nil && s.to == s.end {
 			d.syntax.remember(line+1, next)
 		} else if full == nil && state.kind == htmlCode {

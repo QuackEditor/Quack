@@ -99,6 +99,11 @@ func (m *mapMarks) update(g *diffTracker, p *revisionPreview, count int, rows wr
 			hunks = nil
 		}
 	}
+	// Ending-only changes share source rows even in Unified view.
+	endings := len(g.endingMarks) > 0 && (p == nil || p.working && p.snapshot == g.snapshot)
+	if endings {
+		hunks = g.endingMarks
+	}
 	if len(hunks) == 0 {
 		*m = mapMarks{}
 		return
@@ -110,6 +115,9 @@ func (m *mapMarks) update(g *diffTracker, p *revisionPreview, count int, rows wr
 	m.wrap = wrap
 	m.first, m.open, m.count, m.split, m.alignment = &hunks[0], open, count, split, alignment
 	startRow := func(h *gitHunk) int {
+		if endings {
+			return h.line
+		}
 		if p != nil {
 			return p.changeRow(h)
 		}
@@ -134,6 +142,8 @@ func (m *mapMarks) update(g *diffTracker, p *revisionPreview, count int, rows wr
 		start := startRow(h)
 		height := h.added
 		switch {
+		case endings:
+			height = max(1, h.added)
 		case h == open:
 			height = h.removed + 1 + h.added
 		case split:
@@ -142,13 +152,20 @@ func (m *mapMarks) update(g *diffTracker, p *revisionPreview, count int, rows wr
 			height = h.removed
 		}
 		kind := byte(1)
-		if h.added == 0 {
+		if endings {
+			kind = 2
+		} else if h.added == 0 {
 			kind = 3
 		} else if h.removed > 0 {
 			kind = 2
 		}
 		lo, _ := fill(marks[:], start, height, kind)
-		if split {
+		if split && endings {
+			fill(tints[0][:], start, height, 2)
+			if !p.stacked {
+				fill(tints[1][:], start, height, 2)
+			}
+		} else if split {
 			added, side := start, 1
 			if p.stacked {
 				added, side = start+h.removed, 0
@@ -418,7 +435,9 @@ func (a *app) drawSplitMarks(s scrollList, p *revisionPreview) {
 func (a *app) drawMapTints(p box, tints []mapMark, n, span int) {
 	for _, tint := range tints {
 		color := a.gitNew
-		if tint.kind == 3 {
+		if tint.kind == 2 {
+			color = a.gitChanged
+		} else if tint.kind == 3 {
 			color = a.red
 		}
 		y := min(p.h-1, tint.start*span/n)

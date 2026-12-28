@@ -252,6 +252,10 @@ func (a *app) plainDrawCodePane(s scrollList, d *document, edge, right int) {
 			a.icon(iconPlus, a.markerX(), y+a.lh/2, a.gitNew)
 			num = a.gitNew
 		}
+		ending := len(a.changes.endingMarks) > 0 && a.endingMarked(d, line)
+		if ending {
+			a.drawEndingMark(x0, y)
+		}
 		var replacement cursor
 		if p != nil {
 			if change := p.hunkAt(row); change != nil {
@@ -356,6 +360,9 @@ func (a *app) plainDrawCodePane(s scrollList, d *document, edge, right int) {
 		glyphs := len(a.list)
 		next := a.drawCodeRow(line, b, x, x0, baseline, size, state, from-left, colors[line], rtl)
 		a.colorMatches(glyphs)
+		if ending && from+len(b) == end {
+			a.drawEndings(d, line, x0-scrollX+(t.prefix(end).cells(size)-startCol)*a.cw, y)
+		}
 		if issues != nil {
 			a.drawDiagnostics(issues, line, x0-scrollX, right, y, t.prefix(end).cells(size)-startCol)
 		}

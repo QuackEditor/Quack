@@ -323,7 +323,10 @@ func (p *painter) cachePixels(w, h int, pixels []byte) box {
 		p.resetAtlas()
 	}
 	at := box{p.penX, p.penY, w, h}
-	upload(at.x, at.y, w, h, pixels)
+	// Headless layout tests populate the atlas without a GL context.
+	if p.win != nil && p.win.context != nil {
+		upload(at.x, at.y, w, h, pixels)
+	}
 	p.penX += w + 1
 	p.nextY = max(p.nextY, p.penY+h+1)
 	return at

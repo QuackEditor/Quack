@@ -42,6 +42,7 @@
  F(gpointer, webkit_navigation_action_get_request, (gpointer)) \
  F(const char *, webkit_uri_request_get_uri, (gpointer)) \
  F(void, webkit_policy_decision_ignore, (gpointer)) \
+ F(void, webkit_download_cancel, (gpointer)) \
  F(void, webkit_web_view_reload, (gpointer)) \
  F(void, webkit_web_view_execute_editing_command, (gpointer, const char *)) \
  F(void, webkit_web_view_execute_editing_command_with_argument, (gpointer, const char *, const char *)) \
@@ -88,6 +89,11 @@ static gboolean decide_policy(gpointer web, gpointer decision, int type, Pane *p
     }
     webkit_policy_decision_ignore(decision);
     return TRUE;
+}
+
+// WebKit would save files to the Downloads folder without asking.
+static void refuse_download(gpointer from, gpointer download, gpointer data) {
+    webkit_download_cancel(download);
 }
 
 static void uri_changed(gpointer web, GParamSpec *spec, Pane *p) {
@@ -152,6 +158,7 @@ static void open_pane(Pane *p, int id, gboolean extension) {
     p->extension = extension;
     if (extension) {
         gpointer isolated = webkit_network_session_new_ephemeral();
+        g_signal_connect(isolated, "download-started", G_CALLBACK(refuse_download), NULL);
         p->web = g_object_new(webkit_web_view_get_type(), "display", display,
                               "network-session", isolated, "default-content-security-policy",
                               "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
@@ -298,6 +305,7 @@ int main(int argc, char **argv) {
     display = wpe_display_headless_new();
     if (!wpe_display_connect(display, &error)) g_error("%s", error->message);
     session = webkit_network_session_new_ephemeral();
+    g_signal_connect(session, "download-started", G_CALLBACK(refuse_download), NULL);
     GMainLoop *loop = g_main_loop_new(NULL, FALSE);
     GIOChannel *in = g_io_channel_unix_new(STDIN_FILENO);
     g_io_channel_set_encoding(in, NULL, NULL);

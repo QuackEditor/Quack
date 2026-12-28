@@ -365,7 +365,7 @@ func TestFindBarCompactOptions(t *testing.T) {
 	a.h = 300
 	a.prompt("replace")
 	for _, tc := range []struct{ width, caseWidth, wordWidth int }{
-		{720, 106, 106}, {560, 106, 30}, {300, 30, 30},
+		{720, 106, 106}, {560, 30, 30}, {300, 30, 30},
 	} {
 		a.w = a.Width + tc.width
 		l := a.dialogLayout()
@@ -375,6 +375,16 @@ func TestFindBarCompactOptions(t *testing.T) {
 		}
 		if l.textBox(queryField).w < 30 || l.textBox(replaceField).w < 30 {
 			t.Fatal("field too narrow", tc, l)
+		}
+	}
+	for width := 800; width >= 300; width-- {
+		a.w = a.Width + width
+		l := a.dialogLayout()
+		icon := l.textBox(queryField).x-l.parts[queryField].x > 10
+		if (l.parts[caseOption].w > 30) != (width >= 669) ||
+			l.parts[caseOption].w != l.parts[wordOption].w ||
+			(l.count > 0) != (width >= 477) || icon != (width >= 397) {
+			t.Fatal("unexpected Find controls at width", width, l)
 		}
 	}
 }

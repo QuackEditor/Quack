@@ -48,31 +48,21 @@ func (a *app) findBarHeight() int {
 	return h
 }
 
+const (
+	findCaseLabel     = "Match case"
+	findWordLabel     = "Whole word"
+	findQueryWithIcon = 152 // Query space including the magnifier, excluding the match count.
+)
+
 func (a *app) findBar(h, field int) dialogLayout {
 	x, y := a.Width, a.editorBottom()-h
 	l := dialogLayout{panel: box{x, y, a.w - x, h}}
 	mid := y + 8 + field/2
-	// Drop one label at a time before shrinking the query field.
-	caseW, wordW := 106, 106
-	if l.panel.w < 600 {
-		wordW = 30
-	}
-	if l.panel.w < 520 {
-		caseW = 30
-	}
 	right := a.w - 49
-	edge := right
-	if !a.doc().binary() {
-		second := right - wordW
-		first := second - 6 - caseW
-		l.parts[caseOption] = box{first, mid - 14, caseW, 28}
-		l.parts[wordOption] = box{second, mid - 14, wordW, 28}
-		edge = first - 12
-	}
-	start, end := x+44, edge-74
+	start, end := x+44, right-74
 	l.parts[dismissPanel] = box{right + 12, mid - 15, 28, 30}
 	if a.finder.selection {
-		start, end = x+94, edge
+		start, end = x+94, right
 	} else {
 		if a.doc().binary() {
 			if !a.finder.hex {
@@ -83,12 +73,29 @@ func (a *app) findBar(h, field int) dialogLayout {
 		} else {
 			l.parts[toggleReplace] = box{x + 8, mid - 15, 28, 30}
 		}
+	}
+	// Collapse both labels before the match count or magnifier loses space.
+	if !a.doc().binary() {
+		option := 106
+		if a.small.glyphs != nil {
+			option = max(option, a.width(&a.small, findCaseLabel)+30, a.width(&a.small, findWordLabel)+30)
+		}
+		if end-start-2*option-18 < findQueryWithIcon+120 {
+			option = 30
+		}
+		second := right - option
+		first := second - 6 - option
+		l.parts[caseOption] = box{first, mid - 14, option, 28}
+		l.parts[wordOption] = box{second, mid - 14, option, 28}
+		end -= 2*option + 18
+	}
+	if !a.finder.selection {
 		l.parts[prevMatch] = box{end + 7, mid - 16, 32, 32}
 		l.parts[nextMatch] = box{end + 42, mid - 16, 32, 32}
 	}
 	l.parts[queryField] = box{start, y + 8, end - start, field}
-	if !a.doc().binary() && end-start >= 180 {
-		l.count = min(120, end-start-100)
+	if !a.doc().binary() && end-start >= findQueryWithIcon+80 {
+		l.count = min(120, end-start-findQueryWithIcon)
 	}
 	if a.findMode() == "replace" {
 		y += field + 14
@@ -97,7 +104,7 @@ func (a *app) findBar(h, field int) dialogLayout {
 		if l.panel.w < 520 {
 			second = a.w - 10 - button
 		}
-		edge = second - 12
+		edge := second - 12
 		if !a.finder.selection {
 			first := second - 6 - button
 			l.parts[replaceOne] = box{first, y + (field-34)/2, button, 34}
@@ -178,7 +185,7 @@ func (l *dialogLayout) textBox(id dialogPart) box {
 	pad := 10
 	if id == queryField {
 		b.w -= l.count
-		if l.parts[toggleReplace].w > 0 && b.w >= 152 {
+		if l.parts[toggleReplace].w > 0 && b.w >= findQueryWithIcon {
 			pad = 32
 		}
 	}
@@ -384,7 +391,7 @@ func (a *app) dialogToggle(id dialogPart, b box, label string, over bool) {
 	fg := a.toolInk(over, on)
 	w := a.width(&a.small, label)
 	x, mid := b.x+(b.w-w)/2, b.y+b.h/2
-	if w+30 > b.w || b.w == 30 {
+	if b.w == 30 {
 		a.icon(icon, b.x+b.w/2, mid, fg)
 		return
 	}
@@ -459,8 +466,8 @@ func (a *app) findPanel(l dialogLayout) {
 	a.fill(b.x, b.y, b.w, b.h, a.top)
 	a.fill(b.x, b.y, b.w, 1, a.border)
 	if l.parts[caseOption].w != 0 {
-		a.dialogButton(caseOption, l.parts[caseOption], "Match case")
-		a.dialogButton(wordOption, l.parts[wordOption], "Whole word")
+		a.dialogButton(caseOption, l.parts[caseOption], findCaseLabel)
+		a.dialogButton(wordOption, l.parts[wordOption], findWordLabel)
 
 	}
 	hint := "Find in file"

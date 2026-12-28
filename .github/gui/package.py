@@ -139,6 +139,12 @@ def mac_app(root, version):
 
 
 def linux_packages(name, arch, version):
+    # Check the finished archive too. The editor hides WebView commands when
+    # its executable sibling is missing, so a normal launch wouldn't catch it.
+    with tarfile.open(name.with_suffix(".tar.gz")) as archive:
+        helper = archive.getmember("quack/quack-webview")
+        if not helper.isfile() or not helper.mode & 0o111:
+            raise ValueError(f"{helper.name} must be an executable file")
     env = dict(os.environ, PACKAGE_ARCH=arch, PACKAGE_VERSION=version or "0.0.0")
     # This runs on the build machine, so ignore the flags for Quack itself.
     env["CGO_ENABLED"] = "0"
@@ -219,6 +225,10 @@ def build(target, dest):
         helper = base / (name + (".exe" if system == "windows" else ""))
         sp.check_call(["go", "build", "-trimpath", "-ldflags", flags, "-o", helper, "./cmd/" + name])
     check_extensions(helper)
+    if system == "linux":
+        # Build the small C host for this runner. WebKit stays on demand.
+        sp.check_call(["make", "-B", "quack-webview"])
+        shutil.copy("quack-webview", base)
     docs = root
     if system == "windows":
         resources = sp.check_output(["llvm-readobj", "--coff-resources", exe], text=True)

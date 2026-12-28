@@ -1,7 +1,7 @@
 // Uses all of the public API, to check the types, the runtime and the fake
 // editor against each other. It is not an example. Those are in
 // https://github.com/QuackEditor/quack-ext-template.
-import { accounts, commands, documents, git, http, project, QuackError, storage, ui, views, type CommandContext, type Range, type ViewItem } from "quack"
+import { accounts, commands, documents, git, http, inlineHints, project, QuackError, storage, ui, views, type CommandContext, type Range, type ViewItem } from "quack"
 
 const line = (n: number, from: number, to: number): Range => ({ start: { line: n, character: from }, end: { line: n, character: to } })
 
@@ -85,6 +85,18 @@ async function useWrongly(ctx: CommandContext): Promise<void> {
 }
 
 export function activate(): void {
+  inlineHints.register({
+    async provide(ctx) {
+      if (ctx.trigger !== "manual") return []
+      const window = await ctx.readLines({ beforeLines: 1, afterLines: 1 })
+      ctx.signal.throwIfAborted()
+      return [
+        { text: window.prefix + "|" + window.suffix },
+        { text: [...window.beforeLines, window.beforeCursor, window.afterCursor, ...window.afterLines].join("/"),
+          range: { start: ctx.position, end: ctx.position } },
+      ]
+    },
+  })
   commands.register("project", { async run(ctx) {
     const paths = await ctx.findFiles("txt")
     const saved = await ctx.searchText("TODO")

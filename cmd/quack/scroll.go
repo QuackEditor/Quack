@@ -104,6 +104,7 @@ func (c *wheelCadence) sample(pos *position, e event, delta float64, now time.Ti
 }
 
 type scrollList struct {
+	hint                       *hintPreview
 	pos                        *position
 	stride, pad, height, count int
 	header                     int // top of the list in window coordinates
@@ -171,6 +172,9 @@ func (a *app) columnPos(d *document) *position {
 
 func (a *app) documentColumns(d *document, space int) scrollList {
 	width := d.root.widestLine(d.indent.size())
+	if v := a.providerChoices(); v != nil {
+		width = max(width, v.preview.grid.roots[0].widestLine(d.indent.size()))
+	}
 	if p := a.revision; p != nil && p.open != nil {
 		width = max(width, p.draft.root.widestLine(p.draft.indent.size()))
 	}
@@ -306,7 +310,7 @@ func (p sidebarPane) scrollMode() string {
 func (s scrollList) limit() int {
 	// Scroll the last row to the top without adding virtual lines to the document.
 	if s.scrollPastEnd && s.count > 1 {
-		return s.pad + (s.count-1)*s.stride
+		return s.pad + (s.count-1)*s.stride + s.extra
 	}
 	return max(0, s.count*s.stride+s.extra+2*s.pad-s.height)
 }

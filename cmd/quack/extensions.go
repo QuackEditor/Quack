@@ -93,6 +93,8 @@ type extensionStatus struct {
 
 // Everything here belongs to the UI thread, except for the client's channels.
 type extensionStore struct {
+	hint     *hintRequest
+	hintWork chan func(*app)
 	link     string // waits for a local project and an idle prompt
 	catalog  catalog
 	scanned  bool
@@ -380,6 +382,9 @@ func (c *extensionClient) handle(m extbridge.Message) func(*app) {
 	}
 	switch m.Kind {
 	case extbridge.Reply:
+		if m.Method == extbridge.ProvideHints {
+			return c.hintReply(m)
+		}
 		var items []extbridge.Item
 		if m.Error == nil && len(m.Data) > 0 {
 			if err := parse(&items); err != nil {
@@ -409,6 +414,8 @@ func (c *extensionClient) handle(m extbridge.Message) func(*app) {
 		return nil
 	}
 	switch m.Method {
+	case "inlineHints.readLines":
+		return c.hintRead(m)
 	case "ui.notify":
 		var q extbridge.Notice
 		if err := parse(&q); err != nil {
@@ -1360,6 +1367,11 @@ func (a *app) showPermissions(ext *installedExtension) {
 
 // Ask the host for something. Start it if needed, but never wait for it.
 func (a *app) callExtension(ext *installedExtension, method string, q extbridge.Run) (uint64, error) {
+	q.Dir, q.Root, q.Allowed = ext.dir, a.root, ext.Digest()
+	return a.sendExtension(ext, method, extbridge.Data(q))
+}
+
+func (a *app) sendExtension(ext *installedExtension, method string, data json.RawMessage) (uint64, error) {
 	x := &a.extensions
 	if x.crashes[ext.ID] >= extensionCrashes {
 		return 0, errors.New(ext.Name + " stopped working too often · Reload extensions to try again")
@@ -1370,9 +1382,8 @@ func (a *app) callExtension(ext *installedExtension, method string, q extbridge.
 		x.watched, x.awaitFile = nil, false
 		go x.client.run(extensionHost)
 	}
-	q.Dir, q.Root, q.Allowed = ext.dir, a.root, ext.Digest()
 	x.next++
-	if !x.client.send(extbridge.Message{ID: x.next, Kind: extbridge.Call, Extension: ext.ID, Method: method, Data: extbridge.Data(q)}) {
+	if !x.client.send(extbridge.Message{ID: x.next, Kind: extbridge.Call, Extension: ext.ID, Method: method, Data: data}) {
 		return 0, errors.New("The extensions are busy")
 	}
 	return x.next, nil
@@ -1430,6 +1441,10 @@ func (a *app) extensionsStopped(c *extensionClient, text string) {
 		x.crashes = make(map[string]int)
 	}
 	blamed := make(map[string]bool)
+	if h := x.hint; h != nil {
+		blamed[h.provider.ID] = true
+		a.cancelHints()
+	}
 	for _, r := range x.runs {
 		blamed[r.ext.ID] = true
 	}
@@ -1449,6 +1464,7 @@ func (a *app) extensionsStopped(c *extensionClient, text string) {
 
 // Returns at once. The host ends when its input closes, or is killed.
 func (a *app) stopExtensions() {
+	a.cancelHints()
 	if p := a.extensions.page; p != nil && p.owner != nil {
 		a.hidePage()
 	}
@@ -1507,6 +1523,7 @@ func (a *app) pollExtensions(now time.Time) {
 	}
 	a.pollRegistry()
 	a.reviewInstall()
+	a.pollHints(now)
 	a.pollView(now)
 	a.pollPage()
 	if x.client == nil {
@@ -1576,6 +1593,15 @@ func (a *app) extensionWait() int {
 		return 1
 	}
 	wait := 30000
+	if h := x.hint; h != nil {
+		when := h.deadline
+		if !h.due.IsZero() && x.hintWork == nil {
+			when = h.due
+		}
+		if !when.IsZero() {
+			wait = clamp(int(time.Until(when)/time.Millisecond)+1, 1, wait)
+		}
+	}
 	if v := x.view; v != nil && v.ext != nil {
 		if !v.refreshAt.IsZero() {
 			wait = clamp(int(time.Until(v.refreshAt)/time.Millisecond)+1, 1, wait)

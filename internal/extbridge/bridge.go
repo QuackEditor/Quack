@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	API        = 5
+	API        = 6
 	MaxMessage = 4 << 20
 	MaxText    = 1 << 20 // of a document, file or edit
 )
@@ -76,10 +76,11 @@ func AsError(err error) *Error {
 
 // Methods of calls to the host. Each loads the extension if needed.
 const (
-	RunCommand = "run"
-	ListItems  = "items" // the reply holds a list of Item
-	OpenItem   = "open"
-	RunAction  = "action"
+	ProvideHints = "inlineHints"
+	RunCommand   = "run"
+	ListItems    = "items" // the reply holds a list of Item
+	OpenItem     = "open"
+	RunAction    = "action"
 )
 
 type CommandTarget struct {
@@ -87,7 +88,21 @@ type CommandTarget struct {
 	Path string `json:"path"`
 }
 
+type HintRequest struct {
+	Path     string   `json:"path,omitempty"`
+	Language string   `json:"language"`
+	Revision string   `json:"revision"`
+	Position Position `json:"position"`
+	Trigger  string   `json:"trigger"`
+}
+
+type InlineHint struct {
+	Text  string `json:"text"`
+	Range *Range `json:"range,omitempty"`
+}
+
 type Run struct {
+	Hint    *HintRequest   `json:"hint,omitempty"`
 	Target  *CommandTarget `json:"target,omitempty"`
 	Dir     string         `json:"dir"`
 	Root    string         `json:"root"`

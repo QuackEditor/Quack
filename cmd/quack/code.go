@@ -218,12 +218,16 @@ func (a *app) plainDrawCodePane(s scrollList, d *document, edge, right int) {
 	var selection selectionRun
 	showGuides := a.prefs.IndentGuides && leftCol < guideLevels*size
 	for row := firstRow; row < s.count; row++ {
-		y := origin + row*a.lh
+		y := origin + s.rowTop(row)
 		if y > topBar+s.height {
 			break
 		}
 		baseline := y + a.codeBaseline(a.Font)
 		line := sourceLine(row)
+		if s.hint.replaces(line) {
+			state = a.codeSyntax(d, kind, line+1)
+			continue
+		}
 		if p != nil && p.hides(d == p.draft, row) {
 			continue
 		}
@@ -389,6 +393,9 @@ func (a *app) plainDrawCodePane(s scrollList, d *document, edge, right int) {
 		if label != nil && issues == nil && !ending && len(preview.spans) == 0 && !(a.prefs.LineBlame && active && line == act) {
 			a.annotationLabel(label, x0, right, x0-scrollX+(t.prefix(end).cells(size)-startCol)*a.cw, y)
 		}
+		if s.hint != nil {
+			s.hint.strike(a, wrapSegment{wrapSource: wrapSource{t: t, line: line}, from: left, to: end, end: end, size: size}, x0-scrollX, y)
+		}
 		extra := preview.draw(a, rowStart, y, baseline, size)
 		a.shiftX = scrollShift{}
 		a.clip = pane
@@ -402,6 +409,7 @@ func (a *app) plainDrawCodePane(s scrollList, d *document, edge, right int) {
 		}
 	}
 	if p == nil {
+		s.hint.draw(a, s, pane, x0, horizontal)
 		a.drawMarkers(s)
 	}
 	a.shiftY = scrollShift{}

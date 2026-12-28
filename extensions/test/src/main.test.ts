@@ -1,7 +1,17 @@
 import type { Range } from "quack"
-import { assert, editor, items, openItem, run, runAction, test } from "quack/test"
+import { assert, editor, provideHints, items, openItem, run, runAction, test } from "quack/test"
 
 const line = (n: number, from: number, to: number): Range => ({ start: { line: n, character: from }, end: { line: n, character: to } })
+
+test("inline hints read both sides of the caret", async () => {
+  const range = line(2, 5, 5)
+  editor.setDocument("a.go", "skip\r\none\r\na.tab()\r\ntwo\r\nskip", { selection: range })
+  assert.equal(await provideHints("go"), [])
+  assert.equal(await provideHints("go", "manual"), [
+    { text: "one\r\na.tab|()\r\ntwo" },
+    { text: "one/a.tab/()/two", range },
+  ])
+})
 
 test("on demand helpers", async () => {
   const path = "src/a.txt"

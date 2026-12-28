@@ -4,6 +4,7 @@
 
 const reject = (code, message) => { throw { quack: true, code, message } }
 const tests = []
+const hintRuns = new Map()
 let api, state
 
 const fresh = () => ({
@@ -141,6 +142,13 @@ const methods = {
     const at = stop ? stop.at : start + body.length
     d.selections = [{ start: pos(at), end: pos(at + (stop ? stop.size : 0)) }]
     d.revision++
+  },
+  "inlineHints.readLines": ({ run, beforeLines, afterLines }) => {
+    const { text, position } = hintRuns.get(run)
+    const at = offset(text, position)
+    const prefix = text.slice(0, at).split("\n").slice(-beforeLines - 1).join("\n")
+    const suffix = text.slice(at).split("\n").slice(0, afterLines + 1).join("\n").replace(/\r$/, "")
+    return { prefix, suffix, truncated: false }
   },
   "documents.active": () => {
     const d = state.documents.get(state.active)
@@ -359,6 +367,17 @@ return {
     editor, assert,
     test(name, run) { tests.push({ name, run }) },
     run: async (command, target) => { await start("run", { command, target }) },
+    async provideHints(language, trigger = "automatic") {
+      const path = state.active
+      const { text, revision, selections } = doc(path)
+      const position = selections[0].end
+      const id = --runs
+      hintRuns.set(id, { text, position })
+      try {
+        const hint = { path, language, revision: String(revision), position, trigger }
+        return JSON.parse(await api.run(id, "inlineHints", JSON.stringify({ hint })))
+      } finally { hintRuns.delete(id) }
+    },
     items: async (view, parent) => JSON.parse(await start("items", { view, item: parent })),
     openItem: async (view, item) => { await start("open", { view, item }) },
     runAction: async (view, item, action) => { await start("action", { view, item, action }) },

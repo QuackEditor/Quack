@@ -192,6 +192,7 @@ Closing an edited tab prompts you to save, discard or cancel. Enter saves by def
 | Open by file name, optionally with a position such as `main.go:27:5` | Ctrl+P, arrows, Enter |
 | Find a declaration in this draft | Ctrl+P, type `@name`, Enter |
 | Show nearby word completions | Ctrl+Space |
+| Request an inline hint from the project provider | Ctrl+Alt+Space |
 | Complete a word and cycle forward or backward through matches | Tab, Shift+Tab |
 | Search the project using a short, single-line selection | Ctrl+Shift+F, arrows, Enter |
 | Focus the search when no file or list has focus | Tab |
@@ -251,6 +252,10 @@ Closing an edited tab prompts you to save, discard or cancel. Enter saves by def
 As you type, the rest of the nearest matching word appears in gray at the cursor. Press Tab to insert it. Keep pressing Tab or Shift+Tab to cycle through the same list in either direction. Starting with Shift+Tab picks the last match. One undo restores the prefix you typed. With no match or with a selection, Tab and Shift+Tab still indent and unindent.
 
 Press Esc to hide the hint until you type again. You can turn off **Inline hints** in **Settings → Editor** and keep using Tab and Ctrl+Space.
+
+To use an extension, choose **Settings → Project tools → Inline hint provider** and approve its permissions. Document read access covers open documents, including unsaved edits. Review the network hosts the extension can contact. Choose **Local words only** to stop provider requests.
+
+The selected provider runs after a short pause or when you press Ctrl+Alt+Space, even on a blank line. While you wait, local hints still work. A provider can suggest several lines or show a replacement with removed text struck through. Tab applies the whole suggestion and freezes the list. Late results cannot change it. One Undo restores the original text and cursor.
 
 Undo groups typing, corrections, line breaks and tab insertion until you pause for half a second. You can undo immediately. Moving the cursor, switching tabs or saving starts a new group. A paste has its own undo step.
 

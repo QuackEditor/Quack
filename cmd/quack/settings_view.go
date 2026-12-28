@@ -156,7 +156,7 @@ func (a *app) settingsHeight(c settingsColumn) int {
 		}
 		return h
 	}
-	return h + c.togglesH(a.projectToggles()) + diagnosticsH + c.pairH(a.fetchToggle()) + avatarsH + cachesH
+	return h + c.togglesH(a.projectToggles()) + 2*diagnosticsH + c.pairH(a.fetchToggle()) + avatarsH + cachesH
 }
 
 func (a *app) settingsView() {
@@ -364,6 +364,16 @@ func (a *app) scrollingSettings(c settingsColumn) {
 func (a *app) projectSettings(c settingsColumn) {
 	gap := c.gap()
 	a.settingToggles(&c, a.projectToggles())
+	a.text(c.x, c.y+21, "Inline hint provider", a.fg)
+	name := "Local words only"
+	if a.session != nil {
+		if x := a.extensions.byID(a.HintProvider); x != nil && x.InlineHints && a.extensionAllowed(x) {
+			name = x.Name
+		}
+	}
+	b := box{c.x, c.y + 32, min(350, c.w), 38}
+	a.actionButton(b, a.fitName(&a.small, name, b.w-24), plainAction, a.control(hintProviderSetting, b), a.settings.pressed == hintProviderSetting)
+	c.y += diagnosticsH
 	a.text(c.x, c.y+21, "LSP diagnostics", a.fg)
 	width := min(170, (c.w-gap)/2)
 	for i, label := range []string{"Opened files", "Whole project"} {

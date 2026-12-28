@@ -1079,8 +1079,9 @@ func (a *app) mouse(e event) {
 		}
 	}
 	x = a.previewSourceX(x, y)
-	a.completion = nil
 	pos := a.at(x, y)
+	a.completion = nil
+	a.cancelHints()
 	d.rememberSelection()
 	d.cursorView = cursorIndex{}
 	a.block = boxSelection{}

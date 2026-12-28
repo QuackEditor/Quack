@@ -164,6 +164,10 @@ func TestExtensionNeverBlocks(t *testing.T) {
 // Type, save and switch tabs while extensions are asked for something.
 func workBesideHost(t *testing.T) (slowest time.Duration, at int) {
 	a := manifestApp(t, viewExtension)
+	a.focus = "code"
+	provider := a.extensions.installed[0]
+	provider.InlineHints = true
+	a.HintProvider = provider.ID
 	prepareStatusPainter(a)
 	a.files, a.italic, a.code = a.small, a.small, a.small
 	a.allowTestExtension()
@@ -183,7 +187,11 @@ func workBesideHost(t *testing.T) (slowest time.Duration, at int) {
 		if i%10 == 0 {
 			step(func() { a.runCommand(a.extensions.commands[0].command) })
 		}
-		step(func() { d.typeText("x", true); a.editDone() })
+		step(func() {
+			d.typeText("x", true)
+			a.editDone()
+			a.requestHints(d, true)
+		})
 		step(func() { a.pollExtensions(time.Now()) })
 		step(a.sidebar)
 		time.Sleep(2 * time.Millisecond)
@@ -209,9 +217,10 @@ func workBesideHost(t *testing.T) (slowest time.Duration, at int) {
 
 // What a keystroke and the poll after it take on the UI thread.
 func BenchmarkExtensionTyping(b *testing.B) {
-	for _, mode := range []string{"none", "flood", "views"} {
+	for _, mode := range []string{"none", "flood", "views", "silent"} {
 		b.Run(mode, func(b *testing.B) {
 			a := extensionApp(b)
+			a.focus = "code"
 			if mode != "none" {
 				real := extensionHost
 				extensionHost = func(ctx context.Context) (*exec.Cmd, error) {
@@ -221,10 +230,18 @@ func BenchmarkExtensionTyping(b *testing.B) {
 				}
 				defer func() { extensionHost = real }()
 				a.allowTestExtension()
-				a.runCommand(a.extensions.commands[0].command)
-				waitExtensions(b, a, "the flood", func() bool {
-					return a.extensions.notice != "" || a.notice == strings.Repeat("x", 100) || len(a.extensions.status) > 0
-				})
+				if mode == "silent" {
+					provider := a.extensions.installed[0]
+					provider.InlineHints = true
+					a.HintProvider = provider.ID
+					a.requestHints(a.doc(), true)
+					waitExtensions(b, a, "pending request", func() bool { return a.extensions.hint != nil && a.extensions.hint.id != 0 })
+				} else {
+					a.runCommand(a.extensions.commands[0].command)
+					waitExtensions(b, a, "the flood", func() bool {
+						return a.extensions.notice != "" || a.notice == strings.Repeat("x", 100) || len(a.extensions.status) > 0
+					})
+				}
 			}
 			a.closePage()
 			d := a.doc()
@@ -233,6 +250,7 @@ func BenchmarkExtensionTyping(b *testing.B) {
 				start := time.Now()
 				d.typeText("x", true)
 				a.editDone()
+				a.requestHints(d, false)
 				a.pollExtensions(time.Now())
 				times = append(times, time.Since(start))
 				b.StopTimer()

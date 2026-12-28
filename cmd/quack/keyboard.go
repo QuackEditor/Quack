@@ -97,6 +97,9 @@ func (a *app) key(e event) {
 		}
 		return
 	}
+	if a.webKey(e) {
+		return
+	}
 	if a.recordStroke(e) || a.findShortcut(e) || a.menuShortcutKey(e) {
 		return
 	}
@@ -239,6 +242,10 @@ func (a *app) typed(s string) {
 	skip := a.keys.skipText
 	a.keys.skipText = ""
 	if skipsText(skip, s) || a.settingsText() {
+		return
+	}
+	if p := a.webInput(); p != nil {
+		a.web.sendText(p, "text", s)
 		return
 	}
 	if a.macros.replay != nil {

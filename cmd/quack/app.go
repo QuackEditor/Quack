@@ -24,6 +24,7 @@ type entry struct {
 }
 
 type app struct {
+	web            webViews
 	handlers       *editorHandlers
 	wrapWork       *wrapRequest
 	syncUI         syncState
@@ -444,6 +445,9 @@ func (a *app) showTab(i int) {
 	}
 	t := a.Tabs[i]
 	if t.page != nil {
+		if t.page.web && a.focus == "code" {
+			a.focusWeb(webTab)
+		}
 		a.bindEditor()
 		a.paint = true
 		return
@@ -517,6 +521,9 @@ func (a *app) removeTab(i int, discard bool) {
 		return
 	}
 	if t := a.Tabs[i]; t.page != nil {
+		if t.page.web {
+			a.closeWeb(webTab)
+		}
 		a.releasePage(t.page)
 	} else if t.Untitled {
 		a.forgetUntitled(t)
@@ -1091,6 +1098,9 @@ func (a *app) finishMove() {
 }
 
 func (a *app) tick() {
+	if a.web.client != nil {
+		a.pollWeb()
+	}
 	if a.completion != nil || a.wordLookup != nil {
 		a.pollWordHint()
 	}
@@ -1232,7 +1242,7 @@ func (a *app) animating() bool {
 }
 
 func (a *app) wait() int {
-	if a.paint || a.macros.replay != nil {
+	if a.paint || a.web.repaint || a.macros.replay != nil {
 		return 0
 	}
 	if a.wrapWork != nil || a.animating() {

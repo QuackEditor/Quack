@@ -700,7 +700,9 @@ func (a *app) render() {
 	if a.scale != a.win.pixelScale {
 		a.fonts()
 	}
+	a.reserveWebSide()
 	a.fitSidebar()
+	a.layoutWeb()
 	a.bindEditor()
 	a.syncFind()
 	a.full()
@@ -718,6 +720,7 @@ func (a *app) render() {
 	} else {
 		a.drawChrome(chrome)
 		a.drawEditor(held)
+		a.drawWebSide()
 		a.drawHandles()
 		a.overlay()
 		a.drawButtonHint()

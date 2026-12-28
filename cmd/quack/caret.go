@@ -85,9 +85,11 @@ func (a *app) paintFrame(now time.Time) {
 	} else if a.hasCaret || a.paint {
 		changed = a.blink.advance(now, a.prefs.SmoothCaretBlink)
 	}
-	if a.paint || changed && a.splitFrame {
+	webFrame := a.web.repaint
+	a.web.repaint = false
+	if a.paint || (changed || webFrame) && a.splitFrame || webFrame && a.web.state == "error" {
 		a.render()
-	} else if changed && a.hasCaret {
+	} else if changed && a.hasCaret || webFrame {
 		a.replayFrame()
 	}
 }

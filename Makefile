@@ -11,6 +11,11 @@ quack: FORCE
 endif
 
 ifeq ($(shell uname -s),Linux)
+quack: quack-webview
+
+quack-webview: cmd/quack-webview/main.c Makefile
+	$(CC) -O2 -Wall -o $@ $< $$(pkg-config --cflags --libs gio-2.0) -ldl
+
 # Prefer the distribution SDL3. Ubuntu 24.04 and release builders can
 # use a pinned shared library local to this checkout.
 .PHONY: sdl3
@@ -37,7 +42,7 @@ quack-lsp: $(wildcard cmd/quack-lsp/*.go cmd/quack-lsp/*.js internal/lspbridge/*
 quack-ext: $(wildcard cmd/quack-ext/*.go cmd/quack-ext/*.js internal/extbridge/*.go internal/lspbridge/*.go internal/markup/*.go internal/markdown/*.go internal/registry/*.go extensions/sdk/*) $(shell find extensions/sdk/template -type f) go.mod go.sum Makefile
 	go build -trimpath -ldflags="-s -w" -o quack-ext ./cmd/quack-ext
 
-quack: $(wildcard internal/lspbridge/*.go internal/markup/*.go internal/extbridge/*.go internal/registry/*.go cmd/quack/*.go cmd/quack/*.h cmd/quack/*.c cmd/quack/*.m) cmd/quack/ssh.py cmd/quack/tips.txt go.mod go.sum Makefile \
+quack: $(wildcard internal/lspbridge/*.go internal/markup/*.go internal/extbridge/*.go internal/registry/*.go cmd/quack/*.go cmd/quack/*.h cmd/quack/*.c cmd/quack/*.m) cmd/quack/ssh.py cmd/quack/tips.txt cmd/quack/webview.html go.mod go.sum Makefile \
 		cmd/quack/share/applications/quack.desktop assets/icons/quack/icons.go assets/icons/quack/in-app/welcome.png $(wildcard assets/icons/quack/linux/hicolor/*/apps/quack.*)
 	go build $(SDL3_FLAGS) -trimpath -ldflags="-s -w -X main.appVersion=$(VERSION)" -o quack ./cmd/quack
 	-@./quack -restart

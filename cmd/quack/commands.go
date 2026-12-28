@@ -146,6 +146,8 @@ const (
 	mergeSave
 	mergeResolve
 	mergeUndo
+	openWebTab
+	toggleWebSide
 	loadExtension
 	installExtension
 	finishInstall
@@ -282,6 +284,8 @@ var commands = []command{
 	{"Filter Lines Excluding", "", 0, filterOut},
 	{"Go to Symbol", "", 0, goSymbol},
 	{"Toggle Problems Panel", "", 0, toggleProblems},
+	{"WebView: Open Tab", "", 0, openWebTab},
+	{"WebView: Toggle Right Sidebar", "", 0, toggleWebSide},
 	{"Insert Snippet", "", 0, insertSnippet},
 	{"Start Recording Macro", "", 0, recordMacro},
 	{"Stop Recording Macro", "", 0, stopMacro},
@@ -302,6 +306,9 @@ func (c command) event() event {
 }
 
 func (c command) available(d *document) bool {
+	if c.id == openWebTab || c.id == toggleWebSide {
+		return webDownloadSize() > 0
+	}
 	if c.id >= loadExtension {
 		return true
 	}
@@ -455,6 +462,10 @@ func (a *app) runCommand(c command) {
 		a.withSnapshot(a.pickStash)
 	case searchCommits:
 		a.openHistorySearch()
+	case openWebTab:
+		a.openWeb(webTab)
+	case toggleWebSide:
+		a.openWeb(webSide)
 	case toggleProblems:
 		a.toggleProblems()
 	case toggleWordWrap, defaultWordWrap:

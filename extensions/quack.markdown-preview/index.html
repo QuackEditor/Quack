@@ -28,7 +28,7 @@
   <meta name="twitter:description" content="Right-click a Markdown tab or file to preview it in Quack, including unsaved edits.">
   <meta name="twitter:image" content="https://quackeditor.com/extensions/quack.markdown-preview/share.jpg?v=5788a77c4870b503">
   <meta name="twitter:image:alt" content="Markdown Preview extension for the Quack code editor">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","applicationCategory":"DeveloperApplication","description":"Right-click a Markdown tab or file to preview it in Quack, including unsaved edits.","image":"https://quackeditor.com/extensions/quack.markdown-preview/share.jpg?v=5788a77c4870b503","keywords":["Writing","Productivity"],"name":"Markdown Preview","sameAs":"https://github.com/QuackEditor/quack-ext-markdown-preview","softwareRequirements":"Quack","softwareVersion":"0.1.1","thumbnailUrl":"https://quackeditor.com/extensions/images/efe1564952bced420c77d36994cbe0c439848269bf36813298d47bcc60222d16.png","url":"https://quackeditor.com/extensions/quack.markdown-preview/"}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","applicationCategory":"DeveloperApplication","description":"Right-click a Markdown tab or file to preview it in Quack, including unsaved edits.","image":"https://quackeditor.com/extensions/quack.markdown-preview/share.jpg?v=5788a77c4870b503","keywords":["Writing","Productivity"],"name":"Markdown Preview","sameAs":"https://github.com/QuackEditor/quack-ext-markdown-preview","softwareRequirements":"Quack","softwareVersion":"0.2.0","thumbnailUrl":"https://quackeditor.com/extensions/images/efe1564952bced420c77d36994cbe0c439848269bf36813298d47bcc60222d16.png","url":"https://quackeditor.com/extensions/quack.markdown-preview/"}</script>
   
   <link rel="icon" href="/extensions/images/efe1564952bced420c77d36994cbe0c439848269bf36813298d47bcc60222d16.png" type="image/png">
   <link rel="apple-touch-icon" href="/extensions/images/efe1564952bced420c77d36994cbe0c439848269bf36813298d47bcc60222d16.png">
@@ -97,9 +97,9 @@
 
     <div class="identity">
       <h1>Markdown Preview</h1>
-      <div class="meta">QuackEditor · v0.1.1 · quack.markdown-preview</div>
+      <div class="meta">QuackEditor · v0.2.0 · quack.markdown-preview</div>
     </div>
-    <a class="install" href="quack://extensions/install?url=https%3A%2F%2Fgithub.com%2FQuackEditor%2Fquack-ext-markdown-preview.git&amp;commit=ef61b0fbfc86cd424e490f664db4e53bdab549db&amp;id=quack.markdown-preview&amp;version=0.1.1">
+    <a class="install" href="quack://extensions/install?url=https%3A%2F%2Fgithub.com%2FQuackEditor%2Fquack-ext-markdown-preview.git&amp;commit=234e170aab5fba37f4c98894944af8b548a8b22f&amp;id=quack.markdown-preview&amp;version=0.2.0">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
       Install in Quack
     </a>
@@ -114,11 +114,11 @@
       <a href="https://github.com/QuackEditor/quack-ext-markdown-preview">Repository ↗</a>
       <a href="https://github.com/QuackEditor/quack-ext-markdown-preview/issues">Issues ↗</a>
       <button class="installation" aria-controls="git-install" aria-expanded="false">Install from Git</button>
-      <button aria-controls="commit" aria-expanded="false">Official registry · ef61b0fbfc</button>
+      <button aria-controls="commit" aria-expanded="false">Official registry · 234e170aab</button>
     </div>
     <div id="commit" hidden>
-      <p class="meta">Registered commit · v0.1.1</p>
-      <div class="command"><code>ef61b0fbfc86cd424e490f664db4e53bdab549db</code>
+      <p class="meta">Registered commit · v0.2.0</p>
+      <div class="command"><code>234e170aab5fba37f4c98894944af8b548a8b22f</code>
   <button type="button" aria-label="Copy commit SHA" title="Copy commit SHA">
     <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5 15h-.5A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5V5"/></svg>
   </button>
@@ -140,7 +140,7 @@
     <h2>Screenshots</h2>
     
       
-      <a class="preview" href="/extensions/images/c96a29b352ce2ed8fab71088a1e6549c73614ab8600d4db1bd5c3e395cae0d0b.png"><img loading="lazy" class="shot" src="/extensions/images/c96a29b352ce2ed8fab71088a1e6549c73614ab8600d4db1bd5c3e395cae0d0b.png" alt="Markdown Preview screenshot 1"></a>
+      <a class="preview" href="/extensions/images/98ca9d999b6895c0b1bd382cb5816582c18bf058b7e38a9a2219a868a0b5d989.png"><img loading="lazy" class="shot" src="/extensions/images/98ca9d999b6895c0b1bd382cb5816582c18bf058b7e38a9a2219a868a0b5d989.png" alt="Markdown Preview screenshot 1"></a>
     
       
       <a class="preview" href="/extensions/images/fa108b9dceffd51b87f4225ba6794f519125e878e1ae0092ee60996e739c9b3a.png"><img loading="lazy" class="shot" src="/extensions/images/fa108b9dceffd51b87f4225ba6794f519125e878e1ae0092ee60996e739c9b3a.png" alt="Markdown Preview screenshot 2"></a>
@@ -172,7 +172,11 @@
     
       
     
-      <p>Choose <strong>Open source</strong> to edit the file, or close the preview to return to the previous tab. Run the command again to refresh the preview.</p>
+      <p>Switch between the file and its <strong>Preview</strong> tab. Each time you return to the preview, Quack refreshes it with the latest text and keeps your scroll position. <strong>Open source</strong> takes you to the file. Running the command again reuses the same preview tab.</p>
+    
+      
+    
+      <p>Preview tabs last until you close them or leave the project. Older versions of Quack show the preview over the editor. On those versions, run the command again to refresh it.</p>
     
       
     

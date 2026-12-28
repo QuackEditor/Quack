@@ -289,11 +289,16 @@ func (a *app) plainDrawCodePane(s scrollList, d *document, edge, right int) {
 		from := left
 		var b []byte
 		var rtl hebrewRuns
+		var markup *markupLine
 		if context || t != nil && t.widths.mayHaveUnicode && end-left <= maxDirectionalLine {
 			b = t.read(left, end)
 			rtl = hebrewLayout(b, size)
 		} else {
 			from, b = t.visibleText(line, left, end, leftCol, cols, size)
+		}
+		if !context && state.kind == htmlCode {
+			markup = d.syntax.markupAt(line, left, end, from, state)
+			state = markup.value
 		}
 		if !replacement.empty() {
 			a.drawReplacement(t.selectedCells(replacement, left, end, size), rtl, x0-scrollX, y, num)
@@ -356,6 +361,8 @@ func (a *app) plainDrawCodePane(s scrollList, d *document, edge, right int) {
 		if d.syntax != nil {
 			if context {
 				state = next
+			} else if markup != nil {
+				state = markup.next
 			}
 			d.syntax.remember(line+1, state)
 		}

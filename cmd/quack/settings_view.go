@@ -103,6 +103,7 @@ func (a *app) editorToggles() []settingToggle {
 		{showMinimap, "Minimap", "File overview beside the code", a.prefs.Minimap},
 		{hideFindOnBlur, "Hide find/replace on blur", "Off keeps it open until you close it", !a.prefs.KeepFind},
 		{smoothCaretBlink, "Smooth caret blinking", "Fades the text cursor in and out", a.prefs.SmoothCaretBlink},
+		{inlineHints, "Inline hints", "Preview what Tab will complete", a.prefs.InlineHints},
 	}
 }
 

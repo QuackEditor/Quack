@@ -87,6 +87,10 @@ func (a *app) key(e event) {
 	a.bindEditor()
 	a.syncFind()
 	a.wrapWork = nil
+	if a.completion != nil && (e.key == "Escape" || !a.completion.valid(a.doc())) {
+		a.completion = nil
+		a.paint = true
+	}
 	if a.picker != nil && a.picker.auth != nil {
 		if !e.ctrl || e.key == "V" || e.key == "A" {
 			a.paletteKey(e)

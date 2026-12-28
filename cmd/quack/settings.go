@@ -28,6 +28,7 @@ const (
 	showCurrent
 	fontLigatures
 	indentGuides
+	inlineHints
 	smoothCaretBlink
 	hideFindOnBlur
 	enableLSP
@@ -58,7 +59,7 @@ const (
 	fetchMore
 	themeFamily
 	firstTheme
-	firstKeyboard       setting = 50
+	firstKeyboard       setting = 51
 	firstWordWrap       setting = 55
 	firstAvatar         setting = 60
 	openedFilesSetting  setting = 65
@@ -415,6 +416,8 @@ func (a *app) changeSetting(id setting) {
 		p.FontLigatures = !p.FontLigatures
 	case id == indentGuides:
 		p.IndentGuides = !p.IndentGuides
+	case id == inlineHints:
+		p.InlineHints = !p.InlineHints
 	case id == smoothCaretBlink:
 		p.SmoothCaretBlink = !p.SmoothCaretBlink
 	case id == hideFindOnBlur:

@@ -4,11 +4,9 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 )
 
 // A picker owns its callbacks and data only while it is open. The key on
@@ -131,70 +129,6 @@ func (a *app) switchTest() {
 	a.message("No matching source or test in this folder")
 }
 
-// Completion looks only at nearby text, including unsaved edits. Rank
-// identifiers by distance from the cursor and ignore exact duplicates.
-func (a *app) completeWord() {
-	d := a.doc()
-	c := d.main()
-	if len(d.carets) != 1 || !c.empty() {
-		a.message("Place one cursor after a word prefix")
-		return
-	}
-	t := d.root
-	at := c.Head
-	start, end := max(0, at-32768), min(t.len(), at+32768)
-	text := string(t.read(start, end))
-	p := at - start
-	for p > 0 {
-		r, n := utf8.DecodeLastRuneInString(text[:p])
-		if !word(r) {
-			break
-		}
-		p -= n
-	}
-	prefix := text[p : at-start]
-	if prefix == "" {
-		a.message("Type a prefix first")
-		return
-	}
-	distances := map[string]int{}
-	var names []string
-	for i := 0; i < len(text); {
-		r, n := utf8.DecodeRuneInString(text[i:])
-		if !word(r) {
-			i += n
-			continue
-		}
-		j := i
-		for i < len(text) {
-			r, n = utf8.DecodeRuneInString(text[i:])
-			if !word(r) {
-				break
-			}
-			i += n
-		}
-		s := text[j:i]
-		if j == p || len(s) > 256 || j == 0 && start > 0 || i == len(text) && end < t.len() || len(s) <= len(prefix) || !strings.HasPrefix(s, prefix) {
-			continue
-		}
-		diff := abs(j - p)
-		if prev, ok := distances[s]; !ok {
-			names = append(names, s)
-		} else if diff >= prev {
-			continue
-		}
-		distances[s] = diff
-	}
-	sort.SliceStable(names, func(i, j int) bool { return distances[names[i]] < distances[names[j]] })
-	version := d.version
-	a.choices("Complete "+prefix, names[:min(100, len(names))], func(i int) {
-		if a.doc() != d || d.version != version || d.main() != c {
-			return
-		}
-		d.apply([]change{{at, at, names[i][len(prefix):]}}, false)
-		a.editDone()
-	})
-}
 func (a *app) pinTab(t *tab) {
 	t.Pinned = !t.Pinned
 	if t.Pinned {

@@ -32,6 +32,8 @@ type app struct {
 	quickCompare   bool
 	macros         macroState
 	usage          commandUsage
+	completion     *wordCompletion
+	wordLookup     <-chan func()
 	options        matchOptions
 	highlight      [2]matcher // the latest query and the one before it
 	block          boxSelection
@@ -369,6 +371,7 @@ func (a *app) activate(i int) {
 }
 
 func (a *app) showTab(i int) {
+	a.completion = nil
 	a.hidePage()
 	a.leaveMerge()
 	var kept *keptDiff
@@ -689,6 +692,7 @@ func (a *app) reloadTab(t *tab) {
 	}
 }
 func (a *app) editDone() {
+	a.completion = nil
 	a.hold.wait(time.Time{}) // typing must show up at once
 	if a.comparison != nil {
 		a.endComparison()
@@ -1087,6 +1091,9 @@ func (a *app) finishMove() {
 }
 
 func (a *app) tick() {
+	if a.completion != nil || a.wordLookup != nil {
+		a.pollWordHint()
+	}
 	if a.macros.replay != nil {
 		a.advanceMacro()
 	}

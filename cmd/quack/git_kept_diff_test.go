@@ -403,16 +403,18 @@ func TestCommitFileMenus(t *testing.T) {
 		t.Fatal("pinning lost the pending diff")
 	}
 	row(1, 3)
-	if m := a.treeMenu; m == nil || m.count() != 3 || m.action(2).label != "Copy Commit ID" || v.selected != 0 {
+	if m := a.treeMenu; m == nil || m.count() != 3 ||
+		m.action(0).label != "Open Diff in Tab" || m.action(1).label != "Open Working File in Tab" ||
+		m.action(2).label != "Copy Commit ID" || v.selected != 0 {
 		t.Fatal("right click should offer file actions without changing selection")
 	}
-	a.chooseTreeAction(1)
+	a.chooseTreeAction(0)
 	waitHistory(t, a)
 	if !a.showingKept() || a.current().path() != "b.go" || a.current().Preview {
 		t.Fatal("expected the second file in a kept diff tab")
 	}
 	row(1, 3)
-	a.chooseTreeAction(0)
+	a.chooseTreeAction(1)
 	if a.activeName() != "b.go" || a.current().Preview || contents(a.doc().root) != "working\n" {
 		t.Fatal("expected the working file in a regular tab")
 	}

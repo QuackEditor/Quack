@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"html/template"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -18,7 +19,7 @@ import (
 	"github.com/QuackEditor/Quack/internal/registry"
 )
 
-//go:embed site/*
+//go:embed site/* themes/index.html themes/site
 var site embed.FS
 
 const directoryURL = "https://quackeditor.com/extensions/"
@@ -102,7 +103,7 @@ func generateSite(idx *registry.Index, root, source, docs string) error {
 		"image": func(hash string) string {
 			return "/extensions/images/" + hash + ".png"
 		},
-	}).ParseFS(site, "site/directory.html", "site/docs.html")
+	}).ParseFS(site, "site/directory.html", "site/docs.html", "themes/index.html")
 	if err != nil {
 		return err
 	}
@@ -158,6 +159,9 @@ func generateSite(idx *registry.Index, root, source, docs string) error {
 	}
 	navigation, support, err := updateNavigation(root, home, tmpl)
 	if err != nil {
+		return err
+	}
+	if err := writeGallery(filepath.Join(root, "themes"), tmpl); err != nil {
 		return err
 	}
 	// Only this generated subtree is replaced, including any removed listings.
@@ -216,7 +220,27 @@ func generateSite(idx *registry.Index, root, source, docs string) error {
 	return nil
 }
 
-// Replace the generated link on existing sites as well as fresh checkouts.
+// The gallery shares the Extensions icon with the homepage. Its catalog is
+// built from the same registry.json after the directory has been written.
+func writeGallery(dir string, tmpl *template.Template) error {
+	var html bytes.Buffer
+	if err := tmpl.ExecuteTemplate(&html, "index.html", nil); err != nil {
+		return err
+	}
+	assets, err := fs.Sub(site, "themes/site")
+	if err != nil {
+		return err
+	}
+	if err := os.RemoveAll(dir); err != nil {
+		return err
+	}
+	if err := os.CopyFS(dir, assets); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dir, "index.html"), html.Bytes(), 0644)
+}
+
+// Replace the generated links on existing sites as well as fresh checkouts.
 // Keep the surrounding hand-written homepage markup intact.
 // Reuse the trusted homepage controls and current support campaign. No registry
 // or extension content is ever converted to template.HTML.
@@ -227,7 +251,7 @@ func updateNavigation(root string, home []byte, tmpl *template.Template) (templa
 	if !ok || !end {
 		return "", "", fmt.Errorf("homepage navigation not found")
 	}
-	link := regexp.MustCompile(`(?s)\s*<a href="/extensions/"[^>]*>.*?</a>`)
+	link := regexp.MustCompile(`(?s)\s*<a href="/(?:extensions|themes)/"[^>]*>.*?</a>`)
 	menu = link.ReplaceAllString(menu, "")
 	const github = `<a href="https://github.com/QuackEditor/Quack"`
 	start := strings.Index(menu, github)
@@ -238,11 +262,11 @@ func updateNavigation(root string, home []byte, tmpl *template.Template) (templa
 	if !ok {
 		return "", "", fmt.Errorf("incomplete GitHub link")
 	}
-	var extension strings.Builder
-	if err := tmpl.ExecuteTemplate(&extension, "navigation", nil); err != nil {
+	var links strings.Builder
+	if err := tmpl.ExecuteTemplate(&links, "navigation", nil); err != nil {
 		return "", "", err
 	}
-	updated := before + nav + menu[:start] + source + "</a>" + extension.String() + next + "</nav>" + after
+	updated := before + nav + menu[:start] + source + "</a>" + links.String() + next + "</nav>" + after
 	const dialog = `<dialog id="support"`
 	_, rest, ok = strings.Cut(after, dialog)
 	support, _, end := strings.Cut(rest, "</dialog>")

@@ -1,0 +1,127 @@
+"""Build the theme catalog from the published directory. Never run extension code."""
+
+import argparse
+import json
+import re
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from urllib.error import URLError
+from urllib.request import urlopen
+from xml.etree import ElementTree
+
+ROOT = Path(__file__).resolve().parents[3]
+RAW = "https://raw.githubusercontent.com/"
+
+
+def download(url, limit):
+    for attempt in range(3):
+        try:
+            with urlopen(url, timeout=25) as response:
+                data = response.read(limit + 1)
+            if len(data) > limit:
+                raise ValueError(f"Oversize response from {url}")
+            return data
+        except URLError:
+            if attempt == 2:
+                raise
+            time.sleep(2**attempt)
+
+
+def pinned(path):
+    return download(RAW + path, 1024 * 1024)
+
+
+def builtins():
+    source = (ROOT / "cmd/quack/themes.go").read_text()
+    palettes = {}
+    for name, body in re.findall(r'name:\s*(appName|"\w+"),([^}]+)}', source):
+        name = "Quack" if name == "appName" else name.strip('"')
+        colors = re.findall(r"(\w+):\s*0x([0-9a-f]{6})", body)
+        if len(colors) != 24:
+            raise ValueError(f"Unknown Quack palette format for {name}")
+        palettes[name] = {key: "#" + value for key, value in colors}
+    if set(palettes) != {"Quack", "Monokai", "Nord", "Daylight"}:
+        raise ValueError("Check built-in themes against cmd/quack/themes.go")
+    return palettes
+
+
+def extension(entry):
+    repo = entry["repository"].removesuffix(".git")
+    if not (re.fullmatch(r"https://github\.com/[\w-]+/[\w-][\w.-]*", repo, re.ASCII)
+            and re.fullmatch(r"[a-f0-9]{40}", entry["commit"])
+            and re.fullmatch(r"[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+", entry["id"])):
+        raise ValueError(f"Invalid extension source for {entry['id']}")
+    path = repo.removeprefix("https://github.com/") + "/" + entry["commit"] + "/"
+    manifest = json.loads(pinned(path + "quack.json"))
+    if any(entry[key] != manifest[key] for key in ("id", "version", "api")):
+        raise ValueError(f"Registry and manifest disagree for {entry['id']}")
+    credits = {}
+    if entry["id"] == "quack.plenty-themes":
+        # The manifest attributes the pack, its credits table attributes individual themes.
+        for line in pinned(path + "CREDITS.md").decode().splitlines():
+            cells = line.split("|")
+            if len(cells) >= 5:
+                credits[cells[1].strip()] = re.findall(r"\[([^]]+)\]\(", cells[3])
+    return entry, manifest.get("themes", {}), credits
+
+
+def catalog(registry, palettes, load):
+    if registry["format"] != 1:
+        raise ValueError("Unknown registry format")
+    packs = {"built": {"name": "Built-in", "author": "QuackEditor"}}
+    themes = [{"id": "built/" + name.lower(), "name": name, "colors": colors}
+              for name, colors in palettes.items()]
+    # Themes were added in API 3. Categories are optional, even for mixed packs.
+    entries = [e for e in registry["extensions"] if e["api"] >= 3
+               and e["id"] not in registry.get("delisted", [])]
+    for entry, items, credits in load(extension, entries):
+        if not items:
+            continue
+        pack = entry["id"]
+        if pack in packs:
+            raise ValueError(f"Duplicate extension {pack}")
+        packs[pack] = {key: entry[key] for key in ("name", "repository", "version", "commit", "license")
+                       if key in entry}
+        packs[pack]["author"] = entry.get("author") or pack.split(".")[0]
+        for key, theme in items.items():
+            name, overrides = theme["name"], theme["colors"]
+            base = palettes[theme["base"]]
+            if not (re.fullmatch(r"[a-z][a-zA-Z0-9-]{0,63}", key) and name.strip()
+                    and overrides and overrides.keys() <= base.keys()
+                    and all(re.fullmatch(r"#[a-fA-F0-9]{6}", c) for c in overrides.values())):
+                raise ValueError(f"Invalid theme {pack}/{key}")
+            themes.append({"id": f"{pack}/{key}", "name": name,
+                           "authors": credits.get(name, []), "colors": base | overrides})
+    return {"packs": packs, "themes": themes}
+
+
+def duck_outline(svg):
+    # Quack's logoShadow fills the eye and wing but keeps the bill separate.
+    # The first closed contour in each clip path is its outer silhouette.
+    root = ElementTree.fromstring(svg)
+    paths = []
+    for name in ("duck", "bill"):
+        path = root.find(f".//*[@id='{name}-outline']/{{*}}path")
+        paths.append(path.attrib["d"].split("Z", 1)[0] + "Z")
+    return {"viewBox": list(map(float, root.attrib["viewBox"].split())), "path": "".join(paths)}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("site", type=Path, help="Pages checkout generated by quack-registry site")
+    site = parser.parse_args().site
+    registry = json.loads((site / "extensions/registry.json").read_bytes())
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        data = catalog(registry, builtins(), pool.map)
+    data["source"] = (ROOT / "cmd/quack/surfaces.go").read_text()
+    duck = (ROOT / "assets/icons/quack/in-app/welcome.svg").read_bytes()
+    data["duckOutline"] = duck_outline(duck)
+    out = site / "themes"
+    (out / "duck.svg").write_bytes(duck)
+    (out / "catalog.json").write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")))
+    print(f"Built {len(data['themes'])} themes in {out}/")
+
+
+if __name__ == "__main__":
+    main()

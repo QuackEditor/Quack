@@ -27,6 +27,7 @@ const (
 	connectRemote
 	caseOption
 	wordOption
+	pinFind
 	partCount
 )
 
@@ -59,11 +60,19 @@ func (a *app) findBar(h, field int) dialogLayout {
 	l := dialogLayout{panel: box{x, y, a.w - x, h}}
 	mid := y + 8 + field/2
 	right := a.w - 49
-	start, end := x+44, right-74
+	start, end := x+44, right
 	l.parts[dismissPanel] = box{right + 12, mid - 15, 28, 30}
+	arrow, gap, inset := 32, 3, 7
+	if l.panel.w < 330 {
+		// Keep room for typing even with the sidebar at its widest.
+		arrow, gap, inset = 24, 0, 2
+	}
 	if a.finder.selection {
-		start, end = x+94, right
+		start = x + 94
 	} else {
+		right -= 30
+		l.parts[pinFind] = box{right + 12, mid - 14, 28, 28}
+		end = right - inset - 2*arrow - gap
 		if a.doc().binary() {
 			if !a.finder.hex {
 				start = x + 12
@@ -90,8 +99,8 @@ func (a *app) findBar(h, field int) dialogLayout {
 		end -= 2*option + 18
 	}
 	if !a.finder.selection {
-		l.parts[prevMatch] = box{end + 7, mid - 16, 32, 32}
-		l.parts[nextMatch] = box{end + 42, mid - 16, 32, 32}
+		l.parts[prevMatch] = box{end + inset, mid - 16, arrow, 32}
+		l.parts[nextMatch] = box{end + inset + arrow + gap, mid - 16, arrow, 32}
 	}
 	l.parts[queryField] = box{start, y + 8, end - start, field}
 	if !a.doc().binary() && end-start >= findQueryWithIcon+80 {
@@ -285,6 +294,10 @@ func (a *app) dialogAction(id dialogPart) {
 		a.toggleSearch(matchCase)
 	case wordOption:
 		a.toggleSearch(wholeWord)
+	case pinFind:
+		p := a.prefs
+		p.KeepFind = !p.KeepFind
+		a.applyPreferences(p)
 	case dismissPanel, closeCancel:
 		if a.findOpen() {
 			a.recordFind()
@@ -499,7 +512,12 @@ func (a *app) findPanel(l dialogLayout) {
 		}
 		a.dialogButton(replaceEvery, l.parts[replaceEvery], "Replace all")
 	}
-	a.fill(l.parts[dismissPanel].x-5, l.parts[dismissPanel].y+6, 1, 18, a.border)
+	divider := l.parts[dismissPanel].x - 5
+	if pin := l.parts[pinFind]; pin.w != 0 {
+		divider = pin.x - 5
+		a.toolIcon(pin, iconPin, pin.has(a.mx, a.my), a.prefs.KeepFind)
+	}
+	a.fill(divider, l.parts[dismissPanel].y+6, 1, 18, a.border)
 	for i, icon := range []symbol{toggle, iconUp, iconDown, iconClose} {
 		id := toggleReplace + dialogPart(i)
 		if l.parts[id].w != 0 {

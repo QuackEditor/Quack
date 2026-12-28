@@ -314,6 +314,10 @@ func (m *machine) allowed(method string) error {
 	p := m.manifest.Permissions
 	need := ""
 	switch method {
+	case "ui.setAnnotations":
+		if m.manifest.API < 5 {
+			return extbridge.Errorf(extbridge.PermissionDenied, method+" requires api 5")
+		}
 	case "ui.copyText", "ui.pickMany", "ui.actionPage", "documents.readSelections", "documents.replaceSelections", "documents.previewEdits", "documents.symbols", "project.diagnostics", "project.searchTextOptions", "project.searchDraftsOptions", "git.diff", "git.diffDrafts":
 		if m.manifest.API < 4 {
 			return extbridge.Errorf(extbridge.PermissionDenied, method+" requires api 4")
@@ -336,7 +340,7 @@ func (m *machine) allowed(method string) error {
 		if p.Clipboard != "write" {
 			need = `"clipboard": "write"`
 		}
-	case "documents.readSelections", "documents.symbols", "documents.listTabs", "documents", "documents.active", "documents.read", "documents.select":
+	case "ui.setAnnotations", "documents.readSelections", "documents.symbols", "documents.listTabs", "documents", "documents.active", "documents.read", "documents.select":
 		if p.Documents == "" {
 			need = `"documents": "read"`
 		}

@@ -117,6 +117,7 @@ type extensionStore struct {
 	status     []extensionStatus
 	input      time.Time // the last key or movement
 	watched    *document
+	awaitFile  bool
 	version    uint64
 	changed    time.Time // when to tell extensions about it
 	notice     string    // waits for its turn
@@ -578,6 +579,15 @@ func (c *extensionClient) handle(m extbridge.Message) func(*app) {
 			return refuse(err)
 		}
 		return func(a *app) { c.execFor(a, m, q) }
+	case "ui.setAnnotations":
+		var q *annotationBatch
+		if err := parse(&q); err != nil {
+			return refuse(err)
+		}
+		if q != nil && len(q.Marks) > maxAnnotations {
+			return refuse(extbridge.Errorf(extbridge.TooLarge, "At most 10,000 annotations"))
+		}
+		return func(a *app) { c.setAnnotations(a, m, q) }
 	case "ui.setProblems":
 		var q extbridge.SetProblems
 		if err := parse(&q); err != nil {
@@ -908,13 +918,18 @@ func extensionOffset(text string, starts []int, p extbridge.Position) (int, bool
 	return starts[p.Line] + len(line), n == p.Character
 }
 
-func extensionEdits(text string, edits []extbridge.Edit) ([]change, error) {
+func extensionLineStarts(text string) []int {
 	starts := []int{0}
 	for i := 0; i < len(text); i++ {
 		if text[i] == '\n' {
 			starts = append(starts, i+1)
 		}
 	}
+	return starts
+}
+
+func extensionEdits(text string, edits []extbridge.Edit) ([]change, error) {
+	starts := extensionLineStarts(text)
 	ops := make([]change, len(edits))
 	for i, e := range edits {
 		from, ok := extensionOffset(text, starts, e.Range.Start)
@@ -1352,7 +1367,7 @@ func (a *app) callExtension(ext *installedExtension, method string, q extbridge.
 	if x.client == nil || x.client.ctx.Err() != nil {
 		x.client = newExtensionClient()
 		x.runs, x.loads, x.status = make(map[uint64]*extensionRun), make(map[uint64]viewLoad), nil
-		x.watched = nil
+		x.watched, x.awaitFile = nil, false
 		go x.client.run(extensionHost)
 	}
 	q.Dir, q.Root, q.Allowed = ext.dir, a.root, ext.Digest()
@@ -1410,6 +1425,7 @@ func (a *app) extensionsStopped(c *extensionClient, text string) {
 		return
 	}
 	x.client = nil
+	a.clearAnnotations("")
 	if x.crashes == nil {
 		x.crashes = make(map[string]int)
 	}
@@ -1439,6 +1455,7 @@ func (a *app) stopExtensions() {
 	if c := a.extensions.client; c != nil {
 		c.stop()
 		a.extensions.client = nil
+		a.clearAnnotations("")
 	}
 	a.extensions.runs, a.extensions.loads, a.extensions.status = nil, nil, nil
 	a.stopView("Extensions stopped · Click to try again")
@@ -1535,13 +1552,15 @@ func (a *app) pollExtensions(now time.Time) {
 	d := a.doc()
 	t := a.current()
 	if d == nil || t == nil || t.Untitled || t.doc != d {
+		x.watched, x.awaitFile = nil, true
 		return
 	}
 	if x.watched != d {
-		if x.watched != nil {
+		if x.watched != nil || x.awaitFile {
 			a.extensionEvent("activate", t.Name)
 		}
 		x.watched, x.version, x.changed = d, d.version, time.Time{}
+		x.awaitFile = false
 	} else if x.version != d.version {
 		x.version, x.changed = d.version, now.Add(extensionChanges)
 	} else if !x.changed.IsZero() && !now.Before(x.changed) {

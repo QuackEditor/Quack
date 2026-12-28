@@ -150,6 +150,21 @@ const values = prefix => ({
 const storage = { ...values("storage"), project: values("storage.project") }
 
 const ui = {
+  async setAnnotations(batch) {
+    if (batch === null) return call("ui.setAnnotations", null)
+    const { path, revision, marks } = batch || {}
+    need(typeof path === "string" && path && typeof revision === "string" && revision && Array.isArray(marks), "Provide a document path, revision and marks")
+    if (marks.length > 10000) throw new QuackError("TooLarge", "At most 10,000 annotations")
+    const index = n => Number.isSafeInteger(n) && n >= 0
+    const position = p => p && index(p.line) && index(p.character)
+    for (const mark of marks) {
+      const { line, range, label, color } = mark || {}
+      need(colors.includes(color), "Choose an annotation color")
+      need(label === undefined || typeof label === "string" && label.length <= 40 && !/[\x00-\x1f\x7f-\x9f\u2028\u2029]/.test(label), "Use a short single-line label")
+      need(range === undefined ? index(line) : line === undefined && range && position(range.start) && position(range.end), "Provide a line or a range")
+    }
+    await call("ui.setAnnotations", { path, revision, marks })
+  },
   async setProblems(problems) {
     const list = []
     for (const v of problems) {

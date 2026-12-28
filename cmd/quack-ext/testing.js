@@ -7,6 +7,7 @@ const tests = []
 let api, state
 
 const fresh = () => ({
+  annotations: new Map(),
   symbols: [], diagnostics: [], copied: [], previews: [], diff: { patch: "", truncated: false, skippedDrafts: 0 },
   projectStorage: new Map(), drafts: [], changes: [],
   active: undefined, documents: new Map(), files: new Map(), routes: [], requests: [], answers: [],
@@ -180,6 +181,29 @@ const methods = {
     if (r === undefined) throw new Error(`The test has no result for the program "${program}". Add one with editor.setProgram().`)
     return r === null ? null : { code: r.code || 0, output: r.output || "", truncated: !!r.truncated }
   },
+  "ui.setAnnotations": batch => {
+    if (!batch) return void state.annotations.clear()
+    const { path, revision, marks } = batch, d = doc(path)
+    if (String(d.revision) !== revision) reject("StaleDocument", "The document changed")
+    const lines = d.text.split("\n"), counts = new Map()
+    const valid = ({ line, character }) => line < lines.length && character <= lines[line].length &&
+      !(character > 0 && /[\ud800-\udbff]/.test(lines[line][character - 1]) && /[\udc00-\udfff]/.test(lines[line][character]))
+    let total = 0
+    for (const { line, range } of marks) {
+      let first = line, last = line
+      if (range) {
+        const { start, end } = range
+        if (!valid(start) || !valid(end) || start.line > end.line || start.line === end.line && start.character >= end.character) reject("InvalidArgument", "Invalid annotation range")
+        first = start.line
+        last = end.line - (end.character === 0 ? 1 : 0)
+      } else if (line >= lines.length) reject("InvalidArgument", "Invalid annotation line")
+      for (let n = first; n <= last; n++) {
+        counts.set(n, (counts.get(n) || 0) + 1)
+        if (++total > 10000 || counts.get(n) > 32) reject("TooLarge", "Too many annotations")
+      }
+    }
+    state.annotations.set(path, batch)
+  },
   "ui.setProblems": ({ problems }) => {
     state.problems = problems.map(v => {
       const { code, ...rest } = v
@@ -283,6 +307,10 @@ const editor = {
   get targets() { return state.targets },
   get formats() { return state.formats },
   get executed() { return state.executed },
+  annotations(path) {
+    const batch = state.annotations.get(path)
+    return batch && batch.revision === String(doc(path).revision) ? batch.marks : []
+  },
   get problems() { return state.problems },
   get ran() { return state.ran },
   get pushReviews() { return state.pushReviews },

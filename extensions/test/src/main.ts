@@ -11,6 +11,11 @@ async function useEditor(ctx: CommandContext): Promise<void> {
   const { text, revision } = await documents.read(doc.path, { signal: ctx.signal })
   const edited = await documents.edit(doc.path, revision, [{ range: line(0, 0, 0), text: `${project.name} ${text.length} ${doc.selections.length} ` }])
   if (edited.revision === revision) throw new Error("The revision stays")
+  await ui.setAnnotations(null)
+  await ui.setAnnotations({ path: doc.path, revision: edited.revision, marks: [
+    { line: 0, color: "green", label: "1 hit" },
+    { range: line(0, 0, 1), color: "red" },
+  ] })
   await ctx.select(line(0, 0, 1))
   await ctx.select([line(0, 2, 3), line(0, 0, 1)])
   await ctx.run("save")

@@ -60,6 +60,7 @@ type document struct {
 	conflict    []delta
 	version     uint64
 	serial      uint64 // names the document in revisions for extensions
+	annotations []*annotationLayer
 	pending     int
 
 	associations     *fileAssociations
@@ -228,6 +229,7 @@ func (d *document) history(redo bool) {
 	d.autoPair = 0
 	d.movements = nil
 	d.symbols = nil
+	d.annotations = nil
 	d.version++
 	d.lastType = time.Time{}
 }
@@ -299,6 +301,7 @@ func (d *document) apply(ops []change, typing bool) {
 	d.autoPair = 0
 	d.movements = nil
 	d.symbols = nil
+	d.annotations = nil
 	d.version++
 }
 

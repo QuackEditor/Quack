@@ -305,6 +305,11 @@ func (a *app) plainDrawCodePane(s scrollList, d *document, edge, right int) {
 			markup = d.syntax.markupAt(line, left, end, from, state)
 			state = markup.value
 		}
+		var label *annotationMark
+		if len(d.annotations) != 0 && p == nil {
+			segment := wrapSegment{wrapSource: wrapSource{t: t, line: line, valid: true}, from: left, to: end, end: end, size: size}
+			label = a.drawAnnotations(d.annotations, segment, x0, right, x0-scrollX, y, rtl)
+		}
 		if !replacement.empty() {
 			a.drawReplacement(t.selectedCells(replacement, left, end, size), rtl, x0-scrollX, y, num)
 		}
@@ -380,6 +385,9 @@ func (a *app) plainDrawCodePane(s scrollList, d *document, edge, right int) {
 					a.drawCaret(x0+rtl.edge(t.prefix(c.Head).cells(size)-startCol)*a.cw-scrollX, y, a.lh, c == d.main())
 				}
 			}
+		}
+		if label != nil && issues == nil && !ending && len(preview.spans) == 0 && !(a.prefs.LineBlame && active && line == act) {
+			a.annotationLabel(label, x0, right, x0-scrollX+(t.prefix(end).cells(size)-startCol)*a.cw, y)
 		}
 		extra := preview.draw(a, rowStart, y, baseline, size)
 		a.shiftX = scrollShift{}

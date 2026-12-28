@@ -3,7 +3,7 @@
   "id": "test.api",
   "name": "API Test",
   "version": "1.0.0",
-  "api": 4,
+  "api": 5,
   "fileAssociations": { ".templ": "html" },
   "snippets": { "txt": { "Greeting": "Hello ${1:name}" } },
   "themes": { "lagoon": { "name": "Lagoon", "base": "Nord", "colors": { "bg": "#19232D" } } },

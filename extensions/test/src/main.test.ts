@@ -40,6 +40,7 @@ test("editor", async () => {
   editor.answer("me")
   await run("editor")
   assert.ok(editor.text("a.txt").endsWith(" 4 1 one\n"), editor.text("a.txt"))
+  assert.equal(editor.annotations("a.txt"), [{ line: 0, color: "green", label: "1 hit" }, { range: line(0, 0, 1), color: "red" }])
   assert.equal(editor.selections("a.txt"), [line(0, 2, 3), line(0, 0, 1)])
   assert.equal(editor.ran, ["save"])
   assert.equal(editor.notices, [{ text: "2.0 ME", level: "info" }])
@@ -48,6 +49,8 @@ test("editor", async () => {
   assert.equal(editor.opened, [{ path: "b.txt", position: { line: 1, character: 2 } }])
   assert.equal(editor.view, "list")
   assert.equal(editor.refreshed, ["list"])
+  editor.setDocument("a.txt", "changed")
+  assert.equal(editor.annotations("a.txt"), [])
 })
 
 test("editor without a document", async () => {

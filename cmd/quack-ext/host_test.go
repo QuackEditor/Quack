@@ -472,7 +472,7 @@ func TestCacheFollowsSources(t *testing.T) {
 
 func TestManifest(t *testing.T) {
 	for _, change := range [][2]string{
-		{`"test.ext"`, `"Test"`}, {`"test.ext"`, `"../x.y"`}, {`"1.0.0"`, `"1"`}, {`"api":1`, `"api":5`}, {`src/main.ts`, `../main.ts`},
+		{`"test.ext"`, `"Test"`}, {`"test.ext"`, `"../x.y"`}, {`"1.0.0"`, `"1"`}, {`"api":1`, `"api":6`}, {`src/main.ts`, `../main.ts`},
 		{`"project":"read"`, `"project":"write"`}, {`"hosts"`, `"host"`}, {`cdn.example.com`, `*.example.com`}, {`"title":"Go"`, `"title":""`},
 	} {
 		text := strings.Replace(testManifest, change[0], change[1], 1)
@@ -723,6 +723,19 @@ func TestProjectPermissionChecks(t *testing.T) {
 		if m.allowed(tc.method) == nil {
 			t.Error("API 2 accepted", tc.method)
 		}
+	}
+}
+
+func TestAPI5Permissions(t *testing.T) {
+	m := machine{manifest: &extbridge.Manifest{API: 5}}
+	if m.allowed("ui.setAnnotations") == nil {
+		t.Fatal("annotations without document read")
+	}
+	m.manifest.Permissions.Documents = "read"
+	must(t, m.allowed("ui.setAnnotations"))
+	m.manifest.API = 4
+	if m.allowed("ui.setAnnotations") == nil {
+		t.Fatal("annotations with API 4")
 	}
 }
 

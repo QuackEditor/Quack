@@ -47,8 +47,8 @@ func TestStatusColorPicker(t *testing.T) {
 	open := func() statusMenuLayout {
 		a.drawStatus()
 		b := a.status.color
-		if b.w == 0 || b.x != a.status.keyboard.x+a.status.keyboard.w || a.palette != theme {
-			t.Fatal("expected palette button next to keyboard and unchanged editor theme")
+		if b.w == 0 || b.x+b.w != a.status.keyboard.x || a.palette != theme {
+			t.Fatal("expected palette button immediately left of keyboard and unchanged editor theme")
 		}
 		a.clickAt(b.x+10, b.y+10)
 		a.drawStatus()

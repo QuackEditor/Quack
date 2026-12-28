@@ -283,13 +283,13 @@ func (a *app) drawStatus() {
 	mid := top + statusHeight/2
 	a.fill(0, top, a.w, statusHeight, a.top)
 	a.topLine(0, top, a.w, a.border)
-	s.color = box{a.w - 39, top, 32, statusHeight}
-	_, glyph := a.drawStatusButton(s.color, s.menu == statusColor)
-	a.iconIn(s.color, iconPalette, glyph)
-	s.keyboard = box{s.color.x - 32, top, 32, statusHeight}
-	_, glyph = a.drawStatusButton(s.keyboard, a.picking(keyboardPicker))
+	s.keyboard = box{a.w - 39, top, 32, statusHeight}
+	_, glyph := a.drawStatusButton(s.keyboard, a.picking(keyboardPicker))
 	a.icon(keyboardModeIcons[a.prefs.KeyboardMode], s.keyboard.x+s.keyboard.w/2, mid, glyph)
-	right := s.keyboard.x
+	s.color = box{s.keyboard.x - 32, top, 32, statusHeight}
+	_, glyph = a.drawStatusButton(s.color, s.menu == statusColor)
+	a.iconIn(s.color, iconPalette, glyph)
+	right := s.color.x
 	if d != nil && a.prefs.customKeys() && a.focus == "code" {
 		fill := a.fg.opacity(15)
 		if a.palette != theme {
@@ -297,7 +297,7 @@ func (a *app) drawStatus() {
 		}
 		right -= a.modeBadge(right-3, mid, a.modeLabel(), fill) + 8
 	}
-	// Keep the language and keyboard together. Server transitions only
+	// Keep the right-hand controls together. Server transitions only
 	// change the label's color, never the positions of adjacent controls.
 	if d != nil && !d.binary() && a.comparedFile() == "" {
 		kind, language := d.languageFor(a.activeName())

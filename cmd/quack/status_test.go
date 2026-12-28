@@ -136,7 +136,7 @@ func TestStatusGroupLayout(t *testing.T) {
 		a.drawStatus()
 		s := a.status
 		right := 0
-		for i, b := range []box{s.branch, s.git, s.path, s.cursor, s.indent, s.wrap, s.language, s.keyboard, s.color} {
+		for i, b := range []box{s.branch, s.git, s.path, s.cursor, s.indent, s.wrap, s.language, s.color, s.keyboard} {
 			if i == 2 && b.w == 0 {
 				continue
 			}

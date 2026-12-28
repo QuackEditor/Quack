@@ -154,6 +154,17 @@ func (o *programOutput) String() string {
 	return strings.ReplaceAll(terminalCodes.ReplaceAllString(s, ""), "\r\n", "\n")
 }
 
+func extensionProgramPath(name string) (string, error) {
+	path, err := exec.LookPath(name)
+	// Desktop launchers often miss the PATH entry Bun adds to shell startup files.
+	if name == "bun" && errors.Is(err, exec.ErrNotFound) {
+		if home, e := os.UserHomeDir(); e == nil && filepath.IsAbs(home) {
+			return exec.LookPath(filepath.Join(home, ".bun", "bin", name))
+		}
+	}
+	return path, err
+}
+
 func (p *extensionProgram) work() (any, error) {
 	defer close(p.done)
 	cancelled := extbridge.Errorf(extbridge.Cancelled, "The program was stopped")
@@ -184,7 +195,7 @@ func (p *extensionProgram) work() (any, error) {
 	if name = filepath.FromSlash(name); filepath.Base(name) != name && !filepath.IsAbs(name) {
 		name = filepath.Join(p.dir, name)
 	}
-	path, err := exec.LookPath(name)
+	path, err := extensionProgramPath(name)
 	if err != nil {
 		return nil, extbridge.Errorf(extbridge.NotFound, "Could not run "+p.args[0]+". Check that it is installed and on PATH")
 	}

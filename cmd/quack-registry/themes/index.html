@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en" data-theme="quack">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#17191f">
+  <meta name="description" content="Preview Quack editor themes in a project, compare palettes side by side and save your favorites.">
+  <title>Themes · Quack</title>
+  <link rel="canonical" href="https://quackeditor.com/themes/">
+  <link rel="icon" href="duck.svg">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="gallery.css">
+  <link rel="preload" href="catalog.json" as="fetch" crossorigin>
+  <script>
+    try { document.documentElement.dataset.theme = localStorage.getItem('quack-theme') || 'quack' } catch {}
+  </script>
+  <script type="module" src="gallery.js"></script>
+</head>
+<body>
+  <canvas id="pond" aria-hidden="true"></canvas>
+  <header class="row">
+    <a href="/" aria-label="Quack home"><img id="wordmark" src="/assets/icons/quack/in-app/wordmark.svg" width="148" height="37" alt="Quack"></a>
+    <nav aria-label="Gallery">
+      <a href="/extensions/" aria-label="Extensions" title="Extensions">
+        {{template "extension-icon" true}}
+        <span>Extensions</span>
+      </a>
+      <button id="favorites" aria-pressed="false" aria-label="Favorites" title="Favorites"><i data-icon="star"></i><span class="wide">Favorites</span><b hidden></b></button>
+      <button id="how" aria-label="How to install" title="How to install"><i data-icon="download"></i><span class="wide">How to install</span></button>
+      <button popovertarget="themes" aria-label="Choose site theme" title="Choose site theme (T to cycle)"><span class="swatch"></span><i data-icon="down"></i></button>
+      <div id="themes" popover></div>
+    </nav>
+  </header>
+  <main>
+    <div class="row heading">
+      <h1>Themes</h1>
+      <output id="count"></output>
+      <div class="screens row"></div>
+    </div>
+    <div id="filters">
+      <label class="field search"><i data-icon="search"></i><input id="query" type="search" placeholder="Search themes or creators" aria-label="Search themes or creators" spellcheck="false" autocomplete="off"><kbd>/</kbd></label>
+      <div class="field" id="tone" role="group" aria-label="Color mode">
+        <button data-tone="" aria-pressed="true">All</button>
+        <button data-tone="dark" aria-pressed="false"><i data-icon="moon"></i>Dark</button>
+        <button data-tone="light" aria-pressed="false"><i data-icon="sun"></i>Light</button>
+      </div>
+      <label class="field"><i data-icon="layers"></i><select id="collection" aria-label="Collection"><option value="">All collections</option></select><i data-icon="down"></i></label>
+      <label class="field"><i data-icon="sort"></i><select id="sort" aria-label="Sort themes">
+        <option value="">Featured</option><option value="name">Name A–Z</option><option value="contrast">Text contrast</option>
+      </select><i data-icon="down"></i></label>
+    </div>
+    <noscript>Enable JavaScript to draw theme previews.</noscript>
+    <div id="loading" role="status">Loading themes…</div>
+    <section id="grid" aria-label="Theme gallery"></section>
+    <section id="empty" hidden><h2></h2><p></p><button class="outline" id="reset">Show all themes</button></section>
+  </main>
+  <footer class="row">
+    <a href="https://github.com/QuackEditor/Quack/tree/main/cmd/quack-registry/themes">Gallery source</a>
+    <a href="https://github.com/QuackEditor/extensions/issues/new?template=submit.yml">Publish a theme</a>
+    <a href="#top">Back to top ↑</a>
+  </footer>
+  <aside class="row" id="tray" aria-label="Selected themes" hidden>
+    <div id="picks" class="row"></div>
+    <button id="clear">Clear</button>
+    <button id="compare" class="raised"><i data-icon="columns"></i>Compare</button>
+  </aside>
+  <dialog id="viewer" aria-labelledby="title">
+    <div class="bar row">
+      <h2 id="title"></h2>
+      <div class="screens row"></div>
+      <button class="outline" id="layout" title="Toggle side by side" aria-label="Toggle side by side" aria-pressed="false"><i data-icon="columns"></i></button>
+      <button class="outline" id="zoom" aria-label="Zoom previews" aria-pressed="false"><i data-icon="zoom"></i><span class="wide">Zoom</span></button>
+      <button class="outline" id="share" aria-label="Copy link" title="Copy link"><i data-icon="link"></i></button>
+      <button id="close" class="square" title="Close (Esc)" aria-label="Close preview"><i data-icon="x"></i></button>
+    </div>
+    <div id="stage"></div>
+    <div class="bar row bottom">
+      <span id="hint"></span>
+      <button class="outline" id="back">Back to gallery</button>
+      <label class="raised" id="third"><select aria-label="Add a third theme"></select><i data-icon="down"></i></label>
+      <button class="raised" id="action"></button>
+    </div>
+    <output class="toast" hidden></output>
+  </dialog>
+  <dialog id="help" aria-labelledby="help-title">
+    <h2 id="help-title">Install a theme</h2>
+    <button class="close" aria-label="Close instructions"><i data-icon="x"></i></button>
+    <h3>Built-in themes</h3>
+    <p>In Quack, open <strong>Settings → Appearance</strong> and choose Quack, Monokai, Nord or Daylight.</p>
+    <h3>Theme extensions</h3>
+    <p>Open a theme preview and follow the collection link to install the extension. You can also find it by name in <strong>Settings → Extensions</strong>.</p>
+    <p>Review the extension and its permissions before installing. Then choose the theme in <strong>Appearance → Installed themes</strong>.</p>
+    <div id="packs"></div>
+  </dialog>
+  <output class="toast" hidden></output>
+</body>
+</html>

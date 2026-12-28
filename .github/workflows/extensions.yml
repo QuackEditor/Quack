@@ -1,10 +1,13 @@
-name: Quack Extensions directory
+name: Quack Extensions and Themes
 on:
   workflow_dispatch:
   push:
     branches: [main]
     paths:
       - cmd/quack-registry/**
+      - cmd/quack/themes.go
+      - cmd/quack/surfaces.go
+      - assets/icons/quack/in-app/welcome.svg
       - internal/registry/**
       - internal/markdown/**
       - internal/readme/**
@@ -69,7 +72,7 @@ jobs:
           path: registry
           sparse-checkout: docs
           persist-credentials: false
-      - name: Generate the directory and remove delisted pages
+      - name: Generate the directory and theme gallery
         env:
           GH_TOKEN: ${{ github.token }}
           REGISTRY_SOURCE: https://quackeditor.github.io/extensions
@@ -87,12 +90,13 @@ jobs:
           fi
           # Publish the index, directory and verified images together on quackeditor.com.
           go run ./cmd/quack-registry site site "$REGISTRY_SOURCE/images" registry/docs < "$RUNNER_TEMP/registry.json"
+          python3 cmd/quack-registry/themes/generate.py site
           git -C registry rev-parse HEAD:docs > site/extensions/docs/revision.txt
           cd site
-          git add -- extensions index.html robots.txt
+          git add -- extensions themes index.html robots.txt
           if git diff --cached --quiet; then exit; fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m "docs: refresh Quack Extensions"
+          git commit -m "docs: refresh Quack Extensions and Themes"
           git push origin HEAD:gh-pages
           gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds"

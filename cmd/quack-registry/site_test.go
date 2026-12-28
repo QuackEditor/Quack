@@ -100,8 +100,14 @@ func TestDirectory(t *testing.T) {
 	}
 	home := read("index.html")
 	if strings.Contains(home, ">Old<") || strings.Count(home, `id="extensions-icon"`) != 1 || !strings.Contains(home, `rotate(-45)" stroke="var(--teal)"`) ||
-		strings.Index(home, "GitHub") > strings.Index(home, "/extensions/") || strings.Index(home, "/extensions/") > strings.Index(home, "Support") {
-		t.Fatal("expected GitHub, updated Extensions link, then Support")
+		strings.Count(home, `href="/themes/"`) != 1 || strings.Index(home, "GitHub") > strings.Index(home, "/extensions/") ||
+		strings.Index(home, "/extensions/") > strings.Index(home, "/themes/") || strings.Index(home, "/themes/") > strings.Index(home, "Support") {
+		t.Fatal("expected GitHub, Extensions, Themes, then Support")
+	}
+	gallery := read("themes/index.html")
+	if !strings.Contains(gallery, `id="extensions-icon"`) || !strings.Contains(gallery, `href="/style.css"`) ||
+		!strings.Contains(read("themes/gallery.js"), `from '/pond.js'`) || read("themes/fonts/FiraCode.woff2") == "" {
+		t.Fatal("missing gallery assets or shared navigation")
 	}
 	idx.Extensions[0].ReadmeMarkdown = "# Pond\n\n## Install\n\n### Setup\n\nRead [docs](src/main.ts).\n\n3. First\n4. Second\n\n<script>alert(1)</script>"
 	if err := generateSite(&idx, root, "", ""); err != nil {

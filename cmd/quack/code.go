@@ -284,8 +284,9 @@ func (a *app) plainDrawCodePane(s scrollList, d *document, edge, right int) {
 		a.clip = textPane
 		rowStart := len(a.list)
 		// Finish short lines even when partially hidden, so horizontal
-		// scrolling cannot change the syntax of the next row.
-		context := d.syntax != nil && end-left <= syntaxLineLimit
+		// scrolling cannot change the syntax of the next row. INI
+		// also needs the first separator to distinguish keys from values.
+		context := (d.syntax != nil || kind.ini()) && end-left <= syntaxLineLimit
 		from := left
 		var b []byte
 		var rtl hebrewRuns

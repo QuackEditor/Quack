@@ -59,6 +59,11 @@ const (
 	jsonCode
 	yamlCode
 	tomlCode
+	iniCode
+	editorConfigCode
+	gitConfigCode
+	desktopCode
+	systemdCode
 	dockerCode
 	makeCode
 	glslCode
@@ -88,6 +93,7 @@ const (
 	backtick
 	doubledQuotes
 	dataKeys
+	dotfile // ext lists exact dotfile names, without the leading dot
 )
 
 type language struct {
@@ -115,6 +121,7 @@ const (
 	basicKeywords  = "addhandler and andalso as byref byval call case catch class const continue default declare delegate dim do each else elseif end enum error event exit finally for friend function get gosub goto handles if implements imports in inherits interface is let loop me mod module namespace new next not on option or orelse overrides private property protected public readonly redim rem resume return select set shared static step stop structure sub then throw to try typeof until using wend while with xor "
 	basicTypes     = "boolean byte char currency date decimal double integer long object short single string variant"
 	booleanValues  = "true false"
+	iniValues      = booleanValues + " yes no on off"
 	nullableValues = "true false null"
 	nilValues      = "true false nil"
 )
@@ -244,9 +251,14 @@ var languages = [...]language{
 	elmCode: {name: "Elm", ext: "elm", comments: dash,
 		keywords: "alias as case else exposing if import in infix let module of port then type", types: "Bool Char Float Int List String", literals: "True False Nothing"},
 
-	jsonCode: {name: "JSON", ext: "json jsonc jsonl ndjson json5", comments: slash, flags: dataKeys, literals: nullableValues},
-	yamlCode: {name: "YAML", ext: "yaml yml", comments: hash, flags: dataKeys | foldCase, literals: nullableValues},
-	tomlCode: {name: "TOML", ext: "toml", comments: hash, flags: dataKeys | tripleSingle | tripleDouble, literals: booleanValues},
+	jsonCode:         {name: "JSON", ext: "json jsonc jsonl ndjson json5", comments: slash, flags: dataKeys, literals: nullableValues},
+	yamlCode:         {name: "YAML", ext: "yaml yml", comments: hash, flags: dataKeys | foldCase, literals: nullableValues},
+	tomlCode:         {name: "TOML", ext: "toml", comments: hash, flags: dataKeys | tripleSingle | tripleDouble, literals: booleanValues},
+	iniCode:          {name: "INI", ext: "ini cfg conf", comments: semi, flags: foldCase, literals: iniValues},
+	editorConfigCode: {name: "EditorConfig", ext: "editorconfig", comments: hash, flags: dotfile | foldCase, literals: booleanValues},
+	gitConfigCode:    {name: "Git config", ext: "gitconfig gitmodules", comments: hash, flags: dotfile | foldCase, literals: iniValues},
+	desktopCode:      {name: "Desktop Entry", ext: "desktop", comments: hash, literals: booleanValues},
+	systemdCode:      {name: "systemd", ext: "service socket device mount automount swap target path timer slice scope", comments: hash, flags: foldCase, literals: iniValues},
 	dockerCode: {name: "Dockerfile", ext: "dockerfile", comments: hash, flags: foldCase | dollar,
 		keywords: "add arg as cmd copy entrypoint env expose from healthcheck label maintainer onbuild run shell stopsignal user volume workdir"},
 	makeCode: {name: "Makefile", ext: "mk mak", comments: hash, flags: dollar,
@@ -281,7 +293,8 @@ var extensions, fences = func() (map[string]syntaxKind, map[string]syntaxKind) {
 }()
 
 func languageByName(name string) (syntaxKind, string) {
-	switch filepath.Base(name) {
+	base := filepath.Base(name)
+	switch base {
 	case "go.mod":
 		return modCode, "Go module"
 	case "go.work":
@@ -297,9 +310,18 @@ func languageByName(name string) (syntaxKind, string) {
 	case "Jenkinsfile":
 		return groovyCode, "Groovy"
 	}
-	ext := strings.ToLower(filepath.Ext(name))
+	ext := strings.ToLower(filepath.Ext(base))
 	kind := extensions[ext]
+	if languages[kind].flags&dotfile != 0 && len(base) != len(ext) {
+		kind = plainCode
+	}
 	switch ext {
+	case ".conf":
+		// Unit overrides like worker.service.d/local.conf follow systemd rules.
+		dir := strings.ToLower(filepath.Base(filepath.Dir(name)))
+		if unit, ok := strings.CutSuffix(dir, ".d"); ok && extensions[filepath.Ext("."+unit)] == systemdCode {
+			kind = systemdCode
+		}
 	case ".h":
 		return kind, "C/C++"
 	case ".bash":
@@ -370,7 +392,13 @@ func (d *document) detectLanguage(name string) (syntaxKind, string) {
 	if d.language.name == name && d.language.label != "" {
 		return d.language.kind, d.language.label
 	}
-	kind, label := languageByName(name)
+	// Opening a file directly can make its parent the project root.
+	// Retain the unit directory when the tab only says "local.conf".
+	path := name
+	if name != d.path && filepath.Base(d.path) == name {
+		path = d.path
+	}
+	kind, label := languageByName(path)
 	if d.associations != nil {
 		if k, ok := (*d.associations)[strings.ToLower(filepath.Ext(name))]; ok {
 			kind, label = k, languages[k].name
@@ -385,7 +413,7 @@ func (d *document) detectLanguage(name string) (syntaxKind, string) {
 			kind, label = objcCode, languages[objcCode].name
 		case kind == perlCode && hint.prolog:
 			kind, label = prologCode, languages[prologCode].name
-		case kind == plainCode && hint.script != plainCode:
+		case (kind == plainCode || kind == iniCode) && hint.script != plainCode:
 			kind, label = hint.script, languages[hint.script].name
 		}
 	}
@@ -399,13 +427,13 @@ func (d *document) canPair(c byte) bool {
 	}
 	kind, _ := d.languageFor(d.path)
 	switch kind {
-	case plainCode, markdown:
+	case plainCode, markdown, editorConfigCode:
 		return false
 	case jsCode, tsCode, jsxCode, tsxCode:
 		return true
 	case jsonCode:
 		return c == '"' || c == '\'' && strings.EqualFold(filepath.Ext(d.path), ".json5")
-	case vbCode, vbaCode, lispCode, clojureCode, swiftCode, gleamCode:
+	case vbCode, vbaCode, lispCode, clojureCode, swiftCode, gleamCode, gitConfigCode, desktopCode:
 		return c == '"'
 	case pascalCode:
 		return c == '\''

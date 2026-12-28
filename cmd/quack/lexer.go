@@ -39,6 +39,9 @@ const (
 	pyAnnotation
 	pyBinding
 	pyFrom
+	iniKey
+	iniSeparator
+	iniText
 )
 
 func (l *language) buildWords() {
@@ -203,6 +206,9 @@ func (s *lexState) begin(span spanKind, b []byte, n int, l *language) int {
 
 func (s *lexState) next(p *palette, b []byte, kind syntaxKind, first bool) (int, ink) {
 	l := &languages[kind]
+	if kind.ini() {
+		return s.iniToken(p, b, kind, first)
+	}
 	if first && s.want != goStruct {
 		s.want = 0
 		if kind == goCode {

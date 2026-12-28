@@ -531,11 +531,13 @@ func (d *document) commentMarkers() (string, string) {
 		return "<!-- ", " -->"
 	case cssCode:
 		return "/* ", " */"
-	case plainCode:
+	case plainCode, iniCode:
 		if strings.HasSuffix(strings.ToLower(d.path), ".conf") {
 			return "# ", ""
 		}
-		return "// ", ""
+		if kind == plainCode {
+			return "// ", ""
+		}
 	case jsCode, tsCode, jsxCode, tsxCode:
 		return "// ", ""
 	case jsonCode:

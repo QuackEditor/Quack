@@ -249,7 +249,15 @@ func (k *mapKey) paintSegment(row []byte, s wrapSegment) {
 	if !s.valid || s.indent >= len(row)/4 {
 		return
 	}
-	k.paintLine(row[4*s.indent:], s.t.read(s.from, min(s.to, s.from+mapPrefix)), s.size)
+	row = row[4*s.indent:]
+	// Lex a wrapped assignment with its original key and opening quote,
+	// just as the editor does. Giant lines still use a bounded sample.
+	if k.kind.ini() && (s.from != s.left || s.to != s.end) && s.end-s.left <= syntaxLineLimit {
+		k.paintLine(row, s.t.read(s.left, s.end), s.size, s.from-s.left, s.to-s.left)
+		return
+	}
+	b := s.t.read(s.from, min(s.to, s.from+mapPrefix))
+	k.paintLine(row, b, s.size, 0, len(b))
 }
 
 // Rebase both ends of a smooth scroll when full-file counts arrive. Keep

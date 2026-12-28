@@ -682,7 +682,7 @@ func (a *app) drawProblems() {
 	a.full()
 	a.fillBox(b, a.pane)
 	a.fill(b.x, b.y, b.w, problemsBar, a.top)
-	a.fill(b.x, b.y, b.w, 1, a.thumb)
+	a.panelDivider(b, 1, a.thumb)
 	a.fill(b.x, b.y+problemsBar-1, b.w, 1, a.border)
 	mid := b.y + problemsBar/2
 	closing := a.problemsClose()

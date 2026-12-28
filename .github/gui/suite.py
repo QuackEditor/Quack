@@ -239,23 +239,32 @@ def record_mac_drag(d, rec, edge, region):
     return peak
 
 
+def drag_mac_divider(d, rec, target, *, minimum=False):
+    # A hosted runner can lose the entire drag or stop at its midpoint.
+    # Measure again before each attempt. Drag past the minimum to clamp it.
+    end = target - 10 if minimum else target
+    tolerance = 0 if minimum else 1
+    for attempt in range(3):
+        at = divider(rec.frame(d))
+        if abs(at - target) <= tolerance:
+            return
+        d.drag(at, 400, end - at, 0)
+        until = time.monotonic() + 3
+        while time.monotonic() < until:
+            at = divider(rec.frame(d))
+            if abs(at - target) <= tolerance:
+                return
+            time.sleep(.1)
+        print(f"Divider drag {attempt+1} stopped at {at}, wanted {target}", flush=True)
+
+
 def test_mac_redraw(d, rec, opened):
     test_mac_focus(d, rec, "02")
     # The sidebar keeps its share of the window. Hold it at its minimum
     # width so that the text stays in place while the window shrinks.
-    side = sidebar_width(d.w)
+    side = divider(opened)
 
-    # A hosted runner can lose all or part of a drag that follows the
-    # switches between applications. Repeat it from where the divider is.
-    for attempt in range(3):
-        at = divider(rec.frame(d))
-        d.drag(at, 400, 140-at, 0)
-        until = time.monotonic() + 3
-        while (at := divider(rec.frame(d))) != 150 and time.monotonic() < until:
-            time.sleep(.1)
-        if at == 150:
-            break
-        print(f"Divider drag {attempt+1} stopped at {at}", flush=True)
+    drag_mac_divider(d, rec, 150, minimum=True)
     opened = rec.snapshot(d, "02-narrow-sidebar", .5, expect=lambda f: divider(f) == 150,
                           reason="dragging the divider did not narrow the sidebar")
     region = (200, 100, 520, 340)
@@ -279,7 +288,7 @@ def test_mac_redraw(d, rec, opened):
             d.send(f"resize {edge} end")
         wait_for(lambda: at_size(*opened.size), f"resize did not restore {before}")
     require(not stretched, f"distorted during resize at {stretched}")
-    d.drag(150, 400, side-150, 0)
+    drag_mac_divider(d, rec, side)
 
 
 def test_duck(d, rec, edited, line, session, recent, other_project):

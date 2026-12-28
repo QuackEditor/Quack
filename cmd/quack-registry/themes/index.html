@@ -20,16 +20,7 @@
   <canvas id="pond" aria-hidden="true"></canvas>
   <header class="row">
     <a href="/" aria-label="Quack home"><img id="wordmark" src="/assets/icons/quack/in-app/wordmark.svg" width="148" height="37" alt="Quack"></a>
-    <nav aria-label="Gallery">
-      <a href="/extensions/" aria-label="Extensions" title="Extensions">
-        {{template "extension-icon" true}}
-        <span>Extensions</span>
-      </a>
-      <button id="favorites" aria-pressed="false" aria-label="Favorites" title="Favorites"><i data-icon="star"></i><span class="wide">Favorites</span><b hidden></b></button>
-      <button id="how" aria-label="How to install" title="How to install"><i data-icon="download"></i><span class="wide">How to install</span></button>
-      <button popovertarget="themes" aria-label="Choose site theme" title="Choose site theme (T to cycle)"><span class="swatch"></span><i data-icon="down"></i></button>
-      <div id="themes" popover></div>
-    </nav>
+    {{.Navigation}}
   </header>
   <main>
     <div class="row heading">
@@ -62,7 +53,7 @@
   <aside class="row" id="tray" aria-label="Selected themes" hidden>
     <div id="picks" class="row"></div>
     <button id="clear">Clear</button>
-    <button id="compare" class="raised"><i data-icon="columns"></i>Compare</button>
+    <button id="compare" class="primary-action"><i data-icon="columns"></i>Compare</button>
   </aside>
   <dialog id="viewer" aria-labelledby="title">
     <div class="bar row">
@@ -77,8 +68,8 @@
     <div class="bar row bottom">
       <span id="hint"></span>
       <button class="outline" id="back">Back to gallery</button>
-      <label class="raised" id="third"><select aria-label="Add a third theme"></select><i data-icon="down"></i></label>
-      <button class="raised" id="action"></button>
+      <label class="primary-action" id="third"><select aria-label="Add a third theme"></select><i data-icon="down"></i></label>
+      <button class="primary-action" id="action"></button>
     </div>
     <output class="toast" hidden></output>
   </dialog>
@@ -93,5 +84,14 @@
     <div id="packs"></div>
   </dialog>
   <output class="toast" hidden></output>
+  {{.Support}}
 </body>
 </html>
+{{define "gallery-controls"}}
+      <a href="/extensions/" aria-label="Extensions" title="Extensions">
+        {{template "extension-icon" true}}
+        <span>Extensions</span>
+      </a>
+      <button id="favorites" aria-pressed="false" aria-label="Favorites" title="Favorites"><i data-icon="star"></i><span class="wide">Favorites</span><b hidden></b></button>
+      <button id="how" aria-label="How to install" title="How to install"><i data-icon="download"></i><span class="wide">How to install</span></button>
+{{end}}

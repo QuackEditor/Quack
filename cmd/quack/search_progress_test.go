@@ -382,7 +382,7 @@ func TestSearchExcerptKeepsMatchInNarrowSidebar(t *testing.T) {
 	}
 	for columns, want := range map[int]string{3: "HIT", 7: "…HITaf…", 9: "…eHITaft…", 14: "beforeHITafter"} {
 		p.list = nil
-		p.drawExcerpt(result{preview: "beforeHITafter", previewAt: 6, length: 3}, 0, 8, columns*8)
+		p.drawExcerpt(result{preview: "beforeHITafter", previewAt: 6, length: 3}, 0, 8, columns*8, replacementPreview{})
 		var got []rune
 		for _, q := range p.list {
 			got = append(got, rune(q.u))

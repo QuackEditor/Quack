@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 func (a *app) drawSearchResult(view *resultList, i, mid, maxLine int, wrap bool) {
@@ -45,7 +46,7 @@ func (a *app) drawSearchResult(view *resultList, i, mid, maxLine int, wrap bool)
 			a.drawExcerptLines(v, left, mid+4, right-left, 2)
 			return
 		}
-		a.drawExcerpt(v, left, mid+4, right)
+		a.drawExcerpt(v, left, mid+4, right, a.resultReplacement(v))
 		return
 	}
 
@@ -138,10 +139,72 @@ func (p *painter) drawQuickName(name, query string, x, baseline int, color ink) 
 	p.label(&p.files, x, baseline, name[start:], last)
 }
 
-func (p *painter) drawExcerpt(v result, x, baseline, right int) {
+type replacementPreview struct {
+	text string
+	show bool
+}
+
+// Limit work per visible hit when the user pastes a large replacement.
+func previewText(text string) string {
+	const limit = 1024
+	if len(text) <= limit {
+		return text
+	}
+	end := limit
+	for end > 0 && !utf8.RuneStart(text[end]) {
+		end--
+	}
+	return text[:end] + "…"
+}
+
+func (a *app) resultReplacement(v result) replacementPreview {
+	if !a.replacingProject() || v.group || v.line == 0 {
+		return replacementPreview{}
+	}
+	text := previewText(a.projectReplace.field.text)
+	if a.options.Regexp && strings.Contains(text, "$") {
+		if v.groups == nil {
+			// A truncated remote or very large match may lack captures.
+			text = "…"
+		} else {
+			text = previewText(v.groups.expand(text))
+		}
+	}
+	return replacementPreview{text, true}
+}
+
+// Reserve space for both halves before fitting the surrounding context.
+type excerptHit struct {
+	old, next string
+	replace   bool
+	width     int
+}
+
+func (p *painter) fitExcerptHit(hit string, preview replacementPreview, room int) excerptHit {
+	next := strings.ReplaceAll(preview.text, "\t", " ")
+	space := room
+	if next != "" {
+		space -= min(room/2, p.width(&p.small, next))
+	}
+	hit = p.fitName(&p.small, hit, space)
+	width := p.width(&p.small, hit)
+	next = p.fitName(&p.small, next, room-width)
+	return excerptHit{hit, next, preview.show, width + p.width(&p.small, next)}
+}
+
+func (p *painter) drawExcerptHit(hit excerptHit, x, baseline int) int {
+	if !hit.replace {
+		return p.label(&p.small, x, baseline, hit.old, p.searchHit)
+	}
+	end := p.label(&p.small, x, baseline, hit.old, p.red)
+	p.fill(x, baseline-4, end-x, 1, p.red)
+	return p.label(&p.small, end, baseline, hit.next, p.gitNew)
+}
+
+func (p *painter) drawExcerpt(v result, x, baseline, right int, preview replacementPreview) {
 	before, hit, after := v.excerptParts()
-	hit = p.fitName(&p.small, hit, right-x)
-	room := right - x - p.width(&p.small, hit)
+	pair := p.fitExcerptHit(hit, preview, right-x)
+	room := right - x - pair.width
 	// Keep one end intact when the other still gets a third of the space.
 	// If both ends are long, keep the words leading into the match and
 	// leave room for the rest of its identifier, e.g. welcome_remote.go.
@@ -157,7 +220,7 @@ func (p *painter) drawExcerpt(v result, x, baseline, right int) {
 		before = p.excerptPrefix(before, left)
 	}
 	x = p.label(&p.small, x, baseline, before, p.dim)
-	x = p.label(&p.small, x, baseline, hit, p.searchHit)
+	x = p.drawExcerptHit(pair, x, baseline)
 	p.label(&p.small, x, baseline, p.fitLabel(&p.small, after, right-x, ellipsisEnd), p.dim)
 }
 
@@ -229,7 +292,7 @@ func (a *app) searchExtra(view *resultList) int {
 		return 0
 	}
 	before, hit, after := v.excerptParts()
-	if a.width(&a.small, before)+a.width(&a.small, hit)+a.width(&a.small, after) <= a.Width-scrollW-8-a.excerptLeft(v, view.maxLine()) {
+	if a.width(&a.small, before)+a.width(&a.small, hit)+a.width(&a.small, a.resultReplacement(v).text)+a.width(&a.small, after) <= a.Width-scrollW-8-a.excerptLeft(v, view.maxLine()) {
 		return 0
 	}
 	return searchDetailLine
@@ -281,13 +344,13 @@ func (a *app) drawSearchDetail(v result, y, height int) {
 // Wrap a match over a few lines, with some of what leads up to it.
 func (a *app) drawExcerptLines(v result, left, baseline, room, lines int) {
 	before, hit, after := v.excerptParts()
-	hit = a.fitName(&a.small, hit, room)
+	pair := a.fitExcerptHit(hit, a.resultReplacement(v), room)
 	// Try to keep the rest of a matched identifier on the same line.
 	suffix, _, _ := strings.Cut(after, " ")
-	space := room - a.width(&a.small, hit)
+	space := room - pair.width
 	before = a.excerptPrefix(before, max(space/2, space-a.width(&a.small, suffix)))
 	x := a.note(left, baseline, before, a.fg)
-	x = a.label(&a.small, x, baseline, hit, a.searchHit)
+	x = a.drawExcerptHit(pair, x, baseline)
 	// Move a word to the next line rather than split it.
 	next, _, _ := strings.Cut(strings.TrimLeft(after, " "), " ")
 	split := strings.HasPrefix(after, " ") && a.width(&a.small, " "+next) > left+room-x

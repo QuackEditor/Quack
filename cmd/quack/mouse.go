@@ -1072,6 +1072,7 @@ func (a *app) mouse(e event) {
 			return
 		}
 	}
+	x = a.previewSourceX(x, y)
 	pos := a.at(x, y)
 	d.rememberSelection()
 	d.cursorView = cursorIndex{}

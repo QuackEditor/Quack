@@ -80,8 +80,8 @@ func TestRegexpAcrossReads(t *testing.T) {
 	m := matchOptions{Regexp: true}.compile(`ab\d+`)
 	line := 1
 	var got []string
-	must(t, m.scanLines(context.Background(), tiny(src), &line, func(i, j int) bool {
-		got = append(got, src[i:j])
+	must(t, m.scanLines(context.Background(), tiny(src), &line, func(pos int, row []byte, lo, hi int) bool {
+		got = append(got, src[pos:pos+hi-lo])
 		return true
 	}))
 	if !slices.Equal(got, []string{"ab12", "ab3", "ab4"}) || line != 3+100<<10 {

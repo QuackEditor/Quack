@@ -79,7 +79,7 @@
   </button>
   <button popovertarget="chapters" aria-label="Browse docs"><span>Browse docs</span> <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
 </div>
-<dialog id="doc-search" aria-label="Search docs" data-index="/extensions/docs/search.json?v=fa46687e135639b2" closedby="any">
+<dialog id="doc-search" aria-label="Search docs" data-index="/extensions/docs/search.json?v=768cf0dbf7b05b71" closedby="any">
   <div class="query">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
     <input autofocus type="text" inputmode="search" role="combobox" aria-label="Search docs"
@@ -138,7 +138,7 @@
 </aside>
   <aside class="outline" aria-label="On this page">
     <strong>On this page</strong>
-    <a href="#prepare-a-release">Prepare a release</a><a href="#share-a-git-url">Share a Git URL</a><a href="#listing-details">Listing details</a><a href="#submit-to-the-directory">Submit to the directory</a><a href="#release-updates">Release updates</a>
+    <a href="#prepare-a-release">Prepare a release</a><a href="#automatic-releases">Automatic releases</a><a href="#manual-releases">Manual releases</a><a href="#share-a-git-url">Share a Git URL</a><a href="#listing-details">Listing details</a><a href="#submit-to-the-directory">Submit to the directory</a><a href="#release-updates">Release updates</a>
     <a class="source" href="https://github.com/QuackEditor/extensions/blob/main/docs/publishing.md">View Markdown ↗</a>
   </aside>
   
@@ -146,7 +146,7 @@
     
     
     <details class="jump"><summary>On this page</summary>
-      <a href="#prepare-a-release">Prepare a release</a><a href="#share-a-git-url">Share a Git URL</a><a href="#listing-details">Listing details</a><a href="#submit-to-the-directory">Submit to the directory</a><a href="#release-updates">Release updates</a>
+      <a href="#prepare-a-release">Prepare a release</a><a href="#automatic-releases">Automatic releases</a><a href="#manual-releases">Manual releases</a><a href="#share-a-git-url">Share a Git URL</a><a href="#listing-details">Listing details</a><a href="#submit-to-the-directory">Submit to the directory</a><a href="#release-updates">Release updates</a>
     </details>
     
     <h1 id="publishing-an-extension">Publishing an extension</h1>
@@ -156,8 +156,38 @@
 <li>Put <a href="/extensions/docs/manifest/">quack.json</a> at the root. Pick a stable publisher ID, a short description and a three-part <code>version</code>.</li>
 <li>Run <code>quack-ext types .</code>, <code>quack-ext check .</code> and <code>quack-ext test .</code>. <a href="/extensions/docs/getting-started/#try-it-in-quack">Load the folder</a> and try the release locally.</li>
 <li>Commit the manifest, TypeScript sources and assets. Leave out <code>node_modules</code>. Quack builds from the files you publish. <code>.quack/</code> holds editor types and the schema.</li>
-<li>Push your release commit. For version <code>1.2.0</code>, tag that commit with <code>git tag v1.2.0</code> and run <code>git push origin v1.2.0</code>.</li>
+<li>Push to GitHub. Both starters include a release workflow. If you prefer to publish by hand, remove <code>.github/workflows/release.yml</code> and <a href="/extensions/docs/publishing/#manual-releases">tag the commit yourself</a>.</li>
 </ol>
+<h2 id="automatic-releases">Automatic releases</h2>
+<p>Projects created with <code>quack-ext new</code> or the <a href="https://github.com/QuackEditor/quack-ext-template">GitHub template</a> include the same workflow. To add it to an existing project, copy <a href="https://github.com/QuackEditor/quack-ext-template/blob/main/.github/workflows/release.yml">release.yml</a> to <code>.github/workflows/release.yml</code>. It uses the repository's built-in GitHub token. Leave Actions enabled and allow the workflow to write repository contents.</p>
+<p>Replace the <code>example.</code> publisher in <code>quack.json</code> and choose your first version, such as <code>0.1.0</code>. Commit a change like <code>feat: count words</code>. On pull requests and pushes to your default branch, the workflow builds <code>quack-ext</code> from Quack's <code>main</code> branch and runs <code>check</code> and <code>test</code>. Only a passing default branch build can publish a GitHub release.</p>
+<p>The first release uses the manifest version. After that, the workflow looks at commits since the highest stable tag and picks the largest increase.</p>
+<table>
+<thead>
+<tr>
+<th>Commit message</th>
+<th>From <code>0.1.2</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>fix: handle empty files</code>, <code>perf: reduce allocations</code> or <code>revert: restore sorting</code></td>
+<td><code>0.1.3</code></td>
+</tr>
+<tr>
+<td><code>feat(menu): add a command</code>, <code>fix!: change the output</code> or a <code>BREAKING CHANGE:</code> footer</td>
+<td><code>0.2.0</code></td>
+</tr>
+<tr>
+<td>Only documentation, tests, CI or other changes without a release prefix</td>
+<td>No release</td>
+</tr>
+</tbody>
+</table>
+<p>Use the prefix in the final commit message when squash merging. A higher version set in the manifest takes precedence on the next release. When the workflow needs to update <code>quack.json</code>, it makes a version commit just for the tag. Your default branch stays unchanged. Direct Git installs see the version on that branch. The directory uses the tagged version.</p>
+<p>To retry a failed build, run <strong>Release</strong> from the Actions tab on your default branch. The workflow checks for an existing tag before publishing again. Listing a repository in the directory still requires a <a href="/extensions/docs/publishing/#submit-to-the-directory">submission</a>.</p>
+<h2 id="manual-releases">Manual releases</h2>
+<p>Set <code>version</code> in <code>quack.json</code> and push the matching commit. For version <code>1.2.0</code>, tag that commit with <code>git tag v1.2.0</code> and run <code>git push origin v1.2.0</code>.</p>
 <h2 id="share-a-git-url">Share a Git URL</h2>
 <p>Send the repository address to someone who can access it. They can choose <strong>Extensions: Install from Git</strong> and paste the address. Direct installs use the default branch, so keep unfinished changes on another branch.</p>
 <h2 id="listing-details">Listing details</h2>
@@ -179,7 +209,8 @@
 <pre class="chroma"><code><span class="line"><span class="cl"><span class="p">{</span><span class="nt">&#34;repository&#34;</span><span class="p">:</span><span class="s2">&#34;https://github.com/owner/extension&#34;</span><span class="p">}</span>
 </span></span></code></pre><h2 id="release-updates">Release updates</h2>
 <p>The check selects the highest stable numeric tag such as <code>v1.10.0</code> or <code>1.10.0</code>. Set <code>version</code> to the same number in the tagged manifest. Update by publishing a higher tag.</p>
-<p>Every five minutes a scheduled job compares the current index with the highest stable tag and commit of each listed extension. A change triggers validation and publication. Quack checks for a new index every five minutes and publishes the website and editor catalog together. GitHub may delay scheduled jobs. No per-extension workflow or extra token is required. The daily build also refreshes metadata and untagged repositories.</p>
+<p>Official Quack extensions request a registry build after each release. For other extensions the registry checks stable tags on a five-minute schedule. You do not need a token or a notification workflow. GitHub can delay scheduled runs. A daily build also refreshes metadata and untagged repositories.</p>
+<p>After publication, the registry waits for the new index to be available, then requests a website build. The website and editor catalog update together. Quack also checks for changed indexes and guides on a schedule.</p>
 <p>For repositories without releases, add an optional <code>commit</code> with the full 40-character starting SHA to keep the listing stable until the first tag. Without either, the build resolves the default branch. The generated index always records an exact commit.</p>
 <p>Keep your ID and repository address. A new identity starts without the old grants and logins. If an update requests different permissions, tell people why and expect another approval prompt.</p>
 

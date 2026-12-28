@@ -330,3 +330,93 @@ func TestTabAppearancePreview(t *testing.T) {
 		t.Fatal("failed to restore the original tab shape")
 	}
 }
+
+func TestSettingsValueDoubleClick(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	for _, key := range []string{"QUACK_SCALE", "QE_SCALE", "QC_SCALE"} {
+		t.Setenv(key, "")
+	}
+	for _, tc := range []struct {
+		group  settingsGroup
+		less   setting
+		change func(*preferences)
+	}{
+		{appearanceSettings, interfaceDown, func(p *preferences) { p.InterfaceSize = 17.5 }},
+		{appearanceSettings, sizeDown, func(p *preferences) { p.FontSize = 18 }},
+		{appearanceSettings, heightDown, func(p *preferences) { p.LineHeight = 180 }},
+		{appearanceSettings, scaleDown, func(p *preferences) { p.Scale = 125 }},
+		{appearanceSettings, slantDown, func(p *preferences) { p.TabSlantAngle = 0 }},
+		{appearanceSettings, curveDown, func(p *preferences) { p.TabCurveRadius = 100 }},
+		{editorSettings, mapNarrower, func(p *preferences) { p.MinimapWidth = 128 }},
+		{scrollingSettings, speedDown, func(p *preferences) { p.ScrollSpeed = 5 }},
+		{scrollingSettings, smoothDown, func(p *preferences) { p.SmoothFactor = 0.9 }},
+		{scrollingSettings, powerDown, func(p *preferences) { p.AdaptivePower = 2 }},
+		{projectSettings, fetchLess, func(p *preferences) { p.FetchMinutes = 30 }},
+	} {
+		a := settingsApp(1100)
+		a.h = 1100
+		a.cadence.discrete = true
+		a.prefs.AutoFetch = true
+		want := a.prefs
+		tc.change(&a.prefs)
+		must(t, a.prefs.save())
+		a.showSettings(tc.group)
+		a.settingsView()
+		var minus, plus box
+		for _, c := range a.settings.controls {
+			switch c.id {
+			case tc.less:
+				minus = c.box
+			case tc.less + 1:
+				plus = c.box
+			}
+		}
+		if minus.w == 0 || plus.w == 0 {
+			t.Fatal("missing buttons", tc.less)
+		}
+		x, y := (minus.x+minus.w+plus.x)/2, minus.y+minus.h/2
+		before := a.prefs
+		a.clickAt(x, y)
+		if a.prefs != before {
+			t.Fatal("single click changed value", tc.less)
+		}
+		a.mouse(event{kind: evDown, x: x, y: y, button: 1, clicks: 2})
+		a.mouse(event{kind: evUp, x: x, y: y, button: 1, clicks: 2})
+		saved, err := loadPreferences()
+		must(t, err)
+		if a.prefs != want || saved != want {
+			t.Fatal("value did not reset and persist", tc.less, a.prefs, saved)
+		}
+	}
+}
+
+func TestSettingsValueBounds(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	a := settingsApp(540)
+	a.showSettings(editorSettings)
+	a.prefs.MinimapWidth = 128
+	a.settingsView()
+	if len(a.settings.values) != 1 {
+		t.Fatal("expected one enabled stepper")
+	}
+	b := a.settings.values[0]
+	double := func(x int) {
+		y := b.y + b.h/2
+		a.mouse(event{kind: evDown, x: x, y: y, button: 1, clicks: 2})
+		a.mouse(event{kind: evUp, x: x, y: y, button: 1, clicks: 2})
+	}
+	double(b.x - 1)
+	if a.prefs.MinimapWidth != 120 {
+		t.Fatal("minus button should still step")
+	}
+	double(b.x + b.w)
+	if a.prefs.MinimapWidth != 128 {
+		t.Fatal("plus button should still step")
+	}
+	a.changeSetting(showMinimap)
+	a.settingsView()
+	double(b.x + b.w/2)
+	if a.prefs.MinimapWidth != 128 || a.prefs.Minimap {
+		t.Fatal("disabled stepper accepted a double click")
+	}
+}

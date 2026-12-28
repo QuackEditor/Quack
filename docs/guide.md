@@ -854,7 +854,7 @@ Click the gear beside Minimize or press `Ctrl+,` to open Settings. Press `Ctrl+,
 
 The tabs in the title bar group the settings. Click one, press `Ctrl+Tab` or `Ctrl+Shift+Tab` for the next or previous, or `Ctrl+1` through `Ctrl+6` to pick one by position.
 
-Double-click any slider to restore its default value.
+Double-click a slider or the value between the minus and plus buttons to restore that setting’s default.
 
 | Tab | Settings |
 | --- | --- |

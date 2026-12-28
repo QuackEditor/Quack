@@ -167,6 +167,7 @@ func (a *app) settingsView() {
 	a.previewFont()
 	topBar := a.barHeight()
 	s.controls = s.controls[:0]
+	s.values = s.values[:0]
 	a.fill(0, 0, a.w, a.h, a.pane)
 	a.fill(0, 0, a.w, topBar, a.top)
 	a.bottomLine(0, topBar, a.w, a.border)
@@ -567,8 +568,9 @@ func (a *app) themeTile(i int, b box) {
 func (a *app) stepper(b box, id setting, label, value string, lower, higher bool) {
 	a.text(b.x, b.y-13, label, a.fg)
 	a.well(b, actionRadius, a.border, false)
+	const buttonW = 36
 	for i, icon := range []symbol{iconMinus, iconPlus} {
-		k := box{b.x + i*(b.w-36), b.y, 36, b.h}
+		k := box{b.x + i*(b.w-buttonW), b.y, buttonW, b.h}
 		on := (lower || higher) && a.control(id+setting(i), k)
 		c := a.fg
 		if i == 0 && !lower || i == 1 && !higher {
@@ -579,11 +581,14 @@ func (a *app) stepper(b box, id setting, label, value string, lower, higher bool
 				c = a.blue
 			}
 		}
-		a.icon(icon, k.x+18, b.y+19, c)
+		a.icon(icon, k.x+buttonW/2, b.y+19, c)
 	}
 	color := a.fg
 	if !lower && !higher {
 		color = a.muted
+	} else {
+		center := box{b.x + buttonW, b.y, b.w - 2*buttonW, b.h}
+		a.settings.values = append(a.settings.values, settingControl{center, id})
 	}
 	a.textIn(b, value, color)
 }

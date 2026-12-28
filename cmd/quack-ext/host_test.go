@@ -497,6 +497,11 @@ func TestManifest(t *testing.T) {
 func TestTemplate(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "My Ext")
 	must(t, create(dir))
+	workflow, err := os.ReadFile(filepath.Join(dir, ".github", "workflows", "release.yml"))
+	must(t, err)
+	if !regexp.MustCompile(`(?m)^ +uses: QuackEditor/extensions/\.github/workflows/release\.yml@[a-f0-9]{40}\r?$`).Match(workflow) {
+		t.Fatal("expected a pinned extension release workflow")
+	}
 	if create(dir) == nil {
 		t.Error("replaced a folder")
 	}

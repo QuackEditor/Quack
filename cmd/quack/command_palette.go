@@ -32,6 +32,7 @@ type commandPalette struct {
 	pressed      menuPress
 	keyboard     bool
 	compact      bool
+	tabAccept    bool // nearby word completions
 }
 
 // Leave out commands that can't work in this project or view.
@@ -377,6 +378,13 @@ func (a *app) paletteKey(e event) {
 	switch e.key {
 	case "Escape":
 		a.finishCommands(false)
+	case "Tab":
+		if p.tabAccept && !e.ctrl && !e.alt && len(p.matches) > 0 {
+			if e.shift {
+				p.selected = (p.selected + len(p.matches) - 1) % len(p.matches)
+			}
+			a.finishCommands(true)
+		}
 	case "Return", "Keypad Enter":
 		if len(p.matches) > 0 || p.submit != nil && p.field.text != "" {
 			a.finishCommands(true)

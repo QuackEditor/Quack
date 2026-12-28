@@ -41,11 +41,12 @@ func TestSettingsPage(t *testing.T) {
 	a.changeSetting(showCurrent)
 	a.changeSetting(fontLigatures)
 	a.changeSetting(indentGuides)
+	a.changeSetting(inlineHints)
 	a.changeSetting(speedSlider)
 	a.changeSetting(smoothCaretBlink)
 	p, err := loadPreferences()
 	must(t, err)
-	if p != a.prefs || p.Theme != "Monokai" || p.FontFile != dejavuMonoPath || p.FontSize != 17 || p.LineHeight != 160 || p.LineNumbers || p.HighlightLine || p.FontLigatures || p.IndentGuides || p.ScrollSpeed != 0 || p.SmoothCaretBlink {
+	if p != a.prefs || p.Theme != "Monokai" || p.FontFile != dejavuMonoPath || p.FontSize != 17 || p.LineHeight != 160 || p.LineNumbers || p.HighlightLine || p.FontLigatures || p.IndentGuides || p.InlineHints || p.ScrollSpeed != 0 || p.SmoothCaretBlink {
 		t.Fatal("saved preferences", p)
 	}
 	if a.name != "Monokai" || a.Font != 17 || a.lh != 28 || a.gutter() != 16 || a.monoName != "DejaVu Sans Mono" {
@@ -87,7 +88,7 @@ func TestSettingsDefaultsAndZoom(t *testing.T) {
 	must(t, os.WriteFile(path, []byte("{\"FontSize\":500,\"Theme\":\"missing\",\"LineHeight\":0}"), 0600))
 	p, err = loadPreferences()
 	must(t, err)
-	if p.FontSize != 36 || p.InterfaceSize != 36 || p.LineHeight != 120 || p.Theme != "Quack" || !p.LineNumbers || !p.FontLigatures || !p.IndentGuides || !p.SmoothCaretBlink || p.ScrollSpeed != 1 || !p.OverscrollBounce || !p.ScrollPastEnd {
+	if p.FontSize != 36 || p.InterfaceSize != 36 || p.LineHeight != 120 || p.Theme != "Quack" || !p.LineNumbers || !p.FontLigatures || !p.IndentGuides || !p.InlineHints || !p.SmoothCaretBlink || p.ScrollSpeed != 1 || !p.OverscrollBounce || !p.ScrollPastEnd {
 		t.Fatal(p)
 	}
 }

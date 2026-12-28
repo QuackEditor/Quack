@@ -45,11 +45,11 @@ func (a *app) inlinePreview(d *document, find bool) inlinePreview {
 }
 
 type previewSpan struct {
-	left, right int
-	text        string
-	width       int
-	current     bool
-	edge, shift int // physical insertion edge and cumulative displacement
+	left, right   int
+	text          string
+	width         int
+	current, hint bool
+	edge, shift   int // physical insertion edge and cumulative displacement
 }
 
 func (p *inlinePreview) match(a *app, hit cursor, rtl hebrewRuns, cells selectionSpan, x, y int, selected, target, last bool) {
@@ -80,6 +80,18 @@ func (p *inlinePreview) match(a *app, hit cursor, rtl hebrewRuns, cells selectio
 	if last && len(p.spans) > first {
 		p.spans[len(p.spans)-1].text = preview.text
 	}
+}
+
+// Make room for a hint just as for replacement text. Paint the caret
+// last so it stays at the start of the hint, even before punctuation.
+func (p *inlinePreview) caret(a *app, d *document, x, y int, primary bool) {
+	if primary && len(p.spans) == 0 {
+		if hint := a.inlineHint(d); hint != "" {
+			p.spans = append(p.spans, previewSpan{left: x, right: x, text: hint, hint: true})
+			return
+		}
+	}
+	a.drawCaret(x, y, a.lh, primary)
 }
 
 // Remember only the visible gaps for hit testing the frame on screen.
@@ -156,7 +168,9 @@ func (p *inlinePreview) draw(a *app, from, y, baseline, size int) int {
 	dx := offset
 	for _, span := range spans {
 		start, end := span.left+dx, span.right+dx
-		a.fill(start, y+a.lh/2, end-start, 1, a.red)
+		if !span.hint {
+			a.fill(start, y+a.lh/2, end-start, 1, a.red)
+		}
 		if span.width == 0 {
 			if span.current {
 				a.fill(start, y+a.lh-2, end-start, 2, a.blue)
@@ -165,12 +179,19 @@ func (p *inlinePreview) draw(a *app, from, y, baseline, size int) int {
 		}
 		a.replacementGaps = append(a.replacementGaps, replacementGap{y, end, end + span.width, dx})
 		if end < a.clip.x+a.clip.w && end+span.width > a.clip.x {
-			a.fill(end, y, span.width, a.lh, a.bg.mix(a.gitNew, 43))
+			color := a.muted
+			if !span.hint {
+				a.fill(end, y, span.width, a.lh, a.bg.mix(a.gitNew, 43))
+				color = a.gitNew
+			}
 			at := len(a.list)
 			a.codeText([]byte(span.text), end, a.clip.x, baseline, size, syntax{}, true)
 			for i := at; i < len(a.list); i++ {
-				a.list[i].color = a.gitNew
+				a.list[i].color = color
 			}
+		}
+		if span.hint {
+			a.drawCaret(end, y, a.lh, true)
 		}
 		if span.current {
 			a.fill(start, y+a.lh-2, end-start+span.width, 2, a.blue)

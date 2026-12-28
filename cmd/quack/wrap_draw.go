@@ -256,7 +256,7 @@ func (a *app) wrappedDrawCodePane(list scrollList, d *document, edge, right int)
 		if active && a.focus == "code" && a.caretFocused() {
 			for _, c := range cs {
 				if s.contains(c.Head, w.previous[c.Head]) {
-					a.drawCaret(x+(rtl.edge(originCol+s.cells(c.Head))-originCol)*a.cw, y, a.lh, c == d.main())
+					preview.caret(a, d, x+(rtl.edge(originCol+s.cells(c.Head))-originCol)*a.cw, y, c == d.main())
 				}
 			}
 		}

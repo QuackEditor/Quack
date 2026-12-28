@@ -1079,6 +1079,7 @@ func (a *app) mouse(e event) {
 		}
 	}
 	x = a.previewSourceX(x, y)
+	a.completion = nil
 	pos := a.at(x, y)
 	d.rememberSelection()
 	d.cursorView = cursorIndex{}

@@ -191,7 +191,8 @@ Closing an edited tab prompts you to save, discard or cancel. Enter saves by def
 | Choose keyboard mode | Ctrl+Shift+M |
 | Open by file name, optionally with a position such as `main.go:27:5` | Ctrl+P, arrows, Enter |
 | Find a declaration in this draft | Ctrl+P, type `@name`, Enter |
-| Complete an identifier from nearby words | Ctrl+Space |
+| Show nearby word completions | Ctrl+Space |
+| Complete a word and cycle forward or backward through matches | Tab, Shift+Tab |
 | Search the project using a short, single-line selection | Ctrl+Shift+F, arrows, Enter |
 | Focus the search when no file or list has focus | Tab |
 | Find in file | Ctrl+F, Enter for the next match |
@@ -246,6 +247,10 @@ Closing an edited tab prompts you to save, discard or cancel. Enter saves by def
 | Scroll horizontally | Shift+wheel or horizontal trackpad scroll |
 | Zoom code or reset | Ctrl+=, Ctrl+-, Ctrl+0 |
 | Quit and keep drafts | Ctrl+Q or close the window |
+
+As you type, the rest of the nearest matching word appears in gray at the cursor. Press Tab to insert it. Keep pressing Tab or Shift+Tab to cycle through the same list in either direction. Starting with Shift+Tab picks the last match. One undo restores the prefix you typed. With no match or with a selection, Tab and Shift+Tab still indent and unindent.
+
+Press Esc to hide the hint until you type again. You can turn off **Inline hints** in **Settings → Editor** and keep using Tab and Ctrl+Space.
 
 Undo groups typing, corrections, line breaks and tab insertion until you pause for half a second. You can undo immediately. Moving the cursor, switching tabs or saving starts a new group. A paste has its own undo step.
 

@@ -1,0 +1,226 @@
+package main
+
+import (
+	"bytes"
+	"sort"
+	"unicode/utf8"
+)
+
+// Keep the original prefix and ranking while Tab replaces just the suffix
+// between at and head. An index of -1 means no choice has been inserted.
+type wordCompletion struct {
+	doc      *document
+	version  uint64
+	at, head int
+	prefix   string
+	names    []string
+	index    int
+}
+
+func (c *wordCompletion) valid(d *document) bool {
+	return c != nil && c.doc == d && c.version == d.version && len(d.carets) == 1 && d.main() == point(c.head)
+}
+
+const maxCompletionBytes = 256
+
+func newWordCompletion(d *document) *wordCompletion {
+	at := d.main().Head
+	// Include a whole preceding rune so a long UTF-8 word cannot look
+	// like a shorter prefix at the edge of the window.
+	text := d.root.read(at-maxCompletionBytes-utf8.UTFMax, at)
+	p := len(text)
+	for p > 0 {
+		r, n := utf8.DecodeLastRune(text[:p])
+		if !word(r) {
+			break
+		}
+		p -= n
+	}
+	if p == len(text) || len(text)-p >= maxCompletionBytes {
+		return nil
+	}
+	return &wordCompletion{doc: d, version: d.version, at: at, head: at, prefix: string(text[p:]), index: -1}
+}
+
+// Ctrl+Space, Tab and the inline hint share this bounded search of the draft.
+// Rank each distinct word by the distance to its closest occurrence.
+func (t *tree) nearbyWords(at int, prefix string) []string {
+	start, end := max(0, at-32768), min(t.len(), at+32768)
+	text := t.read(start, end)
+	p := at - start - len(prefix)
+	distances := map[string]int{}
+	var names []string
+	for i := 0; i < len(text); {
+		match := bytes.Index(text[i:], []byte(prefix))
+		if match < 0 {
+			break
+		}
+		j := i + match
+		i = j + len(prefix)
+		prev, _ := utf8.DecodeLastRune(text[:j])
+		if word(prev) {
+			continue
+		}
+		for i < len(text) {
+			r, n := utf8.DecodeRune(text[i:])
+			if !word(r) {
+				break
+			}
+			i += n
+		}
+		if j == p || i-j > maxCompletionBytes || j == 0 && start > 0 || i == len(text) && end < t.len() || i-j == len(prefix) {
+			continue
+		}
+		s := string(text[j:i])
+		diff := abs(j - p)
+		if prev, ok := distances[s]; !ok {
+			names = append(names, s)
+		} else if diff >= prev {
+			continue
+		}
+		distances[s] = diff
+	}
+	sort.SliceStable(names, func(i, j int) bool { return distances[names[i]] < distances[names[j]] })
+	return names[:min(100, len(names))]
+}
+
+// Only offer implicit completions at a word end. Leave Tab to snippets,
+// selections and indentation everywhere else.
+func canComplete(d *document) bool {
+	return !d.readOnly && !d.binary() && d.snippet == nil && len(d.carets) == 1 && d.main().empty() && d.root.kind(d.main().Head) != 1
+}
+
+func (a *app) requestWordHint(d *document) {
+	if a.prefs.InlineHints && canComplete(d) {
+		a.completion = newWordCompletion(d)
+	}
+}
+
+// At most one nearby scan per window. While it runs, typing replaces the
+// request. Escape or another edit can drop it without waiting for the worker.
+func (a *app) pollWordHint() {
+	if a.wordLookup != nil {
+		select {
+		case finish := <-a.wordLookup:
+			a.wordLookup = nil
+			finish()
+		default:
+			return
+		}
+	}
+	c := a.completion
+	if c == nil || c.names != nil {
+		return
+	}
+	if !a.prefs.InlineHints || !c.valid(a.doc()) {
+		a.completion = nil
+		return
+	}
+	done := make(chan func(), 1)
+	a.wordLookup = done
+	t, at, prefix := c.doc.root, c.at, c.prefix
+	go func() {
+		names := t.nearbyWords(at, prefix)
+		done <- func() {
+			if a.completion != c || c.names != nil {
+				return
+			}
+			if len(names) == 0 || !c.valid(a.doc()) {
+				a.completion = nil
+				return
+			}
+			c.names = names
+			a.paint = true
+		}
+		postWake()
+	}()
+}
+
+// Painting needs only the text to preview at this caret.
+func (a *app) inlineHint(d *document) string {
+	c := a.completion
+	if !a.prefs.InlineHints || !c.valid(d) || c.index >= 0 || len(c.names) == 0 {
+		return ""
+	}
+	if d.snippet != nil || a.focus != "code" || a.popupOpen() || a.prefs.KeyboardMode == vimMode && a.keys.vim.mode != insert {
+		return ""
+	}
+	return c.names[0][len(c.prefix):]
+}
+
+// Tab and the explicit picker also work before the hint arrives or with
+// hints turned off.
+func (a *app) wordChoices(d *document) *wordCompletion {
+	c := a.completion
+	if !c.valid(d) {
+		c = newWordCompletion(d)
+	}
+	if c != nil && c.names == nil {
+		c.names = d.root.nearbyWords(c.at, c.prefix)
+	}
+	return c
+}
+
+func (a *app) completeWord() {
+	d := a.doc()
+	if len(d.carets) != 1 || !d.main().empty() {
+		a.message("Place one cursor after a word prefix")
+		return
+	}
+	c := a.wordChoices(d)
+	if c == nil {
+		a.message("Type a prefix first")
+		return
+	}
+	a.choices("Complete "+c.prefix, c.names, func(i int) {
+		if c.valid(a.doc()) && c.index != i {
+			a.insertCompletion(c, i)
+		}
+	})
+	if len(c.names) > 0 {
+		a.picker.tabAccept = true
+	}
+}
+
+func (a *app) tabComplete(d *document, backward bool) bool {
+	if !canComplete(d) {
+		return false
+	}
+	c := a.wordChoices(d)
+	if c == nil || len(c.names) == 0 {
+		return false
+	}
+	n := len(c.names)
+	i := (c.index + 1) % n
+	if backward {
+		i = (max(0, c.index) + n - 1) % n
+	}
+	if i != c.index {
+		a.insertCompletion(c, i)
+	}
+	return true
+}
+
+func (a *app) insertCompletion(c *wordCompletion, i int) {
+	d := c.doc
+	suffix := c.names[i][len(c.prefix):]
+	d.joinUndo = c.index >= 0
+	vim := a.prefs.KeyboardMode == vimMode && a.keys.vim.mode == insert
+	ch := &a.keys.vim.inserting
+	if vim && ch.changed && ch.version == d.version {
+		d.joinUndo = true
+	}
+	d.apply([]change{{c.at, c.head, suffix}}, false)
+	d.joinUndo = false
+	if vim {
+		// Dot repeats only the final suffix of this insertion.
+		if c.index >= 0 && len(ch.text) > 0 {
+			ch.text = ch.text[:len(ch.text)-1]
+		}
+		ch.text = append(ch.text, suffix)
+		ch.changed, ch.version = true, d.version
+	}
+	a.editDone()
+	c.index, c.head, c.version = i, d.main().Head, d.version
+	a.completion = c
+}

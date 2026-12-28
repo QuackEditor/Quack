@@ -56,7 +56,7 @@ type preferences struct {
 	InterfaceSize                                 float64
 	TabSlantAngle, TabCurveRadius                 float64 // degrees from vertical, percent of half the tab height
 	Scale                                         int     `json:",omitempty"` // percent, 0 follows the desktop
-	LineNumbers, HighlightLine                    bool
+	LineNumbers, HighlightLine, InlineHints       bool
 	FontLigatures, IndentGuides, SmoothCaretBlink bool
 	Minimap                                       bool
 	GitGutter                                     bool   `json:",omitempty"`
@@ -75,7 +75,7 @@ func defaults() preferences {
 	return preferences{
 		WordWrap: wrapAuto, FetchMinutes: 5, GitAvatars: avatarLocal, SemanticHighlighting: true,
 		KeyboardMode: regularMode, Theme: themes[0].name, FontSize: 16, InterfaceSize: 16, LineHeight: 150, LineNumbers: true, HighlightLine: true,
-		FontLigatures: true, IndentGuides: true, SmoothCaretBlink: true, Minimap: true, MinimapWidth: 104,
+		InlineHints: true, FontLigatures: true, IndentGuides: true, SmoothCaretBlink: true, Minimap: true, MinimapWidth: 104,
 		TabSlantAngle: originalTabShape, TabCurveRadius: originalTabShape,
 		ScrollSpeed: 1, SmoothFactor: 0.30, AdaptivePower: 1, OverscrollBounce: true, ScrollPastEnd: true,
 	}

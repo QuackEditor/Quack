@@ -837,6 +837,9 @@ func (a *app) shortcutAction(e event) {
 		case "Return", "Keypad Enter":
 			d.typeText("\n", true)
 		case "Tab":
+			if !e.alt && a.focus == "code" && a.tabComplete(d, e.shift) {
+				return
+			}
 			d.lineEdit(e.shift, false)
 		case "Backspace", "Delete":
 			d.erase(k == "Backspace", false)
@@ -844,5 +847,8 @@ func (a *app) shortcutAction(e event) {
 	}
 	if d.version != version {
 		a.editDone()
+		if k == "Backspace" || k == "Delete" {
+			a.requestWordHint(d)
+		}
 	}
 }

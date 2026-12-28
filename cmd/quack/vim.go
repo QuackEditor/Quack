@@ -109,7 +109,9 @@ func (a *app) vimKey(e *event) bool {
 				a.vimType("\x7f")
 				return true
 			case "Tab":
-				a.vimType("\t")
+				if !a.tabComplete(d, e.shift) {
+					a.vimType("\t")
+				}
 				return true
 			case "Left", "Right", "Up", "Down", "Home", "End":
 				v.inserting = vimChange{keys: "i"}
@@ -201,6 +203,7 @@ func (a *app) vimType(text string) {
 		ch.changed, ch.version = true, d.version
 		ch.text = append(ch.text, text)
 		a.editDone()
+		a.requestWordHint(d)
 	}
 }
 

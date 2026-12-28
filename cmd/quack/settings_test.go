@@ -231,6 +231,37 @@ func TestScrollControls(t *testing.T) {
 	}
 }
 
+func TestSettingsSliderDoubleClick(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	a := scrollApp()
+	track := box{50, 90, 300, 38}
+	a.settings = &settingsPage{factorTrack: track}
+	a.prefs.TabSlantAngle, a.prefs.TabCurveRadius = 45, 100
+	a.prefs.ScrollSpeed, a.prefs.SmoothFactor, a.prefs.AdaptivePower = 2, 0.6, 1.5
+	base := defaults()
+	for _, id := range []setting{slantSlider, curveSlider, speedSlider, smoothSlider, powerSlider} {
+		a.settings.controls = []settingControl{{track, id}}
+		want := a.prefs
+		*want.sliderControl(id).value = *base.sliderControl(id).value
+		a.mouse(event{kind: evDown, x: 60, y: 105, button: 1, clicks: 1})
+		a.mouse(event{kind: evUp, x: 60, y: 105, button: 1, clicks: 1})
+		if a.prefs == want {
+			t.Fatal("single click reset slider", id)
+		}
+		a.mouse(event{kind: evDown, x: 60, y: 105, button: 1, clicks: 2})
+		if a.prefs != want || a.settings.focus != id {
+			t.Fatal("double click did not reset just the focused slider", id)
+		}
+		a.mouse(event{kind: evMouse, x: 250, y: 105})
+		a.mouse(event{kind: evUp, x: 250, y: 105, button: 1, clicks: 2})
+		saved, err := loadPreferences()
+		must(t, err)
+		if saved != want || a.prefs != want {
+			t.Fatal("reset did not survive release and reload", id)
+		}
+	}
+}
+
 func TestAdaptiveControls(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	a := scrollApp()

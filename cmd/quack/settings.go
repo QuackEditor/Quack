@@ -548,8 +548,19 @@ func (a *app) settingsMouse(e event) {
 			s.focus = id
 			a.clickInput(&s.keys.filter, s.keys.filterBox, e)
 		} else if id.slider() {
-			s.pressed, s.focus = id, id
-			s.dragFactor = s.factorAt(a.prefs.sliderControl(s.pressed), x)
+			s.focus = id
+			if e.clicks == 2 {
+				// Don't let motion or release replace the default with the pointer position.
+				s.pressed = 0
+				p, base := a.prefs, defaults()
+				*p.sliderControl(id).value = *base.sliderControl(id).value
+				if p != a.prefs {
+					a.applyPreferences(p)
+				}
+				return
+			}
+			s.pressed = id
+			s.dragFactor = s.factorAt(a.prefs.sliderControl(id), x)
 		} else if s.open && s.menu.has(x, y) && x >= s.menu.x+s.menu.w-scrollW && a.fontList().limit() > 0 {
 			a.startDrag(a.fontList(), y, "fonts")
 		} else if !s.open && y >= topBar && x >= a.w-scrollW {

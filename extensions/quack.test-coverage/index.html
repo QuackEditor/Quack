@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="en" data-theme="quack">
+<head>
+  <meta charset="utf-8">
+  <meta name="theme-color" content="#17191f">
+  <script>
+    try { document.documentElement.dataset.theme = localStorage.getItem('quack-theme') || 'quack' } catch {}
+  </script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Test Coverage · Quack Extensions</title>
+  <meta name="description" content="Show line hits and missed lines from LCOV, Go and Istanbul coverage reports.">
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
+  <meta name="author" content="QuackEditor">
+  <link rel="canonical" href="https://quackeditor.com/extensions/quack.test-coverage/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Quack">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:url" content="https://quackeditor.com/extensions/quack.test-coverage/">
+  <meta property="og:title" content="Test Coverage · Quack Extensions">
+  <meta property="og:description" content="Show line hits and missed lines from LCOV, Go and Istanbul coverage reports.">
+  <meta property="og:image" content="https://quackeditor.com/extensions/quack.test-coverage/share.jpg?v=a0d9ce1e98ac8a63">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Test Coverage extension for the Quack code editor">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Test Coverage · Quack Extensions">
+  <meta name="twitter:description" content="Show line hits and missed lines from LCOV, Go and Istanbul coverage reports.">
+  <meta name="twitter:image" content="https://quackeditor.com/extensions/quack.test-coverage/share.jpg?v=a0d9ce1e98ac8a63">
+  <meta name="twitter:image:alt" content="Test Coverage extension for the Quack code editor">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","applicationCategory":"DeveloperApplication","description":"Show line hits and missed lines from LCOV, Go and Istanbul coverage reports.","image":"https://quackeditor.com/extensions/quack.test-coverage/share.jpg?v=a0d9ce1e98ac8a63","keywords":["Testing"],"name":"Test Coverage","sameAs":"https://github.com/QuackEditor/quack-ext-test-coverage","softwareRequirements":"Quack","softwareVersion":"0.1.0","url":"https://quackeditor.com/extensions/quack.test-coverage/"}</script>
+  
+  <link rel="icon" href="/favicon.ico">
+  <link rel="apple-touch-icon" href="/assets/icons/quack/web/apple-touch-icon.png">
+  
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/extensions/directory.css?v=bbe58acf472bcffa">
+  <script src="/extensions/directory.js?v=eee5d56a28c474a3" defer></script>
+  
+  <script src="/extensions/pond.js?v=cb22d26b63334ff0" type="module"></script>
+</head>
+<body>
+<canvas aria-hidden="true"></canvas>
+<header>
+  <a class="wordmark" href="/" aria-label="Quack home"><img width="148" height="37" src="/assets/icons/quack/in-app/wordmark.svg" alt="Quack"></a>
+  <nav aria-label="Project and appearance">
+        <a href="https://github.com/QuackEditor/Quack" aria-label="Editor source on GitHub">
+          <svg viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true">
+            <path d="M12 .7a11.6 11.6 0 0 0-3.66 22.61c.58.1.79-.25.79-.56v-2.16c-3.23.7-3.91-1.36-3.91-1.36-.53-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.71.08-.71 1.17.08 1.79 1.2 1.79 1.2 1.04 1.78 2.73 1.27 3.4.97.1-.75.41-1.26.74-1.55-2.58-.29-5.29-1.29-5.29-5.74 0-1.27.45-2.31 1.19-3.12-.12-.29-.51-1.47.11-3.07 0 0 .98-.31 3.19 1.19a11 11 0 0 1 5.82 0c2.21-1.5 3.19-1.19 3.19-1.19.63 1.6.23 2.78.12 3.07.74.81 1.19 1.85 1.19 3.12 0 4.46-2.72 5.44-5.3 5.73.42.36.79 1.07.79 2.16v3.16c0 .31.21.67.8.56A11.6 11.6 0 0 0 12 .7Z"/>
+          </svg>
+          <span>GitHub</span>
+        </a>
+        <button id="support-open" aria-label="Support Quack" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5 4.2 12.8a5 5 0 0 1 7.1-7.1l.7.7.7-.7a5 5 0 0 1 7.1 7.1Z"/></svg>
+          <span>Support</span>
+        </button>
+        <button popovertarget="themes" aria-label="Choose theme" aria-keyshortcuts="T" title="Choose theme (T to cycle)">
+          <span class="swatch"></span>
+          <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div id="themes" popover>
+          <button data-theme="quack" aria-pressed="true"><span class="swatch"></span>Quack</button>
+          <button data-theme="monokai" aria-pressed="false"><span class="swatch"></span>Monokai</button>
+          <button data-theme="nord" aria-pressed="false"><span class="swatch"></span>Nord</button>
+          <button data-theme="daylight" aria-pressed="false"><span class="swatch"></span>Daylight</button>
+        </div>
+      </nav>
+</header>
+
+<div class="directory-title">
+  <a href="/extensions/">← Back</a>
+  <a class="docs-link" href="/extensions/docs/">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg>Docs
+  </a>
+  <a class="publish" aria-label="Publish an extension" href="https://github.com/QuackEditor/extensions/issues/new?template=submit.yml">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M4 16v4h16v-4"/></svg>
+    <span>Publish<span> an extension</span></span>
+  </a>
+</div>
+
+
+
+
+
+
+
+
+
+
+
+<article>
+  <div class="panel">
+    
+  <div class="summary">
+    
+  <span class="icon" aria-hidden="true"><svg viewBox="-5.5 -5.5 11 11" aria-hidden="true">
+            <path transform="rotate(-45)" stroke="var(--teal)" stroke-width=".8" d="M-2-3H-1.4A.4.4 0 0 1-1-2.6V-2a1 1 0 0 0 2 0v-.6A.4.4 0 0 1 1.4-3H2a1 1 0 0 1 1 1v.6a.4.4 0 0 0 .4.4H4a1 1 0 0 1 0 2h-.6a.4.4 0 0 0-.4.4V2a1 1 0 0 1-1 1h-.6a.4.4 0 0 1-.4-.4V2a1 1 0 0 0-2 0v.6a.4.4 0 0 1-.4.4H-2a1 1 0 0 1-1-1v-.6a.4.4 0 0 0-.4-.4H-4a1 1 0 0 1 0-2h.6a.4.4 0 0 0 .4-.4V-2a1 1 0 0 1 1-1Z"/>
+          </svg></span>
+
+    <div class="identity">
+      <h1>Test Coverage</h1>
+      <div class="meta">QuackEditor · v0.1.0 · quack.test-coverage</div>
+    </div>
+    <a class="install" href="quack://extensions/install?url=https%3A%2F%2Fgithub.com%2FQuackEditor%2Fquack-ext-test-coverage.git&amp;commit=800ad7d5480e3852102c75452e9b64894d582b67&amp;id=quack.test-coverage&amp;version=0.1.0">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
+      Install in Quack
+    </a>
+  </div>
+  <p class="description">Show line hits and missed lines from LCOV, Go and Istanbul coverage reports.</p>
+  <div class="card-info">
+    <span class="category">Testing</span>
+    <span class="meta">0 stars · API 5 · MIT</span>
+  </div>
+
+    <div class="resources">
+      <a href="https://github.com/QuackEditor/quack-ext-test-coverage">Repository ↗</a>
+      <a href="https://github.com/QuackEditor/quack-ext-test-coverage/issues">Issues ↗</a>
+      <button class="installation" aria-controls="git-install" aria-expanded="false">Install from Git</button>
+      <button aria-controls="commit" aria-expanded="false">Official registry · 800ad7d548</button>
+    </div>
+    <div id="commit" hidden>
+      <p class="meta">Registered commit</p>
+      <div class="command"><code>800ad7d5480e3852102c75452e9b64894d582b67</code>
+  <button type="button" aria-label="Copy commit SHA" title="Copy commit SHA">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5 15h-.5A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5V5"/></svg>
+  </button>
+  <span role="status"></span>
+</div>
+    </div>
+    <div id="git-install" class="installation" hidden>
+      <p class="meta">In Quack, choose <b>Extensions → Install from Git</b> and paste this URL. This installs the default branch.</p>
+      <div class="command"><code>https://github.com/QuackEditor/quack-ext-test-coverage.git</code>
+  <button type="button" aria-label="Copy Git URL" title="Copy Git URL">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5 15h-.5A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5V5"/></svg>
+  </button>
+  <span role="status"></span>
+</div>
+    </div>
+  </div>
+  <p class="installation meta">Extensions run third-party code. Review the source and permissions in Quack before installing.</p>
+  
+    <h2>Screenshots</h2>
+    
+      
+      <a class="preview" href="/extensions/images/d594ea27f89a7e2c2f0f1d36510f99d7073d0a803cb0c44a751e7baa0f0c5ff9.png"><img loading="lazy" class="shot" src="/extensions/images/d594ea27f89a7e2c2f0f1d36510f99d7073d0a803cb0c44a751e7baa0f0c5ff9.png" alt="Test Coverage screenshot 1"></a>
+    
+    <dialog id="screenshot" aria-label="Screenshot viewer">
+      <div class="viewer-tools">
+        <button class="zoom">Fit to window</button>
+        <button class="close" aria-label="Close screenshot"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg></button>
+      </div>
+      <div class="viewport" tabindex="0"><img alt=""></div>
+    </dialog>
+  
+  
+  <section class="readme" aria-label="README">
+    
+      <h2>Test Coverage</h2>
+      
+    
+      
+    
+      <p>See which lines ran in your last test run. Green lines ran at least once. Red lines had zero hits. Lines missing from the report keep their usual appearance.</p>
+    
+      
+    
+      <p>Quack showing green and red lines with execution counts in shipping.ts</p>
+    
+      
+    
+      <h3>Use it</h3>
+      
+    
+      
+    
+      <p>Use a local project with <a href="https://github.com/QuackEditor/Quack">Quack</a> extension API 5. In the command palette (<code>Ctrl&#43;Shift&#43;P</code>), choose <strong>Extensions: Load Folder</strong> and select this checkout. Allow read access to open documents and project files on first use.</p>
+    
+      
+    
+      
+        <ol start="1">
+        <li>Generate a coverage report with your usual test runner.</li>
+        
+      
+    
+      
+        
+        <li>Run <strong>Test Coverage: Show Coverage</strong>. The extension finds local reports and marks matching saved tabs, including files you open afterwards.</li>
+        
+      
+    
+      
+        
+        <li>Run <strong>Show Coverage</strong> again after a test run. Click the coverage entry in the status bar or run <strong>Hide Coverage</strong> to clear the marks.</li>
+        </ol>
+      
+    
+      
+    
+      <p>For a custom filename, use <strong>Show Coverage from File…</strong> and enter its project-relative path. This loads only that report.</p>
+    
+      
+    
+      <p>The extension starts on command. It never runs tests, watches files, writes to the project or sends data over the network. Editing or closing a marked file clears its annotations. Run <strong>Show Coverage</strong> again to restore them. Unsaved drafts are skipped. A report can be out of date even if the source is saved.</p>
+    
+      
+    
+      <h3>Reports</h3>
+      
+    
+      
+    
+      
+        <div class="table-wrap"><table>
+        <tr><th scope="col">Format</th><th scope="col">Common paths</th><th scope="col">How lines are counted</th></tr>
+        
+      
+    
+      
+        
+        <tr><td>LCOV</td><td><code>coverage/lcov.info</code>, <code>lcov.info</code>, <code>coverage.info</code>, <code>*.lcov</code></td><td>Each <code>DA</code> entry supplies the line and hit count.</td></tr>
+        
+      
+    
+      
+        
+        <tr><td>Go cover profile</td><td><code>coverage.out</code>, <code>cover.out</code></td><td>Each line touched by a block gets its execution count. In <code>set</code> mode, 1 means the line ran at least once.</td></tr>
+        
+      
+    
+      
+        
+        <tr><td>Istanbul JSON</td><td><code>coverage/coverage-final.json</code>, <code>coverage-final.json</code></td><td>Use each statement&#39;s starting line and count.</td></tr>
+        </table></div>
+      
+    
+      
+    
+      <p>For a Go project, try <code>go test -coverprofile=coverage.out ./...</code>. With Bun, try <code>bun test --coverage --coverage-reporter=lcov</code>.</p>
+    
+      
+    
+      <p>When several blocks, statements or reports describe one line, the highest count wins. To inspect one run alone, choose its report explicitly.</p>
+    
+      
+    
+      <p>Discovery uses Quack&#39;s file search and also checks common output paths, including ignored ones, at the project root and above open files. For an ignored nested report, open a source file in its package before running the command or specify the report path directly.</p>
+    
+      
+    
+      <p>Source paths can be relative to the project or package. Absolute paths must include the project folder name. Go module paths are resolved through <code>go.mod</code>. Quack limits each report and source document to 1 MiB and each tab to 10,000 marks. Discovery checks up to 96 paths and processes up to 4 million characters of reports per command.</p>
+    
+      
+    
+      <h3>Development</h3>
+      
+    
+      
+    
+      <p>Use the <code>quack-ext</code> binary from a build of Quack with API 5.</p>
+    
+      
+    
+      <pre><code>bun install --frozen-lockfile
+quack-ext types .
+quack-ext check . --json
+quack-ext test . --json</code></pre>
+      
+    
+  </section>
+
+</article>
+
+<footer><a href="/extensions/docs/publishing/">Publishing guide</a><a href="https://github.com/QuackEditor/extensions">Registry ↗</a></footer>
+
+<dialog id="support" aria-labelledby="support-title">
+      <form method="dialog"><button class="close" aria-label="Close support"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></form>
+      <h2 id="support-title">Bread for the duck</h2>
+      <div class="goal">
+        <h3>Our goal: introduce the duck to Windows</h3>
+        <p>A €49 code-signing certificate puts a verified name on Quack, so Windows can start getting to know it.</p>
+        <!-- The path is 49 units long, one per euro. The first dash is the amount raised. -->
+        <svg viewBox="0 0 616 40" fill="none" aria-hidden="true">
+          <path d="M12 20q18.5-20 37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0"/>
+          <path pathLength="49" stroke-dasharray="29.11 49" d="M12 20q18.5-20 37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0"/>
+        </svg>
+        <div class="raised"><span><strong>€29.11</strong> raised</span><span>€49</span></div>
+        <a class="previous" href="https://github.com/QuackEditor/Quack#support">Previous goals</a>
+      </div>
+      <p>Scan a code or click it to open your wallet.</p>
+      <div class="coins">
+        <a href="bitcoin:bc1qjs7af45y6cea5c7dq0w2et0yjlp3dy5rxclzps?message=quack">
+          <img src="https://raw.githubusercontent.com/QuackEditor/Quack/main/assets/btc.png" width="2048" height="2048" alt="Bitcoin QR code" loading="lazy">
+          Bitcoin
+        </a>
+        <a href="litecoin:ltc1q6x0fag0pmlm9tgaw06fhkqm6ykhkktmx26m83n?message=quack">
+          <img src="https://raw.githubusercontent.com/QuackEditor/Quack/main/assets/ltc.png" width="2048" height="2048" alt="Litecoin QR code" loading="lazy">
+          Litecoin
+        </a>
+      </div>
+      <a class="coffee" href="https://www.buymeacoffee.com/stagas"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" width="181" height="50" alt="Buy me a coffee" loading="lazy"></a>
+    </dialog>
+</body>
+</html>

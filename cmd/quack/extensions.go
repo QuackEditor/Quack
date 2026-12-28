@@ -1377,6 +1377,10 @@ func (a *app) finishExtension(id uint64, err *extbridge.Error) {
 		c.query.cancel()
 	}
 	delete(a.extensions.runs, id)
+	if r.picker != nil && a.picker == r.picker {
+		r.ask, r.picker = 0, nil
+		a.finishCommands(false)
+	}
 	if r.stopFormat != nil {
 		r.stopFormat()
 	}
@@ -1505,7 +1509,13 @@ func (a *app) pollExtensions(now time.Time) {
 	}
 	for _, r := range x.runs {
 		if r.picker != nil && a.picker != r.picker {
-			x.client.answer(a, r, nil) // something else took its place
+			p := r.picker
+			r.picker = nil
+			if p.cancel != nil {
+				p.cancel()
+			} else {
+				x.client.answer(a, r, nil) // something else took its place
+			}
 		}
 		if !r.labelAt.IsZero() && !now.Before(r.labelAt) {
 			r.labelAt = time.Time{}

@@ -64,6 +64,89 @@ func TestFormatManual(t *testing.T) {
 	}
 }
 
+func TestFormatToggleOnSaveAsks(t *testing.T) {
+	a, c := formatApp(t)
+	a.strong = a.small
+	a.FormatOnSave = nil
+	ask := func() {
+		t.Helper()
+		a.extensions.runs[1].origin = a.extensionOrigin()
+		sendQuack(c, "quack.format", map[string]any{"run": 1, "action": "toggleOnSave"})
+		waitExtensions(t, a, "format on save prompt", func() bool { return a.picker != nil })
+	}
+
+	// Enabling asks first; Return on default Cancel does not enable.
+	ask()
+	if len(a.FormatOnSave) != 0 {
+		t.Fatalf("enabled before confirmation: %v", a.FormatOnSave)
+	}
+	names := strings.Join(menuNames(a), "|")
+	if a.picker.title.label != "Format .txt on save?" || a.picker.selected != 0 {
+		t.Fatalf("%q selected=%d", a.picker.title.label, a.picker.selected)
+	}
+	for _, want := range []string{"Cancel", "Format .txt on save with Test", ".txt files in this project", "First · ./fmt.sh {path}", "Second · ./other.sh"} {
+		if !strings.Contains(names, want) {
+			t.Fatalf("missing %q in %q", want, names)
+		}
+	}
+	if !slices.ContainsFunc(a.picker.menu, func(v menuAction) bool { return v.section == "One of these runs on every save, with your full access" }) {
+		t.Fatalf("missing multi-formatter heading in %+v", a.picker.menu)
+	}
+	if slices.ContainsFunc(a.picker.menu, func(v menuAction) bool { return v.section == "Replaces" }) {
+		t.Fatalf("unexpected Replaces section in %+v", a.picker.menu)
+	}
+	press(a, "Return", 0)
+	if m := quackReply(t, a, c); m.Error == nil || m.Error.Code != extbridge.Cancelled || len(a.FormatOnSave) != 0 {
+		t.Fatalf("return cancel: %+v %v", m, a.FormatOnSave)
+	}
+
+	// Escape and replacing the picker both cancel cleanly.
+	ask()
+	press(a, "Escape", 0)
+	if m := quackReply(t, a, c); m.Error == nil || m.Error.Code != extbridge.Cancelled || len(a.FormatOnSave) != 0 {
+		t.Fatalf("escape cancel: %+v %v", m, a.FormatOnSave)
+	}
+	ask()
+	a.openCommands()
+	if m := quackReply(t, a, c); m.Error == nil || m.Error.Code != extbridge.Cancelled || len(a.FormatOnSave) != 0 {
+		t.Fatalf("replaced cancel: %+v %v", m, a.FormatOnSave)
+	}
+	a.finishCommands(false)
+
+	// Replacing another extension discloses which extension is replaced.
+	a.extensions.installed = append(a.extensions.installed, &installedExtension{Manifest: &extbridge.Manifest{ID: "other.ext", Name: "Other"}})
+	a.FormatOnSave = map[string]string{".txt": "other.ext"}
+	ask()
+	if a.FormatOnSave[".txt"] != "other.ext" {
+		t.Fatalf("replaced before confirmation: %v", a.FormatOnSave)
+	}
+	if !slices.ContainsFunc(a.picker.menu, func(v menuAction) bool { return v.section == "Replaces" && v.label == "Other (other.ext)" }) {
+		t.Fatalf("missing replaced extension in %+v", a.picker.menu)
+	}
+	pickMenu(t, a, "Format .txt on save with Test")
+	if m := quackReply(t, a, c); m.Error != nil || a.FormatOnSave[".txt"] != "test.ext" {
+		t.Fatalf("allow: %+v %v", m, a.FormatOnSave)
+	}
+
+	// Disabling this extension's own hook needs no confirmation.
+	a.extensions.runs[1].origin = a.extensionOrigin()
+	if m := askQuack(t, a, c, "quack.format", map[string]any{"run": 1, "action": "toggleOnSave"}); m.Error != nil || len(a.FormatOnSave) != 0 || a.picker != nil {
+		t.Fatalf("disable: %+v %v %v", m, a.FormatOnSave, a.picker)
+	}
+
+	// Ending the run while the prompt is open closes the menu and refuses Allow.
+	ask()
+	stale := a.picker
+	a.finishExtension(1, nil)
+	if a.picker != nil || len(a.FormatOnSave) != 0 {
+		t.Fatalf("finishExtension left prompt open: picker=%v %v", a.picker, a.FormatOnSave)
+	}
+	stale.choose(1)
+	if len(a.FormatOnSave) != 0 {
+		t.Fatalf("stale Allow enabled format on save: %v", a.FormatOnSave)
+	}
+}
+
 func TestFormatProvider(t *testing.T) {
 	a, _ := formatApp(t)
 	j := newFormatJob(a.root, a.current(), a.extensions.installed[0], false)

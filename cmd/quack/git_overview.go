@@ -15,8 +15,8 @@ import (
 	"unicode/utf8"
 )
 
-// Every change of a commit on one page, shown while no file is selected. A
-// single Git process prints the whole patch, however many files it touches.
+// Every change of a commit or Git Changes section on one page. A single
+// Git process prints the whole tracked patch, however many files it touches.
 const (
 	overviewFileLines = 3000   // open a longer file to see the rest
 	overviewLines     = 200000 // in total
@@ -65,7 +65,8 @@ type overviewResult struct {
 }
 
 type commitOverview struct {
-	details        commitDetails
+	title          string
+	count          int
 	kept           bool // held by a tab
 	files          []overviewFile
 	added, removed int
@@ -96,7 +97,12 @@ func (c *commitDetails) readOverview(ctx context.Context, root string) ([]overvi
 	if len(c.ids) == 0 {
 		return c.compareBlobs(ctx, root)
 	}
-	args := append(diffTree("--raw", "-z", "--patch", "--unified=3", "--inter-hunk-context=0", "--no-textconv", "--no-color", "--submodule=short"), c.ids...)
+	return overviewPatch(ctx, root, diffTree(), c.ids...)
+}
+
+func overviewPatch(ctx context.Context, root string, args []string, ids ...string) ([]overviewFile, error) {
+	args = append(args, "--raw", "-z", "--patch", "--unified=3", "--inter-hunk-context=0", "--no-textconv", "--no-color", "--submodule=short")
+	args = append(args, ids...)
 	cmd := gitCommand(ctx, root, append(args, "--")...)
 	out, err := cmd.StdoutPipe()
 	if err != nil {
@@ -341,8 +347,11 @@ func chunkRange(s string) (old, oldCount, line, count int, ok bool) {
 
 // The overview on screen, if any.
 func (a *app) overview() *commitOverview {
-	if a.session == nil || a.revision != nil || a.review != nil {
+	if a.session == nil || a.revision != nil {
 		return nil
+	}
+	if a.review != nil {
+		return a.review.page
 	}
 	if v := a.inspection(); v != nil {
 		if v.selected >= 0 || v.restoring != nil {
@@ -380,17 +389,22 @@ func (a *app) showOverview(v *commitInspector) {
 	if v.overview != nil {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-	o := &commitOverview{details: v.commitDetails, loading: make(chan overviewResult, 1), cancel: cancel, row: v.scroll}
-	v.scroll, v.overview = 0, o
+	details := v.commitDetails
+	v.overview = loadOverview(a.root, v.left+" → "+v.right, len(v.paths), details.readOverview)
+	v.overview.row, v.scroll = v.scroll, 0
 	v.labelAt = gitProgressDeadline()
 	a.hold.wait(v.labelAt)
-	details := v.commitDetails
-	go func(root string, ch chan<- overviewResult) {
+}
+
+func loadOverview(root, title string, count int, read func(context.Context, string) ([]overviewFile, error)) *commitOverview {
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	ch := make(chan overviewResult, 1)
+	go func() {
 		defer cancel()
-		files, err := details.readOverview(ctx, root)
+		files, err := read(ctx, root)
 		ch <- overviewResult{files, err}
-	}(a.root, o.loading)
+	}()
+	return &commitOverview{title: title, count: count, loading: ch, cancel: cancel}
 }
 
 func (a *app) pollOverview(o *commitOverview) {
@@ -400,7 +414,12 @@ func (a *app) pollOverview(o *commitOverview) {
 	select {
 	case r := <-o.loading:
 		o.loading, o.files = nil, r.files
-		if r.err != nil {
+		if r.err == nil {
+			o.count = len(o.files)
+			if o.count == 0 {
+				o.note = "No changes"
+			}
+		} else {
 			o.note = "Could not read the changes · " + strings.Join(strings.Fields(r.err.Error()), " ")
 		}
 		for i := range o.files {
@@ -587,8 +606,8 @@ func (a *app) drawOverview(o *commitOverview) {
 	x, w := a.Width, a.w-a.Width
 	a.drawComparisonHeading()
 	mid := a.barHeight() + revisionBar/2
-	at := a.revisionTitle(a.Width+revisionInset, mid+4, a.fitName(&a.small, o.details.left+" → "+o.details.right, w/2)) + 12
-	label := (&commitInspector{commitDetails: o.details}).filesLabel()
+	at := a.revisionTitle(a.Width+revisionInset, mid+4, a.fitName(&a.small, o.title, w/2)) + 12
+	label := changedFilesLabel(o.count)
 	if at+a.width(&a.small, label) < a.revisionClose().x-90 {
 		at = a.note(at, mid+4, label, a.fg) + 12
 		if o.added > 0 {
@@ -600,7 +619,7 @@ func (a *app) drawOverview(o *commitOverview) {
 	}
 	a.finishComparisonHeading()
 	if o.loading != nil {
-		if v := a.inspection(); v == nil || v.labelAt.IsZero() {
+		if v := a.inspection(); (v == nil || v.labelAt.IsZero()) && (a.review == nil || a.review.labelAt.IsZero()) {
 			a.drawEditorLoading()
 		}
 		return
@@ -725,27 +744,33 @@ func (a *app) foldOverview(o *commitOverview, file int) {
 
 // Open a file from its header, or from a line at that line.
 func (a *app) openOverview(o *commitOverview, r overviewRow) {
+	f := &o.files[r.file]
+	line := 0
+	if r.line >= 0 && len(f.lines) > 0 {
+		// A removed line has no number of its own in the new version.
+		for n := min(r.line, len(f.lines)-1); n < len(f.lines) && line == 0; n++ {
+			line = f.lines[n].line
+		}
+	}
+	if a.review != nil {
+		a.openChangeFromOverview(f.name, line)
+		return
+	}
 	if a.inspection() == nil {
 		a.openKept(a.current())
 	}
-	v, f := a.inspection(), &o.files[r.file]
+	v := a.inspection()
 	i := sort.SearchStrings(v.paths, f.name)
 	if i >= len(v.paths) || v.paths[i] != f.name {
 		return
 	}
-	v.line = 0
-	if r.line >= 0 && len(f.lines) > 0 {
-		// A removed line has no number of its own in the new version.
-		for n := min(r.line, len(f.lines)-1); n < len(f.lines) && v.line == 0; n++ {
-			v.line = f.lines[n].line
-		}
-	}
+	v.line = line
 	a.inspectFile(v, i)
 }
 
 func (a *app) overviewMouse(e event) bool {
 	o := a.overview()
-	if o == nil || o.loading != nil || a.drag != "" && a.drag != "overviewSelect" || e.kind == evWheel {
+	if o == nil || a.drag != "" && a.drag != "overviewSelect" || e.kind == evWheel {
 		return false
 	}
 	if a.drag == "overviewSelect" {
@@ -786,6 +811,8 @@ func (a *app) overviewMouse(e event) bool {
 	switch {
 	case a.revisionClose().has(e.x, e.y):
 		a.closePreview()
+	case o.busy():
+		return true
 	case e.x >= a.w-scrollW && e.y >= s.top():
 		a.startDrag(s, e.y, "overviewScroll")
 	case !ok:
@@ -873,6 +900,9 @@ func overviewTitle(label string) string { return "Changes (" + label + ")" }
 // The overview of the open commit has a tab of its own beside the file open
 // from it, unless a kept tab holds it already.
 func (a *app) overviewName() string {
+	if r := a.review; r != nil && r.page != nil {
+		return overviewTitle(r.item.gitSection())
+	}
 	v := a.inspection()
 	if v == nil || !v.overviewOpen() || a.keptOverview(v.ref) >= 0 {
 		return ""
@@ -893,6 +923,9 @@ func (v *commitInspector) overviewOpen() bool {
 }
 
 func (a *app) overviewSelected() bool {
+	if a.review != nil {
+		return a.review.page != nil
+	}
 	v := a.inspection()
 	return v != nil && v.selected < 0 && !a.showingKept()
 }
@@ -925,18 +958,19 @@ func (a *app) drawOverviewTab() {
 
 func (a *app) overviewPress(e event) {
 	v := a.inspection()
-	if v == nil {
-		return
-	}
 	switch {
 	case e.button == 2 || e.button == 1 && a.tabClose(a.overviewTab).has(e.x, e.y):
-		a.leaveInspection() // like Back
+		if v != nil {
+			a.leaveInspection()
+		} else if a.review != nil && a.review.page != nil {
+			a.closeReview()
+		}
 	case e.button == 1:
-		if !a.overviewSelected() {
+		if v != nil && !a.overviewSelected() {
 			a.returnToOverview(v)
 		}
 		a.focus = "code"
-		if e.clicks == 2 {
+		if v != nil && e.clicks == 2 {
 			a.keepDiff()
 		}
 	}

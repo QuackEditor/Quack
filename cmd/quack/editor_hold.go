@@ -73,7 +73,7 @@ func (a *app) contentPending() bool {
 		return p.old == nil && !p.labelAt.IsZero()
 	}
 	if r := a.review; r != nil {
-		return r.loading != nil && !r.labelAt.IsZero()
+		return r.busy() && !r.labelAt.IsZero()
 	}
 	if v := a.inspection(); v != nil {
 		return v.busy() && !v.labelAt.IsZero()

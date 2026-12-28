@@ -184,7 +184,9 @@ func (a *app) captureWorld() *world {
 		}
 		if r := a.review; r != nil {
 			c.Review, c.ReviewRow, c.ReviewCol = saveEntry(r.item), r.row, r.col
-			if a.revision != nil {
+			if r.page != nil {
+				c.ReviewRow = r.page.row
+			} else if a.revision != nil {
 				c.ReviewRow = a.revision.draftPosition()
 			}
 		}
@@ -309,11 +311,13 @@ func (a *app) pollWorld() {
 		r.searched = true
 		a.restoreResult(r.Search)
 	}
-	if !r.reviewed && (a.review == nil || a.review.loading == nil) {
+	if !r.reviewed && !a.review.busy() {
 		r.reviewed = true
 		if v := a.review; v != nil && r.Changes != nil {
 			v.row, v.col = r.Changes.ReviewRow, r.Changes.ReviewCol
-			if p := a.revision; p != nil && p.old != nil {
+			if v.page != nil {
+				v.page.row = r.Changes.ReviewRow
+			} else if p := a.revision; p != nil && p.old != nil {
 				p.showDraft(r.Changes.ReviewRow)
 			}
 		}

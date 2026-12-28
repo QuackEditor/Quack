@@ -67,7 +67,7 @@ func (a *app) pollGitProgress(now time.Time) {
 			check(&h.labelAt)
 		}
 	}
-	if r := a.review; r != nil && r.loading != nil {
+	if r := a.review; r.busy() {
 		check(&r.labelAt)
 	}
 	if p := a.revision; p != nil && (p.old == nil || p.result != nil) {

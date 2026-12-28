@@ -603,7 +603,7 @@ func (a *app) mouse(e event) {
 			icon = cursorHand
 		case a.drag == "" && (a.graphBar().has(x, y) || a.problemsHeader().has(x, y)):
 			icon = cursorArrow // only the edge above a bar shows the resize pointer
-		case a.overConflicts(x, y):
+		case a.overConflicts(x, y), a.overGitHeader(x, y):
 			icon = cursorHand
 		case a.overView(x, y):
 			icon = cursorHand
@@ -806,7 +806,13 @@ func (a *app) mouse(e event) {
 		}
 		if p.first > 0 && y >= s.header && y < s.top() {
 			if e.button == 1 && !a.wantsResults() {
-				a.openEntry(p.first - 1)
+				if a.gitFoldButton(p).has(x, y) {
+					a.openEntry(p.first - 1)
+				} else {
+					a.treeSelect = p.first - 1
+					a.openReview(a.entries[a.treeSelect])
+					a.focus = "tree"
+				}
 			}
 			return
 		}

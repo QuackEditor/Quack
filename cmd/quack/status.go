@@ -327,7 +327,7 @@ func (a *app) drawStatus() {
 		x := a.drawBranch(mid, right-190)
 		if p := a.page(); p != nil {
 			a.note(x+10, mid+4, a.fitName(&a.small, p.card.over, right-x-20), a.blue)
-		} else if a.review != nil && a.syncUI.editor == nil {
+		} else if a.review != nil && a.review.page == nil && a.syncUI.editor == nil {
 			a.drawStatusFile(x, right-10, a.review.item.name)
 		} else if name := a.comparedFile(); name != "" {
 			a.drawStatusFile(x, right-10, name)

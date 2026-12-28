@@ -25,6 +25,8 @@ type reviewData struct {
 }
 
 type gitReview struct {
+	page    *commitOverview // the whole section instead of one file
+	line    int             // target in a file opened from the overview
 	wrap    *wrapLayout
 	sub     int
 	item    entry
@@ -115,6 +117,10 @@ func (a *app) reviewFile(e entry) (stagedFile, bool) {
 	return stagedFile{before: m.index, oldMode: m.indexMode, kind: gitDeleted}, m.work == gitDeleted
 }
 
+func (r *gitReview) busy() bool {
+	return r != nil && (r.loading != nil || r.page.busy())
+}
+
 func (a *app) closeReview() {
 	if r := a.review; r != nil {
 		r.cancel()
@@ -125,7 +131,7 @@ func (a *app) closeReview() {
 		if a.focus == "review" || a.focus == "code" {
 			a.focus = "tree"
 		}
-		if a.drag == "reviewSelect" || a.drag == "reviewScroll" {
+		if a.drag == "reviewSelect" || a.drag == "reviewScroll" || a.drag == "overviewSelect" || a.drag == "overviewScroll" {
 			a.drag = ""
 		}
 		a.paint = true
@@ -134,7 +140,11 @@ func (a *app) closeReview() {
 
 func (a *app) refreshReview() {
 	if r := a.review; r != nil {
-		if f, ok := a.reviewFile(r.item); !ok {
+		if r.page != nil {
+			r.cancel()
+			a.openChangesOverview(r.item)
+			a.review.page.row = r.page.row
+		} else if f, ok := a.reviewFile(r.item); !ok {
 			a.closeReview()
 		} else if f != r.file {
 			reading := a.focus == "review" || a.focus == "code"
@@ -158,6 +168,10 @@ func (a *app) openReview(e entry) {
 	a.changes = diffTracker{}
 	if a.lsp != nil {
 		a.dismissHover()
+	}
+	if e.dir && e.name == "" {
+		a.openChangesOverview(e)
+		return
 	}
 	f, ok := a.reviewFile(e)
 	if !ok {
@@ -222,13 +236,15 @@ func snapshotComparison(f stagedFile, d gitDelta, name, left, right string) (*re
 }
 
 func (a *app) reviewFocus() string {
-	if a.revision != nil {
+	if a.revision != nil || a.review != nil && a.review.page != nil {
 		return "code"
 	}
 	return "review"
 }
 
-func (a *app) compactReview() bool { return a.review != nil && a.revision == nil }
+func (a *app) compactReview() bool {
+	return a.review != nil && a.review.page == nil && a.revision == nil
+}
 
 func (a *app) pollReview() {
 	if r := a.review; r != nil {
@@ -237,9 +253,19 @@ func (a *app) pollReview() {
 			r.reviewData, r.loading = data, nil
 			if data.preview != nil {
 				a.revision = data.preview
+				if r.line > 0 {
+					a.revision.showOverviewLine(r.line)
+				}
 				a.bindEditor()
 				if a.focus == "review" {
 					a.focus = "code"
+				}
+			} else if r.line > 0 {
+				for i, l := range r.lines {
+					if l.sign != '-' && l.line == r.line-1 {
+						r.row = position(max(0, i-4))
+						break
+					}
 				}
 			}
 			a.paint = true

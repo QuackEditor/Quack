@@ -417,6 +417,9 @@ func (a *app) pollGit(now time.Time) {
 						// Pick up paths created or removed outside the editor.
 						a.rebuild()
 					}
+				} else if r := a.review; !g.periodic && r != nil && r.page != nil && !r.item.staged {
+					// Refresh and refocus can bring new contents for the same modified paths.
+					a.refreshReview()
 				}
 				a.checkAmend()
 				if h := a.history; h != nil {

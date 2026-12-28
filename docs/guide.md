@@ -854,6 +854,8 @@ Click the gear beside Minimize or press `Ctrl+,` to open Settings. Press `Ctrl+,
 
 The tabs in the title bar group the settings. Click one, press `Ctrl+Tab` or `Ctrl+Shift+Tab` for the next or previous, or `Ctrl+1` through `Ctrl+6` to pick one by position.
 
+Double-click any slider to restore its default value.
+
 | Tab | Settings |
 | --- | --- |
 | **Appearance** | Color theme, logo and status bar colors, tab shape, fonts and sizes, scale and line height |

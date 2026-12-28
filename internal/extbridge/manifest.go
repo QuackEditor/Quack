@@ -91,11 +91,35 @@ type Permissions struct {
 type Account struct {
 	Title        string   `json:"title"`
 	Server       string   `json:"server,omitempty"` // the user enters one if it is empty
-	WhoAmI       WhoAmI   `json:"whoami"`
+	WhoAmI       WhoAmI   `json:"whoami,omitzero"`
+	APIKey       *APIKey  `json:"apiKey,omitempty"`
 	Auth         string   `json:"auth,omitempty"` // bearer, token or private-token
 	TokenCommand []string `json:"tokenCommand,omitempty"`
 	GitServer    string   `json:"gitServer,omitempty"` // whose login in Git also works here
 	Write        bool     `json:"write,omitempty"`
+}
+
+// APIKey allows background POSTs to a fixed set of paths using a shared bearer key.
+type APIKey struct {
+	Post []string `json:"post"`
+}
+
+var apiPath = regexp.MustCompile("^/[a-zA-Z0-9._~-]+(/[a-zA-Z0-9._~-]+)*$")
+
+func (v Account) validateKey() error {
+	if !hostPattern.MatchString(v.Server) || v.WhoAmI != (WhoAmI{}) || v.Write || v.GitServer != "" || v.TokenCommand != nil || v.Auth != "" {
+		return errors.New("apiKey: specify a fixed server without other login options")
+	}
+	paths := v.APIKey.Post
+	if len(paths) == 0 || len(paths) > 8 {
+		return errors.New("apiKey.post: supply one to eight exact paths")
+	}
+	for i, path := range paths {
+		if len(path) > 160 || !apiPath.MatchString(path) || strings.Contains(path+"/", "/../") || strings.Contains(path+"/", "/./") || slices.Contains(paths[:i], path) {
+			return errors.New("apiKey.post: use distinct absolute paths without queries or dot segments")
+		}
+	}
+	return nil
 }
 
 // WhoAmI is a request that tells whose token it is.
@@ -277,6 +301,9 @@ func (m *Manifest) validate() error {
 		return err
 	}
 	for id, v := range m.Permissions.Accounts {
+		if v.APIKey != nil && m.API < 8 {
+			return fmt.Errorf("permissions.accounts.%s.apiKey: requires API 8", id)
+		}
 		if err := v.validate(); err != nil {
 			return fmt.Errorf("permissions.accounts.%s.%w", id, err)
 		}
@@ -307,6 +334,8 @@ func (v Account) validate() error {
 		return errors.New("title: must be one line of at most 40 bytes")
 	case v.Server != "" && !ValidServer(v.Server):
 		return fmt.Errorf("server: %q must be a lowercase host name with an optional port", v.Server)
+	case v.APIKey != nil:
+		return v.validateKey()
 	case !strings.HasPrefix(v.WhoAmI.Path, "/") || strings.ContainsAny(v.WhoAmI.Path, "?#\\ \r\n"):
 		return errors.New("whoami.path: must start with a slash and have no query")
 	case !oneLine(v.WhoAmI.Name, 40):
@@ -367,6 +396,16 @@ func (p Permissions) Describe() (list []string) {
 	covered := make(map[string]bool)
 	for _, id := range slices.Sorted(maps.Keys(p.Accounts)) {
 		v := p.Accounts[id]
+		if v.APIKey != nil {
+			sites = append(sites, "Use your shared "+v.Title+" API key for automatic requests in this project. Charges may apply.")
+			if p.Documents != "" {
+				sites = append(sites, "Requests may include unsaved code, including untitled drafts")
+			}
+			for _, path := range v.APIKey.Post {
+				sites = append(sites, "POST https://"+v.Server+path)
+			}
+			continue
+		}
 		where, does := v.Server, "Read "
 		if where == "" {
 			where = "a " + v.Title + " server"

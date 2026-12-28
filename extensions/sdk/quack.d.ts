@@ -260,6 +260,8 @@ declare module "quack" {
     /**
      * Lets the user choose a login for this project. Quack asks for it, checks
      * whose it is and keeps the token, which the extension never sees.
+     * API 8: for an apiKey account, set or replace the shared key using
+     * Quack's masked prompt. Each project must approve use separately.
      * @param account from `"accounts"` in permissions
      * @param options.server suggested when quack.json names no server. The user can change it.
      * @returns the login, or undefined if the user gave up
@@ -525,6 +527,8 @@ declare module "quack" {
   }
 
   export interface InlineHintContext {
+    /** API 8. Opaque identity for this open draft, stable across revisions in this window. */
+    readonly draftId: string
     /** Project-relative path, omitted for untitled drafts. */
     readonly path?: string
     readonly language: string
@@ -643,19 +647,24 @@ declare module "quack" {
   }
 
   export interface Login {
+    /** For an API key, the service title from the manifest. */
     readonly name: string
+    /** True when a shared API key could only be kept in the current host process. */
+    readonly sessionOnly?: boolean
     /** With the port, if it isn't 443. */
     readonly server: string
   }
 
   /**
-   * Logins that the user chose for this project. quack.json describes each
-   * account, see `"accounts"` in its schema. Extensions never see a token.
+   * Project logins and shared API keys. Declare each service in permissions.accounts.
+   * For API 8 keys use { title: "Example", server: "api.example.com",
+   * apiKey: { post: ["/complete"] } }. Each project approves automatic use
+   * separately. Extensions never see a token.
    */
   export namespace accounts {
     /** The chosen login, or null. It isn't checked before the first request. */
     function current(account: string): Promise<Login | null>
-    /** Forgets the login in this project. */
+    /** Forgets the project login. For API 8 apiKey accounts, removes the shared key across all projects. */
     function signOut(account: string): Promise<void>
   }
 
@@ -704,6 +713,8 @@ declare module "quack" {
     /**
      * Adds the user's login for this account. The URL must be on its server,
      * the method GET or HEAD, and the headers those that `ctx.send` allows.
+     * API 8: accounts declared with apiKey instead allow only POST to
+     * exact paths listed in apiKey.post. The host attaches a bearer key.
      * Redirects are not followed. Use `ctx.send` to change something.
      */
     readonly account?: string

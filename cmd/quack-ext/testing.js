@@ -280,7 +280,7 @@ const methods = {
   "project.open": ({ path, position }) => { state.opened.push(position ? { path, position } : { path }); return null },
   "http.fetch": async r => {
     if (r.account) {
-      if (r.method !== "GET" && r.method !== "HEAD") reject("InvalidArgument", "Use ctx.send to change something with an account")
+      if (!native.account(r.account).apiKey && r.method !== "GET" && r.method !== "HEAD") reject("InvalidArgument", "Use ctx.send to change something with an account")
       checkAccount(r)
     } else {
       const denied = native.hostPermitted(r.url)
@@ -289,6 +289,7 @@ const methods = {
     return respond(r)
   },
   "http.send": async ({ run, summary, ...r }) => {
+    if (native.account(r.account).apiKey) reject("InvalidArgument", "Use http.fetch with API keys")
     checkAccount(r)
     if (answer("confirmation", summary) !== "send") return null
     return respond(r)
@@ -432,7 +433,7 @@ return {
       const id = --runs
       hintRuns.set(id, { text, position })
       try {
-        const hint = { path, language, revision: String(revision), position, trigger }
+        const hint = { path: path || undefined, draftId: String(Array.from(state.documents.keys()).indexOf(path) + 1), language, revision: String(revision), position, trigger }
         return JSON.parse(await api.run(id, "inlineHints", JSON.stringify({ hint })))
       } finally { hintRuns.delete(id) }
     },

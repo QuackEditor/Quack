@@ -245,3 +245,22 @@ func (a *app) browseChanges(reverse, arrows bool) {
 		a.message("No other changed file available")
 	}
 }
+
+func (e entry) gitSection() string {
+	if e.staged {
+		return "Staged"
+	}
+	return "Unstaged"
+}
+
+func (a *app) gitFoldButton(p sidebarPane) box {
+	return box{a.Width - 29, p.header, 24, p.inset}
+}
+
+func (a *app) overGitHeader(x, y int) bool {
+	if a.gitView == nil || x < 0 || x >= a.Width-splitGrab {
+		return false
+	}
+	p := a.sidebarAt(y)
+	return p.first > 0 && y >= p.header && y < p.top()
+}

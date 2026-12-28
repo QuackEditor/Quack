@@ -232,13 +232,19 @@ func (a *app) drawHandles() {
 
 func (a *app) drawGitHeader(p sidebarPane, hover bool) {
 	e := a.entries[p.first-1]
-	title, count, color, icon := "Unstaged", a.git.workCount, a.gitChanged, iconPencil
+	title := e.gitSection()
+	count, color, icon := a.git.workCount, a.gitChanged, iconPencil
 	if e.staged {
-		title, count, color, icon = "Staged", len(a.git.staged), a.gitNew, iconCheck
+		count, color, icon = len(a.git.staged), a.gitNew, iconCheck
 	}
 	a.clip = box{0, p.header, a.Width, p.inset}
+	fold := a.gitFoldButton(p)
+	overFold := hover && fold.has(a.mx, a.my)
 	bg := a.top
-	if hover && a.clip.has(a.mx, a.my) {
+	if a.review != nil && a.review.item == e {
+		bg = a.active
+	}
+	if hover && !overFold && a.clip.has(a.mx, a.my) {
 		bg = bg.mix(a.fg, 14)
 	}
 	a.fill(0, p.header, a.Width, p.inset, bg)
@@ -260,7 +266,7 @@ func (a *app) drawGitHeader(p sidebarPane, hover bool) {
 	}
 	end := a.label(font, x, mid+4, title, a.fg)
 	a.label(font, min(end+12, right), mid+4, n, color)
-	a.icon(foldIcon(a.expanded(e)), a.Width-17, mid, a.dim)
+	a.toolIcon(fold, foldIcon(a.expanded(e)), overFold, false)
 }
 
 func (a *app) treeColors(e entry, kind gitKind) (label, marker ink) {

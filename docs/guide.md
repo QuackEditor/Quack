@@ -821,7 +821,9 @@ After closing the editor, reopen the same project and use the sidebar to resume.
 
 ## Stage and commit changes
 
-**Unstaged** shows changes in the open folder. **Staged** shows everything ready to commit in the repository, including changes staged in a terminal or outside the open folder. Short lists sit together. Long ones share the space and scroll separately. Click a heading to collapse or expand its list.
+**Unstaged** shows changes in the open folder. **Staged** shows everything ready to commit in the repository, including changes staged in a terminal or outside the open folder. Short lists sit together. Long ones share the space and scroll separately. Click the caret at the right of a heading to collapse or expand its list.
+
+Click anywhere else on **Unstaged** or **Staged** to see all the files and changes in that section on one page, even when the list is collapsed. The Unstaged overview compares the staging area with files on disk, including untracked files. Click a file heading to open its comparison, or double-click a line to jump to it. **F7** and **Shift+F7** step through changes across files.
 
 A partly staged file appears in both sections. For example, if the last commit has `height=100`, the staging area has `height=120` and your draft has `height=140`, the two entries show different comparisons.
 

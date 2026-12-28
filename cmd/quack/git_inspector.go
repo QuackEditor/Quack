@@ -266,25 +266,7 @@ func (a *app) pollInspection(v *commitInspector) {
 			p.toggleSplit()
 		}
 		if v.line > 0 {
-			line := clamp(v.line-1, 0, p.draft.root.lines()-1)
-			p.right = p.split
-			p.draft.set(point(p.draft.root.start(line)))
-			row := p.rightRows.view(line)
-			if !p.split {
-				if i := p.leftRows.source(row); i < p.old.root.lines() {
-					p.old.set(point(p.old.root.start(i)))
-					row = i
-				}
-				for i := range p.hunks {
-					h := &p.hunks[i]
-					if line >= h.line && line < h.line+h.added {
-						p.open = h
-						row = h.old + h.removed + 1 + line - h.line
-						break
-					}
-				}
-			}
-			p.row = position(max(0, row-4))
+			p.showOverviewLine(v.line)
 		}
 		v.line = 0
 		if v.scroll > 0 {
@@ -385,10 +367,14 @@ func (a *app) closeInspectedFile(v *commitInspector) {
 }
 
 func (v *commitInspector) filesLabel() string {
-	if len(v.paths) == 1 {
+	return changedFilesLabel(len(v.paths))
+}
+
+func changedFilesLabel(count int) string {
+	if count == 1 {
 		return "1 file changed"
 	}
-	return fmt.Sprintf("%d files changed", len(v.paths))
+	return fmt.Sprintf("%d files changed", count)
 }
 
 // Up and down arrows at the right of the row above the files.
@@ -869,4 +855,26 @@ func (a *app) inspectorPress(e event, s scrollList, v *commitInspector) {
 			a.keepDiff()
 		}
 	}
+}
+
+func (p *revisionPreview) showOverviewLine(number int) {
+	line := clamp(number-1, 0, p.draft.root.lines()-1)
+	p.right = p.split
+	p.draft.set(point(p.draft.root.start(line)))
+	row := p.rightRows.view(line)
+	if !p.split {
+		if i := p.leftRows.source(row); i < p.old.root.lines() {
+			p.old.set(point(p.old.root.start(i)))
+			row = i
+		}
+		for i := range p.hunks {
+			h := &p.hunks[i]
+			if line >= h.line && line < h.line+h.added {
+				p.open = h
+				row = h.old + h.removed + 1 + line - h.line
+				break
+			}
+		}
+	}
+	p.row = position(max(0, row-4))
 }

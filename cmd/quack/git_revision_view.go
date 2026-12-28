@@ -423,7 +423,7 @@ func (a *app) diffViewChanged(old preferences) {
 	if err := a.savePreferences(old); err != nil {
 		a.message("Could not save diff view · " + err.Error())
 	}
-	if a.review != nil {
+	if a.review != nil && a.review.page == nil {
 		focused := a.focus == "tree"
 		a.openReview(a.review.item)
 		if !focused {

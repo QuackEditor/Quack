@@ -737,6 +737,11 @@ func (a *app) shortcutAction(e event) {
 					a.focus = a.reviewFocus()
 					return
 				}
+				if i >= 0 && a.entries[i].dir && a.entries[i].name == "" {
+					a.openReview(a.entries[i])
+					a.focus = "code"
+					return
+				}
 				if i >= 0 && !a.entries[i].dir && !a.entries[i].staged && a.review == nil && a.entries[i].name == a.activeName() && a.doc() != nil {
 					a.focus = "code"
 					return

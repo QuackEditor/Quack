@@ -49,9 +49,9 @@ func TestGitTreePanes(t *testing.T) {
 	a := gitTreeApp(t)
 	a.h = 600
 	a.toggleGitView()
-	click := func(y, button int) {
-		a.mouse(event{kind: evDown, x: 65, y: y, button: button})
-		a.mouse(event{kind: evUp, x: 65, y: y, button: button})
+	click := func(x, y, button int) {
+		a.mouse(event{kind: evDown, x: x, y: y, button: button})
+		a.mouse(event{kind: evUp, x: x, y: y, button: button})
 	}
 	work, staged := a.sidebarPanes()
 	bottom := a.contentBottom() - a.commitLayout().height
@@ -59,27 +59,27 @@ func TestGitTreePanes(t *testing.T) {
 		work.height != work.count*work.stride+2*treePad || staged.height != staged.stride+2*treePad || staged.top()+staged.height >= bottom {
 		t.Fatal("short trees should group their rows above the free space", work, staged)
 	}
-	click(work.origin()+work.count*work.stride+1, 1)
+	click(65, work.origin()+work.count*work.stride+1, 1)
 	if a.treeSelect != -1 {
 		t.Fatal("blank space in Unstaged hit a staged row")
 	}
-	click(staged.origin()+3, 3)
+	click(65, staged.origin()+3, 3)
 	if a.treeMenu == nil || !a.treeMenu.item.staged || a.treeMenu.action(0).label != "Unstage File" {
 		t.Fatal("wrong context menu for staged row")
 	}
 	press(a, "Escape", 0)
-	click(staged.header+1, 1)
+	click(a.Width-17, staged.header+1, 1)
 	work, staged = a.sidebarPanes()
 	if staged.count != 0 || staged.height != 0 || staged.header != work.top()+work.height || work.count != 5 {
 		t.Fatal("collapsed Staged should reduce to its header")
 	}
-	click(staged.header+1, 1)
-	click(work.header+1, 1)
+	click(a.Width-17, staged.header+1, 1)
+	click(a.Width-17, work.header+1, 1)
 	work, staged = a.sidebarPanes()
 	if work.count != 0 || work.top() != staged.header || staged.count != 1 || a.entries[staged.first].name != "a.go" {
 		t.Fatal("collapsing Unstaged broke the staged tree")
 	}
-	click(staged.origin()+3, 1)
+	click(65, staged.origin()+3, 1)
 	defer a.closeReview()
 	if a.review == nil || a.review.item != a.entries[staged.first] {
 		t.Fatal("staged click did not open the review")

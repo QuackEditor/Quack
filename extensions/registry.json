@@ -110,11 +110,11 @@
     {
       "id": "quack.markdown-preview",
       "name": "Markdown Preview",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "api": 4,
       "repository": "https://github.com/QuackEditor/quack-ext-markdown-preview.git",
-      "commit": "93fa99302052099bc8e55f1d152cd4808f5c10f7",
-      "tag": "v0.1.0",
+      "commit": "ef61b0fbfc86cd424e490f664db4e53bdab549db",
+      "tag": "v0.1.1",
       "stars": 0,
       "description": "Right-click a Markdown tab or file to preview it in Quack, including unsaved edits.",
       "author": "QuackEditor",
@@ -129,13 +129,13 @@
       "icon": "efe1564952bced420c77d36994cbe0c439848269bf36813298d47bcc60222d16",
       "screenshots": [
         "e3604e5eec790f2365974d1cb622b05f41bc75a572f617ed54220767cdf82920",
-        "ae7d38d809ba03c0af3c9a532f2f13b3cc99fff061533a064e154e06e1cdc153",
-        "fd1f9655876cadcc37245e3a03b3c72e1f1f42d1605fd9f61d94ae3c16370d2e"
+        "1ec3e076c438118a47f22853f9db0e503ccc5135aa2ba9b17654861de2ffd3a9",
+        "1a1857ade220027339eb4aab143cb695c474ee5ce4b4d8dd7653287fe93c56e8"
       ],
       "screenshots2x": {
         "e3604e5eec790f2365974d1cb622b05f41bc75a572f617ed54220767cdf82920": "c96a29b352ce2ed8fab71088a1e6549c73614ab8600d4db1bd5c3e395cae0d0b",
-        "ae7d38d809ba03c0af3c9a532f2f13b3cc99fff061533a064e154e06e1cdc153": "85a03fa6f0a7e5fc2a35d2349b303256ff2507f25493630f08c7753cd1bf120d",
-        "fd1f9655876cadcc37245e3a03b3c72e1f1f42d1605fd9f61d94ae3c16370d2e": "7165651652c4ab302284456859a3bf7e96ec891437e68183a40b2905d83f8e6d"
+        "1ec3e076c438118a47f22853f9db0e503ccc5135aa2ba9b17654861de2ffd3a9": "fa108b9dceffd51b87f4225ba6794f519125e878e1ae0092ee60996e739c9b3a",
+        "1a1857ade220027339eb4aab143cb695c474ee5ce4b4d8dd7653287fe93c56e8": "1a80a6ee233e2595bfe8b33f25689a7dd1cdb59c6ceadb17246b0e1a0ff2d42b"
       }
     },
     {

@@ -86,7 +86,7 @@ func (a *app) graphBar() box {
 
 func (a *app) graphSearchButton() box {
 	if b := a.graphBar(); b.h > 0 {
-		return box{a.Width - 28, b.y + 1, 24, b.h - 1}
+		return box{a.Width - 28, b.y, 24, b.h}
 	}
 	return box{}
 }
@@ -228,11 +228,12 @@ func (a *app) drawGraphPanel() {
 		return
 	}
 	a.fill(b.x, b.y, b.w, b.h, a.top)
-	line := a.drawRect(b)
-	a.emit(line.x, line.y, line.w, 1, -1, 0, a.border)
 	search := a.graphSearchButton()
 	a.toolIcon(search, iconSearch, a.overSidebar(search), false)
 	if p := a.graphPane(); p.pos != nil {
 		a.drawCommits(p.scrollList)
 	}
+	// Paint the one-device-pixel divider over the full-height hover fills.
+	line := a.drawRect(b)
+	a.emit(line.x, line.y, line.w, 1, -1, 0, a.border)
 }

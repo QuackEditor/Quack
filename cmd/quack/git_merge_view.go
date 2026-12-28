@@ -933,7 +933,7 @@ func (a *app) drawMergeEditor(c *mergeEditor) {
 	}
 	a.fill(f.heads[1].x-1, f.area.y, 1, f.bar.y-f.area.y, a.border)
 	a.fillBox(f.bar, a.top)
-	a.fill(f.bar.x, f.bar.y, f.bar.w, 1, a.border)
+	a.panelDivider(f.bar, 1, a.border)
 	a.fill(f.bar.x, f.bar.y+f.bar.h-1, f.bar.w, 1, a.border)
 	buttons := a.mergeButtons(c, v, f)
 	end := f.bar.x + f.bar.w
@@ -967,7 +967,7 @@ func (a *app) drawMergeEditor(c *mergeEditor) {
 		a.note(x, mid+4, a.fitName(&a.small, label, end-8-x), tint)
 	}
 	if a.drag == "mergeSplit" || a.overTool(a.mergeHandle(f)) {
-		a.fill(f.bar.x, f.bar.y, f.bar.w, 2, a.blue)
+		a.panelDivider(f.bar, 2, a.blue)
 	}
 	for _, result := range []bool{false, true} {
 		s, mode := a.mergeList(c, v, f, result), "mergeTopScroll"

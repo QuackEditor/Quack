@@ -570,3 +570,23 @@ func TestCancelEditorLinks(t *testing.T) {
 		t.Fatal("wrap to first result")
 	}
 }
+
+func TestDividerThicknessDuringResize(t *testing.T) {
+	a := scrollApp()
+	a.clip = box{0, 0, 500, 500}
+	for _, s := range []scale{1.25, 1.5, 1.75} {
+		a.scale = s
+		for pos := 100; pos < 120; pos++ {
+			a.Width = pos
+			for _, n := range []int{1, 2} {
+				a.list = a.list[:0]
+				a.sidebarDivider(0, 300, n, 0)
+				a.panelDivider(box{0, pos, 300, 30}, n, 0)
+				v, h := a.list[0], a.list[1]
+				if int(v.w) != s.px(n) || int(h.h) != s.px(n) || int(v.x+v.w) != s.px(pos) || int(h.y) != s.px(pos) {
+					t.Fatalf("scale %v position %d thickness %d: %v %v", s, pos, n, v, h)
+				}
+			}
+		}
+	}
+}

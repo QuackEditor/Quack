@@ -202,7 +202,20 @@ func (a *app) sidebar() {
 	a.syncBar(0, 0, false)
 	a.drawSearchOptions()
 	start := a.searchRow().y
-	a.fill(a.Width-1, start, 1, a.h-start, a.border)
+	a.sidebarDivider(start, a.h, 1, a.border)
+}
+
+// Round thickness independently of position so dragging at fractional
+// scales cannot change it. Anchor to the sidebar's right or panel's top.
+func (a *app) sidebarDivider(top, bottom, thickness int, c ink) {
+	w := a.px(thickness)
+	y := a.drawY(top)
+	a.emit(a.drawX(a.Width)-w, y, w, a.drawY(bottom)-y, -1, 0, c)
+}
+
+func (p *painter) panelDivider(b box, thickness int, c ink) {
+	r := p.drawRect(b)
+	p.emit(r.x, r.y, r.w, p.px(thickness), -1, 0, c)
 }
 
 // Highlight a resize handle above everything in the window except popups.
@@ -210,14 +223,14 @@ func (a *app) sidebar() {
 func (a *app) drawHandles() {
 	corner := a.drag == "corner" || a.drag == "" && a.onSplitCorner(a.mx, a.my) && !a.popupOpen() && !a.confirming()
 	if b := a.graphBar(); b.h > 0 && (corner || a.drag == "graphSplit" || a.overSidebar(a.graphHandle())) {
-		a.fill(b.x, b.y, b.w, 2, a.blue)
+		a.panelDivider(b, 2, a.blue)
 	}
 	if b := a.problemsPanel(); b.h > 0 && (a.drag == "problemSplit" || a.overTool(a.problemsHandle()) && !a.overProblemsButton(a.mx, a.my)) {
-		a.fill(b.x, b.y, b.w, 2, a.blue)
+		a.panelDivider(b, 2, a.blue)
 	}
 	if corner || a.drag == "split" || a.drag == "" && a.onSplit(a.mx) && !a.popupOpen() && !a.confirming() {
 		start := a.searchRow().y
-		a.fill(a.Width-2, start, 2, a.contentBottom()-start, a.blue)
+		a.sidebarDivider(start, a.contentBottom(), 2, a.blue)
 	}
 }
 

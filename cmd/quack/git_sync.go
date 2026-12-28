@@ -256,6 +256,9 @@ func (a *app) syncGear() box {
 	if a.gitView != nil || !a.syncReady() {
 		return box{}
 	}
+	if b := a.graphBar(); b.h > 0 {
+		return box{4, b.y, 24, b.h}
+	}
 	return box{4, a.syncHeader() + 1, 24, gitHeaderHeight - 1}
 }
 

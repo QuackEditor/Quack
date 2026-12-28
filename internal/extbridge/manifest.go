@@ -22,6 +22,7 @@ const maxManifestBytes = 512 << 10
 // Manifest is the only place that declares commands and permissions, so that
 // quack can list them without running the extension.
 type Manifest struct {
+	InlineHints bool               `json:"inlineHints,omitempty"`
 	Schema      string             `json:"$schema,omitempty"`
 	ID          string             `json:"id"`
 	Name        string             `json:"name"`
@@ -164,12 +165,14 @@ func (m *Manifest) validate() error {
 		return fmt.Errorf("version: %q must look like \"1.0.0\"", m.Version)
 	case !Supports(m.API):
 		return fmt.Errorf("api: this version of Quack supports API 1 through %d, not %d", API, m.API)
+	case m.InlineHints && (m.API < 6 || m.Main == ""):
+		return errors.New("inlineHints: requires API 6 and a main file")
 	case m.Main == "" && (len(m.LanguageServers)+len(m.Themes)+len(m.Snippets)+len(m.FileAssociations) == 0 || len(m.Commands)+len(m.Views) > 0 || m.Permissions.Digest() != Permissions{}.Digest()):
 		return errors.New("main: name the .ts file with the code. Only language servers, themes, snippets and file associations can omit it")
 	case m.Main != "" && (!filepath.IsLocal(filepath.FromSlash(m.Main)) || !strings.HasSuffix(m.Main, ".ts")):
 		return fmt.Errorf("main: %q must be a .ts file inside the extension", m.Main)
-	case m.Main != "" && len(m.Commands)+len(m.Views) == 0:
-		return errors.New("commands: declare a command or a view, since nothing else starts the code of an extension")
+	case m.Main != "" && len(m.Commands)+len(m.Views) == 0 && !m.InlineHints:
+		return errors.New("commands: declare a command, a view or inline hints")
 	case len(m.Commands) > 100:
 		return errors.New("commands: at most 100")
 	case len(m.Views) > 20:

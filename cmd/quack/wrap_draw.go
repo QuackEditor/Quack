@@ -54,7 +54,10 @@ func (a *app) wrappedDrawCodePane(list scrollList, d *document, edge, right int)
 	previousLine := -1
 	for row := first; row <= last; row++ {
 		s := w.segment(row, side)
-		y := origin + row*a.lh
+		if list.hint.replaces(s.line) {
+			continue
+		}
+		y := origin + list.rowTop(row)
 		baseline := y + a.codeBaseline(a.Font)
 		a.clip = pane
 		if p != nil && p.hides(side == 1, s.base) {
@@ -260,6 +263,7 @@ func (a *app) wrappedDrawCodePane(list scrollList, d *document, edge, right int)
 				}
 			}
 		}
+		list.hint.strike(a, s, x, y)
 		extra := 0
 		if label != nil && s.to == s.end && issues == nil && !ending && len(preview.spans) == 0 && !(a.prefs.LineBlame && active && line == act) {
 			a.annotationLabel(label, x0, right, x+width*a.cw, y)
@@ -276,6 +280,7 @@ func (a *app) wrappedDrawCodePane(list scrollList, d *document, edge, right int)
 		}
 	}
 	if p == nil {
+		list.hint.draw(a, list, pane, x0, scrollShift{})
 		a.drawMarkers(list)
 	}
 	a.shiftY = scrollShift{}

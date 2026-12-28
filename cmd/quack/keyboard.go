@@ -87,6 +87,16 @@ func (a *app) key(e event) {
 	a.bindEditor()
 	a.syncFind()
 	a.wrapWork = nil
+	if e.key == "Escape" {
+		a.cancelHints()
+	}
+	if h := a.extensions.hint; h != nil {
+		defer func() {
+			if h == a.extensions.hint && !a.currentHint(h) {
+				a.cancelHints()
+			}
+		}()
+	}
 	if a.completion != nil && (e.key == "Escape" || !a.completion.valid(a.doc())) {
 		a.completion = nil
 		a.paint = true

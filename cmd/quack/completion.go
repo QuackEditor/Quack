@@ -9,6 +9,7 @@ import (
 // Keep the original prefix and ranking while Tab replaces just the suffix
 // between at and head. An index of -1 means no choice has been inserted.
 type wordCompletion struct {
+	hints    *hintChoices
 	doc      *document
 	version  uint64
 	at, head int
@@ -91,6 +92,7 @@ func canComplete(d *document) bool {
 }
 
 func (a *app) requestWordHint(d *document) {
+	a.requestHints(d, false)
 	if a.prefs.InlineHints && canComplete(d) {
 		a.completion = newWordCompletion(d)
 	}
@@ -109,7 +111,7 @@ func (a *app) pollWordHint() {
 		}
 	}
 	c := a.completion
-	if c == nil || c.names != nil {
+	if c == nil || c.hints != nil || c.names != nil {
 		return
 	}
 	if !a.prefs.InlineHints || !c.valid(a.doc()) {
@@ -138,6 +140,9 @@ func (a *app) pollWordHint() {
 
 // Painting needs only the text to preview at this caret.
 func (a *app) inlineHint(d *document) string {
+	if v := a.providerChoices(); v != nil {
+		return ""
+	}
 	c := a.completion
 	if !a.prefs.InlineHints || !c.valid(d) || c.index >= 0 || len(c.names) == 0 {
 		return ""
@@ -152,7 +157,7 @@ func (a *app) inlineHint(d *document) string {
 // hints turned off.
 func (a *app) wordChoices(d *document) *wordCompletion {
 	c := a.completion
-	if !c.valid(d) {
+	if !c.valid(d) || c.hints != nil {
 		c = newWordCompletion(d)
 	}
 	if c != nil && c.names == nil {
@@ -183,6 +188,9 @@ func (a *app) completeWord() {
 }
 
 func (a *app) tabComplete(d *document, backward bool) bool {
+	if a.cycleHint(d, backward) {
+		return true
+	}
 	if !canComplete(d) {
 		return false
 	}

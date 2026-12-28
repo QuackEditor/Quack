@@ -472,7 +472,7 @@ func TestCacheFollowsSources(t *testing.T) {
 
 func TestManifest(t *testing.T) {
 	for _, change := range [][2]string{
-		{`"test.ext"`, `"Test"`}, {`"test.ext"`, `"../x.y"`}, {`"1.0.0"`, `"1"`}, {`"api":1`, `"api":6`}, {`src/main.ts`, `../main.ts`},
+		{`"test.ext"`, `"Test"`}, {`"test.ext"`, `"../x.y"`}, {`"1.0.0"`, `"1"`}, {`"api":1`, `"api":7`}, {`src/main.ts`, `../main.ts`},
 		{`"project":"read"`, `"project":"write"`}, {`"hosts"`, `"host"`}, {`cdn.example.com`, `*.example.com`}, {`"title":"Go"`, `"title":""`},
 	} {
 		text := strings.Replace(testManifest, change[0], change[1], 1)
@@ -796,4 +796,79 @@ func TestPageTab(t *testing.T) {
 	}
 	w.send(extbridge.Message{ID: m.ID, Kind: extbridge.Reply})
 	w.reply(id)
+}
+
+func TestInlineHintProvider(t *testing.T) {
+	w := open(t, `import { inlineHints } from "quack"
+export function activate() {
+  inlineHints.register({ async provide(ctx) {
+    const { beforeLines, beforeCursor, afterCursor, afterLines } = await ctx.readLines({ beforeLines: 1, afterLines: 1 })
+    return [{ text: [beforeLines[0], beforeCursor, afterCursor, afterLines[0]].join("|") }, { text: "two\nlines"}]
+  }})
+ }`)
+	const manifest = `{"id":"test.ext","name":"Test","version":"1.0.0","api":6,"main":"src/main.ts","inlineHints":true,"permissions":{"documents":"read"}}`
+	if _, err := extbridge.ParseManifest([]byte(strings.Replace(manifest, `"api":6`, `"api":5`, 1))); err == nil {
+		t.Fatal("provider allowed with an older API")
+	}
+	must(t, os.WriteFile(filepath.Join(w.dir, "quack.json"), []byte(manifest), 0600))
+	request := func(id uint64) uint64 {
+		w.send(extbridge.Message{ID: id, Kind: extbridge.Call, Extension: "test.ext", Method: extbridge.ProvideHints,
+			Data: extbridge.Data(extbridge.Run{Root: w.root, Dir: w.dir, Hint: &extbridge.HintRequest{Position: extbridge.Position{Line: 1, Character: 5}}})})
+		m := w.receive()
+		var q struct {
+			Run                     uint64
+			BeforeLines, AfterLines int
+		}
+		if m.Method != "inlineHints.readLines" || json.Unmarshal(m.Data, &q) != nil || q.Run != id || q.BeforeLines != 1 || q.AfterLines != 1 {
+			t.Fatalf("read request %+v %v", m, m.Error)
+		}
+		return m.ID
+	}
+	returnID := request(1)
+	w.send(extbridge.Message{ID: returnID, Kind: extbridge.Reply, Data: extbridge.Data(map[string]string{"prefix": "one\r\na.tab", "suffix": "()\r\ntwo"})})
+	m := w.receive()
+	var hints []extbridge.InlineHint
+	if m.Error != nil || m.ID != 1 || m.Method != extbridge.ProvideHints || json.Unmarshal(m.Data, &hints) != nil || len(hints) != 2 || hints[0].Text != "one|a.tab|()|two" || hints[1].Text != "two\nlines" {
+		t.Fatalf("reply %s %v", m.Data, m.Error)
+	}
+	request(2)
+	w.send(extbridge.Message{ID: 2, Kind: extbridge.Cancel})
+	if _, err := w.finish(2); err == nil || err.Code != extbridge.Cancelled {
+		t.Fatalf("cancelled provider returned %v", err)
+	}
+	x := machine{manifest: &extbridge.Manifest{API: 6, InlineHints: true}}
+	if x.allowed("inlineHints.readLines") == nil {
+		t.Fatal("read without permission")
+	}
+}
+
+func TestInlineHintCancelDuringActivation(t *testing.T) {
+	w := open(t, `import { commands, inlineHints, ui } from "quack"
+export function activate() {
+  let calls = 0
+  inlineHints.register({ async provide() { calls++; return [] } })
+  commands.register("go", { run: () => ui.notify(String(calls)) })
+}`)
+	const manifest = `{"id":"test.ext","name":"Test","version":"1.0.0","api":6,"main":"src/main.ts","inlineHints":true,"commands":{"go":{"title":"Go"}}}`
+	must(t, os.WriteFile(filepath.Join(w.dir, "quack.json"), []byte(manifest), 0600))
+	compile := compileApart
+	defer func() { compileApart = compile }()
+	resume := make(chan struct{})
+	compileApart = func(ctx context.Context, dir, entry, out string) error {
+		<-resume
+		return compile(ctx, dir, entry, out)
+	}
+	w.next++
+	w.send(extbridge.Message{ID: w.next, Kind: extbridge.Call, Extension: "test.ext", Method: extbridge.ProvideHints,
+		Data: extbridge.Data(extbridge.Run{Root: w.root, Dir: w.dir, Hint: &extbridge.HintRequest{}})})
+	w.send(extbridge.Message{ID: w.next, Kind: extbridge.Cancel})
+	// Writing a second call through the pipe ensures the host processed Cancel.
+	next := w.run("go")
+	close(resume)
+	if _, err := w.finish(1); err == nil || err.Code != extbridge.Cancelled {
+		t.Fatalf("cancelled during activation: %v", err)
+	}
+	if got, err := w.finish(next); err != nil || !slices.Equal(got, []string{"0"}) {
+		t.Fatalf("command saw %v provider calls, error %v", got, err)
+	}
 }

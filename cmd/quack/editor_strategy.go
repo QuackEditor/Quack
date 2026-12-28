@@ -54,11 +54,24 @@ func (a *app) plainTypeText(d *document, s string) {
 		a.reveal()
 	}
 }
-func (a *app) navigate(e event)                             { a.editor().navigate(a, e) }
-func (a *app) reveal()                                      { a.editor().reveal(a) }
-func (a *app) editorList() scrollList                       { return a.editor().editorList(a) }
-func (a *app) editorColumns() scrollList                    { return a.editor().editorColumns(a) }
-func (a *app) at(x, y int) int                              { return a.editor().at(a, x, y) }
+func (a *app) navigate(e event) { a.editor().navigate(a, e) }
+func (a *app) reveal()          { a.editor().reveal(a) }
+func (a *app) editorList() scrollList {
+	s := a.editor().editorList(a)
+	if v := a.providerChoices(); v != nil {
+		a.layoutHint(&s, v.preview)
+	}
+	return s
+}
+func (a *app) editorColumns() scrollList { return a.editor().editorColumns(a) }
+func (a *app) at(x, y int) int {
+	if a.extensions.hint != nil {
+		if at, ok := a.hintHit(x, y); ok {
+			return at
+		}
+	}
+	return a.editor().at(a, x, y)
+}
 func (a *app) textLineAt(x, y int) (line, top int, ok bool) { return a.editor().textLineAt(a, x, y) }
 func (a *app) selectionAt(x, y int) cursor                  { return a.editor().selectionAt(a, x, y) }
 func (a *app) dragSpan(s scrollList, x, y int) cursor       { return a.editor().dragSpan(a, s, x, y) }

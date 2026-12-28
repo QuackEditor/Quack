@@ -369,6 +369,10 @@ func (a *app) allowExtension(x *installedExtension) {
 func (a *app) disallowExtension(x *installedExtension) {
 	delete(a.Extensions, x.ID)
 	delete(a.RunSaves, x.ID)
+	if a.HintProvider == x.ID {
+		a.HintProvider = ""
+		a.cancelHints()
+	}
 	for ext, id := range a.FormatOnSave {
 		if id == x.ID {
 			delete(a.FormatOnSave, ext)

@@ -55,7 +55,7 @@ func (h *host) serve(in io.Reader) error {
 		switch m.Kind {
 		case extbridge.Call:
 			var q extbridge.Run
-			known := m.Method == extbridge.RunCommand || m.Method == extbridge.ListItems || m.Method == extbridge.OpenItem || m.Method == extbridge.RunAction
+			known := m.Method == extbridge.ProvideHints || m.Method == extbridge.RunCommand || m.Method == extbridge.ListItems || m.Method == extbridge.OpenItem || m.Method == extbridge.RunAction
 			if !known || json.Unmarshal(m.Data, &q) != nil {
 				h.send(extbridge.Message{ID: m.ID, Kind: extbridge.Reply, Error: extbridge.Errorf(extbridge.InvalidArgument, "unknown call "+m.Method)})
 				continue
@@ -64,6 +64,7 @@ func (h *host) serve(in io.Reader) error {
 		case extbridge.Cancel:
 			h.mu.Lock()
 			x := h.runs[m.ID]
+			delete(h.runs, m.ID)
 			h.mu.Unlock()
 			if x != nil {
 				go x.post(func() { x.abort(m.ID) })
@@ -137,12 +138,23 @@ func (h *host) run(id uint64, ext, method string, q extbridge.Run) {
 		h.mu.Lock()
 		delete(h.runs, id)
 		h.mu.Unlock()
-		h.send(extbridge.Message{ID: id, Kind: extbridge.Reply, Data: data, Error: extbridge.AsError(err)})
+		h.send(extbridge.Message{ID: id, Kind: extbridge.Reply, Method: method, Data: data, Error: extbridge.AsError(err)})
+	}
+	start := func() {
+		// A cancellation can beat the queued job, especially on cold activation.
+		h.mu.Lock()
+		active := h.runs[id] == x
+		h.mu.Unlock()
+		if !active {
+			done(nil, extbridge.Errorf(extbridge.Cancelled, "The request was cancelled"))
+			return
+		}
+		x.run(id, method, q, done)
 	}
 	if !fresh {
 		go func() {
 			select {
-			case x.jobs <- func() { x.run(id, method, q, done) }:
+			case x.jobs <- start:
 			case <-x.ctx.Done():
 				done(nil, extbridge.Errorf(extbridge.Cancelled, "The extension was stopped"))
 			}
@@ -164,7 +176,7 @@ func (h *host) run(id uint64, ext, method string, q extbridge.Run) {
 			x.loop() // fails the runs that arrived meanwhile
 			return
 		}
-		x.run(id, method, q, done)
+		start()
 		x.loop()
 	}()
 }

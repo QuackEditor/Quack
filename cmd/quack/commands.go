@@ -98,6 +98,7 @@ const (
 	jumpHistory
 	switchTest
 	completeWord
+	triggerHints
 	allMatches
 	growSelection
 	shrinkSelection
@@ -273,6 +274,7 @@ var commands = []command{
 	{"Search Jump History", "", 0, jumpHistory},
 	{"Switch Between Source and Test", "", 0, switchTest},
 	{"Complete Nearby Word", "Space", ctrl, completeWord},
+	{"Request Inline Hint", "Space", ctrl | alt, triggerHints},
 	{"Copy Selection to New File", "", 0, copyToFile},
 	{"Move Selection to New File", "", 0, moveToFile},
 	{"Toggle Match Case", "", 0, matchCase},
@@ -393,7 +395,7 @@ func (a *app) commandKey(e event) bool {
 		}
 		if e.ctrl == b.ctrl && e.shift == b.shift && e.alt == b.alt && c.available(a.doc()) {
 			a.runCommand(c)
-			if c.id == toggleLastTab || c.id == completeWord || c.id == pickKeyboardMode {
+			if c.id == toggleLastTab || c.id == completeWord || c.id == triggerHints || c.id == pickKeyboardMode {
 				a.keys.skipText = e.key
 			}
 			return true
@@ -536,6 +538,14 @@ func (a *app) runCommand(c command) {
 		a.pickJump()
 	case switchTest:
 		a.switchTest()
+	case triggerHints:
+		if !a.prefs.InlineHints {
+			a.message("Enable Inline hints in Settings → Editor")
+		} else if a.HintProvider == "" {
+			a.message("Choose an inline hint provider in Settings → Project tools")
+		} else {
+			a.requestHints(a.doc(), true)
+		}
 	case completeWord:
 		a.completeWord()
 	case copyToFile, moveToFile:

@@ -1,0 +1,394 @@
+package main
+
+import (
+	"encoding/json"
+	"path/filepath"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/QuackEditor/Quack/internal/extbridge"
+	"github.com/QuackEditor/Quack/internal/lspbridge"
+)
+
+const (
+	hintWindow  = 64 << 10
+	hintTimeout = 10 * time.Second
+)
+
+// The UI owns the request. Workers only receive immutable draft snapshots.
+// Replacing this pointer also invalidates work that hasn't reached the host yet.
+type hintRequest struct {
+	origin        extensionOrigin
+	provider      *installedExtension
+	manual        bool
+	due, deadline time.Time
+	id            uint64
+	choices       *hintChoices
+}
+
+type hintChoices struct {
+	preview     *hintPreview
+	edits       []change
+	left, right int
+	original    string
+}
+
+func (a *app) hintEligible(d *document) bool {
+	return a.session != nil && a.HintProvider != "" && a.prefs.InlineHints && d != nil &&
+		a.focus == "code" && a.undisturbed() && !a.popupOpen() && !a.gitPreviewOpen() && a.changes.open == nil &&
+		!d.readOnly && !d.binary() && (d.src == nil || d.src.ready == nil) && d.snippet == nil &&
+		len(d.carets) == 1 && d.main().empty() && (a.prefs.KeyboardMode != vimMode || a.keys.vim.mode == insert)
+}
+
+func (a *app) requestHints(d *document, manual bool) {
+	if !a.hintEligible(d) || a.completion != nil && a.completion.index >= 0 {
+		return
+	}
+	x := &a.extensions
+	ext := x.byID(a.HintProvider)
+	if ext == nil || !ext.InlineHints || !a.canGrantExtension(ext) {
+		return
+	}
+	a.cancelHints()
+	due := time.Now()
+	if !manual {
+		due = due.Add(extensionChanges)
+	}
+	x.hint = &hintRequest{origin: a.extensionOrigin(), provider: ext, manual: manual, due: due}
+}
+
+func (a *app) cancelHints() {
+	x := &a.extensions
+	if h := x.hint; h != nil {
+		x.hint = nil
+		if h.id != 0 && x.client != nil {
+			x.client.send(extbridge.Message{Kind: extbridge.Cancel, ID: h.id})
+		}
+		if h.choices != nil {
+			a.paint = true
+		}
+	}
+}
+
+func (a *app) currentHint(h *hintRequest) bool {
+	return h != nil && h == a.extensions.hint && a.hintEligible(a.doc()) && h.origin == a.extensionOrigin() &&
+		a.HintProvider == h.provider.ID && a.extensions.byID(a.HintProvider) == h.provider
+}
+
+func (a *app) pollHints(now time.Time) {
+	x := &a.extensions
+	if h := x.hint; h != nil && (!a.currentHint(h) || !h.deadline.IsZero() && !now.Before(h.deadline)) {
+		a.cancelHints()
+	}
+	if x.hintWork != nil {
+		select {
+		case finish := <-x.hintWork:
+			x.hintWork = nil
+			finish(a)
+		default:
+			return
+		}
+	}
+	h := x.hint
+	if h == nil || h.due.IsZero() || now.Before(h.due) {
+		return
+	}
+	h.due = time.Time{}
+	h.deadline = now.Add(hintTimeout)
+	if x.crashes[h.provider.ID] >= extensionCrashes {
+		a.cancelHints()
+		return
+	}
+	d := h.origin.doc
+	root, at := d.root, h.origin.caret.Head
+	req := extbridge.HintRequest{Revision: a.extensionRevision(d), Trigger: "automatic"}
+	if h.manual {
+		req.Trigger = "manual"
+	}
+	if t := h.origin.tab; t != nil && !t.Untitled {
+		req.Path = filepath.ToSlash(t.Name)
+	}
+	kind, _ := d.languageFor(req.Path)
+	req.Language = strings.ToLower(languages[kind].name)
+	q := extbridge.Run{Hint: &req, Dir: h.provider.dir, Root: a.root}
+	grant := a.Extensions[h.provider.ID]
+	done := make(chan func(*app), 1)
+	x.hintWork = done
+	go func() {
+		line := root.prefix(at).lines
+		start := root.start(line)
+		var data json.RawMessage
+		if at-start <= hintWindow && h.provider.grant() == grant {
+			q.Allowed = h.provider.Digest()
+			text := string(root.read(start, at))
+			if utf8.ValidString(text) {
+				req.Position = extensionPosition(text, len(text))
+				req.Position.Line = line
+				data = extbridge.Data(q)
+			}
+		}
+		done <- func(a *app) {
+			if !a.currentHint(h) {
+				return
+			}
+			if data == nil || grant != a.Extensions[h.provider.ID] {
+				a.cancelHints()
+				return
+			}
+			id, err := a.sendExtension(h.provider, extbridge.ProvideHints, data)
+			if err != nil {
+				a.cancelHints()
+				return
+			}
+			h.id = id
+		}
+		postWake()
+	}()
+}
+
+// Called on the extension reader. The callback binds a read to its original
+// run, even when the same extension is asked again at the same position.
+func (c *extensionClient) hintRead(m extbridge.Message) func(*app) {
+	var q struct {
+		Run                     uint64
+		BeforeLines, AfterLines int
+	}
+	if json.Unmarshal(m.Data, &q) != nil || q.Run == 0 || q.BeforeLines < 0 || q.AfterLines < 0 || q.BeforeLines > 500 || q.AfterLines > 500 {
+		c.reply(m.ID, nil, extbridge.Errorf(extbridge.InvalidArgument, "Invalid cursor window"))
+		return nil
+	}
+	return func(a *app) {
+		h := a.extensions.hint
+		if c != a.extensions.client || !a.currentHint(h) || h.id != q.Run || h.provider.ID != m.Extension || h.provider.Permissions.Documents == "" {
+			c.reply(m.ID, nil, extbridge.Errorf(extbridge.Cancelled, "The request ended"))
+			return
+		}
+		root, at := h.origin.doc.root, h.origin.caret.Head
+		c.background(m.ID, func() (any, error) { return readHintLines(root, at, q.BeforeLines, q.AfterLines) })
+	}
+}
+
+type hintLines struct {
+	Prefix    string `json:"prefix"`
+	Suffix    string `json:"suffix"`
+	Truncated bool   `json:"truncated"`
+}
+
+func readHintLines(root *tree, at, before, after int) (hintLines, error) {
+	line := root.prefix(at).lines
+	start, end := root.start(max(0, line-before)), root.end(min(root.lines()-1, line+after))
+	lo, hi := max(start, at-hintWindow), min(end, at+hintWindow)
+	b := make([]byte, hi-lo)
+	if err := readWindow(root, lo, b); err != nil {
+		return hintLines{}, err
+	}
+	left, right := b[:at-lo], b[at-lo:]
+	if lo > start {
+		for len(left) > 0 && !utf8.RuneStart(left[0]) {
+			left = left[1:]
+		}
+		if len(left) > 0 && left[0] == '\n' && root.at(lo-1) == '\r' {
+			left = left[1:]
+		}
+	}
+	if hi < end && len(right) > 0 {
+		if right[len(right)-1] == '\r' {
+			right = right[:len(right)-1]
+		}
+		for len(right) > 0 && !utf8.RuneStart(root.at(at+len(right))) {
+			right = right[:len(right)-1]
+		}
+	}
+	return hintLines{string(left), string(right), lo > start || hi < end}, nil
+}
+
+func (c *extensionClient) hintReply(m extbridge.Message) func(*app) {
+	var hints []extbridge.InlineHint
+	if m.Error != nil || len(m.Data) > 512<<10 || json.Unmarshal(m.Data, &hints) != nil || len(hints) > 20 {
+		hints = nil
+	}
+	return func(a *app) {
+		x := &a.extensions
+		h := x.hint
+		if c != x.client || !a.currentHint(h) || h.id != m.ID || m.ID == 0 {
+			return
+		}
+		h.id = 0
+		if len(hints) == 0 || x.hintWork != nil {
+			a.cancelHints()
+			return
+		}
+		root, at, eol := h.origin.doc.root, h.origin.caret.Head, h.origin.doc.eol
+		done := make(chan func(*app), 1)
+		x.hintWork = done
+		go func() {
+			choices := validateHints(root, at, eol, hints)
+			done <- func(a *app) {
+				if !a.currentHint(h) {
+					return
+				}
+				if len(choices.edits) == 0 {
+					a.cancelHints()
+					return
+				}
+				h.deadline = time.Time{}
+				h.choices = choices
+				a.paint = true
+			}
+			postWake()
+		}()
+	}
+}
+
+func validateHints(root *tree, at int, eol string, hints []extbridge.InlineHint) *hintChoices {
+	out := &hintChoices{left: at, right: at}
+	line := root.prefix(at).lines
+	offset := func(p extbridge.Position) (int, bool) {
+		if p.Character > hintWindow || p.Line < line-500 || p.Line > line+500 {
+			return 0, false
+		}
+		return lspOffset(root, lspbridge.Position(p))
+	}
+	for _, hint := range hints {
+		op := change{at, at, strings.ReplaceAll(hint.Text, "\r\n", "\n")}
+		if len(op.text) > 16384 || strings.ContainsAny(op.text, "\r\x00") || strings.Count(op.text, "\n") > 200 {
+			continue
+		}
+		if eol == "\r\n" {
+			op.text = strings.ReplaceAll(op.text, "\n", eol)
+		}
+		if r := hint.Range; r != nil {
+			var ok bool
+			if op.a, ok = offset(r.Start); !ok || op.a > at {
+				continue
+			}
+			if op.b, ok = offset(r.End); !ok || op.b < at || op.b-op.a > hintWindow {
+				continue
+			}
+		}
+		if string(root.read(op.a, op.b)) == op.text {
+			continue
+		}
+		if out.preview == nil {
+			out.preview = newHintPreview(root, op)
+			if out.preview == nil {
+				continue
+			}
+		}
+		out.left = min(out.left, op.a)
+		out.right = max(out.right, op.b)
+		out.edits = append(out.edits, op)
+	}
+	out.original = string(root.read(out.left, out.right))
+	return out
+}
+
+func (a *app) chooseHintProvider() {
+	if a.session == nil || a.remote != nil {
+		a.message("Open a local project first")
+		return
+	}
+	names := []string{"Local words only"}
+	list := []*installedExtension{nil}
+	for _, ext := range a.extensions.installed {
+		if ext.InlineHints && a.canGrantExtension(ext) {
+			names = append(names, ext.Name+" · "+ext.ID)
+			list = append(list, ext)
+		}
+	}
+	a.choices("Inline hint provider for this project", names, func(i int) {
+		ext := list[i]
+		selectProvider := func() {
+			a.cancelHints()
+			a.HintProvider = ""
+			if ext != nil {
+				a.HintProvider = ext.ID
+			}
+			a.checkpointSoon()
+			a.paint = true
+		}
+		if ext != nil && !a.extensionAllowed(ext) {
+			a.askExtension(ext, selectProvider)
+			return
+		}
+		selectProvider()
+	})
+}
+
+func (a *app) providerChoices() *hintChoices {
+	h := a.extensions.hint
+	if !a.currentHint(h) {
+		return nil
+	}
+	return h.choices
+}
+
+// Compare edits by the change they make. A provider replacing "tab" with
+// "tabRow" and the nearby word inserting "Row" should only appear once.
+func (v *hintChoices) mergeWords(c *wordCompletion, at int) {
+	seen := make(map[change]bool)
+	add := func(op change) {
+		key := op
+		for key.a < at && len(key.text) > 0 && key.text[0] == v.original[key.a-v.left] {
+			key.a++
+			key.text = key.text[1:]
+		}
+		for key.b > at && len(key.text) > 0 && key.text[len(key.text)-1] == v.original[key.b-v.left-1] {
+			key.b--
+			key.text = key.text[:len(key.text)-1]
+		}
+		if !seen[key] {
+			seen[key] = true
+			v.edits = append(v.edits, op)
+		}
+	}
+	edits := v.edits
+	v.edits = nil
+	for _, op := range edits {
+		add(op)
+	}
+	if c != nil {
+		for _, name := range c.names {
+			add(change{at, at, name[len(c.prefix):]})
+		}
+	}
+}
+
+func (a *app) cycleHint(d *document, backward bool) bool {
+	c := a.completion
+	if !c.valid(d) || c.hints == nil {
+		v := a.providerChoices()
+		if v == nil {
+			return false
+		}
+		at := d.main().Head
+		var words *wordCompletion
+		if canComplete(d) {
+			words = a.wordChoices(d)
+		}
+		v.mergeWords(words, at)
+		c = &wordCompletion{doc: d, index: -1, hints: v, at: at, head: at}
+	}
+	v := c.hints
+	n := len(v.edits)
+	i := (c.index + 1) % n
+	if backward {
+		i = (max(0, c.index) + n - 1) % n
+	}
+	if i == c.index {
+		return true
+	}
+	op := v.edits[i]
+	// Restore the original bytes outside this candidate's range in the same edit.
+	text := v.original[:op.a-v.left] + op.text + v.original[op.b-v.left:]
+	d.joinUndo = c.index >= 0
+	d.apply([]change{{v.left, v.right, text}}, false)
+	d.joinUndo = false
+	v.right = v.left + len(text)
+	d.set(point(op.a + len(op.text)))
+	a.editDone()
+	c.index, c.head, c.version = i, d.main().Head, d.version
+	a.completion = c
+	return true
+}

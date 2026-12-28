@@ -138,6 +138,12 @@ func check(dir string) *report {
 		if err := x.load(bundle, nil); err != nil {
 			r.add("activate", err)
 		} else {
+			if m.InlineHints {
+				registered, err := x.function(x.api, "hasHints")()
+				if err != nil || !registered.ToBoolean() {
+					r.add("inlineHints", errors.New("Call inlineHints.register in activate"))
+				}
+			}
 			for _, v := range [][2]string{{"command", "commands.register(%q, { run })"}, {"view", "views.register(%q, { items })"}} {
 				for _, id := range x.missing(v[0]) {
 					r.Problems = append(r.Problems, problem{Code: v[0], File: extbridge.ManifestName, Line: 1, Column: 1,

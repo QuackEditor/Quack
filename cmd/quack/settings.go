@@ -64,6 +64,7 @@ const (
 	firstAvatar         setting = 60
 	openedFilesSetting  setting = 65
 	wholeProjectSetting setting = 66
+	hintProviderSetting setting = 67
 	firstPreset         setting = 70
 	firstLogoColor      setting = 80
 	shortcutFilter      setting = 99
@@ -330,6 +331,9 @@ func (a *app) changeSetting(id setting) {
 	switch {
 	case (id == shortcutFilter || id == extensionFilter):
 		return
+	case id == hintProviderSetting:
+		a.chooseHintProvider()
+		return
 	case id == backToEditor:
 		a.toggleSettings()
 		return
@@ -418,6 +422,7 @@ func (a *app) changeSetting(id setting) {
 		p.IndentGuides = !p.IndentGuides
 	case id == inlineHints:
 		p.InlineHints = !p.InlineHints
+		a.cancelHints()
 	case id == smoothCaretBlink:
 		p.SmoothCaretBlink = !p.SmoothCaretBlink
 	case id == hideFindOnBlur:

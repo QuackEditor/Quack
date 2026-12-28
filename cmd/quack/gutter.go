@@ -130,7 +130,7 @@ func (a *app) drawMarkers(s scrollList) {
 		if h == nil || g.open == h {
 			continue
 		}
-		y := s.origin() + row*a.lh
+		y := s.origin() + s.rowTop(row)
 		w := 4
 		if h == hover {
 			w = 8

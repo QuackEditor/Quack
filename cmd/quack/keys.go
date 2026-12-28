@@ -847,7 +847,9 @@ func (a *app) shortcutAction(e event) {
 	}
 	if d.version != version {
 		a.editDone()
-		if k == "Backspace" || k == "Delete" {
+		if k == "Return" || k == "Keypad Enter" {
+			a.requestHints(d, false)
+		} else if k == "Backspace" || k == "Delete" {
 			a.requestWordHint(d)
 		}
 	}

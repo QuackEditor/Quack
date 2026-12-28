@@ -471,6 +471,70 @@ declare module "quack" {
     function refresh(id: string): Promise<void>
   }
 
+  /** A suggestion for the original draft. Newlines are allowed in either form. */
+  export interface InlineHint {
+    readonly text: string
+    /** Omit to insert at the caret. A replacement must touch or contain the caret. */
+    readonly range?: Range
+  }
+
+  export interface InlineHintLines {
+    /** Text on either side of the cursor, preserving the original line endings. */
+    readonly prefix: string
+    readonly suffix: string
+    /** Surrounding lines in document order without line endings or the cursor line. */
+    readonly beforeLines: readonly string[]
+    readonly afterLines: readonly string[]
+    readonly beforeCursor: string
+    readonly afterCursor: string
+    /** The requested window exceeded the byte limit. */
+    readonly truncated: boolean
+  }
+
+  export interface InlineHintContext {
+    /** Project-relative path, omitted for untitled drafts. */
+    readonly path?: string
+    readonly language: string
+    readonly revision: string
+    readonly position: Position
+    readonly trigger: "automatic" | "manual"
+    /** Pass this to asynchronous work so it stops when the user moves on. */
+    readonly signal: AbortSignal
+    /**
+     * Read from this request's draft. Counts exclude the current line.
+     * Each side supports 0 to 500 lines and up to 64 KiB, including the
+     * current line fragment. Needs documents read or edit permission.
+     */
+    readLines(options: { readonly beforeLines: number; readonly afterLines: number }): Promise<InlineHintLines>
+  }
+
+  export interface InlineHintProvider {
+    /**
+     * Return up to 20 suggestions in priority order, or [] to decline.
+     * Each text may contain up to 16 KiB and 200 line breaks. Ranges
+     * span at most 64 KiB within 500 lines of the cursor. Invalid
+     * alternatives are skipped. Pass ctx.signal to http.fetch.
+     */
+    provide(ctx: InlineHintContext): Promise<readonly InlineHint[]>
+  }
+
+  export namespace inlineHints {
+    /**
+     * Declare "inlineHints": true in quack.json (API 6). Only the provider
+     * chosen for this project runs. Tab applies a suggestion and cycles
+     * through alternatives. Escape dismisses it. Quack applies the edit.
+     * @example
+     * inlineHints.register({
+     *   async provide(ctx) {
+     *     if (ctx.language !== "go") return []
+     *     const { beforeCursor } = await ctx.readLines({ beforeLines: 0, afterLines: 0 })
+     *     return beforeCursor.endsWith("if err != nil {") ? [{ text: "\n\treturn err\n}" }] : []
+     *   },
+     * })
+     */
+    function register(provider: InlineHintProvider): Disposable
+  }
+
   export interface ActiveDocument {
     /** Relative to the project, with forward slashes. */
     readonly path: string
@@ -711,13 +775,16 @@ declare module "quack" {
 
 /** Only in *.test.ts, run by `quack-ext test`. */
 declare module "quack/test" {
-  import type { Annotation, CommandTarget, DocumentSymbol, EditPreview, ExtensionPage, GitDiff, GitChange, ProgramTarget, ExecResult, GitStatus, Json, Login, Position, Problem, QuackCommand, Range, ViewItem } from "quack"
+  import type { InlineHint, Annotation, CommandTarget, DocumentSymbol, EditPreview, ExtensionPage, GitDiff, GitChange, ProgramTarget, ExecResult, GitStatus, Json, Login, Position, Problem, QuackCommand, Range, ViewItem } from "quack"
 
   /** Adds a test. Each one gets a new extension and an empty fake editor. */
   export function test(name: string, run: () => void | Promise<void>): void
 
   /** Runs a command like the user would, and fails if the command fails. */
   export function run(command: string, target?: CommandTarget): Promise<void>
+
+  /** Ask the provider at the active fake document's main caret. */
+  export function provideHints(language: string, trigger?: "automatic" | "manual"): Promise<InlineHint[]>
 
   /** Asks a view for its rows, like opening it or expanding `parent` would. */
   export function items(view: string, parent?: string): Promise<ViewItem[]>

@@ -62,6 +62,48 @@ const commands = {
   },
 }
 
+let hintProvider
+const inlineHints = {
+  register(provider) {
+    need(native.inlineHints, 'Declare "inlineHints": true in quack.json')
+    need(provider && typeof provider.provide === "function", "Inline hints need a provide function")
+    need(!hintProvider, "Inline hints already have a provider")
+    hintProvider = provider
+    return new Disposable(() => { hintProvider = undefined })
+  },
+}
+
+async function provideHints(handler, id, hint, signal) {
+  const count = n => Number.isInteger(n) && n >= 0 && n <= 500
+  const readLines = async ({ beforeLines, afterLines }) => {
+    need(count(beforeLines) && count(afterLines), "Request 0 to 500 lines per side")
+    const data = await call("inlineHints.readLines", { run: id, beforeLines, afterLines }, { signal })
+    signal.throwIfAborted()
+    const before = data.prefix.split(/\r?\n/)
+    const after = data.suffix.split(/\r?\n/)
+    return { ...data, beforeCursor: before.pop(), afterCursor: after.shift(), beforeLines: before, afterLines: after }
+  }
+  // Release the host run even if a provider ignores its signal.
+  let stop
+  const cancelled = new Promise((_, reject) => { stop = signal.onAbort(() => reject(signal.reason)) })
+  try {
+    const hints = await Promise.race([handler.provide({ ...hint, readLines, signal }), cancelled])
+    need(Array.isArray(hints), "provide must return an array")
+    const position = p => p && Number.isSafeInteger(p.line) && Number.isSafeInteger(p.character)
+    const result = []
+    let size = 0
+    for (const h of hints.slice(0, 20)) {
+      if (!h || typeof h.text !== "string" || h.text.length > 16384) continue
+      if (h.range !== undefined && (!h.range || !position(h.range.start) || !position(h.range.end))) continue
+      size += h.text.length
+      if (size > 65536) break
+      const at = p => ({ line: p.line, character: p.character })
+      result.push({ text: h.text, range: h.range && { start: at(h.range.start), end: at(h.range.end) } })
+    }
+    return JSON.stringify(result)
+  } finally { stop.dispose() }
+}
+
 const providers = new Map()
 const views = {
   register(id, provider) {
@@ -330,18 +372,21 @@ function context(id, signal, target) {
 }
 
 return {
-  modules: { quack: { commands, views, accounts, documents, git, project, http, storage, ui, QuackError } },
+  modules: { quack: { commands, views, inlineHints, accounts, documents, git, project, http, storage, ui, QuackError } },
   globals,
+  hasHints: () => !!hintProvider,
   missing: (kind, ids) => ids.filter(id => !(kind === "command" ? handlers : providers).has(id)),
   abort(id) { const s = running.get(id); if (s) s._abort() },
   async run(id, method, text) {
     const q = JSON.parse(text)
-    const handler = method === "run" ? handlers.get(q.command) : providers.get(q.view)
-    if (!handler) throw new QuackError("NotFound", `The extension has no handler for "${q.command || q.view}"`)
+    const handler = method === "inlineHints" ? hintProvider
+      : method === "run" ? handlers.get(q.command) : providers.get(q.view)
+    if (!handler) throw new QuackError("NotFound", `The extension has no handler for "${q.command || q.view || method}"`)
     const signal = new AbortSignal()
     running.set(id, signal)
     try {
       switch (method) {
+        case "inlineHints": return await provideHints(handler, id, q.hint, signal)
         case "run": await handler.run(context(id, signal, q.target)); break
         case "items": return JSON.stringify(rows(await handler.items({ signal }, q.item)))
         case "open": if (handler.open) await handler.open(context(id, signal), q.item); break

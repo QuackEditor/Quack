@@ -371,6 +371,7 @@ func (a *app) activate(i int) {
 }
 
 func (a *app) showTab(i int) {
+	a.cancelHints()
 	a.completion = nil
 	a.hidePage()
 	a.leaveMerge()
@@ -692,6 +693,7 @@ func (a *app) reloadTab(t *tab) {
 	}
 }
 func (a *app) editDone() {
+	a.cancelHints()
 	a.completion = nil
 	a.hold.wait(time.Time{}) // typing must show up at once
 	if a.comparison != nil {

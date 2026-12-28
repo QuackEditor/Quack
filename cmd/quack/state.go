@@ -600,6 +600,7 @@ type session struct {
 	OldFontBase  int               `json:"FontBase,omitempty"`
 	TrustLSP     bool              `json:",omitempty"`
 	Extensions   map[string]string `json:",omitempty"` // approved permissions by ID
+	HintProvider string            `json:",omitempty"`
 	RunSaves     map[string]string `json:",omitempty"`
 	FormatOnSave map[string]string `json:",omitempty"`
 	Programs     map[string]string `json:",omitempty"` // that the user typed in, by extension and name

@@ -190,6 +190,7 @@ func (m *machine) native() *goja.Object {
 	n.Set("next", func() uint64 { m.next++; return m.next })
 	n.Set("log", func(level, text string) { m.log(level, text) })
 	n.Set("declared", func(id string) bool { _, ok := m.manifest.Commands[id]; return ok })
+	n.Set("inlineHints", m.manifest.InlineHints)
 	n.Set("declaredView", func(id string) bool { _, ok := m.manifest.Views[id]; return ok })
 	n.Set("permitted", func(method string) string {
 		if err := m.allowed(method); err != nil {
@@ -340,7 +341,7 @@ func (m *machine) allowed(method string) error {
 		if p.Clipboard != "write" {
 			need = `"clipboard": "write"`
 		}
-	case "ui.setAnnotations", "documents.readSelections", "documents.symbols", "documents.listTabs", "documents", "documents.active", "documents.read", "documents.select":
+	case "inlineHints.readLines", "ui.setAnnotations", "documents.readSelections", "documents.symbols", "documents.listTabs", "documents", "documents.active", "documents.read", "documents.select":
 		if p.Documents == "" {
 			need = `"documents": "read"`
 		}

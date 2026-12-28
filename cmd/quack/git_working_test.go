@@ -440,3 +440,19 @@ func TestReplacementBoundaries(t *testing.T) {
 		t.Fatal("stale replacement after editing")
 	}
 }
+
+func TestReplacementBackground(t *testing.T) {
+	a := scrollApp()
+	prepareStatusPainter(a)
+	a.scale = 163.0 / 96
+	for i, tint := range []ink{a.red, a.gitNew} {
+		a.list = nil
+		y := 41 + i*a.lh
+		a.drawReplacement(selectionSpan{2, 5}, nil, 100, y, tint)
+		b := a.drawRect(box{100 + 2*a.cw, y, 3 * a.cw, a.lh})
+		want := quad{uint16(b.x), uint16(b.y), uint16(b.w), uint16(b.h), -1, 0, tint.opacity(66)}
+		if len(a.list) != 1 || a.list[0] != want {
+			t.Fatalf("expected a single full-height background %v, got %v", want, a.list)
+		}
+	}
+}

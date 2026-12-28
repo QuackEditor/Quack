@@ -257,13 +257,15 @@ func (p *revisionPreview) replacement(h *gitHunk, right bool) cursor {
 	return cursor{a + start, a + i}
 }
 
+func (a *app) drawInlineChange(x, y, width int, tint ink) {
+	a.fill(x, y, width, a.lh, tint.opacity(66))
+}
+
 func (a *app) drawReplacement(span selectionSpan, rtl hebrewRuns, x, y int, tint ink) {
 	rtl.spans(span, func(part selectionSpan) {
 		left, width := x+part.left*a.cw, (part.right-part.left)*a.cw
-		a.fill(left, y+2, width, a.lh-4, tint.opacity(42))
-		a.fill(left, y+a.lh-3, width, 1, tint)
-		// Keep the underline and gutter color, but don't render green
-		// syntax over red deletions or a muted comment over either tint.
+		a.drawInlineChange(left, y, width, tint)
+		// Keep syntax colors from competing with the change tint.
 		a.matchInks = append(a.matchInks, matchInk{a.drawX(left), a.drawX(left + width), a.fg})
 	})
 }

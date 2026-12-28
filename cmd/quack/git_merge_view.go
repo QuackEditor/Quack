@@ -1197,7 +1197,7 @@ func (t *mergeLineDrawer) draw(line, y int, number ink, words []textSpan, tint, 
 		}
 		for _, w := range words {
 			mark(lo+w.from, lo+w.to, func(x, w int) {
-				a.fill(x, top+2, w, a.lh-4, tint.opacity(66))
+				a.drawInlineChange(x, top, w, tint)
 			})
 		}
 		if t.side == resultPane {

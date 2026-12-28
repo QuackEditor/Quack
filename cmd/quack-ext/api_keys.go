@@ -37,26 +37,20 @@ func readKeySlot(file string) (string, error) {
 	}
 	slot := string(b)
 	value := strings.TrimPrefix(slot, "session-")
+	if value == slot {
+		value = strings.TrimPrefix(slot, "os-")
+	}
 	if _, err := hex.DecodeString(value); len(value) != 32 || err != nil {
 		return "", errors.New("invalid API key handle")
 	}
 	return slot, nil
 }
 
-func keyCredential(ctx context.Context, action, slot, token string) (string, error) {
-	fields := "host=key-" + slot + ".quack.invalid\nusername=key\n"
-	if token != "" {
-		fields += "password=" + token + "\n"
-	}
-	return gitCredential(ctx, action, fields)
-}
-
 func eraseSlot(ctx context.Context, slot string) error {
 	if slot == "" || strings.HasPrefix(slot, "session-") {
 		return nil
 	}
-	_, err := keyCredential(ctx, "reject", slot, "")
-	return err
+	return keyCredential(slot).remove(ctx)
 }
 
 // Read the handle before every use so another window can rotate or revoke
@@ -97,23 +91,26 @@ func (s *accountStore) setKey(ctx context.Context, id, token string) (*login, er
 		if old == "" {
 			return nil, nil
 		}
+		if err := eraseSlot(ctx, old); err != nil {
+			return nil, err
+		}
 		if err := os.Remove(file); err != nil {
 			return nil, err
 		}
 		delete(s.tokens, id)
-		return nil, eraseSlot(ctx, old)
+		return nil, nil
 	}
 	var nonce [16]byte
 	rand.Read(nonce[:])
-	slot := hex.EncodeToString(nonce[:])
-	_, saveErr := keyCredential(ctx, "approve", slot, token)
-	saved, readErr := keyCredential(ctx, "fill", slot, "")
-	if saveErr != nil || readErr != nil || saved != token {
-		eraseSlot(ctx, slot)
+	slot := "os-" + hex.EncodeToString(nonce[:])
+	if !keyCredential(slot).save(ctx, token) {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		slot = "session-" + slot
+		if old != "" && !strings.HasPrefix(old, "session-") {
+			return nil, errors.New("Could not save the new API key. Unlock the system keyring and try again. The previous key is unchanged.")
+		}
+		slot = "session-" + hex.EncodeToString(nonce[:])
 	}
 	if err := replaceFile(file, []byte(slot)); err != nil {
 		eraseSlot(ctx, slot)
@@ -122,7 +119,7 @@ func (s *accountStore) setKey(ctx context.Context, id, token string) (*login, er
 	l := login{Name: slot, Server: s.manifest.Permissions.Accounts[id].Server}
 	s.tokens[id] = signedIn{l, token}
 	if err := eraseSlot(ctx, old); err != nil {
-		return nil, errors.New("The key changed but Git could not remove the old credential")
+		return nil, errors.New("The key changed but Quack could not remove the old credential")
 	}
 	return &l, nil
 }

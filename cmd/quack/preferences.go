@@ -47,6 +47,7 @@ type preferences struct {
 	FileBlame, LineBlame                          bool       `json:",omitempty"`
 	Pack                                          savedTheme `json:",omitzero"`
 	LogoColor                                     string     `json:",omitempty"`
+	AutoStatusColor                               bool       `json:",omitempty"`
 	Theme, FontFile, KeyboardMode                 string
 	Shortcuts                                     string  `json:",omitempty"` // a preset
 	FontSize                                      float64 // in steps of half a pixel

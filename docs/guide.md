@@ -856,12 +856,16 @@ The tabs in the title bar group the settings. Click one, press `Ctrl+Tab` or `Ct
 
 | Tab | Settings |
 | --- | --- |
-| **Appearance** | Color theme, fonts and sizes, scale and line height, with a preview |
+| **Appearance** | Color theme, logo and status bar colors, fonts and sizes, scale and line height |
 | **Editor** | Line numbers, current line highlight, ligatures, word wrap, indent guides, caret, minimap and whether Find closes on blur |
 | **Shortcuts** | Keyboard mode, shortcut presets and a [shortcut for each command](#custom-shortcuts) |
 | **Scrolling** | Overscroll, scrolling past the last line, speed and smoothing |
 | **Project tools** | Language servers, diagnostic scope, semantic highlighting, Git auto-fetch, avatars and clearing caches |
 | **Extensions** | [Find, install and update extensions](extensions.md#use-an-extension) and manage project permissions |
+
+Turn on **Appearance → Color status bar by project** to give each project a color based on its folder name. Folders with the same name get the same automatic color.
+
+To choose a color for one project, click the palette beside the keyboard mode icon in the status bar. Hover to preview, then click a color to save it for that project. Press `Esc` to cancel. A manual color takes priority until you choose **Use default**, which restores the automatic color or the theme color if automatic coloring is off.
 
 **[Keyboard mode](#keyboard-mode)** switches between Regular, Vim and Emacs.
 

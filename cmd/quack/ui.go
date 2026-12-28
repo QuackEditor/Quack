@@ -59,7 +59,7 @@ func (a *app) inputBox(f *input, r box, placeholder string, focused bool) {
 		if r.w < 146 {
 			mode = mode[:1]
 		}
-		r.w -= a.modeBadge(r.x+r.w, r.y+r.h/2, mode, a.blue) + 5
+		r.w -= a.modeBadge(r.x+r.w, r.y+r.h/2, mode, a.fg.opacity(15)) + 5
 	}
 	a.clip = r
 	font := &a.files
@@ -719,6 +719,8 @@ func (a *app) render() {
 			a.drawHover()
 		}
 		switch a.status.menu {
+		case statusColor:
+			a.drawColorMenu()
 		case statusIndent:
 			a.drawIndentMenu()
 		case statusLanguage:

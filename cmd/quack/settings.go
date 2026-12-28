@@ -45,6 +45,7 @@ const (
 	powerSlider
 	powerDown
 	powerUp
+	autoStatusColor
 	autoFetchSetting
 	fetchLess
 	fetchMore
@@ -389,6 +390,8 @@ func (a *app) changeSetting(id setting) {
 			step = -10
 		}
 		p.LineHeight = clamp(p.LineHeight+step, 120, 200)
+	case id == autoStatusColor:
+		p.AutoStatusColor = !p.AutoStatusColor
 	case id == autoFetchSetting:
 		p.AutoFetch = !p.AutoFetch
 		a.syncUI.auto = time.Time{}

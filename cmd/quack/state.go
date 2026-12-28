@@ -589,6 +589,7 @@ type session struct {
 	SidebarShare  float64 `json:",omitempty"`
 	GraphShare    float64 `json:",omitempty"` // of the sidebar below its search field
 	GitControls   bool    `json:",omitempty"` // unfolded behind the gear
+	StatusColor   *ink    `json:",omitempty"`
 	ProblemsPanel bool    `json:",omitempty"`
 	ProblemsShare float64 `json:",omitempty"` // of the editor above the status bar
 	// Older releases can't open a session with a fractional size under the

@@ -112,6 +112,10 @@ func (a *app) projectToggles() []settingToggle {
 	}
 }
 
+func (a *app) statusColorToggle() settingToggle {
+	return settingToggle{autoStatusColor, "Color status bar by project", "Uses the project name unless you pick a color.", a.prefs.AutoStatusColor}
+}
+
 func (a *app) fetchToggle() settingToggle {
 	return settingToggle{autoFetchSetting, "Git auto-fetch", "Checks for new remote commits", a.prefs.AutoFetch}
 }
@@ -133,7 +137,7 @@ func (a *app) settingsHeight(c settingsColumn) int {
 		if len(a.extensions.themes) > 0 {
 			h += fontsH
 		}
-		return h + previewGap + themeTilesH + logoColorsH + 2*fontsH + a.previewHeight()
+		return h + previewGap + themeTilesH + logoColorsH + a.statusColorToggle().height() + 2*fontsH + a.previewHeight()
 	case editorSettings:
 		return h + c.togglesH(a.editorToggles()) + wordWrapH
 	case shortcutSettings:
@@ -303,6 +307,8 @@ func (a *app) appearanceSettings(c settingsColumn) (menu box) {
 	}
 	c.y += themeTilesH
 	a.logoColors(c)
+	item := a.statusColorToggle()
+	a.toggleRow(box{c.x, c.y + logoColorsH, c.w, item.height() - 4}, item)
 	return menu
 }
 

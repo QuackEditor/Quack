@@ -34,7 +34,7 @@ func TestDetectIndent(t *testing.T) {
 func prepareStatusPainter(a *app) {
 	a.scale, a.palette = 1, &themes[0]
 	a.full()
-	for _, id := range []symbol{iconBranch, iconGitDiff, iconFile, iconDown, iconRegular, iconVim, iconEmacs, iconWrap, iconDot} {
+	for _, id := range []symbol{iconBranch, iconGitDiff, iconFile, iconDown, iconRegular, iconVim, iconEmacs, iconWrap, iconDot, iconPalette} {
 		a.icons[id] = box{x: int(id), w: 20, h: 20}
 	}
 	a.disks[4], a.disks[5] = box{w: 8, h: 8}, box{w: 10, h: 10}
@@ -136,7 +136,7 @@ func TestStatusGroupLayout(t *testing.T) {
 		a.drawStatus()
 		s := a.status
 		right := 0
-		for i, b := range []box{s.branch, s.git, s.path, s.cursor, s.indent, s.wrap, s.language, s.keyboard} {
+		for i, b := range []box{s.branch, s.git, s.path, s.cursor, s.indent, s.wrap, s.language, s.color, s.keyboard} {
 			if i == 2 && b.w == 0 {
 				continue
 			}

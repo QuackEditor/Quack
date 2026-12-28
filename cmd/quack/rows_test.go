@@ -1,7 +1,6 @@
 package main
 
 import (
-	"math"
 	"slices"
 	"testing"
 	"unsafe"
@@ -149,22 +148,4 @@ func TestMatchColorsLeaveRowCacheAlone(t *testing.T) {
 			t.Errorf("%s: active search filter contrast %.2f", p.name, ratio)
 		}
 	}
-}
-
-// WCAG contrast ratio.
-func contrast(a, b ink) float64 {
-	light := func(c ink) (sum float64) {
-		for i, weight := range [...]float64{0.2126, 0.7152, 0.0722} {
-			v := float64(c>>(16-8*i)&255) / 255
-			if v <= 0.04045 {
-				v /= 12.92
-			} else {
-				v = math.Pow((v+0.055)/1.055, 2.4)
-			}
-			sum += v * weight
-		}
-		return
-	}
-	x, y := light(a), light(b)
-	return (max(x, y) + 0.05) / (min(x, y) + 0.05)
 }

@@ -79,7 +79,7 @@
   </button>
   <button popovertarget="chapters" aria-label="Browse docs"><span>Browse docs</span> <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
 </div>
-<dialog id="doc-search" aria-label="Search docs" data-index="/extensions/docs/search.json?v=768cf0dbf7b05b71" closedby="any">
+<dialog id="doc-search" aria-label="Search docs" data-index="/extensions/docs/search.json?v=d4bfc954106244e8" closedby="any">
   <div class="query">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
     <input autofocus type="text" inputmode="search" role="combobox" aria-label="Search docs"
@@ -209,7 +209,8 @@
 <pre class="chroma"><code><span class="line"><span class="cl"><span class="p">{</span><span class="nt">&#34;repository&#34;</span><span class="p">:</span><span class="s2">&#34;https://github.com/owner/extension&#34;</span><span class="p">}</span>
 </span></span></code></pre><h2 id="release-updates">Release updates</h2>
 <p>The check selects the highest stable numeric tag such as <code>v1.10.0</code> or <code>1.10.0</code>. Set <code>version</code> to the same number in the tagged manifest. Update by publishing a higher tag.</p>
-<p>Official Quack extensions request a registry build after each release. For other extensions the registry checks stable tags on a five-minute schedule. You do not need a token or a notification workflow. GitHub can delay scheduled runs. A daily build also refreshes metadata and untagged repositories.</p>
+<p>Both starters include <a href="https://github.com/QuackEditor/quack-ext-template/blob/main/.github/workflows/notify.yml">notify.yml</a>. Copy it alongside <code>release.yml</code> to upgrade an existing project. GitHub signs a short-lived identity token for the notification job. You do not need to configure secrets. The job sends the extension ID and signed identity to Quack's notification service. Only a repository already approved in the directory can trigger a build. Submitting a new extension still requires manual review.</p>
+<p>Scheduled tag checks cover projects without the workflow and missed notifications. GitHub can delay scheduled runs. A daily build also refreshes metadata and untagged repositories.</p>
 <p>After publication, the registry waits for the new index to be available, then requests a website build. The website and editor catalog update together. Quack also checks for changed indexes and guides on a schedule.</p>
 <p>For repositories without releases, add an optional <code>commit</code> with the full 40-character starting SHA to keep the listing stable until the first tag. Without either, the build resolves the default branch. The generated index always records an exact commit.</p>
 <p>Keep your ID and repository address. A new identity starts without the old grants and logins. If an update requests different permissions, tell people why and expect another approval prompt.</p>

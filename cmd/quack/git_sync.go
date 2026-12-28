@@ -256,7 +256,7 @@ func (a *app) syncGear() box {
 	if a.gitView != nil || !a.syncReady() {
 		return box{}
 	}
-	return box{4, a.syncHeader() + 1, 24, gitHeaderHeight - 1}
+	return box{4, a.syncHeader(), 24, gitHeaderHeight}
 }
 
 // Header text starts after the gear, even before the gear can appear.

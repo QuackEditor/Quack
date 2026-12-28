@@ -39,10 +39,14 @@ func (a *app) wrapGrid() *wrapLayout {
 	if k.open != nil {
 		k.roots[1] = a.changes.before
 	}
+	padding := 2
+	if a.mapWidth() > 0 {
+		padding += 5
+	}
 	pane := func(side int, d *document, width int) {
 		kind, _ := d.languageFor(a.paneName(d))
 		k.roots[side] = d.root
-		cols := max(1, (width-a.documentGutter(d)-2)/max(1, a.cw))
+		cols := max(1, (width-a.documentGutter(d)-padding)/max(1, a.cw))
 		k.rules[side] = wrapRules{cols: cols, tab: d.indent.size(), code: !kind.prose()}
 	}
 	if p := a.revision; p != nil {

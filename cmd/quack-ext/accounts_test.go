@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"os"
@@ -13,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/QuackEditor/Quack/internal/extbridge"
+	"github.com/zalando/go-keyring"
 )
 
 const accountManifest = `{"id":"test.ext","name":"Test","version":"1.0.0","api":1,"main":"src/main.ts",
@@ -58,6 +60,11 @@ func accountHome(t *testing.T, helper bool) string {
 	if runtime.GOOS == "windows" {
 		t.Skip("uses shell scripts")
 	}
+	keyring.MockInit()
+	if !helper {
+		keyring.MockInitWithError(errors.New("locked"))
+	}
+	t.Cleanup(keyring.MockRestore)
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
@@ -158,21 +165,17 @@ func TestAccountRequests(t *testing.T) {
 		}
 	}
 
-	// The choice stays, in Git's store under a name that no server has.
-	b, err := os.ReadFile(filepath.Join(home, ".git-credentials"))
-	must(t, err)
-	if string(b) != "https://ada:ada-secret@api.example.com.test.ext.quack.invalid\n" {
-		t.Fatalf("%s", b)
+	assertSavedLogin(t, true)
+	if _, err := os.Stat(filepath.Join(home, ".git-credentials")); !os.IsNotExist(err) {
+		t.Fatal("pasted token reached Git")
 	}
-	b, err = os.ReadFile(filepath.Join(os.Getenv("XDG_STATE_HOME"), "quack/extensions/test.ext/accounts.json"))
+	b, err := os.ReadFile(filepath.Join(os.Getenv("XDG_STATE_HOME"), "quack/extensions/test.ext/accounts.json"))
 	must(t, err)
 	if strings.Contains(string(b), "secret") || !strings.Contains(string(b), "ada") {
 		t.Fatalf("%s", b)
 	}
 	w.answer("out")
-	if b, _ := os.ReadFile(filepath.Join(home, ".git-credentials")); len(b) != 0 {
-		t.Fatalf("the token stays: %s", b)
-	}
+	assertSavedLogin(t, false)
 	if _, got := w.answer("go"); !strings.HasPrefix(got, "null\nSignedOut\n") {
 		t.Fatal(got)
 	}
@@ -341,22 +344,26 @@ func TestAccountManifest(t *testing.T) {
 }
 
 // The extension in this repository uses all of it.
+func assertSavedLogin(t *testing.T, want bool) {
+	t.Helper()
+	c := (&accountStore{ext: "test.ext"}).credential(login{Server: "api.example.com", Name: "ada"})
+	got, err := keyring.Get(keyringService, c.user)
+	if want && (err != nil || got != "ada-secret") || !want && !errors.Is(err, keyring.ErrNotFound) {
+		t.Fatal("wrong keyring state")
+	}
+}
+
 func TestForget(t *testing.T) {
-	home := accountHome(t, true)
+	accountHome(t, true)
 	accountServer(t)
 	w := openAccounts(t)
 	if _, got := w.answer("in", 2, "ada-secret"); !strings.Contains(got, "ada") {
 		t.Fatal(got)
 	}
-	file := filepath.Join(home, ".git-credentials")
-	if b, _ := os.ReadFile(file); !strings.Contains(string(b), "ada-secret") {
-		t.Fatalf("not kept: %s", b)
-	}
+	assertSavedLogin(t, true)
 	const id = "test.ext"
 	must(t, forget(id))
-	if b, _ := os.ReadFile(file); strings.Contains(string(b), "ada-secret") {
-		t.Fatalf("still kept: %s", b)
-	}
+	assertSavedLogin(t, false)
 	if _, got := openHostAgain(t, w).answer("go"); !strings.HasPrefix(got, "null\nSignedOut\n") {
 		t.Fatal(got)
 	}

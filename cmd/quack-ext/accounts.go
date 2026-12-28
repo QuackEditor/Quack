@@ -25,6 +25,8 @@ import (
 // The login that the user chose for an account in one project. It never holds
 // the token.
 type login struct {
+	Session bool     `json:"session,omitempty"`
+	Native  bool     `json:"native,omitempty"`
 	Server  string   `json:"server"` // with the port, if it isn't 443
 	Name    string   `json:"name"`
 	Command []string `json:"command,omitempty"`
@@ -319,6 +321,12 @@ func (s *accountStore) current(id string) (login, error) {
 		return login{}, err
 	}
 	l, ok := all[s.root][id]
+	if ok && l.Session {
+		s.mu.Lock()
+		cached := s.tokens[id]
+		ok = cached.Session && cached.same(l)
+		s.mu.Unlock()
+	}
 	if !ok || !s.usable(v, l) {
 		return login{}, signedOut("Sign in to %s first", v.Title)
 	}
@@ -360,7 +368,7 @@ func (s *accountStore) resolve(ctx context.Context, id string, l login) (signedI
 		if strings.HasPrefix(l.Name, "session-") {
 			return signedIn{}, signedOut("Set the %s API key again", v.Title)
 		}
-		token, err = keyCredential(ctx, "fill", l.Name, "")
+		token, err = keyCredential(l.Name).load(ctx)
 		if err != nil && ctx.Err() == nil {
 			return signedIn{}, signedOut("Set the %s API key again", v.Title)
 		}
@@ -369,7 +377,10 @@ func (s *accountStore) resolve(ctx context.Context, id string, l login) (signedI
 	case len(l.Command) > 0:
 		token, err = runTokenCommand(ctx, l.Command)
 	default:
-		token, err = s.credential(ctx, "fill", l, "")
+		if l.Session {
+			return signedIn{}, signedOut("Sign in again for this window")
+		}
+		token, err = s.credential(l).load(ctx)
 	}
 	if ctx.Err() != nil {
 		return signedIn{}, ctx.Err()
@@ -448,16 +459,6 @@ func runTokenCommand(ctx context.Context, args []string) (string, error) {
 	return validToken(out)
 }
 
-// Git's credential helper keeps pasted tokens. The made-up host keeps them
-// apart from the logins that Git itself uses, and from other extensions.
-func (s *accountStore) credential(ctx context.Context, action string, l login, token string) (string, error) {
-	text := "host=" + strings.ReplaceAll(l.Server, ":", "-") + "." + s.ext + ".quack.invalid\nusername=" + l.Name + "\n"
-	if token != "" {
-		text += "password=" + token + "\n"
-	}
-	return gitCredential(ctx, action, text)
-}
-
 func gitCredential(ctx context.Context, action, fields string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
@@ -516,7 +517,7 @@ func (s *accountStore) signIn(ctx context.Context, run uint64, id, server string
 		}
 		l, err := s.setKey(ctx, id, token)
 		if err == nil && strings.HasPrefix(l.Name, "session-") {
-			s.ask(ctx, "ui.notify", extbridge.Notice{Text: "Git could not save the key. It is available only in this window until extensions restart.", Level: "warning"})
+			s.ask(ctx, "ui.notify", extbridge.Notice{Text: "The system keyring could not save the key. Unlock it and set the key again. It is available only in this window until extensions restart.", Level: "warning"})
 		}
 		return l, err
 	}
@@ -546,7 +547,7 @@ func (s *accountStore) signIn(ctx context.Context, run uint64, id, server string
 	}
 	for _, root := range slices.Sorted(maps.Keys(all)) {
 		l, ok := all[root][id]
-		if ok && l.Server == server && s.usable(v, l) && !slices.ContainsFunc(options, func(o option) bool { return o.login.same(l) }) {
+		if ok && !l.Session && l.Server == server && s.usable(v, l) && !slices.ContainsFunc(options, func(o option) bool { return o.login.same(l) }) {
 			options = append(options, option{extbridge.PickItem{Label: "Continue as " + l.Name, Note: l.source()}, &l, ""})
 		}
 	}
@@ -629,9 +630,10 @@ func (s *accountStore) signIn(ctx context.Context, run uint64, id, server string
 		if in.Name, err = s.whoAmI(ctx, id, in); err != nil {
 			return nil, err
 		}
-		s.credential(ctx, "approve", in.login, in.token)
-		if saved, _ := s.credential(ctx, "fill", in.login, ""); saved != in.token {
-			s.ask(ctx, "ui.notify", extbridge.Notice{Text: "Git has no credential helper to keep the token, so the login ends with this window", Level: "warning"})
+		in.Native = true
+		if !s.credential(in.login).save(ctx, in.token) {
+			in.Session = true
+			s.ask(ctx, "ui.notify", extbridge.Notice{Text: "The system keyring could not save the token, so the login ends with this window", Level: "warning"})
 		}
 	}
 	s.mu.Lock()
@@ -667,8 +669,8 @@ func (s *accountStore) signOut(ctx context.Context, id string) error {
 			}
 		}
 	})
-	if err == nil && old.Name != "" && old.pasted() && !used {
-		s.credential(ctx, "reject", old, "")
+	if err == nil && old.Name != "" && old.pasted() && !old.Session && !used {
+		return s.credential(old).remove(ctx)
 	}
 	return err
 }
@@ -691,9 +693,9 @@ func forget(id string) error {
 	defer cancel()
 	for _, logins := range all {
 		for _, l := range logins {
-			if l.pasted() {
-				if _, err := s.credential(ctx, "reject", l, ""); err != nil {
-					return fmt.Errorf("Git could not delete the login of %s: %w", l.Name, err)
+			if l.pasted() && !l.Session {
+				if err := s.credential(l).remove(ctx); err != nil {
+					return fmt.Errorf("Could not delete the login of %s: %w", l.Name, err)
 				}
 			}
 		}

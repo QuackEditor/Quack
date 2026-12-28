@@ -52,7 +52,7 @@ func TestSearchExcerptContext(t *testing.T) {
 		for _, r := range v.preview + "…" {
 			p.small.glyphs[r] = glyph{at: box{x: int(r), w: 8, h: 10}, advance: 8}
 		}
-		p.drawExcerpt(v, 0, 8, 24*8)
+		p.drawExcerpt(v, 0, 8, 24*8, replacementPreview{})
 		var got []rune
 		for _, q := range p.list {
 			r := rune(q.u)

@@ -14,9 +14,10 @@ import (
 // linePattern is a regular expression for project search. Like ripgrep, it
 // matches within one line and never reports an empty match.
 type linePattern struct {
-	start *regexp.Regexp // from the start of a line
-	after *regexp.Regexp // from later in a line, consuming one rune of context
-	tree  *resyntax.Regexp
+	start    *regexp.Regexp // from the start of a line
+	after    *regexp.Regexp // from later in a line, consuming one rune of context
+	tree     *resyntax.Regexp
+	original *regexp.Regexp // unwrapped group numbers for replacement templates
 }
 
 const regexpLine = rgLimit
@@ -46,7 +47,11 @@ func compilePattern(query string, o matchOptions) (*linePattern, error) {
 		}
 		return nil, err
 	}
-	return &linePattern{start, after, tree}, nil
+	original, err := regexp.Compile(tree.String())
+	if err != nil {
+		return nil, err
+	}
+	return &linePattern{start, after, tree, original}, nil
 }
 
 // Find the first match at or after from in b, one line without its ending.
@@ -114,7 +119,7 @@ func (p *linePattern) python() string {
 
 // Scan whole lines, counting them for the results. A line too long for
 // ripgrep is searched in pieces.
-func (m matcher) scanLines(ctx context.Context, t *tree, line *int, hit func(int, int) bool) error {
+func (m matcher) scanLines(ctx context.Context, t *tree, line *int, hit func(pos int, row []byte, lo, hi int) bool) error {
 	size := 128 << 10
 	buf := make([]byte, min(t.len(), size))
 	for at := 0; at < t.len(); {
@@ -141,7 +146,7 @@ func (m matcher) scanLines(ctx context.Context, t *tree, line *int, hit func(int
 				if lo < 0 {
 					break
 				}
-				if !hit(at+lo, at+hi) {
+				if !hit(at+lo, row, lo, hi) {
 					return nil
 				}
 				from = hi

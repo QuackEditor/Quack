@@ -355,15 +355,39 @@ func (m matcher) expand(t *tree, c cursor, text string) string {
 	}
 	b, at := lineAround(t, c)
 	b = []byte(strings.TrimRight(string(b), "\r"))
-	return m.lines.expand(b, at, text)
-}
-
-// The compiled patterns wrap the expression in a group of its own.
-func (p *linePattern) expand(b []byte, at int, text string) string {
-	x, base := p.submatch(b, at)
-	re, err := regexp.Compile(p.tree.String())
-	if x == nil || err != nil {
+	groups := m.lines.groups(b, at, c.hi()-c.lo())
+	if groups == nil {
 		return text
 	}
-	return string(re.Expand(nil, []byte(text), b[base:], x[2:2+2*(re.NumSubexp()+1)]))
+	return groups.expand(text)
+}
+
+// Keep the original match, including tabs and any whitespace trimmed from
+// the sidebar excerpt. The search worker owns and reuses the line buffer.
+type replacementGroups struct {
+	re      *regexp.Regexp
+	source  string
+	indices []int
+}
+
+func (p *linePattern) groups(b []byte, at, length int) *replacementGroups {
+	if at < 0 || at > len(b) || length > len(b)-at {
+		return nil
+	}
+	x, base := p.submatch(b, at)
+	if x == nil || base+x[2] != at || x[3]-x[2] != length {
+		return nil
+	}
+	// Drop the extra group surrounding the search expression.
+	x = x[2:]
+	for i, n := range x {
+		if n >= 0 {
+			x[i] = n + base - at
+		}
+	}
+	return &replacementGroups{p.original, string(b[at : at+length]), x}
+}
+
+func (g *replacementGroups) expand(text string) string {
+	return string(g.re.ExpandString(nil, text, g.source, g.indices))
 }

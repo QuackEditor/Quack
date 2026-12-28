@@ -67,6 +67,7 @@ func (a *palette) token(b []byte) (int, ink) {
 }
 
 func (a *app) codeView() {
+	a.replacementGaps = a.replacementGaps[:0]
 	a.refreshSymbolLink()
 	a.blame.hits = a.blame.hits[:0]
 	if p := a.page(); p != nil {
@@ -180,7 +181,8 @@ func (a *app) plainDrawCodePane(s scrollList, d *document, edge, right int) {
 	if a.quick {
 		q = ""
 	}
-	find := a.findOpen() && active
+	find := active && a.findOpen() && !(a.searchFocused() && a.replacingProject())
+	preview := a.inlinePreview(d, find)
 	var target, selected cursor
 	at := d.main().Head
 	if find {
@@ -282,6 +284,7 @@ func (a *app) plainDrawCodePane(s scrollList, d *document, edge, right int) {
 		startCol := t.prefix(left).cells(size)
 		a.shiftX = grid
 		a.clip = textPane
+		rowStart := len(a.list)
 		// Finish short lines even when partially hidden, so horizontal
 		// scrolling cannot change the syntax of the next row.
 		context := d.syntax != nil && end-left <= syntaxLineLimit
@@ -337,11 +340,8 @@ func (a *app) plainDrawCodePane(s scrollList, d *document, edge, right int) {
 				}
 				first += measure(b[measured:k]).cells(size)
 				width := measure(b[k:after]).cells(size)
-				rtl.spans(selectionSpan{first, first + width}, func(part selectionSpan) {
-					start, w := x+part.left*a.cw, (part.right-part.left)*a.cw
-					hit := cursor{from + k, from + after}
-					a.drawMatch(start, y, w, hit == selected, hit == target)
-				})
+				hit := cursor{from + k, from + after}
+				preview.match(a, hit, rtl, selectionSpan{first, first + width}, x, y, hit == selected, hit == target, true)
 				first += width
 				measured, j = after, after
 			}
@@ -368,13 +368,14 @@ func (a *app) plainDrawCodePane(s scrollList, d *document, edge, right int) {
 				}
 			}
 		}
+		extra := preview.draw(a, rowStart, y, baseline, size)
 		a.shiftX = scrollShift{}
 		a.clip = pane
 		if !d.readOnly && (a.prefs.FileBlame || a.prefs.LineBlame && active && line == act) {
 			inline := a.prefs.LineBlame && active && line == act && issues == nil
 			endX := 0
 			if inline {
-				endX = x0 - scrollX + (t.prefix(end).cells(size)-startCol)*a.cw
+				endX = x0 - scrollX + (t.prefix(end).cells(size)-startCol)*a.cw + extra
 			}
 			a.drawBlame(d, line, y, edge, endX, right, inline)
 		}

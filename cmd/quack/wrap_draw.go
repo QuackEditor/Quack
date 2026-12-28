@@ -33,7 +33,8 @@ func (a *app) wrappedDrawCodePane(list scrollList, d *document, edge, right int)
 	if a.quick {
 		q = ""
 	}
-	find := a.findOpen() && active
+	find := active && a.findOpen() && !(a.searchFocused() && a.replacingProject())
+	preview := a.inlinePreview(d, find)
 	var target, selected cursor
 	if find {
 		target = a.matchSummary().target
@@ -153,6 +154,7 @@ func (a *app) wrappedDrawCodePane(list scrollList, d *document, edge, right int)
 		width := s.cells(s.to)
 		a.shiftX = grid
 		a.clip = box{x0 - 2, pane.y, right - x0 + 2, pane.h}
+		rowStart := len(a.list)
 		if !replacement.empty() {
 			a.drawReplacement(s.selection(replacement).shifted(-s.indent), rtl, x, y, num)
 		}
@@ -199,10 +201,8 @@ func (a *app) wrappedDrawCodePane(list scrollList, d *document, edge, right int)
 				if hit.hi() <= s.from || (m.word || m.options.Regexp && full == nil) && !m.matches(t, hit) {
 					continue
 				}
-				rtl.spans(selectionSpan{s.cells(max(s.from, hit.lo())), s.cells(min(s.to, hit.hi()))}, func(part selectionSpan) {
-					start, length := x+part.left*a.cw, (part.right-part.left)*a.cw
-					a.drawMatch(start, y, length, hit == selected, hit == target)
-				})
+				span := selectionSpan{s.cells(max(s.from, hit.lo())), s.cells(min(s.to, hit.hi()))}
+				preview.match(a, hit, rtl, span, x, y, hit == selected, hit == target, hit.hi() <= s.to)
 			}
 		}
 		if active && !a.linkedSymbol.empty() {
@@ -244,10 +244,16 @@ func (a *app) wrappedDrawCodePane(list scrollList, d *document, edge, right int)
 				}
 			}
 		}
+		extra := 0
+		if len(preview.spans) > 0 {
+			a.clip = box{x, pane.y, right - x, pane.h}
+			extra = preview.draw(a, rowStart, y, baseline, s.size)
+			a.clip = pane
+		}
 		a.shiftX = scrollShift{}
 		if !d.readOnly && (a.prefs.FileBlame && s.sub == 0 || a.prefs.LineBlame && active && line == act && s.to == s.end) {
 			inline := a.prefs.LineBlame && active && line == act && issues == nil && s.to == s.end
-			a.drawBlame(d, line, y, edge, x+width*a.cw, right, inline)
+			a.drawBlame(d, line, y, edge, x+width*a.cw+extra, right, inline)
 		}
 	}
 	if p == nil {

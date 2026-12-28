@@ -60,6 +60,7 @@ type app struct {
 	folderTree                 *folderTree
 	treeMenu                   *treeMenu
 	naming                     *treeNaming
+	replacementGaps            []replacementGap
 	search, field, replacement input
 	focus, dialog              string
 	quick                      bool

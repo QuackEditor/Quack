@@ -81,12 +81,12 @@ func (a *app) webKey(e event) bool {
 				return false
 			}
 		}
-		return true
-	}
-	if e.key == "Escape" {
+	} else if e.key == "Escape" {
 		a.focus, a.paint = "code", true
 		return true
 	}
+	// Let WebKit handle navigation and deletion with the original modifiers,
+	// including Ctrl for words and Ctrl+Shift for word selection.
 	if k, ok := webKeys[e.key]; ok {
 		v.send(p.id, fmt.Sprintf("key %d %d %d", k[0], k[1], webModifiers(e)))
 	}

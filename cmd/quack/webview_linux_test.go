@@ -30,6 +30,43 @@ func TestWebViewAddress(t *testing.T) {
 	}
 }
 
+func TestWebViewWordKeys(t *testing.T) {
+	a := scrollApp()
+	out := make(chan string, 8)
+	a.web.client = &webClient{out: out}
+	a.web.state = "ready"
+	a.web.panes[webSide] = &webPane{id: 5}
+	a.focusWeb(webSide)
+	for _, tc := range []struct {
+		key  string
+		mod  modifiers
+		want string
+	}{
+		{"Left", ctrl, "5 key 113 65361 1"},
+		{"Right", ctrl, "5 key 114 65363 1"},
+		{"Backspace", ctrl, "5 key 22 65288 1"},
+		{"Delete", ctrl, "5 key 119 65535 1"},
+		{"Left", ctrl | shift, "5 key 113 65361 3"},
+		{"Right", ctrl | shift, "5 key 114 65363 3"},
+	} {
+		press(a, tc.key, tc.mod)
+		select {
+		case got := <-out:
+			if got != tc.want {
+				t.Fatalf("%s sent %q, want %q", tc.key, got, tc.want)
+			}
+		default:
+			t.Fatalf("%s did not reach the WebView", tc.key)
+		}
+	}
+	if a.webKey(event{key: "Tab", ctrl: true}) || len(out) != 0 {
+		t.Fatal("Ctrl+Tab should still switch editor tabs")
+	}
+	if a.doc().dirty() || a.doc().main() != point(0) {
+		t.Fatal("WebView keys reached the editor")
+	}
+}
+
 // Use the real tab and input paths with an in-memory transport. This test
 // must never contact GitHub, create a GL texture, or launch a browser.
 func TestWebViewPanes(t *testing.T) {

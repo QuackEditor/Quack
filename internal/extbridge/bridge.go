@@ -122,8 +122,15 @@ type PageAction struct {
 	Position *Position `json:"position,omitempty"`
 }
 
+// PageTab associates a read-only page with a project path.
+type PageTab struct {
+	Path    string `json:"path"`
+	Refresh string `json:"refresh,omitempty"`
+}
+
 // Page is Markdown that the host has turned into text with styles.
 type Page struct {
+	Tab     *PageTab             `json:"tab,omitempty"`
 	Actions []PageAction         `json:"actions,omitempty"`
 	Run     uint64               `json:"run"`
 	Title   string               `json:"title"`

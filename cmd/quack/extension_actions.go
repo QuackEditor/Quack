@@ -103,7 +103,9 @@ func (a *app) pageAction(p *extensionPage, i int) {
 	if v.Command != "" {
 		for _, c := range a.extensions.commands {
 			if c.ext == p.owner && !c.view && c.id == v.Command {
-				a.closePage()
+				if p.tab == nil {
+					a.closePage()
+				}
 				a.startExtension(c)
 				return
 			}
@@ -126,8 +128,13 @@ func (a *app) pageAction(p *extensionPage, i int) {
 				a.message(err.Error())
 				return
 			}
-			a.closePage()
+			if p.tab == nil {
+				a.closePage()
+			}
 			a.openExtensionLocation(name, v.Position)
+			if p.tab != nil && v.Path == p.tab.Path && a.activeName() == name {
+				a.keepPreview()
+			}
 		}
 		postWake()
 	}()

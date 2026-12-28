@@ -68,7 +68,7 @@ func (a *app) measureTab(title *tabTitle, t *tab, space int) {
 		limit = max(limit, title.width+tabLabel+end) // always short, and ends in what tells it apart
 	}
 	w := min(space, clamp(title.width+tabLabel+end, tabMin, limit))
-	if t.diff != nil && !t.diff.merge && !t.diff.whole() {
+	if t.page != nil || t.diff != nil && !t.diff.merge && !t.diff.whole() {
 		w = a.diffTabWidth(space, title.width)
 	}
 	if title.w == w && title.kind == kind {
@@ -82,7 +82,7 @@ func (a *app) measureTab(title *tabTitle, t *tab, space int) {
 	title.label = name
 	if available := w - title.inset - end; title.width > available {
 		at := ellipsisMiddle
-		if t.Untitled && t.diff == nil {
+		if t.Untitled && t.diff == nil && t.page == nil {
 			at = ellipsisEnd // a line of text, not a file name
 		}
 		title.label = a.fitLabel(&a.files, name, available, at)
@@ -176,7 +176,7 @@ func tabContains(b box, x, y int) bool {
 // A file from a commit has its own tab while it fills the editor. No tab in
 // the strip is selected or in front then.
 func (a *app) fileTabSelected() bool {
-	return a.page() == nil && (a.mergeTabOpen() || a.syncUI.editor == nil && (a.inspection() == nil && a.review == nil || a.showingKept()))
+	return a.extensions.page == nil && (a.mergeTabOpen() || a.syncUI.editor == nil && (a.inspection() == nil && a.review == nil || a.showingKept()))
 }
 
 func (a *app) tabAt(x, y int) (tabArea, bool) {
@@ -306,7 +306,9 @@ func (a *app) drawTab(b tabArea, hover bool) {
 		if close.w == 0 {
 			a.clip.w = min(clip.w, b.x+b.w-16-clip.x)
 		}
-		if t.diff.whole() {
+		if t.page != nil {
+			a.icon(iconExtension, b.x+tabIcon+7, tabMid, text)
+		} else if t.diff.whole() {
 			a.icon(iconGitDiff, b.x+tabIcon+7, tabMid, text)
 		} else {
 			a.fileIcon(b.x+tabIcon, tabMid, t.path())

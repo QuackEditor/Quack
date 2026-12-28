@@ -320,3 +320,120 @@ func TestExtensionGitPatch(t *testing.T) {
 		t.Fatal("unbounded patch")
 	}
 }
+
+func TestExtensionPageTab(t *testing.T) {
+	a := manifestApp(t, api4Manifest)
+	a.allowExtension(a.extensions.installed[0])
+	c := connectExtension(a)
+	a.extensions.next = 1
+	source, d := a.current(), a.doc()
+	target := &extbridge.PageTab{Path: "a.txt", Refresh: "go"}
+	q := extbridge.Page{Run: 1, Title: "a.txt", Text: "First", Tab: target, Actions: []extbridge.PageAction{{Label: "Open source", Path: "a.txt"}}}
+	show := func() {
+		t.Helper()
+		if e := askQuack(t, a, c, "ui.actionPage", q).Error; e != nil {
+			t.Fatal(e)
+		}
+	}
+	show()
+	tab := a.current()
+	if a.page() == nil || !a.fileTabSelected() || tab.title() != "Preview: a.txt" || !tab.Untitled || a.doc() != nil || len(a.Tabs) != 2 || a.Tabs[0] != source || source.Preview {
+		t.Fatal("expected adjacent source and preview tabs")
+	}
+	if tabs, active := a.checkpointTabs(); len(tabs) != 1 || tabs[active] != source || len(a.extensionTabs().Items) != 1 {
+		t.Fatal("preview was treated as a saved file")
+	}
+	must(t, a.persist())
+	data, err := os.ReadFile(a.state)
+	must(t, err)
+	var saved session
+	must(t, json.Unmarshal(data, &saved))
+	if len(saved.Tabs) != 1 || saved.current().Name != "a.txt" {
+		t.Fatal("preview was persisted", string(data))
+	}
+	a.page().card.row = 13
+	a.pageAction(a.page(), 0)
+	waitExtensions(t, a, "source tab", func() bool { a.pollPage(); return a.current() == source })
+	if a.doc() != d || a.page() != nil || len(a.Tabs) != 2 {
+		t.Fatal("lost the preview or source")
+	}
+	d.apply([]change{{0, 0, "new "}}, false)
+	a.key(event{kind: evKey, key: "Tab", ctrl: true})
+	if a.current() != tab || a.page() == nil || a.page().card.text != "First" {
+		t.Fatal("missing cached page")
+	}
+	select {
+	case call := <-c.out:
+		var r extbridge.Run
+		must(t, json.Unmarshal(call.Data, &r))
+		if call.Method != extbridge.RunCommand || r.Command != "go" || r.Target == nil || r.Target.Kind != "tab" || r.Target.Path != "a.txt" {
+			t.Fatal(r)
+		}
+		q.Run = call.ID
+	default:
+		t.Fatal("no refresh")
+	}
+	q.Text = "Updated"
+	show()
+	if a.current() != tab || len(a.Tabs) != 2 || a.page().card.text != q.Text || a.page().wantRow != 13 {
+		t.Fatal("refresh replaced tab or lost scroll")
+	}
+	a.key(event{kind: evKey, key: "W", ctrl: true})
+	if a.current() != source || a.doc() != d || !source.dirty() || len(a.Tabs) != 1 || len(a.nav.closed) != 0 {
+		t.Fatal("closing preview lost draft")
+	}
+}
+
+func TestExtensionPageTabTargets(t *testing.T) {
+	a := manifestApp(t, api4Manifest)
+	c := connectExtension(a)
+	for _, tab := range []*extbridge.PageTab{{Path: "../a.txt"}, {Path: "a.txt", Refresh: "unknown"}, {Path: ""}} {
+		q := extbridge.Page{Run: 1, Tab: tab}
+		if e := askQuack(t, a, c, "ui.actionPage", q).Error; e == nil || e.Code != extbridge.InvalidArgument {
+			t.Fatal(tab, e)
+		}
+	}
+	for i, path := range []string{"a.txt", "b.txt", "a.txt"} {
+		id := uint64(i + 1)
+		a.extensions.runs[id] = &extensionRun{ext: a.extensions.installed[0], origin: a.extensionOrigin()}
+		q := extbridge.Page{Run: id, Tab: &extbridge.PageTab{Path: path}, Title: path}
+		if e := askQuack(t, a, c, "ui.actionPage", q).Error; e != nil {
+			t.Fatal(e)
+		}
+	}
+	if len(a.Tabs) != 3 || a.Active != 1 {
+		t.Fatal("did not reuse the tab")
+	}
+	a.closeSavedFrom(0, a.Tabs[0])
+	if len(a.Tabs) != 1 || a.page() != nil || a.doc() == nil {
+		t.Fatal("bulk close")
+	}
+}
+
+func TestExtensionPageTabLateRefresh(t *testing.T) {
+	a := manifestApp(t, api4Manifest)
+	owner := a.extensions.installed[0]
+	a.allowExtension(owner)
+	c := connectExtension(a)
+	a.extensions.next = 1
+	q := extbridge.Page{Run: 1, Text: "First", Tab: &extbridge.PageTab{Path: "a.txt", Refresh: "go"}}
+	if e := askQuack(t, a, c, "ui.actionPage", q).Error; e != nil {
+		t.Fatal(e)
+	}
+	a.switchTab(0)
+	a.switchTab(1)
+	q.Run = a.page().refresh
+	if q.Run == 0 {
+		t.Fatal("no refresh")
+	}
+	a.switchTab(0)
+	a.switchTab(1)
+	q.Text = "Stale"
+	if e := askQuack(t, a, c, "ui.actionPage", q).Error; e == nil || e.Code != extbridge.Cancelled || a.page().card.text != "First" {
+		t.Fatal("late refresh replaced the newer page", e)
+	}
+	a.disallowExtension(owner)
+	if a.page() != nil || len(a.Tabs) != 1 || a.doc() == nil {
+		t.Fatal("revoked page remained open")
+	}
+}

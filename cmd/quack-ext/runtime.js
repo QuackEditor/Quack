@@ -257,14 +257,18 @@ function context(id, signal, target) {
       return own("documents.insertSnippet", { text })
     },
     open: (path, position) => own("project.open", { path, position }),
-    async showPage({ title, markdown, actions }) {
+    async showPage({ title, markdown, actions, tab }) {
+      if (tab !== undefined) {
+        need(tab && typeof tab.path === "string" && tab.path && (tab.refresh === undefined || native.declared(tab.refresh)), "Provide a tab path and an optional declared refresh command")
+        tab = { path: tab.path, refresh: tab.refresh }
+      }
       if (actions !== undefined) {
         need(Array.isArray(actions) && actions.length <= 20, "Provide at most 20 actions")
         for (const a of actions) {
           need(typeof a.label === "string" && a.label.trim() && (a.command ? native.declared(a.command) && !a.path : !!a.path), "Provide a label and a declared command or project path")
         }
       }
-      return own(actions ? "ui.actionPage" : "ui.showPage", { title: String(title), markdown: String(markdown), actions })
+      return own(actions || tab ? "ui.actionPage" : "ui.showPage", { title: String(title), markdown: String(markdown), actions, tab })
     },
     async showView(id) {
       need(typeof id === "string" && native.declaredView(id), `Declare the view "${id}" in quack.json`)

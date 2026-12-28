@@ -137,6 +137,14 @@ declare module "quack" {
   export interface ExtensionPage {
     readonly title: string
     readonly markdown: string
+    /**
+     * API 4. Keep a read-only preview tab for this project-relative path.
+     * One tab per extension and path, at most one new tab per run.
+     * When you return to the tab, Quack runs the
+     * optional declared refresh command with a "tab" target for that path.
+     * Older hosts ignore this option. Tabs last for the current session.
+     */
+    readonly tab?: { readonly path: string; readonly refresh?: string }
     /** API 4. Up to 20 clickable actions. */
     readonly actions?: readonly PageAction[]
   }
@@ -231,8 +239,8 @@ declare module "quack" {
     open(path: string, position?: Position): Promise<void>
 
     /**
-     * Shows a read-only page in place of the editor, until the user closes it
-     * or opens a file. It replaces an earlier page. At most 256 KiB of
+     * Shows a read-only page. Without tab it covers the editor until the user
+     * closes it or opens another file or page. At most 256 KiB of
      * Markdown. Images show their alternative text, and HTML is left out.
      * API 4 adds native action buttons for declared commands and project locations.
      * @example

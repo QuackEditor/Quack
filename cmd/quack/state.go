@@ -312,9 +312,10 @@ type tab struct {
 	download         *download
 	fetched          *sshDownload // finished, ready for load
 	logged           *tree
-	titled           *tree      // the text Title was read from
-	diff             *keptDiff  // a comparison instead of a file
-	Diff             *savedDiff `json:",omitempty"`
+	titled           *tree          // the text Title was read from
+	page             *extensionPage // read-only, scoped to this window
+	diff             *keptDiff      // a comparison instead of a file
+	Diff             *savedDiff     `json:",omitempty"`
 }
 
 const missingFileTitle = "File moved or deleted"
@@ -474,6 +475,9 @@ func (t *tab) load(root string) error {
 func (t *tab) loadFrom(root string, remote *sshProject) error {
 	if t.doc != nil {
 		return nil
+	}
+	if t.page != nil {
+		return errors.New("This tab is a read-only page")
 	}
 	if t.diff != nil {
 		return errors.New("This tab is a comparison")
@@ -688,6 +692,31 @@ func openSession(root string) (*session, error) {
 	return s, nil
 }
 
+// Rendered pages belong to a running extension. Restore the last used
+// document instead and never start an extension during session recovery.
+func (s *session) checkpointTabs() ([]*tab, int) {
+	first := slices.IndexFunc(s.Tabs, func(t *tab) bool { return t.page != nil })
+	if first < 0 {
+		return s.Tabs, s.Active
+	}
+	tabs := slices.Clone(s.Tabs[:first])
+	for _, t := range s.Tabs[first:] {
+		if t.page == nil {
+			tabs = append(tabs, t)
+		}
+	}
+	active := 0
+	for i, t := range tabs {
+		if t == s.current() {
+			return tabs, i
+		}
+		if t.Used > tabs[active].Used {
+			active = i
+		}
+	}
+	return tabs, active
+}
+
 // Marshal on the owning thread, then flush the immutable bytes in the
 // background. Serialize checkpoints so an older log cannot win a rename.
 func (s *session) startCheckpoint() {
@@ -710,10 +739,13 @@ func (s *session) startCheckpoint() {
 	}
 	// Keep the first field cheap to read even for large drafts. The path
 	// stays discoverable after the project drops out of recent.json.
+	tabs, active := s.checkpointTabs()
 	data, e := json.Marshal(struct {
 		DraftRoot string
+		Tabs      []*tab
+		Active    int
 		*session
-	}{draftRoot, s})
+	}{draftRoot, tabs, active, s})
 	done := make(chan error, 1)
 	s.writing = done
 	if e != nil {
@@ -757,7 +789,7 @@ func (s *session) close() {
 	s.lock.Close()
 }
 func (s *session) current() *tab {
-	if len(s.Tabs) == 0 {
+	if s.Active < 0 || s.Active >= len(s.Tabs) {
 		return nil
 	}
 	return s.Tabs[s.Active]

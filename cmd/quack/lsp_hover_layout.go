@@ -143,6 +143,7 @@ type hoverCell struct {
 type hoverLine struct {
 	start, indent int
 	cells         []hoverCell
+	table         *markdownLayout
 	face          *face // optional fixed face for a whole line
 	baseline      int   // of that face, zero for the baseline of the card
 	avatar        *avatarAuthor
@@ -176,14 +177,59 @@ func (a *app) hoverFace(style lspbridge.HoverStyle) *face {
 	return body
 }
 
+func (a *app) hoverColor(style lspbridge.HoverStyle, link bool) ink {
+	switch {
+	case link || style&lspbridge.Heading != 0:
+		return a.blue
+	case style&lspbridge.InlineCode != 0:
+		return a.teal
+	case style&lspbridge.Emphasis != 0:
+		return a.purple
+	case style&(lspbridge.Quote|lspbridge.Strike) != 0:
+		return a.dim
+	}
+	return a.fg
+}
+
 func (a *app) measureHover(c *hoverCard) []hoverLine {
+	return a.measureHoverWithin(c, 0)
+}
+
+func (a *app) measureHoverWithin(c *hoverCard, tableWidth int) []hoverLine {
 	var lines []hoverLine
+	tables := c.tables
 	remaining := hoverLineLimit * 128
 	runs := c.runs
 	var run lspbridge.HoverRun
 	var lexer syntax
 	source := []byte(c.text)
 	for start := 0; start < len(source) && len(lines) < hoverLineLimit && remaining > 0; {
+		if len(tables) > 0 && start == tables[0].Start+c.tableOffset {
+			t := tables[0]
+			tables = tables[1:]
+			// Bound work on generated tables just as for long signatures.
+			n := 0
+			for n < len(t.Rows) && n < hoverLineLimit-len(lines) {
+				end := t.End
+				if n+1 < len(t.Rows) {
+					end = t.Rows[n+1].Start - 1
+				}
+				if end-t.Start > remaining {
+					break
+				}
+				n++
+			}
+			if n > 0 {
+				l := a.layoutHoverTable(c, t.Rows[:n], tableWidth)
+				lines = append(lines, hoverLine{start: start, table: l})
+			}
+			if n < len(t.Rows) {
+				break
+			}
+			remaining -= t.End - t.Start
+			start = t.End + c.tableOffset + 1
+			continue
+		}
 		end := bytes.IndexByte(source[start:], '\n')
 		if end < 0 {
 			end = len(source)
@@ -210,19 +256,12 @@ func (a *app) measureHover(c *hoverCard) []hoverLine {
 				}
 			}
 			if at >= tokenEnd {
-				tokenEnd, color = min(run.End, end), a.fg
-				switch {
-				case run.Style&lspbridge.CodeBlock != 0:
+				tokenEnd = min(run.End, end)
+				if run.Style&lspbridge.CodeBlock != 0 {
 					n, tint := lexer.next(a.palette, source[at:tokenEnd], at == start)
 					tokenEnd, color = at+n, tint
-				case run.URL != "" || run.Style&lspbridge.Heading != 0:
-					color = a.blue
-				case run.Style&lspbridge.InlineCode != 0:
-					color = a.teal
-				case run.Style&lspbridge.Emphasis != 0:
-					color = a.purple
-				case run.Style&(lspbridge.Quote|lspbridge.Strike) != 0:
-					color = a.dim
+				} else {
+					color = a.hoverColor(run.Style, run.URL != "")
 				}
 			}
 			n, exact := a.labelUnit(a.hoverFace(run.Style), c.text[at:end])
@@ -259,6 +298,14 @@ func (c *hoverCard) wrap(lines []hoverLine, maxW, continuation int, scroll bool)
 			margin := 2 * hoverPadX
 			if len(c.lines) == 0 || scroll {
 				margin += hoverCopyWidth
+			}
+			if l := line.table; l != nil {
+				l.compact.first = len(c.lines)
+				width = max(width, l.width+margin)
+				for range min(l.height/c.step, hoverLineLimit-len(c.lines)) {
+					c.lines = append(c.lines, line)
+				}
+				break
 			}
 			n, w, cut, cutWidth := 0, indent, 0, 0
 			for i, cell := range cells {
@@ -307,7 +354,7 @@ func (a *app) layoutHover(c *hoverCard, anchor box) {
 	above, below := anchor.y-a.barHeight()-5, a.editorBottom()-anchor.y-anchor.h-5
 	a.hoverMetrics(c)
 	capacity := clamp((max(above, below)-2*hoverPadY)/c.step, 1, 12)
-	lines := a.measureHover(c)
+	lines := a.measureHoverWithin(c, right-left-2*hoverPadX-hoverCopyWidth-scrollW)
 	width := c.wrap(lines, right-left, 2*a.cw, false)
 	if len(c.lines) > capacity {
 		width = c.wrap(lines, right-left-scrollW, 2*a.cw, true) + scrollW
@@ -353,13 +400,20 @@ func (a *app) drawHoverLines(c *hoverCard) {
 
 func (a *app) drawCardRows(c *hoverCard, s scrollList, b box, codeLeft, codeRight int) {
 	step, origin := c.step, s.origin()
-	for i := s.index(s.top() - 1); i < s.count; i++ {
+	first := s.index(s.top() - 1)
+	for i := first; i < s.count; i++ {
 		y := origin + i*step
 		if y > s.top()+s.height {
 			break
 		}
 		line := c.lines[i]
 		x := b.x + hoverPadX + line.indent
+		if l := line.table; l != nil {
+			if i == max(first, l.compact.first) {
+				a.drawMarkdown(l, x, origin+l.compact.first*step, c.selection, 0)
+			}
+			continue
+		}
 		if who := line.avatar; who != nil {
 			a.drawAvatar(b.x+hoverPadX, y+step/2, step, who.name, who.email, c.commitID)
 		}

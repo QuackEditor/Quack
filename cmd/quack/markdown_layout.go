@@ -7,11 +7,12 @@ import (
 	"github.com/QuackEditor/Quack/internal/markup"
 )
 
-// Both the extension directory and extension pages lay out a document
-// relative to its column. Scrolling only moves the origin.
+// Documents and compact hover tables lay out relative to their column.
+// Scrolling only moves the origin.
 type markdownLayout struct {
 	width, height int
 	fonts         *markdownFonts
+	compact       *compactTable
 	palette       *palette
 	blocks        []markdownBlock
 	links         []markdownLink
@@ -29,12 +30,12 @@ type markdownBlock struct {
 
 type markdownPiece struct {
 	box
-	font         *face
-	text         string
-	start        int // byte offset in the selectable text
-	link         int // one-based index in links
-	code, strike bool
-	tokens       []markdownToken
+	font   *face
+	text   string
+	start  int // byte offset in the selectable text
+	link   int // one-based index in links
+	style  markup.Style
+	tokens []markdownToken
 }
 
 type markdownToken struct {
@@ -102,9 +103,15 @@ func (a *app) layoutMarkdownBlock(l *markdownLayout, line markup.Block, until ti
 		inset, pad = 14, 6
 	case "table":
 		pad = 10
+		if l.compact != nil {
+			pad, step = 0, l.compact.step
+		}
 	}
 	if w.cell == 0 && w.part == 0 && w.offset == 0 {
 		b := markdownBlock{start: line.Start, kind: line.Kind, y: l.height + gap, header: line.Kind == "table" && line.First}
+		if l.compact != nil {
+			b.start += l.compact.offset
+		}
 		if line.Kind == "item" {
 			b.indent = min(l.width/2, 22*clamp(line.Depth, 0, 12))
 			if line.Ordered {
@@ -124,11 +131,20 @@ func (a *app) layoutMarkdownBlock(l *markdownLayout, line markup.Block, until ti
 	}
 	// Stack wide tables, advancing each band by its tallest cell.
 	cols := max(1, min(len(line.Cells), l.width/a.extensionPx(140)))
+	if l.compact != nil {
+		cols = len(l.compact.columns)
+	}
 	for {
 		parts, left, width := line.Parts, b.indent+inset, l.width-b.indent-2*inset
 		if w.cell < len(line.Cells) {
-			width = l.width / cols
-			parts, left, width = line.Cells[w.cell], w.cell%cols*width+12, width-24
+			parts = line.Cells[w.cell]
+			if l.compact != nil {
+				col := l.compact.columns[w.cell%cols]
+				left, width = col.x, col.w
+			} else {
+				width = l.width / cols
+				left, width = w.cell%cols*width+12, width-24
+			}
 		}
 		for w.part < len(parts) {
 			p := parts[w.part]
@@ -162,8 +178,10 @@ func (a *app) layoutMarkdownBlock(l *markdownLayout, line markup.Block, until ti
 func (a *app) wrapMarkdown(l *markdownLayout, b *markdownBlock, p markup.Span, left, pad, width, step int) {
 	w := &l.flow
 	fonts := l.fonts
-	f := &fonts.body
+	var f *face
 	switch {
+	case l.compact != nil:
+		f = a.hoverFace(p.Style)
 	case b.kind == "heading":
 		f = &fonts.title
 	case b.kind == "subheading":
@@ -176,9 +194,11 @@ func (a *app) wrapMarkdown(l *markdownLayout, b *markdownBlock, p markup.Span, l
 		f = &fonts.strong
 	case p.Italic():
 		f = &fonts.italic
+	default:
+		f = &fonts.body
 	}
 	padding := 0
-	if p.Code() {
+	if p.Code() && l.compact == nil {
 		padding = 5 * 64
 	}
 	text := p.Text[w.offset:]
@@ -212,7 +232,10 @@ func (a *app) wrapMarkdown(l *markdownLayout, b *markdownBlock, p markup.Span, l
 		}
 	}
 	if end > 0 || b.kind == "code" {
-		piece := markdownPiece{box: box{left + (w.x+padding+32)/64, pad + w.y, (advance + 32) / 64, step}, text: text[:end], font: f, start: p.Start + w.offset, code: p.Code(), strike: p.Strike()}
+		piece := markdownPiece{box: box{left + (w.x+padding+32)/64, pad + w.y, (advance + 32) / 64, step}, text: text[:end], font: f, start: p.Start + w.offset, style: p.Style}
+		if l.compact != nil {
+			piece.start += l.compact.offset
+		}
 		if p.URL != "" {
 			l.links = append(l.links, markdownLink{box{piece.x, b.y + piece.y, piece.w, piece.h}, p.URL})
 			piece.link = len(l.links)

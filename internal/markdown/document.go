@@ -11,7 +11,6 @@ import (
 	"github.com/yuin/goldmark/parser"
 	"github.com/yuin/goldmark/text"
 
-	"github.com/QuackEditor/Quack/internal/lspbridge"
 	"github.com/QuackEditor/Quack/internal/markup"
 	"github.com/QuackEditor/Quack/internal/registry"
 )
@@ -57,17 +56,6 @@ func blocks(source string, base *url.URL, p parser.Parser) markup.Document {
 		}
 	}
 	return d.lines
-}
-
-func (d *document) inlines(block ast.Node) []markup.Span {
-	var parts []markup.Span
-	inlines(block, d.src, d.base, func(value string, run lspbridge.HoverRun) {
-		if run.URL != "" && !registry.WebLink(run.URL) {
-			run.URL = ""
-		}
-		parts = append(parts, markup.Span{Text: registry.CleanReadmeText(value), Style: run.Style, URL: run.URL})
-	})
-	return parts
 }
 
 func (d *document) block(n ast.Node, kind string, depth int) {

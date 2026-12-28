@@ -524,13 +524,10 @@ func (a *app) mouse(e event) {
 		a.quickClick = ""
 		commit, a.quickCommit = a.quickCommit, ""
 		if a.logoArea().has(x, y) && !a.popupOpen() && !a.confirming() {
-			switch e.button {
-			case 1:
+			if e.button == 1 {
 				a.pressTitleBar(e)
-			case 2:
-				a.drag, a.logoX, a.logoY = "logo", x, y
-			case 3:
-				a.openLogoMenu(x, y)
+			} else {
+				a.pressLogo(e)
 			}
 			return
 		}
@@ -962,8 +959,8 @@ func (a *app) mouse(e event) {
 		return
 	}
 	region := a.editorRegion(x, y)
-	if e.button == 3 && region == editorDuck {
-		a.openLogoMenu(x, y)
+	if region == editorDuck && e.button != 1 {
+		a.pressLogo(e)
 		return
 	}
 	if e.button == 1 && region.starts() {

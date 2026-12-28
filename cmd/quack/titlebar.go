@@ -163,6 +163,15 @@ func (a *app) pressTitleBar(e event) {
 	a.drag, a.dragButton, a.logoX, a.logoY = "window", e.button, e.x, e.y
 }
 
+func (a *app) pressLogo(e event) {
+	switch e.button {
+	case 2:
+		a.drag, a.logoX, a.logoY = "logo", e.x, e.y
+	case 3:
+		a.openLogoMenu(e.x, e.y)
+	}
+}
+
 func (a *app) logoMouse(e event) {
 	distance := max(abs(e.x-a.logoX), abs(e.y-a.logoY))
 	switch e.kind {
@@ -181,7 +190,8 @@ func (a *app) logoMouse(e event) {
 		if e.button != a.dragButton {
 			return
 		}
-		if a.drag == "logo" && distance < 4 && a.logoArea().has(e.x, e.y) && !a.popupOpen() && !a.confirming() {
+		if a.drag == "logo" && distance < 4 && !a.popupOpen() && !a.confirming() &&
+			(a.logoArea().has(e.x, e.y) || a.editorRegion(e.x, e.y) == editorDuck) {
 			a.runCommand(command{id: openNewWindow})
 		}
 		a.drag = ""

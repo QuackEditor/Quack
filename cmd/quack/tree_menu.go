@@ -29,6 +29,11 @@ type treeMenu struct {
 	pressed      menuPress
 }
 
+func (a *app) openLogoMenu(x, y int) {
+	a.treeMenu = &treeMenu{logo: true, x: x, y: y, selected: -1}
+	a.paint = true
+}
+
 func (a *app) showRevisionMenu(e event, actions ...menuAction) {
 	if len(actions) > 0 {
 		a.treeMenu = &treeMenu{x: e.x, y: e.y, selected: -1, actions: actions}

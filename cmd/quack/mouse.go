@@ -530,8 +530,7 @@ func (a *app) mouse(e event) {
 			case 2:
 				a.drag, a.logoX, a.logoY = "logo", x, y
 			case 3:
-				a.treeMenu = &treeMenu{logo: true, x: x, y: y, selected: -1}
-				a.paint = true
+				a.openLogoMenu(x, y)
 			}
 			return
 		}
@@ -963,6 +962,10 @@ func (a *app) mouse(e event) {
 		return
 	}
 	region := a.editorRegion(x, y)
+	if e.button == 3 && region == editorDuck {
+		a.openLogoMenu(x, y)
+		return
+	}
 	if e.button == 1 && region.starts() {
 		a.link.start = region
 		if region == editorTip {

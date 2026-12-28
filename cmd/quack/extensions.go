@@ -60,10 +60,15 @@ type installedExtension struct {
 // What the user allows. The same ID and rights from somewhere else is another
 // extension.
 func (x *installedExtension) grant() string {
-	if x.source.URL == "" {
-		return x.Digest()
+	if x.source.URL != "" {
+		return x.Digest() + " " + x.source.URL
 	}
-	return x.Digest() + " " + x.source.URL
+	for _, account := range x.Permissions.Accounts {
+		if account.APIKey != nil {
+			return x.Digest() + " " + x.dir
+		}
+	}
+	return x.Digest()
 }
 
 type extensionCommand struct {
@@ -1377,7 +1382,7 @@ func (a *app) showPermissions(ext *installedExtension) {
 
 // Ask the host for something. Start it if needed, but never wait for it.
 func (a *app) callExtension(ext *installedExtension, method string, q extbridge.Run) (uint64, error) {
-	q.Dir, q.Root, q.Allowed = ext.dir, a.root, ext.Digest()
+	q.Dir, q.Root, q.Allowed, q.Source = ext.dir, a.root, ext.Digest(), ext.source.URL
 	return a.sendExtension(ext, method, extbridge.Data(q))
 }
 

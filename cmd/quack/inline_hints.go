@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -103,6 +104,7 @@ func (a *app) pollHints(now time.Time) {
 	d := h.origin.doc
 	root, at := d.root, h.origin.caret.Head
 	req := extbridge.HintRequest{Revision: a.extensionRevision(d), Trigger: "automatic"}
+	req.DraftID = strconv.FormatUint(d.serial, 10)
 	if h.manual {
 		req.Trigger = "manual"
 	}
@@ -111,7 +113,7 @@ func (a *app) pollHints(now time.Time) {
 	}
 	kind, _ := d.languageFor(req.Path)
 	req.Language = strings.ToLower(languages[kind].name)
-	q := extbridge.Run{Hint: &req, Dir: h.provider.dir, Root: a.root}
+	q := extbridge.Run{Hint: &req, Dir: h.provider.dir, Root: a.root, Source: h.provider.source.URL}
 	grant := a.Extensions[h.provider.ID]
 	done := make(chan func(*app), 1)
 	x.hintWork = done

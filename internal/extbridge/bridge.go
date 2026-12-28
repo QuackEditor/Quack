@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	API        = 7
+	API        = 8
 	MaxMessage = 4 << 20
 	MaxText    = 1 << 20 // of a document, file or edit
 )
@@ -91,6 +91,7 @@ type CommandTarget struct {
 }
 
 type HintRequest struct {
+	DraftID  string   `json:"draftId"`
 	Path     string   `json:"path,omitempty"`
 	Language string   `json:"language"`
 	Revision string   `json:"revision"`
@@ -104,6 +105,7 @@ type InlineHint struct {
 }
 
 type Run struct {
+	Source   string          `json:"source,omitempty"` // installed origin, set by the editor
 	Instance int             `json:"instance,omitempty"`
 	Payload  json.RawMessage `json:"payload,omitempty"`
 	Hint     *HintRequest    `json:"hint,omitempty"`

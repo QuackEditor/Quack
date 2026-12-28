@@ -55,11 +55,11 @@ type signedIn struct {
 
 // Accounts of one extension in one project. Only this type sees tokens.
 type accountStore struct {
-	ext, root string
-	manifest  *extbridge.Manifest
-	ask       func(ctx context.Context, method string, v any) (json.RawMessage, error)
-	mu        sync.Mutex // also keeps two requests from looking for the same token
-	tokens    map[string]signedIn
+	ext, root, source string
+	manifest          *extbridge.Manifest
+	ask               func(ctx context.Context, method string, v any) (json.RawMessage, error)
+	mu                sync.Mutex // also keeps two requests from looking for the same token
+	tokens            map[string]signedIn
 }
 
 const maxToken = 8 << 10
@@ -94,7 +94,11 @@ func accountRequest(m *extbridge.Manifest, q fetchRequest, server string) (*url.
 	if u.Scheme != "https" || u.User != nil || strings.TrimSuffix(strings.ToLower(u.Host), ":443") != server {
 		return nil, extbridge.Errorf(extbridge.PermissionDenied, "The login of "+v.Title+" is only for https://"+server)
 	}
-	if !reads(q.Method) {
+	if v.APIKey != nil {
+		if q.Method != http.MethodPost || server != v.Server || q.URL != "https://"+v.Server+u.Path || !slices.Contains(v.APIKey.Post, u.Path) {
+			return nil, extbridge.Errorf(extbridge.PermissionDenied, "This API key only allows POST to the declared endpoints")
+		}
+	} else if !reads(q.Method) {
 		switch q.Method {
 		case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
 		default:
@@ -149,7 +153,7 @@ func (s *accountStore) request(ctx context.Context, q fetchRequest, in signedIn)
 }
 
 func (s *accountStore) read(ctx context.Context, q fetchRequest) (any, error) {
-	if !reads(q.Method) {
+	if !reads(q.Method) && s.manifest.Permissions.Accounts[q.Account].APIKey == nil {
 		return nil, extbridge.Errorf(extbridge.InvalidArgument, "Use ctx.send to change something with an account")
 	}
 	return s.perform(ctx, q, nil)
@@ -196,8 +200,15 @@ func (s *accountStore) serve(ctx context.Context, method string, data json.RawMe
 		return nil, extbridge.Errorf(extbridge.PermissionDenied, "Add \""+q.Account+"\" to permissions.accounts in quack.json")
 	}
 	type public struct {
-		Name   string `json:"name"`
-		Server string `json:"server"`
+		Name        string `json:"name"`
+		Server      string `json:"server"`
+		SessionOnly bool   `json:"sessionOnly,omitempty"`
+	}
+	describe := func(l login) public {
+		if v := s.manifest.Permissions.Accounts[q.Account]; v.APIKey != nil {
+			return public{Name: v.Title, Server: v.Server, SessionOnly: strings.HasPrefix(l.Name, "session-")}
+		}
+		return public{Name: l.Name, Server: l.Server}
 	}
 	switch method {
 	case "accounts.current":
@@ -208,16 +219,19 @@ func (s *accountStore) serve(ctx context.Context, method string, data json.RawMe
 			}
 			return nil, err
 		}
-		return public{l.Name, l.Server}, nil
+		return describe(l), nil
 	case "accounts.signIn":
 		l, err := s.signIn(ctx, q.Run, q.Account, q.Server)
 		if err != nil || l == nil {
 			return nil, err
 		}
-		return public{l.Name, l.Server}, nil
+		return describe(*l), nil
 	case "accounts.signOut":
 		return nil, s.signOut(ctx, q.Account)
 	case "http.send":
+		if s.manifest.Permissions.Accounts[q.Account].APIKey != nil {
+			return nil, extbridge.Errorf(extbridge.InvalidArgument, "Use http.fetch with API keys")
+		}
 		if reads(q.Method) {
 			return nil, extbridge.Errorf(extbridge.InvalidArgument, "Use http.fetch to read")
 		}
@@ -295,6 +309,9 @@ func (s *accountStore) current(id string) (login, error) {
 	if !ok {
 		return login{}, extbridge.Errorf(extbridge.PermissionDenied, "Add \""+id+"\" to permissions.accounts in quack.json")
 	}
+	if v.APIKey != nil {
+		return s.keyLogin(id)
+	}
 	storageLock.Lock()
 	_, all, err := s.file()
 	storageLock.Unlock()
@@ -339,6 +356,14 @@ func (s *accountStore) resolve(ctx context.Context, id string, l login) (signedI
 	v := s.manifest.Permissions.Accounts[id]
 	token, err := "", error(nil)
 	switch {
+	case v.APIKey != nil:
+		if strings.HasPrefix(l.Name, "session-") {
+			return signedIn{}, signedOut("Set the %s API key again", v.Title)
+		}
+		token, err = keyCredential(ctx, "fill", l.Name, "")
+		if err != nil && ctx.Err() == nil {
+			return signedIn{}, signedOut("Set the %s API key again", v.Title)
+		}
 	case l.Git != "":
 		token, err = gitCredential(ctx, "fill", "host="+l.Git+"\n")
 	case len(l.Command) > 0:
@@ -353,6 +378,10 @@ func (s *accountStore) resolve(ctx context.Context, id string, l login) (signedI
 		return signedIn{}, signedOut("There is no login for %s on %s. Sign in again", l.Name, l.Server)
 	}
 	in := signedIn{l, token}
+	if v.APIKey != nil {
+		s.tokens[id] = in
+		return in, nil
+	}
 	name, err := s.whoAmI(ctx, id, in)
 	if err != nil {
 		return signedIn{}, err
@@ -475,6 +504,21 @@ func (s *accountStore) signIn(ctx context.Context, run uint64, id, server string
 			return "", false, err
 		}
 		return *text, true, nil
+	}
+	if v.APIKey != nil {
+		text, ok, err := prompt(extbridge.Secret, "Shared API key for "+v.Server, "")
+		if err != nil || !ok {
+			return nil, err
+		}
+		token, err := validToken([]byte(text))
+		if err != nil {
+			return nil, extbridge.Errorf(extbridge.InvalidArgument, "That is not an API key")
+		}
+		l, err := s.setKey(ctx, id, token)
+		if err == nil && strings.HasPrefix(l.Name, "session-") {
+			s.ask(ctx, "ui.notify", extbridge.Notice{Text: "Git could not save the key. It is available only in this window until extensions restart.", Level: "warning"})
+		}
+		return l, err
 	}
 	if v.Server != "" {
 		server = v.Server
@@ -602,6 +646,10 @@ func (s *accountStore) signIn(ctx context.Context, run uint64, id, server string
 }
 
 func (s *accountStore) signOut(ctx context.Context, id string) error {
+	if s.manifest.Permissions.Accounts[id].APIKey != nil {
+		_, err := s.setKey(ctx, id, "")
+		return err
+	}
 	s.mu.Lock()
 	delete(s.tokens, id)
 	s.mu.Unlock()
@@ -649,6 +697,9 @@ func forget(id string) error {
 				}
 			}
 		}
+	}
+	if err := forgetKeys(ctx, dir); err != nil {
+		return err
 	}
 	return os.RemoveAll(dir)
 }

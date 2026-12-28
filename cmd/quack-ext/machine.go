@@ -240,7 +240,7 @@ func (m *machine) native() *goja.Object {
 		if !ok {
 			return nil
 		}
-		return map[string]any{"server": v.Server, "write": v.Write}
+		return map[string]any{"server": v.Server, "write": v.Write, "apiKey": v.APIKey != nil}
 	})
 	n.Set("cancel", func(id uint64) {
 		if cancel := m.calls[id]; cancel != nil {

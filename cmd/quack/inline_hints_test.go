@@ -119,6 +119,10 @@ func TestInlineHintRequests(t *testing.T) {
 	if first.Method != extbridge.ProvideHints || first.Extension != "test.hints" || run.Hint.Trigger != "manual" || run.Hint.Path != "a.go" || run.Hint.Language != "go" {
 		t.Fatal(first, run.Hint)
 	}
+	firstDraft := run.Hint.DraftID
+	if firstDraft == "" {
+		t.Fatal("missing draft identity")
+	}
 	typeKeys(a, "a.tab")
 	if m := take(); m.Kind != extbridge.Cancel || m.ID != first.ID {
 		t.Fatal(m)
@@ -131,7 +135,7 @@ func TestInlineHintRequests(t *testing.T) {
 	a.pollHints(h.due)
 	second := take()
 	must(t, json.Unmarshal(second.Data, &run))
-	if run.Hint.Trigger != "automatic" || run.Hint.Position.Character != 5 {
+	if run.Hint.DraftID != firstDraft || run.Hint.Trigger != "automatic" || run.Hint.Position.Character != 5 {
 		t.Fatal(run.Hint)
 	}
 	reply := func(id uint64) {
@@ -290,7 +294,7 @@ func TestInlineHintProviderSelection(t *testing.T) {
 	msg := <-c.out
 	var run extbridge.Run
 	must(t, json.Unmarshal(msg.Data, &run))
-	if msg.Extension != other.ID || run.Hint.Path != "" || run.Hint.Position.Line != 1 || run.Hint.Position.Character != 0 {
+	if msg.Extension != other.ID || run.Hint.Path != "" || run.Hint.DraftID == "" || run.Hint.Position.Line != 1 || run.Hint.Position.Character != 0 {
 		t.Fatal("untitled metadata", run.Hint)
 	}
 	a.pollHints(h.deadline)
@@ -311,5 +315,40 @@ func TestInlineHintProviderSelection(t *testing.T) {
 	a.finishCommands(true)
 	if a.HintProvider != "" || !a.extensionAllowed(first) {
 		t.Fatal("local only should leave existing grants intact")
+	}
+}
+
+func TestInlineHintKeyApproval(t *testing.T) {
+	const manifest = `{"id":"test.hints","name":"Hints","version":"1.0.0","api":8,"main":"main.ts","inlineHints":true,
+  "permissions":{"documents":"read","accounts":{"service":{"title":"AI","server":"api.example.com","apiKey":{"post":["/complete"]}}}}}`
+	a := manifestApp(t, manifest)
+	ext := a.extensions.installed[0]
+	a.focus = "code"
+	a.HintProvider = ext.ID
+	c := newExtensionClient()
+	defer c.stop()
+	a.extensions.client = c
+	press(a, "Space", ctrl|alt)
+	waitExtensions(t, a, "no approval", func() bool { return a.extensions.hint == nil })
+	if len(c.out) != 0 {
+		t.Fatal("provider contacted without grant")
+	}
+	a.allowExtension(ext)
+	ext.dir += ".other"
+	if a.extensionAllowed(ext) {
+		t.Fatal("changed linked source inherited an old grant")
+	}
+	ext.source.URL = "https://example.com/ai"
+	a.allowExtension(ext)
+	press(a, "Space", ctrl|alt)
+	waitExtensions(t, a, "approved", func() bool { return len(c.out) > 0 })
+	var run extbridge.Run
+	must(t, json.Unmarshal((<-c.out).Data, &run))
+	if run.Source != ext.source.URL || run.Allowed != ext.Digest() {
+		t.Fatal("missing origin")
+	}
+	a.disallowExtension(ext)
+	if a.extensions.hint != nil || a.HintProvider != "" {
+		t.Fatal("revocation left a request alive")
 	}
 }

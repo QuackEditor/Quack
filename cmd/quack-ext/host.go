@@ -219,7 +219,11 @@ func (h *host) load(x *machine, ext string, q extbridge.Run) error {
 	if err != nil {
 		return err
 	}
-	accounts := &accountStore{ext: ext, root: q.Root, manifest: m, tokens: make(map[string]signedIn)}
+	source := q.Source
+	if source == "" {
+		source = q.Dir
+	}
+	accounts := &accountStore{ext: ext, root: q.Root, source: source, manifest: m, tokens: make(map[string]signedIn)}
 	accounts.ask = func(ctx context.Context, method string, v any) (json.RawMessage, error) {
 		r, err := h.ask(ctx, ext, method, extbridge.Data(v))
 		if err != nil {

@@ -5,6 +5,9 @@
   "additionalProperties": false,
   "required": ["id", "name", "version", "api"],
   "allOf": [{
+    "if": { "properties": { "api": { "maximum": 7 } } },
+    "then": { "properties": { "permissions": { "properties": { "accounts": { "additionalProperties": { "not": { "required": ["apiKey"] } } } } } } }
+  }, {
     "if": { "anyOf": [{ "required": ["webviews"] }, { "required": ["permissions"], "properties": { "permissions": { "required": ["processes"] } } }] },
     "then": { "required": ["webviews", "main"], "properties": { "api": { "minimum": 7 } } }
   }, {
@@ -40,7 +43,7 @@
     "categories": { "type": "array", "maxItems": 10, "items": { "type": "string", "minLength": 1, "maxLength": 40 } },
     "icon": { "type": "string", "maxLength": 255, "description": "Path to a PNG or JPEG in the repository." },
     "screenshots": { "type": "array", "maxItems": 6, "items": { "type": "string", "minLength": 1, "maxLength": 255 } },
-    "api": { "enum": [1, 2, 3, 4, 5, 6, 7] },
+    "api": { "enum": [1, 2, 3, 4, 5, 6, 7, 8] },
     "inlineHints": { "const": true, "description": "Provide inline completions when selected in project settings." },
     "main": { "type": "string", "pattern": "\\.ts$", "description": "The file that exports activate. Leave it out if the extension only adds file associations, language servers, snippets or themes." },
     "fileAssociations": {
@@ -203,10 +206,24 @@
           "additionalProperties": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["title", "whoami"],
+            "required": ["title"],
+            "if": { "required": ["apiKey"] },
+            "then": {
+              "required": ["server"],
+              "propertyNames": { "enum": ["title", "server", "apiKey"] }
+            },
+            "else": { "required": ["whoami"] },
             "properties": {
               "title": { "type": "string", "minLength": 1, "maxLength": 40 },
               "server": { "type": "string", "description": "The API's host name with an optional port. Without it, the user enters one." },
+              "apiKey": {
+                "description": "API 8. Quack stores a bearer key shared across projects. Each project must approve automatic POST requests to these exact HTTPS paths.",
+                "type": "object", "additionalProperties": false, "required": ["post"],
+                "properties": {
+                  "post": { "type": "array", "minItems": 1, "maxItems": 8, "uniqueItems": true,
+                    "items": { "type": "string", "maxLength": 160, "pattern": "^/[a-zA-Z0-9._~-]+(/[a-zA-Z0-9._~-]+)*$" } }
+                }
+              },
               "whoami": {
                 "type": "object",
                 "additionalProperties": false,

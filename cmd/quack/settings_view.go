@@ -99,9 +99,9 @@ func (a *app) editorToggles() []settingToggle {
 		{showCurrent, "Highlight current line", "", a.prefs.HighlightLine},
 		{fontLigatures, "Code ligatures", "Joins symbols like != and =>", a.prefs.FontLigatures},
 		{indentGuides, "Indent guides", "Vertical lines that mark nested code", a.prefs.IndentGuides},
-		{smoothCaretBlink, "Smooth caret blinking", "Fades the text cursor in and out", a.prefs.SmoothCaretBlink},
 		{showMinimap, "Minimap", "File overview beside the code", a.prefs.Minimap},
 		{hideFindOnBlur, "Hide find/replace on blur", "Off keeps it open until you close it", !a.prefs.KeepFind},
+		{smoothCaretBlink, "Smooth caret blinking", "Fades the text cursor in and out", a.prefs.SmoothCaretBlink},
 	}
 }
 

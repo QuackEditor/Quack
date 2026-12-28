@@ -342,7 +342,7 @@ func TestGutterSelectionMenu(t *testing.T) {
 	}
 	press(a, "Escape", 0)
 
-	a.git.gitStatus = parseGitStatus("# branch.head main\x001 .M N... 1 1 1 h i file\x00", "")
+	a.git.gitStatus = parseGitStatus("# branch.head main\x001 .M N... 1 1 1 h i "+a.activeName()+"\x00", "")
 	a.toggleGitView()
 	a.changes = diffTracker{diffKey: a.diffKey(), gitDiff: gitDiff{hunks: []gitHunk{{line: 1, added: 1}, {line: 3, removed: 1}}}}
 	carets := []cursor{{d.root.start(1) + 1, d.root.start(1) + 4}, {d.root.start(3) + 4, d.root.start(3) + 1}}

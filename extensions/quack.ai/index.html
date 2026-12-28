@@ -28,7 +28,7 @@
   <meta name="twitter:description" content="Complete code and suggest related edits with DeepSeek Flash. Preview changes inline and press Tab to apply them.">
   <meta name="twitter:image" content="https://quackeditor.com/extensions/quack.ai/share.jpg?v=a7faa85790074c2a">
   <meta name="twitter:image:alt" content="Quack AI extension for the Quack code editor">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","applicationCategory":"DeveloperApplication","description":"Complete code and suggest related edits with DeepSeek Flash. Preview changes inline and press Tab to apply them.","image":"https://quackeditor.com/extensions/quack.ai/share.jpg?v=a7faa85790074c2a","keywords":["AI","Productivity"],"name":"Quack AI","sameAs":"https://github.com/QuackEditor/quack-ext-ai","softwareRequirements":"Quack","softwareVersion":"0.1.0","thumbnailUrl":"https://quackeditor.com/extensions/images/9030ca5f7b77ed8480d8206d3f4d0f4d87d0a6b94f6998b5da61de33f92c9a88.png","url":"https://quackeditor.com/extensions/quack.ai/"}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","applicationCategory":"DeveloperApplication","description":"Complete code and suggest related edits with DeepSeek Flash. Preview changes inline and press Tab to apply them.","image":"https://quackeditor.com/extensions/quack.ai/share.jpg?v=a7faa85790074c2a","keywords":["AI","Productivity"],"name":"Quack AI","sameAs":"https://github.com/QuackEditor/quack-ext-ai","softwareRequirements":"Quack","softwareVersion":"0.1.1","thumbnailUrl":"https://quackeditor.com/extensions/images/9030ca5f7b77ed8480d8206d3f4d0f4d87d0a6b94f6998b5da61de33f92c9a88.png","url":"https://quackeditor.com/extensions/quack.ai/"}</script>
   
   <link rel="icon" href="/extensions/images/9030ca5f7b77ed8480d8206d3f4d0f4d87d0a6b94f6998b5da61de33f92c9a88.png" type="image/png">
   <link rel="apple-touch-icon" href="/extensions/images/9030ca5f7b77ed8480d8206d3f4d0f4d87d0a6b94f6998b5da61de33f92c9a88.png">
@@ -97,9 +97,9 @@
 
     <div class="identity">
       <h1>Quack AI</h1>
-      <div class="meta">QuackEditor · v0.1.0 · quack.ai</div>
+      <div class="meta">QuackEditor · v0.1.1 · quack.ai</div>
     </div>
-    <a class="install" href="quack://extensions/install?url=https%3A%2F%2Fgithub.com%2FQuackEditor%2Fquack-ext-ai.git&amp;commit=f536965dc9e87cf8abac433c4e265412f0bddc1b&amp;id=quack.ai&amp;version=0.1.0">
+    <a class="install" href="quack://extensions/install?url=https%3A%2F%2Fgithub.com%2FQuackEditor%2Fquack-ext-ai.git&amp;commit=618416adc10a7086d0b9cc2f22e3762049230c28&amp;id=quack.ai&amp;version=0.1.1">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
       Install in Quack
     </a>
@@ -114,11 +114,11 @@
       <a href="https://github.com/QuackEditor/quack-ext-ai">Repository ↗</a>
       <a href="https://github.com/QuackEditor/quack-ext-ai/issues">Issues ↗</a>
       <button class="installation" aria-controls="git-install" aria-expanded="false">Install from Git</button>
-      <button aria-controls="commit" aria-expanded="false">Official registry · f536965dc9</button>
+      <button aria-controls="commit" aria-expanded="false">Official registry · 618416adc1</button>
     </div>
     <div id="commit" hidden>
-      <p class="meta">Registered commit · v0.1.0</p>
-      <div class="command"><code>f536965dc9e87cf8abac433c4e265412f0bddc1b</code>
+      <p class="meta">Registered commit · v0.1.1</p>
+      <div class="command"><code>618416adc10a7086d0b9cc2f22e3762049230c28</code>
   <button type="button" aria-label="Copy commit SHA" title="Copy commit SHA">
     <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5 15h-.5A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5V5"/></svg>
   </button>
@@ -288,7 +288,7 @@
     
       
         
-        <li><strong>Exclusions.</strong> Both manual and automatic requests skip <a href="https://github.com/QuackEditor/quack-ext-ai/blob/f536965dc9e87cf8abac433c4e265412f0bddc1b/src/privacy.ts">sensitive paths</a> such as <code>.env</code>, <code>*.pem</code>, SSH keys and credential folders. Add project rules with <strong>Quack AI: Edit ignore patterns</strong>. A name like <code>*.local.ts</code> matches anywhere. Use <code>private/**</code> for a directory at the root and <code>**/generated/**</code> for nested folders. Matches ignore case. Custom rules can only exclude more files.</li>
+        <li><strong>Exclusions.</strong> Both manual and automatic requests skip <a href="https://github.com/QuackEditor/quack-ext-ai/blob/618416adc10a7086d0b9cc2f22e3762049230c28/src/privacy.ts">sensitive paths</a> such as <code>.env</code>, <code>*.pem</code>, SSH keys and credential folders. Add project rules with <strong>Quack AI: Edit ignore patterns</strong>. A name like <code>*.local.ts</code> matches anywhere. Use <code>private/**</code> for a directory at the root and <code>**/generated/**</code> for nested folders. Matches ignore case. Custom rules can only exclude more files.</li>
         
       
     
@@ -306,7 +306,7 @@
     
       
         
-        <li><strong>API key.</strong> Quack attaches the key to approved requests. The extension never sees it. Persistence depends on your Git credential helper. Use a helper backed by a secure credential store. If saving fails, Quack warns you and keeps the key only until the extension host exits. Set the key again to replace it, or run <strong>Quack AI: Remove DeepSeek API key</strong> to forget it across projects.</li>
+        <li><strong>API key.</strong> Quack attaches the key to approved requests. The extension never sees it. Current builds save the key in macOS Keychain, Windows Credential Manager or a Linux Secret Service keyring. On Linux, make sure your desktop keyring is running and unlocked. If saving fails, Quack warns you and keeps the key only until the extension host exits. Set the key again to replace it, or run <strong>Quack AI: Remove DeepSeek API key</strong> to forget it across projects.</li>
         </ul>
       
     

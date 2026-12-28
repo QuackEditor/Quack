@@ -295,6 +295,14 @@ var extensions, fences = func() (map[string]syntaxKind, map[string]syntaxKind) {
 func languageByName(name string) (syntaxKind, string) {
 	base := filepath.Base(name)
 	switch base {
+	case "bun.lock", "composer.lock", "deno.lock", "flake.lock", "Pipfile.lock":
+		return jsonCode, languages[jsonCode].name
+	case "Cargo.lock", "pdm.lock", "poetry.lock", "uv.lock":
+		return tomlCode, languages[tomlCode].name
+	case "Podfile.lock", "pubspec.lock", "yarn.lock":
+		return yamlCode, languages[yamlCode].name
+	case "mix.lock":
+		return elixirCode, languages[elixirCode].name
 	case "go.mod":
 		return modCode, "Go module"
 	case "go.work":

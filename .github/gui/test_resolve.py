@@ -53,6 +53,13 @@ class SelectionTest(unittest.TestCase):
             resolve("linux-amd64", "source", "", "30")
 
     @patch.dict(os.environ, GITHUB_SHA="current", GITHUB_REF_TYPE="branch")
+    @patch.dict(os.environ, RELEASE_CANDIDATE="v0.5.0")
+    def test_candidate(self):
+        selected = resolve("linux-arm64", "source", "", "30")
+        self.assertEqual(selected["version"], "0.5.0")
+        self.assertEqual(selected["runner"], "ubuntu-24.04-arm")
+
+    @patch.dict(os.environ, GITHUB_SHA="current", GITHUB_REF_TYPE="branch")
     def test_inputs(self):
         args = ["linux-amd64", "source", "", "30"]
         self.assertEqual(resolve(*args)["runner"], "ubuntu-26.04")

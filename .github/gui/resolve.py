@@ -33,8 +33,10 @@ def resolve(target, mode, run_id, timeout):
     if mode == "source":
         if run_id:
             raise ValueError("Clear the prior run ID to build from source")
+        tag = os.getenv("RELEASE_CANDIDATE")
         if os.getenv("GITHUB_REF_TYPE") == "tag":
             tag = os.environ["GITHUB_REF_NAME"]
+        if tag:
             if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tag):
                 raise ValueError("Expected a release tag like v0.5.0")
             selection["version"] = tag[1:]

@@ -279,7 +279,7 @@ func TestStackedMinimap(t *testing.T) {
 		a.drawMinimap(s)
 		panel, divider := a.mapPanel(s), false
 		for _, q := range a.list {
-			divider = divider || int(q.x) == a.px(panel.x+panel.w/2) && int(q.w) == a.px(1)
+			divider = divider || int(q.x) == a.px(panel.x+panel.w/2) && q.w == 1
 		}
 		if panel.w == 0 || divider == p.stacked {
 			t.Fatal("wrong overview divider", w, panel.w, divider, p.stacked)

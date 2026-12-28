@@ -39,12 +39,16 @@ func (t *tab) title() string {
 		return filepath.Base(t.diff.path)
 	}
 	if t.diff != nil {
-		return filepath.Base(t.diff.path) + " (" + t.diff.label + ")"
+		return diffTitle(t.diff.path, t.diff.label)
 	}
 	if t.Untitled {
 		return t.label() // a slash in the text is not a folder
 	}
 	return filepath.Base(t.Name)
+}
+
+func diffTitle(path, label string) string {
+	return filepath.Base(path) + " (" + label + ")"
 }
 
 // Whether the comparison on screen belongs to the current tab.

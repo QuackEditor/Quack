@@ -363,7 +363,7 @@ func (a *app) drawMinimap(s scrollList) {
 		if panes {
 			// Scale the entire pair, even at the narrowest minimap width.
 			cols = mapCols
-			a.fill(p.x+p.w/2, p.y, 1, p.h, a.border)
+			a.leftLine(p.x+p.w/2, p.y, p.h, a.border)
 		}
 		if past && samples > 1 {
 			// The final stroke starts at the end of the thumb's travel.

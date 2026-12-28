@@ -164,7 +164,7 @@ func (a *app) closePage() {
 
 func (a *app) pageArea() box {
 	y := a.barHeight() + revisionBar
-	return box{a.Width + 1, y, a.w - a.Width - 1, max(0, a.editorBottom()-y)}
+	return box{a.Width, y, a.w - a.Width, max(0, a.editorBottom()-y)}
 }
 
 // Measure more blocks until the time is up. At least one, so that there is
@@ -263,8 +263,7 @@ func (a *app) pollPage() {
 
 func (a *app) drawPage(p *extensionPage) {
 	area := a.pageArea()
-	a.fill(area.x, a.barHeight(), area.w, revisionBar, a.top)
-	a.fill(area.x, a.barHeight()+revisionBar-1, area.w, 1, a.border)
+	a.drawComparisonHeading()
 	mid := a.barHeight() + revisionBar/2
 	a.icon(iconExtension, area.x+16, mid, a.blue)
 	right := a.revisionClose().x
@@ -274,7 +273,7 @@ func (a *app) drawPage(p *extensionPage) {
 		a.note(b.x+8, mid+4, b.label, fg)
 	}
 	a.note(area.x+30, mid+4, a.fitName(&a.small, p.title, max(0, right-area.x-40)), a.fg)
-	a.drawRevisionClose()
+	a.finishComparisonHeading()
 	a.layoutPage(p)
 	a.hoverList(&p.card).bound()
 	a.drawHoverLines(&p.card)

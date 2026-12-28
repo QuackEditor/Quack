@@ -142,7 +142,7 @@ func (a *app) drawCommit() {
 	l, f := a.commitLayout(), &a.commit
 	b := l.frame
 	a.clip = box{0, b.y - 7, a.Width, l.height}
-	a.fill(0, b.y-7, a.Width, 1, a.border)
+	a.topLine(0, b.y-7, a.Width, a.border)
 	a.drawMessage(f, l, "Commit message…", a.focus == "commit")
 	a.clip = box{0, b.y - 7, a.Width, l.height}
 	button := l.button

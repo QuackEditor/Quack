@@ -381,6 +381,29 @@ func (p *painter) drawRect(b box) box {
 	x, y := p.drawX(b.x), p.drawY(b.y)
 	return box{x, y, p.drawX(b.x+b.w) - x, p.drawY(b.y+b.h) - y}
 }
+
+// Separators occupy one device pixel inside the named edge. Paint the
+// adjoining faces at full size first so fractional scales leave no gaps.
+func (p *painter) topLine(x, y, w int, c ink) {
+	left := p.drawX(x)
+	p.emit(left, p.drawY(y), p.drawX(x+w)-left, 1, -1, 0, c)
+}
+
+func (p *painter) bottomLine(x, bottom, w int, c ink) {
+	left := p.drawX(x)
+	p.emit(left, p.drawY(bottom)-1, p.drawX(x+w)-left, 1, -1, 0, c)
+}
+
+func (p *painter) leftLine(x, y, h int, c ink) {
+	top := p.drawY(y)
+	p.emit(p.drawX(x), top, 1, p.drawY(y+h)-top, -1, 0, c)
+}
+
+func (p *painter) rightLine(right, y, h int, c ink) {
+	top := p.drawY(y)
+	p.emit(p.drawX(right)-1, top, 1, p.drawY(y+h)-top, -1, 0, c)
+}
+
 func (p *painter) fill(x, y, w, h int, c ink) {
 	b := p.drawRect(box{x, y, w, h})
 	p.emit(b.x, b.y, b.w, b.h, -1, 0, c)

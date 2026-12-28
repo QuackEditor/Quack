@@ -414,11 +414,11 @@ func (a *app) mergeFrame(v *mergeView) mergeFrame {
 	upper := min(space, clamp(int(math.Round(share*float64(space))), least, most))
 	f := mergeFrame{area: box{a.Width, a.barHeight(), max(0, a.w-a.Width), space}}
 	x, y := f.area.x, f.area.y
-	half := max(0, f.area.w-scrollW-1) / 2
-	f.heads = [2]box{{x, y, half, revisionBar}, {x + half + 1, y, f.area.w - half - 1, revisionBar}}
+	half := max(0, f.area.w-scrollW) / 2
+	f.heads = [2]box{{x, y, half, revisionBar}, {x + half, y, f.area.w - half, revisionBar}}
 	h := max(0, upper-revisionBar)
 	f.panes[0] = box{x, y + revisionBar, half, h}
-	f.panes[1] = box{x + half + 1, y + revisionBar, half, h}
+	f.panes[1] = box{x + half, y + revisionBar, half, h}
 	f.bar = box{x, y + upper, f.area.w, min(revisionBar, space-upper)}
 	f.panes[2] = box{x, y + upper + revisionBar, max(0, f.area.w-scrollW), max(0, space-upper-revisionBar)}
 	for i := range f.gutter {
@@ -913,7 +913,7 @@ func (a *app) drawMergeEditor(c *mergeEditor) {
 	names, _ := c.sideNames()
 	for side, head := range f.heads {
 		a.fillBox(head, a.top)
-		a.fill(head.x, head.y+head.h-1, head.w, 1, a.border)
+		a.bottomLine(head.x, head.y+head.h, head.w, a.border)
 		mid := head.y + head.h/2
 		tint := a.mergeInk(mergeCurrent + mergeTint(side))
 		if side == v.gone {
@@ -931,10 +931,10 @@ func (a *app) drawMergeEditor(c *mergeEditor) {
 		}
 		a.note(head.x+revisionInset+15, mid+4, a.fitName(&a.small, names[side], room), a.fg)
 	}
-	a.fill(f.heads[1].x-1, f.area.y, 1, f.bar.y-f.area.y, a.border)
+	a.rightLine(f.heads[1].x, f.area.y, f.bar.y-f.area.y, a.border)
 	a.fillBox(f.bar, a.top)
-	a.panelDivider(f.bar, 1, a.border)
-	a.fill(f.bar.x, f.bar.y+f.bar.h-1, f.bar.w, 1, a.border)
+	a.topLine(f.bar.x, f.bar.y, f.bar.w, a.border)
+	a.bottomLine(f.bar.x, f.bar.y+f.bar.h, f.bar.w, a.border)
 	buttons := a.mergeButtons(c, v, f)
 	end := f.bar.x + f.bar.w
 	for _, b := range buttons {
@@ -967,7 +967,7 @@ func (a *app) drawMergeEditor(c *mergeEditor) {
 		a.note(x, mid+4, a.fitName(&a.small, label, end-8-x), tint)
 	}
 	if a.drag == "mergeSplit" || a.overTool(a.mergeHandle(f)) {
-		a.panelDivider(f.bar, 2, a.blue)
+		a.highlightPanelHandle(f.bar)
 	}
 	for _, result := range []bool{false, true} {
 		s, mode := a.mergeList(c, v, f, result), "mergeTopScroll"
@@ -1036,10 +1036,10 @@ func (a *app) drawMergeVersion(c *mergeEditor, v *mergeView, f mergeFrame, side,
 			if region == active {
 				strong = tint
 				if i == r.rows[0] {
-					a.fill(pane.x, y, pane.w, 1, tint.opacity(150))
+					a.topLine(pane.x, y, pane.w, tint.opacity(150))
 				}
 				if i == r.rows[1]-1 {
-					a.fill(pane.x, y+height-1, pane.w, 1, tint.opacity(150))
+					a.bottomLine(pane.x, y+height, pane.w, tint.opacity(150))
 				}
 			}
 			a.fill(pane.x, y, 3, height, strong)
@@ -1197,7 +1197,7 @@ func (t *mergeLineDrawer) draw(line, y int, number ink, words []textSpan, tint, 
 		}
 		for _, w := range words {
 			mark(lo+w.from, lo+w.to, func(x, w int) {
-				a.fill(x, top+2, w, a.lh-4, tint.opacity(66))
+				a.drawInlineChange(x, top, w, tint)
 			})
 		}
 		if t.side == resultPane {

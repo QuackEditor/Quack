@@ -363,3 +363,90 @@ func TestRestoreCommitTabs(t *testing.T) {
 		t.Fatal("expected the file")
 	}
 }
+
+func TestCommitFileMenus(t *testing.T) {
+	root, run := gitFixture(t)
+	for _, name := range []string{"a.go", "b.go"} {
+		must(t, os.WriteFile(filepath.Join(root, name), []byte("first\n"), 0644))
+	}
+	run("add", ".")
+	run("commit", "-qm", "base")
+	must(t, os.WriteFile(filepath.Join(root, "b.go"), []byte("working\n"), 0644))
+	a := historyApp(t, root)
+	a.w = 1100
+	prepareStatusPainter(a)
+	overviewGlyphs(a)
+	a.h = 700
+	a.toggleHistory()
+	waitHistory(t, a)
+	a.chooseHistory(historyIndex(t, a, "base"), -1, false)
+	waitHistory(t, a)
+	v := a.inspection()
+	row := func(i, button int) {
+		s := a.sidebarList()
+		a.inspectorPress(event{kind: evDown, button: button, x: 60, y: s.origin() + v.fileRow(i)*s.stride + 4}, s, v)
+	}
+	row(0, 1)
+	a.layoutGuest(800)
+	want := "a.go (" + v.id[:7] + ")"
+	if a.tabRow.guest.title != want {
+		t.Fatal(a.tabRow.guest.title)
+	}
+	tabContext(t, a, a.guest.x+35)
+	m := a.treeMenu
+	if m.tab != a.current() || m.tab.title() != want || m.disabled(2) || m.tab.path() != "a.go" {
+		t.Fatal("expected a file tab menu before the comparison loaded")
+	}
+	a.chooseTreeAction(0)
+	waitHistory(t, a)
+	if !a.current().Pinned || !a.showingKept() || a.revision == nil {
+		t.Fatal("pinning lost the pending diff")
+	}
+	row(1, 3)
+	if m := a.treeMenu; m == nil || m.count() != 3 ||
+		m.action(0).label != "Open Diff in Tab" || m.action(1).label != "Open Working File in Tab" ||
+		m.action(2).label != "Copy Commit ID" || v.selected != 0 {
+		t.Fatal("right click should offer file actions without changing selection")
+	}
+	a.chooseTreeAction(0)
+	waitHistory(t, a)
+	if !a.showingKept() || a.current().path() != "b.go" || a.current().Preview {
+		t.Fatal("expected the second file in a kept diff tab")
+	}
+	row(1, 3)
+	a.chooseTreeAction(1)
+	if a.activeName() != "b.go" || a.current().Preview || contents(a.doc().root) != "working\n" {
+		t.Fatal("expected the working file in a regular tab")
+	}
+}
+
+func TestCommitDiffTabWidth(t *testing.T) {
+	root, run := gitFixture(t)
+	const name = "git_inspector.go"
+	must(t, os.WriteFile(filepath.Join(root, name), []byte("package main\n"), 0644))
+	run("add", ".")
+	run("commit", "-qm", "base")
+	a := historyApp(t, root)
+	a.w, a.h = 1200, 700
+	prepareStatusPainter(a)
+	overviewGlyphs(a)
+	a.open(name)
+	a.toggleHistory()
+	waitHistory(t, a)
+	a.chooseHistory(historyIndex(t, a, "base"), -1, false)
+	waitHistory(t, a)
+	a.inspectFile(a.inspection(), 0)
+	waitHistory(t, a)
+	a.layoutGuest(900)
+	width, title := a.guest.w, a.tabRow.guest.title
+	if width < a.width(&a.italic, title)+tabLabel+tabEnd {
+		t.Fatal("initial tab truncated the filename", width, title)
+	}
+	for _, i := range []int{0, 2} {
+		a.switchTab(i)
+		a.layoutGuest(900)
+		if got := a.tabRow.titles[2]; got.w != width || got.label != title {
+			t.Fatalf("switching to tab %d changed %q (%d) to %q (%d)", i, title, width, got.label, got.w)
+		}
+	}
+}

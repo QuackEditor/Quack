@@ -196,7 +196,9 @@ func TestLanguageProfiles(t *testing.T) {
 	checkTokens(t, "a.lua", "--[[ details\nmore ]] local s = [[text\n-- raw]]", map[string]ink{"more ]]": p.muted, "local": p.purple, "-- raw]]": p.green})
 	checkTokens(t, "test.sh", "export X=$HOME\necho \"$X\" # shell", map[string]ink{"export": p.purple, "$HOME": p.teal, "echo": p.purple, "# shell": p.muted})
 	checkTokens(t, "test.ps1", "Get-ChildItem $path <# doc\nend #> $True", map[string]ink{"Get-ChildItem": p.function, "$path": p.teal, "end #>": p.muted, "$True": p.gold})
-	checkTokens(t, "set.json", `{"test": true, "color": "#000"}`, map[string]ink{`"test"`: p.teal, "true": p.gold, `"#000"`: p.green})
+	for _, path := range []string{"set.json", "project/bun.lock", "composer.lock", "package-lock.json"} {
+		checkTokens(t, path, `{"test": true, "color": "#000"}`, map[string]ink{`"test"`: p.teal, "true": p.gold, `"#000"`: p.green})
+	}
 	checkTokens(t, "app.yml", "build-test: true # flag", map[string]ink{"build-test": p.teal, "true": p.gold, "# flag": p.muted})
 	checkTokens(t, "project.toml", "[data]\nkey = 42", map[string]ink{"[data]": p.blue, "key": p.teal, "42": p.gold})
 }
@@ -249,6 +251,18 @@ func TestLanguageDetection(t *testing.T) {
 		name, body, label string
 		kind              syntaxKind
 	}{
+		{"deno.lock", "{}", "JSON", jsonCode},
+		{"flake.lock", "{}", "JSON", jsonCode},
+		{"Pipfile.lock", "{}", "JSON", jsonCode},
+		{"src/Cargo.lock", "version = 4", "TOML", tomlCode},
+		{"pdm.lock", "[metadata]", "TOML", tomlCode},
+		{"poetry.lock", "[[package]]", "TOML", tomlCode},
+		{"uv.lock", "version = 1", "TOML", tomlCode},
+		{"Podfile.lock", "PODS:", "YAML", yamlCode},
+		{"pubspec.lock", "packages:", "YAML", yamlCode},
+		{"yarn.lock", "__metadata:", "YAML", yamlCode},
+		{"mix.lock", "%{}", "Elixir", elixirCode},
+		{"index.lock", "123", "Plain text", plainCode},
 		{"folder/view.m", "#import <Foundation/Foundation.h>", "Objective-C", objcCode},
 		{"matrix.m", "% comment\nfunction x = getValue()", "MATLAB", matlabCode},
 		{"logic.pl", "member(X, [_|T]) :- member(X, T).", "Prolog", prologCode},

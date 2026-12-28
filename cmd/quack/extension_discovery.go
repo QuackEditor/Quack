@@ -226,7 +226,7 @@ func (a *app) extensionOverview(c settingsColumn, paint bool) int {
 				a.prepareReadmeFonts()
 				left := a.label(&a.readmeFonts.section, c.x, c.y+a.extensionPx(21), title, a.fg) + 12
 				if left < c.x+c.w {
-					a.fill(left, c.y+a.extensionPx(14), c.x+c.w-left, 1, a.border)
+					a.topLine(left, c.y+a.extensionPx(14), c.x+c.w-left, a.border)
 				}
 			}
 			c.y += a.extensionPx(28) + 10

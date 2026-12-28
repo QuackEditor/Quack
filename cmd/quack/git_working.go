@@ -65,7 +65,7 @@ func (a *app) drawWorkBar() {
 	}
 	a.note(a.Width+revisionInset, y+18, a.fitName(&a.small, title, a.diffViewBar().x-a.Width-20), a.blue)
 	a.drawDiffViews()
-	a.drawRevisionClose()
+	a.finishComparisonHeading()
 }
 
 func (a *app) liveComparison(p *revisionPreview) bool {

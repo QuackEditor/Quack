@@ -186,7 +186,7 @@ func (a *app) conflictsPanel() box {
 	if a.gitView != nil {
 		y = row.y + row.h
 	}
-	return box{0, y, a.Width - 1, h}
+	return box{0, y, a.Width, h}
 }
 
 func (a *app) conflictPane() sidebarPane {
@@ -207,7 +207,7 @@ func (a *app) conflictMore() box {
 	if b.h == 0 {
 		return box{}
 	}
-	return box{a.Width - 28, b.y + 1, 24, gitHeaderHeight - 1}
+	return box{a.Width - 28, b.y, 24, gitHeaderHeight}
 }
 
 // Continue and Abort, side by side.
@@ -216,7 +216,7 @@ func (a *app) conflictActions() (next, abort box) {
 	if b.h == 0 || a.syncUI.snap.Operation == "" {
 		return box{}, box{}
 	}
-	y, w := b.y+b.h-conflictFooter+4, a.Width-1-14
+	y, w := b.y+b.h-conflictFooter+4, a.Width-14
 	side := min(w*2/5, a.width(&a.small, "Abort")+36)
 	return box{7, y, w - side - 4, toolHeight + 1}, box{7 + w - side, y, side, toolHeight + 1}
 }
@@ -369,7 +369,6 @@ func (a *app) drawConflicts() {
 	a.clip = b
 	a.fillBox(b, a.pane)
 	a.fill(0, b.y, b.w, gitHeaderHeight, a.top)
-	a.fill(0, b.y, b.w, 1, a.thumb)
 	mid := b.y + gitHeaderHeight/2
 	tint := a.red
 	if left == 0 {
@@ -392,6 +391,7 @@ func (a *app) drawConflicts() {
 	end := a.note(34, mid+4, a.fitName(&a.small, title, more.x-34-a.width(&a.small, count)-14), a.fg)
 	a.note(end+10, mid+4, count, tint)
 	a.toolIcon(more, iconDown, hover && more.has(a.mx, a.my), false)
+	a.topLine(0, b.y, b.w, a.thumb)
 
 	s.bound()
 	if total > 0 {

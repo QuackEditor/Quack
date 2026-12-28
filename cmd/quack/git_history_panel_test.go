@@ -507,7 +507,7 @@ func TestBranchPanelControls(t *testing.T) {
 	b := a.graphSearchButton()
 	clickAt(a, b.x+b.w/2, b.y+b.h/2)
 	waitGraph(t, a)
-	if s := a.sidebarList(); a.focus != "historyQuery" || a.listInPanel() || s.top()+s.height != a.contentBottom() || a.syncGear().y != row.y+row.h+1 {
+	if s := a.sidebarList(); a.focus != "historyQuery" || a.listInPanel() || s.top()+s.height != a.contentBottom() || a.syncGear().y != row.y+row.h || a.syncGear().h != gitHeaderHeight {
 		t.Fatal("the search button did not open the full history", a.focus)
 	}
 	clickBranch(a)

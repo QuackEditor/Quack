@@ -131,7 +131,7 @@ func (a *app) codeView() {
 		if p.split && !p.stacked {
 			mid := edge
 			a.full()
-			a.fill(mid, topBar, 1, a.editorBottom()-topBar, a.border)
+			a.leftLine(mid, topBar, a.editorBottom()-topBar, a.border)
 		}
 	} else {
 		if a.workBar() {
@@ -174,7 +174,7 @@ func (a *app) plainDrawCodePane(s scrollList, d *document, edge, right int) {
 	scrollX := horizontal.logical
 	leftCol := max(0, scrollX/a.cw)
 	cols := (right-x0)/a.cw + 2
-	pane := box{edge + 1, topBar, right - edge - 1, s.height}
+	pane := box{edge, topBar, right - edge, s.height}
 	textPane := box{x0 - 2, topBar, right - x0 + 2, s.height}
 	a.clip = pane
 	q := a.search.text
@@ -245,9 +245,9 @@ func (a *app) plainDrawCodePane(s scrollList, d *document, edge, right int) {
 			}
 		}
 		if h != nil && line >= h.line && line < h.line+h.added {
-			a.fill(a.Width+1, y, a.w-a.Width, a.lh, a.gitNew.opacity(33))
+			a.fill(a.Width, y, a.w-a.Width, a.lh, a.gitNew.opacity(33))
 			if a.changes.pick.selected(row) {
-				a.fill(a.Width+1, y, a.w-a.Width, a.lh, a.selection)
+				a.fill(a.Width, y, a.w-a.Width, a.lh, a.selection)
 			}
 			a.icon(iconPlus, a.markerX(), y+a.lh/2, a.gitNew)
 			num = a.gitNew
@@ -268,7 +268,7 @@ func (a *app) plainDrawCodePane(s scrollList, d *document, edge, right int) {
 		}
 		if issues != nil {
 			num = a.diagnosticColor(issues.spans[0].item.Severity)
-			a.fill(a.Width+1, y, right-a.Width-1, a.lh, num.opacity(20))
+			a.fill(a.Width, y, right-a.Width, a.lh, num.opacity(20))
 		}
 		if a.prefs.LineNumbers {
 			if p != nil && p.split && p.stacked {

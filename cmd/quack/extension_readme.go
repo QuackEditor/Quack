@@ -197,7 +197,7 @@ func (a *app) drawReadme(c settingsColumn, l *readmeLayout) {
 		if visible {
 			switch b.kind {
 			case "rule":
-				a.fill(c.x, y+6, c.w, 1, a.border)
+				a.topLine(c.x, y+6, c.w, a.border)
 			case "item":
 				if b.marker != "" {
 					a.label(&a.readmeFonts.body, c.x, y+3+a.extensionPx(26)-a.extensionPx(7), b.marker, a.teal)
@@ -213,7 +213,8 @@ func (a *app) drawReadme(c settingsColumn, l *readmeLayout) {
 				if b.header {
 					bg = a.bg.mix(a.fg, 26)
 				}
-				a.fill(c.x, y, c.w, b.h-1, bg)
+				a.fill(c.x, y, c.w, b.h, bg)
+				a.bottomLine(c.x, y+b.h, c.w, a.pane)
 			}
 		}
 		for _, p := range b.pieces {

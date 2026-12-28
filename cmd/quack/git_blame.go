@@ -283,7 +283,7 @@ func (a *app) drawBlame(d *document, line, y, edge, end, right int, inline bool)
 	if width := a.blameWidth(d); width > 0 {
 		label, age := entry.authorAge()
 		x := edge + 7
-		a.fill(edge+width-1, y, 1, a.lh, a.border)
+		a.rightLine(edge+width, y, a.lh, a.border)
 		size := width - 14
 		if age != "" {
 			w := a.width(&a.small, age)

@@ -283,7 +283,7 @@ func (a *app) drawReview() {
 	s := a.reviewList()
 	s.bound()
 	top := a.barHeight()
-	x := a.Width + 1
+	x := a.Width
 	w := a.w - x
 	mid := (top + s.header) / 2
 	a.drawComparisonHeading()
@@ -301,7 +301,7 @@ func (a *app) drawReview() {
 	if len(r.lines) > 0 {
 		a.drawDiffViews()
 	}
-	a.drawRevisionClose()
+	a.finishComparisonHeading()
 	a.clip = box{x, s.header, w, s.height}
 	if r.loading != nil && r.labelAt.IsZero() {
 		a.drawEditorLoading()

@@ -477,7 +477,7 @@ func (a *app) gotoPanel(l dialogLayout) {
 func (a *app) findPanel(l dialogLayout) {
 	b := l.panel
 	a.fill(b.x, b.y, b.w, b.h, a.top)
-	a.fill(b.x, b.y, b.w, 1, a.border)
+	a.topLine(b.x, b.y, b.w, a.border)
 	if l.parts[caseOption].w != 0 {
 		a.dialogButton(caseOption, l.parts[caseOption], findCaseLabel)
 		a.dialogButton(wordOption, l.parts[wordOption], findWordLabel)
@@ -517,7 +517,7 @@ func (a *app) findPanel(l dialogLayout) {
 		divider = pin.x - 5
 		a.toolIcon(pin, iconPin, pin.has(a.mx, a.my), a.prefs.KeepFind)
 	}
-	a.fill(divider, l.parts[dismissPanel].y+6, 1, 18, a.border)
+	a.leftLine(divider, l.parts[dismissPanel].y+6, 18, a.border)
 	for i, icon := range []symbol{toggle, iconUp, iconDown, iconClose} {
 		id := toggleReplace + dialogPart(i)
 		if l.parts[id].w != 0 {

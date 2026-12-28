@@ -313,6 +313,5 @@ func (p *painter) modeBadge(right, mid int, label string, fg ink) int {
 }
 
 func (p *painter) divider(x, y, w int) {
-	p.fill(x, y, w, 1, ink(0).opacity(45))
-	p.fill(x, y+1, w, 1, ink(0xffffff).opacity(26))
+	p.topLine(x, y, w, p.border)
 }

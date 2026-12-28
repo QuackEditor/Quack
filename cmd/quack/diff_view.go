@@ -31,7 +31,7 @@ func (a *app) diffViewBar() box {
 		w += v.width
 	}
 	// Fill the heading down to the line below it, right up to Close.
-	return box{a.revisionClose().x - w, a.barHeight(), w, revisionBar - 1}
+	return box{a.revisionClose().x - w, a.barHeight(), w, revisionBar}
 }
 
 func (a *app) diffViewBox(view diffView) box {
@@ -172,8 +172,17 @@ func (a *app) layoutGuest(space int) int {
 // It stays in view when the open tabs scroll.
 func (a *app) layoutFileGuest(space int) int {
 	r, path := &a.tabRow, a.guestFile()
+	w := 0
 	if path != "" {
-		r.guest = closingGuest{path: path}
+		title := filepath.Base(path)
+		if v := a.inspection(); v != nil && v.id != "" && a.syncUI.editor == nil {
+			label, _ := v.diffLabel()
+			title = diffTitle(path, label)
+			w = a.diffTabWidth(space, a.width(&a.files, title))
+		} else {
+			w = clamp(a.width(&a.italic, title)+tabLabel+tabEnd, tabMin, min(260, max(tabMin, space/2)))
+		}
+		r.guest = closingGuest{path: path, title: title}
 	} else if a.guest.w > 0 {
 		r.guest.start, r.guest.from = time.Now(), a.guest.w
 	}
@@ -181,7 +190,6 @@ func (a *app) layoutFileGuest(space int) int {
 	if path == "" {
 		return a.layoutClosingGuest(space)
 	}
-	w := clamp(a.width(&a.italic, filepath.Base(path))+tabLabel+tabEnd, tabMin, min(260, max(tabMin, space/2)))
 	a.layoutTabs(max(0, space-w+tabOverlap))
 	x := max(0, min(a.tabRow.view.w, a.tabRow.extent)-tabOverlap)
 	a.guest = box{a.Width + x, tabTop, w, a.barHeight() - tabTop}
@@ -193,6 +201,7 @@ func (a *app) layoutFileGuest(space int) int {
 type closingGuest struct {
 	box
 	path     string
+	title    string
 	overview string    // the title of an overview, instead of a path
 	start    time.Time // zero unless closing
 	from     int
@@ -229,12 +238,12 @@ func (a *app) drawClosingGuest() {
 	}
 	clip := a.clip
 	a.clip = g.box
-	a.clip.h-- // stay above the divider like other inactive tabs
 	// Keep the open tab's colors, so that it only shrinks.
 	a.tabShape(g.box, a.bg, a.blue.opacity(45), true)
+	a.bottomLine(g.x, g.y+g.h, g.w, a.border)
 	mid := g.y + g.h/2
 	a.clip.w = max(0, g.w-16)
-	name := filepath.Base(g.path)
+	name := g.title
 	if g.overview != "" {
 		name = g.overview
 		a.icon(iconGitDiff, g.x+tabIcon+7, mid, a.fg)
@@ -278,10 +287,24 @@ func (a *app) drawGuest() {
 	close := a.guestClose()
 	a.closeButton(close, a.overTool(close))
 	x := b.x + tabLabel
-	a.label(&a.italic, x, mid+a.fileBaseline, a.fitName(&a.italic, filepath.Base(path), close.x-x), a.fg)
+	a.label(&a.italic, x, mid+a.fileBaseline, a.fitName(&a.italic, a.tabRow.guest.title, close.x-x), a.fg)
 }
 
 func (a *app) guestPress(e event) {
+	if e.button == 3 && a.syncUI.editor == nil {
+		if v := a.inspection(); v != nil && v.id != "" && v.selected >= 0 {
+			// Give the menu a stable tab target even while the snapshot loads.
+			a.stashCommit()
+			if i := a.keptTab(v, v.paths[v.selected]); i >= 0 {
+				a.selectKept(i)
+				if a.revision == nil {
+					v.restoring = a.current()
+				}
+				a.openTabMenuAt(e.x, e.y, i)
+			}
+		}
+		return
+	}
 	if e.button == 2 || e.button == 1 && a.guestClose().has(e.x, e.y) {
 		a.closePreview()
 	} else if e.button == 1 {

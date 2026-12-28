@@ -682,8 +682,6 @@ func (a *app) drawProblems() {
 	a.full()
 	a.fillBox(b, a.pane)
 	a.fill(b.x, b.y, b.w, problemsBar, a.top)
-	a.panelDivider(b, 1, a.thumb)
-	a.fill(b.x, b.y+problemsBar-1, b.w, 1, a.border)
 	mid := b.y + problemsBar/2
 	closing := a.problemsClose()
 	a.clip = box{b.x, b.y, closing.x - b.x, problemsBar}
@@ -697,12 +695,14 @@ func (a *app) drawProblems() {
 		a.note(x, mid+4, "in "+plural(n, "file"), a.dim)
 	}
 	// Keep both hover fills between the header separators.
-	a.clip = box{b.x, b.y + 1, b.w, problemsBar - 2}
+	a.clip = a.problemsHeader()
 	if button.w > 0 {
 		p := &a.session.problems
 		a.drawProblemCopy(button, !p.copiedUntil.IsZero() && p.copiedRow == nil)
 	}
 	a.toolIcon(closing, iconClose, a.overTool(closing), false)
+	a.topLine(b.x, b.y, b.w, a.thumb)
+	a.bottomLine(b.x, b.y+problemsBar, b.w, a.border)
 	a.full()
 
 	s := a.problemsList()

@@ -6,7 +6,7 @@ import (
 )
 
 // Keep the live documents, undo history, viewport and Git selection intact.
-// Only discard data that Quack can rebuild from those inputs.
+// Per-file wrap choices revert to the editor default.
 func (a *app) clearCaches() {
 	if a.clearingCaches != nil {
 		return
@@ -31,6 +31,14 @@ func (a *app) clearCaches() {
 	if p := a.revision; p != nil {
 		p.old.clearCaches()
 		p.draft.clearCaches()
+	}
+
+	if len(a.Wraps) != 0 {
+		a.Wraps = nil
+		a.changedWrap()
+		if a.state != "" {
+			a.checkpointSoon()
+		}
 	}
 
 	a.extensions.catalog.stop()

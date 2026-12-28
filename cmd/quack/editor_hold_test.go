@@ -91,7 +91,7 @@ func TestEditorHold(t *testing.T) {
 
 // Opening a file waits for its overview, with and without word wrap.
 func TestEditorHoldMinimap(t *testing.T) {
-	for _, wrap := range []bool{false, true} {
+	for _, wrap := range []wrapMode{wrapOff, wrapOn} {
 		root, run := syncFixture(t)
 		must(t, os.WriteFile(filepath.Join(root, "a"), []byte("changed\n"), 0644))
 		a := historyApp(t, root)
@@ -175,7 +175,7 @@ func TestEditorHoldStatus(t *testing.T) {
 	for i := range a.icons {
 		a.icons[i] = box{x: i, w: 20, h: 20}
 	}
-	a.prefs.Minimap, a.prefs.WordWrap = false, false
+	a.prefs.Minimap, a.prefs.WordWrap = false, wrapOff
 	a.toggleGitView()
 	t.Cleanup(func() { a.closeReview() })
 	e := entry{name: "a", staged: true}
@@ -284,7 +284,7 @@ func TestMinimapWithoutInput(t *testing.T) {
 	write("staged\n")
 	run("add", "a", "z")
 	write("changed\n")
-	for _, wrap := range []bool{false, true} {
+	for _, wrap := range []wrapMode{wrapOff, wrapOn} {
 		for _, width := range []int{900, 1000, 1100, 1300, 1500, 2000} {
 			a := historyApp(t, root)
 			a.w, a.h, a.Width = width, 600, 260

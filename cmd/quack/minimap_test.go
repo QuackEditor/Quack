@@ -75,6 +75,7 @@ func TestMinimapSamples(t *testing.T) {
 
 func TestMinimapTextAndEdits(t *testing.T) {
 	a := scrollApp()
+	a.current().Name = "file"
 	a.palette = &themes[1]
 	d := a.doc()
 	d.root = tiny("func x() {\n\treturn 10\n}\n")

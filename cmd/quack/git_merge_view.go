@@ -100,7 +100,7 @@ type mergeView struct {
 
 func newMergeView(d *conflictDraft, name string) *mergeView {
 	v := &mergeView{name: name, kind: syntaxFor(name)}
-	v.code = v.kind != plainCode && v.kind != markdown
+	v.code = !v.kind.prose()
 	left, right := d.Left.Data, d.Right.Data
 	v.gone = d.gone()
 	switch v.gone {

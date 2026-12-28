@@ -269,7 +269,9 @@ Enter `75%` in Go to Line to move three quarters of the way through the current 
 
 ### Word wrap
 
-Press **Alt+Z**, click the wrap icon beside the line ending in the status bar, or choose **Toggle Word Wrap** in the command palette. The underline shows when wrapping is on. Quack remembers your choice for that file in the project, even after you close its tab. **Use Default Word Wrap** clears the override. Set the default for all projects under **Settings → Editor → Word wrap**. It starts off.
+Choose **Off**, **On** or **Auto** under **Settings → Editor → Word wrap**. **Auto** wraps files Quack identifies as Plain text or Markdown, including README files, reStructuredText and AsciiDoc. It leaves code unwrapped. New installations start on **Auto**. Existing **On** and **Off** settings carry over.
+
+Press **Alt+Z**, click the wrap icon beside the line ending in the status bar, or choose **Toggle Word Wrap** in the command palette. The underline shows when wrapping is on. Quack remembers your choice for that file in the project across restarts, even if you change the default. **Use Default Word Wrap** clears the choice for one file. **Settings → Project tools → Clear caches** clears all file wrap choices in the current project.
 
 Wrapping fits text to the pane without adding line breaks to saved or copied text. Markdown and plain text continue at the left edge. Code can also break after punctuation. Continuations use the line’s leading whitespace plus one indentation level, capped at half the available width. A long word can break between characters.
 
@@ -863,7 +865,7 @@ The tabs in the title bar group the settings. Click one, press `Ctrl+Tab` or `Ct
 
 **[Keyboard mode](#keyboard-mode)** switches between Regular, Vim and Emacs.
 
-**Clear caches** resets the window's display caches and deletes saved Git avatars and failed lookups across projects. Quack rebuilds the caches as needed. Your preferences, open tabs, drafts and undo history stay intact.
+**Clear caches** resets the window's display caches and the current project's per-file word wrap choices. It also deletes saved Git avatars and failed lookups across projects. Quack rebuilds the caches as needed. Your preferences, open tabs, drafts and undo history stay intact.
 
 **[Language servers (LSP)](#language-servers)** checks supported files for errors and warnings, shows details on hover and adds navigation and rename actions to the right-click menu. It’s off by default.
 

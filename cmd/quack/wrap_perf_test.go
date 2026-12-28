@@ -30,7 +30,7 @@ func TestWrapPerformance(t *testing.T) {
 	defer a.changes.stop()
 	defer a.git.stop()
 	a.render()
-	a.prefs.WordWrap = true
+	a.prefs.WordWrap = wrapOn
 	a.Width = a.w - 520
 	a.bindEditor()
 	pump := func() {

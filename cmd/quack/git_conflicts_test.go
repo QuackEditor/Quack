@@ -213,7 +213,7 @@ func TestMergePasteKeepsLineEndings(t *testing.T) {
 }
 
 func TestMergeCursorStaysOutsideCRLF(t *testing.T) {
-	for _, wrap := range []bool{false, true} {
+	for _, wrap := range []wrapMode{wrapOff, wrapOn} {
 		a := scrollApp()
 		a.prefs.WordWrap = wrap
 		c := mergeFixture("L\r\nz", "L\r\nz", "L\r\nz")

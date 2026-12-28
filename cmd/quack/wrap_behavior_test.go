@@ -99,7 +99,7 @@ func TestWrapOverrideRenameAndRestart(t *testing.T) {
 	a := scrollApp()
 	a.session = s
 	a.setWrap(filepath.Join("src", "a.go"), false)
-	a.prefs.WordWrap = true
+	a.prefs.WordWrap = wrapOn
 	a.setWrap("b.txt", false)
 	must(t, s.renamed("src", "lib"))
 	s.close()
@@ -179,7 +179,7 @@ func TestWrapHitBoundaries(t *testing.T) {
 func TestWrapMergeRecovery(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	a := scrollApp()
-	a.prefs.WordWrap = true
+	a.prefs.WordWrap = wrapOn
 	root := t.TempDir()
 	body := strings.Repeat("words ", 100)
 	f := syncFile{Mode: "100644", Data: []byte(body)}

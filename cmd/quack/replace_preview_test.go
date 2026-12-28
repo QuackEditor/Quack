@@ -6,7 +6,7 @@ import (
 )
 
 func TestLiveReplaceEditor(t *testing.T) {
-	for _, wrap := range []bool{false, true} {
+	for _, wrap := range []wrapMode{wrapOff, wrapOn} {
 		a := scrollApp()
 		prepareBracketPainter(a)
 		a.h, a.Font = 600, 16
@@ -34,7 +34,7 @@ func TestLiveReplaceEditor(t *testing.T) {
 				}
 				col := (int(q.x) - a.codeX()) / a.cw
 				if col >= len(got) || got[col] != ' ' {
-					t.Fatalf("wrap=%t: glyph outside preview or overlapping at %d: %v", wrap, col, q)
+					t.Fatalf("wrap=%v: glyph outside preview or overlapping at %d: %v", wrap, col, q)
 				}
 				got[col] = byte(q.u - 512)
 				if got[col] == 'y' && q.color != a.gitNew {
@@ -42,7 +42,7 @@ func TestLiveReplaceEditor(t *testing.T) {
 				}
 			}
 			if strikes != 0 || string(got) != want || d.root != d.saved || d.main() != (cursor{0, 1}) {
-				t.Fatalf("wrap=%t: got %q, want %q, missing strikes %d, selection %v", wrap, got, want, strikes, d.main())
+				t.Fatalf("wrap=%v: got %q, want %q, missing strikes %d, selection %v", wrap, got, want, strikes, d.main())
 			}
 		}
 		draw("y", 2, "xy+xy!")

@@ -32,6 +32,7 @@ const (
 	hintH        = 16 // below the label of a toggle
 	sliderH      = 68
 	fontsH       = 76
+	wordWrapH    = 108
 	diagnosticsH = 88
 	avatarsH     = 140
 	cachesH      = 60
@@ -97,11 +98,10 @@ func (a *app) editorToggles() []settingToggle {
 		{showNumbers, "Line numbers", "", a.prefs.LineNumbers},
 		{showCurrent, "Highlight current line", "", a.prefs.HighlightLine},
 		{fontLigatures, "Code ligatures", "Joins symbols like != and =>", a.prefs.FontLigatures},
-		{wordWrapSetting, "Word wrap", "Continues long lines on the next row", a.prefs.WordWrap},
 		{indentGuides, "Indent guides", "Vertical lines that mark nested code", a.prefs.IndentGuides},
-		{smoothCaretBlink, "Smooth caret blinking", "Fades the text cursor in and out", a.prefs.SmoothCaretBlink},
 		{showMinimap, "Minimap", "File overview beside the code", a.prefs.Minimap},
 		{hideFindOnBlur, "Hide find/replace on blur", "Off keeps it open until you close it", !a.prefs.KeepFind},
+		{smoothCaretBlink, "Smooth caret blinking", "Fades the text cursor in and out", a.prefs.SmoothCaretBlink},
 	}
 }
 
@@ -135,7 +135,7 @@ func (a *app) settingsHeight(c settingsColumn) int {
 		}
 		return h + previewGap + themeTilesH + logoColorsH + 2*fontsH + a.previewHeight()
 	case editorSettings:
-		return h + c.togglesH(a.editorToggles())
+		return h + c.togglesH(a.editorToggles()) + wordWrapH
 	case shortcutSettings:
 		return h + a.shortcutsHeight(c)
 	case extensionsSettings:
@@ -308,6 +308,15 @@ func (a *app) appearanceSettings(c settingsColumn) (menu box) {
 
 func (a *app) editorSettings(c settingsColumn) {
 	a.settingToggles(&c, a.editorToggles())
+	a.text(c.x, c.y+21, "Word wrap", a.fg)
+	a.note(c.x, c.y+39, a.fitName(&a.small, "Auto wraps plain text and Markdown.", c.w), a.dim)
+	gap := c.gap()
+	width := min(120, (c.w-2*gap)/3)
+	for i, mode := range wrapModes {
+		b := box{c.x + i*(width+gap), c.y + 50, width, 38}
+		id := firstWordWrap + setting(i)
+		a.actionButton(b, string(mode), chosenAction(mode == a.prefs.WordWrap), a.control(id, b), a.settings.pressed == id)
+	}
 }
 
 func (a *app) minimapRow(b box, item settingToggle) {
@@ -378,7 +387,7 @@ func (a *app) cachesSetting(c settingsColumn) {
 		label = "Caches cleared"
 	}
 	a.text(c.x, c.y+34, "Caches", a.fg)
-	a.note(c.x, c.y+52, a.fitName(&a.small, "Rebuilds display data and removes saved avatars.", c.w-186), a.dim)
+	a.note(c.x, c.y+52, a.fitName(&a.small, "Resets file wrap choices, display data and saved avatars.", c.w-186), a.dim)
 	b := box{c.x + c.w - 170, c.y + 16, 170, 38}
 	a.actionButton(b, label, plainAction, a.control(clearCaches, b), a.settings.pressed == clearCaches)
 }

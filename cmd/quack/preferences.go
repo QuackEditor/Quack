@@ -15,8 +15,31 @@ import (
 	"time"
 )
 
+type wrapMode string
+
+const (
+	wrapOff  wrapMode = "Off"
+	wrapOn   wrapMode = "On"
+	wrapAuto wrapMode = "Auto"
+)
+
+var wrapModes = [...]wrapMode{wrapOff, wrapOn, wrapAuto}
+
+// Older settings stored WordWrap as a boolean.
+func (m *wrapMode) UnmarshalJSON(data []byte) error {
+	switch string(data) {
+	case "true":
+		*m = wrapOn
+	case "false":
+		*m = wrapOff
+	default:
+		return json.Unmarshal(data, (*string)(m))
+	}
+	return nil
+}
+
 type preferences struct {
-	WordWrap                                      bool
+	WordWrap                                      wrapMode
 	AutoFetch                                     bool
 	GitAvatars                                    string
 	FetchMinutes                                  int
@@ -47,7 +70,7 @@ type preferences struct {
 
 func defaults() preferences {
 	return preferences{
-		FetchMinutes: 5, GitAvatars: avatarLocal, SemanticHighlighting: true,
+		WordWrap: wrapAuto, FetchMinutes: 5, GitAvatars: avatarLocal, SemanticHighlighting: true,
 		KeyboardMode: regularMode, Theme: themes[0].name, FontSize: 16, InterfaceSize: 16, LineHeight: 150, LineNumbers: true, HighlightLine: true,
 		FontLigatures: true, IndentGuides: true, SmoothCaretBlink: true, Minimap: true, MinimapWidth: 104,
 		ScrollSpeed: 1, SmoothFactor: 0.30, AdaptivePower: 1, OverscrollBounce: true, ScrollPastEnd: true,
@@ -157,6 +180,9 @@ func loadPreferences() (preferences, error) {
 	}
 	if p.KeyboardMode != vimMode && p.KeyboardMode != emacsMode {
 		p.KeyboardMode = regularMode
+	}
+	if !slices.Contains(wrapModes[:], p.WordWrap) {
+		p.WordWrap = wrapAuto
 	}
 	if p.GitAvatars != avatarRemote && p.GitAvatars != avatarOff {
 		p.GitAvatars = avatarLocal

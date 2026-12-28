@@ -54,7 +54,8 @@ type preferences struct {
 	LineHeight                                    int
 	InterfaceFont                                 string `json:",omitempty"`
 	InterfaceSize                                 float64
-	Scale                                         int `json:",omitempty"` // percent, 0 follows the desktop
+	TabSlantAngle, TabCurveRadius                 float64 // degrees from vertical, percent of half the tab height
+	Scale                                         int     `json:",omitempty"` // percent, 0 follows the desktop
 	LineNumbers, HighlightLine                    bool
 	FontLigatures, IndentGuides, SmoothCaretBlink bool
 	Minimap                                       bool
@@ -75,6 +76,7 @@ func defaults() preferences {
 		WordWrap: wrapAuto, FetchMinutes: 5, GitAvatars: avatarLocal, SemanticHighlighting: true,
 		KeyboardMode: regularMode, Theme: themes[0].name, FontSize: 16, InterfaceSize: 16, LineHeight: 150, LineNumbers: true, HighlightLine: true,
 		FontLigatures: true, IndentGuides: true, SmoothCaretBlink: true, Minimap: true, MinimapWidth: 104,
+		TabSlantAngle: originalTabShape, TabCurveRadius: originalTabShape,
 		ScrollSpeed: 1, SmoothFactor: 0.30, AdaptivePower: 1, OverscrollBounce: true, ScrollPastEnd: true,
 	}
 }
@@ -92,28 +94,37 @@ func fontSize(v float64) float64 {
 
 const maxScrollSpeed = 10
 
+// An unset slider follows the original fixed pixel geometry at every font size.
+// Zero is an explicit choice of vertical sides or sharp corners.
+const originalTabShape = -1
+
 func (p preferences) instantScroll() bool { return p.ScrollSpeed == 0 || p.SmoothFactor == 1 }
 
-type scrollControl struct {
-	slider    setting
-	value     *float64
-	low, high float64
+type sliderControl struct {
+	slider          setting
+	value           *float64
+	low, high, step float64
 }
 
-func (p *preferences) scrollControl(id setting) scrollControl {
+func (p *preferences) sliderControl(id setting) sliderControl {
 	switch id {
 	case speedSlider, speedDown, speedUp:
-		return scrollControl{speedSlider, &p.ScrollSpeed, 0, maxScrollSpeed}
+		return sliderControl{speedSlider, &p.ScrollSpeed, 0, maxScrollSpeed, 0.01}
 	case smoothSlider, smoothDown, smoothUp:
-		return scrollControl{smoothSlider, &p.SmoothFactor, 0.01, 1}
+		return sliderControl{smoothSlider, &p.SmoothFactor, 0.01, 1, 0.01}
 	case powerSlider, powerDown, powerUp:
-		return scrollControl{powerSlider, &p.AdaptivePower, 0, 2}
+		return sliderControl{powerSlider, &p.AdaptivePower, 0, 2, 0.01}
+	case slantSlider, slantDown, slantUp:
+		return sliderControl{slantSlider, &p.TabSlantAngle, 0, 45, 1}
+	case curveSlider, curveDown, curveUp:
+		return sliderControl{curveSlider, &p.TabCurveRadius, 0, 100, 1}
 	}
-	panic("unknown scroll control")
+	panic("unknown slider control")
 }
 
-func (c scrollControl) clamp(v float64) float64 {
-	return math.Round(max(c.low, min(c.high, v))*100) / 100
+func (c sliderControl) clamp(v float64) float64 {
+	steps := 1 / c.step
+	return math.Round(max(c.low, min(c.high, v))*steps) / steps
 }
 
 func settingsPath() (string, error) {
@@ -173,8 +184,11 @@ func loadPreferences() (preferences, error) {
 	} else if cfg.ScrollFactor != nil {
 		p.SmoothFactor = *cfg.ScrollFactor
 	}
-	for _, id := range []setting{speedSlider, smoothSlider, powerSlider} {
-		c := p.scrollControl(id)
+	for _, id := range []setting{speedSlider, smoothSlider, powerSlider, slantSlider, curveSlider} {
+		c := p.sliderControl(id)
+		if (id == slantSlider || id == curveSlider) && *c.value == originalTabShape {
+			continue
+		}
 		*c.value = c.clamp(*c.value)
 	}
 	if p.FontFile == builtInMono {
@@ -339,6 +353,11 @@ func (a *app) applyPreferences(p preferences) {
 	if old.GitAvatars != p.GitAvatars {
 		a.avatars.stop()
 		clear(a.avatarTiles)
+	}
+	if old.TabSlantAngle != p.TabSlantAngle || old.TabCurveRadius != p.TabCurveRadius {
+		a.tabRow.view = box{}
+		a.tabRow.titles = nil
+		a.tabRow.transition = nil
 	}
 	a.prefs = p
 	if !p.GraphPanel {

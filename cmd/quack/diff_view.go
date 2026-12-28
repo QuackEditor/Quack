@@ -141,6 +141,8 @@ func (a *app) guestFile() string {
 // Lay out the open commit after the open tabs: first its overview, then the
 // file open from it.
 func (a *app) layoutGuest(space int) int {
+	r := &a.tabRow
+	r.profile = a.prefs.tabProfile(a.barHeight() - tabTop)
 	name := a.overviewName()
 	if name == "" {
 		if w := a.overviewTab.w; w > 0 {
@@ -156,17 +158,21 @@ func (a *app) layoutGuest(space int) int {
 	if a.guestFile() != "" {
 		room = space / 3
 	}
-	w := clamp(a.width(&a.italic, name)+tabLabel+tabEnd, tabMin, min(260, max(tabMin, room)))
-	end := a.layoutFileGuest(max(0, space-w+tabOverlap))
-	r := &a.tabRow
-	x := a.Width + max(0, min(r.view.w, r.extent)-tabOverlap)
+	w := a.guestWidth(name, room)
+	end := a.layoutFileGuest(max(0, space-w+r.profile.overlap))
+	x := a.Width + max(0, min(r.view.w, r.extent)-r.profile.overlap)
 	a.overviewTab = box{x, tabTop, w, a.barHeight() - tabTop}
-	a.guest.x += w - tabOverlap
-	r.guest.x += w - tabOverlap
+	a.guest.x += w - r.profile.overlap
+	r.guest.x += w - r.profile.overlap
 	if end == 0 {
 		return w
 	}
-	return end + w - tabOverlap
+	return end + w - r.profile.overlap
+}
+
+func (a *app) guestWidth(name string, room int) int {
+	pad := 2 * a.tabRow.profile.pad
+	return clamp(a.width(&a.italic, name)+tabLabel+tabEnd, tabMin, min(260, max(tabMin, room-pad))) + pad
 }
 
 // It stays in view when the open tabs scroll.
@@ -180,7 +186,7 @@ func (a *app) layoutFileGuest(space int) int {
 			title = diffTitle(path, label)
 			w = a.diffTabWidth(space, a.width(&a.files, title))
 		} else {
-			w = clamp(a.width(&a.italic, title)+tabLabel+tabEnd, tabMin, min(260, max(tabMin, space/2)))
+			w = a.guestWidth(title, space/2)
 		}
 		r.guest = closingGuest{path: path, title: title}
 	} else if a.guest.w > 0 {
@@ -190,8 +196,8 @@ func (a *app) layoutFileGuest(space int) int {
 	if path == "" {
 		return a.layoutClosingGuest(space)
 	}
-	a.layoutTabs(max(0, space-w+tabOverlap))
-	x := max(0, min(a.tabRow.view.w, a.tabRow.extent)-tabOverlap)
+	a.layoutTabs(max(0, space-w+r.profile.overlap))
+	x := max(0, min(a.tabRow.view.w, a.tabRow.extent)-r.profile.overlap)
 	a.guest = box{a.Width + x, tabTop, w, a.barHeight() - tabTop}
 	return x + w
 }
@@ -213,34 +219,37 @@ func (a *app) layoutClosingGuest(space int) int {
 	g := &r.guest
 	w := 0
 	if !g.start.IsZero() {
-		w = g.from - int(math.Round(float64(g.from-tabOverlap)*g.progress))
+		w = g.from - int(math.Round(float64(g.from-r.profile.overlap)*g.progress))
 	}
-	if w <= tabOverlap {
+	if w <= r.profile.overlap {
 		*g = closingGuest{}
 		a.layoutTabs(space)
 		return r.extent
 	}
-	a.layoutTabs(max(0, space-w+tabOverlap))
+	a.layoutTabs(max(0, space-w+r.profile.overlap))
 	// Swapping a preview stops the strip's own animation, but not this one.
 	if r.last.IsZero() {
 		r.last = g.start
 	}
-	x := max(0, min(r.view.w, r.extent)-tabOverlap)
+	x := max(0, min(r.view.w, r.extent)-r.profile.overlap)
 	g.box = box{a.Width + x, tabTop, w, a.barHeight() - tabTop}
 	return x + w
 }
 
 // Draw this after the open tabs, except the selected one.
 func (a *app) drawClosingGuest() {
-	g := &a.tabRow.guest
+	g := a.tabRow.guest
 	if g.start.IsZero() {
 		return
 	}
 	clip := a.clip
 	a.clip = g.box
 	// Keep the open tab's colors, so that it only shrinks.
-	a.tabShape(g.box, a.bg, a.blue.opacity(45), true)
+	a.tabShape(a.tabRow.profile, g.box, a.bg, a.blue.opacity(45), true)
 	a.bottomLine(g.x, g.y+g.h, g.w, a.border)
+	g.box = a.tabRow.profile.content(g.box)
+	g.from -= 2 * a.tabRow.profile.pad
+	a.clip = g.box
 	mid := g.y + g.h/2
 	a.clip.w = max(0, g.w-16)
 	name := g.title
@@ -273,7 +282,7 @@ func (a *app) comparedFile() string {
 	return a.guestFile()
 }
 
-func (a *app) guestClose() box { return tabArea{box: a.guest}.closeBox() }
+func (a *app) guestClose() box { return a.tabClose(a.guest) }
 
 func (a *app) drawGuest() {
 	b := a.guest
@@ -282,7 +291,8 @@ func (a *app) drawGuest() {
 	}
 	mid := b.y + b.h/2
 	path := a.guestFile()
-	a.tabShape(b, a.bg, a.blue.opacity(45), true)
+	a.tabShape(a.tabRow.profile, b, a.bg, a.blue.opacity(45), true)
+	b = a.tabRow.profile.content(b)
 	a.fileIcon(b.x+tabIcon, mid, path)
 	close := a.guestClose()
 	a.closeButton(close, a.overTool(close))

@@ -67,7 +67,7 @@ func (r *tabStrip) syncTitles(tabs []*tab, active int) {
 	next := 0
 	insert := func(end int) {
 		for next < end {
-			m.slots = append(m.slots, tabSlot{idx: next, from: tabOverlap})
+			m.slots = append(m.slots, tabSlot{idx: next, from: r.profile.overlap})
 			next++
 		}
 	}
@@ -79,7 +79,7 @@ func (r *tabStrip) syncTitles(tabs []*tab, active int) {
 			titles[i] = *t
 			m.slots = append(m.slots, tabSlot{idx: i, from: w})
 			next = i + 1
-		} else if w > tabOverlap {
+		} else if w > r.profile.overlap {
 			closed := *t
 			m.slots = append(m.slots, tabSlot{idx: ^len(m.slots), from: w, closing: &closed})
 		}
@@ -139,17 +139,17 @@ func (a *app) layoutTransition(m *tabTransition) {
 	from, to, edge := 0, 0, 0
 	for i := range m.slots {
 		slot := &m.slots[i]
-		from += slot.from - tabOverlap
+		from += slot.from - r.profile.overlap
 		if slot.closing == nil {
-			to += max(0, r.titles[slot.idx].w-tabOverlap)
+			to += max(0, r.titles[slot.idx].w-r.profile.overlap)
 		}
 		// Round the shared edge once, even when closing many tabs.
 		next := from + int(math.Round(float64(to-from)*m.progress))
-		slot.width = next - edge + tabOverlap
+		slot.width = next - edge + r.profile.overlap
 		edge = next
 	}
 	if edge > 0 {
-		r.extent = edge + tabOverlap
+		r.extent = edge + r.profile.overlap
 	}
 	if pinRight {
 		// Use the same rounded edge for the strip and its scroll limit.
@@ -160,13 +160,13 @@ func (a *app) layoutTransition(m *tabTransition) {
 	start := a.tabList().visualOffset()
 	x := 0
 	for _, slot := range m.slots {
-		if slot.width <= tabOverlap {
+		if slot.width <= r.profile.overlap {
 			continue
 		}
 		if x < start+r.view.w && x+slot.width > start {
 			b := box{r.view.x + x - start, tabTop, slot.width, r.view.h - tabTop}
 			a.tabs = append(a.tabs, tabArea{b, slot.idx})
 		}
-		x += slot.width - tabOverlap
+		x += slot.width - r.profile.overlap
 	}
 }

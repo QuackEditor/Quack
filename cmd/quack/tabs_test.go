@@ -8,6 +8,8 @@ import (
 	"time"
 )
 
+const tabOverlap = 19 // original default
+
 const tabMid = (bar + tabTop) / 2
 
 func tabApp(t *testing.T, space int) *app {
@@ -229,7 +231,7 @@ func TestTabOverlapAndClipping(t *testing.T) {
 
 func TestTabMasks(t *testing.T) {
 	for _, dpi := range []scale{1, 163.0 / 96, 2} {
-		img := tabMasks(dpi, bar)
+		img := defaults().tabProfile(bar-tabTop).masks(dpi, bar)
 		w, h := img.Stride, img.Rect.Dy()/3
 		partial := false
 		for i, alpha := range img.Pix[:w*h] {
@@ -592,6 +594,56 @@ func TestTabProblemSquiggles(t *testing.T) {
 		}
 		if wave.color != want || want != 0 && (int(wave.x) != x || int(wave.w) != a.width(&a.files, title.label)) {
 			t.Fatalf("tab %s: wrong underline %+v", title.path, wave)
+		}
+	}
+}
+
+func TestTabProfiles(t *testing.T) {
+	for _, height := range []int{bar - tabTop, 48} {
+		h := float64(height)
+		prefs := defaults()
+		original := prefs.tabProfile(height)
+		if original.run != 10 || original.radius != 6 || original.overlap != tabOverlap || original.pad != 0 {
+			t.Fatal("default changed", original)
+		}
+		prefs.TabSlantAngle, prefs.TabCurveRadius = 0, 0
+		square := prefs.tabProfile(height)
+		if square.inset(0, h) != 0 || square.inset(h, h) != 0 || square.overlap != 0 {
+			t.Fatal("square tabs", square)
+		}
+		prefs.TabSlantAngle = 45
+		steep := prefs.tabProfile(height)
+		if math.Abs(steep.inset(0, h)-h) > 1e-10 || steep.inset(h, h) != 0 {
+			t.Fatal("45 degree slope", steep)
+		}
+		prefs.TabCurveRadius = 100
+		full := prefs.tabProfile(height)
+		line := func(y float64) float64 { return full.radius/2 + full.run*(1-y/h) }
+		if full.inset(h/2, h) != line(h/2) || full.inset(h/2-1, h) <= line(h/2-1) || full.inset(h/2+1, h) >= line(h/2+1) {
+			t.Fatal("curves should meet at half height", full)
+		}
+	}
+}
+
+func TestTabShapeHitTargets(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	a := tabApp(t, 600)
+	a.settings = &settingsPage{}
+	for _, value := range []float64{45, 0} {
+		p := a.prefs
+		p.TabSlantAngle, p.TabCurveRadius = value, 100*value/45
+		a.applyPreferences(p)
+		a.layoutTabs(600)
+		for _, area := range a.tabs {
+			close := a.tabClose(area.box)
+			hit, ok := a.tabAt(close.x+close.w/2, close.y+close.h/2)
+			if close.w == 0 || !ok || hit.idx != area.idx {
+				t.Fatal("close button outside tab", value, area, hit)
+			}
+		}
+		first := a.tabs[0]
+		if _, ok := a.tabAt(first.x, first.y); ok != (value == 0) {
+			t.Fatal("unexpected hit on top corner", value)
 		}
 	}
 }

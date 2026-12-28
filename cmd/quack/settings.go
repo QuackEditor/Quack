@@ -1,6 +1,7 @@
 package main
 
 import (
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -45,6 +46,12 @@ const (
 	powerSlider
 	powerDown
 	powerUp
+	slantSlider
+	slantDown
+	slantUp
+	curveSlider
+	curveDown
+	curveUp
 	autoStatusColor
 	autoFetchSetting
 	fetchLess
@@ -425,16 +432,16 @@ func (a *app) changeSetting(id setting) {
 		p.OverscrollBounce = !p.OverscrollBounce
 	case id == scrollPastEnd:
 		p.ScrollPastEnd = !p.ScrollPastEnd
-	case id >= speedSlider && id <= powerUp:
-		c := p.scrollControl(id)
+	case id >= speedSlider && id <= curveUp:
+		c := p.sliderControl(id)
 		v := s.dragFactor
 		switch id {
 		case c.slider + 1:
-			v = *c.value - 0.01
+			v = a.sliderValue(c) - c.step
 		case c.slider + 2:
-			v = *c.value + 0.01
+			v = a.sliderValue(c) + c.step
 		}
-		*c.value = c.clamp(v)
+		a.setSliderValue(c, v)
 	}
 	if p != a.prefs {
 		a.applyPreferences(p)
@@ -442,10 +449,34 @@ func (a *app) changeSetting(id setting) {
 }
 
 func (id setting) slider() bool {
-	return id == speedSlider || id == smoothSlider || id == powerSlider
+	return id == speedSlider || id == smoothSlider || id == powerSlider || id == slantSlider || id == curveSlider
 }
 
-func (s *settingsPage) factorAt(c scrollControl, x int) float64 {
+func (a *app) originalTabValue(id setting) float64 {
+	h := float64(a.barHeight() - tabTop)
+	if id == slantSlider {
+		return math.Round(math.Atan(originalTabRun/h) * 180 / math.Pi)
+	}
+	return math.Round(200 * originalTabRadius / h)
+}
+
+func (a *app) sliderValue(c sliderControl) float64 {
+	if *c.value == originalTabShape {
+		return a.originalTabValue(c.slider)
+	}
+	return *c.value
+}
+
+// Returning to the displayed default must restore the exact original outline.
+func (a *app) setSliderValue(c sliderControl, v float64) {
+	v = c.clamp(v)
+	if (c.slider == slantSlider || c.slider == curveSlider) && v == a.originalTabValue(c.slider) {
+		v = originalTabShape
+	}
+	*c.value = v
+}
+
+func (s *settingsPage) factorAt(c sliderControl, x int) float64 {
 	v := float64(x-s.factorTrack.x) / float64(max(1, s.factorTrack.w))
 	if c.slider == speedSlider {
 		// Reserve half of the speed track for fine adjustments below 1x.
@@ -481,7 +512,7 @@ func (a *app) settingsMouse(e event) {
 			a.win.pointer(icon)
 		}
 		if s.pressed.slider() {
-			s.dragFactor = s.factorAt(a.prefs.scrollControl(s.pressed), x)
+			s.dragFactor = s.factorAt(a.prefs.sliderControl(s.pressed), x)
 		}
 	case evDown:
 		if s.previewHover != 0 {
@@ -518,7 +549,7 @@ func (a *app) settingsMouse(e event) {
 			a.clickInput(&s.keys.filter, s.keys.filterBox, e)
 		} else if id.slider() {
 			s.pressed, s.focus = id, id
-			s.dragFactor = s.factorAt(a.prefs.scrollControl(s.pressed), x)
+			s.dragFactor = s.factorAt(a.prefs.sliderControl(s.pressed), x)
 		} else if s.open && s.menu.has(x, y) && x >= s.menu.x+s.menu.w-scrollW && a.fontList().limit() > 0 {
 			a.startDrag(a.fontList(), y, "fonts")
 		} else if !s.open && y >= topBar && x >= a.w-scrollW {
@@ -537,7 +568,7 @@ func (a *app) settingsMouse(e event) {
 			a.releaseButton(x, y)
 		} else if pressed.slider() {
 			// Commit once on release instead of syncing settings on every pixel.
-			s.dragFactor = s.factorAt(a.prefs.scrollControl(pressed), x)
+			s.dragFactor = s.factorAt(a.prefs.sliderControl(pressed), x)
 			a.changeSetting(pressed)
 		} else if id != 0 && id == pressed {
 			a.changeSetting(id)
@@ -653,12 +684,12 @@ func (a *app) settingsKey(e event) {
 	if s.focus.slider() {
 		switch e.key {
 		case "Left", "Right", "Home", "End":
-			c := a.prefs.scrollControl(s.focus)
+			c := a.prefs.sliderControl(s.focus)
 			switch e.key {
 			case "Left":
-				s.dragFactor = *c.value - 0.01
+				s.dragFactor = a.sliderValue(c) - c.step
 			case "Right":
-				s.dragFactor = *c.value + 0.01
+				s.dragFactor = a.sliderValue(c) + c.step
 			case "Home":
 				s.dragFactor = c.low
 			case "End":

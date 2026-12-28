@@ -87,7 +87,7 @@ func (a *app) positionDrag() {
 	}
 	distance := math.Abs(b.shift)
 	for i := a.Active + step; i >= 0 && i < len(r.titles); i += step {
-		width := float64(r.titles[i].w - tabOverlap)
+		width := float64(r.titles[i].w - r.profile.overlap)
 		if distance < width/2 {
 			break
 		}
@@ -162,7 +162,7 @@ func (a *app) animateTabs(now time.Time) {
 		}
 		target := 0.0
 		if dragging {
-			advance := float64(r.titles[a.Active].w - tabOverlap)
+			advance := float64(r.titles[a.Active].w - r.profile.overlap)
 			switch {
 			case i > a.Active && i <= d.to:
 				target = -advance
@@ -199,7 +199,7 @@ func (a *app) endTabDrag(commit bool) {
 				t := &r.titles[i]
 				t.shift += float64(t.x - x)
 				t.x = x
-				x += t.w - tabOverlap
+				x += t.w - r.profile.overlap
 			}
 			if a.checkpoint.IsZero() {
 				a.checkpoint = now.Add(250 * time.Millisecond)

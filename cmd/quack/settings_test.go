@@ -185,7 +185,7 @@ func TestScrollControls(t *testing.T) {
 	a.Font = a.prefs.FontSize
 	a.settings = &settingsPage{factorTrack: box{50, 90, 300, 38}}
 	a.settings.controls = []settingControl{{a.settings.factorTrack, speedSlider}}
-	if a.settings.factorAt(a.prefs.scrollControl(speedSlider), 200) != 1 || a.settings.factorAt(a.prefs.scrollControl(speedSlider), 275) != 5.5 {
+	if a.settings.factorAt(a.prefs.sliderControl(speedSlider), 200) != 1 || a.settings.factorAt(a.prefs.sliderControl(speedSlider), 275) != 5.5 {
 		t.Fatal("expected normal speed at the midpoint and faster speeds on the right")
 	}
 	a.mouse(event{kind: evDown, x: 68, y: 105, button: 1})
@@ -246,7 +246,7 @@ func TestAdaptiveControls(t *testing.T) {
 		a.settings.controls = []settingControl{{track, tt.id}}
 		a.mouse(event{kind: evDown, x: 60, y: 95, button: 1})
 		a.mouse(event{kind: evUp, x: 200, y: 95, button: 1})
-		value := func() float64 { return *a.prefs.scrollControl(tt.id).value }
+		value := func() float64 { return *a.prefs.sliderControl(tt.id).value }
 		if value() != tt.middle {
 			t.Fatal("drag", tt.id, value())
 		}

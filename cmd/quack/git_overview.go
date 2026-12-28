@@ -898,7 +898,7 @@ func (a *app) overviewSelected() bool {
 }
 
 func (a *app) overOverviewTab(x, y int) bool {
-	return tabContains(a.overviewTab, x, y) && !tabContains(a.guest, x, y)
+	return a.tabRow.profile.contains(a.overviewTab, x, y) && !a.tabRow.profile.contains(a.guest, x, y)
 }
 
 func (a *app) drawOverviewTab() {
@@ -910,7 +910,8 @@ func (a *app) drawOverviewTab() {
 	over := !a.popupOpen() && !a.confirming() && a.drag == "" && a.overOverviewTab(a.mx, a.my)
 	clip := a.clip
 	a.clip = b
-	text := a.tabFace(b, a.bg, on, over)
+	text := a.tabFace(a.tabRow.profile, b, a.bg, on, over)
+	b = a.tabRow.profile.content(b)
 	mid := b.y + b.h/2
 	a.icon(iconGitDiff, b.x+tabIcon+7, mid, text)
 	close := tabArea{box: b}.closeBox()
@@ -928,7 +929,7 @@ func (a *app) overviewPress(e event) {
 		return
 	}
 	switch {
-	case e.button == 2 || e.button == 1 && (tabArea{box: a.overviewTab}).closeBox().has(e.x, e.y):
+	case e.button == 2 || e.button == 1 && a.tabClose(a.overviewTab).has(e.x, e.y):
 		a.leaveInspection() // like Back
 	case e.button == 1:
 		if !a.overviewSelected() {

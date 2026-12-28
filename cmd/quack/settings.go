@@ -27,7 +27,6 @@ const (
 	showCurrent
 	fontLigatures
 	indentGuides
-	wordWrapSetting
 	smoothCaretBlink
 	hideFindOnBlur
 	enableLSP
@@ -52,6 +51,7 @@ const (
 	themeFamily
 	firstTheme
 	firstKeyboard       setting = 50
+	firstWordWrap       setting = 55
 	firstAvatar         setting = 60
 	openedFilesSetting  setting = 65
 	wholeProjectSetting setting = 66
@@ -361,6 +361,8 @@ func (a *app) changeSetting(id setting) {
 		p.WholeProjectDiagnostics = id == wholeProjectSetting
 	case id >= firstAvatar:
 		p.GitAvatars = avatarModes[id-firstAvatar]
+	case id >= firstWordWrap:
+		p.WordWrap = wrapModes[id-firstWordWrap]
 	case id >= firstKeyboard:
 		p.KeyboardMode = keyboardModes[id-firstKeyboard]
 	case id >= firstTheme:
@@ -400,8 +402,6 @@ func (a *app) changeSetting(id setting) {
 		p.HighlightLine = !p.HighlightLine
 	case id == fontLigatures:
 		p.FontLigatures = !p.FontLigatures
-	case id == wordWrapSetting:
-		p.WordWrap = !p.WordWrap
 	case id == indentGuides:
 		p.IndentGuides = !p.IndentGuides
 	case id == smoothCaretBlink:

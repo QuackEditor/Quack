@@ -145,7 +145,7 @@ func TestMergeScrollFollows(t *testing.T) {
 	left := before.String() + filler("L") + after.String()
 	right := before.String() + "R\n" + after.String()
 	result := before.String() + "<<<<<<< a\n" + filler("L") + "=======\nR\n>>>>>>> b\n" + after.String()
-	for _, wrap := range []bool{false, true} {
+	for _, wrap := range []wrapMode{wrapOff, wrapOn} {
 		a := scrollApp()
 		a.prefs.WordWrap = wrap
 		a.h = 900

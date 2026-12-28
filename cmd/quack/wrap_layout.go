@@ -43,7 +43,7 @@ func (a *app) wrapGrid() *wrapLayout {
 		kind, _ := d.languageFor(a.paneName(d))
 		k.roots[side] = d.root
 		cols := max(1, (width-a.documentGutter(d)-2)/max(1, a.cw))
-		k.rules[side] = wrapRules{cols: cols, tab: d.indent.size(), code: kind != plainCode && kind != markdown}
+		k.rules[side] = wrapRules{cols: cols, tab: d.indent.size(), code: !kind.prose()}
 	}
 	if p := a.revision; p != nil {
 		ref = &p.wrap

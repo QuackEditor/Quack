@@ -67,7 +67,7 @@ func TestResizeTextGrid(t *testing.T) {
 		'1': {at: box{1, 0, 6, 12}},
 		'x': {at: box{2, 0, 9, 12}},
 	}
-	for _, wrap := range []bool{false, true} {
+	for _, wrap := range []wrapMode{wrapOff, wrapOn} {
 		a.prefs.WordWrap = wrap
 		a.bindEditor()
 		var first []quad
@@ -91,7 +91,7 @@ func TestResizeTextGrid(t *testing.T) {
 				a.list[i].x -= dx
 			}
 			if !slices.Equal(first, a.list) {
-				t.Fatalf("spacing changed at width %d, wrap=%t", width, wrap)
+				t.Fatalf("spacing changed at width %d, wrap=%v", width, wrap)
 			}
 		}
 	}

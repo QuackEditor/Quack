@@ -51,7 +51,19 @@ func (a *app) comparing() bool {
 	return loading && !a.prefs.GitGutter
 }
 
+func (k syntaxKind) prose() bool { return k == plainCode || k == markdown }
+
 func (a *app) wrapEnabled(name string) bool {
+	var d *document
+	if p := a.revision; p != nil && p.rightPath == name {
+		d = p.draft
+	} else if a.session != nil && name == a.activeName() {
+		d = a.session.doc()
+	}
+	return a.wrapFor(name, d)
+}
+
+func (a *app) wrapFor(name string, d *document) bool {
 	if name == "" || a.session == nil {
 		return false
 	}
@@ -63,7 +75,14 @@ func (a *app) wrapEnabled(name string) bool {
 	if a.comparing() && name == a.wrapPath() {
 		return true
 	}
-	return a.prefs.WordWrap
+	if a.prefs.WordWrap == wrapAuto {
+		if d != nil {
+			kind, _ := d.languageFor(name)
+			return kind.prose()
+		}
+		return syntaxFor(name).prose()
+	}
+	return a.prefs.WordWrap == wrapOn
 }
 
 func (a *app) bindEditor() {
@@ -71,13 +90,18 @@ func (a *app) bindEditor() {
 		return
 	}
 	a.fitRevision()
-	if !a.prefs.WordWrap && len(a.Wraps) == 0 && a.handlers == nil && a.revision == nil {
+	if a.prefs.WordWrap == wrapOff && len(a.Wraps) == 0 && a.handlers == nil && a.revision == nil {
 		return
 	}
-	if d := a.doc(); d != nil && !d.binary() && a.wrapEnabled(a.wrapPath()) {
+	d := a.doc()
+	if d != nil && !d.binary() && a.wrapEnabled(a.wrapPath()) {
 		a.handlers = &wrappedEditor
-	} else {
-		a.handlers = nil
+		return
+	}
+	a.handlers = nil
+	// Auto can turn off after a rename or a language change.
+	if d != nil && a.revision == nil {
+		d.wrap = nil
 	}
 }
 
@@ -85,7 +109,7 @@ func (a *app) changedWrap() {
 	a.stopScroll()
 	a.wrapWork = nil
 	for _, t := range a.Tabs {
-		if t.doc != nil && !a.wrapEnabled(t.Name) {
+		if t.doc != nil && !a.wrapFor(t.Name, t.doc) {
 			t.doc.wrap = nil
 		}
 	}

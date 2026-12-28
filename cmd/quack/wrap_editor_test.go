@@ -7,6 +7,7 @@ import (
 
 func wrapApp(name, text string, cols int) *app {
 	a := scrollApp()
+	a.prefs.WordWrap = wrapOff
 	a.prefs.Minimap = false
 	a.prefs.EnableLSP = false
 	a.focus = "code"
@@ -85,7 +86,7 @@ func TestWrapCodeAndResize(t *testing.T) {
 	if a.editorList().count != 2 || d.wrap == w || d.root != d.saved {
 		t.Fatal("resize")
 	}
-	a.prefs.WordWrap = true
+	a.prefs.WordWrap = wrapOn
 	a.setWrap("a.go", false)
 	if a.editor() != &plainEditor {
 		t.Fatal("explicit off")
@@ -168,7 +169,7 @@ func TestWrapCompactPatch(t *testing.T) {
 func TestWrapMergeScroll(t *testing.T) {
 	// The versions share the height of the longer one. The result uses its own.
 	a := scrollApp()
-	a.prefs.WordWrap = true
+	a.prefs.WordWrap = wrapOn
 	long := strings.Repeat("word ", 40)
 	c := mergeFixture(long+"\nend", "short\nend", "short\nend")
 	v, _ := a.mergeView(c)

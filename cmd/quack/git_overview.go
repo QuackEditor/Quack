@@ -471,7 +471,7 @@ func (o *commitOverview) layout(cols int, wraps map[string]bool) {
 			o.rows = append(o.rows, overviewRow{file: i, line: overviewInfo})
 		}
 		kind := syntaxFor(f.name)
-		rules := wrapRules{cols: cols, tab: 4, code: kind != plainCode && kind != markdown}
+		rules := wrapRules{cols: cols, tab: 4, code: !kind.prose()}
 		wrap, set := wraps[f.name]
 		wrap = wrap || !set // like other comparisons
 		for n := range f.lines {

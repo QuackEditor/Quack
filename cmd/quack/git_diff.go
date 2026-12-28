@@ -24,10 +24,11 @@ type gitHunk struct {
 }
 
 type gitDiff struct {
-	hunks   []gitHunk
-	endings string // no hunks, but line endings differ
-	before  *tree
-	baseDoc *document
+	hunks       []gitHunk
+	endingMarks []gitHunk // display only, never stage or restore as text hunks
+	endings     string    // no hunks, but line endings differ
+	before      *tree
+	baseDoc     *document
 }
 
 func (g *gitDiff) at(line int) *gitHunk {
@@ -169,7 +170,8 @@ func (k diffKey) compare(ctx context.Context, root string) gitDiff {
 		if k.index && len(g.hunks) == 0 {
 			// Git still lists a file as modified if only its line endings differ.
 			i := slices.Index(args, "--ignore-cr-at-eol")
-			if len(k.patch(gitCommand(ctx, root, slices.Delete(args, i, i+1)...)).hunks) > 0 {
+			g.endingMarks = k.patch(gitCommand(ctx, root, slices.Delete(args, i, i+1)...)).hunks
+			if len(g.endingMarks) > 0 {
 				g.endings = "Line endings differ"
 			}
 		}
@@ -282,6 +284,8 @@ func (a *app) pollDiff(now time.Time) {
 		var keep gitDiff
 		if key.base != "" && key.base == g.base && key.name == g.name && key.snapshot.lines() == g.snapshot.lines() && g.split == key.split {
 			keep = g.gitDiff
+			keep.endingMarks = nil
+			keep.endings = ""
 		} else if key.split && key.base == g.base && key.name == g.name {
 			keep.baseDoc = g.baseDoc
 		}

@@ -354,6 +354,21 @@ func TestGitWorkingLineEndings(t *testing.T) {
 				a.open("values.txt")
 				a.toggleGitView()
 				check(tc.want)
+				if tc.name == "one CR" {
+					var m mapMarks
+					m.update(&a.changes, a.revision, 4, wrapIndex{})
+					if len(m.runs) != 1 || m.runs[0] != (mapMark{1, 2, 2}) {
+						t.Fatalf("ending minimap marks: %v", m.runs)
+					}
+					for line := 0; line < 4; line++ {
+						if a.endingMarked(a.doc(), line) != (line == 1) {
+							t.Fatalf("wrong gutter mark on line %d", line)
+						}
+					}
+					if a.changes.at(1) != nil {
+						t.Fatal("ending marker exposed as actionable hunk")
+					}
+				}
 				if tc.want == "" {
 					return
 				}

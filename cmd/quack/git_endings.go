@@ -52,16 +52,33 @@ func lineEnding(t *tree, line int) string {
 	return "LF"
 }
 
-func (a *app) drawEndings(d *document, line, x, y int) {
+func (a *app) endingMarked(d *document, line int) bool {
 	g := &a.changes
-	if g.baseDoc == nil || a.gitView == nil || a.review != nil || g.result != nil || !g.due.IsZero() {
-		return
+	if a.gitView == nil || a.review != nil || g.result != nil || !g.due.IsZero() {
+		return false
 	}
 	if p := a.revision; p != nil {
 		if !p.working || p.draft.root != g.snapshot || p.old != g.baseDoc {
-			return
+			return false
 		}
 	} else if !a.workBar() || d.root != g.snapshot {
+		return false
+	}
+	marks := gitDiff{hunks: g.endingMarks}
+	return marks.at(line) != nil
+}
+
+func (a *app) drawEndingMark(x0, y int) {
+	x := x0 - 8
+	if p := a.revision; p != nil {
+		x = x0 - p.markInset()
+	}
+	a.fill(x-2, y, 4, a.lh, a.gitChanged)
+}
+
+func (a *app) drawEndings(d *document, line, x, y int) {
+	g := &a.changes
+	if g.baseDoc == nil {
 		return
 	}
 	left, right := lineEnding(g.baseDoc.root, line), lineEnding(g.snapshot, line)

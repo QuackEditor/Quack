@@ -14,15 +14,24 @@ const (
 	hoverLineLimit = 512
 )
 
+// Pages scroll in paragraph-height steps. Headings, tables and other
+// blocks keep their exact positions inside that scrollable area.
+func (c *hoverCard) lineCount() int {
+	if c.markdown != nil {
+		return (c.markdown.height + c.step - 1) / c.step
+	}
+	return len(c.lines)
+}
+
 func (a *app) hoverList(c *hoverCard) scrollList {
 	return scrollList{
 		header: c.panel.y + hoverPadY, pos: &c.row, stride: c.step,
-		height: c.rows * c.step, count: len(c.lines), motion: &a.wheel,
+		height: c.rows * c.step, count: c.lineCount(), motion: &a.wheel,
 	}
 }
 
 func (c *hoverCard) track() box {
-	if len(c.lines) <= c.rows {
+	if c.lineCount() <= c.rows {
 		return box{}
 	}
 	return box{c.panel.x + c.panel.w - scrollW, c.panel.y + hoverPadY - scrollArrowOutset, scrollW, c.rows*c.step + 2*scrollArrowOutset}
@@ -314,7 +323,7 @@ func (a *app) layoutHover(c *hoverCard, anchor box) {
 }
 
 func (a *app) drawHoverLines(c *hoverCard) {
-	b, step := c.panel, c.step
+	b := c.panel
 	s := a.hoverList(c)
 	track := c.track()
 	b.w -= track.w
@@ -327,6 +336,23 @@ func (a *app) drawHoverLines(c *hoverCard) {
 	if button, id := c.hoveredCopyButton(s, a.mx, a.my); id != 0 {
 		a.drawHoverCopy(c, button, id)
 	}
+	if l := c.markdown; l != nil {
+		a.drawMarkdown(l, b.x+hoverPadX, origin, c.selection, 0)
+	} else {
+		a.drawCardRows(c, s, b, codeLeft, codeRight)
+	}
+	a.shiftY = parent
+	a.full()
+	if track.w > 0 {
+		// Snap the visible arrow tips to the same pixels as the code background.
+		tip := (a.scrollArrowSize() + a.thumbWidth()%2) / 2
+		active := a.drag == "hoverScroll" || track.has(a.mx, a.my)
+		a.drawScrollbarAt(s.withTrack(track), track.x+track.w, active, a.drawY(s.top())+tip, a.drawY(s.top()+s.height)-tip)
+	}
+}
+
+func (a *app) drawCardRows(c *hoverCard, s scrollList, b box, codeLeft, codeRight int) {
+	step, origin := c.step, s.origin()
 	for i := s.index(s.top() - 1); i < s.count; i++ {
 		y := origin + i*step
 		if y > s.top()+s.height {
@@ -411,13 +437,5 @@ func (a *app) drawHoverLines(c *hoverCard) {
 		if line.clockX != 0 {
 			a.clock(line.clockX+7, y+step/2, c.copied == clockRow && !c.copiedUntil.IsZero())
 		}
-	}
-	a.shiftY = parent
-	a.full()
-	if track.w > 0 {
-		// Snap the visible arrow tips to the same pixels as the code background.
-		tip := (a.scrollArrowSize() + a.thumbWidth()%2) / 2
-		active := a.drag == "hoverScroll" || track.has(a.mx, a.my)
-		a.drawScrollbarAt(s.withTrack(track), track.x+track.w, active, a.drawY(s.top())+tip, a.drawY(s.top()+s.height)-tip)
 	}
 }

@@ -106,8 +106,8 @@ func (a *app) canGrantExtension(v *installedExtension) bool {
 }
 
 func (a *app) extensionRow(v *installedExtension, c settingsColumn) (t extensionLines) {
-	a.prepareReadmeFonts()
-	f := a.readmeFonts
+	a.prepareMarkdownFonts()
+	f := a.markdownFonts
 	t.step = a.extensionPx(24)
 	t.top, t.width = 14, c.w-92
 	if a.canGrantExtension(v) {
@@ -200,7 +200,7 @@ func (a *app) installedRow(c settingsColumn, i int, v *installedExtension, t ext
 	}
 	a.extensionCard(box{c.x, c.y, c.w, t.height() - 12}, details)
 	a.installedIcon(box{c.x + 14, c.y + t.top, 50, 50}, v)
-	f := a.readmeFonts
+	f := a.markdownFonts
 	left, y := c.x+78, c.y+t.top+a.extensionPx(18)
 	end := left
 	for _, line := range t.name {

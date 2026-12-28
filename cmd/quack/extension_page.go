@@ -8,10 +8,11 @@ import (
 
 	"github.com/QuackEditor/Quack/internal/extbridge"
 	"github.com/QuackEditor/Quack/internal/lspbridge"
+	"github.com/QuackEditor/Quack/internal/markup"
 )
 
 // An extension page covers the editor or lives in its own tab. Measure
-// its hover card a few blocks at a time so long pages don't hold up a frame.
+// its content a few blocks at a time so long pages don't hold up a frame.
 type extensionPage struct {
 	tab              *extbridge.PageTab
 	refresh          uint64
@@ -23,6 +24,7 @@ type extensionPage struct {
 	truncated        bool
 	extension, title string
 	card             hoverCard
+	document         markup.Document
 	blocks           []pageBlock
 	next             int // block to measure
 	key              pageKey
@@ -62,9 +64,17 @@ const (
 	pageBudget     = time.Millisecond
 )
 
-// Check the page in the reader and cut it into blocks at the ends of lines.
+// Index selectable text in the reader, before the page reaches the UI thread.
 func newExtensionPage(q extbridge.Page) (*extensionPage, error) {
 	invalid := extbridge.Errorf(extbridge.InvalidArgument, "The page is not valid")
+	if q.Blocks != nil {
+		text := q.Blocks.IndexText()
+		if len(text) > 2*extbridge.MaxPage || !utf8.ValidString(text) {
+			return nil, invalid
+		}
+		return &extensionPage{title: extensionText(q.Title, 100), document: q.Blocks, card: hoverCard{text: text}}, nil
+	}
+	// Literal diffs and older hosts provide text with byte-indexed runs.
 	if len(q.Text) > 2*extbridge.MaxPage || !utf8.ValidString(q.Text) {
 		return nil, invalid
 	}
@@ -190,6 +200,30 @@ func (a *app) pageArea() box {
 // always something to point at.
 func (a *app) measurePage(p *extensionPage, until time.Time) {
 	c := &p.card
+	if l := c.markdown; l != nil {
+		a.measureMarkdown(l, p.document, until)
+	} else {
+		a.measurePageText(p, until)
+	}
+	c.rows = max(1, (c.panel.h-2*hoverPadY)/c.step)
+	if c.lineCount() > int(p.wantRow)+c.rows || !p.measuring() {
+		c.row, p.wantRow = max(c.row, p.wantRow), 0
+	}
+	if l := c.markdown; l != nil {
+		if p.wantAt > 0 && (l.end() > p.wantAt || !p.measuring()) {
+			c.row = position(l.textY(p.wantAt)) / position(c.step)
+			p.wantAt = 0
+		}
+		return
+	}
+	if p.wantAt > 0 && (c.lines[len(c.lines)-1].start > p.wantAt || !p.measuring()) {
+		c.row = position(max(0, sort.Search(len(c.lines), func(i int) bool { return c.lines[i].start > p.wantAt })-1))
+		p.wantAt = 0
+	}
+}
+
+func (a *app) measurePageText(p *extensionPage, until time.Time) {
+	c := &p.card
 	for p.next < len(p.blocks) && len(c.lines) < maxPageLines {
 		b := p.blocks[p.next]
 		p.next++
@@ -225,32 +259,38 @@ func (a *app) measurePage(p *extensionPage, until time.Time) {
 		p.truncated = p.next < len(p.blocks)
 		p.next = len(p.blocks)
 	}
-	c.rows = max(1, (c.panel.h-2*hoverPadY)/c.step)
-	if len(c.lines) > int(p.wantRow)+c.rows || !p.measuring() {
-		c.row, p.wantRow = max(c.row, p.wantRow), 0
-	}
-	if p.wantAt > 0 && (c.lines[len(c.lines)-1].start > p.wantAt || !p.measuring()) {
-		c.row = position(max(0, sort.Search(len(c.lines), func(i int) bool { return c.lines[i].start > p.wantAt })-1))
-		p.wantAt = 0
-	}
 }
 
-func (p *extensionPage) measuring() bool { return p.key != pageKey{} && p.next < len(p.blocks) }
+func (p *extensionPage) measuring() bool {
+	if l := p.card.markdown; l != nil {
+		return l.next < len(p.document)
+	}
+	return p.key != pageKey{} && p.next < len(p.blocks)
+}
 
 // Start over when the size or a font changes, and return to the same text.
 func (a *app) layoutPage(p *extensionPage) {
 	area := a.pageArea()
 	key := pageKey{area.w, area.h, area.x, area.y, a.scale, a.Font, a.prefs.InterfaceSize, a.prefs.InterfaceFont, a.prefs.FontFile, a.palette}
-	if p.key == key {
+	if p.key == key && (p.card.markdown == nil || p.card.markdown.fonts == a.markdownFonts) {
 		return
 	}
 	c := &p.card
-	if i := int(c.row); i > 0 && i < len(c.lines) && p.wantAt == 0 {
-		p.wantAt = c.lines[i].start
+	if c.row > 0 && p.wantAt == 0 {
+		if c.markdown != nil {
+			p.wantAt, _ = a.markdownHit(c.markdown, 0, c.row.pixels(c.step))
+		} else if i := int(c.row); i < len(c.lines) {
+			p.wantAt = c.lines[i].start
+		}
 	}
 	p.truncated = false
 	p.key, p.next, c.lines, c.panel, c.row = key, 0, nil, area, 0
-	a.hoverMetrics(c)
+	if p.document != nil {
+		c.markdown = a.newMarkdownLayout(min(area.w, pageWidth) - 2*hoverPadX - hoverCopyWidth)
+		c.step = a.extensionPx(26)
+	} else {
+		a.hoverMetrics(c)
+	}
 	a.measurePage(p, time.Now().Add(2*pageBudget))
 }
 
@@ -272,8 +312,11 @@ func (a *app) pollPage() {
 		default:
 		}
 	}
+	if l := p.card.markdown; l != nil && l.fonts != a.markdownFonts {
+		return // layoutPage will replace the old faces on the next paint
+	}
 	if p.measuring() && !a.paint {
-		wanted := p.wantAt > 0 || p.wantRow > 0 || len(p.card.lines) <= int(p.card.row)+p.card.rows
+		wanted := p.wantAt > 0 || p.wantRow > 0 || p.card.lineCount() <= int(p.card.row)+p.card.rows
 		a.measurePage(p, time.Now().Add(pageBudget))
 		a.paint = wanted || !p.measuring() // the rest is out of sight
 	}

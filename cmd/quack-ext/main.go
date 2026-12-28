@@ -11,7 +11,7 @@ import (
 	"runtime/debug"
 	"slices"
 
-	"github.com/QuackEditor/Quack/internal/readme"
+	"github.com/QuackEditor/Quack/internal/markdown"
 	"github.com/QuackEditor/Quack/internal/registry"
 )
 
@@ -51,7 +51,7 @@ func main() {
 		if err != nil || len(src) > registry.MaxReadme {
 			fatal("invalid README")
 		}
-		lines := readme.Render(registry.Entry{ReadmeMarkdown: string(src), Repository: args[1], Commit: args[2]})
+		lines := markdown.Readme(registry.Entry{ReadmeMarkdown: string(src), Repository: args[1], Commit: args[2]})
 		if err := json.NewEncoder(os.Stdout).Encode(lines); err != nil {
 			fatal(err.Error())
 		}

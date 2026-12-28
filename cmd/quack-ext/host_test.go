@@ -323,7 +323,9 @@ export function activate() {
 	m := w.receive()
 	var p extbridge.Page
 	must(t, json.Unmarshal(m.Data, &p))
-	if m.Method != "ui.showPage" || p.Run != id || p.Title != "top" || p.Text != "Hi\n\nSome bold link" || len(p.Runs) != 3 || p.Runs[2].URL != "https://example.com/a" {
+	if m.Method != "ui.showPage" || p.Run != id || p.Title != "top" ||
+		len(p.Blocks) != 3 || p.Blocks.IndexText() != "Hi\n\nSome bold link" || p.Blocks[0].Kind != "heading" ||
+		len(p.Blocks[2].Parts) != 4 || !p.Blocks[2].Parts[1].Bold() || p.Blocks[2].Parts[3].URL != "https://example.com/a" {
 		t.Fatalf("%s %+v", m.Method, p)
 	}
 	w.send(extbridge.Message{ID: m.ID, Kind: extbridge.Reply})
@@ -765,7 +767,8 @@ func TestPageTab(t *testing.T) {
 	m := w.receive()
 	var p extbridge.Page
 	must(t, json.Unmarshal(m.Data, &p))
-	if m.Method != "ui.actionPage" || p.Run != id || p.Tab == nil || p.Tab.Path != "notes.md" || p.Tab.Refresh != "go" || p.Text != "Draft" {
+	if m.Method != "ui.actionPage" || p.Run != id || p.Tab == nil || p.Tab.Path != "notes.md" || p.Tab.Refresh != "go" ||
+		len(p.Blocks) != 1 || p.Blocks[0].Kind != "heading" || p.Blocks.IndexText() != "Draft" {
 		t.Fatalf("%+v %+v", m, p)
 	}
 	w.send(extbridge.Message{ID: m.ID, Kind: extbridge.Reply})

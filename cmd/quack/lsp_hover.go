@@ -38,6 +38,7 @@ type hoverCard struct {
 	diagnostics       []hoverDiagnostic
 	panel             box
 	lines             []hoverLine
+	markdown          *markdownLayout // variable-height extension pages
 	row               position
 	rows              int
 	step, baseline    int
@@ -402,6 +403,10 @@ func hoverRow(s scrollList, y int) int {
 
 func (a *app) copyHoverSelection(c *hoverCard, word bool) {
 	if !c.selection.empty() && copyText(c.text[c.selection.lo():c.selection.hi()]) {
+		if c.commitID == "" {
+			c.copiedText(1, word)
+			return
+		}
 		i := hoverRow(a.hoverList(c), a.my)
 		row := c.copyRow(i)
 		if line := c.lines[i]; line.clockX != 0 && (c.selection.lo() >= line.clockAt || a.mx >= line.clockX) {
@@ -413,6 +418,9 @@ func (a *app) copyHoverSelection(c *hoverCard, word bool) {
 
 func (a *app) hoverHit(c *hoverCard, x, y int) (int, string) {
 	s := a.hoverList(c)
+	if c.markdown != nil {
+		return a.markdownHit(c.markdown, x-c.panel.x-hoverPadX, y-s.origin())
+	}
 	line := c.lines[hoverRow(s, y)]
 	x -= c.panel.x + hoverPadX + line.indent
 	at := line.start
@@ -477,7 +485,7 @@ func (a *app) hoverCardMouse(c *hoverCard, e event) bool {
 		if e.kind != evWheel || a.drag != "hoverSelect" {
 			a.mx, a.my = e.x, e.y
 		}
-		if e.kind == evWheel && c.rows < len(c.lines) {
+		if e.kind == evWheel && c.rows < c.lineCount() {
 			a.scroll(e)
 		}
 		at, body, button := a.hoverPointer(c)

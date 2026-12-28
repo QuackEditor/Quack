@@ -53,7 +53,7 @@ func run(args []string) error {
 		if len(b) > registry.MaxReadme {
 			return errors.New("README exceeds 64 KiB")
 		}
-		text := registry.CleanReadmeText(markdown.Page(string(b)).Hover)
+		text := markdown.Page(string(b)).IndexText()
 		_, err = io.WriteString(os.Stdout, text)
 		return err
 	case "icon":

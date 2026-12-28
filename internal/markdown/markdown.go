@@ -1,5 +1,5 @@
-// Package markdown turns Markdown into plain text with styled runs, for hover
-// cards and the pages of extensions. quack itself doesn't include the parser.
+// Package markdown parses rich documents and compact hover content in the
+// helpers. The editor itself does not include the parser.
 package markdown
 
 import (
@@ -17,18 +17,11 @@ import (
 	"github.com/QuackEditor/Quack/internal/lspbridge"
 )
 
-var parser = goldmark.New(goldmark.WithExtensions(extension.GFM)).Parser()
+var gfmParser = goldmark.New(goldmark.WithExtensions(extension.GFM)).Parser()
 
-// Page renders a whole document, with space between its blocks.
-func Page(source string) lspbridge.HoverContent {
-	w := Writer{Spaced: true}
-	w.Markdown(strings.ReplaceAll(source, "\r\n", "\n"))
-	return w.Result()
-}
-
-// Inlines renders the inline children of one Markdown block with the same
+// inlines renders the inline children of one Markdown block with the same
 // emphasis, code and link handling as extension pages and hover cards.
-func Inlines(block ast.Node, src []byte, base *url.URL, emit func(string, lspbridge.HoverRun)) {
+func inlines(block ast.Node, src []byte, base *url.URL, emit func(string, lspbridge.HoverRun)) {
 	w := Writer{base: base, emit: emit}
 	for child := block.FirstChild(); child != nil; child = child.NextSibling() {
 		w.node(child, src, lspbridge.HoverRun{}, 0)
@@ -37,7 +30,7 @@ func Inlines(block ast.Node, src []byte, base *url.URL, emit func(string, lspbri
 
 func (w *Writer) Markdown(value string) {
 	source := []byte(value)
-	w.node(parser.Parse(text.NewReader(source)), source, lspbridge.HoverRun{}, 0)
+	w.node(gfmParser.Parse(text.NewReader(source)), source, lspbridge.HoverRun{}, 0)
 }
 
 func (w *Writer) Text() string { return w.text.String() }
@@ -54,8 +47,6 @@ type Writer struct {
 	Content lspbridge.HoverContent
 	Newline bool // before the next text
 	HasMDN  bool
-	Spaced  bool // leave an empty line between blocks
-	blank   bool
 }
 
 func (w *Writer) Write(value string, run lspbridge.HoverRun) {
@@ -73,11 +64,8 @@ func (w *Writer) Write(value string, run lspbridge.HoverRun) {
 	}
 	if w.Newline && w.text.Len() > 0 {
 		w.text.WriteByte('\n')
-		if w.blank {
-			w.text.WriteByte('\n')
-		}
 	}
-	w.Newline, w.blank = false, false
+	w.Newline = false
 	run.Start = w.text.Len()
 	w.text.WriteString(value)
 	run.End = w.text.Len()
@@ -119,9 +107,6 @@ func (w *Writer) link(dest []byte) string {
 func (w *Writer) node(n ast.Node, src []byte, run lspbridge.HoverRun, depth int) {
 	if n.Type() == ast.TypeBlock && n.PreviousSibling() != nil {
 		w.Newline = true
-		if p := n.Parent(); w.Spaced && p != nil && p.Kind() == ast.KindDocument {
-			w.blank = true
-		}
 	}
 	switch v := n.(type) {
 	case *ast.Text:

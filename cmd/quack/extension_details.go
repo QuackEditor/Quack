@@ -27,13 +27,13 @@ func (a *app) extensionLinkURL(id setting) string {
 		return e.Issues
 	}
 	if i := int(id - firstReadmeLink); d.readme != nil && i >= 0 && i < len(d.readme.links) {
-		return d.readme.links[i]
+		return d.readme.links[i].url
 	}
 	return ""
 }
 
 func (a *app) detailLink(x, y int, id setting, label string) int {
-	font := &a.readmeFonts.strong
+	font := &a.markdownFonts.strong
 	w := a.width(font, label)
 	b := box{x, y, w + 24, a.extensionPx(26)}
 	if a.control(id, b) {
@@ -58,7 +58,7 @@ func (a *app) listingDetails(c settingsColumn, paint bool) int {
 	c.y += a.listingCard(c, e, 0, paint)
 	if len(e.Screenshots) > 0 {
 		if paint {
-			a.label(&a.readmeFonts.minor, c.x, c.y+24+a.extensionPx(18), "Screenshots", a.fg)
+			a.label(&a.markdownFonts.minor, c.x, c.y+24+a.extensionPx(18), "Screenshots", a.fg)
 		}
 		c.y += 36 + a.extensionPx(24)
 		for _, hash := range e.Screenshots {
@@ -76,12 +76,17 @@ func (a *app) listingDetails(c settingsColumn, paint bool) int {
 			d.lines = e.PlainReadmeLines()
 		}
 		c.y += 16
-		key := extensionWrap{face: a.readmeFonts.body.Face, width: c.w}
-		if d.readme == nil || d.readme.key != key {
-			d.readme = a.layoutReadme(d.lines, key)
+		if l := d.readme; l == nil || l.fonts != a.markdownFonts || l.width != c.w || l.palette != a.palette {
+			d.readme = a.layoutMarkdown(d.lines, c.w)
 		}
 		if paint {
-			a.drawReadme(c, d.readme)
+			hot := 0
+			for i, link := range d.readme.links {
+				if a.control(firstReadmeLink+setting(i), box{c.x + link.x, c.y + link.y, link.w, link.h}) {
+					hot = i + 1
+				}
+			}
+			a.drawMarkdown(d.readme, c.x, c.y, cursor{}, hot)
 		}
 		c.y += d.readme.height
 	}
@@ -90,8 +95,8 @@ func (a *app) listingDetails(c settingsColumn, paint bool) int {
 
 // A zero card ID is the expanded, non-clickable card on the detail page.
 func (a *app) listingCard(c settingsColumn, e listing, id setting, paint bool) int {
-	a.prepareReadmeFonts()
-	f := a.readmeFonts
+	a.prepareMarkdownFonts()
+	f := a.markdownFonts
 	detail := id == 0
 	px := a.extensionPx
 	metaStep, bodyStep := px(21), px(24)

@@ -2,7 +2,7 @@ package main
 
 import "math"
 
-type readmeFonts struct {
+type markdownFonts struct {
 	body, strong, italic, code, meta face
 	title, section, minor            face
 }
@@ -12,15 +12,15 @@ func (a *app) extensionPx(n int) int {
 	return int(math.Round(a.prefs.InterfaceSize * float64(n) / 16))
 }
 
-func (a *app) prepareReadmeFonts() {
+func (a *app) prepareMarkdownFonts() {
 	p := a.painter
-	if p.readmeFonts != nil {
+	if p.markdownFonts != nil {
 		return
 	}
 	px := func(n float64) float64 {
 		return p.scale.fontPixels(math.Round(a.prefs.InterfaceSize*n/8) / 2)
 	}
-	p.readmeFonts = &readmeFonts{
+	p.markdownFonts = &markdownFonts{
 		body:    newFace(p.systemFonts.sans, px(16)),
 		meta:    newFace(p.systemFonts.sans, px(14)),
 		strong:  p.systemFonts.strongFacePixels(px(16)),
@@ -32,6 +32,6 @@ func (a *app) prepareReadmeFonts() {
 	}
 }
 
-func (f *readmeFonts) faces() []*face {
+func (f *markdownFonts) faces() []*face {
 	return []*face{&f.meta, &f.body, &f.strong, &f.italic, &f.code, &f.title, &f.section, &f.minor}
 }

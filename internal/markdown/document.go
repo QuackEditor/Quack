@@ -1,6 +1,4 @@
-// Package readme renders registry Markdown for both the website and quack-ext.
-// Block types come from the Markdown syntax tree. Raw HTML is never emitted.
-package readme
+package markdown
 
 import (
 	"net/url"
@@ -10,38 +8,50 @@ import (
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension"
 	ext "github.com/yuin/goldmark/extension/ast"
+	"github.com/yuin/goldmark/parser"
 	"github.com/yuin/goldmark/text"
 
 	"github.com/QuackEditor/Quack/internal/lspbridge"
-	"github.com/QuackEditor/Quack/internal/markdown"
+	"github.com/QuackEditor/Quack/internal/markup"
 	"github.com/QuackEditor/Quack/internal/registry"
 )
 
 // Only Markdown links and explicit autolinks (<https://...>) are clickable.
-var parser = goldmark.New(goldmark.WithExtensions(extension.Table, extension.Strikethrough, extension.TaskList)).Parser()
+var readmeParser = goldmark.New(goldmark.WithExtensions(extension.Table, extension.Strikethrough, extension.TaskList)).Parser()
 
 type document struct {
 	src   []byte
 	base  *url.URL
-	lines []registry.ReadmeLine
+	lines markup.Document
 }
 
-func Render(e registry.Entry) []registry.ReadmeLine {
+func Readme(e registry.Entry) markup.Document {
 	if e.ReadmeMarkdown == "" {
 		return e.PlainReadmeLines()
 	}
-	d := document{src: []byte(strings.ReplaceAll(e.ReadmeMarkdown, "\r\n", "\n")), lines: []registry.ReadmeLine{}}
+	var base *url.URL
 	if registry.ValidURL(e.Repository) && registry.ValidCommit(e.Commit) {
-		d.base, _ = url.Parse(e.WebURL() + "/blob/" + e.Commit + "/")
+		base, _ = url.Parse(e.WebURL() + "/blob/" + e.Commit + "/")
 	}
-	root := parser.Parse(text.NewReader(d.src))
+	return blocks(e.ReadmeMarkdown, base, readmeParser)
+}
+
+// Pages retain GFM autolinks but have no repository against which to
+// resolve relative destinations.
+func Page(source string) markup.Document {
+	return blocks(source, nil, gfmParser)
+}
+
+func blocks(source string, base *url.URL, p parser.Parser) markup.Document {
+	d := document{src: []byte(strings.ReplaceAll(source, "\r\n", "\n")), base: base, lines: markup.Document{}}
+	root := p.Parse(text.NewReader(d.src))
 	for n := root.FirstChild(); n != nil; n = n.NextSibling() {
 		start := len(d.lines)
 		if start > 0 {
-			d.lines = append(d.lines, registry.ReadmeLine{Kind: "space"})
+			d.lines = append(d.lines, markup.Block{Kind: "space"})
 		}
 		before := len(d.lines)
-		d.block(n, "paragraph")
+		d.block(n, "paragraph", 0)
 		if len(d.lines) == before {
 			d.lines = d.lines[:start]
 		}
@@ -49,19 +59,19 @@ func Render(e registry.Entry) []registry.ReadmeLine {
 	return d.lines
 }
 
-func (d *document) inlines(block ast.Node) []registry.ReadmeSpan {
-	var parts []registry.ReadmeSpan
-	markdown.Inlines(block, d.src, d.base, func(value string, run lspbridge.HoverRun) {
+func (d *document) inlines(block ast.Node) []markup.Span {
+	var parts []markup.Span
+	inlines(block, d.src, d.base, func(value string, run lspbridge.HoverRun) {
 		if run.URL != "" && !registry.WebLink(run.URL) {
 			run.URL = ""
 		}
-		parts = append(parts, registry.ReadmeSpan{Text: registry.CleanReadmeText(value), Style: run.Style, URL: run.URL})
+		parts = append(parts, markup.Span{Text: registry.CleanReadmeText(value), Style: run.Style, URL: run.URL})
 	})
 	return parts
 }
 
-func (d *document) block(n ast.Node, kind string) {
-	line := registry.ReadmeLine{Kind: kind}
+func (d *document) block(n ast.Node, kind string, depth int) {
+	line := markup.Block{Kind: kind}
 	switch v := n.(type) {
 	case *ast.Heading:
 		switch v.Level {
@@ -80,7 +90,7 @@ func (d *document) block(n ast.Node, kind string) {
 		}
 	case *ast.Blockquote:
 		for child := n.FirstChild(); child != nil; child = child.NextSibling() {
-			d.block(child, "quote")
+			d.block(child, "quote", depth)
 		}
 		return
 	case *ast.ThematicBreak:
@@ -88,17 +98,20 @@ func (d *document) block(n ast.Node, kind string) {
 	case *ast.CodeBlock, *ast.FencedCodeBlock:
 		code := strings.TrimSuffix(string(n.Lines().Value(d.src)), "\n")
 		line.Kind = "code"
-		line.Parts = []registry.ReadmeSpan{{Text: registry.CleanReadmeText(strings.ReplaceAll(code, "\t", "    "))}}
+		if fence, ok := n.(*ast.FencedCodeBlock); ok {
+			line.Language = string(fence.Language(d.src))
+		}
+		line.Parts = []markup.Span{{Text: registry.CleanReadmeText(strings.ReplaceAll(code, "\t", "    "))}}
 	case *ast.List:
 		number := v.Start
 		first := len(d.lines)
 		for item := n.FirstChild(); item != nil; item = item.NextSibling() {
 			for child := item.FirstChild(); child != nil; child = child.NextSibling() {
 				if child.Kind() != ast.KindTextBlock && child.Kind() != ast.KindParagraph {
-					d.block(child, "paragraph")
+					d.block(child, "paragraph", depth+1)
 					continue
 				}
-				line := registry.ReadmeLine{Kind: "item", Parts: d.inlines(child), Ordered: v.IsOrdered(), Number: number}
+				line := markup.Block{Kind: "item", Depth: depth, Parts: d.inlines(child), Ordered: v.IsOrdered(), Number: number}
 				i := len(d.lines)
 				line.First = i == first || d.lines[i-1].Kind != "item" || d.lines[i-1].Ordered != line.Ordered
 				line.Last = true
@@ -112,7 +125,7 @@ func (d *document) block(n ast.Node, kind string) {
 		return
 	case *ext.Table:
 		for row := n.FirstChild(); row != nil; row = row.NextSibling() {
-			l := registry.ReadmeLine{Kind: "table", First: row.Kind() == ext.KindTableHeader, Last: row.NextSibling() == nil}
+			l := markup.Block{Kind: "table", First: row.Kind() == ext.KindTableHeader, Last: row.NextSibling() == nil}
 			for cell := row.FirstChild(); cell != nil; cell = cell.NextSibling() {
 				l.Cells = append(l.Cells, d.inlines(cell))
 			}

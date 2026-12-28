@@ -19,7 +19,8 @@ import (
 	"time"
 
 	"github.com/QuackEditor/Quack/internal/extbridge"
-	"github.com/QuackEditor/Quack/internal/readme"
+	md "github.com/QuackEditor/Quack/internal/markdown"
+	"github.com/QuackEditor/Quack/internal/markup"
 	"github.com/QuackEditor/Quack/internal/registry"
 )
 
@@ -256,7 +257,7 @@ func TestWebLinkMenu(t *testing.T) {
 	e.ReadmeMarkdown = "## Usage\n\nRead the [manual](https://example.org/doc)"
 	a.extensions.catalog.byID = map[string]listing{e.ID: {Entry: e, source: registry.Official}}
 	a.showListing(e.ID)
-	a.settings.discovery.lines = readme.Render(e)
+	a.settings.discovery.lines = md.Readme(e)
 	a.settingsView()
 	seen := 0
 	for _, c := range a.settings.controls {
@@ -303,22 +304,22 @@ func TestRegistryReadmeHeadingFonts(t *testing.T) {
 	a := settingsApp(1000)
 	e := pondListing()
 	e.Readme = "Pond\n\nInstall\n\nOpen Settings."
-	plain := a.layoutReadme(readme.Render(e), extensionWrap{width: 810})
+	plain := a.layoutMarkdown(md.Readme(e), 810)
 	for _, block := range plain.blocks {
-		if block.pieces[0].font != &a.readmeFonts.body {
+		if block.pieces[0].font != &a.markdownFonts.body {
 			t.Fatal("styled a plain paragraph as a heading")
 		}
 	}
 	for _, level := range []int{2, 3} {
 		e.ReadmeMarkdown = "# Pond\n\n" + strings.Repeat("#", level) + " Install\n\nOpen Settings."
-		layout := a.layoutReadme(readme.Render(e), extensionWrap{width: 810})
+		layout := a.layoutMarkdown(md.Readme(e), 810)
 		title, section, body := layout.blocks[0], layout.blocks[1], layout.blocks[2]
-		want := &a.readmeFonts.section
+		want := &a.markdownFonts.section
 		if level == 3 {
-			want = &a.readmeFonts.minor
+			want = &a.markdownFonts.minor
 		}
-		if title.pieces[0].font != &a.readmeFonts.title || section.pieces[0].font != want ||
-			body.pieces[0].font != &a.readmeFonts.body || section.h <= body.h || title.h <= section.h {
+		if title.pieces[0].font != &a.markdownFonts.title || section.pieces[0].font != want ||
+			body.pieces[0].font != &a.markdownFonts.body || section.h <= body.h || title.h <= section.h {
 			t.Fatalf("level %d lost the README heading hierarchy", level)
 		}
 	}
@@ -496,15 +497,15 @@ func TestRegistryInterfaceSize(t *testing.T) {
 	for _, size := range []float64{10, 12.5, 16, 24, 36} {
 		a.prefs.InterfaceSize = size
 		a.fonts()
-		a.prepareReadmeFonts()
-		f := a.readmeFonts
+		a.prepareMarkdownFonts()
+		f := a.markdownFonts
 		if f.body.Metrics() != a.files.Metrics() || f.italic.Metrics() != a.files.Metrics() {
 			t.Fatal("paragraph size differs from interface", size)
 		}
 		if !(f.meta.Metrics().Height < f.body.Metrics().Height && f.body.Metrics().Height < f.minor.Metrics().Height && f.minor.Metrics().Height < f.section.Metrics().Height && f.section.Metrics().Height < f.title.Metrics().Height) {
 			t.Fatal("lost type hierarchy", size)
 		}
-		l := a.layoutReadme([]registry.ReadmeLine{{Kind: "paragraph"}}, extensionWrap{width: 800})
+		l := a.layoutMarkdown(markup.Document{{Kind: "paragraph"}}, 800)
 		if l.height <= last {
 			t.Fatal("paragraph spacing did not scale", size, l.height)
 		}

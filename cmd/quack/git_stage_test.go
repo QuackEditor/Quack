@@ -557,3 +557,27 @@ func TestGitStageBOM(t *testing.T) {
 		}
 	}
 }
+
+func TestGitCommitClickAway(t *testing.T) {
+	a := scrollApp()
+	a.h = 700
+	a.files = a.ui
+	a.git.branch = "main"
+	a.toggleGitView()
+	a.commit.set("draft")
+	l := a.commitLayout()
+	click := func(x, y int) {
+		a.mouse(event{kind: evDown, button: 1, x: x, y: y})
+		a.mouse(event{kind: evUp, button: 1, x: x, y: y})
+	}
+	for _, outside := range []box{{x: l.frame.x, y: l.frame.y - 2}, l.button, {x: 5, y: a.searchRow().y - 2}} {
+		click(l.field.x+1, l.field.y+1)
+		if a.focus != "commit" {
+			t.Fatal(a.focus)
+		}
+		click(outside.x, outside.y)
+		if a.focus == "commit" || a.commit.text != "draft" {
+			t.Fatal(outside, a.focus, a.commit.text)
+		}
+	}
+}

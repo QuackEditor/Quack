@@ -317,6 +317,12 @@ func (a *app) mouse(e event) {
 	a.bindEditor()
 	a.syncFind()
 	a.setSymbolModifier(e)
+	if e.kind == evDown && a.focus == "commit" && a.gitView != nil && a.dialog == "" && a.settings == nil && !a.popupOpen() {
+		l := a.commitLayout()
+		if !l.frame.has(e.x, e.y) || l.button.has(e.x, e.y) || l.amend.has(e.x, e.y) {
+			a.focus, a.paint = "tree", true
+		}
+	}
 	if a.titleBarMouse(e) {
 		return
 	}

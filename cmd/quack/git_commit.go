@@ -248,7 +248,10 @@ func (a *app) commitMouse(e event) bool {
 		f.top = clamp(f.top-int(e.dy), 0, max(0, len(f.lines)-l.visible))
 	case evMouse:
 		if a.win != nil {
-			icon := cursorText
+			icon := cursorArrow
+			if l.frame.has(e.x, e.y) {
+				icon = cursorText
+			}
 			if l.amend.has(e.x, e.y) && a.canAmend() {
 				icon = cursorHand
 			} else if button {
@@ -264,8 +267,8 @@ func (a *app) commitMouse(e event) bool {
 			return true
 		}
 		a.stopScroll()
-		if l.amend.has(e.x, e.y) && a.canAmend() {
-			if a.gitJob == nil {
+		if l.amend.has(e.x, e.y) {
+			if a.canAmend() && a.gitJob == nil {
 				a.toggleAmend()
 			}
 			return true
@@ -279,6 +282,9 @@ func (a *app) commitMouse(e event) bool {
 			} else if a.canCancelGit() {
 				a.drag = "commitCancel"
 			}
+			return true
+		}
+		if !l.frame.has(e.x, e.y) {
 			return true
 		}
 		a.focus, a.drag = "commit", "commitText"

@@ -35,6 +35,18 @@ func waitWrappedMap(t *testing.T, a *app) {
 	t.Fatal("no map result")
 }
 
+func TestWrappedMinimapSpacing(t *testing.T) {
+	a := wrappedMapApp("example.txt", strings.Repeat("x", 60))
+	a.w = a.codeX() + 60*a.cw + a.prefs.MinimapWidth + 2 + 5
+	if got := a.editorList().count; got != 1 {
+		t.Fatalf("with 5px extra space got %d rows, want 1", got)
+	}
+	a.w--
+	if got := a.editorList().count; got != 2 {
+		t.Fatalf("with 4px extra space got %d rows, want 2", got)
+	}
+}
+
 func TestWrappedMinimapStableTrack(t *testing.T) {
 	// The long paragraph sits beyond the editor's initial measured range.
 	a := wrappedMapApp("example.txt", strings.Repeat("short\n", 70)+strings.Repeat("word ", 960)+"\n"+strings.Repeat("short\n", 54))

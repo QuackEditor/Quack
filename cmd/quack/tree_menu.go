@@ -70,7 +70,7 @@ func (m *treeMenu) treeItems() []treeAction {
 	if m.fileTree {
 		items = append(items, treeAction{"collapseAll", "Collapse All", iconCollapseAll})
 	}
-	if m.item.name != "" && !m.remote {
+	if m.hasDelete() {
 		items = append(items, treeActions[len(treeActions)-1])
 	}
 	return items
@@ -148,7 +148,19 @@ func (m *treeMenu) count() int {
 	}
 	return m.nativeCount()
 }
-func (m *treeMenu) extensionRow(i int) bool { return m.extension != nil && i == m.nativeCount() }
+
+func (m *treeMenu) hasDelete() bool { return m.item.name != "" && !m.remote }
+
+// Keep Delete last, with the extension group immediately above its divider.
+func (m *treeMenu) extensionIndex() int {
+	n := m.nativeCount()
+	if m.fileTree && m.hasDelete() {
+		return n - 1
+	}
+	return n
+}
+
+func (m *treeMenu) extensionRow(i int) bool { return m.extension != nil && i == m.extensionIndex() }
 
 func (m *treeMenu) nativeCount() int {
 	if m.gitOnly {
@@ -181,8 +193,14 @@ func (m *treeMenu) standardCount() int {
 	return len(m.treeItems())
 }
 func (m *treeMenu) action(i int) treeAction {
-	if m.extensionRow(i) {
-		return treeAction{"extension", m.extension.label, iconExtension}
+	if m.extension != nil {
+		at := m.extensionIndex()
+		if i == at {
+			return treeAction{"extension", m.extension.label, iconExtension}
+		}
+		if i > at {
+			i--
+		}
 	}
 	if m.actions != nil {
 		return treeAction{"revision", m.actions[i].label, m.actions[i].icon}

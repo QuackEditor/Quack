@@ -161,7 +161,7 @@ func generateSite(idx *registry.Index, root, source, docs string) error {
 	if err != nil {
 		return err
 	}
-	if err := writeGallery(filepath.Join(root, "themes"), tmpl); err != nil {
+	if err := writeGallery(filepath.Join(root, "themes"), tmpl, navigation, support); err != nil {
 		return err
 	}
 	// Only this generated subtree is replaced, including any removed listings.
@@ -222,9 +222,14 @@ func generateSite(idx *registry.Index, root, source, docs string) error {
 
 // The gallery shares the Extensions icon with the homepage. Its catalog is
 // built from the same registry.json after the directory has been written.
-func writeGallery(dir string, tmpl *template.Template) error {
-	var html bytes.Buffer
-	if err := tmpl.ExecuteTemplate(&html, "index.html", nil); err != nil {
+func writeGallery(dir string, tmpl *template.Template, navigation, support template.HTML) error {
+	// Insert the gallery controls after GitHub, before Support and the theme picker.
+	var controls, html bytes.Buffer
+	if err := tmpl.ExecuteTemplate(&controls, "gallery-controls", nil); err != nil {
+		return err
+	}
+	menu := strings.Replace(string(navigation), "</a>", "</a>"+controls.String(), 1)
+	if err := tmpl.ExecuteTemplate(&html, "index.html", page{Navigation: template.HTML(menu), Support: support}); err != nil {
 		return err
 	}
 	assets, err := fs.Sub(site, "themes/site")

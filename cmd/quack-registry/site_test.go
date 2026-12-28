@@ -105,6 +105,11 @@ func TestDirectory(t *testing.T) {
 		t.Fatal("expected GitHub, Extensions, Themes, then Support")
 	}
 	gallery := read("themes/index.html")
+	for _, want := range []string{">GitHub</a>", `id="support-open"`, `id="themes"`, `<dialog id="support">Current campaign</dialog>`} {
+		if strings.Count(gallery, want) != 1 {
+			t.Errorf("missing or duplicate gallery control %s", want)
+		}
+	}
 	if !strings.Contains(gallery, `id="extensions-icon"`) || !strings.Contains(gallery, `href="/style.css"`) ||
 		!strings.Contains(read("themes/gallery.js"), `from '/pond.js'`) || read("themes/fonts/FiraCode.woff2") == "" {
 		t.Fatal("missing gallery assets or shared navigation")

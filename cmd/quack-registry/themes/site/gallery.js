@@ -3,17 +3,23 @@ import { icon } from './icons.js'
 import { paint, prepare, screens } from './editor.js'
 
 const $ = selector => document.querySelector(selector)
-const grid = $('#grid'), viewer = $('#viewer'), stage = $('#stage'), help = $('#help')
+const grid = $('#grid'), viewer = $('#viewer'), stage = $('#stage'), help = $('#help'), support = $('#support')
 const query = $('#query'), collection = $('#collection'), sort = $('#sort'), favorites = $('#favorites')
 const compact = matchMedia('(max-width: 980px)')
 const motion = matchMedia('(prefers-reduced-motion: reduce)')
 const pond = startPond($('#pond'), $('#wordmark'), $('footer'))
 
 function motionChanged() {
-  pond.pause(motion.matches || viewer.open || help.open)
+  pond.pause(motion.matches || viewer.open || help.open || support.open)
 }
 motion.addEventListener('change', motionChanged)
-help.onclose = motionChanged
+support.onclose = help.onclose = motionChanged
+$('#support-open').onclick = () => { support.showModal(); motionChanged() }
+support.onclick = e => {
+  if (e.target !== support) return
+  const b = support.getBoundingClientRect()
+  if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) support.close()
+}
 $('#how').onclick = () => { help.showModal(); motionChanged() }
 $('#help .close').onclick = () => help.close()
 motionChanged()
@@ -46,12 +52,8 @@ function appearance(name) {
   try { localStorage.setItem('quack-theme', value) } catch {}
   pond.repaint()
 }
-for (const name of siteThemes) {
-  const button = el('button')
-  button.dataset.theme = name.toLowerCase()
-  button.append(el('span', 'swatch'), name)
-  button.onclick = () => { appearance(name); $('#themes').hidePopover() }
-  $('#themes').append(button)
+for (const button of $('#themes').children) {
+  button.onclick = () => { appearance(button.dataset.theme); $('#themes').hidePopover() }
 }
 appearance(siteThemes.find(t => t.toLowerCase() === document.documentElement.dataset.theme) || 'Quack')
 
@@ -562,7 +564,7 @@ $('#action').onclick = () => {
 }
 
 function keyboard(e) {
-  if (document.fullscreenElement || help.open || e.ctrlKey || e.metaKey || e.altKey || e.target.matches('input, select')) return
+  if (document.fullscreenElement || help.open || support.open || e.ctrlKey || e.metaKey || e.altKey || e.target.matches('input, select')) return
   if (viewer.open) {
     if (e.key === 'ArrowUp') changeScreen(screen-1)
     else if (e.key === 'ArrowDown') changeScreen(screen+1)

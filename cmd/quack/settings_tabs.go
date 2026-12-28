@@ -60,6 +60,7 @@ func (a *app) showSettings(group settingsGroup) {
 		s.focus = shortcutFilter // ready to type
 	}
 	s.controls = s.controls[:0] // the next frame places the new ones
+	s.values = s.values[:0]
 	a.paint = true
 }
 

@@ -91,6 +91,7 @@ type settingsPage struct {
 	beforeHover    *palette
 	logoHover      setting
 	controls       []settingControl
+	values         []settingControl // double-click targets, outside the keyboard tab order
 	focus, pressed setting
 	scroll         position
 	height         int
@@ -488,11 +489,50 @@ func (s *settingsPage) factorAt(c sliderControl, x int) float64 {
 	return c.clamp(c.low + v*(c.high-c.low))
 }
 
+// A stepper identifies its value by the minus button. Slider tracks and
+// their steppers share the same preference, including the original tab shape.
+func (a *app) resetSettingValue(id setting) {
+	p, base := a.prefs, defaults()
+	switch id {
+	case interfaceDown:
+		p.InterfaceSize = base.InterfaceSize
+	case sizeDown:
+		p.FontSize = base.FontSize
+	case heightDown:
+		p.LineHeight = base.LineHeight
+	case scaleDown:
+		p.Scale = base.Scale
+	case mapNarrower:
+		p.MinimapWidth = base.MinimapWidth
+	case fetchLess:
+		p.FetchMinutes = base.FetchMinutes
+		a.syncUI.auto = time.Time{}
+	default:
+		c := p.sliderControl(id)
+		*c.value = *base.sliderControl(id).value
+		a.settings.focus = c.slider
+	}
+	if p != a.prefs {
+		a.applyPreferences(p)
+	}
+}
+
 func (a *app) settingsMouse(e event) {
 	topBar := a.barHeight()
 	s := a.settings
 	x, y := e.x, e.y
 	button, id := a.strip.hit(x, y), a.settingsHit(x, y)
+	var reset setting
+	if id.slider() {
+		reset = id
+	} else if !s.open && y >= topBar && id == 0 {
+		for _, v := range s.values {
+			if v.has(x, y) {
+				reset = v.id
+				break
+			}
+		}
+	}
 	filter := id == shortcutFilter || id == extensionFilter || s.open && id != 0 && id == s.family
 	group, overTab := s.tabAt(x, y)
 	a.paint = true
@@ -502,7 +542,7 @@ func (a *app) settingsMouse(e event) {
 		icon := cursorArrow
 		if e.resizeCursor != 0 {
 			icon = e.resizeCursor
-		} else if !s.open && (button != noButton || id != 0 || overTab) {
+		} else if !s.open && (button != noButton || id != 0 || reset != 0 || overTab) {
 			icon = cursorHand
 		}
 		if filter {
@@ -547,19 +587,12 @@ func (a *app) settingsMouse(e event) {
 		} else if filter {
 			s.focus = id
 			a.clickInput(&s.keys.filter, s.keys.filterBox, e)
+		} else if e.clicks == 2 && reset != 0 {
+			// Don't let motion or release replace the default with the pointer position.
+			s.pressed = 0
+			a.resetSettingValue(reset)
 		} else if id.slider() {
-			s.focus = id
-			if e.clicks == 2 {
-				// Don't let motion or release replace the default with the pointer position.
-				s.pressed = 0
-				p, base := a.prefs, defaults()
-				*p.sliderControl(id).value = *base.sliderControl(id).value
-				if p != a.prefs {
-					a.applyPreferences(p)
-				}
-				return
-			}
-			s.pressed = id
+			s.pressed, s.focus = id, id
 			s.dragFactor = s.factorAt(a.prefs.sliderControl(id), x)
 		} else if s.open && s.menu.has(x, y) && x >= s.menu.x+s.menu.w-scrollW && a.fontList().limit() > 0 {
 			a.startDrag(a.fontList(), y, "fonts")

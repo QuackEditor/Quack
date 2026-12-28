@@ -825,6 +825,8 @@ After closing the editor, reopen the same project and use the sidebar to resume.
 
 Click anywhere else on **Unstaged** or **Staged** to see all the files and changes in that section on one page, even when the list is collapsed. The Unstaged overview compares the staging area with files on disk, including untracked files. Click a file heading to open its comparison, or double-click a line to jump to it. **F7** and **Shift+F7** step through changes across files.
 
+Use **Stage File** or **Unstage File** in a file heading to move the whole file. To move just one block of changes, use **Stage Hunk** or **Unstage Hunk** beside its `@@` heading. In narrow windows these buttons show **+** or **−**. Hunk actions use the saved text shown in the overview and leave unsaved drafts alone. **Stage File** asks before saving an edited draft.
+
 A partly staged file appears in both sections. For example, if the last commit has `height=100`, the staging area has `height=120` and your draft has `height=140`, the two entries show different comparisons.
 
 | Section | Left | Right | Click a change marker in Unified or Split |
@@ -835,7 +837,7 @@ A partly staged file appears in both sections. For example, if the last commit h
 - Click **+** beside a file in the sidebar to stage it or **−** to unstage it. You can also right-click and choose **Stage File**, **Unstage File** or [**Discard Changes**](#discard-changes-to-a-file). Use these actions for binary files or files beyond the text preview limits.
 - If a file differs from its staged version only in its line endings or the final newline, there is no change to click and the heading says **Line endings differ**. Stage the whole file to include it.
 - Select changed lines and right-click **Stage Selection** or **Unstage Selection**. **Ctrl+click** combines separate red and green lines across the panes. For a replacement, include both the old lines to remove and the new lines to add. Selecting only a green line keeps the old text.
-- If the file has unsaved edits, Quack asks before saving the whole file. Only the chosen changes enter the staging area. Restoring a block edits the draft without saving or staging it.
+- When staging selected lines from an edited draft, Quack asks before saving the whole file. Only the chosen changes enter the staging area. Restoring a block edits the draft without saving or staging it.
 - In **Gutter**, click a marker in the working file to see removed lines. Drag over the red lines to select individual deletions, or right-click a deletion marker and choose **Stage Deletion**.
 
 Type a message at the bottom of the tree. **Enter** adds a line. Click the **checkmark** in the corner of the message field or press **Ctrl+Enter** in it to commit the staged changes. The checkmark lights up when there is something to commit. Point at it to see how many files it includes. During a merge, rebase, cherry-pick or revert it continues the operation. A merge uses your message. The others keep the original ones. If Git rejects the commit, the message stays in the field. If a hook or filter takes longer than two seconds, the checkmark becomes a red **×**, which stops the running commit or staging operation. A commit that Git has already created stays.

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -32,6 +33,7 @@ type overviewLine struct {
 type overviewFile struct {
 	stagedFile
 	name           string
+	disk           os.FileInfo // untracked contents shown in Git Changes
 	lines          []overviewLine
 	added, removed int
 	left           int    // changed or context lines beyond the limits
@@ -285,6 +287,12 @@ func readPatch(in io.Reader) ([]overviewFile, error) {
 			patch++
 		case f == nil:
 			return nil, invalid
+		case strings.HasPrefix(s, "index ") && f.kind != gitDeleted && strings.Trim(f.after, "0") == "":
+			// For a working file --raw gives zeros. The patch has its actual ID.
+			_, ids, ok := strings.Cut(s, "..")
+			if ok {
+				f.after, _, _ = strings.Cut(ids, " ")
+			}
 		case strings.HasPrefix(s, "@@ "):
 			var ok bool
 			if old, oldLeft, line, left, ok = chunkRange(s); !ok {
@@ -581,6 +589,10 @@ func (a *app) drawOverviewHead(f *overviewFile, y, h int, over bool) {
 	a.icon(foldIcon(!f.folded), x+14, mid, a.dim)
 	a.fileIcon(x+28, mid, f.name)
 	right := a.w - scrollW - 8
+	if b, action := a.overviewStageButton(f, overviewHead, y, h); b.w > 0 {
+		a.drawOverviewStage(b, action, over)
+		right = b.x - 10
+	}
 	count := func(sign string, n int, color ink) {
 		if n > 0 {
 			label := sign + strconv.Itoa(n)
@@ -672,7 +684,12 @@ func (a *app) drawOverview(o *commitOverview) {
 			if selected {
 				a.fill(x, y, w, s.stride, a.selection)
 			}
-			a.note(text, note, a.fitName(&a.small, line.text, max(0, a.w-scrollW-text)), a.dim)
+			right := a.w - scrollW
+			if b, action := a.overviewStageButton(f, r.line, y, s.stride); b.w > 0 {
+				a.drawOverviewStage(b, action, hovering && over == r)
+				right = b.x - 8
+			}
+			a.note(text, note, a.fitName(&a.small, line.text, max(0, right-text)), a.dim)
 			continue
 		}
 		color := a.dim
@@ -789,10 +806,11 @@ func (a *app) overviewMouse(e event) bool {
 		return false
 	}
 	r, ok := a.overviewAt(e.x, e.y)
+	stage := ok && a.overviewStageAt(o, r, e.x, e.y)
 	if e.kind == evMouse {
 		if a.win != nil {
 			icon := cursorArrow
-			if ok && r.line == overviewHead || a.revisionClose().has(e.x, e.y) {
+			if stage || ok && r.line == overviewHead || a.revisionClose().has(e.x, e.y) {
 				icon = cursorHand
 			}
 			a.win.pointer(icon)
@@ -817,6 +835,11 @@ func (a *app) overviewMouse(e event) bool {
 		a.startDrag(s, e.y, "overviewScroll")
 	case !ok:
 		o.picked = false
+	case stage:
+		// The next file or hunk can move under a second click.
+		if e.clicks < 2 {
+			a.stageOverview(&o.files[r.file], r.line)
+		}
 	case r.line == overviewHead:
 		if e.x < a.Width+28 {
 			a.foldOverview(o, r.file)

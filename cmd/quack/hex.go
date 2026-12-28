@@ -135,9 +135,10 @@ func (a *app) hexView(d *document) {
 	g := a.hexGrid()
 	c, at := d.main(), d.hexOffset()
 	base := a.codeBaseline(a.Font)
-	a.clip = box{a.Width + 1, topBar, a.codeRight() - a.Width - 1, s.height + s.inset}
+	a.clip = box{a.Width + 1, topBar, a.w - a.Width - 1, s.height + s.inset}
 	a.fill(a.Width+1, topBar, a.w-a.Width, s.inset, a.pane)
 	a.fill(a.Width+1, s.top()-1, a.w-a.Width, 1, a.border)
+	a.clip.w = a.codeRight() - a.clip.x
 	baseline := topBar + s.inset/2 + 4
 	if g.digits != 0 {
 		a.label(&a.caption, g.offset, baseline, "OFFSET", a.dim)

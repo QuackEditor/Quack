@@ -121,6 +121,11 @@ func check(dir string) *report {
 	if m == nil {
 		return r
 	}
+	for id, spec := range m.WebViews {
+		if _, err := webEntry(dir, m, extbridge.Data(map[string]string{"view": id})); err != nil {
+			r.Problems = append(r.Problems, problem{Code: "webview", File: spec.Entry, Message: err.Error()})
+		}
+	}
 	for _, text := range m.ServerConflicts() {
 		r.Problems = append(r.Problems, problem{Code: "languageServers", File: extbridge.ManifestName, Line: 1, Column: 1, Message: text, Fix: "Remove it from languages"})
 	}
@@ -144,7 +149,7 @@ func check(dir string) *report {
 					r.add("inlineHints", errors.New("Call inlineHints.register in activate"))
 				}
 			}
-			for _, v := range [][2]string{{"command", "commands.register(%q, { run })"}, {"view", "views.register(%q, { items })"}} {
+			for _, v := range [][2]string{{"command", "commands.register(%q, { run })"}, {"view", "views.register(%q, { items })"}, {"webview", "webviews.register(%q, { onMessage })"}} {
 				for _, id := range x.missing(v[0]) {
 					r.Problems = append(r.Problems, problem{Code: v[0], File: extbridge.ManifestName, Line: 1, Column: 1,
 						Message: fmt.Sprintf("The %s %q has no handler", v[0], id),

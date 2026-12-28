@@ -93,6 +93,28 @@ A page covers the editor until you close it or open a file. You can select and c
 
 A running extension can also show a label at the right of the status bar. Clicking it runs one of the extension's commands. It is hidden in a narrow window.
 
+### WebViews
+
+On local Linux projects, API 7 extensions can open a packaged page in the right sidebar or an editor tab. The first use may offer to [download the WebView runtime](guide.md#webview-prototype). Choose **Move to Tab** or **Dock Right** above the page to keep the same running page, draft and program. Each position holds one WebView. Close the other view first if the position is occupied.
+
+A WebView can also own one interactive program. The project approval lists its command. The program runs in the project directory with your account's access. The extension can send it input and read its output. Closing the page, reloading extensions or revoking permission ends the program.
+
+For extension authors, declare `"webviews": { "chat": { "title": "Chat", "entry": "dist/chat.html" } }` in `quack.json`. Ship one self-contained UTF-8 HTML file up to 1 MiB with inline scripts and styles. Register the page and a command in `activate`.
+
+```ts
+webviews.register("chat", {
+  onOpen: (_, view) => view.postMessage({ ready: true }),
+  onMessage: (_, view, message) => view.postMessage({ received: message }),
+})
+commands.register("chat", {
+  async run(ctx) { await ctx.showWebView("chat", { location: "right" }) },
+})
+```
+
+The packaged page uses `window.quack.postMessage(value)` to send JSON up to 64 KiB and `window.quack.onMessage(fn)` to receive JSON up to 256 KiB. Register the listener before DOMContentLoaded. Ordinary browser pages have no bridge. The editor supplies CSS variables including `--quack-background`, `--quack-foreground`, `--quack-accent`, `--quack-font` and `--quack-size`.
+
+Call `view.startProcess` in `onOpen` with an ID from `permissions.processes` to exchange newline-delimited JSON. Each entry is a fixed array of program and arguments. Keep session state on the extension side and restore the page if a browser recovery calls `onOpen` again. See the [API types](../extensions/sdk/quack.d.ts) for the callbacks and the fake editor.
+
 ### Logins
 
 Some extensions can use your account on a service. Quack asks for the login, not the extension, and the choice counts for one project. You can paste a token, use the login that Git has for the same site, or let Quack run a program such as `gh` if the extension names one. The approval shows the whole command.

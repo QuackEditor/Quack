@@ -58,7 +58,9 @@ func (a *app) webKey(e event) bool {
 				a.webAddress(p)
 			}
 		case "R":
-			v.send(p.id, "reload")
+			if p.extension == nil {
+				v.send(p.id, "reload")
+			}
 		case "V":
 			text := clipboard()
 			if len(text) > 1<<20 {
@@ -152,6 +154,10 @@ func (a *app) webMouse(e event) bool {
 						a.closePage()
 					} else {
 						a.closeWeb(slot)
+					}
+				} else if p.extension != nil && reload.has(e.x, e.y) {
+					if err := a.moveWeb(slot); err != nil {
+						a.message(err.Error())
 					}
 				} else if v.state == "ready" {
 					a.focusWeb(slot)

@@ -122,3 +122,22 @@ test("wrong", async () => {
   await run("wrong")
   assert.equal(editor.notices[0]?.text, "InvalidArgument PermissionDenied InvalidArgument InvalidArgument InvalidArgument undefined undefined")
 })
+
+test("moving an open WebView keeps one page and one process", async () => {
+  await run("chat")
+  const page = editor.webView("chat")!
+  assert.equal(page.location, "right")
+  assert.equal(page.program, "agent")
+  await page.postMessage("from page")
+  await page.output("from program")
+  await run("move")
+  assert.ok(page === editor.webView("chat"))
+  assert.equal(page.location, "tab")
+  assert.equal(page.messages, ["from page", "from program"])
+  assert.equal(page.input, [{ init: true }])
+  page.close()
+  assert.equal(editor.webView("chat"), undefined)
+  assert.equal(page.program, undefined)
+  await run("chat")
+  assert.ok(page !== editor.webView("chat"))
+})

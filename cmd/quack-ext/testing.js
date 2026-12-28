@@ -8,7 +8,7 @@ const hintRuns = new Map()
 let api, state
 
 const fresh = () => ({
-  annotations: new Map(),
+  webviews: new Map(), annotations: new Map(),
   symbols: [], diagnostics: [], copied: [], previews: [], diff: { patch: "", truncated: false, skippedDrafts: 0 },
   projectStorage: new Map(), drafts: [], changes: [],
   active: undefined, documents: new Map(), files: new Map(), routes: [], requests: [], answers: [],
@@ -75,7 +75,64 @@ const values = (prefix, field) => ({
   [prefix + ".remove"]: ({ key }) => { state[field].delete(key); return null },
 })
 
+// Do not run external programs in tests. Feed output into the same
+// asynchronous pump as the real editor, including its acknowledgement.
+const web = id => {
+  const page = state.webviews.get(id)
+  if (!page) reject("Cancelled", "The WebView was closed")
+  return page
+}
+let nextView = 0
 const methods = {
+  async "webviews.show"({ view, location }) {
+    const pages = Array.from(state.webviews.values())
+    if (pages.some(p => p.location === location && p.view !== view)) reject("Busy", "WebView position in use")
+    const old = pages.find(p => p.view === view)
+    if (old) { old.location = location; return old.instance }
+    const instance = ++nextView
+    const page = {
+      instance, view, location, messages: [], input: [], process: 0,
+      postMessage: payload => start("webviews.message", { instance, view, payload }),
+      async output(message) {
+        if (!page.read) throw Error("The program is not reading output")
+        const read = page.read
+        page.read = null
+        await new Promise(resolve => {
+          page.ack = resolve
+          read({ messages: [message] })
+        })
+      },
+      close() {
+        methods["webviews.stop"]({ instance })
+        state.webviews.delete(instance)
+        api.event("webviews.dispose", instance)
+      },
+    }
+    state.webviews.set(instance, page)
+    await start("webviews.message", { instance, view, action: "ready" })
+    return instance
+  },
+  "webviews.post"({ instance, payload }) { web(instance).messages.push(payload) },
+  "webviews.start"({ instance, program }) {
+    const page = web(instance)
+    if (page.program) reject("Busy", "Already running")
+    page.program = program
+    return ++page.process
+  },
+  "webviews.send"({ instance, payload }) { web(instance).input.push(payload) },
+  "webviews.next"({ instance }) {
+    const page = web(instance)
+    return new Promise(resolve => {
+      page.read = resolve
+      if (page.ack) { page.ack(); page.ack = null }
+    })
+  },
+  "webviews.stop"({ instance }) {
+    const page = web(instance)
+    if (page.read) page.read({ exit: "Stopped" })
+    if (page.ack) page.ack()
+    page.program = page.read = page.ack = undefined
+  },
   "project.findFiles": ({ query }) => results(Array.from(state.files.keys()).filter(path => {
     let at = 0
     const name = path.toLowerCase()
@@ -289,6 +346,7 @@ const methods = {
 }
 
 const editor = {
+  webView(view) { return Array.from(state.webviews.values()).find(p => p.view === view) },
   setDocument(path, text, options = {}) {
     const old = state.documents.get(path)
     state.documents.set(path, { text, revision: old ? old.revision + 1 : 1, selections: options.selections || [options.selection || { start: zero, end: zero }] })

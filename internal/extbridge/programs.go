@@ -118,6 +118,9 @@ func (p Permissions) describePrograms() (list []string) {
 	for _, f := range p.Formatters {
 		list = append(list, "Format drafts and ask to format on save with “"+CommandLine(f.Command)+"” with your full access"+f.describeDetails())
 	}
+	for _, id := range slices.Sorted(maps.Keys(p.Processes)) {
+		list = append(list, "Run “"+CommandLine(p.Processes[id])+"” with your full access, send input and read its output while the WebView is open")
+	}
 	for _, id := range slices.Sorted(maps.Keys(p.Programs)) {
 		list = append(list, "Run “"+CommandLine(p.Programs[id])+"” on your computer, with your full access")
 	}

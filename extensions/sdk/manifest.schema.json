@@ -5,6 +5,9 @@
   "additionalProperties": false,
   "required": ["id", "name", "version", "api"],
   "allOf": [{
+    "if": { "anyOf": [{ "required": ["webviews"] }, { "required": ["permissions"], "properties": { "permissions": { "required": ["processes"] } } }] },
+    "then": { "required": ["webviews", "main"], "properties": { "api": { "minimum": 7 } } }
+  }, {
     "if": { "required": ["inlineHints"] },
     "then": { "required": ["main"], "properties": { "api": { "minimum": 6 } } }
   }, {
@@ -37,7 +40,7 @@
     "categories": { "type": "array", "maxItems": 10, "items": { "type": "string", "minLength": 1, "maxLength": 40 } },
     "icon": { "type": "string", "maxLength": 255, "description": "Path to a PNG or JPEG in the repository." },
     "screenshots": { "type": "array", "maxItems": 6, "items": { "type": "string", "minLength": 1, "maxLength": 255 } },
-    "api": { "enum": [1, 2, 3, 4, 5, 6] },
+    "api": { "enum": [1, 2, 3, 4, 5, 6, 7] },
     "inlineHints": { "const": true, "description": "Provide inline completions when selected in project settings." },
     "main": { "type": "string", "pattern": "\\.ts$", "description": "The file that exports activate. Leave it out if the extension only adds file associations, language servers, snippets or themes." },
     "fileAssociations": {
@@ -90,6 +93,17 @@
           "shortcut": { "type": "string", "pattern": "^(((Ctrl\\+(Alt\\+)?|Alt\\+)(Shift\\+)?[A-Z0-9]|(Ctrl\\+)?(Alt\\+)?(Shift\\+)?F([1-9]|1[0-2]))( (Ctrl\\+)?(Alt\\+)?(Shift\\+)?[A-Z0-9])?)?$", "description": "A suggestion such as Ctrl+Alt+K or Ctrl+Alt+K S. It works only while nothing else has it, and the user can change it in Settings." } }
       }
     },
+    "webviews": {
+      "type": "object", "minProperties": 1, "maxProperties": 20,
+      "propertyNames": { "pattern": "^[a-z][a-zA-Z0-9-]*$" },
+      "additionalProperties": {
+        "type": "object", "required": ["title", "entry"], "additionalProperties": false,
+        "properties": {
+          "title": { "type": "string", "minLength": 1, "maxLength": 40 },
+          "entry": { "type": "string", "pattern": "[.]html$", "maxLength": 255, "description": "A self-contained HTML file in this extension, up to 1 MiB." }
+        }
+      }
+    },
     "views": {
       "type": "object",
       "maxProperties": 20,
@@ -139,6 +153,12 @@
         "hosts": { "type": "array", "items": { "type": "string", "pattern": "^[a-z0-9.-]+$" }, "description": "Exact host names for https requests." },
         "git": { "enum": ["read", "checkout"], "description": "read gives the names of branches and remotes. With project read, API 3 can list changed paths and API 4 can read diffs. checkout can fetch and switch branches and show the push review." },
         "commands": { "type": "array", "uniqueItems": true, "items": { "enum": ["addCursorAbove", "addCursorBelow", "deleteLine", "duplicateLineDown", "duplicateLineUp", "expandSelection", "find", "findInProject", "findNext", "findPrevious", "goBack", "goForward", "goToLastEdit", "goToLine", "goToMatchingBracket", "goToSymbol", "indentWithSpaces", "indentWithTabs", "insertLineAbove", "insertLineBelow", "joinLines", "lastTab", "lowercase", "moveLineDown", "moveLineUp", "newTab", "nextChangedFile", "nextGitChange", "nextTab", "previousChangedFile", "previousGitChange", "previousTab", "quickOpen", "redo", "reopenTab", "replace", "revealFile", "save", "saveAll", "selectAll", "selectAllOccurrences", "selectBrackets", "selectLine", "selectNextOccurrence", "shrinkSelection", "sortLinesAscending", "sortLinesDescending", "splitSelection", "switchTest", "toggleBranchPanel", "toggleComment", "toggleFileBlame", "toggleGitView", "toggleLineBlame", "toggleProblems", "toggleWordWrap", "trimWhitespace", "undo", "uppercase"] }, "description": "Commands of Quack for ctx.run. The user sees their names." },
+        "processes": {
+          "type": "object", "maxProperties": 10,
+          "description": "API 7. Interactive JSON lines programs scoped to an open WebView. Each runs with the user's full access.",
+          "propertyNames": { "pattern": "^[a-z][a-zA-Z0-9-]*$" },
+          "additionalProperties": { "type": "array", "minItems": 1, "items": { "type": "string" } }
+        },
         "programs": {
           "type": "object",
           "maxProperties": 10,

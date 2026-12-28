@@ -3,13 +3,16 @@
   "id": "test.api",
   "name": "API Test",
   "version": "1.0.0",
-  "api": 6,
+  "api": 7,
   "inlineHints": true,
   "fileAssociations": { ".templ": "html" },
   "snippets": { "txt": { "Greeting": "Hello ${1:name}" } },
   "themes": { "lagoon": { "name": "Lagoon", "base": "Nord", "colors": { "bg": "#19232D" } } },
   "main": "src/main.ts",
+  "webviews": { "chat": { "title": "Chat", "entry": "chat.html" } },
   "commands": {
+    "chat": { "title": "Chat" },
+    "move": { "title": "Move" },
     "helpers": { "title": "Helpers", "menus": ["selection", "file"], "when": { "extensions": [".txt"] } },
     "project": { "title": "Project tools" },
     "editor": { "title": "Use the Editor", "shortcut": "Ctrl+Alt+K E" },
@@ -21,6 +24,7 @@
     "list": { "title": "List", "shortcut": "F9", "refreshOnFocus": true }
   },
   "permissions": {
+    "processes": { "agent": ["example", "serve"] },
     "clipboard": "write",
     "documents": "edit",
     "project": "read",

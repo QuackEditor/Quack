@@ -47,6 +47,9 @@
  F(void, webkit_web_view_execute_editing_command_with_argument, (gpointer, const char *, const char *)) \
  F(void, webkit_web_view_evaluate_javascript, (gpointer, const char *, gssize, const char *, const char *, GCancellable *, GAsyncReadyCallback, gpointer)) \
  F(gpointer, webkit_web_view_evaluate_javascript_finish, (gpointer, GAsyncResult *, GError **)) \
+ F(gpointer, webkit_web_view_get_user_content_manager, (gpointer)) \
+ F(gboolean, webkit_user_content_manager_register_script_message_handler, (gpointer, const char *, const char *)) \
+ F(gboolean, jsc_value_is_string, (gpointer)) \
  F(char *, jsc_value_to_string, (gpointer))
 #define DECLARE(result, name, args) static result (*name) args;
 API(DECLARE)
@@ -55,7 +58,7 @@ typedef struct {
     int id;
     gpointer web, view, top;
     guint8 *pixels;
-    gboolean waiting;
+    gboolean waiting, extension;
     GBytes *pending;
     int width, height;
 } Pane;
@@ -77,7 +80,7 @@ static gboolean decide_policy(gpointer web, gpointer decision, int type, Pane *p
         gpointer action = webkit_navigation_policy_decision_get_navigation_action(decision);
         gpointer request = webkit_navigation_action_get_request(action);
         const char *uri = webkit_uri_request_get_uri(request);
-        if (uri && strlen(uri) <= 8192 &&
+        if (uri && (!p->extension || !strcmp(uri, "about:blank")) && strlen(uri) <= 8192 &&
             (!strcmp(uri, "about:blank") || g_str_has_prefix(uri, "http://") || g_str_has_prefix(uri, "https://")))
             return FALSE;
     } else if (type != 1) { // Only block new windows. Leave responses to WebKit.
@@ -134,10 +137,34 @@ static void terminated(gpointer web, int reason, Pane *p) {
     g_error("Web process terminated (%d)", reason);
 }
 
-static void open_pane(Pane *p, int id) {
+static void page_message(gpointer manager, gpointer value, Pane *p) {
+    if (!p->extension || !jsc_value_is_string(value)) return;
+    char *text = jsc_value_to_string(value);
+    if (text && *text && strlen(text) <= 64 * 1024)
+        send_text("message", p->id, text);
+    g_free(text);
+}
+
+// Only a packaged page gets a handler. Keep it out of the web browser's
+// session and disallow remote resources, subframes, forms and navigation.
+static void open_pane(Pane *p, int id, gboolean extension) {
     p->id = id;
-    p->web = g_object_new(webkit_web_view_get_type(), "display", display,
-                          "network-session", session, NULL);
+    p->extension = extension;
+    if (extension) {
+        gpointer isolated = webkit_network_session_new_ephemeral();
+        p->web = g_object_new(webkit_web_view_get_type(), "display", display,
+                              "network-session", isolated, "default-content-security-policy",
+                              "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
+                              "img-src data:; font-src data:; base-uri 'none'; form-action 'none'", NULL);
+        g_object_unref(isolated);
+        gpointer manager = webkit_web_view_get_user_content_manager(p->web);
+        g_signal_connect(manager, "script-message-received::quack", G_CALLBACK(page_message), p);
+        if (!webkit_user_content_manager_register_script_message_handler(manager, "quack", NULL))
+            g_error("Could not register the WebView message handler");
+    } else {
+        p->web = g_object_new(webkit_web_view_get_type(), "display", display,
+                              "network-session", session, NULL);
+    }
     p->view = webkit_web_view_get_wpe_view(p->web);
     p->top = wpe_view_get_toplevel(p->view);
     if (!p->top) {
@@ -173,10 +200,10 @@ static void command(char *line) {
         return;
     }
     if (!strcmp(op, "size")) {
-        int w, h;
+        int w, h, extension = 0;
         double scale;
-        if (sscanf(arg, "%d %d %lf", &w, &h, &scale) != 3) return;
-        if (!p->web) open_pane(p, id);
+        if (sscanf(arg, "%d %d %lf %d", &w, &h, &scale, &extension) < 3) return;
+        if (!p->web) open_pane(p, id, extension);
         wpe_toplevel_scale_changed(p->top, scale);
         wpe_toplevel_resize(p->top, w, h);
         wpe_view_set_visible(p->view, TRUE);
@@ -186,6 +213,8 @@ static void command(char *line) {
     gpointer v = p->view;
     guint32 now = g_get_monotonic_time() / 1000;
     if (!strcmp(op, "close")) {
+        if (p->extension)
+            g_signal_handlers_disconnect_by_data(webkit_web_view_get_user_content_manager(p->web), p);
         g_signal_handlers_disconnect_by_data(v, p);
         g_signal_handlers_disconnect_by_data(p->web, p);
         g_clear_pointer(&p->pending, g_bytes_unref);
@@ -195,7 +224,13 @@ static void command(char *line) {
     } else if (!strcmp(op, "focus")) {
         if (atoi(arg)) wpe_view_focus_in(v);
         else wpe_view_focus_out(v);
-    } else if (!strcmp(op, "reload")) {
+    } else if (!strcmp(op, "message") && p->extension) {
+        // Only interpolate base64. Neither page nor model text is executed.
+        if (strspn(arg, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=") != strlen(arg)) return;
+        char *script = g_strdup_printf("window.dispatchEvent(new CustomEvent('quack',{detail:'%s'}))", arg);
+        webkit_web_view_evaluate_javascript(p->web, script, -1, NULL, NULL, NULL, NULL, NULL);
+        g_free(script);
+    } else if (!strcmp(op, "reload") && !p->extension) {
         webkit_web_view_reload(p->web);
     } else if (!strcmp(op, "edit")) {
         webkit_web_view_execute_editing_command(p->web, arg);
@@ -224,7 +259,7 @@ static void command(char *line) {
         if (!data) return;
         char *text = g_strndup((char *)data, n);
         if (!strcmp(op, "html")) webkit_web_view_load_html(p->web, text, NULL);
-        if (!strcmp(op, "url")) webkit_web_view_load_uri(p->web, text);
+        if (!strcmp(op, "url") && !p->extension) webkit_web_view_load_uri(p->web, text);
         if (!strcmp(op, "text")) webkit_web_view_execute_editing_command_with_argument(p->web, "InsertText", text);
         g_free(text);
         g_free(data);

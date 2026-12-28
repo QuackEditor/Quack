@@ -472,7 +472,7 @@ func TestCacheFollowsSources(t *testing.T) {
 
 func TestManifest(t *testing.T) {
 	for _, change := range [][2]string{
-		{`"test.ext"`, `"Test"`}, {`"test.ext"`, `"../x.y"`}, {`"1.0.0"`, `"1"`}, {`"api":1`, `"api":7`}, {`src/main.ts`, `../main.ts`},
+		{`"test.ext"`, `"Test"`}, {`"test.ext"`, `"../x.y"`}, {`"1.0.0"`, `"1"`}, {`"api":1`, `"api":8`}, {`src/main.ts`, `../main.ts`},
 		{`"project":"read"`, `"project":"write"`}, {`"hosts"`, `"host"`}, {`cdn.example.com`, `*.example.com`}, {`"title":"Go"`, `"title":""`},
 	} {
 		text := strings.Replace(testManifest, change[0], change[1], 1)
@@ -870,5 +870,38 @@ export function activate() {
 	}
 	if got, err := w.finish(next); err != nil || !slices.Equal(got, []string{"0"}) {
 		t.Fatalf("command saw %v provider calls, error %v", got, err)
+	}
+}
+
+func TestWebViewPermissions(t *testing.T) {
+	const raw = `{"id":"test.chat","name":"Chat","version":"1.0.0","api":7,"main":"chat.ts","commands":{"show":{"title":"Show"}},"webviews":{"chat":{"entry":"chat.html","title":"Chat"}},"permissions":{"processes":{"agent":["example","serve"]}}}`
+	m, err := extbridge.ParseManifest([]byte(raw))
+	must(t, err)
+	for _, bad := range []string{strings.Replace(raw, `"api":7`, `"api":6`, 1), strings.Replace(raw, "chat.html", "../chat.html", 1), strings.Replace(raw, "example", "/bin/example", 1)} {
+		if _, err := extbridge.ParseManifest([]byte(bad)); err == nil {
+			t.Errorf("accepted %s", bad)
+		}
+	}
+	digest := m.Digest()
+	m.Permissions.Processes["agent"][1] = "different"
+	if m.Digest() == digest {
+		t.Fatal("changed program retained its grant")
+	}
+	m.Permissions.Processes["agent"][1] = "serve"
+	m.WebViews["chat"] = extbridge.WebView{Title: "Chat", Entry: "other.html"}
+	if m.Digest() == digest {
+		t.Fatal("changed WebView retained its grant")
+	}
+	dir := t.TempDir()
+	req := extbridge.Data(map[string]string{"view": "chat"})
+	if _, err := webEntry(dir, m, req); err == nil {
+		t.Fatal("missing entry")
+	}
+	outside := filepath.Join(t.TempDir(), "other.html")
+	must(t, os.WriteFile(outside, []byte("outside"), 0600))
+	if os.Symlink(outside, filepath.Join(dir, "other.html")) == nil {
+		if _, err := webEntry(dir, m, req); err == nil {
+			t.Fatal("followed symlink outside the extension")
+		}
 	}
 }

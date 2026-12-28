@@ -644,7 +644,12 @@ func (a *app) statusKey(e event) {
 		if s.menu == statusLanguage {
 			l := a.serverLayout()
 			if s.focus == 0 && step < 0 {
-				s.focus = serverToggle
+				// Preserve Shift+Tab to Trust, Retry or Start when available.
+				s.focus = serverLanguage
+				if l.buttons[serverRetry].w > 0 {
+					s.focus = serverRetry
+				}
+				break
 			}
 			for {
 				s.focus = (s.focus-1+step+serverLanguage)%serverLanguage + 1

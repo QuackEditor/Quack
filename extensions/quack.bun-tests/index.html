@@ -28,7 +28,7 @@
   <meta name="twitter:description" content="Run Bun tests by file or cursor. Rerun failures and find tests affected by your changes.">
   <meta name="twitter:image" content="https://quackeditor.com/extensions/quack.bun-tests/share.jpg?v=5dd2ebec02e954bd">
   <meta name="twitter:image:alt" content="Bun Tests extension for the Quack code editor">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","applicationCategory":"DeveloperApplication","description":"Run Bun tests by file or cursor. Rerun failures and find tests affected by your changes.","image":"https://quackeditor.com/extensions/quack.bun-tests/share.jpg?v=5dd2ebec02e954bd","keywords":["Testing","Bun","TypeScript"],"name":"Bun Tests","sameAs":"https://github.com/QuackEditor/quack-ext-bun-tests","softwareRequirements":"Quack","softwareVersion":"0.1.0","thumbnailUrl":"https://quackeditor.com/extensions/images/eb8cb4dbd4fbdd01c249e8570296c02f3f8c90b76b7c16a7c6c66cc6499aef9b.png","url":"https://quackeditor.com/extensions/quack.bun-tests/"}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","applicationCategory":"DeveloperApplication","description":"Run Bun tests by file or cursor. Rerun failures and find tests affected by your changes.","image":"https://quackeditor.com/extensions/quack.bun-tests/share.jpg?v=5dd2ebec02e954bd","keywords":["Testing","Bun","TypeScript"],"name":"Bun Tests","sameAs":"https://github.com/QuackEditor/quack-ext-bun-tests","softwareRequirements":"Quack","softwareVersion":"0.2.0","thumbnailUrl":"https://quackeditor.com/extensions/images/eb8cb4dbd4fbdd01c249e8570296c02f3f8c90b76b7c16a7c6c66cc6499aef9b.png","url":"https://quackeditor.com/extensions/quack.bun-tests/"}</script>
   
   <link rel="icon" href="/extensions/images/eb8cb4dbd4fbdd01c249e8570296c02f3f8c90b76b7c16a7c6c66cc6499aef9b.png" type="image/png">
   <link rel="apple-touch-icon" href="/extensions/images/eb8cb4dbd4fbdd01c249e8570296c02f3f8c90b76b7c16a7c6c66cc6499aef9b.png">
@@ -97,9 +97,9 @@
 
     <div class="identity">
       <h1>Bun Tests</h1>
-      <div class="meta">QuackEditor · v0.1.0 · quack.bun-tests</div>
+      <div class="meta">QuackEditor · v0.2.0 · quack.bun-tests</div>
     </div>
-    <a class="install" href="quack://extensions/install?url=https%3A%2F%2Fgithub.com%2FQuackEditor%2Fquack-ext-bun-tests.git&amp;commit=228bd12e988b8450735a17956a82342448839a55&amp;id=quack.bun-tests&amp;version=0.1.0">
+    <a class="install" href="quack://extensions/install?url=https%3A%2F%2Fgithub.com%2FQuackEditor%2Fquack-ext-bun-tests.git&amp;commit=8a5bbc5831fe45afa2929480ff5e88502c5b3787&amp;id=quack.bun-tests&amp;version=0.2.0">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
       Install in Quack
     </a>
@@ -107,18 +107,18 @@
   <p class="description">Run Bun tests by file or cursor. Rerun failures and find tests affected by your changes.</p>
   <div class="card-info">
     <span class="category">Testing</span><span class="category">Bun</span><span class="category">TypeScript</span>
-    <span class="meta">0 stars · API 2 · MIT</span>
+    <span class="meta">0 stars · API 4 · MIT</span>
   </div>
 
     <div class="resources">
       <a href="https://github.com/QuackEditor/quack-ext-bun-tests">Repository ↗</a>
       <a href="https://github.com/QuackEditor/quack-ext-bun-tests/issues">Issues ↗</a>
       <button class="installation" aria-controls="git-install" aria-expanded="false">Install from Git</button>
-      <button aria-controls="commit" aria-expanded="false">Official registry · 228bd12e98</button>
+      <button aria-controls="commit" aria-expanded="false">Official registry · 8a5bbc5831</button>
     </div>
     <div id="commit" hidden>
-      <p class="meta">Registered commit · v0.1.0</p>
-      <div class="command"><code>228bd12e988b8450735a17956a82342448839a55</code>
+      <p class="meta">Registered commit · v0.2.0</p>
+      <div class="command"><code>8a5bbc5831fe45afa2929480ff5e88502c5b3787</code>
   <button type="button" aria-label="Copy commit SHA" title="Copy commit SHA">
     <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5 15h-.5A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5V5"/></svg>
   </button>
@@ -170,12 +170,16 @@
     
       
     
+      <p>Right-click a JavaScript or TypeScript test file in the file tree or right-click its tab and choose <strong>Run Test File</strong>. You can leave another file active.</p>
+    
+      
+    
       <h3>Install</h3>
       
     
       
     
-      <p>Use <a href="https://github.com/QuackEditor/Quack/releases/tag/v0.36.0">Quack 0.36.0</a> or later with a local project. Bun Tests requires extension API 2.</p>
+      <p>Use <a href="https://github.com/QuackEditor/Quack/releases/tag/v0.43.0">Quack 0.43.0</a> or later with a local project. Bun Tests requires extension API 4.</p>
     
       
     
@@ -329,7 +333,7 @@ describe(&#34;Checkout&#34;, () =&gt; {
     
       
     
-      <p>Quack asks once per project to read open documents and project files and to run the <a href="https://github.com/QuackEditor/quack-ext-bun-tests/blob/228bd12e988b8450735a17956a82342448839a55/quack.json">declared commands</a>. The executable and flags are fixed. Quack checks project paths and escapes test names. Tests and their dependencies run with your user permissions. Only allow trusted projects. A change of repository or permissions requires approval again.</p>
+      <p>Quack asks once per project to read open documents and project files and to run the <a href="https://github.com/QuackEditor/quack-ext-bun-tests/blob/8a5bbc5831fe45afa2929480ff5e88502c5b3787/quack.json">declared commands</a>. The executable and flags are fixed. Quack checks project paths and escapes test names. Tests and their dependencies run with your user permissions. Only allow trusted projects. A change of repository or permissions requires approval again.</p>
     
       
     
@@ -393,7 +397,7 @@ quack-ext test . --json</code></pre>
     
       
     
-      <p>Created from <a href="https://github.com/QuackEditor/quack-ext-template">QuackEditor/quack-ext-template</a>. <a href="https://github.com/QuackEditor/quack-ext-bun-tests/blob/228bd12e988b8450735a17956a82342448839a55/LICENSE">MIT license</a>.</p>
+      <p>Created from <a href="https://github.com/QuackEditor/quack-ext-template">QuackEditor/quack-ext-template</a>. <a href="https://github.com/QuackEditor/quack-ext-bun-tests/blob/8a5bbc5831fe45afa2929480ff5e88502c5b3787/LICENSE">MIT license</a>.</p>
     
   </section>
 

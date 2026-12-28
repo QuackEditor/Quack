@@ -77,7 +77,7 @@ func TestSidebarDividerHighlight(t *testing.T) {
 		a.drawHandles()
 		got := false
 		for _, q := range a.list {
-			got = got || int(q.x) == a.Width-2 && q.w == 2 && q.color&0xffffff == a.blue
+			got = got || int(q.x) == a.Width-1 && q.w == 1 && q.color&0xffffff == a.blue
 		}
 		if got != want {
 			t.Fatal("wrong divider highlight", got, a.mx, a.Width, a.drag)
@@ -574,18 +574,19 @@ func TestCancelEditorLinks(t *testing.T) {
 func TestDividerThicknessDuringResize(t *testing.T) {
 	a := scrollApp()
 	a.clip = box{0, 0, 500, 500}
-	for _, s := range []scale{1.25, 1.5, 1.75} {
+	for _, s := range []scale{1, 1.25, 1.5, 163.0 / 96, 1.75, 2, 2.5} {
 		a.scale = s
 		for pos := 100; pos < 120; pos++ {
-			a.Width = pos
-			for _, n := range []int{1, 2} {
-				a.list = a.list[:0]
-				a.sidebarDivider(0, 300, n, 0)
-				a.panelDivider(box{0, pos, 300, 30}, n, 0)
-				v, h := a.list[0], a.list[1]
-				if int(v.w) != s.px(n) || int(h.h) != s.px(n) || int(v.x+v.w) != s.px(pos) || int(h.y) != s.px(pos) {
-					t.Fatalf("scale %v position %d thickness %d: %v %v", s, pos, n, v, h)
-				}
+			a.list = a.list[:0]
+			a.rightLine(pos, 0, 300, 0)
+			a.leftLine(pos, 0, 300, 0)
+			a.topLine(0, pos, 300, 0)
+			a.bottomLine(0, pos, 300, 0)
+			right, left, top, bottom := a.list[0], a.list[1], a.list[2], a.list[3]
+			edge := uint16(s.px(pos))
+			if right.w != 1 || left.w != 1 || top.h != 1 || bottom.h != 1 ||
+				right.x+1 != edge || left.x != edge || top.y != edge || bottom.y+1 != edge {
+				t.Fatalf("scale %v position %d: %v", s, pos, a.list)
 			}
 		}
 	}

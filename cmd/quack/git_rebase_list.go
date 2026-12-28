@@ -482,8 +482,8 @@ type rebaseLayout struct {
 func (a *app) rebaseLayout() rebaseLayout {
 	e, row := a.rebase, a.searchRow()
 	top, bottom := row.y+row.h+a.searchFilters().h, a.contentBottom()
-	l := rebaseLayout{area: box{0, top, a.Width - 1, bottom - top}}
-	y, w := bottom-conflictFooter+4, a.Width-1-14
+	l := rebaseLayout{area: box{0, top, a.Width, bottom - top}}
+	y, w := bottom-conflictFooter+4, a.Width-14
 	side := min(w*2/5, a.width(&a.small, "Cancel")+36)
 	l.start, l.cancel = box{7, y, w - side - 4, toolHeight + 1}, box{7 + w - side, y, side, toolHeight + 1}
 	bottom -= conflictFooter + rebaseNote

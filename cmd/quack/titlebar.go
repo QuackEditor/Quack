@@ -40,7 +40,7 @@ func (a *app) drawLogo() {
 		duck, divider = iconMacDuck, b.x
 	}
 	a.logo(duck, b.x+b.w/2, b.h/2)
-	a.fill(divider, 11, 1, b.h-22, a.border)
+	a.leftLine(divider, 11, b.h-22, a.border)
 }
 
 func (a *app) titleInset() int {

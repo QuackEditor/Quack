@@ -191,16 +191,24 @@ func TestComparisonHeadings(t *testing.T) {
 	a := gitTreeApp(t)
 	prepareStatusPainter(a)
 	a.w, a.h = 1000, 500
-	lined := func(draw func()) bool {
+	a.review = &gitReview{item: entry{name: "a.go", staged: true}, reviewData: reviewData{lines: []reviewLine{{sign: ' '}}}}
+	overviewGlyphs(a)
+	for _, dpi := range []scale{1, 1.25, 1.5, 163.0 / 96, 2} {
+		a.scale = dpi
 		a.list = nil
 		a.full()
-		draw()
-		y := a.barHeight() + revisionBar - 1
-		return slices.Contains(a.list, quad{uint16(a.Width + 1), uint16(y), uint16(a.w - a.Width - 1), 1, -1, 0, a.border})
-	}
-	a.review = &gitReview{item: entry{name: "a.go", staged: true}, reviewData: reviewData{lines: make([]reviewLine, 1)}}
-	if s := a.reviewList(); s.header != a.barHeight()+revisionBar || !lined(a.drawComparisonHeading) {
-		t.Fatal("review heading differs", s.header)
+		close := a.revisionClose()
+		a.mx, a.my = close.x+3, close.y+3
+		a.drawReview()
+		bottom := a.barHeight() + revisionBar
+		x, y := a.px(a.Width), a.px(bottom)
+		line := quad{uint16(x), uint16(y - 1), uint16(a.px(a.w) - x), 1, -1, 0, a.border}
+		face := a.drawRect(close)
+		hover := quad{uint16(face.x), uint16(face.y), uint16(face.w), uint16(face.h), -1, 0, a.toolHover()}
+		hoverIndex := slices.Index(a.list, hover)
+		if a.reviewList().header != bottom || face.y+face.h != y || hoverIndex < 0 || slices.Index(a.list, line) <= hoverIndex {
+			t.Fatalf("scale %v: expected full-height hover with a one-pixel divider painted over it", dpi)
+		}
 	}
 	for view := range diffViews {
 		b := a.diffViewBox(diffView(view))
@@ -219,12 +227,12 @@ func TestDiffViewsFillHeading(t *testing.T) {
 	x := a.diffViewBar().x
 	for view := range diffViews {
 		b := a.diffViewBox(diffView(view))
-		if b.x != x || b.y != a.barHeight() || b.h != revisionBar-1 {
+		if b.x != x || b.y != a.barHeight() || b.h != revisionBar {
 			t.Fatal("margin around a view button", view, b)
 		}
 		x += b.w
 	}
-	if c := a.revisionClose(); x != c.x || c.x+c.w != a.w || c.h != revisionBar-1 {
+	if c := a.revisionClose(); x != c.x || c.x+c.w != a.w || c.h != revisionBar {
 		t.Fatal("margin before the close button", x)
 	}
 }

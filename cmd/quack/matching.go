@@ -249,7 +249,7 @@ func (a *app) searchFilters() box {
 		return box{}
 	}
 	row := a.searchRow()
-	return box{0, row.y + row.h + a.changesHeader(), a.Width - 1, a.replaceRowHeight() + searchControlsHeight}
+	return box{0, row.y + row.h + a.changesHeader(), a.Width, a.replaceRowHeight() + searchControlsHeight}
 }
 
 // The options below the replacement field.
@@ -280,7 +280,7 @@ func (a *app) searchFilterButtons() [3]searchFilter {
 	}
 	if row.h > 0 {
 		for i := range filters {
-			filters[i].box = box{row.w - (len(filters)-i)*32, row.y, 32, row.h - 1}
+			filters[i].box = box{row.w - (len(filters)-i)*32, row.y, 32, row.h}
 		}
 	}
 	return filters
@@ -297,7 +297,7 @@ func (a *app) searchSteps() box {
 	if x < 0 {
 		return box{}
 	}
-	return box{x, row.y, width, row.h - 1}
+	return box{x, row.y, width, row.h}
 }
 
 func (a *app) searchFooterHeight() int {
@@ -314,10 +314,9 @@ func (a *app) drawSearchOptions() {
 		a.drawSearchDetail(v, a.contentBottom()-h, h)
 	}
 	a.clip = row
-	a.fill(0, row.y, a.Width-1, row.h, a.top)
+	a.fill(0, row.y, a.Width, row.h, a.top)
 	a.drawReplaceRow()
 	a.clip = row
-	a.fill(0, y+searchControlsHeight-1, a.Width-1, 1, a.border)
 	filters := a.searchFilterButtons()
 	for _, f := range filters {
 		a.toolIcon(f.box, f.icon, a.overSidebar(f.box), f.on)
@@ -339,6 +338,7 @@ func (a *app) drawSearchOptions() {
 			a.note(12, y+19, total, a.dim)
 		}
 	}
+	a.bottomLine(0, y+searchControlsHeight, a.Width, a.border)
 	a.full()
 }
 

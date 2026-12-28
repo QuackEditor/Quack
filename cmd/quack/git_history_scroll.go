@@ -165,7 +165,7 @@ func (a *app) drawHistoryTrack(rows, s scrollList) {
 	h := a.commits()
 	track, thumb := a.historyTrack(rows, s)
 	mid := track.y + track.h/2
-	a.fill(0, track.y, a.Width-1, track.h, a.top)
+	a.fill(0, track.y, a.Width, track.h, a.top)
 	window := box{thumb.x, track.y + 2, thumb.w, track.h - 4}
 	face := a.fg.opacity(44)
 	if a.drag == "historyScroll" || a.overSidebar(track) {

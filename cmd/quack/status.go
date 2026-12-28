@@ -167,7 +167,7 @@ func (a *app) drawBranch(mid, space int) int {
 	a.icon(iconGitDiff, x+14, mid, glyph)
 	a.note(x+26, mid+4, count, fg)
 	x += width + 7
-	a.fill(x, mid-6, 1, 12, a.border)
+	a.leftLine(x, mid-6, 12, a.border)
 	return x + 5
 }
 
@@ -274,7 +274,7 @@ func (a *app) drawStatus() {
 	top := a.contentBottom()
 	mid := top + statusHeight/2
 	a.fill(0, top, a.w, statusHeight, a.top)
-	a.fill(0, top, a.w, 1, a.border)
+	a.topLine(0, top, a.w, a.border)
 	s.keyboard = box{a.w - 39, top, 32, statusHeight}
 	_, glyph := a.drawStatusButton(s.keyboard, a.picking(keyboardPicker))
 	a.icon(keyboardModeIcons[a.prefs.KeyboardMode], s.keyboard.x+s.keyboard.w/2, mid, glyph)
@@ -295,7 +295,7 @@ func (a *app) drawStatus() {
 		a.drawLanguage(s.language, language)
 	}
 	right -= 5
-	a.fill(right, mid-6, 1, 12, a.border)
+	a.leftLine(right, mid-6, 12, a.border)
 	right -= 5
 	if name := a.wrapPath(); name != "" {
 		right -= 32

@@ -38,8 +38,8 @@ func (a *app) drawSearchResult(view *resultList, i, mid, maxLine int, wrap bool)
 				if !next {
 					end = mid + 1
 				}
-				a.fill(x, top, 1, end-top, a.thumb)
-				a.fill(x, mid, 4, 1, a.dim)
+				a.leftLine(x, top, end-top, a.thumb)
+				a.topLine(x, mid, 4, a.dim)
 			}
 		}
 		if wrap {
@@ -321,9 +321,9 @@ func (a *app) searchDetail() (result, int) {
 }
 
 func (a *app) drawSearchDetail(v result, y, height int) {
-	a.clip = box{0, y, a.Width - 1, height}
-	a.fill(0, y, a.Width-1, height, a.top)
-	a.fill(0, y, a.Width-1, 1, a.border)
+	a.clip = box{0, y, a.Width, height}
+	a.fill(0, y, a.Width, height, a.top)
+	a.topLine(0, y, a.Width, a.border)
 	// Fill leftover space with more of the line.
 	extra := (height - searchDetailHeight) / searchDetailLine
 	y += (height - searchDetailHeight - extra*searchDetailLine) / 2

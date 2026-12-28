@@ -443,7 +443,7 @@ type viewLayout struct {
 func (a *app) viewLayout() viewLayout {
 	v, row := a.extensions.view, a.searchRow()
 	top, bottom := row.y+row.h+a.searchFilters().h, a.contentBottom()
-	l := viewLayout{area: box{0, top, a.Width - 1, bottom - top}}
+	l := viewLayout{area: box{0, top, a.Width, bottom - top}}
 	l.close = box{l.area.w - 26, top, 26, gitHeaderHeight}
 	l.refresh = l.close
 	l.refresh.x -= l.refresh.w

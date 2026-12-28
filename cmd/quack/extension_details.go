@@ -217,7 +217,7 @@ func (a *app) listingCard(c settingsColumn, e listing, id setting, paint bool) i
 	for i, line := range stats {
 		a.label(&f.meta, infoX, bottom-px(6)-(len(stats)-1-i)*metaStep, line, a.dim)
 	}
-	a.fill(x, footerY-14, width, 1, a.border)
+	a.topLine(x, footerY-14, width, a.border)
 	linkY := footerY + (footerH-px(26))/2
 	next := a.detailLink(x, linkY, repoDetail, "Repository")
 	if e.Issues != "" {

@@ -393,7 +393,7 @@ func (v *commitInspector) filesLabel() string {
 
 // Up and down arrows at the right of the row above the files.
 func (a *app) fileSteps(v *commitInspector, s scrollList) box {
-	right := a.Width - 1
+	right := a.Width
 	if track := a.sidebarTrack(s); track.w > 0 {
 		right = track.x
 	}
@@ -401,7 +401,7 @@ func (a *app) fileSteps(v *commitInspector, s scrollList) box {
 	if v.loading != nil || len(v.paths) < 2 || right-width < 12+a.width(&a.caption, v.filesLabel())+4 {
 		return box{}
 	}
-	return box{right - width, s.origin() + (v.messageRows+1)*s.stride + 1, width, s.stride - 1}
+	return box{right - width, s.origin() + (v.messageRows+1)*s.stride, width, s.stride}
 }
 
 // The heading above the files returns from one of them to the overview.
@@ -484,7 +484,7 @@ func (a *app) commitHashLabel(v *commitInspector) string {
 
 // The heading lines up with the one over the comparison beside it. Its
 // buttons fill it down to the line below.
-func (a *app) inspectorButton(x, w, header int) box { return box{x, header, w, revisionBar - 1} }
+func (a *app) inspectorButton(x, w, header int) box { return box{x, header, w, revisionBar} }
 
 // The hash and its copy icon are one button.
 func (a *app) commitHashButton(v *commitInspector, header int) box {
@@ -508,8 +508,8 @@ func (a *app) inspectorMenu(v *commitInspector, header int) (box, string) {
 	if label == "" {
 		return box{}, ""
 	}
-	w := min(a.width(&a.small, label)+chevronWidth+20, a.Width-1-left)
-	return a.inspectorButton(a.Width-1-w, w, header), label
+	w := min(a.width(&a.small, label)+chevronWidth+20, a.Width-left)
+	return a.inspectorButton(a.Width-w, w, header), label
 }
 
 // Whether the pointer is over something to press in the heading of a commit.
@@ -633,8 +633,7 @@ func (a *app) drawCommitByline(v *commitInspector, s scrollList, mid int) {
 
 func (a *app) drawInspector(v *commitInspector, s scrollList) {
 	s.bound()
-	a.fill(0, s.header, a.Width-1, revisionBar, a.top)
-	a.fill(0, s.header+revisionBar-1, a.Width-1, 1, a.border)
+	a.fill(0, s.header, a.Width, revisionBar, a.top)
 	button := func(b box) bool {
 		over := b.has(a.mx, a.my) && a.sidebarHover()
 		if over {
@@ -652,10 +651,11 @@ func (a *app) drawInspector(v *commitInspector, s scrollList) {
 	if b, label := a.inspectorMenu(v, s.header); b.w > 0 {
 		a.toolText(b, label, true, a.toolInk(button(b), false))
 	}
+	a.bottomLine(0, s.header+revisionBar, a.Width, a.border)
 	if v.loading != nil {
 		return
 	}
-	a.clip = box{0, s.top(), a.Width - 1, s.height}
+	a.clip = box{0, s.top(), a.Width, s.height}
 	track := a.sidebarTrack(s)
 	hover := a.rowHover() && a.my >= s.top() && a.my < s.top()+s.height
 	onTrack := hover && track.has(a.mx, a.my)
@@ -687,7 +687,6 @@ func (a *app) drawInspector(v *commitInspector, s scrollList) {
 			}
 			a.drawCommitByline(v, s, mid)
 		case i == v.messageRows+1:
-			a.fill(12, y, a.Width-24, 1, a.border)
 			color := a.dim
 			if v.selected < 0 || hover && !onTrack && a.overFilesLabel(a.mx, a.my) {
 				color = a.fg
@@ -699,15 +698,16 @@ func (a *app) drawInspector(v *commitInspector, s scrollList) {
 					a.toolIcon(b, symbol, hover && b.has(a.mx, a.my), false)
 				}
 			}
+			a.topLine(12, y, a.Width-24, a.border)
 		default:
 			n := i - v.fileRow(0)
 			name := v.paths[n]
 			file := v.files[name]
 			if v.selected == n {
-				a.fill(0, y, a.Width-1, s.stride, a.active)
+				a.fill(0, y, a.Width, s.stride, a.active)
 				a.fill(0, y, 2, s.stride, a.blue)
 			} else if hover && !onTrack && a.my >= y && a.my < y+s.stride {
-				a.fill(0, y, a.Width-1, s.stride, a.hover)
+				a.fill(0, y, a.Width, s.stride, a.hover)
 			}
 			a.fileIcon(12, mid, name)
 			a.note(a.clip.w-23, mid+4, file.kind.badge(), a.gitColor(file.kind))
@@ -719,7 +719,7 @@ func (a *app) drawInspector(v *commitInspector, s scrollList) {
 	}
 	a.drawFieldButtons(v, s)
 	a.shiftY = scrollShift{}
-	a.clip.w = a.Width - 1
+	a.clip.w = a.Width
 	a.drawScrollbar(s, a.Width, a.drag == "sideScroll" || onTrack)
 	a.full()
 }

@@ -31,7 +31,7 @@ func (a *app) diffViewBar() box {
 		w += v.width
 	}
 	// Fill the heading down to the line below it, right up to Close.
-	return box{a.revisionClose().x - w, a.barHeight(), w, revisionBar - 1}
+	return box{a.revisionClose().x - w, a.barHeight(), w, revisionBar}
 }
 
 func (a *app) diffViewBox(view diffView) box {
@@ -238,9 +238,9 @@ func (a *app) drawClosingGuest() {
 	}
 	clip := a.clip
 	a.clip = g.box
-	a.clip.h-- // stay above the divider like other inactive tabs
 	// Keep the open tab's colors, so that it only shrinks.
 	a.tabShape(g.box, a.bg, a.blue.opacity(45), true)
+	a.bottomLine(g.x, g.y+g.h, g.w, a.border)
 	mid := g.y + g.h/2
 	a.clip.w = max(0, g.w-16)
 	name := g.title

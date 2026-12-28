@@ -365,7 +365,7 @@ func (a *app) drawCommits(s scrollList) {
 			inspected = v.id
 		}
 	} else {
-		a.fill(0, s.header, a.Width-1, s.inset, a.top)
+		a.fill(0, s.header, a.Width, s.inset, a.top)
 	}
 	title := "HEAD → " + h.branch
 	if strings.HasPrefix(h.branch, "HEAD ") {
@@ -419,7 +419,7 @@ func (a *app) drawCommits(s scrollList) {
 		title = a.fitName(&a.small, title, space)
 	}
 	a.noteRight(right, s.header+15, title, a.fg)
-	a.clip = box{0, s.top(), a.Width - 1, s.height}
+	a.clip = box{0, s.top(), a.Width, s.height}
 	track := a.sidebarTrack(s)
 	if track.w > 0 {
 		a.clip.w = track.x
@@ -432,7 +432,7 @@ func (a *app) drawCommits(s scrollList) {
 	}
 	if len(h.rows) == 0 && h.loading {
 		if h.labelAt.IsZero() {
-			a.drawLoading(box{0, s.top(), a.Width - 1, s.height})
+			a.drawLoading(box{0, s.top(), a.Width, s.height})
 		}
 	} else if len(h.rows) == 0 {
 		label := "No commits yet"
@@ -465,7 +465,7 @@ func (a *app) drawCommits(s scrollList) {
 			bg = a.hover
 		}
 		if bg != a.pane {
-			a.fill(0, y, a.Width-1, s.stride, bg)
+			a.fill(0, y, a.Width, s.stride, bg)
 		}
 		if current {
 			a.fill(0, y, 2, s.stride, a.blue)
@@ -522,7 +522,7 @@ func (a *app) drawCommits(s scrollList) {
 		a.shiftX = scrollShift{}
 	}
 	a.shiftY = scrollShift{}
-	a.clip.x, a.clip.w = 0, a.Width-1
+	a.clip.x, a.clip.w = 0, a.Width
 	a.drawScrollbar(s, a.Width, a.drag == a.commitPane().scrollMode() || a.overSidebar(track))
 	a.full()
 	if a.historyLanes(s) {

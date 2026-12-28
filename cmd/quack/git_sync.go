@@ -256,10 +256,7 @@ func (a *app) syncGear() box {
 	if a.gitView != nil || !a.syncReady() {
 		return box{}
 	}
-	if b := a.graphBar(); b.h > 0 {
-		return box{4, b.y, 24, b.h}
-	}
-	return box{4, a.syncHeader() + 1, 24, gitHeaderHeight - 1}
+	return box{4, a.syncHeader(), 24, gitHeaderHeight}
 }
 
 // Header text starts after the gear, even before the gear can appear.
@@ -522,8 +519,8 @@ func (a *app) syncBar(x, y int, click bool) bool {
 	}
 	if !click {
 		u.buttons = u.buttons[:0]
-		a.fill(0, top, a.Width-1, h, a.top)
-		a.fill(0, top+h-1, a.Width-1, 1, a.border)
+		a.fill(0, top, a.Width, h, a.top)
+		a.bottomLine(0, top+h, a.Width, a.border)
 	}
 	if a.resumable() {
 		button(box{5, top + h - toolHeight - 5, a.Width - 11, toolHeight + 1}, iconClock, "Resume local work…", false, func() { a.recoverMenu(s) })

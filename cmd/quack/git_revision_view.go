@@ -24,7 +24,7 @@ func (p *revisionPreview) markInset() int {
 
 func (a *app) revisionDivider() int { return (a.Width + a.editorRight()) / 2 }
 func (a *app) revisionClose() box {
-	return box{a.w - revisionBar, a.barHeight(), revisionBar, revisionBar - 1}
+	return box{a.w - revisionBar, a.barHeight(), revisionBar, revisionBar}
 }
 
 // Keep navigation beside the change count without taking space from
@@ -40,7 +40,7 @@ func (a *app) revisionSteps(p *revisionPreview) box {
 	if right-a.Width < 240 {
 		return box{}
 	}
-	return box{right - 56, a.barHeight(), 56, revisionBar - 1}
+	return box{right - 56, a.barHeight(), 56, revisionBar}
 }
 
 // One heading for both versions. Name the path once unless it changed.
@@ -147,9 +147,8 @@ func (a *app) revisionChange(p *revisionPreview) int {
 
 // Every way to read a comparison shares this heading and the line below it.
 func (a *app) drawComparisonHeading() {
-	x, y := a.Width+1, a.barHeight()
+	x, y := a.Width, a.barHeight()
 	a.fill(x, y, a.w-x, revisionBar, a.top)
-	a.fill(x, y+revisionBar-1, a.w-x, 1, a.border)
 }
 
 func (a *app) drawRevisionBar(p *revisionPreview) {
@@ -202,13 +201,14 @@ func (a *app) drawRevisionBar(p *revisionPreview) {
 		a.note(x, mid+4, message, a.dim)
 	}
 	a.drawDiffViews()
-	a.drawRevisionClose()
+	a.finishComparisonHeading()
 }
 
-func (a *app) drawRevisionClose() {
+func (a *app) finishComparisonHeading() {
 	// Square like the view buttons it touches.
 	c := a.revisionClose()
 	a.toolIcon(c, iconTabClose, a.overTool(c), false)
+	a.bottomLine(a.Width, c.y+c.h, a.w-a.Width, a.border)
 }
 
 // The inline action on the heading of an expanded change.

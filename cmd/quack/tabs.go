@@ -210,7 +210,7 @@ func (a *app) tabBar() {
 	a.muteProblems()
 	topBar := a.barHeight()
 	a.fill(a.Width, 0, a.w-a.Width, topBar, a.top)
-	a.fill(a.Width, topBar-1, a.w-a.Width, 1, a.border)
+	a.bottomLine(a.Width, topBar, a.w-a.Width, a.border)
 	drafts, t := a.hasDrafts(), a.current()
 	layout, space := layoutBar(a.w, a.Width, topBar, drafts || t != nil && t.Untitled && t.dirty(), a.frameStyle())
 	if !drafts && layout.buttons[saveAllButton].w > 0 {
@@ -221,7 +221,6 @@ func (a *app) tabBar() {
 	// Inactive tabs and fades stop above the divider. Only the active
 	// tab's curved base extends through it to meet the document.
 	view := a.tabRow.view
-	view.h--
 	a.clip = view
 	a.shiftX = a.tabShift()
 	hover, on := a.tabAt(a.mx, a.my)
@@ -439,13 +438,17 @@ func (p *painter) tabShape(b box, base, tint ink, selected bool) {
 		}
 		p.emit(d.x+d.w-right, d.y, right, h, m.x+m.w-right, v, c)
 	}
-	layer(0, d.h, base)
-	layer(1, d.h, tint)
+	height := d.h
+	if !selected {
+		height-- // leave the last device pixel for the divider
+	}
+	layer(0, height, base)
+	layer(1, height, tint)
 	if selected {
 		layer(2, d.h, p.blue.opacity(100))
 		layer(0, p.px(2), p.blue)
 	} else {
-		layer(2, d.h, p.fg.opacity(35))
+		layer(2, height, p.fg.opacity(35))
 	}
 }
 
@@ -479,7 +482,7 @@ func (p *painter) tabFades(view box, sides [2]int) {
 				x = b.x + b.w - 1 - i
 			}
 			t := float64(i) / float64(w)
-			p.emit(x, 0, 1, b.h, -1, 0, p.top.opacity(uint8(255*(1-t*t*(3-2*t))+0.5)))
+			p.emit(x, 0, 1, b.h-1, -1, 0, p.top.opacity(uint8(255*(1-t*t*(3-2*t))+0.5)))
 		}
 	}
 }

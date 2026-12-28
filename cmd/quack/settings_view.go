@@ -164,7 +164,7 @@ func (a *app) settingsView() {
 	s.controls = s.controls[:0]
 	a.fill(0, 0, a.w, a.h, a.pane)
 	a.fill(0, 0, a.w, topBar, a.top)
-	a.fill(0, topBar-1, a.w, 1, a.border)
+	a.bottomLine(0, topBar, a.w, a.border)
 	a.strip, _ = layoutBar(a.w, a.Width, topBar, false, a.frameStyle())
 	a.layoutSettingsTabs()
 	left := s.tabs.view.x + s.tabs.view.w
@@ -523,7 +523,7 @@ func (a *app) themeTile(i int, b box) {
 	row := box{inner.x, line.y, inner.w, inner.y + inner.h - line.y}
 	a.roundedPixels(row, r, t.pane)
 	a.emit(row.x, row.y, row.w, r, -1, 0, t.pane)
-	a.emit(row.x, row.y, row.w, max(1, line.h), -1, 0, t.border)
+	a.emit(row.x, row.y, row.w, 1, -1, 0, t.border)
 	if selected {
 		a.accentFace(box{b.x + b.w - 29, b.y + 73, 21, 21}, 10, t.blue, false)
 		a.icon(iconCheck, b.x+b.w-19, b.y+83, t.bg)

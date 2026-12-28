@@ -419,7 +419,7 @@ const overviewNumberPad = 8
 func (a *app) overviewRise() int { return a.lh / 2 }
 
 func (a *app) overviewText() int { // where the text of a line starts
-	return a.Width + 1 + 2*(a.overview().numbers+2*overviewNumberPad) + 20
+	return a.Width + 2*(a.overview().numbers+2*overviewNumberPad) + 20
 }
 
 func (a *app) overviewList() scrollList {
@@ -548,16 +548,16 @@ func (a *app) overviewAt(x, y int) (overviewRow, bool) {
 }
 
 func (a *app) drawOverviewHead(f *overviewFile, y, h int, over bool) {
-	x, w := a.Width+1, a.w-a.Width-1
+	x, w := a.Width, a.w-a.Width
 	bg := a.top
 	if over {
 		bg = bg.mix(a.fg, 14)
 	}
 	a.fill(x, y, w, h, bg)
 	if y > a.barHeight()+revisionBar { // the bar above has a line already
-		a.fill(x, y, w, 1, a.border)
+		a.topLine(x, y, w, a.border)
 	}
-	a.fill(x, y+h-1, w, 1, a.border)
+	a.bottomLine(x, y+h, w, a.border)
 	mid := y + h/2
 	a.icon(foldIcon(!f.folded), x+14, mid, a.dim)
 	a.fileIcon(x+28, mid, f.name)
@@ -584,7 +584,7 @@ func (a *app) drawOverviewHead(f *overviewFile, y, h int, over bool) {
 
 func (a *app) drawOverview(o *commitOverview) {
 	s := a.overviewList()
-	x, w := a.Width+1, a.w-a.Width-1
+	x, w := a.Width, a.w-a.Width
 	a.drawComparisonHeading()
 	mid := a.barHeight() + revisionBar/2
 	at := a.revisionTitle(a.Width+revisionInset, mid+4, a.fitName(&a.small, o.details.left+" → "+o.details.right, w/2)) + 12
@@ -598,7 +598,7 @@ func (a *app) drawOverview(o *commitOverview) {
 			a.note(at, mid+4, "−"+strconv.Itoa(o.removed), a.red)
 		}
 	}
-	a.drawRevisionClose()
+	a.finishComparisonHeading()
 	if o.loading != nil {
 		if v := a.inspection(); v == nil || v.labelAt.IsZero() {
 			a.drawEditorLoading()
@@ -910,9 +910,6 @@ func (a *app) drawOverviewTab() {
 	over := !a.popupOpen() && !a.confirming() && a.drag == "" && a.overOverviewTab(a.mx, a.my)
 	clip := a.clip
 	a.clip = b
-	if !on {
-		a.clip.h-- // stay above the divider like other inactive tabs
-	}
 	text := a.tabFace(b, a.bg, on, over)
 	mid := b.y + b.h/2
 	a.icon(iconGitDiff, b.x+tabIcon+7, mid, text)

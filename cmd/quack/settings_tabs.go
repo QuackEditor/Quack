@@ -123,7 +123,6 @@ func (a *app) drawSettingsTabs() {
 		a.label(&a.files, b.x+settingsTabInset+settingsTabIcon, b.y+b.h/2+a.fileBaseline, settingsTitles[i], text)
 	}
 	view := s.tabs.view
-	view.h-- // only the open tab reaches through the divider
 	a.clip = view
 	for i := settingsGroup(0); i < settingsGroups; i++ {
 		if i != s.group {

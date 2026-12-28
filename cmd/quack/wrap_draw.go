@@ -14,7 +14,7 @@ func (a *app) wrappedDrawCodePane(list scrollList, d *document, edge, right int)
 	act := t.prefix(d.main().Head).lines
 	x0 := edge + a.documentGutter(d)
 	grid := a.codeShift(x0, scrollShift{})
-	pane := box{edge + 1, list.top(), right - edge - 1, list.height}
+	pane := box{edge, list.top(), right - edge, list.height}
 	a.shiftY = list.shift(a.scale)
 	origin := list.origin()
 	first, last := list.index(list.top()-1), min(list.count-1, list.index(list.top()+list.height))

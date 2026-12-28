@@ -359,7 +359,7 @@ func (a *app) recentPath(item recentProject, width int) string {
 func (a *app) drawRecent(l welcomeLayout, hit int) {
 	w := a.welcome
 	d := l.divider
-	a.fill(d.x, d.y, d.w, d.h, a.border)
+	a.leftLine(d.x, d.y, d.h, a.border)
 	list := l.list
 	if !l.untitled {
 		a.label(&a.heading, l.headingX, list.y-20, recentTitle, a.fg)

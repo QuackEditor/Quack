@@ -79,7 +79,7 @@ func (a *app) resizeGraphPanel(height int) {
 // The panel's header, with the search button at its right end.
 func (a *app) graphBar() box {
 	if h := a.graphPanelHeight(); h > 0 {
-		return box{0, a.contentBottom() - h, a.Width - 1, gitHeaderHeight}
+		return box{0, a.contentBottom() - h, a.Width, gitHeaderHeight}
 	}
 	return box{}
 }
@@ -234,6 +234,5 @@ func (a *app) drawGraphPanel() {
 		a.drawCommits(p.scrollList)
 	}
 	// Paint the one-device-pixel divider over the full-height hover fills.
-	line := a.drawRect(b)
-	a.emit(line.x, line.y, line.w, 1, -1, 0, a.border)
+	a.topLine(b.x, b.y, b.w, a.border)
 }

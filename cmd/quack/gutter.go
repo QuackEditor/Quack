@@ -156,11 +156,11 @@ func (a *app) drawMarkers(s scrollList) {
 func (a *app) hunkRow(row, y, baseline int, horizontal scrollShift) {
 	g := &a.changes
 	h := g.open
-	x, w := a.Width+1, a.codeRight()-a.Width-1
+	x, w := a.Width, a.codeRight()-a.Width
 	if row == h.line {
 		mid := y + a.lh/2
 		a.fill(x, y, w, a.lh, a.top)
-		a.fill(x, y, w, 1, a.thumb)
+		a.topLine(x, y, w, a.thumb)
 		a.icon(iconBranch, x+17, mid, a.dim)
 		label := "HEAD → Editor"
 		if g.index {

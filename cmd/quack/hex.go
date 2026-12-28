@@ -18,7 +18,7 @@ func (a *app) hexOpenBox() box {
 		return box{x: a.codeRight()}
 	}
 	width := 64
-	return box{a.codeRight() - width, a.barHeight(), width, a.hexHeaderHeight() - 1}
+	return box{a.codeRight() - width, a.barHeight(), width, a.hexHeaderHeight()}
 }
 
 // Keep the two views of each byte aligned even in narrow panes. Only
@@ -135,9 +135,9 @@ func (a *app) hexView(d *document) {
 	g := a.hexGrid()
 	c, at := d.main(), d.hexOffset()
 	base := a.codeBaseline(a.Font)
-	a.clip = box{a.Width + 1, topBar, a.w - a.Width - 1, s.height + s.inset}
-	a.fill(a.Width+1, topBar, a.w-a.Width, s.inset, a.pane)
-	a.fill(a.Width+1, s.top()-1, a.w-a.Width, 1, a.border)
+	a.clip = box{a.Width, topBar, a.w - a.Width, s.height + s.inset}
+	a.fill(a.Width, topBar, a.w-a.Width, s.inset, a.pane)
+	a.bottomLine(a.Width, s.top(), a.w-a.Width, a.border)
 	a.clip.w = a.codeRight() - a.clip.x
 	baseline := topBar + s.inset/2 + 4
 	if g.digits != 0 {
@@ -169,7 +169,6 @@ func (a *app) hexView(d *document) {
 		a.hexByte(byte(i), g.hexX(i), topBar+4+base, color)
 	}
 	a.clip.y, a.clip.h = s.top(), s.height
-	a.fill(g.ascii-g.cw, s.top(), 1, s.height, a.border)
 	a.shiftY = s.shift(a.scale)
 	origin := s.origin()
 	first := s.index(s.top() - 1)
@@ -194,7 +193,7 @@ func (a *app) hexView(d *document) {
 		if at/g.cols == row {
 			offsetColor = a.blue
 			if a.prefs.HighlightLine {
-				a.fill(a.Width+1, y, a.w-a.Width, a.lh, a.lineBG)
+				a.fill(a.Width, y, a.w-a.Width, a.lh, a.lineBG)
 			}
 		}
 		for i := 0; i < g.digits; i++ {
@@ -244,6 +243,8 @@ func (a *app) hexView(d *document) {
 			}
 		}
 	}
+	a.shiftY = scrollShift{}
+	a.leftLine(g.ascii-g.cw, s.top(), s.height, a.border)
 	a.finishEditor(s)
 }
 

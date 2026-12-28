@@ -147,7 +147,7 @@ func (a *app) drawSearch() {
 	}
 	if scope := a.quickScope(); scope != "" {
 		a.note(row.x+34, mid+4, scope, a.blue)
-		a.fill(field.x-8, mid-9, 1, 18, a.border)
+		a.leftLine(field.x-8, mid-9, 18, a.border)
 	}
 	if a.search.text == "" && a.width(&a.files, ph)+3 > field.w {
 		ph = short
@@ -166,7 +166,7 @@ func (a *app) drawSearch() {
 			a.drawSearchClear(mid, over)
 		}
 	}
-	a.fill(0, row.y+row.h-1, a.Width, 1, a.border)
+	a.bottomLine(0, row.y+row.h, a.Width, a.border)
 	if a.focus == "search" {
 		a.fill(row.x, row.y+row.h-2, row.w, 2, a.blue)
 	}
@@ -181,7 +181,7 @@ func (a *app) sidebar() {
 	a.fill(0, 0, a.Width, a.h, a.pane)
 	a.fill(0, 0, a.Width, p.header, a.top)
 	if a.frameStyle() == macFrame {
-		a.fill(0, a.barHeight()-1, a.Width, 1, a.border)
+		a.bottomLine(0, a.barHeight(), a.Width, a.border)
 	}
 	a.drawSearch()
 	if a.rebaseShown() {
@@ -202,20 +202,7 @@ func (a *app) sidebar() {
 	a.syncBar(0, 0, false)
 	a.drawSearchOptions()
 	start := a.searchRow().y
-	a.sidebarDivider(start, a.h, 1, a.border)
-}
-
-// Round thickness independently of position so dragging at fractional
-// scales cannot change it. Anchor to the sidebar's right or panel's top.
-func (a *app) sidebarDivider(top, bottom, thickness int, c ink) {
-	w := a.px(thickness)
-	y := a.drawY(top)
-	a.emit(a.drawX(a.Width)-w, y, w, a.drawY(bottom)-y, -1, 0, c)
-}
-
-func (p *painter) panelDivider(b box, thickness int, c ink) {
-	r := p.drawRect(b)
-	p.emit(r.x, r.y, r.w, p.px(thickness), -1, 0, c)
+	a.rightLine(a.Width, start, a.h-start, a.border)
 }
 
 // Highlight a resize handle above everything in the window except popups.
@@ -223,14 +210,14 @@ func (p *painter) panelDivider(b box, thickness int, c ink) {
 func (a *app) drawHandles() {
 	corner := a.drag == "corner" || a.drag == "" && a.onSplitCorner(a.mx, a.my) && !a.popupOpen() && !a.confirming()
 	if b := a.graphBar(); b.h > 0 && (corner || a.drag == "graphSplit" || a.overSidebar(a.graphHandle())) {
-		a.panelDivider(b, 2, a.blue)
+		a.topLine(b.x, b.y, b.w, a.blue)
 	}
 	if b := a.problemsPanel(); b.h > 0 && (a.drag == "problemSplit" || a.overTool(a.problemsHandle()) && !a.overProblemsButton(a.mx, a.my)) {
-		a.panelDivider(b, 2, a.blue)
+		a.topLine(b.x, b.y, b.w, a.blue)
 	}
 	if corner || a.drag == "split" || a.drag == "" && a.onSplit(a.mx) && !a.popupOpen() && !a.confirming() {
 		start := a.searchRow().y
-		a.sidebarDivider(start, a.contentBottom(), 2, a.blue)
+		a.rightLine(a.Width, start, a.contentBottom()-start, a.blue)
 	}
 }
 
@@ -240,15 +227,14 @@ func (a *app) drawGitHeader(p sidebarPane, hover bool) {
 	if e.staged {
 		title, count, color, icon = "Staged", len(a.git.staged), a.gitNew, iconCheck
 	}
-	a.clip = box{0, p.header, a.Width - 1, p.inset}
+	a.clip = box{0, p.header, a.Width, p.inset}
 	bg := a.top
 	if hover && a.clip.has(a.mx, a.my) {
 		bg = bg.mix(a.fg, 14)
 	}
 	a.fill(0, p.header, a.Width, p.inset, bg)
 	if e.staged {
-		line := a.drawRect(a.clip)
-		a.emit(line.x, line.y, line.w, 1, -1, 0, a.border)
+		a.topLine(0, p.header, a.Width, a.border)
 	}
 	if a.focus == "tree" && a.treeSelect == p.first-1 {
 		a.fill(0, p.header, 2, p.inset, a.blue)
@@ -301,7 +287,7 @@ func (a *app) drawSidebarPane(p sidebarPane) {
 	if p.first > 0 {
 		a.drawGitHeader(p, onRows)
 	}
-	a.clip = box{0, topBar, a.Width - 1, s.height}
+	a.clip = box{0, topBar, a.Width, s.height}
 	if track.w > 0 {
 		a.clip.w = track.x
 	}
@@ -364,7 +350,7 @@ func (a *app) drawSidebarPane(p sidebarPane) {
 	if separatorPx > a.px(topBar) {
 		a.emit(0, separatorPx, a.px(a.clip.w), 1, -1, 0, a.border)
 	}
-	a.clip = box{0, topBar, a.Width - 1, s.height}
+	a.clip = box{0, topBar, a.Width, s.height}
 	if s.count == 0 && p.first == 0 {
 		label := "Empty folder"
 		if searching {

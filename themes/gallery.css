@@ -3,7 +3,7 @@
 
 body { margin: auto; padding: 0 var(--edge) 110px; max-width: 1800px }
 #pond { position: fixed; pointer-events: none }
-.row, .field, .raised, i { display: flex; align-items: center }
+.row, .field, .primary-action, i { display: flex; align-items: center }
 .row { gap: 12px }
 i { font-style: normal; flex: none }
 i svg { stroke-width: 1.8 }
@@ -17,21 +17,21 @@ button.square { width: 36px; flex: none; color: var(--muted) }
 button.square:hover, #close:hover { color: var(--text); background: var(--wash) }
 button.star[aria-pressed=true], button.star:hover, #favorites[aria-pressed=true], #favorites i { color: var(--spark) }
 button[aria-pressed=true] .star-icon { fill: currentColor }
-.outline, .raised {
+.outline, .primary-action {
   flex: none; padding: 8px 14px; border: 1px solid var(--line); border-radius: 12px;
   color: var(--text); font-weight: 850; gap: 8px;
 }
 .outline:hover, .outline[aria-pressed=true] { border-color: var(--teal); color: var(--teal); background: var(--wash) }
-.raised {
+.primary-action {
   color: #281e0b; border-color: #ffdb49; background: linear-gradient(#ffe658, #ffbd24);
   box-shadow: 0 3px 0 #d58010, 0 6px 18px #ffa30015;
 }
-.raised:hover { color: #281e0b; filter: brightness(1.06) }
-.raised:active { transform: translateY(2px); box-shadow: 0 1px 0 #d58010 }
+.primary-action:hover { color: #281e0b; filter: brightness(1.06) }
+.primary-action:active { transform: translateY(2px); box-shadow: 0 1px 0 #d58010 }
 header { padding: 28px 0 40px; justify-content: space-between }
 #wordmark { display: block }
 [data-theme=daylight] #wordmark { filter: drop-shadow(1px 1px 0 #573908) }
-header nav { position: static; gap: 24px }
+header nav { position: static; gap: 20px }
 header nav a { color: var(--text) }
 header nav a:hover { text-decoration: none }
 #themes { inset: 78px max(var(--edge), (100% - 1800px)/2 + var(--edge)) auto auto }
@@ -155,6 +155,8 @@ footer a { color: var(--muted) }
   kbd { display: none }
 }
 @media (max-width: 980px) {
+  header nav { gap: 16px }
+  header .wide { display: none }
   #filters { grid-template-columns: auto 1fr 1fr; gap: 8px }
   .search { grid-column: 1/-1 }
   #hint { display: none }
@@ -174,7 +176,7 @@ footer a { color: var(--muted) }
 }
 @media (max-width: 740px) {
   header { padding: 18px 0 26px }
-  header nav { gap: 14px }
+  header nav { gap: 12px }
   #wordmark { width: 105px; height: auto }
   .wide { display: none }
   #themes { top: 66px }
@@ -214,17 +216,19 @@ footer a { color: var(--muted) }
   #count { padding: 1px 6px; font-size: 13px }
   .heading .screens .field { width: 130px }
   .heading .screens select { font-size: 13px }
-  header nav { gap: 10px }
+  header nav { gap: 9px }
+  #favorites b { display: none }
   nav [popovertarget] { padding: 0 12px }
-  nav [popovertarget] i { display: none }
+  nav [popovertarget] svg { display: none }
   #how { width: 22px }
   .pick { padding: 6px 8px; font-size: 13px }
   .identity .by { gap: 6px; font-size: 12px }
   .dots { gap: 2px }
 }
 @media (max-width: 385px) {
-  #wordmark { width: 88px }
-  header nav { gap: 8px }
+  #wordmark { width: 84px }
+  header nav { gap: 5px }
+  header nav a svg, #support-open svg { width: 20px; height: 20px }
   .bar:not(.bottom) { padding-inline: 8px; gap: 4px }
   .bar h2 { font-size: 15px }
   .bar:not(.bottom) .outline { padding-inline: 5px }

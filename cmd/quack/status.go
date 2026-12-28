@@ -10,18 +10,19 @@ import (
 const statusHeight = 28
 
 type statusBar struct {
-	branch, branches, git, path, cursor, indent, format, wrap, language, keyboard, problems box
-	copied                                                                                  bool
-	extensions                                                                              [3]statusExtension
-	menu, focus                                                                             int
-	pressed                                                                                 menuPress
-	root                                                                                    *tree
-	bom                                                                                     bool
-	info, encoding                                                                          string
+	branch, branches, git, path, cursor, indent       box
+	format, wrap, language, keyboard, color, problems box
+	copied                                            bool
+	extensions                                        [3]statusExtension
+	menu, focus                                       int
+	pressed                                           menuPress
+	root                                              *tree
+	bom                                               bool
+	info, encoding                                    string
 }
 
 func (a *app) contentBottom() int {
-	if a.settings == nil && (a.doc() != nil || a.page() != nil || a.git.branch != "" || a.review != nil || a.syncUI.editor != nil) {
+	if a.settings == nil && (a.root != "" || a.doc() != nil || a.page() != nil || a.git.branch != "" || a.review != nil || a.syncUI.editor != nil) {
 		return a.h - statusHeight
 	}
 	return a.h
@@ -120,7 +121,11 @@ func (a *app) overStatus(b box) bool {
 func (a *app) drawStatusButton(b box, on bool) (label, glyph ink) {
 	over := a.overStatus(b)
 	if over {
-		a.fillBox(statusFace(b), a.toolHover())
+		hover := a.toolHover()
+		if a.palette == &a.statusColors.colors {
+			hover = a.hover
+		}
+		a.fillBox(statusFace(b), hover)
 	}
 	if on {
 		a.statusUnderline(b, a.blue)
@@ -267,20 +272,30 @@ func (a *app) drawStatus() {
 	s, d := &a.status, a.doc()
 	s.git, s.branch, s.branches, s.wrap, s.language, s.format, s.problems = box{}, box{}, box{}, box{}, box{}, box{}, box{}
 	s.extensions = [3]statusExtension{}
-	if d == nil && a.page() == nil && a.git.branch == "" && a.review == nil && a.syncUI.editor == nil {
+	top := a.contentBottom()
+	if top == a.h {
 		*s = statusBar{}
 		return
 	}
-	top := a.contentBottom()
+	theme := a.palette
+	a.palette = a.statusPalette()
+	defer func() { a.palette = theme }()
 	mid := top + statusHeight/2
 	a.fill(0, top, a.w, statusHeight, a.top)
 	a.topLine(0, top, a.w, a.border)
-	s.keyboard = box{a.w - 39, top, 32, statusHeight}
-	_, glyph := a.drawStatusButton(s.keyboard, a.picking(keyboardPicker))
+	s.color = box{a.w - 39, top, 32, statusHeight}
+	_, glyph := a.drawStatusButton(s.color, s.menu == statusColor)
+	a.iconIn(s.color, iconPalette, glyph)
+	s.keyboard = box{s.color.x - 32, top, 32, statusHeight}
+	_, glyph = a.drawStatusButton(s.keyboard, a.picking(keyboardPicker))
 	a.icon(keyboardModeIcons[a.prefs.KeyboardMode], s.keyboard.x+s.keyboard.w/2, mid, glyph)
 	right := s.keyboard.x
 	if d != nil && a.prefs.customKeys() && a.focus == "code" {
-		right -= a.modeBadge(right-3, mid, a.modeLabel(), a.blue) + 8
+		fill := a.fg.opacity(15)
+		if a.palette != theme {
+			fill = a.hover
+		}
+		right -= a.modeBadge(right-3, mid, a.modeLabel(), fill) + 8
 	}
 	// Keep the language and keyboard together. Server transitions only
 	// change the label's color, never the positions of adjacent controls.
@@ -303,8 +318,12 @@ func (a *app) drawStatus() {
 		a.drawWrapButton(s.wrap, name)
 	}
 	right = a.drawExtensionStatus(right)
-	if d == nil || a.review != nil || a.inspection() != nil || a.showingKept() {
-		*s = statusBar{extensions: s.extensions, pressed: s.pressed, keyboard: s.keyboard, wrap: s.wrap, copied: s.copied}
+	fileControls := d != nil && a.review == nil && a.inspection() == nil && !a.showingKept()
+	if s.menu != statusColor && (!fileControls || d.binary()) {
+		s.menu = 0
+	}
+	if !fileControls {
+		s.path, s.cursor, s.indent, s.root = box{}, box{}, box{}, nil
 		x := a.drawBranch(mid, right-190)
 		if p := a.page(); p != nil {
 			a.note(x+10, mid+4, a.fitName(&a.small, p.card.over, right-x-20), a.blue)
@@ -312,6 +331,8 @@ func (a *app) drawStatus() {
 			a.drawStatusFile(x, right-10, a.review.item.name)
 		} else if name := a.comparedFile(); name != "" {
 			a.drawStatusFile(x, right-10, name)
+		} else if a.git.branch == "" {
+			a.note(x+10, mid+4, a.fitName(&a.small, a.title(), right-x-20), a.dim)
 		} else if a.git.dirty {
 			a.note(x+10, mid+4, "Changes in project", a.gitChanged)
 		} else {
@@ -360,7 +381,7 @@ func (a *app) drawStatus() {
 		}
 	}
 	if d.binary() {
-		s.indent, s.menu = box{}, 0
+		s.indent = box{}
 		text := "Hex  ·  Overwrite"
 		if d.asciiColumn {
 			text = "ASCII  ·  Overwrite"
@@ -399,7 +420,11 @@ func (a *app) drawStatus() {
 	// With a long position and a keyboard mode label, leave the Git
 	// buttons clear even at the minimum window width.
 	if a.git.branch != "" {
-		if room := right - 94 - branchCaret - measure(strconv.Itoa(a.git.count)); room < width {
+		room := right - 94 - branchCaret - measure(strconv.Itoa(a.git.count))
+		if problems > 0 {
+			room -= measure(strconv.Itoa(problems)) + 38
+		}
+		if room < width {
 			pos = a.fitName(&a.small, pos, room-18)
 			width = measure(pos) + 18
 		}
@@ -530,7 +555,8 @@ const (
 	statusFormat   = indentLast + 9
 	statusBranches = indentLast + 10
 	statusProblems = indentLast + 11
-	statusExtended = indentLast + 12 // and the ones after it
+	statusColor    = indentLast + 12
+	statusExtended = indentLast + 13 // and the ones after it
 )
 
 type statusMenuLayout struct {
@@ -539,6 +565,9 @@ type statusMenuLayout struct {
 }
 
 func (a *app) statusLayout() statusMenuLayout {
+	if a.status.menu == statusColor {
+		return a.colorLayout()
+	}
 	if a.status.menu == statusLanguage {
 		return a.serverLayout().statusMenuLayout
 	}
@@ -633,6 +662,11 @@ func (a *app) chooseIndent(id int) {
 func (a *app) statusKey(e event) {
 	s := &a.status
 	s.pressed = 0
+	if s.menu == statusColor {
+		a.colorKey(e)
+		a.paint = true
+		return
+	}
 	switch e.key {
 	case "Escape":
 		s.menu = 0
@@ -716,6 +750,8 @@ func (a *app) statusMouse(e event, wasY int) bool {
 			id = statusWrap
 		case s.language.has(x, y):
 			id = statusLanguage
+		case s.color.has(x, y):
+			id = statusColor
 		case s.keyboard.has(x, y):
 			id = statusKeyboard
 		case s.branch.has(x, y):
@@ -762,6 +798,11 @@ func (a *app) statusMouse(e event, wasY int) bool {
 	}
 	if chosen {
 		a.stopScroll()
+		if s.menu == statusColor {
+			s.focus = 0
+			a.chooseStatusColor(a.colorChoice())
+			return true
+		}
 		switch id {
 		case statusWrap:
 			a.setWrap(a.wrapPath(), false)
@@ -779,7 +820,7 @@ func (a *app) statusMouse(e event, wasY int) bool {
 			case statusGit:
 				a.toggleGitView()
 			}
-		case statusIndent, statusLanguage:
+		case statusIndent, statusLanguage, statusColor:
 			a.dialog, a.focus = "", "code"
 			s.menu, s.focus = id, 0
 		case statusProblems:

@@ -217,7 +217,7 @@ func TestAppearanceOrder(t *testing.T) {
 	press(a, "Escape", 0)
 	a.settingsView()
 	previous := a.pageScroll().origin() + a.settings.top() + a.previewHeight()
-	for _, id := range []setting{interfaceFamily, fontFamily, themeFamily, firstTheme, firstLogoColor} {
+	for _, id := range []setting{interfaceFamily, fontFamily, themeFamily, firstTheme, firstLogoColor, autoStatusColor} {
 		var y int
 		for _, c := range a.settings.controls {
 			if c.id == id {

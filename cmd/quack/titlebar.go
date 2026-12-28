@@ -388,6 +388,10 @@ func (a *app) drawButtonHint() {
 		}
 		button = a.commitLayout().amend
 		y = button.y - 34
+	case a.hoverStatusButton(a.status.color):
+		label = "Status bar color"
+		button = a.status.color
+		y = button.y - 34
 	case a.hoverStatusButton(a.status.keyboard):
 		label, shortcut = "Keyboard mode · "+a.prefs.KeyboardMode, "Ctrl+Shift+M"
 		button = a.status.keyboard

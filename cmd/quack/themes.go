@@ -1,5 +1,7 @@
 package main
 
+import "math"
+
 // Colors shared by the editor, sidebar and settings preview.
 type palette struct {
 	name                                                    string
@@ -63,3 +65,21 @@ func (p *palette) filterText() ink { return p.blue.mix(p.fg, 80) }
 
 // The next hit in Find, between a selected match and an ordinary one.
 func (p *palette) previewFill() ink { return p.active.mix(p.blue, 40) }
+
+// WCAG contrast ratio.
+func contrast(a, b ink) float64 {
+	light := func(c ink) (sum float64) {
+		for i, weight := range [...]float64{0.2126, 0.7152, 0.0722} {
+			v := float64(c>>(16-8*i)&255) / 255
+			if v <= 0.04045 {
+				v /= 12.92
+			} else {
+				v = math.Pow((v+0.055)/1.055, 2.4)
+			}
+			sum += v * weight
+		}
+		return
+	}
+	x, y := light(a), light(b)
+	return (max(x, y) + 0.05) / (min(x, y) + 0.05)
+}

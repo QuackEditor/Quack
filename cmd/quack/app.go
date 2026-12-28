@@ -94,6 +94,7 @@ type app struct {
 	overviewTab                box // tab for every change of the open commit
 	guest                      box // tab for a file shown from a commit or the index
 	status                     statusBar
+	statusColors               statusPalette
 	git                        gitTracker
 	blame                      blameTracker
 	avatars                    avatarStore

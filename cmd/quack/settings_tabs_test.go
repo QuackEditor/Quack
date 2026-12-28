@@ -24,6 +24,7 @@ func settingsApp(w int) *app {
 		}
 	}
 	a.small.glyphs['🦆'] = a.small.glyphs['x']
+	a.small.glyphs['°'] = a.small.glyphs['x']
 	a.small.glyphs['↑'], a.small.glyphs['↓'] = a.small.glyphs['x'], a.small.glyphs['x']
 	a.tabMask = box{w: 112, h: 3 * 40}
 	a.scrollCap = box{w: 8, h: 8}
@@ -61,7 +62,7 @@ func TestSettingsGroups(t *testing.T) {
 			}
 		}
 		for id, want := range map[setting]settingsGroup{
-			firstTheme: appearanceSettings, interfaceFamily: appearanceSettings, fontFamily: appearanceSettings, sizeUp: appearanceSettings, heightUp: appearanceSettings,
+			slantSlider: appearanceSettings, curveSlider: appearanceSettings, firstTheme: appearanceSettings, interfaceFamily: appearanceSettings, fontFamily: appearanceSettings, sizeUp: appearanceSettings, heightUp: appearanceSettings,
 			firstKeyboard: shortcutSettings, firstPreset: shortcutSettings, shortcutFilter: shortcutSettings, firstShortcut: shortcutSettings, showNumbers: editorSettings, showCurrent: editorSettings, fontLigatures: editorSettings, firstWordWrap: editorSettings,
 			indentGuides: editorSettings, smoothCaretBlink: editorSettings, hideFindOnBlur: editorSettings, showMinimap: editorSettings, mapWider: editorSettings,
 			bounceEdges: scrollingSettings, scrollPastEnd: scrollingSettings, speedSlider: scrollingSettings, smoothSlider: scrollingSettings, powerSlider: scrollingSettings,
@@ -217,7 +218,7 @@ func TestAppearanceOrder(t *testing.T) {
 	press(a, "Escape", 0)
 	a.settingsView()
 	previous := a.pageScroll().origin() + a.settings.top() + a.previewHeight()
-	for _, id := range []setting{interfaceFamily, fontFamily, themeFamily, firstTheme, firstLogoColor, autoStatusColor} {
+	for _, id := range []setting{interfaceFamily, fontFamily, themeFamily, firstTheme, firstLogoColor, autoStatusColor, slantSlider, curveSlider} {
 		var y int
 		for _, c := range a.settings.controls {
 			if c.id == id {
@@ -271,5 +272,61 @@ func TestFontPickerSearch(t *testing.T) {
 		if s.open || a.prefs != prefs {
 			t.Fatal("cancel changed font preferences")
 		}
+	}
+}
+
+func TestTabAppearancePreview(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	a := settingsApp(1200)
+	s := a.settings
+	s.scroll = position(a.pageScroll().limit())
+	a.settingsView()
+	drag := func(id setting, value float64) {
+		t.Helper()
+		var y int
+		for _, c := range s.controls {
+			if c.id == id {
+				y = c.y + c.h/2
+			}
+		}
+		track := s.factorTrack
+		x := track.x + int(value*float64(track.w))
+		before := a.prefs
+		a.mouse(event{kind: evDown, button: 1, x: track.x + track.w/2, y: y})
+		a.mouse(event{kind: evMouse, x: x, y: y})
+		a.settingsView()
+		if s.pressed != id || a.prefs != before || s.tabs.profile != a.maskProfile || s.tabs.profile == before.tabProfile(bar-tabTop) {
+			t.Fatal("expected live preview before saving", id, s.pressed, a.maskProfile)
+		}
+		a.mouse(event{kind: evUp, button: 1, x: x, y: y})
+		saved, err := loadPreferences()
+		must(t, err)
+		if saved != a.prefs || saved.tabProfile(bar-tabTop) != s.tabs.profile {
+			t.Fatal("release changed the preview or failed to save", id)
+		}
+	}
+	drag(slantSlider, 0)
+	drag(curveSlider, 0)
+	first, next := s.tabs.boxes[0], s.tabs.boxes[1]
+	if first.x+first.w != next.x {
+		t.Fatal("square tabs overlap", first, next)
+	}
+	if hit, ok := s.tabAt(next.x, tabTop); !ok || hit != editorSettings {
+		t.Fatal("square corner should select its own tab")
+	}
+	drag(curveSlider, 1)
+	drag(slantSlider, 1)
+	if a.prefs.TabSlantAngle != 45 || a.prefs.TabCurveRadius != 100 {
+		t.Fatal("maximum slider values", a.prefs)
+	}
+	a.key(event{key: "Left"})
+	a.changeSetting(curveDown)
+	if a.prefs.TabSlantAngle != 44 || a.prefs.TabCurveRadius != 99 {
+		t.Fatal("expected one degree and one percent steps")
+	}
+	drag(slantSlider, 15.0/45)
+	drag(curveSlider, 0.32)
+	if s.tabs.profile != defaults().tabProfile(bar-tabTop) {
+		t.Fatal("failed to restore the original tab shape")
 	}
 }

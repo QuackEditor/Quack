@@ -86,7 +86,7 @@ func (a *app) releaseLink(x, y int) {
 			a.nextTip(time.Now())
 		}
 	case link.close != nil:
-		if b, ok := a.tabAt(x, y); ok && b.closeBox().has(x, y) && b.idx < len(a.Tabs) && a.Tabs[b.idx] == link.close {
+		if b, ok := a.tabAt(x, y); ok && a.tabClose(b.box).has(x, y) && b.idx < len(a.Tabs) && a.Tabs[b.idx] == link.close {
 			if link.close.Pinned {
 				a.pinTab(link.close)
 			} else {
@@ -636,7 +636,7 @@ func (a *app) mouse(e event) {
 		case y < topBar && a.strip.hit(x, y) != noButton:
 			icon = cursorHand
 		case y < topBar:
-			if _, ok := a.tabAt(x, y); ok || tabContains(a.guest, x, y) || a.overOverviewTab(x, y) {
+			if _, ok := a.tabAt(x, y); ok || a.tabRow.profile.contains(a.guest, x, y) || a.overOverviewTab(x, y) {
 				icon = cursorHand
 			}
 		}
@@ -925,7 +925,7 @@ func (a *app) mouse(e event) {
 		return
 	}
 	if y < topBar {
-		if tabContains(a.guest, x, y) {
+		if a.tabRow.profile.contains(a.guest, x, y) {
 			a.guestPress(e)
 			return
 		}
@@ -940,7 +940,7 @@ func (a *app) mouse(e event) {
 		if area, ok := a.tabAt(x, y); ok && area.idx < len(a.Tabs) {
 			if e.button == 2 {
 				a.removeTab(area.idx, false)
-			} else if e.button == 1 && area.closeBox().has(x, y) {
+			} else if e.button == 1 && a.tabClose(area.box).has(x, y) {
 				a.link.close = a.Tabs[area.idx]
 			} else {
 				a.switchTab(area.idx)

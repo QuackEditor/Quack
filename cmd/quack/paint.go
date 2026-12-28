@@ -70,6 +70,7 @@ type painter struct {
 	disks                      [24]box
 	lights                     map[lightProfile]box
 	tabMask, selectionMask     box
+	maskProfile                tabProfile
 	squiggleMask               box
 	panelShadow, scrollCap     box
 	historyBends               map[historyCurve]box

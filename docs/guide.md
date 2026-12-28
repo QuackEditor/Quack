@@ -856,12 +856,14 @@ The tabs in the title bar group the settings. Click one, press `Ctrl+Tab` or `Ct
 
 | Tab | Settings |
 | --- | --- |
-| **Appearance** | Color theme, logo and status bar colors, fonts and sizes, scale and line height |
+| **Appearance** | Color theme, logo and status bar colors, tab shape, fonts and sizes, scale and line height |
 | **Editor** | Line numbers, current line highlight, ligatures, word wrap, indent guides, caret, minimap and whether Find closes on blur |
 | **Shortcuts** | Keyboard mode, shortcut presets and a [shortcut for each command](#custom-shortcuts) |
 | **Scrolling** | Overscroll, scrolling past the last line, speed and smoothing |
 | **Project tools** | Language servers, diagnostic scope, semantic highlighting, Git auto-fetch, avatars and clearing caches |
 | **Extensions** | [Find, install and update extensions](extensions.md#use-an-extension) and manage project permissions |
+
+In **Appearance → Tabs**, drag **Slant angle** or **Curve radius** to preview the shape in the Settings tab bar. Set both to zero for square tabs. The sides can tilt up to 45°. At 100% radius, the top and bottom curves meet halfway down each side.
 
 Turn on **Appearance → Color status bar by project** to give each project a color based on its folder name. Folders with the same name get the same automatic color.
 

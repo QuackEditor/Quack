@@ -31,6 +31,7 @@ const (
 	minimapGap   = 10 // keeps the hint clear of the stepper
 	hintH        = 16 // below the label of a toggle
 	sliderH      = 68
+	tabsHeadingH = 36
 	fontsH       = 76
 	wordWrapH    = 108
 	diagnosticsH = 88
@@ -137,7 +138,7 @@ func (a *app) settingsHeight(c settingsColumn) int {
 		if len(a.extensions.themes) > 0 {
 			h += fontsH
 		}
-		return h + previewGap + themeTilesH + logoColorsH + a.statusColorToggle().height() + 2*fontsH + a.previewHeight()
+		return h + tabsHeadingH + 2*sliderH + previewGap + themeTilesH + logoColorsH + a.statusColorToggle().height() + 2*fontsH + a.previewHeight()
 	case editorSettings:
 		return h + c.togglesH(a.editorToggles()) + wordWrapH
 	case shortcutSettings:
@@ -308,7 +309,13 @@ func (a *app) appearanceSettings(c settingsColumn) (menu box) {
 	c.y += themeTilesH
 	a.logoColors(c)
 	item := a.statusColorToggle()
-	a.toggleRow(box{c.x, c.y + logoColorsH, c.w, item.height() - 4}, item)
+	c.y += logoColorsH
+	a.toggleRow(box{c.x, c.y, c.w, item.height() - 4}, item)
+	c.y += item.height()
+	a.text(c.x, c.y+21, "Tabs", a.fg)
+	c.y += tabsHeadingH
+	a.settingsSlider(box{c.x, c.y, c.w, 38}, slantSlider, "Slant angle", "Set both sliders to 0 for square tabs.")
+	a.settingsSlider(box{c.x, c.y + sliderH, c.w, 38}, curveSlider, "Curve radius", "At 100%, the top and bottom curves meet halfway down each side.")
 	return menu
 }
 
@@ -339,7 +346,7 @@ func (a *app) minimapRow(b box, item settingToggle) {
 func (a *app) scrollingSettings(c settingsColumn) {
 	a.settingToggles(&c, a.scrollingToggles())
 	slider := func(id setting, label, hint string) {
-		a.scrollSlider(box{c.x, c.y, c.w, 38}, id, label, hint)
+		a.settingsSlider(box{c.x, c.y, c.w, 38}, id, label, hint)
 		c.y += sliderH
 	}
 	slider(speedSlider, "Scroll speed", "0 = instant, one line per step    ·    1 = normal    ·    2 = double")
@@ -432,10 +439,10 @@ func (a *app) pairedSetting(c *settingsColumn, item settingToggle, less setting,
 	c.y += c.pairH(item)
 }
 
-func (a *app) scrollSlider(b box, id setting, label, hint string) {
+func (a *app) settingsSlider(b box, id setting, label, hint string) {
 	s := a.settings
-	control := a.prefs.scrollControl(id)
-	value := *control.value
+	control := a.prefs.sliderControl(id)
+	value := a.sliderValue(control)
 	if s.pressed == id {
 		value = s.dragFactor
 	}
@@ -461,7 +468,14 @@ func (a *app) scrollSlider(b box, id setting, label, hint string) {
 		a.rounded(box{x - 12, y - 12, 24, 24}, 12, c.opacity(75))
 	}
 	a.accentFace(box{x - 9, y - 9, 18, 18}, 9, c, s.pressed == id)
-	a.stepper(steps, id+1, "", strconv.FormatFloat(value, 'f', 2, 64), value > control.low, value < control.high)
+	labelValue := strconv.FormatFloat(value, 'f', 2, 64)
+	switch id {
+	case slantSlider:
+		labelValue = strconv.Itoa(int(value)) + "°"
+	case curveSlider:
+		labelValue = strconv.Itoa(int(value)) + "%"
+	}
+	a.stepper(steps, id+1, "", labelValue, value > control.low, value < control.high)
 }
 
 func (a *app) logoColors(c settingsColumn) {

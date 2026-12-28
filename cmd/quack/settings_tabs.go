@@ -25,10 +25,11 @@ const (
 // Tabs for a fixed set of groups. They look like the editor's, but can't be
 // moved or closed.
 type settingsTabs struct {
-	view   box
-	boxes  [settingsGroups]box
-	hidden [2]int // past each end
-	narrow bool   // Back keeps only its icon
+	profile tabProfile
+	view    box
+	boxes   [settingsGroups]box
+	hidden  [2]int // past each end
+	narrow  bool   // Back keeps only its icon
 }
 
 func (a *app) showSettings(group settingsGroup) {
@@ -67,11 +68,16 @@ func (a *app) showSettings(group settingsGroup) {
 func (a *app) layoutSettingsTabs() {
 	t := &a.settings.tabs
 	end := a.strip.drag.x
-	extent := tabOverlap
+	prefs := a.prefs
+	if s := a.settings; s.pressed == slantSlider || s.pressed == curveSlider {
+		a.setSliderValue(prefs.sliderControl(s.pressed), s.dragFactor)
+	}
+	t.profile = prefs.tabProfile(a.barHeight() - tabTop)
+	extent := t.profile.overlap
 	for i, title := range settingsTitles {
-		w := a.width(&a.files, title) + settingsTabIcon + 2*settingsTabInset
-		t.boxes[i] = box{extent - tabOverlap, tabTop, w, a.barHeight() - tabTop}
-		extent += w - tabOverlap
+		w := a.width(&a.files, title) + settingsTabIcon + 2*(settingsTabInset+t.profile.pad)
+		t.boxes[i] = box{extent - t.profile.overlap, tabTop, w, a.barHeight() - tabTop}
+		extent += w - t.profile.overlap
 	}
 	t.narrow = false
 	back := a.backBox()
@@ -95,11 +101,11 @@ func (s *settingsPage) tabAt(x, y int) (settingsGroup, bool) {
 		return 0, false
 	}
 	// The open tab is in front. Otherwise each tab overlaps the one on its left.
-	if tabContains(s.tabs.boxes[s.group], x, y) {
+	if s.tabs.profile.contains(s.tabs.boxes[s.group], x, y) {
 		return s.group, true
 	}
 	for i := settingsGroups - 1; i >= 0; i-- {
-		if tabContains(s.tabs.boxes[i], x, y) {
+		if s.tabs.profile.contains(s.tabs.boxes[i], x, y) {
 			return i, true
 		}
 	}
@@ -112,7 +118,8 @@ func (a *app) drawSettingsTabs() {
 	over = over && !a.popupOpen() && a.drag == ""
 	draw := func(i settingsGroup) {
 		b := s.tabs.boxes[i]
-		text := a.tabFace(b, a.pane, i == s.group, over && i == hover)
+		text := a.tabFace(s.tabs.profile, b, a.pane, i == s.group, over && i == hover)
+		b = s.tabs.profile.content(b)
 		x, y := b.x+settingsTabInset+8, b.y+b.h/2
 		if i == extensionsSettings && (a.extensions.catalog.refreshing || a.extensions.scanning != nil) {
 			a.loading.shown = true

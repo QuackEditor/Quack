@@ -25,13 +25,14 @@ const (
 
 var wrapModes = [...]wrapMode{wrapOff, wrapOn, wrapAuto}
 
-// Older settings stored WordWrap as a boolean.
+// Migrate the old boolean default (false) to Auto. An explicit "Off"
+// from the three-way setting stays off.
 func (m *wrapMode) UnmarshalJSON(data []byte) error {
 	switch string(data) {
 	case "true":
 		*m = wrapOn
 	case "false":
-		*m = wrapOff
+		*m = wrapAuto
 	default:
 		return json.Unmarshal(data, (*string)(m))
 	}

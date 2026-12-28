@@ -33,12 +33,19 @@ func TestWordWrapSettings(t *testing.T) {
 	}
 	path, err := settingsPath()
 	must(t, err)
-	for value, want := range map[string]wrapMode{"true": wrapOn, "false": wrapOff, `"unknown"`: wrapAuto} {
+	for value, want := range map[string]wrapMode{"true": wrapOn, "false": wrapAuto, `"Off"`: wrapOff, `"unknown"`: wrapAuto} {
 		must(t, os.WriteFile(path, []byte(`{"WordWrap":`+value+`,"FontSize":22}`), 0600))
 		p, err := loadPreferences()
 		must(t, err)
 		if p.WordWrap != want || p.FontSize != 22 {
 			t.Fatal("loading", value, p)
+		}
+		a.prefs = p
+		a.changeSetting(showNumbers)
+		saved, err := loadPreferences()
+		must(t, err)
+		if saved.WordWrap != want || saved.LineNumbers == p.LineNumbers {
+			t.Fatal("saving another preference", value, saved)
 		}
 	}
 }

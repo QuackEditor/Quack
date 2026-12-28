@@ -257,7 +257,7 @@ To append text to several lines, select them, press `Ctrl+Shift+L` and type. Bla
 
 Type an opening bracket or a quote supported by the file’s language to wrap several selections together. Backspace between the two characters of a newly inserted empty pair removes both. In Markdown and plain text, single quotes, double quotes and backticks are literal. Type three backticks to start or end a Markdown code block.
 
-`Ctrl+/` uses the file’s detected language. For example, it inserts `--` in SQL, `#` in Dockerfiles and `//` in Go. HTML and CSS use paired comment markers on each line.
+`Ctrl+/` uses the file’s [language](#syntax-highlighting). For example, it inserts `--` in SQL, `#` in Dockerfiles and `//` in Go. HTML and CSS use paired comment markers on each line.
 
 Use **Sort Lines Ascending** or **Sort Lines Descending** in the palette to order the selected lines. **Convert to Uppercase** and **Convert to Lowercase** change just the selected text. Line commands treat overlapping selections as one block. A selection that ends at column one leaves that last line alone. Undo reverses the whole edit across all cursors.
 
@@ -359,6 +359,7 @@ Press `Ctrl+Shift+P` and type part of a file path to switch to any open tab, inc
 | Switch Between Source and Test | Looks in the same folder for pairs such as `edit.go` and `edit_test.go`, `app.ts` and `app.spec.ts`, or `main.py` and `test_main.py`. |
 | Convert Indentation to Tabs / Spaces | Changes leading indentation on the current or selected lines using the current tab width. |
 | Change File Encoding | Chooses UTF-8 with or without a byte order mark (BOM), then writes it on the next save. Some programs only read files that start with a BOM, such as games that load `.yml` translations. You can also click the encoding in the status bar. Existing files keep the encoding they have. |
+| Change Language | Picks a [syntax highlighter](#syntax-highlighting) for the current file or restores automatic detection. |
 | Filter Lines Containing / Excluding | Enter a query to preview up to 3,000 matching or nonmatching lines. Enter jumps to a line. Esc closes the preview. Neither changes the text. |
 | Copy Selection to New File / Move Selection to New File | Select one range and enter a new name in the same folder. Quack creates the file before changing the source. Undo in the source restores moved text and keeps the new file and its edits intact. Works locally, and over SSH on filesystems supporting hard links. |
 | Show Unsaved Tabs | Filters the tab list to drafts and conflicts. Type a path to narrow the results. |
@@ -523,7 +524,7 @@ Ctrl+F finds literal text across rows, including unsaved edits. Searching for `.
 
 The left side groups Git controls with the current file. Click the file path to copy its project-relative path. Buffer size and line count appear beside it when space allows. In a comparison, the numbers of added and removed lines take their place.
 
-On the right, click the line and column to jump to a line or click the indentation to change it. The wrap icon beside the encoding and line ending toggles [word wrap](#word-wrap). Click the language name to manage [language servers](#language-servers) and the keyboard icon to switch modes. Selection and cursor counts appear beside the position when space allows.
+On the right, click the line and column to jump to a line or click the indentation to change it. The wrap icon beside the encoding and line ending toggles [word wrap](#word-wrap). Click the language name to [change the highlighter](#syntax-highlighting) or manage [language servers](#language-servers). Click the keyboard icon to switch modes. Selection and cursor counts appear beside the position when space allows.
 
 When Git is installed, Quack shows the current branch and the file's Git status, including staged and partly staged changes. The file tree and tabs mark modified files with **M**, untracked files with **U**, added files with **A**, renames with **R**, copies with **C**, deletions with **D** and conflicts with **!**. A colored dot on a folder summarizes changes inside it, including deleted paths. The file tree shows ignored files and folders in muted grey and other untracked entries in green. Tracked files keep their normal Git colors even when they match an ignore rule.
 
@@ -906,7 +907,11 @@ The editor displays Hebrew words and phrases right to left within the code grid.
 
 ## Syntax highlighting
 
-Quack detects the language when you open or rename a file. Check the status bar to see what it picked. Quack covers the languages in the [2026 Stack Overflow Developer Survey](https://survey.stackoverflow.co/2026/technology/data) with lightweight rules for keywords, types, literals, comments and calls.
+Quack detects the language when you open or rename a file. To override it, click the language name at the bottom right and choose **Change language…**, or run **Change Language** from the command palette. Type a language name or extension to filter the list. Click a result or press Enter.
+
+Quack remembers the choice for that file in the project, even after a restart. Choose **Plain text** to turn off highlighting or **Auto-detect** to follow the filename, extension associations and shebang again. Changing the highlighter also changes comment markers and quote pairing. Language servers still use the file path.
+
+Quack covers the languages in the [2026 Stack Overflow Developer Survey](https://survey.stackoverflow.co/2026/technology/data) with lightweight rules for keywords, types, literals, comments and calls.
 
 | Area | Languages and formats |
 | --- | --- |

@@ -132,6 +132,7 @@ const (
 	branchPicker   = "Checkout branch"
 	encodingPicker = "File encoding"
 	keyboardPicker = "Keyboard mode"
+	languagePicker = "Change language"
 )
 
 func (a *app) picking(hint string) bool { return a.picker != nil && a.picker.hint == hint }
@@ -285,7 +286,7 @@ func (a *app) drawStatus() {
 	// change the label's color, never the positions of adjacent controls.
 	if d != nil && !d.binary() && a.comparedFile() == "" {
 		kind, language := d.languageFor(a.activeName())
-		if v := a.serverFor(a.activeName()); v != nil && kind == plainCode {
+		if v := a.serverFor(a.activeName()); v != nil && kind == plainCode && d.languageOverride == nil {
 			language, _ = v.Language(a.activeName())
 		}
 		w := a.width(&a.small, language) + 20
@@ -641,10 +642,20 @@ func (a *app) statusKey(e event) {
 			step = -1
 		}
 		if s.menu == statusLanguage {
-			if (a.canRetryServer() || a.needsTrust()) && (s.focus == serverToggle || s.focus == 0 && step < 0) {
-				s.focus = serverRetry
-			} else {
-				s.focus = serverToggle
+			l := a.serverLayout()
+			if s.focus == 0 && step < 0 {
+				// Preserve Shift+Tab to Trust, Retry or Start when available.
+				s.focus = serverLanguage
+				if l.buttons[serverRetry].w > 0 {
+					s.focus = serverRetry
+				}
+				break
+			}
+			for {
+				s.focus = (s.focus-1+step+serverLanguage)%serverLanguage + 1
+				if l.buttons[s.focus].w > 0 {
+					break
+				}
 			}
 			break
 		}
@@ -654,6 +665,9 @@ func (a *app) statusKey(e event) {
 		s.focus = (s.focus-1+step+indentLast)%indentLast + 1
 	case "Return", "Keypad Enter", "Space":
 		if s.menu == statusLanguage {
+			if s.focus == serverLanguage && e.key == "Space" {
+				a.keys.skipText = e.key
+			}
 			a.chooseServerAction(s.focus)
 			break
 		}

@@ -89,7 +89,7 @@ func (a *app) serverState(s *lspbridge.ServerStatus) (string, ink) {
 }
 
 func (a *app) drawLanguage(b box, language string) {
-	a.drawStatusButton(b, a.status.menu == statusLanguage)
+	a.drawStatusButton(b, a.status.menu == statusLanguage || a.picking(languagePicker))
 	s := a.currentServer()
 	_, color := a.serverState(s)
 	if s != nil && s.State == lspbridge.Running {
@@ -99,8 +99,9 @@ func (a *app) drawLanguage(b box, language string) {
 }
 
 const (
-	serverToggle = 1
-	serverRetry  = 2
+	serverToggle = 1 + iota
+	serverRetry
+	serverLanguage
 )
 
 type serverPopup struct {
@@ -151,17 +152,20 @@ func (a *app) serverLayout() serverPopup {
 	}
 	// Keep the switch anchored as the process starts or stops. Leave
 	// space for the failure reason even with a long executable path.
+	const base = 134
+	rows := clamp((a.contentBottom()-base-16)/18, 4, 8)
 	l.lines = a.serverLines(command, width-32, 3)
-	l.lines = append(l.lines, a.serverLines(reason, width-32, 8-len(l.lines))...)
-	h := 94 + len(l.lines)*18
+	l.lines = append(l.lines, a.serverLines(reason, width-32, rows-len(l.lines))...)
+	h := base + len(l.lines)*18
 	anchor := a.status.language
 	x := clamp(anchor.x+anchor.w/2-width/2, 10, a.w-width-10)
 	l.panel = box{x, a.contentBottom() - h - 8, width, h}
-	y := l.panel.y + h - 41
+	y := l.panel.y + h - 81
 	l.buttons[serverToggle] = box{x + 12, y, 222, 30}
 	if l.action != "" {
 		l.buttons[serverRetry] = box{x + width - 86, y, 70, 30}
 	}
+	l.buttons[serverLanguage] = box{x + 16, y + 40, width - 32, 30}
 	return l
 }
 
@@ -204,7 +208,7 @@ func (a *app) drawServerMenu() {
 	for i, line := range l.lines {
 		a.note(p.x+16, p.y+46+i*18, line, a.dim)
 	}
-	a.divider(p.x+16, p.y+p.h-52, p.w-32)
+	a.divider(p.x+16, l.buttons[serverToggle].y-11, p.w-32)
 	hover := l.hit(a.mx, a.my)
 	if i := a.status.focus; i != 0 && l.buttons[i].w > 0 {
 		a.focusRing(l.buttons[i], actionRadius)
@@ -216,10 +220,14 @@ func (a *app) drawServerMenu() {
 		b = l.buttons[serverRetry]
 		a.actionButton(b, l.action, plainAction, hover == serverRetry, a.status.pressed == serverRetry)
 	}
+	a.actionButton(l.buttons[serverLanguage], languagePicker+"…", plainAction, hover == serverLanguage, a.status.pressed == serverLanguage)
 }
 
 func (a *app) chooseServerAction(id int) {
 	switch id {
+	case serverLanguage:
+		a.status.menu, a.status.focus = 0, 0
+		a.runCommand(command{id: pickLanguage})
 	case serverToggle:
 		p := a.prefs
 		p.EnableLSP = !p.EnableLSP

@@ -126,6 +126,7 @@ func (p *revisionPreview) install(r revisionResult) {
 	first := p.old == nil
 	pos := p.draftPosition()
 	p.old, p.hunks, p.open = r.old, r.hunks, nil
+	p.old.languageOverride = p.draft.languageOverride
 	p.comparedLines = p.draft.root.lines()
 	p.align(p.revisionAlignment != nil && p.stacked)
 	if first {

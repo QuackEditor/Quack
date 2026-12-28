@@ -571,15 +571,16 @@ func (t *tab) loadFrom(root string, remote *sshProject) error {
 }
 
 type session struct {
-	peers    chan syncPeer
-	Window   windowGeometry
-	Wraps    map[string]bool        `json:",omitempty"`
-	Indents  map[string]indentation `json:",omitempty"`
-	Tabs     []*tab
-	Active   int
-	Expanded map[string]bool
-	TreeRow  position
-	Width    int
+	peers     chan syncPeer
+	Window    windowGeometry
+	Wraps     map[string]bool        `json:",omitempty"`
+	Indents   map[string]indentation `json:",omitempty"`
+	Languages map[string]string      `json:",omitempty"`
+	Tabs      []*tab
+	Active    int
+	Expanded  map[string]bool
+	TreeRow   position
+	Width     int
 	// The sidebar keeps this part of the window when its size changes.
 	SidebarShare  float64 `json:",omitempty"`
 	GraphShare    float64 `json:",omitempty"` // of the sidebar below its search field
@@ -768,8 +769,8 @@ func (s *session) doc() *document {
 	return nil
 }
 
-// Keep manual indentation settings by project-relative path so replacing
-// a preview does not lose the preference or transfer it to another file.
+// Keep file preferences by project-relative path so replacing a preview
+// does not lose them or transfer them to another file.
 func (s *session) loadTab(t *tab) error {
 	if t.doc != nil {
 		if t.doc.associations != s.associations {
@@ -782,6 +783,14 @@ func (s *session) loadTab(t *tab) error {
 	}
 	if s.associations != nil {
 		t.doc.setAssociations(s.associations)
+	}
+	if label, ok := s.Languages[t.Name]; ok {
+		// Store profile names so changing the order of the lexers is safe.
+		if kind, found := fences[strings.ToLower(label)]; found {
+			t.doc.languageOverride = &kind
+		} else {
+			delete(s.Languages, t.Name)
+		}
 	}
 	if value, ok := s.Indents[t.Name]; ok {
 		if value.Size >= 1 && value.Size <= maxTabSize {
@@ -848,18 +857,25 @@ func (s *session) renamed(old, next string) error {
 		dirs[changePath(k)] = v
 	}
 	s.Expanded = dirs
-	for k, value := range s.Wraps {
-		if next := changePath(k); next != k {
-			delete(s.Wraps, k)
-			s.Wraps[next] = value
-		}
-	}
-	for k, value := range s.Indents {
-		if next := changePath(k); next != k {
-			delete(s.Indents, k)
-			s.Indents[next] = value
-		}
-	}
+	renameFileSettings(s.Wraps, changePath)
+	renameFileSettings(s.Indents, changePath)
+	renameFileSettings(s.Languages, changePath)
 	return s.persist()
 }
+
+func renameFileSettings[T any](settings map[string]T, changePath func(string) string) {
+	for name := range settings {
+		if next := changePath(name); next != name {
+			moveFileSetting(settings, name, next)
+		}
+	}
+}
+
+func moveFileSetting[T any](settings map[string]T, old, name string) {
+	if v, ok := settings[old]; ok {
+		delete(settings, old)
+		settings[name] = v
+	}
+}
+
 func clamp(v, a, b int) int { return max(a, min(b, v)) }

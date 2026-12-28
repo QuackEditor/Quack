@@ -62,7 +62,8 @@ type document struct {
 	serial      uint64 // names the document in revisions for extensions
 	pending     int
 
-	associations *fileAssociations
+	associations     *fileAssociations
+	languageOverride *syntaxKind // nil means auto-detect, including after a rename
 }
 
 // The source keeps skipping the signature it was opened with, whatever

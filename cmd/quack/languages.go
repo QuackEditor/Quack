@@ -360,6 +360,13 @@ type detectedLanguage struct {
 }
 
 func (d *document) languageFor(name string) (syntaxKind, string) {
+	if k := d.languageOverride; k != nil {
+		return *k, languages[*k].name
+	}
+	return d.detectLanguage(name)
+}
+
+func (d *document) detectLanguage(name string) (syntaxKind, string) {
 	if d.language.name == name && d.language.label != "" {
 		return d.language.kind, d.language.label
 	}

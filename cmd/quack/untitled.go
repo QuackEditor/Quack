@@ -108,18 +108,14 @@ func (a *app) renameUntitled(t *tab, name string) {
 		t.doc.path = name
 	}
 	a.nav.rename(old, name)
-	if v, ok := a.Wraps[old]; ok {
-		delete(a.Wraps, old)
-		a.Wraps[name] = v
-	}
-	if v, ok := a.Indents[old]; ok {
-		delete(a.Indents, old)
-		a.Indents[name] = v
-	}
+	moveFileSetting(a.Wraps, old, name)
+	moveFileSetting(a.Indents, old, name)
+	moveFileSetting(a.Languages, old, name)
 }
 
 // There is no file to return to once an unnamed tab closes.
 func (a *app) forgetUntitled(t *tab) {
+	delete(a.Languages, t.Name)
 	delete(a.Wraps, t.Name)
 	delete(a.Indents, t.Name)
 	gone := func(p location) bool { return p.name == t.Name }

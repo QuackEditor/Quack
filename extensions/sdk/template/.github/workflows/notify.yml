@@ -1,0 +1,22 @@
+name: Notify the extension registry
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      run:
+        description: Replay a previous successful release run ID
+        required: true
+        type: string
+
+jobs:
+  registry:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.head_branch == github.event.repository.default_branch
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    uses: QuackEditor/extensions/.github/workflows/notify.yml@008ee288861e692a99719bf8ed1c5c8623cd9dfd

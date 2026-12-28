@@ -112,26 +112,20 @@ func TestLogoClickAndDrag(t *testing.T) {
 	}
 }
 
-func TestProjectDuckHint(t *testing.T) {
+func TestProjectDuckHoverAndMenu(t *testing.T) {
 	a := scrollApp()
 	a.Tabs, a.h, a.focused = nil, 600, true
 	duck := a.startLayout().duck
 	a.mx, a.my = duck.x+duck.w/2, duck.y+duck.h/2
 	a.drawButtonHint()
-	if a.buttonHint != "Switch Project" || a.buttonHintAt.IsZero() {
-		t.Fatal("expected a delayed hint on the center duck")
-	}
-	a.openCommands()
-	a.drawButtonHint()
 	if a.buttonHint != "" || !a.buttonHintAt.IsZero() {
-		t.Fatal("palette should hide the duck hint")
+		t.Fatal("hovering the center duck should not schedule a hint")
 	}
-	a.finishCommands(false)
-	a.drawButtonHint()
-	a.mx = duck.x - 1
-	a.drawButtonHint()
-	if a.buttonHint != "" || !a.buttonHintAt.IsZero() {
-		t.Fatal("leaving the duck should clear its hint")
+	for _, kind := range []int{evDown, evUp} {
+		a.mouse(event{kind: kind, button: 3, x: a.mx, y: a.my})
+	}
+	if a.treeMenu == nil || !a.treeMenu.logo || a.closeProject || a.newWindow {
+		t.Fatal("right click should open the title bar duck menu")
 	}
 }
 

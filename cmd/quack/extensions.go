@@ -93,12 +93,13 @@ type extensionStatus struct {
 
 // Everything here belongs to the UI thread, except for the client's channels.
 type extensionStore struct {
-	hint     *hintRequest
-	hintWork chan func(*app)
-	link     string // waits for a local project and an idle prompt
-	catalog  catalog
-	scanned  bool
-	scanning chan extensionScan
+	webWorkers sync.WaitGroup
+	hint       *hintRequest
+	hintWork   chan func(*app)
+	link       string // waits for a local project and an idle prompt
+	catalog    catalog
+	scanned    bool
+	scanning   chan extensionScan
 	extensionScan
 	done       string // to say when the scan ends without problems
 	fetched    chan func(*app)
@@ -128,6 +129,7 @@ type extensionStore struct {
 }
 
 type extensionRun struct {
+	web          *webPane
 	selection    *selectionSnapshot
 	view         *extensionView
 	cancelled    bool
@@ -381,6 +383,11 @@ func (c *extensionClient) handle(m extbridge.Message) func(*app) {
 		return nil
 	}
 	switch m.Kind {
+	case extbridge.Event:
+		if m.Method == extbridge.WebDispose && m.Extension != "" {
+			return func(a *app) { a.closeExtensionWebViews(m.Extension) }
+		}
+		return nil
 	case extbridge.Reply:
 		if m.Method == extbridge.ProvideHints {
 			return c.hintReply(m)
@@ -412,6 +419,9 @@ func (c *extensionClient) handle(m extbridge.Message) func(*app) {
 	case extbridge.Call:
 	default:
 		return nil
+	}
+	if strings.HasPrefix(m.Method, "webviews.") {
+		return c.webRequest(m)
 	}
 	switch m.Method {
 	case "inlineHints.readLines":
@@ -1435,6 +1445,7 @@ func (a *app) extensionsStopped(c *extensionClient, text string) {
 	if x.client != c {
 		return
 	}
+	a.closeExtensionWebViews("")
 	x.client = nil
 	a.clearAnnotations("")
 	if x.crashes == nil {
@@ -1464,6 +1475,7 @@ func (a *app) extensionsStopped(c *extensionClient, text string) {
 
 // Returns at once. The host ends when its input closes, or is killed.
 func (a *app) stopExtensions() {
+	a.closeExtensionWebViews("")
 	a.cancelHints()
 	if p := a.extensions.page; p != nil && p.owner != nil {
 		a.hidePage()

@@ -190,6 +190,8 @@ func (m *machine) native() *goja.Object {
 	n.Set("next", func() uint64 { m.next++; return m.next })
 	n.Set("log", func(level, text string) { m.log(level, text) })
 	n.Set("declared", func(id string) bool { _, ok := m.manifest.Commands[id]; return ok })
+	n.Set("declaredWebView", func(id string) bool { _, ok := m.manifest.WebViews[id]; return ok })
+	n.Set("declaredProcess", func(id string) bool { return len(m.manifest.Permissions.Processes[id]) > 0 })
 	n.Set("inlineHints", m.manifest.InlineHints)
 	n.Set("declaredView", func(id string) bool { _, ok := m.manifest.Views[id]; return ok })
 	n.Set("permitted", func(method string) string {
@@ -314,6 +316,9 @@ func (m *machine) native() *goja.Object {
 func (m *machine) allowed(method string) error {
 	p := m.manifest.Permissions
 	need := ""
+	if strings.HasPrefix(method, "webviews.") && (m.manifest.API < 7 || len(m.manifest.WebViews) == 0) {
+		return extbridge.Errorf(extbridge.PermissionDenied, "Declare WebViews with API 7")
+	}
 	switch method {
 	case "ui.setAnnotations":
 		if m.manifest.API < 5 {
@@ -572,6 +577,10 @@ func (m *machine) missing(kind string) (list []string) {
 	var ids []string
 	if kind == "command" {
 		for id := range m.manifest.Commands {
+			ids = append(ids, id)
+		}
+	} else if kind == "webview" {
+		for id := range m.manifest.WebViews {
 			ids = append(ids, id)
 		}
 	} else {

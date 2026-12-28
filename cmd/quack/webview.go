@@ -45,6 +45,7 @@ func (c *webClient) post(e webEvent) bool {
 }
 
 type webPane struct {
+	extension       *extensionWeb
 	id              int // low bit selects shared buffer, remaining bits distinguish reopens
 	uri             string
 	texture         uint32
@@ -64,29 +65,60 @@ type webViews struct {
 	repaint           bool // texture changed, reuse the previous draw list
 }
 
+func (v *webViews) byID(id int) *webPane {
+	for _, p := range v.panes {
+		if p != nil && p.id == id {
+			return p
+		}
+	}
+	return nil
+}
+
 func (a *app) openWeb(slot int) {
+	if a.web.panes[slot] == nil {
+		a.createWeb(slot, nil)
+	} else if slot == webSide && a.web.panes[slot].extension == nil {
+		a.closeWeb(slot)
+		return
+	}
+	a.revealWeb(slot)
+}
+
+func (a *app) createWeb(slot int, ext *extensionWeb) {
 	v := &a.web
-	if v.panes[slot] != nil {
-		if slot == webSide {
-			a.closeWeb(webSide)
-			return
+	// Shared memory and GL textures belong to the browser instance. A move
+	// changes only its visual slot, so the other buffer might now be in use.
+	buffer := slot
+	if other := v.panes[1-slot]; other != nil && other.id%2 == buffer {
+		buffer = 1 - buffer
+	}
+	v.generation++
+	v.panes[slot] = &webPane{id: 2*v.generation + buffer, extension: ext}
+	if v.client == nil {
+		v.start(false)
+	}
+}
+
+func (a *app) webTabIndex() int {
+	for i, t := range a.Tabs {
+		if t.page != nil && t.page.web {
+			return i
 		}
-		for i, t := range a.Tabs {
-			if t.page != nil && t.page.web {
-				a.showTab(i)
-				break
+	}
+	return -1
+}
+
+func (a *app) revealWeb(slot int) {
+	if slot == webTab {
+		i := a.webTabIndex()
+		if i < 0 {
+			title := "WebView"
+			if ext := a.web.panes[slot].extension; ext != nil {
+				title = ext.title
 			}
+			i = a.insertTabs(&tab{Name: "\x00webview", Title: title, Untitled: true, page: &extensionPage{web: true, title: title}})
 		}
-	} else {
-		v.generation++
-		v.panes[slot] = &webPane{id: 2*v.generation + slot}
-		if slot == webTab {
-			t := &tab{Name: "\x00webview", Title: "WebView", Untitled: true, page: &extensionPage{web: true, title: "WebView"}}
-			a.showTab(a.insertTabs(t))
-		}
-		if v.client == nil {
-			v.start(false)
-		}
+		a.showTab(i)
 	}
 	a.focusWeb(slot)
 }
@@ -111,6 +143,15 @@ func (a *app) closeWeb(slot int) {
 	}
 	p.release()
 	v.panes[slot] = nil
+	if p.extension != nil {
+		p.extension.dispose(p.id)
+		for id, r := range a.extensions.runs {
+			if r.web == p {
+				delete(a.extensions.runs, id)
+				a.cancelExtension(id)
+			}
+		}
+	}
 	if v.panes[1-slot] == nil {
 		v.stop()
 	}
@@ -123,10 +164,13 @@ func (v *webViews) stop() {
 	}
 	for _, p := range v.panes {
 		if p != nil {
+			if p.extension != nil {
+				p.extension.dispose(p.id)
+			}
 			p.release()
 		}
 	}
-	*v = webViews{}
+	*v = webViews{generation: v.generation}
 }
 
 func (v *webViews) start(download bool) {
@@ -156,6 +200,10 @@ func (v *webViews) fail(err error) {
 		if p != nil {
 			p.release()
 			p.opened, p.focused = false, false
+			if w := p.extension; w != nil {
+				w.ready = false
+				w.theme = webTheme{}
+			}
 		}
 	}
 }
@@ -180,7 +228,9 @@ func (v *webViews) sendText(p *webPane, op, s string) {
 }
 
 func (v *webViews) navigate(p *webPane) {
-	if p.uri == "" {
+	if p.extension != nil {
+		v.send(p.id, "html "+p.extension.html)
+	} else if p.uri == "" {
 		v.sendText(p, "html", webDemo)
 	} else {
 		v.sendText(p, "url", p.uri)
@@ -216,14 +266,14 @@ func (a *app) pollWeb() {
 			v.state, v.detail = "starting", "Starting WebView…"
 		case "ready":
 			v.state, v.detail = "ready", "Loading…"
-		case "frame", "uri", "copy":
+		case "frame", "uri", "copy", "message":
 			s, data, ok := strings.Cut(args, " ")
 			id, err := strconv.Atoi(s)
 			if !ok || err != nil || id < 0 {
 				continue
 			}
 			slot := id % 2
-			p := v.panes[slot]
+			p := v.byID(id)
 			if op == "frame" {
 				var w, h int
 				if p != nil && id == p.id && p.area.w > 0 {
@@ -249,7 +299,9 @@ func (a *app) pollWeb() {
 			if err != nil {
 				continue
 			}
-			if op == "copy" {
+			if op == "message" {
+				a.webMessage(p, b)
+			} else if op == "copy" {
 				if a.webInput() == p {
 					copyText(string(b))
 				}
@@ -268,8 +320,11 @@ func validWebURI(s string) bool {
 }
 
 func (a *app) webAddress(p *webPane) {
+	if p.extension != nil {
+		return
+	}
 	a.askText("Open URL or type demo", p.uri, func(s string) {
-		if a.web.panes[p.id%2] != p {
+		if a.web.byID(p.id) != p {
 			return
 		}
 		s = strings.TrimSpace(s)
@@ -284,7 +339,11 @@ func (a *app) webAddress(p *webPane) {
 			return
 		}
 		p.uri = s
-		a.focusWeb(p.id % 2)
+		for slot, current := range a.web.panes {
+			if p == current {
+				a.focusWeb(slot)
+			}
+		}
 		a.web.navigate(p)
 	})
 }
@@ -334,10 +393,15 @@ func (a *app) layoutWeb() {
 		old := p.area
 		p.area = area
 		if v.state == "ready" {
+			a.updateWebTheme(p)
 			if area.w > 0 {
 				density := min(float64(a.scale), math.Sqrt(float64(webCapacity/4)/float64((area.w+2)*(area.h+2))))
 				if !p.opened || area.w != old.w || area.h != old.h || density != p.scale {
-					v.send(p.id, fmt.Sprintf("size %d %d %.5f", area.w, area.h, density))
+					mode := 0
+					if p.extension != nil {
+						mode = 1
+					}
+					v.send(p.id, fmt.Sprintf("size %d %d %.5f %d", area.w, area.h, density, mode))
 					p.scale = density
 					if !p.opened {
 						p.opened = true
@@ -376,6 +440,9 @@ func (p *webPane) controls() (address, reload, close, action box) {
 	y := b.y - webBar + 5
 	close = box{b.x + b.w - 31, y, 26, 26}
 	reload = box{close.x - 60, y, 57, 26}
+	if p.extension != nil {
+		reload = box{close.x - 103, y, 100, 26}
+	}
 	address = box{b.x + 8, y, reload.x - b.x - 13, 26}
 	action = box{b.x + (b.w-164)/2, b.y + b.h/2 + 12, 164, 32}
 	return
@@ -396,7 +463,14 @@ func (a *app) drawWeb(slot int) {
 	a.fill(b.x, b.y-webBar, b.w, webBar, a.pane)
 	a.bottomLine(b.x, b.y, b.w, a.border)
 	label := "WebView"
-	if v.state == "ready" {
+	if p.extension != nil {
+		label = p.extension.title
+		text := "Move to Tab"
+		if slot == webTab {
+			text = "Dock Right"
+		}
+		a.toolButton(reload, text, false, a.overTool(reload))
+	} else if v.state == "ready" {
 		label = p.uri
 		if label == "" {
 			label = "Local demo · Open URL…"
@@ -411,7 +485,7 @@ func (a *app) drawWeb(slot int) {
 	a.closeButton(close, a.overTool(close))
 	if p.texture != 0 {
 		r := a.drawRect(b)
-		a.emit(r.x, r.y, r.w, r.h, -4-slot, 0, 0)
+		a.emit(r.x, r.y, r.w, r.h, -4-p.id%2, 0, 0)
 		return
 	}
 	a.fillBox(b, a.bg)

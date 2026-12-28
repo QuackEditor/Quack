@@ -143,6 +143,9 @@ func (m *Manifest) canReadProblems() bool {
 // approval no longer counts.
 func (m *Manifest) Digest() string {
 	rights := m.Permissions.Digest()
+	if len(m.WebViews) > 0 {
+		rights = fmt.Sprintf("%x", sha256.Sum256(append(Data(m.WebViews), rights...)))[:16]
+	}
 	if m.canListChanges() {
 		// Earlier versions only asked for branch and remote names.
 		rights += "/changes"
@@ -161,6 +164,9 @@ func (m *Manifest) Digest() string {
 
 // Describe lists what the user agrees to.
 func (m *Manifest) Describe() (list []string) {
+	if len(m.WebViews) > 0 {
+		list = append(list, "Show packaged WebViews in a tab or right sidebar")
+	}
 	if m.Main != "" {
 		list = append(list, "Show messages, lists, problems and pages, and open files when you use it")
 	}

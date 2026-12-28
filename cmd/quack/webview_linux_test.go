@@ -2,10 +2,14 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/QuackEditor/Quack/internal/extbridge"
 )
 
 func TestWebViewArchive(t *testing.T) {
@@ -137,5 +141,104 @@ func TestWebViewPanes(t *testing.T) {
 	a.closeWeb(webSide)
 	if ctx.Err() == nil || v.client != nil {
 		t.Fatal("last close left the host running")
+	}
+}
+
+func TestWebViewMove(t *testing.T) {
+	a := previewApp(t)
+	a.open("a.go")
+	a.scale, a.h = 1, 700
+	c := newExtensionClient()
+	defer c.stop()
+	a.extensions.client = c
+	ext := &installedExtension{Manifest: &extbridge.Manifest{ID: "test.chat", API: 7}}
+	a.allowExtension(ext)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	client := &webClient{ctx: ctx, cancel: cancel, in: make(chan webEvent, 8), out: make(chan string, 32)}
+	a.web.client, a.web.state = client, "ready"
+	child := newWebProcess(c.ctx, 1)
+	spec := &extensionWeb{owner: ext, client: c, title: "Chat", name: "chat", html: "Y2hhdA==", process: child}
+	p, err := a.showExtensionWeb(webSide, spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := p.id
+	width := a.w
+	layout := func() { a.w = width; a.reserveWebSide(); a.layoutWeb() }
+	layout()
+	spec.ready = true
+	other := extbridge.Message{ID: 1, Kind: extbridge.Call, Method: "webviews.post", Extension: "another.extension", Data: extbridge.Data(webRequest{Instance: id, Payload: extbridge.Data("x")})}
+	c.webRequest(other)(a)
+	if reply := <-c.out; reply.Error == nil {
+		t.Fatal("cross-extension message accepted")
+	}
+	if err := a.moveWeb(webSide); err != nil {
+		t.Fatal(err)
+	}
+	layout()
+	if a.web.byID(id) != p || a.webInput() != p || a.page() == nil || !a.page().web || a.current().Title != "Chat" {
+		t.Fatal("move lost live page")
+	}
+	var nav int
+	for len(client.out) > 0 {
+		line := <-client.out
+		if strings.Contains(line, " html ") {
+			nav++
+		}
+		if strings.HasSuffix(line, " close") {
+			t.Fatalf("move sent %q", line)
+		}
+	}
+	if nav != 1 {
+		t.Fatalf("got %d navigations", nav)
+	}
+	a.openWeb(webSide)
+	if a.web.panes[webSide].id%2 == id%2 {
+		t.Fatal("overlapping shared frames")
+	}
+	if a.moveWeb(webTab) == nil || a.web.panes[webTab] != p {
+		t.Fatal("overwrote the other pane")
+	}
+	a.closeWeb(webSide)
+	moved, err := a.showExtensionWeb(webSide, &extensionWeb{owner: ext, name: "chat", client: c})
+	layout()
+	if err != nil || moved != p || p.id != id || moved.extension.process != child || child.ctx.Err() != nil || !spec.ready || !p.opened || len(a.Tabs) != 1 || a.doc() == nil {
+		t.Fatalf("reopening by command did not redock the same instance: %v", err)
+	}
+	a.closeWeb(webSide)
+	if child.ctx.Err() == nil || ctx.Err() == nil || a.web.byID(id) != nil {
+		t.Fatal("closing did not release the session")
+	}
+	if msg := <-c.out; msg.Method != extbridge.WebDispose || msg.Extension != ext.ID || string(msg.Data) != strconv.Itoa(id) {
+		t.Fatal(msg)
+	}
+	if a.web.generation < 2 {
+		t.Fatal("stale instance IDs can be reused")
+	}
+}
+
+func TestWebProcessLinesAndCancellation(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	defer cancel()
+	p := newWebProcess(ctx, 1)
+	go p.run(t.TempDir(), []string{"cat"})
+	p.input <- json.RawMessage(`{"hello":"world"}`)
+	select {
+	case line := <-p.output:
+		if string(line) != `{"hello":"world"}` {
+			t.Fatalf("got %s", line)
+		}
+	case <-ctx.Done():
+		t.Fatal("no reply")
+	}
+	p.cancel()
+	select {
+	case _, ok := <-p.output:
+		if ok {
+			t.Fatal("unexpected output")
+		}
+	case <-ctx.Done():
+		t.Fatal("did not terminate")
 	}
 }

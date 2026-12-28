@@ -55,7 +55,7 @@ func (h *host) serve(in io.Reader) error {
 		switch m.Kind {
 		case extbridge.Call:
 			var q extbridge.Run
-			known := m.Method == extbridge.ProvideHints || m.Method == extbridge.RunCommand || m.Method == extbridge.ListItems || m.Method == extbridge.OpenItem || m.Method == extbridge.RunAction
+			known := m.Method == extbridge.WebMessage || m.Method == extbridge.ProvideHints || m.Method == extbridge.RunCommand || m.Method == extbridge.ListItems || m.Method == extbridge.OpenItem || m.Method == extbridge.RunAction
 			if !known || json.Unmarshal(m.Data, &q) != nil {
 				h.send(extbridge.Message{ID: m.ID, Kind: extbridge.Reply, Error: extbridge.Errorf(extbridge.InvalidArgument, "unknown call "+m.Method)})
 				continue
@@ -71,6 +71,14 @@ func (h *host) serve(in io.Reader) error {
 			}
 		case extbridge.Event:
 			h.mu.Lock()
+			if m.Method == extbridge.WebDispose {
+				x := h.machines[m.Extension]
+				h.mu.Unlock()
+				if x != nil {
+					x.post(func() { x.event(m.Method, m.Data) })
+				}
+				continue
+			}
 			for _, x := range h.machines {
 				if x.manifest.Permissions.Documents != "" {
 					x.offer(func() { x.event(m.Method, m.Data) })
@@ -152,6 +160,15 @@ func (h *host) run(id uint64, ext, method string, q extbridge.Run) {
 		x.run(id, method, q, done)
 	}
 	if !fresh {
+		// Browser interactions arrive in order, even during activation.
+		if method == extbridge.WebMessage {
+			select {
+			case x.jobs <- start:
+			case <-x.ctx.Done():
+				done(nil, extbridge.Errorf(extbridge.Cancelled, "The extension was stopped"))
+			}
+			return
+		}
 		go func() {
 			select {
 			case x.jobs <- start:
@@ -178,6 +195,11 @@ func (h *host) run(id uint64, ext, method string, q extbridge.Run) {
 		}
 		start()
 		x.loop()
+		// A single extension can hit the runtime limit without terminating
+		// the host. Its editor-owned interactive programs must end too.
+		if len(x.manifest.WebViews) != 0 {
+			h.send(extbridge.Message{Kind: extbridge.Event, Extension: ext, Method: extbridge.WebDispose})
+		}
 	}()
 }
 
@@ -209,6 +231,12 @@ func (h *host) load(x *machine, ext string, q extbridge.Run) error {
 	x.manifest = m
 	x.backend = func(ctx context.Context, method string, data json.RawMessage) (any, error) {
 		switch {
+		case method == "webviews.show":
+			entry, err := webEntry(q.Dir, m, data)
+			if err != nil {
+				return nil, err
+			}
+			data = entry
 		case method == "http.fetch":
 			var q fetchRequest
 			if err := json.Unmarshal(data, &q); err != nil {

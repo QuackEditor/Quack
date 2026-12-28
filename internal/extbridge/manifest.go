@@ -36,6 +36,7 @@ type Manifest struct {
 	API         int                `json:"api"`
 	Main        string             `json:"main,omitempty"` // optional for declarative extensions
 	Commands    map[string]Command `json:"commands,omitempty"`
+	WebViews    map[string]WebView `json:"webviews,omitempty"`
 	Views       map[string]View    `json:"views,omitempty"`
 	Permissions Permissions        `json:"permissions,omitempty"`
 
@@ -63,13 +64,20 @@ type View struct {
 	RefreshOnFocus bool   `json:"refreshOnFocus,omitempty"`
 }
 
+// WebView is a self-contained HTML page shipped in the extension.
+type WebView struct {
+	Title string `json:"title"`
+	Entry string `json:"entry"`
+}
+
 type Permissions struct {
-	Clipboard string   `json:"clipboard,omitempty"`
-	Documents string   `json:"documents,omitempty"` // read or edit
-	Project   string   `json:"project,omitempty"`   // read
-	Hosts     []string `json:"hosts,omitempty"`
-	Git       string   `json:"git,omitempty"`      // read or checkout
-	Commands  []string `json:"commands,omitempty"` // keys of QuackCommands
+	Processes map[string][]string `json:"processes,omitempty"`
+	Clipboard string              `json:"clipboard,omitempty"`
+	Documents string              `json:"documents,omitempty"` // read or edit
+	Project   string              `json:"project,omitempty"`   // read
+	Hosts     []string            `json:"hosts,omitempty"`
+	Git       string              `json:"git,omitempty"`      // read or checkout
+	Commands  []string            `json:"commands,omitempty"` // keys of QuackCommands
 
 	Targets        map[string][]string `json:"targets,omitempty"`
 	Formatters     []Formatter         `json:"formatters,omitempty"`
@@ -165,6 +173,10 @@ func (m *Manifest) validate() error {
 		return fmt.Errorf("version: %q must look like \"1.0.0\"", m.Version)
 	case !Supports(m.API):
 		return fmt.Errorf("api: this version of Quack supports API 1 through %d, not %d", API, m.API)
+	case (len(m.WebViews) > 0 || len(m.Permissions.Processes) > 0) && (m.API < 7 || m.Main == "" || len(m.WebViews) == 0):
+		return errors.New("webviews and interactive processes require API 7, a main file and a WebView")
+	case len(m.WebViews) > 20 || len(m.Permissions.Processes) > maxPrograms:
+		return errors.New("at most 20 WebViews and 10 interactive processes")
 	case m.InlineHints && (m.API < 6 || m.Main == ""):
 		return errors.New("inlineHints: requires API 6 and a main file")
 	case m.Main == "" && (len(m.LanguageServers)+len(m.Themes)+len(m.Snippets)+len(m.FileAssociations) == 0 || len(m.Commands)+len(m.Views) > 0 || m.Permissions.Digest() != Permissions{}.Digest()):
@@ -195,6 +207,19 @@ func (m *Manifest) validate() error {
 	}
 	if m.Icon != "" && !imagePath(m.Icon) || len(m.Screenshots) > 6 || slices.ContainsFunc(m.Screenshots, func(v string) bool { return !imagePath(v) }) {
 		return errors.New("use repository paths for the icon and up to six screenshots")
+	}
+	for id, v := range m.WebViews {
+		if !commandPattern.MatchString(id) || !oneLine(v.Title, 40) || !imagePath(v.Entry) || !strings.HasSuffix(v.Entry, ".html") {
+			return fmt.Errorf("webviews.%s: use an ID, a short title and a relative .html entry", id)
+		}
+	}
+	for id, args := range m.Permissions.Processes {
+		if !commandPattern.MatchString(id) {
+			return errors.New("invalid interactive process ID")
+		}
+		if err := checkCommand(args); err != nil {
+			return fmt.Errorf("permissions.processes.%s: %w", id, err)
+		}
 	}
 	for id, c := range m.Commands {
 		if !commandPattern.MatchString(id) {

@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	API        = 6
+	API        = 7
 	MaxMessage = 4 << 20
 	MaxText    = 1 << 20 // of a document, file or edit
 )
@@ -76,6 +76,8 @@ func AsError(err error) *Error {
 
 // Methods of calls to the host. Each loads the extension if needed.
 const (
+	WebMessage   = "webviews.message"
+	WebDispose   = "webviews.dispose"
 	ProvideHints = "inlineHints"
 	RunCommand   = "run"
 	ListItems    = "items" // the reply holds a list of Item
@@ -102,15 +104,17 @@ type InlineHint struct {
 }
 
 type Run struct {
-	Hint    *HintRequest   `json:"hint,omitempty"`
-	Target  *CommandTarget `json:"target,omitempty"`
-	Dir     string         `json:"dir"`
-	Root    string         `json:"root"`
-	Allowed string         `json:"allowed,omitempty"` // digest of the rights that the user agreed to
-	Command string         `json:"command,omitempty"`
-	View    string         `json:"view,omitempty"`
-	Item    string         `json:"item,omitempty"` // or the parent of the items to list
-	Action  string         `json:"action,omitempty"`
+	Instance int             `json:"instance,omitempty"`
+	Payload  json.RawMessage `json:"payload,omitempty"`
+	Hint     *HintRequest    `json:"hint,omitempty"`
+	Target   *CommandTarget  `json:"target,omitempty"`
+	Dir      string          `json:"dir"`
+	Root     string          `json:"root"`
+	Allowed  string          `json:"allowed,omitempty"` // digest of the rights that the user agreed to
+	Command  string          `json:"command,omitempty"`
+	View     string          `json:"view,omitempty"`
+	Item     string          `json:"item,omitempty"` // or the parent of the items to list
+	Action   string          `json:"action,omitempty"`
 }
 
 // Item is a row of a view.

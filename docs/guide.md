@@ -114,7 +114,7 @@ Click **Download** the first time you open either view. Quack verifies [Nimbraâ€
 
 The built-in chat demo keeps messages in the page. It has no model or project access. Click the address bar or press `Ctrl+L` in the view to enter a trusted HTTP or HTTPS URL, such as `http://localhost:3000`. Enter `demo` to return. The helper runs locally even in an SSH project. Use `Shift+Enter` for a newline in the demo, `Ctrl+R` to reload or `Escape` to return keyboard focus to the editor.
 
-The tab and sidebar share a temporary browser session within the project window. Closing the last view stops the helper and discards the session. The downloaded runtime stays on disk. This prototype has no extension bridge or automatic runtime updates.
+The built-in tab and sidebar share a temporary browser session within the project window. [Extension WebViews](extensions.md#webviews) use separate sessions. Closing the last view stops the helper. The downloaded runtime stays on disk. This prototype has no automatic runtime updates.
 
 ## Remote folders over SSH
 

@@ -104,6 +104,60 @@ async function provideHints(handler, id, hint, signal) {
   } finally { stop.dispose() }
 }
 
+const webProviders = new Map()
+const webInstances = new Map()
+const viewLifetimes = new WeakMap()
+const webviews = {
+  register(id, provider) {
+    need(typeof id === "string" && native.declaredWebView(id), "Declare this WebView in quack.json")
+    need(provider && typeof provider.onMessage === "function", "A WebView needs an onMessage function")
+    need(!webProviders.has(id), "WebView already registered")
+    webProviders.set(id, provider)
+    return new Disposable(() => webProviders.delete(id))
+  },
+}
+
+// A view outlives the short command that revealed it. The editor owns and
+// cancels its process even when the extension stops responding.
+function webInstance(instance) {
+  if (webInstances.has(instance)) return webInstances.get(instance)
+  const lifetime = new AbortSignal()
+  const request = (op, data = {}) => call("webviews." + op, { instance, ...data }, { signal: lifetime })
+  const view = {
+    onDispose: fn => lifetime.onAbort(fn),
+    postMessage: payload => request("post", { payload }),
+    async startProcess(program, handler) {
+      need(typeof program === "string" && handler && typeof handler.onMessage === "function", "Expected a program ID and message handler")
+      if (!native.declaredProcess(program)) throw new QuackError("PermissionDenied", "Declare this interactive process in quack.json")
+      const process = await request("start", { program })
+      const send = payload => request("send", { process, payload })
+      const stop = () => request("stop", { process })
+      // One outstanding read per process keeps deliveries ordered and
+      // bounds memory even when an extension takes time to handle a chunk.
+      async function pump() {
+        let reason
+        try {
+          while (!lifetime.aborted) {
+            const result = await request("next", { process })
+            if (result.exit) { reason = result.exit; break }
+            for (const message of result.messages) await handler.onMessage(message)
+          }
+        } catch (e) {
+          reason = String(e)
+          if (!lifetime.aborted) await stop().catch(() => {})
+        }
+        if (!lifetime.aborted && handler.onExit) await handler.onExit(reason)
+      }
+      pump().catch(e => console.error(e))
+      return { send, stop }
+    },
+  }
+  viewLifetimes.set(view, lifetime)
+  webInstances.set(instance, view)
+  view.onDispose(() => webInstances.delete(instance))
+  return view
+}
+
 const providers = new Map()
 const views = {
   register(id, provider) {
@@ -255,6 +309,11 @@ function context(id, signal, target) {
   return {
     signal,
     target,
+    async showWebView(view, options = {}) {
+      need(webProviders.has(view), "Register this WebView in activate")
+      const instance = await own("webviews.show", { view, location: options.location || "right" })
+      return webInstance(instance)
+    },
     async pickMany(items, options = {}) {
       const list = Array.from(items)
       const selected = await own("ui.pickMany", {
@@ -372,20 +431,28 @@ function context(id, signal, target) {
 }
 
 return {
-  modules: { quack: { commands, views, inlineHints, accounts, documents, git, project, http, storage, ui, QuackError } },
+  modules: { quack: { commands, views, webviews, inlineHints, accounts, documents, git, project, http, storage, ui, QuackError } },
   globals,
   hasHints: () => !!hintProvider,
-  missing: (kind, ids) => ids.filter(id => !(kind === "command" ? handlers : providers).has(id)),
+  missing: (kind, ids) => ids.filter(id => !(kind === "command" ? handlers : kind === "webview" ? webProviders : providers).has(id)),
   abort(id) { const s = running.get(id); if (s) s._abort() },
   async run(id, method, text) {
     const q = JSON.parse(text)
     const handler = method === "inlineHints" ? hintProvider
+      : method === "webviews.message" ? webProviders.get(q.view)
       : method === "run" ? handlers.get(q.command) : providers.get(q.view)
     if (!handler) throw new QuackError("NotFound", `The extension has no handler for "${q.command || q.view || method}"`)
     const signal = new AbortSignal()
     running.set(id, signal)
     try {
       switch (method) {
+        case "webviews.message": {
+          const view = webInstance(q.instance)
+          if (q.action === "ready") {
+            if (handler.onOpen) await handler.onOpen(context(id, signal), view)
+          } else await handler.onMessage(context(id, signal), view, q.payload)
+          break
+        }
         case "inlineHints": return await provideHints(handler, id, q.hint, signal)
         case "run": await handler.run(context(id, signal, q.target)); break
         case "items": return JSON.stringify(rows(await handler.items({ signal }, q.item)))
@@ -398,6 +465,11 @@ return {
     } finally { running.delete(id); signal._abort() }
   },
   event(name, data) {
+    if (name === "webviews.dispose") {
+      const view = webInstances.get(data)
+      if (view) viewLifetimes.get(view)._abort()
+      return
+    }
     for (const f of listeners[name]) {
       try {
         const p = f(data)

@@ -1,5 +1,5 @@
 /**
- * The API of Quack extensions, versions 1 through 5.
+ * The API of Quack extensions, versions 1 through 7.
  *
  * Quack never waits for an extension. An extension starts when the user runs
  * one of its commands or opens one of its views, every call returns a promise, and events arrive after
@@ -164,6 +164,9 @@ declare module "quack" {
    * Results are capped at 1,000 items or 512 KiB of paths and excerpts.
    */
   export interface CommandContext {
+    /** API 7. Open, reveal or move a registered WebView. The page starts asynchronously. */
+    showWebView(id: string, options?: { readonly location?: "right" | "tab" }): Promise<WebView>
+
     /** API 4. Available only for a menu invocation. */
     readonly target: CommandTarget | undefined
 
@@ -430,6 +433,36 @@ declare module "quack" {
     readonly expandable?: boolean
     /** Entries of the context menu. `action` runs them. At most 20. */
     readonly menu?: readonly { readonly id: string; readonly label: string }[]
+  }
+
+  /** API 7. One approved JSON lines process per live WebView. */
+  export interface WebProcess {
+    /** Await sends to preserve order. One JSON value per line, up to 1 MiB. */
+    send(message: Json): Promise<void>
+    stop(): Promise<void>
+  }
+
+  export interface WebView {
+    /** Send up to 256 KiB of JSON after onOpen. */
+    postMessage(message: Json): Promise<void>
+    /** Moving the view leaves it, its page and its process alive. */
+    onDispose(handler: () => void): Disposable
+    /** Runs the exact permissions.processes command in this project until stopped or closed. */
+    startProcess(id: string, handler: {
+      onMessage(message: Json): void | Promise<void>
+      onExit?(reason: string): void | Promise<void>
+    }): Promise<WebProcess>
+  }
+
+  export interface WebViewProvider {
+    /** Also called after a renderer recovery. Restore state without restarting the process. */
+    onOpen?(ctx: CommandContext, view: WebView): void | Promise<void>
+    onMessage(ctx: CommandContext, view: WebView, message: Json): void | Promise<void>
+  }
+
+  export namespace webviews {
+    /** API 7. Register a webviews entry during activate. Package its assets inline in the HTML. */
+    function register(id: string, provider: WebViewProvider): Disposable
   }
 
   export interface ViewProvider {
@@ -809,7 +842,19 @@ declare module "quack/test" {
     readonly body?: Json
   }
 
+  /** A test page and its simulated JSON lines program. No browser or child is started. */
+  export interface FakeWebView {
+    readonly location: "right" | "tab"
+    readonly messages: readonly Json[]
+    readonly program: string | undefined
+    readonly input: readonly Json[]
+    postMessage(message: Json): Promise<void>
+    output(message: Json): Promise<void>
+    close(): void
+  }
+
   export const editor: {
+    webView(id: string): FakeWebView | undefined
     /** Opens a document or replaces its text, like typing would. It becomes the current tab by default. */
     setDocument(path: string, text: string, options?: { readonly selection?: Range; readonly selections?: readonly Range[]; readonly active?: boolean }): void
     /** The text of an open document. */

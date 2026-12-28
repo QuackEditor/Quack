@@ -205,19 +205,27 @@ func (a *app) sidebar() {
 	a.rightLine(a.Width, start, a.h-start, a.border)
 }
 
+// Resize feedback stays two device pixels wide at every display scale.
+const handlePixels = 2
+
+func (p *painter) highlightPanelHandle(b box) {
+	r := p.drawRect(b)
+	p.emit(r.x, r.y, r.w, handlePixels, -1, 0, p.blue)
+}
+
 // Highlight a resize handle above everything in the window except popups.
 // Draw this after the parts that a loading file keeps from the last frame.
 func (a *app) drawHandles() {
 	corner := a.drag == "corner" || a.drag == "" && a.onSplitCorner(a.mx, a.my) && !a.popupOpen() && !a.confirming()
 	if b := a.graphBar(); b.h > 0 && (corner || a.drag == "graphSplit" || a.overSidebar(a.graphHandle())) {
-		a.topLine(b.x, b.y, b.w, a.blue)
+		a.highlightPanelHandle(b)
 	}
 	if b := a.problemsPanel(); b.h > 0 && (a.drag == "problemSplit" || a.overTool(a.problemsHandle()) && !a.overProblemsButton(a.mx, a.my)) {
-		a.topLine(b.x, b.y, b.w, a.blue)
+		a.highlightPanelHandle(b)
 	}
 	if corner || a.drag == "split" || a.drag == "" && a.onSplit(a.mx) && !a.popupOpen() && !a.confirming() {
-		start := a.searchRow().y
-		a.rightLine(a.Width, start, a.contentBottom()-start, a.blue)
+		top := a.drawY(a.searchRow().y)
+		a.emit(a.drawX(a.Width)-handlePixels, top, handlePixels, a.drawY(a.contentBottom())-top, -1, 0, a.blue)
 	}
 }
 

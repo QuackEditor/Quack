@@ -77,7 +77,7 @@ func TestSidebarDividerHighlight(t *testing.T) {
 		a.drawHandles()
 		got := false
 		for _, q := range a.list {
-			got = got || int(q.x) == a.Width-1 && q.w == 1 && q.color&0xffffff == a.blue
+			got = got || int(q.x) == a.px(a.Width)-2 && q.w == 2 && q.color&0xffffff == a.blue
 		}
 		if got != want {
 			t.Fatal("wrong divider highlight", got, a.mx, a.Width, a.drag)
@@ -573,6 +573,7 @@ func TestCancelEditorLinks(t *testing.T) {
 
 func TestDividerThicknessDuringResize(t *testing.T) {
 	a := scrollApp()
+	a.palette, a.drag = &themes[0], "split"
 	a.clip = box{0, 0, 500, 500}
 	for _, s := range []scale{1, 1.25, 1.5, 163.0 / 96, 1.75, 2, 2.5} {
 		a.scale = s
@@ -587,6 +588,13 @@ func TestDividerThicknessDuringResize(t *testing.T) {
 			if right.w != 1 || left.w != 1 || top.h != 1 || bottom.h != 1 ||
 				right.x+1 != edge || left.x != edge || top.y != edge || bottom.y+1 != edge {
 				t.Fatalf("scale %v position %d: %v", s, pos, a.list)
+			}
+			a.Width = pos
+			a.list = a.list[:0]
+			a.drawHandles()
+			a.highlightPanelHandle(box{0, pos, 300, 30})
+			if len(a.list) != 2 || a.list[0].w != 2 || a.list[0].x+2 != edge || a.list[1].h != 2 || a.list[1].y != edge {
+				t.Fatalf("scale %v position %d: unexpected resize highlights %v", s, pos, a.list)
 			}
 		}
 	}

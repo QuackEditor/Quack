@@ -967,7 +967,7 @@ func (a *app) drawMergeEditor(c *mergeEditor) {
 		a.note(x, mid+4, a.fitName(&a.small, label, end-8-x), tint)
 	}
 	if a.drag == "mergeSplit" || a.overTool(a.mergeHandle(f)) {
-		a.topLine(f.bar.x, f.bar.y, f.bar.w, a.blue)
+		a.highlightPanelHandle(f.bar)
 	}
 	for _, result := range []bool{false, true} {
 		s, mode := a.mergeList(c, v, f, result), "mergeTopScroll"

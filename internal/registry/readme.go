@@ -4,7 +4,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/QuackEditor/Quack/internal/lspbridge"
+	"github.com/QuackEditor/Quack/internal/markup"
 )
 
 // WebLink is for user-activated links. Registry downloads use the stricter ValidURL.
@@ -26,36 +26,16 @@ func CleanReadmeText(value string) string {
 	}, value)
 }
 
-// ReadmeLine is shared by the native layout and the HTML template. It contains
-// only literal text, validated web links and formatting flags, never HTML.
-type ReadmeLine struct {
-	Kind        string
-	Parts       []ReadmeSpan
-	Cells       [][]ReadmeSpan
-	First, Last bool
-	Ordered     bool
-	Number      int
-}
-type ReadmeSpan struct {
-	Text, URL string
-	Style     lspbridge.HoverStyle
-}
-
-func (s ReadmeSpan) Bold() bool   { return s.Style&lspbridge.Strong != 0 }
-func (s ReadmeSpan) Italic() bool { return s.Style&lspbridge.Emphasis != 0 }
-func (s ReadmeSpan) Code() bool   { return s.Style&lspbridge.InlineCode != 0 }
-func (s ReadmeSpan) Strike() bool { return s.Style&lspbridge.Strike != 0 }
-
 // PlainReadmeLines preserves legacy text without interpreting any formatting.
-func (e *Entry) PlainReadmeLines() []ReadmeLine {
-	lines := []ReadmeLine{}
+func (e *Entry) PlainReadmeLines() markup.Document {
+	lines := markup.Document{}
 	if e.Readme == "" {
 		return lines
 	}
 	for value := range strings.SplitSeq(e.Readme, "\n") {
-		line := ReadmeLine{Kind: "space"}
+		line := markup.Block{Kind: "space"}
 		if value != "" {
-			line = ReadmeLine{Kind: "paragraph", Parts: []ReadmeSpan{{Text: value}}}
+			line = markup.Block{Kind: "paragraph", Parts: []markup.Span{{Text: value}}}
 		}
 		lines = append(lines, line)
 	}

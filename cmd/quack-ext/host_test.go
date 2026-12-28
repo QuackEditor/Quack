@@ -323,7 +323,7 @@ export function activate() {
 	m := w.receive()
 	var p extbridge.Page
 	must(t, json.Unmarshal(m.Data, &p))
-	if m.Method != "ui.showPage" || p.Run != id || p.Title != "top" || p.Text != "Hi\n\nSome bold link" || len(p.Runs) != 3 || p.Runs[2].URL != "https://example.com/a" {
+	if m.Method != "ui.showPage" || p.Run != id || p.Title != "top" || p.Blocks.IndexText() != "Hi\n\nSome bold link" || p.Blocks[0].Kind != "heading" || !p.Blocks[2].Parts[1].Bold() || p.Blocks[2].Parts[3].URL != "https://example.com/a" {
 		t.Fatalf("%s %+v", m.Method, p)
 	}
 	w.send(extbridge.Message{ID: m.ID, Kind: extbridge.Reply})

@@ -60,7 +60,7 @@ type painter struct {
 	strong, caption            face
 	hintMessage                face // the message in a commit tooltip
 	hoverFonts                 *hoverFonts
-	readmeFonts                *readmeFonts
+	markdownFonts              *markdownFonts
 	fileBaseline, fileLine     int
 	monoName, sansName         string
 	icons                      [iconCount]box
@@ -126,11 +126,11 @@ func (a *app) fonts() {
 		p.caption.Close()
 		p.endingFont.Close()
 		p.releaseHoverFonts()
-		if p.readmeFonts != nil {
-			for _, f := range p.readmeFonts.faces() {
+		if p.markdownFonts != nil {
+			for _, f := range p.markdownFonts.faces() {
 				f.Close()
 			}
-			p.readmeFonts = nil
+			p.markdownFonts = nil
 		}
 		for _, f := range []*face{&p.dialogTitle, &p.avatarFace, &p.graphText, &p.graphStrong, &p.hintMessage} {
 			if f.Face != nil {
@@ -185,8 +185,8 @@ func (p *painter) resetAtlas() {
 		clear(h.body.glyphs)
 		clear(h.italic.glyphs)
 	}
-	if p.readmeFonts != nil {
-		for _, f := range p.readmeFonts.faces() {
+	if p.markdownFonts != nil {
+		for _, f := range p.markdownFonts.faces() {
 			clear(f.glyphs)
 		}
 	}
@@ -246,7 +246,7 @@ func (p *painter) glyph(f *face, r rune) glyph {
 	if !dr.Empty() {
 		b := image.NewAlpha(image.Rect(0, 0, dr.Dx(), dr.Dy()))
 		draw.Draw(b, b.Bounds(), mask, pt, draw.Src)
-		if f == &p.italic || p.hoverFonts != nil && f == &p.hoverFonts.italic || p.readmeFonts != nil && f == &p.readmeFonts.italic {
+		if f == &p.italic || p.hoverFonts != nil && f == &p.hoverFonts.italic || p.markdownFonts != nil && f == &p.markdownFonts.italic {
 			b = slant(b)
 			g.left -= dr.Max.Y / 5
 		}
@@ -434,11 +434,13 @@ func (p *painter) label(f *face, x, baseline int, s string, c ink) int {
 // Add up exact advances so rounding can't close a space or spread a word.
 // The pen counts 64ths of a layout unit. Snap the baseline just once.
 func (p *painter) labelAt(f *face, x, baselinePx int, s string, c ink) int {
-	return p.labelFrom(f, x, 0, baselinePx, s, c)
+	pen := p.labelFrom(f, x, 0, baselinePx, s, c)
+	return x + (pen+32)/64
 }
 
 // Draw part of a line that starts at x, with the pen already advanced. Parts
-// that share an origin are spaced as if they were a single label.
+// that share an origin are spaced as if they were a single label. Return
+// the advanced pen in 64ths for the next part.
 func (p *painter) labelFrom(f *face, x, pen, baselinePx int, s string, c ink) int {
 	origin := p.drawX(x)
 	for len(s) > 0 && x+pen/64 < p.clip.x+p.clip.w {
@@ -460,7 +462,7 @@ func (p *painter) labelFrom(f *face, x, pen, baselinePx int, s string, c ink) in
 			s = s[l:]
 		}
 	}
-	return x + (pen+32)/64
+	return pen
 }
 func (p *painter) text(x, y int, s string, c ink) int { return p.label(&p.ui, x, y, s, c) }
 func (p *painter) note(x, y int, s string, c ink) int { return p.label(&p.small, x, y, s, c) }

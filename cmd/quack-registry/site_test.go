@@ -16,7 +16,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/QuackEditor/Quack/internal/readme"
+	"github.com/QuackEditor/Quack/internal/markdown"
+	"github.com/QuackEditor/Quack/internal/markup"
 	"github.com/QuackEditor/Quack/internal/registry"
 )
 
@@ -203,8 +204,8 @@ func TestDirectorySharing(t *testing.T) {
 func TestReadme(t *testing.T) {
 	e := registry.Entry{ReadmeMarkdown: "# Pond\n\n## Usage\n\n**Bold** and *italics* with `code` and ~~gone~~. [Docs](https://example.org/doc) [No](javascript:alert)\n\n- Item\n\n> Quote\n\n|Name|Value|\n|---|---|\n|A|`B`|\n\n```go\n<test>\n```"}
 	kinds := []string{}
-	var spans []registry.ReadmeSpan
-	for _, line := range readme.Render(e) {
+	var spans []markup.Span
+	for _, line := range markdown.Readme(e) {
 		if line.Kind != "space" {
 			kinds = append(kinds, line.Kind)
 		}

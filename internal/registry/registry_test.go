@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/QuackEditor/Quack/internal/markup"
 )
 
 func TestIndex(t *testing.T) {
@@ -73,7 +75,7 @@ func TestReadmePlainText(t *testing.T) {
 		if value == "" && line.Kind == "space" {
 			continue
 		}
-		if line.Kind != "paragraph" || len(line.Parts) != 1 || line.Parts[0] != (ReadmeSpan{Text: value}) {
+		if line.Kind != "paragraph" || len(line.Parts) != 1 || line.Parts[0] != (markup.Span{Text: value}) {
 			t.Errorf("unexpected formatting: %+v", line)
 		}
 	}

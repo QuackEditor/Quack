@@ -445,7 +445,7 @@ func TestExtensionSettings(t *testing.T) {
 	a := manifestApp(t, viewExtension)
 	prepareStatusPainter(a)
 	a.files, a.strong, a.heading = a.small, a.small, a.small
-	a.readmeFonts = &readmeFonts{body: a.small, meta: a.small, strong: a.strong, section: a.strong}
+	a.markdownFonts = &markdownFonts{body: a.small, meta: a.small, strong: a.strong, section: a.strong}
 	a.tabMask = box{w: 112, h: 3 * (a.barHeight() - tabTop)}
 	dir := filepath.Join(t.TempDir(), "other")
 	must(t, os.MkdirAll(dir, 0o755))
@@ -625,7 +625,7 @@ func TestExtensionTextWraps(t *testing.T) {
 	a := manifestApp(t, viewExtension)
 	prepareStatusPainter(a)
 	a.strong = a.small
-	a.readmeFonts = &readmeFonts{body: a.small, meta: a.small, strong: a.strong, section: a.strong}
+	a.markdownFonts = &markdownFonts{body: a.small, meta: a.small, strong: a.strong, section: a.strong}
 	v := a.extensions.installed[0]
 	v.Description = strings.Repeat("Many words about this extension. ", 40) + strings.Repeat("x", 300) + " end"
 	v.source.URL = "https://example.com/x.git"

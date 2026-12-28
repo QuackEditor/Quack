@@ -9,6 +9,7 @@ import (
 	"io"
 
 	"github.com/QuackEditor/Quack/internal/lspbridge"
+	"github.com/QuackEditor/Quack/internal/markup"
 )
 
 const (
@@ -128,13 +129,14 @@ type PageTab struct {
 	Refresh string `json:"refresh,omitempty"`
 }
 
-// Page is Markdown that the host has turned into text with styles.
+// Page carries parsed blocks. Text and Runs are for literal edit previews and older hosts.
 type Page struct {
 	Tab     *PageTab             `json:"tab,omitempty"`
 	Actions []PageAction         `json:"actions,omitempty"`
 	Run     uint64               `json:"run"`
 	Title   string               `json:"title"`
-	Text    string               `json:"text"`
+	Blocks  markup.Document      `json:"blocks,omitempty"`
+	Text    string               `json:"text,omitempty"`
 	Runs    []lspbridge.HoverRun `json:"runs,omitempty"`
 }
 

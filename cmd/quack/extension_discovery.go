@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/QuackEditor/Quack/internal/extbridge"
-	"github.com/QuackEditor/Quack/internal/registry"
+	"github.com/QuackEditor/Quack/internal/markup"
 )
 
 const (
@@ -18,9 +18,9 @@ type discoveryPage struct {
 	detail  string
 	copied  string
 	back    position
-	lines   []registry.ReadmeLine
-	loading <-chan []registry.ReadmeLine
-	readme  *readmeLayout
+	lines   markup.Document
+	loading <-chan markup.Document
+	readme  *markdownLayout
 }
 
 func (s *settingsPage) browsing() bool {
@@ -223,8 +223,8 @@ func (a *app) extensionOverview(c settingsColumn, paint bool) int {
 			}
 			if paint {
 				title := [...]string{"Updates", "Installed", "Available"}[row.group]
-				a.prepareReadmeFonts()
-				left := a.label(&a.readmeFonts.section, c.x, c.y+a.extensionPx(21), title, a.fg) + 12
+				a.prepareMarkdownFonts()
+				left := a.label(&a.markdownFonts.section, c.x, c.y+a.extensionPx(21), title, a.fg) + 12
 				if left < c.x+c.w {
 					a.topLine(left, c.y+a.extensionPx(14), c.x+c.w-left, a.border)
 				}

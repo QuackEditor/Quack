@@ -238,8 +238,7 @@ func renderPage(data json.RawMessage) (json.RawMessage, error) {
 	if len(q.Markdown) > extbridge.MaxPage {
 		return nil, extbridge.Errorf(extbridge.TooLarge, "A page can have at most 256 KiB")
 	}
-	c := markdown.Page(q.Markdown)
-	return extbridge.Data(extbridge.Page{Run: q.Run, Tab: q.Tab, Title: q.Title, Text: c.Hover, Runs: c.Runs, Actions: q.Actions}), nil
+	return extbridge.Data(extbridge.Page{Run: q.Run, Tab: q.Tab, Title: q.Title, Blocks: markdown.Page(q.Markdown), Actions: q.Actions}), nil
 }
 
 // Compiling needs far more memory than running, so another process does it.

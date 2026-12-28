@@ -51,9 +51,6 @@ func (a *app) findBarHeight() int {
 func (a *app) findBar(h, field int) dialogLayout {
 	x, y := a.Width, a.editorBottom()-h
 	l := dialogLayout{panel: box{x, y, a.w - x, h}}
-	// Keep the count and actions near the query on wide displays.
-	margin := max(0, (l.panel.w-920)/2)
-	x += margin
 	mid := y + 8 + field/2
 	// Drop one label at a time before shrinking the query field.
 	caseW, wordW := 106, 106
@@ -63,7 +60,7 @@ func (a *app) findBar(h, field int) dialogLayout {
 	if l.panel.w < 520 {
 		caseW = 30
 	}
-	right := a.w - margin - 49
+	right := a.w - 49
 	edge := right
 	if !a.doc().binary() {
 		second := right - wordW
@@ -95,10 +92,10 @@ func (a *app) findBar(h, field int) dialogLayout {
 	}
 	if a.findMode() == "replace" {
 		y += field + 14
-		button := min(106, (a.w-margin-start-88)/2)
+		button := min(106, (a.w-start-88)/2)
 		second := right - button
 		if l.panel.w < 520 {
-			second = a.w - margin - 10 - button
+			second = a.w - 10 - button
 		}
 		edge = second - 12
 		if !a.finder.selection {

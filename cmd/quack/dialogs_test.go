@@ -16,13 +16,18 @@ func clickPart(a *app, id dialogPart) {
 
 func TestDialogGeometry(t *testing.T) {
 	a := scrollApp()
-	for _, w := range []int{540, 680, 1190} {
+	for _, w := range []int{540, 680, 1190, 1920} {
 		a.w, a.h, a.Width = w, 300, min(260, w-300)
 		for _, mode := range []string{"find", "replace", "goto", "saveAs", "close", "trash", "download", "switch", "keepBranch"} {
 			a.dialog = mode
 			l := a.dialogLayout()
 			if l.panel.x < 0 || l.panel.y < bar || l.panel.x+l.panel.w > w || l.panel.y+l.panel.h > a.h {
 				t.Fatal(mode, l.panel)
+			}
+			if mode == "find" || mode == "replace" {
+				if l.parts[toggleReplace].x != a.Width+8 || l.parts[dismissPanel].x != w-37 {
+					t.Fatal(mode, "unexpected find bar margins", l.parts)
+				}
 			}
 			for id, b := range l.parts {
 				if b.w == 0 {

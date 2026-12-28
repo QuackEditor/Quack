@@ -381,9 +381,9 @@ func TestFindBarCompactOptions(t *testing.T) {
 		a.w = a.Width + width
 		l := a.dialogLayout()
 		icon := l.textBox(queryField).x-l.parts[queryField].x > 10
-		if (l.parts[caseOption].w > 30) != (width >= 669) ||
+		if (l.parts[caseOption].w > 30) != (width >= 699) ||
 			l.parts[caseOption].w != l.parts[wordOption].w ||
-			(l.count > 0) != (width >= 477) || icon != (width >= 397) {
+			(l.count > 0) != (width >= 507) || icon != (width >= 427) {
 			t.Fatal("unexpected Find controls at width", width, l)
 		}
 	}

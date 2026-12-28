@@ -19,6 +19,43 @@ func TestHideFindOnBlur(t *testing.T) {
 	}
 }
 
+func TestFindPin(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	for _, mode := range []string{"find", "replace"} {
+		a := keyApp(t, regularMode, "abc abc")
+		a.files = a.small
+		a.h = 600
+		a.prompt(mode)
+		a.field.set("abc")
+		if mode == "replace" {
+			press(a, "Tab", 0)
+			a.replacement.set("xyz")
+		}
+		blur := func() { clickAt(a, a.codeX()+5, a.barHeight()+100) }
+		toggle := func(pinned bool) {
+			t.Helper()
+			focus := a.focus
+			clickPart(a, pinFind)
+			p, err := loadPreferences()
+			must(t, err)
+			if p.KeepFind != pinned || a.prefs.KeepFind != pinned || a.focus != focus || a.findMode() != mode {
+				t.Fatal(mode, "pin toggle", p.KeepFind, a.prefs.KeepFind, a.focus, a.findMode())
+			}
+		}
+		toggle(true)
+		blur()
+		if a.findMode() != mode || a.focus != "code" || a.field.text != "abc" || mode == "replace" && a.replacement.text != "xyz" {
+			t.Fatal("pinned form lost on blur", mode)
+		}
+		clickPart(a, queryField)
+		toggle(false)
+		blur()
+		if a.findOpen() {
+			t.Fatal("unpinned form stayed open", mode)
+		}
+	}
+}
+
 func TestKeepFindOnBlur(t *testing.T) {
 	for _, h := range []int{300, 600} {
 		for _, mode := range []string{"find", "replace"} {
@@ -173,6 +210,9 @@ func TestKeepFindSelection(t *testing.T) {
 	a.h, a.prefs.KeepFind = 600, true
 	a.doc().set(cursor{5, 2})
 	press(a, "R", ctrl|alt)
+	if a.dialogLayout().parts[pinFind].w != 0 {
+		t.Fatal("selection replace cannot be pinned")
+	}
 	a.typed("a")
 	clickAt(a, a.codeX()+5, a.barHeight()+100)
 	a.syncFind()

@@ -50,10 +50,10 @@ func TestExtensionContributions(t *testing.T) {
 	}
 	a.allowExtension(a.extensions.installed[0])
 	c := connectExtension(a)
-	m := &treeMenu{}
+	m := &treeMenu{fileTree: true, item: entry{name: "a.txt"}}
 	a.addExtensionMenu(m, "file", "a.txt", false)
 	a.treeMenu = m
-	a.chooseTreeAction(m.count() - 1)
+	a.chooseTreeAction(m.count() - 2)
 	select {
 	case request := <-c.out:
 		var q extbridge.Run

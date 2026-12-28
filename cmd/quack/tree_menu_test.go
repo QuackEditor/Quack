@@ -548,3 +548,29 @@ func TestWebLinkDocumentMenu(t *testing.T) {
 	}
 	a.treeMenuLayout()
 }
+
+func TestExtensionMenuSeparators(t *testing.T) {
+	for name, m := range map[string]*treeMenu{
+		"file":   {fileTree: true, item: entry{name: "notes.md"}, fileHistory: true},
+		"folder": {fileTree: true, item: entry{name: "docs", dir: true}},
+		"tab":    {tabs: []tabMenuAction{{treeAction: treeAction{mode: "pinTab"}}}},
+		"editor": {doc: &document{}, symbolOffset: -1, blame: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m.extension = &menuAction{label: "Open preview"}
+			row := m.count() - 1
+			if m.fileTree {
+				if m.action(row).mode != "delete" || !m.divider(row) {
+					t.Fatal("expected a separate Delete action at the end")
+				}
+				row--
+				if m.action(row-1).mode != "collapseAll" {
+					t.Fatal("missing Collapse All before extensions")
+				}
+			}
+			if m.action(row).mode != "extension" || !m.divider(row) {
+				t.Fatal("expected a separate extension group")
+			}
+		})
+	}
+}

@@ -108,6 +108,37 @@
       }
     },
     {
+      "id": "quack.markdown-preview",
+      "name": "Markdown Preview",
+      "version": "0.1.0",
+      "api": 4,
+      "repository": "https://github.com/QuackEditor/quack-ext-markdown-preview.git",
+      "commit": "93fa99302052099bc8e55f1d152cd4808f5c10f7",
+      "tag": "v0.1.0",
+      "stars": 0,
+      "description": "Right-click a Markdown tab or file to preview it in Quack, including unsaved edits.",
+      "author": "QuackEditor",
+      "license": "MIT",
+      "categories": [
+        "Writing",
+        "Productivity"
+      ],
+      "issues": "https://github.com/QuackEditor/quack-ext-markdown-preview/issues",
+      "readmeMarkdown": "# Markdown Preview\n\nRight-click an `.md` tab or a Markdown file in the project tree and choose **Markdown Preview: Open preview**. You can also run the command from the palette for the active file.\n\nQuack renders the page with its built-in Markdown renderer. The preview includes unsaved changes in loaded documents. For a closed file, it reads the saved copy without opening a new tab.\n\nChoose **Open source** to edit the file, or close the preview to return to the previous tab. Run the command again to refresh the preview.\n\n## Install\n\nSearch for **Markdown Preview** in Quack’s Extensions settings. Alternatively, choose **Extensions: Install from Git** and enter `https://github.com/QuackEditor/quack-ext-markdown-preview`.\n\nRequires Quack extension API 4 and a local project. On first use, allow read access to open documents and project files. The extension runs locally and makes no network requests.\n\n## Preview limits\n\nQuack accepts up to 256 KiB of Markdown per page. Images appear as alternative text and raw HTML is omitted.\n\n## Development\n\nWith Quack’s extension tools on your path, run the following in the repository root.\n\n```sh\nbun install\nquack-ext types .\nquack-ext check . --json\nquack-ext test . --json\n```\n\nChoose **Extensions: Load Folder** in Quack to try the checkout.\n",
+      "readme": "Markdown Preview\n\nRight-click an .md tab or a Markdown file in the project tree and choose Markdown Preview: Open preview. You can also run the command from the palette for the active file.\n\nQuack renders the page with its built-in Markdown renderer. The preview includes unsaved changes in loaded documents. For a closed file, it reads the saved copy without opening a new tab.\n\nChoose Open source to edit the file, or close the preview to return to the previous tab. Run the command again to refresh the preview.\n\nInstall\n\nSearch for Markdown Preview in Quack’s Extensions settings. Alternatively, choose Extensions: Install from Git and enter https://github.com/QuackEditor/quack-ext-markdown-preview.\n\nRequires Quack extension API 4 and a local project. On first use, allow read access to open documents and project files. The extension runs locally and makes no network requests.\n\nPreview limits\n\nQuack accepts up to 256 KiB of Markdown per page. Images appear as alternative text and raw HTML is omitted.\n\nDevelopment\n\nWith Quack’s extension tools on your path, run the following in the repository root.\n\nbun install\nquack-ext types .\nquack-ext check . --json\nquack-ext test . --json\n\nChoose Extensions: Load Folder in Quack to try the checkout.",
+      "icon": "efe1564952bced420c77d36994cbe0c439848269bf36813298d47bcc60222d16",
+      "screenshots": [
+        "e3604e5eec790f2365974d1cb622b05f41bc75a572f617ed54220767cdf82920",
+        "ae7d38d809ba03c0af3c9a532f2f13b3cc99fff061533a064e154e06e1cdc153",
+        "fd1f9655876cadcc37245e3a03b3c72e1f1f42d1605fd9f61d94ae3c16370d2e"
+      ],
+      "screenshots2x": {
+        "e3604e5eec790f2365974d1cb622b05f41bc75a572f617ed54220767cdf82920": "c96a29b352ce2ed8fab71088a1e6549c73614ab8600d4db1bd5c3e395cae0d0b",
+        "ae7d38d809ba03c0af3c9a532f2f13b3cc99fff061533a064e154e06e1cdc153": "85a03fa6f0a7e5fc2a35d2349b303256ff2507f25493630f08c7753cd1bf120d",
+        "fd1f9655876cadcc37245e3a03b3c72e1f1f42d1605fd9f61d94ae3c16370d2e": "7165651652c4ab302284456859a3bf7e96ec891437e68183a40b2905d83f8e6d"
+      }
+    },
+    {
       "id": "quack.plenty-themes",
       "name": "Plenty Themes",
       "version": "1.0.0",

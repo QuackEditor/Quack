@@ -138,6 +138,10 @@ func (a *app) wrappedDrawCodePane(list scrollList, d *document, edge, right int)
 			full = nil
 			if s.end-s.left <= syntaxLineLimit {
 				full = t.read(s.left, s.end)
+			} else if state.kind == htmlCode {
+				markup := d.syntax.markupAt(line, s.left, s.end, s.from, state)
+				state = markup.value
+				d.syntax.remember(line+1, markup.next)
 			}
 		}
 		var b []byte
@@ -225,6 +229,8 @@ func (a *app) wrappedDrawCodePane(list scrollList, d *document, edge, right int)
 		a.colorMatches(glyphs)
 		if d.syntax != nil && full != nil && s.to == s.end {
 			d.syntax.remember(line+1, next)
+		} else if full == nil && state.kind == htmlCode {
+			state = next
 		}
 		if issues != nil {
 			endX := right

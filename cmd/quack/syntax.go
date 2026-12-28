@@ -30,21 +30,22 @@ type syntax struct {
 	js                            jsState
 }
 
-// Minified lines are highlighted only within the visible slice and never
-// scanned in full to infer the next row's state.
+// Only short lines are drawn and cached with their full text.
 const syntaxLineLimit = 1024
+const syntaxLookback = 8192
 
 // Most languages only need a few lexer bytes per line. Reserve the full
 // markup and JavaScript state for documents that actually use it.
 const syntaxRows = 128
 
 type syntaxCache struct {
-	root  *tree
-	kind  syntaxKind
-	lines [syntaxRows]int
-	lex   [syntaxRows]lexState
-	web   *[syntaxRows]syntax
-	names *draftNames
+	root   *tree
+	kind   syntaxKind
+	lines  [syntaxRows]int
+	lex    [syntaxRows]lexState
+	web    *[syntaxRows]syntax
+	markup *[syntaxRows]*markupLine
+	names  *draftNames
 }
 
 func (c *syntaxCache) remember(line int, s syntax) {
@@ -76,6 +77,7 @@ func (d *document) syntaxAt(kind syntaxKind, line int, p *palette) syntax {
 	c := d.syntax
 	if c.kind != kind || c.root != d.root {
 		clear(c.lines[:])
+		c.markup = nil
 		c.root, c.kind = d.root, kind
 		if kind == rustCode || kind == cCode || kind == cppCode || kind == pythonCode {
 			c.names = declarations(d.root, kind, c.names)
@@ -102,7 +104,7 @@ func (d *document) syntaxAt(kind syntaxKind, line int, p *palette) syntax {
 
 	// Jumping to a distant page must not scan from the start of the file.
 	end := d.root.start(line)
-	start := max(0, end-8192)
+	start := max(0, end-syntaxLookback)
 	b := d.root.read(start, end)
 	// Replay a longer, still bounded prefix if a template or docstring
 	// could have started before the lookback window.
@@ -122,7 +124,7 @@ func (d *document) syntaxAt(kind syntaxKind, line int, p *palette) syntax {
 		var row []byte
 		row, b, _ = bytes.Cut(b, []byte{'\n'})
 		row = bytes.TrimSuffix(row, []byte{'\r'})
-		if len(row) > syntaxLineLimit {
+		if len(row) > syntaxLineLimit && s.kind != htmlCode {
 			continue
 		}
 		// During lookback we need only the state at the next newline.
@@ -130,14 +132,17 @@ func (d *document) syntaxAt(kind syntaxKind, line int, p *palette) syntax {
 		if kind >= goCode && !s.lex.mayChange(kind, row) {
 			continue
 		}
-		first := true
-		for len(row) > 0 {
-			n, _ := s.next(&syntaxRoles, row, first)
-			row, first = row[n:], false
-		}
+		s.advance(row, true)
 	}
 	c.remember(line, s)
 	return s
+}
+
+func (s *syntax) advance(b []byte, first bool) {
+	for len(b) > 0 {
+		n, _ := s.next(&syntaxRoles, b, first)
+		b, first = b[n:], false
+	}
 }
 
 // Lexers and semantic highlighting use color roles to recognize identifiers.

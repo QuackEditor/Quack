@@ -151,6 +151,73 @@ func TestSyntaxScroll(t *testing.T) {
 	}
 }
 
+func TestSVGPathScroll(t *testing.T) {
+	// The tag starts on the preceding line. Its quoted path extends well
+	// past the visible columns and the short-line syntax cache.
+	text := "<path class=\"g\"\n  d=\"M0 0 " + strings.Repeat("L1 2 ", 280) + "Z\" />\n</svg>"
+	for _, tc := range []struct {
+		name string
+		wrap bool
+		row  position
+		col  position
+	}{
+		{"horizontal", false, 0, 60},
+		{"wrapped", true, 0, 0},
+		{"wrapped mid-path", true, 10, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := wrapApp("logo.svg", text, 60)
+			if !tc.wrap {
+				a.key(event{alt: true, key: "Z"})
+			}
+			prepareBracketPainter(a)
+			d := a.doc()
+			d.col = tc.col
+			*a.editorList().pos = tc.row
+			a.codeView()
+			seen := false
+			for _, q := range a.list {
+				if q.u == 512+'L' {
+					seen = true
+					if q.color != a.green {
+						t.Errorf("path at y=%d: got %x, want string color %x", q.y, q.color, a.green)
+						break
+					}
+				}
+			}
+			if !seen {
+				t.Fatal("no path commands visible")
+			}
+			if s := d.syntaxAt(htmlCode, 2, a.palette); s.inTag || s.quote != 0 {
+				t.Error("path tag still open before </svg>")
+			}
+		})
+	}
+}
+
+func TestSVGPathCache(t *testing.T) {
+	const prefix = "<path d='"
+	path := strings.Repeat("L1 2 ", 5000)
+	d := document{root: tiny(prefix + path + "'/>\n<circle/>")}
+	at := func(from int) *markupLine {
+		start := d.syntaxAt(htmlCode, 0, &themes[0])
+		return d.syntax.markupAt(0, 0, d.root.end(0), from, start)
+	}
+	// Jump deep into a single attribute, then scroll in both directions.
+	for _, from := range []int{12000, 12040, 11980, len(prefix) + len(path), len(prefix) + len(path) + 1} {
+		m := at(from)
+		if (m.value.quote == '\'') != (from <= len(prefix)+len(path)) || m.next.inTag {
+			t.Fatalf("wrong quote or closing tag at column %d", from)
+		}
+	}
+	// Keep the line length and viewport the same while moving the quote.
+	at(100)
+	d.root = d.root.replace(50, 51, "'")
+	if m := at(100); m.value.quote != 0 || m.next.quote != '\'' {
+		t.Fatal("edited path reused cached quote boundaries")
+	}
+}
+
 func BenchmarkWebSyntax(b *testing.B) {
 	for name, example := range map[string]string{
 		"page.html": `<section class="hero"><a href="#main">Quack &amp; friends</a></section>`,

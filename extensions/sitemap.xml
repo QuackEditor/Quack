@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://quackeditor.com/extensions/quack.bun-tests/</loc></url>
+  <url><loc>https://quackeditor.com/extensions/quack.codex/</loc></url>
   <url><loc>https://quackeditor.com/extensions/quack.format/</loc></url>
   <url><loc>https://quackeditor.com/extensions/quack.go-tests/</loc></url>
   <url><loc>https://quackeditor.com/extensions/quack.issues/</loc></url>
@@ -18,6 +19,8 @@
   <url><loc>https://quackeditor.com/extensions/docs/packs/</loc></url>
   <url><loc>https://quackeditor.com/extensions/docs/documents/</loc></url>
   <url><loc>https://quackeditor.com/extensions/docs/views-and-pages/</loc></url>
+  <url><loc>https://quackeditor.com/extensions/docs/inline-hints/</loc></url>
+  <url><loc>https://quackeditor.com/extensions/docs/webviews/</loc></url>
   <url><loc>https://quackeditor.com/extensions/docs/storage/</loc></url>
   <url><loc>https://quackeditor.com/extensions/docs/networking/</loc></url>
   <url><loc>https://quackeditor.com/extensions/docs/accounts/</loc></url>

@@ -79,7 +79,7 @@
   </button>
   <button popovertarget="chapters" aria-label="Browse docs"><span>Browse docs</span> <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
 </div>
-<dialog id="doc-search" aria-label="Search docs" data-index="/extensions/docs/search.json?v=d4bfc954106244e8" closedby="any">
+<dialog id="doc-search" aria-label="Search docs" data-index="/extensions/docs/search.json?v=517b37259787a473" closedby="any">
   <div class="query">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
     <input autofocus type="text" inputmode="search" role="combobox" aria-label="Search docs"
@@ -102,7 +102,7 @@
     <a href="/extensions/docs/getting-started/">Getting started</a><a href="/extensions/docs/manifest/">Manifest</a><a href="/extensions/docs/permissions/" aria-current="page">Permissions</a>
   
     <strong>Inside the editor</strong>
-    <a href="/extensions/docs/commands/">Commands</a><a href="/extensions/docs/project-commands/">Project commands</a><a href="/extensions/docs/on-demand/">On-demand tools</a><a href="/extensions/docs/packs/">Themes, snippets and file associations</a><a href="/extensions/docs/documents/">Documents</a><a href="/extensions/docs/views-and-pages/">Views and pages</a><a href="/extensions/docs/storage/">Storage</a>
+    <a href="/extensions/docs/commands/">Commands</a><a href="/extensions/docs/project-commands/">Project commands</a><a href="/extensions/docs/on-demand/">On-demand tools</a><a href="/extensions/docs/packs/">Themes, snippets and file associations</a><a href="/extensions/docs/documents/">Documents</a><a href="/extensions/docs/views-and-pages/">Views and pages</a><a href="/extensions/docs/inline-hints/">Inline hint providers</a><a href="/extensions/docs/webviews/">WebViews and interactive programs</a><a href="/extensions/docs/storage/">Storage</a>
   
     <strong>Outside the editor</strong>
     <a href="/extensions/docs/networking/">Networking</a><a href="/extensions/docs/accounts/">Accounts</a><a href="/extensions/docs/git/">Git</a><a href="/extensions/docs/tools/">Tools</a><a href="/extensions/docs/language-servers/">Language servers</a>
@@ -124,7 +124,7 @@
     <a href="/extensions/docs/getting-started/">Getting started</a><a href="/extensions/docs/manifest/">Manifest</a><a href="/extensions/docs/permissions/" aria-current="page">Permissions</a>
   
     <strong>Inside the editor</strong>
-    <a href="/extensions/docs/commands/">Commands</a><a href="/extensions/docs/project-commands/">Project commands</a><a href="/extensions/docs/on-demand/">On-demand tools</a><a href="/extensions/docs/packs/">Themes, snippets and file associations</a><a href="/extensions/docs/documents/">Documents</a><a href="/extensions/docs/views-and-pages/">Views and pages</a><a href="/extensions/docs/storage/">Storage</a>
+    <a href="/extensions/docs/commands/">Commands</a><a href="/extensions/docs/project-commands/">Project commands</a><a href="/extensions/docs/on-demand/">On-demand tools</a><a href="/extensions/docs/packs/">Themes, snippets and file associations</a><a href="/extensions/docs/documents/">Documents</a><a href="/extensions/docs/views-and-pages/">Views and pages</a><a href="/extensions/docs/inline-hints/">Inline hint providers</a><a href="/extensions/docs/webviews/">WebViews and interactive programs</a><a href="/extensions/docs/storage/">Storage</a>
   
     <strong>Outside the editor</strong>
     <a href="/extensions/docs/networking/">Networking</a><a href="/extensions/docs/accounts/">Accounts</a><a href="/extensions/docs/git/">Git</a><a href="/extensions/docs/tools/">Tools</a><a href="/extensions/docs/language-servers/">Language servers</a>
@@ -198,6 +198,10 @@
 <td>Run this program, with exactly these arguments, with <code>ctx.exec</code></td>
 </tr>
 <tr>
+<td><code>&quot;processes&quot;: { &quot;echo&quot;: [&quot;cat&quot;] }</code></td>
+<td>Start a fixed interactive program for a <a href="/extensions/docs/webviews/#webprocess">WebView</a>, send JSON lines and read its replies (API 7)</td>
+</tr>
+<tr>
 <td><code>&quot;targets&quot;: { &quot;file&quot;: [&quot;bun&quot;, &quot;test&quot;, &quot;{file}&quot;] }</code></td>
 <td>Run a fixed command with a checked project path and optional test names (API 2)</td>
 </tr>
@@ -225,6 +229,7 @@
 </span></span><span class="line"><span class="cl"><span class="p">}</span>
 </span></span></code></pre><p>Keep the command IDs that you register at the top level, separate from the editor commands that you allow under <code>permissions.commands</code>. See the <a href="/extensions/docs/api/manifest/#permissions">complete field list</a>.</p>
 <h2 id="approval-and-failure">Approval and failure</h2>
+<p>Declaring <code>webviews</code> adds packaged pages to the approval prompt. Changing a page declaration or the command in <code>permissions.processes</code> invalidates the previous grant. Moving an open page between the sidebar and a tab keeps its existing approval.</p>
 <p>Moving to <a href="/extensions/docs/on-demand/">API 4</a> asks for approval again if your permissions now cover Git patches or the Problems panel. Draft patches need document read, Git read and project read. There is no clipboard read permission.</p>
 <p>Use <strong>Settings → Extensions → Permissions</strong> to review access for the current project. Extensions are unavailable in SSH projects. If you see <code>PermissionDenied</code>, read the message to identify the missing permission, update the manifest and reload. Check <a href="/extensions/docs/api/types/#errorcode">error codes</a> in code because the wording may change.</p>
 <blockquote>

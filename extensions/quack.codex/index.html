@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="en" data-theme="quack">
+<head>
+  <meta charset="utf-8">
+  <meta name="theme-color" content="#17191f">
+  <script>
+    try { document.documentElement.dataset.theme = localStorage.getItem('quack-theme') || 'quack' } catch {}
+  </script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Codex · Quack Extensions</title>
+  <meta name="description" content="Chat with Codex in the sidebar or a tab. Attach selected code and review requests without leaving Quack. Requires Linux, API 7 and the Codex CLI.">
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
+  <meta name="author" content="QuackEditor">
+  <link rel="canonical" href="https://quackeditor.com/extensions/quack.codex/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Quack">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:url" content="https://quackeditor.com/extensions/quack.codex/">
+  <meta property="og:title" content="Codex · Quack Extensions">
+  <meta property="og:description" content="Chat with Codex in the sidebar or a tab. Attach selected code and review requests without leaving Quack. Requires Linux, API 7 and the Codex CLI.">
+  <meta property="og:image" content="https://quackeditor.com/extensions/quack.codex/share.jpg?v=0587eb0ebcf422ae">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Codex extension for the Quack code editor">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Codex · Quack Extensions">
+  <meta name="twitter:description" content="Chat with Codex in the sidebar or a tab. Attach selected code and review requests without leaving Quack. Requires Linux, API 7 and the Codex CLI.">
+  <meta name="twitter:image" content="https://quackeditor.com/extensions/quack.codex/share.jpg?v=0587eb0ebcf422ae">
+  <meta name="twitter:image:alt" content="Codex extension for the Quack code editor">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","applicationCategory":"DeveloperApplication","description":"Chat with Codex in the sidebar or a tab. Attach selected code and review requests without leaving Quack. Requires Linux, API 7 and the Codex CLI.","image":"https://quackeditor.com/extensions/quack.codex/share.jpg?v=0587eb0ebcf422ae","keywords":["AI","Productivity"],"name":"Codex","sameAs":"https://github.com/QuackEditor/quack-ext-codex","softwareRequirements":"Quack","softwareVersion":"0.1.0","thumbnailUrl":"https://quackeditor.com/extensions/images/d7b1437439cdbed2dee2073b2fd7d78b70961ce7926bb5376c4b84c06fa5e2c8.png","url":"https://quackeditor.com/extensions/quack.codex/"}</script>
+  
+  <link rel="icon" href="/extensions/images/d7b1437439cdbed2dee2073b2fd7d78b70961ce7926bb5376c4b84c06fa5e2c8.png" type="image/png">
+  <link rel="apple-touch-icon" href="/extensions/images/d7b1437439cdbed2dee2073b2fd7d78b70961ce7926bb5376c4b84c06fa5e2c8.png">
+  
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/extensions/directory.css?v=bbe58acf472bcffa">
+  <script src="/extensions/directory.js?v=eee5d56a28c474a3" defer></script>
+  
+  <script src="/extensions/pond.js?v=cb22d26b63334ff0" type="module"></script>
+</head>
+<body>
+<canvas aria-hidden="true"></canvas>
+<header>
+  <a class="wordmark" href="/" aria-label="Quack home"><img width="148" height="37" src="/assets/icons/quack/in-app/wordmark.svg" alt="Quack"></a>
+  <nav aria-label="Project and appearance">
+        <a href="https://github.com/QuackEditor/Quack" aria-label="Editor source on GitHub">
+          <svg viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true">
+            <path d="M12 .7a11.6 11.6 0 0 0-3.66 22.61c.58.1.79-.25.79-.56v-2.16c-3.23.7-3.91-1.36-3.91-1.36-.53-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.71.08-.71 1.17.08 1.79 1.2 1.79 1.2 1.04 1.78 2.73 1.27 3.4.97.1-.75.41-1.26.74-1.55-2.58-.29-5.29-1.29-5.29-5.74 0-1.27.45-2.31 1.19-3.12-.12-.29-.51-1.47.11-3.07 0 0 .98-.31 3.19 1.19a11 11 0 0 1 5.82 0c2.21-1.5 3.19-1.19 3.19-1.19.63 1.6.23 2.78.12 3.07.74.81 1.19 1.85 1.19 3.12 0 4.46-2.72 5.44-5.3 5.73.42.36.79 1.07.79 2.16v3.16c0 .31.21.67.8.56A11.6 11.6 0 0 0 12 .7Z"/>
+          </svg>
+          <span>GitHub</span>
+        </a>
+        <button id="support-open" aria-label="Support Quack" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5 4.2 12.8a5 5 0 0 1 7.1-7.1l.7.7.7-.7a5 5 0 0 1 7.1 7.1Z"/></svg>
+          <span>Support</span>
+        </button>
+        <button popovertarget="themes" aria-label="Choose theme" aria-keyshortcuts="T" title="Choose theme (T to cycle)">
+          <span class="swatch"></span>
+          <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div id="themes" popover>
+          <button data-theme="quack" aria-pressed="true"><span class="swatch"></span>Quack</button>
+          <button data-theme="monokai" aria-pressed="false"><span class="swatch"></span>Monokai</button>
+          <button data-theme="nord" aria-pressed="false"><span class="swatch"></span>Nord</button>
+          <button data-theme="daylight" aria-pressed="false"><span class="swatch"></span>Daylight</button>
+        </div>
+      </nav>
+</header>
+
+<div class="directory-title">
+  <a href="/extensions/">← Back</a>
+  <a class="docs-link" href="/extensions/docs/">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg>Docs
+  </a>
+  <a class="publish" aria-label="Publish an extension" href="https://github.com/QuackEditor/extensions/issues/new?template=submit.yml">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M4 16v4h16v-4"/></svg>
+    <span>Publish<span> an extension</span></span>
+  </a>
+</div>
+
+
+
+
+
+
+
+
+
+
+
+<article>
+  <div class="panel">
+    
+  <div class="summary">
+    
+  <img class="icon" loading="lazy" src="/extensions/images/d7b1437439cdbed2dee2073b2fd7d78b70961ce7926bb5376c4b84c06fa5e2c8.png" alt="">
+
+    <div class="identity">
+      <h1>Codex</h1>
+      <div class="meta">QuackEditor · v0.1.0 · quack.codex</div>
+    </div>
+    <a class="install" href="quack://extensions/install?url=https%3A%2F%2Fgithub.com%2FQuackEditor%2Fquack-ext-codex.git&amp;commit=5f2161ad41a7f694a45a1536cb31f7a6929612ea&amp;id=quack.codex&amp;version=0.1.0">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
+      Install in Quack
+    </a>
+  </div>
+  <p class="description">Chat with Codex in the sidebar or a tab. Attach selected code and review requests without leaving Quack. Requires Linux, API 7 and the Codex CLI.</p>
+  <div class="card-info">
+    <span class="category">AI</span><span class="category">Productivity</span>
+    <span class="meta">0 stars · API 7 · MIT</span>
+  </div>
+
+    <div class="resources">
+      <a href="https://github.com/QuackEditor/quack-ext-codex">Repository ↗</a>
+      <a href="https://github.com/QuackEditor/quack-ext-codex/issues">Issues ↗</a>
+      <button class="installation" aria-controls="git-install" aria-expanded="false">Install from Git</button>
+      <button aria-controls="commit" aria-expanded="false">Official registry · 5f2161ad41</button>
+    </div>
+    <div id="commit" hidden>
+      <p class="meta">Registered commit · v0.1.0</p>
+      <div class="command"><code>5f2161ad41a7f694a45a1536cb31f7a6929612ea</code>
+  <button type="button" aria-label="Copy commit SHA" title="Copy commit SHA">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5 15h-.5A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5V5"/></svg>
+  </button>
+  <span role="status"></span>
+</div>
+    </div>
+    <div id="git-install" class="installation" hidden>
+      <p class="meta">In Quack, choose <b>Extensions → Install from Git</b> and paste this URL. This installs the default branch.</p>
+      <div class="command"><code>https://github.com/QuackEditor/quack-ext-codex.git</code>
+  <button type="button" aria-label="Copy Git URL" title="Copy Git URL">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5 15h-.5A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5V5"/></svg>
+  </button>
+  <span role="status"></span>
+</div>
+    </div>
+  </div>
+  <p class="installation meta">Extensions run third-party code. Review the source and permissions in Quack before installing.</p>
+  
+    <h2>Screenshots</h2>
+    
+      
+      <a class="preview" href="/extensions/images/a8e00c5534e8c53378d4df17bdbab05a8cd7456d15db53db325ce4f7a98c3914.png"><img loading="lazy" class="shot" src="/extensions/images/a8e00c5534e8c53378d4df17bdbab05a8cd7456d15db53db325ce4f7a98c3914.png" alt="Codex screenshot 1"></a>
+    
+      
+      <a class="preview" href="/extensions/images/5c0121c07f069e8162bf5c9838cf5ba1bed5c38476ba314ae6896a2e0fa7cbbc.png"><img loading="lazy" class="shot" src="/extensions/images/5c0121c07f069e8162bf5c9838cf5ba1bed5c38476ba314ae6896a2e0fa7cbbc.png" alt="Codex screenshot 2"></a>
+    
+    <dialog id="screenshot" aria-label="Screenshot viewer">
+      <div class="viewer-tools">
+        <button class="zoom">Fit to window</button>
+        <button class="close" aria-label="Close screenshot"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg></button>
+      </div>
+      <div class="viewport" tabindex="0"><img alt=""></div>
+    </dialog>
+  
+  
+  <section class="readme" aria-label="README">
+    
+      <h2>Codex for Quack</h2>
+      
+    
+      
+    
+      <p>Chat with Codex beside your code or give it a full editor tab. Switch between them while a response is streaming. The same agent keeps working, and your draft, attached selection and pending approvals stay with it.</p>
+    
+      
+    
+      <h3>Get started</h3>
+      
+    
+      
+    
+      
+        <ol start="1">
+        <li>Use a local project on <strong>Linux</strong> with a Quack build that supports <strong>extension API 7</strong> and includes <code>quack-webview</code>. Earlier builds show the extension as incompatible.</li>
+        
+      
+    
+      
+        
+        <li>Install the <a href="https://developers.openai.com/codex/cli/">Codex CLI</a> and run <code>codex login</code> if needed. Quack looks for <code>codex</code> on PATH and in <code>~/.local/bin</code>.</li>
+        
+      
+    
+      
+        
+        <li>Find <strong>Codex</strong> in <strong>Settings → Extensions</strong> and choose <strong>Install</strong>. To use a checkout instead, choose <strong>Extensions: Load Folder</strong> and select the repository root.</li>
+        
+      
+    
+      
+        
+        <li>Press <strong>Ctrl&#43;Shift&#43;P</strong> and choose <strong>Codex: Open Chat</strong> or <strong>Codex: Open Chat in Tab</strong>. Review the project permissions. If prompted, download the WebView runtime.</li>
+        </ol>
+      
+    
+      
+    
+      <p>Choose <strong>Move to Tab</strong> or <strong>Dock Right</strong> above the chat to switch without restarting Codex.</p>
+    
+      
+    
+      <p>Codex docked beside a selection</p>
+    
+      
+    
+      <h3>Chat</h3>
+      
+    
+      
+    
+      
+        <ul>
+        <li>Press <strong>Enter</strong> to send, <strong>Shift&#43;Enter</strong> for a newline, or use the stop button to interrupt a response.</li>
+        
+      
+    
+      
+        
+        <li>To include unsaved text, select it in the editor while chat is docked and click <strong>Selection</strong>. The extension adds a snapshot of the selection to your next prompt. Click its chip to remove it.</li>
+        
+      
+    
+      
+        
+        <li><strong>New chat</strong> starts a fresh thread. Closing the view, reloading extensions or quitting Quack ends the session. Threads are ephemeral. The page displays the latest 100 entries within a 32,000-character budget.</li>
+        
+      
+    
+      
+        
+        <li>Each position holds one WebView. Close another WebView occupying the destination before moving.</li>
+        </ul>
+      
+    
+      
+    
+      <p>The same draft in an editor tab</p>
+    
+      
+    
+      <h3>Access</h3>
+      
+    
+      
+    
+      <p>The extension reads open-document selections on request and starts <code>codex app-server --listen stdio://</code> in the project directory. That program runs under your account, with your Codex configuration and credentials. It can read project files and contact your configured model provider. Sending a prompt can incur usage charges.</p>
+    
+      
+    
+      <p>The extension requests a read-only sandbox with on-request approvals. Review each command or proposed patch before allowing it once. Requests for wider write access and changes that cannot be displayed in full are declined. Unsupported server requests return an error. The packaged page only receives presentation data and sends chat actions to the extension.</p>
+    
+      
+    
+      <h3>Develop</h3>
+      
+    
+      
+    
+      <p>The repository includes the built HTML. For a working API 7 example, see <a href="https://github.com/QuackEditor/quack-ext-codex/blob/5f2161ad41a7f694a45a1536cb31f7a6929612ea/src/main.ts">view registration</a> and <a href="https://github.com/QuackEditor/quack-ext-codex/blob/5f2161ad41a7f694a45a1536cb31f7a6929612ea/src/chat.ts">the app-server session</a>. Tested with Codex CLI 0.171.0.</p>
+    
+      
+    
+      <pre><code>bun install --frozen-lockfile
+bun run build
+quack-ext check .
+quack-ext test .</code></pre>
+      
+    
+      
+    
+      <p>The host loads TypeScript from <code>src/</code>. The build inlines the browser code and styles from <code>ui/</code> into <code>dist/index.html</code>. Commit that file with UI changes and use <strong>Extensions: Reload</strong> to pick up edits. Tests use Quack&#39;s simulated WebView and program. They use no network or model calls.</p>
+    
+  </section>
+
+</article>
+
+<footer><a href="/extensions/docs/publishing/">Publishing guide</a><a href="https://github.com/QuackEditor/extensions">Registry ↗</a></footer>
+
+<dialog id="support" aria-labelledby="support-title">
+      <form method="dialog"><button class="close" aria-label="Close support"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></form>
+      <h2 id="support-title">Bread for the duck</h2>
+      <div class="goal">
+        <h3>Our goal: introduce the duck to Windows</h3>
+        <p>A €49 code-signing certificate puts a verified name on Quack, so Windows can start getting to know it.</p>
+        <!-- The path is 49 units long, one per euro. The first dash is the amount raised. -->
+        <svg viewBox="0 0 616 40" fill="none" aria-hidden="true">
+          <path d="M12 20q18.5-20 37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0"/>
+          <path pathLength="49" stroke-dasharray="29.11 49" d="M12 20q18.5-20 37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0"/>
+        </svg>
+        <div class="raised"><span><strong>€29.11</strong> raised</span><span>€49</span></div>
+        <a class="previous" href="https://github.com/QuackEditor/Quack#support">Previous goals</a>
+      </div>
+      <p>Scan a code or click it to open your wallet.</p>
+      <div class="coins">
+        <a href="bitcoin:bc1qjs7af45y6cea5c7dq0w2et0yjlp3dy5rxclzps?message=quack">
+          <img src="https://raw.githubusercontent.com/QuackEditor/Quack/main/assets/btc.png" width="2048" height="2048" alt="Bitcoin QR code" loading="lazy">
+          Bitcoin
+        </a>
+        <a href="litecoin:ltc1q6x0fag0pmlm9tgaw06fhkqm6ykhkktmx26m83n?message=quack">
+          <img src="https://raw.githubusercontent.com/QuackEditor/Quack/main/assets/ltc.png" width="2048" height="2048" alt="Litecoin QR code" loading="lazy">
+          Litecoin
+        </a>
+      </div>
+      <a class="coffee" href="https://www.buymeacoffee.com/stagas"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" width="181" height="50" alt="Buy me a coffee" loading="lazy"></a>
+    </dialog>
+</body>
+</html>

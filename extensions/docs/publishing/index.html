@@ -79,7 +79,7 @@
   </button>
   <button popovertarget="chapters" aria-label="Browse docs"><span>Browse docs</span> <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
 </div>
-<dialog id="doc-search" aria-label="Search docs" data-index="/extensions/docs/search.json?v=d4bfc954106244e8" closedby="any">
+<dialog id="doc-search" aria-label="Search docs" data-index="/extensions/docs/search.json?v=517b37259787a473" closedby="any">
   <div class="query">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
     <input autofocus type="text" inputmode="search" role="combobox" aria-label="Search docs"
@@ -102,7 +102,7 @@
     <a href="/extensions/docs/getting-started/">Getting started</a><a href="/extensions/docs/manifest/">Manifest</a><a href="/extensions/docs/permissions/">Permissions</a>
   
     <strong>Inside the editor</strong>
-    <a href="/extensions/docs/commands/">Commands</a><a href="/extensions/docs/project-commands/">Project commands</a><a href="/extensions/docs/on-demand/">On-demand tools</a><a href="/extensions/docs/packs/">Themes, snippets and file associations</a><a href="/extensions/docs/documents/">Documents</a><a href="/extensions/docs/views-and-pages/">Views and pages</a><a href="/extensions/docs/storage/">Storage</a>
+    <a href="/extensions/docs/commands/">Commands</a><a href="/extensions/docs/project-commands/">Project commands</a><a href="/extensions/docs/on-demand/">On-demand tools</a><a href="/extensions/docs/packs/">Themes, snippets and file associations</a><a href="/extensions/docs/documents/">Documents</a><a href="/extensions/docs/views-and-pages/">Views and pages</a><a href="/extensions/docs/inline-hints/">Inline hint providers</a><a href="/extensions/docs/webviews/">WebViews and interactive programs</a><a href="/extensions/docs/storage/">Storage</a>
   
     <strong>Outside the editor</strong>
     <a href="/extensions/docs/networking/">Networking</a><a href="/extensions/docs/accounts/">Accounts</a><a href="/extensions/docs/git/">Git</a><a href="/extensions/docs/tools/">Tools</a><a href="/extensions/docs/language-servers/">Language servers</a>
@@ -124,7 +124,7 @@
     <a href="/extensions/docs/getting-started/">Getting started</a><a href="/extensions/docs/manifest/">Manifest</a><a href="/extensions/docs/permissions/">Permissions</a>
   
     <strong>Inside the editor</strong>
-    <a href="/extensions/docs/commands/">Commands</a><a href="/extensions/docs/project-commands/">Project commands</a><a href="/extensions/docs/on-demand/">On-demand tools</a><a href="/extensions/docs/packs/">Themes, snippets and file associations</a><a href="/extensions/docs/documents/">Documents</a><a href="/extensions/docs/views-and-pages/">Views and pages</a><a href="/extensions/docs/storage/">Storage</a>
+    <a href="/extensions/docs/commands/">Commands</a><a href="/extensions/docs/project-commands/">Project commands</a><a href="/extensions/docs/on-demand/">On-demand tools</a><a href="/extensions/docs/packs/">Themes, snippets and file associations</a><a href="/extensions/docs/documents/">Documents</a><a href="/extensions/docs/views-and-pages/">Views and pages</a><a href="/extensions/docs/inline-hints/">Inline hint providers</a><a href="/extensions/docs/webviews/">WebViews and interactive programs</a><a href="/extensions/docs/storage/">Storage</a>
   
     <strong>Outside the editor</strong>
     <a href="/extensions/docs/networking/">Networking</a><a href="/extensions/docs/accounts/">Accounts</a><a href="/extensions/docs/git/">Git</a><a href="/extensions/docs/tools/">Tools</a><a href="/extensions/docs/language-servers/">Language servers</a>
@@ -158,6 +158,7 @@
 <li>Commit the manifest, TypeScript sources and assets. Leave out <code>node_modules</code>. Quack builds from the files you publish. <code>.quack/</code> holds editor types and the schema.</li>
 <li>Push to GitHub. Both starters include a release workflow. If you prefer to publish by hand, remove <code>.github/workflows/release.yml</code> and <a href="/extensions/docs/publishing/#manual-releases">tag the commit yourself</a>.</li>
 </ol>
+<p>If the extension declares <a href="/extensions/docs/webviews/">WebViews</a>, include the built HTML in the published commit. Keep its scripts and styles inline. The registry collects files directly from Git and does not run your frontend build.</p>
 <h2 id="automatic-releases">Automatic releases</h2>
 <p>Projects created with <code>quack-ext new</code> or the <a href="https://github.com/QuackEditor/quack-ext-template">GitHub template</a> include the same workflow. To add it to an existing project, copy <a href="https://github.com/QuackEditor/quack-ext-template/blob/main/.github/workflows/release.yml">release.yml</a> to <code>.github/workflows/release.yml</code>. It uses the repository's built-in GitHub token. Leave Actions enabled and allow the workflow to write repository contents.</p>
 <p>Replace the <code>example.</code> publisher in <code>quack.json</code> and choose your first version, such as <code>0.1.0</code>. Commit a change like <code>feat: count words</code>. On pull requests and pushes to your default branch, the workflow builds <code>quack-ext</code> from Quack's <code>main</code> branch and runs <code>check</code> and <code>test</code>. Only a passing default branch build can publish a GitHub release.</p>

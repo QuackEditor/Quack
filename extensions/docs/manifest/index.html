@@ -79,7 +79,7 @@
   </button>
   <button popovertarget="chapters" aria-label="Browse docs"><span>Browse docs</span> <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
 </div>
-<dialog id="doc-search" aria-label="Search docs" data-index="/extensions/docs/search.json?v=d4bfc954106244e8" closedby="any">
+<dialog id="doc-search" aria-label="Search docs" data-index="/extensions/docs/search.json?v=517b37259787a473" closedby="any">
   <div class="query">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
     <input autofocus type="text" inputmode="search" role="combobox" aria-label="Search docs"
@@ -102,7 +102,7 @@
     <a href="/extensions/docs/getting-started/">Getting started</a><a href="/extensions/docs/manifest/" aria-current="page">Manifest</a><a href="/extensions/docs/permissions/">Permissions</a>
   
     <strong>Inside the editor</strong>
-    <a href="/extensions/docs/commands/">Commands</a><a href="/extensions/docs/project-commands/">Project commands</a><a href="/extensions/docs/on-demand/">On-demand tools</a><a href="/extensions/docs/packs/">Themes, snippets and file associations</a><a href="/extensions/docs/documents/">Documents</a><a href="/extensions/docs/views-and-pages/">Views and pages</a><a href="/extensions/docs/storage/">Storage</a>
+    <a href="/extensions/docs/commands/">Commands</a><a href="/extensions/docs/project-commands/">Project commands</a><a href="/extensions/docs/on-demand/">On-demand tools</a><a href="/extensions/docs/packs/">Themes, snippets and file associations</a><a href="/extensions/docs/documents/">Documents</a><a href="/extensions/docs/views-and-pages/">Views and pages</a><a href="/extensions/docs/inline-hints/">Inline hint providers</a><a href="/extensions/docs/webviews/">WebViews and interactive programs</a><a href="/extensions/docs/storage/">Storage</a>
   
     <strong>Outside the editor</strong>
     <a href="/extensions/docs/networking/">Networking</a><a href="/extensions/docs/accounts/">Accounts</a><a href="/extensions/docs/git/">Git</a><a href="/extensions/docs/tools/">Tools</a><a href="/extensions/docs/language-servers/">Language servers</a>
@@ -124,7 +124,7 @@
     <a href="/extensions/docs/getting-started/">Getting started</a><a href="/extensions/docs/manifest/" aria-current="page">Manifest</a><a href="/extensions/docs/permissions/">Permissions</a>
   
     <strong>Inside the editor</strong>
-    <a href="/extensions/docs/commands/">Commands</a><a href="/extensions/docs/project-commands/">Project commands</a><a href="/extensions/docs/on-demand/">On-demand tools</a><a href="/extensions/docs/packs/">Themes, snippets and file associations</a><a href="/extensions/docs/documents/">Documents</a><a href="/extensions/docs/views-and-pages/">Views and pages</a><a href="/extensions/docs/storage/">Storage</a>
+    <a href="/extensions/docs/commands/">Commands</a><a href="/extensions/docs/project-commands/">Project commands</a><a href="/extensions/docs/on-demand/">On-demand tools</a><a href="/extensions/docs/packs/">Themes, snippets and file associations</a><a href="/extensions/docs/documents/">Documents</a><a href="/extensions/docs/views-and-pages/">Views and pages</a><a href="/extensions/docs/inline-hints/">Inline hint providers</a><a href="/extensions/docs/webviews/">WebViews and interactive programs</a><a href="/extensions/docs/storage/">Storage</a>
   
     <strong>Outside the editor</strong>
     <a href="/extensions/docs/networking/">Networking</a><a href="/extensions/docs/accounts/">Accounts</a><a href="/extensions/docs/git/">Git</a><a href="/extensions/docs/tools/">Tools</a><a href="/extensions/docs/language-servers/">Language servers</a>
@@ -170,10 +170,49 @@
 <ul>
 <li><code>name</code> appears in the UI. Use a short, recognizable name.</li>
 <li><code>version</code> is your extension release, for example <code>1.2.0</code>. Match it to the <a href="/extensions/docs/publishing/">release tag</a>.</li>
-<li><code>api</code> is the Quack API level. Quack accepts levels 1 through 4. Use at least 2 for test targets and formatters. Use 3 for <a href="/extensions/docs/project-commands/">project commands</a>, project storage and <a href="/extensions/docs/packs/">theme and snippet packs</a>. Use 4 for <a href="/extensions/docs/on-demand/">on-demand tools</a> and file associations. An older editor can show a listing as incompatible before installation.</li>
+<li><code>api</code> is the minimum Quack extension API your code needs. Choose the lowest level that includes your features. An older editor can show a listing as incompatible before installation.</li>
 </ul>
+<table>
+<thead>
+<tr>
+<th>API</th>
+<th>Features added</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><a href="/extensions/docs/commands/">Commands</a>, <a href="/extensions/docs/views-and-pages/">views and pages</a>, documents and services</td>
+</tr>
+<tr>
+<td>2</td>
+<td><a href="/extensions/docs/tools/">Test targets and formatters</a></td>
+</tr>
+<tr>
+<td>3</td>
+<td><a href="/extensions/docs/project-commands/">Project commands</a>, project storage, <a href="/extensions/docs/packs/">themes and snippets</a></td>
+</tr>
+<tr>
+<td>4</td>
+<td><a href="/extensions/docs/on-demand/">On-demand tools</a>, clipboard writes and file associations</td>
+</tr>
+<tr>
+<td>5</td>
+<td><a href="/extensions/docs/documents/#annotate-a-draft">Document annotations</a></td>
+</tr>
+<tr>
+<td>6</td>
+<td><a href="/extensions/docs/inline-hints/">Inline hint providers</a></td>
+</tr>
+<tr>
+<td>7</td>
+<td><a href="/extensions/docs/webviews/">Packaged WebViews and interactive programs</a></td>
+</tr>
+</tbody>
+</table>
+<p>Check the <a href="/extensions/docs/api/manifest/#api">stable manifest schema</a> for released levels. For a development build, run <code>quack-ext types .</code> from that build and check the <code>api</code> values in <code>.quack/manifest.schema.json</code>.</p>
 <h2 id="entry-points">Entry points</h2>
-<p>With <code>main</code>, point to a TypeScript file that exports a synchronous <code>activate</code> function. Declare at least one command or view. Match every ID exactly in the code. A language server can live alongside them.</p>
+<p>With <code>main</code>, point to a TypeScript file that exports a synchronous <code>activate</code> function. Declare a command, a view or an inline hint provider. A WebView needs a command or another action to open it. Match every ID exactly in the code. A language server can live alongside them.</p>
 <p>For a <a href="/extensions/docs/language-servers/">language server</a>, <a href="/extensions/docs/packs/">theme, snippet or file association pack</a> without a script, omit <code>main</code>, <code>commands</code>, <code>views</code> and <code>permissions</code>. Quack reads the declarations from the manifest.</p>
 <h2 id="files-and-imports">Files and imports</h2>
 <p>Keep your implementation under <code>src/</code> and use relative imports for your own files. Import the editor API from <code>&quot;quack&quot;</code> and test helpers from <code>&quot;quack/test&quot;</code> in tests. The host has no Node.js, DOM, npm packages, <code>Intl</code> or global <code>fetch</code>. If a small library runs in that environment, include its source and license.</p>

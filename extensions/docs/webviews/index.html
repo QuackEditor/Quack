@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="en" data-theme="quack">
+<head>
+  <meta charset="utf-8">
+  <meta name="theme-color" content="#17191f">
+  <script>
+    try { document.documentElement.dataset.theme = localStorage.getItem('quack-theme') || 'quack' } catch {}
+  </script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WebViews and interactive programs · Quack Extension Docs</title>
+  <meta name="description" content="API 7 · Linux · local projects. Use a WebView for an HTML interface that can move between an editor tab and the right sidebar. Codex for Quack keeps a conversation running while you move the chat. For a tree or a Markdown report, see views and pages.">
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
+  
+  <link rel="canonical" href="https://quackeditor.com/extensions/docs/webviews/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Quack">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:url" content="https://quackeditor.com/extensions/docs/webviews/">
+  <meta property="og:title" content="WebViews and interactive programs · Quack Extension Docs">
+  <meta property="og:description" content="API 7 · Linux · local projects. Use a WebView for an HTML interface that can move between an editor tab and the right sidebar. Codex for Quack keeps a conversation running while you move the chat. For a tree or a Markdown report, see views and pages.">
+  <meta property="og:image" content="https://quackeditor.com/extensions/share.jpg">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Quack Extensions directory showing search, categories and install buttons for Bun Tests, Go Tests and Issues &amp; Pull Requests">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="WebViews and interactive programs · Quack Extension Docs">
+  <meta name="twitter:description" content="API 7 · Linux · local projects. Use a WebView for an HTML interface that can move between an editor tab and the right sidebar. Codex for Quack keeps a conversation running while you move the chat. For a tree or a Markdown report, see views and pages.">
+  <meta name="twitter:image" content="https://quackeditor.com/extensions/share.jpg">
+  <meta name="twitter:image:alt" content="Quack Extensions directory showing search, categories and install buttons for Bun Tests, Go Tests and Issues &amp; Pull Requests">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","description":"API 7 · Linux · local projects. Use a WebView for an HTML interface that can move between an editor tab and the right sidebar. Codex for Quack keeps a conversation running while you move the chat. For a tree or a Markdown report, see views and pages.","headline":"WebViews and interactive programs","image":"https://quackeditor.com/extensions/share.jpg","url":"https://quackeditor.com/extensions/docs/webviews/"}</script>
+  
+  <link rel="icon" href="/favicon.ico">
+  <link rel="apple-touch-icon" href="/assets/icons/quack/web/apple-touch-icon.png">
+  
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/extensions/directory.css?v=bbe58acf472bcffa">
+  <script src="/extensions/directory.js?v=eee5d56a28c474a3" defer></script>
+  
+  <link rel="stylesheet" href="/extensions/docs.css?v=f8ffc5cb426d9208">
+  <script src="/extensions/docs.js?v=e4601e21debb08e8" defer></script>
+  
+  <script src="/extensions/pond.js?v=cb22d26b63334ff0" type="module"></script>
+</head>
+<body class="handbook">
+<canvas aria-hidden="true"></canvas>
+<header>
+  <a class="wordmark" href="/" aria-label="Quack home"><img width="148" height="37" src="/assets/icons/quack/in-app/wordmark.svg" alt="Quack"></a>
+  <nav aria-label="Project and appearance">
+        <a href="https://github.com/QuackEditor/Quack" aria-label="Editor source on GitHub">
+          <svg viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true">
+            <path d="M12 .7a11.6 11.6 0 0 0-3.66 22.61c.58.1.79-.25.79-.56v-2.16c-3.23.7-3.91-1.36-3.91-1.36-.53-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.71.08-.71 1.17.08 1.79 1.2 1.79 1.2 1.04 1.78 2.73 1.27 3.4.97.1-.75.41-1.26.74-1.55-2.58-.29-5.29-1.29-5.29-5.74 0-1.27.45-2.31 1.19-3.12-.12-.29-.51-1.47.11-3.07 0 0 .98-.31 3.19 1.19a11 11 0 0 1 5.82 0c2.21-1.5 3.19-1.19 3.19-1.19.63 1.6.23 2.78.12 3.07.74.81 1.19 1.85 1.19 3.12 0 4.46-2.72 5.44-5.3 5.73.42.36.79 1.07.79 2.16v3.16c0 .31.21.67.8.56A11.6 11.6 0 0 0 12 .7Z"/>
+          </svg>
+          <span>GitHub</span>
+        </a>
+        <button id="support-open" aria-label="Support Quack" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5 4.2 12.8a5 5 0 0 1 7.1-7.1l.7.7.7-.7a5 5 0 0 1 7.1 7.1Z"/></svg>
+          <span>Support</span>
+        </button>
+        <button popovertarget="themes" aria-label="Choose theme" aria-keyshortcuts="T" title="Choose theme (T to cycle)">
+          <span class="swatch"></span>
+          <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div id="themes" popover>
+          <button data-theme="quack" aria-pressed="true"><span class="swatch"></span>Quack</button>
+          <button data-theme="monokai" aria-pressed="false"><span class="swatch"></span>Monokai</button>
+          <button data-theme="nord" aria-pressed="false"><span class="swatch"></span>Nord</button>
+          <button data-theme="daylight" aria-pressed="false"><span class="swatch"></span>Daylight</button>
+        </div>
+      </nav>
+</header>
+
+
+<div class="crumbs">
+  <a href="/extensions/">Extensions</a><span>/</span>
+  <a href="/extensions/docs/">Developer docs</a>
+  <button id="find-docs" hidden aria-label="Search docs" aria-haspopup="dialog" aria-keyshortcuts="Control+k Meta+k">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg><span>Search docs</span><kbd>Ctrl K</kbd>
+  </button>
+  <button popovertarget="chapters" aria-label="Browse docs"><span>Browse docs</span> <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+</div>
+<dialog id="doc-search" aria-label="Search docs" data-index="/extensions/docs/search.json?v=517b37259787a473" closedby="any">
+  <div class="query">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
+    <input autofocus type="text" inputmode="search" role="combobox" aria-label="Search docs"
+      aria-controls="doc-results" aria-expanded="true" aria-autocomplete="list"
+      placeholder="Search methods, types and guides" spellcheck="false" autocomplete="off" autocapitalize="off">
+    <button aria-label="Close search"><kbd>Esc</kbd></button>
+  </div>
+  <div id="doc-results" role="listbox" aria-label="Search results"></div>
+  <div class="search-info">
+    <img width="21" height="21" src="/assets/icons/quack/web/favicon-96x96.png" alt="">
+    <span role="status"></span>
+    <span aria-hidden="true"><kbd>↑</kbd> <kbd>↓</kbd> Navigate &nbsp; <kbd>↵</kbd> Open</span>
+  </div>
+</dialog>
+
+<aside popover id="chapters" aria-label="All guides">
+  <a class="home-link" href="/extensions/docs/"><img src="/assets/icons/quack/web/favicon-96x96.png" alt="">Overview</a>
+  
+    <strong>First steps</strong>
+    <a href="/extensions/docs/getting-started/">Getting started</a><a href="/extensions/docs/manifest/">Manifest</a><a href="/extensions/docs/permissions/">Permissions</a>
+  
+    <strong>Inside the editor</strong>
+    <a href="/extensions/docs/commands/">Commands</a><a href="/extensions/docs/project-commands/">Project commands</a><a href="/extensions/docs/on-demand/">On-demand tools</a><a href="/extensions/docs/packs/">Themes, snippets and file associations</a><a href="/extensions/docs/documents/">Documents</a><a href="/extensions/docs/views-and-pages/">Views and pages</a><a href="/extensions/docs/inline-hints/">Inline hint providers</a><a href="/extensions/docs/webviews/" aria-current="page">WebViews and interactive programs</a><a href="/extensions/docs/storage/">Storage</a>
+  
+    <strong>Outside the editor</strong>
+    <a href="/extensions/docs/networking/">Networking</a><a href="/extensions/docs/accounts/">Accounts</a><a href="/extensions/docs/git/">Git</a><a href="/extensions/docs/tools/">Tools</a><a href="/extensions/docs/language-servers/">Language servers</a>
+  
+    <strong>Test and publish</strong>
+    <a href="/extensions/docs/testing/">Testing</a><a href="/extensions/docs/publishing/">Publishing</a><a href="/extensions/docs/troubleshooting/">Troubleshooting</a>
+  
+    <strong>API reference</strong>
+    <a href="/extensions/docs/api/quack/">Quack API</a><a href="/extensions/docs/api/context/">Command context</a><a href="/extensions/docs/api/types/">Types and errors</a><a href="/extensions/docs/api/manifest/">Manifest fields</a><a href="/extensions/docs/api/globals/">Host globals</a><a href="/extensions/docs/api/test/">Test API</a>
+  
+</aside>
+
+<div class="reading">
+  
+  <aside class="chapters" aria-label="All guides">
+  <a class="home-link" href="/extensions/docs/"><img src="/assets/icons/quack/web/favicon-96x96.png" alt="">Overview</a>
+  
+    <strong>First steps</strong>
+    <a href="/extensions/docs/getting-started/">Getting started</a><a href="/extensions/docs/manifest/">Manifest</a><a href="/extensions/docs/permissions/">Permissions</a>
+  
+    <strong>Inside the editor</strong>
+    <a href="/extensions/docs/commands/">Commands</a><a href="/extensions/docs/project-commands/">Project commands</a><a href="/extensions/docs/on-demand/">On-demand tools</a><a href="/extensions/docs/packs/">Themes, snippets and file associations</a><a href="/extensions/docs/documents/">Documents</a><a href="/extensions/docs/views-and-pages/">Views and pages</a><a href="/extensions/docs/inline-hints/">Inline hint providers</a><a href="/extensions/docs/webviews/" aria-current="page">WebViews and interactive programs</a><a href="/extensions/docs/storage/">Storage</a>
+  
+    <strong>Outside the editor</strong>
+    <a href="/extensions/docs/networking/">Networking</a><a href="/extensions/docs/accounts/">Accounts</a><a href="/extensions/docs/git/">Git</a><a href="/extensions/docs/tools/">Tools</a><a href="/extensions/docs/language-servers/">Language servers</a>
+  
+    <strong>Test and publish</strong>
+    <a href="/extensions/docs/testing/">Testing</a><a href="/extensions/docs/publishing/">Publishing</a><a href="/extensions/docs/troubleshooting/">Troubleshooting</a>
+  
+    <strong>API reference</strong>
+    <a href="/extensions/docs/api/quack/">Quack API</a><a href="/extensions/docs/api/context/">Command context</a><a href="/extensions/docs/api/types/">Types and errors</a><a href="/extensions/docs/api/manifest/">Manifest fields</a><a href="/extensions/docs/api/globals/">Host globals</a><a href="/extensions/docs/api/test/">Test API</a>
+  
+</aside>
+  <aside class="outline" aria-label="On this page">
+    <strong>On this page</strong>
+    <a href="#declare-a-page-and-a-program">Declare a page and a program</a><a href="#webviewsregister">webviews.register</a><a href="#ctxshowwebview">ctx.showWebView</a><a href="#windowquack">window.quack</a><a href="#webprocess">WebProcess</a><a href="#editorwebview">editor.webView</a>
+    <a class="source" href="https://github.com/QuackEditor/extensions/blob/main/docs/webviews.md">View Markdown ↗</a>
+  </aside>
+  
+  <article class="guide">
+    
+    
+    <details class="jump"><summary>On this page</summary>
+      <a href="#declare-a-page-and-a-program">Declare a page and a program</a><a href="#webviewsregister">webviews.register</a><a href="#ctxshowwebview">ctx.showWebView</a><a href="#windowquack">window.quack</a><a href="#webprocess">WebProcess</a><a href="#editorwebview">editor.webView</a>
+    </details>
+    
+    <h1 id="webviews-and-interactive-programs">WebViews and interactive programs</h1>
+<p><strong>API 7 · Linux · local projects.</strong> Use a WebView for an HTML interface that can move between an editor tab and the right sidebar. <a href="https://github.com/QuackEditor/quack-ext-codex">Codex for Quack</a> keeps a conversation running while you move the chat. For a tree or a Markdown report, see <a href="/extensions/docs/views-and-pages/">views and pages</a>.</p>
+<p>This guide uses the <a href="https://github.com/QuackEditor/Quack/blob/20fdefe8b321d4c695dee4bfd01a0bd828ec70cd/extensions/sdk/quack.d.ts">API 7 SDK</a>. Use matching builds of <code>quack</code>, <code>quack-ext</code> and <code>quack-webview</code>. The <a href="/extensions/docs/api/quack/">generated reference</a> follows stable Quack releases.</p>
+<h2 id="declare-a-page-and-a-program">Declare a page and a program</h2>
+<p>Try a round trip without an account or model. The example runs <code>cat</code> in the project directory. It echoes each line of JSON so you can watch messages travel through the extension. Start with <code>quack-ext new echo</code>, replace <code>quack.json</code> and <code>src/main.ts</code>, add <code>chat.html</code> at the root and replace the starter test with the <a href="/extensions/docs/webviews/#editorwebview">test below</a>.</p>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="p">{</span>
+</span></span><span class="line"><span class="cl">  <span class="nt">&#34;id&#34;</span><span class="p">:</span> <span class="s2">&#34;example.echo&#34;</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">  <span class="nt">&#34;name&#34;</span><span class="p">:</span> <span class="s2">&#34;Echo&#34;</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">  <span class="nt">&#34;version&#34;</span><span class="p">:</span> <span class="s2">&#34;0.1.0&#34;</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">  <span class="nt">&#34;api&#34;</span><span class="p">:</span> <span class="mi">7</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">  <span class="nt">&#34;main&#34;</span><span class="p">:</span> <span class="s2">&#34;src/main.ts&#34;</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">  <span class="nt">&#34;commands&#34;</span><span class="p">:</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">    <span class="nt">&#34;side&#34;</span><span class="p">:</span> <span class="p">{</span> <span class="nt">&#34;title&#34;</span><span class="p">:</span> <span class="s2">&#34;Open Chat&#34;</span> <span class="p">},</span>
+</span></span><span class="line"><span class="cl">    <span class="nt">&#34;tab&#34;</span><span class="p">:</span> <span class="p">{</span> <span class="nt">&#34;title&#34;</span><span class="p">:</span> <span class="s2">&#34;Open Chat in Tab&#34;</span> <span class="p">}</span>
+</span></span><span class="line"><span class="cl">  <span class="p">},</span>
+</span></span><span class="line"><span class="cl">  <span class="nt">&#34;webviews&#34;</span><span class="p">:</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">    <span class="nt">&#34;chat&#34;</span><span class="p">:</span> <span class="p">{</span> <span class="nt">&#34;title&#34;</span><span class="p">:</span> <span class="s2">&#34;Echo&#34;</span><span class="p">,</span> <span class="nt">&#34;entry&#34;</span><span class="p">:</span> <span class="s2">&#34;chat.html&#34;</span> <span class="p">}</span>
+</span></span><span class="line"><span class="cl">  <span class="p">},</span>
+</span></span><span class="line"><span class="cl">  <span class="nt">&#34;permissions&#34;</span><span class="p">:</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">    <span class="nt">&#34;processes&#34;</span><span class="p">:</span> <span class="p">{</span> <span class="nt">&#34;echo&#34;</span><span class="p">:</span> <span class="p">[</span><span class="s2">&#34;cat&#34;</span><span class="p">]</span> <span class="p">}</span>
+</span></span><span class="line"><span class="cl">  <span class="p">}</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre><p>A manifest can declare up to 20 WebViews and 10 interactive programs. A view needs a title of up to 40 characters and a relative <code>.html</code> path inside the extension. Omit <code>permissions.processes</code> if the page needs no child program. Use <a href="/extensions/docs/tools/"><code>ctx.exec</code> for one-shot commands</a>.</p>
+<h2 id="webviewsregister">webviews.register</h2>
+<p>Put this in <code>src/main.ts</code>. Register the provider in <code>activate</code>. Keep state on the live <code>WebView</code> or in a map keyed by it. A command ends as soon as it has shown the view.</p>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">import</span> <span class="p">{</span> <span class="nx">commands</span><span class="p">,</span> <span class="nx">webviews</span><span class="p">,</span> <span class="kr">type</span> <span class="nx">WebProcess</span><span class="p">,</span> <span class="kr">type</span> <span class="nx">WebView</span> <span class="p">}</span> <span class="kr">from</span> <span class="s2">&#34;quack&#34;</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="kr">export</span> <span class="kd">function</span> <span class="nx">activate</span><span class="p">()</span><span class="o">:</span> <span class="k">void</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">const</span> <span class="nx">running</span> <span class="o">=</span> <span class="k">new</span> <span class="nx">Map</span><span class="p">&lt;</span><span class="nt">WebView</span><span class="p">,</span> <span class="na">WebProcess</span><span class="p">&gt;()</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">  <span class="nx">webviews</span><span class="p">.</span><span class="nx">register</span><span class="p">(</span><span class="s2">&#34;chat&#34;</span><span class="p">,</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">    <span class="kr">async</span> <span class="nx">onOpen</span><span class="p">(</span><span class="nx">_</span><span class="p">,</span> <span class="nx">view</span><span class="p">)</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">      <span class="k">if</span> <span class="p">(</span><span class="o">!</span><span class="nx">running</span><span class="p">.</span><span class="nx">has</span><span class="p">(</span><span class="nx">view</span><span class="p">))</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">        <span class="kr">const</span> <span class="nx">child</span> <span class="o">=</span> <span class="k">await</span> <span class="nx">view</span><span class="p">.</span><span class="nx">startProcess</span><span class="p">(</span><span class="s2">&#34;echo&#34;</span><span class="p">,</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">          <span class="nx">onMessage</span>: <span class="kt">reply</span> <span class="o">=&gt;</span> <span class="nx">view</span><span class="p">.</span><span class="nx">postMessage</span><span class="p">(</span><span class="nx">reply</span><span class="p">),</span>
+</span></span><span class="line"><span class="cl">          <span class="nx">onExit</span><span class="p">(</span><span class="nx">reason</span><span class="p">)</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">            <span class="nx">running</span><span class="p">.</span><span class="k">delete</span><span class="p">(</span><span class="nx">view</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">            <span class="k">return</span> <span class="nx">view</span><span class="p">.</span><span class="nx">postMessage</span><span class="p">({</span> <span class="nx">error</span>: <span class="kt">reason</span> <span class="p">})</span>
+</span></span><span class="line"><span class="cl">          <span class="p">},</span>
+</span></span><span class="line"><span class="cl">        <span class="p">})</span>
+</span></span><span class="line"><span class="cl">        <span class="nx">running</span><span class="p">.</span><span class="kr">set</span><span class="p">(</span><span class="nx">view</span><span class="p">,</span> <span class="nx">child</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">        <span class="nx">view</span><span class="p">.</span><span class="nx">onDispose</span><span class="p">(()</span> <span class="o">=&gt;</span> <span class="nx">running</span><span class="p">.</span><span class="k">delete</span><span class="p">(</span><span class="nx">view</span><span class="p">))</span>
+</span></span><span class="line"><span class="cl">      <span class="p">}</span>
+</span></span><span class="line"><span class="cl">      <span class="k">await</span> <span class="nx">view</span><span class="p">.</span><span class="nx">postMessage</span><span class="p">({</span> <span class="nx">ready</span>: <span class="kt">true</span> <span class="p">})</span>
+</span></span><span class="line"><span class="cl">    <span class="p">},</span>
+</span></span><span class="line"><span class="cl">    <span class="kr">async</span> <span class="nx">onMessage</span><span class="p">(</span><span class="nx">_</span><span class="p">,</span> <span class="nx">view</span><span class="p">,</span> <span class="nx">message</span><span class="p">)</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">      <span class="k">if</span> <span class="p">(</span><span class="k">typeof</span> <span class="nx">message</span> <span class="o">===</span> <span class="s2">&#34;string&#34;</span> <span class="o">&amp;&amp;</span> <span class="nx">message</span><span class="p">.</span><span class="nx">length</span> <span class="o">&lt;=</span> <span class="mi">2048</span><span class="p">)</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">        <span class="k">await</span> <span class="nx">running</span><span class="p">.</span><span class="kr">get</span><span class="p">(</span><span class="nx">view</span><span class="p">)</span><span class="o">?</span><span class="p">.</span><span class="nx">send</span><span class="p">(</span><span class="nx">message</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">      <span class="p">}</span>
+</span></span><span class="line"><span class="cl">    <span class="p">},</span>
+</span></span><span class="line"><span class="cl">  <span class="p">})</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">  <span class="nx">commands</span><span class="p">.</span><span class="nx">register</span><span class="p">(</span><span class="s2">&#34;side&#34;</span><span class="p">,</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">    <span class="kr">async</span> <span class="nx">run</span><span class="p">(</span><span class="nx">ctx</span><span class="p">)</span> <span class="p">{</span> <span class="k">await</span> <span class="nx">ctx</span><span class="p">.</span><span class="nx">showWebView</span><span class="p">(</span><span class="s2">&#34;chat&#34;</span><span class="p">,</span> <span class="p">{</span> <span class="nx">location</span><span class="o">:</span> <span class="s2">&#34;right&#34;</span> <span class="p">})</span> <span class="p">},</span>
+</span></span><span class="line"><span class="cl">  <span class="p">})</span>
+</span></span><span class="line"><span class="cl">  <span class="nx">commands</span><span class="p">.</span><span class="nx">register</span><span class="p">(</span><span class="s2">&#34;tab&#34;</span><span class="p">,</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">    <span class="kr">async</span> <span class="nx">run</span><span class="p">(</span><span class="nx">ctx</span><span class="p">)</span> <span class="p">{</span> <span class="k">await</span> <span class="nx">ctx</span><span class="p">.</span><span class="nx">showWebView</span><span class="p">(</span><span class="s2">&#34;chat&#34;</span><span class="p">,</span> <span class="p">{</span> <span class="nx">location</span><span class="o">:</span> <span class="s2">&#34;tab&#34;</span> <span class="p">})</span> <span class="p">},</span>
+</span></span><span class="line"><span class="cl">  <span class="p">})</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre><h2 id="ctxshowwebview">ctx.showWebView</h2>
+<p><code>await ctx.showWebView(id, { location })</code> returns the live <code>WebView</code>. The default location is <code>&quot;right&quot;</code>. Pass <code>&quot;tab&quot;</code> with the same ID to move it. Each position holds one WebView. If a different page occupies the destination, Quack returns <code>Busy</code> and leaves both views in place.</p>
+<ul>
+<li><strong>Open</strong> starts the browser asynchronously. Wait for <code>onOpen(ctx, view)</code> to send initial state. The first use may offer a WebView runtime download.</li>
+<li><strong>Move to Tab</strong> and <strong>Dock Right</strong> preserve the page, draft, process and pending requests. Switching editor tabs also leaves the view alive.</li>
+<li><strong>Recover</strong> a restarted renderer by sending a fresh snapshot in <code>onOpen</code>. Reuse the existing child if it is still running.</li>
+<li><strong>Close</strong> releases the browser and stops its child. Use <code>view.onDispose(handler)</code> to clear timers and references. Reloading extensions, revoking permission and quitting also end the session.</li>
+</ul>
+<h2 id="windowquack">window.quack</h2>
+<p>Put this in <code>chat.html</code>. Use a self-contained UTF-8 page up to 1 MiB. Inline the CSS and JavaScript. The browser has a DOM, while the TypeScript extension runs separately in the extension host.</p>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="p">&lt;</span><span class="nt">title</span><span class="p">&gt;</span>Echo<span class="p">&lt;/</span><span class="nt">title</span><span class="p">&gt;</span>
+</span></span><span class="line"><span class="cl"><span class="p">&lt;</span><span class="nt">style</span><span class="p">&gt;</span>
+</span></span><span class="line"><span class="cl">  <span class="nt">body</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">    <span class="k">background</span><span class="p">:</span> <span class="nf">var</span><span class="p">(</span><span class="o">--</span><span class="n">quack</span><span class="o">-</span><span class="n">background</span><span class="p">);</span>
+</span></span><span class="line"><span class="cl">    <span class="k">color</span><span class="p">:</span> <span class="nf">var</span><span class="p">(</span><span class="o">--</span><span class="n">quack</span><span class="o">-</span><span class="n">foreground</span><span class="p">);</span>
+</span></span><span class="line"><span class="cl">    <span class="k">font</span><span class="p">:</span> <span class="nf">var</span><span class="p">(</span><span class="o">--</span><span class="n">quack</span><span class="o">-</span><span class="n">size</span><span class="p">)</span> <span class="nf">var</span><span class="p">(</span><span class="o">--</span><span class="n">quack</span><span class="o">-</span><span class="n">font</span><span class="p">);</span>
+</span></span><span class="line"><span class="cl">  <span class="p">}</span>
+</span></span><span class="line"><span class="cl">  <span class="nt">input</span><span class="o">,</span> <span class="nt">button</span> <span class="p">{</span> <span class="k">font</span><span class="p">:</span> <span class="kc">inherit</span> <span class="p">}</span>
+</span></span><span class="line"><span class="cl">  <span class="nt">button</span> <span class="p">{</span> <span class="k">background</span><span class="p">:</span> <span class="nf">var</span><span class="p">(</span><span class="o">--</span><span class="n">quack</span><span class="o">-</span><span class="n">accent</span><span class="p">)</span> <span class="p">}</span>
+</span></span><span class="line"><span class="cl"><span class="p">&lt;/</span><span class="nt">style</span><span class="p">&gt;</span>
+</span></span><span class="line"><span class="cl"><span class="p">&lt;</span><span class="nt">form</span><span class="p">&gt;</span>
+</span></span><span class="line"><span class="cl">  <span class="p">&lt;</span><span class="nt">input</span> <span class="na">aria-label</span><span class="o">=</span><span class="s">&#34;Message&#34;</span> <span class="na">maxlength</span><span class="o">=</span><span class="s">&#34;2048&#34;</span> <span class="na">required</span><span class="p">&gt;</span>
+</span></span><span class="line"><span class="cl">  <span class="p">&lt;</span><span class="nt">button</span> <span class="na">disabled</span><span class="p">&gt;</span>Send<span class="p">&lt;/</span><span class="nt">button</span><span class="p">&gt;</span>
+</span></span><span class="line"><span class="cl"><span class="p">&lt;/</span><span class="nt">form</span><span class="p">&gt;</span>
+</span></span><span class="line"><span class="cl"><span class="p">&lt;</span><span class="nt">pre</span> <span class="na">aria-live</span><span class="o">=</span><span class="s">&#34;polite&#34;</span><span class="p">&gt;&lt;/</span><span class="nt">pre</span><span class="p">&gt;</span>
+</span></span><span class="line"><span class="cl"><span class="p">&lt;</span><span class="nt">script</span><span class="p">&gt;</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">const</span> <span class="nx">input</span> <span class="o">=</span> <span class="nb">document</span><span class="p">.</span><span class="nx">querySelector</span><span class="p">(</span><span class="s2">&#34;input&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">const</span> <span class="nx">button</span> <span class="o">=</span> <span class="nb">document</span><span class="p">.</span><span class="nx">querySelector</span><span class="p">(</span><span class="s2">&#34;button&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">const</span> <span class="nx">output</span> <span class="o">=</span> <span class="nb">document</span><span class="p">.</span><span class="nx">querySelector</span><span class="p">(</span><span class="s2">&#34;pre&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">  <span class="nb">window</span><span class="p">.</span><span class="nx">quack</span><span class="p">.</span><span class="nx">onMessage</span><span class="p">(</span><span class="nx">message</span> <span class="p">=&gt;</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">    <span class="k">if</span> <span class="p">(</span><span class="nx">message</span><span class="p">.</span><span class="nx">ready</span><span class="p">)</span> <span class="nx">button</span><span class="p">.</span><span class="nx">disabled</span> <span class="o">=</span> <span class="kc">false</span>
+</span></span><span class="line"><span class="cl">    <span class="k">else</span> <span class="k">if</span> <span class="p">(</span><span class="nx">message</span><span class="p">.</span><span class="nx">error</span><span class="p">)</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">      <span class="nx">output</span><span class="p">.</span><span class="nx">textContent</span> <span class="o">=</span> <span class="nx">message</span><span class="p">.</span><span class="nx">error</span>
+</span></span><span class="line"><span class="cl">      <span class="nx">button</span><span class="p">.</span><span class="nx">disabled</span> <span class="o">=</span> <span class="kc">true</span>
+</span></span><span class="line"><span class="cl">    <span class="p">}</span> <span class="k">else</span> <span class="nx">output</span><span class="p">.</span><span class="nx">textContent</span> <span class="o">=</span> <span class="nx">message</span>
+</span></span><span class="line"><span class="cl">  <span class="p">})</span>
+</span></span><span class="line"><span class="cl">  <span class="nb">document</span><span class="p">.</span><span class="nx">querySelector</span><span class="p">(</span><span class="s2">&#34;form&#34;</span><span class="p">).</span><span class="nx">onsubmit</span> <span class="o">=</span> <span class="nx">event</span> <span class="p">=&gt;</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">    <span class="nx">event</span><span class="p">.</span><span class="nx">preventDefault</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">    <span class="k">if</span> <span class="p">(</span><span class="nx">button</span><span class="p">.</span><span class="nx">disabled</span><span class="p">)</span> <span class="k">return</span>
+</span></span><span class="line"><span class="cl">    <span class="nb">window</span><span class="p">.</span><span class="nx">quack</span><span class="p">.</span><span class="nx">postMessage</span><span class="p">(</span><span class="nx">input</span><span class="p">.</span><span class="nx">value</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">    <span class="nx">input</span><span class="p">.</span><span class="nx">value</span> <span class="o">=</span> <span class="s2">&#34;&#34;</span>
+</span></span><span class="line"><span class="cl">  <span class="p">}</span>
+</span></span><span class="line"><span class="cl"><span class="p">&lt;/</span><span class="nt">script</span><span class="p">&gt;</span>
+</span></span></code></pre><p>Register the listener before <code>DOMContentLoaded</code>. Only packaged pages get this bridge. Quack blocks remote navigation and external resources. Use text nodes for untrusted output.</p>
+<table>
+<thead>
+<tr>
+<th>Direction</th>
+<th>Send</th>
+<th>Receive</th>
+<th>JSON limit</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Page to extension</td>
+<td><code>window.quack.postMessage(value)</code></td>
+<td><code>onMessage(ctx, view, value)</code></td>
+<td>64 KiB</td>
+</tr>
+<tr>
+<td>Extension to page</td>
+<td><code>await view.postMessage(value)</code></td>
+<td><code>window.quack.onMessage(handler)</code></td>
+<td>256 KiB</td>
+</tr>
+</tbody>
+</table>
+<p>The page listener returns a disposable. Call its <code>dispose()</code> method to unsubscribe. Each incoming page action gets a fresh command context. Validate the action before using an editor capability. Keep credentials, process handles and protocol decisions in the host.</p>
+<p>Theme changes update the CSS variables <code>--quack-background</code>, <code>--quack-panel</code>, <code>--quack-foreground</code>, <code>--quack-muted</code>, <code>--quack-border</code>, <code>--quack-accent</code>, <code>--quack-error</code>, <code>--quack-success</code>, <code>--quack-font</code>, <code>--quack-mono</code> and <code>--quack-size</code>.</p>
+<h2 id="webprocess">WebProcess</h2>
+<p><code>await view.startProcess(id, { onMessage, onExit })</code> starts one declared program per live WebView. The array in <code>permissions.processes</code> fixes the executable and arguments. The program runs with the user's account access. Quack shows the exact command during project approval. Explain what data it can read and send.</p>
+<ul>
+<li><code>await child.send(value)</code> writes one JSON value followed by a newline. Await each send to preserve order.</li>
+<li><code>onMessage(value)</code> receives one parsed JSON value at a time from standard output. Keep logs on standard error. Each JSON line can be up to 1 MiB. Invalid output ends the program.</li>
+<li><code>await child.stop()</code> requests termination. The optional <code>onExit(reason)</code> reports an exit while the view remains open.</li>
+</ul>
+<p>For a real agent, translate specific page actions into protocol requests. <a href="https://github.com/QuackEditor/quack-ext-codex/blob/main/src/chat.ts">Codex's session code</a> handles streaming, cancellation and approvals. It keeps the thread ID in the extension and sends presentation state to the page.</p>
+<h2 id="editorwebview">editor.webView</h2>
+<p>Put this test in <code>src/main.test.ts</code>. The fake editor starts no browser or executable. Use <code>page.postMessage</code> to simulate page input and <code>page.output</code> to simulate a reply from the program.</p>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">import</span> <span class="p">{</span> <span class="nx">assert</span><span class="p">,</span> <span class="nx">editor</span><span class="p">,</span> <span class="nx">run</span><span class="p">,</span> <span class="nx">test</span> <span class="p">}</span> <span class="kr">from</span> <span class="s2">&#34;quack/test&#34;</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="nx">test</span><span class="p">(</span><span class="s2">&#34;moving chat preserves the child&#34;</span><span class="p">,</span> <span class="kr">async</span> <span class="p">()</span> <span class="o">=&gt;</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">  <span class="k">await</span> <span class="nx">run</span><span class="p">(</span><span class="s2">&#34;side&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">const</span> <span class="nx">page</span> <span class="o">=</span> <span class="nx">editor</span><span class="p">.</span><span class="nx">webView</span><span class="p">(</span><span class="s2">&#34;chat&#34;</span><span class="p">)</span><span class="o">!</span>
+</span></span><span class="line"><span class="cl">  <span class="nx">assert</span><span class="p">.</span><span class="nx">equal</span><span class="p">(</span><span class="nx">page</span><span class="p">.</span><span class="nx">program</span><span class="p">,</span> <span class="s2">&#34;echo&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">  <span class="k">await</span> <span class="nx">page</span><span class="p">.</span><span class="nx">postMessage</span><span class="p">(</span><span class="s2">&#34;Hello&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">  <span class="nx">assert</span><span class="p">.</span><span class="nx">equal</span><span class="p">(</span><span class="nx">page</span><span class="p">.</span><span class="nx">input</span><span class="p">,</span> <span class="p">[</span><span class="s2">&#34;Hello&#34;</span><span class="p">])</span>
+</span></span><span class="line"><span class="cl">  <span class="k">await</span> <span class="nx">run</span><span class="p">(</span><span class="s2">&#34;tab&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">  <span class="nx">assert</span><span class="p">.</span><span class="nx">ok</span><span class="p">(</span><span class="nx">page</span> <span class="o">===</span> <span class="nx">editor</span><span class="p">.</span><span class="nx">webView</span><span class="p">(</span><span class="s2">&#34;chat&#34;</span><span class="p">))</span>
+</span></span><span class="line"><span class="cl">  <span class="nx">assert</span><span class="p">.</span><span class="nx">equal</span><span class="p">(</span><span class="nx">page</span><span class="p">.</span><span class="nx">location</span><span class="p">,</span> <span class="s2">&#34;tab&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">  <span class="k">await</span> <span class="nx">page</span><span class="p">.</span><span class="nx">output</span><span class="p">(</span><span class="s2">&#34;Hello&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">  <span class="nx">assert</span><span class="p">.</span><span class="nx">equal</span><span class="p">(</span><span class="nx">page</span><span class="p">.</span><span class="nx">messages</span><span class="p">,</span> <span class="p">[{</span> <span class="nx">ready</span>: <span class="kt">true</span> <span class="p">},</span> <span class="s2">&#34;Hello&#34;</span><span class="p">])</span>
+</span></span><span class="line"><span class="cl">  <span class="nx">page</span><span class="p">.</span><span class="nx">close</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">  <span class="nx">assert</span><span class="p">.</span><span class="nx">equal</span><span class="p">(</span><span class="nx">editor</span><span class="p">.</span><span class="nx">webView</span><span class="p">(</span><span class="s2">&#34;chat&#34;</span><span class="p">),</span> <span class="kc">undefined</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="p">})</span>
+</span></span></code></pre><p>Run <code>quack-ext check .</code> and <code>quack-ext test .</code> in the extension folder. Load it in Quack, choose <strong>Echo: Open Chat</strong>, send a message and type a second draft. Choose <strong>Move to Tab</strong>, send the draft and <strong>Dock Right</strong>. Both moves should preserve the running session.</p>
+
+    
+    <div class="adjacent">
+      <a href="/extensions/docs/inline-hints/"><small>← Previous</small>Inline hint providers</a>
+      <a href="/extensions/docs/storage/" rel="next"><small>Next →</small>Storage</a>
+    </div>
+    
+  </article>
+</div>
+<footer><a href="/extensions/">← Extensions</a>
+  <a href="https://github.com/QuackEditor/extensions/blob/main/docs/webviews.md">View Markdown ↗</a>
+</footer>
+
+
+
+
+
+
+
+
+
+
+
+<dialog id="support" aria-labelledby="support-title">
+      <form method="dialog"><button class="close" aria-label="Close support"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></form>
+      <h2 id="support-title">Bread for the duck</h2>
+      <div class="goal">
+        <h3>Our goal: introduce the duck to Windows</h3>
+        <p>A €49 code-signing certificate puts a verified name on Quack, so Windows can start getting to know it.</p>
+        <!-- The path is 49 units long, one per euro. The first dash is the amount raised. -->
+        <svg viewBox="0 0 616 40" fill="none" aria-hidden="true">
+          <path d="M12 20q18.5-20 37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0"/>
+          <path pathLength="49" stroke-dasharray="29.11 49" d="M12 20q18.5-20 37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0"/>
+        </svg>
+        <div class="raised"><span><strong>€29.11</strong> raised</span><span>€49</span></div>
+        <a class="previous" href="https://github.com/QuackEditor/Quack#support">Previous goals</a>
+      </div>
+      <p>Scan a code or click it to open your wallet.</p>
+      <div class="coins">
+        <a href="bitcoin:bc1qjs7af45y6cea5c7dq0w2et0yjlp3dy5rxclzps?message=quack">
+          <img src="https://raw.githubusercontent.com/QuackEditor/Quack/main/assets/btc.png" width="2048" height="2048" alt="Bitcoin QR code" loading="lazy">
+          Bitcoin
+        </a>
+        <a href="litecoin:ltc1q6x0fag0pmlm9tgaw06fhkqm6ykhkktmx26m83n?message=quack">
+          <img src="https://raw.githubusercontent.com/QuackEditor/Quack/main/assets/ltc.png" width="2048" height="2048" alt="Litecoin QR code" loading="lazy">
+          Litecoin
+        </a>
+      </div>
+      <a class="coffee" href="https://www.buymeacoffee.com/stagas"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" width="181" height="50" alt="Buy me a coffee" loading="lazy"></a>
+    </dialog>
+</body>
+</html>

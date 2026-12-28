@@ -71,7 +71,7 @@ func TestToolManifest(t *testing.T) {
 	if _, err := ParseManifest([]byte(v1 + "{}}")); err != nil {
 		t.Fatal(err)
 	}
-	if Supports(0) || !Supports(1) || !Supports(2) || !Supports(3) || !Supports(4) || Supports(5) {
+	if Supports(0) || !Supports(1) || !Supports(2) || !Supports(3) || !Supports(4) || !Supports(5) || Supports(6) {
 		t.Fatal("API range")
 	}
 }

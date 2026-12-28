@@ -161,6 +161,10 @@ func (a *app) wrappedDrawCodePane(list scrollList, d *document, edge, right int)
 		a.shiftX = grid
 		a.clip = box{x0 - 2, pane.y, right - x0 + 2, pane.h}
 		rowStart := len(a.list)
+		var label *annotationMark
+		if len(d.annotations) != 0 && p == nil {
+			label = a.drawAnnotations(d.annotations, s, x0, right, x, y, rtl)
+		}
 		if !replacement.empty() {
 			a.drawReplacement(s.selection(replacement).shifted(-s.indent), rtl, x, y, num)
 		}
@@ -257,6 +261,9 @@ func (a *app) wrappedDrawCodePane(list scrollList, d *document, edge, right int)
 			}
 		}
 		extra := 0
+		if label != nil && s.to == s.end && issues == nil && !ending && len(preview.spans) == 0 && !(a.prefs.LineBlame && active && line == act) {
+			a.annotationLabel(label, x0, right, x+width*a.cw, y)
+		}
 		if len(preview.spans) > 0 {
 			a.clip = box{x, pane.y, right - x, pane.h}
 			extra = preview.draw(a, rowStart, y, baseline, s.size)

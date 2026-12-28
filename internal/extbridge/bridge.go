@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	API        = 4
+	API        = 5
 	MaxMessage = 4 << 20
 	MaxText    = 1 << 20 // of a document, file or edit
 )

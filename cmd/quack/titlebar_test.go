@@ -381,3 +381,24 @@ func TestTitleBarDoubleClick(t *testing.T) {
 		t.Fatal("a press outside a menu should only dismiss it")
 	}
 }
+
+func TestProjectDuckMiddleClick(t *testing.T) {
+	a := scrollApp()
+	a.Tabs, a.h = nil, 600
+	b := a.startLayout().duck
+	x, y := b.x+b.w/2, b.y+b.h/2
+	down := event{kind: evDown, button: 2, x: x, y: y}
+	up := event{kind: evUp, button: 2, x: x, y: y}
+	a.mouse(down)
+	a.mouse(event{kind: evMouse, x: x + 4, y: y})
+	a.mouse(up)
+	a.mouse(down)
+	a.mouse(event{kind: evUp, button: 1, x: x, y: y})
+	if a.newWindow || a.closeProject || a.treeMenu != nil {
+		t.Fatal("drag or mismatched release activated the start screen duck")
+	}
+	a.mouse(up)
+	if !a.newWindow || a.closeProject || a.quit || a.drag != "" {
+		t.Fatal("middle click should open a new window and keep the project open")
+	}
+}

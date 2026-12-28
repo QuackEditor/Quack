@@ -43,12 +43,22 @@ def draft_visible(frame, prefix, source):
     return visible_text(frame, (right-6, 45, right+4, 82), 8)
 
 
-def wait_for(predicate, description):
-    for _ in range(100):
-        if predicate():
-            return
+def wait_for(predicate, description, *, retry_errors=()):
+    for attempt in range(100):
+        try:
+            if predicate():
+                return
+        except retry_errors:
+            if attempt == 99:
+                raise
         time.sleep(.1)
     raise AssertionError(description)
+
+
+def wait_for_save(path, expected, description):
+    # Windows can deny a read while the editor replaces the file.
+    transient = (PermissionError,) if sys.platform == "win32" else ()
+    wait_for(lambda: path.read_bytes() == expected, description, retry_errors=transient)
 
 
 class Recording:
@@ -529,7 +539,7 @@ def test(driver, exe, root, rec, log):
                                reason="no visible typing")
                 d.key("ctrl+s")
                 saved = (marker + body).encode()
-                wait_for(lambda: original.read_bytes() == saved, "saved file mismatch")
+                wait_for_save(original, saved, "saved file mismatch")
                 # Only compare the reopened view with a frame taken after
                 # all the keystrokes reached disk, even under emulation.
                 saved_frame = screen(d, "03-save-result")
@@ -629,7 +639,7 @@ def test(driver, exe, root, rec, log):
                        reason="draft changed after restart")
                 require(renamed.read_bytes() == other, "draft wrote to disk before save")
                 d.key("ctrl+s")
-                wait_for(lambda: renamed.read_bytes() == draft.encode()+other, "draft did not survive restart")
+                wait_for_save(renamed, draft.encode()+other, "draft did not survive restart")
                 screen(d, "16-saved")
                 # Kill only after a fresh automatic checkpoint. No clean
                 # shutdown path can supply the bytes checked on restart.
@@ -648,8 +658,8 @@ def test(driver, exe, root, rec, log):
                        reason="checkpointed draft changed after a forced stop")
                 require(renamed.read_bytes() == draft.encode()+other, "checkpoint overwrote the source")
                 d.key("ctrl+s")
-                wait_for(lambda: renamed.read_bytes() == (crash+draft).encode()+other,
-                         "recovered draft bytes differ")
+                wait_for_save(renamed, (crash+draft).encode()+other,
+                              "recovered draft bytes differ")
                 screen(d, "19-recovery-saved")
                 if x11:
                     d.click(91, 112)

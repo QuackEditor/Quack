@@ -227,6 +227,10 @@ func (a *app) wrappedDrawCodePane(list scrollList, d *document, edge, right int)
 		glyphs := len(a.list)
 		next := a.drawCodeRow(row*2+side, buf, start, x, baseline, s.size, state, offset, colors[line], rtl)
 		a.colorMatches(glyphs)
+		if a.changes.endings != "" && s.to == s.end {
+			a.clip.w = max(0, right-x)
+			a.drawEndings(d, line, x+width*a.cw, y)
+		}
 		if d.syntax != nil && full != nil && s.to == s.end {
 			d.syntax.remember(line+1, next)
 		} else if full == nil && state.kind == htmlCode {

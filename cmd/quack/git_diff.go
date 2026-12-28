@@ -25,7 +25,7 @@ type gitHunk struct {
 
 type gitDiff struct {
 	hunks   []gitHunk
-	endings bool // no hunks, but line endings differ
+	endings string // no hunks, but line endings differ
 	before  *tree
 	baseDoc *document
 }
@@ -169,7 +169,9 @@ func (k diffKey) compare(ctx context.Context, root string) gitDiff {
 		if k.index && len(g.hunks) == 0 {
 			// Git still lists a file as modified if only its line endings differ.
 			i := slices.Index(args, "--ignore-cr-at-eol")
-			g.endings = len(k.patch(gitCommand(ctx, root, slices.Delete(args, i, i+1)...)).hunks) > 0
+			if len(k.patch(gitCommand(ctx, root, slices.Delete(args, i, i+1)...)).hunks) > 0 {
+				g.endings = "Line endings differ"
+			}
 		}
 		return g
 	}
@@ -317,11 +319,14 @@ func (a *app) pollDiff(now time.Time) {
 		old := g.baseDoc
 		go func() {
 			diff := key.compare(ctx, root)
-			if key.split {
+			if key.split || diff.endings != "" && key.snapshot.len() <= maxDiffBytes {
 				if old == nil {
 					old, _ = readRevision(ctx, root, key.base)
 				}
 				diff.baseDoc = old
+				if diff.endings != "" && old != nil {
+					diff.endings = endingSummary(old.src.memory, key.snapshot.read(0, key.snapshot.len()))
+				}
 			}
 			result <- diff
 		}()
@@ -339,7 +344,7 @@ func (a *app) pollDiff(now time.Time) {
 		}
 		g.gitDiff = changes
 		if key.split {
-			if changes.baseDoc != nil && (len(changes.hunks) > 0 || changes.endings) {
+			if changes.baseDoc != nil && (len(changes.hunks) > 0 || changes.endings != "") {
 				a.installWorking(changes.baseDoc)
 			} else {
 				g.baseDoc = nil

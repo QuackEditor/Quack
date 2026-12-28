@@ -192,12 +192,19 @@ func (a *app) drawRevisionBar(p *revisionPreview) {
 		}
 	}
 	space := max(0, end-a.Width-18)
-	if w := a.width(&a.small, message) + 14; space-w >= 100 {
+	badge := p.working && !p.busy() && a.changes.endings != ""
+	if badge {
+		space = max(0, space-a.width(&a.small, message)-26)
+	} else if w := a.width(&a.small, message) + 14; space-w >= 100 {
 		space -= w
 	}
 	title := a.fitName(&a.small, p.title(), space)
 	x := a.revisionTitle(a.Width+revisionInset, mid+4, title) + 14
-	if x+a.width(&a.small, message) <= end {
+	if badge {
+		if x+a.width(&a.small, message)+12 <= end {
+			a.endingBadge(x, mid, message)
+		}
+	} else if x+a.width(&a.small, message) <= end {
 		a.note(x, mid+4, message, a.dim)
 	}
 	a.drawDiffViews()

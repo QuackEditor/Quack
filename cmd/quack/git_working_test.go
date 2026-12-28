@@ -295,13 +295,13 @@ func TestRestoreLostFinalNewline(t *testing.T) {
 
 // A file can stay modified without a change to show.
 func TestGitWorkingLineEndings(t *testing.T) {
-	const lf, crlf, message = "one\ntwo\nthree\n", "one\r\ntwo\r\nthree\r\n", "Line endings differ"
+	const lf, crlf = "one\ntwo\nthree\n", "one\r\ntwo\r\nthree\r\n"
 	for _, tc := range []struct{ name, autocrlf, staged, work, want string }{
-		{"CRLF on disk", "false", lf, crlf, message},
-		{"LF on disk", "false", crlf, lf, message},
-		{"one CR", "false", lf, "one\ntwo\r\nthree\n", message},
-		{"lost final newline", "false", lf, "one\ntwo\nthree", message},
-		{"new final newline", "false", "one\ntwo\nthree", lf, message},
+		{"CRLF on disk", "false", lf, crlf, "LF → CRLF"},
+		{"LF on disk", "false", crlf, lf, "CRLF → LF"},
+		{"one CR", "false", lf, "one\ntwo\r\nthree\n", "LF → CRLF"},
+		{"lost final newline", "false", lf, "one\ntwo\nthree", "LF → EOF"},
+		{"new final newline", "false", "one\ntwo\nthree", lf, "EOF → LF"},
 		{"edited line", "false", lf, "one\r\nTWO\r\nthree\r\n", "1 change"},
 		{"converted by Git", "true", lf, crlf, ""},
 	} {
@@ -343,10 +343,11 @@ func TestGitWorkingLineEndings(t *testing.T) {
 						}
 					}
 					got := text.String()
-					if view == "gutter" && want != message {
+					badge := strings.Contains(want, "→")
+					if view == "gutter" && !badge {
 						want = ""
 					}
-					if !strings.Contains(got, want) || strings.Contains(got, message) != (want == message) {
+					if !strings.Contains(got, want) || (a.changes.endings != "") != badge {
 						t.Fatalf("heading %q, want %q", got, want)
 					}
 				}
@@ -356,19 +357,19 @@ func TestGitWorkingLineEndings(t *testing.T) {
 				if tc.want == "" {
 					return
 				}
-				if tc.want == message {
+				if strings.Contains(tc.want, "→") {
 					a.doc().apply([]change{{0, 0, "x"}}, false)
 					check("1 change")
 					a.focus = "code"
 					press(a, "Z", ctrl)
-					check(message)
+					check(tc.want)
 					return
 				}
 				// Staging the only change leaves the other line endings.
 				stageForTest(t, root, entry{name: "values.txt"}, gitBlock(&a.changes.hunks[0]))
 				gitText(t, root, ":values.txt", "one\nTWO\r\nthree\n")
 				a.git.gitStatus = readGitStatus(context.Background(), root, gitStatus{})
-				check(message)
+				check("LF → CRLF")
 			})
 		}
 	}
@@ -453,6 +454,28 @@ func TestReplacementBackground(t *testing.T) {
 		want := quad{uint16(b.x), uint16(b.y), uint16(b.w), uint16(b.h), -1, 0, tint.opacity(66)}
 		if len(a.list) != 1 || a.list[0] != want {
 			t.Fatalf("expected a single full-height background %v, got %v", want, a.list)
+		}
+	}
+}
+
+func TestMixedEndingMarkers(t *testing.T) {
+	old, current := []byte("a\r\nb\nc\nd"), []byte("a\nb\nc\r\nd")
+	if got := endingSummary(old, current); got != "Mixed line endings" {
+		t.Fatal(got)
+	}
+	for _, tc := range []struct {
+		data []byte
+		want []string
+	}{
+		{old, []string{"CRLF", "LF", "LF", "EOF"}},
+		{current, []string{"LF", "LF", "CRLF", "EOF"}},
+	} {
+		d, err := revisionDocument(tc.data)
+		must(t, err)
+		for line, want := range tc.want {
+			if got := lineEnding(d.root, line); got != want {
+				t.Fatalf("line %d: got %s, want %s", line, got, want)
+			}
 		}
 	}
 }

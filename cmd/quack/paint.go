@@ -56,6 +56,7 @@ type painter struct {
 	code, ui, small, heading   face
 	files, italic, dialogTitle face
 	graphText, graphStrong     face // above the default interface size
+	endingFont                 face
 	strong, caption            face
 	hintMessage                face // the message in a commit tooltip
 	hoverFonts                 *hoverFonts
@@ -123,6 +124,7 @@ func (a *app) fonts() {
 		p.heading.Close()
 		p.strong.Close()
 		p.caption.Close()
+		p.endingFont.Close()
 		p.releaseHoverFonts()
 		if p.readmeFonts != nil {
 			for _, f := range p.readmeFonts.faces() {
@@ -157,6 +159,7 @@ func (a *app) fonts() {
 	p.small = newFace(sans, p.px(12))
 	p.heading = p.systemFonts.strongFace(p.px(25))
 	p.strong = p.systemFonts.strongFace(p.px(14))
+	p.endingFont = p.systemFonts.strongFace(p.px(9))
 	p.caption = p.systemFonts.strongFace(p.px(12))
 	if n := a.graphPx(12); n > 12 {
 		p.graphText = newFace(sans, p.px(n))
@@ -191,6 +194,7 @@ func (p *painter) resetAtlas() {
 	clear(p.heading.glyphs)
 	clear(p.strong.glyphs)
 	clear(p.caption.glyphs)
+	clear(p.endingFont.glyphs)
 	clear(p.graphText.glyphs)
 	clear(p.hintMessage.glyphs)
 	clear(p.graphStrong.glyphs)

@@ -13,6 +13,7 @@ on:
 permissions:
   actions: write
   checks: read
+  contents: read
 
 concurrency: retry-release-${{ inputs.run }}
 
@@ -42,13 +43,13 @@ jobs:
           minimum=1
           while true; do
             # A failed request counts as unfinished, so it is asked again.
-            until state=$(gh api "$api/actions/runs/$RUN" --jq '"\(.run_attempt) \(.status) \(.conclusion)"') &&
-              read -r attempt status conclusion <<< "$state" &&
+            until state=$(gh api "$api/actions/runs/$RUN" --jq '"\(.run_attempt) \(.status) \(.conclusion) \(.event) \(.head_sha)"') &&
+              read -r attempt status conclusion event sha <<< "$state" &&
               [ "$attempt" -ge "$minimum" ] && [ "$status" = completed ]; do
               sleep 60
             done
             echo "Attempt $attempt: $conclusion"
-            if [ "$conclusion" = success ]; then exit; fi
+            if [[ "$conclusion" == success || "$conclusion" == cancelled ]]; then exit 0; fi
             jobs=$(gh api --paginate "$api/actions/runs/$RUN/jobs?filter=latest&per_page=100" \
               --jq '.jobs[] | select(.conclusion != "success" and .conclusion != "skipped") | "\(.id) \(.name)"')
             if [ -z "$jobs" ]; then
@@ -66,6 +67,11 @@ jobs:
             if [ "$attempt" -ge "$ATTEMPTS" ]; then
               echo "::error::GitHub had no machine in $attempt attempts. Rerun the failed jobs later."
               exit 1
+            fi
+            # Never requeue a superseded build ahead of the newer push.
+            if [[ "$event" == workflow_run ]]; then
+              head=$(gh api "$api/git/ref/heads/main" --jq .object.sha)
+              if [[ "$head" != "$sha" ]]; then exit 0; fi
             fi
             gh run rerun "$RUN" --repo "$GITHUB_REPOSITORY" --failed
             minimum=$((attempt + 1))

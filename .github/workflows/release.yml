@@ -7,18 +7,49 @@ on:
     branches: [main]
   workflow_dispatch:
   push:
+    branches: [main]
     tags: ['v*.*.*']
 
 permissions:
   contents: read
 
-# Plan against the last publication after any earlier build finishes.
+# Serialize automatic releases so a new plan sees the last published tag.
 concurrency: >-
   ${{ github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'push' && github.event.workflow_run.head_sha == github.sha &&
       'quack-release' || github.run_id }}
 
 jobs:
+  supersede:
+    # Stop builds immediately, before the new Linux checks finish. Leave an
+    # active publisher to discard its own draft or finish post-release work.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'QuackEditor/Quack'
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Cancel older automatic builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          api="repos/$GITHUB_REPOSITORY"
+          runs=$(gh api "$api/actions/workflows/release.yml/runs?event=workflow_run&branch=main&per_page=100" \
+            --jq '.workflow_runs[] | select(.status != "completed") | "\(.id) \(.head_sha)"')
+          while read -r run sha; do
+            if [[ -z "$run" || "$sha" == "$GITHUB_SHA" ]]; then continue; fi
+            publishing=$(gh api "$api/actions/runs/$run/jobs" --jq 'any(.jobs[]; .name == "Publish release")')
+            if [[ "$publishing" == true ]]; then continue; fi
+            # A delayed push event must never cancel a newer build.
+            head=$(gh api "$api/git/ref/heads/main" --jq .object.sha)
+            if [[ "$head" != "$GITHUB_SHA" ]]; then exit 0; fi
+            gh run cancel "$run" --repo "$GITHUB_REPOSITORY" || {
+              # Another push or the run itself may have finished it first.
+              state=$(gh api "$api/actions/runs/$run" --jq .status)
+              [[ "$state" == completed ]]
+            }
+          done <<< "$runs"
+
   plan:
     # workflow_run uses the current default branch. Never build a newer,
     # untested commit when main advanced during the Linux checks.
@@ -41,6 +72,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if [[ "$GITHUB_REF_TYPE" != tag ]]; then
+            head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+            if [[ "$head" != "$GITHUB_SHA" ]]; then exit 0; fi
             PREVIOUS=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
             export PREVIOUS
           fi
@@ -79,7 +112,7 @@ jobs:
   retry:
     name: Retry without a machine
     if: >-
-      always() && needs.plan.outputs.tag && github.run_attempt == 1 &&
+      !cancelled() && needs.plan.outputs.tag && github.run_attempt == 1 &&
       (needs.desktop.result != 'success' || needs.bsd.result != 'success')
     needs: [plan, desktop, bsd]
     runs-on: ubuntu-24.04
@@ -179,6 +212,12 @@ jobs:
               --generate-notes "${files[@]}" SHA256SUMS
             exit
           fi
+          api="repos/$GITHUB_REPOSITORY"
+          head=$(gh api "$api/git/ref/heads/main" --jq .object.sha)
+          if [[ "$head" != "$GITHUB_SHA" ]]; then
+            echo "::notice::Main advanced. Leave these changes for the next release."
+            exit 0
+          fi
           # A rerun may have been overtaken by a newer successful build.
           latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
           if [[ "$latest" != "$PREVIOUS" ]]; then
@@ -195,8 +234,20 @@ jobs:
           fi
           printf '\n\n[Full changelog](%s/%s/compare/%s...%s)\n' \
             "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$PREVIOUS" "$TAG" >> release-notes.md
-          gh release create "$TAG" --target "$GITHUB_SHA" --latest --title "Quack ${TAG#v}" \
-            --notes-file release-notes.md "${files[@]}" SHA256SUMS
+          # Upload privately first. A push during upload must not publish
+          # an outdated package set or consume the next version number.
+          draft=$(gh api "$api/releases" -f tag_name="$TAG" -f target_commitish="$GITHUB_SHA" \
+            -f name="Quack ${TAG#v}" -F body=@release-notes.md -F draft=true --jq .id)
+          # Only clean up this run's draft, never a published release.
+          trap 'gh api --method DELETE "$api/releases/$draft"' EXIT
+          gh release upload "$TAG" "${files[@]}" SHA256SUMS
+          head=$(gh api "$api/git/ref/heads/main" --jq .object.sha)
+          if [[ "$head" != "$GITHUB_SHA" ]]; then
+            echo "::notice::Main advanced during upload. Discarding the unpublished draft."
+            exit 0
+          fi
+          trap - EXIT
+          gh api --method PATCH "$api/releases/$draft" -F draft=false -f make_latest=true --silent
           echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
 
   # The version is only set once a release is published, not for a draft.

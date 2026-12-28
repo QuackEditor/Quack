@@ -32,6 +32,17 @@ def visible_text(image, region, minimum):
     return sum(levels[100:]) >= minimum and sum(levels[1:255]) >= minimum
 
 
+def draft_visible(frame, prefix, source):
+    # Under QEMU the session can be checkpointed while X11 still shows
+    # only part of the edit. Wait for the final "e" of "package example"
+    # at its new position (10 px per column in the scale-1 BSD fixture).
+    if not os.getenv("QUACK_EMULATED"):
+        return True
+    columns = len(prefix) + len(source.splitlines()[0])
+    right = text_left(frame.width) + columns * 10
+    return visible_text(frame, (right-6, 45, right+4, 82), 8)
+
+
 def wait_for(predicate, description):
     for _ in range(100):
         if predicate():
@@ -586,7 +597,9 @@ def test(driver, exe, root, rec, log):
                 d.click(left, 58)
                 d.type(draft)
                 edited = screen(d, "14-unsaved", 1 if os.getenv("QUACK_EMULATED") else .5,
-                                expect=lambda f: changed(f, theme, line), retry=mac,
+                                expect=lambda f: changed(f, theme, line) and
+                                draft_visible(f, draft, other),
+                                retry=mac,
                                 reason="no draft visible before exit")
                 session, = recent.parent.glob("*/session.json")
                 if driver is not Internal:
@@ -615,7 +628,9 @@ def test(driver, exe, root, rec, log):
                 d.type(crash)
                 wait_for(lambda: checkpointed(session, renamed.name, crash),
                          "the running editor did not checkpoint the new edit")
-                unsaved = screen(d, "17-before-kill")
+                unsaved = screen(d, "17-before-kill",
+                                 expect=lambda f: draft_visible(f, crash + draft, other),
+                                 reason="incomplete draft before forced stop")
                 d.proc.kill()
                 require(d.proc.wait(timeout=15) != 0, "expected a forced stop")
                 continue

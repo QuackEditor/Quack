@@ -114,7 +114,7 @@ If the commands are missing, check that `quack-webview` is executable in the sam
 
 Click **Download** the first time you open either view. Quack verifies [Nimbra’s WPE WebKit 2.54.5-2 archive](https://github.com/nimbra-mail/desktop/releases/tag/wpe-2.54.5-2) and installs it under `$XDG_DATA_HOME/quack/runtimes` (normally `~/.local/share/quack/runtimes`). The download is about 45 MB on x86-64 and 42 MB on ARM64. The runtime needs system libraries including GLib and libsoup 3, plus Bubblewrap and xdg-dbus-proxy for sandboxing. Extraction uses tar and xz.
 
-The built-in chat demo keeps messages in the page. It has no model or project access. Click the address bar or press `Ctrl+L` in the view to enter a trusted HTTP or HTTPS URL, such as `http://localhost:3000`. Enter `demo` to return. The helper runs locally even in an SSH project. Use `Shift+Enter` for a newline in the demo, `Ctrl+R` to reload or `Escape` to return keyboard focus to the editor.
+The built-in chat demo keeps messages in the page. It has no model or project access. Click the address bar or press `Ctrl+L` in the view to enter a trusted HTTP or HTTPS URL, such as `http://localhost:3000`. Enter `demo` to return. Downloads are blocked. The helper runs locally even in an SSH project. Use `Shift+Enter` for a newline in the demo, `Ctrl+R` to reload or `Escape` to return keyboard focus to the editor.
 
 The built-in tab and sidebar share a temporary browser session within the project window. [Extension WebViews](extensions.md#webviews) use separate sessions. Closing the last view stops the helper. The downloaded runtime stays on disk. This prototype has no automatic runtime updates.
 

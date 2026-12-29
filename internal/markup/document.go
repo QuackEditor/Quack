@@ -36,10 +36,12 @@ type Block struct {
 }
 
 type Span struct {
-	Text  string
-	URL   string `json:",omitempty"`
-	Style Style  `json:",omitempty"`
-	Start int    `json:"-"` // byte offset assigned by IndexText
+	Text       string
+	Screenshot string `json:"-"`          // matched registry image digest
+	Image      string `json:",omitempty"` // Text is the alt text. URL remains the enclosing link.
+	URL        string `json:",omitempty"`
+	Style      Style  `json:",omitempty"`
+	Start      int    `json:"-"` // byte offset assigned by IndexText
 }
 
 func (s Span) Bold() bool   { return s.Style&Strong != 0 }

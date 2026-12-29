@@ -512,3 +512,71 @@ func TestRegistryInterfaceSize(t *testing.T) {
 		last = l.height
 	}
 }
+
+func TestRegistryInlineScreenshots(t *testing.T) {
+	a := settingsApp(1000)
+	a.showSettings(extensionsSettings)
+	e := pondListing()
+	first, second, hi := strings.Repeat("a", 64), strings.Repeat("b", 64), strings.Repeat("d", 64)
+	e.Screenshots = []string{first, second}
+	e.ScreenshotPaths = []string{"assets/one shot.png", "two.png"}
+	e.Screenshots2x = map[string]string{first: hi}
+	for _, tc := range []struct {
+		source string
+		want   []string
+	}{
+		{"![icon](icon.png) ![other](other/two.png) `![code](two.png)`", nil},
+		{"|Preview|\n|---|\n|[![one](./assets/one%20shot.png?raw=1)](https://example.org/)|", []string{hi}},
+		{"![one](assets/one%20shot.png)\n\n![two](two.png)", []string{hi, second}},
+	} {
+		e.ReadmeMarkdown = tc.source
+		a.extensions.catalog.setIndex(&registry.Index{Extensions: []registry.Entry{e}})
+		a.showListing(e.ID)
+		d := &a.settings.discovery
+		d.lines = md.Readme(e)
+		a.listingDetails(settingsColumn{w: 700}, false)
+		if !slices.Equal(e.Gallery(), e.Screenshots) {
+			t.Fatal("inline images removed from gallery")
+		}
+		var hashes []string
+		for _, block := range d.readme.blocks {
+			for _, piece := range block.pieces {
+				if img := piece.image; img != nil && img.hash != "" {
+					hashes = append(hashes, img.hash)
+				}
+			}
+		}
+		if !slices.Equal(hashes, tc.want) {
+			t.Fatalf("%s: wrong inline registry images %v", tc.source, hashes)
+		}
+	}
+}
+
+func TestRegistryThumbnailGallery(t *testing.T) {
+	a := settingsApp(1000)
+	a.showSettings(extensionsSettings)
+	e := listing{Entry: pondListing()}
+	e.Screenshots = []string{"one", "two", "three", "legacy"}
+	s := a.settings
+	for _, tc := range []struct{ width, cols int }{{810, 3}, {420, 2}, {300, 1}} {
+		c := settingsColumn{x: 10, y: 180, w: tc.width}
+		s.controls = nil
+		height := a.screenshotGallery(c, e, true)
+		if len(s.controls) != 3 || height != a.screenshotGallery(c, e, false) {
+			t.Fatal(height, s.controls)
+		}
+		for i, v := range s.controls {
+			if v.id != firstScreenshot+setting(i) || v.x < c.x || v.x+v.w > c.x+c.w || v.y != c.y+i/tc.cols*(v.h+12) || v.x != c.x+i%tc.cols*(v.w+12) {
+				t.Fatal(tc, s.controls)
+			}
+		}
+		a.changeExtensionSetting(firstScreenshot + 1)
+		if a.screenshotGallery(c, e, true) <= height || len(s.controls) != 4 || s.controls[3].w != c.w {
+			t.Fatal("did not expand", s.controls)
+		}
+		a.changeExtensionSetting(expandedScreenshot)
+		if a.screenshotGallery(c, e, false) != height {
+			t.Fatal("did not collapse")
+		}
+	}
+}

@@ -251,6 +251,16 @@ func (a *app) installedRow(c settingsColumn, i int, v *installedExtension, t ext
 func (a *app) changeExtensionSetting(id setting) {
 	s := a.settings
 	c := &a.extensions.catalog
+	if id >= firstScreenshot && id < firstReadmeLink {
+		if id == expandedScreenshot || s.discovery.zoom == id {
+			s.discovery.zoom = 0
+		} else {
+			s.discovery.zoom = id
+		}
+		s.controls = nil
+		a.paint = true
+		return
+	}
 	if address := a.extensionLinkURL(id); address != "" {
 		a.openWebLink(address)
 		return

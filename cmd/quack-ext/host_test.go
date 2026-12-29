@@ -784,14 +784,14 @@ func TestAPI4Permissions(t *testing.T) {
 
 func TestPageTab(t *testing.T) {
 	manifest := strings.Replace(testManifest, `"api":1`, `"api":4`, 1)
-	source := program(`await ctx.showPage({title: "Notes", markdown: "# Draft", tab: {path:"notes.md",refresh:"go"}})`)
+	source := program(`await ctx.showPage({title: "Notes", markdown: "# Draft ![duck](duck.png)", tab: {path:"notes.md",refresh:"go"}})`)
 	w := connect(t, extension(t, manifest, map[string]string{"src/main.ts": source}), t.TempDir())
 	id := w.run("go")
 	m := w.receive()
 	var p extbridge.Page
 	must(t, json.Unmarshal(m.Data, &p))
 	if m.Method != "ui.actionPage" || p.Run != id || p.Tab == nil || p.Tab.Path != "notes.md" || p.Tab.Refresh != "go" ||
-		len(p.Blocks) != 1 || p.Blocks[0].Kind != "heading" || p.Blocks.IndexText() != "Draft" {
+		len(p.Blocks) != 1 || p.Blocks[0].Kind != "heading" || p.Blocks.IndexText() != "Draft duck" || p.Blocks[0].Parts[1].Image != "duck.png" {
 		t.Fatalf("%+v %+v", m, p)
 	}
 	w.send(extbridge.Message{ID: m.ID, Kind: extbridge.Reply})

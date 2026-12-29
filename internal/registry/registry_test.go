@@ -32,6 +32,8 @@ func TestIndex(t *testing.T) {
 		func(e *Entry) { e.ReadmeMarkdown = strings.Repeat("x", MaxReadme+1) },
 		func(e *Entry) { e.ID = "../bad" },
 		func(e *Entry) { e.Icon = "https://evil.test/image" },
+		func(e *Entry) { e.ScreenshotPaths = []string{"../foo"} },
+		func(e *Entry) { e.ScreenshotPaths = []string{"a", "b"} },
 		func(e *Entry) { e.Screenshots = []string{"../foo"} },
 		func(e *Entry) { e.Screenshots2x = map[string]string{shot: "../foo"} },
 		func(e *Entry) { e.Screenshots2x = map[string]string{strings.Repeat("c", 64): shot} },

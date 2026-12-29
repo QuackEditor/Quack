@@ -4,6 +4,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/QuackEditor/Quack/internal/extbridge"
 	"github.com/QuackEditor/Quack/internal/markup"
 )
 
@@ -38,6 +39,62 @@ func (e *Entry) PlainReadmeLines() markup.Document {
 			line = markup.Block{Kind: "paragraph", Parts: []markup.Span{{Text: value}}}
 		}
 		lines = append(lines, line)
+	}
+	return lines
+}
+
+// RawBase pins relative README images to the same revision as the listing.
+func (e Entry) RawBase() string {
+	if repo, ok := strings.CutPrefix(e.WebURL(), "https://github.com/"); ok {
+		return "https://raw.githubusercontent.com/" + repo + "/" + e.Commit + "/"
+	}
+	return e.WebURL() + "/raw/" + e.Commit + "/"
+}
+
+// Older indexes could include six screenshots. Keep them readable while
+// limiting the quick preview to the current manifest allowance.
+func (e Entry) Gallery() []string {
+	return e.Screenshots[:min(len(e.Screenshots), extbridge.MaxScreenshots)]
+}
+
+// BindReadmeImages uses the registry's mirrored, high-resolution images
+// in the README, including linked images and table cells.
+func (e Entry) BindReadmeImages(lines markup.Document) markup.Document {
+	if len(e.ScreenshotPaths) == 0 || len(e.ScreenshotPaths) != len(e.Screenshots) {
+		return lines
+	}
+	base := e.RawBase()
+
+	bind := func(parts []markup.Span) {
+		for i, span := range parts {
+			raw, ok := strings.CutPrefix(span.Image, base)
+			if !ok {
+				continue
+			}
+			raw, _, _ = strings.Cut(raw, "?")
+			raw, _, _ = strings.Cut(raw, "#")
+			name, err := url.PathUnescape(raw)
+			if err != nil {
+				continue
+			}
+			for j, path := range e.ScreenshotPaths {
+				if path == name {
+					hash := e.Screenshots[j]
+
+					if hi := e.Screenshots2x[hash]; hi != "" {
+						hash = hi
+					}
+					parts[i].Screenshot = hash
+					break
+				}
+			}
+		}
+	}
+	for _, b := range lines {
+		bind(b.Parts)
+		for _, cell := range b.Cells {
+			bind(cell)
+		}
 	}
 	return lines
 }

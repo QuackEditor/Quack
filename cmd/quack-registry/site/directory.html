@@ -115,7 +115,24 @@
     {{if .Detail}}<span class="meta">{{.CardStats}}</span>{{end}}
   </div>{{end}}
 {{end}}
-{{define "inlines"}}{{range .}}{{if .URL}}<a href="{{.URL}}">{{end}}{{if .Bold}}<strong>{{end}}{{if .Italic}}<em>{{end}}{{if .Strike}}<del>{{end}}{{if .Code}}<code>{{end}}{{.Text}}{{if .Code}}</code>{{end}}{{if .Strike}}</del>{{end}}{{if .Italic}}</em>{{end}}{{if .Bold}}</strong>{{end}}{{if .URL}}</a>{{end}}{{end}}{{end}}
+{{define "inlines"}}
+  {{- range . -}}
+    {{if .URL}}<a href="{{.URL}}">{{end}}
+    {{- if .Bold}}<strong>{{end}}{{if .Italic}}<em>{{end}}{{if .Strike}}<del>{{end}}{{if .Code}}<code>{{end}}
+    {{- if .Screenshot -}}
+      {{$src := image .Screenshot -}}
+      {{if not .URL}}<a class="preview" href="{{$src}}">{{end -}}
+      <img src="{{$src}}" alt="{{.Text}}" loading="lazy">
+      {{- if not .URL}}</a>{{end}}
+    {{- else if .Image -}}
+      <img src="{{.Image}}" alt="{{.Text}}" loading="lazy" referrerpolicy="no-referrer">
+    {{- else -}}
+      {{.Text}}
+    {{- end -}}
+    {{if .Code}}</code>{{end}}{{if .Strike}}</del>{{end}}{{if .Italic}}</em>{{end}}{{if .Bold}}</strong>{{end}}
+    {{- if .URL}}</a>{{end}}
+  {{- end -}}
+{{end}}
 {{define "readme"}}
   <section class="readme" aria-label="README">
     {{range readmeLines .}}
@@ -160,10 +177,12 @@
   <p class="installation meta">Extensions run third-party code. Review the source and permissions in Quack before installing.</p>
   {{if .Screenshots}}
     <h2>Screenshots</h2>
-    {{range $n, $hash := .Screenshots}}
+    <div class="gallery">
+    {{range $n, $hash := .Gallery}}
       {{$source := image (or (index $.Detail.Screenshots2x $hash) $hash)}}
       <a class="preview" href="{{$source}}"><img loading="lazy" class="shot" src="{{$source}}" alt="{{$.Detail.Name}} screenshot {{inc $n}}"></a>
     {{end}}
+    </div>
     <dialog id="screenshot" aria-label="Screenshot viewer">
       <div class="viewer-tools">
         <button class="zoom">Fit to window</button>

@@ -93,7 +93,7 @@ func (a *app) reviewInstall() {
 		a.notify(iconWarning, "This extension was delisted")
 		return
 	}
-	if x.catalog.ctx == nil && a.win != nil {
+	if x.catalog.results == nil && a.win != nil {
 		a.refreshRegistry()
 	}
 	target := e.Repository

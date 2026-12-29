@@ -19,6 +19,7 @@ type discoveryPage struct {
 	copied  string
 	back    position
 	lines   markup.Document
+	zoom    setting // expanded gallery thumbnail
 	loading <-chan markup.Document
 	readme  *markdownLayout
 }

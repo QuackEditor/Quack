@@ -14,7 +14,7 @@ Search once across the [official registry](https://quackeditor.com/extensions/re
 - **Installed** includes the other installed extensions and local folders. Inspect permissions, allow an extension in a project or remove it.
 - **Available** shows the remaining listings. **Install** downloads the registered commit. Check the source and permissions before agreeing.
 
-Click an extension card to see screenshots, the formatted README, license and API version. Right-click a link for **Open in browser** and **Copy URL**. These actions also work on links in extension pages and language server popups, and on web addresses in the editor.
+Click an extension card to see up to three screenshot thumbnails, the formatted README, license and API version. Click a thumbnail to enlarge it, then click the enlarged image to close it. Right-click a link for **Open in browser** and **Copy URL**. These actions also work on links in extension pages and language server popups, and on web addresses in the editor.
 
 Quack reads its local index when you open Extensions and refreshes it in the background. **Reload** refreshes it again. Search and previously loaded images work offline, even if a refresh fails. An offline index can be out of date. **Clear caches** in Project tools removes cached indexes and images.
 

@@ -11,6 +11,9 @@ import (
 // Scrolling only moves the origin.
 type markdownLayout struct {
 	width, height int
+	page          *extensionPage
+	blocked       bool
+	waiting       map[registryImageKey]bool
 	fonts         *markdownFonts
 	compact       *compactTable
 	palette       *palette
@@ -30,6 +33,7 @@ type markdownBlock struct {
 
 type markdownPiece struct {
 	box
+	image  *markdownImage
 	font   *face
 	text   string
 	start  int // byte offset in the selectable text
@@ -197,6 +201,33 @@ func (a *app) wrapMarkdown(l *markdownLayout, b *markdownBlock, p markup.Span, l
 	default:
 		f = &fonts.body
 	}
+	var img *markdownImage
+	if p.Image != "" && w.offset == 0 && l.compact == nil {
+		if p.Screenshot != "" && width > 0 {
+			img = &markdownImage{hash: p.Screenshot, key: registryImageKey{p.Screenshot, min(2400, max(1, a.px(width)))}}
+		} else {
+			img = a.markdownImage(l, p.Image, width)
+		}
+		if img != nil {
+			if tiles := a.extensions.catalog.images[img.key]; len(tiles) > 0 {
+				img.ready = true
+				size := tiles[len(tiles)-1].Rect.Max
+				iw, ih := max(1, a.logical(size.X)), max(1, a.logical(size.Y))
+				if w.x > 0 && (ih > step || w.x+iw*64 > width*64) {
+					w.x, w.y = 0, w.y+step
+				}
+				piece := markdownPiece{box: box{left + (w.x+32)/64, pad + w.y, iw, max(step, ih)}, image: img, text: p.Text, font: f, start: p.Start}
+				l.addPiece(b, piece, p.URL)
+				w.offset = len(p.Text)
+				if ih > step {
+					w.x, w.y = width*64, w.y+ih-step
+				} else {
+					w.x += iw * 64
+				}
+				return
+			}
+		}
+	}
 	padding := 0
 	if p.Code() && l.compact == nil {
 		padding = 5 * 64
@@ -236,14 +267,11 @@ func (a *app) wrapMarkdown(l *markdownLayout, b *markdownBlock, p markup.Span, l
 		if l.compact != nil {
 			piece.start += l.compact.offset
 		}
-		if p.URL != "" {
-			l.links = append(l.links, markdownLink{box{piece.x, b.y + piece.y, piece.w, piece.h}, p.URL})
-			piece.link = len(l.links)
-		}
+		piece.image = img
 		if b.kind == "code" && w.lexer.kind != plainCode {
 			w.highlight(&piece, p.Text, a.palette)
 		}
-		b.pieces = append(b.pieces, piece)
+		l.addPiece(b, piece, p.URL)
 		w.x += advance + 2*padding
 	}
 	w.offset += end
@@ -255,6 +283,14 @@ func (a *app) wrapMarkdown(l *markdownLayout, b *markdownBlock, p markup.Span, l
 		}
 		w.x, w.y = 0, w.y+step
 	}
+}
+
+func (l *markdownLayout) addPiece(b *markdownBlock, piece markdownPiece, url string) {
+	if url != "" {
+		l.links = append(l.links, markdownLink{box{piece.x, b.y + piece.y, piece.w, piece.h}, url})
+		piece.link = len(l.links)
+	}
+	b.pieces = append(b.pieces, piece)
 }
 
 // Feed the lexer source lines, not visual rows. A token can span several

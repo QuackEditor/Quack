@@ -127,6 +127,22 @@ func TestDirectory(t *testing.T) {
 	if strings.Contains(html, "alert(1)") {
 		t.Fatal("included HTML or legacy content")
 	}
+	idx.Extensions[0].ScreenshotPaths = []string{"some/pond.png", "duck.png"}
+	idx.Extensions[0].ReadmeMarkdown = "![Pond](some/pond.png)\n\n<img width=\"1100\" src=\"duck.png\" alt=\"Duck &amp; pond\" onerror=\"alert(1)\">"
+	if err := generateSite(&idx, root, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	html = read("extensions/duck.pond/index.html")
+	_, body, _ := strings.Cut(html, `<section class="readme"`)
+	if !strings.Contains(html, `<div class="gallery">`) || strings.Count(html, `class="shot"`) != 2 || !strings.Contains(html, "<h2>Screenshots</h2>") || strings.Contains(html, "onerror") || !strings.Contains(html, `id="screenshot"`) ||
+		!strings.Contains(body, `alt="Duck &amp; pond"`) || strings.Count(body, `class="preview"`) != 2 {
+		t.Fatal("missing inline screenshot, missing gallery or unsafe HTML", body)
+	}
+	for _, hash := range []string{hi, e.Screenshots[1]} {
+		if strings.Count(body, `src="/extensions/images/`+hash+`.png"`) != 1 {
+			t.Fatal("expected one inline image", hash)
+		}
+	}
 	idx.Extensions = nil
 	if err := generateSite(&idx, root, "", ""); err != nil {
 		t.Fatal(err)

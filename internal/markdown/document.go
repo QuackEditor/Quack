@@ -19,30 +19,34 @@ import (
 var readmeParser = goldmark.New(goldmark.WithExtensions(extension.Table, extension.Strikethrough, extension.TaskList)).Parser()
 
 type document struct {
-	src   []byte
-	base  *url.URL
-	lines markup.Document
+	readme bool
+	raw    *url.URL
+	src    []byte
+	base   *url.URL
+	lines  markup.Document
 }
 
 func Readme(e registry.Entry) markup.Document {
 	if e.ReadmeMarkdown == "" {
 		return e.PlainReadmeLines()
 	}
-	var base *url.URL
+	d := document{readme: true}
 	if registry.ValidURL(e.Repository) && registry.ValidCommit(e.Commit) {
-		base, _ = url.Parse(e.WebURL() + "/blob/" + e.Commit + "/")
+		d.base, _ = url.Parse(e.WebURL() + "/blob/" + e.Commit + "/")
+		d.raw, _ = url.Parse(e.RawBase())
 	}
-	return blocks(e.ReadmeMarkdown, base, readmeParser)
+	return d.blocks(e.ReadmeMarkdown, readmeParser)
 }
 
 // Pages retain GFM autolinks but have no repository against which to
 // resolve relative destinations.
 func Page(source string) markup.Document {
-	return blocks(source, nil, gfmParser)
+	return document{}.blocks(source, gfmParser)
 }
 
-func blocks(source string, base *url.URL, p parser.Parser) markup.Document {
-	d := document{src: []byte(strings.ReplaceAll(source, "\r\n", "\n")), base: base, lines: markup.Document{}}
+func (d document) blocks(source string, p parser.Parser) markup.Document {
+	d.src = []byte(strings.ReplaceAll(source, "\r\n", "\n"))
+	d.lines = markup.Document{}
 	root := p.Parse(text.NewReader(d.src))
 	for n := root.FirstChild(); n != nil; n = n.NextSibling() {
 		start := len(d.lines)
@@ -61,6 +65,11 @@ func blocks(source string, base *url.URL, p parser.Parser) markup.Document {
 func (d *document) block(n ast.Node, kind string, depth int) {
 	line := markup.Block{Kind: kind}
 	switch v := n.(type) {
+	case *ast.HTMLBlock:
+		line.Parts = d.htmlImages(v.Lines().Value(d.src))
+		if len(line.Parts) == 0 {
+			return
+		}
 	case *ast.Heading:
 		switch v.Level {
 		case 1:

@@ -204,7 +204,7 @@ func (h *host) run(id uint64, ext, method string, q extbridge.Run) {
 }
 
 func (h *host) load(x *machine, ext string, q extbridge.Run) error {
-	m, err := extbridge.ReadManifest(q.Dir)
+	m, err := extbridge.ReadInstalledManifest(q.Dir)
 	if err != nil {
 		return err
 	}

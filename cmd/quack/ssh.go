@@ -516,13 +516,14 @@ type sshDownload struct {
 	reply sshReply
 }
 
-// Small files load on the UI thread. Anything larger goes through fetch.
-func (r *sshProject) load(name string, binary bool) (*document, error) {
+// Only hand a completed download to the editor. Failed transfers and
+// close errors must leave no partial file for a later reload.
+func storeSSHDownload(write func(*os.File) (sshReply, error)) (*sshDownload, error) {
 	f, err := os.CreateTemp("", "quack-ssh-*")
 	if err != nil {
 		return nil, err
 	}
-	v, err := r.call(sshRequest{Op: "read", Name: filepath.ToSlash(name), Limit: askDownloadSize}, f, nil)
+	v, err := write(f)
 	if e := f.Close(); err == nil {
 		err = e
 	}
@@ -530,7 +531,18 @@ func (r *sshProject) load(name string, binary bool) (*document, error) {
 		os.Remove(f.Name())
 		return nil, err
 	}
-	return r.loadDownload(&sshDownload{f.Name(), v}, name, binary)
+	return &sshDownload{f.Name(), v}, nil
+}
+
+// Small files load on the UI thread. Anything larger goes through fetch.
+func (r *sshProject) load(name string, binary bool) (*document, error) {
+	f, err := storeSSHDownload(func(dst *os.File) (sshReply, error) {
+		return r.call(sshRequest{Op: "read", Name: filepath.ToSlash(name), Limit: askDownloadSize}, dst, nil)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return r.loadDownload(f, name, binary)
 }
 
 func (r *sshProject) loadDownload(f *sshDownload, name string, binary bool) (*document, error) {
@@ -545,24 +557,10 @@ func (r *sshProject) loadDownload(f *sshDownload, name string, binary bool) (*do
 
 // Download on a cancellable connection of its own, so neither a slow transfer
 // nor a server that stops sending can hold up other files.
-func (r *sshProject) fetch(ctx context.Context, name string, limit int64, got *atomic.Int64) (_ *sshDownload, err error) {
-	f, err := os.CreateTemp("", "quack-ssh-*")
-	if err != nil {
-		return nil, err
-	}
-	defer func() {
-		if e := f.Close(); err == nil {
-			err = e
-		}
-		if err != nil {
-			os.Remove(f.Name())
-		}
-	}()
-	v, err := r.receive(ctx, name, limit, io.MultiWriter(f, byteCounter{got}))
-	if err != nil {
-		return nil, err
-	}
-	return &sshDownload{f.Name(), v}, nil
+func (r *sshProject) fetch(ctx context.Context, name string, limit int64, got *atomic.Int64) (*sshDownload, error) {
+	return storeSSHDownload(func(dst *os.File) (sshReply, error) {
+		return r.receive(ctx, name, limit, io.MultiWriter(dst, byteCounter{got}))
+	})
 }
 
 func (r *sshProject) receive(ctx context.Context, name string, limit int64, dst io.Writer) (sshReply, error) {

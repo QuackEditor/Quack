@@ -316,17 +316,8 @@ func followLines(old, new *tree) func(int) int {
 }
 
 func (f liveFile) store() (*sshDownload, error) {
-	tmp, err := os.CreateTemp("", "quack-ssh-*")
-	if err != nil {
-		return nil, err
-	}
-	_, err = tmp.Write(f.data)
-	if e := tmp.Close(); err == nil {
-		err = e
-	}
-	if err != nil {
-		os.Remove(tmp.Name())
-		return nil, err
-	}
-	return &sshDownload{tmp.Name(), f.reply}, nil
+	return storeSSHDownload(func(dst *os.File) (sshReply, error) {
+		_, err := dst.Write(f.data)
+		return f.reply, err
+	})
 }

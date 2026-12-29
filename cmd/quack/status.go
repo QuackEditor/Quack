@@ -298,9 +298,12 @@ func (a *app) drawStatus() {
 	a.palette = a.statusPalette()
 	defer func() { a.palette = theme }()
 	mid := top + statusHeight/2
-	a.fill(0, top, a.w, statusHeight, a.top)
-	a.topLine(0, top, a.w, a.border)
-	s.keyboard = box{a.w - 39, top, 32, statusHeight}
+	barWidth := a.windowWidth()
+	a.clip = box{0, top, barWidth, statusHeight}
+	defer a.full()
+	a.fill(0, top, barWidth, statusHeight, a.top)
+	a.topLine(0, top, barWidth, a.border)
+	s.keyboard = box{barWidth - 39, top, 32, statusHeight}
 	_, glyph := a.drawStatusButton(s.keyboard, a.picking(keyboardPicker))
 	a.icon(keyboardModeIcons[a.prefs.KeyboardMode], s.keyboard.x+s.keyboard.w/2, mid, glyph)
 	s.color = box{s.keyboard.x - 32, top, 32, statusHeight}
@@ -590,7 +593,7 @@ func (a *app) statusLayout() statusMenuLayout {
 
 func (a *app) statusPopup(anchor box, height int) box {
 	const width = 288
-	x := clamp(anchor.x+anchor.w/2-width/2, 10, a.w-width-10)
+	x := clamp(anchor.x+anchor.w/2-width/2, 10, a.windowWidth()-width-10)
 	return box{x, a.contentBottom() - height - 8, width, height}
 }
 
@@ -896,7 +899,7 @@ func (a *app) extensionHint() (box, string) {
 
 // Extension controls share at most a quarter of the window.
 func (a *app) drawExtensionStatus(right int) int {
-	s, room := &a.status, a.w/4
+	s, room := &a.status, a.windowWidth()/4
 	n := 0
 	if len(a.extensions.counters) > 0 {
 		// Preserve room for compact Git, Problems, caret and indent controls.
@@ -938,7 +941,7 @@ func (a *app) drawExtensionStatus(right int) int {
 			a.note(b.x+26, b.y+b.h/2+4, v.text, fg)
 		}
 	}
-	if a.w < 760 {
+	if a.windowWidth() < 760 {
 		return right
 	}
 	for i, v := range a.extensions.status[:min(len(a.extensions.status), 3)] {

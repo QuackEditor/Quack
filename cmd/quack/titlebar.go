@@ -492,7 +492,9 @@ func (a *app) drawButtonHint() {
 			y -= h - 30 // grow away from the button
 		}
 	}
-	x := clamp(button.x+button.w/2-w/2, 8, a.w-w-8)
+	a.clip = box{0, 0, a.windowWidth(), a.h}
+	defer a.full()
+	x := clamp(button.x+button.w/2-w/2, 8, a.windowWidth()-w-8)
 	a.panel(box{x, y, w, h}, 7)
 	a.note(x+10, y+h/2+4, label, a.fg)
 	a.shortcutAtRight(x+w-8, y+h/2-1, keys, shortcut, a.fg, false, false)

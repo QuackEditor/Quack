@@ -325,7 +325,7 @@ func (a *app) pollWeb() {
 const webBar = panelHeaderHeight
 
 // Reserve the right column before laying out the ordinary editor. The window
-// controls and tab strip still use the full width.
+// controls, tab strip and status bar still use the full width.
 func (a *app) reserveWebSide() {
 	v := &a.web
 	v.width = 0
@@ -390,7 +390,7 @@ func (a *app) layoutWeb() {
 		top := a.barHeight() + webBar
 		if active {
 			if slot == webSide {
-				area = box{a.w + 1, top, v.width - 1, a.h - top}
+				area = box{a.w + 1, top, v.width - 1, a.contentBottom() - top}
 			} else if page != nil && page.web == p {
 				area = box{a.Width, top, a.w - a.Width, a.editorBottom() - top}
 			}
@@ -433,14 +433,14 @@ func (a *app) layoutWeb() {
 }
 
 func (a *app) drawWebHandle(right int) {
-	top := a.barHeight()
+	top, bottom := a.barHeight(), a.contentBottom()
 	if a.drag == "webResize" || a.web.resizeHover && !a.popupOrDialog() {
-		a.highlightSidebarHandle(a.drawX(right)-1, top, a.h)
+		a.highlightSidebarHandle(a.drawX(right)-1, top, bottom)
 		return
 	}
 	// The reserved logical column can span more than one device pixel.
-	a.fill(right-1, top, 1, a.h-top, a.pane)
-	a.rightLine(right, top, a.h-top, a.border)
+	a.fill(right-1, top, 1, bottom-top, a.pane)
+	a.rightLine(right, top, bottom-top, a.border)
 }
 
 func (a *app) drawWebSide() {

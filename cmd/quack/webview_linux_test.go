@@ -73,6 +73,33 @@ func TestWebViewKeepsProjectSidebarWidth(t *testing.T) {
 	}
 }
 
+func TestWebViewStatusWidth(t *testing.T) {
+	a := scrollApp()
+	a.w, a.h = 1200, 700
+	prepareStatusPainter(a)
+	a.web.client = &webClient{}
+	a.web.panes[webSide] = &webPane{}
+	a.reserveWebSide()
+	a.layoutWeb()
+	a.full()
+	a.drawStatus()
+	b := a.web.panes[webSide].area
+	if b.y+b.h != a.contentBottom() || a.status.keyboard.x != 1200-39 || a.clip.w != a.w {
+		t.Fatal(b, a.status.keyboard, a.clip)
+	}
+	if len(a.list) == 0 || a.list[0].w != 1200 {
+		t.Fatal("status background does not span the window")
+	}
+	if a.webMouse(event{kind: evDown, button: 1, x: a.w, y: a.contentBottom()}) {
+		t.Fatal("sidebar divider took a status click")
+	}
+	c := a.status.color
+	clickAt(a, c.x+c.w/2, c.y+c.h/2)
+	if panel := a.statusLayout().panel; a.status.menu != statusColor || panel.x+panel.w != 1200-10 {
+		t.Fatal("color menu not anchored under the sidebar", panel)
+	}
+}
+
 func TestWebViewResizeReset(t *testing.T) {
 	a := scrollApp()
 	a.scale, a.w, a.h = 1.5, 1400, 700
@@ -631,9 +658,9 @@ func TestWebViewPixelLayout(t *testing.T) {
 			t.Fatalf("missing %q", want)
 		}
 	}
-	// The rounded logical window extends one pixel past both edges.
-	check("3 size 538 947 1.50000 1")
-	if p.pixels != (box{903, 102, 538, 947}) {
+	// Clip the right edge to the framebuffer and stop above the status bar.
+	check("3 size 538 906 1.50000 1")
+	if p.pixels != (box{903, 102, 538, 906}) {
 		t.Fatal(p.pixels)
 	}
 	a.layoutWeb()
@@ -643,13 +670,13 @@ func TestWebViewPixelLayout(t *testing.T) {
 	// A single framebuffer pixel can change without a logical resize.
 	a.win.pixelW++
 	a.layoutWeb()
-	check("3 size 539 947 1.50000 1")
+	check("3 size 539 906 1.50000 1")
 	a.webMouse(event{kind: evMouse, x: 623, y: 89, xOffsetPx: -1, yOffsetPx: -1})
 	check("3 pointer 4 0 0 0 31 31 0 0")
 	check("3 pointer 3 0 0 0 31 31 0.000 0.000")
 
 	// Never upload a late frame, but release its slot for the next one.
-	a.web.client.in <- webEvent{line: "frame 3 538 947", pixels: make([]byte, 2*webCapacity)}
+	a.web.client.in <- webEvent{line: "frame 3 538 906", pixels: make([]byte, 2*webCapacity)}
 	a.pollWeb()
 	check("3 ack")
 	if p.texture != 0 || a.web.repaint {

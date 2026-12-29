@@ -23,10 +23,12 @@ func (a *app) layoutSidebars() {
 	a.reserveWebSide()
 }
 
+func (a *app) windowWidth() int { return a.w + a.web.width }
+
 // Follow the window at the chosen share. Limits only affect the width on
 // screen, so a small window doesn't change the share for a larger one.
 func (a *app) fitSidebar() {
-	windowWidth := a.w + a.web.width
+	windowWidth := a.windowWidth()
 	if a.SidebarShare <= 0 || a.SidebarShare >= 1 {
 		a.SidebarShare = defaultSidebarShare
 		if a.Width != oldSidebarWidth && windowWidth > 0 {
@@ -38,7 +40,7 @@ func (a *app) fitSidebar() {
 
 func (a *app) resizeSidebar(width int) {
 	a.Width = clamp(width, minSidebarWidth, a.maxSidebarWidth())
-	a.SidebarShare = float64(a.Width) / float64(max(1, a.w+a.web.width))
+	a.SidebarShare = float64(a.Width) / float64(max(1, a.windowWidth()))
 }
 
 func (a *app) maxSidebarWidth() int {
@@ -743,6 +745,7 @@ func (a *app) render() {
 		if a.lsp != nil {
 			a.drawHover()
 		}
+		a.clip = box{0, 0, a.windowWidth(), a.h}
 		switch a.status.menu {
 		case statusColor:
 			a.drawColorMenu()
@@ -751,6 +754,7 @@ func (a *app) render() {
 		case statusLanguage:
 			a.drawServerMenu()
 		}
+		a.full()
 	}
 	if a.picker != nil {
 		a.drawCommands()

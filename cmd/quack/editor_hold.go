@@ -30,13 +30,13 @@ func (h *editorHold) wait(at time.Time) {
 
 // Glyph coordinates and positions only stay valid while all of this does.
 type heldFrame struct {
-	atlas, w, h, left, top, bottom int
-	scale                          scale
-	palette                        *palette
+	atlas, w, h, left, top, bottom, window int
+	scale                                  scale
+	palette                                *palette
 }
 
 func (a *app) heldFrame() heldFrame {
-	return heldFrame{a.atlas, a.w, a.h, a.Width, a.barHeight(), a.editorBottom(), a.scale, a.palette}
+	return heldFrame{a.atlas, a.w, a.h, a.Width, a.barHeight(), a.editorBottom(), a.windowWidth(), a.scale, a.palette}
 }
 
 // Show the code and its overview together. The overview is rasterized on a

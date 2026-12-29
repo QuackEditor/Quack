@@ -351,6 +351,7 @@ func (a *app) drawCommits(s scrollList) {
 	h, inspected := a.commits(), ""
 	s.bound()
 	text, graphX := a.graphFont(), a.graphPx(historyGraphX)
+	gear := a.syncGear()
 	right := a.Width - 10
 	if a.listInPanel() {
 		right = a.graphSearchButton().x - 4
@@ -359,6 +360,9 @@ func (a *app) drawCommits(s scrollList) {
 		}
 	} else {
 		a.fill(0, s.header, a.Width, s.inset, a.top)
+		if gear.w > 0 {
+			right = gear.x - 4
+		}
 	}
 	title := "HEAD → " + h.branch
 	if strings.HasPrefix(h.branch, "HEAD ") {
@@ -392,9 +396,9 @@ func (a *app) drawCommits(s scrollList) {
 			}
 		}
 	}
-	end := a.note(a.syncTextX(), s.header+15, label, a.dim)
-	if a.syncGear().w > 0 {
-		a.drawSyncGear()
+	end := a.note(10, s.header+15, label, a.dim)
+	if gear.w > 0 {
+		a.drawSyncGear(gear)
 		if h.base == nil && h.graph == nil && label != "" {
 			// The branch can lose its "HEAD →", but keeps some room.
 			dot := a.width(&a.small, " · ")

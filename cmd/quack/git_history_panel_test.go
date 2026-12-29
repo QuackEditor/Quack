@@ -400,8 +400,8 @@ func TestBranchPanelControls(t *testing.T) {
 	snap, err := syncRead(context.Background(), a.root, syncSnapshot{})
 	must(t, err)
 	a.syncUI.snap = snap
-	if b, search := a.syncGear(), a.graphSearchButton(); b.w == 0 || b.x+b.w != a.Width-4 || search.x+search.w != b.x || b.y != search.y || a.syncTextX() != 10 {
-		t.Fatal("expected gear to the right of search and left-aligned text", b, search)
+	if b, search := a.syncGear(), a.graphSearchButton(); b.w == 0 || b.x+b.w != a.Width-4 || search.x+search.w != b.x || b.y != search.y {
+		t.Fatal("expected gear to the right of search", b, search)
 	}
 	gear := func() { b := a.syncGear(); clickAt(a, b.x+b.w/2, b.y+b.h/2) }
 
@@ -507,11 +507,15 @@ func TestBranchPanelControls(t *testing.T) {
 		t.Fatal("the branch name did not replace Git Changes")
 	}
 	waitGraph(t, a)
+	gearX := a.syncGear().x
 	b := a.graphSearchButton()
 	clickAt(a, b.x+b.w/2, b.y+b.h/2)
 	waitGraph(t, a)
 	if s := a.sidebarList(); a.focus != "historyQuery" || a.listInPanel() || s.top()+s.height != a.contentBottom() || a.syncGear().y != row.y+row.h || a.syncGear().h != gitHeaderHeight {
 		t.Fatal("the search button did not open the full history", a.focus)
+	}
+	if got := a.syncGear().x; got != gearX {
+		t.Fatal("opening search moved the gear horizontally", gearX, got)
 	}
 	clickBranch(a)
 	waitGraph(t, a)

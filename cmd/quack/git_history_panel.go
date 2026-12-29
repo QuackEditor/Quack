@@ -84,16 +84,13 @@ func (a *app) graphBar() box {
 	return box{}
 }
 
-func (a *app) graphRightButton() box {
-	if b := a.graphBar(); b.h > 0 {
-		return box{a.Width - 28, b.y, 24, b.h}
-	}
-	return box{}
-}
-
 func (a *app) graphSearchButton() box {
-	b := a.graphRightButton()
-	if b.w > 0 && a.syncReady() {
+	bar := a.graphBar()
+	if bar.h == 0 {
+		return box{}
+	}
+	b := a.gitHeaderButton(bar.y)
+	if a.syncReady() {
 		b.x -= b.w
 	}
 	return b

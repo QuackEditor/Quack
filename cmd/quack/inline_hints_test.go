@@ -253,6 +253,7 @@ func TestInlineHintProcess(t *testing.T) {
 	must(t, os.WriteFile(filepath.Join(ext.dir, "main.ts"), []byte(`import {inlineHints} from "quack"
  export function activate(){
  inlineHints.register({async provide(ctx){
+ if(ctx.indentUnit !== "   ") throw new Error("Missing draft indent override")
  const {beforeCursor,afterCursor}=await ctx.readLines({beforeLines:2,afterLines:2})
  return [{text:beforeCursor+"|"+afterCursor+"\nnext"}]
  }})
@@ -260,6 +261,7 @@ func TestInlineHintProcess(t *testing.T) {
 	a.allowExtension(ext)
 	a.HintProvider = ext.ID
 	a.focus = "code"
+	a.doc().indent = indentation{Size: 3}
 	typeKeys(a, "a.tab")
 	waitExtensions(t, a, "real provider", func() bool { return a.providerChoices() != nil })
 	press(a, "Return", ctrl)

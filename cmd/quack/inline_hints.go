@@ -106,6 +106,7 @@ func (a *app) pollHints(now time.Time) {
 	root, at := d.root, h.origin.caret.Head
 	req := extbridge.HintRequest{Revision: a.extensionRevision(d), Trigger: "automatic"}
 	req.DraftID = strconv.FormatUint(d.serial, 10)
+	req.IndentUnit = d.indent.unit()
 	if h.manual {
 		req.Trigger = "manual"
 	}

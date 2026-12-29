@@ -91,12 +91,13 @@ type CommandTarget struct {
 }
 
 type HintRequest struct {
-	DraftID  string   `json:"draftId"`
-	Path     string   `json:"path,omitempty"`
-	Language string   `json:"language"`
-	Revision string   `json:"revision"`
-	Position Position `json:"position"`
-	Trigger  string   `json:"trigger"`
+	IndentUnit string   `json:"indentUnit,omitempty"`
+	DraftID    string   `json:"draftId"`
+	Path       string   `json:"path,omitempty"`
+	Language   string   `json:"language"`
+	Revision   string   `json:"revision"`
+	Position   Position `json:"position"`
+	Trigger    string   `json:"trigger"`
 }
 
 type InlineHint struct {

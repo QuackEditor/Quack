@@ -53,7 +53,7 @@ func TestDirectory(t *testing.T) {
 	}
 	detail := read("extensions/duck.pond/index.html")
 	for _, html := range []string{detail, read("extensions/index.html")} {
-		for _, want := range []string{`<canvas aria-hidden="true"`, `/extensions/pond.js?v=`, `type="module"`, `id="support-open"`, `id="themes"`, `<dialog id="support">Current campaign</dialog>`, ">GitHub</a>"} {
+		for _, want := range []string{`<canvas aria-hidden="true"`, `/extensions/pond.js?v=`, `type="module"`, `id="support-open"`, `id="themes"`, `<dialog id="support">Current campaign</dialog>`, ">GitHub</a>", `href="/themes/"`} {
 			if strings.Count(html, want) != 1 {
 				t.Errorf("missing or duplicate %s", want)
 			}

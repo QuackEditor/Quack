@@ -139,8 +139,7 @@ def mac_app(root, version):
 
 
 def linux_packages(name, arch, version):
-    # Check the finished archive too. The editor hides WebView commands when
-    # its executable sibling is missing, so a normal launch wouldn't catch it.
+    # A normal launch does not exercise the helper used by extension WebViews.
     with tarfile.open(name.with_suffix(".tar.gz")) as archive:
         helper = archive.getmember("quack/quack-webview")
         if not helper.isfile() or not helper.mode & 0o111:

@@ -4,7 +4,7 @@ Quack is a small Go code editor for [Linux, macOS, Windows, FreeBSD, NetBSD and 
 
 ## Build and run
 
-The editor and its tests live in [cmd/quack](../cmd/quack). On Linux, run `make` to build `./quack`, the optional [language server helper](#language-servers) `./quack-lsp` and `./quack-ext` for [extensions](extensions.md). Linux builds also include the [WebView helper](#webview-prototype). Use `make quack` to build the editor and that helper.
+The editor and its tests live in [cmd/quack](../cmd/quack). On Linux, run `make` to build `./quack`, the optional [language server helper](#language-servers) `./quack-lsp` and `./quack-ext` for [extensions](extensions.md). Linux builds also include the [WebView helper](#extension-webviews). Use `make quack` to build the editor and that helper.
 
 Quack links SDL3 dynamically. On Linux, Make uses the system development package (`libsdl3-dev` on Ubuntu 26.04 and newer) when pkg-config can find it. Otherwise Make downloads and verifies SDL 3.4.22 and builds a shared library under `.sdl3/`. Keep that directory with the checkout. For a standalone installation, see the [archive instructions](install.md#unix-install).
 
@@ -106,17 +106,13 @@ If a move stops partway through, look beside the destination for **`.quack-move-
 2. Compare both paths with `original` and any `retiring` entry in the recovery folder. Copy missing files into a fresh folder and keep both versions of any conflict.
 3. Check the recovered files and reopen your drafts before removing leftovers. Quack never resumes or rolls back an interrupted rename automatically.
 
-## WebView prototype
+## Extension WebViews
 
-On Linux x86-64 or ARM64, [install Quack](install.md#linux) or build with `make`. Keep `quack-webview` beside `quack`. Open a project, press `Ctrl+Shift+P` and choose **WebView: Open Tab** or **WebView: Toggle Right Sidebar**. Drag the sidebar's left edge to resize it.
-
-If the commands are missing, check that `quack-webview` is executable in the same directory as the editor. The Linux downloads for 0.54.0 omitted this helper. Use a newer release or build from source.
+On Linux x86-64 or ARM64, [extensions](extensions.md#webviews) can open a WebView in a tab or the right sidebar. [Install Quack](install.md#linux) or build with `make`. Keep the executable `quack-webview` beside `quack`. Drag the sidebar's left edge to resize it.
 
 Click **Download** the first time you open either view. Quack verifies [Nimbra’s WPE WebKit 2.54.5-2 archive](https://github.com/nimbra-mail/desktop/releases/tag/wpe-2.54.5-2) and installs it under `$XDG_DATA_HOME/quack/runtimes` (normally `~/.local/share/quack/runtimes`). The download is about 45 MB on x86-64 and 42 MB on ARM64. The runtime needs system libraries including GLib and libsoup 3, plus Bubblewrap and xdg-dbus-proxy for sandboxing. Extraction uses tar and xz.
 
-The built-in chat demo keeps messages in the page. It has no model or project access. Click the address bar or press `Ctrl+L` in the view to enter a trusted HTTP or HTTPS URL, such as `http://localhost:3000`. Enter `demo` to return. Downloads are blocked. The helper runs locally even in an SSH project. Use `Shift+Enter` for a newline in the demo, `Ctrl+R` to reload or `Escape` to return keyboard focus to the editor.
-
-The built-in tab and sidebar share a temporary browser session within the project window. [Extension WebViews](extensions.md#webviews) use separate sessions. Closing the last view stops the helper. The downloaded runtime stays on disk. This prototype has no automatic runtime updates.
+Each WebView has its own temporary browser session. Press `Escape` to return keyboard focus to the editor. Closing the last view stops the helper. The downloaded runtime stays on disk. The runtime has no automatic runtime updates.
 
 ### WebViews on Ubuntu
 

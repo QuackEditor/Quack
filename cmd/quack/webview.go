@@ -2,19 +2,14 @@ package main
 
 import (
 	"context"
-	_ "embed"
 	"encoding/base64"
 	"errors"
 	"fmt"
 	"math"
-	"net/url"
 	"os"
 	"strconv"
 	"strings"
 )
-
-//go:embed webview.html
-var webDemo string
 
 var errWebSandbox = errors.New("Bubblewrap could not start the sandbox. On Ubuntu, check AppArmor.")
 
@@ -52,7 +47,6 @@ func (c *webClient) post(e webEvent) bool {
 type webPane struct {
 	extension       *extensionWeb
 	id              int // low bit selects shared buffer, remaining bits distinguish reopens
-	uri             string
 	texture         uint32
 	texW, texH      int
 	area            box
@@ -78,16 +72,6 @@ func (v *webViews) byID(id int) *webPane {
 		}
 	}
 	return nil
-}
-
-func (a *app) openWeb(slot int) {
-	if a.web.panes[slot] == nil {
-		a.createWeb(slot, nil)
-	} else if slot == webSide && a.web.panes[slot].extension == nil {
-		a.closeWeb(slot)
-		return
-	}
-	a.revealWeb(slot)
 }
 
 func (a *app) createWeb(slot int, ext *extensionWeb) {
@@ -118,10 +102,7 @@ func (a *app) revealWeb(slot int) {
 	if slot == webTab {
 		i := a.webTabIndex()
 		if i < 0 {
-			title := "WebView"
-			if ext := a.web.panes[slot].extension; ext != nil {
-				title = ext.title
-			}
+			title := a.web.panes[slot].extension.title
 			i = a.insertTabs(&tab{Name: "\x00webview", Title: title, Untitled: true, page: &extensionPage{web: true, title: title}})
 		}
 		a.showTab(i)
@@ -235,16 +216,6 @@ func (v *webViews) sendText(p *webPane, op, s string) {
 	}
 }
 
-func (v *webViews) navigate(p *webPane) {
-	if p.extension != nil {
-		v.send(p.id, "html "+p.extension.html)
-	} else if p.uri == "" {
-		v.sendText(p, "html", webDemo)
-	} else {
-		v.sendText(p, "url", p.uri)
-	}
-}
-
 func (a *app) pollWeb() {
 	v := &a.web
 	// Limit work to the notifications already queued when the tick began.
@@ -274,7 +245,7 @@ func (a *app) pollWeb() {
 			v.state, v.detail = "starting", "Starting WebView…"
 		case "ready":
 			v.state, v.detail = "ready", "Loading…"
-		case "frame", "uri", "copy", "message":
+		case "frame", "copy", "message":
 			s, data, ok := strings.Cut(args, " ")
 			id, err := strconv.Atoi(s)
 			if !ok || err != nil || id < 0 {
@@ -313,47 +284,9 @@ func (a *app) pollWeb() {
 				if a.webInput() == p {
 					copyText(string(b))
 				}
-			} else if uri := string(b); uri == "about:blank" {
-				p.uri = ""
-			} else if validWebURI(uri) {
-				p.uri = uri
 			}
 		}
 	}
-}
-
-func validWebURI(s string) bool {
-	u, err := url.Parse(s)
-	return len(s) <= 8192 && err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Hostname() != "" && u.User == nil
-}
-
-func (a *app) webAddress(p *webPane) {
-	if p.extension != nil {
-		return
-	}
-	a.askText("Open URL or type demo", p.uri, func(s string) {
-		if a.web.byID(p.id) != p {
-			return
-		}
-		s = strings.TrimSpace(s)
-		if s == "demo" {
-			s = ""
-		}
-		if s != "" && !strings.Contains(s, "://") {
-			s = "http://" + s
-		}
-		if s != "" && !validWebURI(s) {
-			a.message("Enter an HTTP or HTTPS address")
-			return
-		}
-		p.uri = s
-		for slot, current := range a.web.panes {
-			if p == current {
-				a.focusWeb(slot)
-			}
-		}
-		a.web.navigate(p)
-	})
 }
 
 const webBar = 36
@@ -405,15 +338,11 @@ func (a *app) layoutWeb() {
 			if area.w > 0 {
 				density := min(float64(a.scale), math.Sqrt(float64(webCapacity/4)/float64((area.w+2)*(area.h+2))))
 				if !p.opened || area.w != old.w || area.h != old.h || density != p.scale {
-					mode := 0
-					if p.extension != nil {
-						mode = 1
-					}
-					v.send(p.id, fmt.Sprintf("size %d %d %.5f %d", area.w, area.h, density, mode))
+					v.send(p.id, fmt.Sprintf("size %d %d %.5f 1", area.w, area.h, density))
 					p.scale = density
 					if !p.opened {
 						p.opened = true
-						v.navigate(p)
+						v.send(p.id, "html "+p.extension.html)
 					}
 				}
 			} else if old.w > 0 && p.opened {
@@ -443,15 +372,12 @@ func (a *app) drawWebSide() {
 	a.full()
 }
 
-func (p *webPane) controls(sandboxHelp bool) (address, reload, close, action, guide box) {
+func (p *webPane) controls(sandboxHelp bool) (titleBox, move, close, action, guide box) {
 	b := p.area
 	y := b.y - webBar + 5
 	close = box{b.x + b.w - 31, y, 26, 26}
-	reload = box{close.x - 60, y, 57, 26}
-	if p.extension != nil {
-		reload = box{close.x - 103, y, 100, 26}
-	}
-	address = box{b.x + 8, y, reload.x - b.x - 13, 26}
+	move = box{close.x - 103, y, 100, 26}
+	titleBox = box{b.x + 8, y, move.x - b.x - 13, 26}
 	action = box{b.x + (b.w-164)/2, b.y + b.h/2 + 12, 164, 32}
 	if sandboxHelp {
 		action.x, action.w = b.x+(b.w-202)/2, 80
@@ -467,33 +393,20 @@ func (a *app) drawWeb(slot int) {
 		return
 	}
 	b := p.area
-	address, reload, close, action, guide := p.controls(v.sandboxHelp)
+	titleBox, move, close, action, guide := p.controls(v.sandboxHelp)
 	a.full()
 	if slot == webSide {
 		a.fill(b.x-1, b.y-webBar, 1, b.h+webBar, a.border)
 	}
 	a.fill(b.x, b.y-webBar, b.w, webBar, a.pane)
 	a.bottomLine(b.x, b.y, b.w, a.border)
-	label := "WebView"
-	if p.extension != nil {
-		label = p.extension.title
-		text := "Move to Tab"
-		if slot == webTab {
-			text = "Dock Right"
-		}
-		a.toolButton(reload, text, false, a.overTool(reload))
-	} else if v.state == "ready" {
-		label = p.uri
-		if label == "" {
-			label = "Local demo · Open URL…"
-		}
-		a.toolButton(reload, "Reload", false, a.overTool(reload))
-		a.rounded(address, inlineRadius, a.bg)
-		a.underline(address, a.overTool(address) || p.focused)
-	} else {
-		address.w += 60
+	label := p.extension.title
+	text := "Move to Tab"
+	if slot == webTab {
+		text = "Dock Right"
 	}
-	a.note(address.x+8, address.y+17, a.fitName(&a.small, label, max(0, address.w-16)), a.fg)
+	a.toolButton(move, text, false, a.overTool(move))
+	a.note(titleBox.x+8, titleBox.y+17, a.fitName(&a.small, label, max(0, titleBox.w-16)), a.fg)
 	a.closeButton(close, a.overTool(close))
 	if p.texture != 0 {
 		r := a.drawRect(b)

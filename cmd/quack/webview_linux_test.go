@@ -90,19 +90,6 @@ func TestWebViewArchive(t *testing.T) {
 	}
 }
 
-func TestWebViewAddress(t *testing.T) {
-	for _, s := range []string{"http://127.0.0.1:8080", "https://example.com/chat?q=42", "http://[::1]:3000/"} {
-		if !validWebURI(s) {
-			t.Errorf("rejected %s", s)
-		}
-	}
-	for _, s := range []string{"https://", "file:///tmp/test", "javascript:alert(1)", "https://user@example.com", "http://localhost/\ncommand", "data:text/plain,test", "https://:8080"} {
-		if validWebURI(s) {
-			t.Errorf("accepted %q", s)
-		}
-	}
-}
-
 func TestWebViewWordKeys(t *testing.T) {
 	a := scrollApp()
 	out := make(chan string, 8)
@@ -153,9 +140,18 @@ func TestWebViewPanes(t *testing.T) {
 	v := &a.web
 	client := &webClient{ctx: ctx, cancel: cancel, in: make(chan webEvent, 8), out: make(chan string, 32)}
 	v.client, v.state = client, "ready"
-	a.openWeb(webTab)
-	a.openWeb(webTab)
-	a.openWeb(webSide)
+	c := newExtensionClient()
+	defer c.stop()
+	ext := &installedExtension{Manifest: &extbridge.Manifest{ID: "test.panes", API: 7}}
+	open := func(slot int, name string) {
+		t.Helper()
+		if _, err := a.showExtensionWeb(slot, &extensionWeb{owner: ext, client: c, name: name, title: name, html: "dGVzdA=="}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	open(webTab, "Tab")
+	open(webTab, "Tab")
+	open(webSide, "Side")
 	a.reserveWebSide()
 	a.layoutWeb()
 	a.resolvePageTabs()
@@ -191,7 +187,7 @@ func TestWebViewPanes(t *testing.T) {
 			t.Errorf("missing %q", want)
 		}
 	}
-	a.openWeb(webSide)
+	a.closeWeb(webSide)
 	if ctx.Err() != nil || a.focus != "code" {
 		t.Fatal("closing the sidebar also closed the tab or retained focus")
 	}
@@ -199,12 +195,12 @@ func TestWebViewPanes(t *testing.T) {
 	if !d.dirty() {
 		t.Fatal("editor input did not resume")
 	}
-	a.openWeb(webSide)
-	client.in <- webEvent{line: "uri " + sideID + " aHR0cDovL2xvY2FsaG9zdA=="}
+	open(webSide, "Side")
+	a.layoutWeb()
 	client.in <- webEvent{line: "frame " + sideID + " 2 2"}
 	a.pollWeb()
-	if v.panes[webSide].uri != "" || v.state != "ready" {
-		t.Fatal("stale frame or address used by the new sidebar")
+	if v.state != "ready" {
+		t.Fatal("stale frame used by the new sidebar")
 	}
 	a.removeTab(1, false)
 	a.closeWeb(webSide)
@@ -262,8 +258,9 @@ func TestWebViewMove(t *testing.T) {
 	if nav != 1 {
 		t.Fatalf("got %d navigations", nav)
 	}
-	a.openWeb(webSide)
-	if a.web.panes[webSide].id%2 == id%2 {
+	a.createWeb(webSide, &extensionWeb{owner: ext, client: c, name: "other"})
+	otherID := a.web.panes[webSide].id
+	if otherID%2 == id%2 {
 		t.Fatal("overlapping shared frames")
 	}
 	if a.moveWeb(webTab) == nil || a.web.panes[webTab] != p {
@@ -279,8 +276,10 @@ func TestWebViewMove(t *testing.T) {
 	if child.ctx.Err() == nil || ctx.Err() == nil || a.web.byID(id) != nil {
 		t.Fatal("closing did not release the session")
 	}
-	if msg := <-c.out; msg.Method != extbridge.WebDispose || msg.Extension != ext.ID || string(msg.Data) != strconv.Itoa(id) {
-		t.Fatal(msg)
+	for _, closed := range []int{otherID, id} {
+		if msg := <-c.out; msg.Method != extbridge.WebDispose || msg.Extension != ext.ID || string(msg.Data) != strconv.Itoa(closed) {
+			t.Fatal(msg)
+		}
 	}
 	if a.web.generation < 2 {
 		t.Fatal("stale instance IDs can be reused")

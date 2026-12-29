@@ -124,7 +124,7 @@ type historyBatch struct {
 
 type gitHistory struct {
 	fromBlame, returnChanges bool
-	fromPanel                bool        // an inspected commit that returns to the panel
+	fromPanel                bool        // an inspection or search opened from the panel
 	graph                    *gitHistory // preserved while filtering
 	pending                  *gitHistory // replaces this view once it has rows
 	source                   *historySource
@@ -361,11 +361,21 @@ func (h *gitHistory) stream(ctx context.Context, root, path string, q *historyQu
 func (a *app) closeHistory() {
 	a.dismissCommitHint()
 	if h := a.history; h != nil {
-		a.releaseHistory(h)
+		var panel *gitHistory
+		if h.fromPanel && !h.fromBlame && a.prefs.GraphPanel {
+			panel = h.root()
+		}
+		a.releaseHistory(h, panel)
 		if a.focus == "historyQuery" {
 			a.focus = "tree"
 		}
 		h.inspect.stop()
+		if panel != nil {
+			panel.query.set("")
+			panel.pending, panel.inspect, panel.fromPanel = nil, nil, false
+			panel.refresh = panel.refresh || h.refresh
+			a.graph = panel
+		}
 		a.closeRevision()
 		a.history = nil
 		a.sideMotion = wheelMotion{}
@@ -373,15 +383,15 @@ func (a *app) closeHistory() {
 	}
 }
 
-// Stop a list's Git processes and any scrolling that points into it.
-func (a *app) releaseHistory(h *gitHistory) {
+// Stop scrolling and release all walks except the one returning to the panel.
+func (a *app) releaseHistory(h, panel *gitHistory) {
 	if a.horizontal.pos == &h.col {
 		a.horizontal = wheelMotion{}
 	}
 	if a.drag == "historyScroll" {
 		a.drag = ""
 	}
-	h.stop()
+	h.stopExcept(panel)
 }
 
 func (a *app) toggleHistory() {
@@ -446,13 +456,13 @@ func (h *gitHistory) moved(status gitStatus) bool {
 }
 
 // A pending search usually filters the graph it is about to replace.
-func (h *gitHistory) stop() {
+func (h *gitHistory) stopExcept(keep *gitHistory) {
 	views := []*gitHistory{h, h.graph, h.pending}
 	if h.pending != nil {
 		views = append(views, h.pending.graph)
 	}
 	for _, v := range views {
-		if v != nil && v.cancel != nil {
+		if v != nil && v != keep && v.cancel != nil {
 			v.cancel()
 		}
 	}
@@ -477,7 +487,7 @@ func (a *app) refreshHistory(h *gitHistory) {
 		return
 	}
 	root, again := h.root(), h.pending == nil || h.pending.again
-	h.stop()
+	h.stopExcept(nil)
 	next := a.startHistory("")
 	next.query, next.base, next.again = h.query, h.base, true
 	next.total = root.total // until the new count arrives, so the header stays put
@@ -506,7 +516,7 @@ func (a *app) showHistory(h, next *gitHistory) {
 	}
 	next.base, next.refresh = h.base, next.refresh || h.refresh
 	next.inspect = h.inspect // open above the panel
-	next.returnChanges = h.returnChanges
+	next.returnChanges, next.fromPanel = h.returnChanges, h.fromPanel
 	h.pending = nil
 	if h == a.graph {
 		a.graph = next

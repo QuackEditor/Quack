@@ -27,6 +27,7 @@ const (
 	iconMaximize
 	iconRestore
 	iconGear
+	iconGraphSearch
 	iconBack
 	iconCheck
 	iconPlus
@@ -127,6 +128,7 @@ func (p *painter) iconMask(id symbol) *image.Alpha {
 	}
 	mask := image.NewAlpha(image.Rect(0, 0, size, size))
 	s := float64(dpi)
+	const gearStroke, gearRadius = 1.16, 6.45
 	pen := 1.45 * s
 	center := float64(size / 2)
 	switch id {
@@ -201,11 +203,18 @@ func (p *painter) iconMask(id symbol) *image.Alpha {
 		stroke(2.5, -6, 2.5, 3)
 		stroke(-1.4, -3.75, 6.4, .75)
 		stroke(-1.4, .75, 6.4, -3.75)
-	case iconSearch:
-		c, radius := coord(-1.5), 5.25*s
+	case iconSearch, iconGraphSearch:
+		c, radius, end := coord(-1.5), 5.25*s, coord(6)
+		if id == iconGraphSearch {
+			// Match the gear's stroke and outer tips. Rounding just the
+			// lens center makes the magnifier sit high at fractional DPI.
+			pen = gearStroke * s
+			end = center + gearRadius*s
+			c = center - gearRadius*s + radius
+		}
 		// Start the handle on the circle at 45 degrees. Rounding the join
 		// separately can put its round cap inside the lens.
-		start, end := c+radius/math.Sqrt2, coord(6)
+		start := c + radius/math.Sqrt2
 		cover(func(x, y float64) float64 {
 			ring := math.Abs(math.Hypot(x-c, y-c) - radius)
 			t := min(end, max(start, (x+y)/2))
@@ -271,8 +280,8 @@ func (p *painter) iconMask(id symbol) *image.Alpha {
 			x, y = x-center, y-center
 			r := math.Hypot(x, y)
 			// A light continuous outline with six rounded teeth.
-			rim := (5.7 + .75*math.Cos(6*math.Atan2(x, y))) * s
-			return min(math.Abs(r-2*s), math.Abs(r-rim)) - .58*s
+			rim := (gearRadius - .75 + .75*math.Cos(6*math.Atan2(x, y))) * s
+			return min(math.Abs(r-2*s), math.Abs(r-rim)) - gearStroke*s/2
 		})
 	case iconBack:
 		stroke(-6, 0, 6, 0)

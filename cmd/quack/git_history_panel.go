@@ -76,7 +76,7 @@ func (a *app) resizeGraphPanel(height int) {
 	a.GraphShare = float64(clamp(height, least, most)) / float64(max(1, space))
 }
 
-// The panel's header, with the search button at its right end.
+// The panel's header, with search and Git controls on the right.
 func (a *app) graphBar() box {
 	if h := a.graphPanelHeight(); h > 0 {
 		return box{0, a.contentBottom() - h, a.Width, gitHeaderHeight}
@@ -85,10 +85,15 @@ func (a *app) graphBar() box {
 }
 
 func (a *app) graphSearchButton() box {
-	if b := a.graphBar(); b.h > 0 {
-		return box{a.Width - 28, b.y, 24, b.h}
+	bar := a.graphBar()
+	if bar.h == 0 {
+		return box{}
 	}
-	return box{}
+	b := a.gitHeaderButton(bar.y)
+	if a.syncReady() {
+		b.x -= b.w
+	}
+	return b
 }
 
 // Where the panel's edge meets the sidebar's, one drag resizes both.
@@ -173,6 +178,15 @@ func (a *app) openHistorySearch() {
 		if h.inspect != nil {
 			a.leaveInspection()
 		}
+	} else if a.graphPanelOpen() && a.graph != nil && !changes {
+		// Transfer the live walk, including any page still in flight.
+		// Only one view may poll its channels at a time.
+		a.closeHistory()
+		a.history, a.graph = a.graph, nil
+		a.history.fromPanel = true
+		if a.history.refresh {
+			a.git.requested = true
+		}
 	} else {
 		a.loadHistory("")
 		if a.history != nil {
@@ -201,7 +215,7 @@ func (a *app) closeGraph() {
 	}
 	if g := a.graph; g != nil {
 		a.dismissCommitHint()
-		a.releaseHistory(g)
+		a.releaseHistory(g, nil)
 		a.graph = nil
 		a.sideMotion = wheelMotion{}
 	}
@@ -222,14 +236,22 @@ func (a *app) pollGraph() {
 	}
 }
 
+// The divider covers the first device pixel. Center in the remaining
+// button face, even when the header scales to an odd pixel height.
+func (a *app) gitHeaderIcon(b box, icon symbol, on bool) {
+	over := a.overSidebar(b)
+	a.toolFace(b, over, on)
+	r := a.drawRect(b)
+	a.iconAt(icon, r.x+r.w/2, r.y+(r.h+1)/2, a.toolInk(over, on))
+}
+
 func (a *app) drawGraphPanel() {
 	b := a.graphBar()
 	if b.h == 0 {
 		return
 	}
 	a.fill(b.x, b.y, b.w, b.h, a.top)
-	search := a.graphSearchButton()
-	a.toolIcon(search, iconSearch, a.overSidebar(search), false)
+	a.gitHeaderIcon(a.graphSearchButton(), iconGraphSearch, false)
 	if p := a.graphPane(); p.pos != nil {
 		a.drawCommits(p.scrollList)
 	}

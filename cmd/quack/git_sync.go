@@ -257,19 +257,16 @@ func (a *app) syncHeader() int {
 	return row.y + row.h
 }
 
+// Keep the gear in the same column when search expands the panel.
+func (a *app) gitHeaderButton(y int) box {
+	return box{a.Width - 28, y, 24, gitHeaderHeight}
+}
+
 func (a *app) syncGear() box {
 	if a.gitView != nil || !a.syncReady() {
 		return box{}
 	}
-	return box{4, a.syncHeader(), 24, gitHeaderHeight}
-}
-
-// Header text starts after the gear, even before the gear can appear.
-func (a *app) syncTextX() int {
-	if a.syncVisible() {
-		return 34
-	}
-	return 10
+	return a.gitHeaderButton(a.syncHeader())
 }
 
 // The gear turns into a Cancel button once an operation shows its progress.
@@ -292,16 +289,12 @@ func (a *app) pressSyncGear() {
 	a.paint = true
 }
 
-func (a *app) drawSyncGear() {
-	b := a.syncGear()
-	if b.w == 0 {
-		return
-	}
+func (a *app) drawSyncGear(b box) {
 	icon := iconGear
 	if a.syncCanCancel() {
 		icon = iconClose
 	}
-	a.toolIcon(b, icon, a.overSidebar(b), a.syncHeight() > 0)
+	a.gitHeaderIcon(b, icon, a.syncHeight() > 0)
 }
 
 // The download icon stands for "Fetched" in front of the time.

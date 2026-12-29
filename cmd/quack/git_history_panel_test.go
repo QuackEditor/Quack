@@ -104,6 +104,38 @@ func TestGraphPanelRemembersChoice(t *testing.T) {
 	}
 }
 
+func TestGraphPanelSearchReusesCommits(t *testing.T) {
+	a, _ := graphPanelApp(t)
+	clickBranch(a)
+	waitGraph(t, a)
+	g := a.graph
+	g.selected = 1
+	open := func() {
+		t.Helper()
+		b := a.graphSearchButton()
+		clickAt(a, b.x+b.w/2, b.y+b.h/2)
+		// Check the first frame, before polling could fill a replacement list.
+		if a.history != g || a.graph != nil || g.pending != nil || g.selected != 1 || len(g.rows) != 2 || a.focus != "historyQuery" {
+			t.Fatal("opening search replaced the panel commits")
+		}
+	}
+	open()
+	a.clearHistorySearch()
+	if a.graph != g || a.history != nil {
+		t.Fatal("closing search dropped the panel commits")
+	}
+	open()
+	a.typed("add a.go")
+	waitHistory(t, a)
+	if a.history.graph != g || len(a.history.rows) != 1 {
+		t.Fatal("search did not filter the panel graph")
+	}
+	clickBranch(a)
+	if a.graph != g || g.query.text != "" || g.pending != nil || len(g.rows) != 2 {
+		t.Fatal("returning to the panel did not restore the unfiltered commits")
+	}
+}
+
 func TestGraphPanelInspect(t *testing.T) {
 	a, _ := graphPanelApp(t)
 	a.open("a.go")
@@ -400,6 +432,9 @@ func TestBranchPanelControls(t *testing.T) {
 	snap, err := syncRead(context.Background(), a.root, syncSnapshot{})
 	must(t, err)
 	a.syncUI.snap = snap
+	if b, search := a.syncGear(), a.graphSearchButton(); b.w == 0 || b.x+b.w != a.Width-4 || search.x+search.w != b.x || b.y != search.y {
+		t.Fatal("expected gear to the right of search", b, search)
+	}
 	gear := func() { b := a.syncGear(); clickAt(a, b.x+b.w/2, b.y+b.h/2) }
 
 	// Without a remote the gear is just a menu.
@@ -504,11 +539,15 @@ func TestBranchPanelControls(t *testing.T) {
 		t.Fatal("the branch name did not replace Git Changes")
 	}
 	waitGraph(t, a)
+	gearX := a.syncGear().x
 	b := a.graphSearchButton()
 	clickAt(a, b.x+b.w/2, b.y+b.h/2)
 	waitGraph(t, a)
 	if s := a.sidebarList(); a.focus != "historyQuery" || a.listInPanel() || s.top()+s.height != a.contentBottom() || a.syncGear().y != row.y+row.h || a.syncGear().h != gitHeaderHeight {
 		t.Fatal("the search button did not open the full history", a.focus)
+	}
+	if got := a.syncGear().x; got != gearX {
+		t.Fatal("opening search moved the gear horizontally", gearX, got)
 	}
 	clickBranch(a)
 	waitGraph(t, a)

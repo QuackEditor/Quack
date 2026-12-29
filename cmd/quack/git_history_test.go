@@ -41,6 +41,7 @@ func historyApp(t *testing.T, root string) *app {
 	a.rebuild()
 	t.Cleanup(func() {
 		a.closeHistory()
+		a.closeGraph()
 		a.git.stop()
 		a.changes.stop()
 		// A tab change may still be writing a checkpoint to the fixture.

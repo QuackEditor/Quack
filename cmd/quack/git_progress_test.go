@@ -215,7 +215,7 @@ func TestRefreshKeepsCommitCount(t *testing.T) {
 	waitHistory(t, a)
 	total := a.history.total
 	first := a.startHistory("")
-	defer first.stop()
+	defer first.stopExcept(nil)
 	a.graph = first
 	a.pollGitProgress(first.countAt.Add(-time.Millisecond))
 	if first.countAt.IsZero() {

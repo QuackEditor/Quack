@@ -164,6 +164,11 @@ func generateSite(idx *registry.Index, root, source, docs string) error {
 	if err := writeGallery(filepath.Join(root, "themes"), tmpl, navigation, support); err != nil {
 		return err
 	}
+	var themesLink strings.Builder
+	if err := tmpl.ExecuteTemplate(&themesLink, "themes-link", nil); err != nil {
+		return err
+	}
+	navigation = template.HTML(strings.Replace(string(navigation), "</a>", "</a>"+themesLink.String(), 1))
 	// Only this generated subtree is replaced, including any removed listings.
 	dir := filepath.Join(root, "extensions")
 	if err := os.RemoveAll(dir); err != nil {

@@ -51,6 +51,9 @@ func parseHistoryQuery(s string) historyQuery {
 	return q
 }
 func (q historyQuery) matches(c historyCommit, message string) bool {
+	if q.author == "" && q.text == "" {
+		return true
+	}
 	author := strings.ToLower(c.author)
 	return strings.Contains(author, q.author) && (q.text == "" || strings.HasPrefix(c.id, q.text) || strings.Contains(author, q.text) || strings.Contains(strings.ToLower(message), q.text))
 }
@@ -109,26 +112,22 @@ func (a *app) clearHistorySearch() {
 }
 
 func (a *app) searchHistory(graph *gitHistory) *gitHistory {
-	query := strings.TrimSpace(graph.query.text)
+	q := parseHistoryQuery(strings.TrimSpace(graph.query.text))
 	ctx, cancel := context.WithCancel(context.Background())
 	ch := make(chan historyBatch)
 	next := make(chan struct{}, 1)
 	start := time.Now().Add(100 * time.Millisecond) // debounce typing before the search
+	h := &gitHistory{match: matchOptions{IgnoreCase: true}.compile(q.text), graph: graph, source: graph.source, query: graph.query, base: graph.base, branch: graph.branch, head: graph.head,
+		selected: -1, total: -1, cancel: cancel, loading: true, labelAt: time.Now().Add(historyHold), result: ch, next: next}
 	go func(root string) {
 		select {
 		case <-ctx.Done():
 			return
 		case <-time.After(time.Until(start)):
 		}
-		last, err := streamHistory(ctx, root, graph.head, next, ch, nil, graph.source, query)
-		last.err, last.done = err, true
-		select {
-		case ch <- last:
-		case <-ctx.Done():
-		}
+		h.walk(ctx, root, "", &q, nil)
 	}(a.root)
-	return &gitHistory{match: matchOptions{IgnoreCase: true}.compile(parseHistoryQuery(query).text), graph: graph, source: graph.source, query: graph.query, base: graph.base, branch: graph.branch, head: graph.head,
-		selected: -1, total: -1, cancel: cancel, loading: true, labelAt: time.Now().Add(historyHold), result: ch, next: next}
+	return h
 }
 
 func (a *app) historyFieldKey(e event) bool {

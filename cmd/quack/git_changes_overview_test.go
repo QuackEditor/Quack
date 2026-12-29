@@ -313,3 +313,69 @@ func TestChangesOverviewStageNewAndDeleted(t *testing.T) {
 	}
 	gitText(t, root, ":gone", "old\n")
 }
+
+func TestChangesOverviewPinnedHunk(t *testing.T) {
+	root, run := gitFixture(t)
+	base := strings.Repeat("before\n", 50)
+	work := strings.Repeat("after\n", 50)
+	gap := "one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\nten\n"
+	write := func(name, text string) { must(t, os.WriteFile(filepath.Join(root, name), []byte(text), 0644)) }
+	write("a", base+gap+base)
+	write("b", base)
+	run("add", ".")
+	run("commit", "-qm", "base")
+	write("a", work+gap+work)
+	write("b", work)
+	a := historyApp(t, root)
+	defer a.closeReview()
+	a.w, a.h, a.Width = 900, 500, 260
+	prepareStatusPainter(a)
+	overviewGlyphs(a)
+	a.toggleGitView()
+	for _, staged := range []bool{false, true} {
+		a.openReview(entry{dir: true, staged: staged})
+		waitStageOverview(t, a)
+		o, s := a.overview(), a.overviewList()
+		top := s.top() + s.pad + s.stride
+		if !staged {
+			if len(o.hunks) != 3 {
+				t.Fatal(o.hunks)
+			}
+			// The incoming heading pushes half the previous one behind the file.
+			o.row = position(o.hunks[1]) - 1.5
+			for y, want := range map[int]overviewRow{
+				top - 1: o.rows[0], top: o.rows[o.hunks[0]], top + s.stride - 1: o.rows[o.hunks[1]],
+			} {
+				if r, ok := a.overviewAt(500, y); !ok || r != want {
+					t.Fatal(y, r, want)
+				}
+			}
+			o.row = position(o.heads[1] - 2)
+			if r, ok := a.overviewAt(500, top); !ok || r.line != overviewGap {
+				t.Fatal("hunk crossed file boundary", r)
+			}
+		}
+		// Stage only the second hunk, then unstage it from its pinned button.
+		i := o.hunks[len(o.hunks)-1]
+		if !staged {
+			i = o.hunks[1]
+		}
+		o.row = position(i) + 12.5
+		a.codeView()
+		r := o.rows[i]
+		b, _ := a.overviewStageButton(&o.files[r.file], r.line, top, s.stride)
+		e := event{kind: evDown, button: 1, clicks: 1, x: b.x + b.w/2, y: b.y + 1}
+		a.mouse(e)
+		e.kind = evUp
+		a.mouse(e)
+		if a.gitJob == nil {
+			t.Fatal("pinned button missed", staged)
+		}
+		waitStageOverview(t, a)
+		if staged {
+			gitText(t, root, ":a", base+gap+base)
+		} else {
+			gitText(t, root, ":a", base+gap+work)
+		}
+	}
+}

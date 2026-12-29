@@ -78,6 +78,7 @@ type commitOverview struct {
 	row            position
 	rows           []overviewRow
 	heads          []int // the row of each file's header
+	hunks          []int // rows of @@ headings
 	cols           int   // text cells in a row
 	digits         int   // in the largest line number
 	numbers        int   // the width of a line number
@@ -469,6 +470,7 @@ func (o *commitOverview) layout(cols int, wraps map[string]bool) {
 		top = overviewSpot{r.file, r.line}
 	}
 	o.cols, o.rows, o.heads = cols, o.rows[:0], o.heads[:0]
+	o.hunks = o.hunks[:0]
 	for i := range o.files {
 		f := &o.files[i]
 		if i > 0 {
@@ -489,6 +491,9 @@ func (o *commitOverview) layout(cols int, wraps map[string]bool) {
 		for n := range f.lines {
 			text := f.lines[n].text
 			row := overviewRow{file: i, line: n, to: len(text)}
+			if f.lines[n].sign == '@' {
+				o.hunks = append(o.hunks, len(o.rows))
+			}
 			// A tab takes at most four cells.
 			if !wrap || f.lines[n].sign == '@' || len(text)+3*strings.Count(text, "\t") <= cols {
 				o.rows = append(o.rows, row)
@@ -536,6 +541,33 @@ func (a *app) pinnedFile(s scrollList) (file, y int) {
 	return i, y
 }
 
+// In Git Changes the next hunk or the gap before the next file pushes
+// the current hunk heading up behind the pinned file header.
+func (a *app) pinnedHunk(s scrollList) (row, y int) {
+	if a.review == nil {
+		return -1, 0
+	}
+	o := a.review.page
+	top := s.top() + a.overviewRise() + s.stride
+	at := s.index(top)
+	next := sort.Search(len(o.hunks), func(i int) bool { return o.hunks[i] > at })
+	if next == 0 {
+		return -1, 0
+	}
+	row = o.hunks[next-1]
+	end := len(o.rows)
+	if next < len(o.hunks) {
+		end = o.hunks[next]
+	}
+	if file := o.rows[row].file + 1; file < len(o.heads) {
+		end = min(end, o.heads[file]-1)
+	}
+	if at >= end {
+		return -1, 0
+	}
+	return row, min(top, s.origin()+(end-1)*s.stride)
+}
+
 // The row under the pointer. A pinned header covers the row behind it.
 func (a *app) overviewAt(x, y int) (overviewRow, bool) {
 	o := a.overview()
@@ -548,6 +580,9 @@ func (a *app) overviewAt(x, y int) (overviewRow, bool) {
 	}
 	if file, top := a.pinnedFile(s); file >= 0 && y < top+s.stride+a.overviewRise() {
 		return overviewRow{file: file, line: overviewHead}, true
+	}
+	if i, top := a.pinnedHunk(s); i >= 0 && y >= top && y < top+s.stride {
+		return o.rows[i], true
 	}
 	if i := s.index(y); i >= 0 && i < len(o.rows) {
 		r := o.rows[i]
@@ -595,6 +630,22 @@ func (a *app) drawOverviewHead(file, y, h int, over bool) {
 	a.patchLabel(overviewSpot{file, overviewHead}, &a.files, f.heading(), x+52, mid, mid+a.fileBaseline, max(0, right-x-62), a.fg)
 }
 
+func (a *app) drawOverviewHunk(o *commitOverview, r overviewRow, y int, over bool) {
+	f := &o.files[r.file]
+	at := overviewSpot{r.file, r.line}
+	a.fill(a.Width, y, a.w-a.Width, a.lh, a.blue.opacity(20))
+	if o.selected(at) {
+		a.fill(a.Width, y, a.w-a.Width, a.lh, a.selection)
+	}
+	right := a.w - scrollW
+	if b, action := a.overviewStageButton(f, r.line, y, a.lh); b.w > 0 {
+		a.drawOverviewStage(b, action, over)
+		right = b.x - 8
+	}
+	text, mid := a.overviewText(), y+a.lh/2
+	a.patchLabel(at, &a.small, f.lines[r.line].text, text, mid, mid+4, max(0, right-text), a.dim)
+}
+
 func (a *app) drawOverview(o *commitOverview) {
 	s := a.overviewList()
 	x, w := a.Width, a.w-a.Width
@@ -638,6 +689,7 @@ func (a *app) drawOverview(o *commitOverview) {
 		}
 	}
 	text := a.overviewText()
+	pinned, pinY := a.pinnedHunk(s)
 	for i := s.index(s.top() - 1); i < len(o.rows); i++ {
 		y := s.origin() + i*s.stride
 		if y-a.overviewRise() >= s.top()+s.height {
@@ -662,16 +714,9 @@ func (a *app) drawOverview(o *commitOverview) {
 		line := &f.lines[r.line]
 		selected := o.selected(overviewSpot{r.file, r.line})
 		if line.sign == '@' {
-			a.fill(x, y, w, s.stride, a.blue.opacity(20))
-			if selected {
-				a.fill(x, y, w, s.stride, a.selection)
+			if i != pinned {
+				a.drawOverviewHunk(o, r, y, hovering && over == r)
 			}
-			right := a.w - scrollW
-			if b, action := a.overviewStageButton(f, r.line, y, s.stride); b.w > 0 {
-				a.drawOverviewStage(b, action, hovering && over == r)
-				right = b.x - 8
-			}
-			a.patchLabel(overviewSpot{r.file, r.line}, &a.small, line.text, text, note-4, note, max(0, right-text), a.dim)
 			continue
 		}
 		color := a.dim
@@ -700,6 +745,11 @@ func (a *app) drawOverview(o *commitOverview) {
 		a.clip = pane
 	}
 	a.shiftY = scrollShift{}
+	if pinned >= 0 {
+		r := o.rows[pinned]
+		a.fill(x, pinY, w, s.stride, a.bg)
+		a.drawOverviewHunk(o, r, pinY, hovering && over == r)
+	}
 	if file, y := a.pinnedFile(s); file >= 0 {
 		a.drawOverviewHead(file, y, s.stride+a.overviewRise(), hovered(file))
 	}

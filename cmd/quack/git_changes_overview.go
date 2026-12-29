@@ -222,6 +222,8 @@ func (a *app) overviewStageAt(o *commitOverview, r overviewRow, x, y int) bool {
 		if file, pin := a.pinnedFile(s); file == r.file {
 			top = pin
 		}
+	} else if i, pin := a.pinnedHunk(s); i >= 0 && o.rows[i] == r {
+		top = pin
 	}
 	b, _ := a.overviewStageButton(f, r.line, top, h)
 	return b.has(x, y)

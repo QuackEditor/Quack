@@ -246,8 +246,12 @@ func (a *app) showDiffMatch(f diffFind) {
 				row++
 			}
 		}
-		// The pinned file header covers the first row and a half.
-		a.revealRange(s, (row-1)*s.stride, (row+1)*s.stride+s.pad, s.stride)
+		// Leave room for the pinned file and, in Changes, its hunk.
+		headers := 1
+		if a.review != nil && h.line >= 0 && o.files[h.file].lines[h.line].sign != '@' {
+			headers++
+		}
+		a.revealRange(s, (row-headers)*s.stride, (row+1)*s.stride+s.pad, s.stride)
 		return
 	}
 	if r := f.patch; r != nil {

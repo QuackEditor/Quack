@@ -63,6 +63,7 @@ type webViews struct {
 	state, detail     string
 	sandboxHelp       bool
 	hover             *webPane
+	resizeHover       bool
 	repaint           bool // texture changed, reuse the previous draw list
 }
 
@@ -424,6 +425,10 @@ func (a *app) drawWebSide() {
 	a.w += a.web.width
 	a.full()
 	a.drawWeb(webSide)
+	if a.drag == "webResize" || a.web.resizeHover && !a.popupOrDialog() {
+		a.full()
+		a.highlightSidebarHandle(a.drawX(a.w-a.web.width), a.barHeight(), a.h)
+	}
 	a.w -= a.web.width
 	a.full()
 }

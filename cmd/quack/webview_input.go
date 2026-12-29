@@ -119,7 +119,8 @@ func (a *app) webMouse(e event) bool {
 	// The tab's close button owns its full width up to the divider.
 	tab := v.panes[webTab]
 	tabHeader := tab != nil && tab.area.w > 0 && e.x < a.w && e.y < tab.area.y
-	if a.drag == "webResize" || a.drag == "" && v.width > 0 && abs(e.x-a.w) <= 3 && e.y >= a.barHeight() && !tabHeader {
+	if a.drag == "webResize" || a.drag == "" && v.width > 0 && abs(e.x-a.w) <= splitGrab && e.y >= a.barHeight() && !tabHeader {
+		a.web.resizeHover = a.drag == ""
 		// The grab area overlaps both the editor and the WebView.
 		v.leave()
 		a.mx, a.my, a.paint = -1, -1, true

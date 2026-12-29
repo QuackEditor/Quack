@@ -166,7 +166,13 @@ func TestWebViewHoverTransitions(t *testing.T) {
 		move(x+1, y, p, false)
 		if slot == webSide {
 			move(a.w+1, y, nil, true)
+			if !v.resizeHover {
+				t.Fatal("missing resize highlight on WebView side")
+			}
 			move(a.w-10, y, nil, true)
+			if v.resizeHover {
+				t.Fatal("resize highlight remained over editor")
+			}
 			move(a.w-1, y, nil, true)
 			if a.editorRegion(a.mx, a.my) == editorMinimap {
 				t.Fatal("resize handle kept the minimap active")

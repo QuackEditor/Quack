@@ -226,6 +226,8 @@ import (
 )
 
 type window struct {
+	webThumbLoc             [4]C.GLint
+	lastWebThumb            [4][4]float32
 	handle                  *C.SDL_Window
 	frame                   *C.Frame
 	style                   frameStyle
@@ -1014,6 +1016,8 @@ layout(location=1) in vec2 origin;
 layout(location=2) in uint tint;
 uniform vec4 screen; // size in pixels and origin in clip coordinates
 uniform float caretFade;
+uniform vec4 webThumb[4];
+flat out vec2 thumbShape;
 out vec2 uv;
 flat out vec4 ink;
 flat out int kind;
@@ -1028,6 +1032,21 @@ void main(){
  uv=(origin+d)/1024.;
  kind=origin.x<0. ? 1 : (origin.x>=1024. ? 2 : 0);
  ink=vec4((tint>>16u)&255u,(tint>>8u)&255u,tint&255u,255u-(tint>>24u))/255.;
+ thumbShape=vec2(0.);
+ if(origin.x<=-6. && origin.x>=-9.){
+  int i=int(-origin.x)-6;
+  vec4 bar=webThumb[i];
+  vec2 sz=vec2(origin.y,bar.z);
+  vec2 offset=vec2(gl_VertexID & 1,gl_VertexID >> 1)*sz;
+  vec2 pos=bar.xy+offset;
+  if((i & 1)!=0) pos=pos.yx;
+  gl_Position=vec4((rect.xy+pos)/screen.xy*vec2(2,-2)+screen.zw,0,1);
+  uv=offset-0.5*sz;
+  thumbShape=vec2(0.5*sz.x,0.5*(sz.y-sz.x));
+  ink.a*=bar.w;
+  kind=8;
+  return;
+ }
  if(origin.x==-3.) ink.a*=1.-caretFade;
  if(origin.x==-4. || origin.x==-5.){
   kind=int(-origin.x);
@@ -1051,6 +1070,7 @@ flat in vec4 ink;
 flat in int kind;
 uniform sampler2D atlas;
 uniform sampler2D overview;
+flat in vec2 thumbShape;
 uniform sampler2D webTab, webSide;
 out vec4 color;
 vec4 mapStroke(int row,float y){
@@ -1088,6 +1108,10 @@ void main(){
   color=texelFetch(webSide,ivec2(uv),0);
  }else if(kind==6){
   color=texture(webTab,uv);
+ }else if(kind==8){
+  color=ink;
+  float dist=length(vec2(uv.x,max(abs(uv.y)-thumbShape.y,0.)));
+  color.a*=clamp(thumbShape.x+0.5-dist,0.,1.);
  }else if(kind==7){
   color=texture(webSide,uv);
  }else if(kind==2){
@@ -1144,6 +1168,11 @@ func (w *window) initGL() error {
 	s = C.CString("caretFade")
 	w.caretFade = C.glGetUniformLocation(p, s)
 	C.free(unsafe.Pointer(s))
+	for i := range w.webThumbLoc {
+		s = C.CString(fmt.Sprintf("webThumb[%d]", i))
+		w.webThumbLoc[i] = C.glGetUniformLocation(p, s)
+		C.free(unsafe.Pointer(s))
+	}
 	s = C.CString("overview")
 	C.glUniform1i(C.glGetUniformLocation(p, s), 1)
 	C.free(unsafe.Pointer(s))
@@ -1301,5 +1330,19 @@ func (p *webPane) release() {
 		t := C.GLuint(p.texture)
 		C.glDeleteTextures(1, &t)
 		p.texture, p.texW, p.texH = 0, 0, 0
+	}
+}
+
+func (w *window) webThumbs(slot int, p *webPane, thickness int) {
+	if w == nil {
+		return
+	}
+	for axis := range 2 {
+		i := slot*2 + axis
+		bar := p.thumb(axis, thickness)
+		if w.lastWebThumb[i] != bar {
+			C.glUniform4f(w.webThumbLoc[i], C.float(bar[0]), C.float(bar[1]), C.float(bar[2]), C.float(bar[3]))
+			w.lastWebThumb[i] = bar
+		}
 	}
 }

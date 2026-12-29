@@ -36,7 +36,7 @@ func webEntry(dir string, m *extbridge.Manifest, data json.RawMessage) (json.Raw
 	}
 	prefix := `<!doctype html><meta charset=utf-8>
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; base-uri 'none'; form-action 'none'">
-<style>html {color-scheme:var(--quack-scheme,normal);scrollbar-color:var(--quack-muted) var(--quack-background)}</style>
+<style>html {color-scheme:var(--quack-scheme,normal)}</style>
 <script>` + webBootstrap + "</script>"
 	q.HTML = base64.StdEncoding.EncodeToString(append([]byte(prefix), b...))
 	return extbridge.Data(q), nil

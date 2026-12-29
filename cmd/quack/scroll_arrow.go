@@ -131,6 +131,9 @@ func (a *app) animateArrow(now time.Time) {
 
 func (a *app) inputTimeout(ms int, now time.Time) int {
 	ms = a.blink.timeout(ms, now)
+	if due := a.web.fadeAt; !due.IsZero() {
+		ms = clamp(int((due.Sub(now)+time.Millisecond-1)/time.Millisecond), 0, ms)
+	}
 	if a.session != nil {
 		if due := a.session.problems.copiedUntil; !due.IsZero() {
 			ms = clamp(int((due.Sub(now)+time.Millisecond-1)/time.Millisecond), 0, ms)

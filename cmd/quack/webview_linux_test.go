@@ -876,3 +876,31 @@ func TestWebViewCancelWithInheritedOutput(t *testing.T) {
 		t.Fatal("cancellation waited for an inherited output pipe")
 	}
 }
+
+func TestWebViewOverlay(t *testing.T) {
+	var v webViews
+	p := &webPane{pixels: box{w: 400, h: 600}, texW: 200, texH: 300}
+	p.viewport.w, p.viewport.h = 200, 300
+	v.panes[webSide] = p
+	now := time.Now()
+	p.indicator.read("10 20 100 200 0.99 1 0 0.5", now)
+	v.advanceIndicators(now)
+	if v.fading || !v.fadeAt.Equal(now.Add(webScrollHold)) {
+		t.Fatal("expected idle hold")
+	}
+	if got := p.thumb(0, 4); got != [4]float32{214, 414, 24, 1} {
+		t.Fatal(got)
+	}
+	if got := p.thumb(1, 4); got != [4]float32{434, 22, 98, 1} {
+		t.Fatal(got)
+	}
+	v.advanceIndicators(now.Add(webScrollHold + webScrollFade/2))
+	if !v.repaint || !v.fading || p.indicator.alpha != 0.5 {
+		t.Fatal("expected half opacity")
+	}
+	v.repaint = false
+	v.advanceIndicators(now.Add(webScrollHold + webScrollFade))
+	if !v.repaint || v.fading || p.thumb(0, 4) != [4]float32{} {
+		t.Fatal("expected hidden thumb")
+	}
+}

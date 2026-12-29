@@ -64,11 +64,12 @@ func (localPage) ReadClipboard() (string, error) { return "", os.ErrPermission }
 func (localPage) WriteClipboard(string) error    { return os.ErrPermission }
 
 type browserPane struct {
-	id, w, h int
-	zoom     float64
-	hidden   bool
-	page     *engine.Page
-	dirty    atomic.Bool
+	id, w, h  int
+	zoom      float64
+	hidden    bool
+	page      *engine.Page
+	dirty     atomic.Bool
+	indicator atomic.Pointer[engine.ScrollIndicator]
 }
 
 type webRenderer struct {
@@ -161,7 +162,12 @@ func (r *webRenderer) paint() {
 			r.leased[slot] = id
 		})
 		if r.leased[slot] == id {
-			fmt.Fprintln(r.out, "frame", id, p.w, p.h)
+			// Pair the latest scroll position with the frame that displays it.
+			if s := p.indicator.Swap(nil); s != nil {
+				fmt.Fprintln(r.out, "frame", id, p.w, p.h, s.Rect.Min.X, s.Rect.Min.Y, s.Rect.Dx(), s.Rect.Dy(), s.V[0], s.V[1], s.H[0], s.H[1])
+			} else {
+				fmt.Fprintln(r.out, "frame", id, p.w, p.h)
+			}
 		}
 	}
 }
@@ -188,7 +194,9 @@ func (r *webRenderer) open(p *browserPane, html string) {
 	p.page = engine.NewPage(engine.Config{
 		Width: p.w, Height: p.h, DPR: p.zoom, Loader: loader, Embedded: doc,
 		Clipboard: localPage{}, ScriptingEnabled: true, ScriptTimeLimit: time.Second,
-		Sandbox: engine.Sandbox{On: true, Allow: "allow-scripts"},
+		Sandbox:           engine.Sandbox{On: true, Allow: "allow-scripts"},
+		OverlayScrollbars: true,
+		OnScrollIndicator: func(s engine.ScrollIndicator) { p.indicator.Store(&s) },
 		OnFrame: func(*image.RGBA, image.Rectangle) {
 			p.dirty.Store(true)
 			select {

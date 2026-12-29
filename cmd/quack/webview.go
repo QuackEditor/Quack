@@ -8,6 +8,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/QuackEditor/Quack/internal/extbridge"
 )
@@ -49,6 +50,7 @@ type webPane struct {
 	area, pixels    box // logical controls and snapped framebuffer bounds
 	viewport        webViewport
 	opened, focused bool
+	indicator       webIndicator
 }
 
 type webViews struct {
@@ -59,6 +61,8 @@ type webViews struct {
 	width, requested  int
 	state, detail     string
 
+	fadeAt      time.Time
+	fading      bool
 	hover       *webPane
 	resizeHover bool
 	repaint     bool // texture changed, reuse the previous draw list
@@ -103,6 +107,7 @@ func (v *webViews) selectTab(p *webPane) {
 		if old.opened && old.area.w > 0 {
 			v.send(old.id, "hide")
 		}
+		old.indicator = webIndicator{}
 		old.visibility(false)
 		old.area, old.pixels, old.viewport = box{}, box{}, webViewport{}
 	}
@@ -204,6 +209,7 @@ func (v *webViews) fail(err error) {
 	fmt.Fprintln(os.Stderr, "WebView:", err)
 	for _, p := range v.live {
 		p.release()
+		p.indicator = webIndicator{}
 		p.opened, p.focused = false, false
 		p.extension.ready = false
 		p.extension.theme = webTheme{}
@@ -275,6 +281,11 @@ func (a *app) pollWeb() {
 						slot := webTab
 						if p == v.panes[webSide] {
 							slot = webSide
+						}
+						if _, rest, ok := strings.Cut(data, " "); ok {
+							if _, extra, ok := strings.Cut(rest, " "); ok {
+								p.indicator.read(extra, time.Now())
+							}
 						}
 						p.upload(slot, w, h, e.pixels[buffer*webCapacity:][:w*h*4])
 					}
@@ -381,6 +392,9 @@ func (a *app) layoutWeb() {
 		p.area, p.pixels = area, pixels
 		p.visibility(area.w > 0)
 		p.viewport = webSize(pixels, a.scale)
+		if old != p.viewport {
+			p.indicator = webIndicator{}
+		}
 		if v.state == "ready" {
 			a.updateWebTheme(p)
 			if area.w > 0 {
@@ -479,6 +493,12 @@ func (a *app) drawWeb(slot int) {
 	if p.texture != 0 {
 		p.bindTexture(slot)
 		a.drawWebTexture(slot, p)
+		// Reserve two instanced, normally invisible thumbs. The frame can
+		// replay with new positions and opacity without rebuilding the editor.
+		for axis := range 2 {
+			a.emit(p.pixels.x, p.pixels.y, p.pixels.w, p.pixels.h, -6-2*slot-axis, max(2, a.px(4)), a.fg.opacity(130))
+		}
+		a.win.webThumbs(slot, p, max(2, a.px(4)))
 		return
 	}
 	a.fillBox(b, a.bg)

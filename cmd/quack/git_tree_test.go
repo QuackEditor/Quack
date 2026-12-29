@@ -250,6 +250,9 @@ func TestGitTreeStatusButtonAndRefresh(t *testing.T) {
 	if a.gitView == nil || a.current() != nil {
 		t.Fatal("button requires an open tab")
 	}
+	if a.treeSelect != 0 || a.review == nil || a.review.page == nil || a.review.item != (entry{dir: true}) {
+		t.Fatal("expected the Unstaged overview on opening Git changes")
+	}
 	refresh := func(data string, id byte) {
 		status := parseGitStatus(data, "")
 		status.digest[0] = id
@@ -267,12 +270,12 @@ func TestGitTreeStatusButtonAndRefresh(t *testing.T) {
 	}
 	mouse(evDown, b.x+8)
 	mouse(evUp, b.x+8)
-	if a.gitView != nil || len(a.entries) != 5 {
+	if a.gitView != nil || a.review != nil || len(a.entries) != 5 {
 		t.Fatal("second click did not restore tree")
 	}
 	choose(t, a, "toggle git changes", toggleGitView)
 	refresh("", 3)
-	if a.gitView != nil || len(a.entries) != 5 {
+	if a.gitView != nil || a.review != nil || len(a.entries) != 5 {
 		t.Fatal("lost Git status left a stale filter")
 	}
 }

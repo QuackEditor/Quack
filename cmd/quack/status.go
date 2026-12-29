@@ -823,6 +823,11 @@ func (a *app) statusMouse(e event, wasY int) bool {
 				a.pickBranch()
 			case statusGit:
 				a.toggleGitView()
+				if a.gitView != nil {
+					unstaged := entry{dir: true}
+					a.revealGit(unstaged)
+					a.openReview(unstaged)
+				}
 			}
 		case statusIndent, statusLanguage, statusColor:
 			a.dialog, a.focus = "", "code"

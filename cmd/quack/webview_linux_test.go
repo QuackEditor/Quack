@@ -568,6 +568,53 @@ func TestReloadExtensionWebSide(t *testing.T) {
 	}
 }
 
+func TestWebViewHeaderControls(t *testing.T) {
+	a := previewApp(t)
+	a.open("a.go")
+	a.scale, a.w, a.h = 1, 1200, 700
+	a.web.client = &webClient{cancel: func() {}}
+	c := newExtensionClient()
+	defer c.stop()
+	ext := &installedExtension{Manifest: &extbridge.Manifest{ID: "test.buttons", API: 7}}
+	p, err := a.showExtensionWeb(webSide, &extensionWeb{owner: ext, name: "chat", client: c})
+	must(t, err)
+	layout := func() (box, box) {
+		t.Helper()
+		a.w = 1200
+		a.reserveWebSide()
+		a.layoutWeb()
+		title, move, close, _, _ := p.controls(false)
+		if move.y != a.barHeight() || move.h != gitHeaderHeight || move.y+move.h != p.area.y ||
+			title.x+title.w != move.x || move.x+move.w != close.x || close.x+close.w != p.area.x+p.area.w ||
+			close.y != move.y || close.h != move.h || close.w != move.w {
+			t.Fatal("gaps in the WebView heading", title, move, close)
+		}
+		return move, close
+	}
+	click := func(x, y int) { a.webMouse(event{kind: evDown, button: 1, x: x, y: y}) }
+	move, _ := layout()
+	click(move.x, move.y)
+	if a.web.panes[webTab] != p {
+		t.Fatal("top left of Move to Tab missed")
+	}
+	move, _ = layout()
+	click(move.x+move.w-1, move.y+move.h-1)
+	if a.web.panes[webSide] != p {
+		t.Fatal("bottom right of Dock Right missed")
+	}
+	other, err := a.showExtensionWeb(webTab, &extensionWeb{owner: ext, name: "tools", client: c})
+	must(t, err)
+	_, close := layout()
+	click(a.w-1, other.area.y-1)
+	if a.web.panes[webTab] != nil || a.drag != "" {
+		t.Fatal("the resize grip took the tab's close button")
+	}
+	click(close.x+close.w-1, close.y)
+	if a.web.panes[webSide] != nil {
+		t.Fatal("top right of sidebar close missed")
+	}
+}
+
 func TestWebViewPixelLayout(t *testing.T) {
 	a := scrollApp()
 	a.scale, a.w, a.h = 1.5, 961, 700
@@ -591,8 +638,8 @@ func TestWebViewPixelLayout(t *testing.T) {
 		}
 	}
 	// The rounded logical window extends one pixel past both edges.
-	check("3 size 538 932 1.50000 1")
-	if p.pixels != (box{903, 117, 538, 932}) {
+	check("3 size 538 953 1.50000 1")
+	if p.pixels != (box{903, 96, 538, 953}) {
 		t.Fatal(p.pixels)
 	}
 	a.layoutWeb()
@@ -602,13 +649,13 @@ func TestWebViewPixelLayout(t *testing.T) {
 	// A single framebuffer pixel can change without a logical resize.
 	a.win.pixelW++
 	a.layoutWeb()
-	check("3 size 539 932 1.50000 1")
-	a.webMouse(event{kind: evMouse, x: 623, y: 99, xOffsetPx: -1, yOffsetPx: -1})
+	check("3 size 539 953 1.50000 1")
+	a.webMouse(event{kind: evMouse, x: 623, y: 85, xOffsetPx: -1, yOffsetPx: -1})
 	check("3 pointer 4 0 0 0 31 31 0 0")
 	check("3 pointer 3 0 0 0 31 31 0.000 0.000")
 
 	// Never upload a late frame, but release its slot for the next one.
-	a.web.client.in <- webEvent{line: "frame 3 538 932", pixels: make([]byte, 2*webCapacity)}
+	a.web.client.in <- webEvent{line: "frame 3 538 953", pixels: make([]byte, 2*webCapacity)}
 	a.pollWeb()
 	check("3 ack")
 	if p.texture != 0 || a.web.repaint {

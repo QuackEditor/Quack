@@ -28,7 +28,7 @@
   <meta name="twitter:description" content="Run Go tests and subtests by package, file or cursor. Rerun failures and check for races.">
   <meta name="twitter:image" content="https://quackeditor.com/extensions/quack.go-tests/share.jpg?v=91449855fbdc051d">
   <meta name="twitter:image:alt" content="Go Tests extension for the Quack code editor">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","applicationCategory":"DeveloperApplication","description":"Run Go tests and subtests by package, file or cursor. Rerun failures and check for races.","image":"https://quackeditor.com/extensions/quack.go-tests/share.jpg?v=91449855fbdc051d","keywords":["Testing","Go"],"name":"Go Tests","sameAs":"https://github.com/QuackEditor/quack-ext-go-tests","softwareRequirements":"Quack","softwareVersion":"0.3.0","thumbnailUrl":"https://quackeditor.com/extensions/images/60370b3afd5399effefd3293ce9139ba4b707800525cf77caf7564190d6acebf.png","url":"https://quackeditor.com/extensions/quack.go-tests/"}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","applicationCategory":"DeveloperApplication","description":"Run Go tests and subtests by package, file or cursor. Rerun failures and check for races.","image":"https://quackeditor.com/extensions/quack.go-tests/share.jpg?v=91449855fbdc051d","keywords":["Testing","Go"],"name":"Go Tests","sameAs":"https://github.com/QuackEditor/quack-ext-go-tests","softwareRequirements":"Quack","softwareVersion":"0.4.0","thumbnailUrl":"https://quackeditor.com/extensions/images/60370b3afd5399effefd3293ce9139ba4b707800525cf77caf7564190d6acebf.png","url":"https://quackeditor.com/extensions/quack.go-tests/"}</script>
 
   
   <link rel="icon" href="/extensions/images/60370b3afd5399effefd3293ce9139ba4b707800525cf77caf7564190d6acebf.png" type="image/png">
@@ -111,9 +111,9 @@
 
     <div class="identity">
       <h1>Go Tests</h1>
-      <div class="meta">QuackEditor · v0.3.0 · quack.go-tests</div>
+      <div class="meta">QuackEditor · v0.4.0 · quack.go-tests</div>
     </div>
-    <a class="install" href="quack://extensions/install?url=https%3A%2F%2Fgithub.com%2FQuackEditor%2Fquack-ext-go-tests.git&amp;commit=710f6cf31426318cbb1e3123eda8f439317d68b9&amp;id=quack.go-tests&amp;version=0.3.0">
+    <a class="install" href="quack://extensions/install?url=https%3A%2F%2Fgithub.com%2FQuackEditor%2Fquack-ext-go-tests.git&amp;commit=522d5ffdc5193bc3d7a8f554bf4082839274db7d&amp;id=quack.go-tests&amp;version=0.4.0">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
       Install in Quack
     </a>
@@ -128,11 +128,11 @@
       <a href="https://github.com/QuackEditor/quack-ext-go-tests">Repository ↗</a>
       <a href="https://github.com/QuackEditor/quack-ext-go-tests/issues">Issues ↗</a>
       <button class="installation" aria-controls="git-install" aria-expanded="false">Install from Git</button>
-      <button aria-controls="commit" aria-expanded="false">Official registry · 710f6cf314</button>
+      <button aria-controls="commit" aria-expanded="false">Official registry · 522d5ffdc5</button>
     </div>
     <div id="commit" hidden>
-      <p class="meta">Registered commit · v0.3.0</p>
-      <div class="command"><code>710f6cf31426318cbb1e3123eda8f439317d68b9</code>
+      <p class="meta">Registered commit · v0.4.0</p>
+      <div class="command"><code>522d5ffdc5193bc3d7a8f554bf4082839274db7d</code>
   <button type="button" aria-label="Copy commit SHA" title="Copy commit SHA">
     <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5 15h-.5A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5V5"/></svg>
   </button>
@@ -169,7 +169,7 @@
   
   <section class="readme" aria-label="README">
     
-      <p><img src="https://raw.githubusercontent.com/QuackEditor/quack-ext-go-tests/710f6cf31426318cbb1e3123eda8f439317d68b9/assets/go-tests.png" alt="Go Tests icon" loading="lazy" referrerpolicy="no-referrer"></p>
+      <p><img src="https://raw.githubusercontent.com/QuackEditor/quack-ext-go-tests/522d5ffdc5193bc3d7a8f554bf4082839274db7d/assets/go-tests.png" alt="Go Tests icon" loading="lazy" referrerpolicy="no-referrer"></p>
     
       
     
@@ -347,7 +347,11 @@ func TestShipping(t *testing.T) {
     
       
     
-      <p>Use the buttons in the sidebar header to run all tests, a file or the test at the cursor. Hover for labels. More actions appear under <strong>…</strong>. Expand files and suites to see individual tests. The first failing branch opens automatically. Click a test for details in <strong>Output</strong>, or right-click for <strong>Run This Test</strong>. Click the summary to return to the report. Choose <strong>Log</strong> in the channel menu for the full captured transcript. Click a linked failure location to jump to the assertion. Use <strong>Extensions: Cancel Running Commands</strong> to stop a run.</p>
+      <p>While Go runs, the sidebar shows the latest test activity, running totals and the 50 most recent results. The output panel shows elapsed time even during a quiet build. The grouped tree appears when the run finishes.</p>
+    
+      
+    
+      <p>Use the buttons in the sidebar header to run all tests, a file or the test at the cursor. Hover for labels. More actions appear under <strong>…</strong>. Expand files and suites to see individual tests. The first failing branch opens automatically. Click a test for details in <strong>Output</strong>, or right-click for <strong>Run This Test</strong>. Click the summary to return to the report. Choose <strong>Log</strong> in the channel menu to follow the live transcript. Click a linked failure location to jump to the assertion. Use <strong>Extensions: Cancel Running Commands</strong> to stop a run.</p>
     
       
     
@@ -356,7 +360,7 @@ func TestShipping(t *testing.T) {
     
       
     
-      <p>Quack asks once per project to read open documents and project files and to run the <a href="https://github.com/QuackEditor/quack-ext-go-tests/blob/710f6cf31426318cbb1e3123eda8f439317d68b9/quack.json">declared commands</a>. The executable and flags are fixed. Quack checks project paths and escapes test names. Tests and their dependencies run with your user permissions. Only allow trusted projects. A change of repository or permissions requires approval again.</p>
+      <p>Quack asks once per project to read open documents and project files and to run the <a href="https://github.com/QuackEditor/quack-ext-go-tests/blob/522d5ffdc5193bc3d7a8f554bf4082839274db7d/quack.json">declared commands</a>. The executable and flags are fixed. Quack checks project paths and escapes test names. Tests and their dependencies run with your user permissions. Only allow trusted projects. A change of repository or permissions requires approval again.</p>
     
       
     
@@ -364,7 +368,7 @@ func TestShipping(t *testing.T) {
     
       
     
-      <p>If the saved file differs at the cursor or the runner cannot identify a unique target, it offers a wider scope or cancellation. Check the offered scope before accepting. A command has ten minutes and 1 MiB of captured output. Large runs can show <strong>Incomplete results</strong>. Narrow the scope to see the rest.</p>
+      <p>If the saved file differs at the cursor or the runner cannot identify a unique target, it offers a wider scope or cancellation. Check the offered scope before accepting. A command has ten minutes. Quack streams results while retaining up to 1 MiB of recent log output. Older hosts return only the first 1 MiB when Go exits. Very large runs can show <strong>Incomplete results</strong>. Narrow the scope to see the rest.</p>
     
       
     
@@ -420,7 +424,7 @@ quack-ext test . --json</code></pre>
     
       
     
-      <p>Created from <a href="https://github.com/QuackEditor/quack-ext-template">QuackEditor/quack-ext-template</a>. <a href="https://github.com/QuackEditor/quack-ext-go-tests/blob/710f6cf31426318cbb1e3123eda8f439317d68b9/LICENSE">MIT license</a>.</p>
+      <p>Created from <a href="https://github.com/QuackEditor/quack-ext-template">QuackEditor/quack-ext-template</a>. <a href="https://github.com/QuackEditor/quack-ext-go-tests/blob/522d5ffdc5193bc3d7a8f554bf4082839274db7d/LICENSE">MIT license</a>.</p>
     
   </section>
 

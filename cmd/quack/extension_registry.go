@@ -179,14 +179,17 @@ func readRegistry(ctx context.Context, address string, results chan<- registryRe
 	postWake()
 }
 
-func (a *app) refreshRegistry() {
-	x := &a.extensions
-	c := &x.catalog
+func (c *catalog) initImages() {
 	if c.ctx == nil {
 		c.ctx, c.cancel = context.WithCancel(context.Background())
 		c.images = make(map[registryImageKey][]*image.NRGBA)
 		c.loaded = make(chan registryImage, 3)
 	}
+}
+
+func (a *app) refreshRegistry() {
+	c := &a.extensions.catalog
+	c.initImages()
 	c.unavailable = false
 	c.results = make(chan registryResult, 2) // cached and fresh
 	c.refreshing = true
@@ -202,7 +205,7 @@ func (a *app) pollRegistry() {
 		return
 	}
 	if s != nil && s.group == extensionsSettings && a.win != nil && x.scanned && x.scanning == nil && a.clearingCaches == nil &&
-		c.ctx == nil {
+		c.results == nil {
 		a.refreshRegistry()
 	}
 	// Keep the entry under a pressed button stable until release.
@@ -247,6 +250,10 @@ func (a *app) pollRegistry() {
 				delete(c.images, key)
 			}
 			c.order = append(c.order, im.key)
+			// nil is reserved for pending loads. Cache failures too.
+			if im.tiles == nil {
+				im.tiles = []*image.NRGBA{}
+			}
 			c.images[im.key] = im.tiles
 			for _, tile := range im.tiles {
 				c.imageBytes += len(tile.Pix)
@@ -329,6 +336,10 @@ func decodeExtensionImage(b []byte, local bool, maxEdge int) image.Image {
 	if err != nil || format != "png" && !(local && format == "jpeg") {
 		return nil
 	}
+	return decodeBoundedImage(b, cfg, maxEdge)
+}
+
+func decodeBoundedImage(b []byte, cfg image.Config, maxEdge int) image.Image {
 	if max(cfg.Width, cfg.Height) > maxEdge || cfg.Width*cfg.Height > 16<<20 {
 		return nil
 	}
@@ -424,20 +435,29 @@ func (a *app) drawExtensionImage(b box, key registryImageKey, load func(context.
 		return
 	}
 	c := &a.extensions.catalog
+	tiles := c.imageTiles(key, func(ctx context.Context) []*image.NRGBA { return extensionTiles(load(ctx), key.size) })
+	if len(tiles) == 0 {
+		a.icon(iconExtension, b.x+b.w/2, b.y+b.h/2, a.blue)
+		return
+	}
+	a.drawImageTiles(b, key, tiles)
+}
+
+func (c *catalog) imageTiles(key registryImageKey, load func(context.Context) []*image.NRGBA) []*image.NRGBA {
 	tiles, ok := c.images[key]
 	if !ok && key.source != "" && c.ctx != nil && c.pending < 3 {
 		c.images[key] = nil
 		c.pending++
 		ctx, ch := c.ctx, c.loaded
 		go func() {
-			ch <- registryImage{key, extensionTiles(load(ctx), key.size)}
+			ch <- registryImage{key, load(ctx)}
 			postWake()
 		}()
 	}
-	if len(tiles) == 0 {
-		a.icon(iconExtension, b.x+b.w/2, b.y+b.h/2, a.blue)
-		return
-	}
+	return tiles
+}
+
+func (a *app) drawImageTiles(b box, key registryImageKey, tiles []*image.NRGBA) {
 	if a.avatarTiles == nil {
 		a.avatarTiles = make(map[avatarTile]box)
 	}

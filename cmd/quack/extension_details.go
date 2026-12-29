@@ -76,7 +76,7 @@ func (a *app) listingDetails(c settingsColumn, paint bool) int {
 			d.lines = e.PlainReadmeLines()
 		}
 		c.y += 16
-		if l := d.readme; l == nil || l.fonts != a.markdownFonts || l.width != c.w || l.palette != a.palette {
+		if l := d.readme; l == nil || l.fonts != a.markdownFonts || l.width != c.w || l.palette != a.palette || a.imagesReady(l) {
 			d.readme = a.layoutMarkdown(d.lines, c.w)
 		}
 		if paint {

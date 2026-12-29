@@ -527,6 +527,8 @@ The helper keeps one server at a time and exits after five minutes without a req
 
 Open **Settings → Extensions** to search **Updates**, **Installed** and **Available** together. You can also install from Git or load a local folder. [Extensions](extensions.md) can add commands, views, pages, language servers and formatters. You approve their permissions for each local project.
 
+In **Markdown Preview**, use `![Description](images/photo.jpg)` to show an image relative to the Markdown file. Local images must stay inside the project. Choose **Load remote images** to show public HTTPS images for that preview. Quack displays PNG, JPEG, WebP and the first frame of GIF files. If an image cannot load, its description stays visible. Copying a selection includes the description.
+
 ### Symbols, snippets and macros
 
 Choose **Go to Symbol** or type `@` in Quick Open. Type part of a name, press Enter to jump, then Alt+Left to return. The list comes from the current draft. Quack recognizes common declarations in Go, JavaScript, TypeScript, JSX, TSX, Python and Rust, plus Markdown headings. Other languages use general patterns. Unusual syntax and multiline declarations can be missed.

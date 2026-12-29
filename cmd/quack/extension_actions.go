@@ -7,6 +7,7 @@ import (
 )
 
 func (p *extensionPage) bindActions(owner *installedExtension, actions []extbridge.PageAction) error {
+	p.projectImages = owner != nil && owner.Permissions.Project == "read"
 	if len(actions) == 0 {
 		return nil
 	}
@@ -42,8 +43,16 @@ type pageButton struct {
 	index int
 }
 
+func (p *extensionPage) visibleActions() []extbridge.PageAction {
+	if l := p.card.markdown; l != nil && l.blocked && !p.remoteImages {
+		return append(p.actions[:len(p.actions):len(p.actions)], extbridge.PageAction{Label: "Load remote images"})
+	}
+	return p.actions
+}
+
 func (a *app) pageButtons(p *extensionPage) []pageButton {
-	if len(p.actions) == 0 {
+	actions := p.visibleActions()
+	if len(actions) == 0 {
 		return nil
 	}
 	right := a.revisionClose().x - 4
@@ -51,10 +60,10 @@ func (a *app) pageButtons(p *extensionPage) []pageButton {
 		w := 16 + a.width(&a.small, s)
 		return pageButton{box{x - w, a.barHeight() + 3, w, revisionBar - 6}, s, i}
 	}
-	list := make([]pageButton, len(p.actions))
+	list := make([]pageButton, len(actions))
 	x := right
 	for i := len(list) - 1; i >= 0; i-- {
-		list[i] = makeButton(x, p.actions[i].Label, i)
+		list[i] = makeButton(x, actions[i].Label, i)
 		x = list[i].x - 4
 		if x < a.Width+90 {
 			return []pageButton{makeButton(right, "Actions…", -1)}
@@ -66,15 +75,24 @@ func (a *app) pageButtons(p *extensionPage) []pageButton {
 // Only the native buttons can dispatch actions. No links in the Markdown
 // are interpreted as commands and the page never holds a command open.
 func (a *app) pageAction(p *extensionPage, i int) {
-	if a.page() != p || a.extensions.byID(p.extension) != p.owner || p.owner == nil || !a.undisturbed() {
+	if a.page() != p || !a.undisturbed() {
 		return
 	}
+	if i == len(p.actions) && i < len(p.visibleActions()) {
+		p.remoteImages, p.key, a.paint = true, pageKey{}, true
+		return
+	}
+
 	if i < 0 {
-		list := make([]menuAction, len(p.actions))
-		for j, v := range p.actions {
+		actions := p.visibleActions()
+		list := make([]menuAction, len(actions))
+		for j, v := range actions {
 			list[j] = choice(iconExtension, v.Label, func() { a.pageAction(p, j) })
 		}
 		a.syncMenu(choice(iconExtension, p.title, nil), list...)
+		return
+	}
+	if a.extensions.byID(p.extension) != p.owner || p.owner == nil || i >= len(p.actions) {
 		return
 	}
 	if proposal := p.preview; proposal != nil {

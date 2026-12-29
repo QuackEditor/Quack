@@ -15,6 +15,9 @@ import (
 // its content a few blocks at a time so long pages don't hold up a frame.
 type extensionPage struct {
 	web              bool
+	remoteImages     bool
+	imageID          string
+	projectImages    bool
 	tab              *extbridge.PageTab
 	refresh          uint64
 	owner            *installedExtension
@@ -273,7 +276,7 @@ func (p *extensionPage) measuring() bool {
 func (a *app) layoutPage(p *extensionPage) {
 	area := a.pageArea()
 	key := pageKey{area.w, area.h, area.x, area.y, a.scale, a.Font, a.prefs.InterfaceSize, a.prefs.InterfaceFont, a.prefs.FontFile, a.palette}
-	if p.key == key && (p.card.markdown == nil || p.card.markdown.fonts == a.markdownFonts) {
+	if p.key == key && (p.card.markdown == nil || p.card.markdown.fonts == a.markdownFonts && !a.imagesReady(p.card.markdown)) {
 		return
 	}
 	c := &p.card
@@ -288,6 +291,7 @@ func (a *app) layoutPage(p *extensionPage) {
 	p.key, p.next, c.lines, c.panel, c.row = key, 0, nil, area, 0
 	if p.document != nil {
 		c.markdown = a.newMarkdownLayout(min(area.w, pageWidth) - 2*hoverPadX - hoverCopyWidth)
+		c.markdown.page = p
 		c.step = a.extensionPx(26)
 	} else {
 		a.hoverMetrics(c)
@@ -328,6 +332,7 @@ func (a *app) drawPage(p *extensionPage) {
 		a.drawWeb(webTab)
 		return
 	}
+	a.layoutPage(p)
 	area := a.pageArea()
 	a.drawComparisonHeading()
 	mid := a.barHeight() + revisionBar/2
@@ -340,7 +345,6 @@ func (a *app) drawPage(p *extensionPage) {
 	}
 	a.note(area.x+30, mid+4, a.fitName(&a.small, p.title, max(0, right-area.x-40)), a.fg)
 	a.finishComparisonHeading()
-	a.layoutPage(p)
 	a.hoverList(&p.card).bound()
 	a.drawHoverLines(&p.card)
 	if b := p.card.copyButton(); area.has(a.mx, a.my) && !a.popupOpen() {

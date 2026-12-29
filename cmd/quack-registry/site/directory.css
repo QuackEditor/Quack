@@ -81,6 +81,7 @@ article h2 { margin: 32px 0 12px }
 .readme strong { font-weight: 900 }
 .readme ul, .readme ol { padding-left: 1.3em }
 .readme li { margin: 7px 0 }
+.readme img { max-width: 100%; height: auto; vertical-align: middle }
 .readme li::marker { color: var(--teal) }
 .readme code { border-radius: 5px; background: var(--wash); color: var(--teal); padding: 2px 5px; font-size: .9em }
 .readme pre { padding: 5px 16px; margin: 0; background: var(--surface); white-space: pre-wrap }

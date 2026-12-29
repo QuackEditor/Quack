@@ -59,3 +59,21 @@ func TestPageBlocks(t *testing.T) {
 		t.Fatal("incorrect text offsets or links", doc, text)
 	}
 }
+
+func TestMarkdownImages(t *testing.T) {
+	doc := Page("[![A *blue* duck](../blue%20duck.png \"Title\")](https://example.org) ![][logo]\n\n[logo]: https://example.org/duck.png")
+	parts := doc[0].Parts
+	if doc.IndexText() != "A blue duck [image]" || parts[0].URL != "https://example.org" || parts[0].Image != "../blue%20duck.png" || parts[2].Image != "https://example.org/duck.png" {
+		t.Fatal(parts)
+	}
+	e := registry.Entry{Repository: "https://github.com/org/repo.git", Commit: strings.Repeat("b", 40), ReadmeMarkdown: "![Pond](./assets/pond.png) ![escape](../escape) ![encoded](%2e%2e/escape) ![bad](file:///tmp/x) ![unsafe](javascript:alert)"}
+	parts = Readme(e)[0].Parts
+	if parts[0].Image != "https://raw.githubusercontent.com/org/repo/"+e.Commit+"/assets/pond.png" {
+		t.Fatal(parts)
+	}
+	for _, part := range parts[1:] {
+		if part.Image != "" {
+			t.Fatal(part)
+		}
+	}
+}

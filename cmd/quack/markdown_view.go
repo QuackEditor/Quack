@@ -60,6 +60,12 @@ func (a *app) drawMarkdown(l *markdownLayout, x, top int, selection cursor, hot 
 			if rect.y+p.h <= a.clip.y || rect.y >= bottom {
 				continue
 			}
+			if p.image != nil && a.drawMarkdownImage(l, p.image, rect) {
+				if !selection.empty() && selection.lo() < p.start+len(p.text) && selection.hi() > p.start {
+					a.fill(rect.x, rect.y, rect.w, rect.h, a.selection.opacity(90))
+				}
+				continue
+			}
 			baseline := rect.y + p.h - a.extensionPx(7)
 			fg := a.fg
 			if b.kind == "quote" {
@@ -130,6 +136,12 @@ func (a *app) markdownHit(l *markdownLayout, x, y int) (int, string) {
 			url := ""
 			if p.link != 0 {
 				url = l.links[p.link-1].url
+			}
+			if p.image != nil && p.image.ready {
+				if x >= p.x+p.w/2 {
+					return p.start + len(p.text), url
+				}
+				return p.start, url
 			}
 			if x == p.x {
 				return p.start, url

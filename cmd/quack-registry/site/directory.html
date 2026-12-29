@@ -113,7 +113,7 @@
     {{if .Detail}}<span class="meta">{{.CardStats}}</span>{{end}}
   </div>{{end}}
 {{end}}
-{{define "inlines"}}{{range .}}{{if .URL}}<a href="{{.URL}}">{{end}}{{if .Bold}}<strong>{{end}}{{if .Italic}}<em>{{end}}{{if .Strike}}<del>{{end}}{{if .Code}}<code>{{end}}{{.Text}}{{if .Code}}</code>{{end}}{{if .Strike}}</del>{{end}}{{if .Italic}}</em>{{end}}{{if .Bold}}</strong>{{end}}{{if .URL}}</a>{{end}}{{end}}{{end}}
+{{define "inlines"}}{{range .}}{{if .URL}}<a href="{{.URL}}">{{end}}{{if .Bold}}<strong>{{end}}{{if .Italic}}<em>{{end}}{{if .Strike}}<del>{{end}}{{if .Code}}<code>{{end}}{{if .Image}}<img src="{{.Image}}" alt="{{.Text}}" loading="lazy" referrerpolicy="no-referrer">{{else}}{{.Text}}{{end}}{{if .Code}}</code>{{end}}{{if .Strike}}</del>{{end}}{{if .Italic}}</em>{{end}}{{if .Bold}}</strong>{{end}}{{if .URL}}</a>{{end}}{{end}}{{end}}
 {{define "readme"}}
   <section class="readme" aria-label="README">
     {{range readmeLines .}}

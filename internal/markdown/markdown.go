@@ -59,6 +59,18 @@ func (d *document) inlines(block ast.Node) []markup.Span {
 			} else {
 				span.Style |= markup.Emphasis
 			}
+		case *ast.Image:
+			var alt strings.Builder
+			for _, part := range d.inlines(v) {
+				alt.WriteString(part.Text)
+			}
+			span.Image = d.image(v.Destination)
+			if alt.Len() == 0 && span.Image != "" {
+				write("[image]")
+			} else {
+				write(alt.String())
+			}
+			return
 		case *ast.Link:
 			span.URL = d.link(v.Destination)
 		case *ast.AutoLink:
@@ -81,8 +93,40 @@ func (d *document) inlines(block ast.Node) []markup.Span {
 			visit(child, span)
 		}
 	}
-	visit(block, markup.Span{})
+	for child := block.FirstChild(); child != nil; child = child.NextSibling() {
+		visit(child, markup.Span{})
+	}
 	return parts
+}
+
+func (d *document) image(dest []byte) string {
+	raw := markdownText(dest)
+	u, err := url.Parse(raw)
+	if err != nil || len(raw) > 4096 || u.User != nil || strings.Contains(raw, "\\") {
+		return ""
+	}
+	if u.IsAbs() {
+		if u.Scheme == "https" && registry.WebLink(raw) {
+			return raw
+		}
+		return ""
+	}
+	if u.Host != "" || u.Path == "" || strings.HasPrefix(u.Path, "/") {
+		return ""
+	}
+	if !d.readme {
+		return raw
+	}
+	if d.raw == nil {
+		return ""
+	}
+	// Resolve decoded path segments against the pinned raw file tree.
+	u.RawPath = ""
+	target := d.raw.ResolveReference(u)
+	if !strings.HasPrefix(target.Path, d.raw.Path) {
+		return ""
+	}
+	return target.String()
 }
 
 func markdownText(b []byte) string {

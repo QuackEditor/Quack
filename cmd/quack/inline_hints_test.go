@@ -52,7 +52,7 @@ func TestInlineHintWindow(t *testing.T) {
 		{Text: "elsewhere", Range: hintRange(1, 0, 1, 1)},
 		{Text: "bad", Range: hintRange(2, 2, 2, 100)},
 		{Text: "x\ny", Range: hintRange(2, 2, 2, 7)},
-	})
+	}, nil)
 	if len(v.edits) != 1 || v.original != "a.tab" || v.edits[0].text != "x\r\ny" {
 		t.Fatalf("edits %+v", v)
 	}
@@ -73,8 +73,11 @@ func TestInlineHintMixedCycle(t *testing.T) {
 		{Text: "first\nnew", Range: hintRange(0, 0, 1, 6)},
 		{Text: "tabRow", Range: hintRange(0, 2, 0, 5)},
 		{Text: "Row"},
-	})
-	for _, step := range []struct {
+	}, nil)
+	if got := contents(h.choices.preview.grid.roots[0]); got != "first\nnew (1/3)" {
+		t.Fatalf("provider and local matches should count once: %q", got)
+	}
+	for i, step := range []struct {
 		back bool
 		want string
 	}{
@@ -88,6 +91,10 @@ func TestInlineHintMixedCycle(t *testing.T) {
 		}
 		a.pollWordHint()
 		checkText(t, a, step.want)
+		want := []string{" (1/3)", " (2/3)", " (3/3)", " (2/3)", " (1/3)", " (3/3)"}[i]
+		if suffix, count := a.inlineHint(d); suffix != "" || count != want {
+			t.Fatal("cycle counter", suffix, count)
+		}
 		if a.extensions.hint != nil {
 			t.Fatal("cycling scheduled another request")
 		}
@@ -183,14 +190,14 @@ func TestInlineHintPreview(t *testing.T) {
 		if h == nil {
 			t.Fatal("missing hint")
 		}
-		h.choices = validateHints(d.root, 5, "\n", []extbridge.InlineHint{{Text: "Row\n  more"}})
+		h.choices = validateHints(d.root, 5, "\n", []extbridge.InlineHint{{Text: "Row\n  more"}, {Text: "other"}}, nil)
 		l := a.editorList()
 		a.drawCodePane(l, d, a.Width, a.codeRight())
 		x, y := a.codeX(), l.origin()
-		if l.extra != a.lh || a.at(x+7*a.cw, y+a.lh+1) != 6 || a.at(x+a.cw, y+2*a.lh+1) != 9 {
-			t.Fatal(wrap, l.extra, a.at(x+7*a.cw, y+a.lh+1), a.at(x+a.cw, y+2*a.lh+1))
+		if l.extra != a.lh || a.at(x+9*a.cw, y+a.lh+1) != 5 || a.at(x+13*a.cw, y+a.lh+1) != 6 || a.at(x+a.cw, y+2*a.lh+1) != 9 {
+			t.Fatal(wrap, l.extra, a.at(x+13*a.cw, y+a.lh+1), a.at(x+a.cw, y+2*a.lh+1))
 		}
-		for row, want := range []string{"a.tabRow", "  more()", "next"} {
+		for row, want := range []string{"a.tabRow", "  more (1/2)()", "next"} {
 			got := []byte(strings.Repeat(" ", len(want)))
 			for _, q := range a.list {
 				if q.u < 512 || int(q.x) < x || int(q.y) < y+row*a.lh || int(q.y) >= y+(row+1)*a.lh {
@@ -201,7 +208,7 @@ func TestInlineHintPreview(t *testing.T) {
 					t.Fatal("overlap", row, col)
 				}
 				got[col] = byte(q.u - 512)
-				if (row == 0 && col >= 5 || row == 1 && col < 6) && q.color != a.muted {
+				if (row == 0 && col >= 5 || row == 1 && col < 12) && q.color != a.muted {
 					t.Fatal("ghost color", q)
 				}
 			}
@@ -210,14 +217,14 @@ func TestInlineHintPreview(t *testing.T) {
 			}
 		}
 		checkText(t, a, "a.tab()\nnext")
-		h.choices = validateHints(d.root, 5, "\n", []extbridge.InlineHint{{Range: hintRange(0, 2, 1, 4), Text: "replacement"}})
+		h.choices = validateHints(d.root, 5, "\n", []extbridge.InlineHint{{Range: hintRange(0, 2, 1, 4), Text: "replacement"}}, nil)
 		a.list = nil
 		a.drawCodePane(a.editorList(), d, a.Width, a.codeRight())
 		if a.editorList().extra != a.lh {
 			t.Fatal("missing diff")
 		}
 		if wrap == wrapOn {
-			h.choices = validateHints(d.root, 5, "\n", []extbridge.InlineHint{{Text: strings.Repeat("X", 160) + "\nmore"}})
+			h.choices = validateHints(d.root, 5, "\n", []extbridge.InlineHint{{Text: strings.Repeat("X", 160) + "\nmore"}}, nil)
 			list := a.editorList()
 			if list.extra < 2*a.lh {
 				t.Fatal("long ghost did not wrap")
@@ -368,7 +375,7 @@ func TestInlineHintAcceptAndContinue(t *testing.T) {
 	a.extensions.hint.choices = validateHints(d.root, 5, d.eol, []extbridge.InlineHint{
 		{Text: "first\n🦆new", Range: hintRange(0, 0, 1, 3)},
 		{Text: "other"},
-	})
+	}, nil)
 	press(a, "Return", ctrl)
 	checkText(t, a, "first\n🦆new!\ntabRow")
 	if d.main() != point(len("first\n🦆new")) {

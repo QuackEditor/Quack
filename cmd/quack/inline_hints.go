@@ -223,10 +223,15 @@ func (c *extensionClient) hintReply(m extbridge.Message) func(*app) {
 			return
 		}
 		root, at, eol := h.origin.doc.root, h.origin.caret.Head, h.origin.doc.eol
+		// Reuse the immutable local results if the nearby scan already finished.
+		var names []string
+		if c := a.completion; c.valid(h.origin.doc) {
+			names = c.names
+		}
 		done := make(chan func(*app), 1)
 		x.hintWork = done
 		go func() {
-			choices := validateHints(root, at, eol, hints)
+			choices := validateHints(root, at, eol, hints, names)
 			done <- func(a *app) {
 				if !a.currentHint(h) {
 					return
@@ -244,7 +249,7 @@ func (c *extensionClient) hintReply(m extbridge.Message) func(*app) {
 	}
 }
 
-func validateHints(root *tree, at int, eol string, hints []extbridge.InlineHint) *hintChoices {
+func validateHints(root *tree, at int, eol string, hints []extbridge.InlineHint, names []string) *hintChoices {
 	out := &hintChoices{left: at, right: at}
 	line := root.prefix(at).lines
 	offset := func(p extbridge.Position) (int, bool) {
@@ -283,7 +288,17 @@ func validateHints(root *tree, at int, eol string, hints []extbridge.InlineHint)
 		out.right = max(out.right, op.b)
 		out.edits = append(out.edits, op)
 	}
+	if out.preview == nil {
+		return out
+	}
 	out.original = string(root.read(out.left, out.right))
+	// Finalize the same distinct list for the preview and Tab on this worker.
+	prefix := root.completionPrefix(at)
+	if prefix != "" && root.kind(at) != 1 && names == nil {
+		names = root.nearbyWords(at, prefix)
+	}
+	out.mergeWords(names, prefix, at)
+	out.preview.addCounter(len(out.edits))
 	return out
 }
 
@@ -329,7 +344,7 @@ func (a *app) providerChoices() *hintChoices {
 
 // Compare edits by the change they make. A provider replacing "tab" with
 // "tabRow" and the nearby word inserting "Row" should only appear once.
-func (v *hintChoices) mergeWords(c *wordCompletion, at int) {
+func (v *hintChoices) mergeWords(names []string, prefix string, at int) {
 	seen := make(map[change]bool)
 	add := func(op change) {
 		key := op
@@ -351,10 +366,8 @@ func (v *hintChoices) mergeWords(c *wordCompletion, at int) {
 	for _, op := range edits {
 		add(op)
 	}
-	if c != nil {
-		for _, name := range c.names {
-			add(change{at, at, name[len(c.prefix):]})
-		}
+	for _, name := range names {
+		add(change{at, at, name[len(prefix):]})
 	}
 }
 
@@ -366,11 +379,6 @@ func (a *app) cycleHint(d *document, backward bool) bool {
 			return false
 		}
 		at := d.main().Head
-		var words *wordCompletion
-		if canComplete(d) {
-			words = a.wordChoices(d)
-		}
-		v.mergeWords(words, at)
 		c = &wordCompletion{doc: d, index: -1, hints: v, at: at, head: at}
 	}
 	v := c.hints

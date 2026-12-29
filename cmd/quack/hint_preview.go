@@ -7,6 +7,7 @@ type hintPreview struct {
 	op                         change
 	start, firstLine, lastLine int
 	added                      cursor
+	counterEnd                 int
 	grid                       wrapLayout
 	first, rows                int
 }
@@ -23,7 +24,20 @@ func newHintPreview(t *tree, op change) *hintPreview {
 	b = append(b, t.read(op.b, end)...)
 	p := &hintPreview{op: op, start: start, firstLine: first, lastLine: last, added: cursor{op.a - start, op.a - start + len(op.text)}}
 	p.grid.roots[0] = textTree(b)
+	p.counterEnd = p.added.Head
 	return p
+}
+
+// Put the count in the temporary layout so it wraps and moves the suffix
+// with the suggestion, without changing the edit or its source range.
+func (p *hintPreview) addCounter(total int) {
+	label := completionCounter(0, total)
+	if label == "" {
+		return
+	}
+	end := p.added.Head
+	p.grid.roots[0] = p.grid.roots[0].replaceMany([]change{{end, end, label}})
+	p.counterEnd = end + len(label)
 }
 
 func (p *hintPreview) insertion() bool { return p.op.a == p.op.b }
@@ -124,7 +138,7 @@ func (p *hintPreview) draw(a *app, list scrollList, pane box, x0 int, horizontal
 				return
 			}
 			color := a.muted
-			if !p.insertion() {
+			if !p.insertion() && start < p.added.Head {
 				color = a.gitNew
 			}
 			for j := at; j < len(a.list); j++ {
@@ -133,7 +147,9 @@ func (p *hintPreview) draw(a *app, list scrollList, pane box, x0 int, horizontal
 		}
 		paint(s.from, from, false)
 		paint(from, to, true)
-		paint(to, s.to, false)
+		labelEnd := clamp(p.counterEnd, s.from, s.to)
+		paint(to, labelEnd, true)
+		paint(labelEnd, s.to, false)
 		if p.insertion() && s.contains(p.added.Anchor, false) && a.caretFocused() {
 			a.drawCaret(x+s.cells(p.added.Anchor)*a.cw, y, a.lh, true)
 		}
@@ -163,8 +179,8 @@ func (a *app) hintHit(x, y int) (int, bool) {
 	if at < p.added.Anchor {
 		return p.start + at, true
 	}
-	if at >= p.added.Head {
-		return p.op.b + at - p.added.Head, true
+	if at >= p.counterEnd {
+		return p.op.b + at - p.counterEnd, true
 	}
 	return a.doc().main().Head, true
 }

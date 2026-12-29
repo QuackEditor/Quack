@@ -280,7 +280,7 @@ Closing an edited tab prompts you to save, discard or cancel. Enter saves by def
 | Zoom code or reset | Ctrl+=, Ctrl+-, Ctrl+0 |
 | Quit and keep drafts | Ctrl+Q or close the window |
 
-As you type, the rest of the nearest matching word appears in gray at the cursor. Press Tab to insert it. Keep pressing Tab or Shift+Tab to cycle through the same list in either direction. Starting with Shift+Tab picks the last match. One undo restores the prefix you typed. With no match or with a selection, Tab and Shift+Tab still indent and unindent.
+As you type, the rest of the nearest matching word appears in gray at the cursor. When several completions are available, a counter such as `(1/5)` shows which one is selected. Press Tab to insert the suggestion. Keep pressing Tab or Shift+Tab to cycle through the same list in either direction. Starting with Shift+Tab picks the last match. One undo restores the prefix you typed. With no match or with a selection, Tab and Shift+Tab still indent and unindent.
 
 Press Ctrl+Enter to accept the visible hint and immediately request another at the new cursor position. If you have already cycled with Tab, Ctrl+Enter keeps your current choice and starts a fresh list.
 

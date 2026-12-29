@@ -14,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/QuackEditor/Quack/internal/localfile"
 )
 
 const (
@@ -52,7 +54,7 @@ func (a *app) restartFromPalette(all bool) {
 // Every window, including welcome, records its socket under the state
 // directory. Windows with a separate state home stay independent.
 func restartDir() (string, error) {
-	base, err := stateHome()
+	base, err := localfile.StateHome()
 	return filepath.Join(base, "quack", "windows"), err
 }
 

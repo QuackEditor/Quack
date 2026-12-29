@@ -13,6 +13,8 @@ import (
 	"syscall"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/QuackEditor/Quack/internal/localfile"
 )
 
 // Renaming over a file on ext4 waits until the new contents are written.
@@ -48,14 +50,14 @@ func bootID() (string, error) {
 }
 
 func saveRecords() (string, error) {
-	base, err := stateHome()
+	base, err := localfile.StateHome()
 	return filepath.Join(base, stateNames[0], "saves"), err
 }
 
 // Records of finished recoveries stay here until their file changes, because
 // a session may still hold a draft based on the original.
 func recoveredSaves() (string, error) {
-	base, err := stateHome()
+	base, err := localfile.StateHome()
 	return filepath.Join(base, stateNames[0], "recovered"), err
 }
 

@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/QuackEditor/Quack/internal/localfile"
 	"github.com/QuackEditor/Quack/internal/registry"
 )
 
@@ -31,7 +32,7 @@ func windowOwner(lock *os.File) projectInUse {
 // Walk from the file's parent towards the volume root. Probe the actual
 // session locks without creating sessions or depending on the recent list.
 func forwardFile(ctx context.Context, path string) error {
-	base, err := stateHome()
+	base, err := localfile.StateHome()
 	if err != nil {
 		return err
 	}

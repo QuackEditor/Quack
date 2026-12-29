@@ -16,6 +16,7 @@ import (
 
 	"github.com/QuackEditor/Quack/internal/extbridge"
 	"github.com/QuackEditor/Quack/internal/httpbridge"
+	"github.com/QuackEditor/Quack/internal/localfile"
 	"github.com/QuackEditor/Quack/internal/registry"
 	"golang.org/x/image/draw"
 )
@@ -107,12 +108,7 @@ func registryFile(key string) string {
 func cachedData(key string, limit int64) []byte {
 	registryDisk.RLock()
 	defer registryDisk.RUnlock()
-	f, err := os.Open(registryFile(key))
-	if err != nil {
-		return nil
-	}
-	defer f.Close()
-	b, _ := io.ReadAll(io.LimitReader(f, limit+1))
+	b, _ := localfile.Read(nil, registryFile(key), limit)
 	return b
 }
 
@@ -293,29 +289,8 @@ func readRegistryPNG(ctx context.Context, source, hash string, maxEdge int) imag
 // Folder installs and direct Git installs can have icons without a registry.
 // Resolve them inside the extension, even when a folder contains symlinks.
 func readExtensionIcon(dir, name string) image.Image {
-	return decodeExtensionImage(readLocalImage(dir, filepath.FromSlash(name), 4<<20), true, 8192)
-}
-
-func readLocalImage(dir, name string, limit int64) []byte {
-	root, err := os.OpenRoot(dir)
-	if err != nil {
-		return nil
-	}
-	defer root.Close()
-	info, err := root.Stat(name)
-	if err != nil || !info.Mode().IsRegular() || info.Size() > limit {
-		return nil
-	}
-	f, err := root.Open(name)
-	if err != nil {
-		return nil
-	}
-	defer f.Close()
-	b, err := io.ReadAll(io.LimitReader(f, limit+1))
-	if err != nil || int64(len(b)) > limit {
-		return nil
-	}
-	return b
+	data, _ := localfile.ReadIn(dir, filepath.FromSlash(name), 4<<20)
+	return decodeExtensionImage(data, true, 8192)
 }
 
 func decodeExtensionImage(b []byte, local bool, maxEdge int) image.Image {

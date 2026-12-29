@@ -15,6 +15,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/QuackEditor/Quack/internal/localfile"
 )
 
 // No relative names from a Git subprocess or a recovered record may escape
@@ -230,7 +232,7 @@ func syncDir(base string) string {
 }
 
 func syncHome(key string) (string, error) {
-	base, e := stateHome()
+	base, e := localfile.StateHome()
 	if e != nil {
 		return "", e
 	}
@@ -251,7 +253,7 @@ func (r *syncRecord) save() error {
 	return atomicWrite(filepath.Join(dir, "recovery.json"), 0600, func(w io.Writer) error { return json.NewEncoder(w).Encode(r) }, nil)
 }
 func loadSyncRecord(root string) (*syncRecord, error) {
-	base, e := stateHome()
+	base, e := localfile.StateHome()
 	if e != nil {
 		return nil, e
 	}
@@ -359,7 +361,7 @@ func (s *session) holdWindow(ctx context.Context, conn net.Conn) {
 // Session locks cover a project folder. Git's write boundary is larger.
 // Hold each other open project in this worktree until the writer disconnects.
 func holdProjects(ctx context.Context, root, project string) (func(), error) {
-	base, e := stateHome()
+	base, e := localfile.StateHome()
 	if e != nil {
 		return nil, e
 	}

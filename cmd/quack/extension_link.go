@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/QuackEditor/Quack/internal/localfile"
 	"github.com/QuackEditor/Quack/internal/registry"
 )
 
@@ -29,7 +30,7 @@ func forwardInstall(ctx context.Context, raw string) error {
 	if _, err := registry.ParseInstall(raw); err != nil {
 		return err
 	}
-	base, err := stateHome()
+	base, err := localfile.StateHome()
 	if err != nil {
 		return err
 	}

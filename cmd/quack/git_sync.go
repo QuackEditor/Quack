@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/QuackEditor/Quack/internal/localfile"
 )
 
 // Resolve full refs independently of the graph, which folds matching labels.
@@ -432,7 +434,7 @@ func (a *app) pollSync(now time.Time) {
 		}
 		hasRecovery := false
 		fetched := map[string]time.Time{}
-		if home, e := stateHome(); e == nil {
+		if home, e := localfile.StateHome(); e == nil {
 			base := syncDir(home)
 			_, e = os.Stat(filepath.Join(base, sessionID(next.Root), "recovery.json"))
 			hasRecovery = e == nil

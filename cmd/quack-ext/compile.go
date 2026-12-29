@@ -87,6 +87,8 @@ func compile(dir, entry string) ([]byte, error) {
 		b.OnLoad(api.OnLoadOptions{Filter: ".*"}, func(a api.OnLoadArgs) (r api.OnLoadResult, err error) {
 			if !inside(a.Path) {
 				r.Errors = refuse("Cannot import a file outside the extension", "Copy the file into the extension's folder.")
+			} else if info, e := os.Stat(a.Path); e == nil && !info.Mode().IsRegular() {
+				r.Errors = refuse("Cannot import a special file", "Use a regular source file.")
 			}
 			return r, nil
 		})
@@ -135,6 +137,7 @@ func sourceKey(dir string) (string, error) {
 	sum := sha256.New()
 	fmt.Fprintf(sum, "%d %s\n", extbridge.API, buildVersion())
 	files, total := 0, int64(0)
+	buf := make([]byte, 32<<10)
 	err = fs.WalkDir(root.FS(), ".", func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -150,12 +153,7 @@ func sourceKey(dir string) (string, error) {
 		default:
 			return nil
 		}
-		f, err := root.Open(path)
-		if err != nil {
-			return err
-		}
-		defer f.Close()
-		info, err := f.Stat()
+		info, err := root.Stat(path)
 		if err != nil {
 			return err
 		}
@@ -167,8 +165,16 @@ func sourceKey(dir string) (string, error) {
 		if files > maxSourceFile || total > maxSources {
 			return errors.New("the extension has over 2,000 source files or 16 MiB of source")
 		}
+		f, err := root.Open(path)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
 		fmt.Fprintf(sum, "%s %d\n", path, info.Size())
-		_, err = io.Copy(sum, f)
+		n, err := io.CopyBuffer(sum, io.LimitReader(f, info.Size()+1), buf)
+		if err == nil && n != info.Size() {
+			return fmt.Errorf("%s changed during the build", path)
+		}
 		return err
 	})
 	return fmt.Sprintf("%x", sum.Sum(nil))[:32], err

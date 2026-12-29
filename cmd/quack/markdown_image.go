@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 
 	"github.com/QuackEditor/Quack/internal/httpbridge"
+	"github.com/QuackEditor/Quack/internal/localfile"
 	"github.com/QuackEditor/Quack/internal/registry"
 )
 
@@ -69,7 +70,7 @@ func (m *markdownImage) load(ctx context.Context) []*image.NRGBA {
 	}
 	var data []byte
 	if m.root != "" {
-		data = readLocalImage(m.root, m.name, markdownImageLimit)
+		data, _ = localfile.ReadIn(m.root, m.name, markdownImageLimit)
 	} else {
 		data, _, _ = fetchBytes(ctx, httpbridge.Request{Kind: httpbridge.Markdown, URL: m.name, Limit: markdownImageLimit})
 	}

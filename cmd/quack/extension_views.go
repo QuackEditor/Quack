@@ -453,26 +453,12 @@ func (a *app) viewLayout() viewLayout {
 
 func (a *app) viewPane() sidebarPane { return sidebarPane{a.viewLayout().list, viewRows} }
 
-func (a *app) viewAt(x, y int) int {
-	if !a.viewShown() {
-		return -1
-	}
-	s := a.viewPane().scrollList
-	if x < 0 || x >= a.Width-splitGrab || y < max(s.top(), s.origin()) || y >= s.top()+s.height || a.sidebarTrack(s).has(x, y) {
-		return -1
-	}
-	if i := s.index(y); i < s.count {
-		return i
-	}
-	return -1
-}
-
 func (a *app) overView(x, y int) bool {
 	if !a.viewShown() {
 		return false
 	}
 	l := a.viewLayout()
-	return a.viewAt(x, y) >= 0 || l.close.has(x, y) || l.refresh.has(x, y)
+	return a.sidebarRow(sidebarPane{l.list, viewRows}, x, y) >= 0 || l.close.has(x, y) || l.refresh.has(x, y)
 }
 
 func (a *app) pressView(e event) bool {
@@ -484,7 +470,7 @@ func (a *app) pressView(e event) bool {
 		return false // the sidebar's scrollbars share their code
 	}
 	a.paint = true
-	i := a.viewAt(e.x, e.y)
+	i := a.sidebarRow(sidebarPane{l.list, viewRows}, e.x, e.y)
 	switch {
 	case e.button == 1 && l.close.has(e.x, e.y):
 		a.closeExtensionView()
@@ -573,7 +559,7 @@ func (a *app) viewKey(e event) bool {
 
 func (a *app) drawView() {
 	v, l := a.extensions.view, a.viewLayout()
-	s, hover := l.list, a.sidebarHover()
+	hover := a.sidebarHover()
 	a.clip = l.area
 	a.fillBox(l.area, a.pane)
 	a.fill(0, l.area.y, l.area.w, gitHeaderHeight, a.top)
@@ -583,30 +569,12 @@ func (a *app) drawView() {
 	a.toolIcon(l.refresh, iconReset, hover && l.refresh.has(a.mx, a.my), v.top.load != 0 && len(v.top.children) > 0)
 	a.toolIcon(l.close, iconTabClose, hover && l.close.has(a.mx, a.my), false)
 
-	s.bound()
-	a.clip = box{0, s.top(), l.area.w, s.height}
-	if track := a.sidebarTrack(s); track.w > 0 {
-		a.clip.w = track.x
-	}
-	a.shiftY = s.shift(a.scale)
-	over := -1
-	if hover {
-		over = a.viewAt(a.mx, a.my)
-	}
-	for i := max(0, s.index(s.top()-1)); i < s.count; i++ {
-		y := s.origin() + i*s.stride
-		if y > s.top()+s.height {
-			break
-		}
-		a.drawViewRow(v, i, y, s.stride, i == over)
-	}
-	a.shiftY = scrollShift{}
-	a.clip = l.area
-	a.drawScrollbar(a.sidebarScrollbar(s), a.Width, a.drag == "viewScroll" || hover && a.sidebarTrack(s).has(a.mx, a.my))
+	a.drawSidebarRows(sidebarPane{l.list, viewRows}, hover, a.drawViewRow)
 	a.full()
 }
 
-func (a *app) drawViewRow(v *extensionView, i, y, h int, over bool) {
+func (a *app) drawViewRow(i, y, h int, over bool) {
+	v := a.extensions.view
 	r, mid := v.rows[i], y+h/2
 	if i == v.at && (r.node != nil || r.bad) {
 		a.fill(0, y, a.Width, h, a.active)

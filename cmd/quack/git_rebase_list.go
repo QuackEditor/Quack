@@ -499,20 +499,6 @@ func (a *app) rebaseLayout() rebaseLayout {
 
 func (a *app) rebasePane() sidebarPane { return sidebarPane{a.rebaseLayout().list, rebaseRows} }
 
-func (a *app) rebaseAt(x, y int) int {
-	if !a.rebaseShown() {
-		return -1
-	}
-	s := a.rebaseLayout().list
-	if x < 0 || x >= a.Width-splitGrab || y < s.top()+s.pad || y >= s.top()+s.height || a.sidebarTrack(s).has(x, y) {
-		return -1
-	}
-	if i := s.index(y); i < s.count {
-		return i
-	}
-	return -1
-}
-
 // Room for the longest action and its arrow.
 func (a *app) rebaseActionWidth() int {
 	w := 0
@@ -532,7 +518,7 @@ func (a *app) rebasePointer(x, y int) (int, bool) {
 		return cursorArrow, false
 	case l.message.frame.has(x, y):
 		return cursorText, true
-	case a.rebaseAt(x, y) >= 0, l.start.has(x, y), l.cancel.has(x, y):
+	case a.sidebarRow(sidebarPane{l.list, rebaseRows}, x, y) >= 0, l.start.has(x, y), l.cancel.has(x, y):
 		return cursorHand, true
 	}
 	return cursorArrow, true
@@ -547,7 +533,7 @@ func (a *app) pressRebase(e event) bool {
 		return false // the sidebar's scrollbars share their code
 	}
 	a.paint = true
-	if i := a.rebaseAt(e.x, e.y); i >= 0 {
+	if i := a.sidebarRow(sidebarPane{l.list, rebaseRows}, e.x, e.y); i >= 0 {
 		a.focus = rebaseFocus
 		a.selectRebase(i)
 		switch {
@@ -686,7 +672,6 @@ func (a *app) rebaseKey(e event) bool {
 
 func (a *app) drawRebase() {
 	e, l := a.rebase, a.rebaseLayout()
-	s, hover := l.list, a.sidebarHover()
 	a.clip = l.area
 	a.fillBox(l.area, a.pane)
 	a.fill(0, l.area.y, l.area.w, gitHeaderHeight, a.top)
@@ -703,26 +688,7 @@ func (a *app) drawRebase() {
 	}
 	a.note(34, mid+4, a.fitName(&a.small, title, right-34), a.fg)
 
-	s.bound()
-	a.clip = box{0, s.top(), l.area.w, s.height}
-	if track := a.sidebarTrack(s); track.w > 0 {
-		a.clip.w = track.x
-	}
-	a.shiftY = s.shift(a.scale)
-	over := -1
-	if hover {
-		over = a.rebaseAt(a.mx, a.my)
-	}
-	for i := max(0, s.index(s.top()-1)); i < s.count; i++ {
-		y := s.origin() + i*s.stride
-		if y > s.top()+s.height {
-			break
-		}
-		a.drawRebaseRow(i, y, s.stride, i == over)
-	}
-	a.shiftY = scrollShift{}
-	a.clip = l.area
-	a.drawScrollbar(a.sidebarScrollbar(s), a.Width, a.drag == "rebaseScroll" || hover && a.sidebarTrack(s).has(a.mx, a.my))
+	a.drawSidebarRows(sidebarPane{l.list, rebaseRows}, a.sidebarHover(), a.drawRebaseRow)
 
 	if e.text != nil {
 		a.drawMessage(&e.field, l.message, "Commit message…", a.focus == rebaseMessage)

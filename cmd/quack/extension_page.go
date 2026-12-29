@@ -422,20 +422,10 @@ func (a *app) pageKey(e event) bool {
 		}
 	case e.ctrl && !e.shift && e.key == "A":
 		c.selection = cursor{0, len(c.text)}
-	case e.key == "Home":
-		a.scrollTo(s, 0)
-	case e.key == "End":
-		a.scrollTo(s, float64(s.limit()))
-	case e.ctrl:
-		return false
-	case e.key == "Up":
-		a.scrollPage(s, -1)
-	case e.key == "Down":
-		a.scrollPage(s, 1)
-	case e.key == "PageUp", e.key == "PageDown":
-		a.scrollPage(s, e.pageDirection()*s.pageStep())
 	default:
-		return false
+		if !a.scrollPageKey(e, s, 0) {
+			return false
+		}
 	}
 	a.paint = true
 	return true

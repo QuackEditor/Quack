@@ -16,14 +16,7 @@ func (a *app) historyAt(x, y int) int {
 	if h == nil || x < 0 || x >= a.Width-splitGrab || a.wantsResults() || a.rebaseShown() {
 		return -1
 	}
-	s := a.commitPane().scrollList
-	if y < max(s.top(), s.origin()) || y >= s.top()+s.height || a.sidebarTrack(s).has(x, y) {
-		return -1
-	}
-	if i := s.index(y); i >= 0 && i < s.count {
-		return i
-	}
-	return -1
+	return a.sidebarRow(a.commitPane(), x, y)
 }
 
 func (a *app) historyKey(e event) {

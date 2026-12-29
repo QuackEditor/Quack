@@ -882,20 +882,10 @@ func (a *app) overviewKey(e event) bool {
 		o.anchor, o.head, o.picked = overviewSpot{}, overviewSpot{len(o.files), 0}, true
 	case e.key == "F7":
 		a.stepOverview(e.shift)
-	case e.key == "Home":
-		a.scrollTo(s, 0)
-	case e.key == "End":
-		a.scrollTo(s, float64(s.limit()))
-	case e.ctrl:
-		return false
-	case e.key == "Up":
-		a.scrollPage(s, -1)
-	case e.key == "Down":
-		a.scrollPage(s, 1)
-	case e.key == "PageUp", e.key == "PageDown":
-		a.scrollPage(s, e.pageDirection()*max(1, s.pageStep()-2)) // under the pinned header
 	default:
-		return false
+		if !a.scrollPageKey(e, s, 2) {
+			return false
+		}
 	}
 	a.paint = true
 	return true

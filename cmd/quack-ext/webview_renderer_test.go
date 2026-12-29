@@ -39,6 +39,11 @@ func testWebViewRenderer(t *testing.T, id int, probe string) {
  button.addEventListener('click',()=>{button.classList.add('active');field.focus();quack.postMessage("clicked")})
  field.oninput=()=>quack.postMessage(field.value)
  quack.onMessage(x=>{
+   if(x==="request-focus"){
+     field.blur()
+     field.focus()
+     return quack.postMessage([document.hasFocus(),document.activeElement===field,field.matches(":focus")])
+   }
    if(x!=="metrics") return quack.postMessage(x)
    const root=getComputedStyle(document.documentElement)
    const child=getComputedStyle(button)
@@ -84,7 +89,6 @@ func testWebViewRenderer(t *testing.T, id int, probe string) {
 	off := id%2*extbridge.WebFrameBytes + 4*(20*200+20)
 	send("size 200 120 1 1")
 	send("html " + data.HTML)
-	send("focus 1")
 	wait := func(want string, color []byte) {
 		t.Helper()
 		for want != "" || color != nil {
@@ -108,11 +112,22 @@ func testWebViewRenderer(t *testing.T, id int, probe string) {
 		}
 	}
 	wait("ready", []byte{255, 0, 0, 255})
+	// A restored sidebar may select a field before Quack gives it focus.
+	requestFocus := "message " + base64.StdEncoding.EncodeToString([]byte(`{"payload":"request-focus"}`))
+	send(requestFocus)
+	wait(`[false,true,false]`, nil)
+	send("focus 1")
+	send(requestFocus)
+	wait(`[true,true,true]`, nil)
 	send("pointer 1 256 1 1 20 20 0 0")
 	send("pointer 2 0 1 1 20 20 0 0")
 	wait(`"clicked"`, []byte{0, 0, 255, 255})
 	send("text " + base64.StdEncoding.EncodeToString([]byte("λ")))
 	wait(`"λ"`, nil)
+	send("focus 0")
+	send(requestFocus)
+	wait(`[false,true,false]`, nil)
+	send("focus 1")
 	send("message " + base64.StdEncoding.EncodeToString([]byte(`{"payload":"ping"}`)))
 	wait(`"ping"`, nil)
 	// Theme updates must rescale rem units in an already loaded document.

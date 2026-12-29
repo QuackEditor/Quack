@@ -29,13 +29,18 @@ func testWebViewRenderer(t *testing.T, probe string) {
 		return
 	}
 	const manifest = `{"id":"test.embedded","name":"Panel","version":"1.0.0","api":7,"main":"main.ts","commands":{"show":{"title":"Show"}},"webviews":{"panel":{"entry":"panel.html","title":"Panel"}}}`
-	html := `<style>body{margin:0}div{width:80px;height:40px;background:red}.active{background:blue}</style>
+	html := `<style>body{margin:0}div{width:80px;font-size:2rem;height:40px;background:red}.active{background:blue}</style>
  <div id="target"></div><input id="field"><script>
  ` + probe + `
  const button=document.querySelector('#target'),field=document.querySelector('#field')
  button.addEventListener('click',()=>{button.classList.add('active');field.focus();quack.postMessage("clicked")})
  field.oninput=()=>quack.postMessage(field.value)
- quack.onMessage(x=>quack.postMessage(x))
+ quack.onMessage(x=>{
+   if(x!=="metrics") return quack.postMessage(x)
+   const root=getComputedStyle(document.documentElement)
+   const child=getComputedStyle(button)
+   quack.postMessage([root.fontSize,child.fontSize,child.fontFamily])
+ })
  </script>`
 	dir := extension(t, manifest, map[string]string{"panel.html": html})
 	m, err := extbridge.ParseManifest([]byte(manifest))
@@ -107,6 +112,16 @@ func testWebViewRenderer(t *testing.T, probe string) {
 	wait(`"λ"`, nil)
 	send("message " + base64.StdEncoding.EncodeToString([]byte(`{"payload":"ping"}`)))
 	wait(`"ping"`, nil)
+	// Theme updates must rescale rem units in an already loaded document.
+	for _, tc := range []struct{ size, twice, font string }{
+		{"12.5px", "25px", "sans-serif"},
+		{"15px", "30px", "monospace"},
+	} {
+		theme := fmt.Sprintf(`{"theme":{"size":"%s","font":"%s"}}`, tc.size, tc.font)
+		send("message " + base64.StdEncoding.EncodeToString([]byte(theme)))
+		send("message " + base64.StdEncoding.EncodeToString([]byte(`{"payload":"metrics"}`)))
+		wait(fmt.Sprintf(`["%s","%s","%s"]`, tc.size, tc.twice, tc.font), nil)
+	}
 	send("hide")
 	send("size 300 180 1.5 1")
 	for {

@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 
 	"github.com/QuackEditor/Quack/internal/extbridge"
@@ -19,51 +20,91 @@ type extensionWeb struct {
 	theme             webTheme
 }
 
-type savedWebSide struct {
+type savedWebView struct {
 	Extension, View string
-	Width           int `json:",omitempty"`
-	generation      int // only meaningful in the current window
+	Width           int    `json:",omitempty"` // right sidebar
+	Index           int    `json:",omitempty"` // among the tabs kept by checkpointTabs
+	Used            int    `json:",omitempty"`
+	Pinned          bool   `json:",omitempty"`
+	Active          bool   `json:",omitempty"`
+	run             uint64 // pending in this window only
 }
 
-// A restart or another reload can interrupt discovery or activation. Keep
-// the pending view only while no newer browser has replaced it.
-func (a *app) saveWebSide() *savedWebSide {
-	v := &a.web
-	if p := v.panes[webSide]; p != nil {
-		if w := p.extension; w != nil {
-			return &savedWebSide{Extension: w.owner.ID, View: w.name, Width: v.requested, generation: v.generation}
-		}
+func (a *app) saveWebView(slot int) *savedWebView {
+	p := a.web.panes[slot]
+	if p == nil {
+		// A second restart can interrupt discovery or activation.
+		return a.extensions.reopen[slot]
+	}
+	w := p.extension
+	if w == nil {
 		return nil
 	}
-	if s := a.extensions.reopenSide; s != nil && s.generation == v.generation {
+	s := &savedWebView{Extension: w.owner.ID, View: w.name}
+	if slot == webSide {
+		s.Width = a.web.requested
 		return s
 	}
-	for _, r := range a.extensions.runs {
-		if s := r.reopenSide; s != nil && !r.cancelled && s.generation == v.generation {
+	for i, t := range a.Tabs {
+		if t.page == nil {
+			s.Index++
+		} else if t.page.web {
+			s.Used, s.Pinned, s.Active = t.Used, t.Pinned, i == a.Active
 			return s
 		}
 	}
 	return nil
 }
 
-// Ask the new host for the packaged page without repeating the command
-// that opened it. A different browser opened during reload takes priority.
-func (a *app) reopenWebSide() {
+// Ask for fresh packaged pages without repeating the commands that opened
+// them. Either view can arrive first, even when both share one extension.
+func (a *app) reopenWebViews() {
 	x := &a.extensions
-	s := x.reopenSide
-	x.reopenSide = nil
-	if s == nil || a.web.generation != s.generation || a.web.panes[webSide] != nil {
-		return
-	}
-	ext := x.byID(s.Extension)
-	if ext == nil || !a.extensionAllowed(ext) || a.remote != nil || webDownloadSize() == 0 {
-		return
-	}
-	if spec, ok := ext.WebViews[s.View]; ok {
-		q := extbridge.Run{View: s.View, Action: "reopen"}
-		if id := a.launchExtension(ext, spec.Title, extbridge.WebMessage, q); id != 0 {
-			x.runs[id].reopenSide = s
+	for slot, s := range x.reopen {
+		if s == nil || s.run != 0 {
+			continue
 		}
+		x.reopen[slot] = nil
+		ext := x.byID(s.Extension)
+		if ext == nil || !a.extensionAllowed(ext) || a.remote != nil || webDownloadSize() == 0 {
+			continue
+		}
+		spec, ok := ext.WebViews[s.View]
+		if !ok {
+			continue
+		}
+		q := extbridge.Run{View: s.View, Action: "reopen", Location: "right"}
+		if slot == webTab {
+			q.Location = "tab"
+		}
+		if id := a.launchExtension(ext, spec.Title, extbridge.WebMessage, q); id != 0 {
+			s.run = id
+			x.runs[id].reopen = true
+			x.reopen[slot] = s
+		}
+	}
+}
+
+// A manual open or move takes priority over a late restore, even if the
+// user closes the new browser before the old request finishes.
+func (a *app) claimWeb(slot int, w *extensionWeb) {
+	for at, s := range a.extensions.reopen {
+		if s != nil && (slot == at || s.Extension == w.owner.ID && s.View == w.name) {
+			a.extensions.reopen[at] = nil
+		}
+	}
+}
+
+func (a *app) restoreWebTab(s *savedWebView, title string) {
+	t := newWebTab(title)
+	t.Pinned, t.Used = s.Pinned, s.Used
+	i := clamp(s.Index, 0, len(a.Tabs))
+	a.Tabs = slices.Insert(a.Tabs, i, t)
+	if i <= a.Active && len(a.Tabs) > 1 {
+		a.Active++ // keep the same document selected
+	}
+	if s.Active && a.undisturbed() {
+		a.showTab(i)
 	}
 }
 
@@ -138,6 +179,7 @@ func (a *app) moveWeb(from int) error {
 	if v.panes[to] != nil {
 		return webOccupied(to)
 	}
+	a.claimWeb(to, v.panes[from].extension)
 	v.panes[to], v.panes[from] = v.panes[from], nil
 	if from == webTab {
 		a.removeTab(a.webTabIndex(), false)
@@ -202,15 +244,20 @@ func (c *extensionClient) webRequest(m extbridge.Message) func(*app) {
 				slot = webTab
 			}
 			w := &extensionWeb{owner: r.ext, name: q.View, title: spec.Title, html: q.HTML, client: c}
-			if s := r.reopenSide; s != nil {
-				if slot != webSide || q.View != s.View || a.web.generation != s.generation || a.web.panes[webSide] != nil {
-					fail(extbridge.Cancelled, "The sidebar changed")
+			if r.reopen {
+				s := a.extensions.reopen[slot]
+				if s == nil || s.run != q.Run || s.View != q.View || a.web.panes[slot] != nil {
+					fail(extbridge.Cancelled, "The WebView changed")
 					return
 				}
-				a.createWeb(webSide, w)
-				a.web.requested = s.Width
+				a.createWeb(slot, w)
+				if slot == webTab {
+					a.restoreWebTab(s, w.title)
+				} else {
+					a.web.requested = s.Width
+				}
 				a.paint = true
-				c.reply(m.ID, a.web.panes[webSide].id, nil)
+				c.reply(m.ID, a.web.panes[slot].id, nil)
 				return
 			}
 			p, err := a.showExtensionWeb(slot, w)

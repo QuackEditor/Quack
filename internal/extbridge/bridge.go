@@ -116,6 +116,7 @@ type Run struct {
 	Allowed  string          `json:"allowed,omitempty"` // digest of the rights that the user agreed to
 	Command  string          `json:"command,omitempty"`
 	View     string          `json:"view,omitempty"`
+	Location string          `json:"location,omitempty"`
 	Item     string          `json:"item,omitempty"` // or the parent of the items to list
 	Action   string          `json:"action,omitempty"`
 }

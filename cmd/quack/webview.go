@@ -82,6 +82,7 @@ func (a *app) createWeb(slot int, ext *extensionWeb) {
 	if other := v.panes[1-slot]; other != nil && other.id%2 == buffer {
 		buffer = 1 - buffer
 	}
+	a.claimWeb(slot, ext)
 	v.generation++
 	v.panes[slot] = &webPane{id: 2*v.generation + buffer, extension: ext}
 	if v.client == nil {
@@ -98,12 +99,16 @@ func (a *app) webTabIndex() int {
 	return -1
 }
 
+func newWebTab(title string) *tab {
+	return &tab{Name: "\x00webview", Title: title, Untitled: true, page: &extensionPage{web: true, title: title}}
+}
+
 func (a *app) revealWeb(slot int) {
 	if slot == webTab {
 		i := a.webTabIndex()
 		if i < 0 {
 			title := a.web.panes[slot].extension.title
-			i = a.insertTabs(&tab{Name: "\x00webview", Title: title, Untitled: true, page: &extensionPage{web: true, title: title}})
+			i = a.insertTabs(newWebTab(title))
 		}
 		a.showTab(i)
 	}

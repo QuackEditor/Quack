@@ -373,7 +373,7 @@ func webSideApp(t *testing.T) *app {
 	helper := webHelper
 	webHelper = func() string { return "quack-webview" }
 	t.Cleanup(func() { webHelper = helper })
-	a := manifestApp(t, `{"id":"test.chat","name":"Chat","version":"1.0.0","api":7,"main":"chat.ts","commands":{"show":{"title":"Show"}},"webviews":{"chat":{"entry":"chat.html","title":"Chat"}}}`)
+	a := manifestApp(t, `{"id":"test.chat","name":"Chat","version":"1.0.0","api":7,"main":"chat.ts","commands":{"show":{"title":"Show"}},"webviews":{"chat":{"entry":"chat.html","title":"Chat"},"tools":{"entry":"tools.html","title":"Tools"}}}`)
 	x := &a.extensions
 	ext := x.installed[0]
 	a.allowExtension(ext)
@@ -449,6 +449,95 @@ func TestWorldWebSide(t *testing.T) {
 		}
 		b.stopExtensions()
 		b.session.close()
+	}
+}
+
+func TestWorldWebTab(t *testing.T) {
+	a := webSideApp(t)
+	a.session.capture = a.captureWorld
+	a.keepPreview()
+	must(t, a.moveWeb(webSide))
+	a.current().Pinned = true
+	a.open("b.txt")
+	ext := a.extensions.installed[0]
+	a.web.panes[webSide] = &webPane{id: 5, extension: &extensionWeb{owner: ext, client: a.extensions.client, name: "tools"}}
+	a.web.requested = 407
+
+	for _, test := range []struct {
+		name, file                   string
+		active, interrupt, sideFirst bool
+	}{
+		{name: "active", active: true},
+		{name: "background", sideFirst: true},
+		{name: "explicit file", file: "a.txt", active: true},
+		{name: "changed tabs during activation", active: true, interrupt: true, sideFirst: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			a.activate(2)
+			if test.active {
+				a.activate(1)
+			}
+			must(t, a.persist())
+			data, err := os.ReadFile(a.state)
+			must(t, err)
+			b := scrollApp()
+			b.session = &session{root: a.root, state: a.state}
+			must(t, json.Unmarshal(data, b.session))
+			t.Cleanup(func() { b.web.stop(); b.stopExtensions(); b.session.close() })
+			b.loadProject(test.file)
+			b.pollWorld()
+			if len(b.Tabs) != 2 || b.extensions.client != nil || b.captureWorld().WebTab == nil {
+				t.Fatal("expected only the files before discovery")
+			}
+			c := newExtensionClient()
+			b.extensions.client, b.extensions.runs = c, make(map[uint64]*extensionRun)
+			b.scanExtensions()
+			waitExtensions(t, b, "WebView discovery", func() bool { return b.extensions.scanning == nil })
+			if len(c.out) != 2 {
+				t.Fatal("expected two reopen requests", len(c.out))
+			}
+			if test.interrupt {
+				b.interruptWorld()
+				b.activate(0)
+			}
+			current, focus := b.current(), b.focus
+			ctx, cancel := context.WithCancel(context.Background())
+			b.web.client = &webClient{ctx: ctx, cancel: cancel}
+			requests := []extbridge.Message{<-c.out, <-c.out}
+			if test.sideFirst {
+				requests[0], requests[1] = requests[1], requests[0]
+			}
+			for _, m := range requests {
+				var q extbridge.Run
+				must(t, json.Unmarshal(m.Data, &q))
+				if m.Method != extbridge.WebMessage || q.Action != "reopen" || m.Extension != ext.ID {
+					t.Fatal(m, q)
+				}
+				show := webRequest{Run: m.ID, View: q.View, Location: q.Location, HTML: "fresh"}
+				c.webRequest(extbridge.Message{ID: 1, Method: "webviews.show", Extension: m.Extension, Data: extbridge.Data(show)})(b)
+				if reply := <-c.out; reply.Error != nil {
+					t.Fatal(reply.Error)
+				}
+				b.finishExtension(m.ID, nil)
+				if w := b.captureWorld(); w.WebTab == nil || w.WebSide == nil {
+					t.Fatal("lost a view during activation")
+				}
+			}
+			if len(b.Tabs) != 3 || b.webTabIndex() != 1 || b.Tabs[1].Title != "Chat" || !b.Tabs[1].Pinned || b.web.requested != 407 || b.web.panes[webSide].extension.name != "tools" {
+				t.Fatal("lost tab order, pin or sidebar", b.Tabs, b.web)
+			}
+			if test.active && test.file == "" && !test.interrupt {
+				if b.Active != 1 || b.webInput() != b.web.panes[webTab] {
+					t.Fatal("did not select the active WebView")
+				}
+			} else if b.current() != current || b.focus != focus {
+				t.Fatal("stole focus from a document")
+			}
+			b.removeTab(1, false)
+			if w := b.captureWorld(); w.WebTab != nil || w.WebSide == nil {
+				t.Fatal("closing the tab changed the wrong saved view")
+			}
+		})
 	}
 }
 

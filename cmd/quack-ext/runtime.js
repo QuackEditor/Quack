@@ -448,7 +448,7 @@ return {
       switch (method) {
         case "webviews.message": {
           if (q.action === "reopen") {
-            await context(id, signal).showWebView(q.view)
+            await context(id, signal).showWebView(q.view, { location: q.location })
             break
           }
           const view = webInstance(q.instance)

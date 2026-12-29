@@ -28,7 +28,8 @@ type world struct {
 	Graph     *savedHistory       `json:",omitempty"` // in the panel
 	Commit    *savedDiff          `json:",omitempty"`
 	View      *savedExtensionView `json:",omitempty"` // of an extension
-	WebSide   *savedWebSide       `json:",omitempty"`
+	WebTab    *savedWebView       `json:",omitempty"`
+	WebSide   *savedWebView       `json:",omitempty"`
 	// Back closed the commit beside a kept comparison.
 	Alone                 bool         `json:",omitempty"`
 	Previous              []byte       `json:",omitempty"`
@@ -208,7 +209,8 @@ func (a *app) captureWorld() *world {
 	if v := a.extensions.view; v != nil {
 		w.View = v.save()
 	}
-	w.WebSide = a.saveWebSide()
+	w.WebTab = a.saveWebView(webTab)
+	w.WebSide = a.saveWebView(webSide)
 	if a.graph != nil {
 		w.Graph = a.graph.save()
 	}
@@ -220,8 +222,7 @@ func (a *app) captureWorld() *world {
 
 // What the world remembers without showing it.
 func (a *app) recallWorld(w *world) {
-	// Opening a specific file also restores the right sidebar after the scan.
-	a.extensions.reopenSide = w.WebSide
+	a.extensions.reopen[webTab], a.extensions.reopen[webSide] = w.WebTab, w.WebSide
 	places := func(saved []savedPlace) (list locations) {
 		for _, p := range saved[max(0, len(saved)-64):] {
 			list = append(list, p.location())
@@ -286,6 +287,14 @@ func (a *app) restoreFocus(focus string) {
 	}
 	if !ok {
 		a.focus = old
+	}
+}
+
+// Keep loading the WebView, but no longer select it over the user's work.
+func (a *app) interruptWorld() {
+	a.returning = nil
+	if s := a.extensions.reopen[webTab]; s != nil {
+		s.Active = false
 	}
 }
 

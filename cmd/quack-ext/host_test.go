@@ -914,14 +914,16 @@ export function activate() {
 }`)
 	must(t, os.WriteFile(filepath.Join(w.dir, "quack.json"), []byte(`{"id":"test.ext","name":"Chat","version":"1.0.0","api":7,"main":"src/main.ts","commands":{"show":{"title":"Show"}},"webviews":{"chat":{"entry":"chat.html","title":"Chat"}}}`), 0600))
 	must(t, os.WriteFile(filepath.Join(w.dir, "chat.html"), []byte("fresh"), 0600))
-	id := w.call(extbridge.WebMessage, extbridge.Run{View: "chat", Action: "reopen"})
-	m := w.receive()
-	var q struct{ View, Location, HTML string }
-	if m.Method != "webviews.show" || json.Unmarshal(m.Data, &q) != nil || q.View != "chat" || q.Location != "right" || q.HTML == "" {
-		t.Fatal(m.Method, m.Error, string(m.Data))
-	}
-	w.send(extbridge.Message{ID: m.ID, Kind: extbridge.Reply, Data: extbridge.Data(2)})
-	if err := w.reply(id).Error; err != nil {
-		t.Fatal(err)
+	for _, location := range []string{"right", "tab"} {
+		id := w.call(extbridge.WebMessage, extbridge.Run{View: "chat", Action: "reopen", Location: location})
+		m := w.receive()
+		var q struct{ View, Location, HTML string }
+		if m.Method != "webviews.show" || json.Unmarshal(m.Data, &q) != nil || q.View != "chat" || q.Location != location || q.HTML == "" {
+			t.Fatal(m.Method, m.Error, string(m.Data))
+		}
+		w.send(extbridge.Message{ID: m.ID, Kind: extbridge.Reply, Data: extbridge.Data(2)})
+		if err := w.reply(id).Error; err != nil {
+			t.Fatal(err)
+		}
 	}
 }

@@ -694,8 +694,9 @@ func openSession(root string) (*session, error) {
 	return s, nil
 }
 
-// Rendered pages belong to a running extension. Restore the last used
-// document instead and never start an extension during session recovery.
+// Rendered pages belong to a running extension. Save the last used
+// document as a fallback. The world remembers WebViews separately so
+// opening a session never has to wait for an extension.
 func (s *session) checkpointTabs() ([]*tab, int) {
 	first := slices.IndexFunc(s.Tabs, func(t *tab) bool { return t.page != nil })
 	if first < 0 {

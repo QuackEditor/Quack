@@ -99,7 +99,7 @@ type extensionStatus struct {
 // Everything here belongs to the UI thread, except for the client's channels.
 type extensionStore struct {
 	webWorkers sync.WaitGroup
-	reopenSide *savedWebSide
+	reopen     [2]*savedWebView
 	hint       *hintRequest
 	hintWork   chan func(*app)
 	link       string // waits for a local project and an idle prompt
@@ -136,7 +136,7 @@ type extensionStore struct {
 
 type extensionRun struct {
 	web          *webPane
-	reopenSide   *savedWebSide
+	reopen       bool
 	selection    *selectionSnapshot
 	view         *extensionView
 	cancelled    bool
@@ -714,9 +714,8 @@ func (c *extensionClient) running(a *app, m extbridge.Message, id uint64) *exten
 		c.reply(m.ID, nil, extbridge.Errorf(extbridge.Cancelled, "The command has finished"))
 		return nil
 	}
-	// Restoring the existing sidebar never takes focus, even if the user
-	// started typing while the new host was activating.
-	if r.reopenSide != nil && m.Method == "webviews.show" {
+	// Restore a saved view in the background if the user has moved on.
+	if r.reopen && m.Method == "webviews.show" {
 		return r
 	}
 	if r.origin != a.extensionOrigin() || !a.undisturbed() {
@@ -1213,8 +1212,14 @@ func (a *app) runExtensionCommand(c command) bool {
 }
 
 func (a *app) reloadExtensions() {
-	a.extensions.reopenSide = a.saveWebSide()
+	saved := [2]*savedWebView{webTab: a.saveWebView(webTab), webSide: a.saveWebView(webSide)}
 	a.stopExtensions()
+	for _, s := range saved {
+		if s != nil {
+			s.run = 0
+		}
+	}
+	a.extensions.reopen = saved
 	a.extensions.crashes = nil
 	a.scanExtensions()
 	a.message("Extensions reloaded")
@@ -1434,6 +1439,13 @@ func (a *app) finishExtension(id uint64, err *extbridge.Error) {
 		c.query.cancel()
 	}
 	delete(a.extensions.runs, id)
+	if r.reopen {
+		for slot, s := range a.extensions.reopen {
+			if s != nil && s.run == id {
+				a.extensions.reopen[slot] = nil
+			}
+		}
+	}
 	if r.picker != nil && a.picker == r.picker {
 		r.ask, r.picker = 0, nil
 		a.finishCommands(false)
@@ -1458,6 +1470,7 @@ func (a *app) extensionsStopped(c *extensionClient, text string) {
 	if x.client != c {
 		return
 	}
+	a.extensions.reopen = [2]*savedWebView{}
 	a.closeExtensionWebViews("")
 	x.client = nil
 	a.clearAnnotations("")
@@ -1488,6 +1501,7 @@ func (a *app) extensionsStopped(c *extensionClient, text string) {
 
 // Returns at once. The host ends when its input closes, or is killed.
 func (a *app) stopExtensions() {
+	a.extensions.reopen = [2]*savedWebView{}
 	a.closeExtensionWebViews("")
 	a.cancelHints()
 	if p := a.extensions.page; p != nil && p.owner != nil {
@@ -1520,7 +1534,7 @@ func (a *app) pollExtensions(now time.Time) {
 			x.scanning, x.extensionScan = nil, s
 			a.checkServers()
 			a.extensionsFound()
-			a.reopenWebSide()
+			a.reopenWebViews()
 			if len(s.problems) > 0 {
 				a.notify(iconWarning, "Extensions · "+extensionText(s.problems[0], 200))
 			} else if x.done != "" {

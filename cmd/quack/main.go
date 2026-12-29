@@ -317,7 +317,7 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 			case evRaise:
 				win.raise()
 				if ev.file != "" {
-					a.returning = nil
+					a.interruptWorld()
 					a.openRequestedFile(ev.file)
 				}
 			case evQuit:
@@ -376,17 +376,17 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 			case evKey, evKeyUp:
 				a.setSymbolModifier(ev)
 				if ev.kind == evKey {
-					a.returning = nil // the user has moved on
+					a.interruptWorld() // the user has moved on
 					a.keyboardInput()
 					a.key(ev)
 				}
 			case evText:
-				a.returning = nil
+				a.interruptWorld()
 				a.keyboardInput()
 				a.typed(ev.key)
 			case evMouse, evDown, evUp, evWheel:
 				if ev.kind == evDown || ev.kind == evWheel {
-					a.returning = nil // but not the release that opened the project
+					a.interruptWorld() // but not the release that opened the project
 				}
 				if ev.kind != evMouse {
 					a.blink.restart()
@@ -547,6 +547,7 @@ func (a *app) loadProject(file string) {
 	a.setFontBase(a.prefs.FontSize)
 	a.rebuild()
 	if file != "" {
+		a.interruptWorld()
 		a.open(file)
 	} else {
 		a.activate(a.Active)

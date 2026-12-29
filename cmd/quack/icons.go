@@ -62,6 +62,8 @@ const (
 	iconWrap
 	iconCollapseAll
 	iconExternal
+	iconDockRight
+	iconMoveToTab
 	iconMatchCase
 	iconWholeWord
 	iconRegexp
@@ -129,7 +131,7 @@ func (p *painter) iconMask(id symbol) *image.Alpha {
 	center := float64(size / 2)
 	switch id {
 	case iconBranch, iconGitDiff, iconPencil, iconFile, iconWrap, iconMaximize, iconMinimize, iconRestore, iconCollapseAll, iconExternal, iconNewFile, iconNewFolder, iconFolder, iconFolderOpen, iconDuplicate, iconClipboard, iconTrash, iconSave, iconSaveAll, iconDownload, iconMerge, iconUseBoth, iconCheckout, iconCompare, iconRebase,
-		iconCommit, iconStash, iconRemote, iconUpload, iconChecked, iconUnchecked, iconPalette, iconEditor, iconMouse, iconWrench:
+		iconCommit, iconStash, iconRemote, iconUpload, iconChecked, iconUnchecked, iconPalette, iconEditor, iconMouse, iconWrench, iconDockRight, iconMoveToTab:
 		// Align the edges of straight strokes to whole device pixels.
 		pen = math.Max(1, math.Round(1.15*s))
 		center += math.Mod(pen, 2) / 2
@@ -452,6 +454,17 @@ func (p *painter) iconMask(id symbol) *image.Alpha {
 		}
 	case iconCheck:
 		stroke(-5, 0, -1, 4, 5, -4)
+	case iconDockRight, iconMoveToTab:
+		stroke(-7, -6, 7, -6, 7, 6, -7, 6, -7, -6)
+		if id == iconDockRight {
+			stroke(3, -6, 3, 6)
+			stroke(-5, 0, 0, 0)
+			stroke(-2, -2, 0, 0, -2, 2)
+		} else {
+			stroke(-1, -6, 1, -3, 7, -3)
+			stroke(3, 1, -3, 1)
+			stroke(-1, -1, -3, 1, -1, 3)
+		}
 	case iconExternal:
 		// An open box with an arrow leaving its corner.
 		stroke(-1, -5, -5, -5, -5, 5, 5, 5, 5, 1)

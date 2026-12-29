@@ -112,7 +112,7 @@ On Linux x86-64 or ARM64, [extensions](extensions.md#webviews) can open a WebVie
 
 Click **Download** the first time you open either view. Quack verifies [Nimbra’s WPE WebKit 2.54.5-2 archive](https://github.com/nimbra-mail/desktop/releases/tag/wpe-2.54.5-2) and installs it under `$XDG_DATA_HOME/quack/runtimes` (normally `~/.local/share/quack/runtimes`). The download is about 45 MB on x86-64 and 42 MB on ARM64. The runtime needs system libraries including GLib and libsoup 3, plus Bubblewrap and xdg-dbus-proxy for sandboxing. Extraction uses tar and xz.
 
-If you leave a WebView in the right sidebar, Quack reopens it at the same width when you reopen the project or restart Quack. The extension must still be installed and approved for the project. Close the sidebar or move the view to a tab to keep it from reopening.
+When you reopen a project or restart Quack, any WebView you left open returns to its tab or the right sidebar. Quack remembers the tab’s position and pin, which tab was active, and the sidebar width. If you open a file or start working while the extension loads, the WebView tab opens in the background. The extension must still be installed and approved for the project. Close a view to keep it from reopening.
 
 Each WebView has its own temporary browser session. Press `Escape` to return keyboard focus to the editor. Closing the last view stops the helper. The downloaded runtime stays on disk. The runtime has no automatic runtime updates.
 

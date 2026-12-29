@@ -82,6 +82,7 @@ func (a *app) createWeb(slot int, ext *extensionWeb) {
 	if other := v.panes[1-slot]; other != nil && other.id%2 == buffer {
 		buffer = 1 - buffer
 	}
+	a.claimWeb(slot, ext)
 	v.generation++
 	v.panes[slot] = &webPane{id: 2*v.generation + buffer, extension: ext}
 	if v.client == nil {
@@ -98,12 +99,16 @@ func (a *app) webTabIndex() int {
 	return -1
 }
 
+func newWebTab(title string) *tab {
+	return &tab{Name: "\x00webview", Title: title, Untitled: true, page: &extensionPage{web: true, title: title}}
+}
+
 func (a *app) revealWeb(slot int) {
 	if slot == webTab {
 		i := a.webTabIndex()
 		if i < 0 {
 			title := a.web.panes[slot].extension.title
-			i = a.insertTabs(&tab{Name: "\x00webview", Title: title, Untitled: true, page: &extensionPage{web: true, title: title}})
+			i = a.insertTabs(newWebTab(title))
 		}
 		a.showTab(i)
 	}
@@ -292,7 +297,7 @@ func (a *app) pollWeb() {
 	}
 }
 
-const webBar = 36
+const webBar = toolHeight
 
 // Reserve the right column before laying out the ordinary editor. The window
 // controls and tab strip still use the full width.
@@ -404,10 +409,10 @@ func (a *app) drawWebSide() {
 
 func (p *webPane) controls(sandboxHelp bool) (titleBox, move, close, action, guide box) {
 	b := p.area
-	y := b.y - webBar + 5
-	close = box{b.x + b.w - 31, y, 26, 26}
-	move = box{close.x - 103, y, 100, 26}
-	titleBox = box{b.x + 8, y, move.x - b.x - 13, 26}
+	y := b.y - webBar
+	close = box{b.x + b.w - 26, y, 26, webBar}
+	move = box{close.x - close.w, y, close.w, webBar}
+	titleBox = box{b.x, y, move.x - b.x, webBar}
 	action = box{b.x + (b.w-164)/2, b.y + b.h/2 + 12, 164, 32}
 	if sandboxHelp {
 		action.x, action.w = b.x+(b.w-202)/2, 80
@@ -445,14 +450,13 @@ func (a *app) drawWeb(slot int) {
 	}
 	a.fill(b.x, b.y-webBar, b.w, webBar, a.pane)
 	a.bottomLine(b.x, b.y, b.w, a.border)
-	label := p.extension.title
-	text := "Move to Tab"
+	icon := iconMoveToTab
 	if slot == webTab {
-		text = "Dock Right"
+		icon = iconDockRight
 	}
-	a.toolButton(move, text, false, a.overTool(move))
-	a.note(titleBox.x+8, titleBox.y+17, a.fitName(&a.small, label, max(0, titleBox.w-16)), a.fg)
-	a.closeButton(close, a.overTool(close))
+	a.note(titleBox.x+10, titleBox.y+webBar/2+4, a.fitName(&a.small, p.extension.title, max(0, titleBox.w-16)), a.fg)
+	a.toolIcon(move, icon, a.overTool(move), false)
+	a.toolIcon(close, iconTabClose, a.overTool(close), false)
 	if p.texture != 0 {
 		a.drawWebTexture(p)
 		return

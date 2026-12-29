@@ -59,7 +59,7 @@ typedef struct {
     int id;
     gpointer web, view, top;
     guint8 *pixels;
-    gboolean waiting, extension;
+    gboolean waiting, extension, focused;
     GBytes *pending;
     int width, height;
 } Pane;
@@ -151,11 +151,21 @@ static void page_message(gpointer manager, gpointer value, Pane *p) {
     g_free(text);
 }
 
+// Headless WPE can focus a view asynchronously after it becomes visible.
+// Only Quack knows which pane owns keyboard input.
+static void focus_changed(gpointer view, GParamSpec *spec, Pane *p) {
+    if (p->focused) return;
+    gboolean focused;
+    g_object_get(view, "has-focus", &focused, NULL);
+    if (focused) wpe_view_focus_out(view);
+}
+
 // Only a packaged page gets a handler. Keep it out of the web browser's
 // session and disallow remote resources, subframes, forms and navigation.
 static void open_pane(Pane *p, int id, gboolean extension) {
     p->id = id;
     p->extension = extension;
+    p->focused = FALSE;
     if (extension) {
         gpointer isolated = webkit_network_session_new_ephemeral();
         g_signal_connect(isolated, "download-started", G_CALLBACK(refuse_download), NULL);
@@ -178,6 +188,7 @@ static void open_pane(Pane *p, int id, gboolean extension) {
         p->top = wpe_display_create_toplevel(display, 1);
         wpe_view_set_toplevel(p->view, p->top);
     }
+    g_signal_connect(p->view, "notify::has-focus", G_CALLBACK(focus_changed), p);
     g_signal_connect(p->view, "buffer-rendered", G_CALLBACK(rendered), p);
     g_signal_connect(p->web, "decide-policy", G_CALLBACK(decide_policy), p);
     g_signal_connect(p->web, "notify::uri", G_CALLBACK(uri_changed), p);
@@ -231,7 +242,8 @@ static void command(char *line) {
     } else if (!strcmp(op, "hide")) {
         wpe_view_set_visible(v, FALSE);
     } else if (!strcmp(op, "focus")) {
-        if (atoi(arg)) wpe_view_focus_in(v);
+        p->focused = atoi(arg) != 0;
+        if (p->focused) wpe_view_focus_in(v);
         else wpe_view_focus_out(v);
     } else if (!strcmp(op, "message") && p->extension) {
         // Only interpolate base64. Neither page nor model text is executed.

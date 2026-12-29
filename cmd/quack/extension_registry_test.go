@@ -512,3 +512,42 @@ func TestRegistryInterfaceSize(t *testing.T) {
 		last = l.height
 	}
 }
+
+func TestRegistryInlineScreenshots(t *testing.T) {
+	a := settingsApp(1000)
+	a.showSettings(extensionsSettings)
+	e := pondListing()
+	first, second, hi := strings.Repeat("a", 64), strings.Repeat("b", 64), strings.Repeat("d", 64)
+	e.Screenshots = []string{first, second}
+	e.ScreenshotPaths = []string{"assets/one shot.png", "two.png"}
+	e.Screenshots2x = map[string]string{first: hi}
+	for _, tc := range []struct {
+		source string
+		want   []string
+	}{
+		{"![icon](icon.png) ![other](other/two.png) `![code](two.png)`", e.Screenshots},
+		{"|Preview|\n|---|\n|[![one](./assets/one%20shot.png?raw=1)](https://example.org/)|", []string{second}},
+		{"![one](assets/one%20shot.png)\n\n![two](two.png)", nil},
+	} {
+		e.ReadmeMarkdown = tc.source
+		a.extensions.catalog.setIndex(&registry.Index{Extensions: []registry.Entry{e}})
+		a.showListing(e.ID)
+		d := &a.settings.discovery
+		d.lines = md.Readme(e)
+		a.listingDetails(settingsColumn{w: 700}, false)
+		if !slices.Equal(d.screenshots, tc.want) {
+			t.Fatalf("%s: %v", tc.source, d.screenshots)
+		}
+		var hashes []string
+		for _, block := range d.readme.blocks {
+			for _, piece := range block.pieces {
+				if img := piece.image; img != nil && img.hash != "" {
+					hashes = append(hashes, img.hash)
+				}
+			}
+		}
+		if !slices.Equal(hashes, []string{hi, second}[:2-len(tc.want)]) {
+			t.Fatalf("%s: wrong inline registry images %v", tc.source, hashes)
+		}
+	}
+}

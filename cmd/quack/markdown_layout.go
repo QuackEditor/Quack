@@ -203,7 +203,11 @@ func (a *app) wrapMarkdown(l *markdownLayout, b *markdownBlock, p markup.Span, l
 	}
 	var img *markdownImage
 	if p.Image != "" && w.offset == 0 && l.compact == nil {
-		img = a.markdownImage(l, p.Image, width)
+		if p.Screenshot != "" && width > 0 {
+			img = &markdownImage{hash: p.Screenshot, key: registryImageKey{p.Screenshot, min(2400, max(1, a.px(width)))}}
+		} else {
+			img = a.markdownImage(l, p.Image, width)
+		}
 		if img != nil {
 			if tiles := a.extensions.catalog.images[img.key]; len(tiles) > 0 {
 				img.ready = true

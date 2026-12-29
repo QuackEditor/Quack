@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/url"
 	"regexp"
 	"slices"
@@ -32,24 +33,25 @@ type Index struct {
 }
 
 type Entry struct {
-	ID             string            `json:"id"`
-	Name           string            `json:"name"`
-	Version        string            `json:"version"`
-	API            int               `json:"api"`
-	Description    string            `json:"description"`
-	Author         string            `json:"author"`
-	License        string            `json:"license"`
-	Categories     []string          `json:"categories"`
-	Repository     string            `json:"repository"`
-	Issues         string            `json:"issues,omitempty"`
-	Commit         string            `json:"commit"`
-	Tag            string            `json:"tag,omitempty"`
-	Stars          int               `json:"stars,omitempty"`
-	Readme         string            `json:"readme,omitempty"`         // inert text, including newlines
-	ReadmeMarkdown string            `json:"readmeMarkdown,omitempty"` // source at Commit
-	Icon           string            `json:"icon,omitempty"`           // sha256 of a PNG in images/
-	Screenshots    []string          `json:"screenshots,omitempty"`
-	Screenshots2x  map[string]string `json:"screenshots2x,omitempty"` // normal digest to high-resolution digest
+	ID              string            `json:"id"`
+	Name            string            `json:"name"`
+	Version         string            `json:"version"`
+	API             int               `json:"api"`
+	Description     string            `json:"description"`
+	Author          string            `json:"author"`
+	License         string            `json:"license"`
+	Categories      []string          `json:"categories"`
+	Repository      string            `json:"repository"`
+	Issues          string            `json:"issues,omitempty"`
+	Commit          string            `json:"commit"`
+	Tag             string            `json:"tag,omitempty"`
+	Stars           int               `json:"stars,omitempty"`
+	Readme          string            `json:"readme,omitempty"`         // inert text, including newlines
+	ReadmeMarkdown  string            `json:"readmeMarkdown,omitempty"` // source at Commit
+	Icon            string            `json:"icon,omitempty"`           // sha256 of a PNG in images/
+	Screenshots     []string          `json:"screenshots,omitempty"`
+	ScreenshotPaths []string          `json:"screenshotPaths,omitempty"` // repository paths in Screenshots order
+	Screenshots2x   map[string]string `json:"screenshots2x,omitempty"`   // normal digest to high-resolution digest
 }
 
 var (
@@ -157,6 +159,14 @@ func (e Entry) validate() error {
 	for _, v := range e.Categories {
 		if strings.TrimSpace(v) == "" || len(v) > 40 || strings.ContainsFunc(v, unsafe) {
 			return errors.New("invalid category")
+		}
+	}
+	if len(e.ScreenshotPaths) != 0 && len(e.ScreenshotPaths) != len(e.Screenshots) {
+		return errors.New("invalid screenshot path count")
+	}
+	for _, p := range e.ScreenshotPaths {
+		if p == "." || !fs.ValidPath(p) || len(p) > 255 || strings.ContainsAny(p, "\\:") || strings.ContainsFunc(p, unsafe) {
+			return errors.New("invalid screenshot path")
 		}
 	}
 	for _, v := range e.Screenshots {

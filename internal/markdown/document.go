@@ -33,10 +33,7 @@ func Readme(e registry.Entry) markup.Document {
 	d := document{readme: true}
 	if registry.ValidURL(e.Repository) && registry.ValidCommit(e.Commit) {
 		d.base, _ = url.Parse(e.WebURL() + "/blob/" + e.Commit + "/")
-		d.raw, _ = url.Parse(e.WebURL() + "/raw/" + e.Commit + "/")
-		if strings.HasPrefix(e.WebURL(), "https://github.com/") {
-			d.raw, _ = url.Parse("https://raw.githubusercontent.com/" + strings.TrimPrefix(e.WebURL(), "https://github.com/") + "/" + e.Commit + "/")
-		}
+		d.raw, _ = url.Parse(e.RawBase())
 	}
 	return d.blocks(e.ReadmeMarkdown, readmeParser)
 }
@@ -68,6 +65,11 @@ func (d document) blocks(source string, p parser.Parser) markup.Document {
 func (d *document) block(n ast.Node, kind string, depth int) {
 	line := markup.Block{Kind: kind}
 	switch v := n.(type) {
+	case *ast.HTMLBlock:
+		line.Parts = d.htmlImages(v.Lines().Value(d.src))
+		if len(line.Parts) == 0 {
+			return
+		}
 	case *ast.Heading:
 		switch v.Level {
 		case 1:

@@ -41,9 +41,9 @@ var markdownHTTP = &http.Client{
 }
 
 type markdownImage struct {
-	key        registryImageKey
-	root, name string
-	ready      bool
+	key              registryImageKey
+	root, name, hash string
+	ready            bool
 }
 
 // Resolve relative paths only for local project pages with read access.
@@ -120,6 +120,9 @@ func (m *markdownImage) open(ctx context.Context) io.ReadCloser {
 }
 
 func (m *markdownImage) load(ctx context.Context) []*image.NRGBA {
+	if m.hash != "" {
+		return m.tiles(readRegistryPNG(ctx, registry.Official, m.hash, 2*registry.MaxScreenshot))
+	}
 	r := m.open(ctx)
 	if r == nil {
 		return nil
@@ -133,12 +136,15 @@ func (m *markdownImage) load(ctx context.Context) []*image.NRGBA {
 	if err != nil || (format != "png" && format != "jpeg" && format != "gif" && format != "webp") || min(cfg.Width, cfg.Height) <= 0 {
 		return nil
 	}
-	src := decodeBoundedImage(data, cfg, 8192)
+	return m.tiles(decodeBoundedImage(data, cfg, 8192))
+}
+
+func (m *markdownImage) tiles(src image.Image) []*image.NRGBA {
 	if src == nil {
 		return nil
 	}
-	edge := max(cfg.Width, cfg.Height)
-	return extensionTiles(src, min(2400, edge, edge*m.key.size/cfg.Width))
+	edge := max(src.Bounds().Dx(), src.Bounds().Dy())
+	return extensionTiles(src, min(2400, edge, edge*m.key.size/src.Bounds().Dx()))
 }
 
 func (a *app) imagesReady(l *markdownLayout) bool {

@@ -56,20 +56,23 @@ func (a *app) listingDetails(c settingsColumn, paint bool) int {
 	}
 	top := c.y
 	c.y += a.listingCard(c, e, 0, paint)
-	if len(e.Screenshots) > 0 {
-		if paint {
-			a.label(&a.markdownFonts.minor, c.x, c.y+24+a.extensionPx(18), "Screenshots", a.fg)
-		}
-		c.y += 36 + a.extensionPx(24)
-		for _, hash := range e.Screenshots {
-			c.y += a.listingScreenshot(e, hash, c, paint) + 18
-		}
-	}
 	if e.ReadmeMarkdown != "" && d.lines == nil {
 		if d.loading == nil {
 			d.loading = loadReadme(a.extensions.catalog.ctx, e.Entry)
 		}
 		return c.y - top
+	}
+	if d.readme == nil {
+		d.screenshots = e.ReadmeMedia(d.lines).Screenshots
+	}
+	if len(d.screenshots) > 0 {
+		if paint {
+			a.label(&a.markdownFonts.minor, c.x, c.y+24+a.extensionPx(18), "Screenshots", a.fg)
+		}
+		c.y += 36 + a.extensionPx(24)
+		for _, hash := range d.screenshots {
+			c.y += a.listingScreenshot(e, hash, c, paint) + 18
+		}
 	}
 	if e.ReadmeMarkdown != "" || e.Readme != "" {
 		if d.lines == nil {

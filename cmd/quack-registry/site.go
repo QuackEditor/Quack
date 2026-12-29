@@ -93,7 +93,7 @@ func generateSite(idx *registry.Index, root, source, docs string) error {
 		assets[name] = b
 	}
 	tmpl, err := template.New("directory.html").Funcs(template.FuncMap{
-		"readmeLines": markdown.Readme,
+		"readmeMedia": func(e registry.Entry) registry.ReadmeMedia { return e.ReadmeMedia(markdown.Readme(e)) },
 		"card":        func(e registry.Entry, detail bool) extensionCard { return extensionCard{e, detail} },
 		"inc":         func(i int) int { return i + 1 },
 		"asset": func(name string) string {

@@ -649,8 +649,8 @@ func (a *app) drawOverviewHunk(o *commitOverview, r overviewRow, y int, over boo
 func (a *app) drawOverview(o *commitOverview) {
 	s := a.overviewList()
 	x, w := a.Width, a.w-a.Width
-	a.drawComparisonHeading()
-	mid := a.barHeight() + revisionBar/2
+	heading := a.beginPanelHeader(a.comparisonHeader())
+	mid := heading.mid
 	at := a.revisionTitle(a.Width+revisionInset, mid+4, a.fitName(&a.small, o.title, w/2)) + 12
 	label := changedFilesLabel(o.count)
 	if at+a.width(&a.small, label) < a.revisionClose().x-90 {
@@ -662,7 +662,7 @@ func (a *app) drawOverview(o *commitOverview) {
 			a.note(at, mid+4, "−"+strconv.Itoa(o.removed), a.red)
 		}
 	}
-	a.finishComparisonHeading()
+	heading.finishWithClose()
 	if o.loading != nil {
 		if v := a.inspection(); (v == nil || v.labelAt.IsZero()) && (a.review == nil || a.review.labelAt.IsZero()) {
 			a.drawEditorLoading()

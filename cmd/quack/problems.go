@@ -17,7 +17,7 @@ import (
 
 const (
 	defaultProblemsShare = .25
-	problemsBar          = 26
+	problemsBar          = panelHeaderHeight
 	problemStep          = 24
 	minEditorAbove       = 120 // left for the text when the panel is at its tallest
 )
@@ -450,10 +450,7 @@ func (a *app) problemsHeader() box {
 }
 
 func (a *app) problemsClose() box {
-	if b := a.problemsPanel(); b.h > 0 {
-		return box{a.w - problemsBar, b.y, problemsBar, problemsBar}
-	}
-	return box{}
+	return panelClose(a.problemsHeader())
 }
 
 func (a *app) problemCountsWidth(errors, warnings int) int {
@@ -708,8 +705,8 @@ func (a *app) drawProblems() {
 	rows := a.problemRows()
 	a.full()
 	a.fillBox(b, a.pane)
-	a.fill(b.x, b.y, b.w, problemsBar, a.top)
-	mid := b.y + problemsBar/2
+	h := a.beginPanelHeader(b)
+	mid := h.mid
 	if a.logs.current != nil {
 		a.drawPanelTools()
 	} else {
@@ -730,10 +727,9 @@ func (a *app) drawProblems() {
 			p := &a.session.problems
 			a.drawProblemCopy(button, !p.copiedUntil.IsZero() && p.copiedRow == nil)
 		}
-		a.toolIcon(closing, iconClose, a.overTool(closing), false)
 	}
+	h.finishWithClose()
 	a.topLine(b.x, b.y, b.w, a.thumb)
-	a.bottomLine(b.x, b.y+problemsBar, b.w, a.border)
 	a.full()
 
 	s := a.problemsList()

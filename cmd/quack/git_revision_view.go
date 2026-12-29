@@ -7,7 +7,7 @@ import (
 )
 
 const (
-	revisionBar   = 28
+	revisionBar   = panelHeaderHeight
 	revisionInset = 12 // of the title, from the sidebar
 )
 
@@ -24,7 +24,7 @@ func (p *revisionPreview) markInset() int {
 
 func (a *app) revisionDivider() int { return (a.Width + a.editorRight()) / 2 }
 func (a *app) revisionClose() box {
-	return box{a.w - revisionBar, a.barHeight(), revisionBar, revisionBar}
+	return panelClose(a.comparisonHeader())
 }
 
 // Keep navigation beside the change count without taking space from
@@ -146,9 +146,8 @@ func (a *app) revisionChange(p *revisionPreview) int {
 }
 
 // Every way to read a comparison shares this heading and the line below it.
-func (a *app) drawComparisonHeading() {
-	x, y := a.Width, a.barHeight()
-	a.fill(x, y, a.w-x, revisionBar, a.top)
+func (a *app) comparisonHeader() box {
+	return box{a.Width, a.barHeight(), a.w - a.Width, revisionBar}
 }
 
 func (a *app) drawRevisionBar(p *revisionPreview) {
@@ -156,9 +155,8 @@ func (a *app) drawRevisionBar(p *revisionPreview) {
 		// Saving can change the label without changing the diff.
 		p.rightTitle = p.draft.workingTitle()
 	}
-	y := a.barHeight()
-	mid := y + revisionBar/2
-	a.drawComparisonHeading()
+	h := a.beginPanelHeader(a.comparisonHeader())
+	mid := h.mid
 	end := a.diffViewBar().x - 8
 	if p.split && !p.stacked {
 		if space := end - a.revisionDivider() - 12; space > 50 {
@@ -208,14 +206,7 @@ func (a *app) drawRevisionBar(p *revisionPreview) {
 		a.note(x, mid+4, message, a.dim)
 	}
 	a.drawDiffViews()
-	a.finishComparisonHeading()
-}
-
-func (a *app) finishComparisonHeading() {
-	// Square like the view buttons it touches.
-	c := a.revisionClose()
-	a.toolIcon(c, iconTabClose, a.overTool(c), false)
-	a.bottomLine(a.Width, c.y+c.h, a.w-a.Width, a.border)
+	h.finishWithClose()
 }
 
 // The inline action on the heading of an expanded change.

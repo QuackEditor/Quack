@@ -68,7 +68,6 @@ func (a *app) drawPanelTools() {
 	if t.copy.w > 0 {
 		a.drawProblemCopy(t.copy, !a.problems.copiedUntil.IsZero() && a.problems.copiedRow == nil)
 	}
-	a.toolIcon(t.close, iconClose, a.overTool(t.close), false)
 }
 
 func (a *app) pressPanelTools(e event) {

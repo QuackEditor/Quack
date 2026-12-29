@@ -334,8 +334,8 @@ func (a *app) drawPage(p *extensionPage) {
 	}
 	a.layoutPage(p)
 	area := a.pageArea()
-	a.drawComparisonHeading()
-	mid := a.barHeight() + revisionBar/2
+	heading := a.beginPanelHeader(a.comparisonHeader())
+	mid := heading.mid
 	a.icon(iconExtension, area.x+16, mid, a.blue)
 	right := a.revisionClose().x
 	for _, b := range a.pageButtons(p) {
@@ -344,7 +344,7 @@ func (a *app) drawPage(p *extensionPage) {
 		a.note(b.x+8, mid+4, b.label, fg)
 	}
 	a.note(area.x+30, mid+4, a.fitName(&a.small, p.title, max(0, right-area.x-40)), a.fg)
-	a.finishComparisonHeading()
+	heading.finishWithClose()
 	a.hoverList(&p.card).bound()
 	a.drawHoverLines(&p.card)
 	if b := p.card.copyButton(); area.has(a.mx, a.my) && !a.popupOpen() {

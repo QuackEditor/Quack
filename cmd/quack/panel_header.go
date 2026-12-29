@@ -1,0 +1,41 @@
+package main
+
+// Panel titles and their action buttons share one row in the sidebar,
+// editor and bottom dock. Reserve the same space for painting and input.
+const panelHeaderHeight = 26
+
+type panelHeader struct {
+	box
+	a        *app
+	previous box
+	mid      int
+}
+
+func panelClose(b box) box {
+	if b.h <= 0 {
+		return box{}
+	}
+	return box{b.x + b.w - panelHeaderHeight, b.y, panelHeaderHeight, b.h}
+}
+
+func (a *app) beginPanelHeader(b box) panelHeader {
+	b.h = min(b.h, panelHeaderHeight)
+	h := panelHeader{b, a, a.clip, b.y + b.h/2}
+	a.clip = b
+	a.fillBox(b, a.top)
+	return h
+}
+
+// Draw the divider last so full-height buttons never cover it on hover.
+func (h panelHeader) finish() {
+	h.a.clip = h.box
+	h.a.bottomLine(h.x, h.y+h.h, h.w, h.a.border)
+	h.a.clip = h.previous
+}
+
+func (h panelHeader) finishWithClose() {
+	c := panelClose(h.box)
+	h.a.clip = h.box
+	h.a.toolIcon(c, iconTabClose, h.a.overTool(c), false)
+	h.finish()
+}

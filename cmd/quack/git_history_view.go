@@ -353,16 +353,15 @@ func (a *app) drawCommits(s scrollList) {
 	text, graphX := a.graphFont(), a.graphPx(historyGraphX)
 	gear := a.syncGear()
 	right := a.Width - 10
+	heading := a.beginPanelHeader(box{0, s.header, a.Width, gitHeaderHeight})
 	if a.listInPanel() {
+		a.gitHeaderIcon(a.graphSearchButton(), iconGraphSearch, false)
 		right = a.graphSearchButton().x - 4
 		if v := a.inspection(); v != nil {
 			inspected = v.id
 		}
-	} else {
-		a.fill(0, s.header, a.Width, s.inset, a.top)
-		if gear.w > 0 {
-			right = gear.x - 4
-		}
+	} else if gear.w > 0 {
+		right = gear.x - 4
 	}
 	title := "HEAD → " + h.branch
 	if strings.HasPrefix(h.branch, "HEAD ") {
@@ -396,7 +395,7 @@ func (a *app) drawCommits(s scrollList) {
 			}
 		}
 	}
-	end := a.note(10, s.header+15, label, a.dim)
+	end := a.note(10, heading.mid+4, label, a.dim)
 	if gear.w > 0 {
 		a.drawSyncGear(gear)
 		if h.base == nil && h.graph == nil && label != "" {
@@ -404,8 +403,8 @@ func (a *app) drawCommits(s scrollList) {
 			dot := a.width(&a.small, " · ")
 			branch := min(90, a.width(&a.small, strings.TrimPrefix(h.branch, "HEAD ")))
 			if status, tint, fetched := a.syncStatus(right - end - dot - branch - 10); status != "" {
-				end = a.note(end, s.header+15, " · ", a.dim)
-				end = a.drawSyncStatus(end, s.header+15, status, tint, fetched)
+				end = a.note(end, heading.mid+4, " · ", a.dim)
+				end = a.drawSyncStatus(end, heading.mid+4, status, tint, fetched)
 			}
 		}
 	}
@@ -415,7 +414,8 @@ func (a *app) drawCommits(s scrollList) {
 		}
 		title = a.fitName(&a.small, title, space)
 	}
-	a.noteRight(right, s.header+15, title, a.fg)
+	a.noteRight(right, heading.mid+4, title, a.fg)
+	heading.finish()
 	a.clip = box{0, s.top(), a.Width, s.height}
 	track := a.sidebarTrack(s)
 	if track.w > 0 {

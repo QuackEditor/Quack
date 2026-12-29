@@ -201,7 +201,7 @@ type sidebarPane struct {
 	first int
 }
 
-const gitHeaderHeight = 22
+const gitHeaderHeight = panelHeaderHeight
 
 func (a *app) sidebarStride() int {
 	size := int(math.Ceil(a.prefs.InterfaceSize))

@@ -250,10 +250,12 @@ func (a *app) drawGraphPanel() {
 	if b.h == 0 {
 		return
 	}
-	a.fill(b.x, b.y, b.w, b.h, a.top)
-	a.gitHeaderIcon(a.graphSearchButton(), iconGraphSearch, false)
 	if p := a.graphPane(); p.pos != nil {
 		a.drawCommits(p.scrollList)
+	} else {
+		heading := a.beginPanelHeader(b)
+		a.gitHeaderIcon(a.graphSearchButton(), iconGraphSearch, false)
+		heading.finish()
 	}
 	// Paint the one-device-pixel divider over the full-height hover fills.
 	a.topLine(b.x, b.y, b.w, a.border)

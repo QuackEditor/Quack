@@ -54,20 +54,19 @@ func (a *app) workBar() bool {
 }
 
 func (a *app) drawWorkBar() {
-	y := a.barHeight()
-	a.drawComparisonHeading()
+	heading := a.beginPanelHeader(a.comparisonHeader())
 	title := "Staging area → " + a.doc().workingTitle()
 	space := a.diffViewBar().x - a.Width - 20
 	label := a.changes.endings
 	if label != "" {
 		space -= a.width(&a.small, label) + 26
 	}
-	x := a.note(a.Width+revisionInset, y+18, a.fitName(&a.small, title, max(0, space)), a.blue)
+	x := a.note(a.Width+revisionInset, heading.mid+4, a.fitName(&a.small, title, max(0, space)), a.blue)
 	if label != "" && space >= 0 {
-		a.endingBadge(x+14, y+14, label)
+		a.endingBadge(x+14, heading.mid, label)
 	}
 	a.drawDiffViews()
-	a.finishComparisonHeading()
+	heading.finishWithClose()
 }
 
 func (a *app) liveComparison(p *revisionPreview) bool {

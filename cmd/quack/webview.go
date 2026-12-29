@@ -322,7 +322,7 @@ func (a *app) pollWeb() {
 	}
 }
 
-const webBar = toolHeight
+const webBar = panelHeaderHeight
 
 // Reserve the right column before laying out the ordinary editor. The window
 // controls and tab strip still use the full width.
@@ -461,7 +461,7 @@ func (a *app) drawWebSide() {
 func (p *webPane) controls() (titleBox, move, close, action box) {
 	b := p.area
 	y := b.y - webBar
-	close = box{b.x + b.w - 26, y, 26, webBar}
+	close = panelClose(box{b.x, y, b.w, webBar})
 	move = box{close.x - close.w, y, close.w, webBar}
 	titleBox = box{b.x, y, move.x - b.x, webBar}
 	action = box{b.x + (b.w-164)/2, b.y + b.h/2 + 12, 164, 32}
@@ -490,17 +490,16 @@ func (a *app) drawWeb(slot int) {
 		return
 	}
 	b := p.area
-	titleBox, move, close, action := p.controls()
+	titleBox, move, _, action := p.controls()
 	a.full()
-	a.fill(b.x, b.y-webBar, b.w, webBar, a.pane)
-	a.bottomLine(b.x, b.y, b.w, a.border)
+	h := a.beginPanelHeader(box{b.x, titleBox.y, b.w, webBar})
 	icon := iconMoveToTab
 	if slot == webTab {
 		icon = iconDockRight
 	}
-	a.note(titleBox.x+10, titleBox.y+webBar/2+4, a.fitName(&a.small, p.extension.title, max(0, titleBox.w-16)), a.fg)
+	a.note(titleBox.x+10, h.mid+4, a.fitName(&a.small, p.extension.title, max(0, titleBox.w-16)), a.fg)
 	a.toolIcon(move, icon, a.overTool(move), false)
-	a.toolIcon(close, iconTabClose, a.overTool(close), false)
+	h.finishWithClose()
 	if p.texture != 0 {
 		p.bindTexture(slot)
 		a.drawWebTexture(slot, p)

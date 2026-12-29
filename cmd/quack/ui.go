@@ -249,7 +249,7 @@ func (a *app) drawGitHeader(p sidebarPane, hover bool) {
 	if e.staged {
 		count, color, icon = len(a.git.staged), a.gitNew, iconCheck
 	}
-	a.clip = box{0, p.header, a.Width, p.inset}
+	heading := a.beginPanelHeader(box{0, p.header, a.Width, p.inset})
 	fold := a.gitFoldButton(p)
 	overFold := hover && fold.has(a.mx, a.my)
 	bg := a.top
@@ -259,14 +259,16 @@ func (a *app) drawGitHeader(p sidebarPane, hover bool) {
 	if hover && !overFold && a.clip.has(a.mx, a.my) {
 		bg = bg.mix(a.fg, 14)
 	}
-	a.fill(0, p.header, a.Width, p.inset, bg)
+	if bg != a.top {
+		a.fillBox(heading.box, bg)
+	}
 	if e.staged {
 		a.topLine(0, p.header, a.Width, a.border)
 	}
 	if a.focus == "tree" && a.treeSelect == p.first-1 {
 		a.fill(0, p.header, 2, p.inset, a.blue)
 	}
-	mid := p.header + p.inset/2
+	mid := heading.mid
 	font := &a.small
 	n := strconv.Itoa(count)
 	x, right := 34, a.Width-30-a.width(font, n)
@@ -279,6 +281,7 @@ func (a *app) drawGitHeader(p sidebarPane, hover bool) {
 	end := a.label(font, x, mid+4, title, a.fg)
 	a.label(font, min(end+12, right), mid+4, n, color)
 	a.toolIcon(fold, foldIcon(a.expanded(e)), overFold, false)
+	heading.finish()
 }
 
 func (a *app) treeColors(e entry, kind gitKind) (label, marker ink) {

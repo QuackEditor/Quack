@@ -632,8 +632,8 @@ func TestWebViewPixelLayout(t *testing.T) {
 		}
 	}
 	// The rounded logical window extends one pixel past both edges.
-	check("3 size 538 953 1.50000 1")
-	if p.pixels != (box{903, 96, 538, 953}) {
+	check("3 size 538 947 1.50000 1")
+	if p.pixels != (box{903, 102, 538, 947}) {
 		t.Fatal(p.pixels)
 	}
 	a.layoutWeb()
@@ -643,13 +643,13 @@ func TestWebViewPixelLayout(t *testing.T) {
 	// A single framebuffer pixel can change without a logical resize.
 	a.win.pixelW++
 	a.layoutWeb()
-	check("3 size 539 953 1.50000 1")
-	a.webMouse(event{kind: evMouse, x: 623, y: 85, xOffsetPx: -1, yOffsetPx: -1})
+	check("3 size 539 947 1.50000 1")
+	a.webMouse(event{kind: evMouse, x: 623, y: 89, xOffsetPx: -1, yOffsetPx: -1})
 	check("3 pointer 4 0 0 0 31 31 0 0")
 	check("3 pointer 3 0 0 0 31 31 0.000 0.000")
 
 	// Never upload a late frame, but release its slot for the next one.
-	a.web.client.in <- webEvent{line: "frame 3 538 953", pixels: make([]byte, 2*webCapacity)}
+	a.web.client.in <- webEvent{line: "frame 3 538 947", pixels: make([]byte, 2*webCapacity)}
 	a.pollWeb()
 	check("3 ack")
 	if p.texture != 0 || a.web.repaint {

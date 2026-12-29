@@ -472,15 +472,15 @@ func (a *app) viewLayout() viewLayout {
 	v, row := a.extensions.view, a.searchRow()
 	top, bottom := row.y+row.h+a.searchFilters().h, a.contentBottom()
 	l := viewLayout{area: box{0, top, a.Width, bottom - top}}
-	l.close = box{l.area.w - 26, top, 26, gitHeaderHeight}
+	l.close = panelClose(box{0, top, l.area.w, gitHeaderHeight})
 	l.refresh = l.close
 	l.refresh.x -= l.refresh.w
 	if n := len(v.buttons); n > 0 {
 		// The overflow menu also owns Refresh, leaving room for the title.
 		l.refresh.x, l.refresh.w = l.close.x, 0
-		slots := min(n+1, max(1, (l.refresh.x-106)/26))
+		slots := min(n+1, max(1, (l.refresh.x-106)/panelHeaderHeight))
 		l.shown = slots - 1
-		l.tools = box{l.refresh.x - 26*slots, top, 26 * slots, gitHeaderHeight}
+		l.tools = box{l.refresh.x - panelHeaderHeight*slots, top, panelHeaderHeight * slots, gitHeaderHeight}
 	}
 	l.list = scrollList{pos: &v.row, stride: a.sidebarStride(), header: top, inset: gitHeaderHeight, pad: treePad, height: max(0, bottom-top-gitHeaderHeight), count: len(v.rows), motion: &a.sideMotion}
 	return l
@@ -623,18 +623,17 @@ func (a *app) drawView() {
 	hover := a.sidebarHover()
 	a.clip = l.area
 	a.fillBox(l.area, a.pane)
-	a.fill(0, l.area.y, l.area.w, gitHeaderHeight, a.top)
-	mid := l.area.y + gitHeaderHeight/2
+	h := a.beginPanelHeader(l.area)
+	mid := h.mid
 	a.drawViewIcon(v, 19, mid)
 	a.note(34, mid+4, a.fitName(&a.small, v.title, max(0, l.refresh.x-l.tools.w-40)), a.fg)
 	if l.refresh.w > 0 {
 		a.toolIcon(l.refresh, iconReset, hover && l.refresh.has(a.mx, a.my), v.top.load != 0 && len(v.top.children) > 0)
 	}
-	a.toolIcon(l.close, iconTabClose, hover && l.close.has(a.mx, a.my), false)
+	a.drawViewTools(v, l)
+	h.finishWithClose()
 
 	a.drawSidebarRows(sidebarPane{l.list, viewRows}, hover, a.drawViewRow)
-	a.clip = l.area
-	a.drawViewTools(v, l)
 	a.full()
 }
 
@@ -716,7 +715,7 @@ func (v *extensionView) setButtons(list []extbridge.ViewButton) {
 }
 
 func (a *app) pressViewTool(v *extensionView, l viewLayout, e event) {
-	index := (e.x - l.tools.x) / 26
+	index := (e.x - l.tools.x) / panelHeaderHeight
 	var actions []menuAction
 	buttons := v.buttons[l.shown:]
 	if index < l.shown {
@@ -755,7 +754,7 @@ func (a *app) pressViewTool(v *extensionView, l viewLayout, e event) {
 }
 
 func (a *app) drawViewTools(v *extensionView, l viewLayout) {
-	for i := 0; i < l.tools.w/26; i++ {
+	for i := 0; i < l.tools.w/panelHeaderHeight; i++ {
 		b, icon, _, disabled := v.tool(l, i)
 		if disabled {
 			a.iconIn(b, icon, a.muted)
@@ -769,7 +768,7 @@ func (a *app) drawViewTools(v *extensionView, l viewLayout) {
 }
 
 func (v *extensionView) tool(l viewLayout, i int) (box, symbol, string, bool) {
-	b := box{l.tools.x + i*26, l.tools.y, 26, l.tools.h}
+	b := box{l.tools.x + i*panelHeaderHeight, l.tools.y, panelHeaderHeight, l.tools.h}
 	if i >= l.shown {
 		return b, iconMore, "More actions", false
 	}
@@ -783,7 +782,7 @@ func (a *app) extensionToolHint() (box, string) {
 	if a.viewShown() && a.mx < a.Width {
 		l := a.viewLayout()
 		if l.tools.has(a.mx, a.my) {
-			b, _, label, _ := a.extensions.view.tool(l, (a.mx-l.tools.x)/26)
+			b, _, label, _ := a.extensions.view.tool(l, (a.mx-l.tools.x)/panelHeaderHeight)
 			return b, label
 		}
 		if l.refresh.has(a.mx, a.my) {

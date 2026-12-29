@@ -186,7 +186,11 @@ func (a *app) settingsView() {
 	back := a.backBox()
 	a.icon(iconBack, back.x+23, topBar/2, col)
 	if !s.tabs.narrow {
-		a.text(back.x+42, topBar/2+5, "Back to editor", col)
+		label := "Back to editor"
+		if a.welcome != nil {
+			label = "Back to start"
+		}
+		a.text(back.x+42, topBar/2+5, label, col)
 	}
 	a.drawSettingsTabs()
 	a.drawButtons()
@@ -372,7 +376,11 @@ func (a *app) projectSettings(c settingsColumn) {
 		}
 	}
 	b := box{c.x, c.y + 32, min(350, c.w), 38}
-	a.actionButton(b, a.fitName(&a.small, name, b.w-24), plainAction, a.control(hintProviderSetting, b), a.settings.pressed == hintProviderSetting)
+	if a.welcome != nil {
+		a.note(c.x, c.y+54, "Choose a provider in a local project", a.dim)
+	} else {
+		a.actionButton(b, a.fitName(&a.small, name, b.w-24), plainAction, a.control(hintProviderSetting, b), a.settings.pressed == hintProviderSetting)
+	}
 	c.y += diagnosticsH
 	a.text(c.x, c.y+21, "LSP diagnostics", a.fg)
 	width := min(170, (c.w-gap)/2)

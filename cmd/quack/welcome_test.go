@@ -240,7 +240,7 @@ func TestWelcomeControls(t *testing.T) {
 		a.win = &window{style: style, layoutScale: 1}
 		a.strip = a.welcomeBar()
 		for id, area := range a.strip.buttons {
-			if (area.w > 0) != (style == customFrame && barButton(id) >= minimizeButton) {
+			if (area.w > 0) != (barButton(id) == settingsButton || style == customFrame && barButton(id) >= minimizeButton) {
 				t.Fatal(style, id, area)
 			}
 		}
@@ -406,5 +406,57 @@ func TestRecentRemoteKeepsHost(t *testing.T) {
 	}
 	if got := a.recentPath(item, 230); !strings.HasPrefix(got, "devbox.example.com:/…") || !strings.HasSuffix(got, "/quack") {
 		t.Fatal(got)
+	}
+}
+
+func TestWelcomeSettingsAndInstallLink(t *testing.T) {
+	a := settingsApp(720)
+	a.toggleSettings()
+	a.session = &session{Font: a.prefs.FontSize}
+	a.welcome = &welcomeScreen{}
+	a.strip = a.welcomeBar()
+	gear := a.strip.buttons[settingsButton]
+	if gear.w == 0 || a.strip.drag.has(gear.x, gear.y) {
+		t.Fatal("settings button overlaps the window drag area")
+	}
+	for _, kind := range []int{evDown, evUp} {
+		a.welcomeEvent(event{kind: kind, button: 1, x: gear.x + 2, y: gear.y + 2})
+	}
+	if a.settings == nil {
+		t.Fatal("gear did not open settings")
+	}
+	key := func(k string, ctrl bool) {
+		a.welcomeEvent(event{kind: evKey, key: k, ctrl: ctrl})
+	}
+	key("Escape", false)
+	if a.quit || a.settings == nil {
+		t.Fatal("Escape should keep Settings open")
+	}
+	key(",", true)
+	if a.settings != nil || a.quit {
+		t.Fatal("Ctrl+, did not return to startup")
+	}
+	key(",", true)
+	if a.settings == nil {
+		t.Fatal("Ctrl+, did not open settings")
+	}
+	key(",", true)
+	a.win = nil // keep the scan and catalog offline
+	a.welcomeEvent(event{kind: evRaise, file: pondListing().InstallURL()})
+	if a.settings == nil || a.settings.group != extensionsSettings {
+		t.Fatal("expected Extensions on startup")
+	}
+	a.extensions.scanned = true
+	a.pollExtensions(time.Now())
+	if a.picker == nil || a.extensions.stopFetch != nil || !strings.Contains(strings.Join(menuNames(a), " "), pondListing().Repository) {
+		t.Fatal("expected source confirmation before downloading")
+	}
+	key("Return", false)
+	if a.picker != nil || a.extensions.stopFetch != nil || a.settings == nil || a.quit {
+		t.Fatal("cancel should leave Extensions open")
+	}
+	a.welcomeEvent(event{kind: evText, key: "pond"})
+	if a.settings.keys.filter.text != "pond" {
+		t.Fatal("extension filter did not receive text")
 	}
 }

@@ -347,7 +347,7 @@ func (a *app) applyPreferences(p preferences) {
 			}
 		}
 	}
-	if !old.EnableLSP && p.EnableLSP {
+	if !old.EnableLSP && p.EnableLSP && a.welcome == nil {
 		a.trustProject()
 	}
 	if old.GitAvatars != p.GitAvatars {

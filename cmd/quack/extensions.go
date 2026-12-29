@@ -102,7 +102,7 @@ type extensionStore struct {
 	reopen     []savedWebView // pending tabs in order, then the optional sidebar
 	hint       *hintRequest
 	hintWork   chan func(*app)
-	link       string // waits for a local project and an idle prompt
+	link       string // waits for the extension scan and an idle prompt
 	catalog    catalog
 	scanned    bool
 	scanning   chan extensionScan
@@ -1544,12 +1544,16 @@ func (a *app) pollExtensions(now time.Time) {
 		case s := <-x.scanning:
 			a.removeFeeds(nil)
 			x.scanning, x.extensionScan = nil, s
-			for _, ext := range x.installed {
-				a.startStatusFeeds(ext)
+			if a.welcome == nil {
+				for _, ext := range x.installed {
+					a.startStatusFeeds(ext)
+				}
+				a.checkServers()
 			}
-			a.checkServers()
 			a.extensionsFound()
-			a.reopenWebViews()
+			if a.welcome == nil {
+				a.reopenWebViews()
+			}
 			if len(s.problems) > 0 {
 				a.notify(iconWarning, "Extensions · "+extensionText(s.problems[0], 200))
 			} else if x.done != "" {
@@ -1579,6 +1583,9 @@ func (a *app) pollExtensions(now time.Time) {
 	a.pollStatusFeeds()
 	a.pollRegistry()
 	a.reviewInstall()
+	if a.welcome != nil {
+		return
+	}
 	a.pollHints(now)
 	a.pollView(now)
 	a.pollPage()

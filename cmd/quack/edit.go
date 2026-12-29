@@ -34,7 +34,7 @@ type document struct {
 	capture     *macroState
 	snippet     *snippetSession
 	symbols     *symbolCache
-	movements   []cursorStep
+	movements   cursorHistory
 	autoPair    int
 	cursorView  cursorIndex
 	path        string
@@ -225,14 +225,19 @@ func (d *document) history(redo bool) {
 	if len(prev.packed) > 0 {
 		d.carets = unpackCursors(prev.packed)
 	}
+	d.changed()
+	d.lastType = time.Time{}
+}
+
+func (d *document) changed() {
 	d.cursorView = cursorIndex{}
 	d.autoPair = 0
-	d.movements = nil
+	d.movements = cursorHistory{}
 	d.symbols = nil
 	d.annotations = nil
 	d.version++
-	d.lastType = time.Time{}
 }
+
 func (d *document) apply(ops []change, typing bool) {
 	if d.readOnly || len(ops) == 0 {
 		return
@@ -272,7 +277,13 @@ func (d *document) apply(ops []change, typing bool) {
 			d.undo = slices.Delete(d.undo, 0, 200)
 		}
 	}
-	d.redo = nil
+	// Reuse a single undo/redo slot without retaining discarded revisions.
+	if cap(d.redo) == 1 {
+		clear(d.redo)
+		d.redo = d.redo[:0]
+	} else {
+		d.redo = nil
+	}
 	next := make([]cursor, len(valid))
 	shift := 0
 	for i, o := range valid {
@@ -292,17 +303,12 @@ func (d *document) apply(ops []change, typing bool) {
 		d.typedRun = cursor{}
 		d.root = old.replaceMany(valid)
 	}
-	d.cursorView = cursorIndex{}
 	d.trackMapEdit(old, valid)
 	if d.wrap != nil {
 		d.wrap.edited(old, d.root, valid)
 	}
 	d.carets = next
-	d.autoPair = 0
-	d.movements = nil
-	d.symbols = nil
-	d.annotations = nil
-	d.version++
+	d.changed()
 }
 
 // Keep a short run of typing in one piece instead of retaining a source

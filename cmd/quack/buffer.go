@@ -453,11 +453,15 @@ func (s *source) index(n int) (pageIndex, error) {
 			l := min(len(b), pageSize)
 			var c counts
 			var w lineWidths
-			if idx.carry == 0 && asciiOnly(b[:min(len(b), l+maxEmojiBytes)]) && bytes.IndexByte(b[:l], '\t') < 0 {
+			window := b[:min(len(b), l+maxEmojiBytes)]
+			ascii := idx.carry == 0 && asciiOnly(window)
+			if ascii && bytes.IndexByte(b[:l], '\t') < 0 {
 				c, w = plainSummary(b[:l], idx.samples, i*pageSize, idx.sums[i].lines)
 			} else {
-				cols, carry := indexColumns(b[:min(len(b), l+maxEmojiBytes)], l, idx.carry)
-				idx.carry = carry
+				var cols columnIndex
+				if !ascii {
+					cols, idx.carry = scanColumns(window, l, idx.carry)
+				}
 				if len(cols) > 0 {
 					if idx.columns == nil {
 						idx.columns = make(map[int]columnIndex)
@@ -616,8 +620,10 @@ func (s *source) slice(a, b int) []byte {
 }
 func (s *source) prefix(n int) counts {
 	if len(s.sums) == 0 {
-		c, _ := summarizeRange(s.memory[:n], nil, 0)
-		return c
+		// Only small ASCII insertions skip the text index. Prefix queries
+		// need counts, not the longest line at every tab width.
+		b := s.memory[:n]
+		return counts{bytes.Count(b, []byte{'\n'}), textWidth{chars: n, tabs: bytes.Count(b, []byte{'\t'})}}
 	}
 	// A complete last page already includes its partial-page counts.
 	if n == s.size && n <= (len(s.sums)-1)*pageSize {
@@ -642,6 +648,10 @@ func (s *source) lineStart(line int) int {
 		return 0
 	}
 	if len(s.sums) == 0 {
+		// Deep lookups in a multiline paste amortize a single page index.
+		if line >= 32 {
+			return int(s.get(0).newlines[line-1]) + 1
+		}
 		i := 0
 		for ; line > 0; line-- {
 			i += bytes.IndexByte(s.memory[i:], 10) + 1
@@ -873,13 +883,20 @@ func (p *piece) cut(a, b int) (*tree, *tree) {
 		defer s.mu.Unlock()
 		data = s.fragment(p.lo, p.hi)
 	}
+	// splice already established that the whole piece is ASCII.
+	summary := func(b []byte) (counts, lineWidths) {
+		if p.span.tabs == 0 {
+			return plainSummary(b, nil, 0, 0)
+		}
+		return summarizePage(b, nil, 0, nil, 0, 0)
+	}
 	var l, r *tree
 	if a > 0 {
-		c, w := summarizeRange(data[:a], nil, 0)
+		c, w := summary(data[:a])
 		l = leaf(&piece{s, p.lo, p.lo + a, p.start, c, w})
 	}
 	if b < len(data) {
-		c, w := summarizeRange(data[b:], nil, 0)
+		c, w := summary(data[b:])
 		r = leaf(&piece{s, p.lo + b, p.hi, p.start.plus(p.span).minus(c), c, w})
 	}
 	return l, r
@@ -951,14 +968,28 @@ func (t *tree) end(line int) int {
 	}
 	return max(0, n)
 }
+
+// With plain ASCII, byte distances are also cell distances. Exclude
+// binary documents and the temporary unindexed tail of a large file.
+func (t *tree) byteColumns(size int) bool {
+	return t != nil && t.sum.chars == t.size && !t.widths.mayHaveUnicode && (t.sum.tabs == 0 || size == 1)
+}
+
 func (t *tree) xy(n, size int) (int, int) {
 	v := t.prefix(n)
-	return v.cells(size) - t.prefix(t.start(v.lines)).cells(size), v.lines
+	start := t.start(v.lines)
+	if t.byteColumns(size) {
+		return v.chars - start, v.lines
+	}
+	return v.cells(size) - t.prefix(start).cells(size), v.lines
 }
 func (t *tree) offset(line, col, size int) int {
 	a, b := t.start(line), t.end(line)
 	if col <= 0 || a >= b {
 		return a
+	}
+	if t.byteColumns(size) {
+		return a + min(col, b-a)
 	}
 	left := t.prefix(a).cells(size)
 	if col >= t.prefix(b).cells(size)-left {

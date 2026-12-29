@@ -421,3 +421,22 @@ func TestDeferredIndex(t *testing.T) {
 		t.Fatal("lost early edit")
 	}
 }
+
+func TestPastedColumns(t *testing.T) {
+	for _, part := range []string{"abc\r\n", "a\tc\n", "a\t😀c\r\n"} {
+		text := strings.Repeat(part, 100)
+		root := tiny(text)
+		for _, size := range []int{1, 4, 8} {
+			for line := 0; line < 100; line++ {
+				a := line * len(part)
+				for _, off := range []int{0, 1, len(strings.TrimRight(part, "\r\n"))} {
+					col, row := root.xy(a+off, size)
+					want := measure([]byte(part[:off])).cells(size)
+					if row != line || col != want || root.offset(row, col, size) != a+off {
+						t.Fatal(part, size, line, off, col, row, want)
+					}
+				}
+			}
+		}
+	}
+}

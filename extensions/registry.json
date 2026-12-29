@@ -24,6 +24,9 @@
       "icon": "eb8cb4dbd4fbdd01c249e8570296c02f3f8c90b76b7c16a7c6c66cc6499aef9b",
       "screenshots": [
         "730d9fb8829a7c9a5d84b4e4d4287daafa713898444c9eecf059fc8ca69df329"
+      ],
+      "screenshotPaths": [
+        "assets/bun-tests-results-2x.png"
       ]
     },
     {
@@ -48,6 +51,9 @@
       "icon": "2ed845604d1a5d080b180e489caac4f569f1fe5c47c305a1013d7ec4baa30f57",
       "screenshots": [
         "531c5fc4f3372fe9a886d13be19b7642398c2c34624357174ac4bc0b40524fdc"
+      ],
+      "screenshotPaths": [
+        "assets/format-draft-2x.png"
       ],
       "screenshots2x": {
         "531c5fc4f3372fe9a886d13be19b7642398c2c34624357174ac4bc0b40524fdc": "adee891ad97ef5c1784e9ff042f4705b7caa3a1967bfc499d555282b953e81f5"
@@ -75,6 +81,9 @@
       "icon": "60370b3afd5399effefd3293ce9139ba4b707800525cf77caf7564190d6acebf",
       "screenshots": [
         "c3736a492411fa7f78c2ec22b3ca3212380b99566d79fee60675b8adce4b4d3d"
+      ],
+      "screenshotPaths": [
+        "assets/go-tests-results-2x.png"
       ]
     },
     {
@@ -101,6 +110,10 @@
       "screenshots": [
         "06f89b6cd7a4aaccad2f4e9e8dfe86a3667168f128014b41eb4f7f470541c446",
         "8d5767c7fa78f17cb1a1d61fc20cc9560f6ecf73441ba51a1ee3ea0e41ee89ff"
+      ],
+      "screenshotPaths": [
+        "assets/issue-replies-2x.png",
+        "assets/pull-request-checks-2x.png"
       ],
       "screenshots2x": {
         "06f89b6cd7a4aaccad2f4e9e8dfe86a3667168f128014b41eb4f7f470541c446": "4f44a446e9e2fb0df358e69c873a5ae354e2d68a0f5011f1c9ecf0a41f969ed4",
@@ -132,6 +145,11 @@
         "1ec3e076c438118a47f22853f9db0e503ccc5135aa2ba9b17654861de2ffd3a9",
         "1a1857ade220027339eb4aab143cb695c474ee5ce4b4d8dd7653287fe93c56e8"
       ],
+      "screenshotPaths": [
+        "assets/preview-tab-2x.png",
+        "assets/tab-actions-2x.png",
+        "assets/file-tree-2x.png"
+      ],
       "screenshots2x": {
         "dc6d2eafc36ba014ad5525124837a6cdea8b9a5489b8b16edc0633ec9aacfc1b": "98ca9d999b6895c0b1bd382cb5816582c18bf058b7e38a9a2219a868a0b5d989",
         "1ec3e076c438118a47f22853f9db0e503ccc5135aa2ba9b17654861de2ffd3a9": "fa108b9dceffd51b87f4225ba6794f519125e878e1ae0092ee60996e739c9b3a",
@@ -161,6 +179,11 @@
         "cec0c155db5783f531f291937d52cdccca65c393a550651897d6a48caa322483",
         "3c07775e5ed51427c2f073dc85946f2802f29918467f020996660d3e1bbf1210",
         "846620a28f4050a254b67c1ec6a0f2f77e8e7cdf888119ce8fed139bbbcfa4b6"
+      ],
+      "screenshotPaths": [
+        "assets/night-owl-2x.png",
+        "assets/gruvbox-light-2x.png",
+        "assets/rose-pine-2x.png"
       ],
       "screenshots2x": {
         "cec0c155db5783f531f291937d52cdccca65c393a550651897d6a48caa322483": "5baa279fcc5b381a35e7dd60899859ac3760ef5af4543f00f4d734eece637f21",
@@ -192,6 +215,11 @@
         "6a5e1512645a3637d6810213d57aa9299c49b3c2986699895a54756c47c8bae0",
         "691746fba9f10d97ab82504a4050aa24d0a94c00bc5a387894706f8fcc4900e3",
         "f0941258a899ebb46772356be92d2c2bcc630b817c79933589187f8ce27ab0e8"
+      ],
+      "screenshotPaths": [
+        "assets/quackie-completion.png",
+        "assets/quackie-chat.png",
+        "assets/quackie-next-edit.png"
       ]
     },
     {
@@ -215,6 +243,9 @@
       "icon": "ee84abb7bdce1be085bfc9bd5691169fb633b94eb1bf67126b5d2f861e9d0079",
       "screenshots": [
         "d594ea27f89a7e2c2f0f1d36510f99d7073d0a803cb0c44a751e7baa0f0c5ff9"
+      ],
+      "screenshotPaths": [
+        "assets/shipping-coverage-03.png"
       ]
     }
   ],

@@ -15,21 +15,30 @@ const (
 	oldSidebarWidth     = 260 // the default when projects saved it in pixels
 )
 
+// Start each frame with the full window width. WebKit takes space from
+// the editor after the project sidebar has been sized.
+func (a *app) layoutSidebars() {
+	a.web.width = 0
+	a.fitSidebar()
+	a.reserveWebSide()
+}
+
 // Follow the window at the chosen share. Limits only affect the width on
 // screen, so a small window doesn't change the share for a larger one.
 func (a *app) fitSidebar() {
+	windowWidth := a.w + a.web.width
 	if a.SidebarShare <= 0 || a.SidebarShare >= 1 {
 		a.SidebarShare = defaultSidebarShare
-		if a.Width != oldSidebarWidth && a.w > 0 {
-			a.SidebarShare = min(.9, float64(a.Width)/float64(a.w))
+		if a.Width != oldSidebarWidth && windowWidth > 0 {
+			a.SidebarShare = min(.9, float64(a.Width)/float64(windowWidth))
 		}
 	}
-	a.Width = clamp(int(math.Round(a.SidebarShare*float64(a.w))), minSidebarWidth, a.maxSidebarWidth())
+	a.Width = clamp(int(math.Round(a.SidebarShare*float64(windowWidth))), minSidebarWidth, a.maxSidebarWidth())
 }
 
 func (a *app) resizeSidebar(width int) {
 	a.Width = clamp(width, minSidebarWidth, a.maxSidebarWidth())
-	a.SidebarShare = float64(a.Width) / float64(max(1, a.w))
+	a.SidebarShare = float64(a.Width) / float64(max(1, a.w+a.web.width))
 }
 
 func (a *app) maxSidebarWidth() int {
@@ -703,8 +712,7 @@ func (a *app) render() {
 	if a.scale != a.win.pixelScale {
 		a.fonts()
 	}
-	a.reserveWebSide()
-	a.fitSidebar()
+	a.layoutSidebars()
 	a.layoutWeb()
 	a.bindEditor()
 	a.syncFind()

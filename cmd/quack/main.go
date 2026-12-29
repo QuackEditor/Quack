@@ -50,7 +50,11 @@ func run(ready *os.File) (err error) {
 		return nil
 	}
 	if *restart {
-		return restartWindows()
+		exe, err := os.Executable()
+		if err != nil {
+			return err
+		}
+		return restartWindows(exe)
 	}
 	if desktop {
 		if runtime.GOOS == "windows" {
@@ -275,7 +279,7 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 				}
 				return
 			}
-			a.quit, a.closeProject, a.restart = false, false, ""
+			a.quit, a.closeProject, a.restart = false, false, restartRequest{}
 		}
 		now := time.Now()
 		if win.scrollClock.ready(now, a.animating()) {

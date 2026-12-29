@@ -126,6 +126,8 @@ const (
 	defaultWordWrap
 	switchProject
 	openNewWindow
+	reopenWindow
+	restartQuack
 	checkoutBranch
 	pickEncoding
 	pickLanguage
@@ -181,6 +183,8 @@ var commands = []command{
 	{"New File", "", 0, newFile},
 	{"New Folder", "", 0, newFolder},
 	{"New Window", "", 0, openNewWindow},
+	{"Reopen Window", "", 0, reopenWindow},
+	{"Restart Quack", "", 0, restartQuack},
 	{switchProjectLabel, "", 0, switchProject},
 	{"Quick Open", "P", ctrl, existingKey},
 	{"Find in File", "F", ctrl, existingKey},
@@ -311,7 +315,9 @@ func (c command) available(d *document) bool {
 	if c.id >= loadExtension {
 		return true
 	}
-	if c.id == newTab || c.id == replaceProject || c.id == switchProject || c.id == openNewWindow || c.id == checkoutBranch || c.id == toggleGraph || c.id == searchCommits || c.id == mergeOther || c.id == rebaseOnto || c.id == rebaseEdit || c.id == amendCommit || c.id == undoLastCommit || c.id == stashWork || c.id == listStashes {
+	switch c.id {
+	case newTab, replaceProject, switchProject, openNewWindow, reopenWindow, restartQuack,
+		checkoutBranch, toggleGraph, searchCommits, mergeOther, rebaseOnto, rebaseEdit, amendCommit, undoLastCommit, stashWork, listStashes:
 		return true
 	}
 	if c.id == toggleWordWrap || c.id == defaultWordWrap {
@@ -441,6 +447,8 @@ func (a *app) runCommand(c command) {
 		a.closeProject = true
 	case openNewWindow:
 		a.newWindow = true
+	case reopenWindow, restartQuack:
+		a.restartFromPalette(c.id == restartQuack)
 	case checkoutBranch:
 		a.pickBranch()
 	case toggleGraph:

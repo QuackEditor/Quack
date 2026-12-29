@@ -140,7 +140,7 @@ type app struct {
 	paint, quit, focused       bool
 	closeProject, newWindow    bool
 	returning                  *worldReturn
-	restart                    string // executable to start after quitting
+	restart                    restartRequest
 	trace                      bool
 	suppressText               bool
 	hexHigh                    byte // first hex digit, waiting for its pair

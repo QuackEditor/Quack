@@ -287,9 +287,13 @@ func (a *app) finishCommands(run bool) {
 	}
 	if run && len(p.matches) > 0 {
 		c := p.matches[p.selected]
-		// Leaving the project remembers what had the focus.
-		if c.id != newFile && c.id != newFolder && c.id != switchProject && (c.id != existingKey || c.key != "Q") {
-			a.focus = after
+		switch c.id {
+		case newFile, newFolder, switchProject, reopenWindow, restartQuack:
+			// Keep the original focus for the file dialog or saved session.
+		default:
+			if c.id != existingKey || c.key != "Q" {
+				a.focus = after
+			}
 		}
 		if p.choose != nil {
 			i, _ := strconv.Atoi(c.key)

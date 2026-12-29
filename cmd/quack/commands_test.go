@@ -111,21 +111,39 @@ func TestPaletteIsolation(t *testing.T) {
 }
 
 func TestPaletteProjectActions(t *testing.T) {
-	for _, name := range []string{"Switch Project", "New Window"} {
-		t.Run(name, func(t *testing.T) {
+	exe, err := os.Executable()
+	must(t, err)
+	for _, tc := range []struct {
+		name    string
+		restart restartRequest
+	}{
+		{"Switch Project", restartRequest{}},
+		{"New Window", restartRequest{}},
+		{"Reopen Window", restartRequest{exe: exe}},
+		{"Restart Quack", restartRequest{exe: exe, all: true}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			a := previewApp(t)
 			run := func() {
 				t.Helper()
+				a.focus = "search"
 				press(a, "P", ctrl|shift)
-				a.typed(name)
-				if len(a.picker.matches) == 0 || a.picker.matches[0].name != name {
+				a.typed(tc.name)
+				if len(a.picker.matches) == 0 || a.picker.matches[0].name != tc.name {
 					t.Fatal("command missing from palette")
 				}
 				press(a, "Return", 0)
-				if a.picker != nil || a.quit || a.closeProject != (name == "Switch Project") || a.newWindow != (name == "New Window") {
+				if a.picker != nil || a.closeProject != (tc.name == "Switch Project") || a.newWindow != (tc.name == "New Window") {
 					t.Fatal("wrong window action")
 				}
+				if a.quit != (tc.restart.exe != "") || a.restart != tc.restart {
+					t.Fatalf("quit=%v restart=%+v", a.quit, a.restart)
+				}
+				if a.quit && a.focus != "search" {
+					t.Fatal("lost focus before restart")
+				}
 				a.closeProject, a.newWindow = false, false
+				a.quit, a.restart = false, restartRequest{}
 			}
 			run()
 			a.open("a.go")

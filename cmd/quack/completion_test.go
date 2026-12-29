@@ -237,3 +237,30 @@ func TestInlineHintDrawing(t *testing.T) {
 		checkText(t, a, "a.tab()\ntabRow tabs")
 	}
 }
+
+func TestCompletionAcceptAndContinue(t *testing.T) {
+	const rest = "\ntabRow tabs tabRowHeight"
+	a := keyApp(t, regularMode, rest)
+	typeKeys(a, "a.tab")
+	waitWordHint(t, a, "Row")
+	press(a, "Return", ctrl|shift)
+	checkText(t, a, "a.tab"+rest)
+	press(a, "Return", ctrl)
+	checkText(t, a, "a.tabRow"+rest)
+	waitWordHint(t, a, "Height")
+	press(a, "Keypad Enter", ctrl)
+	checkText(t, a, "a.tabRowHeight"+rest)
+	press(a, "Z", ctrl)
+	checkText(t, a, "a.tabRow"+rest)
+	press(a, "Z", ctrl)
+	checkText(t, a, "a.tab"+rest)
+
+	press(a, "Tab", 0)
+	press(a, "Return", ctrl)
+	checkText(t, a, "a.tabRow"+rest)
+	waitWordHint(t, a, "Height")
+	press(a, "Escape", 0)
+	press(a, "Return", ctrl)
+	checkText(t, a, "a.tabRow"+rest)
+	waitWordHint(t, a, "")
+}

@@ -49,7 +49,7 @@ func (a *app) plainTypeText(d *document, s string) {
 	d.typeText(s, true)
 	if d.version != version {
 		a.editDone()
-		a.requestWordHint(d)
+		a.requestCompletions(d, false)
 	} else {
 		a.reveal()
 	}

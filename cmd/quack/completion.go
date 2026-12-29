@@ -91,11 +91,30 @@ func canComplete(d *document) bool {
 	return !d.readOnly && !d.binary() && d.snippet == nil && len(d.carets) == 1 && d.main().empty() && d.root.kind(d.main().Head) != 1
 }
 
-func (a *app) requestWordHint(d *document) {
-	a.requestHints(d, false)
+func (a *app) requestCompletions(d *document, manual bool) {
+	a.requestHints(d, manual)
 	if a.prefs.InlineHints && canComplete(d) {
 		a.completion = newWordCompletion(d)
 	}
+}
+
+// Ctrl+Enter commits the displayed choice. Tab has already applied its
+// current choice, so finish that cycle without advancing it.
+func (a *app) acceptAndComplete(d *document) {
+	if a.focus != "code" || !a.undisturbed() || a.popupOpen() || d == nil || d.readOnly || d.snippet != nil {
+		return
+	}
+	if v := a.providerChoices(); v != nil {
+		// Only the preview matters. Skip collecting alternatives for a Tab cycle.
+		d.apply([]change{v.preview.op}, false)
+		a.editDone()
+	} else if a.inlineHint(d) != "" {
+		a.insertCompletion(a.completion, 0)
+	} else if !a.completion.valid(d) || a.completion.index < 0 {
+		return
+	}
+	a.completion = nil
+	a.requestCompletions(d, true)
 }
 
 // At most one nearby scan per window. While it runs, typing replaces the

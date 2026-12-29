@@ -223,6 +223,7 @@ Closing an edited tab prompts you to save, discard or cancel. Enter saves by def
 | Find a declaration in this draft | Ctrl+P, type `@name`, Enter |
 | Show nearby word completions | Ctrl+Space |
 | Request an inline hint from the project provider | Ctrl+Alt+Space |
+| Accept the current completion and request the next one | Ctrl+Enter |
 | Complete a word and cycle forward or backward through matches | Tab, Shift+Tab |
 | Search the project using a short, single-line selection | Ctrl+Shift+F, arrows, Enter |
 | Focus the search when no file or list has focus | Tab |
@@ -266,7 +267,7 @@ Closing an edited tab prompts you to save, discard or cancel. Enter saves by def
 | Next or previous tab | Ctrl+Tab, Ctrl+Shift+Tab |
 | Switch between the last two open tabs | Alt+Q |
 | Switch to a tab by position | Ctrl+1 through Ctrl+9 |
-| Keep the preview tab open | Ctrl+Enter |
+| Keep the preview tab open | Ctrl+Shift+Enter |
 | New unnamed tab | Ctrl+N |
 | Reopen a closed tab | Ctrl+Shift+T |
 | Save one or all | Ctrl+S, Ctrl+Shift+S |
@@ -280,6 +281,8 @@ Closing an edited tab prompts you to save, discard or cancel. Enter saves by def
 | Quit and keep drafts | Ctrl+Q or close the window |
 
 As you type, the rest of the nearest matching word appears in gray at the cursor. Press Tab to insert it. Keep pressing Tab or Shift+Tab to cycle through the same list in either direction. Starting with Shift+Tab picks the last match. One undo restores the prefix you typed. With no match or with a selection, Tab and Shift+Tab still indent and unindent.
+
+Press Ctrl+Enter to accept the visible hint and immediately request another at the new cursor position. If you have already cycled with Tab, Ctrl+Enter keeps your current choice and starts a fresh list.
 
 Press Esc to hide the hint until you type again. You can turn off **Inline hints** in **Settings → Editor** and keep using Tab and Ctrl+Space.
 

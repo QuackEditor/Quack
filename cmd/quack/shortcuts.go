@@ -334,7 +334,7 @@ func (a *app) commandShortcut(c command) string {
 // Hints name an action by Quack's own key. Show the one in effect.
 func (a *app) shortcutLabel(key string) string {
 	i, ok := nativeCommands[key]
-	if !ok || shortcutCommands[i].id == keepTab { // Ctrl+Enter also confirms
+	if !ok || shortcutCommands[i].id == acceptCompletion { // Ctrl+Enter also confirms
 		return profileShortcut(a.prefs.KeyboardMode, key)
 	}
 	return a.commandShortcut(shortcutCommands[i])
@@ -386,7 +386,7 @@ func (a *app) shortcutApplies(c command) bool {
 		return code && a.syncUI.editor != nil
 	case lspDefinition, lspTypeDefinition, lspImplementation, lspReferences, lspRename:
 		return code && a.prefs.EnableLSP && a.lspAvailable()
-	case keepTab:
+	case acceptCompletion:
 		if a.syncUI.editor != nil {
 			return false // the same key resolves the merge
 		}

@@ -850,7 +850,7 @@ func (a *app) shortcutAction(e event) {
 		if k == "Return" || k == "Keypad Enter" {
 			a.requestHints(d, false)
 		} else if k == "Backspace" || k == "Delete" {
-			a.requestWordHint(d)
+			a.requestCompletions(d, false)
 		}
 	}
 }

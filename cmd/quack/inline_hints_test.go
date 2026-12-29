@@ -255,8 +255,11 @@ func TestInlineHintProcess(t *testing.T) {
 	a.focus = "code"
 	typeKeys(a, "a.tab")
 	waitExtensions(t, a, "real provider", func() bool { return a.providerChoices() != nil })
-	press(a, "Tab", 0)
+	press(a, "Return", ctrl)
 	checkText(t, a, "a.taba.tab|one\nnextone\ntwo 🦆 x\n")
+	waitExtensions(t, a, "continued provider hint", func() bool { return a.providerChoices() != nil })
+	press(a, "Tab", 0)
+	checkText(t, a, "a.taba.tab|one\nnextnext|one\nnextone\ntwo 🦆 x\n")
 }
 
 func TestInlineHintProviderSelection(t *testing.T) {
@@ -351,4 +354,39 @@ func TestInlineHintKeyApproval(t *testing.T) {
 	if a.extensions.hint != nil || a.HintProvider != "" {
 		t.Fatal("revocation left a request alive")
 	}
+}
+
+func TestInlineHintAcceptAndContinue(t *testing.T) {
+	a := keyApp(t, regularMode, "()\nold!\ntabRow")
+	enableTestHints(t, a)
+	c := newExtensionClient()
+	defer c.stop()
+	a.extensions.client = c
+	typeKeys(a, "a.tab")
+	waitWordHint(t, a, "Row")
+	d := a.doc()
+	a.extensions.hint.choices = validateHints(d.root, 5, d.eol, []extbridge.InlineHint{
+		{Text: "first\n🦆new", Range: hintRange(0, 0, 1, 3)},
+		{Text: "other"},
+	})
+	press(a, "Return", ctrl)
+	checkText(t, a, "first\n🦆new!\ntabRow")
+	if d.main() != point(len("first\n🦆new")) {
+		t.Fatal(d.main())
+	}
+	waitExtensions(t, a, "follow-up hint", func() bool { return len(c.out) > 0 })
+	m := <-c.out
+	var run extbridge.Run
+	must(t, json.Unmarshal(m.Data, &run))
+	if m.Method != extbridge.ProvideHints || run.Hint.Trigger != "manual" || run.Hint.Position != (extbridge.Position{Line: 1, Character: 5}) || run.Hint.Revision != a.extensionRevision(d) {
+		t.Fatalf("follow-up request: %+v", run.Hint)
+	}
+	c.handle(extbridge.Message{Kind: extbridge.Reply, ID: m.ID, Method: extbridge.ProvideHints, Data: extbridge.Data([]extbridge.InlineHint{{Text: "er"}})})(a)
+	waitExtensions(t, a, "next preview", func() bool { return a.providerChoices() != nil })
+	press(a, "Return", ctrl)
+	checkText(t, a, "first\n🦆newer!\ntabRow")
+	press(a, "Z", ctrl)
+	checkText(t, a, "first\n🦆new!\ntabRow")
+	press(a, "Z", ctrl)
+	checkText(t, a, "a.tab()\nold!\ntabRow")
 }

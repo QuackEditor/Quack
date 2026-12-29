@@ -99,6 +99,7 @@ const (
 	switchTest
 	completeWord
 	triggerHints
+	acceptCompletion
 	allMatches
 	growSelection
 	shrinkSelection
@@ -202,7 +203,7 @@ var commands = []command{
 	{"Go Forward", "Right", alt, goForward},
 	{"Reopen Closed Tab", "T", ctrl | shift, reopenTab},
 	{"Reveal Active File in Tree", "E", ctrl | shift, revealFile},
-	{"Keep Preview Open", "Return", ctrl, keepTab},
+	{"Keep Preview Open", "Return", ctrl | shift, keepTab},
 	{"Open Containing Folder", "", 0, openFolder},
 	{"Copy Absolute Path", "", 0, copyPath},
 	{"Open Copied Location", "", 0, openCopied},
@@ -277,6 +278,7 @@ var commands = []command{
 	{"Switch Between Source and Test", "", 0, switchTest},
 	{"Complete Nearby Word", "Space", ctrl, completeWord},
 	{"Request Inline Hint", "Space", ctrl | alt, triggerHints},
+	{"Accept Completion and Request Next", "Return", ctrl, acceptCompletion},
 	{"Copy Selection to New File", "", 0, copyToFile},
 	{"Move Selection to New File", "", 0, moveToFile},
 	{"Toggle Match Case", "", 0, matchCase},
@@ -549,6 +551,8 @@ func (a *app) runCommand(c command) {
 		a.pickJump()
 	case switchTest:
 		a.switchTest()
+	case acceptCompletion:
+		a.acceptAndComplete(d)
 	case triggerHints:
 		if !a.prefs.InlineHints {
 			a.message("Enable Inline hints in Settings → Editor")

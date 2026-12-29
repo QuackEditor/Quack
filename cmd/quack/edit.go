@@ -107,22 +107,27 @@ func loadNamedDocument(path, name string, forceBinary bool) (*document, error) {
 		return nil, e
 	}
 	openReaders.Store(s.file, info)
-	d := &document{path: name, src: s, disk: info, carets: []cursor{point(0)}, pending: -1}
-	if s.binary {
-		// A single raw piece supports byte reads and Find without line metadata.
-		d.root = leaf(region(s, 0, s.size))
-		d.saved, d.hexCols = d.root, hexRowSize
-		return d, nil
-	}
+	return sourceDocument(s, name, info), nil
+}
+
+// Disk files, empty drafts and read-only revisions start with the same
+// saved tree. Only disk-backed sources participate in file tracking.
+func sourceDocument(s *source, name string, info os.FileInfo) *document {
 	t := leaf(region(s, 0, s.size))
-	d.root, d.saved, d.eol = t, t, "\n"
+	d := &document{path: name, src: s, disk: info, root: t, saved: t, carets: []cursor{point(0)}, pending: -1}
+	if s.binary {
+		d.hexCols = hexRowSize
+		return d
+	}
 	d.bom, d.savedBOM = s.skip != 0, s.skip != 0
+	d.eol = "\n"
 	if t.lines() > 1 && t.at(t.start(1)-2) == '\r' {
 		d.eol = "\r\n"
 	}
 	d.indent = d.detectIndent()
-	return d, nil
+	return d
 }
+
 func (d *document) pollIndex() (bool, error) {
 	select {
 	case res := <-d.src.indexResults():

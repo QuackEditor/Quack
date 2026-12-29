@@ -24,11 +24,7 @@ func (blankFile) IsDir() bool        { return false }
 func (blankFile) Sys() any           { return nil }
 
 func blankDocument(name string) *document {
-	s := inserted([]byte{})
-	t := leaf(region(s, 0, 0))
-	d := &document{path: name, src: s, disk: blankFile{}, root: t, saved: t, eol: "\n", carets: []cursor{point(0)}, pending: -1}
-	d.indent = d.detectIndent()
-	return d
+	return sourceDocument(inserted([]byte{}), name, blankFile{})
 }
 
 // The label doubles as the tab's name. Keep it apart from other tabs and

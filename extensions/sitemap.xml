@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://quackeditor.com/extensions/quack.ai/</loc></url>
   <url><loc>https://quackeditor.com/extensions/quack.bun-tests/</loc></url>
   <url><loc>https://quackeditor.com/extensions/quack.format/</loc></url>
   <url><loc>https://quackeditor.com/extensions/quack.go-tests/</loc></url>
   <url><loc>https://quackeditor.com/extensions/quack.issues/</loc></url>
   <url><loc>https://quackeditor.com/extensions/quack.markdown-preview/</loc></url>
   <url><loc>https://quackeditor.com/extensions/quack.plenty-themes/</loc></url>
+  <url><loc>https://quackeditor.com/extensions/quack.quackie/</loc></url>
   <url><loc>https://quackeditor.com/extensions/quack.test-coverage/</loc></url>
   <url><loc>https://quackeditor.com/extensions/</loc></url>
   <url><loc>https://quackeditor.com/extensions/docs/</loc></url>

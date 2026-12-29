@@ -42,14 +42,14 @@ func (a *app) hintEligible(d *document) bool {
 		len(d.carets) == 1 && d.main().empty() && (a.prefs.KeyboardMode != vimMode || a.keys.vim.mode == insert)
 }
 
-func (a *app) requestHints(d *document, manual bool) {
+func (a *app) requestHints(d *document, manual bool) bool {
 	if !a.hintEligible(d) || a.completion != nil && a.completion.index >= 0 {
-		return
+		return false
 	}
 	x := &a.extensions
 	ext := x.byID(a.HintProvider)
 	if ext == nil || !ext.InlineHints || !a.canGrantExtension(ext) {
-		return
+		return false
 	}
 	a.cancelHints()
 	due := time.Now()
@@ -57,6 +57,7 @@ func (a *app) requestHints(d *document, manual bool) {
 		due = due.Add(extensionChanges)
 	}
 	x.hint = &hintRequest{origin: a.extensionOrigin(), provider: ext, manual: manual, due: due}
+	return true
 }
 
 func (a *app) cancelHints() {

@@ -193,7 +193,9 @@ func (a *app) completeWord() {
 	}
 	c := a.wordChoices(d)
 	if c == nil {
-		a.message("Type a prefix first")
+		if !a.requestHints(d, true) {
+			a.message("Type a prefix first")
+		}
 		return
 	}
 	a.choices("Complete "+c.prefix, c.names, func(i int) {

@@ -221,7 +221,7 @@ Closing an edited tab prompts you to save, discard or cancel. Enter saves by def
 | Choose keyboard mode | Ctrl+Shift+M |
 | Open by file name, optionally with a position such as `main.go:27:5` | Ctrl+P, arrows, Enter |
 | Find a declaration in this draft | Ctrl+P, type `@name`, Enter |
-| Show nearby word completions | Ctrl+Space |
+| Show nearby words or request a provider hint without a word prefix | Ctrl+Space |
 | Request an inline hint from the project provider | Ctrl+Alt+Space |
 | Accept the current completion and request the next one | Ctrl+Enter |
 | Complete a word and cycle forward or backward through matches | Tab, Shift+Tab |

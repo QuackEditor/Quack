@@ -112,7 +112,7 @@ func TestInlineHintRequests(t *testing.T) {
 		waitExtensions(t, a, "inline hint", func() bool { return len(c.out) > 0 })
 		return <-c.out
 	}
-	press(a, "Space", ctrl|alt)
+	press(a, "Space", ctrl) // no word prefix on the blank first line
 	first := take()
 	var run extbridge.Run
 	must(t, json.Unmarshal(first.Data, &run))
@@ -389,4 +389,24 @@ func TestInlineHintAcceptAndContinue(t *testing.T) {
 	checkText(t, a, "first\n🦆new!\ntabRow")
 	press(a, "Z", ctrl)
 	checkText(t, a, "a.tab()\nold!\ntabRow")
+}
+
+func TestInlineHintCtrlSpace(t *testing.T) {
+	a := keyApp(t, regularMode, "\ntabRow tabs")
+	press(a, "Space", ctrl)
+	if a.notice != "Type a prefix first" || a.extensions.hint != nil {
+		t.Fatal("expected the local prefix prompt without a provider")
+	}
+	enableTestHints(t, a)
+	typeKeys(a, "a.")
+	press(a, "Space", ctrl)
+	if h := a.extensions.hint; h == nil || !h.manual || h.origin.caret != point(2) || a.picker != nil {
+		t.Fatal("expected a manual hint after punctuation")
+	}
+	press(a, "Escape", 0)
+	typeKeys(a, "tab")
+	press(a, "Space", ctrl)
+	if a.picker == nil || len(a.picker.matches) != 2 || a.picker.matches[0].name != "tabRow" {
+		t.Fatal("expected the nearby word picker with a prefix")
+	}
 }

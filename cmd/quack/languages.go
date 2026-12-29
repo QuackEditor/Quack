@@ -283,7 +283,7 @@ var extensions, fences = func() (map[string]syntaxKind, map[string]syntaxKind) {
 	}
 	for i := range languages {
 		lang := &languages[i]
-		for _, ext := range strings.Fields(lang.ext) {
+		for ext := range strings.FieldsSeq(lang.ext) {
 			exts["."+ext] = syntaxKind(i)
 			tags[ext] = syntaxKind(i)
 		}
@@ -369,7 +369,7 @@ func sniffLanguage(sample []byte) languageHint {
 		}
 	}
 	line, _, _ := bytes.Cut(src[2:], []byte{'\n'})
-	for _, arg := range bytes.Fields(line) {
+	for arg := range bytes.FieldsSeq(line) {
 		cmd := filepath.Base(string(arg))
 		switch cmd {
 		case "python", "python2", "python3", "micropython":

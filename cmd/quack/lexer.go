@@ -47,7 +47,7 @@ const (
 func (l *language) buildWords() {
 	l.words = make(map[string]wordClass)
 	for i, list := range [...]string{l.keywords, l.types, l.literals} {
-		for _, word := range strings.Fields(list) {
+		for word := range strings.FieldsSeq(list) {
 			l.words[word] = wordClass(i + 1)
 		}
 	}

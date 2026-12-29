@@ -9,7 +9,7 @@ import (
 
 var keywords = func() map[string]bool {
 	m := map[string]bool{}
-	for _, w := range strings.Fields("if else for while do loop return switch case default break continue goto in of as import from export package namespace using use include require let var const type struct interface class extends implements enum new delete void function func fn def async await yield throw throws try catch finally except raise then end local match select range go defer chan map pub public private protected static union operator sizeof template abstract override this self super mut impl where trait mod pass lambda with elif None true false null nil undefined True False not and or is typeof instanceof string bool int int64 uint byte float32 float64 number char double auto") {
+	for w := range strings.FieldsSeq("if else for while do loop return switch case default break continue goto in of as import from export package namespace using use include require let var const type struct interface class extends implements enum new delete void function func fn def async await yield throw throws try catch finally except raise then end local match select range go defer chan map pub public private protected static union operator sizeof template abstract override this self super mut impl where trait mod pass lambda with elif None true false null nil undefined True False not and or is typeof instanceof string bool int int64 uint byte float32 float64 number char double auto") {
 		m[w] = true
 	}
 	return m

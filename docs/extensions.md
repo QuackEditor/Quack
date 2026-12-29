@@ -93,6 +93,27 @@ A page covers the editor until you close it or open a file. You can select and c
 
 A running extension can also show a label at the right of the status bar. Clicking it runs one of the extension's commands. It is hidden in a narrow window.
 
+### Sidebar actions and output
+
+With API 11, set `views.results.icon` in `quack.json` to a built-in symbol such as `"flask"` or a packaged transparent PNG such as `"assets/toolbar.png"`. Quack displays the image at 18 logical pixels. The top-level `icon` remains the artwork for Settings.
+
+A view provider can return up to 12 header buttons from `buttons()`. Each button names a declared command and a built-in icon. Quack uses the command title as the default tooltip and moves actions that don't fit into **…**. Call `views.refresh("results")` when the button state or rows change. Use stable IDs across refreshes and answer `items` with just the children of the requested parent. Set `expandable: true` on branches. Quack can open one `expanded: true` branch per list automatically and respects manual collapse.
+
+Commands can write to named channels in **Output** beside **Problems**. This handler runs a declared program named `check` and keeps its log separate from the summary.
+
+```ts
+const report = ctx.output("Report")
+await report.replace("Checking…")
+await report.show()
+await ctx.output("Log").clear()
+const result = await ctx.exec("check", undefined, { output: "Log" })
+await report.replace(result.code ? "\x1b[31mCheck failed\x1b[0m" : "\x1b[32m✓ Passed\x1b[0m")
+```
+
+`exec` copies captured output to **Log** on completion and returns plain text to the extension. For incremental output, await `append(text)` in batches. `replace(text)` starts a report at the top. Both accept a second argument with `path` and optional `position` to link lines to a project file. Writing does not open the panel or change the selected channel.
+
+Output accepts Unicode and ANSI SGR colors, bold, dim, italic and underline. Styles reset between writes. Use `ctx.showPage({ title, markdown })` for a finished Markdown document. Each channel retains up to 1 MiB of text, 10,000 lines and 16,384 style changes during the project session.
+
 ### WebViews
 
 On local Linux projects, API 7 extensions can open a packaged page in the right sidebar or an editor tab. The first use may offer to [download the WebView runtime](guide.md#extension-webviews). Click the icon beside **×** in the heading to move the page to a tab or dock it on the right. You can keep several WebView tabs open at once, including different views from the same extension. Opening the same view again reveals or moves it. Switching tabs and docking preserve the page, its draft and any running program. The right sidebar holds one WebView. Move it to a tab or close it before docking another.

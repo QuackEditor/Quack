@@ -94,6 +94,12 @@ const (
 	iconExtension
 	iconIdea
 	iconIdeaSquint
+	iconFlask
+	iconPlay
+	iconFilePlay
+	iconTextCursor
+	iconOutput
+	iconMore
 	iconCount
 )
 
@@ -290,6 +296,28 @@ func (p *painter) iconMask(id symbol) *image.Alpha {
 		// An arrow turning back on itself.
 		stroke(-2, -6, -5, -3, -2, 0)
 		stroke(-5, -3, 2, -3, 4, -2, 5, 0, 5, 2, 4, 4, 2, 5, -2, 5)
+	case iconFlask:
+		stroke(-3.5, -7, 3.5, -7)
+		stroke(-2, -7, -2, -2, -6.5, 5, -6, 6.5, -5, 7, 5, 7, 6, 6.5, 6.5, 5, 2, -2, 2, -7)
+		stroke(-4.3, 1.5, -2, 1, 2, 2, 4.3, 1.5)
+	case iconPlay:
+		stroke(-4, -6, 6, 0, -4, 6, -4, -6)
+	case iconFilePlay:
+		stroke(-6, -7, 1, -7, 5, -3, 5, 7, -6, 7, -6, -7)
+		stroke(-2, -2, 2, 1, -2, 4, -2, -2)
+	case iconTextCursor:
+		stroke(-4, -6, 0, -5, 4, -6)
+		stroke(0, -5, 0, 5)
+		stroke(-4, 6, 0, 5, 4, 6)
+		stroke(-2, 0, 2, 0)
+	case iconOutput:
+		stroke(-7, -6, 7, -6, 7, 6, -7, 6, -7, -6)
+		stroke(-4, -3, -1, 0, -4, 3)
+		stroke(1, 3, 4, 3)
+	case iconMore:
+		for _, x := range []float64{-5, 0, 5} {
+			cover(func(u, v float64) float64 { return math.Hypot(u-coord(x), v-center) - 1.4*s })
+		}
 	case iconReset:
 		// Most of a circle, turning back to where it began.
 		cover(func(x, y float64) float64 {

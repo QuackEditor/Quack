@@ -1,7 +1,10 @@
 package main
 
 import (
+	"context"
 	"fmt"
+	"image"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -14,6 +17,9 @@ import (
 type extensionView struct {
 	extension, id, title string
 	ext                  *installedExtension // nil until the scan has found it
+	iconSource           string              // cache key for an optional packaged toolbar image
+	buttons              []extbridge.ViewButton
+	collapsed            map[string]bool
 	top                  viewNode
 	rows                 []viewRow
 	expanded             map[string]bool // by item
@@ -67,6 +73,7 @@ const (
 )
 
 var viewIcons = map[string]symbol{
+	"flask": iconFlask, "play": iconPlay, "file-play": iconFilePlay, "cursor": iconTextCursor, "output": iconOutput, "trash": iconTrash, "refresh": iconReset,
 	"branch": iconBranch, "check": iconCheck, "clock": iconClock, "close": iconClose, "commit": iconCommit, "dot": iconDot,
 	"download": iconDownload, "file": iconFile, "folder": iconFolder, "info": iconInfo, "merge": iconMerge, "pencil": iconPencil,
 	"plus": iconPlus, "search": iconSearch, "tag": iconTag, "upload": iconUpload, "warning": iconWarning,
@@ -159,7 +166,9 @@ func (a *app) cancelOpening(v *extensionView) {
 }
 
 func (a *app) loadView(v *extensionView, n *viewNode, depth int) {
-	defer v.layout()
+	if depth == 0 {
+		defer v.layout()
+	}
 	a.paint = true
 	if v.ext == nil {
 		return
@@ -202,10 +211,17 @@ func (a *app) finishView(l viewLoad, items []extbridge.Item, err *extbridge.Erro
 		old[c.ID] = c
 	}
 	n.children, n.loaded = make([]*viewNode, len(items)), true
+	suggested := false
 	for i, item := range items {
 		c := old[item.ID]
 		if c == nil {
 			c = new(viewNode)
+		}
+		// Open at most one suggested branch per reply, so a provider
+		// can't fan out into thousands of calls just by showing a view.
+		if item.Expandable && item.Expanded && v.ext != nil && v.ext.API >= 11 && !v.collapsed[item.ID] && !suggested && len(v.expanded) < 1000 {
+			v.expanded[item.ID] = true
+			suggested = true
 		}
 		c.Item = item
 		n.children[i] = c
@@ -333,7 +349,7 @@ func (a *app) resolveView(installed []*installedExtension) {
 	for _, x := range installed {
 		if view, ok := x.Views[v.id]; ok && x.ID == v.extension && a.extensionAllowed(x) {
 			restored := v.ext == nil
-			v.ext, v.title = x, view.Title
+			v.ext, v.title, v.iconSource = x, view.Title, ""
 			if restored {
 				v.due = time.Now().Add(viewQuiet)
 			} else {
@@ -384,15 +400,26 @@ func (a *app) selectView(v *extensionView, i int) {
 	a.revealRow(a.viewPane().scrollList, i, 0)
 }
 
+func (v *extensionView) collapse(id string) {
+	if v.collapsed == nil {
+		v.collapsed = make(map[string]bool)
+	}
+	if len(v.collapsed) < maxViewRows {
+		v.collapsed[id] = true
+	}
+	delete(v.expanded, id)
+}
+
 func (a *app) expandView(v *extensionView, i int, open bool) {
 	r := v.rows[i]
 	if r.node == nil || !r.node.Expandable || r.depth >= viewDepth {
 		return
 	}
 	if open {
+		delete(v.collapsed, r.node.ID)
 		v.expanded[r.node.ID] = true
 	} else {
-		delete(v.expanded, r.node.ID)
+		v.collapse(r.node.ID)
 	}
 	if open && !r.node.loaded {
 		a.loadView(v, r.node, r.depth+1)
@@ -436,8 +463,9 @@ func (a *app) viewMenu(v *extensionView, i int, e event) {
 }
 
 type viewLayout struct {
-	area, refresh, close box
-	list                 scrollList
+	area, refresh, close, tools box
+	shown                       int
+	list                        scrollList
 }
 
 func (a *app) viewLayout() viewLayout {
@@ -447,6 +475,13 @@ func (a *app) viewLayout() viewLayout {
 	l.close = box{l.area.w - 26, top, 26, gitHeaderHeight}
 	l.refresh = l.close
 	l.refresh.x -= l.refresh.w
+	if n := len(v.buttons); n > 0 {
+		// The overflow menu also owns Refresh, leaving room for the title.
+		l.refresh.x, l.refresh.w = l.close.x, 0
+		slots := min(n+1, max(1, (l.refresh.x-106)/26))
+		l.shown = slots - 1
+		l.tools = box{l.refresh.x - 26*slots, top, 26 * slots, gitHeaderHeight}
+	}
 	l.list = scrollList{pos: &v.row, stride: a.sidebarStride(), header: top, inset: gitHeaderHeight, pad: treePad, height: max(0, bottom-top-gitHeaderHeight), count: len(v.rows), motion: &a.sideMotion}
 	return l
 }
@@ -458,7 +493,7 @@ func (a *app) overView(x, y int) bool {
 		return false
 	}
 	l := a.viewLayout()
-	return a.sidebarRow(sidebarPane{l.list, viewRows}, x, y) >= 0 || l.close.has(x, y) || l.refresh.has(x, y)
+	return a.sidebarRow(sidebarPane{l.list, viewRows}, x, y) >= 0 || l.tools.has(x, y) || l.close.has(x, y) || l.refresh.has(x, y)
 }
 
 func (a *app) pressView(e event) bool {
@@ -472,6 +507,8 @@ func (a *app) pressView(e event) bool {
 	a.paint = true
 	i := a.sidebarRow(sidebarPane{l.list, viewRows}, e.x, e.y)
 	switch {
+	case e.button == 1 && l.tools.has(e.x, e.y):
+		a.pressViewTool(v, l, e)
 	case e.button == 1 && l.close.has(e.x, e.y):
 		a.closeExtensionView()
 	case e.button == 1 && l.refresh.has(e.x, e.y):
@@ -557,6 +594,30 @@ func (a *app) viewKey(e event) bool {
 	return true
 }
 
+// View artwork is separate from the larger marketplace tile. Native
+// symbols use the theme accent. Local PNGs use the asynchronous image cache.
+func (a *app) drawViewIcon(v *extensionView, x, y int) {
+	if v.ext != nil {
+		name := v.ext.Views[v.id].Icon
+		if id, ok := viewIcons[name]; ok {
+			a.icon(id, x, y, a.blue)
+			return
+		}
+		if name != "" {
+			dir := v.ext.dir
+			if v.iconSource == "" {
+				v.iconSource = filepath.Join(dir, name) + "\x00" + v.ext.source.Commit
+			}
+			a.extensions.catalog.initImages()
+			a.extensionImage(box{x - 9, y - 9, 18, 18}, v.iconSource, func(context.Context) image.Image {
+				return readExtensionIcon(dir, name)
+			})
+			return
+		}
+	}
+	a.icon(iconExtension, x, y, a.blue)
+}
+
 func (a *app) drawView() {
 	v, l := a.extensions.view, a.viewLayout()
 	hover := a.sidebarHover()
@@ -564,12 +625,16 @@ func (a *app) drawView() {
 	a.fillBox(l.area, a.pane)
 	a.fill(0, l.area.y, l.area.w, gitHeaderHeight, a.top)
 	mid := l.area.y + gitHeaderHeight/2
-	a.icon(iconExtension, 19, mid, a.blue)
-	a.note(34, mid+4, a.fitName(&a.small, v.title, l.refresh.x-40), a.fg)
-	a.toolIcon(l.refresh, iconReset, hover && l.refresh.has(a.mx, a.my), v.top.load != 0 && len(v.top.children) > 0)
+	a.drawViewIcon(v, 19, mid)
+	a.note(34, mid+4, a.fitName(&a.small, v.title, max(0, l.refresh.x-l.tools.w-40)), a.fg)
+	if l.refresh.w > 0 {
+		a.toolIcon(l.refresh, iconReset, hover && l.refresh.has(a.mx, a.my), v.top.load != 0 && len(v.top.children) > 0)
+	}
 	a.toolIcon(l.close, iconTabClose, hover && l.close.has(a.mx, a.my), false)
 
 	a.drawSidebarRows(sidebarPane{l.list, viewRows}, hover, a.drawViewRow)
+	a.clip = l.area
+	a.drawViewTools(v, l)
 	a.full()
 }
 
@@ -630,4 +695,111 @@ func extensionItems(list []extbridge.Item) ([]extbridge.Item, *extbridge.Error) 
 		}
 	}
 	return list, nil
+}
+
+func (v *extensionView) setButtons(list []extbridge.ViewButton) {
+	v.buttons = nil
+	if v.ext == nil || v.ext.API < 11 {
+		return
+	}
+	for _, b := range list {
+		cmd, ok := v.ext.Commands[b.Command]
+		if _, known := viewIcons[b.Icon]; !known || !ok {
+			continue
+		}
+		b.Tooltip = extensionText(b.Tooltip, 60)
+		if b.Tooltip == "" {
+			b.Tooltip = cmd.Title
+		}
+		v.buttons = append(v.buttons, b)
+	}
+}
+
+func (a *app) pressViewTool(v *extensionView, l viewLayout, e event) {
+	index := (e.x - l.tools.x) / 26
+	var actions []menuAction
+	buttons := v.buttons[l.shown:]
+	if index < l.shown {
+		buttons = v.buttons[index : index+1]
+	}
+	for _, b := range buttons {
+		if b.Disabled {
+			continue
+		}
+		for _, cmd := range a.extensions.commands {
+			if cmd.ext == v.ext && !cmd.view && cmd.id == b.Command {
+				if index < l.shown {
+					a.startExtension(cmd)
+					return
+				}
+				actions = append(actions, choice(viewIcons[b.Icon], b.Tooltip, func() { a.startExtension(cmd) }))
+				break
+			}
+		}
+	}
+	if index < l.shown {
+		return
+	}
+	if len(v.expanded) > 0 {
+		actions = append(actions, choice(iconCollapseAll, "Collapse all", func() {
+			for id := range v.expanded {
+				v.collapse(id)
+			}
+			v.layout()
+			a.checkpointSoon()
+			a.paint = true
+		}))
+	}
+	actions = append(actions, choice(iconReset, "Refresh list", func() { a.refreshView(v) }))
+	a.showRevisionMenu(e, actions...)
+}
+
+func (a *app) drawViewTools(v *extensionView, l viewLayout) {
+	for i := 0; i < l.tools.w/26; i++ {
+		b, icon, _, disabled := v.tool(l, i)
+		if disabled {
+			a.iconIn(b, icon, a.muted)
+		} else if icon == iconPlay {
+			a.toolFace(b, a.overTool(b), false)
+			a.iconIn(b, icon, a.gitNew)
+		} else {
+			a.toolIcon(b, icon, a.overTool(b), false)
+		}
+	}
+}
+
+func (v *extensionView) tool(l viewLayout, i int) (box, symbol, string, bool) {
+	b := box{l.tools.x + i*26, l.tools.y, 26, l.tools.h}
+	if i >= l.shown {
+		return b, iconMore, "More actions", false
+	}
+	t := v.buttons[i]
+	return b, viewIcons[t.Icon], t.Tooltip, t.Disabled
+}
+func (a *app) extensionToolHint() (box, string) {
+	if a.session == nil || !a.focused || a.drag != "" || a.popupOpen() || a.confirming() {
+		return box{}, ""
+	}
+	if a.viewShown() && a.mx < a.Width {
+		l := a.viewLayout()
+		if l.tools.has(a.mx, a.my) {
+			b, _, label, _ := a.extensions.view.tool(l, (a.mx-l.tools.x)/26)
+			return b, label
+		}
+		if l.refresh.has(a.mx, a.my) {
+			return l.refresh, "Refresh list"
+		}
+	}
+	if a.logs.current != nil && a.problemsHeader().has(a.mx, a.my) {
+		t := a.panelTools()
+		switch {
+		case t.clear.has(a.mx, a.my):
+			return t.clear, "Clear output"
+		case t.copy.has(a.mx, a.my):
+			return t.copy, "Copy all"
+		case t.pick.has(a.mx, a.my):
+			return t.pick, "Choose output channel"
+		}
+	}
+	return box{}, ""
 }

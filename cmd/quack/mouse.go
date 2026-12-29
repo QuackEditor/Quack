@@ -574,6 +574,10 @@ func (a *app) mouse(e event) {
 		a.settingsMouse(e)
 		return
 	}
+	if a.drag == "outputSelect" && (e.kind == evUp || e.kind == evMouse) {
+		a.selectOutput(e)
+		return
+	}
 	if e.kind == evUp {
 		// The edge can stop short of the pointer. Clear its highlight.
 		a.paint = a.paint || a.drag == "split" || a.drag == "corner" || a.drag == "problemSplit" || a.drag == "mergeSplit"
@@ -612,6 +616,11 @@ func (a *app) mouse(e event) {
 			icon = cursorNS
 		case a.graphSearchButton().has(x, y), a.syncGear().has(x, y), a.overSyncButton(x, y), a.overInspectorHeading(x, y), a.overFileSteps(x, y), a.overFilesLabel(x, y):
 			icon = cursorHand
+		case a.session != nil && a.logs.visible && a.problemsPanel().has(x, y) && !a.problemsHeader().has(x, y):
+			icon = cursorText
+			if a.outputHit(a.problemsList(), x, y).location(a.logs.current) != nil {
+				icon = cursorHand
+			}
 		case a.problemAt(x, y) >= 0:
 			icon = cursorHand
 		case a.drag == "" && (a.graphBar().has(x, y) || a.problemsHeader().has(x, y)):

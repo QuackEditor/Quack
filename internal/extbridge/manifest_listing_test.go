@@ -5,6 +5,20 @@ import (
 	"testing"
 )
 
+func TestViewIcons(t *testing.T) {
+	const base = `{"id":"pond.tools","name":"Tools","version":"1.0.0","api":11,"main":"main.ts","views":{"tree":{"title":"List","icon":"`
+	for _, name := range []string{"flask", "assets/sidebar.png", "../x.png", "https://example.test/x.png", "unknown", "icon.svg"} {
+		manifest := base + name + `"}}}`
+		_, err := ParseManifest([]byte(manifest))
+		if (err == nil) != (name == "flask" || name == "assets/sidebar.png") {
+			t.Error(name, err)
+		}
+		if _, err := ParseManifest([]byte(strings.Replace(manifest, "11", "10", 1))); err == nil {
+			t.Error("allowed in API 10", name)
+		}
+	}
+}
+
 func TestListingMetadata(t *testing.T) {
 	const base = `{"id":"pond.tools","name":"Tools","version":"1.0.0","api":1,"main":"main.ts","commands":{"swim":{"title":"Swim"}}`
 	const details = `,"author":"Pond","license":"MIT","categories":["Git"],"icon":"assets/icon.png","screenshots":["preview.jpg"]}`

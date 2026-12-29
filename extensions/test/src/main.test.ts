@@ -1,5 +1,5 @@
 import type { Range } from "quack"
-import { assert, editor, provideHints, items, openItem, run, runAction, test } from "quack/test"
+import { assert, buttons, editor, provideHints, items, openItem, run, runAction, test } from "quack/test"
 
 const line = (n: number, from: number, to: number): Range => ({ start: { line: n, character: from }, end: { line: n, character: to } })
 
@@ -49,6 +49,9 @@ test("editor", async () => {
   editor.answer("Two")
   editor.answer("me")
   await run("editor")
+  assert.equal(editor.output("Build"), "Result!")
+  assert.equal(editor.shownOutput, "Build")
+  assert.equal((await buttons("list"))[0]?.command, "editor")
   assert.ok(editor.text("a.txt").endsWith(" 4 1 one\n"), editor.text("a.txt"))
   assert.equal(editor.annotations("a.txt"), [{ line: 0, color: "green", label: "1 hit" }, { range: line(0, 0, 1), color: "red" }])
   assert.equal(editor.selections("a.txt"), [line(0, 2, 3), line(0, 0, 1)])

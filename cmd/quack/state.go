@@ -609,6 +609,7 @@ type session struct {
 	World        *world            `json:",omitempty"`
 	associations *fileAssociations
 	problems     projectProblems
+	logs         outputPanel
 	capture      func() *world
 	root, state  string
 	remote       *sshProject

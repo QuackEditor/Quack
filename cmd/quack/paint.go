@@ -55,6 +55,7 @@ type painter struct {
 	atlas                      int // changes when cached glyphs move
 	code, ui, small, heading   face
 	files, italic, dialogTitle face
+	outputItalic               face
 	graphText, graphStrong     face // above the default interface size
 	endingFont                 face
 	strong, caption            face
@@ -147,6 +148,7 @@ func (a *app) fonts() {
 	p.scale = p.win.pixelScale
 	p.textRuns = textRuns{monoPath: path, codePx: p.scale.fontPixels(size), fontPx: int(math.Round(p.scale.fontPixels(size))), operators: make(map[string]glyph), emojis: make(map[emojiKey]box)}
 	p.code = newFace(mono, p.codePx)
+	p.outputItalic = face{}
 	p.ui = newFace(sans, p.px(14))
 	p.files = newFace(sans, p.scale.fontPixels(a.prefs.InterfaceSize))
 	a.tabRow.titles = nil
@@ -182,6 +184,7 @@ func (p *painter) resetAtlas() {
 	clear(p.ui.glyphs)
 	clear(p.files.glyphs)
 	clear(p.italic.glyphs)
+	clear(p.outputItalic.glyphs)
 	if h := p.hoverFonts; h != nil {
 		clear(h.body.glyphs)
 		clear(h.italic.glyphs)
@@ -247,7 +250,7 @@ func (p *painter) glyph(f *face, r rune) glyph {
 	if !dr.Empty() {
 		b := image.NewAlpha(image.Rect(0, 0, dr.Dx(), dr.Dy()))
 		draw.Draw(b, b.Bounds(), mask, pt, draw.Src)
-		if f == &p.italic || p.hoverFonts != nil && f == &p.hoverFonts.italic || p.markdownFonts != nil && f == &p.markdownFonts.italic {
+		if f == &p.outputItalic || f == &p.italic || p.hoverFonts != nil && f == &p.hoverFonts.italic || p.markdownFonts != nil && f == &p.markdownFonts.italic {
 			b = slant(b)
 			g.left -= dr.Max.Y / 5
 		}

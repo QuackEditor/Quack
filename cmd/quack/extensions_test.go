@@ -69,6 +69,11 @@ func fakeExtensionHost(mode string) {
 				write(extbridge.Message{ID: i, Kind: extbridge.Call, Extension: "test.ext", Method: method, Data: extbridge.Data(data)})
 			}
 		}
+	case "output":
+		go io.Copy(io.Discard, os.Stdin)
+		for i := uint64(1); ; i++ {
+			write(extbridge.Message{ID: i, Kind: extbridge.Call, Extension: "test.ext", Method: "ui.output", Data: extbridge.Data(outputRequest{Run: 1, Name: "Log", Action: "append", Text: strings.Repeat("\x1b[32m✓\x1b[0m test\n", 100)})})
+		}
 	case "flood":
 		go io.Copy(io.Discard, os.Stdin)
 		for i := uint64(1); ; i++ {
@@ -131,7 +136,7 @@ func (a *app) allowTestExtension() {
 func TestExtensionNeverBlocks(t *testing.T) {
 	real := extensionHost
 	defer func() { extensionHost = real }()
-	for _, mode := range []string{"missing", "stuck start", "deaf", "silent", "spin", "crash", "garbage", "flood", "views", "services", "queries"} {
+	for _, mode := range []string{"missing", "stuck start", "deaf", "silent", "spin", "crash", "garbage", "flood", "output", "views", "services", "queries"} {
 		t.Run(mode, func(t *testing.T) {
 			extensionHost = func(ctx context.Context) (*exec.Cmd, error) {
 				switch mode {
@@ -166,6 +171,7 @@ func workBesideHost(t *testing.T) (slowest time.Duration, at int) {
 	a := manifestApp(t, viewExtension)
 	a.focus = "code"
 	provider := a.extensions.installed[0]
+	provider.API = 11
 	provider.InlineHints = true
 	a.HintProvider = provider.ID
 	prepareStatusPainter(a)

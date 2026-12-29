@@ -37,6 +37,8 @@ type extensionProgram struct {
 	run       *extensionRun
 	args      []string
 	target    *extbridge.Target
+	capture   bool
+	lines     []outputLine
 	dir       string
 	older     []*extensionProgram // end these first
 	ready     chan bool           // whether saves have worked
@@ -202,7 +204,10 @@ func (p *extensionProgram) work() (any, error) {
 	var output programOutput
 	cmd := backgroundCommand(context.Background(), path, p.args[1:]...)
 	programGroup(cmd)
-	cmd.Dir, cmd.Env = p.dir, append(os.Environ(), "NO_COLOR=1")
+	cmd.Dir = p.dir
+	if !p.capture {
+		cmd.Env = append(os.Environ(), "NO_COLOR=1")
+	}
 	cmd.Stdout, cmd.Stderr = &output, &output // the same, so the order stays
 	cmd.WaitDelay = time.Second               // for a child that keeps the pipe
 
@@ -236,6 +241,9 @@ func (p *extensionProgram) work() (any, error) {
 	case err != nil && !errors.As(err, &exit) && !errors.Is(err, exec.ErrWaitDelay):
 		return nil, err
 	}
+	if p.capture {
+		p.lines = parseOutput(string(output.text), nil)
+	}
 	return extbridge.ExecResult{Code: cmd.ProcessState.ExitCode(), Output: output.String(), Truncated: output.extra}, nil
 }
 
@@ -256,6 +264,18 @@ func (c *extensionClient) execFor(a *app, m extbridge.Message, q extbridge.Exec)
 	if r == nil {
 		return
 	}
+	var channel *outputChannel
+	if q.Output != "" {
+		if r.ext.API < 11 || extensionText(q.Output, 40) != q.Output {
+			c.reply(m.ID, nil, extbridge.Errorf(extbridge.InvalidArgument, "Invalid output channel"))
+			return
+		}
+		channel = a.logs.channel(r.ext, q.Output)
+		if channel == nil {
+			c.reply(m.ID, nil, extbridge.Errorf(extbridge.TooLarge, "Too many output channels"))
+			return
+		}
+	}
 	args, err := r.ext.Permissions.Arguments(q.Program, q.Target)
 	if err != nil {
 		c.reply(m.ID, nil, err)
@@ -274,18 +294,18 @@ func (c *extensionClient) execFor(a *app, m extbridge.Message, q extbridge.Exec)
 				func(args []string) {
 					r.ask, r.picker = 0, nil
 					r.origin = a.extensionOrigin()
-					c.start(a, r, m.ID, q.Program, args, q.Target)
+					c.start(a, r, m.ID, q.Program, args, q.Target, channel)
 				})
 			return
 		}
 	}
-	c.start(a, r, m.ID, q.Program, args, q.Target)
+	c.start(a, r, m.ID, q.Program, args, q.Target, channel)
 }
 
-func (c *extensionClient) start(a *app, r *extensionRun, call uint64, name string, args []string, target *extbridge.Target) {
+func (c *extensionClient) start(a *app, r *extensionRun, call uint64, name string, args []string, target *extbridge.Target, channel *outputChannel) {
 	set := &a.extensions.programs
 	p := &extensionProgram{
-		ext: r.ext.ID, name: name, call: call, target: target, run: r, args: args, dir: a.root,
+		ext: r.ext.ID, name: name, call: call, target: target, capture: channel != nil, run: r, args: args, dir: a.root,
 		ready: make(chan bool, 1), halt: make(chan struct{}), done: make(chan struct{}),
 	}
 	// Running it again means that the user wants a new result.
@@ -304,6 +324,13 @@ func (c *extensionClient) start(a *app, r *extensionRun, call uint64, name strin
 		v, err := p.work()
 		detach()
 		set.remove(p)
+		if len(p.lines) > 0 {
+			lines := p.lines
+			c.post(func(a *app) {
+				channel.add(lines)
+				a.outputChanged(channel)
+			})
+		}
 		c.reply(call, v, err)
 	}()
 }

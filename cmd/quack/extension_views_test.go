@@ -75,6 +75,31 @@ func viewLabels(v *extensionView) (list []string) {
 	return list
 }
 
+func TestExtensionViewIcon(t *testing.T) {
+	a, _ := openTestView(t)
+	v := a.extensions.view
+	set := func(name string) {
+		v.ext.Views[v.id] = extbridge.View{Title: v.title, Icon: name}
+		a.drawView()
+	}
+	set("flask")
+	if a.icons[iconFlask].w == 0 || a.extensions.catalog.ctx != nil {
+		t.Fatal("native symbol should not load an image")
+	}
+	must(t, os.WriteFile(filepath.Join(v.ext.dir, "toolbar.png"), avatarFixture(t), 0600))
+	set("toolbar.png")
+	c := &a.extensions.catalog
+	waitExtensions(t, a, "the toolbar icon", func() bool { return c.pending == 0 })
+	key := registryImageKey{v.iconSource, 18}
+	if len(c.images[key]) != 1 || c.images[key][0].Rect.Dx() != 18 {
+		t.Fatal("missing scaled icon")
+	}
+	a.drawView()
+	if c.pending != 0 || len(c.images) != 1 {
+		t.Fatal("reloaded toolbar icon")
+	}
+}
+
 func TestExtensionView(t *testing.T) {
 	a, c := openTestView(t)
 	v := a.extensions.view

@@ -1,0 +1,299 @@
+package main
+
+import (
+	"sort"
+	"strconv"
+	"strings"
+)
+
+// Both tabs share the split handle, scroll mechanics and bottom inset.
+type panelTools struct{ problems, output, pick, copy, clear, close box }
+
+func (a *app) panelTools() panelTools {
+	b := a.problemsHeader()
+	t := panelTools{close: a.problemsClose()}
+	right := t.close.x
+	take := func() box {
+		if right-b.x < 125+problemsBar {
+			return box{}
+		}
+		right -= problemsBar
+		return box{right, b.y, problemsBar, b.h}
+	}
+	t.copy = take()
+	if a.logs.visible {
+		t.clear = take()
+	}
+	pw := min(98, max(0, (right-b.x)*3/5))
+	t.problems = box{b.x, b.y, pw, b.h}
+	t.output = box{b.x + pw, b.y, min(65, max(0, right-b.x-pw)), b.h}
+	if a.logs.visible {
+		w := min(max(0, right-t.output.x-t.output.w-4), max(120, a.width(&a.small, a.logs.current.label)+32))
+		if w > 0 {
+			t.pick = box{right - w, b.y + 2, w, b.h - 4}
+		} else if t.clear.w > 0 {
+			t.pick = t.clear
+			t.clear = box{}
+		}
+	}
+	return t
+}
+func (t panelTools) hit(x, y int) bool {
+	return t.problems.has(x, y) || t.output.has(x, y) || t.pick.has(x, y) || t.copy.has(x, y) || t.clear.has(x, y) || t.close.has(x, y)
+}
+
+func (a *app) drawPanelTools() {
+	t := a.panelTools()
+	a.clip = a.problemsHeader()
+	n, w := a.problemCounts()
+	title := "Problems"
+	if n+w > 0 {
+		title += " " + strconv.Itoa(n+w)
+	}
+	tab := func(b box, name string, on bool) {
+		over := a.overTool(b)
+		a.toolFace(b, over, on)
+		a.toolText(b, name, false, a.toolInk(over, on))
+	}
+	tab(t.problems, title, !a.logs.visible)
+	tab(t.output, "Output", a.logs.visible)
+	if t.pick.w >= 48 {
+		a.toolButton(t.pick, a.logs.current.label, true, a.overTool(t.pick))
+	} else if t.pick.w > 0 {
+		a.toolIcon(t.pick, iconDown, a.overTool(t.pick), false)
+	}
+	if t.clear.w > 0 {
+		a.toolIcon(t.clear, iconTrash, a.overTool(t.clear), false)
+	}
+	if t.copy.w > 0 {
+		a.drawProblemCopy(t.copy, !a.problems.copiedUntil.IsZero() && a.problems.copiedRow == nil)
+	}
+	a.toolIcon(t.close, iconClose, a.overTool(t.close), false)
+}
+
+func (a *app) pressPanelTools(e event) {
+	t, p := a.panelTools(), &a.logs
+	switch x, y := e.x, e.y; {
+	case t.close.has(x, y):
+		p.visible, a.ProblemsPanel = false, false
+	case t.problems.has(x, y):
+		p.visible, a.ProblemsPanel = false, true
+	case t.output.has(x, y):
+		p.visible, a.ProblemsPanel = true, false
+	case t.clear.has(x, y):
+		p.current.clear()
+	case t.copy.has(x, y):
+		if !p.visible {
+			a.copyProblems(a.problems.text(), nil)
+			return
+		}
+		a.copyProblems(p.current.text(outputPoint{}, outputPoint{line: len(p.current.lines)}), nil)
+	case t.pick.has(x, y):
+		var menu []menuAction
+		for _, ch := range p.channels {
+			icon := iconOutput
+			if ch == p.current {
+				icon = iconCheck
+			}
+			menu = append(menu, choice(icon, ch.label, func() { p.current = ch; a.paint = true }))
+		}
+		a.showRevisionMenu(e, menu...)
+	}
+	a.paint = true
+}
+
+func (a *app) outputList(b box) scrollList {
+	ch := a.logs.current
+	columns := max(4, (b.w-24-scrollW)/max(1, a.cw))
+	count := ch.layout(columns)
+	s := scrollList{header: b.y, inset: problemsBar, pos: &ch.row, stride: max(16, a.lh), pad: treePad, height: b.h - problemsBar, count: count, motion: &a.sideMotion}
+	ch.stride = s.stride
+	if limit := s.limit(); ch.lastLimit != limit {
+		// Appends follow the last line unless the reader has scrolled up.
+		// Replacing a report starts at its heading.
+		if !ch.report && s.offset() >= ch.lastLimit {
+			s.moveTo(limit)
+		}
+		ch.lastLimit, ch.report = limit, false
+	}
+	return s
+}
+
+func (ch *outputChannel) lineAt(row int) (int, int) {
+	row += ch.base
+	i := sort.Search(len(ch.ends), func(i int) bool { return ch.ends[i] > row })
+	if i > 0 {
+		row -= ch.ends[i-1]
+	} else {
+		row -= ch.base
+	}
+	return i, row * ch.columns
+}
+
+func (p outputPoint) location(ch *outputChannel) *outputLocation {
+	if p.line >= len(ch.lines) {
+		return nil
+	}
+	link := ch.lines[p.line].location
+	if link == nil || link.Path == "" {
+		return nil
+	}
+	return link
+}
+
+func (p outputPoint) before(other outputPoint) bool {
+	return p.line < other.line || p.line == other.line && p.at < other.at
+}
+func (ch *outputChannel) text(start, end outputPoint) string {
+	if end.before(start) {
+		start, end = end, start
+	}
+	var b strings.Builder
+	for i := start.line; i <= end.line && i < len(ch.lines); i++ {
+		l := ch.lines[i]
+		lo, hi := 0, len(l.text)
+		if i == start.line {
+			lo = clamp(start.at, 0, hi)
+		}
+		if i == end.line {
+			hi = clamp(end.at, lo, hi)
+		}
+		b.WriteString(l.text[lo:hi])
+		if l.newline && i < end.line {
+			b.WriteByte('\n')
+		}
+	}
+	return b.String()
+}
+
+func outputUnit(text string) (int, int) {
+	if text[0] >= 32 && text[0] < 128 && (len(text) == 1 || text[1] < 128) {
+		return 1, 1
+	}
+	n, w, _ := displayUnit([]byte(text))
+	if text[0] == '\t' {
+		w = 4
+	}
+	return n, w
+}
+
+func (a *app) outputHit(s scrollList, x, y int) outputPoint {
+	ch := a.logs.current
+	i, col := ch.lineAt(s.index(y))
+	if i >= len(ch.lines) {
+		return outputPoint{line: len(ch.lines)}
+	}
+	target := col*max(1, a.cw) + max(0, x-a.Width-12)
+	text := ch.lines[i].text
+	at := 0
+	for pen := 0; at < len(text); {
+		n, w := outputUnit(text[at:])
+		if target < pen+w*a.cw/2 {
+			break
+		}
+		pen += w * a.cw
+		at += n
+	}
+	return outputPoint{i, at}
+}
+func (a *app) selectOutput(e event) {
+	p := &a.logs
+	if !p.visible || a.problemsHeight() == 0 {
+		a.drag = ""
+		return
+	}
+	s := a.problemsList()
+	if e.y < s.top() || e.y > s.top()+s.height {
+		s.moveTo(s.offset() + e.y - clamp(e.y, s.top(), s.top()+s.height))
+	}
+	p.head = a.outputHit(s, e.x, e.y)
+	a.paint = true
+	if e.kind == evUp {
+		a.drag = ""
+		if p.head != p.anchor {
+			a.copyProblems(p.current.text(p.anchor, p.head), nil)
+		} else if a.problemsPanel().has(e.x, e.y) {
+			a.outputJump(p.head.location(p.current))
+		}
+	}
+}
+
+func (a *app) drawOutput(b box, s scrollList) {
+	track := a.problemsTrack(s)
+	a.clip = box{b.x, s.top(), b.w - track.w, s.height}
+	a.shiftY = s.shift(a.scale)
+	ch := a.logs.current
+	if s.count == 0 {
+		a.note(b.x+12, s.top()+20, "No output", a.dim)
+	}
+	start, end := a.logs.anchor, a.logs.head
+	if end.before(start) {
+		start, end = end, start
+	}
+	baseline := a.codeBaseline(a.Font)
+	first := s.index(s.top() - 1)
+	i, col := ch.lineAt(first)
+	origin := s.origin()
+	// Walk each visible logical line once, even when it wraps many times.
+	for ; i < len(ch.lines); i++ {
+		l := &ch.lines[i]
+		row := ch.ends[i] - ch.base - l.height(ch.columns)
+		if origin+row*s.stride >= s.top()+s.height {
+			break
+		}
+		runs := l.runs
+		style := outputStyle{}
+		link := l.location != nil && l.location.Path != ""
+		for at, c := 0, 0; at < len(l.text); {
+			y := origin + (row+c/ch.columns)*s.stride
+			if y >= s.top()+s.height {
+				break
+			}
+			n, w := outputUnit(l.text[at:])
+			if c >= col {
+				for len(runs) > 0 && runs[0].start <= at {
+					style = runs[0].style
+					runs = runs[1:]
+				}
+				x := b.x + 12 + c%ch.columns*a.cw
+				fg := a.outputColor(style.fg)
+				if link {
+					fg = a.blue
+				}
+				if style.dim {
+					fg = fg.opacity(155)
+				}
+				pt := outputPoint{i, at}
+				if a.drag == "outputSelect" && !pt.before(start) && pt.before(end) {
+					a.fill(x, y, w*a.cw, s.stride, a.selection)
+				} else if style.bg != 0 {
+					a.fill(x, y, w*a.cw, s.stride, a.outputColor(style.bg))
+				}
+				if l.text[at] != '\t' {
+					font := &a.code
+					if style.italic {
+						if a.outputItalic.Face == nil {
+							a.outputItalic = face{a.code.Face, make(map[rune]glyph)}
+						}
+						font = &a.outputItalic
+					}
+					base := y + baseline
+					text := l.text[at : at+n]
+					a.label(font, x, base, text, fg)
+					if style.bold {
+						a.label(font, x+1, base, text, fg.opacity(145))
+					}
+					if style.underline || link {
+						a.fill(x, base+2, w*a.cw, 1, fg)
+					}
+				}
+			}
+			at += n
+			c += w
+		}
+		col = 0
+	}
+	a.shiftY = scrollShift{}
+	a.full()
+	a.drawScrollbar(s, a.w, a.drag == "problemScroll" || track.has(a.mx, a.my))
+}

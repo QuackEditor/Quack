@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	API        = 10
+	API        = 11
 	MaxMessage = 4 << 20
 	MaxText    = 1 << 20 // of a document, file or edit
 )
@@ -123,8 +123,17 @@ type Run struct {
 	Action   string          `json:"action,omitempty"`
 }
 
+// ViewButton invokes a declared command from the view header.
+type ViewButton struct {
+	Command  string `json:"command"`
+	Tooltip  string `json:"tooltip"`
+	Icon     string `json:"icon"`
+	Disabled bool   `json:"disabled,omitempty"`
+}
+
 // Item is a row of a view.
 type Item struct {
+	Expanded   bool         `json:"expanded,omitempty"`
 	ID         string       `json:"id"`
 	Label      string       `json:"label"`
 	Note       string       `json:"note,omitempty"`

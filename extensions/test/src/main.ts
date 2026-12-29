@@ -23,6 +23,11 @@ async function useEditor(ctx: CommandContext): Promise<void> {
   const name = await ctx.prompt({ title: "Name", value: "x" })
   await ui.notify(`${choice?.toFixed(1)} ${name?.toUpperCase()}`)
   await ui.setStatus({ text: "Done", command: "editor" })
+  const out = ctx.output("Build")
+  await out.clear()
+  await out.replace("Result")
+  await out.append("!", { path: "a.txt" })
+  await out.show()
   await ui.setStatusCounts({ edits: 1 })
   await ctx.showPage({ title: "Page", markdown: await project.readFile("a.md", { signal: ctx.signal }) })
   await ctx.open("b.txt", { line: 1, character: 2 })
@@ -141,6 +146,7 @@ export function activate(): void {
   commands.register("services", { run: useServices })
   commands.register("wrong", { run: useWrongly })
   views.register("list", {
+    buttons: () => [{ command: "editor", icon: "play" }],
     items(_, parent): ViewItem[] {
       return parent === undefined
         ? [{ id: "a", label: "A", icon: "dot", color: "green", note: "1", expandable: true }]

@@ -60,8 +60,11 @@ type Command struct {
 	Shortcut string         `json:"shortcut,omitempty"` // used only while nothing else has it
 }
 
+var viewIcons = []string{"flask", "play", "file-play", "cursor", "refresh", "trash", "output", "branch", "check", "clock", "close", "commit", "dot", "download", "file", "folder", "info", "merge", "pencil", "plus", "search", "tag", "upload", "warning"}
+
 // View is a list in the sidebar.
 type View struct {
+	Icon           string `json:"icon,omitempty"`
 	Title          string `json:"title"`
 	Shortcut       string `json:"shortcut,omitempty"`
 	RefreshOnFocus bool   `json:"refreshOnFocus,omitempty"`
@@ -293,6 +296,9 @@ func (m *Manifest) validate(installed bool) error {
 		}
 		if !oneLine(v.Title, 40) {
 			return fmt.Errorf("views.%s.title: must be one line of at most 40 bytes", id)
+		}
+		if v.Icon != "" && (m.API < 11 || !slices.Contains(viewIcons, v.Icon) && !(imagePath(v.Icon) && strings.HasSuffix(v.Icon, ".png"))) {
+			return fmt.Errorf("views.%s.icon: use API 11 and a built-in icon or a relative .png path", id)
 		}
 		if err := checkShortcut(v.Shortcut); err != nil {
 			return fmt.Errorf("views.%s.%w", id, err)

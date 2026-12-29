@@ -191,7 +191,7 @@ const views = {
 }
 
 // Copy what the row needs, and fail here, where the message helps the author.
-const icons = ["branch", "check", "clock", "close", "commit", "dot", "download", "file", "folder", "info", "merge", "pencil", "plus", "search", "tag", "upload", "warning"]
+const icons = ["flask", "play", "file-play", "cursor", "refresh", "trash", "output", "branch", "check", "clock", "close", "commit", "dot", "download", "file", "folder", "info", "merge", "pencil", "plus", "search", "tag", "upload", "warning"]
 const colors = ["blue", "dim", "green", "purple", "red", "yellow"]
 const rows = list => {
   need(Array.isArray(list), "items must return an array")
@@ -205,7 +205,7 @@ const rows = list => {
     need(v.color === undefined || colors.includes(v.color), `There is no color "${v.color}". Use one of: ${colors.join(", ")}`)
     const menu = (v.menu || []).map(m => ({ id: String(m.id), label: String(m.label) }))
     need(menu.length <= 20, "A menu can have at most 20 entries")
-    return { id: v.id, label: String(v.label), note: v.note === undefined ? "" : String(v.note), icon: v.icon, color: v.color, expandable: !!v.expandable, menu }
+    return { id: v.id, label: String(v.label), note: v.note === undefined ? "" : String(v.note), icon: v.icon, color: v.color, expandable: !!v.expandable, expanded: v.expanded === true || undefined, menu }
   })
 }
 
@@ -327,6 +327,16 @@ function context(id, signal, target) {
   return {
     signal,
     target,
+    output(name) {
+      need(typeof name === "string" && name.trim() === name && name.length > 0 && name.length <= 40, "Use a channel name of 1 to 40 characters")
+      const write = (action, text, location) => own("ui.output", { name, action, text, location })
+      return {
+        append: (text, location) => write("append", text, location),
+        replace: (text, location) => write("replace", text, location),
+        clear: () => write("clear"),
+        show: () => write("show"),
+      }
+    },
     async showWebView(view, options = {}) {
       need(webProviders.has(view), "Register this WebView in activate")
       const instance = await own("webviews.show", { view, location: options.location || "right" })
@@ -437,10 +447,10 @@ function context(id, signal, target) {
       return result
     },
     format: action => own("quack.format", { action }),
-    async exec(program, target) {
+    async exec(program, target, options) {
       const denied = native.program(String(program), JSON.stringify(target ?? null))
       if (denied) throw new QuackError(denied.code, denied.message)
-      const r = await own("quack.exec", { program, target })
+      const r = await own("quack.exec", { program, target, output: options?.output })
       if (!r) throw new QuackError("Cancelled", "The user didn't enter a command")
       return r
     },
@@ -478,7 +488,19 @@ return {
         }
         case "inlineHints": return await provideHints(handler, id, q.hint, signal)
         case "run": await handler.run(context(id, signal, q.target)); break
-        case "items": return JSON.stringify(rows(await handler.items({ signal }, q.item)))
+        case "items": {
+          const items = rows(await handler.items({ signal }, q.item))
+          if (q.item || !handler.buttons) return JSON.stringify(items)
+          const denied = native.permitted("view.buttons")
+          if (denied) throw new QuackError(denied.code, denied.message)
+          const list = handler.buttons()
+          need(Array.isArray(list) && list.length <= 12, "Use up to 12 view buttons")
+          const buttons = list.map(({ command, icon, tooltip, disabled }) => {
+            need(native.declared(command) && icons.includes(icon), "Use a declared command and a known icon")
+            return { command, icon, tooltip, disabled: !!disabled }
+          })
+          return JSON.stringify({ items, buttons })
+        }
         case "open": if (handler.open) await handler.open(context(id, signal), q.item); break
         case "action":
           if (!handler.action) throw new QuackError("NotFound", `The view "${q.view}" has no action function`)

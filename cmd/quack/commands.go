@@ -142,6 +142,7 @@ const (
 	listStashes
 	newTab
 	toggleProblems
+	toggleOutput
 	resolveConflicts
 	mergeUseCurrent // in the order of mergeAction
 	mergeUseIncoming
@@ -292,6 +293,7 @@ var commands = []command{
 	{"Filter Lines Excluding", "", 0, filterOut},
 	{"Go to Symbol", "", 0, goSymbol},
 	{"Toggle Problems Panel", "", 0, toggleProblems},
+	{"Toggle Output Panel", "", 0, toggleOutput},
 	{"Insert Snippet", "", 0, insertSnippet},
 	{"Start Recording Macro", "", 0, recordMacro},
 	{"Stop Recording Macro", "", 0, stopMacro},
@@ -321,7 +323,7 @@ func (c command) available(d *document) bool {
 		return true
 	}
 	switch c.id {
-	case newTab, replaceProject, switchProject, openNewWindow, reopenWindow, restartQuack,
+	case toggleOutput, newTab, replaceProject, switchProject, openNewWindow, reopenWindow, restartQuack,
 		checkoutBranch, toggleGraph, searchCommits, mergeOther, rebaseOnto, rebaseEdit, amendCommit, undoLastCommit, stashWork, listStashes:
 		return true
 	}
@@ -474,6 +476,14 @@ func (a *app) runCommand(c command) {
 		a.withSnapshot(a.pickStash)
 	case searchCommits:
 		a.openHistorySearch()
+	case toggleOutput:
+		if a.session == nil || a.logs.current == nil {
+			a.message("No extension output yet")
+			return
+		}
+		a.logs.visible = !a.logs.visible
+		a.ProblemsPanel = false
+		a.paint = true
 	case toggleProblems:
 		a.toggleProblems()
 	case toggleWordWrap, defaultWordWrap:

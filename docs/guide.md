@@ -491,6 +491,8 @@ When the project has problems, the status bar shows how many beside the line and
 
 Hover over a problem or file row and click its copy button to copy one diagnostic or all diagnostics for that file. The copy button in the panel header copies the entire list.
 
+When an extension produces output, **Output** appears beside **Problems**. Run **Toggle Output Panel** to reopen it. The channel menu switches between reports and logs. Click an underlined source location to open it, drag across text to copy a selection or use the copy button for the whole channel. Scroll up to pause following new lines. Scroll to the bottom to resume.
+
 The file tree marks files with diagnostics and shows problems inside collapsed folders. Look for a squiggle under the file name on its tab. The minimap shows Git changes on the left and problems on the right.
 
 Choose **Settings → Project tools → LSP diagnostics** to control which files appear in Problems. **Opened files** is the default. Quack sends the active file first, then the other tabs handled by the same server, including unsaved edits. **Whole project** also checks closed files in the background. Servers that push their own reports control their timing and how much of the workspace they cover. Problems published directly by extensions are independent of this setting.

@@ -17,6 +17,7 @@ import (
 )
 
 const ManifestName = "quack.json"
+const MaxScreenshots = 3
 const maxManifestBytes = 512 << 10
 
 // Manifest is the only place that declares commands and permissions, so that
@@ -138,6 +139,16 @@ var (
 )
 
 func ReadManifest(dir string) (*Manifest, error) {
+	return readManifest(dir, false)
+}
+
+// Existing installs can predate the three-thumbnail gallery. A metadata
+// change must not disable their commands or remove the user's active theme.
+func ReadInstalledManifest(dir string) (*Manifest, error) {
+	return readManifest(dir, true)
+}
+
+func readManifest(dir string, installed bool) (*Manifest, error) {
 	f, err := os.Open(filepath.Join(dir, ManifestName))
 	if err != nil {
 		return nil, err
@@ -147,10 +158,14 @@ func ReadManifest(dir string) (*Manifest, error) {
 	if err != nil {
 		return nil, err
 	}
-	return ParseManifest(b)
+	return parseManifest(b, installed)
 }
 
 func ParseManifest(b []byte) (*Manifest, error) {
+	return parseManifest(b, false)
+}
+
+func parseManifest(b []byte, installed bool) (*Manifest, error) {
 	if len(b) > maxManifestBytes {
 		return nil, errors.New(ManifestName + " is over 512 KiB")
 	}
@@ -176,7 +191,7 @@ func ParseManifest(b []byte) (*Manifest, error) {
 	if dec.Decode(new(any)) != io.EOF {
 		return nil, errors.New("unexpected data after the manifest")
 	}
-	return m, m.validate()
+	return m, m.validate(installed)
 }
 
 func oneLine(s string, limit int) bool {
@@ -187,7 +202,7 @@ func oneLine(s string, limit int) bool {
 
 func ValidID(s string) bool { return len(s) <= 64 && idPattern.MatchString(s) }
 
-func (m *Manifest) validate() error {
+func (m *Manifest) validate(installed bool) error {
 	switch {
 	case !ValidID(m.ID):
 		return fmt.Errorf("id: %q must look like \"publisher.name\", in lowercase", m.ID)
@@ -229,8 +244,15 @@ func (m *Manifest) validate() error {
 	imagePath := func(v string) bool {
 		return oneLine(v, 255) && filepath.IsLocal(filepath.FromSlash(v)) && !strings.ContainsAny(v, "\\:") && filepath.ToSlash(filepath.Clean(v)) == v
 	}
-	if m.Icon != "" && !imagePath(m.Icon) || len(m.Screenshots) > 6 || slices.ContainsFunc(m.Screenshots, func(v string) bool { return !imagePath(v) }) {
-		return errors.New("use repository paths for the icon and up to six screenshots")
+	limit := MaxScreenshots
+	if installed {
+		limit = 6
+	}
+	if m.Icon != "" && !imagePath(m.Icon) || len(m.Screenshots) > limit || slices.ContainsFunc(m.Screenshots, func(v string) bool { return !imagePath(v) }) {
+		return errors.New("use repository paths for the icon and up to three screenshots")
+	}
+	if len(m.Screenshots) > MaxScreenshots {
+		m.Screenshots = m.Screenshots[:MaxScreenshots]
 	}
 	for id, v := range m.WebViews {
 		if !commandPattern.MatchString(id) || !oneLine(v.Title, 40) || !imagePath(v.Entry) || !strings.HasSuffix(v.Entry, ".html") {

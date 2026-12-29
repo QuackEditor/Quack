@@ -1068,7 +1068,7 @@ func scanExtensions() (s extensionScan) {
 		names[c.name] = true
 	}
 	for i, dir := range dirs {
-		m, err := extbridge.ReadManifest(dir)
+		m, err := extbridge.ReadInstalledManifest(dir)
 		if err != nil {
 			if i >= own || extbridge.ValidID(filepath.Base(dir)) || !errors.Is(err, os.ErrNotExist) {
 				s.incomplete = true

@@ -6,6 +6,8 @@ import (
 )
 
 const firstReadmeLink setting = firstExtension + 1<<18
+const expandedScreenshot setting = firstReadmeLink - 1
+const firstScreenshot setting = expandedScreenshot - extbridge.MaxScreenshots
 
 func (a *app) extensionLinkURL(id setting) string {
 	if id >= firstInstalled && id < firstListing && (id-firstInstalled)%extensionControls == sourceControl {
@@ -56,23 +58,18 @@ func (a *app) listingDetails(c settingsColumn, paint bool) int {
 	}
 	top := c.y
 	c.y += a.listingCard(c, e, 0, paint)
+	if len(e.Screenshots) > 0 {
+		if paint {
+			a.label(&a.markdownFonts.minor, c.x, c.y+24+a.extensionPx(18), "Screenshots", a.fg)
+		}
+		c.y += 36 + a.extensionPx(24)
+		c.y += a.screenshotGallery(c, e, paint) + 18
+	}
 	if e.ReadmeMarkdown != "" && d.lines == nil {
 		if d.loading == nil {
 			d.loading = loadReadme(a.extensions.catalog.ctx, e.Entry)
 		}
 		return c.y - top
-	}
-	if d.readme == nil {
-		d.screenshots = e.ReadmeMedia(d.lines).Screenshots
-	}
-	if len(d.screenshots) > 0 {
-		if paint {
-			a.label(&a.markdownFonts.minor, c.x, c.y+24+a.extensionPx(18), "Screenshots", a.fg)
-		}
-		c.y += 36 + a.extensionPx(24)
-		for _, hash := range d.screenshots {
-			c.y += a.listingScreenshot(e, hash, c, paint) + 18
-		}
 	}
 	if e.ReadmeMarkdown != "" || e.Readme != "" {
 		if d.lines == nil {
@@ -80,7 +77,7 @@ func (a *app) listingDetails(c settingsColumn, paint bool) int {
 		}
 		c.y += 16
 		if l := d.readme; l == nil || l.fonts != a.markdownFonts || l.width != c.w || l.palette != a.palette || a.imagesReady(l) {
-			d.readme = a.layoutMarkdown(d.lines, c.w)
+			d.readme = a.layoutMarkdown(e.BindReadmeImages(d.lines), c.w)
 		}
 		if paint {
 			hot := 0
@@ -92,6 +89,45 @@ func (a *app) listingDetails(c settingsColumn, paint bool) int {
 			a.drawMarkdown(d.readme, c.x, c.y, cursor{}, hot)
 		}
 		c.y += d.readme.height
+	}
+	return c.y - top
+}
+
+// Reserve three columns even for a single thumbnail. On narrow windows,
+// wrap the gallery and start each row below its tallest image.
+func (a *app) screenshotGallery(c settingsColumn, e listing, paint bool) int {
+	const gap = 12
+	cols := clamp((c.w+gap)/(170+gap), 1, extbridge.MaxScreenshots)
+	width := max(1, (c.w-(cols-1)*gap)/cols)
+	top, row := c.y, 0
+	shots := e.Gallery()
+	zoom := a.settings.discovery.zoom
+	for i, hash := range shots {
+		if i > 0 && i%cols == 0 {
+			c.y += row + gap
+			row = 0
+		}
+		thumb := c
+		thumb.x, thumb.w = c.x+i%cols*(width+gap), width
+		h := a.listingScreenshot(e, hash, thumb, false)
+		row = max(row, h)
+		if paint {
+			id := firstScreenshot + setting(i)
+			b := box{thumb.x, thumb.y, width, h}
+			if a.control(id, b) || zoom == id {
+				a.focusRing(b, 0)
+			}
+			a.listingScreenshot(e, hash, thumb, true)
+		}
+	}
+	c.y += row
+	if i := int(zoom - firstScreenshot); i >= 0 && i < len(shots) {
+		c.y += gap
+		h := a.listingScreenshot(e, shots[i], c, paint)
+		if paint {
+			a.control(expandedScreenshot, box{c.x, c.y, c.w, h})
+		}
+		c.y += h
 	}
 	return c.y - top
 }

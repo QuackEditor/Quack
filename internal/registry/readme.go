@@ -4,6 +4,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/QuackEditor/Quack/internal/extbridge"
 	"github.com/QuackEditor/Quack/internal/markup"
 )
 
@@ -50,20 +51,20 @@ func (e Entry) RawBase() string {
 	return e.WebURL() + "/raw/" + e.Commit + "/"
 }
 
-type ReadmeMedia struct {
-	Lines       markup.Document
-	Screenshots []string
+// Older indexes could include six screenshots. Keep them readable while
+// limiting the quick preview to the current manifest allowance.
+func (e Entry) Gallery() []string {
+	return e.Screenshots[:min(len(e.Screenshots), extbridge.MaxScreenshots)]
 }
 
-// Match rendered images, including linked images and table cells. Keep the
-// complete gallery for old indexes and plain-text or failed README parses.
-func (e Entry) ReadmeMedia(lines markup.Document) ReadmeMedia {
-	media := ReadmeMedia{Lines: lines, Screenshots: e.Screenshots}
+// BindReadmeImages uses the registry's mirrored, high-resolution images
+// in the README, including linked images and table cells.
+func (e Entry) BindReadmeImages(lines markup.Document) markup.Document {
 	if len(e.ScreenshotPaths) == 0 || len(e.ScreenshotPaths) != len(e.Screenshots) {
-		return media
+		return lines
 	}
 	base := e.RawBase()
-	used := make(map[string]bool)
+
 	bind := func(parts []markup.Span) {
 		for i, span := range parts {
 			raw, ok := strings.CutPrefix(span.Image, base)
@@ -79,7 +80,7 @@ func (e Entry) ReadmeMedia(lines markup.Document) ReadmeMedia {
 			for j, path := range e.ScreenshotPaths {
 				if path == name {
 					hash := e.Screenshots[j]
-					used[hash] = true
+
 					if hi := e.Screenshots2x[hash]; hi != "" {
 						hash = hi
 					}
@@ -95,11 +96,5 @@ func (e Entry) ReadmeMedia(lines markup.Document) ReadmeMedia {
 			bind(cell)
 		}
 	}
-	media.Screenshots = nil
-	for _, hash := range e.Screenshots {
-		if !used[hash] {
-			media.Screenshots = append(media.Screenshots, hash)
-		}
-	}
-	return media
+	return lines
 }

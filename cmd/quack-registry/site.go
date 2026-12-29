@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/QuackEditor/Quack/internal/markdown"
+	"github.com/QuackEditor/Quack/internal/markup"
 	"github.com/QuackEditor/Quack/internal/registry"
 )
 
@@ -93,7 +94,7 @@ func generateSite(idx *registry.Index, root, source, docs string) error {
 		assets[name] = b
 	}
 	tmpl, err := template.New("directory.html").Funcs(template.FuncMap{
-		"readmeMedia": func(e registry.Entry) registry.ReadmeMedia { return e.ReadmeMedia(markdown.Readme(e)) },
+		"readmeLines": func(e registry.Entry) markup.Document { return e.BindReadmeImages(markdown.Readme(e)) },
 		"card":        func(e registry.Entry, detail bool) extensionCard { return extensionCard{e, detail} },
 		"inc":         func(i int) int { return i + 1 },
 		"asset": func(name string) string {

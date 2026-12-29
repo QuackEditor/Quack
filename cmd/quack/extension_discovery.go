@@ -15,13 +15,13 @@ const (
 )
 
 type discoveryPage struct {
-	detail      string
-	copied      string
-	back        position
-	lines       markup.Document
-	screenshots []string
-	loading     <-chan markup.Document
-	readme      *markdownLayout
+	detail  string
+	copied  string
+	back    position
+	lines   markup.Document
+	zoom    setting // expanded gallery thumbnail
+	loading <-chan markup.Document
+	readme  *markdownLayout
 }
 
 func (s *settingsPage) browsing() bool {

@@ -134,12 +134,12 @@ func TestDirectory(t *testing.T) {
 	}
 	html = read("extensions/duck.pond/index.html")
 	_, body, _ := strings.Cut(html, `<section class="readme"`)
-	if strings.Contains(html, "<h2>Screenshots</h2>") || strings.Contains(html, "onerror") || !strings.Contains(html, `id="screenshot"`) ||
+	if !strings.Contains(html, `<div class="gallery">`) || strings.Count(html, `class="shot"`) != 2 || !strings.Contains(html, "<h2>Screenshots</h2>") || strings.Contains(html, "onerror") || !strings.Contains(html, `id="screenshot"`) ||
 		!strings.Contains(body, `alt="Duck &amp; pond"`) || strings.Count(body, `class="preview"`) != 2 {
-		t.Fatal("missing inline screenshot, duplicate gallery or unsafe HTML", body)
+		t.Fatal("missing inline screenshot, missing gallery or unsafe HTML", body)
 	}
 	for _, hash := range []string{hi, e.Screenshots[1]} {
-		if strings.Count(html, `src="/extensions/images/`+hash+`.png"`) != 1 {
+		if strings.Count(body, `src="/extensions/images/`+hash+`.png"`) != 1 {
 			t.Fatal("expected one inline image", hash)
 		}
 	}

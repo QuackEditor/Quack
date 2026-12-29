@@ -133,7 +133,7 @@
 {{end}}
 {{define "readme"}}
   <section class="readme" aria-label="README">
-    {{range .Lines}}
+    {{range readmeLines .}}
       {{if eq .Kind "heading"}}<h2>{{template "inlines" .Parts}}</h2>
       {{else if eq .Kind "subheading"}}<h3>{{template "inlines" .Parts}}</h3>
       {{else if eq .Kind "minor"}}<h4>{{template "inlines" .Parts}}</h4>
@@ -173,15 +173,14 @@
     </div>
   </div>
   <p class="installation meta">Extensions run third-party code. Review the source and permissions in Quack before installing.</p>
-  {{$media := readmeMedia .}}
-  {{if $media.Screenshots}}
+  {{if .Screenshots}}
     <h2>Screenshots</h2>
-    {{range $n, $hash := $media.Screenshots}}
+    <div class="gallery">
+    {{range $n, $hash := .Gallery}}
       {{$source := image (or (index $.Detail.Screenshots2x $hash) $hash)}}
       <a class="preview" href="{{$source}}"><img loading="lazy" class="shot" src="{{$source}}" alt="{{$.Detail.Name}} screenshot {{inc $n}}"></a>
     {{end}}
-  {{end}}
-  {{if .Screenshots}}
+    </div>
     <dialog id="screenshot" aria-label="Screenshot viewer">
       <div class="viewer-tools">
         <button class="zoom">Fit to window</button>
@@ -190,7 +189,7 @@
       <div class="viewport" tabindex="0"><img alt=""></div>
     </dialog>
   {{end}}
-  {{if or .ReadmeMarkdown .Readme}}{{template "readme" $media}}{{end}}
+  {{if or .ReadmeMarkdown .Readme}}{{template "readme" .}}{{end}}
 </article>
 {{else}}
 <div class="filters">

@@ -73,6 +73,8 @@ sudo apt install bubblewrap xdg-dbus-proxy xz-utils libsoup-3.0-0 libatk-bridge2
   libepoxy0 liblcms2-2 libwebpdemux2 libwebpmux3
 ```
 
+On Ubuntu 24.04, the DEB also sets up [WebView sandbox permissions](guide.md#webviews-on-ubuntu). Follow that guide if you use the archive and Bubblewrap cannot start.
+
 ## FreeBSD
 
 **Download** · [Intel / AMD](https://github.com/QuackEditor/Quack/releases/latest/download/quack-freebsd-amd64.tar.gz) · [ARM64](https://github.com/QuackEditor/Quack/releases/latest/download/quack-freebsd-arm64.tar.gz)

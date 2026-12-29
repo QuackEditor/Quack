@@ -118,6 +118,24 @@ The built-in chat demo keeps messages in the page. It has no model or project ac
 
 The built-in tab and sidebar share a temporary browser session within the project window. [Extension WebViews](extensions.md#webviews) use separate sessions. Closing the last view stops the helper. The downloaded runtime stays on disk. This prototype has no automatic runtime updates.
 
+### WebViews on Ubuntu
+
+If Quack says Bubblewrap could not start the sandbox, [Ubuntu's user namespace restrictions](https://documentation.ubuntu.com/release-notes/24.04/#unprivileged-user-namespace-restrictions) may be involved. On the machine running Quack, check the kernel log just after clicking **Retry**.
+
+```sh
+sudo journalctl -k -b --since "2 minutes ago" | grep 'apparmor="DENIED"' | grep 'comm="bwrap"'
+```
+
+On Ubuntu 24.04, a denial for `net_admin` under `unprivileged_userns` means Bubblewrap cannot set up WebKit's private network. [Install the latest Quack DEB](install.md#linux) and run `/usr/bin/quack` after closing the old window. The package loads a profile for `/usr/lib/quack/quack-webview` when there is no existing Bubblewrap profile. The editor and other applications keep their usual permissions.
+
+For an archive or source build, an administrator can use the same profile. Check for an existing Quack or Bubblewrap profile before changing policy.
+
+1. Find the installed helper's absolute path with `realpath /path/to/quack-webview`. Use the copy beside the editor.
+2. Copy `quack/share/quack-webview.apparmor` from the archive or [`packaging/quack-webview.apparmor`](../packaging/quack-webview.apparmor) from the source into a new file at `/etc/apparmor.d/quack-webview`. Replace `/usr/lib/quack/quack-webview` on the profile line with the exact path in double quotes. Avoid wildcards.
+3. Run `sudo apparmor_parser -r -T /etc/apparmor.d/quack-webview` and click **Retry**. To undo a manual installation, run `sudo apparmor_parser -R /etc/apparmor.d/quack-webview` and remove the file you added.
+
+Keep the WebKit sandbox and the system-wide AppArmor restrictions enabled.
+
 ## Remote folders over SSH
 
 Click **Open remote** and enter a URL such as `ssh://dev@example.com/home/dev/app`. You can use an SSH config alias or specify the user and port. The same addresses work from the command line.

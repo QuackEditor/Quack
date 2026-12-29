@@ -4,6 +4,7 @@ import (
 	"context"
 	_ "embed"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"math"
 	"net/url"
@@ -14,6 +15,10 @@ import (
 
 //go:embed webview.html
 var webDemo string
+
+var errWebSandbox = errors.New("Bubblewrap could not start the sandbox. On Ubuntu, check AppArmor.")
+
+const webSandboxGuide = "https://github.com/QuackEditor/Quack/blob/main/docs/guide.md#webviews-on-ubuntu"
 
 const (
 	webTab = iota
@@ -61,6 +66,7 @@ type webViews struct {
 	generation, focus int
 	width, requested  int
 	state, detail     string
+	sandboxHelp       bool
 	hover             *webPane
 	repaint           bool // texture changed, reuse the previous draw list
 }
@@ -180,6 +186,7 @@ func (v *webViews) start(download bool) {
 	ctx, cancel := context.WithCancel(context.Background())
 	c := &webClient{ctx: ctx, cancel: cancel, in: make(chan webEvent, 32), out: make(chan string, 256)}
 	v.client = c
+	v.sandboxHelp = false
 	v.state, v.detail = "checking", "Checking WebView runtime…"
 	if download {
 		v.state, v.detail = "download", "Downloading WPE WebKit…"
@@ -195,6 +202,7 @@ func (v *webViews) fail(err error) {
 	v.client.cancel()
 	v.repaint = true
 	v.state, v.detail = "error", err.Error()
+	v.sandboxHelp = errors.Is(err, errWebSandbox)
 	fmt.Fprintln(os.Stderr, "WebView:", err)
 	for _, p := range v.panes {
 		if p != nil {
@@ -435,7 +443,7 @@ func (a *app) drawWebSide() {
 	a.full()
 }
 
-func (p *webPane) controls() (address, reload, close, action box) {
+func (p *webPane) controls(sandboxHelp bool) (address, reload, close, action, guide box) {
 	b := p.area
 	y := b.y - webBar + 5
 	close = box{b.x + b.w - 31, y, 26, 26}
@@ -445,6 +453,10 @@ func (p *webPane) controls() (address, reload, close, action box) {
 	}
 	address = box{b.x + 8, y, reload.x - b.x - 13, 26}
 	action = box{b.x + (b.w-164)/2, b.y + b.h/2 + 12, 164, 32}
+	if sandboxHelp {
+		action.x, action.w = b.x+(b.w-202)/2, 80
+		guide = box{action.x + action.w + 8, action.y, 114, action.h}
+	}
 	return
 }
 
@@ -455,7 +467,7 @@ func (a *app) drawWeb(slot int) {
 		return
 	}
 	b := p.area
-	address, reload, close, action := p.controls()
+	address, reload, close, action, guide := p.controls(v.sandboxHelp)
 	a.full()
 	if slot == webSide {
 		a.fill(b.x-1, b.y-webBar, 1, b.h+webBar, a.border)
@@ -499,9 +511,17 @@ func (a *app) drawWeb(slot int) {
 	case "error":
 		title, button = "WebView unavailable", "Retry"
 	}
-	mid := b.y + b.h/2
-	a.toolText(box{b.x + 4, mid - 52, b.w - 8, 24}, title, false, a.fg)
-	a.toolText(box{b.x + 4, mid - 28, b.w - 8, 24}, v.detail, false, a.dim)
+	lines := []string{v.detail}
+	if v.sandboxHelp {
+		lines = a.wrapLabel(&a.small, v.detail, max(1, b.w-24))
+		a.toolButton(guide, "Setup guide", false, a.overTool(guide))
+	}
+	y := b.y + b.h/2 - 28 - (len(lines)-1)*18
+	a.toolText(box{b.x + 4, y - 24, b.w - 8, 24}, title, false, a.fg)
+	for _, line := range lines {
+		a.toolText(box{b.x + 4, y, b.w - 8, 24}, line, false, a.dim)
+		y += 18
+	}
 	if button != "" {
 		fg := a.actionFace(action, actionRadius, chosenAction(v.state != "download"), a.overTool(action), false)
 		a.toolText(action, button, false, fg)

@@ -21,6 +21,9 @@ contents:
     dst: /usr/lib/quack/quack-ext
   - src: stage/quack/quack-webview
     dst: /usr/lib/quack/quack-webview
+  - src: stage/quack/share/quack-webview.apparmor
+    dst: /usr/share/quack/quack-webview.apparmor
+    packager: deb
   - src: stage/quack/quack-libs/libSDL3.so.0
     dst: /usr/lib/quack/quack-libs/libSDL3.so.0
   - src: /usr/lib/quack/quack
@@ -43,6 +46,9 @@ contents:
 # SDL3 loads the cursor, EGL, xkbcommon, Xfixes and Xrandr libraries at run time.
 overrides:
   deb:
+    scripts:
+      postinstall: packaging/webview-apparmor.sh
+      preremove: packaging/webview-apparmor.sh
     depends:
       - libc6 (>= 2.38)
       - fontconfig

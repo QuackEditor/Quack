@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"time"
 
@@ -205,7 +206,11 @@ func (c *webClient) host(helper, root string, file *os.File, pixels []byte) erro
 		return err
 	}
 	defer out.Close()
-	cmd.Stderr = os.Stderr
+	// Keep the terminal diagnostics and a bounded prefix for desktop launches.
+	// A WebKit subprocess can inherit the pipe and outlive the helper.
+	var stderr programOutput
+	cmd.Stderr = io.MultiWriter(&stderr, os.Stderr)
+	cmd.WaitDelay = time.Second
 	if err = cmd.Start(); err != nil {
 		return err
 	}
@@ -236,6 +241,12 @@ func (c *webClient) host(helper, root string, file *os.File, pixels []byte) erro
 	err = cmd.Wait()
 	stopLeftovers(cmd)
 	if err != nil {
+		// WebKit's subsequent credentials error alone has other causes.
+		log := string(stderr.text)
+		if strings.Contains(log, "bwrap: loopback: Failed RTM_NEWADDR:") ||
+			strings.Contains(log, "bwrap: Creating new namespace failed:") {
+			return errWebSandbox
+		}
 		return fmt.Errorf("WebView stopped (%v). Check terminal output", err)
 	}
 	return errors.New("WebView helper disconnected")

@@ -178,6 +178,15 @@ func (a *app) openHistorySearch() {
 		if h.inspect != nil {
 			a.leaveInspection()
 		}
+	} else if a.graphPanelOpen() && a.graph != nil && !changes {
+		// Transfer the live walk, including any page still in flight.
+		// Only one view may poll its channels at a time.
+		a.closeHistory()
+		a.history, a.graph = a.graph, nil
+		a.history.fromPanel = true
+		if a.history.refresh {
+			a.git.requested = true
+		}
 	} else {
 		a.loadHistory("")
 		if a.history != nil {
@@ -206,7 +215,7 @@ func (a *app) closeGraph() {
 	}
 	if g := a.graph; g != nil {
 		a.dismissCommitHint()
-		a.releaseHistory(g)
+		a.releaseHistory(g, nil)
 		a.graph = nil
 		a.sideMotion = wheelMotion{}
 	}

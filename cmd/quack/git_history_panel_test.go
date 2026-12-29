@@ -104,6 +104,38 @@ func TestGraphPanelRemembersChoice(t *testing.T) {
 	}
 }
 
+func TestGraphPanelSearchReusesCommits(t *testing.T) {
+	a, _ := graphPanelApp(t)
+	clickBranch(a)
+	waitGraph(t, a)
+	g := a.graph
+	g.selected = 1
+	open := func() {
+		t.Helper()
+		b := a.graphSearchButton()
+		clickAt(a, b.x+b.w/2, b.y+b.h/2)
+		// Check the first frame, before polling could fill a replacement list.
+		if a.history != g || a.graph != nil || g.pending != nil || g.selected != 1 || len(g.rows) != 2 || a.focus != "historyQuery" {
+			t.Fatal("opening search replaced the panel commits")
+		}
+	}
+	open()
+	a.clearHistorySearch()
+	if a.graph != g || a.history != nil {
+		t.Fatal("closing search dropped the panel commits")
+	}
+	open()
+	a.typed("add a.go")
+	waitHistory(t, a)
+	if a.history.graph != g || len(a.history.rows) != 1 {
+		t.Fatal("search did not filter the panel graph")
+	}
+	clickBranch(a)
+	if a.graph != g || g.query.text != "" || g.pending != nil || len(g.rows) != 2 {
+		t.Fatal("returning to the panel did not restore the unfiltered commits")
+	}
+}
+
 func TestGraphPanelInspect(t *testing.T) {
 	a, _ := graphPanelApp(t)
 	a.open("a.go")

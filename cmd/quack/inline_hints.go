@@ -276,8 +276,24 @@ func validateHints(root *tree, at int, eol string, hints []extbridge.InlineHint,
 				continue
 			}
 		}
-		if string(root.read(op.a, op.b)) == op.text {
+		original := string(root.read(op.a, op.b))
+		if original == op.text {
 			continue
+		}
+		// A replacement below the caret must include the unchanged text
+		// from the caret to the next edit. Validate the anchor first, then
+		// keep those identical lines out of the strikeout and the edit.
+		if op.a == at {
+			common := 0
+			for i := 0; i < min(len(original), len(op.text)) && original[i] == op.text[i]; i++ {
+				if original[i] == '\n' {
+					common = i + 1
+				}
+			}
+			if common < len(original) && common < len(op.text) {
+				op.a += common
+				op.text = op.text[common:]
+			}
 		}
 		if out.preview == nil {
 			out.preview = newHintPreview(root, op)
@@ -353,7 +369,7 @@ func (v *hintChoices) mergeWords(names []string, prefix string, at int) {
 			key.a++
 			key.text = key.text[1:]
 		}
-		for key.b > at && len(key.text) > 0 && key.text[len(key.text)-1] == v.original[key.b-v.left-1] {
+		for key.b > max(at, key.a) && len(key.text) > 0 && key.text[len(key.text)-1] == v.original[key.b-v.left-1] {
 			key.b--
 			key.text = key.text[:len(key.text)-1]
 		}

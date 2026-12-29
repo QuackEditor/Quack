@@ -419,3 +419,33 @@ func TestInlineHintCtrlSpace(t *testing.T) {
 		t.Fatal("expected the nearby word picker with a prefix")
 	}
 }
+
+func TestInlineHintFollowingLines(t *testing.T) {
+	for _, key := range []string{"Ctrl+Enter", "Tab"} {
+		a := keyApp(t, regularMode, " := load()\r\n\r\nrow.paint()\r\nreturn row.height\r\nitemCount")
+		enableTestHints(t, a)
+		typeKeys(a, "item")
+		d := a.doc()
+		before := contents(d.root)
+		h := a.extensions.hint
+		h.choices = validateHints(d.root, 4, d.eol, []extbridge.InlineHint{
+			{Text: " := load()\n\nitem.paint()\nreturn item.height", Range: hintRange(0, 4, 3, 17)},
+		}, nil)
+		p := h.choices.preview
+		if p == nil || p.firstLine != 2 || p.lastLine != 3 || p.op.a != d.root.start(2) || len(h.choices.edits) != 2 {
+			t.Fatalf("unexpected preview %+v", p)
+		}
+		checkText(t, a, before)
+		pressKeys(a, key)
+		checkText(t, a, "item := load()\r\n\r\nitem.paint()\r\nreturn item.height\r\nitemCount")
+		if d.main() != point(d.root.end(3)) {
+			t.Fatal(d.main())
+		}
+		if key == "Tab" {
+			pressKeys(a, "Tab")
+			checkText(t, a, "itemCount := load()\r\n\r\nrow.paint()\r\nreturn row.height\r\nitemCount")
+		}
+		pressKeys(a, "Ctrl+Z")
+		checkText(t, a, before)
+	}
+}

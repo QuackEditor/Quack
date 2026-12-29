@@ -66,6 +66,9 @@ const (
 	iconPanelLeft
 	iconPanelBottom
 	iconPanelRight
+	iconPanelLeftOn
+	iconPanelBottomOn
+	iconPanelRightOn
 	iconDockRight
 	iconMoveToTab
 	iconMatchCase
@@ -142,7 +145,7 @@ func (p *painter) iconMask(id symbol) *image.Alpha {
 	center := float64(size / 2)
 	switch id {
 	case iconBranch, iconGitDiff, iconPencil, iconFile, iconWrap, iconMaximize, iconMinimize, iconRestore, iconCollapseAll, iconExternal, iconNewFile, iconNewFolder, iconFolder, iconFolderOpen, iconDuplicate, iconClipboard, iconTrash, iconSave, iconSaveAll, iconDownload, iconMerge, iconUseBoth, iconCheckout, iconCompare, iconRebase,
-		iconCommit, iconStash, iconRemote, iconUpload, iconChecked, iconUnchecked, iconPalette, iconEditor, iconMouse, iconWrench, iconPanelLeft, iconPanelBottom, iconPanelRight, iconDockRight, iconMoveToTab:
+		iconCommit, iconStash, iconRemote, iconUpload, iconChecked, iconUnchecked, iconPalette, iconEditor, iconMouse, iconWrench, iconDockRight, iconMoveToTab:
 		// Align the edges of straight strokes to whole device pixels.
 		pen = math.Max(1, math.Round(1.15*s))
 		center += math.Mod(pen, 2) / 2
@@ -494,16 +497,28 @@ func (p *painter) iconMask(id symbol) *image.Alpha {
 		}
 	case iconCheck:
 		stroke(-5, 0, -1, 4, 5, -4)
-	case iconPanelLeft, iconPanelBottom, iconPanelRight:
-		stroke(-7, -6, 7, -6, 7, 6, -7, 6, -7, -6)
-		switch id {
-		case iconPanelLeft:
-			stroke(-3, -6, -3, 6)
-		case iconPanelBottom:
-			stroke(-7, 2, 7, 2)
-		case iconPanelRight:
-			stroke(3, -6, 3, 6)
-		}
+	case iconPanelLeft, iconPanelBottom, iconPanelRight, iconPanelLeftOn, iconPanelBottomOn, iconPanelRightOn:
+		// Match the gear's optical size and stroke. Rasterize the divider
+		// and open panel tint with the frame so their edges stay aligned.
+		const radius = 2.05
+		cover(func(x, y float64) float64 {
+			x, y = (x-center)/s, (y-center)/s
+			dx := math.Abs(x) - (gearRadius - radius)
+			dy := math.Abs(y) - (5.5 - radius)
+			edge := math.Hypot(max(0, dx), max(0, dy)) + min(0, max(dx, dy)) - radius
+			split := -x - 2.5
+			switch id {
+			case iconPanelBottom, iconPanelBottomOn:
+				split = y - 1.8
+			case iconPanelRight, iconPanelRightOn:
+				split = x - 2.5
+			}
+			d := min(math.Abs(edge), max(edge, math.Abs(split))) - gearStroke/2
+			if id >= iconPanelLeftOn && edge < 0 && split > 0 {
+				return min(d*s, .5-.38) // 38% coverage inside the open pane
+			}
+			return d * s
+		})
 	case iconDockRight, iconMoveToTab:
 		stroke(-7, -6, 7, -6, 7, 6, -7, 6, -7, -6)
 		if id == iconDockRight {

@@ -339,20 +339,11 @@ func (a *app) drawButtons() {
 		case newTabButton:
 			a.icon(iconPlus, x, topBar/2, color)
 		case leftPanelButton, bottomPanelButton, rightPanelButton:
+			icon := iconPanelLeft
 			if a.panelVisible(button) {
-				color = a.fg
-				// Fill the open region so state is visible even on hover.
-				mid := topBar / 2
-				switch button {
-				case leftPanelButton:
-					a.fill(x-7, mid-6, 4, 12, color)
-				case bottomPanelButton:
-					a.fill(x-7, mid+2, 14, 4, color)
-				case rightPanelButton:
-					a.fill(x+3, mid-6, 4, 12, color)
-				}
+				icon = iconPanelLeftOn
 			}
-			a.icon(iconPanelLeft+symbol(button-leftPanelButton), x, topBar/2, color)
+			a.icon(icon+symbol(button-leftPanelButton), x, topBar/2, color)
 		case settingsButton:
 			a.icon(iconGear, x, topBar/2, color)
 		case minimizeButton:

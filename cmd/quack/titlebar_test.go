@@ -464,3 +464,30 @@ func TestTitleBarPanelToggles(t *testing.T) {
 		t.Fatal("search did not reveal the left sidebar")
 	}
 }
+
+func TestPanelIconMasks(t *testing.T) {
+	for _, dpi := range []scale{1, 1.25, 1.5, 163.0 / 96, 2} {
+		p := &painter{scale: dpi}
+		for _, id := range []symbol{iconPanelLeft, iconPanelLeftOn} {
+			left, right := p.iconMask(id), p.iconMask(id+2)
+			for i, alpha := range left.Pix {
+				if alpha != right.AlphaAt(left.Stride-1-i%left.Stride, i/left.Stride).A {
+					t.Fatalf("asymmetric sidebar icons at %v", dpi)
+				}
+			}
+		}
+		for _, id := range []symbol{iconPanelLeft, iconPanelBottom, iconPanelRight} {
+			off, on := p.iconMask(id), p.iconMask(id+iconPanelLeftOn-iconPanelLeft)
+			tinted := false
+			for i, alpha := range off.Pix {
+				if on.Pix[i] < alpha {
+					t.Fatalf("lost outline for %d at %v", id, dpi)
+				}
+				tinted = tinted || alpha == 0 && on.Pix[i] > 0 && on.Pix[i] < 128
+			}
+			if !tinted {
+				t.Fatalf("missing open state for %d at %v", id, dpi)
+			}
+		}
+	}
+}

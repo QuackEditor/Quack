@@ -213,6 +213,11 @@ func (p *painter) highlightPanelHandle(b box) {
 	p.emit(r.x, r.y-handlePixels/2, r.w, handlePixels, -1, 0, p.blue)
 }
 
+func (a *app) highlightSidebarHandle(center, top, bottom int) {
+	y := a.drawY(top)
+	a.emit(center-handlePixels/2, y, handlePixels, a.drawY(bottom)-y, -1, 0, a.blue)
+}
+
 // Highlight a resize handle above everything in the window except popups.
 // Draw this after the parts that a loading file keeps from the last frame.
 func (a *app) drawHandles() {
@@ -224,9 +229,7 @@ func (a *app) drawHandles() {
 		a.highlightPanelHandle(b)
 	}
 	if corner || a.drag == "split" || a.drag == "" && a.onSplit(a.mx) && !a.popupOpen() && !a.confirming() {
-		top := a.drawY(a.searchRow().y)
-		center := a.drawX(a.Width) - 1
-		a.emit(center-handlePixels/2, top, handlePixels, a.drawY(a.contentBottom())-top, -1, 0, a.blue)
+		a.highlightSidebarHandle(a.drawX(a.Width)-1, a.searchRow().y, a.contentBottom())
 	}
 }
 

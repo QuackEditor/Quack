@@ -128,6 +128,23 @@ func TestWebViewWordKeys(t *testing.T) {
 	}
 }
 
+func TestWebViewResizeReset(t *testing.T) {
+	a := scrollApp()
+	a.scale, a.w, a.h = 1.5, 1400, 700
+	a.web.client = &webClient{}
+	a.web.panes[webSide] = &webPane{}
+	a.web.requested = 500
+	a.reserveWebSide()
+	x := a.w + 1
+	a.mouse(event{kind: evDown, x: x, y: 200, button: 1, clicks: 2})
+	a.mouse(event{kind: evMouse, x: x + 1, y: 200})
+	a.w = 1400
+	a.reserveWebSide()
+	if a.drag != "" || a.web.width != 360 {
+		t.Fatal("double click did not restore sidebar width", a.drag, a.web.width)
+	}
+}
+
 func TestWebViewHoverTransitions(t *testing.T) {
 	for _, slot := range []int{webSide, webTab} {
 		a := scrollApp()
@@ -166,7 +183,13 @@ func TestWebViewHoverTransitions(t *testing.T) {
 		move(x+1, y, p, false)
 		if slot == webSide {
 			move(a.w+1, y, nil, true)
+			if !v.resizeHover {
+				t.Fatal("missing resize highlight on WebView side")
+			}
 			move(a.w-10, y, nil, true)
+			if v.resizeHover {
+				t.Fatal("resize highlight remained over editor")
+			}
 			move(a.w-1, y, nil, true)
 			if a.editorRegion(a.mx, a.my) == editorMinimap {
 				t.Fatal("resize handle kept the minimap active")

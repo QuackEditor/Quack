@@ -313,6 +313,9 @@ func (a *app) blurSearch() {
 }
 
 func (a *app) mouse(e event) {
+	if a.web.resizeHover {
+		a.web.resizeHover, a.paint = false, true
+	}
 	a.extensions.input = time.Now()
 	a.bindEditor()
 	a.syncFind()

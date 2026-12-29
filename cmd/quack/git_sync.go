@@ -261,12 +261,16 @@ func (a *app) syncGear() box {
 	if a.gitView != nil || !a.syncReady() {
 		return box{}
 	}
+	if search := a.graphSearchButton(); search.w > 0 {
+		search.x -= search.w
+		return search
+	}
 	return box{4, a.syncHeader(), 24, gitHeaderHeight}
 }
 
-// Header text starts after the gear, even before the gear can appear.
+// Only the full sidebar reserves space on the left for the gear.
 func (a *app) syncTextX() int {
-	if a.syncVisible() {
+	if a.syncVisible() && !a.listInPanel() {
 		return 34
 	}
 	return 10

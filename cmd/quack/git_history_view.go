@@ -353,7 +353,7 @@ func (a *app) drawCommits(s scrollList) {
 	text, graphX := a.graphFont(), a.graphPx(historyGraphX)
 	right := a.Width - 10
 	if a.listInPanel() {
-		right = a.graphSearchButton().x - 4
+		right = a.graphSearchButton().x - a.syncGear().w - 4
 		if v := a.inspection(); v != nil {
 			inspected = v.id
 		}

@@ -400,6 +400,9 @@ func TestBranchPanelControls(t *testing.T) {
 	snap, err := syncRead(context.Background(), a.root, syncSnapshot{})
 	must(t, err)
 	a.syncUI.snap = snap
+	if b, search := a.syncGear(), a.graphSearchButton(); b.w == 0 || b.x+b.w != search.x || b.y != search.y || a.syncTextX() != 10 {
+		t.Fatal("expected gear beside search and left-aligned text", b, search)
+	}
 	gear := func() { b := a.syncGear(); clickAt(a, b.x+b.w/2, b.y+b.h/2) }
 
 	// Without a remote the gear is just a menu.

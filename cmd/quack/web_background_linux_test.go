@@ -29,13 +29,15 @@ func TestBackgroundRestart(t *testing.T) {
 		t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
 	}
 	address := backgroundAddress(root, &installedExtension{Manifest: &extbridge.Manifest{ID: "test.worker"}, dir: root}, "echo")
+	path := filepath.Join(root, "status.json")
+	items := map[string]extbridge.StatusItem{"busy": {}, "done": {Persistent: true}}
 	connect := func() *webProcess {
 		p := newWebProcess(context.Background(), 1)
 		if !first {
 			t.Cleanup(p.cancel)
 		}
 		p.address = address
-		p.worker = extbridge.Background{Directory: root, Entry: "worker.ts"}
+		p.worker = extbridge.Background{Directory: root, Entry: "worker.ts", StatusFile: path, StatusBar: items}
 		go p.run(root, []string{"cat"})
 		return p
 	}
@@ -63,7 +65,12 @@ func TestBackgroundRestart(t *testing.T) {
  let last = ""
  export function handle(e, port) {
     if (e.type === "input") port.send(e.message)
-    if (e.type === "output") last = e.message
+    if (e.type === "output") {
+      last = e.message
+      port.setStatus({ busy: last === "running" ? 1 : 0 })
+      if (last === "done") port.setStatus({ done: { task: "v1" } })
+    }
+    if (e.type === "attach" && !last && port.savedStatus("done")?.task === "v1") port.post("restored")
     if (last && (e.type === "attach" || e.type === "output")) port.post(last)
     return last === "running"
  }`
@@ -81,6 +88,23 @@ func TestBackgroundRestart(t *testing.T) {
 		t.Fatalf("first editor: %v: %s", err, b)
 	}
 	time.Sleep(3200 * time.Millisecond) // longer than the idle grace period
+	changes := make(chan extbridge.StatusCounts, 8)
+	observe := func() {
+		observeStatus(t.Context(), address, path, items, func(c extbridge.StatusCounts) { changes <- c })
+	}
+	expectCounts := func(busy, done int) {
+		t.Helper()
+		select {
+		case c := <-changes:
+			if c["busy"] != busy || c["done"] != done {
+				t.Fatalf("unexpected status: %v", c)
+			}
+		case <-time.After(4 * time.Second):
+			t.Fatal("no status")
+		}
+	}
+	go observe()
+	expectCounts(1, 0) // before opening a page in the new editor
 	p := connect()
 	expect(p, `"running"`)
 	p.cancel() // panel close
@@ -90,6 +114,18 @@ func TestBackgroundRestart(t *testing.T) {
 	expect(p, `"running"`)
 	p.input <- json.RawMessage(`"done"`)
 	expect(p, `"done"`)
+	// Two changes can coalesce into one snapshot.
+	for {
+		select {
+		case c := <-changes:
+			if c["done"] == 1 && c["busy"] == 0 {
+				goto finished
+			}
+		case <-time.After(4 * time.Second):
+			t.Fatal("missing completion")
+		}
+	}
+finished:
 	p.cancel()
 	waitForExit := func() {
 		t.Helper()
@@ -105,8 +141,12 @@ func TestBackgroundRestart(t *testing.T) {
 		}
 		t.Fatal("worker still running")
 	}
-	waitForExit()
+	waitForExit() // an observer must not keep an idle worker alive
+	expectCounts(0, 1)
+	observe() // cold start with no worker
+	expectCounts(0, 1)
 	p = connect()
+	expect(p, `"restored"`)
 	p.input <- json.RawMessage(`"running"`)
 	expect(p, `"running"`)
 	stopBackground(address)

@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	API        = 9
+	API        = 10
 	MaxMessage = 4 << 20
 	MaxText    = 1 << 20 // of a document, file or edit
 )
@@ -76,13 +76,14 @@ func AsError(err error) *Error {
 
 // Methods of calls to the host. Each loads the extension if needed.
 const (
-	WebMessage   = "webviews.message"
-	WebDispose   = "webviews.dispose"
-	ProvideHints = "inlineHints"
-	RunCommand   = "run"
-	ListItems    = "items" // the reply holds a list of Item
-	OpenItem     = "open"
-	RunAction    = "action"
+	WebMessage    = "webviews.message"
+	WebVisibility = "webviews.visibility"
+	WebDispose    = "webviews.dispose"
+	ProvideHints  = "inlineHints"
+	RunCommand    = "run"
+	ListItems     = "items" // the reply holds a list of Item
+	OpenItem      = "open"
+	RunAction     = "action"
 )
 
 type CommandTarget struct {
@@ -106,6 +107,7 @@ type InlineHint struct {
 }
 
 type Run struct {
+	Visible  bool            `json:"visible,omitempty"`
 	Source   string          `json:"source,omitempty"` // installed origin, set by the editor
 	Instance int             `json:"instance,omitempty"`
 	Payload  json.RawMessage `json:"payload,omitempty"`
@@ -327,6 +329,8 @@ func Encode(m Message) ([]byte, error) {
 // Background is passed privately from the editor to the detached worker.
 // Nothing in the extension's runtime requests can change the command.
 type Background struct {
+	StatusBar        map[string]StatusItem
+	StatusFile       string
 	Directory, Entry string
 	Command          []string
 }

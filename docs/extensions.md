@@ -121,6 +121,30 @@ Export a synchronous `handle: BackgroundHandler` from that file. A separate help
 
 Calling `startProcess` again from the same project and extension with the same grant and process ID reconnects to the worker if it is still running. Only the latest connection receives messages. Keep enough state to restore the view on reconnect. Calling `stop()` or revoking the project grant ends the worker.
 
+### Status bar counters
+
+With API 10, declare up to 12 items in `quack.json`. Each uses a built-in icon and runs a declared command when clicked. Higher priorities stay visible longer. Lower order values appear farther left.
+
+```json
+{
+  "commands": { "reviews": { "title": "Show reviews" } },
+  "statusBar": {
+    "pending": {
+      "icon": "clock", "command": "reviews", "tooltip": "Pending reviews",
+      "color": "blue", "priority": 2, "order": 1
+    }
+  }
+}
+```
+
+Call `await ui.setStatusCounts({ pending: 3 })` to replace your foreground counts. Zero and omitted items disappear. Use integers up to 999999. Existing `ui.setStatus` text labels work independently.
+
+On Linux, set an item's `process` to a declared background process ID to let its adapter update the count with `port.setStatus({ pending: 3 })`. This updates only the supplied items. Quack observes approved workers on project open without starting the program or keeping an idle worker alive. Live counts disappear when the worker exits.
+
+For a process item with `"persistent": true`, pass a map such as `port.setStatus({ pending: { review42: "v2" } })`. Quack counts the keys and saves the map locally for this project, extension, grant and process. Use opaque IDs and revisions of 1–128 bytes. Keep sensitive content out of the map. Read it with `port.savedStatus("pending")` and pass an empty map to clear it. A false return from `setStatus` means saving failed.
+
+A command can use `ctx.showWebView("chat", { location: "existing" })` to reveal a page where it is. A new page opens in the right sidebar if free, otherwise in a tab. Use `view.visible` and `view.onVisibilityChange` to distinguish a visible page from a hidden tab, regardless of keyboard focus.
+
 ### Logins
 
 Some extensions can use your account on a service. Quack asks for the login, not the extension, and the choice counts for one project. You can paste a token, use the login that Git has for the same site, or let Quack run a program such as `gh` if the extension names one. The approval shows the whole command.

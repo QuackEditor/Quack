@@ -846,3 +846,57 @@ func TestWorldWebTabsPartialRestore(t *testing.T) {
 		t.Fatal("lost order after a failed or superseded restore", saved)
 	}
 }
+
+func TestWebViewStatusReveal(t *testing.T) {
+	a := previewApp(t)
+	a.open("a.go")
+	a.scale, a.h = 1, 700
+	c := newExtensionClient()
+	defer c.stop()
+	a.extensions.client = c
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	v := &a.web
+	v.client = &webClient{ctx: ctx, cancel: cancel, out: make(chan string, 64)}
+	v.state = "ready"
+	owner := &installedExtension{Manifest: &extbridge.Manifest{ID: "test.chat", API: 10}}
+	show := func(name string) *webPane {
+		t.Helper()
+		p, err := a.showExtensionWeb(webExisting, &extensionWeb{owner: owner, client: c, name: name, title: name, html: "Y2hhdA=="})
+		must(t, err)
+		return p
+	}
+	side := show("sidebar")
+	tab := show("chat")
+	a.reserveWebSide()
+	a.layoutWeb()
+	if v.panes[webSide] != side || v.panes[webTab] != tab || tab.area.w <= 0 {
+		t.Fatal("expected a free sidebar, then a tab")
+	}
+	tab.extension.ready, tab.extension.visible = true, true
+	side.extension.ready, side.extension.visible = true, true
+	check := func(visible bool) {
+		t.Helper()
+		select {
+		case m := <-c.out:
+			var q extbridge.Run
+			must(t, json.Unmarshal(m.Data, &q))
+			if m.Method != extbridge.WebVisibility || m.Extension != owner.ID || q.Instance != tab.id || q.Visible != visible {
+				t.Fatalf("unexpected visibility event %+v", m)
+			}
+		default:
+			t.Fatal("missing visibility event")
+		}
+	}
+	a.activate(0)
+	a.layoutWeb()
+	check(false)
+	if show("chat") != tab {
+		t.Fatal("did not find the hidden tab")
+	}
+	a.layoutWeb()
+	check(true)
+	if show("sidebar") != side || len(c.out) != 0 || len(a.Tabs) != 2 || v.panes[webTab] != tab || v.panes[webSide] != side {
+		t.Fatal("revealing the sidebar moved a view or changed visibility")
+	}
+}

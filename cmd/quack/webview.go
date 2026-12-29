@@ -106,6 +106,7 @@ func (v *webViews) selectTab(p *webPane) {
 		if old.opened && old.area.w > 0 {
 			v.send(old.id, "hide")
 		}
+		old.visibility(false)
 		old.area, old.pixels, old.viewport = box{}, box{}, webViewport{}
 	}
 	v.panes[webTab] = p
@@ -391,6 +392,7 @@ func (a *app) layoutWeb() {
 		}
 		old := p.viewport
 		p.area, p.pixels = area, pixels
+		p.visibility(area.w > 0)
 		p.viewport = webSize(pixels, a.scale)
 		if v.state == "ready" {
 			a.updateWebTheme(p)

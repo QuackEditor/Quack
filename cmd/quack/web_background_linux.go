@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"crypto/sha256"
@@ -10,6 +11,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -41,8 +43,12 @@ func stopBackground(address string) {
 	}
 	if c, err := dialBackground(context.Background(), address); err == nil {
 		defer c.Close()
-		c.SetWriteDeadline(time.Now().Add(time.Second))
-		c.Write([]byte("stop\n"))
+		c.SetDeadline(time.Now().Add(time.Second))
+		if _, err := c.Write([]byte("stop\n")); err == nil {
+			// Wait for the worker to accept the stop before removing its state.
+			var b [1]byte
+			c.Read(b[:])
+		}
 	}
 }
 
@@ -74,6 +80,9 @@ func (p *webProcess) background(root string, cfg extbridge.Background) error {
 	if _, err = c.Write([]byte("attach\n")); err != nil {
 		return err
 	}
+	if p.attached != nil {
+		close(p.attached)
+	}
 	if err := p.exchange(c, c, cfg.Command[0]); err != nil {
 		return err
 	}
@@ -104,4 +113,82 @@ func (p *webProcess) launchWorker(root string, l *net.UnixListener, cfg extbridg
 	}
 	go cmd.Wait()
 	return nil
+}
+
+// A separate read-only connection never takes over the WebView's client.
+// On discovery only dial an existing worker. On launch wait for its listener.
+func (a *app) watchStatus(ext *installedExtension, program string, p *webProcess) {
+	items := map[string]extbridge.StatusItem{}
+	for id, s := range ext.StatusBar {
+		if s.Process == program {
+			items[id] = s
+		}
+	}
+	if len(items) == 0 {
+		return
+	}
+	address := backgroundAddress(a.root, ext, program)
+	path := backgroundStatusPath(ext, address)
+	x := &a.extensions
+	if x.statusEvents == nil {
+		x.statusEvents = make(chan statusChange, 32)
+	}
+	events := x.statusEvents
+	f := a.newFeed(statusSource{ext, program})
+	ctx, cancel := context.WithCancel(context.Background())
+	f.cancel = cancel
+	var ready chan struct{}
+	if p != nil {
+		p.worker.StatusBar = items
+		p.worker.StatusFile = path
+		ready = make(chan struct{})
+		p.attached = ready
+	}
+	x.webWorkers.Go(func() {
+		if ready != nil {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ready:
+			case <-p.ctx.Done():
+			}
+		}
+		observeStatus(ctx, address, path, items, func(counts extbridge.StatusCounts) {
+			select {
+			case events <- statusChange{f, counts}:
+				postWake()
+			case <-ctx.Done():
+			}
+		})
+	})
+}
+
+func backgroundStatusPath(ext *installedExtension, address string) string {
+	base, err := stateHome()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(base, "quack", "extensions", ext.ID, "status-"+sessionID(address)+".json")
+}
+
+func observeStatus(ctx context.Context, address, path string, items map[string]extbridge.StatusItem, post func(extbridge.StatusCounts)) {
+	if c, err := dialBackground(ctx, address); err == nil {
+		defer c.Close()
+		stop := context.AfterFunc(ctx, func() { c.Close() })
+		defer stop()
+		if _, err := c.Write([]byte("watch\n")); err == nil {
+			scan := bufio.NewScanner(c)
+			for scan.Scan() {
+				var counts extbridge.StatusCounts
+				if json.Unmarshal(scan.Bytes(), &counts) != nil {
+					break
+				}
+				post(counts)
+			}
+		}
+	}
+	// A worker can finish its last task while the editor is closed.
+	if ctx.Err() == nil {
+		post(extbridge.ReadStatus(path, items).Counts())
+	}
 }

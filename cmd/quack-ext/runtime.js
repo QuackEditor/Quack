@@ -107,6 +107,16 @@ async function provideHints(handler, id, hint, signal) {
 const webProviders = new Map()
 const webInstances = new Map()
 const viewLifetimes = new WeakMap()
+const visibility = new WeakMap()
+function setVisible(view, value) {
+  const state = visibility.get(view)
+  if (!state || state.visible === !!value) return
+  state.visible = !!value
+  for (const fn of state.listeners) {
+    try { Promise.resolve(fn(state.visible)).catch(e => console.error(e)) }
+    catch (e) { console.error(e) }
+  }
+}
 const webviews = {
   register(id, provider) {
     need(typeof id === "string" && native.declaredWebView(id), "Declare this WebView in quack.json")
@@ -123,7 +133,13 @@ function webInstance(instance) {
   if (webInstances.has(instance)) return webInstances.get(instance)
   const lifetime = new AbortSignal()
   const request = (op, data = {}) => call("webviews." + op, { instance, ...data }, { signal: lifetime })
+  const state = { visible: false, listeners: new Set() }
   const view = {
+    get visible() { return state.visible },
+    onVisibilityChange(fn) {
+      state.listeners.add(fn)
+      return new Disposable(() => state.listeners.delete(fn))
+    },
     onDispose: fn => lifetime.onAbort(fn),
     postMessage: payload => request("post", { payload }),
     async startProcess(program, handler) {
@@ -152,6 +168,7 @@ function webInstance(instance) {
       return { send, stop }
     },
   }
+  visibility.set(view, state)
   viewLifetimes.set(view, lifetime)
   webInstances.set(instance, view)
   view.onDispose(() => webInstances.delete(instance))
@@ -277,6 +294,7 @@ const ui = {
     await call("ui.setProblems", { problems: list })
   },
   notify: (text, level = "info") => call("ui.notify", { text: String(text), level }),
+  setStatusCounts: counts => call("ui.setStatusCounts", counts),
   async setStatus(status) {
     if (!status) return call("ui.setStatus", { text: "" })
     const { text, command = "" } = status
@@ -453,6 +471,7 @@ return {
           }
           const view = webInstance(q.instance)
           if (q.action === "ready") {
+            setVisible(view, q.visible)
             if (handler.onOpen) await handler.onOpen(context(id, signal), view)
           } else await handler.onMessage(context(id, signal), view, q.payload)
           break
@@ -469,6 +488,10 @@ return {
     } finally { running.delete(id); signal._abort() }
   },
   event(name, data) {
+    if (name === "webviews.visibility") {
+      setVisible(webInstances.get(data.instance), data.visible)
+      return
+    }
     if (name === "webviews.dispose") {
       const view = webInstances.get(data)
       if (view) viewLifetimes.get(view)._abort()

@@ -17,6 +17,7 @@ type extensionWeb struct {
 	process           *webProcess
 	sequence          int
 	ready             bool
+	visible           bool
 	theme             webTheme
 }
 
@@ -204,15 +205,33 @@ func (w *extensionWeb) dispose(id int) {
 	}
 }
 
+const webExisting = -1 // reveal in place, or use a free sidebar before creating a tab
+
 func (a *app) showExtensionWeb(slot int, w *extensionWeb) (*webPane, error) {
 	v := &a.web
 	for _, p := range v.live {
 		if p.extension.owner.ID == w.owner.ID && p.extension.name == w.name {
-			if (p == v.panes[webSide]) != (slot == webSide) {
+			if slot != webExisting && (p == v.panes[webSide]) != (slot == webSide) {
 				return p, a.moveWeb(p)
 			}
 			a.revealWeb(p)
 			return p, nil
+		}
+	}
+	if slot == webExisting {
+		slot = webSide
+		if v.panes[webSide] != nil {
+			slot = webTab
+		}
+		// Respect tabs and sidebars still being restored at project open.
+		for _, pending := range a.extensions.reopen {
+			if pending.Extension == w.owner.ID && pending.View == w.name {
+				slot = pending.slot
+				break
+			}
+			if pending.slot == webSide {
+				slot = webTab
+			}
 		}
 	}
 	if slot == webSide && v.panes[webSide] != nil {
@@ -293,7 +312,7 @@ func (c *extensionClient) webRequest(m extbridge.Message) func(*app) {
 				return
 			}
 			spec, ok := r.ext.WebViews[q.View]
-			if !ok || r.ext.API < 7 || !a.extensionAllowed(r.ext) || q.HTML == "" || (q.Location != "right" && q.Location != "tab") {
+			if !ok || r.ext.API < 7 || !a.extensionAllowed(r.ext) || q.HTML == "" || (q.Location != "right" && q.Location != "tab" && !(q.Location == "existing" && r.ext.API >= 10)) {
 				fail(extbridge.InvalidArgument, "Unknown WebView or location")
 				return
 			}
@@ -302,7 +321,10 @@ func (c *extensionClient) webRequest(m extbridge.Message) func(*app) {
 				return
 			}
 			slot := webSide
-			if q.Location == "tab" {
+			switch q.Location {
+			case "existing":
+				slot = webExisting
+			case "tab":
 				slot = webTab
 			}
 			w := &extensionWeb{owner: r.ext, name: q.View, title: spec.Title, html: q.HTML, client: c}
@@ -367,6 +389,7 @@ func (c *extensionClient) webRequest(m extbridge.Message) func(*app) {
 			if entry := w.owner.Permissions.BackgroundProcesses[q.Program]; entry != "" {
 				proc.address = backgroundAddress(root, w.owner, q.Program)
 				proc.worker = extbridge.Background{Directory: w.owner.dir, Entry: entry}
+				a.watchStatus(w.owner, q.Program, proc)
 			}
 			a.extensions.webWorkers.Go(func() { proc.run(root, args) })
 			c.reply(m.ID, proc.id, nil)
@@ -427,6 +450,8 @@ func (a *app) webMessage(p *webPane, data []byte) {
 			return
 		}
 		w.ready = true
+		w.visible = p.area.w > 0
+		q.Visible = w.visible
 		a.updateWebTheme(p)
 		q.Action = "ready"
 	} else {
@@ -440,5 +465,16 @@ func (a *app) webMessage(p *webPane, data []byte) {
 	}
 	if id := a.launchExtension(w.owner, w.title, extbridge.WebMessage, q); id != 0 {
 		a.extensions.runs[id].web = p
+	}
+}
+
+func (p *webPane) visibility(visible bool) {
+	w := p.extension
+	if w == nil || !w.ready || w.visible == visible || w.owner.API < 10 {
+		return
+	}
+	w.visible = visible
+	if w.client.ctx.Err() == nil && !w.client.send(extbridge.Message{Kind: extbridge.Event, Extension: w.owner.ID, Method: extbridge.WebVisibility, Data: extbridge.Data(extbridge.Run{Instance: p.id, Visible: visible})}) {
+		w.client.stop()
 	}
 }

@@ -107,31 +107,34 @@ type extensionStore struct {
 	scanned    bool
 	scanning   chan extensionScan
 	extensionScan
-	done       string // to say when the scan ends without problems
-	fetched    chan func(*app)
-	stopFetch  context.CancelCauseFunc
-	chosen     chan func(*app) // while the folder picker is open
-	stopChoice context.CancelFunc
-	pending    *extensionPackage
-	serving    *extensionServer // the last one that quack-lsp was asked for
-	client     *extensionClient
-	crashes    map[string]int
-	serial     uint64 // of documents, for revisions
-	next       uint64 // call to the host
-	runs       map[uint64]*extensionRun
-	programs   programSet
-	loads      map[uint64]viewLoad
-	view       *extensionView
-	page       *extensionPage
-	status     []extensionStatus
-	input      time.Time // the last key or movement
-	watched    *document
-	awaitFile  bool
-	version    uint64
-	changed    time.Time // when to tell extensions about it
-	notice     string    // waits for its turn
-	icon       symbol
-	noticeAt   time.Time // earliest time for the next one
+	done         string // to say when the scan ends without problems
+	fetched      chan func(*app)
+	stopFetch    context.CancelCauseFunc
+	chosen       chan func(*app) // while the folder picker is open
+	stopChoice   context.CancelFunc
+	pending      *extensionPackage
+	serving      *extensionServer // the last one that quack-lsp was asked for
+	client       *extensionClient
+	crashes      map[string]int
+	serial       uint64 // of documents, for revisions
+	next         uint64 // call to the host
+	runs         map[uint64]*extensionRun
+	programs     programSet
+	loads        map[uint64]viewLoad
+	view         *extensionView
+	page         *extensionPage
+	status       []extensionStatus
+	feeds        map[statusSource]*statusFeed
+	statusEvents chan statusChange
+	counters     []statusCounter
+	input        time.Time // the last key or movement
+	watched      *document
+	awaitFile    bool
+	version      uint64
+	changed      time.Time // when to tell extensions about it
+	notice       string    // waits for its turn
+	icon         symbol
+	noticeAt     time.Time // earliest time for the next one
 }
 
 type extensionRun struct {
@@ -446,6 +449,12 @@ func (c *extensionClient) handle(m extbridge.Message) func(*app) {
 			a.extensions.notice, a.extensions.icon = text, icon
 			c.reply(m.ID, nil, nil)
 		}
+	case "ui.setStatusCounts":
+		var counts extbridge.StatusCounts
+		if err := parse(&counts); err != nil {
+			return refuse(err)
+		}
+		return func(a *app) { c.reply(m.ID, nil, a.setStatusCounts(m.Extension, counts)) }
 	case "ui.setStatus":
 		var q extbridge.Status
 		if err := parse(&q); err != nil {
@@ -1492,6 +1501,7 @@ func (a *app) extensionsStopped(c *extensionClient, text string) {
 		x.crashes[id]++
 	}
 	x.runs, x.loads, x.status = nil, nil, nil
+	a.removeFeeds(func(key statusSource) bool { return key.process == "" })
 	a.stopView("Extensions stopped · Click to try again")
 	if text == "" {
 		text = "Use one to start them again"
@@ -1513,6 +1523,7 @@ func (a *app) stopExtensions() {
 		a.clearAnnotations("")
 	}
 	a.extensions.runs, a.extensions.loads, a.extensions.status = nil, nil, nil
+	a.removeFeeds(func(key statusSource) bool { return key.process == "" })
 	a.stopView("Extensions stopped · Click to try again")
 }
 
@@ -1531,7 +1542,11 @@ func (a *app) pollExtensions(now time.Time) {
 	if x.scanning != nil {
 		select {
 		case s := <-x.scanning:
+			a.removeFeeds(nil)
 			x.scanning, x.extensionScan = nil, s
+			for _, ext := range x.installed {
+				a.startStatusFeeds(ext)
+			}
 			a.checkServers()
 			a.extensionsFound()
 			a.reopenWebViews()
@@ -1561,6 +1576,7 @@ func (a *app) pollExtensions(now time.Time) {
 		default:
 		}
 	}
+	a.pollStatusFeeds()
 	a.pollRegistry()
 	a.reviewInstall()
 	a.pollHints(now)

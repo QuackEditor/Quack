@@ -5,6 +5,9 @@
   "additionalProperties": false,
   "required": ["id", "name", "version", "api"],
   "allOf": [{
+    "if": { "required": ["statusBar"] },
+    "then": { "properties": { "api": { "minimum": 10 } } }
+  }, {
     "if": { "required": ["permissions"], "properties": { "permissions": { "required": ["backgroundProcesses"] } } },
     "then": { "properties": { "api": { "minimum": 9 }, "permissions": { "required": ["processes"] } } }
   }, {
@@ -46,7 +49,7 @@
     "categories": { "type": "array", "maxItems": 10, "items": { "type": "string", "minLength": 1, "maxLength": 40 } },
     "icon": { "type": "string", "maxLength": 255, "description": "Path to a PNG or JPEG in the repository." },
     "screenshots": { "type": "array", "maxItems": 3, "items": { "type": "string", "minLength": 1, "maxLength": 255 } },
-    "api": { "enum": [1, 2, 3, 4, 5, 6, 7, 8, 9] },
+    "api": { "enum": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] },
     "inlineHints": { "const": true, "description": "Provide inline completions when selected in project settings." },
     "main": { "type": "string", "pattern": "\\.ts$", "description": "The file that exports activate. Leave it out if the extension only adds file associations, language servers, snippets or themes." },
     "fileAssociations": {
@@ -80,6 +83,26 @@
         "type": "object", "minProperties": 1,
         "propertyNames": { "minLength": 1, "maxLength": 80 },
         "additionalProperties": { "type": "string", "minLength": 1 }
+      }
+    },
+    "statusBar": {
+      "description": "API 10. Clickable counters updated by the extension or a background process.",
+      "type": "object", "maxProperties": 12,
+      "propertyNames": { "pattern": "^[a-z][a-zA-Z0-9-]*$" },
+      "additionalProperties": {
+        "type": "object", "additionalProperties": false, "required": ["icon", "command"],
+        "if": { "required": ["persistent"], "properties": { "persistent": { "const": true } } },
+        "then": { "required": ["process"] },
+        "properties": {
+          "icon": { "enum": ["branch", "check", "clock", "close", "commit", "dot", "download", "file", "folder", "info", "merge", "pencil", "plus", "search", "tag", "upload", "warning"] },
+          "color": { "enum": ["blue", "green", "purple", "red", "yellow"] },
+          "command": { "type": "string" },
+          "tooltip": { "type": "string", "maxLength": 100 },
+          "priority": { "type": "integer", "description": "Higher numbers stay visible longer." },
+          "order": { "type": "integer", "description": "Left to right, lowest first." },
+          "process": { "type": "string", "description": "ID in permissions.backgroundProcesses. Omit for ui.setStatusCounts." },
+          "persistent": { "type": "boolean", "description": "Count saved key and revision pairs. Requires a process." }
+        }
       }
     },
     "commands": {

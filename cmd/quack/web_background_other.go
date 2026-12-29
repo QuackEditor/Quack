@@ -13,3 +13,6 @@ func stopBackground(string)                                        {}
 func (*webProcess) background(string, extbridge.Background) error {
 	return errors.New("Background processes require Linux")
 }
+
+func (*app) watchStatus(*installedExtension, string, *webProcess) {}
+func backgroundStatusPath(*installedExtension, string) string     { return "" }

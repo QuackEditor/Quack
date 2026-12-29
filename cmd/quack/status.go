@@ -13,7 +13,7 @@ type statusBar struct {
 	branch, branches, git, path, cursor, indent       box
 	format, wrap, language, keyboard, color, problems box
 	copied                                            bool
-	extensions                                        [3]statusExtension
+	extensions                                        [15]statusExtension
 	menu, focus                                       int
 	pressed                                           menuPress
 	root                                              *tree
@@ -271,7 +271,7 @@ func (a *app) drawStatusFile(x, right int, name string) {
 func (a *app) drawStatus() {
 	s, d := &a.status, a.doc()
 	s.git, s.branch, s.branches, s.wrap, s.language, s.format, s.problems = box{}, box{}, box{}, box{}, box{}, box{}, box{}
-	s.extensions = [3]statusExtension{}
+	s.extensions = [15]statusExtension{}
 	top := a.contentBottom()
 	if top == a.h {
 		*s = statusBar{}
@@ -835,18 +835,20 @@ func (a *app) statusMouse(e event, wasY int) bool {
 			if s.copied = copyText(name); !s.copied {
 				a.copyFailed("path")
 			}
-		case statusExtended, statusExtended + 1, statusExtended + 2:
+		default:
+			if s.menu != 0 || id < statusExtended || id >= statusExtended+len(s.extensions) {
+				if s.menu == statusLanguage {
+					a.chooseServerAction(id)
+				} else {
+					a.chooseIndent(id)
+				}
+				return true
+			}
 			v := s.extensions[id-statusExtended]
 			for _, c := range a.extensions.commands {
 				if c.ext == v.ext && c.id == v.command && !c.view {
 					a.startExtension(c)
 				}
-			}
-		default:
-			if s.menu == statusLanguage {
-				a.chooseServerAction(id)
-			} else {
-				a.chooseIndent(id)
 			}
 		}
 	}
@@ -857,15 +859,66 @@ type statusExtension struct {
 	box
 	ext     *installedExtension
 	command string
+	tip     string
 }
 
-// Labels of running extensions take a quarter of a wide window at most.
+func (a *app) extensionHint() (box, string) {
+	for _, v := range a.status.extensions {
+		if v.tip != "" && a.hoverStatusButton(v.box) {
+			return v.box, v.tip
+		}
+	}
+	return box{}, ""
+}
+
+// Extension controls share at most a quarter of the window.
 func (a *app) drawExtensionStatus(right int) int {
+	s, room := &a.status, a.w/4
+	n := 0
+	if len(a.extensions.counters) > 0 {
+		// Preserve room for compact Git, Problems, caret and indent controls.
+		reserve := 116 + a.width(&a.small, "Spaces 8")
+		if a.git.branch != "" {
+			reserve += 94 + branchCaret + a.width(&a.small, strconv.Itoa(a.git.count))
+		}
+		if e, w := a.problemCounts(); e+w > 0 {
+			reserve += 38 + a.width(&a.small, strconv.Itoa(e+w))
+		}
+		room = min(room, right-reserve)
+		var selected [12]*statusCounter
+		for i := range a.extensions.counters {
+			v := &a.extensions.counters[i]
+			width := 36 + a.width(&a.small, v.text)
+			if width > room || n == len(selected) {
+				break
+			}
+			room -= width
+			// Choose by priority first, then draw in manifest order from right to left.
+			j := n
+			for j > 0 && selected[j-1].Order < v.Order {
+				selected[j] = selected[j-1]
+				j--
+			}
+			selected[j] = v
+			n++
+		}
+		for i, v := range selected[:n] {
+			width := 36 + a.width(&a.small, v.text)
+			right -= width
+			b := box{right, a.contentBottom(), width, statusHeight}
+			s.extensions[i] = statusExtension{b, v.ext, v.Command, v.tip}
+			fg, glyph := a.drawStatusButton(b, false)
+			if v.Color != "" {
+				glyph = a.viewInk(v.Color)
+			}
+			a.icon(viewIcons[v.Icon], b.x+14, b.y+b.h/2, glyph)
+			a.note(b.x+26, b.y+b.h/2+4, v.text, fg)
+		}
+	}
 	if a.w < 760 {
 		return right
 	}
-	s, room := &a.status, a.w/4
-	for i, v := range a.extensions.status[:min(len(a.extensions.status), len(s.extensions))] {
+	for i, v := range a.extensions.status[:min(len(a.extensions.status), 3)] {
 		w := a.width(&a.small, v.Text) + 20
 		if w > room {
 			break
@@ -873,7 +926,7 @@ func (a *app) drawExtensionStatus(right int) int {
 		room -= w
 		right -= w
 		b := box{right, a.contentBottom(), w, statusHeight}
-		s.extensions[i] = statusExtension{b, v.ext, v.Command}
+		s.extensions[n+i] = statusExtension{b, v.ext, v.Command, ""}
 		if v.Command != "" {
 			a.drawStatusButton(b, false)
 		}

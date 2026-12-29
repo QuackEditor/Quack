@@ -12,7 +12,7 @@ const fresh = () => ({
   symbols: [], diagnostics: [], copied: [], previews: [], diff: { patch: "", truncated: false, skippedDrafts: 0 },
   projectStorage: new Map(), drafts: [], changes: [],
   active: undefined, documents: new Map(), files: new Map(), routes: [], requests: [], answers: [],
-  notices: [], opened: [], pages: [], refreshed: [], status: null, view: undefined, storage: new Map(),
+  notices: [], opened: [], pages: [], refreshed: [], status: null, statusCounts: {}, view: undefined, storage: new Map(),
   git: undefined, accounts: new Map(), links: [], checkouts: [], pushReviews: 0, ran: [], programs: new Map(), executed: [], targets: [], formats: [], problems: [],
 })
 state = fresh()
@@ -86,11 +86,13 @@ let nextView = 0
 const methods = {
   async "webviews.show"({ view, location }) {
     const pages = Array.from(state.webviews.values())
-    if (pages.some(p => p.location === location && p.view !== view)) reject("Busy", "WebView position in use")
     const old = pages.find(p => p.view === view)
-    if (old) { old.location = location; return old.instance }
+    if (location === "existing") location = old?.location || (pages.some(p => p.location === "right") ? "tab" : "right")
+    if (location === "right" && pages.some(p => p.location === location && p.view !== view)) reject("Busy", "WebView position in use")
+    if (old) { old.location = location; old.setVisible(true); return old.instance }
     const instance = ++nextView
     const page = {
+      setVisible: visible => api.event("webviews.visibility", { instance, visible }),
       instance, view, location, messages: [], input: [], process: 0,
       postMessage: payload => start("webviews.message", { instance, view, payload }),
       async output(message) {
@@ -109,7 +111,7 @@ const methods = {
       },
     }
     state.webviews.set(instance, page)
-    await start("webviews.message", { instance, view, action: "ready" })
+    await start("webviews.message", { instance, view, action: "ready", visible: true })
     return instance
   },
   "webviews.post"({ instance, payload }) { web(instance).messages.push(payload) },
@@ -313,6 +315,7 @@ const methods = {
   ...values("storage", "storage"),
   ...values("storage.project", "projectStorage"),
   "ui.notify": n => { state.notices.push(n); return null },
+  "ui.setStatusCounts": s => { state.statusCounts = s; return null },
   "ui.setStatus": s => { state.status = s.text === "" ? null : s.command ? { text: s.text, command: s.command } : { text: s.text }; return null },
   "ui.copyText": ({ text }) => { state.copied.push(text); return null },
   "ui.pickMany": ({ title, items }) => {
@@ -386,6 +389,7 @@ const editor = {
   get opened() { return state.opened },
   get pages() { return state.pages },
   get refreshed() { return state.refreshed },
+  get statusCounts() { return state.statusCounts },
   get status() { return state.status },
   get view() { return state.view },
 }

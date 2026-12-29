@@ -216,6 +216,7 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 	defer a.goTypes.stop()
 	defer a.stopLSP()
 	defer a.extensions.webWorkers.Wait()
+	defer a.removeFeeds(nil)
 	defer a.stopExtensions()
 	defer a.web.stop()
 	defer a.extensions.programs.end()

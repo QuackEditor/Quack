@@ -23,23 +23,24 @@ const maxManifestBytes = 512 << 10
 // Manifest is the only place that declares commands and permissions, so that
 // quack can list them without running the extension.
 type Manifest struct {
-	InlineHints bool               `json:"inlineHints,omitempty"`
-	Schema      string             `json:"$schema,omitempty"`
-	ID          string             `json:"id"`
-	Name        string             `json:"name"`
-	Version     string             `json:"version"`
-	Description string             `json:"description,omitempty"`
-	Author      string             `json:"author,omitempty"`
-	License     string             `json:"license,omitempty"`
-	Categories  []string           `json:"categories,omitempty"`
-	Icon        string             `json:"icon,omitempty"`
-	Screenshots []string           `json:"screenshots,omitempty"`
-	API         int                `json:"api"`
-	Main        string             `json:"main,omitempty"` // optional for declarative extensions
-	Commands    map[string]Command `json:"commands,omitempty"`
-	WebViews    map[string]WebView `json:"webviews,omitempty"`
-	Views       map[string]View    `json:"views,omitempty"`
-	Permissions Permissions        `json:"permissions,omitempty"`
+	InlineHints bool                  `json:"inlineHints,omitempty"`
+	Schema      string                `json:"$schema,omitempty"`
+	ID          string                `json:"id"`
+	Name        string                `json:"name"`
+	Version     string                `json:"version"`
+	Description string                `json:"description,omitempty"`
+	Author      string                `json:"author,omitempty"`
+	License     string                `json:"license,omitempty"`
+	Categories  []string              `json:"categories,omitempty"`
+	Icon        string                `json:"icon,omitempty"`
+	Screenshots []string              `json:"screenshots,omitempty"`
+	API         int                   `json:"api"`
+	Main        string                `json:"main,omitempty"` // optional for declarative extensions
+	Commands    map[string]Command    `json:"commands,omitempty"`
+	StatusBar   map[string]StatusItem `json:"statusBar,omitempty"`
+	WebViews    map[string]WebView    `json:"webviews,omitempty"`
+	Views       map[string]View       `json:"views,omitempty"`
+	Permissions Permissions           `json:"permissions,omitempty"`
 
 	FileAssociations map[string]string            `json:"fileAssociations,omitempty"`
 	Themes           map[string]Theme             `json:"themes,omitempty"`
@@ -259,6 +260,9 @@ func (m *Manifest) validate(installed bool) error {
 		if !commandPattern.MatchString(id) || !oneLine(v.Title, 40) || !imagePath(v.Entry) || !strings.HasSuffix(v.Entry, ".html") {
 			return fmt.Errorf("webviews.%s: use an ID, a short title and a relative .html entry", id)
 		}
+	}
+	if err := m.validateStatusBar(); err != nil {
+		return err
 	}
 	for id, entry := range m.Permissions.BackgroundProcesses {
 		if m.API < 9 || m.Permissions.Processes[id] == nil || !imagePath(entry) || !strings.HasSuffix(entry, ".ts") {

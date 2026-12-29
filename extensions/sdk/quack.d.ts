@@ -1,5 +1,5 @@
 /**
- * The API of Quack extensions, versions 1 through 9.
+ * The API of Quack extensions, versions 1 through 10.
  *
  * Quack never waits for an extension. An extension starts when the user runs
  * one of its commands or opens one of its views, every call returns a promise, and events arrive after
@@ -164,8 +164,9 @@ declare module "quack" {
    * Results are capped at 1,000 items or 512 KiB of paths and excerpts.
    */
   export interface CommandContext {
-    /** API 7. Open, reveal or move a registered WebView. The page starts asynchronously. */
-    showWebView(id: string, options?: { readonly location?: "right" | "tab" }): Promise<WebView>
+    /** API 7. Open, reveal or move a registered WebView. The page starts asynchronously.
+     * API 10. "existing" preserves placement, preferring a free sidebar for a new view. */
+    showWebView(id: string, options?: { readonly location?: "right" | "tab" | "existing" }): Promise<WebView>
 
     /** API 4. Available only for a menu invocation. */
     readonly target: CommandTarget | undefined
@@ -452,6 +453,11 @@ declare module "quack" {
       send(message: Json): void
       /** Post a line to the connected WebProcess handler, if present. */
       post(message: Json): void
+      /** API 10. Update declared process counters. For persistent items pass a
+       * map of opaque keys to revisions. Returns false if saving failed. */
+      setStatus(counts: Readonly<Record<string, number | Readonly<Record<string, string>>>>): boolean
+      /** API 10. Last saved keys and revisions for this process and project. */
+      savedStatus(id: string): Readonly<Record<string, string>> | null
     }
   ) => boolean
 
@@ -463,6 +469,9 @@ declare module "quack" {
   }
 
   export interface WebView {
+    /** API 10. True when displayed, independently of keyboard focus. */
+    readonly visible: boolean
+    onVisibilityChange(handler: (visible: boolean) => void): Disposable
     /** Send up to 256 KiB of JSON after onOpen. */
     postMessage(message: Json): Promise<void>
     /** Moving the view leaves it, its page and its process alive. */
@@ -823,6 +832,8 @@ declare module "quack" {
      * await ui.setStatus({ text: "3 reviews", command: "reviews" })
      */
     function setStatus(status: { /** At most 40 characters. */ readonly text: string; /** Runs on a click. */ readonly command?: string } | null): Promise<void>
+    /** API 10. Replace the extension's foreground statusBar counts. Zero hides an item. */
+    function setStatusCounts(counts: Readonly<Record<string, number>>): Promise<void>
 
     /**
      * Shows problems in the Problems panel, where the user can click one to go
@@ -875,6 +886,7 @@ declare module "quack/test" {
 
   /** A test page and its simulated JSON lines program. No browser or child is started. */
   export interface FakeWebView {
+    setVisible(visible: boolean): void
     readonly location: "right" | "tab"
     readonly messages: readonly Json[]
     readonly program: string | undefined
@@ -936,6 +948,7 @@ declare module "quack/test" {
     setGitDiff(result: GitDiff): void
     /** The views that were refreshed, in order. */
     readonly refreshed: readonly string[]
+    readonly statusCounts: Readonly<Record<string, number>>
     readonly status: { readonly text: string; readonly command?: string } | null
     /** The last view opened with `ctx.showView`. */
     readonly view: string | undefined

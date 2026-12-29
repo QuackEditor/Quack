@@ -8,7 +8,9 @@ import (
 
 func TestRestartWindows(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
-	must(t, restartWindows())
+	exe, err := os.Executable()
+	must(t, err)
+	must(t, restartWindows(exe))
 	dir, err := restartDir()
 	must(t, err)
 	must(t, os.MkdirAll(dir, 0700))
@@ -18,12 +20,10 @@ func TestRestartWindows(t *testing.T) {
 	requests := make(chan os.Signal, 1)
 	stop, err := listenForRestart(requests)
 	must(t, err)
-	must(t, restartWindows())
-	exe, err := os.Executable()
-	must(t, err)
+	must(t, restartWindows(exe))
 	a := &app{}
 	a.quitFor(<-requests)
-	if !a.quit || a.restart != exe {
+	if !a.quit || a.restart != (restartRequest{exe: exe}) {
 		t.Fatal("did not request this executable", a.restart)
 	}
 	if _, err := os.Stat(stale); !os.IsNotExist(err) {
@@ -31,18 +31,18 @@ func TestRestartWindows(t *testing.T) {
 	}
 	// A signal during a pending restart closes the window for good.
 	a.quitFor(os.Interrupt)
-	if a.restart != "" {
+	if a.restart != (restartRequest{}) {
 		t.Fatal("restarted after an interrupt")
 	}
 	requests <- os.Interrupt
-	if restartWindows() == nil {
+	if restartWindows(exe) == nil {
 		t.Fatal("ignored a window that did not accept the request")
 	}
 	stop()
 	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {
 		t.Fatal("closed window is still listed", entries, err)
 	}
-	must(t, restartWindows())
+	must(t, restartWindows(exe))
 }
 
 func TestRestartedView(t *testing.T) {

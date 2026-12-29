@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -22,14 +23,30 @@ const (
 
 // A restart travels through the same queue as SIGTERM, so both event loops
 // save and shut down as they would for a normal quit.
-type restartRequest string
+type restartRequest struct {
+	exe string
+	all bool
+}
 
 func (restartRequest) String() string { return "restart" }
 func (restartRequest) Signal()        {}
 
 func (a *app) quitFor(sig os.Signal) {
-	exe, _ := sig.(restartRequest)
-	a.quit, a.restart = true, string(exe)
+	a.restart, _ = sig.(restartRequest)
+	a.quit = true
+}
+
+func (a *app) restartFromPalette(all bool) {
+	exe, err := os.Executable()
+	if err == nil {
+		// The running binary may have been removed since launch.
+		_, err = exec.LookPath(exe)
+	}
+	if err != nil {
+		a.notify(iconWarning, "Could not restart Quack · "+err.Error())
+		return
+	}
+	a.quitFor(restartRequest{exe: exe, all: all})
 }
 
 // Every window, including welcome, records its socket under the state
@@ -62,18 +79,14 @@ func listenForRestart(requests chan<- os.Signal) (func(), error) {
 			return
 		}
 		select {
-		case requests <- restartRequest(exe):
+		case requests <- restartRequest{exe: exe}:
 			conn.Write([]byte{restartAck})
 		default:
 		}
 	})
 }
 
-func restartWindows() error {
-	exe, err := os.Executable()
-	if err != nil {
-		return err
-	}
+func restartWindows(exe string) error {
 	dir, err := restartDir()
 	if err != nil {
 		return err
@@ -123,17 +136,18 @@ func requestRestart(conn net.Conn, exe string) error {
 }
 
 type relaunch struct {
-	exe, view string
-	args      []string
-	detached  bool
+	restartRequest
+	view     string
+	args     []string
+	detached bool
 }
 
 // Capture window state before SDL closes it. The session holds the rest.
 func (a *app) relaunch(detached bool) *relaunch {
-	if a.restart == "" {
+	if a.restart.exe == "" {
 		return nil
 	}
-	r := &relaunch{exe: a.restart, view: a.focus, detached: detached}
+	r := &relaunch{restartRequest: a.restart, view: a.focus, detached: detached}
 	if !detached {
 		// Keep -wait and trace output for the process that started this window.
 		flag.Visit(func(f *flag.Flag) {
@@ -159,6 +173,13 @@ func (a *app) relaunch(detached bool) *relaunch {
 
 // The project lock and the window are released by now.
 func (r *relaunch) start() error {
+	// Our listener is gone. Notify the remaining windows before replacing
+	// this process so every request has time to reach its destination.
+	if r.all {
+		if err := restartWindows(r.exe); err != nil {
+			fmt.Fprintln(os.Stderr, "quack:", err)
+		}
+	}
 	os.Setenv(restartEnv, r.view)
 	if r.detached {
 		return launchProgram(context.Background(), r.exe, r.args)

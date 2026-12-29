@@ -694,7 +694,7 @@ func (a *app) noticePanel(b box, s string, id symbol) {
 // The welcome animation has its own buffer. Keep the controls, project
 // names and glyphs on the GPU until an input or a resize changes them.
 func (a *app) replayFrame() {
-	if a.welcome != nil && a.win.pondProgram != 0 {
+	if a.welcome != nil && a.settings == nil && a.win.pondProgram != 0 {
 		a.drawPond(a.welcomeLayout())
 	}
 	a.win.drawBatch(a.blink.fade)
@@ -720,14 +720,11 @@ func (a *app) render() {
 	if a.welcome == nil || a.win.pondProgram == 0 {
 		a.fill(0, 0, a.w, a.h, a.bg)
 	}
-	if a.welcome != nil {
+	if a.welcome != nil && a.settings == nil {
 		a.drawWelcome()
 	} else if a.settings != nil {
 		a.settingsView()
 		a.drawSettingsNotice()
-		if a.picker != nil {
-			a.drawCommands()
-		}
 	} else {
 		a.drawChrome(chrome)
 		a.drawEditor(held)
@@ -746,9 +743,9 @@ func (a *app) render() {
 		case statusLanguage:
 			a.drawServerMenu()
 		}
-		if a.picker != nil {
-			a.drawCommands()
-		}
+	}
+	if a.picker != nil {
+		a.drawCommands()
 	}
 	if a.treeMenu != nil {
 		a.drawTreeMenu()

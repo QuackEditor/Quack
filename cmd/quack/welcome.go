@@ -270,12 +270,8 @@ func (l welcomeLayout) hidden(id int) bool {
 func (a *app) welcomeBar() barLayout {
 	topBar := a.barHeight()
 	strip, _ := layoutBar(a.w, 0, topBar, false, a.frameStyle())
-	strip.buttons[settingsButton] = box{}
-	left, end := 0, a.w
-	switch a.frameStyle() {
-	case customFrame:
-		end = strip.buttons[minimizeButton].x
-	case macFrame:
+	left, end := 0, strip.buttons[settingsButton].x
+	if a.frameStyle() == macFrame {
 		left = a.titleInset()
 	}
 	strip.drag = box{left, 0, end - left, topBar}
@@ -429,6 +425,22 @@ func (a *app) welcomeEvent(e event) int {
 		a.receiveInstall(e.file)
 		return 0
 	}
+	if a.settings != nil || a.picker != nil {
+		switch e.kind {
+		case evKey, evText:
+			a.paint = true
+			a.blink.restart()
+			if e.kind == evKey {
+				a.key(e)
+			} else {
+				a.typed(e.key)
+			}
+			return 0
+		case evMouse, evDown, evUp, evWheel:
+			a.mouse(e)
+			return 0
+		}
+	}
 	if a.titleBarMouse(e) {
 		return 0
 	}
@@ -485,6 +497,14 @@ func (a *app) welcomeEvent(e event) int {
 			a.focused = true
 			a.blink.restart()
 		case focusLost:
+			a.hoverAppearance(0)
+			a.treeMenu = nil
+			if a.settings != nil {
+				a.settings.pressed = 0
+			}
+			if a.picker != nil {
+				a.picker.pressed = 0
+			}
 			a.focused = false
 			a.dialogPressed, a.drag = noPart, ""
 			fallthrough
@@ -501,6 +521,8 @@ func (a *app) welcomeEvent(e event) int {
 			return 0
 		}
 		switch {
+		case e.ctrl && e.key == ",":
+			a.toggleSettings()
 		case e.ctrl && e.key == "O":
 			return welcomeFolder
 		case e.key == "Delete" && w.selected >= firstRecent:
@@ -532,6 +554,9 @@ func (a *app) welcomeEvent(e event) int {
 	case evMouse, evDown, evUp:
 		hit := l.hit(e.x, e.y, n)
 		button := a.strip.hit(e.x, e.y)
+		if button == settingsButton && w.pending != nil {
+			button = noButton
+		}
 		onTrack := l.track.has(e.x, e.y)
 		a.paint = a.paint || w.selected != 0 || hit != l.hit(a.mx, a.my, n) ||
 			button != a.strip.hit(a.mx, a.my) || onTrack != l.track.has(a.mx, a.my)
@@ -766,6 +791,10 @@ func (a *app) waitForProject(ctx context.Context, cancel context.CancelFunc, sto
 				a.stopScroll()
 				a.session = s
 				a.welcome = nil
+				// Reconcile project grants and services after a welcome scan.
+				if a.extensions.scanning == nil {
+					a.extensions.scanned = false
+				}
 				a.welcomeDuck = nil
 				a.win.pointer(cursorArrow)
 				a.mx, a.my = -1, -1
@@ -786,10 +815,17 @@ func (a *app) waitForProject(ctx context.Context, cancel context.CancelFunc, sto
 		}
 		now := time.Now()
 		a.animateScroll(now)
+		if a.settings != nil || a.extensions.scanned || a.extensions.link != "" {
+			a.pollExtensions(now)
+			a.pollClearCaches()
+			if a.notice != "" && now.After(a.until) {
+				a.notice, a.paint = "", true
+			}
+		}
 		// The same window spans both event loops. A missed focus or restore
 		// event must not leave the visible pond paused until the next switch.
 		a.focused = a.win.foreground()
-		active := a.win.pondProgram != 0 && !a.win.softwareGL && a.focused && a.dialog == "" && w.pending == nil
+		active := a.settings == nil && a.picker == nil && a.win.pondProgram != 0 && !a.win.softwareGL && a.focused && a.dialog == "" && w.pending == nil
 		animate := w.pond.advance(now, active)
 		if animate && !a.paint && !a.splitFrame {
 			a.replayFrame()
@@ -827,6 +863,12 @@ func (a *app) waitForProject(ctx context.Context, cancel context.CancelFunc, sto
 			}
 		}
 	}
+	a.stopChoosing()
+	a.extensions.catalog.stop()
+	if stop := a.extensions.stopFetch; stop != nil {
+		stop(errPackageCancelled)
+	}
+	a.discardPackage()
 	cancel()
 	if w.pending != nil {
 		if result := <-w.pending; result.session != nil {

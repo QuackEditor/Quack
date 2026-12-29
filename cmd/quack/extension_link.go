@@ -70,15 +70,14 @@ func (a *app) receiveInstall(raw string) {
 		return
 	}
 	x.link = raw
-	if a.welcome != nil {
-		a.welcome.message = "Open a local project to review the extension link"
-		a.paint = true
+	if a.welcome != nil && a.welcome.pending == nil && a.dialog == "" && a.picker == nil {
+		a.manageExtensions()
 	}
 }
 
 func (a *app) reviewInstall() {
 	x := &a.extensions
-	if x.link == "" || a.welcome != nil || a.dialog != "" || a.picker != nil || a.naming != nil || a.treeMenu != nil || x.scanning != nil || !x.scanned {
+	if x.link == "" || a.welcome != nil && a.welcome.pending != nil || a.dialog != "" || a.picker != nil || a.naming != nil || a.treeMenu != nil || x.scanning != nil || !x.scanned {
 		return
 	}
 	e, err := registry.ParseInstall(x.link)

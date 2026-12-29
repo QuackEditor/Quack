@@ -10,7 +10,17 @@ hashes='-type f -exec openssl dgst -sha256 -r {} + | LC_ALL=C sort'
 for attempt in 1 2 3; do
     if [ "$way" = in ]; then
         want=$(eval "find . $hashes")
-        tar czf - . | ssh "$guest" 'rm -rf quack-build && mkdir quack-build && cd quack-build && tar xzf -' || true
+        # OpenBSD's root disk cannot hold the Go cache, staged binaries,
+        # archive and unpacked desktop copy together. The guest is disposable.
+        if [ "$guest" = openbsd ]; then
+            if [ "$attempt" -gt 1 ]; then
+                ssh "$guest" 'umount "$HOME/quack-build"'
+            fi
+            ssh "$guest" 'mkdir -p quack-build && mount_mfs -s 1536M -i 16384 swap "$HOME/quack-build"'
+        else
+            ssh "$guest" 'rm -rf quack-build && mkdir quack-build'
+        fi
+        tar czf - . | ssh "$guest" 'cd quack-build && tar xzf -' || true
         got=$(ssh "$guest" "cd quack-build && find . $hashes") || true
     else
         rm -rf "$@"

@@ -8,7 +8,9 @@ import "golang.org/x/sys/unix"
 func copyAttributes(from, to int) error {
 	const ns = unix.EXTATTR_NAMESPACE_USER
 	n, err := unix.FlistxattrNS(from, ns, nil)
-	if err == unix.ENOTSUP {
+	// NetBSD distinguishes EOPNOTSUPP from ENOTSUP on filesystems
+	// without extended attributes. Only ignore it on the initial probe.
+	if err == unix.ENOTSUP || err == unix.EOPNOTSUPP {
 		return nil
 	}
 	if err != nil || n == 0 {

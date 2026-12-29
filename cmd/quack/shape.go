@@ -148,11 +148,7 @@ func (f *runFont) shape(text string, kind int) int {
 }
 
 // Honor advances and offsets for contextual alternates as well as many-to-one
-// ligatures. The resulting mask is fitted to the original operator's grid.
-func (f *runFont) operator(text string, width, px int) (*image.Alpha, int) {
-	return f.mask(text, width, px, shapeOperator)
-}
-
+// ligatures. The resulting mask is fitted to the original cell grid.
 func (f *runFont) mask(text string, width, px, kind int) (*image.Alpha, int) {
 	n := f.shape(text, kind)
 	if n == 0 || width <= 0 || width > 1024 {

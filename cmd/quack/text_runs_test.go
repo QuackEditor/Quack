@@ -108,7 +108,7 @@ func TestCodeLigaturesAndColor(t *testing.T) {
 			f.open(path, 20)
 			defer f.close()
 			for _, op := range []string{"->", "=>", "!=", "=="} {
-				img, _ := f.operator(op, 24, 20)
+				img, _ := f.mask(op, 24, 20, shapeOperator)
 				if path == dejavuMonoPath {
 					if img != nil {
 						t.Fatal("unexpected substitution", op)

@@ -549,7 +549,7 @@ func (a *app) styledCodeText(b []byte, x, x0, baseline, size int, state syntax, 
 				continue
 			}
 			if a.prefs.FontLigatures && !ident(rest[0]) {
-				if l := operatorLen(rest); l > 0 && x+l*a.cw > x0 && a.drawOperator(rest[:l], x, baseline, color) {
+				if l := operatorLen(rest); l > 0 && x+l*a.cw > x0 && a.drawShaped(rest[:l], shapeOperator, l, x, baseline, color) {
 					x += l * a.cw
 					i += l
 					continue
@@ -570,7 +570,7 @@ func (a *app) styledCodeText(b []byte, x, x0, baseline, size int, state syntax, 
 				glyphX = origin + rtl.cell(col)*a.cw
 			}
 			if (r > 32 || r == 32 && l > 1) && glyphX >= x0-cells*a.cw {
-				if l == runeLen && cells == 1 || !a.drawCluster(rest[:l], cells, glyphX, baseline, color) {
+				if l == runeLen && cells == 1 || !a.drawShaped(rest[:l], shapeCluster, cells, glyphX, baseline, color) {
 					a.char(&a.code, r, glyphX, baseline, color)
 				}
 			}

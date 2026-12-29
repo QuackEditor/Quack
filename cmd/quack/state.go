@@ -588,12 +588,13 @@ type session struct {
 	TreeRow   position
 	Width     int
 	// The sidebar keeps this part of the window when its size changes.
-	SidebarShare  float64 `json:",omitempty"`
-	GraphShare    float64 `json:",omitempty"` // of the sidebar below its search field
-	GitControls   bool    `json:",omitempty"` // unfolded behind the gear
-	StatusColor   *ink    `json:",omitempty"`
-	ProblemsPanel bool    `json:",omitempty"`
-	ProblemsShare float64 `json:",omitempty"` // of the editor above the status bar
+	SidebarShare  float64           `json:",omitempty"`
+	GraphShare    float64           `json:",omitempty"` // of the sidebar below its search field
+	GitControls   bool              `json:",omitempty"` // unfolded behind the gear
+	StatusColor   *ink              `json:",omitempty"`
+	ProblemsPanel bool              `json:",omitempty"`
+	OutputPanel   *savedOutputPanel `json:",omitempty"`
+	ProblemsShare float64           `json:",omitempty"` // of the editor above the status bar
 	// Older releases can't open a session with a fractional size under the
 	// previous names. Read those, but no longer write them.
 	Font         float64           `json:"FontSize"`
@@ -675,6 +676,15 @@ func openSession(root string) (*session, error) {
 	if s.Expanded == nil {
 		s.Expanded = map[string]bool{}
 	}
+	// Restore the dock before diagnostics or extension channels arrive.
+	if s.OutputPanel != nil {
+		s.ProblemsPanel = false
+		s.logs.visible = true
+		if s.OutputPanel.Extension != "" {
+			s.logs.pending = s.OutputPanel
+		}
+	}
+	s.problems.keepEmpty = s.ProblemsPanel
 	s.restoreDiffs()
 	s.Active = clamp(s.Active, 0, max(0, len(s.Tabs)-1))
 	if s.OldFont != 0 {
@@ -714,6 +724,7 @@ func (s *session) checkpointTabs() ([]*tab, int) {
 // Marshal on the owning thread, then flush the immutable bytes in the
 // background. Serialize checkpoints so an older log cannot win a rename.
 func (s *session) startCheckpoint() {
+	s.OutputPanel = s.logs.save()
 	if s.capture != nil {
 		s.World = s.capture()
 	}

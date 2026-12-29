@@ -176,3 +176,48 @@ func BenchmarkOutputVisibleRows(b *testing.B) {
 		a.drawProblems()
 	}
 }
+
+func TestBottomPanelRestart(t *testing.T) {
+	a := previewApp(t)
+	a.h = 700
+	a.resizeProblems(183)
+	restart := func(height int, output bool) {
+		t.Helper()
+		root := a.root
+		must(t, a.persist())
+		a.session.close()
+		s, err := openSession(root)
+		must(t, err)
+		a.session = s
+		a.closeEmptyProblems()
+		if a.problemsHeight() != height || a.logs.visible != output {
+			t.Fatalf("after restart: height %d, output %v", a.problemsHeight(), a.logs.visible)
+		}
+	}
+	a.showProblemsPanel()
+	restart(183, false)
+	a.showOutputPanel(true)
+	restart(183, true)
+	ext := &installedExtension{Manifest: &extbridge.Manifest{ID: "test", Name: "Tests"}}
+	ch := a.logs.channel(ext, "Build")
+	ch.add(parseOutput("private log text", nil))
+	restart(183, true)
+	if a.logs.current != nil || len(a.logs.channels) != 0 {
+		t.Fatal("restored a stale channel")
+	}
+	a.logs.channel(ext, "Other")
+	restart(183, true)
+	a.logs.channel(ext, "Other")
+	if build := a.logs.channel(ext, "Build"); a.logs.current != build || len(build.lines) != 0 {
+		t.Fatal("did not restore the selected channel when it returned")
+	}
+	restart(183, true)
+	other := a.logs.channel(ext, "Other")
+	a.logs.selectChannel(other)
+	a.logs.channel(ext, "Build")
+	if a.logs.current != other {
+		t.Fatal("late restore overrode an explicit selection")
+	}
+	a.showOutputPanel(false)
+	restart(0, false)
+}

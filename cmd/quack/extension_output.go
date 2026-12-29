@@ -53,7 +53,15 @@ type outputChannel struct {
 	base               int   // visual rows evicted from the front
 	ends               []int // cumulative visual row counts including base
 }
+
+// Save only the channel identity. Output may contain sensitive program text.
+type savedOutputPanel struct {
+	Extension string `json:",omitempty"`
+	Channel   string `json:",omitempty"`
+}
+
 type outputPanel struct {
+	pending      *savedOutputPanel
 	emptyRow     position // scroll position before the first channel arrives
 	channels     []*outputChannel
 	current      *outputChannel
@@ -61,6 +69,23 @@ type outputPanel struct {
 	anchor, head outputPoint
 }
 type outputPoint struct{ line, at int }
+
+func (p *outputPanel) save() *savedOutputPanel {
+	if !p.visible {
+		return nil
+	}
+	if p.pending != nil {
+		return p.pending
+	}
+	if p.current == nil {
+		return &savedOutputPanel{}
+	}
+	return &savedOutputPanel{Extension: p.current.owner, Channel: p.current.name}
+}
+
+func (p *outputPanel) selectChannel(ch *outputChannel) {
+	p.current, p.pending = ch, nil
+}
 
 func (s *outputStyle) sgr(raw string) {
 	var p [32]int
@@ -288,7 +313,7 @@ func (c *extensionClient) outputRequest(m extbridge.Message) func(*app) {
 			if a.drag == "outputSelect" {
 				a.drag = ""
 			}
-			panel.current = ch
+			panel.selectChannel(ch)
 			a.showOutputPanel(true)
 		default:
 			if q.Action != "append" {
@@ -332,7 +357,11 @@ func (p *outputPanel) channel(ext *installedExtension, name string) *outputChann
 	}
 	ch := &outputChannel{owner: ext.ID, name: name, label: label}
 	p.channels = append(p.channels, ch)
-	if p.current == nil {
+	// Use the first available channel until the saved one appears. An
+	// explicit selection or show request cancels the pending restore.
+	if p.pending != nil && p.pending.Extension == ext.ID && p.pending.Channel == name {
+		p.selectChannel(ch)
+	} else if p.current == nil {
 		p.current = ch
 	}
 	return ch

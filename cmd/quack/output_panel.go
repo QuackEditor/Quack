@@ -104,7 +104,7 @@ func (a *app) pressPanelTools(e event) {
 			if ch == p.current {
 				icon = iconCheck
 			}
-			menu = append(menu, choice(icon, ch.label, func() { p.current = ch; a.paint = true }))
+			menu = append(menu, choice(icon, ch.label, func() { p.selectChannel(ch); a.paint = true }))
 		}
 		a.showRevisionMenu(e, menu...)
 	}

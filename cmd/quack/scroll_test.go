@@ -1495,3 +1495,24 @@ func TestSelectionTracksWheelFrames(t *testing.T) {
 		}
 	}
 }
+
+func TestSidebarRowPadding(t *testing.T) {
+	a := scrollApp()
+	var row position
+	s := scrollList{pos: &row, header: bar, inset: 22, pad: 4, count: 10, height: 80, stride: 20, motion: &a.sideMotion}
+	for _, kind := range []int{viewRows, graphRows, rebaseRows, conflictRows} {
+		p := sidebarPane{s, kind}
+		row = 0
+		if a.sidebarRow(p, 20, s.top()) != -1 || a.sidebarRow(p, 20, s.top()+s.pad) != 0 || a.sidebarRow(p, a.Width-splitGrab, s.top()+10) != -1 {
+			t.Fatal(kind)
+		}
+		row = 1
+		want := 0
+		if kind == conflictRows || kind == rebaseRows {
+			want = -1
+		}
+		if got := a.sidebarRow(p, 20, s.top()); got != want || a.sidebarRow(p, 20, s.top()+s.pad) != 1 {
+			t.Fatal(kind, got)
+		}
+	}
+}

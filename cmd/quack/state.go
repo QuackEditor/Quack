@@ -14,6 +14,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/QuackEditor/Quack/internal/localfile"
 )
 
 // Compact the log against the last successful save. Shared pieces retain
@@ -615,18 +617,6 @@ type session struct {
 	recovered    []string // saves a crash interrupted
 }
 
-func stateHome() (string, error) {
-	base := os.Getenv("XDG_STATE_HOME")
-	if base == "" {
-		home, e := os.UserHomeDir()
-		if e != nil {
-			return "", e
-		}
-		base = filepath.Join(home, ".local", "state")
-	}
-	return base, nil
-}
-
 const sessionIDLength = 24
 
 func sessionID(root string) string {
@@ -649,7 +639,7 @@ func sessionDir(base, root string) string {
 }
 
 func openSession(root string) (*session, error) {
-	base, err := stateHome()
+	base, err := localfile.StateHome()
 	if err != nil {
 		return nil, err
 	}

@@ -2,6 +2,7 @@ package main
 
 import (
 	"slices"
+	"sort"
 	"strings"
 )
 
@@ -50,15 +51,14 @@ func (g *gitTracker) treeRows() []entry {
 		var visit func(string, int)
 		visit = func(parent string, depth int) {
 			list := children[parent]
-			slices.SortFunc(list, func(a, b entry) int {
-				if a.dir != b.dir {
-					if a.dir {
-						return -1
+			if len(list) > 1 {
+				sort.Slice(list, func(i, j int) bool {
+					if list[i].dir != list[j].dir {
+						return list[i].dir
 					}
-					return 1
-				}
-				return strings.Compare(a.name, b.name)
-			})
+					return list[i].name < list[j].name
+				})
+			}
 			for _, e := range list {
 				e.depth = depth
 				g.rows = append(g.rows, e)

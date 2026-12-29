@@ -261,3 +261,35 @@ func TestCursorHistoryActions(t *testing.T) {
 		}
 	}
 }
+
+func TestCursorHistoryWrap(t *testing.T) {
+	a := scrollApp()
+	d := a.doc()
+	d.root = tiny(strings.Repeat("x", 100))
+	for i := range 80 {
+		d.set(point(i))
+		d.rememberSelection()
+		d.rememberSelection()
+	}
+	d.set(point(80))
+	for i := 79; i >= 48; i-- {
+		if !a.restoreSelection() || d.main() != point(i) {
+			t.Fatalf("step %d: %v", i, d.carets)
+		}
+	}
+	if a.restoreSelection() {
+		t.Fatal("history did not discard old steps")
+	}
+	d.carets = make([]cursor, 300)
+	d.rememberSelection()
+	d.set(point(1))
+	if !a.restoreSelection() || len(d.carets) != 300 {
+		t.Fatal("lost packed selection")
+	}
+	d.set(point(2))
+	d.rememberSelection()
+	d.typeText("x", true)
+	if a.restoreSelection() {
+		t.Fatal("restored a selection from another revision")
+	}
+}

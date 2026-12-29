@@ -52,9 +52,9 @@ func TestRegistryCache(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	old := registryHTTP
-	registryHTTP = server.Client()
-	defer func() { registryHTTP = old }()
+	old := registryFetch
+	registryFetch = fakeDownload(server.Client().Transport)
+	defer func() { registryFetch = old }()
 	source := server.URL + "/registry.json"
 	fetch := func() {
 		c.stop()

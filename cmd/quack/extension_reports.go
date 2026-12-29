@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"io"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"unicode/utf8"
@@ -80,31 +78,6 @@ type gitPatch struct {
 }
 
 const patchLimit = 512 << 10
-
-// Stop Git as soon as the reply budget is spent, even with a huge diff.
-func readGitOutput(cmd *exec.Cmd, limit int) ([]byte, bool, error) {
-	cancelGitChildren(cmd)
-	pipe, err := cmd.StdoutPipe()
-	if err != nil {
-		return nil, false, err
-	}
-	if err = cmd.Start(); err != nil {
-		return nil, false, err
-	}
-	data, err := io.ReadAll(io.LimitReader(pipe, int64(limit)+1))
-	extra := len(data) > limit
-	if extra || err != nil {
-		_ = cmd.Cancel()
-	}
-	done := cmd.Wait()
-	if err != nil {
-		return nil, false, err
-	}
-	if extra {
-		return data[:limit], true, nil
-	}
-	return data, false, done
-}
 
 // Worktree changes use the index as their base. A named dirty draft replaces
 // its disk path, including when its content matches the index exactly.

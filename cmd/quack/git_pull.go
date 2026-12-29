@@ -28,7 +28,7 @@ func syncPaths(ctx context.Context, root string, args ...string) ([]string, erro
 		return nil, e
 	}
 	var paths []string
-	for _, path := range strings.Split(string(b), "\x00") {
+	for path := range strings.SplitSeq(string(b), "\x00") {
 		if path != "" {
 			paths = append(paths, filepath.FromSlash(path))
 		}

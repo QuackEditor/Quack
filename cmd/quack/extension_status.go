@@ -3,7 +3,7 @@ package main
 import (
 	"cmp"
 	"context"
-	"slices"
+	"sort"
 	"strconv"
 
 	"github.com/QuackEditor/Quack/internal/extbridge"
@@ -49,8 +49,9 @@ func (a *app) rebuildCounters() {
 			x.counters = append(x.counters, statusCounter{f.ext, id, text, f.ext.Name + " · " + label + " · " + text, spec})
 		}
 	}
-	slices.SortFunc(x.counters, func(i, j statusCounter) int {
-		return cmp.Or(cmp.Compare(j.Priority, i.Priority), cmp.Compare(i.ext.ID, j.ext.ID), cmp.Compare(i.id, j.id))
+	sort.Slice(x.counters, func(a, b int) bool {
+		i, j := &x.counters[a], &x.counters[b]
+		return cmp.Or(cmp.Compare(j.Priority, i.Priority), cmp.Compare(i.ext.ID, j.ext.ID), cmp.Compare(i.id, j.id)) < 0
 	})
 	a.paint = true
 }

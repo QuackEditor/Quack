@@ -20,6 +20,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/QuackEditor/Quack/internal/extbridge"
+	"github.com/QuackEditor/Quack/internal/localfile"
 )
 
 const (
@@ -139,32 +140,16 @@ func readProjectFile(dir string, data json.RawMessage) (any, error) {
 	if !filepath.IsLocal(name) {
 		return nil, extbridge.Errorf(extbridge.InvalidArgument, "The path must stay inside the project")
 	}
-	root, err := os.OpenRoot(dir)
-	if err != nil {
-		return nil, err
-	}
-	defer root.Close()
-	info, err := root.Stat(name) // opening a pipe would block
-	if errors.Is(err, fs.ErrNotExist) {
+	b, err := localfile.ReadIn(dir, name, extbridge.MaxText)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
 		return nil, extbridge.Errorf(extbridge.NotFound, "There is no file "+q.Path)
-	}
-	if err != nil {
-		return nil, err
-	}
-	if !info.Mode().IsRegular() {
+	case err == localfile.ErrNotFile:
 		return nil, extbridge.Errorf(extbridge.InvalidArgument, q.Path+" is not a file")
-	}
-	f, err := root.Open(name)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	b, err := io.ReadAll(io.LimitReader(f, extbridge.MaxText+1))
-	if err != nil {
-		return nil, err
-	}
-	if len(b) > extbridge.MaxText {
+	case err == localfile.ErrTooLarge:
 		return nil, extbridge.Errorf(extbridge.TooLarge, q.Path+" is over 1 MiB")
+	case err != nil:
+		return nil, err
 	}
 	if !utf8.Valid(b) {
 		return nil, extbridge.Errorf(extbridge.InvalidArgument, q.Path+" is not UTF-8 text")
@@ -173,13 +158,9 @@ func readProjectFile(dir string, data json.RawMessage) (any, error) {
 }
 
 func stateDir(id string) (string, error) {
-	base := os.Getenv("XDG_STATE_HOME")
-	if base == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return "", err
-		}
-		base = filepath.Join(home, ".local", "state")
+	base, err := localfile.StateHome()
+	if err != nil {
+		return "", err
 	}
 	dir := filepath.Join(base, "quack", "extensions", id)
 	return dir, os.MkdirAll(dir, 0o700)

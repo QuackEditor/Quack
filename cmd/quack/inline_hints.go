@@ -128,7 +128,7 @@ func (a *app) pollHints(now time.Time) {
 			q.Allowed = h.provider.Digest()
 			text := string(root.read(start, at))
 			if utf8.ValidString(text) {
-				req.Position = extensionPosition(text, len(text))
+				req.Position = extbridge.Position(lspbridge.EndPosition(text))
 				req.Position.Line = line
 				data = extbridge.Data(q)
 			}

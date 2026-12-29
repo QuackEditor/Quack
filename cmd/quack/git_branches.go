@@ -284,8 +284,9 @@ func (a *app) manageRemotes(s syncSnapshot) {
 
 // The configured addresses of a remote, without passwords or tokens.
 func (s syncSnapshot) remoteURLs(remote string) (list []string) {
-	for _, rec := range strings.Split(s.URLs, "\x00") {
-		if addr, ok := strings.CutPrefix(rec, "remote."+remote+".url\n"); ok && addr != "" {
+	prefix := "remote." + remote + ".url\n"
+	for rec := range strings.SplitSeq(s.URLs, "\x00") {
+		if addr, ok := strings.CutPrefix(rec, prefix); ok && addr != "" {
 			list = append(list, hideCredentials(addr))
 		}
 	}

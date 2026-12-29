@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/QuackEditor/Quack/internal/extbridge"
+	"github.com/QuackEditor/Quack/internal/localfile"
 )
 
 func backgroundAddress(root string, x *installedExtension, id string) string {
@@ -164,7 +165,7 @@ func (a *app) watchStatus(ext *installedExtension, program string, p *webProcess
 }
 
 func backgroundStatusPath(ext *installedExtension, address string) string {
-	base, err := stateHome()
+	base, err := localfile.StateHome()
 	if err != nil {
 		return ""
 	}

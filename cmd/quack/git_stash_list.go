@@ -25,7 +25,7 @@ func readStashes(ctx context.Context, root string) ([]stashEntry, error) {
 		return nil, err
 	}
 	var list []stashEntry
-	for _, line := range strings.Split(strings.Trim(out, "\x00"), "\x00") {
+	for line := range strings.SplitSeq(strings.Trim(out, "\x00"), "\x00") {
 		f := strings.SplitN(line, "\t", 4)
 		if len(f) != 4 {
 			return nil, errors.New("Invalid Git stash list")
@@ -56,7 +56,7 @@ func stashRef(ctx context.Context, s syncSnapshot, id string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	for _, line := range strings.Split(out, "\n") {
+	for line := range strings.SplitSeq(out, "\n") {
 		root, ok := strings.CutPrefix(line, "worktree ")
 		if !ok {
 			continue

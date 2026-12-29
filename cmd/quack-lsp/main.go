@@ -240,7 +240,7 @@ func (p *project) query(ctx context.Context, q lspbridge.Request) (r lspbridge.R
 	}
 	params := map[string]any{
 		"textDocument": map[string]string{"uri": uri},
-		"position":     endPosition(q.Text[:q.Offset]),
+		"position":     lspbridge.EndPosition(q.Text[:q.Offset]),
 	}
 	switch q.Action {
 	case lspbridge.References:

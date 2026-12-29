@@ -34,7 +34,7 @@ type document struct {
 	capture     *macroState
 	snippet     *snippetSession
 	symbols     *symbolCache
-	movements   []cursorStep
+	movements   cursorHistory
 	autoPair    int
 	cursorView  cursorIndex
 	path        string
@@ -107,22 +107,27 @@ func loadNamedDocument(path, name string, forceBinary bool) (*document, error) {
 		return nil, e
 	}
 	openReaders.Store(s.file, info)
-	d := &document{path: name, src: s, disk: info, carets: []cursor{point(0)}, pending: -1}
-	if s.binary {
-		// A single raw piece supports byte reads and Find without line metadata.
-		d.root = leaf(region(s, 0, s.size))
-		d.saved, d.hexCols = d.root, hexRowSize
-		return d, nil
-	}
+	return sourceDocument(s, name, info), nil
+}
+
+// Disk files, empty drafts and read-only revisions start with the same
+// saved tree. Only disk-backed sources participate in file tracking.
+func sourceDocument(s *source, name string, info os.FileInfo) *document {
 	t := leaf(region(s, 0, s.size))
-	d.root, d.saved, d.eol = t, t, "\n"
+	d := &document{path: name, src: s, disk: info, root: t, saved: t, carets: []cursor{point(0)}, pending: -1}
+	if s.binary {
+		d.hexCols = hexRowSize
+		return d
+	}
 	d.bom, d.savedBOM = s.skip != 0, s.skip != 0
+	d.eol = "\n"
 	if t.lines() > 1 && t.at(t.start(1)-2) == '\r' {
 		d.eol = "\r\n"
 	}
 	d.indent = d.detectIndent()
-	return d, nil
+	return d
 }
+
 func (d *document) pollIndex() (bool, error) {
 	select {
 	case res := <-d.src.indexResults():
@@ -225,24 +230,45 @@ func (d *document) history(redo bool) {
 	if len(prev.packed) > 0 {
 		d.carets = unpackCursors(prev.packed)
 	}
+	d.changed()
+	d.lastType = time.Time{}
+}
+
+func (d *document) changed() {
 	d.cursorView = cursorIndex{}
 	d.autoPair = 0
-	d.movements = nil
+	d.movements = cursorHistory{}
 	d.symbols = nil
 	d.annotations = nil
 	d.version++
-	d.lastType = time.Time{}
 }
-func (d *document) apply(ops []change, typing bool) {
-	if d.readOnly || len(ops) == 0 {
-		return
-	}
+
+func sortChanges(ops []change) {
 	for i := 1; i < len(ops); i++ {
 		if ops[i].a < ops[i-1].a {
 			sort.SliceStable(ops, func(i, j int) bool { return ops[i].a < ops[j].a })
 			break
 		}
 	}
+}
+
+// External edits must have distinct starts and non-overlapping ranges.
+// Ordinary editor commands may merge overlapping selections in apply.
+func disjointChanges(ops []change) bool {
+	sortChanges(ops)
+	for i := 1; i < len(ops); i++ {
+		if ops[i].a < ops[i-1].b || ops[i].a == ops[i-1].a {
+			return false
+		}
+	}
+	return true
+}
+
+func (d *document) apply(ops []change, typing bool) {
+	if d.readOnly || len(ops) == 0 {
+		return
+	}
+	sortChanges(ops)
 	valid := ops[:0]
 	for _, o := range ops {
 		if o.a < 0 || o.a > o.b || o.b > d.root.len() {
@@ -272,7 +298,13 @@ func (d *document) apply(ops []change, typing bool) {
 			d.undo = slices.Delete(d.undo, 0, 200)
 		}
 	}
-	d.redo = nil
+	// Reuse a single undo/redo slot without retaining discarded revisions.
+	if cap(d.redo) == 1 {
+		clear(d.redo)
+		d.redo = d.redo[:0]
+	} else {
+		d.redo = nil
+	}
 	next := make([]cursor, len(valid))
 	shift := 0
 	for i, o := range valid {
@@ -292,17 +324,12 @@ func (d *document) apply(ops []change, typing bool) {
 		d.typedRun = cursor{}
 		d.root = old.replaceMany(valid)
 	}
-	d.cursorView = cursorIndex{}
 	d.trackMapEdit(old, valid)
 	if d.wrap != nil {
 		d.wrap.edited(old, d.root, valid)
 	}
 	d.carets = next
-	d.autoPair = 0
-	d.movements = nil
-	d.symbols = nil
-	d.annotations = nil
-	d.version++
+	d.changed()
 }
 
 // Keep a short run of typing in one piece instead of retaining a source

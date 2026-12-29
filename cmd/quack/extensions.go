@@ -20,6 +20,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/QuackEditor/Quack/internal/extbridge"
+	"github.com/QuackEditor/Quack/internal/lspbridge"
 )
 
 // The window never waits for an extension. The UI only adds messages to
@@ -237,34 +238,33 @@ func (c *extensionClient) reply(id uint64, v any, err error) {
 	}
 }
 
-// Do slow work outside of the UI thread.
-func (c *extensionClient) background(id uint64, work func() (any, error)) {
+// Reserve a worker before changing UI state. The worker releases its
+// slot on every exit, including cancelled requests.
+func (c *extensionClient) worker(id uint64, work func()) bool {
 	select {
 	case c.work <- struct{}{}:
 		go func() {
 			defer func() { <-c.work }()
-			v, err := work()
-			c.reply(id, v, err)
+			work()
 		}()
+		return true
 	default:
 		c.reply(id, nil, extbridge.Errorf(extbridge.Busy, "Too many calls are running"))
+		return false
 	}
 }
 
+func (c *extensionClient) background(id uint64, work func() (any, error)) {
+	c.worker(id, func() {
+		v, err := work()
+		c.reply(id, v, err)
+	})
+}
+
 var extensionHost = func(ctx context.Context) (*exec.Cmd, error) {
-	name := "quack-ext"
-	if runtime.GOOS == "windows" {
-		name += ".exe"
-	}
-	path := ""
-	if exe, err := os.Executable(); err == nil {
-		path, _ = exec.LookPath(filepath.Join(filepath.Dir(exe), name))
-	}
-	if path == "" {
-		var err error
-		if path, err = exec.LookPath(name); err != nil {
-			return nil, errors.New("Install quack-ext beside quack or on PATH")
-		}
+	path, err := helperPath("quack-ext")
+	if err != nil {
+		return nil, err
 	}
 	return backgroundCommand(ctx, path, "serve"), nil
 }
@@ -299,21 +299,8 @@ func (c *extensionClient) run(host func(context.Context) (*exec.Cmd, error)) {
 			return err
 		}
 		cmd.Stderr = &output
-		cmd.WaitDelay = time.Second
-		in, err := cmd.StdinPipe()
+		in, out, err := startHelper(c.ctx, cmd, 0)
 		if err != nil {
-			return err
-		}
-		out, writer, err := os.Pipe()
-		if err != nil {
-			in.Close()
-			return err
-		}
-		cmd.Stdout = writer
-		err = cmd.Start()
-		writer.Close()
-		if err != nil {
-			out.Close()
 			return err
 		}
 		go func() {
@@ -333,7 +320,6 @@ func (c *extensionClient) run(host func(context.Context) (*exec.Cmd, error)) {
 				}
 			}
 		}()
-		context.AfterFunc(c.ctx, func() { out.Close() })
 		err = c.receive(out)
 		c.stop()
 		cmd.Wait()
@@ -727,11 +713,23 @@ func (c *extensionClient) running(a *app, m extbridge.Message, id uint64) *exten
 	if r.reopen && m.Method == "webviews.show" {
 		return r
 	}
-	if r.origin != a.extensionOrigin() || !a.undisturbed() {
-		c.reply(m.ID, nil, extbridge.Errorf(extbridge.UserMoved, "The user went on to something else"))
+	if !c.inPlace(a, r, m.ID) {
 		return nil
 	}
 	return r
+}
+
+// Recheck on the UI thread after slow work, before moving focus.
+func (c *extensionClient) inPlace(a *app, r *extensionRun, id uint64) bool {
+	if r.cancelled {
+		c.reply(id, nil, extbridge.Errorf(extbridge.Cancelled, "The command has finished"))
+		return false
+	}
+	if r.origin != a.extensionOrigin() || !a.undisturbed() {
+		c.reply(id, nil, extbridge.Errorf(extbridge.UserMoved, "The user went on to something else"))
+		return false
+	}
+	return true
 }
 
 func (a *app) setExtensionStatus(ext string, s extbridge.Status) {
@@ -807,30 +805,22 @@ func (a *app) cancelAsk(ask uint64) {
 
 func (c *extensionClient) openFor(a *app, r *extensionRun, id uint64, name string, p *extbridge.Position) {
 	root := a.root
-	select {
-	case c.work <- struct{}{}:
-	default:
-		c.reply(id, nil, extbridge.Errorf(extbridge.Busy, "Too many calls are running"))
-		return
-	}
 	// A missing file or a slow disk must not hold up the window.
-	go func() {
-		defer func() { <-c.work }()
+	c.worker(id, func() {
 		err := checkExtensionFile(root, name)
 		if err != nil {
 			c.reply(id, nil, err)
 			return
 		}
 		c.post(func(a *app) {
-			if r.origin != a.extensionOrigin() || !a.undisturbed() {
-				c.reply(id, nil, extbridge.Errorf(extbridge.UserMoved, "The user went on to something else"))
+			if !c.inPlace(a, r, id) {
 				return
 			}
 			a.openExtensionLocation(name, p)
 			r.origin = a.extensionOrigin()
 			c.reply(id, nil, nil)
 		})
-	}()
+	})
 }
 
 func checkExtensionFile(root, name string) error {
@@ -910,24 +900,37 @@ func (c *extensionClient) activeDocument(a *app, id uint64) {
 		if err != nil {
 			return nil, err
 		}
-		list := make([]extbridge.Range, len(carets))
-		for i, c := range carets {
-			list[i] = extbridge.Range{Start: extensionPosition(text, c.lo()), End: extensionPosition(text, c.hi())}
-		}
+		list := extensionRanges(text, carets)
 		return extbridge.Document{Path: path, Revision: revision, Selection: list[0], Selections: list}, nil
 	})
 }
 
-func extensionPosition(text string, at int) (p extbridge.Position) {
-	text = text[:min(at, len(text))]
-	p.Line = strings.Count(text, "\n")
-	for _, r := range text[strings.LastIndexByte(text, '\n')+1:] {
-		p.Character++
-		if r > 0xffff {
-			p.Character++
-		}
+// Index multiline drafts once when reporting multiple selections. For a
+// single caret the prefix alone is sufficient and needs no allocation.
+func extensionRanges(text string, carets []cursor) []extbridge.Range {
+	var starts []int
+	if len(carets) > 1 {
+		starts = extensionLineStarts(text)
 	}
-	return p
+	position := func(at int) extbridge.Position {
+		at = min(at, len(text))
+		if starts == nil {
+			return extbridge.Position(lspbridge.EndPosition(text[:at]))
+		}
+		line, _ := slices.BinarySearch(starts, at+1)
+		line--
+		return extbridge.Position{Line: line, Character: lspbridge.UTF16Len(text[starts[line]:at])}
+	}
+	list := make([]extbridge.Range, len(carets))
+	for i, c := range carets {
+		start := position(c.lo())
+		end := start
+		if !c.empty() {
+			end = position(c.hi())
+		}
+		list[i] = extbridge.Range{Start: start, End: end}
+	}
+	return list
 }
 
 // Turn positions into bytes in one pass per edit. starts holds the lines.
@@ -935,10 +938,11 @@ func extensionOffset(text string, starts []int, p extbridge.Position) (int, bool
 	if p.Line < 0 || p.Line >= len(starts) || p.Character < 0 {
 		return 0, false
 	}
-	line := text[starts[p.Line]:]
-	if i := strings.IndexByte(line, '\n'); i >= 0 {
-		line = line[:i]
+	end := len(text)
+	if p.Line+1 < len(starts) {
+		end = starts[p.Line+1] - 1
 	}
+	line := text[starts[p.Line]:end]
 	n := 0
 	for i, r := range line {
 		if n == p.Character {
@@ -952,37 +956,43 @@ func extensionOffset(text string, starts []int, p extbridge.Position) (int, bool
 			return 0, false // inside a surrogate pair
 		}
 	}
-	return starts[p.Line] + len(line), n == p.Character
+	return end, n == p.Character
 }
 
 func extensionLineStarts(text string) []int {
-	starts := []int{0}
-	for i := 0; i < len(text); i++ {
-		if text[i] == '\n' {
-			starts = append(starts, i+1)
+	starts := make([]int, 1, 1+strings.Count(text, "\n"))
+	for offset := 0; offset < len(text); {
+		i := strings.IndexByte(text[offset:], '\n')
+		if i < 0 {
+			break
 		}
+		offset += i + 1
+		starts = append(starts, offset)
 	}
 	return starts
 }
 
-func extensionEdits(text string, edits []extbridge.Edit) ([]change, error) {
+// Keep the first input offset so selections can restore their primary
+// caret after sorting without scanning the draft again.
+func extensionEdits(text string, edits []extbridge.Edit) ([]change, int, error) {
 	starts := extensionLineStarts(text)
 	ops := make([]change, len(edits))
 	for i, e := range edits {
 		from, ok := extensionOffset(text, starts, e.Range.Start)
 		to, end := extensionOffset(text, starts, e.Range.End)
 		if !ok || !end || from > to {
-			return nil, extbridge.Errorf(extbridge.InvalidArgument, fmt.Sprintf("Edit %d has a range outside the document", i+1))
+			return nil, 0, extbridge.Errorf(extbridge.InvalidArgument, fmt.Sprintf("Edit %d has a range outside the document", i+1))
 		}
 		ops[i] = change{from, to, e.Text}
 	}
-	slices.SortStableFunc(ops, func(p, q change) int { return p.a - q.a })
-	for i := 1; i < len(ops); i++ {
-		if ops[i].a < ops[i-1].b || ops[i].a == ops[i-1].a {
-			return nil, extbridge.Errorf(extbridge.InvalidArgument, "Edits must not overlap or start at the same place")
-		}
+	first := 0
+	if len(ops) > 0 {
+		first = ops[0].a
 	}
-	return ops, nil
+	if !disjointChanges(ops) {
+		return nil, 0, extbridge.Errorf(extbridge.InvalidArgument, "Edits must not overlap or start at the same place")
+	}
+	return ops, first, nil
 }
 
 func (c *extensionClient) editDocument(a *app, id uint64, q extbridge.EditDocument) {
@@ -999,19 +1009,12 @@ func (c *extensionClient) editDocument(a *app, id uint64, q extbridge.EditDocume
 		c.reply(id, nil, err)
 		return
 	}
-	select {
-	case c.work <- struct{}{}:
-	default:
-		c.reply(id, nil, extbridge.Errorf(extbridge.Busy, "Too many calls are running"))
-		return
-	}
 	root := d.root
-	go func() {
-		defer func() { <-c.work }()
+	c.worker(id, func() {
 		text, err := documentText(root)
 		var ops []change
 		if err == nil {
-			ops, err = extensionEdits(text, q.Edits)
+			ops, _, err = extensionEdits(text, q.Edits)
 		}
 		if err != nil {
 			c.reply(id, nil, err)
@@ -1029,7 +1032,7 @@ func (c *extensionClient) editDocument(a *app, id uint64, q extbridge.EditDocume
 			}
 			c.reply(id, map[string]string{"revision": a.extensionRevision(d)}, nil)
 		})
-	}()
+	})
 }
 
 // Like editDone, but stay at the same place, since the user didn't type.

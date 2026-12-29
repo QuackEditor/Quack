@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"os"
@@ -168,16 +167,14 @@ func (a *app) previewRevision(c historyCommit, restore bool) {
 }
 
 func readRevision(ctx context.Context, root, blob string) (*document, error) {
-	var b bytes.Buffer
-	cmd := gitCommand(ctx, root, "cat-file", "blob", blob)
-	cmd.Stdout = limitedBuffer{&b}
-	if err := cmd.Run(); err != nil {
-		if errors.Is(err, errPreviewLarge) || b.Len() >= maxDiffBytes {
-			return nil, errPreviewLarge
+	data, err := previewBlob(ctx, root, blob)
+	if err != nil {
+		if err == errPreviewLarge {
+			return nil, err
 		}
 		return nil, errors.New("Revision unavailable")
 	}
-	return revisionDocument(b.Bytes())
+	return revisionDocument(data)
 }
 
 func revisionDocument(data []byte) (*document, error) {
@@ -188,12 +185,8 @@ func revisionDocument(data []byte) (*document, error) {
 	data = data[skip:]
 	s := inserted(data)
 	s.skip = skip
-	t := leaf(region(s, 0, len(data)))
-	d := &document{readOnly: true, src: s, root: t, saved: t, pending: -1, carets: []cursor{point(0)}, eol: "\n", bom: skip != 0, savedBOM: skip != 0}
-	if t.lines() > 1 && t.at(t.start(1)-2) == '\r' {
-		d.eol = "\r\n"
-	}
-	d.indent = d.detectIndent()
+	d := sourceDocument(s, "", nil)
+	d.readOnly = true
 	return d, nil
 }
 

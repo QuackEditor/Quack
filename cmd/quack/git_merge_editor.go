@@ -141,7 +141,7 @@ func mergeBlocks(text string, d *conflictDraft) []mergeBlock {
 // Accepting a side needs a complete block. Before staging, also catch what
 // is left of a half-edited one and the longer markers Git can be set to use.
 func hasConflictMarker(text string) bool {
-	for _, line := range strings.Split(text, "\n") {
+	for line := range strings.SplitSeq(text, "\n") {
 		for _, c := range "<|>" {
 			rest := strings.TrimLeft(line, string(c))
 			if len(line)-len(rest) >= 7 && strings.HasPrefix(rest, " ") {

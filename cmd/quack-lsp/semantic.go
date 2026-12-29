@@ -218,7 +218,7 @@ func rangeEnd(text string, last int) position {
 	for line := 0; line <= last; line++ {
 		i := strings.IndexByte(text, '\n')
 		if i < 0 {
-			return position{Line: line, Character: endPosition(strings.TrimSuffix(text, "\r")).Character}
+			return position{Line: line, Character: lspbridge.EndPosition(strings.TrimSuffix(text, "\r")).Character}
 		}
 		text = text[i+1:]
 	}

@@ -3,42 +3,19 @@ package main
 import (
 	"bytes"
 	"context"
-	"errors"
 	"image"
-	"io"
-	"net"
-	"net/http"
-	"net/netip"
 	"net/url"
-	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"sync/atomic"
-	"syscall"
-	"time"
 
+	"github.com/QuackEditor/Quack/internal/httpbridge"
+	"github.com/QuackEditor/Quack/internal/localfile"
 	"github.com/QuackEditor/Quack/internal/registry"
 )
 
 var markdownPageID atomic.Uint64
-
-// A registry README can point anywhere. Only connect to public addresses,
-// checking the actual dial target after DNS resolution. Never follow redirects.
-var markdownHTTP = &http.Client{
-	Timeout:       12 * time.Second,
-	CheckRedirect: registryHTTP.CheckRedirect,
-	Transport: &http.Transport{DialContext: (&net.Dialer{
-		Control: func(_, address string, _ syscall.RawConn) error {
-			endpoint, err := netip.ParseAddrPort(address)
-			ip := endpoint.Addr().Unmap()
-			if err != nil || !ip.IsGlobalUnicast() || ip.IsPrivate() || ip.IsLoopback() {
-				return errors.New("non-public image address")
-			}
-			return nil
-		},
-	}).DialContext, IdleConnTimeout: 30 * time.Second},
-}
 
 type markdownImage struct {
 	key              registryImageKey
@@ -87,49 +64,17 @@ func (a *app) markdownImage(l *markdownLayout, raw string, width int) *markdownI
 
 const markdownImageLimit = 8 << 20
 
-func (m *markdownImage) open(ctx context.Context) io.ReadCloser {
-	if m.root != "" {
-		root, err := os.OpenRoot(m.root)
-		if err != nil {
-			return nil
-		}
-		defer root.Close()
-		info, err := root.Stat(m.name)
-		if err != nil || !info.Mode().IsRegular() || info.Size() > markdownImageLimit {
-			return nil
-		}
-		f, err := root.Open(m.name)
-		if err != nil {
-			return nil
-		}
-		return f
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, m.name, nil)
-	if err != nil {
-		return nil
-	}
-	resp, err := markdownHTTP.Do(req)
-	if err != nil {
-		return nil
-	}
-	if resp.StatusCode != http.StatusOK || resp.ContentLength > markdownImageLimit {
-		resp.Body.Close()
-		return nil
-	}
-	return resp.Body
-}
-
 func (m *markdownImage) load(ctx context.Context) []*image.NRGBA {
 	if m.hash != "" {
 		return m.tiles(readRegistryPNG(ctx, registry.Official, m.hash, 2*registry.MaxScreenshot))
 	}
-	r := m.open(ctx)
-	if r == nil {
-		return nil
+	var data []byte
+	if m.root != "" {
+		data, _ = localfile.ReadIn(m.root, m.name, markdownImageLimit)
+	} else {
+		data, _, _ = fetchBytes(ctx, httpbridge.Request{Kind: httpbridge.Markdown, URL: m.name, Limit: markdownImageLimit})
 	}
-	defer r.Close()
-	data, err := io.ReadAll(io.LimitReader(r, markdownImageLimit+1))
-	if err != nil || len(data) > markdownImageLimit {
+	if data == nil {
 		return nil
 	}
 	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))

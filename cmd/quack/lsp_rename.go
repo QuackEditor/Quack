@@ -94,11 +94,8 @@ func renameChanges(d *document, edits []lspbridge.TextEdit) ([]change, error) {
 		}
 		ops = append(ops, change{start, end, e.NewText})
 	}
-	sort.Slice(ops, func(i, j int) bool { return ops[i].a < ops[j].a })
-	for i := 1; i < len(ops); i++ {
-		if ops[i].a < ops[i-1].b || ops[i].a == ops[i-1].a {
-			return nil, errors.New("overlapping edits")
-		}
+	if !disjointChanges(ops) {
+		return nil, errors.New("overlapping edits")
 	}
 	return ops, nil
 }

@@ -2,6 +2,7 @@ package main
 
 import (
 	"slices"
+	"sort"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -78,24 +79,11 @@ func (c *extensionClient) setAnnotations(a *app, m extbridge.Message, q *annotat
 		c.reply(m.ID, nil, nil)
 		return
 	}
-	select {
-	case c.work <- struct{}{}:
-	default:
-		c.reply(m.ID, nil, extbridge.Errorf(extbridge.Busy, "Too many calls are running"))
-		return
-	}
 	// Keep the last good batch visible. A newer request, a clear or an
 	// edit removes this ticket so a slow worker cannot put marks back.
 	layer := &annotationLayer{owner: x.ID}
-	if i := slices.IndexFunc(d.annotations, func(l *annotationLayer) bool { return l.owner == x.ID }); i >= 0 {
-		layer.marks = d.annotations[i].marks
-		d.annotations[i] = layer
-	} else {
-		d.annotations = append(d.annotations, layer)
-	}
 	root := d.root
-	go func() {
-		defer func() { <-c.work }()
+	if !c.worker(m.ID, func() {
 		marks, err := q.prepare(root)
 		c.post(func(a *app) {
 			if current, _ := a.extensionDocument(q.Path); current != d || !slices.Contains(d.annotations, layer) || a.extensionRevision(d) != q.Revision {
@@ -108,7 +96,15 @@ func (c *extensionClient) setAnnotations(a *app, m extbridge.Message, q *annotat
 			}
 			c.reply(m.ID, nil, err)
 		})
-	}()
+	}) {
+		return
+	}
+	if i := slices.IndexFunc(d.annotations, func(l *annotationLayer) bool { return l.owner == x.ID }); i >= 0 {
+		layer.marks = d.annotations[i].marks
+		d.annotations[i] = layer
+	} else {
+		d.annotations = append(d.annotations, layer)
+	}
 }
 
 func (q *annotationBatch) prepare(root *tree) ([]annotationMark, error) {
@@ -173,7 +169,7 @@ func (q *annotationBatch) prepare(root *tree) ([]annotationMark, error) {
 			m.label = ""
 		}
 	}
-	slices.SortStableFunc(marks, func(x, y annotationMark) int { return x.line - y.line })
+	sort.SliceStable(marks, func(i, j int) bool { return marks[i].line < marks[j].line })
 	return marks, nil
 }
 

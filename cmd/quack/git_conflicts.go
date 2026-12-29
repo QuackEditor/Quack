@@ -29,13 +29,13 @@ func indexEntries(ctx context.Context, root string, unmerged bool, names ...stri
 		return nil, e
 	}
 	files := map[string]conflictStages{}
-	for _, v := range strings.Split(string(out), "\x00") {
+	for v := range strings.SplitSeq(string(out), "\x00") {
 		if v == "" {
 			continue
 		}
 		hdr, name, ok := strings.Cut(v, "\t")
-		f := strings.Fields(hdr)
-		if !ok || len(f) != 3 || len(f[2]) != 1 || f[2][0] < '0' || f[2][0] > '3' {
+		var f [3]string
+		if !ok || !splitGitFields(hdr, f[:]) || len(f[2]) != 1 || f[2][0] < '0' || f[2][0] > '3' {
 			return nil, errors.New("Invalid Git index entry")
 		}
 		name = filepath.FromSlash(name)

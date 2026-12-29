@@ -82,8 +82,7 @@ func TestAvatarProviders(t *testing.T) {
 			git("remote", "add", "upstream", "git@github.com:org/repo.git")
 			dir := t.TempDir()
 			var urls []string
-			client := avatarClient()
-			client.Transport = avatarTransport(func(req *http.Request) (*http.Response, error) {
+			client := fakeAvatar(func(req *http.Request) (*http.Response, error) {
 				urls = append(urls, req.URL.String())
 				if req.URL.Host+req.URL.Path == test.api {
 					return avatarReply(200, []byte(test.body)), nil
@@ -91,10 +90,10 @@ func TestAvatarProviders(t *testing.T) {
 				return avatarReply(200, data), nil
 			})
 			// A picture cached for GitHub does not hide this host's.
-			r := avatarResolver{root: root, dir: dir, client: client}
+			r := avatarResolver{root: root, dir: dir, fetch: client}
 			writeAvatarFixture(t, r.cachePath(email), avatarRecord{URL: "https://github.com/x.png", Pixels: avatarImage(data).Pix, Expires: time.Now().Add(time.Hour)})
 			for i := 0; i < 2; i++ {
-				r := avatarResolver{root: root, dir: dir, client: client}
+				r := avatarResolver{root: root, dir: dir, fetch: client}
 				if rec := r.load(context.Background(), email, email, id, nil); rec.URL != test.want || rec.image() == nil {
 					t.Fatal(rec.URL, urls)
 				}
@@ -109,11 +108,11 @@ func TestAvatarProviders(t *testing.T) {
 func TestAvatarRefusedCredential(t *testing.T) {
 	root, git := gitFixture(t)
 	git("remote", "add", "origin", "https://codeberg.org/org/repo")
-	r := avatarResolver{root: root, client: avatarClient()}
+	r := avatarResolver{root: root}
 	r.authOnce.Do(func() { r.token = basicAuth("user", "password") })
 	data := avatarFixture(t)
 	var sent []string
-	r.client.Transport = avatarTransport(func(req *http.Request) (*http.Response, error) {
+	r.fetch = fakeAvatar(func(req *http.Request) (*http.Response, error) {
 		token := req.Header.Get("Authorization")
 		sent = append(sent, token)
 		if token != "" {
@@ -137,8 +136,8 @@ func TestAvatarBotLogo(t *testing.T) {
 	const email = "41898282+github-actions[bot]@users.noreply.github.com"
 	const logo = "https://avatars.githubusercontent.com/in/15368?v=4"
 	data := avatarFixture(t)
-	r := avatarResolver{root: root, dir: t.TempDir(), client: avatarClient()}
-	r.client.Transport = avatarTransport(func(req *http.Request) (*http.Response, error) {
+	r := avatarResolver{root: root, dir: t.TempDir()}
+	r.fetch = fakeAvatar(func(req *http.Request) (*http.Response, error) {
 		switch {
 		case req.URL.Host == "api.github.com":
 			return avatarReply(200, []byte(`{"author":{"avatar_url":"`+logo+`"}}`)), nil

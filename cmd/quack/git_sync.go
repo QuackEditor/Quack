@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/QuackEditor/Quack/internal/localfile"
 )
 
 // Resolve full refs independently of the graph, which folds matching labels.
@@ -129,14 +131,17 @@ func syncRead(ctx context.Context, root string, prev syncSnapshot) (syncSnapshot
 	s.Remotes = strings.Fields(out)
 	s.Config = map[string]string{}
 	cfg, _ := gitRun(ctx, root, "", "config", "-z", "--get-regexp", `^(branch\..*\.(merge|remote|pushremote|quackpushbranch)|remote\.pushdefault|push\.default|remote\..*\.url)$`)
-	for _, rec := range strings.Split(cfg, "\x00") {
+	var urls strings.Builder
+	for rec := range strings.SplitSeq(cfg, "\x00") {
 		k, v, ok := strings.Cut(rec, "\n")
 		if strings.HasSuffix(k, ".url") {
-			s.URLs += rec + "\x00"
+			urls.WriteString(rec)
+			urls.WriteByte(0)
 		} else if ok {
 			s.Config[k] = v
 		}
 	}
+	s.URLs = urls.String()
 	s.Pull, s.Push = s.targets(s.Branch)
 	for i, t := range []*syncTarget{&s.Pull, &s.Push} {
 		if t.ID == "" || s.Head == "" || s.Branch == "" {
@@ -432,7 +437,7 @@ func (a *app) pollSync(now time.Time) {
 		}
 		hasRecovery := false
 		fetched := map[string]time.Time{}
-		if home, e := stateHome(); e == nil {
+		if home, e := localfile.StateHome(); e == nil {
 			base := syncDir(home)
 			_, e = os.Stat(filepath.Join(base, sessionID(next.Root), "recovery.json"))
 			hasRecovery = e == nil

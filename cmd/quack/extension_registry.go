@@ -8,22 +8,22 @@ import (
 	"fmt"
 	"image"
 	"io"
-	"net/http"
 	"os"
 	"path/filepath"
-	"slices"
+	"sort"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/QuackEditor/Quack/internal/extbridge"
+	"github.com/QuackEditor/Quack/internal/httpbridge"
+	"github.com/QuackEditor/Quack/internal/localfile"
 	"github.com/QuackEditor/Quack/internal/registry"
 	"golang.org/x/image/draw"
 )
 
 type listing struct {
 	registry.Entry
-	source, search string
+	source, search, lowerName string
 }
 
 func (e listing) provenance() string {
@@ -79,11 +79,12 @@ func (c *catalog) setIndex(idx *registry.Index) {
 		c.delisted[id] = true
 	}
 	for _, e := range idx.Extensions {
-		l := listing{e, registry.Official, strings.ToLower(strings.Join([]string{e.Name, e.ID, e.Author, e.Description, e.Repository, strings.Join(e.Categories, " ")}, " "))}
+		l := listing{Entry: e, source: registry.Official, lowerName: strings.ToLower(e.Name)}
+		l.search = strings.ToLower(strings.Join([]string{e.Name, e.ID, e.Author, e.Description, e.Repository, strings.Join(e.Categories, " ")}, " "))
 		c.byID[e.ID] = l
 		c.entries = append(c.entries, l)
 	}
-	slices.SortStableFunc(c.entries, func(a, b listing) int { return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)) })
+	sort.SliceStable(c.entries, func(i, j int) bool { return c.entries[i].lowerName < c.entries[j].lowerName })
 }
 
 func registryCacheDir() string {
@@ -107,12 +108,7 @@ func registryFile(key string) string {
 func cachedData(key string, limit int64) []byte {
 	registryDisk.RLock()
 	defer registryDisk.RUnlock()
-	f, err := os.Open(registryFile(key))
-	if err != nil {
-		return nil
-	}
-	defer f.Close()
-	b, _ := io.ReadAll(io.LimitReader(f, limit+1))
+	b, _ := localfile.Read(nil, registryFile(key), limit)
 	return b
 }
 
@@ -126,29 +122,14 @@ func cacheData(ctx context.Context, key string, b []byte) {
 	_ = atomicWrite(path, 0600, func(w io.Writer) error { _, err := w.Write(b); return err }, nil)
 }
 
-var registryHTTP = &http.Client{Timeout: 12 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+var registryFetch = fetchBytes
 
 func downloadRegistryData(ctx context.Context, address string, limit int64) ([]byte, error) {
 	if !registry.ValidURL(address) {
 		return nil, errors.New("invalid registry address")
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
-	if err != nil {
-		return nil, err
-	}
-	resp, err := registryHTTP.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
-	}
-	b, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
-	if len(b) > int(limit) {
-		return nil, errors.New("registry data too large")
-	}
-	return b, err
+	data, _, err := registryFetch(ctx, httpbridge.Request{Kind: httpbridge.Registry, URL: address, Limit: limit})
+	return data, err
 }
 
 func readRegistry(ctx context.Context, address string, results chan<- registryResult) {
@@ -308,27 +289,8 @@ func readRegistryPNG(ctx context.Context, source, hash string, maxEdge int) imag
 // Folder installs and direct Git installs can have icons without a registry.
 // Resolve them inside the extension, even when a folder contains symlinks.
 func readExtensionIcon(dir, name string) image.Image {
-	root, err := os.OpenRoot(dir)
-	if err != nil {
-		return nil
-	}
-	defer root.Close()
-	const limit = 4 << 20
-	name = filepath.FromSlash(name)
-	info, err := root.Stat(name)
-	if err != nil || !info.Mode().IsRegular() || info.Size() > limit {
-		return nil
-	}
-	f, err := root.Open(name)
-	if err != nil {
-		return nil
-	}
-	defer f.Close()
-	b, err := io.ReadAll(io.LimitReader(f, limit+1))
-	if err != nil || len(b) > limit {
-		return nil
-	}
-	return decodeExtensionImage(b, true, 8192)
+	data, _ := localfile.ReadIn(dir, filepath.FromSlash(name), 4<<20)
+	return decodeExtensionImage(data, true, 8192)
 }
 
 func decodeExtensionImage(b []byte, local bool, maxEdge int) image.Image {

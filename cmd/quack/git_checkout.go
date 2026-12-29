@@ -1,10 +1,10 @@
 package main
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"slices"
+	"sort"
 	"strings"
 	"time"
 )
@@ -166,22 +166,23 @@ func (a *app) pickBranch() {
 				targets = append(targets, checkoutRequest{head: head, branch: branch, id: id, ref: ref})
 			}
 		}
-		slices.SortFunc(targets, func(a, b checkoutRequest) int {
-			if d := a.branchGroup() - b.branchGroup(); d != 0 {
-				return d
+		sort.Slice(targets, func(i, j int) bool {
+			a, b := &targets[i], &targets[j]
+			if x, y := a.branchGroup(), b.branchGroup(); x != y {
+				return x < y
 			}
-			if d := cmp.Compare(dates[b.id], dates[a.id]); d != 0 {
-				return d
+			if x, y := dates[a.id], dates[b.id]; x != y {
+				return x > y
 			}
 			if a.ref.branch() && a.ref.name != b.ref.name {
 				if a.ref.name == branch {
-					return -1
+					return true
 				}
 				if b.ref.name == branch {
-					return 1
+					return false
 				}
 			}
-			return strings.Compare(a.ref.name, b.ref.name)
+			return a.ref.name < b.ref.name
 		})
 		return func() {
 			if a.picker != p {

@@ -31,6 +31,10 @@ func indexColumns(b []byte, limit, carry int) (columnIndex, int) {
 	if carry == 0 && asciiOnly(b) {
 		return nil, 0
 	}
+	return scanColumns(b, limit, carry)
+}
+
+func scanColumns(b []byte, limit, carry int) (columnIndex, int) {
 	var cols columnIndex
 	var starts, stray uint16
 	for i := 0; i < limit; i++ {

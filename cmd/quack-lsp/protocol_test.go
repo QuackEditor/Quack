@@ -97,7 +97,7 @@ func TestLocationsAndHover(t *testing.T) {
 			t.Fatal(d, err)
 		}
 	}
-	if p := endPosition("line\r\n\t😀é"); p != (position{Line: 1, Character: 4}) {
+	if p := lspbridge.EndPosition("line\r\n\t😀é"); p != (position{Line: 1, Character: 4}) {
 		t.Fatal(p)
 	}
 	for input, want := range map[string]string{
@@ -429,7 +429,7 @@ func TestRenameServerProcess(t *testing.T) {
 					continue
 				}
 				edit := map[string]any{"newText": "answer", "range": map[string]position{
-					"start": endPosition(d.Text[:at]), "end": endPosition(d.Text[:at+5]),
+					"start": lspbridge.EndPosition(d.Text[:at]), "end": lspbridge.EndPosition(d.Text[:at+5]),
 				}}
 				changes = append(changes, map[string]any{
 					"textDocument": map[string]any{"uri": uri, "version": d.Version}, "edits": []any{edit},
@@ -500,7 +500,7 @@ func TestRenameChangedFiles(t *testing.T) {
 		for name, text := range texts {
 			at := strings.Index(text, "hello")
 			want := lspbridge.TextEdit{NewText: "answer"}
-			want.Range.Start, want.Range.End = endPosition(text[:at]), endPosition(text[:at+5])
+			want.Range.Start, want.Range.End = lspbridge.EndPosition(text[:at]), lspbridge.EndPosition(text[:at+5])
 			if got := r.Edits[name]; len(got) != 1 || got[0] != want {
 				t.Errorf("%s %q: got %+v, want %+v", name, text, got, want)
 			}

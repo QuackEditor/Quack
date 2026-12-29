@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,10 +12,11 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf16"
 	"unicode/utf8"
 
 	"github.com/QuackEditor/Quack/internal/extbridge"
+	"github.com/QuackEditor/Quack/internal/localfile"
+	"github.com/QuackEditor/Quack/internal/lspbridge"
 )
 
 // A format job only reads the captured revision. The editor owns applying
@@ -206,23 +206,12 @@ func hasFormatConfig(root *os.Root, dir, spec string) bool {
 		return false
 	}
 	path := filepath.Join(dir, name)
-	info, err := root.Stat(path)
-	if err != nil || !info.Mode().IsRegular() {
-		return false
-	}
 	if key == "" {
-		return true
+		info, err := root.Stat(path)
+		return err == nil && info.Mode().IsRegular()
 	}
-	if info.Size() > extbridge.MaxText {
-		return false
-	}
-	f, err := root.Open(path)
+	data, err := localfile.Read(root, path, extbridge.MaxText)
 	if err != nil {
-		return false
-	}
-	defer f.Close()
-	data, err := io.ReadAll(io.LimitReader(f, extbridge.MaxText+1))
-	if err != nil || len(data) > extbridge.MaxText {
 		return false
 	}
 	var obj map[string]json.RawMessage
@@ -332,9 +321,19 @@ func (j *formatJob) compute(ctx context.Context) ([]change, error) {
 			return nil, fmt.Errorf("%s has no selection command · Use Format Document", f.Name)
 		}
 	}
+	// Most formatters only use the filename or byte offsets. Count UTF-16
+	// units only for commands that request them, without copying the draft.
+	var first, last int
+	for _, arg := range args {
+		if strings.Contains(arg, "{start}") || strings.Contains(arg, "{end}") {
+			first = lspbridge.UTF16Len(text[:start])
+			last = first + lspbridge.UTF16Len(text[start:end])
+			break
+		}
+	}
 	n := strconv.Itoa
 	replace := strings.NewReplacer("{path}", path, "{startByte}", n(start), "{length}", n(end-start),
-		"{start}", n(len(utf16.Encode([]rune(text[:start])))), "{end}", n(len(utf16.Encode([]rune(text[:end])))),
+		"{start}", n(first), "{end}", n(last),
 		"{first}", n(strings.Count(text[:start], "\n")+1), "{last}", n(strings.Count(text[:end-1], "\n")+1))
 	for i, v := range args {
 		args[i] = replace.Replace(v)

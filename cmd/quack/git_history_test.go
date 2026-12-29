@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
@@ -1016,5 +1017,24 @@ func TestHistoryTextFollowsInterfaceSize(t *testing.T) {
 	}
 	if widths[10] != widths[16] || widths[24] <= widths[16] || widths[36] <= widths[24] {
 		t.Fatal("the text ignored the interface size", widths)
+	}
+}
+
+func TestHistoryRecordBoundaries(t *testing.T) {
+	fields := []string{"1234567", "123", "Author", "a@example.org", strings.Repeat("x", 8192)}
+	record := strings.Join(fields, "\x00") + "\x00"
+	r := gitReader{Reader: bufio.NewReader(strings.NewReader(record))}
+	c, ok := r.commit()
+	if !ok || c.subject != fields[4] || c.when != 123 {
+		t.Fatal("lost record spanning a buffer")
+	}
+	if _, ok := r.commit(); ok || r.err != nil {
+		t.Fatal("expected clean EOF", r.err)
+	}
+	for _, data := range []string{"123", record[:len(record)-1], "bad\x00" + record} {
+		r := gitReader{Reader: bufio.NewReader(strings.NewReader(data))}
+		if _, ok := r.commit(); ok || r.err == nil {
+			t.Fatal("accepted malformed record")
+		}
 	}
 }

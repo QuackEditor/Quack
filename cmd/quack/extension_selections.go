@@ -120,17 +120,11 @@ func (c *extensionClient) selectionFor(a *app, m extbridge.Message, q selectionR
 		ops[i] = change{cur.lo(), cur.hi(), q.Texts[len(ops)-1-i]}
 	}
 	mainStart := d.main().lo()
-	slices.SortFunc(ops, func(x, y change) int { return x.a - y.a })
-	primary := 0
-	for i, v := range ops {
-		if i > 0 && (v.a < ops[i-1].b || v.a == ops[i-1].a) {
-			fail(extbridge.InvalidArgument, "Selections must not overlap")
-			return
-		}
-		if v.a == mainStart {
-			primary = i
-		}
+	if !disjointChanges(ops) {
+		fail(extbridge.InvalidArgument, "Selections must not overlap")
+		return
 	}
+	primary := slices.IndexFunc(ops, func(v change) bool { return v.a == mainStart })
 	d.apply(ops, false)
 	// apply returns carets in document order. Keep the primary one last.
 	main := d.carets[primary]
@@ -202,7 +196,7 @@ func buildPreview(ctx context.Context, root *tree, q selectionRequest) (*extensi
 	if err != nil {
 		return nil, err
 	}
-	ops, err := extensionEdits(text, q.Edits)
+	ops, _, err := extensionEdits(text, q.Edits)
 	if err != nil {
 		return nil, err
 	}

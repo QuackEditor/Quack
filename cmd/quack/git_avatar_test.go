@@ -21,6 +21,8 @@ import (
 	"golang.org/x/image/font/basicfont"
 )
 
+func fakeAvatar(f avatarTransport) fetchFunc { return fakeDownload(f) }
+
 type avatarTransport func(*http.Request) (*http.Response, error)
 
 func (f avatarTransport) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }
@@ -116,9 +118,9 @@ func TestAvatarResolution(t *testing.T) {
 		{"untrusted", "user@example.org", 200, `{"author":{"avatar_url":"http://127.0.0.1/test"}}`, []string{api, gravatarURL("user@example.org")}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			r := avatarResolver{root: root, client: avatarClient()}
+			r := avatarResolver{root: root}
 			var urls []string
-			r.client.Transport = avatarTransport(func(req *http.Request) (*http.Response, error) {
+			r.fetch = fakeAvatar(func(req *http.Request) (*http.Response, error) {
 				urls = append(urls, req.URL.String())
 				token := req.Header.Get("Authorization")
 				if req.URL.String() == api {
@@ -181,9 +183,8 @@ func TestAvatarUnpushedCommit(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
-			client := avatarClient()
 			var urls []string
-			client.Transport = avatarTransport(func(req *http.Request) (*http.Response, error) {
+			client := fakeAvatar(func(req *http.Request) (*http.Response, error) {
 				urls = append(urls, req.URL.String())
 				switch req.URL.String() {
 				case api + local:
@@ -196,7 +197,7 @@ func TestAvatarUnpushedCommit(t *testing.T) {
 				t.Fatal("unexpected request", req.URL)
 				return nil, nil
 			})
-			r := avatarResolver{root: root, dir: dir, client: client}
+			r := avatarResolver{root: root, dir: dir, fetch: client}
 			if tc.cached {
 				old := avatarRecord{URL: gravatarURL(email), Pixels: avatarImage(data).Pix, Expires: time.Now().Add(24 * time.Hour)}
 				writeAvatarFixture(t, r.cachePath(email), old)
@@ -205,7 +206,7 @@ func TestAvatarUnpushedCommit(t *testing.T) {
 			got := r.load(ctx, email, email, local, func(old avatarRecord) {
 				served = len(urls) == 0 && old.URL == gravatarURL(email) && old.image() != nil
 			})
-			restarted := avatarResolver{root: root, dir: dir, client: client}
+			restarted := avatarResolver{root: root, dir: dir, fetch: client}
 			cached := restarted.load(ctx, email, email, local, nil)
 			if served != tc.cached || got.URL != photo || got.image() == nil || cached.URL != photo || cached.image() == nil ||
 				!slices.Equal(urls, []string{api + local, api + published, photo}) {
@@ -213,7 +214,7 @@ func TestAvatarUnpushedCommit(t *testing.T) {
 			}
 			cached.Expires = time.Now().Add(-time.Hour)
 			writeAvatarFixture(t, r.cachePath(email), cached)
-			client.Transport = avatarTransport(func(req *http.Request) (*http.Response, error) {
+			restarted.fetch = fakeAvatar(func(req *http.Request) (*http.Response, error) {
 				if req.URL.String() != api+local {
 					t.Fatal("unexpected retry during outage", req.URL)
 				}
@@ -235,10 +236,9 @@ func TestAvatarCachedFallback(t *testing.T) {
 	dir := t.TempDir()
 	const email = "test@example.org"
 	id := strings.Repeat("a", 40)
-	client := avatarClient()
 	data := avatarFixture(t)
 	var urls []string
-	client.Transport = avatarTransport(func(req *http.Request) (*http.Response, error) {
+	client := fakeAvatar(func(req *http.Request) (*http.Response, error) {
 		urls = append(urls, req.URL.String())
 		if req.URL.Host == "api.github.com" {
 			return avatarReply(422, nil), nil
@@ -246,7 +246,7 @@ func TestAvatarCachedFallback(t *testing.T) {
 		return avatarReply(200, data), nil
 	})
 	load := func() {
-		r := avatarResolver{root: root, dir: dir, client: client}
+		r := avatarResolver{root: root, dir: dir, fetch: client}
 		if got := r.load(context.Background(), email, email, id, nil); got.URL != gravatarURL(email) || got.image() == nil {
 			t.Fatal("lost fallback for unpublished author")
 		}
@@ -270,8 +270,8 @@ func TestAvatarCache(t *testing.T) {
 	status := 404
 	load := func(stale func(avatarRecord)) avatarRecord {
 		// New resolver on every load to exercise the persistent cache.
-		r := avatarResolver{root: root, dir: dir, client: avatarClient()}
-		r.client.Transport = avatarTransport(func(req *http.Request) (*http.Response, error) {
+		r := avatarResolver{root: root, dir: dir}
+		r.fetch = fakeAvatar(func(req *http.Request) (*http.Response, error) {
 			calls++
 			if req.URL.String() != gravatarURL(email) {
 				t.Fatal(req.URL)
@@ -327,9 +327,9 @@ func TestAvatarRateLimitAndBadImage(t *testing.T) {
 	root, git := gitFixture(t)
 	git("remote", "add", "origin", "https://github.com/example/project.git")
 	t.Setenv("GH_TOKEN", "fixture-token")
-	r := avatarResolver{root: root, client: avatarClient()}
+	r := avatarResolver{root: root}
 	api, grav := 0, 0
-	r.client.Transport = avatarTransport(func(req *http.Request) (*http.Response, error) {
+	r.fetch = fakeAvatar(func(req *http.Request) (*http.Response, error) {
 		if req.URL.Host == "api.github.com" {
 			api++
 			res := avatarReply(429, nil)
@@ -393,7 +393,7 @@ func TestAvatarLazyLoadingAndPrivacy(t *testing.T) {
 	a.avatars.start(a.root)
 	started := make(chan struct{}, avatarWorkers)
 	done := make(chan struct{}, avatarWorkers)
-	a.avatars.resolver.client.Transport = avatarTransport(func(req *http.Request) (*http.Response, error) {
+	a.avatars.resolver.fetch = fakeAvatar(func(req *http.Request) (*http.Response, error) {
 		started <- struct{}{}
 		<-req.Context().Done()
 		done <- struct{}{}
@@ -454,7 +454,7 @@ func TestAvatarWorkerRepaintAndDedup(t *testing.T) {
 	defer a.avatars.stop()
 	data := avatarFixture(t)
 	calls := 0
-	a.avatars.resolver.client.Transport = avatarTransport(func(req *http.Request) (*http.Response, error) {
+	a.avatars.resolver.fetch = fakeAvatar(func(req *http.Request) (*http.Response, error) {
 		calls++
 		return avatarReply(200, data), nil
 	})

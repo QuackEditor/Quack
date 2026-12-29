@@ -130,33 +130,6 @@ func operatorLen(b []byte) int {
 	return n
 }
 
-func (p *painter) drawOperator(op []byte, x, y int, color ink) bool {
-	if p.monoPath == "" {
-		return false
-	}
-	g, ok := p.operators[string(op)]
-	if !ok {
-		if !p.monoFont.tried {
-			p.monoFont.open(p.monoPath, p.codePx)
-		}
-		if mask, dy := p.monoFont.operator(string(op), p.px(len(op)*p.cw), p.fontPx); mask != nil {
-			g.at = p.cacheMask(mask)
-			g.dy = dy
-		}
-		// Also cache misses in fonts with no substitutions.
-		if len(p.operators) >= 4096 {
-			clear(p.operators)
-		}
-		p.operators[string(op)] = g
-	}
-	b := g.at
-	if b.w == 0 {
-		return false
-	}
-	p.emit(p.drawX(x), p.drawY(y)+g.dy, b.w, b.h, b.x, b.y, color)
-	return true
-}
-
 func emojiText(s string) int {
 	if len(s) == 0 || s[0] < 128 && (len(s) < 4 || s[1] < 0xe0) {
 		return 0
@@ -261,31 +234,37 @@ func (r *textRuns) fallbackMask(text string, width, px int) (*image.Alpha, int) 
 	return nil, 0
 }
 
-func (p *painter) drawCluster(text []byte, cells, x, y int, color ink) bool {
+func (p *painter) drawShaped(text []byte, kind, cells, x, y int, color ink) bool {
 	if p.monoPath == "" {
 		return false
 	}
-	g, ok := p.clusters[string(text)]
+	cache := p.operators
+	if kind == shapeCluster {
+		if p.clusters == nil {
+			p.clusters = make(map[string]glyph)
+		}
+		cache = p.clusters
+	}
+	g, ok := cache[string(text)]
 	if !ok {
+		key := string(text)
 		if !p.monoFont.tried {
 			p.monoFont.open(p.monoPath, p.codePx)
 		}
 		width := p.px(cells * p.cw)
-		mask, dy := p.monoFont.mask(string(text), width, p.fontPx, shapeCluster)
-		if mask == nil {
-			mask, dy = p.fallbackMask(string(text), width, p.fontPx)
+		mask, dy := p.monoFont.mask(key, width, p.fontPx, kind)
+		if mask == nil && kind == shapeCluster {
+			mask, dy = p.fallbackMask(key, width, p.fontPx)
 		}
 		if mask != nil {
 			g.at = p.cacheMask(mask)
 			g.dy = dy
 		}
-		if p.clusters == nil {
-			p.clusters = make(map[string]glyph)
+		// Also cache misses in fonts with no substitutions.
+		if len(cache) >= 4096 {
+			clear(cache)
 		}
-		if len(p.clusters) >= 4096 {
-			clear(p.clusters)
-		}
-		p.clusters[string(text)] = g
+		cache[key] = g
 	}
 	b := g.at
 	if b.w == 0 {

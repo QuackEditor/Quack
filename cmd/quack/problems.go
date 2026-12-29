@@ -1,12 +1,12 @@
 package main
 
 import (
-	"cmp"
 	"fmt"
 	"maps"
 	"math"
 	"path/filepath"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -205,14 +205,12 @@ func (p *projectProblems) layout() {
 		p.warnings += h.warnings
 		heads = append(heads, h)
 	}
-	slices.SortFunc(heads, func(a, b problemRow) int {
+	sort.Slice(heads, func(i, j int) bool {
+		a, b := &heads[i], &heads[j]
 		if (a.errors > 0) != (b.errors > 0) {
-			if a.errors > 0 {
-				return -1
-			}
-			return 1
+			return a.errors > 0
 		}
-		return comparePaths(a.name, b.name)
+		return comparePaths(a.name, b.name) < 0
 	})
 	clear(p.folders)
 	for _, h := range heads {
@@ -300,14 +298,15 @@ func sortProblems(items []lspbridge.Diagnostic) []lspbridge.Diagnostic {
 			list = append(list, item)
 		}
 	}
-	slices.SortStableFunc(list, func(a, b lspbridge.Diagnostic) int {
+	sort.SliceStable(list, func(i, j int) bool {
+		a, b := &list[i], &list[j]
 		if a.Severity != b.Severity {
-			return cmp.Compare(a.Severity, b.Severity)
+			return a.Severity < b.Severity
 		}
 		if a.Range.Start.Line != b.Range.Start.Line {
-			return cmp.Compare(a.Range.Start.Line, b.Range.Start.Line)
+			return a.Range.Start.Line < b.Range.Start.Line
 		}
-		return cmp.Compare(a.Range.Start.Character, b.Range.Start.Character)
+		return a.Range.Start.Character < b.Range.Start.Character
 	})
 	return list
 }

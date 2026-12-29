@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -93,9 +94,11 @@ func (g *historyGraph) connect(c *historyCommit, parents string) {
 		}
 	}
 	(*g)[c.lane] = ""
-	for i, id := range strings.Fields(parents) {
+	first := true
+	for id := range strings.FieldsSeq(parents) {
 		lane := c.lane
-		if i == 0 {
+		if first {
+			first = false
 			(*g)[lane] = id
 		} else if pending := slices.Index(*g, id); pending >= 0 {
 			// A second child already leads to this side of the merge.
@@ -188,45 +191,88 @@ func groupHistoryRefs(list []gitRef) map[string][]historyRef {
 
 const historyPage = 200
 
-// Backpressure keeps a single date-ordered walk alive without rereading
-// earlier pages or buffering the entire history in the editor.
-func streamHistory(ctx context.Context, root, head string, next <-chan struct{}, result chan<- historyBatch, count chan<- int, source *historySource, query string) (batch historyBatch, err error) {
+// A Git log record starts with the same five NUL-separated fields for
+// the graph, search and file history. Only EOF between records is clean.
+func (r *gitReader) commit() (historyCommit, bool) {
+	id := r.field()
+	if r.err == io.EOF && id == "" {
+		r.err = nil
+		return historyCommit{}, false
+	}
+	when, _ := strconv.ParseInt(r.field(), 10, 64)
+	c := historyCommit{id: id, when: when, author: r.field(), email: r.field(), subject: r.field()}
+	if r.err == nil && len(id) < 7 {
+		r.err = fmt.Errorf("Invalid Git history record")
+	}
+	return c, r.err == nil
+}
+
+func (s *historySource) revisions(ctx context.Context, head string) (string, error) {
 	select {
 	case <-ctx.Done():
-		return batch, ctx.Err()
-	case <-source.ready:
+		return "", ctx.Err()
+	case <-s.ready:
 	}
-	if source.err != nil {
-		return batch, source.err
+	if s.err != nil {
+		return "", s.err
 	}
-	refs := source.refs
 	var tips []string
 	if head != "" && head != "(initial)" {
 		tips = append(tips, head)
 	}
-	// A tag labels a commit but doesn't bring in one that no branch has. Old
-	// release branches would add a lane for each of their tags.
-	for id, list := range refs {
+	// Tags label rows but never introduce extra lanes for old releases.
+	for id, list := range s.refs {
 		if id != head && slices.ContainsFunc(list, func(r historyRef) bool { return !r.tag }) {
 			tips = append(tips, id)
 		}
 	}
 	if len(tips) == 0 {
-		return batch, nil
+		return "", nil
 	}
 	slices.Sort(tips)
-	revisions := strings.Join(tips, "\n") + "\n"
-	q := parseHistoryQuery(query)
-	format := "--format=%H%x00%P%x00%ct%x00%an%x00%ae%x00%s"
-	if query != "" {
-		format += "%x00%B"
+	return strings.Join(tips, "\n") + "\n", nil
+}
+
+func (h *gitHistory) walk(ctx context.Context, root, path string, q *historyQuery, count chan<- int) {
+	last, err := h.stream(ctx, root, path, q, count)
+	last.done, last.err = true, err
+	select {
+	case h.result <- last:
+	case <-ctx.Done():
 	}
-	args := []string{"log", "--date-order", "--no-show-signature", "--no-notes", "--no-decorate", "--no-color", "-z", format, "--stdin"}
-	if q.path != "" {
-		args = append(args, "--full-history", "--", ":(top,literal)"+q.path)
+}
+
+// A graph or search waits at page boundaries. File history follows renames
+// to the end and gets its count from that same walk.
+func (h *gitHistory) stream(ctx context.Context, root, path string, q *historyQuery, count chan<- int) (batch historyBatch, err error) {
+	args := []string{"log", "--no-show-signature", "--no-notes", "--no-decorate", "--no-color", "-z"}
+	format := "--format=%H%x00%ct%x00%an%x00%ae%x00%s"
+	var revisions string
+	label := "Git history"
+	if h.file != "" {
+		if h.head == "" || h.head == "(initial)" {
+			return batch, nil
+		}
+		label = "File history"
+		args = append(args, "--follow", "--raw", "--no-abbrev", "--no-relative", format, h.head, "--", ":(top,literal)"+filepath.ToSlash(path))
+	} else {
+		revisions, err = h.source.revisions(ctx, h.head)
+		if err != nil || revisions == "" {
+			return batch, err
+		}
+		format += "%x00%P"
+		if q != nil && q.text != "" {
+			format += "%x00%B"
+		}
+		args = append(args, "--date-order", format, "--stdin")
+		if q != nil && q.path != "" {
+			args = append(args, "--full-history", "--", ":(top,literal)"+q.path)
+		}
 	}
 	cmd := gitCommand(ctx, root, args...)
-	cmd.Stdin = strings.NewReader(revisions)
+	if revisions != "" {
+		cmd.Stdin = strings.NewReader(revisions)
+	}
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.StdoutPipe()
@@ -236,83 +282,80 @@ func streamHistory(ctx context.Context, root, head string, next <-chan struct{},
 	if err = cmd.Start(); err != nil {
 		return batch, err
 	}
-	r := bufio.NewReader(out)
+	defer func() {
+		out.Close()
+		if e := cmd.Wait(); err == nil && e != nil {
+			err = fmt.Errorf("%s: %w %s", label, e, strings.TrimSpace(stderr.String()))
+		}
+	}()
+	r := gitReader{Reader: bufio.NewReader(out)}
 	var graph historyGraph
-	reach := map[string]bool{head: true}
+	reach := map[string]bool{h.head: true}
 	for ctx.Err() == nil {
-		var fields [6]string
-		for i := range fields {
-			var s string
-			s, err = r.ReadString(0)
-			if err != nil {
-				if err == io.EOF && i == 0 && s == "" {
-					err = nil
-				}
-				break
-			}
-			fields[i] = s[:len(s)-1]
+		c, ok := r.commit()
+		if !ok {
+			return batch, r.err
 		}
-		if err != nil || fields[0] == "" {
-			break
-		}
-		if len(fields[0]) < 7 {
-			err = fmt.Errorf("Invalid Git history record")
-			break
-		}
-		c := historyCommit{id: fields[0], author: fields[3], email: fields[4], subject: fields[5], refs: refs[fields[0]]}
-		c.when, _ = strconv.ParseInt(fields[2], 10, 64)
-		if q.path == "" {
-			// Parents always follow their children in this order.
-			c.place = offHead
-			if reach[c.id] {
-				c.place = onHead
-				delete(reach, c.id)
-				for _, id := range strings.Fields(fields[1]) {
-					reach[id] = true
-				}
-			}
-		}
-		if query != "" {
-			message, e := r.ReadString(0)
-			if e != nil {
-				err = e
-				break
-			}
-			if !q.matches(c, message) {
-				continue
-			}
+		if h.file != "" {
+			r.fileChange(&c)
 		} else {
-			graph.connect(&c, fields[1])
-			batch.columns = max(batch.columns, len(graph), c.lane+1)
+			parents := r.field()
+			c.refs = h.source.refs[c.id]
+			if q == nil || q.path == "" {
+				// Parents always follow their children in date order.
+				c.place = offHead
+				if reach[c.id] {
+					c.place = onHead
+					delete(reach, c.id)
+					for id := range strings.FieldsSeq(parents) {
+						reach[id] = true
+					}
+				}
+			}
+			if q == nil {
+				graph.connect(&c, parents)
+				batch.columns = max(batch.columns, len(graph), c.lane+1)
+			} else {
+				var message string
+				if q.text != "" {
+					message = r.field()
+				}
+				if r.err == nil && !q.matches(c, message) {
+					continue
+				}
+			}
+		}
+		if r.err != nil {
+			return batch, r.err
 		}
 		batch.rows = append(batch.rows, c)
-		if len(batch.rows) == historyPage {
-			// Short histories already have an exact count at EOF. For paged
-			// histories count the same tips once without blocking scrolling.
-			if count != nil {
-				go func(done chan<- int) {
-					out, _ := gitRun(ctx, root, revisions, "rev-list", "--count", "--stdin")
-					n, _ := strconv.Atoi(out)
-					done <- n
-				}(count)
-				count = nil
-			}
-			select {
-			case result <- batch:
-			case <-ctx.Done():
-			}
+		if len(batch.rows) < historyPage {
+			continue
+		}
+		if count != nil {
+			// Short graphs already have an exact count at EOF.
+			go func(done chan<- int) {
+				out, _ := gitRun(ctx, root, revisions, "rev-list", "--count", "--stdin")
+				n, _ := strconv.Atoi(out)
+				done <- n
+			}(count)
+			count = nil
+		}
+		select {
+		case h.result <- batch:
 			batch = historyBatch{}
+		case <-ctx.Done():
+			return batch, ctx.Err()
+		}
+		if h.file == "" {
 			select {
-			case <-next:
+			case <-h.next:
 			case <-ctx.Done():
+				return batch, ctx.Err()
 			}
 		}
 	}
-	out.Close()
-	if e := cmd.Wait(); e != nil {
-		return batch, fmt.Errorf("Git history: %w %s", e, strings.TrimSpace(stderr.String()))
-	}
-	return batch, err
+	return batch, ctx.Err()
 }
 
 func (a *app) closeHistory() {
@@ -379,20 +422,13 @@ func (a *app) startHistory(file string) *gitHistory {
 		path = staged.from
 	}
 	go func(root string) {
-		var last historyBatch
-		var err error
 		if file != "" {
-			last, err = streamFileHistory(ctx, root, h.head, path, h.result)
-		} else {
-			h.source.refs, h.source.err = historyRefs(ctx, root)
-			close(h.source.ready)
-			last, err = streamHistory(ctx, root, h.head, h.next, h.result, count, h.source, "")
+			h.walk(ctx, root, path, nil, nil)
+			return
 		}
-		last.done, last.err = true, err
-		select {
-		case h.result <- last:
-		case <-ctx.Done():
-		}
+		h.source.refs, h.source.err = historyRefs(ctx, root)
+		close(h.source.ready)
+		h.walk(ctx, root, "", nil, count)
 	}(a.root)
 	return h
 }

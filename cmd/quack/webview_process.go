@@ -12,7 +12,6 @@ import (
 	"path/filepath"
 	"strings"
 	"sync/atomic"
-	"time"
 
 	"github.com/QuackEditor/Quack/internal/extbridge"
 )
@@ -66,44 +65,40 @@ func (p *webProcess) work(root string, args []string) error {
 		return p.background(root, p.worker)
 	}
 	cmd := exec.CommandContext(p.ctx, path, args[1:]...)
-	programGroup(cmd)
 	cmd.Dir = root
 	cmd.Env = append(os.Environ(), "NO_COLOR=1")
-	cmd.Cancel = func() error { stopProgram(cmd, true); return nil }
-	cmd.WaitDelay = time.Second
 	var stderr programOutput
 	cmd.Stderr = &stderr
-	in, err := cmd.StdinPipe()
+	err = runWebCommand(p.ctx, cmd, func(in io.Writer, out io.Reader) error {
+		return p.exchange(in, out, args[0])
+	})
+	if _, failed := err.(*exec.ExitError); failed {
+		if s := strings.TrimSpace(stderr.String()); s != "" {
+			return fmt.Errorf("%s: %s", args[0], s)
+		}
+	}
+	return err
+}
+
+// Both the WebView host and its interactive programs own a process group.
+// Stop the whole group on malformed output and reap the child on every exit.
+func runWebCommand(ctx context.Context, cmd *exec.Cmd, exchange func(io.Writer, io.Reader) error) error {
+	programGroup(cmd)
+	cmd.Cancel = func() error { stopProgram(cmd, true); return nil }
+	in, out, err := startHelper(ctx, cmd, 0)
 	if err != nil {
 		return err
 	}
-	defer in.Close()
-	out, err := cmd.StdoutPipe()
-	if err != nil {
-		return err
-	}
-	defer out.Close()
-	if err := cmd.Start(); err != nil {
-		return err
-	}
-	stop := context.AfterFunc(p.ctx, func() { out.Close() })
-	defer stop()
-	reason := p.exchange(in, out, args[0])
-	if reason != nil {
-		p.cancel()
+	reason := exchange(in, out)
+	if reason != nil && ctx.Err() == nil {
+		stopProgram(cmd, true)
 	}
 	err = cmd.Wait()
 	stopLeftovers(cmd)
 	if reason != nil {
 		return reason
 	}
-	if err != nil {
-		if s := strings.TrimSpace(stderr.String()); s != "" {
-			return fmt.Errorf("%s: %s", args[0], s)
-		}
-		return err
-	}
-	return nil
+	return err
 }
 
 func (p *webProcess) exchange(in io.Writer, out io.Reader, name string) error {
@@ -122,29 +117,21 @@ func (p *webProcess) exchange(in io.Writer, out io.Reader, name string) error {
 	}()
 	scan := bufio.NewScanner(out)
 	scan.Buffer(nil, extbridge.MaxText+1)
-	var reason error
 	for scan.Scan() {
 		line := scan.Bytes()
 		if len(line) == 0 {
 			continue
 		}
 		if !json.Valid(line) {
-			reason = fmt.Errorf("Expected one JSON value per line from %s", name)
-			break
+			return fmt.Errorf("Expected one JSON value per line from %s", name)
 		}
 		select {
 		case p.output <- append(json.RawMessage(nil), line...):
 		case <-p.ctx.Done():
-			reason = p.ctx.Err()
-		}
-		if reason != nil {
-			break
+			return p.ctx.Err()
 		}
 	}
-	if scan.Err() != nil {
-		reason = scan.Err()
-	}
-	return reason
+	return scan.Err()
 }
 
 // Pull bounded batches rather than push unbounded notifications to the VM.

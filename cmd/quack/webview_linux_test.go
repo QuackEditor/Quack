@@ -922,3 +922,34 @@ func TestWebViewStatusReveal(t *testing.T) {
 		t.Fatal("revealing the sidebar moved a view or changed visibility")
 	}
 }
+
+func TestWebViewCancelWithInheritedOutput(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "helper")
+	must(t, os.WriteFile(path, []byte("#!/bin/sh\necho $$\nexec cat\n"), 0700))
+	file, err := os.Open(os.DevNull)
+	must(t, err)
+	defer file.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	c := &webClient{ctx: ctx, in: make(chan webEvent, 1)}
+	done := make(chan error, 1)
+	go func() { done <- c.host(path, root, file, nil) }()
+	select {
+	case event := <-c.in:
+		// Hold another writer just as a WebKit subprocess could.
+		writer, err := os.OpenFile("/proc/"+event.line+"/fd/1", os.O_WRONLY, 0)
+		must(t, err)
+		defer writer.Close()
+	case err := <-done:
+		t.Fatal(err)
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("cancellation waited for an inherited output pipe")
+	}
+}

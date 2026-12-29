@@ -197,3 +197,16 @@ func TestGitRefresh(t *testing.T) {
 		t.Fatal("unavailable Git should clear the indicators and stop polling")
 	}
 }
+
+func TestReadStagedRecords(t *testing.T) {
+	var g gitStatus
+	const rename = ":100644 100755 abc def R100\x00old name\x00new\nname\x00"
+	if !g.readStaged(rename) || g.staged["new\nname"].from != "old name" {
+		t.Fatal(g.staged)
+	}
+	for _, bad := range []string{rename[:len(rename)-1], ":100644 100644 a b R100\x00old\x00", ":100644 a b M\x00file\x00"} {
+		if g.readStaged(bad) {
+			t.Fatalf("accepted %q", bad)
+		}
+	}
+}

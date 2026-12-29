@@ -12,11 +12,21 @@ import (
 
 // Cursor-only undo is local to one text revision. Never pin old document trees.
 type cursorStep struct {
-	version  uint64
 	cs       []cursor
 	packed   []byte
 	row, col position
 }
+
+// Grow on demand. Once full, overwrite the oldest slot and reuse its
+// caret buffer instead of allocating a new history during continuous motion.
+const cursorHistoryLimit = 32
+
+type cursorHistory struct {
+	steps                     []cursorStep
+	first, count, packedBytes int
+}
+
+func (h *cursorHistory) index(i int) int { return (h.first + i) % cursorHistoryLimit }
 
 func (d *document) rememberSelection() {
 	if d == nil || d.binary() || len(d.carets) == 0 {
@@ -24,44 +34,41 @@ func (d *document) rememberSelection() {
 	}
 	// Explicit cursor moves and selection changes end the current undo step.
 	d.lastType = time.Time{}
-	steps := d.movements
-	if n := len(steps); n > 0 {
-		if steps[n-1].version != d.version {
-			steps = nil
-		} else if slices.Equal(steps[n-1].cs, d.carets) {
-			return
-		}
+	h := &d.movements
+	if h.count > 0 && slices.Equal(h.steps[h.index(h.count-1)].cs, d.carets) {
+		return
 	}
-	step := cursorStep{version: d.version, row: d.row, col: d.col}
+	at := h.index(h.count)
+	if at == len(h.steps) {
+		h.steps = append(h.steps, cursorStep{})
+	}
+	step := cursorStep{row: d.row, col: d.col}
 	if len(d.carets) > 256 {
 		step.packed = packCursors(d.carets)
 	} else {
-		step.cs = slices.Clone(d.carets)
+		step.cs = append(h.steps[at].cs[:0], d.carets...)
 	}
-	// Keep a small history even when each entry represents a very large selection.
-	used := len(step.packed)
-	for i := len(steps) - 1; i >= 0; i-- {
-		used += len(steps[i].packed)
-		if used > 2<<20 || len(steps)-i >= 32 {
-			clear(steps[:i+1])
-			steps = steps[i+1:]
-			break
-		}
+	// Always retain the newest step, even for an enormous selection.
+	h.packedBytes += len(step.packed)
+	for h.count > 0 && (h.count == cursorHistoryLimit || h.packedBytes > 2<<20) {
+		h.packedBytes -= len(h.steps[h.first].packed)
+		h.steps[h.first] = cursorStep{}
+		h.first = h.index(1)
+		h.count--
 	}
-	d.movements = append(steps, step)
+	h.steps[at] = step
+	h.count++
 }
 
 func (a *app) restoreSelection() bool {
 	d := a.doc()
-	for len(d.movements) > 0 {
-		n := len(d.movements) - 1
-		s := d.movements[n]
-		d.movements[n] = cursorStep{}
-		d.movements = d.movements[:n]
-		if s.version != d.version {
-			d.movements = nil
-			break
-		}
+	h := &d.movements
+	for h.count > 0 {
+		h.count--
+		at := h.index(h.count)
+		s := h.steps[at]
+		h.steps[at] = cursorStep{}
+		h.packedBytes -= len(s.packed)
 		if s.packed != nil {
 			s.cs = unpackCursors(s.packed)
 		}

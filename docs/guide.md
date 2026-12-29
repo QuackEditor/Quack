@@ -4,7 +4,7 @@ Quack is a small Go code editor for [Linux, macOS, Windows, FreeBSD, NetBSD and 
 
 ## Build and run
 
-The editor and its tests live in [cmd/quack](../cmd/quack). On Linux, run `make` to build `./quack`, the optional [language server helper](#language-servers) `./quack-lsp` and `./quack-ext` for [extensions](extensions.md). Linux builds also include the [WebView helper](#extension-webviews). Use `make quack` to build the editor and that helper.
+The editor and its tests live in [cmd/quack](../cmd/quack). On Linux, run `make` to build `./quack`, the optional [language server helper](#language-servers) `./quack-lsp` and `./quack-ext` for [extensions](extensions.md) and HTTPS downloads. Linux builds also include the [WebView helper](#extension-webviews). Use `make quack` to build the editor and that helper.
 
 Quack links SDL3 dynamically. On Linux, Make uses the system development package (`libsdl3-dev` on Ubuntu 26.04 and newer) when pkg-config can find it. Otherwise Make downloads and verifies SDL 3.4.22 and builds a shared library under `.sdl3/`. Keep that directory with the checkout. For a standalone installation, see the [archive instructions](install.md#unix-install).
 
@@ -631,7 +631,7 @@ The panel is hidden in Git Changes, search results, a file's list of commits and
 
 - **Local initials only** is the default. Quack draws initials in a consistent color without contacting an avatar service.
 - **Disabled** hides avatars and makes no avatar requests.
-- **Remote avatars** shows initials while Quack looks up visible authors. It tries the repository's Git host, then Gravatar, and keeps the initials if neither has a picture.
+- **Remote avatars** shows initials while Quack looks up visible authors. It tries the repository's Git host, then Gravatar, and keeps the initials if neither has a picture. Each network request runs in a separate `quack-ext` process that exits when the request finishes. Cached pictures need no helper.
 
 Quack picks the host from the `origin` remote, or from the first other remote on a supported host:
 

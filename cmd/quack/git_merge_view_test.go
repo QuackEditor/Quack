@@ -741,3 +741,18 @@ func TestConflictSection(t *testing.T) {
 		t.Fatal("list stayed after the merge")
 	}
 }
+
+func TestConflictSectionRefresh(t *testing.T) {
+	var section conflictSection
+	s := syncSnapshot{Root: "repo", Operation: "Merge"}
+	section.update(s, []conflictFile{{name: "b", blocks: 2}, {name: "d", blocks: 1}, {name: "f", blocks: 1}})
+	active := []conflictFile{{name: "a"}, {name: "d", blocks: 3}, {name: "e"}}
+	want := []conflictFile{{name: "a"}, {name: "b", resolved: true}, {name: "d", blocks: 3}, {name: "e"}, {name: "f", resolved: true}}
+	if !section.update(s, active) || !slices.Equal(section.files, want) || section.update(s, active) {
+		t.Fatal(section.files)
+	}
+	s.Operation = "Rebase"
+	if !section.update(s, active) || !slices.Equal(section.files, active) {
+		t.Fatal(section.files)
+	}
+}

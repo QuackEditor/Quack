@@ -11,6 +11,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/QuackEditor/Quack/internal/localfile"
 )
 
 const recentLimit = 30
@@ -86,7 +88,7 @@ func readHidden(dir string) ([]string, error) {
 }
 
 func loadRecent() ([]recentProject, error) {
-	base, err := stateHome()
+	base, err := localfile.StateHome()
 	if err != nil {
 		return nil, err
 	}
@@ -210,7 +212,7 @@ func forgetMissing(roots []string) error {
 // Keep the shared list independent of each project's lock and draft log.
 // Another window can finish starting at the same time.
 func updateRecent(change func([]recentProject, []string) ([]recentProject, []string)) error {
-	base, err := stateHome()
+	base, err := localfile.StateHome()
 	if err != nil {
 		return err
 	}

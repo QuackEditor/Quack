@@ -8,12 +8,13 @@ import (
 	"fmt"
 	"io"
 	"maps"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"unicode"
+
+	"github.com/QuackEditor/Quack/internal/localfile"
 )
 
 const ManifestName = "quack.json"
@@ -151,12 +152,10 @@ func ReadInstalledManifest(dir string) (*Manifest, error) {
 }
 
 func readManifest(dir string, installed bool) (*Manifest, error) {
-	f, err := os.Open(filepath.Join(dir, ManifestName))
-	if err != nil {
-		return nil, err
+	b, err := localfile.Read(nil, filepath.Join(dir, ManifestName), maxManifestBytes)
+	if err == localfile.ErrTooLarge {
+		return nil, errors.New(ManifestName + " is over 512 KiB")
 	}
-	defer f.Close()
-	b, err := io.ReadAll(io.LimitReader(f, maxManifestBytes+1))
 	if err != nil {
 		return nil, err
 	}

@@ -9,7 +9,7 @@ import (
 
 var keywords = func() map[string]bool {
 	m := map[string]bool{}
-	for _, w := range strings.Fields("if else for while do loop return switch case default break continue goto in of as import from export package namespace using use include require let var const type struct interface class extends implements enum new delete void function func fn def async await yield throw throws try catch finally except raise then end local match select range go defer chan map pub public private protected static union operator sizeof template abstract override this self super mut impl where trait mod pass lambda with elif None true false null nil undefined True False not and or is typeof instanceof string bool int int64 uint byte float32 float64 number char double auto") {
+	for w := range strings.FieldsSeq("if else for while do loop return switch case default break continue goto in of as import from export package namespace using use include require let var const type struct interface class extends implements enum new delete void function func fn def async await yield throw throws try catch finally except raise then end local match select range go defer chan map pub public private protected static union operator sizeof template abstract override this self super mut impl where trait mod pass lambda with elif None true false null nil undefined True False not and or is typeof instanceof string bool int int64 uint byte float32 float64 number char double auto") {
 		m[w] = true
 	}
 	return m
@@ -549,7 +549,7 @@ func (a *app) styledCodeText(b []byte, x, x0, baseline, size int, state syntax, 
 				continue
 			}
 			if a.prefs.FontLigatures && !ident(rest[0]) {
-				if l := operatorLen(rest); l > 0 && x+l*a.cw > x0 && a.drawOperator(rest[:l], x, baseline, color) {
+				if l := operatorLen(rest); l > 0 && x+l*a.cw > x0 && a.drawShaped(rest[:l], shapeOperator, l, x, baseline, color) {
 					x += l * a.cw
 					i += l
 					continue
@@ -570,7 +570,7 @@ func (a *app) styledCodeText(b []byte, x, x0, baseline, size int, state syntax, 
 				glyphX = origin + rtl.cell(col)*a.cw
 			}
 			if (r > 32 || r == 32 && l > 1) && glyphX >= x0-cells*a.cw {
-				if l == runeLen && cells == 1 || !a.drawCluster(rest[:l], cells, glyphX, baseline, color) {
+				if l == runeLen && cells == 1 || !a.drawShaped(rest[:l], shapeCluster, cells, glyphX, baseline, color) {
 					a.char(&a.code, r, glyphX, baseline, color)
 				}
 			}

@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -79,7 +80,7 @@ func readConflictFiles(ctx context.Context, s syncSnapshot) ([]conflictFile, err
 		}
 		list = append(list, f)
 	}
-	slices.SortFunc(list, func(a, b conflictFile) int { return strings.Compare(a.name, b.name) })
+	sort.Slice(list, func(i, j int) bool { return list[i].name < list[j].name })
 	return list, nil
 }
 
@@ -106,15 +107,24 @@ func countConflicts(root, name string, d *conflictDraft, stages conflictStages) 
 // Files that are gone from the list have been resolved, here or with Git.
 func (l *conflictSection) update(s syncSnapshot, files []conflictFile) bool {
 	next := conflictSection{root: s.Root, operation: s.Operation, row: l.row}
-	next.files = slices.Clone(files)
-	if s.Operation != "" && l.root == s.Root && l.operation == s.Operation {
+	if s.Operation == "" || l.root != s.Root || l.operation != s.Operation {
+		next.files = slices.Clone(files)
+	} else {
+		// Both lists are sorted by path. Keep newly resolved entries in
+		// place without searching the entire new list for each old file.
+		next.files = make([]conflictFile, 0, max(len(l.files), len(files)))
 		for _, old := range l.files {
-			if !slices.ContainsFunc(files, func(f conflictFile) bool { return f.name == old.name }) {
-				old.resolved, old.blocks = true, 0
-				next.files = append(next.files, old)
+			for len(files) > 0 && files[0].name < old.name {
+				next.files = append(next.files, files[0])
+				files = files[1:]
 			}
+			if len(files) > 0 && files[0].name == old.name {
+				continue
+			}
+			old.resolved, old.blocks = true, 0
+			next.files = append(next.files, old)
 		}
-		slices.SortFunc(next.files, func(a, b conflictFile) int { return strings.Compare(a.name, b.name) })
+		next.files = append(next.files, files...)
 	}
 	if next.root == l.root && next.operation == l.operation && slices.Equal(next.files, l.files) {
 		return false
@@ -221,21 +231,9 @@ func (a *app) conflictActions() (next, abort box) {
 	return box{7, y, w - side - 4, toolHeight + 1}, box{7 + w - side, y, side, toolHeight + 1}
 }
 
-func (a *app) conflictAt(x, y int) int {
-	p := a.conflictPane()
-	s := p.scrollList
-	if s.pos == nil || x < 0 || x >= a.Width-splitGrab || y < s.top()+s.pad || y >= s.top()+s.height || a.sidebarTrack(s).has(x, y) {
-		return -1
-	}
-	if i := s.index(y); i < s.count {
-		return i
-	}
-	return -1
-}
-
 func (a *app) overConflicts(x, y int) bool {
 	next, abort := a.conflictActions()
-	return a.conflictAt(x, y) >= 0 || a.conflictMore().has(x, y) || next.has(x, y) || abort.has(x, y)
+	return a.sidebarRow(a.conflictPane(), x, y) >= 0 || a.conflictMore().has(x, y) || next.has(x, y) || abort.has(x, y)
 }
 
 func (a *app) pressConflicts(e event) bool {
@@ -247,7 +245,8 @@ func (a *app) pressConflicts(e event) bool {
 	if e.button != 1 {
 		return true
 	}
-	if s := a.conflictPane().scrollList; a.sidebarTrack(s).has(e.x, e.y) {
+	p := a.conflictPane()
+	if a.sidebarTrack(p.scrollList).has(e.x, e.y) {
 		return false // the sidebar's scrollbars share their code
 	}
 	next, abort := a.conflictActions()
@@ -259,7 +258,7 @@ func (a *app) pressConflicts(e event) bool {
 	case abort.has(e.x, e.y):
 		a.whenSynced(func() { a.endOperation(true) })
 	default:
-		if i := a.conflictAt(e.x, e.y); i >= 0 {
+		if i := a.sidebarRow(p, e.x, e.y); i >= 0 {
 			f := a.syncUI.conflicts.files[i]
 			if e.clicks == 2 && !f.resolved {
 				a.keepMerge(f.name)
@@ -363,7 +362,7 @@ func (a *app) drawConflicts() {
 		return
 	}
 	u, p := &a.syncUI, a.conflictPane()
-	l, s := &u.conflicts, p.scrollList
+	l := &u.conflicts
 	left, total := l.left(), len(l.files)
 	hover := a.sidebarHover()
 	a.clip = b
@@ -393,28 +392,7 @@ func (a *app) drawConflicts() {
 	a.toolIcon(more, iconDown, hover && more.has(a.mx, a.my), false)
 	a.topLine(0, b.y, b.w, a.thumb)
 
-	s.bound()
-	if total > 0 {
-		a.clip = box{0, s.top(), b.w, s.height}
-		if track := a.sidebarTrack(s); track.w > 0 {
-			a.clip.w = track.x
-		}
-		a.shiftY = s.shift(a.scale)
-		over := -1
-		if hover {
-			over = a.conflictAt(a.mx, a.my)
-		}
-		for i := s.index(s.top() - 1); i < s.count; i++ {
-			y := s.origin() + i*s.stride
-			if y > s.top()+s.height {
-				break
-			}
-			a.drawConflictRow(l.files[i], y, s.stride, i == over)
-		}
-		a.shiftY = scrollShift{}
-		a.clip = b
-		a.drawScrollbar(a.sidebarScrollbar(s), a.Width, a.drag == p.scrollMode() || hover && a.sidebarTrack(s).has(a.mx, a.my))
-	}
+	a.drawSidebarRows(p, hover, a.drawConflictRow)
 	if next, abort := a.conflictActions(); next.w > 0 {
 		kind := primaryAction
 		if left > 0 {
@@ -480,7 +458,8 @@ func (a *app) conflictLabel(f conflictFile) (string, ink) {
 	return "", a.gitNew
 }
 
-func (a *app) drawConflictRow(f conflictFile, y, h int, over bool) {
+func (a *app) drawConflictRow(i, y, h int, over bool) {
+	f := a.syncUI.conflicts.files[i]
 	mid := y + h/2
 	c := a.syncUI.editor
 	if c != nil && c.record.Conflict.Name == f.name {

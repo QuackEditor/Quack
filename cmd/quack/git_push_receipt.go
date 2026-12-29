@@ -83,7 +83,7 @@ func (r pushReceipt) verify(ctx context.Context, s syncSnapshot, prompts chan au
 		return "", e
 	}
 	var current string
-	for _, line := range strings.Split(out, "\n") {
+	for line := range strings.SplitSeq(out, "\n") {
 		id, name, ok := strings.Cut(line, "\t")
 		if ok && name == ref {
 			current = id

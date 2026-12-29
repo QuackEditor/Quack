@@ -5,8 +5,7 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"slices"
-	"strings"
+	"sort"
 )
 
 // Like the two sidebar trees, the index covers the repository and the
@@ -49,7 +48,7 @@ func (g gitStatus) changesOverview(ctx context.Context, root string, staged bool
 		}
 	}
 	// Spend the remaining preview budget in a stable order.
-	slices.SortFunc(files, func(a, b overviewFile) int { return strings.Compare(a.name, b.name) })
+	sort.Slice(files, func(i, j int) bool { return files[i].name < files[j].name })
 	for i := range files {
 		f := &files[i]
 		if f.kind != gitUntracked {

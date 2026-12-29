@@ -290,6 +290,57 @@ func (a *app) sidebarAt(y int) sidebarPane {
 	return p
 }
 
+// The graph and extension tree scroll their padding with the first row.
+// Conflict and rebase lists reserve the strip under the heading even when scrolled.
+func (a *app) sidebarRow(p sidebarPane, x, y int) int {
+	s := p.scrollList
+	if s.pos == nil || x < 0 || x >= a.Width-splitGrab || y < s.top() || y >= s.top()+s.height {
+		return -1
+	}
+	top := s.top() + s.pad
+	if p.first != conflictRows && p.first != rebaseRows {
+		top = s.origin()
+	}
+	if y < top || a.sidebarTrack(s).has(x, y) {
+		return -1
+	}
+	if i := s.index(y); i < s.count {
+		return i
+	}
+	return -1
+}
+
+// These panels have uniform rows below a pinned heading. Reuse the same
+// layout for hover, clipping and drawing, including during smooth scrolling.
+func (a *app) drawSidebarRows(p sidebarPane, hover bool, draw func(i, y, h int, over bool)) {
+	s, area := p.scrollList, a.clip
+	s.bound()
+	if s.count == 0 {
+		return
+	}
+	track := a.sidebarTrack(s)
+	a.clip = box{0, s.top(), area.w, s.height}
+	if track.w > 0 {
+		a.clip.w = track.x
+	}
+	a.shiftY = s.shift(a.scale)
+	over := -1
+	if hover {
+		over = a.sidebarRow(p, a.mx, a.my)
+	}
+	origin, bottom := s.origin(), s.top()+s.height
+	for i := s.index(s.top() - 1); i < s.count; i++ {
+		y := origin + i*s.stride
+		if y > bottom {
+			break
+		}
+		draw(i, y, s.stride, i == over)
+	}
+	a.shiftY = scrollShift{}
+	a.clip = area
+	a.drawScrollbar(a.sidebarScrollbar(s), a.Width, a.drag == p.scrollMode() || hover && track.has(a.mx, a.my))
+}
+
 func (p sidebarPane) scrollMode() string {
 	switch p.first {
 	case graphRows:
@@ -360,6 +411,27 @@ func (s scrollList) visibleRow(row int) int {
 
 func (a *app) scrollPage(s scrollList, rows int) {
 	a.scrollTo(s, s.destination()+float64(rows*s.stride))
+}
+
+// Scroll a read-only page. Reserve rows covered by a sticky header.
+func (a *app) scrollPageKey(e event, s scrollList, pinned int) bool {
+	switch {
+	case e.key == "Home":
+		a.scrollTo(s, 0)
+	case e.key == "End":
+		a.scrollTo(s, float64(s.limit()))
+	case e.ctrl:
+		return false
+	case e.key == "Up":
+		a.scrollPage(s, -1)
+	case e.key == "Down":
+		a.scrollPage(s, 1)
+	case e.key == "PageUp", e.key == "PageDown":
+		a.scrollPage(s, e.pageDirection()*max(1, s.pageStep()-pinned))
+	default:
+		return false
+	}
+	return true
 }
 
 func (s scrollList) bound() {

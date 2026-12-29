@@ -6,10 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
-	"os/exec"
-	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -51,46 +47,15 @@ func (a *app) stopLSP() {
 	}
 }
 
-func helperPath() (string, error) {
-	name := "quack-lsp"
-	if runtime.GOOS == "windows" {
-		name += ".exe"
-	}
-	if exe, err := os.Executable(); err == nil {
-		if path, err := exec.LookPath(filepath.Join(filepath.Dir(exe), name)); err == nil {
-			return path, nil
-		}
-	}
-	path, err := exec.LookPath(name)
-	if err != nil {
-		return "", errors.New("Install quack-lsp beside quack or on PATH")
-	}
-	return path, nil
-}
-
 func (c *lspClient) start(dir string) error {
-	path, err := helperPath()
+	path, err := helperPath("quack-lsp")
 	if err != nil {
 		return err
 	}
 	cmd := backgroundCommand(c.ctx, path)
 	cmd.Dir = dir
-	in, err := cmd.StdinPipe()
+	in, out, err := startHelper(c.ctx, cmd, 3*time.Second)
 	if err != nil {
-		return err
-	}
-	out, writer, err := os.Pipe()
-	if err != nil {
-		in.Close()
-		return err
-	}
-	cmd.Stdout = writer
-	defer writer.Close()
-	// EOF asks quack-lsp to shut down its server, including during startup.
-	cmd.Cancel = in.Close
-	cmd.WaitDelay = 3 * time.Second
-	if err := cmd.Start(); err != nil {
-		out.Close()
 		return err
 	}
 	c.input = json.NewEncoder(in)
@@ -100,7 +65,6 @@ func (c *lspClient) start(dir string) error {
 		c.helperClosed()
 		c.stop()
 		cmd.Wait()
-		out.Close()
 	}()
 	return nil
 }

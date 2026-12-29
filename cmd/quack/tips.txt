@@ -49,6 +49,7 @@ Nothing selected? `Ctrl+C` copies the whole line anyway.
 `Ctrl+J` joins a line with the one below it.
 `Ctrl+Shift+K` makes a line disappear. No selecting needed!
 `Ctrl+Space` finishes a word using the ones nearby.
+`Ctrl+\` accepts one word of a hint. Use `Ctrl+Space` to request a new ending.
 `Alt+Shift+Right` grows your selection step by step, and `Alt+Shift+Left` shrinks it.
 `Ctrl+Alt+Right` stops at each part of a name like getUserID.
 `Ctrl+Shift+V` pastes text with its indentation just as you copied it.
@@ -59,7 +60,7 @@ Doing the same edit again and again? Record it with Start Recording Macro in `Ct
 # Files and tabs
 Off for a coffee? Close the window whenever you like. Quack keeps your drafts.
 `Ctrl+N` gives you a blank page. You can name it later, when you save.
-A tab with an italic title is a preview. `Ctrl+Enter` keeps it open.
+A tab with an italic title is a preview. `Ctrl+Shift+Enter` keeps it open.
 `Ctrl+Shift+S` saves all your edited files in one go.
 Right-click a tab to pin it, so it stays put while you tidy up the rest.
 `Ctrl+Shift+C` copies the file's path and your position, ready to share.

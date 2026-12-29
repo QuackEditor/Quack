@@ -86,8 +86,8 @@ func (p *inlinePreview) match(a *app, hit cursor, rtl hebrewRuns, cells selectio
 // last so it stays at the start of the hint, even before punctuation.
 func (p *inlinePreview) caret(a *app, d *document, x, y int, primary bool) {
 	if primary && len(p.spans) == 0 {
-		if hint := a.inlineHint(d); hint != "" {
-			p.spans = append(p.spans, previewSpan{left: x, right: x, text: hint, hint: true})
+		if hint, counter := a.inlineHint(d); hint != "" || counter != "" {
+			p.spans = append(p.spans, previewSpan{left: x, right: x, text: hint + counter, hint: true})
 			return
 		}
 	}

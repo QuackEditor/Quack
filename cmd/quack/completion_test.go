@@ -20,7 +20,7 @@ func waitWordHint(t *testing.T, a *app, want string) {
 		}
 		time.Sleep(time.Millisecond)
 	}
-	if got := a.inlineHint(a.doc()); got != want {
+	if got, _ := a.inlineHint(a.doc()); got != want {
 		t.Fatalf("inline hint %q, want %q", got, want)
 	}
 }
@@ -44,11 +44,12 @@ func TestTabCompletionCycle(t *testing.T) {
 		t.Fatal(names)
 	}
 	press(a, "Escape", 0)
-	for _, name := range append(names, names[0]) {
+	for i, name := range append(names, names[0]) {
 		press(a, "Tab", 0)
 		checkText(t, a, "a."+name+rest)
-		if d.main() != point(2+len(name)) || a.inlineHint(d) != "" {
-			t.Fatal("caret or hint after Tab", d.main(), a.inlineHint(d))
+		hint, count := a.inlineHint(d)
+		if d.main() != point(2+len(name)) || hint != "" || count != completionCounter(i%len(names), len(names)) {
+			t.Fatal("caret or hint after Tab", d.main(), hint, count)
 		}
 	}
 	press(a, "Left Shift", shift)
@@ -212,7 +213,7 @@ func TestInlineHintDrawing(t *testing.T) {
 		typeKeys(a, "a.tab")
 		waitWordHint(t, a, "Row")
 		a.drawCodePane(a.editorList(), d, a.Width, a.codeRight())
-		const want = "a.tabRow()"
+		const want = "a.tabRow (1/2)()"
 		x, y := a.codeX(), a.editorList().origin()
 		got := []byte(strings.Repeat(" ", len(want)))
 		for _, q := range a.list {
@@ -224,16 +225,43 @@ func TestInlineHintDrawing(t *testing.T) {
 				t.Fatalf("wrap=%s: overlapping or unexpected glyph at %d", wrap, col)
 			}
 			got[col] = byte(q.u - 512)
-			if col >= 5 && col < 8 && q.color != a.muted {
+			if col >= 5 && col < 14 && q.color != a.muted {
 				t.Fatal("hint color", q)
 			}
 		}
 		if string(got) != want || a.inputArea.x != x+5*a.cw {
 			t.Fatalf("wrap=%s: got %q with caret at %d", wrap, got, a.inputArea.x)
 		}
-		if a.previewSourceX(x+7*a.cw, y+1) != x+5*a.cw || a.previewSourceX(x+9*a.cw, y+1) != x+6*a.cw {
+		if a.previewSourceX(x+7*a.cw, y+1) != x+5*a.cw || a.previewSourceX(x+12*a.cw, y+1) != x+5*a.cw || a.previewSourceX(x+15*a.cw, y+1) != x+6*a.cw {
 			t.Fatal("incorrect hit testing around the inline hint")
 		}
 		checkText(t, a, "a.tab()\ntabRow tabs")
 	}
+}
+
+func TestCompletionAcceptAndContinue(t *testing.T) {
+	const rest = "\ntabRow tabs tabRowHeight"
+	a := keyApp(t, regularMode, rest)
+	typeKeys(a, "a.tab")
+	waitWordHint(t, a, "Row")
+	press(a, "Return", ctrl|shift)
+	checkText(t, a, "a.tab"+rest)
+	press(a, "Return", ctrl)
+	checkText(t, a, "a.tabRow"+rest)
+	waitWordHint(t, a, "Height")
+	press(a, "Keypad Enter", ctrl)
+	checkText(t, a, "a.tabRowHeight"+rest)
+	press(a, "Z", ctrl)
+	checkText(t, a, "a.tabRow"+rest)
+	press(a, "Z", ctrl)
+	checkText(t, a, "a.tab"+rest)
+
+	press(a, "Tab", 0)
+	press(a, "Return", ctrl)
+	checkText(t, a, "a.tabRow"+rest)
+	waitWordHint(t, a, "Height")
+	press(a, "Escape", 0)
+	press(a, "Return", ctrl)
+	checkText(t, a, "a.tabRow"+rest)
+	waitWordHint(t, a, "")
 }

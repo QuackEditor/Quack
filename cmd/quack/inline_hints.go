@@ -23,6 +23,7 @@ type hintRequest struct {
 	origin        extensionOrigin
 	provider      *installedExtension
 	manual        bool
+	partial       bool
 	due, deadline time.Time
 	id            uint64
 	choices       *hintChoices
@@ -42,14 +43,14 @@ func (a *app) hintEligible(d *document) bool {
 		len(d.carets) == 1 && d.main().empty() && (a.prefs.KeyboardMode != vimMode || a.keys.vim.mode == insert)
 }
 
-func (a *app) requestHints(d *document, manual bool) {
+func (a *app) requestHints(d *document, manual bool) bool {
 	if !a.hintEligible(d) || a.completion != nil && a.completion.index >= 0 {
-		return
+		return false
 	}
 	x := &a.extensions
 	ext := x.byID(a.HintProvider)
 	if ext == nil || !ext.InlineHints || !a.canGrantExtension(ext) {
-		return
+		return false
 	}
 	a.cancelHints()
 	due := time.Now()
@@ -57,6 +58,7 @@ func (a *app) requestHints(d *document, manual bool) {
 		due = due.Add(extensionChanges)
 	}
 	x.hint = &hintRequest{origin: a.extensionOrigin(), provider: ext, manual: manual, due: due}
+	return true
 }
 
 func (a *app) cancelHints() {
@@ -105,6 +107,7 @@ func (a *app) pollHints(now time.Time) {
 	root, at := d.root, h.origin.caret.Head
 	req := extbridge.HintRequest{Revision: a.extensionRevision(d), Trigger: "automatic"}
 	req.DraftID = strconv.FormatUint(d.serial, 10)
+	req.IndentUnit = d.indent.unit()
 	if h.manual {
 		req.Trigger = "manual"
 	}
@@ -222,10 +225,15 @@ func (c *extensionClient) hintReply(m extbridge.Message) func(*app) {
 			return
 		}
 		root, at, eol := h.origin.doc.root, h.origin.caret.Head, h.origin.doc.eol
+		// Reuse the immutable local results if the nearby scan already finished.
+		var names []string
+		if c := a.completion; c.valid(h.origin.doc) {
+			names = c.names
+		}
 		done := make(chan func(*app), 1)
 		x.hintWork = done
 		go func() {
-			choices := validateHints(root, at, eol, hints)
+			choices := validateHints(root, at, eol, hints, names)
 			done <- func(a *app) {
 				if !a.currentHint(h) {
 					return
@@ -243,7 +251,7 @@ func (c *extensionClient) hintReply(m extbridge.Message) func(*app) {
 	}
 }
 
-func validateHints(root *tree, at int, eol string, hints []extbridge.InlineHint) *hintChoices {
+func validateHints(root *tree, at int, eol string, hints []extbridge.InlineHint, names []string) *hintChoices {
 	out := &hintChoices{left: at, right: at}
 	line := root.prefix(at).lines
 	offset := func(p extbridge.Position) (int, bool) {
@@ -269,8 +277,24 @@ func validateHints(root *tree, at int, eol string, hints []extbridge.InlineHint)
 				continue
 			}
 		}
-		if string(root.read(op.a, op.b)) == op.text {
+		original := string(root.read(op.a, op.b))
+		if original == op.text {
 			continue
+		}
+		// A replacement below the caret must include the unchanged text
+		// from the caret to the next edit. Validate the anchor first, then
+		// keep those identical lines out of the strikeout and the edit.
+		if op.a == at {
+			common := 0
+			for i := 0; i < min(len(original), len(op.text)) && original[i] == op.text[i]; i++ {
+				if original[i] == '\n' {
+					common = i + 1
+				}
+			}
+			if common < len(original) && common < len(op.text) {
+				op.a += common
+				op.text = op.text[common:]
+			}
 		}
 		if out.preview == nil {
 			out.preview = newHintPreview(root, op)
@@ -282,7 +306,17 @@ func validateHints(root *tree, at int, eol string, hints []extbridge.InlineHint)
 		out.right = max(out.right, op.b)
 		out.edits = append(out.edits, op)
 	}
+	if out.preview == nil {
+		return out
+	}
 	out.original = string(root.read(out.left, out.right))
+	// Finalize the same distinct list for the preview and Tab on this worker.
+	prefix := root.completionPrefix(at)
+	if prefix != "" && root.kind(at) != 1 && names == nil {
+		names = root.nearbyWords(at, prefix)
+	}
+	out.mergeWords(names, prefix, at)
+	out.preview.addCounter(len(out.edits))
 	return out
 }
 
@@ -328,7 +362,7 @@ func (a *app) providerChoices() *hintChoices {
 
 // Compare edits by the change they make. A provider replacing "tab" with
 // "tabRow" and the nearby word inserting "Row" should only appear once.
-func (v *hintChoices) mergeWords(c *wordCompletion, at int) {
+func (v *hintChoices) mergeWords(names []string, prefix string, at int) {
 	seen := make(map[change]bool)
 	add := func(op change) {
 		key := op
@@ -336,7 +370,7 @@ func (v *hintChoices) mergeWords(c *wordCompletion, at int) {
 			key.a++
 			key.text = key.text[1:]
 		}
-		for key.b > at && len(key.text) > 0 && key.text[len(key.text)-1] == v.original[key.b-v.left-1] {
+		for key.b > max(at, key.a) && len(key.text) > 0 && key.text[len(key.text)-1] == v.original[key.b-v.left-1] {
 			key.b--
 			key.text = key.text[:len(key.text)-1]
 		}
@@ -350,11 +384,92 @@ func (v *hintChoices) mergeWords(c *wordCompletion, at int) {
 	for _, op := range edits {
 		add(op)
 	}
-	if c != nil {
-		for _, name := range c.names {
-			add(change{at, at, name[len(c.prefix):]})
+	for _, name := range names {
+		add(change{at, at, name[len(prefix):]})
+	}
+}
+
+// Include separators before the next identifier, so ".name" and a newline
+// plus indentation and the first word each take one keystroke. A final run
+// of punctuation (such as closing parentheses) is a step of its own.
+func completionWordEnd(s string) int {
+	found := false
+	for i, r := range s {
+		if word(r) {
+			found = true
+		} else if found {
+			return i
 		}
 	}
+	return len(s)
+}
+
+func (a *app) acceptNextWord(d *document) {
+	if d == nil || d.readOnly || !a.undisturbed() {
+		return
+	}
+	v := a.providerChoices()
+	if v == nil {
+		if suffix, _ := a.inlineHint(d); suffix != "" {
+			a.insertCompletion(a.completion, 0)
+			a.completion = nil
+		}
+		return
+	}
+	step, rest := v.takeWord()
+	if step.text == "" {
+		return
+	}
+	provider := a.extensions.hint.provider
+	d.apply([]change{step}, false)
+	a.editDone()
+	if rest == nil {
+		return
+	}
+	rest.preview = newHintPreview(d.root, rest.edits[0])
+	if rest.preview != nil {
+		rest.preview.addCounter(len(rest.edits))
+		a.extensions.hint = &hintRequest{origin: a.extensionOrigin(), provider: provider, partial: true, choices: rest}
+	}
+}
+
+func (v *hintChoices) takeWord() (change, *hintChoices) {
+	op := v.preview.op
+	old := v.original[op.a-v.left : op.b-v.left]
+	// A replacement may include the typed prefix or unchanged lines.
+	// Skip them and replace at most the corresponding word until the
+	// last step, leaving the rest of the draft intact.
+	same := 0
+	for same < len(old) && same < len(op.text) {
+		r, n := utf8.DecodeRuneInString(op.text[same:])
+		if x, size := utf8.DecodeRuneInString(old[same:]); x != r || size != n {
+			break
+		}
+		same += n
+	}
+	end := same + completionWordEnd(op.text[same:])
+	if end == len(op.text) {
+		return change{op.a + same, op.b, op.text[same:]}, nil
+	}
+	remaining := old[same:]
+	if !strings.HasSuffix(op.text[end:], remaining) {
+		remaining = strings.TrimLeftFunc(remaining, word)
+	}
+	step := change{op.a + same, op.b - len(remaining), op.text[same:end]}
+	if op.text[end:] == remaining {
+		return step, nil
+	}
+
+	// Rebase only compatible alternatives. The accepted bytes are outside
+	// the new Tab cycle and can't be overwritten by switching choices.
+	at := op.a + end
+	rest := &hintChoices{left: at, right: at + len(remaining), original: remaining}
+	for _, alt := range v.edits {
+		if alt.a == op.a && alt.b == op.b && strings.HasPrefix(alt.text, op.text[:end]) && alt.text[end:] != rest.original {
+			rest.edits = append(rest.edits, change{at, rest.right, alt.text[end:]})
+		}
+	}
+	return step, rest
 }
 
 func (a *app) cycleHint(d *document, backward bool) bool {
@@ -365,11 +480,6 @@ func (a *app) cycleHint(d *document, backward bool) bool {
 			return false
 		}
 		at := d.main().Head
-		var words *wordCompletion
-		if canComplete(d) {
-			words = a.wordChoices(d)
-		}
-		v.mergeWords(words, at)
 		c = &wordCompletion{doc: d, index: -1, hints: v, at: at, head: at}
 	}
 	v := c.hints

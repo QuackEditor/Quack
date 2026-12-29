@@ -203,7 +203,7 @@ func (a *app) vimType(text string) {
 		ch.changed, ch.version = true, d.version
 		ch.text = append(ch.text, text)
 		a.editDone()
-		a.requestWordHint(d)
+		a.requestCompletions(d, false)
 	}
 }
 

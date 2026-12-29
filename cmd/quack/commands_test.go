@@ -264,6 +264,10 @@ func TestCommandNavigation(t *testing.T) {
 	must(t, os.WriteFile(filepath.Join(a.root, "dir/sub/main.go"), []byte("top\n\tabc\n"), 0600))
 	a.open("dir/sub/main.go")
 	press(a, "Return", ctrl)
+	if !a.current().Preview {
+		t.Fatal("Ctrl+Enter kept a preview without a completion")
+	}
+	press(a, "Return", ctrl|shift)
 	if a.current().Preview {
 		t.Fatal("keep preview")
 	}

@@ -527,6 +527,8 @@ declare module "quack" {
   }
 
   export interface InlineHintContext {
+    /** One indentation level for this draft, a tab or spaces. Older hosts may omit it. */
+    readonly indentUnit?: string
     /** API 8. Opaque identity for this open draft, stable across revisions in this window. */
     readonly draftId: string
     /** Project-relative path, omitted for untitled drafts. */

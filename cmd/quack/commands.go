@@ -99,6 +99,8 @@ const (
 	switchTest
 	completeWord
 	triggerHints
+	acceptCompletion
+	acceptCompletionWord
 	allMatches
 	growSelection
 	shrinkSelection
@@ -202,7 +204,7 @@ var commands = []command{
 	{"Go Forward", "Right", alt, goForward},
 	{"Reopen Closed Tab", "T", ctrl | shift, reopenTab},
 	{"Reveal Active File in Tree", "E", ctrl | shift, revealFile},
-	{"Keep Preview Open", "Return", ctrl, keepTab},
+	{"Keep Preview Open", "Return", ctrl | shift, keepTab},
 	{"Open Containing Folder", "", 0, openFolder},
 	{"Copy Absolute Path", "", 0, copyPath},
 	{"Open Copied Location", "", 0, openCopied},
@@ -277,6 +279,8 @@ var commands = []command{
 	{"Switch Between Source and Test", "", 0, switchTest},
 	{"Complete Nearby Word", "Space", ctrl, completeWord},
 	{"Request Inline Hint", "Space", ctrl | alt, triggerHints},
+	{"Accept Completion and Request Next", "Return", ctrl, acceptCompletion},
+	{"Accept Next Word of Completion", "\\", ctrl, acceptCompletionWord},
 	{"Copy Selection to New File", "", 0, copyToFile},
 	{"Move Selection to New File", "", 0, moveToFile},
 	{"Toggle Match Case", "", 0, matchCase},
@@ -402,7 +406,7 @@ func (a *app) commandKey(e event) bool {
 		}
 		if e.ctrl == b.ctrl && e.shift == b.shift && e.alt == b.alt && c.available(a.doc()) {
 			a.runCommand(c)
-			if c.id == toggleLastTab || c.id == completeWord || c.id == triggerHints || c.id == pickKeyboardMode {
+			if c.id == toggleLastTab || c.id == completeWord || c.id == triggerHints || c.id == acceptCompletionWord || c.id == pickKeyboardMode {
 				a.keys.skipText = e.key
 			}
 			return true
@@ -549,6 +553,10 @@ func (a *app) runCommand(c command) {
 		a.pickJump()
 	case switchTest:
 		a.switchTest()
+	case acceptCompletion:
+		a.acceptAndComplete(d)
+	case acceptCompletionWord:
+		a.acceptNextWord(d)
 	case triggerHints:
 		if !a.prefs.InlineHints {
 			a.message("Enable Inline hints in Settings → Editor")

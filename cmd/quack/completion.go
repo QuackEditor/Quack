@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"sort"
+	"strconv"
 	"unicode/utf8"
 )
 
@@ -26,9 +27,17 @@ const maxCompletionBytes = 256
 
 func newWordCompletion(d *document) *wordCompletion {
 	at := d.main().Head
+	prefix := d.root.completionPrefix(at)
+	if prefix == "" {
+		return nil
+	}
+	return &wordCompletion{doc: d, version: d.version, at: at, head: at, prefix: prefix, index: -1}
+}
+
+func (t *tree) completionPrefix(at int) string {
 	// Include a whole preceding rune so a long UTF-8 word cannot look
 	// like a shorter prefix at the edge of the window.
-	text := d.root.read(at-maxCompletionBytes-utf8.UTFMax, at)
+	text := t.read(at-maxCompletionBytes-utf8.UTFMax, at)
 	p := len(text)
 	for p > 0 {
 		r, n := utf8.DecodeLastRune(text[:p])
@@ -38,9 +47,9 @@ func newWordCompletion(d *document) *wordCompletion {
 		p -= n
 	}
 	if p == len(text) || len(text)-p >= maxCompletionBytes {
-		return nil
+		return ""
 	}
-	return &wordCompletion{doc: d, version: d.version, at: at, head: at, prefix: string(text[p:]), index: -1}
+	return string(text[p:])
 }
 
 // Ctrl+Space, Tab and the inline hint share this bounded search of the draft.
@@ -91,11 +100,30 @@ func canComplete(d *document) bool {
 	return !d.readOnly && !d.binary() && d.snippet == nil && len(d.carets) == 1 && d.main().empty() && d.root.kind(d.main().Head) != 1
 }
 
-func (a *app) requestWordHint(d *document) {
-	a.requestHints(d, false)
+func (a *app) requestCompletions(d *document, manual bool) {
+	a.requestHints(d, manual)
 	if a.prefs.InlineHints && canComplete(d) {
 		a.completion = newWordCompletion(d)
 	}
+}
+
+// Ctrl+Enter commits the displayed choice. Tab has already applied its
+// current choice, so finish that cycle without advancing it.
+func (a *app) acceptAndComplete(d *document) {
+	if a.focus != "code" || !a.undisturbed() || a.popupOpen() || d == nil || d.readOnly || d.snippet != nil {
+		return
+	}
+	if v := a.providerChoices(); v != nil {
+		// Apply just the preview, without starting a Tab cycle.
+		d.apply([]change{v.preview.op}, false)
+		a.editDone()
+	} else if hint, _ := a.inlineHint(d); hint != "" {
+		a.insertCompletion(a.completion, 0)
+	} else if !a.completion.valid(d) || a.completion.index < 0 {
+		return
+	}
+	a.completion = nil
+	a.requestCompletions(d, true)
 }
 
 // At most one nearby scan per window. While it runs, typing replaces the
@@ -138,19 +166,30 @@ func (a *app) pollWordHint() {
 	}()
 }
 
-// Painting needs only the text to preview at this caret.
-func (a *app) inlineHint(d *document) string {
-	if v := a.providerChoices(); v != nil {
+func completionCounter(index, total int) string {
+	if total < 2 {
 		return ""
 	}
+	return " (" + strconv.Itoa(index+1) + "/" + strconv.Itoa(total) + ")"
+}
+
+// Keep the display counter separate from the suffix Ctrl+Enter accepts.
+// Once Tab inserts an option, only the counter remains at the caret.
+func (a *app) inlineHint(d *document) (suffix, counter string) {
 	c := a.completion
-	if !a.prefs.InlineHints || !c.valid(d) || c.index >= 0 || len(c.names) == 0 {
-		return ""
+	if !a.prefs.InlineHints || !c.valid(d) || a.providerChoices() != nil {
+		return "", ""
 	}
 	if d.snippet != nil || a.focus != "code" || a.popupOpen() || a.prefs.KeyboardMode == vimMode && a.keys.vim.mode != insert {
-		return ""
+		return "", ""
 	}
-	return c.names[0][len(c.prefix):]
+	if c.hints != nil {
+		return "", completionCounter(c.index, len(c.hints.edits))
+	}
+	if c.index < 0 && len(c.names) > 0 {
+		suffix = c.names[0][len(c.prefix):]
+	}
+	return suffix, completionCounter(max(0, c.index), len(c.names))
 }
 
 // Tab and the explicit picker also work before the hint arrives or with
@@ -168,13 +207,18 @@ func (a *app) wordChoices(d *document) *wordCompletion {
 
 func (a *app) completeWord() {
 	d := a.doc()
+	if h := a.extensions.hint; h != nil && h.partial && a.currentHint(h) && a.requestHints(d, true) {
+		return
+	}
 	if len(d.carets) != 1 || !d.main().empty() {
 		a.message("Place one cursor after a word prefix")
 		return
 	}
 	c := a.wordChoices(d)
 	if c == nil {
-		a.message("Type a prefix first")
+		if !a.requestHints(d, true) {
+			a.message("Type a prefix first")
+		}
 		return
 	}
 	a.choices("Complete "+c.prefix, c.names, func(i int) {

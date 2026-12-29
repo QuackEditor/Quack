@@ -52,7 +52,7 @@ func TestInlineHintWindow(t *testing.T) {
 		{Text: "elsewhere", Range: hintRange(1, 0, 1, 1)},
 		{Text: "bad", Range: hintRange(2, 2, 2, 100)},
 		{Text: "x\ny", Range: hintRange(2, 2, 2, 7)},
-	})
+	}, nil)
 	if len(v.edits) != 1 || v.original != "a.tab" || v.edits[0].text != "x\r\ny" {
 		t.Fatalf("edits %+v", v)
 	}
@@ -73,8 +73,11 @@ func TestInlineHintMixedCycle(t *testing.T) {
 		{Text: "first\nnew", Range: hintRange(0, 0, 1, 6)},
 		{Text: "tabRow", Range: hintRange(0, 2, 0, 5)},
 		{Text: "Row"},
-	})
-	for _, step := range []struct {
+	}, nil)
+	if got := contents(h.choices.preview.grid.roots[0]); got != "first\nnew (1/3)" {
+		t.Fatalf("provider and local matches should count once: %q", got)
+	}
+	for i, step := range []struct {
 		back bool
 		want string
 	}{
@@ -88,6 +91,10 @@ func TestInlineHintMixedCycle(t *testing.T) {
 		}
 		a.pollWordHint()
 		checkText(t, a, step.want)
+		want := []string{" (1/3)", " (2/3)", " (3/3)", " (2/3)", " (1/3)", " (3/3)"}[i]
+		if suffix, count := a.inlineHint(d); suffix != "" || count != want {
+			t.Fatal("cycle counter", suffix, count)
+		}
 		if a.extensions.hint != nil {
 			t.Fatal("cycling scheduled another request")
 		}
@@ -112,7 +119,7 @@ func TestInlineHintRequests(t *testing.T) {
 		waitExtensions(t, a, "inline hint", func() bool { return len(c.out) > 0 })
 		return <-c.out
 	}
-	press(a, "Space", ctrl|alt)
+	press(a, "Space", ctrl) // no word prefix on the blank first line
 	first := take()
 	var run extbridge.Run
 	must(t, json.Unmarshal(first.Data, &run))
@@ -183,14 +190,14 @@ func TestInlineHintPreview(t *testing.T) {
 		if h == nil {
 			t.Fatal("missing hint")
 		}
-		h.choices = validateHints(d.root, 5, "\n", []extbridge.InlineHint{{Text: "Row\n  more"}})
+		h.choices = validateHints(d.root, 5, "\n", []extbridge.InlineHint{{Text: "Row\n  more"}, {Text: "other"}}, nil)
 		l := a.editorList()
 		a.drawCodePane(l, d, a.Width, a.codeRight())
 		x, y := a.codeX(), l.origin()
-		if l.extra != a.lh || a.at(x+7*a.cw, y+a.lh+1) != 6 || a.at(x+a.cw, y+2*a.lh+1) != 9 {
-			t.Fatal(wrap, l.extra, a.at(x+7*a.cw, y+a.lh+1), a.at(x+a.cw, y+2*a.lh+1))
+		if l.extra != a.lh || a.at(x+9*a.cw, y+a.lh+1) != 5 || a.at(x+13*a.cw, y+a.lh+1) != 6 || a.at(x+a.cw, y+2*a.lh+1) != 9 {
+			t.Fatal(wrap, l.extra, a.at(x+13*a.cw, y+a.lh+1), a.at(x+a.cw, y+2*a.lh+1))
 		}
-		for row, want := range []string{"a.tabRow", "  more()", "next"} {
+		for row, want := range []string{"a.tabRow", "  more (1/2)()", "next"} {
 			got := []byte(strings.Repeat(" ", len(want)))
 			for _, q := range a.list {
 				if q.u < 512 || int(q.x) < x || int(q.y) < y+row*a.lh || int(q.y) >= y+(row+1)*a.lh {
@@ -201,7 +208,7 @@ func TestInlineHintPreview(t *testing.T) {
 					t.Fatal("overlap", row, col)
 				}
 				got[col] = byte(q.u - 512)
-				if (row == 0 && col >= 5 || row == 1 && col < 6) && q.color != a.muted {
+				if (row == 0 && col >= 5 || row == 1 && col < 12) && q.color != a.muted {
 					t.Fatal("ghost color", q)
 				}
 			}
@@ -210,14 +217,14 @@ func TestInlineHintPreview(t *testing.T) {
 			}
 		}
 		checkText(t, a, "a.tab()\nnext")
-		h.choices = validateHints(d.root, 5, "\n", []extbridge.InlineHint{{Range: hintRange(0, 2, 1, 4), Text: "replacement"}})
+		h.choices = validateHints(d.root, 5, "\n", []extbridge.InlineHint{{Range: hintRange(0, 2, 1, 4), Text: "replacement"}}, nil)
 		a.list = nil
 		a.drawCodePane(a.editorList(), d, a.Width, a.codeRight())
 		if a.editorList().extra != a.lh {
 			t.Fatal("missing diff")
 		}
 		if wrap == wrapOn {
-			h.choices = validateHints(d.root, 5, "\n", []extbridge.InlineHint{{Text: strings.Repeat("X", 160) + "\nmore"}})
+			h.choices = validateHints(d.root, 5, "\n", []extbridge.InlineHint{{Text: strings.Repeat("X", 160) + "\nmore"}}, nil)
 			list := a.editorList()
 			if list.extra < 2*a.lh {
 				t.Fatal("long ghost did not wrap")
@@ -246,6 +253,7 @@ func TestInlineHintProcess(t *testing.T) {
 	must(t, os.WriteFile(filepath.Join(ext.dir, "main.ts"), []byte(`import {inlineHints} from "quack"
  export function activate(){
  inlineHints.register({async provide(ctx){
+ if(ctx.indentUnit !== "   ") throw new Error("Missing draft indent override")
  const {beforeCursor,afterCursor}=await ctx.readLines({beforeLines:2,afterLines:2})
  return [{text:beforeCursor+"|"+afterCursor+"\nnext"}]
  }})
@@ -253,10 +261,14 @@ func TestInlineHintProcess(t *testing.T) {
 	a.allowExtension(ext)
 	a.HintProvider = ext.ID
 	a.focus = "code"
+	a.doc().indent = indentation{Size: 3}
 	typeKeys(a, "a.tab")
 	waitExtensions(t, a, "real provider", func() bool { return a.providerChoices() != nil })
-	press(a, "Tab", 0)
+	press(a, "Return", ctrl)
 	checkText(t, a, "a.taba.tab|one\nnextone\ntwo 🦆 x\n")
+	waitExtensions(t, a, "continued provider hint", func() bool { return a.providerChoices() != nil })
+	press(a, "Tab", 0)
+	checkText(t, a, "a.taba.tab|one\nnextnext|one\nnextone\ntwo 🦆 x\n")
 }
 
 func TestInlineHintProviderSelection(t *testing.T) {
@@ -351,4 +363,212 @@ func TestInlineHintKeyApproval(t *testing.T) {
 	if a.extensions.hint != nil || a.HintProvider != "" {
 		t.Fatal("revocation left a request alive")
 	}
+}
+
+func TestInlineHintAcceptAndContinue(t *testing.T) {
+	a := keyApp(t, regularMode, "()\nold!\ntabRow")
+	enableTestHints(t, a)
+	c := newExtensionClient()
+	defer c.stop()
+	a.extensions.client = c
+	typeKeys(a, "a.tab")
+	waitWordHint(t, a, "Row")
+	d := a.doc()
+	a.extensions.hint.choices = validateHints(d.root, 5, d.eol, []extbridge.InlineHint{
+		{Text: "first\n🦆new", Range: hintRange(0, 0, 1, 3)},
+		{Text: "other"},
+	}, nil)
+	press(a, "Return", ctrl)
+	checkText(t, a, "first\n🦆new!\ntabRow")
+	if d.main() != point(len("first\n🦆new")) {
+		t.Fatal(d.main())
+	}
+	waitExtensions(t, a, "follow-up hint", func() bool { return len(c.out) > 0 })
+	m := <-c.out
+	var run extbridge.Run
+	must(t, json.Unmarshal(m.Data, &run))
+	if m.Method != extbridge.ProvideHints || run.Hint.Trigger != "manual" || run.Hint.Position != (extbridge.Position{Line: 1, Character: 5}) || run.Hint.Revision != a.extensionRevision(d) {
+		t.Fatalf("follow-up request: %+v", run.Hint)
+	}
+	c.handle(extbridge.Message{Kind: extbridge.Reply, ID: m.ID, Method: extbridge.ProvideHints, Data: extbridge.Data([]extbridge.InlineHint{{Text: "er"}})})(a)
+	waitExtensions(t, a, "next preview", func() bool { return a.providerChoices() != nil })
+	press(a, "Return", ctrl)
+	checkText(t, a, "first\n🦆newer!\ntabRow")
+	press(a, "Z", ctrl)
+	checkText(t, a, "first\n🦆new!\ntabRow")
+	press(a, "Z", ctrl)
+	checkText(t, a, "a.tab()\nold!\ntabRow")
+}
+
+func TestInlineHintCtrlSpace(t *testing.T) {
+	a := keyApp(t, regularMode, "\ntabRow tabs")
+	press(a, "Space", ctrl)
+	if a.notice != "Type a prefix first" || a.extensions.hint != nil {
+		t.Fatal("expected the local prefix prompt without a provider")
+	}
+	enableTestHints(t, a)
+	typeKeys(a, "a.")
+	press(a, "Space", ctrl)
+	if h := a.extensions.hint; h == nil || !h.manual || h.origin.caret != point(2) || a.picker != nil {
+		t.Fatal("expected a manual hint after punctuation")
+	}
+	press(a, "Escape", 0)
+	typeKeys(a, "tab")
+	press(a, "Space", ctrl)
+	if a.picker == nil || len(a.picker.matches) != 2 || a.picker.matches[0].name != "tabRow" {
+		t.Fatal("expected the nearby word picker with a prefix")
+	}
+}
+
+func TestInlineHintFollowingLines(t *testing.T) {
+	for _, key := range []string{"Ctrl+Enter", "Tab"} {
+		a := keyApp(t, regularMode, " := load()\r\n\r\nrow.paint()\r\nreturn row.height\r\nitemCount")
+		enableTestHints(t, a)
+		typeKeys(a, "item")
+		d := a.doc()
+		before := contents(d.root)
+		h := a.extensions.hint
+		h.choices = validateHints(d.root, 4, d.eol, []extbridge.InlineHint{
+			{Text: " := load()\n\nitem.paint()\nreturn item.height", Range: hintRange(0, 4, 3, 17)},
+		}, nil)
+		p := h.choices.preview
+		if p == nil || p.firstLine != 2 || p.lastLine != 3 || p.op.a != d.root.start(2) || len(h.choices.edits) != 2 {
+			t.Fatalf("unexpected preview %+v", p)
+		}
+		checkText(t, a, before)
+		pressKeys(a, key)
+		checkText(t, a, "item := load()\r\n\r\nitem.paint()\r\nreturn item.height\r\nitemCount")
+		if d.main() != point(d.root.end(3)) {
+			t.Fatal(d.main())
+		}
+		if key == "Tab" {
+			pressKeys(a, "Tab")
+			checkText(t, a, "itemCount := load()\r\n\r\nrow.paint()\r\nreturn row.height\r\nitemCount")
+		}
+		pressKeys(a, "Ctrl+Z")
+		checkText(t, a, before)
+	}
+}
+
+func TestInlineHintAcceptWords(t *testing.T) {
+	const rest = "!\r\nnext"
+	a := keyApp(t, regularMode, rest)
+	enableTestHints(t, a)
+	typeKeys(a, "a.tab")
+	d := a.doc()
+	a.extensions.hint.choices = validateHints(d.root, 5, d.eol, []extbridge.InlineHint{
+		{Text: "Row.render(δ_2)\n\treturn item()"},
+	}, nil)
+	want := "a.tab"
+	remaining := "Row.render(δ_2)\r\n\treturn item()"
+	for _, part := range []string{"Row", ".render", "(δ_2", ")\r\n\treturn", " item", "()"} {
+		press(a, "\\", ctrl)
+		a.typed("\\")
+		want += part
+		remaining = strings.TrimPrefix(remaining, part)
+		checkText(t, a, want+rest)
+		if d.main() != point(len(want)) {
+			t.Fatal(d.main())
+		}
+		if remaining != "" {
+			v := a.providerChoices()
+			if v == nil || v.preview.op != (change{len(want), len(want), remaining}) || !a.extensions.hint.due.IsZero() {
+				t.Fatalf("lost or re-requested %q after %q", remaining, part)
+			}
+		}
+	}
+	if a.extensions.hint != nil {
+		t.Fatal("finished hint still active")
+	}
+	press(a, "\\", ctrl)
+	checkText(t, a, want+rest)
+	pressKeys(a, "Ctrl+Z")
+	checkText(t, a, strings.TrimSuffix(want, "()")+rest)
+}
+
+func TestInlineHintPartialRefresh(t *testing.T) {
+	a := keyApp(t, regularMode, "\ntabRow tabRows")
+	enableTestHints(t, a)
+	c := newExtensionClient()
+	defer c.stop()
+	a.extensions.client = c
+	typeKeys(a, "a.tab")
+	waitWordHint(t, a, "Row")
+	d := a.doc()
+	a.extensions.hint.choices = validateHints(d.root, 5, d.eol, []extbridge.InlineHint{{Text: "Row.first()"}}, nil)
+	press(a, "\\", ctrl)
+	checkText(t, a, "a.tabRow\ntabRow tabRows")
+	if v := a.providerChoices(); v == nil || len(v.edits) != 2 || v.preview.op.text != ".first()" || v.edits[1].text != "s" {
+		t.Fatal("expected the rest of the selected suggestion")
+	}
+	pressKeys(a, "Ctrl+Space")
+	if a.picker != nil || a.providerChoices() != nil {
+		t.Fatal("expected a fresh provider request instead of a word picker")
+	}
+	waitExtensions(t, a, "partial refresh", func() bool { return len(c.out) > 0 })
+	m := <-c.out
+	var run extbridge.Run
+	must(t, json.Unmarshal(m.Data, &run))
+	if m.Method != extbridge.ProvideHints || run.Hint.Trigger != "manual" || run.Hint.Position.Character != 8 || run.Hint.Revision != a.extensionRevision(d) {
+		t.Fatalf("wrong refresh position: %+v", run.Hint)
+	}
+	c.handle(extbridge.Message{Kind: extbridge.Reply, ID: m.ID, Method: extbridge.ProvideHints, Data: extbridge.Data([]extbridge.InlineHint{{Text: ".second()"}})})(a)
+	waitExtensions(t, a, "fresh suggestion", func() bool { return a.providerChoices() != nil })
+	pressKeys(a, "Tab")
+	checkText(t, a, "a.tabRow.second()\ntabRow tabRows")
+}
+
+func TestInlineHintPartialCycle(t *testing.T) {
+	a := keyApp(t, regularMode, "")
+	enableTestHints(t, a)
+	typeKeys(a, "a.")
+	d := a.doc()
+	a.extensions.hint.choices = validateHints(d.root, 2, d.eol, []extbridge.InlineHint{
+		{Text: "row.first()"}, {Text: "other()"}, {Text: "row.second()"},
+	}, nil)
+	press(a, "\\", ctrl)
+	if v := a.providerChoices(); v == nil || contents(v.preview.grid.roots[0]) != "a.row.first() (1/2)" {
+		t.Fatal("expected just the compatible alternatives")
+	}
+	pressKeys(a, "Tab")
+	checkText(t, a, "a.row.first()")
+	pressKeys(a, "Tab")
+	checkText(t, a, "a.row.second()")
+	pressKeys(a, "Ctrl+Z")
+	checkText(t, a, "a.row")
+	pressKeys(a, "Ctrl+Z")
+	checkText(t, a, "a.")
+}
+
+func TestInlineHintPartialReplacement(t *testing.T) {
+	a := keyApp(t, regularMode, " := load()\nrow.paint()\nreturn row.height")
+	enableTestHints(t, a)
+	typeKeys(a, "item")
+	d := a.doc()
+	a.extensions.hint.choices = validateHints(d.root, 4, d.eol, []extbridge.InlineHint{
+		{Text: " := load()\nitem.paint()\nreturn item.height", Range: hintRange(0, 4, 2, 17)},
+	}, nil)
+	press(a, "\\", ctrl)
+	checkText(t, a, "item := load()\nitem.paint()\nreturn row.height")
+	press(a, "\\", ctrl)
+	checkText(t, a, "item := load()\nitem.paint()\nreturn item.height")
+	if a.providerChoices() != nil {
+		t.Fatal("preview repeated unchanged code")
+	}
+}
+
+func TestInlineHintPartialDismiss(t *testing.T) {
+	a := keyApp(t, regularMode, "\ntabRow")
+	typeKeys(a, "a.tab")
+	waitWordHint(t, a, "Row")
+	press(a, "\\", ctrl)
+	checkText(t, a, "a.tabRow\ntabRow")
+	enableTestHints(t, a)
+	typeKeys(a, ".")
+	d := a.doc()
+	a.extensions.hint.choices = validateHints(d.root, d.main().Head, d.eol, []extbridge.InlineHint{{Text: "draw(ctx)"}}, nil)
+	press(a, "\\", ctrl)
+	pressKeys(a, "Escape")
+	press(a, "\\", ctrl)
+	checkText(t, a, "a.tabRow.draw\ntabRow")
 }

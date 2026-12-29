@@ -1,6 +1,6 @@
 // Linux WPE host. Only this process loads the optional WebKit runtime.
 // The editor sends line commands on stdin and receives notifications on stdout.
-// fd 3 contains one shared BGRA frame per view, leased until the editor's ack.
+// fd 3 contains two shared BGRA frames, leased until the editor's ack.
 #include <dlfcn.h>
 #include <gio/gio.h>
 #include <stdio.h>
@@ -58,13 +58,21 @@ API(DECLARE)
 typedef struct {
     int id;
     gpointer web, view, top;
-    guint8 *pixels;
-    gboolean waiting, extension, focused;
+    gboolean visible, extension, focused;
     GBytes *pending;
     int width, height;
 } Pane;
 
-static Pane panes[2];
+// A frame can outlive its sender. Keep the lease until ack even if the
+// page closes or another tab becomes visible in the meantime.
+typedef struct {
+    guint8 *pixels;
+    gboolean waiting;
+    GQueue queued;
+} Frame;
+
+static Frame frames[2];
+static GHashTable *panes;
 static gsize capacity;
 static gpointer display, session;
 
@@ -113,12 +121,14 @@ static void copied(GObject *web, GAsyncResult *result, gpointer data) {
 }
 
 static void publish(Pane *p, const void *pixels, gsize size) {
-    memcpy(p->pixels, pixels, size);
-    p->waiting = TRUE;
+    Frame *frame = &frames[p->id % 2];
+    memcpy(frame->pixels, pixels, size);
+    frame->waiting = TRUE;
     printf("frame %d %d %d\n", p->id, p->width, p->height);
 }
 
 static void rendered(gpointer view, gpointer buffer, Pane *p) {
+    if (!p->visible) return;
     int w = wpe_buffer_get_width(buffer), h = wpe_buffer_get_height(buffer);
     if (w < 1 || h < 1 || (gsize)w * h > capacity / 4)
         g_error("WebView frame exceeds shared buffer");
@@ -130,12 +140,14 @@ static void rendered(gpointer view, gpointer buffer, Pane *p) {
     if (size != (gsize)w * h * 4) g_error("Unexpected WPE pixel layout");
     p->width = w;
     p->height = h;
-    if (!p->waiting) {
+    Frame *frame = &frames[p->id % 2];
+    if (!frame->waiting) {
         publish(p, pixels, size);
         return;
     }
     // The borrowed buffer expires after this callback. Coalesce late frames.
-    g_clear_pointer(&p->pending, g_bytes_unref);
+    if (!p->pending) g_queue_push_tail(&frame->queued, p);
+    else g_bytes_unref(p->pending);
     p->pending = g_bytes_new(pixels, size);
 }
 
@@ -205,13 +217,15 @@ static void command(char *line) {
     int id, offset;
     char op[16];
     if (sscanf(line, "%d %15s %n", &id, op, &offset) != 2 || id < 0) return;
-    Pane *p = &panes[id % 2];
+    Pane *p = g_hash_table_lookup(panes, GINT_TO_POINTER(id));
     char *arg = line + offset;
     // A close and reopen can race an old frame. Acknowledge the shared
     // slot even when the editor has already discarded its previous owner.
     if (!strcmp(op, "ack")) {
-        p->waiting = FALSE;
-        if (p->pending) {
+        Frame *frame = &frames[id % 2];
+        frame->waiting = FALSE;
+        p = g_queue_pop_head(&frame->queued);
+        if (p) {
             publish(p, g_bytes_get_data(p->pending, NULL), g_bytes_get_size(p->pending));
             g_clear_pointer(&p->pending, g_bytes_unref);
         }
@@ -221,7 +235,12 @@ static void command(char *line) {
         int w, h, extension = 0;
         double zoom;
         if (sscanf(arg, "%d %d %lf %d", &w, &h, &zoom, &extension) < 3) return;
-        if (!p->web) open_pane(p, id, extension);
+        if (!p) {
+            p = g_new0(Pane, 1);
+            g_hash_table_insert(panes, GINT_TO_POINTER(id), p);
+            open_pane(p, id, extension);
+        }
+        p->visible = TRUE;
         // Keep the headless surface at 1:1. Fractional toplevel scale can
         // truncate the buffer and drop CSS borders during rasterization.
         webkit_web_view_set_zoom_level(p->web, zoom);
@@ -229,18 +248,23 @@ static void command(char *line) {
         wpe_view_set_visible(p->view, TRUE);
         return;
     }
-    if (!p->web || id != p->id) return;
+    if (!p) return;
     gpointer v = p->view;
     guint32 now = g_get_monotonic_time() / 1000;
-    if (!strcmp(op, "close")) {
+    if (!strcmp(op, "close") || !strcmp(op, "hide")) {
+        p->visible = FALSE;
+        if (p->pending) {
+            g_queue_remove(&frames[id % 2].queued, p);
+            g_clear_pointer(&p->pending, g_bytes_unref);
+        }
+        wpe_view_set_visible(v, FALSE);
+        if (!strcmp(op, "hide")) return;
         if (p->extension)
             g_signal_handlers_disconnect_by_data(webkit_web_view_get_user_content_manager(p->web), p);
         g_signal_handlers_disconnect_by_data(v, p);
         g_signal_handlers_disconnect_by_data(p->web, p);
-        g_clear_pointer(&p->pending, g_bytes_unref);
         g_clear_object(&p->web);
-    } else if (!strcmp(op, "hide")) {
-        wpe_view_set_visible(v, FALSE);
+        g_hash_table_remove(panes, GINT_TO_POINTER(id));
     } else if (!strcmp(op, "focus")) {
         p->focused = atoi(arg) != 0;
         if (p->focused) wpe_view_focus_in(v);
@@ -306,10 +330,11 @@ int main(int argc, char **argv) {
     struct stat st;
     if (fstat(3, &st) || st.st_size <= 0) return 1;
     capacity = st.st_size / 2;
-    panes[0].pixels = mmap(NULL, st.st_size, PROT_WRITE, MAP_SHARED, 3, 0);
-    if (panes[0].pixels == MAP_FAILED) return 1;
-    panes[1].pixels = panes[0].pixels + capacity;
+    frames[0].pixels = mmap(NULL, st.st_size, PROT_WRITE, MAP_SHARED, 3, 0);
+    if (frames[0].pixels == MAP_FAILED) return 1;
+    frames[1].pixels = frames[0].pixels + capacity;
     close(3);
+    panes = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL, g_free);
     setvbuf(stdout, NULL, _IOLBF, 0);
     void *lib = dlopen(argv[1], RTLD_NOW | RTLD_LOCAL);
     if (!lib) g_error("%s", dlerror());

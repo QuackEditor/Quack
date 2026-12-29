@@ -18,7 +18,7 @@ const webSandboxGuide = "https://github.com/QuackEditor/Quack/blob/main/docs/gui
 const (
 	webTab = iota
 	webSide
-	webCapacity = 40 << 20 // one sparse shared frame per pane, enough for 4K
+	webCapacity = 40 << 20 // bytes per shared frame, enough for 4K
 )
 
 type webClient struct {
@@ -55,7 +55,8 @@ type webPane struct {
 }
 
 type webViews struct {
-	panes             [2]*webPane
+	panes             [2]*webPane      // selected browser tab and right sidebar
+	live              map[int]*webPane // includes background tabs
 	client            *webClient
 	generation, focus int
 	width, requested  int
@@ -65,67 +66,89 @@ type webViews struct {
 	repaint           bool // texture changed, reuse the previous draw list
 }
 
-func (v *webViews) byID(id int) *webPane {
-	for _, p := range v.panes {
-		if p != nil && p.id == id {
-			return p
-		}
-	}
-	return nil
-}
-
-func (a *app) createWeb(slot int, ext *extensionWeb) {
+func (a *app) createWeb(slot int, ext *extensionWeb) *webPane {
 	v := &a.web
-	// Shared memory and GL textures belong to the browser instance. A move
-	// changes only its visual slot, so the other buffer might now be in use.
+	// Prefer separate frame buffers for the two visible pages. After a
+	// move they may share one, in which case the helper queues their frames.
 	buffer := slot
-	if other := v.panes[1-slot]; other != nil && other.id%2 == buffer {
-		buffer = 1 - buffer
+	if other := v.panes[1-slot]; other != nil {
+		buffer = 1 - other.id%2
 	}
-	a.claimWeb(slot, ext)
 	v.generation++
-	v.panes[slot] = &webPane{id: 2*v.generation + buffer, extension: ext}
+	p := &webPane{id: 2*v.generation + buffer, extension: ext}
+	if v.live == nil {
+		v.live = make(map[int]*webPane)
+	}
+	v.live[p.id] = p
+	if slot == webSide {
+		v.panes[webSide] = p
+	}
 	if v.client == nil {
 		v.start(false)
 	}
+	return p
 }
 
-func (a *app) webTabIndex() int {
+func (v *webViews) selectTab(p *webPane) {
+	old := v.panes[webTab]
+	if old == p {
+		return
+	}
+	if old != nil {
+		if old == v.hover {
+			v.leave()
+		}
+		if old.focused {
+			v.send(old.id, "focus 0")
+			old.focused = false
+		}
+		if old.opened && old.area.w > 0 {
+			v.send(old.id, "hide")
+		}
+		old.area, old.pixels, old.viewport = box{}, box{}, webViewport{}
+	}
+	v.panes[webTab] = p
+}
+
+func (a *app) webTabIndex(p *webPane) int {
 	for i, t := range a.Tabs {
-		if t.page != nil && t.page.web {
+		if t.page != nil && t.page.web == p {
 			return i
 		}
 	}
 	return -1
 }
 
-func newWebTab(title string) *tab {
-	return &tab{Name: "\x00webview", Title: title, Untitled: true, page: &extensionPage{web: true, title: title}}
+func newWebTab(p *webPane) *tab {
+	w := p.extension
+	return &tab{Name: "\x00webview:" + w.owner.ID + ":" + w.name, Title: w.title, Untitled: true, page: &extensionPage{web: p, title: w.title}}
 }
 
-func (a *app) revealWeb(slot int) {
-	if slot == webTab {
-		i := a.webTabIndex()
-		if i < 0 {
-			title := a.web.panes[slot].extension.title
-			i = a.insertTabs(newWebTab(title))
-		}
-		a.showTab(i)
-	}
-	a.focusWeb(slot)
-}
-
-func (a *app) closeWeb(slot int) {
-	v := &a.web
-	p := v.panes[slot]
-	if p == nil {
+func (a *app) revealWeb(p *webPane) {
+	if p == a.web.panes[webSide] {
+		a.focusWeb(webSide)
 		return
 	}
-	if (a.drag == "web" && v.focus == slot) || (a.drag == "webResize" && slot == webSide) {
-		a.drag = ""
+	i := a.webTabIndex(p)
+	if i < 0 {
+		i = a.insertTabs(newWebTab(p))
 	}
-	if v.focus == slot && a.focus == "web" {
-		a.focus = "code"
+	a.showTab(i)
+}
+
+func (a *app) closeWeb(p *webPane) {
+	v := &a.web
+	for slot, shown := range v.panes {
+		if shown != p {
+			continue
+		}
+		if (a.drag == "web" && v.focus == slot) || (a.drag == "webResize" && slot == webSide) {
+			a.drag = ""
+		}
+		if v.focus == slot && a.focus == "web" {
+			a.focus = "code"
+		}
+		v.panes[slot] = nil
 	}
 	if v.hover == p {
 		v.hover = nil
@@ -134,17 +157,15 @@ func (a *app) closeWeb(slot int) {
 		v.send(p.id, "close")
 	}
 	p.release()
-	v.panes[slot] = nil
-	if p.extension != nil {
-		p.extension.dispose(p.id)
-		for id, r := range a.extensions.runs {
-			if r.web == p {
-				delete(a.extensions.runs, id)
-				a.cancelExtension(id)
-			}
+	delete(v.live, p.id)
+	p.extension.dispose(p.id)
+	for id, r := range a.extensions.runs {
+		if r.web == p {
+			delete(a.extensions.runs, id)
+			a.cancelExtension(id)
 		}
 	}
-	if v.panes[1-slot] == nil {
+	if len(v.live) == 0 {
 		v.stop()
 	}
 	a.paint = true
@@ -154,13 +175,9 @@ func (v *webViews) stop() {
 	if v.client != nil {
 		v.client.cancel()
 	}
-	for _, p := range v.panes {
-		if p != nil {
-			if p.extension != nil {
-				p.extension.dispose(p.id)
-			}
-			p.release()
-		}
+	for _, p := range v.live {
+		p.extension.dispose(p.id)
+		p.release()
 	}
 	*v = webViews{generation: v.generation}
 }
@@ -190,15 +207,11 @@ func (v *webViews) fail(err error) {
 	v.state, v.detail = "error", err.Error()
 	v.sandboxHelp = errors.Is(err, errWebSandbox)
 	fmt.Fprintln(os.Stderr, "WebView:", err)
-	for _, p := range v.panes {
-		if p != nil {
-			p.release()
-			p.opened, p.focused = false, false
-			if w := p.extension; w != nil {
-				w.ready = false
-				w.theme = webTheme{}
-			}
-		}
+	for _, p := range v.live {
+		p.release()
+		p.opened, p.focused = false, false
+		p.extension.ready = false
+		p.extension.theme = webTheme{}
 	}
 }
 
@@ -256,11 +269,11 @@ func (a *app) pollWeb() {
 			if !ok || err != nil || id < 0 {
 				continue
 			}
-			slot := id % 2
-			p := v.byID(id)
+			buffer := id % 2
+			p := v.live[id]
 			if op == "frame" {
 				var w, h int
-				if p != nil && id == p.id && p.area.w > 0 {
+				if p != nil && p.area.w > 0 {
 					if _, err := fmt.Sscan(data, &w, &h); err != nil || w <= 0 || h <= 0 || w > webCapacity/4/h || len(e.pixels) != 2*webCapacity {
 						a.paint = true
 						v.fail(fmt.Errorf("Invalid WebView frame"))
@@ -273,13 +286,17 @@ func (a *app) pollWeb() {
 						} else {
 							v.repaint = true
 						}
-						p.upload(w, h, e.pixels[slot*webCapacity:][:w*h*4])
+						slot := webTab
+						if p == v.panes[webSide] {
+							slot = webSide
+						}
+						p.upload(slot, w, h, e.pixels[buffer*webCapacity:][:w*h*4])
 					}
 				}
 				v.send(id, "ack")
 				continue
 			}
-			if p == nil || p.id != id {
+			if p == nil {
 				continue
 			}
 			b, err := base64.StdEncoding.DecodeString(data)
@@ -350,6 +367,10 @@ func (a *app) layoutWeb() {
 		return
 	}
 	active := a.settings == nil && a.welcome == nil
+	page := a.page()
+	if page != nil && page.web != nil {
+		v.selectTab(page.web)
+	}
 	for slot, p := range v.panes {
 		if p == nil {
 			continue
@@ -359,7 +380,7 @@ func (a *app) layoutWeb() {
 		if active {
 			if slot == webSide {
 				area = box{a.w + 1, top, v.width - 1, a.h - top}
-			} else if page := a.page(); page != nil && page.web {
+			} else if page != nil && page.web == p {
 				area = box{a.Width, top, a.w - a.Width, a.editorBottom() - top}
 			}
 		}
@@ -421,7 +442,7 @@ func (p *webPane) controls(sandboxHelp bool) (titleBox, move, close, action, gui
 	return
 }
 
-func (a *app) drawWebTexture(p *webPane) {
+func (a *app) drawWebTexture(slot int, p *webPane) {
 	r := p.pixels
 	stretch := 0
 	if p.texW != p.viewport.w || p.texH != p.viewport.h {
@@ -433,7 +454,7 @@ func (a *app) drawWebTexture(p *webPane) {
 	} else if r.w != p.texW || r.h != p.texH {
 		stretch = 1 // shared frame size limit
 	}
-	a.emit(r.x, r.y, r.w, r.h, -4-p.id%2, stretch, 0)
+	a.emit(r.x, r.y, r.w, r.h, -4-slot, stretch, 0)
 }
 
 func (a *app) drawWeb(slot int) {
@@ -458,7 +479,8 @@ func (a *app) drawWeb(slot int) {
 	a.toolIcon(move, icon, a.overTool(move), false)
 	a.toolIcon(close, iconTabClose, a.overTool(close), false)
 	if p.texture != 0 {
-		a.drawWebTexture(p)
+		p.bindTexture(slot)
+		a.drawWebTexture(slot, p)
 		return
 	}
 	a.fillBox(b, a.bg)

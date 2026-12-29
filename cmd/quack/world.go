@@ -28,7 +28,8 @@ type world struct {
 	Graph     *savedHistory       `json:",omitempty"` // in the panel
 	Commit    *savedDiff          `json:",omitempty"`
 	View      *savedExtensionView `json:",omitempty"` // of an extension
-	WebTab    *savedWebView       `json:",omitempty"`
+	WebTabs   []savedWebView      `json:",omitempty"`
+	WebTab    *savedWebView       `json:",omitempty"` // legacy single-tab sessions
 	WebSide   *savedWebView       `json:",omitempty"`
 	// Back closed the commit beside a kept comparison.
 	Alone                 bool         `json:",omitempty"`
@@ -209,8 +210,7 @@ func (a *app) captureWorld() *world {
 	if v := a.extensions.view; v != nil {
 		w.View = v.save()
 	}
-	w.WebTab = a.saveWebView(webTab)
-	w.WebSide = a.saveWebView(webSide)
+	a.saveWebViews(w)
 	if a.graph != nil {
 		w.Graph = a.graph.save()
 	}
@@ -222,7 +222,7 @@ func (a *app) captureWorld() *world {
 
 // What the world remembers without showing it.
 func (a *app) recallWorld(w *world) {
-	a.extensions.reopen[webTab], a.extensions.reopen[webSide] = w.WebTab, w.WebSide
+	a.queueWebViews(w)
 	places := func(saved []savedPlace) (list locations) {
 		for _, p := range saved[max(0, len(saved)-64):] {
 			list = append(list, p.location())
@@ -293,8 +293,8 @@ func (a *app) restoreFocus(focus string) {
 // Keep loading the WebView, but no longer select it over the user's work.
 func (a *app) interruptWorld() {
 	a.returning = nil
-	if s := a.extensions.reopen[webTab]; s != nil {
-		s.Active = false
+	for i := range a.extensions.reopen {
+		a.extensions.reopen[i].Active = false
 	}
 }
 

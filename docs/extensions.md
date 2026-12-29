@@ -95,7 +95,7 @@ A running extension can also show a label at the right of the status bar. Clicki
 
 ### WebViews
 
-On local Linux projects, API 7 extensions can open a packaged page in the right sidebar or an editor tab. The first use may offer to [download the WebView runtime](guide.md#extension-webviews). Click the icon beside **×** in the heading to move the page to a tab or dock it on the right. The page, draft and program stay running. Each position holds one WebView. Close the other view first if the position is occupied.
+On local Linux projects, API 7 extensions can open a packaged page in the right sidebar or an editor tab. The first use may offer to [download the WebView runtime](guide.md#extension-webviews). Click the icon beside **×** in the heading to move the page to a tab or dock it on the right. You can keep several WebView tabs open at once, including different views from the same extension. Opening the same view again reveals or moves it. Switching tabs and docking preserve the page, its draft and any running program. The right sidebar holds one WebView. Move it to a tab or close it before docking another.
 
 A WebView can also own one interactive program. The project approval lists its command. The program runs in the project directory with your account's access. The extension can send it input and read its output. Closing the page, reloading extensions or revoking permission ends the program.
 

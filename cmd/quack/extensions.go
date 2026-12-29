@@ -99,7 +99,7 @@ type extensionStatus struct {
 // Everything here belongs to the UI thread, except for the client's channels.
 type extensionStore struct {
 	webWorkers sync.WaitGroup
-	reopen     [2]*savedWebView
+	reopen     []savedWebView // pending tabs in order, then the optional sidebar
 	hint       *hintRequest
 	hintWork   chan func(*app)
 	link       string // waits for a local project and an idle prompt
@@ -1212,14 +1212,10 @@ func (a *app) runExtensionCommand(c command) bool {
 }
 
 func (a *app) reloadExtensions() {
-	saved := [2]*savedWebView{webTab: a.saveWebView(webTab), webSide: a.saveWebView(webSide)}
+	var saved world
+	a.saveWebViews(&saved)
 	a.stopExtensions()
-	for _, s := range saved {
-		if s != nil {
-			s.run = 0
-		}
-	}
-	a.extensions.reopen = saved
+	a.queueWebViews(&saved)
 	a.extensions.crashes = nil
 	a.scanExtensions()
 	a.message("Extensions reloaded")
@@ -1440,10 +1436,14 @@ func (a *app) finishExtension(id uint64, err *extbridge.Error) {
 	}
 	delete(a.extensions.runs, id)
 	if r.reopen {
-		for slot, s := range a.extensions.reopen {
-			if s != nil && s.run == id {
-				a.extensions.reopen[slot] = nil
+		for i, s := range a.extensions.reopen {
+			if s.run == id {
+				a.extensions.dropWebView(i)
+				break
 			}
+		}
+		if a.extensions.scanning == nil {
+			a.reopenWebViews()
 		}
 	}
 	if r.picker != nil && a.picker == r.picker {
@@ -1470,7 +1470,7 @@ func (a *app) extensionsStopped(c *extensionClient, text string) {
 	if x.client != c {
 		return
 	}
-	a.extensions.reopen = [2]*savedWebView{}
+	a.extensions.reopen = nil
 	a.closeExtensionWebViews("")
 	x.client = nil
 	a.clearAnnotations("")
@@ -1501,7 +1501,7 @@ func (a *app) extensionsStopped(c *extensionClient, text string) {
 
 // Returns at once. The host ends when its input closes, or is killed.
 func (a *app) stopExtensions() {
-	a.extensions.reopen = [2]*savedWebView{}
+	a.extensions.reopen = nil
 	a.closeExtensionWebViews("")
 	a.cancelHints()
 	if p := a.extensions.page; p != nil && p.owner != nil {

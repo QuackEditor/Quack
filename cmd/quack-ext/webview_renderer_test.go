@@ -1,0 +1,192 @@
+//go:build linux || quack
+
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"os"
+	"os/exec"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/QuackEditor/Quack/internal/extbridge"
+	"github.com/QuackEditor/Quack/internal/webframe"
+)
+
+// Run with the real process boundary, offline renderer and frame lease.
+func TestWebViewRenderer(t *testing.T) {
+	testWebViewRenderer(t, 2, "")
+}
+
+func testWebViewRenderer(t *testing.T, id int, probe string) {
+	if os.Getenv("QUACK_RENDER_TEST") == "1" {
+		if err := runWebView(); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	const manifest = `{"id":"test.embedded","name":"Panel","version":"1.0.0","api":7,"main":"main.ts","commands":{"show":{"title":"Show"}},"webviews":{"panel":{"entry":"panel.html","title":"Panel"}}}`
+	html := `<style>body{margin:0}div{width:80px;font-size:2rem;height:40px;background:red}.active{background:blue}</style>
+ <div id="target"></div><input id="field">
+ <textarea style="position:absolute;top:80px;left:0;width:70px;height:30px"></textarea>
+ <span style="position:absolute;left:90px;top:0;font:16px/20px sans-serif">Sample</span>
+ <button style="cursor:pointer;position:absolute;left:90px;top:80px;width:60px;height:30px">Pick</button>
+ <script>
+ ` + probe + `
+ const button=document.querySelector('#target'),field=document.querySelector('#field')
+ button.addEventListener('click',()=>{button.classList.add('active');field.focus();quack.postMessage("clicked")})
+ field.oninput=()=>quack.postMessage(field.value)
+ quack.onMessage(x=>{
+   if(x==="request-focus"){
+     field.blur()
+     field.focus()
+     return quack.postMessage([document.hasFocus(),document.activeElement===field,field.matches(":focus")])
+   }
+   if(x!=="metrics") return quack.postMessage(x)
+   const root=getComputedStyle(document.documentElement)
+   const child=getComputedStyle(button)
+   quack.postMessage([root.fontSize,child.fontSize,child.fontFamily])
+ })
+ </script>`
+	dir := extension(t, manifest, map[string]string{"panel.html": html})
+	m, err := extbridge.ParseManifest([]byte(manifest))
+	must(t, err)
+	packet, err := webEntry(dir, m, json.RawMessage(`{"view":"panel"}`))
+	must(t, err)
+	var data struct{ HTML string }
+	must(t, json.Unmarshal(packet, &data))
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestWebViewRenderer$")
+	cmd.Env = append(os.Environ(), "QUACK_RENDER_TEST=1")
+	pixels, release, err := webframe.Create(cmd)
+	must(t, err)
+	defer release()
+	cmd.Stderr = os.Stderr
+	in, err := cmd.StdinPipe()
+	must(t, err)
+	out, err := cmd.StdoutPipe()
+	must(t, err)
+	must(t, cmd.Start())
+	defer func() { in.Close(); cancel(); cmd.Wait() }()
+	send := func(s string) { t.Helper(); _, err := fmt.Fprintln(in, id, s); must(t, err) }
+	scan := bufio.NewScanner(out)
+	next := func() string {
+		t.Helper()
+		if !scan.Scan() {
+			t.Fatal("renderer stopped", scan.Err(), ctx.Err())
+		}
+		return scan.Text()
+	}
+	if s := next(); s != "ready" {
+		t.Fatal(s)
+	}
+	// Even tab IDs and odd sidebar IDs use different halves of the mapping.
+	frame := fmt.Sprintf("frame %d ", id)
+	message := fmt.Sprintf("message %d ", id)
+	off := id%2*extbridge.WebFrameBytes + 4*(20*200+20)
+	send("size 200 120 1 1")
+	send("html " + data.HTML)
+	wait := func(want string, color []byte) {
+		t.Helper()
+		for want != "" || color != nil {
+			line := next()
+			if line == frame+"200 120" {
+				pixel := pixels[off : off+4]
+				if bytes.Equal(color, pixel) {
+					color = nil
+				}
+				send("ack")
+			} else if raw, ok := strings.CutPrefix(line, message); ok {
+				msg, err := base64.StdEncoding.DecodeString(raw)
+				must(t, err)
+				if string(msg) != want {
+					t.Fatalf("expected %q, got %q", want, msg)
+				}
+				want = ""
+			} else {
+				t.Fatal(line)
+			}
+		}
+	}
+	wait("ready", []byte{255, 0, 0, 255})
+	// A restored sidebar may select a field before Quack gives it focus.
+	requestFocus := "message " + base64.StdEncoding.EncodeToString([]byte(`{"payload":"request-focus"}`))
+	send(requestFocus)
+	wait(`[false,true,false]`, nil)
+	send("focus 1")
+	send(requestFocus)
+	wait(`[true,true,true]`, nil)
+	// Cursor changes must reach the editor even without a new frame.
+	for _, point := range []struct {
+		x, y int
+		name string
+	}{
+		{20, 95, "text"}, {105, 95, "pointer"}, {102, 10, "text"}, {190, 25, "default"},
+	} {
+		send(fmt.Sprintf("pointer 3 0 0 0 %d %d 0 0", point.x, point.y))
+		for {
+			line := next()
+			if strings.HasPrefix(line, frame) {
+				send("ack")
+				continue
+			}
+			if line != fmt.Sprintf("cursor %d %s", id, point.name) {
+				t.Fatalf("cursor at %d,%d = %q, want %s", point.x, point.y, line, point.name)
+			}
+			break
+		}
+	}
+	send("pointer 1 256 1 1 20 20 0 0")
+	send("pointer 2 0 1 1 20 20 0 0")
+	wait(`"clicked"`, []byte{0, 0, 255, 255})
+	send("text " + base64.StdEncoding.EncodeToString([]byte("λ")))
+	wait(`"λ"`, nil)
+	send("focus 0")
+	send(requestFocus)
+	wait(`[false,true,false]`, nil)
+	send("focus 1")
+	send("message " + base64.StdEncoding.EncodeToString([]byte(`{"payload":"ping"}`)))
+	wait(`"ping"`, nil)
+	// Theme updates must rescale rem units in an already loaded document.
+	for _, tc := range []struct{ size, twice, font string }{
+		{"12.5px", "25px", "sans-serif"},
+		{"15px", "30px", "monospace"},
+	} {
+		theme := fmt.Sprintf(`{"theme":{"size":"%s","font":"%s"}}`, tc.size, tc.font)
+		send("message " + base64.StdEncoding.EncodeToString([]byte(theme)))
+		send("message " + base64.StdEncoding.EncodeToString([]byte(`{"payload":"metrics"}`)))
+		wait(fmt.Sprintf(`["%s","%s","%s"]`, tc.size, tc.twice, tc.font), nil)
+	}
+	send("hide")
+	send("size 300 180 1.5 1")
+	for {
+		line := next()
+		if !strings.HasPrefix(line, frame) {
+			t.Fatal(line)
+		}
+		send("ack")
+		if line == frame+"300 180" {
+			break
+		}
+	}
+	send("edit SelectAll")
+	send("copy")
+	for {
+		line := next()
+		if strings.HasPrefix(line, frame) {
+			send("ack")
+			continue
+		}
+		if line != fmt.Sprintf("copy %d ", id)+base64.StdEncoding.EncodeToString([]byte("λ")) {
+			t.Fatal(line)
+		}
+		break
+	}
+}

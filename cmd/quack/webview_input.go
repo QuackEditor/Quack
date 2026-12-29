@@ -13,6 +13,28 @@ func (a *app) webInput() *webPane {
 	return p
 }
 
+// Translate Ombrine's CSS cursor names to Quack's native SDL shapes.
+func webCursor(name string) int {
+	switch name {
+	case "text", "vertical-text":
+		return cursorText
+	case "pointer":
+		return cursorHand
+	case "move", "all-scroll", "grab", "grabbing":
+		return cursorMove
+	case "ew-resize", "e-resize", "w-resize", "col-resize":
+		return cursorWE
+	case "ns-resize", "n-resize", "s-resize", "row-resize":
+		return cursorNS
+	case "nwse-resize", "nw-resize", "se-resize":
+		return cursorNWSE
+	case "nesw-resize", "ne-resize", "sw-resize":
+		return cursorNESW
+	default:
+		return cursorArrow
+	}
+}
+
 func webModifiers(e event) int {
 	m := 0
 	if e.ctrl {
@@ -27,13 +49,10 @@ func webModifiers(e event) int {
 	return m
 }
 
-// XKB hardware codes and keysyms for the WPE keyboard event API. Committed
-// characters arrive separately through SDL's layout-aware text input.
-var webKeys = map[string][2]int{
-	"Backspace": {22, 0xff08}, "Tab": {23, 0xff09}, "Return": {36, 0xff0d}, "Keypad Enter": {104, 0xff8d},
-	"Delete": {119, 0xffff}, "Home": {110, 0xff50}, "End": {115, 0xff57},
-	"Left": {113, 0xff51}, "Up": {111, 0xff52}, "Right": {114, 0xff53}, "Down": {116, 0xff54},
-	"PageUp": {112, 0xff55}, "PageDown": {117, 0xff56},
+// DOM key names. SDL delivers committed text separately.
+var webKeys = map[string]string{
+	"Backspace": "Backspace", "Tab": "Tab", "Return": "Enter", "Keypad Enter": "Enter",
+	"Delete": "Delete", "Home": "Home", "End": "End", "Left": "ArrowLeft", "Right": "ArrowRight", "Up": "ArrowUp", "Down": "ArrowDown", "PageUp": "PageUp", "PageDown": "PageDown",
 }
 
 func (a *app) webKey(e event) bool {
@@ -79,10 +98,10 @@ func (a *app) webKey(e event) bool {
 		a.focus, a.paint = "code", true
 		return true
 	}
-	// Let WebKit handle navigation and deletion with the original modifiers,
+	// Let Ombrine handle navigation and deletion with the original modifiers,
 	// including Ctrl for words and Ctrl+Shift for word selection.
 	if k, ok := webKeys[e.key]; ok {
-		v.send(p.id, fmt.Sprintf("key %d %d %d", k[0], k[1], webModifiers(e)))
+		v.send(p.id, fmt.Sprintf("key %s %d", k, webModifiers(e)))
 	}
 	return true
 }
@@ -94,7 +113,7 @@ func (a *app) focusWeb(slot int) {
 	a.focus, a.web.focus, a.paint = "web", slot, true
 }
 
-// WPE pointer event types in WPEEvent.h.
+// Pointer kinds shared with the renderer.
 const (
 	webDown = 1 + iota
 	webUp
@@ -151,7 +170,7 @@ func (a *app) webMouse(e event) bool {
 			continue
 		}
 		b := p.area
-		_, move, close, action, guide := p.controls(v.sandboxHelp)
+		_, move, close, action := p.controls()
 		if a.drag == "" && e.y >= b.y-webBar && e.y < b.y && e.x >= b.x && e.x < b.x+b.w {
 			if a.win != nil {
 				a.win.pointer(cursorHand)
@@ -178,7 +197,9 @@ func (a *app) webMouse(e event) bool {
 			continue
 		}
 		if a.win != nil {
-			if v.state != "ready" && (action.has(e.x, e.y) || guide.has(e.x, e.y)) {
+			if v.state == "ready" {
+				a.win.pointer(p.cursor)
+			} else if v.state == "error" && action.has(e.x, e.y) {
 				a.win.pointer(cursorHand)
 			} else {
 				a.win.pointer(cursorArrow)
@@ -186,21 +207,12 @@ func (a *app) webMouse(e event) bool {
 		}
 		if v.state != "ready" {
 			a.paint = true
-			if guide.has(e.x, e.y) && e.kind == evDown && e.button == 1 {
-				// The WebView and its sandbox are local even for SSH projects.
-				a.openOnDesktop(webSandboxGuide)
-			}
-			if action.has(e.x, e.y) && e.kind == evDown && e.button == 1 {
-				switch v.state {
-				case "offer":
-					v.start(true)
-				case "download", "error":
-					v.start(false)
-				}
+			if v.state == "error" && action.has(e.x, e.y) && e.kind == evDown && e.button == 1 {
+				v.start()
 			}
 			return true
 		}
-		// WPE hit tests in surface pixels. WebKit applies page zoom itself.
+		// Ombrine hit tests in surface pixels. Ombrine applies page zoom itself.
 		x := a.px(e.x) + e.xOffsetPx - p.pixels.x
 		y := a.px(e.y) + e.yOffsetPx - p.pixels.y
 		if p.viewport.w != p.pixels.w || p.viewport.h != p.pixels.h {
@@ -208,7 +220,7 @@ func (a *app) webMouse(e event) bool {
 			y = y * p.viewport.h / p.pixels.h
 		}
 		if v.hover != p {
-			// WebKit frames replay the last editor draw list. Rebuild it once
+			// Ombrine frames replay the last editor draw list. Rebuild it once
 			// on entry to clear hover from the previous control.
 			a.paint = true
 			v.hover = p
@@ -236,8 +248,11 @@ func (a *app) webMouse(e event) bool {
 			a.drag, kind = "", webUp
 		case evWheel:
 			kind = webScroll
+			if e.continuous {
+				mods |= 8
+			}
 			distance := a.prefs.wheelDistance(e, 18)
-			dx, dy = -e.dx*distance, e.dy*distance
+			dx, dy = e.dx*distance, -e.dy*distance
 		case evMouse:
 			if e.settled {
 				return true

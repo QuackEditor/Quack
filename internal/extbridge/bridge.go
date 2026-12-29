@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	API        = 11
+	API        = 12
 	MaxMessage = 4 << 20
 	MaxText    = 1 << 20 // of a document, file or edit
 )
@@ -343,3 +343,6 @@ type Background struct {
 	Directory, Entry string
 	Command          []string
 }
+
+// WebFrameBytes bounds each of the two shared RGBA frames.
+const WebFrameBytes = 40 << 20

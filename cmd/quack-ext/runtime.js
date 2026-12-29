@@ -294,6 +294,10 @@ const ui = {
     await call("ui.setProblems", { problems: list })
   },
   notify: (text, level = "info") => call("ui.notify", { text: String(text), level }),
+  async playSound(name = "completion") {
+    need(["completion", "notification", "warning"].includes(name), "Unknown sound")
+    await call("ui.playSound", { name })
+  },
   setStatusCounts: counts => call("ui.setStatusCounts", counts),
   async setStatus(status) {
     if (!status) return call("ui.setStatus", { text: "" })

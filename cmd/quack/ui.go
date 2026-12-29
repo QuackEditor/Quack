@@ -15,7 +15,7 @@ const (
 	oldSidebarWidth     = 260 // the default when projects saved it in pixels
 )
 
-// Start each frame with the full window width. WebKit takes space from
+// Start each frame with the full window width. Ombrine takes space from
 // the editor after the project sidebar has been sized.
 func (a *app) layoutSidebars() {
 	a.web.width = 0
@@ -694,6 +694,11 @@ func (a *app) noticePanel(b box, s string, id symbol) {
 // The welcome animation has its own buffer. Keep the controls, project
 // names and glyphs on the GPU until an input or a resize changes them.
 func (a *app) replayFrame() {
+	for slot, p := range a.web.panes {
+		if p != nil && p.area.w > 0 {
+			a.win.webThumbs(slot, p, max(2, a.px(4)))
+		}
+	}
 	if a.welcome != nil && a.settings == nil && a.win.pondProgram != 0 {
 		a.drawPond(a.welcomeLayout())
 	}

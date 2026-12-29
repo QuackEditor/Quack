@@ -4,16 +4,16 @@ Quack is a small Go code editor for [Linux, macOS, Windows, FreeBSD, NetBSD and 
 
 ## Build and run
 
-The editor and its tests live in [cmd/quack](../cmd/quack). On Linux, run `make` to build `./quack`, the optional [language server helper](#language-servers) `./quack-lsp` and `./quack-ext` for [extensions](extensions.md) and HTTPS downloads. Linux builds also include the [WebView helper](#extension-webviews). Use `make quack` to build the editor and that helper.
+The editor and its tests live in [cmd/quack](../cmd/quack). On Linux, run `make` to build `./quack`, the optional [language server helper](#language-servers) `./quack-lsp` and `./quack-ext` for [extensions](extensions.md) and HTTPS downloads. `quack-ext` also renders [extension WebViews](#extension-webviews).
 
 Quack links SDL3 dynamically. On Linux, Make uses the system development package (`libsdl3-dev` on Ubuntu 26.04 and newer) when pkg-config can find it. Otherwise Make downloads and verifies SDL 3.4.22 and builds a shared library under `.sdl3/`. Keep that directory with the checkout. For a standalone installation, see the [archive instructions](install.md#unix-install).
 
 On Linux, run `make` once before opening the checkout in an editor. Go commands and `gopls` look in `.sdl3/` and then the standard compiler paths. For a custom SDL3 installation, Make uses pkg-config automatically. Pass `-tags=sdl3pkgconfig` to direct Go commands or set it in the language server’s build flags to use pkg-config too.
 
-For a Linux build, use Go 1.26 or newer with cgo, a C compiler, pkg-config, SDL3, Wayland client, X11, Xext, XInput, HarfBuzz and FreeType development headers, OpenGL 3.3 and ripgrep. On Ubuntu with Go already installed, the build and run commands are
+For a Linux build, use Go 1.27 or newer with cgo, a C compiler, pkg-config, SDL3, Wayland client, X11, Xext, XInput, HarfBuzz and FreeType development headers, OpenGL 3.3 and ripgrep. On Ubuntu with Go already installed, the build and run commands are
 
 ```sh
-sudo apt install build-essential pkg-config cmake curl libgl-dev libegl-dev libx11-dev libxext-dev libxi-dev libxrandr-dev libxcursor-dev \
+sudo apt install build-essential pkg-config cmake curl libasound2-dev libpulse-dev libgl-dev libegl-dev libx11-dev libxext-dev libxi-dev libxrandr-dev libxcursor-dev \
   libxfixes-dev libxss-dev libxtst-dev libwayland-dev libxkbcommon-dev libdbus-1-dev libibus-1.0-dev ripgrep xdg-utils \
   libharfbuzz-dev libfreetype-dev libglib2.0-dev fonts-noto-color-emoji fonts-firacode fonts-dejavu-core fontconfig libglib2.0-bin
 make
@@ -108,33 +108,15 @@ If a move stops partway through, look beside the destination for **`.quack-move-
 
 ## Extension WebViews
 
-On Linux x86-64 or ARM64, [extensions](extensions.md#webviews) can open a WebView in a tab or the right sidebar. [Install Quack](install.md#linux) or build with `make`. Keep the executable `quack-webview` beside `quack`. Drag the sidebar's left edge to resize it.
+[Extensions](extensions.md#webviews) can open a WebView in a tab or the right sidebar on Windows, macOS, Linux, NetBSD, OpenBSD and FreeBSD. [Install Quack](install.md) and keep the matching `quack-ext` beside `quack`. Drag the sidebar's left edge to resize it.
 
-Click **Download** the first time you open a WebView. Quack verifies [Nimbra’s WPE WebKit 2.54.5-2 archive](https://github.com/nimbra-mail/desktop/releases/tag/wpe-2.54.5-2) and installs it under `$XDG_DATA_HOME/quack/runtimes` (normally `~/.local/share/quack/runtimes`). The download is about 45 MB on x86-64 and 42 MB on ARM64. The runtime needs system libraries including GLib and libsoup 3, plus Bubblewrap and xdg-dbus-proxy for sandboxing. Extraction uses tar and xz.
+Quack uses [Ombrine](https://github.com/stagas/ombrine) for JavaScript, HTML and CSS. The renderer runs in a separate process and ships with Quack.
 
 You can keep multiple WebView tabs open alongside one WebView in the right sidebar. When you reopen the project or restart Quack, it restores the tab order, pins, active tab and sidebar width. Each extension must still be installed and approved for the project. Close a view to keep it from reopening.
 
 Restored tabs load fresh pages when you first view them. If you open a file or start working while extensions load, the tabs stay in the background.
 
-Each WebView has its own temporary browser session. Press `Escape` to return keyboard focus to the editor. Closing the last view stops the helper. The downloaded runtime stays on disk. The runtime has no automatic runtime updates.
-
-### WebViews on Ubuntu
-
-If Quack says Bubblewrap could not start the sandbox, [Ubuntu's user namespace restrictions](https://documentation.ubuntu.com/release-notes/24.04/#unprivileged-user-namespace-restrictions) may be involved. On the machine running Quack, check the kernel log just after clicking **Retry**.
-
-```sh
-sudo journalctl -k -b --since "2 minutes ago" | grep 'apparmor="DENIED"' | grep 'comm="bwrap"'
-```
-
-On Ubuntu 24.04, a denial for `net_admin` under `unprivileged_userns` means Bubblewrap cannot set up WebKit's private network. [Install the latest Quack DEB](install.md#linux) and run `/usr/bin/quack` after closing the old window. The package loads a profile for `/usr/lib/quack/quack-webview` when there is no existing Bubblewrap profile. The editor and other applications keep their usual permissions.
-
-For an archive or source build, an administrator can use the same profile. Check for an existing Quack or Bubblewrap profile before changing policy.
-
-1. Find the installed helper's absolute path with `realpath /path/to/quack-webview`. Use the copy beside the editor.
-2. Copy `quack/share/quack-webview.apparmor` from the archive or [`packaging/quack-webview.apparmor`](../packaging/quack-webview.apparmor) from the source into a new file at `/etc/apparmor.d/quack-webview`. Replace `/usr/lib/quack/quack-webview` on the profile line with the exact path in double quotes. Avoid wildcards.
-3. Run `sudo apparmor_parser -r -T /etc/apparmor.d/quack-webview` and click **Retry**. To undo a manual installation, run `sudo apparmor_parser -R /etc/apparmor.d/quack-webview` and remove the file you added.
-
-Keep the WebKit sandbox and the system-wide AppArmor restrictions enabled.
+Each WebView has its own temporary browser session. Press `Escape` to return keyboard focus to the editor. Closing the last view stops the helper.
 
 ## Remote folders over SSH
 

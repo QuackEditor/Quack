@@ -46,6 +46,12 @@ func fatal(text string) {
 
 func main() {
 	args := os.Args[1:]
+	if len(args) == 1 && args[0] == "webview" {
+		if err := runWebView(); err != nil {
+			fatal(err.Error())
+		}
+		return
+	}
 	if len(args) == 1 && args[0] == "download" {
 		lowerPriority()
 		var q httpbridge.Request

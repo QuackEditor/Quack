@@ -15,9 +15,7 @@ packaging/update_site.py 0.15.0 path/to/gh-pages-checkout
 
 Every package includes `quack`, `quack-lsp` for language servers and `quack-ext` for extensions and HTTPS downloads. Install the matching `quack-ext` beside `quack`. Downloads use only that copy, since requests can include Git credentials. `quack-lsp` can also be on `PATH`. [The packaging script](../.github/gui/package.py) builds an extension with the finished `quack-ext` on each target, so a broken one stops the release.
 
-Linux packages also include `quack-webview`. It must be executable beside `quack`. The release build uses `make quack-webview` with the GLib development headers and checks the finished archive. WebKit downloads on demand. The AUR recipe also handles older archives that lack `quack-ext` or `quack-webview`.
-
-The Linux archive and DEB carry [the WebView AppArmor profile](quack-webview.apparmor). The DEB's [maintainer script](webview-apparmor.sh) manages a link in `/etc/apparmor.d` on Ubuntu 24.04. Test policy changes in a VM with the default namespace restrictions. See [WebViews on Ubuntu](../docs/guide.md#webviews-on-ubuntu).
+All desktop packages ship the Ombrine renderer inside `quack-ext`, built with `-tags=quack`. Keep it beside `quack` for extension WebViews.
 
 ## deb and rpm
 

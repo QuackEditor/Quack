@@ -11,7 +11,7 @@ description: A tiny, lightning-fast code editor
 homepage: https://quackeditor.com/
 license: MIT
 
-# Keep the bundled SDL3 and all three helpers beside the editor.
+# Keep the bundled SDL3 and both helpers beside the editor.
 contents:
   - src: stage/quack/quack
     dst: /usr/lib/quack/quack
@@ -19,11 +19,6 @@ contents:
     dst: /usr/lib/quack/quack-lsp
   - src: stage/quack/quack-ext
     dst: /usr/lib/quack/quack-ext
-  - src: stage/quack/quack-webview
-    dst: /usr/lib/quack/quack-webview
-  - src: stage/quack/share/quack-webview.apparmor
-    dst: /usr/share/quack/quack-webview.apparmor
-    packager: deb
   - src: stage/quack/quack-libs/libSDL3.so.0
     dst: /usr/lib/quack/quack-libs/libSDL3.so.0
   - src: /usr/lib/quack/quack
@@ -47,8 +42,7 @@ contents:
 overrides:
   deb:
     scripts:
-      postinstall: packaging/webview-apparmor.sh
-      preremove: packaging/webview-apparmor.sh
+      preinstall: packaging/cleanup-webview.sh
     depends:
       - libc6 (>= 2.38)
       - fontconfig
@@ -71,19 +65,10 @@ overrides:
       - ripgrep
       - xdg-utils
     recommends:
-      - bubblewrap
       - fonts-firacode
       - fonts-noto-color-emoji
       - git
-      - libatk-bridge2.0-0t64
-      - libepoxy0
-      - liblcms2-2
-      - libsoup-3.0-0
-      - libwebpdemux2
-      - libwebpmux3
       - openssh-client
-      - xdg-dbus-proxy
-      - xz-utils
       - zenity
   # Library and file names work on both Fedora and openSUSE.
   rpm:
@@ -109,15 +94,6 @@ overrides:
       - /usr/bin/rg
       - /usr/bin/xdg-open
     recommends:
-      - /usr/bin/bwrap
-      - /usr/bin/xdg-dbus-proxy
-      - /usr/bin/xz
-      - libatk-bridge-2.0.so.0()(64bit)
-      - libepoxy.so.0()(64bit)
-      - liblcms2.so.2()(64bit)
-      - libsoup-3.0.so.0()(64bit)
-      - libwebpdemux.so.2()(64bit)
-      - libwebpmux.so.3()(64bit)
       - git
       - openssh-clients
       - zenity

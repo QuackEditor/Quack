@@ -1,6 +1,6 @@
 // Runs before the packaged page, in a WebView with no remote navigation.
 (() => {
-  const send = value => window.webkit.messageHandlers.quack.postMessage(value)
+  const send = value => window.postHostMessage(value)
   const listeners = new Set()
   const decoder = new TextDecoder()
   window.quack = Object.freeze({

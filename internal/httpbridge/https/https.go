@@ -71,14 +71,6 @@ func Serve(ctx context.Context, q httpbridge.Request, out io.Writer, transport h
 			return errors.New("invalid image address")
 		}
 		client.Transport = &http.Transport{DialContext: (&net.Dialer{Control: publicAddress}).DialContext}
-	case httpbridge.WebView:
-		// GitHub redirects the pinned archive to a signed asset URL.
-		client.CheckRedirect = func(next *http.Request, via []*http.Request) error {
-			if len(via) >= 10 || next.URL.Scheme != "https" || next.URL.User != nil {
-				return http.ErrUseLastResponse
-			}
-			return nil
-		}
 	default:
 		return errors.New("unknown download")
 	}

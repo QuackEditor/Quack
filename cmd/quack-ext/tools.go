@@ -150,7 +150,7 @@ func check(dir string) *report {
 		} else {
 			if m.InlineHints {
 				registered, err := x.function(x.api, "hasHints")()
-				if err != nil || !registered.ToBoolean() {
+				if err != nil || !registered.BoolValue() {
 					r.add("inlineHints", errors.New("Call inlineHints.register in activate"))
 				}
 			}
@@ -331,13 +331,13 @@ func runTests(dir string) *report {
 				break
 			}
 			v, _ := x.function(x.testing, "count")()
-			if count = int(v.ToInteger()); count == 0 {
+			if count = int(v.Float()); count == 0 {
 				r.Problems = append(r.Problems, problem{Code: "tests", File: file, Line: 1, Column: 1, Message: "The file has no tests"})
 				x.stop()
 				break
 			}
 			names, _ := x.function(x.testing, "names")()
-			t := testResult{Name: strings.Split(names.String(), "\n")[i]}
+			t := testResult{Name: strings.Split(names.StringValue(), "\n")[i]}
 			start := time.Now()
 			err := x.runTest(i)
 			t.Millis = time.Since(start).Milliseconds()
@@ -357,7 +357,7 @@ func (m *machine) runTest(i int) error {
 	defer m.stop()
 	result := make(chan error, 2)
 	err := m.guard(func() error {
-		v, err := m.function(m.testing, "start")(i)
+		v, err := m.function(m.testing, "start")(num(i))
 		if err == nil {
 			m.settle(v, func(_ json.RawMessage, err error) { result <- err })
 		}

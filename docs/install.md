@@ -66,14 +66,7 @@ sudo apt install libgl1 libegl1 libx11-6 libxext6 libxi6 libxrandr2 libxcursor1 
   libharfbuzz0b libfreetype6 fonts-noto-color-emoji fonts-firacode fonts-dejavu-core fontconfig libglib2.0-bin zenity
 ```
 
-For [WebViews](guide.md#extension-webviews), keep `quack-webview` beside `quack`. Quack offers to download WebKit on first use. If you installed from the archive or skipped recommended packages on Ubuntu or Debian, install these dependencies too.
-
-```sh
-sudo apt install bubblewrap xdg-dbus-proxy xz-utils libsoup-3.0-0 libatk-bridge2.0-0t64 \
-  libepoxy0 liblcms2-2 libwebpdemux2 libwebpmux3
-```
-
-On Ubuntu 24.04, the DEB also sets up [WebView sandbox permissions](guide.md#webviews-on-ubuntu). Follow that guide if you use the archive and Bubblewrap cannot start.
+Keep `quack-ext` beside `quack` for [extension WebViews](guide.md#extension-webviews).
 
 ## FreeBSD
 
@@ -129,12 +122,9 @@ In your downloads folder, replace the example filename with the archive you down
 tar -xzf quack-linux-amd64.tar.gz
 mkdir -p "$HOME/.local/bin"
 install -m 755 quack/quack quack/quack-lsp quack/quack-ext "$HOME/.local/bin/"
-if [ -f quack/quack-webview ]; then
-  install -m 755 quack/quack-webview "$HOME/.local/bin/"
-fi
 ```
 
-Keep the matching `quack-ext` beside `quack` for [extensions](extensions.md), remote Git avatars, registry and Markdown images, and the Linux WebView runtime download. Local editing and initials work without it. You can omit `quack-lsp` if you don’t use [language servers](guide.md#language-servers).
+Keep the matching `quack-ext` beside `quack` for [extensions](extensions.md), remote Git avatars, registry and Markdown images, and extension WebViews. Local editing and initials work without it. You can omit `quack-lsp` if you don’t use [language servers](guide.md#language-servers).
 
 **On NetBSD**, install the bundled SDL3 library for OpenGL support. **On Linux**, do this only if you don’t have system SDL3. Skip this step for older archives without a `quack-libs` folder.
 

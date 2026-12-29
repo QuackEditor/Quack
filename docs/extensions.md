@@ -116,7 +116,7 @@ Output accepts Unicode and ANSI SGR colors, bold, dim, italic and underline. Sty
 
 ### WebViews
 
-On local Linux projects, API 7 extensions can open a packaged page in the right sidebar or an editor tab. The first use may offer to [download the WebView runtime](guide.md#extension-webviews). Click the icon beside **×** in the heading to move the page to a tab or dock it on the right. You can keep several WebView tabs open at once, including different views from the same extension. Opening the same view again reveals or moves it. Switching tabs and docking preserve the page, its draft and any running program. The right sidebar holds one WebView. Move it to a tab or close it before docking another.
+In local projects, API 7 extensions can open a packaged page in the right sidebar or an editor tab. [Ombrine](guide.md#extension-webviews) renders the page in a separate `quack-ext` process. Click the icon beside **×** in the heading to move the page to a tab or dock it on the right. You can keep several WebView tabs open at once, including different views from the same extension. Opening the same view again reveals or moves it. Switching tabs and docking preserve the page, its draft and any running program. The right sidebar holds one WebView. Move it to a tab or close it before docking another.
 
 A WebView can also own one interactive program. The project approval lists its command. The program runs in the project directory with your account's access. The extension can send it input and read its output. Closing the page, reloading extensions or revoking permission ends the program.
 
@@ -132,7 +132,7 @@ commands.register("chat", {
 })
 ```
 
-The packaged page uses `window.quack.postMessage(value)` to send JSON up to 64 KiB and `window.quack.onMessage(fn)` to receive JSON up to 256 KiB. Register the listener before DOMContentLoaded. Ordinary browser pages have no bridge. The editor supplies CSS variables including `--quack-background`, `--quack-foreground`, `--quack-accent`, `--quack-font` and `--quack-size`.
+The packaged page uses `window.quack.postMessage(value)` to send JSON up to 64 KiB and `window.quack.onMessage(fn)` to receive JSON up to 256 KiB. Register the listener before DOMContentLoaded. Pages cannot navigate away or access the network directly. Route requests through the extension and its declared permissions. The editor supplies CSS variables including `--quack-background`, `--quack-foreground`, `--quack-accent`, `--quack-font` and `--quack-size`.
 
 Call `view.startProcess` in `onOpen` with an ID from `permissions.processes` to exchange newline-delimited JSON. Each entry is a fixed array of program and arguments. Keep session state on the extension side and restore the page if a browser recovery calls `onOpen` again. See the [API types](../extensions/sdk/quack.d.ts) for the callbacks and the fake editor.
 

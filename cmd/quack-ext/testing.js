@@ -12,7 +12,7 @@ const fresh = () => ({
   symbols: [], diagnostics: [], copied: [], previews: [], diff: { patch: "", truncated: false, skippedDrafts: 0 },
   projectStorage: new Map(), drafts: [], changes: [],
   active: undefined, documents: new Map(), files: new Map(), routes: [], requests: [], answers: [],
-  outputs: new Map(), notices: [], opened: [], pages: [], refreshed: [], status: null, statusCounts: {}, view: undefined, storage: new Map(),
+  outputs: new Map(), notices: [], sounds: [], opened: [], pages: [], refreshed: [], status: null, statusCounts: {}, view: undefined, storage: new Map(),
   git: undefined, accounts: new Map(), links: [], checkouts: [], pushReviews: 0, ran: [], programs: new Map(), executed: [], targets: [], formats: [], problems: [],
 })
 state = fresh()
@@ -316,6 +316,7 @@ const methods = {
   ...values("storage", "storage"),
   ...values("storage.project", "projectStorage"),
   "ui.notify": n => { state.notices.push(n); return null },
+  "ui.playSound": ({ name }) => { state.sounds.push(name); return null },
   "ui.output": ({ name, action, text }) => {
     if (action === "show") state.shownOutput = name
     else state.outputs.set(name, (action === "append" ? state.outputs.get(name) || "" : "") + (text || ""))
@@ -392,6 +393,7 @@ const editor = {
   get pushReviews() { return state.pushReviews },
   get requests() { return state.requests },
   get notices() { return state.notices },
+  get sounds() { return state.sounds },
   get opened() { return state.opened },
   output(name) { return state.outputs.get(name) || "" },
   get shownOutput() { return state.shownOutput },

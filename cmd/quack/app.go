@@ -1108,6 +1108,7 @@ func (a *app) finishMove() {
 func (a *app) tick() {
 	if a.web.client != nil {
 		a.pollWeb()
+		a.web.advanceIndicators(time.Now())
 	}
 	if a.completion != nil || a.wordLookup != nil {
 		a.pollWordHint()
@@ -1246,7 +1247,7 @@ func (a *app) tick() {
 
 // These animations share the display's frame clock.
 func (a *app) animating() bool {
-	return a.scrolling() || !a.tabRow.last.IsZero() || a.tipMotion != nil
+	return a.web.fading || a.scrolling() || !a.tabRow.last.IsZero() || a.tipMotion != nil
 }
 
 func (a *app) wait() int {

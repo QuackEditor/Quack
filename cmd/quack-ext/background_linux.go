@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net"
 	"os"
 	"os/exec"
@@ -12,8 +11,8 @@ import (
 	"syscall"
 	"time"
 
+	"browser/js"
 	"github.com/QuackEditor/Quack/internal/extbridge"
-	"github.com/dop251/goja"
 )
 
 // The worker owns one approved program and one isolated synchronous adapter.
@@ -104,16 +103,16 @@ func serveBackground(l *net.UnixListener, cfg extbridge.Background) error {
 	if err != nil {
 		return err
 	}
-	vm := goja.New()
+	vm := js.New()
+	vm.SetMemoryLimit(memoryLimit)
 	// Enforce the same callback budget even during module initialization.
 	watchdog := time.AfterFunc(callbackLimit, func() { vm.Interrupt("Background handler timed out") })
 	defer watchdog.Stop()
-	value, err := vm.RunString("(function(){const module={exports:{}};" + string(bundle) + "\n;return module.exports.handle})()")
+	value, err := vm.RunScript("background.js", "(function(){const module={exports:{}};"+string(bundle)+"\n;return module.exports.handle})()")
 	if err != nil {
 		return err
 	}
-	handle, ok := goja.AssertFunction(value)
-	if !ok {
+	if !value.IsCallable() {
 		return errors.New("Background entry must export handle")
 	}
 	watchdog.Stop()
@@ -187,30 +186,33 @@ func serveBackground(l *net.UnixListener, cfg extbridge.Background) error {
 	var status workerStatus
 	status.install(cfg, vm, port)
 	defer status.close()
-	encode := func(v goja.Value) string {
-		b, e := json.Marshal(v)
-		if e != nil || len(b) > extbridge.MaxText {
-			panic(vm.NewTypeError("Expected up to 1 MiB of JSON"))
-		}
-		return string(b)
+	bindMessage := func(name string, deliver func(string) error) {
+		bindings{vm, port}.bind(name, 1, func(a []js.Value) (js.Value, error) {
+			text, err := vm.JSONStringify(a[0])
+			if err != nil || len(text) > extbridge.MaxText || !json.Valid([]byte(text)) {
+				return js.Undefined, vm.NewError(js.TypeError, "Expected up to 1 MiB of JSON")
+			}
+			return js.Undefined, deliver(text)
+		})
 	}
-	port.Set("send", func(v goja.Value) {
+	bindMessage("send", func(text string) error {
 		select {
-		case commands <- encode(v):
+		case commands <- text:
+			return nil
 		default:
-			panic(vm.NewTypeError("Program input queue full"))
+			return vm.NewError(js.TypeError, "Program input queue full")
 		}
 	})
-	port.Set("post", func(v goja.Value) {
-		if client == nil {
-			return
+	bindMessage("post", func(text string) error {
+		if client != nil {
+			// A stalled editor must not block the adapter or kill the program.
+			select {
+			case posts <- text:
+			default:
+				client.Close()
+			}
 		}
-		// A stalled editor must not block the adapter or kill the program.
-		select {
-		case posts <- encode(v):
-		default:
-			client.Close()
-		}
+		return nil
 	})
 	// Give the editor time to attach, and coalesce a quick close/reopen.
 	idle := time.NewTimer(10 * time.Second)
@@ -249,17 +251,20 @@ func serveBackground(l *net.UnixListener, cfg extbridge.Background) error {
 					client = nil
 				}
 			}
-			event := vm.NewObject()
-			event.Set("type", e.kind)
-			if e.data != "" {
-				var payload any
-				if err := json.Unmarshal([]byte(e.data), &payload); err != nil {
-					return fmt.Errorf("background %s: %w", e.kind, err)
-				}
-				event.Set("message", payload)
-			}
 			watchdog.Reset(callbackLimit)
-			result, err := handle(goja.Undefined(), event, port)
+			event := bindings{vm, vm.NewObject()}
+			event.set("type", js.String(e.kind))
+			if e.data != "" {
+				payload, err := vm.JSONParse(e.data)
+				if err != nil {
+					return err
+				}
+				event.set("message", payload)
+			}
+			result, err := vm.Call(value, js.Undefined, event.obj.Value(), port.Value())
+			if err == nil {
+				err = vm.RunJobsErr()
+			}
 			watchdog.Stop()
 			if err != nil {
 				return err
@@ -268,7 +273,7 @@ func serveBackground(l *net.UnixListener, cfg extbridge.Background) error {
 				return errors.New("Background handler exceeded memory limit")
 			}
 			prev := busy
-			busy = result.SameAs(vm.ToValue(true))
+			busy = result.BoolValue()
 			if client != nil || busy {
 				idle.Stop()
 			} else if prev || e.kind == "detach" {

@@ -55,6 +55,7 @@ test("editor", async () => {
   assert.equal(editor.ran, ["save"])
   assert.equal(editor.notices, [{ text: "2.0 ME", level: "info" }])
   assert.equal(editor.status, { text: "Done", command: "editor" })
+  assert.equal(editor.statusCounts, { edits: 1 })
   assert.equal(editor.pages, [{ title: "Page", markdown: "# A" }])
   assert.equal(editor.opened, [{ path: "b.txt", position: { line: 1, character: 2 } }])
   assert.equal(editor.view, "list")

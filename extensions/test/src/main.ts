@@ -23,6 +23,7 @@ async function useEditor(ctx: CommandContext): Promise<void> {
   const name = await ctx.prompt({ title: "Name", value: "x" })
   await ui.notify(`${choice?.toFixed(1)} ${name?.toUpperCase()}`)
   await ui.setStatus({ text: "Done", command: "editor" })
+  await ui.setStatusCounts({ edits: 1 })
   await ctx.showPage({ title: "Page", markdown: await project.readFile("a.md", { signal: ctx.signal }) })
   await ctx.open("b.txt", { line: 1, character: 2 })
   await ctx.showView("list")

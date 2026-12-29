@@ -18,6 +18,10 @@ import (
 	"golang.org/x/image/math/fixed"
 )
 
+func shareImageURL(url string, data []byte) string {
+	return fmt.Sprintf("%sshare.jpg?v=%.8x", url, sha256.Sum256(data))
+}
+
 func (p *page) writeShareImage(dir string, mirrored bool) error {
 	var data []byte
 	var err error
@@ -29,7 +33,7 @@ func (p *page) writeShareImage(dir string, mirrored bool) error {
 	if err != nil {
 		return fmt.Errorf("share image for %s: %w", p.Title, err)
 	}
-	p.ShareURL = fmt.Sprintf("%sshare.jpg?v=%.8x", p.URL(), sha256.Sum256(data))
+	p.ShareURL = shareImageURL(p.URL, data)
 	return os.WriteFile(filepath.Join(dir, p.Path, "share.jpg"), data, 0644)
 }
 

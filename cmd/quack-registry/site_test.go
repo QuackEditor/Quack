@@ -173,8 +173,8 @@ func TestDirectorySharing(t *testing.T) {
 	if err := generateSite(&idx, root, server.URL, ""); err != nil {
 		t.Fatal(err)
 	}
-	for _, id := range []string{"", e.ID, other.ID} {
-		dir := filepath.Join(root, "extensions", id)
+	for _, path := range []string{"themes", "extensions", "extensions/" + e.ID, "extensions/" + other.ID} {
+		dir := filepath.Join(root, path)
 		b, err := os.ReadFile(filepath.Join(dir, "index.html"))
 		if err != nil {
 			t.Fatal(err)
@@ -186,41 +186,45 @@ func TestDirectorySharing(t *testing.T) {
 		}
 		img, err := jpeg.Decode(bytes.NewReader(data))
 		if err != nil || img.Bounds() != image.Rect(0, 0, 1200, 630) {
-			t.Fatalf("%s: expected a 1200x630 share image, got error %v", id, err)
+			t.Fatalf("%s: expected a 1200x630 share image, got error %v", path, err)
 		}
-		url := directoryURL
-		if id != "" {
-			url += id + "/"
-		}
+		url := "https://quackeditor.com/" + path + "/"
 		share := fmt.Sprintf("%sshare.jpg?v=%.8x", url, sha256.Sum256(data))
 		for _, want := range []string{
 			`rel="canonical" href="` + url + `"`, `property="og:url" content="` + url + `"`,
 			`property="og:image" content="` + share + `"`, `name="twitter:image" content="` + share + `"`,
-			`name="twitter:card" content="summary_large_image"`, `property="og:image:alt"`,
+			`name="twitter:card" content="summary_large_image"`, `property="og:image:alt"`, `name="twitter:image:alt"`,
+			`property="og:image:width" content="1200"`, `property="og:image:height" content="630"`,
 		} {
 			if strings.Count(html, want) != 1 {
-				t.Errorf("%s: missing or duplicate %s", id, want)
+				t.Errorf("%s: missing or duplicate %s", path, want)
 			}
 		}
 		_, rest, _ := strings.Cut(html, `<script type="application/ld+json">`)
 		raw, _, _ := strings.Cut(rest, "</script>")
 		var metadata map[string]any
 		if err := json.Unmarshal([]byte(raw), &metadata); err != nil || metadata["url"] != url || metadata["image"] != share {
-			t.Fatalf("%s: invalid structured data %s", id, raw)
+			t.Fatalf("%s: invalid structured data %s", path, raw)
 		}
-		switch id {
-		case "":
+		switch path {
+		case "themes":
+			if metadata["@type"] != "CollectionPage" || metadata["name"] != "Quack Themes" ||
+				!strings.Contains(html, `property="og:title" content="Quack Themes"`) ||
+				!strings.Contains(html, `name="twitter:title" content="Quack Themes"`) {
+				t.Error("missing theme gallery metadata")
+			}
+		case "extensions":
 			if metadata["@type"] != "CollectionPage" || !strings.Contains(raw, directoryURL+e.ID+"/") {
 				t.Error("directory must list extension pages")
 			}
-		case e.ID:
+		case "extensions/" + e.ID:
 			if metadata["@type"] != "SoftwareApplication" || metadata["name"] != e.Name || metadata["description"] != e.Description {
 				t.Error("missing or unescaped extension metadata")
 			}
 			if r, g, b, _ := img.At(600, 300).RGBA(); r < 60000 || g > 5000 || b > 5000 {
 				t.Error("missing red extension icon")
 			}
-		case other.ID:
+		case "extensions/" + other.ID:
 			if !strings.Contains(html, "install "+other.Name) {
 				t.Error("missing fallback description")
 			}

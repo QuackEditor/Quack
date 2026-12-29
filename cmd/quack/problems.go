@@ -311,13 +311,13 @@ func sortProblems(items []lspbridge.Diagnostic) []lspbridge.Diagnostic {
 	return list
 }
 
-// The panel stays up in files without a language server, such as a README.
+// Diagnostics belong to the project, even when the active tab has no document.
 func (a *app) showsProblems() bool {
 	if a.session == nil {
 		return false
 	}
 	servers := a.muteProblems()
-	if a.settings != nil || a.remote != nil || a.doc() == nil || a.doc().readOnly {
+	if a.settings != nil || a.remote != nil {
 		return false
 	}
 	return servers || len(a.session.problems.published) > 0
@@ -401,14 +401,10 @@ func (a *app) problemsLimits() (space, least, most int) {
 }
 
 func (a *app) problemsHeight() int {
-	if a.session == nil {
+	if a.session == nil || a.settings != nil || !a.logs.visible && !a.ProblemsPanel {
 		return 0
 	}
-	if a.logs.visible || a.ProblemsPanel && a.logs.current != nil {
-		if a.settings != nil || a.merging() != nil || a.compactReview() || a.page() != nil || a.overview() != nil {
-			return 0
-		}
-	} else if !a.ProblemsPanel || !a.showsProblems() || len(a.session.problems.shown) == 0 {
+	if a.logs.current == nil && (!a.showsProblems() || len(a.session.problems.shown) == 0) {
 		return 0
 	}
 	share := a.ProblemsShare
@@ -593,7 +589,7 @@ func (a *app) problemAt(x, y int) int {
 // The row of the problem that the caret is at or just past on its line.
 func (a *app) currentProblem(rows []problemRow) int {
 	d, name := a.doc(), a.activeName()
-	if d.binary() {
+	if d == nil || d.readOnly || d.binary() {
 		return -1
 	}
 	head := d.main().Head
@@ -624,7 +620,7 @@ func (a *app) openProblem(i int) {
 		return
 	}
 	from, start := a.location(), r.item.Range.Start
-	if r.name != a.activeName() {
+	if r.name != a.activeName() || a.doc() == nil || a.revision != nil {
 		if !a.projectFile(r.name) {
 			a.message("This file is outside the project or missing")
 			return

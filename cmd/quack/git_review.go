@@ -422,7 +422,7 @@ func (a *app) reviewMouse(e event) bool {
 		}
 		return e.kind != evWheel
 	}
-	if e.x <= a.Width+splitGrab || e.y < a.barHeight() || e.y >= a.contentBottom() || e.kind == evWheel {
+	if e.x <= a.Width+splitGrab || e.y < a.barHeight() || e.y >= a.editorBottom() || a.problemsHandle().has(e.x, e.y) || e.kind == evWheel {
 		return false
 	}
 	if e.kind == evMouse {

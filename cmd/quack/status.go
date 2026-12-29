@@ -268,6 +268,23 @@ func (a *app) drawStatusFile(x, right int, name string) {
 	a.full()
 }
 
+func (a *app) drawProblemCount(b box, label string, errors int) {
+	s, mid := &a.status, b.y+b.h/2
+	s.problems = b
+	// Everything takes the color of the worst problem.
+	severity := lspbridge.Warning
+	if errors > 0 {
+		severity = lspbridge.Error
+	}
+	fg := a.diagnosticColor(severity)
+	a.drawStatusButton(s.problems, false)
+	if a.problemsHeight() > 0 && !a.logs.visible {
+		a.statusUnderline(s.problems, fg)
+	}
+	a.badge(b.x+17, mid, 7, problemIcon(severity), fg)
+	a.note(b.x+29, mid+4, label, fg)
+}
+
 func (a *app) drawStatus() {
 	s, d := &a.status, a.doc()
 	s.git, s.branch, s.branches, s.wrap, s.language, s.format, s.problems = box{}, box{}, box{}, box{}, box{}, box{}, box{}
@@ -322,7 +339,18 @@ func (a *app) drawStatus() {
 	if s.menu != statusColor && (!fileControls || d.binary()) {
 		s.menu = 0
 	}
+	errors, warnings := a.problemCounts()
+	problems := errors + warnings
 	if !fileControls {
+		if problems > 0 {
+			label := plural(problems, "problem")
+			if right-a.width(&a.small, label)-38 < 190 {
+				label = strconv.Itoa(problems)
+			}
+			w := a.width(&a.small, label) + 38
+			right -= w
+			a.drawProblemCount(box{right, top, w, statusHeight}, label, errors)
+		}
 		s.path, s.cursor, s.indent, s.root = box{}, box{}, box{}, nil
 		x := a.drawBranch(mid, right-190)
 		if p := a.page(); p != nil {
@@ -356,8 +384,6 @@ func (a *app) drawStatus() {
 	if detail != "" {
 		reserve += measure(detail) + 12
 	}
-	errors, warnings := a.problemCounts()
-	problems := errors + warnings
 	problemsLabel, problemsW := plural(problems, "problem"), 0
 	if problems > 0 {
 		problemsW = measure(problemsLabel) + 38
@@ -442,19 +468,7 @@ func (a *app) drawStatus() {
 			saved -= problemsW
 		}
 		right -= problemsW
-		s.problems = box{right, top, problemsW, statusHeight}
-		// Everything takes the color of the worst problem.
-		severity := lspbridge.Warning
-		if errors > 0 {
-			severity = lspbridge.Error
-		}
-		fg := a.diagnosticColor(severity)
-		a.drawStatusButton(s.problems, false)
-		if a.problemsHeight() > 0 && !a.logs.visible {
-			a.statusUnderline(s.problems, fg)
-		}
-		a.badge(right+17, mid, 7, problemIcon(severity), fg)
-		a.note(right+29, mid+4, problemsLabel, fg)
+		a.drawProblemCount(box{right, top, problemsW, statusHeight}, problemsLabel, errors)
 	}
 	if detail != "" {
 		w := measure(detail)

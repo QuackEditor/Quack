@@ -834,7 +834,7 @@ func (a *app) overviewMouse(e event) bool {
 		}
 		return true
 	}
-	if e.x <= a.Width+splitGrab || e.y < a.barHeight() || e.y >= a.contentBottom() {
+	if e.x <= a.Width+splitGrab || e.y < a.barHeight() || e.y >= a.editorBottom() || a.problemsHandle().has(e.x, e.y) {
 		return false
 	}
 	r, ok := a.overviewAt(e.x, e.y)

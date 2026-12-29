@@ -400,7 +400,7 @@ type mergeFrame struct {
 }
 
 func (a *app) mergeLimits() (space, least, most int) {
-	space = max(0, a.contentBottom()-a.barHeight())
+	space = max(0, a.editorBottom()-a.barHeight())
 	least = revisionBar + mergeMinRows*a.lh
 	return space, least, max(least, space-revisionBar-mergeMinRows*a.lh)
 }

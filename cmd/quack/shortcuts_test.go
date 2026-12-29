@@ -184,6 +184,9 @@ func TestPresetShortcuts(t *testing.T) {
 	pressKeys(a, "Ctrl+K Ctrl+C")
 	checkText(t, a, "// one\ntwo\n")
 	pressKeys(a, "Ctrl+K S")
+	if a.saving == nil || !a.finishSave(true) {
+		t.Fatal("Save All did not finish")
+	}
 	a.typed("s")
 	checkText(t, a, "// one\ntwo\n")
 	pressKeys(a, "Ctrl+K Ctrl+Y")

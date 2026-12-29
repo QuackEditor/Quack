@@ -293,11 +293,11 @@ func (r *webRenderer) command(line string) error {
 		case "edit":
 			switch arg {
 			case "SelectAll":
-				p.key("a", "", platform.ModCtrl)
+				p.key("a", "", webAccelerator())
 			case "Undo":
-				p.key("z", "", platform.ModCtrl)
+				p.key("z", "", webAccelerator())
 			case "Redo":
-				p.key("Z", "", platform.ModCtrl|platform.ModShift)
+				p.key("Z", "", webAccelerator()|platform.ModShift)
 			}
 		case "key":
 			name, flags, _ := strings.Cut(arg, " ")
@@ -310,10 +310,18 @@ func (r *webRenderer) command(line string) error {
 	return nil
 }
 
+// Quack uses the same shortcut flag for Command on macOS and Ctrl elsewhere.
+func webAccelerator() platform.Mods {
+	if runtime.GOOS == "darwin" {
+		return platform.ModMeta
+	}
+	return platform.ModCtrl
+}
+
 func webMods(flags int) platform.Mods {
 	var mods platform.Mods
 	if flags&1 != 0 {
-		mods |= platform.ModCtrl
+		mods |= webAccelerator()
 	}
 	if flags&2 != 0 {
 		mods |= platform.ModShift

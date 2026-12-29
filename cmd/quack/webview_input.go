@@ -183,7 +183,13 @@ func (a *app) webMouse(e event) bool {
 			}
 			return true
 		}
-		x, y := e.x-b.x, e.y-b.y
+		// WPE hit tests in surface pixels. WebKit applies page zoom itself.
+		x := a.px(e.x) + e.xOffsetPx - p.pixels.x
+		y := a.px(e.y) + e.yOffsetPx - p.pixels.y
+		if p.viewport.w != p.pixels.w || p.viewport.h != p.pixels.h {
+			x = x * p.viewport.w / p.pixels.w
+			y = y * p.viewport.h / p.pixels.h
+		}
 		if v.hover != p {
 			v.hover = p
 			v.send(p.id, fmt.Sprintf("pointer %d 0 0 0 %d %d 0 0", webEnter, x, y))

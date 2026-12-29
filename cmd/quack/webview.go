@@ -49,8 +49,8 @@ type webPane struct {
 	id              int // low bit selects shared buffer, remaining bits distinguish reopens
 	texture         uint32
 	texW, texH      int
-	area            box
-	scale           float64
+	area, pixels    box // logical controls and snapped framebuffer bounds
+	viewport        webViewport
 	opened, focused bool
 }
 
@@ -261,12 +261,15 @@ func (a *app) pollWeb() {
 						v.fail(fmt.Errorf("Invalid WebView frame"))
 						return
 					}
-					if p.texture == 0 {
-						a.paint = true
-					} else {
-						v.repaint = true
+					// A resize can overtake a frame already in the pipe.
+					if w == p.viewport.w && h == p.viewport.h {
+						if w != p.texW || h != p.texH {
+							a.paint = true
+						} else {
+							v.repaint = true
+						}
+						p.upload(w, h, e.pixels[slot*webCapacity:][:w*h*4])
 					}
-					p.upload(w, h, e.pixels[slot*webCapacity:][:w*h*4])
 				}
 				v.send(id, "ack")
 				continue
@@ -309,6 +312,33 @@ func (a *app) reserveWebSide() {
 	}
 }
 
+type webViewport struct {
+	w, h int
+	zoom float64
+}
+
+// Use the same rounded edges for WPE and GL. The logical window size rounds
+// up, so the last column or row can extend beyond the actual framebuffer.
+func (a *app) webPixels(area box) box {
+	r := a.rect(area)
+	if a.win != nil && a.win.pixelW > 0 && a.win.pixelH > 0 {
+		r.w = min(r.w, a.win.pixelW-r.x)
+		r.h = min(r.h, a.win.pixelH-r.y)
+	}
+	return r
+}
+
+func webSize(r box, s scale) webViewport {
+	v := webViewport{r.w, r.h, float64(s)}
+	// Only oversized views need a lower resolution shared frame.
+	if n := r.w * r.h; n > webCapacity/4 {
+		f := math.Sqrt(float64(webCapacity/4) / float64(n))
+		v.w, v.h = max(1, int(float64(r.w)*f)), max(1, int(float64(r.h)*f))
+		v.zoom *= f
+	}
+	return v
+}
+
 func (a *app) layoutWeb() {
 	v := &a.web
 	if v.client == nil {
@@ -328,18 +358,18 @@ func (a *app) layoutWeb() {
 				area = box{a.Width, top, a.w - a.Width, a.editorBottom() - top}
 			}
 		}
-		if area.w <= 0 || area.h <= 0 {
-			area = box{}
+		pixels := a.webPixels(area)
+		if pixels.w <= 0 || pixels.h <= 0 {
+			area, pixels = box{}, box{}
 		}
-		old := p.area
-		p.area = area
+		old := p.viewport
+		p.area, p.pixels = area, pixels
+		p.viewport = webSize(pixels, a.scale)
 		if v.state == "ready" {
 			a.updateWebTheme(p)
 			if area.w > 0 {
-				density := min(float64(a.scale), math.Sqrt(float64(webCapacity/4)/float64((area.w+2)*(area.h+2))))
-				if !p.opened || area.w != old.w || area.h != old.h || density != p.scale {
-					v.send(p.id, fmt.Sprintf("size %d %d %.5f 1", area.w, area.h, density))
-					p.scale = density
+				if size := p.viewport; !p.opened || size != old {
+					v.send(p.id, fmt.Sprintf("size %d %d %.5f 1", size.w, size.h, size.zoom))
 					if !p.opened {
 						p.opened = true
 						v.send(p.id, "html "+p.extension.html)
@@ -386,6 +416,21 @@ func (p *webPane) controls(sandboxHelp bool) (titleBox, move, close, action, gui
 	return
 }
 
+func (a *app) drawWebTexture(p *webPane) {
+	r := p.pixels
+	stretch := 0
+	if p.texW != p.viewport.w || p.texH != p.viewport.h {
+		// Keep the previous frame at native size until WPE catches up.
+		if p.texW < r.w || p.texH < r.h {
+			a.fillBox(p.area, a.bg)
+		}
+		r.w, r.h = min(r.w, p.texW), min(r.h, p.texH)
+	} else if r.w != p.texW || r.h != p.texH {
+		stretch = 1 // shared frame size limit
+	}
+	a.emit(r.x, r.y, r.w, r.h, -4-p.id%2, stretch, 0)
+}
+
 func (a *app) drawWeb(slot int) {
 	v := &a.web
 	p := v.panes[slot]
@@ -409,8 +454,7 @@ func (a *app) drawWeb(slot int) {
 	a.note(titleBox.x+8, titleBox.y+17, a.fitName(&a.small, label, max(0, titleBox.w-16)), a.fg)
 	a.closeButton(close, a.overTool(close))
 	if p.texture != 0 {
-		r := a.drawRect(b)
-		a.emit(r.x, r.y, r.w, r.h, -4-p.id%2, 0, 0)
+		a.drawWebTexture(p)
 		return
 	}
 	a.fillBox(b, a.bg)

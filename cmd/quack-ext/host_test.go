@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -472,7 +473,7 @@ func TestCacheFollowsSources(t *testing.T) {
 
 func TestManifest(t *testing.T) {
 	for _, change := range [][2]string{
-		{`"test.ext"`, `"Test"`}, {`"test.ext"`, `"../x.y"`}, {`"1.0.0"`, `"1"`}, {`"api":1`, `"api":9`}, {`src/main.ts`, `../main.ts`},
+		{`"test.ext"`, `"Test"`}, {`"test.ext"`, `"../x.y"`}, {`"1.0.0"`, `"1"`}, {`"api":1`, `"api":` + strconv.Itoa(extbridge.API+1)}, {`src/main.ts`, `../main.ts`},
 		{`"project":"read"`, `"project":"write"`}, {`"hosts"`, `"host"`}, {`cdn.example.com`, `*.example.com`}, {`"title":"Go"`, `"title":""`},
 	} {
 		text := strings.Replace(testManifest, change[0], change[1], 1)
@@ -903,6 +904,34 @@ func TestWebViewPermissions(t *testing.T) {
 		if _, err := webEntry(dir, m, req); err == nil {
 			t.Fatal("followed symlink outside the extension")
 		}
+	}
+}
+
+func TestBackgroundPermissions(t *testing.T) {
+	const raw = `{"id":"test.chat","name":"Chat","version":"1.0.0","api":9,"main":"chat.ts","commands":{"show":{"title":"Show"}},"webviews":{"chat":{"entry":"chat.html","title":"Chat"}},"permissions":{"processes":{"agent":["example","serve"]},"backgroundProcesses":{"agent":"src/worker.ts"}}}`
+	m, err := extbridge.ParseManifest([]byte(raw))
+	must(t, err)
+	for _, bad := range []string{
+		strings.Replace(raw, `"api":9`, `"api":8`, 1),
+		strings.Replace(raw, `"agent":[`, `"other":[`, 1),
+		strings.Replace(raw, "src/worker.ts", "../worker.ts", 1),
+		strings.Replace(raw, "src/worker.ts", "worker.html", 1),
+	} {
+		if _, err := extbridge.ParseManifest([]byte(bad)); err == nil {
+			t.Errorf("accepted %s", bad)
+		}
+	}
+	if !strings.Contains(strings.Join(m.Describe(), " "), "quitting Quack") {
+		t.Fatal("missing background permission disclosure")
+	}
+	digest := m.Digest()
+	m.Permissions.BackgroundProcesses["agent"] = "another.ts"
+	if m.Digest() == digest {
+		t.Fatal("changing the handler kept approval")
+	}
+	m.Permissions.BackgroundProcesses = nil
+	if m.Digest() == digest {
+		t.Fatal("background work did not require a separate approval")
 	}
 }
 

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,9 +17,11 @@ import (
 	"github.com/QuackEditor/Quack/internal/extbridge"
 )
 
-// The editor owns the child, independently of any particular command, page
-// callback or visual placement. Only workers may wait on the process or pipes.
+// A WebView owns either a child or a connection to a background worker.
+// Only worker goroutines may wait on the process or pipes.
 type webProcess struct {
+	address string
+	worker  extbridge.Background
 	id      int
 	ctx     context.Context
 	cancel  context.CancelFunc
@@ -57,6 +60,10 @@ func (p *webProcess) work(root string, args []string) error {
 	if err != nil {
 		return fmt.Errorf("Could not find %s on PATH", args[0])
 	}
+	if p.address != "" {
+		p.worker.Command = append([]string{path}, args[1:]...)
+		return p.background(root, p.worker)
+	}
 	cmd := exec.CommandContext(p.ctx, path, args[1:]...)
 	programGroup(cmd)
 	cmd.Dir = root
@@ -80,6 +87,25 @@ func (p *webProcess) work(root string, args []string) error {
 	}
 	stop := context.AfterFunc(p.ctx, func() { out.Close() })
 	defer stop()
+	reason := p.exchange(in, out, args[0])
+	if reason != nil {
+		p.cancel()
+	}
+	err = cmd.Wait()
+	stopLeftovers(cmd)
+	if reason != nil {
+		return reason
+	}
+	if err != nil {
+		if s := strings.TrimSpace(stderr.String()); s != "" {
+			return fmt.Errorf("%s: %s", args[0], s)
+		}
+		return err
+	}
+	return nil
+}
+
+func (p *webProcess) exchange(in io.Writer, out io.Reader, name string) error {
 	go func() {
 		for {
 			select {
@@ -102,7 +128,7 @@ func (p *webProcess) work(root string, args []string) error {
 			continue
 		}
 		if !json.Valid(line) {
-			reason = fmt.Errorf("Expected one JSON value per line from %s", args[0])
+			reason = fmt.Errorf("Expected one JSON value per line from %s", name)
 			break
 		}
 		select {
@@ -117,21 +143,7 @@ func (p *webProcess) work(root string, args []string) error {
 	if scan.Err() != nil {
 		reason = scan.Err()
 	}
-	if reason != nil {
-		p.cancel()
-	}
-	err = cmd.Wait()
-	stopLeftovers(cmd)
-	if reason != nil {
-		return reason
-	}
-	if err != nil {
-		if s := strings.TrimSpace(stderr.String()); s != "" {
-			return fmt.Errorf("%s: %s", args[0], s)
-		}
-		return err
-	}
-	return nil
+	return reason
 }
 
 // Pull bounded batches rather than push unbounded notifications to the VM.

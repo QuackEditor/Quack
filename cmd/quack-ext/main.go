@@ -43,6 +43,15 @@ func fatal(text string) {
 
 func main() {
 	args := os.Args[1:]
+	if len(args) == 1 && args[0] == "background" {
+		lowerPriority()
+		runtime.GOMAXPROCS(min(2, runtime.NumCPU()))
+		debug.SetMemoryLimit(memoryLimit)
+		if err := runBackground(); err != nil {
+			fatal(err.Error())
+		}
+		return
+	}
 	asJSON := slices.Contains(args, "--json")
 	args = slices.DeleteFunc(args, func(s string) bool { return s == "--json" })
 	switch {

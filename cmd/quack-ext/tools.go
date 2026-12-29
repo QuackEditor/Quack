@@ -121,6 +121,11 @@ func check(dir string) *report {
 	if m == nil {
 		return r
 	}
+	for _, entry := range m.Permissions.BackgroundProcesses {
+		if _, err := compile(dir, entry); err != nil {
+			r.add("backgroundProcesses", err)
+		}
+	}
 	for id, spec := range m.WebViews {
 		if _, err := webEntry(dir, m, extbridge.Data(map[string]string{"view": id})); err != nil {
 			r.Problems = append(r.Problems, problem{Code: "webview", File: spec.Entry, Message: err.Error()})

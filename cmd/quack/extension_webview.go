@@ -300,6 +300,10 @@ func (c *extensionClient) webRequest(m extbridge.Message) func(*app) {
 			proc = newWebProcess(c.ctx, w.sequence)
 			w.process = proc
 			root := a.root
+			if entry := w.owner.Permissions.BackgroundProcesses[q.Program]; entry != "" {
+				proc.address = backgroundAddress(root, w.owner, q.Program)
+				proc.worker = extbridge.Background{Directory: w.owner.dir, Entry: entry}
+			}
 			a.extensions.webWorkers.Go(func() { proc.run(root, args) })
 			c.reply(m.ID, proc.id, nil)
 			return
@@ -322,6 +326,9 @@ func (c *extensionClient) webRequest(m extbridge.Message) func(*app) {
 				}()
 				return
 			case "webviews.stop":
+				if proc.address != "" {
+					a.extensions.webWorkers.Go(func() { stopBackground(proc.address) })
+				}
 				proc.cancel()
 			case "webviews.send":
 				if len(q.Payload) == 0 || proc.ctx.Err() != nil {

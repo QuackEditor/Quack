@@ -20,6 +20,7 @@ import (
 	"unsafe"
 
 	"browser/engine"
+	"browser/gfx/text"
 	"browser/js"
 	"browser/netload"
 	"browser/platform"
@@ -83,6 +84,7 @@ type webRenderer struct {
 }
 
 func runWebView() error {
+	text.SmallTextContrast = 0 // Use linear glyph coverage like Quack's native UI.
 	debug.SetMemoryLimit(512 << 20)
 	js.SetProcessMemoryLimit(512 << 20)
 	if err := offlineRenderer(); err != nil {

@@ -20,8 +20,30 @@ type extensionWeb struct {
 }
 
 type savedWebSide struct {
-	owner, view string
-	generation  int
+	Extension, View string
+	Width           int `json:",omitempty"`
+	generation      int // only meaningful in the current window
+}
+
+// A restart or another reload can interrupt discovery or activation. Keep
+// the pending view only while no newer browser has replaced it.
+func (a *app) saveWebSide() *savedWebSide {
+	v := &a.web
+	if p := v.panes[webSide]; p != nil {
+		if w := p.extension; w != nil {
+			return &savedWebSide{Extension: w.owner.ID, View: w.name, Width: v.requested, generation: v.generation}
+		}
+		return nil
+	}
+	if s := a.extensions.reopenSide; s != nil && s.generation == v.generation {
+		return s
+	}
+	for _, r := range a.extensions.runs {
+		if s := r.reopenSide; s != nil && !r.cancelled && s.generation == v.generation {
+			return s
+		}
+	}
+	return nil
 }
 
 // Ask the new host for the packaged page without repeating the command
@@ -33,12 +55,12 @@ func (a *app) reopenWebSide() {
 	if s == nil || a.web.generation != s.generation || a.web.panes[webSide] != nil {
 		return
 	}
-	ext := x.byID(s.owner)
-	if ext == nil || !a.extensionAllowed(ext) {
+	ext := x.byID(s.Extension)
+	if ext == nil || !a.extensionAllowed(ext) || a.remote != nil || webDownloadSize() == 0 {
 		return
 	}
-	if spec, ok := ext.WebViews[s.view]; ok {
-		q := extbridge.Run{View: s.view, Action: "reopen"}
+	if spec, ok := ext.WebViews[s.View]; ok {
+		q := extbridge.Run{View: s.View, Action: "reopen"}
 		if id := a.launchExtension(ext, spec.Title, extbridge.WebMessage, q); id != 0 {
 			x.runs[id].reopenSide = s
 		}
@@ -181,11 +203,12 @@ func (c *extensionClient) webRequest(m extbridge.Message) func(*app) {
 			}
 			w := &extensionWeb{owner: r.ext, name: q.View, title: spec.Title, html: q.HTML, client: c}
 			if s := r.reopenSide; s != nil {
-				if slot != webSide || q.View != s.view || a.web.generation != s.generation || a.web.panes[webSide] != nil {
+				if slot != webSide || q.View != s.View || a.web.generation != s.generation || a.web.panes[webSide] != nil {
 					fail(extbridge.Cancelled, "The sidebar changed")
 					return
 				}
 				a.createWeb(webSide, w)
+				a.web.requested = s.Width
 				a.paint = true
 				c.reply(m.ID, a.web.panes[webSide].id, nil)
 				return

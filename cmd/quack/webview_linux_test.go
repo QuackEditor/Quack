@@ -241,6 +241,9 @@ func TestWebViewMove(t *testing.T) {
 	if err := a.moveWeb(webSide); err != nil {
 		t.Fatal(err)
 	}
+	if a.captureWorld().WebSide != nil {
+		t.Fatal("a WebView moved to a tab would reopen in the sidebar")
+	}
 	layout()
 	if a.web.byID(id) != p || a.webInput() != p || a.page() == nil || !a.page().web || a.current().Title != "Chat" {
 		t.Fatal("move lost live page")
@@ -311,10 +314,11 @@ func TestWebProcessLinesAndCancellation(t *testing.T) {
 	}
 }
 
-func TestReloadExtensionWebSide(t *testing.T) {
+func webSideApp(t *testing.T) *app {
+	t.Helper()
 	helper := webHelper
 	webHelper = func() string { return "quack-webview" }
-	defer func() { webHelper = helper }()
+	t.Cleanup(func() { webHelper = helper })
 	a := manifestApp(t, `{"id":"test.chat","name":"Chat","version":"1.0.0","api":7,"main":"chat.ts","commands":{"show":{"title":"Show"}},"webviews":{"chat":{"entry":"chat.html","title":"Chat"}}}`)
 	x := &a.extensions
 	ext := x.installed[0]
@@ -324,6 +328,80 @@ func TestReloadExtensionWebSide(t *testing.T) {
 	a.web.generation = 1
 	a.focus = "web"
 	a.web.focus = webSide
+	return a
+}
+
+func answerWebSideReopen(t *testing.T, a *app) uint64 {
+	t.Helper()
+	c := a.extensions.client
+	if len(c.out) != 1 {
+		t.Fatal("expected a single request to reopen chat")
+	}
+	m := <-c.out
+	var q extbridge.Run
+	must(t, json.Unmarshal(m.Data, &q))
+	if m.Method != extbridge.WebMessage || q.Action != "reopen" || q.View != "chat" || m.Extension != "test.chat" {
+		t.Fatal(m, q)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	a.web.client = &webClient{ctx: ctx, cancel: cancel, out: make(chan string, 8)}
+	a.doc().version++ // editing during activation must not cancel the restore
+	c.webRequest(extbridge.Message{ID: 1, Method: "webviews.show", Extension: m.Extension, Data: extbridge.Data(webRequest{Run: m.ID, View: q.View, Location: "right", HTML: "new"})})(a)
+	p := a.web.panes[webSide]
+	if p == nil || p.extension.owner != a.extensions.installed[0] || p.extension.html != "new" || a.focus != "code" {
+		t.Fatal("failed to restore the refreshed sidebar in the background", p, a.focus)
+	}
+	return m.ID
+}
+
+func TestWorldWebSide(t *testing.T) {
+	a := webSideApp(t)
+	a.web.requested = 412
+	a.session.capture = a.captureWorld
+	must(t, a.persist())
+	data, err := os.ReadFile(a.state)
+	must(t, err)
+	a.closeWeb(webSide)
+	if a.captureWorld().WebSide != nil {
+		t.Fatal("a closed sidebar would reopen")
+	}
+
+	for _, file := range []string{"", "b.txt"} {
+		b := scrollApp()
+		b.session = &session{root: a.root, state: a.state}
+		must(t, json.Unmarshal(data, b.session))
+		b.loadProject(file)
+		b.pollWorld()
+		x := &b.extensions
+		if x.client != nil || b.captureWorld().WebSide == nil {
+			t.Fatal("expected a pending sidebar before discovery")
+		}
+		c := newExtensionClient()
+		x.client, x.runs = c, make(map[uint64]*extensionRun)
+		b.scanExtensions()
+		waitExtensions(t, b, "startup scan", func() bool { return x.scanning == nil })
+		if s := b.captureWorld().WebSide; s == nil || s.Width != 412 {
+			t.Fatal("lost the sidebar during activation", s)
+		}
+		b.focus = "code"
+		answerWebSideReopen(t, b)
+		if b.web.requested != 412 {
+			t.Fatal("lost the saved sidebar width", b.web.requested)
+		}
+		b.closeWeb(webSide)
+		if b.captureWorld().WebSide != nil {
+			t.Fatal("closing before activation finished would reopen the sidebar")
+		}
+		b.stopExtensions()
+		b.session.close()
+	}
+}
+
+func TestReloadExtensionWebSide(t *testing.T) {
+	a := webSideApp(t)
+	x := &a.extensions
+	ext := x.installed[0]
 	reload := func() *extensionClient {
 		a.reloadExtensions()
 		c := newExtensionClient()
@@ -331,26 +409,12 @@ func TestReloadExtensionWebSide(t *testing.T) {
 		waitExtensions(t, a, "reload", func() bool { return x.scanning == nil })
 		return c
 	}
-	c := reload()
-	if len(c.out) != 1 {
-		t.Fatal("expected a single request to reopen chat")
+	reload()
+	id := answerWebSideReopen(t, a)
+	if a.web.panes[webSide].extension.owner == ext {
+		t.Fatal("kept the old extension after reload")
 	}
-	m := <-c.out
-	var q extbridge.Run
-	must(t, json.Unmarshal(m.Data, &q))
-	if m.Method != extbridge.WebMessage || q.Action != "reopen" || q.View != "chat" || m.Extension != ext.ID {
-		t.Fatal(m, q)
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	a.web.client = &webClient{ctx: ctx, cancel: cancel, out: make(chan string, 8)}
-	a.doc().version++ // editing during activation must not cancel the restore
-	c.webRequest(extbridge.Message{ID: 1, Method: "webviews.show", Extension: ext.ID, Data: extbridge.Data(webRequest{Run: m.ID, View: q.View, Location: "right", HTML: "new"})})(a)
-	p := a.web.panes[webSide]
-	if p == nil || p.extension.owner != x.installed[0] || p.extension.owner == ext || p.extension.html != "new" || a.focus != "code" {
-		t.Fatal("failed to restore the refreshed sidebar in the background", p, a.focus)
-	}
-	a.finishExtension(m.ID, nil)
+	a.finishExtension(id, nil)
 	a.Extensions = nil
 	if len(reload().out) != 0 || a.web.panes[webSide] != nil {
 		t.Fatal("reopened without approval")

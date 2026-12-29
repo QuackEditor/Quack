@@ -1213,17 +1213,7 @@ func (a *app) runExtensionCommand(c command) bool {
 }
 
 func (a *app) reloadExtensions() {
-	if p := a.web.panes[webSide]; p != nil && p.extension != nil {
-		a.extensions.reopenSide = &savedWebSide{p.extension.owner.ID, p.extension.name, a.web.generation}
-	} else if p == nil {
-		// A second reload can interrupt the first host during activation.
-		for _, r := range a.extensions.runs {
-			if r.reopenSide != nil && !r.cancelled {
-				a.extensions.reopenSide = r.reopenSide
-				break
-			}
-		}
-	}
+	a.extensions.reopenSide = a.saveWebSide()
 	a.stopExtensions()
 	a.extensions.crashes = nil
 	a.scanExtensions()

@@ -28,6 +28,7 @@ type world struct {
 	Graph     *savedHistory       `json:",omitempty"` // in the panel
 	Commit    *savedDiff          `json:",omitempty"`
 	View      *savedExtensionView `json:",omitempty"` // of an extension
+	WebSide   *savedWebSide       `json:",omitempty"`
 	// Back closed the commit beside a kept comparison.
 	Alone                 bool         `json:",omitempty"`
 	Previous              []byte       `json:",omitempty"`
@@ -207,6 +208,7 @@ func (a *app) captureWorld() *world {
 	if v := a.extensions.view; v != nil {
 		w.View = v.save()
 	}
+	w.WebSide = a.saveWebSide()
 	if a.graph != nil {
 		w.Graph = a.graph.save()
 	}
@@ -218,6 +220,8 @@ func (a *app) captureWorld() *world {
 
 // What the world remembers without showing it.
 func (a *app) recallWorld(w *world) {
+	// Opening a specific file also restores the right sidebar after the scan.
+	a.extensions.reopenSide = w.WebSide
 	places := func(saved []savedPlace) (list locations) {
 		for _, p := range saved[max(0, len(saved)-64):] {
 			list = append(list, p.location())

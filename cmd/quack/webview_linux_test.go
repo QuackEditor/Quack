@@ -3,7 +3,10 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -11,6 +14,72 @@ import (
 
 	"github.com/QuackEditor/Quack/internal/extbridge"
 )
+
+func TestWebViewSandboxFailure(t *testing.T) {
+	root := t.TempDir()
+	helper := filepath.Join(root, "quack-webview")
+	file, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	for _, tc := range []struct {
+		diagnostic string
+		sandbox    bool
+	}{
+		{"bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted", true},
+		{"bwrap: Creating new namespace failed: Permission denied", true},
+		{"ERROR: Connection: failed to receive credentials", false},
+		{"libEGL.so.1: cannot open shared object file", false},
+	} {
+		// WebKit can fail after 'ready' when opening the first pane.
+		script := "#!/bin/sh\necho ready\necho '" + tc.diagnostic + "' >&2\nexit 1\n"
+		if err := os.WriteFile(helper, []byte(script), 0700); err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		c := &webClient{ctx: ctx, cancel: cancel, in: make(chan webEvent, 2)}
+		err := c.host(helper, root, file, nil)
+		cancel()
+		if err == nil || errors.Is(err, errWebSandbox) != tc.sandbox {
+			t.Fatalf("%q returned %v", tc.diagnostic, err)
+		}
+		v := webViews{client: c}
+		v.fail(err)
+		p := &webPane{area: box{800, 70, 229, 600}}
+		_, _, _, retry, guide := p.controls(v.sandboxHelp)
+		if (guide.w > 0) != tc.sandbox || retry.x < p.area.x ||
+			tc.sandbox && (retry.x+retry.w > guide.x || guide.x+guide.w > p.area.x+p.area.w) {
+			t.Fatalf("bad controls for %q: retry=%v guide=%v", tc.diagnostic, retry, guide)
+		}
+	}
+}
+
+func TestWebViewSandboxGuide(t *testing.T) {
+	dir := t.TempDir()
+	record := filepath.Join(dir, "opened")
+	t.Setenv("PATH", dir)
+	t.Setenv("RECORD", record)
+	if err := os.WriteFile(filepath.Join(dir, "xdg-open"), []byte("#!/bin/sh\necho \"$1\" >\"$RECORD\"\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	a := scrollApp()
+	a.remote = &sshProject{}
+	p := &webPane{area: box{800, 70, 229, 600}}
+	a.web.panes[webSide] = p
+	a.web.state, a.web.sandboxHelp = "error", true
+	_, _, _, _, guide := p.controls(true)
+	a.webMouse(event{kind: evDown, button: 1, x: guide.x + 5, y: guide.y + 5})
+	if a.openResult == nil {
+		t.Fatal("guide click did not open the local browser")
+	}
+	if err := <-a.openResult; err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(record); err != nil || strings.TrimSpace(string(data)) != webSandboxGuide {
+		t.Fatalf("guide link = %q, %v", data, err)
+	}
+}
 
 func TestWebViewArchive(t *testing.T) {
 	b := webArchive{size: 3, digest: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"}

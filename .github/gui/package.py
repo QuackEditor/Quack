@@ -240,6 +240,8 @@ def build(target, dest):
     else:
         shutil.copytree("cmd/quack/share", root / "share")
         shutil.copytree("assets/icons/quack/linux/hicolor", root / "share/icons/hicolor")
+        if system == "linux":
+            shutil.copy("packaging/quack-webview.apparmor", root / "share")
     if system in ("darwin", "windows"):
         ripgrep(base, arch)
     for doc in ("LICENSE", "THIRD_PARTY_NOTICES"):

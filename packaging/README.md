@@ -17,6 +17,8 @@ Every package includes `quack`, `quack-lsp` for language servers and `quack-ext`
 
 Linux packages also include `quack-webview`. It must be executable beside `quack`. The release build uses `make quack-webview` with the GLib development headers and checks the finished archive. WebKit downloads on demand. The AUR recipe also handles older archives that lack `quack-ext` or `quack-webview`.
 
+The Linux archive and DEB carry [the WebView AppArmor profile](quack-webview.apparmor). The DEB's [maintainer script](webview-apparmor.sh) manages a link in `/etc/apparmor.d` on Ubuntu 24.04. Test policy changes in a VM with the default namespace restrictions. See [WebViews on Ubuntu](../docs/guide.md#webviews-on-ubuntu).
+
 ## deb and rpm
 
 Every release includes these for x86-64 and ARM64, so there is nothing to publish by hand. `.github/gui/package.py` builds them from `nfpm.yaml` using the same files as the Linux archive. The packages aren't signed.

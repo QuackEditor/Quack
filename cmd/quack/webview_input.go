@@ -142,7 +142,7 @@ func (a *app) webMouse(e event) bool {
 			continue
 		}
 		b := p.area
-		address, reload, close, action := p.controls()
+		address, reload, close, action, guide := p.controls(v.sandboxHelp)
 		if a.drag == "" && e.y >= b.y-webBar && e.y < b.y && e.x >= b.x && e.x < b.x+b.w {
 			if a.win != nil {
 				a.win.pointer(cursorHand)
@@ -174,7 +174,7 @@ func (a *app) webMouse(e event) bool {
 			continue
 		}
 		if a.win != nil {
-			if v.state != "ready" && action.has(e.x, e.y) {
+			if v.state != "ready" && (action.has(e.x, e.y) || guide.has(e.x, e.y)) {
 				a.win.pointer(cursorHand)
 			} else {
 				a.win.pointer(cursorArrow)
@@ -182,6 +182,10 @@ func (a *app) webMouse(e event) bool {
 		}
 		if v.state != "ready" {
 			a.paint = true
+			if guide.has(e.x, e.y) && e.kind == evDown && e.button == 1 {
+				// The WebView and its sandbox are local even for SSH projects.
+				a.openOnDesktop(webSandboxGuide)
+			}
 			if action.has(e.x, e.y) && e.kind == evDown && e.button == 1 {
 				switch v.state {
 				case "offer":

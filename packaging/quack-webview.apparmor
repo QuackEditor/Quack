@@ -1,0 +1,36 @@
+# Ubuntu 24.04 restricts capabilities in unprivileged user namespaces.
+# Only Quack's invocation of the system Bubblewrap needs to set up a sandbox.
+abi <abi/4.0>,
+include <tunables/global>
+
+profile quack-webview /usr/lib/quack/quack-webview flags=(attach_disconnected) {
+  file rwlkm /{,**},
+  network,
+  unix,
+  signal,
+  dbus,
+  ptrace (read, readby, tracedby),
+  /**/lib/wpe-webkit-2.0/WPE{Network,Web,GPU}Process ix,
+  /usr/bin/bwrap Cx -> sandbox,
+
+  profile sandbox flags=(attach_disconnected) {
+    userns,
+    capability net_admin,
+    capability setpcap,
+    capability sys_admin,
+    mount,
+    umount,
+    pivot_root,
+    file rwlkm /{,**},
+    network,
+    unix,
+    signal,
+    dbus,
+    ptrace (read, readby, tracedby),
+
+    # Bubblewrap sets no_new_privs. Stack the helper's restrictions on its
+    # children so the sandboxed programs lose the setup permissions.
+    /**/lib/wpe-webkit-2.0/WPE{Network,Web,GPU}Process px -> quack-webview//sandbox//&quack-webview,
+    /usr/bin/xdg-dbus-proxy px -> quack-webview//sandbox//&quack-webview,
+  }
+}

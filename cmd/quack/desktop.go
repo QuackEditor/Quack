@@ -17,12 +17,16 @@ var desktopEntry string
 
 const launcherMarker = "X-Quack-Managed=true"
 
-// Some desktops keep xdg-open running for the lifetime of the viewer.
 func (a *app) openExternal(path string) {
 	if a.remote != nil {
 		a.message("Open with System is unavailable over SSH")
 		return
 	}
+	a.openOnDesktop(path)
+}
+
+// Some desktops keep xdg-open running for the lifetime of the viewer.
+func (a *app) openOnDesktop(path string) {
 	done := make(chan error, 1)
 	a.openResult = done
 	go func() {

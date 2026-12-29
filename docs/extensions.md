@@ -115,6 +115,12 @@ The packaged page uses `window.quack.postMessage(value)` to send JSON up to 64 K
 
 Call `view.startProcess` in `onOpen` with an ID from `permissions.processes` to exchange newline-delimited JSON. Each entry is a fixed array of program and arguments. Keep session state on the extension side and restore the page if a browser recovery calls `onOpen` again. See the [API types](../extensions/sdk/quack.d.ts) for the callbacks and the fake editor.
 
+Closing a WebView normally stops its program. On Linux, API 9 adds an optional `permissions.backgroundProcesses` mapping from a declared process ID to a TypeScript file, for example `{ "agent": "src/worker.ts" }`. This requires separate project approval. The program can still act with your account’s access after Quack closes.
+
+Export a synchronous `handle: BackgroundHandler` from that file. A separate helper runs it without editor or storage APIs. The handler receives `attach`, `detach`, `input` from the extension and `output` from the program. Use `port.send` to write to the program and `port.post` to reply to the current view. Return true while work must continue without a view. When detached and idle, the helper exits after a short grace period.
+
+Calling `startProcess` again from the same project and extension with the same grant and process ID reconnects to the worker if it is still running. Only the latest connection receives messages. Keep enough state to restore the view on reconnect. Calling `stop()` or revoking the project grant ends the worker.
+
 ### Logins
 
 Some extensions can use your account on a service. Quack asks for the login, not the extension, and the choice counts for one project. You can paste a token, use the login that Git has for the same site, or let Quack run a program such as `gh` if the extension names one. The approval shows the whole command.

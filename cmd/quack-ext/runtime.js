@@ -118,7 +118,7 @@ const webviews = {
 }
 
 // A view outlives the short command that revealed it. The editor owns and
-// cancels its process even when the extension stops responding.
+// closes its process connection even when the extension stops responding.
 function webInstance(instance) {
   if (webInstances.has(instance)) return webInstances.get(instance)
   const lifetime = new AbortSignal()

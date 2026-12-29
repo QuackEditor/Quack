@@ -119,6 +119,10 @@ func (p Permissions) describePrograms() (list []string) {
 		list = append(list, "Format drafts and ask to format on save with “"+CommandLine(f.Command)+"” with your full access"+f.describeDetails())
 	}
 	for _, id := range slices.Sorted(maps.Keys(p.Processes)) {
+		if entry := p.BackgroundProcesses[id]; entry != "" {
+			list = append(list, "Run “"+CommandLine(p.Processes[id])+"” with your full access. "+entry+" can keep it running, send input and read output after closing the view or quitting Quack.")
+			continue
+		}
 		list = append(list, "Run “"+CommandLine(p.Processes[id])+"” with your full access, send input and read its output while the WebView is open")
 	}
 	for _, id := range slices.Sorted(maps.Keys(p.Programs)) {

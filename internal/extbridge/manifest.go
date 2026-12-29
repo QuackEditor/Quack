@@ -72,13 +72,14 @@ type WebView struct {
 }
 
 type Permissions struct {
-	Processes map[string][]string `json:"processes,omitempty"`
-	Clipboard string              `json:"clipboard,omitempty"`
-	Documents string              `json:"documents,omitempty"` // read or edit
-	Project   string              `json:"project,omitempty"`   // read
-	Hosts     []string            `json:"hosts,omitempty"`
-	Git       string              `json:"git,omitempty"`      // read or checkout
-	Commands  []string            `json:"commands,omitempty"` // keys of QuackCommands
+	BackgroundProcesses map[string]string   `json:"backgroundProcesses,omitempty"`
+	Processes           map[string][]string `json:"processes,omitempty"`
+	Clipboard           string              `json:"clipboard,omitempty"`
+	Documents           string              `json:"documents,omitempty"` // read or edit
+	Project             string              `json:"project,omitempty"`   // read
+	Hosts               []string            `json:"hosts,omitempty"`
+	Git                 string              `json:"git,omitempty"`      // read or checkout
+	Commands            []string            `json:"commands,omitempty"` // keys of QuackCommands
 
 	Targets        map[string][]string `json:"targets,omitempty"`
 	Formatters     []Formatter         `json:"formatters,omitempty"`
@@ -257,6 +258,11 @@ func (m *Manifest) validate(installed bool) error {
 	for id, v := range m.WebViews {
 		if !commandPattern.MatchString(id) || !oneLine(v.Title, 40) || !imagePath(v.Entry) || !strings.HasSuffix(v.Entry, ".html") {
 			return fmt.Errorf("webviews.%s: use an ID, a short title and a relative .html entry", id)
+		}
+	}
+	for id, entry := range m.Permissions.BackgroundProcesses {
+		if m.API < 9 || m.Permissions.Processes[id] == nil || !imagePath(entry) || !strings.HasSuffix(entry, ".ts") {
+			return fmt.Errorf("permissions.backgroundProcesses.%s: requires API 9, a declared process and a relative .ts handler", id)
 		}
 	}
 	for id, args := range m.Permissions.Processes {

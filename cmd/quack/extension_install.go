@@ -532,6 +532,11 @@ func (a *app) discardPackage() {
 
 func (a *app) finishInstall(p *extensionPackage) {
 	a.extensions.pending = nil
+	for _, x := range a.extensions.installed {
+		if x.ID == p.ID && (x.source.URL != p.URL || x.Digest() != p.Digest()) {
+			a.stopExtensionWorkers(x)
+		}
+	}
 	a.stopExtensions()
 	delete(a.extensions.crashes, p.ID)
 	notice := p.Name + " is installed"

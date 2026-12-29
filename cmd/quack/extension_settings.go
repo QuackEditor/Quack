@@ -376,7 +376,15 @@ func (a *app) allowExtension(x *installedExtension) {
 	a.paint = true
 }
 
+func (a *app) stopExtensionWorkers(x *installedExtension) {
+	for id := range x.Permissions.BackgroundProcesses {
+		address := backgroundAddress(a.root, x, id)
+		a.extensions.webWorkers.Go(func() { stopBackground(address) })
+	}
+}
+
 func (a *app) disallowExtension(x *installedExtension) {
+	a.stopExtensionWorkers(x)
 	delete(a.Extensions, x.ID)
 	delete(a.RunSaves, x.ID)
 	if a.HintProvider == x.ID {
@@ -402,6 +410,11 @@ func (a *app) disallowExtension(x *installedExtension) {
 }
 
 func (a *app) removeExtensionFolder(dir string) {
+	for _, x := range a.extensions.installed {
+		if x.dir == dir {
+			a.stopExtensionWorkers(x)
+		}
+	}
 	a.stopExtensions()
 	a.changeExtensionFolders("Could not unload the extension", func(config *extensionConfig) error {
 		config.Folders = slices.DeleteFunc(config.Folders, func(s string) bool { return s == dir })

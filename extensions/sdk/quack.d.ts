@@ -1,5 +1,5 @@
 /**
- * The API of Quack extensions, versions 1 through 7.
+ * The API of Quack extensions, versions 1 through 9.
  *
  * Quack never waits for an extension. An extension starts when the user runs
  * one of its commands or opens one of its views, every call returns a promise, and events arrive after
@@ -437,7 +437,25 @@ declare module "quack" {
     readonly menu?: readonly { readonly id: string; readonly label: string }[]
   }
 
-  /** API 7. One approved JSON lines process per live WebView. */
+  /**
+   * API 9, Linux. Export a synchronous handle function from the .ts entry in
+   * permissions.backgroundProcesses. It runs in a separate runtime with no
+   * editor or storage APIs. Each message is JSON, up to 1 MiB. Return true
+   * while work should continue with no view. Return false to exit when idle.
+   * Attach and detach occur on each connection. A new editor can reconnect
+   * to the same project, extension, grant and program after a restart.
+   */
+  export type BackgroundHandler = (
+    event: { type: "attach" | "detach" } | { type: "input" | "output", message: Json },
+    port: {
+      /** Write a line to the declared program. */
+      send(message: Json): void
+      /** Post a line to the connected WebProcess handler, if present. */
+      post(message: Json): void
+    }
+  ) => boolean
+
+  /** API 7. One approved JSON lines connection per live WebView. */
   export interface WebProcess {
     /** Await sends to preserve order. One JSON value per line, up to 1 MiB. */
     send(message: Json): Promise<void>
@@ -449,7 +467,7 @@ declare module "quack" {
     postMessage(message: Json): Promise<void>
     /** Moving the view leaves it, its page and its process alive. */
     onDispose(handler: () => void): Disposable
-    /** Runs the exact permissions.processes command in this project until stopped or closed. */
+    /** Runs the approved command until stopped or closed. API 9 background processes can reattach. */
     startProcess(id: string, handler: {
       onMessage(message: Json): void | Promise<void>
       onExit?(reason: string): void | Promise<void>

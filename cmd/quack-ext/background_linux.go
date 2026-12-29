@@ -1,0 +1,271 @@
+package main
+
+import (
+	"bufio"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"os"
+	"os/exec"
+	"runtime"
+	"syscall"
+	"time"
+
+	"github.com/QuackEditor/Quack/internal/extbridge"
+	"github.com/dop251/goja"
+)
+
+// The worker owns one approved program and one isolated synchronous adapter.
+// It has no connection to the rest of the extension host or editor APIs.
+func runBackground() error {
+	var cfg extbridge.Background
+	if err := json.NewDecoder(os.Stdin).Decode(&cfg); err != nil {
+		return err
+	}
+	if len(cfg.Command) == 0 {
+		return errors.New("Missing background command")
+	}
+	file := os.NewFile(3, "background")
+	l, err := net.FileListener(file)
+	file.Close()
+	if err != nil {
+		return err
+	}
+	defer l.Close()
+	listener, ok := l.(*net.UnixListener)
+	if !ok {
+		return errors.New("Expected Unix listener")
+	}
+	return serveBackground(listener, cfg)
+}
+
+type connectionEvent struct {
+	conn *net.UnixConn
+	kind string
+	data string
+}
+
+func acceptBackground(l *net.UnixListener, events chan<- connectionEvent, done <-chan struct{}) {
+	for {
+		c, err := l.AcceptUnix()
+		if err != nil {
+			return
+		}
+		if !extbridge.SameUser(c) {
+			c.Close()
+			continue
+		}
+		go func() {
+			defer c.Close()
+			emit := func(kind, data string) bool {
+				select {
+				case events <- connectionEvent{c, kind, data}:
+					return true
+				case <-done:
+					return false
+				}
+			}
+			c.SetReadDeadline(time.Now().Add(5 * time.Second))
+			s := bufio.NewScanner(c)
+			s.Buffer(nil, extbridge.MaxText+1)
+			if !s.Scan() {
+				return
+			}
+			if s.Text() == "stop" {
+				emit("stop", "")
+				return
+			}
+			if s.Text() != "attach" || !emit("attach", "") {
+				return
+			}
+			c.SetReadDeadline(time.Time{})
+			for s.Scan() {
+				if !emit("input", s.Text()) {
+					return
+				}
+			}
+			emit("detach", "")
+		}()
+	}
+}
+
+func serveBackground(l *net.UnixListener, cfg extbridge.Background) error {
+	bundle, err := compile(cfg.Directory, cfg.Entry)
+	if err != nil {
+		return err
+	}
+	vm := goja.New()
+	// Enforce the same callback budget even during module initialization.
+	watchdog := time.AfterFunc(callbackLimit, func() { vm.Interrupt("Background handler timed out") })
+	defer watchdog.Stop()
+	value, err := vm.RunString("(function(){const module={exports:{}};" + string(bundle) + "\n;return module.exports.handle})()")
+	if err != nil {
+		return err
+	}
+	handle, ok := goja.AssertFunction(value)
+	if !ok {
+		return errors.New("Background entry must export handle")
+	}
+	watchdog.Stop()
+
+	// Linux sends Pdeathsig when the starting OS thread exits.
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	cmd := exec.Command(cfg.Command[0], cfg.Command[1:]...)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true, Pdeathsig: syscall.SIGKILL}
+	cmd.Env = append(os.Environ(), "NO_COLOR=1")
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		return err
+	}
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	if err = cmd.Start(); err != nil {
+		return err
+	}
+	done := make(chan struct{})
+	defer func() {
+		close(done)
+		syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		cmd.Wait()
+	}()
+	events := make(chan connectionEvent)
+	go acceptBackground(l, events, done)
+	go func() {
+		s := bufio.NewScanner(out)
+		s.Buffer(nil, extbridge.MaxText+1)
+		for s.Scan() {
+			select {
+			case events <- connectionEvent{kind: "output", data: s.Text()}:
+			case <-done:
+				return
+			}
+		}
+		select {
+		case events <- connectionEvent{kind: "exit"}:
+		case <-done:
+		}
+	}()
+	commands := make(chan string, 16)
+	go func() {
+		for {
+			select {
+			case line := <-commands:
+				if _, e := in.Write([]byte(line + "\n")); e != nil {
+					select {
+					case events <- connectionEvent{kind: "exit"}:
+					case <-done:
+					}
+					return
+				}
+			case <-done:
+				return
+			}
+		}
+	}()
+	var client *net.UnixConn
+	var posts chan string
+	defer func() {
+		if client != nil {
+			client.Close()
+			close(posts)
+		}
+	}()
+	port := vm.NewObject()
+	encode := func(v goja.Value) string {
+		b, e := json.Marshal(v)
+		if e != nil || len(b) > extbridge.MaxText {
+			panic(vm.NewTypeError("Expected up to 1 MiB of JSON"))
+		}
+		return string(b)
+	}
+	port.Set("send", func(v goja.Value) {
+		select {
+		case commands <- encode(v):
+		default:
+			panic(vm.NewTypeError("Program input queue full"))
+		}
+	})
+	port.Set("post", func(v goja.Value) {
+		if client == nil {
+			return
+		}
+		// A stalled editor must not block the adapter or kill the program.
+		select {
+		case posts <- encode(v):
+		default:
+			client.Close()
+		}
+	})
+	// Give the editor time to attach, and coalesce a quick close/reopen.
+	idle := time.NewTimer(10 * time.Second)
+	defer idle.Stop()
+	busy := false
+	for {
+		select {
+		case <-idle.C:
+			return nil
+		case e := <-events:
+			switch e.kind {
+			case "exit":
+				return errors.New("Background program exited")
+			case "stop":
+				return nil
+			case "attach":
+				if client != nil {
+					client.Close()
+					close(posts)
+				}
+				client = e.conn
+				posts = make(chan string, 256)
+				go writeBackground(client, posts)
+			case "input", "detach":
+				if e.conn != client {
+					continue
+				}
+				if e.kind == "detach" {
+					close(posts)
+					client = nil
+				}
+			}
+			event := vm.NewObject()
+			event.Set("type", e.kind)
+			if e.data != "" {
+				var payload any
+				if err := json.Unmarshal([]byte(e.data), &payload); err != nil {
+					return fmt.Errorf("background %s: %w", e.kind, err)
+				}
+				event.Set("message", payload)
+			}
+			watchdog.Reset(callbackLimit)
+			result, err := handle(goja.Undefined(), event, port)
+			watchdog.Stop()
+			if err != nil {
+				return err
+			}
+			if overLimit() {
+				return errors.New("Background handler exceeded memory limit")
+			}
+			prev := busy
+			busy = result.SameAs(vm.ToValue(true))
+			if client != nil || busy {
+				idle.Stop()
+			} else if prev || e.kind == "detach" {
+				idle.Reset(3 * time.Second)
+			}
+		}
+	}
+}
+
+func writeBackground(c *net.UnixConn, posts <-chan string) {
+	defer c.Close()
+	for line := range posts {
+		c.SetWriteDeadline(time.Now().Add(2 * time.Second))
+		if _, err := c.Write([]byte(line + "\n")); err != nil {
+			return
+		}
+	}
+}

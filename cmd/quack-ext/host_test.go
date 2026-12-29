@@ -906,6 +906,34 @@ func TestWebViewPermissions(t *testing.T) {
 	}
 }
 
+func TestBackgroundPermissions(t *testing.T) {
+	const raw = `{"id":"test.chat","name":"Chat","version":"1.0.0","api":9,"main":"chat.ts","commands":{"show":{"title":"Show"}},"webviews":{"chat":{"entry":"chat.html","title":"Chat"}},"permissions":{"processes":{"agent":["example","serve"]},"backgroundProcesses":{"agent":"src/worker.ts"}}}`
+	m, err := extbridge.ParseManifest([]byte(raw))
+	must(t, err)
+	for _, bad := range []string{
+		strings.Replace(raw, `"api":9`, `"api":8`, 1),
+		strings.Replace(raw, `"agent":[`, `"other":[`, 1),
+		strings.Replace(raw, "src/worker.ts", "../worker.ts", 1),
+		strings.Replace(raw, "src/worker.ts", "worker.html", 1),
+	} {
+		if _, err := extbridge.ParseManifest([]byte(bad)); err == nil {
+			t.Errorf("accepted %s", bad)
+		}
+	}
+	if !strings.Contains(strings.Join(m.Describe(), " "), "quitting Quack") {
+		t.Fatal("missing background permission disclosure")
+	}
+	digest := m.Digest()
+	m.Permissions.BackgroundProcesses["agent"] = "another.ts"
+	if m.Digest() == digest {
+		t.Fatal("changing the handler kept approval")
+	}
+	m.Permissions.BackgroundProcesses = nil
+	if m.Digest() == digest {
+		t.Fatal("background work did not require a separate approval")
+	}
+}
+
 func TestWebViewReopen(t *testing.T) {
 	w := open(t, `import { commands, webviews } from "quack"
 export function activate() {

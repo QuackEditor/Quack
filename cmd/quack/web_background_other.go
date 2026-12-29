@@ -1,0 +1,15 @@
+//go:build !linux
+
+package main
+
+import (
+	"errors"
+
+	"github.com/QuackEditor/Quack/internal/extbridge"
+)
+
+func backgroundAddress(string, *installedExtension, string) string { return "" }
+func stopBackground(string)                                        {}
+func (*webProcess) background(string, extbridge.Background) error {
+	return errors.New("Background processes require Linux")
+}

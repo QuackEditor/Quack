@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	API        = 8
+	API        = 9
 	MaxMessage = 4 << 20
 	MaxText    = 1 << 20 // of a document, file or edit
 )
@@ -321,4 +321,11 @@ func Encode(m Message) ([]byte, error) {
 		err = Errorf(TooLarge, "The message is over 4 MiB")
 	}
 	return append(b, '\n'), err
+}
+
+// Background is passed privately from the editor to the detached worker.
+// Nothing in the extension's runtime requests can change the command.
+type Background struct {
+	Directory, Entry string
+	Command          []string
 }

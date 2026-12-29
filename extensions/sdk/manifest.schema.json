@@ -5,6 +5,9 @@
   "additionalProperties": false,
   "required": ["id", "name", "version", "api"],
   "allOf": [{
+    "if": { "required": ["permissions"], "properties": { "permissions": { "required": ["backgroundProcesses"] } } },
+    "then": { "properties": { "api": { "minimum": 9 }, "permissions": { "required": ["processes"] } } }
+  }, {
     "if": { "properties": { "api": { "maximum": 7 } } },
     "then": { "properties": { "permissions": { "properties": { "accounts": { "additionalProperties": { "not": { "required": ["apiKey"] } } } } } } }
   }, {
@@ -43,7 +46,7 @@
     "categories": { "type": "array", "maxItems": 10, "items": { "type": "string", "minLength": 1, "maxLength": 40 } },
     "icon": { "type": "string", "maxLength": 255, "description": "Path to a PNG or JPEG in the repository." },
     "screenshots": { "type": "array", "maxItems": 3, "items": { "type": "string", "minLength": 1, "maxLength": 255 } },
-    "api": { "enum": [1, 2, 3, 4, 5, 6, 7, 8] },
+    "api": { "enum": [1, 2, 3, 4, 5, 6, 7, 8, 9] },
     "inlineHints": { "const": true, "description": "Provide inline completions when selected in project settings." },
     "main": { "type": "string", "pattern": "\\.ts$", "description": "The file that exports activate. Leave it out if the extension only adds file associations, language servers, snippets or themes." },
     "fileAssociations": {
@@ -156,6 +159,11 @@
         "hosts": { "type": "array", "items": { "type": "string", "pattern": "^[a-z0-9.-]+$" }, "description": "Exact host names for https requests." },
         "git": { "enum": ["read", "checkout"], "description": "read gives the names of branches and remotes. With project read, API 3 can list changed paths and API 4 can read diffs. checkout can fetch and switch branches and show the push review." },
         "commands": { "type": "array", "uniqueItems": true, "items": { "enum": ["addCursorAbove", "addCursorBelow", "deleteLine", "duplicateLineDown", "duplicateLineUp", "expandSelection", "find", "findInProject", "findNext", "findPrevious", "goBack", "goForward", "goToLastEdit", "goToLine", "goToMatchingBracket", "goToSymbol", "indentWithSpaces", "indentWithTabs", "insertLineAbove", "insertLineBelow", "joinLines", "lastTab", "lowercase", "moveLineDown", "moveLineUp", "newTab", "nextChangedFile", "nextGitChange", "nextTab", "previousChangedFile", "previousGitChange", "previousTab", "quickOpen", "redo", "reopenTab", "replace", "revealFile", "save", "saveAll", "selectAll", "selectAllOccurrences", "selectBrackets", "selectLine", "selectNextOccurrence", "shrinkSelection", "sortLinesAscending", "sortLinesDescending", "splitSelection", "switchTest", "toggleBranchPanel", "toggleComment", "toggleFileBlame", "toggleGitView", "toggleLineBlame", "toggleProblems", "toggleWordWrap", "trimWhitespace", "undo", "uppercase"] }, "description": "Commands of Quack for ctx.run. The user sees their names." },
+        "backgroundProcesses": {
+          "type": "object", "maxProperties": 10,
+          "description": "API 9. Map a declared process ID to its TypeScript handler. May keep working after the view or editor closes.",
+          "additionalProperties": { "type": "string", "pattern": "[.]ts$" }
+        },
         "processes": {
           "type": "object", "maxProperties": 10,
           "description": "API 7. Interactive JSON lines programs scoped to an open WebView. Each runs with the user's full access.",

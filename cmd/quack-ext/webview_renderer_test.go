@@ -33,7 +33,11 @@ func testWebViewRenderer(t *testing.T, id int, probe string) {
 	}
 	const manifest = `{"id":"test.embedded","name":"Panel","version":"1.0.0","api":7,"main":"main.ts","commands":{"show":{"title":"Show"}},"webviews":{"panel":{"entry":"panel.html","title":"Panel"}}}`
 	html := `<style>body{margin:0}div{width:80px;font-size:2rem;height:40px;background:red}.active{background:blue}</style>
- <div id="target"></div><input id="field"><script>
+ <div id="target"></div><input id="field">
+ <textarea style="position:absolute;top:80px;left:0;width:70px;height:30px"></textarea>
+ <span style="position:absolute;left:90px;top:0;font:16px/20px sans-serif">Sample</span>
+ <button style="cursor:pointer;position:absolute;left:90px;top:80px;width:60px;height:30px">Pick</button>
+ <script>
  ` + probe + `
  const button=document.querySelector('#target'),field=document.querySelector('#field')
  button.addEventListener('click',()=>{button.classList.add('active');field.focus();quack.postMessage("clicked")})
@@ -119,6 +123,26 @@ func testWebViewRenderer(t *testing.T, id int, probe string) {
 	send("focus 1")
 	send(requestFocus)
 	wait(`[true,true,true]`, nil)
+	// Cursor changes must reach the editor even without a new frame.
+	for _, point := range []struct {
+		x, y int
+		name string
+	}{
+		{20, 95, "text"}, {105, 95, "pointer"}, {102, 10, "text"}, {190, 25, "default"},
+	} {
+		send(fmt.Sprintf("pointer 3 0 0 0 %d %d 0 0", point.x, point.y))
+		for {
+			line := next()
+			if strings.HasPrefix(line, frame) {
+				send("ack")
+				continue
+			}
+			if line != fmt.Sprintf("cursor %d %s", id, point.name) {
+				t.Fatalf("cursor at %d,%d = %q, want %s", point.x, point.y, line, point.name)
+			}
+			break
+		}
+	}
 	send("pointer 1 256 1 1 20 20 0 0")
 	send("pointer 2 0 1 1 20 20 0 0")
 	wait(`"clicked"`, []byte{0, 0, 255, 255})

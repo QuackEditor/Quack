@@ -13,6 +13,28 @@ func (a *app) webInput() *webPane {
 	return p
 }
 
+// Translate Ombrine's CSS cursor names to Quack's native SDL shapes.
+func webCursor(name string) int {
+	switch name {
+	case "text", "vertical-text":
+		return cursorText
+	case "pointer":
+		return cursorHand
+	case "move", "all-scroll", "grab", "grabbing":
+		return cursorMove
+	case "ew-resize", "e-resize", "w-resize", "col-resize":
+		return cursorWE
+	case "ns-resize", "n-resize", "s-resize", "row-resize":
+		return cursorNS
+	case "nwse-resize", "nw-resize", "se-resize":
+		return cursorNWSE
+	case "nesw-resize", "ne-resize", "sw-resize":
+		return cursorNESW
+	default:
+		return cursorArrow
+	}
+}
+
 func webModifiers(e event) int {
 	m := 0
 	if e.ctrl {
@@ -175,7 +197,9 @@ func (a *app) webMouse(e event) bool {
 			continue
 		}
 		if a.win != nil {
-			if v.state == "error" && action.has(e.x, e.y) {
+			if v.state == "ready" {
+				a.win.pointer(p.cursor)
+			} else if v.state == "error" && action.has(e.x, e.y) {
 				a.win.pointer(cursorHand)
 			} else {
 				a.win.pointer(cursorArrow)

@@ -901,3 +901,42 @@ func TestWebViewOverlay(t *testing.T) {
 		t.Fatal("expected hidden thumb")
 	}
 }
+
+func TestWebViewCursor(t *testing.T) {
+	a := scrollApp()
+	a.win = &window{}
+	p := &webPane{id: 2, area: box{10, 80, 300, 200}}
+	v := &a.web
+	v.live = map[int]*webPane{2: p}
+	v.client = &webClient{in: make(chan webEvent, 1), out: make(chan string, 16)}
+	v.state = "ready"
+	v.panes[webTab] = p
+	move := func() {
+		t.Helper()
+		if !a.webMouse(event{kind: evMouse, x: 90, y: 100}) {
+			t.Fatal("missed WebView")
+		}
+	}
+	cursor := func(name string) { v.client.in <- webEvent{line: "cursor 2 " + name}; a.pollWeb() }
+	move()
+	a.paint = false
+	cursor("text")
+	move()
+	if a.win.cursor != cursorText || a.paint {
+		t.Fatal("text cursor should persist without repainting")
+	}
+	v.leave()
+	a.win.pointer(cursorWE)
+	cursor("pointer")
+	if a.win.cursor != cursorWE {
+		t.Fatal("late cursor overrode resize handle")
+	}
+	move()
+	if a.win.cursor != cursorHand {
+		t.Fatal("did not restore cached hand on re-entry")
+	}
+	cursor("default")
+	if a.win.cursor != cursorArrow {
+		t.Fatal("did not restore arrow")
+	}
+}

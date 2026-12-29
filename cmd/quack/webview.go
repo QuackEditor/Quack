@@ -45,6 +45,7 @@ func (c *webClient) post(e webEvent) bool {
 type webPane struct {
 	extension       *extensionWeb
 	id              int // low bit selects shared buffer, remaining bits distinguish reopens
+	cursor          int
 	texture         uint32
 	texW, texH      int
 	area, pixels    box // logical controls and snapped framebuffer bounds
@@ -211,6 +212,7 @@ func (v *webViews) fail(err error) {
 		p.release()
 		p.indicator = webIndicator{}
 		p.opened, p.focused = false, false
+		p.cursor = cursorArrow
 		p.extension.ready = false
 		p.extension.theme = webTheme{}
 	}
@@ -249,13 +251,13 @@ func (a *app) pollWeb() {
 			return
 		}
 		op, args, _ := strings.Cut(e.line, " ")
-		if op != "frame" {
+		if op != "frame" && op != "cursor" {
 			a.paint = true
 		}
 		switch op {
 		case "ready":
 			v.state, v.detail = "ready", "Loading…"
-		case "frame", "copy", "message":
+		case "frame", "copy", "message", "cursor":
 			s, data, ok := strings.Cut(args, " ")
 			id, err := strconv.Atoi(s)
 			if !ok || err != nil || id < 0 {
@@ -294,6 +296,15 @@ func (a *app) pollWeb() {
 				continue
 			}
 			if p == nil {
+				continue
+			}
+			if op == "cursor" {
+				p.cursor = webCursor(data)
+				// Late replies may update the pane cache, but only the hovered
+				// page owns the system cursor.
+				if v.hover == p && p.area.w > 0 && a.win != nil && !a.popupOrDialog() {
+					a.win.pointer(p.cursor)
+				}
 				continue
 			}
 			b, err := base64.StdEncoding.DecodeString(data)

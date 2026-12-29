@@ -42,6 +42,7 @@ type browserPane struct {
 	hidden    bool
 	page      *engine.Page
 	dirty     atomic.Bool
+	cursor    atomic.Pointer[platform.Cursor]
 	indicator atomic.Pointer[engine.ScrollIndicator]
 }
 
@@ -135,10 +136,21 @@ func renderViews(in io.Reader, out io.Writer, pixels []byte) error {
 	}
 }
 
+// Cursor changes can arrive without a frame, or while a frame is leased.
+func (r *webRenderer) notify() {
+	select {
+	case r.wake <- struct{}{}:
+	default:
+	}
+}
+
 // A frame stays leased until the editor uploads it, even across a close
 // or a tab move. Coalesce intermediate frames in Ombrine's compositor.
 func (r *webRenderer) paint() {
 	for id, p := range r.panes {
+		if cursor := p.cursor.Swap(nil); cursor != nil {
+			fmt.Fprintln(r.out, "cursor", id, *cursor)
+		}
 		slot := id % 2
 		if p.hidden || r.leased[slot] != 0 || !p.dirty.Swap(false) {
 			continue
@@ -189,12 +201,13 @@ func (r *webRenderer) open(p *browserPane, html string) {
 		Sandbox:           engine.Sandbox{On: true, Allow: "allow-scripts"},
 		OverlayScrollbars: true,
 		OnScrollIndicator: func(s engine.ScrollIndicator) { p.indicator.Store(&s) },
+		OnCursor: func(c platform.Cursor) {
+			p.cursor.Store(&c)
+			r.notify()
+		},
 		OnFrame: func(*image.RGBA, image.Rectangle) {
 			p.dirty.Store(true)
-			select {
-			case r.wake <- struct{}{}:
-			default:
-			}
+			r.notify()
 		}})
 }
 

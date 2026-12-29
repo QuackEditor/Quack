@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/QuackEditor/Quack/internal/httpbridge"
 	"golang.org/x/sys/unix"
 )
 
@@ -99,24 +99,14 @@ func (c *webClient) install(root string) error {
 	ctx, cancel := context.WithTimeout(c.ctx, 10*time.Minute)
 	defer cancel()
 	url := fmt.Sprintf("https://github.com/nimbra-mail/desktop/releases/download/wpe-%s/wpewebkit-%s-linux-%s.tar.xz", wpeVersion, wpeVersion, webBuild.arch)
-	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
-	if err != nil {
-		return err
-	}
-	res, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return err
-	}
-	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK {
-		return fmt.Errorf("WPE download returned %s", res.Status)
-	}
 	archive := filepath.Join(tmp, "wpe.tar.xz")
 	f, err := os.Create(archive)
 	if err != nil {
 		return err
 	}
-	err = webBuild.verify(io.MultiWriter(f, &webProgress{client: c}), res.Body)
+	_, err = streamDownload(ctx, httpbridge.Request{Kind: httpbridge.WebView, URL: url, Limit: webBuild.size}, func(r io.Reader) error {
+		return webBuild.verify(io.MultiWriter(f, &webProgress{client: c}), r)
+	})
 	closed := f.Close()
 	if err != nil {
 		return err

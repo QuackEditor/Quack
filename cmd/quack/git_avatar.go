@@ -157,7 +157,7 @@ func (s *avatarStore) start(root string) {
 	s.ctx, s.cancel = context.WithCancel(context.Background())
 	s.entries = make(map[string]*avatarEntry)
 	s.results = make(chan avatarResult, 2*avatarWorkers)
-	s.resolver = &avatarResolver{root: root, client: avatarClient()}
+	s.resolver = &avatarResolver{root: root, fetch: fetchBytes}
 	s.resolver.dir, _ = avatarCacheDir()
 }
 

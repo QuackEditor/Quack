@@ -252,19 +252,9 @@ func (c *extensionClient) background(id uint64, work func() (any, error)) {
 }
 
 var extensionHost = func(ctx context.Context) (*exec.Cmd, error) {
-	name := "quack-ext"
-	if runtime.GOOS == "windows" {
-		name += ".exe"
-	}
-	path := ""
-	if exe, err := os.Executable(); err == nil {
-		path, _ = exec.LookPath(filepath.Join(filepath.Dir(exe), name))
-	}
-	if path == "" {
-		var err error
-		if path, err = exec.LookPath(name); err != nil {
-			return nil, errors.New("Install quack-ext beside quack or on PATH")
-		}
+	path, err := helperPath("quack-ext")
+	if err != nil {
+		return nil, err
 	}
 	return backgroundCommand(ctx, path, "serve"), nil
 }

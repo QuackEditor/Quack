@@ -9,16 +9,17 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/QuackEditor/Quack/internal/httpbridge"
 )
 
 // A provider finds the account that a Git host links to a commit. Hosts
 // that show authors only after signing in, such as Azure DevOps and
 // SourceHut, have none and go straight to Gravatar.
 type avatarProvider struct {
-	host      string   // web address, also names the Git credential
-	ssh       string   // alternate SSH host
-	images    []string // hosts that serve or redirect to its pictures
-	subgroups bool     // repositories can be nested deeper than owner/name
+	host      string // web address, also names the Git credential
+	ssh       string // alternate SSH host
+	subgroups bool   // repositories can be nested deeper than owner/name
 	accept    string
 	commit    func(repo, id string) string
 	author    func(data []byte) (string, error)
@@ -28,14 +29,12 @@ type avatarProvider struct {
 var avatarProviders = []*avatarProvider{
 	{
 		host: "github.com", ssh: "ssh.github.com",
-		images: []string{"github.com", "avatars.githubusercontent.com"},
 		accept: "application/vnd.github+json",
 		commit: func(repo, id string) string { return "https://api.github.com/repos/" + repo + "/commits/" + id },
 		author: accountAvatar, auth: bearerAuth,
 	},
 	{
 		host: "gitlab.com", ssh: "altssh.gitlab.com",
-		images:    []string{"gitlab.com"},
 		subgroups: true,
 		// The REST avatar lookup needs the plain email. GraphQL finds the
 		// author from the commit ID.
@@ -47,23 +46,21 @@ var avatarProviders = []*avatarProvider{
 	},
 	{
 		host: "bitbucket.org", ssh: "altssh.bitbucket.org",
-		images: []string{"bitbucket.org", "avatar-management--avatars.us-west-2.prod.public.atl-paas.net"},
 		commit: func(repo, id string) string {
 			return "https://api.bitbucket.org/2.0/repositories/" + repo + "/commit/" + id + "?fields=author.user.links.avatar.href"
 		},
 		author: bitbucketAuthor, auth: basicAuth,
 	},
 	{
-		host: "codeberg.org", images: []string{"codeberg.org"},
+		host:   "codeberg.org",
 		commit: giteaCommit("codeberg.org"), author: accountAvatar, auth: basicAuth,
 	},
 	{
-		// Pictures redirect to a signed address in the site's own bucket.
-		host: "gitea.com", images: []string{"gitea.com", "4d3e0f26919f429c2b0092fb846c818a.r2.cloudflarestorage.com"},
+		host:   "gitea.com",
 		commit: giteaCommit("gitea.com"), author: accountAvatar, auth: basicAuth,
 	},
 	{
-		host: "gitee.com", images: []string{"gitee.com", "foruda.gitee.com"},
+		host:   "gitee.com",
 		commit: func(repo, id string) string { return "https://gitee.com/api/v5/repos/" + repo + "/commits/" + id },
 		author: accountAvatar, auth: bearerAuth,
 	},
@@ -132,10 +129,6 @@ func bitbucketAuthor(data []byte) (string, error) {
 
 var gravatarPath = regexp.MustCompile(`^/avatar/([0-9a-f]{32}|[0-9a-f]{64})$`)
 
-func gravatarHost(host string) bool {
-	return host == "www.gravatar.com" || host == "gravatar.com" || host == "secure.gravatar.com"
-}
-
 // Hosts fill in generated pictures for accounts without one. Drop those
 // that can be recognized, so Gravatar and Quack's own initials get a turn.
 func (p *avatarProvider) picture(raw string) string {
@@ -147,7 +140,7 @@ func (p *avatarProvider) picture(raw string) string {
 		return ""
 	}
 	u = (&url.URL{Scheme: "https", Host: p.host, Path: "/"}).ResolveReference(u)
-	if gravatarHost(u.Host) {
+	if httpbridge.Gravatar(u.Host) {
 		m := gravatarPath.FindStringSubmatch(u.Path)
 		if m == nil {
 			return ""
@@ -167,15 +160,6 @@ func (p *avatarProvider) picture(raw string) string {
 		}
 	}
 	return u.String()
-}
-
-func avatarHost(u *url.URL) bool {
-	if u.Scheme != "https" || u.User != nil || u.Port() != "" {
-		return false
-	}
-	return gravatarHost(u.Host) || slices.ContainsFunc(avatarProviders, func(p *avatarProvider) bool {
-		return slices.Contains(p.images, u.Host)
-	})
 }
 
 var (

@@ -1,0 +1,58 @@
+package https
+
+import (
+	"bytes"
+	"io"
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/QuackEditor/Quack/internal/httpbridge"
+)
+
+func TestMarkdownAddress(t *testing.T) {
+	for _, address := range []string{"127.0.0.1:443", "[::1]:443", "[::ffff:10.0.0.1]:443", "169.254.1.1:443", "[fc00::1]:443", "bad"} {
+		if publicAddress("", address, nil) == nil {
+			t.Errorf("allowed %s", address)
+		}
+	}
+	if err := publicAddress("", "1.1.1.1:443", nil); err != nil {
+		t.Fatal(err)
+	}
+}
+
+type transport func(*http.Request) (*http.Response, error)
+
+func (f transport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestAvatarRedirects(t *testing.T) {
+	for _, tc := range []struct {
+		kind   httpbridge.Kind
+		target string
+		want   int
+	}{
+		{httpbridge.Author, "https://github.com/x", 1},
+		{httpbridge.Avatar, "https://example.com/x", 1},
+		{httpbridge.Avatar, "http://github.com/x", 1},
+		{httpbridge.Avatar, "https://avatars.githubusercontent.com/x", 2},
+	} {
+		calls := 0
+		f := transport(func(req *http.Request) (*http.Response, error) {
+			calls++
+			if (req.Header.Get("Authorization") != "") != (tc.kind == httpbridge.Author && calls == 1) {
+				t.Fatal("incorrect authorization")
+			}
+			r := &http.Response{StatusCode: 200, Header: make(http.Header), Body: io.NopCloser(strings.NewReader("ok"))}
+			if calls == 1 {
+				r.StatusCode = 302
+				r.Header.Set("Location", tc.target)
+			}
+			return r, nil
+		})
+		q := httpbridge.Request{Kind: tc.kind, URL: "https://github.com/a.png", Authorization: "test", Limit: 2}
+		var out bytes.Buffer
+		if err := Serve(t.Context(), q, &out, f); err != nil || calls != tc.want {
+			t.Fatal(tc, calls, err)
+		}
+	}
+}

@@ -1,8 +1,9 @@
-// Command quack-ext compiles, tests and runs extensions. quack starts it when
-// the user first runs a command of an extension.
+// Command quack-ext compiles, tests and runs extensions. Its download and
+// readme commands run once without starting the extension host.
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -11,6 +12,8 @@ import (
 	"runtime/debug"
 	"slices"
 
+	"github.com/QuackEditor/Quack/internal/httpbridge"
+	"github.com/QuackEditor/Quack/internal/httpbridge/https"
 	"github.com/QuackEditor/Quack/internal/markdown"
 	"github.com/QuackEditor/Quack/internal/registry"
 )
@@ -43,6 +46,15 @@ func fatal(text string) {
 
 func main() {
 	args := os.Args[1:]
+	if len(args) == 1 && args[0] == "download" {
+		lowerPriority()
+		var q httpbridge.Request
+		if json.NewDecoder(io.LimitReader(os.Stdin, 64<<10)).Decode(&q) != nil ||
+			https.Serve(context.Background(), q, os.Stdout, nil) != nil {
+			fatal("download failed")
+		}
+		return
+	}
 	if len(args) == 1 && args[0] == "background" {
 		lowerPriority()
 		runtime.GOMAXPROCS(min(2, runtime.NumCPU()))

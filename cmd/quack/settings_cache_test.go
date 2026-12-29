@@ -73,7 +73,7 @@ func TestSettingsClearCaches(t *testing.T) {
 	// Finish a cancelled request after the cache is gone.
 	started, release := make(chan struct{}), make(chan struct{})
 	data := avatarFixture(t)
-	resolver.client.Transport = avatarTransport(func(req *http.Request) (*http.Response, error) {
+	resolver.fetch = fakeAvatar(func(req *http.Request) (*http.Response, error) {
 		close(started)
 		<-release
 		return avatarReply(200, data), nil
@@ -121,7 +121,7 @@ func TestSettingsClearCaches(t *testing.T) {
 	a.avatarFace = face{basicfont.Face7x13, a.small.glyphs}
 	a.avatars.start(a.root)
 	calls := 0
-	a.avatars.resolver.client.Transport = avatarTransport(func(req *http.Request) (*http.Response, error) {
+	a.avatars.resolver.fetch = fakeAvatar(func(req *http.Request) (*http.Response, error) {
 		calls++
 		return avatarReply(200, data), nil
 	})

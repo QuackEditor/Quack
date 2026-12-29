@@ -134,7 +134,7 @@ if [ -f quack/quack-webview ]; then
 fi
 ```
 
-You can omit `quack/quack-lsp` if you don’t use [language servers](guide.md#language-servers), and `quack/quack-ext` if you don’t use [extensions](extensions.md).
+Keep the matching `quack-ext` beside `quack` for [extensions](extensions.md), remote Git avatars, registry and Markdown images, and the Linux WebView runtime download. Local editing and initials work without it. You can omit `quack-lsp` if you don’t use [language servers](guide.md#language-servers).
 
 **On NetBSD**, install the bundled SDL3 library for OpenGL support. **On Linux**, do this only if you don’t have system SDL3. Skip this step for older archives without a `quack-libs` folder.
 

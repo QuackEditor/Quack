@@ -7,9 +7,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
-	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -51,25 +48,8 @@ func (a *app) stopLSP() {
 	}
 }
 
-func helperPath() (string, error) {
-	name := "quack-lsp"
-	if runtime.GOOS == "windows" {
-		name += ".exe"
-	}
-	if exe, err := os.Executable(); err == nil {
-		if path, err := exec.LookPath(filepath.Join(filepath.Dir(exe), name)); err == nil {
-			return path, nil
-		}
-	}
-	path, err := exec.LookPath(name)
-	if err != nil {
-		return "", errors.New("Install quack-lsp beside quack or on PATH")
-	}
-	return path, nil
-}
-
 func (c *lspClient) start(dir string) error {
-	path, err := helperPath()
+	path, err := helperPath("quack-lsp")
 	if err != nil {
 		return err
 	}

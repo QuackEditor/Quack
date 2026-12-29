@@ -10,16 +10,15 @@ import (
 	_ "image/gif"
 	_ "image/jpeg"
 	_ "image/png"
-	"io"
-	"net/http"
 	"net/mail"
+	"net/url"
 	"os"
 	"regexp"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/QuackEditor/Quack/internal/httpbridge"
 	"golang.org/x/image/draw"
 	_ "golang.org/x/image/webp"
 )
@@ -128,18 +127,9 @@ func (p *avatarProvider) credential(ctx context.Context) string {
 	return ""
 }
 
-func avatarClient() *http.Client {
-	return &http.Client{Timeout: 6 * time.Second, CheckRedirect: func(req *http.Request, via []*http.Request) error {
-		if len(via) >= 4 || !avatarHost(req.URL) {
-			return http.ErrUseLastResponse
-		}
-		return nil
-	}}
-}
-
 type avatarResolver struct {
 	root, dir          string
-	client             *http.Client
+	fetch              fetchFunc
 	repoOnce, authOnce sync.Once
 	host               *avatarProvider // nil without a recognized remote
 	repo, remote       string
@@ -190,48 +180,28 @@ func (r *avatarResolver) pause(host string, until time.Time) {
 	}
 }
 
-func avatarBackoff(h http.Header, now time.Time) time.Time {
-	if seconds, err := strconv.Atoi(h.Get("Retry-After")); err == nil && seconds > 0 {
-		return now.Add(time.Duration(min(seconds, 86400)) * time.Second)
-	}
-	if t, err := http.ParseTime(h.Get("Retry-After")); err == nil && t.After(now) {
-		return t
-	}
-	if unix, err := strconv.ParseInt(h.Get("X-RateLimit-Reset"), 10, 64); err == nil && unix > now.Unix() {
-		return time.Unix(unix, 0)
-	}
-	return now.Add(time.Minute)
-}
-
 var errAvatarMissing = errors.New("avatar not available")
 
 // A non-errAvatarMissing error means a transient failure. Back off for the whole
 // host, not just the author whose request exhausted the rate limit.
 func (r *avatarResolver) get(ctx context.Context, raw string, api bool) ([]byte, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, raw, nil)
+	u, err := url.Parse(raw)
 	if err != nil {
 		return nil, err
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	host := req.URL.Host
+	host := u.Host
 	r.mu.Lock()
 	paused := time.Now().Before(r.paused[host])
 	r.mu.Unlock()
 	if paused {
 		return nil, errors.New("avatar host paused")
 	}
-	req.Header.Set("User-Agent", "Quack-Git-Avatars")
-	client, token := r.client, ""
+	q := httpbridge.Request{Kind: httpbridge.Avatar, URL: raw, Limit: 2 << 20}
 	if api {
-		// Never follow a redirect with credentials.
-		direct := *r.client
-		direct.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-		client = &direct
-		if r.host.accept != "" {
-			req.Header.Set("Accept", r.host.accept)
-		}
+		q.Kind, q.Accept = httpbridge.Author, r.host.accept
 		r.authOnce.Do(func() {
 			found := r.host.credential(ctx)
 			r.mu.Lock()
@@ -239,24 +209,19 @@ func (r *avatarResolver) get(ctx context.Context, raw string, api bool) ([]byte,
 			r.mu.Unlock()
 		})
 		r.mu.Lock()
-		token = r.token
+		q.Authorization = r.token
 		r.mu.Unlock()
-		if token != "" {
-			req.Header.Set("Authorization", token)
-		}
-	} else if !avatarHost(req.URL) {
+	} else if !httpbridge.AvatarURL(u) {
 		return nil, errAvatarMissing
 	}
-	res, err := client.Do(req)
-	if err != nil {
+	data, res, err := r.fetch(ctx, q)
+	if err != nil && res.Status == 0 {
 		if ctx.Err() == nil {
 			r.pause(host, time.Now().Add(30*time.Second))
 		}
 		return nil, err
 	}
-	defer res.Body.Close()
-	limited := res.Header.Get("Retry-After") != "" || res.Header.Get("X-RateLimit-Remaining") == "0"
-	if token != "" && !limited && (res.StatusCode == 401 || res.StatusCode == 403) {
+	if q.Authorization != "" && !res.Limited && (res.Status == 401 || res.Status == 403) {
 		// A Git password may not work for the API. Public repositories
 		// still answer without it.
 		r.mu.Lock()
@@ -264,24 +229,13 @@ func (r *avatarResolver) get(ctx context.Context, raw string, api bool) ([]byte,
 		r.mu.Unlock()
 		return r.get(ctx, raw, api)
 	}
-	if res.StatusCode == 429 || res.StatusCode == 403 || res.StatusCode == 401 || res.Header.Get("X-RateLimit-Remaining") == "0" {
-		r.pause(host, avatarBackoff(res.Header, time.Now()))
+	if !res.RetryAt.IsZero() {
+		r.pause(host, res.RetryAt)
 	}
-	if res.StatusCode != 200 {
-		if res.StatusCode == 404 || res.StatusCode == 410 || res.StatusCode == 422 {
-			return nil, fmt.Errorf("%w: status %d", errAvatarMissing, res.StatusCode)
-		}
-		return nil, fmt.Errorf("avatar status %d", res.StatusCode)
+	if res.Status == 404 || res.Status == 410 || res.Status == 422 {
+		return nil, fmt.Errorf("%w: status %d", errAvatarMissing, res.Status)
 	}
-	const limit = 2 << 20
-	data, err := io.ReadAll(io.LimitReader(res.Body, limit+1))
-	if err != nil {
-		return nil, err
-	}
-	if len(data) > limit {
-		return nil, errors.New("avatar response too large")
-	}
-	return data, nil
+	return data, err
 }
 
 func avatarImage(data []byte) *image.NRGBA {

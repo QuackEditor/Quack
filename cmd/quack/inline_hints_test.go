@@ -449,3 +449,126 @@ func TestInlineHintFollowingLines(t *testing.T) {
 		checkText(t, a, before)
 	}
 }
+
+func TestInlineHintAcceptWords(t *testing.T) {
+	const rest = "!\r\nnext"
+	a := keyApp(t, regularMode, rest)
+	enableTestHints(t, a)
+	typeKeys(a, "a.tab")
+	d := a.doc()
+	a.extensions.hint.choices = validateHints(d.root, 5, d.eol, []extbridge.InlineHint{
+		{Text: "Row.render(δ_2)\n\treturn item()"},
+	}, nil)
+	want := "a.tab"
+	remaining := "Row.render(δ_2)\r\n\treturn item()"
+	for _, part := range []string{"Row", ".render", "(δ_2", ")\r\n\treturn", " item", "()"} {
+		press(a, "\\", ctrl)
+		a.typed("\\")
+		want += part
+		remaining = strings.TrimPrefix(remaining, part)
+		checkText(t, a, want+rest)
+		if d.main() != point(len(want)) {
+			t.Fatal(d.main())
+		}
+		if remaining != "" {
+			v := a.providerChoices()
+			if v == nil || v.preview.op != (change{len(want), len(want), remaining}) || !a.extensions.hint.due.IsZero() {
+				t.Fatalf("lost or re-requested %q after %q", remaining, part)
+			}
+		}
+	}
+	if a.extensions.hint != nil {
+		t.Fatal("finished hint still active")
+	}
+	press(a, "\\", ctrl)
+	checkText(t, a, want+rest)
+	pressKeys(a, "Ctrl+Z")
+	checkText(t, a, strings.TrimSuffix(want, "()")+rest)
+}
+
+func TestInlineHintPartialRefresh(t *testing.T) {
+	a := keyApp(t, regularMode, "\ntabRow tabRows")
+	enableTestHints(t, a)
+	c := newExtensionClient()
+	defer c.stop()
+	a.extensions.client = c
+	typeKeys(a, "a.tab")
+	waitWordHint(t, a, "Row")
+	d := a.doc()
+	a.extensions.hint.choices = validateHints(d.root, 5, d.eol, []extbridge.InlineHint{{Text: "Row.first()"}}, nil)
+	press(a, "\\", ctrl)
+	checkText(t, a, "a.tabRow\ntabRow tabRows")
+	if v := a.providerChoices(); v == nil || len(v.edits) != 2 || v.preview.op.text != ".first()" || v.edits[1].text != "s" {
+		t.Fatal("expected the rest of the selected suggestion")
+	}
+	pressKeys(a, "Ctrl+Space")
+	if a.picker != nil || a.providerChoices() != nil {
+		t.Fatal("expected a fresh provider request instead of a word picker")
+	}
+	waitExtensions(t, a, "partial refresh", func() bool { return len(c.out) > 0 })
+	m := <-c.out
+	var run extbridge.Run
+	must(t, json.Unmarshal(m.Data, &run))
+	if m.Method != extbridge.ProvideHints || run.Hint.Trigger != "manual" || run.Hint.Position.Character != 8 || run.Hint.Revision != a.extensionRevision(d) {
+		t.Fatalf("wrong refresh position: %+v", run.Hint)
+	}
+	c.handle(extbridge.Message{Kind: extbridge.Reply, ID: m.ID, Method: extbridge.ProvideHints, Data: extbridge.Data([]extbridge.InlineHint{{Text: ".second()"}})})(a)
+	waitExtensions(t, a, "fresh suggestion", func() bool { return a.providerChoices() != nil })
+	pressKeys(a, "Tab")
+	checkText(t, a, "a.tabRow.second()\ntabRow tabRows")
+}
+
+func TestInlineHintPartialCycle(t *testing.T) {
+	a := keyApp(t, regularMode, "")
+	enableTestHints(t, a)
+	typeKeys(a, "a.")
+	d := a.doc()
+	a.extensions.hint.choices = validateHints(d.root, 2, d.eol, []extbridge.InlineHint{
+		{Text: "row.first()"}, {Text: "other()"}, {Text: "row.second()"},
+	}, nil)
+	press(a, "\\", ctrl)
+	if v := a.providerChoices(); v == nil || contents(v.preview.grid.roots[0]) != "a.row.first() (1/2)" {
+		t.Fatal("expected just the compatible alternatives")
+	}
+	pressKeys(a, "Tab")
+	checkText(t, a, "a.row.first()")
+	pressKeys(a, "Tab")
+	checkText(t, a, "a.row.second()")
+	pressKeys(a, "Ctrl+Z")
+	checkText(t, a, "a.row")
+	pressKeys(a, "Ctrl+Z")
+	checkText(t, a, "a.")
+}
+
+func TestInlineHintPartialReplacement(t *testing.T) {
+	a := keyApp(t, regularMode, " := load()\nrow.paint()\nreturn row.height")
+	enableTestHints(t, a)
+	typeKeys(a, "item")
+	d := a.doc()
+	a.extensions.hint.choices = validateHints(d.root, 4, d.eol, []extbridge.InlineHint{
+		{Text: " := load()\nitem.paint()\nreturn item.height", Range: hintRange(0, 4, 2, 17)},
+	}, nil)
+	press(a, "\\", ctrl)
+	checkText(t, a, "item := load()\nitem.paint()\nreturn row.height")
+	press(a, "\\", ctrl)
+	checkText(t, a, "item := load()\nitem.paint()\nreturn item.height")
+	if a.providerChoices() != nil {
+		t.Fatal("preview repeated unchanged code")
+	}
+}
+
+func TestInlineHintPartialDismiss(t *testing.T) {
+	a := keyApp(t, regularMode, "\ntabRow")
+	typeKeys(a, "a.tab")
+	waitWordHint(t, a, "Row")
+	press(a, "\\", ctrl)
+	checkText(t, a, "a.tabRow\ntabRow")
+	enableTestHints(t, a)
+	typeKeys(a, ".")
+	d := a.doc()
+	a.extensions.hint.choices = validateHints(d.root, d.main().Head, d.eol, []extbridge.InlineHint{{Text: "draw(ctx)"}}, nil)
+	press(a, "\\", ctrl)
+	pressKeys(a, "Escape")
+	press(a, "\\", ctrl)
+	checkText(t, a, "a.tabRow.draw\ntabRow")
+}

@@ -207,6 +207,9 @@ func (a *app) wordChoices(d *document) *wordCompletion {
 
 func (a *app) completeWord() {
 	d := a.doc()
+	if h := a.extensions.hint; h != nil && h.partial && a.currentHint(h) && a.requestHints(d, true) {
+		return
+	}
 	if len(d.carets) != 1 || !d.main().empty() {
 		a.message("Place one cursor after a word prefix")
 		return

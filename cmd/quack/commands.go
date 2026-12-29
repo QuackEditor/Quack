@@ -100,6 +100,7 @@ const (
 	completeWord
 	triggerHints
 	acceptCompletion
+	acceptCompletionWord
 	allMatches
 	growSelection
 	shrinkSelection
@@ -279,6 +280,7 @@ var commands = []command{
 	{"Complete Nearby Word", "Space", ctrl, completeWord},
 	{"Request Inline Hint", "Space", ctrl | alt, triggerHints},
 	{"Accept Completion and Request Next", "Return", ctrl, acceptCompletion},
+	{"Accept Next Word of Completion", "\\", ctrl, acceptCompletionWord},
 	{"Copy Selection to New File", "", 0, copyToFile},
 	{"Move Selection to New File", "", 0, moveToFile},
 	{"Toggle Match Case", "", 0, matchCase},
@@ -404,7 +406,7 @@ func (a *app) commandKey(e event) bool {
 		}
 		if e.ctrl == b.ctrl && e.shift == b.shift && e.alt == b.alt && c.available(a.doc()) {
 			a.runCommand(c)
-			if c.id == toggleLastTab || c.id == completeWord || c.id == triggerHints || c.id == pickKeyboardMode {
+			if c.id == toggleLastTab || c.id == completeWord || c.id == triggerHints || c.id == acceptCompletionWord || c.id == pickKeyboardMode {
 				a.keys.skipText = e.key
 			}
 			return true
@@ -553,6 +555,8 @@ func (a *app) runCommand(c command) {
 		a.switchTest()
 	case acceptCompletion:
 		a.acceptAndComplete(d)
+	case acceptCompletionWord:
+		a.acceptNextWord(d)
 	case triggerHints:
 		if !a.prefs.InlineHints {
 			a.message("Enable Inline hints in Settings → Editor")

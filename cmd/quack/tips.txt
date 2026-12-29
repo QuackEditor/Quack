@@ -49,6 +49,7 @@ Nothing selected? `Ctrl+C` copies the whole line anyway.
 `Ctrl+J` joins a line with the one below it.
 `Ctrl+Shift+K` makes a line disappear. No selecting needed!
 `Ctrl+Space` finishes a word using the ones nearby.
+`Ctrl+\` accepts one word of a hint. Use `Ctrl+Space` to request a new ending.
 `Alt+Shift+Right` grows your selection step by step, and `Alt+Shift+Left` shrinks it.
 `Ctrl+Alt+Right` stops at each part of a name like getUserID.
 `Ctrl+Shift+V` pastes text with its indentation just as you copied it.

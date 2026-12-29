@@ -157,8 +157,13 @@ func TestSyncMenus(t *testing.T) {
 		if a.picker.title.label != name {
 			t.Fatal(a.picker.title.label, name)
 		}
-		if v := a.picker.menu[0]; v.label != git("config", "remote."+name+".url") || v.note != "Copy" {
+		want := git("config", "remote."+name+".url")
+		if v := a.picker.menu[0]; v.label != want || v.note != "Copy" {
 			t.Fatal("remote URL is not shown", name, v)
+		}
+		pickMenu(t, a, "Edit URL")
+		if f := a.picker.field; f.text != want || f.anchor != 0 || f.at != len(want) {
+			t.Fatalf("%s: expected selected URL %q, got %q with selection %d..%d", name, want, f.text, f.anchor, f.at)
 		}
 	}
 	head := git("rev-parse", "HEAD")

@@ -512,6 +512,7 @@ func (a *app) mouse(e event) {
 		return
 	}
 	if a.web.client != nil && a.webMouse(e) {
+		a.status.copied = false
 		return
 	}
 	if a.settings == nil && a.statusMouse(e, wasY) {

@@ -127,6 +127,60 @@ func TestWebViewWordKeys(t *testing.T) {
 	}
 }
 
+func TestWebViewHoverTransitions(t *testing.T) {
+	for _, slot := range []int{webSide, webTab} {
+		a := scrollApp()
+		a.scale, a.w, a.h = 1, 1400, 700
+		v := &a.web
+		v.client = &webClient{out: make(chan string, 32)}
+		v.state = "ready"
+		p := &webPane{id: slot, extension: &extensionWeb{}}
+		v.panes[slot] = p
+		if slot == webTab {
+			a.current().page = &extensionPage{web: true}
+		}
+		a.reserveWebSide()
+		a.layoutWeb()
+
+		move := func(x, y int, hover *webPane, paint bool) {
+			t.Helper()
+			a.paint = false
+			a.mouse(event{kind: evMouse, x: x, y: y})
+			if v.hover != hover || a.paint != paint {
+				t.Errorf("slot %d at (%d,%d) WebView hover=%v paint=%v, want %v %v", slot, x, y, v.hover != nil, a.paint, hover != nil, paint)
+			}
+		}
+		x, y := p.area.x+30, p.area.y+40
+		if slot == webSide {
+			// A fast move can skip the resize handle entirely.
+			if a.editorRegion(a.w-10, y) != editorMinimap {
+				t.Fatal("expected a visible minimap")
+			}
+			move(a.w-10, y, nil, true)
+		} else {
+			_, dock, _, _, _ := p.controls(false)
+			move(dock.x+5, dock.y+5, nil, true)
+		}
+		move(x, y, p, true)
+		move(x+1, y, p, false)
+		if slot == webSide {
+			move(a.w+1, y, nil, true)
+			move(a.w-10, y, nil, true)
+			move(a.w-1, y, nil, true)
+			if a.editorRegion(a.mx, a.my) == editorMinimap {
+				t.Fatal("resize handle kept the minimap active")
+			}
+			move(x, y, p, true)
+			move(a.Width+10, a.h-5, nil, true)
+			a.status.copied = true
+			move(x, y, p, true)
+			if a.status.copied {
+				t.Fatal("path confirmation survived leaving the status bar")
+			}
+		}
+	}
+}
+
 // Use the real tab and input paths with an in-memory transport. This test
 // must never contact GitHub, create a GL texture, or launch a browser.
 func TestWebViewPanes(t *testing.T) {

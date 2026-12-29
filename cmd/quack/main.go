@@ -362,6 +362,9 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 						a.settings.pressed = 0
 					}
 				case mouseLeave:
+					if a.drag != "web" {
+						a.web.leave()
+					}
 					a.hoverAppearance(0)
 					a.status.copied = false
 					if a.tabRow.drag == nil && a.drag != "select" && a.drag != messageDrag && !a.hoverDrag() {

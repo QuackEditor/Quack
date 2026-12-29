@@ -26,6 +26,7 @@ const (
 // The last report of a file stays until the next one, so the list doesn't blink
 // while a server checks an edit, or go away with an idle server.
 type projectProblems struct {
+	keepEmpty        bool                                         // explicitly opened in this session
 	owner            map[string]string                            // the group that reported each of files
 	files            map[string][]lspbridge.Diagnostic            // errors first
 	published        map[string]map[string][]lspbridge.Diagnostic // by extension, then like files
@@ -100,11 +101,11 @@ func (a *app) pollProblems() {
 	}
 }
 
-// Fixing the last problem closes the panel for good, so it doesn't pop up again
-// with the next typo. A server that is still loading the project only hides it.
+// A panel opened for diagnostics closes when they clear. Show Problems Panel
+// and the Problems tab also support staying open without diagnostics.
 func (a *app) closeEmptyProblems() {
 	a.muteProblems()
-	if len(a.session.problems.shown) == 0 {
+	if !a.problems.keepEmpty && len(a.session.problems.shown) == 0 {
 		a.ProblemsPanel = false
 	}
 }
@@ -380,18 +381,23 @@ func problemIcon(severity int) symbol {
 	return iconSmallClose
 }
 
+func (a *app) showProblemsPanel() {
+	a.logs.visible, a.ProblemsPanel = false, true
+	a.problems.keepEmpty, a.paint = true, true
+}
+
+func (a *app) showOutputPanel(visible bool) {
+	a.logs.visible, a.ProblemsPanel = visible, false
+	a.problems.keepEmpty, a.paint = false, true
+}
+
 func (a *app) toggleProblems() {
-	if !a.showsProblems() {
-		a.message("Turn on LSP in this project to see problems")
-		return
+	if a.logs.visible || a.problemsHeight() == 0 {
+		a.showProblemsPanel()
+		a.problems.keepEmpty = len(a.problemRows()) == 0
+	} else {
+		a.showOutputPanel(false)
 	}
-	if len(a.session.problems.shown) == 0 {
-		a.message("No problems found")
-		return
-	}
-	a.ProblemsPanel = a.logs.visible || !a.ProblemsPanel
-	a.logs.visible = false
-	a.paint = true
 }
 
 func (a *app) problemsLimits() (space, least, most int) {
@@ -404,7 +410,7 @@ func (a *app) problemsHeight() int {
 	if a.session == nil || a.settings != nil || !a.logs.visible && !a.ProblemsPanel {
 		return 0
 	}
-	if a.logs.current == nil && (!a.showsProblems() || len(a.session.problems.shown) == 0) {
+	if !a.logs.visible && !a.problems.keepEmpty && (!a.showsProblems() || len(a.session.problems.shown) == 0) {
 		return 0
 	}
 	share := a.ProblemsShare
@@ -459,29 +465,8 @@ func (a *app) problemCountsWidth(errors, warnings int) int {
 	return w
 }
 
-func (a *app) problemsCopy() box {
-	b := a.problemsHeader()
-	if b.h == 0 {
-		return box{}
-	}
-	if a.logs.current != nil {
-		return a.panelTools().copy
-	}
-	p := &a.session.problems
-	x := b.x + 14 + a.width(&a.small, "Problems") + 16 + a.problemCountsWidth(p.errors, p.warnings)
-	x += a.width(&a.small, "in "+plural(len(p.shown), "file")) + 14
-	x = min(x, a.problemsClose().x-problemsBar)
-	if x < b.x+14 {
-		return box{}
-	}
-	return box{x, b.y, problemsBar, problemsBar}
-}
-
 func (a *app) overProblemsButton(x, y int) bool {
-	if a.problemsHeader().has(x, y) && a.logs.current != nil {
-		return a.panelTools().hit(x, y)
-	}
-	return a.problemsHeader().has(x, y) && (a.problemsClose().has(x, y) || a.problemsCopy().has(x, y))
+	return a.problemsHeader().has(x, y) && a.panelTools().hit(x, y)
 }
 
 // File headings stay in panel order even when their diagnostics are folded.
@@ -652,19 +637,18 @@ func (a *app) problemsPress(e event, doubleClick bool) (after func(), ok bool) {
 	if e.button != 1 {
 		return nil, true
 	}
-	if a.logs.current != nil && a.problemsHeader().has(e.x, e.y) {
+	if a.problemsHeader().has(e.x, e.y) {
 		a.pressPanelTools(e)
 		return nil, true
 	}
 	s := a.problemsList()
 	switch {
-	case a.problemsClose().has(e.x, e.y):
-		a.toggleProblems()
-	case a.problemsHeader().has(e.x, e.y) && a.problemsCopy().has(e.x, e.y):
-		a.copyProblems(a.session.problems.text(), nil)
 	case a.problemsTrack(s).has(e.x, e.y):
 		return func() { a.startDrag(s, e.y, "problemScroll") }, true
 	case a.logs.visible:
+		if a.logs.current == nil {
+			return nil, true
+		}
 		a.drag = "outputSelect"
 		a.logs.anchor = a.outputHit(s, e.x, e.y)
 		a.logs.head = a.logs.anchor
@@ -702,28 +686,7 @@ func (a *app) drawProblems() {
 	a.full()
 	a.fillBox(b, a.pane)
 	h := a.beginPanelHeader(b)
-	mid := h.mid
-	if a.logs.current != nil {
-		a.drawPanelTools()
-	} else {
-		closing := a.problemsClose()
-		a.clip = box{b.x, b.y, closing.x - b.x, problemsBar}
-		button := a.problemsCopy()
-		if button.w > 0 {
-			a.clip.w = button.x - b.x - 6
-		}
-		x := a.note(b.x+14, mid+4, "Problems", a.fg) + 16
-		x = a.drawProblemCounts(x, mid, a.session.problems.errors, a.session.problems.warnings)
-		if n := len(a.session.problems.shown); n > 0 {
-			a.note(x, mid+4, "in "+plural(n, "file"), a.dim)
-		}
-		// Keep both hover fills between the header separators.
-		a.clip = a.problemsHeader()
-		if button.w > 0 {
-			p := &a.session.problems
-			a.drawProblemCopy(button, !p.copiedUntil.IsZero() && p.copiedRow == nil)
-		}
-	}
+	a.drawPanelTools()
 	h.finishWithClose()
 	a.topLine(b.x, b.y, b.w, a.thumb)
 	a.full()

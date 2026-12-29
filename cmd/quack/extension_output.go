@@ -54,6 +54,7 @@ type outputChannel struct {
 	ends               []int // cumulative visual row counts including base
 }
 type outputPanel struct {
+	emptyRow     position // scroll position before the first channel arrives
 	channels     []*outputChannel
 	current      *outputChannel
 	visible      bool
@@ -287,9 +288,8 @@ func (c *extensionClient) outputRequest(m extbridge.Message) func(*app) {
 			if a.drag == "outputSelect" {
 				a.drag = ""
 			}
-			panel.current, panel.visible = ch, true
-			a.ProblemsPanel = false
-			a.paint = true
+			panel.current = ch
+			a.showOutputPanel(true)
 		default:
 			if q.Action != "append" {
 				ch.clear()

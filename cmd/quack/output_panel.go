@@ -20,14 +20,16 @@ func (a *app) panelTools() panelTools {
 		right -= problemsBar
 		return box{right, b.y, problemsBar, b.h}
 	}
-	t.copy = take()
-	if a.logs.visible {
+	if !a.logs.visible && len(a.problems.shown) > 0 || a.logs.visible && a.logs.current != nil {
+		t.copy = take()
+	}
+	if a.logs.visible && a.logs.current != nil {
 		t.clear = take()
 	}
 	pw := min(98, max(0, (right-b.x)*3/5))
 	t.problems = box{b.x, b.y, pw, b.h}
 	t.output = box{b.x + pw, b.y, min(65, max(0, right-b.x-pw)), b.h}
-	if a.logs.visible {
+	if a.logs.visible && a.logs.current != nil {
 		w := min(max(0, right-t.output.x-t.output.w-4), max(120, a.width(&a.small, a.logs.current.label)+32))
 		if w > 0 {
 			t.pick = box{right - w, b.y, w, b.h}
@@ -57,6 +59,14 @@ func (a *app) drawPanelTools() {
 	}
 	tab(t.problems, title, !a.logs.visible)
 	tab(t.output, "Output", a.logs.visible)
+	if !a.logs.visible && n+w > 0 {
+		x, mid := t.output.x+t.output.w+14, t.output.y+t.output.h/2
+		files := "in " + plural(len(a.problems.shown), "file")
+		if x+a.problemCountsWidth(n, w)+a.width(&a.small, files)+8 <= t.copy.x {
+			x = a.drawProblemCounts(x, mid, n, w)
+			a.note(x, mid+4, files, a.dim)
+		}
+	}
 	if t.pick.w >= 48 {
 		a.toolButton(t.pick, a.logs.current.label, true, a.overTool(t.pick))
 	} else if t.pick.w > 0 {
@@ -74,11 +84,11 @@ func (a *app) pressPanelTools(e event) {
 	t, p := a.panelTools(), &a.logs
 	switch x, y := e.x, e.y; {
 	case t.close.has(x, y):
-		p.visible, a.ProblemsPanel = false, false
+		a.showOutputPanel(false)
 	case t.problems.has(x, y):
-		p.visible, a.ProblemsPanel = false, true
+		a.showProblemsPanel()
 	case t.output.has(x, y):
-		p.visible, a.ProblemsPanel = true, false
+		a.showOutputPanel(true)
 	case t.clear.has(x, y):
 		p.current.clear()
 	case t.copy.has(x, y):
@@ -103,9 +113,13 @@ func (a *app) pressPanelTools(e event) {
 
 func (a *app) outputList(b box) scrollList {
 	ch := a.logs.current
+	s := scrollList{header: b.y, inset: problemsBar, stride: max(16, a.lh), pad: treePad, height: b.h - problemsBar, motion: &a.sideMotion}
+	if ch == nil {
+		s.pos = &a.logs.emptyRow
+		return s
+	}
 	columns := max(4, (b.w-24-scrollW)/max(1, a.cw))
-	count := ch.layout(columns)
-	s := scrollList{header: b.y, inset: problemsBar, pos: &ch.row, stride: max(16, a.lh), pad: treePad, height: b.h - problemsBar, count: count, motion: &a.sideMotion}
+	s.pos, s.count = &ch.row, ch.layout(columns)
 	ch.stride = s.stride
 	if limit := s.limit(); ch.lastLimit != limit {
 		// Appends follow the last line unless the reader has scrolled up.
@@ -218,13 +232,14 @@ func (a *app) selectOutput(e event) {
 }
 
 func (a *app) drawOutput(b box, s scrollList) {
+	if s.count == 0 {
+		a.note(b.x+12, s.top()+20, "No output", a.dim)
+		return
+	}
 	track := a.problemsTrack(s)
 	a.clip = box{b.x, s.top(), b.w - track.w, s.height}
 	a.shiftY = s.shift(a.scale)
 	ch := a.logs.current
-	if s.count == 0 {
-		a.note(b.x+12, s.top()+20, "No output", a.dim)
-	}
 	start, end := a.logs.anchor, a.logs.head
 	if end.before(start) {
 		start, end = end, start

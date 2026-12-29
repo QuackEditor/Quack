@@ -789,7 +789,7 @@ func (a *app) extensionToolHint() (box, string) {
 			return l.refresh, "Refresh list"
 		}
 	}
-	if a.logs.current != nil && a.problemsHeader().has(a.mx, a.my) {
+	if a.problemsHeader().has(a.mx, a.my) {
 		t := a.panelTools()
 		switch {
 		case t.clear.has(a.mx, a.my):

@@ -4,7 +4,7 @@ enum { QUACK_WINDOW = SDL_EVENT_WINDOW_FIRST, QUACK_PAN_PIXELS = 2 };
 typedef struct {
     int kind, x, y, button, clicks, mod, continuous, repeat;
     SDL_HitTestResult hit;
-    Uint32 wheelTime;
+    Uint32 wheelTime, wheelDevice;
     float scrollX, scrollY;
     const char *text;
     uintptr_t file;
@@ -63,7 +63,8 @@ static Input pollInput(int timeout, SDL_Window *win, Frame *frame, QuackTouchpad
     case SDL_EVENT_MOUSE_WHEEL: {
         float sign = e.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -1 : 1;
         r.wheelTime = SDL_NS_TO_MS(e.wheel.timestamp);
-        r.continuous = e.wheel.which == QUACK_XI_SCROLL;
+        r.wheelDevice = e.wheel.which;
+        r.continuous = (e.wheel.which & 0xffff0000u) == QUACK_XI_SCROLL;
         r.scrollX = sign * e.wheel.x;
         r.scrollY = sign * e.wheel.y;
         r.x = e.wheel.mouse_x;

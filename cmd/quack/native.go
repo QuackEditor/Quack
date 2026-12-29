@@ -296,7 +296,7 @@ type event struct {
 	continuous                       bool
 	repeat                           bool // the key is being held
 	settled                          bool // replayed after a release, not a movement
-	wheelTime                        uint32
+	wheelTime, wheelDevice           uint32
 	key, file                        string
 	dx, dy                           float64
 }
@@ -417,6 +417,7 @@ func (w *window) next(ms int) (event, bool) {
 		w.updateCorners()
 	} else if e.kind == evWheel {
 		e.wheelTime = uint32(r.wheelTime)
+		e.wheelDevice = uint32(r.wheelDevice)
 		e.continuous = r.continuous != 0
 		if w.touchpadSource != "" {
 			w.lastScroll = "wheel"

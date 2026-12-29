@@ -62,6 +62,11 @@ static int queuedCount;
 static Uint32 buttons;
 #define SDL_GetMouseState(x, y) (*(x) = 300, *(y) = 100, buttons)
 #define SDL_GetMouseFocus() 1
+#include <X11/extensions/XInput2.h>
+static int queries;
+static XIDeviceInfo replacement;
+#define XIQueryDevice(d, id, n) (queries++, *(n) = 1, &replacement)
+#define XIFreeDeviceInfo(info) ((void)0)
 #include "../window_x11.h"
 #undef glXGetProcAddress
 #undef glXQueryExtensionsString
@@ -214,13 +219,14 @@ static void testResizePixmaps(void) {
 
 static void testSDLInput(void) {
     SDL_Event e = {.wheel = {
-        .type = SDL_EVENT_MOUSE_WHEEL, .timestamp = SDL_MS_TO_NS(1234),
+        .type = SDL_EVENT_MOUSE_WHEEL, .timestamp = SDL_MS_TO_NS(1234), .which = 42,
         .x = -0.125f, .y = 0.03125f, .direction = SDL_MOUSEWHEEL_FLIPPED,
         .mouse_x = 18, .mouse_y = 32,
     }};
     assert(SDL_PushEvent(&e));
     Input input = pollInput(1, NULL, NULL, NULL);
     assert(input.kind == SDL_EVENT_MOUSE_WHEEL && input.wheelTime == 1234);
+    assert(input.wheelDevice == 42 && !input.continuous);
     assert(input.scrollX == 0.125f && input.scrollY == -0.03125f);
     assert(input.x == 18 && input.y == 32);
     // SDL3 text input has no fixed limit. Preserve a whole IME commit.
@@ -259,6 +265,7 @@ static void testScroll(void) {
         assert(hookX11(&s, x));
         Input e = pollInput(1, NULL, NULL, NULL);
         assert(e.kind == SDL_EVENT_MOUSE_WHEEL && e.continuous && e.scrollY == -0.125f);
+        assert(e.wheelDevice == (QUACK_XI_SCROLL | 10));
         assert(e.x == 300 && e.y == 100);
         if (i == 8) {
             // Suppress only the matching compatibility notch.
@@ -273,6 +280,9 @@ static void testScroll(void) {
             x->xcookie.evtype = XI_ButtonPress;
             x->xcookie.data = &motion;
             assert(!hookX11(&s, x));
+            motion.sourceid = 11; // simultaneous click from a different mouse
+            assert(hookX11(&s, x));
+            motion.sourceid = 10;
             motion.time++;
             assert(hookX11(&s, x));
         }
@@ -300,6 +310,25 @@ static void testScroll(void) {
     assert(!hookX11(&s, x));
     e = pollInput(1, NULL, NULL, NULL);
     assert(e.kind == SDL_EVENT_MOUSE_WHEEL && e.continuous && e.scrollY == -1);
+    // A switch between already connected pointers must not reset counters.
+    XIDeviceChangedEvent change = {.reason = XISlaveSwitch};
+    x->xcookie.evtype = XI_DeviceChanged;
+    x->xcookie.data = &change;
+    assert(hookX11(&s, x) && queries == 0);
+    replacement = device;
+    change.reason = XIDeviceChange;
+    assert(hookX11(&s, x) && queries == 1 && s.axes == 0);
+    XIHierarchyEvent hierarchy = {0};
+    x->xcookie.evtype = XI_HierarchyChanged;
+    x->xcookie.data = &hierarchy;
+    assert(hookX11(&s, x) && queries == 2);
+    replacement.deviceid = motion.deviceid = motion.sourceid = 11;
+    x->xcookie.evtype = XI_Motion;
+    x->xcookie.data = &motion;
+    value = -20;
+    assert(!hookX11(&s, x));
+    e = pollInput(1, NULL, NULL, NULL);
+    assert(e.wheelDevice == (QUACK_XI_SCROLL | 11) && e.scrollY == -0.125f);
     motion.flags = XIPointerEmulated;
     value = -27;
     assert(hookX11(&s, x));

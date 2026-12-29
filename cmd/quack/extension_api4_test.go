@@ -362,17 +362,27 @@ func TestExtensionPageTab(t *testing.T) {
 	if a.current() != tab || a.page() == nil || a.page().card.text != "First" {
 		t.Fatal("missing cached page")
 	}
-	select {
-	case call := <-c.out:
-		var r extbridge.Run
-		must(t, json.Unmarshal(call.Data, &r))
-		if call.Method != extbridge.RunCommand || r.Command != "go" || r.Target == nil || r.Target.Kind != "tab" || r.Target.Path != "a.txt" {
-			t.Fatal(r)
+	// Opening the source may have queued an activation before the refresh.
+	next := func() extbridge.Message {
+		t.Helper()
+		select {
+		case m := <-c.out:
+			return m
+		default:
+			t.Fatal("no refresh")
+			return extbridge.Message{}
 		}
-		q.Run = call.ID
-	default:
-		t.Fatal("no refresh")
 	}
+	call := next()
+	if call.Kind == extbridge.Event && call.Method == "activate" {
+		call = next()
+	}
+	var r extbridge.Run
+	must(t, json.Unmarshal(call.Data, &r))
+	if call.Method != extbridge.RunCommand || r.Command != "go" || r.Target == nil || r.Target.Kind != "tab" || r.Target.Path != "a.txt" {
+		t.Fatal(r)
+	}
+	q.Run = call.ID
 	q.Text = "Updated"
 	show()
 	if a.current() != tab || len(a.Tabs) != 2 || a.page().card.text != q.Text || a.page().wantRow != 13 {

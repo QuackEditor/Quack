@@ -23,7 +23,7 @@ ifeq ($(shell pkg-config --exists sdl3 && echo yes),)
 export PKG_CONFIG_PATH := $(CURDIR)/.sdl3/lib/pkgconfig:$(PKG_CONFIG_PATH)
 quack test: .sdl3/lib/libSDL3.so.0
 else
-SDL3_FLAGS := -tags=sdl3pkgconfig
+SDL3_TAG := sdl3pkgconfig
 # Include nonstandard prefixes in both the runtime path and cgo's cache key.
 ifneq ($(shell pkg-config --libs-only-L sdl3),)
 quack test: export CGO_LDFLAGS := $(shell go env CGO_LDFLAGS) -Wl,-rpath,$(shell pkg-config --variable=libdir sdl3)
@@ -37,11 +37,11 @@ quack-lsp: $(shared_go) $(wildcard cmd/quack-lsp/*.go cmd/quack-lsp/*.js interna
 	go build -trimpath -ldflags="-s -w" -o quack-lsp ./cmd/quack-lsp
 
 quack-ext: $(shared_go) $(wildcard cmd/quack-ext/*.go cmd/quack-ext/*.js internal/httpbridge/*.go internal/httpbridge/https/*.go internal/markdown/*.go extensions/sdk/*) $(shell find extensions/sdk/template -type f) go.mod go.sum Makefile
-	go build -trimpath -ldflags="-s -w" -o quack-ext ./cmd/quack-ext
+	go build -tags=quack -trimpath -ldflags="-s -w" -o quack-ext ./cmd/quack-ext
 
 quack: $(shared_go) $(wildcard internal/httpbridge/*.go cmd/quack/*.go cmd/quack/*.h cmd/quack/*.c cmd/quack/*.m) cmd/quack/ssh.py cmd/quack/tips.txt go.mod go.sum Makefile \
 		cmd/quack/share/applications/quack.desktop assets/icons/quack/icons.go assets/icons/quack/in-app/welcome.png $(wildcard assets/icons/quack/linux/hicolor/*/apps/quack.*)
-	go build $(SDL3_FLAGS) -trimpath -ldflags="-s -w -X main.appVersion=$(VERSION)" -o quack ./cmd/quack
+	go build $(if $(SDL3_TAG),-tags=$(SDL3_TAG)) -trimpath -ldflags="-s -w -X main.appVersion=$(VERSION)" -o quack ./cmd/quack
 	-@./quack -restart
 
 .PHONY: install-desktop test types
@@ -57,8 +57,8 @@ types:
 QUACK_TEST_JOBS ?= auto
 
 test:
-	QUACK_TEST_JOBS=$(QUACK_TEST_JOBS) go test $(SDL3_FLAGS) -race -count=1 ./...
-	go vet $(SDL3_FLAGS) ./...
+	QUACK_TEST_JOBS=$(QUACK_TEST_JOBS) go test -tags="quack $(SDL3_TAG)" -race -count=1 ./...
+	go vet -tags="quack $(SDL3_TAG)" ./...
 ifeq ($(shell uname -s),Linux)
 	@set -e; check=$$(mktemp); trap 'rm -f "$$check"' EXIT; \
 		$(CC) -o "$$check" cmd/quack/testdata/compiler_linux.c; \

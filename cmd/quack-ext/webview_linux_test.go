@@ -18,6 +18,10 @@ import (
 
 // Run with the real process boundary, socket restriction and frame lease.
 func TestWebViewRenderer(t *testing.T) {
+	testWebViewRenderer(t, "")
+}
+
+func testWebViewRenderer(t *testing.T, probe string) {
 	if os.Getenv("QUACK_RENDER_TEST") == "1" {
 		if err := runWebView(); err != nil {
 			t.Fatal(err)
@@ -25,8 +29,9 @@ func TestWebViewRenderer(t *testing.T) {
 		return
 	}
 	const manifest = `{"id":"test.embedded","name":"Panel","version":"1.0.0","api":7,"main":"main.ts","commands":{"show":{"title":"Show"}},"webviews":{"panel":{"entry":"panel.html","title":"Panel"}}}`
-	const html = `<style>body{margin:0}div{width:80px;height:40px;background:red}.active{background:blue}</style>
+	html := `<style>body{margin:0}div{width:80px;height:40px;background:red}.active{background:blue}</style>
  <div id="target"></div><input id="field"><script>
+ ` + probe + `
  const button=document.querySelector('#target'),field=document.querySelector('#field')
  button.addEventListener('click',()=>{button.classList.add('active');field.focus();quack.postMessage("clicked")})
  field.oninput=()=>quack.postMessage(field.value)

@@ -222,7 +222,8 @@ def build(target, dest):
         if version and name == "quack-ext":
             flags += " -X main.appVersion=" + version
         helper = base / (name + (".exe" if system == "windows" else ""))
-        sp.check_call(["go", "build", "-trimpath", "-ldflags", flags, "-o", helper, "./cmd/" + name])
+        helper_tags = ["-tags=quack"] if name == "quack-ext" else []
+        sp.check_call(["go", "build", *helper_tags, "-trimpath", "-ldflags", flags, "-o", helper, "./cmd/" + name])
     check_extensions(helper)
     docs = root
     if system == "windows":

@@ -186,6 +186,9 @@ func observeStatus(ctx context.Context, address, path string, items map[string]e
 				}
 				post(counts)
 			}
+			if err := scan.Err(); err != nil && ctx.Err() == nil {
+				fmt.Fprintln(os.Stderr, "Background status watch:", err)
+			}
 		}
 	}
 	// A worker can finish its last task while the editor is closed.

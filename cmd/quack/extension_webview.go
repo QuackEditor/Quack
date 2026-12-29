@@ -104,7 +104,10 @@ func (a *app) restoreWebTab(s *savedWebView, title string) {
 		a.Active++ // keep the same document selected
 	}
 	if s.Active && a.undisturbed() {
+		// Restore the selected tab without handing it keyboard input.
+		focus := a.focus
 		a.showTab(i)
+		a.focus = focus
 	}
 }
 

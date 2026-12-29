@@ -527,8 +527,22 @@ func TestWorldWebTab(t *testing.T) {
 				t.Fatal("lost tab order, pin or sidebar", b.Tabs, b.web)
 			}
 			if test.active && test.file == "" && !test.interrupt {
-				if b.Active != 1 || b.webInput() != b.web.panes[webTab] {
-					t.Fatal("did not select the active WebView")
+				if b.Active != 1 || b.webInput() != nil || b.focus != focus {
+					t.Fatal("restore should select the WebView without focusing it", b.Active, b.focus)
+				}
+				b.scale, b.focused, b.web.state = 1, true, "ready"
+				b.web.client.out = make(chan string, 16)
+				b.reserveWebSide()
+				b.layoutWeb()
+				for len(b.web.client.out) > 0 {
+					if line := <-b.web.client.out; strings.HasSuffix(line, " focus 1") {
+						t.Fatal("granted focus on startup", line)
+					}
+				}
+				p := b.web.panes[webTab]
+				b.webMouse(event{kind: evDown, x: p.area.x + 10, y: p.area.y + 10, button: 1})
+				if b.webInput() != p || !p.focused || b.web.panes[webSide].focused {
+					t.Fatal("click did not focus only the tab")
 				}
 			} else if b.current() != current || b.focus != focus {
 				t.Fatal("stole focus from a document")

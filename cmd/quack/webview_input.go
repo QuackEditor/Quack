@@ -165,6 +165,29 @@ func (a *app) webMouse(e event) bool {
 	if p := v.hover; p != nil && !p.area.has(e.x, e.y) && a.drag == "" {
 		v.leave()
 	}
+	if v.width > 0 && v.panes[webSide] == nil && a.drag == "" {
+		b, action := a.rightSidebarLayout()
+		if b.has(e.x, e.y) {
+			b.h = webBar
+			close := panelClose(b)
+			if a.win != nil {
+				icon := cursorArrow
+				if close.has(e.x, e.y) || action.has(e.x, e.y) {
+					icon = cursorHand
+				}
+				a.win.pointer(icon)
+			}
+			if e.kind == evDown && e.button == 1 {
+				if close.has(e.x, e.y) {
+					a.togglePanel(rightPanelButton)
+				} else if action.has(e.x, e.y) {
+					a.openCommands()
+				}
+			}
+			a.paint = true
+			return true
+		}
+	}
 	for slot, p := range v.panes {
 		if p == nil || p.area.w == 0 {
 			continue

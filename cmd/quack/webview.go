@@ -84,6 +84,7 @@ func (a *app) createWeb(slot int, ext *extensionWeb) *webPane {
 	}
 	v.live[p.id] = p
 	if slot == webSide {
+		a.EmptyRightSidebar = false
 		v.panes[webSide] = p
 	}
 	if v.client == nil {
@@ -131,6 +132,7 @@ func newWebTab(p *webPane) *tab {
 
 func (a *app) revealWeb(p *webPane) {
 	if p == a.web.panes[webSide] {
+		a.RightSidebarHidden, a.EmptyRightSidebar = false, false
 		a.focusWeb(webSide)
 		return
 	}
@@ -329,11 +331,7 @@ const webBar = panelHeaderHeight
 func (a *app) reserveWebSide() {
 	v := &a.web
 	v.width = 0
-	if v.client == nil {
-		return
-	}
-	active := a.settings == nil && a.welcome == nil
-	if active && v.panes[webSide] != nil {
+	if a.settings == nil && a.welcome == nil && a.panelVisible(rightPanelButton) {
 		if v.requested == 0 {
 			v.requested = 360
 		}
@@ -447,13 +445,21 @@ func (a *app) drawWebSide() {
 	if a.web.width == 0 {
 		return
 	}
+	b, action := a.rightSidebarLayout()
 	a.w += a.web.width
 	a.full()
-	a.drawWeb(webSide)
-	if p := a.web.panes[webSide]; p != nil && p.area.w > 0 {
-		a.full()
-		a.drawWebHandle(p.area.x)
+	if a.web.panes[webSide] == nil {
+		a.fillBox(b, a.pane)
+		h := a.beginPanelHeader(b)
+		a.note(b.x+12, h.mid+4, "Right sidebar", a.fg)
+		h.finishWithClose()
+		a.clip = b
+		a.actionButton(action, "Command palette", plainAction, a.overTool(action), false)
+	} else {
+		a.drawWeb(webSide)
 	}
+	a.full()
+	a.drawWebHandle(b.x)
 	a.w -= a.web.width
 	a.full()
 }
@@ -529,4 +535,10 @@ func (a *app) drawWeb(slot int) {
 		a.toolText(action, button, false, fg)
 	}
 	a.full()
+}
+
+func (a *app) rightSidebarLayout() (box, box) {
+	b := box{a.w + 1, a.barHeight(), a.web.width - 1, a.contentBottom() - a.barHeight()}
+	w := min(170, max(0, b.w-24))
+	return b, box{b.x + (b.w-w)/2, b.y + webBar + 16, w, 32}
 }

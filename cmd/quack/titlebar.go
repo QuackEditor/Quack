@@ -28,7 +28,7 @@ func (a *app) frameStyle() frameStyle {
 func (a *app) logoArea() box {
 	x := 0
 	if a.frameStyle() == macFrame {
-		x = a.w - logoWidth
+		x = a.windowWidth() - logoWidth
 	}
 	return box{x, 0, logoWidth, a.barHeight()}
 }
@@ -204,6 +204,9 @@ const (
 	noButton barButton = iota
 	saveButton
 	saveAllButton
+	leftPanelButton
+	bottomPanelButton
+	rightPanelButton
 	settingsButton
 	newTabButton // follows the last tab
 	minimizeButton
@@ -219,6 +222,10 @@ type barLayout struct {
 
 // Lay out actions from the right. Keep a grip even when the tabs overflow.
 func layoutBar(width, sidebar, bar int, dirty bool, style frameStyle) (barLayout, int) {
+	return layoutTitleActions(width, sidebar, bar, dirty, style, true)
+}
+
+func layoutTitleActions(width, sidebar, bar int, dirty bool, style frameStyle, panels bool) (barLayout, int) {
 	var b barLayout
 	end := width
 	add := func(id barButton, w int) {
@@ -228,12 +235,29 @@ func layoutBar(width, sidebar, bar int, dirty bool, style frameStyle) (barLayout
 	size := clamp((width-sidebar-188)/4, 28, 40)
 	if style == macFrame {
 		end -= logoWidth
-	} else if style == customFrame {
+	}
+	if panels {
+		count := 4
+		if style == customFrame {
+			count += 3
+		}
+		if dirty {
+			count += 2
+		}
+		// Leave room for a tab, the new-tab button and a drag handle.
+		size = min(size, max(22, (end-sidebar-88)/count))
+	}
+	if style == customFrame {
 		add(closeButton, size)
 		add(maximizeButton, size)
 		add(minimizeButton, size)
 	}
 	add(settingsButton, size)
+	if panels {
+		add(rightPanelButton, size)
+		add(bottomPanelButton, size)
+		add(leftPanelButton, size)
+	}
 	if dirty {
 		add(saveAllButton, size)
 		add(saveButton, size)
@@ -281,7 +305,7 @@ func (a *app) drawButtons() {
 		over := a.tabRow.drag == nil && a.drag == "" && !a.popupOpen() && b.has(a.mx, a.my) && (!a.confirming() || button >= minimizeButton)
 		save := button == saveButton || button == saveAllButton
 		face := box{b.x + 2, topBar/2 - 14, b.w - 4, 28}
-		if (save || button == newTabButton) && over && a.focused && a.pressed == noButton {
+		if (save || button == newTabButton || button.panel()) && over && a.focused && a.pressed == noButton {
 			hover = button
 		}
 		if over {
@@ -314,6 +338,21 @@ func (a *app) drawButtons() {
 			a.icon(iconSaveAll, x, topBar/2, color)
 		case newTabButton:
 			a.icon(iconPlus, x, topBar/2, color)
+		case leftPanelButton, bottomPanelButton, rightPanelButton:
+			if a.panelVisible(button) {
+				color = a.fg
+				// Fill the open region so state is visible even on hover.
+				mid := topBar / 2
+				switch button {
+				case leftPanelButton:
+					a.fill(x-7, mid-6, 4, 12, color)
+				case bottomPanelButton:
+					a.fill(x-7, mid+2, 14, 4, color)
+				case rightPanelButton:
+					a.fill(x+3, mid-6, 4, 12, color)
+				}
+			}
+			a.icon(iconPanelLeft+symbol(button-leftPanelButton), x, topBar/2, color)
 		case settingsButton:
 			a.icon(iconGear, x, topBar/2, color)
 		case minimizeButton:
@@ -365,6 +404,12 @@ func (a *app) drawButtonHint() {
 		if a.wrapEnabled(name) {
 			label = "Turn off word wrap"
 		}
+	case a.saveHover.panel():
+		verb := "Show "
+		if a.panelVisible(a.saveHover) {
+			verb = "Hide "
+		}
+		label = verb + [...]string{"left sidebar", "bottom panel", "right sidebar"}[a.saveHover-leftPanelButton]
 	case a.saveHover == saveButton:
 		label, shortcut = "Save", "Ctrl+S"
 	case a.saveHover == newTabButton:
@@ -508,6 +553,8 @@ func (a *app) releaseButton(x, y int) {
 		return
 	}
 	switch id {
+	case leftPanelButton, bottomPanelButton, rightPanelButton:
+		a.togglePanel(id)
 	case settingsButton:
 		a.toggleSettings()
 	case minimizeButton:
@@ -519,4 +566,56 @@ func (a *app) releaseButton(x, y int) {
 	case saveButton, saveAllButton:
 		a.saveFiles(id == saveAllButton)
 	}
+}
+
+func (b barButton) panel() bool {
+	return b >= leftPanelButton && b <= rightPanelButton
+}
+
+func (a *app) leftPanelFocused() bool {
+	switch a.focus {
+	case "tree", "graph", "search", "historyQuery", "commit", replaceFocus, extensionFocus, rebaseFocus, rebaseMessage:
+		return true
+	}
+	return a.naming != nil
+}
+
+func (a *app) panelVisible(id barButton) bool {
+	switch id {
+	case leftPanelButton:
+		return !a.LeftSidebarHidden
+	case bottomPanelButton:
+		return a.problemsHeight() > 0
+	case rightPanelButton:
+		return !a.RightSidebarHidden && (a.web.panes[webSide] != nil || a.EmptyRightSidebar)
+	}
+	return false
+}
+
+func (a *app) togglePanel(id barButton) {
+	visible := a.panelVisible(id)
+	switch id {
+	case leftPanelButton:
+		a.LeftSidebarHidden = visible
+		if visible && a.leftPanelFocused() {
+			a.focus = "code"
+		}
+	case bottomPanelButton:
+		if visible || a.LastOutput {
+			a.showOutputPanel(!visible)
+		} else {
+			a.showProblemsPanel()
+		}
+	case rightPanelButton:
+		if a.web.panes[webSide] == nil {
+			a.EmptyRightSidebar = !visible
+			a.RightSidebarHidden = false
+		} else {
+			a.RightSidebarHidden = visible
+		}
+		if visible && a.focus == "web" && a.web.focus == webSide {
+			a.focus = "code"
+		}
+	}
+	a.paint = true
 }

@@ -126,7 +126,7 @@ func (a *app) layoutTabs(space int) {
 	refresh := r.view.w != space || r.gitDigest != a.git.digest
 	r.gitDigest = a.git.digest
 	r.syncTitles(a.Tabs, a.Active)
-	r.view = box{a.Width, 0, space, topBar}
+	r.view = box{a.tabStart(), 0, space, topBar}
 	r.extent = 0
 	for i, t := range a.Tabs {
 		title := &r.titles[i]
@@ -248,18 +248,25 @@ func (a *app) tabAt(x, y int) (tabArea, bool) {
 	return hit, found
 }
 
-func (a *app) tabBar() {
-	if a.web.width > 0 {
-		a.w += a.web.width
-		a.full()
-		defer func() { a.w -= a.web.width; a.full() }()
+// A hidden project tree gives its width to the editor. The tabs still
+// start after the duck or the native macOS window controls.
+func (a *app) tabStart() int {
+	if a.Width == 0 {
+		return a.titleInset()
 	}
+	return a.Width
+}
+
+func (a *app) tabBar() {
 	a.muteProblems()
-	topBar := a.barHeight()
-	a.fill(a.Width, 0, a.w-a.Width, topBar, a.top)
-	a.bottomLine(a.Width, topBar, a.w-a.Width, a.border)
+	topBar, width := a.barHeight(), a.windowWidth()
+	stripClip := box{0, 0, width, topBar}
+	a.clip = stripClip
+	defer a.full()
+	a.fill(a.Width, 0, width-a.Width, topBar, a.top)
+	a.bottomLine(a.Width, topBar, width-a.Width, a.border)
 	drafts, t := a.hasDrafts(), a.current()
-	layout, space := layoutBar(a.w, a.Width, topBar, drafts || t != nil && t.Untitled && t.dirty(), a.frameStyle())
+	layout, space := layoutBar(width, a.tabStart(), topBar, drafts || t != nil && t.Untitled && t.dirty(), a.frameStyle())
 	if !drafts && layout.buttons[saveAllButton].w > 0 {
 		space += layout.dropSaveAll()
 	}
@@ -296,12 +303,12 @@ func (a *app) tabBar() {
 	}
 	a.shiftX = scrollShift{}
 	a.tabFades(view, a.tabsHidden(space))
-	a.full()
+	a.clip = stripClip
 	if active == nil {
 		a.drawOverviewTab() // above the fade of the tabs on its left
 	}
 	a.drawGuest()
-	left := a.Width + max(4, min(space, extent))
+	left := a.tabStart() + max(4, min(space, extent))
 	layout.buttons[newTabButton] = box{left, 0, newTabWidth, topBar}
 	left += newTabWidth
 	layout.drag.w += layout.drag.x - left

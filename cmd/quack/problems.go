@@ -382,11 +382,13 @@ func problemIcon(severity int) symbol {
 }
 
 func (a *app) showProblemsPanel() {
+	a.LastOutput = false
 	a.logs.visible, a.ProblemsPanel = false, true
 	a.problems.keepEmpty, a.paint = true, true
 }
 
 func (a *app) showOutputPanel(visible bool) {
+	a.LastOutput = visible || a.logs.visible
 	a.logs.visible, a.ProblemsPanel = visible, false
 	a.problems.keepEmpty, a.paint = false, true
 }

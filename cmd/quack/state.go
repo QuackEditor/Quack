@@ -587,6 +587,11 @@ type session struct {
 	Expanded  map[string]bool
 	TreeRow   position
 	Width     int
+
+	LeftSidebarHidden  bool `json:",omitempty"`
+	EmptyRightSidebar  bool `json:",omitempty"`
+	RightSidebarHidden bool `json:",omitempty"`
+	LastOutput         bool `json:",omitempty"`
 	// The sidebar keeps this part of the window when its size changes.
 	SidebarShare  float64           `json:",omitempty"`
 	GraphShare    float64           `json:",omitempty"` // of the sidebar below its search field

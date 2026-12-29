@@ -5,7 +5,7 @@ import "time"
 const splitGrab = 3
 
 // Drag the sidebar's right edge to resize it.
-func (a *app) onSplit(x int) bool { return abs(x-a.Width) <= splitGrab }
+func (a *app) onSplit(x int) bool { return a.Width > 0 && abs(x-a.Width) <= splitGrab }
 
 type selectionUnit uint8
 
@@ -514,7 +514,7 @@ func (a *app) mouse(e event) {
 		a.dialogAction(dismissPanel)
 		return
 	}
-	if a.web.client != nil && a.webMouse(e) {
+	if (a.web.client != nil || a.web.width > 0) && a.webMouse(e) {
 		a.status.copied = false
 		return
 	}
@@ -719,7 +719,7 @@ func (a *app) mouse(e event) {
 	}()
 	a.paint = true
 	button := a.strip.hit(x, y)
-	if button >= settingsButton {
+	if button >= leftPanelButton {
 		if e.button == 1 && button == settingsButton {
 			afterHit = a.toggleSettings
 		} else if e.button == 1 && button == newTabButton {

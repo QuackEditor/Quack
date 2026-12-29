@@ -20,6 +20,13 @@ const (
 func (a *app) layoutSidebars() {
 	a.web.width = 0
 	a.fitSidebar()
+	if a.LeftSidebarHidden && a.settings == nil && a.welcome == nil {
+		if a.leftPanelFocused() {
+			a.LeftSidebarHidden = false
+		} else {
+			a.Width = 0
+		}
+	}
 	a.reserveWebSide()
 }
 
@@ -188,6 +195,9 @@ func (a *app) drawSearchClear(mid int, over bool) {
 }
 
 func (a *app) sidebar() {
+	if a.Width == 0 {
+		return
+	}
 	p, staged := a.sidebarPanes()
 	a.fill(0, 0, a.Width, a.h, a.pane)
 	a.fill(0, 0, a.Width, p.header, a.top)

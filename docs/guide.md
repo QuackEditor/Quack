@@ -579,6 +579,8 @@ Click the **branch name** to show or hide the [branch panel](#browse-git-history
 
 **F8** and **Shift+F8** visit the next and previous changed files with the filter on or off. In Git Changes they visit both sections, including deleted files. In the normal tree they skip missing files. Use **F7** and **Shift+F7** to step through changes within a file.
 
+Right-click a staged or unstaged file and choose **Open Working File in Tab** to leave Git Changes and edit the working copy. If the file already has a tab, Quack returns to it with your unsaved edits intact.
+
 When reviewing unstaged edits, **Staging area** shows the Git index and **Working tree** shows the file on disk. **Unsaved draft** means the comparison includes edits that have not been saved.
 
 The tree and status bar reflect files on disk. The dot on an editor tab marks unsaved edits. Quack checks Git in the background on open, after saving or renaming, when the window regains focus and periodically while editing. Press **Ctrl+R** to refresh immediately.

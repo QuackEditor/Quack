@@ -898,7 +898,7 @@ func (a *app) mouse(e event) {
 					if m.item.name == "" || m.item.staged && m.item.dir {
 						return
 					}
-					if !m.item.dir && (m.item.staged || a.git.paths[m.item.name].kind != gitConflict) {
+					if !m.item.dir {
 						a.gitMenu(e, m.item, nil, "")
 						return
 					}

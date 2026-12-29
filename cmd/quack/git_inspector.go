@@ -788,7 +788,7 @@ func (a *app) inspectorPress(e event, s scrollList, v *commitInspector) {
 						a.keepDiff()
 					}
 				}),
-				choice(iconFile, "Open Working File in Tab", func() { a.openRequestedFile(name) }),
+				choice(openWorkingFile.icon, openWorkingFile.label, func() { a.openRequestedFile(name) }),
 			}, actions...)
 		}
 		a.showRevisionMenu(e, actions...)

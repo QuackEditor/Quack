@@ -1,10 +1,36 @@
 package main
 
+import "strings"
+
+var openWorkingFile = treeAction{"openWorking", "Open Working File in Tab", iconFile}
+
+// Staged rows cover the whole repository, even when only a subfolder is open.
+func (g *gitStatus) workingFile(item entry) string {
+	name := item.name
+	if item.staged {
+		var ok bool
+		name, ok = strings.CutPrefix(name, g.prefix)
+		if !ok {
+			return ""
+		}
+	}
+	m := g.paths[name]
+	if m.work == gitDeleted || m.kind == gitDeleted && !m.unstaged || m.indexMode == "160000" {
+		return ""
+	}
+	return name
+}
+
 // Keep the snapshot the menu was opened on. An external Git operation
 // must invalidate the request, never silently retarget it to another row.
 func (a *app) gitMenu(e event, item entry, sel *gitSelection, label string) {
 	m := &treeMenu{x: e.x, y: e.y, selected: -1, item: item}
-	m.git = &stageRequest{status: a.git.gitStatus, item: item, selection: sel}
+	if sel == nil {
+		m.working = a.git.workingFile(item)
+	}
+	if item.staged || a.git.paths[item.name].kind != gitConflict {
+		m.git = &stageRequest{status: a.git.gitStatus, item: item, selection: sel}
+	}
 	m.gitOnly = item.staged || sel != nil || a.git.paths[item.name].work == gitDeleted
 	m.discard = sel == nil && a.git.canDiscard(item)
 	m.gitLabel = label

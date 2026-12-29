@@ -33,4 +33,4 @@ require (
 	golang.org/x/text v0.45.0 // indirect
 )
 
-replace browser => github.com/stagas/ombrine v0.0.0-20261229161703-db62abe2eeac
+replace browser => github.com/stagas/ombrine v0.0.0-20261229163023-cea603a4e59a

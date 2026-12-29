@@ -551,6 +551,12 @@ func (a *app) mouse(e event) {
 	if a.settings == nil && (a.confirming() || a.gotoOpen() || a.findOpen()) && a.dialogMouse(e, wasX, wasY, a.dialogAction) {
 		return
 	}
+	if e.kind == evDown && a.settings == nil {
+		a.finder.diff.repeat = false
+		if a.findFocused() && (a.overview() != nil || a.compactReview()) {
+			a.blurFind()
+		}
+	}
 	if a.settings == nil && a.dialog == "" && (a.pageMouse(e) || a.overviewMouse(e)) {
 		return
 	}

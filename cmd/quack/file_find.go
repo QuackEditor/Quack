@@ -19,6 +19,7 @@ type findState struct {
 	index                int
 	pending              string
 	summary              findSummary
+	diff                 diffFind
 }
 
 func (a *app) findQuery() string {
@@ -118,7 +119,10 @@ func (a *app) asyncScan(work func(context.Context) func()) {
 	a.cancelScan()
 	ctx, cancel := context.WithCancel(context.Background())
 	d := a.doc()
-	s := &fileScan{cancel: cancel, done: make(chan func(), 1), doc: d, version: d.version, caret: d.main()}
+	s := &fileScan{cancel: cancel, done: make(chan func(), 1), doc: d}
+	if d != nil {
+		s.version, s.caret = d.version, d.main()
+	}
 	a.scanning = s
 	a.notice = ""
 	a.paint = true
@@ -127,7 +131,7 @@ func (a *app) asyncScan(work func(context.Context) func()) {
 
 func (a *app) pollScan() {
 	s := a.scanning
-	if d := a.doc(); d != s.doc || d.version != s.version || d.main() != s.caret {
+	if d := a.doc(); d != s.doc || d != nil && (d.version != s.version || d.main() != s.caret) {
 		a.cancelScan()
 		return
 	}
@@ -140,7 +144,18 @@ func (a *app) pollScan() {
 }
 
 func (a *app) searchFile(query string, reverse bool) {
+	if s := a.diffSource(); s != (diffSource{}) {
+		step := 1
+		if reverse {
+			step = -1
+		}
+		a.findDiff(s, query, step)
+		return
+	}
 	d := a.doc()
+	if d == nil {
+		return // syncDiffFind picks up the query when the overview arrives
+	}
 	c := d.main()
 	// A Normal-mode search lands on the start of the match. Start the
 	// next forward search one character later to avoid finding it again.
@@ -344,6 +359,12 @@ func (a *app) replaceOneLabel() string {
 
 func (a *app) matchSummary() findSummary {
 	d, q := a.doc(), a.findQuery()
+	if s := a.diffSource(); s != (diffSource{}) {
+		if f := &a.finder.diff; f.diffSource == s && f.m.query == q && q != "" {
+			return f.summary()
+		}
+		return findSummary{}
+	}
 	if d == nil || q == "" || d.binary() {
 		return findSummary{}
 	}

@@ -349,13 +349,17 @@ func (a *app) drawRevisionGap(p *revisionPreview, row, y, baseline int, pane box
 	a.clip = box{x0 - 2, pane.y, pane.x + pane.w - x0 + 2, pane.h}
 	a.shiftX = a.codeShift(x0, horizontal)
 	kind, _ := p.draft.languageFor(p.rightPath)
-	a.codeText(b, x, x0, baseline, size, syntax{kind: kind}, from == left)
+	if p.draft.readOnly && a.finder.diff.total > 0 {
+		a.patchText(overviewSpot{0, line}, true, t.read(left, t.end(line)), from-left, from-left+len(b), x, x0, y, size, kind)
+	} else {
+		a.codeText(b, x, x0, baseline, size, syntax{kind: kind}, from == left)
+	}
 	a.shiftX = scrollShift{}
 	a.clip = pane
 }
 
 // The left pane and right pane share a vertical scroll position, while
-// selections, horizontal offsets, Find and keyboard focus are independent.
+// selections, horizontal offsets and keyboard focus are independent.
 func (a *app) revisionHit(x, y int) (*gitHunk, bool) {
 	p := a.revision
 	s := a.editorList()

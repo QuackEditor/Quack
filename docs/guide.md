@@ -609,6 +609,8 @@ Click a commit message, hash or branch label to **inspect** the commit. **Enter*
 
 The overview shows every changed file of a commit or comparison on one page, with three lines around each change. The header of the file you are reading stays at the top.
 
+Press **Ctrl+F** to search the overview, including file names, hunk headings and lines in folded files. This also works in the **Staged** and **Unstaged** overviews. Open a file’s commit diff to search both full versions. Shared lines count once. Use **Enter** or **F3** for the next match and add **Shift** to go backwards. These views support Find only.
+
 - Click a file's header to open its full comparison, or double-click a line to open the file there. The heading above the files in the sidebar, or the overview's tab, returns to the same place.
 - Click the arrow in a header to fold or unfold that file.
 - Drag across lines, or Shift+click, to select them. **Ctrl+C** copies them without the `+` and `-` signs.

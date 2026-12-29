@@ -449,7 +449,11 @@ func (a *app) fieldChanged(f *input, before string) {
 		a.finder.index = 0
 		a.cancelScan()
 		if q := a.findQuery(); q != "" && !a.finder.selection {
-			a.searchFrom(q, false, point(0), a.doc().set)
+			if s := a.diffSource(); s != (diffSource{}) {
+				a.findDiff(s, q, 0)
+			} else if d := a.doc(); d != nil {
+				a.searchFrom(q, false, point(0), d.set)
+			}
 		}
 	default:
 		a.finder.index = 0

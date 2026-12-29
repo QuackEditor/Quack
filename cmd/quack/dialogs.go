@@ -38,7 +38,7 @@ type dialogLayout struct {
 }
 
 func (a *app) findBarHeight() int {
-	if !a.findOpen() || a.doc() == nil {
+	if !a.findOpen() || !a.canFind() {
 		return 0
 	}
 	field := max(36, a.fieldLine()+8)
@@ -77,7 +77,7 @@ func (a *app) findBar(h, field int) dialogLayout {
 			if !a.finder.hex {
 				start = x + 12
 			}
-		} else if a.doc().readOnly {
+		} else if !a.doc().canReplace() {
 			start = x + 12
 		} else {
 			l.parts[toggleReplace] = box{x + 8, mid - 15, 28, 30}
@@ -329,7 +329,7 @@ func (a *app) dialogAction(id dialogPart) {
 	case closeDiscard:
 		a.removeTab(a.Active, true)
 	case toggleReplace:
-		if d := a.doc(); d == nil || d.binary() || d.readOnly {
+		if !a.doc().canReplace() {
 			return
 		}
 		if a.findMode() == "replace" {
@@ -339,7 +339,7 @@ func (a *app) dialogAction(id dialogPart) {
 		}
 		a.uncoverMatch()
 	case prevMatch:
-		if d := a.doc(); d != nil && !a.finder.selection && a.findQuery() != "" {
+		if a.canFind() && !a.finder.selection && a.findQuery() != "" {
 			a.rememberFind()
 			a.searchFile(a.findQuery(), true)
 		}
@@ -484,6 +484,9 @@ func (a *app) findPanel(l dialogLayout) {
 
 	}
 	hint := "Find in file"
+	if a.diffSource() != (diffSource{}) {
+		hint = "Find in diff"
+	}
 	if a.finder.selection {
 		a.note(l.parts[queryField].x-74, l.parts[queryField].y+l.parts[queryField].h/2+4, "Selection", a.blue)
 		hint = "Find"

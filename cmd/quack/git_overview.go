@@ -455,7 +455,7 @@ func (a *app) overviewList() scrollList {
 		o.layout(cols, a.Wraps)
 	}
 	top := a.barHeight() + revisionBar
-	return scrollList{header: top, pos: &o.row, stride: a.lh, pad: a.overviewRise(), height: a.contentBottom() - top, count: len(o.rows), motion: &a.wheel}
+	return scrollList{header: top, pos: &o.row, stride: a.lh, pad: a.overviewRise(), height: a.editorBottom() - a.findBarHeight() - top, count: len(o.rows), motion: &a.wheel}
 }
 
 // Lay out the rows again after a resize or a fold, keeping the line at the
@@ -559,7 +559,8 @@ func (a *app) overviewAt(x, y int) (overviewRow, bool) {
 	return overviewRow{}, false
 }
 
-func (a *app) drawOverviewHead(f *overviewFile, y, h int, over bool) {
+func (a *app) drawOverviewHead(file, y, h int, over bool) {
+	f := &a.overview().files[file]
 	x, w := a.Width, a.w-a.Width
 	bg := a.top
 	if over {
@@ -591,11 +592,7 @@ func (a *app) drawOverviewHead(f *overviewFile, y, h int, over bool) {
 	badge := f.kind.badge()
 	right -= a.width(&a.small, badge)
 	a.note(right, mid+4, badge, a.gitColor(f.kind))
-	name := filepath.ToSlash(f.name)
-	if f.from != "" {
-		name = filepath.ToSlash(f.from) + " → " + name
-	}
-	a.label(&a.files, x+52, mid+a.fileBaseline, a.fitName(&a.files, name, max(0, right-x-62)), a.fg)
+	a.patchLabel(overviewSpot{file, overviewHead}, &a.files, f.heading(), x+52, mid, mid+a.fileBaseline, max(0, right-x-62), a.fg)
 }
 
 func (a *app) drawOverview(o *commitOverview) {
@@ -651,7 +648,7 @@ func (a *app) drawOverview(o *commitOverview) {
 		note := y + a.lh/2 + 4
 		switch {
 		case r.line == overviewHead:
-			a.drawOverviewHead(f, y-a.overviewRise(), s.stride+a.overviewRise(), hovered(r.file))
+			a.drawOverviewHead(r.file, y-a.overviewRise(), s.stride+a.overviewRise(), hovered(r.file))
 			continue
 		case r.line == overviewInfo:
 			a.note(x+28, note, f.info, a.dim)
@@ -674,7 +671,7 @@ func (a *app) drawOverview(o *commitOverview) {
 				a.drawOverviewStage(b, action, hovering && over == r)
 				right = b.x - 8
 			}
-			a.note(text, note, a.fitName(&a.small, line.text, max(0, right-text)), a.dim)
+			a.patchLabel(overviewSpot{r.file, r.line}, &a.small, line.text, text, note-4, note, max(0, right-text), a.dim)
 			continue
 		}
 		color := a.dim
@@ -699,12 +696,12 @@ func (a *app) drawOverview(o *commitOverview) {
 		}
 		left := text + r.indent*a.cw
 		a.clip.x, a.clip.w = left, max(0, a.w-left-scrollW)
-		a.codeText([]byte(line.text[r.from:r.to]), left, left, y+a.codeBaseline(a.Font), 4, syntax{kind: syntaxFor(f.name)}, true)
+		a.patchText(overviewSpot{r.file, r.line}, false, []byte(line.text), r.from, r.to, left, left, y, 4, syntaxFor(f.name))
 		a.clip = pane
 	}
 	a.shiftY = scrollShift{}
 	if file, y := a.pinnedFile(s); file >= 0 {
-		a.drawOverviewHead(&o.files[file], y, s.stride+a.overviewRise(), hovered(file))
+		a.drawOverviewHead(file, y, s.stride+a.overviewRise(), hovered(file))
 	}
 	a.drawScrollbar(s, a.w, a.drag == "overviewScroll" || a.mx >= a.w-scrollW)
 	a.full()

@@ -358,6 +358,8 @@ func (a *app) sidebarCommand(id commandID) bool {
 	switch id {
 	case newTab, nextResult, prevResult, reopenTab, revealFile, replaceSelection, replaceProject, findHex, toggleGitView, nextChangedFile, prevChangedFile, pickKeyboardMode:
 		return true
+	case nextFind, prevFind:
+		return a.sidebarFocused() && a.diffSource() != (diffSource{})
 	case nextChange, prevChange:
 		return a.sidebarFocused() && (a.gitView != nil || a.revision != nil)
 	}

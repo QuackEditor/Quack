@@ -311,6 +311,11 @@ func (c command) event() event {
 	return event{key: c.key, ctrl: c.mod&ctrl != 0, alt: c.mod&alt != 0, shift: c.mod&shift != 0}
 }
 
+// An overview or compact patch has no editable document behind Find.
+func (a *app) commandAvailable(c command) bool {
+	return c.available(a.doc()) || (c.id == nextFind || c.id == prevFind || c.id == existingKey && c.key == "F") && a.canFind()
+}
+
 func (c command) available(d *document) bool {
 	if c.id >= loadExtension {
 		return true
@@ -403,7 +408,7 @@ func (a *app) commandKey(e event) bool {
 				continue
 			}
 		}
-		if e.ctrl == b.ctrl && e.shift == b.shift && e.alt == b.alt && c.available(a.doc()) {
+		if e.ctrl == b.ctrl && e.shift == b.shift && e.alt == b.alt && a.commandAvailable(c) {
 			a.runCommand(c)
 			if c.id == toggleLastTab || c.id == completeWord || c.id == triggerHints || c.id == acceptCompletionWord || c.id == pickKeyboardMode {
 				a.keys.skipText = e.key
@@ -429,7 +434,7 @@ func (a *app) runCommand(c command) {
 		return
 	}
 	d := a.doc()
-	if !c.available(d) {
+	if !a.commandAvailable(c) {
 		return
 	}
 	if t := a.current(); t != nil && t.Untitled && (c.id == revealFile || c.id == openFolder || c.id == copyPath) {

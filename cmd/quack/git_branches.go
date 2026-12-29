@@ -329,14 +329,22 @@ func (a *app) remoteMenu(s syncSnapshot, remote string, change func(...string)) 
 		}).more()
 	}
 	var list []menuAction
-	for _, addr := range s.remoteURLs(remote) {
+	var current string
+	for i, addr := range s.remoteURLs(remote) {
+		if i == 0 { // git remote set-url replaces the first URL.
+			current = addr
+		}
 		addr := addr
 		list = append(list, choice(iconClipboard, addr, func() {
 			a.copyWithNotice(addr, "Remote URL copied", "remote URL")
 		}).noted("Copy"))
 	}
 	a.syncMenu(choice(iconRemote, remote, nil), append(list,
-		ask(iconPencil, "Edit URL", "New URL", "", func(addr string) { change("set-url", remote, addr) }),
+		ask(iconPencil, "Edit URL", "New URL", current, func(addr string) {
+			if addr != current { // Leave hidden credentials intact on an unchanged submission.
+				change("set-url", remote, addr)
+			}
+		}),
 		ask(iconRename, "Rename Remote", "New name", remote, func(name string) { change("rename", remote, name) }),
 		choice(iconTrash, "Remove Remote", func() {
 			label, refs := "Remove %s from this computer", []string{plain(remote)}

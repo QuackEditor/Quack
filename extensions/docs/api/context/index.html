@@ -92,7 +92,7 @@
   </button>
   <button popovertarget="chapters" aria-label="Browse docs"><span>Browse docs</span> <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
 </div>
-<dialog id="doc-search" aria-label="Search docs" data-index="/extensions/docs/search.json?v=adb7c672563a2531" closedby="any">
+<dialog id="doc-search" aria-label="Search docs" data-index="/extensions/docs/search.json?v=1d38132c979d2aaf" closedby="any">
   <div class="query">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
     <input autofocus type="text" inputmode="search" role="combobox" aria-label="Search docs"
@@ -174,8 +174,9 @@ moves on. Read-only scans can finish while the user continues editing.
 File, text, symbol and Git scans share one slot per window and a 10 second timeout.
 Results are capped at 1,000 items or 512 KiB of paths and excerpts.</p>
 <h3 id="ctxshowwebview">ctx.showWebView</h3>
-<pre class="chroma"><code><span class="line"><span class="cl"><span class="nx">showWebView</span><span class="p">(</span><span class="nx">id</span>: <span class="kt">string</span><span class="p">,</span> <span class="nx">options</span><span class="o">?:</span> <span class="p">{</span> <span class="kr">readonly</span> <span class="nx">location</span><span class="o">?:</span> <span class="s2">&#34;right&#34;</span> <span class="o">|</span> <span class="s2">&#34;tab&#34;</span> <span class="p">})</span><span class="o">:</span> <span class="nx">Promise</span><span class="p">&lt;</span><span class="nt">WebView</span><span class="p">&gt;</span>
-</span></span></code></pre><p>API 7. Open, reveal or move a registered WebView. The page starts asynchronously.</p>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="nx">showWebView</span><span class="p">(</span><span class="nx">id</span>: <span class="kt">string</span><span class="p">,</span> <span class="nx">options</span><span class="o">?:</span> <span class="p">{</span> <span class="kr">readonly</span> <span class="nx">location</span><span class="o">?:</span> <span class="s2">&#34;right&#34;</span> <span class="o">|</span> <span class="s2">&#34;tab&#34;</span> <span class="o">|</span> <span class="s2">&#34;existing&#34;</span> <span class="p">})</span><span class="o">:</span> <span class="nx">Promise</span><span class="p">&lt;</span><span class="nt">WebView</span><span class="p">&gt;</span>
+</span></span></code></pre><p>API 7. Open, reveal or move a registered WebView. The page starts asynchronously.
+API 10. &quot;existing&quot; preserves placement, preferring a free sidebar for a new view.</p>
 <h3 id="ctxtarget">ctx.target</h3>
 <pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">readonly</span> <span class="nx">target</span>: <span class="kt">CommandTarget</span> <span class="o">|</span> <span class="kc">undefined</span>
 </span></span></code></pre><p>API 4. Available only for a menu invocation.</p>

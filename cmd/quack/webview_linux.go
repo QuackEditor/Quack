@@ -184,26 +184,26 @@ func (c *webClient) host(helper, root string, file *os.File, pixels []byte) erro
 	cmd.Dir = root
 	cmd.Env = append(os.Environ(), "WPE_PLATFORM=headless")
 	cmd.ExtraFiles = []*os.File{file}
-	programGroup(cmd)
-	cmd.Cancel = func() error { stopProgram(cmd, true); return nil }
-	in, err := cmd.StdinPipe()
-	if err != nil {
-		return err
-	}
-	defer in.Close()
-	out, err := cmd.StdoutPipe()
-	if err != nil {
-		return err
-	}
-	defer out.Close()
 	// Keep the terminal diagnostics and a bounded prefix for desktop launches.
 	// A WebKit subprocess can inherit the pipe and outlive the helper.
 	var stderr programOutput
 	cmd.Stderr = io.MultiWriter(&stderr, os.Stderr)
-	cmd.WaitDelay = time.Second
-	if err = cmd.Start(); err != nil {
-		return err
+	err := runWebCommand(c.ctx, cmd, func(in io.Writer, out io.Reader) error {
+		return c.exchange(in, out, pixels)
+	})
+	if err != nil {
+		// WebKit's subsequent credentials error alone has other causes.
+		log := string(stderr.text)
+		if strings.Contains(log, "bwrap: loopback: Failed RTM_NEWADDR:") ||
+			strings.Contains(log, "bwrap: Creating new namespace failed:") {
+			return errWebSandbox
+		}
+		return fmt.Errorf("WebView stopped (%v). Check terminal output", err)
 	}
+	return errors.New("WebView helper disconnected")
+}
+
+func (c *webClient) exchange(in io.Writer, out io.Reader, pixels []byte) error {
 	done := make(chan struct{})
 	defer close(done)
 	go func() {
@@ -222,22 +222,8 @@ func (c *webClient) host(helper, root string, file *os.File, pixels []byte) erro
 	scan.Buffer(nil, 2<<20)
 	for scan.Scan() {
 		if !c.post(webEvent{line: scan.Text(), pixels: pixels}) {
-			break
+			return c.ctx.Err()
 		}
 	}
-	if scan.Err() != nil {
-		stopProgram(cmd, true)
-	}
-	err = cmd.Wait()
-	stopLeftovers(cmd)
-	if err != nil {
-		// WebKit's subsequent credentials error alone has other causes.
-		log := string(stderr.text)
-		if strings.Contains(log, "bwrap: loopback: Failed RTM_NEWADDR:") ||
-			strings.Contains(log, "bwrap: Creating new namespace failed:") {
-			return errWebSandbox
-		}
-		return fmt.Errorf("WebView stopped (%v). Check terminal output", err)
-	}
-	return errors.New("WebView helper disconnected")
+	return scan.Err()
 }

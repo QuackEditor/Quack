@@ -240,9 +240,13 @@ func (c *extensionClient) reply(id uint64, v any, err error) {
 
 // Reserve a worker before changing UI state. The worker releases its
 // slot on every exit, including cancelled requests.
-func (c *extensionClient) reserve(id uint64) bool {
+func (c *extensionClient) worker(id uint64, work func()) bool {
 	select {
 	case c.work <- struct{}{}:
+		go func() {
+			defer func() { <-c.work }()
+			work()
+		}()
 		return true
 	default:
 		c.reply(id, nil, extbridge.Errorf(extbridge.Busy, "Too many calls are running"))
@@ -251,14 +255,10 @@ func (c *extensionClient) reserve(id uint64) bool {
 }
 
 func (c *extensionClient) background(id uint64, work func() (any, error)) {
-	if !c.reserve(id) {
-		return
-	}
-	go func() {
-		defer func() { <-c.work }()
+	c.worker(id, func() {
 		v, err := work()
 		c.reply(id, v, err)
-	}()
+	})
 }
 
 var extensionHost = func(ctx context.Context) (*exec.Cmd, error) {
@@ -299,21 +299,8 @@ func (c *extensionClient) run(host func(context.Context) (*exec.Cmd, error)) {
 			return err
 		}
 		cmd.Stderr = &output
-		cmd.WaitDelay = time.Second
-		in, err := cmd.StdinPipe()
+		in, out, err := startHelper(c.ctx, cmd, 0)
 		if err != nil {
-			return err
-		}
-		out, writer, err := os.Pipe()
-		if err != nil {
-			in.Close()
-			return err
-		}
-		cmd.Stdout = writer
-		err = cmd.Start()
-		writer.Close()
-		if err != nil {
-			out.Close()
 			return err
 		}
 		go func() {
@@ -333,7 +320,6 @@ func (c *extensionClient) run(host func(context.Context) (*exec.Cmd, error)) {
 				}
 			}
 		}()
-		context.AfterFunc(c.ctx, func() { out.Close() })
 		err = c.receive(out)
 		c.stop()
 		cmd.Wait()
@@ -727,11 +713,23 @@ func (c *extensionClient) running(a *app, m extbridge.Message, id uint64) *exten
 	if r.reopen && m.Method == "webviews.show" {
 		return r
 	}
-	if r.origin != a.extensionOrigin() || !a.undisturbed() {
-		c.reply(m.ID, nil, extbridge.Errorf(extbridge.UserMoved, "The user went on to something else"))
+	if !c.inPlace(a, r, m.ID) {
 		return nil
 	}
 	return r
+}
+
+// Recheck on the UI thread after slow work, before moving focus.
+func (c *extensionClient) inPlace(a *app, r *extensionRun, id uint64) bool {
+	if r.cancelled {
+		c.reply(id, nil, extbridge.Errorf(extbridge.Cancelled, "The command has finished"))
+		return false
+	}
+	if r.origin != a.extensionOrigin() || !a.undisturbed() {
+		c.reply(id, nil, extbridge.Errorf(extbridge.UserMoved, "The user went on to something else"))
+		return false
+	}
+	return true
 }
 
 func (a *app) setExtensionStatus(ext string, s extbridge.Status) {
@@ -807,27 +805,22 @@ func (a *app) cancelAsk(ask uint64) {
 
 func (c *extensionClient) openFor(a *app, r *extensionRun, id uint64, name string, p *extbridge.Position) {
 	root := a.root
-	if !c.reserve(id) {
-		return
-	}
 	// A missing file or a slow disk must not hold up the window.
-	go func() {
-		defer func() { <-c.work }()
+	c.worker(id, func() {
 		err := checkExtensionFile(root, name)
 		if err != nil {
 			c.reply(id, nil, err)
 			return
 		}
 		c.post(func(a *app) {
-			if r.origin != a.extensionOrigin() || !a.undisturbed() {
-				c.reply(id, nil, extbridge.Errorf(extbridge.UserMoved, "The user went on to something else"))
+			if !c.inPlace(a, r, id) {
 				return
 			}
 			a.openExtensionLocation(name, p)
 			r.origin = a.extensionOrigin()
 			c.reply(id, nil, nil)
 		})
-	}()
+	})
 }
 
 func checkExtensionFile(root, name string) error {
@@ -1016,12 +1009,8 @@ func (c *extensionClient) editDocument(a *app, id uint64, q extbridge.EditDocume
 		c.reply(id, nil, err)
 		return
 	}
-	if !c.reserve(id) {
-		return
-	}
 	root := d.root
-	go func() {
-		defer func() { <-c.work }()
+	c.worker(id, func() {
 		text, err := documentText(root)
 		var ops []change
 		if err == nil {
@@ -1043,7 +1032,7 @@ func (c *extensionClient) editDocument(a *app, id uint64, q extbridge.EditDocume
 			}
 			c.reply(id, map[string]string{"revision": a.extensionRevision(d)}, nil)
 		})
-	}()
+	})
 }
 
 // Like editDone, but stay at the same place, since the user didn't type.

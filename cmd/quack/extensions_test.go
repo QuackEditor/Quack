@@ -588,3 +588,14 @@ func TestExtensionRangeRoundTrip(t *testing.T) {
 		t.Fatal(restored)
 	}
 }
+
+func TestExtensionCancelledOpen(t *testing.T) {
+	a := extensionApp(t)
+	c := connectExtension(a)
+	r := a.extensions.runs[1]
+	c.openFor(a, r, 7, "b.txt", nil)
+	r.cancelled = true // before the UI processes the worker's result
+	if m := quackReply(t, a, c); m.Error == nil || m.Error.Code != extbridge.Cancelled || a.activeName() == "b.txt" {
+		t.Fatal(m.Error, a.activeName())
+	}
+}

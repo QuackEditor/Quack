@@ -142,11 +142,7 @@ func (a *app) gitBusy() bool {
 // The window's own snapshot is only up to date while it shows Git controls.
 func (c *extensionClient) snapshotFor(a *app, r *extensionRun, id uint64, then func(*app, syncSnapshot)) {
 	root := a.root
-	if !c.reserve(id) {
-		return
-	}
-	go func() {
-		defer func() { <-c.work }()
+	c.worker(id, func() {
 		ctx, cancel := context.WithTimeout(c.ctx, 10*time.Second)
 		defer cancel()
 		s, err := syncRead(ctx, root, syncSnapshot{})
@@ -155,13 +151,12 @@ func (c *extensionClient) snapshotFor(a *app, r *extensionRun, id uint64, then f
 			return
 		}
 		c.post(func(a *app) {
-			if r.origin != a.extensionOrigin() || !a.undisturbed() {
-				c.reply(id, nil, extbridge.Errorf(extbridge.UserMoved, "The user went on to something else"))
+			if !c.inPlace(a, r, id) {
 				return
 			}
 			then(a, s)
 		})
-	}()
+	})
 }
 
 // Fetch into a local branch, then switch like the branch menu does. That asks
@@ -188,8 +183,7 @@ func (c *extensionClient) checkoutFor(a *app, r *extensionRun, id uint64, s sync
 			c.reply(id, nil, err)
 			return
 		}
-		if r.origin != a.extensionOrigin() || !a.undisturbed() {
-			fail(extbridge.UserMoved, "The user went on to something else")
+		if !c.inPlace(a, r, id) {
 			return
 		}
 		a.requestCheckout(checkoutRequest{head: a.git.head, branch: a.git.branch, id: tip, ref: historyRef{name: branch}})

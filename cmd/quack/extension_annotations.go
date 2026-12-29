@@ -79,21 +79,11 @@ func (c *extensionClient) setAnnotations(a *app, m extbridge.Message, q *annotat
 		c.reply(m.ID, nil, nil)
 		return
 	}
-	if !c.reserve(m.ID) {
-		return
-	}
 	// Keep the last good batch visible. A newer request, a clear or an
 	// edit removes this ticket so a slow worker cannot put marks back.
 	layer := &annotationLayer{owner: x.ID}
-	if i := slices.IndexFunc(d.annotations, func(l *annotationLayer) bool { return l.owner == x.ID }); i >= 0 {
-		layer.marks = d.annotations[i].marks
-		d.annotations[i] = layer
-	} else {
-		d.annotations = append(d.annotations, layer)
-	}
 	root := d.root
-	go func() {
-		defer func() { <-c.work }()
+	if !c.worker(m.ID, func() {
 		marks, err := q.prepare(root)
 		c.post(func(a *app) {
 			if current, _ := a.extensionDocument(q.Path); current != d || !slices.Contains(d.annotations, layer) || a.extensionRevision(d) != q.Revision {
@@ -106,7 +96,15 @@ func (c *extensionClient) setAnnotations(a *app, m extbridge.Message, q *annotat
 			}
 			c.reply(m.ID, nil, err)
 		})
-	}()
+	}) {
+		return
+	}
+	if i := slices.IndexFunc(d.annotations, func(l *annotationLayer) bool { return l.owner == x.ID }); i >= 0 {
+		layer.marks = d.annotations[i].marks
+		d.annotations[i] = layer
+	} else {
+		d.annotations = append(d.annotations, layer)
+	}
 }
 
 func (q *annotationBatch) prepare(root *tree) ([]annotationMark, error) {

@@ -40,12 +40,8 @@ func (c *extensionClient) selectIn(a *app, r *extensionRun, id uint64, list []ex
 		c.reply(id, nil, extbridge.Errorf(extbridge.TooLarge, "The document is over 1 MiB"))
 		return
 	}
-	if !c.reserve(id) {
-		return
-	}
 	root := d.root
-	go func() {
-		defer func() { <-c.work }()
+	c.worker(id, func() {
 		text, err := documentText(root)
 		var carets []cursor
 		if err == nil {
@@ -57,7 +53,10 @@ func (c *extensionClient) selectIn(a *app, r *extensionRun, id uint64, list []ex
 		}
 		c.post(func(a *app) {
 			// The version in the origin also covers the text.
-			if r.origin != a.extensionOrigin() || !a.undisturbed() || d.src.ready != nil {
+			if !c.inPlace(a, r, id) {
+				return
+			}
+			if d.src.ready != nil {
 				c.reply(id, nil, extbridge.Errorf(extbridge.UserMoved, "The user went on to something else"))
 				return
 			}
@@ -73,7 +72,7 @@ func (c *extensionClient) selectIn(a *app, r *extensionRun, id uint64, list []ex
 			r.origin = a.extensionOrigin()
 			c.reply(id, nil, nil)
 		})
-	}()
+	})
 }
 
 // The main one is the first in the API and the last in a document.
@@ -126,13 +125,8 @@ func (c *extensionClient) insertFor(a *app, m extbridge.Message, run uint64, tex
 		c.reply(m.ID, nil, extbridge.Errorf(extbridge.Busy, "Only one new draft per command, outside a merge"))
 		return
 	}
-	if !c.reserve(m.ID) {
-		return
-	}
-	r.createdDraft = true
 	origin := r.origin
-	go func() {
-		defer func() { <-c.work }()
+	r.createdDraft = c.worker(m.ID, func() {
 		d := blankDocument("")
 		if text != "" {
 			d.apply([]change{{0, 0, text}}, false)
@@ -150,5 +144,5 @@ func (c *extensionClient) insertFor(a *app, m extbridge.Message, run uint64, tex
 			r.origin = a.extensionOrigin()
 			c.reply(m.ID, nil, nil)
 		})
-	}()
+	})
 }

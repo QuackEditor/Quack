@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -55,22 +54,8 @@ func (c *lspClient) start(dir string) error {
 	}
 	cmd := backgroundCommand(c.ctx, path)
 	cmd.Dir = dir
-	in, err := cmd.StdinPipe()
+	in, out, err := startHelper(c.ctx, cmd, 3*time.Second)
 	if err != nil {
-		return err
-	}
-	out, writer, err := os.Pipe()
-	if err != nil {
-		in.Close()
-		return err
-	}
-	cmd.Stdout = writer
-	defer writer.Close()
-	// EOF asks quack-lsp to shut down its server, including during startup.
-	cmd.Cancel = in.Close
-	cmd.WaitDelay = 3 * time.Second
-	if err := cmd.Start(); err != nil {
-		out.Close()
 		return err
 	}
 	c.input = json.NewEncoder(in)
@@ -80,7 +65,6 @@ func (c *lspClient) start(dir string) error {
 		c.helperClosed()
 		c.stop()
 		cmd.Wait()
-		out.Close()
 	}()
 	return nil
 }

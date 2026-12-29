@@ -13,6 +13,7 @@ import (
 // An extension names the program to run. Quack looks up the arguments, so that
 // they are the ones that the user has agreed to.
 type Exec struct {
+	Output  string  `json:"output,omitempty"`
 	Run     uint64  `json:"run"`
 	Program string  `json:"program"`
 	Target  *Target `json:"target,omitempty"`

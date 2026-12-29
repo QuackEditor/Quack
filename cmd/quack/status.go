@@ -450,7 +450,7 @@ func (a *app) drawStatus() {
 		}
 		fg := a.diagnosticColor(severity)
 		a.drawStatusButton(s.problems, false)
-		if a.problemsHeight() > 0 {
+		if a.problemsHeight() > 0 && !a.logs.visible {
 			a.statusUnderline(s.problems, fg)
 		}
 		a.badge(right+17, mid, 7, problemIcon(severity), fg)

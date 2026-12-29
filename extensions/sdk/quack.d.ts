@@ -156,6 +156,18 @@ declare module "quack" {
     readonly revision?: string
   }
 
+  /** API 11. Project-local, named output. Await writes in order. Each write
+   * accepts up to 256 KiB of text with ANSI SGR styling. Other terminal
+   * controls are ignored. Styles reset between writes. History keeps the latest 10,000 lines, 1 MiB and 16,384 style changes at most.
+   * Attach a project location to make the written lines clickable. */
+  export interface OutputChannel {
+    append(text: string, location?: { path: string; position?: Position }): Promise<void>
+    replace(text: string, location?: { path: string; position?: Position }): Promise<void>
+    clear(): Promise<void>
+    /** Reveal without taking keyboard focus. Fails with UserMoved like showView. */
+    show(): Promise<void>
+  }
+
   /**
    * Belongs to one run of a command or view action. Only this object can take
    * the focus. Methods that take focus fail with "UserMoved" when the user
@@ -164,6 +176,8 @@ declare module "quack" {
    * Results are capped at 1,000 items or 512 KiB of paths and excerpts.
    */
   export interface CommandContext {
+    /** API 11. Up to 8 channels per extension and 16 per project. Names are 1 to 40 characters. */
+    output(name: string): OutputChannel
     /** API 7. Open, reveal or move a registered WebView. The page starts asynchronously.
      * API 10. "existing" preserves placement, preferring a free sidebar for a new view. */
     showWebView(id: string, options?: { readonly location?: "right" | "tab" | "existing" }): Promise<WebView>
@@ -348,7 +362,11 @@ declare module "quack" {
      * // "programs": { "check": ["npx", "--no-install", "tsc", "--noEmit", "--pretty", "false"] }
      * const { code, output } = await ctx.exec("check")
      */
-    exec(program: string, target?: ProgramTarget): Promise<ExecResult>
+    exec(program: string, target?: ProgramTarget, options?: {
+      /** API 11. Append captured output, including any ANSI styling, to this
+       * channel on completion. The returned output stays plain. */
+      output: string
+    }): Promise<ExecResult>
 
     /**
      * Shows Quack's review of what a push would send. Only the user can push.
@@ -417,6 +435,7 @@ declare module "quack" {
   }
 
   export type Icon =
+    | "flask" | "play" | "file-play" | "cursor" | "refresh" | "trash" | "output"
     | "branch" | "check" | "clock" | "close" | "commit" | "dot" | "download" | "file" | "folder" | "info"
     | "merge" | "pencil" | "plus" | "search" | "tag" | "upload" | "warning"
 
@@ -434,6 +453,8 @@ declare module "quack" {
     readonly color?: Color
     /** Whether the item has children. Quack asks `items` for them once the user expands it. */
     readonly expandable?: boolean
+    /** API 11. Suggest opening this branch. Quack follows one suggestion per list and respects manual collapse. */
+    readonly expanded?: boolean
     /** Entries of the context menu. `action` runs them. At most 20. */
     readonly menu?: readonly { readonly id: string; readonly label: string }[]
   }
@@ -494,7 +515,16 @@ declare module "quack" {
     function register(id: string, provider: WebViewProvider): Disposable
   }
 
+  export interface ViewButton {
+    readonly command: string
+    readonly icon: Icon
+    readonly tooltip?: string
+    readonly disabled?: boolean
+  }
+
   export interface ViewProvider {
+    /** API 11. Up to 12 declared commands. Called with the root items on refresh. */
+    buttons?(): readonly ViewButton[]
     /**
      * Returns the rows below `parent`, or the top rows without one. At most
      * 1,000. Quack calls it when the user opens the view or expands an item,
@@ -862,6 +892,7 @@ declare module "quack/test" {
   export function provideHints(language: string, trigger?: "automatic" | "manual"): Promise<InlineHint[]>
 
   /** Asks a view for its rows, like opening it or expanding `parent` would. */
+  export function buttons(view: string): Promise<import("quack").ViewButton[]>
   export function items(view: string, parent?: string): Promise<ViewItem[]>
   /** Opens an item of a view, like a click. */
   export function openItem(view: string, item: string): Promise<void>
@@ -940,6 +971,8 @@ declare module "quack/test" {
     readonly requests: readonly { readonly account: string; readonly url: string; readonly method: string; readonly headers: Readonly<Record<string, string>>; readonly body: string }[]
     readonly notices: readonly { readonly text: string; readonly level: "info" | "warning" }[]
     readonly opened: readonly { readonly path: string; readonly position?: Position }[]
+    output(name: string): string
+    readonly shownOutput?: string
     readonly pages: readonly ExtensionPage[]
     readonly copied: readonly string[]
     readonly previews: readonly EditPreview[]

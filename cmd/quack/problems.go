@@ -389,7 +389,8 @@ func (a *app) toggleProblems() {
 		a.message("No problems found")
 		return
 	}
-	a.ProblemsPanel = !a.ProblemsPanel
+	a.ProblemsPanel = a.logs.visible || !a.ProblemsPanel
+	a.logs.visible = false
 	a.paint = true
 }
 
@@ -400,7 +401,14 @@ func (a *app) problemsLimits() (space, least, most int) {
 }
 
 func (a *app) problemsHeight() int {
-	if a.session == nil || !a.ProblemsPanel || !a.showsProblems() || len(a.session.problems.shown) == 0 {
+	if a.session == nil {
+		return 0
+	}
+	if a.logs.visible || a.ProblemsPanel && a.logs.current != nil {
+		if a.settings != nil || a.merging() != nil || a.compactReview() || a.page() != nil || a.overview() != nil {
+			return 0
+		}
+	} else if !a.ProblemsPanel || !a.showsProblems() || len(a.session.problems.shown) == 0 {
 		return 0
 	}
 	share := a.ProblemsShare
@@ -463,6 +471,9 @@ func (a *app) problemsCopy() box {
 	if b.h == 0 {
 		return box{}
 	}
+	if a.logs.current != nil {
+		return a.panelTools().copy
+	}
 	p := &a.session.problems
 	x := b.x + 14 + a.width(&a.small, "Problems") + 16 + a.problemCountsWidth(p.errors, p.warnings)
 	x += a.width(&a.small, "in "+plural(len(p.shown), "file")) + 14
@@ -474,6 +485,9 @@ func (a *app) problemsCopy() box {
 }
 
 func (a *app) overProblemsButton(x, y int) bool {
+	if a.problemsHeader().has(x, y) && a.logs.current != nil {
+		return a.panelTools().hit(x, y)
+	}
 	return a.problemsHeader().has(x, y) && (a.problemsClose().has(x, y) || a.problemsCopy().has(x, y))
 }
 
@@ -547,6 +561,9 @@ func (a *app) problemsList() scrollList {
 	if b.h == 0 {
 		return scrollList{}
 	}
+	if a.logs.visible {
+		return a.outputList(b)
+	}
 	return scrollList{
 		header: b.y, inset: problemsBar, pos: &a.session.problems.row, stride: problemStep, pad: treePad,
 		height: b.h - problemsBar, count: len(a.problemRows()), motion: &a.sideMotion,
@@ -562,6 +579,9 @@ func (a *app) problemsTrack(s scrollList) box {
 
 // The row at a point, or -1 over the heading, the scrollbar and empty space.
 func (a *app) problemAt(x, y int) int {
+	if a.session != nil && a.logs.visible {
+		return -1
+	}
 	s := a.problemsList()
 	if s.pos == nil || x <= a.Width+splitGrab || x >= a.w || y < max(s.top(), s.origin()) || y >= s.top()+s.height ||
 		a.problemsHandle().has(x, y) || a.problemsTrack(s).has(x, y) {
@@ -639,6 +659,10 @@ func (a *app) problemsPress(e event, doubleClick bool) (after func(), ok bool) {
 	if e.button != 1 {
 		return nil, true
 	}
+	if a.logs.current != nil && a.problemsHeader().has(e.x, e.y) {
+		a.pressPanelTools(e)
+		return nil, true
+	}
 	s := a.problemsList()
 	switch {
 	case a.problemsClose().has(e.x, e.y):
@@ -647,6 +671,10 @@ func (a *app) problemsPress(e event, doubleClick bool) (after func(), ok bool) {
 		a.copyProblems(a.session.problems.text(), nil)
 	case a.problemsTrack(s).has(e.x, e.y):
 		return func() { a.startDrag(s, e.y, "problemScroll") }, true
+	case a.logs.visible:
+		a.drag = "outputSelect"
+		a.logs.anchor = a.outputHit(s, e.x, e.y)
+		a.logs.head = a.logs.anchor
 	default:
 		if i := a.problemAt(e.x, e.y); i >= 0 {
 			p := &a.session.problems
@@ -682,30 +710,42 @@ func (a *app) drawProblems() {
 	a.fillBox(b, a.pane)
 	a.fill(b.x, b.y, b.w, problemsBar, a.top)
 	mid := b.y + problemsBar/2
-	closing := a.problemsClose()
-	a.clip = box{b.x, b.y, closing.x - b.x, problemsBar}
-	button := a.problemsCopy()
-	if button.w > 0 {
-		a.clip.w = button.x - b.x - 6
+	if a.logs.current != nil {
+		a.drawPanelTools()
+	} else {
+		closing := a.problemsClose()
+		a.clip = box{b.x, b.y, closing.x - b.x, problemsBar}
+		button := a.problemsCopy()
+		if button.w > 0 {
+			a.clip.w = button.x - b.x - 6
+		}
+		x := a.note(b.x+14, mid+4, "Problems", a.fg) + 16
+		x = a.drawProblemCounts(x, mid, a.session.problems.errors, a.session.problems.warnings)
+		if n := len(a.session.problems.shown); n > 0 {
+			a.note(x, mid+4, "in "+plural(n, "file"), a.dim)
+		}
+		// Keep both hover fills between the header separators.
+		a.clip = a.problemsHeader()
+		if button.w > 0 {
+			p := &a.session.problems
+			a.drawProblemCopy(button, !p.copiedUntil.IsZero() && p.copiedRow == nil)
+		}
+		a.toolIcon(closing, iconClose, a.overTool(closing), false)
 	}
-	x := a.note(b.x+14, mid+4, "Problems", a.fg) + 16
-	x = a.drawProblemCounts(x, mid, a.session.problems.errors, a.session.problems.warnings)
-	if n := len(a.session.problems.shown); n > 0 {
-		a.note(x, mid+4, "in "+plural(n, "file"), a.dim)
-	}
-	// Keep both hover fills between the header separators.
-	a.clip = a.problemsHeader()
-	if button.w > 0 {
-		p := &a.session.problems
-		a.drawProblemCopy(button, !p.copiedUntil.IsZero() && p.copiedRow == nil)
-	}
-	a.toolIcon(closing, iconClose, a.overTool(closing), false)
 	a.topLine(b.x, b.y, b.w, a.thumb)
 	a.bottomLine(b.x, b.y+problemsBar, b.w, a.border)
 	a.full()
 
 	s := a.problemsList()
 	s.bound()
+	if a.logs.visible {
+		a.drawOutput(b, s)
+		return
+	}
+	if len(rows) == 0 {
+		a.note(b.x+14, s.top()+20, "No problems found", a.dim)
+		return
+	}
 	track := a.problemsTrack(s)
 	free := a.drag == "" && !a.popupOpen() && !a.confirming()
 	hovered := -1

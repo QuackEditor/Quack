@@ -389,8 +389,23 @@ func (c *extensionClient) handle(m extbridge.Message) func(*app) {
 			return c.hintReply(m)
 		}
 		var items []extbridge.Item
+		var buttons []extbridge.ViewButton
 		if m.Error == nil && len(m.Data) > 0 {
-			if err := parse(&items); err != nil {
+			var err error
+			if m.Data[0] == '{' {
+				var response struct {
+					Items   []extbridge.Item
+					Buttons []extbridge.ViewButton
+				}
+				err = parse(&response)
+				items, buttons = response.Items, response.Buttons
+				if len(buttons) > 12 {
+					err = extbridge.Errorf(extbridge.TooLarge, "Too many view buttons")
+				}
+			} else {
+				err = parse(&items)
+			}
+			if err != nil {
 				m.Error = extbridge.AsError(err)
 			} else {
 				items, m.Error = extensionItems(items)
@@ -399,6 +414,9 @@ func (c *extensionClient) handle(m extbridge.Message) func(*app) {
 		return func(a *app) {
 			if l, ok := a.extensions.loads[m.ID]; ok {
 				delete(a.extensions.loads, m.ID)
+				if m.Error == nil && l.node == &l.view.top {
+					l.view.setButtons(buttons)
+				}
 				a.finishView(l, items, m.Error)
 				return
 			}
@@ -607,6 +625,8 @@ func (c *extensionClient) handle(m extbridge.Message) func(*app) {
 			return refuse(extbridge.Errorf(extbridge.TooLarge, "At most 10,000 annotations"))
 		}
 		return func(a *app) { c.setAnnotations(a, m, q) }
+	case "ui.output":
+		return c.outputRequest(m)
 	case "ui.setProblems":
 		var q extbridge.SetProblems
 		if err := parse(&q); err != nil {

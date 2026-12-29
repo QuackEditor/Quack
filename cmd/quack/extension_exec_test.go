@@ -343,3 +343,14 @@ func TestExtensionBunPath(t *testing.T) {
 		}
 	}
 }
+
+func TestExtensionOutputExec(t *testing.T) {
+	a, c := execApp(t)
+	a.extensions.installed[0].API = 11
+	script(t, a, "check.sh", "printf '\\033[32mhello\\033[0m\\n'")
+	result := execResult(t, askQuack(t, a, c, "quack.exec", extbridge.Exec{Run: 1, Program: "check", Output: "Log"}))
+	waitExtensions(t, a, "captured channel", func() bool { return len(a.logs.current.lines) > 0 })
+	if result.Output != "hello\n" || a.logs.current.lines[0].runs[0].style.fg != 3 {
+		t.Fatal(result)
+	}
+}

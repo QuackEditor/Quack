@@ -342,11 +342,15 @@ func (a *app) drawButtonHint() {
 	y := a.barHeight() + 4
 	wrap := a.status.wrap
 	counter, counterTip := a.extensionHint()
+	tool, toolTip := a.extensionToolHint()
 	merge, overMerge := mergeButton{}, false
 	if a.focused && a.drag == "" && !a.popupOpen() && !a.confirming() {
 		merge, overMerge = a.mergeButtonAt(a.mx, a.my)
 	}
 	switch {
+	case toolTip != "":
+		button, label = tool, toolTip
+		y = button.y + button.h + 6
 	case overMerge:
 		button, label, shortcut = merge.box, merge.tip, merge.key
 		y = button.y + button.h + 6
@@ -422,7 +426,7 @@ func (a *app) drawButtonHint() {
 		y = button.y - 34
 	case a.hoverStatusButton(a.status.problems):
 		label = "Show problems"
-		if a.problemsHeight() > 0 {
+		if a.problemsHeight() > 0 && !a.logs.visible {
 			label = "Hide problems"
 		}
 		if errors, warnings := a.problemCounts(); errors > 0 && warnings > 0 {

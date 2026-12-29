@@ -12,7 +12,7 @@ const fresh = () => ({
   symbols: [], diagnostics: [], copied: [], previews: [], diff: { patch: "", truncated: false, skippedDrafts: 0 },
   projectStorage: new Map(), drafts: [], changes: [],
   active: undefined, documents: new Map(), files: new Map(), routes: [], requests: [], answers: [],
-  notices: [], opened: [], pages: [], refreshed: [], status: null, statusCounts: {}, view: undefined, storage: new Map(),
+  outputs: new Map(), notices: [], opened: [], pages: [], refreshed: [], status: null, statusCounts: {}, view: undefined, storage: new Map(),
   git: undefined, accounts: new Map(), links: [], checkouts: [], pushReviews: 0, ran: [], programs: new Map(), executed: [], targets: [], formats: [], problems: [],
 })
 state = fresh()
@@ -241,11 +241,12 @@ const methods = {
   "quack.run": ({ command }) => { state.ran.push(command); return null },
   "quack.prepareRun": ({ reset }) => reset ? "reset" : "clean",
   "quack.format": ({ action }) => { state.formats.push(action); return null },
-  "quack.exec": ({ program, target }) => {
+  "quack.exec": ({ program, target, output }) => {
     state.targets.push(target)
     state.executed.push(program)
     const r = state.programs.get(program)
     if (r === undefined) throw new Error(`The test has no result for the program "${program}". Add one with editor.setProgram().`)
+    if (r && output) state.outputs.set(output, (state.outputs.get(output) || "") + (r.output || ""))
     return r === null ? null : { code: r.code || 0, output: r.output || "", truncated: !!r.truncated }
   },
   "ui.setAnnotations": batch => {
@@ -315,6 +316,11 @@ const methods = {
   ...values("storage", "storage"),
   ...values("storage.project", "projectStorage"),
   "ui.notify": n => { state.notices.push(n); return null },
+  "ui.output": ({ name, action, text }) => {
+    if (action === "show") state.shownOutput = name
+    else state.outputs.set(name, (action === "append" ? state.outputs.get(name) || "" : "") + (text || ""))
+    return null
+  },
   "ui.setStatusCounts": s => { state.statusCounts = s; return null },
   "ui.setStatus": s => { state.status = s.text === "" ? null : s.command ? { text: s.text, command: s.command } : { text: s.text }; return null },
   "ui.copyText": ({ text }) => { state.copied.push(text); return null },
@@ -387,6 +393,8 @@ const editor = {
   get requests() { return state.requests },
   get notices() { return state.notices },
   get opened() { return state.opened },
+  output(name) { return state.outputs.get(name) || "" },
+  get shownOutput() { return state.shownOutput },
   get pages() { return state.pages },
   get refreshed() { return state.refreshed },
   get statusCounts() { return state.statusCounts },
@@ -441,7 +449,11 @@ return {
         return JSON.parse(await api.run(id, "inlineHints", JSON.stringify({ hint })))
       } finally { hintRuns.delete(id) }
     },
-    items: async (view, parent) => JSON.parse(await start("items", { view, item: parent })),
+    buttons: async view => JSON.parse(await start("items", { view })).buttons || [],
+    items: async (view, parent) => {
+      const result = JSON.parse(await start("items", { view, item: parent }))
+      return result.items || result
+    },
     openItem: async (view, item) => { await start("open", { view, item }) },
     runAction: async (view, item, action) => { await start("action", { view, item, action }) },
   },

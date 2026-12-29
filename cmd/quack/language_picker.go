@@ -1,7 +1,7 @@
 package main
 
 import (
-	"slices"
+	"sort"
 	"strings"
 )
 
@@ -34,8 +34,9 @@ func (a *app) pickLanguage() {
 		selected = 1
 	}
 	list[selected].icon = iconCheck
-	slices.SortFunc(list[selected+1:], func(x, y menuAction) int {
-		return strings.Compare(strings.ToLower(x.label), strings.ToLower(y.label))
+	rest := list[selected+1:]
+	sort.Slice(rest, func(i, j int) bool {
+		return strings.ToLower(rest[i].label) < strings.ToLower(rest[j].label)
 	})
 	a.syncMenu(choice(iconEditor, languagePicker, nil), list...)
 	a.picker.prompt = "Filter by language or extension"

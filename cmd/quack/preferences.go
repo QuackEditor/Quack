@@ -394,6 +394,10 @@ func (a *app) applyPreferences(p preferences) {
 
 type fontChoice struct{ name, path string }
 
+func sortFontChoices(list []fontChoice) {
+	sort.Slice(list, func(i, j int) bool { return list[i].name < list[j].name })
+}
+
 // Only enumerate families when opening a font menu. The interface can use
 // any upright font, the code only monospace ones.
 func installedFonts(selected string, code bool) []fontChoice {
@@ -455,6 +459,6 @@ func installedFonts(selected string, code bool) []fontChoice {
 			add(filepath.Base(selected), selected)
 		}
 	}
-	sort.Slice(list[1:], func(i, j int) bool { return list[i+1].name < list[j+1].name })
+	sortFontChoices(list[1:])
 	return list
 }

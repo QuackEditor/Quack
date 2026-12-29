@@ -16,18 +16,6 @@ import (
 
 type position = lspbridge.Position
 
-// LSP defaults to UTF-16. Tabs count as one unit and astral runes as two.
-func endPosition(text string) (p position) {
-	p.Line = strings.Count(text, "\n")
-	for _, r := range text[strings.LastIndexByte(text, '\n')+1:] {
-		p.Character++
-		if r > 0xffff {
-			p.Character++
-		}
-	}
-	return p
-}
-
 func fileURI(path string) string {
 	path = filepath.ToSlash(path)
 	if !strings.HasPrefix(path, "/") {
@@ -264,7 +252,7 @@ func (s *server) syncDraft(uri, language, text string) error {
 	if open {
 		change := map[string]any{"text": text}
 		if s.incremental {
-			change["range"] = map[string]position{"start": {}, "end": endPosition(prev.text)}
+			change["range"] = map[string]position{"start": {}, "end": lspbridge.EndPosition(prev.text)}
 		}
 		err = s.notify("textDocument/didChange", map[string]any{"textDocument": doc, "contentChanges": []any{change}})
 	} else {

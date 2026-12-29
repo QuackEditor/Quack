@@ -64,7 +64,6 @@ func (a *app) saveFiles(all bool) bool {
 }
 
 // A nil target saves all dirty tabs that have a file. Staging can save a specific background tab.
-func (a *app) saveTab(target *tab) bool { return a.saveSelected(target, nil) }
 func (a *app) saveSelected(target *tab, include func(*tab) bool) bool {
 	return a.queueSave(target, include, false)
 }

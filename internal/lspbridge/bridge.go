@@ -158,6 +158,22 @@ type Position struct {
 	Character int `json:"character"`
 }
 
+// UTF16Len counts protocol units. Astral runes take two and tabs take one.
+func UTF16Len(text string) int {
+	n := 0
+	for _, r := range text {
+		n++
+		if r > 0xffff {
+			n++
+		}
+	}
+	return n
+}
+
+func EndPosition(text string) Position {
+	return Position{Line: strings.Count(text, "\n"), Character: UTF16Len(text[strings.LastIndexByte(text, '\n')+1:])}
+}
+
 type TextEdit struct {
 	Range   struct{ Start, End Position }
 	NewText string

@@ -10,7 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"slices"
+	"sort"
 	"strings"
 	"sync"
 
@@ -22,7 +22,7 @@ import (
 
 type listing struct {
 	registry.Entry
-	source, search string
+	source, search, lowerName string
 }
 
 func (e listing) provenance() string {
@@ -78,11 +78,12 @@ func (c *catalog) setIndex(idx *registry.Index) {
 		c.delisted[id] = true
 	}
 	for _, e := range idx.Extensions {
-		l := listing{e, registry.Official, strings.ToLower(strings.Join([]string{e.Name, e.ID, e.Author, e.Description, e.Repository, strings.Join(e.Categories, " ")}, " "))}
+		l := listing{Entry: e, source: registry.Official, lowerName: strings.ToLower(e.Name)}
+		l.search = strings.ToLower(strings.Join([]string{e.Name, e.ID, e.Author, e.Description, e.Repository, strings.Join(e.Categories, " ")}, " "))
 		c.byID[e.ID] = l
 		c.entries = append(c.entries, l)
 	}
-	slices.SortStableFunc(c.entries, func(a, b listing) int { return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)) })
+	sort.SliceStable(c.entries, func(i, j int) bool { return c.entries[i].lowerName < c.entries[j].lowerName })
 }
 
 func registryCacheDir() string {

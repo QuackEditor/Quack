@@ -40,10 +40,7 @@ func (c *extensionClient) selectIn(a *app, r *extensionRun, id uint64, list []ex
 		c.reply(id, nil, extbridge.Errorf(extbridge.TooLarge, "The document is over 1 MiB"))
 		return
 	}
-	select {
-	case c.work <- struct{}{}:
-	default:
-		c.reply(id, nil, extbridge.Errorf(extbridge.Busy, "Too many calls are running"))
+	if !c.reserve(id) {
 		return
 	}
 	root := d.root
@@ -85,16 +82,15 @@ func extensionCarets(text string, list []extbridge.Range) ([]cursor, error) {
 	for i, v := range list {
 		edits[i].Range = v
 	}
-	ops, err := extensionEdits(text, edits)
+	ops, first, err := extensionEdits(text, edits)
 	if err != nil {
 		return nil, extbridge.Errorf(extbridge.InvalidArgument, "Selections must be inside the document, without overlaps or a common start")
 	}
-	first := list[0].Start
 	carets := make([]cursor, 0, len(ops))
 	var main cursor
 	for _, op := range ops {
 		v := cursor{op.a, op.b}
-		if len(ops) == 1 || extensionPosition(text, op.a) == first {
+		if op.a == first {
 			main = v
 		} else {
 			carets = append(carets, v)
@@ -130,10 +126,7 @@ func (c *extensionClient) insertFor(a *app, m extbridge.Message, run uint64, tex
 		c.reply(m.ID, nil, extbridge.Errorf(extbridge.Busy, "Only one new draft per command, outside a merge"))
 		return
 	}
-	select {
-	case c.work <- struct{}{}:
-	default:
-		c.reply(m.ID, nil, extbridge.Errorf(extbridge.Busy, "Too many calls are running"))
+	if !c.reserve(m.ID) {
 		return
 	}
 	r.createdDraft = true

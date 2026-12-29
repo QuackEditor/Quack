@@ -572,3 +572,19 @@ func TestExtensionHost(t *testing.T) {
 		waitExtensions(t, a, "the end", func() bool { return len(a.extensions.runs) == 0 && time.Now().After(a.extensions.noticeAt) })
 	}
 }
+
+func TestExtensionRangeRoundTrip(t *testing.T) {
+	const text = "a😀\r\n\nβ\n"
+	carets := []cursor{point(len(text)), {1, 5}, point(7), {8, 10}}
+	got := extensionRanges(text, carets)
+	for i, c := range carets {
+		if single := extensionRanges(text, []cursor{c})[0]; got[i] != single {
+			t.Fatal(c, got[i], single)
+		}
+	}
+	restored, err := extensionCarets(text, got)
+	must(t, err)
+	if !slices.Equal(restored, []cursor{{1, 5}, point(7), {8, 10}, point(len(text))}) {
+		t.Fatal(restored)
+	}
+}

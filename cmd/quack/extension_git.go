@@ -142,10 +142,7 @@ func (a *app) gitBusy() bool {
 // The window's own snapshot is only up to date while it shows Git controls.
 func (c *extensionClient) snapshotFor(a *app, r *extensionRun, id uint64, then func(*app, syncSnapshot)) {
 	root := a.root
-	select {
-	case c.work <- struct{}{}:
-	default:
-		c.reply(id, nil, extbridge.Errorf(extbridge.Busy, "Too many calls are running"))
+	if !c.reserve(id) {
 		return
 	}
 	go func() {

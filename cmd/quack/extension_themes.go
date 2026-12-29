@@ -1,11 +1,9 @@
 package main
 
 import (
-	"cmp"
 	"errors"
 	"os"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -76,7 +74,7 @@ func (s *extensionScan) themeChoices() []fontChoice {
 		}
 		choices = append(choices, fontChoice{name, id})
 	}
-	slices.SortFunc(choices, func(a, b fontChoice) int { return cmp.Compare(a.name, b.name) })
+	sortFontChoices(choices)
 	return choices
 }
 

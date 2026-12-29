@@ -2,6 +2,7 @@ package main
 
 import (
 	"slices"
+	"sort"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -78,10 +79,7 @@ func (c *extensionClient) setAnnotations(a *app, m extbridge.Message, q *annotat
 		c.reply(m.ID, nil, nil)
 		return
 	}
-	select {
-	case c.work <- struct{}{}:
-	default:
-		c.reply(m.ID, nil, extbridge.Errorf(extbridge.Busy, "Too many calls are running"))
+	if !c.reserve(m.ID) {
 		return
 	}
 	// Keep the last good batch visible. A newer request, a clear or an
@@ -173,7 +171,7 @@ func (q *annotationBatch) prepare(root *tree) ([]annotationMark, error) {
 			m.label = ""
 		}
 	}
-	slices.SortStableFunc(marks, func(x, y annotationMark) int { return x.line - y.line })
+	sort.SliceStable(marks, func(i, j int) bool { return marks[i].line < marks[j].line })
 	return marks, nil
 }
 

@@ -238,16 +238,32 @@ func (d *document) changed() {
 	d.version++
 }
 
-func (d *document) apply(ops []change, typing bool) {
-	if d.readOnly || len(ops) == 0 {
-		return
-	}
+func sortChanges(ops []change) {
 	for i := 1; i < len(ops); i++ {
 		if ops[i].a < ops[i-1].a {
 			sort.SliceStable(ops, func(i, j int) bool { return ops[i].a < ops[j].a })
 			break
 		}
 	}
+}
+
+// External edits must have distinct starts and non-overlapping ranges.
+// Ordinary editor commands may merge overlapping selections in apply.
+func disjointChanges(ops []change) bool {
+	sortChanges(ops)
+	for i := 1; i < len(ops); i++ {
+		if ops[i].a < ops[i-1].b || ops[i].a == ops[i-1].a {
+			return false
+		}
+	}
+	return true
+}
+
+func (d *document) apply(ops []change, typing bool) {
+	if d.readOnly || len(ops) == 0 {
+		return
+	}
+	sortChanges(ops)
 	valid := ops[:0]
 	for _, o := range ops {
 		if o.a < 0 || o.a > o.b || o.b > d.root.len() {

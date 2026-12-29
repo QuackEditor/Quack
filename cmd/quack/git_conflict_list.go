@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -79,7 +80,7 @@ func readConflictFiles(ctx context.Context, s syncSnapshot) ([]conflictFile, err
 		}
 		list = append(list, f)
 	}
-	slices.SortFunc(list, func(a, b conflictFile) int { return strings.Compare(a.name, b.name) })
+	sort.Slice(list, func(i, j int) bool { return list[i].name < list[j].name })
 	return list, nil
 }
 
@@ -106,15 +107,24 @@ func countConflicts(root, name string, d *conflictDraft, stages conflictStages) 
 // Files that are gone from the list have been resolved, here or with Git.
 func (l *conflictSection) update(s syncSnapshot, files []conflictFile) bool {
 	next := conflictSection{root: s.Root, operation: s.Operation, row: l.row}
-	next.files = slices.Clone(files)
-	if s.Operation != "" && l.root == s.Root && l.operation == s.Operation {
+	if s.Operation == "" || l.root != s.Root || l.operation != s.Operation {
+		next.files = slices.Clone(files)
+	} else {
+		// Both lists are sorted by path. Keep newly resolved entries in
+		// place without searching the entire new list for each old file.
+		next.files = make([]conflictFile, 0, max(len(l.files), len(files)))
 		for _, old := range l.files {
-			if !slices.ContainsFunc(files, func(f conflictFile) bool { return f.name == old.name }) {
-				old.resolved, old.blocks = true, 0
-				next.files = append(next.files, old)
+			for len(files) > 0 && files[0].name < old.name {
+				next.files = append(next.files, files[0])
+				files = files[1:]
 			}
+			if len(files) > 0 && files[0].name == old.name {
+				continue
+			}
+			old.resolved, old.blocks = true, 0
+			next.files = append(next.files, old)
 		}
-		slices.SortFunc(next.files, func(a, b conflictFile) int { return strings.Compare(a.name, b.name) })
+		next.files = append(next.files, files...)
 	}
 	if next.root == l.root && next.operation == l.operation && slices.Equal(next.files, l.files) {
 		return false

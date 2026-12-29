@@ -13,6 +13,15 @@ type keptFind struct {
 // while it only stays visible.
 func (a *app) findFocused() bool { return a.dialog == "find" || a.dialog == "replace" }
 
+func (a *app) canFind() bool {
+	// Accept a query while Git is still reading the overview.
+	return a.doc() != nil || a.overview() != nil || a.compactReview() && len(a.review.lines) != 0
+}
+
+func (d *document) canReplace() bool {
+	return d != nil && !d.readOnly && !d.binary()
+}
+
 // The visible form of Find, or empty.
 func (a *app) findMode() string {
 	if a.findFocused() {
@@ -23,10 +32,10 @@ func (a *app) findMode() string {
 		return ""
 	}
 	d := a.doc()
-	if d == nil {
+	if d == nil && !a.canFind() {
 		return ""
 	}
-	if d.binary() || d.readOnly {
+	if !d.canReplace() {
 		return "find" // Replace returns with the next editable file
 	}
 	return k.mode
@@ -37,6 +46,9 @@ func (a *app) findOpen() bool { return a.findMode() != "" }
 // Remember an open Find before anything can hide it, and bring its text back
 // after another dialog used the field.
 func (a *app) syncFind() {
+	if a.finder.diff.diffSource != (diffSource{}) || a.findOpen() {
+		defer a.syncDiffFind()
+	}
 	if a.findFocused() && (!a.prefs.KeepFind || a.finder.selection) {
 		if !a.prefs.KeepFind {
 			a.kept = nil

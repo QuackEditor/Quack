@@ -276,7 +276,7 @@ func (a *app) pollReview() {
 
 func (a *app) reviewList() scrollList {
 	top := a.barHeight() + revisionBar
-	s := scrollList{header: top, pos: &a.review.row, stride: a.lh, height: a.contentBottom() - top, count: len(a.review.lines), pad: codePad, motion: &a.wheel}
+	s := scrollList{header: top, pos: &a.review.row, stride: a.lh, height: a.editorBottom() - a.findBarHeight() - top, count: len(a.review.lines), pad: codePad, motion: &a.wheel}
 	if a.wrapEnabled(a.review.item.name) {
 		return a.wrapPatch(s)
 	}
@@ -349,7 +349,7 @@ func (a *app) drawReview() {
 	for row := s.index(s.header - 1); row < s.count; row++ {
 		y := s.origin() + row*s.stride
 		i, sub := r.source(row)
-		if y >= a.contentBottom() {
+		if y >= s.top()+s.height {
 			break
 		}
 		line := r.lines[i]
@@ -378,15 +378,20 @@ func (a *app) drawReview() {
 			}
 		}
 		left := x + 82
+		from, to := 0, len(line.text)
 		if r.wrap != nil {
 			if l := r.wrap.breaks(i, 0); l != nil {
-				line.text = line.text[l.at(nil, 0, sub):l.at(nil, 0, sub+1)]
+				from, to = l.at(nil, 0, sub), l.at(nil, 0, sub+1)
 				left += l.pad(sub) * a.cw
 			}
 		}
 		a.clip.x, a.clip.w = left, a.w-left-scrollW
 		a.shiftX = a.codeShift(left, shift)
-		a.codeText([]byte(line.text), left-shift.logical, left, y+a.codeBaseline(a.Font), 4, syntax{kind: kind}, true)
+		if a.finder.diff.total > 0 {
+			a.patchText(overviewSpot{0, i}, false, []byte(line.text), from, to, left-shift.logical, left, y, 4, kind)
+		} else {
+			a.codeText([]byte(line.text[from:to]), left-shift.logical, left, y+a.codeBaseline(a.Font), 4, syntax{kind: kind}, true)
+		}
 		a.shiftX = scrollShift{}
 		a.clip.x, a.clip.w = x, w
 	}
@@ -472,7 +477,7 @@ func (a *app) reviewKey(e event) bool {
 	if !a.compactReview() || a.focus != "review" && a.focus != "code" {
 		return false
 	}
-	if e.ctrl && (e.key == "Q" || e.key == "Tab" || e.key == "G" && e.shift || e.key == "P") || e.key == "F8" {
+	if e.ctrl && (e.key == "Q" || e.key == "F" || e.key == "Tab" || e.key == "G" && e.shift || e.key == "P") || e.key == "F8" || e.key == "F3" {
 		return false
 	}
 	if e.key == "Escape" || e.ctrl && e.key == "W" {

@@ -15,7 +15,7 @@ func (a *app) runForExtension(r *extensionRun, id string) error {
 	name := extbridge.QuackCommands[id]
 	i := slices.IndexFunc(shortcutCommands, func(c command) bool { return c.name == name })
 	// In a merge, the same commands finish or change the merge.
-	if i < 0 || a.syncUI.editor != nil || !a.offers(shortcutCommands[i]) || !shortcutCommands[i].available(a.doc()) {
+	if i < 0 || a.syncUI.editor != nil || !a.offers(shortcutCommands[i]) || !a.commandAvailable(shortcutCommands[i]) {
 		return extbridge.Errorf(extbridge.Failed, name+" isn't available here")
 	}
 	tab, focus := a.current(), a.focus

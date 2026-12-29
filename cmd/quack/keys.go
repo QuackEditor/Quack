@@ -123,7 +123,7 @@ func (a *app) regularText(s string) {
 func (a *app) find(replace, all bool) {
 	d := a.doc()
 	q := a.findQuery()
-	if d == nil || q == "" || replace && d.binary() {
+	if q == "" || !a.canFind() || replace && !d.canReplace() {
 		return
 	}
 	a.rememberFind()
@@ -164,7 +164,7 @@ func (a *app) prompt(mode string) {
 	a.finder.hex, a.finder.selection, a.finder.index, a.finder.pending = false, false, 0, ""
 	a.closeHunk()
 	d := a.doc()
-	if d == nil || (d.binary() || d.readOnly) && mode == "replace" {
+	if d == nil && (mode != "find" || !a.canFind()) || mode == "replace" && !d.canReplace() {
 		return
 	}
 	s := ""
@@ -256,7 +256,7 @@ func (a *app) modalKey(e event) bool {
 		return true
 	}
 	if a.findOpen() && e.ctrl && (e.key == "H" || e.key == "F") {
-		if a.finder.selection || a.doc().readOnly && e.key == "H" {
+		if a.finder.selection || e.key == "H" && !a.doc().canReplace() {
 			return true
 		}
 		if a.doc().binary() && e.key == "F" {

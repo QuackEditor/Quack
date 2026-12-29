@@ -62,7 +62,7 @@ func (a *app) openCommands() {
 	p := &commandPalette{focus: a.focus, hint: "Type a command"}
 	d := a.doc()
 	for _, c := range commands {
-		if a.offers(c) && c.available(d) && (c.key != "W" || a.current() != nil) {
+		if a.offers(c) && a.commandAvailable(c) && (c.key != "W" || a.current() != nil) {
 			if c.id == existingKey && !d.binary() && (c.key == "C" || c.key == "X") {
 				c.name += " Selection or Current Line"
 			}

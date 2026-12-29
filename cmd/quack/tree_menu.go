@@ -8,6 +8,7 @@ type treeMenu struct {
 	git          *stageRequest
 	preview      *revisionPreview
 	gitOnly      bool
+	working      string // project-relative working file in Git Changes
 	discard      bool
 	blame        bool
 	fileTree     bool
@@ -139,14 +140,19 @@ func (a *app) openEditorMenu(x, y int) {
 }
 
 func (m *treeMenu) gitOffset() int {
-	switch {
-	case m.git == nil:
-		return 0
-	case m.discard:
-		return 2
+	n := 0
+	if m.git != nil {
+		n++
 	}
-	return 1
+	if m.discard {
+		n++
+	}
+	if m.working != "" {
+		n++
+	}
+	return n
 }
+
 func (m *treeMenu) count() int {
 	if m.extension != nil {
 		return m.nativeCount() + 1
@@ -215,6 +221,9 @@ func (m *treeMenu) action(i int) treeAction {
 	}
 	if m.discard && i == 1 {
 		return treeAction{"discard", "Discard Changes", iconUndo}
+	}
+	if m.working != "" && i == m.gitOffset()-1 {
+		return openWorkingFile
 	}
 	i -= m.gitOffset()
 	if m.tabs != nil {
@@ -434,6 +443,12 @@ func (a *app) chooseTreeAction(i int) {
 		return
 	}
 	switch mode := m.action(i).mode; mode {
+	case "openWorking":
+		a.openRequestedFile(m.working)
+		if a.activeName() == m.working {
+			// In Git Changes an unstaged file would reopen as a comparison.
+			a.closeGitView()
+		}
 	case "fileHistory":
 		a.clearSearch()
 		a.closeGitView()

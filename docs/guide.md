@@ -579,6 +579,8 @@ Click the **branch name** to show or hide the [branch panel](#browse-git-history
 
 **F8** and **Shift+F8** visit the next and previous changed files with the filter on or off. In Git Changes they visit both sections, including deleted files. In the normal tree they skip missing files. Use **F7** and **Shift+F7** to step through changes within a file.
 
+Right-click a staged or unstaged file and choose **Open Working File in Tab** to leave Git Changes and edit the working copy. If the file already has a tab, Quack returns to it with your unsaved edits intact.
+
 When reviewing unstaged edits, **Staging area** shows the Git index and **Working tree** shows the file on disk. **Unsaved draft** means the comparison includes edits that have not been saved.
 
 The tree and status bar reflect files on disk. The dot on an editor tab marks unsaved edits. Quack checks Git in the background on open, after saving or renaming, when the window regains focus and periodically while editing. Press **Ctrl+R** to refresh immediately.
@@ -606,6 +608,8 @@ Click a commit message, hash or branch label to **inspect** the commit. **Enter*
 ### Read a whole commit
 
 The overview shows every changed file of a commit or comparison on one page, with three lines around each change. The header of the file you are reading stays at the top.
+
+Press **Ctrl+F** to search the overview, including file names, hunk headings and lines in folded files. This also works in the **Staged** and **Unstaged** overviews. Open a file’s commit diff to search both full versions. Shared lines count once. Use **Enter** or **F3** for the next match and add **Shift** to go backwards. These views support Find only.
 
 - Click a file's header to open its full comparison, or double-click a line to open the file there. The heading above the files in the sidebar, or the overview's tab, returns to the same place.
 - Click the arrow in a header to fold or unfold that file.

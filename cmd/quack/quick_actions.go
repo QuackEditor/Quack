@@ -47,7 +47,7 @@ func (a *app) recentCommands() {
 	p := &commandPalette{focus: a.focus, hint: "Recent commands"}
 	for i := len(a.usage.recent) - 1; i >= 0; i-- {
 		c := a.usage.recent[i]
-		if c.available(a.doc()) {
+		if a.commandAvailable(c) {
 			p.all = append(p.all, c)
 		}
 	}

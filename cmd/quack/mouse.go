@@ -551,6 +551,12 @@ func (a *app) mouse(e event) {
 	if a.settings == nil && (a.confirming() || a.gotoOpen() || a.findOpen()) && a.dialogMouse(e, wasX, wasY, a.dialogAction) {
 		return
 	}
+	if e.kind == evDown && a.settings == nil {
+		a.finder.diff.repeat = false
+		if a.findFocused() && (a.overview() != nil || a.compactReview()) {
+			a.blurFind()
+		}
+	}
 	if a.settings == nil && a.dialog == "" && (a.pageMouse(e) || a.overviewMouse(e)) {
 		return
 	}
@@ -898,7 +904,7 @@ func (a *app) mouse(e event) {
 					if m.item.name == "" || m.item.staged && m.item.dir {
 						return
 					}
-					if !m.item.dir && (m.item.staged || a.git.paths[m.item.name].kind != gitConflict) {
+					if !m.item.dir {
 						a.gitMenu(e, m.item, nil, "")
 						return
 					}

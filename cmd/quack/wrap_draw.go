@@ -31,12 +31,14 @@ func (a *app) wrappedDrawCodePane(list scrollList, d *document, edge, right int)
 	if a.quick {
 		q = ""
 	}
-	find := active && a.findOpen() && !(a.searchFocused() && a.replacingProject())
+	find := (active || p != nil && p.draft.readOnly) && a.findOpen() && !(a.searchFocused() && a.replacingProject())
 	preview := a.inlinePreview(d, find)
 	var target, selected cursor
 	if find {
-		target = a.matchSummary().target
-		selected = cursor{d.main().lo(), d.main().hi()}
+		if active {
+			target = a.matchSummary().target
+			selected = cursor{d.main().lo(), d.main().hi()}
+		}
 		if a.findFocused() && !target.empty() {
 			act = t.prefix(target.lo()).lines
 		}
@@ -92,7 +94,11 @@ func (a *app) wrappedDrawCodePane(list scrollList, d *document, edge, right int)
 				rowKind, _ = p.draft.languageFor(p.rightPath)
 			}
 			a.shiftX = grid
-			a.codeText(s.t.read(s.from, s.to), x, x, baseline, s.size, syntax{kind: rowKind}, s.sub == 0)
+			if p != nil && p.draft.readOnly && a.finder.diff.total > 0 {
+				a.patchText(overviewSpot{0, s.line}, true, s.t.read(s.left, s.end), s.from-s.left, s.to-s.left, x, x, y, s.size, rowKind)
+			} else {
+				a.codeText(s.t.read(s.from, s.to), x, x, baseline, s.size, syntax{kind: rowKind}, s.sub == 0)
+			}
 			a.shiftX = scrollShift{}
 			continue
 		}

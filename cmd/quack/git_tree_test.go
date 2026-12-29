@@ -279,3 +279,49 @@ func TestGitTreeStatusButtonAndRefresh(t *testing.T) {
 		t.Fatal("lost Git status left a stale filter")
 	}
 }
+
+func TestGitTreeOpenWorkingFile(t *testing.T) {
+	a := previewApp(t)
+	a.h = 650
+	a.git.gitStatus = parseGitStatus("# branch.head main\x001 MM N... 1 1 1 h i sub/a.go\x001 .D N... 1 1 0 h i sub/gone.go\x001 M. N... 1 1 1 h i outside.go\x00", "sub/")
+	a.open("b.go")
+	a.toggleGitView()
+	work, staged := a.sidebarPanes()
+	open := func(p sidebarPane, row int, want bool) {
+		t.Helper()
+		a.mouse(event{kind: evDown, button: 3, x: 65, y: p.origin() + row*p.stride + 3})
+		m := a.treeMenu
+		if m == nil || m.git == nil || m.action(0).mode != "git" {
+			t.Fatal("lost staging action")
+		}
+		for i := 0; i < m.count(); i++ {
+			if m.action(i).label == "Open Working File in Tab" {
+				if !want {
+					t.Fatal("unexpected working file for", m.item)
+				}
+				a.chooseTreeAction(i)
+				return
+			}
+		}
+		press(a, "Escape", 0)
+		if want {
+			t.Fatal("missing working file for", m.item)
+		}
+	}
+	open(work, 1, false)
+	// Staged directories sort before files.
+	open(staged, 2, false)
+	open(staged, 1, true)
+	if a.gitView != nil || a.current().Preview || a.activeName() != "a.go" || a.diffKey().split || len(a.Tabs) != 2 {
+		t.Fatal("expected a regular tab beside the previous preview")
+	}
+	a.typed("draft")
+	d := a.doc()
+	a.open("b.go")
+	a.toggleGitView()
+	work, _ = a.sidebarPanes()
+	open(work, 0, true)
+	if a.doc() != d || !d.dirty() || a.focus != "code" || len(a.Tabs) != 2 {
+		t.Fatal("did not return to the existing draft")
+	}
+}

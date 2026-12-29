@@ -181,13 +181,15 @@ func (a *app) plainDrawCodePane(s scrollList, d *document, edge, right int) {
 	if a.quick {
 		q = ""
 	}
-	find := active && a.findOpen() && !(a.searchFocused() && a.replacingProject())
+	find := (active || p != nil && p.draft.readOnly) && a.findOpen() && !(a.searchFocused() && a.replacingProject())
 	preview := a.inlinePreview(d, find)
 	var target, selected cursor
 	at := d.main().Head
 	if find {
-		target = a.matchSummary().target
-		selected = cursor{d.main().lo(), d.main().hi()}
+		if active {
+			target = a.matchSummary().target
+			selected = cursor{d.main().lo(), d.main().hi()}
+		}
 		if a.findFocused() && !target.empty() {
 			at = target.lo()
 		}

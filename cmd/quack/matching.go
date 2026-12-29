@@ -222,6 +222,11 @@ func (a *app) toggleSearch(id commandID) {
 	if !a.quick {
 		a.scheduleSearch()
 	}
+	if a.findOpen() && a.findQuery() != "" {
+		if s := a.diffSource(); s != (diffSource{}) {
+			a.findDiff(s, a.findQuery(), 0)
+		}
+	}
 	if !a.findOpen() && !a.searchFocused() {
 		label := "Case sensitive"
 		if a.options.IgnoreCase {

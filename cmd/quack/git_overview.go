@@ -945,9 +945,6 @@ func overviewTitle(label string) string { return "Changes (" + label + ")" }
 // The overview of the open commit has a tab of its own beside the file open
 // from it, unless a kept tab holds it already.
 func (a *app) overviewName() string {
-	if r := a.review; r != nil && r.page != nil {
-		return overviewTitle(r.item.gitSection())
-	}
 	v := a.inspection()
 	if v == nil || !v.overviewOpen() || a.keptOverview(v.ref) >= 0 {
 		return ""
@@ -993,6 +990,10 @@ func (a *app) drawOverviewTab() {
 	mid := b.y + b.h/2
 	a.icon(iconGitDiff, b.x+tabIcon+7, mid, text)
 	close := tabArea{box: b}.closeBox()
+	if close.w == 0 {
+		a.clip = clip
+		return
+	}
 	if on || over {
 		a.closeButton(close, over && a.overTool(close))
 	}
@@ -1007,8 +1008,6 @@ func (a *app) overviewPress(e event) {
 	case e.button == 2 || e.button == 1 && a.tabClose(a.overviewTab).has(e.x, e.y):
 		if v != nil {
 			a.leaveInspection()
-		} else if a.review != nil && a.review.page != nil {
-			a.closeReview()
 		}
 	case e.button == 1:
 		if v != nil && !a.overviewSelected() {
@@ -1128,7 +1127,7 @@ func (a *app) dropStashed(drop func(*tab) bool) {
 	active, at := a.current(), a.Active
 	var tabs []*tab
 	for _, t := range a.Tabs {
-		if t.diff == nil || t.diff.merge || !t.Preview || t.Pinned || !drop(t) {
+		if t.diff == nil || t.diff.merge || t.diff.changes != nil || !t.Preview || t.Pinned || !drop(t) {
 			tabs = append(tabs, t)
 			continue
 		}

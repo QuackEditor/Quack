@@ -18,10 +18,11 @@ type keptDiff struct {
 	row         position        // where to start once it loads
 	merge       bool            // instead of a comparison, a conflict by its path in the repository
 	asked       bool            // the conflict is loading, or failed to
+	changes     *entry          // live Staged or Unstaged section
 	page        *commitOverview // instead of a file, every change of the commit
 }
 
-// Whether the tab holds a commit's overview, not one of its files.
+// Whether the tab holds an overview rather than an individual file.
 func (d *keptDiff) whole() bool { return d != nil && !d.merge && d.path == "" }
 
 func (t *tab) path() string {
@@ -56,6 +57,9 @@ func (a *app) showingKept() bool {
 	t := a.current()
 	if t == nil || t.diff == nil {
 		return false
+	}
+	if t.diff.changes != nil {
+		return a.review != nil && a.review.owner == t.diff && a.revision == nil
 	}
 	if t.diff.merge {
 		return a.revision == nil && a.inspection() == nil && a.review == nil && (a.syncUI.editor == nil || a.syncUI.editor.tabbed())
@@ -135,10 +139,16 @@ func (a *app) selectKept(i int) {
 // Show the current tab's comparison again once nothing else covers it.
 func (a *app) restoreKept() {
 	t := a.current()
-	if t == nil || t.diff == nil || t.diff.revisionPreview == nil || a.revision != nil || a.review != nil || a.inspection() != nil {
+	if t == nil || t.diff == nil || a.revision != nil || a.review != nil || a.inspection() != nil {
 		return
 	}
-	a.showKept(t)
+	if t.diff.changes != nil {
+		if a.git.branch != "" && a.syncUI.editor == nil {
+			a.openChangesOverview(t.diff)
+		}
+	} else if t.diff.revisionPreview != nil {
+		a.showKept(t)
+	}
 }
 
 func (v *commitInspector) shows(d *keptDiff) bool {
@@ -149,6 +159,17 @@ func (v *commitInspector) shows(d *keptDiff) bool {
 // Once the tab has loaded, it holds everything that needs.
 func (a *app) openKept(t *tab) {
 	d := t.diff
+	if d.changes != nil {
+		if a.git.branch != "" {
+			if a.gitView == nil {
+				a.toggleGitView()
+			}
+			a.listGit(*d.changes)
+			a.openChangesOverview(d)
+		}
+		a.focus, a.paint = "code", true
+		return
+	}
 	if d.merge {
 		d.asked, a.focus = false, "code"
 		a.bindEditor()

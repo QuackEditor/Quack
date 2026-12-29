@@ -101,7 +101,18 @@ func TestCommitOverview(t *testing.T) {
 	overviewGlyphs(a)
 	a.toggleHistory()
 	waitHistory(t, a)
+	a.layoutGuest(600)
 	a.chooseHistory(historyIndex(t, a, "change"), -1, false)
+	a.layoutGuest(600)
+	start := a.tabRow.last
+	a.animateTabs(start.Add(tabResizeTime / 2))
+	a.layoutGuest(600)
+	half := a.overviewTab.w
+	a.animateTabs(start.Add(tabResizeTime))
+	a.layoutGuest(600)
+	if half <= tabOverlap || half >= a.overviewTab.w {
+		t.Fatal("commit preview did not grow", half, a.overviewTab)
+	}
 	waitHistory(t, a)
 	v, o := a.inspection(), a.overview()
 	if o == nil || v.selected != -1 || a.doc() != nil || len(o.files) != 2 || o.added != 82 || o.removed != 1 {
@@ -260,6 +271,8 @@ func TestKeepOverview(t *testing.T) {
 		if a.overview() == nil {
 			t.Fatal("no overview")
 		}
+		a.layoutGuest(700)
+		a.animateTabs(a.tabRow.last.Add(tabResizeTime))
 		a.layoutGuest(700)
 		return a.overview()
 	}

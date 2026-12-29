@@ -112,6 +112,13 @@ func (a *app) animateTabs(now time.Time) {
 		r.last = now
 		return v
 	}
+	if !r.opening.IsZero() {
+		if now.Sub(r.opening) < tabResizeTime {
+			r.last = now
+		} else {
+			r.opening = time.Time{}
+		}
+	}
 	if g := &r.guest; !g.start.IsZero() {
 		// The next layout drops it once it has collapsed.
 		g.progress = tabProgress(now, g.start, tabResizeTime)

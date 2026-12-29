@@ -106,7 +106,8 @@ type tabStrip struct {
 	transition  *tabTransition
 	swapPreview bool
 	guest       closingGuest
-	overview    string // the last title of the commit's own tab
+	opening     time.Time // first temporary Git tab in an empty preview slot
+	overview    string    // the last title of the commit's own tab
 	last        time.Time
 }
 

@@ -41,8 +41,8 @@ func TestChangesOverview(t *testing.T) {
 	page := func(title string, count int) *commitOverview {
 		t.Helper()
 		o := a.overview()
-		if o == nil || a.overviewName() != title || !a.overviewSelected() || a.doc() != nil || a.compactReview() {
-			t.Fatalf("expected %s, got %q", title, a.overviewName())
+		if o == nil || a.current().title() != title || !a.overviewSelected() || a.doc() != nil || a.compactReview() {
+			t.Fatalf("expected %s, got %q", title, a.current().title())
 		}
 		deadline := time.Now().Add(5 * time.Second)
 		for o.busy() && time.Now().Before(deadline) {
@@ -377,5 +377,107 @@ func TestChangesOverviewPinnedHunk(t *testing.T) {
 		} else {
 			gitText(t, root, ":a", base+gap+work)
 		}
+	}
+}
+
+func TestChangesOverviewTabs(t *testing.T) {
+	root, run := gitFixture(t)
+	write := func(text string) {
+		must(t, os.WriteFile(filepath.Join(root, "both"), []byte(strings.Repeat(text+"\n", 50)), 0644))
+	}
+	write("base")
+	run("add", ".")
+	run("commit", "-qm", "base")
+	write("index")
+	run("add", ".")
+	write("disk")
+	a := historyApp(t, root)
+	t.Cleanup(a.closeReview)
+	a.session.capture = a.captureWorld
+	a.w, a.h, a.Width = 1100, 500, 260
+	prepareStatusPainter(a)
+	overviewGlyphs(a)
+	a.toggleGitView()
+	const space = 700
+	a.layoutGuest(space)
+	click := func(x, y, n int) {
+		a.mouse(event{kind: evDown, button: 1, x: x, y: y, clicks: n})
+		a.mouse(event{kind: evUp, button: 1, x: x, y: y})
+	}
+	section := func(staged bool, clicks int) {
+		t.Helper()
+		w, s := a.sidebarPanes()
+		if staged {
+			w = s
+		}
+		click(60, w.header+5, clicks)
+		waitStageOverview(t, a)
+		if !a.showingKept() || a.review.item.staged != staged {
+			t.Fatal("wrong section", staged)
+		}
+		a.layoutGuest(space)
+	}
+	section(false, 1)
+	start := a.tabRow.last
+	a.animateTabs(start.Add(tabResizeTime / 2))
+	a.layoutGuest(space)
+	if len(a.tabs) != 1 || a.tabs[0].w <= tabOverlap || a.tabs[0].w >= a.tabRow.titles[0].w {
+		t.Fatal("first preview didn't grow", a.tabs)
+	}
+	a.animateTabs(start.Add(tabResizeTime))
+	a.layoutGuest(space)
+	section(true, 1)
+	if len(a.Tabs) != 1 || !a.current().Preview || a.tabRow.transition != nil {
+		t.Fatal("expected an immediate preview swap")
+	}
+	a.overview().row = 12
+	a = reopenWorld(t, a)
+	if len(a.Tabs) != 1 || !a.current().Preview || !a.showingKept() || !a.review.item.staged || a.overview().row != 12 {
+		t.Fatal("lost staged preview")
+	}
+	a.w, a.h = 1100, 500
+	overviewGlyphs(a)
+	section(false, 1)
+	section(false, 2)
+	if a.current().Preview {
+		t.Fatal("header double click did not keep unstaged")
+	}
+	a.overview().row = 9
+	section(true, 1)
+	a.animateTabs(a.tabRow.last.Add(tabResizeTime))
+	a.layoutGuest(space)
+	if len(a.tabs) != 2 || !a.current().Preview {
+		t.Fatal("missing staged preview", a.tabs)
+	}
+	b := a.tabs[1]
+	click(b.x+50, b.y+b.h/2, 1)
+	click(b.x+50, b.y+b.h/2, 2)
+	if a.current().Preview {
+		t.Fatal("tab double click did not keep staged")
+	}
+	a.overview().row = 17
+	a = reopenWorld(t, a)
+	if len(a.Tabs) != 2 || a.Tabs[0].Preview || a.Tabs[1].Preview || !a.showingKept() || !a.review.item.staged || a.overview().row != 17 {
+		t.Fatal("lost kept tabs")
+	}
+	section(false, 1)
+	if len(a.Tabs) != 2 || a.Active != 0 || a.overview().row != 9 || a.overview().files[0].lines[1].text != "index" {
+		t.Fatal("did not return to unstaged")
+	}
+	a.switchTab(1)
+	if o := waitStageOverview(t, a); o.row != 17 || o.files[0].lines[1].text != "base" {
+		t.Fatal("did not return to staged")
+	}
+	a.toggleHistory()
+	waitHistory(t, a)
+	a.restoreKept()
+	a.chooseHistory(historyIndex(t, a, "base"), -1, false)
+	waitHistory(t, a)
+	if a.review != nil || a.overview() != a.inspection().overview || len(a.Tabs) != 2 {
+		t.Fatal("changes tab covered the commit preview")
+	}
+	a.leaveInspection()
+	if !a.showingKept() || !a.review.item.staged {
+		t.Fatal("lost staged tab after leaving commit")
 	}
 }

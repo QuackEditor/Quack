@@ -146,6 +146,7 @@ func (a *app) beginInspection(path string, line int, ref commitRef) {
 		a.history = h
 	}
 	a.leaveMerge()
+	a.closeReview()
 	h.inspect.stop()
 	a.closeRevision()
 	a.closeHunk()

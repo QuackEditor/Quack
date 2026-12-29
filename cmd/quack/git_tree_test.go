@@ -247,8 +247,8 @@ func TestGitTreeStatusButtonAndRefresh(t *testing.T) {
 		t.Fatal("press did not open the filter")
 	}
 	mouse(evUp, b.x+8)
-	if a.gitView == nil || a.current() != nil {
-		t.Fatal("button requires an open tab")
+	if a.gitView == nil || len(a.Tabs) != 1 || !a.current().Preview || !a.showingKept() {
+		t.Fatal("expected a preview tab when opening changes without a file")
 	}
 	if a.treeSelect != 0 || a.review == nil || a.review.page == nil || a.review.item != (entry{dir: true}) {
 		t.Fatal("expected the Unstaged overview on opening Git changes")

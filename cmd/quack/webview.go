@@ -418,6 +418,17 @@ func (a *app) layoutWeb() {
 	}
 }
 
+func (a *app) drawWebHandle(right int) {
+	top := a.barHeight()
+	if a.drag == "webResize" || a.web.resizeHover && !a.popupOrDialog() {
+		a.highlightSidebarHandle(a.drawX(right)-1, top, a.h)
+		return
+	}
+	// The reserved logical column can span more than one device pixel.
+	a.fill(right-1, top, 1, a.h-top, a.pane)
+	a.rightLine(right, top, a.h-top, a.border)
+}
+
 func (a *app) drawWebSide() {
 	if a.web.width == 0 {
 		return
@@ -425,9 +436,9 @@ func (a *app) drawWebSide() {
 	a.w += a.web.width
 	a.full()
 	a.drawWeb(webSide)
-	if a.drag == "webResize" || a.web.resizeHover && !a.popupOrDialog() {
+	if p := a.web.panes[webSide]; p != nil && p.area.w > 0 {
 		a.full()
-		a.highlightSidebarHandle(a.drawX(a.w-a.web.width), a.barHeight(), a.h)
+		a.drawWebHandle(p.area.x)
 	}
 	a.w -= a.web.width
 	a.full()
@@ -471,9 +482,6 @@ func (a *app) drawWeb(slot int) {
 	b := p.area
 	titleBox, move, close, action, guide := p.controls(v.sandboxHelp)
 	a.full()
-	if slot == webSide {
-		a.fill(b.x-1, b.y-webBar, 1, b.h+webBar, a.border)
-	}
 	a.fill(b.x, b.y-webBar, b.w, webBar, a.pane)
 	a.bottomLine(b.x, b.y, b.w, a.border)
 	icon := iconMoveToTab

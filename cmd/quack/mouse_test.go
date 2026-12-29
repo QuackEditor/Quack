@@ -596,6 +596,17 @@ func TestDividerThicknessDuringResize(t *testing.T) {
 			if len(a.list) != 2 || a.list[0].w != 3 || a.list[0].x+1 != right.x || a.list[1].h != 3 || a.list[1].y+1 != top.y {
 				t.Fatalf("scale %v position %d: unexpected resize highlights %v", s, pos, a.list)
 			}
+			a.list = a.list[:0]
+			a.drag = ""
+			a.drawWebHandle(pos)
+			idle := a.list[len(a.list)-1]
+			a.web.resizeHover = true
+			a.drawWebHandle(pos)
+			hover := a.list[len(a.list)-1]
+			a.web.resizeHover, a.drag = false, "split"
+			if idle.w != 1 || idle.x != right.x || hover.w != 3 || hover.x+1 != idle.x {
+				t.Fatalf("scale %v position %d: WebView divider %v hover %v", s, pos, idle, hover)
+			}
 		}
 	}
 }

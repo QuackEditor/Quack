@@ -1,15 +1,36 @@
 # What occupies a fresh Quack window on Linux?
 
-On an Intel HD Graphics 520 desktop, a fresh project window settled at **89.8 MiB of resident memory** after idle cleanup. The welcome window settled at **90.5 MiB**. These measurements depend on the graphics driver, allocator and display settings.
+On an Intel HD Graphics 520 desktop, a fresh project window settled at **59.2 MiB of resident memory** after idle cleanup. Almost all the reduction came from file-backed LLVM pages.
 
-| Window | Previous RSS (MiB) | Current RSS (MiB) | Reduction (MiB) |
+| Median per project window | Before (`a7f1e34`) | With LLVM cleanup |
+| --- | ---: | ---: |
+| Resident memory (RSS) | 96.1 MiB | 59.2 MiB |
+| Proportional memory (PSS) | 61.4 MiB | 42.8 MiB |
+| Private dirty memory | 22.2 MiB | 22.3 MiB |
+| LLVM executable segment in RSS | 37.0 MiB | 0 MiB |
+
+Each build opened `cmd/quack/main.go` from the same clean checkout of `a7f1e34` three times with fresh profiles. We read `/proc/PID/smaps` 13 seconds after the first frame on X11 with Mesa 25.2.8, a 2021 × 1191 window and 1.70× scale. Another Quack window shared LLVM during these runs, which affects PSS.
+
+The same setup with the older `7cb7100` build measured 88.0 MiB RSS and 53.7 MiB PSS. Most of the growth through `a7f1e34` came from the Quack executable itself, whose resident pages grew from 7.3 to 12.8 MiB. Both builds already loaded LLVM.
+
+## What changed
+
+On this machine, Mesa loads LLVM even when Intel hardware draws the window. The existing idle worker now [releases clean LLVM code pages](../cmd/quack/compiler_linux.c) on Linux with glibc and an Intel Mesa renderer. It leaves software renderers such as llvmpipe alone.
+
+The worker checks the executable segment with [Linux pagemap](https://docs.kernel.org/admin-guide/mm/pagemap.html). It skips the segment if the check fails or finds a private copy or a swapped page. It never touches writable segments or the loader’s relocated data. [`MADV_DONTNEED`](https://man7.org/linux/man-pages/man2/madvise.2.html) drops the pages from Quack’s resident set. The library stays loaded and Linux can bring pages back on demand. Other processes and the filesystem cache can still hold them.
+
+We let the window reach idle cleanup before starting the workloads in `TestEditorPerformance` and `TestGPU`. The LLVM executable segment stayed at 0 MiB through typing, undo, resizing, opening 50 tabs, Git review and scrolling during project search. Median typing frames took 16.5–16.6 ms in both builds. With software OpenGL under Xvfb, llvmpipe kept its 53 MiB of LLVM code resident.
+
+Cleanup only runs after the first frame and a quiet interval. Across 30 interleaved launches per build, median time to first frame went from 319 to 328 ms on the desktop and from 149 to 148 ms under Xvfb. Desktop timings varied from 273 to 577 ms.
+
+### Earlier shader compiler and logo changes
+
+| Window | Previous RSS (MiB) | RSS after cleanup (MiB) | Reduction (MiB) |
 | --- | ---: | ---: | ---: |
 | Project, 13 seconds after first frame | 98.3 | 89.8 | 8.5 |
 | Welcome, 20 seconds after first frame | 105.6 | 90.5 | 15.1 |
 
 Each figure is the median of three launches per build, comparing `7041950` with `81746d0`. Both used fresh profiles, X11, Mesa and 1.70× scale. The project window was 2021 × 1191 and the welcome window was 1460 × 1053.
-
-## What changed
 
 After three seconds without input or explicit wakeups, [the window event loop](../cmd/quack/native.go) releases the shader compiler on the GL thread if the driver supports it. Cleanup runs once per context, only on an idle timeout of at least 100 ms. It uses the existing SDL wait. On glibc, a worker calls `malloc_trim(0)` to return free pages. The project’s native heap fell from 12.29 to 3.86 MiB. The driver decides how much memory it can release.
 

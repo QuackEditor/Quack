@@ -83,9 +83,15 @@ static int releaseCompiler(void) {
  return 0;
 #endif
 }
-static void trimCompilerHeap(void) {
+#if defined(__linux__) && defined(__GLIBC__)
+void trimLLVMText(void);
+#endif
+static void trimCompilerMemory(bool mesaIntel) {
 #ifdef __GLIBC__
  malloc_trim(0);
+#ifdef __linux__
+ if (mesaIntel) trimLLVMText();
+#endif
 #endif
 }
 
@@ -364,10 +370,10 @@ func (w *window) next(ms int) (event, bool) {
 	r := C.pollInput(C.int(ms), w.handle, w.frame, w.touchpad)
 	w.inEventWait = false
 	if !w.compiler.done && w.compiler.finish(ms, r.kind == 0, time.Now()) {
-		// GL calls belong on the window thread. Returning glibc's freed
-		// pages needs no GL state and can finish while we service input.
+		// GL calls belong on the window thread. Returning unused pages
+		// needs no GL state and can finish while we service input.
 		if C.releaseCompiler() != 0 {
-			go C.trimCompilerHeap()
+			go C.trimCompilerMemory(C.bool(strings.HasPrefix(w.renderer, "Mesa Intel(R) ")))
 		}
 	}
 	if r.kind <= 0 {

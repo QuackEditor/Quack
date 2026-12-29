@@ -64,6 +64,8 @@ test:
 	go vet $(SDL3_FLAGS) ./...
 ifeq ($(shell uname -s),Linux)
 	@set -e; check=$$(mktemp); trap 'rm -f "$$check"' EXIT; \
+		$(CC) -o "$$check" cmd/quack/testdata/compiler_linux.c; \
+		"$$check"; \
 		$(CC) -o "$$check" cmd/quack/testdata/scroll_x11.c -Wl,-rpath,"$$(pkg-config --variable=libdir sdl3)" \
 			$$(pkg-config --cflags --libs sdl3 gl xi xext x11); \
 		"$$check"

@@ -354,3 +354,60 @@ func TestExtensionOutputExec(t *testing.T) {
 		t.Fatal(result)
 	}
 }
+
+func TestExtensionExecStream(t *testing.T) {
+	a, c := execApp(t)
+	a.extensions.runs[1].ext.API = 11
+	script(t, a, "check.sh", `printf 'one\r\npar'
+while [ ! -f resume ]; do sleep 0.02; done
+printf 'tial\n'
+head -c 1100000 /dev/zero | tr '\0' '\n'
+printf 'last' >&2
+exit 3`)
+	m := askQuack(t, a, c, "quack.exec", extbridge.Exec{Run: 1, Program: "check", Stream: true})
+	var output strings.Builder
+	for id := uint64(8); ; id++ {
+		if m.Error != nil {
+			t.Fatal(m.Error)
+		}
+		var batch struct {
+			Stream uint64
+			Text   string
+		}
+		must(t, json.Unmarshal(m.Data, &batch))
+		if batch.Stream == 0 {
+			break
+		}
+		if id == 8 {
+			if batch.Text != "one\n" {
+				t.Fatalf("first batch %q", batch.Text)
+			}
+			must(t, os.WriteFile(filepath.Join(a.root, "resume"), nil, 0600))
+		}
+		output.WriteString(batch.Text)
+		sendQuackCall(c, id, "quack.readOutput", map[string]uint64{"run": 1, "stream": batch.Stream})
+		m = quackReply(t, a, c)
+		if m.ID != id {
+			t.Fatal(m.ID)
+		}
+	}
+	if r := execResult(t, m); r.Code != 3 || r.Output != "" || r.Truncated || output.String() != "one\npartial\n"+strings.Repeat("\n", 1100000)+"last" {
+		t.Fatal(r, output.Len())
+	}
+}
+
+func TestExtensionExecStreamStop(t *testing.T) {
+	a, c := execApp(t)
+	a.extensions.runs[1].ext.API = 11
+	script(t, a, "check.sh", "echo ready; sleep 30")
+	m := askQuack(t, a, c, "quack.exec", extbridge.Exec{Run: 1, Program: "check", Stream: true})
+	if m.Error != nil || !strings.Contains(string(m.Data), "ready") {
+		t.Fatal(m.Error, string(m.Data))
+	}
+	// A callback that throws abandons the stream between two reads.
+	sendQuackCall(c, 8, "quack.readOutput", map[string]any{"run": 1, "stream": m.ID, "stop": true})
+	if reply := quackReply(t, a, c); reply.ID != 8 || reply.Error != nil {
+		t.Fatal(reply)
+	}
+	waitExtensions(t, a, "stream shutdown", func() bool { return len(a.extensions.programs.pick(nil)) == 0 })
+}

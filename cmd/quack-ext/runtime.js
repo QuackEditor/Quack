@@ -454,7 +454,19 @@ function context(id, signal, target) {
     async exec(program, target, options) {
       const denied = native.program(String(program), JSON.stringify(target ?? null))
       if (denied) throw new QuackError(denied.code, denied.message)
-      const r = await own("quack.exec", { program, target, output: options?.output })
+      const onLines = options?.onLines
+      if (onLines !== undefined) need(typeof onLines === "function" && !options.output, "Pass onLines or output")
+      let r = await own("quack.exec", { program, target, output: options?.output, stream: !!onLines })
+      while (r?.stream) {
+        const stream = r.stream
+        try {
+          await onLines(r.text)
+        } catch (e) {
+          await own("quack.readOutput", { stream, stop: true }).catch(() => {})
+          throw e
+        }
+        r = await own("quack.readOutput", { stream })
+      }
       if (!r) throw new QuackError("Cancelled", "The user didn't enter a command")
       return r
     },

@@ -365,7 +365,12 @@ declare module "quack" {
     exec(program: string, target?: ProgramTarget, options?: {
       /** API 11. Append captured output, including any ANSI styling, to this
        * channel on completion. The returned output stays plain. */
-      output: string
+      output?: string
+      /** API 11. Receive plain output in order, batched at line boundaries.
+       * The last line may lack a newline. Quack awaits each callback before
+       * delivering more. Lines over 256 KiB may be skipped (truncated=true).
+       * The returned output is empty. Cannot be combined with output. */
+      onLines?: (text: string) => void | Promise<void>
     }): Promise<ExecResult>
 
     /**

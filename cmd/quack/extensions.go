@@ -428,7 +428,9 @@ func (c *extensionClient) handle(m extbridge.Message) func(*app) {
 				q.cancel()
 			}
 			a.cancelAsk(m.ID)
-			a.extensions.programs.stop(func(p *extensionProgram) bool { return p.call == m.ID })
+			a.extensions.programs.stop(func(p *extensionProgram) bool {
+				return p.call == m.ID || p.stream != nil && p.stream.call.Load() == m.ID
+			})
 		}
 	case extbridge.Call:
 	default:
@@ -627,6 +629,15 @@ func (c *extensionClient) handle(m extbridge.Message) func(*app) {
 				}
 			}
 		}
+	case "quack.readOutput":
+		var q struct {
+			Run, Stream uint64
+			Stop        bool
+		}
+		if err := parse(&q); err != nil {
+			return refuse(err)
+		}
+		return func(a *app) { c.readProgram(a, m, q.Run, q.Stream, q.Stop) }
 	case "quack.exec":
 		var q extbridge.Exec
 		if err := parse(&q); err != nil {

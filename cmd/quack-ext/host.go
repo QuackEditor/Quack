@@ -71,7 +71,7 @@ func (h *host) serve(in io.Reader) error {
 			}
 		case extbridge.Event:
 			h.mu.Lock()
-			if m.Method == extbridge.WebDispose {
+			if m.Method == extbridge.WebDispose || m.Method == extbridge.WebVisibility {
 				x := h.machines[m.Extension]
 				h.mu.Unlock()
 				if x != nil {

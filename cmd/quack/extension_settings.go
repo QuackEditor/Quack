@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"slices"
 
 	"github.com/QuackEditor/Quack/internal/registry"
@@ -372,14 +373,22 @@ func (a *app) allowExtension(x *installedExtension) {
 		a.Extensions = make(map[string]string)
 	}
 	a.Extensions[x.ID] = x.grant()
+	a.startStatusFeeds(x)
 	a.checkpointSoon()
 	a.paint = true
 }
 
 func (a *app) stopExtensionWorkers(x *installedExtension) {
+	a.removeFeeds(func(key statusSource) bool { return key.ext == x })
 	for id := range x.Permissions.BackgroundProcesses {
 		address := backgroundAddress(a.root, x, id)
-		a.extensions.webWorkers.Go(func() { stopBackground(address) })
+		path := backgroundStatusPath(x, address)
+		a.extensions.webWorkers.Go(func() {
+			stopBackground(address)
+			if path != "" {
+				os.Remove(path)
+			}
+		})
 	}
 }
 

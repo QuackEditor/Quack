@@ -20,15 +20,16 @@ import (
 // A WebView owns either a child or a connection to a background worker.
 // Only worker goroutines may wait on the process or pipes.
 type webProcess struct {
-	address string
-	worker  extbridge.Background
-	id      int
-	ctx     context.Context
-	cancel  context.CancelFunc
-	input   chan json.RawMessage
-	output  chan json.RawMessage
-	reading atomic.Bool
-	exit    string // published by closing output
+	address  string
+	attached chan struct{}
+	worker   extbridge.Background
+	id       int
+	ctx      context.Context
+	cancel   context.CancelFunc
+	input    chan json.RawMessage
+	output   chan json.RawMessage
+	reading  atomic.Bool
+	exit     string // published by closing output
 }
 
 func newWebProcess(parent context.Context, id int) *webProcess {

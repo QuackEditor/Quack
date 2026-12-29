@@ -76,6 +76,15 @@ func acceptBackground(l *net.UnixListener, events chan<- connectionEvent, done <
 				emit("stop", "")
 				return
 			}
+			if s.Text() == "watch" {
+				if emit("watch", "") {
+					c.SetReadDeadline(time.Time{})
+					var b [1]byte
+					c.Read(b[:]) // read-only until the observer disconnects
+					emit("unwatch", "")
+				}
+				return
+			}
 			if s.Text() != "attach" || !emit("attach", "") {
 				return
 			}
@@ -175,6 +184,9 @@ func serveBackground(l *net.UnixListener, cfg extbridge.Background) error {
 		}
 	}()
 	port := vm.NewObject()
+	var status workerStatus
+	status.install(cfg, vm, port)
+	defer status.close()
 	encode := func(v goja.Value) string {
 		b, e := json.Marshal(v)
 		if e != nil || len(b) > extbridge.MaxText {
@@ -210,6 +222,12 @@ func serveBackground(l *net.UnixListener, cfg extbridge.Background) error {
 			return nil
 		case e := <-events:
 			switch e.kind {
+			case "watch":
+				status.watch(e.conn)
+				continue
+			case "unwatch":
+				status.unwatch(e.conn)
+				continue
 			case "exit":
 				return errors.New("Background program exited")
 			case "stop":

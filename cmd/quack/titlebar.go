@@ -341,6 +341,7 @@ func (a *app) drawButtonHint() {
 	button := a.strip.buttons[a.saveHover]
 	y := a.barHeight() + 4
 	wrap := a.status.wrap
+	counter, counterTip := a.extensionHint()
 	merge, overMerge := mergeButton{}, false
 	if a.focused && a.drag == "" && !a.popupOpen() && !a.confirming() {
 		merge, overMerge = a.mergeButtonAt(a.mx, a.my)
@@ -349,6 +350,9 @@ func (a *app) drawButtonHint() {
 	case overMerge:
 		button, label, shortcut = merge.box, merge.tip, merge.key
 		y = button.y + button.h + 6
+	case counterTip != "":
+		button, label = counter, counterTip
+		y = button.y - 34
 	case a.hoverStatusButton(wrap):
 		button = wrap
 		y = button.y - 34

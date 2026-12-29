@@ -193,21 +193,7 @@ const historyPage = 200
 
 // A Git log record starts with the same five NUL-separated fields for
 // the graph, search and file history. Only EOF between records is clean.
-type historyReader struct {
-	*bufio.Reader
-	err error
-}
-
-func (r *historyReader) field() string {
-	if r.err != nil {
-		return ""
-	}
-	var s string
-	s, r.err = r.ReadString(0)
-	return strings.TrimSuffix(s, "\x00")
-}
-
-func (r *historyReader) commit() (historyCommit, bool) {
+func (r *gitReader) commit() (historyCommit, bool) {
 	id := r.field()
 	if r.err == io.EOF && id == "" {
 		r.err = nil
@@ -302,7 +288,7 @@ func (h *gitHistory) stream(ctx context.Context, root, path string, q *historyQu
 			err = fmt.Errorf("%s: %w %s", label, e, strings.TrimSpace(stderr.String()))
 		}
 	}()
-	r := historyReader{Reader: bufio.NewReader(out)}
+	r := gitReader{Reader: bufio.NewReader(out)}
 	var graph historyGraph
 	reach := map[string]bool{h.head: true}
 	for ctx.Err() == nil {

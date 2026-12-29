@@ -49,13 +49,10 @@ func restoreRange(ctx context.Context, root, oid string, draft *tree, row int, t
 	}
 	// The display patch packs deleted rows with a synthetic newline. Read
 	// the actual blob for byte-exact CRLF and unterminated final lines.
-	var out bytes.Buffer
-	cmd := gitCommand(ctx, root, "cat-file", "blob", oid)
-	cmd.Stdout = limitedBuffer{&out}
-	if err := cmd.Run(); err != nil {
+	b, err := previewBlob(ctx, root, oid)
+	if err != nil {
 		return gitHunk{}, "", err
 	}
-	b := out.Bytes()
 	b = b[bomSize(b):]
 	start, end := 0, 0
 	for n := 0; n < hit.old+hit.removed; n++ {

@@ -1023,7 +1023,7 @@ func TestHistoryTextFollowsInterfaceSize(t *testing.T) {
 func TestHistoryRecordBoundaries(t *testing.T) {
 	fields := []string{"1234567", "123", "Author", "a@example.org", strings.Repeat("x", 8192)}
 	record := strings.Join(fields, "\x00") + "\x00"
-	r := historyReader{Reader: bufio.NewReader(strings.NewReader(record))}
+	r := gitReader{Reader: bufio.NewReader(strings.NewReader(record))}
 	c, ok := r.commit()
 	if !ok || c.subject != fields[4] || c.when != 123 {
 		t.Fatal("lost record spanning a buffer")
@@ -1032,7 +1032,7 @@ func TestHistoryRecordBoundaries(t *testing.T) {
 		t.Fatal("expected clean EOF", r.err)
 	}
 	for _, data := range []string{"123", record[:len(record)-1], "bad\x00" + record} {
-		r := historyReader{Reader: bufio.NewReader(strings.NewReader(data))}
+		r := gitReader{Reader: bufio.NewReader(strings.NewReader(data))}
 		if _, ok := r.commit(); ok || r.err == nil {
 			t.Fatal("accepted malformed record")
 		}

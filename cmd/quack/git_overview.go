@@ -197,37 +197,22 @@ func overviewCut(b []byte) string {
 // Git lists the files first, with exact names, then prints their patches in
 // the same order. A changed file type takes two patches.
 func readPatch(in io.Reader) ([]overviewFile, error) {
-	r := bufio.NewReaderSize(in, 64<<10)
+	r := gitReader{Reader: bufio.NewReaderSize(in, 64<<10)}
 	invalid := errors.New("Invalid Git patch")
-	field := func() (string, error) {
-		s, err := r.ReadString(0)
-		return strings.TrimSuffix(s, "\x00"), err
-	}
 	var files []overviewFile
 	var patches []int // the file each patch belongs to
 	for {
-		record, err := field()
-		if err == io.EOF && record == "" || err == nil && record == "" {
+		record := r.field()
+		if record == "" && (r.err == io.EOF || r.err == nil) {
 			break
 		}
-		fields := strings.Fields(record)
-		if err != nil || len(fields) != 5 || record[0] != ':' {
+		change, name, code := r.change(record)
+		if r.err != nil {
 			return nil, invalid
 		}
-		name, err := field()
-		if err != nil {
-			return nil, invalid
-		}
-		f := overviewFile{stagedFile: stagedFile{oldMode: fields[0][1:], mode: fields[1], before: fields[2], after: fields[3], kind: trackedMark(fields[4][:1] + ".").kind}}
-		if f.kind == gitRenamed || f.kind == gitCopied {
-			f.from = filepath.FromSlash(name)
-			if name, err = field(); err != nil {
-				return nil, invalid
-			}
-		}
-		f.name = filepath.FromSlash(name)
+		f := overviewFile{stagedFile: change, name: filepath.FromSlash(name)}
 		patches = append(patches, len(files))
-		if fields[4][0] == 'T' {
+		if code == 'T' {
 			patches = append(patches, len(files))
 		}
 		files = append(files, f)

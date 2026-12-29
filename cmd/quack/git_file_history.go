@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"strings"
 )
 
@@ -12,23 +11,15 @@ type fileVersion struct {
 
 // --follow can cross directories and omit parents. Read the resulting blob
 // from the raw change rather than querying the current path at each commit.
-func (r *historyReader) fileChange(c *historyCommit) {
-	raw := strings.Fields(r.field())
+func (r *gitReader) fileChange(c *historyCommit) {
+	f, name, _ := r.change(r.field())
 	if r.err != nil {
 		return
 	}
-	if len(raw) != 5 || !strings.HasPrefix(raw[0], ":") {
-		r.err = fmt.Errorf("Invalid file history record")
-		return
-	}
-	name := r.field()
-	if raw[4][0] == 'R' || raw[4][0] == 'C' {
-		name = r.field()
-	}
 	c.file = &fileVersion{path: name}
-	if strings.HasPrefix(raw[1], "100") {
-		c.file.blob = raw[3]
-	} else if raw[4] == "D" {
+	if strings.HasPrefix(f.mode, "100") {
+		c.file.blob = f.after
+	} else if f.kind == gitDeleted {
 		c.subject = "Deleted · " + c.subject
 	}
 }

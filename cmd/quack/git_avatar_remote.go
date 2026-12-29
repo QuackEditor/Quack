@@ -65,7 +65,7 @@ func gravatarURL(email string) string {
 // Prefer origin but also handle forks whose only known host is upstream.
 func avatarRepo(ctx context.Context, root string) (host *avatarProvider, repo, name string) {
 	out, _ := gitRun(ctx, root, "", "config", "-z", "--get-regexp", `^remote\..*\.url$`)
-	for _, line := range strings.Split(out, "\x00") {
+	for line := range strings.SplitSeq(out, "\x00") {
 		key, remote, _ := strings.Cut(line, "\n")
 		if p, path := parseAvatarRemote(remote); p != nil {
 			if key == "remote.origin.url" {
@@ -112,7 +112,7 @@ func (p *avatarProvider) credential(ctx context.Context) string {
 	git.Stdin = strings.NewReader("protocol=https\nhost=" + p.host + "\n\n")
 	if out, err := git.Output(); err == nil {
 		var user, token string
-		for _, line := range strings.Split(string(out), "\n") {
+		for line := range strings.SplitSeq(string(out), "\n") {
 			switch key, value, _ := strings.Cut(line, "="); key {
 			case "username":
 				user = strings.TrimSpace(value)

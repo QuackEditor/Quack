@@ -131,14 +131,17 @@ func syncRead(ctx context.Context, root string, prev syncSnapshot) (syncSnapshot
 	s.Remotes = strings.Fields(out)
 	s.Config = map[string]string{}
 	cfg, _ := gitRun(ctx, root, "", "config", "-z", "--get-regexp", `^(branch\..*\.(merge|remote|pushremote|quackpushbranch)|remote\.pushdefault|push\.default|remote\..*\.url)$`)
-	for _, rec := range strings.Split(cfg, "\x00") {
+	var urls strings.Builder
+	for rec := range strings.SplitSeq(cfg, "\x00") {
 		k, v, ok := strings.Cut(rec, "\n")
 		if strings.HasSuffix(k, ".url") {
-			s.URLs += rec + "\x00"
+			urls.WriteString(rec)
+			urls.WriteByte(0)
 		} else if ok {
 			s.Config[k] = v
 		}
 	}
+	s.URLs = urls.String()
 	s.Pull, s.Push = s.targets(s.Branch)
 	for i, t := range []*syncTarget{&s.Pull, &s.Push} {
 		if t.ID == "" || s.Head == "" || s.Branch == "" {

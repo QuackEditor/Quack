@@ -20,7 +20,7 @@ func readRefs(ctx context.Context, root string) (list []gitRef, err error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, line := range strings.Split(out, "\n") {
+	for line := range strings.SplitSeq(out, "\n") {
 		// Only the commit or the annotated tag’s target has a committer date.
 		stamp, fields, _ := strings.Cut(line, "\t")
 		f := strings.Split(fields, "\t")

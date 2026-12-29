@@ -59,16 +59,11 @@ func blobLines(ctx context.Context, root, oid string) ([]string, error) {
 	if strings.Trim(oid, "0") == "" {
 		return nil, nil
 	}
-	var buf bytes.Buffer
-	cmd := gitCommand(ctx, root, "cat-file", "blob", oid)
-	cmd.Stdout = limitedBuffer{&buf}
-	if err := cmd.Run(); err != nil {
-		if errors.Is(err, errPreviewLarge) || buf.Len() >= maxDiffBytes {
-			return nil, errPreviewLarge
-		}
+	data, err := previewBlob(ctx, root, oid)
+	if err != nil {
 		return nil, err
 	}
-	return gitLines(buf.Bytes())
+	return gitLines(data)
 }
 
 func stagedVersions(ctx context.Context, root string, f stagedFile) (gitDelta, error) {

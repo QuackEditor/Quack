@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
+	"io"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -142,21 +144,18 @@ func (g *gitStatus) add(name string, m gitMark) {
 	}
 }
 
-func trackedMark(xy string) gitMark {
-	m := gitMark{staged: xy[0] != '.', unstaged: xy[1] != '.'}
+func trackedKind(x, y byte) gitKind {
 	switch {
-	case strings.Contains(xy, "D"):
-		m.kind = gitDeleted
-	case strings.Contains(xy, "R"):
-		m.kind = gitRenamed
-	case strings.Contains(xy, "C"):
-		m.kind = gitCopied
-	case strings.Contains(xy, "A"):
-		m.kind = gitAdded
-	default:
-		m.kind = gitModified
+	case x == 'D' || y == 'D':
+		return gitDeleted
+	case x == 'R' || y == 'R':
+		return gitRenamed
+	case x == 'C' || y == 'C':
+		return gitCopied
+	case x == 'A' || y == 'A':
+		return gitAdded
 	}
-	return m
+	return gitModified
 }
 
 // Porcelain v2 -z uses raw repository-relative names. A rename or copy
@@ -193,8 +192,8 @@ func parseGitStatus(data, prefix string) gitStatus {
 			if record[0] == 'u' {
 				fields = 11
 			}
-			parts := strings.SplitN(record, " ", fields)
-			if len(parts) != fields || len(parts[1]) != 2 {
+			var parts [11]string
+			if !splitGitFields(record, parts[:fields]) || len(parts[1]) != 2 {
 				continue
 			}
 			name = parts[fields-1]
@@ -202,13 +201,14 @@ func parseGitStatus(data, prefix string) gitStatus {
 				m.kind, m.work, m.unstaged = gitConflict, gitConflict, true
 				g.conflicts = true
 			} else {
-				m = trackedMark(parts[1])
+				x, y := parts[1][0], parts[1][1]
+				m = gitMark{kind: trackedKind(x, y), staged: x != '.', unstaged: y != '.'}
 				m.index, m.indexMode = parts[7], parts[4]
 				if m.unstaged {
-					m.work = trackedMark("." + parts[1][1:]).kind
+					m.work = trackedKind('.', y)
 				}
 				if m.staged {
-					g.staged[filepath.FromSlash(name)] = stagedFile{kind: trackedMark(parts[1][:1] + ".").kind, before: parts[6], after: parts[7], oldMode: parts[3], mode: parts[4]}
+					g.staged[filepath.FromSlash(name)] = stagedFile{kind: trackedKind(x, '.'), before: parts[6], after: parts[7], oldMode: parts[3], mode: parts[4]}
 				}
 			}
 			if record[0] == '2' {
@@ -256,6 +256,39 @@ func gitCommand(ctx context.Context, root string, args ...string) *exec.Cmd {
 	return cmd
 }
 
+// Stop Git as soon as the reply budget is spent, even with a huge diff.
+func readGitOutput(cmd *exec.Cmd, limit int) ([]byte, bool, error) {
+	cancelGitChildren(cmd)
+	pipe, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, false, err
+	}
+	if err = cmd.Start(); err != nil {
+		return nil, false, err
+	}
+	data, err := io.ReadAll(io.LimitReader(pipe, int64(limit)+1))
+	extra := len(data) > limit
+	if extra || err != nil {
+		_ = cmd.Cancel()
+	}
+	done := cmd.Wait()
+	if err != nil {
+		return nil, false, err
+	}
+	if extra {
+		return data[:limit], true, nil
+	}
+	return data, false, done
+}
+
+func previewBlob(ctx context.Context, root, oid string) ([]byte, error) {
+	data, extra, err := readGitOutput(gitCommand(ctx, root, "cat-file", "blob", oid), maxDiffBytes)
+	if extra {
+		return nil, errPreviewLarge
+	}
+	return data, err
+}
+
 // Status lists individual untracked files for Git Changes. Its folder dots
 // alone can't distinguish a new directory from a tracked one with a new file.
 func readUntrackedDirs(ctx context.Context, root string) map[string]bool {
@@ -264,11 +297,9 @@ func readUntrackedDirs(ctx context.Context, root string) map[string]bool {
 		return nil
 	}
 	dirs := make(map[string]bool)
-	for rest := string(data); rest != ""; {
-		var name string
-		name, rest, _ = strings.Cut(rest, "\x00")
-		if dir, ok := strings.CutSuffix(name, "/"); ok {
-			dirs[filepath.FromSlash(dir)] = true
+	for name := range bytes.SplitSeq(data, []byte{0}) {
+		if dir, ok := bytes.CutSuffix(name, []byte{'/'}); ok {
+			dirs[filepath.FromSlash(string(dir))] = true
 		}
 	}
 	return dirs
@@ -284,38 +315,6 @@ func (g *gitStatus) untrackedDir(name string) bool {
 		}
 	}
 	return g.untrackedDirs["."] // The project itself can be untracked.
-}
-
-// Read the entire index without walking working files outside a nested
-// project. Raw -z emits one metadata record followed by one or two paths.
-func (g *gitStatus) readStaged(data string) bool {
-	g.staged = make(map[string]stagedFile)
-	for data != "" {
-		record, rest, ok := strings.Cut(data, "\x00")
-		fields := strings.Fields(record)
-		if !ok || len(fields) != 5 || !strings.HasPrefix(fields[0], ":") {
-			return false
-		}
-		var name string
-		name, data, ok = strings.Cut(rest, "\x00")
-		if !ok {
-			return false
-		}
-		if fields[4] == "U" {
-			g.conflicts = true
-			continue
-		}
-		f := stagedFile{oldMode: fields[0][1:], mode: fields[1], before: fields[2], after: fields[3], kind: trackedMark(fields[4][:1] + ".").kind}
-		if f.kind == gitRenamed || f.kind == gitCopied {
-			f.from = filepath.FromSlash(name)
-			name, data, ok = strings.Cut(data, "\x00")
-			if !ok {
-				return false
-			}
-		}
-		g.staged[filepath.FromSlash(name)] = f
-	}
-	return true
 }
 
 func readGitStatus(ctx context.Context, root string, previous gitStatus) gitStatus {

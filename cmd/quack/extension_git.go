@@ -234,13 +234,9 @@ func extensionGitStatus(ctx context.Context, root string) (*extbridge.GitStatus,
 		out.Pushed = &extbridge.GitPush{Remote: s.Push.Remote, Branch: s.Push.Branch, UpToDate: s.Push.ID == s.Head}
 	}
 	for _, name := range s.Remotes {
-		for _, rec := range strings.Split(s.URLs, "\x00") {
-			key, address, _ := strings.Cut(rec, "\n")
-			if key == "remote."+name+".url" {
-				if server, path := remoteAddress(address); server != "" {
-					out.Remotes = append(out.Remotes, extbridge.GitRemote{Name: name, Server: server, Path: path})
-				}
-				break
+		if urls := s.remoteURLs(name); len(urls) > 0 {
+			if server, path := remoteAddress(urls[0]); server != "" {
+				out.Remotes = append(out.Remotes, extbridge.GitRemote{Name: name, Server: server, Path: path})
 			}
 		}
 	}

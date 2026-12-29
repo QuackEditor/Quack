@@ -360,3 +360,84 @@ func TestReloadExtensionWebSide(t *testing.T) {
 		t.Fatal("reopened a closed sidebar")
 	}
 }
+
+func TestWebViewPixelLayout(t *testing.T) {
+	a := scrollApp()
+	a.scale, a.w, a.h = 1.5, 961, 700
+	a.win = &window{pixelW: 1441, pixelH: 1049}
+	out := make(chan string, 8)
+	a.web.client = &webClient{out: out, in: make(chan webEvent, 1)}
+	a.web.state = "ready"
+	p := &webPane{id: 3, opened: true, extension: &extensionWeb{}}
+	a.web.panes[webSide] = p
+	a.reserveWebSide()
+	a.layoutWeb()
+	check := func(want string) {
+		t.Helper()
+		select {
+		case got := <-out:
+			if got != want {
+				t.Fatalf("got %q, want %q", got, want)
+			}
+		default:
+			t.Fatalf("missing %q", want)
+		}
+	}
+	// The rounded logical window extends one pixel past both edges.
+	check("3 size 538 932 1.50000 1")
+	if p.pixels != (box{903, 117, 538, 932}) {
+		t.Fatal(p.pixels)
+	}
+	a.layoutWeb()
+	if len(out) != 0 {
+		t.Fatal("sent a duplicate resize")
+	}
+	// A single framebuffer pixel can change without a logical resize.
+	a.win.pixelW++
+	a.layoutWeb()
+	check("3 size 539 932 1.50000 1")
+	a.webMouse(event{kind: evMouse, x: 623, y: 99, xOffsetPx: -1, yOffsetPx: -1})
+	check("3 pointer 4 0 0 0 31 31 0 0")
+	check("3 pointer 3 0 0 0 31 31 0.000 0.000")
+
+	// Never upload a late frame, but release its slot for the next one.
+	a.web.client.in <- webEvent{line: "frame 3 538 932", pixels: make([]byte, 2*webCapacity)}
+	a.pollWeb()
+	check("3 ack")
+	if p.texture != 0 || a.web.repaint {
+		t.Fatal("used a stale frame")
+	}
+}
+
+func TestWebViewResizeTexture(t *testing.T) {
+	a := scrollApp()
+	a.scale, a.palette = 1.25, &palette{}
+	a.full()
+	p := &webPane{id: 2, area: box{201, 80, 359, 80}}
+	p.pixels = a.webPixels(p.area)
+	p.viewport = webSize(p.pixels, a.scale)
+	for _, tc := range []struct{ texW, texH, w, h int }{
+		{449, 100, 449, 100},
+		{443, 105, 443, 100},
+		{458, 93, 449, 93},
+	} {
+		p.texW, p.texH = tc.texW, tc.texH
+		a.drawWebTexture(p)
+		q := a.list[len(a.list)-1]
+		if q.x != 251 || q.y != 100 || int(q.w) != tc.w || int(q.h) != tc.h || q.u != -4 || q.v != 0 {
+			t.Fatalf("texture %dx%d drew %+v", p.texW, p.texH, q)
+		}
+	}
+}
+
+func TestWebViewFrameLimit(t *testing.T) {
+	for _, r := range []box{{w: 3840, h: 2160}, {w: 5120, h: 2880}, {w: 7680, h: 4320}} {
+		v := webSize(r, 2)
+		if v.w*v.h*4 > webCapacity || v.w != int(float64(r.w)*v.zoom/2) || v.h != int(float64(r.h)*v.zoom/2) {
+			t.Fatalf("frame for %v has invalid size %+v", r, v)
+		}
+		if r.w*r.h*4 <= webCapacity && v.zoom != 2 {
+			t.Fatal("unnecessarily downscaled", r)
+		}
+	}
+}

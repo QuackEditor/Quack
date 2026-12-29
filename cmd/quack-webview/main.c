@@ -19,7 +19,6 @@
  F(gpointer, wpe_view_get_toplevel, (gpointer)) \
  F(void, wpe_view_set_toplevel, (gpointer, gpointer)) \
  F(gboolean, wpe_toplevel_resize, (gpointer, int, int)) \
- F(void, wpe_toplevel_scale_changed, (gpointer, double)) \
  F(void, wpe_view_set_visible, (gpointer, gboolean)) \
  F(void, wpe_view_focus_in, (gpointer)) \
  F(void, wpe_view_focus_out, (gpointer)) \
@@ -36,6 +35,7 @@
  F(gpointer, webkit_network_session_new_ephemeral, (void)) \
  F(gpointer, webkit_web_view_get_wpe_view, (gpointer)) \
  F(const char *, webkit_web_view_get_uri, (gpointer)) \
+ F(void, webkit_web_view_set_zoom_level, (gpointer, double)) \
  F(void, webkit_web_view_load_html, (gpointer, const char *, const char *)) \
  F(void, webkit_web_view_load_uri, (gpointer, const char *)) \
  F(gpointer, webkit_navigation_policy_decision_get_navigation_action, (gpointer)) \
@@ -208,10 +208,12 @@ static void command(char *line) {
     }
     if (!strcmp(op, "size")) {
         int w, h, extension = 0;
-        double scale;
-        if (sscanf(arg, "%d %d %lf %d", &w, &h, &scale, &extension) < 3) return;
+        double zoom;
+        if (sscanf(arg, "%d %d %lf %d", &w, &h, &zoom, &extension) < 3) return;
         if (!p->web) open_pane(p, id, extension);
-        wpe_toplevel_scale_changed(p->top, scale);
+        // Keep the headless surface at 1:1. Fractional toplevel scale can
+        // truncate the buffer and drop CSS borders during rasterization.
+        webkit_web_view_set_zoom_level(p->web, zoom);
         wpe_toplevel_resize(p->top, w, h);
         wpe_view_set_visible(p->view, TRUE);
         return;

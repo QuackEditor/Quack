@@ -284,7 +284,7 @@ const (
 
 type event struct {
 	kind, x, y, button, clicks       int
-	yOffsetPx                        int
+	xOffsetPx, yOffsetPx             int
 	resizeCursor                     int
 	ctrl, shift, alt, command, altGr bool
 	continuous                       bool
@@ -381,8 +381,10 @@ func (w *window) next(ms int) (event, bool) {
 	}
 	// Hit tests use logical coordinates. Keep the pixels lost to rounding
 	// for overlays that follow the pointer between logical positions.
-	if r.y != 0 && w.layoutScale != 1 {
-		e.yOffsetPx = scale(w.pixelScale/w.layoutScale).px(int(r.y)) - w.pixelScale.px(e.y)
+	if (r.x != 0 || r.y != 0) && w.layoutScale != 1 {
+		ratio := w.pixelScale / w.layoutScale
+		e.xOffsetPx = ratio.px(int(r.x)) - w.pixelScale.px(e.x)
+		e.yOffsetPx = ratio.px(int(r.y)) - w.pixelScale.px(e.y)
 	}
 	e.altGr = r.mod&C.SDL_KMOD_MODE != 0 || r.mod&C.SDL_KMOD_RALT != 0 && e.ctrl
 	if w.style == macFrame && r.mod&C.SDL_KMOD_GUI != 0 {
@@ -1020,7 +1022,12 @@ void main(){
  kind=origin.x<0. ? 1 : (origin.x>=1024. ? 2 : 0);
  ink=vec4((tint>>16u)&255u,(tint>>8u)&255u,tint&255u,255u-(tint>>24u))/255.;
  if(origin.x==-3.) ink.a*=1.-caretFade;
- if(origin.x==-4. || origin.x==-5.){kind=int(-origin.x);uv=d/size;}
+ if(origin.x==-4. || origin.x==-5.){
+  kind=int(-origin.x);
+  uv=d;
+  // Only frames above the shared memory limit use filtered scaling.
+  if(origin.y!=0.){kind+=2;uv=d/size;}
+ }
  if(map){
   kind=3;
   float rows=abs(origin.y);
@@ -1069,8 +1076,12 @@ void main(){
   // at the original 204/255 opacity from paintLine.
   color.a+=0.5*color.a*(0.8-color.a);
  }else if(kind==4){
-  color=texture(webTab,uv);
+  color=texelFetch(webTab,ivec2(uv),0);
  }else if(kind==5){
+  color=texelFetch(webSide,ivec2(uv),0);
+ }else if(kind==6){
+  color=texture(webTab,uv);
+ }else if(kind==7){
   color=texture(webSide,uv);
  }else if(kind==2){
   ivec2 p=ivec2(uv*1024.);

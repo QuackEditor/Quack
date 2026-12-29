@@ -104,12 +104,22 @@ const (
 	webScroll
 )
 
+func (v *webViews) leave() {
+	if p := v.hover; p != nil {
+		v.send(p.id, fmt.Sprintf("pointer %d 0 0 0 -1 -1 0 0", webLeave))
+		v.hover = nil
+	}
+}
+
 func (a *app) webMouse(e event) bool {
 	v := &a.web
 	if a.popupOrDialog() || a.drag != "" && a.drag != "web" && a.drag != "webResize" {
 		return false
 	}
 	if a.drag == "webResize" || a.drag == "" && v.width > 0 && abs(e.x-a.w) <= 3 && e.y >= a.barHeight() {
+		// The grab area overlaps both the editor and the WebView.
+		v.leave()
+		a.mx, a.my, a.paint = -1, -1, true
 		if a.win != nil {
 			a.win.pointer(cursorWE)
 		}
@@ -118,7 +128,6 @@ func (a *app) webMouse(e event) bool {
 		}
 		if e.kind == evMouse && a.drag == "webResize" {
 			v.requested = max(230, a.w+v.width-e.x)
-			a.paint = true
 		}
 		if e.kind == evUp {
 			a.drag = ""
@@ -126,8 +135,7 @@ func (a *app) webMouse(e event) bool {
 		return true
 	}
 	if p := v.hover; p != nil && !p.area.has(e.x, e.y) && a.drag == "" {
-		v.send(p.id, fmt.Sprintf("pointer %d 0 0 0 -1 -1 0 0", webLeave))
-		v.hover = nil
+		v.leave()
 	}
 	for slot, p := range v.panes {
 		if p == nil || p.area.w == 0 {
@@ -191,6 +199,9 @@ func (a *app) webMouse(e event) bool {
 			y = y * p.viewport.h / p.pixels.h
 		}
 		if v.hover != p {
+			// WebKit frames replay the last editor draw list. Rebuild it once
+			// on entry to clear hover from the previous control.
+			a.paint = true
 			v.hover = p
 			v.send(p.id, fmt.Sprintf("pointer %d 0 0 0 %d %d 0 0", webEnter, x, y))
 		}

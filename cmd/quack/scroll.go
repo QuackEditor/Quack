@@ -72,6 +72,7 @@ func (p preferences) wheelDistance(e event, line int) float64 {
 // Track cadence separately from the animation. A step can arrive after
 // the previous animation has settled, or several can queue in one frame.
 type wheelCadence struct {
+	device               uint32
 	pos                  *position
 	last                 uint32
 	positive, horizontal bool
@@ -89,13 +90,14 @@ func (c *wheelCadence) sample(pos *position, e event, delta float64, now time.Ti
 	gap := at - c.last
 	horizontal := e.shift || math.Abs(e.dx) > math.Abs(e.dy)
 	discrete := !e.continuous && math.Trunc(e.dx) == e.dx && math.Trunc(e.dy) == e.dy
-	if c.pos == pos && !c.discrete && gap < uint32(axisDebounce/time.Millisecond) {
+	same := c.pos == pos && c.device == e.wheelDevice
+	if same && !c.discrete && gap < uint32(axisDebounce/time.Millisecond) {
 		discrete = false
 	}
-	if c.pos != pos || c.positive != (delta > 0) || c.horizontal != horizontal || !c.discrete {
+	if !same || c.positive != (delta > 0) || c.horizontal != horizontal || !c.discrete {
 		gap = 300
 	}
-	*c = wheelCadence{pos: pos, last: at, positive: delta > 0, horizontal: horizontal, discrete: discrete, gain: 1}
+	*c = wheelCadence{device: e.wheelDevice, pos: pos, last: at, positive: delta > 0, horizontal: horizontal, discrete: discrete, gain: 1}
 	if discrete && p.ScrollSpeed > 0 && p.AdaptivePower > 0 {
 		// Start gently after a pause or reversal. 30 ms between steps is 1x.
 		rate := 30 / float64(max(1, min(300, gap)))
@@ -820,6 +822,7 @@ func (m *wheelMotion) advance(now time.Time, p preferences) {
 // Keep the lock independent of animation so direct input and a settled
 // filter have the same gesture boundaries. A tie favors vertical scrolling.
 type scrollGesture struct {
+	device     uint32
 	view       *position
 	last       time.Time
 	horizontal bool
@@ -835,8 +838,8 @@ func (g *scrollGesture) axis(view *position, e event, now time.Time) (horizontal
 		}
 		return true, dx
 	}
-	if g.view != view || now.Sub(g.last) >= axisDebounce {
-		*g = scrollGesture{view: view, horizontal: math.Abs(dx) > math.Abs(dy)}
+	if g.view != view || g.device != e.wheelDevice || now.Sub(g.last) >= axisDebounce {
+		*g = scrollGesture{device: e.wheelDevice, view: view, horizontal: math.Abs(dx) > math.Abs(dy)}
 	}
 	g.last = now
 	delta, cross := dy, dx

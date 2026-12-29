@@ -122,7 +122,8 @@ static void restoreProjectFrame(SDL_Window *win, SDL_Rect b) {
     SDL_PumpEvents();
 }
 
-#define QUACK_XI_SCROLL 0x51455849u
+// Tag synthetic SDL wheel events and keep the XI2 source in the low 16 bits.
+#define QUACK_XI_SCROLL 0x51450000u
 #ifdef __linux__
 #include <GL/glx.h>
 #include <X11/Xatom.h>
@@ -152,7 +153,7 @@ typedef struct {
     XIDeviceInfo *devices;
     int count;
     Time motion_time;
-    int axes;
+    int axes, motion_source;
     bool all_devices;
     SDL_WindowID id;
 } QuackX11;
@@ -419,9 +420,10 @@ static bool scrollMotion(QuackX11 *s, const XGenericEventCookie *cookie) {
     if (!scroll || (flags & XIPointerEmulated)) return true;
     if (dx || dy) {
         s->motion_time = time;
+        s->motion_source = source;
         s->axes = (dx ? 1 : 0) | (dy ? 2 : 0);
         SDL_Event event = {.wheel = {
-            .type = SDL_EVENT_MOUSE_WHEEL, .windowID = s->id, .which = QUACK_XI_SCROLL,
+            .type = SDL_EVENT_MOUSE_WHEEL, .windowID = s->id, .which = QUACK_XI_SCROLL | (Uint16)source,
             .x = dx, .y = dy, .mouse_x = x, .mouse_y = y,
         }};
         SDL_PushEvent(&event);
@@ -463,11 +465,20 @@ static bool SDLCALL hookX11(void *data, XEvent *x) {
     }
     if (!s->opcode) return true;
     if (x->type == GenericEvent && x->xcookie.extension == s->opcode && x->xcookie.data) {
+        // A slave switch only changes which device drives the master.
+        // Querying counters on that transition could swallow the first tick.
+        if (x->xcookie.evtype == XI_HierarchyChanged ||
+            (x->xcookie.evtype == XI_DeviceChanged &&
+             ((XIDeviceChangedEvent *)x->xcookie.data)->reason == XIDeviceChange)) {
+            readScrollDevices(s);
+            return true;
+        }
         if (x->xcookie.evtype == XI_Motion || x->xcookie.evtype == XI_RawMotion)
             return scrollMotion(s, &x->xcookie);
         if (x->xcookie.evtype == XI_ButtonPress) {
             XIDeviceEvent *m = x->xcookie.data;
-            if (m->event == s->window && duplicateWheel(s, m->detail, m->time)) return false;
+            if (m->event == s->window && m->sourceid == s->motion_source &&
+                duplicateWheel(s, m->detail, m->time)) return false;
         }
     } else if (x->type == EnterNotify && x->xcrossing.window == s->window) {
         readScrollDevices(s);
@@ -485,11 +496,23 @@ static void installScroll(QuackX11 *s) {
     // drivers where it does not subscribe to XI2 pointer motion.
     int n = 0;
     bool motion = false;
-    XIEventMask *masks = XIGetSelectedEvents(d,s->window,&n);
+    unsigned char bits[XIMaskLen(XI_HierarchyChanged)] = {0};
+    XIEventMask changes = {XIAllDevices, sizeof(bits), bits};
+    XIEventMask *masks = XIGetSelectedEvents(d, s->window, &n);
     for (int i = 0; i < n; i++) {
+        // XISelectEvents replaces the mask for this device on the window.
+        if (masks[i].deviceid == XIAllDevices) {
+            if (masks[i].mask_len >= changes.mask_len) changes = masks[i];
+            else SDL_memcpy(bits, masks[i].mask, masks[i].mask_len);
+        }
         if (masks[i].mask_len*8 <= XI_Motion || !XIMaskIsSet(masks[i].mask, XI_Motion)) continue;
         if (masks[i].deviceid == XIAllDevices) s->all_devices = true;
         if (masks[i].deviceid == XIAllMasterDevices) motion = true;
+    }
+    if (motion || s->all_devices) {
+        XISetMask(changes.mask, XI_HierarchyChanged);
+        XISetMask(changes.mask, XI_DeviceChanged);
+        XISelectEvents(d, s->window, &changes, 1);
     }
     XFree(masks);
     if (!motion && !s->all_devices) return;

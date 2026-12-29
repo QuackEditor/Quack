@@ -1516,3 +1516,32 @@ func TestSidebarRowPadding(t *testing.T) {
 		}
 	}
 }
+
+func TestWheelDeviceSwitch(t *testing.T) {
+	now := time.Unix(100, 0)
+	var pos position
+	var c wheelCadence
+	p := preferences{ScrollSpeed: 1, AdaptivePower: 1}
+	for i, tt := range []struct {
+		device   uint32
+		dy, gain float64
+	}{
+		{10, -0.25, 1},
+		{10, -1, 1},   // same gesture, even on a whole unit
+		{11, -1, 0.1}, // first notch from a different device
+		{11, -1, 3},
+		{12, -1, 0.1}, // another mouse starts at rest
+	} {
+		e := event{wheelDevice: tt.device, wheelTime: uint32(1000 + i*10), dy: tt.dy}
+		c.sample(&pos, e, -tt.dy, now, p)
+		if c.gain != tt.gain || c.discrete != (i >= 2) {
+			t.Fatalf("sample %d: %+v", i, c)
+		}
+	}
+	var g scrollGesture
+	g.axis(&pos, event{wheelDevice: 10, dx: 1}, now)
+	g.axis(&pos, event{wheelDevice: 10, dy: -0.01}, now)
+	if h, d := g.axis(&pos, event{wheelDevice: 11, dy: -0.01}, now); h || d != 0.01 {
+		t.Fatalf("inherited axis or pending motion: horizontal=%v delta=%g", h, d)
+	}
+}

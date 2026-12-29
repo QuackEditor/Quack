@@ -30,7 +30,7 @@ func (a *app) panelTools() panelTools {
 	if a.logs.visible {
 		w := min(max(0, right-t.output.x-t.output.w-4), max(120, a.width(&a.small, a.logs.current.label)+32))
 		if w > 0 {
-			t.pick = box{right - w, b.y + 2, w, b.h - 4}
+			t.pick = box{right - w, b.y, w, b.h}
 		} else if t.clear.w > 0 {
 			t.pick = t.clear
 			t.clear = box{}

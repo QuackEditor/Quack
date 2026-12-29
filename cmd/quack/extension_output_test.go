@@ -66,9 +66,13 @@ func TestExtensionOutputPanel(t *testing.T) {
 	if a.logs.current.name != "Log" || len(a.logs.channels) != 2 {
 		t.Fatal("write switched channels")
 	}
-	press(a.panelTools().pick)
-	if a.treeMenu == nil || len(a.treeMenu.actions) != 2 {
-		t.Fatal("channel picker")
+	tools := a.panelTools()
+	for _, y := range []int{tools.clear.y, tools.clear.y + tools.clear.h - 1} {
+		a.treeMenu = nil
+		a.problemsPress(event{button: 1, x: tools.pick.x + 5, y: y}, false)
+		if a.treeMenu == nil || len(a.treeMenu.actions) != 2 || a.drag != "" {
+			t.Fatalf("channel picker missed header edge at y=%d", y)
+		}
 	}
 	a.treeMenu.actions[1].run()
 	a.treeMenu = nil

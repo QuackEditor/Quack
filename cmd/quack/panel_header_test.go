@@ -42,3 +42,25 @@ func TestPanelHeaders(t *testing.T) {
 		check("comparison", a.Width, a.revisionClose(), a.drawWorkBar)
 	}
 }
+
+func TestPanelHeaderUnderlineResize(t *testing.T) {
+	a := scrollApp()
+	a.h = 700
+	prepareStatusPainter(a)
+	a.logs.current, a.logs.visible = &outputChannel{label: "Go Tests"}, true
+	for _, dpi := range []scale{1, 1.25, 1.5, 163.0 / 96, 2} {
+		a.scale = dpi
+		for height := 160; height < 200; height++ {
+			a.resizeProblems(height)
+			a.list = a.list[:0]
+			a.drawProblems()
+			r := a.drawRect(a.panelTools().output)
+			// The panel divider covers the bottom device pixel of the fill.
+			thickness := a.px(2)
+			want := quad{uint16(r.x), uint16(r.y + r.h - thickness), uint16(r.w), uint16(thickness), -1, 0, a.blue}
+			if !slices.Contains(a.list, want) {
+				t.Fatalf("scale %v, panel height %d: missing fixed-height Output underline %v", dpi, height, want)
+			}
+		}
+	}
+}

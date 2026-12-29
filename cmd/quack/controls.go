@@ -42,7 +42,11 @@ func (p *painter) toolFace(b box, over, on bool) {
 
 func (p *painter) underline(b box, on bool) {
 	if on {
-		p.fill(b.x, b.y+b.h-2, b.w, 2, p.blue)
+		// Round the thickness independently of the button's position so
+		// moving a panel at fractional scale cannot add or lose a pixel.
+		r := p.drawRect(b)
+		h := p.px(2)
+		p.emit(r.x, r.y+r.h-h, r.w, h, -1, 0, p.blue)
 	}
 }
 

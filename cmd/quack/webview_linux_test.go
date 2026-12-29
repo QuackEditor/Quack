@@ -850,14 +850,11 @@ func TestWebViewCancelWithInheritedOutput(t *testing.T) {
 	root := t.TempDir()
 	path := filepath.Join(root, "helper")
 	must(t, os.WriteFile(path, []byte("#!/bin/sh\necho $$\nexec cat\n"), 0700))
-	file, err := os.Open(os.DevNull)
-	must(t, err)
-	defer file.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	c := &webClient{ctx: ctx, in: make(chan webEvent, 1)}
 	done := make(chan error, 1)
-	go func() { done <- c.host(path, file, nil) }()
+	go func() { done <- c.host(backgroundCommand(ctx, path, "webview"), nil) }()
 	select {
 	case event := <-c.in:
 		// Hold another writer after the helper exits.

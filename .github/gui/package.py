@@ -225,6 +225,9 @@ def build(target, dest):
         helper_tags = ["-tags=quack"] if name == "quack-ext" else []
         sp.check_call(["go", "build", *helper_tags, "-trimpath", "-ldflags", flags, "-o", helper, "./cmd/" + name])
     check_extensions(helper)
+    # Exercise the native shared frame mapping across a process boundary.
+    sp.check_call(["go", "test", "-tags=quack", "-trimpath", "-count=1", "-run",
+                   "^TestWebView(Renderer|RendererAPIs|OfflineLoader)$", "./cmd/quack-ext"])
     docs = root
     if system == "windows":
         resources = sp.check_output(["llvm-readobj", "--coff-resources", exe], text=True)

@@ -124,7 +124,7 @@ mkdir -p "$HOME/.local/bin"
 install -m 755 quack/quack quack/quack-lsp quack/quack-ext "$HOME/.local/bin/"
 ```
 
-Keep the matching `quack-ext` beside `quack` for [extensions](extensions.md), remote Git avatars, registry and Markdown images, and Linux WebViews. Local editing and initials work without it. You can omit `quack-lsp` if you don’t use [language servers](guide.md#language-servers).
+Keep the matching `quack-ext` beside `quack` for [extensions](extensions.md), remote Git avatars, registry and Markdown images, and extension WebViews. Local editing and initials work without it. You can omit `quack-lsp` if you don’t use [language servers](guide.md#language-servers).
 
 **On NetBSD**, install the bundled SDL3 library for OpenGL support. **On Linux**, do this only if you don’t have system SDL3. Skip this step for older archives without a `quack-libs` folder.
 

@@ -4,7 +4,7 @@ Quack is a small Go code editor for [Linux, macOS, Windows, FreeBSD, NetBSD and 
 
 ## Build and run
 
-The editor and its tests live in [cmd/quack](../cmd/quack). On Linux, run `make` to build `./quack`, the optional [language server helper](#language-servers) `./quack-lsp` and `./quack-ext` for [extensions](extensions.md) and HTTPS downloads. On Linux, `quack-ext` also renders [extension WebViews](#extension-webviews).
+The editor and its tests live in [cmd/quack](../cmd/quack). On Linux, run `make` to build `./quack`, the optional [language server helper](#language-servers) `./quack-lsp` and `./quack-ext` for [extensions](extensions.md) and HTTPS downloads. `quack-ext` also renders [extension WebViews](#extension-webviews).
 
 Quack links SDL3 dynamically. On Linux, Make uses the system development package (`libsdl3-dev` on Ubuntu 26.04 and newer) when pkg-config can find it. Otherwise Make downloads and verifies SDL 3.4.22 and builds a shared library under `.sdl3/`. Keep that directory with the checkout. For a standalone installation, see the [archive instructions](install.md#unix-install).
 
@@ -108,7 +108,7 @@ If a move stops partway through, look beside the destination for **`.quack-move-
 
 ## Extension WebViews
 
-On Linux x86-64 or ARM64, [extensions](extensions.md#webviews) can open a WebView in a tab or the right sidebar. [Install Quack](install.md#linux) or build with `make`. Keep the executable `quack-ext` beside `quack`. Drag the sidebar's left edge to resize it.
+[Extensions](extensions.md#webviews) can open a WebView in a tab or the right sidebar on Windows, macOS, Linux, NetBSD, OpenBSD and FreeBSD. [Install Quack](install.md) and keep the matching `quack-ext` beside `quack`. Drag the sidebar's left edge to resize it.
 
 Quack uses [Ombrine](https://github.com/stagas/ombrine) for JavaScript, HTML and CSS. The renderer runs in a separate process and ships with Quack.
 

@@ -1,3 +1,5 @@
+//go:build linux || quack
+
 package main
 
 import (
@@ -14,14 +16,15 @@ import (
 	"time"
 
 	"github.com/QuackEditor/Quack/internal/extbridge"
+	"github.com/QuackEditor/Quack/internal/webframe"
 )
 
-// Run with the real process boundary, socket restriction and frame lease.
+// Run with the real process boundary, offline renderer and frame lease.
 func TestWebViewRenderer(t *testing.T) {
-	testWebViewRenderer(t, "")
+	testWebViewRenderer(t, 2, "")
 }
 
-func testWebViewRenderer(t *testing.T, probe string) {
+func testWebViewRenderer(t *testing.T, id int, probe string) {
 	if os.Getenv("QUACK_RENDER_TEST") == "1" {
 		if err := runWebView(); err != nil {
 			t.Fatal(err)
@@ -49,15 +52,13 @@ func testWebViewRenderer(t *testing.T, probe string) {
 	must(t, err)
 	var data struct{ HTML string }
 	must(t, json.Unmarshal(packet, &data))
-	file, err := os.CreateTemp(t.TempDir(), "frames")
-	must(t, err)
-	defer file.Close()
-	must(t, file.Truncate(2*extbridge.WebFrameBytes))
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestWebViewRenderer$")
 	cmd.Env = append(os.Environ(), "QUACK_RENDER_TEST=1")
-	cmd.ExtraFiles = []*os.File{file}
+	pixels, release, err := webframe.Create(cmd)
+	must(t, err)
+	defer release()
 	cmd.Stderr = os.Stderr
 	in, err := cmd.StdinPipe()
 	must(t, err)
@@ -65,7 +66,7 @@ func testWebViewRenderer(t *testing.T, probe string) {
 	must(t, err)
 	must(t, cmd.Start())
 	defer func() { in.Close(); cancel(); cmd.Wait() }()
-	send := func(s string) { t.Helper(); _, err := fmt.Fprintln(in, "2", s); must(t, err) }
+	send := func(s string) { t.Helper(); _, err := fmt.Fprintln(in, id, s); must(t, err) }
 	scan := bufio.NewScanner(out)
 	next := func() string {
 		t.Helper()
@@ -77,6 +78,10 @@ func testWebViewRenderer(t *testing.T, probe string) {
 	if s := next(); s != "ready" {
 		t.Fatal(s)
 	}
+	// Even tab IDs and odd sidebar IDs use different halves of the mapping.
+	frame := fmt.Sprintf("frame %d ", id)
+	message := fmt.Sprintf("message %d ", id)
+	off := id%2*extbridge.WebFrameBytes + 4*(20*200+20)
 	send("size 200 120 1 1")
 	send("html " + data.HTML)
 	send("focus 1")
@@ -84,15 +89,13 @@ func testWebViewRenderer(t *testing.T, probe string) {
 		t.Helper()
 		for want != "" || color != nil {
 			line := next()
-			if line == "frame 2 200 120" {
-				pixel := make([]byte, 4)
-				_, err := file.ReadAt(pixel, 4*(20*200+20))
-				must(t, err)
+			if line == frame+"200 120" {
+				pixel := pixels[off : off+4]
 				if bytes.Equal(color, pixel) {
 					color = nil
 				}
 				send("ack")
-			} else if raw, ok := strings.CutPrefix(line, "message 2 "); ok {
+			} else if raw, ok := strings.CutPrefix(line, message); ok {
 				msg, err := base64.StdEncoding.DecodeString(raw)
 				must(t, err)
 				if string(msg) != want {
@@ -126,11 +129,11 @@ func testWebViewRenderer(t *testing.T, probe string) {
 	send("size 300 180 1.5 1")
 	for {
 		line := next()
-		if !strings.HasPrefix(line, "frame 2 ") {
+		if !strings.HasPrefix(line, frame) {
 			t.Fatal(line)
 		}
 		send("ack")
-		if line == "frame 2 300 180" {
+		if line == frame+"300 180" {
 			break
 		}
 	}
@@ -138,11 +141,11 @@ func testWebViewRenderer(t *testing.T, probe string) {
 	send("copy")
 	for {
 		line := next()
-		if strings.HasPrefix(line, "frame 2 ") {
+		if strings.HasPrefix(line, frame) {
 			send("ack")
 			continue
 		}
-		if line != "copy 2 "+base64.StdEncoding.EncodeToString([]byte("λ")) {
+		if line != fmt.Sprintf("copy %d ", id)+base64.StdEncoding.EncodeToString([]byte("λ")) {
 			t.Fatal(line)
 		}
 		break

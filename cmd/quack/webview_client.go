@@ -7,9 +7,10 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"sync"
 
-	"golang.org/x/sys/unix"
+	"github.com/QuackEditor/Quack/internal/webframe"
 )
 
 var webHelper = sync.OnceValue(func() string {
@@ -22,36 +23,23 @@ func (c *webClient) run() error {
 	if helper == "" {
 		return errors.New("WebViews require quack-ext")
 	}
-	fd, err := unix.MemfdCreate("quack-ext-webview", unix.MFD_CLOEXEC|unix.MFD_ALLOW_SEALING)
-	if err != nil {
-		return err
-	}
-	file := os.NewFile(uintptr(fd), "webview")
-	defer file.Close()
-	if err = file.Truncate(2 * webCapacity); err != nil {
-		return err
-	}
-	if _, err = unix.FcntlInt(file.Fd(), unix.F_ADD_SEALS, unix.F_SEAL_SHRINK|unix.F_SEAL_GROW); err != nil {
-		return err
-	}
-	pixels, err := unix.Mmap(fd, 0, 2*webCapacity, unix.PROT_READ, unix.MAP_SHARED)
+	cmd := backgroundCommand(c.ctx, helper, "webview")
+	cmd.Dir = filepath.VolumeName(helper) + string(os.PathSeparator)
+	cmd.Stderr = os.Stderr
+	pixels, release, err := webframe.Create(cmd)
 	if err != nil {
 		return err
 	}
 	// Only the UI cancels this client. Its last texture upload must precede unmap,
 	// including on helper crashes with pending frame notifications.
-	defer func() { <-c.ctx.Done(); unix.Munmap(pixels) }()
-	if err = c.host(helper, file, pixels); err != nil {
+	defer func() { <-c.ctx.Done(); release() }()
+	if err = c.host(cmd, pixels); err != nil {
 		c.post(webEvent{err: err})
 	}
 	return nil
 }
 
-func (c *webClient) host(helper string, file *os.File, pixels []byte) error {
-	cmd := exec.CommandContext(c.ctx, helper, "webview")
-	cmd.Dir = "/"
-	cmd.ExtraFiles = []*os.File{file}
-	cmd.Stderr = os.Stderr
+func (c *webClient) host(cmd *exec.Cmd, pixels []byte) error {
 	err := runWebCommand(c.ctx, cmd, func(in io.Writer, out io.Reader) error {
 		return c.exchange(in, out, pixels)
 	})

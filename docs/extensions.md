@@ -116,7 +116,7 @@ Output accepts Unicode and ANSI SGR colors, bold, dim, italic and underline. Sty
 
 ### WebViews
 
-On local Linux projects, API 7 extensions can open a packaged page in the right sidebar or an editor tab. [Ombrine](guide.md#extension-webviews) renders the page in a separate `quack-ext` process. Click the icon beside **×** in the heading to move the page to a tab or dock it on the right. You can keep several WebView tabs open at once, including different views from the same extension. Opening the same view again reveals or moves it. Switching tabs and docking preserve the page, its draft and any running program. The right sidebar holds one WebView. Move it to a tab or close it before docking another.
+In local projects, API 7 extensions can open a packaged page in the right sidebar or an editor tab. [Ombrine](guide.md#extension-webviews) renders the page in a separate `quack-ext` process. Click the icon beside **×** in the heading to move the page to a tab or dock it on the right. You can keep several WebView tabs open at once, including different views from the same extension. Opening the same view again reveals or moves it. Switching tabs and docking preserve the page, its draft and any running program. The right sidebar holds one WebView. Move it to a tab or close it before docking another.
 
 A WebView can also own one interactive program. The project approval lists its command. The program runs in the project directory with your account's access. The extension can send it input and read its output. Closing the page, reloading extensions or revoking permission ends the program.
 

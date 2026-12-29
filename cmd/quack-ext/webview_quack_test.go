@@ -13,7 +13,7 @@ import (
 
 func TestWebViewRendererAPIs(t *testing.T) {
 	// Report any unexpected API over the real bridge before the click reply.
-	testWebViewRenderer(t, `
+	testWebViewRenderer(t, 3, `
  const exposed = [
  ...["WebSocket","EventSource","Worker","indexedDB","caches",
  "WebAssembly","WebGLRenderingContext","WebGL2RenderingContext","Audio","MediaStream","MediaSource","VideoFrame",

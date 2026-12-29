@@ -321,7 +321,7 @@ func (c *extensionClient) webRequest(m extbridge.Message) func(*app) {
 				return
 			}
 			if webHelper() == "" || a.remote != nil {
-				fail(extbridge.NotFound, "WebViews require a local Linux build with quack-ext")
+				fail(extbridge.NotFound, "WebViews require a local project and quack-ext beside Quack")
 				return
 			}
 			slot := webSide

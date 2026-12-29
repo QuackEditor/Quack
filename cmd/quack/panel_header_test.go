@@ -26,8 +26,13 @@ func TestPanelHeaders(t *testing.T) {
 		a.list = a.list[:0]
 		draw()
 		r := a.drawRect(box{left, close.y, close.x + close.w - left, close.h})
+		mid := a.px(a.my)
+		if name == "output" {
+			r.h = a.px(close.h)
+			mid = r.y + a.px(close.h/2)
+		}
 		bg := quad{uint16(r.x), uint16(r.y), uint16(r.w), uint16(r.h), -1, 0, a.top}
-		icon := quad{uint16(a.px(a.mx) - 6), uint16(a.px(a.my) - 6), 12, 12, 999, 0, a.fg}
+		icon := quad{uint16(a.px(a.mx) - 6), uint16(mid - 6), 12, 12, 999, 0, a.fg}
 		line := quad{uint16(r.x), uint16(r.y + r.h - 1), uint16(r.w), 1, -1, 0, a.border}
 		i, j, k := slices.Index(a.list, bg), slices.Index(a.list, icon), slices.Index(a.list, line)
 		if i < 0 || j <= i || k <= j {
@@ -57,9 +62,57 @@ func TestPanelHeaderUnderlineResize(t *testing.T) {
 			r := a.drawRect(a.panelTools().output)
 			// The panel divider covers the bottom device pixel of the fill.
 			thickness := a.px(2)
-			want := quad{uint16(r.x), uint16(r.y + r.h - thickness), uint16(r.w), uint16(thickness), -1, 0, a.blue}
+			want := quad{uint16(r.x), uint16(r.y + a.px(problemsBar) - thickness), uint16(r.w), uint16(thickness), -1, 0, a.blue}
 			if !slices.Contains(a.list, want) {
 				t.Fatalf("scale %v, panel height %d: missing fixed-height Output underline %v", dpi, height, want)
+			}
+		}
+	}
+}
+
+func TestPanelContentResize(t *testing.T) {
+	a := problemsApp(t)
+	overviewGlyphs(a)
+	a.icons[iconScrollUp] = box{x: 990, w: 12, h: 12}
+	a.showProblemsPanel()
+	for _, output := range []bool{false, true} {
+		if output {
+			a.logs.current = &outputChannel{label: "Go Tests"}
+			a.logs.current.add(parseOutput("first\nsecond\nthird\nfourth", nil))
+			a.showOutputPanel(true)
+		}
+		for _, dpi := range []scale{1.25, 1.5, 163.0 / 96, 1.75} {
+			a.scale = dpi
+			var want []quad
+			for height := 160; height < 200; height++ {
+				a.resizeProblems(height)
+				a.list = a.list[:0]
+				a.drawProblems()
+				top := uint16(a.px(a.problemsPanel().y))
+				var got []quad
+				// Include the up arrow but skip the stretching background,
+				// variable thumb and rows near the bottom clip.
+				for _, q := range a.list[1:] {
+					q.y -= top
+					if int(q.y) >= a.px(110) {
+						continue
+					}
+					if int(q.y) >= a.px(problemsBar) && int(q.x) >= a.px(a.w-scrollW) && q.u != 990 {
+						continue
+					}
+					got = append(got, q)
+				}
+				if want == nil {
+					want = got
+				} else if !slices.Equal(got, want) {
+					for j := range min(len(got), len(want)) {
+						if got[j] != want[j] {
+							t.Logf("quad %d: %+v want %+v (%d vs %d)", j, got[j], want[j], len(got), len(want))
+							break
+						}
+					}
+					t.Fatalf("output %v, scale %v, height %d: panel content moved relative to its top", output, dpi, height)
+				}
 			}
 		}
 	}

@@ -232,13 +232,6 @@ func (a *app) selectOutput(e event) {
 }
 
 func (a *app) drawOutput(b box, s scrollList) {
-	if s.count == 0 {
-		a.note(b.x+12, s.top()+20, "No output", a.dim)
-		return
-	}
-	track := a.problemsTrack(s)
-	a.clip = box{b.x, s.top(), b.w - track.w, s.height}
-	a.shiftY = s.shift(a.scale)
 	ch := a.logs.current
 	start, end := a.logs.anchor, a.logs.head
 	if end.before(start) {
@@ -307,7 +300,4 @@ func (a *app) drawOutput(b box, s scrollList) {
 		}
 		col = 0
 	}
-	a.shiftY = scrollShift{}
-	a.full()
-	a.drawScrollbar(s, a.w, a.drag == "problemScroll" || track.has(a.mx, a.my))
 }

@@ -685,36 +685,55 @@ func (a *app) drawProblems() {
 	rows := a.problemRows()
 	a.full()
 	a.fillBox(b, a.pane)
+	// Snap offsets from the panel top, so resizing translates the header
+	// and rows together. Keep the lower clip anchored to the status bar.
+	top := a.px(b.y)
+	a.shiftY = scrollShift{logical: -b.y, physical: -top}
+	header := a.problemsHeader()
+	divider := top + a.px(header.h)
+	a.clipBand(header, top, divider)
 	h := a.beginPanelHeader(b)
 	a.drawPanelTools()
 	h.finishWithClose()
 	a.topLine(b.x, b.y, b.w, a.thumb)
-	a.full()
 
 	s := a.problemsList()
 	s.bound()
-	if a.logs.visible {
-		a.drawOutput(b, s)
-		return
-	}
-	if len(rows) == 0 {
-		a.note(b.x+14, s.top()+20, "No problems found", a.dim)
-		return
-	}
 	track := a.problemsTrack(s)
+	right := a.w - track.w
+	a.clipBand(box{b.x, s.top(), right - b.x, s.height}, divider, a.px(b.y+b.h))
 	free := a.drag == "" && !a.popupOpen() && !a.confirming()
+	if s.count == 0 {
+		if a.logs.visible {
+			a.note(b.x+12, s.top()+20, "No output", a.dim)
+		} else {
+			a.note(b.x+14, s.top()+20, "No problems found", a.dim)
+		}
+	} else {
+		scroll := s.shift(a.scale)
+		a.shiftY.logical += scroll.logical
+		a.shiftY.physical += scroll.physical
+		if a.logs.visible {
+			a.drawOutput(b, s)
+		} else {
+			a.drawProblemRows(rows, b, s, right, free)
+		}
+	}
+	a.shiftY = scrollShift{}
+	a.full()
+	if track.w > 0 {
+		inset := a.px(s.arrowHeight() / 2)
+		active := a.drag == "problemScroll" || free && track.has(a.mx, a.my)
+		a.drawScrollbarAt(s, a.w, active, divider+inset, a.px(b.y+b.h)-inset)
+	}
+}
+
+func (a *app) drawProblemRows(rows []problemRow, b box, s scrollList, right int, free bool) {
 	hovered := -1
 	if free {
 		hovered = a.problemAt(a.mx, a.my)
 	}
 	current := a.currentProblem(rows)
-	right := a.w
-	if track.w > 0 {
-		right = track.x
-	}
-	pane := box{b.x, s.top(), right - b.x, s.height}
-	a.clip = pane
-	a.shiftY = s.shift(a.scale)
 	for i := s.index(s.top() - 1); i < s.count; i++ {
 		y := s.origin() + i*s.stride
 		if y >= s.top()+s.height {
@@ -727,9 +746,6 @@ func (a *app) drawProblems() {
 			a.drawProblem(&rows[i], row, i == current, i == hovered)
 		}
 	}
-	a.shiftY = scrollShift{}
-	a.full()
-	a.drawScrollbar(s, a.w, a.drag == "problemScroll" || free && track.has(a.mx, a.my))
 }
 
 func (a *app) drawProblemCounts(x, mid, errors, warnings int) int {

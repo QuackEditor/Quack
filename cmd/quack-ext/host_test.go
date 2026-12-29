@@ -905,3 +905,23 @@ func TestWebViewPermissions(t *testing.T) {
 		}
 	}
 }
+
+func TestWebViewReopen(t *testing.T) {
+	w := open(t, `import { commands, webviews } from "quack"
+export function activate() {
+  commands.register("show", { run() { throw Error("command replayed") } })
+  webviews.register("chat", { onMessage() { throw Error("unexpected message") } })
+}`)
+	must(t, os.WriteFile(filepath.Join(w.dir, "quack.json"), []byte(`{"id":"test.ext","name":"Chat","version":"1.0.0","api":7,"main":"src/main.ts","commands":{"show":{"title":"Show"}},"webviews":{"chat":{"entry":"chat.html","title":"Chat"}}}`), 0600))
+	must(t, os.WriteFile(filepath.Join(w.dir, "chat.html"), []byte("fresh"), 0600))
+	id := w.call(extbridge.WebMessage, extbridge.Run{View: "chat", Action: "reopen"})
+	m := w.receive()
+	var q struct{ View, Location, HTML string }
+	if m.Method != "webviews.show" || json.Unmarshal(m.Data, &q) != nil || q.View != "chat" || q.Location != "right" || q.HTML == "" {
+		t.Fatal(m.Method, m.Error, string(m.Data))
+	}
+	w.send(extbridge.Message{ID: m.ID, Kind: extbridge.Reply, Data: extbridge.Data(2)})
+	if err := w.reply(id).Error; err != nil {
+		t.Fatal(err)
+	}
+}

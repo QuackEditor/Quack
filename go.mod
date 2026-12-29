@@ -1,6 +1,6 @@
 module github.com/QuackEditor/Quack
 
-go 1.26.0
+go 1.27.0
 
 toolchain go1.27.5
 
@@ -12,22 +12,25 @@ godebug (
 )
 
 require (
+	browser v0.0.0
 	github.com/alecthomas/chroma/v2 v2.27.0
-	github.com/dop251/goja v0.0.0-20261224144934-61795315d335
 	github.com/evanw/esbuild v0.28.2
+	github.com/go-sourcemap/sourcemap v2.1.3+incompatible
 	github.com/godbus/dbus/v5 v5.2.4
 	github.com/rivo/uniseg v0.4.7
 	github.com/yuin/goldmark v1.7.8
 	github.com/yuin/goldmark-highlighting/v2 v2.0.0-20230729083705-37449abec8cc
 	github.com/zalando/go-keyring v0.2.9
-	golang.org/x/image v0.15.0
-	golang.org/x/sys v0.27.0
+	golang.org/x/image v0.49.0
+	golang.org/x/sys v0.51.0
 )
 
 require (
 	github.com/danieljoos/wincred v1.2.3 // indirect
 	github.com/dlclark/regexp2/v2 v2.11.0 // indirect
-	github.com/go-sourcemap/sourcemap v2.1.3+incompatible // indirect
-	github.com/google/pprof v0.0.0-20230207041349-798e818bf904 // indirect
-	golang.org/x/text v0.43.0 // indirect
+	github.com/ebitengine/purego v0.11.3 // indirect
+	golang.org/x/net v0.65.0 // indirect
+	golang.org/x/text v0.45.0 // indirect
 )
+
+replace browser => github.com/stagas/ombrine v0.0.0-20261229152855-c17acb2a1ed6

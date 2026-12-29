@@ -21,24 +21,13 @@ check() { # image, package, install command
         cd /
         quack -version
         test -x /usr/lib/quack/quack-lsp
-        test -x /usr/lib/quack/quack-webview
         cd /tmp
         for step in new test; do /usr/lib/quack/quack-ext \$step hello; done
-        for f in /usr/lib/quack/quack /usr/lib/quack/quack-webview /usr/lib/quack/quack-libs/libSDL3.so.0; do
+        for f in /usr/lib/quack/quack /usr/lib/quack/quack-libs/libSDL3.so.0; do
             libs=\$(ldd \$f)
             case \$libs in *'not found'*) echo \"\$libs\"; exit 1;; esac
         done
         ldd /usr/lib/quack/quack | grep -q /usr/lib/quack/quack-libs/libSDL3.so.0
-        if [ '$1' = ubuntu:24.04 ]; then
-            # Compile the installed policy without loading it into the host kernel.
-            profile=/etc/apparmor.d/quack-webview
-            apparmor_parser -Q -T /usr/share/quack/quack-webview.apparmor
-            if [ ! -e /etc/apparmor.d/bwrap ] && [ ! -e /etc/apparmor.d/bwrap-userns-restrict ]; then
-                test -L \$profile
-            fi
-            dpkg --remove quack
-            test ! -L \$profile
-        fi
         for tool in rg gio fc-match xdg-open; do command -v \$tool; done
         fc-match monospace"
 }
@@ -51,7 +40,7 @@ run() {
     set -- "$1" $!
     jobs="$jobs $1:$2"
 }
-run ubuntu-24.04 ubuntu:24.04 deb "$apt apparmor"
+run ubuntu-24.04 ubuntu:24.04 deb "$apt"
 run ubuntu-26.04 ubuntu:26.04 deb "$apt"
 run debian-13 debian:13 deb "$apt"
 run fedora fedora:latest rpm 'dnf install -y -q --setopt=install_weak_deps=False /tmp/quack.rpm'

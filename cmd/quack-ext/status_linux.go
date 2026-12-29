@@ -7,8 +7,8 @@ import (
 	"os"
 	"path/filepath"
 
+	"browser/js"
 	"github.com/QuackEditor/Quack/internal/extbridge"
-	"github.com/dop251/goja"
 )
 
 // Only the adapter writes the private marker file. Observers receive counts,
@@ -19,16 +19,20 @@ type workerStatus struct {
 	watchers map[*net.UnixConn]chan string
 }
 
-func (s *workerStatus) install(cfg extbridge.Background, vm *goja.Runtime, port *goja.Object) {
+func (s *workerStatus) install(cfg extbridge.Background, vm *js.Runtime, port *js.Object) {
 	s.saved = extbridge.ReadStatus(cfg.StatusFile, cfg.StatusBar)
 	s.counts = s.saved.Counts()
 	s.watchers = make(map[*net.UnixConn]chan string)
-	port.Set("savedStatus", func(id string) map[string]string { return maps.Clone(s.saved[id]) })
-	port.Set("setStatus", func(v goja.Value) bool {
-		raw, err := json.Marshal(v)
+	b := bindings{vm, port}
+	b.bind("savedStatus", 1, func(a []js.Value) (js.Value, error) {
+		return vm.JSONParse(string(extbridge.Data(s.saved[a[0].StringValue()])))
+	})
+	b.bind("setStatus", 1, func(a []js.Value) (js.Value, error) {
+		text, err := vm.JSONStringify(a[0])
+		raw := []byte(text)
 		var update map[string]json.RawMessage
 		if err != nil || len(raw) > extbridge.MaxText || json.Unmarshal(raw, &update) != nil || update == nil {
-			panic(vm.NewTypeError("Expected a map of status items"))
+			return js.Undefined, vm.NewError(js.TypeError, "Expected a map of status items")
 		}
 		counts := maps.Clone(s.counts)
 		saved := maps.Clone(s.saved)
@@ -36,16 +40,16 @@ func (s *workerStatus) install(cfg extbridge.Background, vm *goja.Runtime, port 
 		for id, value := range update {
 			item, ok := cfg.StatusBar[id]
 			if !ok {
-				panic(vm.NewTypeError("Undeclared background status item %s", id))
+				return js.Undefined, vm.NewError(js.TypeError, "Undeclared background status item %s", id)
 			}
 			if item.Persistent {
 				var keys map[string]string
 				if json.Unmarshal(value, &keys) != nil || keys == nil {
-					panic(vm.NewTypeError("Expected a map of keys to revisions"))
+					return js.Undefined, vm.NewError(js.TypeError, "Expected a map of keys to revisions")
 				}
 				for key, rev := range keys {
 					if key == "" || len(key) > 128 || rev == "" || len(rev) > 128 {
-						panic(vm.NewTypeError("Expected keys and revisions of 1 to 128 bytes"))
+						return js.Undefined, vm.NewError(js.TypeError, "Expected keys and revisions of 1 to 128 bytes")
 					}
 				}
 				counts[id] = len(keys)
@@ -56,7 +60,7 @@ func (s *workerStatus) install(cfg extbridge.Background, vm *goja.Runtime, port 
 			} else {
 				var n int
 				if string(value) == "null" || json.Unmarshal(value, &n) != nil || n < 0 || n > 999999 {
-					panic(vm.NewTypeError("Expected a count from 0 to 999999"))
+					return js.Undefined, vm.NewError(js.TypeError, "Expected a count from 0 to 999999")
 				}
 				counts[id] = n
 			}
@@ -82,7 +86,7 @@ func (s *workerStatus) install(cfg extbridge.Background, vm *goja.Runtime, port 
 				ch <- line
 			}
 		}
-		return ok
+		return js.Bool(ok), nil
 	})
 }
 

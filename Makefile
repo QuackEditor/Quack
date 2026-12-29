@@ -11,11 +11,6 @@ quack: FORCE
 endif
 
 ifeq ($(shell uname -s),Linux)
-quack: quack-webview
-
-quack-webview: cmd/quack-webview/main.c Makefile
-	$(CC) -O2 -Wall -o $@ $< $$(pkg-config --cflags --libs gio-2.0) -ldl
-
 # Prefer the distribution SDL3. Ubuntu 24.04 and release builders can
 # use a pinned shared library local to this checkout.
 .PHONY: sdl3

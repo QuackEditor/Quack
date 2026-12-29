@@ -15,7 +15,7 @@ const (
 	oldSidebarWidth     = 260 // the default when projects saved it in pixels
 )
 
-// Start each frame with the full window width. WebKit takes space from
+// Start each frame with the full window width. Ombrine takes space from
 // the editor after the project sidebar has been sized.
 func (a *app) layoutSidebars() {
 	a.web.width = 0

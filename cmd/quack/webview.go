@@ -3,22 +3,19 @@ package main
 import (
 	"context"
 	"encoding/base64"
-	"errors"
 	"fmt"
 	"math"
 	"os"
 	"strconv"
 	"strings"
+
+	"github.com/QuackEditor/Quack/internal/extbridge"
 )
-
-var errWebSandbox = errors.New("Bubblewrap could not start the sandbox. On Ubuntu, check AppArmor.")
-
-const webSandboxGuide = "https://github.com/QuackEditor/Quack/blob/main/docs/guide.md#webviews-on-ubuntu"
 
 const (
 	webTab = iota
 	webSide
-	webCapacity = 40 << 20 // bytes per shared frame, enough for 4K
+	webCapacity = extbridge.WebFrameBytes
 )
 
 type webClient struct {
@@ -61,10 +58,10 @@ type webViews struct {
 	generation, focus int
 	width, requested  int
 	state, detail     string
-	sandboxHelp       bool
-	hover             *webPane
-	resizeHover       bool
-	repaint           bool // texture changed, reuse the previous draw list
+
+	hover       *webPane
+	resizeHover bool
+	repaint     bool // texture changed, reuse the previous draw list
 }
 
 func (a *app) createWeb(slot int, ext *extensionWeb) *webPane {
@@ -85,7 +82,7 @@ func (a *app) createWeb(slot int, ext *extensionWeb) *webPane {
 		v.panes[webSide] = p
 	}
 	if v.client == nil {
-		v.start(false)
+		v.start()
 	}
 	return p
 }
@@ -184,20 +181,16 @@ func (v *webViews) stop() {
 	*v = webViews{generation: v.generation}
 }
 
-func (v *webViews) start(download bool) {
+func (v *webViews) start() {
 	if v.client != nil {
 		v.client.cancel()
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	c := &webClient{ctx: ctx, cancel: cancel, in: make(chan webEvent, 32), out: make(chan string, 256)}
 	v.client = c
-	v.sandboxHelp = false
-	v.state, v.detail = "checking", "Checking WebView runtime…"
-	if download {
-		v.state, v.detail = "download", "Downloading WPE WebKit…"
-	}
+	v.state, v.detail = "starting", "Starting WebView…"
 	go func() {
-		if err := c.run(download); err != nil {
+		if err := c.run(); err != nil {
 			c.post(webEvent{err: err})
 		}
 	}()
@@ -207,7 +200,7 @@ func (v *webViews) fail(err error) {
 	v.client.cancel()
 	v.repaint = true
 	v.state, v.detail = "error", err.Error()
-	v.sandboxHelp = errors.Is(err, errWebSandbox)
+
 	fmt.Fprintln(os.Stderr, "WebView:", err)
 	for _, p := range v.live {
 		p.release()
@@ -254,15 +247,6 @@ func (a *app) pollWeb() {
 			a.paint = true
 		}
 		switch op {
-		case "offer":
-			v.state, v.detail = "offer", fmt.Sprintf("Nimbra · WPE WebKit · %.1f MB", float64(webDownloadSize())/1e6)
-		case "progress":
-			n, _ := strconv.Atoi(args)
-			v.detail = fmt.Sprintf("Downloading WPE WebKit · %d%%", 100*n/int(webDownloadSize()))
-		case "unpack":
-			v.detail = "Installing WPE WebKit…"
-		case "starting":
-			v.state, v.detail = "starting", "Starting WebView…"
 		case "ready":
 			v.state, v.detail = "ready", "Loading…"
 		case "frame", "copy", "message":
@@ -332,7 +316,7 @@ func (a *app) reserveWebSide() {
 			v.requested = 360
 		}
 		// Leave 300 pixels for editing when possible. On narrow windows
-		// let WebKit use up to a third of the remaining space.
+		// let Ombrine use up to a third of the remaining space.
 		available := max(0, a.w-a.Width)
 		v.width = min(max(230, v.requested), max(available/3, available-300))
 		a.w -= v.width
@@ -344,7 +328,7 @@ type webViewport struct {
 	zoom float64
 }
 
-// Use the same rounded edges for WPE and GL. The logical window size rounds
+// Use the same rounded edges for Ombrine and GL. The logical window size rounds
 // up, so the last column or row can extend beyond the actual framebuffer.
 func (a *app) webPixels(area box) box {
 	r := a.rect(area)
@@ -449,17 +433,13 @@ func (a *app) drawWebSide() {
 	a.full()
 }
 
-func (p *webPane) controls(sandboxHelp bool) (titleBox, move, close, action, guide box) {
+func (p *webPane) controls() (titleBox, move, close, action box) {
 	b := p.area
 	y := b.y - webBar
 	close = box{b.x + b.w - 26, y, 26, webBar}
 	move = box{close.x - close.w, y, close.w, webBar}
 	titleBox = box{b.x, y, move.x - b.x, webBar}
 	action = box{b.x + (b.w-164)/2, b.y + b.h/2 + 12, 164, 32}
-	if sandboxHelp {
-		action.x, action.w = b.x+(b.w-202)/2, 80
-		guide = box{action.x + action.w + 8, action.y, 114, action.h}
-	}
 	return
 }
 
@@ -467,7 +447,7 @@ func (a *app) drawWebTexture(slot int, p *webPane) {
 	r := p.pixels
 	stretch := 0
 	if p.texW != p.viewport.w || p.texH != p.viewport.h {
-		// Keep the previous frame at native size until WPE catches up.
+		// Keep the previous frame at native size until Ombrine catches up.
 		if p.texW < r.w || p.texH < r.h {
 			a.fillBox(p.area, a.bg)
 		}
@@ -485,7 +465,7 @@ func (a *app) drawWeb(slot int) {
 		return
 	}
 	b := p.area
-	titleBox, move, close, action, guide := p.controls(v.sandboxHelp)
+	titleBox, move, close, action := p.controls()
 	a.full()
 	a.fill(b.x, b.y-webBar, b.w, webBar, a.pane)
 	a.bottomLine(b.x, b.y, b.w, a.border)
@@ -504,19 +484,10 @@ func (a *app) drawWeb(slot int) {
 	a.fillBox(b, a.bg)
 	a.clip = b
 	title, button := "WebView", ""
-	switch v.state {
-	case "offer":
-		title, button = "Download WebView runtime?", "Download"
-	case "download":
-		button = "Cancel"
-	case "error":
+	if v.state == "error" {
 		title, button = "WebView unavailable", "Retry"
 	}
-	lines := []string{v.detail}
-	if v.sandboxHelp {
-		lines = a.wrapLabel(&a.small, v.detail, max(1, b.w-24))
-		a.toolButton(guide, "Setup guide", false, a.overTool(guide))
-	}
+	lines := a.wrapLabel(&a.small, v.detail, max(1, b.w-24))
 	y := b.y + b.h/2 - 28 - (len(lines)-1)*18
 	a.toolText(box{b.x + 4, y - 24, b.w - 8, 24}, title, false, a.fg)
 	for _, line := range lines {
@@ -524,7 +495,7 @@ func (a *app) drawWeb(slot int) {
 		y += 18
 	}
 	if button != "" {
-		fg := a.actionFace(action, actionRadius, chosenAction(v.state != "download"), a.overTool(action), false)
+		fg := a.actionFace(action, actionRadius, chosenAction(true), a.overTool(action), false)
 		a.toolText(action, button, false, fg)
 	}
 	a.full()

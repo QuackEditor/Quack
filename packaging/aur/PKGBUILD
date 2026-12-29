@@ -8,16 +8,9 @@ url='https://quackeditor.com/'
 license=('MIT')
 depends=('fontconfig' 'freetype2' 'glib2' 'glibc' 'harfbuzz' 'hicolor-icon-theme' 'libglvnd' 'libx11'
          'libxext' 'libxi' 'ripgrep' 'sdl3' 'ttf-font' 'wayland' 'xdg-utils')
-optdepends=('at-spi2-core: WebView accessibility'
-            'bubblewrap: WebView sandbox'
-            'git: change markers, diffs, history and sync'
-            'lcms2: WebView color management'
-            'libepoxy: WebView rendering'
-            'libsoup3: WebView networking'
-            'libwebp: WebView images'
+optdepends=('git: change markers, diffs, history and sync'
             'noto-fonts-emoji: color emoji'
             'openssh: remote folders'
-            'xdg-dbus-proxy: WebView sandbox'
             'xdg-desktop-portal: system folder picker'
             'zenity: fallback folder picker'
             'kdialog: fallback folder picker')

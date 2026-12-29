@@ -141,7 +141,7 @@ def mac_app(root, version):
 def linux_packages(name, arch, version):
     # A normal launch does not exercise the helper used by extension WebViews.
     with tarfile.open(name.with_suffix(".tar.gz")) as archive:
-        helper = archive.getmember("quack/quack-webview")
+        helper = archive.getmember("quack/quack-ext")
         if not helper.isfile() or not helper.mode & 0o111:
             raise ValueError(f"{helper.name} must be an executable file")
     env = dict(os.environ, PACKAGE_ARCH=arch, PACKAGE_VERSION=version or "0.0.0")
@@ -224,10 +224,6 @@ def build(target, dest):
         helper = base / (name + (".exe" if system == "windows" else ""))
         sp.check_call(["go", "build", "-trimpath", "-ldflags", flags, "-o", helper, "./cmd/" + name])
     check_extensions(helper)
-    if system == "linux":
-        # Build the small C host for this runner. WebKit stays on demand.
-        sp.check_call(["make", "-B", "quack-webview"])
-        shutil.copy("quack-webview", base)
     docs = root
     if system == "windows":
         resources = sp.check_output(["llvm-readobj", "--coff-resources", exe], text=True)
@@ -239,8 +235,6 @@ def build(target, dest):
     else:
         shutil.copytree("cmd/quack/share", root / "share")
         shutil.copytree("assets/icons/quack/linux/hicolor", root / "share/icons/hicolor")
-        if system == "linux":
-            shutil.copy("packaging/quack-webview.apparmor", root / "share")
     if system in ("darwin", "windows"):
         ripgrep(base, arch)
     for doc in ("LICENSE", "THIRD_PARTY_NOTICES"):

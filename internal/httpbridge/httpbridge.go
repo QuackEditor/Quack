@@ -14,7 +14,6 @@ const (
 	Author   Kind = "author"
 	Registry Kind = "registry"
 	Markdown Kind = "markdown"
-	WebView  Kind = "webview"
 )
 
 type Request struct {
@@ -28,8 +27,6 @@ func (q Request) Timeout() time.Duration {
 	switch q.Kind {
 	case Avatar, Author:
 		return 6 * time.Second
-	case WebView:
-		return 10 * time.Minute
 	default:
 		return 12 * time.Second
 	}

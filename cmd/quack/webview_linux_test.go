@@ -3,8 +3,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -15,81 +13,6 @@ import (
 
 	"github.com/QuackEditor/Quack/internal/extbridge"
 )
-
-func TestWebViewSandboxFailure(t *testing.T) {
-	root := t.TempDir()
-	helper := filepath.Join(root, "quack-webview")
-	file, err := os.Open(os.DevNull)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer file.Close()
-	for _, tc := range []struct {
-		diagnostic string
-		sandbox    bool
-	}{
-		{"bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted", true},
-		{"bwrap: Creating new namespace failed: Permission denied", true},
-		{"ERROR: Connection: failed to receive credentials", false},
-		{"libEGL.so.1: cannot open shared object file", false},
-	} {
-		// WebKit can fail after 'ready' when opening the first pane.
-		script := "#!/bin/sh\necho ready\necho '" + tc.diagnostic + "' >&2\nexit 1\n"
-		if err := os.WriteFile(helper, []byte(script), 0700); err != nil {
-			t.Fatal(err)
-		}
-		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-		c := &webClient{ctx: ctx, cancel: cancel, in: make(chan webEvent, 2)}
-		err := c.host(helper, root, file, nil)
-		cancel()
-		if err == nil || errors.Is(err, errWebSandbox) != tc.sandbox {
-			t.Fatalf("%q returned %v", tc.diagnostic, err)
-		}
-		v := webViews{client: c}
-		v.fail(err)
-		p := &webPane{area: box{800, 70, 229, 600}}
-		_, _, _, retry, guide := p.controls(v.sandboxHelp)
-		if (guide.w > 0) != tc.sandbox || retry.x < p.area.x ||
-			tc.sandbox && (retry.x+retry.w > guide.x || guide.x+guide.w > p.area.x+p.area.w) {
-			t.Fatalf("bad controls for %q: retry=%v guide=%v", tc.diagnostic, retry, guide)
-		}
-	}
-}
-
-func TestWebViewSandboxGuide(t *testing.T) {
-	dir := t.TempDir()
-	record := filepath.Join(dir, "opened")
-	t.Setenv("PATH", dir)
-	t.Setenv("RECORD", record)
-	if err := os.WriteFile(filepath.Join(dir, "xdg-open"), []byte("#!/bin/sh\necho \"$1\" >\"$RECORD\"\n"), 0700); err != nil {
-		t.Fatal(err)
-	}
-	a := scrollApp()
-	a.remote = &sshProject{}
-	p := &webPane{area: box{800, 70, 229, 600}}
-	a.web.panes[webSide] = p
-	a.web.state, a.web.sandboxHelp = "error", true
-	_, _, _, _, guide := p.controls(true)
-	a.webMouse(event{kind: evDown, button: 1, x: guide.x + 5, y: guide.y + 5})
-	if a.openResult == nil {
-		t.Fatal("guide click did not open the local browser")
-	}
-	if err := <-a.openResult; err != nil {
-		t.Fatal(err)
-	}
-	if data, err := os.ReadFile(record); err != nil || strings.TrimSpace(string(data)) != webSandboxGuide {
-		t.Fatalf("guide link = %q, %v", data, err)
-	}
-}
-
-func TestWebViewArchive(t *testing.T) {
-	b := webArchive{size: 3, digest: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"}
-	for _, data := range []string{"abc", "ab", "abd", "abcd"} {
-		if err := b.verify(io.Discard, strings.NewReader(data)); (err == nil) != (data == "abc") {
-			t.Errorf("verification of %q returned %v", data, err)
-		}
-	}
-}
 
 func TestWebViewWordKeys(t *testing.T) {
 	a := scrollApp()
@@ -103,12 +26,12 @@ func TestWebViewWordKeys(t *testing.T) {
 		mod  modifiers
 		want string
 	}{
-		{"Left", ctrl, "5 key 113 65361 1"},
-		{"Right", ctrl, "5 key 114 65363 1"},
-		{"Backspace", ctrl, "5 key 22 65288 1"},
-		{"Delete", ctrl, "5 key 119 65535 1"},
-		{"Left", ctrl | shift, "5 key 113 65361 3"},
-		{"Right", ctrl | shift, "5 key 114 65363 3"},
+		{"Left", ctrl, "5 key ArrowLeft 1"},
+		{"Right", ctrl, "5 key ArrowRight 1"},
+		{"Backspace", ctrl, "5 key Backspace 1"},
+		{"Delete", ctrl, "5 key Delete 1"},
+		{"Left", ctrl | shift, "5 key ArrowLeft 3"},
+		{"Right", ctrl | shift, "5 key ArrowRight 3"},
 	} {
 		press(a, tc.key, tc.mod)
 		select {
@@ -146,7 +69,7 @@ func TestWebViewKeepsProjectSidebarWidth(t *testing.T) {
 	a.w = 1200
 	a.layoutSidebars()
 	if a.Width != 420 || a.w != 1200 {
-		t.Fatalf("after closing WebKit, project %d, window %d", a.Width, a.w)
+		t.Fatalf("after closing Ombrine, project %d, window %d", a.Width, a.w)
 	}
 }
 
@@ -198,7 +121,7 @@ func TestWebViewHoverTransitions(t *testing.T) {
 			}
 			move(a.w-10, y, nil, true)
 		} else {
-			_, dock, _, _, _ := p.controls(false)
+			_, dock, _, _ := p.controls()
 			move(dock.x+5, dock.y+5, nil, true)
 		}
 		move(x, y, p, true)
@@ -282,7 +205,7 @@ func TestWebViewPanes(t *testing.T) {
 		lines = append(lines, <-client.out)
 	}
 	got := strings.Join(lines, "\n")
-	for _, want := range []string{tabID + " hide", sideID + " text cHJvbXB0Cg==", sideID + " key 36 65293 2"} {
+	for _, want := range []string{tabID + " hide", sideID + " text cHJvbXB0Cg==", sideID + " key Enter 2"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q", want)
 		}
@@ -417,7 +340,7 @@ func TestWebProcessLinesAndCancellation(t *testing.T) {
 func webSideApp(t *testing.T) *app {
 	t.Helper()
 	helper := webHelper
-	webHelper = func() string { return "quack-webview" }
+	webHelper = func() string { return "quack-ext" }
 	t.Cleanup(func() { webHelper = helper })
 	a := manifestApp(t, `{"id":"test.chat","name":"Chat","version":"1.0.0","api":7,"main":"chat.ts","commands":{"show":{"title":"Show"}},"webviews":{"chat":{"entry":"chat.html","title":"Chat"},"tools":{"entry":"tools.html","title":"Tools"},"logs":{"entry":"logs.html","title":"Logs"},"preview":{"entry":"preview.html","title":"Preview"},"extra":{"entry":"extra.html","title":"Extra"}}}`)
 	x := &a.extensions
@@ -653,7 +576,7 @@ func TestWebViewHeaderControls(t *testing.T) {
 		a.w = 1200
 		a.reserveWebSide()
 		a.layoutWeb()
-		title, move, close, _, _ := p.controls(false)
+		title, move, close, _ := p.controls()
 		if move.y != a.barHeight() || move.h != gitHeaderHeight || move.y+move.h != p.area.y ||
 			title.x+title.w != move.x || move.x+move.w != close.x || close.x+close.w != p.area.x+p.area.w ||
 			close.y != move.y || close.h != move.h || close.w != move.w {
@@ -819,7 +742,7 @@ func TestWebViewBackgroundTabs(t *testing.T) {
 	}
 	a.closePage()
 	if ctx.Err() == nil || v.client != nil {
-		t.Fatal("the last tab left WebKit running")
+		t.Fatal("the last tab left Ombrine running")
 	}
 }
 
@@ -934,10 +857,10 @@ func TestWebViewCancelWithInheritedOutput(t *testing.T) {
 	defer cancel()
 	c := &webClient{ctx: ctx, in: make(chan webEvent, 1)}
 	done := make(chan error, 1)
-	go func() { done <- c.host(path, root, file, nil) }()
+	go func() { done <- c.host(path, file, nil) }()
 	select {
 	case event := <-c.in:
-		// Hold another writer just as a WebKit subprocess could.
+		// Hold another writer after the helper exits.
 		writer, err := os.OpenFile("/proc/"+event.line+"/fd/1", os.O_WRONLY, 0)
 		must(t, err)
 		defer writer.Close()

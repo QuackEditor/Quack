@@ -1,0 +1,130 @@
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"os"
+	"os/exec"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/QuackEditor/Quack/internal/extbridge"
+)
+
+// Run with the real process boundary, socket restriction and frame lease.
+func TestWebViewRenderer(t *testing.T) {
+	if os.Getenv("QUACK_RENDER_TEST") == "1" {
+		if err := runWebView(); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	const manifest = `{"id":"test.embedded","name":"Panel","version":"1.0.0","api":7,"main":"main.ts","commands":{"show":{"title":"Show"}},"webviews":{"panel":{"entry":"panel.html","title":"Panel"}}}`
+	const html = `<style>body{margin:0}div{width:80px;height:40px;background:red}.active{background:blue}</style>
+ <div id="target"></div><input id="field"><script>
+ const button=document.querySelector('#target'),field=document.querySelector('#field')
+ button.addEventListener('click',()=>{button.classList.add('active');field.focus();quack.postMessage("clicked")})
+ field.oninput=()=>quack.postMessage(field.value)
+ quack.onMessage(x=>quack.postMessage(x))
+ </script>`
+	dir := extension(t, manifest, map[string]string{"panel.html": html})
+	m, err := extbridge.ParseManifest([]byte(manifest))
+	must(t, err)
+	packet, err := webEntry(dir, m, json.RawMessage(`{"view":"panel"}`))
+	must(t, err)
+	var data struct{ HTML string }
+	must(t, json.Unmarshal(packet, &data))
+	file, err := os.CreateTemp(t.TempDir(), "frames")
+	must(t, err)
+	defer file.Close()
+	must(t, file.Truncate(2*extbridge.WebFrameBytes))
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestWebViewRenderer$")
+	cmd.Env = append(os.Environ(), "QUACK_RENDER_TEST=1")
+	cmd.ExtraFiles = []*os.File{file}
+	cmd.Stderr = os.Stderr
+	in, err := cmd.StdinPipe()
+	must(t, err)
+	out, err := cmd.StdoutPipe()
+	must(t, err)
+	must(t, cmd.Start())
+	defer func() { in.Close(); cancel(); cmd.Wait() }()
+	send := func(s string) { t.Helper(); _, err := fmt.Fprintln(in, "2", s); must(t, err) }
+	scan := bufio.NewScanner(out)
+	next := func() string {
+		t.Helper()
+		if !scan.Scan() {
+			t.Fatal("renderer stopped", scan.Err(), ctx.Err())
+		}
+		return scan.Text()
+	}
+	if s := next(); s != "ready" {
+		t.Fatal(s)
+	}
+	send("size 200 120 1 1")
+	send("html " + data.HTML)
+	send("focus 1")
+	wait := func(want string, color []byte) {
+		t.Helper()
+		for want != "" || color != nil {
+			line := next()
+			if line == "frame 2 200 120" {
+				pixel := make([]byte, 4)
+				_, err := file.ReadAt(pixel, 4*(20*200+20))
+				must(t, err)
+				if bytes.Equal(color, pixel) {
+					color = nil
+				}
+				send("ack")
+			} else if raw, ok := strings.CutPrefix(line, "message 2 "); ok {
+				msg, err := base64.StdEncoding.DecodeString(raw)
+				must(t, err)
+				if string(msg) != want {
+					t.Fatalf("expected %q, got %q", want, msg)
+				}
+				want = ""
+			} else {
+				t.Fatal(line)
+			}
+		}
+	}
+	wait("ready", []byte{255, 0, 0, 255})
+	send("pointer 1 256 1 1 20 20 0 0")
+	send("pointer 2 0 1 1 20 20 0 0")
+	wait(`"clicked"`, []byte{0, 0, 255, 255})
+	send("text " + base64.StdEncoding.EncodeToString([]byte("λ")))
+	wait(`"λ"`, nil)
+	send("message " + base64.StdEncoding.EncodeToString([]byte(`{"payload":"ping"}`)))
+	wait(`"ping"`, nil)
+	send("hide")
+	send("size 300 180 1.5 1")
+	for {
+		line := next()
+		if !strings.HasPrefix(line, "frame 2 ") {
+			t.Fatal(line)
+		}
+		send("ack")
+		if line == "frame 2 300 180" {
+			break
+		}
+	}
+	send("edit SelectAll")
+	send("copy")
+	for {
+		line := next()
+		if strings.HasPrefix(line, "frame 2 ") {
+			send("ack")
+			continue
+		}
+		if line != "copy 2 "+base64.StdEncoding.EncodeToString([]byte("λ")) {
+			t.Fatal(line)
+		}
+		break
+	}
+}

@@ -427,7 +427,7 @@ func TestMemoryLimit(t *testing.T) {
 	must(t, err)
 	x := newMachine(m, "", nil, func(string, string) {})
 	x.guard(func() error {
-		_, err := x.vm.RunString("for (let i = 0, t = Date.now(); Date.now() - t < 200; i++);")
+		_, err := x.vm.RunScript("test", "for (let i = 0, t = Date.now(); Date.now() - t < 200; i++);")
 		return err
 	})
 	select {
@@ -649,10 +649,12 @@ func TestTypesMatchRuntime(t *testing.T) {
 	x := newMachine(m, "", nil, func(string, string) {})
 	must(t, x.load([]byte("exports.activate=()=>{}"), nil))
 	var got []string
-	quack := x.api.Get("modules").ToObject(x.vm).Get("quack").ToObject(x.vm)
-	for _, k := range quack.Keys() {
+	quack := property(x.vm, property(x.vm, x.api, "modules").Object(), "quack").Object()
+	keys, _ := quack.Keys(x.vm)
+	for _, k := range keys {
 		if k != "QuackError" {
-			for _, f := range quack.Get(k).ToObject(x.vm).Keys() {
+			methods, _ := property(x.vm, quack, k).Object().Keys(x.vm)
+			for _, f := range methods {
 				got = append(got, k+"."+f)
 			}
 		}

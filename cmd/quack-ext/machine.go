@@ -12,8 +12,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/dop251/goja"
-	"github.com/dop251/goja/parser"
+	"browser/js"
+	"github.com/go-sourcemap/sourcemap"
 
 	"github.com/QuackEditor/Quack/internal/extbridge"
 )
@@ -54,21 +54,22 @@ type machine struct {
 	ctx     context.Context
 	stop    context.CancelFunc
 	jobs    chan func()
-	vm      *goja.Runtime
-	api     *goja.Object // what runtime.js returns
-	testing *goja.Object // what testing.js returns, in a test
+	vm      *js.Runtime
+	api     *js.Object // what runtime.js returns
+	testing *js.Object // what testing.js returns, in a test
 	calls   map[uint64]context.CancelFunc
 	timers  map[uint64]*time.Timer
 	runs    map[uint64]func(json.RawMessage, error)
 	next    uint64
 	broken  error
+	maps    map[string]*sourcemap.Consumer
 }
 
 func newMachine(m *extbridge.Manifest, project string, b backend, log func(level, text string)) *machine {
 	ctx, stop := context.WithCancel(context.Background())
 	return &machine{
 		manifest: m, project: project, backend: b, log: log, ctx: ctx, stop: stop,
-		jobs: make(chan func(), 256), vm: goja.New(),
+		jobs: make(chan func(), 256), vm: js.New(),
 		calls: make(map[uint64]context.CancelFunc), timers: make(map[uint64]*time.Timer), runs: make(map[uint64]func(json.RawMessage, error)),
 	}
 }
@@ -141,16 +142,24 @@ func (m *machine) guard(f func() error) error {
 	})
 	mu.Unlock()
 	err := f()
+	if err == nil {
+		err = m.vm.RunJobsErr()
+	}
 	mu.Lock()
 	finished = true
 	mu.Unlock()
 	check.Stop()
-	var interrupted *goja.InterruptedError
-	var overflow *goja.StackOverflowError
-	if errors.As(err, &interrupted) {
-		err = extbridge.Errorf(extbridge.Failed, "The extension ran for over a second without a break")
-	} else if !errors.As(err, &overflow) {
+	var interrupted *js.InterruptedError
+
+	if !errors.As(err, &interrupted) {
+		var ex *js.Exception
+		if errors.As(err, &ex) {
+			ex.Stack = m.sourceLines(ex.Stack)
+		}
 		return err
+	}
+	if interrupted.Reason == "limit" {
+		err = extbridge.Errorf(extbridge.Failed, "The extension ran for over a second without a break")
 	}
 	if m.broken == nil {
 		m.broken = err
@@ -160,102 +169,101 @@ func (m *machine) guard(f func() error) error {
 	return err
 }
 
-func (m *machine) function(o *goja.Object, name string) func(...any) (goja.Value, error) {
-	f, ok := goja.AssertFunction(o.Get(name))
-	return func(args ...any) (goja.Value, error) {
-		if !ok {
-			return nil, fmt.Errorf("%s is not a function", name)
+func (m *machine) function(o *js.Object, name string) func(...js.Value) (js.Value, error) {
+	return func(args ...js.Value) (js.Value, error) {
+		f, err := o.Get(m.vm, name)
+		if err != nil {
+			return js.Undefined, err
 		}
-		list := make([]goja.Value, len(args))
-		for i, v := range args {
-			list[i] = m.vm.ToValue(v)
-		}
-		return f(goja.Undefined(), list...)
+		return m.vm.Call(f, js.Undefined, args...)
 	}
 }
 
-func (m *machine) reject(err error) goja.Value {
+func (m *machine) reject(err error) js.Value {
 	e := extbridge.AsError(err)
-	o := m.vm.NewObject()
-	o.Set("quack", true)
-	o.Set("code", e.Code)
-	o.Set("message", e.Message)
-	return o
+	o := bindings{m.vm, m.vm.NewObject()}
+	o.set("quack", js.Bool(true))
+	o.set("code", js.String(e.Code))
+	o.set("message", js.String(e.Message))
+	return o.obj.Value()
 }
 
-func (m *machine) native() *goja.Object {
+func (m *machine) native() *js.Object {
 	vm := m.vm
-	n := vm.NewObject()
-	n.Set("project", m.project)
-	n.Set("next", func() uint64 { m.next++; return m.next })
-	n.Set("log", func(level, text string) { m.log(level, text) })
-	n.Set("declared", func(id string) bool { _, ok := m.manifest.Commands[id]; return ok })
-	n.Set("declaredWebView", func(id string) bool { _, ok := m.manifest.WebViews[id]; return ok })
-	n.Set("declaredProcess", func(id string) bool { return len(m.manifest.Permissions.Processes[id]) > 0 })
-	n.Set("inlineHints", m.manifest.InlineHints)
-	n.Set("declaredView", func(id string) bool { _, ok := m.manifest.Views[id]; return ok })
-	n.Set("permitted", func(method string) string {
-		if err := m.allowed(method); err != nil {
-			return err.Error()
-		}
-		return ""
+	n := bindings{vm, vm.NewObject()}
+	n.set("project", js.String(m.project))
+	n.set("inlineHints", js.Bool(m.manifest.InlineHints))
+	n.bind("next", 0, func([]js.Value) (js.Value, error) { m.next++; return num(m.next), nil })
+	n.bind("log", 2, func(a []js.Value) (js.Value, error) {
+		m.log(a[0].StringValue(), a[1].StringValue())
+		return js.Undefined, nil
 	})
-	n.Set("quackCommand", func(id string) *goja.Object {
-		if err := m.manifest.Permissions.CheckCommand(id); err != nil {
-			return m.reject(err).ToObject(vm)
+	n.check("declared", func(id string) bool { _, ok := m.manifest.Commands[id]; return ok })
+	n.check("declaredWebView", func(id string) bool { _, ok := m.manifest.WebViews[id]; return ok })
+	n.check("declaredView", func(id string) bool { _, ok := m.manifest.Views[id]; return ok })
+	n.check("declaredProcess", func(id string) bool { return len(m.manifest.Permissions.Processes[id]) > 0 })
+	reason := func(err error) (js.Value, error) {
+		if err != nil {
+			return js.String(err.Error()), nil
 		}
-		return nil
+		return js.String(""), nil
+	}
+	n.bind("permitted", 1, func(a []js.Value) (js.Value, error) { return reason(m.allowed(a[0].StringValue())) })
+	n.bind("quackCommand", 1, func(a []js.Value) (js.Value, error) {
+		if err := m.manifest.Permissions.CheckCommand(a[0].StringValue()); err != nil {
+			return m.reject(err), nil
+		}
+		return js.Null, nil
 	})
-	n.Set("program", func(id, raw string) *goja.Object {
+	n.bind("program", 2, func(a []js.Value) (js.Value, error) {
+		id := a[0].StringValue()
 		var target *extbridge.Target
-		if err := json.Unmarshal([]byte(raw), &target); err != nil {
+		if err := json.Unmarshal([]byte(a[1].StringValue()), &target); err != nil {
 			if denied := m.manifest.Permissions.CheckExec(id); denied != nil {
-				return m.reject(denied).ToObject(vm)
+				return m.reject(denied), nil
 			}
-			return m.reject(extbridge.Errorf(extbridge.InvalidArgument, "Invalid program target")).ToObject(vm)
+			return m.reject(extbridge.Errorf(extbridge.InvalidArgument, "Invalid program target")), nil
 		}
 		if _, err := m.manifest.Permissions.Arguments(id, target); err != nil {
-			return m.reject(err).ToObject(vm)
+			return m.reject(err), nil
 		}
-		return nil
+		return js.Null, nil
 	})
-	n.Set("hostPermitted", func(raw string) string {
-		if _, err := allowedURL(m.manifest, raw); err != nil {
-			return err.Error()
-		}
-		return ""
+	n.bind("hostPermitted", 1, func(a []js.Value) (js.Value, error) {
+		_, err := allowedURL(m.manifest, a[0].StringValue())
+		return reason(err)
 	})
-	n.Set("accountRequest", func(server, data string) string {
+	n.bind("accountRequest", 2, func(a []js.Value) (js.Value, error) {
 		var q fetchRequest
-		if err := json.Unmarshal([]byte(data), &q); err != nil {
-			return err.Error()
+		if err := json.Unmarshal([]byte(a[1].StringValue()), &q); err != nil {
+			return reason(err)
 		}
-		if _, err := accountRequest(m.manifest, q, server); err != nil {
-			return err.Error()
-		}
-		return ""
+		_, err := accountRequest(m.manifest, q, a[0].StringValue())
+		return reason(err)
 	})
-	n.Set("account", func(id string) map[string]any {
-		v, ok := m.manifest.Permissions.Accounts[id]
+	n.bind("account", 1, func(a []js.Value) (js.Value, error) {
+		v, ok := m.manifest.Permissions.Accounts[a[0].StringValue()]
 		if !ok {
-			return nil
+			return js.Null, nil
 		}
-		return map[string]any{"server": v.Server, "write": v.Write, "apiKey": v.APIKey != nil}
+		return vm.JSONParse(string(extbridge.Data(map[string]any{"server": v.Server, "write": v.Write, "apiKey": v.APIKey != nil})))
 	})
-	n.Set("cancel", func(id uint64) {
-		if cancel := m.calls[id]; cancel != nil {
+	n.bind("cancel", 1, func(a []js.Value) (js.Value, error) {
+		if cancel := m.calls[uint64(a[0].Float())]; cancel != nil {
 			cancel()
 		}
+		return js.Undefined, nil
 	})
-	n.Set("call", func(id uint64, method, data string) *goja.Promise {
+	n.bind("call", 3, func(a []js.Value) (js.Value, error) {
+		id, method, data := uint64(a[0].Float()), a[1].StringValue(), a[2].StringValue()
 		p, resolve, reject := vm.NewPromise()
 		if err := m.allowed(method); err != nil {
 			reject(m.reject(err))
-			return p
+			return p.Value(), nil
 		}
 		if len(m.calls) >= maxCalls {
 			reject(m.reject(extbridge.Errorf(extbridge.Busy, "Too many calls are waiting for an answer")))
-			return p
+			return p.Value(), nil
 		}
 		ctx, cancel := context.WithCancel(m.ctx)
 		m.calls[id] = cancel
@@ -277,17 +285,21 @@ func (m *machine) native() *goja.Object {
 				delete(m.calls, id)
 				m.guard(func() error {
 					if err != nil {
-						return reject(m.reject(err))
+						reject(m.reject(err))
+						return nil
 					}
-					return resolve(text)
+					resolve(js.String(text))
+					return nil
 				})
 			})
 		}()
-		return p
+		return p.Value(), nil
 	})
-	n.Set("setTimeout", func(f goja.Callable, ms float64) uint64 {
+
+	n.bind("setTimeout", 2, func(a []js.Value) (js.Value, error) {
+		f, ms := a[0], a[1].Float()
 		if len(m.timers) >= maxTimers {
-			panic(vm.NewTypeError("Too many timers"))
+			return js.Undefined, vm.NewError(js.TypeError, "Too many timers")
 		}
 		m.next++
 		id := m.next
@@ -297,20 +309,23 @@ func (m *machine) native() *goja.Object {
 					return
 				}
 				delete(m.timers, id)
-				if err := m.guard(func() error { _, err := f(goja.Undefined()); return err }); err != nil && m.broken == nil {
+				if err := m.guard(func() error { _, err := vm.Call(f, js.Undefined); return err }); err != nil && m.broken == nil {
 					m.log("error", describe(err))
 				}
 			})
 		})
-		return id
+		return num(id), nil
 	})
-	n.Set("clearTimeout", func(id uint64) {
+	n.bind("clearTimeout", 1, func(a []js.Value) (js.Value, error) {
+		id := uint64(a[0].Float())
 		if t := m.timers[id]; t != nil {
 			t.Stop()
 			delete(m.timers, id)
 		}
+
+		return js.Undefined, nil
 	})
-	return n
+	return n.obj
 }
 
 func (m *machine) allowed(method string) error {
@@ -390,70 +405,64 @@ func (m *machine) allowed(method string) error {
 
 // The JavaScript stack uses the lines of the TypeScript source.
 func describe(err error) string {
-	var e *goja.Exception
+	var e *js.Exception
 	if errors.As(err, &e) {
-		return e.String()
+		return e.Stack
 	}
 	return err.Error()
 }
 
-func (m *machine) body(name, source string, args ...any) (*goja.Object, error) {
-	v, err := m.vm.RunScript(name, "(function(native){"+source+"\n})")
+func (m *machine) body(name, source string, native *js.Object) (*js.Object, error) {
+	f, err := m.vm.RunScript(name, "(function(native){"+source+"\n})")
 	if err != nil {
 		return nil, err
 	}
-	f, _ := goja.AssertFunction(v)
-	list := make([]goja.Value, len(args))
-	for i, a := range args {
-		list[i] = m.vm.ToValue(a)
-	}
-	if v, err = f(goja.Undefined(), list...); err != nil {
-		return nil, err
-	}
-	return v.ToObject(m.vm), nil
+	v, err := m.vm.Call(f, js.Undefined, native.Value())
+	return v.Object(), err
 }
 
-// Load has to run on the loop, or before it starts.
-func (m *machine) load(bundle []byte, tests []byte) error {
+func (m *machine) load(bundle, tests []byte) error {
+	m.maps = map[string]*sourcemap.Consumer{"extension.js": inlineMap(bundle), "tests.js": inlineMap(tests)}
 	return m.guard(func() error {
-		// Without this the engine would read files named by a source map.
-		m.vm.SetParserOptions(parser.WithSourceMapLoader(func(path string) ([]byte, error) {
-			return nil, errors.New("only inline source maps")
-		}))
-		m.vm.SetMaxCallStackSize(10000)
-		rejected := make(map[*goja.Promise]bool)
-		m.vm.SetPromiseRejectionTracker(func(p *goja.Promise, op goja.PromiseRejectionOperation) {
-			if op == goja.PromiseRejectionHandle {
-				delete(rejected, p)
-				return
-			}
-			// A handler often follows within the same callback.
-			rejected[p] = true
-			go m.offer(func() {
-				if rejected[p] {
-					delete(rejected, p)
-					m.log("error", "Unhandled rejection: "+m.text(p.Result()))
-				}
-			})
-		})
+		vm := m.vm
+		vm.SetMaxCallDepth(10000)
+		vm.SetMemoryLimit(memoryLimit)
+		vm.SetUnhandledRejectionHandler(func(_ *js.Object, v js.Value) { m.log("error", "Unhandled rejection: "+m.text(v)) })
 		native := m.native()
 		var err error
 		if tests != nil {
-			native.Set("searchPattern", testSearchPattern)
+			bindings{vm, native}.bind("searchPattern", 4, func(a []js.Value) (js.Value, error) {
+				count := testSearchPattern(a[0].StringValue(), a[1].BoolValue(), a[2].BoolValue(), a[3].BoolValue())
+				if count == nil {
+					return js.Null, nil
+				}
+				return vm.NewFunction("count", 2, func(_ *js.Runtime, _ js.Value, args []js.Value) (js.Value, error) {
+					if len(args) < 2 {
+						return num(0), nil
+					}
+					return num(count(args[0].StringValue(), int(args[1].Float()))), nil
+				}).Value(), nil
+			})
 			if m.testing, err = m.body("quack:testing", testingSource, native); err != nil {
 				return err
 			}
-			native = m.testing.Get("native").ToObject(m.vm)
+			native = property(vm, m.testing, "native").Object()
 		}
 		if m.api, err = m.body("quack:runtime", runtimeSource, native); err != nil {
 			return err
 		}
-		globals := m.api.Get("globals").ToObject(m.vm)
-		for _, k := range globals.Keys() {
-			m.vm.Set(k, globals.Get(k))
+		globals := property(vm, m.api, "globals").Object()
+		keys, err := globals.Keys(vm)
+		if err != nil {
+			return err
+		}
+		for _, k := range keys {
+			if err := vm.Global().Set(vm, k, property(vm, globals, k)); err != nil {
+				return err
+			}
 		}
 		if tests != nil {
-			if _, err := m.function(m.testing, "connect")(m.api); err != nil {
+			if _, err = m.function(m.testing, "connect")(m.api.Value()); err != nil {
 				return err
 			}
 		}
@@ -461,16 +470,21 @@ func (m *machine) load(bundle []byte, tests []byte) error {
 		if err != nil {
 			return err
 		}
-		activate, ok := goja.AssertFunction(exports.Get("activate"))
-		if !ok {
-			return fmt.Errorf("%s must export a function named activate", m.manifest.Main)
-		}
-		v, err := activate(goja.Undefined())
+		activate, err := exports.Get(vm, "activate")
 		if err != nil {
 			return err
 		}
-		if _, ok := v.Export().(*goja.Promise); ok {
-			return errors.New("activate must not be async. Register commands in it and do the work when they run")
+		if !activate.IsCallable() {
+			return fmt.Errorf("%s must export a function named activate", m.manifest.Main)
+		}
+		v, err := vm.Call(activate, js.Undefined)
+		if err != nil {
+			return err
+		}
+		if v.IsObject() {
+			if state, _ := vm.PromiseState(v.Object()); state != "" {
+				return errors.New("activate must not be async. Register commands in it and do the work when they run")
+			}
 		}
 		if tests != nil {
 			_, err = m.module("tests.js", tests, true)
@@ -479,64 +493,79 @@ func (m *machine) load(bundle []byte, tests []byte) error {
 	})
 }
 
-func (m *machine) module(name string, source []byte, tests bool) (*goja.Object, error) {
-	v, err := m.vm.RunScript(name, "(function(module,exports,require){"+string(source)+"\n})")
+func (m *machine) module(name string, source []byte, tests bool) (*js.Object, error) {
+	vm := m.vm
+	f, err := vm.RunScript(name, "(function(module,exports,require){"+string(source)+"\n})")
 	if err != nil {
 		return nil, err
 	}
-	f, _ := goja.AssertFunction(v)
-	mod, exports := m.vm.NewObject(), m.vm.NewObject()
-	mod.Set("exports", exports)
-	require := func(name string) goja.Value {
-		if name == "quack" {
-			return m.api.Get("modules").ToObject(m.vm).Get("quack")
-		}
-		if name == "quack/test" && tests {
-			return m.testing.Get("module")
-		}
-		panic(m.vm.NewTypeError("There is no module " + name))
-	}
-	if _, err := f(goja.Undefined(), mod, exports, m.vm.ToValue(require)); err != nil {
+	mod, exports := vm.NewObject(), vm.NewObject()
+	if err = mod.Set(vm, "exports", exports.Value()); err != nil {
 		return nil, err
 	}
-	return mod.Get("exports").ToObject(m.vm), nil
+	require := vm.NewFunction("require", 1, func(_ *js.Runtime, _ js.Value, a []js.Value) (js.Value, error) {
+		name := ""
+		if len(a) > 0 {
+			name = a[0].StringValue()
+		}
+		if name == "quack" {
+			return property(vm, m.api, "modules").Object().Get(vm, "quack")
+		}
+		if name == "quack/test" && tests {
+			return m.testing.Get(vm, "module")
+		}
+		return js.Undefined, vm.NewError(js.TypeError, "There is no module %s", name)
+	})
+	if _, err = vm.Call(f, js.Undefined, mod.Value(), exports.Value(), require.Value()); err != nil {
+		return nil, err
+	}
+	v, err := mod.Get(vm, "exports")
+	return v.Object(), err
 }
 
-func (m *machine) text(v goja.Value) string {
-	if v == nil {
-		return "undefined"
-	}
-	if o, ok := v.(*goja.Object); ok {
-		if s := o.Get("stack"); s != nil && !goja.IsUndefined(s) {
-			return s.String()
+func (m *machine) text(v js.Value) string {
+	if v.IsObject() {
+		if s := property(m.vm, v.Object(), "stack"); s.IsString() {
+			return m.sourceLines(s.StringValue())
 		}
 	}
-	return v.String()
+	s, _ := m.vm.ToString(v)
+	return s
 }
 
-// Call done with the result of a promise, on the loop.
-func (m *machine) settle(v goja.Value, done func(json.RawMessage, error)) {
-	then, ok := goja.AssertFunction(v.ToObject(m.vm).Get("then"))
-	if !ok {
+func (m *machine) settle(v js.Value, done func(json.RawMessage, error)) {
+	vm := m.vm
+	then := property(vm, v.Object(), "then")
+	if !then.IsCallable() {
 		done(nil, nil)
 		return
 	}
-	then(v, m.vm.ToValue(func(v goja.Value) {
-		if s, ok := v.Export().(string); ok && s != "" {
-			done(json.RawMessage(s), nil)
-			return
-		}
-		done(nil, nil)
-	}), m.vm.ToValue(func(e goja.Value) {
-		code := extbridge.Failed
-		text := m.text(e)
-		if o, ok := e.(*goja.Object); ok {
-			if c := o.Get("code"); c != nil && o.Get("name") != nil && o.Get("name").String() == "QuackError" {
-				code, text = c.String(), o.Get("message").String()
+	callback := func(reject bool) js.Value {
+		return vm.NewFunction("", 1, func(_ *js.Runtime, _ js.Value, args []js.Value) (js.Value, error) {
+			value := js.Undefined
+			if len(args) > 0 {
+				value = args[0]
 			}
-		}
-		done(nil, extbridge.Errorf(code, text))
-	}))
+			if !reject {
+				var raw json.RawMessage
+				if s := value.StringValue(); s != "" {
+					raw = json.RawMessage(s)
+				}
+				done(raw, nil)
+			} else {
+				code, text := extbridge.Failed, m.text(value)
+				if o := value.Object(); o != nil && property(vm, o, "name").StringValue() == "QuackError" {
+					code = property(vm, o, "code").StringValue()
+					text = property(vm, o, "message").StringValue()
+				}
+				done(nil, extbridge.Errorf(code, text))
+			}
+			return js.Undefined, nil
+		}).Value()
+	}
+	if _, err := vm.Call(then, v, callback(false), callback(true)); err != nil {
+		done(nil, err)
+	}
 }
 
 // Run a command or a handler of a view. done is called once, also when the
@@ -550,7 +579,7 @@ func (m *machine) run(id uint64, method string, q extbridge.Run, done func(json.
 		}
 	}
 	err := m.guard(func() error {
-		v, err := m.function(m.api, "run")(id, method, string(extbridge.Data(q)))
+		v, err := m.function(m.api, "run")(num(id), js.String(method), js.String(string(extbridge.Data(q))))
 		if err == nil {
 			m.settle(v, finish)
 		}
@@ -562,20 +591,16 @@ func (m *machine) run(id uint64, method string, q extbridge.Run, done func(json.
 }
 
 func (m *machine) abort(id uint64) {
-	m.guard(func() error { _, err := m.function(m.api, "abort")(id); return err })
+	m.guard(func() error { _, err := m.function(m.api, "abort")(num(id)); return err })
 }
 
 func (m *machine) event(name string, data json.RawMessage) {
 	m.guard(func() error {
-		v, err := m.vm.RunString("JSON.parse")
+		v, err := m.vm.JSONParse(string(data))
 		if err != nil {
 			return err
 		}
-		parse, _ := goja.AssertFunction(v)
-		if v, err = parse(goja.Undefined(), m.vm.ToValue(string(data))); err != nil {
-			return err
-		}
-		_, err = m.function(m.api, "event")(name, v)
+		_, err = m.function(m.api, "event")(js.String(name), v)
 		return err
 	})
 }
@@ -598,8 +623,8 @@ func (m *machine) missing(kind string) (list []string) {
 	}
 	slices.Sort(ids)
 	for _, id := range ids {
-		v, err := m.function(m.api, "missing")(kind, m.vm.NewArray(id))
-		if err == nil && v.ToObject(m.vm).Get("length").ToInteger() > 0 {
+		v, err := m.function(m.api, "missing")(js.String(kind), m.vm.NewArray(js.String(id)).Value())
+		if err == nil && property(m.vm, v.Object(), "length").Float() > 0 {
 			list = append(list, id)
 		}
 	}

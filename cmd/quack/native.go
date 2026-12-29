@@ -1271,7 +1271,7 @@ func (p *webPane) bindTexture(slot int) {
 	C.glActiveTexture(C.GL_TEXTURE0)
 }
 
-// Finish uploading before returning the shared BGRA frame to WPE.
+// Finish uploading before returning the shared RGBA frame to Ombrine.
 func (p *webPane) upload(slot, w, h int, pixels []byte) {
 	C.glActiveTexture(C.GL_TEXTURE0 + C.GLenum(2+slot))
 	defer C.glActiveTexture(C.GL_TEXTURE0)
@@ -1289,10 +1289,10 @@ func (p *webPane) upload(slot, w, h int, pixels []byte) {
 	}
 	ptr := unsafe.Pointer(&pixels[0])
 	if p.texW != w || p.texH != h {
-		C.glTexImage2D(C.GL_TEXTURE_2D, 0, C.GL_RGBA8, C.int(w), C.int(h), 0, C.GL_BGRA, C.GL_UNSIGNED_BYTE, ptr)
+		C.glTexImage2D(C.GL_TEXTURE_2D, 0, C.GL_RGBA8, C.int(w), C.int(h), 0, C.GL_RGBA, C.GL_UNSIGNED_BYTE, ptr)
 		p.texW, p.texH = w, h
 	} else {
-		C.glTexSubImage2D(C.GL_TEXTURE_2D, 0, 0, 0, C.int(w), C.int(h), C.GL_BGRA, C.GL_UNSIGNED_BYTE, ptr)
+		C.glTexSubImage2D(C.GL_TEXTURE_2D, 0, 0, 0, C.int(w), C.int(h), C.GL_RGBA, C.GL_UNSIGNED_BYTE, ptr)
 	}
 }
 

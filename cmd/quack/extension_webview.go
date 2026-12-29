@@ -114,7 +114,7 @@ func (a *app) reopenWebViews() {
 			continue
 		}
 		ext := x.byID(s.Extension)
-		if ext == nil || !a.extensionAllowed(ext) || a.remote != nil || webDownloadSize() == 0 {
+		if ext == nil || !a.extensionAllowed(ext) || a.remote != nil || webHelper() == "" {
 			x.dropWebView(i)
 			continue
 		}
@@ -192,6 +192,10 @@ func (a *app) updateWebTheme(p *webPane) {
 		"font": strconv.Quote(a.sansName) + ",system-ui",
 		"mono": strconv.Quote(a.monoName) + ",monospace",
 		"size": fmt.Sprintf("%gpx", a.prefs.InterfaceSize),
+	}
+	values["scheme"] = "dark"
+	if a.palette.lightBackground() {
+		values["scheme"] = "light"
 	}
 	a.web.sendText(p, "message", string(extbridge.Data(map[string]any{"theme": values})))
 }
@@ -316,8 +320,8 @@ func (c *extensionClient) webRequest(m extbridge.Message) func(*app) {
 				fail(extbridge.InvalidArgument, "Unknown WebView or location")
 				return
 			}
-			if webDownloadSize() == 0 || a.remote != nil {
-				fail(extbridge.NotFound, "WebViews require a local Linux build with quack-webview")
+			if webHelper() == "" || a.remote != nil {
+				fail(extbridge.NotFound, "WebViews require a local Linux build with quack-ext")
 				return
 			}
 			slot := webSide

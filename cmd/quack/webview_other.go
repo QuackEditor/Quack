@@ -4,5 +4,5 @@ package main
 
 import "errors"
 
-func webDownloadSize() int64                 { return 0 }
-func (c *webClient) run(download bool) error { return errors.New("WebView requires Linux") }
+func webHelper() string         { return "" }
+func (c *webClient) run() error { return errors.New("WebView requires Linux") }

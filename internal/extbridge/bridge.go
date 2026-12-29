@@ -343,3 +343,6 @@ type Background struct {
 	Directory, Entry string
 	Command          []string
 }
+
+// WebFrameBytes bounds each of the two shared RGBA frames.
+const WebFrameBytes = 40 << 20

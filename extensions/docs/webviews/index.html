@@ -150,7 +150,7 @@
     </details>
     
     <h1 id="webviews-and-interactive-programs">WebViews and interactive programs</h1>
-<p><strong>API 7 · Linux · local projects.</strong> Use a WebView for an HTML interface that can move between an editor tab and the right sidebar. <a href="https://github.com/QuackEditor/quack-ext-ai">Quackie</a> keeps a conversation running while you move the chat. For a tree or a Markdown report, see <a href="/extensions/docs/views-and-pages/">views and pages</a>.</p>
+<p><strong>API 7 · Linux · local projects.</strong> Use a WebView for an HTML interface that can move between an editor tab and the right sidebar. <a href="https://github.com/QuackEditor/quack-ext-quackie">Quackie</a> keeps a conversation running while you move the chat. For a tree or a Markdown report, see <a href="/extensions/docs/views-and-pages/">views and pages</a>.</p>
 <p>This guide uses the <a href="https://github.com/QuackEditor/Quack/blob/20fdefe8b321d4c695dee4bfd01a0bd828ec70cd/extensions/sdk/quack.d.ts">API 7 SDK</a>. Use matching builds of <code>quack</code>, <code>quack-ext</code> and <code>quack-webview</code>. The <a href="/extensions/docs/api/quack/">generated reference</a> follows stable Quack releases.</p>
 <h2 id="declare-a-page-and-a-program">Declare a page and a program</h2>
 <p>Try a round trip without an account or model. The example runs <code>cat</code> in the project directory. It echoes each line of JSON so you can watch messages travel through the extension. Start with <code>quack-ext new echo</code>, replace <code>quack.json</code> and <code>src/main.ts</code>, add <code>chat.html</code> at the root and replace the starter test with the <a href="/extensions/docs/webviews/#editorwebview">test below</a>.</p>
@@ -285,7 +285,7 @@
 <li><code>onMessage(value)</code> receives one parsed JSON value at a time from standard output. Keep logs on standard error. Each JSON line can be up to 1 MiB. Invalid output ends the program.</li>
 <li><code>await child.stop()</code> requests termination. The optional <code>onExit(reason)</code> reports an exit while the view remains open.</li>
 </ul>
-<p>For a real agent, translate specific page actions into protocol requests. <a href="https://github.com/QuackEditor/quack-ext-ai/blob/main/src/chat.ts">Quackie’s Codex session</a> handles streaming, cancellation and approvals. It keeps the thread ID in the extension and sends presentation state to the page.</p>
+<p>For a real agent, translate specific page actions into protocol requests. <a href="https://github.com/QuackEditor/quack-ext-quackie/blob/main/src/chat.ts">Quackie’s Codex session</a> handles streaming, cancellation and approvals. It keeps the thread ID in the extension and sends presentation state to the page.</p>
 <h2 id="editorwebview">editor.webView</h2>
 <p>Put this test in <code>src/main.test.ts</code>. The fake editor starts no browser or executable. Use <code>page.postMessage</code> to simulate page input and <code>page.output</code> to simulate a reply from the program.</p>
 <pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">import</span> <span class="p">{</span> <span class="nx">assert</span><span class="p">,</span> <span class="nx">editor</span><span class="p">,</span> <span class="nx">run</span><span class="p">,</span> <span class="nx">test</span> <span class="p">}</span> <span class="kr">from</span> <span class="s2">&#34;quack/test&#34;</span>

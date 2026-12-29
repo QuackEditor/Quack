@@ -33,6 +33,11 @@ if [ "$1" = build ]; then
     exec "$python" .github/gui/package.py "$target"
 fi
 test "$1" = desktop
+# CI has already collected the build cache. OpenBSD needs this space
+# to extract a second copy of the packaged binaries for desktop tests.
+if [ "$(uname -s)" = OpenBSD ]; then
+    go clean -cache
+fi
 "$python" -c 'from PIL import Image,ImageGrab; print(Image.core.HAVE_XCB)'
 mkdir -p evidence
 # Keep the display alive between glxinfo, Quack and the restart check.

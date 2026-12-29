@@ -918,7 +918,9 @@ In **Appearance → Tabs**, drag **Slant angle** or **Curve radius** to preview 
 
 Turn on **Appearance → Color status bar by project** to give each project a color based on its folder name. Folders with the same name get the same automatic color.
 
-To choose a color for one project, click the palette beside the keyboard mode icon in the status bar. Hover to preview, then click a color to save it for that project. Press `Esc` to cancel. A manual color takes priority until you choose **Use default**, which restores the automatic color or the theme color if automatic coloring is off.
+Click the palette beside the keyboard mode icon to toggle automatic coloring for all projects. The button shows **Automatic** when enabled. Turn it off to restore the saved project color (**Manual**) or the theme color (**Off**).
+
+Hover over a swatch to preview it. Click to save it for this project and turn off automatic coloring, or press `Esc` to cancel. **Use default** clears the saved project color.
 
 **[Keyboard mode](#keyboard-mode)** switches between Regular, Vim and Emacs.
 

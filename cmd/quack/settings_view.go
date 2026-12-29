@@ -115,7 +115,7 @@ func (a *app) projectToggles() []settingToggle {
 }
 
 func (a *app) statusColorToggle() settingToggle {
-	return settingToggle{autoStatusColor, "Color status bar by project", "Uses the project name unless you pick a color.", a.prefs.AutoStatusColor}
+	return settingToggle{autoStatusColor, "Color status bar by project", "Uses the project name instead of saved colors.", a.prefs.AutoStatusColor}
 }
 
 func (a *app) fetchToggle() settingToggle {

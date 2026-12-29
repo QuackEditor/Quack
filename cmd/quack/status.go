@@ -800,7 +800,11 @@ func (a *app) statusMouse(e event, wasY int) bool {
 		a.stopScroll()
 		if s.menu == statusColor {
 			s.focus = 0
-			a.chooseStatusColor(a.colorChoice())
+			if id == colorMode {
+				a.setAutoStatusColor(!a.prefs.AutoStatusColor)
+			} else {
+				a.chooseStatusColor(a.colorChoice())
+			}
 			return true
 		}
 		switch id {

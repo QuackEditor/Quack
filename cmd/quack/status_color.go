@@ -68,8 +68,6 @@ func (a *app) statusPalette() *palette {
 	switch {
 	case choice > 0 && choice < colorDefault:
 		bg = statusSwatches[choice-1]
-	case a.StatusColor != nil && choice != colorDefault:
-		bg = *a.StatusColor & 0xffffff
 	case a.prefs.AutoStatusColor:
 		if cache.root != a.root || cache.automatic == 0 {
 			name := a.title()
@@ -79,6 +77,8 @@ func (a *app) statusPalette() *palette {
 			cache.root, cache.automatic = a.root, projectColor(name)
 		}
 		bg = cache.automatic
+	case a.StatusColor != nil && choice != colorDefault:
+		bg = *a.StatusColor & 0xffffff
 	default:
 		return a.palette
 	}
@@ -95,6 +95,7 @@ const (
 	colorDefault = colorColumns*colorRows + 1
 	colorGrid    = 1
 	colorReset   = 2
+	colorMode    = 3
 )
 
 var statusSwatches = func() [colorColumns * colorRows]ink {
@@ -117,6 +118,7 @@ var statusSwatches = func() [colorColumns * colorRows]ink {
 func (a *app) colorLayout() statusMenuLayout {
 	l := statusMenuLayout{panel: a.statusPopup(a.status.color, 224)}
 	x, y := l.panel.x+18, l.panel.y
+	l.buttons[colorMode] = box{x + 148, y + 8, 104, 30}
 	l.buttons[colorGrid] = box{x, y + 44, colorColumns * colorCell, colorRows * colorCell}
 	l.buttons[colorReset] = box{x + 124, y + 182, 128, 30}
 	return l
@@ -141,20 +143,32 @@ func (a *app) colorChoice() int {
 	return 0
 }
 
+func (a *app) statusColorMode() string {
+	if a.prefs.AutoStatusColor {
+		return "Automatic"
+	}
+	if a.StatusColor != nil {
+		return "Manual"
+	}
+	return "Off"
+}
+
+func (a *app) setAutoStatusColor(enabled bool) {
+	if a.prefs.AutoStatusColor != enabled {
+		p := a.prefs
+		p.AutoStatusColor = enabled
+		a.applyPreferences(p)
+	}
+}
+
 func (a *app) drawColorMenu() {
 	l := a.colorLayout()
 	a.panel(l.panel, 10)
 	grid, reset := l.buttons[colorGrid], l.buttons[colorReset]
 	a.text(grid.x, l.panel.y+28, "Status bar color", a.fg)
 	choice := a.colorChoice()
-	label := "Manual"
-	if choice == colorDefault || choice == 0 && a.StatusColor == nil {
-		label = "Theme"
-		if a.prefs.AutoStatusColor {
-			label = "Automatic"
-		}
-	}
-	a.note(grid.x+grid.w-a.width(&a.small, label), l.panel.y+27, label, a.dim)
+	mode := l.buttons[colorMode]
+	a.actionButton(mode, a.statusColorMode(), plainAction, mode.has(a.mx, a.my), a.status.pressed == colorMode)
 	bg := a.statusPalette().top
 	var selected box
 	for i, c := range statusSwatches {
@@ -183,6 +197,7 @@ func (a *app) chooseStatusColor(choice int) {
 	} else {
 		c := statusSwatches[choice-1]
 		a.StatusColor = &c
+		a.setAutoStatusColor(false)
 	}
 	if a.state != "" {
 		a.checkpointSoon()

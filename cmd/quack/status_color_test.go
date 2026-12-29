@@ -32,7 +32,7 @@ func TestStatusColorPicker(t *testing.T) {
 	a.w, a.h = 540, 300
 	prepareStatusPainter(a)
 	theme := a.palette
-	if a.statusPalette() != theme {
+	if a.statusColorMode() != "Off" || a.statusPalette() != theme {
 		t.Fatal("color should be opt-in")
 	}
 	a.toggleSettings()
@@ -58,7 +58,21 @@ func TestStatusColorPicker(t *testing.T) {
 		}
 		return l
 	}
-	grid := open().buttons[colorGrid]
+	layout := open()
+	mode := layout.buttons[colorMode]
+	for _, enabled := range []bool{false, true} {
+		a.clickAt(mode.x+5, mode.y+5)
+		p, err := loadPreferences()
+		must(t, err)
+		want := theme.top
+		if enabled {
+			want = auto
+		}
+		if p.AutoStatusColor != enabled || a.status.menu != statusColor || a.statusPalette().top != want {
+			t.Fatalf("picker toggle failed for automatic=%t", enabled)
+		}
+	}
+	grid := layout.buttons[colorGrid]
 	a.mouse(event{kind: evMouse, x: grid.x + 2, y: grid.y + 2})
 	if a.statusPalette().top != statusSwatches[0] || a.StatusColor != nil {
 		t.Fatal("preview should not change the project")
@@ -82,15 +96,18 @@ func TestStatusColorPicker(t *testing.T) {
 		a.activate(s.Active)
 	}
 	reopen()
-	if a.statusPalette().top != 0 {
-		t.Fatal("manual color should override automatic after reopening")
+	if a.statusColorMode() != "Manual" || a.statusPalette().top != 0 {
+		t.Fatal("picked color should switch to manual and survive reopening")
 	}
-	a.prefs.AutoStatusColor = false
-	if a.statusPalette().top != 0 {
-		t.Fatal("disabling auto changed a manual color")
+	mode = open().buttons[colorMode]
+	a.clickAt(mode.x+5, mode.y+5)
+	if a.statusColorMode() != "Automatic" || a.statusPalette().top != auto {
+		t.Fatal("automatic should take priority over a saved color")
 	}
-	a.prefs.AutoStatusColor = true
-	open()
+	a.clickAt(mode.x+5, mode.y+5)
+	if a.statusColorMode() != "Manual" || a.statusPalette().top != 0 {
+		t.Fatal("disabling automatic should restore the saved color")
+	}
 	press(a, "Left", 0)
 	press(a, "Space", 0)
 	a.typed(" ")
@@ -102,8 +119,8 @@ func TestStatusColorPicker(t *testing.T) {
 	a.clickAt(reset.x+5, reset.y+5)
 	must(t, a.persist())
 	reopen()
-	if a.StatusColor != nil || a.statusPalette().top != auto {
-		t.Fatal("reset did not restore automatic color")
+	if a.statusColorMode() != "Off" || a.statusPalette().top != theme.top {
+		t.Fatal("reset did not restore theme color")
 	}
 }
 

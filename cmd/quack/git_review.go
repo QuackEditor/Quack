@@ -25,6 +25,7 @@ type reviewData struct {
 }
 
 type gitReview struct {
+	owner   *keptDiff
 	page    *commitOverview // the whole section instead of one file
 	line    int             // target in a file opened from the overview
 	wrap    *wrapLayout
@@ -124,6 +125,9 @@ func (r *gitReview) busy() bool {
 func (a *app) closeReview() {
 	if r := a.review; r != nil {
 		r.cancel()
+		if r.owner != nil {
+			r.owner.row, r.owner.page = r.page.row, nil
+		}
 		a.closeRevision()
 		a.review = nil
 		a.bindEditor()
@@ -142,7 +146,7 @@ func (a *app) refreshReview() {
 	if r := a.review; r != nil {
 		if r.page != nil {
 			r.cancel()
-			a.openChangesOverview(r.item)
+			a.openChangesOverview(r.owner)
 			a.review.page.row = r.page.row
 		} else if f, ok := a.reviewFile(r.item); !ok {
 			a.closeReview()
@@ -160,6 +164,10 @@ func (a *app) openReview(e entry) {
 	if !a.leaveMerge() {
 		return
 	}
+	if e.dir && e.name == "" {
+		a.openChangesTab(e)
+		return
+	}
 	a.closeReview()
 	a.closeRevision()
 	a.endComparison()
@@ -168,10 +176,6 @@ func (a *app) openReview(e entry) {
 	a.changes = diffTracker{}
 	if a.lsp != nil {
 		a.dismissHover()
-	}
-	if e.dir && e.name == "" {
-		a.openChangesOverview(e)
-		return
 	}
 	f, ok := a.reviewFile(e)
 	if !ok {

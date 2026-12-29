@@ -32,12 +32,13 @@ type savedRange struct {
 // A file open from a commit. Its text stays in Git.
 type savedDiff struct {
 	commitRef
-	Path          []byte   `json:",omitempty"` // empty for the overview
-	Label         string   `json:",omitempty"`
-	Row           position `json:",omitempty"` // a line of the newer version
-	Closed        bool     `json:",omitempty"` // the commit is open without a file
-	List          position `json:",omitempty"` // scroll position in the sidebar
-	ReturnChanges bool     `json:",omitempty"`
+	Changes       *savedEntry `json:",omitempty"`
+	Path          []byte      `json:",omitempty"` // empty for the overview
+	Label         string      `json:",omitempty"`
+	Row           position    `json:",omitempty"` // a line of the newer version
+	Closed        bool        `json:",omitempty"` // the commit is open without a file
+	List          position    `json:",omitempty"` // scroll position in the sidebar
+	ReturnChanges bool        `json:",omitempty"`
 }
 
 func rangeRef(r historyRange) commitRef {
@@ -101,11 +102,18 @@ func (d *keptDiff) save() *savedDiff {
 	} else if d.page != nil {
 		d.row = d.page.row
 	}
+	if d.changes != nil {
+		return &savedDiff{Changes: saveEntry(*d.changes), Row: d.row}
+	}
 	return &savedDiff{commitRef: d.ref, Path: []byte(d.path), Label: d.label, Row: d.row}
 }
 
 // The comparison loads once its tab is selected.
 func (s *savedDiff) kept() *keptDiff {
+	if s.Changes != nil {
+		e := entry{dir: true, staged: s.Changes.Staged}
+		return &keptDiff{changes: &e, label: e.gitSection(), row: s.Row}
+	}
 	if !s.valid() || len(s.Path) > 0 && !filepath.IsLocal(string(s.Path)) {
 		return nil
 	}

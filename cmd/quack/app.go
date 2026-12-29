@@ -355,6 +355,9 @@ func (a *app) openMode(name string, preview bool) {
 func (a *app) keepPreview() {
 	if t := a.current(); t != nil && t.Preview {
 		t.Preview = false
+		if t.diff != nil && t.diff.changes != nil {
+			a.checkpointSoon()
+		}
 		a.paint = true
 	}
 }

@@ -117,7 +117,37 @@ func (f *overviewFile) readUntracked(root string, total int) string {
 	return ""
 }
 
-func (a *app) openChangesOverview(e entry) {
+// Both sections share one replaceable preview. Keeping it frees the slot
+// for the other section, without displacing a file or commit preview.
+func (a *app) openChangesTab(e entry) {
+	slot := -1
+	for i, t := range a.Tabs {
+		if t.diff == nil || t.diff.changes == nil {
+			continue
+		}
+		if t.diff.changes.staged == e.staged {
+			a.switchTab(i)
+			return
+		}
+		if t.Preview && !t.Pinned {
+			slot = i
+		}
+	}
+	d := &keptDiff{changes: &e, label: e.gitSection()}
+	t := &tab{Name: overviewTitle(d.label), Untitled: true, Preview: true, diff: d}
+	if slot < 0 {
+		slot = len(a.Tabs)
+		a.Tabs = append(a.Tabs, t)
+	} else {
+		a.Tabs[slot] = t
+		a.tabRow.swapPreview = true
+	}
+	a.activate(slot)
+	a.checkpointSoon()
+}
+
+func (a *app) openChangesOverview(d *keptDiff) {
+	e := *d.changes
 	g := a.git.gitStatus
 	title, count := "Staging area → Working tree", g.workCount
 	if e.staged {
@@ -142,7 +172,8 @@ func (a *app) openChangesOverview(e entry) {
 		}
 		return files, err
 	})
-	a.review = &gitReview{item: e, page: o, cancel: o.cancel, labelAt: gitProgressDeadline()}
+	o.row, d.page = d.row, o
+	a.review = &gitReview{item: e, owner: d, page: o, cancel: o.cancel, labelAt: gitProgressDeadline()}
 	a.hold.wait(a.review.labelAt)
 	a.stopScroll()
 	if a.drag == "overviewSelect" || a.drag == "overviewScroll" {
@@ -153,6 +184,12 @@ func (a *app) openChangesOverview(e entry) {
 
 // Take the same route as the sidebar, even when the file is folded away.
 func (a *app) openChangeFromOverview(name string, line int) {
+	if a.gitView == nil {
+		a.toggleGitView()
+		if a.gitView == nil {
+			return
+		}
+	}
 	a.selectGit(entry{name: name, staged: a.review.item.staged})
 	if a.treeSelect < 0 {
 		return
@@ -177,7 +214,7 @@ func (a *app) overviewStageButton(f *overviewFile, line, y, height int) (box, tr
 		return box{}, treeAction{}
 	}
 	item := entry{name: f.name, staged: r.item.staged}
-	if !a.canStageRow(item) {
+	if !item.staged && a.git.paths[item.name].kind == gitConflict {
 		return box{}, treeAction{}
 	}
 	req := stageRequest{item: item}
@@ -222,6 +259,8 @@ func (a *app) overviewStageAt(o *commitOverview, r overviewRow, x, y int) bool {
 		if file, pin := a.pinnedFile(s); file == r.file {
 			top = pin
 		}
+	} else if i, pin := a.pinnedHunk(s); i >= 0 && o.rows[i] == r {
+		top = pin
 	}
 	b, _ := a.overviewStageButton(f, r.line, top, h)
 	return b.has(x, y)

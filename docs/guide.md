@@ -874,7 +874,9 @@ After closing the editor, reopen the same project and use the sidebar to resume.
 
 Click anywhere else on **Unstaged** or **Staged** to see all the files and changes in that section on one page, even when the list is collapsed. The Unstaged overview compares the staging area with files on disk, including untracked files. Click a file heading to open its comparison, or double-click a line to jump to it. **F7** and **Shift+F7** step through changes across files.
 
-Use **Stage File** or **Unstage File** in a file heading to move the whole file. To move just one block of changes, use **Stage Hunk** or **Unstage Hunk** beside its `@@` heading. In narrow windows these buttons show **+** or **−**. Hunk actions use the saved text shown in the overview and leave unsaved drafts alone. **Stage File** asks before saving an edited draft.
+The two sections share a preview tab. Double-click a section heading or its tab to keep it open. You can then open the other section beside it. Quack restores both previews and kept tabs when you reopen the project.
+
+The current hunk heading stays just below the file heading as you scroll. Use **Stage File** or **Unstage File** in a file heading to move the whole file. To move just one block of changes, use **Stage Hunk** or **Unstage Hunk** beside its `@@` heading. In narrow windows these buttons show **+** or **−**. Hunk actions use the saved text shown in the overview and leave unsaved drafts alone. **Stage File** asks before saving an edited draft.
 
 A partly staged file appears in both sections. For example, if the last commit has `height=100`, the staging area has `height=120` and your draft has `height=140`, the two entries show different comparisons.
 

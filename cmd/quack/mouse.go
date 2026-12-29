@@ -824,6 +824,9 @@ func (a *app) mouse(e event) {
 				} else {
 					a.treeSelect = p.first - 1
 					a.openReview(a.entries[a.treeSelect])
+					if doubleClick && a.showingKept() && a.current().diff.changes != nil {
+						a.keepPreview()
+					}
 					a.focus = "tree"
 				}
 			}

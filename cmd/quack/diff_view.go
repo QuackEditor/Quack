@@ -143,7 +143,13 @@ func (a *app) guestFile() string {
 func (a *app) layoutGuest(space int) int {
 	r := &a.tabRow
 	r.profile = a.prefs.tabProfile(a.barHeight() - tabTop)
-	name := a.overviewName()
+	name, path := a.overviewName(), a.guestFile()
+	if name == "" && path == "" {
+		r.opening = time.Time{}
+	} else if r.view.h > 0 && a.overviewTab.w == 0 && a.guest.w == 0 && r.guest.start.IsZero() && a.syncUI.editor == nil && !r.swapPreview {
+		r.opening = time.Now()
+		r.last = r.opening
+	}
 	if name == "" {
 		if w := a.overviewTab.w; w > 0 {
 			// Everything after the open tabs collapses as one.
@@ -151,15 +157,15 @@ func (a *app) layoutGuest(space int) int {
 			a.guest = box{}
 		}
 		a.overviewTab = box{}
-		return a.layoutFileGuest(space)
+		return a.layoutFileGuest(space, path, true)
 	}
 	a.tabRow.overview = name
 	room := space / 2
-	if a.guestFile() != "" {
+	if path != "" {
 		room = space / 3
 	}
-	w := a.guestWidth(name, room)
-	end := a.layoutFileGuest(max(0, space-w+r.profile.overlap))
+	w := r.openingWidth(a.guestWidth(name, room))
+	end := a.layoutFileGuest(max(0, space-w+r.profile.overlap), path, false)
 	x := a.Width + max(0, min(r.view.w, r.extent)-r.profile.overlap)
 	a.overviewTab = box{x, tabTop, w, a.barHeight() - tabTop}
 	a.guest.x += w - r.profile.overlap
@@ -175,9 +181,17 @@ func (a *app) guestWidth(name string, room int) int {
 	return clamp(a.width(&a.italic, name)+tabLabel+tabEnd, tabMin, min(260, max(tabMin, room-pad))) + pad
 }
 
+func (r *tabStrip) openingWidth(width int) int {
+	if r.opening.IsZero() {
+		return width
+	}
+	progress := tabProgress(r.last, r.opening, tabResizeTime)
+	return r.profile.overlap + int(math.Round(float64(width-r.profile.overlap)*progress))
+}
+
 // It stays in view when the open tabs scroll.
-func (a *app) layoutFileGuest(space int) int {
-	r, path := &a.tabRow, a.guestFile()
+func (a *app) layoutFileGuest(space int, path string, first bool) int {
+	r := &a.tabRow
 	w := 0
 	if path != "" {
 		title := filepath.Base(path)
@@ -187,6 +201,9 @@ func (a *app) layoutFileGuest(space int) int {
 			w = a.diffTabWidth(space, a.width(&a.files, title))
 		} else {
 			w = a.guestWidth(title, space/2)
+		}
+		if first {
+			w = r.openingWidth(w)
 		}
 		r.guest = closingGuest{path: path, title: title}
 	} else if a.guest.w > 0 {
@@ -292,9 +309,15 @@ func (a *app) drawGuest() {
 	mid := b.y + b.h/2
 	path := a.guestFile()
 	a.tabShape(a.tabRow.profile, b, a.bg, a.blue.opacity(45), true)
+	clip := a.clip
+	a.clip = b
+	defer func() { a.clip = clip }()
 	b = a.tabRow.profile.content(b)
 	a.fileIcon(b.x+tabIcon, mid, path)
 	close := a.guestClose()
+	if close.w == 0 {
+		return
+	}
 	a.closeButton(close, a.overTool(close))
 	x := b.x + tabLabel
 	a.label(&a.italic, x, mid+a.fileBaseline, a.fitName(&a.italic, a.tabRow.guest.title, close.x-x), a.fg)

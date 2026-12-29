@@ -97,6 +97,8 @@ func TestGuestTab(t *testing.T) {
 			t.Fatal("guest tab over an open file", a.guest)
 		}
 		a.review = &gitReview{item: entry{name: "docs/guide.md", staged: true}, cancel: func() {}}
+		a.layoutGuest(space)
+		a.animateTabs(a.tabRow.last.Add(tabResizeTime))
 		end := a.layoutGuest(space)
 		if a.guest.w == 0 || a.guest.x < a.Width || a.guest.x+a.guest.w != a.Width+end || end > space {
 			t.Fatal("guest tab out of place", w, a.guest, end, space)
@@ -119,7 +121,16 @@ func TestGuestTabCollapse(t *testing.T) {
 	for _, reopen := range []bool{false, true} {
 		a.review = &gitReview{item: entry{name: "docs/guide.md", staged: true}, cancel: func() {}}
 		a.layoutGuest(space)
+		opened := r.last
+		a.animateTabs(opened.Add(tabResizeTime / 2))
+		a.layoutGuest(space)
+		half := a.guest.w
+		a.animateTabs(opened.Add(tabResizeTime))
+		a.layoutGuest(space)
 		open := a.guest
+		if half <= tabOverlap || half >= open.w {
+			t.Fatal("guest did not expand smoothly", half, open)
+		}
 		b := a.guestClose()
 		a.guestPress(event{kind: evDown, button: 1, x: b.x + 4, y: b.y + 4})
 		a.layoutGuest(space)

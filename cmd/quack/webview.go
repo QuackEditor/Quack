@@ -331,7 +331,10 @@ func (a *app) reserveWebSide() {
 		if v.requested == 0 {
 			v.requested = 360
 		}
-		v.width = min(max(230, v.requested), max(a.w/3, a.w-450))
+		// Leave 300 pixels for editing when possible. On narrow windows
+		// let WebKit use up to a third of the remaining space.
+		available := max(0, a.w-a.Width)
+		v.width = min(max(230, v.requested), max(available/3, available-300))
 		a.w -= v.width
 	}
 }

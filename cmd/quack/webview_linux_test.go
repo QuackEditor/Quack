@@ -128,6 +128,28 @@ func TestWebViewWordKeys(t *testing.T) {
 	}
 }
 
+func TestWebViewKeepsProjectSidebarWidth(t *testing.T) {
+	a := scrollApp()
+	a.w, a.SidebarShare = 1200, .25
+	a.layoutSidebars()
+	a.web.client = &webClient{}
+	a.web.panes[webSide] = &webPane{}
+	for _, width := range []int{360, 500, 900, 250} {
+		a.w, a.web.requested = 1200, width
+		a.layoutSidebars()
+		if a.Width != 300 || a.w-a.Width != 900-min(width, 600) {
+			t.Fatalf("requested %d, project %d, editor %d", width, a.Width, a.w-a.Width)
+		}
+	}
+	a.resizeSidebar(420)
+	a.web.panes[webSide] = nil
+	a.w = 1200
+	a.layoutSidebars()
+	if a.Width != 420 || a.w != 1200 {
+		t.Fatalf("after closing WebKit, project %d, window %d", a.Width, a.w)
+	}
+}
+
 func TestWebViewResizeReset(t *testing.T) {
 	a := scrollApp()
 	a.scale, a.w, a.h = 1.5, 1400, 700

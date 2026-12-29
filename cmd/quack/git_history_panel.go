@@ -76,7 +76,7 @@ func (a *app) resizeGraphPanel(height int) {
 	a.GraphShare = float64(clamp(height, least, most)) / float64(max(1, space))
 }
 
-// The panel's header, with the search button at its right end.
+// The panel's header, with search and Git controls on the right.
 func (a *app) graphBar() box {
 	if h := a.graphPanelHeight(); h > 0 {
 		return box{0, a.contentBottom() - h, a.Width, gitHeaderHeight}
@@ -84,11 +84,19 @@ func (a *app) graphBar() box {
 	return box{}
 }
 
-func (a *app) graphSearchButton() box {
+func (a *app) graphRightButton() box {
 	if b := a.graphBar(); b.h > 0 {
 		return box{a.Width - 28, b.y, 24, b.h}
 	}
 	return box{}
+}
+
+func (a *app) graphSearchButton() box {
+	b := a.graphRightButton()
+	if b.w > 0 && a.syncReady() {
+		b.x -= b.w
+	}
+	return b
 }
 
 // Where the panel's edge meets the sidebar's, one drag resizes both.
@@ -222,14 +230,22 @@ func (a *app) pollGraph() {
 	}
 }
 
+// The divider covers the first device pixel. Center in the remaining
+// button face, even when the header scales to an odd pixel height.
+func (a *app) gitHeaderIcon(b box, icon symbol, on bool) {
+	over := a.overSidebar(b)
+	a.toolFace(b, over, on)
+	r := a.drawRect(b)
+	a.iconAt(icon, r.x+r.w/2, r.y+(r.h+1)/2, a.toolInk(over, on))
+}
+
 func (a *app) drawGraphPanel() {
 	b := a.graphBar()
 	if b.h == 0 {
 		return
 	}
 	a.fill(b.x, b.y, b.w, b.h, a.top)
-	search := a.graphSearchButton()
-	a.toolIcon(search, iconSearch, a.overSidebar(search), false)
+	a.gitHeaderIcon(a.graphSearchButton(), iconGraphSearch, false)
 	if p := a.graphPane(); p.pos != nil {
 		a.drawCommits(p.scrollList)
 	}

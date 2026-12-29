@@ -261,9 +261,8 @@ func (a *app) syncGear() box {
 	if a.gitView != nil || !a.syncReady() {
 		return box{}
 	}
-	if search := a.graphSearchButton(); search.w > 0 {
-		search.x -= search.w
-		return search
+	if b := a.graphRightButton(); b.w > 0 {
+		return b
 	}
 	return box{4, a.syncHeader(), 24, gitHeaderHeight}
 }
@@ -305,7 +304,7 @@ func (a *app) drawSyncGear() {
 	if a.syncCanCancel() {
 		icon = iconClose
 	}
-	a.toolIcon(b, icon, a.overSidebar(b), a.syncHeight() > 0)
+	a.gitHeaderIcon(b, icon, a.syncHeight() > 0)
 }
 
 // The download icon stands for "Fetched" in front of the time.

@@ -37,6 +37,7 @@ type extensionProgram struct {
 	run       *extensionRun
 	args      []string
 	target    *extbridge.Target
+	stream    *programStream
 	capture   bool
 	lines     []outputLine
 	dir       string
@@ -167,7 +168,7 @@ func extensionProgramPath(name string) (string, error) {
 	return path, err
 }
 
-func (p *extensionProgram) work() (any, error) {
+func (p *extensionProgram) work(c *extensionClient) (any, error) {
 	defer close(p.done)
 	cancelled := extbridge.Errorf(extbridge.Cancelled, "The program was stopped")
 	for _, old := range p.older {
@@ -209,7 +210,10 @@ func (p *extensionProgram) work() (any, error) {
 		cmd.Env = append(os.Environ(), "NO_COLOR=1")
 	}
 	cmd.Stdout, cmd.Stderr = &output, &output // the same, so the order stays
-	cmd.WaitDelay = time.Second               // for a child that keeps the pipe
+	if p.stream != nil {
+		cmd.Stdout, cmd.Stderr = p.stream, p.stream
+	}
+	cmd.WaitDelay = time.Second // for a child that keeps the pipe
 
 	p.mu.Lock()
 	if p.stopped {
@@ -225,7 +229,16 @@ func (p *extensionProgram) work() (any, error) {
 	}
 	var late atomic.Bool
 	timer := time.AfterFunc(programLimit, func() { late.Store(true); p.stop(programGrace) })
+	var drained chan bool
+	if p.stream != nil {
+		drained = make(chan bool, 1)
+		go func() { drained <- p.stream.pump(c, p.call) }()
+	}
 	err = cmd.Wait()
+	if p.stream != nil {
+		close(p.stream.data)
+		output.extra = <-drained
+	}
 	timer.Stop()
 	p.mu.Lock()
 	stopLeftovers(cmd)
@@ -264,6 +277,10 @@ func (c *extensionClient) execFor(a *app, m extbridge.Message, q extbridge.Exec)
 	if r == nil {
 		return
 	}
+	if q.Stream && (r.ext.API < 11 || q.Output != "") {
+		c.reply(m.ID, nil, extbridge.Errorf(extbridge.InvalidArgument, "Streaming requires API 11 and no output channel"))
+		return
+	}
 	var channel *outputChannel
 	if q.Output != "" {
 		if r.ext.API < 11 || extensionText(q.Output, 40) != q.Output {
@@ -294,15 +311,15 @@ func (c *extensionClient) execFor(a *app, m extbridge.Message, q extbridge.Exec)
 				func(args []string) {
 					r.ask, r.picker = 0, nil
 					r.origin = a.extensionOrigin()
-					c.start(a, r, m.ID, q.Program, args, q.Target, channel)
+					c.start(a, r, m.ID, q.Program, args, q.Target, channel, q.Stream)
 				})
 			return
 		}
 	}
-	c.start(a, r, m.ID, q.Program, args, q.Target, channel)
+	c.start(a, r, m.ID, q.Program, args, q.Target, channel, q.Stream)
 }
 
-func (c *extensionClient) start(a *app, r *extensionRun, call uint64, name string, args []string, target *extbridge.Target, channel *outputChannel) {
+func (c *extensionClient) start(a *app, r *extensionRun, call uint64, name string, args []string, target *extbridge.Target, channel *outputChannel, stream bool) {
 	set := &a.extensions.programs
 	p := &extensionProgram{
 		ext: r.ext.ID, name: name, call: call, target: target, capture: channel != nil, run: r, args: args, dir: a.root,
@@ -317,11 +334,18 @@ func (c *extensionClient) start(a *app, r *extensionRun, call uint64, name strin
 	for _, old := range p.older {
 		go old.stop(programGrace)
 	}
+	if stream {
+		p.stream = &programStream{data: make(chan []byte, 2), next: make(chan struct{}, 1), halt: p.halt}
+		p.stream.call.Store(call)
+	}
 	set.add(p, a.saving != nil)
 	go func() {
 		// Without the host, nothing can use the result.
 		detach := context.AfterFunc(c.ctx, func() { p.stop(programGrace) })
-		v, err := p.work()
+		v, err := p.work(c)
+		if stream {
+			call = p.stream.call.Load()
+		}
 		detach()
 		set.remove(p)
 		if len(p.lines) > 0 {
@@ -331,7 +355,9 @@ func (c *extensionClient) start(a *app, r *extensionRun, call uint64, name strin
 				a.outputChanged(channel)
 			})
 		}
-		c.reply(call, v, err)
+		if call != 0 {
+			c.reply(call, v, err)
+		}
 	}()
 }
 

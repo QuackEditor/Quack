@@ -5,7 +5,7 @@
 const reject = (code, message) => { throw { quack: true, code, message } }
 const tests = []
 const hintRuns = new Map()
-let api, state
+let api, state, nextStream = 0
 
 const fresh = () => ({
   webviews: new Map(), annotations: new Map(),
@@ -13,7 +13,7 @@ const fresh = () => ({
   projectStorage: new Map(), drafts: [], changes: [],
   active: undefined, documents: new Map(), files: new Map(), routes: [], requests: [], answers: [],
   outputs: new Map(), notices: [], sounds: [], opened: [], pages: [], refreshed: [], status: null, statusCounts: {}, view: undefined, storage: new Map(),
-  git: undefined, accounts: new Map(), links: [], checkouts: [], pushReviews: 0, ran: [], programs: new Map(), executed: [], targets: [], formats: [], problems: [],
+  git: undefined, accounts: new Map(), links: [], checkouts: [], pushReviews: 0, ran: [], programs: new Map(), streams: new Map(), executed: [], targets: [], formats: [], problems: [],
 })
 state = fresh()
 
@@ -241,13 +241,29 @@ const methods = {
   "quack.run": ({ command }) => { state.ran.push(command); return null },
   "quack.prepareRun": ({ reset }) => reset ? "reset" : "clean",
   "quack.format": ({ action }) => { state.formats.push(action); return null },
-  "quack.exec": ({ program, target, output }) => {
+  "quack.exec": ({ program, target, output, stream }) => {
     state.targets.push(target)
     state.executed.push(program)
     const r = state.programs.get(program)
     if (r === undefined) throw new Error(`The test has no result for the program "${program}". Add one with editor.setProgram().`)
+    if (stream && r?.output) {
+      const id = ++nextStream
+      state.streams.set(id, { result: r, offset: 0 })
+      return methods["quack.readOutput"]({ stream: id })
+    }
     if (r && output) state.outputs.set(output, (state.outputs.get(output) || "") + (r.output || ""))
     return r === null ? null : { code: r.code || 0, output: r.output || "", truncated: !!r.truncated }
+  },
+  "quack.readOutput": ({ stream, stop }) => {
+    const entry = state.streams.get(stream)
+    const { result, offset } = entry
+    if (!stop && offset < result.output.length) {
+      const newline = result.output.indexOf("\n", offset + 65535)
+      entry.offset = newline < 0 ? result.output.length : newline + 1
+      return { stream, text: result.output.slice(offset, entry.offset) }
+    }
+    state.streams.delete(stream)
+    return { code: result.code || 0, output: "", truncated: !!result.truncated }
   },
   "ui.setAnnotations": batch => {
     if (!batch) return void state.annotations.clear()

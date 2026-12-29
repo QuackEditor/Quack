@@ -27,7 +27,7 @@ const directoryURL = "https://quackeditor.com/extensions/"
 
 type page struct {
 	Title, Description, Path string
-	ShareURL, ShareAlt       string
+	URL, ShareURL, ShareAlt  string
 	Categories               []string
 	Entries                  []registry.Entry
 	Detail                   *registry.Entry
@@ -36,13 +36,11 @@ type page struct {
 	Doc                      *document
 }
 
-func (p page) URL() string { return directoryURL + p.Path }
-
 // html/template serializes this value in the JSON-LD script, including any
 // quotes or HTML in names and descriptions supplied by extension authors.
 func (p page) StructuredData() map[string]any {
 	data := map[string]any{
-		"@context": "https://schema.org", "url": p.URL(),
+		"@context": "https://schema.org", "url": p.URL,
 		"description": p.Description, "image": p.ShareURL,
 	}
 	if p.Doc != nil {
@@ -67,6 +65,9 @@ func (p page) StructuredData() map[string]any {
 	}
 	data["@type"] = "CollectionPage"
 	data["name"] = p.Title
+	if len(p.Entries) == 0 {
+		return data
+	}
 	items := make([]map[string]any, len(p.Entries))
 	for i, e := range p.Entries {
 		items[i] = map[string]any{
@@ -104,7 +105,7 @@ func generateSite(idx *registry.Index, root, source, docs string) error {
 		"image": func(hash string) string {
 			return "/extensions/images/" + hash + ".png"
 		},
-	}).ParseFS(site, "site/directory.html", "site/docs.html", "themes/index.html")
+	}).ParseFS(site, "site/directory.html", "site/docs.html", "site/metadata.html", "themes/index.html")
 	if err != nil {
 		return err
 	}
@@ -185,6 +186,7 @@ func generateSite(idx *registry.Index, root, source, docs string) error {
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 `)
 	for _, p := range pages {
+		p.URL = directoryURL + p.Path
 		p.Navigation, p.Support = navigation, support
 		p.HasDocs = docs != ""
 		path := filepath.Join(dir, p.Path)
@@ -203,7 +205,7 @@ func generateSite(idx *registry.Index, root, source, docs string) error {
 		if err := os.WriteFile(filepath.Join(path, "index.html"), buf.Bytes(), 0644); err != nil {
 			return err
 		}
-		fmt.Fprintf(&sitemap, "  <url><loc>%s</loc></url>\n", p.URL())
+		fmt.Fprintf(&sitemap, "  <url><loc>%s</loc></url>\n", p.URL)
 	}
 	for name, b := range assets {
 		if err := os.WriteFile(filepath.Join(dir, name), b, 0644); err != nil {
@@ -235,11 +237,25 @@ func writeGallery(dir string, tmpl *template.Template, navigation, support templ
 		return err
 	}
 	menu := strings.Replace(string(navigation), "</a>", "</a>"+controls.String(), 1)
-	if err := tmpl.ExecuteTemplate(&html, "index.html", page{Navigation: template.HTML(menu), Support: support}); err != nil {
-		return err
-	}
 	assets, err := fs.Sub(site, "themes/site")
 	if err != nil {
+		return err
+	}
+	share, err := fs.ReadFile(assets, "share.jpg")
+	if err != nil {
+		return err
+	}
+	const galleryURL = "https://quackeditor.com/themes/"
+	gallery := page{
+		Title:       "Quack Themes",
+		Description: "Preview light and dark themes for the Quack code editor. Compare up to three themes side by side and save your favorites.",
+		URL:         galleryURL,
+		ShareURL:    shareImageURL(galleryURL, share),
+		ShareAlt:    "Quack Themes showing the same Go code in Nord, Gruvbox Light and Monokai",
+		Navigation:  template.HTML(menu),
+		Support:     support,
+	}
+	if err := tmpl.ExecuteTemplate(&html, "index.html", gallery); err != nil {
 		return err
 	}
 	if err := os.RemoveAll(dir); err != nil {

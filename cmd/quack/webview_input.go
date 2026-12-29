@@ -53,14 +53,6 @@ func (a *app) webKey(e event) bool {
 			} else {
 				a.closePage()
 			}
-		case "L":
-			if v.state == "ready" {
-				a.webAddress(p)
-			}
-		case "R":
-			if p.extension == nil {
-				v.send(p.id, "reload")
-			}
 		case "V":
 			text := clipboard()
 			if len(text) > 1<<20 {
@@ -142,7 +134,7 @@ func (a *app) webMouse(e event) bool {
 			continue
 		}
 		b := p.area
-		address, reload, close, action, guide := p.controls(v.sandboxHelp)
+		_, move, close, action, guide := p.controls(v.sandboxHelp)
 		if a.drag == "" && e.y >= b.y-webBar && e.y < b.y && e.x >= b.x && e.x < b.x+b.w {
 			if a.win != nil {
 				a.win.pointer(cursorHand)
@@ -155,17 +147,12 @@ func (a *app) webMouse(e event) bool {
 					} else {
 						a.closeWeb(slot)
 					}
-				} else if p.extension != nil && reload.has(e.x, e.y) {
+				} else if move.has(e.x, e.y) {
 					if err := a.moveWeb(slot); err != nil {
 						a.message(err.Error())
 					}
 				} else if v.state == "ready" {
 					a.focusWeb(slot)
-					if address.has(e.x, e.y) {
-						a.webAddress(p)
-					} else if reload.has(e.x, e.y) {
-						v.send(p.id, "reload")
-					}
 				}
 			}
 			return true

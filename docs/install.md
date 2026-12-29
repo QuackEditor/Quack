@@ -66,7 +66,7 @@ sudo apt install libgl1 libegl1 libx11-6 libxext6 libxi6 libxrandr2 libxcursor1 
   libharfbuzz0b libfreetype6 fonts-noto-color-emoji fonts-firacode fonts-dejavu-core fontconfig libglib2.0-bin zenity
 ```
 
-For [WebViews](guide.md#webview-prototype), keep `quack-webview` beside `quack`. Quack offers to download WebKit on first use. If you installed from the archive or skipped recommended packages on Ubuntu or Debian, install these dependencies too.
+For [WebViews](guide.md#extension-webviews), keep `quack-webview` beside `quack`. Quack offers to download WebKit on first use. If you installed from the archive or skipped recommended packages on Ubuntu or Debian, install these dependencies too.
 
 ```sh
 sudo apt install bubblewrap xdg-dbus-proxy xz-utils libsoup-3.0-0 libatk-bridge2.0-0t64 \

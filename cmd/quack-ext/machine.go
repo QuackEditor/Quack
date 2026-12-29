@@ -335,6 +335,10 @@ func (m *machine) allowed(method string) error {
 		return extbridge.Errorf(extbridge.PermissionDenied, "Declare WebViews with API 7")
 	}
 	switch method {
+	case "ui.playSound":
+		if m.manifest.API < 12 {
+			return extbridge.Errorf(extbridge.PermissionDenied, method+" requires API 12")
+		}
 	case "ui.output", "view.buttons":
 		if m.manifest.API < 11 {
 			return extbridge.Errorf(extbridge.PermissionDenied, method+" requires API 11")

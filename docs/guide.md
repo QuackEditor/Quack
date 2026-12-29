@@ -13,7 +13,7 @@ On Linux, run `make` once before opening the checkout in an editor. Go commands 
 For a Linux build, use Go 1.27 or newer with cgo, a C compiler, pkg-config, SDL3, Wayland client, X11, Xext, XInput, HarfBuzz and FreeType development headers, OpenGL 3.3 and ripgrep. On Ubuntu with Go already installed, the build and run commands are
 
 ```sh
-sudo apt install build-essential pkg-config cmake curl libgl-dev libegl-dev libx11-dev libxext-dev libxi-dev libxrandr-dev libxcursor-dev \
+sudo apt install build-essential pkg-config cmake curl libasound2-dev libpulse-dev libgl-dev libegl-dev libx11-dev libxext-dev libxi-dev libxrandr-dev libxcursor-dev \
   libxfixes-dev libxss-dev libxtst-dev libwayland-dev libxkbcommon-dev libdbus-1-dev libibus-1.0-dev ripgrep xdg-utils \
   libharfbuzz-dev libfreetype-dev libglib2.0-dev fonts-noto-color-emoji fonts-firacode fonts-dejavu-core fontconfig libglib2.0-bin
 make

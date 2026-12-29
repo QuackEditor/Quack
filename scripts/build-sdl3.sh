@@ -22,7 +22,7 @@ fi
 cmake -S "$work/SDL-release-$version" -B "$work/build" \
     -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$PWD/.sdl3" -DCMAKE_INSTALL_LIBDIR=lib \
     -DSDL_SHARED=ON -DSDL_STATIC=OFF -DSDL_RPATH=OFF -DSDL_TEST_LIBRARY=OFF \
-    -DSDL_AUDIO=OFF -DSDL_CAMERA=OFF -DSDL_JOYSTICK=OFF -DSDL_HAPTIC=OFF -DSDL_SENSOR=OFF \
+    -DSDL_AUDIO=ON -DSDL_CAMERA=OFF -DSDL_JOYSTICK=OFF -DSDL_HAPTIC=OFF -DSDL_SENSOR=OFF \
     -DSDL_GPU=OFF -DSDL_RENDER=OFF -DSDL_VULKAN=OFF -DSDL_KMSDRM=OFF "$@"
 grep -q '^#define SDL_VIDEO_OPENGL_GLX 1' "$work/build/include-config-release/build_config/SDL_build_config.h"
 cmake --build "$work/build" --parallel "${CMAKE_BUILD_PARALLEL_LEVEL:-4}" --target install

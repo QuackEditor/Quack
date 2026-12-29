@@ -22,6 +22,7 @@ async function useEditor(ctx: CommandContext): Promise<void> {
   const choice = await ctx.pick([{ label: "One", value: 1, note: "first" }, { label: "Two", value: 2 }], { title: "Pick" })
   const name = await ctx.prompt({ title: "Name", value: "x" })
   await ui.notify(`${choice?.toFixed(1)} ${name?.toUpperCase()}`)
+  await ui.playSound("completion")
   await ui.setStatus({ text: "Done", command: "editor" })
   const out = ctx.output("Build")
   await out.clear()

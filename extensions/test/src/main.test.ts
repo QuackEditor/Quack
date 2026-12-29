@@ -57,6 +57,7 @@ test("editor", async () => {
   assert.equal(editor.selections("a.txt"), [line(0, 2, 3), line(0, 0, 1)])
   assert.equal(editor.ran, ["save"])
   assert.equal(editor.notices, [{ text: "2.0 ME", level: "info" }])
+  assert.equal(editor.sounds, ["completion"])
   assert.equal(editor.status, { text: "Done", command: "editor" })
   assert.equal(editor.statusCounts, { edits: 1 })
   assert.equal(editor.pages, [{ title: "Page", markdown: "# A" }])

@@ -226,6 +226,7 @@ import (
 )
 
 type window struct {
+	sounds                  soundPlayer
 	webThumbLoc             [4]C.GLint
 	lastWebThumb            [4][4]float32
 	handle                  *C.SDL_Window
@@ -705,6 +706,7 @@ func (w *window) close() {
 }
 
 func (w *window) destroy() {
+	w.sounds.close()
 	C.removeWayland(w.wayland)
 	C.removeTouchpad(w.touchpad)
 	C.removeX11(w.x11)

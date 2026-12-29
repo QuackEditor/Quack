@@ -440,6 +440,23 @@ func (c *extensionClient) handle(m extbridge.Message) func(*app) {
 	switch m.Method {
 	case "inlineHints.readLines":
 		return c.hintRead(m)
+	case "ui.playSound":
+		var q struct{ Name string }
+		if err := parse(&q); err != nil {
+			return refuse(err)
+		}
+		var notes [2]int
+		switch q.Name {
+		case "completion":
+			notes = [2]int{660, 988}
+		case "notification":
+			notes = [2]int{784, 784}
+		case "warning":
+			notes = [2]int{587, 440}
+		default:
+			return refuse(extbridge.Errorf(extbridge.InvalidArgument, "Unknown sound"))
+		}
+		return func(a *app) { a.win.playSound(notes); c.reply(m.ID, nil, nil) }
 	case "ui.notify":
 		var q extbridge.Notice
 		if err := parse(&q); err != nil {

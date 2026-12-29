@@ -958,3 +958,21 @@ export function activate() {
 		}
 	}
 }
+
+func TestPlaySound(t *testing.T) {
+	w := open(t, program(`try {await ui.playSound()}catch(e){await ui.notify(e.code)}`))
+	w.expect("go", "PermissionDenied")
+	dir := extension(t, strings.Replace(testManifest, `"api":1`, `"api":12`, 1), map[string]string{"src/main.ts": program(`await ui.playSound();await ui.playSound("warning")`)})
+	w = connect(t, dir, t.TempDir())
+	id := w.run("go")
+	for _, name := range []string{"completion", "warning"} {
+		m := w.receive()
+		if m.Method != "ui.playSound" || string(m.Data) != `{"name":"`+name+`"}` {
+			t.Fatal(m.Method, string(m.Data), m.Error)
+		}
+		w.send(extbridge.Message{ID: m.ID, Kind: extbridge.Reply})
+	}
+	if _, err := w.finish(id); err != nil {
+		t.Fatal(err)
+	}
+}

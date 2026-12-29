@@ -344,15 +344,14 @@ func (a *app) rebaseRecent(s syncSnapshot) {
 		if err != nil {
 			return "", "", err
 		}
-		local, err := gitRun(ctx, s.Root, "", "rev-list", s.Head, "--not", "--remotes")
-		if err != nil {
-			return "", "", err
+		var unpublished map[string]bool
+		if len(s.Remotes) != 0 {
+			unpublished, err = unpublishedCommits(ctx, s.Root, s.Head)
+			if err != nil {
+				return "", "", err
+			}
 		}
-		unpublished := map[string]bool{}
-		for _, id := range strings.Fields(local) {
-			unpublished[id] = true
-		}
-		base, some := s.Head, unpublished[s.Head] && len(s.Remotes) > 0
+		base, some := s.Head, unpublished[s.Head]
 		for i, line := range strings.Split(out, "\n") {
 			ids := strings.Fields(line)
 			if len(ids) > 2 || some && !unpublished[ids[0]] || !some && i == recentCommits {

@@ -243,3 +243,22 @@ func TestSyncRebaseAbortedElsewhere(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+func TestSyncRebaseWindow(t *testing.T) {
+	root, _ := gitFixture(t)
+	const entry = "commit refs/heads/test/main\ncommitter Quack <test@example.com> 1700000000 +0000\ndata 1\nx\n\n"
+	ctx := t.Context()
+	_, err := gitRun(ctx, root, strings.Repeat(entry, maxRebase+1), "fast-import", "--quiet")
+	must(t, err)
+	s := snapshotFor(t, root)
+	if _, err := readRebase(ctx, s, ""); err == nil || !strings.Contains(err.Error(), "limit") {
+		t.Fatal("expected a limit error", err)
+	}
+	first, err := gitRun(ctx, root, "", "rev-list", "--max-parents=0", "HEAD")
+	must(t, err)
+	list, err := readRebase(ctx, s, first)
+	must(t, err)
+	if len(list) != maxRebase || list[0].published || list[maxRebase-1].id != s.Head {
+		t.Fatal("lost the boundary commit", len(list))
+	}
+}

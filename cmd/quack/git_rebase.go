@@ -33,6 +33,21 @@ func (c rebaseCommit) subject() string {
 // A longer list is of no use to anyone, and Git would replay all of it.
 const maxRebase = 500
 
+// The picker can only use the first maxRebase commits. In a repository
+// without a remote the full list could be the entire history.
+func unpublishedCommits(ctx context.Context, root string, span ...string) (map[string]bool, error) {
+	args := append([]string{"rev-list", "-n" + strconv.Itoa(maxRebase)}, span...)
+	local, err := gitRun(ctx, root, "", append(args, "--not", "--remotes")...)
+	if err != nil {
+		return nil, err
+	}
+	unpublished := map[string]bool{}
+	for id := range strings.FieldsSeq(local) {
+		unpublished[id] = true
+	}
+	return unpublished, nil
+}
+
 // List the commits after base, oldest first. Without a base, start at the
 // first commit of the history.
 func readRebase(ctx context.Context, s syncSnapshot, base string) ([]rebaseCommit, error) {
@@ -40,24 +55,21 @@ func readRebase(ctx context.Context, s syncSnapshot, base string) ([]rebaseCommi
 	if base != "" {
 		span = append(span, "^"+base)
 	}
-	args := []string{"log", "-z", "--reverse", "--topo-order", "--no-show-signature", "--no-notes", "--no-color", "--format=%H%x00%P%x00%an%x00%ae%x00%ct%x00%B"}
+	// Ask for one extra commit to distinguish the limit from an exact fit.
+	args := []string{"log", "-z", "-n" + strconv.Itoa(maxRebase+1), "--reverse", "--topo-order", "--no-show-signature", "--no-notes", "--no-color", "--format=%H%x00%P%x00%an%x00%ae%x00%ct%x00%B"}
 	out, err := gitCommand(ctx, s.Root, append(append(args, span...), "--")...).Output()
 	if err != nil {
 		return nil, err
 	}
-	local, err := gitRun(ctx, s.Root, "", append(append([]string{"rev-list"}, span...), "--not", "--remotes")...)
+	unpublished, err := unpublishedCommits(ctx, s.Root, span...)
 	if err != nil {
 		return nil, err
-	}
-	unpublished := map[string]bool{}
-	for _, id := range strings.Fields(local) {
-		unpublished[id] = true
 	}
 	fields := strings.Split(strings.TrimSuffix(string(out), "\x00"), "\x00")
 	var list []rebaseCommit
 	for ; len(fields) >= 6; fields = fields[6:] {
 		id := fields[0]
-		if len(strings.Fields(fields[1])) > 1 {
+		if strings.Contains(fields[1], " ") {
 			return nil, fmt.Errorf("Start after merge %.7s · its commits can't be reordered", id)
 		}
 		if len(list) == maxRebase {

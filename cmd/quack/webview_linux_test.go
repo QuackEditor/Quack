@@ -311,3 +311,53 @@ func TestWebProcessLinesAndCancellation(t *testing.T) {
 		t.Fatal("did not terminate")
 	}
 }
+
+func TestReloadExtensionWebSide(t *testing.T) {
+	helper := webHelper
+	webHelper = func() string { return "quack-webview" }
+	defer func() { webHelper = helper }()
+	a := manifestApp(t, `{"id":"test.chat","name":"Chat","version":"1.0.0","api":7,"main":"chat.ts","commands":{"show":{"title":"Show"}},"webviews":{"chat":{"entry":"chat.html","title":"Chat"}}}`)
+	x := &a.extensions
+	ext := x.installed[0]
+	a.allowExtension(ext)
+	x.client = newExtensionClient()
+	a.web.panes[webSide] = &webPane{id: 2, extension: &extensionWeb{owner: ext, client: x.client, name: "chat"}}
+	a.web.generation = 1
+	a.focus = "web"
+	a.web.focus = webSide
+	reload := func() *extensionClient {
+		a.reloadExtensions()
+		c := newExtensionClient()
+		x.client, x.runs = c, make(map[uint64]*extensionRun)
+		waitExtensions(t, a, "reload", func() bool { return x.scanning == nil })
+		return c
+	}
+	c := reload()
+	if len(c.out) != 1 {
+		t.Fatal("expected a single request to reopen chat")
+	}
+	m := <-c.out
+	var q extbridge.Run
+	must(t, json.Unmarshal(m.Data, &q))
+	if m.Method != extbridge.WebMessage || q.Action != "reopen" || q.View != "chat" || m.Extension != ext.ID {
+		t.Fatal(m, q)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	a.web.client = &webClient{ctx: ctx, cancel: cancel, out: make(chan string, 8)}
+	a.doc().version++ // editing during activation must not cancel the restore
+	c.webRequest(extbridge.Message{ID: 1, Method: "webviews.show", Extension: ext.ID, Data: extbridge.Data(webRequest{Run: m.ID, View: q.View, Location: "right", HTML: "new"})})(a)
+	p := a.web.panes[webSide]
+	if p == nil || p.extension.owner != x.installed[0] || p.extension.owner == ext || p.extension.html != "new" || a.focus != "code" {
+		t.Fatal("failed to restore the refreshed sidebar in the background", p, a.focus)
+	}
+	a.finishExtension(m.ID, nil)
+	a.Extensions = nil
+	if len(reload().out) != 0 || a.web.panes[webSide] != nil {
+		t.Fatal("reopened without approval")
+	}
+	a.allowExtension(ext)
+	if len(reload().out) != 0 {
+		t.Fatal("reopened a closed sidebar")
+	}
+}

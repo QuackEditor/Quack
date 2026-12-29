@@ -19,6 +19,32 @@ type extensionWeb struct {
 	theme             webTheme
 }
 
+type savedWebSide struct {
+	owner, view string
+	generation  int
+}
+
+// Ask the new host for the packaged page without repeating the command
+// that opened it. A different browser opened during reload takes priority.
+func (a *app) reopenWebSide() {
+	x := &a.extensions
+	s := x.reopenSide
+	x.reopenSide = nil
+	if s == nil || a.web.generation != s.generation || a.web.panes[webSide] != nil {
+		return
+	}
+	ext := x.byID(s.owner)
+	if ext == nil || !a.extensionAllowed(ext) {
+		return
+	}
+	if spec, ok := ext.WebViews[s.view]; ok {
+		q := extbridge.Run{View: s.view, Action: "reopen"}
+		if id := a.launchExtension(ext, spec.Title, extbridge.WebMessage, q); id != 0 {
+			x.runs[id].reopenSide = s
+		}
+	}
+}
+
 type webTheme struct {
 	palette    *palette
 	sans, mono string
@@ -153,7 +179,18 @@ func (c *extensionClient) webRequest(m extbridge.Message) func(*app) {
 			if q.Location == "tab" {
 				slot = webTab
 			}
-			p, err := a.showExtensionWeb(slot, &extensionWeb{owner: r.ext, name: q.View, title: spec.Title, html: q.HTML, client: c})
+			w := &extensionWeb{owner: r.ext, name: q.View, title: spec.Title, html: q.HTML, client: c}
+			if s := r.reopenSide; s != nil {
+				if slot != webSide || q.View != s.view || a.web.generation != s.generation || a.web.panes[webSide] != nil {
+					fail(extbridge.Cancelled, "The sidebar changed")
+					return
+				}
+				a.createWeb(webSide, w)
+				a.paint = true
+				c.reply(m.ID, a.web.panes[webSide].id, nil)
+				return
+			}
+			p, err := a.showExtensionWeb(slot, w)
 			if err != nil {
 				c.reply(m.ID, nil, err)
 				return

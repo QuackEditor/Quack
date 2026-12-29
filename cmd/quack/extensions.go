@@ -99,6 +99,7 @@ type extensionStatus struct {
 // Everything here belongs to the UI thread, except for the client's channels.
 type extensionStore struct {
 	webWorkers sync.WaitGroup
+	reopenSide *savedWebSide
 	hint       *hintRequest
 	hintWork   chan func(*app)
 	link       string // waits for a local project and an idle prompt
@@ -135,6 +136,7 @@ type extensionStore struct {
 
 type extensionRun struct {
 	web          *webPane
+	reopenSide   *savedWebSide
 	selection    *selectionSnapshot
 	view         *extensionView
 	cancelled    bool
@@ -712,6 +714,11 @@ func (c *extensionClient) running(a *app, m extbridge.Message, id uint64) *exten
 		c.reply(m.ID, nil, extbridge.Errorf(extbridge.Cancelled, "The command has finished"))
 		return nil
 	}
+	// Restoring the existing sidebar never takes focus, even if the user
+	// started typing while the new host was activating.
+	if r.reopenSide != nil && m.Method == "webviews.show" {
+		return r
+	}
 	if r.origin != a.extensionOrigin() || !a.undisturbed() {
 		c.reply(m.ID, nil, extbridge.Errorf(extbridge.UserMoved, "The user went on to something else"))
 		return nil
@@ -1206,6 +1213,17 @@ func (a *app) runExtensionCommand(c command) bool {
 }
 
 func (a *app) reloadExtensions() {
+	if p := a.web.panes[webSide]; p != nil && p.extension != nil {
+		a.extensions.reopenSide = &savedWebSide{p.extension.owner.ID, p.extension.name, a.web.generation}
+	} else if p == nil {
+		// A second reload can interrupt the first host during activation.
+		for _, r := range a.extensions.runs {
+			if r.reopenSide != nil && !r.cancelled {
+				a.extensions.reopenSide = r.reopenSide
+				break
+			}
+		}
+	}
 	a.stopExtensions()
 	a.extensions.crashes = nil
 	a.scanExtensions()
@@ -1512,6 +1530,7 @@ func (a *app) pollExtensions(now time.Time) {
 			x.scanning, x.extensionScan = nil, s
 			a.checkServers()
 			a.extensionsFound()
+			a.reopenWebSide()
 			if len(s.problems) > 0 {
 				a.notify(iconWarning, "Extensions · "+extensionText(s.problems[0], 200))
 			} else if x.done != "" {

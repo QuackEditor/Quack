@@ -120,7 +120,7 @@ func (a *app) webMouse(e event) bool {
 	tab := v.panes[webTab]
 	tabHeader := tab != nil && tab.area.w > 0 && e.x < a.w && e.y < tab.area.y
 	if a.drag == "webResize" || a.drag == "" && v.width > 0 && abs(e.x-a.w) <= splitGrab && e.y >= a.barHeight() && !tabHeader {
-		a.web.resizeHover = a.drag == ""
+		v.resizeHover = a.drag == ""
 		// The grab area overlaps both the editor and the WebView.
 		v.leave()
 		a.mx, a.my, a.paint = -1, -1, true
@@ -128,7 +128,12 @@ func (a *app) webMouse(e event) bool {
 			a.win.pointer(cursorWE)
 		}
 		if e.kind == evDown && e.button == 1 {
-			a.drag = "webResize"
+			if e.clicks == 2 {
+				v.requested = 0 // reserveWebSide restores the default width.
+				v.resizeHover = false
+			} else {
+				a.drag = "webResize"
+			}
 		}
 		if e.kind == evMouse && a.drag == "webResize" {
 			v.requested = max(230, a.w+v.width-e.x)

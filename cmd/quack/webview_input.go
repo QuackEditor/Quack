@@ -49,7 +49,7 @@ func (a *app) webKey(e event) bool {
 			return false
 		case "W":
 			if v.focus == webSide {
-				a.closeWeb(webSide)
+				a.closeWeb(p)
 			} else {
 				a.closePage()
 			}
@@ -156,10 +156,10 @@ func (a *app) webMouse(e event) bool {
 					if slot == webTab {
 						a.closePage()
 					} else {
-						a.closeWeb(slot)
+						a.closeWeb(p)
 					}
 				} else if move.has(e.x, e.y) {
-					if err := a.moveWeb(slot); err != nil {
+					if err := a.moveWeb(p); err != nil {
 						a.message(err.Error())
 					}
 				} else if v.state == "ready" {

@@ -446,8 +446,11 @@ func (a *app) showTab(i int) {
 	}
 	t := a.Tabs[i]
 	if t.page != nil {
-		if t.page.web && a.focus == "code" {
-			a.focusWeb(webTab)
+		if p := t.page.web; p != nil {
+			a.web.selectTab(p)
+			if a.focus == "code" {
+				a.focusWeb(webTab)
+			}
 		}
 		a.bindEditor()
 		a.paint = true
@@ -522,8 +525,8 @@ func (a *app) removeTab(i int, discard bool) {
 		return
 	}
 	if t := a.Tabs[i]; t.page != nil {
-		if t.page.web {
-			a.closeWeb(webTab)
+		if p := t.page.web; p != nil && a.web.panes[webSide] != p {
+			a.closeWeb(p)
 		}
 		a.releasePage(t.page)
 	} else if t.Untitled {

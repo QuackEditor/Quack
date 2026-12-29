@@ -22,83 +22,138 @@ type extensionWeb struct {
 
 type savedWebView struct {
 	Extension, View string
-	Width           int    `json:",omitempty"` // right sidebar
-	Index           int    `json:",omitempty"` // among the tabs kept by checkpointTabs
-	Used            int    `json:",omitempty"`
-	Pinned          bool   `json:",omitempty"`
-	Active          bool   `json:",omitempty"`
+	Width           int  `json:",omitempty"` // right sidebar
+	Index           int  `json:",omitempty"` // among saved documents and WebViews
+	Used            int  `json:",omitempty"`
+	Pinned          bool `json:",omitempty"`
+	Active          bool `json:",omitempty"`
+	slot            int
 	run             uint64 // pending in this window only
 }
 
-func (a *app) saveWebView(slot int) *savedWebView {
-	p := a.web.panes[slot]
-	if p == nil {
-		// A second restart can interrupt discovery or activation.
-		return a.extensions.reopen[slot]
+// Merge pending tabs into the checkpoint so a second restart during
+// discovery or activation preserves their positions and selection.
+func (a *app) saveWebViews(w *world) {
+	pending := a.extensions.reopen
+	if len(pending) == 0 && len(a.web.live) == 0 {
+		return
 	}
-	w := p.extension
-	if w == nil {
-		return nil
+	if n := len(pending); n > 0 && pending[n-1].slot == webSide {
+		side := pending[n-1]
+		w.WebSide = &side
+		pending = pending[:n-1]
 	}
-	s := &savedWebView{Extension: w.owner.ID, View: w.name}
-	if slot == webSide {
-		s.Width = a.web.requested
-		return s
+	if p := a.web.panes[webSide]; p != nil && p.extension != nil {
+		e := p.extension
+		w.WebSide = &savedWebView{Extension: e.owner.ID, View: e.name, Width: a.web.requested}
 	}
+	// With only WebViews open, the first reply temporarily becomes the
+	// current tab while the selected one is still loading.
+	awaitingSelection := slices.ContainsFunc(pending, func(s savedWebView) bool { return s.Active })
+	index := 0
 	for i, t := range a.Tabs {
-		if t.page == nil {
-			s.Index++
-		} else if t.page.web {
-			s.Used, s.Pinned, s.Active = t.Used, t.Pinned, i == a.Active
-			return s
+		if t.page != nil && t.page.web == nil {
+			continue
+		}
+		for len(pending) > 0 && pending[0].Index <= index {
+			w.WebTabs = append(w.WebTabs, pending[0])
+			pending = pending[1:]
+			index++
+		}
+		if t.page != nil {
+			e := t.page.web.extension
+			w.WebTabs = append(w.WebTabs, savedWebView{
+				Extension: e.owner.ID, View: e.name, Index: index,
+				Used: t.Used, Pinned: t.Pinned, Active: i == a.Active && !awaitingSelection,
+			})
+		}
+		index++
+	}
+	w.WebTabs = append(w.WebTabs, pending...)
+}
+
+func (a *app) queueWebViews(w *world) {
+	tabs := slices.Clone(w.WebTabs)
+	if len(tabs) == 0 && w.WebTab != nil {
+		tabs = append(tabs, *w.WebTab)
+	}
+	if w.WebSide != nil {
+		tabs = append(tabs, *w.WebSide)
+		tabs[len(tabs)-1].slot = webSide
+	}
+	for i := range tabs {
+		tabs[i].run = 0
+	}
+	a.extensions.reopen = tabs
+}
+
+// Remove a request that won't insert a tab. Later positions no longer
+// need to leave room for it.
+func (x *extensionStore) dropWebView(i int) {
+	if x.reopen[i].slot == webTab {
+		for j := i + 1; j < len(x.reopen); j++ {
+			if x.reopen[j].slot == webTab {
+				x.reopen[j].Index--
+			}
 		}
 	}
-	return nil
+	x.reopen = slices.Delete(x.reopen, i, i+1)
 }
 
 // Ask for fresh packaged pages without repeating the commands that opened
-// them. Either view can arrive first, even when both share one extension.
+// them. Responses can arrive in any order, even within one extension.
 func (a *app) reopenWebViews() {
 	x := &a.extensions
-	for slot, s := range x.reopen {
-		if s == nil || s.run != 0 {
+	// Limit concurrent requests for packaged HTML. Each completion
+	// calls back here to start the next page.
+	for i := 0; i < min(4, len(x.reopen)); {
+		s := &x.reopen[i]
+		if s.run != 0 {
+			i++
 			continue
 		}
-		x.reopen[slot] = nil
 		ext := x.byID(s.Extension)
 		if ext == nil || !a.extensionAllowed(ext) || a.remote != nil || webDownloadSize() == 0 {
+			x.dropWebView(i)
 			continue
 		}
 		spec, ok := ext.WebViews[s.View]
 		if !ok {
+			x.dropWebView(i)
 			continue
 		}
-		q := extbridge.Run{View: s.View, Action: "reopen", Location: "right"}
-		if slot == webTab {
-			q.Location = "tab"
+		q := extbridge.Run{View: s.View, Action: "reopen", Location: "tab"}
+		if s.slot == webSide {
+			q.Location = "right"
 		}
-		if id := a.launchExtension(ext, spec.Title, extbridge.WebMessage, q); id != 0 {
-			s.run = id
-			x.runs[id].reopen = true
-			x.reopen[slot] = s
+		s.run = a.launchExtension(ext, spec.Title, extbridge.WebMessage, q)
+		if s.run == 0 {
+			x.dropWebView(i)
+			continue
 		}
+		x.runs[s.run].reopen = true
+		i++
 	}
 }
 
-// A manual open or move takes priority over a late restore, even if the
-// user closes the new browser before the old request finishes.
+// A manual open or move supersedes only that view and, when docking,
+// any pending sidebar. Other tabs can still finish opening.
 func (a *app) claimWeb(slot int, w *extensionWeb) {
-	for at, s := range a.extensions.reopen {
-		if s != nil && (slot == at || s.Extension == w.owner.ID && s.View == w.name) {
-			a.extensions.reopen[at] = nil
+	x := &a.extensions
+	for i := len(x.reopen) - 1; i >= 0; i-- {
+		s := x.reopen[i]
+		if slot == webSide && s.slot == webSide || s.Extension == w.owner.ID && s.View == w.name {
+			x.dropWebView(i)
 		}
 	}
 }
 
-func (a *app) restoreWebTab(s *savedWebView, title string) {
-	t := newWebTab(title)
+func (a *app) restoreWebTab(s savedWebView, p *webPane, earlier int) {
+	t := newWebTab(p)
 	t.Pinned, t.Used = s.Pinned, s.Used
-	i := clamp(s.Index, 0, len(a.Tabs))
+	// The pending list is in tab order. Earlier pending tabs have no
+	// entry in a.Tabs yet, so discount them until their replies arrive.
+	i := clamp(s.Index-earlier, 0, len(a.Tabs))
 	a.Tabs = slices.Insert(a.Tabs, i, t)
 	if i <= a.Active && len(a.Tabs) > 1 {
 		a.Active++ // keep the same document selected
@@ -150,56 +205,60 @@ func (w *extensionWeb) dispose(id int) {
 }
 
 func (a *app) showExtensionWeb(slot int, w *extensionWeb) (*webPane, error) {
-	for at, p := range a.web.panes {
-		if p != nil && p.extension != nil && p.extension.owner.ID == w.owner.ID && p.extension.name == w.name {
-			if at == slot {
-				a.revealWeb(slot)
-				return p, nil
+	v := &a.web
+	for _, p := range v.live {
+		if p.extension.owner.ID == w.owner.ID && p.extension.name == w.name {
+			if (p == v.panes[webSide]) != (slot == webSide) {
+				return p, a.moveWeb(p)
 			}
-			return p, a.moveWeb(at)
+			a.revealWeb(p)
+			return p, nil
 		}
 	}
-	if a.web.panes[slot] != nil {
-		return nil, webOccupied(slot)
+	if slot == webSide && v.panes[webSide] != nil {
+		return nil, webSideOccupied()
 	}
-	a.createWeb(slot, w)
-	a.revealWeb(slot)
-	return a.web.panes[slot], nil
+	a.claimWeb(slot, w)
+	p := a.createWeb(slot, w)
+	a.revealWeb(p)
+	return p, nil
 }
 
-func webOccupied(slot int) error {
-	if slot == webTab {
-		return extbridge.Errorf(extbridge.Busy, "Close the other WebView tab first")
-	}
+func webSideOccupied() error {
 	return extbridge.Errorf(extbridge.Busy, "Close the other WebView sidebar first")
 }
 
 // Transfer the live browser before removing its old tab. The normal tab
 // cleanup then has no browser to dispose. No navigation or process restart.
-func (a *app) moveWeb(from int) error {
-	to := 1 - from
+func (a *app) moveWeb(p *webPane) error {
 	v := &a.web
-	if v.panes[to] != nil {
-		return webOccupied(to)
+	if p == v.panes[webSide] {
+		a.claimWeb(webTab, p.extension)
+		v.panes[webSide] = nil
+	} else {
+		if v.panes[webSide] != nil {
+			return webSideOccupied()
+		}
+		a.claimWeb(webSide, p.extension)
+		if v.panes[webTab] == p {
+			v.panes[webTab] = nil
+		}
+		v.panes[webSide] = p
+		a.removeTab(a.webTabIndex(p), false)
 	}
-	a.claimWeb(to, v.panes[from].extension)
-	v.panes[to], v.panes[from] = v.panes[from], nil
-	if from == webTab {
-		a.removeTab(a.webTabIndex(), false)
-	}
-	a.revealWeb(to)
+	a.revealWeb(p)
 	return nil
 }
 
 func (a *app) closeExtensionWebViews(owner string) {
-	for slot, p := range a.web.panes {
-		if p == nil || p.extension == nil || owner != "" && p.extension.owner.ID != owner {
+	for _, p := range a.web.live {
+		if owner != "" && p.extension.owner.ID != owner {
 			continue
 		}
-		if slot == webTab {
-			a.removeTab(a.webTabIndex(), false)
+		if p == a.web.panes[webSide] {
+			a.closeWeb(p)
 		} else {
-			a.closeWeb(webSide)
+			a.removeTab(a.webTabIndex(p), false)
 		}
 	}
 }
@@ -248,19 +307,24 @@ func (c *extensionClient) webRequest(m extbridge.Message) func(*app) {
 			}
 			w := &extensionWeb{owner: r.ext, name: q.View, title: spec.Title, html: q.HTML, client: c}
 			if r.reopen {
-				s := a.extensions.reopen[slot]
-				if s == nil || s.run != q.Run || s.View != q.View || a.web.panes[slot] != nil {
+				x := &a.extensions
+				i := slices.IndexFunc(x.reopen, func(s savedWebView) bool {
+					return s.run == q.Run && s.slot == slot && s.View == w.name && s.Extension == w.owner.ID
+				})
+				if i < 0 || slot == webSide && a.web.panes[webSide] != nil {
 					fail(extbridge.Cancelled, "The WebView changed")
 					return
 				}
-				a.createWeb(slot, w)
+				s := x.reopen[i]
+				x.reopen = slices.Delete(x.reopen, i, i+1)
+				p := a.createWeb(slot, w)
 				if slot == webTab {
-					a.restoreWebTab(s, w.title)
+					a.restoreWebTab(s, p, i)
 				} else {
 					a.web.requested = s.Width
 				}
 				a.paint = true
-				c.reply(m.ID, a.web.panes[slot].id, nil)
+				c.reply(m.ID, p.id, nil)
 				return
 			}
 			p, err := a.showExtensionWeb(slot, w)
@@ -272,7 +336,7 @@ func (c *extensionClient) webRequest(m extbridge.Message) func(*app) {
 			c.reply(m.ID, p.id, nil)
 			return
 		}
-		p := a.web.byID(q.Instance)
+		p := a.web.live[q.Instance]
 		if p == nil || p.extension == nil || p.extension.client != c || p.extension.owner.ID != m.Extension || !a.extensionAllowed(p.extension.owner) {
 			fail(extbridge.Cancelled, "The WebView was closed")
 			return

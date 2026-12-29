@@ -14,7 +14,7 @@ import (
 // An extension page covers the editor or lives in its own tab. Measure
 // its content a few blocks at a time so long pages don't hold up a frame.
 type extensionPage struct {
-	web              bool
+	web              *webPane
 	remoteImages     bool
 	imageID          string
 	projectImages    bool
@@ -172,7 +172,7 @@ func (a *app) showPage(p *extensionPage) {
 }
 
 func (a *app) closePage() {
-	if p := a.page(); p != nil && (p.web || p.tab != nil) {
+	if p := a.page(); p != nil && (p.web != nil || p.tab != nil) {
 		a.removeTab(a.Active, false)
 		return
 	}
@@ -328,7 +328,7 @@ func (a *app) pollPage() {
 }
 
 func (a *app) drawPage(p *extensionPage) {
-	if p.web {
+	if p.web != nil {
 		a.drawWeb(webTab)
 		return
 	}
@@ -355,7 +355,7 @@ func (a *app) drawPage(p *extensionPage) {
 
 func (a *app) pageMouse(e event) bool {
 	p := a.page()
-	if p == nil || p.web || a.popupOpen() || a.drag != "" && !a.hoverDrag() {
+	if p == nil || p.web != nil || a.popupOpen() || a.drag != "" && !a.hoverDrag() {
 		return false
 	}
 	c := &p.card

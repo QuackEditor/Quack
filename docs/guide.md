@@ -110,9 +110,11 @@ If a move stops partway through, look beside the destination for **`.quack-move-
 
 On Linux x86-64 or ARM64, [extensions](extensions.md#webviews) can open a WebView in a tab or the right sidebar. [Install Quack](install.md#linux) or build with `make`. Keep the executable `quack-webview` beside `quack`. Drag the sidebar's left edge to resize it.
 
-Click **Download** the first time you open either view. Quack verifies [Nimbra’s WPE WebKit 2.54.5-2 archive](https://github.com/nimbra-mail/desktop/releases/tag/wpe-2.54.5-2) and installs it under `$XDG_DATA_HOME/quack/runtimes` (normally `~/.local/share/quack/runtimes`). The download is about 45 MB on x86-64 and 42 MB on ARM64. The runtime needs system libraries including GLib and libsoup 3, plus Bubblewrap and xdg-dbus-proxy for sandboxing. Extraction uses tar and xz.
+Click **Download** the first time you open a WebView. Quack verifies [Nimbra’s WPE WebKit 2.54.5-2 archive](https://github.com/nimbra-mail/desktop/releases/tag/wpe-2.54.5-2) and installs it under `$XDG_DATA_HOME/quack/runtimes` (normally `~/.local/share/quack/runtimes`). The download is about 45 MB on x86-64 and 42 MB on ARM64. The runtime needs system libraries including GLib and libsoup 3, plus Bubblewrap and xdg-dbus-proxy for sandboxing. Extraction uses tar and xz.
 
-When you reopen a project or restart Quack, any WebView you left open returns to its tab or the right sidebar. Quack remembers the tab’s position and pin, which tab was active, and the sidebar width. If you open a file or start working while the extension loads, the WebView tab opens in the background. The extension must still be installed and approved for the project. Close a view to keep it from reopening.
+You can keep multiple WebView tabs open alongside one WebView in the right sidebar. When you reopen the project or restart Quack, it restores the tab order, pins, active tab and sidebar width. Each extension must still be installed and approved for the project. Close a view to keep it from reopening.
+
+Restored tabs load fresh pages when you first view them. If you open a file or start working while extensions load, the tabs stay in the background.
 
 Each WebView has its own temporary browser session. Press `Escape` to return keyboard focus to the editor. Closing the last view stops the helper. The downloaded runtime stays on disk. The runtime has no automatic runtime updates.
 

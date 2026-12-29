@@ -24,7 +24,7 @@ func (a *app) showPageTab(p *extensionPage, run *extensionRun, spec *extbridge.P
 		if !t.Untitled && t.Name == name {
 			source = i
 		}
-		if old := t.page; old != nil && !old.web && old.extension == p.extension && old.tab.Path == spec.Path {
+		if old := t.page; old != nil && old.web == nil && old.extension == p.extension && old.tab.Path == spec.Path {
 			index = i
 			p.wantRow = max(old.card.row, old.wantRow)
 			a.releaseHoverCard(&old.card)
@@ -66,7 +66,7 @@ func (a *app) showPageTab(p *extensionPage, run *extensionRun, spec *extbridge.P
 // Display the cached page immediately. The extension can replace it only
 // while this tab still has focus, just like a user-invoked command.
 func (a *app) refreshPageTab(p *extensionPage) {
-	if p.web || p.tab.Refresh == "" || !a.undisturbed() || !a.extensionAllowed(p.owner) || a.extensions.byID(p.extension) != p.owner {
+	if p.web != nil || p.tab.Refresh == "" || !a.undisturbed() || !a.extensionAllowed(p.owner) || a.extensions.byID(p.extension) != p.owner {
 		return
 	}
 	target := &extbridge.CommandTarget{Kind: "tab", Path: p.tab.Path}
@@ -88,7 +88,7 @@ func (a *app) releasePage(p *extensionPage) {
 func (a *app) resolvePageTabs() {
 	for i := len(a.Tabs) - 1; i >= 0; i-- {
 		p := a.Tabs[i].page
-		if p == nil || p.web {
+		if p == nil || p.web != nil {
 			continue
 		}
 		x := a.extensions.byID(p.extension)

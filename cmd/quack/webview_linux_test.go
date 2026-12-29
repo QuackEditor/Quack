@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -137,7 +138,7 @@ func TestWebViewHoverTransitions(t *testing.T) {
 		p := &webPane{id: slot, extension: &extensionWeb{}}
 		v.panes[slot] = p
 		if slot == webTab {
-			a.current().page = &extensionPage{web: true}
+			a.current().page = &extensionPage{web: p}
 		}
 		a.reserveWebSide()
 		a.layoutWeb()
@@ -211,7 +212,7 @@ func TestWebViewPanes(t *testing.T) {
 	a.resolvePageTabs()
 	tabID := strconv.Itoa(v.panes[webTab].id)
 	sideID := strconv.Itoa(v.panes[webSide].id)
-	if len(a.Tabs) != 2 || a.page() == nil || !a.page().web || a.doc() != nil || v.client != client {
+	if len(a.Tabs) != 2 || a.page() == nil || a.page().web == nil || a.doc() != nil || v.client != client {
 		t.Fatal("expected one web tab and a shared helper")
 	}
 	if tabs, active := a.checkpointTabs(); len(tabs) != 1 || tabs[active] != src {
@@ -241,7 +242,7 @@ func TestWebViewPanes(t *testing.T) {
 			t.Errorf("missing %q", want)
 		}
 	}
-	a.closeWeb(webSide)
+	a.closeWeb(a.web.panes[webSide])
 	if ctx.Err() != nil || a.focus != "code" {
 		t.Fatal("closing the sidebar also closed the tab or retained focus")
 	}
@@ -257,7 +258,7 @@ func TestWebViewPanes(t *testing.T) {
 		t.Fatal("stale frame used by the new sidebar")
 	}
 	a.removeTab(1, false)
-	a.closeWeb(webSide)
+	a.closeWeb(a.web.panes[webSide])
 	if ctx.Err() == nil || v.client != nil {
 		t.Fatal("last close left the host running")
 	}
@@ -292,14 +293,14 @@ func TestWebViewMove(t *testing.T) {
 	if reply := <-c.out; reply.Error == nil {
 		t.Fatal("cross-extension message accepted")
 	}
-	if err := a.moveWeb(webSide); err != nil {
+	if err := a.moveWeb(a.web.panes[webSide]); err != nil {
 		t.Fatal(err)
 	}
 	if a.captureWorld().WebSide != nil {
 		t.Fatal("a WebView moved to a tab would reopen in the sidebar")
 	}
 	layout()
-	if a.web.byID(id) != p || a.webInput() != p || a.page() == nil || !a.page().web || a.current().Title != "Chat" {
+	if a.web.live[id] != p || a.webInput() != p || a.page() == nil || a.page().web == nil || a.current().Title != "Chat" {
 		t.Fatal("move lost live page")
 	}
 	var nav int
@@ -320,17 +321,17 @@ func TestWebViewMove(t *testing.T) {
 	if otherID%2 == id%2 {
 		t.Fatal("overlapping shared frames")
 	}
-	if a.moveWeb(webTab) == nil || a.web.panes[webTab] != p {
+	if a.moveWeb(p) == nil || a.web.panes[webTab] != p {
 		t.Fatal("overwrote the other pane")
 	}
-	a.closeWeb(webSide)
+	a.closeWeb(a.web.panes[webSide])
 	moved, err := a.showExtensionWeb(webSide, &extensionWeb{owner: ext, name: "chat", client: c})
 	layout()
 	if err != nil || moved != p || p.id != id || moved.extension.process != child || child.ctx.Err() != nil || !spec.ready || !p.opened || len(a.Tabs) != 1 || a.doc() == nil {
 		t.Fatalf("reopening by command did not redock the same instance: %v", err)
 	}
-	a.closeWeb(webSide)
-	if child.ctx.Err() == nil || ctx.Err() == nil || a.web.byID(id) != nil {
+	a.closeWeb(a.web.panes[webSide])
+	if child.ctx.Err() == nil || ctx.Err() == nil || a.web.live[id] != nil {
 		t.Fatal("closing did not release the session")
 	}
 	for _, closed := range []int{otherID, id} {
@@ -373,13 +374,13 @@ func webSideApp(t *testing.T) *app {
 	helper := webHelper
 	webHelper = func() string { return "quack-webview" }
 	t.Cleanup(func() { webHelper = helper })
-	a := manifestApp(t, `{"id":"test.chat","name":"Chat","version":"1.0.0","api":7,"main":"chat.ts","commands":{"show":{"title":"Show"}},"webviews":{"chat":{"entry":"chat.html","title":"Chat"},"tools":{"entry":"tools.html","title":"Tools"}}}`)
+	a := manifestApp(t, `{"id":"test.chat","name":"Chat","version":"1.0.0","api":7,"main":"chat.ts","commands":{"show":{"title":"Show"}},"webviews":{"chat":{"entry":"chat.html","title":"Chat"},"tools":{"entry":"tools.html","title":"Tools"},"logs":{"entry":"logs.html","title":"Logs"},"preview":{"entry":"preview.html","title":"Preview"},"extra":{"entry":"extra.html","title":"Extra"}}}`)
 	x := &a.extensions
 	ext := x.installed[0]
 	a.allowExtension(ext)
 	x.client = newExtensionClient()
-	a.web.panes[webSide] = &webPane{id: 2, extension: &extensionWeb{owner: ext, client: x.client, name: "chat"}}
-	a.web.generation = 1
+	a.web.client = &webClient{cancel: func() {}}
+	a.createWeb(webSide, &extensionWeb{owner: ext, client: x.client, name: "chat", title: "Chat"})
 	a.focus = "web"
 	a.web.focus = webSide
 	return a
@@ -416,7 +417,7 @@ func TestWorldWebSide(t *testing.T) {
 	must(t, a.persist())
 	data, err := os.ReadFile(a.state)
 	must(t, err)
-	a.closeWeb(webSide)
+	a.closeWeb(a.web.panes[webSide])
 	if a.captureWorld().WebSide != nil {
 		t.Fatal("a closed sidebar would reopen")
 	}
@@ -443,7 +444,7 @@ func TestWorldWebSide(t *testing.T) {
 		if b.web.requested != 412 {
 			t.Fatal("lost the saved sidebar width", b.web.requested)
 		}
-		b.closeWeb(webSide)
+		b.closeWeb(b.web.panes[webSide])
 		if b.captureWorld().WebSide != nil {
 			t.Fatal("closing before activation finished would reopen the sidebar")
 		}
@@ -452,30 +453,35 @@ func TestWorldWebSide(t *testing.T) {
 	}
 }
 
-func TestWorldWebTab(t *testing.T) {
+func TestWorldWebTabs(t *testing.T) {
 	a := webSideApp(t)
 	a.session.capture = a.captureWorld
 	a.keepPreview()
-	must(t, a.moveWeb(webSide))
+	must(t, a.moveWeb(a.web.panes[webSide]))
 	a.current().Pinned = true
 	a.open("b.txt")
 	ext := a.extensions.installed[0]
-	a.web.panes[webSide] = &webPane{id: 5, extension: &extensionWeb{owner: ext, client: a.extensions.client, name: "tools"}}
+	for _, name := range []string{"logs", "preview"} {
+		_, err := a.showExtensionWeb(webTab, &extensionWeb{owner: ext, client: a.extensions.client, name: name, title: ext.WebViews[name].Title})
+		must(t, err)
+	}
+	a.createWeb(webSide, &extensionWeb{owner: ext, client: a.extensions.client, name: "tools"})
 	a.web.requested = 407
 
 	for _, test := range []struct {
-		name, file                   string
-		active, interrupt, sideFirst bool
+		name, file                 string
+		active, interrupt, reverse bool
 	}{
 		{name: "active", active: true},
-		{name: "background", sideFirst: true},
+		{name: "active reversed", active: true, reverse: true},
+		{name: "background", reverse: true},
 		{name: "explicit file", file: "a.txt", active: true},
-		{name: "changed tabs during activation", active: true, interrupt: true, sideFirst: true},
+		{name: "changed tabs during activation", active: true, interrupt: true, reverse: true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			a.activate(2)
 			if test.active {
-				a.activate(1)
+				a.activate(3)
 			}
 			must(t, a.persist())
 			data, err := os.ReadFile(a.state)
@@ -486,15 +492,15 @@ func TestWorldWebTab(t *testing.T) {
 			t.Cleanup(func() { b.web.stop(); b.stopExtensions(); b.session.close() })
 			b.loadProject(test.file)
 			b.pollWorld()
-			if len(b.Tabs) != 2 || b.extensions.client != nil || b.captureWorld().WebTab == nil {
+			if len(b.Tabs) != 2 || b.extensions.client != nil || len(b.captureWorld().WebTabs) != 3 {
 				t.Fatal("expected only the files before discovery")
 			}
 			c := newExtensionClient()
 			b.extensions.client, b.extensions.runs = c, make(map[uint64]*extensionRun)
 			b.scanExtensions()
 			waitExtensions(t, b, "WebView discovery", func() bool { return b.extensions.scanning == nil })
-			if len(c.out) != 2 {
-				t.Fatal("expected two reopen requests", len(c.out))
+			if len(c.out) != 4 {
+				t.Fatal("expected four reopen requests", len(c.out))
 			}
 			if test.interrupt {
 				b.interruptWorld()
@@ -503,9 +509,9 @@ func TestWorldWebTab(t *testing.T) {
 			current, focus := b.current(), b.focus
 			ctx, cancel := context.WithCancel(context.Background())
 			b.web.client = &webClient{ctx: ctx, cancel: cancel}
-			requests := []extbridge.Message{<-c.out, <-c.out}
-			if test.sideFirst {
-				requests[0], requests[1] = requests[1], requests[0]
+			requests := []extbridge.Message{<-c.out, <-c.out, <-c.out, <-c.out}
+			if test.reverse {
+				slices.Reverse(requests)
 			}
 			for _, m := range requests {
 				var q extbridge.Run
@@ -519,15 +525,20 @@ func TestWorldWebTab(t *testing.T) {
 					t.Fatal(reply.Error)
 				}
 				b.finishExtension(m.ID, nil)
-				if w := b.captureWorld(); w.WebTab == nil || w.WebSide == nil {
-					t.Fatal("lost a view during activation")
+				w := b.captureWorld()
+				if len(w.WebTabs) != 3 || w.WebSide == nil ||
+					w.WebTabs[0].View != "chat" || w.WebTabs[0].Index != 1 || !w.WebTabs[0].Pinned ||
+					w.WebTabs[1].View != "logs" || w.WebTabs[1].Index != 3 ||
+					w.WebTabs[2].View != "preview" || w.WebTabs[2].Index != 4 {
+					t.Fatal("lost a view during activation", w.WebTabs)
 				}
 			}
-			if len(b.Tabs) != 3 || b.webTabIndex() != 1 || b.Tabs[1].Title != "Chat" || !b.Tabs[1].Pinned || b.web.requested != 407 || b.web.panes[webSide].extension.name != "tools" {
+			if len(b.Tabs) != 5 || b.Tabs[1].Title != "Chat" || !b.Tabs[1].Pinned || b.Tabs[2].Name != "b.txt" ||
+				b.Tabs[3].Title != "Logs" || b.Tabs[4].Title != "Preview" || b.web.requested != 407 || b.web.panes[webSide].extension.name != "tools" {
 				t.Fatal("lost tab order, pin or sidebar", b.Tabs, b.web)
 			}
 			if test.active && test.file == "" && !test.interrupt {
-				if b.Active != 1 || b.webInput() != nil || b.focus != focus {
+				if b.Active != 3 || b.webInput() != nil || b.focus != focus {
 					t.Fatal("restore should select the WebView without focusing it", b.Active, b.focus)
 				}
 				b.scale, b.focused, b.web.state = 1, true, "ready"
@@ -548,7 +559,7 @@ func TestWorldWebTab(t *testing.T) {
 				t.Fatal("stole focus from a document")
 			}
 			b.removeTab(1, false)
-			if w := b.captureWorld(); w.WebTab != nil || w.WebSide == nil {
+			if w := b.captureWorld(); len(w.WebTabs) != 2 || w.WebTabs[0].View != "logs" || w.WebSide == nil {
 				t.Fatal("closing the tab changed the wrong saved view")
 			}
 		})
@@ -638,6 +649,7 @@ func TestWebViewPixelLayout(t *testing.T) {
 	a.web.state = "ready"
 	p := &webPane{id: 3, opened: true, extension: &extensionWeb{}}
 	a.web.panes[webSide] = p
+	a.web.live = map[int]*webPane{p.id: p}
 	a.reserveWebSide()
 	a.layoutWeb()
 	check := func(want string) {
@@ -690,7 +702,7 @@ func TestWebViewResizeTexture(t *testing.T) {
 		{458, 93, 449, 93},
 	} {
 		p.texW, p.texH = tc.texW, tc.texH
-		a.drawWebTexture(p)
+		a.drawWebTexture(webTab, p)
 		q := a.list[len(a.list)-1]
 		if q.x != 251 || q.y != 100 || int(q.w) != tc.w || int(q.h) != tc.h || q.u != -4 || q.v != 0 {
 			t.Fatalf("texture %dx%d drew %+v", p.texW, p.texH, q)
@@ -707,5 +719,107 @@ func TestWebViewFrameLimit(t *testing.T) {
 		if r.w*r.h*4 <= webCapacity && v.zoom != 2 {
 			t.Fatal("unnecessarily downscaled", r)
 		}
+	}
+}
+
+func TestWebViewBackgroundTabs(t *testing.T) {
+	a := previewApp(t)
+	a.open("a.go")
+	a.scale, a.h, a.focused = 1, 700, true
+	c := newExtensionClient()
+	defer c.stop()
+	a.extensions.client = c
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	v := &a.web
+	v.client = &webClient{ctx: ctx, cancel: cancel, out: make(chan string, 64)}
+	v.state = "ready"
+	open := func(owner string) *webPane {
+		t.Helper()
+		ext := &installedExtension{Manifest: &extbridge.Manifest{ID: owner, API: 7}}
+		p, err := a.showExtensionWeb(webTab, &extensionWeb{owner: ext, client: c, name: "chat", title: "Chat", html: "Y2hhdA=="})
+		must(t, err)
+		a.layoutWeb()
+		return p
+	}
+	first := open("test.one")
+	first.extension.process = newWebProcess(c.ctx, 1)
+	second := open("test.two")
+	if !first.opened || first.focused || first.area.w != 0 || !second.focused || a.webInput() != second || a.Tabs[1].Name == a.Tabs[2].Name {
+		t.Fatal("switching tabs did not isolate focus, layout and navigation")
+	}
+	if open("test.one") != first || len(a.Tabs) != 3 || a.webInput() != first || second.focused {
+		t.Fatal("showing a hidden page should reveal its original tab")
+	}
+	navigations := 0
+	for len(v.client.out) > 0 {
+		if line := <-v.client.out; strings.Contains(line, " html ") {
+			navigations++
+		}
+	}
+	if navigations != 2 || first.extension.process.ctx.Err() != nil {
+		t.Fatal("switching reloaded a browser or stopped its process")
+	}
+	must(t, a.moveWeb(second))
+	if v.panes[webSide] != second || v.panes[webTab] != first || len(a.Tabs) != 2 {
+		t.Fatal("docking a hidden browser moved the wrong tab")
+	}
+	must(t, a.moveWeb(second))
+	if a.webInput() != second || len(a.Tabs) != 3 || v.panes[webSide] != nil {
+		t.Fatal("moving to a tab replaced the existing browser")
+	}
+	a.closeExtensionWebViews("test.one")
+	if first.extension.process.ctx.Err() == nil || v.live[first.id] != nil || a.webInput() != second || ctx.Err() != nil {
+		t.Fatal("closing a hidden page affected a different owner")
+	}
+	a.closePage()
+	if ctx.Err() == nil || v.client != nil {
+		t.Fatal("the last tab left WebKit running")
+	}
+}
+
+func TestWorldWebTabMigration(t *testing.T) {
+	a := scrollApp()
+	a.queueWebViews(&world{WebTab: &savedWebView{Extension: "test.one", View: "chat", Index: 1, Active: true, Pinned: true}})
+	w := a.captureWorld()
+	if w.WebTab != nil || len(w.WebTabs) != 1 || w.WebTabs[0].Index != 1 || !w.WebTabs[0].Active || !w.WebTabs[0].Pinned {
+		t.Fatal("lost the single tab from a previous session", w.WebTabs)
+	}
+}
+
+func TestWorldWebTabsPartialRestore(t *testing.T) {
+	a := webSideApp(t)
+	x := &a.extensions
+	ext := x.installed[0]
+	x.runs = make(map[uint64]*extensionRun)
+	w := &world{}
+	for i, name := range []string{"uninstalled", "tools", "logs", "preview", "extra"} {
+		w.WebTabs = append(w.WebTabs, savedWebView{Extension: ext.ID, View: name, Index: i + 1})
+	}
+	a.queueWebViews(w)
+	a.reopenWebViews()
+	if len(x.client.out) != 4 {
+		t.Fatal("expected only declared views to load")
+	}
+	tools, logs, preview, extra := <-x.client.out, <-x.client.out, <-x.client.out, <-x.client.out
+	a.finishExtension(logs.ID, extbridge.Errorf(extbridge.Cancelled, "cancelled"))
+	// Open and close a page manually before the restore reply arrives.
+	p, err := a.showExtensionWeb(webTab, &extensionWeb{owner: ext, client: x.client, name: "tools"})
+	must(t, err)
+	a.removeTab(a.webTabIndex(p), false)
+	<-x.client.out // dispose
+	for _, m := range []extbridge.Message{extra, tools, preview} {
+		var q extbridge.Run
+		must(t, json.Unmarshal(m.Data, &q))
+		show := webRequest{Run: m.ID, View: q.View, Location: "tab", HTML: "fresh"}
+		x.client.webRequest(extbridge.Message{ID: 1, Method: "webviews.show", Extension: m.Extension, Data: extbridge.Data(show)})(a)
+		if reply := <-x.client.out; (reply.Error != nil) != (m.ID == tools.ID) {
+			t.Fatal("unexpected restore result", q.View, reply.Error)
+		}
+		a.finishExtension(m.ID, nil)
+	}
+	saved := a.captureWorld().WebTabs
+	if len(saved) != 2 || saved[0].View != "preview" || saved[0].Index != 1 || saved[1].View != "extra" || saved[1].Index != 2 {
+		t.Fatal("lost order after a failed or superseded restore", saved)
 	}
 }

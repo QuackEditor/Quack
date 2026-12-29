@@ -1256,12 +1256,21 @@ func (w *window) present() {
 	}
 }
 
-// WPE renders into a shared BGRA buffer. The upload finishes before the
-// editor returns the frame to the helper. Unit zero belongs to the atlas.
-func (p *webPane) upload(w, h int, pixels []byte) {
-	C.glActiveTexture(C.GL_TEXTURE0 + C.GLenum(2+p.id%2))
+// A hidden tab keeps its last texture. Texture units follow the visible
+// slots, independently of the shared buffers leased by the helper.
+func (p *webPane) bindTexture(slot int) {
+	C.glActiveTexture(C.GL_TEXTURE0 + C.GLenum(2+slot))
+	C.glBindTexture(C.GL_TEXTURE_2D, C.GLuint(p.texture))
+	C.glActiveTexture(C.GL_TEXTURE0)
+}
+
+// Finish uploading before returning the shared BGRA frame to WPE.
+func (p *webPane) upload(slot, w, h int, pixels []byte) {
+	C.glActiveTexture(C.GL_TEXTURE0 + C.GLenum(2+slot))
 	defer C.glActiveTexture(C.GL_TEXTURE0)
-	if p.texture == 0 {
+	if p.texture != 0 {
+		C.glBindTexture(C.GL_TEXTURE_2D, C.GLuint(p.texture))
+	} else {
 		var t C.GLuint
 		C.glGenTextures(1, &t)
 		p.texture = uint32(t)

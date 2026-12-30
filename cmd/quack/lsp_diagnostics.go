@@ -47,6 +47,10 @@ type diagnosticSpan struct {
 // Coalesce typing into one immutable draft snapshot. Never enqueue more
 // work behind a slow server or wake an idle helper for an unchanged tab.
 func (a *app) tickDiagnostics(now time.Time) {
+	a.syncDiagnostics(now, diagnosticDelay)
+}
+
+func (a *app) syncDiagnostics(now time.Time, delay time.Duration) {
 	c := a.lsp
 	if c != nil {
 		if status := c.latest.Load(); status != c.status {
@@ -81,7 +85,7 @@ func (a *app) tickDiagnostics(now time.Time) {
 		}
 		*d = diagnosticState{
 			doc: doc, name: name, version: doc.version, revision: d.revision + 1,
-			pending: d.pending, due: now.Add(diagnosticDelay),
+			pending: d.pending, due: now.Add(delay),
 			saved: d.doc == doc && d.saved && !doc.dirty(),
 		}
 		a.paint = true
@@ -127,6 +131,7 @@ func (a *app) tickDiagnostics(now time.Time) {
 		defer close(done)
 		r, _ := s.run(c.ctx, c)
 		done <- diagnosticSync{s.query.Revision, r.TokenMode, s.query.Saved}
+		postWake()
 	}()
 }
 

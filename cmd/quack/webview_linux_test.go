@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/QuackEditor/Quack/internal/extbridge"
+	"github.com/QuackEditor/Quack/internal/webframe"
 )
 
 func TestWebViewWordKeys(t *testing.T) {
@@ -445,6 +446,11 @@ func TestWorldWebSide(t *testing.T) {
 		if x.client != nil || b.captureWorld().WebSide == nil {
 			t.Fatal("expected a pending sidebar before discovery")
 		}
+		b.w, b.Width = 1400, 250
+		b.reserveWebSide()
+		if b.w != 988 || b.web.width != 412 || b.web.client != nil {
+			t.Fatal("wrong layout before discovery", b.w, b.web.width)
+		}
 		c := newExtensionClient()
 		x.client, x.runs = c, make(map[uint64]*extensionRun)
 		b.scanExtensions()
@@ -452,10 +458,21 @@ func TestWorldWebSide(t *testing.T) {
 		if s := b.captureWorld().WebSide; s == nil || s.Width != 412 {
 			t.Fatal("lost the sidebar during activation", s)
 		}
+		if file != "" {
+			b.web.requested = 375
+			if s := b.captureWorld().WebSide; s == nil || s.Width != 375 {
+				t.Fatal("lost resize while waiting for the extension", s)
+			}
+		}
+		b.w = 1400
+		b.reserveWebSide()
+		before := b.w
 		b.focus = "code"
 		answerWebSideReopen(t, b)
-		if b.web.requested != 412 {
-			t.Fatal("lost the saved sidebar width", b.web.requested)
+		b.w = 1400
+		b.reserveWebSide()
+		if b.w != before || b.web.width != 1400-before {
+			t.Fatal("sidebar changed editor width when the page arrived", before, b.w)
 		}
 		b.closeWeb(b.web.panes[webSide])
 		if b.captureWorld().WebSide != nil {
@@ -983,5 +1000,138 @@ func TestWebViewCursor(t *testing.T) {
 	cursor("default")
 	if a.win.cursor != cursorArrow {
 		t.Fatal("did not restore arrow")
+	}
+}
+
+func TestWebViewFontFiles(t *testing.T) {
+	a := scrollApp()
+	a.scale, a.h = 1, 700
+	a.palette = &themes[1]
+	a.win = &window{pixelW: 960, pixelH: 700}
+	f, err := loadFonts("", dejavuMonoPath)
+	must(t, err)
+	a.systemFonts = f
+	out := make(chan string, 16)
+	a.web.client = &webClient{out: out}
+	a.web.state = "ready"
+	p := &webPane{id: 3, extension: &extensionWeb{html: "dGVzdA=="}}
+	a.web.panes[webSide] = p
+	a.web.live = map[int]*webPane{3: p}
+	a.reserveWebSide()
+	a.layoutWeb()
+	if len(out) < 3 {
+		t.Fatal("no font list before navigation")
+	}
+	first := <-out
+	var files webframe.Fonts
+	must(t, json.Unmarshal([]byte(strings.TrimPrefix(first, "0 fonts ")), &files))
+	if files.Sans != dejavuSansPath || files.Bold != dejavuBoldPath || files.Mono != dejavuMonoPath || f.sansPath != "" {
+		t.Fatal("default font files", files)
+	}
+	for len(out) > 0 {
+		line := <-out
+		if strings.HasPrefix(line, "3 html ") {
+			fields := strings.Fields(line)
+			theme, err := base64.StdEncoding.DecodeString(fields[3])
+			must(t, err)
+			if strings.Contains(string(theme), files.Sans) {
+				t.Fatal("local file in page theme")
+			}
+		}
+	}
+	a.layoutWeb()
+	if len(out) != 0 {
+		t.Fatal("resent unchanged fonts")
+	}
+	a.systemFonts.path = "relative path.ttf"
+	a.layoutWeb()
+	if len(out) != 1 {
+		t.Fatal("expected a single live font update")
+	}
+	must(t, json.Unmarshal([]byte(strings.TrimPrefix(<-out, "0 fonts ")), &files))
+	if !filepath.IsAbs(files.Mono) || filepath.Base(files.Mono) != "relative path.ttf" {
+		t.Fatal(files)
+	}
+}
+
+func TestWebViewPendingSidebar(t *testing.T) {
+	a := scrollApp()
+	a.Width = 250
+	a.RightSidebarHidden = true
+	a.queueWebViews(&world{WebSide: &savedWebView{Extension: "missing", View: "chat", Width: 410}})
+	check := func(want int) {
+		t.Helper()
+		a.w = 1400
+		a.reserveWebSide()
+		if a.web.width != want || a.w != 1400-want || a.EmptyRightSidebar {
+			t.Fatal(a.web.width, a.w, a.EmptyRightSidebar)
+		}
+	}
+	check(0)
+	a.togglePanel(rightPanelButton)
+	check(410)
+	a.togglePanel(rightPanelButton)
+	check(0)
+	a.togglePanel(rightPanelButton)
+	check(410)
+	a.paint = false
+	a.reopenWebViews()
+	if !a.paint || a.pendingWebSide() {
+		t.Fatal("missing extension left its column reserved")
+	}
+	check(0)
+}
+
+func TestWebViewPendingBrowser(t *testing.T) {
+	a := scrollApp()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	a.web.client = &webClient{ctx: ctx, cancel: cancel, in: make(chan webEvent, 1), out: make(chan string, 1)}
+	a.web.client.in <- webEvent{line: "ready"}
+	a.systemFonts.uiFile = "/fonts/test.ttf"
+	a.paint = false
+	a.queueWebViews(&world{WebSide: &savedWebView{Width: 400}})
+	a.pollWeb()
+	if ctx.Err() != nil {
+		t.Fatal("closed browser while awaiting packaged HTML")
+	}
+	if a.paint || len(a.web.client.out) != 1 || !strings.HasPrefix(<-a.web.client.out, "0 fonts ") {
+		t.Fatal("expected early font setup without repaint")
+	}
+	a.dropWebView(0)
+	a.pollWeb()
+	if ctx.Err() == nil || a.web.client != nil {
+		t.Fatal("kept idle browser after failed restore")
+	}
+}
+
+func TestPreloadWebViews(t *testing.T) {
+	a := webSideApp(t)
+	x := &a.extensions
+	scan := x.extensionScan
+	x.extensionScan = extensionScan{}
+	x.scanning = make(chan extensionScan, 1)
+	x.runs = make(map[uint64]*extensionRun)
+	a.queueWebViews(&world{WebTabs: []savedWebView{{Extension: "test.chat", View: "tools"}}})
+	a.preloadWebViews()
+	if len(x.client.out) != 0 || len(x.reopen) != 1 {
+		t.Fatal("pending discovery changed the restore")
+	}
+	x.scanning <- scan
+	a.preloadWebViews()
+	if len(x.client.out) != 1 || len(x.scanning) != 1 || len(x.installed) != 0 {
+		t.Fatal("expected a single early request without applying the scan")
+	}
+	x.extensionScan = <-x.scanning
+	a.reopenWebViews()
+	if len(x.client.out) != 1 {
+		t.Fatal("duplicate activation after discovery")
+	}
+	delete(a.Extensions, "test.chat")
+	a.queueWebViews(&world{WebTabs: []savedWebView{{Extension: "test.chat", View: "logs"}}})
+	x.scanning <- scan
+	a.preloadWebViews()
+	if len(x.client.out) != 1 || len(x.reopen) != 0 {
+		t.Fatal("unapproved restore")
 	}
 }

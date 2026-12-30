@@ -112,6 +112,10 @@ static void postWake(void) {
  SDL_PushEvent(&e);
 }
 
+static void desktopGLOnly(void) {
+ SDL_SetHint("QUACK_GLX_DESKTOP_ONLY", "1");
+}
+
 static bool initVideo(void) {
  SDL_SetMainReady();
  SDL_SetAppMetadata("Quack", NULL, "quack");
@@ -216,6 +220,7 @@ import "C"
 import (
 	"errors"
 	"fmt"
+	"image"
 	"math"
 	"os"
 	"runtime"
@@ -227,6 +232,7 @@ import (
 
 type window struct {
 	sounds                  soundPlayer
+	webProgram              bool
 	webThumbLoc             [4]C.GLint
 	lastWebThumb            [4][4]float32
 	handle                  *C.SDL_Window
@@ -319,9 +325,8 @@ func (w *window) scrollInfo(c wheelCadence) string {
 	return info
 }
 
-// A new GL context compiles all of its programs before the first event
-// wait. Give input priority and only reclaim the compiler once, after
-// a quiet period and a long enough wait for animation and jobs to stop.
+// Give input priority. Reclaim the compiler after a quiet period and a
+// long enough wait for animation and jobs to stop.
 type compilerIdle struct {
 	due  time.Time
 	done bool
@@ -858,8 +863,10 @@ func (w *window) restoreSDLFrame(b C.SDL_Rect) {
 	C.restoreProjectFrame(w.handle, b)
 }
 
-func newWindow(title string, saved windowGeometry, percent int, maximized, fullscreen, welcome bool) (*window, error) {
-	if !C.initVideo() {
+func (p *painter) newWindow(title string, saved windowGeometry, percent int, maximized, fullscreen, welcome bool, video chan<- bool) (*window, error) {
+	initialized := bool(C.initVideo())
+	video <- initialized
+	if !initialized {
 		return nil, sdlError()
 	}
 	startup("SDL")
@@ -880,6 +887,15 @@ func newWindow(title string, saved windowGeometry, percent int, maximized, fulls
 		frame = saved.bounds(factor, area)
 	}
 	width, height := frame.w, frame.h
+	// On X11 the drawable and window have the same pixel scale. Prepare
+	// both icons while GLX loads. Compact welcome layouts check size again.
+	var icons <-chan *image.NRGBA
+	if driver == "x11" {
+		// The bundled SDL can skip its temporary GLES capability context.
+		// Distribution SDL ignores this private hint.
+		C.desktopGLOnly()
+		icons = p.prepareIcons(factor, welcome)
+	}
 	flags := C.SDL_WindowFlags(C.SDL_WINDOW_OPENGL | C.SDL_WINDOW_RESIZABLE | C.SDL_WINDOW_HIGH_PIXEL_DENSITY | C.SDL_WINDOW_BORDERLESS)
 	if driver == "x11" {
 		// Advertise synchronized resizing before the window manager maps us.
@@ -917,7 +933,12 @@ func newWindow(title string, saved windowGeometry, percent int, maximized, fulls
 	}
 	// On Cocoa, SDL_SetWindowIcon replaces the application's Dock icon.
 	if driver != "cocoa" || C.hasMacBundleIcon() == 0 {
-		img := appIcon(128)
+		var img *image.NRGBA
+		if icons != nil {
+			img = <-icons
+		} else {
+			img = appIcon(128)
+		}
 		C.setIcon(win, C.int(img.Rect.Dx()), unsafe.Pointer(&img.Pix[0]))
 	}
 	C.SDL_SetWindowMinimumSize(win, C.int(min(width, factor.px(540))), C.int(min(height, factor.px(300))))
@@ -957,7 +978,29 @@ func newWindow(title string, saved windowGeometry, percent int, maximized, fulls
 	if fullscreen && driver == "x11" {
 		C.SDL_SetWindowFullscreen(win, true)
 	}
-	if flags&C.SDL_WINDOW_HIDDEN != 0 && !C.SDL_ShowWindow(win) {
+	if w.x11 != nil {
+		C.beginShowX11(w.x11)
+	} else if flags&C.SDL_WINDOW_HIDDEN != 0 && !C.SDL_ShowWindow(win) {
+		err := sdlError()
+		w.destroy()
+		return nil, err
+	}
+	// Enable text input before SDL pumps the first X11 focus and key events.
+	if !C.SDL_StartTextInput(win) {
+		err := sdlError()
+		w.destroy()
+		return nil, err
+	}
+	startup("input")
+	if err := w.initGL(); err != nil {
+		w.destroy()
+		return nil, err
+	}
+	if welcome {
+		w.initWelcome()
+	}
+	startup("shaders")
+	if w.x11 != nil && !C.SDL_ShowWindow(win) {
 		err := sdlError()
 		w.destroy()
 		return nil, err
@@ -973,21 +1016,6 @@ func newWindow(title string, saved windowGeometry, percent int, maximized, fulls
 	}
 	C.SDL_GL_SetSwapInterval(1)
 	w.updateRefreshRate()
-
-	if !C.SDL_StartTextInput(win) {
-		err := sdlError()
-		w.destroy()
-		return nil, err
-	}
-	startup("input")
-	if err := w.initGL(); err != nil {
-		w.destroy()
-		return nil, err
-	}
-	if welcome {
-		w.initWelcome()
-	}
-	startup("shaders")
 	return w, nil
 }
 
@@ -1012,14 +1040,17 @@ func (w *window) initWelcome() {
 	}
 }
 
-const vertexShader = `#version 330 core
-layout(location=0) in vec4 rect;
+const shaderVersion = "#version 330 core\n"
+
+const vertexShader = `layout(location=0) in vec4 rect;
 layout(location=1) in vec2 origin;
 layout(location=2) in uint tint;
 uniform vec4 screen; // size in pixels and origin in clip coordinates
 uniform float caretFade;
+#ifdef WEB
 uniform vec4 webThumb[4];
 flat out vec2 thumbShape;
+#endif
 out vec2 uv;
 flat out vec4 ink;
 flat out int kind;
@@ -1034,6 +1065,8 @@ void main(){
  uv=(origin+d)/1024.;
  kind=origin.x<0. ? 1 : (origin.x>=1024. ? 2 : 0);
  ink=vec4((tint>>16u)&255u,(tint>>8u)&255u,tint&255u,255u-(tint>>24u))/255.;
+ if(origin.x==-3.) ink.a*=1.-caretFade;
+#ifdef WEB
  thumbShape=vec2(0.);
  if(origin.x<=-6. && origin.x>=-9.){
   int i=int(-origin.x)-6;
@@ -1049,13 +1082,13 @@ void main(){
   kind=8;
   return;
  }
- if(origin.x==-3.) ink.a*=1.-caretFade;
  if(origin.x==-4. || origin.x==-5.){
   kind=int(-origin.x);
   uv=d;
   // Only frames above the shared memory limit use filtered scaling.
   if(origin.y!=0.){kind+=2;uv=d/size;}
  }
+#endif
  if(map){
   kind=3;
   float rows=abs(origin.y);
@@ -1066,14 +1099,15 @@ void main(){
   ink=vec4(stroke,stepY,1./stepY,rows);
  }
 }`
-const fragmentShader = `#version 330 core
-in vec2 uv;
+const fragmentShader = `in vec2 uv;
 flat in vec4 ink;
 flat in int kind;
 uniform sampler2D atlas;
 uniform sampler2D overview;
+#ifdef WEB
 flat in vec2 thumbShape;
 uniform sampler2D webTab, webSide;
+#endif
 out vec4 color;
 vec4 mapStroke(int row,float y){
  float top=float(row)*ink.y-y;
@@ -1104,6 +1138,7 @@ void main(){
   // Lift faint strokes after filtering, keeping gaps clear and full ink
   // at the original 204/255 opacity from paintLine.
   color.a+=0.5*color.a*(0.8-color.a);
+#ifdef WEB
  }else if(kind==4){
   color=texelFetch(webTab,ivec2(uv),0);
  }else if(kind==5){
@@ -1116,6 +1151,7 @@ void main(){
   color.a*=clamp(thumbShape.x+0.5-dist,0.,1.);
  }else if(kind==7){
   color=texture(webSide,uv);
+#endif
  }else if(kind==2){
   ivec2 p=ivec2(uv*1024.);
   p.x=(p.x-1024)*4;
@@ -1129,9 +1165,12 @@ void main(){
 
 func linkProgram(vertex, fragment string) (C.GLuint, error) {
 	p := C.glCreateProgram()
-	for typ, src := range map[C.GLenum]string{C.GL_VERTEX_SHADER: vertex, C.GL_FRAGMENT_SHADER: fragment} {
-		s := C.glCreateShader(typ)
-		str := C.CString(src)
+	for _, stage := range [...]struct {
+		typ C.GLenum
+		src string
+	}{{C.GL_VERTEX_SHADER, vertex}, {C.GL_FRAGMENT_SHADER, fragment}} {
+		s := C.glCreateShader(stage.typ)
+		str := C.CString(stage.src)
 		C.sources(s, str)
 		C.free(unsafe.Pointer(str))
 		C.glCompileShader(s)
@@ -1157,31 +1196,51 @@ func linkProgram(vertex, fragment string) (C.GLuint, error) {
 	return p, nil
 }
 
-func (w *window) initGL() error {
-	p, err := linkProgram(vertexShader, fragmentShader)
+// Keep the editor in one batch. Only a window that receives a browser
+// frame needs the extra samplers, scaling modes and scrollbar geometry.
+func (w *window) editorProgram(web bool) error {
+	header := shaderVersion
+	if web {
+		header += "#define WEB\n"
+	}
+	p, err := linkProgram(header+vertexShader, header+fragmentShader)
 	if err != nil {
 		return err
 	}
-	w.program = p
 	C.glUseProgram(p)
+	if w.program != 0 {
+		C.glDeleteProgram(w.program)
+		w.compiler = compilerIdle{}
+	}
+	w.program, w.webProgram = p, web
+	w.lastFade = 0
 	s := C.CString("screen")
 	w.screen = C.glGetUniformLocation(p, s)
 	C.free(unsafe.Pointer(s))
 	s = C.CString("caretFade")
 	w.caretFade = C.glGetUniformLocation(p, s)
 	C.free(unsafe.Pointer(s))
-	for i := range w.webThumbLoc {
-		s = C.CString(fmt.Sprintf("webThumb[%d]", i))
-		w.webThumbLoc[i] = C.glGetUniformLocation(p, s)
-		C.free(unsafe.Pointer(s))
-	}
 	s = C.CString("overview")
 	C.glUniform1i(C.glGetUniformLocation(p, s), 1)
 	C.free(unsafe.Pointer(s))
-	for i, name := range []string{"webTab", "webSide"} {
-		s = C.CString(name)
-		C.glUniform1i(C.glGetUniformLocation(p, s), C.GLint(2+i))
-		C.free(unsafe.Pointer(s))
+	if web {
+		for i := range w.webThumbLoc {
+			s = C.CString(fmt.Sprintf("webThumb[%d]", i))
+			w.webThumbLoc[i] = C.glGetUniformLocation(p, s)
+			C.free(unsafe.Pointer(s))
+		}
+		for i, name := range []string{"webTab", "webSide"} {
+			s = C.CString(name)
+			C.glUniform1i(C.glGetUniformLocation(p, s), C.GLint(2+i))
+			C.free(unsafe.Pointer(s))
+		}
+	}
+	return nil
+}
+
+func (w *window) initGL() error {
+	if err := w.editorProgram(false); err != nil {
+		return err
 	}
 	var vao, vbo, tex C.GLuint
 	C.glGenVertexArrays(1, &vao)
@@ -1336,7 +1395,7 @@ func (p *webPane) release() {
 }
 
 func (w *window) webThumbs(slot int, p *webPane, thickness int) {
-	if w == nil {
+	if w == nil || !w.webProgram {
 		return
 	}
 	for axis := range 2 {

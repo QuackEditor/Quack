@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/QuackEditor/Quack/internal/extbridge"
+	"github.com/QuackEditor/Quack/internal/webframe"
 )
 
 const (
@@ -24,6 +25,7 @@ type webClient struct {
 	cancel context.CancelFunc
 	in     chan webEvent
 	out    chan string
+	fonts  webframe.Fonts
 }
 
 type webEvent struct {
@@ -174,7 +176,11 @@ func (a *app) closeWeb(p *webPane) {
 		}
 	}
 	if len(v.live) == 0 {
+		width := v.requested
 		v.stop()
+		if a.pendingWebSide() {
+			v.requested = width
+		}
 	}
 	a.paint = true
 }
@@ -242,6 +248,11 @@ func (v *webViews) sendText(p *webPane, op, s string) {
 
 func (a *app) pollWeb() {
 	v := &a.web
+	// A failed or cancelled restore can leave a browser without a pane.
+	if len(v.live) == 0 && len(a.extensions.reopen) == 0 {
+		v.stop()
+		return
+	}
 	// Limit work to the notifications already queued when the tick began.
 	for range len(v.client.in) {
 		e := <-v.client.in
@@ -254,12 +265,16 @@ func (a *app) pollWeb() {
 			return
 		}
 		op, args, _ := strings.Cut(e.line, " ")
-		if op != "frame" && op != "cursor" {
+		if op != "frame" && op != "cursor" && (op != "ready" || len(v.live) != 0) {
 			a.paint = true
 		}
 		switch op {
 		case "ready":
 			v.state, v.detail = "ready", "Loading…"
+			if len(v.live) == 0 {
+				// Prepare fonts while waiting for HTML without repainting an empty pane.
+				a.syncWebFonts()
+			}
 		case "frame", "copy", "message", "cursor":
 			s, data, ok := strings.Cut(args, " ")
 			id, err := strconv.Atoi(s)
@@ -278,6 +293,14 @@ func (a *app) pollWeb() {
 					}
 					// A resize can overtake a frame already in the pipe.
 					if w == p.viewport.w && h == p.viewport.h {
+						if !a.win.webProgram {
+							// The new program needs a full batch with fresh uniforms.
+							a.paint = true
+							if err := a.win.editorProgram(true); err != nil {
+								v.fail(err)
+								return
+							}
+						}
 						if w != p.texW || h != p.texH {
 							a.paint = true
 						} else {
@@ -371,12 +394,30 @@ func webSize(r box, s scale) webViewport {
 	return v
 }
 
+func (a *app) syncWebFonts() {
+	v := &a.web
+	if a.settings == nil && a.welcome == nil && v.state == "ready" && a.painter != nil {
+		f := a.systemFonts
+		files := webframe.Fonts{Sans: f.uiFile, Mono: f.path}
+		if f.strong != nil {
+			files.Bold = f.boldFile
+		}
+		if files != v.client.fonts {
+			v.client.fonts = files
+			// The helper's working directory is the filesystem root.
+			files.Sans, files.Mono, files.Bold = webFontPath(files.Sans), webFontPath(files.Mono), webFontPath(files.Bold)
+			v.send(0, "fonts "+string(extbridge.Data(files)))
+		}
+	}
+}
+
 func (a *app) layoutWeb() {
 	v := &a.web
 	if v.client == nil {
 		return
 	}
 	active := a.settings == nil && a.welcome == nil
+	a.syncWebFonts()
 	page := a.page()
 	if page != nil && page.web != nil {
 		v.selectTab(page.web)
@@ -452,9 +493,15 @@ func (a *app) drawWebSide() {
 	if a.web.panes[webSide] == nil {
 		a.fillBox(b, a.pane)
 		h := a.beginPanelHeader(b)
-		a.note(b.x+12, h.mid+4, a.fitName(&a.small, "Choose command…", max(0, b.w-panelHeaderHeight-18)), a.fg)
+		label := "Choose command…"
+		if a.pendingWebSide() {
+			label = "Opening…"
+		}
+		a.note(b.x+12, h.mid+4, a.fitName(&a.small, label, max(0, b.w-panelHeaderHeight-18)), a.fg)
 		h.finishWithClose()
-		a.drawSidebarCommands(a.sidebarCommandLayout(b))
+		if !a.pendingWebSide() {
+			a.drawSidebarCommands(a.sidebarCommandLayout(b))
+		}
 	} else {
 		a.drawWeb(webSide)
 	}
@@ -543,7 +590,7 @@ func (a *app) rightSidebarLayout() box {
 
 func (a *app) sidebarCommandLayout(b box) commandLayout {
 	n := len(a.extensions.sidebarCommands)
-	if a.remote != nil {
+	if a.remote != nil || a.pendingWebSide() {
 		n = 0
 	}
 	list := box{b.x + 6, b.y + webBar, b.w - 12, max(0, b.h-webBar)}

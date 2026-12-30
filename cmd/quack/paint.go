@@ -52,6 +52,7 @@ type painter struct {
 	ascii                      [128]glyph
 	shiftX, shiftY             scrollShift
 	penX, penY, nextY          int
+	staging                    []byte
 	atlas                      int // changes when cached glyphs move
 	code, ui, small, heading   face
 	files, italic, dialogTitle face
@@ -248,8 +249,12 @@ func (p *painter) glyph(f *face, r rune) glyph {
 	g := glyph{left: dr.Min.X, dy: dr.Min.Y, advance: p.logical(adv.Round())}
 	g.sub = int(math.Round(float64(adv)/float64(p.scale))) - g.advance*64
 	if !dr.Empty() {
-		b := image.NewAlpha(image.Rect(0, 0, dr.Dx(), dr.Dy()))
-		draw.Draw(b, b.Bounds(), mask, pt, draw.Src)
+		// OpenType returns a tightly packed mask valid until the next glyph.
+		b, packed := mask.(*image.Alpha)
+		if !packed || b.Rect.Min != pt || b.Rect.Size() != dr.Size() || b.Stride != dr.Dx() {
+			b = image.NewAlpha(image.Rect(0, 0, dr.Dx(), dr.Dy()))
+			draw.Draw(b, b.Bounds(), mask, pt, draw.Src)
+		}
 		if f == &p.outputItalic || f == &p.italic || p.hoverFonts != nil && f == &p.hoverFonts.italic || p.markdownFonts != nil && f == &p.markdownFonts.italic {
 			b = slant(b)
 			g.left -= dr.Max.Y / 5
@@ -331,13 +336,38 @@ func (p *painter) cachePixels(w, h int, pixels []byte) box {
 		p.resetAtlas()
 	}
 	at := box{p.penX, p.penY, w, h}
+	if p.staging != nil && !p.stagePixels(at, pixels) {
+		// Flush before uploading the overflow. It can share the last row.
+		p.uploadStaging()
+	}
 	// Headless layout tests populate the atlas without a GL context.
-	if p.win != nil && p.win.context != nil {
+	if p.staging == nil && p.win != nil && p.win.context != nil {
 		upload(at.x, at.y, w, h, pixels)
 	}
 	p.penX += w + 1
 	p.nextY = max(p.nextY, p.penY+h+1)
 	return at
+}
+
+// Pack the first frame's masks and RGBA strips into one texture update.
+// Face.Glyph can reuse its mask on the next call, so copy each row now.
+func (p *painter) stagePixels(at box, pixels []byte) bool {
+	end := (at.y + at.h) * 1024
+	if end > cap(p.staging) || at.x+at.w > 1024 {
+		return false
+	}
+	p.staging = p.staging[:max(len(p.staging), end)]
+	for row := range at.h {
+		copy(p.staging[(at.y+row)*1024+at.x:], pixels[row*at.w:(row+1)*at.w])
+	}
+	return true
+}
+
+func (p *painter) uploadStaging() {
+	if len(p.staging) != 0 {
+		upload(0, 0, 1024, len(p.staging)/1024, p.staging)
+	}
+	p.staging = nil
 }
 
 // Use exact device-pixel edges for adjacent bands that share a snapped
@@ -511,6 +541,7 @@ func (p *painter) flush(final bool) {
 	if mask {
 		p.windowCorners()
 	}
+	p.uploadStaging()
 	p.win.batch(p.list, p.blink.fade, mask, p.zoom)
 	p.list = p.list[:0]
 }

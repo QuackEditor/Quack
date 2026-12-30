@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -344,13 +345,22 @@ func TestTerminalRemoteWorld(t *testing.T) {
 	a := problemsApp(t)
 	a.remote = &sshProject{root: "/remote", shared: []string{"-S", "old-socket"}, args: []string{"-T", "--", "server"}}
 	a.newTerminal("one", false, false)
+	if !slices.Equal(a.term.current.active.start.SSH, []string{"-S", "none", "--", "server"}) {
+		t.Fatal("remote terminal shared window socket", a.term.current.active.start.SSH)
+	}
 	a.term.current.active.frame.Directory = "file://server/remote/a%20b"
 	a.newTerminal("", true, true)
 	s := a.term.save()
 	a.remote.shared[1] = "new-socket"
 	a.restoreTerminals(s)
 	q := a.term.sections[0].active.start
-	if q.Dir != "/remote/a b" || len(q.SSH) != 4 || q.SSH[1] != "new-socket" || len(a.term.current.active.start.SSH) != 0 {
+	if q.Dir != "/remote/a b" || !slices.Equal(q.SSH, []string{"-S", "none", "--", "server"}) || len(a.term.current.active.start.SSH) != 0 {
 		t.Fatal("wrong remote directory or transport", q)
+	}
+	a.remote.shared = nil
+	a.restoreTerminals(s)
+	q = a.term.sections[0].active.start
+	if !slices.Equal(q.SSH, []string{"--", "server"}) || len(a.term.current.active.start.SSH) != 0 {
+		t.Fatal("wrong unmultiplexed remote transport", q)
 	}
 }

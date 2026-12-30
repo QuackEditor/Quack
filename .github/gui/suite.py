@@ -368,6 +368,9 @@ def test_duck(d, rec, edited, line, session, recent, other_project):
         backup.rename(session)
 
     welcome_size = d.welcome_size()
+    # The move check can succeed halfway through the drag. Read the final
+    # native position before switching so reopening must restore it exactly.
+    d.geometry()
     project_bounds = d.bounds
     choose(0, "14e-switch-project")
     # Keep querying the original native window handle through both transitions.

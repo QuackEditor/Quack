@@ -248,6 +248,11 @@ func (v *webViews) sendText(p *webPane, op, s string) {
 
 func (a *app) pollWeb() {
 	v := &a.web
+	// A failed or cancelled restore can leave a browser without a pane.
+	if len(v.live) == 0 && len(a.extensions.reopen) == 0 {
+		v.stop()
+		return
+	}
 	// Limit work to the notifications already queued when the tick began.
 	for range len(v.client.in) {
 		e := <-v.client.in
@@ -260,12 +265,16 @@ func (a *app) pollWeb() {
 			return
 		}
 		op, args, _ := strings.Cut(e.line, " ")
-		if op != "frame" && op != "cursor" {
+		if op != "frame" && op != "cursor" && (op != "ready" || len(v.live) != 0) {
 			a.paint = true
 		}
 		switch op {
 		case "ready":
 			v.state, v.detail = "ready", "Loading…"
+			if len(v.live) == 0 {
+				// Prepare fonts while waiting for HTML without repainting an empty pane.
+				a.syncWebFonts()
+			}
 		case "frame", "copy", "message", "cursor":
 			s, data, ok := strings.Cut(args, " ")
 			id, err := strconv.Atoi(s)
@@ -385,13 +394,9 @@ func webSize(r box, s scale) webViewport {
 	return v
 }
 
-func (a *app) layoutWeb() {
+func (a *app) syncWebFonts() {
 	v := &a.web
-	if v.client == nil {
-		return
-	}
-	active := a.settings == nil && a.welcome == nil
-	if active && v.state == "ready" && a.painter != nil {
+	if a.settings == nil && a.welcome == nil && v.state == "ready" && a.painter != nil {
 		f := a.systemFonts
 		files := webframe.Fonts{Sans: f.uiFile, Mono: f.path}
 		if f.strong != nil {
@@ -404,6 +409,15 @@ func (a *app) layoutWeb() {
 			v.send(0, "fonts "+string(extbridge.Data(files)))
 		}
 	}
+}
+
+func (a *app) layoutWeb() {
+	v := &a.web
+	if v.client == nil {
+		return
+	}
+	active := a.settings == nil && a.welcome == nil
+	a.syncWebFonts()
 	page := a.page()
 	if page != nil && page.web != nil {
 		v.selectTab(page.web)

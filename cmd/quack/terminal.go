@@ -373,7 +373,7 @@ func (a *app) terminalPlacementPending() bool {
 
 // The first paint opens visible panes. Start the rest after the restart
 // connection and font metrics are ready, even if the whole dock is hidden.
-func (a *app) openSavedTerminals() {
+func (a *app) openSavedTerminals(visibleOnly bool) {
 	t := a.term
 	bar := a.terminalBar()
 	if !t.visible {
@@ -391,7 +391,12 @@ func (a *app) openSavedTerminals() {
 			if t.send != nil && len(t.send) == cap(t.send) {
 				return
 			}
-			a.sizeTerminal(p, b, t.visible && p == section.active)
+			shown := t.visible && p == section.active
+			if visibleOnly && (!shown || b.w <= 0 || b.h <= 0) {
+				pending = true
+				continue
+			}
+			a.sizeTerminal(p, b, shown)
 			pending = pending || !p.running && p.failure == ""
 		}
 	}
@@ -410,7 +415,7 @@ func (a *app) pollTerminals() {
 		a.paint = true
 	}
 	if t.restoring && !a.terminalPlacementPending() {
-		a.openSavedTerminals()
+		a.openSavedTerminals(false)
 	}
 	if !t.blink.IsZero() && time.Now().After(t.blink) {
 		t.blink = time.Time{}

@@ -166,6 +166,7 @@ func serve(ctx context.Context, q tb.Request, requests <-chan tb.Request, send f
 	var title, dir string
 	haveLabels := false
 	serial := q.Serial
+	firstFrame := true
 	var timer <-chan time.Time
 	for {
 		if dirty && timer == nil {
@@ -186,6 +187,12 @@ func serve(ctx context.Context, q tb.Request, requests <-chan tb.Request, send f
 				send(f)
 				title, dir, haveLabels = f.Title, f.Directory, true
 				dirty = false
+				// The initial grid often precedes the prompt. Let the next
+				// parser notification through before normal frame pacing.
+				if firstFrame {
+					firstFrame = false
+					continue
+				}
 			}
 			if visible {
 				timer = time.After(7 * time.Millisecond)

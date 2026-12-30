@@ -123,7 +123,16 @@ func run(ready *os.File) (err error) {
 			restored.failed = result.err
 		}
 	}
-	a, e := newApp(s, file, *maximized, *fullscreen)
+	a, e := buildApp(s, file, *maximized, *fullscreen, func(a *app) {
+		// Start the private pipe handshake while GL loads. The shell still
+		// waits for the real grid and restarts keep their existing helper.
+		if a.termVisible() && a.term.current != nil && a.term.restoring && (restored == nil || termAddress == "") {
+			a.term.start("")
+		}
+		if len(a.extensions.reopen) != 0 && a.remote == nil {
+			a.scanExtensions()
+		}
+	})
 	if e != nil {
 		if s.root != "" {
 			s.close()
@@ -258,6 +267,11 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 		fmt.Fprintln(os.Stderr, "quack: window activation:", err)
 	}
 	reportReady()
+	// The initial document is already selected. Only subsequent changes
+	// need the typing delay. Keep draft recovery off the first paint path.
+	if a.lspAvailable() {
+		a.syncDiagnostics(time.Now(), 0)
+	}
 	var launching chan error
 	recentSaved := make(chan error, 1)
 	go func() { recentSaved <- rememberProject(s.root) }()
@@ -616,9 +630,14 @@ func (a *app) returnToWelcome() *app {
 	return next
 }
 
+func newApp(s *session, file string, maximized, fullscreen bool) (*app, error) {
+	return buildApp(s, file, maximized, fullscreen, nil)
+}
+
 // SDL and GL stay on the locked main thread. The loader owns the session
 // until it hands it off, so the first directory scan overlaps driver startup.
-func newApp(s *session, file string, maximized, fullscreen bool) (*app, error) {
+func buildApp(s *session, file string, maximized, fullscreen bool, prepare func(*app)) (*app, error) {
+	video := make(chan bool, 1)
 	var fonts systemFonts
 	var fontErr error
 	loaded := make(chan *app, 1)
@@ -642,14 +661,19 @@ func newApp(s *session, file string, maximized, fullscreen bool) (*app, error) {
 			a.loadWelcome()
 		} else {
 			a.loadProject(file)
+			// Workers can post SDL wake events once video is initialized.
+			if prepare != nil && fontErr == nil && <-video {
+				prepare(a)
+			}
 		}
 		loaded <- a
 	}()
 	p := &painter{}
-	win, err := p.newWindow(s.title(), s.Window, prefs.Scale, maximized, fullscreen, s.root == "")
+	win, err := p.newWindow(s.title(), s.Window, prefs.Scale, maximized, fullscreen, s.root == "", video)
 	a := <-loaded
 	if err != nil || fontErr != nil {
 		a.git.stop()
+		a.stopTerminals()
 	}
 	if err != nil {
 		return nil, err

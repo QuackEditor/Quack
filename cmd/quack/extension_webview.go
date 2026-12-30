@@ -147,6 +147,10 @@ func (a *app) reopenWebViews() {
 			continue
 		}
 		x.runs[s.run].reopen = true
+		// Start the browser alongside the approved extension's HTML request.
+		if a.win != nil && a.web.client == nil {
+			a.web.start()
+		}
 		i++
 	}
 }

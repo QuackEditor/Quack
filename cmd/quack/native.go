@@ -863,8 +863,10 @@ func (w *window) restoreSDLFrame(b C.SDL_Rect) {
 	C.restoreProjectFrame(w.handle, b)
 }
 
-func (p *painter) newWindow(title string, saved windowGeometry, percent int, maximized, fullscreen, welcome bool) (*window, error) {
-	if !C.initVideo() {
+func (p *painter) newWindow(title string, saved windowGeometry, percent int, maximized, fullscreen, welcome bool, video chan<- bool) (*window, error) {
+	initialized := bool(C.initVideo())
+	video <- initialized
+	if !initialized {
 		return nil, sdlError()
 	}
 	startup("SDL")

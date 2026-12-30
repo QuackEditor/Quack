@@ -1081,3 +1081,26 @@ func TestWebViewPendingSidebar(t *testing.T) {
 	}
 	check(0)
 }
+
+func TestWebViewPendingBrowser(t *testing.T) {
+	a := scrollApp()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	a.web.client = &webClient{ctx: ctx, cancel: cancel, in: make(chan webEvent, 1), out: make(chan string, 1)}
+	a.web.client.in <- webEvent{line: "ready"}
+	a.systemFonts.uiFile = "/fonts/test.ttf"
+	a.paint = false
+	a.queueWebViews(&world{WebSide: &savedWebView{Width: 400}})
+	a.pollWeb()
+	if ctx.Err() != nil {
+		t.Fatal("closed browser while awaiting packaged HTML")
+	}
+	if a.paint || len(a.web.client.out) != 1 || !strings.HasPrefix(<-a.web.client.out, "0 fonts ") {
+		t.Fatal("expected early font setup without repaint")
+	}
+	a.dropWebView(0)
+	a.pollWeb()
+	if ctx.Err() == nil || a.web.client != nil {
+		t.Fatal("kept idle browser after failed restore")
+	}
+}

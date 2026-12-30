@@ -761,3 +761,29 @@ func TestTerminalMinimumDockHeight(t *testing.T) {
 		t.Fatalf("other panels changed minimum from %d to %d", original, least)
 	}
 }
+
+func TestTerminalFirstLayout(t *testing.T) {
+	a := problemsApp(t)
+	a.restoreTerminals(&savedTerminals{Visible: true, Sections: []savedTermSection{
+		{Tabs: []savedTermPane{{ID: 1, Local: true}, {ID: 2, Local: true}}},
+	}})
+	panel := a.term
+	panel.send = make(chan tb.Request, 8)
+	a.layoutSidebars()
+	a.openSavedTerminals(true)
+	if len(panel.send) != 1 || !panel.restoring {
+		t.Fatal("expected only the visible pane before paint")
+	}
+	first := <-panel.send
+	a.drawProblems()
+	if first.ID != 1 || first.Background || len(panel.send) != 0 {
+		t.Fatal("initial grid changed during paint", first)
+	}
+	a.pollTerminals()
+	if len(panel.send) != 1 || panel.restoring {
+		t.Fatal("background pane was not restored")
+	}
+	if next := <-panel.send; next.ID != 2 || !next.Background {
+		t.Fatal(next)
+	}
+}

@@ -155,19 +155,27 @@ func (p *painter) iconMask(id symbol) *image.Alpha {
 		center += math.Mod(pen, 2) / 2
 	}
 	coord := func(v float64) float64 { return center + math.Round(v*s) }
-	cover := func(distance func(x, y float64) float64) {
-		for i := range mask.Pix {
-			x, y := float64(i%size)+0.5, float64(i/size)+0.5
-			a := min(1.0, max(0.0, 0.5-distance(x, y)))
-			mask.Pix[i] = max(mask.Pix[i], uint8(255*a+0.5))
+	paint := func(bounds image.Rectangle, distance func(x, y float64) float64) {
+		for y := bounds.Min.Y; y < bounds.Max.Y; y++ {
+			for x := bounds.Min.X; x < bounds.Max.X; x++ {
+				a := min(1.0, max(0.0, 0.5-distance(float64(x)+0.5, float64(y)+0.5)))
+				i := y*size + x
+				mask.Pix[i] = max(mask.Pix[i], uint8(255*a+0.5))
+			}
 		}
 	}
+	cover := func(distance func(x, y float64) float64) { paint(mask.Rect, distance) }
 	stroke := func(points ...float64) {
 		for i := 2; i < len(points); i += 2 {
 			x0, y0 := coord(points[i-2]), coord(points[i-1])
-			dx, dy := coord(points[i])-x0, coord(points[i+1])-y0
+			x1, y1 := coord(points[i]), coord(points[i+1])
+			dx, dy := x1-x0, y1-y0
 			length2 := dx*dx + dy*dy
-			cover(func(x, y float64) float64 {
+			// Include both round caps and the half-pixel antialiasing fringe.
+			r := pen/2 + 0.5
+			bounds := image.Rect(int(min(x0, x1)-r), int(min(y0, y1)-r),
+				int(math.Ceil(max(x0, x1)+r)), int(math.Ceil(max(y0, y1)+r)))
+			paint(bounds.Intersect(mask.Rect), func(x, y float64) float64 {
 				x, y = x-x0, y-y0
 				t := min(1.0, max(0.0, (x*dx+y*dy)/length2))
 				return math.Hypot(x-t*dx, y-t*dy) - pen/2

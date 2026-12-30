@@ -81,6 +81,7 @@ func (c *lspClient) receive(out io.Reader) {
 		}
 		if r.Server != nil {
 			c.latest.Store(r.Server)
+			postWake()
 			continue
 		}
 		if r.Colors != nil {
@@ -95,6 +96,7 @@ func (c *lspClient) receive(out io.Reader) {
 			default:
 			}
 			c.colors <- r.Colors
+			postWake()
 			continue
 		}
 		if r.Project != nil {
@@ -107,6 +109,7 @@ func (c *lspClient) receive(out io.Reader) {
 			default:
 			}
 			c.reports <- r.Report
+			postWake()
 			continue
 		}
 		select {

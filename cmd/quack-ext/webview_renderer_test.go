@@ -11,9 +11,14 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"browser/gfx/text"
+	"golang.org/x/image/font/gofont/gobold"
+	"golang.org/x/image/font/gofont/gomono"
 
 	"github.com/QuackEditor/Quack/internal/extbridge"
 	"github.com/QuackEditor/Quack/internal/webframe"
@@ -194,5 +199,45 @@ func testWebViewRenderer(t *testing.T, id int, probe string) {
 			t.Fatal(line)
 		}
 		break
+	}
+}
+
+func TestWebViewExplicitFonts(t *testing.T) {
+	dir := t.TempDir()
+	mono := filepath.Join(dir, "chosen [1].ttf")
+	bold := filepath.Join(dir, "other.ttf")
+	must(t, os.WriteFile(mono, gomono.TTF, 0600))
+	must(t, os.WriteFile(bold, gobold.TTF, 0600))
+	r := &webRenderer{fonts: text.NewFontDBDirs(nil), messages: make(chan string, 8)}
+	send := func(op string, v any) {
+		t.Helper()
+		must(t, r.command("0 "+op+" "+string(extbridge.Data(v))))
+	}
+	send("fallback", webframe.Fallback{Resolve: true})
+	send("fonts", webframe.Fonts{Sans: mono})
+	doc := r.fonts.NewDocumentDB()
+	match := func() text.Face { return doc.Match([]string{"system-ui"}, 400, text.StyleNormal, 100) }
+	if f := match(); f.Family() != "Go Mono" || doc.HasLocalFont("Go Bold") {
+		t.Fatal("expected only the selected file", f.Family())
+	}
+	text.Shape(match(), 16, "漢字", text.ShapeOptions{})
+	if len(r.messages) == 0 {
+		t.Fatal("missing host fallback request")
+	}
+	if msg := <-r.messages; msg != fmt.Sprintf("missing %d", '漢') {
+		t.Fatal(msg)
+	}
+	send("glyph", bold)
+	if !doc.HasLocalFont("Go Bold") {
+		t.Fatal("missing host fallback")
+	}
+	gen := doc.Generation()
+	send("glyph", bold)
+	if doc.Generation() != gen {
+		t.Fatal("reloaded duplicate fallback")
+	}
+	send("fonts", webframe.Fonts{Sans: bold})
+	if match().Family() != "Go" || !doc.HasLocalFont("Go Bold") {
+		t.Fatal("font change did not reach open document")
 	}
 }

@@ -701,7 +701,7 @@ func TestExtensionTextWraps(t *testing.T) {
 				t.Fatal(w, "too wide", line)
 			}
 		}
-		if row.about == "" {
+		if !strings.HasPrefix(row.about, "v1.0.0") {
 			t.Fatal(w, "the version is not beside a short name")
 		}
 		// The page has room for every line.
@@ -713,7 +713,7 @@ func TestExtensionTextWraps(t *testing.T) {
 	c := settingsColumn{w: 300, columns: 1}
 	for ; a.extensionRow(v, c).about != ""; v.Name += "W" {
 	}
-	if row := a.extensionRow(v, c); !strings.HasPrefix(row.notes[0], v.Version) {
+	if row := a.extensionRow(v, c); !strings.HasPrefix(row.notes[0], "v1.0.0") {
 		t.Fatal("the version is lost beside a long name", row)
 	}
 }

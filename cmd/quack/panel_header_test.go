@@ -52,6 +52,7 @@ func TestPanelHeaderUnderlineResize(t *testing.T) {
 	a := scrollApp()
 	a.h = 700
 	prepareStatusPainter(a)
+	a.italic.glyphs = a.small.glyphs
 	a.logs.current, a.logs.visible = &outputChannel{label: "Go Tests"}, true
 	for _, dpi := range []scale{1, 1.25, 1.5, 163.0 / 96, 2} {
 		a.scale = dpi
@@ -59,6 +60,11 @@ func TestPanelHeaderUnderlineResize(t *testing.T) {
 			a.resizeProblems(height)
 			a.list = a.list[:0]
 			a.drawProblems()
+			panel := a.drawRect(a.problemsPanel())
+			border := quad{uint16(panel.x), uint16(panel.y), uint16(panel.w), 1, -1, 0, a.border}
+			if !slices.Contains(a.list, border) {
+				t.Fatalf("scale %v, panel height %d: missing one-pixel sidebar-colored top border", dpi, height)
+			}
 			r := a.drawRect(a.panelTools().output)
 			// The panel divider covers the bottom device pixel of the fill.
 			thickness := a.px(2)

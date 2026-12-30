@@ -697,7 +697,7 @@ func (a *app) drawProblems() {
 	h := a.beginPanelHeader(b)
 	a.drawPanelTools()
 	h.finishWithClose()
-	a.topLine(b.x, b.y, b.w, a.thumb)
+	a.topLine(b.x, b.y, b.w, a.border)
 
 	s := a.problemsList()
 	s.bound()

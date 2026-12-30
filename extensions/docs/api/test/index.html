@@ -92,7 +92,7 @@
   </button>
   <button popovertarget="chapters" aria-label="Browse docs"><span>Browse docs</span> <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
 </div>
-<dialog id="doc-search" aria-label="Search docs" data-index="/extensions/docs/search.json?v=1bd8d632fa555e70" closedby="any">
+<dialog id="doc-search" aria-label="Search docs" data-index="/extensions/docs/search.json?v=91be06554af1125a" closedby="any">
   <div class="query">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
     <input autofocus type="text" inputmode="search" role="combobox" aria-label="Search docs"
@@ -287,7 +287,7 @@
 <pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">readonly</span> <span class="nx">sounds</span>: <span class="kt">readonly</span> <span class="p">(</span><span class="s2">&#34;completion&#34;</span> <span class="o">|</span> <span class="s2">&#34;notification&#34;</span> <span class="o">|</span> <span class="s2">&#34;warning&#34;</span><span class="p">)[]</span>
 </span></span></code></pre><p>Requested cues in order. Tests never open an audio device.</p>
 <h3 id="editoropened">editor.opened</h3>
-<pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">readonly</span> <span class="nx">opened</span>: <span class="kt">readonly</span> <span class="p">{</span> <span class="kr">readonly</span> <span class="nx">path</span>: <span class="kt">string</span><span class="p">;</span> <span class="kr">readonly</span> <span class="nx">position?</span>: <span class="kt">Position</span> <span class="p">}[]</span>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">readonly</span> <span class="nx">opened</span>: <span class="kt">readonly</span> <span class="p">{</span> <span class="kr">readonly</span> <span class="nx">path</span>: <span class="kt">string</span><span class="p">;</span> <span class="kr">readonly</span> <span class="nx">position?</span>: <span class="kt">Position</span> <span class="o">|</span> <span class="p">{</span> <span class="kr">readonly</span> <span class="kt">symbol</span><span class="o">:</span> <span class="kt">string</span> <span class="p">}</span> <span class="p">}[]</span>
 </span></span></code></pre><h3 id="editoroutput">editor.output</h3>
 <pre class="chroma"><code><span class="line"><span class="cl"><span class="nx">output</span><span class="p">(</span><span class="nx">name</span>: <span class="kt">string</span><span class="p">)</span><span class="o">:</span> <span class="kt">string</span>
 </span></span></code></pre><h3 id="editorshownoutput">editor.shownOutput</h3>

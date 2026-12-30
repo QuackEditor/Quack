@@ -92,7 +92,7 @@
   </button>
   <button popovertarget="chapters" aria-label="Browse docs"><span>Browse docs</span> <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
 </div>
-<dialog id="doc-search" aria-label="Search docs" data-index="/extensions/docs/search.json?v=1bd8d632fa555e70" closedby="any">
+<dialog id="doc-search" aria-label="Search docs" data-index="/extensions/docs/search.json?v=91be06554af1125a" closedby="any">
   <div class="query">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
     <input autofocus type="text" inputmode="search" role="combobox" aria-label="Search docs"
@@ -395,6 +395,8 @@ Attach a project location to make the written lines clickable.</p>
 </span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">color?</span>: <span class="kt">Color</span>
 </span></span><span class="line"><span class="cl">  <span class="cm">/** Whether the item has children. Quack asks `items` for them once the user expands it. */</span>
 </span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">expandable?</span>: <span class="kt">boolean</span>
+</span></span><span class="line"><span class="cl">  <span class="cm">/** API 13. On expandable items, click the label or press Enter to open. The arrow still toggles children. */</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">openOnClick?</span>: <span class="kt">boolean</span>
 </span></span><span class="line"><span class="cl">  <span class="cm">/** API 11. Suggest opening this branch. Quack follows one suggestion per list and respects manual collapse. */</span>
 </span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">expanded?</span>: <span class="kt">boolean</span>
 </span></span><span class="line"><span class="cl">  <span class="cm">/** Entries of the context menu. `action` runs them. At most 20. */</span>

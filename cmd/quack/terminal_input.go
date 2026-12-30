@@ -156,6 +156,16 @@ func (a *app) blurTerminal() {
 	}
 }
 
+func (t *terminalPanel) dividerAt(x, y, bottom int) int {
+	for i := 1; i < len(t.sections); i++ {
+		b := t.sections[i].strip
+		if y >= b.y && y < bottom && abs(x-b.x) <= splitGrab {
+			return i
+		}
+	}
+	return 0
+}
+
 func (a *app) terminalDividerMouse(e event) bool {
 	t := a.term
 	if a.drag != "termSplit" && (a.drag != "" || len(t.sections) < 2) {
@@ -186,24 +196,21 @@ func (a *app) terminalDividerMouse(e event) bool {
 		}
 		return true
 	}
-	if e.y < bar.y || e.y >= a.contentBottom() || (e.kind != evMouse && (e.kind != evDown || e.button != 1)) {
+	if e.kind != evMouse && (e.kind != evDown || e.button != 1) {
 		return false
 	}
-	for i := 1; i < len(t.sections); i++ {
-		dx := e.x - t.sections[i].strip.x
-		if abs(dx) > splitGrab {
-			continue
-		}
-		if a.win != nil {
-			a.win.pointer(cursorWE)
-		}
-		if e.kind == evDown {
-			a.drag, a.grab, t.divider = "termSplit", dx, i
-		}
-		a.paint = true
-		return true
+	i := t.dividerAt(e.x, e.y, a.contentBottom())
+	if i == 0 {
+		return false
 	}
-	return false
+	if a.win != nil {
+		a.win.pointer(cursorWE)
+	}
+	if e.kind == evDown {
+		a.drag, a.grab, t.divider = "termSplit", e.x-t.sections[i].strip.x, i
+	}
+	a.paint = true
+	return true
 }
 
 func (a *app) terminalMouse(e event) bool {
@@ -248,14 +255,14 @@ func (a *app) terminalMouse(e event) bool {
 		}
 		var hit *termPane
 		for _, tab := range section.tabs {
-			if tab.header.has(e.x, e.y) {
+			if e.x < bar.x+termTabSpace(bar) && tab.header.has(e.x, e.y) {
 				hit = tab
 				break
 			}
 		}
 		if e.kind == evMouse && a.win != nil {
 			cursor := cursorArrow
-			if hit != nil || e.x >= bar.x+bar.w-termToolCount(bar)*bar.h {
+			if hit != nil || termTool(bar, 0).has(e.x, e.y) || termTool(bar, 1).has(e.x, e.y) {
 				cursor = cursorHand
 			}
 			a.win.pointer(cursor)

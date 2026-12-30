@@ -21,7 +21,11 @@ func (a *app) terminalBar() box {
 
 // Reserve room for a label, close, new and split. If the entire dock
 // gets narrower, relax the minimum without overwriting the saved ratios.
-const minTerminalWidth = minToolLabelWidth + 3*panelHeaderHeight
+const (
+	termToolMargin   = 6
+	termToolGap      = 8
+	minTerminalWidth = minToolLabelWidth + 3*panelHeaderHeight + termToolGap + termToolMargin
+)
 
 func (t *terminalPanel) layoutSections(bar box) {
 	n := len(t.sections)
@@ -46,13 +50,13 @@ func (t *terminalPanel) layoutSections(bar box) {
 
 // Keep the tab close button reachable even in a narrow split.
 func termToolCount(b box) int {
-	return clamp((b.w-b.h-16)/max(1, b.h), 0, 2)
+	return clamp((b.w-termToolMargin-termToolGap-b.h-16)/max(1, b.h), 0, 2)
 }
 func termTool(b box, i int) box {
 	if i >= termToolCount(b) {
 		return box{}
 	}
-	return box{b.x + b.w - (i+1)*b.h, b.y, b.h, b.h}
+	return box{b.x + b.w - termToolMargin - (i+1)*b.h, b.y, b.h, b.h}
 }
 func (p *termPane) tabLabel() (symbol, string) {
 	icon, fallback := iconMonitor, "Local"
@@ -65,32 +69,36 @@ func (p *termPane) tabLabel() (symbol, string) {
 	return icon, fallback
 }
 
-// Share the available width among long titles after shorter tabs have
-// taken only the space they need. The close squares never shrink.
+func termTabSpace(bar box) int {
+	if n := termToolCount(bar); n > 0 {
+		return bar.w - termToolMargin - termToolGap - n*bar.h
+	}
+	return bar.w
+}
+
+// Shrink long titles together. Keep the icon inset and the close square
+// fixed, and scroll only when the minimum tab widths no longer fit.
 func (a *app) layoutTerminalTabs(t *termSection, bar box, pad int) {
-	space := max(0, bar.w-termToolCount(bar)*bar.h)
-	visible := min(len(t.tabs), max(1, space/(minToolLabelWidth+bar.h)))
-	current := slices.Index(t.tabs, t.active)
-	t.first = clamp(t.first, max(0, current-visible+1), min(current, len(t.tabs)-visible))
-	const minPad = 4
-	total := 0
-	for i, tab := range t.tabs {
-		tab.header, tab.close = box{}, box{}
-		if space < bar.h || i < t.first || i >= t.first+visible {
-			continue
+	space := termTabSpace(bar)
+	minimum := min(space, minToolLabelWidth+bar.h)
+	if minimum < bar.h {
+		for _, tab := range t.tabs {
+			tab.header, tab.close = box{}, box{}
 		}
+		return
+	}
+	total := 0
+	for _, tab := range t.tabs {
 		_, label := tab.tabLabel()
-		tab.header.w = bar.h + max(minToolLabelWidth, toolIconSpace+a.width(&a.small, label)+2*minPad)
+		tab.header.w = bar.h + max(minToolLabelWidth, toolIconSpace+a.width(&a.small, label)+2*pad)
 		total += tab.header.w
 	}
-	tabs := t.tabs[t.first : t.first+visible]
-	extra := clamp((space-total)/visible, 0, 2*max(0, pad-minPad))
-	limit := space
+	limit, spare := space, 0
 	if total > space {
-		limit = space / visible
+		limit = max(minimum, space/len(t.tabs))
 		for {
 			left, long := space, 0
-			for _, tab := range tabs {
+			for _, tab := range t.tabs {
 				if tab.header.w <= limit {
 					left -= tab.header.w
 				} else {
@@ -98,21 +106,52 @@ func (a *app) layoutTerminalTabs(t *termSection, bar box, pad int) {
 				}
 			}
 			if long == 0 || left/long <= limit {
+				spare = max(0, left-long*limit)
 				break
 			}
 			limit = left / long
 		}
 	}
-	x := bar.x
-	for _, tab := range tabs {
-		if tab.header.w == 0 {
-			continue
+	// Once every tab is at the minimum, clip the strip instead of
+	// dropping a tab and redistributing its width to the others.
+	overflow := max(0, len(t.tabs)*minimum-space)
+	t.offset = clamp(t.offset, 0, overflow)
+	if overflow > 0 {
+		active := slices.Index(t.tabs, t.active) * minimum
+		t.offset = clamp(t.offset, active+minimum-space, active)
+	}
+	x := bar.x - t.offset
+	for _, tab := range t.tabs {
+		w := min(tab.header.w, limit)
+		if spare > 0 && tab.header.w > limit {
+			w++
+			spare--
 		}
-		w := min(tab.header.w+extra, limit)
 		tab.header = box{x, bar.y, w, bar.h}
 		tab.close = panelClose(tab.header)
 		x += w
 	}
+}
+
+func (a *app) drawTerminalLabel(body box, tab *termPane, pad int, active, over bool) {
+	icon, label := tab.tabLabel()
+	color := a.toolInk(over, active)
+	a.toolFace(body, over, false)
+	if body.w < minToolLabelWidth {
+		if body.w >= 16 {
+			a.iconIn(body, icon, color)
+		}
+		return
+	}
+	x := body.x + pad
+	width := body.w - 2*pad - toolIconSpace
+	fitted := a.fitName(&a.small, label, width)
+	a.icon(icon, x+7, body.y+body.h/2, color)
+	a.note(x+toolIconSpace, body.y+body.h/2+4, fitted, color)
+	if fitted == label {
+		width = a.width(&a.small, label)
+	}
+	a.underline(box{x, body.y, toolIconSpace + width, body.h}, active)
 }
 
 func (a *app) drawTerminals(b box, pad int) {
@@ -159,17 +198,24 @@ func (a *app) drawTermTabs(section *termSection, bar box, pad int) {
 	a.clipBand(bar, barTop, barBottom)
 	a.fillBox(bar, a.top)
 	a.layoutTerminalTabs(section, bar, pad)
+	viewEnd := bar.x + termTabSpace(bar)
+	overStrip := a.mx >= bar.x && a.mx < viewEnd && !a.onSplit(a.mx) && a.term.dividerAt(a.mx, a.my, a.contentBottom()) == 0
+	clip := func(b box) {
+		end := min(b.x+b.w, viewEnd)
+		b.x = max(b.x, bar.x)
+		b.w = max(0, end-b.x)
+		a.clipBand(b, barTop, barBottom)
+	}
 	for _, tab := range section.tabs {
-		if tab.header.w == 0 {
+		if tab.header.w == 0 || tab.header.x+tab.header.w <= bar.x || tab.header.x >= viewEnd {
 			continue
 		}
-		icon, label := tab.tabLabel()
 		body := tab.header
 		body.w -= tab.close.w
-		a.clipBand(body, barTop, barBottom)
-		a.toolTab(body, icon, label, tab == section.active)
-		a.clipBand(tab.close, barTop, barBottom)
-		a.toolIcon(tab.close, iconTabClose, a.overTool(tab.close), false)
+		clip(body)
+		a.drawTerminalLabel(body, tab, pad, tab == section.active, overStrip && a.overTool(body))
+		clip(tab.close)
+		a.toolIcon(tab.close, iconTabClose, overStrip && a.overTool(tab.close), false)
 	}
 	a.clipBand(bar, barTop, barBottom)
 	for i, id := range []symbol{iconPanelRight, iconPlus} {

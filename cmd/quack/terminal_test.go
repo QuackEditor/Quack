@@ -208,15 +208,15 @@ func TestTerminalTabTitles(t *testing.T) {
 	section := &termSection{tabs: []*termPane{first, second}, active: second}
 	a.term = &terminalPanel{visible: true, sections: []*termSection{section}, current: section}
 	bar := a.terminalBar()
-	need := func(s string) int { return max(minToolLabelWidth, toolIconSpace+a.width(&a.small, s)+8) + bar.h }
-	bar.w = need("Local") + need(title) + 2*bar.h
+	need := func(s string) int { return max(minToolLabelWidth, toolIconSpace+a.width(&a.small, s)+30) + bar.h }
+	bar.w = need("Local") + need(title) + 2*bar.h + termToolMargin + termToolGap
 	a.layoutTerminalTabs(a.term.current, bar, 15)
-	if second.header.w < need(title) || second.header.x != first.close.x+bar.h || second.close.x+bar.h > bar.x+bar.w-2*bar.h {
+	if second.header.w < need(title) || second.header.x != first.close.x+bar.h || second.close.x+bar.h > bar.x+termTabSpace(bar) {
 		t.Fatal("title clipped despite available space", first.header, second.header)
 	}
 	bar.w -= 75
 	a.layoutTerminalTabs(a.term.current, bar, 15)
-	if first.header.w < need("Local") || second.close.x+bar.h > bar.x+bar.w-2*bar.h {
+	if first.header.w < need("Local") || second.close.x+bar.h > bar.x+termTabSpace(bar) {
 		t.Fatal("unbalanced tabs", first.header, second.header)
 	}
 }
@@ -460,5 +460,62 @@ func TestTerminalDividerDrag(t *testing.T) {
 	a.drawProblems()
 	if a.term.sections[0].strip.w != 2*left.strip.w || a.term.sections[2].strip.w != 2*right.strip.w {
 		t.Fatal("lost ratios on resize")
+	}
+}
+
+func TestTerminalDividerHighlight(t *testing.T) {
+	a := problemsApp(t)
+	a.term = &terminalPanel{send: make(chan tb.Request, 16)}
+	a.newTerminal("", false, false)
+	a.newTerminal("", false, true)
+	a.scale = 1.5
+	a.drawProblems()
+	strip := a.term.current.strip
+	mouse := func(kind, x, y int) { a.mouse(event{kind: kind, x: x, y: y, button: 1}) }
+	check := func(want bool) {
+		t.Helper()
+		a.list = a.list[:0]
+		a.drawHandles()
+		b := a.term.current.strip
+		q := quad{uint16(a.px(b.x) - handlePixels/2), uint16(a.px(b.y)), handlePixels, uint16(a.px(a.contentBottom()) - a.px(b.y)), -1, 0, a.blue}
+		if slices.Contains(a.list, q) != want {
+			t.Fatalf("divider highlight %v, want %v", a.list, want)
+		}
+	}
+	mouse(evMouse, strip.x+2, strip.y+60)
+	check(true)
+	a.paint = false
+	mouse(evMouse, strip.x+25, strip.y+60)
+	if !a.paint {
+		t.Fatal("divider hover remained over terminal text")
+	}
+	check(false)
+	mouse(evDown, strip.x, strip.y+4)
+	mouse(evMouse, strip.x+50, strip.y-40)
+	check(true)
+	mouse(evUp, strip.x+50, strip.y-40)
+	check(false)
+}
+
+func TestTerminalTabContinuousResize(t *testing.T) {
+	a := problemsApp(t)
+	s := &termSection{}
+	for range 4 {
+		s.tabs = append(s.tabs, &termPane{frame: tb.Frame{Title: "user@computer:/work/quackeditor/quack"}})
+	}
+	s.active = s.tabs[3]
+	bar := box{a.Width, 200, 800, panelHeaderHeight}
+	previous := make([]int, len(s.tabs))
+	for ; bar.w >= minTerminalWidth; bar.w-- {
+		a.layoutTerminalTabs(s, bar, 15)
+		for i, p := range s.tabs {
+			if previous[i] != 0 && abs(p.close.x-previous[i]) > 1 {
+				t.Fatalf("close button jumped from %d to %d at width %d", previous[i], p.close.x, bar.w)
+			}
+			previous[i] = p.close.x
+		}
+		if s.active.header.x < bar.x || s.active.close.x+bar.h > termTool(bar, 1).x-termToolGap {
+			t.Fatal("selected tab lost its margins", bar, s.active.header)
+		}
 	}
 }

@@ -35,7 +35,7 @@ type terminalPanel struct {
 type termSection struct {
 	start  float64 // Left edge as a fraction of panel width, zero for equal splits.
 	strip  box
-	first  int
+	offset int
 	tabs   []*termPane
 	active *termPane
 }

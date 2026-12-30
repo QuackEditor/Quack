@@ -222,10 +222,26 @@ func TestProjectTypeScriptApproval(t *testing.T) {
 	a.reviewServer()
 	wait()
 	pickMenu(t, a, global)
+	if !slices.ContainsFunc(a.picker.wraps, func(item menuAction) bool {
+		return strings.Contains(item.label, "node_modules/typescript/lib/typescript.js")
+	}) {
+		t.Fatal("missing project compiler disclosure")
+	}
 	pickMenu(t, a, "Allow for this project")
 	if !a.lspAvailable() {
 		t.Fatal("cannot choose global server")
 	}
+	key := a.serverRequest().key()
+	old := a.ToolGrants[key]
+	old.Rights = ""
+	a.ToolGrants[key] = old
+	if a.lspAvailable() {
+		t.Fatal("old bridge approval covered the project compiler")
+	}
+	a.reviewServer()
+	wait()
+	pickMenu(t, a, global)
+	pickMenu(t, a, "Allow for this project")
 	a.reviewServer() // Retry after a global bridge that cannot load TypeScript 7.
 	wait()
 	pickMenu(t, a, link)

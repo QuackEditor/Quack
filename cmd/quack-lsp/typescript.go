@@ -274,7 +274,7 @@ func (s *server) legacyTypeScript(ctx context.Context, root string, disk diskFil
 	if err != nil {
 		return
 	}
-	cmd := exec.CommandContext(ctx, node.Path, "-e", legacyCompiler, filepath.Dir(s.location.Target))
+	cmd := exec.CommandContext(ctx, node.Path, "-e", legacyCompiler, filepath.Dir(s.location.Target), s.command)
 	cmd.Env = s.cmd.Env
 	cmd.Dir = root
 	cmd.Stdin = bytes.NewReader(input)

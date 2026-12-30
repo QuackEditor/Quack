@@ -61,9 +61,22 @@ func (r toolRequest) settingsID() string {
 
 func (r toolRequest) key() string { return r.extensionID() + " " + r.scope + " " + r.name }
 
+func (r toolRequest) usesProjectCompiler(loc toolpath.Location) bool {
+	if r.ext != nil || r.scope != "typescript" {
+		return false
+	}
+	base := strings.ToLower(filepath.Base(loc.Path))
+	return base != "tsc" && base != "tsc.exe"
+}
+
 func (r toolRequest) grant(loc toolpath.Location) toolGrant {
 	if r.ext == nil {
-		return toolGrant{Project: r.root, Name: r.name, Scope: r.scope, Location: loc}
+		g := toolGrant{Project: r.root, Name: r.name, Scope: r.scope, Location: loc}
+		if r.usesProjectCompiler(loc) {
+			// Earlier approvals covered only the bridge's own compiler.
+			g.Rights = "project-typescript"
+		}
+		return g
 	}
 	source := r.ext.source.URL
 	if source == "" {
@@ -239,6 +252,9 @@ func (a *app) askTool(r toolRequest, loc toolpath.Location, local []toolpath.Loc
 	warning := "This can run arbitrary code with your user privileges."
 	if r.group() != "" {
 		warning = "This server can run code from this project. Only allow projects you trust."
+	}
+	if err == nil && r.usesProjectCompiler(loc) {
+		warning += " Whole project diagnostics can also run this project's node_modules/typescript/lib/typescript.js."
 	}
 	list = append(list, section("Runs with your full access", choice(iconWarning, warning, deny))...)
 	owner := "Quack"

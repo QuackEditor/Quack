@@ -1,8 +1,12 @@
 // The pre-7 TypeScript language server only publishes diagnostics for open
 // documents. Use the project's compiler API for the rest, with the same drafts.
-const ts = require(require.resolve("typescript", { paths: [process.argv[1]] }))
 const path = require("node:path")
-const { configs, drafts } = JSON.parse(require("node:fs").readFileSync(0, "utf8"))
+const fs = require("node:fs")
+const projectCompiler = path.resolve("node_modules/typescript/lib/typescript.js")
+const ts = process.argv[2] === "typescript-language-server" && fs.existsSync(projectCompiler)
+  ? require(projectCompiler)
+  : require(require.resolve("typescript", { paths: [process.argv[1]] }))
+const { configs, drafts } = JSON.parse(fs.readFileSync(0, "utf8"))
 const seen = new Set()
 const reports = Object.create(null)
 

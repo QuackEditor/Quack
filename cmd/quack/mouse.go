@@ -79,7 +79,7 @@ func (a *app) cornerMouse(e event) bool {
 		if a.drag == "corner" {
 			x, height := e.x-c.dx, a.contentBottom()-e.y+c.dy
 			if c.right {
-				a.web.requested = max(230, a.windowWidth()-x)
+				a.dragWebSide(a.windowWidth() - x)
 			} else {
 				a.resizeSidebar(x)
 			}

@@ -1166,3 +1166,50 @@ func TestPreloadWebViews(t *testing.T) {
 		t.Fatal("unapproved restore")
 	}
 }
+
+func TestWebViewDragPresentsMatchingWidth(t *testing.T) {
+	a := scrollApp()
+	a.scale, a.w, a.h, a.Width = 1.5, 961, 700, 0
+	a.win = &window{pixelW: 1441, pixelH: 1049}
+	out := make(chan string, 8)
+	a.web.client = &webClient{out: out}
+	a.web.state = "ready"
+	p := &webPane{id: 3, opened: true, extension: &extensionWeb{}}
+	a.web.panes[webSide] = p
+	layout := func(width int) {
+		t.Helper()
+		a.w = 961
+		a.reserveWebSide()
+		a.layoutWeb()
+		if a.web.width != width || p.area.w != width-1 || p.texture != 0 && p.pixels.w != p.texW {
+			t.Fatalf("width %d, want %d, frame %d, pixels %+v", a.web.width, width, p.texW, p.pixels)
+		}
+	}
+	layout(360)
+	if len(out) != 1 {
+		t.Fatal("missing initial size")
+	}
+	<-out
+	p.texture, p.texW, p.texH = 1, p.viewport.w, p.viewport.h
+	drag := func(width int) int {
+		t.Helper()
+		a.dragWebSide(width)
+		want := a.webSidePixels(961, width)
+		if len(out) != 1 || <-out != fmt.Sprintf("3 size %d %d 1.50000 1", want.w, want.h) {
+			t.Fatal("resize missing or sent twice", width)
+		}
+		return want.w
+	}
+	mid := drag(410)
+	layout(360)
+	drag(520)
+	p.texW = mid
+	layout(410)
+	end := drag(310)
+	layout(410)
+	p.texW = end
+	layout(310)
+	if p.resizing || len(out) != 0 {
+		t.Fatal("resize did not settle")
+	}
+}

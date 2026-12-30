@@ -142,7 +142,7 @@ func (a *app) webMouse(e event) bool {
 		v.resizeHover = a.drag == ""
 		// The grab area overlaps both the editor and the WebView.
 		v.leave()
-		a.mx, a.my, a.paint = -1, -1, true
+		a.mx, a.my = -1, -1
 		if a.win != nil {
 			a.win.pointer(cursorWE)
 		}
@@ -155,8 +155,12 @@ func (a *app) webMouse(e event) bool {
 			}
 		}
 		if e.kind == evMouse && a.drag == "webResize" {
-			v.requested = max(230, a.w+v.width-e.x)
+			a.dragWebSide(a.windowWidth() - e.x)
+			if p := v.panes[webSide]; p != nil && p.resizing {
+				return true // the incoming frame schedules the paint
+			}
 		}
+		a.paint = true
 		if e.kind == evUp {
 			a.drag = ""
 		}

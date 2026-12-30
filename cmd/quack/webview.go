@@ -52,6 +52,7 @@ type webPane struct {
 	texW, texH      int
 	area, pixels    box // logical controls and snapped framebuffer bounds
 	viewport        webViewport
+	resizing        bool // sidebar drag waiting for a matching layout
 	opened, focused bool
 	indicator       webIndicator
 }
@@ -300,10 +301,9 @@ func (a *app) pollWeb() {
 								return
 							}
 						}
-						// The quad depends on the pane, not the uploaded frame.
-						// Only the first texture replaces the loading screen.
+						// A drag advances the divider together with the texture.
 						exact := w == p.viewport.w && h == p.viewport.h
-						if p.texture == 0 {
+						if p.texture == 0 || p.resizing {
 							a.paint = true
 						} else {
 							v.repaint = true
@@ -362,6 +362,40 @@ func (p *webPane) useFrame(w, h int) bool {
 
 const webBar = panelHeaderHeight
 
+func (a *app) webSideWidth(window int) int {
+	available := max(0, window-a.Width)
+	return min(max(230, a.web.requested), max(available/3, available-300))
+}
+
+func (a *app) webSidePixels(window, width int) box {
+	top := a.barHeight() + webBar
+	return a.webPixels(box{window - width + 1, top, width - 1, a.contentBottom() - top})
+}
+
+// Start layout on motion, before the next editor paint. Keep the existing
+// divider and sidebar together until a new texture is available.
+func (a *app) dragWebSide(width int) {
+	v := &a.web
+	v.requested = max(230, width)
+	p := v.panes[webSide]
+	if p == nil || p.texture == 0 || !p.opened || v.state != "ready" {
+		return
+	}
+	window := a.windowWidth()
+	r := a.webSidePixels(window, a.webSideWidth(window))
+	size := webSize(r, a.scale)
+	if size.w <= 0 || size.h <= 0 || size.w != r.w || size.h != r.h {
+		p.resizing = false
+		return
+	}
+	if size == p.viewport {
+		return
+	}
+	p.viewport, p.resizing = size, true
+	p.indicator = webIndicator{}
+	v.send(p.id, fmt.Sprintf("size %d %d %.5f 1", size.w, size.h, size.zoom))
+}
+
 // Reserve the right column before laying out the ordinary editor. The window
 // controls, tab strip and status bar still use the full width.
 func (a *app) reserveWebSide() {
@@ -373,8 +407,18 @@ func (a *app) reserveWebSide() {
 		}
 		// Leave 300 pixels for editing when possible. On narrow windows
 		// let Ombrine use up to a third of the remaining space.
-		available := max(0, a.w-a.Width)
-		v.width = min(max(230, v.requested), max(available/3, available-300))
+		v.width = a.webSideWidth(a.w)
+		if p := v.panes[webSide]; p != nil && p.resizing {
+			target := a.webSidePixels(a.w, v.width)
+			// Invert the snapped left edge, including a clipped last column.
+			width := a.w + 1 - a.logical(target.x+target.w-p.texW)
+			p.resizing = p.texture != 0 && p.texW != target.w && p.texH == target.h &&
+				p.viewport == webSize(target, a.scale) && width > 1 && width <= a.w-a.Width &&
+				a.webSidePixels(a.w, width).w == p.texW
+			if p.resizing {
+				v.width = width
+			}
+		}
 		a.w -= v.width
 	}
 }
@@ -454,7 +498,12 @@ func (a *app) layoutWeb() {
 		old := p.viewport
 		p.area, p.pixels = area, pixels
 		p.visibility(area.w > 0)
-		p.viewport = webSize(pixels, a.scale)
+		if slot != webSide || area.w == 0 {
+			p.resizing = false
+		}
+		if !p.resizing {
+			p.viewport = webSize(pixels, a.scale)
+		}
 		if old != p.viewport {
 			p.indicator = webIndicator{}
 		}
@@ -538,7 +587,7 @@ func (a *app) drawWebTexture(slot int, p *webPane) {
 	// Only the shared memory cap changes the pixel scale. Pass the
 	// requested resolution so a late frame keeps its native proportions.
 	var resolution ink
-	if r.w != p.viewport.w || r.h != p.viewport.h {
+	if !p.resizing && (r.w != p.viewport.w || r.h != p.viewport.h) {
 		resolution = ink(p.viewport.w)<<16 | ink(p.viewport.h)
 	}
 	a.emit(r.x, r.y, r.w, r.h, -4-slot, 0, resolution)

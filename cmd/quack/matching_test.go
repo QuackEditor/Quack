@@ -138,10 +138,11 @@ func TestProjectSearchTrackedInIgnoredFolder(t *testing.T) {
 	other := filepath.Join("lua", "toggleterm.lua")
 	write(other, "")
 
+	var recent []string
 	quick := func(query string, want ...string) {
 		t.Helper()
 		out := make(chan result)
-		go quickSearch(context.Background(), root, query, out, nil)
+		go quickFileSearch(context.Background(), root, query, out, nil, recent)
 		var got []string
 		for v := range out {
 			if v.problem != "" || v.pos != -1 {
@@ -158,6 +159,9 @@ func TestProjectSearchTrackedInIgnoredFolder(t *testing.T) {
 	quick("toggleterm", name, other)
 	quick("AfTeRtOg", name)
 	quick("", name, other, filepath.Join(dir, "binary"))
+	recent = []string{filepath.Join(dir, "untracked.lua"), name, filepath.Join(dir, "link.lua")}
+	quick("", name)
+	quick(".lua", name, other)
 	check := func(query string, options matchOptions, dirty map[string]*tree, want int) {
 		t.Helper()
 		out := make(chan result)

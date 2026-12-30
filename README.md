@@ -146,6 +146,10 @@ litecoin:ltc1q6x0fag0pmlm9tgaw06fhkqm6ykhkktmx26m83n?message=quack
 
 <a href="https://www.buymeacoffee.com/stagas"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy me a coffee" width="181" height="50"></a>
 
+## 💬 Come say hello
+
+Join us in [#go-quack](https://web.libera.chat/#go-quack) on Libera.Chat IRC. Ask a question, share what you’re building with Quack, or just say hi. Everyone’s welcome!
+
 ## 📄 License
 
 [MIT](LICENSE) © stagas

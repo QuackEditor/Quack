@@ -277,6 +277,9 @@ func (a *app) savePreferences(old preferences) error {
 				return err
 			}
 		} else {
+			if old.ToolPaths != p.ToolPaths {
+				p.ToolPaths = toolpath.MergeEdits(saved.ToolPaths, old.ToolPaths, p.ToolPaths)
+			}
 			from, to, dst := reflect.ValueOf(old), reflect.ValueOf(p), reflect.ValueOf(&saved).Elem()
 			for i := 0; i < dst.NumField(); i++ {
 				if !to.Field(i).Equal(from.Field(i)) {

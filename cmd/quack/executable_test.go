@@ -70,6 +70,32 @@ func TestDynamicExecApproval(t *testing.T) {
 	}
 }
 
+func TestGlobalToolsInTwoWindows(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	a, b := scrollApp(), scrollApp()
+	a.setToolOverride(false, "lsp:go", "gopls", "/go")
+	b.setToolOverride(false, "lsp:python", "pyright-langserver", "/python")
+	check := func(goPath, javaPath string) {
+		t.Helper()
+		p, err := loadPreferences()
+		must(t, err)
+		if p.ToolPaths == nil {
+			t.Fatal("missing tool settings")
+		}
+		s := *p.ToolPaths
+		if s["lsp:go"].Overrides["gopls"] != goPath || s["lsp:python"].Overrides["pyright-langserver"] != "/python" ||
+			s["build"].Overrides["java"] != javaPath || s["build"].Overrides["javac"] != "/javac" {
+			t.Fatal(s)
+		}
+	}
+	a.setToolOverride(false, "build", "java", "/java")
+	b.setToolOverride(false, "build", "javac", "/javac")
+	check("/go", "/java")
+	a.setToolOverride(false, "build", "java", "")
+	a.setToolOverride(false, "lsp:go", "gopls", "/new-go")
+	check("/new-go", "")
+}
+
 func TestExecutableSettings(t *testing.T) {
 	a := manifestApp(t, serverExtension)
 	prepareStatusPainter(a)

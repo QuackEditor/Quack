@@ -45,3 +45,24 @@ Medians from five alternating runs, Go 1.27.5, Core i7-6500U, 100 columns by 30 
 - **one** and **eight** fill 100,000 retained rows with 80 styled characters in one or eight color runs. Both check history length.
 
 termemu used less CPU for damaged rows and full redraws. Its history footprint grows with the number of style changes. xterm-go allocated less during redraws and used less CPU on the eight-run workload. The raw capture is local, so a new recording will give different results.
+
+## Reflow and viewport stability
+
+Run `/tmp/termbench xterm-go resize 100000` and `/tmp/termbench termemu resize 100000`. Repeat with 10000. Both start at 100 × 30 with enough capacity to avoid eviction. Each 80-cell ASCII line begins with a unique number and has eight alternating green and yellow spans. The test switches to 55 columns and back three times. It checks row counts and samples six complete numbered lines, including all 80 color positions, after every change.
+
+Medians in milliseconds from three cycles. View time includes resize and reading the 30 rows at the anchor. All rows time includes the view and forcing every logical line to reflow. CPU covers the whole operation. Peak RSS includes full materialization and earlier resizes in the process.
+
+| Lines | Engine | Width | View ms | All rows ms | CPU ms | Peak RSS MiB |
+|---:|---|---:|---:|---:|---:|---:|
+| 10,000 | xterm-go | 55 | 39.75 | 39.76 | 40.90 | 44.97 |
+| 10,000 | termemu | 55 | 0.11 | 52.05 | 57.55 | 34.23 |
+| 10,000 | xterm-go | 100 | 18.40 | 18.40 | 19.48 | 44.97 |
+| 10,000 | termemu | 100 | 0.11 | 29.53 | 45.05 | 34.40 |
+| 100,000 | xterm-go | 55 | 304.37 | 304.37 | 306.61 | 399.54 |
+| 100,000 | termemu | 55 | 0.11 | 506.18 | 581.01 | 284.03 |
+| 100,000 | xterm-go | 100 | 159.29 | 159.30 | 160.29 | 399.66 |
+| 100,000 | termemu | 100 | 0.09 | 334.83 | 459.20 | 289.15 |
+
+xterm-go reflows the whole history eagerly. Its default viewport kept the same physical row, moving the top from source line 50,000 to 25,000. A marker on the first row tracked source line 50,000. A follow-up test placed a second marker on its continuation. Widening disposed that marker.
+
+termemu leaves viewport positioning to the host. A stored ScrollID plus cell 55 located the same text through every reversal, alternating between part 1 column 0 and part 0 column 55. The view result assumes the host already knows the ID. It excludes computing scrollbar extent. The Quack helper benchmark measures the additional indexing and encoding work.

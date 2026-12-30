@@ -106,6 +106,10 @@ func main() {
 		panic("engine and workload required")
 	}
 	engine, work := os.Args[1], os.Args[2]
+	if work == "resize" {
+		resize(engine, os.Args[3])
+		return
+	}
 	f := &feed{start: make(chan struct{}), repeat: 1}
 	history := 10000
 	switch work {

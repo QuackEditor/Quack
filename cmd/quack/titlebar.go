@@ -154,6 +154,7 @@ func (a *app) titleBarMouse(e event) bool {
 	a.dismissCommitHint()
 	a.dismissHover()
 	a.blurSearch()
+	a.blurTerminal()
 	a.pressTitleBar(e)
 	return true
 }

@@ -32,6 +32,18 @@ func TestTerminalFocus(t *testing.T) {
 		tab := &termTab{panes: []*termPane{p}, active: p}
 		a.term = &terminalPanel{visible: true, current: tab, tabs: []*termTab{tab}, send: make(chan tb.Request, 16)}
 		a.focus = "terminal"
+		a.key(event{kind: evKey, key: "P", ctrl: true, shift: true})
+		if a.picker == nil || len(a.term.send) != 0 {
+			t.Fatalf("%s did not reserve the command palette shortcut", mode)
+		}
+		a.key(event{kind: evKey, key: "Escape"})
+		if mode == vimMode && a.picker != nil {
+			// The first Escape leaves insert mode in the palette field.
+			a.key(event{kind: evKey, key: "Escape"})
+		}
+		if a.terminalInput() != p {
+			t.Fatalf("%s lost terminal focus after dismissing the palette", mode)
+		}
 		for _, key := range []string{"C", "W", "P", "Escape"} {
 			a.key(event{kind: evKey, key: key, ctrl: key != "Escape"})
 			select {
@@ -208,4 +220,38 @@ func TestTerminalTabPointer(t *testing.T) {
 	move(tab.close.x+5, bar.y+5, cursorHand)
 	move(bar.x+45, p.area.y+15, cursorText)
 	move(a.termTool(2).x+3, bar.y+3, cursorHand)
+}
+
+func TestTerminalClickOutside(t *testing.T) {
+	a := problemsApp(t)
+	p := &termPane{cols: 70, rows: 6}
+	tab := &termTab{active: p, panes: []*termPane{p}}
+	a.term = &terminalPanel{visible: true, current: tab, tabs: []*termTab{tab}, send: make(chan tb.Request, 16)}
+	bar := a.terminalBar()
+	p.area = box{bar.x, bar.y + bar.h + 1, bar.w, 120}
+	a.layoutTerminalTabs(bar, 15)
+	a.focus = "terminal"
+	click := func(x, y int) {
+		a.mouse(event{kind: evDown, button: 1, x: x, y: y})
+		a.mouse(event{kind: evUp, button: 1, x: x, y: y})
+	}
+	click(tab.header.x+tab.header.w+5, bar.y+5)
+	if a.focus != "code" || !a.termVisible() || a.term.current.active != p {
+		t.Fatal("clicking empty tab space should leave the terminal visible and unfocused")
+	}
+	click(tab.header.x+10, bar.y+5)
+	if a.terminalInput() != p {
+		t.Fatal("clicking a tab should restore terminal focus")
+	}
+	click(bar.x+bar.w/2, bar.y-10)
+	if a.focus == "terminal" || !a.termVisible() {
+		t.Fatal("clicking empty panel header should release terminal focus")
+	}
+	a.win = &window{}
+	a.win.dragAreas[0] = box{400, 0, 100, 24}
+	a.focus = "terminal"
+	click(450, 10)
+	if a.focus == "terminal" {
+		t.Fatal("clicking empty title bar should release terminal focus")
+	}
 }

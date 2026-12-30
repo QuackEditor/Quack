@@ -81,6 +81,9 @@ func (a *app) terminalKey(e event) bool {
 	stroke := e.stroke()
 	m := a.keymap()
 	if i, ok := m.keys[stroke]; ok {
+		if i == nativeCommands["Ctrl+Shift+P"] {
+			return false // Let Quack handle the command palette shortcut.
+		}
 		id := m.commands[i].id
 		if id >= toggleTerminal && id <= closeTerm {
 			a.keys.skipText = anyText
@@ -145,6 +148,12 @@ func (a *app) terminalAt(x, y int) *termPane {
 	}
 	return nil
 }
+func (a *app) blurTerminal() {
+	if a.focus == "terminal" {
+		a.focus, a.paint = "code", true
+	}
+}
+
 func (a *app) terminalMouse(e event) bool {
 	if a.popupOrDialog() || a.drag != "" && a.drag != "termSelect" && a.drag != "termReport" {
 		return false
@@ -182,6 +191,8 @@ func (a *app) terminalMouse(e event) bool {
 				} else {
 					a.showTerminal(hit)
 				}
+			} else if e.button == 1 {
+				a.blurTerminal()
 			}
 		}
 		if e.kind == evWheel && len(t.tabs) > 1 && e.dy != 0 {
@@ -201,6 +212,9 @@ func (a *app) terminalMouse(e event) bool {
 		p = t.current.active
 	}
 	if p == nil || a.onSplit(e.x) && a.drag == "" {
+		if e.kind == evDown && e.button == 1 {
+			a.blurTerminal()
+		}
 		return false
 	}
 	b := p.area

@@ -130,6 +130,7 @@ New shells start in the project directory. Right-click a file or folder in the t
 
 The terminal uses the editor’s code font, size, line height and theme. ANSI accents follow the palette, including live theme previews. Explicit RGB colors and the extended 256-color cube retain their values.
 
+- **Ctrl+Shift+P** opens Quack’s command palette. Press **Esc** to return to the shell. Click empty space beside the terminal tabs to return focus to the editor.
 - **Ctrl+Shift+C** copies a selection and **Ctrl+Shift+V** pastes. **Ctrl+C** goes to the shell.
 - **Ctrl+PageUp** and **Ctrl+PageDown** switch terminal tabs. Search for Terminal in Keyboard Shortcuts to customize the commands.
 - Hold **Shift** to select text when a program handles the mouse. **Ctrl+Click** opens a web hyperlink.

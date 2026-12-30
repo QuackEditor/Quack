@@ -685,6 +685,7 @@ func buildApp(s *session, file string, maximized, fullscreen bool, prepare func(
 	p.win, p.systemFonts, p.palette = win, fonts, a.prefs.selectedPalette()
 	a.painter = p
 	a.w, a.h = win.size()
+	a.preloadWebViews()
 	a.fonts()
 	startup("ready")
 	return a, nil

@@ -1104,3 +1104,34 @@ func TestWebViewPendingBrowser(t *testing.T) {
 		t.Fatal("kept idle browser after failed restore")
 	}
 }
+
+func TestPreloadWebViews(t *testing.T) {
+	a := webSideApp(t)
+	x := &a.extensions
+	scan := x.extensionScan
+	x.extensionScan = extensionScan{}
+	x.scanning = make(chan extensionScan, 1)
+	x.runs = make(map[uint64]*extensionRun)
+	a.queueWebViews(&world{WebTabs: []savedWebView{{Extension: "test.chat", View: "tools"}}})
+	a.preloadWebViews()
+	if len(x.client.out) != 0 || len(x.reopen) != 1 {
+		t.Fatal("pending discovery changed the restore")
+	}
+	x.scanning <- scan
+	a.preloadWebViews()
+	if len(x.client.out) != 1 || len(x.scanning) != 1 || len(x.installed) != 0 {
+		t.Fatal("expected a single early request without applying the scan")
+	}
+	x.extensionScan = <-x.scanning
+	a.reopenWebViews()
+	if len(x.client.out) != 1 {
+		t.Fatal("duplicate activation after discovery")
+	}
+	delete(a.Extensions, "test.chat")
+	a.queueWebViews(&world{WebTabs: []savedWebView{{Extension: "test.chat", View: "logs"}}})
+	x.scanning <- scan
+	a.preloadWebViews()
+	if len(x.client.out) != 1 || len(x.reopen) != 0 {
+		t.Fatal("unapproved restore")
+	}
+}

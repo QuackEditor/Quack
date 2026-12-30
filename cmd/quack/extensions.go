@@ -1138,7 +1138,7 @@ func (a *app) extensionEdited() {
 	a.paint = true
 }
 
-// Find the installed extensions. Runs in a worker after the first frame.
+// Find the installed extensions in a worker. Saved WebViews start discovery during window setup.
 func scanExtensions() (s extensionScan) {
 	var dirs []string
 	base, err := configFile("extensions")

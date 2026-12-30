@@ -118,6 +118,25 @@ func (a *app) dropWebView(i int) {
 // Ask for fresh packaged pages without repeating the commands that opened
 // them. Responses can arrive in any order, even within one extension.
 func (a *app) reopenWebViews() {
+	a.reopenFrom(&a.extensions.extensionScan)
+}
+
+// The loader may already have the manifests before the first frame.
+// Queue approved pages now, leaving theme and command updates for pollExtensions.
+func (a *app) preloadWebViews() {
+	x := &a.extensions
+	if len(x.reopen) == 0 {
+		return
+	}
+	select {
+	case scan := <-x.scanning:
+		x.scanning <- scan
+		a.reopenFrom(&scan)
+	default:
+	}
+}
+
+func (a *app) reopenFrom(scan *extensionScan) {
 	x := &a.extensions
 	// Limit concurrent requests for packaged HTML. Each completion
 	// calls back here to start the next page.
@@ -127,7 +146,7 @@ func (a *app) reopenWebViews() {
 			i++
 			continue
 		}
-		ext := x.byID(s.Extension)
+		ext := scan.byID(s.Extension)
 		if ext == nil || !a.extensionAllowed(ext) || a.remote != nil || webHelper() == "" {
 			a.dropWebView(i)
 			continue

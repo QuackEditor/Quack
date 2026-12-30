@@ -55,6 +55,9 @@ func (p *painter) prepareIcons(factor scale, welcome bool) <-chan *image.NRGBA {
 		if welcome {
 			p.welcomeImage(factor.px(logoSize[iconStartDuck]))
 		}
+		// Reserve a quarter of the atlas for the first batch of uploads.
+		// The GL thread releases the scratch space on the first flush.
+		p.staging = make([]byte, 0, 256*1024)
 		ready <- icon
 	}()
 	return ready

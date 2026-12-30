@@ -755,6 +755,32 @@ func TestHoverCopyShortcut(t *testing.T) {
 	}
 }
 
+func TestHistoryHintWheelAtTop(t *testing.T) {
+	a := historyHintApp(historyCommit{id: strings.Repeat("a", 40), subject: "First"}, 1)
+	a.history.rows = append(a.history.rows, make([]historyCommit, 60)...)
+	a.prefs.OverscrollBounce = false
+	e := event{kind: evMouse, x: 100, y: a.sidebarList().origin() + 10}
+	a.mouse(e)
+	a.drawButtonHint()
+	h := a.commitHint
+	if h == nil {
+		t.Fatal("missing commit hint")
+	}
+	e.kind, e.dy = evWheel, 1
+	for range 3 {
+		a.mouse(e)
+		if a.commitHint != h {
+			t.Fatal("scrolling against the top dismissed the hint")
+		}
+		a.tickCommitHint(time.Now())
+	}
+	e.dy = -1
+	a.mouse(e)
+	if a.commitHint != nil || (a.history.row == 0 && !a.movingExcept(nil)) {
+		t.Fatal("scrolling down should dismiss the hint and move history")
+	}
+}
+
 func TestHistoryHintWrapAndScroll(t *testing.T) {
 	c := historyCommit{id: strings.Repeat("b", 40), subject: strings.Repeat("word ", 160),
 		author: "Test", file: &fileVersion{path: "folder/older-name.txt"}}

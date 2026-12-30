@@ -744,7 +744,7 @@ func (a *app) replayFrame() {
 	a.win.present()
 }
 
-func (a *app) render() {
+func (a *app) drawScene() {
 	if a.zen && (!a.canZen() || a.leftPanelFocused() || a.focus == "terminal") {
 		a.zen = false
 	}
@@ -808,6 +808,10 @@ func (a *app) render() {
 	if a.splitFrame || a.welcome != nil || a.settings != nil {
 		a.hold.end = 0
 	}
+}
+
+func (a *app) render() {
+	a.drawScene()
 	a.flush(true)
 	if !a.hasCaret {
 		a.blink = caretBlink{}

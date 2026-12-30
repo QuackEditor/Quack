@@ -29,6 +29,35 @@ func TestWebViewRenderer(t *testing.T) {
 	testWebViewRenderer(t, 2, "")
 }
 
+func TestWebViewRendererResizeInFlight(t *testing.T) {
+	var out bytes.Buffer
+	p := &browserPane{id: 2, w: 200, h: 120, zoom: 1}
+	r := &webRenderer{
+		fonts: text.NewFontDBDirs(nil), panes: map[int]*browserPane{p.id: p},
+		pixels: make([]byte, 200*120*4), wake: make(chan struct{}, 1), out: &out,
+	}
+	r.open(p, `<style>html { background: red }</style>`)
+	defer p.page.Close()
+	deadline := time.After(5 * time.Second)
+	for !p.dirty.Load() {
+		select {
+		case <-r.wake:
+		case <-deadline:
+			t.Fatal("missing initial frame")
+		}
+	}
+	// A larger request has overtaken the completed frame. Model this
+	// without racing the next layout on the page goroutine.
+	p.w, p.h = 350, 180
+	r.paint()
+	if !strings.Contains(out.String(), "frame 2 200 120\n") || r.leased[0] != p.id {
+		t.Fatal("missing intermediate frame", out.String())
+	}
+	if last := r.pixels[len(r.pixels)-4:]; !bytes.Equal(last, []byte{255, 0, 0, 255}) {
+		t.Fatal("last pixel of intermediate frame", last)
+	}
+}
+
 func testWebViewRenderer(t *testing.T, id int, probe string) {
 	if os.Getenv("QUACK_RENDER_TEST") == "1" {
 		if err := runWebView(); err != nil {

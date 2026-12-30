@@ -710,12 +710,28 @@ func TestWebViewPixelLayout(t *testing.T) {
 	check("3 pointer 4 0 0 0 31 31 0 0")
 	check("3 pointer 3 0 0 0 31 31 0.000 0.000")
 
-	// Never upload a late frame, but release its slot for the next one.
+	// Release a late frame while waiting for the initial texture.
 	a.web.client.in <- webEvent{line: "frame 3 538 906", pixels: make([]byte, 2*webCapacity)}
 	a.pollWeb()
 	check("3 ack")
 	if p.texture != 0 || a.web.repaint {
 		t.Fatal("used a stale frame")
+	}
+}
+
+func TestWebViewResizeFrames(t *testing.T) {
+	p := webPane{texture: 1, texW: 400, texH: 600, viewport: webViewport{w: 700, h: 650}}
+	if !p.useFrame(580, 620) {
+		t.Fatal("discarded intermediate layout while growing")
+	}
+	p.texW, p.texH = 580, 620
+	p.viewport = webViewport{w: 450, h: 600}
+	if p.useFrame(700, 650) || !p.useFrame(490, 600) {
+		t.Fatal("failed to follow resize reversal")
+	}
+	p.texW, p.texH = 450, 600
+	if p.useFrame(450, 601) || !p.useFrame(450, 600) {
+		t.Fatal("settled viewport should accept only exact frames")
 	}
 }
 
@@ -726,16 +742,20 @@ func TestWebViewResizeTexture(t *testing.T) {
 	p := &webPane{id: 2, area: box{201, 80, 359, 80}}
 	p.pixels = a.webPixels(p.area)
 	p.viewport = webSize(p.pixels, a.scale)
-	for _, tc := range []struct{ texW, texH, w, h int }{
-		{449, 100, 449, 100},
-		{443, 105, 443, 100},
-		{458, 93, 449, 93},
+	for _, tc := range []struct{ texW, texH, stretch int }{
+		{449, 100, 0},
+		{443, 105, 1},
+		{458, 93, 1},
+		{230, 100, 1},
+		{449, 100, 0},
 	} {
 		p.texW, p.texH = tc.texW, tc.texH
-		a.drawWebTexture(webTab, p)
-		q := a.list[len(a.list)-1]
-		if q.x != 251 || q.y != 100 || int(q.w) != tc.w || int(q.h) != tc.h || q.u != -4 || q.v != 0 {
-			t.Fatalf("texture %dx%d drew %+v", p.texW, p.texH, q)
+		for _, slot := range []int{webTab, webSide} {
+			a.drawWebTexture(slot, p)
+			q := a.list[len(a.list)-1]
+			if q.x != 251 || q.y != 100 || q.w != 449 || q.h != 100 || int(q.u) != -4-slot || int(q.v) != tc.stretch {
+				t.Fatalf("texture %dx%d drew %+v", p.texW, p.texH, q)
+			}
 		}
 	}
 }

@@ -291,8 +291,7 @@ func (a *app) pollWeb() {
 						v.fail(fmt.Errorf("Invalid WebView frame"))
 						return
 					}
-					// A resize can overtake a frame already in the pipe.
-					if w == p.viewport.w && h == p.viewport.h {
+					if p.useFrame(w, h) {
 						if !a.win.webProgram {
 							// The new program needs a full batch with fresh uniforms.
 							a.paint = true
@@ -301,7 +300,10 @@ func (a *app) pollWeb() {
 								return
 							}
 						}
-						if w != p.texW || h != p.texH {
+						// Intermediate frames reuse the scaled quad. Rebuild the
+						// batch when the native-size texture arrives.
+						exact := w == p.viewport.w && h == p.viewport.h
+						if exact && (w != p.texW || h != p.texH) {
 							a.paint = true
 						} else {
 							v.repaint = true
@@ -310,7 +312,7 @@ func (a *app) pollWeb() {
 						if p == v.panes[webSide] {
 							slot = webSide
 						}
-						if _, rest, ok := strings.Cut(data, " "); ok {
+						if _, rest, ok := strings.Cut(data, " "); exact && ok {
 							if _, extra, ok := strings.Cut(rest, " "); ok {
 								p.indicator.read(extra, time.Now())
 							}
@@ -346,6 +348,16 @@ func (a *app) pollWeb() {
 			}
 		}
 	}
+}
+
+// Keep reflowing during a drag even when every frame arrives one size
+// behind. After a reversal, don't replace a better fit with a late frame.
+func (p *webPane) useFrame(w, h int) bool {
+	v := p.viewport
+	if w == v.w && h == v.h {
+		return true
+	}
+	return p.texture != 0 && abs(w-v.w)+abs(h-v.h) < abs(p.texW-v.w)+abs(p.texH-v.h)
 }
 
 const webBar = panelHeaderHeight
@@ -524,14 +536,9 @@ func (p *webPane) controls() (titleBox, move, close, action box) {
 func (a *app) drawWebTexture(slot int, p *webPane) {
 	r := p.pixels
 	stretch := 0
-	if p.texW != p.viewport.w || p.texH != p.viewport.h {
-		// Keep the previous frame at native size until Ombrine catches up.
-		if p.texW < r.w || p.texH < r.h {
-			a.fillBox(p.area, a.bg)
-		}
-		r.w, r.h = min(r.w, p.texW), min(r.h, p.texH)
-	} else if r.w != p.texW || r.h != p.texH {
-		stretch = 1 // shared frame size limit
+	// Fill the pane while layout catches up or the shared frame is capped.
+	if r.w != p.texW || r.h != p.texH {
+		stretch = 1
 	}
 	a.emit(r.x, r.y, r.w, r.h, -4-slot, stretch, 0)
 }

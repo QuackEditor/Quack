@@ -1085,7 +1085,7 @@ void main(){
  if(origin.x==-4. || origin.x==-5.){
   kind=int(-origin.x);
   uv=d;
-  // Only frames above the shared memory limit use filtered scaling.
+  // Filter during resize and above the shared memory limit.
   if(origin.y!=0.){kind+=2;uv=d/size;}
  }
 #endif

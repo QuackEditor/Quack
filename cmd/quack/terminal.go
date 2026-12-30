@@ -489,7 +489,7 @@ func (p *termPane) update(f tb.Frame) {
 		p.row += position(f.History - f.Offset - oldBase)
 		// Scrollback frames preserve the top line. Keep the bottom line
 		// fixed on height changes, just as the live grid does automatically.
-		if p.requested > 0 && p.historyRows > 0 {
+		if p.requested > 0 && p.historyRows > 0 && p.row > 0 {
 			p.row += position(p.historyRows - f.Rows)
 		}
 		p.historyRows = f.Rows

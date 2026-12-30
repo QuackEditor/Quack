@@ -32,7 +32,14 @@ func (p *termPane) gridOrigin(s scrollList) int {
 	if !p.bottomAnchored() {
 		return origin
 	}
-	return origin + min(max(0, s.visualOffset()), s.extra)
+	if p.atHistoryTop(s) {
+		return s.top() - min(0, s.visualOffset())
+	}
+	return origin + s.extra
+}
+
+func (p *termPane) atHistoryTop(s scrollList) bool {
+	return s.visualOffset() <= max(0, s.extra) && p.bottomAnchored()
 }
 
 func (p *termPane) bottomAnchored() bool {
@@ -301,7 +308,14 @@ func (a *app) drawTerminalPane(p *termPane) {
 	a.clipBand(grid, a.drawY(grid.y), a.px(b.y+b.h))
 	anchor := a.shiftY
 	scroll := s.shift(a.scale)
-	if p.bottomAnchored() {
+	if p.atHistoryTop(s) {
+		// With no preceding row to reveal, move the entire grid with
+		// the header. Preserve elastic overscroll at the top.
+		if scroll.logical < 0 {
+			a.shiftY.logical += scroll.logical
+			a.shiftY.physical += scroll.physical
+		}
+	} else if p.bottomAnchored() {
 		// Snap text relative to the fixed bottom, independently of the
 		// moving header. Only the clip follows the resize handle.
 		bottom := b.y + b.h

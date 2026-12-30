@@ -1034,3 +1034,50 @@ func TestTerminalResizeRevealsHistoryPixelByPixel(t *testing.T) {
 		}
 	}
 }
+
+func TestTerminalResizeAtHistoryTop(t *testing.T) {
+	a := problemsApp(t)
+	a.term = &terminalPanel{}
+	for _, dpi := range []scale{1, 1.25, 1.5, 1.75} {
+		a.scale = dpi
+		p := &termPane{cols: 40, rows: 4, history: 30, requested: 30}
+		frame := func() {
+			f := tb.Frame{Rows: p.rows, History: 34 - p.rows, Offset: 34 - p.rows, Hidden: true}
+			for row := range 4 {
+				f.Lines = append(f.Lines, tb.Line{Y: tb.Overscan + row, Runs: []tb.Run{{Width: 1, BG: uint32(0x123457 + row)}}})
+			}
+			p.update(f)
+		}
+		frame()
+		check := func() {
+			a.list = nil
+			a.anchorPanel(box{200, p.area.y - 57, 500, 28})
+			header := a.drawY(p.area.y - 57)
+			a.drawTerminalPane(p)
+			seen := 0
+			for _, q := range a.list {
+				row := int(q.color) - 0x123456
+				if row < 0 || row >= 4 {
+					continue
+				}
+				if got, want := int(q.y)-header, a.px(57+row*a.lh); got != want {
+					t.Fatalf("scale %v height %d row %d: offset %d want %d", dpi, p.area.h, row, got, want)
+				}
+				seen++
+			}
+			if seen != 4 || p.row != 0 {
+				t.Fatalf("lost history top: %d rows at %v", seen, p.row)
+			}
+		}
+		for i := 0; i <= 4*a.lh; i++ {
+			h := 4*a.lh + min(i, 4*a.lh-i)
+			p.area = box{200, 500 - h, 500, h}
+			p.rows = h / a.lh
+			check()
+			if p.rows != p.frame.Rows {
+				frame()
+				check()
+			}
+		}
+	}
+}

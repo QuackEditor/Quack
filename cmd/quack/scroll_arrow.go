@@ -133,6 +133,12 @@ func (a *app) animateArrow(now time.Time) {
 
 func (a *app) inputTimeout(ms int, now time.Time) int {
 	ms = a.blink.timeout(ms, now)
+	if a.term != nil && !a.term.placementDeadline.IsZero() {
+		ms = clamp(int((a.term.placementDeadline.Sub(now)+time.Millisecond-1)/time.Millisecond), 0, ms)
+	}
+	if a.termVisible() && !a.term.blink.IsZero() {
+		ms = clamp(int((a.term.blink.Sub(now)+time.Millisecond-1)/time.Millisecond), 0, ms)
+	}
 	if due := a.web.fadeAt; !due.IsZero() {
 		ms = clamp(int((due.Sub(now)+time.Millisecond-1)/time.Millisecond), 0, ms)
 	}

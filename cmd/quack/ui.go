@@ -239,6 +239,18 @@ func (a *app) highlightSidebarHandle(center, top, bottom int) {
 // Highlight a resize handle above everything in the window except popups.
 // Draw this after the parts that a loading file keeps from the last frame.
 func (a *app) drawHandles() {
+	if t := a.term; a.termVisible() && len(t.sections) > 1 {
+		i := 0
+		if a.drag == "termSplit" {
+			i = t.divider
+		} else if a.drag == "" && !a.popupOrDialog() {
+			i = t.dividerAt(a.mx, a.my, a.contentBottom())
+		}
+		if i > 0 && i < len(t.sections) {
+			b := t.sections[i].strip
+			a.highlightSidebarHandle(a.drawX(b.x), b.y, a.contentBottom())
+		}
+	}
 	if b := a.graphBar(); b.h > 0 && (a.corner.graph || a.drag == "graphSplit" || a.overSidebar(a.graphHandle())) {
 		a.highlightPanelHandle(b)
 	}

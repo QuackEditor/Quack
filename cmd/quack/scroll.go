@@ -1012,7 +1012,15 @@ func (a *app) scrollAt(e event, now time.Time) {
 		}
 		a.tabRow.follow = false
 	case a.drag != "select" && a.problemsPanel().has(e.x, e.y):
-		s = a.problemsList()
+		if a.termVisible() {
+			section := a.terminalAt(e.x, e.y)
+			if section == nil {
+				return
+			}
+			s = a.termScroll(section.active)
+		} else {
+			s = a.problemsList()
+		}
 	case a.page() != nil:
 		s = a.hoverList(&a.page().card)
 	case merge != nil:

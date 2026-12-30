@@ -3,7 +3,7 @@ VERSION := $(VERSION)
 
 # Building quack restarts open windows, so build the helpers they start first.
 .PHONY: all FORCE
-all: quack-lsp quack-ext quack
+all: quack-lsp quack-ext quack-term quack
 
 # Relink after a commit even when no source file changed.
 ifneq ($(shell ./quack -version 2>/dev/null),Quack $(VERSION))
@@ -39,7 +39,10 @@ quack-lsp: $(shared_go) $(wildcard cmd/quack-lsp/*.go cmd/quack-lsp/*.js interna
 quack-ext: $(shared_go) $(wildcard cmd/quack-ext/*.go cmd/quack-ext/*.js internal/httpbridge/*.go internal/httpbridge/https/*.go internal/markdown/*.go extensions/sdk/*) $(shell find extensions/sdk/template -type f) go.mod go.sum Makefile
 	go build -tags=quack -trimpath -ldflags="-s -w" -o quack-ext ./cmd/quack-ext
 
-quack: $(shared_go) $(wildcard internal/httpbridge/*.go cmd/quack/*.go cmd/quack/*.h cmd/quack/*.c cmd/quack/*.m) cmd/quack/ssh.py cmd/quack/tips.txt go.mod go.sum Makefile \
+quack-term: $(wildcard cmd/quack-term/*.go internal/termbridge/*.go) go.mod go.sum Makefile
+	go build -trimpath -ldflags="-s -w" -o quack-term ./cmd/quack-term
+
+quack: $(shared_go) $(wildcard internal/termbridge/*.go) $(wildcard internal/httpbridge/*.go cmd/quack/*.go cmd/quack/*.h cmd/quack/*.c cmd/quack/*.m) cmd/quack/ssh.py cmd/quack/tips.txt go.mod go.sum Makefile \
 		cmd/quack/share/applications/quack.desktop assets/icons/quack/icons.go assets/icons/quack/in-app/welcome.png $(wildcard assets/icons/quack/linux/hicolor/*/apps/quack.*)
 	go build $(if $(SDL3_TAG),-tags=$(SDL3_TAG)) -trimpath -ldflags="-s -w -X main.appVersion=$(VERSION)" -o quack ./cmd/quack
 	-@./quack -restart

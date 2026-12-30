@@ -82,6 +82,8 @@ func run(ready *os.File) (err error) {
 		return launchDetached(os.Args[1:])
 	}
 	detached, restored := ready != nil, restartedView()
+	termAddress := os.Getenv(terminalRestartEnv)
+	os.Unsetenv(terminalRestartEnv)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	reportReady := func() {
@@ -139,10 +141,20 @@ func run(ready *os.File) (err error) {
 	defer a.textRuns.close()
 	a.trace = *trace
 	a.restoreView(restored)
+	if restored != nil && termAddress != "" && a.term != nil {
+		a.term.resumeThrough = a.term.next
+		a.term.start(termAddress)
+	}
 	if link != "" {
 		a.receiveInstall(link)
 	}
+	if a.term != nil && a.term.restoring && a.term.resumeThrough == 0 && (*maximized || *fullscreen) && win.pixelW < win.displayArea().w {
+		a.term.stagedWidth = a.windowWidth()
+	}
 	a.render()
+	if a.term != nil && (a.term.resumeThrough != 0 || a.term.stagedWidth != 0) {
+		a.term.placementDeadline = time.Now().Add(500 * time.Millisecond)
+	}
 	restored.minimize(win)
 	traceStart = time.Time{}
 	if *trace {
@@ -219,6 +231,7 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 	defer a.removeFeeds(nil)
 	defer a.stopExtensions()
 	defer a.web.stop()
+	defer a.stopTerminals()
 	defer a.extensions.programs.end()
 	defer a.stopChoosing()
 	defer a.extensions.catalog.stop()
@@ -275,6 +288,9 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 			}
 			win.rememberWindow(s)
 			if (a.syncUI.editor == nil || a.syncUI.editor.save()) && a.store() {
+				if a.restart.exe != "" {
+					a.restart.terminal = a.term.detach()
+				}
 				if recentSaved != nil {
 					<-recentSaved
 				}

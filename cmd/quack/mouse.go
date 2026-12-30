@@ -608,6 +608,14 @@ func (a *app) mouse(e event) {
 		a.dialogAction(dismissPanel)
 		return
 	}
+	if a.termVisible() && a.terminalMouse(e) {
+		// The terminal handles motion over its text without repainting.
+		// Clear the previous tab, toolbar or divider hover on the way in.
+		if e.kind == evMouse && (a.terminalBar().has(wasX, wasY) || a.term.dividerAt(wasX, wasY, a.contentBottom()) != 0) {
+			a.paint = true
+		}
+		return
+	}
 	if a.cornerMouse(e) || (a.web.client != nil || a.web.width > 0) && a.webMouse(e) {
 		a.status.copied = false
 		return

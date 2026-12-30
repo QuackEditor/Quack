@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	tb "github.com/QuackEditor/Quack/internal/termbridge"
 )
 
 // Close the project and open it again as another window would.
@@ -28,6 +30,10 @@ func reopenWorld(t *testing.T, a *app) *app {
 	must(t, json.Unmarshal(data, b.session))
 	b.restoreDiffs()
 	b.loadProject("")
+	if b.term != nil && b.term.current != nil {
+		// Record startup requests without launching real shells in the fixture.
+		b.term.send = make(chan tb.Request, 32)
+	}
 	b.pollWorld()
 	b.git.gitStatus, b.git.requested = status, false
 	settleWorld(t, b)
@@ -286,5 +292,65 @@ func TestCloseRestoredOverview(t *testing.T) {
 	a.removeTab(1, false)
 	if len(a.Tabs) != 1 || a.doc() == nil || a.focus != "code" {
 		t.Fatal("the file is not on screen", len(a.Tabs), a.focus)
+	}
+}
+
+func TestTerminalWorld(t *testing.T) {
+	a, _ := worldApp(t)
+	a.newTerminal("one", false, false)
+	a.newTerminal("two", false, true)
+	a.showTerminal(a.term.sections[0])
+	a.newTerminal("", false, false)
+	a.term.current.active = a.term.current.tabs[0]
+	a.term.current.active.row = 45.375
+	a.term.current.active.requested = 12
+	a.ProblemsShare = .41
+	b := reopenWorld(t, a)
+	if !b.termVisible() || b.focus != "terminal" || b.ProblemsShare != .41 || len(b.term.sections) != 2 || b.term.current != b.term.sections[0] {
+		t.Fatalf("terminal layout %v focus %s", b.term, b.focus)
+	}
+	tab := b.term.current
+	if len(tab.tabs) != 2 || tab.active != tab.tabs[0] || tab.active.row != .375 || tab.tabs[0].start.Dir != filepath.Join(a.root, "one") || b.term.sections[1].active.start.Dir != filepath.Join(a.root, "two") {
+		t.Fatal("split or working directory lost")
+	}
+	b.hideTerminal()
+	c := reopenWorld(t, b)
+	if c.term == nil || c.termVisible() || len(c.term.send) != 3 || c.focus == "terminal" {
+		t.Fatal("restoring hidden shells must preserve the closed panel and focus")
+	}
+	for range 3 {
+		if q := <-c.term.send; q.Op != "open" || !q.Background {
+			t.Fatal("expected background shell", q)
+		}
+	}
+	c.toggleTerminalPanel()
+	if c.term.current.active.id != 1 {
+		t.Fatal("wrong restored pane")
+	}
+	c.newTerminal("", false, false)
+	if c.term.current.active.id != 4 {
+		t.Fatal("reused restored pane ID")
+	}
+	for c.term != nil && c.term.current != nil {
+		c.terminalCommand(closeTerm)
+	}
+	d := reopenWorld(t, c)
+	if !d.termVisible() || d.term.current != nil || d.term.send != nil {
+		t.Fatal("empty terminal dock should reopen without a shell")
+	}
+}
+
+func TestTerminalRemoteWorld(t *testing.T) {
+	a := problemsApp(t)
+	a.remote = &sshProject{root: "/remote", shared: []string{"-S", "old-socket"}, args: []string{"-T", "--", "server"}}
+	a.newTerminal("one", false, false)
+	a.term.current.active.frame.Directory = "file://server/remote/a%20b"
+	a.newTerminal("", true, true)
+	s := a.term.save()
+	a.remote.shared[1] = "new-socket"
+	a.restoreTerminals(s)
+	q := a.term.sections[0].active.start
+	if q.Dir != "/remote/a b" || len(q.SSH) != 4 || q.SSH[1] != "new-socket" || len(a.term.current.active.start.SSH) != 0 {
+		t.Fatal("wrong remote directory or transport", q)
 	}
 }

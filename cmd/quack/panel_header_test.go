@@ -2,7 +2,10 @@ package main
 
 import (
 	"slices"
+	"strings"
 	"testing"
+
+	tb "github.com/QuackEditor/Quack/internal/termbridge"
 )
 
 func TestPanelHeaders(t *testing.T) {
@@ -162,7 +165,7 @@ func TestPanelContentResize(t *testing.T) {
 func TestPanelHeaderTabPadding(t *testing.T) {
 	a := problemsApp(t)
 	a.showProblemsPanel()
-	for _, width := range []int{600, 180, 90} {
+	for _, width := range []int{600, 204, 180, 90} {
 		a.w = a.Width + width + 2*problemsBar // Allow room for Copy and Close.
 		tools := a.panelTools()
 		p, o := tools.problems, tools.output
@@ -175,6 +178,15 @@ func TestPanelHeaderTabPadding(t *testing.T) {
 			}
 			continue
 		}
+		if tools.terminal.x != o.x+o.w || tools.terminal.w < 16 || tools.terminal.x+tools.terminal.w > tools.copy.x {
+			t.Fatal("terminal tab overlaps controls", tools)
+		}
+		if width == 180 {
+			if !strings.HasSuffix(tools.problemsTitle, " 42") {
+				t.Fatal("shortened label lost count", tools)
+			}
+			continue
+		}
 		if tools.problemsTitle != "Problems 42" {
 			t.Fatal("missing problem count", tools)
 		}
@@ -182,6 +194,29 @@ func TestPanelHeaderTabPadding(t *testing.T) {
 		right := o.w - toolIconSpace - a.width(&a.small, "Output")
 		if left != right || left%2 != 0 || left < 8 || width == 600 && left != 2*15 {
 			t.Fatal("unequal tab padding", left, right)
+		}
+	}
+}
+
+func TestTerminalTabCloseHover(t *testing.T) {
+	a := problemsApp(t)
+	tab := &termPane{frame: tb.Frame{Title: "/work/quackeditor/quack"}}
+	section := &termSection{tabs: []*termPane{tab}, active: tab}
+	a.term = &terminalPanel{visible: true, current: section, sections: []*termSection{section}, send: make(chan tb.Request, 4)}
+	for _, dpi := range []scale{1, 1.25, 1.5, 2} {
+		a.scale = dpi
+		draw := func() { a.list = a.list[:0]; a.drawTerminals(a.problemsPanel(), a.panelTools().tabPad) }
+		draw()
+		b := tab.close
+		if b.h != panelHeaderHeight || b.w != b.h || b.y != tab.header.y || b.x+b.w != tab.header.x+tab.header.w {
+			t.Fatal("close button must occupy the last square of the tab", tab.header, b)
+		}
+		a.mx, a.my = b.x+b.w-1, b.y+1
+		draw()
+		r := a.drawRect(b)
+		want := quad{uint16(r.x), uint16(r.y), uint16(r.w), uint16(r.h), -1, 0, a.toolHover()}
+		if !slices.Contains(a.list, want) {
+			t.Fatalf("missing full square hover at %v", dpi)
 		}
 	}
 }

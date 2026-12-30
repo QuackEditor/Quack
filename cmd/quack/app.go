@@ -24,6 +24,7 @@ type entry struct {
 }
 
 type app struct {
+	term           *terminalPanel
 	web            webViews
 	handlers       *editorHandlers
 	wrapWork       *wrapRequest
@@ -1110,6 +1111,9 @@ func (a *app) finishMove() {
 }
 
 func (a *app) tick() {
+	if a.term != nil {
+		a.pollTerminals()
+	}
 	if a.web.client != nil {
 		a.pollWeb()
 		a.web.advanceIndicators(time.Now())

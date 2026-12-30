@@ -73,6 +73,7 @@ func (m *treeMenu) treeItems() []treeAction {
 				items = append(items, action)
 			}
 		}
+		items = append(items, treeAction{"terminal", "Open in Terminal", iconTerminal})
 	}
 	if m.fileTree {
 		items = append(items, treeAction{"collapseAll", "Collapse All", iconCollapseAll})
@@ -476,6 +477,8 @@ func (a *app) chooseTreeAction(i int) {
 		a.runCommand(command{id: switchProject})
 	case "newWindow":
 		a.runCommand(command{id: openNewWindow})
+	case "terminal":
+		a.terminalEntry(m.item)
 	case "copyPath":
 		a.copyEntryPath(m.item.name)
 	case "collapseAll":

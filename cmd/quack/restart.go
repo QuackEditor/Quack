@@ -19,15 +19,17 @@ import (
 )
 
 const (
-	restartEnv = "_QUACK_RESTART"
-	restartAck = 4
+	restartEnv         = "_QUACK_RESTART"
+	terminalRestartEnv = "_QUACK_TERM_RESTART"
+	restartAck         = 4
 )
 
 // A restart travels through the same queue as SIGTERM, so both event loops
 // save and shut down as they would for a normal quit.
 type restartRequest struct {
-	exe string
-	all bool
+	terminal string
+	exe      string
+	all      bool
 }
 
 func (restartRequest) String() string { return "restart" }
@@ -183,6 +185,9 @@ func (r *relaunch) start() error {
 		}
 	}
 	os.Setenv(restartEnv, r.view)
+	if r.terminal != "" {
+		os.Setenv(terminalRestartEnv, r.terminal)
+	}
 	if r.detached {
 		return launchProgram(context.Background(), r.exe, r.args)
 	}

@@ -21,6 +21,7 @@ check() { # image, package, install command
         cd /
         quack -version
         test -x /usr/lib/quack/quack-lsp
+        test -x /usr/lib/quack/quack-term
         cd /tmp
         for step in new test; do /usr/lib/quack/quack-ext \$step hello; done
         for f in /usr/lib/quack/quack /usr/lib/quack/quack-libs/libSDL3.so.0; do

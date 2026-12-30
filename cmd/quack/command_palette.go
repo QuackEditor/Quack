@@ -39,6 +39,8 @@ type commandPalette struct {
 // Leave out commands that can't work in this project or view.
 func (a *app) offers(c command) bool {
 	switch c.id {
+	case splitTerm, nextTerm, prevTerm, copyTerm, pasteTerm, closeTerm:
+		return a.term != nil && a.term.current != nil
 	case pickLanguage:
 		return a.comparedFile() == ""
 	case toggleWordWrap, defaultWordWrap:

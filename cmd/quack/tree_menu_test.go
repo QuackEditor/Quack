@@ -415,9 +415,16 @@ func TestDuplicateSavedFile(t *testing.T) {
 	a.typed("draft")
 	must(t, os.WriteFile(filepath.Join(a.root, "a copy.go"), nil, 0600))
 	treeContext(t, a, "a.go")
-	press(a, "Up", 0)
-	press(a, "Up", 0)
-	press(a, "Up", 0)
+	m := a.treeMenu
+	for range m.count() {
+		press(a, "Up", 0)
+		if m.action(m.selected).mode == "duplicate" {
+			break
+		}
+	}
+	if m.action(m.selected).mode != "duplicate" {
+		t.Fatal("Duplicate missing from file menu")
+	}
 	press(a, "Return", 0)
 	if a.field.text != "a copy 2.go" || a.field.at != len("a copy 2") {
 		t.Fatal(a.field)

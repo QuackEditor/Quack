@@ -107,7 +107,7 @@ func (a *app) key(e event) {
 		}
 		return
 	}
-	if a.webKey(e) {
+	if a.terminalKey(e) || a.webKey(e) {
 		return
 	}
 	if a.recordStroke(e) || a.findShortcut(e) || a.menuShortcutKey(e) {
@@ -252,6 +252,10 @@ func (a *app) typed(s string) {
 	skip := a.keys.skipText
 	a.keys.skipText = ""
 	if skipsText(skip, s) || a.settingsText() {
+		return
+	}
+	if p := a.terminalInput(); p != nil {
+		a.terminalText(p, s, false)
 		return
 	}
 	if p := a.webInput(); p != nil {

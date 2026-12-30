@@ -12,6 +12,7 @@ import (
 // When adding a screen, extend captureWorld and one of the restore steps.
 // Names are bytes because JSON cannot hold every file name.
 type world struct {
+	Terminals *savedTerminals `json:",omitempty"`
 	Focus     string
 	Tree      []byte              `json:",omitempty"` // selected in the file tree
 	TreeTop   position            `json:",omitempty"` // of the full tree behind a folder search
@@ -139,9 +140,11 @@ func (i *input) restore(s string) {
 
 func (a *app) captureWorld() *world {
 	if r := a.returning; r != nil {
-		return r.world // closed before it was all back
+		w := *r.world // closed before it was all back
+		w.Terminals = a.term.save()
+		return &w
 	}
-	w := &world{Focus: a.focus, TabOffset: a.tabRow.offset, Finds: a.finder.history, LastFind: a.lastFind, Message: a.commit.text, Commit: a.openCommit(),
+	w := &world{Terminals: a.term.save(), Focus: a.focus, TabOffset: a.tabRow.offset, Finds: a.finder.history, LastFind: a.lastFind, Message: a.commit.text, Commit: a.openCommit(),
 		Previous: []byte(a.nav.previous), Back: savePlaces(a.nav.back), Forward: savePlaces(a.nav.forward), Closed: savePlaces(a.nav.closed)}
 	if a.amend.Head != "" {
 		amend := a.amend
@@ -223,6 +226,7 @@ func (a *app) captureWorld() *world {
 // What the world remembers without showing it.
 func (a *app) recallWorld(w *world) {
 	a.queueWebViews(w)
+	a.restoreTerminals(w.Terminals)
 	places := func(saved []savedPlace) (list locations) {
 		for _, p := range saved[max(0, len(saved)-64):] {
 			list = append(list, p.location())
@@ -270,6 +274,8 @@ func (a *app) restoreFocus(focus string) {
 	a.focus = focus
 	ok := false
 	switch focus {
+	case "terminal":
+		ok = a.termVisible() && a.term.current != nil
 	case "code", "tree", "search":
 		ok = true
 	case "graph":

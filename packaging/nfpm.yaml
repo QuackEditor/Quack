@@ -11,12 +11,14 @@ description: A tiny, lightning-fast code editor
 homepage: https://quackeditor.com/
 license: MIT
 
-# Keep the bundled SDL3 and both helpers beside the editor.
+# Keep the bundled SDL3 and the helpers beside the editor.
 contents:
   - src: stage/quack/quack
     dst: /usr/lib/quack/quack
   - src: stage/quack/quack-lsp
     dst: /usr/lib/quack/quack-lsp
+  - src: stage/quack/quack-term
+    dst: /usr/lib/quack/quack-term
   - src: stage/quack/quack-ext
     dst: /usr/lib/quack/quack-ext
   - src: stage/quack/quack-libs/libSDL3.so.0

@@ -154,6 +154,7 @@ func (a *app) titleBarMouse(e event) bool {
 	a.dismissCommitHint()
 	a.dismissHover()
 	a.blurSearch()
+	a.blurTerminal()
 	a.pressTitleBar(e)
 	return true
 }
@@ -595,7 +596,9 @@ func (a *app) togglePanel(id barButton) {
 			a.focus = "code"
 		}
 	case bottomPanelButton:
-		if visible || a.LastOutput {
+		if !visible && a.term != nil && a.term.last {
+			a.showTerminal(a.term.current)
+		} else if visible || a.LastOutput {
 			a.showOutputPanel(!visible)
 		} else {
 			a.showProblemsPanel()

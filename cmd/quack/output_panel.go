@@ -6,10 +6,11 @@ import (
 	"strings"
 )
 
-// Both tabs share the split handle, scroll mechanics and bottom inset.
+// All tabs share the split handle, scroll mechanics and bottom inset.
 type panelTools struct {
-	problems, output, pick, copy, clear, close box
-	problemsTitle                              string
+	tabPad                                               int
+	problems, output, terminal, pick, copy, clear, close box
+	problemsTitle                                        string
 }
 
 func (a *app) panelTools() panelTools {
@@ -23,7 +24,7 @@ func (a *app) panelTools() panelTools {
 		right -= problemsBar
 		return box{right, b.y, problemsBar, b.h}
 	}
-	if !a.logs.visible && len(a.problems.shown) > 0 || a.logs.visible && a.logs.current != nil {
+	if !a.termVisible() && !a.logs.visible && len(a.problems.shown) > 0 || a.logs.visible && a.logs.current != nil {
 		t.copy = take()
 	}
 	if a.logs.visible && a.logs.current != nil {
@@ -40,13 +41,22 @@ func (a *app) panelTools() panelTools {
 	// Share the spare room evenly across all four sides. In a narrow
 	// header, shorten the longer label first, then show just the icons.
 	const minPad, maxPad = 4, 15
+	tw := toolIconSpace + a.width(&a.small, "Terminal") + 2*maxPad
+	if space < tw*3 {
+		tw = min(24, space/3)
+	}
 	pw := toolIconSpace + a.width(&a.small, t.problemsTitle)
 	ow := toolIconSpace + a.width(&a.small, "Output")
+	if spare := space - pw - ow - 4*minPad; spare >= 16 {
+		tw = min(tw, spare)
+	}
+	space -= tw
 	if space < pw+ow+4*minPad {
 		t.problemsTitle = a.fitName(&a.small, t.problemsTitle, space-ow-4*minPad-toolIconSpace)
 		pw = toolIconSpace + a.width(&a.small, t.problemsTitle)
 	}
 	pad := min(maxPad, (space-pw-ow)/4)
+	t.tabPad = max(minPad, pad)
 	pw, ow = pw+2*pad, ow+2*pad
 	if min(pw, ow) < minToolLabelWidth || pad < minPad {
 		pw = min(14+2*maxPad, space/2)
@@ -54,8 +64,9 @@ func (a *app) panelTools() panelTools {
 	}
 	t.problems = box{b.x, b.y, pw, b.h}
 	t.output = box{b.x + pw, b.y, ow, b.h}
+	t.terminal = box{t.output.x + t.output.w, b.y, tw, b.h}
 	if a.logs.visible && a.logs.current != nil {
-		w := min(max(0, right-t.output.x-t.output.w-4), max(120, a.width(&a.small, a.logs.current.label)+32+toolIconSpace))
+		w := min(max(0, right-t.terminal.x-t.terminal.w-4), max(120, a.width(&a.small, a.logs.current.label)+32+toolIconSpace))
 		if w > 0 {
 			t.pick = box{right - w, b.y, w, b.h}
 		}
@@ -63,17 +74,18 @@ func (a *app) panelTools() panelTools {
 	return t
 }
 func (t panelTools) hit(x, y int) bool {
-	return t.problems.has(x, y) || t.output.has(x, y) || t.pick.has(x, y) || t.copy.has(x, y) || t.clear.has(x, y) || t.close.has(x, y)
+	return t.terminal.has(x, y) || t.problems.has(x, y) || t.output.has(x, y) || t.pick.has(x, y) || t.copy.has(x, y) || t.clear.has(x, y) || t.close.has(x, y)
 }
 
-func (a *app) drawPanelTools() {
+func (a *app) drawPanelTools() panelTools {
 	t := a.panelTools()
 	a.clip = a.problemsHeader()
 	n, w := a.problemCounts()
-	a.toolTab(t.problems, iconAlertTriangle, t.problemsTitle, !a.logs.visible)
+	a.toolTab(t.problems, iconAlertTriangle, t.problemsTitle, !a.logs.visible && !a.termVisible())
 	a.toolTab(t.output, iconOutput, "Output", a.logs.visible)
-	if !a.logs.visible && n+w > 0 {
-		x, mid := t.output.x+t.output.w+14, t.output.y+t.output.h/2
+	a.toolTab(t.terminal, iconTerminal, "Terminal", a.termVisible())
+	if !a.termVisible() && !a.logs.visible && n+w > 0 {
+		x, mid := t.terminal.x+t.terminal.w+14, t.output.y+t.output.h/2
 		files := "in " + plural(len(a.problems.shown), "file")
 		if x+a.problemCountsWidth(n, w)+a.width(&a.small, files)+8 <= t.copy.x {
 			x = a.drawProblemCounts(x, mid, n, w)
@@ -89,6 +101,7 @@ func (a *app) drawPanelTools() {
 	if t.copy.w > 0 {
 		a.drawProblemCopy(t.copy, !a.problems.copiedUntil.IsZero() && a.problems.copiedRow == nil)
 	}
+	return t
 }
 
 func (a *app) pressPanelTools(e event) {
@@ -98,6 +111,12 @@ func (a *app) pressPanelTools(e event) {
 		a.showOutputPanel(false)
 	case t.problems.has(x, y):
 		a.showProblemsPanel()
+	case t.terminal.has(x, y):
+		if !a.termVisible() {
+			a.toggleTerminalPanel()
+		} else {
+			a.focus = "terminal"
+		}
 	case t.output.has(x, y):
 		a.showOutputPanel(true)
 	case t.clear.has(x, y):

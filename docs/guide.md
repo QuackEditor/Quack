@@ -118,6 +118,21 @@ Restored tabs load fresh pages when you first view them. If you open a file or s
 
 Each WebView has its own temporary browser session. Press `Escape` to return keyboard focus to the editor. Closing the last view stops the helper.
 
+## Terminal
+
+Press **Ctrl + Backtick** to open or hide the terminal. Hiding keeps the shell running. Use **+** for a new tab, the split button for a side-by-side shell and the trash button to close the focused pane. Closing the last pane stops the separate `quack-term` process.
+
+New shells start in the project directory. Right-click a file or folder in the tree and choose **Open in Terminal** to start there. SSH projects open a remote shell by default. Choose **New Local Terminal** from the terminal context menu for a local shell in your home directory.
+
+The terminal uses the editor’s code font, size, line height and theme. ANSI accents follow the palette, including live theme previews. Explicit RGB colors and the extended 256-color cube retain their values.
+
+- **Ctrl+Shift+C** copies a selection and **Ctrl+Shift+V** pastes. **Ctrl+C** goes to the shell.
+- **Ctrl+PageUp** and **Ctrl+PageDown** switch terminal tabs. Search for Terminal in Keyboard Shortcuts to customize the commands.
+- Hold **Shift** to select text when a program handles the mouse. **Ctrl+Click** opens a web hyperlink.
+- Terminal programs can write to the clipboard using OSC 52. Clipboard reads are blocked.
+
+Set `QUACK_TERM_HISTORY` before launching Quack to keep between 1 and 100,000 physical rows per session. The default is 10,000. When reading history, Quack keeps the same text in view through width changes until the corresponding line is evicted. Typing returns to live output. Reflow applies to scrollback. Programs drawing a live grid are responsible for repainting after a resize. See the [terminal measurements](../scripts/benchmark/terminal/README.md) for CPU and memory trade-offs.
+
 ## Remote folders over SSH
 
 Click **Open remote** and enter a URL such as `ssh://dev@example.com/home/dev/app`. You can use an SSH config alias or specify the user and port. The same addresses work from the command line.

@@ -122,7 +122,7 @@ def mac_app(root, version):
             shutil.copy(f, frameworks)
     # Resolve each versioned install name to the real file without leaving
     # symlinks or references to a runner's build directory in the zip.
-    for path in [*frameworks.glob("*"), contents/"MacOS/quack-lsp", contents/"MacOS/quack-ext", contents/"MacOS/quack"]:
+    for path in [*frameworks.glob("*"), contents/"MacOS/quack-lsp", contents/"MacOS/quack-term", contents/"MacOS/quack-ext", contents/"MacOS/quack"]:
         path.chmod(0o755)
         for line in sp.check_output(["otool", "-L", path], text=True).splitlines()[1:]:
             if "compatibility version" not in line:
@@ -141,9 +141,10 @@ def mac_app(root, version):
 def linux_packages(name, arch, version):
     # A normal launch does not exercise the helper used by extension WebViews.
     with tarfile.open(name.with_suffix(".tar.gz")) as archive:
-        helper = archive.getmember("quack/quack-ext")
-        if not helper.isfile() or not helper.mode & 0o111:
-            raise ValueError(f"{helper.name} must be an executable file")
+        for path in ("quack/quack-ext", "quack/quack-term"):
+            helper = archive.getmember(path)
+            if not helper.isfile() or not helper.mode & 0o111:
+                raise ValueError(f"{helper.name} must be an executable file")
     env = dict(os.environ, PACKAGE_ARCH=arch, PACKAGE_VERSION=version or "0.0.0")
     # This runs on the build machine, so ignore the flags for Quack itself.
     env["CGO_ENABLED"] = "0"
@@ -217,7 +218,7 @@ def build(target, dest):
         linked = sp.check_output(["ldd", exe.resolve()], text=True)
         if str(runtime.resolve() / "libSDL3.so.0") not in linked:
             raise ValueError(f"{exe} did not load the packaged SDL3:\n{linked}")
-    for name in ("quack-lsp", "quack-ext"):
+    for name in ("quack-lsp", "quack-term", "quack-ext"):
         flags = "-s -w"
         if version and name == "quack-ext":
             flags += " -X main.appVersion=" + version

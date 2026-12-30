@@ -2,6 +2,7 @@ package main
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -162,7 +163,7 @@ func TestPanelContentResize(t *testing.T) {
 func TestPanelHeaderTabPadding(t *testing.T) {
 	a := problemsApp(t)
 	a.showProblemsPanel()
-	for _, width := range []int{600, 180, 90} {
+	for _, width := range []int{600, 204, 180, 90} {
 		a.w = a.Width + width + 2*problemsBar // Allow room for Copy and Close.
 		tools := a.panelTools()
 		p, o := tools.problems, tools.output
@@ -172,6 +173,15 @@ func TestPanelHeaderTabPadding(t *testing.T) {
 		if width == 90 {
 			if p.w != o.w || p.w >= minToolLabelWidth {
 				t.Fatal("expected equal icon tabs", tools)
+			}
+			continue
+		}
+		if tools.terminal.x != o.x+o.w || tools.terminal.w < 16 || tools.terminal.x+tools.terminal.w > tools.copy.x {
+			t.Fatal("terminal tab overlaps controls", tools)
+		}
+		if width == 180 {
+			if !strings.HasSuffix(tools.problemsTitle, " 42") {
+				t.Fatal("shortened label lost count", tools)
 			}
 			continue
 		}

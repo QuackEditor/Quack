@@ -1,0 +1,278 @@
+package main
+
+import (
+	"path/filepath"
+	"slices"
+	"time"
+
+	tb "github.com/QuackEditor/Quack/internal/termbridge"
+)
+
+func (a *app) terminalEntry(item entry) {
+	dir := item.name
+	if !item.dir {
+		dir = filepath.Dir(dir)
+	}
+	a.newTerminal(dir, false, false)
+}
+func (a *app) terminalCommand(id commandID) {
+	switch id {
+	case toggleTerminal:
+		a.toggleTerminalPanel()
+	case newTerm, localTerm, splitTerm:
+		a.newTerminal("", id == localTerm, id == splitTerm)
+	default:
+		t := a.term
+		if t == nil {
+			return
+		}
+		p := t.current.active
+		switch id {
+		case closeTerm:
+			a.closeTerminal(p)
+		case nextTerm, prevTerm:
+			i := slices.Index(t.tabs, t.current) + len(t.tabs)
+			if id == nextTerm {
+				i++
+			} else {
+				i--
+			}
+			a.showTerminal(t.tabs[i%len(t.tabs)])
+		case copyTerm:
+			l, h := p.selection()
+			if l != h {
+				a.termSend(p, tb.Request{Op: "copy", X: l.x, Y: l.y, EndX: h.x, EndY: h.y})
+			}
+		case pasteTerm:
+			a.terminalText(p, clipboard(), true)
+		}
+	}
+}
+func (a *app) terminalText(p *termPane, s string, paste bool) {
+	if len(s) > tb.MaxText {
+		a.message("Paste up to 4 MiB at a time")
+		return
+	}
+	op := "text"
+	if paste {
+		op = "paste"
+	}
+	a.termSend(p, tb.Request{Op: op, Text: s})
+	a.termLive(p)
+}
+func (a *app) termLive(p *termPane) {
+	p.row = position(p.history)
+	p.anchor, p.head = termPoint{}, termPoint{}
+	a.sideMotion = wheelMotion{}
+	a.term.blink = time.Time{}
+	a.term.dark = false
+	a.paint = true
+}
+
+func (a *app) terminalKey(e event) bool {
+	p := a.terminalInput()
+	if p == nil {
+		return false
+	}
+	a.keys.skipText = ""
+	if modifierKey(e.key) || e.altGr {
+		return true
+	}
+	stroke := e.stroke()
+	m := a.keymap()
+	if i, ok := m.keys[stroke]; ok {
+		id := m.commands[i].id
+		if id >= toggleTerminal && id <= closeTerm {
+			a.keys.skipText = anyText
+			a.terminalCommand(id)
+			return true
+		}
+	}
+	// These defaults are scoped to terminal focus. The editor uses the same
+	// strokes for other actions, which must keep their usual bindings.
+	var id commandID
+	switch stroke {
+	case "Ctrl+Shift+C":
+		id = copyTerm
+	case "Ctrl+Shift+V":
+		id = pasteTerm
+	case "Ctrl+PageUp":
+		id = prevTerm
+	case "Ctrl+PageDown":
+		id = nextTerm
+	}
+	if e.command && e.key == "C" {
+		id = copyTerm
+	}
+	if e.command && e.key == "V" {
+		id = pasteTerm
+	}
+	if id != 0 {
+		for _, c := range commands {
+			if c.id == id {
+				if _, custom := m.custom[c.name]; !custom {
+					a.keys.skipText = anyText
+					a.terminalCommand(id)
+					return true
+				}
+			}
+		}
+	}
+	if e.command {
+		return true
+	}
+	if !e.ctrl && !e.alt && (len(e.key) == 1 || e.key == "Space" || len(e.key) > 0 && e.key[0] >= 128) {
+		return true
+	}
+	a.keys.skipText = anyText
+	a.termSend(p, tb.Request{Op: "key", Text: e.key, Ctrl: e.ctrl, Shift: e.shift, Alt: e.alt})
+	a.termLive(p)
+	return true
+}
+
+func (p *termPane) selection() (termPoint, termPoint) {
+	l, h := p.anchor, p.head
+	if h.y < l.y || h.y == l.y && h.x < l.x {
+		return h, l
+	}
+	return l, h
+}
+func (a *app) terminalAt(x, y int) *termPane {
+	for _, p := range a.term.current.panes {
+		if p.area.has(x, y) {
+			return p
+		}
+	}
+	return nil
+}
+func (a *app) terminalMouse(e event) bool {
+	if a.popupOrDialog() || a.drag != "" && a.drag != "termSelect" && a.drag != "termReport" {
+		return false
+	}
+	t := a.term
+	if a.terminalBar().has(e.x, e.y) && a.drag == "" {
+		if e.kind == evDown {
+			if e.button == 3 {
+				a.terminalMenu(e)
+				return true
+			}
+			for i, id := range []commandID{closeTerm, splitTerm, newTerm} {
+				if a.termTool(i).has(e.x, e.y) {
+					a.terminalCommand(id)
+					return true
+				}
+			}
+			for _, tab := range t.tabs {
+				if tab.header.has(e.x, e.y) {
+					a.showTerminal(tab)
+					break
+				}
+			}
+		}
+		if e.kind == evMouse {
+			a.paint = true
+		}
+		return true
+	}
+	p := a.terminalAt(e.x, e.y)
+	if a.drag != "" {
+		p = t.current.active
+	}
+	if p == nil || a.onSplit(e.x) && a.drag == "" {
+		return false
+	}
+	b := p.area
+	s := a.termScroll(p)
+	if e.kind == evDown {
+		a.stopScroll()
+		a.focus = "terminal"
+		t.current.active = p
+		a.paint = true
+		if e.x >= b.x+b.w-scrollW && s.limit() > 0 {
+			a.startDrag(s, e.y, "problemScroll")
+			return true
+		}
+	}
+	x := clamp((e.x-b.x-7)/a.cw, 0, p.cols-1)
+	y := clamp((e.y-s.origin())/a.lh, 0, s.count-1)
+	if a.drag == "termReport" || p.frame.Mouse && !e.shift && a.drag == "" {
+		q := tb.Request{X: x, Y: clamp(y-p.history, 0, p.rows-1), Button: e.button, Ctrl: e.ctrl, Alt: e.alt}
+		switch e.kind {
+		case evWheel:
+			q.Op = "wheel"
+			q.Button = 4
+			if e.dy < 0 {
+				q.Button = 5
+			}
+		case evDown:
+			q.Op = "press"
+			a.drag = "termReport"
+			a.dragButton = e.button
+		case evUp:
+			q.Op = "release"
+			a.drag = ""
+		case evMouse:
+			q.Op = "motion"
+			if a.drag == "termReport" {
+				q.Button = a.dragButton
+			}
+		}
+		a.termSend(p, q)
+		return true
+	}
+	at := termPoint{clamp((e.x-b.x-7+a.cw/2)/a.cw, 0, p.cols), y}
+	switch e.kind {
+	case evDown:
+		if e.button == 3 {
+			a.terminalMenu(e)
+			return true
+		}
+		if e.ctrl {
+			i := y - p.history + p.frame.Offset + tb.Overscan
+			if i >= 0 && i < len(p.lines) {
+				for _, r := range p.lines[i] {
+					if r.Link != "" && x >= r.X && x < r.X+r.Width {
+						a.openWebLink(r.Link)
+						return true
+					}
+				}
+			}
+		}
+		p.anchor, p.head = at, at
+		a.drag = "termSelect"
+	case evMouse:
+		if a.win != nil {
+			a.win.pointer(cursorText)
+		}
+		if a.drag == "termSelect" {
+			p.head = at
+			a.paint = true
+		}
+	case evUp:
+		if a.drag == "termSelect" {
+			p.head = at
+			a.drag = ""
+			a.paint = true
+		}
+	case evWheel:
+		if p.frame.Alt {
+			key := "Up"
+			if e.dy < 0 {
+				key = "Down"
+			}
+			a.termSend(p, tb.Request{Op: "key", Text: key})
+		} else {
+			a.scroll(e)
+		}
+	}
+	return true
+}
+func (a *app) terminalMenu(e event) {
+	a.showRevisionMenu(e,
+		choice(iconClipboard, "Copy", func() { a.terminalCommand(copyTerm) }),
+		choice(iconClipboard, "Paste", func() { a.terminalCommand(pasteTerm) }),
+		choice(iconPlus, "New Terminal", func() { a.terminalCommand(newTerm) }),
+		choice(iconTerminal, "New Local Terminal", func() { a.terminalCommand(localTerm) }),
+		choice(iconPanelRight, "Split Terminal", func() { a.terminalCommand(splitTerm) }),
+		choice(iconTrash, "Close Terminal", func() { a.terminalCommand(closeTerm) }))
+}

@@ -106,6 +106,7 @@ const (
 	iconFilePlay
 	iconTextCursor
 	iconOutput
+	iconTerminal
 	iconAlertTriangle
 	iconMore
 	iconCount
@@ -322,6 +323,12 @@ func (p *painter) iconMask(id symbol) *image.Alpha {
 		stroke(-4, 6, 0, 5, 4, 6)
 		stroke(-2, 0, 2, 0)
 	case iconOutput:
+		stroke(-7, -6, 7, -6, 7, 3, -7, 3, -7, -6)
+		stroke(-4, -3, 4, -3)
+		stroke(-4, 0, 1, 0)
+		stroke(0, 3, 0, 6)
+		stroke(-4, 6, 4, 6)
+	case iconTerminal:
 		stroke(-6, -5, -1, 0, -6, 5)
 		stroke(1, 5, 6, 5)
 	case iconAlertTriangle:

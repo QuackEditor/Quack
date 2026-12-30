@@ -26,9 +26,9 @@ package() {
   cd quack
   # Leave out quack-libs. Arch provides SDL3.
   install -Dm755 -t "$pkgdir/usr/bin" quack quack-lsp
-  # Older archives predate one or both of these helpers.
+  # Older archives predate some of these helpers.
   local helper
-  for helper in quack-ext quack-webview; do
+  for helper in quack-ext quack-term quack-webview; do
     if [[ -f $helper ]]; then
       install -Dm755 -t "$pkgdir/usr/bin" "$helper"
     fi

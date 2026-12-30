@@ -356,7 +356,7 @@ func (a *app) popupOrDialog() bool {
 // The sidebar and its search only run commands that don't need the editor.
 func (a *app) sidebarCommand(id commandID) bool {
 	switch id {
-	case newTab, nextResult, prevResult, reopenTab, revealFile, replaceSelection, replaceProject, findHex, toggleGitView, nextChangedFile, prevChangedFile, pickKeyboardMode:
+	case toggleTerminal, newTerm, localTerm, newTab, nextResult, prevResult, reopenTab, revealFile, replaceSelection, replaceProject, findHex, toggleGitView, nextChangedFile, prevChangedFile, pickKeyboardMode:
 		return true
 	case nextFind, prevFind:
 		return a.sidebarFocused() && a.diffSource() != (diffSource{})

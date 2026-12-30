@@ -13,7 +13,7 @@ packaging/update_site.py 0.15.0 path/to/gh-pages-checkout
 
 `update_site.py` changes the versions in `index.html` and the date in `sitemap.xml`. Add new download targets by hand. `update.py` sets the version and checksums in every recipe. If you change anything else in `PKGBUILD`, regenerate `.SRCINFO` on Arch with `makepkg --printsrcinfo > .SRCINFO` and raise `pkgrel`.
 
-Every package includes `quack`, `quack-lsp` for language servers and `quack-ext` for extensions and HTTPS downloads. Install the matching `quack-ext` beside `quack`. Downloads use only that copy, since requests can include Git credentials. `quack-lsp` can also be on `PATH`. [The packaging script](../.github/gui/package.py) builds an extension with the finished `quack-ext` on each target, so a broken one stops the release.
+Every package includes `quack`, `quack-lsp` for language servers, `quack-term` for terminal sessions and `quack-ext` for extensions and HTTPS downloads. Install the matching `quack-ext` beside `quack`. Downloads use only that copy, since requests can include Git credentials. `quack-lsp` can also be on `PATH`. [The packaging script](../.github/gui/package.py) builds an extension with the finished `quack-ext` on each target, so a broken one stops the release.
 
 All desktop packages ship the Ombrine renderer inside `quack-ext`, built with `-tags=quack`. Keep it beside `quack` for extension WebViews.
 

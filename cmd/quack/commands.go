@@ -141,6 +141,15 @@ const (
 	stashWork
 	listStashes
 	newTab
+	toggleTerminal
+	newTerm
+	localTerm
+	splitTerm
+	nextTerm
+	prevTerm
+	copyTerm
+	pasteTerm
+	closeTerm
 	toggleProblems
 	toggleOutput
 	showProblemsPanel
@@ -296,6 +305,15 @@ var commands = []command{
 	{"Go to Symbol", "", 0, goSymbol},
 	{"Show Problems Panel", "", 0, showProblemsPanel},
 	{"Show Output Panel", "", 0, showOutputPanel},
+	{"Toggle Terminal", "`", ctrl, toggleTerminal},
+	{"New Terminal", "", 0, newTerm},
+	{"New Local Terminal", "", 0, localTerm},
+	{"Split Terminal", "", 0, splitTerm},
+	{"Next Terminal", "", 0, nextTerm},
+	{"Previous Terminal", "", 0, prevTerm},
+	{"Copy Terminal Selection", "", 0, copyTerm},
+	{"Paste into Terminal", "", 0, pasteTerm},
+	{"Close Terminal", "", 0, closeTerm},
 	{"Toggle Problems Panel", "", 0, toggleProblems},
 	{"Toggle Output Panel", "", 0, toggleOutput},
 	{"Insert Snippet", "", 0, insertSnippet},
@@ -327,7 +345,7 @@ func (c command) available(d *document) bool {
 		return true
 	}
 	switch c.id {
-	case showProblemsPanel, showOutputPanel, toggleProblems, toggleOutput, newTab, replaceProject, switchProject, openNewWindow, reopenWindow, restartQuack,
+	case toggleTerminal, newTerm, localTerm, splitTerm, nextTerm, prevTerm, copyTerm, pasteTerm, closeTerm, showProblemsPanel, showOutputPanel, toggleProblems, toggleOutput, newTab, replaceProject, switchProject, openNewWindow, reopenWindow, restartQuack,
 		checkoutBranch, toggleGraph, searchCommits, mergeOther, rebaseOnto, rebaseEdit, amendCommit, undoLastCommit, stashWork, listStashes:
 		return true
 	}
@@ -480,6 +498,8 @@ func (a *app) runCommand(c command) {
 		a.withSnapshot(a.pickStash)
 	case searchCommits:
 		a.openHistorySearch()
+	case toggleTerminal, newTerm, localTerm, splitTerm, nextTerm, prevTerm, copyTerm, pasteTerm, closeTerm:
+		a.terminalCommand(c.id)
 	case showProblemsPanel:
 		a.showProblemsPanel()
 	case showOutputPanel, toggleOutput:

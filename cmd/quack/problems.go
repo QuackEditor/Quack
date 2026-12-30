@@ -382,19 +382,27 @@ func problemIcon(severity int) symbol {
 }
 
 func (a *app) showProblemsPanel() {
+	a.hideTerminal()
+	if a.term != nil {
+		a.term.last = false
+	}
 	a.LastOutput = false
 	a.logs.visible, a.ProblemsPanel = false, true
 	a.problems.keepEmpty, a.paint = true, true
 }
 
 func (a *app) showOutputPanel(visible bool) {
+	a.hideTerminal()
+	if visible && a.term != nil {
+		a.term.last = false
+	}
 	a.LastOutput = visible || a.logs.visible
 	a.logs.visible, a.ProblemsPanel = visible, false
 	a.problems.keepEmpty, a.paint = false, true
 }
 
 func (a *app) toggleProblems() {
-	if a.logs.visible || a.problemsHeight() == 0 {
+	if a.termVisible() || a.logs.visible || a.problemsHeight() == 0 {
 		a.showProblemsPanel()
 		a.problems.keepEmpty = len(a.problemRows()) == 0
 	} else {
@@ -409,10 +417,10 @@ func (a *app) problemsLimits() (space, least, most int) {
 }
 
 func (a *app) problemsHeight() int {
-	if a.session == nil || a.settings != nil || !a.logs.visible && !a.ProblemsPanel {
+	if a.session == nil || a.settings != nil || !a.termVisible() && !a.logs.visible && !a.ProblemsPanel {
 		return 0
 	}
-	if !a.logs.visible && !a.problems.keepEmpty && (!a.showsProblems() || len(a.session.problems.shown) == 0) {
+	if !a.termVisible() && !a.logs.visible && !a.problems.keepEmpty && (!a.showsProblems() || len(a.session.problems.shown) == 0) {
 		return 0
 	}
 	share := a.ProblemsShare
@@ -537,6 +545,9 @@ func (a *app) drawProblemCopy(button box, copied bool) {
 }
 
 func (a *app) problemsList() scrollList {
+	if a.termVisible() {
+		return a.termScroll(a.term.current.active)
+	}
 	b := a.problemsPanel()
 	if b.h == 0 {
 		return scrollList{}
@@ -559,7 +570,7 @@ func (a *app) problemsTrack(s scrollList) box {
 
 // The row at a point, or -1 over the heading, the scrollbar and empty space.
 func (a *app) problemAt(x, y int) int {
-	if a.session != nil && a.logs.visible {
+	if a.termVisible() || a.session != nil && a.logs.visible {
 		return -1
 	}
 	s := a.problemsList()
@@ -691,10 +702,14 @@ func (a *app) drawProblems() {
 	a.anchorPanel(header)
 	divider := a.drawY(header.y + header.h)
 	h := a.beginPanelHeader(b)
-	a.drawPanelTools()
+	tools := a.drawPanelTools()
 	h.finishWithClose()
 	a.topLine(b.x, b.y, b.w, a.border)
 
+	if a.termVisible() {
+		a.drawTerminals(b, tools.tabPad)
+		return
+	}
 	s := a.problemsList()
 	s.bound()
 	track := a.problemsTrack(s)

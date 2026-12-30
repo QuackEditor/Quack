@@ -1,0 +1,99 @@
+package main
+
+import (
+	tb "github.com/QuackEditor/Quack/internal/termbridge"
+	"testing"
+)
+
+func TestTerminalViewport(t *testing.T) {
+	p := &termPane{row: 12.375, history: 100, requested: 88, serial: 3}
+	p.update(tb.Frame{History: 100, Offset: 65, Rows: 10, Serial: 3})
+	if p.row != 35.375 {
+		t.Fatal("fraction lost", p.row)
+	}
+	p.update(tb.Frame{History: 101, Offset: 66, Rows: 10, Serial: 3})
+	if p.row != 35.375 {
+		t.Fatal("output moved anchor", p.row)
+	}
+	p.update(tb.Frame{History: 101, Offset: 0, Rows: 10, Serial: 2})
+	if p.row != 35.375 {
+		t.Fatal("stale frame moved anchor")
+	}
+	p.update(tb.Frame{History: 101, Offset: 0, Rows: 10, Serial: 3})
+	if p.row != 101 {
+		t.Fatal("not following")
+	}
+}
+func TestTerminalFocus(t *testing.T) {
+	for _, mode := range keyboardModes {
+		a := problemsApp(t)
+		a.prefs.KeyboardMode = mode
+		p := &termPane{id: 1}
+		tab := &termTab{panes: []*termPane{p}, active: p}
+		a.term = &terminalPanel{visible: true, current: tab, tabs: []*termTab{tab}, send: make(chan tb.Request, 16)}
+		a.focus = "terminal"
+		for _, key := range []string{"C", "W", "P", "Escape"} {
+			a.key(event{kind: evKey, key: key, ctrl: key != "Escape"})
+			select {
+			case q := <-a.term.send:
+				if q.Op != "key" || q.Text != key {
+					t.Fatal(q)
+				}
+			default:
+				t.Fatalf("%s captured %s", mode, key)
+			}
+		}
+		a.key(event{kind: evKey, key: "A"})
+		a.typed("a")
+		select {
+		case q := <-a.term.send:
+			if q.Op != "text" || q.Text != "a" {
+				t.Fatal(q)
+			}
+		default:
+			t.Fatal("missing text")
+		}
+		a.key(event{kind: evKey, key: "`", ctrl: true})
+		if a.termVisible() || a.focus == "terminal" {
+			t.Fatal("terminal still focused")
+		}
+		a.toggleTerminalPanel()
+		if a.terminalInput() != p {
+			t.Fatal("lost hidden session")
+		}
+	}
+}
+
+func TestTerminalPalette(t *testing.T) {
+	a := problemsApp(t)
+	for i := range themes {
+		a.palette = &themes[i]
+		for j, want := range []ink{a.bg, a.red, a.green, a.gold, a.blue, a.purple, a.teal, a.fg, a.dim} {
+			if got := a.termColor(tb.Palette + uint32(j)); got != want {
+				t.Fatalf("%s ANSI %d = %x, want %x", a.name, j, got, want)
+			}
+		}
+		if a.termColor(0x123457) != 0x123456 || a.termColor(tb.Palette+196) != 0xff0000 {
+			t.Fatal("explicit colors changed")
+		}
+	}
+}
+
+func TestTerminalScrollDuringResize(t *testing.T) {
+	p := termPane{row: 47.75, history: 100, requested: 50, serial: 4}
+	p.update(tb.Frame{History: 200, Offset: 100, Rows: 10, Serial: 4})
+	if p.row != 97.75 {
+		t.Fatal("lost scroll while waiting for resize", p.row)
+	}
+}
+
+func TestTerminalPhysicalAnchor(t *testing.T) {
+	p := termPane{row: 49235.99999999999}
+	if p.firstVisible(15, 1) != 49236 {
+		t.Fatal("anchored an invisible row")
+	}
+	p.row = 49235.975
+	if p.firstVisible(15, 1) != 49236 || p.firstVisible(15, 2) != 49235 {
+		t.Fatal("anchor does not match pixel snapping")
+	}
+}

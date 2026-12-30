@@ -608,6 +608,9 @@ func (a *app) mouse(e event) {
 		a.dialogAction(dismissPanel)
 		return
 	}
+	if a.termVisible() && a.terminalMouse(e) {
+		return
+	}
 	if a.cornerMouse(e) || (a.web.client != nil || a.web.width > 0) && a.webMouse(e) {
 		a.status.copied = false
 		return

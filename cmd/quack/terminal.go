@@ -22,6 +22,7 @@ type terminalPanel struct {
 	reconnect     string
 	sections      []*termSection
 	current       *termSection
+	divider       int // Index of the section to the right of a drag.
 	visible, last bool
 	restoring     bool
 	next          int
@@ -32,6 +33,8 @@ type terminalPanel struct {
 	dark          bool
 }
 type termSection struct {
+	start  float64 // Left edge as a fraction of panel width, zero for equal splits.
+	strip  box
 	first  int
 	tabs   []*termPane
 	active *termPane
@@ -253,6 +256,13 @@ func (a *app) newTerminal(dir string, local, split bool) {
 	if split || section == nil {
 		section = &termSection{}
 		at := slices.Index(t.sections, t.current) + 1
+		if len(t.sections) > 1 && t.sections[1].start > 0 {
+			end := 1.0
+			if at < len(t.sections) {
+				end = t.sections[at].start
+			}
+			section.start = (t.current.start + end) / 2
+		}
 		t.sections = slices.Insert(t.sections, at, section)
 	}
 	section.tabs = append(section.tabs, p)
@@ -321,6 +331,9 @@ func (a *app) closeTerminal(section *termSection, p *termPane) {
 	if len(section.tabs) == 0 {
 		j := slices.Index(t.sections, section)
 		t.sections = slices.Delete(t.sections, j, j+1)
+		if len(t.sections) > 0 {
+			t.sections[0].start = 0
+		}
 		if len(t.sections) == 0 {
 			a.stopTerminals()
 			if t.visible {
@@ -341,9 +354,13 @@ func (a *app) closeTerminal(section *termSection, p *termPane) {
 // connection and font metrics are ready, even if the whole dock is hidden.
 func (a *app) openSavedTerminals() {
 	t := a.term
-	bar := box{a.Width, 0, a.w - a.Width, panelHeaderHeight}
-	for i, section := range t.sections {
-		b := t.sectionBar(bar, i)
+	bar := a.terminalBar()
+	if !t.visible {
+		bar = box{a.Width, 0, a.w - a.Width, panelHeaderHeight}
+	}
+	t.layoutSections(bar)
+	for _, section := range t.sections {
+		b := section.strip
 		b.h = a.savedPanelHeight() - 2*panelHeaderHeight - 1
 		for _, p := range section.tabs {
 			if p.running {

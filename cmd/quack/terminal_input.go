@@ -156,8 +156,64 @@ func (a *app) blurTerminal() {
 	}
 }
 
+func (a *app) terminalDividerMouse(e event) bool {
+	t := a.term
+	if a.drag != "termSplit" && (a.drag != "" || len(t.sections) < 2) {
+		return false
+	}
+	bar := a.terminalBar()
+	if a.drag == "termSplit" {
+		if e.kind == evUp && e.button == 1 {
+			a.drag = ""
+			a.paint = true
+		} else if e.kind == evMouse && t.divider > 0 && t.divider < len(t.sections) && bar.w > 0 {
+			left, right := t.sections[t.divider-1].strip, t.sections[t.divider].strip
+			minimum := min(minTerminalWidth, bar.w/len(t.sections))
+			x := clamp(e.x-a.grab, left.x+minimum, right.x+right.w-minimum)
+			if x != right.x {
+				// Pin the other edges where they are, including any that
+				// were constrained by a narrow window.
+				for i, section := range t.sections {
+					edge := section.strip.x
+					if i == t.divider {
+						edge = x
+					}
+					section.start = float64(edge-bar.x) / float64(bar.w)
+				}
+				t.layoutSections(bar)
+				a.paint = true
+			}
+		}
+		return true
+	}
+	if e.y < bar.y || e.y >= a.contentBottom() || (e.kind != evMouse && (e.kind != evDown || e.button != 1)) {
+		return false
+	}
+	for i := 1; i < len(t.sections); i++ {
+		dx := e.x - t.sections[i].strip.x
+		if abs(dx) > splitGrab {
+			continue
+		}
+		if a.win != nil {
+			a.win.pointer(cursorWE)
+		}
+		if e.kind == evDown {
+			a.drag, a.grab, t.divider = "termSplit", dx, i
+		}
+		a.paint = true
+		return true
+	}
+	return false
+}
+
 func (a *app) terminalMouse(e event) bool {
-	if a.popupOrDialog() || a.drag != "" && a.drag != "termSelect" && a.drag != "termReport" {
+	if a.popupOrDialog() {
+		return false
+	}
+	if a.terminalDividerMouse(e) {
+		return true
+	}
+	if a.drag != "" && a.drag != "termSelect" && a.drag != "termReport" {
 		return false
 	}
 	t := a.term
@@ -180,10 +236,16 @@ func (a *app) terminalMouse(e event) bool {
 			}
 			return true
 		}
-		// Invert sectionBar’s rounded boundaries, including odd widths.
-		i := ((e.x-bar.x+1)*len(t.sections) - 1) / bar.w
-		section := t.sections[i]
-		bar = t.sectionBar(bar, i)
+		section := t.sections[0]
+		for _, candidate := range t.sections[1:] {
+			if e.x < candidate.strip.x {
+				break
+			}
+			section = candidate
+		}
+		if len(t.sections) > 1 {
+			bar = section.strip
+		}
 		var hit *termPane
 		for _, tab := range section.tabs {
 			if tab.header.has(e.x, e.y) {

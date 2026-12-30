@@ -23,6 +23,7 @@ type savedTerminals struct {
 	Tabs          []savedTermTab `json:",omitempty"` // Before each split had its own tabs.
 }
 type savedTermSection struct {
+	Start         float64 `json:",omitempty"`
 	Active, First int
 	Tabs          []savedTermPane
 }
@@ -70,7 +71,7 @@ func (t *terminalPanel) save() *savedTerminals {
 		s.Current = slices.Index(t.sections, t.current)
 	}
 	for _, section := range t.sections {
-		st := savedTermSection{Active: slices.Index(section.tabs, section.active), First: section.first}
+		st := savedTermSection{Active: slices.Index(section.tabs, section.active), First: section.first, Start: section.start}
 		for _, p := range section.tabs {
 			pane := savedTermPane{ID: p.id, Local: len(p.start.SSH) == 0, Dir: []byte(p.directory())}
 			if p.requested > 0 {
@@ -117,7 +118,7 @@ func (a *app) restoreTerminals(s *savedTerminals) {
 		}
 	}
 	for _, st := range sections {
-		section := &termSection{first: st.First}
+		section := &termSection{first: st.First, start: st.Start}
 		for _, sp := range st.Tabs {
 			if sp.ID <= 0 || ids[sp.ID] || !sp.Local && a.remote == nil {
 				continue
@@ -152,6 +153,7 @@ func (a *app) restoreTerminals(s *savedTerminals) {
 	}
 	if len(t.sections) > 0 {
 		t.current = t.sections[clamp(current, 0, len(t.sections)-1)]
+		t.sections[0].start = 0
 	} else if !t.visible || len(sections) > 0 {
 		return
 	}

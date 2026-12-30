@@ -344,7 +344,7 @@ func TestTerminalSections(t *testing.T) {
 	if first.area.x+first.area.w != mid || second.header.x != mid || second.area.x != mid || !first.shown || !second.shown {
 		t.Fatal("tabs and panes must share the same split", first.area, second.header, second.area)
 	}
-	click(termTool(a.term.sectionBar(bar, 0), 1))
+	click(termTool(left.strip, 1))
 	third := left.active
 	if len(left.tabs) != 2 || third == first || first.shown || !second.shown || !third.shown {
 		t.Fatal("new tab affected other section")
@@ -402,5 +402,63 @@ func TestTerminalRestoreBackground(t *testing.T) {
 		if p.frame.Title != "shell title" || p.frame.Directory != "file:///work" || len(p.lines) != 0 || a.paint != visible || p.shown || panel.current.active.id != 2 || len(panel.send) != 0 {
 			t.Fatal("background title did not update independently of selection")
 		}
+	}
+}
+
+func TestTerminalDividerDrag(t *testing.T) {
+	a := problemsApp(t)
+	a.win = &window{}
+	a.term = &terminalPanel{send: make(chan tb.Request, 64)}
+	for range 3 {
+		a.newTerminal("", false, true)
+	}
+	a.drawProblems()
+	bar := a.terminalBar()
+	left, middle, right := a.term.sections[0], a.term.sections[1], a.term.sections[2]
+	fixed := right.strip
+	x := middle.strip.x
+	mouse := func(kind, x, y int) { a.mouse(event{kind: kind, x: x, y: y, button: 1}) }
+	mouse(evMouse, x+2, bar.y+7)
+	if a.win.cursor != cursorWE {
+		t.Fatal("divider did not advertise resize")
+	}
+	mouse(evDown, x+2, bar.y+7)
+	for _, delta := range []int{1, 40, 1500, -1200, 61} {
+		mouse(evMouse, x+2+delta, bar.y+70)
+		a.drawProblems()
+		want := clamp(x+delta, bar.x+minTerminalWidth, fixed.x-minTerminalWidth)
+		if a.drag != "termSplit" || middle.strip.x != want || middle.active.area.x != want || left.active.area.w != want-bar.x || right.strip != fixed || a.terminalInput() != right.active {
+			t.Fatalf("delta %d: want %d, got %v %v %v drag %q", delta, want, left.strip, middle.strip, right.strip, a.drag)
+		}
+	}
+	mouse(evUp, x+63, bar.y+70)
+	if a.drag != "" {
+		t.Fatal("divider still captured")
+	}
+	mouse(evDown, right.strip.x, bar.y+70)
+	mouse(evMouse, fixed.x+36, bar.y-30)
+	mouse(evUp, fixed.x+36, bar.y-30)
+	a.drawProblems()
+	if middle.strip.x != x+61 || right.strip.x != fixed.x+36 {
+		t.Fatal("body drag moved the wrong edge")
+	}
+	saved := a.term.save()
+	a.restoreTerminals(saved)
+	a.term.send = make(chan tb.Request, 64)
+	a.drawProblems()
+	if a.term.sections[0].strip != left.strip || a.term.sections[1].strip != middle.strip || a.term.sections[2].strip != right.strip {
+		t.Fatal("lost split widths")
+	}
+	a.w = a.Width + 270
+	a.drawProblems()
+	for _, s := range a.term.sections {
+		if s.strip.w != 90 {
+			t.Fatal("narrow window", s.strip)
+		}
+	}
+	a.w = a.Width + bar.w*2
+	a.drawProblems()
+	if a.term.sections[0].strip.w != 2*left.strip.w || a.term.sections[2].strip.w != 2*right.strip.w {
+		t.Fatal("lost ratios on resize")
 	}
 }

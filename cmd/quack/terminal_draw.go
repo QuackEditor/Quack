@@ -1,6 +1,7 @@
 package main
 
 import (
+	"math"
 	"slices"
 	"time"
 	"unicode/utf8"
@@ -17,9 +18,30 @@ func (a *app) terminalBar() box {
 	b.y += b.h
 	return b
 }
-func (t *terminalPanel) sectionBar(bar box, i int) box {
-	x := bar.x + i*bar.w/len(t.sections)
-	return box{x, bar.y, bar.x + (i+1)*bar.w/len(t.sections) - x, bar.h}
+
+// Reserve room for a label, close, new and split. If the entire dock
+// gets narrower, relax the minimum without overwriting the saved ratios.
+const minTerminalWidth = minToolLabelWidth + 3*panelHeaderHeight
+
+func (t *terminalPanel) layoutSections(bar box) {
+	n := len(t.sections)
+	if n == 0 {
+		return
+	}
+	minimum := min(minTerminalWidth, bar.w/n)
+	left := 0
+	for i, section := range t.sections {
+		right := bar.w
+		if i+1 < n {
+			right = (i + 1) * bar.w / n
+			if edge := t.sections[i+1].start; edge > 0 && edge < 1 {
+				right = int(math.Round(edge * float64(bar.w)))
+			}
+			right = clamp(right, left+minimum, bar.w-(n-i-1)*minimum)
+		}
+		section.strip = box{bar.x + left, bar.y, right - left, bar.h}
+		left = right
+	}
 }
 
 // Keep the tab close button reachable even in a narrow split.
@@ -110,8 +132,9 @@ func (a *app) drawTerminals(b box, pad int) {
 		a.clip = b
 		a.fill(b.x, top, b.w, b.y+b.h-top+1, a.bg)
 	}
+	t.layoutSections(bar)
 	for i, section := range t.sections {
-		strip := t.sectionBar(bar, i)
+		strip := section.strip
 		a.drawTermTabs(section, strip, pad)
 		r := box{strip.x, top, strip.w, b.y + b.h - top}
 		p := section.active

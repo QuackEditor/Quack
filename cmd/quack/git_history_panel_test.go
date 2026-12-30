@@ -647,3 +647,45 @@ func TestSplitCorner(t *testing.T) {
 		t.Fatal("double-click did not reset both")
 	}
 }
+
+func TestGraphPanelBelowExtensionView(t *testing.T) {
+	a, _ := graphPanelApp(t)
+	waitGraph(t, a)
+	v := &extensionView{title: "Tests", rows: make([]viewRow, 60)}
+	a.extensions.view, a.focus = v, extensionFocus
+	clickBranch(a)
+	waitGraph(t, a)
+	if !a.viewShown() || !a.graphPanelOpen() {
+		t.Fatal("branch button should open the graph below Tests")
+	}
+	l, g := a.viewLayout(), a.graphPane()
+	if l.area.y+l.area.h != g.header || l.list.top()+l.list.height != g.header {
+		t.Fatal("extension view does not end at the graph header")
+	}
+	if a.sidebarAt(l.list.origin()+3).pos != &v.row || a.sidebarAt(g.origin()+3).pos != &a.graph.row {
+		t.Fatal("sidebar input routed to the wrong pane")
+	}
+	press(a, "Tab", 0)
+	if a.focus != extensionFocus {
+		t.Fatal("Tab from graph did not focus Tests", a.focus)
+	}
+	press(a, "Tab", 0)
+	if a.focus != "graph" {
+		t.Fatal("Tab from Tests did not focus graph", a.focus)
+	}
+	clickBranch(a)
+	if s := a.viewLayout().list; a.graphPanelOpen() || !a.viewShown() || s.top()+s.height != a.contentBottom() {
+		t.Fatal("closing the graph should expand Tests")
+	}
+	clickBranch(a)
+	waitGraph(t, a)
+	a.resizeGraphPanel(a.h)
+	if s := a.viewLayout().list; s.height < s.stride+2*treePad {
+		t.Fatal("resizing graph hid the last visible Tests row")
+	}
+	b := a.viewLayout().close
+	clickAt(a, b.x+b.w/2, b.y+b.h/2)
+	if a.viewShown() || !a.graphPanelOpen() {
+		t.Fatal("closing Tests should restore the tree above the graph")
+	}
+}

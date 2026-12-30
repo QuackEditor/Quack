@@ -239,9 +239,9 @@ func (a *app) rebaseShown() bool {
 	return a.rebase != nil && a.settings == nil && a.gitView == nil && a.sidebarResults() == nil && !a.conflictsShown()
 }
 
-// Whether something else is on screen in place of the tree or a commit.
+// Search and rebase cover the whole sidebar. Extension views replace only the tree.
 func (a *app) sidebarCovered() bool {
-	return a.sidebarResults() != nil || a.rebaseShown() || a.viewShown()
+	return a.sidebarResults() != nil || a.rebaseShown()
 }
 
 func (a *app) openRebase(s syncSnapshot, name string, read func(context.Context) (base, onto string, err error), ready func()) {

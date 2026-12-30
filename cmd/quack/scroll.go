@@ -282,14 +282,14 @@ func (a *app) sidebarAt(y int) sidebarPane {
 	if a.rebaseShown() {
 		return a.rebasePane()
 	}
-	if a.viewShown() {
-		return a.viewPane()
-	}
 	if b := a.conflictsPanel(); b.h > 0 && y >= b.y && y < b.y+b.h {
 		return a.conflictPane()
 	}
 	if g := a.graphPane(); g.pos != nil && y >= g.header {
 		return g
+	}
+	if a.viewShown() {
+		return a.viewPane()
 	}
 	p, staged := a.sidebarPanes()
 	if staged.pos != nil && y >= staged.header {

@@ -652,6 +652,8 @@ func (a *app) shortcutAction(e event) {
 	if k == "Tab" && !e.alt && a.sidebarFocused() && a.graphPanelOpen() {
 		if a.focus == "tree" {
 			a.focus = "graph"
+		} else if a.viewShown() {
+			a.focus = extensionFocus
 		} else {
 			a.focus = "tree"
 		}

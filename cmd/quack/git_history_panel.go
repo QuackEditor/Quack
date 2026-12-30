@@ -50,12 +50,16 @@ func (a *app) commitFocus() string {
 const defaultGraphShare = .5
 
 // Keep the header, the Git controls and a few commits in the panel, and at
-// least one row of the file tree above it.
+// least one row of the file tree or extension view above it.
 func (a *app) graphPanelLimits() (space, least, most int) {
 	row := a.searchRow()
 	space = a.contentBottom() - row.y - row.h
 	fixed := gitHeaderHeight + a.syncHeight()
-	most = max(fixed+1, space-a.conflictHeight()-a.sidebarStride()-2*treePad)
+	above := a.conflictHeight() + a.sidebarStride() + 2*treePad
+	if a.viewShown() {
+		above += gitHeaderHeight + a.searchFilters().h
+	}
+	most = max(fixed+1, space-above)
 	return space, min(most, fixed+3*a.commitStride()), most
 }
 

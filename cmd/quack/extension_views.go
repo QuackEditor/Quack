@@ -95,7 +95,7 @@ func (a *app) viewInk(color string) ink {
 	return a.dim
 }
 
-// Whatever else the sidebar can show covers the view.
+// Extension views share the sidebar with the branch panel wherever the file tree would.
 func (a *app) viewShown() bool {
 	return a.extensions.view != nil && a.settings == nil && a.gitView == nil && a.history == nil && !a.rebaseShown() && !a.conflictsShown() && a.sidebarResults() == nil
 }
@@ -470,7 +470,7 @@ type viewLayout struct {
 
 func (a *app) viewLayout() viewLayout {
 	v, row := a.extensions.view, a.searchRow()
-	top, bottom := row.y+row.h+a.searchFilters().h, a.contentBottom()
+	top, bottom := row.y+row.h+a.searchFilters().h, a.contentBottom()-a.graphPanelHeight()
 	l := viewLayout{area: box{0, top, a.Width, bottom - top}}
 	l.close = panelClose(box{0, top, l.area.w, gitHeaderHeight})
 	l.refresh = l.close
@@ -586,7 +586,11 @@ func (a *app) viewKey(e event) bool {
 			a.openViewRow(v, v.at)
 		}
 	case "Tab":
-		a.focus = "code"
+		if a.graphPanelOpen() {
+			a.focus = "graph"
+		} else {
+			a.focus = "code"
+		}
 	default:
 		// Leave function keys to commands. Everything else would edit the file.
 		return len(e.key) < 2 || e.key[0] != 'F'
@@ -620,7 +624,7 @@ func (a *app) drawViewIcon(v *extensionView, x, y int) {
 
 func (a *app) drawView() {
 	v, l := a.extensions.view, a.viewLayout()
-	hover := a.sidebarHover()
+	hover := a.rowHover()
 	a.clip = l.area
 	a.fillBox(l.area, a.pane)
 	h := a.beginPanelHeader(l.area)

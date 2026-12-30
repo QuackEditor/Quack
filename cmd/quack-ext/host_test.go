@@ -976,3 +976,75 @@ func TestPlaySound(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestQueuedCallsFailOnActivationErrorAndTimeout(t *testing.T) {
+	t.Run("ActivationFailure", func(t *testing.T) {
+		t.Setenv("XDG_STATE_HOME", t.TempDir())
+		t.Setenv("XDG_CACHE_HOME", t.TempDir())
+		old := compileApart
+		t.Cleanup(func() { compileApart = old })
+		entered := make(chan struct{}, 1)
+		release := make(chan struct{})
+		compileApart = func(_ context.Context, dir, entry, out string) error {
+			select {
+			case entered <- struct{}{}:
+			default:
+			}
+			<-release
+			b, err := compile(dir, entry)
+			if err != nil {
+				return err
+			}
+			return replaceFile(out, b)
+		}
+		dir := extension(t, `{"id":"test.ext","name":"Broken","version":"1.0.0","api":14,"main":"src/main.ts","commands":{"go":{"title":"Go"}},"webviews":{"v":{"title":"V","entry":"v.html"}}}`, map[string]string{
+			"src/main.ts": "export function activate( { SYNTAX ERROR",
+			"v.html":      "<!doctype html><p>hi</p>",
+		})
+		w := connect(t, dir, t.TempDir())
+		id1 := w.call(extbridge.WebMessage, extbridge.Run{View: "v"})
+		select {
+		case <-entered:
+		case <-time.After(5 * time.Second):
+			t.Fatal("compileApart was not called")
+		}
+		id2 := w.call(extbridge.WebMessage, extbridge.Run{View: "v"})
+		// Writing another message over the unbuffered pipe ensures id2 is queued before compile fails.
+		w.send(extbridge.Message{ID: 999999, Kind: extbridge.Cancel})
+		close(release)
+		got := map[uint64]*extbridge.Error{}
+		for len(got) < 2 {
+			m := w.receive()
+			if m.Kind == extbridge.Reply {
+				got[m.ID] = m.Error
+			}
+		}
+		if got[id1] == nil || got[id2] == nil {
+			t.Fatalf("expected error replies for both calls, got %+v", got)
+		}
+	})
+
+	t.Run("CallbackTimeout", func(t *testing.T) {
+		w := open(t, `import { commands, ui } from "quack"
+export function activate() {
+  commands.register("go", { run() { ui.notify("started"); for (;;) {} } })
+}`)
+		id1 := w.run("go")
+		m := w.receive()
+		if m.Method != "ui.notify" {
+			t.Fatalf("expected ui.notify before spin, got %+v", m)
+		}
+		w.send(extbridge.Message{ID: m.ID, Kind: extbridge.Reply})
+		id2 := w.run("go")
+		got := map[uint64]*extbridge.Error{}
+		for len(got) < 2 {
+			m := w.receive()
+			if m.Kind == extbridge.Reply {
+				got[m.ID] = m.Error
+			}
+		}
+		if got[id1] == nil || got[id2] == nil {
+			t.Fatalf("expected timeout error replies for both calls, got %+v", got)
+		}
+	})
+}

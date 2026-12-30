@@ -39,3 +39,9 @@ func (h panelHeader) finishWithClose() {
 	h.a.toolIcon(c, iconTabClose, h.a.overTool(c), false)
 	h.finish()
 }
+
+// Align empty states with the first file row below a panel heading.
+func (a *app) emptyPanelLabel(x, top, width int, label string) {
+	baseline := top + treePad + a.sidebarStride()/2 + a.fileBaseline
+	a.label(&a.italic, x+15, baseline, a.fitName(&a.italic, label, width-24), a.dim)
+}

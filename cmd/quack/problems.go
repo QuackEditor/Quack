@@ -710,7 +710,7 @@ func (a *app) drawProblems() {
 		if a.logs.visible {
 			label = "No output"
 		}
-		a.label(&a.italic, b.x+15, s.top()+treePad+a.sidebarStride()/2+a.fileBaseline, label, a.dim)
+		a.emptyPanelLabel(b.x, s.top(), right-b.x, label)
 	} else {
 		scroll := s.shift(a.scale)
 		a.shiftY.logical += scroll.logical

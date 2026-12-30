@@ -401,6 +401,8 @@ func loadOverview(root, title string, count int, read func(context.Context, stri
 	return &commitOverview{title: title, count: count, loading: ch, cancel: cancel}
 }
 
+const noChangesLabel = "No changes"
+
 func (a *app) pollOverview(o *commitOverview) {
 	if !o.busy() {
 		return
@@ -411,7 +413,7 @@ func (a *app) pollOverview(o *commitOverview) {
 		if r.err == nil {
 			o.count = len(o.files)
 			if o.count == 0 {
-				o.note = "No changes"
+				o.note = noChangesLabel
 			}
 		} else {
 			o.note = "Could not read the changes · " + strings.Join(strings.Fields(r.err.Error()), " ")
@@ -667,6 +669,10 @@ func (a *app) drawOverview(o *commitOverview) {
 		if v := a.inspection(); (v == nil || v.labelAt.IsZero()) && (a.review == nil || a.review.labelAt.IsZero()) {
 			a.drawEditorLoading()
 		}
+		return
+	}
+	if o.note == noChangesLabel {
+		a.emptyPanelLabel(x, s.top(), w, o.note)
 		return
 	}
 	if o.note != "" {

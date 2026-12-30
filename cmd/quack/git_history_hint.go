@@ -257,6 +257,10 @@ func (a *app) commitHintMouse(e event) bool {
 		}
 		return true
 	}
+	if e.kind == evWheel && a.historyAt(e.x, e.y) == h.index {
+		// Let scrollAt check the list boundary before dismissing the card.
+		return false
+	}
 	if e.kind == evMouse {
 		if h.panel.has(a.mx, a.my) {
 			a.paint = true // Hide the button during the leave delay.

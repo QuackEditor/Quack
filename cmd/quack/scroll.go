@@ -997,7 +997,7 @@ func (a *app) scrollAt(e event, now time.Time) {
 	switch {
 	case a.treeMenu != nil && a.treeMenu.dropdown != nil:
 		s = a.treeMenuLayout().scroll
-	case card != nil:
+	case card != nil && (a.commitHint == nil || card.panel.has(e.x, e.y)):
 		s = a.hoverList(card)
 	case a.picker != nil:
 		s = a.commandLayout().scroll
@@ -1117,6 +1117,9 @@ func (a *app) scrollAt(e event, now time.Time) {
 		if s.motion.pos != s.pos {
 			return
 		}
+	}
+	if a.commitHint != nil && s.pos != &a.commitHint.row {
+		a.dismissCommitHint()
 	}
 	// Wheel gestures still follow one axis, even during a diagonal reveal.
 	for _, m := range a.motions() {

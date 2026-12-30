@@ -179,6 +179,32 @@ func TestOutputFollow(t *testing.T) {
 	}
 }
 
+func TestOutputResizeRestoresTop(t *testing.T) {
+	a := extensionApp(t)
+	ch := a.logs.channel(a.extensions.installed[0], "Log")
+	small := box{w: 600, h: 160}
+	ch.add(parseOutput(strings.Repeat("x\n", 20), nil))
+	s := a.outputList(small)
+	s.moveTo(0)
+	large := small
+	large.h += s.limit() + s.stride
+	for range 3 {
+		if s = a.outputList(large); s.limit() != 0 || s.offset() != 0 {
+			t.Fatal("expected all output to fit", s.limit(), s.offset())
+		}
+		if s = a.outputList(small); s.limit() == 0 || s.offset() != 0 {
+			t.Fatal("scrollbar returned away from the top", s.limit(), s.offset())
+		}
+	}
+
+	// New output can still start following when it first overflows.
+	a.outputList(large)
+	ch.add(parseOutput("next\nmore\n", nil))
+	if s = a.outputList(large); s.limit() == 0 || s.offset() != s.limit() {
+		t.Fatal("lost live output", s.limit(), s.offset())
+	}
+}
+
 func BenchmarkOutputVisibleRows(b *testing.B) {
 	a := manifestApp(b, testExtension)
 	prepareStatusPainter(a)

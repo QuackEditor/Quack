@@ -14,15 +14,31 @@ import (
 // shell's first prompt can be wrapped at the library's default width.
 type backend struct {
 	terminalPTY
-	ready chan struct{}
+	ready     chan struct{}
+	idle      chan struct{}
+	deferSize bool
 }
 
-func (b *backend) Read(data []byte) (int, error) { <-b.ready; return b.terminalPTY.Read(data) }
-func (b *backend) SetSize(w, h int) error        { return b.Resize(w, h) }
+// Hand the parser a new batch only after any pending screen edit.
+func (b *backend) Read(data []byte) (int, error) {
+	<-b.ready
+	b.idle <- struct{}{}
+	n, err := b.terminalPTY.Read(data)
+	<-b.idle
+	return n, err
+}
+func (b *backend) SetSize(w, h int) error {
+	if b.deferSize {
+		return nil
+	}
+	return b.Resize(w, h)
+}
 
 type emulator struct {
 	te.EmptyFrontend
 	te.Terminal
+	backend               *backend
+	extra, borrowed       int
 	changes               chan struct{}
 	clip                  chan string
 	alt                   bool
@@ -36,10 +52,10 @@ type emulator struct {
 }
 
 func newEngine(p terminalPTY, w, h, history int, changes chan struct{}, clip chan string) *emulator {
-	b := &backend{p, make(chan struct{})}
-	t := &emulator{changes: changes, clip: clip}
+	b := &backend{terminalPTY: p, ready: make(chan struct{}), idle: make(chan struct{}, 1)}
+	t := &emulator{backend: b, changes: changes, clip: clip}
 	t.Terminal = te.NewWithMode(t, b, te.TextReadModeGrapheme, te.WithScrollback(history))
-	_ = t.Resize(w, h)
+	_ = t.Terminal.Resize(w, h)
 	t.Scrollback().Clear()
 	close(b.ready)
 	return t
@@ -94,8 +110,9 @@ func (t *emulator) frame() (f tb.Frame) {
 		f.Alt = t.alt
 		if !t.alt {
 			t.history.update(v.Scrollback(), f.Cols)
-			f.History = t.history.len()
-			f.Offset = t.history.offset()
+			t.fitBorrowed(v)
+			f.History = t.history.len() - t.borrowed
+			f.Offset = max(0, t.history.offset()-t.borrowed)
 		}
 		f.Title = v.GetViewString(te.VSWindowTitle)
 		if len(f.Title) > 1024 {
@@ -105,6 +122,9 @@ func (t *emulator) frame() (f tb.Frame) {
 		f.Mouse = v.GetViewInt(te.VIMouseMode) != te.MMNone
 		pos := v.CursorPos()
 		f.X, f.Y = pos.X, pos.Y
+		if !t.alt {
+			f.Y += t.borrowed
+		}
 		shape := v.GetViewInt(te.VICursorShape)
 		f.Shape = max(0, shape-1) / 2
 		f.Blink = v.GetViewFlag(te.VFBlinkCursor) || shape%2 == 1
@@ -115,11 +135,15 @@ func (t *emulator) frame() (f tb.Frame) {
 			t.previous = make([][]tb.Run, n)
 			t.scratch = make([][]tb.Run, n)
 		}
-		moved := full || t.lastWidth != f.Cols || t.lastAlt != f.Alt || t.lastOffset != f.Offset || t.lastNext != t.history.next
+		offset := f.Offset
+		if !t.alt {
+			offset += t.borrowed
+		}
+		moved := full || t.lastWidth != f.Cols || t.lastAlt != f.Alt || t.lastOffset != offset || t.lastNext != t.history.next
 		t.lastWidth, t.lastAlt = f.Cols, f.Alt
-		t.lastOffset, t.lastNext = f.Offset, t.history.next
+		t.lastOffset, t.lastNext = offset, t.history.next
 		for i := range n {
-			y := i - tb.Overscan - f.Offset
+			y := i - tb.Overscan - offset
 			if !moved && (y < 0 || y >= f.Rows || !t.damaged[y]) {
 				continue
 			}

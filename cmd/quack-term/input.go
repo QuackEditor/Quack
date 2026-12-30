@@ -71,6 +71,9 @@ func (t *emulator) input(q tb.Request) {
 			t.SendKey(te.KeyEvent{Rune: r, Mod: mod})
 		}
 	case "view":
+		if q.Offset > 0 {
+			q.Offset += t.borrowed
+		}
 		t.history.setOffset(q.Offset)
 	case "copy":
 		t.copySelection(q)

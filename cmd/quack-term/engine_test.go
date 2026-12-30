@@ -140,3 +140,118 @@ func BenchmarkTerminalScroll(b *testing.B) {
 		}
 	}
 }
+
+func TestTerminalHeightRoundTrip(t *testing.T) {
+	for _, tc := range []struct {
+		name, text string
+		heights    []int
+	}{
+		{"prompt", "one\r\n\x1b[32m$ \x1b[0m", []int{12, 6, 9, 7, 6, 4, 6}},
+		{"full", "one\r\ntwo\r\nthree\r\nfour\r\nfive\r\n$ ", []int{11, 6, 3, 6, 10, 4, 6}},
+		{"history", strings.Repeat("before\r\n", 20) + "one\r\ntwo\r\nthree\r\nfour\r\nfive\r\n$ ", []int{8, 6, 4, 6, 9, 7, 6}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e, _ := parse(t, 40, 6, 100, tc.text)
+			initial := e.frame()
+			visible := func() string { return fmt.Sprint(e.previous[tb.Overscan : len(e.previous)-tb.Overscan]) }
+			want := visible()
+			for range 3 {
+				for _, rows := range tc.heights {
+					if err := e.Resize(40, rows); err != nil {
+						t.Fatal(err)
+					}
+					f := e.frame()
+					if rows == 6 && (f.History != initial.History || f.Y != initial.Y || visible() != want) {
+						t.Fatalf("history %d -> %d, cursor %d -> %d, screen %s", initial.History, f.History, initial.Y, f.Y, visible())
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestTerminalResizePreservesPadding(t *testing.T) {
+	e, _ := parse(t, 40, 6, 100, strings.Repeat("history\r\n", 8)+"\x1b[2J\x1b[Hprompt")
+	before := e.frame()
+	for _, h := range []int{20, 9, 15, 6} {
+		if err := e.Resize(40, h); err != nil {
+			t.Fatal(err)
+		}
+	}
+	after := e.frame()
+	if after.History != before.History || after.Y != before.Y || !strings.HasPrefix(e.Line(0), "prompt") {
+		t.Fatalf("blank rows changed after resize: %d %d", after.History, after.Y)
+	}
+}
+
+func TestTerminalResizeWhileReading(t *testing.T) {
+	e, _ := parse(t, 100, 30, 1100, coloredHistory(1000)+"prompt")
+	e.frame()
+	e.input(tb.Request{Op: "view", Offset: 500})
+	for _, h := range []int{50, 20, 30, 60, 30} {
+		if err := e.Resize(100, h); err != nil {
+			t.Fatal(err)
+		}
+		f := e.frame()
+		if f.History-f.Offset != 500 || e.previous[tb.Overscan][0].Text != "000000500:" {
+			t.Fatal("moved anchor", h, f.History, f.Offset)
+		}
+	}
+}
+
+func BenchmarkTerminalHeight(b *testing.B) {
+	e, _ := parse(b, 100, 30, 100000, coloredHistory(100000)+"prompt")
+	e.frame()
+	h := 50
+	b.ReportAllocs()
+	for b.Loop() {
+		if err := e.Resize(100, h); err != nil {
+			b.Fatal(err)
+		}
+		e.frame()
+		h = 80 - h
+	}
+}
+
+func TestTerminalResizeDuringOutput(t *testing.T) {
+	r, w := io.Pipe()
+	defer r.Close()
+	p := &memoryPTY{Reader: r}
+	e := newEngine(p, 40, 6, 256, make(chan struct{}, 1), make(chan string, 1))
+	defer e.Close()
+	go func() {
+		defer w.Close()
+		for i := range 200 {
+			if _, err := fmt.Fprintf(w, "row%03d\r\n", i); err != nil {
+				return
+			}
+		}
+	}()
+	for i := range 50 {
+		if err := e.Resize(40, 6+i%2*4); err != nil {
+			t.Fatal(err)
+		}
+		e.frame()
+	}
+	select {
+	case <-e.Done():
+	case <-time.After(5 * time.Second):
+		t.Fatal("parser stalled during resize")
+	}
+	f := e.frame()
+	e.copySelection(tb.Request{EndY: f.History + f.Rows - 1, EndX: 40})
+	select {
+	case s := <-e.clip:
+		lines := strings.Fields(s)
+		if len(lines) != 200 {
+			t.Fatal("row count", len(lines))
+		}
+		for i, line := range lines {
+			if line != fmt.Sprintf("row%03d", i) {
+				t.Fatal(i, line)
+			}
+		}
+	default:
+		t.Fatal("no output")
+	}
+}

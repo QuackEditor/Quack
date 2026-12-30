@@ -216,6 +216,41 @@ func TestExtensionView(t *testing.T) {
 	a.sidebar()
 }
 
+func TestExtensionViewRapidClicks(t *testing.T) {
+	a, c := openTestView(t)
+	answerQuack(t, a, c, extbridge.ListItems, testItems)
+	v := a.extensions.view
+	list := a.viewLayout().list
+	click := func(row, count int) {
+		e := event{kind: evDown, button: 1, x: 50, y: list.origin() + row*list.stride + 5, clicks: count}
+		a.mouse(e)
+		e.kind = evUp
+		a.mouse(e)
+	}
+
+	for count := 1; count <= 8; count++ {
+		click(0, count)
+		open := count%2 == 1
+		if v.expanded["a"] != open || (len(v.rows) == 3) != open {
+			t.Fatalf("click %d: %q", count, viewLabels(v))
+		}
+		if count == 3 {
+			answerQuack(t, a, c, extbridge.ListItems, []extbridge.Item{{ID: "a/1", Label: "One"}})
+		}
+	}
+	if len(a.extensions.loads) != 0 {
+		t.Fatal("reopening requested the same children twice")
+	}
+
+	// Repeated clicks on a leaf still launch its action only once.
+	click(1, 1)
+	first := v.opening
+	click(1, 2)
+	if first == 0 || v.opening != first {
+		t.Fatal("double click restarted the leaf action")
+	}
+}
+
 func TestExtensionViewWithoutHost(t *testing.T) {
 	a, c := openTestView(t)
 	v := a.extensions.view

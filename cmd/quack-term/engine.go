@@ -99,7 +99,7 @@ func (t *emulator) PromptMark(_ te.LockedView, m te.PromptMark) {
 	}
 }
 
-func (t *emulator) spans(v te.LockedView, y int) []te.Span {
+func (t *emulator) spans(v te.LockedView, y int, reader *historyReader) []te.Span {
 	w, h := v.Size()
 	if y >= 0 && y < h {
 		return v.StyledLine(0, w, y).Spans
@@ -107,7 +107,7 @@ func (t *emulator) spans(v te.LockedView, y int) []te.Span {
 	if y >= 0 || t.alt || y < -t.history.len() {
 		return nil
 	}
-	return t.history.spans(v.Scrollback(), t.history.len()+y)
+	return t.history.spans(v.Scrollback(), t.history.len()+y, reader)
 }
 func terminalLabels(v te.LockedView) (string, string) {
 	title := v.GetViewString(te.VSWindowTitle)
@@ -156,12 +156,13 @@ func (t *emulator) frame() (f tb.Frame) {
 		moved := full || t.lastWidth != f.Cols || t.lastAlt != f.Alt || t.lastOffset != offset || t.lastNext != t.history.next
 		t.lastWidth, t.lastAlt = f.Cols, f.Alt
 		t.lastOffset, t.lastNext = offset, t.history.next
+		var reader historyReader
 		for i := range n {
 			y := i - tb.Overscan - offset
 			if !moved && (y < 0 || y >= f.Rows || !t.damaged[y]) {
 				continue
 			}
-			row := runs(t.scratch[i][:0], t.spans(v, y))
+			row := runs(t.scratch[i][:0], t.spans(v, y, &reader))
 			if full || !slices.Equal(row, t.previous[i]) {
 				f.Lines = append(f.Lines, tb.Line{Y: i, Runs: row})
 				t.scratch[i], t.previous[i] = t.previous[i], row
@@ -219,6 +220,7 @@ func (t *emulator) copySelection(q tb.Request) {
 		if t.alt {
 			history = 0
 		}
+		var reader historyReader
 		for y := max(0, q.Y); y <= min(q.EndY, history+h-1); y++ {
 			l, r := 0, w
 			if y == q.Y {
@@ -228,7 +230,7 @@ func (t *emulator) copySelection(q tb.Request) {
 				r = q.EndX
 			}
 			var row strings.Builder
-			for _, run := range runs(nil, t.spans(v, y-history)) {
+			for _, run := range runs(nil, t.spans(v, y-history, &reader)) {
 				lo, hi := max(l-run.X, 0), min(r-run.X, run.Width)
 				if hi <= lo {
 					continue

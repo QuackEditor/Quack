@@ -301,3 +301,58 @@ func TestTerminalMouseGridClippedRowsFollowHeightShrink(t *testing.T) {
 		t.Fatalf("misplaced rows %q %q %q", e.Line(0), e.Line(1), e.Line(2))
 	}
 }
+
+func TestTerminalHistoryReflow(t *testing.T) {
+	// Both sides of the height table cutoff, multi-byte single cells,
+	// and a wide glyph straddling a wrap boundary.
+	lines := []string{"", "➜───café", "abcd界xyzz", strings.Repeat("x", 511), strings.Repeat("y", 512)}
+	e, _ := parse(t, 64, 5, 100, strings.Join(lines, "\r\n")+strings.Repeat("\r\n", 5))
+	e.frame()
+	if len(e.history.lines) != len(lines) || e.history.lines[1].wide != nil || e.history.lines[2].wide == nil {
+		t.Fatal("incorrect history line classification")
+	}
+	for _, width := range []int{5, 8, 17, 64, 512, 7, 1} {
+		if err := e.Resize(width, 5); err != nil {
+			t.Fatal(err)
+		}
+		f := e.frame()
+		want := 0
+		for i, line := range e.history.lines {
+			cells := []int{0, 8, 10, 511, 512}[i]
+			rows := max(1, (cells+width-1)/width)
+			if i == 2 && width == 1 {
+				rows--
+			}
+			if i == 2 && width == 5 {
+				rows = 3
+			} // The wide glyph starts on the second row.
+			if line.start != want || line.end != want+rows {
+				t.Fatalf("width %d line %d: rows [%d,%d), want [%d,%d)", width, i, line.start, line.end, want, want+rows)
+			}
+			want += rows
+		}
+		if f.History != want {
+			t.Fatalf("width %d: %d rows, want %d", width, f.History, want)
+		}
+		e.copySelection(tb.Request{EndY: want - 1, EndX: width})
+		if got := strings.ReplaceAll(<-e.clip, "\n", ""); got != strings.Join(lines, "") {
+			t.Fatalf("width %d: copied text changed: %.40q", width, got)
+		}
+	}
+}
+
+func BenchmarkTerminalSymbolResize(b *testing.B) {
+	text := strings.ReplaceAll(coloredHistory(3000), "abcdefghij", "➜bcdefghij")
+	e, _ := parse(b, 39, 29, 10000, text)
+	e.frame()
+	e.input(tb.Request{Op: "view", Offset: 4500})
+	b.ReportAllocs()
+	i := 0
+	for b.Loop() {
+		if err := e.Resize(39-i%12, 29-i%8); err != nil {
+			b.Fatal(err)
+		}
+		e.frame()
+		i++
+	}
+}

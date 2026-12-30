@@ -189,16 +189,28 @@ func wrapRows(group []te.Line, width, minLast int) []te.Line {
 				room := width - row.Width
 				if room > 0 {
 					part := spanPrefix(sp, room)
+					// Even a one-column pane must consume a wide glyph.
+					if part.Width == 0 && row.Width == 0 {
+						g := uniseg.NewGraphemes(sp.Text)
+						if g.Next() {
+							part.Text, part.Width = g.Str(), g.Width()
+						}
+					}
 					if part.Width > 0 {
 						appendSpan(row, part)
 						sp.Width -= part.Width
 						sp.Text = sp.Text[len(part.Text):]
 					}
 				}
+				if sp.Width == 0 {
+					break
+				}
 				rows = append(rows, te.Line{})
 				row = &rows[len(rows)-1]
 			}
-			appendSpan(row, sp)
+			if sp.Width > 0 {
+				appendSpan(row, sp)
+			}
 		}
 	}
 	return rows

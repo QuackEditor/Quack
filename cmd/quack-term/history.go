@@ -4,6 +4,7 @@ import (
 	"sort"
 
 	te "github.com/ricochet1k/termemu"
+	"github.com/rivo/uniseg"
 )
 
 // The scroll thumb needs a total row count, but asking termemu to rewrap
@@ -12,8 +13,12 @@ import (
 type logicalLine struct {
 	id                        te.ScrollID
 	cells, stored, start, end int
-	wide                      bool
-	breaks                    []int
+	wide                      *wideLine
+}
+type wideLine struct {
+	// One bit per cell that cannot begin a row (the second half of a glyph).
+	continuation []uint64
+	breaks       []int
 }
 type historyIndex struct {
 	lines  []logicalLine
@@ -42,8 +47,8 @@ func (h *historyIndex) setOffset(offset int) {
 	}
 	l, i := h.locate(max(0, h.len()-offset))
 	h.anchor, h.cell = l.id, i*h.width
-	if len(l.breaks) > 0 {
-		h.cell = l.breaks[i]
+	if l.wide != nil && len(l.wide.breaks) > 0 {
+		h.cell = l.wide.breaks[i]
 	}
 }
 func (h *historyIndex) offset() int {
@@ -56,23 +61,57 @@ func (h *historyIndex) offset() int {
 	}
 	l := &h.lines[i]
 	part := h.cell / h.width
-	if len(l.breaks) > 0 {
-		part = max(0, sort.SearchInts(l.breaks, h.cell+1)-1)
+	if l.wide != nil && len(l.wide.breaks) > 0 {
+		part = max(0, sort.SearchInts(l.wide.breaks, h.cell+1)-1)
 	}
 	return h.lines[len(h.lines)-1].end - l.start - min(part, l.end-l.start-1)
 }
-func (l *logicalLine) layout(s te.LockedScrollback, width, start int) {
+
+// A multibyte prompt symbol may occupy just one cell. Record only
+// double-width glyphs, once, as the line enters scrollback.
+func (l *logicalLine) indexWide(text string, cell int) {
+	g := uniseg.NewGraphemes(text)
+	for g.Next() {
+		if g.Width() == 2 {
+			if l.wide == nil {
+				l.wide = new(wideLine)
+			}
+			at := cell + 1
+			bits := l.wide.continuation
+			for len(bits) <= at/64 {
+				bits = append(bits, 0)
+			}
+			bits[at/64] |= 1 << uint(at%64)
+			l.wide.continuation = bits
+		}
+		cell += g.Width()
+	}
+}
+
+func (l *logicalLine) layout(width, start int) {
 	l.start = start
 	l.end = start + max(1, (l.cells+width-1)/width)
-	l.breaks = l.breaks[:0]
-	if l.wide && l.cells > width {
-		cell := 0
-		for _, r := range s.LogicalLine(l.id) {
-			l.breaks = append(l.breaks, cell)
-			cell += r.Width
-		}
-		l.end = start + max(1, len(l.breaks))
+	if l.wide == nil {
+		return
 	}
+	breaks := l.wide.breaks[:0]
+	if l.cells > width {
+		for cell := 0; cell < l.cells; {
+			breaks = append(breaks, cell)
+			next := cell + width
+			bits := l.wide.continuation
+			if next/64 < len(bits) && bits[next/64]&(1<<uint(next%64)) != 0 {
+				if width == 1 {
+					next++
+				} else {
+					next--
+				}
+			}
+			cell = next
+		}
+		l.end = start + max(1, len(breaks))
+	}
+	l.wide.breaks = breaks
 }
 func (h *historyIndex) update(s te.LockedScrollback, width int) {
 	first, end := s.Range()
@@ -87,11 +126,27 @@ func (h *historyIndex) update(s te.LockedScrollback, width int) {
 		h.next = first
 	}
 	if width != h.width {
+		// Avoid a division per scrollback line. Most lines fit in this
+		// small table, including ANSI output split over many stored rows.
+		var heights [512]int
+		heights[0] = 1
+		for i := 1; i < len(heights); i++ {
+			heights[i] = 1
+			if i > width {
+				heights[i] += heights[i-width]
+			}
+		}
 		start := 0
 		for i := range h.lines {
 			l := &h.lines[i]
-			l.layout(s, width, start)
-			start = l.end
+			if l.wide == nil && uint(l.cells) < uint(len(heights)) {
+				l.start = start
+				start += heights[l.cells]
+				l.end = start
+			} else {
+				l.layout(width, start)
+				start = l.end
+			}
 		}
 		h.width = width
 	}
@@ -104,7 +159,7 @@ func (h *historyIndex) update(s te.LockedScrollback, width int) {
 			if n > 0 {
 				prev := &h.lines[n-1]
 				if pending {
-					prev.layout(s, width, prev.start)
+					prev.layout(width, prev.start)
 				}
 				start = prev.end
 			}
@@ -119,7 +174,7 @@ func (h *historyIndex) update(s te.LockedScrollback, width int) {
 				last = used
 			}
 			if len(sp.Text) > sp.Width {
-				l.wide = true
+				l.indexWide(sp.Text, l.stored+used-sp.Width)
 			}
 		}
 		l.cells = l.stored + last
@@ -128,10 +183,19 @@ func (h *historyIndex) update(s te.LockedScrollback, width int) {
 	}
 	if pending {
 		l := &h.lines[len(h.lines)-1]
-		l.layout(s, width, l.start)
+		l.layout(width, l.start)
 	}
 }
-func (h *historyIndex) spans(s te.LockedScrollback, row int) []te.Span {
+
+// Rows are read in order within one locked view. Reflow a logical
+// line once even if it occupies the entire viewport.
+type historyReader struct {
+	id   te.ScrollID
+	rows []te.Row
+	wide []te.Line
+}
+
+func (h *historyIndex) spans(s te.LockedScrollback, row int, reader *historyReader) []te.Span {
 	l, i := h.locate(row)
 	if l.stored <= h.width {
 		r, _ := s.Row(l.id)
@@ -140,7 +204,30 @@ func (h *historyIndex) spans(s te.LockedScrollback, row int) []te.Span {
 			return r.Spans
 		}
 	}
-	group := s.LogicalLine(l.id)
+	// termemu can return an over-wide span when a split falls inside
+	// a glyph. Use the same grapheme-aware wrapper as the live grid.
+	if l.wide != nil {
+		if reader.id != l.id || reader.wide == nil {
+			line := te.Line{}
+			for id := l.id; line.Width < l.stored; id++ {
+				r, ok := s.Row(id)
+				if !ok || r.Width <= 0 {
+					break
+				}
+				line.Spans = append(line.Spans, r.Spans...)
+				line.Width += r.Width
+			}
+			reader.id, reader.wide = l.id, wrapRows([]te.Line{line}, h.width, 0)
+		}
+		if i >= len(reader.wide) {
+			return nil
+		}
+		return reader.wide[i].Spans
+	}
+	if reader.id != l.id || reader.rows == nil {
+		reader.id, reader.rows = l.id, s.LogicalLine(l.id)
+	}
+	group := reader.rows
 	if i >= len(group) {
 		return nil
 	}

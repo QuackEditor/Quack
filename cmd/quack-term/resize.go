@@ -15,13 +15,15 @@ func (t *emulator) Resize(w, h int) error {
 	if w < width && !t.alt {
 		t.rememberClipped(w, width, old)
 	}
-	if err := t.resizeGrid(w, h, old); err != nil {
-		return err
+	if w > width && !t.alt {
+		b.deferSize = h != old
+		err := t.widen(w)
+		b.deferSize = false
+		if err != nil || h == old {
+			return err
+		}
 	}
-	if w > width && len(t.clipped) != 0 {
-		return t.expandClipped(w)
-	}
-	return nil
+	return t.resizeGrid(w, h, old)
 }
 
 // termemu truncates the active screen on a width reduction. Keep at most
@@ -50,34 +52,6 @@ func (t *emulator) rememberClipped(w, width, height int) {
 			}
 		}
 	})
-}
-
-func (t *emulator) expandClipped(w int) error {
-	var snap te.Snapshot
-	keep := false
-	for y, line := range t.clipped {
-		if line.Width == 0 {
-			continue
-		}
-		if snap.Main.Lines == nil {
-			snap = t.Snapshot()
-		}
-		// Restore clips the original spans to the new width, including
-		// wide graphemes that straddled the previous right edge.
-		snap.Main.Lines[y] = line
-		if w >= line.Width {
-			t.clipped[y] = te.Line{}
-		} else {
-			keep = true
-		}
-	}
-	if !keep {
-		t.clipped = nil
-	}
-	if snap.Main.Lines == nil {
-		return nil
-	}
-	return t.Restore(snap)
 }
 
 // termemu adds space below the cursor when growing but always removes

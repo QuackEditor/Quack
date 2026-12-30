@@ -913,3 +913,31 @@ func TestTerminalSelectionEdgeScroll(t *testing.T) {
 		t.Fatal("release changed selection or kept scrolling")
 	}
 }
+
+func TestTerminalSelectionAfterWidening(t *testing.T) {
+	a := problemsApp(t)
+	a.term = &terminalPanel{}
+	a.palette = &palette{selection: 0x484d53}
+	p := &termPane{area: box{200, 200, 800, 200}, rows: 4, cols: 40, lines: make([][]tb.Run, tb.Overscan+4)}
+	p.anchor, p.head = termPoint{2, 0}, termPoint{9, 3}
+	p.lines[tb.Overscan] = []tb.Run{{Width: 18, BG: 0x123457}}
+	p.lines[tb.Overscan+1] = []tb.Run{{Width: 23}}
+	// The third row is blank and the last row ends inside a colored run.
+	p.lines[tb.Overscan+3] = []tb.Run{{Width: 40, BG: 0x123457}}
+	a.list = nil
+	a.drawTerminalPane(p)
+	for row, span := range [][2]int{{2, 40}, {0, 40}, {0, 40}, {0, 9}} {
+		for col := range p.cols {
+			x, y := a.px(p.area.x+7+col*a.cw+a.cw/2), a.px(p.area.y+row*a.lh+a.lh/2)
+			var color ink
+			for _, q := range a.list {
+				if x >= int(q.x) && x < int(q.x+q.w) && y >= int(q.y) && y < int(q.y+q.h) {
+					color = q.color
+				}
+			}
+			if (color == a.selection) != (col >= span[0] && col < span[1]) {
+				t.Fatalf("row %d col %d: unexpected fill %x", row, col, color)
+			}
+		}
+	}
+}

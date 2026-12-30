@@ -299,7 +299,11 @@ func (a *app) drawTerminalPane(p *termPane) {
 				left = lo.x
 			}
 			if row == hi.y {
-				right = hi.x
+				right = min(hi.x, p.cols)
+			}
+			// History rows can have fewer cells than the current grid after a resize.
+			if right > left {
+				a.fill(x0+left*a.cw, y, (right-left)*a.cw, a.lh, a.selection)
 			}
 		}
 		for _, r := range line {
@@ -314,12 +318,14 @@ func (a *app) drawTerminalPane(p *termPane) {
 				fg, bg = bg, fg
 			}
 			x, w := x0+r.X*a.cw, r.Width*a.cw
-			if bg != a.bg {
-				a.fill(x, y, w, a.lh, bg)
-			}
 			l, h := max(left, r.X), min(right, r.X+r.Width)
-			if h > l {
-				a.fill(x0+l*a.cw, y, (h-l)*a.cw, a.lh, a.selection)
+			if bg != a.bg {
+				if h <= l {
+					a.fill(x, y, w, a.lh, bg)
+				} else {
+					a.fill(x, y, (l-r.X)*a.cw, a.lh, bg)
+					a.fill(x0+h*a.cw, y, (r.X+r.Width-h)*a.cw, a.lh, bg)
+				}
 			}
 			if r.Attr&tb.Conceal != 0 {
 				continue

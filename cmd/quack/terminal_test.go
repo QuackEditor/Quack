@@ -519,3 +519,56 @@ func TestTerminalTabContinuousResize(t *testing.T) {
 		}
 	}
 }
+
+func TestTerminalForegroundContrast(t *testing.T) {
+	a := problemsApp(t)
+	panel := &terminalPanel{}
+	for i := range themes {
+		a.palette = &themes[i]
+		for index := range 256 {
+			fg := a.termColor(tb.Palette + uint32(index))
+			for _, bg := range []ink{a.bg, a.selection, fg, 0, 0xffffff, 0x777777} {
+				for _, attr := range []byte{0, tb.Faint} {
+					got := panel.foreground(fg, bg, attr)
+					if contrast(got, bg) < 4.5 {
+						t.Fatalf("%s ANSI %d on %06x: %06x has contrast %.2f", a.name, index, bg, got, contrast(got, bg))
+					}
+					if attr == 0 && contrast(fg, bg) >= 4.5 && got != fg {
+						t.Fatalf("%s: readable color %06x changed to %06x", a.name, fg, got)
+					}
+				}
+			}
+		}
+	}
+}
+
+func TestTerminalContrastPaint(t *testing.T) {
+	a := problemsApp(t)
+	overviewGlyphs(a)
+	a.palette = &palette{bg: 0x333333, fg: 0xffffff, selection: 0x484d53}
+	a.term = &terminalPanel{}
+	p := &termPane{area: box{200, 200, 500, 100}, rows: 4, cols: 40, lines: make([][]tb.Run, tb.Overscan+1)}
+	p.anchor, p.head = termPoint{1, 0}, termPoint{2, 0}
+	p.lines[tb.Overscan] = []tb.Run{
+		{Text: "abc", Width: 3, FG: tb.Palette},
+		{Text: "d", X: 3, Width: 1, FG: 0x333334, Attr: tb.Faint},
+		{Text: "e", X: 4, Width: 1, FG: 0x111112, BG: 0x101011, Attr: tb.Reverse},
+		{Text: "f", X: 5, Width: 1, FG: tb.Palette, Attr: tb.Conceal},
+	}
+	a.list = nil
+	a.drawTerminalPane(p)
+	var glyphs []ink
+	for _, q := range a.list {
+		if q.u >= 0 {
+			glyphs = append(glyphs, q.color)
+		}
+	}
+	if len(glyphs) != 5 {
+		t.Fatalf("expected five visible glyphs, got %v", glyphs)
+	}
+	for i, bg := range []ink{a.bg, a.selection, a.bg, a.bg, 0x111111} {
+		if contrast(glyphs[i], bg) < 4.5 {
+			t.Fatalf("glyph %d: %06x on %06x", i, glyphs[i], bg)
+		}
+	}
+}

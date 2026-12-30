@@ -287,14 +287,12 @@ func (a *app) drawTerminalPane(p *termPane) {
 			if bg != a.bg {
 				a.fill(x, y, w, a.lh, bg)
 			}
-			if l, h := max(left, r.X), min(right, r.X+r.Width); h > l {
+			l, h := max(left, r.X), min(right, r.X+r.Width)
+			if h > l {
 				a.fill(x0+l*a.cw, y, (h-l)*a.cw, a.lh, a.selection)
 			}
 			if r.Attr&tb.Conceal != 0 {
 				continue
-			}
-			if r.Attr&tb.Faint != 0 {
-				fg = fg.opacity(150)
 			}
 			if r.Attr&(tb.Blink|tb.RapidBlink) != 0 {
 				if t.blink.IsZero() {
@@ -304,12 +302,23 @@ func (a *app) drawTerminalPane(p *termPane) {
 					continue
 				}
 			}
+			normal := t.foreground(fg, bg, r.Attr)
+			selected := normal
+			if h > l {
+				selected = t.foreground(fg, a.selection, r.Attr)
+			}
 			baseline := y + a.codeBaseline(a.Font)
 			if r.Link != "" || r.Underline {
-				a.fill(x, baseline+2, w, 1, fg)
+				a.fill(x, baseline+2, w, 1, normal)
+				if selected != normal {
+					a.fill(x0+l*a.cw, baseline+2, (h-l)*a.cw, 1, selected)
+				}
 			}
 			if r.Attr&tb.Strike != 0 {
-				a.fill(x, y+a.lh/2, w, 1, fg)
+				a.fill(x, y+a.lh/2, w, 1, normal)
+				if selected != normal {
+					a.fill(x0+l*a.cw, y+a.lh/2, (h-l)*a.cw, 1, selected)
+				}
 			}
 			font := &a.code
 			if r.Attr&tb.Italic != 0 {
@@ -319,6 +328,11 @@ func (a *app) drawTerminalPane(p *termPane) {
 				font = &a.outputItalic
 			}
 			if len(r.Text) > 0 && (len(r.Text) != r.Width || r.Text[0] >= utf8.RuneSelf) {
+				// Wide graphemes are painted as a single cluster.
+				fg = normal
+				if h > l {
+					fg = selected
+				}
 				if !a.drawShaped([]byte(r.Text), shapeCluster, r.Width, x, baseline, fg) {
 					a.label(font, x, baseline, r.Text, fg)
 				}
@@ -327,6 +341,10 @@ func (a *app) drawTerminalPane(p *termPane) {
 			for j, ch := range r.Text {
 				if ch == ' ' {
 					continue
+				}
+				fg = normal
+				if r.X+j >= l && r.X+j < h {
+					fg = selected
 				}
 				a.char(font, ch, x+j*a.cw, baseline, fg)
 				if r.Attr&tb.Bold != 0 {
@@ -372,4 +390,43 @@ func (a *app) termColor(c uint32) ink {
 		return base
 	}
 	return ink(c - 1)
+}
+
+// Cache resolved colors, not palette indexes. Theme previews and reverse
+// video can change either color without changing the terminal's runs.
+type termContrast struct {
+	key    uint64
+	result ink
+}
+
+func (t *terminalPanel) foreground(fg, bg ink, attr byte) ink {
+	if attr&tb.Faint != 0 {
+		fg = bg.mix(fg, 150)
+	}
+	// A fixed-size cache keeps RGB-heavy output from growing editor memory.
+	key := uint64(fg+1)<<32 | uint64(bg)
+	entry := &t.colors[(key*0x9e3779b97f4a7c15)>>57]
+	if entry.key == key {
+		return entry.result
+	}
+	result := fg
+	if contrast(fg, bg) < 4.5 {
+		// Move only as far toward black or white as needed for legibility.
+		target := ink(0xffffff)
+		if contrast(bg, 0) > contrast(bg, target) {
+			target = 0
+		}
+		lo, hi := 0, 255
+		for lo+1 < hi {
+			mid := (lo + hi) / 2
+			if contrast(bg, fg.mix(target, uint8(mid))) >= 4.5 {
+				hi = mid
+			} else {
+				lo = mid
+			}
+		}
+		result = fg.mix(target, uint8(hi))
+	}
+	*entry = termContrast{key, result}
+	return result
 }

@@ -128,7 +128,7 @@ Quitting Quack or closing a project ends the shells. The next time you open the 
 
 New shells start in the project directory. Right-click a file or folder in the tree and choose **Open in Terminal** to start there. SSH projects open a remote shell by default. Choose **New Local Terminal** from the terminal context menu for a local shell in your home directory.
 
-The terminal uses the editor’s code font, size, line height and theme. ANSI accents follow the palette, including live theme previews. Explicit RGB colors and the extended 256-color cube retain their values.
+The terminal uses the editor’s code font, size, line height and theme. ANSI accents follow the palette, including live theme previews. Quack adjusts low-contrast text against its cell or selection background, including ANSI, 256-color and RGB text. Background colors stay unchanged.
 
 - **Ctrl+Shift+P** opens Quack’s command palette. Press **Esc** to return to the shell. Click empty space beside the terminal tabs to return focus to the editor.
 - **Ctrl+Shift+C** copies a selection and **Ctrl+Shift+V** pastes. **Ctrl+C** goes to the shell.

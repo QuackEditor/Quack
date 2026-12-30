@@ -31,6 +31,7 @@ type terminalPanel struct {
 	stop, done    chan struct{}
 	blink         time.Time
 	dark          bool
+	colors        [128]termContrast
 }
 type termSection struct {
 	start  float64 // Left edge as a fraction of panel width, zero for equal splits.

@@ -7,6 +7,7 @@ import (
 	"encoding/gob"
 	"errors"
 	"io"
+	"net"
 	"os"
 	"strconv"
 	"sync"
@@ -25,6 +26,7 @@ type engine interface {
 	Done() <-chan struct{}
 	input(tb.Request)
 	Resize(int, int) error
+	Size() (int, int)
 	frame() tb.Frame
 	synchronized() bool
 }
@@ -33,7 +35,11 @@ func main() {
 	if len(os.Args) != 2 || os.Args[1] != "--stdio" {
 		return
 	}
-	in, out := gob.NewDecoder(os.Stdin), gob.NewEncoder(os.Stdout)
+	serveEditor(os.Stdin, os.Stdout)
+}
+
+func serveEditor(reader io.Reader, writer io.Writer) {
+	in, out := gob.NewDecoder(reader), gob.NewEncoder(writer)
 	var version int
 	if in.Decode(&version) != nil || version != tb.Version || out.Encode(tb.Version) != nil {
 		return
@@ -45,19 +51,51 @@ func main() {
 		done     chan struct{}
 	}
 	sessions := map[int]client{}
+	var write sync.Mutex
+	var conn net.Conn
+	defer func() {
+		if conn != nil {
+			conn.Close()
+		}
+	}()
 	defer func() { cancel(); wg.Wait() }()
 	for {
 		var q tb.Request
 		if in.Decode(&q) != nil || len(q.Text) > tb.MaxText {
 			return
 		}
+		if q.Op == "detach" {
+			// Keep the new stream quiet until its version handshake is complete.
+			write.Lock()
+			c, decoder, encoder, err := reconnect(out)
+			if err == nil {
+				if conn != nil {
+					conn.Close()
+				}
+				conn, in, out = c, decoder, encoder
+			}
+			write.Unlock()
+			if err != nil {
+				return
+			}
+			continue
+		}
 		c, ok := sessions[q.ID]
+		if ok && q.Op == "open" {
+			select {
+			case <-c.done:
+				ok = false
+			default:
+			}
+		}
 		if q.Op == "open" && !ok {
 			c = client{make(chan tb.Request, 128), make(chan struct{})}
 			sessions[q.ID] = c
 			wg.Go(func() {
 				defer close(c.done)
 				send := func(f tb.Frame) {
+					write.Lock()
+					defer write.Unlock()
 					f.ID = q.ID
 					if out.Encode(f) != nil {
 						cancel()
@@ -87,10 +125,18 @@ func launch(q tb.Request) (terminalPTY, error) {
 	if len(q.SSH) > 0 {
 		// Transport the POSIX path as data, independent of the remote login shell.
 		encoded := base64.StdEncoding.EncodeToString([]byte(dir))
-		script := "python3 -I -c 'import os,base64;os.chdir(base64.b64decode(\"" + encoded + "\"));s=os.environ.get(\"SHELL\") or \"/bin/sh\";os.execl(s,s,\"-i\")'"
+		fallback := base64.StdEncoding.EncodeToString([]byte(q.Fallback))
+		if fallback == "" {
+			fallback = encoded
+		}
+		script := "python3 -I -c 'import os,base64;d=base64.b64decode(\"" + encoded + "\");os.chdir(d if os.path.isdir(d) else base64.b64decode(\"" + fallback + "\"));s=os.environ.get(\"SHELL\") or \"/bin/sh\";os.execl(s,s,\"-i\")'"
 		args = append([]string{"ssh", "-tt"}, q.SSH...)
 		args = append(args, script)
 		dir = ""
+	} else if q.Fallback != "" {
+		if info, err := os.Stat(dir); err != nil || !info.IsDir() {
+			dir = q.Fallback
+		}
 	}
 	return startPTY(dir, args, q.Cols, q.Rows)
 }
@@ -111,6 +157,10 @@ func serve(ctx context.Context, q tb.Request, requests <-chan tb.Request, send f
 	clip := make(chan string, 4)
 	var term engine = newEngine(p, q.Cols, q.Rows, history, changes, clip)
 	defer term.Close()
+	pid := 0
+	if shell, ok := p.(interface{ shellPID() int }); ok && len(q.SSH) == 0 {
+		pid = shell.shellPID()
+	}
 	visible, dirty := true, true
 	serial := q.Serial
 	var timer <-chan time.Time
@@ -118,6 +168,7 @@ func serve(ctx context.Context, q tb.Request, requests <-chan tb.Request, send f
 		if dirty && visible && timer == nil {
 			if !term.synchronized() {
 				f := term.frame()
+				f.ShellPID = pid
 				f.Serial = serial
 				send(f)
 				dirty = false
@@ -129,6 +180,7 @@ func serve(ctx context.Context, q tb.Request, requests <-chan tb.Request, send f
 			return nil
 		case <-term.Done():
 			f := term.frame()
+			f.ShellPID = pid
 			f.Serial = serial
 			send(f)
 			return errors.New("Process exited")
@@ -147,10 +199,16 @@ func serve(ctx context.Context, q tb.Request, requests <-chan tb.Request, send f
 			case "show":
 				visible = true
 				dirty = true
+			case "open":
+				visible = true
+				term.input(r)
+				fallthrough
 			case "resize":
 				if validSize(r) {
-					if err := term.Resize(r.Cols, r.Rows); err != nil {
-						return err
+					if w, h := term.Size(); w != r.Cols || h != r.Rows {
+						if err := term.Resize(r.Cols, r.Rows); err != nil {
+							return err
+						}
 					}
 					serial = r.Serial
 					dirty = true

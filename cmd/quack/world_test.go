@@ -288,3 +288,57 @@ func TestCloseRestoredOverview(t *testing.T) {
 		t.Fatal("the file is not on screen", len(a.Tabs), a.focus)
 	}
 }
+
+func TestTerminalWorld(t *testing.T) {
+	a, _ := worldApp(t)
+	a.newTerminal("one", false, false)
+	a.newTerminal("two", false, true)
+	a.term.current.active = a.term.current.panes[0]
+	a.newTerminal("", false, false)
+	a.showTerminal(a.term.tabs[0])
+	a.term.current.active.row = 45.375
+	a.term.current.active.requested = 12
+	a.ProblemsShare = .41
+	b := reopenWorld(t, a)
+	if !b.termVisible() || b.focus != "terminal" || b.ProblemsShare != .41 || len(b.term.tabs) != 2 || b.term.current != b.term.tabs[0] {
+		t.Fatalf("terminal layout %v focus %s", b.term, b.focus)
+	}
+	tab := b.term.current
+	if len(tab.panes) != 2 || tab.active != tab.panes[0] || tab.active.row != .375 || tab.panes[0].start.Dir != filepath.Join(a.root, "one") || tab.panes[1].start.Dir != filepath.Join(a.root, "two") {
+		t.Fatal("split or working directory lost")
+	}
+	b.hideTerminal()
+	c := reopenWorld(t, b)
+	if c.term == nil || c.termVisible() || c.term.send != nil || c.focus == "terminal" {
+		t.Fatal("hidden terminals started on load")
+	}
+	c.toggleTerminalPanel()
+	if c.term.current.active.label != "Local 1" {
+		t.Fatal("wrong restored pane")
+	}
+	c.newTerminal("", false, false)
+	if c.term.current.active.id != 4 {
+		t.Fatal("reused restored pane ID")
+	}
+	for c.term != nil {
+		c.closeTerminalTab(c.term.current)
+	}
+	if c.captureWorld().Terminals != nil {
+		t.Fatal("closed tabs persisted")
+	}
+}
+
+func TestTerminalRemoteWorld(t *testing.T) {
+	a := problemsApp(t)
+	a.remote = &sshProject{root: "/remote", shared: []string{"-S", "old-socket"}, args: []string{"-T", "--", "server"}}
+	a.newTerminal("one", false, false)
+	a.term.current.active.frame.Directory = "file://server/remote/a%20b"
+	a.newTerminal("", true, true)
+	s := a.term.save()
+	a.remote.shared[1] = "new-socket"
+	a.restoreTerminals(s)
+	q := a.term.current.panes[0].start
+	if q.Dir != "/remote/a b" || len(q.SSH) != 4 || q.SSH[1] != "new-socket" || len(a.term.current.active.start.SSH) != 0 {
+		t.Fatal("wrong remote directory or transport", q)
+	}
+}

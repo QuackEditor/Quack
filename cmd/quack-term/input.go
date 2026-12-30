@@ -45,6 +45,9 @@ func (t *emulator) input(q tb.Request) {
 		mouse |= te.MMeta
 	}
 	switch q.Op {
+	case "open":
+		// A replacement editor has no cached rows.
+		t.previous = nil
 	case "text":
 		for _, r := range q.Text {
 			t.SendKey(te.KeyEvent{Rune: r})

@@ -122,6 +122,10 @@ Each WebView has its own temporary browser session. Press `Escape` to return key
 
 Press **Ctrl + Backtick** to open or hide the terminal. Hiding keeps the shell running. Use **+** for a new tab, the split button for a side-by-side shell and the trash button to close the focused pane. Use the × beside a tab to close all its panes. Scroll over the tab strip to switch sessions. Closing the last pane stops the separate `quack-term` process.
 
+Quack remembers the panel’s visibility and height, tab order, splits and focused pane for each project. **Reopen Window** and **Restart Quack** reconnect to the running shells, including their jobs and scrollback, if the new editor connects within 30 seconds using a compatible helper protocol.
+
+Quitting Quack or closing a project ends the shells. The next time you open the project, visible panes start fresh shells in their last known directories. Hidden tabs wait until selected. Linux tracks local shell directories directly. Other platforms and SSH sessions use the directory reported by the shell through OSC 7 when available. Quack saves no terminal output or command history and never replays commands.
+
 New shells start in the project directory. Right-click a file or folder in the tree and choose **Open in Terminal** to start there. SSH projects open a remote shell by default. Choose **New Local Terminal** from the terminal context menu for a local shell in your home directory.
 
 The terminal uses the editor’s code font, size, line height and theme. ANSI accents follow the palette, including live theme previews. Explicit RGB colors and the extended 256-color cube retain their values.

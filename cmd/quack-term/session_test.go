@@ -3,7 +3,9 @@
 package main
 
 import (
+	"encoding/gob"
 	"errors"
+	"net"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -67,5 +69,90 @@ func TestTerminalSessions(t *testing.T) {
 		if err := syscall.Kill(pids[i], 0); !errors.Is(err, syscall.ESRCH) {
 			t.Fatal("shell not reaped", err)
 		}
+	}
+}
+
+func TestTerminalLiveRestart(t *testing.T) {
+	t.Setenv("SHELL", "/bin/sh")
+	t.Setenv("ENV", "")
+	var editor, helper net.Conn = net.Pipe()
+	done := make(chan struct{})
+	go func() { defer close(done); defer helper.Close(); serveEditor(helper, helper) }()
+	defer func() { editor.Close() }()
+	q := tb.Request{ID: 1, Op: "open", Cols: 60, Rows: 10, Dir: t.TempDir()}
+	pid := 0
+	for i := range 3 {
+		editor.SetDeadline(time.Now().Add(5 * time.Second))
+		enc, dec := gob.NewEncoder(editor), gob.NewDecoder(editor)
+		var v int
+		if enc.Encode(tb.Version) != nil || dec.Decode(&v) != nil || v != tb.Version {
+			t.Fatal("handshake")
+		}
+		q.Serial = i + 1
+		if err := enc.Encode(q); err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			if err := enc.Encode(tb.Request{ID: 1, Op: "text", Text: "surviving-input"}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		found := false
+		for !found {
+			var f tb.Frame
+			if err := dec.Decode(&f); err != nil {
+				t.Fatal(err)
+			}
+			if f.Error != "" {
+				t.Fatal(f.Error)
+			}
+			if f.Serial != q.Serial {
+				continue
+			}
+			if pid == 0 {
+				pid = f.ShellPID
+			}
+			if pid == 0 || f.ShellPID != pid {
+				t.Fatal("shell replaced")
+			}
+			for _, line := range f.Lines {
+				var text strings.Builder
+				for _, run := range line.Runs {
+					text.WriteString(run.Text)
+				}
+				if strings.Contains(text.String(), "surviving-input") {
+					found = true
+				}
+			}
+		}
+		if i == 2 {
+			break
+		}
+		if err := enc.Encode(tb.Request{Op: "detach"}); err != nil {
+			t.Fatal(err)
+		}
+		var address string
+		for address == "" {
+			var f tb.Frame
+			if err := dec.Decode(&f); err != nil {
+				t.Fatal(err)
+			}
+			address = f.Reconnect
+		}
+		editor.Close()
+		next, err := net.DialTimeout("unix", address, time.Second)
+		if err != nil {
+			t.Fatal(err)
+		}
+		editor = next
+	}
+	editor.Close()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("helper still running")
+	}
+	if !errors.Is(syscall.Kill(pid, 0), syscall.ESRCH) {
+		t.Fatal("shell survived full quit")
 	}
 }

@@ -2,21 +2,23 @@
 // implementation nor the terminal emulator is linked into the editor.
 package termbridge
 
-const Version = 1
+const Version = 2
 const Palette = 1 << 25
 const Overscan = 6
 const MaxText = 4 << 20
 
 type Request struct {
-	EndX, EndY         int
-	ID, Serial         int
-	Op, Text, Dir      string
-	SSH                []string
-	Cols, Rows, Offset int
-	X, Y, Button       int
-	Ctrl, Shift, Alt   bool
+	EndX, EndY              int
+	ID, Serial              int
+	Op, Text, Dir, Fallback string
+	SSH                     []string
+	Cols, Rows, Offset      int
+	X, Y, Button            int
+	Ctrl, Shift, Alt        bool
 }
 type Frame struct {
+	ShellPID                           int
+	Reconnect                          string
 	ID, Serial                         int
 	Error, Clipboard, Directory, Title string
 	Cols, Rows, History, Offset        int

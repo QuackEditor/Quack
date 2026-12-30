@@ -82,6 +82,8 @@ func run(ready *os.File) (err error) {
 		return launchDetached(os.Args[1:])
 	}
 	detached, restored := ready != nil, restartedView()
+	termAddress := os.Getenv(terminalRestartEnv)
+	os.Unsetenv(terminalRestartEnv)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	reportReady := func() {
@@ -139,6 +141,9 @@ func run(ready *os.File) (err error) {
 	defer a.textRuns.close()
 	a.trace = *trace
 	a.restoreView(restored)
+	if restored != nil && termAddress != "" && a.term != nil {
+		a.term.start(termAddress)
+	}
 	if link != "" {
 		a.receiveInstall(link)
 	}
@@ -276,6 +281,9 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 			}
 			win.rememberWindow(s)
 			if (a.syncUI.editor == nil || a.syncUI.editor.save()) && a.store() {
+				if a.restart.exe != "" {
+					a.restart.terminal = a.term.detach()
+				}
 				if recentSaved != nil {
 					<-recentSaved
 				}

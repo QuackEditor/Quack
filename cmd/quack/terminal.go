@@ -4,18 +4,22 @@ import (
 	"context"
 	"encoding/gob"
 	"errors"
-	"fmt"
+	"io"
 	"math"
+	"net"
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"slices"
+	"strconv"
 	"time"
 
 	tb "github.com/QuackEditor/Quack/internal/termbridge"
 )
 
 type terminalPanel struct {
+	reconnect     string
 	first         int
 	tabs          []*termTab
 	current       *termTab
@@ -59,11 +63,52 @@ func (t *terminalPanel) post(f tb.Frame) bool {
 	}
 }
 
-func (t *terminalPanel) run() {
-	defer close(t.done)
-	if err := t.connect(); err != nil {
-		t.post(tb.Frame{Error: "quack-term: " + err.Error()})
+func (t *terminalPanel) start(address string) {
+	t.send = make(chan tb.Request, 256)
+	t.frames = make(chan tb.Frame, 16)
+	t.stop, t.done = make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(t.done)
+		var err error
+		if address != "" {
+			err = t.reattach(address)
+		} else {
+			err = t.connect()
+		}
+		if err != nil {
+			t.post(tb.Frame{Error: "quack-term: " + err.Error()})
+		}
+	}()
+}
+
+func (t *terminalPanel) reattach(address string) error {
+	c, err := net.DialTimeout("unix", address, 2*time.Second)
+	if err != nil {
+		return t.connect()
 	}
+	c.SetDeadline(time.Now().Add(3 * time.Second))
+	enc, dec, ok := terminalHandshake(c, c)
+	if !ok {
+		c.Close()
+		return t.connect()
+	}
+	defer c.Close()
+	c.SetDeadline(time.Time{})
+	// Foreground Unix restarts exec in place. Reap the inherited child.
+	if runtime.GOOS != "windows" {
+		if pid, err := strconv.Atoi(filepath.Base(address)); err == nil && pid > 0 {
+			if proc, err := os.FindProcess(pid); err == nil {
+				go proc.Wait()
+			}
+		}
+	}
+	return t.exchange(c, enc, dec)
+}
+
+func terminalHandshake(in io.Writer, out io.Reader) (*gob.Encoder, *gob.Decoder, bool) {
+	enc, dec := gob.NewEncoder(in), gob.NewDecoder(out)
+	var v int
+	return enc, dec, enc.Encode(tb.Version) == nil && dec.Decode(&v) == nil && v == tb.Version
 }
 
 func (t *terminalPanel) connect() error {
@@ -71,45 +116,37 @@ func (t *terminalPanel) connect() error {
 	if err != nil {
 		return errors.New("install the matching helper beside Quack")
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	cmd := backgroundCommand(ctx, exe, "--stdio")
+	cmd := backgroundCommand(context.Background(), exe, "--stdio")
 	cmd.Stderr = os.Stderr
 	in, err := cmd.StdinPipe()
 	if err != nil {
 		return err
 	}
+	defer in.Close()
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		return err
 	}
+	defer out.Close()
 	if err = cmd.Start(); err != nil {
 		return err
 	}
-	defer func() { in.Close(); _ = cmd.Wait() }()
-	go func() {
-		select {
-		case <-t.stop:
-			in.Close()
-		case <-ctx.Done():
-			return
-		}
-		select {
-		case <-time.After(2 * time.Second):
-			cancel()
-		case <-ctx.Done():
-		}
-	}()
-	enc, dec := gob.NewEncoder(in), gob.NewDecoder(out)
-	var v int
-	if enc.Encode(tb.Version) != nil || dec.Decode(&v) != nil || v != tb.Version {
+	defer func() { go cmd.Wait() }()
+	enc, dec, ok := terminalHandshake(in, out)
+	if !ok {
 		return errors.New("incompatible protocol")
 	}
+	return t.exchange(in, enc, dec)
+}
+
+func (t *terminalPanel) exchange(in io.Closer, enc *gob.Encoder, dec *gob.Decoder) error {
+	done := make(chan struct{})
+	defer close(done)
 	go func() {
 		defer in.Close()
 		for {
 			select {
-			case <-ctx.Done():
+			case <-done:
 				return
 			case <-t.stop:
 				return
@@ -125,17 +162,45 @@ func (t *terminalPanel) connect() error {
 		if err := dec.Decode(&f); err != nil {
 			return err
 		}
+		if f.Reconnect != "" {
+			t.reconnect = f.Reconnect
+			return nil
+		}
 		if !t.post(f) {
 			return nil
 		}
 	}
 }
 
+// Called only after the project has saved successfully. Drain pending
+// updates so a busy terminal can't block its own handoff acknowledgement.
+func (t *terminalPanel) detach() string {
+	if t == nil || t.send == nil {
+		return ""
+	}
+	timeout := time.NewTimer(2 * time.Second)
+	defer timeout.Stop()
+	send := t.send
+	for {
+		select {
+		case send <- tb.Request{Op: "detach"}:
+			send = nil
+		case <-t.frames:
+		case <-t.done:
+			return t.reconnect
+		case <-timeout.C:
+			return ""
+		}
+	}
+}
+
 func (a *app) stopTerminals() {
 	if t := a.term; t != nil {
-		close(t.stop)
+		if t.stop != nil {
+			close(t.stop)
+		}
 		a.term = nil
-		if a.focus == "terminal" {
+		if a.focus == "terminal" && !a.quit {
 			a.focus = "code"
 		}
 	}
@@ -150,6 +215,12 @@ func (a *app) terminalInput() *termPane {
 func (a *app) termSend(p *termPane, q tb.Request) bool {
 	if p.failure != "" || a.term == nil {
 		return false
+	}
+	if a.term.send == nil {
+		if q.Op == "close" {
+			return true
+		}
+		a.term.start("")
 	}
 	q.ID = p.id
 	select {
@@ -169,24 +240,16 @@ func (a *app) newTerminal(dir string, local, split bool) {
 		}
 	}
 	if a.term == nil {
-		t := &terminalPanel{send: make(chan tb.Request, 256), frames: make(chan tb.Frame, 16), stop: make(chan struct{}), done: make(chan struct{})}
-		a.term = t
-		go t.run()
+		a.term = &terminalPanel{}
 	}
 	t := a.term
 	t.next++
-	q := tb.Request{Op: "open", Dir: filepath.Join(a.root, dir)}
-	label := "Local"
-	if a.remote != nil {
-		if local {
-			q.Dir, _ = os.UserHomeDir()
-		} else {
-			q.Dir = path.Join(a.remote.root, filepath.ToSlash(dir))
-			q.SSH = append(slices.Clone(a.remote.shared), a.remote.args[1:]...)
-			label = "SSH"
-		}
+	if a.remote != nil && !local {
+		dir = path.Join(a.remote.root, filepath.ToSlash(dir))
+	} else {
+		dir = filepath.Join(a.localTerminalRoot(), dir)
 	}
-	p := &termPane{id: t.next, start: q, label: fmt.Sprintf("%s %d", label, t.next)}
+	p := a.terminalPane(t.next, dir, local)
 	tab := t.current
 	if !split || tab == nil {
 		tab = &termTab{}
@@ -253,9 +316,7 @@ func (a *app) closeTerminal(p *termPane) {
 		a.closeTerminalTab(tab)
 		return
 	}
-	if p.running {
-		a.termSend(p, tb.Request{Op: "close"})
-	}
+	a.termSend(p, tb.Request{Op: "close"})
 	tab.panes = slices.Delete(tab.panes, i, i+1)
 	tab.active = tab.panes[min(i, len(tab.panes)-1)]
 	a.paint = true
@@ -268,9 +329,7 @@ func (a *app) closeTerminalTab(tab *termTab) {
 		return
 	}
 	for _, p := range tab.panes {
-		if p.running {
-			a.termSend(p, tb.Request{Op: "close"})
-		}
+		a.termSend(p, tb.Request{Op: "close"})
 	}
 	t.tabs = slices.Delete(t.tabs, i, i+1)
 	if len(t.tabs) == 0 {

@@ -43,3 +43,5 @@ func (p *unixPTY) Close() error {
 	_ = p.cmd.Wait()
 	return err
 }
+
+func (p *unixPTY) shellPID() int { return p.cmd.Process.Pid }
